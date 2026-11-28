@@ -4,25 +4,56 @@ description: "For each permission that a flow can request on Android, look up wh
 metadataTitle: "System permissions | Android SDK | Adapty Docs"
 ---
 
-When a flow runs the **Request permission** action, the Adapty SDK passes the permission request to your app. Your code shows the system dialog and passes the result to the flow. Follow this guide to write the Android code that passes the result of each permission request to the flow. For each permission that the action can request, this page describes:
+When a flow runs the **Request permission** action, the Adapty SDK passes the permission request to your app. Your code shows the system dialog and passes the result to the flow. Follow this reference to write the Android code that passes the result of each permission request to the flow. For each permission that the action can request, this page describes:
 
 - What users see.
 - What your app declares, and how it requests the permission.
 - Which result your app passes for each permission state.
 
-Before you use this page, your app needs a permission handler: the code that receives each permission request from the flow and passes the result back. This page only covers what to request and which result to pass for each permission. [Handle permission requests in flows](android-handle-permissions) shows how to set up the handler.
+In a cross-platform app, your code also requests each permission [on iOS](ios-system-permissions).
 
-In a cross-platform app, your code also requests each permission on iOS, as [System permissions on iOS](ios-system-permissions) describes.
+## Set up the permission handler
 
-:::tip
-To add the request to a flow, see [Request permissions in a flow](flow-permissions).
+:::link
+Main article: [Handle permission requests in flows](android-handle-permissions)
 :::
+
+Before you follow this reference, set up a permission handler: the code in your app that receives each permission request and passes the result back. This page only covers what to request and which result to pass for each permission.
+
+## Add the request to a flow
+
+:::link
+Main article: [Request permissions in a flow](flow-permissions)
+:::
+
+To ask users for a system permission, in the Flow & Paywall Builder, add the **Request permission** action to a screen of your flow.
 
 ## How to pass the result
 
-Call the `callback` parameter of the `onShowRequestPermission` method with `true` or `false`, and the string from the table as the second argument. For example, `callback(false, "permanently_denied")`. In a cross-platform app, pass the same values as the guide for your SDK shows.
+### Return the result
+
+Call the `callback` parameter of the `onShowRequestPermission` method with `true` or `false`, and the string from the table of the permission as the second argument. For example, this [camera function](android-handle-permissions#camera) passes the result of a camera request to the flow: granted, declined in the dialog, declined before the request, or unsupported on a device without a camera.
+
+```kotlin showLineNumbers title="Kotlin"
+import android.Manifest
+import android.content.pm.PackageManager
+import com.adapty.ui.listeners.AdaptyFlowEventListener.PermissionCallback
+
+fun requestCamera(requester: RuntimePermissionRequester, callback: PermissionCallback) {
+    if (!requester.activity.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+        return callback(false, "unsupported")
+    }
+    requester.requestAll(arrayOf(Manifest.permission.CAMERA), callback)
+}
+```
+
+If your app uses a <InlineTooltip tooltip="cross-platform SDK">[React Native](react-native-handle-permissions), [Flutter](flutter-handle-permissions), [Unity](unity-handle-permissions), [Kotlin Multiplatform](kmp-handle-permissions), or [Capacitor](capacitor-handle-permissions)</InlineTooltip>, pass the same values with the call that its guide shows.
+
+### Read the tables
 
 In the tables on this page, **What Android reports** is the permission state. **Result to pass** shows "Granted" (`true`) or "Not granted" (`false`), followed by the string. For example, "Not granted, `denied`" means `callback(false, "denied")`.
+
+### What the flow does with the result
 
 <FlowPermissionAnswers />
 
@@ -30,7 +61,7 @@ In the tables on this page, **What Android reports** is the permission state. **
 
 ## Rules for every permission
 
-- **Tell a new refusal from an earlier refusal**: Android doesn't report whether it showed the dialog. To find out, call the `shouldShowRequestPermissionRationale()` method before and after the request, and keep a flag for each permission that your app requested before. The method returns `false` before the first request, after Android stops showing the dialog, and after the user closes the dialog without a choice. When the permission isn't granted after the request, pass this string:
+- **Tell a new refusal from an earlier refusal**: Android doesn't report whether it showed the dialog. To find out, call the `shouldShowRequestPermissionRationale()` method before and after the request. Store a `true` or `false` value for each permission: whether your app requested it before. The method returns `false` before the first request, after Android stops showing the dialog, and after the user closes the dialog without a choice. When the permission isn't granted after the request, pass this string:
 
   | `shouldShowRequestPermissionRationale()` | The app requested the permission before | String |
   |:--|:--|:--|
@@ -38,17 +69,17 @@ In the tables on this page, **What Android reports** is the permission state. **
   | `false` before and after the request | Yes | `permanently_denied` |
   | `false` before and after the request | No | No string |
 
-  The flag can't tell a dialog that the user closed without a choice from a refusal without a dialog. For example, after an **Only this time** grant expires, Android shows the dialog again. If the user closes the dialog without a choice, your app passes `permanently_denied`.
-- **Request from the activity on screen**: On Android, request the permission from the activity that is on screen while the flow is shown. Android delivers the user's choice only to a resumed activity. When the flow has its own activity, a request from the activity behind it returns the user's choice only after the flow closes. A flow has its own activity when the Flutter SDK shows it with the `present()` method, and when the Kotlin Multiplatform or Unity SDK shows it. Native Android views, the Capacitor SDK, and React Native SDK 4.3.0 and later show the flow in the activity of your app.
+  The saved value can't tell a dialog that the user closed without a choice from a refusal without a dialog. For example, after an **Only this time** grant expires, Android shows the dialog again. If the user closes the dialog without a choice, your app passes `permanently_denied`.
+- **Request from the `Activity` on screen**: An `Activity` is the Android component that shows a screen of your app. While the flow is shown, request the permission from the `Activity` that is on screen: Android delivers the user's choice only to a resumed `Activity`. When the flow has its own `Activity`, a request from the `Activity` behind it returns the user's choice only after the flow closes. A flow has its own `Activity` when the Flutter SDK shows it with the `present()` method, and when the Kotlin Multiplatform or Unity SDK shows it. Native Android views, the Capacitor SDK, and React Native SDK 4.3.0 and later show the flow in the `Activity` of your app.
 - **Don't reuse an earlier result**: Some grants expire. **Only this time** lasts while the app is in use. For apps that target Android 11 or higher, Android resets the permissions of an app that the user hasn't used for a few months. Don't store a result for a later request.
-- **Reset the user's decisions when you test**: To see a dialog again, delete the app, or clear its data with the `adb shell pm clear <package>` command. Clearing the data also resets the flags that your app keeps for earlier requests. The `adb shell pm revoke` and `pm clear-permission-flags` commands only reset the permission, so the flags of your app then report an earlier request. Don't install the test build with the `adb install -g` command: it grants every runtime permission, so no dialog appears.
+- **Reset the user's decisions when you test**: To see a dialog again, delete the app, or clear its data with the `adb shell pm clear <package>` command. Clearing the data also resets the saved values. The `adb shell pm revoke` and `pm clear-permission-flags` commands only reset the permission: its saved value stays `true`. Don't install the test build with the `adb install -g` command: it grants every runtime permission, so no dialog appears.
 
 ## Notifications
 
 ### Push notifications \{#push\}
 
 - **What the user sees**: On Android 13 and later, a dialog with **Allow** and **Don't allow**. The user can also swipe the dialog away, which leaves the permission unchanged. Android 12 and earlier show no dialog: notifications are on unless the user turns them off in the system settings.
-- **Setup**: Add the `<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />` element to `AndroidManifest.xml`. On Android 13 (API 33) and later, `POST_NOTIFICATIONS` is a runtime permission. Only apps that target API 33 or higher decide when the dialog appears. For an app that targets API 32 or lower, Android shows the dialog when the app starts an activity after it creates its first notification channel. After one **Don't allow**, Android doesn't show it to such an app again until the app is reinstalled. On Android 12 and earlier, show no dialog: call the `NotificationManagerCompat.areNotificationsEnabled()` method, which returns whether notifications are on.
+- **Setup**: Add the `<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />` element to `AndroidManifest.xml`. On Android 13 (API 33) and later, `POST_NOTIFICATIONS` is a runtime permission. Only apps that target API 33 or higher decide when the dialog appears. After an app that targets API 32 or lower creates its first notification channel, Android shows the dialog when the app starts an `Activity`. After one **Don't allow**, Android doesn't show it to such an app again until the app is reinstalled. On Android 12 and earlier, show no dialog: call the `NotificationManagerCompat.areNotificationsEnabled()` method, which returns whether notifications are on.
 
 Pass the result that matches the notification permission state:
 
@@ -100,11 +131,11 @@ Pass the result that matches the location permission state:
 | Background location not granted when the user comes back, or Android showed no settings page | Not granted, `denied` |
 | On Android 9 and earlier, foreground location granted | Granted, `granted` |
 
-- **How to pass the result**: On Android 11 and later, the user leaves the app for the settings page. Read the permission state when the user comes back to the app, and pass the result then.
+- **How to pass the result**: On Android 11 and later, the user leaves the app for the settings page. When the user comes back to the app, read the permission state and pass the result.
 
 ### Precise location \{#location_full_accuracy\}
 
-- **What the user sees**: On Android 12 and later, if the user selected **Approximate** in the location dialog, Android shows a second dialog when your app requests precise location. In this dialog, the user selects precise location, precise location only this time, or approximate location. If the user granted approximate location with **Only this time**, the second dialog has two options: precise location only this time, or approximate location. On Android 11 and earlier, the user can't select approximate location: an app that requests the `ACCESS_FINE_LOCATION` permission receives precise location.
+- **What the user sees**: On Android 12 and later, if the user selected **Approximate** in the location dialog, Android shows a second dialog when your app requests precise location. In this dialog, the user can switch to precise location, either whenever the app is in use or for this session only (**Only this time**), or keep approximate location. If approximate access lasts only for this session, the user can switch to precise location for this session only, or keep approximate location. On Android 11 and earlier, the user can't select approximate location: an app that requests the `ACCESS_FINE_LOCATION` permission receives precise location.
 - **Setup**: Declare the `ACCESS_COARSE_LOCATION` and `ACCESS_FINE_LOCATION` permissions in `AndroidManifest.xml`. When only approximate location is granted, request both permissions again.
 
 Pass the result that matches the location accuracy:
@@ -133,7 +164,7 @@ Pass the result that matches the camera permission state:
 | Denied, and Android showed no dialog | Not granted, `permanently_denied` |
 | The device has no camera: `FEATURE_CAMERA_ANY` is missing | Not granted, `unsupported` |
 
-- **Limitations**: **Only this time** expires shortly after the app goes to the background.
+- **Limitations**: Shortly after the app goes to the background, an **Only this time** grant expires.
 
 ### Microphone \{#microphone\}
 
@@ -174,7 +205,7 @@ Pass the result that matches the photo and video permission states:
 
 - **Limitations**:
   - Google Play restricts the `READ_MEDIA_IMAGES` and `READ_MEDIA_VIDEO` permissions to [use cases in its policy](https://developer.android.com/training/data-storage/shared/media). Other apps use the Android photo picker, which needs no permission.
-  - To report a partial grant on Android 14, declare the `READ_MEDIA_VISUAL_USER_SELECTED` permission. In an app that targets Android 14 or higher and doesn't declare this permission, Android reports the `READ_MEDIA_IMAGES` and `READ_MEDIA_VIDEO` permissions as granted after the user selects some photos. Android revokes that grant eventually after the app goes to the background. Your app then passes `granted` for access to a selection only.
+  - To report a partial grant on Android 14, declare the `READ_MEDIA_VISUAL_USER_SELECTED` permission. In an app that targets Android 14 or higher and doesn't declare this permission, Android reports the `READ_MEDIA_IMAGES` and `READ_MEDIA_VIDEO` permissions as granted after the user selects some photos. After the app goes to the background, Android eventually revokes that grant. Your app then passes `granted` for access to a selection only.
   - Access to the selected media on Android 14 expires eventually.
 
 ### Media library \{#media_library\}
@@ -254,7 +285,7 @@ Pass the result that matches the calendar permission state:
 - **Setup**:
   - Add the Health Connect client library, `androidx.health.connect:connect-client`, to your app.
   - Add a `<uses-permission>` element to `AndroidManifest.xml` for each data type and access, such as the `android.permission.health.READ_STEPS` permission. Declare the same data types in the Google Play Console.
-  - Add an activity that shows your privacy policy for the `androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE` action. For Android 14 and later, add an `<activity-alias>` element for the `android.intent.action.VIEW_PERMISSION_USAGE` action, with the `android.intent.category.HEALTH_PERMISSIONS` category and the `android:permission="android.permission.START_VIEW_PERMISSION_USAGE"` attribute.
+  - Add an `Activity` that shows your privacy policy for the `androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE` action. For Android 14 and later, add an `<activity-alias>` element for the `android.intent.action.VIEW_PERMISSION_USAGE` action, with the `android.intent.category.HEALTH_PERMISSIONS` category and the `android:permission="android.permission.START_VIEW_PERMISSION_USAGE"` attribute.
   - Add a `<queries>` element with the `com.google.android.apps.healthdata` package.
   - Call the `HealthConnectClient.getSdkStatus()` method first, then request the permissions with the contract from the `PermissionController.createRequestPermissionResultContract()` method. Health Connect needs Android 9 (API 28) or later. Android 14 and later include it. On Android 13 and earlier, the user needs the Health Connect app from Google Play: when the `getSdkStatus()` method returns the `SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED` status, the app can send the user to Google Play.
 
@@ -313,7 +344,7 @@ Pass the result that matches the Bluetooth permission state:
 
 - **How to pass the result**: A Bluetooth adapter that is turned off isn't a refusal. Pass the result that matches the permission state, not the adapter state.
 - **Limitations**:
-  - With the `neverForLocation` flag, Android filters some BLE beacons out of scan results.
+  - When the app sets the `neverForLocation` flag, Android filters some BLE beacons out of scan results.
   - Bluetooth is in the **Nearby devices** group, which the user turns on and off as one in the settings.
 
 ### Local network \{#local_network\}

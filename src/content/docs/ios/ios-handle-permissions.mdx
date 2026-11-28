@@ -4,19 +4,26 @@ description: "Ask users for system permissions, such as push notifications or ca
 metadataTitle: "Handle Flow Permissions - iOS | Adapty Docs"
 ---
 
-A [flow](adapty-flow-builder) can ask users for a system permission with the **Request permission** action. For example, an onboarding screen can explain push notifications and then ask for them, or a flow can ask for camera access before a feature that scans documents. The Adapty SDK doesn't show the system permission dialog itself. It sends the permission request to a handler in your app: a class that conforms to the `AdaptySystemRequestsHandler` protocol. Your app shows the dialog and passes the result to the flow. The flow then continues.
+A [flow](adapty-flow-builder) can ask users for a system permission with the **Request permission** action. Before your app can use notifications, the camera, location, or another protected feature, the OS asks users for a system permission. For example, an onboarding screen can explain push notifications and then ask for them, or a flow can ask for camera access before a feature that scans documents. The Adapty SDK sends the permission request to a handler in your app: a class that conforms to the `AdaptySystemRequestsHandler` protocol. Your app shows the system permission dialog itself and passes the result to the flow. The flow then continues.
 
 ## Before you start
 
 You need:
 
 - **Adapty iOS SDK 4.0.0 or later**: Earlier versions don't have the `AdaptySystemRequestsHandler` protocol.
-- **A flow with the Request permission action**: In the Flow & Paywall Builder, add the **Request permission** action to an element's **On Tap** or **On Screen Appear** trigger. In the action, select the permission in the **Permission** field. Add the actions for each result. The default **After response** action is **Navigate Next**. For the action settings, see [Request permission](onboarding-actions#request-permission).
 - **A purpose string for each permission that your handler requests**: The text in `Info.plist` that tells users why your app needs the permission. See [Declare the permissions](#declare-the-permissions).
 
 :::note
-**If your app already has a handler for push notifications**: The handler keeps working. For its not-granted results, the flow runs the **After response** actions. To have the flow run the **When denied** actions, pass the argument `"denied"`, `"restricted"`, or `"permanently_denied"` to `.denied`. For example, `.denied("denied")`. To request other permissions, add their cases to the handler.
+**If your app already has a handler for push notifications**: The handler needs no code changes for push notification requests. For its not-granted results, the flow runs the **After response** actions. To have the flow run the **When denied** actions, pass the argument `"denied"`, `"restricted"`, or `"permanently_denied"` to `.denied`. For example, `.denied("denied")`. To request other permissions, add their cases to the handler.
 :::
+
+## Add the request to a flow
+
+:::link
+Main article: [Request permissions in a flow](flow-permissions)
+:::
+
+In the Flow & Paywall Builder, add the **Request permission** action to the **On Tap** or **On Screen Appear** trigger of an element. In the action, select the permission from the **Permission** dropdown, and add the actions for each result.
 
 ## How the flow requests a permission
 
@@ -26,14 +33,14 @@ You need:
 
 <FlowPermissionAnswers />
 
-The flow waits on the screen until your app passes the result. If your app never passes a result, the flow stays on the screen. If the user already granted or declined the permission, iOS shows no dialog and returns the authorization status to your app at once. Your app then passes the result, and the flow runs the actions for that result right away. If those actions leave the screen, the user sees the screen that requests the permission only for a moment.
+The flow waits on the screen until your app passes the result. If your app never passes a result, the flow stays on the screen. If the user already granted or declined the permission, iOS shows no dialog and returns the authorization status to your app. Your app then passes the result, and the flow runs the actions for that result right away. If those actions leave the screen, the user sees the screen that requests the permission only for a moment.
 
 The flow sends your app one permission request at a time. [The trigger of the action](onboarding-actions#request-permission) determines how often the flow sends the request. Your handler can receive the same permission again, for example on each tap. Each time, return the result that matches the current authorization status.
 
 ## Implement the handler
 
 :::warning
-**Request only the permissions that your app declares, and return `.denied("unsupported")` for any other permission.** For most permissions, iOS terminates the app when the app requests a permission whose purpose string is missing from `Info.plist`. A flow author can add a request for any permission at any time, and the flow also reaches app versions released before the request was added.
+**Request only the permissions that your app declares. For every other permission, one `default` case in your handler returns `.denied("unsupported")`.** For most permissions, iOS terminates the app when the app requests a permission whose purpose string is missing from `Info.plist`. A flow author can add a request for any permission at any time, and the flow also reaches app versions released before the request was added.
 :::
 
 To handle permission requests, create a class that conforms to the `AdaptySystemRequestsHandler` protocol, and implement its `handlePermission(_:withCustomArgs:)` method. This handler requests push notifications and camera access. For every other permission, it returns `.denied("unsupported")` without a dialog:
@@ -62,10 +69,14 @@ final class FlowPermissionHandler: AdaptySystemRequestsHandler {
 
 The handler calls the `requestPush()` and `requestCamera()` functions: copy them from [Code for each permission](#code-for-each-permission). To request another permission, add its case to the `switch` statement, and write the function that the case calls.
 
+### Read the request
+
 The `handlePermission(_:withCustomArgs:)` method receives:
 
 - **`permission`**: The permission selected in the action. The `AdaptyPermission` enum has a case for each permission in [Declare the permissions](#declare-the-permissions). A value that the Adapty SDK doesn't know arrives as the `.custom(String)` enum case.
 - **`customArgs`**: Custom arguments of the request. The **Request permission** action sends none, so the value is `nil`.
+
+### Pass the result to the flow
 
 To pass the result to the flow:
 
@@ -75,7 +86,9 @@ To pass the result to the flow:
 
 <FlowPermissionStrings />
 
-The `.granted` and `.denied` enum cases take the string as an optional `String` argument. For example, `.granted("limited")`. With `.denied(nil)`, your app passes a not-granted result without a string, and the flow runs the **After response** actions.
+The `.granted` and `.denied` enum cases take the string as an optional `String` argument. For example, `.granted("limited")`. To pass a not-granted result without a string, return `.denied(nil)`. The flow then runs the **After response** actions.
+
+### App review requests
 
 The `AdaptySystemRequestsHandler` protocol also declares the `handleAppReviewRequest()` method. Its default implementation shows the App Store review prompt, so you don't need to implement it.
 
@@ -141,7 +154,15 @@ For example, an app that requests camera access with the code in [Camera](#camer
 
 ## Test the permission request
 
-iOS shows most permission dialogs only once per app install. To see the dialog again while you test the flow, delete the app and install it again, or open **Settings > General > Transfer or Reset iPhone > Reset > Reset Location & Privacy**, which resets every app. Deleting the app doesn't reset every permission: for example, iOS can keep Bluetooth access after a reinstall. To see the first alert of every permission, install a build with a new bundle ID. Then open the flow and reach the **Request permission** action. If the screen stays and no dialog appears, the flow received no result: make sure that you pass your handler to the `AdaptyUI.getFlowConfiguration` method, in its `systemRequestsHandler` parameter.
+iOS shows each permission alert once per app install, because iOS keeps the user's choice. The following permissions are exceptions:
+
+- **Location**: After **Allow Once** expires, the location alert appears again. In a second alert, the user can upgrade access to Always or to precise location.
+- **Health data**: The Health access sheet appears again for each data type that the app requests for the first time.
+- **App tracking (ATT)**: In the EU, one year after the user's choice, the app can ask again.
+
+To see a permission alert again while you test the flow, delete the app and install it again, or open **Settings > General > Transfer or Reset iPhone > Reset > Reset Location & Privacy**, which resets every app. Deleting the app doesn't reset every permission: for example, iOS can keep Bluetooth access after a reinstall. To see the first alert of every permission, install a build with a new bundle ID. Then open the flow and reach the **Request permission** action.
+
+If no dialog appears and the screen stays, your app passed no result to the flow. When you call the `AdaptyUI.getFlowConfiguration` method, pass your handler in the `systemRequestsHandler` parameter.
 
 ## Track permission requests in analytics
 
@@ -191,7 +212,7 @@ extension FlowPermissionHandler {
 }
 ```
 
-- With a granted notification permission, your app can show notifications. To receive push notifications, register the device with APNs and send the device token to your push provider, as your app does outside flows.
+- After the user grants the notification permission, your app can show notifications. To receive push notifications, register the device with APNs and send the device token to your push provider, as your app does outside flows.
 
 ### Camera \{#camera\}
 

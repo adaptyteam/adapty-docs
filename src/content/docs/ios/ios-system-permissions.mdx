@@ -4,23 +4,66 @@ description: "For each permission that a flow can request on iOS, look up what u
 metadataTitle: "System permissions | iOS SDK | Adapty Docs"
 ---
 
-When a flow runs the **Request permission** action, the Adapty SDK sends the permission request to your app. Your app shows the system dialog and passes the result to the flow. Follow this guide to write the iOS code that passes the result of each permission request to the flow. For each permission that the action can request, this page describes:
+When a flow runs the **Request permission** action, the Adapty SDK sends the permission request to your app. Your app shows the system dialog and passes the result to the flow. Follow this reference to write the iOS code that passes the result of each permission request to the flow. For each permission that the action can request, this page describes:
 
 - What users see.
 - What your app declares, and how it requests the permission.
 - The result and the string that your app passes for each authorization status.
 
-Before you follow this guide, set up a permission handler: the code in your app that receives each permission request and passes the result back. This page only covers what to request and which result to pass for each permission. [Handle permission requests in flows](ios-handle-permissions) shows how to set up the handler.
+## Set up the permission handler
 
-:::tip
-To add the request to a flow, see [Request permissions in a flow](flow-permissions).
+:::link
+Main article: [Handle permission requests in flows](ios-handle-permissions)
 :::
+
+Before you follow this reference, set up a permission handler: the code in your app that receives each permission request and passes the result back. This page only covers what to request and which result to pass for each permission.
+
+## Add the request to a flow
+
+:::link
+Main article: [Request permissions in a flow](flow-permissions)
+:::
+
+To ask users for a system permission, in the Flow & Paywall Builder, add the **Request permission** action to a screen of your flow.
 
 ## How to pass the result
 
-In the `handlePermission(_:withCustomArgs:)` method, return `.granted` or `.denied`, with the string from the table as the argument. For example, `.denied("permanently_denied")`. In a cross-platform app, pass the same values in the way that the permission guide for your SDK shows.
+### Return the result
+
+In the `handlePermission(_:withCustomArgs:)` method, return `.granted` or `.denied`, with the string from the table of the permission as the argument. For example, this [camera function](ios-handle-permissions#camera) returns the result of a camera request: granted, declined in the alert, declined before the request, or blocked by a device policy.
+
+```swift showLineNumbers title="Swift"
+import AdaptyUI
+import AdaptyUIBuilder
+import AVFoundation
+
+extension FlowPermissionHandler {
+    func requestCamera() async -> AdaptyPermissionResult {
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            return .granted("granted")
+        case .denied:
+            // The user declined earlier: iOS shows no alert.
+            return .denied("permanently_denied")
+        case .restricted:
+            return .denied("restricted")
+        case .notDetermined:
+            let granted = await AVCaptureDevice.requestAccess(for: .video)
+            return granted ? .granted("granted") : .denied("denied")
+        @unknown default:
+            return .denied(nil)
+        }
+    }
+}
+```
+
+If your app uses a <InlineTooltip tooltip="cross-platform SDK">[React Native](react-native-handle-permissions), [Flutter](flutter-handle-permissions), [Unity](unity-handle-permissions), [Kotlin Multiplatform](kmp-handle-permissions), or [Capacitor](capacitor-handle-permissions)</InlineTooltip>, pass the same values with the call that its guide shows.
+
+### Read the tables
 
 In the tables on this page, the **What iOS reports** column shows the authorization status. The **Result to pass** column shows "Granted" or "Not granted", and the string that goes with the result. For example, "Granted, `limited`" means `.granted("limited")`, and "Not granted, no string" means `.denied(nil)`.
+
+### What the flow does with the result
 
 <FlowPermissionAnswers />
 
@@ -28,8 +71,16 @@ In the tables on this page, the **What iOS reports** column shows the authorizat
 
 ## Rules for every permission
 
-- **Link only what you request**: Link only the frameworks that request the permissions your app uses, such as Core Location for location access. For the other permissions, return `.denied("unsupported")` without a call to the OS. Apple notes that [libraries and SDKs can reference APIs that require a purpose string](https://developer.apple.com/documentation/uikit/requesting-access-to-protected-resources): the text in `Info.plist` that tells users why your app needs a permission.
-- **Pass the result at once when the user already granted or declined the permission**: For most permissions, iOS shows the alert once, and later requests return the stored decision without an alert. Some iOS requests never call back when the authorization status is already decided. When the authorization status isn't `.notDetermined`, the [`CLLocationManager.requestWhenInUseAuthorization()`](https://developer.apple.com/documentation/corelocation/cllocationmanager/requestwheninuseauthorization()) method does nothing and doesn't call the `locationManagerDidChangeAuthorization(_:)` delegate method. After the first call to the [`requestAlwaysAuthorization()`](https://developer.apple.com/documentation/corelocation/cllocationmanager/requestalwaysauthorization()) method, further calls have no effect. Read the authorization status first. If the user already granted or declined the permission, pass the result at once.
+- **Only write code for the permissions your app uses**: When your app code calls an API that requests a permission, such as the `CLLocationManager` class for location access, `Info.plist` needs a purpose string for that permission. A purpose string is the text in `Info.plist` that tells users why your app needs the permission. `Info.plist` needs this string even if a flow never requests the permission. Apple notes that [libraries and SDKs can reference APIs that require a purpose string](https://developer.apple.com/documentation/uikit/requesting-access-to-protected-resources) too. If a flow requests a permission that your app doesn't use, return `.denied("unsupported")` without a request. One `default` case in the `switch` statement of your handler covers all of these permissions.
+- **Read the authorization status before you request the permission**: Your app can read the authorization status without an alert. For example, the `AVCaptureDevice.authorizationStatus(for:)` method returns the status of camera access. If the status shows that the user granted or declined the permission in an earlier alert, don't call the request method. Pass the result for this status from the table of the permission.
+
+  iOS shows each permission alert once per app install, because iOS keeps the user's choice. The following permissions are exceptions:
+
+  - **[Location](#location_when_use)**: After **Allow Once** expires, the location alert appears again. In a second alert, the user can upgrade access to Always or to precise location.
+  - **[Health data](#health)**: The Health access sheet appears again for each data type that the app requests for the first time.
+  - **[App tracking (ATT)](#tracking)**: In the EU, one year after the user's choice, the app can ask again.
+
+  Some iOS requests never call back after the user made a choice. When the authorization status isn't `.notDetermined`, the [`CLLocationManager.requestWhenInUseAuthorization()`](https://developer.apple.com/documentation/corelocation/cllocationmanager/requestwheninuseauthorization()) method does nothing and doesn't call the `locationManagerDidChangeAuthorization(_:)` delegate method. After the first call to the [`requestAlwaysAuthorization()`](https://developer.apple.com/documentation/corelocation/cllocationmanager/requestalwaysauthorization()) method, further calls have no effect.
 - **Wait for indirect requests with a timeout**: iOS has no request method for **Bluetooth**, **Motion & Fitness**, **Local network**, and **HomeKit**. The alert appears when the app first uses the framework. iOS reports the user's choice to a delegate method or a query handler, or doesn't report it at all. Wrap the wait in a timeout shorter than 60 seconds. Then pass the result for the current authorization status, or a not-granted result without a string. After 60 seconds without a result, the flow reports the `flow_permission_unanswered` event and can send the next permission request. If your app then passes a late result for the first request, the flow can run the actions of the next request.
 - **Tell a new refusal from an earlier refusal**: iOS keeps every refusal until the user changes it in Settings. Pass `denied` when the user declined the alert of this request. Pass `permanently_denied` when iOS showed no alert because the user declined before.
 - **Don't reuse an earlier result**: Some grants expire. **Allow Once** in the location alert lasts while the app is in use. Temporary full accuracy expires on its own. Don't store a result for a later request.
@@ -53,7 +104,7 @@ Pass the result that matches the notification authorization status:
 | `.provisional`, after a request with the `.provisional` option | Granted, `provisional` |
 | `requestAuthorization(options:)` throws an error | Not granted, no string |
 
-- **Limitations**: iOS shows the alert once: later requests return the first decision. With the `.provisional` option, iOS grants quiet notifications without an alert, so the flow runs the **When allowed** actions right away and the user sees no dialog. Use the `.provisional` option only if the flow expects that.
+- **Limitations**: iOS shows the alert once: later requests return the first decision. For a request with the `.provisional` option, iOS delivers notifications quietly, without asking the user first. They only appear in the Notification Center. The flow runs the **When allowed** actions right after this request. Use the `.provisional` option only if the flow expects that.
 
 ### App tracking (ATT) \{#tracking\}
 
@@ -72,8 +123,13 @@ Pass the result that matches the tracking authorization status:
 | `.notDetermined` after the request: iOS closed the prompt without a decision, the app wasn't active, or another request waited for the user's choice | Not granted, no string |
 
 - **How to pass the result**:
-  - iOS shows the alert only while the app is active. With **On Screen Appear** on the first screen after launch, the request can arrive before the app is active. Before the request, read the `UIApplication.shared.applicationState` property. Only if it isn't `.active`, wait for the `UIApplication.didBecomeActiveNotification` notification: an app that is already active never receives it.
-  - In the EU, the app can ask again a year after the user grants or declines the tracking permission. This doesn't apply when the user turned tracking off in Settings. Store the date of the user's choice, and after a year, request again instead of returning `.denied("permanently_denied")`. See the [`requestTrackingAuthorization`](https://developer.apple.com/documentation/apptrackingtransparency/attrackingmanager/requesttrackingauthorization(completionhandler:)) method.
+  - Request tracking only while the app is active: iOS shows the alert only to an active app. An **On Screen Appear** request on the first screen after launch can arrive before the app is active, so before you request:
+    1. Read the `UIApplication.shared.applicationState` property.
+    2. If the app is active, request immediately.
+    3. Otherwise, wait for the `UIApplication.didBecomeActiveNotification` notification, then request.
+
+    Read the property first, because an app that is already active never receives this notification.
+  - In the EU, one year after the user grants or declines the tracking permission, the app can ask again. This doesn't apply when the user turned tracking off in Settings. Store the date of the user's choice, and after a year, request again instead of returning `.denied("permanently_denied")`. See the [`requestTrackingAuthorization`](https://developer.apple.com/documentation/apptrackingtransparency/attrackingmanager/requesttrackingauthorization(completionhandler:)) method.
   - After the user's choice, [send the tracking authorization status to Adapty](ios-deal-with-att).
 
 ## Location
@@ -96,14 +152,14 @@ Pass the result that matches the location authorization status:
 
 To report approximate location in analytics, return `.granted("limited")` instead of `.granted("granted")`. The flow still runs the **When allowed** actions.
 
-- **How to pass the result**: If the authorization status isn't `.notDetermined`, the [`requestWhenInUseAuthorization()`](https://developer.apple.com/documentation/corelocation/cllocationmanager/requestwheninuseauthorization()) method does nothing. If the `NSLocationWhenInUseUsageDescription` key is missing, [the request fails at once](https://developer.apple.com/documentation/corelocation/requesting-authorization-to-use-location-services). When the authorization status is already decided, or the key is missing, iOS doesn't call the `locationManagerDidChangeAuthorization(_:)` delegate method. A handler that waits for this method never passes a result, and the flow stays on the screen. Read the `authorizationStatus` property first. If it isn't `.notDetermined`, pass the result at once. Otherwise, wrap the wait in a timeout.
+- **How to pass the result**: Read the `authorizationStatus` property first. If it isn't `.notDetermined`, pass the result without a request: the [`requestWhenInUseAuthorization()`](https://developer.apple.com/documentation/corelocation/cllocationmanager/requestwheninuseauthorization()) method does nothing in this case. Otherwise, request the permission, and wrap the wait in a timeout. If the `NSLocationWhenInUseUsageDescription` key is missing, [the request fails without an alert](https://developer.apple.com/documentation/corelocation/requesting-authorization-to-use-location-services). When the authorization status is already decided, or the key is missing, iOS doesn't call the `locationManagerDidChangeAuthorization(_:)` delegate method. A handler that waits for this method never passes a result, and the flow stays on the screen.
 - **Limitations**: **Allow Once** grants access while the app is in use. The authorization status then returns to `.notDetermined`, so the alert appears again later.
 
 ### Location always \{#location_always\}
 
 - **What the user sees**: Two steps.
-  - **Location access not granted or declined yet**: The alert for location while using the app. **Allow While Using App** grants provisional Always access. iOS asks the second question, **Keep Only While Using** or **Change to Always Allow**, later, typically while the app isn't running.
-  - **Location while using the app already granted**: The upgrade alert, with **Keep Only While Using** and **Change to Always Allow**, at once. After **Allow Once**, or after an earlier Always request, iOS ignores the request and shows nothing.
+  - **Location access not granted or declined yet**: The alert for location while using the app. **Allow While Using App** grants provisional Always access: Always access that the user hasn't confirmed yet. Later, typically while the app isn't running, iOS asks the user to select **Keep Only While Using** or **Change to Always Allow**.
+  - **Location while using the app already granted**: The upgrade alert, with **Keep Only While Using** and **Change to Always Allow**, right after the request. After **Allow Once**, or after an earlier Always request, iOS ignores the request and shows nothing.
 - **Setup**: Add the `NSLocationWhenInUseUsageDescription` and `NSLocationAlwaysAndWhenInUseUsageDescription` keys to `Info.plist`. Request the permission with the `CLLocationManager.requestAlwaysAuthorization()` method. Location updates in the background also need the Background Modes capability. The permission itself doesn't need it.
 
 Pass the result that matches the location authorization status:
@@ -122,13 +178,13 @@ Pass the result that matches the location authorization status:
 | `.restricted` | Not granted, `restricted` |
 
 - **How to pass the result**:
-  - iOS may show no alert, so after the request, wait a short time for the alert, such as 2 seconds. If no alert appears, pass the result for the authorization status at once. If the alert appears, wait until the user closes it. While an alert is on the screen, iOS makes the app inactive. When the alert closes, the app becomes active again: then pass the result. Don't wait for the `locationManagerDidChangeAuthorization(_:)` delegate method: iOS doesn't call it when the user selects **Keep Only While Using**, because the authorization status doesn't change. Never wait longer than 60 seconds.
-  - iOS accepts one Always request per install: later calls have no effect. iOS has no API that tells whether the app asked before, so the app saves its own flag after the first request.
-- **Limitations**: In the first alert, **Allow While Using App** reports `.authorizedAlways` for provisional Always access, and your app returns `.granted("provisional")`. **Allow Once** reports `.authorizedWhenInUse` for temporary access, without Always access, so your app returns `.denied("denied")`. On a later request, your app returns `.granted("granted")` for provisional Always access. After **Allow Once**, iOS ignores later Always requests, so your app returns `.denied("permanently_denied")` for a later request. With provisional Always access, the user can select **Keep Only While Using** later, outside the flow.
+  - After the request, wait a short time for the alert, such as 2 seconds. iOS shows no alert when the user selected **Allow Once** earlier, or when the app already requested Always access. If no alert appears, pass the result for the authorization status. If the alert appears, wait until the user closes it. While an alert is on the screen, iOS makes the app inactive. When the alert closes, the app becomes active again: then pass the result. Don't wait for the `locationManagerDidChangeAuthorization(_:)` delegate method: iOS doesn't call it when the user selects **Keep Only While Using**, because the authorization status doesn't change. Never wait longer than 60 seconds.
+  - iOS accepts one Always request per install: later calls have no effect. iOS has no API that reports an earlier request. Store a `true` or `false` value instead: whether your app requested Always access before. Set the saved value to `true` after the first request.
+- **Limitations**: In the first alert, **Allow While Using App** reports `.authorizedAlways` for provisional Always access, and your app returns `.granted("provisional")`. **Allow Once** reports `.authorizedWhenInUse` for temporary access, without Always access, so your app returns `.denied("denied")`. On a later request, your app returns `.granted("granted")` for provisional Always access. After **Allow Once**, iOS ignores later Always requests, so your app returns `.denied("permanently_denied")` for a later request. A user with provisional Always access can select **Keep Only While Using** later, outside the flow.
 
 ### Precise location \{#location_full_accuracy\}
 
-- **What the user sees**: If the user turned off **Precise** in the location alert, iOS shows a second alert when your app requests precise location. In this alert, the user can grant precise location until the app is no longer in use (**Allow Once**), or decline (**Don't Allow**). The alert shows the text of your purpose key.
+- **What the user sees**: If the user turned off **Precise** in the location alert, iOS shows a second alert when your app requests precise location. In this alert, the user can switch to precise location until the app is no longer in use (**Allow Once**), or keep approximate location (**Don't Allow**). The alert shows the text of your purpose key.
 - **Setup**: Add the `NSLocationWhenInUseUsageDescription` and `NSLocationTemporaryUsageDescriptionDictionary` keys to `Info.plist`. Each key of the dictionary is a purpose key, and its value is the text of the alert. Request the permission with the `CLLocationManager.requestTemporaryFullAccuracyAuthorization(withPurposeKey:)` method. The flow sends no purpose key, so the app code passes one of its own keys.
 
 ```xml title="Info.plist"
@@ -154,7 +210,7 @@ Pass the result that matches the location accuracy:
 | Location access `.restricted` | Not granted, `restricted` |
 
 - **How to pass the result**:
-  - The iOS request needs location access while the app is in use. With location `.notDetermined`, request **Location while using the app** first: its alert has a **Precise** switch. If the user turns it off, continue with the request for precise location.
+  - The iOS request needs location access while the app is in use. When the location authorization status is `.notDetermined`, request **Location while using the app** first: its alert has a **Precise** switch. If the user turns it off, continue with the request for precise location.
   - After the user's choice in the alert, the request completes without an error. Read the `accuracyAuthorization` property after it. The `promptDeclined` error means that iOS didn't show the alert. iOS doesn't show it when the purpose key is missing from the dictionary, the app already has precise location, or the app is in the background.
 - **Limitations**: Precise location from this request is temporary: it expires on its own, and iOS postpones the expiration while the app is in use. The alert can appear again in a later session. Precise location that the user selected in the location alert or in Settings doesn't expire.
 
@@ -210,7 +266,7 @@ Pass the result that matches the photo library authorization status:
 | `.restricted` | Not granted, `restricted` |
 
 - **Limitations**:
-  - With limited access, once per app life cycle, iOS shows an alert where the user can update the selection of photos. To turn off this alert, set the `PHPhotoLibraryPreventAutomaticLimitedAccessAlert` key to `true` in `Info.plist`.
+  - For an app with limited access, once per app life cycle, iOS shows an alert where the user can update the selection of photos. To turn off this alert, set the `PHPhotoLibraryPreventAutomaticLimitedAccessAlert` key to `true` in `Info.plist`.
   - The `PHPickerViewController` photo picker needs no permission. [App Review Guideline 5.1.1](https://developer.apple.com/app-store/review/guidelines/#data-collection-and-storage) asks apps to use such a picker instead of full access where they can. Request this permission when the app shows its own gallery.
 
 ### Media library \{#media_library\}
@@ -266,7 +322,9 @@ Pass the result that matches the speech recognition authorization status:
 
 - **Limitations**:
   - The permission only covers speech recognition with the `SFSpeechRecognizer` class. [SpeechAnalyzer transcriber modules don't send audio to Apple](https://developer.apple.com/documentation/speech/asking-permission-to-use-speech-recognition) and don't need it.
-  - Speech recognition of live audio needs two permissions. The flow sends one request at a time, so request **Microphone** and **Speech recognition** on two screens, or have your app request both before it passes the result.
+  - Speech recognition of live audio needs two permissions: **Microphone** and **Speech recognition**. The flow sends one permission request at a time, so set up the two permissions in one of two ways:
+    - In the flow, add a **Request permission** action for each permission, on two screens.
+    - In your app code for **Speech recognition**, request the microphone permission first, then speech recognition, and pass one result for both.
 
 ## Personal data
 
@@ -288,7 +346,7 @@ Pass the result that matches the contacts authorization status:
 
 - **Limitations**:
   - Limited access on iOS 18 and later takes four steps: the alert, a sheet that asks how to share, the contact picker, and a confirmation. A user can take more than 60 seconds, so the flow can send the `flow_permission_unanswered` event with `on_screen` in the `outcome` property before your app passes the result. If the user is still on the screen that sent the request, the flow runs the actions for the late result.
-  - With limited access, the app adds contacts to the selection later with the `ContactAccessButton` view or the `contactAccessPicker` view modifier.
+  - To add contacts to the selection after the user grants limited access, use the `ContactAccessButton` view or the `contactAccessPicker` view modifier.
   - [App Review Guideline 5.1.1](https://developer.apple.com/app-store/review/guidelines/#data-collection-and-storage) asks apps to use a system picker instead of full access to contacts where they can.
 
 ### Calendar \{#calendar\}
@@ -309,8 +367,8 @@ Pass the result that matches the calendar authorization status:
 | The request throws an error | Not granted, no string |
 
 - **Limitations**:
-  - On iOS 17 and later, an app with only the `NSCalendarsUsageDescription` key gets every request denied at once, without an alert.
-  - The value `calendar` doesn't say which access to request: your app decides. iOS has no read-only access. With write-only access, the app sees one virtual calendar and no events.
+  - On iOS 17 and later, iOS denies every request from an app with only the `NSCalendarsUsageDescription` key, without an alert.
+  - The value `calendar` doesn't say which access to request: your app decides. iOS has no read-only access. An app with write-only access sees one virtual calendar and no events.
   - To add an event without calendar access, use the `EKEventEditViewController` view controller on iOS 17 and later.
 
 ### Reminders \{#reminders\}
