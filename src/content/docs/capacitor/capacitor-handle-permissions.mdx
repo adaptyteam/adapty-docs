@@ -12,7 +12,7 @@ You need:
 
 - **Adapty Capacitor SDK 4.1.0 or later**: Version 4.1.0 is the first stable release with the `onRequestPermission` handler.
 - **Plugins that show the permission dialogs**: The code in this guide uses the official plugins [`@capacitor/push-notifications`](https://capacitorjs.com/docs/apis/push-notifications), [`@capacitor/geolocation`](https://capacitorjs.com/docs/apis/geolocation), and [`@capacitor/camera`](https://capacitorjs.com/docs/apis/camera), with [`@capacitor/local-notifications`](https://capacitorjs.com/docs/apis/local-notifications) and [`@capacitor/device`](https://capacitorjs.com/docs/apis/device) as helpers. Install only the plugins of the permissions that your app requests. Any other plugin that shows the dialogs works too.
-- **The declarations of the permissions that your handler requests**: On iOS, a purpose string: the text in `Info.plist` that tells users why your app needs the permission. On Android, a permission in the Android manifest. See [Declare the permissions](#declare-the-permissions).
+- **The declarations of the permissions that your handler requests**: On iOS, a purpose string: the text in `Info.plist` that tells users why your app needs the permission. On Android, a `<uses-permission>` element in your Manifest. See [Declare the permissions](#declare-the-permissions).
 - **For push notifications on Android, the `targetSdk` property set to 33 or higher**: Only apps that target Android 13 or later choose when the notification permission dialog appears.
 
 :::note
@@ -50,7 +50,7 @@ The `onRequestPermission` handler is asynchronous. It returns a promise that res
 - **`unsupported()`**: Returns the result for a permission that the app doesn't request.
 - **`toFlowAnswer()`**: Converts the permission state that the plugin reports before and after the request into the result for the flow.
 
-After your app passes `denied` or `permanently_denied`, the flow runs the **When denied** actions. The two strings only differ in the `outcome` property of [`flow_permission_answered`](#track-permission-requests-in-analytics). The `toFlowAnswer()` function tells them apart with the permission state before the request. Compared with code that passes `denied` for every refusal, the `toFlowAnswer()` function only changes the actions that the flow runs in one case. If the user closes the dialog without a choice, the `toFlowAnswer()` function returns `{ status: 'denied' }`, and the flow runs the **After response** actions.
+After your app passes `denied` or `permanently_denied`, the flow runs the **When denied** actions. The two `detail` values only differ in the `outcome` property of [`flow_permission_answered`](#track-permission-requests-in-analytics). The `toFlowAnswer()` function tells them apart with the permission state before the request. Compared with code that passes `denied` for every refusal, the `toFlowAnswer()` function only changes the actions that the flow runs in one case. If the user closes the dialog without making a choice, the `toFlowAnswer()` function returns `{ status: 'denied' }`, and the flow runs the **After response** actions.
 
 ```typescript showLineNumbers title="permissions.ts"
 import { Capacitor, type PermissionState } from '@capacitor/core';
@@ -83,13 +83,13 @@ function toFlowAnswer(
         return { status: 'denied', detail: 'permanently_denied' };
       }
       if (isAndroid && before === 'prompt') {
-        // Android: no rationale before or after the first request, so the user closed the dialog without a choice.
+        // Android: no rationale before or after the first request, so the user closed the dialog without making a choice.
         return { status: 'denied' };
       }
       // iOS: the user declined the alert. Android: the user declined the dialog again.
       return { status: 'denied', detail: 'denied' };
     default:
-      // 'prompt': the user closed the dialog without a choice, so the flow runs After response.
+      // 'prompt': the user closed the dialog without making a choice, so the flow runs After response.
       return { status: 'denied' };
   }
 }
@@ -131,12 +131,12 @@ On iOS, if the `status` property holds any value other than `'granted'` or `'den
 
 ### Handle errors
 
-When your handler throws an error or its promise rejects, the Adapty SDK passes `denied` without a string. The flow then runs the **After response** actions.
+When your handler throws an error or its promise rejects, the Adapty SDK passes `{ status: 'denied' }` without the `detail` property. The flow then runs the **After response** actions.
 
 ## Register the handler
 
 :::warning
-**Without an `onRequestPermission` handler, the user is never asked.** On a flow view without the handler, the Adapty SDK passes `denied` without a dialog and without a string, and writes a warning to its log. The flow runs the **After response** actions right away. The `outcome` property of [`flow_permission_answered`](#track-permission-requests-in-analytics) then reports `no_status`.
+**Without an `onRequestPermission` handler, the user is never asked.** On a flow view without the handler, the Adapty SDK passes `{ status: 'denied' }` without a dialog and without the `detail` property, and writes a warning to its log. The flow runs the **After response** actions right away. The `outcome` property of [`flow_permission_answered`](#track-permission-requests-in-analytics) then reports `no_status`.
 :::
 
 Set the handler on every flow view your app creates, together with your other [flow event handlers](capacitor-handling-events), before you present the view.
@@ -206,14 +206,14 @@ The official Capacitor plugins request these permissions. The `requestPermission
 | `camera` | `@capacitor/camera`: `Camera.requestPermissions({ permissions: ['camera'] })` | `camera` |
 | `photos` | `@capacitor/camera`: `Camera.requestPermissions({ permissions: ['photos'] })`, on iOS | `photos` |
 | `calendar` | `@capacitor/calendar`: `Calendar.requestPermissions()` | `readCalendar` and `writeCalendar` |
-| `health` | `@capacitor/health-fitness`: `HealthFitness.requestHealthPermissions()` | None: on Android, the call resolves after a grant and rejects with an error code otherwise. On iOS, pass the result without a string |
+| `health` | `@capacitor/health-fitness`: `HealthFitness.requestHealthPermissions()` | None: on Android, the call resolves after a grant and rejects with an error code otherwise. On iOS, pass the result without the `detail` property |
 
 For these values, the plugins differ from System permissions:
 
 - **`location_full_accuracy`**: On Android, the `location` state is `granted` only when the user selects precise location. If the `coarseLocation` state is `granted` and the `location` state isn't, the user kept approximate location: pass `denied`. On iOS, `@capacitor/geolocation` has no request for precise location. To request it, call the `CLLocationManager.requestTemporaryFullAccuracyAuthorization(withPurposeKey:)` method in a local plugin. Without a local plugin, pass `unsupported` on iOS.
 - **`photos`**: On Android, `@capacitor/camera` requests no permission for photos, and its `checkPermissions()` method always reports the `photos` state as `granted`. To request photo access on Android, request [the photo permissions](android-system-permissions#photos) in a local plugin. Without a local plugin, pass `unsupported` on Android.
 - **`calendar`**: Without options, the `Calendar.requestPermissions()` method of [`@capacitor/calendar`](https://capacitorjs.com/docs/apis/calendar) requests `readCalendar` and `writeCalendar`. On iOS 17 and later, this method asks for full access. If both states are `granted`, pass `granted`. If the `writeCalendar` state is `granted` and the `readCalendar` state isn't, the app has write-only access: pass `limited`. Otherwise, pass the `readCalendar` states before and after the request to the `toFlowAnswer()` function. To ask for write-only access instead, call the method with `{ permissions: ['writeCalendar'] }`, and pass `granted` when the `writeCalendar` state is `granted`.
-- **`health`**: On Android, the call resolves after a full or a partial grant, so the app can't pass `limited`. After a rejection, pass the result without a string: on Android, the call rejects both after a refusal and on a device without Health Connect. On iOS, the call doesn't report the result of the Health access sheet, so put the next step of the flow in **After response**. For the setup of Health Connect and HealthKit, see [`@capacitor/health-fitness`](https://capacitorjs.com/docs/apis/health-fitness).
+- **`health`**: On Android, the call resolves after a full or a partial grant, so the app can't pass `limited`. After a rejection, pass the result without the `detail` property: on Android, the call rejects both after a refusal and on a device without Health Connect. On iOS, the call doesn't report the result of the Health access sheet, so put the next step of the flow in **After response**. For the setup of Health Connect and HealthKit, see [`@capacitor/health-fitness`](https://capacitorjs.com/docs/apis/health-fitness).
 
 No official plugin requests the other permissions, including **Motion & Fitness**: the `@capacitor/motion` plugin only reads motion events through web APIs. To request such a permission, use a community plugin or a local plugin with your own native code. Without a case for the permission, the `default` branch of the handler passes `unsupported` for it.
 
@@ -227,10 +227,10 @@ The `toFlowAnswer()` function passes the following results to the flow:
 | `denied` | `denied`: the OS showed no dialog | iOS and Android | Not granted, `permanently_denied` | **When denied** |
 | `denied` | `prompt` | iOS: the user declined the alert | Not granted, `denied` | **When denied** |
 | `denied` | `prompt-with-rationale` | Android: the user declined the dialog again | Not granted, `denied` | **When denied** |
-| `denied` | `prompt` | Android: the user closed the dialog without a choice | Not granted, no string | **After response** |
-| `prompt` | `prompt` | iOS: the user closed the dialog without a choice | Not granted, no string | **After response** |
+| `denied` | `prompt` | Android: the user closed the dialog without making a choice | Not granted, no `detail` | **After response** |
+| `prompt` | `prompt` | iOS: the user closed the dialog without making a choice | Not granted, no `detail` | **After response** |
 
-On iOS, the Capacitor plugins report a restricted permission as `denied`, so your app can't pass `restricted`: it passes `permanently_denied`. On Android, a request never returns `prompt`. A dialog that the user closed without a choice returns `denied`, the same as a refusal without a dialog, so the `toFlowAnswer()` function reads the state before the request to tell them apart. On Android, Capacitor stores the state of a refusal in the app's own storage, so the state before the request is `prompt` until the app requests the permission through a Capacitor plugin.
+On iOS, the Capacitor plugins report a restricted permission as `denied`, so your app can't pass `restricted`: it passes `permanently_denied`. On Android, a request never returns `prompt`. A dialog that the user closed without making a choice returns `denied`, the same as a refusal without a dialog, so the `toFlowAnswer()` function reads the state before the request to tell them apart. On Android, Capacitor stores the state of a refusal in the app's own storage, so the state before the request is `prompt` until the app requests the permission through a Capacitor plugin.
 
 ### Push notifications \{#push\}
 
@@ -263,7 +263,7 @@ async function requestPush(): Promise<FlowPermissionResponse> {
 
 - If the user granted the notification permission, your app can show notifications. To receive push notifications, register the device with your push provider, as your app does outside flows.
 - On Android 12 and earlier, the `PushNotifications` plugin returns `granted` also when the user turned notifications off in the settings. So the function reads the Android version with the [`@capacitor/device`](https://capacitorjs.com/docs/apis/device) plugin, and the notification setting with the [`@capacitor/local-notifications`](https://capacitorjs.com/docs/apis/local-notifications) plugin.
-- **Limitation**: An app can ask iOS for provisional push authorization with the `.provisional` option. iOS grants it without an alert, and notifications arrive quietly, in the Notification Center only, until the user decides to keep them or turn them off. The `PushNotifications` plugin never asks for it: its `requestPermissions()` method asks for alerts, sounds, and badges. If other code in your app asked for provisional authorization, the `checkPermissions()` method of the plugin reports it as `granted`. So the function passes `granted`, not `provisional`, without a request.
+- **Limitation**: An app can ask iOS for provisional push authorization with the `.provisional` option. iOS grants it without asking the user, and notifications arrive quietly, in the Notification Center only, until the user decides to keep them or turn them off. The `PushNotifications` plugin never asks for it: its `requestPermissions()` method asks for alerts, sounds, and badges. If other code in your app asked for provisional authorization, the `checkPermissions()` method of the plugin reports it as `granted`. So the function passes `granted`, not `provisional`, without a request.
 
 ### Location while using the app \{#location_when_use\}
 
@@ -296,7 +296,7 @@ async function requestLocationWhenInUse(): Promise<FlowPermissionResponse> {
 
 - The `@capacitor/geolocation` plugin needs both iOS keys, although it requests only location while using the app.
 - On Android, the `location` state is `granted` only when the user selects precise location. To have the flow run the **When allowed** actions for users who select approximate location, read the `coarseLocation` state.
-- On iOS, the plugin waits without a timeout until the user makes a choice. The function stops waiting after 50 seconds and passes a not-granted result without a string.
+- On iOS, the plugin waits without a timeout until the user makes a choice. The function stops waiting after 50 seconds and passes a not-granted result without the `detail` property.
 - **Limitation**: The plugin reports restricted location access as `denied`, so the function passes `permanently_denied` to the flow instead of `restricted`.
 
 ### Camera \{#camera\}

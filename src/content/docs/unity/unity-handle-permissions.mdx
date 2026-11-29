@@ -14,7 +14,7 @@ You need:
   - **UnityPlayerActivity**: Use 4.1.0 or later.
   - **GameActivity**, the default for new Unity 6 projects: Use 4.3.0-beta.1 or later, which requires Unity 6. In such an app, the Adapty SDK 4.1.x doesn't call your handler.
 - **For notifications on iOS**: The [Mobile Notifications](https://docs.unity3d.com/Packages/com.unity.mobile.notifications@latest) package, which the handler in this guide uses to show the iOS dialog. In **Project Settings > Mobile Notifications > iOS**, turn off **Request Authorization on App Launch**, so that the dialog appears when the flow asks for it.
-- **The declarations of the permissions that your handler requests**: On iOS, a purpose string: the text in `Info.plist` that tells users why your app needs the permission. On Android, a permission in the Android manifest. See [Declare the permissions](#declare-the-permissions).
+- **The declarations of the permissions that your handler requests**: On iOS, a purpose string: the text in `Info.plist` that tells users why your app needs the permission. On Android, a `<uses-permission>` element in your Manifest. See [Declare the permissions](#declare-the-permissions).
 - **For notifications on Android**: A target API level of 33 or higher in **Player Settings**. Only apps that target Android 13 or later choose when the notification permission dialog appears.
 - **Native plugins**: On Android, the handler requests permissions through a small Java library in `Assets/Plugins/Android`. On iOS, most permissions need an Objective-C plugin file. This guide includes the Java library and the plugin for location while using the app.
 
@@ -114,7 +114,7 @@ To pass the result to the flow:
 
 <FlowPermissionStrings />
 
-When you call the `respond` callback with `true`, pass the string as the second argument too. For example, `respond(true, "limited")`.
+When you call the `respond` callback with `true`, pass the second argument too. For example, `respond(true, "limited")`.
 
 ### Handle errors
 
@@ -229,10 +229,10 @@ A dash means that Android has no such permission: call `respond(false, "unsuppor
 
 The code of each permission uses shared methods. Add them once:
 
-- **On Android**: The `RequestAndroid()` method requests runtime permissions with a small Java plugin. When the user doesn't grant access, the method selects the string by the [rules for every permission](android-system-permissions#rules-for-every-permission). It calls the `shouldShowRequestPermissionRationale()` method before and after the permission request. In a `SharedPreferences` file, the method stores a `true` or `false` value for each permission: whether your app requested it before.
-- **On iOS**: Unity has no API for most permissions, so a [native plugin](https://docs.unity.com/en-us/engine/current/manual/platform-specific/iphone/ios-developing/plugins-for-ios/ios-native-plugin-call) requests them. The plugin of each permission is an Objective-C or Swift file in `Assets/Plugins/iOS`, which Unity adds to the Xcode project. The C# file of each permission calls its plugin function with the `[DllImport("__Internal")]` attribute, and the `RequestNative()` method passes the result to the flow, with the string from the plugin callback. To call a Swift function this way, give it a C name with the [`@_cdecl` attribute](https://docs.unity.com/en-us/engine/current/manual/platform-specific/iphone/ios-developing/plugins-for-ios/ios-native-plugin-create). The plugins use iOS 15 APIs: set **Target minimum iOS Version** in **Player Settings > iOS > Other Settings** to 15.0 or later.
+- **On Android**: The `RequestAndroid()` method requests runtime permissions with a small Java plugin. When the user doesn't grant access, the method selects the argument by the [rules for every permission](android-system-permissions#rules-for-every-permission). It calls the `shouldShowRequestPermissionRationale()` method before and after the permission request. In a `SharedPreferences` file, the method stores a `true` or `false` value for each permission: whether your app requested it before.
+- **On iOS**: Unity has no API for most permissions, so a [native plugin](https://docs.unity.com/en-us/engine/current/manual/platform-specific/iphone/ios-developing/plugins-for-ios/ios-native-plugin-call) requests them. The plugin of each permission is an Objective-C or Swift file in `Assets/Plugins/iOS`, which Unity adds to the Xcode project. The C# file of each permission calls its plugin function with the `[DllImport("__Internal")]` attribute, and the `RequestNative()` method passes the result to the flow, with the argument from the plugin callback. To call a Swift function this way, give it a C name with the [`@_cdecl` attribute](https://docs.unity.com/en-us/engine/current/manual/platform-specific/iphone/ios-developing/plugins-for-ios/ios-native-plugin-create). The plugins use iOS 15 APIs: set **Target minimum iOS Version** in **Player Settings > iOS > Other Settings** to 15.0 or later.
 
-After your app passes the string `denied` or `permanently_denied`, the flow runs the **When denied** actions. The two strings only differ in the `outcome` property of the `flow_permission_answered` event. The `RequestAndroid()` method tells them apart with the `shouldShowRequestPermissionRationale()` method. The saved value matters in one case. When the user closes the first dialog without a choice, the `RequestAndroid()` method passes a not-granted result without a string. The flow then runs the **After response** actions, not the **When denied** actions.
+After your app passes the `denied` or `permanently_denied` argument, the flow runs the **When denied** actions. The two arguments only differ in the `outcome` property of the `flow_permission_answered` event. The `RequestAndroid()` method tells them apart with the `shouldShowRequestPermissionRationale()` method. The saved value matters in one case. When the user closes the first dialog without making a choice, the `RequestAndroid()` method passes a not-granted result without an argument. The flow then runs the **After response** actions, not the **When denied** actions.
 
 ```csharp showLineNumbers title="FlowSystemRequestsHandler.Helpers.cs"
 using System;
@@ -252,7 +252,7 @@ public partial class FlowSystemRequestsHandler
     static readonly Dictionary<int, Action<bool, string>> nativeRequests = new Dictionary<int, Action<bool, string>>();
     static int lastNativeRequestId;
 
-    // Calls a native request function and passes the result with its string to the flow.
+    // Calls a native request function and passes the result with its argument to the flow.
     static void RequestNative(Action<int, NativePermissionCallback> nativeRequest, Action<bool, string> respond)
     {
         int requestId;
@@ -276,7 +276,7 @@ public partial class FlowSystemRequestsHandler
         respond(status == "granted" || status == "limited" || status == "provisional", status);
     }
 
-    // Runs a coroutine that passes the result of a request. If the coroutine throws, passes the result without a string.
+    // Runs a coroutine that passes the result of a request. If the coroutine throws, passes the result without an argument.
     static IEnumerator AnswerOnException(IEnumerator routine, Action<bool, string> respond)
     {
         while (true)
@@ -362,7 +362,7 @@ public partial class FlowSystemRequestsHandler
                 else if (outcome == "failed") respond(false, null);
                 // A rationale before or after the request: the user declined the dialog.
                 else if (rationaleBefore || ShouldShowRationale(permissions)) respond(false, "denied");
-                // Android returned no result: the user closed the dialog without a choice.
+                // Android returned no result: the user closed the dialog without making a choice.
                 else if (outcome == "dismissed") respond(false, null);
                 // No rationale before or after a repeated request: Android showed no dialog.
                 else if (requestedBefore) respond(false, "permanently_denied");
@@ -513,7 +513,7 @@ import java.util.concurrent.atomic.AtomicReference;
 // that is the flow's activity, not the Unity activity behind it.
 public final class FlowPermissions {
     public interface Callback {
-        // "answered", "dismissed" when the user closed the dialog without a choice,
+        // "answered", "dismissed" when the user closed the dialog without making a choice,
         // or "failed" when no activity on screen can request permissions.
         void onResult(String outcome);
     }
@@ -566,7 +566,7 @@ public final class FlowPermissions {
                 new ActivityResultContracts.RequestMultiplePermissions(),
                 (Map<String, Boolean> result) -> {
                     launcher.get().unregister();
-                    // Android returns no results for a dialog closed without a choice.
+                    // Android returns no results for a dialog that the user closed without making a choice.
                     String outcome = result.isEmpty() ? "dismissed" : "answered";
                     caller.post(() -> callback.onResult(outcome));
                 }));
@@ -581,7 +581,7 @@ The Objective-C files of the plugins import this header:
 ```objectivec showLineNumbers title="Assets/Plugins/iOS/FlowPermissions.h"
 #import <Foundation/Foundation.h>
 
-// The C# callback: the request ID and the string to pass with the result, or NULL for no string.
+// The C# callback: the request ID and the argument to pass with the result, or NULL for no argument.
 typedef void (*FlowPermissionCallback)(int requestId, const char *status);
 
 // Calls the C# callback on the iOS main thread, which is Unity's main thread on iOS.

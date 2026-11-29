@@ -13,7 +13,7 @@ You need:
 - **Adapty React Native SDK 4.0.0 or later**: Earlier versions don't have the `onRequestPermission` handler.
 - **A library that shows the permission dialogs**: The code in this guide uses [react-native-permissions](https://github.com/zoontek/react-native-permissions) 5.x. To set it up, follow its [setup guide](https://github.com/zoontek/react-native-permissions#setup). On iOS, list each permission that your handler requests, such as `Notifications` and `Camera`, in the `setup_permissions` call of your `ios/Podfile`. Any other library that shows the dialogs works too, for example `expo-notifications` in an Expo app.
 - **A key-value storage for Android**: To tell a new refusal from an earlier one on Android, the handler saves which permissions it requested. The code uses [AsyncStorage](https://github.com/react-native-async-storage/async-storage). Any other storage that keeps its values between app launches works too.
-- **The declarations of the permissions that your handler requests**: On iOS, a purpose string: the text in `Info.plist` that tells users why your app needs the permission. On Android, a permission in the Android manifest. See [Declare the permissions](#declare-the-permissions).
+- **The declarations of the permissions that your handler requests**: On iOS, a purpose string: the text in `Info.plist` that tells users why your app needs the permission. On Android, a `<uses-permission>` element in your Manifest. See [Declare the permissions](#declare-the-permissions).
 - **For push notifications on Android, the `targetSdk` property set to 33 or higher**: Only apps that target Android 13 or later choose when the notification permission dialog appears.
 
 :::warning
@@ -108,14 +108,14 @@ On iOS, if the `status` property holds any value other than `'granted'` or `'den
 
 ### Tell a new refusal from an earlier refusal
 
-In your analytics, you can tell users who declined the permission in the flow from users who declined it earlier. For this, pass `denied` when the user declines in this dialog. Pass `permanently_denied` when the OS shows no dialog because the user declined before. Both strings run the **When denied** actions, and the `outcome` property of the [`flow_permission_answered` event](#track-permission-requests-in-analytics) tells them apart.
+In your analytics, you can tell users who declined the permission in the flow from users who declined it earlier. For this, pass `denied` when the user declines in this dialog. Pass `permanently_denied` when the OS shows no dialog because the user declined before. Both `detail` values run the **When denied** actions, and the `outcome` property of the [`flow_permission_answered` event](#track-permission-requests-in-analytics) tells them apart.
 
-The helpers turn each permission status that react-native-permissions returns into the result and the string from System permissions on [iOS](ios-system-permissions) and [Android](android-system-permissions):
+The helpers turn each permission status that react-native-permissions returns into the result and the `detail` property from System permissions on [iOS](ios-system-permissions) and [Android](android-system-permissions):
 
 - **iOS**: Every refusal comes back from react-native-permissions as `RESULTS.BLOCKED`, also right after the alert. So the `requestIOS()` function reads the current authorization status with the `check()` function first: `BLOCKED` before the request passes `permanently_denied`, and `BLOCKED` after the alert passes `denied`.
 - **Android**: The `answerAndroid()` helper reads whether Android shows a rationale before the request. It saves a value in AsyncStorage for each dialog: whether it requested that dialog before. After the request, react-native-permissions returns `RESULTS.DENIED` when Android shows a rationale, and `RESULTS.BLOCKED` when it doesn't.
 
-The `answerAndroid()` function tells them apart with the rationale and the saved value. Compared with code that passes `denied` for every refusal, the `answerAndroid()` function only changes the actions that the flow runs in one case. If the user closes the first dialog without a choice, the `answerAndroid()` function returns `{ status: 'denied' }`, and the flow runs the **After response** actions.
+The `answerAndroid()` function tells them apart with the rationale and the saved value. Compared with code that passes `denied` for every refusal, the `answerAndroid()` function only changes the actions that the flow runs in one case. If the user closes the first dialog without making a choice, the `answerAndroid()` function returns `{ status: 'denied' }`, and the flow runs the **After response** actions.
 
 ```typescript showLineNumbers title="permissions.ts"
 // iOS: the result for a status read before the request (`before`) or after the alert.
@@ -173,7 +173,7 @@ async function answerAndroid(
       if (rationaleBefore) return { status: 'denied', detail: 'denied' };
       // Requested before, and no rationale: Android showed no dialog.
       if (requestedBefore) return { status: 'denied', detail: 'permanently_denied' };
-      // The first request, and no rationale: the user closed the dialog without a choice.
+      // The first request, and no rationale: the user closed the dialog without making a choice.
       return { status: 'denied' };
   }
 }
@@ -186,12 +186,12 @@ function requestAndroid(permission: Permission): Promise<FlowPermissionResponse>
 
 ### Handle errors
 
-When your handler throws an error or its promise rejects, the Adapty SDK passes `denied` without a string. The flow then runs the **After response** actions.
+When your handler throws an error or its promise rejects, the Adapty SDK passes `{ status: 'denied' }` without the `detail` property. The flow then runs the **After response** actions.
 
 ## Register the handler
 
 :::warning
-**Without an `onRequestPermission` handler, the user is never asked.** On a flow view without the handler, the Adapty SDK passes `denied` without a dialog and without a string, and writes a warning to its log. The flow runs the **After response** actions right away. The `outcome` property of [`flow_permission_answered`](#track-permission-requests-in-analytics) then reports `no_status`.
+**Without an `onRequestPermission` handler, the user is never asked.** On a flow view without the handler, the Adapty SDK passes `{ status: 'denied' }` without a dialog and without the `detail` property, and writes a warning to its log. The flow runs the **After response** actions right away. The `outcome` property of [`flow_permission_answered`](#track-permission-requests-in-analytics) then reports `no_status`.
 :::
 
 Set the handler on every flow view your app creates, before the view appears.
@@ -309,7 +309,7 @@ This table lists what to request with react-native-permissions for each permissi
 | `health` | — | — | — |
 | `motion` | `PERMISSIONS.IOS.MOTION` | `Motion` | `PERMISSIONS.ANDROID.ACTIVITY_RECOGNITION` on Android 10 and later |
 | `bluetooth` | `PERMISSIONS.IOS.BLUETOOTH` | `Bluetooth` | `PERMISSIONS.ANDROID.BLUETOOTH_SCAN` and `PERMISSIONS.ANDROID.BLUETOOTH_CONNECT`, together with `requestMultiple()`, on Android 12 and later. `PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION` on Android 11 and earlier |
-| `local_network` | — | — | `android.permission.ACCESS_LOCAL_NETWORK`, for apps that target Android 17 and later |
+| `local_network` | — | — | `android.permission.ACCESS_LOCAL_NETWORK`, in an app with a `targetSdk` of 37 or higher |
 | `homekit` | — | — | — |
 | `focus_status` | — | — | — |
 | `siri` | `PERMISSIONS.IOS.SIRI` | `Siri` | — |
@@ -319,7 +319,7 @@ For these values, react-native-permissions differs from System permissions:
 - **`location_full_accuracy`, `photos`, `calendar`, and `bluetooth`**: On Android, a second refusal in the dialog passes `permanently_denied` instead of `denied`, because the `requestMultiple()` function takes no rationale callback.
 - **`tracking`**: In the EU, one year after the user grants or declines tracking in the alert, the app can ask again. react-native-permissions can't show the alert again: its `request()` function returns the stored status. To ask again, save the date of the alert in your app. One year later, call the `ATTrackingManager.requestTrackingAuthorization()` method of iOS from a native module of your app, and pass its result to the flow.
 - **`location_always`**: On iOS, after a `PERMISSIONS.IOS.LOCATION_ALWAYS` request, react-native-permissions reports `RESULTS.BLOCKED` in two cases: the user selected **Keep Only While Using** in the upgrade alert, or iOS showed no alert because the user selected **Allow Once** before this request. Pass `denied` for both.
-- **`location_full_accuracy`**: On iOS, the `requestLocationAccuracy()` function resolves to `'reduced'` when the user keeps approximate location: pass `denied`. The `requestLocationAccuracy()` function rejects when iOS shows no alert: pass the result without a string. On Android, the `requestMultiple()` function doesn't request a permission that the user granted. When approximate location is granted, the function requests `ACCESS_FINE_LOCATION` alone. Some Android 12 releases ignore that request, so the user sees no dialog.
+- **`location_full_accuracy`**: On iOS, the `requestLocationAccuracy()` function resolves to `'reduced'` when the user keeps approximate location: pass `denied`. The `requestLocationAccuracy()` function rejects when iOS shows no alert: pass the result without the `detail` property. On Android, the `requestMultiple()` function doesn't request a permission that the user granted. When approximate location is granted, the function requests `ACCESS_FINE_LOCATION` alone. Some Android 12 releases ignore that request, so the user sees no dialog.
 - **`music`**: A request for `PERMISSIONS.IOS.STOREKIT` calls the `SKCloudServiceController.requestAuthorization(_:)` method. This method returns the same authorization as MusicKit, but Apple deprecated it in iOS 18. To request access with the `MusicAuthorization.request()` method of MusicKit, use a native module.
 - **`speech`**: On Android, react-native-permissions doesn't call the `SpeechRecognizer.isRecognitionAvailable()` method. To pass `unsupported` on a device without a speech recognition service, call this method in a native module.
 - **`calendar`**: On iOS 17 and later, a request for `PERMISSIONS.IOS.CALENDARS` asks for full access. After this request, react-native-permissions reports write-only access as `RESULTS.BLOCKED`. To pass `limited` for write-only access, read `PERMISSIONS.IOS.CALENDARS_WRITE_ONLY` with the `check()` function after a refusal. For this constant, the `check()` function returns `RESULTS.GRANTED` with write-only access, and shows no alert.
@@ -389,7 +389,7 @@ async function requestLocationWhenInUse(): Promise<FlowPermissionResponse> {
 }
 ```
 
-- **Limitation**: On Android, a second refusal in the dialog passes `permanently_denied` instead of `denied`, because the `requestMultiple()` function takes no rationale callback. After your app passes either string, the flow runs the **When denied** actions.
+- **Limitation**: On Android, a second refusal in the dialog passes `permanently_denied` instead of `denied`, because the `requestMultiple()` function takes no rationale callback. After your app passes either `detail` value, the flow runs the **When denied** actions.
 
 ### Camera \{#camera\}
 

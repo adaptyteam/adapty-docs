@@ -11,7 +11,7 @@ A [flow](adapty-flow-builder) can ask users for a system permission with the **R
 You need:
 
 - **Adapty Kotlin Multiplatform SDK 4.1.0 or later**: Version 4.1.0 is the first stable release with the `AdaptyUISystemRequestsHandler` interface.
-- **The declarations of the permissions that your handler requests**: On iOS, a purpose string: the text in `Info.plist` that tells users why your app needs the permission. On Android, a permission in the Android manifest. See [Declare the permissions](#declare-the-permissions).
+- **The declarations of the permissions that your handler requests**: On iOS, a purpose string: the text in `Info.plist` that tells users why your app needs the permission. On Android, a `<uses-permission>` element in your Manifest. See [Declare the permissions](#declare-the-permissions).
 - **For push notifications on Android, the `targetSdk` property set to 33 or higher**: Only apps that target Android 13 or later choose when the notification permission dialog appears.
 
 :::note
@@ -72,7 +72,7 @@ class MySystemRequestsHandler : AdaptyUISystemRequestsHandler {
         throw e
     } catch (e: Throwable) {
         // An exception that leaves handlePermission crashes the app.
-        // Pass the result without a string instead: the flow runs the After response actions.
+        // Pass the result without an argument instead: the flow runs the After response actions.
         AdaptyUIPermissionResult.denied()
     }
 }
@@ -102,15 +102,15 @@ To pass the result to the flow:
 
 <FlowPermissionStrings />
 
-The `AdaptyUIPermissionResult.granted` function takes the string as an optional argument too. For example, `AdaptyUIPermissionResult.granted("limited")`. For the result and the string to pass for what the OS reports about each permission, see System permissions on [iOS](ios-system-permissions) and [Android](android-system-permissions).
+The `AdaptyUIPermissionResult.granted` function takes an optional argument too. For example, `AdaptyUIPermissionResult.granted("limited")`. For the result and the argument to pass for what the OS reports about each permission, see System permissions on [iOS](ios-system-permissions) and [Android](android-system-permissions).
 
 ### Tell a new refusal from an earlier refusal
 
-In your analytics, you can tell users who declined the permission in the flow from users who declined it earlier. For this, pass `denied` when the user declines in this dialog. Pass `permanently_denied` when the OS shows no dialog because the user declined before. Both strings run the **When denied** actions, and the `outcome` property of the [`flow_permission_answered` event](#track-permission-requests-in-analytics) tells them apart.
+In your analytics, you can tell users who declined the permission in the flow from users who declined it earlier. For this, pass `denied` when the user declines in this dialog. Pass `permanently_denied` when the OS shows no dialog because the user declined before. Both arguments run the **When denied** actions, and the `outcome` property of the [`flow_permission_answered` event](#track-permission-requests-in-analytics) tells them apart.
 
 On Android, the `actual` functions request runtime permissions with the `requestRuntimePermissions` function. It requests the permissions from the `Activity` on screen, the Android component that shows a screen of your app. A flow has its own `Activity`, which is on screen while the flow is shown. The `ResumedActivity` object tracks the `Activity` on screen: in the `Application.onCreate` method, register this object with the `registerActivityLifecycleCallbacks(ResumedActivity)` call.
 
-To [tell them apart](android-system-permissions#rules-for-every-permission), the `requestRuntimePermissions` function calls the `shouldShowRequestPermissionRationale()` method. The function stores a `true` or `false` value for each permission: whether your app requested it before. The saved value only changes the actions that the flow runs in one case. If the user closes the first dialog without a choice, the function passes a not-granted result without a string, and the flow runs the **After response** actions.
+To [tell them apart](android-system-permissions#rules-for-every-permission), the `requestRuntimePermissions` function calls the `shouldShowRequestPermissionRationale()` method. The function stores a `true` or `false` value for each permission: whether your app requested it before. The saved value only changes the actions that the flow runs in one case. If the user closes the first dialog without making a choice, the function passes a not-granted result without an argument, and the flow runs the **After response** actions.
 
 ```kotlin showLineNumbers title="androidMain"
 import android.app.Activity
@@ -150,13 +150,13 @@ object ResumedActivity : Application.ActivityLifecycleCallbacks {
 class RuntimeRequest(
     // Whether each requested permission is granted after the request.
     val granted: Map<String, Boolean>,
-    // The string to pass if the permission isn't granted.
+    // The argument to pass if the permission isn't granted.
     val deniedDetail: String?,
 )
 
 // Requests the permissions together, in one dialog.
 suspend fun requestRuntimePermissions(vararg permissions: String): RuntimeRequest {
-    // No activity on screen: the exception makes the handler pass the result without a string.
+    // No activity on screen: the exception makes the handler pass the result without an argument.
     val activity = ResumedActivity.current ?: error("No resumed activity")
     fun isGranted(permission: String) =
         ContextCompat.checkSelfPermission(activity, permission) == PackageManager.PERMISSION_GRANTED
@@ -188,7 +188,7 @@ suspend fun requestRuntimePermissions(vararg permissions: String): RuntimeReques
         rationaleBefore || permissions.any { activity.shouldShowRequestPermissionRationale(it) } -> "denied"
         // No rationale before or after a repeated request: Android showed no dialog.
         requestedBefore -> "permanently_denied"
-        // The user closed the dialog without a choice: the flow runs After response.
+        // The user closed the dialog without making a choice: the flow runs After response.
         else -> null
     }
     return RuntimeRequest(permissions.associateWith(::isGranted), deniedDetail)
@@ -197,15 +197,15 @@ suspend fun requestRuntimePermissions(vararg permissions: String): RuntimeReques
 
 Each request registers its launcher with a key of its own, so two requests don't receive each other's callback. If Android recreates the `Activity` while the dialog is open, for example after a change of font size or display size, what Android reports doesn't reach the function. The flow then receives no result and stays on the screen. After 60 seconds, the flow reports the `flow_permission_unanswered` event to your analytics.
 
-The saved values are in the `flow_permissions` shared preferences file. To start a new installation without old saved values, exclude `flow_permissions.xml` from [backups](sdk-installation-android#android-backup-rules-auto-backup-configuration). After Android Auto Backup restores the saved values on a new installation, the `requestRuntimePermissions` function returns `permanently_denied` for a first dialog closed without a choice.
+The saved values are in the `flow_permissions` shared preferences file. To start a new installation without old saved values, exclude `flow_permissions.xml` from [backups](sdk-installation-android#android-backup-rules-auto-backup-configuration). After Android Auto Backup restores the saved values on a new installation, the `requestRuntimePermissions` function returns `permanently_denied` for a first dialog that the user closed without making a choice.
 
 :::note
-The [moko-permissions](https://github.com/icerockdev/moko-permissions) library has no `restricted`, `limited`, or `provisional` state. It can't tell a refusal in the dialog from a refusal without a dialog either. To pass the strings that the flow needs, call the platform APIs, as the functions in [Code for each permission](#code-for-each-permission) do.
+The [moko-permissions](https://github.com/icerockdev/moko-permissions) library has no `restricted`, `limited`, or `provisional` state. It can't tell a refusal in the dialog from a refusal without a dialog either. To pass the arguments that the flow needs, call the platform APIs, as the functions in [Code for each permission](#code-for-each-permission) do.
 :::
 
 ### Handle errors
 
-The handler must return a result for every permission request. The Adapty SDK doesn't catch exceptions from the `handlePermission` method: an uncaught exception crashes the app, and the flow receives no result. To keep the app running, the handler catches the exceptions of every function that it calls and returns `AdaptyUIPermissionResult.denied()` without a string.
+The handler must return a result for every permission request. The Adapty SDK doesn't catch exceptions from the `handlePermission` method: an uncaught exception crashes the app, and the flow receives no result. To keep the app running, the handler catches the exceptions of every function that it calls and returns `AdaptyUIPermissionResult.denied()` without an argument.
 
 ### App review requests
 
@@ -343,7 +343,7 @@ actual suspend fun requestPush(): AdaptyUIPermissionResult {
 }
 ```
 
-- To grant quiet notifications without an alert, add the `UNAuthorizationOptionProvisional` option to the iOS options, and return `AdaptyUIPermissionResult.granted("provisional")`.
+- To get quiet notifications without asking the user, add the `UNAuthorizationOptionProvisional` option to the iOS options, and return `AdaptyUIPermissionResult.granted("provisional")`.
 - If the user granted the notification permission, your app can show notifications. To receive push notifications, register the device with your push provider, such as APNs or Firebase Cloud Messaging, as your app does outside flows.
 
 ### Camera \{#camera\}

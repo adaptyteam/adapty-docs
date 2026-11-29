@@ -8,7 +8,8 @@ When a flow runs the **Request permission** action, the Adapty SDK passes the pe
 
 - What users see.
 - What your app declares, and how it requests the permission.
-- Which result your app passes for each permission state.
+- The responses that Android can give to each permission request.
+- How your app passes each response to the flow, as a result and its argument.
 
 In a cross-platform app, your code also requests each permission [on iOS](ios-system-permissions).
 
@@ -32,7 +33,7 @@ To ask users for a system permission, in the Flow & Paywall Builder, add the **R
 
 ### Return the result
 
-Call the `callback` parameter of the `onShowRequestPermission` method with `true` or `false`, and the string from the table of the permission as the second argument. For example, this [camera function](android-handle-permissions#camera) passes the result of a camera request to the flow: granted, declined in the dialog, declined before the request, or unsupported on a device without a camera.
+Call the `callback` parameter of the `onShowRequestPermission` method with `true` or `false`, followed by the argument from the table of the permission. For example, this [camera function](android-handle-permissions#camera) passes the result of a camera request to the flow: granted, declined in the dialog, declined before the request, or unsupported on a device without a camera.
 
 ```kotlin showLineNumbers title="Kotlin"
 import android.Manifest
@@ -61,15 +62,15 @@ For each permission, Android reports one of several permission states. The table
 
 ## Rules for every permission
 
-- **Tell a new refusal from an earlier refusal**: A not-granted result can mean that the user declined in the dialog, that Android showed no dialog after an earlier refusal, or that the user closed the dialog without a choice. The first two cases run the **When denied** actions, and your analytics tell them apart. The third case passes no string, so the flow runs the **After response** actions. Android doesn't report whether it showed the dialog. To find out, call the `shouldShowRequestPermissionRationale()` method before and after the request. Store a `true` or `false` value for each permission: whether your app requested it before. The method returns `false` before the first request, after Android stops showing the dialog, and after the user closes the dialog without a choice. When the permission isn't granted after the request, pass this string:
+- **Tell a new refusal from an earlier refusal**: A not-granted result can mean that the user declined in the dialog, that Android showed no dialog after an earlier refusal, or that the user closed the dialog without making a choice. The first two cases run the **When denied** actions, and your analytics tell them apart. The third case passes no argument, so the flow runs the **After response** actions. Android doesn't report whether it showed the dialog. To find out, call the `shouldShowRequestPermissionRationale()` method before and after the request. Store a `true` or `false` value for each permission: whether your app requested it before. The method returns `false` before the first request, after Android stops showing the dialog, and after the user closes the dialog without making a choice. When the permission isn't granted after the request, pass this argument:
 
-  | What happened | `shouldShowRequestPermissionRationale()` | The app requested the permission before | String |
+  | What happened | `shouldShowRequestPermissionRationale()` | The app requested the permission before | Argument |
   |:--|:--|:--|:--|
   | The user declined in the dialog | `true` before or after the request | Any | `denied` |
   | Android showed no dialog after an earlier refusal | `false` before and after the request | Yes | `permanently_denied` |
-  | The user closed the first dialog without a choice | `false` before and after the request | No | No string |
+  | The user closed the first dialog without making a choice | `false` before and after the request | No | No argument |
 
-  The saved value can't tell a dialog that the user closed without a choice from a refusal without a dialog. For example, after an **Only this time** grant expires, Android shows the dialog again. If the user closes the dialog without a choice, your app passes `permanently_denied`.
+  After your app requested a permission once, Android sends the same response in two cases: the user closes the dialog without making a choice, or Android declines the request without showing the dialog. In both cases, the permission isn't granted, and the `shouldShowRequestPermissionRationale()` method returns `false` before and after the request. Android doesn't report whether it showed the dialog, so no code can tell these cases apart. Your app passes `permanently_denied` for both, and the flow runs the **When denied** actions. For example, the first case happens when Android shows the dialog again after an **Only this time** grant expires.
 - **Request from the `Activity` on screen**: An `Activity` is the Android component that shows a screen of your app. While the flow is shown, request the permission from the `Activity` that is on screen: Android delivers the user's choice only to a resumed `Activity`. When the flow has its own `Activity`, a request from the `Activity` behind it returns the user's choice only after the flow closes. A flow has its own `Activity` when the Flutter SDK shows it with the `present()` method, and when the Kotlin Multiplatform or Unity SDK shows it. Native Android views, the Capacitor SDK, and React Native SDK 4.3.0 and later show the flow in the `Activity` of your app.
 - **Don't reuse an earlier result**: Some grants expire. **Only this time** lasts while the app is in use. For apps that target Android 11 or higher, Android resets the permissions of an app that the user hasn't used for a few months. Don't store a result for a later request.
 - **Reset the user's decisions when you test**: To see a dialog again, delete the app, or clear its data with the `adb shell pm clear <package>` command. Clearing the data also resets the saved values. The `adb shell pm revoke` and `pm clear-permission-flags` commands only reset the permission: its saved value stays `true`. Don't install the test build with the `adb install -g` command: it grants every runtime permission, so no dialog appears.
@@ -88,7 +89,7 @@ Pass the result that matches the notification permission state:
 | Granted | Granted, `granted` |
 | Denied in the dialog | Not granted, `denied` |
 | Denied, and Android showed no dialog | Not granted, `permanently_denied` |
-| The user swiped the dialog away on the first request | Not granted, no string |
+| The user swiped the dialog away on the first request | Not granted, no argument |
 | On Android 12 and earlier, notifications are on | Granted, `granted` |
 | On Android 12 and earlier, notifications are off | Not granted, `permanently_denied` |
 
@@ -126,7 +127,7 @@ Pass the result that matches the location permission state:
 
 | What Android reports | Result to pass |
 |:---------------------|:-----------------|
-| Foreground location not granted in its request | As for **Location while using the app**: `denied`, `permanently_denied`, or no string |
+| Foreground location not granted in its request | As for **Location while using the app**: `denied`, `permanently_denied`, or no argument |
 | Background location granted | Granted, `granted` |
 | Background location not granted when the user comes back, or Android showed no settings page | Not granted, `denied` |
 | On Android 9 and earlier, foreground location granted | Granted, `granted` |
@@ -298,7 +299,7 @@ Pass the result that matches the health data access:
 | Some requested permissions granted | Granted, `limited` |
 | No permission granted, including the second cancel in a row | Not granted, `denied` |
 | No permission granted, and the app counted two cancels in a row before this request: Health Connect showed no screen | Not granted, `permanently_denied` |
-| Reading the granted permissions fails | Not granted, no string |
+| Reading the granted permissions fails | Not granted, no argument |
 
 - **How to pass the result**: After the user cancels the Health Connect screen twice in a row, the user can grant the permissions only in the Health Connect settings. Health Connect reports no cancel, so your app counts every request that returns no grant as a cancel. On the request that follows two cancels in a row, pass a not-granted result with `permanently_denied`. Android can recreate the `Activity` while the Health Connect screen is open, for example on rotation. To pass the result to the flow after a recreation, keep the `callback` parameter of the `onShowRequestPermission` method in a `ViewModel`, which Android keeps across the recreation.
 - **Limitations**: Health Connect gives access to data from 30 days before the grant, unless the app also has the `PERMISSION_READ_HEALTH_DATA_HISTORY` permission.

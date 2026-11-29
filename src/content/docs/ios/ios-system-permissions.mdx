@@ -8,7 +8,8 @@ When a flow runs the **Request permission** action, the Adapty SDK sends the per
 
 - What users see.
 - What your app declares, and how it requests the permission.
-- The result and the string that your app passes for each authorization status.
+- The responses that iOS can give to each permission request.
+- How your app passes each response to the flow, as a result and its argument.
 
 ## Set up the permission handler
 
@@ -30,7 +31,7 @@ To ask users for a system permission, in the Flow & Paywall Builder, add the **R
 
 ### Return the result
 
-In the `handlePermission(_:withCustomArgs:)` method, return `.granted` or `.denied`, with the string from the table of the permission as the argument. For example, this [camera function](ios-handle-permissions#camera) returns the result of a camera request: granted, declined in the alert, declined before the request, or blocked by a device policy.
+In the `handlePermission(_:withCustomArgs:)` method, return `.granted` or `.denied`, with the argument from the table of the permission. For example, this [camera function](ios-handle-permissions#camera) returns the result of a camera request: granted, declined in the alert, declined before the request, or blocked by a device policy.
 
 ```swift showLineNumbers title="Swift"
 import AdaptyUI
@@ -82,7 +83,7 @@ For each permission, iOS reports one of several authorization statuses. The tabl
   - **[Calendar](#calendar)**: On iOS 17 and later, after the user grants write-only access, the first request for full access shows a second alert.
 
   Outside these exceptions, a request for a decided permission shows no alert. Most request methods return the stored decision. Some never call back: for example, when the authorization status isn't `.notDetermined`, the [`CLLocationManager.requestWhenInUseAuthorization()`](https://developer.apple.com/documentation/corelocation/cllocationmanager/requestwheninuseauthorization()) method does nothing and doesn't call the `locationManagerDidChangeAuthorization(_:)` delegate method. After the first call to the [`requestAlwaysAuthorization()`](https://developer.apple.com/documentation/corelocation/cllocationmanager/requestalwaysauthorization()) method, further calls have no effect.
-- **Wait for indirect requests with a timeout**: iOS has no request method for **Bluetooth**, **Motion & Fitness**, **Local network**, and **HomeKit**. The alert appears when the app first uses the framework. iOS reports the user's choice to a delegate method or a query handler, or doesn't report it at all. Wrap the wait in a timeout shorter than 60 seconds. Then pass the result for the current authorization status, or a not-granted result without a string. After 60 seconds without a result, the flow reports the `flow_permission_unanswered` event and can send the next permission request. If your app then passes a late result for the first request, the flow can run the actions of the next request.
+- **Wait for indirect requests with a timeout**: iOS has no request method for **Bluetooth**, **Motion & Fitness**, **Local network**, and **HomeKit**. The alert appears when the app first uses the framework. iOS reports the user's choice to a delegate method or a query handler, or doesn't report it at all. Wrap the wait in a timeout shorter than 60 seconds. Then pass the result for the current authorization status, or a not-granted result without an argument. After 60 seconds without a result, the flow reports the `flow_permission_unanswered` event and can send the next permission request. If your app then passes a late result for the first request, the flow can run the actions of the next request.
 - **Tell a new refusal from an earlier refusal**: In your analytics, you can tell users who declined the permission in the flow from users who declined it earlier. Both cases run the **When denied** actions. iOS keeps every refusal until the user changes it in Settings. Pass `denied` when the user declined the alert of this request. Pass `permanently_denied` when iOS showed no alert because the user declined before.
 - **Don't reuse an earlier result**: Some grants expire. **Allow Once** in the location alert lasts while the app is in use. Temporary full accuracy expires on its own. Don't store a result for a later request.
 - **Reset the user's decisions when you test**: To see an alert again, delete the app, or open **Settings > General > Transfer or Reset iPhone > Reset > Reset Location & Privacy**, which resets every app. Deleting the app doesn't reset every permission: Bluetooth access, for example, can survive a reinstall of the same bundle ID. To see the first alert again, use a build with a new bundle ID.
@@ -103,7 +104,7 @@ Pass the result that matches the notification authorization status:
 | `.denied` before the request | Not granted, `permanently_denied` |
 | `.authorized`, or `.ephemeral` in an App Clip | Granted, `granted` |
 | `.provisional`, after a request with the `.provisional` option | Granted, `provisional` |
-| `requestAuthorization(options:)` throws an error | Not granted, no string |
+| `requestAuthorization(options:)` throws an error | Not granted, no argument |
 
 - **Limitations**: iOS shows the alert once: later requests return the first decision. For a request with the `.provisional` option, iOS delivers notifications quietly, without asking the user first. They only appear in the Notification Center. The flow runs the **When allowed** actions right after this request. Use the `.provisional` option only if the flow expects that.
 
@@ -121,13 +122,13 @@ Pass the result that matches the tracking authorization status:
 | `.denied` before the request. In the EU, less than a year after the user declined tracking in the alert | Not granted, `permanently_denied` |
 | `.restricted` | Not granted, `restricted` |
 | `.authorized` | Granted, `granted` |
-| `.notDetermined` after the request: iOS closed the prompt without a decision, the app wasn't active, or another request waited for the user's choice | Not granted, no string |
+| `.notDetermined` after the request: iOS closed the prompt without a decision, the app wasn't active, or another request waited for the user's choice | Not granted, no argument |
 
 - **How to pass the result**:
   - Request tracking only while the app is active: iOS shows the alert only to an active app. An **On Screen Appear** request on the first screen after launch can arrive before the app is active, so before you request:
     1. Read the `UIApplication.shared.applicationState` property.
     2. If the app is active, request immediately.
-    3. Otherwise, wait for the `UIApplication.didBecomeActiveNotification` notification, then request. Wrap the wait in a timeout shorter than 60 seconds: after 60 seconds without a result, the flow reports the `flow_permission_unanswered` event. If the timeout ends first, pass a not-granted result without a string.
+    3. Otherwise, wait for the `UIApplication.didBecomeActiveNotification` notification, then request. Wrap the wait in a timeout shorter than 60 seconds: after 60 seconds without a result, the flow reports the `flow_permission_unanswered` event. If the timeout ends first, pass a not-granted result without an argument.
 
     Read the property first, because an app that is already active never receives this notification.
   - In the EU, one year after the user grants or declines the tracking permission, the app can ask again. This doesn't apply when the user turned tracking off in Settings. Store the date of the user's choice, and after a year, request again instead of returning `.denied("permanently_denied")`. See the [`requestTrackingAuthorization`](https://developer.apple.com/documentation/apptrackingtransparency/attrackingmanager/requesttrackingauthorization(completionhandler:)) method.
@@ -146,7 +147,7 @@ Pass the result that matches the location authorization status:
 |:-----------------|:-----------------|
 | `.notDetermined`, then **Allow While Using App** or **Allow Once** | Granted, `granted` |
 | `.notDetermined`, then **Don't Allow** | Not granted, `denied` |
-| Still `.notDetermined` after the request, or no decision before the app's timeout | Not granted, no string |
+| Still `.notDetermined` after the request, or no decision before the app's timeout | Not granted, no argument |
 | `.denied` before the request, including Location Services turned off and Airplane mode | Not granted, `permanently_denied` |
 | `.restricted` | Not granted, `restricted` |
 | `.authorizedWhenInUse` or `.authorizedAlways` | Granted, `granted` |
@@ -170,7 +171,7 @@ Pass the result that matches the location authorization status:
 | `.notDetermined`, then **Allow While Using App** in the first alert: `.authorizedAlways`, provisional Always access | Granted, `provisional` |
 | `.notDetermined`, then **Allow Once** in the first alert: `.authorizedWhenInUse`, temporary access | Not granted, `denied` |
 | `.notDetermined`, then **Don't Allow** | Not granted, `denied` |
-| Still `.notDetermined` after the request, or no decision before the app's timeout | Not granted, no string |
+| Still `.notDetermined` after the request, or no decision before the app's timeout | Not granted, no argument |
 | `.authorizedWhenInUse`, the upgrade alert appears, then **Change to Always Allow** | Granted, `granted` |
 | `.authorizedWhenInUse`, the upgrade alert appears, then **Keep Only While Using** | Not granted, `denied` |
 | `.authorizedWhenInUse`, and no alert appears: after **Allow Once**, or after an earlier Always request | Not granted, `permanently_denied` |
@@ -202,11 +203,11 @@ Pass the result that matches the location accuracy:
 |:-----------------|:-----------------|
 | Location `.notDetermined`, then the user grants location access with **Precise** on | Granted, `granted` |
 | Location `.notDetermined`, then the user denies location access | Not granted, `denied` |
-| Still `.notDetermined` after the request, or no decision before the app's timeout | Not granted, no string |
+| Still `.notDetermined` after the request, or no decision before the app's timeout | Not granted, no argument |
 | `accuracyAuthorization` is `.fullAccuracy` before the request | Granted, `granted` |
 | `.reducedAccuracy` before, `.fullAccuracy` after the request | Granted, `granted` |
 | The request completes without an error, and `accuracyAuthorization` is still `.reducedAccuracy`: the user declined | Not granted, `denied` |
-| The request fails with `promptDeclined`: iOS didn't show the alert | Not granted, no string |
+| The request fails with `promptDeclined`: iOS didn't show the alert | Not granted, no argument |
 | Location access `.denied` | Not granted, `permanently_denied` |
 | Location access `.restricted` | Not granted, `restricted` |
 
@@ -341,7 +342,7 @@ Pass the result that matches the contacts authorization status:
 | `.authorized` | Granted, `granted` |
 | On iOS 18 and later, `.limited`: the user shared a selection of contacts | Granted, `limited` |
 | `.notDetermined`, then the user declines | Not granted, `denied` |
-| Still `.notDetermined` after the request, or no decision before the app's timeout | Not granted, no string |
+| Still `.notDetermined` after the request, or no decision before the app's timeout | Not granted, no argument |
 | `.denied` before the request | Not granted, `permanently_denied` |
 | `.restricted` | Not granted, `restricted` |
 
@@ -365,7 +366,7 @@ Pass the result that matches the calendar authorization status:
 | `.notDetermined`, then the user declines | Not granted, `denied` |
 | `.denied` before the request | Not granted, `permanently_denied` |
 | `.restricted` | Not granted, `restricted` |
-| The request throws an error | Not granted, no string |
+| The request throws an error | Not granted, no argument |
 
 - **Limitations**:
   - On iOS 17 and later, iOS denies every request from an app with only the `NSCalendarsUsageDescription` key, without an alert.
@@ -385,7 +386,7 @@ Pass the result that matches the reminders authorization status:
 | `.notDetermined`, then the user declines | Not granted, `denied` |
 | `.denied` before the request | Not granted, `permanently_denied` |
 | `.restricted` | Not granted, `restricted` |
-| The request throws an error | Not granted, no string |
+| The request throws an error | Not granted, no argument |
 
 - **Limitations**: iOS has no write-only access to reminders.
 
@@ -404,12 +405,12 @@ Pass the result that matches the health data access:
 |:-----------------|:-----------------|
 | `isHealthDataAvailable()` returns `false` | Not granted, `unsupported` |
 | The request fails with `errorHealthDataRestricted` | Not granted, `restricted` |
-| The request completes, and the app requested only read access | Not granted, no string |
+| The request completes, and the app requested only read access | Not granted, no argument |
 | Every requested write type is `.sharingAuthorized` | Granted, `granted` |
 | Some requested write types are `.sharingAuthorized` | Granted, `limited` |
 | No requested write type is authorized, after the sheet | Not granted, `denied` |
 | No requested write type is authorized, and `getRequestStatusForAuthorization` returned `.unnecessary` before the request: iOS showed no sheet | Not granted, `permanently_denied` |
-| The request throws another error | Not granted, no string |
+| The request throws another error | Not granted, no argument |
 
 - **Limitations**:
   - iOS doesn't tell the app whether the user granted read access to health data. If the user denies reading, queries return no data. For a request that only asks for read access, your app returns `.denied(nil)`, and the flow runs the **After response** actions: put the next step of the flow there. Only a request for write types reports the user's choice.
@@ -427,7 +428,7 @@ Pass the result that matches the motion authorization status:
 | `isActivityAvailable()` returns `false`: the device has no motion data | Not granted, `unsupported` |
 | `.notDetermined`, then the user grants the permission | Granted, `granted` |
 | `.notDetermined`, then the user declines | Not granted, `denied` |
-| Still `.notDetermined` when the timeout ends | Not granted, no string |
+| Still `.notDetermined` when the timeout ends | Not granted, no argument |
 | `.denied` before the request | Not granted, `permanently_denied` |
 | `.restricted` | Not granted, `restricted` |
 | `.authorized` | Granted, `granted` |
@@ -447,7 +448,7 @@ Pass the result that matches the Bluetooth authorization status:
 |:-----------------|:-----------------|
 | `.notDetermined`, then the user grants the permission | Granted, `granted` |
 | `.notDetermined`, then the user declines | Not granted, `denied` |
-| Still `.notDetermined` when the timeout ends | Not granted, no string |
+| Still `.notDetermined` when the timeout ends | Not granted, no argument |
 | `.denied` before the request | Not granted, `permanently_denied` |
 | `.restricted` | Not granted, `restricted` |
 | `.allowedAlways` | Granted, `granted` |
@@ -466,7 +467,7 @@ Pass the result that matches the outcome of a local network operation:
 | What iOS reports | Result to pass |
 |:-----------------|:-----------------|
 | An outgoing operation that needs local network access succeeds, such as a Bonjour browse or an outgoing TCP connection | Granted, `granted` |
-| The operation fails, or gets no result before the app's timeout | Not granted, no string |
+| The operation fails, or gets no result before the app's timeout | Not granted, no argument |
 | The app has no local network feature | Not granted, `unsupported` |
 
 - **How to pass the result**: Keep the timeout short, such as 20 seconds. Never wait 60 seconds or more: at 60 seconds without a result, the flow reports the `flow_permission_unanswered` event.
@@ -488,7 +489,7 @@ The HomeKit authorization status is a set of flags. Pass the result that matches
 | `.authorized` is set | Granted, `granted` |
 | `.determined` without `.authorized`, after the alert | Not granted, `denied` |
 | `.determined` without `.authorized`, before the request | Not granted, `permanently_denied` |
-| `.determined` isn't set when the timeout ends | Not granted, no string |
+| `.determined` isn't set when the timeout ends | Not granted, no argument |
 
 - **How to pass the result**: After a refusal in an earlier launch, iOS calls no delegate method: a new `HMHomeManager` object already has the decided authorization status. Read the `authorizationStatus` property right after you create the manager, and again while you wait for the user's choice, with a timeout. Apple defines the `.restricted` flag as "The app doesn't have access to home data", not as a device policy, so don't pass `restricted` for it.
 
@@ -503,7 +504,7 @@ Pass the result that matches the Focus status authorization status:
 |:-----------------|:-----------------|
 | `.notDetermined`, then the user grants the permission | Granted, `granted` |
 | `.notDetermined`, then the user declines | Not granted, `denied` |
-| `.notDetermined` after the request: the user selected neither | Not granted, no string |
+| `.notDetermined` after the request: the user selected neither | Not granted, no argument |
 | `.denied` before the request | Not granted, `permanently_denied` |
 | `.restricted` | Not granted, `restricted` |
 | `.authorized` | Granted, `granted` |

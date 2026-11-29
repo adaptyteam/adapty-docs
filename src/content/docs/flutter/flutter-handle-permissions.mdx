@@ -12,9 +12,9 @@ You need:
 
 - **Adapty Flutter SDK 4.0.0 or later**: Earlier versions don't have the `AdaptyUISystemRequestsHandler` class. See [Install & configure SDK](sdk-installation-flutter).
 - **A library that shows the permission dialogs**: The examples use [permission_handler](https://pub.dev/packages/permission_handler), with [device_info_plus](https://pub.dev/packages/device_info_plus) to read the Android version. Any other package or your own platform code works the same way.
-- **The declarations of the permissions that your handler requests**: On iOS, a purpose string: the text in `Info.plist` that tells users why your app needs the permission. On Android, a permission in the Android manifest. See [Declare the permissions](#declare-the-permissions).
+- **The declarations of the permissions that your handler requests**: On iOS, a purpose string: the text in `Info.plist` that tells users why your app needs the permission. On Android, a `<uses-permission>` element in your Manifest. See [Declare the permissions](#declare-the-permissions).
 - **For push notifications on Android, the `targetSdk` property set to 33 or higher**: Only apps that target Android 13 or later choose when the notification permission dialog appears.
-- **permission_handler 13.0.2 or later, with permission_handler_apple 9.6.4 or later**: Add `permission_handler: ^13.0.2` and `permission_handler_apple: ^9.6.4` to `pubspec.yaml`. permission_handler 13.0.2 depends on permission_handler_android 14.1.0. Version 14.1.0 reports a first dialog closed without a choice as `PermissionStatus.denied`, not `PermissionStatus.permanentlyDenied`. permission_handler_apple 9.6.4 fixes the `Permission.locationAlways.status` property for a user who only granted location access while using the app.
+- **permission_handler 13.0.2 or later, with permission_handler_apple 9.6.4 or later**: Add `permission_handler: ^13.0.2` and `permission_handler_apple: ^9.6.4` to `pubspec.yaml`. permission_handler 13.0.2 depends on permission_handler_android 14.1.0. Version 14.1.0 reports a first dialog that the user closed without making a choice as `PermissionStatus.denied`, not `PermissionStatus.permanentlyDenied`. permission_handler_apple 9.6.4 fixes the `Permission.locationAlways.status` property for a user who only granted location access while using the app.
 
 :::warning
 **On Android, show a flow that requests permissions with the `AdaptyUIFlowPlatformView` widget.** A flow presented with the `AdaptyUI().createFlowView(...).present()` method receives the permission result only after it closes, so it waits on the screen. For the `AdaptyUIFlowPlatformView` widget, your `MainActivity` class extends the `FlutterFragmentActivity` class: see [Embed in widget hierarchy](flutter-present-paywalls#embed-in-widget-hierarchy).
@@ -110,15 +110,15 @@ To pass the result to the flow:
 
 <FlowPermissionStrings />
 
-The `AdaptyUIPermissionResult.granted` constructor takes the string as an optional argument too. For example, `AdaptyUIPermissionResult.granted('limited')`.
+The `AdaptyUIPermissionResult.granted` constructor takes an optional argument too. For example, `AdaptyUIPermissionResult.granted('limited')`.
 
 ### Tell a new refusal from an earlier refusal
 
-In your analytics, you can tell users who declined the permission in the flow from users who declined it earlier. For this, pass `denied` when the user declines in this dialog. Pass `permanently_denied` when the OS shows no dialog because the user declined before. Both strings run the **When denied** actions, and the `outcome` property of the [`flow_permission_answered` event](#track-permission-requests-in-analytics) tells them apart.
+In your analytics, you can tell users who declined the permission in the flow from users who declined it earlier. For this, pass `denied` when the user declines in this dialog. Pass `permanently_denied` when the OS shows no dialog because the user declined before. Both arguments run the **When denied** actions, and the `outcome` property of the [`flow_permission_answered` event](#track-permission-requests-in-analytics) tells them apart.
 
-The `requestAndAnswer` function requests a permission with permission_handler and returns the result for the flow. [Strings for each permission status](#strings-for-each-permission-status) lists the string that the function passes for each value of the `PermissionStatus` enum.
+The `requestAndAnswer` function requests a permission with permission_handler and returns the result for the flow. [Arguments for each permission status](#arguments-for-each-permission-status) lists the argument that the function passes for each value of the `PermissionStatus` enum.
 
-To tell them apart, the `requestAndAnswer` function compares the permission state before and after the permission request. The comparison only changes the actions that the flow runs in one case. When the dialog closes without a choice, or on iOS doesn't appear, the function passes a not-granted result without a string. The flow then runs the **After response** actions.
+To tell them apart, the `requestAndAnswer` function compares the permission state before and after the permission request. The comparison only changes the actions that the flow runs in one case. When the user closes the dialog without making a choice, or the alert doesn't appear on iOS, the function passes a not-granted result without an argument. The flow then runs the **After response** actions.
 
 The functions for each permission use the following helpers:
 
@@ -138,7 +138,7 @@ AdaptyUIPermissionResult answerFromStatus(PermissionStatus status) {
   };
 }
 
-/// Requests [permission] and passes the result with the string that the flow expects.
+/// Requests [permission] and passes the result with the argument that the flow expects.
 /// On iOS, [timeout] limits the wait for the alert.
 Future<AdaptyUIPermissionResult> requestAndAnswer(
   Permission permission, {
@@ -157,7 +157,7 @@ Future<AdaptyUIPermissionResult> requestAndAnswer(
     return switch (await request) {
       // permission_handler reports "Don't Allow" in this alert as permanentlyDenied.
       PermissionStatus.permanentlyDenied => const AdaptyUIPermissionResult.denied('denied'),
-      // Still not asked: the alert closed without a choice, or didn't appear.
+      // Still not asked: the user closed the alert without making a choice, or the alert didn't appear.
       PermissionStatus.denied => const AdaptyUIPermissionResult.denied(),
       final after => answerFromStatus(after),
     };
@@ -177,7 +177,7 @@ Future<AdaptyUIPermissionResult> answerOnAndroid(
   if (status == PermissionStatus.permanentlyDenied && rationaleBefore) {
     return const AdaptyUIPermissionResult.denied('denied');
   }
-  // No rationale before or after: the user closed the first dialog without a choice.
+  // No rationale before or after: the user closed the first dialog without making a choice.
   if (status == PermissionStatus.denied && !await permission.shouldShowRequestRationale) {
     return const AdaptyUIPermissionResult.denied();
   }
@@ -199,7 +199,7 @@ If your app registers a handler, the Adapty SDK passes app review requests to th
 ## Register the handler
 
 :::warning
-**Without a handler, the user sees no permission dialog.** If your app registers no handler, Adapty Flutter SDK versions before 4.4.1 pass no result to the flow, on iOS and on Android. The flow stays on the screen that sent the permission request. From version 4.4.1, the SDK passes a not-granted result without a string, and the flow runs the **After response** actions.
+**Without a handler, the user sees no permission dialog.** If your app registers no handler, Adapty Flutter SDK versions before 4.4.1 pass no result to the flow, on iOS and on Android. The flow stays on the screen that sent the permission request. From version 4.4.1, the SDK passes a not-granted result without an argument, and the flow runs the **After response** actions.
 :::
 
 To send the permission requests from all flows to your handler, call the `AdaptyUI().setSystemRequestsHandler` method once, before you present a flow. For example, call it right after you set the flow events observer:
@@ -295,7 +295,7 @@ The library calls for these values differ from System permissions on [iOS](ios-s
 - **`speech`**: On Android, the `Permission.microphone` constant only requests the `RECORD_AUDIO` permission. permission_handler doesn't detect a device without a speech recognition service. To pass `unsupported` to the flow on such a device, call the `SpeechRecognizer.isRecognitionAvailable()` method through a [platform channel](https://docs.flutter.dev/platform-integration/platform-channels).
 - **`calendar`**: On Android, declare both the `READ_CALENDAR` and `WRITE_CALENDAR` permissions, also in an app that only reads events. If the manifest lacks either permission, a request for `Permission.calendarFullAccess` returns `PermissionStatus.denied` without a dialog.
 - **`reminders`**: Add the `NSRemindersUsageDescription` key to `Info.plist`, also in an app that only supports iOS 17 and later. Without this key, permission_handler leaves out reminders, and iOS shows no dialog.
-- **`calendar` and `reminders`**: When a request method of the `EKEventStore` class fails on iOS, permission_handler reports `PermissionStatus.permanentlyDenied`, so the `requestAndAnswer` function passes `denied` instead of no string.
+- **`calendar` and `reminders`**: When a request method of the `EKEventStore` class fails on iOS, permission_handler reports `PermissionStatus.permanentlyDenied`, so the `requestAndAnswer` function passes `denied` instead of no argument.
 
 ### Push notifications \{#push\}
 
@@ -314,7 +314,7 @@ Future<AdaptyUIPermissionResult> requestPush() async {
 ```
 
 - If the user granted the notification permission, your app can show notifications. To receive push notifications, register the device with your push provider, as your app does outside flows.
-- **Limitation**: When the `requestAuthorization(options:)` method fails on iOS, permission_handler reports `PermissionStatus.permanentlyDenied`, so the `requestPush` function passes `denied` instead of no string.
+- **Limitation**: When the `requestAuthorization(options:)` method fails on iOS, permission_handler reports `PermissionStatus.permanentlyDenied`, so the `requestPush` function passes `denied` instead of no argument.
 
 ### Location while using the app \{#location_when_use\}
 
@@ -345,22 +345,22 @@ Future<AdaptyUIPermissionResult> requestCamera() async {
 }
 ```
 
-### Strings for each permission status
+### Arguments for each permission status
 
-For each value of the `PermissionStatus` enum of permission_handler, the `requestAndAnswer` function passes the following string:
+For each value of the `PermissionStatus` enum of permission_handler, the `requestAndAnswer` function passes the following argument:
 
-| `PermissionStatus` | String to pass | Actions that the flow runs |
+| `PermissionStatus` | Argument to pass | Actions that the flow runs |
 |:-------------------|:---------------|:--------|
 | `granted` | `granted` | **When allowed** |
 | `limited` | `limited` | **When allowed** |
 | `provisional` | `provisional` | **When allowed** |
 | `restricted` | `restricted` | **When denied** |
 | `denied` on Android, with a rationale after the request | `denied` | **When denied** |
-| `denied` on Android, without a rationale after the request: the user closed the first dialog without a choice | No string | **After response** |
-| `denied` on iOS after the request: the alert closed without a choice, or didn't appear | No string | **After response** |
+| `denied` on Android, without a rationale after the request: the user closed the first dialog without making a choice | No argument | **After response** |
+| `denied` on iOS after the request: the user closed the alert without making a choice, or the alert didn't appear | No argument | **After response** |
 | `permanentlyDenied` on iOS, returned by the request | `denied` | **When denied** |
 | `permanentlyDenied` on iOS before the request | `permanently_denied` | **When denied** |
 | `permanentlyDenied` on Android, with a rationale before the request: the user declined the dialog again | `denied` | **When denied** |
 | `permanentlyDenied` on Android, without a rationale before the request: Android showed no dialog | `permanently_denied` | **When denied** |
 
-On iOS, permission_handler returns `PermissionStatus.permanentlyDenied` for most refusals, also right after the alert, and returns `PermissionStatus.denied` for a permission that the app hasn't requested yet. The `requestAndAnswer` function reads the `permission.status` property first: `PermissionStatus.permanentlyDenied` before the request is an earlier refusal, and `PermissionStatus.permanentlyDenied` after it is a refusal in this alert. A dismissed location alert returns `PermissionStatus.denied`. On Android, permission_handler returns `PermissionStatus.denied` for the first refusal, and `PermissionStatus.permanentlyDenied` when the user declines again or Android shows no dialog. To tell these cases apart, the function reads the rationale before the request: with a rationale, the user saw the dialog, and the function passes the string `denied`.
+On iOS, permission_handler returns `PermissionStatus.permanentlyDenied` for most refusals, also right after the alert, and returns `PermissionStatus.denied` for a permission that the app hasn't requested yet. The `requestAndAnswer` function reads the `permission.status` property first: `PermissionStatus.permanentlyDenied` before the request is an earlier refusal, and `PermissionStatus.permanentlyDenied` after it is a refusal in this alert. A dismissed location alert returns `PermissionStatus.denied`. On Android, permission_handler returns `PermissionStatus.denied` for the first refusal, and `PermissionStatus.permanentlyDenied` when the user declines again or Android shows no dialog. To tell these cases apart, the function reads the rationale before the request: with a rationale, the user saw the dialog, and the function passes the `denied` argument.
