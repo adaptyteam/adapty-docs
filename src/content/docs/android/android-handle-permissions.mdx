@@ -29,7 +29,7 @@ In the Flow & Paywall Builder, add the **Request permission** action to the **On
 ## How the flow requests a permission
 
 1. The flow reaches the **Request permission** action: the user taps the element, or the screen appears.
-2. The Adapty SDK calls the `onShowRequestPermission` method on the event listener of the flow view, with the `permission` parameter set to the permission selected in the action.
+2. The Adapty SDK calls your override of the `onShowRequestPermission` method in the event listener of the flow view. The `permission` parameter holds the permission selected in the action, such as `push` or `camera`.
 3. Your app requests the permission from Android and calls the `callback` parameter with the result.
 
 <FlowPermissionAnswers />
@@ -38,11 +38,11 @@ The flow waits on the screen until your app calls the `callback` parameter. If y
 
 - **Notifications on Android 12 and earlier**: Notifications need no runtime permission, so there is no dialog to show.
 - **The user granted the permission before**: The permission is already granted.
-- **The user declined the permission twice**: Android stops showing the dialog for that permission and denies each new request.
+- **The user declined the permission twice**: On Android 11 and later, Android stops showing the dialog for that permission and denies each new request. On Android 6 to 10, Android only stops showing the dialog after the user selects "don't ask again".
 
 The flow sends your app one permission request at a time. [The trigger of the action](onboarding-actions#request-permission) determines how often the flow sends the request. Your listener can receive the same permission again, for example on each tap: pass the result that matches the current permission state.
 
-## Override onShowRequestPermission
+## Show the system permission dialog
 
 :::warning
 **The default listener never asks the user.** The `AdaptyFlowDefaultEventListener` class passes `false` without a string for every permission request, and shows no dialog. If your listener extends the `AdaptyFlowDefaultEventListener` class and doesn't override the `onShowRequestPermission` method, the flow runs the **After response** actions right away.
@@ -167,13 +167,13 @@ To pass the result to the flow:
 
 ### Tell a new refusal from an earlier refusal
 
+In your analytics, you can tell users who declined the permission in the flow from users who declined it earlier. For this, pass `denied` when the user declines in this dialog. Pass `permanently_denied` when Android shows no dialog because the user declined before. Both strings run the **When denied** actions, and the `outcome` property of the [`flow_permission_answered` event](#track-permission-requests-in-analytics) tells them apart.
+
 The `RuntimePermissionRequester` class passes the following strings with a not-granted result:
 
 - **The user declined the permission in the dialog**: `denied`.
 - **Android showed no dialog after an earlier refusal**: `permanently_denied`.
 - **The user closed the dialog without a choice**: No string. The flow runs the **After response** actions.
-
-When your app passes `denied` or `permanently_denied`, the flow runs the **When denied** actions. The two strings only differ in the `outcome` property of the [`flow_permission_answered` event](#track-permission-requests-in-analytics).
 
 To find out which case applies, the helper calls the `shouldShowRequestPermissionRationale()` method before and after the dialog. The helper also stores a `true` or `false` value for each permission: whether the app requested it before. For the rule that tells these cases apart, see [System permissions](android-system-permissions#rules-for-every-permission).
 
@@ -182,9 +182,11 @@ The helper keeps the saved values in the `flow_permissions` shared preferences f
 - In the `full-backup-content` file, for Android 11 and earlier: `<exclude domain="sharedpref" path="flow_permissions.xml"/>`.
 - In the `data-extraction-rules` file, for Android 12 and later: the same line in both the `cloud-backup` and `device-transfer` elements.
 
+If your app has no backup rules files of its own, it uses the rules of the Adapty SDK, which don't exclude the `flow_permissions.xml` file. In that case, [create your own rules files](sdk-installation-android#android-backup-rules-auto-backup-configuration) with the `AdaptySDKPrefs.xml` lines of the Adapty SDK, and add the `flow_permissions.xml` line to them.
+
 In Jetpack Compose, create a `RuntimePermissionRequester` instance as a property of the `Activity` that calls the `setContent` function, and pass the requester to the composable that creates the event listener.
 
-Android can recreate the `Activity` while the dialog is open, for example on rotation. The new `RuntimePermissionRequester` instance then has no pending callback, and the flow receives no result.
+Android can recreate the `Activity` while the dialog is open, for example on rotation. The new `RuntimePermissionRequester` instance then has no pending callback, and the flow receives no result. To pass the result to the flow after a recreation, keep the `permissions`, `rationaleBefore`, `requestedBefore`, and `onResult` properties of the `RuntimePermissionRequester` class in a `ViewModel`, which Android keeps across the recreation.
 
 ### Handle errors
 
@@ -213,7 +215,7 @@ Android shows a permission dialog only for a permission that the app declares in
 | [Calendar](android-system-permissions#calendar) | `calendar` | `READ_CALENDAR`, and `WRITE_CALENDAR` to add events |
 | [Health data](android-system-permissions#health) | `health` | Health Connect permissions for each data type, such as `android.permission.health.READ_STEPS`, requested with the Health Connect contract, not with `RequestPermission` |
 | [Motion & Fitness](android-system-permissions#motion) | `motion` | `ACTIVITY_RECOGNITION`, Android 10 and later |
-| [Bluetooth](android-system-permissions#bluetooth) | `bluetooth` | `BLUETOOTH_SCAN` and `BLUETOOTH_CONNECT`, and `BLUETOOTH_ADVERTISE` to advertise, Android 12 and later, for apps that target Android 12 or higher. `ACCESS_FINE_LOCATION`, `BLUETOOTH`, and `BLUETOOTH_ADMIN` up to Android 11 |
+| [Bluetooth](android-system-permissions#bluetooth) | `bluetooth` | On Android 12 and later, in an app with a `targetSdk` of 31 or higher: `BLUETOOTH_SCAN` and `BLUETOOTH_CONNECT`, and `BLUETOOTH_ADVERTISE` to advertise. Otherwise: `ACCESS_FINE_LOCATION`, `BLUETOOTH`, and `BLUETOOTH_ADMIN` |
 | [Local network](android-system-permissions#local_network) | `local_network` | `ACCESS_LOCAL_NETWORK`, Android 17 and later, for apps that target Android 17 or higher |
 
 For example, an app that requests notifications and camera access declares these permissions:
@@ -227,7 +229,7 @@ Android has no permission for the other values: `tracking`, `music`, `reminders`
 
 ## Test the permission request
 
-To test a notification request, use a device with Android 13 or later: earlier versions show no notification dialog. After the user grants a permission or declines it twice, Android stops showing its dialog. To see the dialog again while you test the flow, clear the app data with `adb shell pm clear <package>`. This command resets the permission and the saved values of the `RuntimePermissionRequester` class together. Then open the flow and reach the **Request permission** action.
+To test a notification request, use a device with Android 13 or later: earlier versions show no notification dialog. After the user grants a permission, Android stops showing its dialog. On Android 11 and later, Android also stops showing the dialog after the user declines the permission twice. To see the dialog again while you test the flow, clear the app data with `adb shell pm clear <package>`. This command resets the permission and the saved values of the `RuntimePermissionRequester` class together. Then open the flow and reach the **Request permission** action.
 
 If no dialog appears and the flow moves on, the flow received a result right after it sent the permission request. Override the `onShowRequestPermission` method in your listener with a case for the permission, and declare it in the manifest. For notifications, set the `targetSdk` property to 33 or higher.
 
@@ -239,7 +241,7 @@ To see how many users grant or decline each permission that a flow requests, rea
 
 ## Code for each permission
 
-Each function in this section requests one permission and passes the result to the flow. The functions that show a runtime dialog use the `RuntimePermissionRequester` class from [Override onShowRequestPermission](#override-onshowrequestpermission).
+Each function in this section requests one permission and passes the result to the flow. The functions that show a runtime dialog use the `RuntimePermissionRequester` class from [Show the system permission dialog](#show-the-system-permission-dialog).
 
 To request another permission, write its function. For a request where every permission must be granted, follow the [camera function](#camera). For a request where one of several permissions is enough, follow the [location function](#location_when_use). For what to request and which result to pass for each permission state, see [System permissions](android-system-permissions).
 

@@ -33,7 +33,7 @@ In the Flow & Paywall Builder, add the **Request permission** action to the **On
 
 <FlowPermissionAnswers />
 
-The flow waits on the screen until your app passes the result. If your app never passes a result, the flow stays on the screen. If the user already granted or declined the permission, iOS shows no dialog and returns the authorization status to your app. Your app then passes the result, and the flow runs the actions for that result right away. If those actions leave the screen, the user sees the screen that requests the permission only for a moment.
+The flow waits on the screen until your app passes the result. If your app never passes a result, the flow stays on the screen. If iOS shows no dialog, for example because the user granted or declined the permission before this request, your app passes the result to the flow without waiting for the user. The flow then runs the actions for that result right away. If those actions leave the screen, the user sees the screen that requests the permission only for a moment.
 
 The flow sends your app one permission request at a time. [The trigger of the action](onboarding-actions#request-permission) determines how often the flow sends the request. Your handler can receive the same permission again, for example on each tap. Each time, return the result that matches the current authorization status.
 
@@ -47,6 +47,7 @@ To handle permission requests, create a class that conforms to the `AdaptySystem
 
 ```swift showLineNumbers title="Swift"
 import AdaptyUI
+import AdaptyUIBuilder
 
 @MainActor
 final class FlowPermissionHandler: AdaptySystemRequestsHandler {
@@ -98,7 +99,10 @@ The `AdaptySystemRequestsHandler` protocol also declares the `handleAppReviewReq
 **Without a handler, the flow stops at the permission request.** If you don't pass a handler in the `systemRequestsHandler` parameter, your app shows no dialog. The flow stays on the screen that sent the request and doesn't run the **When allowed**, **When denied**, or **After response** actions.
 :::
 
-To send the flow's permission requests to your handler, pass the handler in the `systemRequestsHandler` parameter of the `AdaptyUI.getFlowConfiguration` method. In SDK 4.5 and later, this method requires the `preferredLocales` parameter: [pass the user's languages](localizations-and-locale-codes#pass-the-users-languages-to-the-sdk) there. Before 4.5, leave out the `preferredLocales` parameter:
+To send the flow's permission requests to your handler, pass the handler in the `systemRequestsHandler` parameter of the `AdaptyUI.getFlowConfiguration` method. In SDK 4.5 and later, this method requires the `preferredLocales` parameter: [pass the user's languages](localizations-and-locale-codes#pass-the-users-languages-to-the-sdk) there:
+
+<Tabs groupId="ios-sdk-version" queryString>
+<TabItem value="4.5" label="SDK 4.5 or later" default>
 
 ```swift showLineNumbers title="Swift"
 do {
@@ -112,6 +116,24 @@ do {
     // handle the error
 }
 ```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
+
+```swift showLineNumbers title="Swift"
+do {
+    let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
+        forFlow: flow,
+        systemRequestsHandler: FlowPermissionHandler()
+    )
+    // present the flow with flowConfiguration
+} catch {
+    // handle the error
+}
+```
+
+</TabItem>
+</Tabs>
 
 The flow configuration keeps a strong reference to the handler, so you don't need to store one. Both SwiftUI and UIKit present the flow from this configuration, so the handler works with either. For details, see [Display flows & paywalls](ios-present-paywalls).
 
@@ -156,9 +178,10 @@ For example, an app that requests camera access with the code in [Camera](#camer
 
 iOS shows each permission alert once per app install, because iOS keeps the user's choice. The following permissions are exceptions:
 
-- **Location**: After **Allow Once** expires, the location alert appears again. In a second alert, the user can upgrade access to Always or to precise location.
+- **Location**: After **Allow Once** expires, the location alert appears again. In a second alert, the user can upgrade access to Always or to precise location. The alert that asks for precise location can appear again in a later session.
 - **Health data**: The Health access sheet appears again for each data type that the app requests for the first time.
-- **App tracking (ATT)**: In the EU, one year after the user's choice, the app can ask again.
+- **App tracking (ATT)**: In the EU, one year after the user grants or declines tracking in the alert, the app can ask again.
+- **Calendar**: On iOS 17 and later, after the user grants write-only access, the first request for full access shows a second alert.
 
 To see a permission alert again while you test the flow, delete the app and install it again, or open **Settings > General > Transfer or Reset iPhone > Reset > Reset Location & Privacy**, which resets every app. Deleting the app doesn't reset every permission: for example, iOS can keep Bluetooth access after a reinstall. To see the first alert of every permission, install a build with a new bundle ID. Then open the flow and reach the **Request permission** action.
 
@@ -172,7 +195,7 @@ To see how many users grant or decline each permission that a flow requests, rea
 
 ## Code for each permission
 
-Each function in this section requests one permission and returns the result for the flow. It compiles with the handler from [Implement the handler](#implement-the-handler) after you add its case to the `switch` statement. Where iOS can leave a request without a callback, the function stops waiting after 50 seconds or less: after 60 seconds without a result, the flow reports the `flow_permission_unanswered` event.
+Each function in this section requests one permission and returns the result for the flow. The three functions compile together with the handler from [Implement the handler](#implement-the-handler). The handler only calls a function that has a case in its `switch` statement: for the location function, add `case .locationWhenInUse: return await requestLocationWhenInUse()`. Where iOS can leave a request without a callback, the function stops waiting after 50 seconds or less: after 60 seconds without a result, the flow reports the `flow_permission_unanswered` event.
 
 This section has functions for push notifications, camera access, and location while using the app. To request another permission, write its function in the pattern that fits its iOS API. For a direct request, follow the [camera function](#camera). For a request with a delegate callback, follow the [location function](#location_when_use). For what to request and which result to pass for each authorization status, see [System permissions](ios-system-permissions).
 

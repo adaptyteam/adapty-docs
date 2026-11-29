@@ -40,7 +40,7 @@ In the Flow & Paywall Builder, add the **Request permission** action to the **On
 
 <FlowPermissionAnswers />
 
-The flow waits on the screen until your app passes the result. If your app never passes a result, the flow stays on the screen. If the user already granted or declined the permission, the OS shows no dialog, and permission_handler returns the permission status to your app right away. The flow then runs the actions for the result. If those actions leave the screen, the user sees the screen that requests the permission only for a moment.
+The flow waits on the screen until your app passes the result. If your app never passes a result, the flow stays on the screen. If the OS shows no dialog, for example because the user granted or declined the permission before this request, your app passes the result to the flow without waiting for the user. The flow then runs the actions for that result right away. If those actions leave the screen, the user sees the screen that requests the permission only for a moment.
 
 The flow sends your app one permission request at a time. [The trigger of the action](onboarding-actions#request-permission) determines how often the flow sends the request. Your handler can receive the same permission again, for example on each tap: return the result that matches the current permission state.
 
@@ -114,9 +114,11 @@ The `AdaptyUIPermissionResult.granted` constructor takes the string as an option
 
 ### Tell a new refusal from an earlier refusal
 
+In your analytics, you can tell users who declined the permission in the flow from users who declined it earlier. For this, pass `denied` when the user declines in this dialog. Pass `permanently_denied` when the OS shows no dialog because the user declined before. Both strings run the **When denied** actions, and the `outcome` property of the [`flow_permission_answered` event](#track-permission-requests-in-analytics) tells them apart.
+
 The `requestAndAnswer` function requests a permission with permission_handler and returns the result for the flow. [Strings for each permission status](#strings-for-each-permission-status) lists the string that the function passes for each value of the `PermissionStatus` enum.
 
-After your app passes the string `denied` or `permanently_denied`, the flow runs the **When denied** actions. The two strings only differ in the `outcome` property of the `flow_permission_answered` event. To tell them apart, the `requestAndAnswer` function compares the permission state before and after the permission request. The comparison only changes the actions that the flow runs in one case. When the dialog closes without a choice, or on iOS doesn't appear, the function passes a not-granted result without a string. The flow then runs the **After response** actions.
+To tell them apart, the `requestAndAnswer` function compares the permission state before and after the permission request. The comparison only changes the actions that the flow runs in one case. When the dialog closes without a choice, or on iOS doesn't appear, the function passes a not-granted result without a string. The flow then runs the **After response** actions.
 
 The functions for each permission use the following helpers:
 
@@ -222,7 +224,7 @@ For example, an app that requests only notifications and camera access adds the 
 </manifest>
 ```
 
-On iOS with Swift Package Manager, permission_handler_apple includes a permission only when its purpose string is in `Info.plist`, and doesn't need `Podfile` macros. A permission that isn't included returns denied, and iOS shows no dialog. Follow these rules from the [permission_handler README](https://pub.dev/packages/permission_handler):
+From version 4.0.0, the Adapty Flutter SDK only builds for iOS with [Swift Package Manager](migration-to-flutter-sdk-v4#ios-native-sdks-now-come-through-swift-package-manager), so Flutter builds permission_handler_apple with Swift Package Manager too. permission_handler_apple then includes a permission only when its purpose string is in `Info.plist`, and doesn't need `Podfile` macros. A permission that isn't included returns denied, and iOS shows no dialog. Follow these rules from the [permission_handler README](https://pub.dev/packages/permission_handler):
 
 - **After you add or change an `Info.plist` key**: Clear the Xcode package cache once, with `rm -rf ~/Library/Developer/Xcode/DerivedData`.
 - **When you build from Xcode.app**: permission_handler can't find `Info.plist`, so it leaves out every permission, and every request returns denied. Set the `PERMISSION_HANDLER_INFO_PLIST` variable with `launchctl setenv`, as the README describes.
@@ -233,11 +235,12 @@ For what each permission shows users, which OS versions it needs, and which resu
 
 iOS shows each permission alert once per app install, because iOS keeps the user's choice. The following permissions are exceptions:
 
-- **Location**: After **Allow Once** expires, the location alert appears again. In a second alert, the user can upgrade access to Always or to precise location.
+- **Location**: After **Allow Once** expires, the location alert appears again. In a second alert, the user can upgrade access to Always or to precise location. The alert that asks for precise location can appear again in a later session.
 - **Health data**: The Health access sheet appears again for each data type that the app requests for the first time.
-- **App tracking (ATT)**: In the EU, one year after the user's choice, the app can ask again.
+- **App tracking (ATT)**: In the EU, one year after the user grants or declines tracking in the alert, the app can ask again.
+- **Calendar**: On iOS 17 and later, after the user grants write-only access, the first request for full access shows a second alert.
 
-Android stops showing a permission dialog after the user grants the permission or declines it twice. To see the dialog again while you test the flow, delete the app from the device and install it again. Then open the flow and reach the **Request permission** action.
+Android stops showing a permission dialog after the user grants the permission. On Android 11 and later, Android also stops showing the dialog after the user declines the permission twice. To see a permission dialog again on iOS or Android while you test the flow, delete the app from the device and install it again. Then open the flow and reach the **Request permission** action.
 
 If no dialog appears, find the cause in the following list:
 
@@ -284,6 +287,16 @@ The functions use [permission_handler](https://pub.dev/packages/permission_handl
 
 Only call these permission_handler constants on iOS: `Permission.reminders`, `Permission.mediaLibrary`, `Permission.appTrackingTransparency`, and `Permission.assistant`. On Android, permission_handler shows no dialog for them: `Permission.reminders` and `Permission.mediaLibrary` return granted, so the flow would run the **When allowed** actions. `Permission.appTrackingTransparency` and `Permission.assistant` return denied. On Android, `Permission.sensors` is the body sensors permission: for `motion`, request `Permission.activityRecognition`.
 
+The library calls for these values differ from System permissions on [iOS](ios-system-permissions) and [Android](android-system-permissions):
+
+- **`tracking`**: The `request()` method of `Permission.appTrackingTransparency` only shows the alert before the user grants or declines tracking. In the EU, one year after the user grants or declines tracking in the alert, iOS allows the app to ask again. permission_handler can't show the alert again: it returns the stored status.
+- **`location_always`**: On iOS, the `request()` method of `Permission.locationAlways` throws until the user grants location while using the app. A new user therefore sees two alerts: first the alert for location while using the app, then the upgrade alert. Your app never passes `provisional` to the flow. Once location while using the app is granted, the method returns before the user selects an option in the upgrade alert. To pass the result, [wait until the upgrade alert closes](ios-system-permissions#location_always), then read the `Permission.locationAlways.status` property.
+- **`location_full_accuracy`**: On iOS, the `Geolocator.requestTemporaryFullAccuracy` method returns `LocationAccuracyStatus.reduced` both when the user keeps approximate location and when iOS shows no alert. When you call this method, set the `purposeKey` parameter to a key of the `NSLocationTemporaryUsageDescriptionDictionary` dictionary in `Info.plist`. For any other key, iOS shows no alert.
+- **`speech`**: On Android, the `Permission.microphone` constant only requests the `RECORD_AUDIO` permission. permission_handler doesn't detect a device without a speech recognition service. To pass `unsupported` to the flow on such a device, call the `SpeechRecognizer.isRecognitionAvailable()` method through a [platform channel](https://docs.flutter.dev/platform-integration/platform-channels).
+- **`calendar`**: On Android, declare both the `READ_CALENDAR` and `WRITE_CALENDAR` permissions, also in an app that only reads events. If the manifest lacks either permission, a request for `Permission.calendarFullAccess` returns `PermissionStatus.denied` without a dialog.
+- **`reminders`**: Add the `NSRemindersUsageDescription` key to `Info.plist`, also in an app that only supports iOS 17 and later. Without this key, permission_handler leaves out reminders, and iOS shows no dialog.
+- **`calendar` and `reminders`**: When a request method of the `EKEventStore` class fails on iOS, permission_handler reports `PermissionStatus.permanentlyDenied`, so the `requestAndAnswer` function passes `denied` instead of no string.
+
 ### Push notifications \{#push\}
 
 Add the `POST_NOTIFICATIONS` permission to the Android manifest. iOS needs no key in `Info.plist`. See System permissions on [iOS](ios-system-permissions#push) and [Android](android-system-permissions#push).
@@ -301,7 +314,7 @@ Future<AdaptyUIPermissionResult> requestPush() async {
 ```
 
 - If the user granted the notification permission, your app can show notifications. To receive push notifications, register the device with your push provider, as your app does outside flows.
-- **Differs from System permissions**: When the `requestAuthorization(options:)` method fails on iOS, permission_handler reports `PermissionStatus.permanentlyDenied`, so the `requestPush` function passes `denied` instead of no string.
+- **Limitation**: When the `requestAuthorization(options:)` method fails on iOS, permission_handler reports `PermissionStatus.permanentlyDenied`, so the `requestPush` function passes `denied` instead of no string.
 
 ### Location while using the app \{#location_when_use\}
 
@@ -314,7 +327,7 @@ Future<AdaptyUIPermissionResult> requestLocationWhenInUse() {
 }
 ```
 
-- **Differs from System permissions**: On Android, permission_handler reports approximate location as denied before the request. Users who only granted approximate location see the dialog at every request, until they grant precise location. permission_handler returns granted for either choice in the dialog.
+- **Limitation**: On Android, permission_handler reports approximate location as denied before the request. Users who only granted approximate location see the dialog at every request, until they grant precise location. permission_handler returns granted for either choice in the dialog.
 
 ### Camera \{#camera\}
 

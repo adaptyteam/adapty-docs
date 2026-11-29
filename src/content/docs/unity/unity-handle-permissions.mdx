@@ -38,7 +38,7 @@ In the Flow & Paywall Builder, add the **Request permission** action to the **On
 
 <FlowPermissionAnswers />
 
-The flow waits on the screen until your app calls the `respond` callback. If your app never calls it, the flow stays on the screen. If the user already granted or declined the permission, the OS shows no dialog and returns the permission state to your app. Your app then calls the `respond` callback, and the flow runs the actions for the result right away. If those actions leave the screen, the user sees the screen that requests the permission only for a moment.
+The flow waits on the screen until your app calls the `respond` callback. If your app never calls it, the flow stays on the screen. If the OS shows no dialog, for example because the user granted or declined the permission before this request, your app calls the `respond` callback without waiting for the user. The flow then runs the actions for the result right away. If those actions leave the screen, the user sees the screen that requests the permission only for a moment.
 
 The flow sends one permission request at a time. [The trigger of the action](onboarding-actions#request-permission) decides how often the flow sends the request. Your handler can receive the same permission again, for example on each tap: call the `respond` callback with the result that matches the current permission state.
 
@@ -151,7 +151,7 @@ The `Adapty.SetSystemRequestsHandler()` method keeps one handler for every flow 
 
 ## Declare the permissions
 
-For each permission that your handler requests, add these declarations to `Info.plist` on iOS and to the Android manifest:
+Only declare the permissions that your handler requests. For each of them, add these declarations to `Info.plist` on iOS and to the Android manifest:
 
 <FlowPermissionDeclarations />
 
@@ -169,16 +169,18 @@ For what each permission shows users and which OS versions it needs, see System 
 
 iOS shows each permission alert once per app install, because iOS keeps the user's choice. The following permissions are exceptions:
 
-- **Location**: After **Allow Once** expires, the location alert appears again. In a second alert, the user can upgrade access to Always or to precise location.
+- **Location**: After **Allow Once** expires, the location alert appears again. In a second alert, the user can upgrade access to Always or to precise location. The alert that asks for precise location can appear again in a later session.
 - **Health data**: The Health access sheet appears again for each data type that the app requests for the first time.
-- **App tracking (ATT)**: In the EU, one year after the user's choice, the app can ask again.
+- **App tracking (ATT)**: In the EU, one year after the user grants or declines tracking in the alert, the app can ask again.
+- **Calendar**: On iOS 17 and later, after the user grants write-only access, the first request for full access shows a second alert.
 
-Android stops showing a permission dialog after the user grants the permission or declines it twice. To see the dialog again while you test the flow, delete the app from the device and install it again. Then open the flow and reach the **Request permission** action.
+Android stops showing a permission dialog after the user grants the permission. On Android 11 and later, Android also stops showing the dialog after the user declines the permission twice. To see a permission dialog again on iOS or Android while you test the flow, delete the app from the device and install it again. Then open the flow and reach the **Request permission** action.
 
 If no dialog appears, or the flow stays after a dialog, find the cause in the following list:
 
 - **The screen stays, and no dialog appears**: Your app passed no result to the flow. Register the handler before you present the flow.
 - **On Android, the flow moves on without a dialog**: The flow received a result right after it sent the permission request. Declare the permission in the manifest. For notifications, also target API level 33 or higher.
+- **On iOS, no location alert appears, and the flow moves on after 50 seconds**: Without the `NSLocationWhenInUseUsageDescription` key in `Info.plist`, iOS fails the location request and shows no alert. Enter the purpose string in the **Location Usage Description** field in **Player Settings > iOS > Other Settings**.
 - **On Android, the dialog appears, but the flow stays after the user grants or declines the permission**: Your handler received no result while the flow was on the screen. Request the permission with the `FlowPermissions` plugin. For a minified build, add the keep rules for the plugin.
 
 ## Track permission requests in analytics
@@ -208,7 +210,7 @@ Unity requests only a few permissions on iOS: camera and microphone access with 
 | `microphone` | `Application.RequestUserAuthorization(UserAuthorization.Microphone)` | `Permission.Microphone` |
 | `photos` | Native plugin | `"android.permission.READ_MEDIA_IMAGES"` and `"android.permission.READ_MEDIA_VIDEO"` on Android 13 and later, with `"android.permission.READ_MEDIA_VISUAL_USER_SELECTED"` on Android 14 and later. `Permission.ExternalStorageRead` on Android 12 and earlier |
 | `media_library` | Native plugin | `"android.permission.READ_MEDIA_AUDIO"` on Android 13 and later, `Permission.ExternalStorageRead` on Android 12 and earlier |
-| `music` | Native plugin | — |
+| `music` | Native plugin in Swift: MusicKit has no Objective-C API | — |
 | `speech` | Native plugin | `Permission.Microphone` |
 | `contacts` | Native plugin | `"android.permission.READ_CONTACTS"` |
 | `calendar` | Native plugin | `"android.permission.READ_CALENDAR"` and `"android.permission.WRITE_CALENDAR"`, together |
@@ -228,7 +230,7 @@ A dash means that Android has no such permission: call `respond(false, "unsuppor
 The code of each permission uses shared methods. Add them once:
 
 - **On Android**: The `RequestAndroid()` method requests runtime permissions with a small Java plugin. When the user doesn't grant access, the method selects the string by the [rules for every permission](android-system-permissions#rules-for-every-permission). It calls the `shouldShowRequestPermissionRationale()` method before and after the permission request. In a `SharedPreferences` file, the method stores a `true` or `false` value for each permission: whether your app requested it before.
-- **On iOS**: Unity has no API for most permissions, so a [native plugin](https://docs.unity.com/en-us/engine/current/manual/platform-specific/iphone/ios-developing/plugins-for-ios/ios-native-plugin-call) requests them. The plugin of each permission is an Objective-C or Swift file in `Assets/Plugins/iOS`, which Unity adds to the Xcode project. The C# file of each permission calls its plugin function with the `[DllImport("__Internal")]` attribute, and the `RequestNative()` method passes the result to the flow, with the string from the plugin callback. The plugins use iOS 15 APIs: set **Target minimum iOS Version** in **Player Settings > iOS > Other Settings** to 15.0 or later.
+- **On iOS**: Unity has no API for most permissions, so a [native plugin](https://docs.unity.com/en-us/engine/current/manual/platform-specific/iphone/ios-developing/plugins-for-ios/ios-native-plugin-call) requests them. The plugin of each permission is an Objective-C or Swift file in `Assets/Plugins/iOS`, which Unity adds to the Xcode project. The C# file of each permission calls its plugin function with the `[DllImport("__Internal")]` attribute, and the `RequestNative()` method passes the result to the flow, with the string from the plugin callback. To call a Swift function this way, give it a C name with the [`@_cdecl` attribute](https://docs.unity.com/en-us/engine/current/manual/platform-specific/iphone/ios-developing/plugins-for-ios/ios-native-plugin-create). The plugins use iOS 15 APIs: set **Target minimum iOS Version** in **Player Settings > iOS > Other Settings** to 15.0 or later.
 
 After your app passes the string `denied` or `permanently_denied`, the flow runs the **When denied** actions. The two strings only differ in the `outcome` property of the `flow_permission_answered` event. The `RequestAndroid()` method tells them apart with the `shouldShowRequestPermissionRationale()` method. The saved value matters in one case. When the user closes the first dialog without a choice, the `RequestAndroid()` method passes a not-granted result without a string. The flow then runs the **After response** actions, not the **When denied** actions.
 
@@ -713,7 +715,7 @@ public partial class FlowSystemRequestsHandler
 }
 ```
 
-- **Differs from System permissions**: On iOS, the `Application.HasUserAuthorization()` method reports only whether the user granted access, so the code never passes `permanently_denied` or `restricted` there. To pass them, call the `AVCaptureDevice.authorizationStatus(for:)` method in a native plugin, as the code for [location while using the app](#location_when_use) does.
+- **Limitation**: On iOS, the `Application.HasUserAuthorization()` method reports only whether the user granted access, so the code never passes `permanently_denied` or `restricted` there. To pass them, call the `AVCaptureDevice.authorizationStatus(for:)` method in a native plugin, as the code for [location while using the app](#location_when_use) does.
 
 ### Location while using the app \{#location_when_use\}
 

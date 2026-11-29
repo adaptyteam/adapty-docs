@@ -35,7 +35,7 @@ In the Flow & Paywall Builder, add the **Request permission** action to the **On
 
 <FlowPermissionAnswers />
 
-The flow waits on the screen until your handler's promise resolves. If the promise never resolves, the flow stays on the screen. If the OS shows no dialog, for example because the user already granted or declined the permission, the plugin returns the current permission state. On Android 12 and earlier, apps need no runtime permission for notifications, so the code in this guide reads the notification setting instead of showing a dialog. In both cases, your handler passes the result without waiting for the user. The flow then runs the actions for the result right away. If those actions leave the screen, the user sees the screen that requests the permission only for a moment.
+The flow waits on the screen until your handler's promise resolves. If the promise never resolves, the flow stays on the screen. If the OS shows no dialog, for example because the user granted or declined the permission before this request, the plugin returns the current permission state. On Android 12 and earlier, apps need no runtime permission for notifications, so the code in this guide reads the notification setting instead of showing a dialog. In both cases, your handler passes the result without waiting for the user. The flow then runs the actions for the result right away. If those actions leave the screen, the user sees the screen that requests the permission only for a moment.
 
 The flow sends your handler one permission request at a time. [The trigger of the action](onboarding-actions#request-permission) decides how often the flow sends the request. Your handler can receive the same permission again, for example on each tap. Each time, pass the result for what the OS currently reports.
 
@@ -123,7 +123,7 @@ To pass the result to the flow:
 
 1. In the `onRequestPermission` handler, show the system dialog.
 2. Resolve the promise of the handler with an object. Set its `status` property to `'granted'` if the user granted the permission, and to `'denied'` otherwise.
-3. To have the flow run the **When denied** actions, also set the `detail` property to `'denied'`, `'restricted'`, or `'permanently_denied'`. For example, `{ status: 'denied', detail: 'permanently_denied' }`. Without the `detail` property, the flow runs the **After response** actions.
+3. To have the flow run the **When denied** actions, also set the `detail` property to `'denied'`, `'restricted'`, or `'permanently_denied'`. For example, `{ status: 'denied', detail: 'permanently_denied' }`. For a not-granted result without the `detail` property, the flow runs the **After response** actions.
 
 <FlowPermissionStrings />
 
@@ -173,13 +173,14 @@ For what each permission shows users, the OS versions it needs, and the result t
 
 iOS shows each permission alert once per app install, because iOS keeps the user's choice. The following permissions are exceptions:
 
-- **Location**: After **Allow Once** expires, the location alert appears again. In a second alert, the user can upgrade access to Always or to precise location.
+- **Location**: After **Allow Once** expires, the location alert appears again. In a second alert, the user can upgrade access to Always or to precise location. The alert that asks for precise location can appear again in a later session.
 - **Health data**: The Health access sheet appears again for each data type that the app requests for the first time.
-- **App tracking (ATT)**: In the EU, one year after the user's choice, the app can ask again.
+- **App tracking (ATT)**: In the EU, one year after the user grants or declines tracking in the alert, the app can ask again.
+- **Calendar**: On iOS 17 and later, after the user grants write-only access, the first request for full access shows a second alert.
 
-Android stops showing a permission dialog after the user grants the permission or declines it twice. To see the dialog again while you test the flow, delete the app from the device and install it again. Then open the flow and reach the **Request permission** action.
+Android stops showing a permission dialog after the user grants the permission. On Android 11 and later, Android also stops showing the dialog after the user declines the permission twice. To see a permission dialog again on iOS or Android while you test the flow, delete the app from the device and install it again. Then open the flow and reach the **Request permission** action.
 
-If no dialog appears and the flow moves on, the flow received a result right after it sent the permission request. Set the `onRequestPermission` handler on the flow view, and declare the permission on iOS and on Android. Without the `CAMERA` permission in the manifest, the `@capacitor/camera` plugin reports camera access as `granted` without a dialog. For notifications on Android, target Android 13 or later.
+If no dialog appears and the flow moves on, the flow received a result right after it sent the permission request. Set the `onRequestPermission` handler on the flow view, and declare the permission in the Android manifest. Without the `CAMERA` permission in the manifest, the `@capacitor/camera` plugin reports camera access as `granted` without a dialog. For notifications on Android, target Android 13 or later.
 
 ## Track permission requests in analytics
 
@@ -207,7 +208,14 @@ The official Capacitor plugins request these permissions. The `requestPermission
 | `calendar` | `@capacitor/calendar`: `Calendar.requestPermissions()` | `readCalendar` and `writeCalendar` |
 | `health` | `@capacitor/health-fitness`: `HealthFitness.requestHealthPermissions()` | None: on Android, the call resolves after a grant and rejects with an error code otherwise. On iOS, pass the result without a string |
 
-No official plugin requests the other permissions. To request such a permission, use a community plugin or a local plugin with your own native code. Without a case for the permission, the `default` branch of the handler passes `unsupported` for it.
+For these values, the plugins differ from System permissions:
+
+- **`location_full_accuracy`**: On Android, the `location` state is `granted` only when the user selects precise location. If the `coarseLocation` state is `granted` and the `location` state isn't, the user kept approximate location: pass `denied`. On iOS, `@capacitor/geolocation` has no request for precise location. To request it, call the `CLLocationManager.requestTemporaryFullAccuracyAuthorization(withPurposeKey:)` method in a local plugin. Without a local plugin, pass `unsupported` on iOS.
+- **`photos`**: On Android, `@capacitor/camera` requests no permission for photos, and its `checkPermissions()` method always reports the `photos` state as `granted`. To request photo access on Android, request [the photo permissions](android-system-permissions#photos) in a local plugin. Without a local plugin, pass `unsupported` on Android.
+- **`calendar`**: Without options, the `Calendar.requestPermissions()` method of [`@capacitor/calendar`](https://capacitorjs.com/docs/apis/calendar) requests `readCalendar` and `writeCalendar`. On iOS 17 and later, this method asks for full access. If both states are `granted`, pass `granted`. If the `writeCalendar` state is `granted` and the `readCalendar` state isn't, the app has write-only access: pass `limited`. Otherwise, pass the `readCalendar` states before and after the request to the `toFlowAnswer()` function. To ask for write-only access instead, call the method with `{ permissions: ['writeCalendar'] }`, and pass `granted` when the `writeCalendar` state is `granted`.
+- **`health`**: On Android, the call resolves after a full or a partial grant, so the app can't pass `limited`. After a rejection, pass the result without a string: on Android, the call rejects both after a refusal and on a device without Health Connect. On iOS, the call doesn't report the result of the Health access sheet, so put the next step of the flow in **After response**. For the setup of Health Connect and HealthKit, see [`@capacitor/health-fitness`](https://capacitorjs.com/docs/apis/health-fitness).
+
+No official plugin requests the other permissions, including **Motion & Fitness**: the `@capacitor/motion` plugin only reads motion events through web APIs. To request such a permission, use a community plugin or a local plugin with your own native code. Without a case for the permission, the `default` branch of the handler passes `unsupported` for it.
 
 The `toFlowAnswer()` function passes the following results to the flow:
 
@@ -245,7 +253,7 @@ async function requestPush(): Promise<FlowPermissionResponse> {
     }
   }
   const before = await PushNotifications.checkPermissions();
-  // Already allowed, also with provisional access on iOS, where a request would show the alert.
+  // The user granted notifications before this request, or iOS granted provisional authorization.
   if (before.receive === 'granted') return { status: 'granted', detail: 'granted' };
   // Shows the system dialog, or returns the current state without it.
   const after = await PushNotifications.requestPermissions();
@@ -255,7 +263,7 @@ async function requestPush(): Promise<FlowPermissionResponse> {
 
 - If the user granted the notification permission, your app can show notifications. To receive push notifications, register the device with your push provider, as your app does outside flows.
 - On Android 12 and earlier, the `PushNotifications` plugin returns `granted` also when the user turned notifications off in the settings. So the function reads the Android version with the [`@capacitor/device`](https://capacitorjs.com/docs/apis/device) plugin, and the notification setting with the [`@capacitor/local-notifications`](https://capacitorjs.com/docs/apis/local-notifications) plugin.
-- **Differs from System permissions**: The app can't pass `provisional`. On iOS, the `checkPermissions()` method reports provisional access as `granted`, and the `requestPermissions()` method always asks with an alert. So the function passes `granted` for provisional access, without a request.
+- **Limitation**: An app can ask iOS for provisional push authorization with the `.provisional` option. iOS grants it without an alert, and notifications arrive quietly, in the Notification Center only, until the user decides to keep them or turn them off. The `PushNotifications` plugin never asks for it: its `requestPermissions()` method asks for alerts, sounds, and badges. If other code in your app asked for provisional authorization, the `checkPermissions()` method of the plugin reports it as `granted`. So the function passes `granted`, not `provisional`, without a request.
 
 ### Location while using the app \{#location_when_use\}
 
@@ -289,7 +297,7 @@ async function requestLocationWhenInUse(): Promise<FlowPermissionResponse> {
 - The `@capacitor/geolocation` plugin needs both iOS keys, although it requests only location while using the app.
 - On Android, the `location` state is `granted` only when the user selects precise location. To have the flow run the **When allowed** actions for users who select approximate location, read the `coarseLocation` state.
 - On iOS, the plugin waits without a timeout until the user makes a choice. The function stops waiting after 50 seconds and passes a not-granted result without a string.
-- **Differs from System permissions**: The plugin reports restricted location access as `denied`, so the function passes `permanently_denied` to the flow instead of `restricted`.
+- **Limitation**: The plugin reports restricted location access as `denied`, so the function passes `permanently_denied` to the flow instead of `restricted`.
 
 ### Camera \{#camera\}
 
@@ -306,6 +314,6 @@ async function requestCamera(): Promise<FlowPermissionResponse> {
 ```
 
 - Without the `CAMERA` permission in the Android manifest, the plugin reports the `camera` state as `granted` without a dialog.
-- **Differs from System permissions**: The function doesn't pass `restricted` or `unsupported` to the flow:
+- **Limitation**: The function doesn't pass `restricted` or `unsupported` to the flow:
   - On iOS, the plugin reports a restricted camera as `denied`, so the function passes `permanently_denied`.
   - On Android, the plugin doesn't report whether the device has a camera. To read the `FEATURE_CAMERA_ANY` system feature, use a local plugin.
