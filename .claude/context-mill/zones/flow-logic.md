@@ -103,41 +103,41 @@ renders the finished flow in an app (that's `sdk-flows-display` for `getFlow`/re
 - **Conditions on the Adapty SDK version** (the picker's **System** tab, `sdk.version`; product
   decision and builder and transformer code, 2026-11-26, before release; corrected 2026-11-27 after a
   docs review against the same code). Owner article: `flow-sdk-version-branching` (how the condition
-  works, choosing the version to enter, the screen pattern, the paired-element pattern, testing,
-  limitations). The System tab line in `onboarding-element-visibility`, the rule sentence and a
+  works, choosing the version to enter, the screen and paired-element patterns, text and state
+  examples, testing, and limitations). The System tab line in `onboarding-element-visibility`, the rule sentence and a
   use-case bullet in `onboarding-actions`, a pointer in `onboarding-navigation-branching`, the
   **Invalid SDK version condition** row in `flow-common-issues`, and `onboarding-variables`,
   `paywall-device-compatibility-preview` and `builder-ui` link to it. The article names the two sides
   the main screen or element and the backward-compatible screen or element; a bare "compatible" and
   "fallback" were rejected, because "fallback" means only a custom element's fallback content.
-  - Offered only in a conditional action and in a visibility condition, not in conditional text or
-    element-state conditions. Two comparisons: **This version and above** (≥) and **Below this
+  - **Updated 2026-11-29 (builder behavior and device tests).** The four condition editors are
+    conditional actions, visibility, conditional text, and element states (custom and Disabled).
+    The text and state articles link to the guide. Two comparisons: **This version and above** (≥) and **Below this
     version** (<); picking `sdk.version` presets ≥. The value is a list (4.4 marked **Latest**, down
     to 4.0; it grows only when a feature needs a newer SDK) or free entry `major.minor[.patch]`; a
     missing patch counts as 0. **Corrected 2026-11-27 (builder code):** an empty or invalid value
     doesn't block previewing or publishing and isn't in the **Issues** panel. The row shows an error
-    and the closed editor a red border; the publication then fails with **Invalid SDK version
-    condition** in a notification whose **Details** link opens the element. Users keep the last
+    and the closed conditional action, visibility, or text editor marks the error. State conditions
+    show the error on the row. The publication then fails with **Invalid SDK version
+    condition**. **Details** gives the element link or the reported path. Users keep the last
     published version. This entry used to call an empty value an incomplete rule and to put the error
     at the condition.
   - The device compares the native iOS or Android Adapty SDK version, also inside the cross-platform
     SDKs, numerically (4.10 > 4.9). On Android it is the core library `io.adapty:android-sdk`
     version, not the BOM version. An unknown version counts as below every version, so **Below this
-    version** matches. Unconfirmed (2026-11-26, one device run, not re-checked): BOM 4.4.2 reports
-    4.4.0, BOM 4.3.3 reports 4.3.2, and React Native 4.4.1 reports 4.4.0 on Android. The article no
-    longer cites these pairs.
-  - The version to enter: feature articles state per-platform, BOM, or cross-platform versions, not
-    the native version the condition reads. The article's rule: enter `major.minor`, round a patch
-    requirement up to the next minor, and take the highest version across platforms. A version
-    without a patch matches every patch of its minor, so rounding down shows a feature to builds
-    without it (`prod_billing_price` needs iOS 4.3.1). The rule assumes that cross-platform and BOM
-    releases keep the major.minor of the native SDKs they include (open question for the SDK team).
+    version** matches. Device tests on 2026-11-29 confirmed that BOM 4.4.2 reports core 4.4.0.
+  - The version to enter is the minimum native version for the feature. Enter an exact patch when
+    the feature needs one. When platforms have different minimums, combine the version condition
+    with a platform condition.
   - The condition can't tell the app's framework. A feature that also depends on it (hero-screen taps
     outside the sheet on Android, a custom element's native view) needs the framework list from the
     feature's article.
   - **Corrected 2026-11-27 (builder code):** the canvas, which is the same surface as the dashboard
-    preview, evaluates a visibility condition as the **Latest** list version with any patch and never
-    runs conditional actions; a hidden element is reachable in the **Layers** panel. The Adapty
+    preview, evaluates visibility and conditional text with the **Latest** minor and accepts any
+    patch of that minor for **This version and above**. A hidden element is reachable in **Layers**.
+    Conditional actions run on a device. The canvas displays the state selected in **States**.
+    On device, a version-only custom state wins over built-in styles for the session. A matching
+    Disabled condition still prevents interactions. The Adapty
     mobile app preview doesn't pass the app's version. On Android it passes the Adapty app's own SDK
     version (public `AdaptySDK-Android`, `adapty-ui/src/main/java/com/adapty/ui/internal/script/SDKGlobals.kt`).
     On iOS it passes the SDK's own version or none, depending on how the Adapty app opens the preview
@@ -147,16 +147,19 @@ renders the finished flow in an app (that's `sdk-flows-display` for `getFlow`/re
   - **Corrected 2026-11-27 (transformer code):** an element or property newer than format 5.0.0 is
     emitted only inside an `if version` with a 5.0 equivalent, so an earlier SDK never receives an
     element it can't read. A hidden element still ships to every build and adds to the flow's size.
-    This entry used to say that hiding is not decode protection. A visibility condition on a custom
-    element also hides its fallback content, so the article tells readers not to add one.
+    The visibility condition controls display after decoding. The custom element's own format
+    check handles decoding and supplies its fallback on older SDKs. A visibility condition on the
+    custom element can hide both the element and its fallback.
   - A declared custom variable with the id `sdk.version` keeps its meaning, and that flow's System
     tab doesn't offer the SDK version. Variables made in the builder get generated ids, so only a flow
-    that sets the id itself (API, import, an AI chat) can hit this; the article no longer lists it.
+    that sets the id itself can hit this. The guide explains how the custom value retains priority.
   - **Corrected 2026-11-27 (public `AdaptySDK-iOS`):** in iOS SDK 4.1.1, an element hidden by a
     visibility condition draws for one frame on every screen as it opens, not only on the first
     (`Sources.UIBuilder/UIBuilder/Rendering/Elements/AdaptyUISectionView.swift`: the section starts at
     branch 0 and switches on appearance); 4.3.1 no longer does. 4.0.x and 4.2.x weren't checked. The
-    article keeps the limit for 4.0 and 4.1 and prescribes a screen-level condition instead.
+    article retains the first-frame note for 4.0 and 4.1. It also covers the possibility of default
+    text or Default styling on the first frame of the first screen with those SDK versions
+    (product decision, 2026-11-29).
 - **The SDK repos are explicitly not this zone's ground truth.** Articles here reference SDK-side shapes
   loosely (`AdaptyRemoteConfig`, the `remoteConfigs` array on `AdaptyFlow`, `getFlow`) only to hand the
   reader off to the platform SDK docs. Treat those shapes as owned by `sdk-flows-display` /
