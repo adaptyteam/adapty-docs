@@ -169,6 +169,15 @@ When a single feature change requires updates across multiple articles, produce 
 - [Feature name as it should appear everywhere]
 ```
 
+## Branch and ripple checks (append to any of the four plan formats)
+
+Fill in both lines in every plan. Write "none" when a check finds nothing.
+
+```
+**Branch check:** [what `npm run branch-check` printed: commits by a code owner or other contributors and how you'll treat them; whether the branch was behind main or its base, and that you brought it up to date]
+**Ripple search:** [the plain-word searches you ran beyond the zone brief's Ripple rules, such as `rg -i "<words of the old limit>" src/content/docs`, and each article they found, with what changes there]
+```
+
 ## Affected skills (append to any of the four plan formats)
 
 Include this section whenever the Step 2 classification ran — with content when a class fired,
