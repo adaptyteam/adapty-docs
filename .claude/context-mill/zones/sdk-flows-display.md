@@ -95,8 +95,11 @@ Unix-milliseconds value arrives as `Long` (2026-10-26, Android SDK 4.3.0 release
 `FlowReducer` now runs `normalizeJsonNumbers` on the listener path too; corrects this brief's earlier
 "fix planned for 4.2"); Unity decodes into `Dictionary<string, object>` with Newtonsoft and no loose
 converter (`Runtime/Adapty.Events.cs:424`, `Runtime/Serialization/AdaptyJson.cs:96-115`), so arrays
-arrive as `JArray`, integers as `long`, and the listener signature is
-`IReadOnlyDictionary<string, object>`; KMP hands the whole map over as one JSON string
+arrive as `JArray` and the listener signature is `IReadOnlyDictionary<string, object>`. **Corrected
+2026-11-30** (this sentence said integers arrive as `long`): every JSON number arrives as `double` on both
+platforms, in 4.1 and 4.3 alike (AdaptySDK-Unity `release/4.3.0`,
+`tests/AdaptySDK.NextTests/EventDispatchTests.cs`, which asserts `TypeOf<double>`). The Android SDK 4.3.0
+`Long` change doesn't reach C#, because the parameters cross the bridge as JSON; KMP hands the whole map over as one JSON string
 (`paramsJsonString`). No SDK has a working way to write into a running flow. **Corrected 2026-11-18**
 (this sentence said that no SDK exposes one): iOS 4.4.0 and Android 4.4.0 both have a public
 `AdaptyUI.FlowConfiguration.sendAppMessage` (AdaptySDK-iOS 4.4.0
@@ -592,8 +595,9 @@ Verified during the `flows-with-your-own-payments` guide work; refs named per it
   Unity: every JSON number in `params` is a boxed `double` (`AdaptyConverterLooseJson.cs`), so a cast to `long`
   throws.
 - **Pre-existing errors found, not fixed (2026-11-17):** `FlowInputParams.mdx` says Element IDs are unique within a
-  screen — the builder rejects a duplicate anywhere in the flow (builder code). `unity-flow-input` says date values
-  are `long` (they're `double`) and its `item_ids as JArray` example is always null (the converter returns
+  screen — the builder rejects a duplicate anywhere in the flow (builder code). `unity-flow-input` said date values
+  are `long` (they're `double`; fixed 2026-11-30, together with the 4.3 migration guide, which had claimed a
+  `double`-to-`long` change on Android) and its `item_ids as JArray` example is always null (the converter returns
   `List<object>`), so "Customize flows shown later" does nothing on Unity.
 
 **Verified 2026-11-18 for the virtual currency top-up recipe** (AdaptySDK-iOS 4.4.0 unless noted; the
