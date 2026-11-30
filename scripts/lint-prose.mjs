@@ -44,6 +44,35 @@ const DOCS_ROOT = 'src/content/docs';
  * gets argued with.
  */
 const RULES = [
+  // ---------- phrases that recur in published developer text ----------
+  // The editor skill lists them under "Published text isn't proof of good wording" (Area 11).
+  // `noun-yes` and `exactly-one-of-and` have no hits left in the corpus, so they run on whole files.
+  // `ellipsis-label` and `system-answer` still match published lines whose fix needs a source
+  // (a vendor's menu label, what a CLI prints), so they fire only on lines you touch.
+  {
+    id: 'noun-yes',
+    scope: 'always',
+    re: /\b(?:your|a|new) yes\b(?!\/no)/gi,
+    hint: '"Yes" as a noun: write "your approval" or "after you approve". (Area 11)',
+  },
+  {
+    id: 'exactly-one-of-and',
+    scope: 'always',
+    re: /\bexactly one of\b[^.\n]{1,80}?\band\b/gi,
+    hint: '"Exactly one of A and B" reads as both: write "A or B, not both". (Area 4)',
+  },
+  {
+    id: 'ellipsis-label',
+    scope: 'changed',
+    re: /\*\*[^*\n]*\.\.\.\*\*/g,
+    hint: 'Copy the label from the source, which may end with the ellipsis character (…); a three-dot button is an <Inline> icon. (Area 11)',
+  },
+  {
+    id: 'system-answer',
+    scope: 'changed',
+    re: /\b(?:doesn't|does not|didn't|did not) answer\b|\b(?:gets?|got) no answer\b|\bno answer from\b/gi,
+    hint: 'Name what the tool reports, such as "the result is unknown", not a conversation. (Area 11)',
+  },
   // ---------- always ----------
   {
     id: 'overclaim-only-way',

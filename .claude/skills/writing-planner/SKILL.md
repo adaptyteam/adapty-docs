@@ -84,7 +84,7 @@ Before asking the user anything, do your own homework — both documentation res
 
 - **Use hierarchy for priority**: Articles higher in the sidebar are more general/important. Deeply nested articles are more specific/niche. When multiple articles match, prioritize those higher in the sidebar hierarchy — they're more likely to be overview/root pages that many readers land on.
 - **Identify neighbors**: The sidebar shows which articles are siblings. Neighboring articles in the same category often need coordinated updates.
-- **Confirm which navigation a new article belongs in**: `tutorial.json` for Dashboard and general configuration; `ios.json`, `android.json`, `react-native.json`, `flutter.json`, `unity.json`, `capacitor.json`, `kmp.json` per SDK platform; `api.json` for the API reference.
+- **Confirm which navigation a new article belongs in**: `tutorial.json` for Dashboard and general configuration; `ios.json`, `android.json`, `react-native.json`, `flutter.json`, `unity.json`, `capacitor.json`, `kmp.json` per SDK platform; `api.json` for the API reference. A developer reference goes into the SDK sidebars, even when it applies to several SDKs. When its facts differ per OS, write one article per OS.
 
 Remember a folder is not a platform and a filename is not a topic — some `version-3.0/*` files are iOS-only, and filenames are frozen for SEO while content moves on. The zone roster, not the path, tells you what an article is.
 
@@ -100,6 +100,7 @@ If the zone brief and roster still leave candidates open, search the map:
    - Do any **SDK integration guides** reference this feature's configuration?
    - Is this feature part of a **step-by-step workflow** that spans multiple articles?
    - Are there **cross-references** in other articles that mention the old behavior?
+   - Does the change remove a limit or add a capability? Then search the docs in plain words for workarounds of the old limit (app code that did what the product now does), for sentences that deny the new capability, and for lists of the old set. Run this search even when the zone brief has Ripple rules: a brief lists only the landing points that someone already found. Record it under **Ripple search** in the plan, and add each new landing point to the brief.
 4. **Rank by impact**: Not every mention needs updating. Classify each affected article:
    - **Primary**: The main article where this feature is documented in detail — gets the bulk of the update
    - **Secondary**: Articles that mention or reference this feature — may need a sentence updated, a link added, or a note adjusted
@@ -112,7 +113,7 @@ If the zone brief and roster still leave candidates open, search the map:
 gh pr list --state open --json number,title,author,headRefName,files --jq '.[] | select(any(.files[]; .path | endswith("/<article>.mdx"))) | "#\(.number) \(.title) by \(.author.login) (\(.headRefName))"'
 ```
 
-When an open PR already covers the feature, don't draft it again. Read the PR, and plan only what it lacks or what the code changed after its last commit. Those changes go into that PR's branch as commits, with a PR comment that says what you added and why. Leave the merge to the PR's author.
+When an open PR already covers the feature, don't draft it again. Read the PR, and plan only what it lacks or what the code changed after its last commit. Those changes go into that PR's branch as commits, with a PR comment that says what you added and why. Before you plan, run `npm run branch-check`, and bring the branch up to date with `origin/main` when it says so. Leave the merge to the PR's author.
 
 **Documentation research** (for each affected article):
 1. **Read the full article**: Understand the current structure, tone, depth, and heading patterns
@@ -126,9 +127,9 @@ When an open PR already covers the feature, don't draft it again. Read the PR, a
 4. **Feature importance**: Is this a core part of the workflow that every reader needs, or an optional setting that most users skip? This determines prominence in the structure.
 
 **Fact research** (every claim the content will make about what Adapty, the SDK, or the UI does):
-1. **Write each fact with its source.** Keep a facts list: the claim, and the file and line, doc, or test that settles it. For a fact from code, also record the repo, the branch, and the commit you read. A UI label is a code fact too: a later commit on the same branch can rename it. A claim with no source is a question for the user, not a fact.
+1. **Write each fact with its source.** Keep a facts list: the claim, and the file and line, doc, or test that settles it. For a fact from code, also record the repo, the branch, and the commit you read. A UI label is a code fact too: a later commit on the same branch can rename it. A claim with no source is a question for the user, not a fact. The facts list holds evidence, and the text holds what the reader sees or does. A string constant, a toast, a placeholder, or a code comment proves what the screen shows: record it as a `see` fact (Step 5). A method, a code path, or a log line enters the text only when the reader types it or searches for it. The `see` gate also holds for facts you find while you draft or re-check.
 2. **Follow a control end to end.** For a control the article documents, trace it from the frontend call through the backend route to the code that handles it. A stub (a 501, a TODO, an empty list) is a fact: record it, and don't document the control as working.
-3. **Trace a mechanism for every case the article covers.** A mechanism verified for one product type, store, or platform is a fact about that one only. Subscriptions and one-time purchases, the App Store and Google Play, and the native and cross-platform SDKs can each take a different path. For each case, trace both ends: what the SDK does, and which backend path completes it. When a case takes another path, describe it separately, or narrow the claim to the cases you traced.
+3. **Trace a mechanism for every case the article covers.** A mechanism verified for one product type, store, or platform is a fact about that one only. Subscriptions and one-time purchases, the App Store and Google Play, and the native and cross-platform SDKs can each take a different path. For each case, trace both ends: what the SDK does, and which backend path completes it. When a case takes another path, describe it separately, or narrow the claim to the cases you traced. When the same path holds for several SDKs or stores, put the scope in the sentence it scopes ("On Android, the Adapty SDK…"). Describe a case separately only when its path differs.
 4. **Use the owning article for side effects.** Before you record a side effect, find the article that owns that mechanism and use its facts.
 5. **Verify third-party claims on the third party's side.** What a third-party tool does with forwarded data (aggregates, deduplicates, reports) needs that tool's own docs or a test. Adapty's code settles only the Adapty side. In a compound claim, verify each part or cut the part you can't.
 6. **Check scenarios against the product.** A scenario the text puts to the reader is a claim: "if you publish a broken flow" fails when publishing blocks broken flows. A behavior claim is true only in the states you verified: list the settings and device states that can change it (alignment, element size, an open or closed display), verify it in each, and narrow the claim or add a step when one changes the outcome.
