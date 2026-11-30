@@ -12,7 +12,7 @@ The App Store requires in-app purchases for digital content and features ([guide
 
 ## How it works
 
-1. Your app gets the Stripe prices from your backend. Then it passes them to the flow as [custom tags](flutter-flow-custom-tags), and presents the flow.
+1. Your app gets the Stripe prices from your backend. Then it passes them to the flow as [custom tags](flutter-flow-custom-tags), and shows the flow.
 2. The user taps a button in the flow. The button triggers a custom action, and your app receives the action ID.
 3. Your app asks your backend to create a Stripe subscription. Your backend adds the user's ID and the flow's variation ID to the subscription's metadata.
 4. Your app opens PaymentSheet over the flow, and the user pays the subscription's first invoice.
@@ -39,19 +39,21 @@ The flow shows Stripe prices through custom tags. A custom tag is a text value t
 1. In the Flow & Paywall Builder, [create a **String** variable](flow-custom-tags#create-a-custom-tag) for each price, for example `stripe_monthly_price` and `stripe_annual_price`, and select **Value comes from outside the app**. Set each variable's **Initial value** to your current price. Users see the initial value if your app can't load the prices, so keep the initial values equal to your Stripe prices.
 2. [Insert each tag into a text element](flow-custom-tags#add-a-custom-tag-to-a-text-element), such as the label of a plan button.
 3. In your app, get the prices from your backend before you load the flow.
-4. Pass the prices in the `customTags` parameter of `AdaptyUI().createFlowView`.
+4. Pass the prices in the `customTags` parameter of `AdaptyUIFlowPlatformView`.
 
-The following function loads the flow with your Stripe prices and creates its view. The view's `variationId` is the flow's variation ID, which your backend writes into the Stripe subscription. You present the view in [Open PaymentSheet from the flow](#open-paymentsheet-from-the-flow).
+The following function loads the flow and builds its custom tags with your Stripe prices. It also returns the flow, because your backend writes the flow's `variationId` into the Stripe subscription. You show the flow in [Open PaymentSheet from the flow](#open-paymentsheet-from-the-flow).
 
 ```dart showLineNumbers title="Flutter"
 import 'package:adapty_flutter/adapty_flutter.dart';
 
-Future<AdaptyUIFlowView> loadStripeFlow() async {
+typedef StripeFlow = ({AdaptyFlow flow, Map<String, String> customTags});
+
+Future<StripeFlow> loadStripeFlow() async {
   // If the prices fail to load, the flow shows the tags' initial values
   final prices = await Backend.fetchPrices().catchError((Object _) => <String, String>{});
 
   final flow = await Adapty().getFlow(placementId: 'YOUR_PLACEMENT_ID');
-  return AdaptyUI().createFlowView(
+  return (
     flow: flow,
     customTags: {
       'stripe_monthly_price': ?prices['monthly'],
@@ -84,8 +86,8 @@ The flow shows your App Store products as usual, and a link such as "Pay another
 1. Assign the **Custom Action** action to the link, with an action ID such as `pay_with_stripe`.
 2. For each App Store product in the flow, create a Stripe price for the same plan.
 3. In your app, map each App Store product ID to its Stripe plan.
-4. Store the product that the user selects. The flow reports each selection to the `flowViewDidSelectProduct` method of your observer. A flow built in the Flow & Paywall Builder doesn't report the product that is selected by default, so start with the product that you set as selected in the builder. If the variations of an A/B test select different products, store the default for each variation.
-5. When the observer receives `pay_with_stripe`, call `_payAndClose` from [Open PaymentSheet from the flow](#open-paymentsheet-from-the-flow) with the Stripe plan of the stored product.
+4. Store the product that the user selects. The flow reports each selection to the `onDidSelectProduct` callback of `AdaptyUIFlowPlatformView`. A flow built in the Flow & Paywall Builder doesn't report the product that is selected by default, so start with the product that you set as selected in the builder. If the variations of an A/B test select different products, store the default for each variation.
+5. When `onDidPerformAction` receives `pay_with_stripe`, call `_payAndClose` from [Open PaymentSheet from the flow](#open-paymentsheet-from-the-flow) with the Stripe plan of the stored product.
 
 The flow shows the App Store prices of these products, which differ by storefront. PaymentSheet charges the Stripe price. To show users the Stripe price before they tap, [pass it as a custom tag](#show-stripe-prices-in-the-flow) and show it in each plan's card, for example "or $29.00/month by card". Custom tag values don't change while the flow is open, so one link can't show the price of the selected plan.
 
@@ -276,9 +278,8 @@ Your app opens PaymentSheet when a button in the flow triggers a custom action, 
 3. Present PaymentSheet over the flow, and handle its result:
    - **Completed**: Close the flow. After it closes, [wait for the access level](#unlock-access-after-the-payment).
    - **Canceled**: Do nothing. The user stays on the flow and can choose another plan.
-   - **Failed**: Show the error with `view.showDialog`. A Flutter dialog opens behind the flow, so users don't see it. The user stays on the flow and can try again.
-4. Handle the flow's close and open-URL actions, and the Android system **Back** button. Your `flowViewDidPerformAction` replaces the SDK's default one, which closes the flow and opens URLs.
-5. Implement `flowViewDidFinishPurchase`, `flowViewDidFinishRestore`, and `flowViewDidReceiveError`. The SDK requires them, even if the flow has no App Store or Google Play products.
+   - **Failed**: Show the error in a Flutter dialog, which opens over the embedded flow. `view.showDialog` doesn't work for an embedded flow. The user stays on the flow and can try again.
+4. Handle the flow's close and open-URL actions, and the Android system **Back** button. With `onDidPerformAction` set, the SDK doesn't open URLs for this flow. To close the flow, remove the widget: `view.dismiss()` fails for an embedded flow.
 
 This guide puts steps 2 and 3 in one class:
 
@@ -297,7 +298,11 @@ class StripeCheckout {
   bool get isPaying => _isPaying;
 
   /// Opens PaymentSheet for a plan over the flow. Returns `true` when the user paid.
-  Future<bool> pay(String plan, AdaptyUIFlowView view) async {
+  Future<bool> pay(
+    String plan,
+    AdaptyUIFlowView view, {
+    required Future<void> Function(String message) showError,
+  }) async {
     if (_isPaying) return false;
     _isPaying = true;
 
@@ -322,26 +327,13 @@ class StripeCheckout {
       return true;
     } on StripeException catch (e) {
       if (e.error.code == FailureCode.Canceled) return false; // the user stays on the flow
-      await _showError(view, e.error.localizedMessage ?? e.error.message ?? 'Unknown error');
+      await showError(e.error.localizedMessage ?? e.error.message ?? 'Unknown error');
       return false;
     } catch (e) {
-      await _showError(view, e.toString());
+      await showError(e.toString());
       return false;
     } finally {
       _isPaying = false;
-    }
-  }
-
-  /// Shows the error over the flow. A Flutter dialog would open behind it.
-  Future<void> _showError(AdaptyUIFlowView view, String message) async {
-    try {
-      await view.showDialog(
-        title: "The payment didn't go through",
-        content: message,
-        primaryActionTitle: 'OK',
-      );
-    } catch (_) {
-      // The flow has closed
     }
   }
 }
@@ -360,69 +352,111 @@ Future<void> handleStripeRedirect(Uri uri) async {
 
 On Android, PaymentSheet returns to your app without a return URL.
 
-Then handle the flow's actions in your flows events observer, and pass them to `StripeCheckout`. The SDK sends the events of every flow in your app to the one observer that you set with `AdaptyUI().setFlowsEventsObserver`. If your app already sets an observer, add these methods to it:
+Then show the flow, and pass its actions to `StripeCheckout`. Render the flow with the [`AdaptyUIFlowPlatformView` widget](flutter-present-paywalls#embed-in-widget-hierarchy) in its own route, and handle its actions in `onDidPerformAction`. Because the flow is a widget in your Flutter route, PaymentSheet's result reaches your app while the flow is open. To close the flow, pop the route:
 
 ```dart showLineNumbers title="Flutter"
+import 'dart:io';
+
 import 'package:adapty_flutter/adapty_flutter.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 
-class StripeFlowObserver extends AdaptyUIFlowsEventsObserver {
-  StripeFlowObserver({required this.onPaid});
+class StripeFlowPage extends StatefulWidget {
+  const StripeFlowPage({super.key, required this.stripeFlow});
 
-  final void Function() onPaid;
-  final _checkout = StripeCheckout();
-  String? _paidViewId; // the flow that closes after the payment
-
-  bool _isBusy(AdaptyUIFlowView view) => _checkout.isPaying || view.id == _paidViewId;
+  final StripeFlow stripeFlow;
 
   @override
-  void flowViewDidPerformAction(AdaptyUIFlowView view, AdaptyUIAction action) {
+  State<StripeFlowPage> createState() => _StripeFlowPageState();
+}
+
+class _StripeFlowPageState extends State<StripeFlowPage> {
+  final _checkout = StripeCheckout();
+  bool _hasAppeared = false;
+  bool _isClosing = false; // the route closes after the payment
+
+  bool get _isBusy => _checkout.isPaying || _isClosing;
+
+  /// Pops the route. The screen receives `true` when the user paid.
+  void _close({bool paid = false}) {
+    if (_isClosing || !mounted) return;
+    _isClosing = true;
+    Navigator.of(context).pop(paid);
+  }
+
+  void _onAction(AdaptyUIFlowView view, AdaptyUIAction action) {
     switch (action) {
       case CloseAction():
       case AndroidSystemBackAction():
-        if (_isBusy(view)) return;
-        view.dismiss().ignore();
+        if (_isBusy) return;
+        _close();
       case OpenUrlAction(:final url, :final openIn):
-        if (_isBusy(view)) return;
+        if (_isBusy) return;
         AdaptyUI().openUrl(url, openIn: openIn).ignore();
       case CustomAction(:final action):
         final plan = StripeCheckout.plans[action];
-        if (plan == null || _isBusy(view)) return;
+        if (plan == null || _isBusy) return;
         _payAndClose(plan, view);
     }
   }
 
   Future<void> _payAndClose(String plan, AdaptyUIFlowView view) async {
-    if (!await _checkout.pay(plan, view)) return;
-    _paidViewId = view.id;
-    try {
-      await view.dismiss();
-    } catch (_) {
-      // The flow has already closed
-    }
-    onPaid();
+    if (await _checkout.pay(plan, view, showError: _showError)) _close(paid: true);
   }
 
-  // The SDK requires these methods. This flow sells only through Stripe.
-  @override
-  void flowViewDidFinishPurchase(
-    AdaptyUIFlowView view,
-    AdaptyPaywallProduct product,
-    AdaptyPurchaseResult purchaseResult,
-  ) {}
+  /// Shows the error over the flow
+  Future<void> _showError(String message) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("The payment didn't go through"),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
-  void flowViewDidFinishRestore(AdaptyUIFlowView view, AdaptyProfile profile) {}
-
-  @override
-  void flowViewDidReceiveError(AdaptyUIFlowView view, AdaptyError error) {
-    // The flow keeps working after these errors. Log them, and keep PaymentSheet open.
-    debugPrint('Flow error: $error');
+  Widget build(BuildContext context) {
+    // Android's Back button can pop the route instead of reaching the flow
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_isBusy) _close();
+      },
+      child: Scaffold(
+        // Keeps the flow's close button out of the Android status bar.
+        // On iOS, the flow applies the safe area itself.
+        body: SafeArea(
+          top: Platform.isAndroid,
+          bottom: Platform.isAndroid,
+          child: AdaptyUIFlowPlatformView(
+            flow: widget.stripeFlow.flow,
+            customTags: widget.stripeFlow.customTags,
+            onDidAppear: (_) => _hasAppeared = true,
+            onDidPerformAction: _onAction,
+            onDidReceiveError: (view, error) {
+              debugPrint('Flow error: $error');
+              // The widget stays empty when it can't show the flow.
+              // The flow keeps working after other errors, so keep PaymentSheet open.
+              if (!_hasAppeared && !_isBusy) _close();
+            },
+          ),
+        ),
+      ),
+    );
   }
 }
 ```
 
-In your screen, set the observer, load the flow, and present it:
+If your app sets an observer with `AdaptyUI().setFlowsEventsObserver`, the observer also receives this flow's events. Handle the Stripe actions only in `onDidPerformAction`.
+
+In your screen, load the flow, and push its route:
 
 ```dart showLineNumbers title="Flutter"
 import 'package:adapty_flutter/adapty_flutter.dart';
@@ -436,29 +470,19 @@ class MembershipScreen extends StatefulWidget {
 }
 
 class _MembershipScreenState extends State<MembershipScreen> {
-  late final _observer = StripeFlowObserver(onPaid: _unlockAfterPayment);
   bool _isLoadingFlow = false;
-
-  @override
-  void initState() {
-    super.initState();
-    AdaptyUI().setFlowsEventsObserver(_observer);
-  }
-
-  @override
-  void dispose() {
-    AdaptyUI().setFlowsEventsObserver(null);
-    super.dispose();
-  }
 
   Future<void> _showStripeFlow() async {
     if (_isLoadingFlow) return;
     _isLoadingFlow = true;
 
     try {
-      final view = await loadStripeFlow();
+      final stripeFlow = await loadStripeFlow();
       if (!mounted) return;
-      await view.present();
+      final paid = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(builder: (_) => StripeFlowPage(stripeFlow: stripeFlow)),
+      );
+      if (paid == true) await _unlockAfterPayment();
     } on AdaptyError catch (e) {
       // handle the error
     } catch (e) {
@@ -488,7 +512,7 @@ class _MembershipScreenState extends State<MembershipScreen> {
 }
 ```
 
-If your flow also sells App Store or Google Play products, handle their purchases in the observer as described in [Handle flow events](flutter-handling-events).
+If your flow also sells App Store or Google Play products, handle their purchases in the purchase callbacks of `AdaptyUIFlowPlatformView`, as described in [Handle flow events](flutter-handling-events).
 
 ## Unlock access after the payment
 
