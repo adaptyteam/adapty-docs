@@ -308,7 +308,7 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | present-flows-in-observer-mode |  |  | react-native-present-flows-in-observer-mode | flutter-present-flows-in-observer-mode | unity-present-flows-in-observer-mode | kmp-present-flows-in-observer-mode | capacitor-present-flows-in-observer-mode |
 | present-paywall-builder-paywalls-in-observer-mode | ios-present-paywall-builder-paywalls-in-observer-mode |  |  |  |  |  |  |
 | present-paywalls | ios-present-paywalls | android-present-paywalls | react-native-present-paywalls | flutter-present-paywalls | unity-present-paywalls | kmp-present-paywalls | capacitor-present-paywalls |
-| stripe-payment-sheet | ios-stripe-payment-sheet |  |  |  |  |  |  |
+| stripe-payment-sheet | ios-stripe-payment-sheet | android-stripe-payment-sheet | react-native-stripe-payment-sheet | flutter-stripe-payment-sheet |  |  |  |
 | troubleshoot-paywall-builder | ios-troubleshoot-paywall-builder | android-troubleshoot-paywall-builder | react-native-troubleshoot-paywall-builder | flutter-troubleshoot-paywall-builder | unity-troubleshoot-paywall-builder | kmp-troubleshoot-paywall-builder |  |
 | use-fallback-paywalls | ios-use-fallback-paywalls | android-use-fallback-paywalls | react-native-use-fallback-paywalls | flutter-use-fallback-paywalls | unity-use-fallback-paywalls | kmp-use-fallback-paywalls | capacitor-use-fallback-paywalls |
 | use-fallback-paywalls-expo |  |  | react-native-use-fallback-paywalls-expo |  |  |  |  |
@@ -324,9 +324,10 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | android-handle-paywall-actions | — | dev | 8 | android |
 | android-handle-permissions | — | dev | 28 | android |
 | android-handling-events | — | dev | 7 | android |
-| android-localizations-and-locale-codes | — | dev | 11 | android |
+| android-localizations-and-locale-codes | — | dev | 17 | android |
 | android-paywalls | entry | dev | 4 | android |
 | android-present-paywalls | — | dev | 8 | android |
+| android-stripe-payment-sheet | — | dev | 10 | android |
 | android-troubleshoot-paywall-builder | — | dev | 3 | android |
 | android-use-fallback-paywalls | — | dev | 1 | android |
 | android-web-paywall | — | dev | 2 | android |
@@ -339,7 +340,7 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | capacitor-localizations-and-locale-codes | — | dev | 11 | capacitor |
 | capacitor-paywalls | entry | dev | 4 | capacitor |
 | capacitor-present-flows-in-observer-mode | — | dev | 2 | capacitor |
-| capacitor-present-paywalls | — | dev | 8 | capacitor |
+| capacitor-present-paywalls | — | dev | 9 | capacitor |
 | capacitor-use-fallback-paywalls | — | dev | 4 | capacitor |
 | capacitor-web-paywall | — | dev | 3 | capacitor |
 | flutter-flow-input | — | dev | 10 | flutter |
@@ -352,6 +353,7 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | flutter-paywalls | entry | dev | 4 | flutter |
 | flutter-present-flows-in-observer-mode | — | dev | 2 | flutter |
 | flutter-present-paywalls | — | dev | 10 | flutter |
+| flutter-stripe-payment-sheet | — | dev | 11 | flutter |
 | flutter-troubleshoot-paywall-builder | — | dev | 3 | flutter |
 | flutter-use-fallback-paywalls | — | dev | 1 | flutter |
 | flutter-web-paywall | — | dev | 1 | flutter |
@@ -381,7 +383,7 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | kmp-troubleshoot-paywall-builder | — | dev | 2 | kmp |
 | kmp-use-fallback-paywalls | — | dev | 1 | kmp |
 | kmp-web-paywalls | — | dev | 2 | kmp |
-| localizations-and-locale-codes | — | dev | 16 | ios |
+| localizations-and-locale-codes | — | dev | 17 | ios |
 | react-native-flow-input | — | dev | 10 | react-native |
 | react-native-flow-screen-views | — | dev | 4 | react-native |
 | react-native-get-pb-paywalls | — | dev | 9 | react-native |
@@ -392,6 +394,7 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | react-native-paywalls | entry | dev | 4 | react-native |
 | react-native-present-flows-in-observer-mode | — | dev | 3 | react-native |
 | react-native-present-paywalls | — | dev | 16 | react-native |
+| react-native-stripe-payment-sheet | — | dev | 11 | react-native |
 | react-native-troubleshoot-paywall-builder | — | dev | 3 | react-native |
 | react-native-use-fallback-paywalls | entry | dev | 0 | react-native |
 | react-native-use-fallback-paywalls-expo | — | dev | 2 | react-native |
@@ -521,7 +524,7 @@ and are deliberately not repeated here.
 | "wrong language shown", "not translated for the user's locale", "pt-BR vs pt_BR" | `localizations-and-locale-codes`. Locale-code normalization and fallback resolution are the answer to nearly every phrasing here. On iOS and Android 4.5+ the app passes a list (`preferredLocales`), and case and separators don't matter; before 4.5, and on every other platform, the code has to match exactly, and the dashboard's lowercase spelling misses canonical-cased flows (see Gaps and misses, 2026-11-23). |
 | "offline paywall", "Adapty servers unreachable", "bundled backup config" | `use-fallback-paywalls`. Two constraints do the work: the fallback must be set *before* the fetch, and Android's `res/raw` restricts the file name. React Native splits Expo and bare. |
 | "avoid Apple/Google commission", "external checkout", "Stripe or Paddle from the app" | `web-paywall` (Unity and KMP: `web-paywalls`) when the user leaves the app for a web checkout. Commission avoidance is the business phrasing of what the docs call a web paywall. Corrected 2026-11-19: an **in-app** Stripe payment is a different job, see the next row. |
-| "Stripe PaymentSheet in a flow", "alternative payment method", "pay another way", "Stripe sheet over the paywall" | `stripe-payment-sheet` (iOS only as of 2026-11-19: `ios-stripe-payment-sheet`). Prices reach the flow as custom tags, a **Custom Action** button opens PaymentSheet from app code, and Stripe's webhook grants access. The flow never receives the payment result: the app closes it. For physical goods and real-world services only (App Store guideline 3.1.3(e)); digital content goes to `web-paywall`. |
+| "Stripe PaymentSheet in a flow", "alternative payment method", "pay another way", "Stripe sheet over the paywall" | `stripe-payment-sheet`: iOS, Android, React Native and Flutter as of 2026-11-30 (`ios-stripe-payment-sheet`, `android-stripe-payment-sheet`, `react-native-stripe-payment-sheet`, `flutter-stripe-payment-sheet`). Prices reach the flow as custom tags, a **Custom Action** button opens PaymentSheet from app code, and Stripe's webhook grants access. The flow never receives the payment result: the app closes it. For physical goods and real-world services only (App Store guideline 3.1.3(e); Google Play's Payments policy forbids Play billing for them, so the "pay another way" setup next to a store product is iOS only). Digital content goes to `web-paywall`. |
 | "custom hero image per user", "swap the video remotely", "asset override" | `get-pb-paywalls` — custom asset override, not a builder-side edit. |
 | "countdown timer wrong/not updating" | Split by cause: a timer whose value comes from app code is `get-pb-paywalls`; a timer that renders but doesn't tick is `present-paywalls`. |
 | "paywall loads slowly", "cache the paywall", "preload products" | `get-pb-paywalls` — fetch policy choice (`returnCacheDataElseLoad` vs `reloadRevalidatingCacheData`). The default-audience fetch is the other speed lever, and it costs targeting: see the same row in `sdk-flows-manual`. |
@@ -632,6 +635,32 @@ below stay as SDK facts for any app that presents a view controller over a flow.
   - **The SDK refreshes the profile every 60 s** (`LifecycleManager.swift:21`), not on a server push. Access granted by a store-independent webhook (Stripe) reaches the app only through `getProfile()` or the next sync.
   - **`FlowConfiguration.sendAppMessage(_:)` exists in 4.4.0** and reaches the flow script as `applicationMsg`, but builder-generated scripts ignore that event (builder code, 2026-11-18). So no doc can tell readers to branch a builder flow on an app-reported result yet.
   - **Not verified at runtime:** the PaymentSheet return URL (cards don't redirect), the in-app browser path, and a `didReceiveError` while PaymentSheet is open. The snippets for them compile under Swift 6 only.
+
+- **2026-11-30, from porting `ios-stripe-payment-sheet` to Android, React Native and Flutter.** Checked against the published SDKs, not local clones, which were stale. Android: AdaptySDK-Android 4.0.0, 4.4.2 and 4.5.0, compiled. React Native: react-native-adapty 4.0.0 and 4.4.1, `tsc --strict`. Flutter: AdaptySDK-Flutter 4.4.1, `flutter analyze`, and its 4.0.0 tag. None of it was run on a device.
+  - **PaymentSheet opens over the flow on every platform. Confirmed on devices 2026-11-30** (Android 15 emulator, iOS 26.0 simulator). On Flutter Android with `view.present()`, though, the result is held: see the Flutter bullet below.
+    - **Native Android:** a flow is a View (`AdaptyFlowView`, an `AbstractComposeView`) or the `AdaptyFlowScreen` composable inside the app's own `Activity`. PaymentSheet starts its own `Activity` above it.
+    - **React Native on Android:** the modal flow is a full-screen `DialogFragment` on the host `FragmentActivity` (crossplatform `AdaptyUiFlowDialogFragment`, `CrossplatformUiHelper.kt:66`). In React Native before 4.3.0 it was a separate `AdaptyUiActivity` (`AdaptyReactModule.kt`, `isPresentationEmbedded`). Confirmed on device 2026-11-30 with RN 4.4.1: while the flow is open, `MainActivity` is the only activity and is RESUMED. While PaymentSheet's own `Activity` is open, `MainActivity` is PAUSED, so the sheet's result reaches JS at once.
+    - **Flutter on Android: corrected 2026-11-30.** The source reading above wrongly put Flutter on the same `DialogFragment` path. On device (adapty_flutter 4.4.1), `view.present()` starts `com.adapty.internal.crossplatform.ui.AdaptyUiActivity`, an opaque activity, so the Flutter `MainActivity` is STOPPED (`dumpsys activity activities`). flutter_stripe attaches PaymentSheet's result to the plugin's activity, MainActivity (14.2.0 `PaymentSheetManager.kt`, `PaymentSheet.Builder(...).build(activity, …)`). Android delivers that result only when MainActivity is visible again, which is after the flow closes. A guide that ignores close while paying therefore traps the user. Bringing MainActivity to the front with `am start --activity-reorder-to-front` released the held result, which proves the cause. The fix that `flutter-stripe-payment-sheet` uses is to embed the flow with `AdaptyUIFlowPlatformView` in a Flutter route: MainActivity stays RESUMED, and is PAUSED under PaymentSheet.
+    - **React Native and Flutter on iOS:** the bridge presents the flow from the key window's top view controller (AdaptySDK-iOS 4.4.1 `Sources.AdaptyUI/Crossplatform/Plugin.swift`, `presentFlowView`). flutter_stripe and stripe-react-native present the sheet from the top-most presented view controller.
+  - **Android `onActionPerformed`:** overriding it replaces the default close and open-URL handling, as on iOS. Unlike iOS, `super.onActionPerformed` restores them (`AdaptyFlowDefaultEventListener.kt`; the default close calls `onBackPressed`, the default open-URL uses an internal browser launcher). `AdaptyUI.Action.Custom.customId` is the same from 4.0.0 to 4.5.0, so Android needs no version comment like the iOS `.custom` one.
+  - **Required handlers differ by platform:**
+    - **Android:** `AdaptyFlowDefaultEventListener` requires none.
+    - **React Native:** ships a default for every handler (`src/ui/types.ts` `DEFAULT_FLOW_EVENT_HANDLERS`).
+    - **Flutter:** its single app-wide `AdaptyUIFlowsEventsObserver` must implement `flowViewDidFinishPurchase`, `flowViewDidFinishRestore` and `flowViewDidReceiveError`.
+  - **React Native modal flows close on any async handler.** In `flow-view-emitter.ts`, a handler that returns `true` closes the flow, and a returned Promise is truthy, so an `async` handler closes it too. The embedded `AdaptyFlowView` ignores return values.
+  - **A JS or Dart alert can open behind a native flow.** React Native's `Alert` opens behind a modal flow on Android only before RN 4.3.0, when the flow was a separate `Activity`. The "Show dialog" section of `react-native-present-paywalls` says it always does, which is true only before 4.3.0. A Flutter dialog renders behind the native flow. The flow view's `showDialog` works on both platforms and every version, so the ports use it. Device-checked 2026-11-30: `view.showDialog` showed over presented flows (RN modal on both OSes, Flutter on Android). For an **embedded** Flutter flow, `view.showDialog` fails on iOS with `AdaptyUIError.viewNotFound` (3001, view ID `flutter_native_<n>`). A plain Flutter `AlertDialog` renders over the embedded flow on both OSes, so the embedded guide uses that. `flutter-present-paywalls` documents `showDialog` without saying it works only for presented flows.
+  - **Flutter, three claims to fix in existing docs** (not fixed here; out of scope for the port):
+    - **Error default:** In 4.4.1, the default observer leaves the flow on screen after errors (`adaptyui_events_defaults.dart`). `flutter-handling-events` says the built-in default dismisses it.
+    - **Selected product ID:** On Android, `flowViewDidSelectProduct` gets `basePlanId:productId` for subscriptions (crossplatform `AdaptyUiEventListener.kt:44`, the same at tags 4.0.0 and 4.4.1). On iOS it gets the vendor product ID. `flutter-handling-events` shows only `'premium_monthly'`.
+    - **FragmentActivity:** Modal flows on Android present only from a `FragmentActivity` (`CrossplatformUiHelper.kt:65`). The docs, and the "full screen vs sheet" row above, mention `FlutterFragmentActivity` only for the embedded platform view. Note 2026-11-30: on device, the presented Flutter flow ran as the separate `AdaptyUiActivity`, not as a dialog on the host activity. So the line-65 path wasn't the one exercised; the `FragmentActivity` claim is kept, but not confirmed for presented flows.
+  - **`AdaptyFlowView` on Android keeps state across a configuration change only with a stable view ID** (`AdaptyFlowView.resolveViewModelKey`; without one it logs a warning). `AdaptyFlowScreen` keeps state on its own.
+  - **The 60 s profile refresh holds on Android too** (AdaptySDK-Android `LifecycleAwareRequestRunner.PERIODIC_REQUEST_INTERVAL`), as on iOS. Webhook-granted access reaches all four platforms only through `getProfile` or the next sync.
+  - **Android 4.5 makes `preferredLocales` required:** the old `getFlowConfiguration(flow, locale…)` overload is `DeprecationLevel.ERROR` (`AdaptyUI.kt:200-214`). On Android, `tagResolver` goes to `getFlowView`, `showFlow` or `AdaptyFlowScreen`, not to `getFlowConfiguration`. React Native and Flutter have no `preferredLocales` equivalent as of 4.4.1. React Native falls back to `en` when no `locale` is passed.
+  - **Card declines never reach the app (2026-11-30, every platform tested).** PaymentSheet shows "Your payment method was declined." (Android) or "Your card was declined." (iOS) inside the sheet, keeps the sheet open, and the user retries there. A `Failed` result, and so a guide's error dialog, appears only for errors the sheet can't handle. In testing, those were the backend's own errors, such as a 409 for an existing subscription.
+  - **System back on native Android doesn't close an idle flow in 4.5.0.** `AdaptyFlowDefaultEventListener.onBackPressed` returns `true` and consumes it (device and compiled code, 2026-11-30). The default **Close** action does close the flow. Flutter's embedded flow in a route gets back through the route's `PopScope`, not through `AndroidSystemBackAction`, which never arrived in testing.
+  - **An embedded Flutter flow draws edge to edge on Android,** so its close button sat under the status bar and couldn't be tapped (Android 15 emulator, adapty_flutter 4.4.1, 2026-11-30). Wrapping `AdaptyUIFlowPlatformView` in a `SafeArea` fixes it on Android. On iOS the embedded flow applies the safe area itself. A `SafeArea` there causes no double padding, but leaves strips in the Scaffold color behind the status bar and the home indicator (iOS 26.0 simulator, 2026-11-30). So the guide applies it only on Android (`top: Platform.isAndroid, bottom: Platform.isAndroid`). The SDK's `androidEnableSafeArea` parameter exists only from 4.0.4, absent in 4.0.2 (`adaptyui_flow_platform_view.dart:66-69`).
+  - **A Stripe-only flow logs `loadProducts fail: noProductIDsFound`** on every load (RN iOS, 2026-11-30). The default `onLoadingProductsFailed` keeps the flow open, so nothing visible happens. Readers who see the log aren't looking at a fault.
+  - **Open question: identifying a second user after a paid one.** On RN Android, a relaunch that calls `identify` with a new customer user ID still reported the previous user's access level until the app data was cleared (2026-11-30, reproduced twice). Not investigated. Access sharing and an identified-to-identified switch are both possible causes.
 
 **Verified 2026-11-20 while documenting the `handle-permissions` family** (public SDK repos at the tags
 named; builder and transformer behavior from dashboard code and transformer code, 2026-11-20):
