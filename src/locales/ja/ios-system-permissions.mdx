@@ -1,0 +1,526 @@
+---
+title: "iOSのシステム権限"
+description: "フローがiOSでリクエストできる各権限について、ユーザーに表示される内容、アプリが宣言する内容、各認証ステータスに対して渡すべき結果を確認できます。"
+metadataTitle: "システム権限 | iOS SDK | Adapty ドキュメント"
+---
+
+**Request permission** アクションがフローで実行されると、Adapty SDK はアプリにパーミッションリクエストを送信します。アプリはシステムダイアログを表示し、結果をフローに返します。各パーミッションリクエストの結果をフローに渡す iOS コードを書くには、このリファレンスを参照してください。アクションがリクエストできる各パーミッションについて、このページでは以下を説明します。
+
+- ユーザーに表示される内容。
+- アプリが宣言する内容とパーミッションのリクエスト方法。
+- iOS が各パーミッションリクエストに返す可能性のあるレスポンス。
+- アプリが各レスポンスをフローに渡す方法（結果とその引数）。
+
+## パーミッションハンドラーの設定 \{#set-up-the-permission-handler\}
+
+:::link
+関連記事: [フロー内のパーミッションリクエストを処理する](ios-handle-permissions)
+:::
+
+このリファレンスを参照する前に、パーミッションハンドラーを設定してください。パーミッションハンドラーとは、アプリ内で各パーミッションリクエストを受け取り、その結果を返すコードのことです。このページでは、リクエストする内容と各パーミッションに対して返すべき結果についてのみ説明します。
+
+## フローにリクエストを追加する \{#add-the-request-to-a-flow\}
+
+:::link
+メイン記事: [フローでのパーミッションのリクエスト](flow-permissions)
+:::
+
+システムパーミッションをユーザーに要求するには、Flow & Paywall Builder でフローのスクリーンに **Request permission** アクションを追加します。
+
+## 結果の渡し方 \{#how-to-pass-the-result\}
+
+### 結果を返す \{#return-the-result\}
+
+`handlePermission(_:withCustomArgs:)` メソッドでは、パーミッションテーブルの引数を使って `.granted` または `.denied` を返します。たとえば、この[カメラ関数](ios-handle-permissions#camera)は、カメラリクエストの結果（許可、アラートで拒否、リクエスト前に拒否、またはデバイスポリシーによるブロック）を返します。
+
+```swift showLineNumbers title="Swift"
+
+extension FlowPermissionHandler {
+    func requestCamera() async -> AdaptyPermissionResult {
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            return .granted("granted")
+        case .denied:
+            // The user declined earlier: iOS shows no alert.
+            return .denied("permanently_denied")
+        case .restricted:
+            return .denied("restricted")
+        case .notDetermined:
+            let granted = await AVCaptureDevice.requestAccess(for: .video)
+            return granted ? .granted("granted") : .denied("denied")
+        @unknown default:
+            return .denied(nil)
+        }
+    }
+}
+```
+
+アプリがクロスプラットフォームSDKの <InlineTooltip tooltip="クロスプラットフォームSDK">[React Native](react-native-handle-permissions)、[Flutter](flutter-handle-permissions)、[Unity](unity-handle-permissions)、[Kotlin Multiplatform](kmp-handle-permissions)、または [Capacitor](capacitor-handle-permissions)</InlineTooltip> を使用している場合は、各ガイドに記載されている呼び出し方法で同じ値を渡してください。
+
+### 各システムレスポンスのハンドラを準備する \{#prepare-the-handler-for-each-system-response\}
+
+各権限について、iOS はいくつかの認証ステータスのうちの1つを返します。各権限セクションの表にはすべてのステータスと、それに対してハンドラが返す結果が記載されています。権限のコードには、各行に対応する `case` が1つ必要です。たとえば、上記のカメラ関数には[カメラの表](#camera)の各行に対する `case` があります。
+
+### フローが結果に対して行うこと \{#what-the-flow-does-with-the-result\}
+
+<FlowPermissionAnswers />
+
+<FlowPermissionStrings />
+
+## すべての権限に共通のルール \{#rules-for-every-permission\}
+
+- **アプリが使用するパーミッションのコードのみを記述する**: アプリのコードが、位置情報アクセスの `CLLocationManager` クラスのようなパーミッションを要求するAPIを呼び出す場合、`Info.plist` にそのパーミッションの目的文字列が必要です。目的文字列とは、アプリがそのパーミッションを必要とする理由をユーザーに伝える `Info.plist` 内のテキストです。フローがそのパーミッションを要求しない場合でも、`Info.plist` にはこの文字列が必要です。Appleは、[ライブラリやSDKも目的文字列が必要なAPIを参照する場合がある](https://developer.apple.com/documentation/uikit/requesting-access-to-protected-resources)と注記しています。フローがアプリで使用していないパーミッションを要求する場合は、リクエストを行わずに `.denied("unsupported")` を返してください。ハンドラーの `switch` 文に `default` ケースを1つ設けることで、これらすべてのパーミッションに対応できます。
+- **パーミッションをリクエストする前に認可ステータスを確認する**: アプリはアラートを表示せずに認可ステータスを確認できます。たとえば、`AVCaptureDevice.authorizationStatus(for:)` メソッドはカメラアクセスのステータスを返します。ユーザーまたはデバイスポリシーがすでにこのパーミッションを決定していることがステータスから分かる場合は、リクエストメソッドを呼び出さないでください。そのステータスに対応する結果をパーミッションの表から渡してください。
+
+  iOS は各権限アラートをアプリのインストールごとに1回だけ表示します。これは iOS がユーザーの選択を保持するためです。ただし、以下の権限は例外です。
+
+  - **[位置情報](#location_when_use)**: **Allow Once** の有効期限が切れると、位置情報のアラートが再び表示されます。2回目のアラートでは、ユーザーは常時アクセスや正確な位置情報へのアップグレードを選択できます。正確な位置情報を求めるアラートは、後のセッションで再び表示される場合があります。
+  - **[ヘルスデータ](#health)**: アプリが初めてリクエストするデータタイプごとに、ヘルスアクセスシートが再び表示されます。
+  - **[アプリのトラッキング（ATT）](#tracking)**: EUでは、ユーザーがトラッキングを許可または拒否してから1年後に、アプリが再度リクエストできます。
+  - **[カレンダー](#calendar)**: iOS 17以降では、ユーザーが書き込み専用アクセスを許可した後、初回のフルアクセスリクエストで2回目のアラートが表示されます。
+
+  これらの例外以外では、決定済みの権限へのリクエストにはアラートが表示されません。ほとんどのリクエストメソッドは保存された決定を返します。コールバックが発生しないものもあります。たとえば、認証ステータスが `.notDetermined` でない場合、[`CLLocationManager.requestWhenInUseAuthorization()`](https://developer.apple.com/documentation/corelocation/cllocationmanager/requestwheninuseauthorization()) メソッドは何も行わず、`locationManagerDidChangeAuthorization(_:)` デリゲートメソッドも呼び出しません。[`requestAlwaysAuthorization()`](https://developer.apple.com/documentation/corelocation/cllocationmanager/requestalwaysauthorization()) メソッドへの最初の呼び出し以降、それ以降の呼び出しは無効です。
+- **タイムアウトを設けて間接リクエストを待機する**: iOS には **Bluetooth**、**モーション & フィットネス**、**ローカルネットワーク**、**HomeKit** 向けのリクエストメソッドがありません。アラートはアプリが初めてフレームワークを使用したときに表示されます。iOS はユーザーの選択をデリゲートメソッドまたはクエリハンドラーに報告するか、まったく報告しない場合もあります。60 秒より短いタイムアウトで待機をラップしてください。その後、現在の認証ステータスの結果、または引数なしの未許可の結果を渡します。60 秒経過しても結果がない場合、フローは `flow_permission_unanswered` イベントを報告し、次の権限リクエストを送信できます。その後アプリが最初のリクエストに対する遅延結果を渡した場合、フローは次のリクエストのアクションを実行できます。
+- **新しい拒否と以前の拒否を区別する**: アナリティクスで、フロー内で権限を拒否したユーザーと、以前に拒否したユーザーを区別できます。どちらの場合も **When denied** アクションが実行されます。iOS はユーザーが設定で変更するまですべての拒否を保持します。このリクエストのアラートをユーザーが拒否した場合は `denied` を渡してください。以前に拒否したためにiOSがアラートを表示しなかった場合は `permanently_denied` を渡してください。
+- **以前の結果を再利用しない**: 一部の許可は期限切れになります。位置情報アラートの **Allow Once** はアプリの使用中のみ有効です。一時的な完全精度は自動的に期限切れになります。後のリクエストのために結果を保存しないでください。
+- **テスト時にユーザーの決定をリセットする**: アラートを再度表示するには、アプリを削除するか、**設定 > 一般 > 転送またはiPhoneをリセット > リセット > 位置情報とプライバシーをリセット** を開いてください。これですべてのアプリがリセットされます。アプリを削除してもすべての権限がリセットされるわけではありません。たとえば Bluetooth アクセスは同じバンドル ID の再インストール後も保持される場合があります。最初のアラートを再度表示するには、新しいバンドル ID のビルドを使用してください。
+
+## 通知とトラッキング \{#notifications-and-tracking\}
+
+### プッシュ通知 \{#push\}
+
+- **ユーザーに表示されるもの**: 通知の送信許可を求めるアラート。
+- **設定**: この権限は `Info.plist` にキーを追加する必要はありません。`UNUserNotificationCenter.requestAuthorization(options:)` メソッドを使って権限をリクエストします。リモートプッシュ通知を受信するには、Push Notifications ケイパビリティも必要で、APNs への登録も行う必要があります。権限自体にはそれらは不要です。
+
+通知の認証ステータスに対応する結果を渡してください：
+
+| iOSが報告する内容 | 渡す結果 |
+|:-----------------|:-----------------|
+| `.notDetermined`、その後ユーザーが許可を付与 | Granted, `granted` |
+| `.notDetermined`、その後ユーザーが拒否 | Not granted, `denied` |
+| リクエスト前の`.denied` | Not granted, `permanently_denied` |
+| `.authorized`、またはApp Clipでの`.ephemeral` | Granted, `granted` |
+| `.provisional`オプションを使ったリクエスト後の`.provisional` | Granted, `provisional` |
+| `requestAuthorization(options:)`がエラーをスロー | Not granted、引数なし |
+
+- **制限事項**: iOSはアラートを一度だけ表示します。以降のリクエストでは最初の決定が返されます。`.provisional` オプションを使用したリクエストでは、iOSはユーザーに確認せず静かに通知を配信します。通知は通知センターにのみ表示されます。フローはこのリクエストの直後に **When allowed** アクションを実行します。`.provisional` オプションは、フローがそれを想定している場合にのみ使用してください。
+
+### アプリトラッキング（ATT） \{#tracking\}
+
+- **ユーザーに表示されるもの**: 目的文字列を含むApp Tracking Transparencyアラート。フランス、ドイツ、イタリア、ポーランド、ルーマニアでは、iOSはアラートの代わりにフルページのシートを表示します。トラッキングが制限されている場合、またはユーザーが設定で **Allow Apps to Request to Track** をオフにしている場合、iOSは何も表示せず現在の認証ステータスを返します。別のリクエストがユーザーの選択を待っている場合、リクエストがアプリ拡張機能からの場合、またはアプリがアクティブでない場合も、iOSは何も表示しません。
+- **設定**: `Info.plist`に`NSUserTrackingUsageDescription`キーを追加します。このキーなしでAppTrackingTransparencyフレームワークを使用するアプリはクラッシュします。フルページシートには`NSUserTrackingMarkdownUsageDescription`キーを追加できます。`ATTrackingManager.requestTrackingAuthorization()`メソッドで許可をリクエストしてください。
+
+トラッキング認証ステータスに一致する結果を渡します：
+
+| iOSの報告内容 | 渡す結果 |
+|:-----------------|:-----------------|
+| `.notDetermined`、その後ユーザーが許可を付与 | Granted、`granted` |
+| `.notDetermined`、その後ユーザーが拒否 | Not granted、`denied` |
+| リクエスト前の`.denied`。EUでは、ユーザーがアラートでトラッキングを拒否してから1年未満の場合 | Not granted、`permanently_denied` |
+| `.restricted` | Not granted、`restricted` |
+| `.authorized` | Granted、`granted` |
+| リクエスト後の`.notDetermined`：iOSがプロンプトを決定なしで閉じた、アプリがアクティブでなかった、または別のリクエストがユーザーの選択を待っていた | Not granted、引数なし |
+
+- **結果の渡し方**:
+  - アプリがアクティブな間のみトラッキングをリクエストする: iOS はアクティブなアプリにのみアラートを表示します。起動後の最初の画面での **On Screen Appear** リクエストは、アプリがアクティブになる前に届く場合があります。リクエストする前に以下を行ってください:
+    1. `UIApplication.shared.applicationState` プロパティを確認する。
+    2. アプリがアクティブであれば、すぐにリクエストする。
+    3. アクティブでなければ、`UIApplication.didBecomeActiveNotification` 通知を待ってからリクエストする。待機には60秒より短いタイムアウトを設定してください。60秒間結果が返ってこない場合、フローは `flow_permission_unanswered` イベントを報告します。タイムアウトが先に終了した場合は、引数なしで未許可の結果を渡してください。
+
+    プロパティを最初に確認してください。すでにアクティブなアプリはこの通知を受け取りません。
+  - EUでは、ユーザーがトラッキング許可を承認または拒否してから1年後に、アプリが再度リクエストできます。ただし、ユーザーが設定でトラッキングをオフにした場合は適用されません。ユーザーが選択した日付を保存し、1年後に `.denied("permanently_denied")` を返す代わりに再度リクエストしてください。[`requestTrackingAuthorization`](https://developer.apple.com/documentation/apptrackingtransparency/attrackingmanager/requesttrackingauthorization(completionhandler:)) メソッドを参照してください。
+  - ユーザーがトラッキングを承認または拒否した後、[トラッキング認証ステータスをAdaptyに送信](ios-deal-with-att)してください。アプリが <InlineTooltip tooltip="クロスプラットフォームSDK">[React Native](react-native-deal-with-att)、[Flutter](flutter-deal-with-att)、[Unity](unity-deal-with-att)、[Kotlin Multiplatform](kmp-deal-with-att)、または[Capacitor](capacitor-deal-with-att)</InlineTooltip> を使用している場合は、そのSDKのメソッドでステータスを送信してください。
+
+## 場所 \{#location\}
+
+### アプリ使用中の位置情報 \{#location_when_use\}
+
+- **ユーザーに表示されるもの**: **1度だけ許可**、**Appの使用中は許可**、**許可しない**のアラートと、**正確な位置情報**のスイッチ。
+- **セットアップ**: `Info.plist` に `NSLocationWhenInUseUsageDescription` キーを追加します。`CLLocationManager.requestWhenInUseAuthorization()` メソッドで許可をリクエストします。iOS は認証ステータスを `locationManagerDidChangeAuthorization(_:)` デリゲートメソッドに報告します。アプリが `CLLocationManager` オブジェクトを作成すると、iOS は現在の認証ステータスでこのメソッドを呼び出します。`.notDetermined` は無視し、リクエスト後の変更が生じてから結果を渡すようにしてください。アラートを表示するにはアプリがフォアグラウンドにある必要があります。
+
+位置情報の認証ステータスに一致する結果を渡します：
+
+| iOSの報告内容 | 渡す結果 |
+|:-----------------|:-----------------|
+| `.notDetermined`、その後 **Allow While Using App** または **Allow Once** | 許可済み、`granted` |
+| `.notDetermined`、その後 **Don't Allow** | 未許可、`denied` |
+| リクエスト後も `.notDetermined` のまま、またはアプリのタイムアウト前に判断なし | 未許可、引数なし |
+| リクエスト前に `.denied`（位置情報サービスのオフや機内モードを含む） | 未許可、`permanently_denied` |
+| `.restricted` | 未許可、`restricted` |
+| `.authorizedWhenInUse` または `.authorizedAlways` | 許可済み、`granted` |
+
+解析のおおよその位置情報を報告するには、`.granted("granted")` の代わりに `.granted("limited")` を返します。フローは引き続き **When allowed** アクションを実行します。
+
+- **結果の渡し方**: まず `authorizationStatus` プロパティを確認してください。`.notDetermined` でない場合は、リクエストを行わずに結果を渡します。この場合、[`requestWhenInUseAuthorization()`](https://developer.apple.com/documentation/corelocation/cllocationmanager/requestwheninuseauthorization()) メソッドは何も実行しません。`.notDetermined` の場合はパーミッションをリクエストし、待機処理をタイムアウトでラップしてください。`NSLocationWhenInUseUsageDescription` キーが存在しない場合、[アラートが表示されずにリクエストが失敗します](https://developer.apple.com/documentation/corelocation/requesting-authorization-to-use-location-services)。認可ステータスがすでに決定済みの場合、またはキーが存在しない場合、iOS は `locationManagerDidChangeAuthorization(_:)` デリゲートメソッドを呼び出しません。このメソッドの呼び出しを待ち続けるハンドラーは結果を渡せず、フローは画面上にとどまり続けます。
+- **制限事項**: **「1回だけ許可」** はアプリの使用中のみアクセスを許可します。その後、認可ステータスは `.notDetermined` に戻るため、後で再びアラートが表示されます。
+
+### 常に場所を使用する \{#location_always\}
+
+- **ユーザーに表示されるもの**: 2つのステップ。
+  - **位置情報アクセスがまだ許可または拒否されていない場合**: アプリ使用中の位置情報に関するアラート。**Allow While Using App** を選択すると、仮の「常に許可」アクセスが付与されます。これはユーザーがまだ確認していない「常に許可」アクセスです。その後、通常はアプリが実行されていないときに、iOS がユーザーに **Keep Only While Using** または **Change to Always Allow** を選択するよう求めます。
+  - **アプリ使用中の位置情報がすでに許可されている場合**: リクエスト直後に **Keep Only While Using** と **Change to Always Allow** のアップグレードアラートが表示されます。**Allow Once** の後、またはそれ以前に「常に許可」リクエストがあった場合、iOS はリクエストを無視して何も表示しません。
+- **セットアップ**: `NSLocationWhenInUseUsageDescription` と `NSLocationAlwaysAndWhenInUseUsageDescription` キーを `Info.plist` に追加します。`CLLocationManager.requestAlwaysAuthorization()` メソッドを使用してパーミッションをリクエストします。バックグラウンドでの位置情報更新には Background Modes 機能も必要です。ただし、パーミッション自体には不要です。
+
+Pass the result that matches the location authorization status:
+
+| iOSが報告する内容 | 渡す結果 |
+|:-----------------|:-----------------|
+| `.notDetermined`、最初のアラートで **Allow While Using App** を選択: `.authorizedAlways`、プロビジョナルAlwaysアクセス | Granted, `provisional` |
+| `.notDetermined`、最初のアラートで **Allow Once** を選択: `.authorizedWhenInUse`、一時的アクセス | Not granted, `denied` |
+| `.notDetermined`、**Don't Allow** を選択 | Not granted, `denied` |
+| リクエスト後も `.notDetermined` のまま、またはアプリのタイムアウト前に判断なし | Not granted, 引数なし |
+| `.authorizedWhenInUse`、アップグレードアラートが表示され **Change to Always Allow** を選択 | Granted, `granted` |
+| `.authorizedWhenInUse`、アップグレードアラートが表示され **Keep Only While Using** を選択 | Not granted, `denied` |
+| `.authorizedWhenInUse`、アラートが表示されない: **Allow Once** 後、または以前のAlwaysリクエスト後 | Not granted, `permanently_denied` |
+| `.authorizedAlways` | Granted, `granted` |
+| `.denied` | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+
+- **結果の渡し方**:
+  - リクエスト後、アラートが表示されるまで2秒程度待ちます。ユーザーが以前に **Allow Once** を選択していた場合、またはアプリがすでに Always アクセスをリクエスト済みの場合、iOS はアラートを表示しません。アラートが表示されない場合は、認証ステータスに対応する結果を渡してください。アラートが表示された場合は、ユーザーが閉じるまで待ってから結果を渡します。`.notDetermined` の場合は、`locationManagerDidChangeAuthorization(_:)` デリゲートメソッドが別の認証ステータスを報告するまで待ちます。最初のアラートの各選択肢でステータスが変化します。`.authorizedWhenInUse` の場合は、アプリが再びアクティブになるまで待ちます。アラートが表示されている間、iOS はアプリを非アクティブ状態にします。アップグレードアラートの後はデリゲートメソッドを待たないでください。ユーザーが **Keep Only While Using** を選択しても認証ステータスは変化しないため、iOS はデリゲートメソッドを呼び出しません。60秒以上待つことは避けてください。
+  - iOS はインストールごとに Always リクエストを1回だけ受け付けます。それ以降の呼び出しは無効です。iOS には以前のリクエストを報告するAPIがありません。代わりに `true` または `false` の値を保存してください。アプリが以前に Always アクセスをリクエストしたかどうかを記録し、最初のリクエスト後に保存値を `true` に設定します。
+- **制限事項**: 最初のアラートで **Allow While Using App** を選択すると、暫定的な Always アクセスとして `.authorizedAlways` が報告され、アプリは `.granted("provisional")` を返します。**Allow Once** を選択すると、Always アクセスなしの一時的なアクセスとして `.authorizedWhenInUse` が報告され、アプリは `.denied("denied")` を返します。後続のリクエストでは、暫定的な Always アクセスに対してアプリは `.granted("granted")` を返します。**Allow Once** の後、iOS は以降の Always リクエストを無視するため、アプリは後続のリクエストに対して `.denied("permanently_denied")` を返します。暫定的な Always アクセスを持つユーザーは、後でフローの外から **Keep Only While Using** を選択できます。
+
+### 正確な位置情報 \{#location_full_accuracy\}
+
+- **ユーザーが見るもの**: ユーザーが位置情報アラートで **Precise** をオフにしている場合、アプリが正確な位置情報をリクエストすると、iOS は 2 番目のアラートを表示します。このアラートで、ユーザーはアプリを使用している間だけ正確な位置情報に切り替えるか（**Allow Once**）、おおよその位置情報のままにするか（**Don't Allow**）を選択できます。アラートにはパーパスキーのテキストが表示されます。
+- **セットアップ**: `NSLocationWhenInUseUsageDescription` と `NSLocationTemporaryUsageDescriptionDictionary` キーを `Info.plist` に追加します。辞書の各キーがパーパスキーで、その値がアラートのテキストです。`CLLocationManager.requestTemporaryFullAccuracyAuthorization(withPurposeKey:)` メソッドでパーミッションをリクエストします。フローはパーパスキーを送信しないため、アプリのコード側で独自のキーを渡します。
+
+```xml title="Info.plist"
+<key>NSLocationTemporaryUsageDescriptionDictionary</key>
+<dict>
+    <key>StoreFinder</key>
+    <string>Find the store closest to you.</string>
+</dict>
+```
+
+位置情報の精度に合わせた結果を渡します：
+
+| iOSからの報告 | 渡す結果 |
+|:-----------------|:-----------------|
+| 位置情報 `.notDetermined`、その後ユーザーが**精度優先**で位置情報アクセスを許可 | 許可済み、`granted` |
+| 位置情報 `.notDetermined`、その後ユーザーが位置情報アクセスを拒否 | 未許可、`denied` |
+| リクエスト後も `.notDetermined` のまま、またはアプリのタイムアウト前に決定なし | 未許可、引数なし |
+| リクエスト前に `accuracyAuthorization` が `.fullAccuracy` | 許可済み、`granted` |
+| リクエスト前は `.reducedAccuracy`、リクエスト後に `.fullAccuracy` | 許可済み、`granted` |
+| リクエストがエラーなく完了したが、`accuracyAuthorization` が引き続き `.reducedAccuracy`：ユーザーが拒否 | 未許可、`denied` |
+| `promptDeclined` でリクエストが失敗：iOSがアラートを表示しなかった | 未許可、引数なし |
+| 位置情報アクセス `.denied` | 未許可、`permanently_denied` |
+| 位置情報アクセス `.restricted` | 未許可、`restricted` |
+
+- **結果の渡し方**:
+  - iOSのリクエストは、アプリの使用中に位置情報へのアクセスが必要です。位置情報の認証ステータスが `.notDetermined` の場合、まず **Location while using the app** をリクエストしてください。そのアラートには **Precise** スイッチがあります。ユーザーがオフにした場合は、正確な位置情報のリクエストを続行します。
+  - アラートでユーザーが選択した後、リクエストはエラーなく完了します。その後、`accuracyAuthorization` プロパティを読み取ってください。`promptDeclined` エラーは、iOSがアラートを表示しなかったことを意味します。iOSは、ディクショナリにpurposeキーが存在しない場合、アプリがすでに正確な位置情報を持っている場合、またはアプリがバックグラウンドにある場合にアラートを表示しません。
+- **制限事項**: このリクエストから得られる正確な位置情報は一時的なものです。自動的に期限切れになりますが、アプリの使用中はiOSが期限切れを延期します。後のセッションで再びアラートが表示される場合があります。位置情報アラートまたは設定でユーザーが選択した正確な位置情報は期限切れになりません。
+
+## カメラとメディア \{#camera-and-media\}
+
+### カメラ \{#camera\}
+
+- **ユーザーに表示されるもの**: 用途を説明する文字列を含むアラート。
+- **設定方法**: `Info.plist` に `NSCameraUsageDescription` キーを追加してください。このキーがない場合、カメラアクセスのリクエスト時に例外が発生し、iOS はアプリを終了させます。`AVCaptureDevice.requestAccess(for:)` メソッドと `.video` メディアタイプを使用して権限をリクエストしてください。
+
+カメラの認証ステータスに対応する結果を渡してください:
+
+| iOS が報告する値 | 渡す結果 |
+|:-----------------|:-----------------|
+| `.notDetermined`、その後ユーザーが許可する | Granted, `granted` |
+| `.notDetermined`、その後ユーザーが拒否する | Not granted, `denied` |
+| リクエスト前に `.denied` | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+| `.authorized` | Granted, `granted` |
+
+- **制限事項**: ユーザーがカメラへのアクセスを許可するまで、iOS はアプリにブラックフレームを返します。
+
+### マイク \{#microphone\}
+
+- **ユーザーに表示されるもの**: 用途説明文字列を含むアラート。
+- **設定方法**: `NSMicrophoneUsageDescription` キーを `Info.plist` に追加します。このキーがない場合、マイクを使用しようとするとアプリが終了します。`AVCaptureDevice.requestAccess(for:)` メソッドと `.audio` メディアタイプを使用して権限をリクエストします。iOS 17 以降では、代わりに `AVAudioApplication.requestRecordPermission()` メソッドを使用できます。
+
+マイクの認証ステータスに対応する結果を渡してください：
+
+| iOSが報告する内容 | 渡す結果 |
+|:-----------------|:-----------------|
+| `.notDetermined`、その後ユーザーが許可 | Granted, `granted` |
+| `.notDetermined`、その後ユーザーが拒否 | Not granted, `denied` |
+| リクエスト前の`.denied` | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+| `.authorized` | Granted, `granted` |
+
+- **制限事項**: 権限がない場合、録音は無音になります。`AVAudioApplication` クラスの録音権限は `.undetermined`、`.granted`、`.denied` の値を持ち、`restricted` の値はありません。このクラスを使用する場合、アプリが `restricted` になることはありません。
+
+### 写真 \{#photos\}
+
+- **ユーザーに表示されるもの**: アクセスなし、フルアクセス、制限付きアクセスをユーザーが選択するアラート。制限付きアクセスを選択すると、写真や動画を個別に選べるシステムピッカーが表示されます。
+- **セットアップ**: `Info.plist` に `NSPhotoLibraryUsageDescription` キーを追加します。`PHPhotoLibrary.requestAuthorization(for:)` メソッドと `.readWrite` アクセスレベルを使用してパーミッションをリクエストします。写真の追加のみを行うアプリの場合は、`NSPhotoLibraryAddUsageDescription` キーを宣言し、代わりに `.addOnly` アクセスレベルをリクエストしてください。追加専用アクセスには制限付き状態がありません。有効な目的文字列がない場合、フォトライブラリへのアクセス時にアプリがクラッシュします。古い `requestAuthorization(_:)` メソッドは、制限付きアクセスを `.authorized` として報告します。
+
+写真ライブラリの認証ステータスに対応する結果を渡してください：
+
+| iOS の報告内容 | 渡す結果 |
+|:-----------------|:-----------------|
+| `.authorized` | Granted、`granted` |
+| `.limited`：ユーザーが一部の写真を選択した | Granted、`limited` |
+| `.notDetermined`、その後ユーザーが拒否 | Not granted、`denied` |
+| リクエスト前の `.denied` | Not granted、`permanently_denied` |
+| `.restricted` | Not granted、`restricted` |
+
+- **制限事項**:
+  - アクセスが制限されているアプリの場合、アプリのライフサイクルごとに1回、iOSはユーザーが写真の選択を更新できるアラートを表示します。このアラートを無効にするには、`Info.plist` の `PHPhotoLibraryPreventAutomaticLimitedAccessAlert` キーを `true` に設定してください。
+  - `PHPickerViewController` の写真ピッカーは権限不要です。[App Review Guideline 5.1.1](https://developer.apple.com/app-store/review/guidelines/#data-collection-and-storage) では、可能な場合はフルアクセスの代わりにこのようなピッカーを使用するよう求めています。アプリが独自のギャラリーを表示する場合にのみ、この権限をリクエストしてください。
+
+### メディアライブラリ \{#media_library\}
+
+- **ユーザーに表示されるもの**: Apple Musicとメディアライブラリへのアクセスを求めるアラート（目的の説明文付き）。
+- **設定方法**: `Info.plist`に`NSAppleMusicUsageDescription`キーを追加してください。このキーがないとメディアライブラリにアクセスできません。`MPMediaLibrary.requestAuthorization()`メソッドで権限をリクエストします。
+
+メディアライブラリの認証ステータスに対応する結果を渡してください：
+
+| iOSのレポート内容 | 渡す結果 |
+|:-----------------|:-----------------|
+| `.notDetermined`、その後ユーザーが許可 | Granted, `granted` |
+| `.notDetermined`、その後ユーザーが拒否 | Not granted, `denied` |
+| リクエスト前に`.denied` | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+| `.authorized` | Granted, `granted` |
+
+- **制限事項**: **メディアライブラリ**と**Apple Music**は、`NSAppleMusicUsageDescription`キーから同じ目的文字列を表示し、1つの認証ステータスを共有します。ユーザーがどちらかを許可または拒否した後、もう一方へのリクエストはアラートを表示せずにその決定を返します。
+
+### Apple Music \{#music\}
+
+- **ユーザーに表示されるもの**: Apple Music とメディアライブラリへのアクセスを求めるアラート（目的文字列付き）。
+- **設定方法**: `Info.plist` に `NSAppleMusicUsageDescription` キーを追加します。このキーがないと、アプリがユーザーの音楽にアクセスした時点で iOS がアプリを強制終了します。MusicKit の `MusicAuthorization.request()` メソッドで権限をリクエストしてください。`SKCloudServiceController.requestAuthorization(_:)` メソッドは同じ認証を返しますが、iOS 18 で非推奨になっています。ラッパーの権限ライブラリなど MusicKit を呼び出せない場合にのみ使用してください。
+
+MusicKit の認可ステータスに一致する結果を渡してください：
+
+| iOS が返す値 | 渡す結果 |
+|:-----------------|:-----------------|
+| `.notDetermined`、その後ユーザーが許可 | Granted, `granted` |
+| `.notDetermined`、その後ユーザーが拒否 | Not granted, `denied` |
+| リクエスト前の `.denied` | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+| `.authorized` | Granted, `granted` |
+
+- **制限事項**:
+  - この権限はユーザーのApple Musicデータに適用されます。カタログコンテンツの再生には、MusicKitの`MusicSubscription`構造体が別途報告するApple Musicのアクティブなサブスクリプションも必要です。
+  - **Apple Music**と**メディアライブラリ**は認証ステータスを共有しています。ユーザーがどちらか一方を許可または拒否すると、もう一方へのリクエストはアラートを表示せずにその決定を返します。たとえば、拒否された後は、もう一方に対して`.denied("permanently_denied")`が返されます。
+
+### 音声認識 \{#speech\}
+
+- **ユーザーに表示されるもの**: 目的を説明するアラート。
+- **設定**: `NSSpeechRecognitionUsageDescription` キーを `Info.plist` に追加してください。このキーがない場合、アプリが `SFSpeechRecognizer.requestAuthorization(_:)` メソッドを呼び出した時点でクラッシュします。このメソッドに渡すクロージャには `@Sendable` を付けてください。Swift 6 言語モードでは、`@MainActor` クラス内でマークのないクロージャはメインアクターの分離を継承します。iOS がメインキュー以外のキューでクロージャを呼び出すと、アプリがクラッシュします。ライブオーディオを認識するには、`NSMicrophoneUsageDescription` キーと **Microphone** 権限も必要です。
+
+音声認識の認証ステータスに合わせて結果を渡してください：
+
+| iOS が報告する内容 | 渡す結果 |
+|:-----------------|:-----------------|
+| `.notDetermined`、その後ユーザーが許可を付与 | Granted、`granted` |
+| `.notDetermined`、その後ユーザーが拒否 | Not granted、`denied` |
+| リクエスト前の `.denied` | Not granted、`permanently_denied` |
+| `.restricted` | Not granted、`restricted` |
+| `.authorized` | Granted、`granted` |
+
+- **制限事項**:
+  - この権限は、`SFSpeechRecognizer` クラスを使った音声認識のみを対象としています。[SpeechAnalyzer トランスクライバーモジュールは音声を Apple に送信しない](https://developer.apple.com/documentation/speech/asking-permission-to-use-speech-recognition)ため、この権限は不要です。
+  - ライブ音声の音声認識には、**マイク**と**音声認識**の2つの権限が必要です。フローは1度に1つの権限リクエストを送信するため、次のいずれかの方法で2つの権限を設定してください:
+    - フロー内で、2つの画面それぞれに**Request permission**アクションを追加する。
+    - **音声認識**のアプリコード内で、まずマイク権限をリクエストし、次に音声認識権限をリクエストして、両方の結果を1つとして渡す。
+
+## 個人データ \{#personal-data\}
+
+### 連絡先 \{#contacts\}
+
+- **ユーザーに表示されるもの**: 用途を説明する文字列を含むアラート。iOS 18 以降では、すべての連絡先または一部を選択して共有できます。
+- **設定方法**: `Info.plist` に `NSContactsUsageDescription` キーを追加します。`CNContactStore.requestAccess(for:)` メソッドと `.contacts` エンティティタイプを使って権限をリクエストします。リクエストはアクセスが許可されたかどうかのみを返すため、エラーが発生した場合も含めて、その後に `CNContactStore.authorizationStatus(for:)` メソッドで認証ステータスを確認してください。認証ステータスにより、限定アクセスとフルアクセスの違いを判断できます。
+
+連絡先の認証ステータスに合わせて結果を渡してください：
+
+| iOS が報告する状態 | 渡す結果 |
+|:-----------------|:-----------------|
+| `.authorized` | Granted、`granted` |
+| iOS 18 以降の `.limited`：ユーザーが一部の連絡先を共有した場合 | Granted、`limited` |
+| `.notDetermined` の後、ユーザーが拒否した場合 | Not granted、`denied` |
+| リクエスト後も `.notDetermined` のまま、またはアプリのタイムアウト前に判断がない場合 | Not granted、引数なし |
+| リクエスト前に `.denied` だった場合 | Not granted、`permanently_denied` |
+| `.restricted` | Not granted、`restricted` |
+
+- **制限事項**：
+  - iOS 18 以降の「限定アクセス」には4つのステップがあります：アラート、共有方法を確認するシート、連絡先ピッカー、そして確認画面です。ユーザーが60秒以上かかる場合があるため、フローはアプリが結果を受け取る前に `outcome` プロパティに `on_screen` を設定した `flow_permission_unanswered` イベントを送信することがあります。ユーザーがリクエストを送信した画面にまだいる場合、フローは遅れて届いた結果に対応するアクションを実行します。
+  - 限定アクセスが許可された後にユーザーが選択に連絡先を追加できるようにするには、`ContactAccessButton` ビューまたは `contactAccessPicker` ビューモディファイアを使用してください。
+  - [App Review Guideline 5.1.1](https://developer.apple.com/app-store/review/guidelines/#data-collection-and-storage) では、可能な場合は連絡先への全アクセスではなくシステムピッカーを使用するようアプリに求めています。
+
+### カレンダー \{#calendar\}
+
+- **ユーザーが見るもの**: フルアクセスまたはイベント追加のみを目的とした説明文が含まれるアラート。
+- **設定方法**: iOS 17 以降でフルアクセスを許可するには、`NSCalendarsFullAccessUsageDescription` キーを `Info.plist` に追加します。イベントの追加のみを行う場合は、代わりに `NSCalendarsWriteOnlyAccessUsageDescription` キーを使用します。`EKEventStore.requestFullAccessToEvents()` または `requestWriteOnlyAccessToEvents()` メソッドで権限をリクエストしてください。iOS 16 以前の場合は、`NSCalendarsUsageDescription` キーも宣言する必要があります。これらのバージョンでは、`requestAccess(to:)` メソッドと `.event` エンティティタイプを使用して権限をリクエストします。
+
+Pass the result that matches the calendar authorization status:
+
+| iOSが報告する内容 | 渡す結果 |
+|:-----------------|:-----------------|
+| `.fullAccess`、またはiOS 16以前の`.authorized` | Granted, `granted` |
+| iOS 17以降で`.writeOnly`、かつアプリが書き込み専用アクセスを要求した場合 | Granted, `granted` |
+| iOS 17以降で`.writeOnly`、かつアプリがフルアクセスを要求した場合 | Granted, `limited` |
+| `.notDetermined`、その後ユーザーが拒否した場合 | Not granted, `denied` |
+| リクエスト前に`.denied` | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+| リクエストがエラーをスローした場合 | Not granted, 引数なし |
+
+- **制限事項**:
+  - iOS 17 以降、`NSCalendarsUsageDescription` キーのみを持つアプリからのリクエストはすべて、アラートなしで iOS に拒否されます。
+  - `calendar` という値はどのアクセス権を要求するかを示しません。アプリ側で決定します。iOS には読み取り専用アクセスはありません。書き込み専用アクセスを持つアプリは、仮想カレンダーが 1 つ表示されますが、イベントは表示されません。
+  - iOS 17 以降でカレンダーアクセスなしにイベントを追加するには、`EKEventEditViewController` ビューコントローラーを使用してください。
+
+### リマインダー \{#reminders\}
+
+- **ユーザーに表示されるもの**: 目的を説明する文字列を含むアラート。
+- **設定方法**: iOS 17 以降では、`Info.plist` に `NSRemindersFullAccessUsageDescription` キーを追加してください。権限のリクエストには `EKEventStore.requestFullAccessToReminders()` メソッドを使用します。iOS 16 以前では、`NSRemindersUsageDescription` キーも宣言する必要があります。これらのバージョンでは、`requestAccess(to:)` メソッドと `.reminder` エンティティタイプを使って権限をリクエストしてください。iOS 17 以降では、`NSRemindersFullAccessUsageDescription` キーが存在しない場合、iOS は `NSRemindersUsageDescription` キーをフォールバックとして使用します。
+
+リマインダーの認可ステータスに対応する結果を渡してください：
+
+| iOS が報告する内容 | 渡す結果 |
+|:-----------------|:-----------------|
+| `.fullAccess`、または iOS 16 以前の `.authorized` | Granted、`granted` |
+| `.notDetermined` で、ユーザーが拒否した場合 | Not granted、`denied` |
+| リクエスト前の `.denied` | Not granted、`permanently_denied` |
+| `.restricted` | Not granted、`restricted` |
+| リクエストがエラーをスローした場合 | Not granted、引数なし |
+
+- **制限事項**: iOS ではリマインダーへの書き込み専用アクセスはサポートされていません。
+
+### ヘルスデータ \{#health\}
+
+- **ユーザーに表示されるもの**: アプリがリクエストするデータタイプに関するHealthアクセスシート。
+- **設定方法**:
+  - HealthKitケーパビリティを追加する。
+  - ヘルスデータを読み取るには、`NSHealthShareUsageDescription`キーを`Info.plist`に追加する。ヘルスデータを書き込むには、`NSHealthUpdateUsageDescription`キーを追加する。これらのキーがない場合、アクセスのリクエスト時にアプリがクラッシュする。
+  - `HKHealthStore.requestAuthorization(toShare:read:)`メソッドで権限をリクエストする。事前に`HKHealthStore.isHealthDataAvailable()`メソッドを呼び出すこと。フローはデータタイプを送信しないため、アプリのコードが独自のデータタイプを渡す。リクエスト前に、`getRequestStatusForAuthorization(toShare:read:)`メソッドでiOSがシートを表示するかどうかを確認できる。
+  - HealthKitケーパビリティを追加すると、Xcodeは`UIRequiredDeviceCapabilities`キーに`healthkit`エントリを追加する。このエントリにより、HealthKitのないデバイスへのインストールがブロックされる。アプリがヘルスデータなしで動作する場合は、このエントリを削除すること。
+
+Pass the result that matches the health data access:
+
+| iOS が報告する内容 | 渡す結果 |
+|:-----------------|:-----------------|
+| `isHealthDataAvailable()` が `false` を返す | Not granted, `unsupported` |
+| リクエストが `errorHealthDataRestricted` で失敗する | Not granted, `restricted` |
+| リクエストが完了し、アプリが読み取りアクセスのみを要求した | Not granted, 引数なし |
+| 要求したすべての書き込みタイプが `.sharingAuthorized` である | Granted, `granted` |
+| 要求した書き込みタイプの一部が `.sharingAuthorized` である | Granted, `limited` |
+| シート表示後、要求した書き込みタイプのいずれも認可されていない | Not granted, `denied` |
+| 要求した書き込みタイプのいずれも認可されておらず、リクエスト前に `getRequestStatusForAuthorization` が `.unnecessary` を返した（iOS がシートを表示しなかった） | Not granted, `permanently_denied` |
+| リクエストが別のエラーをスローする | Not granted, 引数なし |
+
+- **制限事項**:
+  - iOSは、ユーザーがヘルスデータの読み取りアクセスを許可したかどうかをアプリに通知しません。ユーザーが読み取りを拒否した場合、クエリはデータを返しません。読み取りアクセスのみをリクエストする場合、アプリは`.denied(nil)`を返し、フローは**After response**アクションを実行します。フローの次のステップはそこに配置してください。書き込みタイプのリクエストのみが、ユーザーの選択を報告します。
+  - iOSは、アプリがデータタイプを初めてリクエストした場合にシートを再表示します。ユーザーが許可または拒否したタイプについては、再度確認しません。
+
+### モーション＆フィットネス \{#motion\}
+
+- **ユーザーに表示されるもの**: アプリがモーションアクティビティデータに初めてアクセスする際、目的文字列を含むアラートが表示されます。
+- **設定方法**: `Info.plist` に `NSMotionUsageDescription` キーを追加してください。このキーがない場合、アプリはモーションデータにアクセスしようとするとクラッシュします。iOS にはリクエスト用のメソッドがありません。モーションアクティビティデータへの最初のアクセス時にアラートが表示され、ユーザーの選択はそのアクセスのハンドラーに通知されます。まず `CMMotionActivityManager.isActivityAvailable()` メソッドを呼び出してください。認証ステータスは `CMMotionActivityManager.authorizationStatus()` メソッドで確認できます。
+
+Pass the result that matches the motion authorization status:
+
+| iOS のレポート内容 | 渡す結果 |
+|:-----------------|:-----------------|
+| `isActivityAvailable()` が `false` を返す：デバイスにモーションデータがない | 未付与、`unsupported` |
+| `.notDetermined`、その後ユーザーが許可 | 付与済み、`granted` |
+| `.notDetermined`、その後ユーザーが拒否 | 未付与、`denied` |
+| タイムアウト終了時もまだ `.notDetermined` | 未付与、引数なし |
+| リクエスト前から `.denied` | 未付与、`permanently_denied` |
+| `.restricted` | 未付与、`restricted` |
+| `.authorized` | 付与済み、`granted` |
+
+- **結果の渡し方**: モーションデータアクセスのクエリハンドラーをタイムアウト付きで待機します。その後、`authorizationStatus()` メソッドで認証ステータスを読み取り、それに対応する結果を渡します。
+
+## デバイスとホーム \{#device-and-home\}
+
+### Bluetooth \{#bluetooth\}
+
+- **ユーザーに表示されるもの**: アプリが初めて Bluetooth マネージャーを作成する際に、目的文字列が含まれたアラートが表示されます。
+- **セットアップ**: `Info.plist` に `NSBluetoothAlwaysUsageDescription` キーを追加します。このキーがない場合、アプリが Core Bluetooth を使用するとクラッシュします。iOS にはリクエストメソッドはなく、アプリが `CBCentralManager` オブジェクトを作成するタイミングで iOS がアラートを表示し、その後 `centralManagerDidUpdateState(_:)` デリゲートメソッドを呼び出します。まず `CBManager.authorization` プロパティを確認してください。`CBCentralManagerOptionShowPowerAlertKey` オプションを `false` に設定してマネージャーを作成することで、iOS が Bluetooth をオンにするよう追加でユーザーに確認しないようになります。
+
+Bluetoothの認証ステータスに一致する結果を渡してください：
+
+| iOSが報告する内容 | 渡す結果 |
+|:-----------------|:-----------------|
+| `.notDetermined`、その後ユーザーが許可 | Granted、`granted` |
+| `.notDetermined`、その後ユーザーが拒否 | Not granted、`denied` |
+| タイムアウト終了時もまだ `.notDetermined` | Not granted、引数なし |
+| リクエスト前に `.denied` | Not granted、`permanently_denied` |
+| `.restricted` | Not granted、`restricted` |
+| `.allowedAlways` | Granted、`granted` |
+
+- **結果の渡し方**:
+  - タイムアウトを設けて `centralManagerDidUpdateState(_:)` デリゲートメソッドを待ちます。その後、`CBManager.authorization` プロパティに対応する結果を渡してください。
+  - Bluetooth アダプターがオフになっている場合は、拒否とは見なしません。アダプターの状態ではなく、権限に対応する結果を渡してください。
+
+### ローカルネットワーク \{#local_network\}
+
+- **ユーザーに表示されるもの**: アプリが初めてローカルネットワークにアクセスする際、目的の文字列を含むアラートが表示されます。
+- **セットアップ**: `Info.plist` に `NSLocalNetworkUsageDescription` キーを追加します。アプリが参照または公開する Bonjour サービスタイプごとに、`NSBonjourServices` キーに `_myservice._tcp` のようなエントリを追加します。マルチキャストおよびブロードキャストには、Apple の承認が必要な `com.apple.developer.networking.multicast` エンタイトルメントも必要です。iOS にはリクエストメソッドも認可ステータス API も存在しません。Bonjour ブラウズやネットワーク上のデバイスへの接続など、ローカルネットワーク操作を行うとアラートが表示されます。
+
+ローカルネットワーク操作の結果に合わせた値を渡してください：
+
+| iOS が報告する内容 | 渡す値 |
+|:-----------------|:-----------------|
+| Bonjour ブラウズや発信 TCP 接続など、ローカルネットワークアクセスが必要な送信操作が成功した | 許可済み、`granted` |
+| 操作が失敗するか、アプリのタイムアウト前に結果が得られなかった | 未許可、引数なし |
+| アプリにローカルネットワーク機能がない | 未許可、`unsupported` |
+
+- **結果の受け取り方**: タイムアウトは20秒など短く設定してください。60秒以上待たないでください。60秒以内に結果が得られない場合、フローは `flow_permission_unanswered` イベントを報告します。
+- **制限事項**:
+  - ユーザーが拒否した場合、アプリは何も通知されません。フローはアプリのタイムアウトが切れるまで画面に表示され続け、その後 **After response** アクションが実行されます（`outcome` プロパティは `no_status`）。このパーミッションでは、フローが **When denied** アクションを実行することはありません。
+  - iOS はローカルネットワークの認証ステータスを報告しません。iOS はユーザーが選択する前にアラートを表示する操作を拒否することがあるため、操作の失敗は必ずしも拒否を意味しません。フローの次のステップは **After response** に設定してください。
+  - バックグラウンドでは、iOS はアラートなしでローカルネットワーク操作を拒否し、その結果を保存しません。アラートはフォアグラウンドでの次の操作時に表示されます。
+  - iOS シミュレーターはローカルネットワークのプライバシーを適用しません。実機でテストしてください。
+
+### HomeKit \{#homekit\}
+
+- **ユーザーに表示されるもの**: アプリが初めて HomeKit を使用する際に、目的文字列を含むアラートが表示されます。
+- **設定方法**: HomeKit ケーパビリティを追加し、`NSHomeKitUsageDescription` キーを `Info.plist` に追加します。このキーがないと、アプリが初めて HomeKit を使用したときにクラッシュします。iOS にはリクエスト用のメソッドはなく、アプリが `HMHomeManager` オブジェクトを作成すると iOS がアラートを表示します。iOS は認証ステータスを `homeManager(_:didUpdate:)` デリゲートメソッドに通知し、`HMHomeManager.authorizationStatus` プロパティからも取得できます。`HMHomeManager` オブジェクトはアプリのライフタイム中に1つだけ保持してください。
+
+HomeKit の認証ステータスはフラグのセットです。フラグに合致する結果を渡してください：
+
+| iOS が返す値 | 渡す結果 |
+|:-----------------|:-----------------|
+| `.authorized` がセットされている | Granted、`granted` |
+| `.determined` のみ（`.authorized` なし）、アラート後 | Not granted、`denied` |
+| `.determined` のみ（`.authorized` なし）、リクエスト前 | Not granted、`permanently_denied` |
+| タイムアウト終了時に `.determined` がセットされていない | Not granted、引数なし |
+
+- **結果の渡し方**: 以前の起動で拒否された場合、iOS はデリゲートメソッドを呼び出しません。新しい `HMHomeManager` オブジェクトは、すでに決定済みの認証ステータスを持っています。マネージャーを作成した直後に `authorizationStatus` プロパティを読み取り、ユーザーの選択を待つ間もタイムアウトを設けて再度読み取ってください。Apple は `.restricted` フラグを「アプリがホームデータにアクセスできない」と定義しており、デバイスポリシーを意味するものではないため、このフラグに対して `restricted` を渡さないでください。
+
+### フォーカスステータス \{#focus_status\}
+
+- **ユーザーに表示されるもの**: 目的を説明する文字列とともに、フォーカスステータスの共有を求めるアラート。
+- **設定方法**: アプリが `INFocusStatusCenter` クラスを使用する前に、`NSFocusStatusUsageDescription` キーを `Info.plist` に追加してください。`INFocusStatusCenter.default.requestAuthorization()` メソッドで権限をリクエストします。ユーザーが権限を許可した後にフォーカスステータスを読み取るには、通知の認証と Communication Notifications ケイパビリティも必要です。
+
+フォーカスステータスの認証状態に対応する結果を渡してください：
+
+| iOSのレポート | 渡す結果 |
+|:-----------------|:-----------------|
+| `.notDetermined`、その後ユーザーが許可 | Granted, `granted` |
+| `.notDetermined`、その後ユーザーが拒否 | Not granted, `denied` |
+| リクエスト後も`.notDetermined`：ユーザーが選択しなかった場合 | Not granted, 引数なし |
+| リクエスト前に`.denied` | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+| `.authorized` | Granted, `granted` |
+
+### Siri \{#siri\}
+
+- **ユーザーに表示されるもの**: アプリでSiriを使用する目的を説明する文字列を含むアラートが表示されます。
+- **セットアップ**: Siriケイパビリティを追加し、`Info.plist`に`NSSiriUsageDescription`キーを追加します。`INPreferences.requestSiriAuthorization(_:)`メソッドで権限をリクエストします。このメソッドに渡すクロージャを`@Sendable`としてマークしてください。Swift 6言語モードでは、`@MainActor`クラス内でマークされていないクロージャはメインアクターの分離を継承します。iOSがメインキュー以外のキューでクロージャを呼び出した場合、アプリがクラッシュします。Appleは認可を成功させるためにSiriケイパビリティを必須としています。ケイパビリティのないアプリでは、`siriAuthorizationStatus()`メソッドの呼び出しを含め、`INPreferences`クラスへのすべての呼び出しが例外を発生させ、アプリがクラッシュします。その場合は、`INPreferences`クラスを呼び出さずに`.denied("unsupported")`を返してください。
+
+Siri の認証ステータスに一致する結果を渡してください：
+
+| iOS が報告する内容 | 渡す結果 |
+|:-----------------|:-----------------|
+| `.notDetermined`、その後ユーザーが許可 | Granted、`granted` |
+| `.notDetermined`、その後ユーザーが拒否 | Not granted、`denied` |
+| リクエスト前の `.denied` | Not granted、`permanently_denied` |
+| `.restricted` | Not granted、`restricted` |
+| `.authorized` | Granted、`granted` |
+
+- **制限事項**:
+  - Shortcuts アプリのアクションのみをサポートするアプリは、この権限を必要としません。
+  - Siri または Maps は、ユーザーがアプリのインテントを初めて使用する際に、アプリの代わりにこの権限をユーザーに求めることができます。ユーザーはフローがリクエストを送信する前に決定できます。

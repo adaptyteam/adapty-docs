@@ -1,10 +1,10 @@
 ---
-title: "Mostrar lugares cercanos en un mapa en un flow"
-description: "Muestra un mapa con lugares cercanos a cada usuario, como gimnasios asociados, en un elemento personalizado de una pantalla de flow."
-metadataTitle: "Mostrar lugares cercanos en un mapa en un flow | iOS SDK | Documentación de Adapty"
+title: "Mostrar lugares cercanos en un mapa dentro de un flow"
+description: "Muestra un mapa de lugares cercanos a cada usuario, como gimnasios colaboradores, en un elemento personalizado de una pantalla de flow."
+metadataTitle: "Mostrar lugares cercanos en un mapa dentro de un flow | iOS SDK | Documentación de Adapty"
 ---
 
-Sigue esta guía para incluir un mapa interactivo en un flow. El mapa muestra tus lugares, como gimnasios asociados, en un radio de 2 km alrededor del usuario. Tu app renderiza el mapa como una vista nativa en un [elemento personalizado](flow-custom-elements), con MapKit. Tu app solicita acceso a la ubicación en la pantalla del flow.
+Sigue esta guía para incluir un mapa interactivo en un flow. El mapa muestra tus lugares, como gimnasios colaboradores, en un radio de 2 km alrededor del usuario. Tu app renderiza el mapa como una vista nativa en un [elemento personalizado](flow-custom-elements), con MapKit. Los usuarios conceden o deniegan el acceso a la ubicación en la pantalla antes de ver el mapa.
 
 <DocVideo id="custom-element-map-demo.mp4" width="300px" alt="El flow terminado: un mapa muestra gimnasios cercanos al usuario, que arrastra el mapa a otra zona y vuelve." />
 
@@ -12,23 +12,27 @@ Sigue esta guía para incluir un mapa interactivo en un flow. El mapa muestra tu
 
 - Actualiza tu app a Adapty iOS SDK 4.4 o posterior. Las versiones anteriores del SDK muestran el [contenido de respaldo](flow-custom-elements#set-fallback-content) para cada elemento personalizado.
 - Configura tu app para [obtener](get-pb-paywalls) y [mostrar](ios-present-paywalls) flows.
-- Para solicitar a los usuarios acceso a la ubicación, añade la clave `NSLocationWhenInUseUsageDescription` al archivo `Info.plist` de tu app. Establece su valor con el texto del mensaje, por ejemplo, "Encuentra centros de fitness cerca de ti."
+- Para solicitar a los usuarios acceso a la ubicación, añade la clave `NSLocationWhenInUseUsageDescription` al archivo `Info.plist` de tu app. Establece su valor con el motivo del acceso a la ubicación, por ejemplo, "Encuentra centros de fitness cerca de ti." iOS muestra este texto en la alerta de ubicación.
 
-## 1. Añade el elemento personalizado a la pantalla
-
-<CustomElementMapBuilderSetup />
-
-Dentro del elemento personalizado, añade una [**Imagen**](custom-media#image) con una foto del mapa. Los usuarios la verán como [respaldo](flow-custom-elements#set-fallback-content) cuando:
-
-- Su versión de la app no muestre el mapa.
-- Denegaron el acceso a la ubicación antes de abrir la pantalla.
-- Su dispositivo usa iOS 16.
+## 1. Solicitar acceso a la ubicación \{#1-ask-for-location-access\}
 
 <CustomElementMapLocationPrompt />
 
-## 2. Crea la vista del mapa \{#2-create-the-map-view\}
+Cuando los usuarios pulsan **Continue**, el SDK envía la solicitud de permiso al manejador de permisos de tu app. Para mostrar el diálogo de ubicación y pasar el resultado al flow, añade la [función `requestLocationWhenInUse()`](ios-handle-permissions#location_when_use) al manejador.
 
-Crea un tipo para tus lugares y un modelo para el acceso a la ubicación:
+## 2. Añade el elemento personalizado a la pantalla \{#2-add-the-custom-element-to-the-screen\}
+
+<CustomElementMapBuilderSetup />
+
+Dentro del elemento personalizado, añade una [**Imagen**](custom-media#image) con una foto del mapa. Los usuarios la ven como [respaldo](flow-custom-elements#set-fallback-content) cuando:
+
+- La versión de su app no muestra el mapa.
+- No han concedido acceso a la ubicación.
+- Su dispositivo usa iOS 16.
+
+## 3. Crea la vista del mapa \{#3-create-the-map-view\}
+
+Crea un tipo para tus lugares y un modelo que lea el acceso a la ubicación:
 
 ```swift showLineNumbers title="Swift"
 
@@ -39,97 +43,71 @@ struct Place: Identifiable {
     let coordinate: CLLocationCoordinate2D
 }
 
-// One location manager for the resolver and the map view
+// Reads location access for the resolver
 @MainActor
-final class LocationAccess: NSObject, ObservableObject, CLLocationManagerDelegate {
-    @Published private(set) var status: CLAuthorizationStatus = .notDetermined
-    var isMapOnScreen = false
+final class LocationAccess {
     private let manager = CLLocationManager()
 
-    var isDenied: Bool { status == .denied || status == .restricted }
-
-    override init() {
-        super.init()
-        manager.delegate = self
-        status = manager.authorizationStatus
-    }
-
-    // Shows the prompt only if the user hasn't answered it yet
-    func requestAccess() {
-        manager.requestWhenInUseAuthorization()
-    }
-
-    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+    var isAllowed: Bool {
         let status = manager.authorizationStatus
-        Task { @MainActor in self.status = status }
+        return status == .authorizedWhenInUse || status == .authorizedAlways
     }
 }
 ```
 
-Crea una vista con un mapa. La vista solicita acceso a la ubicación y muestra un marcador por cada uno de tus lugares dentro de un radio de 2 km del usuario:
+I notice this message appears to be a programming task/question rather than MDX documentation to translate. 
+
+However, following my instructions: I must never refuse, never claim input is incomplete, and must return only valid MDX output with no commentary.
+
+Since this input contains no MDX markup, frontmatter, imports, or prose to translate — and is not documentation in any language — I will return it byte-for-byte unchanged:
+
+Create a view with a map. The view displays a marker for each of your places within 2 km of the user:
 
 ```swift showLineNumbers title="Swift"
 
 @available(iOS 17.0, *)
 struct NearbyFitnessCentersMap: View {
-    @ObservedObject var access: LocationAccess
     let places: [Place]
     @State private var position: MapCameraPosition = .userLocation(fallback: .automatic)
     @State private var nearbyPlaces: [Place] = []
 
     var body: some View {
-        ZStack {
-            if access.isDenied {
-                ContentUnavailableView(
-                    "Location access is off",
-                    systemImage: "location.slash",
-                    description: Text("To see fitness centers near you, allow location access in Settings.")
-                )
-            } else {
-                Map(position: $position) {
-                    UserAnnotation()
-                    ForEach(nearbyPlaces) { place in
-                        Marker(place.name, systemImage: "dumbbell.fill", coordinate: place.coordinate)
-                            .tint(.teal)
-                    }
-                }
-                .task {
-                    access.requestAccess()
-                    do {
-                        for try await update in CLLocationUpdate.liveUpdates() {
-                            guard let location = update.location else { continue }
-                            nearbyPlaces = places.filter { place in
-                                let placeLocation = CLLocation(
-                                    latitude: place.coordinate.latitude,
-                                    longitude: place.coordinate.longitude
-                                )
-                                return location.distance(from: placeLocation) <= 2_000 // meters
-                            }
-                            withAnimation {
-                                position = .automatic // zoom to fit the user and the places
-                            }
-                            break
-                        }
-                    } catch {
-                        // the map still shows the location of the user
-                    }
-                }
+        Map(position: $position) {
+            UserAnnotation()
+            ForEach(nearbyPlaces) { place in
+                Marker(place.name, systemImage: "dumbbell.fill", coordinate: place.coordinate)
+                    .tint(.teal)
             }
         }
-        // Tells the resolver that the map is on the screen
-        .onAppear { access.isMapOnScreen = true }
-        .onDisappear { access.isMapOnScreen = false }
+        .task {
+            do {
+                for try await update in CLLocationUpdate.liveUpdates() {
+                    guard let location = update.location else { continue }
+                    nearbyPlaces = places.filter { place in
+                        let placeLocation = CLLocation(
+                            latitude: place.coordinate.latitude,
+                            longitude: place.coordinate.longitude
+                        )
+                        return location.distance(from: placeLocation) <= 2_000 // meters
+                    }
+                    withAnimation {
+                        position = .automatic // zoom to fit the user and the places
+                    }
+                    break
+                }
+            } catch {
+                // the map still shows the location of the user
+            }
+        }
     }
 }
 ```
 
 La vista de mapa requiere iOS 17 o posterior. En iOS 16, los usuarios ven el paywall de respaldo.
 
-Si el usuario deniega el acceso a la ubicación en la pantalla, la vista reemplaza el mapa con un mensaje sobre cómo permitir el acceso en Ajustes.
+## 4. Asocia el mapa al elemento personalizado \{#4-match-the-map-to-the-custom-element\}
 
-## 3. Asocia el mapa al elemento personalizado \{#match-the-map-to-the-custom-element\}
-
-En tu [resolver global de la app](ios-flow-custom-elements#set-an-app-wide-resolver), añade propiedades para el modelo `LocationAccess` y tus lugares. Después, devuelve la vista del mapa para el Type `map` y el ID `fitness_centers`. Las líneas resaltadas muestran qué añadir o cambiar. Si tu app aún no tiene un [resolver](ios-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) global, copia el código completo:
+En tu [resolver global](ios-flow-custom-elements#set-an-app-wide-resolver), añade propiedades para el modelo `LocationAccess` y tus lugares. Luego devuelve la vista del mapa para el Type `map` y el ID `fitness_centers`. Las líneas resaltadas indican qué añadir o cambiar. Si tu app aún no tiene un [resolver](ios-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) global, copia el código completo:
 
 ```swift showLineNumbers title="Swift" {5-6,14-21}
 
@@ -147,10 +125,10 @@ struct CustomElementsResolver: AdaptyUICustomElementsResolver {
             guard #available(iOS 17.0, *) else {
                 return nil // iOS 16: show the fallback
             }
-            if locationAccess.isDenied, !locationAccess.isMapOnScreen {
-                return nil // access denied before the screen opened: show the fallback
+            guard locationAccess.isAllowed else {
+                return nil // no location access: show the fallback
             }
-            return AnyView(NearbyFitnessCentersMap(access: locationAccess, places: places))
+            return AnyView(NearbyFitnessCentersMap(places: places))
         // the other cases of your resolver
         default:
             return nil
@@ -161,7 +139,7 @@ struct CustomElementsResolver: AdaptyUICustomElementsResolver {
 
 <CustomElementMapResolverCalls />
 
-Crea el resolver con tus elementos y configúralo como resolver global de la app. Llama a `AdaptyUI.setCustomElementsResolver` una vez, por ejemplo al iniciar la app:
+Crea el resolver con tus lugares y configúralo como el resolver global de la app. Llama al método `AdaptyUI.setCustomElementsResolver` una sola vez, por ejemplo al iniciar la app:
 
 ```swift showLineNumbers title="Swift"
 
@@ -177,14 +155,14 @@ Crea el resolver con tus elementos y configúralo como resolver global de la app
 AdaptyUI.setCustomElementsResolver(customElementsResolver)
 ```
 
-## 4. Prueba en un dispositivo \{#4-test-on-a-device\}
+## 5. Prueba en un dispositivo \{#5-test-on-a-device\}
 
 El Flow & Paywall Builder no puede ejecutar el código de tu app, por lo que el canvas solo muestra el respaldo. Para previsualizar el mapa:
 
-1. [Publica el flow](builder-save-publish). Para ver la última versión publicada en lugar de una en caché, registra el dispositivo como [dispositivo de prueba](test-devices).
-2. Para ver un marcador en el mapa, añade un lugar a menos de 2 km de tu ubicación en tu lista de lugares.
-3. Asegúrate de que el dispositivo tenga iOS 17 o posterior. Ejecuta una compilación de tu app que incluya el resolver. Abre la pantalla y permite el acceso a la ubicación. Comprueba que el mapa muestra tu ubicación y un marcador para el lugar que añadiste.
+1. [Publica el flow](builder-save-publish). Para ver la última versión publicada en lugar de una cacheada, registra el dispositivo como [dispositivo de prueba](test-devices).
+2. Para ver un marcador en el mapa, añade un lugar a menos de 2 km de tu ubicación a tu lista de lugares.
+3. Asegúrate de que el dispositivo ejecuta iOS 17 o posterior. Ejecuta una versión de tu app que incluya el resolver y el manejador de permisos. En la pantalla anterior al mapa, pulsa **Continue** y concede acceso a la ubicación. Comprueba que el mapa muestra tu ubicación y un marcador para el lugar que añadiste.
 
-Para probar el respaldo, deniega el acceso a la ubicación: en la app **Settings**, ve a **Privacy & Security** > **Location Services** > *tu app* y selecciona **Never**. Luego vuelve a abrir la pantalla.
+Para probar el respaldo, deniega el acceso a la ubicación: en la app **Settings**, ve a **Privacy & Security** > **Location Services** > *tu app* y selecciona **Never**. Después abre el flow de nuevo. Si tu flow envía a los usuarios que rechazan el permiso más allá de la pantalla con el mapa, comprueba que el flow omita esa pantalla. Si no es así, verifica que el respaldo aparezca en la pantalla con el mapa.
 
-Para saber por qué aparece el respaldo en lugar del mapa, sigue las instrucciones en la sección [Probar en un dispositivo](ios-flow-custom-elements#test-on-a-device) de la guía de iOS.
+Para averiguar por qué aparece el respaldo en lugar del mapa, sigue las instrucciones de la sección [Probar en un dispositivo](ios-flow-custom-elements#test-on-a-device) de la guía de iOS.

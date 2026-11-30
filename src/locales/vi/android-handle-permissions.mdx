@@ -1,100 +1,289 @@
 ---
-title: "Xử lý yêu cầu quyền trong flow - Android"
-description: "Yêu cầu người dùng cấp quyền thông báo đẩy từ một flow trong ứng dụng Android với onShowRequestPermission, và trả về câu trả lời của họ cho flow."
+title: "Xử lý yêu cầu quyền trong flows - Android"
+description: "Yêu cầu người dùng cấp quyền hệ thống, chẳng hạn như thông báo đẩy hoặc quyền truy cập camera, từ một flow trong ứng dụng Android của bạn bằng phương thức onShowRequestPermission, và truyền kết quả trở lại flow."
 metadataTitle: "Xử lý Quyền trong Flow - Android | Tài liệu Adapty"
 ---
 
-Một [flow](adapty-flow-builder) có thể yêu cầu người dùng cấp quyền gửi thông báo đẩy thông qua hành động **Request permission**, ví dụ trên màn hình onboarding giải thích mục đích của thông báo. Adapty SDK không tự hiển thị hộp thoại cấp quyền hệ thống. Thay vào đó, SDK chuyển yêu cầu đến phương thức `onShowRequestPermission` trong flow event listener của bạn. Ứng dụng của bạn hiển thị hộp thoại và trả về câu trả lời của người dùng, sau đó flow tiếp tục.
+Một [flow](adapty-flow-builder) có thể yêu cầu người dùng cấp quyền hệ thống thông qua hành động **Request permission**. Trước khi ứng dụng có thể sử dụng thông báo, camera, vị trí hoặc các tính năng được bảo vệ khác, hệ điều hành sẽ hỏi người dùng về quyền hệ thống đó. Ví dụ: màn hình onboarding có thể giải thích mục đích của thông báo đẩy rồi yêu cầu quyền, hoặc một flow có thể yêu cầu quyền truy cập camera trước khi sử dụng tính năng quét tài liệu. Adapty SDK chuyển yêu cầu quyền đến phương thức `onShowRequestPermission` trong trình lắng nghe sự kiện flow của bạn. Ứng dụng hiển thị hộp thoại quyền hệ thống và truyền kết quả trở lại flow để flow tiếp tục hoạt động.
 
 ## Trước khi bắt đầu \{#before-you-start\}
 
 Bạn cần:
 
-- **Adapty Android SDK 4.0.0 trở lên**: Các phiên bản cũ hơn không có `onShowRequestPermission`.
-- **Một flow có action Request permission**: Trong Flow & Paywall Builder, thêm action **Request permission** vào trigger **On Tap** hoặc **On Screen Appear** của một phần tử. Trong mục **After response**, thêm các action sẽ chạy sau khi người dùng trả lời, chẳng hạn như **Navigate Next**. Để xem cài đặt action, xem [Request permission](onboarding-actions#request-permission).
-- **Quyền `POST_NOTIFICATIONS` trong Android manifest và `targetSdk` 33 trở lên**: Android 13 trở lên chỉ hiển thị hộp thoại xin quyền thông báo với các ứng dụng khai báo quyền này và nhắm mục tiêu Android 13 trở lên:
+- **Adapty Android SDK 4.0.0 trở lên**: Các phiên bản cũ hơn không có phương thức `onShowRequestPermission`.
+- **Một phần tử `<uses-permission>` trong Android Manifest của bạn cho mỗi quyền mà listener yêu cầu**: Xem [Khai báo quyền](#declare-the-permissions).
+- **Đối với thông báo đẩy, thuộc tính `targetSdk` được đặt thành 33 hoặc cao hơn**: Chỉ các ứng dụng nhắm mục tiêu Android 13 trở lên mới có thể chọn thời điểm hộp thoại cấp quyền thông báo xuất hiện.
 
-  ```xml title="AndroidManifest.xml"
-  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-  ```
+:::note
+**Nếu ứng dụng của bạn đã yêu cầu quyền push notification cho các flow**: Override phương thức `onShowRequestPermission` của bạn không cần thay đổi code nào cho các yêu cầu push notification. Để flow thực thi các hành động **When denied**, hãy truyền `"denied"`, `"restricted"`, hoặc `"permanently_denied"` làm tham số thứ hai của `callback`. Ví dụ: `callback(false, "denied")`. Nếu không có tham số này, flow sẽ thực thi các hành động **After response**. Để yêu cầu các quyền khác, hãy thêm các trường hợp tương ứng vào override.
+:::
+
+## Thêm yêu cầu vào một flow \{#add-the-request-to-a-flow\}
+
+:::link
+Bài viết chính: [Yêu cầu quyền trong một flow](flow-permissions)
+:::
+
+Trong Flow & Paywall Builder, thêm hành động **Request permission** vào trigger **On Tap** hoặc **On Screen Appear** của một phần tử. Trong hành động, chọn quyền từ danh sách **Permission**, và thêm các hành động cho từng kết quả.
 
 ## Flow yêu cầu quyền như thế nào \{#how-the-flow-requests-a-permission\}
 
 1. Flow đến hành động **Request permission**: người dùng nhấn vào phần tử, hoặc màn hình xuất hiện.
-2. Adapty SDK gọi `onShowRequestPermission` trên event listener của flow view, với `permission` được đặt là `"push"`.
-3. Ứng dụng của bạn yêu cầu quyền từ Android và gọi `callback` với câu trả lời.
-4. Flow chạy các hành động **After response**. Các hành động này giống nhau cho cả hai câu trả lời.
+2. Adapty SDK gọi phương thức `onShowRequestPermission` mà bạn đã override trong event listener của flow view. Tham số `permission` chứa quyền được chọn trong hành động, chẳng hạn như `push` hoặc `camera`.
+3. Ứng dụng của bạn yêu cầu quyền từ Android và gọi tham số `callback` với kết quả trả về.
 
-Flow sẽ dừng trên màn hình cho đến khi ứng dụng của bạn gọi `callback`. Nếu ứng dụng không bao giờ gọi nó, flow sẽ ở lại trên màn hình. Nếu Android không hiển thị hộp thoại, ứng dụng của bạn nhận được câu trả lời ngay lập tức và flow thực thi các hành động **After response** ngay lập tức. Nếu các hành động đó rời khỏi màn hình, người dùng sẽ chỉ thấy màn hình yêu cầu quyền trong một khoảnh khắc. Android không hiển thị hộp thoại trong những trường hợp sau:
+<FlowPermissionAnswers />
 
-- **Android 12 trở xuống**: Thông báo không cần quyền runtime, nên sẽ không có hộp thoại nào được hiển thị.
-- **Người dùng đã cho phép thông báo trước đó**: Quyền đã được cấp.
-- **Người dùng đã từ chối hộp thoại hai lần**: Android ngừng hiển thị hộp thoại cho ứng dụng và từ chối mọi yêu cầu mới.
+Flow sẽ dừng lại trên màn hình cho đến khi app của bạn gọi tham số `callback`. Nếu app không bao giờ gọi nó, flow sẽ ở lại trên màn hình đó. Nếu Android không hiển thị hộp thoại, app của bạn sẽ truyền trạng thái quyền hiện tại vào flow, và flow sẽ thực thi ngay các hành động tương ứng với kết quả đó. Nếu các hành động đó chuyển khỏi màn hình, người dùng sẽ chỉ thấy màn hình yêu cầu quyền trong một khoảnh khắc. Android không hiển thị hộp thoại trong các trường hợp sau:
 
-Với **On Screen Appear**, flow sẽ không gửi lại yêu cầu khi người dùng quay lại màn hình bằng hành động **Navigate back**. Với **On Tap**, mỗi lần nhấn sẽ gửi một yêu cầu mới, ngoại trừ các lần nhấn khi một yêu cầu đang chờ phản hồi.
+- **Thông báo trên Android 12 và cũ hơn**: Thông báo không cần quyền runtime, do đó không có hộp thoại nào được hiển thị.
+- **Người dùng đã cấp quyền trước đó**: Quyền đã được cấp.
+- **Người dùng đã từ chối quyền hai lần**: Trên Android 11 và các phiên bản mới hơn, Android ngừng hiển thị hộp thoại cho quyền đó và từ chối mọi yêu cầu mới. Trên Android 6 đến 10, Android chỉ ngừng hiển thị hộp thoại sau khi người dùng chọn "đừng hỏi lại".
 
-## Ghi đè onShowRequestPermission \{#override-onshowrequestpermission\}
+Flow gửi cho ứng dụng của bạn một yêu cầu quyền tại một thời điểm. [Trigger của action](onboarding-actions#request-permission) xác định tần suất flow gửi yêu cầu. Listener của bạn có thể nhận cùng một quyền nhiều lần, ví dụ mỗi lần nhấn: hãy trả về kết quả khớp với trạng thái quyền hiện tại.
+
+## Hiển thị hộp thoại cấp quyền hệ thống \{#show-the-system-permission-dialog\}
 
 :::warning
-**Listener mặc định không bao giờ hỏi người dùng.** `AdaptyFlowDefaultEventListener` trả lời mọi yêu cầu quyền bằng `false` và không hiển thị hộp thoại nào. Nếu listener của bạn kế thừa `AdaptyFlowDefaultEventListener` mà không ghi đè `onShowRequestPermission`, flow sẽ thực thi các hành động **After response** ngay lập tức.
+**Listener mặc định không bao giờ hỏi người dùng.** Lớp `AdaptyFlowDefaultEventListener` luôn trả về `false` cho mọi yêu cầu cấp quyền mà không cần tham số, và không hiển thị bất kỳ hộp thoại nào. Nếu listener của bạn kế thừa lớp `AdaptyFlowDefaultEventListener` và không ghi đè phương thức `onShowRequestPermission`, flow sẽ thực thi ngay các hành động **After response**.
 :::
 
-Để xử lý các yêu cầu quyền, hãy ghi đè `onShowRequestPermission` trong event listener của bạn. Trong ví dụ này, activity hiển thị flow đăng ký một launcher cho hộp thoại quyền:
+Để hiển thị các hộp thoại hệ thống mà một flow yêu cầu, hãy override phương thức `onShowRequestPermission` trong event listener của bạn. Chỉ request những permission mà app của bạn đã khai báo. Người tạo flow có thể thêm yêu cầu cho bất kỳ permission nào vào bất kỳ lúc nào, và các phiên bản app được phát hành trước thay đổi đó cũng sẽ nhận được yêu cầu đó. Đối với mọi permission khác, một nhánh `else` trong override của bạn gọi tham số `callback` với `false` và đối số `"unsupported"`, mà không hiển thị hộp thoại.
+
+Trong ví dụ này, flow xuất hiện trong một `Activity`, thành phần Android hiển thị một màn hình trong ứng dụng của bạn. `Activity` có một listener yêu cầu quyền thông báo đẩy và quyền truy cập camera. Một lớp helper nhỏ, `RuntimePermissionRequester`, đăng ký một launcher cho hộp thoại hệ thống, và các hàm quyền trong [Code cho từng quyền](#code-for-each-permission) dùng chung launcher đó:
 
 ```kotlin showLineNumbers title="Kotlin"
 
 class FlowActivity : ComponentActivity() {
 
-    // The flow waits for this callback while the system dialog is open.
-    private var pendingPermissionCallback: AdaptyFlowEventListener.PermissionCallback? = null
-
-    private val notificationPermissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            pendingPermissionCallback?.invoke(granted, null)
-            pendingPermissionCallback = null
-        }
+    // Create the requester with the activity: it registers its launcher before the activity starts.
+    private val requester = RuntimePermissionRequester(this)
 
     private val eventListener = object : AdaptyFlowDefaultEventListener() {
         override fun onShowRequestPermission(
             permission: String?,
             customArgs: Map<String, String>?,
-            callback: AdaptyFlowEventListener.PermissionCallback,
+            callback: PermissionCallback,
             context: Context,
         ) {
-            if (permission != "push") {
+            try {
+                when (permission) {
+                    "push" -> requestPush(requester, callback)
+                    "camera" -> requestCamera(requester, callback)
+                    // Add a case for each permission that your app requests.
+                    // A permission that this app version doesn't request: pass the result without a dialog.
+                    else -> callback(false, "unsupported")
+                }
+            } catch (e: Exception) {
                 callback(false, null)
-                return
             }
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                // Android 12 and earlier: return whether notifications are turned on for the app.
-                callback(NotificationManagerCompat.from(context).areNotificationsEnabled(), null)
-                return
-            }
-            pendingPermissionCallback = callback
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
     // Pass eventListener to the flow view.
 }
+
+/** Shows the system dialog for runtime permissions, and tells a refusal in the dialog from one without a dialog. */
+class RuntimePermissionRequester(val activity: ComponentActivity) {
+
+    // Android can't tell whether the app requested a permission before, so the app keeps a flag.
+    // Lazy: the activity has no context yet when it creates its properties.
+    private val requestedPermissions by lazy { activity.getSharedPreferences("flow_permissions", Context.MODE_PRIVATE) }
+    private var permissions = emptyArray<String>()
+    private var rationaleBefore = false
+    private var requestedBefore = false
+    private var onResult: ((String?) -> Unit)? = null
+
+    private val launcher =
+        activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            val onResult = onResult ?: return@registerForActivityResult
+            this.onResult = null
+            val rationaleAfter = permissions.any { ActivityCompat.shouldShowRequestPermissionRationale(activity, it) }
+            val refusal = when {
+                // The user declined the dialog.
+                rationaleBefore || rationaleAfter -> "denied"
+                // No rationale before a repeated request: Android showed no dialog.
+                requestedBefore -> "permanently_denied"
+                // The user closed the dialog without making a choice: the flow runs After response.
+                else -> null
+            }
+            onResult(refusal)
+        }
+
+    fun isGranted(permission: String) =
+        ContextCompat.checkSelfPermission(activity, permission) == PackageManager.PERMISSION_GRANTED
+
+    /** Shows the dialog, then calls [onResult] with the argument to pass if the user granted nothing. */
+    fun request(permissions: Array<String>, onResult: (refusal: String?) -> Unit) {
+        this.permissions = permissions
+        rationaleBefore = permissions.any { ActivityCompat.shouldShowRequestPermissionRationale(activity, it) }
+        requestedBefore = permissions.any { requestedPermissions.getBoolean(it, false) }
+        requestedPermissions.edit { permissions.forEach { putBoolean(it, true) } }
+        // A request from another flow that still waits gets a result without an argument.
+        this.onResult?.invoke(null)
+        this.onResult = onResult
+        launcher.launch(permissions)
+    }
+
+    /** Requests permissions that the user grants together, and passes the result to the flow. */
+    fun requestAll(permissions: Array<String>, callback: PermissionCallback) {
+        if (permissions.all(::isGranted)) return callback(true, "granted")
+        request(permissions) { refusal ->
+            if (permissions.all(::isGranted)) callback(true, "granted") else callback(false, refusal)
+        }
+    }
+}
 ```
 
-`onShowRequestPermission` nhận:
+Listener gọi các hàm `requestPush()` và `requestCamera()`: sao chép chúng từ [Mã cho từng quyền](#code-for-each-permission). Để yêu cầu một quyền khác, thêm case của nó vào biểu thức `when` và viết hàm mà case đó gọi.
 
-- **`permission`**: Quyền mà flow yêu cầu. Hành động **Request permission** gửi `"push"`.
-- **`customArgs`**: Các đối số tùy chỉnh của yêu cầu. Hành động **Request permission** không gửi gì, nên giá trị là `null`.
-- **`callback`**: Callback trả về kết quả cho flow. Đối số đầu tiên `granted` là `true` nếu người dùng cho phép quyền đó, và `false` nếu không. Đối số thứ hai `detailResult` là một chuỗi tùy chọn chứa thông tin chi tiết về kết quả. Truyền `null` nếu bạn không có gì.
+### Đọc yêu cầu \{#read-the-request\}
 
-Gọi `callback` một lần cho mỗi request. Trả về `false` cho những quyền mà ứng dụng không yêu cầu. Adapty SDK không bắt exception từ `onShowRequestPermission`, vì vậy hãy bắt chúng trong override của bạn và gọi `callback(false, null)`.
+Phương thức `onShowRequestPermission` nhận các tham số:
 
-Trong Jetpack Compose, đăng ký launcher bằng `rememberLauncherForActivityResult` thay vì `registerForActivityResult`. Nếu activity có thể bị tạo lại trong khi dialog đang mở, chẳng hạn như khi xoay màn hình, hãy giữ pending callback trong một `ViewModel` để activity mới có thể gọi nó.
+- **`permission`**: Quyền được chọn trong action, dưới dạng chuỗi từ cột **Value** trong [Khai báo các quyền](#declare-the-permissions).
+- **`customArgs`**: Các đối số tùy chỉnh của yêu cầu. Action **Request permission** không gửi giá trị nào, nên giá trị là `null`.
+- **`callback`**: Callback truyền kết quả về flow. Các tham số của nó là `granted` và `detailResult`.
+- **`context`**: Ngữ cảnh UI của flow view.
 
-Quyền được cấp cho phép ứng dụng của bạn hiển thị thông báo. Để nhận push notification, hãy đăng ký thiết bị với nhà cung cấp push của bạn, chẳng hạn như Firebase Cloud Messaging, giống như cách ứng dụng của bạn thực hiện ngoài flow.
+### Truyền kết quả vào flow \{#pass-the-result-to-the-flow\}
 
-## Truyền listener cho flow \{#pass-the-listener-to-the-flow\}
+Để truyền kết quả vào flow:
 
-Adapty SDK gửi các yêu cầu quyền đến event listener của flow view. Truyền listener cùng với phần override của bạn dưới dạng `eventListener` khi tạo view: vào `AdaptyUI.getFlowView()`, `AdaptyFlowView.showFlow()`, hoặc `AdaptyFlowScreen()`. Xem [Hiển thị flow & paywall](android-present-paywalls) để biết các lệnh gọi này, và [Xử lý sự kiện flow & paywall](android-handling-events) để biết các phương thức listener khác.
+1. Trong phương thức `onShowRequestPermission`, hiển thị hộp thoại hệ thống.
+2. Gọi tham số `callback` với `true` nếu người dùng đã cấp quyền, và `false` nếu ngược lại.
+3. Để flow chạy các hành động **When denied**, truyền `"denied"`, `"restricted"`, hoặc `"permanently_denied"` làm đối số thứ hai của tham số `callback`. Ví dụ: `callback(false, "permanently_denied")`. Nếu không có đối số này, flow sẽ chạy các hành động **After response**.
 
-## Kiểm tra yêu cầu cấp quyền \{#test-the-permission-request\}
+<FlowPermissionStrings />
 
-Kiểm tra trên thiết bị chạy Android 13 trở lên: các phiên bản cũ hơn sẽ không hiển thị hộp thoại thông báo. Android ngừng hiển thị hộp thoại sau khi người dùng cho phép thông báo hoặc từ chối hai lần. Để thấy lại hộp thoại trong quá trình kiểm tra flow, hãy xóa ứng dụng khỏi thiết bị rồi cài lại. Sau đó mở flow và đi đến action **Request permission**. Nếu flow tiếp tục mà không có hộp thoại nào xuất hiện, hãy đảm bảo rằng listener của bạn đã override `onShowRequestPermission`, ứng dụng khai báo `POST_NOTIFICATIONS` và target Android 13 trở lên.
+### Phân biệt từ chối mới và từ chối trước đó \{#tell-a-new-refusal-from-an-earlier-refusal\}
+
+Trong analytics, bạn có thể phân biệt người dùng từ chối quyền trong flow với người dùng đã từ chối trước đó. Để làm điều này, truyền `denied` khi người dùng từ chối trong hộp thoại này. Truyền `permanently_denied` khi Android không hiển thị hộp thoại vì người dùng đã từ chối trước đó. Cả hai đối số đều chạy các hành động **When denied**, và thuộc tính `outcome` của [sự kiện `flow_permission_answered`](#track-permission-requests-in-analytics) giúp phân biệt chúng.
+
+Lớp `RuntimePermissionRequester` truyền các đối số sau với kết quả không được cấp quyền:
+
+- **Người dùng từ chối quyền trong hộp thoại**: `denied`.
+- **Android không hiển thị hộp thoại sau khi người dùng đã từ chối trước đó**: `permanently_denied`.
+- **Người dùng đóng hộp thoại mà không chọn gì**: Không có đối số. Flow chạy các hành động **After response**.
+
+Để xác định trường hợp nào đang áp dụng, helper gọi phương thức `shouldShowRequestPermissionRationale()` trước và sau khi hiển thị hộp thoại. Helper cũng lưu trữ giá trị `true` hoặc `false` cho mỗi quyền: liệu ứng dụng đã yêu cầu quyền đó trước đây chưa. Để biết quy tắc phân biệt các trường hợp này, xem [Quyền hệ thống](android-system-permissions#rules-for-every-permission).
+
+Trình trợ lý lưu các giá trị vào file shared preferences `flow_permissions`. Sau khi Android Auto Backup khôi phục file này trên một thiết bị mới, trình trợ lý sẽ truyền `permanently_denied` cho dialog đầu tiên mà người dùng đóng mà không thực hiện lựa chọn nào. Để tránh các giá trị đã lưu bị áp dụng cho lần cài đặt mới, hãy loại trừ `flow_permissions.xml` khỏi [backup](sdk-installation-android#android-backup-rules-auto-backup-configuration). Thêm một dòng cho file này vào mỗi rules file:
+
+- Trong file `full-backup-content`, dành cho Android 11 trở xuống: `<exclude domain="sharedpref" path="flow_permissions.xml"/>`.
+- Trong file `data-extraction-rules`, dành cho Android 12 trở lên: cùng dòng đó trong cả hai phần tử `cloud-backup` và `device-transfer`.
+
+Nếu ứng dụng của bạn không có tệp backup rules riêng, ứng dụng sẽ sử dụng rules của Adapty SDK, trong đó không loại trừ tệp `flow_permissions.xml`. Trong trường hợp đó, hãy [tạo tệp backup rules riêng](sdk-installation-android#android-backup-rules-auto-backup-configuration) với các dòng `AdaptySDKPrefs.xml` của Adapty SDK, và thêm dòng `flow_permissions.xml` vào đó.
+
+Trong Jetpack Compose, hãy tạo một instance `RuntimePermissionRequester` dưới dạng property của `Activity` gọi hàm `setContent`, và truyền requester đó vào composable tạo event listener.
+
+Android có thể khởi tạo lại `Activity` trong khi dialog đang mở, chẳng hạn khi xoay màn hình. Lúc này, instance `RuntimePermissionRequester` mới sẽ không có callback đang chờ xử lý, và flow sẽ không nhận được kết quả. Để truyền kết quả đến flow sau khi tạo lại, hãy giữ các thuộc tính `permissions`, `rationaleBefore`, `requestedBefore`, và `onResult` của class `RuntimePermissionRequester` trong một `ViewModel`, vì Android sẽ giữ nguyên `ViewModel` qua các lần tạo lại Activity.
+
+### Xử lý lỗi \{#handle-errors\}
+
+Gọi tham số `callback` một lần cho mỗi yêu cầu. Adapty SDK không bắt các ngoại lệ từ phương thức `onShowRequestPermission`, vì vậy ví dụ sẽ bắt chúng và gọi `callback(false, null)`.
+
+## Truyền listener vào flow \{#pass-the-listener-to-the-flow\}
+
+Adapty SDK gửi các yêu cầu quyền đến event listener của flow view. Khi bạn tạo view, hãy truyền listener cùng với phần override của bạn trong tham số `eventListener`. Phương thức `AdaptyUI.getFlowView()`, phương thức `AdaptyFlowView.showFlow()`, và composable function `AdaptyFlowScreen()` đều có tham số này. Xem [Hiển thị flow & paywall](android-present-paywalls) để biết các lệnh gọi này, và [Xử lý sự kiện flow & paywall](android-handling-events) để biết các phương thức listener khác.
+
+## Khai báo quyền \{#declare-the-permissions\}
+
+Android chỉ hiển thị hộp thoại yêu cầu quyền cho những quyền được khai báo trong manifest của ứng dụng. Với mỗi quyền mà listener của bạn yêu cầu, hãy thêm phần tử `<uses-permission>` tương ứng vào `AndroidManifest.xml`:
+
+| Quyền trong builder | Giá trị | Quyền trong Manifest |
+|:--------------------|:--------|:---------------------|
+| [Thông báo đẩy](android-system-permissions#push) | `push` | `POST_NOTIFICATIONS`, Android 13 trở lên |
+| [Vị trí khi dùng ứng dụng](android-system-permissions#location_when_use) | `location_when_use` | `ACCESS_COARSE_LOCATION`, và `ACCESS_FINE_LOCATION` cho vị trí chính xác |
+| [Vị trí luôn luôn](android-system-permissions#location_always) | `location_always` | `ACCESS_BACKGROUND_LOCATION`, Android 10 trở lên, kèm theo quyền vị trí nền trước |
+| [Vị trí chính xác](android-system-permissions#location_full_accuracy) | `location_full_accuracy` | `ACCESS_FINE_LOCATION` và `ACCESS_COARSE_LOCATION` |
+| [Camera](android-system-permissions#camera) | `camera` | `CAMERA` |
+| [Micrô](android-system-permissions#microphone) | `microphone` | `RECORD_AUDIO` |
+| [Ảnh](android-system-permissions#photos) | `photos` | `READ_MEDIA_IMAGES` và `READ_MEDIA_VIDEO`, Android 13 trở lên. `READ_MEDIA_VISUAL_USER_SELECTED`, Android 14 trở lên. `READ_EXTERNAL_STORAGE`, Android 12 trở xuống |
+| [Thư viện media](android-system-permissions#media_library) | `media_library` | `READ_MEDIA_AUDIO`, Android 13 trở lên. `READ_EXTERNAL_STORAGE`, Android 12 trở xuống |
+| [Nhận dạng giọng nói](android-system-permissions#speech) | `speech` | `RECORD_AUDIO` |
+| [Danh bạ](android-system-permissions#contacts) | `contacts` | `READ_CONTACTS`, và `WRITE_CONTACTS` để ghi danh bạ |
+| [Lịch](android-system-permissions#calendar) | `calendar` | `READ_CALENDAR`, và `WRITE_CALENDAR` để thêm sự kiện |
+| [Dữ liệu sức khỏe](android-system-permissions#health) | `health` | Quyền Health Connect cho từng loại dữ liệu, chẳng hạn như `android.permission.health.READ_STEPS`, yêu cầu bằng Health Connect contract, không dùng `RequestPermission` |
+| [Chuyển động & Thể lực](android-system-permissions#motion) | `motion` | `ACTIVITY_RECOGNITION`, Android 10 trở lên |
+| [Bluetooth](android-system-permissions#bluetooth) | `bluetooth` | Trên Android 12 trở lên, trong ứng dụng có `targetSdk` từ 31 trở lên: `BLUETOOTH_SCAN` và `BLUETOOTH_CONNECT`, và `BLUETOOTH_ADVERTISE` để quảng bá. Các trường hợp khác: `ACCESS_FINE_LOCATION`, `BLUETOOTH`, và `BLUETOOTH_ADMIN` |
+| [Mạng cục bộ](android-system-permissions#local_network) | `local_network` | Trên Android 17 trở lên, trong ứng dụng có `targetSdk` từ 37 trở lên: `ACCESS_LOCAL_NETWORK` |
+
+Ví dụ, một ứng dụng yêu cầu quyền thông báo và truy cập camera khai báo các quyền sau:
+
+```xml title="AndroidManifest.xml"
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+<uses-permission android:name="android.permission.CAMERA" />
+```
+
+Android không có quyền cho các giá trị sau: `tracking`, `music`, `reminders`, `homekit`, `focus_status`, và `siri`. Với các giá trị này, hãy gọi tham số `callback` với `false` và đối số `"unsupported"`. Để biết mỗi quyền hiển thị gì cho người dùng, phiên bản Android cần thiết, và kết quả cần truyền cho từng trạng thái quyền, xem [Quyền hệ thống](android-system-permissions).
+
+## Kiểm tra yêu cầu quyền \{#test-the-permission-request\}
+
+Để kiểm tra yêu cầu thông báo, hãy dùng thiết bị chạy Android 13 trở lên: các phiên bản cũ hơn không hiển thị hộp thoại thông báo quyền. Sau khi người dùng cấp quyền, Android sẽ không hiển thị hộp thoại đó nữa. Trên Android 11 trở lên, Android cũng ngừng hiển thị hộp thoại sau khi người dùng từ chối quyền hai lần. Để xem lại hộp thoại trong quá trình kiểm thử flow, hãy xóa dữ liệu ứng dụng bằng lệnh `adb shell pm clear <package>`. Lệnh này sẽ đặt lại quyền và các giá trị đã lưu của class `RuntimePermissionRequester` cùng một lúc. Sau đó mở flow và đến bước hành động **Request permission**.
+
+Nếu không có hộp thoại nào xuất hiện và flow tiếp tục chạy, nghĩa là flow đã nhận được kết quả ngay sau khi gửi yêu cầu quyền. Hãy ghi đè phương thức `onShowRequestPermission` trong listener của bạn với một case cho quyền đó, và khai báo nó trong manifest. Đối với thông báo, hãy đặt thuộc tính `targetSdk` là 33 hoặc cao hơn.
+
+## Theo dõi các yêu cầu quyền trong analytics \{#track-permission-requests-in-analytics\}
+
+Để xem có bao nhiêu người dùng cấp hoặc từ chối từng quyền mà một flow yêu cầu, hãy đọc các sự kiện quyền trong phương thức [`onAnalyticEvent`](android-handling-events#analytics-events) của listener.
+
+<FlowPermissionEvents />
+
+## Mã cho từng quyền \{#code-for-each-permission\}
+
+Mỗi hàm trong phần này yêu cầu một quyền và truyền kết quả vào flow. Các hàm hiển thị hộp thoại trong thời gian chạy sử dụng lớp `RuntimePermissionRequester` từ [Hiển thị hộp thoại quyền hệ thống](#show-the-system-permission-dialog).
+
+Để yêu cầu một quyền khác, hãy viết hàm tương ứng. Đối với yêu cầu mà mọi quyền đều phải được cấp, hãy làm theo [hàm camera](#camera). Đối với yêu cầu mà chỉ cần một trong số các quyền là đủ, hãy làm theo [hàm location](#location_when_use). Để biết cần yêu cầu quyền gì và kết quả nào cần truyền cho từng trạng thái quyền, xem [Quyền hệ thống](android-system-permissions).
+
+### Thông báo đẩy \{#push\}
+
+Thêm quyền `POST_NOTIFICATIONS` vào `AndroidManifest.xml`. Xem [Quyền hệ thống](android-system-permissions#push).
+
+```kotlin showLineNumbers title="Kotlin"
+
+fun requestPush(requester: RuntimePermissionRequester, callback: PermissionCallback) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        // Android 12 and earlier show no dialog: the user turns notifications off in the settings.
+        val enabled = NotificationManagerCompat.from(requester.activity).areNotificationsEnabled()
+        callback(enabled, if (enabled) "granted" else "permanently_denied")
+        return
+    }
+    requester.requestAll(arrayOf(Manifest.permission.POST_NOTIFICATIONS), callback)
+}
+```
+
+- Nếu ứng dụng của bạn có quyền thông báo, nó có thể hiển thị thông báo. Để nhận push notification, hãy đăng ký thiết bị với nhà cung cấp push của bạn, chẳng hạn như Firebase Cloud Messaging, như cách ứng dụng của bạn thực hiện bên ngoài các flow.
+
+### Camera \{#camera\}
+
+Thêm quyền `CAMERA` vào `AndroidManifest.xml`. Xem [Quyền hệ thống](android-system-permissions#camera).
+
+```kotlin showLineNumbers title="Kotlin"
+
+fun requestCamera(requester: RuntimePermissionRequester, callback: PermissionCallback) {
+    if (!requester.activity.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+        return callback(false, "unsupported")
+    }
+    requester.requestAll(arrayOf(Manifest.permission.CAMERA), callback)
+}
+```
+
+- Google Play chỉ cài đặt ứng dụng có quyền `CAMERA` trên các thiết bị có camera sau, trừ khi ứng dụng khai báo `<uses-feature android:name="android.hardware.camera" android:required="false" />`.
+
+### Vị trí khi sử dụng ứng dụng \{#location_when_use\}
+
+Thêm quyền `ACCESS_COARSE_LOCATION` vào `AndroidManifest.xml`, và quyền `ACCESS_FINE_LOCATION` để lấy vị trí chính xác. Xem [Quyền hệ thống](android-system-permissions#location_when_use).
+
+```kotlin showLineNumbers title="Kotlin"
+
+fun requestLocationWhenInUse(requester: RuntimePermissionRequester, callback: PermissionCallback) {
+    // Request both: some Android 12 releases ignore a request for ACCESS_FINE_LOCATION alone.
+    val permissions = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+    // Precise or approximate location. To report approximate location in analytics, pass "limited" for it.
+    if (permissions.any(requester::isGranted)) return callback(true, "granted")
+    requester.request(permissions) { refusal ->
+        if (permissions.any(requester::isGranted)) callback(true, "granted") else callback(false, refusal)
+    }
+}
+```

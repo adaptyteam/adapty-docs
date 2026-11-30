@@ -1,99 +1,327 @@
 ---
 title: "Flow'larda izin isteklerini yönetme - iOS"
-description: "iOS uygulamanızda bir flow'dan push bildirimi iznini AdaptySystemRequestsHandler ile kullanıcılardan isteyin ve kullanıcının yanıtını flow'a döndürün."
-metadataTitle: "Flow İzinlerini Yönetme - iOS | Adapty Dokümanları"
+description: "iOS uygulamanızda bir flow'dan push bildirimleri veya kamera erişimi gibi sistem izinleri isteyin ve sonuçları flow'a aktarın."
+metadataTitle: "Flow İzin İsteklerini Yönetme - iOS | Adapty Dokümanları"
 ---
 
-Bir [flow](adapty-flow-builder), örneğin bildirimlerin ne işe yaradığını açıklayan bir onboarding ekranında, kullanıcıdan **Request permission** eylemiyle bildirim gönderme izni isteyebilir. Adapty SDK'sı sistem izin diyaloğunu kendisi göstermez. İsteği uygulamanızdaki bir `AdaptySystemRequestsHandler`'a iletir. Uygulamanız diyaloğu gösterir, kullanıcının yanıtını döndürür ve flow kaldığı yerden devam eder.
+Bir [flow](adapty-flow-builder), **Request permission** eylemiyle kullanıcılardan sistem izni isteyebilir. Uygulamanız bildirimleri, kamerayı, konumu veya korunan başka bir özelliği kullanmadan önce işletim sistemi kullanıcıdan sistem izni ister. Örneğin, bir onboarding ekranı push bildirimlerini açıklayıp ardından izin isteyebilir ya da bir flow, belge tarama özelliğinden önce kamera erişimi talep edebilir. Adapty SDK'sı izin isteğini uygulamanızdaki bir işleyiciye iletir: `AdaptySystemRequestsHandler` protokolüne uyan bir sınıf. Uygulamanız sistem izin diyaloğunu kendisi gösterir ve sonucu flow'a iletir. Flow ardından devam eder.
 
 ## Başlamadan önce \{#before-you-start\}
 
 İhtiyacınız olanlar:
 
-- **Adapty iOS SDK 4.0.0 veya üzeri**: Daha eski sürümlerde `AdaptySystemRequestsHandler` bulunmaz.
-- **Request permission eylemi içeren bir flow**: Flow & Paywall Builder'da, bir öğenin **On Tap** veya **On Screen Appear** tetikleyicisine **Request permission** eylemini ekleyin. **After response** bölümünde, kullanıcı yanıt verdikten sonra çalışacak **Navigate Next** gibi eylemleri ekleyin. Eylem ayarları için bkz. [İzin isteme](onboarding-actions#request-permission).
+- **Adapty iOS SDK 4.0.0 veya üzeri**: Daha eski sürümler `AdaptySystemRequestsHandler` protokolüne sahip değildir.
+- **İşleyicinizin talep ettiği her izin için bir amaç dizisi**: Kullanıcılara uygulamanızın neden o izne ihtiyaç duyduğunu açıklayan `Info.plist` metni. Bkz. [İzinleri bildirin](#declare-the-permissions).
 
-## Flow bir izin nasıl talep eder \{#how-the-flow-requests-a-permission\}
+:::note
+**Uygulamanızın push bildirimleri için zaten bir işleyicisi varsa**: İşleyicinin push bildirim istekleri için kod değişikliğine ihtiyacı yoktur. İzin verilmediği durumlarda flow, **After response** eylemlerini çalıştırır. Flow'un **When denied** eylemlerini çalıştırması için `.denied` metoduna `"denied"`, `"restricted"` veya `"permanently_denied"` argümanını geçirin. Örneğin, `.denied("denied")`. Diğer izinleri istemek için işleyiciye ilgili case'leri ekleyin.
+:::
 
-1. Flow, **Request permission** eylemine ulaşır: kullanıcı öğeye dokunur ya da ekran görünür.
-2. Adapty SDK, işleyicinizde `handlePermission(_:withCustomArgs:)` fonksiyonunu `.push` parametresiyle çağırır.
-3. Uygulamanız iOS'tan izni talep eder ve `.granted` ya da `.denied` döndürür.
-4. Flow, **After response** eylemlerini çalıştırır. Her iki yanıt için de aynı eylemler geçerlidir.
+## İsteği bir flow'a ekleme \{#add-the-request-to-a-flow\}
 
-Flow, uygulamanız yanıt döndürene kadar ekranda bekler. Uygulamanız hiç yanıt vermezse flow ekranda kalmaya devam eder. iOS diyalogu göstermezse, örneğin kullanıcı daha önce yanıtladıysa, uygulamanız anında yanıtı alır ve flow hemen **After response** eylemlerini çalıştırır. Bu eylemler ekrandan çıkılmasına neden olursa, kullanıcı izin isteyen ekranı yalnızca bir an için görür.
+:::link
+Ana makale: [Bir flow'da izin isteme](flow-permissions)
+:::
 
-**On Screen Appear** ile, kullanıcı **Navigate back** eylemiyle ekrana geri döndüğünde flow yeniden istek göndermez. **On Tap** ile ise her dokunuş yeni bir istek gönderir; ancak bir istek yanıtınızı beklerken yapılan dokunuşlar bunun dışındadır.
+Flow & Paywall Builder'da, bir öğenin **On Tap** veya **On Screen Appear** tetikleyicisine **Request permission** eylemini ekleyin. Eylemde, **Permission** açılır menüsünden izni seçin ve her sonuç için eylemleri ekleyin.
 
-## Handler'ı uygulama \{#implement-the-handler\}
+## Flow'un izin istemesi \{#how-the-flow-requests-a-permission\}
 
-İzin isteklerine yanıt vermek için `AdaptySystemRequestsHandler` protokolüne uyan bir sınıf oluşturun ve `handlePermission(_:withCustomArgs:)` metodunu uygulayın. Uygulamanızın talep etmediği izinler için `.denied` döndürün.
+1. Flow, **Request permission** eylemine ulaşır: kullanıcı elemana dokunur veya ekran görünür.
+2. Adapty SDK, eylemde seçilen izinle birlikte işleyicinizin `handlePermission(_:withCustomArgs:)` metodunu çağırır: `.push` veya `.camera` gibi bir [`AdaptyPermission`](#declare-the-permissions) enum değeri.
+3. Uygulamanız iOS'tan izni ister ve `.granted` ya da `.denied` döner.
+
+<FlowPermissionAnswers />
+
+Flow, uygulamanız sonucu iletene kadar ekranda bekler. Uygulamanız hiçbir zaman sonuç iletmezse, flow ekranda kalmaya devam eder. iOS herhangi bir diyalog göstermiyorsa (örneğin kullanıcı bu istekten önce izni zaten vermişse ya da reddetmişse), uygulamanız kullanıcıyı beklemeden sonucu flow'a iletir. Flow ardından söz konusu sonuca ait aksiyonları hemen çalıştırır. Bu aksiyonlar ekrandan çıkılmasına yol açıyorsa, kullanıcı izin isteyen ekranı yalnızca bir an için görür.
+
+Flow, uygulamanıza aynı anda yalnızca bir izin isteği gönderir. [Aksiyonun tetikleyicisi](onboarding-actions#request-permission), flow'un bu isteği ne sıklıkla göndereceğini belirler. Handler'ınız aynı izni birden fazla kez alabilir; örneğin her dokunuşta. Her seferinde, mevcut yetkilendirme durumuna karşılık gelen sonucu döndürün.
+
+## İşleyiciyi uygulayın \{#implement-the-handler\}
+
+:::warning
+**Yalnızca uygulamanızın bildirdiği izinleri isteyin. Diğer tüm izinler için işleyicinizdeki tek bir `default` durumu `.denied("unsupported")` döndürmelidir.** Çoğu izin için iOS, `Info.plist` dosyasında amaç dizesi eksik olan bir izni uygulama istediğinde uygulamayı sonlandırır. Bir flow yazarı herhangi bir zamanda herhangi bir izin isteği ekleyebilir ve flow, istek eklenmeden önce yayımlanan uygulama sürümlerine de ulaşır.
+:::
+
+Bu izin isteklerini ele almak için `AdaptySystemRequestsHandler` protokolüne uyan bir sınıf oluşturun ve `handlePermission(_:withCustomArgs:)` metodunu uygulayın. Bu handler, anlık bildirim ve kamera erişimi ister. Diğer tüm izinler için, herhangi bir iletişim kutusu göstermeksizin `.denied("unsupported")` döndürür:
 
 ```swift showLineNumbers title="Swift"
 
 @MainActor
-final class PushPermissionHandler: AdaptySystemRequestsHandler {
+final class FlowPermissionHandler: AdaptySystemRequestsHandler {
     func handlePermission(
         _ permission: AdaptyPermission,
         withCustomArgs customArgs: [String: String]?
     ) async -> AdaptyPermissionResult {
-        guard permission == .push else { return .denied(nil) }
-
-        do {
-            let granted = try await UNUserNotificationCenter.current()
-                .requestAuthorization(options: [.alert, .badge, .sound])
-            return granted ? .granted(nil) : .denied(nil)
-        } catch {
-            return .denied(error.localizedDescription)
+        switch permission {
+        case .push: return await requestPush()
+        case .camera: return await requestCamera()
+        // Add a case for each permission that your app requests.
+        default:
+            // A permission this app version doesn't request, or a value
+            // the Adapty SDK doesn't know (.custom): pass the result without a dialog.
+            return .denied("unsupported")
         }
     }
 }
 ```
 
-`handlePermission(_:withCustomArgs:)` şunları alır:
+İşleyici, `requestPush()` ve `requestCamera()` fonksiyonlarını çağırır: bunları [Her izin için kod](#code-for-each-permission) bölümünden kopyalayın. Başka bir izin istemek için `switch` ifadesine ilgili durumu ekleyin ve bu durumun çağıracağı fonksiyonu yazın.
 
-- **`permission`**: Flow'un talep ettiği izin. **Request permission** eylemi `.push` gönderir.
-- **`customArgs`**: İsteğin özel argümanları. **Request permission** eylemi hiçbir şey göndermez, dolayısıyla değer `nil`'dir.
+### İsteği okuyun \{#read-the-request\}
 
-`.granted` ve `.denied` isteğe bağlı bir detay dizesi alır. `nil` geçebilirsiniz.
+`handlePermission(_:withCustomArgs:)` metodu şunları alır:
 
-Verilen bir izin, uygulamanızın bildirim göstermesine olanak tanır. Push bildirimleri almak için cihazı APNs'e kaydedin ve cihaz token'ını push sağlayıcınıza gönderin; bu işlemi uygulamanız flow'ların dışında nasıl yapıyorsa aynı şekilde yapın.
+- **`permission`**: Eylemde seçilen izin. `AdaptyPermission` enum'ı, [İzinleri Tanımlayın](#declare-the-permissions) bölümündeki her izin için bir case içerir. Adapty SDK'nın tanımadığı bir değer `.custom(String)` enum case'i olarak gelir.
+- **`customArgs`**: İsteğin özel argümanları. **Request permission** eylemi hiçbir şey göndermez, bu yüzden değer `nil`'dir.
 
-`AdaptySystemRequestsHandler` ayrıca `handleAppReviewRequest()` metodunu da tanımlar. Bu metodun varsayılan implementasyonu App Store değerlendirme isteğini gösterdiğinden, bunu ayrıca uygulamanız gerekmez.
+### Sonucu flow'a aktarın \{#pass-the-result-to-the-flow\}
 
-## Handler'ı flow yapılandırmasına aktarın \{#pass-the-handler-to-the-flow-configuration\}
+Sonucu flow'a aktarmak için:
+
+1. `handlePermission(_:withCustomArgs:)` metodunda sistem diyaloğunu gösterin.
+2. Kullanıcı izin verdiyse `.granted`, aksi halde `.denied` döndürün.
+3. Flow'un **When denied** eylemlerini çalıştırmasını istiyorsanız `.denied` metoduna `"denied"`, `"restricted"` veya `"permanently_denied"` argümanını geçirin. Örneğin, `.denied("permanently_denied")`. Bu argüman olmadan flow, **After response** eylemlerini çalıştırır.
+
+<FlowPermissionStrings />
+
+`.granted` ve `.denied` enum case'leri isteğe bağlı bir `String` argümanı alır. Örneğin, `.granted("limited")`. Argümansız bir onaylanmamış sonuç döndürmek için `.denied(nil)` kullanın. Flow bunun ardından **After response** eylemlerini çalıştırır.
+
+### Uygulama inceleme istekleri \{#app-review-requests\}
+
+`AdaptySystemRequestsHandler` protokolü aynı zamanda `handleAppReviewRequest()` metodunu da tanımlar. Bu metodun varsayılan uygulaması App Store inceleme isteğini gösterir, dolayısıyla onu kendiniz uygulamanıza gerek yoktur.
+
+## İzin isteğini flow yapılandırmasına iletin \{#pass-the-handler-to-the-flow-configuration\}
 
 :::warning
-**Handler olmadan flow, izin isteğinde durur.** `systemRequestsHandler` geçmezseniz iOS hiçbir diyalog göstermez. Flow, isteği gönderen ekranda kalır ve **After response** eylemlerini çalıştırmaz.
+**Handler olmadan flow, izin isteğinde durur.** `systemRequestsHandler` parametresine bir handler iletmezseniz, uygulamanız herhangi bir iletişim kutusu göstermez. Flow, isteği gönderen ekranda kalır ve **When allowed**, **When denied** veya **After response** eylemlerini çalıştırmaz.
 :::
 
-Flow'un izin isteklerini handler'ınıza göndermek için, `AdaptyUI.getFlowConfiguration` fonksiyonunun `systemRequestsHandler` parametresine handler'ı aktarın:
+Flow'un izin isteklerini işleyicinize göndermek için, `AdaptyUI.getFlowConfiguration` metodunun `systemRequestsHandler` parametresine işleyiciyi geçirin. SDK 4.5 ve sonrasında bu metot `preferredLocales` parametresini gerektirir: kullanıcının dillerini oraya [geçirin](localizations-and-locale-codes#pass-the-users-languages-to-the-sdk):
 
 <Tabs groupId="ios-sdk-version" queryString>
-<TabItem value="4.5" label="SDK 4.5 veya üzeri" default>
+<TabItem value="4.5" label="SDK 4.5 or later" default>
 
 ```swift showLineNumbers title="Swift"
-let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
-    forFlow: flow,
-    preferredLocales: Locale.preferredLanguages,
-    systemRequestsHandler: PushPermissionHandler()
-)
+do {
+    let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
+        forFlow: flow,
+        preferredLocales: Locale.preferredLanguages,
+        systemRequestsHandler: FlowPermissionHandler()
+    )
+    // flow'u flowConfiguration ile göster
+} catch {
+    // hatayı işle
+}
 ```
 
 </TabItem>
 <TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```swift showLineNumbers title="Swift"
-let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
-    forFlow: flow,
-    systemRequestsHandler: PushPermissionHandler()
-)
+do {
+    let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
+        forFlow: flow,
+        systemRequestsHandler: FlowPermissionHandler()
+    )
+    // present the flow with flowConfiguration
+} catch {
+    // handle the error
+}
 ```
 
 </TabItem>
 </Tabs>
 
-Flow yapılandırması handler'a güçlü bir referans tutar, bu yüzden handler'ı ayrıca saklamanıza gerek yoktur. Hem SwiftUI hem de UIKit, flow'u bu yapılandırmadan sunar, dolayısıyla handler her ikisiyle de çalışır. Ayrıntılar için bkz. [Flow'ları ve paywalls'ları görüntüleme](ios-present-paywalls).
+Flow configuration, handler'a güçlü bir referans tutar; bu yüzden handler'ı ayrıca saklamanıza gerek yoktur. Hem SwiftUI hem de UIKit, flow'u bu configuration üzerinden sunar; dolayısıyla handler her ikisiyle de çalışır. Ayrıntılar için bkz. [Flow'ları ve paywallları göster](ios-present-paywalls).
+
+## İzinleri tanımlayın \{#declare-the-permissions\}
+
+Handler'ınızın talep ettiği her izin için `Info.plist` dosyasına amaç dizesini ekleyin. iOS bu metni izin uyarısında gösterir. Tablo, her iznin anahtarlarını ve yeteneklerini listeler:
+
+| Builder'daki izin | `AdaptyPermission` | `Info.plist` anahtarları ve yetenekler |
+|:--------------------------|:-------------------|:-----------------------------------|
+| [Push bildirimleri](ios-system-permissions#push) | `.push` | Yok. Uygulamanın push bildirimi alabilmesi için yalnızca Push Notifications yeteneği gerekir |
+| [Uygulama takibi (ATT)](ios-system-permissions#tracking) | `.tracking` | `NSUserTrackingUsageDescription` |
+| [Uygulama kullanılırken konum](ios-system-permissions#location_when_use) | `.locationWhenInUse` | `NSLocationWhenInUseUsageDescription` |
+| [Her zaman konum](ios-system-permissions#location_always) | `.locationAlways` | `NSLocationWhenInUseUsageDescription` ve `NSLocationAlwaysAndWhenInUseUsageDescription` |
+| [Hassas konum](ios-system-permissions#location_full_accuracy) | `.locationFullAccuracy` | `NSLocationWhenInUseUsageDescription` ve `NSLocationTemporaryUsageDescriptionDictionary` |
+| [Kamera](ios-system-permissions#camera) | `.camera` | `NSCameraUsageDescription` |
+| [Mikrofon](ios-system-permissions#microphone) | `.microphone` | `NSMicrophoneUsageDescription` |
+| [Fotoğraflar](ios-system-permissions#photos) | `.photos` | `NSPhotoLibraryUsageDescription`, ya da uygulama yalnızca fotoğraf ekliyorsa `NSPhotoLibraryAddUsageDescription` |
+| [Medya kütüphanesi](ios-system-permissions#media_library) | `.mediaLibrary` | `NSAppleMusicUsageDescription` |
+| [Apple Music](ios-system-permissions#music) | `.music` | `NSAppleMusicUsageDescription` |
+| [Konuşma tanıma](ios-system-permissions#speech) | `.speech` | `NSSpeechRecognitionUsageDescription` ve canlı ses için `NSMicrophoneUsageDescription` |
+| [Kişiler](ios-system-permissions#contacts) | `.contacts` | `NSContactsUsageDescription` |
+| [Takvim](ios-system-permissions#calendar) | `.calendar` | `NSCalendarsFullAccessUsageDescription` veya `NSCalendarsWriteOnlyAccessUsageDescription`, ve iOS 17 öncesinde `NSCalendarsUsageDescription` |
+| [Hatırlatıcılar](ios-system-permissions#reminders) | `.reminders` | `NSRemindersFullAccessUsageDescription` ve iOS 17 öncesinde `NSRemindersUsageDescription` |
+| [Sağlık verileri](ios-system-permissions#health) | `.health` | Okumak için `NSHealthShareUsageDescription`, yazmak için `NSHealthUpdateUsageDescription` ve HealthKit yeteneği |
+| [Hareket & Fitness](ios-system-permissions#motion) | `.motion` | `NSMotionUsageDescription` |
+| [Bluetooth](ios-system-permissions#bluetooth) | `.bluetooth` | `NSBluetoothAlwaysUsageDescription` |
+| [Yerel ağ](ios-system-permissions#local_network) | `.localNetwork` | `NSLocalNetworkUsageDescription` ve Bonjour için `NSBonjourServices` |
+| [HomeKit](ios-system-permissions#homekit) | `.homekit` | `NSHomeKitUsageDescription` ve HomeKit yeteneği |
+| [Odak durumu](ios-system-permissions#focus_status) | `.focusStatus` | `NSFocusStatusUsageDescription` ve durumu okumak için Communication Notifications yeteneği |
+| [Siri](ios-system-permissions#siri) | `.siri` | `NSSiriUsageDescription` ve Siri yeteneği |
+
+Örneğin, [Kamera](#camera) bölümündeki kodla kamera erişimi isteyen bir uygulama şu anahtarı tanımlar:
+
+```xml title="Info.plist"
+<key>NSCameraUsageDescription</key>
+<string>Scan documents with the camera.</string>
+```
+
+[Sistem izinleri](ios-system-permissions), her izin için kullanıcıların ne gördüğünü ve iznin hangi iOS sürümleri ile özelliklerini gerektirdiğini açıklar. Her yetkilendirme durumu için makalede geçirilecek sonuç listelenmektedir.
 
 ## İzin isteğini test etme \{#test-the-permission-request\}
 
-iOS, bildirim iletişim kutusunu her uygulama kurulumu için yalnızca bir kez gösterir. Test sırasında iletişim kutusunu tekrar görmek için uygulamayı cihazdan silip yeniden yükleyin. Ardından flow'u açın ve **Request permission** eylemine ulaşın. Ekran kalıyor ve hiçbir iletişim kutusu görünmüyorsa flow bir yanıt alamadı demektir: `systemRequestsHandler` değerini `AdaptyUI.getFlowConfiguration` metoduna geçirdiğinizden emin olun.
+iOS, her izin uyarısını uygulama kurulumu başına yalnızca bir kez gösterir; çünkü iOS kullanıcının tercihini saklar. Aşağıdaki izinler bu kuralın istisnasıdır:
+
+- **Konum**: **Allow Once** süresi dolduktan sonra, konum uyarısı yeniden görünür. İkinci bir uyarıda, kullanıcı erişimi Her Zaman veya hassas konuma yükseltebilir. Hassas konum isteyen uyarı, sonraki bir oturumda tekrar görünebilir.
+- **Sağlık verileri**: Sağlık erişim sayfası, uygulamanın ilk kez talep ettiği her veri türü için yeniden görünür.
+- **Uygulama takibi (ATT)**: AB'de, kullanıcının izlemeyi uyarıda kabul etmesinden veya reddetmesinden bir yıl sonra uygulama tekrar sorabilir.
+- **Takvim**: iOS 17 ve sonrasında, kullanıcı yalnızca yazma erişimi verdikten sonra, tam erişim için yapılan ilk istek ikinci bir uyarı gösterir.
+
+Flow'u test ederken izin uyarısını tekrar görmek için uygulamayı silip yeniden yükleyin ya da **Settings > General > Transfer or Reset iPhone > Reset > Reset Location & Privacy** yolunu izleyin; bu yol her uygulamanın iznini sıfırlar. Uygulamayı silmek tüm izinleri sıfırlamaz: örneğin iOS, Bluetooth erişimini yeniden yüklemeden sonra da tutabilir. Her iznin ilk uyarısını görmek için yeni bir bundle ID ile bir derleme yükleyin. Ardından flow'u açın ve **Request permission** aksiyonuna ulaşın.
+
+Hiçbir iletişim kutusu görünmüyor ve ekran aynı kalıyorsa, uygulamanız flow'a herhangi bir sonuç iletmemiştir. `AdaptyUI.getFlowConfiguration` metodunu çağırırken `systemRequestsHandler` parametresine işleyicinizi geçin.
+
+## Analitik verilerde izin isteklerini takip edin \{#track-permission-requests-in-analytics\}
+
+Bir flow'un istediği her iznin kaç kullanıcı tarafından verildiğini veya reddedildiğini görmek için, `didReceiveAnalyticEvent` callback'indeki izin olaylarını okuyun. Nerede uygulayacağınız hakkında bilgi almak için [Flow & paywall olaylarını yönetin](ios-handling-events) sayfasına bakın.
+
+<FlowPermissionEvents />
+
+## Her izin için kod \{#code-for-each-permission\}
+
+Bu bölümdeki her fonksiyon bir izin talebinde bulunur ve sonucu flow'a döndürür. Üç fonksiyon, [Handler'ı uygulama](#implement-the-handler) bölümündeki handler ile birlikte derlenir. Handler yalnızca kendi `switch` ifadesinde bir case bulunan fonksiyonu çağırır: konum fonksiyonu için `case .locationWhenInUse: return await requestLocationWhenInUse()` satırını ekleyin. iOS'un bir isteği callback olmadan bırakabildiği durumlarda, fonksiyon 50 saniye veya daha kısa süre sonra beklemeyi durdurur: 60 saniye içinde sonuç alınamazsa flow, `flow_permission_unanswered` olayını bildirir.
+
+Bu bölüm, anlık bildirimler, kamera erişimi ve uygulama kullanılırken konum için fonksiyonlar içerir. Başka bir izin istemek için, iOS API'siyle uyumlu pattern'i kullanarak kendi fonksiyonunuzu yazın. Doğrudan istek için [kamera fonksiyonunu](#camera) takip edin. Delegate callback'li bir istek için [konum fonksiyonunu](#location_when_use) takip edin. Her yetkilendirme durumu için ne isteneceği ve hangi sonucun iletileceği hakkında [Sistem izinleri](ios-system-permissions) sayfasına bakın.
+
+### Push bildirimleri \{#push\}
+
+Push bildirimleri için `Info.plist` dosyasına herhangi bir anahtar eklemeniz gerekmez. Bkz. [Sistem izinleri](ios-system-permissions#push).
+
+```swift showLineNumbers title="Swift"
+
+extension FlowPermissionHandler {
+    func requestPush() async -> AdaptyPermissionResult {
+        let center = UNUserNotificationCenter.current()
+        switch await center.notificationSettings().authorizationStatus {
+        case .authorized, .ephemeral:
+            return .granted("granted")
+        case .provisional:
+            return .granted("provisional")
+        case .denied:
+            // The user declined earlier: iOS shows no alert.
+            return .denied("permanently_denied")
+        case .notDetermined:
+            break
+        @unknown default:
+            return .denied(nil)
+        }
+        do {
+            let granted = try await center.requestAuthorization(options: [.alert, .badge, .sound])
+            return granted ? .granted("granted") : .denied("denied")
+        } catch {
+            // Not a choice of the user: the flow runs After response.
+            return .denied(nil)
+        }
+    }
+}
+```
+
+- Kullanıcı bildirim iznini verdikten sonra uygulamanız bildirim gösterebilir. Push bildirimleri almak için, cihazı APNs'e kaydedin ve cihaz token'ını push sağlayıcınıza gönderin; bunu flow'lar dışında da yaptığınız gibi yapın.
+
+### Kamera \{#camera\}
+
+`NSCameraUsageDescription` anahtarını `Info.plist` dosyasına ekleyin. Bkz. [Sistem izinleri](ios-system-permissions#camera).
+
+```swift showLineNumbers title="Swift"
+
+extension FlowPermissionHandler {
+    func requestCamera() async -> AdaptyPermissionResult {
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            return .granted("granted")
+        case .denied:
+            // The user declined earlier: iOS shows no alert.
+            return .denied("permanently_denied")
+        case .restricted:
+            return .denied("restricted")
+        case .notDetermined:
+            let granted = await AVCaptureDevice.requestAccess(for: .video)
+            return granted ? .granted("granted") : .denied("denied")
+        @unknown default:
+            return .denied(nil)
+        }
+    }
+}
+```
+
+### Uygulama kullanılırken konum \{#location_when_use\}
+
+`NSLocationWhenInUseUsageDescription` anahtarını `Info.plist` dosyasına ekleyin. Bkz. [Sistem izinleri](ios-system-permissions#location_when_use).
+
+```swift showLineNumbers title="Swift"
+
+extension FlowPermissionHandler {
+    func requestLocationWhenInUse() async -> AdaptyPermissionResult {
+        let request = LocationWhenInUseRequest()
+        switch request.manager.authorizationStatus {
+        case .authorizedWhenInUse, .authorizedAlways:
+            return .granted("granted")
+        case .denied:
+            // The user declined earlier, or Location Services are off: iOS shows no alert.
+            return .denied("permanently_denied")
+        case .restricted:
+            return .denied("restricted")
+        case .notDetermined:
+            break
+        @unknown default:
+            return .denied(nil)
+        }
+        switch await request.run() {
+        case .authorizedWhenInUse, .authorizedAlways:
+            // Also after Allow Once. To report approximate location, pass "limited"
+            // when request.manager.accuracyAuthorization is .reducedAccuracy.
+            return .granted("granted")
+        case .denied:
+            return .denied("denied")
+        case .restricted:
+            return .denied("restricted")
+        default:
+            // No decision before the timeout, for example without the purpose string.
+            return .denied(nil)
+        }
+    }
+}
+
+@MainActor
+private final class LocationWhenInUseRequest: NSObject, @preconcurrency CLLocationManagerDelegate {
+    let manager = CLLocationManager()
+    private var continuation: CheckedContinuation<CLAuthorizationStatus, Never>?
+
+    func run() async -> CLAuthorizationStatus {
+        await withCheckedContinuation { continuation in
+            self.continuation = continuation
+            manager.delegate = self
+            manager.requestWhenInUseAuthorization()
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 50 * NSEC_PER_SEC)
+                self?.finish()
+            }
+        }
+    }
+
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        // iOS also calls this method when it creates the manager, with .notDetermined.
+        guard manager.authorizationStatus != .notDetermined else { return }
+        finish()
+    }
+
+    private func finish() {
+        continuation?.resume(returning: manager.authorizationStatus)
+        continuation = nil
+    }
+}
+```

@@ -1,0 +1,37 @@
+---
+no_index: true
+---
+
+各パーミッションリクエストに対して、フローはアプリのアナリティクスコールバックに以下のイベントを送信します：
+
+- **`flow_permission_requested`**：フローがアプリにパーミッションリクエストを送信しました。フローがリクエストの結果を待っている間、他のリクエストも、それに関するイベントも送信しません。パラメーター：
+  - `instanceId`：リクエストを送信した画面のID。
+  - `permission`：パーミッションの値。
+  - `with_outcome`：**When allowed**、**When denied**、または **After response** が **Do nothing** 以外のアクションをトリガーする場合は `true`。
+- **`flow_permission_answered`**：アプリがフローに結果を渡しました。パラメーター：
+  - `instanceId`：リクエストを送信した画面のID。
+  - `permission`：パーミッションの値。
+  - `result`：アプリが許可された結果を渡した場合は `true`。
+  - `detail_result`：アプリが結果とともに渡した引数（存在する場合）。
+  - `outcome`：`result` と `detail_result` から得られる、結果とその引数の組み合わせを表す1つの値。このリストの下の表を参照してください。
+- **`flow_permission_unanswered`**：パーミッションリクエストから60秒以内にアプリが結果を渡しませんでした。フローはリクエストごとにこのイベントを1回送信します。フローがその前に閉じられた場合はイベントを送信しません。その後でアプリが結果を渡した場合でも、フローは引き続き `flow_permission_answered` を送信します。パラメーター：
+  - `instanceId`：リクエストを送信した画面のID。`outcome` パラメーターが `left_screen` の場合、IDはユーザーが現在いる画面ではなく、その画面に属し続けます。
+  - `permission`：パーミッションの値。
+  - `with_outcome`：**When allowed**、**When denied**、または **After response** が **Do nothing** 以外のアクションをトリガーする場合は `true`。
+  - `outcome`：ユーザーがリクエストを送信した画面にまだいる場合は `on_screen`、その画面を離れた場合は `left_screen`。60秒以内にユーザーが画面を離れて戻ってきた場合、結果は `on_screen` になります。
+
+`flow_permission_answered` の `outcome` プロパティは、フローが実行したアクションではなく、アプリが渡した結果を報告します：
+
+| アプリが渡した結果と引数 | `outcome` |
+|:------------------|:----------|
+| 許可済み、`limited` または `provisional` を指定 | 同じ引数：`limited` または `provisional` |
+| 許可済み、他の引数または引数なし | `granted` |
+| 未許可、`denied`、`restricted`、`permanently_denied`、または `unsupported` を指定 | 同じ引数：`denied`、`restricted`、`permanently_denied`、または `unsupported` |
+| 未許可、他の引数を指定 | `other` |
+| 未許可、引数なし。一部の Adapty SDK では、アプリにハンドラーがない場合にこの結果を渡します | `no_status` |
+
+パーミッションリクエストをテストする際は、イベントとシステムダイアログで選択した内容を比較してください。異なる場合は、以下のリストから原因を探してください：
+
+- **`outcome` が `no_status` だが、パーミッションを拒否した場合**：アプリが `denied` 引数なしで未許可の結果を渡しました。結果とともに `denied` 引数を渡してください。
+- **`outcome` が `other` の場合**：アプリが、フローが認識できない引数（例：タイポやエラーメッセージ）とともに結果を渡しました。`detail_result` パラメーターにこの引数が表示されます。
+- **フローが `flow_permission_unanswered` を送信する場合**：60秒以内にアプリが結果を渡しませんでした。フローのハンドラーを設定し、例外やタイムアウトの後でも、すべてのパーミッションリクエストに対して結果を渡してください。

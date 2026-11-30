@@ -1,69 +1,143 @@
 ---
-title: "Xử lý yêu cầu quyền trong flows - Capacitor"
-description: "Yêu cầu người dùng cấp quyền thông báo đẩy từ một flow trong ứng dụng Capacitor của bạn bằng handler onRequestPermission, và trả lại câu trả lời của họ cho flow."
-metadataTitle: "Xử lý Quyền trong Flow - Capacitor | Tài liệu Adapty"
+title: "Xử lý yêu cầu quyền trong flow - Capacitor"
+description: "Yêu cầu người dùng cấp quyền hệ thống, như thông báo đẩy hoặc quyền truy cập camera, từ một flow trong ứng dụng Capacitor của bạn với trình xử lý onRequestPermission, và truyền kết quả về cho flow."
+metadataTitle: "Xử lý quyền trong Flow - Capacitor | Tài liệu Adapty"
 ---
 
-Một [flow](adapty-flow-builder) có thể yêu cầu người dùng cấp quyền nhận thông báo đẩy thông qua hành động **Request permission**, ví dụ trên màn hình onboarding giải thích mục đích của thông báo. SDK của Adapty không tự hiển thị hộp thoại cấp quyền hệ thống. Thay vào đó, SDK chuyển yêu cầu đến handler `onRequestPermission` trong ứng dụng của bạn. Ứng dụng hiển thị hộp thoại và trả về câu trả lời của người dùng, sau đó flow tiếp tục.
+Một [flow](adapty-flow-builder) có thể yêu cầu người dùng cấp quyền hệ thống thông qua hành động **Request permission**. Trước khi ứng dụng của bạn có thể sử dụng thông báo, camera, vị trí hoặc các tính năng được bảo vệ khác, hệ điều hành sẽ hỏi người dùng về quyền hệ thống. Ví dụ: màn hình onboarding có thể giải thích về thông báo đẩy rồi yêu cầu quyền, hoặc một flow có thể yêu cầu quyền truy cập camera trước khi sử dụng tính năng quét tài liệu. Adapty SDK không tự hiển thị hộp thoại xin quyền hệ thống. Thay vào đó, SDK chuyển yêu cầu quyền đến handler `onRequestPermission` trong ứng dụng của bạn. Ứng dụng của bạn hiển thị hộp thoại và trả về kết quả cho flow, sau đó flow tiếp tục thực thi.
 
 ## Trước khi bắt đầu
 
 Bạn cần:
 
 - **Adapty Capacitor SDK 4.1.0 trở lên**: Phiên bản 4.1.0 là bản phát hành ổn định đầu tiên có handler `onRequestPermission`.
-- **Một flow có action Request permission**: Trong Flow & Paywall Builder, thêm action **Request permission** vào trigger **On Tap** hoặc **On Screen Appear** của một phần tử. Trong phần **After response**, thêm các action sẽ chạy sau khi người dùng trả lời, chẳng hạn như **Navigate Next**. Để xem cài đặt action, xem [Request permission](onboarding-actions#request-permission).
-- **Một thư viện hiển thị hộp thoại thông báo**: Ví dụ sử dụng plugin [`@capacitor/push-notifications`](https://capacitorjs.com/docs/apis/push-notifications). Bất kỳ plugin nào khác hiển thị hộp thoại cũng đều hoạt động được.
-- **Quyền `POST_NOTIFICATIONS` trong Android manifest và `targetSdk` từ 33 trở lên**: Android 13 trở lên chỉ hiển thị hộp thoại cấp quyền thông báo cho các ứng dụng khai báo quyền này và nhắm mục tiêu Android 13 trở lên:
+- **Các plugin hiển thị hộp thoại xin quyền**: Code trong hướng dẫn này sử dụng các plugin chính thức [`@capacitor/push-notifications`](https://capacitorjs.com/docs/apis/push-notifications), [`@capacitor/geolocation`](https://capacitorjs.com/docs/apis/geolocation), và [`@capacitor/camera`](https://capacitorjs.com/docs/apis/camera), với [`@capacitor/local-notifications`](https://capacitorjs.com/docs/apis/local-notifications) và [`@capacitor/device`](https://capacitorjs.com/docs/apis/device) là các plugin hỗ trợ. Chỉ cài đặt các plugin của những quyền mà ứng dụng bạn yêu cầu. Bất kỳ plugin nào khác hiển thị hộp thoại cũng đều hoạt động được.
+- **Khai báo các quyền mà handler của bạn yêu cầu**: Trên iOS, một chuỗi mục đích: văn bản trong `Info.plist` cho người dùng biết lý do ứng dụng cần quyền đó. Trên Android, một phần tử `<uses-permission>` trong Manifest. Xem [Khai báo các quyền](#declare-the-permissions).
+- **Đối với push notification trên Android, thuộc tính `targetSdk` phải đặt là 33 hoặc cao hơn**: Chỉ các ứng dụng nhắm mục tiêu Android 13 trở lên mới có thể chọn thời điểm hiển thị hộp thoại xin quyền thông báo.
 
-  ```xml title="android/app/src/main/AndroidManifest.xml"
-  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-  ```
+:::note
+**Nếu handler của bạn đã yêu cầu quyền push notification**: Handler không cần thay đổi code nào cho việc yêu cầu quyền push notification. Khi handler trả về `{ status: 'denied' }`, flow sẽ chạy các hành động **After response**. Để flow chạy các hành động **When denied**, hãy đặt thêm thuộc tính `detail` thành `'denied'`, `'restricted'`, hoặc `'permanently_denied'`. Để yêu cầu các quyền khác, hãy thêm các case tương ứng vào handler.
+:::
+
+## Thêm yêu cầu vào flow \{#add-the-request-to-a-flow\}
+
+:::link
+Bài viết chính: [Yêu cầu quyền trong flow](flow-permissions)
+:::
+
+Trong Flow & Paywall Builder, thêm hành động **Request permission** vào trigger **On Tap** hoặc **On Screen Appear** của một phần tử. Trong hành động, chọn quyền từ menu thả xuống **Permission** và thêm các hành động cho từng kết quả.
 
 ## Flow yêu cầu quyền như thế nào \{#how-the-flow-requests-a-permission\}
 
 1. Flow đến hành động **Request permission**: người dùng nhấn vào phần tử, hoặc màn hình xuất hiện.
-2. Adapty SDK gọi handler `onRequestPermission` của bạn với quyền `push`.
-3. Ứng dụng của bạn hiển thị hộp thoại hệ thống và resolve promise của handler thành `{ status: 'granted' }` hoặc `{ status: 'denied' }`.
-4. Flow chạy các hành động **After response**. Các hành động này giống nhau cho cả hai câu trả lời.
+2. Adapty SDK gọi handler `onRequestPermission` của bạn với quyền đã chọn trong hành động, chẳng hạn như `push` hoặc `camera`.
+3. Ứng dụng của bạn hiển thị hộp thoại hệ thống. Promise của handler resolve thành một object với kết quả trong thuộc tính `status` và một chuỗi trong thuộc tính `detail`. Ví dụ: `{ status: 'denied', detail: 'permanently_denied' }`.
 
-Flow sẽ chờ trên màn hình cho đến khi promise của handler được resolve. Nếu promise không bao giờ resolve, flow sẽ ở lại trên màn hình đó. Nếu hệ điều hành không hiển thị hộp thoại — ví dụ vì người dùng đã trả lời trước đó — `PushNotifications.requestPermissions()` sẽ trả về trạng thái hiện tại ngay lập tức, và flow thực thi các hành động **After response** ngay sau. Trên Android 12 trở xuống, ứng dụng không cần quyền runtime cho thông báo, nên plugin trả về `granted` mà không hiển thị hộp thoại. Nếu các hành động **After response** chuyển khỏi màn hình đó, người dùng sẽ chỉ thấy màn hình yêu cầu quyền trong một khoảnh khắc.
+<FlowPermissionAnswers />
 
-Với **On Screen Appear**, flow sẽ không gửi lại yêu cầu khi người dùng quay lại màn hình bằng hành động **Navigate back**. Với **On Tap**, mỗi lần nhấn đều gửi một yêu cầu mới, ngoại trừ những lần nhấn trong khi yêu cầu đang chờ phản hồi từ bạn.
+Flow sẽ dừng lại trên màn hình cho đến khi promise từ handler của bạn được resolve. Nếu promise không bao giờ resolve, flow sẽ ở lại trên màn hình. Nếu hệ điều hành không hiển thị dialog — ví dụ vì người dùng đã cấp hoặc từ chối quyền trước đó — plugin sẽ trả về trạng thái quyền hiện tại. Trên Android 12 và các phiên bản cũ hơn, ứng dụng không cần quyền runtime cho thông báo, do đó đoạn code trong hướng dẫn này đọc cài đặt thông báo thay vì hiển thị dialog. Trong cả hai trường hợp, handler của bạn truyền kết quả mà không cần chờ người dùng. Flow sau đó thực thi ngay các hành động tương ứng với kết quả đó. Nếu các hành động đó chuyển khỏi màn hình, người dùng chỉ nhìn thấy màn hình yêu cầu quyền trong một khoảnh khắc ngắn.
+
+Flow gửi cho handler của bạn từng yêu cầu quyền một lần. [Trigger của action](onboarding-actions#request-permission) quyết định tần suất flow gửi yêu cầu. Handler của bạn có thể nhận cùng một quyền nhiều lần, ví dụ như mỗi lần nhấn. Mỗi lần như vậy, hãy trả về kết quả theo những gì hệ điều hành đang báo cáo.
 
 ## Triển khai handler \{#implement-the-handler\}
 
-Handler `onRequestPermission` là bất đồng bộ. Nó trả về một promise được resolve thành một đối tượng chứa câu trả lời của người dùng:
+:::warning
+**Chỉ yêu cầu những quyền mà app của bạn đã khai báo. Với mọi quyền khác, nhánh `default` của handler sẽ resolve promise với `{ status: 'denied', detail: 'unsupported' }`.** Với hầu hết các quyền, iOS sẽ buộc tắt app nếu app yêu cầu một quyền mà chuỗi mục đích (purpose string) tương ứng bị thiếu trong `Info.plist`. Người tạo flow có thể thêm yêu cầu quyền bất kỳ lúc nào, và flow đó cũng sẽ được chạy trên các phiên bản app được phát hành trước khi yêu cầu đó được thêm vào.
+:::
+
+Handler `onRequestPermission` là bất đồng bộ. Nó trả về một promise giải quyết thành một đối tượng chứa kết quả. Trong `permissions.ts`, handler yêu cầu quyền thông báo đẩy và quyền truy cập camera, đồng thời trả về `unsupported` cho mọi quyền khác mà không hiển thị hộp thoại. File này cũng định nghĩa hai hàm trợ giúp:
+
+- **`unsupported()`**: Trả về kết quả cho một quyền mà ứng dụng không yêu cầu.
+- **`toFlowAnswer()`**: Chuyển đổi trạng thái quyền mà plugin báo cáo trước và sau khi yêu cầu thành kết quả cho flow.
+
+Sau khi ứng dụng của bạn truyền `denied` hoặc `permanently_denied`, flow sẽ chạy các hành động **When denied**. Hai giá trị `detail` chỉ khác nhau ở thuộc tính `outcome` của [`flow_permission_answered`](#track-permission-requests-in-analytics). Hàm `toFlowAnswer()` phân biệt chúng dựa vào trạng thái quyền trước khi yêu cầu. So với code truyền `denied` cho mọi trường hợp từ chối, hàm `toFlowAnswer()` chỉ thay đổi hành động mà flow chạy trong một trường hợp duy nhất. Nếu người dùng đóng hộp thoại mà không thực hiện lựa chọn nào, hàm `toFlowAnswer()` trả về `{ status: 'denied' }` và flow sẽ chạy các hành động **After response**.
 
 ```typescript showLineNumbers title="permissions.ts"
 
-export const onRequestPermission: FlowEventHandlers['onRequestPermission'] = async (permission) => {
-  if (permission !== 'push') {
-    // Answer every request: the flow waits on the screen until it gets the answer.
-    return { status: 'denied' };
-  }
+const isAndroid = Capacitor.getPlatform() === 'android';
 
-  // Shows the system dialog, or returns the current status without showing it.
-  const { receive } = await PushNotifications.requestPermissions();
-  return { status: receive === 'granted' ? 'granted' : 'denied' };
+// The result for a permission that the app doesn't request: the flow runs the After response actions.
+function unsupported(): FlowPermissionResponse {
+  return { status: 'denied', detail: 'unsupported' };
+}
+
+// Converts a plugin's permission state before and after the request to the result the flow expects.
+function toFlowAnswer(
+  before: PermissionState | 'limited',
+  after: PermissionState | 'limited',
+): FlowPermissionResponse {
+  switch (after) {
+    case 'granted':
+      return { status: 'granted', detail: 'granted' };
+    case 'limited':
+      return { status: 'granted', detail: 'limited' };
+    case 'prompt-with-rationale':
+      // Android: the user declined the dialog, and Android can show it again.
+      return { status: 'denied', detail: 'denied' };
+    case 'denied':
+      if (before === 'denied') {
+        // Denied before the request, so the OS showed no dialog.
+        // iOS: this includes a restriction by a device policy, which the plugins report as denied.
+        return { status: 'denied', detail: 'permanently_denied' };
+      }
+      if (isAndroid && before === 'prompt') {
+        // Android: no rationale before or after the first request, so the user closed the dialog without making a choice.
+        return { status: 'denied' };
+      }
+      // iOS: the user declined the alert. Android: the user declined the dialog again.
+      return { status: 'denied', detail: 'denied' };
+    default:
+      // 'prompt': the user closed the dialog without making a choice, so the flow runs After response.
+      return { status: 'denied' };
+  }
+}
+
+export const onRequestPermission: FlowEventHandlers['onRequestPermission'] = async (permission) => {
+  switch (permission) {
+    case 'push':
+      return requestPush();
+    case 'camera':
+      return requestCamera();
+    // Add a case for each permission that your app requests.
+    default:
+      // A permission that this app version doesn't request: pass the result without a dialog.
+      return unsupported();
+  }
 };
 ```
 
-`onRequestPermission` nhận:
+Để yêu cầu thêm một quyền khác, hãy thêm một case cho nó và một hàm để yêu cầu quyền đó. Đối với hàm, hãy bắt đầu từ [Mã cho từng quyền](#code-for-each-permission). Một quyền không có case thì không cần plugin và không cần khai báo. Đặt các import của từng hàm ở đầu file `permissions.ts`. Khi hai hàm dùng cùng một import, chỉ giữ một bản sao.
 
-- **`permission`**: Quyền mà flow yêu cầu. Hành động **Request permission** sẽ gửi `push`. Trả về `denied` cho bất kỳ giá trị nào khác để flow tiếp tục.
-- **`customArgs`**: Các đối số tùy chỉnh của yêu cầu. Hành động **Request permission** không gửi gì, nên đối tượng này rỗng.
+### Đọc yêu cầu \{#read-the-request\}
 
-Resolve promise thành `{ status: 'granted' }` chỉ khi người dùng cho phép thông báo. SDK sẽ trả về `denied` khi handler của bạn ném lỗi hoặc promise bị reject.
+Handler `onRequestPermission` nhận:
 
-Quyền được cấp cho phép ứng dụng của bạn hiển thị thông báo. Để nhận push notification, hãy đăng ký thiết bị với push provider của bạn, giống như ứng dụng thực hiện bên ngoài flow.
+- **`permission`**: Quyền được chọn trong action, dưới dạng chuỗi từ cột **Value** trong [Khai báo quyền](#declare-the-permissions).
+- **`customArgs`**: Các đối số tùy chỉnh của yêu cầu. Action **Request permission** không gửi gì cả, nên object này rỗng.
+
+### Truyền kết quả vào flow \{#pass-the-result-to-the-flow\}
+
+Để truyền kết quả vào flow:
+
+1. Trong trình xử lý `onRequestPermission`, hiển thị hộp thoại hệ thống.
+2. Resolve promise của trình xử lý với một đối tượng. Đặt thuộc tính `status` của nó thành `'granted'` nếu người dùng đã cấp quyền, và thành `'denied'` nếu không.
+3. Để flow chạy các hành động **When denied**, hãy đặt thêm thuộc tính `detail` thành `'denied'`, `'restricted'`, hoặc `'permanently_denied'`. Ví dụ: `{ status: 'denied', detail: 'permanently_denied' }`. Nếu kết quả không được cấp quyền mà không có thuộc tính `detail`, flow sẽ chạy các hành động **After response**.
+
+<FlowPermissionStrings />
+
+Trên iOS, nếu thuộc tính `status` chứa bất kỳ giá trị nào khác ngoài `'granted'` hoặc `'denied'`, flow sẽ không nhận được kết quả và vẫn hiển thị trên màn hình.
+
+### Xử lý lỗi \{#handle-errors\}
+
+Khi handler của bạn ném ra lỗi hoặc promise bị reject, Adapty SDK sẽ trả về `{ status: 'denied' }` mà không có thuộc tính `detail`. Flow sau đó sẽ chạy các hành động **After response**.
 
 ## Đăng ký handler \{#register-the-handler\}
 
 :::warning
-**Nếu không có handler `onRequestPermission`, người dùng sẽ không bao giờ được hỏi.** Trên một flow view không có handler, Adapty SDK trả về `denied` mà không hiển thị hộp thoại, ghi cảnh báo vào log, và flow chạy ngay các hành động **After response**.
+**Nếu không có handler `onRequestPermission`, người dùng sẽ không bao giờ được hỏi.** Trên một flow view không có handler, Adapty SDK trả về `{ status: 'denied' }` mà không hiển thị hộp thoại và không có thuộc tính `detail`, đồng thời ghi một cảnh báo vào log. Flow sẽ chạy ngay các hành động **After response**. Thuộc tính `outcome` của [`flow_permission_answered`](#track-permission-requests-in-analytics) khi đó sẽ báo cáo `no_status`.
 :::
 
-Đặt handler trên mỗi flow view mà ứng dụng của bạn tạo ra, cùng với các [handler sự kiện flow](capacitor-handling-events) khác, trước khi hiển thị view. Tác giả flow có thể thêm action **Request permission** vào bất kỳ flow nào sau này mà không cần cập nhật ứng dụng, và một flow view không có handler sẽ trả về `denied` mà không hỏi người dùng.
+Đặt handler trên mọi flow view mà ứng dụng của bạn tạo ra, cùng với các [flow event handler](capacitor-handling-events) khác, trước khi hiển thị view.
 
 ```typescript showLineNumbers title="Capacitor"
 
@@ -76,6 +150,161 @@ await view.setEventHandlers({
 await view.present();
 ```
 
+## Khai báo quyền \{#declare-the-permissions\}
+
+Với mỗi quyền mà handler của bạn yêu cầu, hãy thêm các khai báo sau vào `ios/App/App/Info.plist` trên iOS và vào `android/app/src/main/AndroidManifest.xml` trên Android:
+
+<FlowPermissionDeclarations />
+
+Ví dụ, một ứng dụng yêu cầu quyền thông báo và truy cập camera sẽ thêm key `NSCameraUsageDescription` vào `Info.plist` trên iOS. Trên Android, ứng dụng khai báo các quyền sau:
+
+```xml title="android/app/src/main/AndroidManifest.xml"
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+<uses-permission android:name="android.permission.CAMERA" />
+```
+
+Để biết mỗi quyền hiển thị gì cho người dùng, phiên bản OS nào cần dùng, và kết quả cần truyền vào dựa trên những gì OS báo cáo, xem System permissions trên [iOS](ios-system-permissions) và [Android](android-system-permissions).
+
 ## Kiểm tra yêu cầu quyền \{#test-the-permission-request\}
 
-iOS chỉ hiển thị hộp thoại thông báo một lần cho mỗi lần cài đặt ứng dụng. Android ngừng hiển thị sau khi người dùng cho phép thông báo hoặc từ chối hai lần. Để xem lại hộp thoại trong quá trình kiểm tra flow, hãy xóa ứng dụng khỏi thiết bị rồi cài đặt lại. Sau đó mở flow và đến bước hành động **Request permission**. Nếu flow tiếp tục mà không hiển thị hộp thoại, hãy đảm bảo rằng flow view có trình xử lý `onRequestPermission`, và ứng dụng Android đã khai báo `POST_NOTIFICATIONS` cũng như nhắm mục tiêu Android 13 trở lên.
+iOS chỉ hiển thị mỗi hộp thoại yêu cầu quyền một lần mỗi lần cài đặt ứng dụng, vì iOS lưu lại lựa chọn của người dùng. Các quyền sau đây là ngoại lệ:
+
+- **Vị trí**: Sau khi **Allow Once** hết hạn, cảnh báo vị trí sẽ xuất hiện lại. Trong cảnh báo thứ hai, người dùng có thể nâng cấp quyền truy cập lên Always hoặc vị trí chính xác. Cảnh báo yêu cầu vị trí chính xác có thể xuất hiện lại trong một phiên sau.
+- **Dữ liệu Health**: Trang truy cập Health sẽ xuất hiện lại cho từng loại dữ liệu mà ứng dụng yêu cầu lần đầu tiên.
+- **Theo dõi ứng dụng (ATT)**: Ở EU, một năm sau khi người dùng chấp thuận hoặc từ chối theo dõi trong cảnh báo, ứng dụng có thể hỏi lại.
+- **Lịch**: Trên iOS 17 trở lên, sau khi người dùng cấp quyền chỉ ghi, yêu cầu đầu tiên để có quyền truy cập đầy đủ sẽ hiển thị một cảnh báo thứ hai.
+
+Android ngừng hiển thị hộp thoại cấp quyền sau khi người dùng đã đồng ý. Trên Android 11 trở lên, Android cũng ngừng hiển thị hộp thoại sau khi người dùng từ chối hai lần. Để xem lại hộp thoại cấp quyền trên iOS hoặc Android trong quá trình kiểm thử flow, hãy xóa ứng dụng khỏi thiết bị rồi cài đặt lại. Sau đó mở flow và thực hiện đến hành động **Request permission**.
+
+Nếu không có hộp thoại nào xuất hiện và flow tiếp tục, flow đã nhận được kết quả ngay sau khi gửi yêu cầu quyền. Hãy đặt handler `onRequestPermission` trên flow view và khai báo quyền trong Android manifest. Nếu không có quyền `CAMERA` trong manifest, plugin `@capacitor/camera` sẽ báo cáo quyền truy cập camera là `granted` mà không hiển thị hộp thoại. Đối với thông báo trên Android, hãy nhắm mục tiêu Android 13 trở lên.
+
+## Theo dõi yêu cầu quyền trong analytics \{#track-permission-requests-in-analytics\}
+
+Để đếm số lượng người dùng chấp nhận hoặc từ chối từng quyền, hãy đọc các sự kiện quyền trong [`onAnalytics` handler](capacitor-handling-events#analytics-events) của flow view.
+
+<FlowPermissionEvents />
+
+## Code cho từng quyền \{#code-for-each-permission\}
+
+Mỗi hàm trong phần này yêu cầu một quyền và trả về kết quả cho flow. Các hàm sử dụng hằng số `isAndroid` và các hàm `unsupported()` và `toFlowAnswer()` từ `permissions.ts`.
+
+Các hàm cho các quyền khác tuân theo một trong hai mẫu. Hàm `requestCamera()` thực hiện yêu cầu trực tiếp. Hàm `requestLocationWhenInUse()` dừng chờ sau khi hết thời gian chờ, vì plugin không trả về khi iOS không hiển thị cảnh báo. Để biết nên yêu cầu quyền gì và kết quả nào cần truyền cho từng quyền, hãy xem Quyền hệ thống trên [iOS](ios-system-permissions) và [Android](android-system-permissions).
+
+### Các lệnh gọi plugin cho từng quyền \{#plugin-calls-for-each-permission\}
+
+Các plugin Capacitor chính thức yêu cầu những quyền này. Phương thức `requestPermissions()` của mỗi plugin trả về trạng thái quyền cho từng quyền, và phương thức `checkPermissions()` trả về trạng thái trước khi yêu cầu:
+
+| Giá trị | Plugin và lệnh gọi | Trạng thái cần đọc |
+|:------|:----------------|:--------------|
+| `push` | `@capacitor/push-notifications`: `PushNotifications.requestPermissions()`. Trên Android 12 trở xuống, `@capacitor/local-notifications`: `LocalNotifications.checkPermissions()` | `receive`, hoặc `display` trên Android 12 trở xuống |
+| `location_when_use` | `@capacitor/geolocation`: `Geolocation.requestPermissions({ permissions: ['location'] })` | `coarseLocation` |
+| `location_full_accuracy` | `@capacitor/geolocation`: `Geolocation.requestPermissions({ permissions: ['location'] })`, trên Android | `location` |
+| `camera` | `@capacitor/camera`: `Camera.requestPermissions({ permissions: ['camera'] })` | `camera` |
+| `photos` | `@capacitor/camera`: `Camera.requestPermissions({ permissions: ['photos'] })`, trên iOS | `photos` |
+| `calendar` | `@capacitor/calendar`: `Calendar.requestPermissions()` | `readCalendar` và `writeCalendar` |
+| `health` | `@capacitor/health-fitness`: `HealthFitness.requestHealthPermissions()` | Không có: trên Android, lệnh gọi hoàn tất sau khi được cấp quyền và trả về lỗi trong trường hợp ngược lại. Trên iOS, truyền kết quả mà không có thuộc tính `detail` |
+
+For these values, the plugins differ from System permissions:
+
+- **`location_full_accuracy`**: Trên Android, trạng thái `location` chỉ là `granted` khi người dùng chọn vị trí chính xác. Nếu trạng thái `coarseLocation` là `granted` nhưng trạng thái `location` thì không, nghĩa là người dùng đã chọn vị trí xấp xỉ: truyền `denied`. Trên iOS, `@capacitor/geolocation` không có yêu cầu vị trí chính xác. Để yêu cầu, hãy gọi phương thức `CLLocationManager.requestTemporaryFullAccuracyAuthorization(withPurposeKey:)` trong một local plugin. Nếu không có local plugin, truyền `unsupported` trên iOS.
+- **`photos`**: Trên Android, `@capacitor/camera` không yêu cầu quyền ảnh, và phương thức `checkPermissions()` của nó luôn báo trạng thái `photos` là `granted`. Để yêu cầu quyền truy cập ảnh trên Android, hãy yêu cầu [các quyền ảnh](android-system-permissions#photos) trong một local plugin. Nếu không có local plugin, truyền `unsupported` trên Android.
+- **`calendar`**: Không có tùy chọn, phương thức `Calendar.requestPermissions()` của [`@capacitor/calendar`](https://capacitorjs.com/docs/apis/calendar) sẽ yêu cầu `readCalendar` và `writeCalendar`. Trên iOS 17 trở lên, phương thức này yêu cầu quyền truy cập đầy đủ. Nếu cả hai trạng thái đều là `granted`, truyền `granted`. Nếu trạng thái `writeCalendar` là `granted` còn `readCalendar` thì không, ứng dụng chỉ có quyền ghi: truyền `limited`. Nếu không, truyền trạng thái `readCalendar` trước và sau yêu cầu vào hàm `toFlowAnswer()`. Để yêu cầu quyền chỉ ghi thay thế, hãy gọi phương thức với `{ permissions: ['writeCalendar'] }` và truyền `granted` khi trạng thái `writeCalendar` là `granted`.
+- **`health`**: Trên Android, lệnh gọi sẽ hoàn tất sau khi được cấp đầy đủ hoặc một phần quyền, nên ứng dụng không thể truyền `limited`. Sau khi bị từ chối, truyền kết quả mà không có thuộc tính `detail`: trên Android, lệnh gọi từ chối cả sau khi người dùng từ chối lẫn trên thiết bị không có Health Connect. Trên iOS, lệnh gọi không báo cáo kết quả của trang Health access, vì vậy hãy đặt bước tiếp theo của flow vào **After response**. Để thiết lập Health Connect và HealthKit, xem [`@capacitor/health-fitness`](https://capacitorjs.com/docs/apis/health-fitness).
+
+Không có plugin chính thức nào yêu cầu các quyền còn lại, bao gồm **Motion & Fitness**: plugin `@capacitor/motion` chỉ đọc sự kiện chuyển động thông qua Web API. Để yêu cầu quyền như vậy, hãy sử dụng plugin cộng đồng hoặc plugin cục bộ với code native của riêng bạn. Vì không có trường hợp nào cho quyền này, nhánh `default` của handler sẽ trả về `unsupported` cho nó.
+
+Hàm `toFlowAnswer()` truyền các kết quả sau vào flow:
+
+| Trạng thái sau yêu cầu | Trạng thái trước yêu cầu | Hệ điều hành | Kết quả trả về | Hành động |
+|:------------------------|:-------------------------|:---|:---------------|:--------|
+| `granted` | Bất kỳ | iOS và Android | Đã cấp, `granted` | **When allowed** |
+| `limited` | Bất kỳ | iOS, với ảnh | Đã cấp, `limited` | **When allowed** |
+| `prompt-with-rationale` | Bất kỳ | Android: người dùng từ chối hộp thoại | Chưa cấp, `denied` | **When denied** |
+| `denied` | `denied`: hệ điều hành không hiển thị hộp thoại | iOS và Android | Chưa cấp, `permanently_denied` | **When denied** |
+| `denied` | `prompt` | iOS: người dùng từ chối thông báo | Chưa cấp, `denied` | **When denied** |
+| `denied` | `prompt-with-rationale` | Android: người dùng từ chối hộp thoại lần nữa | Chưa cấp, `denied` | **When denied** |
+| `denied` | `prompt` | Android: người dùng đóng hộp thoại mà không chọn | Chưa cấp, không có `detail` | **After response** |
+| `prompt` | `prompt` | iOS: người dùng đóng hộp thoại mà không chọn | Chưa cấp, không có `detail` | **After response** |
+
+Trên iOS, các plugin Capacitor báo cáo quyền bị hạn chế là `denied`, do đó ứng dụng của bạn không thể trả về `restricted`: nó trả về `permanently_denied`. Trên Android, một yêu cầu không bao giờ trả về `prompt`. Một hộp thoại mà người dùng đóng lại mà không đưa ra lựa chọn sẽ trả về `denied`, giống như từ chối mà không có hộp thoại, vì vậy hàm `toFlowAnswer()` đọc trạng thái trước khi yêu cầu để phân biệt chúng. Trên Android, Capacitor lưu trữ trạng thái từ chối trong bộ nhớ riêng của ứng dụng, do đó trạng thái trước khi yêu cầu là `prompt` cho đến khi ứng dụng yêu cầu quyền thông qua plugin Capacitor.
+
+### Thông báo đẩy \{#push\}
+
+Thêm quyền `POST_NOTIFICATIONS` vào Android manifest. iOS không cần chuỗi mô tả mục đích. Xem Quyền hệ thống trên [iOS](ios-system-permissions#push) và [Android](android-system-permissions#push).
+
+```typescript showLineNumbers title="permissions.ts"
+
+async function requestPush(): Promise<FlowPermissionResponse> {
+  if (isAndroid) {
+    const { androidSDKVersion = 0 } = await Device.getInfo();
+    if (androidSDKVersion < 33) {
+      // Android 12 and earlier show no dialog, so read whether notifications are on.
+      const { display } = await LocalNotifications.checkPermissions();
+      return display === 'granted'
+        ? { status: 'granted', detail: 'granted' }
+        : { status: 'denied', detail: 'permanently_denied' };
+    }
+  }
+  const before = await PushNotifications.checkPermissions();
+  // The user granted notifications before this request, or iOS granted provisional authorization.
+  if (before.receive === 'granted') return { status: 'granted', detail: 'granted' };
+  // Shows the system dialog, or returns the current state without it.
+  const after = await PushNotifications.requestPermissions();
+  return toFlowAnswer(before.receive, after.receive);
+}
+```
+
+- Nếu người dùng đã cấp quyền thông báo, ứng dụng của bạn có thể hiển thị thông báo. Để nhận push notification, hãy đăng ký thiết bị với push provider của bạn, giống như cách ứng dụng thực hiện bên ngoài flow.
+- Trên Android 12 trở xuống, plugin `PushNotifications` trả về `granted` ngay cả khi người dùng đã tắt thông báo trong cài đặt. Vì vậy, hàm này đọc phiên bản Android bằng plugin [`@capacitor/device`](https://capacitorjs.com/docs/apis/device) và đọc cài đặt thông báo bằng plugin [`@capacitor/local-notifications`](https://capacitorjs.com/docs/apis/local-notifications).
+- **Giới hạn**: Ứng dụng có thể yêu cầu iOS cấp quyền push tạm thời (provisional) thông qua tùy chọn `.provisional`. iOS cấp quyền này mà không hỏi người dùng, và thông báo sẽ đến một cách im lặng, chỉ xuất hiện trong Notification Center, cho đến khi người dùng quyết định giữ lại hoặc tắt chúng. Plugin `PushNotifications` không bao giờ yêu cầu quyền này: phương thức `requestPermissions()` của nó chỉ yêu cầu alerts, sounds và badges. Nếu có đoạn code khác trong ứng dụng của bạn đã yêu cầu quyền provisional, phương thức `checkPermissions()` của plugin sẽ báo cáo nó là `granted`. Do đó, hàm trả về `granted`, không phải `provisional`, mà không cần yêu cầu thêm.
+
+### Vị trí khi đang sử dụng ứng dụng \{#location_when_use\}
+
+Thêm các key `NSLocationWhenInUseUsageDescription` và `NSLocationAlwaysAndWhenInUseUsageDescription` vào `Info.plist`. Thêm quyền `ACCESS_COARSE_LOCATION` và `ACCESS_FINE_LOCATION` vào Android manifest. Xem Quyền hệ thống trên [iOS](ios-system-permissions#location_when_use) và [Android](android-system-permissions#location_when_use).
+
+```typescript showLineNumbers title="permissions.ts"
+
+async function requestLocationWhenInUse(): Promise<FlowPermissionResponse> {
+  try {
+    const before = await Geolocation.checkPermissions();
+    // On Android, 'location' requests precise and approximate location together, so the user can choose either.
+    const request = Geolocation.requestPermissions({ permissions: ['location'] });
+    // iOS: without an alert, for example in the background, the plugin never returns, so wait at most 50 seconds.
+    // The flow reports flow_permission_unanswered after 60 seconds without a result.
+    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 50_000));
+    const after = isAndroid ? await request : await Promise.race([request, timeout]);
+    if (after === null) return { status: 'denied' };
+    // Approximate location is enough, so read coarseLocation, which equals location on iOS.
+    return toFlowAnswer(before.coarseLocation, after.coarseLocation);
+  } catch (error) {
+    if ((error as { code?: string }).code === 'OS-PLUG-GLOC-0007') {
+      // Location services are off: iOS reports denied, and on Android this says nothing about the permission.
+      return isAndroid ? { status: 'denied' } : { status: 'denied', detail: 'permanently_denied' };
+    }
+    throw error;
+  }
+}
+```
+
+- Plugin `@capacitor/geolocation` cần cả hai khóa iOS, dù chỉ yêu cầu vị trí khi đang dùng app.
+- Trên Android, trạng thái `location` chỉ là `granted` khi người dùng chọn vị trí chính xác. Để flow thực thi các hành động **When allowed** cho người dùng chọn vị trí xấp xỉ, hãy đọc trạng thái `coarseLocation`.
+- Trên iOS, plugin chờ không giới hạn thời gian cho đến khi người dùng chọn. Hàm sẽ dừng chờ sau 50 giây và trả về kết quả không được cấp quyền mà không có thuộc tính `detail`.
+- **Hạn chế**: Plugin báo cáo quyền truy cập vị trí bị hạn chế là `denied`, do đó hàm truyền `permanently_denied` vào flow thay vì `restricted`.
+
+### Camera \{#camera\}
+
+Thêm key `NSCameraUsageDescription` vào `Info.plist`, và quyền `CAMERA` vào Android manifest. Xem System permissions trên [iOS](ios-system-permissions#camera) và [Android](android-system-permissions#camera).
+
+```typescript showLineNumbers title="permissions.ts"
+
+async function requestCamera(): Promise<FlowPermissionResponse> {
+  const before = await Camera.checkPermissions();
+  const after = await Camera.requestPermissions({ permissions: ['camera'] });
+  return toFlowAnswer(before.camera, after.camera);
+}
+```
+
+- Nếu không có quyền `CAMERA` trong Android manifest, plugin sẽ báo trạng thái `camera` là `granted` mà không hiển thị hộp thoại nào.
+- **Hạn chế**: Hàm này không truyền `restricted` hoặc `unsupported` vào flow:
+  - Trên iOS, plugin báo camera bị hạn chế là `denied`, do đó hàm sẽ truyền `permanently_denied`.
+  - Trên Android, plugin không báo cáo liệu thiết bị có camera hay không. Để đọc tính năng hệ thống `FEATURE_CAMERA_ANY`, hãy sử dụng local plugin.

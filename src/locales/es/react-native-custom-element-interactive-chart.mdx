@@ -28,7 +28,7 @@ Sigue esta receta para mostrar el peso proyectado de cada usuario como un gráfi
 
 ## 3. Guarda el peso actual y el objetivo en tu app \{#3-save-the-current-and-goal-weight-in-your-app\}
 
-Recoge el peso actual y el objetivo a partir de los eventos `flow_user_input` del flow de onboarding, tal como se describe en [Procesar datos de flows](react-native-flow-input). Para saber que el usuario llegó a la última pantalla, escucha un evento `flow_screen_showed` con `is_last_screen` igual a `true`. Cuando el flow de onboarding se cierre tras esa pantalla, pasa ambos pesos a `showWeightPaywall`, la función que [abre el flow del paywall con el gráfico](#6-send-the-weights-from-your-javascript-code).
+Recoge el peso actual y el objetivo a partir de los eventos `flow_user_input` del flow de onboarding, como se explica en [Procesar datos de flows](react-native-flow-input). Para saber que el usuario llegó a la última pantalla, observa un evento `flow_screen_showed` con `is_last_screen` igual a `true`. Cuando el flow de onboarding se cierre tras esa pantalla, pasa el peso actual y el objetivo a `showWeightPaywall`, la función que [abre el flow del paywall con el gráfico](#6-send-the-current-and-goal-weight-from-your-javascript-code).
 
 La siguiente función devuelve los handlers `onAnalytics` y `onDisappeared` del flow de onboarding:
 
@@ -312,11 +312,11 @@ class CustomElementsResolver(
 </TabItem>
 </Tabs>
 
-Hasta que tu código JavaScript envíe los pesos al código nativo, el resolver no devuelve ninguna vista y los usuarios ven el paywall de respaldo.
+Hasta que tu código JavaScript envíe el peso actual y el objetivo a tu código nativo, el resolver no devuelve ninguna vista y los usuarios ven el respaldo.
 
-## 6. Envía los pesos desde tu código JavaScript \{#6-send-the-weights-from-your-javascript-code\}
+## 6. Envía el peso actual y el objetivo desde tu código JavaScript \{#6-send-the-current-and-goal-weight-from-your-javascript-code\}
 
-Configura el resolver al iniciar la app y rellena el store desde tu código JavaScript mediante un [Turbo Native Module](https://reactnative.dev/docs/turbo-native-modules-introduction). El módulo tiene una especificación JavaScript y una implementación para cada plataforma.
+Configura el resolver al iniciar la aplicación y rellena el store desde tu código JavaScript a través de un [Turbo Native Module](https://reactnative.dev/docs/turbo-native-modules-introduction). El módulo tiene una especificación JavaScript y una implementación para cada plataforma.
 
 En una carpeta `specs` en la raíz de tu proyecto, crea la especificación del módulo:
 
@@ -329,7 +329,7 @@ export interface Spec extends TurboModule {
 export default TurboModuleRegistry.getEnforcing<Spec>('NativeWeightPlanStore');
 ```
 
-Para generar el código nativo de la spec, añade `codegenConfig` a `package.json`. Reemplaza `com.example.app` con el nombre del paquete de tu app de Android, en `package.json` y en la implementación Kotlin del módulo. Si `package.json` ya tiene `codegenConfig`, solo añade `NativeWeightPlanStore` al objeto `modulesProvider`:
+Para generar el código nativo de la especificación, añade `codegenConfig` en `package.json`. Sustituye `com.example.app` por el nombre del paquete de tu app Android, tanto en `package.json` como en la implementación Kotlin del módulo. Si `package.json` ya tiene `codegenConfig`, añade únicamente `NativeWeightPlanStore` al objeto `modulesProvider`:
 
 ```json showLineNumbers title="package.json"
 "codegenConfig": {
@@ -352,7 +352,7 @@ Implementa el módulo para cada plataforma:
 <Tabs groupId="platform" queryString>
 <TabItem value="ios" label="iOS (Swift)" default>
 
-En el target de tu app en Xcode, crea un módulo Objective-C++. Envía los pesos a tu código Swift a través de `NotificationCenter`:
+En el target de tu app en Xcode, crea un módulo Objective-C++. Envía el peso actual y el objetivo a tu código Swift a través de `NotificationCenter`:
 
 ```objectivec showLineNumbers title="RCTNativeWeightPlanStore.h"
 #import <AppSpecs/AppSpecs.h>
@@ -386,7 +386,7 @@ En el target de tu app en Xcode, crea un módulo Objective-C++. Envía los pesos
 @end
 ```
 
-En `AppDelegate.swift`, añade una propiedad para el plan de peso. En el método `application(_:didFinishLaunchingWithOptions:)`, establece el resolver y observa `NotificationCenter` para actualizar el plan de peso con cada par de pesos. Las líneas resaltadas muestran qué añadir. Deja el resto de la clase `AppDelegate` tal como está:
+En `AppDelegate.swift`, añade una propiedad para el plan de peso. En el método `application(_:didFinishLaunchingWithOptions:)`, establece el resolver y observa `NotificationCenter` para actualizar el plan de peso cada vez que tu código JavaScript envíe el peso actual y el objetivo. Las líneas resaltadas muestran qué añadir. Mantén el resto de la clase `AppDelegate` tal como está:
 
 ```swift showLineNumbers title="ios/YourApp/AppDelegate.swift" {1,6-7,13-26}
 
@@ -400,7 +400,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
   ) -> Bool {
     AdaptyUI.setCustomElementsResolver(CustomElementsResolver(weightPlanStore: weightPlanStore))
-    // the weights that your JavaScript code sends through the native module
+    // the current and goal weight that your JavaScript code sends through the native module
     NotificationCenter.default.addObserver(
       forName: Notification.Name("WeightsDidChange"),
       object: nil,
@@ -419,12 +419,12 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 }
 ```
 
-Para generar el código nativo de la especificación, ejecuta `pod install` en la carpeta `ios`.
+Para generar el código nativo de la spec, ejecuta `pod install` en la carpeta `ios`.
 
 </TabItem>
 <TabItem value="android" label="Android (Kotlin)">
 
-Crea el módulo y un paquete que lo registre en React Native:
+Crea el módulo y un paquete que lo registre con React Native:
 
 ```kotlin showLineNumbers title="NativeWeightPlanStoreModule.kt"
 package com.example.app
@@ -499,13 +499,13 @@ PackageList(this).packages.apply {
 </TabItem>
 </Tabs>
 
-En tu código JavaScript, envía los pesos al store antes de que se abra el flow del paywall:
+En tu código JavaScript, envía el peso actual y el objetivo al store antes de que se abra el flow del paywall:
 
 ```typescript showLineNumbers title="showWeightPaywall.ts"
 
 export async function showWeightPaywall(currentWeight: number, goalWeight: number) {
   try {
-    // the native resolver builds the chart from these weights
+    // the native resolver builds the chart from the current and goal weight
     NativeWeightPlanStore.setWeights(currentWeight, goalWeight);
     const flow = await adapty.getFlow('weight_paywall');
     const view = await createFlowView(flow);

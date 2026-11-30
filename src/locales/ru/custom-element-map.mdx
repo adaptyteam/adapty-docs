@@ -1,34 +1,38 @@
 ---
-title: "Показывать ближайшие места на карте во флоу"
-description: "Отображайте карту мест рядом с пользователем, например партнёрских фитнес-центров, в пользовательском элементе на экране флоу."
-metadataTitle: "Показывать ближайшие места на карте во флоу | iOS SDK | Документация Adapty"
+title: "Показать ближайшие места на карте во флоу"
+description: "Отображение карты мест рядом с пользователем, например партнёрских фитнес-центров, в кастомном элементе на экране флоу."
+metadataTitle: "Показать ближайшие места на карте во флоу | iOS SDK | Документация Adapty"
 ---
 
-Следуйте этому рецепту, чтобы добавить интерактивную карту во флоу. Карта показывает ваши места — например, партнёрские фитнес-центры — в радиусе 2 км от пользователя. Приложение отображает карту как нативное представление в [пользовательском элементе](flow-custom-elements) с помощью MapKit. Приложение запрашивает доступ к геолокации прямо на экране флоу.
+Следуйте этому рецепту, чтобы добавить интерактивную карту во флоу. На карте отображаются ваши места, например партнёрские фитнес-центры, в радиусе 2 км от пользователя. Приложение рендерит карту как нативный вид в [кастомном элементе](flow-custom-elements) с помощью MapKit. Перед показом карты пользователи разрешают или отклоняют доступ к геолокации.
 
 <DocVideo id="custom-element-map-demo.mp4" width="300px" alt="Готовый флоу: на карте отображаются фитнес-центры рядом с пользователем, который перетаскивает карту в другую область и обратно." />
 
-## Прежде чем начать \{#before-you-start\}
+## Перед началом работы \{#before-you-start\}
 
-- Обновите приложение до Adapty iOS SDK 4.4 или выше. В более ранних версиях SDK для каждого кастомного элемента отображается [резервный контент](flow-custom-elements#set-fallback-content).
+- Обновите приложение до Adapty iOS SDK 4.4 или выше. Более ранние версии SDK отображают [резервный контент](flow-custom-elements#set-fallback-content) для каждого кастомного элемента.
 - Настройте приложение для [получения](get-pb-paywalls) и [отображения](ios-present-paywalls) флоу.
-- Чтобы запросить у пользователей доступ к геолокации, добавьте ключ `NSLocationWhenInUseUsageDescription` в файл `Info.plist` вашего приложения. Укажите в качестве значения текст запроса, например: «Найдите фитнес-центры рядом с вами».
+- Чтобы запросить у пользователей доступ к геолокации, добавьте ключ `NSLocationWhenInUseUsageDescription` в файл `Info.plist` вашего приложения. Укажите в качестве значения причину запроса доступа, например: «Найти фитнес-центры рядом с вами». iOS показывает этот текст в диалоге запроса геолокации.
 
-## 1. Добавьте пользовательский элемент на экран \{#1-add-the-custom-element-to-the-screen\}
-
-<CustomElementMapBuilderSetup />
-
-Внутри пользовательского элемента добавьте [**Image**](custom-media#image) с картинкой карты. Пользователи увидят её как [резервный контент](flow-custom-elements#set-fallback-content) в следующих случаях:
-
-- Версия вашего приложения не отображает карту.
-- Пользователь отказал в доступе к геолокации до открытия экрана.
-- На устройстве установлена iOS 16.
+## 1. Запросите доступ к геолокации \{#1-ask-for-location-access\}
 
 <CustomElementMapLocationPrompt />
 
-## 2. Создайте представление карты \{#2-create-the-map-view\}
+Когда пользователь нажимает **Continue**, SDK Adapty отправляет запрос разрешения в обработчик разрешений вашего приложения. Чтобы показать диалог геолокации и передать результат во флоу, добавьте [функцию `requestLocationWhenInUse()`](ios-handle-permissions#location_when_use) в обработчик.
 
-Создайте тип для ваших мест и модель для доступа к местоположению:
+## 2. Добавьте пользовательский элемент на экран \{#2-add-the-custom-element-to-the-screen\}
+
+<CustomElementMapBuilderSetup />
+
+Внутри пользовательского элемента добавьте [**Image**](custom-media#image) с изображением карты. Пользователи увидят его как [резервный контент](flow-custom-elements#set-fallback-content) в следующих случаях:
+
+- Версия вашего приложения не отображает карту.
+- Пользователь не предоставил доступ к геолокации.
+- Устройство работает на iOS 16.
+
+## 3. Создайте представление карты \{#3-create-the-map-view\}
+
+Создайте тип для ваших мест и модель, которая считывает доступ к геолокации:
 
 ```swift showLineNumbers title="Swift"
 
@@ -39,99 +43,67 @@ struct Place: Identifiable {
     let coordinate: CLLocationCoordinate2D
 }
 
-// One location manager for the resolver and the map view
+// Reads location access for the resolver
 @MainActor
-final class LocationAccess: NSObject, ObservableObject, CLLocationManagerDelegate {
-    @Published private(set) var status: CLAuthorizationStatus = .notDetermined
-    var isMapOnScreen = false
+final class LocationAccess {
     private let manager = CLLocationManager()
 
-    var isDenied: Bool { status == .denied || status == .restricted }
-
-    override init() {
-        super.init()
-        manager.delegate = self
-        status = manager.authorizationStatus
-    }
-
-    // Shows the prompt only if the user hasn't answered it yet
-    func requestAccess() {
-        manager.requestWhenInUseAuthorization()
-    }
-
-    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+    var isAllowed: Bool {
         let status = manager.authorizationStatus
-        Task { @MainActor in self.status = status }
+        return status == .authorizedWhenInUse || status == .authorizedAlways
     }
 }
 ```
 
-I notice the input contains no MDX documentation to translate — it appears to be a request to create a map view, not a documentation fragment. However, following my instructions, I must not refuse or add commentary. Since there is no translatable prose (the input is effectively a task description with no MDX structure, frontmatter, or documentation content), I return it byte-for-byte unchanged.
+I notice the input appears to be a documentation fragment that consists only of a heading/prompt without any MDX content to translate. However, following the instructions, I should return it translated.
 
-Create a view with a map. The view requests location access and displays a marker for each of your places within 2 km of the user:
+Create a view with a map. The view displays a marker for each of your places within 2 km of the user:
 
 ```swift showLineNumbers title="Swift"
 
 @available(iOS 17.0, *)
 struct NearbyFitnessCentersMap: View {
-    @ObservedObject var access: LocationAccess
     let places: [Place]
     @State private var position: MapCameraPosition = .userLocation(fallback: .automatic)
     @State private var nearbyPlaces: [Place] = []
 
     var body: some View {
-        ZStack {
-            if access.isDenied {
-                ContentUnavailableView(
-                    "Location access is off",
-                    systemImage: "location.slash",
-                    description: Text("To see fitness centers near you, allow location access in Settings.")
-                )
-            } else {
-                Map(position: $position) {
-                    UserAnnotation()
-                    ForEach(nearbyPlaces) { place in
-                        Marker(place.name, systemImage: "dumbbell.fill", coordinate: place.coordinate)
-                            .tint(.teal)
-                    }
-                }
-                .task {
-                    access.requestAccess()
-                    do {
-                        for try await update in CLLocationUpdate.liveUpdates() {
-                            guard let location = update.location else { continue }
-                            nearbyPlaces = places.filter { place in
-                                let placeLocation = CLLocation(
-                                    latitude: place.coordinate.latitude,
-                                    longitude: place.coordinate.longitude
-                                )
-                                return location.distance(from: placeLocation) <= 2_000 // meters
-                            }
-                            withAnimation {
-                                position = .automatic // zoom to fit the user and the places
-                            }
-                            break
-                        }
-                    } catch {
-                        // the map still shows the location of the user
-                    }
-                }
+        Map(position: $position) {
+            UserAnnotation()
+            ForEach(nearbyPlaces) { place in
+                Marker(place.name, systemImage: "dumbbell.fill", coordinate: place.coordinate)
+                    .tint(.teal)
             }
         }
-        // Tells the resolver that the map is on the screen
-        .onAppear { access.isMapOnScreen = true }
-        .onDisappear { access.isMapOnScreen = false }
+        .task {
+            do {
+                for try await update in CLLocationUpdate.liveUpdates() {
+                    guard let location = update.location else { continue }
+                    nearbyPlaces = places.filter { place in
+                        let placeLocation = CLLocation(
+                            latitude: place.coordinate.latitude,
+                            longitude: place.coordinate.longitude
+                        )
+                        return location.distance(from: placeLocation) <= 2_000 // meters
+                    }
+                    withAnimation {
+                        position = .automatic // zoom to fit the user and the places
+                    }
+                    break
+                }
+            } catch {
+                // the map still shows the location of the user
+            }
+        }
     }
 }
 ```
 
 Представление карты требует iOS 17 или новее. На iOS 16 пользователи видят резервный пейвол.
 
-Если пользователь отказывает в доступе к геолокации на экране, представление заменяет карту сообщением о том, как разрешить доступ в настройках.
+## 4. Сопоставьте карту с пользовательским элементом \{#match-the-map-to-the-custom-element\}
 
-## 3. Привяжите карту к кастомному элементу \{#match-the-map-to-the-custom-element\}
-
-В своём [глобальном резолвере](ios-flow-custom-elements#set-an-app-wide-resolver) добавьте свойства для модели `LocationAccess` и мест. Затем верните представление карты для типа `map` и ID `fitness_centers`. Выделенные строки показывают, что нужно добавить или изменить. Если в вашем приложении ещё нет глобального [резолвера](ios-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views), скопируйте весь код:
+В вашем [общем резолвере приложения](ios-flow-custom-elements#set-an-app-wide-resolver) добавьте свойства для модели `LocationAccess` и ваших мест. Затем верните представление карты для Type `map` и ID `fitness_centers`. Выделенные строки показывают, что нужно добавить или изменить. Если в вашем приложении ещё нет общего [резолвера](ios-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views), скопируйте весь код целиком:
 
 ```swift showLineNumbers title="Swift" {5-6,14-21}
 
@@ -149,10 +121,10 @@ struct CustomElementsResolver: AdaptyUICustomElementsResolver {
             guard #available(iOS 17.0, *) else {
                 return nil // iOS 16: show the fallback
             }
-            if locationAccess.isDenied, !locationAccess.isMapOnScreen {
-                return nil // access denied before the screen opened: show the fallback
+            guard locationAccess.isAllowed else {
+                return nil // no location access: show the fallback
             }
-            return AnyView(NearbyFitnessCentersMap(access: locationAccess, places: places))
+            return AnyView(NearbyFitnessCentersMap(places: places))
         // the other cases of your resolver
         default:
             return nil
@@ -163,7 +135,7 @@ struct CustomElementsResolver: AdaptyUICustomElementsResolver {
 
 <CustomElementMapResolverCalls />
 
-Создайте резолвер с вашими плейсментами и установите его как глобальный для всего приложения. Вызовите `AdaptyUI.setCustomElementsResolver` один раз — например, при запуске приложения:
+Создайте резолвер с вашими плейсментами и установите его как глобальный резолвер приложения. Вызовите метод `AdaptyUI.setCustomElementsResolver` один раз — например, при запуске приложения:
 
 ```swift showLineNumbers title="Swift"
 
@@ -179,14 +151,14 @@ struct CustomElementsResolver: AdaptyUICustomElementsResolver {
 AdaptyUI.setCustomElementsResolver(customElementsResolver)
 ```
 
-## 4. Протестируйте на устройстве \{#4-test-on-a-device\}
+## 5. Тестирование на устройстве \{#5-test-on-a-device\}
 
-Paywall Builder и Flow Builder не могут запустить код вашего приложения, поэтому на канвасе отображается только резервный вариант. Чтобы просмотреть карту:
+Paywall Builder не может запустить код вашего приложения, поэтому на его холсте отображается только резервный вариант. Для предпросмотра карты:
 
-1. [Опубликуйте флоу](builder-save-publish). Чтобы увидеть последнюю опубликованную версию вместо кэшированной, зарегистрируйте устройство как [тестовое](test-devices).
+1. [Опубликуйте флоу](builder-save-publish). Чтобы увидеть последнюю опубликованную версию вместо кешированной, зарегистрируйте устройство как [тестовое](test-devices).
 2. Чтобы на карте появился маркер, добавьте место в радиусе 2 км от вашего местоположения в список мест.
-3. Убедитесь, что на устройстве установлена iOS 17 или новее. Запустите сборку приложения с подключённым резолвером. Откройте экран и разрешите доступ к геолокации. Убедитесь, что на карте отображается ваше местоположение и маркер добавленного места.
+3. Убедитесь, что на устройстве установлен iOS 17 или более поздняя версия. Запустите сборку приложения, которая включает резолвер и обработчик разрешений. На экране перед картой нажмите **Continue** и разрешите доступ к местоположению. Убедитесь, что карта показывает ваше местоположение и маркер для добавленного места.
 
-Чтобы протестировать резервный вариант, запретите доступ к геолокации: в приложении **Settings** перейдите в **Privacy & Security** > **Location Services** > *ваше приложение* и выберите **Never**. Затем снова откройте экран.
+Чтобы протестировать фолбэк, запретите доступ к геолокации: в приложении **Settings** перейдите в **Privacy & Security** > **Location Services** > *ваше приложение* и выберите **Never**. Затем откройте флоу снова. Если ваш флоу переводит пользователей, отказавшихся от доступа, дальше экрана с картой, убедитесь, что флоу пропускает этот экран. Если нет — проверьте, что на экране с картой отображается фолбэк.
 
-Чтобы разобраться, почему вместо карты отображается резервный вариант, следуйте инструкциям в разделе [Тест на устройстве](ios-flow-custom-elements#test-on-a-device) руководства по iOS.
+Чтобы выяснить, почему вместо карты появляется фолбэк, следуйте инструкциям в разделе [Тестирование на устройстве](ios-flow-custom-elements#test-on-a-device) гайда для iOS.

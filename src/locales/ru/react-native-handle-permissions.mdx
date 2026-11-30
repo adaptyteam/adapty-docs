@@ -1,74 +1,196 @@
 ---
 title: "Обработка запросов разрешений во флоу — React Native"
-description: "Запрашивайте у пользователей разрешение на push-уведомления из флоу в приложении React Native с помощью обработчика onRequestPermission и возвращайте их ответ обратно во флоу."
-metadataTitle: "Обработка разрешений флоу — React Native | Документация Adapty"
+description: "Запрашивайте системные разрешения, такие как push-уведомления или доступ к камере, из флоу в приложении React Native с помощью обработчика onRequestPermission и передавайте результаты обратно во флоу."
+metadataTitle: "Обработка разрешений во флоу — React Native | Документация Adapty"
 ---
 
-[Флоу](adapty-flow-builder) может запросить у пользователя разрешение на отправку push-уведомлений с помощью действия **Request permission** — например, на экране онбординга, где объясняется, для чего нужны уведомления. SDK Adapty не показывает системный диалог разрешений самостоятельно. Он передаёт запрос в обработчик `onRequestPermission` вашего приложения. Приложение показывает диалог и возвращает ответ пользователя, после чего флоу продолжается.
+[Флоу](adapty-flow-builder) может запросить у пользователей системное разрешение с помощью действия **Request permission**. Прежде чем приложение сможет использовать уведомления, камеру, геолокацию или другую защищённую функцию, ОС запрашивает у пользователей соответствующее разрешение. Например, флоу может запросить разрешение на push-уведомления на экране онбординга, где они объяснены, или доступ к камере перед функцией сканирования документов. SDK Adapty не показывает системный диалог разрешений самостоятельно. Он передаёт запрос разрешения обработчику `onRequestPermission` в вашем приложении. Приложение показывает диалог и передаёт результат обратно во флоу, который затем продолжает работу.
 
 ## Прежде чем начать \{#before-you-start\}
 
 Вам понадобится:
 
-- **Adapty React Native SDK 4.0.0 или новее**: В более ранних версиях обработчик `onRequestPermission` отсутствует.
-- **Флоу с действием Request permission**: В Flow & Paywall Builder добавьте действие **Request permission** к триггеру **On Tap** или **On Screen Appear** нужного элемента. В разделе **After response** укажите действия, которые должны выполняться после ответа пользователя, например **Navigate Next**. Описание настроек действия см. в разделе [Request permission](onboarding-actions#request-permission).
-- **Библиотека для отображения диалога уведомлений**: В примере используется [react-native-permissions](https://github.com/zoontek/react-native-permissions). Чтобы её настроить, следуйте [инструкции по установке](https://github.com/zoontek/react-native-permissions#setup) и добавьте `Notifications` в список iOS-разрешений. Подойдёт и любая другая библиотека, которая показывает этот диалог, например `expo-notifications` в приложении на Expo.
-- **Разрешение `POST_NOTIFICATIONS` в манифесте Android и `targetSdk` 33 или выше**: На Android 13 и новее диалог запроса разрешения на уведомления отображается только в приложениях, которые объявили это разрешение и указали Android 13 или выше в качестве целевой версии:
+- **Adapty React Native SDK 4.0.0 или новее**: В более ранних версиях нет обработчика `onRequestPermission`.
+- **Библиотека для отображения диалогов разрешений**: В коде этого гайда используется [react-native-permissions](https://github.com/zoontek/react-native-permissions) 5.x. Для настройки следуйте [инструкции по установке](https://github.com/zoontek/react-native-permissions#setup). На iOS перечислите каждое разрешение, которое запрашивает ваш обработчик, например `Notifications` и `Camera`, в вызове `setup_permissions` в файле `ios/Podfile`. Подойдёт и любая другая библиотека для отображения диалогов, например `expo-notifications` в приложении на Expo.
+- **Хранилище ключ-значение для Android**: Чтобы на Android отличить новый отказ от ранее зафиксированного, обработчик сохраняет список запрошенных разрешений. В коде используется [AsyncStorage](https://github.com/react-native-async-storage/async-storage). Подойдёт любое другое хранилище, которое сохраняет значения между запусками приложения.
+- **Объявления разрешений, которые запрашивает ваш обработчик**: На iOS — строка назначения: текст в `Info.plist`, который объясняет пользователям, зачем приложению нужно то или иное разрешение. На Android — элемент `<uses-permission>` в манифесте. См. [Объявление разрешений](#declare-the-permissions).
+- **Для push-уведомлений на Android свойство `targetSdk` должно быть установлено на значение 33 или выше**: Только приложения, нацеленные на Android 13 или новее, сами выбирают момент отображения диалога запроса разрешения на уведомления.
 
-  ```xml title="android/app/src/main/AndroidManifest.xml"
-  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-  ```
+:::warning
+**На Android с React Native SDK до версии 4.3.0 показывайте флоу, запрашивающий разрешения, через компонент `AdaptyFlowView`.** В этих версиях флоу, отображённый через метод `view.present()`, зависает на экране после диалога разрешений. Обработчик передаёт результат только после закрытия флоу.
+:::
+
+:::note
+**Если ваш обработчик уже запрашивает push-уведомления**: обработчику не нужны изменения кода для запроса push-уведомлений. Когда обработчик возвращает `{ status: 'denied' }`, флоу выполняет действия **After response**. Чтобы флоу выполнял действия **When denied**, также задайте свойству `detail` значение `'denied'`, `'restricted'` или `'permanently_denied'`. Для запроса других разрешений добавьте соответствующие случаи в обработчик.
+:::
+
+## Добавьте запрос в флоу \{#add-the-request-to-a-flow\}
+
+:::link
+Основная статья: [Запрос разрешений во флоу](flow-permissions)
+:::
+
+В Flow & Paywall Builder добавьте действие **Request permission** к триггеру **On Tap** или **On Screen Appear** нужного элемента. В действии выберите разрешение из выпадающего списка **Permission** и добавьте действия для каждого результата.
 
 ## Как флоу запрашивает разрешение \{#how-the-flow-requests-a-permission\}
 
-1. Флоу доходит до действия **Request permission**: пользователь нажимает на элемент, или появляется экран.
-2. SDK Adapty вызывает ваш обработчик `onRequestPermission` с разрешением `push`.
-3. Ваше приложение показывает системный диалог и разрешает промис обработчика, возвращая `{ status: 'granted' }` или `{ status: 'denied' }`.
-4. Флоу выполняет действия **After response**. Они одинаковы для обоих ответов.
+1. Флоу достигает действия **Request permission**: пользователь нажимает на элемент, или появляется экран.
+2. SDK Adapty вызывает ваш обработчик `onRequestPermission` с разрешением, выбранным в действии, например `push` или `camera`.
+3. Ваше приложение показывает системный диалог. Promise вашего обработчика разрешается в объект с результатом в свойстве `status` и строкой в свойстве `detail`. Например: `{ status: 'denied', detail: 'permanently_denied' }`.
 
-Флоу ожидает на экране, пока промис вашего обработчика не завершится. Если промис никогда не завершается, флоу остаётся на экране. Если ОС не показывает диалог — например, потому что пользователь уже ответил на него — `requestNotifications` немедленно возвращает прежний ответ, и флоу сразу выполняет действия из блока **After response**. Если эти действия закрывают экран, пользователь видит экран запроса разрешения лишь на мгновение.
+<FlowPermissionAnswers />
 
-С **On Screen Appear** флоу не отправляет запрос повторно, когда пользователь возвращается на экран действием **Navigate back**. С **On Tap** каждое нажатие отправляет новый запрос, кроме нажатий во время ожидания ответа.
+Флоу ожидает на экране, пока промис вашего обработчика не завершится. Если промис никогда не завершается, флоу остаётся на экране. Если ОС не показывает диалог — например, потому что пользователь уже предоставил или отклонил разрешение до этого запроса — ваш обработчик передаёт результат без ожидания. Флоу немедленно выполняет действия для этого результата. Если эти действия покидают экран, пользователь видит экран запроса разрешения лишь на мгновение.
+
+Флоу отправляет вашему обработчику по одному запросу разрешения за раз. [Триггер действия](onboarding-actions#request-permission) определяет, как часто флоу отправляет запрос. Ваш обработчик может получить одно и то же разрешение повторно — например, при каждом нажатии. Каждый раз передавайте результат того, что ОС сообщает в данный момент.
 
 ## Реализация обработчика \{#implement-the-handler\}
 
-Обработчик `onRequestPermission` асинхронный, в отличие от остальных обработчиков флоу. Он возвращает промис, который разрешается в объект с ответом пользователя:
+:::warning
+**Запрашивайте только те разрешения, которые объявлены в вашем приложении. Для всех остальных разрешений ветка `default` обработчика разрешает промис значением `{ status: 'denied', detail: 'unsupported' }`.** В большинстве случаев iOS завершает работу приложения, если оно запрашивает разрешение, для которого отсутствует строка описания цели в `Info.plist`. Автор флоу может добавить запрос любого разрешения в любой момент, причём флоу также попадает в версии приложения, выпущенные до добавления этого запроса.
+:::
+
+Обработчик `onRequestPermission` является асинхронным, в отличие от других обработчиков флоу. Он возвращает промис, разрешающийся в объект с результатом. Следующий обработчик запрашивает push-уведомления и доступ к камере, а для всех остальных разрешений передаёт `unsupported` — без показа диалога. Импорты охватывают все функции из этого гайда:
 
 ```typescript showLineNumbers title="permissions.ts"
+  PERMISSIONS,
+  RESULTS,
+  check,
+  checkNotifications,
+  request,
+  requestMultiple,
+  requestNotifications,
+  type Permission,
+  type PermissionStatus,
+  type Rationale,
+} from 'react-native-permissions';
 
 export const onRequestPermission: FlowEventHandlers['onRequestPermission'] = async (permission) => {
-  if (permission !== 'push') {
-    // Answer every request: the flow waits on the screen until it gets the answer.
-    return { status: 'denied' };
+  switch (permission) {
+    case 'push':
+      return requestPush();
+    case 'camera':
+      return requestCamera();
+    // Add a case for each permission that your app requests.
+    default:
+      // A permission that this app version doesn't request: pass the result without a dialog.
+      return { status: 'denied', detail: 'unsupported' };
   }
-
-  // Shows the system dialog, or returns the earlier answer without showing it.
-  const { status } = await requestNotifications(['alert', 'badge', 'sound']);
-  return { status: status === 'granted' ? 'granted' : 'denied' };
 };
 ```
 
-`onRequestPermission` получает:
+Чтобы запросить другое разрешение, добавьте для него case и функцию. Для функции отталкивайтесь от [Код для каждого разрешения](#code-for-each-permission). Разрешение без case не требует настройки в react-native-permissions и не нуждается в объявлениях.
 
-- **`permission`**: Разрешение, которое запрашивает флоу. Действие **Request permission** отправляет `push`.
-- **`customArgs`**: Пользовательские аргументы запроса. Действие **Request permission** не отправляет ни одного, поэтому объект пустой.
+Функции `requestPush()` и `requestCamera()` используют вспомогательные утилиты из раздела [Как отличить новый отказ от ранее сохранённого](#tell-a-new-refusal-from-an-earlier-refusal).
 
-Промис возвращает объект со следующими свойствами:
+### Прочитайте запрос \{#read-the-request\}
 
-- **`status`**: Ответ пользователя: `granted`, если пользователь предоставил разрешение, и `denied` в противном случае.
-- **`detail`**: Необязательное. Строка с дополнительной информацией об ответе, например статус, который вернула библиотека.
+Обработчик `onRequestPermission` получает:
 
-SDK Adapty возвращает `denied`, если обработчик выбрасывает ошибку или его промис завершается с отказом.
+- **`permission`**: Разрешение, выбранное в действии, в виде строки из столбца **Value** в разделе [Объявите разрешения](#declare-the-permissions).
+- **`customArgs`**: Пользовательские аргументы запроса. Действие **Request permission** не передаёт ни одного, поэтому объект пуст.
 
-Разрешение позволяет приложению показывать уведомления. Чтобы получать push-уведомления, зарегистрируйте устройство у своего провайдера — так же, как вы делаете это за пределами флоу.
+### Передайте результат флоу \{#pass-the-result-to-the-flow\}
+
+Чтобы передать результат флоу:
+
+1. В обработчике `onRequestPermission` покажите системный диалог.
+2. Разрешите промис обработчика объектом. Установите свойство `status` в значение `'granted'`, если пользователь предоставил разрешение, и в `'denied'` в противном случае.
+3. Чтобы флоу выполнял действия **When denied**, также установите свойство `detail` в значение `'denied'`, `'restricted'` или `'permanently_denied'`. Например, `{ status: 'denied', detail: 'permanently_denied' }`. Если результат не предоставляет доступ, но свойство `detail` отсутствует, флоу выполняет действия **After response**.
+
+<FlowPermissionStrings />
+
+На iOS, если свойство `status` содержит любое значение, отличное от `'granted'` или `'denied'`, флоу не получает результата и остаётся на экране.
+
+### Различайте новый отказ от ранее данного \{#tell-a-new-refusal-from-an-earlier-refusal\}
+
+В аналитике можно отличить пользователей, отказавших в разрешении прямо во флоу, от тех, кто сделал это раньше. Для этого передавайте `denied`, если пользователь отклоняет диалог прямо сейчас, и `permanently_denied`, если ОС не показывает диалог, потому что пользователь уже отказал раньше. Оба значения `detail` запускают действия **When denied**, а свойство `outcome` события [`flow_permission_answered`](#track-permission-requests-in-analytics) позволяет их различить.
+
+Хелперы преобразуют каждый статус разрешения, который возвращает react-native-permissions, в результат и свойство `detail` из системных разрешений на [iOS](ios-system-permissions) и [Android](android-system-permissions):
+
+- **iOS**: Любой отказ возвращается из react-native-permissions как `RESULTS.BLOCKED` — в том числе сразу после алерта. Поэтому функция `requestIOS()` сначала считывает текущий статус авторизации с помощью функции `check()`: `BLOCKED` до запроса соответствует `permanently_denied`, а `BLOCKED` после алерта — `denied`.
+- **Android**: Хелпер `answerAndroid()` проверяет, показывает ли Android rationale до запроса. Для каждого диалога он сохраняет в AsyncStorage значение: запрашивался ли этот диалог ранее. После запроса react-native-permissions возвращает `RESULTS.DENIED`, если Android показывает rationale, и `RESULTS.BLOCKED`, если нет.
+
+Функция `answerAndroid()` различает эти случаи с помощью обоснования и сохранённого значения. По сравнению с кодом, который передаёт `denied` при любом отказе, функция `answerAndroid()` меняет действия, которые запускает флоу, только в одном случае. Если пользователь закрывает первый диалог, не сделав выбора, функция `answerAndroid()` возвращает `{ status: 'denied' }`, и флоу запускает действия из блока **After response**.
+
+```typescript showLineNumbers title="permissions.ts"
+// iOS: the result for a status read before the request (`before`) or after the alert.
+function iosAnswer(status: PermissionStatus, before: boolean): FlowPermissionResponse {
+  switch (status) {
+    case RESULTS.GRANTED:
+      return { status: 'granted', detail: 'granted' };
+    case RESULTS.LIMITED:
+      return { status: 'granted', detail: 'limited' };
+    case RESULTS.BLOCKED:
+      return { status: 'denied', detail: before ? 'permanently_denied' : 'denied' };
+    case RESULTS.UNAVAILABLE:
+      // Also restricted access: react-native-permissions doesn't report it apart.
+      return { status: 'denied', detail: 'unsupported' };
+    default:
+      // DENIED: still not determined after the request, so the user made no choice.
+      return { status: 'denied' };
+  }
+}
+
+// iOS: shows the alert only while the permission isn't determined (DENIED).
+async function requestIOS(permission: Permission): Promise<FlowPermissionResponse> {
+  const before = await check(permission);
+  if (before !== RESULTS.DENIED) return iosAnswer(before, true);
+  return iosAnswer(await request(permission), false);
+}
+
+// Android: tells a refusal in the dialog from one without a dialog by the rationale.
+async function answerAndroid(
+  key: string,
+  run: (rationale: Rationale) => Promise<PermissionStatus>,
+): Promise<FlowPermissionResponse> {
+  const flag = `flowPermissionRequested:${key}`;
+  const requestedBefore = (await AsyncStorage.getItem(flag)) !== null;
+  let rationaleBefore = false;
+  // react-native-permissions calls the callback only when Android shows a rationale.
+  const status = await run(async () => {
+    rationaleBefore = true;
+    return true;
+  });
+  await AsyncStorage.setItem(flag, '1');
+  switch (status) {
+    case RESULTS.GRANTED:
+      return { status: 'granted', detail: 'granted' };
+    case RESULTS.LIMITED:
+      return { status: 'granted', detail: 'limited' };
+    case RESULTS.UNAVAILABLE:
+      // The permission doesn't exist on this Android version.
+      return { status: 'denied', detail: 'unsupported' };
+    case RESULTS.DENIED:
+      // A rationale after the request: the user declined the dialog.
+      return { status: 'denied', detail: 'denied' };
+    default:
+      // BLOCKED: no rationale after the request.
+      if (rationaleBefore) return { status: 'denied', detail: 'denied' };
+      // Requested before, and no rationale: Android showed no dialog.
+      if (requestedBefore) return { status: 'denied', detail: 'permanently_denied' };
+      // The first request, and no rationale: the user closed the dialog without making a choice.
+      return { status: 'denied' };
+  }
+}
+
+// Android: requests one permission.
+function requestAndroid(permission: Permission): Promise<FlowPermissionResponse> {
+  return answerAndroid(permission, (rationale) => request(permission, rationale));
+}
+```
+
+### Обработка ошибок \{#handle-errors\}
+
+Если ваш обработчик выбрасывает ошибку или возвращает отклонённый промис, SDK передаёт `{ status: 'denied' }` без свойства `detail`. Флоу при этом выполняет действия **After response**.
 
 ## Зарегистрируйте обработчик \{#register-the-handler\}
 
 :::warning
-**Без обработчика `onRequestPermission` пользователю никогда не показывается запрос.** Если у флоу-вью нет обработчика, Adapty SDK возвращает `denied` без диалога и записывает предупреждение в лог, а флоу сразу выполняет действия **After response**.
+**Без обработчика `onRequestPermission` пользователь никогда не получит запрос.** Во флоу-вью без обработчика Adapty SDK передаёт `{ status: 'denied' }` без диалога и без свойства `detail`, а также записывает предупреждение в лог. Флоу немедленно выполняет действия **After response**. Свойство `outcome` у [`flow_permission_answered`](#track-permission-requests-in-analytics) в этом случае принимает значение `no_status`.
 :::
 
-Устанавливайте обработчик на каждом флоу-вью, которое создаёт ваше приложение. Авторы флоу могут добавить действие **Request permission** в любой флоу позже, без обновления приложения, а флоу-вью без обработчика вернёт `denied`, не спрашивая пользователя.
+Устанавливайте обработчик для каждого флоу-вью, которое создаёт ваше приложение, до того как вью появится на экране.
 
 <Tabs groupId="presentation-method" queryString>
 <TabItem value="platform" label="React component" default>
@@ -89,9 +211,9 @@ function MyFlow({ flow }: { flow: AdaptyFlow }) {
 ```
 
 </TabItem>
-<TabItem value="standalone" label="Modal presentation">
+<TabItem value="standalone" label="Модальное представление">
 
-Зарегистрируйте обработчик через `setEventHandlers` перед показом представления:
+Зарегистрируйте обработчик методом `setEventHandlers` до отображения экрана:
 
 ```typescript showLineNumbers title="React Native"
 
@@ -107,6 +229,167 @@ await view.present();
 </TabItem>
 </Tabs>
 
-## Протестируйте запрос разрешения \{#test-the-permission-request\}
+## Объявите разрешения \{#declare-the-permissions\}
 
-iOS показывает диалог запроса уведомлений только один раз после установки приложения. Android перестаёт показывать его, когда пользователь разрешает уведомления или дважды отказывает. Чтобы увидеть диалог снова во время тестирования флоу, удалите приложение с устройства и установите его заново. Затем откройте флоу и дойдите до действия **Request permission**. Если флоу продолжается без диалога, убедитесь, что у флоу-вью есть обработчик `onRequestPermission`, а приложение на Android объявляет `POST_NOTIFICATIONS` и нацелено на Android 13 или более позднюю версию.
+Для каждого разрешения, которое запрашивает ваш обработчик, добавьте соответствующие объявления в `ios/<YourApp>/Info.plist` на iOS и в `android/app/src/main/AndroidManifest.xml` на Android:
+
+<FlowPermissionDeclarations />
+
+Например, приложение, которое копирует только функции `requestPush()` и `requestCamera()`, добавляет ключ `NSCameraUsageDescription` в `Info.plist` на iOS. На Android приложение объявляет следующие разрешения:
+
+```xml title="android/app/src/main/AndroidManifest.xml"
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+<uses-permission android:name="android.permission.CAMERA" />
+```
+
+Информацию о том, что каждое разрешение показывает пользователям, для каких версий ОС оно необходимо и какой результат нужно передавать в зависимости от того, что сообщает ОС, смотрите в разделе «Системные разрешения» для [iOS](ios-system-permissions) и [Android](android-system-permissions).
+
+## Тестирование запроса разрешений \{#test-the-permission-request\}
+
+iOS показывает каждое окно запроса разрешений только один раз за установку приложения, так как iOS сохраняет выбор пользователя. Следующие разрешения являются исключениями:
+
+- **Геолокация**: После истечения срока **Allow Once** запрос на геолокацию появляется снова. Во втором запросе пользователь может повысить уровень доступа до «Всегда» или до точной геолокации. Запрос на точную геолокацию может появиться снова в более поздней сессии.
+- **Данные о здоровье**: Лист доступа к Health появляется снова для каждого типа данных, который приложение запрашивает впервые.
+- **Отслеживание приложений (ATT)**: В ЕС приложение может повторно запросить разрешение через год после того, как пользователь разрешил или отклонил отслеживание.
+- **Календарь**: В iOS 17 и новее, после того как пользователь предоставляет доступ только на запись, первый запрос на полный доступ показывает второй запрос.
+
+Android перестаёт показывать диалог запроса разрешения после того, как пользователь его предоставил. На Android 11 и выше диалог также перестаёт отображаться после двух отказов пользователя. Чтобы снова увидеть диалог запроса разрешений на iOS или Android во время тестирования флоу:
+
+1. Удалите приложение с устройства и установите его заново.
+2. Откройте флоу и дойдите до действия **Request permission**.
+
+На Android, чтобы сбросить как разрешение, так и значения, сохранённые функцией `answerAndroid()`, очистите данные приложения с помощью `adb shell pm clear <package>`.
+
+Если диалог не появляется и флоу продолжается, значит флоу получил результат сразу после отправки запроса разрешения. Установите обработчик `onRequestPermission` на view флоу. На iOS перечислите разрешение в вызове `setup_permissions`. На Android объявите разрешение в манифесте. Для уведомлений на Android укажите Android 13 или выше в качестве целевой версии. На iOS Simulator react-native-permissions возвращает для Bluetooth и Apple Music значение `RESULTS.UNAVAILABLE` без предупреждения. Чтобы увидеть эти диалоги, протестируйте на реальном устройстве.
+
+## Отслеживание запросов разрешений в аналитике \{#track-permission-requests-in-analytics\}
+
+Чтобы подсчитать, сколько пользователей предоставляют или отклоняют каждое разрешение, читайте события разрешений в обработчике [`onAnalytics`](react-native-handling-events-1#analytics-events) представления флоу.
+
+<FlowPermissionEvents />
+
+## Код для каждого разрешения \{#code-for-each-permission\}
+
+Каждая функция в этом разделе запрашивает одно разрешение и возвращает результат для флоу. Добавьте её в `permissions.ts` вместе с обработчиком и вспомогательными функциями. В строке настройки каждого разрешения указаны его объявления и имя, которое нужно включить в вызов `setup_permissions` вашего `ios/Podfile`.
+
+Функции для других разрешений следуют одному из двух паттернов. Функция `requestCamera()` делает прямой запрос. Функция `requestLocationWhenInUse()` перестаёт ждать по таймауту, поскольку iOS может никогда не ответить. Что именно запрашивать и какой результат передавать для каждого разрешения — смотрите в разделе «Системные разрешения» для [iOS](ios-system-permissions) и [Android](android-system-permissions).
+
+На iOS библиотека react-native-permissions сообщает об ограниченном доступе как `RESULTS.UNAVAILABLE`, поэтому каждая функция передаёт `unsupported` вместо `restricted`. В результате флоу запускает действия **After response**, а не **When denied**.
+
+### Вызовы библиотеки для каждого разрешения \{#library-calls-for-each-permission\}
+
+В таблице ниже приведены запросы для react-native-permissions для каждого разрешения. Колонка **iOS setup name** содержит имя, которое нужно указать в вызове `setup_permissions`. Прочерк означает, что у react-native-permissions нет соответствующего запроса. В этом случае запросите разрешение в нативном модуле вашего приложения или оставьте обработку ветке `default`, которая возвращает `unsupported`.
+
+| Значение | iOS | Имя настройки iOS | Android |
+|:---------|:----|:------------------|:--------|
+| `push` | `requestNotifications()` | `Notifications` | `requestNotifications()` на Android 13 и выше. `checkNotifications()` на Android 12 и ниже |
+| `tracking` | `PERMISSIONS.IOS.APP_TRACKING_TRANSPARENCY` | `AppTrackingTransparency` | — |
+| `location_when_use` | `PERMISSIONS.IOS.LOCATION_WHEN_IN_USE` | `LocationWhenInUse` | `PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION` и `PERMISSIONS.ANDROID.ACCESS_COARSE_LOCATION`, вместе с `requestMultiple()` |
+| `location_always` | `PERMISSIONS.IOS.LOCATION_ALWAYS` | `LocationWhenInUse` и `LocationAlways` | `PERMISSIONS.ANDROID.ACCESS_BACKGROUND_LOCATION`, после предоставления разрешения на геолокацию на переднем плане |
+| `location_full_accuracy` | `PERMISSIONS.IOS.LOCATION_WHEN_IN_USE`, затем `requestLocationAccuracy({ purposeKey })` | `LocationWhenInUse` и `LocationAccuracy` | `PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION` и `PERMISSIONS.ANDROID.ACCESS_COARSE_LOCATION`, вместе с `requestMultiple()` |
+| `camera` | `PERMISSIONS.IOS.CAMERA` | `Camera` | `PERMISSIONS.ANDROID.CAMERA` |
+| `microphone` | `PERMISSIONS.IOS.MICROPHONE` | `Microphone` | `PERMISSIONS.ANDROID.RECORD_AUDIO` |
+| `photos` | `PERMISSIONS.IOS.PHOTO_LIBRARY` | `PhotoLibrary` | `PERMISSIONS.ANDROID.READ_MEDIA_IMAGES`, `PERMISSIONS.ANDROID.READ_MEDIA_VIDEO` и `PERMISSIONS.ANDROID.READ_MEDIA_VISUAL_USER_SELECTED`, вместе с `requestMultiple()`, на Android 13 и выше. `PERMISSIONS.ANDROID.READ_EXTERNAL_STORAGE` на Android 12 и ниже |
+| `media_library` | `PERMISSIONS.IOS.MEDIA_LIBRARY` | `MediaLibrary` | `PERMISSIONS.ANDROID.READ_MEDIA_AUDIO` на Android 13 и выше. `PERMISSIONS.ANDROID.READ_EXTERNAL_STORAGE` на Android 12 и ниже |
+| `music` | `PERMISSIONS.IOS.STOREKIT` | `StoreKit` | — |
+| `speech` | `PERMISSIONS.IOS.SPEECH_RECOGNITION` | `SpeechRecognition` | `PERMISSIONS.ANDROID.RECORD_AUDIO` |
+| `contacts` | `PERMISSIONS.IOS.CONTACTS` | `Contacts` | `PERMISSIONS.ANDROID.READ_CONTACTS` |
+| `calendar` | `PERMISSIONS.IOS.CALENDARS`, затем `check(PERMISSIONS.IOS.CALENDARS_WRITE_ONLY)` после отказа | `Calendars` и `CalendarsWriteOnly` | `PERMISSIONS.ANDROID.READ_CALENDAR` и `PERMISSIONS.ANDROID.WRITE_CALENDAR`, вместе с `requestMultiple()` |
+| `reminders` | `PERMISSIONS.IOS.REMINDERS` | `Reminders` | — |
+| `health` | — | — | — |
+| `motion` | `PERMISSIONS.IOS.MOTION` | `Motion` | `PERMISSIONS.ANDROID.ACTIVITY_RECOGNITION` на Android 10 и выше |
+| `bluetooth` | `PERMISSIONS.IOS.BLUETOOTH` | `Bluetooth` | `PERMISSIONS.ANDROID.BLUETOOTH_SCAN` и `PERMISSIONS.ANDROID.BLUETOOTH_CONNECT`, вместе с `requestMultiple()`, на Android 12 и выше. `PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION` на Android 11 и ниже |
+| `local_network` | — | — | `android.permission.ACCESS_LOCAL_NETWORK`, в приложении с `targetSdk` 37 или выше |
+| `homekit` | — | — | — |
+| `focus_status` | — | — | — |
+| `siri` | `PERMISSIONS.IOS.SIRI` | `Siri` | — |
+
+For these values, react-native-permissions differs from System permissions:
+
+- **`location_full_accuracy`, `photos`, `calendar` и `bluetooth`**: На Android второй отказ в диалоге передаёт `permanently_denied` вместо `denied`, потому что функция `requestMultiple()` не принимает коллбэк rationale.
+- **`tracking`**: В ЕС спустя год после того, как пользователь разрешил или запретил отслеживание в алерте, приложение может запросить разрешение снова. react-native-permissions не может повторно показать алерт: его функция `request()` возвращает сохранённый статус. Чтобы запросить повторно, сохраните дату показа алерта в приложении. Через год вызовите метод `ATTrackingManager.requestTrackingAuthorization()` iOS из нативного модуля вашего приложения и передайте его результат во флоу.
+- **`location_always`**: На iOS после запроса `PERMISSIONS.IOS.LOCATION_ALWAYS` react-native-permissions сообщает `RESULTS.BLOCKED` в двух случаях: пользователь выбрал **Keep Only While Using** в алерте обновления, либо iOS не показал алерт, потому что ранее пользователь выбрал **Allow Once**. В обоих случаях передавайте `denied`.
+- **`location_full_accuracy`**: На iOS функция `requestLocationAccuracy()` возвращает `'reduced'`, если пользователь оставил приблизительное местоположение — передавайте `denied`. Функция `requestLocationAccuracy()` выбрасывает исключение, когда iOS не показывает алерт — передавайте результат без свойства `detail`. На Android функция `requestMultiple()` не запрашивает разрешение, которое пользователь уже выдал. Если предоставлено приблизительное местоположение, функция запрашивает только `ACCESS_FINE_LOCATION`. Некоторые сборки Android 12 игнорируют этот запрос, и пользователь не видит диалога.
+- **`music`**: Запрос `PERMISSIONS.IOS.STOREKIT` вызывает метод `SKCloudServiceController.requestAuthorization(_:)`. Этот метод возвращает то же разрешение, что и MusicKit, но Apple объявила его устаревшим в iOS 18. Чтобы запросить доступ через метод `MusicAuthorization.request()` из MusicKit, используйте нативный модуль.
+- **`speech`**: На Android react-native-permissions не вызывает метод `SpeechRecognizer.isRecognitionAvailable()`. Чтобы передавать `unsupported` на устройстве без службы распознавания речи, вызывайте этот метод в нативном модуле.
+- **`calendar`**: На iOS 17 и новее запрос `PERMISSIONS.IOS.CALENDARS` запрашивает полный доступ. После этого запроса react-native-permissions сообщает о доступе только на запись как `RESULTS.BLOCKED`. Чтобы передавать `limited` при доступе только на запись, читайте `PERMISSIONS.IOS.CALENDARS_WRITE_ONLY` через функцию `check()` после отказа. Для этой константы функция `check()` возвращает `RESULTS.GRANTED` при доступе только на запись и не показывает алерт.
+- **`bluetooth`**: На Android react-native-permissions не читает системную функцию `FEATURE_BLUETOOTH`. Чтобы передавать `unsupported` на устройстве без Bluetooth, читайте эту функцию в нативном модуле.
+
+### Push-уведомления \{#push\}
+
+Добавьте разрешение `POST_NOTIFICATIONS` в манифест Android. Укажите `Notifications` в вызове `setup_permissions` вашего Podfile. Подробнее о системных разрешениях для [iOS](ios-system-permissions#push) и [Android](android-system-permissions#push).
+
+```typescript showLineNumbers title="permissions.ts"
+async function requestPush(): Promise<FlowPermissionResponse> {
+  if (Platform.OS === 'ios') {
+    const before = await checkNotifications();
+    const decided = before.status !== RESULTS.DENIED;
+    const { status, settings } = decided
+      ? before
+      : await requestNotifications(['alert', 'badge', 'sound']);
+    // react-native-permissions reports provisional authorization as GRANTED.
+    if (status === RESULTS.GRANTED && settings.provisional) {
+      return { status: 'granted', detail: 'provisional' };
+    }
+    // LIMITED is the ephemeral authorization of an App Clip.
+    if (status === RESULTS.LIMITED) return { status: 'granted', detail: 'granted' };
+    return iosAnswer(status, decided);
+  }
+  if (Platform.OS === 'android' && Platform.Version < 33) {
+    // Android 12 and earlier show no dialog: notifications are on unless the user turned them off.
+    const { status } = await checkNotifications();
+    return status === RESULTS.GRANTED
+      ? { status: 'granted', detail: 'granted' }
+      : { status: 'denied', detail: 'permanently_denied' };
+  }
+  return answerAndroid('android.permission.POST_NOTIFICATIONS', async (rationale) => {
+    const { status } = await requestNotifications([], rationale);
+    return status;
+  });
+}
+```
+
+- Если пользователь предоставил разрешение на уведомления, ваше приложение может показывать уведомления. Чтобы получать push-уведомления, зарегистрируйте устройство у вашего провайдера push-уведомлений — так же, как это делает ваше приложение вне флоу.
+
+### Геолокация при использовании приложения \{#location_when_use\}
+
+Добавьте ключ `NSLocationWhenInUseUsageDescription` в `Info.plist`. Добавьте разрешения `ACCESS_COARSE_LOCATION` и `ACCESS_FINE_LOCATION` в манифест Android. Укажите `LocationWhenInUse` в вызове `setup_permissions` вашего Podfile. См. системные разрешения для [iOS](ios-system-permissions#location_when_use) и [Android](android-system-permissions#location_when_use).
+
+```typescript showLineNumbers title="permissions.ts"
+async function requestLocationWhenInUse(): Promise<FlowPermissionResponse> {
+  if (Platform.OS === 'ios') {
+    const before = await check(PERMISSIONS.IOS.LOCATION_WHEN_IN_USE);
+    if (before !== RESULTS.DENIED) return iosAnswer(before, true);
+    // iOS may never call back, for example in the background: wait at most 50 seconds,
+    // so the flow gets the result before it reports flow_permission_unanswered at 60 seconds.
+    await Promise.race([
+      request(PERMISSIONS.IOS.LOCATION_WHEN_IN_USE),
+      new Promise<void>((resolve) => setTimeout(resolve, 50_000)),
+    ]);
+    return iosAnswer(await check(PERMISSIONS.IOS.LOCATION_WHEN_IN_USE), false);
+  }
+  const { ACCESS_COARSE_LOCATION, ACCESS_FINE_LOCATION } = PERMISSIONS.ANDROID;
+  // One flag for every request that shows the location dialog.
+  return answerAndroid('location', async () => {
+    // Request both: some Android 12 releases ignore a request for fine location alone.
+    const result = await requestMultiple([ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION]);
+    // Approximate location is enough to grant the permission.
+    return result[ACCESS_COARSE_LOCATION];
+  });
+}
+```
+
+- **Ограничение**: На Android при повторном отказе в диалоге передаётся `permanently_denied` вместо `denied`, потому что функция `requestMultiple()` не принимает обратный вызов rationale. После того как приложение передаёт любое из этих значений `detail`, флоу выполняет действия **When denied**.
+
+### Камера \{#camera\}
+
+Добавьте ключ `NSCameraUsageDescription` в `Info.plist` и разрешение `CAMERA` в манифест Android. Укажите `Camera` в вызове `setup_permissions` вашего Podfile. См. системные разрешения для [iOS](ios-system-permissions#camera) и [Android](android-system-permissions#camera).
+
+```typescript showLineNumbers title="permissions.ts"
+async function requestCamera(): Promise<FlowPermissionResponse> {
+  if (Platform.OS === 'ios') return requestIOS(PERMISSIONS.IOS.CAMERA);
+  return requestAndroid(PERMISSIONS.ANDROID.CAMERA);
+}
+```
+
+- **Ограничение**: На Android библиотека react-native-permissions не считывает системную функцию `FEATURE_CAMERA_ANY`, поэтому на устройстве без камеры функция показывает диалог вместо того, чтобы вернуть `unsupported`.
