@@ -795,7 +795,11 @@ needed in place.
   Skip button, and `flow-permissions` keeps Apple's one-button screen only as a caveat for flows that
   every app version answers. The builder's warning, generalized on 2026-11-27 (dashboard code), reads:
   "The user can leave this screen only through the permission request, and only once the app answers
-  it. Add another way out, such as a Skip button." `onboarding-actions` quotes it.
+  it. Add another way out, such as a Skip button." `onboarding-actions` quotes it. Superseded 2026-11-28
+  (docs review, kept by product decision 2026-11-30): `flow-permissions#add-the-request-to-a-screen` follows
+  the platform guidelines. On iOS the button with the request stays the only way off the screen (HIG); on
+  Android a **Skip** button that runs **Navigate Next** is shown on Android only. The builder's warning text
+  still suggests a Skip button on every platform.
 - **The "Request a system permission other than push notifications" custom-action use case was
   replaced (2026-11-24)** by "Open the system settings", since the action now covers every permission.
 - **The `request-permission-action.webp` screenshot still shows the push-only editor (2026-11-24)**:
