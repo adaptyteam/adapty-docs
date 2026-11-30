@@ -2,12 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
+// Regression for the language redirect dropping the #fragment and the ?query.
 // Runs the inline language-detection script from DocsLayout.astro against a fake
 // window. At build time define:vars supplies `locales` from SUPPORTED_LOCALES;
 // the test reads the same list from src/data/locales.ts and passes it in.
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const layout = read('../../src/layouts/DocsLayout.astro');
 const script = layout.match(/<!-- Language auto-detection[^>]*>\s*<script([^>]*)>([\s\S]*?)<\/script>/);
+assert.ok(script, 'Language auto-detection script not found in DocsLayout.astro');
 const [, attrs, body] = script;
 const LOCALES = JSON.parse(
   read('../../src/data/locales.ts')
@@ -50,6 +52,16 @@ test('locale pages, with or without a trailing slash, are left alone', () => {
   assert.equal(run('/docs/ru', { language: 'zh-CN' }).replaced, null);
   assert.equal(run('/docs/ru/', { language: 'zh-CN' }).replaced, null);
   assert.equal(run('/docs/ru/x#h', { language: 'zh-CN' }).replaced, null);
+});
+
+test('an unknown two-letter prefix is an English path: one redirect, no loop', () => {
+  const first = run('/docs/de/x?q=1#h', { language: 'ru-RU' }).replaced;
+  assert.equal(first, '/docs/ru/de/x?q=1#h');
+  assert.equal(run(first, { language: 'ru-RU' }).replaced, null);
+});
+
+test('no browser language and nothing saved: no redirect', () => {
+  assert.deepEqual(run('/docs/x#h', { language: '' }), { replaced: null, saved: null });
 });
 
 test('English stays English', () => {
