@@ -159,7 +159,7 @@ renders the finished flow in an app (that's `sdk-flows-display` for `getFlow`/re
     branch 0 and switches on appearance); 4.3.1 no longer does. 4.0.x and 4.2.x weren't checked. The
     article retains the first-frame note for 4.0 and 4.1. It also covers the possibility of default
     text or Default styling on the first frame of the first screen with those SDK versions
-    (product decision, 2026-11-29).
+    (product decision, 2026-11-27).
 - **The SDK repos are explicitly not this zone's ground truth.** Articles here reference SDK-side shapes
   loosely (`AdaptyRemoteConfig`, the `remoteConfigs` array on `AdaptyFlow`, `getFlow`) only to hand the
   reader off to the platform SDK docs. Treat those shapes as owned by `sdk-flows-display` /
