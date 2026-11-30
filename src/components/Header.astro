@@ -506,7 +506,11 @@ const localeLinks = SUPPORTED_LOCALES.map(locale => ({
   // Sync lang switcher label, active state, and hrefs based on current URL.
   // Needed because the header is transition:persist and doesn't re-render on navigation.
   function syncLangSwitcher() {
-    const path = window.location.pathname;
+    // /docs/ru without a trailing slash is the Russian home page too.
+    const path = window.location.pathname.replace(
+      /^(.*\/docs\/([a-z]{2}))$/,
+      (whole, home, code) => (code in LOCALE_NAMES_CLIENT ? `${home}/` : whole),
+    );
     // Match /docs/zh/ — capture the base prefix and the locale code
     const localeMatch = path.match(/^(.*\/docs\/)([a-z]{2})\//);
     const currentLocale = localeMatch ? localeMatch[2] : null;
@@ -568,14 +572,19 @@ const localeLinks = SUPPORTED_LOCALES.map(locale => ({
     langSwitcherEls.forEach(el => el.classList.remove('open'));
   });
 
-  document.querySelectorAll<HTMLElement>('.header-main [data-locale]').forEach(el => {
+  document.querySelectorAll<HTMLAnchorElement>('.header-main [data-locale]').forEach(el => {
     el.addEventListener('click', () => {
-      const locale = el.dataset.locale;
-      if (locale) {
-        localStorage.setItem('preferred-locale', locale);
-      } else {
-        localStorage.removeItem('preferred-locale');
-      }
+      // Store "en" too: without a saved choice, the next page load follows the
+      // browser language and sends the reader back to a translation.
+      try {
+        localStorage.setItem('preferred-locale', el.dataset.locale || 'en');
+      } catch { /* storage blocked */ }
+      // Carry the section the reader is on and the query (tab choice) over to
+      // the other language. Set at click time: the hash changes while reading.
+      const target = new URL(el.href);
+      target.search = window.location.search;
+      target.hash = window.location.hash;
+      el.href = target.href;
       langSwitcherEls.forEach(el => el.classList.remove('open'));
     });
   });
