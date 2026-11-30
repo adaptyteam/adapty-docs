@@ -34,6 +34,7 @@ The Flow & Paywall Builder's **Request permission** action asks for any permissi
 
 ## Open questions for the SDK team
 
+- iOS SDK (2026-11-30): the SDK keeps one pending-result slot. After the 60 s lock, a new permission request takes the slot, and a late result of the earlier request is delivered to the new one. Do the wrappers on iOS share it? The docs only say to pass a result for every request within 60 seconds.
 - Unity passes the permission as a plain `string` with no constants, unlike Flutter and KMP (`AdaptyUIPermission` constants) and React Native / Capacitor (`AdaptyPermission` literal union). The Unity guide compares strings. Is a constants class planned?
 - No SDK defines constants for the statuses (`granted`, `denied`, `restricted`, `permanently_denied`, `limited`, `provisional`, `unsupported`). The guides spell the strings out; a typo silently routes a refusal to **After response**.
 - Not verified: whether `FlowPermissionResponse` is exported from React Native 4.0.0 and Capacitor 4.1.0, the minimum versions the guides state. The samples import it; the current tags export it.

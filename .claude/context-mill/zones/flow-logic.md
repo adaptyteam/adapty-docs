@@ -780,6 +780,13 @@ needed in place.
   only way off is a permission request (no other action leaves the screen outside that request's
   outcomes); `onboarding-actions#request-permission` restates it and recommends a **Skip** button. The
   event list itself lives in the `FlowPermissionEvents` reusable (`sdk-flows-display`).
+- **Late answers and the way-off rule (dashboard code, transformer code and device runs, 2026-11-30).**
+  A result passed after 60 s still sends `flow_permission_answered`, but the flow runs the actions for the
+  result only while the user is on the screen that sent the request (`onboarding-actions#request-permission`).
+  The builder counts **Navigate to Screen**, **Navigate Next**, **Navigate back** and **Close Flow** on any
+  trigger of the screen as a way off, also inside a **Conditional Action** and in the actions for a purchase
+  or restoration result; the actions for the permission result and **Open URL** don't count. The warning
+  never blocks publishing (`flow-permissions#add-the-request-to-a-screen`).
 - **Open question (2026-11-26): pre-permission screen guidance vs the Skip button.** Apple's Human
   Interface Guidelines (developer.apple.com/design/human-interface-guidelines/privacy, "Pre-alert
   screens") recommend one button that opens the system alert and no way to leave the screen without

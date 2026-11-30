@@ -844,6 +844,11 @@ iOS 27.2). Corrections to earlier notes are made in place above.
   capability and a crash without `NSFocusStatusUsageDescription` (one Simulator observation each);
   Simulator Bluetooth and motion behavior; "without a crash" wording; speech `.denied` on unsupported
   devices (removed 2026-11-27: Apple defines `.denied` as the user's refusal).
+- **Added 2026-11-30 (device runs and SDK code):** leaving the requesting screen and coming back within
+  60 s still reports `on_screen`, and a request the flow skips while it waits sends no event
+  (`FlowPermissionEvents`). The Adapty iOS SDK keeps one pending-result slot, so after the 60 s lock a late
+  result can reach the next request: a defect, kept out of the guides (they only say to pass a result for
+  every request) and listed in the rollout's open questions.
 - **Still unverified:** whether HomeKit sets `.restricted` on a refusal; whether Android stops showing the
   precise-location upgrade or the background-location settings request after repeated refusals; Unity
   coroutines on iOS under a presented flow; Android results delivered to an activity behind the flow's
