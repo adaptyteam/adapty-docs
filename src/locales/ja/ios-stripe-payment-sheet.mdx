@@ -23,12 +23,14 @@ App Storeは、デジタルコンテンツや機能に対してアプリ内課�
 
 以下を確認してください：
 
-1. **StripeをAdaptyアプリに接続する**: テストモードとライブモードの両方で、[StripeをAdaptyに接続する](stripe#1-connect-stripe-to-adapty)の手順に従ってください。[**Profile creation behavior**](stripe#profile-creation-behavior)は**Use customer_user_id from metadata (default)**のままにしておいてください。
-2. **各プランのStripeプロダクトと価格**: 月次や年次など、定期課金の価格を設定した[Stripeプロダクトを作成する](stripe#2-create-products-on-stripe)。
-3. **各Stripe価格に対応するAdaptyプロダクト**: [StripeのプロダクトIDと価格IDをAdaptyプロダクトに追加](stripe#3-add-stripe-products-to-adapty)し、そのプランで解放されるアクセスレベルを割り当てます。アクセスレベルはアクティブなメンバーシップなど、サービスを利用する権利を表すものであり、アプリ内のデジタル機能を指すものではありません。Adaptyプロダクトがなければ、Adaptyは購入を記録しません。
-4. **Adapty iOS SDK 4.0.0以降**: StripeへConnectしたAdaptyアプリのキーでSDKを有効化してください。AdaptyはそのアプリのStripe webhookのみを受信します。[ユーザーを識別する](identifying-users)際はカスタマーユーザーIDを使用し、このフローはログイン済みかつ識別済みのユーザーにのみ表示してください。Adaptyはこのアクセスレベルが付与されるプロファイルを見つけるためにこのIDを使用します。
-5. **Stripe iOS SDK**（アプリに`StripePaymentSheet`モジュールを含める）。Stripeドキュメントの[決済を受け付ける](https://docs.stripe.com/payments/accept-a-payment?platform=ios)を参照してください。
-6. **Stripe APIを呼び出せるバックエンド**（Stripeの[シークレットキー](https://docs.stripe.com/keys)、またはCustomerとSubscriptionの書き込み権限を持つ制限付きキーを使用）。Adapty用に生成した制限付きキーは再利用しないでください。それはAdaptyのキーであり、バックエンドに必要な書き込み権限がありません。キーはサーバー上で管理してください。
+1. **StripeをAdaptyアプリに接続する**: テストモードとライブモードそれぞれについて、[StripeをAdaptyに接続する](stripe#1-connect-stripe-to-adapty)の手順に従ってください。[**Profile creation behavior**](stripe#profile-creation-behavior)は**Use customer_user_id from metadata (default)**のままにしておいてください。
+2. **各プランのStripeプロダクトと価格**: 月額・年額など、定期的な価格設定で[Stripeにプロダクトを作成](stripe#2-create-products-on-stripe)してください。
+3. **各Stripe価格に対応するAdaptyプロダクト**: [StripeのプロダクトIDと価格IDをAdaptyプロダクトに追加](stripe#3-add-stripe-products-to-adapty)し、そのプランで解放されるアクセスレベルを割り当ててください。アクセスレベルは、アプリ内のデジタル機能ではなく、アクティブなメンバーシップなどサービスを利用する権利を表します。Adaptyプロダクトがなければ、Adaptyは購入を記録しません。
+4. **Adapty iOS SDK 4.0.0以降**: StripeへのAdaptyアプリのキーでSDKを有効化してください。AdaptyはそのアプリのStripe Webhookのみを受信します。[ユーザーを識別](identifying-users)するにはカスタマーユーザーIDを使用し、このフローはログイン済みかつ識別済みのユーザーにのみ表示してください。AdaptyはこのIDを使って、アクセスレベルが付与されるプロファイルを特定します。
+
+   <IosFlowsRequireIos16 />
+5. **Stripe iOS SDK** の `StripePaymentSheet` モジュールをアプリに組み込んでください。詳細は Stripe ドキュメントの [Accept a payment](https://docs.stripe.com/payments/accept-a-payment?platform=ios) を参照してください。
+6. **Stripe API を呼び出せるバックエンド**（あなたの Stripe [シークレットキー](https://docs.stripe.com/keys)、または Customer と Subscription の書き込み権限を持つ制限付きキーが必要です）。Adapty 用に生成した制限付きキーは再利用しないでください。そのキーは Adapty 専用であり、バックエンドが必要とする書き込み権限がありません。キーはサーバー上で安全に管理してください。
 
 ## フローにStripeの価格を表示する \{#show-stripe-prices-in-the-flow\}
 
@@ -39,7 +41,37 @@ App Storeは、デジタルコンテンツや機能に対してアプリ内課�
 3. アプリ内で、フローを読み込む前にバックエンドから価格を取得します。
 4. `getFlowConfiguration` の `tagResolver` パラメーターに価格を渡します。
 
-以下の関数は、Stripe の価格情報を含むフローを読み込みます。また、フローの `variationId` も返します。これは、バックエンドがこの ID を Stripe サブスクリプションに書き込むためです。フローの表示方法は「[フローから PaymentSheet を開く](#open-paymentsheet-from-the-flow)」をご参照ください。
+以下の関数は、Stripeの価格情報を含むフローを読み込みます。また、フローの`variationId`も返します。これは、バックエンドがこのIDをStripeのサブスクリプションに書き込むためです。フローの表示は[フローからPaymentSheetを開く](#open-paymentsheet-from-the-flow)で行います。
+
+<Tabs groupId="ios-sdk-version" queryString>
+<TabItem value="4.5" label="SDK 4.5 or later" default>
+
+```swift showLineNumbers title="Swift"
+struct StripeFlow {
+    let configuration: AdaptyUI.FlowConfiguration
+    let variationId: String
+}
+
+@MainActor
+func loadStripeFlow() async throws -> StripeFlow {
+    // If the prices fail to load, the flow shows the tags' initial values
+    let prices = (try? await Backend.fetchPrices()) ?? [:]
+
+    let flow = try await Adapty.getFlow(placementId: "YOUR_PLACEMENT_ID")
+    let configuration = try await AdaptyUI.getFlowConfiguration(
+        forFlow: flow,
+        preferredLocales: Locale.preferredLanguages,
+        tagResolver: [
+            "stripe_monthly_price": prices["monthly"],
+            "stripe_annual_price": prices["annual"],
+        ].compactMapValues { $0 }
+    )
+    return StripeFlow(configuration: configuration, variationId: flow.variationId)
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```swift showLineNumbers title="Swift"
 struct StripeFlow {
@@ -64,9 +96,10 @@ func loadStripeFlow() async throws -> StripeFlow {
 }
 ```
 
-`Backend` は、[バックエンドでサブスクリプションを作成する](#create-the-subscription-on-your-backend) で作成したバックエンドエンドポイントのクライアントです。
+</TabItem>
+</Tabs>
 
-Adapty のプレゼンテーション型には iOS 16 が必要です。それより前のバージョンをサポートする場合は、このガイドでこれらを使用するコードに `@available(iOS 16.0, *)` を追加してください。
+`Backend` は、[バックエンドでサブスクリプションを作成する](#create-the-subscription-on-your-backend)で作成したバックエンドのエンドポイントへのクライアントです。
 
 ## PaymentSheetを開くボタンを追加する \{#add-buttons-that-open-paymentsheet\}
 
