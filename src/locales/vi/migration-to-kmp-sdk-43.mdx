@@ -1,0 +1,107 @@
+---
+title: "Migrate Adapty Kotlin Multiplatform SDK sang v4.3 (beta)"
+description: "Migrate sang Adapty Kotlin Multiplatform SDK v4.3 (beta): quyết định cách hiển thị thông báo Google Play, giải phóng các flow view đã đóng, và truyền sản phẩm được quảng bá nguyên vẹn."
+metadataTitle: "Migrate sang Adapty Kotlin Multiplatform SDK v4.3 (beta) | Tài liệu Adapty"
+---
+
+Adapty Kotlin Multiplatform SDK 4.3 là bản phát hành beta. Nó thay đổi bốn hành vi:
+
+- Trên Android, Google Play mặc định hiển thị các thông báo in-app của mình, chẳng hạn như thông báo thanh toán bị từ chối, chồng lên các màn hình của ứng dụng.
+- Phương thức `dismiss` của một flow view giải phóng bộ nhớ của view đó, do đó ứng dụng không thể hiển thị lại flow từ view này nữa.
+- Trên iOS, phương thức `Adapty.makePromotedPurchase` chỉ chấp nhận sản phẩm từ promoted purchase listener.
+- Phương thức `Adapty.activate` giữ nguyên mức log mà ứng dụng đã đặt trước khi gọi.
+
+4.3 cũng bổ sung thêm ba mã lỗi. Hãy xem xét từng thay đổi trong hướng dẫn này để đảm bảo hành vi của ứng dụng không thay đổi và bản build vẫn hoạt động.
+
+Nếu bạn vẫn đang dùng phiên bản 3.x, hãy bắt đầu với [Migrate to v4.1](migration-to-kmp-sdk-v4) rồi làm theo hướng dẫn này.
+
+## Tham khảo nhanh \{#quick-reference\}
+
+| v4.1 | v4.3 |
+|---|---|
+| SDK không yêu cầu tin nhắn Google Play | Google Play hiển thị tin nhắn của mình lên trên các màn hình ứng dụng Android của bạn theo mặc định |
+| Phương thức `dismiss()` của flow view đóng flow và giữ view trong bộ nhớ | `dismiss()` đóng flow và giải phóng bộ nhớ của view; `dismiss(destroy = false)` giữ view trong bộ nhớ để hiển thị lại flow |
+| Biểu thức `when` trên `AdaptyErrorCode` không có nhánh `else` vẫn biên dịch được | Sẽ ngừng biên dịch cho đến khi bao phủ đủ ba mã lỗi mới |
+| Phương thức `Adapty.makePromotedPurchase` chấp nhận sản phẩm bạn tự tạo | Cần sản phẩm từ `OnPromotedPurchaseListener` |
+| Phương thức `Adapty.activate` đặt lại mức log đã thiết lập bằng `Adapty.setLogLevel` | Giữ nguyên mức đó, trừ khi cấu hình thiết lập một mức khác |
+
+## Thông báo Google Play được hiển thị theo mặc định \{#google-play-messages-are-shown-by-default\}
+
+Google Play có thể hiển thị thông báo cho người dùng về gói đăng ký của họ, chẳng hạn như thông báo thanh toán bị từ chối. Google Play chỉ hiển thị thông báo khi ứng dụng yêu cầu. Ở phiên bản 4.1, SDK không gửi bất kỳ yêu cầu nào như vậy, do đó ứng dụng của bạn không hiển thị thông báo Google Play.
+
+Bắt đầu từ phiên bản 4.3, đây là hành vi mặc định trên Android:
+
+1. Ứng dụng của bạn khởi động một `Activity`, thành phần Android hiển thị các màn hình của ứng dụng. Điều này cũng xảy ra khi ứng dụng quay trở lại foreground.
+2. Nếu lệnh gọi `Adapty.activate` đã hoàn tất, SDK sẽ yêu cầu tin nhắn từ Google Play.
+3. Google Play quyết định xem người dùng có cần nhận tin nhắn hay không, vì vậy một yêu cầu không phải lúc nào cũng hiển thị tin nhắn. Tin nhắn sẽ xuất hiện trên màn hình hiện tại, có thể là một paywall.
+
+Chế độ mặc định này được gọi là chế độ tự động. Ở chế độ tự động, các thông báo sẽ không xuất hiện khi khởi động lạnh: xem [Hiển thị thông báo khi khởi động trên Android](kmp-store-messages#show-messages-at-launch-on-android). Nếu thông báo của Google Play có thể xuất hiện trên bất kỳ màn hình nào của ứng dụng, bạn không cần thay đổi gì thêm. Ngược lại, hãy thiết lập xử lý thủ công cho thông báo từ cửa hàng và thực hiện một trong các bước sau:
+
+- **Giữ nguyên hành vi 4.1**: Chỉ cài đặt xử lý thủ công trong code Android của ứng dụng: truyền `AdaptyStoreMessagesHandling.MANUAL` vào phương thức `withStoreMessagesHandling` từ `androidMain`, ví dụ trong khai báo `actual`. Không gọi phương thức `Adapty.showStoreMessages` trên Android.
+- **Chọn thời điểm hiển thị thông báo**: Gọi `Adapty.showStoreMessages` vào thời điểm phù hợp với ứng dụng của bạn.
+
+Để cài đặt xử lý thủ công, truyền `AdaptyStoreMessagesHandling.MANUAL` khi kích hoạt SDK:
+
+```kotlin showLineNumbers
+
+val config = AdaptyConfig
+    .Builder("PUBLIC_SDK_KEY")
+    .withStoreMessagesHandling(AdaptyStoreMessagesHandling.MANUAL)
+    .build()
+
+Adapty.activate(configuration = config)
+```
+
+Xử lý thủ công áp dụng cho cả hai nền tảng: trên iOS 16 trở lên, nó cũng giữ lại các tin nhắn App Store cho đến khi ứng dụng của bạn gọi `Adapty.showStoreMessages`. Để xem toàn bộ API, hãy tham khảo [Kiểm soát tin nhắn cửa hàng](kmp-store-messages).
+
+:::warning
+Trong chế độ thủ công, các cửa hàng sẽ không tự hiển thị thông báo. Nếu ứng dụng của bạn không bao giờ gọi `Adapty.showStoreMessages`, người dùng sẽ không bao giờ thấy thông báo về thanh toán bị từ chối.
+:::
+
+## `dismiss()` giải phóng bộ nhớ của flow view \{#dismiss-frees-the-memory-of-the-flow-view\}
+
+Trong phiên bản 4.1, `view.dismiss()` và `AdaptyUI.dismissFlowView(view)` vẫn giữ native view trong bộ nhớ mà không có cách nào để giải phóng. Từ phiên bản 4.3 trở đi, các phương thức này sẽ giải phóng bộ nhớ của view theo mặc định, và view đó không thể được hiển thị lại. Các handler mặc định của action `CloseAction` và callback `flowViewDidReceiveError` cũng giải phóng flow view, nhưng không bao giờ giải phóng embedded view.
+
+Nếu ứng dụng của bạn theo [mô hình sử dụng một lần](kmp-present-paywalls), không cần thay đổi gì. Nếu ứng dụng của bạn hiển thị lại một view đã bị đóng, hãy gọi `view.dismiss(destroy = false)`, và giải phóng view bằng `view.destroy()` khi ứng dụng không còn cần đến nó nữa:
+
+```kotlin showLineNumbers
+view.dismiss(destroy = false) // hide the flow, keep its state
+view.present()                // show the flow on the screen the user left
+view.destroy()                // free the memory of the view
+```
+
+Xem [Giữ flow đã đóng để dùng sau](kmp-present-paywalls#keep-a-closed-flow-for-later).
+
+## Mã lỗi mới \{#new-error-codes\}
+
+Phiên bản 4.3 bổ sung ba mã lỗi: `BILLING_PLAN_UNAVAILABLE` (1060), `OPERATION_IN_PROGRESS` (3201) và `RESOLVER_FAILURE` (3202). Biểu thức `when` trên `AdaptyErrorCode` không có nhánh `else` sẽ không còn biên dịch được nữa: hãy thêm các mã mới này, hoặc thêm nhánh `else`. Để xem danh sách đầy đủ, tham khảo [Xử lý lỗi](kmp-handle-errors).
+
+## Truyền sản phẩm từ promoted purchase listener \{#pass-the-product-from-the-promoted-purchase-listener\}
+
+Trên iOS, sản phẩm từ `OnPromotedPurchaseListener` mang theo ý định mua hàng (purchase intent) từ App Store. Bắt đầu từ phiên bản 4.3, phương thức `Adapty.makePromotedPurchase` cần purchase intent này để hoàn tất giao dịch. Sản phẩm do bạn tự tạo, hoặc bản sao của sản phẩm, hoạt động được trong phiên bản 4.1 nhưng sẽ thất bại trong 4.3. Hãy truyền sản phẩm trực tiếp từ listener:
+
+```kotlin showLineNumbers
+
+Adapty.setOnPromotedPurchaseListener(OnPromotedPurchaseListener { product ->
+    scope.launch {
+        Adapty.makePromotedPurchase(product)
+    }
+})
+```
+
+Xem [In-app purchase được quảng bá](kmp-making-purchases#in-app-purchases-from-the-app-store).
+
+## `Adapty.activate` giữ nguyên mức độ log \{#adaptymactivate-keeps-the-log-level\}
+
+Trong phiên bản 4.1, phương thức `Adapty.activate` sẽ reset mức độ log về `AdaptyLogLevel.INFO`, ngay cả khi ứng dụng của bạn đã gọi `Adapty.setLogLevel` trước đó. Từ phiên bản 4.3 trở đi, `Adapty.activate` sẽ giữ nguyên mức độ đã được thiết lập bằng `Adapty.setLogLevel`, trừ khi cấu hình đặt một mức độ khác thông qua phương thức `withLogLevel`. Xem [Logging](sdk-installation-kotlin-multiplatform#logging).
+
+## Mới trong phiên bản 4.3 \{#new-in-43\}
+
+Các tính năng bổ sung này là tùy chọn. Code hiện tại của bạn vẫn hoạt động bình thường mà không cần thay đổi:
+
+- **[Kiểm soát thông báo cửa hàng](kmp-store-messages)**: Chọn thời điểm hiển thị thông báo từ App Store và Google Play.
+- **[Tải trước placement](kmp-optimize-paywall-fetching#preload-placements)**: Các phương thức `Adapty.preloadFlows` và `Adapty.preloadFlowsForDefaultAudience` tải flow trước khi người dùng truy cập.
+- **[Giữ lại flow đã đóng](kmp-present-paywalls#keep-a-closed-flow-for-later)**: `view.dismiss(destroy = false)` giữ lại flow để hiển thị lại sau, còn `view.destroy()` giải phóng nó.
+- **[Gói cam kết 12 tháng](set-up-12-month-commitment)**: Thuộc tính `product.subscription?.pricingTerms` mô tả gói trên iOS, và các mức độ truy cập báo cáo các thuộc tính `billingPlan` và `commitmentInfo`.
+- **[Chế độ Observer](report-transactions-observer-mode-kmp)**: Phương thức `Adapty.reportTransaction` nhận tham số tùy chọn `appleJwsTransaction`.
+- **Tên biến thể A/B test**: `AdaptyFlow.variationName` trả về tên của biến thể A/B test.

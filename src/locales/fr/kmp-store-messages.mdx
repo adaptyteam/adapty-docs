@@ -1,0 +1,144 @@
+---
+title: "Contrôler les messages du store dans le SDK Kotlin Multiplatform"
+description: "Choisissez quand votre application Kotlin Multiplatform affiche les messages de l'App Store et de Google Play concernant les hausses de prix, les problèmes de facturation et les paiements refusés, afin qu'ils n'interrompent pas un flow ou un onboarding."
+metadataTitle: "Contrôler les messages du store | SDK Kotlin Multiplatform | Documentation Adapty"
+---
+
+L'App Store et Google Play doivent parfois afficher à vos utilisateurs un message concernant leur abonnement :
+
+- **App Store** : Une demande de consentement à une hausse de prix, une notification de problème de facturation, ou une offre de reconquête. Par défaut, StoreKit affiche ces messages de lui-même lorsque votre application est ouverte.
+- **Google Play** : Une notification indiquant qu'un paiement d'abonnement a été refusé et que le moyen de paiement doit être mis à jour. À partir du SDK 4.3.0-beta.1, le SDK Adapty demande ces messages par défaut à chaque démarrage d'une `Activity` de votre application après `activate`, y compris lorsque l'application revient au premier plan.
+
+Quoi qu'il en soit, un message peut apparaître par-dessus un flow, un onboarding ou un écran de paiement. Pour choisir vous-même le moment, passez le SDK Adapty en mode de gestion manuelle des messages et appelez `showStoreMessages` à un moment qui n'interrompra pas l'utilisateur.
+
+:::warning
+En mode manuel, les stores n'affichent pas les messages d'eux-mêmes. Si votre application n'appelle jamais `showStoreMessages`, les utilisateurs ne verront jamais la demande de consentement pour une augmentation de prix, un avis de problème de facturation ou un avis de paiement refusé.
+:::
+
+## Avant de commencer \{#before-you-start\}
+
+Vous avez besoin de :
+
+- **Adapty Kotlin Multiplatform SDK 4.3.0-beta.1 ou version ultérieure** : les versions antérieures ne disposent pas de l'API des messages du store.
+- **iOS 16 ou version ultérieure** pour les messages App Store : StoreKit ne délivre pas les messages aux applications sur des versions antérieures. Sur iOS 15, `getPendingStoreMessageTypes` et `showStoreMessages` échouent avec l'erreur `AdaptyErrorCode.DECODING_FAILED`, donc si votre application prend en charge iOS 15, gérez l'erreur dans `onError`, comme dans les exemples ci-dessous.
+
+## Activer la gestion manuelle \{#enable-manual-handling\}
+
+Le SDK Adapty gère les messages du store dans l'un de deux modes, défini par la méthode `withStoreMessagesHandling` :
+
+- **`AdaptyStoreMessagesHandling.AUTO`** : Le mode par défaut. StoreKit affiche les messages de l'App Store de façon autonome, et le SDK demande les messages Google Play à chaque démarrage d'une `Activity` de votre application.
+- **`AdaptyStoreMessagesHandling.MANUAL`** : Les stores n'affichent les messages que lorsque votre application appelle `showStoreMessages`.
+
+Pour passer en mode manuel, définissez `withStoreMessagesHandling` sur `AdaptyStoreMessagesHandling.MANUAL` lors de l'[activation du SDK](sdk-installation-kotlin-multiplatform#activate-adapty-sdk) :
+
+```kotlin showLineNumbers
+
+val config = AdaptyConfig
+    .Builder("PUBLIC_SDK_KEY")
+    .withStoreMessagesHandling(AdaptyStoreMessagesHandling.MANUAL) // AUTO is the default
+    .build()
+
+Adapty.activate(configuration = config)
+```
+
+Sur iOS, le SDK ajoute chaque message de l'App Store à une liste d'attente pour la session en cours. Sur Android, le SDK cesse de demander des messages Google Play de son propre chef. Avec la valeur par défaut `AUTO`, le SDK ne capture pas les messages de l'App Store ; sur iOS, `getPendingStoreMessageTypes` et `showStoreMessages` n'ont donc rien à retourner ni à afficher.
+
+## Obtenir les types de messages en attente \{#get-pending-message-types\}
+
+Sur iOS, pour savoir si des messages App Store sont en attente, appelez `getPendingStoreMessageTypes`. Cette fonction retourne les types des messages en attente sans les afficher ni les supprimer :
+
+```kotlin showLineNumbers
+
+Adapty.getPendingStoreMessageTypes()
+    .onSuccess { pendingTypes ->
+        if (pendingTypes == null) {
+            // Android: Google Play decides whether a message applies when you show it
+            Adapty.showStoreMessages()
+        } else if (AdaptyStoreMessageType.BILLING_ISSUE in pendingTypes) {
+            // For example, skip the upsell and show the billing message first
+        }
+    }
+    .onError { error ->
+        // On iOS 15, the call fails with AdaptyErrorCode.DECODING_FAILED (2006)
+    }
+```
+
+Sur Android, la méthode renvoie `null` sans appeler le SDK natif : Google Play ne signale pas les messages en attente et détermine si un message s'applique uniquement lorsque votre application le demande. Une liste vide signifie qu'il n'y a aucun message en attente sur iOS. Tant que `activate` n'est pas terminé, la liste est toujours vide.
+
+Chaque message App Store est de l'un de ces types :
+
+| Type | Message |
+|:-----|:--------|
+| `AdaptyStoreMessageType.GENERIC` | Un message App Store général. |
+| `AdaptyStoreMessageType.PRICE_INCREASE_CONSENT` | Une demande de consentement à une augmentation de prix d'abonnement. |
+| `AdaptyStoreMessageType.BILLING_ISSUE` | Une notification concernant un problème de facturation d'abonnement. Disponible sur iOS 16.4 et versions ultérieures. |
+| `AdaptyStoreMessageType.WIN_BACK_OFFER` | Une [offre de reconquête](app-store-offers#win-back-offers) éligible. Disponible sur iOS 18 et versions ultérieures. |
+
+Les nouveaux types de messages StoreKit arrivent sous forme d'`AdaptyStoreMessageType` avec la `value` `storekit_<number>`. Tout type en dehors de ce tableau doit être traité comme un type non reconnu par le SDK.
+
+## Afficher les messages \{#show-messages\}
+
+Quand votre application atteint un point où un message du store n'interrompra pas l'utilisateur — par exemple, après que l'utilisateur a fermé un flow ou terminé un onboarding — appelez `showStoreMessages` :
+
+```kotlin showLineNumbers
+
+Adapty.showStoreMessages()
+    .onError { error ->
+        // handle the error
+    }
+```
+
+- **iOS** : Le SDK affiche les messages en attente les uns après les autres. Après que StoreKit a affiché un message, le SDK le supprime de la liste des messages en attente. Si StoreKit n'arrive pas à afficher un message, le SDK le conserve pour le prochain appel et continue avec les autres messages.
+- **Android** : Le SDK Adapty demande à Google Play d'afficher ses messages par-dessus l'`Activity` courante de votre application : le composant Android qui affiche les écrans de votre app. Le SDK détermine quelle `Activity` est courante grâce aux callbacks du cycle de vie Android. C'est Google Play qui décide si un message s'applique à l'utilisateur, donc une requête n'entraîne pas toujours l'affichage d'un message. L'appel retourne immédiatement sans attendre Google Play et ne remonte pas les erreurs de Google Play. Si l'utilisateur corrige son mode de paiement depuis le message, le SDK synchronise les achats de l'utilisateur avec Adapty, et votre [écouteur de profil](kmp-listen-subscription-changes) reçoit le niveau d'accès mis à jour.
+
+### Afficher les messages au lancement sur Android \{#show-messages-at-launch-on-android\}
+
+En mode `AUTO` par défaut, le SDK ne demande pas de messages pour une `Activity` démarrée avant l'appel à `Adapty.activate`, ce qui empêche l'affichage des messages Google Play au lancement. Pour les afficher au lancement, appelez `showStoreMessages` une seule fois après `activate`, uniquement sur Android :
+
+```kotlin showLineNumbers
+// commonMain
+expect val isAndroid: Boolean
+
+// androidMain
+actual val isAndroid: Boolean = true
+
+// iosMain
+actual val isAndroid: Boolean = false
+
+// commonMain — activate the SDK
+
+Adapty.activate(configuration = AdaptyConfig.Builder("PUBLIC_SDK_KEY").build())
+    .onSuccess {
+        if (isAndroid) {
+            Adapty.showStoreMessages()
+        }
+    }
+```
+
+N'appelez pas cette méthode sur iOS : en mode `AUTO`, elle n'a rien à afficher, et sur iOS 15 elle échoue.
+
+### Afficher uniquement certains types de messages \{#show-only-some-message-types\}
+
+Pour n'afficher que certains messages App Store en attente, passez les types dans `iosFilter`. Les autres messages restent en attente :
+
+```kotlin showLineNumbers
+
+Adapty.showStoreMessages(
+    iosFilter = listOf(
+        AdaptyStoreMessageType.BILLING_ISSUE,
+        AdaptyStoreMessageType.PRICE_INCREASE_CONSENT
+    )
+)
+```
+
+Sans `iosFilter`, le SDK affiche tous les messages en attente, y compris les types qu'il ne reconnaît pas. Une liste vide n'en affiche aucun. Android ignore `iosFilter` et demande tous les messages Google Play.
+
+### Erreurs \{#errors\}
+
+Sur iOS, `showStoreMessages` renvoie une [`AdaptyError`](kmp-handle-errors) avec l'un de ces codes :
+
+| Code | Nom | Cause |
+|:-----|:-----|:------|
+| 2006 | `AdaptyErrorCode.DECODING_FAILED` | L'appareil tourne sous iOS 15 ou une version antérieure. N'appelez cette méthode que sur iOS 16 et versions ultérieures. |
+| 3201 | `AdaptyErrorCode.OPERATION_IN_PROGRESS` | Un autre appel à `showStoreMessages` affiche déjà des messages, et cet appel a des messages à afficher. Attendez que le premier appel se termine, puis réessayez. |
+| 3202 | `AdaptyErrorCode.RESOLVER_FAILURE` | Le SDK n'a trouvé aucune fenêtre active au premier plan pour afficher les messages. Les messages affichés avant l'erreur sont retirés de la liste d'attente. Rappelez la méthode lorsque votre app est au premier plan pour afficher le reste. |

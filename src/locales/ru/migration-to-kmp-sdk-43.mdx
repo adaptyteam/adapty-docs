@@ -1,0 +1,107 @@
+---
+title: "Миграция Adapty Kotlin Multiplatform SDK на v4.3 (beta)"
+description: "Миграция на Adapty Kotlin Multiplatform SDK v4.3 (beta): управление отображением сообщений Google Play, освобождение закрытых представлений флоу и передача продвигаемого продукта как есть."
+metadataTitle: "Миграция на Adapty Kotlin Multiplatform SDK v4.3 (beta) | Документация Adapty"
+---
+
+Adapty Kotlin Multiplatform SDK 4.3 — это бета-релиз. В нём изменены четыре поведения:
+
+- На Android Google Play по умолчанию показывает встроенные сообщения, например уведомления об отклонённых платежах, поверх экранов вашего приложения.
+- Метод `dismiss` у вью флоу освобождает память, занятую этим вью, поэтому показать флоу через него повторно уже не получится.
+- На iOS метод `Adapty.makePromotedPurchase` принимает только продукт из слушателя продвигаемой покупки.
+- Метод `Adapty.activate` сохраняет уровень логирования, установленный приложением до его вызова.
+
+В версии 4.3 также добавлены три новых кода ошибок. Изучите каждое изменение в этом гайде, чтобы поведение приложения осталось прежним и сборка не сломалась.
+
+Если вы всё ещё используете версию 3.x, начните с [перехода на v4.1](migration-to-kmp-sdk-v4), а затем следуйте этому руководству.
+
+## Краткий справочник \{#quick-reference\}
+
+| v4.1 | v4.3 |
+|---|---|
+| SDK не запрашивает сообщения Google Play | Google Play по умолчанию показывает свои сообщения поверх экранов Android-приложения |
+| Метод `dismiss()` у флоу-вью закрывает флоу и сохраняет вью в памяти | `dismiss()` закрывает флоу и освобождает память вью; `dismiss(destroy = false)` сохраняет вью в памяти, чтобы показать флоу снова |
+| Выражение `when` над `AdaptyErrorCode` без ветки `else` компилируется | Оно перестаёт компилироваться, пока не охватит три новых кода |
+| Метод `Adapty.makePromotedPurchase` принимает продукт, который вы создаёте самостоятельно | Ему нужен продукт из `OnPromotedPurchaseListener` |
+| Метод `Adapty.activate` сбрасывает уровень логирования, заданный через `Adapty.setLogLevel` | Он сохраняет этот уровень, если только в конфигурации не задан другой |
+
+## Сообщения Google Play отображаются по умолчанию \{#google-play-messages-are-shown-by-default\}
+
+Google Play может показывать пользователям сообщения о подписках — например, уведомление о том, что платёж отклонён. Google Play отображает такое сообщение только тогда, когда приложение его запрашивает. В версии 4.1 SDK не отправлял подобных запросов, поэтому сообщения Google Play в приложении не отображались.
+
+Начиная с версии 4.3, ожидаемое поведение на Android выглядит следующим образом:
+
+1. Ваше приложение запускает `Activity` — компонент Android, отвечающий за отображение экранов. Это также происходит при возвращении приложения на передний план.
+2. Если вызов `Adapty.activate` уже завершён, SDK запрашивает сообщения Google Play.
+3. Google Play сам решает, нужно ли показывать сообщение пользователю, поэтому запрос не всегда приводит к его отображению. Сообщение появляется поверх текущего экрана, которым может быть пейвол.
+
+Этот режим по умолчанию называется авторежимом. В авторежиме сообщения не появляются при холодном запуске — подробнее в разделе [Показ сообщений при запуске на Android](kmp-store-messages#show-messages-at-launch-on-android). Если сообщения Google Play могут появляться поверх любого экрана вашего приложения, никаких изменений не требуется. В противном случае настройте ручную обработку сообщений стора и выполните одно из следующих действий:
+
+- **Сохранить поведение версии 4.1**: Задайте ручную обработку только в Android-коде вашего приложения: передайте `AdaptyStoreMessagesHandling.MANUAL` в метод `withStoreMessagesHandling` из `androidMain`, например в объявлении `actual`. Не вызывайте метод `Adapty.showStoreMessages` на Android.
+- **Выбрать момент появления сообщений**: Вызовите `Adapty.showStoreMessages` в подходящий для вашего приложения момент.
+
+Чтобы задать ручную обработку, передайте `AdaptyStoreMessagesHandling.MANUAL` при активации SDK:
+
+```kotlin showLineNumbers
+
+val config = AdaptyConfig
+    .Builder("PUBLIC_SDK_KEY")
+    .withStoreMessagesHandling(AdaptyStoreMessagesHandling.MANUAL)
+    .build()
+
+Adapty.activate(configuration = config)
+```
+
+Ручная обработка применяется на обеих платформах: на iOS 16 и выше она также удерживает сообщения App Store до тех пор, пока ваше приложение не вызовет `Adapty.showStoreMessages`. Подробнее об API см. в разделе [Управление сообщениями стора](kmp-store-messages).
+
+:::warning
+В ручном режиме сторы не показывают сообщения самостоятельно. Если ваше приложение никогда не вызывает `Adapty.showStoreMessages`, пользователи никогда не увидят уведомление об отклонённом платеже.
+:::
+
+## `dismiss()` освобождает память флоу-вью \{#dismiss-frees-the-memory-of-the-flow-view\}
+
+В версии 4.1 методы `view.dismiss()` и `AdaptyUI.dismissFlowView(view)` оставляли нативный вью в памяти без возможности его освободить. Начиная с версии 4.3, эти методы по умолчанию освобождают память вью, и повторно показать его уже не получится. Стандартные обработчики действия `CloseAction` и колбэк `flowViewDidReceiveError` также освобождают флоу-вью, но никогда — встроенный (embedded).
+
+Если ваше приложение следует [паттерну одноразового использования](kmp-present-paywalls), изменений не требуется. Если ваше приложение повторно показывает закрытый экран, вызовите `view.dismiss(destroy = false)`, а когда он больше не нужен — освободите ресурсы с помощью `view.destroy()`:
+
+```kotlin showLineNumbers
+view.dismiss(destroy = false) // hide the flow, keep its state
+view.present()                // show the flow on the screen the user left
+view.destroy()                // free the memory of the view
+```
+
+См. [Сохранение закрытого флоу для повторного использования](kmp-present-paywalls#keep-a-closed-flow-for-later).
+
+## Новые коды ошибок \{#new-error-codes\}
+
+В версии 4.3 добавлены три новых кода ошибки: `BILLING_PLAN_UNAVAILABLE` (1060), `OPERATION_IN_PROGRESS` (3201) и `RESOLVER_FAILURE` (3202). Выражение `when` над `AdaptyErrorCode` без ветки `else` перестанет компилироваться: добавьте новые коды или ветку `else`. Полный список см. в разделе [Обработка ошибок](kmp-handle-errors).
+
+## Передайте продукт из слушателя promoted purchase \{#pass-the-product-from-the-promoted-purchase-listener\}
+
+На iOS продукт из `OnPromotedPurchaseListener` содержит намерение покупки из App Store. Начиная с версии 4.3, методу `Adapty.makePromotedPurchase` требуется это намерение для завершения покупки. Продукт, созданный вручную или скопированный, работал в версии 4.1, но не работает в 4.3. Передавайте продукт непосредственно из слушателя:
+
+```kotlin showLineNumbers
+
+Adapty.setOnPromotedPurchaseListener(OnPromotedPurchaseListener { product ->
+    scope.launch {
+        Adapty.makePromotedPurchase(product)
+    }
+})
+```
+
+Смотрите [Продвигаемые встроенные покупки](kmp-making-purchases#in-app-purchases-from-the-app-store).
+
+## `Adapty.activate` сохраняет уровень логирования \{#adaptyvactivate-keeps-the-log-level\}
+
+В версии 4.1 метод `Adapty.activate` сбрасывал уровень логирования до `AdaptyLogLevel.INFO`, даже если приложение вызывало `Adapty.setLogLevel` до его вызова. Начиная с версии 4.3, `Adapty.activate` сохраняет уровень, заданный через `Adapty.setLogLevel`, если только конфигурация не задаёт свой через метод `withLogLevel`. См. [Логирование](sdk-installation-kotlin-multiplatform#logging).
+
+## Новое в 4.3 \{#new-in-43\}
+
+Эти дополнения подключаются по желанию. Существующий код продолжит работать без них:
+
+- **[Управление сообщениями стора](kmp-store-messages)**: Выбирайте, когда показывать сообщения App Store и Google Play.
+- **[Предзагрузка плейсментов](kmp-optimize-paywall-fetching#preload-placements)**: Методы `Adapty.preloadFlows` и `Adapty.preloadFlowsForDefaultAudience` загружают флоу до того, как пользователь до них доберётся.
+- **[Сохранение закрытого флоу](kmp-present-paywalls#keep-a-closed-flow-for-later)**: `view.dismiss(destroy = false)` сохраняет флоу для повторного показа, а `view.destroy()` освобождает его.
+- **[Планы с обязательством на 12 месяцев](set-up-12-month-commitment)**: Свойство `product.subscription?.pricingTerms` описывает план на iOS, а уровни доступа возвращают свойства `billingPlan` и `commitmentInfo`.
+- **[Режим наблюдателя](report-transactions-observer-mode-kmp)**: Метод `Adapty.reportTransaction` принимает необязательный параметр `appleJwsTransaction`.
+- **Название варианта A/B-теста**: `AdaptyFlow.variationName` возвращает название варианта A/B-теста.
