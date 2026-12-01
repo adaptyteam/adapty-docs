@@ -277,23 +277,21 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
   maintained legacy text that a v4 edit usually leaves untouched, so decide explicitly rather than
   deleting it; and a version block cannot wrap a single section, so "document this for v4 only" means
   restructuring the article, not adding a third wrapper.
-- **Per-kind permission facts live only in `flow-permissions`** (added 2026-11-26). What each of the 21
-  permission kinds shows users, its `Info.plist` keys, capabilities, manifest permissions and API
-  levels, and the native result → answer → section → outcome table are written once, in the shared
-  tutorial article `flow-permissions` (title **System permissions**, sidebar Flow & Paywall Builder →
-  Navigation and interaction, after `onboarding-actions`). Since 2026-11-27 the article is assigned to
-  `flow-logic`, next to its sibling tutorial articles; this zone owns the seven guides that implement it. The seven `*-handle-permissions` guides carry
-  the handler code, SDK minimums, the declaration table, the wrapper's plugin table and status mapping,
-  testing, and one pointer sentence in `## Declare the permissions`. The reference holds no Adapty SDK
-  identifiers (no `AdaptyPermission`, `onShowRequestPermission`, `handlePermission`) and no minimum
-  Adapty SDK versions: those differ per SDK. Third-party plugin mappings (permission_handler,
-  react-native-permissions, Capacitor plugins, Unity APIs, moko-permissions) live only in the matching
-  guide's `## Request each permission` section (KMP: `## If your app uses moko-permissions`).
-  Since 2026-11-27, each of the seven guides also has `## Code for each permission`: a dispatcher in
-  `## Implement the handler` and one H3 per kind, with the reference's heading text and wire-value id,
-  a pointer `See [System permissions](flow-permissions#<id>)`, and one self-contained code block. A
-  place where the code can't follow the reference's mapping (a plugin that can't report a status) is
-  one bullet that starts with **Differs from System permissions**.
+- **Per-kind permission facts live in the two platform references** (review of 2026-11-28). What each
+  permission kind shows users, its `Info.plist` keys, capabilities, manifest permissions and API
+  levels, and the native result → answer → section → outcome table are written once per platform, in
+  `ios-system-permissions` and `android-system-permissions`; their H3 ids equal the wire values.
+  `flow-permissions` (**Request permissions in a flow**, zone `flow-logic`) keeps the table of
+  permissions you can request and the platform-independent setup. The seven `*-handle-permissions`
+  guides carry the handler code, SDK minimums, the declaration table, the wrapper's plugin table and
+  status mapping, testing, and one pointer sentence in `## Declare the permissions`. The references
+  hold no Adapty SDK identifiers (no `AdaptyPermission`, `onShowRequestPermission`, `handlePermission`)
+  and no minimum Adapty SDK versions: those differ per SDK. Third-party plugin mappings
+  (permission_handler, react-native-permissions, Capacitor plugins, Unity APIs, moko-permissions) live
+  only in the matching guide's `## Request each permission` section (KMP: `## If your app uses
+  moko-permissions`). Each guide has `## Code for each permission`, with one H3 for each of push
+  notifications, camera, and location while using the app: the reference's heading text and wire-value
+  id, a pointer to the reference of the platform, and one self-contained code block.
 
 ## Articles
 <!-- mill:auto:roster -->
@@ -538,12 +536,12 @@ and are deliberately not repeated here.
 | "get the email the user typed in the flow", "read quiz answers in the app", "save onboarding answers as custom attributes" | `flow-input`. Values ride the analytics callback as `flow_user_input`; text fields report on focus loss, selectables per tap, pickers on close. A default or pre-selected value never fires an event — the shared `FlowInputTiming` snippet is where that lives. |
 | "the input event never arrives", "no flow_user_input on my device" | `flow-input`, the `## Before you start` snippet: the flow must have been published after 2026-09-07; the SDK floor is only "first v4". The Adapty preview app never shows these events — its `AdaptyUIFlowView` call registers no analytics callback (preview app code, closed-source) — so the test has to run in the developer's own build. |
 | "app crashes when the flow asks for X", "Info.plist key for X", "which capability does Health need" | `flow-permissions#<kind>`. iOS terminates the app for most kinds when the purpose string is missing; Siri needs the Siri capability for authorization (Apple), and one Simulator run crashed on an `INPreferences` call without it. The guide's handler must answer the status "unsupported" for kinds the app doesn't declare. |
-| "location always never asked", "background location", "Allow all the time missing" | `flow-permissions#location_always`. Two steps on both OSes: iOS gives provisional Always and asks later; Android 11+ sends the user to a settings page, after foreground location. |
-| "flow stuck on the location screen", "permission screen never moves on" | `flow-permissions#location_when_use` first: `requestWhenInUseAuthorization()` never calls back when the status is decided or the key is missing. Then the guide's no-handler warning for the SDK. |
-| "ATT from the onboarding", "tracking dialog doesn't show at launch" | `flow-permissions#tracking`. The alert needs an active app; **On Screen Appear** on the first screen can fire too early. Sending the status to Adapty is `ios-deal-with-att`. |
-| "no notification dialog on Android 12" | `flow-permissions#push`. No runtime permission below Android 13; the app answers from `areNotificationsEnabled()`. |
-| "photos limited access", "selected photos reported as granted on Android 14" | `flow-permissions#photos`. Declare `READ_MEDIA_VISUAL_USER_SELECTED`, or Android reports a selection as a full grant. |
-| "which permissions work on Android", "unsupported on Android" | `flow-permissions#permissions-by-platform`: a dash in the Android column means answer the status "unsupported". |
+| "location always never asked", "background location", "Allow all the time missing" | `ios-system-permissions#location_always` and `android-system-permissions#location_always`. Two steps on both OSes: iOS gives provisional Always and asks later; Android 11+ sends the user to a settings page, after foreground location. |
+| "flow stuck on the location screen", "permission screen never moves on" | `ios-system-permissions#location_when_use` first: `requestWhenInUseAuthorization()` never calls back when the status is decided or the key is missing. Then the guide's no-handler warning for the SDK. |
+| "ATT from the onboarding", "tracking dialog doesn't show at launch" | `ios-system-permissions#tracking`. The alert needs an active app; **On Screen Appear** on the first screen can fire too early. Sending the status to Adapty is `ios-deal-with-att`. |
+| "no notification dialog on Android 12" | `android-system-permissions#push`. No runtime permission below Android 13; the app answers from `areNotificationsEnabled()`. |
+| "photos limited access", "selected photos reported as granted on Android 14" | `android-system-permissions#photos`. Declare `READ_MEDIA_VISUAL_USER_SELECTED`, or Android reports a selection as a full grant. |
+| "which permissions work on Android", "unsupported on Android" | `android-system-permissions#permissions-that-android-doesnt-have`: for these kinds, the app answers `unsupported` with no dialog. |
 | "permission_handler returns granted on Android for reminders" | `flutter-handle-permissions#request-each-permission`. permission_handler answers iOS-only kinds without a dialog on Android. |
 | "date picker value is 6.45E11", "picker gives a Double on Android" | `flow-input`, the Android / Flutter / KMP code comments. Not a doc bug: the Android listener receives JSON numbers as `Double` before SDK 4.3.0, and whole numbers as `Long` from 4.3.0. The Android article states both. |
 
@@ -852,7 +850,8 @@ iOS 27.2). Corrections to earlier notes are made in place above.
   `granted`/`limited`/`denied`; HomeKit's `.restricted` flag isn't a device policy; Focus status needs
   notification authorization; local network is keyed on target SDK and device version (API 37).
 - **Verified on devices (2026-11-27):** **Allow While Using App** in the first Always alert reports
-  `.authorizedAlways` and **Allow Once** `.authorizedWhenInUse` (both answered `provisional`);
+  `.authorizedAlways` and **Allow Once** `.authorizedWhenInUse` (the first answered `provisional`; the review of 2026-11-28 answers the second
+  `denied`, `ios-system-permissions#location_always`);
   `music` and `media_library` share one authorization status; a new `HMHomeManager` has a decided status
   synchronously, a HomeKit refusal calls no delegate, and the iOS guide polls every 0.25 s; iOS 18
   limited contacts takes four steps and can exceed 60 s; a local network refusal is never reported
@@ -869,8 +868,8 @@ iOS 27.2). Corrections to earlier notes are made in place above.
   Android's first refusal; `@capacitor/camera` reports Android `photos` granted with no permission;
   moko-permissions throws on iOS `restricted` and its `MOTION` doesn't wait. Flutter needs
   permission_handler `^13.0.2` with permission_handler_apple 9.6.4+.
-- **Guide conventions:** a 21-kind dispatcher in every guide; one `See [System permissions](…#<id>)`
-  pointer and one **Differs from System permissions** bullet per deviation under each H3; the KMP
+- **Guide conventions:** handler code for push, camera and location while using the app in every guide; one `See [System permissions](…#<id>)`
+  pointer under each H3, to the reference of the platform; the KMP
   moko section is `## If your app uses moko-permissions`; the Unity Android code uses its own Java
   `.androidlib` plugin with AndroidX ActivityResult (it replaced the `PermissionCallbacks` sample).
 - **Softened or removed as unsourced:** a crash on an `INPreferences` status read without the Siri

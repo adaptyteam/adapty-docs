@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 // The context mill ships in a public repo, so it must carry no support
 // tickets, task-tracker keys, chat links, or pointers into closed-source repos. The rule lives in
@@ -24,12 +25,12 @@ const PATTERNS = [
   { kind: 'closed-source repo', re: /adapty-dashboard-(api|interface)|dashboard-(backend|interface)|noty-wave|unified-builder|adapty-agents|asa-analytics|figma-flow|adapty-swift-app|UniversalDevtool|revenue-cat-migrator/gi },
 ];
 
-function* files(dir) {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) yield* files(path);
-    else yield path;
-  }
+// The files git would publish: tracked files and new ones that aren't ignored. Gitignored files,
+// such as sources.local.md and the generated docs-map.jsonl, stay local, so they may name private repos.
+function files(dir) {
+  return execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', dir], { cwd: ROOT, encoding: 'utf8' })
+    .split('\0')
+    .filter((path) => path && existsSync(join(ROOT, path)));
 }
 
 export function findLeaks(text) {
@@ -63,9 +64,9 @@ test('findLeaks ignores standards and SDK versions', () => {
 test('the context mill carries no tickets, tracker keys, chat links, or closed-source pointers', () => {
   const leaks = [];
   for (const dir of DIRS) {
-    for (const path of files(join(ROOT, dir))) {
-      for (const leak of findLeaks(readFileSync(path, 'utf8'))) {
-        leaks.push(`${relative(ROOT, path)}: ${leak.kind} ${leak.match}`);
+    for (const path of files(dir)) {
+      for (const leak of findLeaks(readFileSync(join(ROOT, path), 'utf8'))) {
+        leaks.push(`${path}: ${leak.kind} ${leak.match}`);
       }
     }
   }
