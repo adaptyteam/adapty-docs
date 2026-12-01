@@ -1,0 +1,129 @@
+---
+title: "Agent skill for the store connection"
+description: "Install the store-connection skill so your AI tool connects an Adapty app to the App Store and Google Play: the store keys, the notification URL, the Pub/Sub topic for Play Console, and a test notification."
+metadataTitle: "Store Connection Agent Skill | Adapty Docs"
+---
+
+Adapty validates purchases and learns about renewals, refunds, and cancellations only when your app is connected to each store it sells in. The store keys must be in Adapty, and the store must send its server notifications to Adapty. The store-connection skill takes you through this from your AI tool, in order, from the connection status to a received test notification. You make the keys in App Store Connect, Google Cloud, and Play Console. The agent writes each key file to Adapty by its path and tells you what to set in each console. The skill works through the [`adapty stores` CLI commands](developer-cli-stores) or the [Adapty MCP server](adapty-mcp).
+
+:::note
+The agent never opens, prints, or copies a key file, and never asks you to paste a key into the chat. It passes only the path of the file to Adapty.
+:::
+
+## What you can ask
+
+Ask the way you'd brief a colleague. You don't need to name the skill:
+
+```
+Connect my app to the App Store.
+
+Connect Google Play to Adapty.
+
+Here is my .p8 file. Upload my In-App Purchase key.
+
+What topic do I paste in Play Console?
+
+Send a test notification.
+
+Is my store connected?
+
+Adapty gets no renewals.
+
+Replace my In-App Purchase key.
+```
+
+<AgentChat title="store-connection" caption="Example conversation with a sample app. Your app and settings will differ.">
+<ChatTurn role="user">Connect my app to the App Store. The In-App Purchase key is in ~/keys/SubscriptionKey_ABC123DEFG.p8.</ChatTurn>
+<ChatTurn role="tool" summary="Read the store connection">
+
+- `adapty stores status`
+
+</ChatTurn>
+<ChatTurn role="agent">
+
+The App Store has the bundle ID, but no In-App Purchase key yet. That key comes next. I also need the key ID and the issuer ID: the key ID is in the key's row in App Store Connect, and the issuer ID is above the key list.
+
+</ChatTurn>
+<ChatTurn role="confirm" summary="Write the In-App Purchase key">
+
+Write the In-App Purchase key to Adapty for your app.
+
+- File: SubscriptionKey_ABC123DEFG.p8 (I pass the path; I don't open it)
+- Key ID ABC123DEFG, issuer ID 57246542-…
+- From now on, Adapty validates the app's App Store purchases with this key.
+
+Write it?
+
+1. Yes
+2. No
+
+</ChatTurn>
+</AgentChat>
+
+## Before you start
+
+- **Access to the store consoles**: You make each key yourself. In App Store Connect, only an Admin or the Account Holder of the Apple developer account can make the keys. In Google Cloud, you need a role that creates service accounts and keys and grants roles, such as Owner. In Play Console, you need admin access to invite the service account.
+- **An AI tool connected to your Adapty account**: The skill works through the [Adapty MCP server](adapty-mcp) or the [Adapty CLI](developer-cli). With both, it uses the CLI, because the CLI writes each key from its file path in one command. Over MCP, each key goes through a single-use upload link and a `curl` command. If neither is set up, the skill asks which one to use and sets it up.
+
+## Install the skill
+
+The store-connection skill is part of the [Adapty plugin](manage-adapty-with-ai).
+
+<AdaptySkillsInstall />
+
+## How the skill connects the App Store
+
+1. **Reads the connection status**: The skill tells you what is set for each store, and the next missing step.
+2. **Sets the bundle ID and the Apple App ID**: You copy them from **General** > **App Information** of your app in App Store Connect.
+3. **Writes the In-App Purchase key**: The skill gives you the steps to generate the key in App Store Connect, under **Users and Access** > **Integrations** > **In-App Purchase**. You give the path of the `.p8` file, the key ID, and the issuer ID. Adapty verifies the key with Apple before it saves the key.
+4. **Gives you the notification URL**: In App Store Connect, you set the URL as the **Production Server URL** and the **Sandbox Server URL** of [App Store Server Notifications](enable-app-store-server-notifications), with **Version 2** notifications. No command writes to App Store Connect, so only you can set this.
+5. **Sends a test notification**: The skill reads the result until Adapty receives the test notification. When the test isn't received, the skill tells you the cause, for example a Production Server URL that isn't the Adapty URL.
+6. **Adds the other keys when you need them**: The [App Store Connect API key](app-store-connect-api-key) lets Adapty push products to App Store Connect, read prices, and show the plans in Retention Messaging. It's a different key from the In-App Purchase key. The [shared secret](app-store-connection-configuration#enter-the-app-specific-shared-secret) lets Adapty validate older App Store receipts: save it alone in a text file and give the agent the path. The promotional offers key signs promotional offers.
+
+The test notification proves the Production Server URL only. To verify the Sandbox Server URL, see it in App Store Connect, or make a sandbox purchase and see it reach Adapty.
+
+## How the skill connects Google Play
+
+1. **Sets the package name**: This is the `applicationId` in your app's Gradle file, or the name under the app in Play Console.
+2. **Gives you the Google Cloud steps**: Turn on the **Google Play Android Developer API**, the **Google Play Developer Reporting API**, and the **Cloud Pub/Sub API**. Create a service account with the **Pub/Sub Admin** role, and create its JSON key. Adapty uses this role to create the topic for Play Console and its push subscription in your project.
+3. **Gives you the Play Console steps**: Invite the service account by its email, and give it the [permissions Adapty needs](grant-permissions-to-service-account) for the app. Google can take up to a day to apply new permissions, so a key that Google refuses right after the invite can work later.
+4. **Writes the key**: You give the path of the JSON key file. Adapty verifies the key with Google, creates a topic and its push subscription in the project of the key, and saves the key.
+5. **Gives you the topic**: In Play Console, paste the topic into **Real-time developer notifications** > **Topic name** under **Monetize with Play** > **Monetization setup**, and turn on the notifications. When you already use a topic of your own, the skill subscribes Adapty to it, and you keep it in Play Console.
+6. **Sends a test notification**: The skill reads the result until Adapty receives the test message.
+
+Adapty sends the Google Play test message, not Google Play. So a received test proves that messages from the topic reach Adapty, but not the topic setting in Play Console. To test that setting, the skill asks you to click **Send test notification** under **Real-time developer notifications** in Play Console.
+
+## What the skill asks before each change
+
+Only your answer to the skill's question counts. If you say no, the skill changes nothing. Reads, key verifications, and test notifications need no approval.
+
+| Change | What the skill tells you |
+|---|---|
+| Write a key | The store, the setting, the file name (never its content), the key ID and the issuer ID, and what the key changes. For example: from now on, Adapty validates the app's App Store purchases with this key. |
+| Replace a stored key | That the setting is already set, with the ID of the stored key, and that the stored key can't be restored. A wrong new key stops purchase validation for every user of the app. The replacement takes its own approval. |
+| Set a bundle ID, the Apple App ID, or a topic of your own | The current value and the new value |
+
+In a scheduled run or a script, with no one to answer, the skill only reads. For a change, it reports what the change does and the command for you to run.
+
+## When the store connection doesn't work
+
+- **A bundle ID is missing**: Adapty can't verify the In-App Purchase key or the Google key without the bundle ID of that store. The skill sets the bundle ID first.
+- **Apple or Google refuses the key**: The key ID or the issuer ID is wrong, the key is revoked, or the key belongs to another account. Compare the IDs with the console. A new key is a new file.
+- **The file or an ID has the wrong format**: The error names the field.
+- **The service account can't create the topic**: Adapty doesn't save the key. Give the service account the **Pub/Sub Admin** role, then ask the skill to write the key again.
+- **Apple or Google doesn't answer**: Adapty saves nothing. The skill tries again once, later.
+- **A step needs a role or a policy change**: When a console needs a role you don't have, an organization policy blocks a step (for example, service account key creation), or a console asks for a second factor, the skill stops. It names who can do the step and waits.
+- **Adapty refuses every change**: Your Adapty account can view the app but has no edit rights in its company. Ask a company owner or admin for edit rights.
+
+## With other skills
+
+- **Integrate the Adapty SDK**: The [adapty-integration skill](adapty-sdk-integration-skill) sets up the products in the stores and the SDK code.
+- **Test a purchase**: When both stores are connected, the next step is a sandbox purchase. The purchase-testing skill takes you through it.
+- **Refund Saver and Retention Messaging**: Both need the store connection first. See [Agent skill for Refund Saver](refund-saver-skill) and [Keep subscribers who cancel](retention-messaging-skill).
+
+## Limits
+
+- **No console changes**: The skill never signs in to App Store Connect, Google Cloud, or Play Console for you, and never changes a role, a permission, or an organization policy there. You set the notification URL and the topic in the consoles yourself.
+- **No key content**: The skill never opens a key file, also not to check it.
+
+To run the commands yourself, without the skill, see [Store connection commands](developer-cli-stores).
