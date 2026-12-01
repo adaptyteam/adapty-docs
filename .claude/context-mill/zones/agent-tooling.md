@@ -314,6 +314,12 @@ Corpus-wide synonyms live in `aliases.md` and are not repeated here.
   `store-connection-skill` (the refund-saver-skill shape), written from the skill's feature branch before merge
   (`plugin/skills/store-connection/SKILL.md` and its `references/app-store.md`, `references/google-play.md`); re-check it
   when the skill merges. It is listed in `manage-adapty-with-ai` and in the tutorial sidebar after the SDK integration.
+  Review corrections, same day: the status `topic` is the topic of the Adapty push subscription, with
+  `topic_source` (`push_subscription`, or the fallback `adapty_created` that can be stale after `play-store topic`); the
+  App Store URL goes to both the Production and the Sandbox Server URL, Version 2, and the test proves Production only;
+  the Adapty Play test message is no proof of the Play Console setting, only its test button is. Ripple:
+  `retention-messaging-skill` and `refund-saver-skill` now point to `store-connection-skill`, with the dashboard as the
+  other way; the two store connection pages carry a `:::tip` as `refund-saver` does.
 - **2026-11-26, balance correction in `developer-cli-virtual-currencies`, `virtual-currencies-skill`, `adapty-mcp` and
   `manage-adapty-with-ai` (autolog):** written from the accepted feature spec and backend code before the CLI release,
   so verify the flag names against the merged `src/cli/commands/virtual-currencies/profiles/transactions/create.ts` in
