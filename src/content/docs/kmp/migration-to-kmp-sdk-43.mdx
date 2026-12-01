@@ -4,7 +4,14 @@ description: "Migrate to Adapty Kotlin Multiplatform SDK v4.3 (beta): decide how
 metadataTitle: "Migrating to Adapty Kotlin Multiplatform SDK v4.3 (beta) | Adapty Docs"
 ---
 
-Adapty Kotlin Multiplatform SDK 4.3 is a beta release. It shows Google Play in-app messages by default, releases a flow view on `dismiss`, requires the promoted product from the listener, and keeps the log level set before `activate`. Review each change in this guide to keep your app's behavior the same and your build passing.
+Adapty Kotlin Multiplatform SDK 4.3 is a beta release. It changes four behaviors:
+
+- On Android, Google Play shows its in-app messages, such as declined payment notices, over the screens of your app by default.
+- The `dismiss` method of a flow view frees the memory of the view, so your app can't show the flow from this view again.
+- On iOS, the `Adapty.makePromotedPurchase` method only accepts the product from the promoted purchase listener.
+- The `Adapty.activate` method keeps the log level that your app set before the call.
+
+4.3 also adds three error codes. Review each change in this guide to keep your app's behavior the same and your build passing.
 
 If you're still on 3.x, start with [Migrate to v4.1](migration-to-kmp-sdk-v4) and then follow this guide.
 
@@ -12,17 +19,28 @@ If you're still on 3.x, start with [Migrate to v4.1](migration-to-kmp-sdk-v4) an
 
 | v4.1 | v4.3 |
 |---|---|
-| Google Play messages aren't requested | Google Play messages are shown by default on Android |
-| `dismiss()` keeps the flow view in memory | `dismiss()` releases the view; `dismiss(destroy = false)` keeps it |
+| The SDK doesn't request Google Play messages | Google Play shows its messages over the screens of your Android app by default |
+| The `dismiss()` method of a flow view closes the flow and keeps the view in memory | `dismiss()` closes the flow and frees the memory of the view; `dismiss(destroy = false)` keeps the view in memory, to show the flow again |
 | A `when` expression over `AdaptyErrorCode` without an `else` branch compiles | It stops compiling until it covers the three new codes |
-| `makePromotedPurchase` accepts a product you build yourself | It needs the product from `OnPromotedPurchaseListener` |
-| `activate` resets the log level set with `Adapty.setLogLevel` | It keeps that level, unless the configuration sets one |
+| The `Adapty.makePromotedPurchase` method accepts a product you build yourself | It needs the product from `OnPromotedPurchaseListener` |
+| The `Adapty.activate` method resets the log level set with `Adapty.setLogLevel` | It keeps that level, unless the configuration sets one |
 
 ## Google Play messages are shown by default
 
-Starting from 4.3, the SDK requests Google Play in-app messages, such as declined payment notices, every time the `Activity` of your app starts after `activate`, including when the app returns to the foreground. A message can then appear over a paywall.
+Google Play can show your users messages about their subscriptions, such as a notice that a payment was declined. Google Play shows a message only when an app requests it. In 4.1, the SDK sent no such requests, so your app showed no Google Play messages.
 
-If that's fine for your app, no changes are needed. In auto mode, messages don't appear at cold launch: see [Show messages at launch on Android](kmp-store-messages#show-messages-at-launch-on-android). To keep the 4.1 behavior, use manual handling on Android only, and don't call `showStoreMessages`. To choose when the messages appear instead, activate the SDK with manual handling, and call `Adapty.showStoreMessages` at a moment that suits your app:
+Starting from 4.3, this is the expected behavior on Android:
+
+1. Your app starts an `Activity`, the Android component that displays your app's screens. This also happens when the app returns to the foreground.
+2. If the `Adapty.activate` call has already completed, the SDK requests Google Play messages.
+3. Google Play decides whether the user needs a message, so a request doesn't always show one. A message appears over the current screen, which can be a paywall.
+
+This default mode is called auto mode. In auto mode, messages don't appear at cold launch: see [Show messages at launch on Android](kmp-store-messages#show-messages-at-launch-on-android). If Google Play messages can appear over any screen of your app, no changes are needed. Otherwise, set manual handling of store messages, and do one of the following:
+
+- **Keep the 4.1 behavior**: Set manual handling only in the Android code of your app: pass `AdaptyStoreMessagesHandling.MANUAL` to the `withStoreMessagesHandling` method from `androidMain`, for example in an `actual` declaration. Don't call the `Adapty.showStoreMessages` method on Android.
+- **Choose when the messages appear**: Call `Adapty.showStoreMessages` at a moment that suits your app.
+
+To set manual handling, pass `AdaptyStoreMessagesHandling.MANUAL` when you activate the SDK:
 
 ```kotlin showLineNumbers
 import com.adapty.kmp.Adapty
@@ -37,22 +55,22 @@ val config = AdaptyConfig
 Adapty.activate(configuration = config)
 ```
 
-Manual handling applies to both platforms: on iOS 16 and later, it also holds App Store messages until your app calls `showStoreMessages`. To set manual handling on Android only, pass it from Android-specific code, such as an `actual` declaration in `androidMain`. For the full API, see [Control store messages](kmp-store-messages).
+Manual handling applies to both platforms: on iOS 16 and later, it also holds App Store messages until your app calls `Adapty.showStoreMessages`. For the full API, see [Control store messages](kmp-store-messages).
 
 :::warning
-In manual mode, the stores don't show messages on their own. If your app never calls `showStoreMessages`, users never see a declined payment notice.
+In manual mode, the stores don't show messages on their own. If your app never calls `Adapty.showStoreMessages`, users never see a declined payment notice.
 :::
 
-## `dismiss` releases the flow view
+## `dismiss()` frees the memory of the flow view
 
-In 4.1, `view.dismiss()` and `AdaptyUI.dismissFlowView(view)` kept the native view in memory, with no way to release it. Starting from 4.3, they release the view by default, and the view can't be presented again. The default handlers of `CloseAction` and `flowViewDidReceiveError` release a flow view too, but never an embedded one.
+In 4.1, `view.dismiss()` and `AdaptyUI.dismissFlowView(view)` kept the native view in memory, with no way to free it. Starting from 4.3, these methods free the memory of the view by default, and the view can't be presented again. The default handlers of the `CloseAction` action and the `flowViewDidReceiveError` callback free a flow view too, but never an embedded one.
 
-If your app follows the [single-use pattern](kmp-present-paywalls), no changes are needed. If your app presents a dismissed view again, pass `destroy = false`, and release the view with `view.destroy()` when your app no longer needs it:
+If your app follows the [single-use pattern](kmp-present-paywalls), no changes are needed. If your app presents a dismissed view again, call `view.dismiss(destroy = false)`, and free the view with `view.destroy()` when your app no longer needs it:
 
 ```kotlin showLineNumbers
 view.dismiss(destroy = false) // hide the flow, keep its state
 view.present()                // show the flow on the screen the user left
-view.destroy()                // release the view
+view.destroy()                // free the memory of the view
 ```
 
 See [Keep a closed flow for later](kmp-present-paywalls#keep-a-closed-flow-for-later).
@@ -61,9 +79,9 @@ See [Keep a closed flow for later](kmp-present-paywalls#keep-a-closed-flow-for-l
 
 4.3 adds three error codes: `BILLING_PLAN_UNAVAILABLE` (1060), `OPERATION_IN_PROGRESS` (3201), and `RESOLVER_FAILURE` (3202). A `when` expression over `AdaptyErrorCode` without an `else` branch stops compiling: add the new codes, or an `else` branch. For the full list, see [Handle errors](kmp-handle-errors).
 
-## Pass the promoted product as is
+## Pass the product from the promoted purchase listener
 
-On iOS, `makePromotedPurchase` now needs the App Store purchase intent that the product from `OnPromotedPurchaseListener` carries. A product you build yourself, or a copy of the product, worked in 4.1 and fails in 4.3. Pass the product from the listener:
+On iOS, the product from `OnPromotedPurchaseListener` carries the App Store purchase intent. Starting from 4.3, the `Adapty.makePromotedPurchase` method needs this purchase intent to complete the purchase. A product you build yourself, or a copy of the product, worked in 4.1 and fails in 4.3. Pass the product from the listener:
 
 ```kotlin showLineNumbers
 import com.adapty.kmp.OnPromotedPurchaseListener
@@ -77,17 +95,17 @@ Adapty.setOnPromotedPurchaseListener(OnPromotedPurchaseListener { product ->
 
 See [Promoted in-app purchases](kmp-making-purchases#in-app-purchases-from-the-app-store).
 
-## `activate` keeps the log level
+## `Adapty.activate` keeps the log level
 
-In 4.1, `activate` reset the log level to `AdaptyLogLevel.INFO`, even if your app had called `Adapty.setLogLevel` before it. Starting from 4.3, `activate` keeps the level set with `Adapty.setLogLevel`, unless the configuration sets one with `withLogLevel`. See [Logging](sdk-installation-kotlin-multiplatform#logging).
+In 4.1, the `Adapty.activate` method reset the log level to `AdaptyLogLevel.INFO`, even if your app had called `Adapty.setLogLevel` before it. Starting from 4.3, `Adapty.activate` keeps the level set with `Adapty.setLogLevel`, unless the configuration sets one with the `withLogLevel` method. See [Logging](sdk-installation-kotlin-multiplatform#logging).
 
 ## New in 4.3
 
 These additions are opt-in. Your existing code keeps working without them:
 
 - **[Control store messages](kmp-store-messages)**: Choose when App Store and Google Play messages appear.
-- **[Preload placements](kmp-optimize-paywall-fetching#preload-placements)**: `preloadFlows` and `preloadFlowsForDefaultAudience` warm the flow cache.
+- **[Preload placements](kmp-optimize-paywall-fetching#preload-placements)**: The `Adapty.preloadFlows` and `Adapty.preloadFlowsForDefaultAudience` methods load flows before the user reaches them.
 - **[Keep a closed flow](kmp-present-paywalls#keep-a-closed-flow-for-later)**: `view.dismiss(destroy = false)` keeps a flow to present it again, and `view.destroy()` releases it.
-- **[12-month commitment plans](set-up-12-month-commitment)**: The `product.subscription?.pricingTerms` property describes the plan on iOS, and access levels report `billingPlan` and `commitmentInfo`.
-- **[Observer mode](report-transactions-observer-mode-kmp)**: `reportTransaction` takes an optional `appleJwsTransaction`.
+- **[12-month commitment plans](set-up-12-month-commitment)**: The `product.subscription?.pricingTerms` property describes the plan on iOS, and access levels report the `billingPlan` and `commitmentInfo` properties.
+- **[Observer mode](report-transactions-observer-mode-kmp)**: The `Adapty.reportTransaction` method takes an optional `appleJwsTransaction` parameter.
 - **A/B test variation name**: `AdaptyFlow.variationName` returns the name of the A/B test variation.
