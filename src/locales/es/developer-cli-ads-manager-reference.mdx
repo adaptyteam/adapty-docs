@@ -409,38 +409,41 @@ Cada grupo lista sus instancias con su campaña, grupo de anuncios, tipo de coin
 
 ### adapty asa keywords recommend
 
-Obtén un banco de palabras clave listo para usar para una de tus aplicaciones. Estos son los mismos bancos que utiliza Ads Manager cuando configuras una campaña en el dashboard.
+Obtén sugerencias de palabras clave para una de tus apps en un país concreto. Son las filas que el Keyword Suggester muestra en el dashboard, una por término, ordenadas por relevancia.
 
 ```bash
-adapty asa keywords recommend --adam-id <adam-id> --type generic --country US
+adapty asa keywords recommend --adam-id <adam-id> --country US --type generic
 ```
 
-| Flag | Requerido | Descripción |
+| Flag | Required | Description |
 |---|---|---|
-| `--adam-id` | Sí | ID de tu app en el App Store de Apple (`adam_id`), obtenido desde [`asa apps list`](#adapty-asa-apps-list) |
-| `--type` | Sí | `brand`, `generic` o `competitor` |
-| `--country` | No | Código de país ISO de dos letras. Repite para añadir varios. Por defecto: todos los países del banco |
+| `--adam-id` | Yes | ID de Apple App Store (`adam_id`) de tu app, obtenido con [`asa apps list`](#adapty-asa-apps-list) |
+| `--country` | Yes | Código de país ISO de dos letras. Un país por llamada |
+| `--type` | No | `brand`, `generic` o `competitor`. Por defecto: todas las sugerencias de la app |
+| `--page` | No | Número de página |
+| `--page-size` | No | Filas por página. Por defecto: 100, máximo: 1000 |
 
-El flag `--type` selecciona el pool:
+El flag `--type` filtra las sugerencias:
 
 | Tipo | Palabras clave |
 |---|---|
-| `brand` | Los términos de marca de tu app, sus variantes ortográficas y los términos orgánicos que contienen la marca. La salida también lista los propios términos de marca |
-| `generic` | Términos que no son de marca por los que tu app y sus principales competidores orgánicos posicionan, con todos los términos de marca conocidos eliminados. `relevance_tier: top_organic` marca los términos en los que tu app ya posiciona en el top 10 orgánico |
-| `competitor` | Los términos de marca de cada competidor seleccionado para la app, un pool por competidor. Vacío hasta que selecciones competidores |
+| `brand` | Los términos de marca de tu app (categoría `my_brand`) |
+| `generic` | Términos no relacionados con la marca (categoría `generic`) |
+| `competitor` | Los términos de marca de los competidores de tu app: los seleccionados en el dashboard o elegidos automáticamente. La salida también lista estos competidores con su estado de preparación |
 
-Cada keyword incluye su país, popularidad, puntuación y rango orgánico medio. Las keywords no tienen pujas ni tipos de concordancia. Elige los que consideres oportunos y luego añade las keywords con [`asa keywords add`](#adapty-asa-keywords-add).
+Cada palabra clave incluye su categoría (`my_brand`, `competitor_brand`, `other_brand` o `generic`), puntuación de relevancia de 0 a 100, popularidad, posición orgánica y los competidores a los que pertenece. Las palabras clave que aún no tienen puntuación aparecen con `null` en relevancia y se muestran al final. Las palabras clave que tus campañas ya tienen como objetivo en el país están ocultas, y `summary.hidden_existing` las contabiliza. Las palabras clave no incluyen pujas ni tipos de concordancia. Elige los que consideres oportunos y luego añade las palabras clave con [`asa keywords add`](#adapty-asa-keywords-add).
 
-Comprueba el `status` del pool antes de usar sus keywords:
+El `summary` y el pie de página cuentan todas las sugerencias, no solo la página actual. El `summary` cuenta todas las categorías, incluso cuando se pasa `--type`.
+
+El comando empieza a preparar las sugerencias para la app por sí solo. Lee `preparation.status` antes de usar las palabras clave:
 
 | Estado | Significado |
 |---|---|
-| `ready` | El pool está listo |
-| `building` | El pool se está construyendo. Vuelve a intentarlo en un minuto |
-| `empty` | El pool se ha construido y no contiene keywords |
-| `failed` | La construcción falló. Inténtalo más tarde |
+| `ready` | Las sugerencias están completas |
+| `not_started` o `in_progress` | Las sugerencias están incompletas o aún no han sido puntuadas. Vuelve a ejecutar el comando en 30 o 60 segundos |
+| `failed` | Una parte de la preparación ha fallado. Una llamada posterior lo reintenta, pero no antes de 15 minutos |
 
-La primera llamada de `brand` o `generic` para una app construye el pool durante la solicitud y puede tardar decenas de segundos. El comando tiene un límite de 10 llamadas por minuto por empresa, y solo se ejecuta una construcción de `brand` o `generic` a la vez por empresa. Una segunda construcción durante ese tiempo devuelve `429 cli_analytics_busy` con `Retry-After: 5`.
+El comando tiene un presupuesto de 10 llamadas por minuto por empresa. La preparación que inicia se ejecuta como máximo una vez cada 15 minutos por aplicación.
 
 ### adapty asa keywords add
 
@@ -1031,16 +1034,16 @@ La respuesta lista cada campo modificado con sus `old_values` y `new_values`, m�
 | Estado | Código | Significado |
 |---|---|---|
 | `402` | `ads_manager_subscription_required` | La empresa no tiene una suscripción activa de Ads Manager |
-| `403` | `cli_ad_account_unreadable` | `change-history` no puede leer la organización: el token de Apple Ads está revocado, la organización ya no está vinculada, o Apple denegó el acceso |
-| `404` | — | La entidad no existe, o pertenece a otra empresa |
+| `403` | `cli_ad_account_unreadable` | `change-history` no puede leer la organización: el token de Apple Ads ha sido revocado, la organización ya no está vinculada o Apple denegó el acceso |
+| `404` | — | La entidad no existe o pertenece a otra empresa |
 | `409` | `cli_idempotency_in_progress` | Una escritura con la misma clave de idempotencia sigue en curso |
 | `422` | `cli_idempotency_key_reuse` | La misma clave de idempotencia se usó con un cuerpo de solicitud diferente |
 | `422` | `cli_metric_scope_too_wide` | Se solicitó una métrica de conteo de perfiles sin `--campaign` ni `--ad-group` |
 | `422` | `cli_response_too_large` | Una página de `metrics` superaría las 5000 filas de desglose |
-| `429` | `cli_analytics_busy` | El pool de análisis está ocupado, o sigue ejecutándose otra construcción de pool de palabras clave para la empresa. El tiempo de espera está en la cabecera `Retry-After` |
+| `429` | `cli_analytics_busy` | El grupo de análisis está ocupado. El tiempo de espera está en la cabecera `Retry-After` |
 | `429` | `cli_cooldown_active` | Demasiadas solicitudes rechazadas han puesto el token en período de enfriamiento |
-| `429` | `cli_upstream_rate_limited` | Apple limitó la tasa de una solicitud `change-history`. El tiempo de espera de Apple está en la cabecera `Retry-After` |
-| `504` | `cli_read_timeout` | Una solicitud `change-history` tardó más de 50 segundos. Reduce el período o los filtros |
+| `429` | `cli_upstream_rate_limited` | Apple aplicó un límite de tasa a una solicitud de `change-history`. El tiempo de espera de Apple está en la cabecera `Retry-After` |
+| `504` | `cli_read_timeout` | Una solicitud de `change-history` tardó más de 50 segundos. Reduce el período o los filtros |
 
 Las métricas y la lista de términos de búsqueda comparten un presupuesto de analíticas por empresa: 5 llamadas por minuto, y como máximo 2 en cualquier intervalo de 10 segundos. `change-history` tiene su propio presupuesto: 30 llamadas por minuto, como máximo 5 en cualquier intervalo de 10 segundos, y una solicitud a la vez por empresa. Una solicitud rechazada solo cuenta para el enfriamiento cuando el mismo comando vuelve a ser rechazado antes de que haya transcurrido el `Retry-After` de su rechazo anterior, por lo que una solicitud enviada después de esa espera no cuenta. 20 rechazos de este tipo en 5 minutos inician un enfriamiento progresivo de 5 minutos, luego 30 minutos y después 3 horas. Reintentar durante la pausa no la extiende, pero la solución es corregir la solicitud fallida en lugar de repetirla.
 
