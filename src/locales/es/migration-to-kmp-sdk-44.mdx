@@ -1,0 +1,82 @@
+---
+title: "Migrar el SDK de Kotlin Multiplatform de Adapty a v4.4 (beta)"
+description: "Migra al SDK de Kotlin Multiplatform de Adapty v4.4 (beta): reemplaza ambos archivos de respaldo y gestiona los nuevos errores de flow en iOS y Android."
+metadataTitle: "Migración al SDK de Kotlin Multiplatform de Adapty v4.4 (beta) | Documentación de Adapty"
+---
+
+El SDK de Adapty Kotlin Multiplatform 4.4 es una versión beta. Cambia el formato del archivo de respaldo, requiere iOS 16 para los flows y reporta más errores de flow a tu aplicación. Para actualizar tu app a la versión 4.4, establece la versión del SDK en `4.4.0-beta.1` y reemplaza ambos archivos de respaldo en la misma compilación. Las versiones anteriores del SDK rechazan los nuevos archivos. Luego revisa los demás cambios en esta guía.
+
+Si todavía usas la versión 4.1, comienza con [Migrar a v4.3 (beta)](migration-to-kmp-sdk-43) y luego sigue esta guía.
+
+:::warning
+El formato del archivo de respaldo cambió en la versión 4.4, y el compilador no puede detectar un archivo de respaldo para las versiones 4.1–4.3 del SDK. Sin [nuevos archivos de respaldo](#replace-the-fallback-files), cada placement pierde su paywall de respaldo.
+:::
+
+## Referencia rápida \{#quick-reference\}
+
+| v4.3 | v4.4 |
+|---|---|
+| Archivos de respaldo descargados para 4.1–4.3 | Nuevo formato de archivo de respaldo; descarga ambos archivos de nuevo |
+| Los flows se abren en iOS 15 | Los flows requieren iOS 16 |
+| Una vista de flow integrada en iOS no reporta ningún error cuando su flow no puede cargarse | Reporta el error en `flowViewDidReceiveError` |
+| En Android, el SDK solo registra errores de script de flow | Llegan a `flowViewDidReceiveError` como `AdaptyErrorCode.JS_EXCEPTION` |
+| El SDK reporta los errores de AdaptyUI como `AdaptyErrorCode.UNKNOWN` | Los reporta con sus propios códigos, como `AdaptyErrorCode.PLATFORM_NOT_SUPPORTED` |
+
+## Instalación \{#installation\}
+
+Actualiza la versión y sincroniza el proyecto:
+
+```toml showLineNumbers title="libs.versions.toml"
+[versions]
+adapty-kmp = "4.4.0-beta.1"
+```
+
+4.4 es una versión beta, así que especifica la versión exacta: `4.4.0-beta.1`.
+
+Los requisitos no han cambiado: Xcode 16.2, objetivo de despliegue de iOS **15.0** y `compileSdk` 35 en Android. Los flows son la excepción: consulta [Los flows requieren iOS 16](#flows-require-ios-16). Para la configuración completa, consulta [Instalar el SDK de Adapty](sdk-installation-kotlin-multiplatform).
+
+En Android, el SDK ahora añade el BOM de Adapty al classpath de compilación de tu app. Si tu app tiene dependencias bloqueadas, actualiza el lockfile.
+
+## Reemplazar los archivos de respaldo \{#replace-the-fallback-files\}
+
+Para descargar de nuevo los [archivos de respaldo](kmp-use-fallback-paywalls), en **[Placements](https://app.adapty.io/placements)**, haz clic en **Fallbacks** > **Download iOS Fallback**. En la fila **Adapty SDK v4.4.0 and higher**, haz clic en **Download**. Repite el proceso con **Download Android Fallback**.
+
+Los archivos descargados se llaman `ios_4_4_0_fallback.json` y `android_4_4_0_fallback.json`. Úsalos en lugar de tus archivos de respaldo del SDK 4.1–4.3, tal como se indica en [Usar paywalls de respaldo](kmp-use-fallback-paywalls):
+
+- **iOS**: Añade el archivo a tu proyecto de Xcode.
+- **Android**: Coloca el archivo en la carpeta `assets` del archivo de respaldo de Android para 4.1–4.3.
+
+Dale a cada archivo el nombre que tu app pasa a `Adapty.setFallback`, o actualiza los nombres en esa llamada.
+
+Con un archivo de respaldo para SDK 4.1–4.3, `Adapty.setFallback` devuelve un `AdaptyError`. Para verificar los nuevos archivos, ejecuta la app en iOS y en Android, y asegúrate de que esta llamada no devuelva ningún error.
+
+## Los flows requieren iOS 16 \{#flows-require-ios-16\}
+
+A partir de la versión 4.4, los flows requieren iOS 16 o posterior. Otras funciones del SDK, como las compras y los paywalls personalizados, siguen funcionando en iOS 15.
+
+En iOS 15, `createFlowView` devuelve un `AdaptyError` con el código `AdaptyErrorCode.PLATFORM_NOT_SUPPORTED`. Cuando tu app reciba este error, muestra tu propio contenido en lugar del flow, como un [paywall personalizado](kmp-implement-paywalls-manually).
+
+## Los errores de flow llegan a `flowViewDidReceiveError` \{#flow-errors-reach-flowviewdidreceiveerror\}
+
+A partir de la versión 4.4, el SDK notifica dos errores de flow adicionales a `flowViewDidReceiveError`:
+
+- **Vistas de flow integradas en iOS**: Cuando la vista no puede mostrar su flow, el resultado depende de la versión del SDK y de iOS:
+  - SDK 4.4 o posterior, iOS 15: La vista reporta un error con el código `AdaptyErrorCode.PLATFORM_NOT_SUPPORTED`. El SDK funciona en iOS 15, pero los flows requieren iOS 16.
+  - SDK 4.4 o posterior, iOS 16 o posterior: Cuando el flow no se carga correctamente, la vista reporta el error que devuelve el método `AdaptyUI.createFlowView` para ese flow.
+  - SDK 4.3 o anterior: La vista no reporta ningún error y no muestra nada en lugar del flow.
+- **Errores de script de flow en Android**: El script del flow puede lanzar una excepción mientras gestiona un evento del SDK. Esta excepción llega a `flowViewDidReceiveError` con el código `AdaptyErrorCode.JS_EXCEPTION`, igual que en iOS. Antes de la versión 4.4, el SDK solo la registraba en el log.
+
+Tu manejo de errores del flow ahora también se ejecuta en estos casos. Si no sobreescribes `flowViewDidReceiveError`, la implementación predeterminada cierra el flow ante estos errores. Para mantener el flow abierto ante un error de script, sobreescribe `flowViewDidReceiveError` y no descartes la vista para `AdaptyErrorCode.JS_EXCEPTION`.
+
+## Los errores de AdaptyUI ahora tienen sus propios códigos \{#adaptyui-errors-have-their-own-codes\}
+
+Antes de la versión 4.4, el SDK no tenía códigos para los errores de AdaptyUI, como un flow que no puede abrirse, y los reportaba como `AdaptyErrorCode.UNKNOWN`. A partir de la versión 4.4, estos errores tienen sus propios códigos, desde `PLATFORM_NOT_SUPPORTED` (4001) hasta `PLATFORM_VIEW` (4300). Si tu código compara con `AdaptyErrorCode.UNKNOWN` para gestionar un error de flow, utiliza el nuevo código en su lugar. Una expresión `when` sobre `AdaptyErrorCode` sin rama `else` dejará de compilar: añade los nuevos códigos o una rama `else`.
+
+Para la lista completa, consulta [Gestionar errores](kmp-handle-errors).
+
+## Novedades en 4.4 \{#new-in-44\}
+
+Estas incorporaciones son opcionales. Tu código existente seguirá funcionando sin ellas:
+
+- **[Elementos personalizados](kmp-flow-custom-elements)**: Muestra tus propias vistas nativas dentro de un flow.
+- **[Enviar mensajes a un flow](kmp-present-paywalls#send-messages-to-a-flow)**: `view.sendAppMessage` pasa datos desde tu app al script del flow.

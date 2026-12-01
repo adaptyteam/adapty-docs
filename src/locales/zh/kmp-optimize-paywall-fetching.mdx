@@ -14,11 +14,93 @@ metadataTitle: "优化流程与付费墙获取 | Kotlin Multiplatform SDK | Adap
 
 | 应做 | 不应做 | 原因 |
 |---|---|---|
-| 仅获取即将展示的版位。                                                                                                                | 在启动时并发预获取所有版位。        | 批量预获取会阻塞主线程，并在请求爆发期间产生黑屏。                                                                  |
-| 在归因有机会解析后再获取 `getFlow`——例如，在 `activate` 后 1–2 秒，或在 `setOnProfileUpdatedListener` 触发后。 | 在应用启动时调用 `getFlow`。                       | 归因数据尚未到达。流程将按默认目标受众解析，悄无声息地绕过市场细分和 ASA 个性化设置。 |
-| 保留默认的 5 秒 `loadTimeout`（或设置其他值），并为每个版位配置[备用付费墙](fallback-paywalls)。 | 给 `getFlow` 传入一个永远不会触发的超大 `loadTimeout`。 | 如果超时永远不触发，网络较差的用户将看到空白屏幕直到网络恢复——或者直接关闭应用。 |
+| 获取即将展示的版位，或通过 [`preloadFlows`](#preload-placements)（SDK 4.3.0-beta.1+）预热缓存。 | 在启动时自行并发调用多个 `getFlow`。 | 手动实现的预取会阻塞主线程并产生黑屏。`preloadFlows` 专为此场景设计，只需一次调用即可将批量请求发送至原生 SDK。 |
+| 在归因有机会完成解析后再调用 `getFlow`，例如在 `activate` 后等待 1-2 秒，或等待 `setOnProfileUpdatedListener` 触发后再调用。 | 在应用启动时调用 `getFlow`。 | 此时归因数据尚未到达，流程会按默认目标受众进行解析，悄然绕过市场细分和 ASA 个性化设置。 |
+| 保持默认的 5 秒 `loadTimeout`，或设置其他合理值，并为每个版位配置[备用付费墙](fallback-paywalls)。 | 给 `getFlow` 传入一个极大的 `loadTimeout`，使其实际上永远不会触发。 | 若超时永远不触发，网络较差的用户将看到空白屏幕，直到网络恢复——或者直接关闭应用。 |
 
 请参阅[获取自定义付费墙和产品](fetch-paywalls-and-products-kmp)以了解 `fetchPolicy` 和 `loadTimeout` 参数说明，以及[版位](placements)以选择合适的版位。
+
+## 预加载版位 \{#preload-placements\}
+
+:::info
+`preloadFlows` 和 `preloadFlowsForDefaultAudience` 从 SDK 4.3.0-beta.1 版本开始支持。
+:::
+
+`preloadFlows` 会提前缓存流程 JSON 数据。之后按正常方式使用即可：通过 `getFlow` 获取流程，通过 `createFlowView` 创建对应的视图。
+
+`fetchPolicy` 决定后续 `getFlow` 优先从哪一层读取数据，而不是决定是否能访问缓存：
+
+- `AdaptyPaywallFetchPolicy.ReturnCacheDataElseLoad` 优先读取预加载的缓存副本，仅当缓存中没有数据时才请求网络。`AdaptyPaywallFetchPolicy.ReturnCacheDataIfNotExpiredElseLoad(maxAgeMillis)` 行为相同，但仅在缓存副本的存储时间不超过 `maxAgeMillis` 时才使用缓存。
+- 默认策略 `AdaptyPaywallFetchPolicy.Default` 优先请求网络，仅在请求失败或超时时才回退到预加载的缓存副本。
+
+预加载在两种情况下都有收益，但方式不同：缓存优先策略会直接省去网络请求，而默认策略则保留请求，并将预加载的副本作为备用。在[测试设备](test-devices)上，无论采用哪种策略，`getFlow` 都会跳过缓存，仅当网络请求失败时才使用预加载的副本。
+
+当你知道本次会话需要用到哪些版位，但暂时不想展示它们时，可以使用预加载——例如，为用户尚未点击的按钮后面的流程提前加载。
+
+:::warning
+预加载在运行时就会确定目标受众。如果你在归因数据到达之前进行预加载，然后以缓存优先的 `fetchPolicy` 调用 `getFlow`，用户将看到在没有归因信息的情况下选出的实验变体，从而绕过市场细分和 ASA 个性化设置。请在归因数据有机会完成解析之后再执行预加载——例如在 `setOnProfileUpdatedListener` 触发之后——或者保持默认的 `fetchPolicy`。
+:::
+
+```kotlin showLineNumbers
+
+Adapty.preloadFlows(
+    placementIds = listOf("onboarding", "main_paywall"),
+    loadTimeout = 5.seconds
+).onError { error ->
+    // at least one placement failed to preload
+}
+
+// Later, when the user reaches the paywall:
+Adapty.getFlow(
+    placementId = "main_paywall",
+    fetchPolicy = AdaptyPaywallFetchPolicy.ReturnCacheDataElseLoad
+).onSuccess { flow ->
+    // use the flow
+}.onError { error ->
+    // handle the error
+}
+```
+
+**参数说明：**
+
+- `placementIds`（必填）：需要预加载的版位。
+- `loadTimeout`（可选）：预加载的总时间限制。默认为 5 秒，低于 1 秒的值将被提升为 1 秒。未能在规定时间内加载完成的版位将按默认目标受众获取。
+
+**注意事项：**
+
+- 只有在所有版位都尝试完毕后，调用才会失败，并返回一个涵盖所有失败版位的 `AdaptyError`。某个版位失败不会影响其他版位，已加载的版位仍会保留在缓存中。
+- 预加载始终走网络请求：它没有自己的 `fetchPolicy`。
+- 预加载仅用于预热缓存，不返回任何内容——你仍需调用 `getFlow` 来展示内容。
+
+### 预加载涵盖的内容 \{#what-a-preload-covers\}
+
+流程到达屏幕需要经过多个层次。预加载涵盖第一个层次，与 `getFlow` 的作用完全相同：
+
+| 层级 | 由谁获取 | 是否通过预加载预热 |
+|---|---|---|
+| Flow JSON — 所选实验变体、其产品 ID 及远程配置 | `getFlow` | 是 |
+| UI 布局 — 屏幕的结构、样式和文字 | `createFlowView` | 否 |
+| 图片，包括代替视频元素显示的静态帧 | `createFlowView`（在后台） | 否 |
+| 产品 | `createFlowView` 或 `getPaywallProducts` | 否 |
+| 视频文件 | 系统播放器，在屏幕渲染时加载 | SDK 不缓存 |
+
+`createFlowView` 按以下顺序在三个位置查找布局：
+
+1. 原生 SDK 的磁盘缓存，在应用重启后仍会保留。
+2. 适用于 SDK 4.4 或更高版本的[备用付费墙](kmp-use-fallback-paywalls)文件（前提是在最后一次发布流程之后下载过该文件）。
+3. 通过网络请求 Adapty。即使已预加载，这也需要一次完整的网络往返。每当应用首次展示某个已发布版本的流程时，原生 SDK 都会发起此请求，然后将布局保存到磁盘缓存。
+
+当 `createFlowView` 的 `loadTimeout` 触发时，原生 SDK 不会回退到其他来源，而是再次向 Adapty API 请求布局。`loadTimeout` 不会限制第二次请求。
+
+### 跳过目标受众分组 \{#skip-audience-segmentation\}
+
+如需在完全跳过目标受众分组的情况下预热缓存，请使用默认受众实验变体。该方式无需超时设置：
+
+```kotlin showLineNumbers
+Adapty.preloadFlowsForDefaultAudience(placementIds = listOf("main_paywall"))
+```
+
+后续调用 `getFlowForDefaultAudience` 读取副本的方式与 `getFlow` 读取 `preloadFlows` 副本的方式相同。
 
 ## 从应用包中加载首屏媒体 \{#show-first-screen-media-from-the-app-bundle\}
 
