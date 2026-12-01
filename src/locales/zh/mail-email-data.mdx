@@ -1,0 +1,84 @@
+---
+title: "电子邮件中的购买与事件数据"
+description: "在 Adapty Mail 电子邮件中展示购买详情和自定义事件数据，并在每次付款后发送购买收据。"
+metadataTitle: "购买与事件数据 | Adapty Mail | Adapty 文档"
+---
+
+使用购买和事件数据，向用户展示他们在应用中购买的内容或所做的操作。例如，收据可以确认付款的产品、金额和日期；用户引导邮件可以提及用户在应用中选择的目标，例如"睡得更好"。
+
+数据来源于用户自身的购买行为或自定义事件——正是这些行为或事件使其符合该邮件[目的](mail-purposes)的触发条件。自定义事件是由您的服务器从应用中上报的事件，例如完成用户引导。若要在邮件中展示这些数据，请添加占位符。这些占位符与[目标 URL 的占位符](mail-destinations#placeholders)是相互独立的两套体系。
+
+要发送收据，请[创建一个以购买为触发事件的事务性目的](#email-a-receipt-after-each-purchase)。要发送用户引导邮件，请创建一个以自定义事件为触发事件的[营销目的](mail-purposes#marketing-vs-transactional-purposes)。
+
+## 购买和事件数据的来源 \{#where-purchase-and-event-data-comes-from\}
+
+购买的产品、金额、税费和付款方式均来自其付款详情。购买的来源决定了该购买是否附带付款详情：
+
+- **您的服务器**：可以在发送至 Adapty Mail API 的购买记录中添加[付款详情](mail-send-data-via-api#add-payment-details-for-receipts)。
+- **其他来源（如 Adapty SDK）**：发送至 Adapty Mail 的购买记录不含付款详情。请勿在邮件中展示这些购买的产品和金额：一旦展示，[该邮件将不会发出](#emails-held-back-for-missing-data)。
+
+您的服务器通过 [API](mail-send-data-via-api#report-events-from-your-app) 向 Adapty Mail 上报自定义事件。每个事件的 `payload` 中都可以携带数据字段。若要在生成的邮件中展示这些字段，请在以该事件为入口事件的[目的配置](mail-purposes#event-triggers-from-your-app)中对这些字段进行描述。
+
+## 每次购买后发送收据邮件 \{#email-a-receipt-after-each-purchase\}
+
+收据需要[包含支付详情的购买记录](#where-purchase-and-event-data-comes-from)。作为事务性邮件，收据会与营销邮件一起发出，并且[仍然能送达已退订的用户](mail-suppression#what-still-reaches-a-suppressed-profile)。
+
+1. 在 **Purposes** 页面，打开 **Transactional** 标签页。
+2. 以 **Subscription started**、**Subscription renewed** 和 **One-time purchase** 作为触发事件，[创建一个 purpose](mail-purposes#create-a-purpose)。为了对每次购买都发送收据，保持 purpose 的默认设置：**Exit rule** 原因留空，**Re-entry rule** 选择 **On every entry event**。
+3. 在 **Campaigns** 页面，打开 **Transactional** 标签页。
+4. 为该 purpose [创建一个 campaign](mail-create-campaign)。在 **Email Destination** 下拉菜单中，选择一个能让买家管理其购买记录的[目标地址](mail-destinations)，例如账户页面。
+5. 点击 **Generate emails**。Adapty Mail 可能会在每封邮件的按钮上方添加一个购买详情表格。对于没有此表格的邮件，请在其 HTML 中添加[购买占位符](#purchase-placeholders)。
+6. 若要查看包含示例购买信息的收据，点击 [**Send test email**](mail-testing#test-the-email-and-checkout-on-their-own)。
+7. 要保存 campaign，点击 **Create**。
+8. [创建一个流程](mail-create-flow#create-a-flow)，将该 campaign 发送给 **All Users** 市场细分。
+9. 若要查看真实数据，请以[测试用户](mail-testing#test-the-live-chain)身份填写支付信息并完成购买，然后在收件箱中查看收据。
+
+<ZoomImage id="mail-receipt-email.webp" width="700px" alt="活动编辑器中的收据邮件：包含交易占位符的 HTML 及示例购买的预览" />
+
+首次购买还会使买家满足 **App activation** 和 **Cancellation page** 用途的触发条件，除非你修改了[这些用途的规则](mail-purposes#default-rules-of-the-standard-purposes)。如果这些用途配置了流程，相关邮件将与收据一同发出。
+
+## 购买和事件数据的占位符 \{#placeholders-for-purchase-and-event-data\}
+
+要查找购买和事件数据的占位符，请展开活动页面上的 **Placeholders** 卡片。该卡片在 **Purchase** 和 **Custom event** 分组中列出了所有占位符。在活动处于[草稿](mail-create-campaign#3-save-as-a-draft)状态时，将占位符添加到邮件的 HTML 内容或主题行中。在[测试邮件](mail-testing#test-the-email-and-checkout-on-their-own)中，占位符会显示示例购买数据，每个自定义事件字段则以其名称加括号的形式呈现。
+
+### 购买占位符 \{#purchase-placeholders\}
+
+购买占位符会在序列中的每封邮件里展示触发用户进入该目的的购买记录。为确保每封邮件都有对应的购买记录可展示，请仅将购买事件设为目的的入口事件。购买事件包括 **Subscription started**、**Subscription renewed** 和 **One-time purchase**。
+
+当某次购买缺少必填占位符的值时，Adapty Mail 会[暂停该封邮件的发送](#emails-held-back-for-missing-data)。
+
+| 占位符 | 显示内容 | 必填 | 需要支付详情 |
+| --- | --- | --- | --- |
+| `{{ transaction.product }}` | 已购买的产品 | 是 | 是 |
+| `{{ transaction.amount }}` | 含税收费金额，例如 9.99 USD | 是 | 是 |
+| `{{ transaction.tax }}` | 金额中包含的税费 | 否 | 是 |
+| `{{ transaction.payment_method }}` | 支付方式，例如 Visa •••• 4242 | 否 | 是 |
+| `{{ transaction.date }}` | 购买日期 | 是 | 否 |
+| `{{ transaction.number }}` | 交易编号 | 是 | 否 |
+| `{{ transaction.next_charge_date }}` | 下次扣款日期 | 否 | 否 |
+
+日期以 YYYY-MM-DD 格式显示，时区为收件人所在时区。
+
+<ZoomImage id="mail-email-data-placeholders.webp" width="500px" alt="活动编辑器中的占位符列表，包含购买和自定义事件分组，以及购买占位符的提示说明" />
+
+### 自定义事件占位符 \{#custom-event-placeholders\}
+
+要显示自定义事件的某个字段，请添加 `{{ custom_event.<field> }}`，并将 `<field>` 替换为该字段的名称。**Placeholders** 卡片中的 **Custom event** 分组列出了您[在目的中描述的](mail-purposes#event-triggers-from-your-app)所有字段。为确保每封邮件都有对应的事件可显示，请仅将自定义事件设置为目的的入口事件。
+
+<ZoomImage id="mail-email-data-custom-event.webp" width="700px" alt="在主题和正文中包含 custom_event.goal 占位符的电子邮件，以及在括号中显示字段名称的预览" />
+
+当事件缺少电子邮件中包含的字段时，Adapty Mail 会[暂停发送该邮件](#emails-held-back-for-missing-data)。在用途中标记为**可能缺失**的字段，只有当事件包含该字段时才会出现在生成的电子邮件中。在您编写的 HTML 中，需要[自行隐藏此类字段](#hide-a-placeholder-that-has-no-value)。
+
+### 隐藏无值的占位符 \{#hide-a-placeholder-that-has-no-value\}
+
+要隐藏没有值的占位符，可以将占位符及其标签包裹在 `{% if %}` 块中。例如，`{% if transaction.tax %}Tax: {{ transaction.tax }}{% endif %}` 仅在购买包含税费金额时才显示税费行。对于自定义事件字段，块以 `{% if custom_event.<field> %}` 开头。
+
+对每个非必填的购买占位符都使用该块，这样只有在有值时才会显示其标签。当块内的必填占位符没有值时，邮件将在不包含该块的情况下发送。
+
+## 因缺少数据而被暂缓的邮件 \{#emails-held-back-for-missing-data\}
+
+当触发事件缺少必填占位符的值时，Adapty Mail 会暂缓发送包含该占位符的邮件。如果该值在触发事件发生后约 11 分钟内到达 Adapty Mail，邮件将正常发出。否则，该用户画像的序列将停止。
+
+在用户画像的[旅程](mail-profiles#email-events)中，邮件被暂缓期间会显示 **Missing data** 标签。一旦序列停止，邮件状态将变为 **Cancelled**，原因显示为 **No data for the email**。
+
+<ZoomImage id="mail-journey-missing-data.webp" width="700px" alt="一个旅程，包含两次因数据缺失而重试收据邮件的尝试，最终以“邮件无数据”为结果取消" />

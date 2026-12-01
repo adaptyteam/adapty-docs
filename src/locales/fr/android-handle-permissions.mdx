@@ -1,100 +1,289 @@
 ---
 title: "Gérer les demandes d'autorisation dans les flows - Android"
-description: "Demandez aux utilisateurs l'autorisation de notifications push depuis un flow dans votre application Android avec onShowRequestPermission, et renvoyez leur réponse au flow."
-metadataTitle: "Gérer les autorisations des flows - Android | Documentation Adapty"
+description: "Demandez aux utilisateurs des autorisations système, telles que les notifications push ou l'accès à la caméra, depuis un flow dans votre application Android avec la méthode onShowRequestPermission, et transmettez les résultats au flow."
+metadataTitle: "Gérer les autorisations de flow - Android | Documentation Adapty"
 ---
 
-Un [flow](adapty-flow-builder) peut demander aux utilisateurs l'autorisation d'envoyer des notifications push via l'action **Request permission**, par exemple sur un écran d'onboarding qui explique à quoi servent les notifications. Le SDK Adapty n'affiche pas lui-même la boîte de dialogue système. Il transmet la demande à la méthode `onShowRequestPermission` de votre écouteur d'événements de flow. Votre application affiche la boîte de dialogue et renvoie la réponse de l'utilisateur, puis le flow continue.
+Un [flow](adapty-flow-builder) peut demander une autorisation système à l'utilisateur via l'action **Request permission**. Avant que votre application puisse utiliser les notifications, la caméra, la localisation ou toute autre fonctionnalité protégée, le système d'exploitation demande l'autorisation à l'utilisateur. Par exemple, un écran d'onboarding peut expliquer à quoi servent les notifications push puis les demander, ou un flow peut demander l'accès à la caméra avant d'activer une fonctionnalité de scan de documents. Le SDK Adapty transmet la demande d'autorisation à la méthode `onShowRequestPermission` de votre écouteur d'événements de flow. Votre application affiche la boîte de dialogue d'autorisation système et renvoie le résultat au flow, qui continue alors son exécution.
 
 ## Avant de commencer \{#before-you-start\}
 
 Vous avez besoin :
 
-- **SDK Android Adapty 4.0.0 ou version ultérieure** : Les versions antérieures ne disposent pas de `onShowRequestPermission`.
-- **Un flow avec l'action Demande de permission** : Dans le Flow & Paywall Builder, ajoutez l'action **Request permission** au déclencheur **On Tap** ou **On Screen Appear** d'un élément. Dans sa section **After response**, ajoutez les actions à exécuter après que l'utilisateur a répondu, comme **Navigate Next**. Pour les paramètres de l'action, consultez [Request permission](onboarding-actions#request-permission).
-- **La permission `POST_NOTIFICATIONS` dans votre manifest Android, et `targetSdk` 33 ou supérieur** : Android 13 et versions ultérieures n'affichent la boîte de dialogue de permission de notification qu'aux applications qui déclarent la permission et ciblent Android 13 ou version ultérieure :
+- **Adapty Android SDK 4.0.0 ou version ultérieure** : Les versions antérieures ne disposent pas de la méthode `onShowRequestPermission`.
+- **Un élément `<uses-permission>` dans votre Android Manifest pour chaque permission demandée par votre listener** : Voir [Déclarer les permissions](#declare-the-permissions).
+- **Pour les notifications push, la propriété `targetSdk` définie à 33 ou plus** : Seules les applications ciblant Android 13 ou ultérieur choisissent le moment où la boîte de dialogue de permission des notifications apparaît.
 
-  ```xml title="AndroidManifest.xml"
-  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-  ```
-
-## Comment le flow demande une autorisation \{#how-the-flow-requests-a-permission\}
-
-1. Le flow atteint l'action **Request permission** : l'utilisateur appuie sur l'élément, ou l'écran apparaît.
-2. Le SDK Adapty appelle `onShowRequestPermission` sur le listener d'événements de la vue du flow, avec `permission` défini sur `"push"`.
-3. Votre application demande l'autorisation à Android et invoque `callback` avec la réponse.
-4. Le flow exécute les actions **After response**. Elles sont identiques pour les deux réponses.
-
-Le flow reste à l'écran jusqu'à ce que votre application appelle `callback`. Si votre application ne l'appelle jamais, le flow reste à l'écran. Si Android n'affiche pas la boîte de dialogue, votre application reçoit la réponse immédiatement et le flow exécute les actions **After response** sans attendre. Si ces actions quittent l'écran, l'utilisateur ne voit l'écran de demande de permission qu'un bref instant. Android n'affiche pas la boîte de dialogue dans ces cas :
-
-- **Android 12 et versions antérieures** : Les notifications ne nécessitent aucune permission à l'exécution, donc aucune boîte de dialogue ne s'affiche.
-- **L'utilisateur a autorisé les notifications auparavant** : La permission est déjà accordée.
-- **L'utilisateur a refusé la boîte de dialogue deux fois** : Android cesse d'afficher la boîte de dialogue pour l'application et refuse chaque nouvelle demande.
-
-Avec **On Screen Appear**, le flow ne renvoie pas la demande lorsque l'utilisateur revient à l'écran via une action **Navigate back**. Avec **On Tap**, chaque appui envoie une nouvelle demande, sauf les appuis effectués pendant qu'une demande attend votre réponse.
-
-## Remplacer onShowRequestPermission \{#override-onshowrequestpermission\}
-
-:::warning
-**Le listener par défaut ne demande jamais rien à l'utilisateur.** `AdaptyFlowDefaultEventListener` répond à chaque demande de permission avec `false` et n'affiche aucune boîte de dialogue. Si votre listener étend `AdaptyFlowDefaultEventListener` sans remplacer `onShowRequestPermission`, le flow exécute immédiatement les actions **After response**.
+:::note
+**Si votre application demande déjà des notifications push pour les flows** : Votre redéfinition de la méthode `onShowRequestPermission` ne nécessite aucune modification de code pour les demandes de notifications push. Pour que le flow exécute les actions **When denied**, passez `"denied"`, `"restricted"` ou `"permanently_denied"` comme deuxième argument du paramètre `callback`. Par exemple, `callback(false, "denied")`. Sans cet argument, le flow exécute les actions **After response**. Pour demander d'autres permissions, ajoutez leurs cas à la redéfinition.
 :::
 
-Pour répondre aux demandes de permission, remplacez `onShowRequestPermission` dans votre event listener. Dans cet exemple, l'activité qui affiche le flow enregistre un launcher pour la boîte de dialogue de permission :
+## Ajouter la demande à un flow \{#add-the-request-to-a-flow\}
+
+:::link
+Article principal : [Demander des autorisations dans un flow](flow-permissions)
+:::
+
+Dans le Flow & Paywall Builder, ajoutez l'action **Request permission** au déclencheur **On Tap** ou **On Screen Appear** d'un élément. Dans l'action, sélectionnez l'autorisation dans le menu déroulant **Permission**, puis ajoutez les actions pour chaque résultat.
+
+## Comment le flow demande une permission \{#how-the-flow-requests-a-permission\}
+
+1. Le flow atteint l'action **Request permission** : l'utilisateur appuie sur l'élément, ou l'écran s'affiche.
+2. Le SDK Adapty appelle votre implémentation de la méthode `onShowRequestPermission` dans le listener d'événements de la vue du flow. Le paramètre `permission` contient la permission sélectionnée dans l'action, par exemple `push` ou `camera`.
+3. Votre application demande la permission à Android et appelle le paramètre `callback` avec le résultat.
+
+<FlowPermissionAnswers />
+
+Le flow reste à l'écran jusqu'à ce que votre application appelle le paramètre `callback`. Si votre application ne l'appelle jamais, le flow reste affiché. Si Android n'affiche pas la boîte de dialogue, votre application transmet l'état d'autorisation actuel au flow, qui exécute immédiatement les actions correspondant au résultat. Si ces actions ferment l'écran, l'utilisateur ne voit l'écran de demande d'autorisation qu'un bref instant. Android n'affiche pas la boîte de dialogue dans ces cas :
+
+- **Notifications sur Android 12 et antérieur** : Les notifications ne nécessitent pas de permission à l'exécution, il n'y a donc pas de boîte de dialogue à afficher.
+- **L'utilisateur a déjà accordé la permission** : La permission est déjà accordée.
+- **L'utilisateur a refusé la permission deux fois** : Sur Android 11 et versions ultérieures, Android cesse d'afficher la boîte de dialogue pour cette permission et refuse chaque nouvelle demande. Sur Android 6 à 10, Android cesse d'afficher la boîte de dialogue uniquement après que l'utilisateur a sélectionné « ne plus demander ».
+
+Le flow envoie à votre app une demande de permission à la fois. [Le déclencheur de l'action](onboarding-actions#request-permission) détermine à quelle fréquence le flow envoie la demande. Votre listener peut recevoir la même permission plusieurs fois, par exemple à chaque appui : renvoyez le résultat correspondant à l'état de permission actuel.
+
+## Afficher la boîte de dialogue de permission système \{#show-the-system-permission-dialog\}
+
+:::warning
+**Le listener par défaut ne demande jamais à l'utilisateur.** La classe `AdaptyFlowDefaultEventListener` passe `false` sans argument pour chaque demande de permission et n'affiche aucune boîte de dialogue. Si votre listener étend la classe `AdaptyFlowDefaultEventListener` sans surcharger la méthode `onShowRequestPermission`, le flow exécute immédiatement les actions **After response**.
+:::
+
+Pour afficher les boîtes de dialogue système qu'un flow demande, surchargez la méthode `onShowRequestPermission` dans votre écouteur d'événements. Ne demandez que les permissions déclarées par votre application. L'auteur d'un flow peut ajouter une demande de permission à tout moment, et les versions de l'application publiées avant ce changement recevront également la demande. Pour toute autre permission, une branche `else` dans votre surcharge appelle le paramètre `callback` avec `false` et l'argument `"unsupported"`, sans afficher de boîte de dialogue.
+
+Dans cet exemple, le flow s'affiche dans une `Activity`, le composant Android qui représente un écran de votre application. L'`Activity` possède un listener qui demande les autorisations pour les notifications push et l'accès à la caméra. Une petite classe utilitaire, `RuntimePermissionRequester`, enregistre un launcher pour la boîte de dialogue système, et les fonctions de permission dans [Code pour chaque autorisation](#code-for-each-permission) le partagent :
 
 ```kotlin showLineNumbers title="Kotlin"
 
 class FlowActivity : ComponentActivity() {
 
-    // The flow waits for this callback while the system dialog is open.
-    private var pendingPermissionCallback: AdaptyFlowEventListener.PermissionCallback? = null
-
-    private val notificationPermissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            pendingPermissionCallback?.invoke(granted, null)
-            pendingPermissionCallback = null
-        }
+    // Create the requester with the activity: it registers its launcher before the activity starts.
+    private val requester = RuntimePermissionRequester(this)
 
     private val eventListener = object : AdaptyFlowDefaultEventListener() {
         override fun onShowRequestPermission(
             permission: String?,
             customArgs: Map<String, String>?,
-            callback: AdaptyFlowEventListener.PermissionCallback,
+            callback: PermissionCallback,
             context: Context,
         ) {
-            if (permission != "push") {
+            try {
+                when (permission) {
+                    "push" -> requestPush(requester, callback)
+                    "camera" -> requestCamera(requester, callback)
+                    // Add a case for each permission that your app requests.
+                    // A permission that this app version doesn't request: pass the result without a dialog.
+                    else -> callback(false, "unsupported")
+                }
+            } catch (e: Exception) {
                 callback(false, null)
-                return
             }
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                // Android 12 and earlier: return whether notifications are turned on for the app.
-                callback(NotificationManagerCompat.from(context).areNotificationsEnabled(), null)
-                return
-            }
-            pendingPermissionCallback = callback
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
     // Pass eventListener to the flow view.
 }
+
+/** Shows the system dialog for runtime permissions, and tells a refusal in the dialog from one without a dialog. */
+class RuntimePermissionRequester(val activity: ComponentActivity) {
+
+    // Android can't tell whether the app requested a permission before, so the app keeps a flag.
+    // Lazy: the activity has no context yet when it creates its properties.
+    private val requestedPermissions by lazy { activity.getSharedPreferences("flow_permissions", Context.MODE_PRIVATE) }
+    private var permissions = emptyArray<String>()
+    private var rationaleBefore = false
+    private var requestedBefore = false
+    private var onResult: ((String?) -> Unit)? = null
+
+    private val launcher =
+        activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            val onResult = onResult ?: return@registerForActivityResult
+            this.onResult = null
+            val rationaleAfter = permissions.any { ActivityCompat.shouldShowRequestPermissionRationale(activity, it) }
+            val refusal = when {
+                // The user declined the dialog.
+                rationaleBefore || rationaleAfter -> "denied"
+                // No rationale before a repeated request: Android showed no dialog.
+                requestedBefore -> "permanently_denied"
+                // The user closed the dialog without making a choice: the flow runs After response.
+                else -> null
+            }
+            onResult(refusal)
+        }
+
+    fun isGranted(permission: String) =
+        ContextCompat.checkSelfPermission(activity, permission) == PackageManager.PERMISSION_GRANTED
+
+    /** Shows the dialog, then calls [onResult] with the argument to pass if the user granted nothing. */
+    fun request(permissions: Array<String>, onResult: (refusal: String?) -> Unit) {
+        this.permissions = permissions
+        rationaleBefore = permissions.any { ActivityCompat.shouldShowRequestPermissionRationale(activity, it) }
+        requestedBefore = permissions.any { requestedPermissions.getBoolean(it, false) }
+        requestedPermissions.edit { permissions.forEach { putBoolean(it, true) } }
+        // A request from another flow that still waits gets a result without an argument.
+        this.onResult?.invoke(null)
+        this.onResult = onResult
+        launcher.launch(permissions)
+    }
+
+    /** Requests permissions that the user grants together, and passes the result to the flow. */
+    fun requestAll(permissions: Array<String>, callback: PermissionCallback) {
+        if (permissions.all(::isGranted)) return callback(true, "granted")
+        request(permissions) { refusal ->
+            if (permissions.all(::isGranted)) callback(true, "granted") else callback(false, refusal)
+        }
+    }
+}
 ```
 
-`onShowRequestPermission` reçoit :
+Le listener appelle les fonctions `requestPush()` et `requestCamera()` : copiez-les depuis [Code pour chaque permission](#code-for-each-permission). Pour demander une autre permission, ajoutez son cas à l'expression `when` et écrivez la fonction que ce cas appelle.
 
-- **`permission`** : La permission que le flow demande. L'action **Request permission** envoie `"push"`.
-- **`customArgs`** : Les arguments personnalisés de la demande. L'action **Request permission** n'en envoie aucun, donc la valeur est `null`.
-- **`callback`** : Le callback qui retourne la réponse au flow. Son premier argument, `granted`, vaut `true` si l'utilisateur a accordé la permission, et `false` sinon. Son second argument, `detailResult`, est une chaîne optionnelle avec des détails sur la réponse. Passez `null` si vous n'en avez pas.
+### Lire la requête \{#read-the-request\}
 
-Invoquez `callback` une seule fois pour chaque requête. Répondez `false` pour les autorisations que votre application ne demande pas. Le SDK Adapty n'intercepte pas les exceptions lancées depuis `onShowRequestPermission`, donc interceptez-les dans votre surcharge et invoquez `callback(false, null)`.
+La méthode `onShowRequestPermission` reçoit :
 
-Dans Jetpack Compose, enregistrez le launcher avec `rememberLauncherForActivityResult` plutôt que `registerForActivityResult`. Si l'activité peut être recréée pendant que la boîte de dialogue est ouverte, par exemple lors d'une rotation, conservez le callback en attente dans un `ViewModel` afin que la nouvelle activité puisse l'invoquer.
+- **`permission`** : La permission sélectionnée dans l'action, sous forme de chaîne issue de la colonne **Value** dans [Déclarer les permissions](#declare-the-permissions).
+- **`customArgs`** : Les arguments personnalisés de la requête. L'action **Request permission** n'en envoie aucun, donc la valeur est `null`.
+- **`callback`** : Le callback qui transmet le résultat au flow. Ses paramètres sont `granted` et `detailResult`.
+- **`context`** : Le contexte UI de la vue du flow.
 
-Une permission accordée permet à votre application d'afficher des notifications. Pour recevoir des notifications push, enregistrez l'appareil auprès de votre fournisseur de notifications push, comme Firebase Cloud Messaging, comme votre application le fait en dehors des flows.
+### Transmettre le résultat au flow \{#pass-the-result-to-the-flow\}
+
+Pour transmettre le résultat au flow :
+
+1. Dans la méthode `onShowRequestPermission`, affichez la boîte de dialogue système.
+2. Appelez le paramètre `callback` avec `true` si l'utilisateur a accordé la permission, et `false` dans le cas contraire.
+3. Pour que le flow exécute les actions **When denied**, passez `"denied"`, `"restricted"`, ou `"permanently_denied"` comme second argument du paramètre `callback`. Par exemple, `callback(false, "permanently_denied")`. Sans cet argument, le flow exécute les actions **After response**.
+
+<FlowPermissionStrings />
+
+### Distinguer un nouveau refus d'un refus antérieur \{#tell-a-new-refusal-from-an-earlier-refusal\}
+
+Dans vos analytics, vous pouvez distinguer les utilisateurs qui ont refusé la permission dans le flow de ceux qui l'avaient refusée auparavant. Pour cela, transmettez `denied` lorsque l'utilisateur refuse dans cette boîte de dialogue. Transmettez `permanently_denied` lorsqu'Android n'affiche aucune boîte de dialogue parce que l'utilisateur a déjà refusé. Les deux arguments déclenchent les actions **When denied**, et la propriété `outcome` de l'[événement `flow_permission_answered`](#track-permission-requests-in-analytics) permet de les distinguer.
+
+La classe `RuntimePermissionRequester` transmet les arguments suivants avec un résultat non accordé :
+
+- **L'utilisateur a refusé la permission dans la boîte de dialogue** : `denied`.
+- **Android n'a affiché aucune boîte de dialogue après un refus précédent** : `permanently_denied`.
+- **L'utilisateur a fermé la boîte de dialogue sans faire de choix** : Aucun argument. Le flow exécute les actions **After response**.
+
+Pour déterminer quel cas s'applique, le helper appelle la méthode `shouldShowRequestPermissionRationale()` avant et après la boîte de dialogue. Il stocke également une valeur `true` ou `false` pour chaque permission : si l'application l'a déjà demandée auparavant. Pour la règle qui permet de distinguer ces cas, consultez [Permissions système](android-system-permissions#rules-for-every-permission).
+
+L'assistant conserve les valeurs sauvegardées dans le fichier de préférences partagées `flow_permissions`. Après qu'Android Auto Backup restaure ce fichier lors d'une nouvelle installation, l'assistant transmet `permanently_denied` pour une première boîte de dialogue que l'utilisateur a fermée sans faire de choix. Pour exclure les valeurs sauvegardées d'une nouvelle installation, excluez `flow_permissions.xml` des [sauvegardes](sdk-installation-android#android-backup-rules-auto-backup-configuration). Ajoutez une ligne pour ce fichier dans chaque fichier de règles :
+
+- Dans le fichier `full-backup-content`, pour Android 11 et versions antérieures : `<exclude domain="sharedpref" path="flow_permissions.xml"/>`.
+- Dans le fichier `data-extraction-rules`, pour Android 12 et versions ultérieures : la même ligne dans les éléments `cloud-backup` et `device-transfer`.
+
+Si votre application n'a pas ses propres fichiers de règles de sauvegarde, elle utilise les règles du SDK Adapty, qui n'excluent pas le fichier `flow_permissions.xml`. Dans ce cas, [créez vos propres fichiers de règles](sdk-installation-android#android-backup-rules-auto-backup-configuration) avec les lignes `AdaptySDKPrefs.xml` du SDK Adapty, et ajoutez-y la ligne `flow_permissions.xml`.
+
+Dans Jetpack Compose, créez une instance de `RuntimePermissionRequester` en tant que propriété de l'`Activity` qui appelle la fonction `setContent`, et passez le requester au composable qui crée le gestionnaire d'événements.
+
+Sur Android, la `Activity` peut être recréée pendant que la boîte de dialogue est ouverte, par exemple lors d'une rotation. La nouvelle instance de `RuntimePermissionRequester` n'a alors aucun callback en attente, et le flow ne reçoit aucun résultat. Pour transmettre le résultat au flow après une recréation, conservez les propriétés `permissions`, `rationaleBefore`, `requestedBefore` et `onResult` de la classe `RuntimePermissionRequester` dans un `ViewModel`, qu'Android maintient entre les recréations.
+
+### Gérer les erreurs \{#handle-errors\}
+
+Appelez le paramètre `callback` une fois pour chaque requête. Le SDK Adapty n'intercepte pas les exceptions levées par la méthode `onShowRequestPermission`, c'est pourquoi l'exemple les capture et appelle `callback(false, null)`.
 
 ## Passer le listener au flow \{#pass-the-listener-to-the-flow\}
 
-Le SDK Adapty envoie les demandes d'autorisation au listener d'événements de la vue du flow. Passez le listener avec votre override en tant que `eventListener` lors de la création de la vue : à `AdaptyUI.getFlowView()`, `AdaptyFlowView.showFlow()`, ou `AdaptyFlowScreen()`. Consultez [Afficher les flows et paywalls](android-present-paywalls) pour ces appels, et [Gérer les événements des flows et paywalls](android-handling-events) pour les autres méthodes du listener.
+Le SDK Adapty envoie les demandes d'autorisation au listener d'événements de la vue du flow. Lorsque vous créez la vue, passez le listener avec votre implémentation dans le paramètre `eventListener`. La méthode `AdaptyUI.getFlowView()`, la méthode `AdaptyFlowView.showFlow()` et la fonction composable `AdaptyFlowScreen()` disposent de ce paramètre. Consultez [Afficher les flows et paywalls](android-present-paywalls) pour ces appels, et [Gérer les événements de flow et de paywall](android-handling-events) pour les autres méthodes du listener.
 
-## Testez la demande d'autorisation \{#test-the-permission-request\}
+## Déclarer les permissions \{#declare-the-permissions\}
 
-Testez sur un appareil sous Android 13 ou version ultérieure : les versions antérieures n'affichent aucune boîte de dialogue de notification. Android cesse d'afficher la boîte de dialogue une fois que l'utilisateur a autorisé les notifications ou les a refusées deux fois. Pour revoir la boîte de dialogue pendant vos tests du flow, désinstallez l'application de l'appareil puis réinstallez-la. Ouvrez ensuite le flow et atteignez l'action **Request permission**. Si le flow avance sans afficher de boîte de dialogue, vérifiez que votre listener surcharge bien `onShowRequestPermission`, que l'application déclare `POST_NOTIFICATIONS` et qu'elle cible Android 13 ou version ultérieure.
+Android affiche une boîte de dialogue de permission uniquement pour les permissions déclarées dans le manifeste de l'application. Pour chaque permission demandée par votre listener, ajoutez l'élément `<uses-permission>` correspondant dans `AndroidManifest.xml` :
+
+| Permission dans le builder | Valeur | Permission dans le manifeste |
+|:---------------------------|:-------|:-----------------------------|
+| [Notifications push](android-system-permissions#push) | `push` | `POST_NOTIFICATIONS`, Android 13 et ultérieur |
+| [Localisation lors de l'utilisation de l'app](android-system-permissions#location_when_use) | `location_when_use` | `ACCESS_COARSE_LOCATION`, et `ACCESS_FINE_LOCATION` pour la localisation précise |
+| [Localisation en permanence](android-system-permissions#location_always) | `location_always` | `ACCESS_BACKGROUND_LOCATION`, Android 10 et ultérieur, avec les permissions de localisation au premier plan |
+| [Localisation précise](android-system-permissions#location_full_accuracy) | `location_full_accuracy` | `ACCESS_FINE_LOCATION` et `ACCESS_COARSE_LOCATION` |
+| [Appareil photo](android-system-permissions#camera) | `camera` | `CAMERA` |
+| [Microphone](android-system-permissions#microphone) | `microphone` | `RECORD_AUDIO` |
+| [Photos](android-system-permissions#photos) | `photos` | `READ_MEDIA_IMAGES` et `READ_MEDIA_VIDEO`, Android 13 et ultérieur. `READ_MEDIA_VISUAL_USER_SELECTED`, Android 14 et ultérieur. `READ_EXTERNAL_STORAGE`, Android 12 et antérieur |
+| [Bibliothèque multimédia](android-system-permissions#media_library) | `media_library` | `READ_MEDIA_AUDIO`, Android 13 et ultérieur. `READ_EXTERNAL_STORAGE`, Android 12 et antérieur |
+| [Reconnaissance vocale](android-system-permissions#speech) | `speech` | `RECORD_AUDIO` |
+| [Contacts](android-system-permissions#contacts) | `contacts` | `READ_CONTACTS`, et `WRITE_CONTACTS` pour écrire des contacts |
+| [Calendrier](android-system-permissions#calendar) | `calendar` | `READ_CALENDAR`, et `WRITE_CALENDAR` pour ajouter des événements |
+| [Données de santé](android-system-permissions#health) | `health` | Permissions Health Connect pour chaque type de données, par exemple `android.permission.health.READ_STEPS`, demandées via le contrat Health Connect et non via `RequestPermission` |
+| [Mouvement & Fitness](android-system-permissions#motion) | `motion` | `ACTIVITY_RECOGNITION`, Android 10 et ultérieur |
+| [Bluetooth](android-system-permissions#bluetooth) | `bluetooth` | Sur Android 12 et ultérieur, dans une app avec un `targetSdk` de 31 ou supérieur : `BLUETOOTH_SCAN` et `BLUETOOTH_CONNECT`, et `BLUETOOTH_ADVERTISE` pour la diffusion. Sinon : `ACCESS_FINE_LOCATION`, `BLUETOOTH` et `BLUETOOTH_ADMIN` |
+| [Réseau local](android-system-permissions#local_network) | `local_network` | Sur Android 17 et ultérieur, dans une app avec un `targetSdk` de 37 ou supérieur : `ACCESS_LOCAL_NETWORK` |
+
+Par exemple, une application qui demande l'accès aux notifications et à la caméra déclare ces permissions :
+
+```xml title="AndroidManifest.xml"
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+<uses-permission android:name="android.permission.CAMERA" />
+```
+
+Android n'a pas de permission pour les autres valeurs : `tracking`, `music`, `reminders`, `homekit`, `focus_status` et `siri`. Pour ces valeurs, appelez le paramètre `callback` avec `false` et l'argument `"unsupported"`. Pour ce que chaque permission montre aux utilisateurs, les versions Android requises et le résultat à passer pour chaque état de permission, consultez [Permissions système](android-system-permissions).
+
+## Tester la demande d'autorisation \{#test-the-permission-request\}
+
+Pour tester une demande de notification, utilisez un appareil sous Android 13 ou ultérieur : les versions antérieures n'affichent pas de boîte de dialogue de notification. Une fois que l'utilisateur a accordé une autorisation, Android cesse d'afficher sa boîte de dialogue. Sur Android 11 et ultérieur, Android cesse également d'afficher la boîte de dialogue après que l'utilisateur l'a refusée deux fois. Pour voir à nouveau la boîte de dialogue pendant vos tests du flow, effacez les données de l'application avec `adb shell pm clear <package>`. Cette commande réinitialise à la fois l'autorisation et les valeurs sauvegardées de la classe `RuntimePermissionRequester`. Ouvrez ensuite le flow et atteignez l'action **Request permission**.
+
+Si aucune boîte de dialogue n'apparaît et que le flow continue, c'est que le flow a reçu un résultat immédiatement après avoir envoyé la demande de permission. Remplacez la méthode `onShowRequestPermission` dans votre listener avec un cas pour la permission, et déclarez-la dans le manifeste. Pour les notifications, définissez la propriété `targetSdk` à 33 ou supérieur.
+
+## Suivre les demandes de permissions dans les analyses \{#track-permission-requests-in-analytics\}
+
+Pour voir combien d'utilisateurs accordent ou refusent chaque permission demandée par un flow, lisez les événements de permission dans la méthode [`onAnalyticEvent`](android-handling-events#analytics-events) de votre listener.
+
+<FlowPermissionEvents />
+
+## Code pour chaque permission \{#code-for-each-permission\}
+
+Chaque fonction de cette section demande une permission et transmet le résultat au flow. Les fonctions qui affichent une boîte de dialogue système utilisent la classe `RuntimePermissionRequester` de [Afficher la boîte de dialogue de permission système](#show-the-system-permission-dialog).
+
+Pour demander une autre permission, créez sa fonction. Pour une demande où toutes les permissions doivent être accordées, suivez la [fonction camera](#camera). Pour une demande où une seule permission parmi plusieurs suffit, suivez la [fonction location](#location_when_use). Pour savoir quoi demander et quel résultat renvoyer selon l'état de chaque permission, consultez [Permissions système](android-system-permissions).
+
+### Notifications push \{#push\}
+
+Ajoutez la permission `POST_NOTIFICATIONS` dans `AndroidManifest.xml`. Voir [Autorisations système](android-system-permissions#push).
+
+```kotlin showLineNumbers title="Kotlin"
+
+fun requestPush(requester: RuntimePermissionRequester, callback: PermissionCallback) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        // Android 12 and earlier show no dialog: the user turns notifications off in the settings.
+        val enabled = NotificationManagerCompat.from(requester.activity).areNotificationsEnabled()
+        callback(enabled, if (enabled) "granted" else "permanently_denied")
+        return
+    }
+    requester.requestAll(arrayOf(Manifest.permission.POST_NOTIFICATIONS), callback)
+}
+```
+
+- Si votre application dispose de l'autorisation de notifications, elle peut afficher des notifications. Pour recevoir des notifications push, enregistrez l'appareil auprès de votre fournisseur push, par exemple Firebase Cloud Messaging, comme votre application le fait en dehors des flows.
+
+### Caméra \{#camera\}
+
+Ajoutez la permission `CAMERA` dans `AndroidManifest.xml`. Voir [Permissions système](android-system-permissions#camera).
+
+```kotlin showLineNumbers title="Kotlin"
+
+fun requestCamera(requester: RuntimePermissionRequester, callback: PermissionCallback) {
+    if (!requester.activity.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+        return callback(false, "unsupported")
+    }
+    requester.requestAll(arrayOf(Manifest.permission.CAMERA), callback)
+}
+```
+
+- Google Play installe une application avec la permission `CAMERA` uniquement sur les appareils disposant d'une caméra arrière, sauf si l'application déclare `<uses-feature android:name="android.hardware.camera" android:required="false" />`.
+
+### Localisation lors de l'utilisation de l'application \{#location_when_use\}
+
+Ajoutez la permission `ACCESS_COARSE_LOCATION` dans `AndroidManifest.xml`, et la permission `ACCESS_FINE_LOCATION` pour une localisation précise. Voir [Permissions système](android-system-permissions#location_when_use).
+
+```kotlin showLineNumbers title="Kotlin"
+
+fun requestLocationWhenInUse(requester: RuntimePermissionRequester, callback: PermissionCallback) {
+    // Request both: some Android 12 releases ignore a request for ACCESS_FINE_LOCATION alone.
+    val permissions = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+    // Precise or approximate location. To report approximate location in analytics, pass "limited" for it.
+    if (permissions.any(requester::isGranted)) return callback(true, "granted")
+    requester.request(permissions) { refusal ->
+        if (permissions.any(requester::isGranted)) callback(true, "granted") else callback(false, refusal)
+    }
+}
+```

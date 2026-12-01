@@ -1,0 +1,195 @@
+---
+title: "Lottie animasyonuyla kullanıcı ilerlemesini göster"
+description: "Günlük seri gibi her kullanıcının ilerlemesini bir flow ekranında Lottie animasyonu olarak görüntüle."
+metadataTitle: "Lottie animasyonuyla kullanıcı ilerlemesini göster | Unity SDK | Adapty Dokümanları"
+---
+
+<CustomElementLottieIntro />
+
+Bu tarif, [iOS tarifi](custom-element-lottie-animation) ve [Android tarifinin](android-custom-element-lottie-animation) flow kurulumunu ve yerel görünümlerini yeniden kullanır. Bu tarifteki her adım, onlardan ne kopyalanacağını ve Unity projesinde ne farklı yapılacağını belirtir.
+
+## Başlamadan önce \{#before-you-start\}
+
+- Uygulamanızı Adapty Unity SDK 4.4 veya sonraki bir sürüme güncelleyin. Daha eski SDK sürümleri her özel element için [yedek içerik](flow-custom-elements#set-fallback-content) gösterir.
+- Uygulamanızı flow'ları [getirme](unity-get-pb-paywalls) ve [görüntüleme](unity-present-paywalls) için ayarlayın.
+- Uygulamanızı özel elementler için, [Unity SDK ile özel elementleri görüntüleme](unity-flow-custom-elements) rehberinde anlatıldığı şekilde ayarlayın. Bu tarif, söz konusu kılavuzdaki C# ve Java `CustomElements` sınıflarına kod ekler.
+
+<CustomElementLottieAnimationRequirements />
+
+## 1. Özel öğeyi ekrana ekle \{#1-add-the-custom-element-to-the-screen\}
+
+Özel öğeyi flow ekranına, [iOS tarifi](custom-element-lottie-animation#1-add-the-custom-element-to-the-screen)nin 1. adımındaki gibi ekleyin.
+
+## 2. Projenize Lottie Ekleyin \{#2-add-lottie-to-your-project\}
+
+### iOS
+
+External Dependency Manager, Adapty SDK için yaptığı gibi Unity'nin oluşturduğu Xcode projesine Swift paketleri ekler. Lottie'yi iOS build'inize eklemek için, adı `Dependencies.xml` ile biten bir dosyada, `Editor` klasörü içinde Swift paketini tanımlayın:
+
+```xml showLineNumbers title="Assets/Editor/CustomElementsDependencies.xml"
+<dependencies>
+  <remoteSwiftPackage url="https://github.com/airbnb/lottie-spm.git" version="4.6.1">
+    <swiftPackage name="Lottie"/>
+  </remoteSwiftPackage>
+</dependencies>
+```
+
+### Android
+
+Lottie'yi Android derlemenize eklemek için `Assets/Plugins/Android/CustomElementsDependencies.androidlib` klasörünü oluşturun. Unity bu klasörü Gradle derlemesine bir Android kütüphanesi olarak ekler. Aşağıdaki dosyaları içine yerleştirin:
+
+- **`AndroidManifest.xml`**: Tek satır, `<manifest xmlns:android="http://schemas.android.com/apk/res/android" />`.
+- **`project.properties`**: Tek satır, `android.library=true`.
+- **`build.gradle`**:
+
+```groovy showLineNumbers title="Assets/Plugins/Android/CustomElementsDependencies.androidlib/build.gradle"
+apply plugin: 'com.android.library'
+
+def unityLibraryAndroid = project(':unityLibrary').android
+
+dependencies {
+    // api: the Java files in Assets/Plugins/Android can use Lottie
+    api 'com.airbnb.android:lottie:6.7.1'
+}
+
+android {
+    namespace "com.example.app.dependencies"
+
+    compileSdk unityLibraryAndroid.compileSdk
+    buildToolsVersion = unityLibraryAndroid.buildToolsVersion
+
+    defaultConfig {
+        minSdk unityLibraryAndroid.defaultConfig.minSdk
+        targetSdk unityLibraryAndroid.defaultConfig.targetSdk
+    }
+}
+```
+
+## 3. Animasyon dosyasını ekleyin \{#add-the-animation-file\}
+
+Animasyon dosyasını Unity projenizin `Assets/StreamingAssets` klasörüne koyun. Unity bu klasördeki dosyaları iOS uygulama paketinin `Data/Raw` klasörüne, Android uygulamasının ise `assets` klasörüne kopyalar.
+
+`.json` uzantısı olmadan dosya adı, `streak_ring` için `streak_ring.json` gibi özel elementin ID'siyle eşleşmelidir.
+
+## 4. Native kodu ekleyin \{#4-add-the-native-code\}
+
+### iOS
+
+`Assets/Plugins/iOS` klasöründeki bir Swift dosyasına, [iOS tarifi](custom-element-lottie-animation#3-create-the-animation-view)'nin 3. ve 4. adımlarından streak modelini, animasyon görünümünü ve resolver'ı ekleyin. Resolver'da, animasyon dosyasını `Data/Raw` klasöründen yükleyin:
+
+```swift showLineNumbers title="Swift" {3}
+case "lottie_animation" where id == "streak_ring":
+    // the files of Assets/StreamingAssets are in the Data/Raw folder of the app bundle
+    guard let animation = LottieAnimation.named(id, subdirectory: "Data/Raw") else {
+        return nil // no animation file: show the fallback
+    }
+```
+
+iOS tarifinin 4. adımında resolver'ı ayarlayan kodun yerine, C# kodunuzun çağırdığı iki fonksiyon ekleyin. `RegisterCustomElements` başlangıçta resolver'ı ayarlar, `SetStreak` ise streak modelini günceller:
+
+```swift showLineNumbers title="Assets/Plugins/iOS/CustomElements.swift"
+
+// the streak that your C# code sends
+@MainActor let streakStore = StreakStore()
+
+// Called once from C# at launch, before any flow is created.
+@_cdecl("RegisterCustomElements")
+public func RegisterCustomElements() {
+    Task { @MainActor in
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver(streakStore: streakStore))
+    }
+}
+
+// Called from C# at launch and each time the streak changes.
+@_cdecl("SetStreak")
+public func SetStreak(_ days: Int32) {
+    Task { @MainActor in
+        streakStore.currentStreak = Int(days)
+    }
+}
+```
+
+### Android
+
+`StreakStore` ve `StreakRingView` sınıflarını [Android tarifi](android-custom-element-lottie-animation#3-create-the-animation-view)nin 3. adımındaki **Java** sekmesinden kopyalayın. `CustomElementsResolver` sınıfını aynı tarifteki [4. adımın](android-custom-element-lottie-animation#4-match-the-animation-to-the-custom-element) **Java** sekmesinden kopyalayın. Her sınıfı `Assets/Plugins/Android` dizininde ayrı bir dosyaya kaydedin; örneğin `StreakRingView.java`. Her dosyanın başına `package com.example.app;` satırını ve ilgili sınıfın kullandığı import ifadelerini ekleyin.
+
+`CustomElements.java` dosyasında resolver'ı SDK'ya geçirin ve C# kodunuz için bir `setStreak` yöntemi ekleyin:
+
+```java showLineNumbers title="Assets/Plugins/Android/CustomElements.java"
+package com.example.app;
+
+
+public final class CustomElements {
+    // the streak that your C# code sends
+    private static final StreakStore streakStore = new StreakStore();
+
+    // Called once from C# at launch, before any flow is created.
+    public static void register(Context context) {
+        AdaptyUI.setCustomElementsResolver(new CustomElementsResolver(context, streakStore));
+    }
+
+    // Called from C# at launch and each time the streak changes.
+    public static void setStreak(int days) {
+        // C# calls from Unity's main thread, not from the Android main thread
+        streakStore.currentStreak.postValue(days);
+    }
+}
+```
+
+## 5. C# kodunuzdan streak'i gönderin \{#send-the-streak-from-your-c-code\}
+
+`CustomElements` C# sınıfına, streak'i native kodunuza ileten bir `SendStreak` metodu ekleyin. Vurgulanan satırlar, [Unity kılavuzundaki](unity-flow-custom-elements#pass-the-resolver-to-the-sdk) sınıfa neleri eklemeniz gerektiğini gösterir:
+
+```csharp showLineNumbers title="Assets/Scripts/CustomElements.cs" {9-10,29-40}
+using UnityEngine;
+
+public static class CustomElements
+{
+#if UNITY_IOS && !UNITY_EDITOR
+    [System.Runtime.InteropServices.DllImport("__Internal")]
+    private static extern void RegisterCustomElements();
+
+    [System.Runtime.InteropServices.DllImport("__Internal")]
+    private static extern void SetStreak(int days);
+#endif
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void Register()
+    {
+#if UNITY_IOS && !UNITY_EDITOR
+        RegisterCustomElements();
+#elif UNITY_ANDROID && !UNITY_EDITOR
+        using (var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+        using (var activity = player.GetStatic<AndroidJavaObject>("currentActivity"))
+        using (var context = activity.Call<AndroidJavaObject>("getApplicationContext"))
+        using (var resolver = new AndroidJavaClass("com.example.app.CustomElements"))
+        {
+            resolver.CallStatic("register", context);
+        }
+#endif
+    }
+
+    // call at app launch, and each time the streak changes
+    public static void SendStreak(int days)
+    {
+#if UNITY_IOS && !UNITY_EDITOR
+        SetStreak(days);
+#elif UNITY_ANDROID && !UNITY_EDITOR
+        using (var customElements = new AndroidJavaClass("com.example.app.CustomElements"))
+        {
+            customElements.CallStatic("setStreak", days);
+        }
+#endif
+    }
+}
+```
+
+`CustomElements.SendStreak` fonksiyonunu uygulama başlatıldığında ve seri her değiştiğinde çağırın.
+
+## 6. Cihazda test etme \{#6-test-on-a-device\}
+
+Flow'u [iOS](custom-element-lottie-animation#5-test-on-a-device) ve [Android](android-custom-element-lottie-animation#5-test-on-a-device) tariflerinin 5. adımındaki gibi test edin. Serisi 0, 4 ve 7 güne ayarlamak için `CustomElements.SendStreak` çağrısını kullanın.
+
+Yedek davranışı test etmek için resolver'ın `streak_ring` ID'si için görünüm döndürmemesini sağlayın ve ekranı yeniden açın. Android'de animasyon dosyasını derlemede bırakın: bu tarifin resolver'ı dosyanın var olup olmadığını doğrulamaz.
+
+Yedek içeriğin animasyon yerine neden göründüğünü öğrenmek için Unity kılavuzunun [Cihazda test etme](unity-flow-custom-elements#test-on-a-device) bölümündeki talimatları izleyin.

@@ -1,0 +1,144 @@
+---
+title: "Управление сообщениями стора в Kotlin Multiplatform SDK"
+description: "Выбирайте, когда ваше Kotlin Multiplatform приложение показывает сообщения App Store и Google Play о повышении цен, проблемах с оплатой и отклонённых платежах, чтобы они не прерывали флоу или онбординг."
+metadataTitle: "Управление сообщениями стора | Kotlin Multiplatform SDK | Документация Adapty"
+---
+
+App Store и Google Play иногда показывают пользователям сообщения о подписке:
+
+- **App Store**: Запрос на согласие с повышением цены, уведомление о проблеме с оплатой или win-back offer. По умолчанию StoreKit показывает эти сообщения самостоятельно, пока открыто ваше приложение.
+- **Google Play**: Уведомление о том, что платёж по подписке отклонён и нужно обновить способ оплаты. Начиная с SDK 4.3.0-beta.1, Adapty SDK запрашивает эти сообщения по умолчанию каждый раз, когда `Activity` вашего приложения запускается после `activate`, в том числе при возвращении приложения на передний план.
+
+В любом случае сообщение может появиться поверх флоу, онбординга или чекаута. Чтобы самостоятельно выбирать момент показа, переключите SDK в режим ручной обработки сообщений и вызывайте `showStoreMessages` тогда, когда сообщение не будет прерывать пользователя.
+
+:::warning
+В ручном режиме сторы не показывают сообщения самостоятельно. Если ваше приложение никогда не вызывает `showStoreMessages`, пользователи никогда не увидят запрос на согласие с изменением цены, уведомление о проблеме с оплатой или уведомление об отклонённом платеже.
+:::
+
+## Прежде чем начать \{#before-you-start\}
+
+Вам понадобится:
+
+- **Adapty Kotlin Multiplatform SDK 4.3.0-beta.1 или новее**: более ранние версии не поддерживают API сообщений стора.
+- **iOS 16 или новее** для сообщений App Store: StoreKit не доставляет сообщения приложениям на более ранних версиях. На iOS 15 методы `getPendingStoreMessageTypes` и `showStoreMessages` завершаются с ошибкой `AdaptyErrorCode.DECODING_FAILED`, поэтому если ваше приложение поддерживает iOS 15, обрабатывайте ошибку в `onError`, как показано в примерах ниже.
+
+## Включение ручного режима \{#enable-manual-handling\}
+
+SDK Adapty обрабатывает сообщения стора в одном из двух режимов, которые задаёт метод `withStoreMessagesHandling`:
+
+- **`AdaptyStoreMessagesHandling.AUTO`**: Режим по умолчанию. StoreKit показывает сообщения App Store самостоятельно, а SDK запрашивает сообщения Google Play каждый раз, когда запускается `Activity` вашего приложения.
+- **`AdaptyStoreMessagesHandling.MANUAL`**: Сообщения отображаются только тогда, когда приложение явно вызывает `showStoreMessages`.
+
+Чтобы переключиться в ручной режим, установите `withStoreMessagesHandling` в значение `AdaptyStoreMessagesHandling.MANUAL` при [активации SDK](sdk-installation-kotlin-multiplatform#activate-adapty-sdk):
+
+```kotlin showLineNumbers
+
+val config = AdaptyConfig
+    .Builder("PUBLIC_SDK_KEY")
+    .withStoreMessagesHandling(AdaptyStoreMessagesHandling.MANUAL) // AUTO is the default
+    .build()
+
+Adapty.activate(configuration = config)
+```
+
+На iOS SDK добавляет каждое сообщение App Store в список ожидающих для текущей сессии приложения. На Android SDK прекращает самостоятельно запрашивать сообщения Google Play. При значении по умолчанию `AUTO` SDK не перехватывает сообщения App Store, поэтому на iOS `getPendingStoreMessageTypes` и `showStoreMessages` не имеют что возвращать или показывать.
+
+## Получение типов ожидающих сообщений \{#get-pending-message-types\}
+
+На iOS, чтобы узнать, есть ли ожидающие сообщения App Store, вызовите `getPendingStoreMessageTypes`. Этот метод возвращает типы ожидающих сообщений, не показывая и не удаляя их:
+
+```kotlin showLineNumbers
+
+Adapty.getPendingStoreMessageTypes()
+    .onSuccess { pendingTypes ->
+        if (pendingTypes == null) {
+            // Android: Google Play decides whether a message applies when you show it
+            Adapty.showStoreMessages()
+        } else if (AdaptyStoreMessageType.BILLING_ISSUE in pendingTypes) {
+            // For example, skip the upsell and show the billing message first
+        }
+    }
+    .onError { error ->
+        // On iOS 15, the call fails with AdaptyErrorCode.DECODING_FAILED (2006)
+    }
+```
+
+На Android метод возвращает `null`, не вызывая нативный SDK: Google Play не сообщает об ожидающих сообщениях и решает, относится ли сообщение к вашему приложению, только когда оно запрашивает его. Пустой список означает, что на iOS нет ожидающих сообщений. До завершения `activate` список всегда пуст.
+
+Каждое сообщение App Store имеет один из следующих типов:
+
+| Тип | Сообщение |
+|:-----|:--------|
+| `AdaptyStoreMessageType.GENERIC` | Общее сообщение App Store. |
+| `AdaptyStoreMessageType.PRICE_INCREASE_CONSENT` | Запрос на согласие с повышением цены подписки. |
+| `AdaptyStoreMessageType.BILLING_ISSUE` | Уведомление о проблеме с оплатой подписки. Доступно на iOS 16.4 и выше. |
+| `AdaptyStoreMessageType.WIN_BACK_OFFER` | Подходящий [win-back offer](app-store-offers#win-back-offers). Доступно на iOS 18 и выше. |
+
+New StoreKit message types arrive as an `AdaptyStoreMessageType` with the `value` `storekit_<number>`. Handle any value outside this table as a type the SDK doesn't recognize.
+
+## Показ сообщений \{#show-messages\}
+
+Когда приложение достигает точки, где сообщение стора не прервёт пользователя — например, после того как пользователь закрыл флоу или завершил онбординг — вызовите `showStoreMessages`:
+
+```kotlin showLineNumbers
+
+Adapty.showStoreMessages()
+    .onError { error ->
+        // handle the error
+    }
+```
+
+- **iOS**: SDK показывает ожидающие сообщения одно за другим. После того как StoreKit отображает сообщение, SDK удаляет его из списка ожидающих. Если StoreKit не смог показать сообщение, SDK сохраняет его для следующего вызова и продолжает обработку остальных сообщений.
+- **Android**: Adapty SDK просит Google Play показать свои сообщения поверх текущего `Activity` вашего приложения — Android-компонента, отвечающего за отображение экранов. SDK узнаёт текущий `Activity` из колбэков жизненного цикла Android. Google Play сам решает, применимо ли сообщение к пользователю, поэтому запрос не всегда приводит к отображению сообщения. Вызов возвращается сразу, не дожидаясь ответа Google Play, и не сообщает об ошибках Google Play. Если пользователь исправит способ оплаты из сообщения, SDK синхронизирует покупки пользователя с Adapty, и ваш [слушатель профиля](kmp-listen-subscription-changes) получит обновлённый уровень доступа.
+
+### Показ сообщений при запуске на Android \{#show-messages-at-launch-on-android\}
+
+В режиме `AUTO` по умолчанию SDK не запрашивает сообщения для `Activity`, запущенной до вызова `Adapty.activate`, поэтому сообщения Google Play не отображаются при старте приложения. Чтобы показать их при запуске, вызовите `showStoreMessages` один раз после `activate` — только на Android:
+
+```kotlin showLineNumbers
+// commonMain
+expect val isAndroid: Boolean
+
+// androidMain
+actual val isAndroid: Boolean = true
+
+// iosMain
+actual val isAndroid: Boolean = false
+
+// commonMain — activate the SDK
+
+Adapty.activate(configuration = AdaptyConfig.Builder("PUBLIC_SDK_KEY").build())
+    .onSuccess {
+        if (isAndroid) {
+            Adapty.showStoreMessages()
+        }
+    }
+```
+
+Не вызывайте этот метод на iOS: в режиме `AUTO` ему нечего показывать, а на iOS 15 он завершается ошибкой.
+
+### Показать только определённые типы сообщений \{#show-only-some-message-types\}
+
+Чтобы показать только некоторые из ожидающих сообщений App Store, передайте нужные типы в `iosFilter`. Остальные сообщения останутся в очереди:
+
+```kotlin showLineNumbers
+
+Adapty.showStoreMessages(
+    iosFilter = listOf(
+        AdaptyStoreMessageType.BILLING_ISSUE,
+        AdaptyStoreMessageType.PRICE_INCREASE_CONSENT
+    )
+)
+```
+
+Без `iosFilter` SDK показывает все ожидающие сообщения, включая типы, которые он не распознаёт. Пустой список не показывает ничего. Android игнорирует `iosFilter` и запрашивает все сообщения Google Play.
+
+### Ошибки \{#errors\}
+
+На iOS `showStoreMessages` возвращает [`AdaptyError`](kmp-handle-errors) с одним из следующих кодов:
+
+| Код | Название | Причина |
+|:-----|:-----|:------|
+| 2006 | `AdaptyErrorCode.DECODING_FAILED` | Устройство работает на iOS 15 или более ранней версии. Вызывайте этот метод только на iOS 16 и выше. |
+| 3201 | `AdaptyErrorCode.OPERATION_IN_PROGRESS` | Другой вызов `showStoreMessages` уже показывает сообщения, а этот вызов также содержит сообщения для отображения. Дождитесь завершения первого вызова, затем повторите попытку. |
+| 3202 | `AdaptyErrorCode.RESOLVER_FAILURE` | SDK не нашёл активного оконного сцены на переднем плане для отображения сообщений. Сообщения, показанные до возникновения ошибки, удаляются из очереди ожидания. Вызовите метод снова, когда приложение будет на переднем плане, чтобы показать оставшиеся сообщения. |

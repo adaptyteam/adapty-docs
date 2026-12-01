@@ -1,0 +1,37 @@
+---
+no_index: true
+---
+
+对于每个权限请求，流程会向应用的分析回调发送以下事件：
+
+- **`flow_permission_requested`**：流程已向应用发送权限请求。在等待请求结果期间，流程不会发送其他请求，也不会为该请求发送任何其他事件。其参数如下：
+  - `instanceId`：发送请求的屏幕 ID。
+  - `permission`：权限值。
+  - `with_outcome`：若 **When allowed**、**When denied** 或 **After response** 触发了非 **Do nothing** 的操作，则为 `true`。
+- **`flow_permission_answered`**：应用已将结果传回流程。其参数如下：
+  - `instanceId`：发送请求的屏幕 ID。
+  - `permission`：权限值。
+  - `result`：若应用传回了已授权的结果，则为 `true`。
+  - `detail_result`：应用随结果传入的参数（如有）。
+  - `outcome`：根据 `result` 和 `detail_result` 得出的一个综合值，对应结果及其参数。详见下方表格。
+- **`flow_permission_unanswered`**：应用在权限请求发出后 60 秒内未传回结果。每次请求流程只发送一次该事件；若流程在此之前已关闭，则不发送该事件。若应用随后传回了结果，流程仍会发送 `flow_permission_answered`。其参数如下：
+  - `instanceId`：发送请求的屏幕 ID。当 `outcome` 参数为 `left_screen` 时，该 ID 仍属于原屏幕，而非用户当前所在的屏幕。
+  - `permission`：权限值。
+  - `with_outcome`：若 **When allowed**、**When denied** 或 **After response** 触发了非 **Do nothing** 的操作，则为 `true`。
+  - `outcome`：若用户仍停留在发送请求的屏幕上，则为 `on_screen`；若用户已离开该屏幕，则为 `left_screen`。若用户在 60 秒内离开后又返回该屏幕，结果为 `on_screen`。
+
+`flow_permission_answered` 的 `outcome` 属性反映的是应用传回的结果，而非流程执行的操作：
+
+| 应用传回的结果及参数 | `outcome` |
+|:------------------|:----------|
+| 已授权，参数为 `limited` 或 `provisional` | 与参数相同：`limited` 或 `provisional` |
+| 已授权，参数为其他值或无参数 | `granted` |
+| 未授权，参数为 `denied`、`restricted`、`permanently_denied` 或 `unsupported` | 与参数相同：`denied`、`restricted`、`permanently_denied` 或 `unsupported` |
+| 未授权，参数为其他值 | `other` |
+| 未授权，且无参数。部分 Adapty SDK 在应用没有处理器时会传回此结果 | `no_status` |
+
+测试权限请求时，请对比事件与系统对话框中的选择是否一致。若存在差异，请参考以下列表查找原因：
+
+- **`outcome` 为 `no_status`，但您拒绝了权限**：应用传回了未授权结果，但未附带 `denied` 参数。请在结果中附带 `denied` 参数。
+- **`outcome` 为 `other`**：应用传回结果时附带了流程无法识别的参数，例如拼写错误或错误信息。`detail_result` 参数会显示该参数内容。
+- **流程发送了 `flow_permission_unanswered`**：应用在 60 秒内未传回任何结果。请为流程设置处理器，并对每个权限请求都传回结果，即使发生异常或超时也不例外。

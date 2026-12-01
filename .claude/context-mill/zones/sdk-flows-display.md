@@ -95,8 +95,11 @@ Unix-milliseconds value arrives as `Long` (2026-10-26, Android SDK 4.3.0 release
 `FlowReducer` now runs `normalizeJsonNumbers` on the listener path too; corrects this brief's earlier
 "fix planned for 4.2"); Unity decodes into `Dictionary<string, object>` with Newtonsoft and no loose
 converter (`Runtime/Adapty.Events.cs:424`, `Runtime/Serialization/AdaptyJson.cs:96-115`), so arrays
-arrive as `JArray`, integers as `long`, and the listener signature is
-`IReadOnlyDictionary<string, object>`; KMP hands the whole map over as one JSON string
+arrive as `JArray` and the listener signature is `IReadOnlyDictionary<string, object>`. **Corrected
+2026-11-30** (this sentence said integers arrive as `long`): every JSON number arrives as `double` on both
+platforms, in 4.1 and 4.3 alike (AdaptySDK-Unity `release/4.3.0`,
+`tests/AdaptySDK.NextTests/EventDispatchTests.cs`, which asserts `TypeOf<double>`). The Android SDK 4.3.0
+`Long` change doesn't reach C#, because the parameters cross the bridge as JSON; KMP hands the whole map over as one JSON string
 (`paramsJsonString`). No SDK has a working way to write into a running flow. **Corrected 2026-11-18**
 (this sentence said that no SDK exposes one): iOS 4.4.0 and Android 4.4.0 both have a public
 `AdaptyUI.FlowConfiguration.sendAppMessage` (AdaptySDK-iOS 4.4.0
@@ -141,7 +144,22 @@ default localization; no code asked for `en`). iOS 4.5.0 picks with a resolver (
 server rule (first language only, lowercased, prefix truncation) to old Paywall Builder paywalls served
 from a paywall placement (format below 4.8). `AdaptyLocale.normalizedIdentifier` still exists
 (`Sources/Placements/Entities/AdaptyLocale.swift`) but no longer decides a flow's localization on 4.5.
-Other platforms weren't re-checked: read their SDK before stating their outcome.
+Other platforms except Android weren't re-checked: read their SDK before stating their outcome.
+Android 4.5.0 (SDK source, 2026-11-26) has the same shape: `preferredLocales: List<String>` is required,
+and `AdaptyUiLocalizationStrategy` offers `Auto`, `System`, `Legacy`, and `Custom(resolver, fallbackResolver)`.
+`System` asks Android resource selection: language and script must match, then the closest region wins
+(`es-MX` > `es-419` > `es`), with the synonyms `tl`/`fil`, `no`/`nb`, `mo`/`ro`. Below API 24 it takes
+the first flow localization with the same language and script, in the flow's order. `Auto` uses
+`Legacy` below schema format 5.0.0, the same split as iOS in practice (old Paywall Builder paywalls only).
+`Legacy` lowercases the passed code and drops subtags from the end, but compares the flow's IDs as
+written. Android differs from iOS on Cantonese and Norwegian: `yue` gets no `zh-Hant`, `zh-Hant-HK`
+gets no `yue`, and `nn`/`nb` don't match each other. A custom resolver runs on the main thread,
+answers through a callback, and gets the flow's locales in the flow's order. Native Android still can't
+read the displayed localization (`FlowConfiguration.localizationId` is internal), but a VERBOSE log line
+`getFlowConfiguration: preferredLocales = …, strategy = … -> <id>` names it.
+The recommended list is `LocaleListCompat.getAdjustedDefault()` (the app language that the user set,
+else the device languages); `LocaleManagerCompat.getSystemLocales(context)` gives the device languages
+on every Android version (androidx.core bytecode, 2026-11-26).
 
 Asset, timer, and custom-tag **IDs** (`hero_image`, `hero_video`, dashboard-assigned custom media IDs,
 Timer IDs) are authored in the builder — the SDK only keys off the strings. A claim about which IDs
@@ -259,6 +277,23 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
   maintained legacy text that a v4 edit usually leaves untouched, so decide explicitly rather than
   deleting it; and a version block cannot wrap a single section, so "document this for v4 only" means
   restructuring the article, not adding a third wrapper.
+- **Per-kind permission facts live only in `flow-permissions`** (added 2026-11-26). What each of the 21
+  permission kinds shows users, its `Info.plist` keys, capabilities, manifest permissions and API
+  levels, and the native result → answer → section → outcome table are written once, in the shared
+  tutorial article `flow-permissions` (title **System permissions**, sidebar Flow & Paywall Builder →
+  Navigation and interaction, after `onboarding-actions`). Since 2026-11-27 the article is assigned to
+  `flow-logic`, next to its sibling tutorial articles; this zone owns the seven guides that implement it. The seven `*-handle-permissions` guides carry
+  the handler code, SDK minimums, the declaration table, the wrapper's plugin table and status mapping,
+  testing, and one pointer sentence in `## Declare the permissions`. The reference holds no Adapty SDK
+  identifiers (no `AdaptyPermission`, `onShowRequestPermission`, `handlePermission`) and no minimum
+  Adapty SDK versions: those differ per SDK. Third-party plugin mappings (permission_handler,
+  react-native-permissions, Capacitor plugins, Unity APIs, moko-permissions) live only in the matching
+  guide's `## Request each permission` section (KMP: `## If your app uses moko-permissions`).
+  Since 2026-11-27, each of the seven guides also has `## Code for each permission`: a dispatcher in
+  `## Implement the handler` and one H3 per kind, with the reference's heading text and wire-value id,
+  a pointer `See [System permissions](flow-permissions#<id>)`, and one self-contained code block. A
+  place where the code can't follow the reference's mapping (a plugin that can't report a status) is
+  one bullet that starts with **Differs from System permissions**.
 
 ## Articles
 <!-- mill:auto:roster -->
@@ -276,7 +311,7 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | present-flows-in-observer-mode |  |  | react-native-present-flows-in-observer-mode | flutter-present-flows-in-observer-mode | unity-present-flows-in-observer-mode | kmp-present-flows-in-observer-mode | capacitor-present-flows-in-observer-mode |
 | present-paywall-builder-paywalls-in-observer-mode | ios-present-paywall-builder-paywalls-in-observer-mode |  |  |  |  |  |  |
 | present-paywalls | ios-present-paywalls | android-present-paywalls | react-native-present-paywalls | flutter-present-paywalls | unity-present-paywalls | kmp-present-paywalls | capacitor-present-paywalls |
-| stripe-payment-sheet | ios-stripe-payment-sheet |  |  |  |  |  |  |
+| stripe-payment-sheet | ios-stripe-payment-sheet | android-stripe-payment-sheet | react-native-stripe-payment-sheet | flutter-stripe-payment-sheet |  |  |  |
 | troubleshoot-paywall-builder | ios-troubleshoot-paywall-builder | android-troubleshoot-paywall-builder | react-native-troubleshoot-paywall-builder | flutter-troubleshoot-paywall-builder | unity-troubleshoot-paywall-builder | kmp-troubleshoot-paywall-builder |  |
 | use-fallback-paywalls | ios-use-fallback-paywalls | android-use-fallback-paywalls | react-native-use-fallback-paywalls | flutter-use-fallback-paywalls | unity-use-fallback-paywalls | kmp-use-fallback-paywalls | capacitor-use-fallback-paywalls |
 | use-fallback-paywalls-expo |  |  | react-native-use-fallback-paywalls-expo |  |  |  |  |
@@ -290,11 +325,12 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | android-flow-screen-views | — | dev | 4 | android |
 | android-get-pb-paywalls | — | dev | 9 | android |
 | android-handle-paywall-actions | — | dev | 8 | android |
-| android-handle-permissions | — | dev | 5 | android |
+| android-handle-permissions | — | dev | 28 | android |
 | android-handling-events | — | dev | 7 | android |
-| android-localizations-and-locale-codes | — | dev | 11 | android |
+| android-localizations-and-locale-codes | — | dev | 17 | android |
 | android-paywalls | entry | dev | 4 | android |
 | android-present-paywalls | — | dev | 8 | android |
+| android-stripe-payment-sheet | — | dev | 10 | android |
 | android-troubleshoot-paywall-builder | — | dev | 3 | android |
 | android-use-fallback-paywalls | — | dev | 1 | android |
 | android-web-paywall | — | dev | 2 | android |
@@ -302,24 +338,25 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | capacitor-flow-screen-views | — | dev | 4 | capacitor |
 | capacitor-get-pb-paywalls | — | dev | 9 | capacitor |
 | capacitor-handle-paywall-actions | — | dev | 8 | capacitor |
-| capacitor-handle-permissions | — | dev | 5 | capacitor |
+| capacitor-handle-permissions | — | dev | 29 | capacitor |
 | capacitor-handling-events | — | dev | 4 | capacitor |
 | capacitor-localizations-and-locale-codes | — | dev | 11 | capacitor |
 | capacitor-paywalls | entry | dev | 4 | capacitor |
 | capacitor-present-flows-in-observer-mode | — | dev | 2 | capacitor |
-| capacitor-present-paywalls | — | dev | 8 | capacitor |
+| capacitor-present-paywalls | — | dev | 9 | capacitor |
 | capacitor-use-fallback-paywalls | — | dev | 4 | capacitor |
 | capacitor-web-paywall | — | dev | 3 | capacitor |
 | flutter-flow-input | — | dev | 10 | flutter |
 | flutter-flow-screen-views | — | dev | 4 | flutter |
 | flutter-get-pb-paywalls | — | dev | 11 | flutter |
 | flutter-handle-paywall-actions | — | dev | 9 | flutter |
-| flutter-handle-permissions | — | dev | 5 | flutter |
+| flutter-handle-permissions | — | dev | 30 | flutter |
 | flutter-handling-events | — | dev | 7 | flutter |
 | flutter-localizations-and-locale-codes | — | dev | 11 | flutter |
 | flutter-paywalls | entry | dev | 4 | flutter |
 | flutter-present-flows-in-observer-mode | — | dev | 2 | flutter |
 | flutter-present-paywalls | — | dev | 10 | flutter |
+| flutter-stripe-payment-sheet | — | dev | 11 | flutter |
 | flutter-troubleshoot-paywall-builder | — | dev | 3 | flutter |
 | flutter-use-fallback-paywalls | — | dev | 1 | flutter |
 | flutter-web-paywall | — | dev | 1 | flutter |
@@ -327,7 +364,7 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | handle-paywall-actions | — | dev | 8 | ios |
 | ios-flow-input | — | dev | 11 | ios |
 | ios-flow-screen-views | — | dev | 4 | ios |
-| ios-handle-permissions | — | dev | 5 | ios |
+| ios-handle-permissions | — | dev | 28 | ios |
 | ios-handling-events | — | dev | 14 | ios |
 | ios-paywalls | entry | dev | 4 | ios |
 | ios-present-paywall-builder-paywalls-in-observer-mode | — | dev | 2 | ios |
@@ -340,7 +377,7 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | kmp-flow-screen-views | — | dev | 4 | kmp |
 | kmp-get-pb-paywalls | — | dev | 9 | kmp |
 | kmp-handle-paywall-actions | — | dev | 12 | kmp |
-| kmp-handle-permissions | — | dev | 6 | kmp |
+| kmp-handle-permissions | — | dev | 29 | kmp |
 | kmp-handling-events | — | dev | 16 | kmp |
 | kmp-localizations-and-locale-codes | — | dev | 11 | kmp |
 | kmp-paywalls | entry | dev | 4 | kmp |
@@ -349,17 +386,18 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | kmp-troubleshoot-paywall-builder | — | dev | 2 | kmp |
 | kmp-use-fallback-paywalls | — | dev | 1 | kmp |
 | kmp-web-paywalls | — | dev | 2 | kmp |
-| localizations-and-locale-codes | — | dev | 16 | ios |
+| localizations-and-locale-codes | — | dev | 17 | ios |
 | react-native-flow-input | — | dev | 10 | react-native |
 | react-native-flow-screen-views | — | dev | 4 | react-native |
 | react-native-get-pb-paywalls | — | dev | 9 | react-native |
 | react-native-handle-paywall-actions | — | dev | 8 | react-native |
-| react-native-handle-permissions | — | dev | 5 | react-native |
+| react-native-handle-permissions | — | dev | 29 | react-native |
 | react-native-handling-events-1 | — | dev | 4 | react-native |
 | react-native-localizations-and-locale-codes | — | dev | 11 | react-native |
 | react-native-paywalls | entry | dev | 4 | react-native |
 | react-native-present-flows-in-observer-mode | — | dev | 3 | react-native |
 | react-native-present-paywalls | — | dev | 16 | react-native |
+| react-native-stripe-payment-sheet | — | dev | 11 | react-native |
 | react-native-troubleshoot-paywall-builder | — | dev | 3 | react-native |
 | react-native-use-fallback-paywalls | entry | dev | 0 | react-native |
 | react-native-use-fallback-paywalls-expo | — | dev | 2 | react-native |
@@ -369,7 +407,7 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | unity-flow-screen-views | — | dev | 4 | unity |
 | unity-get-pb-paywalls | — | dev | 11 | unity |
 | unity-handle-paywall-actions | — | dev | 11 | unity |
-| unity-handle-permissions | — | dev | 5 | unity |
+| unity-handle-permissions | — | dev | 29 | unity |
 | unity-handling-events | — | dev | 8 | unity |
 | unity-localizations-and-locale-codes | — | dev | 12 | unity |
 | unity-paywalls | entry | dev | 4 | unity |
@@ -418,6 +456,49 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
   warning lists the per-SDK no-handler outcome. The Flutter and Unity `handling-events` pages and the
   Flutter, KMP and Unity v4 migration bullets each carry one sentence on it. A change to what happens
   without a handler, to a minimum version, or to the handler names moves all of these.
+- **Three reusables carry the platform-independent half of the `handle-permissions` family** (added
+  2026-11-24; rewritten 2026-11-26, when the per-kind reference `flow-permissions` was added).
+  `FlowPermissionAnswers` (which answer runs which section, and the statuses), `FlowPermissionEvents`
+  (the three analytics events, the outcome values and the exact status strings) and
+  `FlowPermissionDeclarations` (the summary table: builder label, value, `Info.plist` keys and
+  capabilities, Android permissions with their Android versions folded into the cells) in
+  `src/components/reusable/`. The five cross-platform guides render `FlowPermissionDeclarations`; the iOS
+  and Android guides carry a one-platform copy inline, with the native value and first-column links to
+  `flow-permissions#<value>`. `flow-permissions` renders all three reusables, so **no reusable may link
+  to `flow-permissions`**: the link would point at the page it renders on. Its 21 H3s carry explicit ids
+  equal to the wire value (`### Camera \{#camera\}`, `\{#location_when_use\}`); a later builder deep
+  link may depend on them, so never rename an id. What moves together:
+  - **New permission kind or renamed builder label:** a new H3 in its group in `flow-permissions` (id =
+    wire value), a `FlowPermissionDeclarations` row, the iOS inline row (and its `AdaptyPermission`
+    case), the Android inline row if Android has a permission, a row in each wrapper's plugin table, the
+    builder labels and the builder's setup line (dashboard code), and `onboarding-actions` only if it
+    names the kind.
+  - **Changed declaration (key, manifest permission, API level, capability):** the kind's section in
+    `flow-permissions`, `FlowPermissionDeclarations`, the iOS or Android inline table, the builder's
+    setup line.
+  - **The builder's setup line must stay equal to `FlowPermissionDeclarations`** (2026-11-27): the
+    builder prints the full declarations row of the selected kind, with its qualifiers, so a changed row
+    is a dashboard change too, and the reverse.
+  - **Changed routing or a new status string:** `FlowPermissionAnswers`, the Section column of the 21
+    per-kind tables, `onboarding-actions#request-permission`, the status-mapping tables of the five
+    wrapper guides, and the handler samples if a status they send changes.
+  - **Changed outcome mapping or events:** `FlowPermissionEvents`, the outcome column of the 21
+    per-kind tables, the `FlowInputParams` event-name row.
+  - **Changed no-handler behavior, SDK minimums or handler names:** the seven guides and the
+    `onboarding-actions` warning only. Not the reference.
+  - **Changed native result → answer mapping in a kind's table, or a changed rule in `## Rules for every
+    permission`** (for example the Android rationale order): the code block of that kind in all seven
+    guides' `## Code for each permission`, and the shared helpers in their dispatchers (Android and KMP
+    `RuntimePermissionRequester` / runtime helpers, Unity's Android helper, React Native's
+    `answerAndroid`). Re-run each platform's compile check after the change, and run the changed code on
+    a device or emulator: compiling isn't enough. The device run of 2026-11-27 found an Android guide
+    crash that compiled cleanly: `getSharedPreferences` in an activity property initializer runs before
+    the activity has a context; `by lazy` fixed it.
+  The Section and outcome columns are derived from `FlowPermissionAnswers` and the `FlowPermissionEvents`
+  table, never chosen per kind. `FlowInputParams` names the permission events in its row for the event
+  name, because the flow-input articles filter the same analytics callback. Each `*-handle-permissions`
+  article introduces `FlowPermissionEvents` with "To see how users answer permission requests", so a
+  change to what the events report moves that sentence in all seven.
 
 ## Boundaries
 
@@ -443,10 +524,10 @@ and are deliberately not repeated here.
 | "the flow closed after the user cancelled", "a cancelled purchase ran our success code", "Ask to Buy closed the paywall" | `handling-events`. On iOS, `didFinishPurchase` fires for `.success`, `.userCancelled`, and `.pending`, so the handler checks `purchaseResult` (for example, `isPurchaseSuccess`) before it closes the flow or acts on a purchase (2026-11-18; see What we document). |
 | "`flowControllerDidDisappear` fired but the flow is still open", "the flow 'closed' when the ad appeared", "`flowControllerDidAppear` fires twice", "how do I know the user closed the flow" | `handling-events`, iOS: the note under the UIKit lifecycle callbacks (2026-11-18). `AdaptyFlowController` presents with `.fullScreen`, so any `.fullScreen` view controller over it, such as a rewarded ad or another flow, fires `flowControllerDidDisappear`, then `flowControllerDidAppear` when it closes (AdaptySDK-iOS 4.4.0 `Sources.AdaptyUI/Paywalls/Rendering/AdaptyFlowController.swift:75`, `:104-129`). The flow keeps its screen and variables, and its timers pause and resume. To detect a close, handle `.close`: it arrives when a **Close flow** action runs, while the flow is still on screen. In SwiftUI, covering the flow doesn't fire `didDisappear` (medium-high: `AdaptyFlowView` has `.onAppear` and no `.onDisappear`). Not run on a device with an ad SDK. |
 | "own purchase logic with Adapty's UI", "bring my own IAP handling" | `present-flows-in-observer-mode` (iOS: `present-paywall-builder-paywalls-in-observer-mode`). Reporting the transaction afterwards is mandatory, not optional. |
-| "wrong language shown", "not translated for the user's locale", "pt-BR vs pt_BR" | `localizations-and-locale-codes`. Locale-code normalization and fallback resolution are the answer to nearly every phrasing here. On iOS 4.5+ the app passes a list (`preferredLocales`), and case and separators don't matter; before 4.5, and on every other platform, the code has to match exactly, and the dashboard's lowercase spelling misses canonical-cased flows (see Gaps and misses, 2026-11-23). |
+| "wrong language shown", "not translated for the user's locale", "pt-BR vs pt_BR" | `localizations-and-locale-codes`. Locale-code normalization and fallback resolution are the answer to nearly every phrasing here. On iOS and Android 4.5+ the app passes a list (`preferredLocales`), and case and separators don't matter; before 4.5, and on every other platform, the code has to match exactly, and the dashboard's lowercase spelling misses canonical-cased flows (see Gaps and misses, 2026-11-23). |
 | "offline paywall", "Adapty servers unreachable", "bundled backup config" | `use-fallback-paywalls`. Two constraints do the work: the fallback must be set *before* the fetch, and Android's `res/raw` restricts the file name. React Native splits Expo and bare. |
 | "avoid Apple/Google commission", "external checkout", "Stripe or Paddle from the app" | `web-paywall` (Unity and KMP: `web-paywalls`) when the user leaves the app for a web checkout. Commission avoidance is the business phrasing of what the docs call a web paywall. Corrected 2026-11-19: an **in-app** Stripe payment is a different job, see the next row. |
-| "Stripe PaymentSheet in a flow", "alternative payment method", "pay another way", "Stripe sheet over the paywall" | `stripe-payment-sheet` (iOS only as of 2026-11-19: `ios-stripe-payment-sheet`). Prices reach the flow as custom tags, a **Custom Action** button opens PaymentSheet from app code, and Stripe's webhook grants access. The flow never receives the payment result: the app closes it. For physical goods and real-world services only (App Store guideline 3.1.3(e)); digital content goes to `web-paywall`. |
+| "Stripe PaymentSheet in a flow", "alternative payment method", "pay another way", "Stripe sheet over the paywall" | `stripe-payment-sheet`: iOS, Android, React Native and Flutter as of 2026-11-30 (`ios-stripe-payment-sheet`, `android-stripe-payment-sheet`, `react-native-stripe-payment-sheet`, `flutter-stripe-payment-sheet`). Prices reach the flow as custom tags, a **Custom Action** button opens PaymentSheet from app code, and Stripe's webhook grants access. The flow never receives the payment result: the app closes it. For physical goods and real-world services only (App Store guideline 3.1.3(e); Google Play's Payments policy forbids Play billing for them, so the "pay another way" setup next to a store product is iOS only). Digital content goes to `web-paywall`. |
 | "custom hero image per user", "swap the video remotely", "asset override" | `get-pb-paywalls` — custom asset override, not a builder-side edit. |
 | "countdown timer wrong/not updating" | Split by cause: a timer whose value comes from app code is `get-pb-paywalls`; a timer that renders but doesn't tick is `present-paywalls`. |
 | "paywall loads slowly", "cache the paywall", "preload products" | `get-pb-paywalls` — fetch policy choice (`returnCacheDataElseLoad` vs `reloadRevalidatingCacheData`). The default-audience fetch is the other speed lever, and it costs targeting: see the same row in `sdk-flows-manual`. |
@@ -456,6 +537,14 @@ and are deliberately not repeated here.
 | "where do I start with paywalls" | The `paywalls` family — the per-platform entry pages, whose job is routing to builder vs manual. |
 | "get the email the user typed in the flow", "read quiz answers in the app", "save onboarding answers as custom attributes" | `flow-input`. Values ride the analytics callback as `flow_user_input`; text fields report on focus loss, selectables per tap, pickers on close. A default or pre-selected value never fires an event — the shared `FlowInputTiming` snippet is where that lives. |
 | "the input event never arrives", "no flow_user_input on my device" | `flow-input`, the `## Before you start` snippet: the flow must have been published after 2026-09-07; the SDK floor is only "first v4". The Adapty preview app never shows these events — its `AdaptyUIFlowView` call registers no analytics callback (preview app code, closed-source) — so the test has to run in the developer's own build. |
+| "app crashes when the flow asks for X", "Info.plist key for X", "which capability does Health need" | `flow-permissions#<kind>`. iOS terminates the app for most kinds when the purpose string is missing; Siri needs the Siri capability for authorization (Apple), and one Simulator run crashed on an `INPreferences` call without it. The guide's handler must answer the status "unsupported" for kinds the app doesn't declare. |
+| "location always never asked", "background location", "Allow all the time missing" | `flow-permissions#location_always`. Two steps on both OSes: iOS gives provisional Always and asks later; Android 11+ sends the user to a settings page, after foreground location. |
+| "flow stuck on the location screen", "permission screen never moves on" | `flow-permissions#location_when_use` first: `requestWhenInUseAuthorization()` never calls back when the status is decided or the key is missing. Then the guide's no-handler warning for the SDK. |
+| "ATT from the onboarding", "tracking dialog doesn't show at launch" | `flow-permissions#tracking`. The alert needs an active app; **On Screen Appear** on the first screen can fire too early. Sending the status to Adapty is `ios-deal-with-att`. |
+| "no notification dialog on Android 12" | `flow-permissions#push`. No runtime permission below Android 13; the app answers from `areNotificationsEnabled()`. |
+| "photos limited access", "selected photos reported as granted on Android 14" | `flow-permissions#photos`. Declare `READ_MEDIA_VISUAL_USER_SELECTED`, or Android reports a selection as a full grant. |
+| "which permissions work on Android", "unsupported on Android" | `flow-permissions#permissions-by-platform`: a dash in the Android column means answer the status "unsupported". |
+| "permission_handler returns granted on Android for reminders" | `flutter-handle-permissions#request-each-permission`. permission_handler answers iOS-only kinds without a dialog on Android. |
 | "date picker value is 6.45E11", "picker gives a Double on Android" | `flow-input`, the Android / Flutter / KMP code comments. Not a doc bug: the Android listener receives JSON numbers as `Double` before SDK 4.3.0, and whole numbers as `Long` from 4.3.0. The Android article states both. |
 
 ## Gaps and misses
@@ -506,8 +595,9 @@ Verified during the `flows-with-your-own-payments` guide work; refs named per it
   Unity: every JSON number in `params` is a boxed `double` (`AdaptyConverterLooseJson.cs`), so a cast to `long`
   throws.
 - **Pre-existing errors found, not fixed (2026-11-17):** `FlowInputParams.mdx` says Element IDs are unique within a
-  screen — the builder rejects a duplicate anywhere in the flow (builder code). `unity-flow-input` says date values
-  are `long` (they're `double`) and its `item_ids as JArray` example is always null (the converter returns
+  screen — the builder rejects a duplicate anywhere in the flow (builder code). `unity-flow-input` said date values
+  are `long` (they're `double`; fixed 2026-11-30, together with the 4.3 migration guide, which had claimed a
+  `double`-to-`long` change on Android) and its `item_ids as JArray` example is always null (the converter returns
   `List<object>`), so "Customize flows shown later" does nothing on Unity.
 
 **Verified 2026-11-18 for the virtual currency top-up recipe** (AdaptySDK-iOS 4.4.0 unless noted; the
@@ -550,6 +640,32 @@ below stay as SDK facts for any app that presents a view controller over a flow.
   - **`FlowConfiguration.sendAppMessage(_:)` exists in 4.4.0** and reaches the flow script as `applicationMsg`, but builder-generated scripts ignore that event (builder code, 2026-11-18). So no doc can tell readers to branch a builder flow on an app-reported result yet.
   - **Not verified at runtime:** the PaymentSheet return URL (cards don't redirect), the in-app browser path, and a `didReceiveError` while PaymentSheet is open. The snippets for them compile under Swift 6 only.
 
+- **2026-11-30, from porting `ios-stripe-payment-sheet` to Android, React Native and Flutter.** Checked against the published SDKs, not local clones, which were stale. Android: AdaptySDK-Android 4.0.0, 4.4.2 and 4.5.0, compiled. React Native: react-native-adapty 4.0.0 and 4.4.1, `tsc --strict`. Flutter: AdaptySDK-Flutter 4.4.1, `flutter analyze`, and its 4.0.0 tag. None of it was run on a device.
+  - **PaymentSheet opens over the flow on every platform. Confirmed on devices 2026-11-30** (Android 15 emulator, iOS 26.0 simulator). On Flutter Android with `view.present()`, though, the result is held: see the Flutter bullet below.
+    - **Native Android:** a flow is a View (`AdaptyFlowView`, an `AbstractComposeView`) or the `AdaptyFlowScreen` composable inside the app's own `Activity`. PaymentSheet starts its own `Activity` above it.
+    - **React Native on Android:** the modal flow is a full-screen `DialogFragment` on the host `FragmentActivity` (crossplatform `AdaptyUiFlowDialogFragment`, `CrossplatformUiHelper.kt:66`). In React Native before 4.3.0 it was a separate `AdaptyUiActivity` (`AdaptyReactModule.kt`, `isPresentationEmbedded`). Confirmed on device 2026-11-30 with RN 4.4.1: while the flow is open, `MainActivity` is the only activity and is RESUMED. While PaymentSheet's own `Activity` is open, `MainActivity` is PAUSED, so the sheet's result reaches JS at once.
+    - **Flutter on Android: corrected 2026-11-30.** The source reading above wrongly put Flutter on the same `DialogFragment` path. On device (adapty_flutter 4.4.1), `view.present()` starts `com.adapty.internal.crossplatform.ui.AdaptyUiActivity`, an opaque activity, so the Flutter `MainActivity` is STOPPED (`dumpsys activity activities`). flutter_stripe attaches PaymentSheet's result to the plugin's activity, MainActivity (14.2.0 `PaymentSheetManager.kt`, `PaymentSheet.Builder(...).build(activity, …)`). Android delivers that result only when MainActivity is visible again, which is after the flow closes. A guide that ignores close while paying therefore traps the user. Bringing MainActivity to the front with `am start --activity-reorder-to-front` released the held result, which proves the cause. The fix that `flutter-stripe-payment-sheet` uses is to embed the flow with `AdaptyUIFlowPlatformView` in a Flutter route: MainActivity stays RESUMED, and is PAUSED under PaymentSheet.
+    - **React Native and Flutter on iOS:** the bridge presents the flow from the key window's top view controller (AdaptySDK-iOS 4.4.1 `Sources.AdaptyUI/Crossplatform/Plugin.swift`, `presentFlowView`). flutter_stripe and stripe-react-native present the sheet from the top-most presented view controller.
+  - **Android `onActionPerformed`:** overriding it replaces the default close and open-URL handling, as on iOS. Unlike iOS, `super.onActionPerformed` restores them (`AdaptyFlowDefaultEventListener.kt`; the default close calls `onBackPressed`, the default open-URL uses an internal browser launcher). `AdaptyUI.Action.Custom.customId` is the same from 4.0.0 to 4.5.0, so Android needs no version comment like the iOS `.custom` one.
+  - **Required handlers differ by platform:**
+    - **Android:** `AdaptyFlowDefaultEventListener` requires none.
+    - **React Native:** ships a default for every handler (`src/ui/types.ts` `DEFAULT_FLOW_EVENT_HANDLERS`).
+    - **Flutter:** its single app-wide `AdaptyUIFlowsEventsObserver` must implement `flowViewDidFinishPurchase`, `flowViewDidFinishRestore` and `flowViewDidReceiveError`.
+  - **React Native modal flows close on any async handler.** In `flow-view-emitter.ts`, a handler that returns `true` closes the flow, and a returned Promise is truthy, so an `async` handler closes it too. The embedded `AdaptyFlowView` ignores return values.
+  - **A JS or Dart alert can open behind a native flow.** React Native's `Alert` opens behind a modal flow on Android only before RN 4.3.0, when the flow was a separate `Activity`. The "Show dialog" section of `react-native-present-paywalls` says it always does, which is true only before 4.3.0. A Flutter dialog renders behind the native flow. The flow view's `showDialog` works on both platforms and every version, so the ports use it. Device-checked 2026-11-30: `view.showDialog` showed over presented flows (RN modal on both OSes, Flutter on Android). For an **embedded** Flutter flow, `view.showDialog` fails on iOS with `AdaptyUIError.viewNotFound` (3001, view ID `flutter_native_<n>`). A plain Flutter `AlertDialog` renders over the embedded flow on both OSes, so the embedded guide uses that. `flutter-present-paywalls` documents `showDialog` without saying it works only for presented flows.
+  - **Flutter, three claims to fix in existing docs** (not fixed here; out of scope for the port):
+    - **Error default:** In 4.4.1, the default observer leaves the flow on screen after errors (`adaptyui_events_defaults.dart`). `flutter-handling-events` says the built-in default dismisses it.
+    - **Selected product ID:** On Android, `flowViewDidSelectProduct` gets `basePlanId:productId` for subscriptions (crossplatform `AdaptyUiEventListener.kt:44`, the same at tags 4.0.0 and 4.4.1). On iOS it gets the vendor product ID. `flutter-handling-events` shows only `'premium_monthly'`.
+    - **FragmentActivity:** Modal flows on Android present only from a `FragmentActivity` (`CrossplatformUiHelper.kt:65`). The docs, and the "full screen vs sheet" row above, mention `FlutterFragmentActivity` only for the embedded platform view. Note 2026-11-30: on device, the presented Flutter flow ran as the separate `AdaptyUiActivity`, not as a dialog on the host activity. So the line-65 path wasn't the one exercised; the `FragmentActivity` claim is kept, but not confirmed for presented flows.
+  - **`AdaptyFlowView` on Android keeps state across a configuration change only with a stable view ID** (`AdaptyFlowView.resolveViewModelKey`; without one it logs a warning). `AdaptyFlowScreen` keeps state on its own.
+  - **The 60 s profile refresh holds on Android too** (AdaptySDK-Android `LifecycleAwareRequestRunner.PERIODIC_REQUEST_INTERVAL`), as on iOS. Webhook-granted access reaches all four platforms only through `getProfile` or the next sync.
+  - **Android 4.5 makes `preferredLocales` required:** the old `getFlowConfiguration(flow, locale…)` overload is `DeprecationLevel.ERROR` (`AdaptyUI.kt:200-214`). On Android, `tagResolver` goes to `getFlowView`, `showFlow` or `AdaptyFlowScreen`, not to `getFlowConfiguration`. React Native and Flutter have no `preferredLocales` equivalent as of 4.4.1. React Native falls back to `en` when no `locale` is passed.
+  - **Card declines never reach the app (2026-11-30, every platform tested).** PaymentSheet shows "Your payment method was declined." (Android) or "Your card was declined." (iOS) inside the sheet, keeps the sheet open, and the user retries there. A `Failed` result, and so a guide's error dialog, appears only for errors the sheet can't handle. In testing, those were the backend's own errors, such as a 409 for an existing subscription.
+  - **System back on native Android doesn't close an idle flow in 4.5.0.** `AdaptyFlowDefaultEventListener.onBackPressed` returns `true` and consumes it (device and compiled code, 2026-11-30). The default **Close** action does close the flow. Flutter's embedded flow in a route gets back through the route's `PopScope`, not through `AndroidSystemBackAction`, which never arrived in testing.
+  - **An embedded Flutter flow draws edge to edge on Android,** so its close button sat under the status bar and couldn't be tapped (Android 15 emulator, adapty_flutter 4.4.1, 2026-11-30). Wrapping `AdaptyUIFlowPlatformView` in a `SafeArea` fixes it on Android. On iOS the embedded flow applies the safe area itself. A `SafeArea` there causes no double padding, but leaves strips in the Scaffold color behind the status bar and the home indicator (iOS 26.0 simulator, 2026-11-30). So the guide applies it only on Android (`top: Platform.isAndroid, bottom: Platform.isAndroid`). The SDK's `androidEnableSafeArea` parameter exists only from 4.0.4, absent in 4.0.2 (`adaptyui_flow_platform_view.dart:66-69`).
+  - **A Stripe-only flow logs `loadProducts fail: noProductIDsFound`** on every load (RN iOS, 2026-11-30). The default `onLoadingProductsFailed` keeps the flow open, so nothing visible happens. Readers who see the log aren't looking at a fault.
+  - **Open question: identifying a second user after a paid one.** On RN Android, a relaunch that calls `identify` with a new customer user ID still reported the previous user's access level until the app data was cleared (2026-11-30, reproduced twice). Not investigated. Access sharing and an identified-to-identified switch are both possible causes.
+
 **Verified 2026-11-20 while documenting the `handle-permissions` family** (public SDK repos at the tags
 named; builder and transformer behavior from dashboard code and transformer code, 2026-11-20):
 
@@ -557,20 +673,26 @@ named; builder and transformer behavior from dashboard code and transformer code
   bridges always forward the request to the wrapper (AdaptySDK-iOS `Sources.AdaptyPlugin/HostRequest/PluginSystemRequestsHandler.swift`),
   so the wrapper decides. The flow stays on the screen with native iOS
   (`Sources.UIBuilder/UIBuilder/Logic/AdaptyUIStateActionHandler.swift`, `guard let handler … else { return }`),
-  Flutter, Unity (logs `System requests handler is not set`) and KMP. It moves on with `denied` and no
+  Flutter before 4.4.1, Unity (logs `System requests handler is not set`) and KMP. Corrected 2026-11-27:
+  Flutter 4.4.1 and later answer `denied` without a status, so the flow runs **After response**; the
+  Flutter guide, its `handling-events` and `handle-paywall-actions` pages, and
+  `onboarding-actions#request-permission` say so. It moves on with `denied` and no
   dialog with native Android (`AdaptyFlowDefaultEventListener` answers `false`), React Native and
   Capacitor (default handler logs a warning and answers `denied`, on both OSes).
-- **A throwing handler:** React Native and Capacitor answer `denied`; Flutter and Unity send no answer
+- **A throwing handler:** React Native and Capacitor answer `denied`; Flutter before 4.4.1 and Unity send no answer
   (the flow stays); KMP crashes the app (`AdaptyUIImpl.kt`, `MainScope().launch` with no exception
   handler, 4.1.0 and 4.3.0-beta.1); native Android doesn't catch exceptions from
   `onShowRequestPermission`. iOS `handlePermission` can't throw.
 - **Minimum versions stated in the articles:** iOS, Android, React Native, Flutter 4.0.0; KMP and
   Capacitor 4.1.0 (their 4.0 line shipped only as betas); Unity 4.1.0 (4.0.0-beta.1 had a different
-  signature), and 4.3.0 on Android: Unity's CHANGELOG `[4.3.0-beta.1]` says a `respond` made off Unity's
-  thread waited until the flow closed, and 4.3.0 requires Unity 6.
-- **The flow sends `push` with no custom arguments**, and never sends an app review request (no such
-  action in the builder). Flutter's base `handleAppReviewRequest` does nothing once a handler is
-  registered, so the Flutter example overrides it.
+  signature). Corrected 2026-11-26: the Unity guide no longer requires "4.3.0 on Android", because no
+  stable 4.3.0 exists (tags 4.0.0-beta.1, 4.1.0–4.1.2, 4.3.0-beta.1; `git ls-remote --tags`). It states
+  the two Android fixes that Unity's CHANGELOG `[4.3.0-beta.1]` lists (GameActivity gets no events; a
+  `respond` made off Unity's thread waits until the flow closes) and that 4.3.0-beta.1 requires Unity 6.
+- **The flow sends the permission selected in the builder with no custom arguments** (corrected
+  2026-11-24: until the builder's Permission select shipped, the only value was `push`; dashboard code,
+  2026-11-24), and never sends an app review request (no such action in the builder). Flutter's base
+  `handleAppReviewRequest` does nothing once a handler is registered, so the Flutter example overrides it.
 - **Open question, not verified on a device:** on Android, Flutter, Unity, KMP and React Native before
   4.3.0 present a modal flow in a separate activity (AdaptySDK-Android `crossplatform/…/CrossplatformUiHelper.kt`,
   no `isPresentationEmbedded`), while permission libraries ask from the app's activity underneath.
@@ -607,3 +729,162 @@ builder and transformer behavior from dashboard code and transformer code, 2026-
 - **Not in iOS 4.5.0:** loading a single localization per layout. No SDK branch or backend response
   carries the per-flow locale list it would need (checked 2026-11-23).
 
+
+**Capacitor custom elements, checked 2026-11-26** against `AdaptySDK-Capacitor` `release/4.4.0` (PR #124):
+
+- **Custom elements are app-level native code; the plugin has no API for them.** The app registers the
+  resolver in `AppDelegate` and in an `Application` subclass (`examples/adapty-devtools/README.md`,
+  `AGENTS.md`). From 4.4.0 the plugin exports the Adapty BOM with `api platform` (`android/build.gradle`),
+  so the app adds `io.adapty:android-ui` without a version (commit message of `959de2b99`).
+- **The Capacitor 8 Android template has no Kotlin and no `Application` class**: `MainActivity.java`
+  only, no Kotlin Gradle plugin in the root buildscript before the example added it. The generated
+  `android/app/capacitor.build.gradle` sets Java 21, `variables.gradle` sets `compileSdkVersion = 36`, and the
+  plugin's own Kotlin default is `2.2.20` (it reads the root `kotlin_version` when one is set).
+- **An iOS product named `App` (the Capacitor default) crashes in dyld below iOS 18 when built with
+  Xcode 26** and linked to `SwiftUICore`. The devtools example renamed its product; the CocoaPods test app
+  links with `-Xlinker -ignore_auto_link_library -Xlinker SwiftUICore` (commit message of `4829d8f24`,
+  `examples/adapty-devtools/AGENTS.md`). Open: the README says the crash hits "any app that uses SwiftUI,
+  including through AdaptyUI", which would include apps with no SwiftUI code of their own. Not confirmed;
+  only the app-code case is shown by the example.
+  Docs decision (writer, 2026-11-26): the linker-flag fix lives only in the troubleshooting section of
+  `sdk-installation-capacitor`, never in setup steps. The fault is Xcode's, and a setup step would alarm
+  every reader.
+- **Capacitor 8.5+ projects create the root view controller in `SceneDelegate.swift`** (`window?.rootViewController =
+  CAPBridgeViewController()`), not in `Main.storyboard`, and Xcode 27 requires this scene setup (Capacitor's "Updating
+  to 8.5" guide, 2026-11-27; confirmed in the 8.6.3 template). A local plugin registered in a `CAPBridgeViewController`
+  subclass only works when `SceneDelegate.swift` instantiates that subclass. The storyboard route applies only to
+  projects without `SceneDelegate.swift`. Capacitor's own "Custom ViewController" page still describes the storyboard.
+- **Zoning gap:** the custom-elements articles of every platform and the RN, Flutter, and Capacitor 4.4
+  migration guides have no entry in `zones.json` (checked with a lookup of each id, 2026-11-26).
+
+**Verified 2026-11-24 while documenting permission kinds and the three outcome sections** (public SDK
+repos: AdaptySDK-iOS and AdaptySDK-Android 4.4.0, Flutter 4.3.1, KMP 4.3.0-beta.1, Unity 4.3.0-beta.1,
+`@adapty/core` 4.3.4 for React Native and Capacitor; builder and flow-script behavior from dashboard code
+and transformer code, 2026-11-24):
+
+- **Permission values per SDK.** iOS: `AdaptyPermission` (`AdaptyUIPermission`) has 21 cases plus
+  `.custom(String)` for an unknown value (`Sources.UIBuilder/UIBuilder/Public/AdaptyUIBuilder+Permissions.swift`,
+  `init(jsString:)` maps the wire strings). Android: `onShowRequestPermission(permission: String?, …)`
+  gets the wire string. Flutter: `AdaptyUIPermission` class with camelCase constants and `value`
+  (`lib/src/models/adaptyui/adaptyui_permission.dart`). KMP: class with UPPER_CASE companion constants
+  and `value` (`adapty/api/adapty.klib.api`). React Native and Capacitor: `AdaptyPermission` is a string
+  literal union with `(string & {})` (`src/types/flow-events.ts` in `@adapty/core`), so samples compare
+  strings. Unity: a plain `string` with no constants (`Runtime/IAdaptyUISystemRequestsHandler.cs`).
+- **Statuses are free strings on every SDK.** iOS `.granted(String?)` / `.denied(String?)`, Android
+  `PermissionCallback(granted, detailResult)`, Flutter `AdaptyUIPermissionResult.granted([detail])`, KMP
+  `granted(detail)` / `denied(detail)`, Unity `respond(bool, string)`, React Native and Capacitor
+  `{ status, detail? }` (`FlowPermissionResponse`, exported from both packages in the versions above).
+  No SDK defines constants for `granted`, `denied`, `restricted`, `permanently_denied`, `limited`,
+  `provisional`, or `unsupported`: the flow script reads `detailResult`, so the docs give the strings.
+- **Every default handler answers without a status**, so it runs **After response**: Android
+  `callback.invoke(false, null)`; React Native and Capacitor `{ status: 'denied' }`, also for a throwing
+  handler. Corrected 2026-11-26 (AdaptySDK-iOS 4.4.1 and 4.0.0, 4.1.3, 4.2.2, 4.3.2
+  `Sources.AdaptyPlugin/Events/EventHandler.swift`, `HostRequest/HostRequestRegistry.swift`): the iOS
+  bridge resolves pending requests as `.denied("cancelled")` only in `HostRequestRegistry.flushCancelled()`,
+  which runs only inside `AdaptyPlugin.register(eventHandler:)`, not when a view is torn down. Each
+  wrapper registers once, so an unanswered request stays pending for the life of the process. The
+  KMP KDoc and migration guide and the Unity code comment that say "resolved as denied when the flow
+  tears down" are wrong per the native source; the docs don't repeat them.
+- **Snippets checked 2026-11-24:** the iOS handler type-checks under Swift 6 against stubs copied from the
+  SDK; the React Native and Capacitor handlers type-check against `@adapty/core` 4.3.4 with
+  react-native-permissions 5 and `@capacitor/camera` / `@capacitor/push-notifications` 7; the Flutter
+  handler passes `dart analyze` against the SDK's permission classes and a permission_handler stub. The
+  Android, KMP and Unity samples were not compiled.
+- **Not verified:** whether `FlowPermissionResponse` is exported from React Native 4.0.0 and Capacitor
+  4.1.0 (the minimum versions the articles state): only the current tags were read.
+- **Review findings, 2026-11-24 (multi-role review of this change):**
+  - The builder's warning callout prints one key per platform, so it is less complete than the docs
+    tables (dashboard code, 2026-11-24). Corrected 2026-11-27 (dashboard code): the callout now lists
+    every key and permission the app declares, from the same table as `FlowPermissionDeclarations`, with
+    Health Connect as a note for health on Android. `onboarding-actions` says it "lists" them.
+  - Platform caveats the builder table doesn't carry and the docs now state: the pre-iOS 17 calendar and
+    reminders keys (`NSCalendarsUsageDescription`, `NSRemindersUsageDescription`; the SDK supports iOS 15),
+    the HealthKit / HomeKit / Siri capabilities, the Android API levels of `ACTIVITY_RECOGNITION` (10),
+    `BLUETOOTH_CONNECT` (12) and `READ_MEDIA_*` (13), and that Android 12+ ignores a fine-location request
+    without coarse. Corrected 2026-11-26 against developer.android.com (training/permissions/requesting,
+    develop/sensors-and-location/location/permissions/runtime, reference/android/Manifest.permission):
+    the API levels hold; "ignores fine alone" holds only for *some* Android 12 releases; Bluetooth needs
+    `BLUETOOTH_SCAN` as well as `BLUETOOTH_CONNECT` on 12+, and `ACCESS_FINE_LOCATION` up to 11; photos
+    needs `READ_MEDIA_VIDEO` and `READ_MEDIA_VISUAL_USER_SELECTED` (14) too. The iOS keys hold against
+    developer.apple.com, plus `NSLocationWhenInUseUsageDescription` for Precise location and the
+    Communication Notifications capability for Focus status.
+  - The flow runs nothing when the selected section and **After response** are both empty (transformer
+    code, 2026-11-24), so the guides and `onboarding-actions` tell authors to keep a navigation action in
+    **After response**.
+  - Still open: the Android modal-activity question above (Flutter, Unity) — no Android device check yet.
+  - The Unity guide requires 4.3.0 on Android, but the newest Unity tag read on 2026-11-24 was
+    `4.3.0-beta.1`. Since 4.3.0 requires Unity 6, the Unity sample no longer has a pre-Unity-6 branch.
+    Corrected 2026-11-26: the requirement is gone (see the minimum-versions bullet). Superseded
+    2026-11-27: the Unity Android code now uses its own Java `.androidlib` plugin, not
+    `PermissionCallbacks`.
+
+### Permission kinds: verified facts and open items — 2026-11-26/27
+
+Sources: developer.apple.com and developer.android.com (fetched 2026-11-26), the public SDK and plugin
+repos at the tags named in the guides, dashboard code (2026-11-26/27), and device runs of the guides'
+code on 2026-11-27 (an iOS 26.5 Simulator with real dialogs, an Android 16 emulator, a physical iPhone on
+iOS 27.2). Corrections to earlier notes are made in place above.
+
+- **Builder (dashboard code, 2026-11-27):** the select's groups and 21 labels equal the reference's H2s
+  and H3s. The builder prints the full declarations row of the selected kind with its qualifiers, warns
+  that `local_network` and `health` give no refusal on iOS, and shows the generalized "no way out"
+  warning. It links the setup guides for `push` only until this docs PR ships.
+- **Analytics:** no SDK floor above 4.0.0 for `flow_permission_*` (AdaptySDK-iOS
+  `Sources/Events/AdaptyUI+Events.swift`; `session_id` from 4.1.0; AdaptySDK-Android
+  `adapty-ui/.../store/AnalyticsEffectHandler.kt`). The contract (outcome = the user's answer; unanswered
+  after 60 s; `instanceId` = the screen that sent the request) was checked on devices against the branch
+  build, 2026-11-26.
+- **SDK layer:** every wrapper passes the detail string through unchanged. Without a handler, Unity, KMP
+  and Flutter before 4.4.1 send no answer; Flutter 4.4.1+, React Native, Capacitor and native Android
+  answer `denied` with no status. Under a wrapper, the public `crossplatform` module of AdaptySDK-Android
+  replaces the native default listener. The iOS bridge flushes pending requests only on event-handler
+  registration.
+- **Mapping facts from vendor docs** (each in the reference with its source): the Android rationale is
+  also false after a dialog closed without a choice, so the rule reads it before and after and keeps a
+  "requested before" flag, checking rationale first; iOS ignores Always requests after Allow Once;
+  `locationManagerDidChangeAuthorization` also fires on manager creation; ATT shows a full-page sheet in
+  France, Germany, Italy, Poland and Romania and can ask again in the EU after a year;
+  `kCLErrorPromptDeclined` means the alert wasn't presented, while a decline completes with no error
+  (`CLError.h`, `CLLocationManager.h`; corrected 2026-11-27, the earlier note said the opposite); photos
+  add-only apps request `.addOnly`; Google Play limits `READ_MEDIA_IMAGES`/`VIDEO`; photo compatibility
+  mode applies to target SDK 34+; `NSRemindersUsageDescription` is a fallback on iOS 17+; `CAMERA`
+  implies `android.hardware.camera` and `.autofocus`; HealthKit write types map all/some/none to
+  `granted`/`limited`/`denied`; HomeKit's `.restricted` flag isn't a device policy; Focus status needs
+  notification authorization; local network is keyed on target SDK and device version (API 37).
+- **Verified on devices (2026-11-27):** **Allow While Using App** in the first Always alert reports
+  `.authorizedAlways` and **Allow Once** `.authorizedWhenInUse` (both answered `provisional`);
+  `music` and `media_library` share one authorization status; a new `HMHomeManager` has a decided status
+  synchronously, a HomeKit refusal calls no delegate, and the iOS guide polls every 0.25 s; iOS 18
+  limited contacts takes four steps and can exceed 60 s; a local network refusal is never reported
+  (timeout answer after 20.8 s on iOS 27.2); the temporary precise-location alert shows **Allow Once**
+  and **Don't Allow**, and Bluetooth access can survive a reinstall of the same bundle ID (physical
+  iPhone, docs commit 19b7fa625). Those two labels are device-verified, so they stay; the other iOS
+  button labels removed on 2026-11-26 stay out. On Android 16, the precise-location and photos dialogs
+  use new labels, so the reference describes them without labels; `pm revoke` doesn't clear the app's
+  own flags (use `pm clear`); `getSharedPreferences` in a property initializer crashed (fixed with
+  `by lazy`).
+- **Plugin traps the guides document:** permission_handler_android answers iOS-only kinds without a
+  dialog; permission_handler and react-native-permissions report every iOS refusal as permanent;
+  react-native-permissions reports iOS restricted as unavailable; Capacitor `prompt-with-rationale` is
+  Android's first refusal; `@capacitor/camera` reports Android `photos` granted with no permission;
+  moko-permissions throws on iOS `restricted` and its `MOTION` doesn't wait. Flutter needs
+  permission_handler `^13.0.2` with permission_handler_apple 9.6.4+.
+- **Guide conventions:** a 21-kind dispatcher in every guide; one `See [System permissions](…#<id>)`
+  pointer and one **Differs from System permissions** bullet per deviation under each H3; the KMP
+  moko section is `## If your app uses moko-permissions`; the Unity Android code uses its own Java
+  `.androidlib` plugin with AndroidX ActivityResult (it replaced the `PermissionCallbacks` sample).
+- **Softened or removed as unsourced:** a crash on an `INPreferences` status read without the Siri
+  capability and a crash without `NSFocusStatusUsageDescription` (one Simulator observation each);
+  Simulator Bluetooth and motion behavior; "without a crash" wording; speech `.denied` on unsupported
+  devices (removed 2026-11-27: Apple defines `.denied` as the user's refusal).
+- **Added 2026-11-30 (device runs and SDK code):** leaving the requesting screen and coming back within
+  60 s still reports `on_screen`, and a request the flow skips while it waits sends no event
+  (`FlowPermissionEvents`). The Adapty iOS SDK keeps one pending-result slot, so after the 60 s lock a late
+  result can reach the next request: a defect, kept out of the guides (they only say to pass a result for
+  every request) and listed in the rollout's open questions.
+- **Still unverified:** whether HomeKit sets `.restricted` on a refusal; whether Android stops showing the
+  precise-location upgrade or the background-location settings request after repeated refusals; Unity
+  coroutines on iOS under a presented flow; Android results delivered to an activity behind the flow's
+  `AdaptyUiActivity`; the iOS 2-second "no alert" heuristic for `location_always`; the iOS 17 calendar
+  upgrade prompt from write-only to full access; whether `RecognizerIntent` needs `RECORD_AUDIO`; media
+  library `.restricted` ("may access some of the content") kept as `restricted` by product decision.

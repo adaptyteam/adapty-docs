@@ -14,7 +14,7 @@ Follow this recipe to display the projected weight of each user as a chart in a 
 - Set up your app to [fetch](react-native-get-pb-paywalls) and [display](react-native-present-paywalls) flows.
 - Set up the native code of your app for custom elements, as in the [React Native guide](react-native-flow-custom-elements#before-you-start).
 - On iOS, the drag along the chart needs iOS 17 or later. On iOS 16, users see the line, but can't drag along it.
-- On Android, [set up Jetpack Compose](react-native-flow-custom-elements#set-up-jetpack-compose) in your app module. The chart in this recipe is a composable. Add Compose Foundation to your app with Gradle, from `androidx.compose.foundation:foundation`.
+- On Android, [set up Jetpack Compose](react-native-flow-custom-elements#set-up-jetpack-compose) in your app module. The chart in this recipe is a composable. Add Compose Foundation to your app with Gradle, from `androidx.compose.foundation:foundation`, without a version. The Compose BOM of `io.adapty:android-ui` sets the version.
 
 <CustomElementChartTwoFlows />
 
@@ -28,7 +28,7 @@ Follow this recipe to display the projected weight of each user as a chart in a 
 
 ## 3. Save the current and goal weight in your app
 
-Collect the current and goal weight from the `flow_user_input` events of the onboarding flow, as in [Process data from flows](react-native-flow-input). To know that the user reached the last screen, watch for a `flow_screen_showed` event with `is_last_screen` set to `true`. When the onboarding flow closes after that screen, pass both weights to `showWeightPaywall`, the function that [opens the paywall flow with the chart](#6-send-the-weights-from-your-javascript-code).
+Collect the current and goal weight from the `flow_user_input` events of the onboarding flow, as in [Process data from flows](react-native-flow-input). To know that the user reached the last screen, watch for a `flow_screen_showed` event with `is_last_screen` set to `true`. When the onboarding flow closes after that screen, pass the current and goal weight to `showWeightPaywall`, the function that [opens the paywall flow with the chart](#6-send-the-current-and-goal-weight-from-your-javascript-code).
 
 The following function returns the `onAnalytics` and `onDisappeared` handlers of the onboarding flow:
 
@@ -343,9 +343,9 @@ class CustomElementsResolver(
 </TabItem>
 </Tabs>
 
-Until your JavaScript code sends the weights to your native code, the resolver returns no view, and users see the fallback.
+Until your JavaScript code sends the current and goal weight to your native code, the resolver returns no view, and users see the fallback.
 
-## 6. Send the weights from your JavaScript code
+## 6. Send the current and goal weight from your JavaScript code
 
 Set the resolver at app launch, and fill the store from your JavaScript code through a [Turbo Native Module](https://reactnative.dev/docs/turbo-native-modules-introduction). The module has a JavaScript spec and an implementation for each platform.
 
@@ -385,7 +385,7 @@ Implement the module for each platform:
 <Tabs groupId="platform" queryString>
 <TabItem value="ios" label="iOS (Swift)" default>
 
-In your app target in Xcode, create an Objective-C++ module. It sends the weights to your Swift code through `NotificationCenter`:
+In your app target in Xcode, create an Objective-C++ module. It sends the current and goal weight to your Swift code through `NotificationCenter`:
 
 ```objectivec showLineNumbers title="RCTNativeWeightPlanStore.h"
 #import <AppSpecs/AppSpecs.h>
@@ -419,7 +419,7 @@ In your app target in Xcode, create an Objective-C++ module. It sends the weight
 @end
 ```
 
-In `AppDelegate.swift`, add a property for the weight plan. In the `application(_:didFinishLaunchingWithOptions:)` method, set the resolver, and observe `NotificationCenter` to update the weight plan with each pair of weights. The highlighted lines show what to add. Keep the rest of the `AppDelegate` class as it is:
+In `AppDelegate.swift`, add a property for the weight plan. In the `application(_:didFinishLaunchingWithOptions:)` method, set the resolver, and observe `NotificationCenter` to update the weight plan each time your JavaScript code sends the current and goal weight. The highlighted lines show what to add. Keep the rest of the `AppDelegate` class as it is:
 
 ```swift showLineNumbers title="ios/YourApp/AppDelegate.swift" {1,6-7,13-26}
 import AdaptyUI
@@ -435,7 +435,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
   ) -> Bool {
     AdaptyUI.setCustomElementsResolver(CustomElementsResolver(weightPlanStore: weightPlanStore))
-    // the weights that your JavaScript code sends through the native module
+    // the current and goal weight that your JavaScript code sends through the native module
     NotificationCenter.default.addObserver(
       forName: Notification.Name("WeightsDidChange"),
       object: nil,
@@ -543,7 +543,7 @@ PackageList(this).packages.apply {
 </TabItem>
 </Tabs>
 
-In your JavaScript code, send the weights to the store before the paywall flow opens:
+In your JavaScript code, send the current and goal weight to the store before the paywall flow opens:
 
 ```typescript showLineNumbers title="showWeightPaywall.ts"
 import { adapty, createFlowView } from 'react-native-adapty';
@@ -551,7 +551,7 @@ import NativeWeightPlanStore from './specs/NativeWeightPlanStore';
 
 export async function showWeightPaywall(currentWeight: number, goalWeight: number) {
   try {
-    // the native resolver builds the chart from these weights
+    // the native resolver builds the chart from the current and goal weight
     NativeWeightPlanStore.setWeights(currentWeight, goalWeight);
     const flow = await adapty.getFlow('weight_paywall');
     const view = await createFlowView(flow);

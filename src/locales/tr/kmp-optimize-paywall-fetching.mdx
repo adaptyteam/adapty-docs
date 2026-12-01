@@ -14,11 +14,93 @@ Bu kurallar, `Adapty.activate()` ve `Adapty.identify()` fonksiyonlarının zaten
 
 | Bunu yapın | Bunu yapmayın | Neden |
 |---|---|---|
-| Göstermek üzere olduğunuz placement'ı alın.                                                                                                                | Başlatma sırasında tüm placement'ları eş zamanlı olarak önceden alın.        | Toplu önceden alma, ana thread'i bloke eder ve ani yükleme sırasında siyah ekrana yol açar.                                  |
-| `getFlow`'u attribution'ın çözümlenme şansı bulduktan sonra alın; örneğin `activate`'ten 1–2 saniye sonra veya `setOnProfileUpdatedListener` tetiklendikten sonra. | `getFlow`'u uygulama başlangıcında çağırın.                       | Attribution henüz gelmemiştir. Flow, varsayılan kitleyle çözümlenir ve segmentleri ile ASA kişiselleştirmesini sessizce atlar. |
-| Bir `loadTimeout` ayarlayın ve her placement için bir [yedek paywall](fallback-paywalls) yapılandırın.                                                           | `getFlow`'u süresiz bekleyin.                     | Zaman aşımı olmadan, zayıf bağlantıdaki kullanıcılar ağ çözümlenene kadar boş bir ekran görür ya da uygulamayı kapatır.     |
+| Göstermek üzere olduğunuz placement'ı getirin ya da [`preloadFlows`](#preload-placements) ile önbelleği ısıtın (SDK 4.3.0-beta.1+). | Başlatma sırasında kendi eşzamanlı `getFlow` çağrılarınızı yayın. | El yapımı bir prefetch patlaması ana thread'i bloke eder ve siyah ekrana yol açar. `preloadFlows` bunun için tasarlanmıştır ve grubu tek bir çağrıyla native SDK'ya gönderir. |
+| Attribution'ın çözümlenebilmesi için — örneğin `activate`'ten 1–2 saniye sonra ya da `setOnProfileUpdatedListener` tetiklendikten sonra — `getFlow`'u çağırın. | `getFlow`'u uygulama başlatılırken çağırın. | Attribution henüz gelmemiştir. Flow, varsayılan kitleye göre çözümlenir ve segmentleri ile ASA kişiselleştirmesini sessizce atlar. |
+| Varsayılan 5 saniyelik `loadTimeout` değerini koruyun ya da başka bir değer ayarlayın ve her placement için bir [yedek paywall](fallback-paywalls) yapılandırın. | `getFlow`'a hiçbir zaman tetiklenmeyecek kadar büyük bir `loadTimeout` verin. | Zaman aşımı hiç tetiklenmezse, zayıf bağlantıdaki kullanıcılar ağ bağlantısı sağlanana kadar boş ekran görür ya da uygulamayı kapatır. |
 
 Özel paywall'lar ve ürünler hakkında bilgi almak için `fetchPolicy` ve `loadTimeout` parametre referansı için [Özel paywall'ları ve ürünleri getir](fetch-paywalls-and-products-kmp) bölümüne, doğru placement'ı seçmek için ise [Placement'lar](placements) bölümüne bakın.
+
+## Placement'ları önceden yükle \{#preload-placements\}
+
+:::info
+`preloadFlows` ve `preloadFlowsForDefaultAudience`, SDK 4.3.0-beta.1 sürümünden itibaren kullanılabilir.
+:::
+
+`preloadFlows`, flow JSON'ını önceden önbelleğe alır. Ardından her zamanki gibi kullanırsınız: flow için `getFlow`, görünümü için `createFlowView`.
+
+`fetchPolicy`, sonraki `getFlow`'un önce hangi katmandan okuyacağını belirler; önbelleğe erişip erişemeyeceğini değil:
+
+- `AdaptyPaywallFetchPolicy.ReturnCacheDataElseLoad`, önce önbelleğe alınmış kopyayı okur ve yalnızca önbellekte hiçbir şey yoksa ağa gider. `AdaptyPaywallFetchPolicy.ReturnCacheDataIfNotExpiredElseLoad(maxAgeMillis)`, kopya `maxAgeMillis` değerinden daha yeni olduğu sürece aynı şeyi yapar.
+- Varsayılan olan `AdaptyPaywallFetchPolicy.Default`, önce ağa gider ve istek başarısız olduğunda veya zaman aşımına uğradığında önbelleğe alınmış kopyaya geri döner.
+
+Bir ön yükleme her durumda fayda sağlar, ancak farklı biçimlerde: cache-first politikası isteği tamamen ortadan kaldırırken, varsayılan politika isteği koruyup üzerine sıcak bir kopya ekler. [Test cihazında](test-devices), `getFlow` her politikada önbelleği atlar ve yalnızca ağ isteği başarısız olursa ön yüklenmiş kopyayı kullanır.
+
+Oturumun hangi placement'lara ihtiyaç duyacağını bildiğinizde, ancak henüz göstermek istemediğinizde bunu kullanın — örneğin, kullanıcının henüz dokunmadığı bir düğmenin arkasındaki flow için.
+
+:::warning
+Bir preload, çalıştığında kitleyi çözer. Attribution gelmeden önce preload yaparsanız ve ardından cache-first `fetchPolicy` ile `getFlow` çağırırsanız, kullanıcı attribution olmadan seçilen varyantı görür; bu durum segmentleri ve ASA kişiselleştirmesini devre dışı bırakır. Preload işlemini attribution çözümlendikten sonra yapın — örneğin `setOnProfileUpdatedListener` tetiklendikten sonra — ya da varsayılan `fetchPolicy` ayarını koruyun.
+:::
+
+```kotlin showLineNumbers
+
+Adapty.preloadFlows(
+    placementIds = listOf("onboarding", "main_paywall"),
+    loadTimeout = 5.seconds
+).onError { error ->
+    // at least one placement failed to preload
+}
+
+// Later, when the user reaches the paywall:
+Adapty.getFlow(
+    placementId = "main_paywall",
+    fetchPolicy = AdaptyPaywallFetchPolicy.ReturnCacheDataElseLoad
+).onSuccess { flow ->
+    // use the flow
+}.onError { error ->
+    // handle the error
+}
+```
+
+**Parametreler:**
+
+- `placementIds` (gerekli): önceden yüklenecek placement'lar.
+- `loadTimeout` (isteğe bağlı): önceden yükleme için toplam süre bütçesi. Varsayılan değer 5 saniyedir; 1 saniyenin altındaki değerler 1 saniyeye yükseltilir. Süre dolana kadar yüklenemeyen placement'lar varsayılan kitle için getirilir.
+
+**Bilinmesi gereken davranışlar:**
+
+- Çağrı yalnızca tüm placement'lar denenip başarısız olduktan sonra, başarısız olan tüm placement'ları kapsayan tek bir `AdaptyError` ile başarısız olur. Bir placement'ın başarısız olması diğerlerini durdurmaz; yüklenen placement'lar önbellekte kalır.
+- Preloading her zaman ağa gider: kendine ait bir `fetchPolicy`'si yoktur.
+- Preloading yalnızca önbelleği ısıtır. İçerik döndürmez — görüntülemek için yine de `getFlow` çağırmanız gerekir.
+
+### Bir preload neyi kapsar \{#what-a-preload-covers\}
+
+Bir flow ekrana katman katman ulaşır. Preload, `getFlow`'un yaptığı gibi tam olarak ilk katmanı kapsar:
+
+| Katman | Tarafından Getirilen | Önbellek ile ısıtıldı mı |
+|---|---|---|
+| Flow JSON — seçilen varyant, ürün ID'leri ve remote config | `getFlow` | Evet |
+| UI düzeni — ekranın yapısı, stili ve metni | `createFlowView` | Hayır |
+| Görseller (video öğesinin yerine geçen sabit kare dahil) | `createFlowView`, arka planda | Hayır |
+| Ürünler | `createFlowView` veya `getPaywallProducts` | Hayır |
+| Video dosyaları | Ekran render edilirken sistem oynatıcısı tarafından | SDK tarafından önbelleğe alınmaz |
+
+`createFlowView`, düzeni üç yerde şu sırayla arar:
+
+1. Uygulamanın yeniden başlatılmasından sonra da varlığını sürdüren yerel SDK'nın disk cache'i.
+2. Flow'u en son yayımladıktan sonra indirdiyseniz, SDK 4.4 veya üzeri için [yedek dosyanız](kmp-use-fallback-paywalls).
+3. Ağ üzerinden Adapty. Bu, önceden yükleme yapılmış olsa bile bir gidiş-dönüş gerektirir. Uygulama her yayımlanmış flow sürümünü ilk kez gösterdiğinde, yerel SDK bu isteği yapar. Ardından düzeni disk cache'e kaydeder.
+
+`createFlowView` için `loadTimeout` tetiklendiğinde, yerel SDK yedek seçeneğe geçmez: düzeni Adapty API'sinden tekrar talep eder. `loadTimeout` bu ikinci isteği sınırlandırmaz.
+
+### Kitle segmentasyonunu atla \{#skip-audience-segmentation\}
+
+Kitle segmentasyonunu hiç beklemeden önbelleği ısıtmak için varsayılan kitle varyantını kullanın. Zaman aşımı gerekmez:
+
+```kotlin showLineNumbers
+Adapty.preloadFlowsForDefaultAudience(placementIds = listOf("main_paywall"))
+```
+
+Sonraki bir `getFlowForDefaultAudience` çağrısı, `getFlow`'un bir `preloadFlows` kopyasını okuduğu gibi bu kopyayı okur.
 
 ## İlk ekran medyasını uygulama paketinden göster \{#show-first-screen-media-from-the-app-bundle\}
 
@@ -48,15 +130,18 @@ AdaptyUI.createFlowView(
 
 Paket haline getirilen dosyalar uygulamanızın indirme boyutunu artırır; bu nedenle yalnızca kullanıcıların ilk gördüğü medyayı paketleyin.
 
-Paketlemediğiniz medya dosyaları yine de anında görünür: flow'un düzeni, bir videonun sabit karesi dahil her görselin küçük düşük çözünürlüklü bir kopyasını içerir ve tam dosya yüklenene kadar bunu gösterir.
+Paketlenmiş bir görsel bekleme süresi olmadan görünür, ancak SDK yüklenen görseli arka planda indirmeye devam eder.
 
-`customAssets` referansının tamamı için bkz. [Varlıkları özelleştirme](kmp-get-pb-paywalls#customize-assets).
+Paketlemediğiniz medyalar da hemen görünür: flow'un düzeni, bir videonun sabit karesi dahil her görsel için küçük düşük çözünürlüklü bir kopya içerir ve tam dosya yüklenene kadar bunu gösterir.
+
+`customAssets` referansının tamamı için bkz. [Varlıkları özelleştir](kmp-get-pb-paywalls#customize-assets).
 
 ## Zayıf bağlantı için ayarlama \{#tune-for-poor-connectivity\}
 
 Sürekli zayıf bağlantının yaşandığı pazarlar için (kırsal alanlar, toplu taşıma, yönlendirme sorunlarından etkilenen bölgeler):
 
-- İlk fetch dışındaki tüm fetchlerde `fetchPolicy = AdaptyPaywallFetchPolicy.ReturnCacheDataElseLoad` kullanın.
-- Adapty kontrol panelindeki her placement için bir [yedek paywall](fallback-paywalls) yapılandırın.
-- `loadTimeout` değerini 3–5 saniyeye ayarlayın ve zaman aşımı gerçekleştiğinde yedek paywalla geçin.
-- Flow gösterimini `Adapty.getProfile()` çağrısına bağlamayın. `getFlow`'u bağımsız çağırın; böylece yavaş bir profil yanıtı kullanıcı arayüzünü bloke etmez.
+- Her fetch işleminde (ilk hariç) `fetchPolicy = AdaptyPaywallFetchPolicy.ReturnCacheDataElseLoad` ayarlayın.
+- Adapty kontrol panelinde her placement için bir [yedek paywall](fallback-paywalls) yapılandırın.
+- `loadTimeout` değerini hız ve hedefleme arasında dengeleyin. Daha kısa bir timeout ile kullanıcılar yedek içeriği daha erken görür. Daha uzun bir timeout ile hedeflenen flow'un yüklenmesi için daha fazla zaman olur.
+- Flow'u [hafif tutun](flow-size); böylece layout daha hızlı indirilir.
+- Flow gösterimini `Adapty.getProfile()` çağrısına bağlamayın. Yavaş bir profilin kullanıcı arayüzünü bloke etmemesi için `getFlow` fonksiyonunu bağımsız olarak çağırın.

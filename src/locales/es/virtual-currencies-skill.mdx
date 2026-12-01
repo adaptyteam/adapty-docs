@@ -1,0 +1,108 @@
+---
+title: "Skill de agente para monedas virtuales"
+description: "Instala el skill de monedas virtuales para que tu herramienta de IA lea y modifique monedas virtuales de Adapty y productos vinculados, y explique y corrija saldos de usuarios."
+metadataTitle: "Skill de Agente para Monedas Virtuales | Documentación de Adapty"
+---
+
+[Las monedas virtuales](virtual-currencies) otorgan créditos a tus usuarios cuando compran un producto o renuevan una suscripción. El skill de virtual-currencies las gestiona desde tu herramienta de IA. Tu agente lista tus monedas, muestra cuántos créditos otorga cada producto vinculado, crea una moneda y añade, modifica o elimina sus productos vinculados. También lee las transacciones de créditos y los saldos de un usuario, para que puedas saber por qué ese usuario tiene un determinado saldo. Con tu aprobación, acredita o debita el saldo de un usuario. Funciona a través de los [comandos CLI `adapty virtual-currencies`](developer-cli-virtual-currencies) o el [servidor MCP de Adapty](adapty-mcp).
+
+:::note
+Antes de cada cambio, el skill te muestra qué se va a modificar y espera tu aprobación. Cuando el skill cambia la cantidad de créditos que otorga un producto, el cambio se aplica a partir de la siguiente compra o renovación. Una corrección de saldo se aplica de inmediato.
+:::
+
+## Qué puedes preguntar \{#what-you-can-ask\}
+
+Pregunta como lo harías con un compañero de trabajo. No hace falta que menciones el skill:
+
+```
+Which virtual currencies does my app have?
+
+How many gems does the Starter pack give?
+
+Give the Starter pack 50 gems.
+
+Create a currency "Gems" and give 100 gems for each Gem pack purchase.
+
+Stop giving gems for the Weekly subscription.
+
+Why does user 4512 have 40 coins?
+
+User 4512 should have 50 gems, not 40. Correct the balance.
+
+A player's 400 coins disappeared after they reinstalled the app. Why?
+```
+
+<AgentChat title="virtual-currencies" caption="Ejemplo de conversación con una aplicación de muestra. Tus productos y monedas serán diferentes.">
+<ChatTurn role="user">Dale al pack Starter 50 gemas.</ChatTurn>
+<ChatTurn role="tool" summary="Leer la moneda">
+
+- `adapty virtual-currencies list`
+- `adapty virtual-currencies get <gems-id>`
+
+</ChatTurn>
+<ChatTurn role="confirm" summary="Cambiar las gemas del pack Starter">
+
+Cambia cuántas gemas acredita el pack Starter.
+
+- Pack inicial: 30 → 50 gemas por cada compra.
+- Los otros 3 productos de Gemas se mantienen igual.
+- **La nueva cantidad se aplica a partir de la siguiente compra. Las compras anteriores conservan sus gemas.**
+
+¿Confirmas el cambio?
+
+1. Sí
+2. No
+
+</ChatTurn>
+</AgentChat>
+
+## Antes de empezar
+
+- **Productos en Adapty**: Una moneda otorga créditos a través de sus [productos](create-product) vinculados en Adapty.
+- **Una herramienta de IA conectada a tu cuenta de Adapty**: El skill funciona a través del [servidor MCP de Adapty](adapty-mcp) o la [CLI de Adapty](developer-cli). En Claude Code y Codex, el plugin añade el servidor MCP, así que solo tienes que iniciar sesión. El skill comprueba cuál de los dos tiene tu herramienta de IA y lo utiliza. Si tiene ambos, usa el servidor MCP. Si no tiene ninguno, el skill pregunta cuál quieres configurar.
+
+## Instala el skill \{#install-the-skill\}
+
+El skill de monedas virtuales forma parte del [plugin de Adapty](manage-adapty-with-ai).
+
+<AdaptySkillsInstall />
+
+## Qué pregunta el skill antes de cada cambio \{#what-the-skill-asks-before-each-change\}
+
+Justo antes de cada cambio, el skill carga los datos más recientes de Adapty y te muestra qué va a cambiar. Luego espera tu aprobación, aunque ya hayas dicho "adelante" antes de ver el cambio. Si dices que no, el skill no cambia nada.
+
+| Cambio | Lo que el skill te indica |
+|---|---|
+| Crear una moneda | El código, el nombre y los productos vinculados. No puedes eliminar una moneda ni cambiar su código, y una app puede tener hasta 20 monedas. Un saldo pertenece a un perfil de usuario concreto, así que si tus usuarios no inician sesión, pierden sus créditos al reinstalar la app o cambiar de dispositivo. |
+| Añadir o cambiar productos vinculados | Cada producto que cambia: si es nuevo, o sus créditos antes y después, por cada compra o período de suscripción. Los suscriptores activos recibirán el nuevo importe en su próxima renovación. El resto de productos vinculados permanece igual. |
+| Eliminar un producto vinculado | El producto con sus créditos actuales. Sus compras dejan de otorgar créditos de esta moneda, y ninguna transacción registra las compras que no los otorgan. Los créditos ya concedidos se mantienen. |
+| Cambiar el nombre o la descripción | El nombre o la descripción antes y después. El resto permanece igual. |
+| Corregir el saldo de un usuario | El usuario, el saldo antes y después, el código de moneda, la dirección y la operación; por ejemplo, `4512: 40 → 50 GEMS, credit, adjustment`. Cada corrección modifica el saldo de una única moneda para un único usuario. No se puede deshacer una corrección. Para compensarla, solicita una segunda corrección con el mismo importe en la dirección contraria. |
+
+Otra persona puede editar el nombre, la descripción o los productos vinculados de una moneda virtual al mismo tiempo que el skill. Si ese cambio ocurre mientras el skill espera tu aprobación, el skill no lo sobreescribe y no guarda nada. El skill te muestra de nuevo su cambio, basándose en los datos más recientes, y te pide aprobación.
+
+Cuando un cambio falla por un error de red o de servidor, el skill no puede saber si Adapty guardó el cambio. En lugar de enviarlo de nuevo, el skill carga los últimos datos de Adapty y te indica qué guardó Adapty. Si algo que aprobaste no se guardó, el skill te muestra qué sigue pendiente de cambio y vuelve a pedirte confirmación.
+
+La corrección de saldo es la excepción, porque Adapty realiza una corrección por cada clave de idempotencia. Cuando una corrección falla por un error de red o de servidor, el skill envía esa corrección a Adapty una vez más con la misma clave, en el plazo de una hora desde el primer envío:
+
+- Si el primer envío realizó la corrección, el segundo no cambia nada.
+- Si el primer envío no realizó la corrección, el segundo la aplica.
+
+El skill nunca reenvía una corrección con una clave nueva, porque una clave nueva genera una segunda corrección. Si el skill no tiene clave para la corrección, ha pasado una hora o el segundo envío también falla, el skill no vuelve a intentar el envío. Lee los saldos y transacciones del usuario, te indica qué guardó Adapty y se detiene. Si Adapty no guardó la corrección, vuelve a pedírsela al skill. El skill te muestra la corrección y espera tu aprobación.
+
+## Cómo el skill explica un saldo \{#how-the-skill-explains-a-balance\}
+
+Pregunta por qué un usuario tiene un saldo, y el skill lee las transacciones de crédito y los saldos del usuario, por el ID de perfil o por tu propio ID de usuario. Te indica qué compras, gastos y concesiones han generado el saldo, y qué créditos caducan y cuándo. El [perfil del usuario](virtual-currency-balance) en el dashboard muestra los mismos datos.
+
+Si los créditos de un usuario desaparecen tras una reinstalación, en un dispositivo nuevo o después de iniciar sesión, el skill te pide el perfil anterior del usuario y lee su saldo. Un saldo pertenece a un perfil y no se transfiere a otro, por lo que los créditos permanecen en el perfil anterior. Para mantener el saldo de cada usuario en todos sus dispositivos, [identifica a tus usuarios](virtual-currency-balance#balances-profiles-and-devices).
+
+Para corregir el saldo después de la explicación, pídele al skill que aplique la corrección. El skill te muestra la corrección y espera tu aprobación.
+
+## Límites \{#limits\}
+
+- **No eliminar una moneda**: No puedes eliminar una moneda ni cambiar su código, ni en el skill ni en el dashboard.
+- **Un usuario por cada corrección**: Cada corrección cambia el saldo de una sola moneda para un único usuario, igual que el formulario [Adjust balance](virtual-currency-balance#adjust-a-balance-manually) del dashboard. Tu servidor gasta y concede créditos a través de la API del lado del servidor: consulta la [guía de inicio rápido de moneda virtual](virtual-currency-quickstart) y [Conceder un saldo inicial](grant-initial-balance).
+- **Clave de idempotencia de una hora**: Adapty aplica la clave de una corrección una sola vez por usuario durante una hora, y no compara el resto de la solicitud. Para más detalles, consulta [Enviar una corrección solo una vez](developer-cli-virtual-currencies#send-a-correction-only-once).
+- **Sin cambios desatendidos**: Cada cambio requiere aprobación humana. Si el skill se ejecuta donde nadie puede aprobar un cambio, como en una tarea programada o un script, no modifica nada en Adapty. En su lugar, responde con un comando de CLI que puedes ejecutar tú mismo. Para automatizar cambios, omite el skill y ejecuta los [comandos de CLI con `--yes`](developer-cli-virtual-currencies#confirmation-in-scripts-and-agents) en tu script.
+
+Para ejecutar los comandos tú mismo, sin el skill, consulta [Gestionar monedas virtuales desde la CLI](developer-cli-virtual-currencies).

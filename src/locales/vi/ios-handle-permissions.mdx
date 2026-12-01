@@ -1,82 +1,327 @@
 ---
 title: "Xử lý yêu cầu quyền trong flow - iOS"
-description: "Yêu cầu người dùng cấp quyền thông báo đẩy từ một flow trong ứng dụng iOS của bạn bằng AdaptySystemRequestsHandler, và trả về câu trả lời của họ cho flow."
+description: "Yêu cầu người dùng cấp quyền hệ thống, chẳng hạn như thông báo đẩy hoặc quyền truy cập camera, từ một flow trong ứng dụng iOS của bạn bằng giao thức AdaptySystemRequestsHandler, và truyền kết quả vào flow."
 metadataTitle: "Xử lý quyền trong Flow - iOS | Tài liệu Adapty"
 ---
 
-Một [flow](adapty-flow-builder) có thể yêu cầu người dùng cấp quyền gửi thông báo đẩy thông qua hành động **Request permission**, ví dụ trên màn hình onboarding giải thích mục đích của thông báo. Adapty SDK không tự hiển thị hộp thoại cấp quyền hệ thống. Thay vào đó, SDK chuyển yêu cầu đến `AdaptySystemRequestsHandler` trong ứng dụng của bạn. Ứng dụng sẽ hiển thị hộp thoại và trả về câu trả lời của người dùng, sau đó flow tiếp tục.
+Một [flow](adapty-flow-builder) có thể yêu cầu người dùng cấp quyền hệ thống thông qua hành động **Request permission**. Trước khi ứng dụng có thể sử dụng thông báo, camera, vị trí hoặc tính năng được bảo vệ khác, hệ điều hành sẽ hỏi người dùng về quyền hệ thống đó. Ví dụ: màn hình onboarding có thể giải thích về thông báo đẩy rồi yêu cầu quyền, hoặc một flow có thể yêu cầu quyền truy cập camera trước một tính năng quét tài liệu. SDK Adapty gửi yêu cầu quyền đến một handler trong ứng dụng của bạn: một class tuân theo protocol `AdaptySystemRequestsHandler`. Ứng dụng của bạn tự hiển thị hộp thoại quyền hệ thống và truyền kết quả trở lại cho flow. Sau đó flow tiếp tục.
 
 ## Trước khi bắt đầu \{#before-you-start\}
 
 Bạn cần:
 
-- **Adapty iOS SDK 4.0.0 trở lên**: Các phiên bản cũ hơn không có `AdaptySystemRequestsHandler`.
-- **Một flow có action Request permission**: Trong Flow & Paywall Builder, thêm action **Request permission** vào trigger **On Tap** hoặc **On Screen Appear** của một phần tử. Trong phần **After response**, thêm các action sẽ chạy sau khi người dùng trả lời, chẳng hạn như **Navigate Next**. Để xem cài đặt cho action này, hãy tham khảo [Request permission](onboarding-actions#request-permission).
+- **Adapty iOS SDK 4.0.0 trở lên**: Các phiên bản cũ hơn không có giao thức `AdaptySystemRequestsHandler`.
+- **Chuỗi mục đích cho mỗi quyền mà handler của bạn yêu cầu**: Đây là đoạn văn bản trong `Info.plist` giải thích cho người dùng lý do ứng dụng cần quyền đó. Xem [Khai báo các quyền](#declare-the-permissions).
+
+:::note
+**Nếu ứng dụng của bạn đã có handler xử lý push notification**: Handler này không cần thay đổi code để xử lý các yêu cầu push notification. Với các kết quả không được cấp phép, flow sẽ chạy các hành động **After response**. Để flow chạy các hành động **When denied**, hãy truyền đối số `"denied"`, `"restricted"`, hoặc `"permanently_denied"` vào `.denied`. Ví dụ: `.denied("denied")`. Để yêu cầu các quyền khác, hãy thêm các case tương ứng vào handler.
+:::
+
+## Thêm yêu cầu vào flow \{#add-the-request-to-a-flow\}
+
+:::link
+Bài viết chính: [Yêu cầu quyền trong flow](flow-permissions)
+:::
+
+Trong Flow & Paywall Builder, thêm hành động **Request permission** vào trigger **On Tap** hoặc **On Screen Appear** của một phần tử. Trong hành động, chọn quyền từ menu **Permission**, rồi thêm các hành động cho từng kết quả.
 
 ## Flow yêu cầu quyền như thế nào \{#how-the-flow-requests-a-permission\}
 
 1. Flow đến hành động **Request permission**: người dùng nhấn vào phần tử, hoặc màn hình xuất hiện.
-2. Adapty SDK gọi `handlePermission(_:withCustomArgs:)` trên handler của bạn với `.push`.
-3. App của bạn yêu cầu quyền từ iOS và trả về `.granted` hoặc `.denied`.
-4. Flow thực thi các hành động **After response**. Các hành động này giống nhau cho cả hai câu trả lời.
+2. Adapty SDK gọi phương thức `handlePermission(_:withCustomArgs:)` của handler của bạn với quyền đã chọn trong hành động: một enum case [`AdaptyPermission`](#declare-the-permissions), chẳng hạn như `.push` hoặc `.camera`.
+3. Ứng dụng của bạn yêu cầu quyền từ iOS và trả về `.granted` hoặc `.denied`.
 
-Flow sẽ chờ trên màn hình cho đến khi ứng dụng của bạn trả về kết quả. Nếu ứng dụng không bao giờ trả lời, flow sẽ tiếp tục hiển thị trên màn hình đó. Nếu iOS không hiển thị hộp thoại — chẳng hạn vì người dùng đã trả lời trước đó — ứng dụng của bạn sẽ nhận được kết quả ngay lập tức và flow sẽ chạy các hành động trong **After response** ngay lập tức. Nếu các hành động đó điều hướng khỏi màn hình, người dùng sẽ chỉ thấy màn hình yêu cầu quyền trong một khoảnh khắc ngắn.
+<FlowPermissionAnswers />
 
-Với **On Screen Appear**, flow sẽ không gửi lại yêu cầu khi người dùng quay lại màn hình bằng hành động **Navigate back**. Với **On Tap**, mỗi lần nhấn đều gửi một yêu cầu mới, ngoại trừ những lần nhấn trong khi yêu cầu đang chờ phản hồi từ bạn.
+Flow sẽ dừng lại trên màn hình cho đến khi ứng dụng của bạn truyền kết quả. Nếu ứng dụng không bao giờ truyền kết quả, flow sẽ ở lại trên màn hình đó. Nếu iOS không hiển thị hộp thoại — ví dụ vì người dùng đã cấp hoặc từ chối quyền trước đó — ứng dụng của bạn sẽ truyền kết quả đến flow mà không cần chờ người dùng. Flow sau đó sẽ chạy ngay các hành động tương ứng với kết quả đó. Nếu các hành động đó chuyển khỏi màn hình hiện tại, người dùng sẽ chỉ thấy màn hình yêu cầu quyền trong một khoảnh khắc ngắn.
+
+Flow gửi đến ứng dụng của bạn một yêu cầu quyền tại một thời điểm. [Trigger của action](onboarding-actions#request-permission) quyết định tần suất flow gửi yêu cầu. Handler của bạn có thể nhận cùng một quyền nhiều lần, ví dụ mỗi khi người dùng nhấn. Mỗi lần, hãy trả về kết quả tương ứng với trạng thái ủy quyền hiện tại.
 
 ## Triển khai handler \{#implement-the-handler\}
 
-Để xử lý các yêu cầu quyền, hãy tạo một class tuân theo `AdaptySystemRequestsHandler` và triển khai `handlePermission(_:withCustomArgs:)`. Trả về `.denied` cho các quyền mà ứng dụng của bạn không yêu cầu.
+:::warning
+**Chỉ yêu cầu những quyền mà ứng dụng của bạn đã khai báo. Với mọi quyền khác, một trường hợp `default` trong handler của bạn trả về `.denied("unsupported")`.** Với hầu hết các quyền, iOS sẽ chấm dứt ứng dụng khi ứng dụng yêu cầu một quyền mà chuỗi mục đích (purpose string) còn thiếu trong `Info.plist`. Tác giả flow có thể thêm yêu cầu cho bất kỳ quyền nào vào bất kỳ lúc nào, và flow đó cũng sẽ được áp dụng cho các phiên bản ứng dụng được phát hành trước khi yêu cầu đó được thêm vào.
+:::
+
+Để xử lý các yêu cầu quyền, hãy tạo một class tuân theo protocol `AdaptySystemRequestsHandler` và triển khai phương thức `handlePermission(_:withCustomArgs:)`. Handler này xử lý yêu cầu quyền thông báo đẩy và quyền truy cập camera. Với mọi quyền khác, nó trả về `.denied("unsupported")` mà không hiển thị hộp thoại:
 
 ```swift showLineNumbers title="Swift"
 
 @MainActor
-final class PushPermissionHandler: AdaptySystemRequestsHandler {
+final class FlowPermissionHandler: AdaptySystemRequestsHandler {
     func handlePermission(
         _ permission: AdaptyPermission,
         withCustomArgs customArgs: [String: String]?
     ) async -> AdaptyPermissionResult {
-        guard permission == .push else { return .denied(nil) }
-
-        do {
-            let granted = try await UNUserNotificationCenter.current()
-                .requestAuthorization(options: [.alert, .badge, .sound])
-            return granted ? .granted(nil) : .denied(nil)
-        } catch {
-            return .denied(error.localizedDescription)
+        switch permission {
+        case .push: return await requestPush()
+        case .camera: return await requestCamera()
+        // Add a case for each permission that your app requests.
+        default:
+            // A permission this app version doesn't request, or a value
+            // the Adapty SDK doesn't know (.custom): pass the result without a dialog.
+            return .denied("unsupported")
         }
     }
 }
 ```
 
-`handlePermission(_:withCustomArgs:)` nhận:
+Hàm xử lý gọi các hàm `requestPush()` và `requestCamera()`: sao chép chúng từ [Code cho từng quyền](#code-for-each-permission). Để yêu cầu thêm một quyền khác, thêm case tương ứng vào câu lệnh `switch` và viết hàm mà case đó gọi.
 
-- **`permission`**: Quyền mà flow yêu cầu. Hành động **Request permission** gửi `.push`.
-- **`customArgs`**: Các đối số tùy chỉnh của yêu cầu. Hành động **Request permission** không gửi gì, nên giá trị là `nil`.
+### Đọc yêu cầu \{#read-the-request\}
 
-`.granted` và `.denied` nhận một chuỗi tùy chọn kèm theo chi tiết. Bạn có thể truyền `nil`.
+Phương thức `handlePermission(_:withCustomArgs:)` nhận:
 
-Quyền được cấp cho phép ứng dụng hiển thị thông báo. Để nhận push notification, hãy đăng ký thiết bị với APNs và gửi device token đến push provider, giống như ứng dụng của bạn thực hiện bên ngoài flow.
+- **`permission`**: Quyền được chọn trong action. Enum `AdaptyPermission` có một case cho mỗi quyền trong [Khai báo các quyền](#declare-the-permissions). Một giá trị mà Adapty SDK không nhận ra sẽ được truyền vào dưới dạng enum case `.custom(String)`.
+- **`customArgs`**: Các đối số tùy chỉnh của yêu cầu. Action **Request permission** không gửi đối số nào, vì vậy giá trị là `nil`.
 
-`AdaptySystemRequestsHandler` cũng khai báo `handleAppReviewRequest()`. Triển khai mặc định của nó sẽ hiển thị lời nhắc đánh giá trên App Store, vì vậy bạn không cần phải tự triển khai.
+### Truyền kết quả vào flow
+
+Để truyền kết quả vào flow:
+
+1. Trong phương thức `handlePermission(_:withCustomArgs:)`, hiển thị hộp thoại hệ thống.
+2. Trả về `.granted` nếu người dùng đã cấp quyền, và `.denied` nếu không.
+3. Để flow chạy các hành động **When denied**, truyền đối số `"denied"`, `"restricted"`, hoặc `"permanently_denied"` vào `.denied`. Ví dụ: `.denied("permanently_denied")`. Nếu không có đối số này, flow sẽ chạy các hành động **After response**.
+
+<FlowPermissionStrings />
+
+Các enum case `.granted` và `.denied` nhận một đối số `String` tùy chọn. Ví dụ: `.granted("limited")`. Để trả về kết quả không được cấp phép mà không có đối số, hãy trả về `.denied(nil)`. Flow sau đó sẽ chạy các hành động **After response**.
+
+### Yêu cầu đánh giá ứng dụng \{#app-review-requests\}
+
+Giao thức `AdaptySystemRequestsHandler` cũng khai báo phương thức `handleAppReviewRequest()`. Triển khai mặc định của nó sẽ hiển thị lời nhắc đánh giá App Store, vì vậy bạn không cần phải tự triển khai.
 
 ## Truyền handler vào cấu hình flow \{#pass-the-handler-to-the-flow-configuration\}
 
 :::warning
-**Nếu không có handler, flow sẽ dừng lại tại bước yêu cầu quyền.** Nếu bạn không truyền `systemRequestsHandler`, iOS sẽ không hiển thị bất kỳ hộp thoại nào. Flow sẽ dừng ở màn hình đã gửi yêu cầu và không thực thi các hành động **After response**.
+**Nếu không có handler, flow sẽ dừng lại ở bước yêu cầu quyền.** Nếu bạn không truyền handler vào tham số `systemRequestsHandler`, ứng dụng sẽ không hiển thị hộp thoại nào. Flow sẽ dừng lại ở màn hình đã gửi yêu cầu và không thực thi các hành động **When allowed**, **When denied**, hay **After response**.
 :::
 
-Để gửi các yêu cầu quyền của flow đến handler của bạn, hãy truyền handler vào tham số `systemRequestsHandler` của `AdaptyUI.getFlowConfiguration`:
+Để gửi các yêu cầu quyền của flow đến handler của bạn, hãy truyền handler vào tham số `systemRequestsHandler` của phương thức `AdaptyUI.getFlowConfiguration`. Từ SDK 4.5 trở lên, phương thức này yêu cầu tham số `preferredLocales`: [truyền ngôn ngữ của người dùng](localizations-and-locale-codes#pass-the-users-languages-to-the-sdk) vào đó:
+
+<Tabs groupId="ios-sdk-version" queryString>
+<TabItem value="4.5" label="SDK 4.5 or later" default>
 
 ```swift showLineNumbers title="Swift"
-let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
-    forFlow: flow,
-    systemRequestsHandler: PushPermissionHandler()
-)
+do {
+    let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
+        forFlow: flow,
+        preferredLocales: Locale.preferredLanguages,
+        systemRequestsHandler: FlowPermissionHandler()
+    )
+    // present the flow with flowConfiguration
+} catch {
+    // handle the error
+}
 ```
 
-Cấu hình flow giữ một strong reference đến handler, vì vậy bạn không cần lưu trữ nó. Cả SwiftUI và UIKit đều trình bày flow từ cấu hình này, nên handler hoạt động với cả hai. Để biết thêm chi tiết, xem [Hiển thị flows & paywall](ios-present-paywalls).
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
-## Kiểm tra yêu cầu cấp quyền \{#test-the-permission-request\}
+```swift showLineNumbers title="Swift"
+do {
+    let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
+        forFlow: flow,
+        systemRequestsHandler: FlowPermissionHandler()
+    )
+    // present the flow with flowConfiguration
+} catch {
+    // handle the error
+}
+```
 
-iOS chỉ hiển thị hộp thoại thông báo một lần cho mỗi lần cài đặt ứng dụng. Để xem lại hộp thoại trong khi bạn kiểm thử flow, hãy xóa ứng dụng khỏi thiết bị rồi cài lại. Sau đó mở flow và đến bước action **Request permission**. Nếu màn hình đứng yên và không có hộp thoại nào xuất hiện, nghĩa là flow không nhận được câu trả lời: hãy đảm bảo bạn đã truyền `systemRequestsHandler` vào `AdaptyUI.getFlowConfiguration`.
+</TabItem>
+</Tabs>
+
+Cấu hình flow giữ một strong reference đến handler, vì vậy bạn không cần lưu trữ nó. Cả SwiftUI và UIKit đều hiển thị flow từ cấu hình này, nên handler hoạt động với cả hai. Để biết thêm chi tiết, xem [Hiển thị flow & paywall](ios-present-paywalls).
+
+## Khai báo quyền \{#declare-the-permissions\}
+
+Với mỗi quyền mà handler của bạn yêu cầu, hãy thêm chuỗi mô tục đích vào `Info.plist`. iOS sẽ hiển thị văn bản này trong hộp thoại xin cấp quyền. Bảng dưới đây liệt kê các key và chức năng tương ứng của từng quyền:
+
+| Quyền trong builder | `AdaptyPermission` | Các khóa `Info.plist` và capabilities |
+|:--------------------------|:-------------------|:-----------------------------------|
+| [Thông báo đẩy](ios-system-permissions#push) | `.push` | Không có. Ứng dụng chỉ cần capability Push Notifications để nhận thông báo đẩy |
+| [Theo dõi ứng dụng (ATT)](ios-system-permissions#tracking) | `.tracking` | `NSUserTrackingUsageDescription` |
+| [Vị trí khi sử dụng ứng dụng](ios-system-permissions#location_when_use) | `.locationWhenInUse` | `NSLocationWhenInUseUsageDescription` |
+| [Vị trí luôn luôn](ios-system-permissions#location_always) | `.locationAlways` | `NSLocationWhenInUseUsageDescription` và `NSLocationAlwaysAndWhenInUseUsageDescription` |
+| [Vị trí chính xác](ios-system-permissions#location_full_accuracy) | `.locationFullAccuracy` | `NSLocationWhenInUseUsageDescription` và `NSLocationTemporaryUsageDescriptionDictionary` |
+| [Camera](ios-system-permissions#camera) | `.camera` | `NSCameraUsageDescription` |
+| [Micrô](ios-system-permissions#microphone) | `.microphone` | `NSMicrophoneUsageDescription` |
+| [Ảnh](ios-system-permissions#photos) | `.photos` | `NSPhotoLibraryUsageDescription`, hoặc `NSPhotoLibraryAddUsageDescription` nếu ứng dụng chỉ thêm ảnh |
+| [Thư viện phương tiện](ios-system-permissions#media_library) | `.mediaLibrary` | `NSAppleMusicUsageDescription` |
+| [Apple Music](ios-system-permissions#music) | `.music` | `NSAppleMusicUsageDescription` |
+| [Nhận dạng giọng nói](ios-system-permissions#speech) | `.speech` | `NSSpeechRecognitionUsageDescription`, và `NSMicrophoneUsageDescription` cho âm thanh trực tiếp |
+| [Danh bạ](ios-system-permissions#contacts) | `.contacts` | `NSContactsUsageDescription` |
+| [Lịch](ios-system-permissions#calendar) | `.calendar` | `NSCalendarsFullAccessUsageDescription` hoặc `NSCalendarsWriteOnlyAccessUsageDescription`, và `NSCalendarsUsageDescription` trước iOS 17 |
+| [Nhắc nhở](ios-system-permissions#reminders) | `.reminders` | `NSRemindersFullAccessUsageDescription`, và `NSRemindersUsageDescription` trước iOS 17 |
+| [Dữ liệu sức khỏe](ios-system-permissions#health) | `.health` | `NSHealthShareUsageDescription` để đọc và `NSHealthUpdateUsageDescription` để ghi, và capability HealthKit |
+| [Chuyển động & Thể dục](ios-system-permissions#motion) | `.motion` | `NSMotionUsageDescription` |
+| [Bluetooth](ios-system-permissions#bluetooth) | `.bluetooth` | `NSBluetoothAlwaysUsageDescription` |
+| [Mạng cục bộ](ios-system-permissions#local_network) | `.localNetwork` | `NSLocalNetworkUsageDescription`, và `NSBonjourServices` cho Bonjour |
+| [HomeKit](ios-system-permissions#homekit) | `.homekit` | `NSHomeKitUsageDescription`, và capability HomeKit |
+| [Trạng thái Focus](ios-system-permissions#focus_status) | `.focusStatus` | `NSFocusStatusUsageDescription`, và capability Communication Notifications để đọc trạng thái |
+| [Siri](ios-system-permissions#siri) | `.siri` | `NSSiriUsageDescription`, và capability Siri |
+
+Ví dụ, một ứng dụng yêu cầu quyền truy cập camera với đoạn code trong [Camera](#camera) khai báo key này:
+
+```xml title="Info.plist"
+<key>NSCameraUsageDescription</key>
+<string>Scan documents with the camera.</string>
+```
+
+[Quyền hệ thống](ios-system-permissions) mô tả những gì người dùng thấy cho từng quyền, cũng như các phiên bản iOS và tính năng mà quyền đó cần. Với mỗi trạng thái ủy quyền, bài viết liệt kê kết quả cần truyền vào.
+
+## Kiểm tra yêu cầu quyền \{#test-the-permission-request\}
+
+iOS chỉ hiển thị mỗi hộp thoại yêu cầu quyền một lần cho mỗi lần cài đặt ứng dụng, vì iOS lưu lại lựa chọn của người dùng. Các quyền sau là ngoại lệ:
+
+- **Vị trí**: Sau khi **Allow Once** hết hạn, thông báo xin quyền vị trí sẽ xuất hiện lại. Trong thông báo thứ hai, người dùng có thể nâng cấp quyền truy cập lên Always hoặc vị trí chính xác. Thông báo yêu cầu vị trí chính xác có thể xuất hiện lại trong một phiên sau.
+- **Dữ liệu sức khỏe**: Trang cấp quyền Health sẽ xuất hiện lại cho từng loại dữ liệu mà ứng dụng yêu cầu lần đầu tiên.
+- **Theo dõi ứng dụng (ATT)**: Tại EU, một năm sau khi người dùng đồng ý hoặc từ chối theo dõi trong thông báo, ứng dụng có thể hỏi lại.
+- **Lịch**: Trên iOS 17 trở lên, sau khi người dùng cấp quyền chỉ ghi, lần đầu yêu cầu quyền truy cập đầy đủ sẽ hiển thị thêm một thông báo thứ hai.
+
+Để xem lại cảnh báo cấp quyền trong khi kiểm tra flow, hãy xóa ứng dụng và cài lại, hoặc mở **Settings > General > Transfer or Reset iPhone > Reset > Reset Location & Privacy** để đặt lại mọi ứng dụng. Việc xóa ứng dụng không đặt lại toàn bộ quyền: ví dụ, iOS có thể giữ nguyên quyền truy cập Bluetooth sau khi cài lại. Để xem cảnh báo lần đầu của từng quyền, hãy cài bản build với bundle ID mới. Sau đó mở flow và đến hành động **Request permission**.
+
+Nếu không có hộp thoại nào xuất hiện và màn hình vẫn giữ nguyên, nghĩa là ứng dụng của bạn chưa truyền kết quả nào cho flow. Khi gọi phương thức `AdaptyUI.getFlowConfiguration`, hãy truyền handler của bạn vào tham số `systemRequestsHandler`.
+
+## Theo dõi yêu cầu quyền trong phân tích \{#track-permission-requests-in-analytics\}
+
+Để xem có bao nhiêu người dùng cấp hoặc từ chối mỗi quyền mà một flow yêu cầu, hãy đọc các sự kiện quyền trong callback `didReceiveAnalyticEvent`. Để biết nơi triển khai, xem [Xử lý sự kiện flow & paywall](ios-handling-events).
+
+<FlowPermissionEvents />
+
+## Code cho từng quyền \{#code-for-each-permission\}
+
+Mỗi hàm trong phần này yêu cầu một quyền và trả về kết quả cho flow. Ba hàm này kết hợp với handler từ [Triển khai handler](#implement-the-handler). Handler chỉ gọi hàm có case tương ứng trong câu lệnh `switch`: với hàm location, thêm `case .locationWhenInUse: return await requestLocationWhenInUse()`. Vì iOS có thể để một yêu cầu không có callback, hàm sẽ dừng chờ sau tối đa 50 giây: sau 60 giây không có kết quả, flow sẽ báo sự kiện `flow_permission_unanswered`.
+
+Phần này chứa các hàm xử lý thông báo đẩy, quyền truy cập camera và vị trí khi sử dụng ứng dụng. Để yêu cầu một quyền khác, hãy viết hàm theo mẫu phù hợp với iOS API. Đối với yêu cầu trực tiếp, làm theo [hàm camera](#camera). Đối với yêu cầu có delegate callback, làm theo [hàm location](#location_when_use). Để biết nên yêu cầu quyền gì và kết quả nào cần truyền cho từng trạng thái ủy quyền, xem [Quyền hệ thống](ios-system-permissions).
+
+### Thông báo đẩy \{#push\}
+
+Thông báo đẩy không cần key trong `Info.plist`. Xem [Quyền hệ thống](ios-system-permissions#push).
+
+```swift showLineNumbers title="Swift"
+
+extension FlowPermissionHandler {
+    func requestPush() async -> AdaptyPermissionResult {
+        let center = UNUserNotificationCenter.current()
+        switch await center.notificationSettings().authorizationStatus {
+        case .authorized, .ephemeral:
+            return .granted("granted")
+        case .provisional:
+            return .granted("provisional")
+        case .denied:
+            // The user declined earlier: iOS shows no alert.
+            return .denied("permanently_denied")
+        case .notDetermined:
+            break
+        @unknown default:
+            return .denied(nil)
+        }
+        do {
+            let granted = try await center.requestAuthorization(options: [.alert, .badge, .sound])
+            return granted ? .granted("granted") : .denied("denied")
+        } catch {
+            // Not a choice of the user: the flow runs After response.
+            return .denied(nil)
+        }
+    }
+}
+```
+
+- Sau khi người dùng cấp quyền thông báo, ứng dụng của bạn có thể hiển thị thông báo. Để nhận push notification, hãy đăng ký thiết bị với APNs và gửi device token đến push provider của bạn, giống như ứng dụng của bạn thực hiện ngoài flow.
+
+### Camera \{#camera\}
+
+Thêm khóa `NSCameraUsageDescription` vào `Info.plist`. Xem [Quyền hệ thống](ios-system-permissions#camera).
+
+```swift showLineNumbers title="Swift"
+
+extension FlowPermissionHandler {
+    func requestCamera() async -> AdaptyPermissionResult {
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            return .granted("granted")
+        case .denied:
+            // The user declined earlier: iOS shows no alert.
+            return .denied("permanently_denied")
+        case .restricted:
+            return .denied("restricted")
+        case .notDetermined:
+            let granted = await AVCaptureDevice.requestAccess(for: .video)
+            return granted ? .granted("granted") : .denied("denied")
+        @unknown default:
+            return .denied(nil)
+        }
+    }
+}
+```
+
+### Vị trí khi đang dùng ứng dụng \{#location_when_use\}
+
+Thêm key `NSLocationWhenInUseUsageDescription` vào `Info.plist`. Xem [Quyền hệ thống](ios-system-permissions#location_when_use).
+
+```swift showLineNumbers title="Swift"
+
+extension FlowPermissionHandler {
+    func requestLocationWhenInUse() async -> AdaptyPermissionResult {
+        let request = LocationWhenInUseRequest()
+        switch request.manager.authorizationStatus {
+        case .authorizedWhenInUse, .authorizedAlways:
+            return .granted("granted")
+        case .denied:
+            // The user declined earlier, or Location Services are off: iOS shows no alert.
+            return .denied("permanently_denied")
+        case .restricted:
+            return .denied("restricted")
+        case .notDetermined:
+            break
+        @unknown default:
+            return .denied(nil)
+        }
+        switch await request.run() {
+        case .authorizedWhenInUse, .authorizedAlways:
+            // Also after Allow Once. To report approximate location, pass "limited"
+            // when request.manager.accuracyAuthorization is .reducedAccuracy.
+            return .granted("granted")
+        case .denied:
+            return .denied("denied")
+        case .restricted:
+            return .denied("restricted")
+        default:
+            // No decision before the timeout, for example without the purpose string.
+            return .denied(nil)
+        }
+    }
+}
+
+@MainActor
+private final class LocationWhenInUseRequest: NSObject, @preconcurrency CLLocationManagerDelegate {
+    let manager = CLLocationManager()
+    private var continuation: CheckedContinuation<CLAuthorizationStatus, Never>?
+
+    func run() async -> CLAuthorizationStatus {
+        await withCheckedContinuation { continuation in
+            self.continuation = continuation
+            manager.delegate = self
+            manager.requestWhenInUseAuthorization()
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 50 * NSEC_PER_SEC)
+                self?.finish()
+            }
+        }
+    }
+
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        // iOS also calls this method when it creates the manager, with .notDetermined.
+        guard manager.authorizationStatus != .notDetermined else { return }
+        finish()
+    }
+
+    private func finish() {
+        continuation?.resume(returning: manager.authorizationStatus)
+        continuation = nil
+    }
+}
+```

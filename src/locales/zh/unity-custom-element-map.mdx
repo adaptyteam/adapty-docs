@@ -1,0 +1,117 @@
+---
+title: "在流程中显示地图附近地点"
+description: "在流程屏幕的自定义元素中，向每位用户展示附近地点的地图，例如合作健身中心。"
+metadataTitle: "在流程中显示地图附近地点 | Unity SDK | Adapty 文档"
+---
+
+按照此方案，在流程中添加一个交互式地图。地图会显示用户 2 公里范围内的相关地点，例如合作健身房。你的应用会将地图作为原生视图渲染，通过[自定义元素](flow-custom-elements)实现，iOS 使用 MapKit，Android 使用 MapLibre。用户在进入地图页面前需要授予或拒绝位置权限。
+
+<DocVideo id="custom-element-map-demo.mp4" width="300px" alt="The finished flow: a map shows fitness centers near the user, who drags the map to another area and back." />
+
+本配方复用了 [iOS 配方](custom-element-map) 和 [Android 配方](android-custom-element-map) 中的流程设置及原生视图。配方的每个步骤都会说明需要从中复制哪些内容，以及在 Unity 项目中需要做哪些不同的处理。
+
+## 开始之前 \{#before-you-start\}
+
+- 将您的应用更新至 Adapty Unity SDK 4.4 或更高版本。较早的 SDK 版本会为每个自定义元素显示[备用内容](flow-custom-elements#set-fallback-content)。
+- 设置您的应用以[获取](unity-get-pb-paywalls)和[展示](unity-present-paywalls)流程。
+- 为您的应用配置自定义元素支持，详见[使用 Unity SDK 显示自定义元素](unity-flow-custom-elements)。本指南会在该教程的 Java `CustomElements` 类中添加代码。
+- 在您的 C# 代码中设置权限处理程序，详见[处理权限请求](unity-handle-permissions)。
+- 在 iOS 上，地图视图需要 iOS 17 或更高版本。iOS 16 用户将看到备用内容。
+
+## 1. 请求位置权限 \{#1-ask-for-location-access\}
+
+按照 [iOS 方案](custom-element-map#1-ask-for-location-access)中的步骤 1，将位置请求添加到流程中。
+
+当用户点击 **Continue** 时，Adapty SDK 会将权限请求发送给应用的 C# 处理程序。要显示位置对话框并将结果传回流程，请按照[使用期间的位置权限](unity-handle-permissions#location_when_use)的说明，在处理程序中添加 `location_when_use` 分支。该部分还列出了 iOS 和 Android 上位置访问权限所需的声明。
+
+## 2. 将自定义元素添加到流程屏幕 \{#2-add-the-custom-element-to-the-screen\}
+
+按照 [iOS 方案](custom-element-map#2-add-the-custom-element-to-the-screen) 中的步骤 2，将自定义元素及其备用图片添加到流程屏幕。
+
+## 3. 将 MapLibre 添加到 Android 项目 \{#3-add-maplibre-to-your-android-project\}
+
+要将 MapLibre 添加到 Android 构建中，请创建 `Assets/Plugins/Android/CustomElementsDependencies.androidlib` 文件夹。Unity 会将此文件夹作为 Android 库添加到 Gradle 构建中。在其中放入以下文件：
+
+- **`AndroidManifest.xml`**：一行内容，`<manifest xmlns:android="http://schemas.android.com/apk/res/android" />`。
+- **`project.properties`**：一行内容，`android.library=true`。
+- **`build.gradle`**：
+
+```groovy showLineNumbers title="Assets/Plugins/Android/CustomElementsDependencies.androidlib/build.gradle"
+apply plugin: 'com.android.library'
+
+def unityLibraryAndroid = project(':unityLibrary').android
+
+dependencies {
+    // api: the Java files in Assets/Plugins/Android can use these libraries
+    // the OpenGL artifact: Google Play also offers your app to devices without Vulkan
+    api 'org.maplibre.gl:android-sdk-opengl:13.8.0'
+    // ComponentActivity and the lifecycle classes that the map view uses
+    api 'androidx.activity:activity:1.8.2'
+}
+
+android {
+    namespace "com.example.app.dependencies"
+
+    compileSdk unityLibraryAndroid.compileSdk
+    buildToolsVersion = unityLibraryAndroid.buildToolsVersion
+
+    defaultConfig {
+        minSdk unityLibraryAndroid.defaultConfig.minSdk
+        targetSdk unityLibraryAndroid.defaultConfig.targetSdk
+    }
+}
+```
+
+## 4. 添加原生代码 \{#4-add-the-native-code\}
+
+### iOS
+
+在 `Assets/Plugins/iOS` 目录下的某个 Swift 文件中，添加位置类型、位置访问模型、地图视图，以及 [iOS 配方](custom-element-map#3-create-the-map-view) 第 3 步和第 4 步中的解析器。iOS 配方使用 Swift 设置解析器。将该代码替换为一个在启动时由 C# 代码调用的函数：
+
+```swift showLineNumbers title="Assets/Plugins/iOS/CustomElements.swift"
+
+// Called once from C# at launch, before any flow is created.
+@_cdecl("RegisterCustomElements")
+public func RegisterCustomElements() {
+    Task { @MainActor in
+        // your app's places, such as partner fitness centers
+        let places = [
+            Place(name: "Central Fitness", coordinate: CLLocationCoordinate2D(latitude: 52.5219, longitude: 13.4132)),
+            Place(name: "Riverside Gym", coordinate: CLLocationCoordinate2D(latitude: 52.5163, longitude: 13.3777)),
+        ]
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver(places: places))
+    }
+}
+```
+
+### Android
+
+从 [Android 示例](android-custom-element-map#3-create-the-map-view)第 3 步的 **Java** 标签页中复制 `Place`、`LocationAccess` 和 `NearbyFitnessCentersMap` 类。从同一示例[第 4 步](android-custom-element-map#4-match-the-map-to-the-custom-element)的 **Java** 标签页中复制 `CustomElementsResolver` 类。将每个类分别保存为 `Assets/Plugins/Android` 目录下的独立文件，例如 `Place.java`。每个文件开头均需添加 `package com.example.app;` 以及该类所需的 import 语句。
+
+在 `CustomElements.java` 中，列出你的版位，并将解析器传递给 SDK：
+
+```java showLineNumbers title="Assets/Plugins/Android/CustomElements.java"
+package com.example.app;
+
+
+public final class CustomElements {
+    // your app's places, such as partner fitness centers
+    private static final List<Place> places = Arrays.asList(
+            new Place("Central Fitness", 52.5219, 13.4132),
+            new Place("Riverside Gym", 52.5163, 13.3777)
+    );
+
+    // Called once from C# at launch, before any flow is created.
+    public static void register(Context context) {
+        AdaptyUI.setCustomElementsResolver(new CustomElementsResolver(context, places));
+    }
+}
+```
+
+<CustomElementMapResolverCalls />
+
+## 5. 在设备上测试 \{#5-test-on-a-device\}
+
+按照 [iOS](custom-element-map#5-test-on-a-device) 和 [Android](android-custom-element-map#5-test-on-a-device) 教程中第 5 步的方式测试流程。运行包含解析器和权限处理程序的应用构建版本。
+
+如需了解为什么显示的是备用内容而非地图，请参阅 Unity 指南中的[在设备上测试](unity-flow-custom-elements#test-on-a-device)部分的说明。

@@ -1,0 +1,195 @@
+---
+title: "通过 Lottie 动画展示用户进度"
+description: "在流程页面上以 Lottie 动画形式展示每位用户的进度，例如每日连续打卡天数。"
+metadataTitle: "通过 Lottie 动画展示用户进度 | Unity SDK | Adapty 文档"
+---
+
+<CustomElementLottieIntro />
+
+本教程复用了 [iOS 教程](custom-element-lottie-animation) 和 [Android 教程](android-custom-element-lottie-animation) 中的流程配置及原生视图。每个步骤都会说明需要从这两篇教程中复制哪些内容，以及在 Unity 项目中需要有哪些不同的做法。
+
+## 开始之前 \{#before-you-start\}
+
+- 将您的应用更新至 Adapty Unity SDK 4.4 或更高版本。早期 SDK 版本会为每个自定义元素显示[备用内容](flow-custom-elements#set-fallback-content)。
+- 设置您的应用以[获取](unity-get-pb-paywalls)和[展示](unity-present-paywalls)流程。
+- 按照[在 Unity SDK 中展示自定义元素](unity-flow-custom-elements)的说明，为您的应用配置自定义元素支持。本教程将在该指南的 C# 和 Java `CustomElements` 类中添加代码。
+
+<CustomElementLottieAnimationRequirements />
+
+## 1. 将自定义元素添加到屏幕 \{#1-add-the-custom-element-to-the-screen\}
+
+按照 [iOS 方案](custom-element-lottie-animation#1-add-the-custom-element-to-the-screen) 中步骤 1 的说明，将自定义元素添加到流程屏幕。
+
+## 2. 将 Lottie 添加到你的项目 \{#2-add-lottie-to-your-project\}
+
+### iOS
+
+External Dependency Manager 会将 Swift 包添加到 Unity 生成的 Xcode 项目中，Adapty SDK 也是如此。要将 Lottie 添加到 iOS 构建中，请在 `Editor` 文件夹下，创建一个名称以 `Dependencies.xml` 结尾的文件，并在其中声明对应的 Swift 包：
+
+```xml showLineNumbers title="Assets/Editor/CustomElementsDependencies.xml"
+<dependencies>
+  <remoteSwiftPackage url="https://github.com/airbnb/lottie-spm.git" version="4.6.1">
+    <swiftPackage name="Lottie"/>
+  </remoteSwiftPackage>
+</dependencies>
+```
+
+### Android
+
+要在 Android 构建中添加 Lottie，请创建 `Assets/Plugins/Android/CustomElementsDependencies.androidlib` 文件夹。Unity 会将此文件夹作为 Android 库添加到 Gradle 构建中。在其中放入以下文件：
+
+- **`AndroidManifest.xml`**：只有一行，`<manifest xmlns:android="http://schemas.android.com/apk/res/android" />`。
+- **`project.properties`**：只有一行，`android.library=true`。
+- **`build.gradle`**：
+
+```groovy showLineNumbers title="Assets/Plugins/Android/CustomElementsDependencies.androidlib/build.gradle"
+apply plugin: 'com.android.library'
+
+def unityLibraryAndroid = project(':unityLibrary').android
+
+dependencies {
+    // api: the Java files in Assets/Plugins/Android can use Lottie
+    api 'com.airbnb.android:lottie:6.7.1'
+}
+
+android {
+    namespace "com.example.app.dependencies"
+
+    compileSdk unityLibraryAndroid.compileSdk
+    buildToolsVersion = unityLibraryAndroid.buildToolsVersion
+
+    defaultConfig {
+        minSdk unityLibraryAndroid.defaultConfig.minSdk
+        targetSdk unityLibraryAndroid.defaultConfig.targetSdk
+    }
+}
+```
+
+## 3. 添加动画文件 \{#3-add-the-animation-file\}
+
+将动画文件放入 Unity 项目的 `Assets/StreamingAssets` 文件夹中。Unity 会将该文件夹中的文件复制到 iOS 应用包的 `Data/Raw` 文件夹，以及 Android 应用的 `assets` 文件夹。
+
+文件名去掉 `.json` 后缀后，必须与自定义元素的 ID 一致，例如 `streak_ring` 对应的文件名为 `streak_ring.json`。
+
+## 4. 添加原生代码 \{#4-add-the-native-code\}
+
+### iOS
+
+在 `Assets/Plugins/iOS` 目录下的 Swift 文件中，添加步骤 3 和步骤 4 中的连击模型、动画视图以及解析器，参见 [iOS 配方](custom-element-lottie-animation#3-create-the-animation-view)。在解析器中，从 `Data/Raw` 文件夹加载动画文件：
+
+```swift showLineNumbers title="Swift" {3}
+case "lottie_animation" where id == "streak_ring":
+    // the files of Assets/StreamingAssets are in the Data/Raw folder of the app bundle
+    guard let animation = LottieAnimation.named(id, subdirectory: "Data/Raw") else {
+        return nil // no animation file: show the fallback
+    }
+```
+
+用以下两个函数替换 iOS 步骤 4 中设置解析器的代码，供你的 C# 代码调用。`RegisterCustomElements` 在启动时设置解析器，`SetStreak` 则更新连续打卡模型：
+
+```swift showLineNumbers title="Assets/Plugins/iOS/CustomElements.swift"
+
+// the streak that your C# code sends
+@MainActor let streakStore = StreakStore()
+
+// Called once from C# at launch, before any flow is created.
+@_cdecl("RegisterCustomElements")
+public func RegisterCustomElements() {
+    Task { @MainActor in
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver(streakStore: streakStore))
+    }
+}
+
+// Called from C# at launch and each time the streak changes.
+@_cdecl("SetStreak")
+public func SetStreak(_ days: Int32) {
+    Task { @MainActor in
+        streakStore.currentStreak = Int(days)
+    }
+}
+```
+
+### Android
+
+从 [Android 示例](android-custom-element-lottie-animation#3-create-the-animation-view)第 3 步的 **Java** 标签页中复制 `StreakStore` 和 `StreakRingView` 类。从同一示例[第 4 步](android-custom-element-lottie-animation#4-match-the-animation-to-the-custom-element)的 **Java** 标签页中复制 `CustomElementsResolver` 类。将每个类保存在 `Assets/Plugins/Android` 目录下的独立文件中，例如 `StreakRingView.java`。每个文件的开头需加上 `package com.example.app;` 以及该类所需的 import 语句。
+
+在 `CustomElements.java` 中，将 resolver 传递给 SDK，并为你的 C# 代码添加 `setStreak` 方法：
+
+```java showLineNumbers title="Assets/Plugins/Android/CustomElements.java"
+package com.example.app;
+
+
+public final class CustomElements {
+    // the streak that your C# code sends
+    private static final StreakStore streakStore = new StreakStore();
+
+    // Called once from C# at launch, before any flow is created.
+    public static void register(Context context) {
+        AdaptyUI.setCustomElementsResolver(new CustomElementsResolver(context, streakStore));
+    }
+
+    // Called from C# at launch and each time the streak changes.
+    public static void setStreak(int days) {
+        // C# calls from Unity's main thread, not from the Android main thread
+        streakStore.currentStreak.postValue(days);
+    }
+}
+```
+
+## 5. 从 C# 代码发送连续打卡天数 \{#5-send-the-streak-from-your-c-code\}
+
+在 C# 的 `CustomElements` 类中，添加一个 `SendStreak` 方法，将连续打卡天数传递给原生代码。高亮行显示了需要在 [Unity 指南](unity-flow-custom-elements#pass-the-resolver-to-the-sdk) 的类中新增的内容：
+
+```csharp showLineNumbers title="Assets/Scripts/CustomElements.cs" {9-10,29-40}
+using UnityEngine;
+
+public static class CustomElements
+{
+#if UNITY_IOS && !UNITY_EDITOR
+    [System.Runtime.InteropServices.DllImport("__Internal")]
+    private static extern void RegisterCustomElements();
+
+    [System.Runtime.InteropServices.DllImport("__Internal")]
+    private static extern void SetStreak(int days);
+#endif
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void Register()
+    {
+#if UNITY_IOS && !UNITY_EDITOR
+        RegisterCustomElements();
+#elif UNITY_ANDROID && !UNITY_EDITOR
+        using (var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+        using (var activity = player.GetStatic<AndroidJavaObject>("currentActivity"))
+        using (var context = activity.Call<AndroidJavaObject>("getApplicationContext"))
+        using (var resolver = new AndroidJavaClass("com.example.app.CustomElements"))
+        {
+            resolver.CallStatic("register", context);
+        }
+#endif
+    }
+
+    // call at app launch, and each time the streak changes
+    public static void SendStreak(int days)
+    {
+#if UNITY_IOS && !UNITY_EDITOR
+        SetStreak(days);
+#elif UNITY_ANDROID && !UNITY_EDITOR
+        using (var customElements = new AndroidJavaClass("com.example.app.CustomElements"))
+        {
+            customElements.CallStatic("setStreak", days);
+        }
+#endif
+    }
+}
+```
+
+在应用启动时以及每次连续登录天数发生变化时，调用 `CustomElements.SendStreak`。
+
+## 6. 在设备上测试 \{#6-test-on-a-device\}
+
+按照 [iOS](custom-element-lottie-animation#5-test-on-a-device) 和 [Android](android-custom-element-lottie-animation#5-test-on-a-device) 教程中第 5 步的方式测试流程。若要将连续天数设为 0、4 和 7 天，请调用 `CustomElements.SendStreak`。
+
+如需测试备用方案，可让解析器对 `streak_ring` ID 不返回任何视图，然后重新打开该页面。在 Android 上，请将动画文件保留在构建包中：本教程的解析器不会验证该文件是否存在。
+
+要了解为什么显示的是备用付费墙而不是动画，请参阅 Unity 指南中[在设备上测试](unity-flow-custom-elements#test-on-a-device)章节的说明。

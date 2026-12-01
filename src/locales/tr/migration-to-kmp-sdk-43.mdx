@@ -1,0 +1,107 @@
+---
+title: "Adapty Kotlin Multiplatform SDK'yı v4.3'e (beta) taşıyın"
+description: "Adapty Kotlin Multiplatform SDK v4.3'e (beta) geçiş: Google Play mesajlarının nasıl görüneceğine karar verin, kapatılan flow görünümlerini serbest bırakın ve tanıtılan ürünü olduğu gibi iletin."
+metadataTitle: "Adapty Kotlin Multiplatform SDK v4.3'e (beta) Geçiş | Adapty Dokümanları"
+---
+
+Adapty Kotlin Multiplatform SDK 4.3 bir beta sürümüdür. Dört davranışı değiştirir:
+
+- Android'de Google Play, varsayılan olarak reddedilen ödeme bildirimleri gibi uygulama içi mesajlarını uygulamanızın ekranlarının üzerinde gösterir.
+- Bir flow görünümünün `dismiss` metodu, görünümün belleğini serbest bırakır; bu nedenle uygulamanız bu görünümden flow'u tekrar gösteremez.
+- iOS'ta `Adapty.makePromotedPurchase` metodu yalnızca tanıtılan satın alma dinleyicisinden gelen ürünü kabul eder.
+- `Adapty.activate` metodu, çağrıdan önce uygulamanızın ayarladığı log seviyesini korur.
+
+4.3 ayrıca üç hata kodu ekler. Uygulamanızın davranışını aynı tutmak ve derlemenizin sorunsuz geçmesini sağlamak için bu kılavuzdaki her değişikliği inceleyin.
+
+3.x sürümündeyseniz önce [v4.1'e Geçiş](migration-to-kmp-sdk-v4) rehberini takip edin, ardından bu kılavuza devam edin.
+
+## Hızlı başvuru \{#quick-reference\}
+
+| v4.1 | v4.3 |
+|---|---|
+| SDK, Google Play mesajlarını talep etmez | Google Play, mesajlarını varsayılan olarak Android uygulamanızın ekranlarının üzerinde gösterir |
+| Bir flow görünümünün `dismiss()` metodu flow'u kapatır ve görünümü bellekte tutar | `dismiss()` flow'u kapatır ve görünümün belleğini serbest bırakır; `dismiss(destroy = false)` görünümü bellekte tutar, flow'u tekrar göstermek için |
+| `else` dalı olmayan `AdaptyErrorCode` üzerindeki `when` ifadesi derlenir | Üç yeni kodu kapsayana kadar derlenmez |
+| `Adapty.makePromotedPurchase` metodu kendinizin oluşturduğu bir ürünü kabul eder | `OnPromotedPurchaseListener`'dan gelen ürüne ihtiyaç duyar |
+| `Adapty.activate` metodu, `Adapty.setLogLevel` ile ayarlanan log düzeyini sıfırlar | Yapılandırma bir düzey belirlemedikçe o düzeyi korur |
+
+## Google Play mesajları varsayılan olarak gösterilir \{#google-play-messages-are-shown-by-default\}
+
+Google Play, kullanıcılarınıza abonelikleriyle ilgili mesajlar gösterebilir; örneğin bir ödemenin reddedildiğine dair bildirim gibi. Google Play bir mesajı yalnızca uygulama talep ettiğinde gösterir. 4.1'de SDK böyle bir istek göndermiyordu, dolayısıyla uygulamanız hiçbir Google Play mesajı göstermiyordu.
+
+4.3 itibarıyla Android'de beklenen davranış şu şekildedir:
+
+1. Uygulamanız, ekranları görüntüleyen Android bileşeni olan bir `Activity` başlatır. Bu durum, uygulama ön plana döndüğünde de gerçekleşir.
+2. `Adapty.activate` çağrısı zaten tamamlanmışsa SDK, Google Play mesajlarını ister.
+3. Google Play, kullanıcının bir mesaja ihtiyacı olup olmadığına karar verir; bu nedenle her istek bir mesaj göstermez. Mesaj, bir paywall olabilecek mevcut ekranın üzerinde görünür.
+
+Bu varsayılan mod, otomatik mod olarak adlandırılır. Otomatik modda, soğuk başlatmada mesajlar görünmez: bkz. [Android'de başlatmada mesajları göster](kmp-store-messages#show-messages-at-launch-on-android). Google Play mesajları uygulamanızın herhangi bir ekranında görünebiliyorsa herhangi bir değişiklik gerekmez. Aksi takdirde, store mesajlarının manuel olarak işlenmesini ayarlayın ve aşağıdakilerden birini yapın:
+
+- **4.1 davranışını koruyun**: Yalnızca uygulamanızın Android kodunda manuel işlemeyi ayarlayın: `androidMain` içinden `withStoreMessagesHandling` metoduna `AdaptyStoreMessagesHandling.MANUAL` değerini geçin; örneğin bir `actual` tanımlamasında. Android'de `Adapty.showStoreMessages` metodunu çağırmayın.
+- **Mesajların ne zaman görüneceğini seçin**: `Adapty.showStoreMessages` metodunu uygulamanıza uygun bir anda çağırın.
+
+Manuel işlemeyi ayarlamak için SDK'yı etkinleştirirken `AdaptyStoreMessagesHandling.MANUAL` değerini geçin:
+
+```kotlin showLineNumbers
+
+val config = AdaptyConfig
+    .Builder("PUBLIC_SDK_KEY")
+    .withStoreMessagesHandling(AdaptyStoreMessagesHandling.MANUAL)
+    .build()
+
+Adapty.activate(configuration = config)
+```
+
+Manuel yönetim her iki platform için de geçerlidir: iOS 16 ve sonrasında, uygulamanız `Adapty.showStoreMessages` çağırana kadar App Store mesajlarını bekletir. Tam API için bkz. [Mağaza mesajlarını yönetme](kmp-store-messages).
+
+:::warning
+Manuel modda, mağazalar kendi başına mesaj göstermez. Uygulamanız hiçbir zaman `Adapty.showStoreMessages` çağırmazsa, kullanıcılar reddedilen ödeme bildirimini asla göremez.
+:::
+
+## `dismiss()` flow view belleğini serbest bırakır \{#dismiss-frees-the-memory-of-the-flow-view\}
+
+4.1'de, `view.dismiss()` ve `AdaptyUI.dismissFlowView(view)` native view'ı bellekte tutuyordu ve bunu serbest bırakmanın bir yolu yoktu. 4.3 itibarıyla bu metodlar view belleğini varsayılan olarak serbest bırakır ve view bir daha gösterilemez. `CloseAction` eyleminin ve `flowViewDidReceiveError` callback'inin varsayılan işleyicileri de bir flow view'ın belleğini serbest bırakır; ancak gömülü (embedded) olanlarda bunu yapmaz.
+
+Uygulamanız [tek kullanım desenini](kmp-present-paywalls) takip ediyorsa herhangi bir değişiklik gerekmez. Uygulamanız kapatılmış bir görünümü tekrar gösteriyorsa `view.dismiss(destroy = false)` çağrısını yapın ve uygulamanız artık ihtiyaç duymadığında görünümü `view.destroy()` ile serbest bırakın:
+
+```kotlin showLineNumbers
+view.dismiss(destroy = false) // hide the flow, keep its state
+view.present()                // show the flow on the screen the user left
+view.destroy()                // free the memory of the view
+```
+
+Daha fazla bilgi için bkz. [Kapatılmış bir flow'u sonrası için saklama](kmp-present-paywalls#keep-a-closed-flow-for-later).
+
+## Yeni hata kodları \{#new-error-codes\}
+
+4.3, üç yeni hata kodu ekliyor: `BILLING_PLAN_UNAVAILABLE` (1060), `OPERATION_IN_PROGRESS` (3201) ve `RESOLVER_FAILURE` (3202). `else` dalı olmayan bir `AdaptyErrorCode` `when` ifadesi artık derlenmiyor: yeni kodları ekleyin ya da bir `else` dalı ekleyin. Tam liste için [Hataları yönetin](kmp-handle-errors) sayfasına bakın.
+
+## Tanıtım satın alma dinleyicisinden ürünü iletme \{#pass-the-product-from-the-promoted-purchase-listener\}
+
+iOS'ta, `OnPromotedPurchaseListener` içindeki ürün App Store satın alma amacını taşır. 4.3 sürümünden itibaren `Adapty.makePromotedPurchase` metodunun satın alma işlemini tamamlayabilmesi için bu satın alma amacına ihtiyacı vardır. Kendiniz oluşturduğunuz veya kopyaladığınız bir ürün 4.1'de çalışıyordu ancak 4.3'te başarısız oluyor. Ürünü dinleyiciden iletin:
+
+```kotlin showLineNumbers
+
+Adapty.setOnPromotedPurchaseListener(OnPromotedPurchaseListener { product ->
+    scope.launch {
+        Adapty.makePromotedPurchase(product)
+    }
+})
+```
+
+App Store'dan yapılan [promosyonlu uygulama içi satın almalar](kmp-making-purchases#in-app-purchases-from-the-app-store) konusuna bakın.
+
+## `Adapty.activate` log seviyesini korur \{#adaptyvactivate-keeps-the-log-level\}
+
+4.1 sürümünde, uygulamanız daha önce `Adapty.setLogLevel` çağırmış olsa bile `Adapty.activate` metodu log seviyesini `AdaptyLogLevel.INFO` olarak sıfırlıyordu. 4.3 sürümünden itibaren `Adapty.activate`, yapılandırma `withLogLevel` metoduyla bir seviye belirlemedikçe `Adapty.setLogLevel` ile ayarlanan seviyeyi korur. Bkz. [Loglama](sdk-installation-kotlin-multiplatform#logging).
+
+## 4.3'teki Yenilikler \{#new-in-43\}
+
+Bu eklemeler isteğe bağlıdır. Mevcut kodunuz bunlar olmadan çalışmaya devam eder:
+
+- **[Mağaza mesajlarını kontrol et](kmp-store-messages)**: App Store ve Google Play mesajlarının ne zaman görüneceğini seçin.
+- **[Placement'ları önceden yükle](kmp-optimize-paywall-fetching#preload-placements)**: `Adapty.preloadFlows` ve `Adapty.preloadFlowsForDefaultAudience` metodları, kullanıcı onlara ulaşmadan önce flow'ları yükler.
+- **[Kapatılmış bir flow'u sakla](kmp-present-paywalls#keep-a-closed-flow-for-later)**: `view.dismiss(destroy = false)` bir flow'u daha sonra tekrar göstermek üzere saklar; `view.destroy()` ise onu serbest bırakır.
+- **[12 aylık taahhüt planları](set-up-12-month-commitment)**: `product.subscription?.pricingTerms` özelliği iOS'ta planı açıklar; access level'lar ise `billingPlan` ve `commitmentInfo` özelliklerini bildirir.
+- **[Observer modu](report-transactions-observer-mode-kmp)**: `Adapty.reportTransaction` metodu isteğe bağlı bir `appleJwsTransaction` parametresi alır.
+- **A/B testi varyasyon adı**: `AdaptyFlow.variationName`, A/B testi varyasyonunun adını döndürür.

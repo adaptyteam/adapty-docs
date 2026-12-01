@@ -1,0 +1,137 @@
+---
+title: "在流程中请求权限"
+description: "在流程的某个屏幕上向用户请求系统权限（例如推送通知或位置权限），并将拒绝的用户引导至不同的屏幕。"
+metadataTitle: "在流程中请求权限 | 流程与付费墙 | Adapty 文档"
+---
+
+要向用户请求系统权限，请在流程的某个屏幕上添加 **Request permission** 操作。例如：
+
+- 在用户引导的最后一个屏幕上请求用户开启推送通知。
+- 在用户查找附近门店之前请求位置访问权限。
+- 在用户扫描文档之前请求相机访问权限。
+
+您的应用会显示系统对话框，并将结果传递给流程。要控制后续行为，请在 **When allowed**、**When denied** 和 **After response** 中添加操作。例如，如果流程请求位置权限以显示附近地点的地图：
+
+- **当被允许时**：用户授予了访问权限。下一个屏幕显示以用户位置为中心的地图。
+- **当被拒绝时**：用户拒绝了访问权限。下一个屏幕要求输入地址。
+- **无响应时**：用户未做出决定，例如关闭了对话框而未选择任何选项。下一个屏幕显示所有地点的列表，不含地图。
+
+您的应用需要编写代码来处理流程可能请求的每种权限。其他所有内容无需发布应用版本即可更改：流程请求哪些权限、如何展示这些权限，以及相关逻辑。
+
+## 开始之前 \{#before-you-start\}
+
+您的应用各版本在处理流程中的权限弹窗时可能存在差异。例如，应用 2.0 版本会在流程请求位置权限时显示位置弹窗，而 1.9 版本则不会。已发布的流程会同时覆盖两个版本，因此 1.9 版本的用户能看到流程，却看不到弹窗。若要仅在 2.0 及更高版本中显示该流程，请按以下步骤操作：
+
+1. 在 **App version (current)** 条件下，针对高于 1.9 的版本创建一个[市场细分](segments)。
+2. 将该市场细分作为目标受众[添加到流程所在的版位](add-audience-paywall-ab-test)。
+
+## 您可以申请的权限 \{#permissions-you-can-request\}
+
+**Permission** 下拉菜单列出了以下权限。下表说明了用户在各操作系统上看到的内容，以及在流程中需要注意的事项：
+
+| 权限 | iOS | 现代 Android | 旧版 Android | 在流程中 |
+|:-----------|:----|:---------------|:-----------------------|:------------|
+| 推送通知 | 弹窗提示 | 对话框 | Android 12 及更早版本：无对话框。通知默认开启，除非用户在系统设置中关闭，因此流程通常执行 **When allowed** 操作。 | 如果您的应用在 iOS 上请求临时授权，iOS 不会询问用户，流程会立即执行 **When allowed** 操作。临时授权意味着 iOS 以静默方式推送通知：通知仅显示在通知中心。 |
+| 应用追踪 (ATT) | 弹窗提示 | 无此权限 | — | 在 Android 上，流程执行 **After response** 操作。 |
+| 使用应用时的位置 | 带有 **Precise** 开关的弹窗提示 | 用户选择精确或大概位置的对话框 | Android 11 及更早版本：对话框中无精度选择。如果您的应用请求精确位置，授权的用户将共享其精确位置。 | 对于大概位置，流程同样执行 **When allowed** 操作。 |
+| 始终允许位置 | 位置弹窗，或在用户已授权 **Location while using the app** 时显示升级提示 | 设置页面 | Android 10：对话框。Android 9 及更早版本：无单独请求，因为 Android 会与 **Location while using the app** 一同授予后台位置权限。 | 在 Android 上，请在更早的页面请求 **Location while using the app**，以便用户每个页面只看到一个步骤。在 iOS 上，选择 **Allow Once** 后，流程执行 **When denied** 操作。 |
+| 精确位置 | 有大概位置时：询问精确位置的弹窗。无位置权限时：位置弹窗。如果用户在位置弹窗中关闭 **Precise**，则随后出现询问精确位置的弹窗。 | 有大概位置时：用户选择精确或保持大概位置的对话框。无位置权限时：位置对话框。 | Android 11 及更早版本：无单独的精确位置对话框。Android 会与 **Location while using the app** 一同授予精确位置权限。 | — |
+| 相机 | 弹窗提示 | 对话框 | — | 在没有摄像头的 Android 设备上，流程执行 **After response** 操作。 |
+| 麦克风 | 弹窗提示 | 对话框 | — | — |
+| 相册 | 用户选择完整或有限访问权限的弹窗 | 对话框，用户可选择有限访问 | Android 13：无有限访问选项的对话框。Android 12 及更早版本：存储权限对话框。 | 对于有限访问，流程同样执行 **When allowed** 操作。 |
+| 媒体库 | 弹窗提示 | 对话框 | Android 12 及更早版本：存储权限对话框。 | 在 iOS 上，**Media library** 和 **Apple Music** 共用一个弹窗。用户授权或拒绝其中一个后，iOS 不再为另一个显示弹窗。 |
+| Apple Music | 弹窗提示 | 无此权限 | — | 在 Android 上，流程执行 **After response** 操作。在 iOS 上，此权限与 **Media library** 共用一个弹窗。 |
+| 语音识别 | 弹窗提示 | 麦克风对话框 | — | 在 iOS 上，实时音频的语音识别还需要 **Microphone** 权限。请在流程的另一个页面请求 **Microphone**，或在应用代码中同时请求 **Speech recognition** 所需的两个权限。 |
+| 通讯录 | 弹窗提示。iOS 18 及更高版本，用户可选择全部或部分联系人 | 对话框 | — | 对于部分联系人访问权限，流程同样执行 **When allowed** 操作。 |
+| 日历 | 完整访问或仅添加事件的弹窗提示 | 对话框 | — | 对于仅添加事件的访问权限，流程同样执行 **When allowed** 操作。 |
+| 提醒事项 | 弹窗提示 | 无此权限 | — | 在 Android 上，流程执行 **After response** 操作。 |
+| 健康数据 | 健康访问授权页 | Health Connect 权限页面 | Android 9 至 13：用户需要从 Google Play 安装 Health Connect 应用。Android 8 及更早版本：Health Connect 不可用，流程执行 **After response** 操作。 | 在 iOS 上，当您的应用仅请求读取权限时，流程执行 **After response** 操作：iOS 不报告用户是否授予了读取权限。 |
+| 运动与健身 | 首次访问运动数据时弹窗提示 | 对话框 | Android 9 及更早版本：无对话框。Android 在应用安装时即授予该权限，因此流程执行 **When allowed** 操作。 | — |
+| 蓝牙 | 弹窗提示 | **Nearby devices** 对话框 | Android 11 及更早版本，或 `targetSdk` 为 30 或更低的应用：位置对话框。 | — |
+| 本地网络 | 首次访问本地网络时弹窗提示 | `targetSdk` 为 37 或更高的应用中显示对话框 | 早期版本：无对话框。应用通过其网络权限获得访问，因此流程执行 **When allowed** 操作。 | 在 iOS 上，流程永远不会执行 **When denied** 操作：iOS 不会通知您的应用用户何时拒绝。流程等待应用设定的超时后，执行 **After response** 操作。 |
+| HomeKit | 弹窗提示 | 无此权限 | — | 在 Android 上，流程执行 **After response** 操作。 |
+| 专注状态 | 弹窗提示 | 无此权限 | — | 在 Android 上，流程执行 **After response** 操作。 |
+| Siri | 弹窗提示 | 无此权限 | — | 在 Android 上，流程执行 **After response** 操作。 |
+
+若要跳过 Android 上仅适用于 iOS 权限的屏幕，请[仅在 iOS 上显示该屏幕](onboarding-actions#show-a-screen-on-one-platform-only)。
+
+## 将请求添加到页面 \{#add-the-request-to-a-screen\}
+
+在系统对话框弹出之前，先向用户说明原因，请将权限请求添加到带有说明文字的页面：
+
+1. 选择需要触发系统对话框的按钮，例如 **Continue**。
+2. 为该按钮[添加 **On Tap** 触发器](onboarding-actions#set-up-interactions)，并将操作设置为 **Request permission**。
+3. 在 **Permission** 下拉菜单中选择所需权限。随后，**Your app must handle this request** 警告将列出应用为该权限所声明的内容：`Info.plist` 键、Xcode 权限能力以及 Android 清单权限。
+
+如果前一个页面已经解释了权限，则将请求添加到下一个页面的 **On Screen Appear** 触发器中。
+
+在包含 **Request permission** 操作的页面上：
+
+- 将按钮标注为 **Continue** 或 **Next**，而非 **Allow**。
+- 在 iOS 上，保持带有请求的按钮作为离开该屏幕的唯一方式。[《人机界面指南》](https://developer.apple.com/design/human-interface-guidelines/privacy)要求只设置一个按钮：跳过系统弹窗的按钮会干扰用户的选择，还可能让用户感到被操控。
+- 在 Android 上，添加一个运行 **Navigate Next** 的 **Skip** 按钮，并[仅在 Android 上显示该按钮](onboarding-element-visibility#show-an-element-on-one-platform-only)。Android [权限指南](https://developer.android.com/training/permissions/requesting)要求在解释权限的屏幕上提供取消选项。
+- 每个屏幕只添加一个 **Request permission** 动作：流程[每次只发送一个权限请求](onboarding-actions#request-permission)。
+
+当屏幕上只有带请求的按钮作为唯一退出方式时，Flow & 付费墙编辑工具会发出警告。该警告不会阻止发布。编辑工具将 **Navigate to Screen**、**Navigate Next**、**Navigate back** 和 **Close Flow** 视为屏幕上任意触发器的退出方式。这些方式在 **Conditional Action** 中以及购买或恢复结果的操作中同样有效。权限结果的操作和 **Open URL** 则不计入其中。带有可见性条件的 **Skip** 按钮仍会被视为退出方式，即使该条件将其隐藏。因此，请勿依赖此警告：[仅在能够请求权限的应用版本中显示该流程](#before-you-start)。这些版本会将权限请求的结果传递给流程。
+
+Apple 和 Google 对某些权限设置了更多规则：
+
+- **应用追踪 (ATT)**：ATT 弹窗前的引导页不得提供激励、模仿系统弹窗、展示其截图，或在其后方的页面上添加注释。Apple 的[人机界面指南](https://developer.apple.com/design/human-interface-guidelines/privacy#Tracking-requests)明确指出，App Review 会拒绝此类页面。[App Review 指南 5.1.2(i)](https://developer.apple.com/app-store/review/guidelines/#data-use-and-sharing) 规定追踪行为必须获得 ATT 权限。应用不得将追踪权限作为访问功能或获取奖励的前提条件。
+- **始终获取位置信息**：在 Android 上，Google Play 要求在请求权限前显示醒目的说明。请将说明放置在包含 **Location always** 请求的页面上，内容需说明应用会为某项具名功能收集位置数据，即使在应用关闭或未使用时也会如此。详见[在后台访问设备位置信息](https://support.google.com/googleplay/android-developer/answer/9799150)。
+- **蓝牙**：在 Android 11 及更低版本，或 `targetSdk` 为 30 或更低的应用中，用户会看到位置权限弹窗。请在包含 **Request permission** 操作的页面上说明位置相关信息。
+
+## 应用如何处理请求 \{#how-your-app-handles-the-request\}
+
+:::link
+主要文章：<InlineTooltip tooltip="在流程中处理权限请求">[iOS](ios-handle-permissions)、[Android](android-handle-permissions)、[React Native](react-native-handle-permissions)、[Flutter](flutter-handle-permissions)、[Unity](unity-handle-permissions)、[Kotlin Multiplatform](kmp-handle-permissions)、[Capacitor](capacitor-handle-permissions)</InlineTooltip>
+:::
+
+当流程执行 **Request permission** 操作时，应用中的权限处理程序会接收到权限请求。处理程序会显示系统对话框，并将结果传回流程。如果某个权限没有对应的处理程序，应用会直接返回"未授权"结果（不显示对话框），流程则继续执行 **After response** 操作。
+
+如果用户安装的应用版本不含权限处理程序，则不会显示任何对话框。流程接下来的行为取决于应用中使用的 Adapty SDK 版本：
+
+- **流程保留在屏幕上**：
+  - iOS、Unity 和 Kotlin Multiplatform SDK。
+  - Flutter SDK 4.4.0 及更早版本。
+- **流程执行"响应后操作"**：
+  - Android、React Native 和 Capacitor SDK。
+  - Flutter SDK 4.4.1 及更高版本。
+
+## 为每个结果添加操作 \{#add-actions-for-each-result\}
+
+<FlowPermissionAnswers />
+
+### 为结果添加动作 \{#add-an-action-to-a-result\}
+
+为结果添加动作的步骤如下：
+
+1. 选择包含 **Request permission** 动作的元素。
+2. 点击 **Request permission** 动作。
+3. 在 **When allowed**、**When denied** 或 **After response** 下，点击 <Inline id="plus.svg" alt="Add action" />。
+4. 从 **Action** 下拉菜单中，选择要执行的动作以替换 **Do nothing**。
+
+**When allowed**、**When denied** 和 **After response** 中不支持添加 **Purchase**、**Restore purchases** 或另一个 **Request permission** 动作。
+
+### 设置"拒绝时"操作 \{#set-up-the-when-denied-actions\}
+
+在最后一个 **When denied** 操作中添加一个后续路径，例如 **Navigate Next**。[App Review Guideline 5.1.2(i)](https://developer.apple.com/app-store/review/guidelines/#data-use-and-sharing) 不允许应用强制要求用户开启推送通知、位置服务或跟踪权限才能使用应用。Guideline 5.1.1(iv) 要求应用遵守用户的权限设置，不得操纵、欺骗或强迫用户同意授权。
+
+使用 **When denied** 处理未获得权限的情况。例如，让用户手动输入所在城市（而非请求位置权限），或显示一个[打开系统设置的按钮](onboarding-actions#what-you-can-do-with-custom-actions)。当应用传入 `restricted` 时，流程同样会执行 **When denied** 的操作：这意味着设备策略（例如家长控制）阻止了该权限的授予。在此类策略下，用户无法在系统设置中手动开启该权限。
+
+### 将"响应后"用作备用方案 \{#after-response-as-a-fallback\}
+
+在以下情况下，流程不会执行**被拒绝时**的操作：
+
+- 操作系统不支持该权限，例如 Android 上的**应用追踪（ATT）**。
+- 操作系统不会上报拒绝结果，例如 iOS 的**本地网络**权限或**健康数据**的读取权限。
+- 应用版本返回了未授权结果，但不包含 `denied`、`restricted` 或 `permanently_denied`。
+
+在这些情况下，流程会执行**响应后**的操作。请务必在此处保留一个导航操作。默认的**响应后**操作为**导航至下一步**。
+
+### 不触发系统对话框的请求 \{#requests-that-dont-trigger-a-system-dialog\}
+
+当系统不显示对话框时（例如用户此前已授予该权限），应用会直接返回结果，无需等待用户操作。流程随后会执行与该结果对应的操作。如果这些操作会跳转至其他页面，用户只会短暂看到当前页面。
+
+### 追踪结果 \{#track-the-results\}
+
+要统计每个屏幕上授予权限的用户数量，请在 <InlineTooltip tooltip="应用的流程分析">[iOS](ios-handling-events#permission-request-events)、[Android](android-handling-events#permission-request-events)、[React Native](react-native-handling-events-1#permission-request-events)、[Flutter](flutter-handling-events#permission-request-events)、[Unity](unity-handling-events#permission-request-events)、[Kotlin Multiplatform](kmp-handling-events#permission-request-events) 和 [Capacitor](capacitor-handling-events#permission-request-events)</InlineTooltip> 中追踪权限事件。

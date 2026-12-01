@@ -1,0 +1,425 @@
+---
+title: "CLI ile sanal para birimlerini yönetme"
+description: "Adapty CLI ile terminal üzerinden sanal para birimlerini yönetin: para birimlerini listeleyin ve oluşturun, her ürünün kaç kredi verdiğini değiştirin, bir uygulamanın veya tek bir kullanıcının kredi işlemlerini ve bakiyelerini okuyun, bir kullanıcının bakiyesini düzeltin."
+metadataTitle: "Geliştirici CLI'da Sanal Para Birimleri | Adapty Dokümanları"
+---
+
+Adapty CLI, [sanal para birimlerini](virtual-currencies) terminal üzerinden `adapty virtual-currencies` konusu altında yönetir. Bununla şunları yapabilirsiniz:
+
+- Bir uygulamanın para birimlerini listeleyin, para birimi oluşturun, adını ve açıklamasını değiştirin.
+- Bir para biriminin *eşlemelerini* ekleyin, değiştirin veya kaldırın: [bağlı ürünler](create-virtual-currency#link-products) ve her birinin sağladığı kredi miktarı.
+- Bir uygulamanın veya tek bir kullanıcının kredi işlemlerini ve bir kullanıcının bakiyelerini okuyun.
+- Tek bir kullanıcı için tek bir para biriminin bakiyesine kredi ekleyin veya bakiyeden düşüm yapın.
+
+CLI çıktısında krediler *coins* olarak adlandırılır.
+
+Bir AI ajanına para birimlerinizi ayarlamasına izin vermek veya kontrol panelini açmadan neden bir kullanıcının bakiyesi olduğunu öğrenmek için kullanın. Para birimi ve eşleme komutları, **Products** sayfasının **Virtual currency** sekmesinin yaptığı işlemi gerçekleştirir. İşlem ve bakiye okumaları, kontrol panelindeki kullanıcı profiliyle aynı verileri gösterir. `profiles transactions create`, kontrol panelinin [Bakiyeyi ayarla](virtual-currency-balance#adjust-a-balance-manually) formuyla aynı değişikliği yapar.
+
+## Başlamadan Önce \{#before-you-start\}
+
+`virtual-currencies` konusu, CLI'ın geri kalanıyla aynı kurulum ve giriş adımlarını kullanır. Bunu henüz yapmadıysanız, [hızlı başlangıç kılavuzunun](developer-cli-quickstart) 1. ve 2. adımlarını takip edin. CLI'ınızın bu konuya sahip olup olmadığını görmek için şunu çalıştırın:
+
+```bash
+adapty virtual-currencies --help
+```
+
+`profiles transactions create`, konunun diğer komutlarına kıyasla daha yeni bir CLI sürümü gerektirir. `adapty virtual-currencies profiles transactions create --help` komutu "böyle bir komut yok" hatası veriyorsa, CLI'ı `npm i -g adapty@latest` ile güncelleyin.
+
+Her komut, `--app` parametresiyle uygulamanın UUID'sini alır. Bunu bulmak için şunu çalıştırın:
+
+```bash
+adapty apps list
+```
+
+Bir eşleme, ürünü mağaza ürün kimliğiyle değil, Adapty ürün kimliğiyle adlandırır. Ürün kimliklerini bulmak için şunu çalıştırın:
+
+```bash
+adapty products list --app <app-id>
+```
+
+## Para birimlerini listele ve oku \{#list-and-read-currencies\}
+
+```bash
+adapty virtual-currencies list --app <app-id>
+```
+
+Liste, her para birimini kodu, adı ve onu sağlayan ürün sayısıyla birlikte gösterir. CLI'daki diğer listeler gibi `--page` ve `--page-size` parametrelerini destekler.
+
+Tek bir para birimini tüm eşlemeleriyle okumak için şunu çalıştırın:
+
+```bash
+adapty virtual-currencies get <currency-id> --app <app-id>
+```
+
+Para biriminin şu alanları vardır:
+
+| Alan | Değer |
+|---|---|
+| `virtual_currency_id` | Para biriminin ID'si. Diğer komutlar bunu argüman olarak alır. |
+| `code` | Sunucu tarafı API'nin, SDK'nın ve analiz filtresinin kullandığı kod. Değiştiremezsiniz. |
+| `name`, `description` | Görünen ad ve isteğe bağlı açıklama. |
+| `products_count` | Para birimini veren ürün sayısı. |
+| `updated_at` | Son değişikliğin zamanı, milisaniye cinsinden. Bunu `--expected-updated-at` ile gönderin; [Kayıp değişikliklere karşı koruma](#protection-against-lost-changes) bölümünde açıklandığı gibi. |
+| `mappings` | Yalnızca `get` komutunda: para birimini veren ürünler ve her ürünün kredileri. |
+
+Bir eşleme, bir ürünün kaç kredi verdiğini belirler:
+
+- **`one-time`**: Ürünün her satın alımı için `credit_per_purchase` kadar kredi.
+- **`subscription`**: Her ödenen dönem için `credit_per_cycle` kadar kredi. `expiring: true`, bir dönemin kredilerinin abonelik yenilendiğinde veya sona erdiğinde geçersiz olmasını sağlar. `credit_on_trial_start`, deneme başlangıcında verilecek kredi miktarını belirtir; hiç verilmemesi için `null` kullanılır.
+
+Bir eşleme, üretim ortamında ve sandbox'ta ürününün bir sonraki satın alımında veya yenilenmesinde kredi verir. Mevcut aboneler, bir sonraki yenilemelerinde kredi alır. Mevcut kullanıcılara hemen kredi vermek için sunucu taraflı API aracılığıyla [bir bakiye verin](grant-initial-balance). Her ayarın ne işe yaradığını görmek için [Sanal para birimi oluşturma](create-virtual-currency#link-products) bölümüne bakın.
+
+## Para birimi oluşturma \{#create-a-currency\}
+
+:::warning
+Bir para birimini silemez veya kodunu değiştiremezsiniz. Bir uygulama en fazla 20 para birimine sahip olabilir.
+:::
+
+```bash
+adapty virtual-currencies create --app <app-id> --code GEMS --name "Gems" \
+  --description "Spent on hints" --file mappings.json
+```
+
+`--code` harf, rakam ve `_` içerebilir, en fazla 32 karakter uzunluğunda olabilir ve uygulama içinde benzersiz olmalıdır. CLI, kontrol panelinden farklı olarak büyük/küçük harf ayrımını korur; kontrol paneli kodları büyük harfe dönüştürür: `gems` ve `GEMS` iki farklı koddur. Kontrol panelinde oluşturduğunuz para birimleriyle eşleşmesi için büyük harf kullanın. Sunucu taraflı API ile işlem ve analitik filtreleri, kodu aynı büyük/küçük harf biçiminde bekler. `--name` en fazla 64 karakter, `--description` ise en fazla 256 karakter alır. `--file` isteğe bağlıdır: belirtilmezse para biriminin eşlemesi olmaz.
+
+Eşlemeler dosyası bir JSON listesidir. Her öğe eksiksiz bir eşlemedir:
+
+```json title="mappings.json"
+[
+  {
+    "product_id": "<one-time-product-id>",
+    "product_type": "one-time",
+    "credit_per_purchase": 100
+  },
+  {
+    "product_id": "<subscription-product-id>",
+    "product_type": "subscription",
+    "credit_per_cycle": 500,
+    "expiring": true,
+    "credit_on_trial_start": 50
+  }
+]
+```
+
+`create` komutunda `credit_on_trial_start` alanını atlayabilirsiniz; bu durumda deneme süresi hiç kredi vermez. CLI, dosyayı göndermeden önce doğrular. Dosya en az bir öğe içeren bir JSON listesi değilse, CLI 2 koduyla çıkar.
+
+Para birimini oluşturmadan önce CLI, kodu, eşlenen ürünleri ve para birimini silemeyeceğinizi ya da kodunu değiştiremeyeceğinizi gösterir. Ardından [Betikler ve ajanlarda onay](#confirmation-in-scripts-and-agents) bölümünde açıklandığı gibi onay ister.
+
+## Adı veya açıklamayı değiştirme \{#change-the-name-or-the-description\}
+
+```bash
+adapty virtual-currencies update <currency-id> --app <app-id> --name "Gold gems"
+```
+
+`--name`, `--description` ve `--clear-description` seçeneklerinden en az birini belirtin. Belirtmediğiniz bir değer olduğu gibi kalır: CLI önce para birimini okur ve mevcut değerini gönderir. `--clear-description` açıklamayı kaldırır. `--description` ile birlikte kullanamazsınız.
+
+`update` onay istemez, çünkü ikinci bir güncelleme işlemi değişikliği geri alır.
+
+## Eşlemeleri ekleyin veya değiştirin \{#add-or-change-mappings\}
+
+```bash
+adapty virtual-currencies mappings upsert <currency-id> --app <app-id> --file mappings.json
+```
+
+Dosya, [dosya oluşturma](#create-a-currency) ile aynı biçimdedir ve 1 ile 200 öğe arasında içerebilir. Bir para biriminin toplamda en fazla 200 eşlemesi olabilir. Her öğe, ürününün mevcut eşlemesini değiştirir ya da eşlemesi olmayan bir ürün için yeni bir eşleme ekler. Her öğede tüm alanları belirtin; `credit_on_trial_start` alanı da dahil olmak üzere (değer yoksa `null` yazın). Adapty, bir öğeyi mevcut eşlemeyle birleştirmez: eksik veya bilinmeyen bir alan içeren öğeyi 4 çıkış koduyla reddeder ve hiçbir şey değişmez. Dosyada adı geçmeyen eşlemeler olduğu gibi kalır. `mappings upsert` hiçbir zaman eşleme silmez.
+
+CLI değişikliği göndermeden önce, dövizi okur ve değişen her ürünü gösterir:
+
+- Yeni bir eşleme: `new` ve kredileri.
+- Değiştirilmiş bir eşleme: örneğin her satın alma veya her dönem için `30 → 50` gibi önceki ve sonraki krediler. `expiring` veya `credit_on_trial_start` değişikliği de önceki ve sonraki değerini gösterir. Bir öğenin `product_type`'ı, ürününün türüyle eşleşmelidir: Adapty, `product_type`'ı değişen bir eşlemeyi 4 çıkış koduyla reddeder.
+
+## Bir eşlemeyi kaldırma \{#remove-a-mapping\}
+
+```bash
+adapty virtual-currencies mappings delete <currency-id> --app <app-id> --product <product-id>
+```
+
+Silme işleminin ardından, ürünün satın alımları bu para birimine hiç kredi kazandırmaz ve Adapty bunlar için herhangi bir işlem kaydetmez. Ürünün daha önce kazandırdığı krediler kullanıcıların bakiyelerinde kalmaya devam eder. Eğer ürünün bir eşlemesi yoksa, Adapty 404 hatasıyla yanıt verir ve çıkış kodu 4 döner.
+
+## Kredi işlemlerini okuma \{#read-credit-transactions\}
+
+Bir uygulamanın kredi işlemlerini okumak için şunu çalıştırın:
+
+```bash
+adapty virtual-currencies transactions list --app <app-id> \
+  --date-from 2026-11-01 --date-to 2026-11-07 --timezone Europe/Berlin
+```
+
+Dönem zorunludur, en fazla 366 gün olabilir ve her iki gün de dahildir. Günler, `--timezone` ile belirtilen IANA zaman dilimi adına göre hesaplanır; belirtilmezse uygulamanın zaman dilimine göre hesaplanır. İşlemleri `--currency-code`, `--operation`, `--feature` ve `--sandbox` ya da `--no-sandbox` ile filtreleyebilirsiniz. Operasyon değerleri için [Operation](virtual-currencies#operation) bölümüne bakın.
+
+Bir kullanıcının işlemlerini okumak için, `--profile` parametresine Adapty profil ID'sini ya da `--customer-user-id` parametresine kendi kullanıcı ID'nizi girin; ikisini birden kullanmayın:
+
+```bash
+adapty virtual-currencies profiles transactions list --app <app-id> --customer-user-id <user-id>
+```
+
+Kullanıcının işlemleri için dönem belirtmek isteğe bağlıdır. Belirtilmezse CLI, kullanıcının tüm geçmişini okur. Aynı filtreler ve `--timezone` parametresi kullanılabilir.
+
+İşlemler en yeniden en eskiye doğru sıralanır ve her komut bir sayfa döndürür. Varsayılan olarak sayfada 20 işlem bulunur; `--page-size` ile 1 ile 100 arasında bir değer ayarlayabilirsiniz. Dönemde daha fazla işlem varsa tablo `More rows:` ifadesiyle biter ve sonraki sayfanın komutu gösterilir: aynı bayraklar ve bu sayfanın cursor'ı ile birlikte `--cursor`. Sonraki sayfayı aynı dönem, filtreler ve saat dilimiyle çalıştırın. Farklı filtrelerle kullanılan bir cursor, `cursor_filters_mismatch` hatasına yol açar. `--json` kullanıldığında çıktı, Adapty'nin yanıtını olduğu gibi (`data` ve `meta`) döndürür; cursor ise `meta.pagination.next_cursor` içinde yer alır.
+
+CLI'da tüm sayfaları okuma seçeneği yoktur. Her işlemi veri ambarınıza yüklemek için [Amazon S3](s3-exports#virtual-currency-transactions) veya [Google Cloud Storage](google-cloud-storage#virtual-currency-transactions) üzerinden günlük dışa aktarma özelliğini kullanın.
+
+:::note
+Toplamlar ve eğilimler için işlemlerin toplamı yerine [`adapty analytics`](developer-cli-analytics) komutunun sanal para birimi grafiklerini kullanın. Grafik adlarını bulmak için `adapty analytics catalog` komutunu çalıştırın. Bir grafik, sandbox işlemi olan her kullanıcıyı dışarıda bırakır; işlem listesi ise bırakmaz. Bu nedenle işlemlerin toplamı bir grafikten farklı olabilir.
+:::
+
+## Bir kullanıcının bakiyelerini okuma \{#read-the-balances-of-a-user\}
+
+```bash
+adapty virtual-currencies profiles balances get --app <app-id> --profile <profile-id>
+```
+
+Kullanıcıyı `--profile` veya `--customer-user-id` ile belirtin; ikisini birden kullanmayın. Bakiyeler, kullanıcının her bir para birimini şu bilgilerle gösterir: `balance` (bakiye), `held` (beklemedeki) ve `available` (kullanılabilir) krediler ile vade dökümü: süresi dolmayan krediler, en yakın süresi dolan krediler ve bunların dolum zamanları, daha sonra süresi dolacak kredilerin toplamı ve süresi dolmuş krediler.
+
+Kullanıcının neden bir bakiyeye sahip olduğunu anlamak için, kullanıcının işlemlerini ve bakiyelerini birlikte okuyun. Kontrol paneli, [kullanıcının profilinde](virtual-currency-balance) aynı verileri gösterir.
+
+## Kullanıcı bakiyesini düzeltme \{#correct-the-balance-of-a-user\}
+
+Bir kullanıcıyı telafi etmek, başarısız bir işlem için kredi iade etmek veya bakiyeyi düzeltmek amacıyla bakiyeye kredi ekleyebilir ya da bakiyeden borç düşebilirsiniz:
+
+```bash
+adapty virtual-currencies profiles transactions create --app <app-id> --customer-user-id <user-id> \
+  --currency-code GEMS --direction credit --amount 10 --operation spend_reversal \
+  --feature ai_generation --comment "Failed generation"
+```
+
+Her komut, tek bir kullanıcının tek bir para birimi bakiyesini değiştirir. Kullanıcıyı `--profile` veya `--customer-user-id` ile belirtin, ikisini birden kullanmayın. Diğer flag'ler, [Bakiyeyi ayarla](virtual-currency-balance#adjust-a-balance-manually) formunun alanlarının değerlerini alır:
+
+- **`--direction`**: `credit` kredi ekler, `debit` ise kredi çıkarır.
+- **`--amount`**: 1 ile 2147483647 arasında tam sayı. Debit, `profiles balances get` komutunun gösterdiği `available` kredi miktarı kadar düşürebilir: Adapty'nin henüz kaldırmadığı süresi dolmuş krediler bu sayıya dahil değildir.
+- **`--operation`**: Kredi için `reward`, `spend_reversal` veya `adjustment`. Debit için `spend`, `reward_reversal` veya `adjustment`. Bir ödül ya da geri alma işlemi olmayan düzeltmeler için `adjustment` kullanın. Diğer değerler için bkz. [Operation](virtual-currencies#operation).
+- **`--feature`**: Kredilerin amacı; örneğin `support_compensation`. Harf, rakam ve `_` kullanın; en fazla bir nokta ile noktanın her iki tarafında en fazla 32 karakter olabilir.
+- **`--reference-id`**: İsteğe bağlı. Destek talebi gibi ilgili bir nesnenin ID'si; en fazla 128 karakter.
+- **`--comment`**: İsteğe bağlı. Bakiye değişikliğinin nedeni; tek satır, en fazla 200 karakter.
+
+`--amount` tam sayı değilse veya `--idempotency-key` boşsa, CLI 2 koduyla çıkar. Diğer değerleri siz yazarken gönderir ve Adapty bunları doğrular. Değişikliği göndermeden önce CLI, kullanıcıyı, para birimi kodunu, yönü, miktarı ve işlemi gösterir. Ardından [Betikler ve ajanlarda onay](#confirmation-in-scripts-and-agents) bölümünde açıklandığı şekilde onay ister.
+
+Çıktı şunu gösterir:
+
+- İşlem ID'si.
+- Yeni `balance` ve `available` para birimi kredileri.
+- `spendable` krediler: bu düzeltmeden sonra bir borcun kaldırabileceği maksimum miktar. `available`'ın aksine, bu sayı Adapty'nin henüz kaldırmadığı süresi dolmuş kredileri dışarıda bırakır.
+- Değişikliğin idempotency anahtarı.
+
+Adapty, değişikliği manuel düzeltme olarak kaydeder: kullanıcının etkinlik geçmişi, **Change history** ve günlük dışa aktarım bunu gösterir. İşlemin meta verisinde Adapty, `source` anahtarını `cli` olarak ayarlar. Meta veri aynı zamanda `comment` bilginizi de içerir.
+
+Bir düzeltmeyi geri alamazsınız. Bunu telafi etmek için aynı miktarda ters yönde ikinci bir düzeltme yapın. Adapty her iki işlemi de kaydeder.
+
+### Düzeltmeyi yalnızca bir kez gönderin
+
+Her düzeltmenin bir *idempotency key*'i vardır; bu, bir UUID v4'tür. `--idempotency-key` ile kendi anahtarınızı verebilir ya da CLI'nın bir tane oluşturmasına izin verebilirsiniz. CLI, değişikliği göndermeden önce anahtarı ekrana basar. Çıktı anahtarı tekrar gösterir; `--json` ise onu `idempotency_key` içinde verir.
+
+Adapty, bir anahtarı her uygulama kullanıcısı için, ilk komuttan sonra bir saatlik süre boyunca yalnızca bir kez uygular:
+
+- Aynı kullanıcı için aynı anahtarla gönderilen ikinci bir komut hiçbir şeyi değiştirmez ve bakiye ilk komutun hemen ardından nasılsa o şekilde, ilk komutun sonucunu gösterir. Diğer bayraklar farklı olsa bile, Adapty bu değerleri kabul ettiği sürece bu durum geçerlidir.
+- Adapty değişikliği reddederse anahtarı saklamaz. Aynı anahtar o zaman bir düzeltme yapabilir.
+- Bir saat sonra, aynı anahtar yeni bir düzeltme yapabilir.
+
+## Kayıp değişikliklere karşı koruma \{#protection-against-lost-changes\}
+
+Birisi kontrol panelinde para birimini değiştirebilir ya da başka bir agent, sizin okuma ile yazma işleminiz arasında bunu değiştirebilir. Bu değişikliği korumak için `mappings upsert` ve `mappings delete`, okuduğunuz para biriminin `updated_at` değeri olan `expected_updated_at` parametresini gönderir. Para birimi o okumadan sonra değiştiyse Adapty, yazma işlemini `virtual_currency_conflict` hatasıyla ve 4 çıkış koduyla reddeder; hiçbir şeyi değiştirmez. Para birimini yeniden okuyun ve kararınızı yeniden verin.
+
+| Komutun nasıl çalıştığı | CLI'ın gönderdiği `expected_updated_at` değeri |
+|---|---|
+| `--yes` ile | `--expected-updated-at` değeri. Flag olmadan CLI hiçbir şey göndermez ve 6 koduyla çıkar. |
+| Terminalde, `--expected-updated-at` ile | Flag değeri, `y` cevabından sonra. |
+| Terminalde, `--expected-updated-at` olmadan | CLI'ın kendi okumasından elde ettiği `updated_at` değeri, `y` cevabından sonra. |
+
+Bir script, `updated_at` değerini `get --json` ile okur ve onaydan sonra iletir:
+
+```bash
+updated_at=$(adapty virtual-currencies get <currency-id> --app <app-id> --json | jq .updated_at)
+# Show the change to the person who approves it. After they approve the change:
+adapty virtual-currencies mappings upsert <currency-id> --app <app-id> \
+  --file mappings.json --yes --expected-updated-at "$updated_at"
+```
+
+## Betiklerde ve ajanlarda onay \{#confirmation-in-scripts-and-agents\}
+
+Bu komutlar, değişikliği göndermeden önce etkisini gösterir ve onay ister:
+
+- `create`
+- `mappings upsert`
+- `mappings delete`
+- `profiles transactions create`
+
+Onay isteme şekli, komutun nasıl çalıştırıldığına göre değişir:
+
+| Komutun çalışma şekli | Ne olur |
+|---|---|
+| Terminalde, `--yes` ve `--json` olmadan | CLI etkiyi gösterir ve `Apply? [y/N]` diye sorar. `y` veya `yes` yanıtı verirseniz CLI isteği gönderir. Başka bir yanıt için CLI, kod 1 ile çıkar ve hiçbir şey göndermez. |
+| `--yes` ile | CLI sormadan isteği gönderir. Mapping yazma işlemleri için ayrıca [`--expected-updated-at`](#protection-against-lost-changes) gereklidir. |
+| `--yes` olmadan, `--json` ile, bir pipe içinde veya terminal yokken | CLI hiçbir şey göndermez ve kod 6 ile çıkar. Hata mesajı etkiyi gösterir. |
+
+Bir eşleme yazma işlemi için, bir script `get --json` ile `updated_at` değerini okur, değişikliği gösterir ve onay sonrasında komutu `--yes --expected-updated-at` ile çalıştırır. `create` ve `profiles transactions create` için, bir script değişikliği gösterir ve onay sonrasında komutu `--yes` ile çalıştırır. Bir agent ayrıca komutu `--yes` olmadan çalıştırıp etkiyi hatadan gösterebilir.
+
+`list`, `get`, `update` ile işlem ve bakiye okumaları sormadan çalışır.
+
+## Hatalar \{#errors\}
+
+| Çıkış kodu | Neden | Ne yapmalı |
+|---|---|---|
+| 1 | İstemde `y` veya `yes` dışında bir şey girdiniz. Hiçbir şey gönderilmedi. | Kasıtlı yaptıysanız komutu tekrar çalıştırın. |
+| 2 | CLI, herhangi bir şey göndermeden önce girişi reddetti: bir bayrak, en az bir öğe içeren JSON listesi olmayan bir eşleme dosyası, değişiklik olmadan `update`, `--description` ile birlikte `--clear-description`, ya da `--profile` ve `--customer-user-id` seçeneklerinden ikisinin birden verilmesi veya hiçbirinin verilmemesi. | Hata mesajında belirtileni düzeltin. |
+| 3 | Giriş yapmadınız veya Adapty, HTTP 403 durum kodu ile erişimi reddetti: uygulama başka bir hesaba ait ya da giriş bilgileriniz uygulamayı okuyabiliyor ancak değiştiremiyorsunuz. `--json` ile hata `status: 403` verir. | `adapty auth login` ile giriş yapın ve uygulama kimliğini `adapty apps list` içinde bulun. Okuma çalışıyor ama yazma başarısız oluyorsa, değişiklik yapabilecek erişim için bir hesap sahibinden izin isteyin. |
+| 4 | Adapty isteği reddetti. Hata nedeni belirtir; `--json` ise HTTP durumunu ve `error_code` değerini verir. Bir yazma işleminde sunucu hatası (5xx) da kod 4 verir ve sonuç bilinmez. | Bkz. [Adapty'den Gelen Mesajlar](#messages-from-adapty). Bir yazma işleminde sunucu hatası aldıktan sonra bkz. [Yazma işleminin sonucu bilinmiyorsa](#if-the-result-of-a-write-is-unknown). |
+| 5 | CLI, Adapty'ye ulaşamadı. | İnternet bağlantınızı kontrol edin. Bir yazma işleminin ardından bkz. [Yazma işleminin sonucu bilinmiyorsa](#if-the-result-of-a-write-is-unknown). |
+| 6 | Onay gerektiren bir komut `--yes` olmadan ve yanıt verecek kimse yokken çalıştırıldı ya da bir eşleme yazma işlemi `--yes` ile ancak `--expected-updated-at` olmadan çalıştırıldı. Hiçbir şey gönderilmedi. | Hatada gösterilen etkiyi değişikliği onaylayan kişiye iletin. O kişi onayladıktan sonra komutu `--yes` ile tekrar çalıştırın. Eşleme yazma işlemi için [Kayıp değişikliklere karşı koruma](#protection-against-lost-changes) bölümünde açıklandığı gibi `--expected-updated-at` de gereklidir. |
+| 130 | İstemde Ctrl+C tuşuna bastınız. Hiçbir şey gönderilmedi. `profiles transactions create` değişikliği gönderirken Ctrl+C yapılması aynı kodu verir ve sonuç bilinmez. | Gönderim sırasında Ctrl+C yapıldıysa bkz. [Yazma işleminin sonucu bilinmiyorsa](#if-the-result-of-a-write-is-unknown). |
+
+### Adapty'den Gelen Mesajlar \{#messages-from-adapty\}
+
+`--json` ile hata, `error_code` değerini verir:
+
+| `error_code` | Neden | Ne yapmalı |
+|---|---|---|
+| `virtual_currency_conflict` | Yazma işleminin gönderdiği `updated_at` değerine sahip okumadan sonra para birimi değişti. Hiçbir şey değişmedi. | Para birimini `get` ile okuyun ve tekrar karar verin. |
+| `invalid_date_range` | `transactions list` dönemi 366 günden uzun ya da işlem listesinin bitiş tarihi başlangıç tarihinden önce. | Daha kısa bir dönem kullanın ya da `--date-from` değerini `--date-to` değerinden sonra olmayacak şekilde girin. |
+| `cursor_filters_mismatch` | Cursor, farklı bir döneme, farklı filtrelere veya farklı bir saat dilimine ait bir sayfaya ait. | Sonraki sayfayı ilk sayfayla aynı bayraklarla çalıştırın. |
+| `invalid_cursor` | `--cursor` değeri Adapty'den gelen bir cursor değil. | Cursor'ı `More rows:` satırından ya da `meta.pagination.next_cursor` alanından kopyalayın. |
+| `profile_does_not_exist` | Uygulamada bu profil kimliği veya müşteri kullanıcı kimliğiyle eşleşen kullanıcı yok. Silinen bir kullanıcı, müşteri kullanıcı kimliğiyle bulunamaz. | Kimliğin doğru olduğundan emin olun. Silinen bir kullanıcının işlemlerini veya bakiyelerini okumak için `--profile` kullanın. |
+| `profile_not_found` | `profiles transactions create`, `--profile` alanındaki kimlikle uygulamada kullanıcı bulamadı ya da kullanıcı silinmiş. Hiçbir şey değişmedi. | Kimliğin doğru olduğundan ve kullanıcının `--app` içindeki uygulamaya ait olduğundan emin olun. Silinen bir kullanıcının bakiyesi düzeltilemez. |
+| `insufficient_balance` | Borç, kullanıcının şu anda harcayabileceği kredilerden fazla. Hata bu miktarı belirtiyor. Hiçbir şey değişmedi. | Bakiyeleri `profiles balances get` ile okuyun ve en fazla `available` kadar kredi borç alın. |
+| `balance_overflow` | Kredi, bakiyeyi Adapty'nin kaydedebileceği en büyük bakiye limitini aşıyor. Hiçbir şey değişmedi. | Daha küçük bir miktar ekleyin. |
+| `unknown_currency` | Uygulamada `--currency-code` alanında belirtilen kodla eşleşen para birimi yok. Kod büyük/küçük harf duyarlıdır. Hiçbir şey değişmedi. | Kodu `list` ile bulun ve aynı büyük/küçük harf yazımıyla girin. |
+| `idempotency_in_flight` | Adapty, aynı idempotency anahtarıyla ilk düzeltmeyi henüz tamamlamadı. Bu komut hiçbir şeyi değiştirmedi, ancak ilk düzeltme hâlâ kaydedilebilir. | Birkaç saniye bekleyin ve aynı `--idempotency-key` ile komutu tekrar çalıştırın. Bu hatayı 3 kez alırsanız karar vermeden önce kullanıcının işlemlerini `profiles transactions list` ile okuyun. |
+| `idempotency_key_invalid` | `--idempotency-key` değeri bir UUID v4 değil. Hiçbir şey değişmedi. | UUID v4 girin ya da bayrağı kullanmayın. |
+| `throttled` | Aynı uygulama için aynı işlem veya bakiye okuma saniyede 2'den fazla kez çağrıldı. | Bekleyin ve komutu tekrar çalıştırın. CLI bekler ve bir okumayı en fazla 3 kez dener. |
+
+Adapty, bir uygulamada 21. para birimini ve uygulamanın zaten kullandığı bir kodu da 4 çıkış koduyla reddeder. `profiles transactions create` komutunda Adapty, 1 ile 2147483647 arasında olmayan bir miktarı ve yönle eşleşmeyen bir işlemi 4 çıkış koduyla reddeder. Hata, ilgili alanı belirtir.
+
+### Bir yazma işleminin sonucu bilinmiyorsa \{#if-the-result-of-a-write-is-unknown\}
+
+Bir yazma işlemi ağ hatası veya sunucu hatası (çıkış kodu 4 veya 5) nedeniyle başarısız olursa, CLI'ın Adapty'nin değişikliği kaydedip kaydetmediğini söylemesi mümkün değildir. Aynı durum, `profiles transactions create` değişikliği gönderirken Ctrl+C tuşuna bastığınızda da geçerlidir (çıkış kodu 130). CLI, yazma işlemini tekrar göndermez.
+
+`profiles transactions create` sonucunun bilinmediği durumlarda bakiyeyi tam olarak bir kez düzeltmek için komutu aynı [idempotency key](#send-a-correction-only-once) ile tekrarlayın:
+
+1. Komutun yazdırdığı hatadan `--idempotency-key <key>` bayrağını kopyalayın.
+2. İlk komuttan sonraki bir saat içinde aynı komutu bu bayrakla tekrar çalıştırın. Yeni bir anahtar kullanmayın: yeni bir anahtar ikinci bir düzeltme yapar.
+   - İlk komut düzeltmeyi yaptıysa, ikinci komut hiçbir şeyi değiştirmez ve o düzeltmeyi gösterir.
+   - İlk komut düzeltmeyi yapmadıysa, ikinci komut onu yapar.
+3. Bir saat geçtiyse veya ikinci komutun sonucu da belirsizse, kullanıcının işlemlerini `profiles transactions list` ile okuyun. Komutunuzu çalıştırdıktan sonra oluşturulmuş, komutunuzun işlemi ve tutarıyla eşleşen bir işlem arayın.
+   - İşlemi bulursanız, Adapty düzeltmeyi yapmıştır.
+   - Bulamazsanız, Adapty hiçbir düzeltme yapmamıştır. Komutu `--idempotency-key` olmadan tekrar çalıştırın; böylece CLI yeni bir anahtar oluşturur.
+
+Diğer yazma işlemlerinden sonra, komutu tekrar çalıştırmadan önce Adapty'nin kaydettiği şeyi okuyun. `create` işleminden sonra `list` çalıştırın ve kodu arayın. `update` veya bir eşleme yazma işleminden sonra, `get` ile currency'yi okuyun. Bir ikinci yazma işlemi, birincisi başarılı olsa bile başarısız olabilir: `virtual_currency_conflict` ile, zaten kaldırılmış bir eşleme için 404 ile ya da bir `create` işleminden sonra kullanılmış bir kodla.
+
+## Komut referansı \{#command-reference\}
+
+Her komut, `adapty apps list` komutundan alınan uygulama UUID'sini belirten `--app` parametresini alır. `<currency-id>` parametresi alan komutlar, `list` çıktısındaki `virtual_currency_id` değerini kullanır.
+
+### `virtual-currencies list`
+
+| Flag | Zorunlu | Açıklama |
+|---|---|---|
+| `--page` | Hayır | Sayfa numarası. Varsayılan: 1. |
+| `--page-size` | Hayır | Sayfa başına para birimi sayısı, en fazla 100. Varsayılan: 20. |
+
+### `virtual-currencies get`
+
+Currency ID'sini argüman olarak alır. Para birimini tüm eşlemeleriyle birlikte döndürür.
+
+### `virtual-currencies create`
+
+| Bayrak | Zorunlu | Açıklama |
+|---|---|---|
+| `--code` | Evet | Para biriminin kodu. Daha sonra değiştiremezsiniz. |
+| `--name` | Evet | Görünen ad. |
+| `--description` | Hayır | Açıklama. |
+| `--file` | Hayır | Eşlemelerin JSON dosyası. Bkz. [Para birimi oluşturma](#create-a-currency). |
+| `--yes`, `-y` | Hayır | Onay sormadan oluşturur. `--json` ile veya bir pipe içinde zorunludur. |
+
+### `virtual-currencies update`
+
+Parametre olarak currency ID'sini alır.
+
+| Bayrak | Zorunlu | Açıklama |
+|---|---|---|
+| `--name` | Hayır | Yeni görünen ad. |
+| `--description` | Hayır | Yeni açıklama. |
+| `--clear-description` | Hayır | Açıklamayı kaldırır. |
+
+### `virtual-currencies mappings upsert`
+
+Argüman olarak para birimi ID'sini alır.
+
+| Bayrak | Zorunlu | Açıklama |
+|---|---|---|
+| `--file` | Evet | 1 ile 200 arasında tam mapping içeren JSON dosyası. Bkz. [Mapping ekleme veya değiştirme](#add-or-change-mappings). |
+| `--expected-updated-at` | `--yes` ile birlikte | Değişikliğin dayandığı okumanın `updated_at` değeri. |
+| `--yes`, `-y` | Hayır | Onay sormadan değiştirir. `--json` ile veya bir pipe içinde zorunludur. |
+
+### `virtual-currencies mappings delete`
+
+Silme işleminde currency ID'yi argüman olarak alır.
+
+| Flag | Gerekli | Açıklama |
+|---|---|---|
+| `--product` | Evet | Kaldırılacak mapping'in Adapty ürün ID'si. |
+| `--expected-updated-at` | `--yes` ile birlikte | Değişikliğin dayandığı okumanın `updated_at` değeri. |
+| `--yes`, `-y` | Hayır | Onay sormadan kaldırır. `--json` ile veya pipe içinde kullanıldığında gereklidir. |
+
+### `virtual-currencies transactions list`
+
+| Bayrak | Zorunlu | Açıklama |
+|---|---|---|
+| `--date-from`, `--date-to` | Evet | İlk ve son gün, `YYYY-MM-DD` formatında, en fazla 366 gün. |
+| `--timezone` | Hayır | Günlerin IANA saat dilimi. Varsayılan: uygulamanın saat dilimi. |
+| `--currency-code` | Hayır | Yalnızca bu para birimine ait işlemler. |
+| `--operation` | Hayır | Yalnızca bu işlem türüne sahip işlemler. |
+| `--feature` | Hayır | Yalnızca bu özelliğe sahip işlemler. |
+| `--sandbox`, `--no-sandbox` | Hayır | `--sandbox` yalnızca sandbox işlemleri için, `--no-sandbox` yalnızca production için. Varsayılan: ikisi de. |
+| `--page-size` | Hayır | Sayfa başına işlem sayısı, 1 ile 100 arasında. Varsayılan: 20. |
+| `--cursor` | Hayır | Sonraki sayfanın imleci, önceki sayfadan alınır. |
+
+### `virtual-currencies profiles transactions list`
+
+`--profile` veya `--customer-user-id` alır, ikisi birden kullanılamaz; `transactions list` flaglerini de destekler. Dönem isteğe bağlıdır.
+
+| Flag | Gerekli | Açıklama |
+|---|---|---|
+| `--profile` | İkisinden biri | Kullanıcının Adapty profil ID'si. |
+| `--customer-user-id` | İkisinden biri | Kullanıcının kendi sisteminizdeki ID'si. |
+
+### `virtual-currencies profiles balances get`
+
+| Bayrak | Gerekli | Açıklama |
+|---|---|---|
+| `--profile` | İkisinden biri | Kullanıcının Adapty profil ID'si. |
+| `--customer-user-id` | İkisinden biri | Kullanıcıya ait kendi ID'niz. |
+
+### `virtual-currencies profiles transactions create`
+
+Tek bir kullanıcı için tek bir para biriminin bakiyesini değiştirir. Bkz. [Kullanıcı bakiyesini düzeltme](#correct-the-balance-of-a-user).
+
+| Bayrak | Zorunlu | Açıklama |
+|---|---|---|
+| `--profile` | İkisinden biri | Kullanıcının Adapty profil ID'si. |
+| `--customer-user-id` | İkisinden biri | Kullanıcının kendi ID'niz. |
+| `--currency-code` | Evet | `list` komutundaki ile aynı büyük/küçük harf formatında para birimi kodu. |
+| `--direction` | Evet | `credit` veya `debit`. |
+| `--amount` | Evet | 1 ile 2147483647 arasında tam sayı. |
+| `--operation` | Evet | Değişikliğin ne anlama geldiği. Yönle eşleşmelidir. |
+| `--feature` | Evet | Kredilerin ne için olduğu. |
+| `--reference-id` | Hayır | Destek talebi gibi ilgili bir nesnenin ID'si. |
+| `--comment` | Hayır | En fazla 200 karakter uzunluğunda yorum. |
+| `--idempotency-key` | Hayır | UUID v4. Varsayılan: CLI'ın oluşturduğu yeni bir anahtar. Bkz. [Düzeltmeyi yalnızca bir kez gönder](#send-a-correction-only-once). |
+| `--yes`, `-y` | Hayır | Onay sormadan değiştirir. `--json` ile veya pipe içinde kullanımda zorunludur. |
+
+## Bir yapay zeka asistanından çalışmak \{#work-from-an-ai-assistant\}
+
+[Adapty MCP sunucusu](adapty-mcp), `virtual_currencies_*` araçlarıyla aynı işlemleri sunar; örneğin `mappings upsert` için `virtual_currencies_mappings_upsert`. Araçlar, komutlarla aynı şekilde çalışır; şu farklarla:
+
+- **Kayıp değişikliklere karşı koruma**: `virtual_currencies_update`, `virtual_currencies_mappings_upsert` ve `virtual_currencies_mappings_delete`, bir okuma işleminin `updated_at` değeri olan `expected_updated_at` alanını gerektirir. `virtual_currency_conflict` hatası sonrasında asistan para birimini yeniden okur.
+- **Açıklama**: `virtual_currencies_update` içinde boş bir `description` değeri açıklamayı kaldırır.
+- **Sayfalar**: `meta.pagination.has_more` değeri true olduğunda, asistan bir sonraki sayfa için aynı filtreler ve saat dilimiyle `cursor` alanına `meta.pagination.next_cursor` değerini gönderir.
+- **Onay**: Araçlar onay istemez ve `--yes` seçeneği yoktur. `virtual_currencies_create`, `virtual_currencies_mappings_upsert`, `virtual_currencies_mappings_delete` ve `virtual_currencies_profiles_transactions_create` işlemlerinden önce asistan değişikliği size gösterir ve onayınızı bekler.
+- **Bakiye düzeltmesi**: `virtual_currencies_profiles_transactions_create` aracının her çağrısı, tek bir kullanıcı için tek bir para biriminin bakiyesini değiştirir. Araç, `profile_id` veya `customer_user_id` ile birlikte `currency_code`, `direction`, `amount`, `operation`, `feature`, `reference_id` ve `comment` komut bayrağı değerlerini alır. Adapty, işlemin meta verilerinde `source` anahtarını `mcp` olarak ayarlar. Meta veriler ayrıca `comment` alanını da içerir.
+- **Idempotency anahtarı**: `virtual_currencies_profiles_transactions_create` aracı isteğe bağlı bir `idempotency_key` alır. Asistan bir UUID v4 oluşturur ve bunu sağlar. Anahtar belirtilmezse araç kendisi oluşturur. Sonuç anahtarı adlandırır; araç değişikliği gönderdikten sonra oluşan bir hata da aynı şekilde anahtarı adlandırır. Anahtarın [Düzeltmeyi yalnızca bir kez gönder](#send-a-correction-only-once) bölümündeki sınırları vardır. Bir çağrının sonucu bilinmiyorsa, asistan bir saat içinde aynı `idempotency_key` ile aynı düzeltmeyi tekrar gönderir; asla yeni bir anahtarla göndermez. Asistanın düzeltme için anahtarı yoksa veya bir saat geçmişse, düzeltmeyi tekrar göndermez. Kullanıcının bakiyelerini ve işlemlerini okuyarak Adapty'nin ne kaydettiğini size bildirir. Adapty düzeltmeyi kaydetmediyse asistandan tekrar isteyin.
+- **Kısıtlama**: `throttled` hatasından sonra araçlar okumayı yeniden denemez. Hata mesajı ne kadar beklemeniz gerektiğini belirtir.
+
+## Sırada ne var \{#whats-next\}
+
+- [Sanal para birimleri için agent skill](virtual-currencies-skill) — aracınızın para birimlerinizi kurmasına, kullanıcının bakiyesini açıklamasına ve her değişiklikten önce onayınızı alarak düzeltmesine izin verin.
+- [Sanal para birimi oluşturma](create-virtual-currency) — kontrol panelinde aynı kurulum.
+- [Sanal para birimi bakiyesi](virtual-currency-balance) — kontrol panelinde bir kullanıcının bakiyeleri ve değişiklik geçmişi.

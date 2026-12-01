@@ -1,0 +1,107 @@
+---
+title: "将 Adapty Kotlin Multiplatform SDK 迁移至 v4.3（测试版）"
+description: "迁移至 Adapty Kotlin Multiplatform SDK v4.3（测试版）：决定 Google Play 消息的显示方式、释放已关闭的流程视图，以及按原样传递推广产品。"
+metadataTitle: "迁移至 Adapty Kotlin Multiplatform SDK v4.3（测试版）| Adapty 文档"
+---
+
+Adapty Kotlin Multiplatform SDK 4.3 是一个测试版本，它改变了以下四种行为：
+
+- 在 Android 上，Google Play 默认会在你的应用界面上方显示应用内消息，例如付款失败通知。
+- 流程视图的 `dismiss` 方法会释放该视图占用的内存，因此你的应用无法再通过此视图展示流程。
+- 在 iOS 上，`Adapty.makePromotedPurchase` 方法仅接受来自促销购买监听器的产品。
+- `Adapty.activate` 方法会保留你的应用在调用前设置的日志级别。
+
+4.3 版本还新增了三个错误代码。请查阅本指南中的每项变更说明，以确保你的应用行为保持一致，同时保证构建顺利通过。
+
+如果您仍在使用 3.x 版本，请先参阅[迁移到 v4.1](migration-to-kmp-sdk-v4)，再按照本指南操作。
+
+## 快速参考 \{#quick-reference\}
+
+| v4.1 | v4.3 |
+|---|---|
+| SDK 不请求 Google Play 消息 | Google Play 默认在您 Android 应用的屏幕上显示其消息 |
+| 流程视图的 `dismiss()` 方法会关闭流程并将视图保留在内存中 | `dismiss()` 关闭流程并释放视图内存；`dismiss(destroy = false)` 将视图保留在内存中，以便再次显示流程 |
+| 不带 `else` 分支的 `when` 表达式在 `AdaptyErrorCode` 上可正常编译 | 在覆盖三个新错误码之前，编译将失败 |
+| `Adapty.makePromotedPurchase` 方法接受您自行构建的产品 | 它需要来自 `OnPromotedPurchaseListener` 的产品 |
+| `Adapty.activate` 方法会重置通过 `Adapty.setLogLevel` 设置的日志级别 | 除非配置中设置了日志级别，否则该级别将保持不变 |
+
+## Google Play 消息默认显示 \{#google-play-messages-are-shown-by-default\}
+
+Google Play 可以向用户展示与订阅相关的消息，例如付款被拒绝的通知。Google Play 只有在应用发出请求时才会显示这些消息。在 4.1 版本中，SDK 不会发送此类请求，因此应用不会显示任何 Google Play 消息。
+
+从 4.3 版本开始，Android 上的预期行为如下：
+
+1. 您的应用启动一个 `Activity`（Android 中用于显示应用界面的组件）。当应用从后台切换回前台时，同样会触发此操作。
+2. 如果 `Adapty.activate` 已完成调用，SDK 将向 Google Play 请求消息。
+3. Google Play 决定是否需要向用户显示消息，因此并非每次请求都会弹出消息。消息会覆盖在当前界面上，该界面可能是付费墙。
+
+此默认模式称为自动模式。在自动模式下，消息不会在冷启动时显示：请参阅[在 Android 上启动时显示消息](kmp-store-messages#show-messages-at-launch-on-android)。如果 Google Play 消息可以显示在应用的任意界面上，则无需进行任何更改。否则，请设置手动处理商店消息，并执行以下操作之一：
+
+- **保留 4.1 行为**：仅在应用的 Android 代码中设置手动处理方式：将 `AdaptyStoreMessagesHandling.MANUAL` 传入 `androidMain` 中的 `withStoreMessagesHandling` 方法，例如在 `actual` 声明中进行设置。不要在 Android 上调用 `Adapty.showStoreMessages` 方法。
+- **自定义消息显示时机**：在适合你应用的时机调用 `Adapty.showStoreMessages`。
+
+如需设置手动处理，请在激活 SDK 时传入 `AdaptyStoreMessagesHandling.MANUAL`：
+
+```kotlin showLineNumbers
+
+val config = AdaptyConfig
+    .Builder("PUBLIC_SDK_KEY")
+    .withStoreMessagesHandling(AdaptyStoreMessagesHandling.MANUAL)
+    .build()
+
+Adapty.activate(configuration = config)
+```
+
+手动处理适用于两个平台：在 iOS 16 及更高版本上，它还会暂留 App Store 消息，直到你的应用调用 `Adapty.showStoreMessages`。完整 API 说明请参阅[控制商店消息](kmp-store-messages)。
+
+:::warning
+在手动模式下，应用商店不会自动显示消息。如果你的应用从未调用 `Adapty.showStoreMessages`，用户将永远看不到付款失败的通知。
+:::
+
+## `dismiss()` 释放流程视图的内存 \{#dismiss-frees-the-memory-of-the-flow-view\}
+
+在 4.1 版本中，`view.dismiss()` 和 `AdaptyUI.dismissFlowView(view)` 会将原生视图保留在内存中，且无法释放。从 4.3 版本开始，这些方法默认会释放视图内存，释放后该视图将无法再次显示。`CloseAction` 动作和 `flowViewDidReceiveError` 回调的默认处理器同样会释放流程视图，但不会释放嵌入式视图。
+
+如果您的应用遵循[单次使用模式](kmp-present-paywalls)，则无需任何更改。如果您的应用需要重新展示已关闭的视图，请调用 `view.dismiss(destroy = false)`；当应用不再需要该视图时，调用 `view.destroy()` 释放它：
+
+```kotlin showLineNumbers
+view.dismiss(destroy = false) // hide the flow, keep its state
+view.present()                // show the flow on the screen the user left
+view.destroy()                // free the memory of the view
+```
+
+请参阅[保留已关闭的流程以备后用](kmp-present-paywalls#keep-a-closed-flow-for-later)。
+
+## 新增错误码 \{#new-error-codes\}
+
+4.3 新增了三个错误码：`BILLING_PLAN_UNAVAILABLE`（1060）、`OPERATION_IN_PROGRESS`（3201）和 `RESOLVER_FAILURE`（3202）。对 `AdaptyErrorCode` 使用不带 `else` 分支的 `when` 表达式将无法通过编译，请添加新的错误码或补充 `else` 分支。完整列表请参阅[错误处理](kmp-handle-errors)。
+
+## 从促销购买监听器传递产品 \{#pass-the-product-from-the-promoted-purchase-listener\}
+
+在 iOS 上，来自 `OnPromotedPurchaseListener` 的产品携带 App Store 购买意图。从 4.3 版本开始，`Adapty.makePromotedPurchase` 方法需要此购买意图才能完成购买。自行构建的产品或产品副本在 4.1 中可用，但在 4.3 中会失败。请从监听器中传递产品：
+
+```kotlin showLineNumbers
+
+Adapty.setOnPromotedPurchaseListener(OnPromotedPurchaseListener { product ->
+    scope.launch {
+        Adapty.makePromotedPurchase(product)
+    }
+})
+```
+
+请参阅[从 App Store 推广的应用内购买](kmp-making-purchases#in-app-purchases-from-the-app-store)。
+
+## `Adapty.activate` 保留日志级别 \{#adaptya-ctivate-keeps-the-log-level\}
+
+在 4.1 版本中，`Adapty.activate` 方法会将日志级别重置为 `AdaptyLogLevel.INFO`，即使应用在此之前已调用过 `Adapty.setLogLevel`。从 4.3 版本起，`Adapty.activate` 将保留通过 `Adapty.setLogLevel` 设置的日志级别，除非配置中通过 `withLogLevel` 方法另行指定。详见[日志记录](sdk-installation-kotlin-multiplatform#logging)。
+
+## 4.3 版本新功能 \{#new-in-43\}
+
+以下新增功能均为可选接入，您现有的代码无需任何修改即可继续正常运行：
+
+- **[控制商店消息](kmp-store-messages)**：选择 App Store 和 Google Play 消息的显示时机。
+- **[预加载版位](kmp-optimize-paywall-fetching#preload-placements)**：`Adapty.preloadFlows` 和 `Adapty.preloadFlowsForDefaultAudience` 方法可在用户到达前提前加载流程。
+- **[保留已关闭的流程](kmp-present-paywalls#keep-a-closed-flow-for-later)**：`view.dismiss(destroy = false)` 保留流程以便再次展示，`view.destroy()` 则释放流程。
+- **[12 个月承诺计划](set-up-12-month-commitment)**：`product.subscription?.pricingTerms` 属性描述 iOS 上的计划，访问等级报告 `billingPlan` 和 `commitmentInfo` 属性。
+- **[观察者模式](report-transactions-observer-mode-kmp)**：`Adapty.reportTransaction` 方法接受可选的 `appleJwsTransaction` 参数。
+- **A/B 测试实验变体名称**：`AdaptyFlow.variationName` 返回 A/B 测试实验变体的名称。

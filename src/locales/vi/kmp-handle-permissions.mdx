@@ -1,37 +1,52 @@
 ---
-title: "Xử lý yêu cầu quyền trong flow - Kotlin Multiplatform"
-description: "Yêu cầu người dùng cấp quyền thông báo đẩy từ một flow trong ứng dụng Kotlin Multiplatform của bạn với AdaptyUISystemRequestsHandler, và trả lời của họ về cho flow."
+title: "Xử lý yêu cầu quyền trong flows - Kotlin Multiplatform"
+description: "Yêu cầu người dùng cấp quyền hệ thống, chẳng hạn như thông báo đẩy hoặc quyền truy cập camera, từ một flow trong ứng dụng Kotlin Multiplatform của bạn bằng interface AdaptyUISystemRequestsHandler, và truyền kết quả vào flow."
 metadataTitle: "Xử lý Quyền trong Flow - Kotlin Multiplatform | Tài liệu Adapty"
 ---
 
-Một [flow](adapty-flow-builder) có thể yêu cầu người dùng cấp quyền gửi thông báo đẩy thông qua hành động **Request permission**, ví dụ trên màn hình onboarding giải thích mục đích của thông báo. SDK không tự hiển thị hộp thoại cấp quyền hệ thống. Thay vào đó, SDK chuyển yêu cầu đến `AdaptyUISystemRequestsHandler` trong ứng dụng của bạn. Ứng dụng của bạn hiển thị hộp thoại và trả về câu trả lời của người dùng, sau đó flow tiếp tục.
+Một [flow](adapty-flow-builder) có thể yêu cầu người dùng cấp quyền hệ thống thông qua hành động **Request permission**. Trước khi ứng dụng sử dụng được thông báo đẩy, camera, vị trí hoặc các tính năng được bảo vệ khác, hệ điều hành sẽ hỏi người dùng để xin cấp quyền. Ví dụ: màn hình onboarding có thể giải thích mục đích của thông báo đẩy rồi yêu cầu cấp quyền, hoặc một flow có thể yêu cầu quyền camera trước khi sử dụng tính năng quét tài liệu. SDK Adapty không tự hiển thị hộp thoại xin quyền hệ thống. Thay vào đó, nó chuyển yêu cầu quyền đến một implementation `AdaptyUISystemRequestsHandler` trong ứng dụng của bạn. Ứng dụng hiển thị hộp thoại và trả kết quả về cho flow. Sau đó flow tiếp tục thực thi.
 
 ## Trước khi bắt đầu
 
 Bạn cần:
 
-- **Adapty Kotlin Multiplatform SDK 4.1.0 trở lên**: Phiên bản 4.1.0 là bản phát hành ổn định đầu tiên có `AdaptyUISystemRequestsHandler`.
-- **Một flow có action Request permission**: Trong Flow & Paywall Builder, thêm action **Request permission** vào trigger **On Tap** hoặc **On Screen Appear** của một element. Trong phần **After response**, thêm các action sẽ chạy sau khi người dùng trả lời, chẳng hạn như **Navigate Next**. Để xem cài đặt action, hãy tham khảo [Request permission](onboarding-actions#request-permission).
-- **Quyền `POST_NOTIFICATIONS` trong Android manifest và `targetSdk` từ 33 trở lên**: Android 13 trở lên chỉ hiển thị hộp thoại xin quyền thông báo cho các ứng dụng khai báo quyền này và nhắm mục tiêu Android 13 trở lên:
+- **Adapty Kotlin Multiplatform SDK 4.1.0 trở lên**: Phiên bản 4.1.0 là bản phát hành ổn định đầu tiên có interface `AdaptyUISystemRequestsHandler`.
+- **Khai báo các quyền mà handler của bạn yêu cầu**: Trên iOS, một chuỗi mục đích: văn bản trong `Info.plist` cho người dùng biết lý do ứng dụng cần quyền đó. Trên Android, một phần tử `<uses-permission>` trong Manifest của bạn. Xem [Khai báo các quyền](#declare-the-permissions).
+- **Đối với thông báo đẩy trên Android, thuộc tính `targetSdk` phải đặt là 33 hoặc cao hơn**: Chỉ những ứng dụng nhắm mục tiêu Android 13 trở lên mới có thể chọn thời điểm hộp thoại xin quyền thông báo xuất hiện.
 
-  ```xml title="AndroidManifest.xml"
-  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-  ```
+:::note
+**Nếu handler của bạn đã yêu cầu quyền thông báo đẩy**: Handler không cần thay đổi code cho các yêu cầu thông báo đẩy. Với `AdaptyUIPermissionResult.denied()`, flow sẽ chạy các hành động **After response**. Để flow chạy các hành động **When denied** cho người dùng từ chối, hãy trả về `AdaptyUIPermissionResult.denied("denied")`. Để yêu cầu các quyền khác, hãy thêm các case tương ứng vào handler.
+:::
+
+## Thêm yêu cầu vào một flow \{#add-the-request-to-a-flow\}
+
+:::link
+Bài viết chính: [Yêu cầu quyền trong một flow](flow-permissions)
+:::
+
+Trong Flow & Paywall Builder, thêm hành động **Request permission** vào trigger **On Tap** hoặc **On Screen Appear** của một phần tử. Trong hành động, chọn quyền từ danh sách thả xuống **Permission** và thêm các hành động tương ứng cho từng kết quả.
 
 ## Flow yêu cầu quyền như thế nào \{#how-the-flow-requests-a-permission\}
 
 1. Flow đến hành động **Request permission**: người dùng nhấn vào phần tử, hoặc màn hình xuất hiện.
-2. Adapty SDK gọi `handlePermission` trên handler của bạn với `AdaptyUIPermission.PUSH`.
+2. Adapty SDK gọi phương thức `handlePermission` của handler của bạn với quyền được chọn trong hành động, chẳng hạn như `AdaptyUIPermission.PUSH` hoặc `AdaptyUIPermission.CAMERA`.
 3. Ứng dụng của bạn yêu cầu quyền từ hệ điều hành và trả về `AdaptyUIPermissionResult.granted()` hoặc `AdaptyUIPermissionResult.denied()`.
-4. Flow thực thi các hành động **After response**. Chúng giống nhau cho cả hai câu trả lời.
 
-Flow sẽ dừng lại ở màn hình đó cho đến khi ứng dụng của bạn trả về kết quả. Nếu ứng dụng không bao giờ trả lời, flow sẽ tiếp tục hiển thị màn hình đó. Nếu hệ điều hành không hiển thị hộp thoại — ví dụ vì người dùng đã trả lời trước đó — handler của bạn sẽ trả về ngay lập tức và flow chạy các hành động **After response** ngay sau đó. Nếu các hành động đó chuyển khỏi màn hình hiện tại, người dùng sẽ chỉ thấy màn hình yêu cầu quyền trong một khoảnh khắc.
+<FlowPermissionAnswers />
 
-Với **On Screen Appear**, flow sẽ không gửi lại yêu cầu khi người dùng quay lại màn hình bằng hành động **Navigate back**. Với **On Tap**, mỗi lần nhấn đều gửi một yêu cầu mới, ngoại trừ các lần nhấn trong khi yêu cầu đang chờ phản hồi từ bạn.
+Flow sẽ dừng lại trên màn hình cho đến khi ứng dụng của bạn trả về kết quả. Nếu ứng dụng không bao giờ trả về kết quả, flow sẽ tiếp tục hiển thị trên màn hình. Nếu hệ điều hành không hiển thị hộp thoại — ví dụ vì người dùng đã cấp hoặc từ chối quyền trước đó — ứng dụng của bạn sẽ trả kết quả về cho flow mà không cần chờ người dùng. Flow sau đó sẽ thực thi ngay các hành động tương ứng với kết quả đó. Nếu các hành động đó chuyển sang màn hình khác, người dùng sẽ chỉ thấy màn hình yêu cầu quyền trong một khoảnh khắc ngắn.
+
+Flow gửi từng yêu cầu quyền một đến ứng dụng của bạn. [Trigger của action](onboarding-actions#request-permission) quyết định tần suất flow gửi yêu cầu. Handler của bạn có thể nhận lại cùng một quyền, ví dụ mỗi lần chạm: hãy trả về kết quả phù hợp với trạng thái quyền hiện tại.
 
 ## Triển khai handler \{#implement-the-handler\}
 
-Để xử lý các yêu cầu quyền, hãy triển khai `AdaptyUISystemRequestsHandler` trong code chung. Trả về kết quả cho mọi yêu cầu: trả về `denied` cho những quyền mà app của bạn không yêu cầu, và bắt các exception từ code nền tảng của bạn. Adapty SDK không bắt exception từ `handlePermission`: exception không được bắt sẽ làm crash app, và flow sẽ không nhận được phản hồi.
+:::warning
+**Chỉ yêu cầu những quyền mà ứng dụng của bạn đã khai báo. Với mọi quyền khác, một nhánh `else` trong handler của bạn trả về `AdaptyUIPermissionResult.denied("unsupported")`.** Với hầu hết các quyền, iOS sẽ buộc tắt ứng dụng khi ứng dụng yêu cầu một quyền mà chuỗi mục đích (purpose string) còn thiếu trong `Info.plist`. Người tạo flow có thể thêm yêu cầu cho bất kỳ quyền nào vào bất kỳ lúc nào, và flow đó cũng sẽ được hiển thị ở các phiên bản ứng dụng được phát hành trước khi yêu cầu đó được thêm vào.
+:::
+
+Để truyền kết quả của các yêu cầu quyền vào flow, hãy triển khai interface `AdaptyUISystemRequestsHandler` trong code chung. Code chung không thể hiển thị các hộp thoại hệ thống, vì vậy handler sẽ gửi từng quyền đến hàm `expect` tương ứng, với phần triển khai `actual` trong các source set `iosMain` và `androidMain`. Các hàm này sẽ gọi đến các API của từng nền tảng.
+
+Handler này yêu cầu quyền thông báo đẩy và quyền truy cập camera. Đối với mọi quyền khác, nó trả về `AdaptyUIPermissionResult.denied("unsupported")` mà không hiển thị hộp thoại:
 
 ```kotlin showLineNumbers title="commonMain"
 
@@ -40,65 +55,62 @@ class MySystemRequestsHandler : AdaptyUISystemRequestsHandler {
         view: AdaptyUIFlowView,
         permission: AdaptyUIPermission,
         customArgs: Map<String, String>?,
-    ): AdaptyUIPermissionResult {
-        if (permission != AdaptyUIPermission.PUSH) {
-            return AdaptyUIPermissionResult.denied()
+    ): AdaptyUIPermissionResult = try {
+        when (permission) {
+            AdaptyUIPermission.PUSH -> requestPush()
+            AdaptyUIPermission.CAMERA -> requestCamera()
+            // Add a case for each permission that your app requests.
+            // A permission that this app version doesn't request: pass the result without a dialog.
+            else -> AdaptyUIPermissionResult.denied("unsupported")
         }
-        return try {
-            if (requestPushPermission()) {
-                AdaptyUIPermissionResult.granted()
-            } else {
-                AdaptyUIPermissionResult.denied()
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            AdaptyUIPermissionResult.denied(e.message)
-        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        // An exception that leaves handlePermission crashes the app.
+        // Pass the result without an argument instead: the flow runs the After response actions.
+        AdaptyUIPermissionResult.denied()
     }
 }
+
+// One function for each permission, with an actual in iosMain and one in androidMain.
+expect suspend fun requestPush(): AdaptyUIPermissionResult
+expect suspend fun requestCamera(): AdaptyUIPermissionResult
 ```
 
-`requestPushPermission` là code của nền tảng bạn. Xem [Yêu cầu quyền trên từng nền tảng](#request-the-permission-on-each-platform).
+Sao chép các hàm `actual` cho thông báo đẩy và quyền truy cập camera từ [Mã cho từng quyền](#code-for-each-permission). Nếu ứng dụng của bạn không yêu cầu một trong những quyền này, hãy xóa case tương ứng và khai báo `expect` của nó: nhánh `else` khi đó sẽ trả về `AdaptyUIPermissionResult.denied("unsupported")` cho quyền đó. Để yêu cầu thêm quyền khác, thêm case của nó vào biểu thức `when` và khai báo hàm `expect` của nó. Sau đó sao chép hoặc điều chỉnh các hàm `actual` của nó từ phần đó.
 
-`handlePermission` nhận:
+### Đọc yêu cầu
+
+Phương thức `handlePermission` nhận các tham số:
 
 - **`view`**: View của flow đã gửi yêu cầu.
-- **`permission`**: Quyền mà flow yêu cầu. Hành động **Request permission** gửi `AdaptyUIPermission.PUSH`.
-- **`customArgs`**: Các đối số tùy chỉnh của yêu cầu. Hành động **Request permission** không gửi gì cả, vì vậy giá trị là `null`.
+- **`permission`**: Quyền được chọn trong action. Lớp `AdaptyUIPermission` có một hằng số cho mỗi giá trị trong [Khai báo quyền](#declare-the-permissions), được đặt tên theo chữ hoa: ví dụ, `AdaptyUIPermission.LOCATION_WHEN_USE` cho `location_when_use`. Thuộc tính `value` trả về giá trị dưới dạng chuỗi.
+- **`customArgs`**: Đối số tùy chỉnh của yêu cầu. Action **Request permission** không gửi đối số nào, nên giá trị là `null`.
 
-Chuỗi `detail` bạn có thể truyền vào `granted` và `denied` là tùy chọn.
+### Truyền kết quả vào flow \{#pass-the-result-to-the-flow\}
 
-Quyền được cấp cho phép ứng dụng hiển thị thông báo. Để nhận push notification, hãy đăng ký thiết bị với nhà cung cấp push của bạn, chẳng hạn như APNs hoặc Firebase Cloud Messaging, như cách ứng dụng thực hiện bên ngoài flow.
+Để truyền kết quả vào flow:
 
-`AdaptyUISystemRequestsHandler` cũng có `handleAppReviewRequest`. Mặc định của nó sẽ hiển thị prompt đánh giá gốc, vì vậy bạn không cần phải override nó.
+1. Trong phương thức `handlePermission`, hiển thị hộp thoại hệ thống.
+2. Trả về `AdaptyUIPermissionResult.granted()` nếu người dùng đã cấp quyền, và `AdaptyUIPermissionResult.denied()` trong trường hợp ngược lại.
+3. Để flow chạy các hành động **When denied**, truyền `"denied"`, `"restricted"`, hoặc `"permanently_denied"` làm đối số của `AdaptyUIPermissionResult.denied`. Ví dụ: `AdaptyUIPermissionResult.denied("permanently_denied")`. Nếu không có đối số này, flow sẽ chạy các hành động **After response**.
 
-## Yêu cầu quyền trên từng nền tảng \{#request-the-permission-on-each-platform\}
+<FlowPermissionStrings />
 
-Code dùng chung không thể hiển thị hộp thoại hệ thống, vì vậy `requestPushPermission` là một hàm `expect` với phần triển khai `actual` cho từng nền tảng. Nếu ứng dụng của bạn đã dùng thư viện quản lý quyền Kotlin Multiplatform, hãy gọi nó từ `handlePermission` thay thế.
+Hàm `AdaptyUIPermissionResult.granted` cũng nhận một đối số tùy chọn. Ví dụ: `AdaptyUIPermissionResult.granted("limited")`. Để biết kết quả và đối số cần truyền tương ứng với những gì hệ điều hành báo cáo về từng quyền, hãy xem Quyền hệ thống trên [iOS](ios-system-permissions) và [Android](android-system-permissions).
 
-```kotlin title="commonMain"
-expect suspend fun requestPushPermission(): Boolean
-```
+### Phân biệt từ chối mới và từ chối trước đó \{#tell-a-new-refusal-from-an-earlier-refusal\}
 
-Trên iOS, yêu cầu `UNUserNotificationCenter` cấp phép:
+Trong analytics, bạn có thể phân biệt người dùng từ chối quyền trong flow với người dùng đã từ chối trước đó. Để làm vậy, hãy truyền `denied` khi người dùng từ chối trong hộp thoại này. Truyền `permanently_denied` khi hệ điều hành không hiển thị hộp thoại vì người dùng đã từ chối trước đó. Cả hai tham số đều chạy các hành động **When denied**, và thuộc tính `outcome` của [sự kiện `flow_permission_answered`](#track-permission-requests-in-analytics) sẽ phân biệt chúng.
 
-```kotlin showLineNumbers title="iosMain"
+Trên Android, các hàm `actual` yêu cầu quyền runtime bằng hàm `requestRuntimePermissions`. Hàm này yêu cầu quyền từ `Activity` đang hiển thị trên màn hình — thành phần Android hiển thị một màn hình của ứng dụng. Một flow có `Activity` riêng của nó, được hiển thị trong suốt thời gian flow đang chạy. Đối tượng `ResumedActivity` theo dõi `Activity` đang hiển thị trên màn hình: trong phương thức `Application.onCreate`, hãy đăng ký đối tượng này bằng lệnh gọi `registerActivityLifecycleCallbacks(ResumedActivity)`.
 
-actual suspend fun requestPushPermission(): Boolean =
-    suspendCancellableCoroutine { continuation ->
-        UNUserNotificationCenter.currentNotificationCenter().requestAuthorizationWithOptions(
-            UNAuthorizationOptionAlert or UNAuthorizationOptionBadge or UNAuthorizationOptionSound,
-        ) { granted, _ ->
-            continuation.resume(granted)
-        }
-    }
-```
-
-Trên Android, quyền runtime này tồn tại từ Android 13. Trên các phiên bản cũ hơn, hãy trả về trạng thái bật/tắt thông báo của ứng dụng. Yêu cầu từ activity đang hiển thị trên màn hình, tức là activity của flow khi flow đang được hiển thị. Trong ví dụ này, `ResumedActivity` theo dõi điều đó. Đăng ký nó trong `Application.onCreate` bằng `registerActivityLifecycleCallbacks(ResumedActivity)`:
+Để [phân biệt chúng](android-system-permissions#rules-for-every-permission), hàm `requestRuntimePermissions` gọi phương thức `shouldShowRequestPermissionRationale()`. Hàm này lưu trữ giá trị `true` hoặc `false` cho mỗi quyền: liệu ứng dụng của bạn đã yêu cầu quyền đó trước đây hay chưa. Giá trị đã lưu chỉ thay đổi các hành động mà flow chạy trong một trường hợp. Nếu người dùng đóng hộp thoại đầu tiên mà không đưa ra lựa chọn, hàm sẽ trả về kết quả không được cấp phép mà không có đối số, và flow sẽ chạy các hành động **After response**.
 
 ```kotlin showLineNumbers title="androidMain"
 
+// The activity on screen: while a flow is shown, the flow's activity.
+// Register it in Application.onCreate: registerActivityLifecycleCallbacks(ResumedActivity).
 object ResumedActivity : Application.ActivityLifecycleCallbacks {
     var current: ComponentActivity? = null
         private set
@@ -118,43 +130,297 @@ object ResumedActivity : Application.ActivityLifecycleCallbacks {
     override fun onActivityDestroyed(activity: Activity) {}
 }
 
-actual suspend fun requestPushPermission(): Boolean {
-    val activity = ResumedActivity.current ?: return false
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-        return NotificationManagerCompat.from(activity).areNotificationsEnabled()
+class RuntimeRequest(
+    // Whether each requested permission is granted after the request.
+    val granted: Map<String, Boolean>,
+    // The argument to pass if the permission isn't granted.
+    val deniedDetail: String?,
+)
+
+// Requests the permissions together, in one dialog.
+suspend fun requestRuntimePermissions(vararg permissions: String): RuntimeRequest {
+    // No activity on screen: the exception makes the handler pass the result without an argument.
+    val activity = ResumedActivity.current ?: error("No resumed activity")
+    fun isGranted(permission: String) =
+        ContextCompat.checkSelfPermission(activity, permission) == PackageManager.PERMISSION_GRANTED
+    if (permissions.all(::isGranted)) {
+        return RuntimeRequest(permissions.associateWith { true }, null)
     }
-    val permission = Manifest.permission.POST_NOTIFICATIONS
-    if (ContextCompat.checkSelfPermission(activity, permission) == PackageManager.PERMISSION_GRANTED) {
-        return true
-    }
-    return suspendCancellableCoroutine { continuation ->
-        lateinit var launcher: ActivityResultLauncher<String>
+    // Android can't tell whether the app requested a permission before, so the app keeps a flag.
+    val requested = activity.getSharedPreferences("flow_permissions", Context.MODE_PRIVATE)
+    val requestedBefore = permissions.any { requested.getBoolean(it, false) }
+    val rationaleBefore = permissions.any { activity.shouldShowRequestPermissionRationale(it) }
+    requested.edit().apply { permissions.forEach { putBoolean(it, true) } }.apply()
+
+    suspendCancellableCoroutine { continuation ->
+        lateinit var launcher: ActivityResultLauncher<Array<String>>
+        // A key of its own for each request.
         launcher = activity.activityResultRegistry.register(
-            "push_permission",
-            ActivityResultContracts.RequestPermission(),
-        ) { granted ->
+            "flow_permission_${UUID.randomUUID()}",
+            ActivityResultContracts.RequestMultiplePermissions(),
+        ) {
             launcher.unregister()
-            continuation.resume(granted)
+            if (continuation.isActive) continuation.resume(Unit)
         }
-        launcher.launch(permission)
         continuation.invokeOnCancellation { launcher.unregister() }
+        launcher.launch(arrayOf(*permissions))
     }
+
+    val deniedDetail = when {
+        // A rationale before or after the request: the user declined the dialog.
+        rationaleBefore || permissions.any { activity.shouldShowRequestPermissionRationale(it) } -> "denied"
+        // No rationale before or after a repeated request: Android showed no dialog.
+        requestedBefore -> "permanently_denied"
+        // The user closed the dialog without making a choice: the flow runs After response.
+        else -> null
+    }
+    return RuntimeRequest(permissions.associateWith(::isGranted), deniedDetail)
 }
 ```
+
+Mỗi yêu cầu đăng ký launcher của mình với một key riêng, vì vậy hai yêu cầu sẽ không nhận callback của nhau. Nếu Android tạo lại `Activity` trong khi hộp thoại đang mở — ví dụ sau khi thay đổi cỡ chữ hoặc kích thước màn hình — thì những gì Android báo cáo sẽ không đến được hàm đó. Flow sau đó không nhận được kết quả và vẫn hiển thị trên màn hình. Sau 60 giây, flow sẽ báo cáo sự kiện `flow_permission_unanswered` đến analytics của bạn.
+
+Các giá trị đã lưu nằm trong file shared preferences `flow_permissions`. Để bắt đầu một lần cài đặt mới mà không có giá trị đã lưu cũ, hãy loại trừ `flow_permissions.xml` khỏi [backup](sdk-installation-android#android-backup-rules-auto-backup-configuration). Sau khi Android Auto Backup khôi phục các giá trị đã lưu trên một lần cài đặt mới, hàm `requestRuntimePermissions` sẽ trả về `permanently_denied` cho hộp thoại đầu tiên mà người dùng đóng mà không thực hiện lựa chọn nào.
+
+:::note
+Thư viện [moko-permissions](https://github.com/icerockdev/moko-permissions) không có trạng thái `restricted`, `limited` hay `provisional`. Thư viện này cũng không thể phân biệt được việc người dùng từ chối trong hộp thoại với việc từ chối không qua hộp thoại. Để truyền các đối số mà flow cần, hãy gọi các API của nền tảng, giống như các hàm trong [Code for each permission](#code-for-each-permission) thực hiện.
+:::
+
+### Xử lý lỗi \{#handle-errors\}
+
+Handler phải trả về kết quả cho mọi yêu cầu quyền. SDK không bắt exception từ phương thức `handlePermission`: exception không được xử lý sẽ làm crash ứng dụng, và flow sẽ không nhận được kết quả nào. Để ứng dụng tiếp tục hoạt động, handler cần bắt exception của từng hàm mà nó gọi và trả về `AdaptyUIPermissionResult.denied()` không có đối số.
+
+### Yêu cầu đánh giá ứng dụng \{#app-review-requests\}
+
+Interface `AdaptyUISystemRequestsHandler` cũng có phương thức `handleAppReviewRequest`. Mặc định của nó sẽ hiển thị hộp thoại đánh giá gốc, vì vậy bạn không cần phải ghi đè nó.
 
 ## Đăng ký handler \{#register-the-handler\}
 
 :::warning
-**Nếu không có handler, flow sẽ dừng lại ở bước yêu cầu quyền.** Nếu ứng dụng của bạn không đăng ký handler nào, Adapty SDK sẽ không gửi phản hồi cho flow — cả trên iOS lẫn Android. Flow sẽ giữ nguyên màn hình đã gửi yêu cầu và không thực thi các hành động trong **After response**.
+**Nếu không có handler, flow sẽ dừng lại tại bước yêu cầu quyền.** Nếu ứng dụng của bạn không đăng ký handler nào, Adapty SDK sẽ không truyền kết quả nào về cho flow, trên cả iOS lẫn Android. Flow sẽ giữ nguyên màn hình đã gửi yêu cầu và không thực thi các hành động **When allowed**, **When denied**, hay **After response**.
 :::
 
-Để gửi yêu cầu quyền đến handler của bạn, hãy gọi `AdaptyUI.setSystemRequestsHandler` một lần khi khởi động ứng dụng, trước khi ứng dụng hiển thị flow đầu tiên. Ví dụ, hãy gọi nó ở cùng nơi bạn gọi `AdaptyUI.setFlowsEventsObserver`.
+Để gửi các yêu cầu quyền đến handler của bạn, hãy gọi phương thức `AdaptyUI.setSystemRequestsHandler` một lần khi khởi động ứng dụng, trước khi ứng dụng hiển thị flow đầu tiên. Ví dụ, hãy gọi nó ở cùng nơi bạn gọi phương thức `AdaptyUI.setFlowsEventsObserver`.
 
 ```kotlin showLineNumbers title="Kotlin"
 
 AdaptyUI.setSystemRequestsHandler(MySystemRequestsHandler())
 ```
 
+## Khai báo các quyền \{#declare-the-permissions\}
+
+Với mỗi quyền mà handler của bạn yêu cầu, hãy thêm các khai báo sau vào `Info.plist` của ứng dụng iOS và vào Android manifest:
+
+<FlowPermissionDeclarations />
+
+Ví dụ, một ứng dụng yêu cầu quyền thông báo và truy cập camera sẽ thêm key `NSCameraUsageDescription` vào `Info.plist` trên iOS. Trên Android, ứng dụng khai báo các quyền sau:
+
+```xml title="AndroidManifest.xml"
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+<uses-permission android:name="android.permission.CAMERA" />
+```
+
+Để biết mỗi quyền hiển thị gì cho người dùng, phiên bản OS nào cần thiết, và kết quả cần truyền vào trong từng trường hợp, hãy xem Quyền hệ thống trên [iOS](ios-system-permissions) và [Android](android-system-permissions).
+
 ## Kiểm tra yêu cầu quyền \{#test-the-permission-request\}
 
-iOS chỉ hiển thị hộp thoại thông báo một lần cho mỗi lần cài đặt ứng dụng. Android ngừng hiển thị sau khi người dùng cho phép thông báo hoặc từ chối hai lần. Để xem lại hộp thoại trong quá trình kiểm thử flow, hãy xóa ứng dụng khỏi thiết bị rồi cài đặt lại. Sau đó mở flow và đến bước hành động **Request permission**. Nếu màn hình vẫn hiển thị mà không có hộp thoại nào xuất hiện, flow chưa nhận được phản hồi: hãy đảm bảo rằng ứng dụng của bạn đã đăng ký handler trước khi hiển thị flow. Nếu flow chuyển tiếp mà không có hộp thoại, hãy đảm bảo rằng ứng dụng Android đã khai báo `POST_NOTIFICATIONS` và nhắm mục tiêu Android 13 trở lên.
+iOS chỉ hiển thị mỗi hộp thoại yêu cầu quyền một lần cho mỗi lần cài đặt ứng dụng, vì iOS lưu lại lựa chọn của người dùng. Các quyền sau là ngoại lệ:
+
+- **Vị trí**: Sau khi **Allow Once** hết hạn, thông báo xin quyền vị trí sẽ xuất hiện lại. Trong thông báo thứ hai, người dùng có thể nâng cấp quyền truy cập lên Always hoặc vị trí chính xác. Thông báo yêu cầu vị trí chính xác có thể xuất hiện lại trong một phiên sau.
+- **Dữ liệu sức khỏe**: Màn hình quyền truy cập Health sẽ xuất hiện lại cho từng loại dữ liệu mà ứng dụng yêu cầu lần đầu tiên.
+- **Theo dõi ứng dụng (ATT)**: Tại EU, một năm sau khi người dùng chấp thuận hoặc từ chối theo dõi trong thông báo, ứng dụng có thể hỏi lại.
+- **Lịch**: Trên iOS 17 trở lên, sau khi người dùng cấp quyền chỉ ghi, lần đầu tiên yêu cầu quyền truy cập đầy đủ sẽ hiển thị một thông báo thứ hai.
+
+Android ngừng hiển thị dialog xin quyền sau khi người dùng đã cấp quyền. Trên Android 11 trở lên, Android cũng ngừng hiển thị dialog sau khi người dùng từ chối quyền hai lần. Để xem lại dialog xin quyền trên iOS hoặc Android trong khi bạn test flow, hãy xóa ứng dụng khỏi thiết bị và cài đặt lại. Trên Android, để đặt lại cả quyền và các giá trị đã lưu trong file `flow_permissions`, hãy xóa dữ liệu ứng dụng bằng `adb shell pm clear <package>`. Sau đó mở flow và đến action **Request permission**.
+
+Nếu không có dialog nào xuất hiện, hãy tìm nguyên nhân trong danh sách sau:
+
+- **Màn hình không thay đổi**: Ứng dụng của bạn chưa trả kết quả nào về flow. Hãy đăng ký handler trước khi hiển thị flow.
+- **Flow tiếp tục**: Flow đã nhận được kết quả ngay sau khi gửi yêu cầu quyền. Hãy khai báo quyền trên cả hai nền tảng. Với thông báo trên Android, hãy target Android 13 trở lên.
+
+## Theo dõi yêu cầu quyền trong analytics \{#track-permission-requests-in-analytics\}
+
+Để xem người dùng chấp nhận hay từ chối các yêu cầu quyền nào, hãy đọc các sự kiện analytics mà observer sự kiện flow của bạn nhận được trong phương thức `flowViewDidReceiveAnalyticEvent`. Để biết thêm chi tiết, xem [Xử lý sự kiện flow & paywall](kmp-handling-events).
+
+<FlowPermissionEvents />
+
+## Mã code cho từng quyền \{#code-for-each-permission\}
+
+Mỗi quyền có một hàm `actual` cho source set `iosMain` và một hàm cho source set `androidMain`. Adapty SDK gọi phương thức `handlePermission` trên main thread ở cả hai nền tảng, và các hàm gọi OS từ đó. Khi iOS không có phương thức request, hoặc không phải lúc nào cũng callback, hàm iOS sẽ chờ tối đa 50 giây: sau 60 giây không có kết quả, flow sẽ báo cáo sự kiện `flow_permission_unanswered`.
+
+Phần này chứa các hàm xử lý quyền thông báo đẩy, truy cập camera và vị trí khi sử dụng ứng dụng. [Hàm camera](#camera) yêu cầu quyền trực tiếp, còn [hàm vị trí](#location_when_use) trên iOS chờ callback từ delegate. Các hàm cho những quyền khác cũng tuân theo cùng mô hình tương tự. Để biết cần yêu cầu quyền gì và kết quả nào cần truyền, xem System permissions trên [iOS](ios-system-permissions) và [Android](android-system-permissions). Với quyền mà Android không hỗ trợ, chẳng hạn như `tracking`, hàm `actual` của nó trong source set `androidMain` sẽ trả về `AdaptyUIPermissionResult.denied("unsupported")`.
+
+### Thông báo đẩy \{#push\}
+
+Thêm quyền `POST_NOTIFICATIONS` vào Android manifest. iOS không cần thêm key nào vào `Info.plist`. Xem Quyền hệ thống trên [iOS](ios-system-permissions#push) và [Android](android-system-permissions#push).
+
+```kotlin showLineNumbers title="iosMain"
+
+actual suspend fun requestPush(): AdaptyUIPermissionResult {
+    val center = UNUserNotificationCenter.currentNotificationCenter()
+    val before = suspendCancellableCoroutine<UNAuthorizationStatus> { continuation ->
+        center.getNotificationSettingsWithCompletionHandler { settings ->
+            continuation.resume(settings?.authorizationStatus ?: UNAuthorizationStatusNotDetermined)
+        }
+    }
+    when (before) {
+        UNAuthorizationStatusAuthorized, UNAuthorizationStatusEphemeral ->
+            return AdaptyUIPermissionResult.granted("granted")
+        // Quiet notifications, after an earlier request with UNAuthorizationOptionProvisional.
+        UNAuthorizationStatusProvisional -> return AdaptyUIPermissionResult.granted("provisional")
+        // The user declined earlier: iOS shows no alert.
+        UNAuthorizationStatusDenied -> return AdaptyUIPermissionResult.denied("permanently_denied")
+    }
+    val (allowed, error) = suspendCancellableCoroutine<Pair<Boolean, NSError?>> { continuation ->
+        center.requestAuthorizationWithOptions(
+            UNAuthorizationOptionAlert or UNAuthorizationOptionBadge or UNAuthorizationOptionSound,
+        ) { granted, error ->
+            continuation.resume(granted to error)
+        }
+    }
+    return when {
+        error != null -> AdaptyUIPermissionResult.denied()
+        allowed -> AdaptyUIPermissionResult.granted("granted")
+        else -> AdaptyUIPermissionResult.denied("denied")
+    }
+}
+```
+
+```kotlin showLineNumbers title="androidMain"
+
+actual suspend fun requestPush(): AdaptyUIPermissionResult {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        // Android 12 and earlier have no dialog: pass the result from the notification setting.
+        val activity = ResumedActivity.current ?: error("No resumed activity")
+        return if (NotificationManagerCompat.from(activity).areNotificationsEnabled()) {
+            AdaptyUIPermissionResult.granted("granted")
+        } else {
+            AdaptyUIPermissionResult.denied("permanently_denied")
+        }
+    }
+    val request = requestRuntimePermissions(Manifest.permission.POST_NOTIFICATIONS)
+    return if (request.granted.getValue(Manifest.permission.POST_NOTIFICATIONS)) {
+        AdaptyUIPermissionResult.granted("granted")
+    } else {
+        AdaptyUIPermissionResult.denied(request.deniedDetail)
+    }
+}
+```
+
+- Để nhận thông báo im lặng mà không cần hỏi người dùng, hãy thêm tùy chọn `UNAuthorizationOptionProvisional` vào các tùy chọn iOS và trả về `AdaptyUIPermissionResult.granted("provisional")`.
+- Nếu người dùng đã cấp quyền thông báo, ứng dụng của bạn có thể hiển thị thông báo. Để nhận push notification, hãy đăng ký thiết bị với nhà cung cấp push của bạn, chẳng hạn như APNs hoặc Firebase Cloud Messaging, giống như cách ứng dụng của bạn thực hiện bên ngoài các flow.
+
+### Camera \{#camera\}
+
+Thêm key `NSCameraUsageDescription` vào `Info.plist`, và quyền `CAMERA` vào Android manifest. Xem System permissions trên [iOS](ios-system-permissions#camera) và [Android](android-system-permissions#camera).
+
+```kotlin showLineNumbers title="iosMain"
+
+actual suspend fun requestCamera(): AdaptyUIPermissionResult =
+    when (AVCaptureDevice.authorizationStatusForMediaType(AVMediaTypeVideo)) {
+        AVAuthorizationStatusAuthorized -> AdaptyUIPermissionResult.granted("granted")
+        AVAuthorizationStatusRestricted -> AdaptyUIPermissionResult.denied("restricted")
+        // The user declined earlier: iOS shows no alert.
+        AVAuthorizationStatusDenied -> AdaptyUIPermissionResult.denied("permanently_denied")
+        else -> {
+            val allowed = suspendCancellableCoroutine { continuation ->
+                AVCaptureDevice.requestAccessForMediaType(AVMediaTypeVideo) { continuation.resume(it) }
+            }
+            if (allowed) {
+                AdaptyUIPermissionResult.granted("granted")
+            } else {
+                AdaptyUIPermissionResult.denied("denied")
+            }
+        }
+    }
+```
+
+```kotlin showLineNumbers title="androidMain"
+
+actual suspend fun requestCamera(): AdaptyUIPermissionResult {
+    val activity = ResumedActivity.current ?: error("No resumed activity")
+    if (!activity.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+        return AdaptyUIPermissionResult.denied("unsupported")
+    }
+    val request = requestRuntimePermissions(Manifest.permission.CAMERA)
+    return if (request.granted.getValue(Manifest.permission.CAMERA)) {
+        AdaptyUIPermissionResult.granted("granted")
+    } else {
+        AdaptyUIPermissionResult.denied(request.deniedDetail)
+    }
+}
+```
+
+- Để cài đặt ứng dụng trên các thiết bị Android không có camera sau, hãy khai báo thêm `<uses-feature android:name="android.hardware.camera" android:required="false" />`.
+
+### Vị trí khi đang sử dụng ứng dụng \{#location_when_use\}
+
+Thêm khóa `NSLocationWhenInUseUsageDescription` vào `Info.plist`. Thêm các quyền `ACCESS_COARSE_LOCATION` và `ACCESS_FINE_LOCATION` vào Android manifest. Xem Quyền hệ thống trên [iOS](ios-system-permissions#location_when_use) và [Android](android-system-permissions#location_when_use).
+
+```kotlin showLineNumbers title="iosMain"
+
+private class WhenInUseLocationRequest : NSObject(), CLLocationManagerDelegateProtocol {
+    val manager = CLLocationManager()
+    private var onDecided: (() -> Unit)? = null
+
+    init {
+        manager.delegate = this
+    }
+
+    suspend fun request() {
+        // Never wait longer than the flow does: 60 seconds.
+        withTimeoutOrNull(50.seconds) {
+            suspendCancellableCoroutine { continuation ->
+                onDecided = { if (continuation.isActive) continuation.resume(Unit) }
+                manager.requestWhenInUseAuthorization()
+            }
+        }
+        onDecided = null
+    }
+
+    // iOS also calls this method when it creates the manager, with the current authorization status.
+    override fun locationManagerDidChangeAuthorization(manager: CLLocationManager) {
+        if (manager.authorizationStatus != kCLAuthorizationStatusNotDetermined) onDecided?.invoke()
+    }
+}
+
+actual suspend fun requestLocationWhenInUse(): AdaptyUIPermissionResult {
+    val location = WhenInUseLocationRequest()
+    val before = location.manager.authorizationStatus
+    // With any other authorization status, iOS ignores the request and doesn't call the delegate.
+    if (before == kCLAuthorizationStatusNotDetermined) location.request()
+    return when (location.manager.authorizationStatus) {
+        kCLAuthorizationStatusAuthorizedWhenInUse, kCLAuthorizationStatusAuthorizedAlways ->
+            AdaptyUIPermissionResult.granted("granted")
+        kCLAuthorizationStatusRestricted -> AdaptyUIPermissionResult.denied("restricted")
+        kCLAuthorizationStatusDenied -> AdaptyUIPermissionResult.denied(
+            // Denied before the request, also with Location Services off: iOS shows no alert.
+            if (before == kCLAuthorizationStatusNotDetermined) "denied" else "permanently_denied",
+        )
+        // The user made no choice before the timeout.
+        else -> AdaptyUIPermissionResult.denied()
+    }
+}
+```
+
+```kotlin showLineNumbers title="androidMain"
+
+actual suspend fun requestLocationWhenInUse(): AdaptyUIPermissionResult {
+    val activity = ResumedActivity.current ?: error("No resumed activity")
+    val fine = Manifest.permission.ACCESS_FINE_LOCATION
+    val coarse = Manifest.permission.ACCESS_COARSE_LOCATION
+    // Approximate location is granted too: don't ask for precise location again.
+    // To report approximate location in analytics, pass "limited" for it instead.
+    val hasLocation = listOf(fine, coarse).any {
+        ContextCompat.checkSelfPermission(activity, it) == PackageManager.PERMISSION_GRANTED
+    }
+    if (hasLocation) return AdaptyUIPermissionResult.granted("granted")
+    // Request both: some Android 12 releases ignore a request for precise location alone.
+    val request = requestRuntimePermissions(fine, coarse)
+    return if (request.granted.values.any { it }) {
+        AdaptyUIPermissionResult.granted("granted")
+    } else {
+        AdaptyUIPermissionResult.denied(request.deniedDetail)
+    }
+}
+```

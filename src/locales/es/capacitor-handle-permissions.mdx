@@ -1,69 +1,143 @@
 ---
 title: "Gestionar solicitudes de permisos en flows - Capacitor"
-description: "Solicita a los usuarios permiso para notificaciones push desde un flow en tu app de Capacitor con el manejador onRequestPermission y devuelve su respuesta al flow."
+description: "Solicita permisos del sistema, como notificaciones push o acceso a la cámara, desde un flow en tu app de Capacitor con el manejador onRequestPermission y pasa los resultados al flow."
 metadataTitle: "Gestionar permisos de flows - Capacitor | Documentación de Adapty"
 ---
 
-Un [flow](adapty-flow-builder) puede solicitar permiso al usuario para enviar notificaciones push mediante la acción **Request permission**, por ejemplo, en una pantalla de onboarding que explica para qué sirven las notificaciones. El SDK no muestra el diálogo del sistema por sí mismo, sino que pasa la solicitud al handler `onRequestPermission` de tu app. Tu app muestra el diálogo y devuelve la respuesta del usuario, y el flow continúa.
+Un [flow](adapty-flow-builder) puede solicitar a los usuarios un permiso del sistema mediante la acción **Request permission**. Antes de que tu app pueda usar notificaciones, la cámara, la ubicación u otra función protegida, el sistema operativo pide permiso al usuario. Por ejemplo, una pantalla de onboarding puede explicar las notificaciones push y luego solicitarlas, o un flow puede pedir acceso a la cámara antes de usar una función que escanea documentos. El SDK de Adapty no muestra el diálogo de permisos del sistema por sí mismo. Pasa la solicitud de permiso al handler `onRequestPermission` en tu app. Tu app muestra el diálogo y devuelve el resultado al flow, que luego continúa.
 
 ## Antes de empezar \{#before-you-start\}
 
 Necesitas:
 
 - **Adapty Capacitor SDK 4.1.0 o posterior**: La versión 4.1.0 es la primera versión estable con el manejador `onRequestPermission`.
-- **Un flow con la acción Request permission**: En el Flow & Paywall Builder, añade la acción **Request permission** a un elemento en el trigger **On Tap** o **On Screen Appear**. En la sección **After response**, añade las acciones que se ejecutarán después de que el usuario responda, como **Navigate Next**. Para ver la configuración de la acción, consulta [Request permission](onboarding-actions#request-permission).
-- **Una librería que muestre el diálogo de notificaciones**: El ejemplo utiliza el plugin [`@capacitor/push-notifications`](https://capacitorjs.com/docs/apis/push-notifications). Cualquier otro plugin que muestre el diálogo también es válido.
-- **El permiso `POST_NOTIFICATIONS` en tu manifiesto de Android y `targetSdk` 33 o superior**: Android 13 y versiones posteriores solo muestran el diálogo de permiso de notificaciones a las aplicaciones que declaran el permiso y tienen como objetivo Android 13 o posterior:
+- **Plugins que muestran los diálogos de permisos**: El código de esta guía usa los plugins oficiales [`@capacitor/push-notifications`](https://capacitorjs.com/docs/apis/push-notifications), [`@capacitor/geolocation`](https://capacitorjs.com/docs/apis/geolocation) y [`@capacitor/camera`](https://capacitorjs.com/docs/apis/camera), con [`@capacitor/local-notifications`](https://capacitorjs.com/docs/apis/local-notifications) y [`@capacitor/device`](https://capacitorjs.com/docs/apis/device) como helpers. Instala solo los plugins de los permisos que tu app solicita. Cualquier otro plugin que muestre los diálogos también funciona.
+- **Las declaraciones de los permisos que solicita tu manejador**: En iOS, un purpose string: el texto en `Info.plist` que indica a los usuarios por qué tu app necesita el permiso. En Android, un elemento `<uses-permission>` en tu Manifest. Consulta [Declarar los permisos](#declare-the-permissions).
+- **Para notificaciones push en Android, la propiedad `targetSdk` configurada en 33 o superior**: Solo las apps que apuntan a Android 13 o posterior pueden elegir cuándo aparece el diálogo de permiso de notificaciones.
 
-  ```xml title="android/app/src/main/AndroidManifest.xml"
-  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-  ```
+:::note
+**Si tu handler ya solicita notificaciones push**: El handler no necesita cambios en el código para las solicitudes de notificaciones push. Cuando el handler resuelve con `{ status: 'denied' }`, el flow ejecuta las acciones de **After response**. Para que el flow ejecute las acciones de **When denied**, establece también la propiedad `detail` como `'denied'`, `'restricted'` o `'permanently_denied'`. Para solicitar otros permisos, añade sus casos al handler.
+:::
 
-## Cómo solicita el flow un permiso \{#how-the-flow-requests-a-permission\}
+## Añadir la solicitud a un flow \{#add-the-request-to-a-flow\}
+
+:::link
+Artículo principal: [Solicitar permisos en un flow](flow-permissions)
+:::
+
+En el Flow & Paywall Builder, añade la acción **Request permission** al disparador **On Tap** u **On Screen Appear** de un elemento. En la acción, selecciona el permiso en el desplegable **Permission** y añade las acciones para cada resultado.
+
+## Cómo el flow solicita un permiso \{#how-the-flow-requests-a-permission\}
 
 1. El flow llega a la acción **Request permission**: el usuario toca el elemento o aparece la pantalla.
-2. El SDK de Adapty llama a tu handler `onRequestPermission` con el permiso `push`.
-3. Tu app muestra el diálogo del sistema y resuelve la promesa del handler con `{ status: 'granted' }` o `{ status: 'denied' }`.
-4. El flow ejecuta las acciones **After response**. Son las mismas para ambas respuestas.
+2. El SDK de Adapty llama a tu handler `onRequestPermission` con el permiso seleccionado en la acción, como `push` o `camera`.
+3. Tu app muestra el diálogo del sistema. La promesa de tu handler se resuelve en un objeto con el resultado en la propiedad `status` y una cadena en la propiedad `detail`. Por ejemplo: `{ status: 'denied', detail: 'permanently_denied' }`.
 
-El flow permanece en la pantalla hasta que se resuelve la promesa de tu handler. Si la promesa nunca se resuelve, el flow se queda en la pantalla. Si el sistema operativo no muestra el diálogo, por ejemplo porque el usuario ya lo respondió anteriormente, `PushNotifications.requestPermissions()` devuelve el estado actual de inmediato y el flow ejecuta las acciones de **After response** enseguida. En Android 12 y versiones anteriores, las apps no necesitan permiso en tiempo de ejecución para las notificaciones, por lo que el plugin devuelve `granted` sin mostrar ningún diálogo. Si las acciones de **After response** abandonan la pantalla, el usuario verá la pantalla que solicita el permiso solo por un instante.
+<FlowPermissionAnswers />
 
-Con **On Screen Appear**, el flow no envía la solicitud de nuevo cuando el usuario vuelve a la pantalla con una acción **Navigate back**. Con **On Tap**, cada toque envía una nueva solicitud, excepto los toques mientras se espera tu respuesta.
+El flow espera en la pantalla hasta que la promesa de tu handler se resuelva. Si la promesa nunca se resuelve, el flow permanece en la pantalla. Si el sistema operativo no muestra ningún diálogo, por ejemplo porque el usuario ya concedió o denegó el permiso antes de esta solicitud, el plugin devuelve el estado actual del permiso. En Android 12 y versiones anteriores, las apps no necesitan permiso en tiempo de ejecución para las notificaciones, por lo que el código de esta guía lee la configuración de notificaciones en lugar de mostrar un diálogo. En ambos casos, tu handler pasa el resultado sin esperar al usuario. El flow ejecuta entonces las acciones correspondientes al resultado de inmediato. Si esas acciones abandonan la pantalla, el usuario verá la pantalla que solicita el permiso solo por un instante.
 
-## Implementar el manejador \{#implement-the-handler\}
+El flow envía una solicitud de permiso a la vez a tu handler. [El disparador de la acción](onboarding-actions#request-permission) decide con qué frecuencia el flow envía la solicitud. Tu handler puede recibir el mismo permiso varias veces; por ejemplo, en cada tap. En cada caso, devuelve el resultado de lo que el sistema operativo reporta en ese momento.
 
-El manejador `onRequestPermission` es asíncrono. Devuelve una promesa que se resuelve en un objeto con la respuesta del usuario:
+## Implementa el handler \{#implement-the-handler\}
+
+:::warning
+**Solicita únicamente los permisos que tu app declara. Para cualquier otro permiso, la rama `default` del handler resuelve su promesa con `{ status: 'denied', detail: 'unsupported' }`.** En la mayoría de los casos, iOS termina la app cuando esta solicita un permiso cuyo string de propósito no está en `Info.plist`. El autor de un flow puede añadir una solicitud de cualquier permiso en cualquier momento, y el flow también llega a versiones de la app publicadas antes de que se añadiera esa solicitud.
+:::
+
+El handler `onRequestPermission` es asíncrono. Devuelve una promesa que se resuelve en un objeto con el resultado. En `permissions.ts`, el handler solicita notificaciones push y acceso a la cámara, y devuelve `unsupported` para cualquier otro permiso, sin mostrar ningún diálogo. El archivo también define dos funciones auxiliares:
+
+- **`unsupported()`**: Devuelve el resultado para un permiso que la app no solicita.
+- **`toFlowAnswer()`**: Convierte el estado del permiso que reporta el plugin antes y después de la solicitud en el resultado para el flow.
+
+Una vez que tu app pasa `denied` o `permanently_denied`, el flow ejecuta las acciones de **When denied**. Los dos valores de `detail` solo difieren en la propiedad `outcome` de [`flow_permission_answered`](#track-permission-requests-in-analytics). La función `toFlowAnswer()` los distingue mediante el estado del permiso antes de la solicitud. En comparación con el código que pasa `denied` para cualquier rechazo, la función `toFlowAnswer()` solo cambia las acciones que ejecuta el flow en un caso. Si el usuario cierra el diálogo sin elegir ninguna opción, la función `toFlowAnswer()` devuelve `{ status: 'denied' }` y el flow ejecuta las acciones de **After response**.
 
 ```typescript showLineNumbers title="permissions.ts"
 
-export const onRequestPermission: FlowEventHandlers['onRequestPermission'] = async (permission) => {
-  if (permission !== 'push') {
-    // Answer every request: the flow waits on the screen until it gets the answer.
-    return { status: 'denied' };
-  }
+const isAndroid = Capacitor.getPlatform() === 'android';
 
-  // Shows the system dialog, or returns the current status without showing it.
-  const { receive } = await PushNotifications.requestPermissions();
-  return { status: receive === 'granted' ? 'granted' : 'denied' };
+// The result for a permission that the app doesn't request: the flow runs the After response actions.
+function unsupported(): FlowPermissionResponse {
+  return { status: 'denied', detail: 'unsupported' };
+}
+
+// Converts a plugin's permission state before and after the request to the result the flow expects.
+function toFlowAnswer(
+  before: PermissionState | 'limited',
+  after: PermissionState | 'limited',
+): FlowPermissionResponse {
+  switch (after) {
+    case 'granted':
+      return { status: 'granted', detail: 'granted' };
+    case 'limited':
+      return { status: 'granted', detail: 'limited' };
+    case 'prompt-with-rationale':
+      // Android: the user declined the dialog, and Android can show it again.
+      return { status: 'denied', detail: 'denied' };
+    case 'denied':
+      if (before === 'denied') {
+        // Denied before the request, so the OS showed no dialog.
+        // iOS: this includes a restriction by a device policy, which the plugins report as denied.
+        return { status: 'denied', detail: 'permanently_denied' };
+      }
+      if (isAndroid && before === 'prompt') {
+        // Android: no rationale before or after the first request, so the user closed the dialog without making a choice.
+        return { status: 'denied' };
+      }
+      // iOS: the user declined the alert. Android: the user declined the dialog again.
+      return { status: 'denied', detail: 'denied' };
+    default:
+      // 'prompt': the user closed the dialog without making a choice, so the flow runs After response.
+      return { status: 'denied' };
+  }
+}
+
+export const onRequestPermission: FlowEventHandlers['onRequestPermission'] = async (permission) => {
+  switch (permission) {
+    case 'push':
+      return requestPush();
+    case 'camera':
+      return requestCamera();
+    // Add a case for each permission that your app requests.
+    default:
+      // A permission that this app version doesn't request: pass the result without a dialog.
+      return unsupported();
+  }
 };
 ```
 
-`onRequestPermission` recibe:
+Para solicitar otro permiso, añade un caso para él y una función que lo solicite. Para la función, comienza desde [Código para cada permiso](#code-for-each-permission). Un permiso sin caso no necesita plugin ni declaraciones. Pon los imports de cada función al principio de `permissions.ts`. Cuando dos funciones usen el mismo import, mantén una sola copia de él.
 
-- **`permission`**: El permiso que solicita el flow. La acción **Request permission** envía `push`. Devuelve `denied` para cualquier otro valor, de modo que el flow continúe.
+### Lee la solicitud \{#read-the-request\}
+
+El handler `onRequestPermission` recibe:
+
+- **`permission`**: El permiso seleccionado en la acción, como string de la columna **Value** en [Declara los permisos](#declare-the-permissions).
 - **`customArgs`**: Argumentos personalizados de la solicitud. La acción **Request permission** no envía ninguno, por lo que el objeto está vacío.
 
-Resuelve la promesa con `{ status: 'granted' }` solo cuando el usuario haya permitido las notificaciones. El SDK de Adapty responde `denied` cuando tu handler lanza un error o su promesa es rechazada.
+### Pasar el resultado al flow \{#pass-the-result-to-the-flow\}
 
-Un permiso concedido permite a tu app mostrar notificaciones. Para recibir notificaciones push, registra el dispositivo con tu proveedor de push, igual que hace tu app fuera de los flows.
+Para pasar el resultado al flow:
+
+1. En el handler `onRequestPermission`, muestra el diálogo del sistema.
+2. Resuelve la promesa del handler con un objeto. Establece su propiedad `status` en `'granted'` si el usuario concedió el permiso, o en `'denied'` en caso contrario.
+3. Para que el flow ejecute las acciones de **When denied**, establece también la propiedad `detail` en `'denied'`, `'restricted'` o `'permanently_denied'`. Por ejemplo, `{ status: 'denied', detail: 'permanently_denied' }`. Si el resultado no es concedido pero no incluye la propiedad `detail`, el flow ejecuta las acciones de **After response**.
+
+<FlowPermissionStrings />
+
+En iOS, si la propiedad `status` tiene cualquier valor distinto de `'granted'` o `'denied'`, el flow no recibe ningún resultado y permanece en la pantalla.
+
+### Gestión de errores \{#handle-errors\}
+
+Cuando tu handler lanza un error o su promesa se rechaza, el SDK de Adapty pasa `{ status: 'denied' }` sin la propiedad `detail`. El flow ejecuta entonces las acciones de **After response**.
 
 ## Registrar el handler \{#register-the-handler\}
 
 :::warning
-**Sin un handler `onRequestPermission`, nunca se le pide permiso al usuario.** En un flow view sin el handler, el SDK de Adapty responde `denied` sin mostrar ningún diálogo, registra una advertencia en su log y el flow ejecuta inmediatamente las acciones de **After response**.
+**Sin un handler `onRequestPermission`, nunca se le pide permiso al usuario.** En una vista de flow sin el handler, el SDK de Adapty pasa `{ status: 'denied' }` sin mostrar ningún diálogo ni incluir la propiedad `detail`, y escribe un aviso en su log. El flow ejecuta inmediatamente las acciones de **After response**. La propiedad `outcome` de [`flow_permission_answered`](#track-permission-requests-in-analytics) reporta entonces `no_status`.
 :::
 
-Establece el handler en cada vista de flow que crees en tu app, junto con el resto de tus [manejadores de eventos de flow](capacitor-handling-events), antes de mostrar la vista. Los autores del flow pueden añadir la acción **Request permission** a cualquier flow más adelante, sin actualizar la app, y una vista de flow sin el handler responde `denied` sin solicitar nada al usuario.
+Establece el handler en cada vista de flow que crees en tu app, junto con el resto de tus [manejadores de eventos de flow](capacitor-handling-events), antes de presentar la vista.
 
 ```typescript showLineNumbers title="Capacitor"
 
@@ -76,6 +150,161 @@ await view.setEventHandlers({
 await view.present();
 ```
 
+## Declara los permisos \{#declare-the-permissions\}
+
+Por cada permiso que solicite tu handler, añade estas declaraciones en `ios/App/App/Info.plist` en iOS y en `android/app/src/main/AndroidManifest.xml` en Android:
+
+<FlowPermissionDeclarations />
+
+Por ejemplo, una app que solicita acceso a notificaciones y a la cámara añade la clave `NSCameraUsageDescription` a `Info.plist` en iOS. En Android, la app declara estos permisos:
+
+```xml title="android/app/src/main/AndroidManifest.xml"
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+<uses-permission android:name="android.permission.CAMERA" />
+```
+
+Para ver qué muestra cada permiso a los usuarios, las versiones del SO que requiere y el resultado que se debe devolver según lo que informa el SO, consulta los permisos del sistema en [iOS](ios-system-permissions) y [Android](android-system-permissions).
+
 ## Prueba la solicitud de permisos \{#test-the-permission-request\}
 
-iOS muestra el diálogo de notificaciones solo una vez por instalación. Android deja de mostrarlo cuando el usuario concede los permisos o los deniega dos veces. Para ver el diálogo de nuevo durante las pruebas del flow, desinstala la app del dispositivo e instálala de nuevo. Luego abre el flow y llega a la acción **Request permission**. Si el flow avanza sin mostrar ningún diálogo, comprueba que la vista del flow tenga el handler `onRequestPermission` y que la app Android declare `POST_NOTIFICATIONS` y tenga como objetivo Android 13 o posterior.
+iOS muestra cada alerta de permiso una sola vez por instalación, porque iOS guarda la elección del usuario. Los siguientes permisos son excepciones:
+
+- **Ubicación**: Tras expirar **Allow Once**, vuelve a aparecer la alerta de ubicación. En una segunda alerta, el usuario puede ampliar el acceso a "Siempre" o a ubicación precisa. La alerta que solicita ubicación precisa puede aparecer de nuevo en una sesión posterior.
+- **Datos de salud**: La hoja de acceso a Salud vuelve a aparecer para cada tipo de dato que la app solicita por primera vez.
+- **Seguimiento de apps (ATT)**: En la UE, un año después de que el usuario conceda o rechace el seguimiento en la alerta, la app puede volver a pedirlo.
+- **Calendario**: En iOS 17 y versiones posteriores, tras conceder acceso de solo escritura, la primera solicitud de acceso completo muestra una segunda alerta.
+
+Android deja de mostrar el diálogo de permisos después de que el usuario concede el permiso. En Android 11 y versiones posteriores, Android también deja de mostrarlo después de que el usuario rechaza el permiso dos veces. Para volver a ver el diálogo de permisos en iOS o Android mientras pruebas el flow, elimina la app del dispositivo e instálala de nuevo. Luego abre el flow y llega a la acción **Request permission**.
+
+Si no aparece ningún diálogo y el flow continúa, significa que el flow recibió un resultado justo después de enviar la solicitud de permiso. Establece el manejador `onRequestPermission` en la vista del flow y declara el permiso en el manifiesto de Android. Sin el permiso `CAMERA` en el manifiesto, el plugin `@capacitor/camera` reporta el acceso a la cámara como `granted` sin mostrar ningún diálogo. Para las notificaciones en Android, apunta a Android 13 o posterior.
+
+## Seguimiento de solicitudes de permisos en análisis \{#track-permission-requests-in-analytics\}
+
+Para contar cuántos usuarios conceden o deniegan cada permiso, lee los eventos de permiso en el [controlador `onAnalytics`](capacitor-handling-events#analytics-events) del flow view.
+
+<FlowPermissionEvents />
+
+## Código para cada permiso \{#code-for-each-permission\}
+
+Cada función de esta sección solicita un permiso y devuelve el resultado para el flow. Las funciones usan la constante `isAndroid` y las funciones `unsupported()` y `toFlowAnswer()` de `permissions.ts`.
+
+Las funciones para los demás permisos siguen uno de estos dos patrones. La función `requestCamera()` realiza una solicitud directa. La función `requestLocationWhenInUse()` deja de esperar tras un tiempo de espera, porque el plugin nunca devuelve respuesta cuando iOS no muestra ninguna alerta. Para saber qué solicitar y qué resultado pasar para cada permiso, consulta los permisos del sistema en [iOS](ios-system-permissions) y [Android](android-system-permissions).
+
+### Llamadas al plugin para cada permiso \{#plugin-calls-for-each-permission\}
+
+Los plugins oficiales de Capacitor solicitan estos permisos. El método `requestPermissions()` de cada plugin devuelve el estado de un permiso para cada permiso, y el método `checkPermissions()` devuelve el estado antes de la solicitud:
+
+| Valor | Plugin y llamada | Estado a leer |
+|:------|:----------------|:--------------|
+| `push` | `@capacitor/push-notifications`: `PushNotifications.requestPermissions()`. En Android 12 y versiones anteriores, `@capacitor/local-notifications`: `LocalNotifications.checkPermissions()` | `receive`, o `display` en Android 12 y versiones anteriores |
+| `location_when_use` | `@capacitor/geolocation`: `Geolocation.requestPermissions({ permissions: ['location'] })` | `coarseLocation` |
+| `location_full_accuracy` | `@capacitor/geolocation`: `Geolocation.requestPermissions({ permissions: ['location'] })`, en Android | `location` |
+| `camera` | `@capacitor/camera`: `Camera.requestPermissions({ permissions: ['camera'] })` | `camera` |
+| `photos` | `@capacitor/camera`: `Camera.requestPermissions({ permissions: ['photos'] })`, en iOS | `photos` |
+| `calendar` | `@capacitor/calendar`: `Calendar.requestPermissions()` | `readCalendar` y `writeCalendar` |
+| `health` | `@capacitor/health-fitness`: `HealthFitness.requestHealthPermissions()` | Ninguno: en Android, la llamada se resuelve tras una concesión y falla con un código de error en caso contrario. En iOS, pasa el resultado sin la propiedad `detail` |
+
+Para estos valores, los plugins difieren de los permisos del sistema:
+
+- **`location_full_accuracy`**: En Android, el estado `location` solo es `granted` cuando el usuario selecciona ubicación precisa. Si el estado `coarseLocation` es `granted` y el estado `location` no lo es, el usuario eligió ubicación aproximada: pasa `denied`. En iOS, `@capacitor/geolocation` no tiene solicitud de ubicación precisa. Para solicitarla, llama al método `CLLocationManager.requestTemporaryFullAccuracyAuthorization(withPurposeKey:)` en un plugin local. Sin un plugin local, pasa `unsupported` en iOS.
+- **`photos`**: En Android, `@capacitor/camera` no solicita ningún permiso para fotos y su método `checkPermissions()` siempre reporta el estado `photos` como `granted`. Para solicitar acceso a fotos en Android, solicita [los permisos de fotos](android-system-permissions#photos) en un plugin local. Sin un plugin local, pasa `unsupported` en Android.
+- **`calendar`**: Sin opciones, el método `Calendar.requestPermissions()` de [`@capacitor/calendar`](https://capacitorjs.com/docs/apis/calendar) solicita `readCalendar` y `writeCalendar`. En iOS 17 y versiones posteriores, este método pide acceso completo. Si ambos estados son `granted`, pasa `granted`. Si el estado `writeCalendar` es `granted` y el de `readCalendar` no lo es, la app tiene acceso de solo escritura: pasa `limited`. De lo contrario, pasa los estados de `readCalendar` antes y después de la solicitud a la función `toFlowAnswer()`. Para solicitar acceso de solo escritura en su lugar, llama al método con `{ permissions: ['writeCalendar'] }` y pasa `granted` cuando el estado `writeCalendar` sea `granted`.
+- **`health`**: En Android, la llamada se resuelve después de una concesión total o parcial, por lo que la app no puede pasar `limited`. Tras un rechazo, pasa el resultado sin la propiedad `detail`: en Android, la llamada rechaza tanto después de una denegación como en un dispositivo sin Health Connect. En iOS, la llamada no reporta el resultado de la hoja de acceso a Health, así que coloca el siguiente paso del flow en **After response**. Para la configuración de Health Connect y HealthKit, consulta [`@capacitor/health-fitness`](https://capacitorjs.com/docs/apis/health-fitness).
+
+No hay ningún plugin oficial que solicite los demás permisos, incluido **Motion & Fitness**: el plugin `@capacitor/motion` solo lee eventos de movimiento a través de APIs web. Para solicitar dicho permiso, utiliza un plugin de la comunidad o un plugin local con tu propio código nativo. Al no haber un caso para el permiso, la rama `default` del manejador devuelve `unsupported` para él.
+
+La función `toFlowAnswer()` pasa los siguientes resultados al flow:
+
+| Estado tras la solicitud | Estado antes de la solicitud | SO | Resultado a pasar | Acciones |
+|:------------------------|:-------------------------|:---|:---------------|:--------|
+| `granted` | Cualquiera | iOS y Android | Concedido, `granted` | **When allowed** |
+| `limited` | Cualquiera | iOS, para fotos | Concedido, `limited` | **When allowed** |
+| `prompt-with-rationale` | Cualquiera | Android: el usuario rechazó el diálogo | No concedido, `denied` | **When denied** |
+| `denied` | `denied`: el SO no mostró ningún diálogo | iOS y Android | No concedido, `permanently_denied` | **When denied** |
+| `denied` | `prompt` | iOS: el usuario rechazó la alerta | No concedido, `denied` | **When denied** |
+| `denied` | `prompt-with-rationale` | Android: el usuario rechazó el diálogo de nuevo | No concedido, `denied` | **When denied** |
+| `denied` | `prompt` | Android: el usuario cerró el diálogo sin elegir | No concedido, sin `detail` | **After response** |
+| `prompt` | `prompt` | iOS: el usuario cerró el diálogo sin elegir | No concedido, sin `detail` | **After response** |
+
+En iOS, los plugins de Capacitor informan un permiso restringido como `denied`, por lo que tu app no puede recibir `restricted`: recibe `permanently_denied`. En Android, una solicitud nunca devuelve `prompt`. Un diálogo que el usuario cerró sin hacer una elección devuelve `denied`, igual que un rechazo sin diálogo, por lo que la función `toFlowAnswer()` lee el estado antes de la solicitud para distinguirlos. En Android, Capacitor almacena el estado de un rechazo en el propio almacenamiento de la app, de modo que el estado antes de la solicitud es `prompt` hasta que la app solicita el permiso a través de un plugin de Capacitor.
+
+### Notificaciones push \{#push\}
+
+Añade el permiso `POST_NOTIFICATIONS` al manifiesto de Android. iOS no necesita ninguna cadena de propósito. Consulta los permisos del sistema en [iOS](ios-system-permissions#push) y [Android](android-system-permissions#push).
+
+```typescript showLineNumbers title="permissions.ts"
+
+async function requestPush(): Promise<FlowPermissionResponse> {
+  if (isAndroid) {
+    const { androidSDKVersion = 0 } = await Device.getInfo();
+    if (androidSDKVersion < 33) {
+      // Android 12 and earlier show no dialog, so read whether notifications are on.
+      const { display } = await LocalNotifications.checkPermissions();
+      return display === 'granted'
+        ? { status: 'granted', detail: 'granted' }
+        : { status: 'denied', detail: 'permanently_denied' };
+    }
+  }
+  const before = await PushNotifications.checkPermissions();
+  // The user granted notifications before this request, or iOS granted provisional authorization.
+  if (before.receive === 'granted') return { status: 'granted', detail: 'granted' };
+  // Shows the system dialog, or returns the current state without it.
+  const after = await PushNotifications.requestPermissions();
+  return toFlowAnswer(before.receive, after.receive);
+}
+```
+
+- Si el usuario concedió el permiso de notificaciones, tu app puede mostrar notificaciones. Para recibir notificaciones push, registra el dispositivo con tu proveedor de push, igual que haces fuera de los flows.
+- En Android 12 y versiones anteriores, el plugin `PushNotifications` devuelve `granted` aunque el usuario haya desactivado las notificaciones en los ajustes. Por eso la función lee la versión de Android con el plugin [`@capacitor/device`](https://capacitorjs.com/docs/apis/device) y el estado de las notificaciones con el plugin [`@capacitor/local-notifications`](https://capacitorjs.com/docs/apis/local-notifications).
+- **Limitación**: Una app puede solicitar a iOS autorización push provisional con la opción `.provisional`. iOS la concede sin preguntar al usuario, y las notificaciones llegan de forma silenciosa, solo en el Centro de Notificaciones, hasta que el usuario decide mantenerlas o desactivarlas. El plugin `PushNotifications` nunca la solicita: su método `requestPermissions()` pide permisos para alertas, sonidos e insignias. Si otro código de tu app solicitó autorización provisional, el método `checkPermissions()` del plugin la reporta como `granted`. Por lo tanto, la función devuelve `granted`, no `provisional`, sin realizar ninguna solicitud.
+
+### Ubicación mientras se usa la app \{#location_when_use\}
+
+Añade las claves `NSLocationWhenInUseUsageDescription` y `NSLocationAlwaysAndWhenInUseUsageDescription` a `Info.plist`. Añade los permisos `ACCESS_COARSE_LOCATION` y `ACCESS_FINE_LOCATION` al manifiesto de Android. Consulta los permisos del sistema en [iOS](ios-system-permissions#location_when_use) y [Android](android-system-permissions#location_when_use).
+
+```typescript showLineNumbers title="permissions.ts"
+
+async function requestLocationWhenInUse(): Promise<FlowPermissionResponse> {
+  try {
+    const before = await Geolocation.checkPermissions();
+    // On Android, 'location' requests precise and approximate location together, so the user can choose either.
+    const request = Geolocation.requestPermissions({ permissions: ['location'] });
+    // iOS: without an alert, for example in the background, the plugin never returns, so wait at most 50 seconds.
+    // The flow reports flow_permission_unanswered after 60 seconds without a result.
+    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 50_000));
+    const after = isAndroid ? await request : await Promise.race([request, timeout]);
+    if (after === null) return { status: 'denied' };
+    // Approximate location is enough, so read coarseLocation, which equals location on iOS.
+    return toFlowAnswer(before.coarseLocation, after.coarseLocation);
+  } catch (error) {
+    if ((error as { code?: string }).code === 'OS-PLUG-GLOC-0007') {
+      // Location services are off: iOS reports denied, and on Android this says nothing about the permission.
+      return isAndroid ? { status: 'denied' } : { status: 'denied', detail: 'permanently_denied' };
+    }
+    throw error;
+  }
+}
+```
+
+- El plugin `@capacitor/geolocation` necesita ambas claves de iOS, aunque solo solicita la ubicación mientras se usa la app.
+- En Android, el estado `location` es `granted` solo cuando el usuario selecciona la ubicación precisa. Para que el flow ejecute las acciones de **When allowed** para usuarios que seleccionan ubicación aproximada, lee el estado `coarseLocation`.
+- En iOS, el plugin espera sin tiempo de espera hasta que el usuario toma una decisión. La función deja de esperar después de 50 segundos y pasa un resultado no concedido sin la propiedad `detail`.
+- **Limitación**: El plugin reporta el acceso a ubicación restringido como `denied`, por lo que la función pasa `permanently_denied` al flow en lugar de `restricted`.
+
+### Cámara \{#camera\}
+
+Añade la clave `NSCameraUsageDescription` a `Info.plist` y el permiso `CAMERA` al manifiesto de Android. Consulta los permisos del sistema en [iOS](ios-system-permissions#camera) y [Android](android-system-permissions#camera).
+
+```typescript showLineNumbers title="permissions.ts"
+
+async function requestCamera(): Promise<FlowPermissionResponse> {
+  const before = await Camera.checkPermissions();
+  const after = await Camera.requestPermissions({ permissions: ['camera'] });
+  return toFlowAnswer(before.camera, after.camera);
+}
+```
+
+- Sin el permiso `CAMERA` en el manifiesto de Android, el plugin informa el estado de `camera` como `granted` sin mostrar ningún diálogo.
+- **Limitación**: La función no pasa `restricted` ni `unsupported` al flow:
+  - En iOS, el plugin informa una cámara restringida como `denied`, por lo que la función pasa `permanently_denied`.
+  - En Android, el plugin no informa si el dispositivo tiene cámara. Para leer la función del sistema `FEATURE_CAMERA_ANY`, utiliza un plugin local.

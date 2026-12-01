@@ -1,100 +1,289 @@
 ---
 title: "Flow'larda izin isteklerini yönetme - Android"
-description: "Android uygulamanızda bir flow içinden push bildirim izni istemek için onShowRequestPermission kullanın ve kullanıcının yanıtını flow'a döndürün."
+description: "onShowRequestPermission yöntemiyle Android uygulamanızdaki bir flow'dan kullanıcılara bildirim veya kamera erişimi gibi sistem izinleri isteyin ve sonuçları flow'a aktarın."
 metadataTitle: "Flow İzinlerini Yönetme - Android | Adapty Dokümanları"
 ---
 
-Bir [flow](adapty-flow-builder), örneğin bildirimlerin ne için kullanıldığını açıklayan bir onboarding ekranında, kullanıcıdan **Request permission** eylemiyle bildirim gönderme izni isteyebilir. Adapty SDK'sı sistem izin diyaloğunu kendisi göstermez. İsteği, flow olay dinleyicinizin `onShowRequestPermission` metoduna iletir. Uygulamanız diyaloğu gösterir ve kullanıcının yanıtını döndürür; flow da devam eder.
+Bir [flow](adapty-flow-builder), **Request permission** eylemiyle kullanıcılardan sistem izni isteyebilir. Uygulamanız bildirimleri, kamerayı, konumu veya korunan başka bir özelliği kullanmadan önce işletim sistemi kullanıcılardan sistem izni ister. Örneğin, bir onboarding ekranı push bildirimlerin ne işe yaradığını açıklayıp izin isteyebilir ya da bir flow, belge tarama özelliğinden önce kamera erişimi talep edebilir. Adapty SDK'sı, izin isteğini flow olay dinleyicinizin `onShowRequestPermission` metoduna iletir. Uygulamanız sistem izni iletişim kutusunu gösterir ve sonucu flow'a geri gönderir; flow da bu noktadan devam eder.
 
 ## Başlamadan önce \{#before-you-start\}
 
-Şunlara ihtiyacınız var:
+İhtiyacınız olanlar:
 
-- **Adapty Android SDK 4.0.0 veya üzeri**: Daha eski sürümlerde `onShowRequestPermission` bulunmaz.
-- **Request permission aksiyonuna sahip bir flow**: Flow & Paywall Builder'da, bir öğenin **On Tap** veya **On Screen Appear** tetikleyicisine **Request permission** aksiyonunu ekleyin. **After response** bölümünde, kullanıcı yanıt verdikten sonra çalışacak aksiyonları, örneğin **Navigate Next** gibi, ekleyin. Aksiyon ayarları için [Request permission](onboarding-actions#request-permission) bölümüne bakın.
-- **Android manifest dosyanızda `POST_NOTIFICATIONS` izni ve `targetSdk` 33 veya üzeri**: Android 13 ve sonrası, bildirim izni diyaloğunu yalnızca bu izni bildiren ve Android 13 veya üzerini hedefleyen uygulamalara gösterir:
+- **Adapty Android SDK 4.0.0 veya üzeri**: Önceki sürümlerde `onShowRequestPermission` metodu bulunmamaktadır.
+- **Android Manifest dosyasında, dinleyicinizin istediği her izin için bir `<uses-permission>` öğesi**: Bkz. [İzinleri bildirin](#declare-the-permissions).
+- **Anlık bildirimler için `targetSdk` özelliğinin 33 veya daha yüksek bir değere ayarlanmış olması**: Yalnızca Android 13 veya üzerini hedefleyen uygulamalar, bildirim izni iletişim kutusunun ne zaman görüneceğini seçebilir.
 
-  ```xml title="AndroidManifest.xml"
-  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-  ```
+:::note
+**Uygulamanız flow'lar için zaten push bildirimi istiyorsa**: `onShowRequestPermission` metodunun override'ı, push bildirimi istekleri için herhangi bir kod değişikliği gerektirmez. Flow'un **Reddedildiğinde** eylemlerini çalıştırması için `callback` parametresinin ikinci argümanı olarak `"denied"`, `"restricted"` veya `"permanently_denied"` değerini geçin. Örneğin, `callback(false, "denied")`. Bu argüman olmadan flow, **Yanıt sonrası** eylemlerini çalıştırır. Diğer izinleri istemek için override'a ilgili durumları ekleyin.
+:::
+
+## İsteği bir flow'a ekleyin \{#add-the-request-to-a-flow\}
+
+:::link
+Ana makale: [Bir flow'da izin isteme](flow-permissions)
+:::
+
+Flow & Paywall Builder'da, bir öğenin **On Tap** veya **On Screen Appear** tetikleyicisine **Request permission** eylemini ekleyin. Eylemde, **Permission** açılır menüsünden izni seçin ve her sonuç için eylemleri ekleyin.
 
 ## Flow bir izin nasıl talep eder \{#how-the-flow-requests-a-permission\}
 
 1. Flow, **Request permission** eylemine ulaşır: kullanıcı öğeye dokunur veya ekran görünür.
-2. Adapty SDK, flow görünümünün olay dinleyicisinde `onShowRequestPermission` metodunu çağırır; `permission` değeri `"push"` olarak ayarlanmıştır.
-3. Uygulamanız Android'den izni talep eder ve yanıtı `callback` ile iletir.
-4. Flow, **After response** eylemlerini çalıştırır. Bu eylemler her iki yanıt için de aynıdır.
+2. Adapty SDK, flow görünümünün olay dinleyicisinde `onShowRequestPermission` metodunun geçersiz kılmanızı çağırır. `permission` parametresi, `push` veya `camera` gibi eylemde seçilen izni tutar.
+3. Uygulamanız Android'den izni talep eder ve sonuçla birlikte `callback` parametresini çağırır.
 
-Flow, uygulamanız `callback` işlevini çağırana kadar ekranda bekler. Uygulamanız hiç çağırmazsa flow ekranda kalmaya devam eder. Android diyalog kutusunu göstermezse uygulamanız yanıtı hemen alır ve flow, **After response** eylemlerini anında çalıştırır. Bu eylemler ekrandan çıkılmasına neden olursa kullanıcı, izin isteyen ekranı yalnızca bir an için görür. Android şu durumlarda diyalog kutusunu göstermez:
+<FlowPermissionAnswers />
 
-- **Android 12 ve öncesi**: Bildirimler çalışma zamanı izni gerektirmez, bu yüzden gösterilecek bir diyalog yoktur.
-- **Kullanıcı daha önce bildirimlere izin verdiyse**: İzin zaten verilmiştir.
-- **Kullanıcı diyalogu iki kez reddettiyse**: Android, uygulama için diyalogu göstermeyi bırakır ve her yeni isteği reddeder.
+Flow, uygulamanız `callback` parametresini çağırana kadar ekranda bekler. Uygulamanız hiç çağırmazsa, flow ekranda kalmaya devam eder. Android diyaloğu göstermezse, uygulamanız mevcut izin durumunu flow'a iletir ve flow sonuç için eylemleri hemen çalıştırır. Bu eylemler ekrandan çıkılmasına yol açarsa, kullanıcı izin isteyen ekranı yalnızca bir an için görür. Android şu durumlarda diyaloğu göstermez:
 
-**On Screen Appear** seçeneğiyle, kullanıcı **Navigate back** eylemiyle ekrana geri döndüğünde flow isteği tekrar göndermez. **On Tap** seçeneğiyle ise bir istek yanıt beklerken yapılan dokunuşlar hariç her dokunuş yeni bir istek gönderir.
+- **Android 12 ve öncesinde bildirimler**: Bildirimler için çalışma zamanı izni gerekmediğinden gösterilecek bir iletişim kutusu yoktur.
+- **Kullanıcı izni daha önce verdi**: İzin zaten verilmiş durumda.
+- **Kullanıcı izni iki kez reddetti**: Android 11 ve sonrasında Android, söz konusu izin için iletişim kutusunu göstermeyi bırakır ve her yeni isteği reddeder. Android 6 ile 10 arasında ise Android yalnızca kullanıcı "bir daha sorma" seçeneğini işaretledikten sonra iletişim kutusunu göstermeyi bırakır.
 
-## onShowRequestPermission'ı geçersiz kılma \{#override-onshowrequestpermission\}
+Flow, uygulamanıza bir seferde tek bir izin isteği gönderir. [Aksiyonun tetikleyicisi](onboarding-actions#request-permission), flow'un bu isteği ne sıklıkta göndereceğini belirler. Dinleyiciniz aynı izni tekrar alabilir; örneğin her tıklamada: mevcut izin durumuna karşılık gelen sonucu döndürün.
+
+## Sistem izin iletişim kutusunu göster \{#show-the-system-permission-dialog\}
 
 :::warning
-**Varsayılan dinleyici kullanıcıya hiçbir zaman sormaz.** `AdaptyFlowDefaultEventListener`, her izin isteğini `false` ile yanıtlar ve hiçbir iletişim kutusu göstermez. Dinleyiciniz `AdaptyFlowDefaultEventListener`'ı genişletiyorsa ve `onShowRequestPermission`'ı geçersiz kılmıyorsa, flow **After response** eylemlerini hemen çalıştırır.
+**Varsayılan listener kullanıcıya hiçbir zaman sormaz.** `AdaptyFlowDefaultEventListener` sınıfı, her izin isteği için herhangi bir argüman olmaksızın `false` döndürür ve herhangi bir iletişim kutusu göstermez. Listener'ınız `AdaptyFlowDefaultEventListener` sınıfını genişletiyorsa ve `onShowRequestPermission` metodunu override etmiyorsa, flow **Yanıt sonrası** eylemlerini hemen çalıştırır.
 :::
 
-İzin isteklerini yanıtlamak için olay dinleyicinizde `onShowRequestPermission`'ı geçersiz kılın. Bu örnekte, flow'u gösteren activity, izin iletişim kutusu için bir başlatıcı kaydeder:
+Bir flow'un talep ettiği sistem diyaloglarını göstermek için, olay dinleyicinizde `onShowRequestPermission` metodunu geçersiz kılın. Yalnızca uygulamanızın bildirdiği izinleri isteyin. Bir flow yazarı, herhangi bir zamanda herhangi bir izin için istek ekleyebilir; bu değişiklikten önce yayımlanan uygulama sürümleri de bu isteği alır. Desteklenmeyen her izin için, geçersiz kıldığınız metoddaki bir `else` dalı, `callback` parametresini `false` ve `"unsupported"` argümanıyla, diyalog göstermeksizin çağırmalıdır.
+
+Bu örnekte flow, uygulamanızın bir ekranını gösteren Android bileşeni olan `Activity` içinde görünür. `Activity`, anlık bildirim ve kamera erişimi isteyen bir dinleyiciye sahiptir. Küçük bir yardımcı sınıf olan `RuntimePermissionRequester`, sistem iletişim kutusu için tek bir başlatıcı kaydeder; [Her izin için kod](#code-for-each-permission) bölümündeki izin fonksiyonları bunu paylaşır:
 
 ```kotlin showLineNumbers title="Kotlin"
 
 class FlowActivity : ComponentActivity() {
 
-    // The flow waits for this callback while the system dialog is open.
-    private var pendingPermissionCallback: AdaptyFlowEventListener.PermissionCallback? = null
-
-    private val notificationPermissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            pendingPermissionCallback?.invoke(granted, null)
-            pendingPermissionCallback = null
-        }
+    // Create the requester with the activity: it registers its launcher before the activity starts.
+    private val requester = RuntimePermissionRequester(this)
 
     private val eventListener = object : AdaptyFlowDefaultEventListener() {
         override fun onShowRequestPermission(
             permission: String?,
             customArgs: Map<String, String>?,
-            callback: AdaptyFlowEventListener.PermissionCallback,
+            callback: PermissionCallback,
             context: Context,
         ) {
-            if (permission != "push") {
+            try {
+                when (permission) {
+                    "push" -> requestPush(requester, callback)
+                    "camera" -> requestCamera(requester, callback)
+                    // Add a case for each permission that your app requests.
+                    // A permission that this app version doesn't request: pass the result without a dialog.
+                    else -> callback(false, "unsupported")
+                }
+            } catch (e: Exception) {
                 callback(false, null)
-                return
             }
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                // Android 12 and earlier: return whether notifications are turned on for the app.
-                callback(NotificationManagerCompat.from(context).areNotificationsEnabled(), null)
-                return
-            }
-            pendingPermissionCallback = callback
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
     // Pass eventListener to the flow view.
 }
+
+/** Shows the system dialog for runtime permissions, and tells a refusal in the dialog from one without a dialog. */
+class RuntimePermissionRequester(val activity: ComponentActivity) {
+
+    // Android can't tell whether the app requested a permission before, so the app keeps a flag.
+    // Lazy: the activity has no context yet when it creates its properties.
+    private val requestedPermissions by lazy { activity.getSharedPreferences("flow_permissions", Context.MODE_PRIVATE) }
+    private var permissions = emptyArray<String>()
+    private var rationaleBefore = false
+    private var requestedBefore = false
+    private var onResult: ((String?) -> Unit)? = null
+
+    private val launcher =
+        activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            val onResult = onResult ?: return@registerForActivityResult
+            this.onResult = null
+            val rationaleAfter = permissions.any { ActivityCompat.shouldShowRequestPermissionRationale(activity, it) }
+            val refusal = when {
+                // The user declined the dialog.
+                rationaleBefore || rationaleAfter -> "denied"
+                // No rationale before a repeated request: Android showed no dialog.
+                requestedBefore -> "permanently_denied"
+                // The user closed the dialog without making a choice: the flow runs After response.
+                else -> null
+            }
+            onResult(refusal)
+        }
+
+    fun isGranted(permission: String) =
+        ContextCompat.checkSelfPermission(activity, permission) == PackageManager.PERMISSION_GRANTED
+
+    /** Shows the dialog, then calls [onResult] with the argument to pass if the user granted nothing. */
+    fun request(permissions: Array<String>, onResult: (refusal: String?) -> Unit) {
+        this.permissions = permissions
+        rationaleBefore = permissions.any { ActivityCompat.shouldShowRequestPermissionRationale(activity, it) }
+        requestedBefore = permissions.any { requestedPermissions.getBoolean(it, false) }
+        requestedPermissions.edit { permissions.forEach { putBoolean(it, true) } }
+        // A request from another flow that still waits gets a result without an argument.
+        this.onResult?.invoke(null)
+        this.onResult = onResult
+        launcher.launch(permissions)
+    }
+
+    /** Requests permissions that the user grants together, and passes the result to the flow. */
+    fun requestAll(permissions: Array<String>, callback: PermissionCallback) {
+        if (permissions.all(::isGranted)) return callback(true, "granted")
+        request(permissions) { refusal ->
+            if (permissions.all(::isGranted)) callback(true, "granted") else callback(false, refusal)
+        }
+    }
+}
 ```
 
-`onShowRequestPermission` şunları alır:
+Listener, `requestPush()` ve `requestCamera()` fonksiyonlarını çağırır: bunları [Her izin için kod](#code-for-each-permission) bölümünden kopyalayın. Başka bir izin istemek için `when` ifadesine ilgili durumu ekleyin ve bu durumun çağıracağı fonksiyonu yazın.
 
-- **`permission`**: Flow'un talep ettiği izin. **Request permission** eylemi `"push"` gönderir.
-- **`customArgs`**: İsteğin özel argümanları. **Request permission** eylemi hiçbir şey göndermez, dolayısıyla değer `null`'dur.
-- **`callback`**: Flow'a yanıtı döndüren callback. İlk argümanı olan `granted`, kullanıcı izni verdiyse `true`, vermedi ise `false` değerini alır. İkinci argümanı olan `detailResult`, yanıtla ilgili ayrıntılar içeren isteğe bağlı bir string'dir. Hiçbir şey yoksa `null` geçin.
+### İsteği okuma \{#read-the-request\}
 
-Her istek için `callback`'i bir kez çağırın. Uygulamanızın talep etmediği izinler için `false` döndürün. Adapty SDK, `onShowRequestPermission`'dan gelen exception'ları yakalamaz; bu nedenle override'ınızda exception'ları yakalayıp `callback(false, null)` çağırın.
+`onShowRequestPermission` metodu şunları alır:
 
-Jetpack Compose'da, launcher'ı `registerForActivityResult` yerine `rememberLauncherForActivityResult` ile kaydedin. Diyalog açıkken activity yeniden oluşturulabiliyorsa (örneğin ekran döndürmede), bekleyen callback'i bir `ViewModel`'da tutun; böylece yeni activity onu çağırabilir.
+- **`permission`**: İşlemde seçilen izin; [İzinleri tanımlama](#declare-the-permissions) bölümündeki **Value** sütunundan bir string olarak gelir.
+- **`customArgs`**: İsteğin özel argümanları. **Request permission** eylemi hiçbirini göndermez, bu nedenle değer `null` olur.
+- **`callback`**: Sonucu flow'a ileten callback. Parametreleri `granted` ve `detailResult`'tır.
+- **`context`**: Flow görünümünün UI bağlamı.
 
-Verilen izin, uygulamanızın bildirim göstermesine olanak tanır. Push bildirimleri almak için cihazı Firebase Cloud Messaging gibi push sağlayıcınıza kaydedin; bunu uygulamanız flow'ların dışında nasıl yapıyorsa aynı şekilde yapın.
+### Sonucu flow'a aktarın \{#pass-the-result-to-the-flow\}
 
-## Dinleyiciyi flow'a aktarın \{#pass-the-listener-to-the-flow\}
+Sonucu flow'a aktarmak için:
 
-Adapty SDK, izin isteklerini flow görünümünün olay dinleyicisine gönderir. Görünümü oluştururken kendi override'ınızı `eventListener` olarak geçirin: `AdaptyUI.getFlowView()`, `AdaptyFlowView.showFlow()` veya `AdaptyFlowScreen()` çağrılarında. Bu çağrılar için [Flow'ları ve paywallları görüntüleme](android-present-paywalls), diğer dinleyici metodları için ise [Flow ve paywall olaylarını yönetme](android-handling-events) sayfasına bakın.
+1. `onShowRequestPermission` metodunda sistem diyalogunu gösterin.
+2. Kullanıcı izin verdiyse `callback` parametresini `true`, aksi takdirde `false` ile çağırın.
+3. Flow'un **When denied** eylemlerini çalıştırması için `callback` parametresinin ikinci argümanı olarak `"denied"`, `"restricted"` veya `"permanently_denied"` değerini geçirin. Örneğin, `callback(false, "permanently_denied")`. Bu argüman olmadan flow, **After response** eylemlerini çalıştırır.
 
-## İzin isteğini test etme \{#test-the-permission-request\}
+<FlowPermissionStrings />
 
-Android 13 veya sonraki bir sürüme sahip cihazda test edin: daha eski sürümler bildirim diyaloğu göstermez. Android, kullanıcı bildirimlere izin verdikten veya iki kez reddettikten sonra diyaloğu göstermeyi bırakır. Flow'u test ederken diyaloğu tekrar görmek için uygulamayı cihazdan silin ve yeniden yükleyin. Ardından flow'u açın ve **Request permission** eylemine ulaşın. Flow diyaloğsuz ilerliyorsa, listener'ınızın `onShowRequestPermission` metodunu override ettiğinden, uygulamanın `POST_NOTIFICATIONS` iznini bildirdiğinden ve Android 13 veya sonrasını hedeflediğinden emin olun.
+### Yeni bir reddi önceki bir redden ayırt etme \{#tell-a-new-refusal-from-an-earlier-refusal\}
+
+Analizlerinizde, flow içindeki izin iletişim kutusunda reddeyleyen kullanıcıları, bunu daha önce reddetmiş kullanıcılardan ayırt edebilirsiniz. Bunun için, kullanıcı bu iletişim kutusunda reddedince `denied` geçirin. Android, kullanıcı daha önce reddettiği için hiçbir iletişim kutusu göstermediğinde ise `permanently_denied` geçirin. Her iki argüman da **When denied** eylemlerini çalıştırır; [`flow_permission_answered` olayının](#track-permission-requests-in-analytics) `outcome` özelliği bunları birbirinden ayırt eder.
+
+`RuntimePermissionRequester` sınıfı, izin verilmedi sonucuyla birlikte aşağıdaki argümanları geçirir:
+
+- **Kullanıcı iletişim kutusunda izni reddetti**: `denied`.
+- **Android daha önceki bir reddedişin ardından iletişim kutusunu göstermedi**: `permanently_denied`.
+- **Kullanıcı iletişim kutusunu bir seçim yapmadan kapattı**: Argüman yok. Flow, **After response** eylemlerini çalıştırır.
+
+Hangi durumun geçerli olduğunu anlamak için yardımcı, `shouldShowRequestPermissionRationale()` metodunu iletişim kutusundan önce ve sonra çağırır. Yardımcı ayrıca her izin için bir `true` veya `false` değeri saklar: uygulamanın daha önce bu izni talep edip etmediğini. Bu durumları birbirinden ayıran kural için bkz. [Sistem izinleri](android-system-permissions#rules-for-every-permission).
+
+Yardımcı, kayıtlı değerleri `flow_permissions` paylaşılan tercihler dosyasında saklar. Android Auto Backup, yeni bir kurulumda dosyayı geri yükledikten sonra yardımcı, kullanıcının bir seçim yapmadan kapattığı ilk iletişim kutusu için `permanently_denied` değerini iletir. Kayıtlı değerlerin yeni kuruluma aktarılmasını önlemek için `flow_permissions.xml` dosyasını [yedeklemelerden](sdk-installation-android#android-backup-rules-auto-backup-configuration) hariç tutun. Her kural dosyasına bu dosya için bir satır ekleyin:
+
+- `full-backup-content` dosyasında, Android 11 ve öncesi için: `<exclude domain="sharedpref" path="flow_permissions.xml"/>`.
+- `data-extraction-rules` dosyasında, Android 12 ve sonrası için: hem `cloud-backup` hem de `device-transfer` öğelerinde aynı satır.
+
+Uygulamanızın kendi yedekleme kuralları dosyası yoksa, `flow_permissions.xml` dosyasını hariç tutmayan Adapty SDK kuralları kullanılır. Bu durumda, Adapty SDK'nın `AdaptySDKPrefs.xml` satırlarını içeren [kendi kurallar dosyanızı oluşturun](sdk-installation-android#android-backup-rules-auto-backup-configuration) ve `flow_permissions.xml` satırını da bu dosyaya ekleyin.
+
+Jetpack Compose'da, `setContent` fonksiyonunu çağıran `Activity`'nin bir özelliği olarak bir `RuntimePermissionRequester` örneği oluşturun ve bu requester'ı event listener'ı oluşturan composable'a aktarın.
+
+Android, iletişim kutusu açıkken `Activity`'yi yeniden oluşturabilir; örneğin ekran döndürüldüğünde bu gerçekleşir. Yeni `RuntimePermissionRequester` örneğinin bekleyen bir callback'i olmaz ve flow sonuç alamaz. Yeniden oluşturma sonrasında sonucu flow'a iletmek için `RuntimePermissionRequester` sınıfının `permissions`, `rationaleBefore`, `requestedBefore` ve `onResult` özelliklerini bir `ViewModel` içinde tutun; Android bu yapıyı yeniden oluşturma sürecinde korur.
+
+### Hataları yönetme \{#handle-errors\}
+
+Her istek için `callback` parametresini bir kez çağırın. Adapty SDK, `onShowRequestPermission` metodundan gelen istisnaları yakalamaz; bu yüzden örnekte bu istisnalar yakalanarak `callback(false, null)` çağrılmaktadır.
+
+## Listener'ı flow'a aktarma \{#pass-the-listener-to-the-flow\}
+
+Adapty SDK, izin isteklerini flow view'ının event listener'ına gönderir. View'ı oluştururken listener'ı `eventListener` parametresiyle kendi override'ınızla birlikte geçirin. `AdaptyUI.getFlowView()` metodu, `AdaptyFlowView.showFlow()` metodu ve `AdaptyFlowScreen()` composable fonksiyonu bu parametreye sahiptir. Bu çağrılar için [Flow'ları ve paywallları gösterme](android-present-paywalls) sayfasına, diğer listener metodları için ise [Flow ve paywall olaylarını yönetme](android-handling-events) sayfasına bakın.
+
+## İzinleri bildirin \{#declare-the-permissions\}
+
+Android, yalnızca uygulamanın manifest dosyasında bildirdiği izinler için bir izin diyaloğu gösterir. Dinleyicinizin istediği her izin için, `<uses-permission>` öğesini `AndroidManifest.xml` dosyasına ekleyin:
+
+| Builder'daki izin | Değer | Manifest izni |
+|:--------------------------|:------|:--------------------|
+| [Push bildirimleri](android-system-permissions#push) | `push` | `POST_NOTIFICATIONS`, Android 13 ve üzeri |
+| [Uygulamayı kullanırken konum](android-system-permissions#location_when_use) | `location_when_use` | `ACCESS_COARSE_LOCATION` ve hassas konum için `ACCESS_FINE_LOCATION` |
+| [Her zaman konum](android-system-permissions#location_always) | `location_always` | `ACCESS_BACKGROUND_LOCATION`, Android 10 ve üzeri, ön plan konum izinleriyle birlikte |
+| [Hassas konum](android-system-permissions#location_full_accuracy) | `location_full_accuracy` | `ACCESS_FINE_LOCATION` ve `ACCESS_COARSE_LOCATION` |
+| [Kamera](android-system-permissions#camera) | `camera` | `CAMERA` |
+| [Mikrofon](android-system-permissions#microphone) | `microphone` | `RECORD_AUDIO` |
+| [Fotoğraflar](android-system-permissions#photos) | `photos` | `READ_MEDIA_IMAGES` ve `READ_MEDIA_VIDEO`, Android 13 ve üzeri. `READ_MEDIA_VISUAL_USER_SELECTED`, Android 14 ve üzeri. `READ_EXTERNAL_STORAGE`, Android 12 ve öncesi |
+| [Medya kütüphanesi](android-system-permissions#media_library) | `media_library` | `READ_MEDIA_AUDIO`, Android 13 ve üzeri. `READ_EXTERNAL_STORAGE`, Android 12 ve öncesi |
+| [Konuşma tanıma](android-system-permissions#speech) | `speech` | `RECORD_AUDIO` |
+| [Kişiler](android-system-permissions#contacts) | `contacts` | `READ_CONTACTS` ve kişi yazmak için `WRITE_CONTACTS` |
+| [Takvim](android-system-permissions#calendar) | `calendar` | `READ_CALENDAR` ve etkinlik eklemek için `WRITE_CALENDAR` |
+| [Sağlık verileri](android-system-permissions#health) | `health` | Her veri türü için Health Connect izinleri; örneğin `android.permission.health.READ_STEPS`, `RequestPermission` ile değil Health Connect sözleşmesiyle istenir |
+| [Hareket & Fitness](android-system-permissions#motion) | `motion` | `ACTIVITY_RECOGNITION`, Android 10 ve üzeri |
+| [Bluetooth](android-system-permissions#bluetooth) | `bluetooth` | Android 12 ve üzerinde, `targetSdk` değeri 31 veya daha yüksek olan bir uygulamada: `BLUETOOTH_SCAN` ve `BLUETOOTH_CONNECT`, reklam yayınlamak için `BLUETOOTH_ADVERTISE`. Aksi takdirde: `ACCESS_FINE_LOCATION`, `BLUETOOTH` ve `BLUETOOTH_ADMIN` |
+| [Yerel ağ](android-system-permissions#local_network) | `local_network` | Android 17 ve üzerinde, `targetSdk` değeri 37 veya daha yüksek olan bir uygulamada: `ACCESS_LOCAL_NETWORK` |
+
+Örneğin, bildirim ve kamera erişimi isteyen bir uygulama şu izinleri bildirir:
+
+```xml title="AndroidManifest.xml"
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+<uses-permission android:name="android.permission.CAMERA" />
+```
+
+Android'de şu değerler için izin yoktur: `tracking`, `music`, `reminders`, `homekit`, `focus_status` ve `siri`. Bu değerler için `callback` parametresini `false` ve `"unsupported"` argümanıyla çağırın. Her iznin kullanıcılara ne gösterdiğini, hangi Android sürümlerini gerektirdiğini ve her izin durumu için iletilmesi gereken sonucu öğrenmek için [Sistem izinleri](android-system-permissions) sayfasına bakın.
+
+## İzin isteğini test edin \{#test-the-permission-request\}
+
+Bildirim isteğini test etmek için Android 13 veya sonraki bir sürümü olan bir cihaz kullanın: daha eski sürümler bildirim diyaloğu göstermez. Kullanıcı izni verdikten sonra Android bu diyaloğu bir daha göstermez. Android 11 ve sonrasında ise kullanıcı izni iki kez reddederse Android yine diyaloğu göstermeyi bırakır. Flow'u test ederken diyaloğu tekrar görmek için `adb shell pm clear <package>` komutunu kullanarak uygulama verilerini temizleyin. Bu komut, izni ve `RuntimePermissionRequester` sınıfının kayıtlı değerlerini birlikte sıfırlar. Ardından flow'u açıp **Request permission** eylemine ulaşın.
+
+Hiçbir iletişim kutusu görünmeden flow devam ediyorsa, flow izin isteğini gönderdikten hemen sonra bir sonuç aldı demektir. Listener'ınızda `onShowRequestPermission` metodunu ilgili izin için geçersiz kılın ve bu izni manifest dosyasına ekleyin. Bildirimler için `targetSdk` özelliğini 33 veya daha yüksek bir değere ayarlayın.
+
+## İzin isteklerini analizde takip etme \{#track-permission-requests-in-analytics\}
+
+Bir flow'un istediği her izni kaç kullanıcının verdiğini veya reddettiğini görmek için, dinleyicinizin [`onAnalyticEvent`](android-handling-events#analytics-events) metodundaki izin olaylarını okuyun.
+
+<FlowPermissionEvents />
+
+## Her izin için kod \{#code-for-each-permission\}
+
+Bu bölümdeki her fonksiyon, bir izin talep eder ve sonucu flow'a iletir. Çalışma zamanı iletişim kutusu gösteren fonksiyonlar, [Sistem izin iletişim kutusunu göster](#show-the-system-permission-dialog) bölümündeki `RuntimePermissionRequester` sınıfını kullanır.
+
+Başka bir izin istemek için ilgili fonksiyonu yazın. Her iznin verilmesi gereken bir istek için [kamera fonksiyonunu](#camera) takip edin. Birkaç izinden birinin yeterli olduğu bir istek için [konum fonksiyonunu](#location_when_use) takip edin. Her izin durumu için ne isteneceği ve hangi sonucun geçirileceği hakkında bilgi için [Sistem izinleri](android-system-permissions) sayfasına bakın.
+
+### Push bildirimleri \{#push\}
+
+`AndroidManifest.xml` dosyasına `POST_NOTIFICATIONS` iznini ekleyin. Bkz. [Sistem izinleri](android-system-permissions#push).
+
+```kotlin showLineNumbers title="Kotlin"
+
+fun requestPush(requester: RuntimePermissionRequester, callback: PermissionCallback) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        // Android 12 and earlier show no dialog: the user turns notifications off in the settings.
+        val enabled = NotificationManagerCompat.from(requester.activity).areNotificationsEnabled()
+        callback(enabled, if (enabled) "granted" else "permanently_denied")
+        return
+    }
+    requester.requestAll(arrayOf(Manifest.permission.POST_NOTIFICATIONS), callback)
+}
+```
+
+- Uygulamanız bildirim iznine sahipse bildirim gösterebilir. Push bildirimleri almak için, cihazı Firebase Cloud Messaging gibi push sağlayıcınıza kaydedin; bunu uygulamanızın flow'lar dışında yaptığı gibi yapın.
+
+### Kamera \{#camera\}
+
+`CAMERA` iznini `AndroidManifest.xml` dosyasına ekleyin. Bkz. [Sistem izinleri](android-system-permissions#camera).
+
+```kotlin showLineNumbers title="Kotlin"
+
+fun requestCamera(requester: RuntimePermissionRequester, callback: PermissionCallback) {
+    if (!requester.activity.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+        return callback(false, "unsupported")
+    }
+    requester.requestAll(arrayOf(Manifest.permission.CAMERA), callback)
+}
+```
+
+- Google Play, `<uses-feature android:name="android.hardware.camera" android:required="false" />` beyan edilmediği sürece `CAMERA` iznine sahip uygulamaları yalnızca arka kamerası olan cihazlara yükler.
+
+### Uygulama kullanılırken konum \{#location_when_use\}
+
+`ACCESS_COARSE_LOCATION` iznini `AndroidManifest.xml` dosyasına ekleyin; hassas konum için ise `ACCESS_FINE_LOCATION` iznini ekleyin. Bkz. [Sistem izinleri](android-system-permissions#location_when_use).
+
+```kotlin showLineNumbers title="Kotlin"
+
+fun requestLocationWhenInUse(requester: RuntimePermissionRequester, callback: PermissionCallback) {
+    // Request both: some Android 12 releases ignore a request for ACCESS_FINE_LOCATION alone.
+    val permissions = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+    // Precise or approximate location. To report approximate location in analytics, pass "limited" for it.
+    if (permissions.any(requester::isGranted)) return callback(true, "granted")
+    requester.request(permissions) { refusal ->
+        if (permissions.any(requester::isGranted)) callback(true, "granted") else callback(false, refusal)
+    }
+}
+```

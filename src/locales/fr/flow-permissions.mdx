@@ -1,0 +1,137 @@
+---
+title: "Demander des permissions dans un flow"
+description: "Demandez aux utilisateurs une permission système, comme les notifications push ou la localisation, sur un écran de votre flow, et redirigez ceux qui refusent vers un autre écran."
+metadataTitle: "Demander des permissions dans un flow | Flows & paywalls | Documentation Adapty"
+---
+
+Pour demander une permission système aux utilisateurs, ajoutez l'action **Request permission** à un écran de votre flow. Par exemple :
+
+- Demandez aux utilisateurs d'activer les notifications push sur le dernier écran de l'onboarding.
+- Demandez l'accès à la localisation avant que les utilisateurs recherchent des magasins à proximité.
+- Demandez l'accès à la caméra avant que les utilisateurs numérisent un document.
+
+Votre application affiche la boîte de dialogue système et transmet le résultat au flow. Pour contrôler ce qui se passe ensuite, ajoutez des actions à **When allowed**, **When denied** et **After response**. Par exemple, si le flow demande l'accès à la localisation pour afficher une carte des lieux à proximité :
+
+- **Lorsque l'accès est accordé** : l'utilisateur a autorisé l'accès. L'écran suivant affiche la carte autour de sa position.
+- **Lorsque l'accès est refusé** : l'utilisateur a décliné l'accès. L'écran suivant demande une adresse.
+- **Après la réponse** : l'utilisateur n'a pris aucune décision, par exemple en fermant la boîte de dialogue sans faire de choix. L'écran suivant affiche la liste de tous les lieux, sans la carte.
+
+Votre application a besoin de code pour gérer chaque permission qu'un flow peut demander. Tout le reste peut évoluer sans mise à jour de l'application : les permissions demandées par le flow, leur affichage, et la logique qui les entoure.
+
+## Avant de commencer \{#before-you-start\}
+
+Les différentes versions de votre application peuvent se comporter différemment vis-à-vis des boîtes de dialogue de permission affichées dans les flows. Par exemple, la version 2.0 de votre application affiche la boîte de dialogue de localisation lorsqu'un flow demande l'accès à la localisation, mais la version 1.9 ne le fait pas. Un flow publié touche les deux versions, donc les utilisateurs de la version 1.9 voient le flow, mais pas la boîte de dialogue. Pour afficher le flow uniquement dans la version 2.0 et les versions ultérieures :
+
+1. Créez un [segment](segments) sur **App version (current)** pour les versions ultérieures à 1.9.
+2. [Ajoutez le segment comme audience](add-audience-paywall-ab-test) au placement du flow.
+
+## Autorisations que vous pouvez demander \{#permissions-you-can-request\}
+
+Le menu déroulant **Permission** liste les autorisations suivantes. Le tableau indique ce que les utilisateurs voient sur chaque OS, et ce qu'il faut prévoir dans le flow :
+
+| Permission | iOS | Modern Android | Older Android versions | In the flow |
+|:-----------|:----|:---------------|:-----------------------|:------------|
+| Push notifications | Alert | Dialog | Android 12 et antérieur : pas de dialog. Les notifications sont activées sauf si l'utilisateur les a désactivées dans les paramètres système, donc le flow exécute généralement les actions **When allowed**. | Si votre app demande l'autorisation provisoire sur iOS, iOS ne demande pas aux utilisateurs et le flow exécute immédiatement les actions **When allowed**. L'autorisation provisoire signifie qu'iOS livre les notifications silencieusement : elles n'apparaissent que dans le Centre de notifications. |
+| App tracking (ATT) | Alert | Pas cette permission | — | Sur Android, le flow exécute les actions **After response**. |
+| Location while using the app | Alert avec un switch **Precise** | Dialog où les utilisateurs choisissent la localisation précise ou approximative | Android 11 et antérieur : le dialog ne propose pas de choix de précision. Si votre app demande la localisation précise, les utilisateurs qui accordent l'accès partagent leur localisation précise. | Pour la localisation approximative, le flow exécute également les actions **When allowed**. |
+| Location always | Alert de localisation, ou une alert de mise à niveau si les utilisateurs ont déjà accordé **Location while using the app** | Page des paramètres | Android 10 : un dialog. Android 9 et antérieur : pas de demande distincte, car Android accorde la localisation en arrière-plan en même temps que **Location while using the app**. | Sur Android, demandez **Location while using the app** sur un écran précédent, afin que les utilisateurs voient une étape par écran. Sur iOS, après **Allow Once**, le flow exécute les actions **When denied**. |
+| Precise location | Avec localisation approximative : une alert demandant la localisation précise. Sans accès à la localisation : l'alert de localisation. Si les utilisateurs désactivent **Precise** dans l'alert de localisation, l'alert demandant la localisation précise s'affiche ensuite. | Avec localisation approximative : un dialog où les utilisateurs sélectionnent la localisation précise ou conservent la localisation approximative. Sans accès à la localisation : le dialog de localisation. | Android 11 et antérieur : pas de dialog pour la localisation précise seule. Android accorde la localisation précise en même temps que **Location while using the app**. | — |
+| Camera | Alert | Dialog | — | Sur les appareils Android sans caméra, le flow exécute les actions **After response**. |
+| Microphone | Alert | Dialog | — | — |
+| Photos | Alert où les utilisateurs sélectionnent l'accès complet ou limité | Dialog. Les utilisateurs peuvent sélectionner un accès limité | Android 13 : un dialog sans accès limité. Android 12 et antérieur : le dialog de permission de stockage. | Pour l'accès limité, le flow exécute également les actions **When allowed**. |
+| Media library | Alert | Dialog | Android 12 et antérieur : le dialog de permission de stockage. | Sur iOS, **Media library** et **Apple Music** partagent une seule alert. Une fois que les utilisateurs accordent ou refusent l'une d'elles, iOS n'affiche pas d'alert pour l'autre. |
+| Apple Music | Alert | Pas cette permission | — | Sur Android, le flow exécute les actions **After response**. Sur iOS, cette permission partage une seule alert avec **Media library**. |
+| Speech recognition | Alert | Le dialog du microphone | — | Sur iOS, la reconnaissance vocale en temps réel nécessite également **Microphone**. Demandez soit **Microphone** sur un autre écran du flow, soit les deux permissions dans le code de votre app pour **Speech recognition**. |
+| Contacts | Alert. Sur iOS 18 et ultérieur, les utilisateurs sélectionnent tous les contacts ou certains | Dialog | — | Pour l'accès à certains contacts, le flow exécute également les actions **When allowed**. |
+| Calendar | Alert pour l'accès complet ou pour l'ajout d'événements uniquement | Dialog | — | Pour l'accès à l'ajout d'événements uniquement, le flow exécute également les actions **When allowed**. |
+| Reminders | Alert | Pas cette permission | — | Sur Android, le flow exécute les actions **After response**. |
+| Health data | Feuille d'accès Santé | Écran des permissions Health Connect | Android 9 à 13 : les utilisateurs ont besoin de l'app Health Connect depuis Google Play. Android 8 et antérieur : Health Connect n'est pas disponible, donc le flow exécute les actions **After response**. | Sur iOS, lorsque votre app demande uniquement l'accès en lecture, le flow exécute les actions **After response** : iOS ne signale pas si les utilisateurs ont accordé l'accès en lecture. |
+| Motion & Fitness | Alert au premier accès aux données de mouvement | Dialog | Android 9 et antérieur : pas de dialog. Android accorde la permission lors de l'installation de l'app, donc le flow exécute les actions **When allowed**. | — |
+| Bluetooth | Alert | Dialog **Nearby devices** | Android 11 et antérieur, ou une app avec un `targetSdk` de 30 ou inférieur : le dialog de localisation. | — |
+| Local network | Alert au premier accès au réseau local | Dialog, dans une app avec un `targetSdk` de 37 ou supérieur | Versions antérieures : pas de dialog. L'app a accès via sa permission internet, donc le flow exécute les actions **When allowed**. | Sur iOS, le flow n'exécute jamais les actions **When denied** : iOS n'informe pas votre app lorsque les utilisateurs refusent. Le flow attend le délai d'expiration dans votre app, puis exécute les actions **After response**. |
+| HomeKit | Alert | Pas cette permission | — | Sur Android, le flow exécute les actions **After response**. |
+| Focus status | Alert | Pas cette permission | — | Sur Android, le flow exécute les actions **After response**. |
+| Siri | Alert | Pas cette permission | — | Sur Android, le flow exécute les actions **After response**. |
+
+Pour ignorer l'écran relatif à une autorisation iOS uniquement sur Android, [affichez-le uniquement sur iOS](onboarding-actions#show-a-screen-on-one-platform-only).
+
+## Ajouter la demande à un écran \{#add-the-request-to-a-screen\}
+
+Pour expliquer à l'utilisateur pourquoi la permission est nécessaire avant que la boîte de dialogue système n'apparaisse, ajoutez la demande à un écran qui explique cette permission :
+
+1. Sélectionnez le bouton qui doit afficher la boîte de dialogue système, par exemple **Continue**.
+2. [Ajoutez un déclencheur **On Tap**](onboarding-actions#set-up-interactions) avec l'action **Request permission** sur ce bouton.
+3. Dans le menu déroulant **Permission**, sélectionnez la permission souhaitée. L'avertissement **Your app must handle this request** liste alors ce que votre application déclare pour cette permission : les clés `Info.plist`, les capacités Xcode et les permissions du manifeste Android.
+
+Si un écran précédent a déjà expliqué la permission, ajoutez la demande au déclencheur **On Screen Appear** de l'écran suivant à la place.
+
+Sur l'écran qui contient l'action **Request permission** :
+
+- Nommez le bouton **Continue** ou **Next**, pas **Allow**.
+- Sur iOS, gardez le bouton avec la demande comme seul moyen de quitter l'écran. Les [Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/privacy) préconisent un seul bouton : un bouton qui ignore l'alerte système détourne les utilisateurs de leur choix et peut leur donner l'impression d'être manipulés.
+- Sur Android, ajoutez un bouton **Skip** qui exécute **Navigate Next**, et [affichez-le uniquement sur Android](onboarding-element-visibility#show-an-element-on-one-platform-only). Les [directives Android sur les permissions](https://developer.android.com/training/permissions/requesting) demandent un moyen d'annuler un écran qui explique une permission.
+- Ajoutez une seule action **Request permission** par écran : le flow [envoie une demande de permission à la fois](onboarding-actions#request-permission).
+
+Lorsque le bouton avec la requête est le seul moyen de quitter un écran, le Flow & Paywall Builder vous en avertit. Cet avertissement ne bloque pas la publication. Le builder considère **Navigate to Screen**, **Navigate Next**, **Navigate back** et **Close Flow** comme un moyen de quitter l'écran, sur n'importe quel déclencheur de cet écran. Ils sont pris en compte à l'intérieur d'une **Conditional Action** et dans les actions associées au résultat d'un achat ou d'une restauration. Les actions liées au résultat de la permission et **Open URL** ne comptent pas. Un bouton **Skip** avec une condition de visibilité compte tout de même comme un moyen de quitter l'écran, même lorsque la condition le masque. Ne vous fiez donc pas à cet avertissement : [affichez le flow uniquement dans les versions de votre application qui peuvent demander la permission](#before-you-start). Ces versions transmettent le résultat de la demande de permission au flow.
+
+Apple and Google ont défini des règles supplémentaires pour certaines autorisations :
+
+- **Suivi des apps (ATT)** : Un écran affiché avant l'alerte ATT ne doit pas offrir d'incitation, imiter l'alerte système, en afficher une image, ni annoter l'écran derrière elle. Les [Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/privacy#Tracking-requests) d'Apple précisent que l'App Review rejette ce type d'écrans. La [règle 5.1.2(i) de l'App Review](https://developer.apple.com/app-store/review/guidelines/#data-use-and-sharing) exige l'autorisation ATT pour le suivi. L'app ne peut pas conditionner l'accès à des fonctionnalités ou l'obtention de récompenses au suivi.
+- **Localisation en permanence** : Sur Android, Google Play exige une divulgation bien visible juste avant la demande. Placez-la sur l'écran contenant la demande **Location always**. Cette divulgation indique que l'app collecte des données de localisation pour une fonctionnalité nommée, même lorsque l'app est fermée ou non utilisée. Voir [Access to device location in the background](https://support.google.com/googleplay/android-developer/answer/9799150).
+- **Bluetooth** : Sur Android 11 et versions antérieures, ou dans une app dont le `targetSdk` est 30 ou inférieur, les utilisateurs voient une boîte de dialogue de localisation. Mentionnez la localisation sur l'écran qui contient l'action **Request permission**.
+
+## Comment votre application gère la requête \{#how-your-app-handles-the-request\}
+
+:::link
+Article principal : <InlineTooltip tooltip="Gérer les demandes d'autorisation dans les flows">[iOS](ios-handle-permissions), [Android](android-handle-permissions), [React Native](react-native-handle-permissions), [Flutter](flutter-handle-permissions), [Unity](unity-handle-permissions), [Kotlin Multiplatform](kmp-handle-permissions), et [Capacitor](capacitor-handle-permissions)</InlineTooltip>
+:::
+
+Lorsque le flow exécute l'action **Request permission**, un gestionnaire de permissions dans votre application reçoit la demande. Il affiche la boîte de dialogue système et transmet le résultat au flow. Pour une permission que le gestionnaire ne demande pas, votre application renvoie un résultat non accordé sans afficher de boîte de dialogue, et le flow exécute les actions **After response**.
+
+Si une version de votre application sans gestionnaire de permissions affiche le flow, les utilisateurs ne voient aucune boîte de dialogue. La suite du comportement du flow dépend du SDK présent dans l'application :
+
+- **Le flow reste à l'écran** :
+  - Les SDK iOS, Unity et Kotlin Multiplatform.
+  - Le SDK Flutter 4.4.0 et versions antérieures.
+- **Le flow exécute les actions Après réponse** :
+  - Les SDK Android, React Native et Capacitor.
+  - Le SDK Flutter 4.4.1 et versions ultérieures.
+
+## Ajouter des actions pour chaque résultat \{#add-actions-for-each-result\}
+
+<FlowPermissionAnswers />
+
+### Ajouter une action à un résultat \{#add-an-action-to-a-result\}
+
+Pour ajouter une action à un résultat :
+
+1. Sélectionnez l'élément avec l'action **Request permission**.
+2. Cliquez sur l'action **Request permission**.
+3. Pour **When allowed**, **When denied**, ou **After response**, cliquez sur <Inline id="plus.svg" alt="Add action" />.
+4. Dans le menu déroulant **Action**, sélectionnez l'action à exécuter à la place de **Do nothing**.
+
+Vous ne pouvez pas ajouter d'action **Purchase**, **Restore purchases** ou une autre action **Request permission** à **When allowed**, **When denied** et **After response**.
+
+### Configurer les actions « Quand refusé » \{#set-up-the-when-denied-actions\}
+
+Ajoutez une issue, comme **Navigate Next**, en tant que dernière action **When denied**. La [Règle 5.1.2(i) de l'App Review](https://developer.apple.com/app-store/review/guidelines/#data-use-and-sharing) interdit à une application d'exiger des fonctionnalités système — comme les notifications push, la localisation ou le tracking — pour pouvoir être utilisée. La règle 5.1.1(iv) demande aux applications de respecter les préférences de l'utilisateur en matière d'autorisation, sans manipuler, tromper ni contraindre l'utilisateur à donner son consentement.
+
+Utilisez **When denied** pour le chemin sans autorisation. Par exemple, laissez les utilisateurs saisir leur ville à la place de l'accès à la localisation, ou affichez un bouton qui [ouvre les paramètres système](onboarding-actions#what-you-can-do-with-custom-actions). Lorsque votre application transmet `restricted`, le flow exécute également les actions **When denied** : une politique de l'appareil, telle que le contrôle parental, bloque l'autorisation. Sous une telle politique, les utilisateurs ne peuvent pas accorder l'autorisation dans les paramètres système.
+
+### Après la réponse comme solution de secours \{#after-response-as-a-fallback\}
+
+Le flow n'exécute jamais les actions **When denied** dans les cas suivants :
+
+- Le système d'exploitation ne dispose pas de cette permission, comme **App tracking (ATT)** sur Android.
+- Le système d'exploitation ne signale pas de refus, comme iOS pour **Local network** ou pour l'accès en lecture aux **Health data**.
+- La version de l'application transmet un résultat non accordé sans `denied`, `restricted`, ni `permanently_denied`.
+
+Dans ces cas, le flow exécute les actions **After response**. Pensez à y conserver une action de navigation. L'action **After response** par défaut est **Navigate Next**.
+
+### Requêtes qui ne déclenchent pas de boîte de dialogue système \{#requests-that-dont-trigger-a-system-dialog\}
+
+Lorsque l'OS n'affiche aucune boîte de dialogue — par exemple parce que l'utilisateur a déjà accordé la permission avant cette requête — votre application transmet le résultat immédiatement, sans attendre l'interaction de l'utilisateur. Le flow exécute alors les actions correspondant à ce résultat. Si ces actions font quitter l'écran, les utilisateurs ne voient cet écran qu'un bref instant.
+
+### Suivre les résultats \{#track-the-results\}
+
+Pour comptabiliser le nombre d'utilisateurs qui accordent une permission sur chaque écran, suivez les événements de permission dans les <InlineTooltip tooltip="analytics de flow de votre application">[iOS](ios-handling-events#permission-request-events), [Android](android-handling-events#permission-request-events), [React Native](react-native-handling-events-1#permission-request-events), [Flutter](flutter-handling-events#permission-request-events), [Unity](unity-handling-events#permission-request-events), [Kotlin Multiplatform](kmp-handling-events#permission-request-events), et [Capacitor](capacitor-handling-events#permission-request-events)</InlineTooltip>.

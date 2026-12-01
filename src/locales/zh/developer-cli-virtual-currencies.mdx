@@ -1,0 +1,425 @@
+---
+title: "通过 CLI 管理虚拟货币"
+description: "在终端通过 Adapty CLI 管理虚拟货币：列出并创建货币，调整每个产品授予的积分数量，查看应用或某个用户的积分交易记录和余额，以及修正某个用户的余额。"
+metadataTitle: "开发者 CLI 中的虚拟货币 | Adapty 文档"
+---
+
+Adapty CLI 在 `adapty virtual-currencies` 主题下，可以从终端管理[虚拟货币](virtual-currencies)。你可以用它：
+
+- 列出应用的货币，创建货币，以及修改其名称和描述。
+- 添加、修改或删除货币的 *mappings*（即[关联产品](create-virtual-currency#link-products)），包含每个产品授予的积分数量。
+- 读取应用或某个用户的积分交易记录，以及某个用户的余额。
+- 为单个用户的单种货币充值或扣减余额。
+
+CLI 输出中将积分称为 *coins*。
+
+使用它让 AI 智能体配置你的货币，或者在不打开看板的情况下查明用户的余额情况。货币和映射命令的功能与 **Products** 页面的 **Virtual currency** 标签页相同。交易记录和余额读取显示的数据与看板中用户画像里的数据一致。`profiles transactions create` 的作用与看板中 [调整余额](virtual-currency-balance#adjust-a-balance-manually) 表单相同。
+
+## 开始之前 \{#before-you-start\}
+
+`virtual-currencies` 主题与 CLI 其他功能使用相同的安装和登录方式。如果您尚未完成配置，请按照[快速入门指南](developer-cli-quickstart)中的步骤 1 和步骤 2 进行操作。要查看您的 CLI 是否包含该主题，请运行：
+
+```bash
+adapty virtual-currencies --help
+```
+
+`profiles transactions create` 比该主题的其他命令需要更新版本的 CLI。如果运行 `adapty virtual-currencies profiles transactions create --help` 提示没有该命令，请通过 `npm i -g adapty@latest` 更新 CLI。
+
+每个命令都通过 `--app` 参数传入应用的 UUID。要查找该 UUID，请运行：
+
+```bash
+adapty apps list
+```
+
+映射通过 Adapty 产品 ID 来指定产品，而非商店产品 ID。要查找产品 ID，请运行：
+
+```bash
+adapty products list --app <app-id>
+```
+
+## 列出并读取虚拟货币 \{#list-and-read-currencies\}
+
+```bash
+adapty virtual-currencies list --app <app-id>
+```
+
+列表中会显示每种货币的代码、名称以及授予该货币的产品数量。与 CLI 的其他列表命令一样，支持 `--page` 和 `--page-size` 参数。
+
+如需查看某种货币的完整映射信息，请运行：
+
+```bash
+adapty virtual-currencies get <currency-id> --app <app-id>
+```
+
+该货币包含以下字段：
+
+| 字段 | 值 |
+|---|---|
+| `virtual_currency_id` | 货币的 ID，其他命令将其作为参数使用。 |
+| `code` | 服务端 API、SDK 和分析筛选器使用的代码，不可修改。 |
+| `name`、`description` | 显示名称和可选描述。 |
+| `products_count` | 授予该货币的产品数量。 |
+| `updated_at` | 最后一次修改的时间，以毫秒为单位。请通过 `--expected-updated-at` 传入，详见[防止变更丢失](#protection-against-lost-changes)。 |
+| `mappings` | 仅在 `get` 中出现：授予该货币的产品列表，以及每个产品对应的积分数量。 |
+
+映射定义了每个产品授予多少积分：
+
+- **`one-time`**：每次购买该产品可获得 `credit_per_purchase` 个积分。
+- **`subscription`**：每个付费周期可获得 `credit_per_cycle` 个积分。`expiring: true` 表示当订阅续期或结束时，该周期的积分将过期。`credit_on_trial_start` 为试用开始时授予的积分，设为 `null` 则不授予任何积分。
+
+映射会在下次购买或续订相应产品时授予积分，无论是在生产环境还是沙盒环境中。当前订阅用户将在下次续订时获得积分。如需立即为现有用户授予积分，请通过服务端 API [授予余额](grant-initial-balance)。有关每项设置的详细说明，请参阅[创建虚拟货币](create-virtual-currency#link-products)。
+
+## 创建货币 \{#create-a-currency\}
+
+:::warning
+您无法删除货币或更改其代码。一个应用最多可以有 20 种货币。
+:::
+
+```bash
+adapty virtual-currencies create --app <app-id> --code GEMS --name "Gems" \
+  --description "Spent on hints" --file mappings.json
+```
+
+`--code` 接受字母、数字和 `_`，最多 32 个字符，且在应用中必须唯一。CLI 会保留你输入时的大小写，而看板会将代码转为大写：`gems` 和 `GEMS` 是两个不同的代码。要与看板中创建的货币保持一致，请使用大写。服务端 API 以及交易和分析过滤器都需要使用相同大小写的代码。`--name` 最多 64 个字符，`--description` 最多 256 个字符。`--file` 为可选项：不指定时，该货币不包含任何映射。
+
+映射文件是一个 JSON 列表，每个条目代表一条完整的映射：
+
+```json title="mappings.json"
+[
+  {
+    "product_id": "<one-time-product-id>",
+    "product_type": "one-time",
+    "credit_per_purchase": 100
+  },
+  {
+    "product_id": "<subscription-product-id>",
+    "product_type": "subscription",
+    "credit_per_cycle": 500,
+    "expiring": true,
+    "credit_on_trial_start": 50
+  }
+]
+```
+
+在 `create` 中，你可以省略 `credit_on_trial_start`：此时试用期不会发放任何积分。CLI 在发送请求前会校验该文件。如果文件不是至少包含一个元素的 JSON 列表，CLI 将以退出码 2 退出。
+
+在创建货币之前，CLI 会显示货币代码、映射的产品，以及提示您无法删除该货币或更改其代码。然后会请求确认，详见[在脚本和 Agent 中确认操作](#confirmation-in-scripts-and-agents)。
+
+## 更改名称或描述 \{#change-the-name-or-the-description\}
+
+```bash
+adapty virtual-currencies update <currency-id> --app <app-id> --name "Gold gems"
+```
+
+`--name`、`--description` 和 `--clear-description` 至少需要提供其中一个。未提供的参数将保持不变：CLI 会先读取当前货币信息，再将其现有值一并发送。`--clear-description` 用于删除描述，不能与 `--description` 同时使用。
+
+`update` 不会请求确认，因为再执行一次更新即可撤销操作。
+
+## 添加或更改映射 \{#add-or-change-mappings\}
+
+```bash
+adapty virtual-currencies mappings upsert <currency-id> --app <app-id> --file mappings.json
+```
+
+文件格式与[创建文件](#create-a-currency)相同，包含 1 到 200 个条目。一种货币最多共有 200 条映射。每个条目会替换对应产品的现有映射，或为尚无映射的产品新增一条映射。每个条目的所有字段都必须填写，包括 `credit_on_trial_start`（无则填 `null`）。Adapty 不会将条目与当前映射合并：若条目存在缺失或未知字段，将以退出码 4 拒绝该请求，且不做任何更改。文件中未涉及的映射保持不变。`mappings upsert` 不会删除任何映射。
+
+在发送更改之前，CLI 会读取货币并显示每个发生变化的产品：
+
+- 新映射：`new` 及其积分。
+- 已更改的映射：每次购买或每个周期的变更前后积分，例如 `30 → 50`。`expiring` 或 `credit_on_trial_start` 的更改也会显示变更前后的值。某个条目的 `product_type` 必须与其产品类型一致：如果 `product_type` 发生变更，Adapty 将拒绝该映射并返回退出码 4。
+
+## 删除映射 \{#remove-a-mapping\}
+
+```bash
+adapty virtual-currencies mappings delete <currency-id> --app <app-id> --product <product-id>
+```
+
+删除后，购买该产品将不再授予此货币的积分，Adapty 也不会为相关交易写入记录。该产品此前已授予的积分仍保留在用户余额中。如果该产品没有映射关系，Adapty 将返回 404 错误并以退出代码 4 退出。
+
+## 读取积分交易记录 \{#read-credit-transactions\}
+
+要读取某应用的积分交易记录，请运行：
+
+```bash
+adapty virtual-currencies transactions list --app <app-id> \
+  --date-from 2026-11-01 --date-to 2026-11-07 --timezone Europe/Berlin
+```
+
+时间范围为必填项，最多 366 天，首尾两天均包含在内。这里的"天"是指 `--timezone` 所指定的时区（IANA 时区名称）对应的日历日；若不指定，则使用应用时区。可通过 `--currency-code`、`--operation`、`--feature` 以及 `--sandbox` 或 `--no-sandbox` 对交易记录进行筛选。操作类型的可选值，请参阅 [Operation](virtual-currencies#operation)。
+
+要读取某个用户的交易记录，请在 `--profile` 中填写该用户的 Adapty 用户画像 ID，或在 `--customer-user-id` 中填写您自己的用户 ID，两者不能同时使用：
+
+```bash
+adapty virtual-currencies profiles transactions list --app <app-id> --customer-user-id <user-id>
+```
+
+用户交易记录的时间范围是可选的。不指定时，CLI 会读取该用户的完整历史记录。它支持相同的过滤条件和 `--timezone` 参数。
+
+交易记录按最新优先排列，每次命令返回一页数据。默认每页显示 20 条记录，`--page-size` 可设置为 1 到 100。如果该时间段内的交易记录超过一页，表格末尾会显示 `More rows:` 以及下一页的命令：与当前命令使用相同的参数，并附加 `--cursor` 和当前页的游标值。获取下一页时，须保持相同的时间段、筛选条件和时区。若游标与其他筛选条件不匹配，则会返回 `cursor_filters_mismatch` 错误。使用 `--json` 时，输出为 Adapty 的原始响应，包含 `data` 和 `meta` 字段，游标值位于 `meta.pagination.next_cursor`。
+
+CLI 没有读取所有页面的选项。要将每笔交易加载到数据仓库，请使用每日导出功能导出至 [Amazon S3](s3-exports#virtual-currency-transactions) 或 [Google Cloud Storage](google-cloud-storage#virtual-currency-transactions)。
+
+:::note
+如需汇总数据和趋势分析，请使用 [`adapty analytics`](developer-cli-analytics) 中的虚拟货币数据图表，而不是对交易求和。要查找图表名称，请运行 `adapty analytics catalog`。数据图表会排除有沙盒交易的用户，而交易列表不会。因此，交易求和的结果可能与数据图表不一致。
+:::
+
+## 查看用户余额 \{#read-the-balances-of-a-user\}
+
+```bash
+adapty virtual-currencies profiles balances get --app <app-id> --profile <profile-id>
+```
+
+使用 `--profile` 或 `--customer-user-id` 指定用户，两者不可同时使用。余额信息会显示该用户每种货币的 `balance`（总余额）、`held`（冻结额度）和 `available`（可用额度），以及到期明细：永不过期的额度、最快即将过期的额度及其过期时间、后续到期额度的总和，以及已过期的额度。
+
+要了解用户余额的原因，请结合读取用户的交易记录和余额数据。看板在[用户画像](virtual-currency-balance)中展示相同的数据。
+
+## 修正用户余额 \{#correct-the-balance-of-a-user\}
+
+要补偿用户、退还失败操作的积分或修正余额，可对余额进行充值或扣款：
+
+```bash
+adapty virtual-currencies profiles transactions create --app <app-id> --customer-user-id <user-id> \
+  --currency-code GEMS --direction credit --amount 10 --operation spend_reversal \
+  --feature ai_generation --comment "Failed generation"
+```
+
+每条命令只改变单个用户单种货币的余额。用 `--profile` 或 `--customer-user-id` 指定用户，二者只能选其一。其他参数对应[调整余额](virtual-currency-balance#adjust-a-balance-manually)表单中的各字段：
+
+- **`--direction`**: `credit` 表示增加积分，`debit` 表示扣除积分。
+- **`--amount`**: 1 到 2147483647 之间的整数。扣除操作最多可扣除 `profiles balances get` 显示的 `available` 积分：Adapty 尚未移除的过期积分不计入其中。
+- **`--operation`**: 增加积分时，可选 `reward`、`spend_reversal` 或 `adjustment`；扣除积分时，可选 `spend`、`reward_reversal` 或 `adjustment`。如果是既非奖励也非冲正的修正操作，请使用 `adjustment`。其他值的说明请参阅 [Operation](virtual-currencies#operation)。
+- **`--feature`**: 积分的用途，例如 `support_compensation`。只能使用字母、数字和 `_`，最多允许一个点号，点号前后各最多 32 个字符。
+- **`--reference-id`**: 可选。关联对象的 ID，例如支持工单的编号，最多 128 个字符。
+- **`--comment`**: 可选。说明余额变更原因，单行文本，最多 200 个字符。
+
+如果 `--amount` 不是整数或 `--idempotency-key` 为空，CLI 会以退出码 2 结束。其他值会按你输入的内容直接发送，由 Adapty 进行校验。发送变更前，CLI 会显示用户信息、货币代码、操作方向、金额及操作类型，然后询问是否确认，详见[在脚本和 Agent 中确认](#confirmation-in-scripts-and-agents)。
+
+输出示例如下：
+
+- 交易 ID。
+- 该货币更新后的 `balance`（余额）和 `available`（可用）积分。
+- `spendable`（可支出）积分：本次修正后扣款最多可扣除的金额。与 `available` 不同，该数值不包含 Adapty 尚未移除的已过期积分。
+- 本次变更的幂等键。
+
+Adapty 会将此变更保存为手动调整记录：用户的事件历史、**Change history** 以及每日导出数据中均会显示该记录。在交易的元数据中，Adapty 会将 `source` 键设置为 `cli`，元数据中同时包含您填写的 `comment`。
+
+您无法撤销已做的修正。如需抵消，可以再做一次相同金额但方向相反的修正，Adapty 会同时保留这两笔记录。
+
+### 每条修正只发送一次 \{#send-a-correction-only-once\}
+
+每条修正都有一个*幂等键*，格式为 UUID v4。你可以通过 `--idempotency-key` 传入自己的键，也可以让 CLI 自动生成。CLI 会在发送修正前打印该键，输出结果中也会再次显示，使用 `--json` 时则通过 `idempotency_key` 字段返回。
+
+Adapty 会针对某个应用的每位用户，在首次使用该键发送命令后的一小时内，只应用该键一次：
+
+- 对同一用户使用相同 key 的第二条命令不会产生任何变化，显示的是第一条命令的结果及其执行后的余额。即使其他参数不同，只要 Adapty 接受这些值，结论依然如此。
+- 如果 Adapty 拒绝了该变更，则不会保留该 key。此时可以用相同的 key 进行修正。
+- 一小时后，相同的 key 可以进行新的修正。
+
+## 防止更改丢失 \{#protection-against-lost-changes\}
+
+在你读取和写入之间，可能有人在看板中修改了货币，或者另一个 agent 也进行了修改。为了保留这些变更，`mappings upsert` 和 `mappings delete` 会发送 `expected_updated_at`，即你读取时该货币的 `updated_at` 值。如果该货币在读取后发生了变化，Adapty 会拒绝写入操作，返回 `virtual_currency_conflict` 错误，退出码为 4，且不做任何更改。请重新读取货币数据，再重新决策。
+
+| 命令运行方式 | CLI 发送的 `expected_updated_at` |
+|---|---|
+| 使用 `--yes` | `--expected-updated-at` 的值。若未提供该标志，CLI 不发送任何内容并以代码 6 退出。 |
+| 在终端中，使用 `--expected-updated-at` | 该标志的值，在你回答 `y` 之后。 |
+| 在终端中，不使用 `--expected-updated-at` | CLI 自身读取的 `updated_at` 值，在你回答 `y` 之后。 |
+
+脚本通过 `get --json` 读取 `updated_at` 并在审批后传入：
+
+```bash
+updated_at=$(adapty virtual-currencies get <currency-id> --app <app-id> --json | jq .updated_at)
+# Show the change to the person who approves it. After they approve the change:
+adapty virtual-currencies mappings upsert <currency-id> --app <app-id> \
+  --file mappings.json --yes --expected-updated-at "$updated_at"
+```
+
+## 在脚本和代理中的确认机制 \{#confirmation-in-scripts-and-agents\}
+
+以下命令会先显示操作效果，然后在发送变更前请求确认：
+
+- `create`
+- `mappings upsert`
+- `mappings delete`
+- `profiles transactions create`
+
+具体的确认方式取决于命令的运行环境：
+
+| 命令运行方式 | 发生的情况 |
+|---|---|
+| 在终端中，不带 `--yes` 且不带 `--json` | CLI 显示操作效果并询问 `Apply? [y/N]`。若回答 `y` 或 `yes`，CLI 发送请求。其他任何回答，CLI 以代码 1 退出且不发送任何内容。 |
+| 带 `--yes` | CLI 直接发送请求，不再询问。映射写入操作还需要 [`--expected-updated-at`](#protection-against-lost-changes)。 |
+| 不带 `--yes`，带 `--json`，在管道中，或无终端 | CLI 不发送任何内容并以代码 6 退出。错误信息会显示操作效果。 |
+
+对于映射写入操作，脚本先通过 `get --json` 读取 `updated_at`，展示变更内容，待确认后携带 `--yes --expected-updated-at` 执行命令。对于 `create` 和 `profiles transactions create`，脚本展示变更内容，待确认后携带 `--yes` 执行命令。Agent 也可以不带 `--yes` 运行命令，并从错误信息中获取执行效果。
+
+`list`、`get`、`update` 以及事务和余额的读取操作无需确认即可直接运行。
+
+## 错误 \{#errors\}
+
+| 退出代码 | 原因 | 解决方法 |
+|---|---|---|
+| 1 | 在提示符处输入了 `y` 或 `yes` 以外的内容，未发送任何请求。 | 如果确认要执行，请重新运行该命令。 |
+| 2 | CLI 在发送前拒绝了输入：标志有误、映射文件不是包含至少一项的 JSON 列表、在没有更改的情况下使用了 `update`、同时使用了 `--description` 和 `--clear-description`，或者 `--profile` 和 `--customer-user-id` 均未提供或同时提供。 | 根据错误提示修复对应问题。 |
+| 3 | 未登录，或 Adapty 以 HTTP 403 状态拒绝访问：该应用属于其他账户，或当前登录账户只有读取权限而无修改权限。使用 `--json` 时，错误中会显示 `status: 403`。 | 使用 `adapty auth login` 登录，并在 `adapty apps list` 中找到应用 ID。如果读取正常但写入失败，请联系账户所有者获取修改权限。 |
+| 4 | Adapty 拒绝了请求。错误信息中会说明原因，使用 `--json` 时还会显示 HTTP 状态码和 `error_code`。写入操作时若出现服务器错误（5xx），同样返回代码 4，且结果未知。 | 请参阅 [Adapty 返回的消息](#messages-from-adapty)。写入操作出现服务器错误后，请参阅 [写入结果未知时的处理方法](#if-the-result-of-a-write-is-unknown)。 |
+| 5 | CLI 无法连接到 Adapty。 | 请确认网络连接正常。写入操作后，请参阅 [写入结果未知时的处理方法](#if-the-result-of-a-write-is-unknown)。 |
+| 6 | 需要确认的命令在未使用 `--yes` 且无人应答的情况下运行，或者映射写入使用了 `--yes` 但未提供 `--expected-updated-at`，未发送任何请求。 | 将错误中显示的变更内容告知审批人。审批通过后，使用 `--yes` 重新运行该命令。映射写入还需要提供 `--expected-updated-at`，详见 [防止变更丢失的保护机制](#protection-against-lost-changes)。 |
+| 130 | 在提示符处按了 Ctrl+C，未发送任何请求。若在 `profiles transactions create` 发送变更过程中按下 Ctrl+C，也会返回相同代码，且结果未知。 | 若在发送过程中按下 Ctrl+C，请参阅 [写入结果未知时的处理方法](#if-the-result-of-a-write-is-unknown)。 |
+
+### 来自 Adapty 的消息 \{#messages-from-adapty\}
+
+使用 `--json` 时，错误会返回 `error_code`：
+
+| `error_code` | 原因 | 处理方法 |
+|---|---|---|
+| `virtual_currency_conflict` | 在写操作发送 `updated_at` 之后，货币已被修改。本次操作未生效。 | 使用 `get` 读取货币信息，然后重新决策。 |
+| `invalid_date_range` | `transactions list` 的时间范围超过 366 天，或结束时间早于开始时间。 | 缩短时间范围，或确保 `--date-from` 不晚于 `--date-to`。 |
+| `cursor_filters_mismatch` | 该游标属于不同时间范围、不同筛选条件或不同时区的分页。 | 翻页时使用与首次请求相同的参数。 |
+| `invalid_cursor` | `--cursor` 的值不是 Adapty 返回的游标。 | 请从 `More rows:` 行或 `meta.pagination.next_cursor` 中复制游标。 |
+| `profile_does_not_exist` | 应用中不存在该用户画像 ID 或客户用户 ID 对应的用户。已删除的用户无法通过客户用户 ID 查找。 | 确认 ID 是否正确。如需读取已删除用户的交易记录或余额，请使用 `--profile`。 |
+| `profile_not_found` | `profiles transactions create` 在应用中未找到 `--profile` 指定 ID 的用户，或该用户已被删除。本次操作未生效。 | 确认 ID 是否正确，以及该用户是否属于 `--app` 指定的应用。已删除用户的余额无法修正。 |
+| `insufficient_balance` | 扣款金额超过用户当前可用积分。错误信息中会注明可用金额。本次操作未生效。 | 使用 `profiles balances get` 查看余额，扣款金额不得超过 `available` 积分数。 |
+| `balance_overflow` | 充值后余额将超过 Adapty 可存储的最大值。本次操作未生效。 | 减少充值金额。 |
+| `unknown_currency` | 应用中不存在 `--currency-code` 指定的货币代码，且该代码区分大小写。本次操作未生效。 | 使用 `list` 查找正确的货币代码，并保持大小写一致。 |
+| `idempotency_in_flight` | Adapty 尚未完成使用相同幂等键的首次修正操作。本次命令未生效，但首次修正仍可能成功保存。 | 等待几秒后，使用相同的 `--idempotency-key` 重新执行命令。若连续出现 3 次此错误，请先通过 `profiles transactions list` 查看用户交易记录再决策。 |
+| `idempotency_key_invalid` | `--idempotency-key` 的值不是 UUID v4 格式。本次操作未生效。 | 提供 UUID v4 格式的值，或省略该参数。 |
+| `throttled` | 同一应用下，同一交易或余额读取在一秒内被调用超过 2 次。 | 稍等片刻后重试。CLI 会自动等待并最多重试读取操作 3 次。 |
+
+Adapty 还会拒绝应用中第 21 种货币和应用已使用的货币代码，退出码为 4。在 `profiles transactions create` 中，Adapty 会拒绝超出 1 到 2147483647 范围的金额，以及与方向不匹配的操作，退出码为 4。错误会指明相关字段名称。
+
+### 如果写入结果未知 \{#if-the-result-of-a-write-is-unknown\}
+
+如果写入因网络错误或服务器错误（退出码 4 或 5）失败，CLI 无法判断 Adapty 是否已保存该更改。当你在 `profiles transactions create` 发送更改时按下 Ctrl+C（退出码 130），情况同样如此。CLI 不会重新发送写入请求。
+
+若要在 `profiles transactions create` 结果未知时精确修正一次余额，请使用相同的[幂等键](#send-a-correction-only-once)重新执行该命令：
+
+1. 从命令打印的错误中复制 `--idempotency-key <key>` 标志。
+2. 在第一次命令运行后一小时内，使用该标志再次运行相同的命令。不要使用新的 key：新 key 会产生第二次更正。
+   - 如果第一次命令已完成更正，第二次命令不会有任何变化，并会显示该更正结果。
+   - 如果第一次命令未完成更正，第二次命令将执行更正。
+3. 如果已超过一小时，或第二次命令的结果也不确定，请使用 `profiles transactions list` 查看用户的交易记录。查找与你的命令操作和金额匹配、且在命令运行之后创建的交易。
+   - 如果找到该交易，说明 Adapty 已完成更正。
+   - 如果未找到，说明 Adapty 未执行更正。请不带 `--idempotency-key` 重新运行该命令，让 CLI 生成一个新的 key。
+
+在其他写操作完成后，再次运行命令前请先读取 Adapty 已保存的内容。执行 `create` 后，运行 `list` 并查找对应的 code。执行 `update` 或映射写操作后，使用 `get` 读取货币信息。第二次写操作可能在第一次成功后仍然失败：可能是 `virtual_currency_conflict` 错误、映射已被删除导致的 404，或是 `create` 后 code 已被占用。
+
+## 命令参考 \{#command-reference\}
+
+每个命令都需要传入 `--app` 参数，即从 `adapty apps list` 获取的应用 UUID。需要传入 `<currency-id>` 的命令使用的是从 `list` 获取的 `virtual_currency_id`。
+
+### `virtual-currencies list`
+
+| Flag | Required | Description |
+|---|---|---|
+| `--page` | 否 | 页码。默认值：1。 |
+| `--page-size` | 否 | 每页显示的货币数量，最多 100 个。默认值：20。 |
+
+### `virtual-currencies get`
+
+以货币 ID 作为参数，返回该货币及其所有映射关系。
+
+### `virtual-currencies create`
+
+| 标志 | 是否必填 | 描述 |
+|---|---|---|
+| `--code` | 是 | 货币的代码。创建后无法更改。 |
+| `--name` | 是 | 显示名称。 |
+| `--description` | 否 | 描述。 |
+| `--file` | 否 | 映射的 JSON 文件。请参阅[创建货币](#create-a-currency)。 |
+| `--yes`, `-y` | 否 | 不询问直接创建。与 `--json` 一起使用或在管道中使用时必填。 |
+
+### `virtual-currencies update`
+
+以货币 ID 作为参数。
+
+| 标志 | 是否必填 | 描述 |
+|---|---|---|
+| `--name` | 否 | 新的显示名称。 |
+| `--description` | 否 | 新的描述。 |
+| `--clear-description` | 否 | 删除描述。 |
+
+### `virtual-currencies mappings upsert`
+
+以货币 ID 作为参数。
+
+| 标志 | 是否必填 | 描述 |
+|---|---|---|
+| `--file` | 是 | 包含 1 到 200 条完整映射的 JSON 文件。请参阅[添加或修改映射](#add-or-change-mappings)。 |
+| `--expected-updated-at` | 与 `--yes` 一起使用时 | 本次修改所基于的读取操作的 `updated_at` 值。 |
+| `--yes`, `-y` | 否 | 无需确认直接执行更改。与 `--json` 一起使用或在管道中使用时必填。 |
+
+### `virtual-currencies mappings delete`
+
+以货币 ID 作为参数。
+
+| 标志 | 是否必填 | 描述 |
+|---|---|---|
+| `--product` | 是 | 要删除映射的 Adapty 产品 ID。 |
+| `--expected-updated-at` | 与 `--yes` 一起使用时 | 该变更所基于的读取记录的 `updated_at` 值。 |
+| `--yes`, `-y` | 否 | 不询问直接删除。与 `--json` 一起使用或在管道中运行时必填。 |
+
+### `virtual-currencies transactions list`
+
+| 参数 | 是否必填 | 说明 |
+|---|---|---|
+| `--date-from`, `--date-to` | 是 | 起止日期，格式为 `YYYY-MM-DD`，最多 366 天。 |
+| `--timezone` | 否 | 日期所对应的 IANA 时区。默认值：应用时区。 |
+| `--currency-code` | 否 | 仅返回该货币的交易记录。 |
+| `--operation` | 否 | 仅返回该操作类型的交易记录。 |
+| `--feature` | 否 | 仅返回包含该功能的交易记录。 |
+| `--sandbox`, `--no-sandbox` | 否 | `--sandbox` 仅返回沙盒交易，`--no-sandbox` 仅返回生产环境交易。默认值：两者均包含。 |
+| `--page-size` | 否 | 每页返回的交易数量，范围 1 到 100。默认值：20。 |
+| `--cursor` | 否 | 下一页的游标，从上一页响应中获取。 |
+
+### `virtual-currencies profiles transactions list`
+
+接受 `--profile` 或 `--customer-user-id`（二选一），以及 `transactions list` 的标志。时间段参数可选。
+
+| 标志 | 是否必填 | 描述 |
+|---|---|---|
+| `--profile` | 二选一 | 用户的 Adapty 用户画像 ID。 |
+| `--customer-user-id` | 二选一 | 你自定义的用户 ID。 |
+
+### `virtual-currencies profiles balances get`
+
+| 参数 | 是否必填 | 描述 |
+|---|---|---|
+| `--profile` | 二选一 | 用户的 Adapty 用户画像 ID。 |
+| `--customer-user-id` | 二选一 | 您自定义的用户 ID。 |
+
+### `virtual-currencies profiles transactions create`
+
+更改单个用户单种货币的余额。请参阅[更正用户余额](#correct-the-balance-of-a-user)。
+
+| 参数 | 是否必填 | 描述 |
+|---|---|---|
+| `--profile` | 二选一 | 用户的 Adapty 用户画像 ID。 |
+| `--customer-user-id` | 二选一 | 您自己的用户 ID。 |
+| `--currency-code` | 是 | 货币代码，大小写格式与 `list` 中保持一致。 |
+| `--direction` | 是 | `credit` 或 `debit`。 |
+| `--amount` | 是 | 1 到 2147483647 之间的整数。 |
+| `--operation` | 是 | 本次变更的含义，必须与方向一致。 |
+| `--feature` | 是 | 积分的用途。 |
+| `--reference-id` | 否 | 关联对象的 ID，例如支持工单编号。 |
+| `--comment` | 否 | 最多 200 个字符的备注。 |
+| `--idempotency-key` | 否 | UUID v4 格式。默认值：CLI 自动生成的新密钥。参见[仅发送一次更正](#send-a-correction-only-once)。 |
+| `--yes`、`-y` | 否 | 不询问直接执行变更。使用 `--json` 或在管道中运行时必须指定此参数。 |
+
+## 通过 AI 助手操作 \{#work-from-an-ai-assistant\}
+
+[Adapty MCP 服务器](adapty-mcp)提供与 `virtual_currencies_*` 工具相同的操作，例如用 `virtual_currencies_mappings_upsert` 对应 `mappings upsert`。这些工具的工作方式与命令相同，但有以下区别：
+
+- **防止更改丢失**：`virtual_currencies_update`、`virtual_currencies_mappings_upsert` 和 `virtual_currencies_mappings_delete` 需要传入 `expected_updated_at`，即读取时的 `updated_at` 值。出现 `virtual_currency_conflict` 错误后，助手会重新读取该货币。
+- **描述**：在 `virtual_currencies_update` 中，将 `description` 置为空会删除描述。
+- **分页**：当 `meta.pagination.has_more` 为 true 时，助手会将 `meta.pagination.next_cursor` 作为 `cursor` 传入，并保持相同的过滤条件和时区，以获取下一页数据。
+- **审批**：工具不会请求审批，也没有 `--yes` 参数。在执行 `virtual_currencies_create`、`virtual_currencies_mappings_upsert`、`virtual_currencies_mappings_delete` 和 `virtual_currencies_profiles_transactions_create` 之前，助手会向您展示本次变更并等待您的确认。
+- **余额修正**：每次调用 `virtual_currencies_profiles_transactions_create` 工具都会修改单个用户的单种货币余额。该工具接受 `profile_id` 或 `customer_user_id`，以及命令标志中的 `currency_code`、`direction`、`amount`、`operation`、`feature`、`reference_id` 和 `comment` 值。在交易的元数据中，Adapty 会将 `source` 键设置为 `mcp`，元数据中还包含 `comment`。
+- **幂等键**：`virtual_currencies_profiles_transactions_create` 工具接受一个可选的 `idempotency_key`。助手会生成一个 UUID v4 并提供给工具。如果不传入密钥，工具会自行生成。调用结果和工具发送变更后产生的错误都会包含该密钥。该密钥受[仅发送一次修正](#send-a-correction-only-once)中的限制约束。若某次调用的结果未知，助手会在一小时内使用相同的 `idempotency_key` 重新发送该修正，且绝不使用新密钥。若助手没有该修正对应的密钥，或已超过一小时，则不再重新发送。此时助手会读取用户的余额和交易记录，并告知您 Adapty 已保存的内容。如果 Adapty 未保存该修正，请再次向助手发起请求。
+- **限流**：出现 `throttled` 错误后，工具不会再次尝试读取。错误信息中会说明需要等待的时长。
+
+## 下一步 \{#whats-next\}
+
+- [虚拟货币的 Agent 技能](virtual-currencies-skill) — 让你的 Agent 帮助设置货币、查看用户余额并进行修正，每次变更前都需要你确认。
+- [创建虚拟货币](create-virtual-currency) — 在看板中完成相同的设置操作。
+- [虚拟货币余额](virtual-currency-balance) — 在看板中查看用户的余额及变更历史。

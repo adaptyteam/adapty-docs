@@ -1,0 +1,425 @@
+---
+title: "Gérer les monnaies virtuelles depuis la CLI"
+description: "Gérez les monnaies virtuelles depuis le terminal avec la CLI Adapty : listez et créez des monnaies, modifiez le nombre de crédits accordés par chaque produit, consultez les transactions de crédits et les soldes d'une application ou d'un utilisateur, et corrigez le solde d'un utilisateur."
+metadataTitle: "Monnaies virtuelles dans la CLI développeur | Documentation Adapty"
+---
+
+La CLI Adapty gère les [monnaies virtuelles](virtual-currencies) depuis le terminal, sous le topic `adapty virtual-currencies`. Elle vous permet de :
+
+- Lister les devises d'une application, créer une devise, et modifier son nom et sa description.
+- Ajouter, modifier ou supprimer les *mappings* d'une devise : ses [produits liés](create-virtual-currency#link-products), avec le nombre de crédits accordés par chacun.
+- Lire les transactions de crédits d'une application ou d'un utilisateur, et les soldes d'un utilisateur.
+- Créditer ou débiter le solde d'une devise unique pour un utilisateur unique.
+
+La sortie CLI appelle les crédits *coins*.
+
+Utilisez-le pour laisser un agent IA configurer vos devises, ou pour savoir pourquoi un utilisateur a un solde sans ouvrir le tableau de bord. Les commandes de devise et de mappage font ce que l'onglet **Virtual currency** de la page **Products** fait. Les lectures de transactions et de solde affichent les mêmes données que le profil de l'utilisateur dans le tableau de bord. `profiles transactions create` apporte la même modification que le formulaire [Adjust balance](virtual-currency-balance#adjust-a-balance-manually) du tableau de bord.
+
+## Avant de commencer \{#before-you-start\}
+
+Le topic `virtual-currencies` utilise la même installation et les mêmes identifiants de connexion que le reste du CLI. Si vous n'avez pas encore effectué cette configuration, suivez les étapes 1 et 2 du [guide de démarrage rapide](developer-cli-quickstart). Pour vérifier si votre CLI dispose de ce topic, exécutez :
+
+```bash
+adapty virtual-currencies --help
+```
+
+`profiles transactions create` nécessite une version du CLI plus récente que les autres commandes du topic. Si `adapty virtual-currencies profiles transactions create --help` indique que cette commande n'existe pas, mettez à jour le CLI avec `npm i -g adapty@latest`.
+
+Chaque commande prend l'UUID de l'application dans `--app`. Pour le trouver, exécutez :
+
+```bash
+adapty apps list
+```
+
+Un mapping nomme un produit par son ID de produit Adapty, et non par son ID de produit dans le store. Pour trouver les IDs de produits, exécutez :
+
+```bash
+adapty products list --app <app-id>
+```
+
+## Lister et consulter les devises \{#list-and-read-currencies\}
+
+```bash
+adapty virtual-currencies list --app <app-id>
+```
+
+La liste affiche chaque devise avec son code, son nom et le nombre de produits qui l'accordent. Elle accepte `--page` et `--page-size`, comme les autres listes de la CLI.
+
+Pour consulter une devise avec tous ses mappings, exécutez :
+
+```bash
+adapty virtual-currencies get <currency-id> --app <app-id>
+```
+
+La devise possède ces champs :
+
+| Champ | Valeur |
+|---|---|
+| `virtual_currency_id` | L'identifiant de la devise. Les autres commandes le prennent comme argument. |
+| `code` | Le code utilisé par l'API server-side, le SDK et le filtre d'analyse. Vous ne pouvez pas le modifier. |
+| `name`, `description` | Le nom d'affichage et la description facultative. |
+| `products_count` | Le nombre de produits qui accordent la devise. |
+| `updated_at` | L'heure de la dernière modification, en millisecondes. Transmettez-la dans `--expected-updated-at`, comme le décrit [Protection contre les changements perdus](#protection-against-lost-changes). |
+| `mappings` | Uniquement dans `get` : les produits qui accordent la devise, avec les crédits de chaque produit. |
+
+Un mapping définit combien de crédits un produit accorde :
+
+- **`one-time`** : `credit_per_purchase` crédits pour chaque achat du produit.
+- **`subscription`** : `credit_per_cycle` crédits pour chaque période payante. `expiring: true` fait expirer les crédits d'une période lorsque l'abonnement se renouvelle ou se termine. `credit_on_trial_start` donne les crédits lors du démarrage d'un essai, ou `null` pour aucun.
+
+Un mapping accorde des crédits à partir du prochain achat ou renouvellement de son produit, en production et en sandbox. Les abonnés actuels les reçoivent lors de leur prochain renouvellement. Pour accorder des crédits aux utilisateurs existants dès maintenant, [accordez un solde](grant-initial-balance) via l'API côté serveur. Pour en savoir plus sur chaque paramètre, consultez [Créer une devise virtuelle](create-virtual-currency#link-products).
+
+## Créer une devise \{#create-a-currency\}
+
+:::warning
+Vous ne pouvez pas supprimer une devise ni modifier son code. Une application peut avoir jusqu'à 20 devises.
+:::
+
+```bash
+adapty virtual-currencies create --app <app-id> --code GEMS --name "Gems" \
+  --description "Spent on hints" --file mappings.json
+```
+
+`--code` accepte les lettres, les chiffres et `_`, jusqu'à 32 caractères, et doit être unique dans l'application. Le CLI conserve la casse telle que vous la saisissez, contrairement au tableau de bord qui met les codes en majuscules : `gems` et `GEMS` sont deux codes différents. Pour correspondre aux devises créées dans le tableau de bord, utilisez des majuscules. L'API server-side ainsi que les filtres de transactions et d'analytique nécessitent le code dans la même casse. `--name` accepte jusqu'à 64 caractères, et `--description` jusqu'à 256. `--file` est optionnel : sans lui, la devise n'a pas de mappings.
+
+Le fichier de mappings est une liste JSON. Chaque élément est un mapping complet :
+
+```json title="mappings.json"
+[
+  {
+    "product_id": "<one-time-product-id>",
+    "product_type": "one-time",
+    "credit_per_purchase": 100
+  },
+  {
+    "product_id": "<subscription-product-id>",
+    "product_type": "subscription",
+    "credit_per_cycle": 500,
+    "expiring": true,
+    "credit_on_trial_start": 50
+  }
+]
+```
+
+Dans `create`, vous pouvez omettre `credit_on_trial_start` : une période d'essai n'accordera alors aucun crédit. Le CLI vérifie le fichier avant d'envoyer quoi que ce soit. Si le fichier n'est pas une liste JSON contenant au moins un élément, le CLI se termine avec le code 2.
+
+Avant de créer la devise, la CLI affiche le code, les produits associés, et le fait que vous ne pouvez pas supprimer la devise ni modifier son code. Elle demande ensuite une confirmation, comme décrit dans [Confirmation dans les scripts et les agents](#confirmation-in-scripts-and-agents).
+
+## Modifier le nom ou la description \{#change-the-name-or-the-description\}
+
+```bash
+adapty virtual-currencies update <currency-id> --app <app-id> --name "Gold gems"
+```
+
+Fournissez au moins l'un des paramètres `--name`, `--description` ou `--clear-description`. Une valeur non fournie reste inchangée : le CLI lit d'abord la devise et renvoie sa valeur actuelle. `--clear-description` supprime la description. Il ne peut pas être utilisé en même temps que `--description`.
+
+`update` ne demande pas de confirmation, car un second update permet de revenir en arrière.
+
+## Ajouter ou modifier des correspondances \{#add-or-change-mappings\}
+
+```bash
+adapty virtual-currencies mappings upsert <currency-id> --app <app-id> --file mappings.json
+```
+
+Le fichier a la même forme que le [fichier de création](#create-a-currency), avec 1 à 200 éléments. Une devise a au maximum 200 correspondances au total. Chaque élément remplace la correspondance de son produit, ou en ajoute une pour un produit qui n'en a pas. Donnez tous les champs de chaque élément, y compris `credit_on_trial_start` (`null` si absent). Adapty ne fusionne pas un élément avec la correspondance existante : il rejette tout élément dont un champ est manquant ou inconnu avec le code de sortie 4, sans aucune modification. Une correspondance absente du fichier reste inchangée. `mappings upsert` ne supprime jamais une correspondance.
+
+Avant d'envoyer la modification, la CLI lit la devise et affiche chaque produit qui change :
+
+- Un nouveau mapping : `new` et ses crédits.
+- Un mapping modifié : les crédits avant et après, par exemple `30 → 50` pour chaque achat ou chaque période. Une modification de `expiring` ou `credit_on_trial_start` affiche également sa valeur avant et après. Le `product_type` d'un élément doit correspondre au type de son produit : Adapty refuse un mapping dont le `product_type` change, avec le code de sortie 4.
+
+## Supprimer un mapping \{#remove-a-mapping\}
+
+```bash
+adapty virtual-currencies mappings delete <currency-id> --app <app-id> --product <product-id>
+```
+
+Après la suppression, les achats du produit n'accordent plus aucun crédit pour cette devise, et Adapty n'enregistre aucune transaction pour eux. Les crédits déjà accordés par le produit restent dans le solde de vos utilisateurs. Si le produit ne possède aucun mapping, Adapty répond avec une erreur 404 et le code de sortie 4.
+
+## Lire les transactions de crédit \{#read-credit-transactions\}
+
+Pour lire les transactions de crédit d'une application, exécutez :
+
+```bash
+adapty virtual-currencies transactions list --app <app-id> \
+  --date-from 2026-11-01 --date-to 2026-11-07 --timezone Europe/Berlin
+```
+
+La période est obligatoire, au maximum 366 jours, les deux jours inclus. Les jours correspondent au fuseau horaire `--timezone`, un nom de fuseau horaire IANA, ou au fuseau horaire de l'application si ce paramètre est omis. Filtrez les transactions avec `--currency-code`, `--operation`, `--feature`, et `--sandbox` ou `--no-sandbox`. Pour les valeurs de l'opération, consultez [Operation](virtual-currencies#operation).
+
+Pour lire les transactions d'un utilisateur, désignez l'utilisateur avec son identifiant de profil Adapty dans `--profile` ou votre propre identifiant utilisateur dans `--customer-user-id`, mais pas les deux à la fois :
+
+```bash
+adapty virtual-currencies profiles transactions list --app <app-id> --customer-user-id <user-id>
+```
+
+La période des transactions d'un utilisateur est optionnelle. Sans elle, le CLI lit l'intégralité de l'historique de l'utilisateur. Les mêmes filtres et `--timezone` sont disponibles.
+
+Les transactions sont affichées de la plus récente à la plus ancienne, une page par commande. Une page contient 20 transactions par défaut ; `--page-size` permet de définir entre 1 et 100 résultats. Lorsque la période contient plus de transactions, le tableau se termine par `More rows:` suivi de la commande pour la page suivante : les mêmes options et `--cursor` avec le curseur de la page actuelle. Lancez la page suivante avec la même période, les mêmes filtres et le même fuseau horaire. Un curseur utilisé avec d'autres filtres échoue avec l'erreur `cursor_filters_mismatch`. Avec `--json`, la sortie correspond à la réponse brute d'Adapty, `data` et `meta`, et le curseur se trouve dans `meta.pagination.next_cursor`.
+
+La CLI ne propose pas d'option pour lire toutes les pages. Pour charger l'intégralité des transactions dans votre entrepôt de données, utilisez l'export quotidien vers [Amazon S3](s3-exports#virtual-currency-transactions) ou [Google Cloud Storage](google-cloud-storage#virtual-currency-transactions).
+
+:::note
+Pour les totaux et les tendances, utilisez les graphiques de devise virtuelle de [`adapty analytics`](developer-cli-analytics), et non une somme de transactions. Pour trouver les noms des graphiques, exécutez `adapty analytics catalog`. Un graphique exclut chaque utilisateur ayant une transaction sandbox, contrairement à la liste des transactions. Ainsi, une somme de transactions peut différer d'un graphique.
+:::
+
+## Lire les soldes d'un utilisateur \{#read-the-balances-of-a-user\}
+
+```bash
+adapty virtual-currencies profiles balances get --app <app-id> --profile <profile-id>
+```
+
+Identifiez l'utilisateur avec `--profile` ou `--customer-user-id`, mais pas les deux. Les soldes affichent chaque devise de l'utilisateur avec son `balance`, les crédits `held` et `available`, ainsi que la ventilation par expiration : les crédits qui n'expirent pas, les crédits qui expirent le plus tôt avec leurs dates d'expiration, la somme des crédits qui expirent plus tard, et les crédits expirés.
+
+Pour comprendre pourquoi un utilisateur a un solde, consultez ensemble les transactions et les soldes de l'utilisateur. Le tableau de bord affiche les mêmes données sur le [profil de l'utilisateur](virtual-currency-balance).
+
+## Corriger le solde d'un utilisateur \{#correct-the-balance-of-a-user\}
+
+Pour dédommager un utilisateur, rembourser des crédits suite à une action échouée ou corriger un solde, débitez ou créditez le solde :
+
+```bash
+adapty virtual-currencies profiles transactions create --app <app-id> --customer-user-id <user-id> \
+  --currency-code GEMS --direction credit --amount 10 --operation spend_reversal \
+  --feature ai_generation --comment "Failed generation"
+```
+
+Chaque commande modifie le solde d'une seule devise pour un seul utilisateur. Nommez l'utilisateur avec `--profile` ou `--customer-user-id`, pas les deux. Les autres options correspondent aux valeurs des champs du formulaire [Ajuster le solde](virtual-currency-balance#adjust-a-balance-manually) :
+
+- **`--direction`**: `credit` ajoute des crédits, `debit` en retire.
+- **`--amount`**: Un nombre entier de 1 à 2147483647. Un débit peut retirer jusqu'aux crédits `available` affichés par `profiles balances get` : les crédits expirés qu'Adapty n'a pas encore supprimés ne sont pas comptabilisés.
+- **`--operation`**: Pour un crédit : `reward`, `spend_reversal` ou `adjustment`. Pour un débit : `spend`, `reward_reversal` ou `adjustment`. Utilisez `adjustment` pour une correction qui n'est ni une récompense ni une inversion. Pour les autres valeurs, voir [Operation](virtual-currencies#operation).
+- **`--feature`**: L'objet des crédits, par exemple `support_compensation`. Utilisez des lettres, des chiffres et `_`, avec au plus un point et jusqu'à 32 caractères avant et après le point.
+- **`--reference-id`**: Facultatif. L'identifiant d'un objet associé, comme un ticket de support, en 128 caractères maximum.
+- **`--comment`**: Facultatif. La raison de la modification du solde, sur une ligne de 200 caractères maximum.
+
+Si `--amount` n'est pas un nombre entier ou si `--idempotency-key` est vide, la CLI quitte avec le code 2. Les autres valeurs sont envoyées telles que vous les saisissez, et Adapty les valide. Avant d'envoyer la modification, la CLI affiche l'utilisateur, le code de devise, le sens, le montant et l'opération. Elle demande ensuite une confirmation, comme décrit dans [Confirmation dans les scripts et les agents](#confirmation-in-scripts-and-agents).
+
+Le résultat affiché est :
+
+- L'identifiant de la transaction.
+- Le nouveau solde `balance` et les crédits `available` de la devise.
+- Les crédits `spendable` : le maximum qu'un débit peut retirer après cette correction. Contrairement à `available`, ce nombre exclut les crédits expirés qu'Adapty n'a pas encore supprimés.
+- La clé d'idempotence du changement.
+
+Adapty enregistre la modification comme un ajustement manuel : l'historique des événements de l'utilisateur, **Change history**, et l'export quotidien en font mention. Dans les métadonnées de la transaction, Adapty définit la clé `source` à `cli`. Les métadonnées contiennent également votre `comment`.
+
+Vous ne pouvez pas annuler une correction. Pour la compenser, effectuez une deuxième correction du même montant dans la direction opposée. Adapty conserve les deux transactions.
+
+### N'envoyer une correction qu'une seule fois
+
+Chaque correction possède une *clé d'idempotence*, un UUID v4. Fournissez votre propre clé avec `--idempotency-key`, ou laissez la CLI en générer une. La CLI affiche la clé avant d'envoyer la modification. Le résultat la mentionne à nouveau, et `--json` la fournit dans `idempotency_key`.
+
+Adapty applique une clé une seule fois par utilisateur d'une application, pendant une heure après la première commande utilisant cette clé :
+
+- Une deuxième commande avec la même clé pour le même utilisateur ne change rien et affiche le résultat de la première commande, avec le solde juste après cette commande. C'est également vrai si ses autres paramètres diffèrent, tant qu'Adapty en accepte les valeurs.
+- Si Adapty refuse la modification, la clé n'est pas conservée. La même clé peut alors effectuer une correction.
+- Après une heure, la même clé permet une nouvelle correction.
+
+## Protection contre les modifications perdues \{#protection-against-lost-changes\}
+
+Il est possible que la devise soit modifiée dans le tableau de bord, ou par un autre agent, entre votre lecture et votre écriture. Pour préserver ces modifications, `mappings upsert` et `mappings delete` envoient `expected_updated_at`, c'est-à-dire la valeur `updated_at` de la devise au moment de votre lecture. Si la devise a changé après cette lecture, Adapty refuse l'écriture avec l'erreur `virtual_currency_conflict`, code de sortie 4, et n'effectue aucune modification. Relisez la devise, puis décidez à nouveau.
+
+| Mode d'exécution de la commande | La valeur `expected_updated_at` envoyée par le CLI |
+|---|---|
+| Avec `--yes` | La valeur de `--expected-updated-at`. Sans ce flag, le CLI n'envoie rien et quitte avec le code 6. |
+| Dans un terminal, avec `--expected-updated-at` | La valeur du flag, après avoir répondu `y`. |
+| Dans un terminal, sans `--expected-updated-at` | La valeur `updated_at` issue de la lecture du CLI, après avoir répondu `y`. |
+
+Un script lit `updated_at` avec `get --json` et la transmet après approbation :
+
+```bash
+updated_at=$(adapty virtual-currencies get <currency-id> --app <app-id> --json | jq .updated_at)
+# Show the change to the person who approves it. After they approve the change:
+adapty virtual-currencies mappings upsert <currency-id> --app <app-id> \
+  --file mappings.json --yes --expected-updated-at "$updated_at"
+```
+
+## Confirmation dans les scripts et les agents \{#confirmation-in-scripts-and-agents\}
+
+Ces commandes affichent leur effet et demandent une validation avant d'envoyer la modification :
+
+- `create`
+- `mappings upsert`
+- `mappings delete`
+- `profiles transactions create`
+
+La manière dont elles demandent dépend du contexte d'exécution :
+
+| Comment la commande s'exécute | Ce qui se passe |
+|---|---|
+| Dans un terminal, sans `--yes` et sans `--json` | Le CLI affiche l'effet et demande `Apply? [y/N]`. Si vous répondez `y` ou `yes`, le CLI envoie la requête. Pour toute autre réponse, le CLI quitte avec le code 1 et n'envoie rien. |
+| Avec `--yes` | Le CLI envoie la requête sans demander. Les écritures de mapping nécessitent également [`--expected-updated-at`](#protection-against-lost-changes). |
+| Sans `--yes`, avec `--json`, dans un pipe, ou sans terminal | Le CLI n'envoie rien et quitte avec le code 6. L'erreur affiche l'effet. |
+
+Pour une écriture de mapping, un script lit `updated_at` avec `get --json`, affiche la modification, puis exécute la commande avec `--yes --expected-updated-at` après approbation. Pour `create` et `profiles transactions create`, un script affiche la modification et exécute la commande avec `--yes` après approbation. Un agent peut également exécuter la commande sans `--yes` et afficher l'effet à partir de l'erreur.
+
+`list`, `get`, `update`, ainsi que les lectures de transactions et de solde s'exécutent sans demande de confirmation.
+
+## Erreurs \{#errors\}
+
+| Code de sortie | Cause | Que faire |
+|---|---|---|
+| 1 | Vous avez répondu autre chose que `y` ou `yes` à l'invite. Rien n'a été envoyé. | Relancez la commande si c'était votre intention. |
+| 2 | La CLI a rejeté la saisie avant d'envoyer quoi que ce soit : un flag incorrect, un fichier de correspondances qui n'est pas une liste JSON avec au moins un élément, `update` sans modification, `--description` avec `--clear-description`, ou les deux ou aucun de `--profile` et `--customer-user-id`. | Corrigez ce que l'erreur indique. |
+| 3 | Vous n'êtes pas connecté, ou Adapty a refusé l'accès avec le statut HTTP 403 : l'application appartient à un autre compte, ou votre connexion permet de lire l'application mais pas de la modifier. Avec `--json`, l'erreur indique `status: 403`. | Connectez-vous avec `adapty auth login` et trouvez l'ID de l'application dans `adapty apps list`. Si la lecture fonctionne mais pas l'écriture, demandez à un propriétaire du compte de vous accorder les droits en écriture. |
+| 4 | Adapty a rejeté la requête. L'erreur en indique la raison ; avec `--json`, vous obtenez le statut HTTP et `error_code`. Une erreur serveur (5xx) lors d'une écriture donne également le code 4, et le résultat est inconnu. | Consultez [Messages from Adapty](#messages-from-adapty). Après une erreur serveur lors d'une écriture, consultez [If the result of a write is unknown](#if-the-result-of-a-write-is-unknown). |
+| 5 | La CLI n'a pas pu joindre Adapty. | Vérifiez votre connexion. Après une écriture, consultez [If the result of a write is unknown](#if-the-result-of-a-write-is-unknown). |
+| 6 | Une commande nécessitant une confirmation a été exécutée sans `--yes` et sans personne pour répondre, ou une écriture de correspondances a été lancée avec `--yes` mais sans `--expected-updated-at`. Rien n'a été envoyé. | Montrez l'effet indiqué dans l'erreur à la personne qui doit approuver la modification. Une fois qu'elle a approuvé, relancez la commande avec `--yes`. Une écriture de correspondances requiert également `--expected-updated-at`, comme décrit dans [Protection against lost changes](#protection-against-lost-changes). |
+| 130 | Vous avez appuyé sur Ctrl+C à l'invite. Rien n'a été envoyé. Un Ctrl+C pendant l'envoi par `profiles transactions create` donne le même code et le résultat est inconnu. | Après un Ctrl+C durant l'envoi, consultez [If the result of a write is unknown](#if-the-result-of-a-write-is-unknown). |
+
+### Messages d'Adapty \{#messages-from-adapty\}
+
+Avec `--json`, l'erreur donne l'`error_code` :
+
+| `error_code` | Cause | Que faire |
+|---|---|---|
+| `virtual_currency_conflict` | La devise a changé après la lecture dont l'`updated_at` a été envoyé lors de l'écriture. Rien n'a changé. | Lire la devise avec `get`, puis décider à nouveau. |
+| `invalid_date_range` | La période de `transactions list` dépasse 366 jours, ou la période d'une liste de transactions se termine avant de commencer. | Utiliser une période plus courte, ou fournir un `--date-from` qui ne soit pas postérieur à `--date-to`. |
+| `cursor_filters_mismatch` | Le curseur appartient à une page avec une autre période, d'autres filtres, ou un autre fuseau horaire. | Lancer la page suivante avec les mêmes options que la première page. |
+| `invalid_cursor` | La valeur de `--cursor` n'est pas un curseur provenant d'Adapty. | Copier le curseur depuis la ligne `More rows:`, ou depuis `meta.pagination.next_cursor`. |
+| `profile_does_not_exist` | L'application n'a aucun utilisateur avec cet ID de profil ou cet ID utilisateur client. Un utilisateur supprimé ne peut pas être retrouvé par l'ID utilisateur client. | Vérifier que l'ID est correct. Pour consulter les transactions ou les soldes d'un utilisateur supprimé, utiliser `--profile`. |
+| `profile_not_found` | `profiles transactions create` n'a trouvé aucun utilisateur de l'application avec l'ID indiqué dans `--profile`, ou l'utilisateur est supprimé. Rien n'a changé. | Vérifier que l'ID est correct et que l'utilisateur appartient à l'application indiquée dans `--app`. Le solde d'un utilisateur supprimé ne peut pas être corrigé. |
+| `insufficient_balance` | Le débit est supérieur aux crédits que l'utilisateur peut dépenser actuellement. L'erreur indique ce montant. Rien n'a changé. | Lire les soldes avec `profiles balances get`, et débiter au maximum les crédits `available`. |
+| `balance_overflow` | Le crédit rend le solde supérieur au solde maximum qu'Adapty peut enregistrer. Rien n'a changé. | Créditer un montant plus faible. |
+| `unknown_currency` | L'application n'a aucune devise avec le code indiqué dans `--currency-code`. Le code est sensible à la casse. Rien n'a changé. | Trouver le code avec `list`, et le fournir avec la même casse. |
+| `idempotency_in_flight` | Adapty n'a pas encore terminé la première correction avec la même clé d'idempotence. Cette commande n'a rien modifié, mais la première correction peut toujours être enregistrée. | Attendre quelques secondes, puis relancer la même commande avec le même `--idempotency-key`. Si cette erreur apparaît 3 fois, consulter les transactions de l'utilisateur avec `profiles transactions list` avant de décider. |
+| `idempotency_key_invalid` | La valeur de `--idempotency-key` n'est pas un UUID v4. Rien n'a changé. | Fournir un UUID v4, ou omettre l'option. |
+| `throttled` | Plus de 2 appels de la même lecture de transaction ou de solde en une seconde pour la même application. | Attendre et relancer la commande. Le CLI attend et tente à nouveau une lecture jusqu'à 3 fois. |
+
+Adapty refuse également une 21ème devise dans une application et un code déjà utilisé par l'application, avec le code de sortie 4. Dans `profiles transactions create`, Adapty refuse un montant en dehors de la plage de 1 à 2147483647, ainsi qu'une opération qui ne correspond pas à la direction, avec le code de sortie 4. L'erreur indique le champ concerné.
+
+### Si le résultat d'une écriture est inconnu \{#if-the-result-of-a-write-is-unknown\}
+
+Si une écriture échoue avec une erreur réseau ou une erreur serveur (code de sortie 4 ou 5), le CLI ne peut pas savoir si Adapty a enregistré la modification. Il en va de même lorsque vous appuyez sur Ctrl+C pendant que `profiles transactions create` envoie la modification (code de sortie 130). Le CLI ne renvoie pas l'écriture.
+
+Pour corriger le solde une seule fois lorsque le résultat de `profiles transactions create` est inconnu, répétez la commande avec la même [clé d'idempotence](#send-a-correction-only-once) :
+
+1. Copiez le flag `--idempotency-key <key>` depuis l'erreur affichée par la commande.
+2. Dans l'heure qui suit la première commande, relancez la même commande avec ce flag. N'utilisez pas une nouvelle clé : une nouvelle clé crée une deuxième correction.
+   - Si la première commande a effectué la correction, la deuxième ne change rien et affiche cette correction.
+   - Si la première commande n'a pas effectué la correction, la deuxième l'effectue.
+3. Si une heure s'est écoulée, ou si le résultat de la deuxième commande est également inconnu, consultez les transactions de l'utilisateur avec `profiles transactions list`. Recherchez une transaction correspondant à l'opération et au montant de votre commande, créée après son exécution.
+   - Si vous trouvez la transaction, Adapty a bien effectué la correction.
+   - Si vous ne la trouvez pas, Adapty n'a effectué aucune correction. Relancez la commande sans `--idempotency-key`, afin que le CLI génère une nouvelle clé.
+
+Après les autres écritures, lisez ce qu'Adapty a sauvegardé avant de relancer la commande. Après un `create`, exécutez `list` et recherchez le code. Après un `update` ou une écriture de mapping, lisez la devise avec `get`. Une deuxième écriture peut échouer même si la première a réussi : avec `virtual_currency_conflict`, avec une 404 pour un mapping déjà supprimé, ou avec un code déjà utilisé après un create.
+
+## Référence des commandes \{#command-reference\}
+
+Chaque commande accepte `--app`, l'UUID de l'application issu de `adapty apps list`. Les commandes qui acceptent `<currency-id>` utilisent le `virtual_currency_id` retourné par `list`.
+
+### `virtual-currencies list`
+
+| Flag | Required | Description |
+|---|---|---|
+| `--page` | Non | Numéro de page. Défaut : 1. |
+| `--page-size` | Non | Devises par page, jusqu'à 100. Défaut : 20. |
+
+### `virtual-currencies get`
+
+Prend l'identifiant de la devise comme argument. Renvoie la devise avec tous ses mappings.
+
+### `virtual-currencies create`
+
+| Indicateur | Requis | Description |
+|---|---|---|
+| `--code` | Oui | Le code de la devise. Vous ne pourrez pas le modifier ultérieurement. |
+| `--name` | Oui | Le nom d'affichage. |
+| `--description` | Non | La description. |
+| `--file` | Non | Le fichier JSON des correspondances. Voir [Créer une devise](#create-a-currency). |
+| `--yes`, `-y` | Non | Créer sans confirmation. Requis avec `--json` ou dans un pipe. |
+
+### `virtual-currencies update`
+
+Prend l'ID de la devise comme argument.
+
+| Indicateur | Requis | Description |
+|---|---|---|
+| `--name` | Non | Le nouveau nom d'affichage. |
+| `--description` | Non | La nouvelle description. |
+| `--clear-description` | Non | Supprimer la description. |
+
+### `virtual-currencies mappings upsert`
+
+Prend l'ID de la devise comme argument.
+
+| Indicateur | Requis | Description |
+|---|---|---|
+| `--file` | Oui | Le fichier JSON contenant 1 à 200 mappings complets. Voir [Ajouter ou modifier des mappings](#add-or-change-mappings). |
+| `--expected-updated-at` | Avec `--yes` | Le `updated_at` de la lecture sur laquelle la modification est basée. |
+| `--yes`, `-y` | Non | Modifier sans demander de confirmation. Requis avec `--json` ou dans un pipe. |
+
+### `virtual-currencies mappings delete`
+
+Prend l'identifiant de la devise comme argument.
+
+| Flag | Requis | Description |
+|---|---|---|
+| `--product` | Oui | L'identifiant de produit Adapty du mapping à supprimer. |
+| `--expected-updated-at` | Avec `--yes` | Le `updated_at` de la lecture sur laquelle la modification est basée. |
+| `--yes`, `-y` | Non | Supprimer sans confirmation. Requis avec `--json` ou dans un pipe. |
+
+### `virtual-currencies transactions list`
+
+| Drapeau | Requis | Description |
+|---|---|---|
+| `--date-from`, `--date-to` | Oui | Le premier et le dernier jour, `YYYY-MM-DD`, 366 jours maximum. |
+| `--timezone` | Non | Le fuseau horaire IANA des jours. Par défaut : le fuseau horaire de l'application. |
+| `--currency-code` | Non | Uniquement les transactions dans cette devise. |
+| `--operation` | Non | Uniquement les transactions avec cette opération. |
+| `--feature` | Non | Uniquement les transactions avec cette fonctionnalité. |
+| `--sandbox`, `--no-sandbox` | Non | `--sandbox` pour les transactions sandbox uniquement, `--no-sandbox` pour la production uniquement. Par défaut : les deux. |
+| `--page-size` | Non | Transactions par page, de 1 à 100. Par défaut : 20. |
+| `--cursor` | Non | Le curseur de la page suivante, issu de la page précédente. |
+
+### `virtual-currencies profiles transactions list`
+
+Prend `--profile` ou `--customer-user-id`, mais pas les deux, ainsi que les options de `transactions list`. La période est optionnelle.
+
+| Flag | Required | Description |
+|---|---|---|
+| `--profile` | L'un des deux | L'ID de profil Adapty de l'utilisateur. |
+| `--customer-user-id` | L'un des deux | Votre propre ID de l'utilisateur. |
+
+### `virtual-currencies profiles balances get`
+
+| Drapeau | Requis | Description |
+|---|---|---|
+| `--profile` | L'un des deux | L'ID de profil Adapty de l'utilisateur. |
+| `--customer-user-id` | L'un des deux | Votre propre ID de l'utilisateur. |
+
+### `virtual-currencies profiles transactions create`
+
+Modifie le solde d'une devise pour un utilisateur. Voir [Corriger le solde d'un utilisateur](#correct-the-balance-of-a-user).
+
+| Drapeau | Requis | Description |
+|---|---|---|
+| `--profile` | L'un des deux | L'ID de profil Adapty de l'utilisateur. |
+| `--customer-user-id` | L'un des deux | Votre propre ID de l'utilisateur. |
+| `--currency-code` | Oui | Le code de la devise, dans la même casse que dans `list`. |
+| `--direction` | Oui | `credit` ou `debit`. |
+| `--amount` | Oui | Un nombre entier de 1 à 2147483647. |
+| `--operation` | Oui | Ce que représente le changement. Il doit correspondre à la direction. |
+| `--feature` | Oui | À quoi servent les crédits. |
+| `--reference-id` | Non | L'ID d'un objet associé, comme un ticket de support. |
+| `--comment` | Non | Un commentaire de 200 caractères maximum. |
+| `--idempotency-key` | Non | Un UUID v4. Par défaut : une nouvelle clé générée par le CLI. Voir [Envoyer une correction une seule fois](#send-a-correction-only-once). |
+| `--yes`, `-y` | Non | Modifier sans confirmation. Requis avec `--json` ou dans un pipe. |
+
+## Travailler depuis un assistant IA \{#work-from-an-ai-assistant\}
+
+Le [serveur MCP Adapty](adapty-mcp) propose les mêmes actions que les outils `virtual_currencies_*`, par exemple `virtual_currencies_mappings_upsert` pour `mappings upsert`. Les outils fonctionnent de la même façon que les commandes, avec ces différences :
+
+- **Protection contre les modifications perdues** : `virtual_currencies_update`, `virtual_currencies_mappings_upsert` et `virtual_currencies_mappings_delete` exigent `expected_updated_at`, le `updated_at` d'une lecture. Après une erreur `virtual_currency_conflict`, l'assistant relit la devise.
+- **Description** : Dans `virtual_currencies_update`, une `description` vide supprime la description.
+- **Pages** : Lorsque `meta.pagination.has_more` est vrai, l'assistant envoie `meta.pagination.next_cursor` dans `cursor`, avec les mêmes filtres et le même fuseau horaire, pour la page suivante.
+- **Approbation** : Les outils ne demandent pas d'approbation et n'ont pas de `--yes`. Avant `virtual_currencies_create`, `virtual_currencies_mappings_upsert`, `virtual_currencies_mappings_delete` et `virtual_currencies_profiles_transactions_create`, l'assistant vous montre la modification et attend votre approbation.
+- **Correction de solde** : Chaque appel de l'outil `virtual_currencies_profiles_transactions_create` modifie le solde d'une seule devise pour un seul utilisateur. L'outil prend `profile_id` ou `customer_user_id`, ainsi que les valeurs des paramètres de commande dans `currency_code`, `direction`, `amount`, `operation`, `feature`, `reference_id` et `comment`. Dans les métadonnées de la transaction, Adapty définit la clé `source` à `mcp`. Les métadonnées contiennent également le `comment`.
+- **Clé d'idempotence** : L'outil `virtual_currencies_profiles_transactions_create` accepte une `idempotency_key` optionnelle. L'assistant génère un UUID v4 et le fournit. Sans clé, l'outil en crée une. Le résultat indique la clé, tout comme une erreur survenant après que l'outil a envoyé la modification. La clé est soumise aux limites de [Envoyer une correction une seule fois](#send-a-correction-only-once). Si le résultat d'un appel est inconnu, l'assistant renvoie la même correction avec la même `idempotency_key`, dans l'heure qui suit, et jamais avec une nouvelle clé. Si l'assistant n'a pas de clé pour la correction, ou qu'une heure s'est écoulée, il n'envoie plus la correction. Il lit les soldes et les transactions de l'utilisateur et vous indique ce qu'Adapty a enregistré. Si Adapty n'a pas enregistré la correction, redemandez-la à l'assistant.
+- **Limitation de débit** : Après une erreur `throttled`, les outils ne retentent pas la lecture. L'erreur indique combien de temps attendre.
+
+## Et ensuite ? \{#whats-next\}
+
+- [Skill agent pour les monnaies virtuelles](virtual-currencies-skill) — laissez votre agent configurer vos monnaies, expliquer le solde d'un utilisateur et le corriger, avec votre approbation avant chaque modification.
+- [Créer une monnaie virtuelle](create-virtual-currency) — la même configuration depuis le tableau de bord.
+- [Solde de monnaie virtuelle](virtual-currency-balance) — les soldes et l'historique des modifications d'un utilisateur dans le tableau de bord.

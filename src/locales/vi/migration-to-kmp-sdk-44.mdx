@@ -1,0 +1,82 @@
+---
+title: "Migrate Adapty Kotlin Multiplatform SDK sang v4.4 (beta)"
+description: "Migration sang Adapty Kotlin Multiplatform SDK v4.4 (beta): thay thế cả hai file dự phòng và xử lý các lỗi flow mới trên iOS và Android."
+metadataTitle: "Migration sang Adapty Kotlin Multiplatform SDK v4.4 (beta) | Tài liệu Adapty"
+---
+
+Adapty Kotlin Multiplatform SDK 4.4 là một bản phát hành beta. Nó thay đổi định dạng file dự phòng, yêu cầu iOS 16 cho các flow, và báo cáo nhiều lỗi flow hơn cho ứng dụng của bạn. Để cập nhật ứng dụng lên 4.4, hãy đặt phiên bản SDK thành `4.4.0-beta.1`, và thay thế cả hai file dự phòng trong cùng một bản build. Các phiên bản SDK cũ hơn sẽ từ chối các file mới. Sau đó, hãy xem xét các thay đổi khác trong hướng dẫn này.
+
+Nếu bạn vẫn đang dùng 4.1, hãy bắt đầu với [Migrate sang v4.3 (beta)](migration-to-kmp-sdk-43) rồi làm theo hướng dẫn này.
+
+:::warning
+Định dạng file dự phòng đã thay đổi trong phiên bản 4.4, và trình biên dịch không thể phát hiện file dự phòng cho SDK 4.1–4.3. Nếu không có [file dự phòng mới](#replace-the-fallback-files), mọi placement sẽ mất đi paywall dự phòng của nó.
+:::
+
+## Tham khảo nhanh \{#quick-reference\}
+
+| v4.3 | v4.4 |
+|---|---|
+| Các file dự phòng được tải xuống cho 4.1–4.3 | Định dạng file dự phòng mới; tải lại cả hai file |
+| Flow hoạt động trên iOS 15 | Flow yêu cầu iOS 16 |
+| Một embedded flow view trên iOS không báo lỗi khi flow không thể tải | Nó báo lỗi tới `flowViewDidReceiveError` |
+| Trên Android, SDK chỉ ghi lại các lỗi script của flow | Chúng được chuyển tới `flowViewDidReceiveError` dưới dạng `AdaptyErrorCode.JS_EXCEPTION` |
+| SDK báo lỗi AdaptyUI là `AdaptyErrorCode.UNKNOWN` | Nó báo lỗi với mã riêng của chúng, chẳng hạn như `AdaptyErrorCode.PLATFORM_NOT_SUPPORTED` |
+
+## Cài đặt \{#installation\}
+
+Cập nhật version và đồng bộ project:
+
+```toml showLineNumbers title="libs.versions.toml"
+[versions]
+adapty-kmp = "4.4.0-beta.1"
+```
+
+4.4 là bản phát hành beta, vì vậy hãy đặt version chính xác: `4.4.0-beta.1`.
+
+Các yêu cầu không thay đổi: Xcode 16.2, iOS deployment target **15.0**, và `compileSdk` 35 trên Android. Flow là ngoại lệ: xem [Flow yêu cầu iOS 16](#flows-require-ios-16). Xem [Cài đặt Adapty SDK](sdk-installation-kotlin-multiplatform) để biết hướng dẫn cài đặt đầy đủ.
+
+Trên Android, SDK hiện thêm Adapty BOM vào compile classpath của ứng dụng. Nếu ứng dụng của bạn khóa các dependency, hãy cập nhật lockfile.
+
+## Thay thế các file dự phòng \{#replace-the-fallback-files\}
+
+Để tải lại các [file dự phòng](kmp-use-fallback-paywalls), trong **[Placements](https://app.adapty.io/placements)**, nhấp vào **Fallbacks** > **Download iOS Fallback**. Ở hàng **Adapty SDK v4.4.0 and higher**, nhấp **Download**. Lặp lại với **Download Android Fallback**.
+
+Các file đã tải về có tên là `ios_4_4_0_fallback.json` và `android_4_4_0_fallback.json`. Dùng chúng thay thế cho các file dự phòng của SDK 4.1–4.3, như hướng dẫn trong [Sử dụng paywall dự phòng](kmp-use-fallback-paywalls):
+
+- **iOS**: Thêm file vào dự án Xcode của bạn.
+- **Android**: Đặt file vào thư mục `assets` của Android fallback file cho phiên bản 4.1–4.3.
+
+Đặt tên cho mỗi file trùng với tên mà ứng dụng của bạn truyền vào `Adapty.setFallback`, hoặc cập nhật tên trong lệnh gọi đó.
+
+Với fallback file dành cho SDK 4.1–4.3, `Adapty.setFallback` sẽ trả về `AdaptyError`. Để xác minh các file mới, hãy chạy ứng dụng trên iOS và Android, đồng thời đảm bảo rằng lệnh gọi này không trả về lỗi.
+
+## Flow yêu cầu iOS 16 \{#flows-require-ios-16\}
+
+Kể từ phiên bản 4.4, flow yêu cầu iOS 16 trở lên. Các tính năng khác của SDK như mua hàng và paywall tùy chỉnh vẫn hoạt động trên iOS 15.
+
+Trên iOS 15, `createFlowView` trả về `AdaptyError` với mã `AdaptyErrorCode.PLATFORM_NOT_SUPPORTED`. Khi ứng dụng nhận được lỗi này, hãy hiển thị nội dung của riêng bạn thay vì flow, chẳng hạn như một [paywall tùy chỉnh](kmp-implement-paywalls-manually).
+
+## Lỗi flow được gửi đến `flowViewDidReceiveError` \{#flow-errors-reach-flowviewdidreceiveerror\}
+
+Từ phiên bản 4.4, SDK báo cáo thêm hai loại lỗi flow đến `flowViewDidReceiveError`:
+
+- **Các embedded flow view trên iOS**: Khi view không thể hiển thị flow, kết quả tùy thuộc vào phiên bản SDK và iOS:
+  - SDK 4.4 trở lên, iOS 15: View báo lỗi với mã `AdaptyErrorCode.PLATFORM_NOT_SUPPORTED`. SDK hoạt động trên iOS 15, nhưng flow yêu cầu iOS 16.
+  - SDK 4.4 trở lên, iOS 16 trở lên: Khi flow không tải được, view báo lỗi mà phương thức `AdaptyUI.createFlowView` trả về cho flow đó.
+  - SDK 4.3 trở xuống: View không báo lỗi và không hiển thị gì thay cho flow.
+- **Lỗi script flow trên Android**: Script flow có thể ném ra một exception trong khi xử lý sự kiện SDK. Exception này sẽ được truyền đến `flowViewDidReceiveError` với mã `AdaptyErrorCode.JS_EXCEPTION`, giống như trên iOS. Trước phiên bản 4.4, SDK chỉ ghi log lỗi này.
+
+Việc xử lý lỗi flow của bạn hiện cũng chạy trong các trường hợp này. Nếu bạn không override `flowViewDidReceiveError`, phần triển khai mặc định sẽ đóng flow khi gặp các lỗi này. Để giữ flow mở khi xảy ra lỗi script, hãy override `flowViewDidReceiveError` và không dismiss view đối với `AdaptyErrorCode.JS_EXCEPTION`.
+
+## Lỗi AdaptyUI có mã riêng \{#adaptyui-errors-have-their-own-codes\}
+
+Trước phiên bản 4.4, SDK không có mã lỗi riêng cho các lỗi AdaptyUI, chẳng hạn như flow không thể mở, và báo cáo chúng là `AdaptyErrorCode.UNKNOWN`. Từ phiên bản 4.4 trở đi, các lỗi này có mã riêng, từ `PLATFORM_NOT_SUPPORTED` (4001) đến `PLATFORM_VIEW` (4300). Nếu code của bạn đang dùng `AdaptyErrorCode.UNKNOWN` để xử lý lỗi flow, hãy thay thế bằng mã mới. Biểu thức `when` trên `AdaptyErrorCode` không có nhánh `else` sẽ không thể biên dịch: hãy thêm các mã mới, hoặc thêm nhánh `else`.
+
+Xem danh sách đầy đủ tại [Xử lý lỗi](kmp-handle-errors).
+
+## Mới trong phiên bản 4.4 \{#new-in-44\}
+
+Các tính năng sau đây là tùy chọn. Code hiện tại của bạn vẫn hoạt động bình thường mà không cần thay đổi:
+
+- **[Custom elements](kmp-flow-custom-elements)**: Hiển thị các native view của bạn bên trong một flow.
+- **[Gửi tin nhắn đến một flow](kmp-present-paywalls#send-messages-to-a-flow)**: `view.sendAppMessage` truyền dữ liệu từ ứng dụng của bạn vào flow script.
