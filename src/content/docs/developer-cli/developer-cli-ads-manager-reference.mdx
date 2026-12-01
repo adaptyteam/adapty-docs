@@ -409,38 +409,41 @@ Each group lists its instances with their campaign, ad group, match type, and bi
 
 ### adapty asa keywords recommend
 
-Get a ready-made keyword pool for one of your apps. These are the same pools that Ads Manager uses when you set up a campaign in the dashboard.
+Get keyword suggestions for one of your apps in one country. These are the rows that the Keyword Suggester shows in the dashboard, one per term, sorted by relevance.
 
 ```bash
-adapty asa keywords recommend --adam-id <adam-id> --type generic --country US
+adapty asa keywords recommend --adam-id <adam-id> --country US --type generic
 ```
 
 | Flag | Required | Description |
 |---|---|---|
 | `--adam-id` | Yes | Apple App Store ID (`adam_id`) of your app, from [`asa apps list`](#adapty-asa-apps-list) |
-| `--type` | Yes | `brand`, `generic`, or `competitor` |
-| `--country` | No | Two-letter ISO country code. Repeat for several. Default: every country in the pool |
+| `--country` | Yes | Two-letter ISO country code. One country per call |
+| `--type` | No | `brand`, `generic`, or `competitor`. Default: every suggestion for the app |
+| `--page` | No | Page number |
+| `--page-size` | No | Rows per page. Default: 100, maximum: 1000 |
 
-The `--type` flag selects the pool:
+The `--type` flag filters the suggestions:
 
 | Type | Keywords |
 |---|---|
-| `brand` | Your app's brand terms, their spelling variants, and organic terms that contain the brand. The output also lists the brand terms themselves |
-| `generic` | Non-brand terms that your app and its top organic competitors rank for, with every known brand term removed. `relevance_tier: top_organic` marks the terms where your app already ranks in the organic top 10 |
-| `competitor` | The brand terms of each competitor selected for the app, one pool per competitor. Empty until you select competitors |
+| `brand` | Your app's brand terms (category `my_brand`) |
+| `generic` | Non-brand terms (category `generic`) |
+| `competitor` | The brand terms of your app's competitors: the ones selected in the dashboard, or picked automatically. The output also lists these competitors with their preparation status |
 
-Each keyword comes with its country, popularity, score, and median organic rank. The keywords have no bids or match types. Choose those yourself, then add the keywords with [`asa keywords add`](#adapty-asa-keywords-add).
+Each keyword comes with its category (`my_brand`, `competitor_brand`, `other_brand`, or `generic`), relevance score from 0 to 100, popularity, organic rank, and the competitors it belongs to. Keywords that are not scored yet have a `null` relevance and come last. Keywords that your campaigns already target in the country are hidden, and `summary.hidden_existing` counts them. The keywords have no bids or match types. Choose those yourself, then add the keywords with [`asa keywords add`](#adapty-asa-keywords-add).
 
-Check the pool `status` before you use its keywords:
+The `summary` and the page footer count every suggestion, not only the current page. The `summary` counts every category, even when you pass `--type`.
+
+The command starts preparing suggestions for the app by itself. Read `preparation.status` before you use the keywords:
 
 | Status | Meaning |
 |---|---|
-| `ready` | The pool is built |
-| `building` | The pool is still being built. Retry in about a minute |
-| `empty` | The pool is built and has no keywords |
-| `failed` | The build failed. Retry later |
+| `ready` | The suggestions are complete |
+| `not_started` or `in_progress` | The suggestions are incomplete or not scored yet. Run the command again in 30 to 60 seconds |
+| `failed` | Part of the preparation failed. A later call retries it, but not sooner than 15 minutes |
 
-The first `brand` or `generic` call for an app builds the pool during the request and can take tens of seconds. The command has a budget of 10 calls per minute per company, and only one `brand` or `generic` build runs at a time per company. A second build during that time returns `429 cli_analytics_busy` with `Retry-After: 5`.
+The command has a budget of 10 calls per minute per company. The preparation it starts runs at most once per 15 minutes per app.
 
 ### adapty asa keywords add
 
@@ -1037,7 +1040,7 @@ The response lists each changed field with its `old_values` and `new_values`, pl
 | `422` | `cli_idempotency_key_reuse` | The same idempotency key was used with a different request body |
 | `422` | `cli_metric_scope_too_wide` | A profile-counting metric was requested without `--campaign` or `--ad-group` |
 | `422` | `cli_response_too_large` | A `metrics` page would exceed 5000 breakdown rows |
-| `429` | `cli_analytics_busy` | The analytics pool is busy, or another keyword pool build for the company is still running. The wait is in the `Retry-After` header |
+| `429` | `cli_analytics_busy` | The analytics pool is busy. The wait is in the `Retry-After` header |
 | `429` | `cli_cooldown_active` | Too many rejected requests put the token into a cool-down |
 | `429` | `cli_upstream_rate_limited` | Apple rate-limited a `change-history` request. The wait from Apple is in the `Retry-After` header |
 | `504` | `cli_read_timeout` | A `change-history` request took longer than 50 seconds. Narrow the period or the filters |
