@@ -44,11 +44,10 @@ renders the finished flow in an app (that's `sdk-flows-display` for `getFlow`/re
   themselves: `onboarding-actions.mdx` and `onboarding-flow-tutorial.mdx` describe the conditional chain
   as IF / ELSE IF / ELSE, and `show-offer-on-close.mdx`'s screenshot alt text names the actual UI chips
   as lowercase **if** / **then** / **else** blocks — consistent with each other. **Corrected
-  2026-11-16 (builder code):** the operator control shows a symbol wherever the operator has one
-  (`=`, `!=`, `>`, `<`) and words only for **Contains**, **Does not contain**, **Is empty** and
-  **Is not empty**. "Equals" and "Does not equal" are internal labels, so an article or alt text
-  that writes **Equals** does not match the screen. This entry used to treat **Equals** as the
-  on-screen label.
+  2026-11-29 (Builder code):** the condition row shows a symbol when the operator has one (`=`,
+  `!=`, `>`, `<`). For **Device region** and **Device language**, the operator menu shows
+  **Equals** (`=`), **Does not equal** (`!=`), **Is any of**, and **Is none of**. The menu for other
+  operands shows the operator symbol when available.
 - **Conditions that evaluate an element state** (the picker's **States** tab, released 2026-11-16;
   builder and transformer code, 2026-11-16). Owner article: `element-states-in-conditions`. Facts
   that article rests on:
@@ -77,8 +76,9 @@ renders the finished flow in an app (that's `sdk-flows-display` for `getFlow`/re
     of their own, a fifth kind of condition that can evaluate element states; the **State** dropdown
     lists them by name. While a state's condition is edited, the tab drops the element that owns the
     state, for any state, not only **Disabled**.
-  - The canvas does not run state conditions: it uses the state activated in the **States**
-    section of each element. Only a device shows real states.
+  - The canvas renders the state selected in the element's **States** section. The Builder
+    evaluates state conditions when it determines which carousel slide can open first
+    (Builder code, 2026-11-29).
   - **A visibility condition is stored as an AND group with a `predicates` list.** Selecting
     **Conditional** writes that group and opens the **Show element if** editor. A bare comparison
     passes `flows config validate`, but the editor's **Add Condition** does nothing on it until the
@@ -171,6 +171,12 @@ renders the finished flow in an app (that's `sdk-flows-display` for `getFlow`/re
     as branch 0, so that case can show for one frame on every screen. Plain conditional text
     reads a script variable; what shows before the script sets it is untraced. Element states are
     untraced. The article states neither.
+- **Conditions on device region and language** (Builder code, 2026-11-29). The **System** tab
+  offers both conditions in each editor that offers the platform condition. This includes
+  visibility, conditional actions, conditional text, and conditions for **Disabled** and custom
+  states. The owner sections are
+  `onboarding-element-visibility#show-an-element-by-device-region-or-language` and
+  `onboarding-actions#route-users-by-device-language-or-region`.
 - **The SDK repos are explicitly not this zone's ground truth.** Articles here reference SDK-side shapes
   loosely (`AdaptyRemoteConfig`, the `remoteConfigs` array on `AdaptyFlow`, `getFlow`) only to hand the
   reader off to the platform SDK docs. Treat those shapes as owned by `sdk-flows-display` /
