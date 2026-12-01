@@ -1,33 +1,48 @@
 ---
-title: "通过 Adapty Mail API 发送邮件和交易数据"
-description: "无需 Adapty SDK，直接从服务器向 Adapty Mail 发送用户画像和交易数据。"
+title: "通过 Adapty Mail API 发送数据"
+description: "直接从您的服务器向 Adapty Mail 发送用户画像、购买记录、订阅变更及自定义事件。"
 metadataTitle: "通过 Adapty Mail API 发送数据 | Adapty 文档"
 ---
 
-Adapty Mail API 让你无需通过 Adapty SDK 中转，直接从服务器向 Adapty Mail 发送用户画像和交易数据。以下场景适合使用它：
+通过 Adapty Mail API，您可以直接从服务器向 Adapty Mail 发送用户画像、购买记录、订阅变更及自定义事件。使用该 API 可以：
 
-- 在 Adapty Mail 中尚未建立用户群时添加订阅者。
-- 复用其他应用中已有的订阅者群体。
-- 以后端作为数据来源，通过服务端对服务端的方式向 Adapty Mail 推送数据。
+- 当您在 Adapty Mail 中尚未拥有用户基础时，添加订阅者。
+- 复用来自其他应用的订阅者基础。
+- 以您的后端作为数据源，通过服务器到服务器的方式向 Adapty Mail 传送数据。
+- 根据应用内的事件（例如完成用户引导）触发或停止邮件序列。
 
 :::note
-**API 还是 SDK？** 大多数应用通过 Adapty SDK 向 Adapty Mail 发送数据，SDK 会自动收集邮箱和购买记录——详见[将 Adapty 连接到 Adapty Mail](mail-collect-emails)。如果你的应用没有集成 Adapty SDK、数据已存储在服务器端，或需要从其他来源导入订阅者，则选择 API。你也可以将 API 与其他接入方式同时使用。Adapty Mail 以邮箱地址作为用户匹配依据。两个来源上报相同的邮箱地址会合并到同一用户画像；两个不同的邮箱地址则会创建独立的用户画像，即使 `customer_user_id` 相同也不例外。
+**使用 API 还是 SDK？** 在大多数应用中，[Adapty SDK](mail-collect-emails) 负责收集数据，Adapty 会将用户画像、邮件地址和订阅事件转发至 Adapty Mail。以下情况请使用 API：
+
+- 您的应用未集成 Adapty SDK。
+- 您的服务器已存储相关数据。
+- 您从其他来源导入订阅者。
+
+您也可以将 API 与其他入口点结合使用，例如在应用已运行 Adapty SDK 的情况下，通过 API 上报[自定义事件](#report-events-from-your-app)。当两个来源发送相同的 `customer_user_id` 或相同的邮箱地址时，Adapty Mail 会将其数据合并到同一个用户画像中。如果均不匹配现有用户画像，Adapty Mail 则会创建一个新的用户画像。
 :::
 
-## 开始之前 \{#before-you-start\}
+## 开始前的准备 \{#before-you-start\}
 
-:::warning
-在发送数据之前，请先完成 Adapty Mail 的配置——包括创建营销活动、市场细分（如有需要）、网页付费墙以及已上线的流程。Adapty Mail 仅向配置完成后创建的用户画像发送邮件；此前已发送的用户画像不会收到任何邮件。请先参阅[Adapty Mail 入门指南](mail-get-started)完成配置，再回到此处继续操作。
+:::important
+在发送数据之前，请先在 Adapty Mail 中创建一个[流程](mail-create-flow)。一个流程包含三个部分：
+
+- 一个[目的](mail-purposes)。每个项目自带八个目的，你也可以自行创建更多。
+- 该目的对应的营销活动，以及活动链接的[目标地址](mail-destinations)，例如一个网页付费墙。
+- 一个[市场细分](mail-segments)。每个项目都内置了 **All Users** 市场细分，你也可以创建更多。
+
+在创建流程之前发送的用户画像，直到下一次[入口事件](mail-purposes#entry-rules-events-and-conditions-that-activate-a-purpose)（例如购买、订阅变更或用户画像更新）才会进入流程。请先完成[Adapty Mail 入门](mail-get-started)，再回到此处。
 :::
 
-你还需要准备好 API 密钥和基础 URL：
+您还需要准备好 API 密钥和基础 URL：
 
 - **Secret API key**：在 Adapty Mail 中，进入 **Settings** > **Project**，复制 **Secret key**。该密钥与项目绑定，API 通过它识别数据所属的项目。
 - **Base URL**：所有请求均发送至 `https://api-mail.adapty.io`。
 - **Authentication**：在 **Authorization** 请求头中以 `Bearer {your_secret_api_key}` 的形式传入密钥。
 
+<ZoomImage id="mail-api-key.webp" width="600px" alt="The Secret key field on the Project tab of Settings" />
+
 :::important
-在收集用户邮箱并发送至 Adapty Mail 之前，请务必获得用户的明确同意。您有责任遵守 GDPR、CAN-SPAM 以及所在市场的相关法规。
+在收集电子邮件并将其发送至 Adapty Mail 之前，请务必获取用户的明确同意。您有责任遵守 GDPR、CAN-SPAM 以及您所在市场的类似法规。
 :::
 
 ## 发送用户画像 \{#send-user-profiles\}
@@ -43,7 +58,7 @@ Adapty Mail API 让你无需通过 Adapty SDK 中转，直接从服务器向 Ada
 请始终传入稳定的 `external_profile_id`，不要使用匿名 ID 或每次安装时生成的值。Adapty Mail 依靠它将邮件、点击和购买行为关联到同一个用户画像。
 :::
 
-如果同一用户还通过另一个[入口点](mail-entry-points)接入 Adapty Mail，请发送 `customer_user_id`——与该来源发送的用户 ID 相同。对于 Adapty SDK，这是你传给 `Adapty.identify()` 的值；FunnelFox 则发送它自己持有的那个。它不决定用户最终落到哪个用户画像上，邮箱地址才是决定因素。它的作用是提供第二种查找用户画像的方式：携带它的交易事件无需邮箱即可完成解析，删除操作也可以用它来代替邮箱地址进行指定。
+如果某个用户同时通过 API 和其他[入口点](mail-entry-points)访问 Adapty Mail，请发送 `customer_user_id`——与其他来源发送的用户 ID 保持一致。若使用 Adapty SDK，请发送您传入 `Adapty.identify()` 的 ID；若使用 FunnelFox，请发送您漏斗的自定义用户 ID。Adapty Mail 的查找顺序为：先按 `external_profile_id`，再按 `customer_user_id`，最后按电子邮件地址。使用 `customer_user_id` 时，即使没有电子邮件地址，您也可以上报购买记录或订阅变更，还可以通过 `customer_user_id` 而非电子邮件地址来删除用户画像。
 
 如果用户拒绝了营销邮件，请发送 `"email_consent": false`。Adapty Mail 将不会向其发送任何营销邮件，也不会发送[双重确认](mail-double-opt-in)请求；其他事务性邮件仍会正常送达。如果您没有明确答案，可省略该字段：未包含此字段的用户画像将默认接收营销邮件。
 
@@ -58,7 +73,7 @@ curl --request POST \
     "email": "jane@example.com",
     "country": "US",
     "custom_attributes": {
-      "plan": "trial"
+      "signup_source": "referral"
     }
   }'
 ```
@@ -78,17 +93,19 @@ curl --request POST \
 | `app_version` | 是 | 是 | 按版本顺序比较，因此 `1.10.0` 高于 `1.9.0`。 |
 | `timezone` | 是 | 否 | 设置用户接收邮件的时间。若未设置，Adapty Mail 将其视为 UTC，因此 08:00–21:00 的发送时间窗口将按 UTC 而非用户本地时区计算。 |
 
-查看 [保存用户画像](api-mail/operations/saveProfile) 参考文档，了解所有可用字段。
+请参阅 [保存用户画像](api-mail/operations/saveProfile) 参考文档，了解所有可用字段。
 
-## 发送交易事件 \{#send-transaction-events\}
+当你保存对现有用户画像的更改时，该更新将计为 **Profile updated** 事件。默认情况下，此事件可以为没有购买记录的用户启动 **Never purchased** 序列。这样一来，在 **Never purchased** 流程创建之前就已加入的用户，也能接收到该序列。如果不希望用户画像更新触发这些序列，请从 [**Never purchased** 目的](mail-purposes#default-rules-of-the-standard-purposes) 的入口规则中移除 **Profile updated**。
+
+## 上报购买与订阅变更 \{#report-purchases-and-subscription-changes\}
 
 :::note
-拥有邮箱的用户画像即可进入 **never purchased** 流程。其他所有流程还需要交易事件。
+每个项目默认附带的八个[用途](mail-purposes)中，**Never purchased** 仅需用户画像包含邮箱即可。其他标准营销用途则需要你上报购买记录和订阅变更。
 :::
 
-除 **never purchased** 之外的所有流程都依赖购买历史。在处理购买、续订和取消订阅时，同步发送用户画像的交易事件，这样 Adapty Mail 才能将其归入正确的流程。交易事件同时也支持收入归因。只有在你仅运行 **never purchased** 营销活动时，才可以跳过这一步。
+在处理购买、续订、取消及其他订阅变更时，请及时上报这些事件。Adapty Mail 会根据这些信息将每个用户画像分配到正确的流程中，并进行收入归因。
 
-要记录一笔交易，请向 `/api/v1/profile/transaction-event/save/` 发送 POST 请求。使用与用户画像相同的 `external_profile_id`，这样 Adapty Mail 才能将该交易关联到正确的用户。
+要记录一次交易事件（单次购买或订阅变更），请向 `/api/v1/profile/transaction-event/save/` 发送 POST 请求。使用与用户画像相同的 `external_profile_id`，以便 Adapty Mail 将该事件关联到正确的用户。
 
 ```bash
 curl --request POST \
@@ -112,7 +129,93 @@ curl --request POST \
 
 请参阅 [保存交易事件](api-mail/operations/saveTransactionEvent) 参考文档，了解所有可用字段。
 
-您可以在用户画像创建之前发送交易记录。Adapty Mail 会暂时保存该事件，待下次包含相同 `external_profile_id` 的保存操作执行时，再将其关联到对应的用户画像。
+在用户画像创建之前，您可以先发送交易事件。之后，当您使用相同的 `external_profile_id` 保存用户画像时，Adapty Mail 会自动将该事件与该用户画像关联。
+
+### 事件类型及其默认触发的目标 \{#event-types-and-the-purposes-they-start-by-default\}
+
+发送与所发生情况匹配的 `event_type`。Adapty Mail 根据事件历史记录推断用户画像的状态。市场细分和目标条件会根据该状态对用户画像进行过滤。默认情况下，每个事件还可以触发下表所列的[目标](mail-purposes)，除非你修改了相应的进入规则。
+
+| `event_type` | 发送时机 | 默认触发场景 |
+| --- | --- | --- |
+| `subscription_started` | 用户开启新订阅时。 | App 激活页和取消页 |
+| `subscription_renewed` | 订阅自动续费时。 | 无 |
+| `subscription_renewal_reactivated` | 用户重新开启自动续费时。 | 无 |
+| `non_subscription_purchase` | 用户进行一次性购买时。 | App 激活页和取消页 |
+| `subscription_renewal_cancelled` | 用户关闭自动续费时（订阅在到期前仍有效）。 | 续费取消 |
+| `billing_issue_detected` | 续费付款失败时。 | 账单问题 |
+| `entered_grace_period` | 付款失败但用户仍处于宽限期内时。 | 账单问题 |
+| `subscription_expired` | 订阅失效且访问权限终止时。 | 已到期 |
+| `subscription_refunded` | 订阅购买被退款时。 | 已退款 |
+| `non_subscription_purchase_refunded` | 一次性购买被退款时。 | 无 |
+
+默认情况下，`non_subscription_purchase` 也会终止 **Never purchased**、**Renewal cancelled**、**Expired**、**Billing issue** 或 **Refunded** 序列。如需更改此行为，请编辑这五个目的的[退出规则](mail-purposes#exit-rules)。
+
+### 为收据添加付款详情 \{#add-payment-details-for-receipts\}
+
+要发送[购买收据](mail-email-data#email-a-receipt-after-each-purchase)或其他显示付款详情的电子邮件，请在交易事件中添加 `payment_context` 对象。Adapty Mail 不会从 `price_usd` 或 `store_product_id` 中读取这些详情。Adapty SDK 上报的购买记录不包含付款详情。显示金额或产品的电子邮件仅在购买包含 `payment_context` 时才会[发出](mail-email-data#emails-held-back-for-missing-data)。
+
+`payment_context` 对象包含以下字段：
+
+| 字段 | 是否必填 | 说明 |
+| --- | --- | --- |
+| `amount` | 是 | 收取的金额（含税），例如 `9.99`。若为免费试用开始，请发送 `0`。 |
+| `currency` | 是 | `amount` 的货币，使用三字母 [ISO 4217](https://en.wikipedia.org/wiki/ISO_4217) 代码，例如 `USD`。 |
+| `tax_amount` | 否 | `amount` 中包含的税额。 |
+| `method.type` | 是 | 支付方式：`card`、`apple_pay`、`google_pay`、`paypal`、`pix` 或 `other`。 |
+| `method.brand` | `card` 时必填 | 卡品牌：`visa`、`mastercard`、`amex`、`discover`、`jcb`、`unionpay` 或 `other`。 |
+| `method.last4` | `card` 时必填 | 卡号后四位。 |
+| `product_name` | 是 | 用于邮件的产品名称，例如 `Premium, 1 month`。 |
+
+对于 `apple_pay` 和 `google_pay`，`method.brand` 和 `method.last4` 是可选字段。如果需要在邮件中显示钱包中的绑卡信息，请一并发送这两个字段。
+
+首次发送某笔交易请求时，请附带 `payment_context`。若后续再次发送同一笔交易，Adapty Mail 会补充缺失的 `payment_context`，但不会替换或清除已存储的 `payment_context`。
+
+## 从您的应用上报事件 \{#report-events-from-your-app\}
+
+您可以将应用中发生的任何行为作为[自定义事件](mail-purposes#event-triggers-from-your-app)上报，例如完成用户引导。自定义事件的用途包括：
+
+- 作为某个目的的入口事件，启动电子邮件序列。
+- 作为目的[退出规则](mail-purposes#exit-rules)中的事件，提前终止电子邮件序列。
+- 通过[自定义事件占位符](mail-email-data#custom-event-placeholders)，在邮件中展示事件数据。
+- 在[市场细分](mail-segments#available-filter-fields)和目的条件中，按用户触发的事件进行筛选。
+
+将购买和订阅变更作为[交易事件](#report-purchases-and-subscription-changes)发送，而非自定义事件。将用户相关信息存储在[用户画像](#send-user-profiles)的 `custom_attributes` 中。
+
+自定义事件名称最多 64 个字符，只能包含小写字母、数字和下划线，且必须以字母开头。不能使用 Adapty Mail 系统事件的名称，例如 `subscription_started`。在服务端发送自定义事件之前，请先在某个目的的 **Entry rule** 或 **Exit rule** 字段的 **Custom** 下填写事件名称。目的规则仅对添加名称之后 Adapty Mail 收到的事件生效。
+
+如需记录自定义事件，请向 `/api/v1/profile/custom-event/save/` 发送 POST 请求。
+
+```bash
+curl --request POST \
+  --url 'https://api-mail.adapty.io/api/v1/profile/custom-event/save/' \
+  --header 'Authorization: Bearer {your_secret_api_key}' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "event_type": "onboarding_completed",
+    "event_id": "evt_def456",
+    "event_datetime": "2026-06-12T18:45:00Z",
+    "external_profile_id": "user_12345",
+    "payload": {
+      "goal": "Sleep better",
+      "steps_completed": "6"
+    }
+  }'
+```
+
+以下四个字段为必填项：
+
+- `event_type`: 事件名称，与在目的中输入的内容完全一致。
+- `event_id`: 每次发生事件的唯一 ID，最多 128 个字符。Adapty Mail 会忽略已存在的 ID，因此重试是安全的。
+- `event_datetime`: 事件发生的时间，使用 UTC 时区。
+- `external_profile_id`: 您在用户画像中发送的 `external_profile_id`。
+
+若要在邮件中展示事件数据，请在 `payload` 对象中发送最多 50 个字符串字段，每个值最多 1,000 个字符。字段名称请参照 **Payload fields** 中各用途列出的说明，命名规则与事件名称相同。每个字段在邮件中通过其[自定义事件占位符](mail-email-data#custom-event-placeholders)引用，例如 `{{ custom_event.goal }}`。
+
+[保存自定义事件](api-mail/operations/saveCustomEvent) 参考文档中描述了所有字段及响应代码。
+
+你可以在用户画像创建之前发送自定义事件。当你之后以相同的 `external_profile_id` 保存用户画像时，Adapty Mail 会将该事件关联到对应的用户画像。届时，该用户即可满足某个目的的触发条件。
+
+用户画像的[旅程](mail-profiles#the-activity-journey)不会列出自定义事件。若要验证某个自定义事件是否能触发序列，请用测试用户画像发送该事件，然后在测试用户画像的旅程中查找第一封邮件。
 
 ## 删除用户画像 \{#delete-a-profile\}
 
@@ -128,23 +231,6 @@ curl --request POST \
   }'
 ```
 
-通过 `external_profile_id`、`customer_user_id` 或 `email` 识别用户画像——至少发送其中一个。Adapty Mail 会清除已存储的数据，但不会屏蔽该地址：如果数据源再次发送，系统会创建一个没有历史记录的新用户画像。如需永久将某人排除在外，请从源头停止发送其数据。
+通过 `external_profile_id`、`customer_user_id` 或 `email` 识别用户画像——至少提供其中一个。Adapty Mail 会清除该用户画像的个人数据，但保留其 ID。若再次发送相同的 `external_profile_id` 或 `customer_user_id`，Adapty Mail 不会重新创建用户画像。该地址不会被屏蔽：如果数据源以新的 ID 发送同一地址，Adapty Mail 会创建一个没有历史记录的新用户画像。若要永久将某人排除在外，需在数据源端停止发送其数据。
 
-删除请求超时后，你无法确认请求是否已成功送达，因此可能会重新发送。当你通过 `external_profile_id` 或 `customer_user_id` 识别用户画像时，第二次调用是安全的——它会成功执行但不会产生任何变化。而仅携带 `email` 的第二次调用会返回 `404`，因为第一次删除操作已清除了原本可匹配的邮箱地址。[删除用户画像](api-mail/operations/deleteProfile) 参考文档列出了所有响应状态码。
-
-### 将事件映射到流程 \{#map-your-events-to-flows\}
-
-发送与实际发生情况对应的 `event_type`。Adapty Mail 会根据用户画像的事件历史推断其当前状态，并将其路由到匹配的流程。
-
-| `event_type` | 发送时机 | 流程 |
-| --- | --- | --- |
-| `subscription_started` | 用户开始新订阅。 | 活跃 — 无再触达流程 |
-| `subscription_renewed` | 订阅自动续期。 | 活跃 — 无再触达流程 |
-| `subscription_renewal_reactivated` | 用户重新开启自动续订。 | 活跃 — 无再触达流程 |
-| `non_subscription_purchase` | 用户完成一次性购买。 | 活跃 — 无再触达流程 |
-| `subscription_renewal_cancelled` | 用户关闭自动续订（订阅在到期前仍有效）。 | 续订已取消 |
-| `billing_issue_detected` | 续订付款失败。 | 账单问题 |
-| `entered_grace_period` | 付款失败，但用户仍处于宽限期内。 | 账单问题 |
-| `subscription_expired` | 订阅到期，访问权限终止。 | 已过期 |
-| `subscription_refunded` | 订阅购买已退款。 | 已退款 |
-| `non_subscription_purchase_refunded` | 一次性购买已退款。 | 已退款 |
+删除请求超时后，你无法确认请求是否已送达，因此会再次发送。如果通过 `external_profile_id` 或 `customer_user_id` 标识用户画像，第二次调用是安全的——它会成功执行但不会产生任何变更。而仅携带 `email` 的第二次调用会返回 `404`，因为第一次删除已清除了可供匹配的邮箱地址。详细的响应码说明请参阅 [删除用户画像](api-mail/operations/deleteProfile)。

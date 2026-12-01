@@ -3,17 +3,16 @@ info:
   title: Adapty Mail API
   version: 1.0.0
   description: |
-    Adapty Mail API を使用すると、Adapty SDK を経由せずに、サーバーから直接ユーザープロファイルとトランザクションイベントを Adapty Mail に送信できます。
+    Adapty Mail API を使用すると、ユーザーのプロファイル、購入、サブスクリプションの変更、カスタムイベントを[サーバーから直接 Adapty Mail に送信](/docs/mail-send-data-via-api)できます。
 
-    以下の用途に使用します：
+    API の用途:
 
-    - まだ Adapty Mail にベースがない場合にサブスクライバーを追加する。
+    - Adapty Mail にベースがまだない場合に、サブスクライバーを追加する。
     - 他のアプリのサブスクライバーベースを再利用する。
-    - バックエンドを信頼できる情報源として、Adapty Mail にサーバー間でデータを送信する。
+    - バックエンドを信頼できる情報源として、Adapty Mail をサーバー間で連携させる。
+    - アプリのイベント（オンボーディング完了など）をトリガーにメールシーケンスを開始・停止する。
 
-    メールアドレスを持つプロファイルは **never purchased** フローに十分です。その他のすべてのフロー（renewal cancelled、billing issue、expired、refunded）は購入履歴によって駆動されるため、それらのプロファイルも適切なフローに配置されるためにトランザクションイベントが必要です。
-
-    手順を追ったガイドについては、[Adapty Mail API 経由でメールとトランザクションを送信する](/docs/mail-send-data-via-api) を参照してください。
+    各フローの[目的](/docs/mail-purposes)によって、どのイベントがそのフローを開始するかが決まります。すべてのプロジェクトが最初から持っている 8 つの目的のうち、**未購入 (Never purchased)** はデフォルトでメールアドレスを持つプロファイルのみを必要とします。その他の標準マーケティング目的では、購入およびサブスクリプションの変更を報告する必要があります。
 servers:
   - url: https://api-mail.adapty.io
     description: プロダクションサーバー
@@ -22,11 +21,9 @@ paths:
     post:
       summary: プロファイルを保存する
       description: |
-        Adapty Mail にプロファイルを作成または更新します。プロファイルにはユーザーのメールアドレスと属性が含まれ、
-        Adapty Mail はそれを使用して受信者を識別し、[セグメント](/docs/mail-segments)を構築します。
+        Adapty Mail にプロファイルを作成または更新します。プロファイルにはユーザーのメールアドレスと属性が含まれており、Adapty Mail はこれを使用して受信者を識別し、[セグメント](/docs/mail-segments)を構築します。
 
-        各ユーザーを一意の `external_profile_id` で識別してください。同じ `external_profile_id` を再度送信すると、
-        重複を作成するのではなく、既存のプロファイルが更新されます。
+        各ユーザーは安定した `external_profile_id` で識別してください。同じ `external_profile_id` を再度送信すると、重複を作成するのではなく、既存のプロファイルが更新されます。
       operationId: saveProfile
       security:
         - apikeyAuth: []
@@ -38,14 +35,14 @@ paths:
               $ref: '#/components/schemas/ProfileDTO'
             examples:
               basic:
-                summary: メールアドレスを持ち、「未購入」フローに対応したプロファイル
+                summary: メールアドレスを持ち、「未購入」の目的に対応したプロファイル
                 value:
                   external_profile_id: user_12345
                   external_created_at: '2026-06-01T10:30:00Z'
                   email: jane@example.com
                   country: US
                   custom_attributes:
-                    plan: trial
+                    signup_source: referral
       responses:
         '200':
           description: プロファイルが正常に保存されました。レスポンスボディは空のオブジェクトです。
@@ -57,7 +54,7 @@ paths:
                 default:
                   value: {}
         '400':
-          description: バリデーションに失敗しました — 必須フィールドが欠落しているか無効です。`field_name` に問題のあるフィールドが示されます。
+          description: バリデーションに失敗しました。必須フィールドが欠落しているか無効です。`field_name` に問題のフィールドが示されます。
           content:
             application/json:
               schema:
@@ -90,11 +87,11 @@ paths:
       description: |
         プロファイルの個人データを消去し、スケジュールされたメールをキャンセルします。削除権（忘れられる権利）のリクエストを履行するために使用します。
 
-        `external_profile_id`、`customer_user_id`、または `email` でプロファイルを特定します — 少なくとも1つを送信してください。Adapty Mail はメールアドレスでユーザーを照合するため、送信した `email` のみが識別子として使用されます。`email` を省略した場合は、`external_profile_id` または `customer_user_id` でプロファイルが検索されます。
+        `external_profile_id`、`customer_user_id`、または `email` でプロファイルを特定します — 少なくとも1つを送信してください。Adapty Mail は最初に `external_profile_id` でプロファイルを検索し、次に `customer_user_id`、最後にメールアドレスで検索します。
 
-        削除によって保存済みデータはクリアされますが、そのアドレスがブロックされるわけではありません。その後の [プロファイルを保存する](#operation/saveProfile) リクエストによって新しいプロファイルが作成されますが、削除されたプロファイルの履歴は引き継がれません。誰かを永続的に除外したい場合は、そのデータの送信を停止してください。
+        Adapty Mail はプロファイルの個人データを消去しますが、IDは保持します。同じ `external_profile_id` または `customer_user_id` を持つ後続の [プロファイルを保存する](#operation/saveProfile) リクエストからはプロファイルを作成しません。アドレスはブロックされません。リクエストが新しいIDと共にそのアドレスを送信した場合、Adapty Mail は履歴のない新しいプロファイルを作成します。誰かを永続的に除外するには、そのデータの送信を停止してください。
 
-        `external_profile_id` または `customer_user_id` による削除を繰り返しても、何も変更せずに成功します。`email` のみで行った削除を繰り返した場合は `404` が返されます。消去によって保存済みアドレスがクリアされるため、メールアドレスで照合できるものが残っていないためです。
+        `external_profile_id` または `customer_user_id` による削除を繰り返すと、何も変更せずに再び成功します。`email` のみを含む削除を繰り返すと `404` が返されます。最初の削除でアドレスが消去されているため、メールアドレスで照合するものが残っていません。
       operationId: deleteProfile
       security:
         - apikeyAuth: []
@@ -106,7 +103,7 @@ paths:
               $ref: '#/components/schemas/ProfileDeleteDTO'
             examples:
               byExternalProfileId:
-                summary: プロファイル保存時に送信した識別子で削除する
+                summary: プロファイルを保存したときに送信した識別子で削除する
                 value:
                   external_profile_id: user_12345
               byEmail:
@@ -115,9 +112,9 @@ paths:
                   email: jane@example.com
       responses:
         '204':
-          description: プロファイルが削除されました。レスポンスにボディはありません。
+          description: プロファイルが削除されました。レスポンスにはボディがありません。
         '400':
-          description: 識別子が指定されていません。
+          description: 識別子が提供されませんでした。
           content:
             application/json:
               schema:
@@ -131,7 +128,7 @@ paths:
                         status_code: 400
                         field_name: null
         '403':
-          description: シークレット API キーが存在しないか無効です。
+          description: シークレットAPIキーが存在しないか無効です。
           content:
             application/json:
               schema:
@@ -145,7 +142,7 @@ paths:
                         status_code: 403
                         field_name: null
         '404':
-          description: 送信した識別子に一致するプロファイルが見つかりません。
+          description: 送信した識別子に一致するプロファイルがありません。
           content:
             application/json:
               schema:
@@ -162,10 +159,12 @@ paths:
     post:
       summary: トランザクションイベントを保存する
       description: |
-        プロファイルのストアトランザクションイベントを記録します。Adapty Mail はトランザクションイベントを使用して、
-        プロファイルを購入ベースのフローに配置します。`event_type` は、解約済み、請求の問題、有効期限切れ、返金などのフローに対応します。また、収益のアトリビューションにも使用されます。
+        プロファイルのストアトランザクションイベント（1件の購入またはサブスクリプション変更）を記録します。Adapty Mail は
+        トランザクションイベントを収益のアトリビューションと、購入ベースのフローへのプロファイル配置に使用します。
+        デフォルトでは、`event_type` によってイベントが開始する[目的](/docs/mail-purposes#default-rules-of-the-standard-purposes)が決まります。たとえば **Renewal cancelled**、**Billing issue**、**Expired**、**Refunded** などです。
+        どのイベントが目的を開始するかを変更するには、**Purposes** ページでエントリールールを編集してください。
 
-        購入、更新、解約を処理する際にこれらのイベントを送信してください。**未購入**フローのみ、イベントなしで機能します。
+        購入、更新、キャンセルを処理する際にこれらのイベントを送信してください。
       operationId: saveTransactionEvent
       security:
         - apikeyAuth: []
@@ -202,7 +201,7 @@ paths:
                 default:
                   value: {}
         '400':
-          description: バリデーションに失敗しました。必須フィールドが欠落しているか無効です。`field_name` に該当フィールドが示されます。
+          description: バリデーションに失敗しました — 必須フィールドが欠けているか無効です。`field_name` に該当するフィールドが示されます。
           content:
             application/json:
               schema:
@@ -216,7 +215,66 @@ paths:
                         status_code: 400
                         field_name: event_type
         '403':
-          description: シークレット API キーが欠落しているか無効です。
+          description: シークレット API キーが存在しないか無効です。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
+              examples:
+                default:
+                  value:
+                    errors:
+                      - message: Secret key doesn't exist
+                        error_code: secret_key_does_not_exist_error
+                        status_code: 403
+                        field_name: null
+  /api/v1/profile/custom-event/save/:
+    post:
+      summary: カスタムイベントを保存する
+      description: |
+        プロファイルのカスタムイベント（オンボーディングの完了など、アプリ内で発生した出来事）を記録します。このイベントでメールシーケンスを開始するには、[purpose](/docs/mail-purposes#event-triggers-from-your-app) のエントリールールにイベント名を追加してください。イベントでシーケンスを早期終了するには、purpose のエグジットルールにイベント名を追加してください。
+
+        イベントを送信する前に名前を追加してください。Purpose ルールは、名前を追加した後に Adapty Mail が受信したイベントにのみ適用されます。
+      operationId: saveCustomEvent
+      security:
+        - apikeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CustomEventDTO'
+            examples:
+              basic:
+                summary: A user completed onboarding
+                value:
+                  event_type: onboarding_completed
+                  event_id: evt_def456
+                  event_datetime: '2026-06-12T18:45:00Z'
+                  external_profile_id: user_12345
+                  payload:
+                    goal: Sleep better
+                    steps_completed: '6'
+      responses:
+        '200':
+          description: |
+            カスタムイベントを受信しました。Adapty Mail はレスポンスの送信後に purpose ルールをイベントへ適用するため、レスポンスにはシーケンスが開始されたかどうかは示されません。レスポンスボディは空です。
+        '400':
+          description: バリデーションに失敗しました — 必須フィールドが欠落しているか無効です。`field_name` に該当するフィールドが示されます。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
+              examples:
+                default:
+                  value:
+                    errors:
+                      - message: Field required
+                        error_code: base_error
+                        status_code: 400
+                        field_name: event_type
+        '403':
+          description: シークレット API キーがないか無効です。
           content:
             application/json:
               schema:
@@ -236,9 +294,9 @@ components:
       in: header
       name: Authorization
       description: |
-        すべてのリクエストをAdapty Mailのシークレットシークレットキーで認証します。**Authorization**ヘッダーに`Bearer {your_secret_api_key}`の形式（例：`Bearer secret_live_...`）で送信してください。
+        すべてのリクエストをAdapty MailのシークレットとなるシークレットAPIキーで認証します。**Authorization**ヘッダーに`Bearer {your_secret_api_key}`の形式で値を指定してください（例：`Bearer secret_live_...`）。
 
-        このキーはAdapty Mailの**設定**で確認できます。キーはプロジェクト固有であり、データが属するプロジェクトを識別するため、プロファイルおよびトランザクションのエンドポイントにプロジェクトIDは不要です。
+        このキーはAdapty Mailの**設定**で確認できます。キーはプロジェクト固有であり、データが属するプロジェクトを識別するため、エンドポイントにプロジェクトIDは不要です。
   schemas:
     ProfileDTO:
       type: object
@@ -250,12 +308,12 @@ components:
         external_profile_id:
           type: string
           description: |
-            アプリまたはバックエンドが所有する、ユーザーの安定した識別子です。Adapty Mail がメールアドレス、クリック、購入を1つのプロファイルに紐付けられるよう、リクエスト間で同じ値を再利用してください。匿名識別子やインストールごとの識別子は使用しないでください。
+            アプリまたはバックエンドが所有するユーザーの安定した識別子です。Adapty Mail がメールアドレス、クリック、購入を1つのプロファイルに紐付けられるよう、リクエスト間で同じ値を再利用してください。匿名識別子やインストールごとの識別子は使用しないでください。
         external_created_at:
           type: string
           format: date-time
           description: |
-            ISO 8601 形式のユーザー作成日時（例: `"2026-06-01T10:30:00Z"`）。
+            ISO 8601 形式のユーザー作成日時（例：`"2026-06-01T10:30:00Z"`）。
             この日付はセグメントで使用できます。
         email:
           type: string
@@ -263,41 +321,41 @@ components:
           description: |
             ユーザーのメールアドレスです。Adapty Mail はこのアドレスにキャンペーンを配信します。
 
-            このアドレスは一度のみ書き込み可能です。プロファイル作成時に設定され、以降の保存では上書きされません。
+            このアドレスは一度だけ書き込み可能です。プロファイルの作成時に設定され、その後の保存では上書きされません。
         customer_user_id:
           type: string
           description: |
-            独自システムにおけるユーザーの識別子（Adapty も認識しているものがある場合）。Adapty Mail はこれを使って Adapty SDK 経由でアクセスする同一人物を識別し、同じ人物に重複してメールを送信するプロファイルを生成する代わりに、2つのソースが1つのプロファイルを共有できるようにします。
+            Adapty も認識している場合、あなた自身のシステムにおけるユーザーの識別子です。Adapty Mail はこれを使って Adapty SDK 経由でアクセスする人物を認識し、同一人物に重複メールを送信する2つのプロファイルを生成する代わりに、2つのソースが1つのプロファイルを共有できるようにします。
         first_name:
           type: string
-          description: ユーザーの名前（名）。
+          description: ユーザーの名前（ファーストネーム）。
         last_name:
           type: string
-          description: ユーザーの名前（姓）。
+          description: ユーザーの苗字（ラストネーム）。
         gender:
           type: string
           description: ユーザーの性別。
         birthday:
           type: string
           format: date
-          description: 'ISO 8601 形式のユーザーの生年月日（例: `"1990-05-21"`）。'
+          description: ISO 8601 形式のユーザーの生年月日（例：`"1990-05-21"`）。
         country:
           type: string
-          description: 'ISO 3166-1 alpha-2 の2文字コードで表したユーザーの国（例: `US`）。'
+          description: ISO 3166-1 alpha-2 の2文字コードで表すユーザーの国（例：`US`）。
         store_country:
           type: string
-          description: 'ISO 3166-1 alpha-2 の2文字コードで表したユーザーのストアリージョン（例: `US`）。'
+          description: ISO 3166-1 alpha-2 の2文字コードで表すユーザーのストアリージョン（例：`US`）。
         email_consent:
           type: boolean
           description: |
-            マーケティングメール受信に対するユーザーの回答: 同意した場合は `true`、拒否した場合は `false`。
-            Adapty Mail は回答が `false` のプロファイルにはマーケティングメールを送信せず、[ダブルオプトイン](/docs/mail-double-opt-in)の確認リクエストも送信しません。その他のトランザクションメールは引き続き届きます。
+            マーケティングメール受信に対するユーザーの回答です。同意した場合は `true`、拒否した場合は `false` となります。
+            Adapty Mail は `false` の回答が設定されたプロファイルにはマーケティングメールを送信せず、[ダブルオプトイン](/docs/mail-double-opt-in)の確認リクエストも送信しません。その他のトランザクションメールは引き続き届きます。
 
-            保存済みの回答を維持するにはこのフィールドを省略してください。回答のないプロファイルにはマーケティングメールが送信されます。
+            保存済みの回答を維持するにはこのフィールドを省略してください。回答が設定されていないプロファイルにはマーケティングメールが届きます。
         custom_attributes:
           type: object
           description: |
-            プロファイルに付加する任意のキーと値のペア（文字列または数値）。[セグメント](/docs/mail-segments)の構築に使用します（例: `plan`、`signup_source`、`trial_days`）。
+            プロファイルに付与する任意のキーと値のペア（文字列または数値）です。これらを使って[セグメント](/docs/mail-segments)を構築できます（例：`signup_source` や `onboarding_id`）。
         device_info:
           $ref: '#/components/schemas/DeviceInfoDTO'
     ProfileDeleteDTO:
@@ -363,33 +421,33 @@ components:
           $ref: '#/components/schemas/TransactionEventType'
         event_id:
           type: string
-          description: このイベントの一意の識別子。あなたのシステムが所有します。イベントのべき等性を保つために使用してください。
+          description: このイベントの一意な識別子。あなたのシステムが所有します。イベントのべき等性を保つために使用してください。
         event_datetime:
           type: string
           format: date-time
-          description: イベントが記録された日時（ISO 8601 形式）。
+          description: イベントが記録された日時。ISO 8601 形式で指定します。
         external_profile_id:
           type: string
           description: |
-            プロファイルを保存する際に送信するのと同じ安定した `external_profile_id`。トランザクションを
-            正しいプロファイルに紐付けます。
+            プロファイルを保存する際に送信する、同じ安定した `external_profile_id`。トランザクション
+            イベントを正しいプロファイルに紐付けます。
 
-            プロファイルが存在する前にトランザクションを送信することもできます。Adapty Mail はイベントを
-            未紐付けの状態で保存し、同じ識別子を持つ次の保存時にプロファイルへ紐付けます。
+            プロファイルが存在する前にトランザクションイベントを送信できます。後で同じ識別子を持つ
+            プロファイルを保存すると、Adapty Mail がそのプロファイルにイベントを紐付けます。
         customer_user_id:
           type: string
           description: |
-            あなた自身のシステムにおけるユーザーの識別子。`external_profile_id` が一致しない場合に、
-            Adapty Mail がプロファイルを見つけるために使用します。イベントには保存されません。
+            あなた自身のシステムにおけるユーザー識別子。`external_profile_id` が一致するプロファイルが
+            見つからない場合に、Adapty Mail がプロファイルを検索するために使用します。イベントには保存されません。
         email:
           type: string
           format: email
           description: |
-            購入者のメールアドレス。どちらの識別子も一致しない場合に、Adapty Mail がプロファイルを
-            見つけるために使用します。イベントには保存されません。
+            購入者のメールアドレス。どちらの識別子も一致するプロファイルが見つからない場合に、
+            Adapty Mail がプロファイルを検索するために使用します。イベントには保存されません。
         store:
           type: string
-          description: トランザクションの発生元ストア。例：`app_store`、`play_store`、または `stripe`。
+          description: トランザクションの発生元ストア。例：`app_store`、`play_store`、`stripe`。
         store_product_id:
           type: string
           description: ストアにおける購入済みプロダクトの識別子。
@@ -398,27 +456,29 @@ components:
           description: ストアにおけるこのトランザクションの識別子。
         store_original_transaction_id:
           type: string
-          description: サブスクリプションチェーンにおける最初のトランザクションの識別子。初回購入の場合は `store_transaction_id` と同じ値になります。
+          description: サブスクリプションチェーンにおける最初のトランザクションの識別子。初回購入時は `store_transaction_id` と同じ値になります。
         purchased_at:
           type: string
           format: date-time
-          description: このトランザクションが発生した日時（ISO 8601 形式）。
+          description: このトランザクションが発生した日時。ISO 8601 形式で指定します。
         originally_purchased_at:
           type: string
           format: date-time
-          description: サブスクリプションが最初に購入された日時（ISO 8601 形式）。
+          description: サブスクリプションが最初に購入された日時。ISO 8601 形式で指定します。
         price_usd:
           type: string
-          description: トランザクション金額（USD）。10進数の文字列形式（例：`"9.99"`）。
+          description: USD 建てのトランザクション金額。10 進数の文字列で指定します（例：`"9.99"`）。
         expires_at:
           type: string
           format: date-time
-          description: サブスクリプションの有効期限（ISO 8601 形式）。サブスクリプション以外の購入の場合は省略してください。
+          description: サブスクリプションの有効期限（または期限切れ日時）。ISO 8601 形式で指定します。サブスクリプション以外の購入では省略してください。
         offer:
           $ref: '#/components/schemas/Offer'
+        payment_context:
+          $ref: '#/components/schemas/PaymentContext'
     TransactionEventType:
       type: string
-      description: トランザクションイベントの種類。購入ベースのフローはこれらの値によってトリガーされます。
+      description: トランザクションイベントの種類。各フローの[目的](/docs/mail-purposes)によって、どのイベントがフローを開始するかが決まります。
       enum:
         - subscription_started
         - subscription_renewed
@@ -457,6 +517,135 @@ components:
         - free_trial
         - pay_as_you_go
         - pay_up_front
+    PaymentContext:
+      type: object
+      description: |
+        購入の支払い詳細（金額、プロダクト、支払い方法）です。これらの詳細をメールに表示するには、このオブジェクトを送信してください。Adapty Mail は `price_usd` や `store_product_id` から金額やプロダクトを読み取りません。`payment_context` がない購入に対して、Adapty Mail はいずれかを表示するメールを送信しません。その場合、ユーザーのシーケンスは理由 **No data for the email** で終了します。
+
+        Adapty Mail が同じトランザクションを再度受信した場合、欠落している `payment_context` を補完しますが、保存済みの `payment_context` を置き換えたりクリアしたりすることはありません。
+      required:
+        - amount
+        - currency
+        - method
+        - product_name
+      properties:
+        amount:
+          oneOf:
+            - type: number
+            - type: string
+          description: 税込みの請求金額。数値または10進数の文字列で指定します（例：`9.99` または `"9.99"`）。負の値は使用できません。無料トライアル開始時は `0` を送信してください。
+        currency:
+          type: string
+          pattern: ^[A-Za-z]{3}$
+          description: '`amount` の通貨。ISO 4217 の3文字コードで指定します（例：`USD`）。'
+        tax_amount:
+          oneOf:
+            - type: number
+            - type: string
+          description: '`amount` に含まれる税額。数値または10進数の文字列で指定します。負の値は使用できず、`amount` を超えることもできません。'
+        method:
+          $ref: '#/components/schemas/PaymentMethod'
+        product_name:
+          type: string
+          description: メールに表示するプロダクト名。例：`Premium, 1 month`。
+    PaymentMethod:
+      type: object
+      description: 購入の支払い方法。
+      required:
+        - type
+      properties:
+        type:
+          $ref: '#/components/schemas/PaymentMethodType'
+        brand:
+          $ref: '#/components/schemas/CardBrand'
+        last4:
+          type: string
+          pattern: ^[0-9]{4}$
+          description: カード番号の下4桁。`card` の場合は必須、`apple_pay` および `google_pay` の場合は任意です。
+    PaymentMethodType:
+      type: string
+      enum:
+        - card
+        - apple_pay
+        - google_pay
+        - paypal
+        - pix
+        - other
+    CardBrand:
+      type: string
+      description: カードブランドです。`card` では必須で、`apple_pay` および `google_pay` ではオプションです。
+      enum:
+        - visa
+        - mastercard
+        - amex
+        - discover
+        - jcb
+        - unionpay
+        - other
+    CustomEventDTO:
+      type: object
+      required:
+        - event_type
+        - event_id
+        - event_datetime
+        - external_profile_id
+      properties:
+        event_type:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+          maxLength: 64
+          description: |
+            イベント名（例: `onboarding_completed`）。最大64文字で、小文字のアルファベット、
+            数字、アンダースコアを使用でき、先頭は文字でなければなりません。パーパスのエントリールールまたは
+            エグジットルールの **カスタム** に設定した名前と同じものを使用してください。
+
+            Adapty Mail が自身のイベントで使用している名前をカスタムイベントに付けることはできません:
+            `created`、`updated`、`email_confirmed`、`suppressed`、`deleted`、および
+            `subscription_started` などのトランザクションイベントの `event_type` はすべて使用不可です。
+        event_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: |
+            このイベントに対するお客様固有の識別子。最大128文字です。Adapty Mail はすでに保持している
+            `event_id` を無視するため、リクエストを安全に再試行できます。
+        event_datetime:
+          type: string
+          format: date-time
+          description: イベントが発生した日時。ISO 8601 形式、UTC で指定します。
+        external_profile_id:
+          type: string
+          description: |
+            プロファイルを保存する際に送信するものと同じ、安定した `external_profile_id` です。
+
+            プロファイルが存在する前にカスタムイベントを送信できます。後で同じ識別子を持つプロファイルを
+            保存すると、Adapty Mail はそのプロファイルにイベントを紐付けます。
+            その時点で、プロファイルはそのイベントに基づいてパーパスの対象になる可能性があります。
+        customer_user_id:
+          type: string
+          description: お客様自身のシステムにおけるユーザーの識別子。
+        email:
+          type: string
+          format: email
+          description: ユーザーのメールアドレス。
+        source:
+          type: string
+        payload:
+          type: object
+          maxProperties: 50
+          propertyNames:
+            pattern: ^[a-z][a-z0-9_]*$
+          additionalProperties:
+            type: string
+            maxLength: 1000
+          description: |
+            メールに表示するデータ。最大50フィールドを持つことができ、各値は最大1,000文字の文字列です。
+            フィールド名は `event_type` と同じ文字規則に従います。パーパスの **ペイロードフィールド** に
+            記載されている名前を使用してください。
+
+            各フィールドは、`{{ custom_event.goal }}` のような
+            [カスタムイベントプレースホルダー](/docs/mail-email-data#custom-event-placeholders)
+            を通じてメール内に表示されます。
     Errors:
       type: object
       description: 標準エラーレスポンス。すべての失敗は、この形式で 4XX ステータスを返します。
