@@ -26,6 +26,8 @@ This guide covers flows and paywalls rendered by Adapty. The process differs for
 
 To get the `flow` object used below, see [Get flows & paywalls](kmp-get-pb-paywalls).
 
+<KmpFlowsRequireIos16 />
+
 Adapty Kotlin Multiplatform SDK provides two ways to present flows and paywalls:
 
 - **With Compose Multiplatform**
@@ -33,10 +35,10 @@ Adapty Kotlin Multiplatform SDK provides two ways to present flows and paywalls:
 
 ## With Compose Multiplatform
 
-To display a flow or paywall, use the `view.present()` method on the `view` created by the [`createFlowView`](kmp-get-pb-paywalls#fetch-the-view-configuration) method. Each `view` can only be used once. If you need to display the flow again, call `createFlowView` one more time to create a new `view` instance.
+To display a flow or paywall, use the `view.present()` method on the `view` created by the [`createFlowView`](kmp-get-pb-paywalls#fetch-the-view-configuration) method. By default, a dismissed `view` is destroyed. To display the flow again, call `createFlowView` one more time to create a new `view` instance, or [keep the closed flow](#keep-a-closed-flow-for-later) when you dismiss it.
 
 :::warning
-Reusing the same `view` without recreating it may result in an error.
+Reusing a destroyed `view` results in an error.
 :::
 
 ```kotlin showLineNumbers title="Kotlin Multiplatform"
@@ -90,6 +92,75 @@ import kotlinx.coroutines.launch
 viewModelScope.launch {
     val view = AdaptyUI.createFlowView(flow = flow).getOrNull()
     view?.present(iosPresentationStyle = AdaptyUIIOSPresentationStyle.PAGESHEET)
+}
+```
+
+### Keep a closed flow for later
+
+:::info
+The `destroy` parameter and the `destroy()` method are available starting from SDK version 4.3.0-beta.1.
+:::
+
+Keep a flow when the user can reopen it soon — for example, a paywall behind a button in your settings screen — so it opens without loading again and where the user left it.
+
+By default, `view.dismiss()` closes the flow and destroys its native view, so the `view` can't be presented again. To present the same flow again later, pass `destroy = false`. The next `present()` call opens the flow on the screen where the user closed it, with the state the user left it in, and your `AdaptyUIFlowsEventsObserver` stays set:
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+// Close the flow and keep its native view in memory
+view.dismiss(destroy = false)
+
+// Later: open the flow again on the same screen
+view.present()
+```
+
+The native view stays in memory until you release it. When you no longer need the flow, call `destroy()`:
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+view.dismiss(destroy = false)
+// ...
+view.destroy()
+```
+
+`destroy()` dismisses the view first if it's still on screen. Call it only for a view that you closed with `destroy = false`: a regular `dismiss()` releases the view on its own, and a `destroy()` call after it fails.
+
+Release a kept view when the screen that owns it goes away — for example, when the `ViewModel` that holds the view is cleared. Otherwise the native view stays in memory for the rest of the session. Handle the error: the view may already be released, for example after the default handling of `CloseAction`.
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+// For example, when the ViewModel that holds the kept view is cleared
+override fun onCleared() {
+    appScope.launch { // a scope that outlives the ViewModel
+        view.destroy().onError {
+            // the view was already released
+        }
+    }
+}
+```
+
+The default `flowViewDidPerformAction` and `flowViewDidReceiveError` implementations close the flow with `view.dismiss(destroy = view.isStandaloneView)`. For a flow that you present with `present()`, this call destroys the native view even if you kept it earlier. The same applies to any `dismiss()` call without `destroy = false`, such as one you add for `AndroidSystemBackAction`. To keep the flow when the user closes it, override `flowViewDidPerformAction`, and close the flow yourself. The method runs for every flow in your app, so compare `view.id` to keep only the view you plan to present again:
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+import com.adapty.kmp.AdaptyUI
+import com.adapty.kmp.AdaptyUIFlowsEventsObserver
+import com.adapty.kmp.models.AdaptyUIAction
+import com.adapty.kmp.models.AdaptyUIFlowView
+import kotlinx.coroutines.launch
+
+class MyAdaptyUIFlowsEventsObserver : AdaptyUIFlowsEventsObserver {
+    override fun flowViewDidPerformAction(view: AdaptyUIFlowView, action: AdaptyUIAction) {
+        when (action) {
+            is AdaptyUIAction.CloseAction -> mainUiScope.launch {
+                // keptView is the view your app stored to present again
+                if (view.id == keptView?.id) {
+                    view.dismiss(destroy = false)
+                } else {
+                    view.dismiss(destroy = view.isStandaloneView) // default behavior
+                }
+            }
+            is AdaptyUIAction.OpenUrlAction ->
+                AdaptyUI.openWebUrl(action.url, action.openIn) // default behavior
+            else -> Unit
+        }
+    }
 }
 ```
 
@@ -149,6 +220,8 @@ let nativeView = AdaptyUI.shared.createNativeFlowView(
 ```
 </TabItem>
 </Tabs>
+
+Starting from SDK 4.4.0-beta.1, on iOS, the `flowViewDidReceiveError` method of your observer receives an error when the embedded view can't show the flow. This happens when the flow fails to load, or when the device runs iOS 15, which flows don't support. Remove the view from your layout, and show your own content.
 
 ### Dispose the view
 
@@ -330,6 +403,10 @@ val nativeView = AdaptyUI.createNativeFlowView(
 </Tabs>
 
 The SDK reads `customTimers` once, when it creates the view, so a computed date such as `CUSTOM_TIMER_SALE` counts from that moment, also when the user opens the screen again. If the date is in the past, the timer shows zero at once and its **On timer end** trigger runs. If `customTimers` has no key for a Timer ID, the timer counts down one hour from the screen open.
+
+## Send messages to a flow
+
+The `sendAppMessage` method of a flow view sends a message to the flow, as a JSON object. The method is reserved for future Flow & Paywall Builder capabilities. Flows ignore these messages, so you don't need to call the method.
 
 </SDKv4>
 
