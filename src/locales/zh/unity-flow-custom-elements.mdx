@@ -1,0 +1,143 @@
+---
+title: "使用 Unity SDK 展示自定义元素"
+description: "在流程的每个自定义元素中展示原生 iOS 或 Android 视图，并在设备上测试流程。"
+metadataTitle: "展示自定义元素 | Unity SDK | Adapty 文档"
+---
+
+<FlowCustomElementsIntro />
+
+## 开始之前 \{#before-you-start\}
+
+你需要：
+
+- **Adapty Unity SDK 4.4 或更高版本**：早期版本会对每个自定义元素显示备用付费墙。
+- **iOS 和 Android 的原生代码**：Unity SDK 没有用于自定义元素的 C# API。请在 iOS 上使用 Swift 编写视图和解析器，在 Android 上使用 Java 编写。
+- **自定义元素的命名规范**：为每个原生视图指定一个类型（Type），例如 `lottie_animation`。类型名称只能使用小写字母、数字和下划线。若要区分相同类型的自定义元素，请为每个元素指定一个 ID，例如 `welcome_wave`。代码中的类型和 ID 必须与[流程与付费墙编辑工具](flow-custom-elements#add-and-configure)中的配置一致。
+
+在 iOS 和 Android 代码中使用相同的 Types 和 ID。除非你为每个平台单独设置[目标受众](audience)，否则 iOS 和 Android 用户会看到相同的流程。
+
+## 为自定义元素创建视图 \{#create-views-for-custom-elements\}
+
+为每个平台编写原生视图：
+
+- **iOS**：使用 Swift 编写视图，参考 [iOS 指南](ios-flow-custom-elements#create-views-for-custom-elements)。将 Swift 文件保存至 `Assets/Plugins/iOS`。
+- **Android**：使用 Java 编写视图，参考 [Android 指南](android-flow-custom-elements#create-views-for-custom-elements) 中的 Java 示例。将每个类分别保存为独立文件，存放于 `Assets/Plugins/Android`。每个文件开头添加 `package com.example.app;` 以及该类所需的导入语句。
+
+这些指南中的视图使用了 Lottie 动画。要将 Lottie 及动画文件添加到您的 Unity 项目，请按照[使用 Lottie 动画展示用户进度](unity-custom-element-lottie-animation#2-add-lottie-to-your-project)中的步骤 2 和步骤 3 操作。
+
+## 编写解析器以匹配自定义元素和视图 \{#write-a-resolver-to-match-custom-elements-and-views\}
+
+Write the resolver for each platform:
+
+- **iOS**：按照 [iOS 指南](ios-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) 用 Swift 编写解析器，并将其保存至 `Assets/Plugins/iOS`。Unity SDK 会将 `AdaptyUIBuilder` 模块添加到你的 iOS 构建中，因此解析器可以直接导入该模块。Unity 会将 `Assets/StreamingAssets` 中的文件复制到应用包的 `Data/Raw` 文件夹。如需从该文件夹加载 Lottie 文件，请传入 `subdirectory: "Data/Raw"`，详见 [Lottie 示例](unity-custom-element-lottie-animation#4-add-the-native-code) 的第 4 步。
+- **Android**：按照 [Android 指南](android-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) 中的 Java 示例编写解析器，并将其保存至 `Assets/Plugins/Android`。文件开头需添加 `package com.example.app;` 以及解析器所需的导入语句。Unity SDK 会将 Adapty UI 库添加到你的 Gradle 构建中，因此解析器可以直接使用 `com.adapty.ui` 中的类。
+
+### 为备用内容设置条件 \{#set-conditions-for-fallback-content\}
+
+在以下情况下，从原生解析器返回空视图，即可向用户显示[备用内容](flow-custom-elements#set-fallback-content)，而非空白的自定义元素：
+
+- **无内容可显示**：动画文件或视图所需的数据缺失。
+- **无内容可处理**：用户跳过了问卷题目，导致数据不完整。
+- **访问被拒绝**：用户拒绝了视图所需的权限。
+
+按照 [iOS](ios-flow-custom-elements#set-conditions-for-fallback-content) 和 [Android](android-flow-custom-elements#set-conditions-for-fallback-content) 指南中的说明，在原生解析器中设置这些条件。
+
+要在流程中显示需要权限的原生视图，请在流程的前一个屏幕上通过 [**Request permission**](flow-permissions) 操作请求该权限。您的 C# [权限处理程序](unity-handle-permissions) 会显示系统弹窗并将结果传递给流程。在解析器中，如果用户已授予权限则返回原生视图，否则不返回任何视图。权限变更不会触发 SDK 再次调用您的解析器，因此在同一屏幕上发起请求后，用户仍会看到备用内容。例如，在[在流程地图中显示附近地点](unity-custom-element-map#1-ask-for-location-access)的示例中，用户需要在进入地图屏幕之前的屏幕上授予或拒绝位置访问权限。
+
+## 将解析器传入 SDK \{#pass-the-resolver-to-the-sdk\}
+
+要在每个流程中显示您的原生视图，请在应用启动时、创建第一个流程视图之前，设置一次解析器。您的 C# 代码会调用原生代码来设置解析器：
+
+- **iOS**：您的 Swift 文件导出的 C 函数。
+- **Android**：您的 Java 类的静态方法。
+
+在下面的 C# 类中，`RuntimeInitializeOnLoadMethod` 属性会让 Unity 在第一个场景加载之前，于启动时调用 `Register` 方法：
+
+```csharp showLineNumbers title="Assets/Scripts/CustomElements.cs"
+using UnityEngine;
+
+public static class CustomElements
+{
+#if UNITY_IOS && !UNITY_EDITOR
+    [System.Runtime.InteropServices.DllImport("__Internal")]
+    private static extern void RegisterCustomElements();
+#endif
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void Register()
+    {
+#if UNITY_IOS && !UNITY_EDITOR
+        RegisterCustomElements();
+#elif UNITY_ANDROID && !UNITY_EDITOR
+        using (var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+        using (var activity = player.GetStatic<AndroidJavaObject>("currentActivity"))
+        using (var context = activity.Call<AndroidJavaObject>("getApplicationContext"))
+        using (var resolver = new AndroidJavaClass("com.example.app.CustomElements"))
+        {
+            resolver.CallStatic("register", context);
+        }
+#endif
+    }
+}
+```
+
+### iOS
+
+在 Swift 文件中，添加一个函数，将你的 resolver 传递给 `AdaptyUI.setCustomElementsResolver`。要使该函数可从 C# 调用，请使用 `@_cdecl` 属性导出它，名称与 C# 类中声明的一致。在下面的函数中，`CustomElementsResolver` 是来自 [iOS 指南](ios-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) 的 resolver：
+
+```swift showLineNumbers title="Assets/Plugins/iOS/CustomElements.swift"
+
+// Called once from C# at launch, before any flow is created.
+@_cdecl("RegisterCustomElements")
+public func RegisterCustomElements() {
+    Task { @MainActor in
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+    }
+}
+```
+
+### Android
+
+在 Java 文件中，添加一个静态 `register` 方法，将你的 resolver 传递给 `AdaptyUI.setCustomElementsResolver`。C# 通过类的完整名称 `com.example.app.CustomElements` 调用此方法。如果更改了包名或类名，请同步更新 C# 代码中的完整名称。
+
+在以下方法中，`CustomElementsResolver` 是来自 [Android 指南](android-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) 的解析器。`CustomElementsResolver` 的构造函数接受一个 `Context`，因此 C# 类将应用上下文传递给 `register`：
+
+```java showLineNumbers title="Assets/Plugins/Android/CustomElements.java"
+package com.example.app;
+
+
+public final class CustomElements {
+
+    // Called once from C# at launch, before any flow is created.
+    public static void register(Context context) {
+        AdaptyUI.setCustomElementsResolver(new CustomElementsResolver(context));
+    }
+}
+```
+
+当 **Minify** 开启时，Unity 会从 Android 构建中移除未使用的 Java 代码。由于只有你的 C# 代码调用了 `CustomElements`，Unity 会将该类视为未使用。没有它，你的原生视图将无法在流程中显示。要将该类保留在构建中，请在 **Project Settings** > **Player** > **Publishing Settings** 中勾选 **Custom Proguard File**，然后将以下内容添加到 Unity 在 `Assets/Plugins/Android` 中创建的文件里：
+
+```
+-keep class com.example.app.CustomElements { *; }
+```
+
+## 在设备上测试 \{#test-on-a-device\}
+
+流程与付费墙编辑工具无法运行你的应用代码，因此画布中只会显示备用内容。原生视图中的错误可能导致应用崩溃。在发布应用之前，请在 iOS 设备和 Android 设备上测试每个包含自定义元素的页面。请参照 [iOS](ios-flow-custom-elements#test-on-a-device) 和 [Android](android-flow-custom-elements#test-on-a-device) 指南中的步骤，并注意以下变更：
+
+- 要在 Xcode 控制台和 Logcat 中查看 Adapty SDK 的警告信息，请将[日志级别](sdk-installation-unity#logging)设置为 `AdaptyLogLevel.Warn` 或更详细的级别。
+- 如果显示的是备用付费墙而非原生视图，请确认你的 C# 类在启动时调用了原生代码。在启用了 **Minify** 的 Android 构建中，还需确认你的 ProGuard 规则保留了 Java 类。
+
+## 示例 \{#examples\}
+
+每个示例均涵盖编辑工具中的配置方式和应用代码：
+
+- [使用 Lottie 动画展示用户进度](unity-custom-element-lottie-animation)：随着连续打卡天数增长而逐渐填满的环形进度条。
+- [在付费墙中展示可交互的体重目标图表](unity-custom-element-interactive-chart)：在用户引导流程结束后的付费墙流程中显示的体重目标图表。
+- [在流程中展示附近地点地图](unity-custom-element-map)：展示每位用户附近健身中心的地图。
+
+[Unity SDK 代码仓库](https://github.com/adaptyteam/AdaptySDK-Unity)包含一个带有自定义元素的演示应用。如需查看本指南在实际代码中的应用，请参考以下仓库文件：
+
+- [`Assets/Scripts/DemoCustomElements.cs`](https://github.com/adaptyteam/AdaptySDK-Unity/blob/main/Assets/Scripts/DemoCustomElements.cs)：在启动时调用原生代码的 C# 类。
+- [`Assets/Plugins/iOS/AdaptyDemoCustomElements.swift`](https://github.com/adaptyteam/AdaptySDK-Unity/blob/main/Assets/Plugins/iOS/AdaptyDemoCustomElements.swift)：`review_card` 类型的解析器及 SwiftUI 视图。
+- [`Assets/Plugins/Android/DemoCustomElements.java`](https://github.com/adaptyteam/AdaptySDK-Unity/blob/main/Assets/Plugins/Android/DemoCustomElements.java)：`review_card` 类型的解析器及 Android `View`。
