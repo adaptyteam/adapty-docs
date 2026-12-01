@@ -16,11 +16,11 @@ To connect a new app to the App Store, run the commands in this order:
 
 1. To see what is missing, run `adapty stores status`. The output names the next missing step of each store.
 2. To write the [In-App Purchase key](generate-in-app-purchase-key), run `adapty stores app-store set` with the key file. The app needs its Apple bundle ID first. To set it, use [`adapty apps update`](developer-cli-apps).
-3. To get the URL for App Store server notifications, run `adapty stores notification-urls`. In App Store Connect, set it as the **Production Server URL** of [App Store Server Notifications](enable-app-store-server-notifications).
+3. To get the URL for App Store server notifications, run `adapty stores notification-urls`. In App Store Connect, set it as the **Production Server URL** and the **Sandbox Server URL** of [App Store Server Notifications](enable-app-store-server-notifications), with **Version 2** notifications.
 4. To make sure that the notifications reach Adapty, run `adapty stores app-store test-notification`, then `adapty stores app-store test-result`.
 5. To write the [App Store Connect API key](app-store-connect-api-key), run `adapty stores app-store connect-key`.
 
-To connect a new app to Google Play, run the commands in this order:
+To connect a new app to Google Play, first [create the service account key file](create-service-account-key-file) in Google Cloud and [grant permissions to the service account](grant-permissions-to-service-account) in Play Console. The service account needs the **Pub/Sub Admin** role, and the project needs the **Cloud Pub/Sub API**, because Adapty creates the topic and its push subscription with this key. Then run the commands in this order:
 
 1. To write the [service account key file](create-service-account-key-file), run `adapty stores play-store set`. The app needs its Google bundle ID (package name) first. Adapty verifies the key with Google, then creates a Pub/Sub topic and a push subscription in the Google Cloud project of the key.
 2. To get the topic name, run `adapty stores status`. In Play Console, paste the topic into [Real-time developer notifications](enable-real-time-developer-notifications-rtdn).
@@ -47,9 +47,12 @@ With `--json`, `app_store` and `play_store` each have `next_step`. It is `null` 
 | App Store | `apple_bundle_id`, `in_app_purchase_key`, `app_store_server_notification_url`, `app_store_connect_key` |
 | Google Play | `google_bundle_id`, `google_service_account_key`, `play_console_topic` |
 
-`app_store_server_notification_url` stays the next step until Adapty receives an App Store test notification. `play_console_topic` stays the next step until Adapty receives a Google Play notification. The shared secret and the promotional offers key are optional, so they are never the next step.
+`app_store_server_notification_url` stays the next step until Adapty receives an App Store test notification. `play_console_topic` stays the next step until Adapty receives a Google Play notification. The shared secret and the promotional offers key are optional, so they are never the next step. To prove that Play Console sends its notifications to the topic, use the test button of **Real-time developer notifications** in Play Console.
 
-`play_store.notifications.topic` is the topic that Adapty created when it saved the service account key. Paste this topic into Play Console.
+`play_store.notifications.topic` is the topic of the Adapty push subscription of the app. Paste this topic into Play Console. `play_store.notifications.topic_source` tells where the topic comes from:
+
+- `push_subscription`: Adapty read the topic from the push subscription in Google Cloud.
+- `adapty_created`: Adapty couldn't read Google Cloud, so the output gives the topic that Adapty created when it saved the service account key. After [`adapty stores play-store topic`](#adapty-stores-play-store-topic), this topic can be out of date: don't paste it into Play Console. Run `adapty stores status` again later.
 
 ## adapty stores notification-urls
 
@@ -63,7 +66,7 @@ adapty stores notification-urls --app <app-id>
 |---|---|---|
 | `--app` | Yes | App ID (UUID) |
 
-In App Store Connect, set the App Store URL as the **Production Server URL** of App Store Server Notifications. This command needs only view rights.
+In App Store Connect, set the App Store URL as the **Production Server URL** and the **Sandbox Server URL** of App Store Server Notifications, with **Version 2** notifications. This command needs only view rights.
 
 ## adapty stores app-store set
 
@@ -71,7 +74,7 @@ Write the App Store settings of an app: the Apple App ID, the In-App Purchase ke
 
 ```bash
 adapty stores app-store set --app <app-id> \
-  --in-app-purchase-key-file AuthKey_ABC123DEFG.p8 \
+  --in-app-purchase-key-file SubscriptionKey_ABC123DEFG.p8 \
   --in-app-purchase-issuer-id <issuer-id> \
   --in-app-purchase-key-id ABC123DEFG
 ```
@@ -141,7 +144,7 @@ adapty stores app-store test-notification --app <app-id>
 |---|---|---|
 | `--app` | Yes | App ID (UUID) |
 
-The command needs the In-App Purchase key. Usually, the result is `pending`, with `test_notification_token` and `requested_at`. Without `--json`, the command prints the `test-result` command to run next.
+The command needs the Apple bundle ID and the In-App Purchase key. Usually, the result is `pending`, with `test_notification_token` and `requested_at`. Without `--json`, the command prints the `test-result` command to run next.
 
 When App Store Connect has no **Production Server URL** for the app, the result is `not_received` at once, with the cause in `cause`.
 
@@ -162,8 +165,10 @@ adapty stores app-store test-result --app <app-id> --token <test-notification-to
 `status` has one of these values:
 
 - `received`: Adapty got the Apple test notification after the request. The App Store notifications reach Adapty.
-- `pending`: Adapty didn't get the test notification yet. Run the command again in a minute. A few minutes after the request, the result changes to `not_received`.
+- `pending`: Adapty didn't get the test notification yet. Run the command again in a minute. Five minutes after the request, the result changes to `not_received`.
 - `not_received`: `cause` tells what to fix. When Apple sent the test notification but Adapty didn't get it, the **Production Server URL** in App Store Connect isn't the URL from `adapty stores notification-urls`.
+
+Apple sends the test notification to the **Production Server URL** only. To verify the **Sandbox Server URL**, make a sandbox purchase and make sure that it reaches Adapty.
 
 ## adapty stores play-store set
 
@@ -243,7 +248,7 @@ adapty stores play-store test-result --app <app-id> --requested-at 2026-12-01T10
 | `--app` | Yes | App ID (UUID) |
 | `--requested-at` | Yes | `requested_at` from `adapty stores play-store test-notification`: an ISO 8601 time with a time zone |
 
-`status` is `received`, `pending`, or `not_received`, as for the App Store. `not_received` comes a few minutes after the request, when the test message didn't reach Adapty from the topic.
+`status` is `received`, `pending`, or `not_received`, as for the App Store. `not_received` comes five minutes after the request, when the test message didn't reach Adapty from the topic.
 
 :::note
 Adapty sends the test message, not Google Play. A `received` result proves that messages from the topic reach Adapty. It doesn't prove the topic setting in Play Console. To test that setting, in Play Console, use the test button of **Real-time developer notifications**.
@@ -256,7 +261,7 @@ Adapty sends the test message, not Google Play. A `received` result proves that 
 | `result` | Meaning |
 |---|---|
 | `valid` | Apple or Google accepts the key |
-| `not_valid` | Apple or Google refuses the key. Write a new key with `--replace`. |
+| `not_valid` | The key doesn't work. `detail` tells why. When Apple or Google refuses the key, write a new key with `--replace`. |
 | `not_set` | No key is stored |
 | `unavailable` | Apple or Google didn't answer. Run the command again. |
 
@@ -280,7 +285,7 @@ cat AuthKey_XYZ987WVUT.p8 | adapty stores app-store connect-key --app <app-id> -
 
 ## Confirmation and replace
 
-`app-store set`, `app-store connect-key`, `play-store set`, and `play-store topic` show what they change and ask before the write. To write with no question, add `--yes`. With `--json`, a pipe, or a key from stdin, nobody can answer the question. In that case, the command sends nothing and exits with code 6, unless you add `--yes`.
+`app-store set`, `app-store connect-key`, `play-store set`, and `play-store topic` show what they change and ask before the write. To skip this question, add `--yes`. A replacement of a stored key needs its own yes: see the next paragraph. With `--json`, a pipe, or a key from stdin, nobody can answer the question. In that case, the command sends nothing and exits with code 6, unless you add `--yes`.
 
 A replaced key can't be restored. So a write over a key that is set needs a separate yes to the replacement:
 
@@ -289,7 +294,7 @@ A replaced key can't be restored. So a write over a key that is set needs a sepa
 
 ## Errors
 
-When Adapty refuses a write, the command exits with code 4 and Adapty saves nothing of the write. With `--json`, `error.code` names the reason, and `errors` names the setting:
+When Adapty refuses a write, the command exits with code 4 and Adapty saves nothing of the write. With `--json`, `error.code` names the reason, and `error.errors` names the setting:
 
 | `error.code` | What to do |
 |---|---|
@@ -298,10 +303,13 @@ When Adapty refuses a write, the command exits with code 4 and Adapty saves noth
 | `store_unavailable` | Apple or Google didn't answer. Run the command again. |
 | `store_key_already_set` | A key is stored, and the write doesn't replace it. See [Confirmation and replace](#confirmation-and-replace). |
 | `store_bundle_id_missing` | Set the bundle ID of that store first, with [`adapty apps update`](developer-cli-apps). |
-| `store_key_not_set` | A test notification or a topic write needs a key that isn't stored. Write the key first. |
-| `google_pubsub_permission_denied` | The service account can't create the Pub/Sub topic or the push subscription. Give the service account these permissions in Google Cloud, then write the key again. |
+| `store_key_not_set` | A test notification, a Google Play test result, or a topic write needs a key that isn't stored. Write the key first. |
+| `google_pubsub_permission_denied` | The service account can't create the Pub/Sub topic or the push subscription. In Google Cloud, give the service account the **Pub/Sub Admin** role and turn on the **Cloud Pub/Sub API** in its project, then write the key again. |
 | `google_topic_not_found`, `google_topic_permission_denied` | The service account can't see the topic of `play-store topic`, or can't subscribe to it. |
-| `stores_not_supported` | The Adapty server doesn't support the `stores` commands yet. Set the store settings in the dashboard, or try again later. |
+| `google_push_subscription_not_set` | The app has no Adapty push subscription for the Google Play test notification. Write the service account key again, or run `play-store topic`. |
+| `google_publish_forbidden` | The service account can't publish the test message to the topic. In Google Cloud, give it the **Pub/Sub Publisher** role on the topic. |
+| `app_store_test_notification_token_invalid` | Apple refused the `--token` of `app-store test-result`. Give the `test_notification_token` from `app-store test-notification`. |
+| `stores_not_supported` | The Adapty server doesn't support the `stores` commands. Set the store settings in the dashboard. |
 
 ## Edit rights
 
@@ -318,5 +326,6 @@ When Adapty refuses a write, the command exits with code 4 and Adapty saves noth
 | `4` | Adapty refused the request. `error.code` in `--json` names the reason. |
 | `5` | The CLI couldn't reach Adapty. Verify the connection and retry. |
 | `6` | The command needs a confirmation that nobody can give. Nothing was sent. Run it again with `--yes`, or with `--replace --yes` to replace a key. |
+| `130` | You stopped the command at the question with Ctrl+C. Nothing was sent. |
 
 To have an AI tool run these commands for you, see [Agent skill for the store connection](store-connection-skill).
