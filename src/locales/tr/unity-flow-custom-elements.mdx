@@ -1,0 +1,143 @@
+---
+title: "Unity SDK ile özel öğeleri görüntüleme"
+description: "Bir flow'un her özel öğesinde yerel bir iOS veya Android görünümü görüntüleyin ve flow'u bir cihazda test edin."
+metadataTitle: "Özel öğeleri görüntüleme | Unity SDK | Adapty Dokümanları"
+---
+
+<FlowCustomElementsIntro />
+
+## Başlamadan önce \{#before-you-start\}
+
+Şunlara ihtiyacınız var:
+
+- **Adapty Unity SDK 4.4 veya üzeri**: Önceki sürümler her özel element için yedek içeriği gösterir.
+- **iOS ve Android için native kod**: Unity SDK'sının özel elementler için C# API'si yoktur. Görünümleri ve resolver'ı iOS için Swift'te, Android için Java'da yazın.
+- **Özel elementler için bir adlandırma şeması**: Her native görünüme `lottie_animation` gibi bir Tür verin. Türlerde yalnızca küçük harf, rakam ve alt çizgi kullanın. Aynı Türdeki özel elementleri birbirinden ayırt etmek için her birine `welcome_wave` gibi bir ID verin. Kodunuzdaki Türler ve ID'ler [Flow & Paywall Builder](flow-custom-elements#add-and-configure)'daki Tür ve ID'lerle eşleşmelidir.
+
+iOS ve Android kodunuzda aynı Type'ları ve ID'leri kullanın. Her platform için ayrı bir [kitle](audience) oluşturmadığınız sürece, iOS ve Android kullanıcıları aynı flow'ları görür.
+
+## Özel öğeler için görünümler oluşturma \{#create-views-for-custom-elements\}
+
+Her platform için native görünümleri yazın:
+
+- **iOS**: Görünümleri Swift ile yazın; bunun için [iOS kılavuzuna](ios-flow-custom-elements#create-views-for-custom-elements) bakın. Swift dosyasını `Assets/Plugins/iOS` klasörüne kaydedin.
+- **Android**: Görünümleri Java ile yazın; bunun için [Android kılavuzunun](android-flow-custom-elements#create-views-for-custom-elements) Java örneklerine bakın. Her sınıfı ayrı bir dosyaya, `Assets/Plugins/Android` klasörüne kaydedin. Her dosyanın başına `package com.example.app;` ve ilgili sınıfın kullandığı import'ları ekleyin.
+
+Bu kılavuzlardaki görünümler Lottie animasyonları göstermektedir. Lottie ve animasyon dosyalarını Unity projenize eklemek için [Lottie animasyonuyla kullanıcı ilerlemesini göster](unity-custom-element-lottie-animation#2-add-lottie-to-your-project) başlığının 2. ve 3. adımlarını takip edin.
+
+## Her platform için özel öğeleri ve görünümleri eşleştiren bir resolver yazın \{#write-a-resolver-to-match-custom-elements-and-views\}
+
+Her platform için resolver yazın:
+
+- **iOS**: Resolver'ı Swift dilinde, [iOS kılavuzunda](ios-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) anlatıldığı gibi yazın ve `Assets/Plugins/iOS` klasörüne kaydedin. Unity SDK, iOS build'inize `AdaptyUIBuilder` modülünü ekler; bu sayede resolver'ınız bu modülü import edebilir. Unity, `Assets/StreamingAssets` içindeki dosyaları uygulama paketinin `Data/Raw` klasörüne kopyalar. Bu klasörden bir Lottie dosyası yüklemek için [Lottie tarifinin](unity-custom-element-lottie-animation#4-add-the-native-code) 4. adımında gösterildiği gibi `subdirectory: "Data/Raw"` parametresini kullanın.
+- **Android**: Resolver'ı Java dilinde, [Android kılavuzunun](android-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) Java örneklerinde anlatıldığı gibi yazın ve `Assets/Plugins/Android` klasörüne kaydedin. Dosyanın başına `package com.example.app;` satırını ve resolver'ın kullandığı import'ları ekleyin. Unity SDK, Adapty UI kütüphanesini Gradle build'inize dahil eder; bu sayede resolver'ınız `com.adapty.ui` sınıflarını kullanabilir.
+
+### Yedek içerik için koşullar belirleyin \{#set-conditions-for-fallback-content\}
+
+Kullanıcılara boş bir özel öğe yerine [yedek içeriği](flow-custom-elements#set-fallback-content) göstermek için aşağıdaki durumlarda native resolver'dan hiçbir view döndürmeyin:
+
+- **Görselleştirilecek bir şey yok**: Animasyon dosyası veya view'ın ihtiyaç duyduğu veriler eksik.
+- **İşlenecek bir şey yok**: Kullanıcı bir test sorusunu atladı ve veriler eksik.
+- **Erişim engellendi**: Kullanıcı, view'ın ihtiyaç duyduğu bir izni reddetti.
+
+Bu koşulları, [iOS](ios-flow-custom-elements#set-conditions-for-fallback-content) ve [Android](android-flow-custom-elements#set-conditions-for-fallback-content) kılavuzlarında açıklandığı gibi native resolver içinde yazın.
+
+İzin gerektiren bir native görünümü göstermek için, flow'un önceki bir ekranında [**Request permission**](flow-permissions) eylemiyle izin isteyin. C# [izin handler'ınız](unity-handle-permissions) diyaloğu gösterir ve sonucu flow'a iletir. Resolver'da, kullanıcı izni verdiyse native görünümü, vermemişse hiçbir görünüm döndürmeyin. Bir izin değişikliği, SDK'nın resolver'ınızı tekrar çağırmasını sağlamaz; bu nedenle aynı ekranda bir istekten sonra kullanıcılar yedek görünümü görmeye devam eder. Örneğin, [Flow içinde bir haritada yakındaki yerleri gösterme](unity-custom-element-map#1-ask-for-location-access) sayfasında, kullanıcılar harita ekranından önceki ekranda konum erişimini onaylar ya da reddeder.
+
+## Resolver'ı SDK'ya Aktar \{#pass-the-resolver-to-the-sdk\}
+
+Kendi native view'larınızı her flow'da göstermek için, ilk flow view'ını oluşturmadan önce uygulamanın başlangıcında resolver'ı bir kez ayarlayın. C# kodunuz, resolver'ı ayarlayan native kodu çağırır:
+
+- **iOS**: Swift dosyanızın dışa aktardığı bir C fonksiyonu.
+- **Android**: Java sınıfınızın statik bir metodu.
+
+Aşağıdaki C# sınıfında `RuntimeInitializeOnLoadMethod` özelliği, Unity'nin `Register` metodunu başlangıçta, ilk sahne yüklenmeden önce çağırmasını sağlar:
+
+```csharp showLineNumbers title="Assets/Scripts/CustomElements.cs"
+using UnityEngine;
+
+public static class CustomElements
+{
+#if UNITY_IOS && !UNITY_EDITOR
+    [System.Runtime.InteropServices.DllImport("__Internal")]
+    private static extern void RegisterCustomElements();
+#endif
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void Register()
+    {
+#if UNITY_IOS && !UNITY_EDITOR
+        RegisterCustomElements();
+#elif UNITY_ANDROID && !UNITY_EDITOR
+        using (var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+        using (var activity = player.GetStatic<AndroidJavaObject>("currentActivity"))
+        using (var context = activity.Call<AndroidJavaObject>("getApplicationContext"))
+        using (var resolver = new AndroidJavaClass("com.example.app.CustomElements"))
+        {
+            resolver.CallStatic("register", context);
+        }
+#endif
+    }
+}
+```
+
+### iOS
+
+Swift dosyasında, çözümleyicinizi `AdaptyUI.setCustomElementsResolver` fonksiyonuna ileten bir fonksiyon ekleyin. Bu fonksiyonu C#'tan çağrılabilir kılmak için, C# sınıfının tanımladığı isim altında `@_cdecl` özniteliğiyle dışa aktarın. Aşağıdaki fonksiyonda `CustomElementsResolver`, [iOS kılavuzundaki](ios-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) çözümleyicidir:
+
+```swift showLineNumbers title="Assets/Plugins/iOS/CustomElements.swift"
+
+// Called once from C# at launch, before any flow is created.
+@_cdecl("RegisterCustomElements")
+public func RegisterCustomElements() {
+    Task { @MainActor in
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+    }
+}
+```
+
+### Android
+
+Java dosyasına, resolver'ınızı `AdaptyUI.setCustomElementsResolver`'a ileten statik bir `register` metodu ekleyin. C#, bu metodu sınıfın tam adıyla çağırır: `com.example.app.CustomElements`. Paket adını veya sınıf adını değiştirirseniz, C# kodundaki tam adı da güncellemeniz gerekir.
+
+Aşağıdaki metodda, `CustomElementsResolver`, [Android kılavuzundaki](android-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) resolver'dır. `CustomElementsResolver`'ın yapıcısı bir `Context` alır, bu yüzden C# sınıfı `register`'a uygulama context'ini iletir:
+
+```java showLineNumbers title="Assets/Plugins/Android/CustomElements.java"
+package com.example.app;
+
+
+public final class CustomElements {
+
+    // Called once from C# at launch, before any flow is created.
+    public static void register(Context context) {
+        AdaptyUI.setCustomElementsResolver(new CustomElementsResolver(context));
+    }
+}
+```
+
+**Minify** açıkken Unity, Android derlemesinden kullanılmayan Java kodunu kaldırır. `CustomElements` sınıfını yalnızca C# kodunuz çağırdığından Unity bu sınıfı kullanılmayan olarak değerlendirir. Bu sınıf olmadan, yerel görünümleriniz flow'larda görünmez. Sınıfı derlemede tutmak için **Project Settings** > **Player** > **Publishing Settings** bölümünde **Custom Proguard File** seçeneğini etkinleştirin. Ardından Unity'nin `Assets/Plugins/Android` dizininde oluşturduğu dosyaya aşağıdaki satırı ekleyin:
+
+```
+-keep class com.example.app.CustomElements { *; }
+```
+
+## Cihazda test etme \{#test-on-a-device\}
+
+Flow & Paywall Builder, uygulama kodunuzu çalıştıramaz; bu nedenle tuval yalnızca yedek içeriği gösterir. Native görünümdeki bir hata uygulamanın çökmesine neden olabilir. Uygulamayı yayına almadan önce, özel element içeren her ekranı bir iOS cihazında ve bir Android cihazında test edin. Aşağıdaki değişikliklerle birlikte [iOS](ios-flow-custom-elements#test-on-a-device) ve [Android](android-flow-custom-elements#test-on-a-device) kılavuzlarındaki adımları izleyin:
+
+- Adapty SDK uyarılarını Xcode konsolunda ve Logcat'te görmek için [log seviyesini](sdk-installation-unity#logging) `AdaptyLogLevel.Warn` veya daha ayrıntılı bir seviyeye ayarlayın.
+- Yerel görünüm yerine yedek paywall görünüyorsa, C# sınıfınızın başlangıçta yerel kodu çağırdığını doğrulayın. **Minify** açık olan bir Android derlemesinde, ProGuard kurallarınızın Java sınıfını koruduğunu da doğrulayın.
+
+## Örnekler \{#examples\}
+
+Her tarif, builder'daki kurulumu ve uygulamanız için gereken kodu kapsar:
+
+- [Lottie animasyonuyla kullanıcı ilerlemesini gösterme](unity-custom-element-lottie-animation): Bir seri büyüdükçe dolup taşan bir halka.
+- [Paywall'da interaktif bir ağırlık hedefi grafiği gösterme](unity-custom-element-interactive-chart): Onboarding flow'unu takip eden paywall flow'undaki bir ağırlık hedefi grafiği.
+- [Flow'da yakın yerleri haritada gösterme](unity-custom-element-map): Her kullanıcının yakınındaki spor salonlarının haritası.
+
+[Unity SDK deposu](https://github.com/adaptyteam/AdaptySDK-Unity), özel bir element içeren bir demo uygulamasına sahiptir. Bu kılavuzun canlı kodda pratik bir uygulamasını görmek için şu depo dosyalarına bakın:
+
+- [`Assets/Scripts/DemoCustomElements.cs`](https://github.com/adaptyteam/AdaptySDK-Unity/blob/main/Assets/Scripts/DemoCustomElements.cs): Başlangıçta yerel kodu çağıran C# sınıfı.
+- [`Assets/Plugins/iOS/AdaptyDemoCustomElements.swift`](https://github.com/adaptyteam/AdaptySDK-Unity/blob/main/Assets/Plugins/iOS/AdaptyDemoCustomElements.swift): `review_card` Türü için çözümleyici ve SwiftUI görünümü.
+- [`Assets/Plugins/Android/DemoCustomElements.java`](https://github.com/adaptyteam/AdaptySDK-Unity/blob/main/Assets/Plugins/Android/DemoCustomElements.java): `review_card` Türü için çözümleyici ve Android `View`'ı.

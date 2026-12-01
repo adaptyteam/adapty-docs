@@ -1,0 +1,376 @@
+---
+title: "Android 系统权限"
+description: "针对流程在 Android 上可申请的每项权限，了解用户所见内容、应用声明内容，以及各权限状态下应传递的结果。"
+metadataTitle: "系统权限 | Android SDK | Adapty 文档"
+---
+
+当流程运行**Request permission**操作时，Adapty SDK 会将权限请求传递给你的应用。你的代码负责显示系统对话框，并将结果返回给流程。请参考本文，编写 Android 代码，将每个权限请求的结果传递给流程。对于该操作可以请求的每个权限，本页介绍以下内容：
+
+- 用户看到什么。
+- 你的应用声明了什么，以及如何请求该权限。
+- Android 对每个权限请求可能给出的响应。
+- 你的应用如何将每个响应作为结果及其参数传递给流程。
+
+在跨平台应用中，您的代码同样需要[在 iOS 上](ios-system-permissions)请求每项权限。
+
+## 设置权限处理程序 \{#set-up-the-permission-handler\}
+
+:::link
+主要文章：[在流程中处理权限请求](android-handle-permissions)
+:::
+
+在参考本文之前，请先设置权限处理程序：即应用中用于接收权限请求并将结果回传的代码。本页仅介绍如何发起请求以及针对每种权限应回传的结果。
+
+## 将请求添加到流程中 \{#add-the-request-to-a-flow\}
+
+:::link
+主要文章：[在流程中请求权限](flow-permissions)
+:::
+
+要向用户申请系统权限，请在 Flow & Paywall Builder 中，将 **Request permission** 操作添加到流程的某个页面。
+
+## 如何传递结果 \{#how-to-pass-the-result\}
+
+### 返回结果 \{#return-the-result\}
+
+调用 `onShowRequestPermission` 方法的 `callback` 参数，传入 `true` 或 `false`，以及权限表中对应的参数。例如，这个[摄像头函数](android-handle-permissions#camera)将摄像头请求的结果传递给流程：已授权、在对话框中被拒绝、请求前已被拒绝，或设备不支持摄像头。
+
+```kotlin showLineNumbers title="Kotlin"
+
+fun requestCamera(requester: RuntimePermissionRequester, callback: PermissionCallback) {
+    if (!requester.activity.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+        return callback(false, "unsupported")
+    }
+    requester.requestAll(arrayOf(Manifest.permission.CAMERA), callback)
+}
+```
+
+如果您的应用使用的是 <InlineTooltip tooltip="跨平台 SDK">[React Native](react-native-handle-permissions)、[Flutter](flutter-handle-permissions)、[Unity](unity-handle-permissions)、[Kotlin Multiplatform](kmp-handle-permissions) 或 [Capacitor](capacitor-handle-permissions)</InlineTooltip>，请按照对应指南中的调用方式传入相同的值。
+
+### 为每个系统响应准备监听器 \{#prepare-the-listener-for-each-system-response\}
+
+对于每项权限，Android 会报告若干种权限状态。每个权限章节中的表格列出了所有状态，以及监听器对各状态返回的结果。你的代码需要覆盖表中的每一行。例如，上面的摄像头函数在设备没有摄像头时返回 `unsupported`，而 `RuntimePermissionRequester` 类则涵盖了[摄像头表格](#camera)中其余行的情况。
+
+### 流程如何处理结果 \{#what-the-flow-does-with-the-result\}
+
+<FlowPermissionAnswers />
+
+<FlowPermissionStrings />
+
+## 每项权限的规则 \{#rules-for-every-permission\}
+
+- **区分首次拒绝与再次拒绝**：未授权的结果可能意味着用户在对话框中点击了拒绝、Android 因之前已拒绝而未显示对话框，或者用户关闭了对话框但未作出任何选择。前两种情况会触发 **When denied** 操作，可通过数据分析加以区分。第三种情况不传递任何参数，因此流程会执行 **After response** 操作。Android 不会报告是否显示了对话框。若要判断，请在请求前后分别调用 `shouldShowRequestPermissionRationale()` 方法。为每个权限存储一个 `true` 或 `false` 值，记录应用是否曾请求过该权限。该方法在首次请求前、Android 停止显示对话框后，以及用户关闭对话框但未作选择后均返回 `false`。当请求后权限未被授予时，传入以下参数：
+
+  | 发生了什么 | `shouldShowRequestPermissionRationale()` | 应用曾经请求过该权限 | 参数 |
+  |:--|:--|:--|:--|
+  | 用户在对话框中拒绝了 | 请求前后均为 `true` | 任意 | `denied` |
+  | 经过此前的拒绝后，Android 未显示对话框 | 请求前后均为 `false` | 是 | `permanently_denied` |
+  | 用户关闭了首次对话框但未做任何选择 | 请求前后均为 `false` | 否 | 无参数 |
+
+  在您的应用首次请求权限后，Android 在以下两种情况下会返回相同的响应：用户关闭对话框而未做出选择，或 Android 未显示对话框直接拒绝请求。两种情况下权限均未授予，且 `shouldShowRequestPermissionRationale()` 方法在请求前后均返回 `false`。由于 Android 不会报告是否显示了对话框，代码无法区分这两种情况。您的应用会对两种情况均传递 `permanently_denied`，流程将执行 **When denied** 操作。例如，第一种情况发生在 **Only this time** 授权过期后 Android 再次显示对话框时。
+
+- **从屏幕上的 `Activity` 发起请求**：`Activity` 是 Android 中用于显示应用界面的组件。在流程显示期间，请从当前处于屏幕上的 `Activity` 发起权限请求：Android 只会将用户的选择传递给处于恢复状态的 `Activity`。当流程拥有自己的 `Activity` 时，从其后面的 `Activity` 发起请求只有在流程关闭后才能收到用户的选择。以下情况下流程拥有自己的 `Activity`：Flutter SDK 使用 `present()` 方法显示流程时，以及 Kotlin Multiplatform 或 Unity SDK 显示流程时。原生 Android 视图、Capacitor SDK 以及 React Native SDK 4.3.0 及更高版本会在您应用的 `Activity` 中显示流程。
+- **不要复用之前的结果**：某些授权会过期。**Only this time** 授权仅在应用使用期间有效。对于目标版本为 Android 11 或更高版本的应用，Android 会重置用户数月未使用的应用的权限。请勿保存结果用于后续请求。
+- **测试时重置用户的决定**：若要再次看到权限对话框，请删除应用，或使用 `adb shell pm clear <package>` 命令清除其数据。清除数据同时也会重置已保存的值。`adb shell pm revoke` 和 `pm clear-permission-flags` 命令只会重置权限，其保存的值仍会保持为 `true`。请勿使用 `adb install -g` 命令安装测试版本：该命令会授予所有运行时权限，因此不会出现任何对话框。
+
+## 通知 \{#notifications\}
+
+### 推送通知 \{#push\}
+
+- **用户看到的内容**：在 Android 13 及更高版本中，系统会弹出包含 **Allow** 和 **Don't allow** 按钮的对话框。用户也可以滑走该对话框，此时权限状态不变。Android 12 及更低版本不显示对话框：除非用户在系统设置中关闭通知，否则通知默认开启。
+- **配置方式**：在 `AndroidManifest.xml` 中添加 `<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />` 元素。在 Android 13（API 33）及更高版本中，`POST_NOTIFICATIONS` 是一个运行时权限。只有以 API 33 或更高版本为目标的应用才能决定何时显示该对话框。对于目标 API 为 32 或更低版本的应用，Android 会在其创建第一个通知渠道后，于启动 `Activity` 时显示该对话框。一旦用户点击 **Don't allow**，Android 将不再向此类应用显示该对话框，直到应用被重新安装。在 Android 12 及更低版本中，不显示对话框：调用 `NotificationManagerCompat.areNotificationsEnabled()` 方法可获取通知是否已开启。
+
+根据通知权限状态传递对应的结果：
+
+| Android 返回的状态 | 需要传递的结果 |
+|:---------------------|:-----------------|
+| 已授权 | Granted，`granted` |
+| 在弹窗中拒绝 | Not granted，`denied` |
+| 已拒绝，且 Android 未显示弹窗 | Not granted，`permanently_denied` |
+| 用户在首次请求时滑走了弹窗 | Not granted，不传参数 |
+| Android 12 及更早版本，通知已开启 | Granted，`granted` |
+| Android 12 及更早版本，通知已关闭 | Not granted，`permanently_denied` |
+
+- **限制**：在 Android 13 及更高版本中，用户可以在设置中屏蔽应用通知，而 `POST_NOTIFICATIONS` 权限仍保持已授予状态。此时 `areNotificationsEnabled()` 方法会返回 `false`。如果流程需要显示通知，也请调用 `areNotificationsEnabled()` 方法。当它返回 `false` 时，传入未授予的结果。
+
+## 位置 \{#location\}
+
+### 使用应用期间获取位置 \{#location_when_use\}
+
+- **用户看到的内容**：在 Android 12 及更高版本上，会弹出一个对话框，让用户选择**精确**或**大致**位置。对话框包含以下按钮：**仅在使用该应用时**、**仅限这一次**和**不允许**。如果应用仅请求 `ACCESS_COARSE_LOCATION` 权限，用户只能授予大致位置权限。
+- **配置方法**：在 `AndroidManifest.xml` 中声明 `ACCESS_COARSE_LOCATION` 权限。如需请求精确位置，还需同时声明 `ACCESS_FINE_LOCATION` 权限。建议同时请求这两个权限：部分 Android 12 版本会忽略单独请求 `ACCESS_FINE_LOCATION` 权限的情况。
+
+传递与位置权限状态对应的结果：
+
+| Android 报告的状态 | 需要传递的结果 |
+|:---------------------|:-----------------|
+| 已授予精确或模糊位置权限 | 已授权，`granted` |
+| 在对话框中被拒绝 | 未授权，`denied` |
+| 被拒绝，且 Android 未显示对话框 | 未授权，`permanently_denied` |
+
+如需在分析中上报模糊位置，请在授权结果中传递 `limited` 而非 `granted`。流程仍会执行 **When allowed** 中的操作。
+
+- **限制**：
+  - **仅此一次**仅在应用使用期间授予访问权限。
+  - 当用户在对话框或 Android 设置中将精确位置切换为大致位置时，Android 会重新启动应用进程。
+
+### 始终显示位置 \{#location_always\}
+
+- **用户看到的内容**：两个步骤。
+  - **Android 10**：对话框包含**始终允许**选项。
+  - **Android 11 及更高版本**：对于以 Android 11 或更高版本为目标平台的应用，对话框中没有**始终允许**选项。用户需在设置页面中开启后台位置权限。
+- **设置方式**：在 `AndroidManifest.xml` 中声明 `ACCESS_COARSE_LOCATION` 和 `ACCESS_FINE_LOCATION` 权限。对于 Android 10（API 29）及更高版本，还需声明 `ACCESS_BACKGROUND_LOCATION` 权限。Android 9 及更低版本会在授予前台位置权限时同时授予后台位置权限。请先请求前台位置权限，再单独请求后台位置权限。对于以 Android 11 或更高版本为目标平台的应用，同时请求前台和后台位置权限将导致两者均无法获得授权。Google Play 限制后台位置权限仅用于应用的核心功能。
+
+根据位置权限状态传入对应的结果：
+
+| Android 返回的结果 | 传入的结果 |
+|:---------------------|:-----------------|
+| 前台位置权限请求被拒绝 | 与**使用应用期间的位置权限**相同：`denied`、`permanently_denied`，或不传参数 |
+| 后台位置权限已授予 | 已授予，`granted` |
+| 用户返回后后台位置权限未授予，或 Android 未显示设置页面 | 未授予，`denied` |
+| Android 9 及更早版本中前台位置权限已授予 | 已授予，`granted` |
+
+- **如何传递结果**：在 Android 11 及更高版本上，用户会离开应用前往设置页面。当用户返回应用后，读取权限状态并传递结果。
+
+### 精确位置 \{#location_full_accuracy\}
+
+- **用户所见**：在 Android 12 及更高版本中，如果用户在位置对话框中选择了**大致位置**，当应用请求精确位置时，Android 会弹出第二个对话框。在此对话框中，用户可以切换到精确位置（仅在应用使用期间或**仅此一次**），也可以保留大致位置。如果大致位置访问权限仅限本次会话，用户可以仅针对本次会话切换到精确位置，或继续保留大致位置。在 Android 11 及更低版本中，用户无法选择大致位置：请求 `ACCESS_FINE_LOCATION` 权限的应用将获得精确位置。
+- **配置**：在 `AndroidManifest.xml` 中声明 `ACCESS_COARSE_LOCATION` 和 `ACCESS_FINE_LOCATION` 权限。当仅授予大致位置权限时，需再次请求这两个权限。
+
+根据位置精度匹配结果进行传递：
+
+| Android 报告内容 | 需传递的结果 |
+|:---------------------|:-----------------|
+| 已授予 `ACCESS_FINE_LOCATION`，包括**仅此一次** | 已授权，`granted` |
+| 请求后仅授予 `ACCESS_COARSE_LOCATION` | 未授权，`denied` |
+| 无位置访问权限，在对话框中拒绝 | 未授权，`denied` |
+| 无位置访问权限，且 Android 未显示对话框 | 未授权，`permanently_denied` |
+| 在 Android 11 及更早版本上，已授予 `ACCESS_FINE_LOCATION` | 已授权，`granted` |
+
+## 相机与媒体 \{#camera-and-media\}
+
+### 相机 \{#camera\}
+
+- **用户看到的内容**：在 Android 11 及更高版本上，系统会弹出对话框，提供 **While using the app**、**Only this time** 和 **Don't allow** 三个选项。
+- **设置方式**：在 `AndroidManifest.xml` 中声明 `CAMERA` 运行时权限。`CAMERA` 权限隐含了对 `android.hardware.camera` 和 `android.hardware.camera.autofocus` 功能的要求，因此 Google Play 不会将该应用推送给没有后置摄像头的设备。如需在此类设备上安装应用，请声明 `<uses-feature android:name="android.hardware.camera" android:required="false" />` 元素。
+
+根据相机权限状态传递对应结果：
+
+| Android 返回值 | 传递的结果 |
+|:---------------------|:-----------------|
+| 已授予，包括**仅此一次** | 已授予，`granted` |
+| 在对话框中拒绝 | 未授予，`denied` |
+| 已拒绝，且 Android 未显示对话框 | 未授予，`permanently_denied` |
+| 设备无摄像头：缺少 `FEATURE_CAMERA_ANY` | 未授予，`unsupported` |
+
+- **限制**：应用切换到后台后不久，**仅此一次**授权即会失效。
+
+### 麦克风 \{#microphone\}
+
+- **用户看到的内容**：在 Android 11 及更高版本上，系统会弹出对话框，提供 **While using the app**、**Only this time** 和 **Don't allow** 三个选项。
+- **设置**：在 `AndroidManifest.xml` 中声明 `RECORD_AUDIO` 运行时权限。
+
+根据麦克风权限状态传入对应的结果：
+
+| Android 报告的状态 | 需传入的结果 |
+|:---------------------|:-----------------|
+| 已授权，包括 **Only this time** | 已授权，`granted` |
+| 在对话框中拒绝 | 未授权，`denied` |
+| 已拒绝，且 Android 未显示对话框 | 未授权，`permanently_denied` |
+
+- **限制**：**Microphone** 和 **Speech recognition** 使用相同的权限 `RECORD_AUDIO`。用户授权其中一项后，或 Android 不再显示该对话框时，请求另一项权限将直接返回相同的权限状态，不会再弹出对话框。
+
+### 照片 \{#photos\}
+
+- **用户看到的内容**：在 Android 14 及更高版本上，会弹出一个对话框，用户可以选择有限访问、完全访问或拒绝访问。选择有限访问后，系统会打开一个选择器，供用户挑选照片和视频。在 Android 13 上，该对话框没有有限访问选项。
+- **配置方式**：在 Android 13 及更高版本上，同时申请 `READ_MEDIA_IMAGES` 和 `READ_MEDIA_VIDEO` 权限。在 Android 14 及更高版本上，还需在此请求中加入 `READ_MEDIA_VISUAL_USER_SELECTED` 权限。在 Android 12 及更低版本上，申请 `READ_EXTERNAL_STORAGE` 权限。请在 `AndroidManifest.xml` 中声明全部四个权限：
+
+```xml title="AndroidManifest.xml"
+<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+<uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+<uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+<uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+```
+
+传入与照片和视频权限状态匹配的结果：
+
+| Android 报告内容 | 需传入的结果 |
+|:---------------------|:-----------------|
+| Android 13 及更高版本，已授予 `READ_MEDIA_IMAGES` 或 `READ_MEDIA_VIDEO` | Granted, `granted` |
+| Android 14 及更高版本，仅授予 `READ_MEDIA_VISUAL_USER_SELECTED` | Granted, `limited` |
+| Android 12 及更低版本，已授予 `READ_EXTERNAL_STORAGE` | Granted, `granted` |
+| 未授予任何权限，用户在弹窗中选择拒绝 | Not granted, `denied` |
+| 未授予任何权限，且 Android 未显示弹窗 | Not granted, `permanently_denied` |
+
+- **限制说明**：
+  - Google Play 将 `READ_MEDIA_IMAGES` 和 `READ_MEDIA_VIDEO` 权限的使用范围限制在[其政策规定的用例](https://developer.android.com/training/data-storage/shared/media)内。其他应用使用 Android 照片选择器，无需申请权限。
+  - 若要在 Android 14 上报告部分授权，请声明 `READ_MEDIA_VISUAL_USER_SELECTED` 权限。对于目标版本为 Android 14 或更高且未声明此权限的应用，当用户选择部分照片后，Android 会将 `READ_MEDIA_IMAGES` 和 `READ_MEDIA_VIDEO` 权限报告为已授予。应用进入后台后，Android 最终会撤销该授权。此时应用仅对已选择的部分内容返回 `granted`。
+  - Android 14 上对已选媒体的访问权限最终会过期。
+
+### 媒体库 \{#media_library\}
+
+- **用户看到的内容**：运行时权限对话框。
+- **设置**：Android 13 及更高版本，在 `AndroidManifest.xml` 中声明 `READ_MEDIA_AUDIO` 权限。Android 12 及更低版本，声明 `READ_EXTERNAL_STORAGE` 权限并设置 `android:maxSdkVersion="32"` 属性。
+
+传入与音频权限状态匹配的结果：
+
+| Android 报告内容 | 需传递的结果 |
+|:---------------------|:-----------------|
+| Granted | Granted，`granted` |
+| Denied in the dialog | Not granted，`denied` |
+| Denied, and Android showed no dialog | Not granted，`permanently_denied` |
+
+- **限制**：Android 不支持部分访问音频文件：`READ_MEDIA_VISUAL_USER_SELECTED` 权限仅适用于照片和视频。
+
+### 语音识别 \{#speech\}
+
+- **用户看到的内容**：麦克风对话框：Android 没有单独的语音识别权限。
+- **设置**：在 `AndroidManifest.xml` 中声明 `RECORD_AUDIO` 权限。`SpeechRecognizer` 类无需其他权限。如果应用目标版本为 Android 11（API 30）或更高版本，请为语音识别服务添加 `<queries>` 元素：
+
+```xml title="AndroidManifest.xml"
+<queries>
+    <intent>
+        <action android:name="android.speech.RecognitionService" />
+    </intent>
+</queries>
+```
+
+根据麦克风权限状态传入对应结果：
+
+| Android 返回的状态 | 需要传入的结果 |
+|:---------------------|:-----------------|
+| `SpeechRecognizer.isRecognitionAvailable()` 返回 `false` | 未授权，`unsupported` |
+| `RECORD_AUDIO` 已授权 | 已授权，`granted` |
+| 在对话框中被拒绝 | 未授权，`denied` |
+| 被拒绝，且 Android 未显示对话框 | 未授权，`permanently_denied` |
+
+- **限制**：
+  - 默认的 Android 识别器可能会将音频发送到远程服务器。
+  - **语音识别** 和 **麦克风** 共享 `RECORD_AUDIO` 权限。用户授予其中一项权限后，或 Android 停止显示其对话框后，请求另一项权限将直接返回相同的权限状态，不再弹出对话框。
+
+## 个人数据 \{#personal-data\}
+
+### 通讯录 \{#contacts\}
+
+- **用户看到的内容**：运行时权限对话框。
+- **设置**：在 `AndroidManifest.xml` 中声明 `READ_CONTACTS` 权限。如果应用需要写入通讯录，还需声明 `WRITE_CONTACTS` 权限。
+
+请根据通讯录权限状态传入对应的结果：
+
+| Android 上报的状态 | 需传入的结果 |
+|:---------------------|:-----------------|
+| 已授权 | Granted，`granted` |
+| 在对话框中拒绝 | Not granted，`denied` |
+| 已拒绝，且 Android 未弹出对话框 | Not granted，`permanently_denied` |
+
+### 日历 \{#calendar\}
+
+- **用户看到的内容**：运行时权限对话框。
+- **设置**：在 `AndroidManifest.xml` 中声明 `READ_CALENDAR` 权限。如需添加事件，还需声明 `WRITE_CALENDAR` 权限。请同时申请这两个权限。
+
+根据日历权限状态传入对应的结果：
+
+| Android 报告的状态 | 需传入的结果 |
+|:---------------------|:-----------------|
+| 已授权 | Granted，`granted` |
+| 在对话框中被拒绝 | Not granted，`denied` |
+| 被拒绝，且 Android 未显示对话框 | Not granted，`permanently_denied` |
+
+- **限制**：若要在无日历访问权限的情况下添加事件，请使用带有 `ACTION_INSERT` 操作的[日历 Intent](https://developer.android.com/identity/providers/calendar-provider)。
+
+### 健康数据 \{#health\}
+
+- **用户看到的内容**：Health Connect 权限界面，每种数据类型对应一个条目。Health Connect 会显示该界面，而不是运行时权限对话框。
+- **配置步骤**：
+  - 将 Health Connect 客户端库 `androidx.health.connect:connect-client` 添加到应用中。
+  - 在 `AndroidManifest.xml` 中为每种数据类型和访问权限添加 `<uses-permission>` 元素，例如 `android.permission.health.READ_STEPS` 权限。在 Google Play Console 中声明相同的数据类型。
+  - 添加一个 `Activity`，用于在 `androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE` 动作触发时展示隐私政策。对于 Android 14 及更高版本，还需为 `android.intent.action.VIEW_PERMISSION_USAGE` 动作添加 `<activity-alias>` 元素，并设置 `android.intent.category.HEALTH_PERMISSIONS` 类别及 `android:permission="android.permission.START_VIEW_PERMISSION_USAGE"` 属性。
+  - 添加包含 `com.google.android.apps.healthdata` 软件包的 `<queries>` 元素。
+  - 先调用 `HealthConnectClient.getSdkStatus()` 方法，再通过 `PermissionController.createRequestPermissionResultContract()` 方法返回的合约请求权限。Health Connect 需要 Android 9（API 28）或更高版本。Android 14 及更高版本已内置该功能。在 Android 13 及更低版本上，用户需要从 Google Play 安装 Health Connect 应用：当 `getSdkStatus()` 方法返回 `SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED` 状态时，应用可引导用户前往 Google Play。
+
+Pass the result that matches the health data access:
+
+| Android 报告内容 | 需传递的结果 |
+|:---------------------|:-----------------|
+| `getSdkStatus()` 未返回 `SDK_AVAILABLE` | 未授予，`unsupported` |
+| 所有请求的权限均已授予 | 已授予，`granted` |
+| 部分请求的权限已授予 | 已授予，`limited` |
+| 未授予任何权限，包括连续第二次取消 | 未授予，`denied` |
+| 未授予任何权限，且应用在本次请求前已记录连续两次取消：Health Connect 未显示任何界面 | 未授予，`permanently_denied` |
+| 读取已授予的权限失败 | 未授予，无参数 |
+
+- **如何传递结果**：当用户连续两次取消 Health Connect 界面后，只能通过 Health Connect 设置来授予权限。Health Connect 不会上报取消操作，因此你的应用需要将每次未获得授权的请求都计为一次取消。在连续两次取消后的下一次请求中，传入带有 `permanently_denied` 的未授权结果。Android 可能会在 Health Connect 界面打开期间重新创建 `Activity`（例如在旋转屏幕时）。要在重建后将结果传递给流程，请将 `onShowRequestPermission` 方法的 `callback` 参数保存在 `ViewModel` 中，Android 会在重建过程中保留 `ViewModel`。
+- **限制**：Health Connect 仅允许访问授权前 30 天内的数据，除非应用还拥有 `PERMISSION_READ_HEALTH_DATA_HISTORY` 权限。
+
+### 运动与健身 \{#motion\}
+
+- **用户看到的内容**：在 Android 10 及更高版本上，会弹出一个运行时权限对话框，请求访问身体活动数据。
+- **设置方法**：在 `AndroidManifest.xml` 中声明 `ACTIVITY_RECOGNITION` 权限。在 Android 10（API 29）及更高版本上，`ACTIVITY_RECOGNITION` 是一个运行时权限，涵盖计步器传感器、步骤检测器传感器以及 Activity Recognition API。在 Android 9 及更早版本上，Google Play 服务的 Activity Recognition API 使用安装时权限 `com.google.android.gms.permission.ACTIVITY_RECOGNITION`。
+
+传入与实体活动权限状态对应的结果：
+
+| Android 返回的状态 | 需传入的结果 |
+|:---------------------|:-----------------|
+| Granted | Granted，`granted` |
+| Denied in the dialog | Not granted，`denied` |
+| Denied, and Android showed no dialog | Not granted，`permanently_denied` |
+| On Android 9 and earlier, no runtime permission | Granted，`granted` |
+
+## 设备与主页 \{#device-and-home\}
+
+### 蓝牙 \{#bluetooth\}
+
+- **用户看到的内容**：在 Android 12 及更高版本上，针对 Android 12 或更高版本的应用会显示**附近设备**对话框，否则显示位置对话框。
+- **配置**：如果应用目标版本为 Android 12（API 31）或更高，请为 Android 12 及更高版本声明 `BLUETOOTH_SCAN` 和 `BLUETOOTH_CONNECT` 权限。若需要广播，还需声明 `BLUETOOTH_ADVERTISE` 权限。在 Android 11 及更低版本上，以及目标 API 级别较低的应用，蓝牙扫描需要 `ACCESS_FINE_LOCATION` 权限。Android 9 及更低版本也接受 `ACCESS_COARSE_LOCATION` 权限。在 Android 10 和 11 上于后台进行扫描还需要 `ACCESS_BACKGROUND_LOCATION` 权限。在 Android 11 及更低版本上，以及目标 API 级别较低的应用，`BLUETOOTH` 和 `BLUETOOTH_ADMIN` 是安装时权限：
+
+```xml title="AndroidManifest.xml"
+<uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+<uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+<uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
+<uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+```
+
+传入与蓝牙权限状态匹配的结果：
+
+| Android 报告内容 | 需传递的结果 |
+|:---------------------|:-----------------|
+| 设备不支持蓝牙：缺少 `FEATURE_BLUETOOTH`，或 BLE 应用缺少 `FEATURE_BLUETOOTH_LE` | 未授权，`unsupported` |
+| 所有请求的权限均已授权 | 已授权，`granted` |
+| 在对话框中拒绝 | 未授权，`denied` |
+| 拒绝，且 Android 未显示对话框 | 未授权，`permanently_denied` |
+| Android 11 及更早版本，或目标 API 低于 31 时，`ACCESS_FINE_LOCATION` 的权限状态。在 Android 10 和 11 上，模糊位置权限不足以执行扫描 | 与 **使用应用时的位置权限** 相同 |
+
+- **如何传递结果**：蓝牙适配器关闭并不代表权限被拒绝。请根据权限状态传递结果，而非根据适配器状态。
+- **限制**：
+  - 当应用设置了 `neverForLocation` 标志时，Android 会从扫描结果中过滤掉部分 BLE 信标。
+  - 蓝牙属于**附近设备**权限组，用户在设置中统一开启或关闭该组权限。
+
+### 本地网络 \{#local_network\}
+
+- **用户所见**：在 Android 17 及更高版本上，若应用的目标版本为 Android 17 或更高，系统会弹出运行时权限对话框。否则不会弹出对话框：应用通过 `INTERNET` 权限即可访问本地网络。
+- **配置**：如果应用的目标 API 级别为 Android 17（API 37）或更高，需在 `AndroidManifest.xml` 中声明 `ACCESS_LOCAL_NETWORK` 权限。若目标 API 级别较低，则无需声明或请求该权限。`NEARBY_WIFI_DEVICES` 是另一个不同的权限。
+
+传入与本地网络权限状态相匹配的结果：
+
+| Android 报告的情况 | 需要传递的结果 |
+|:---------------------|:-----------------|
+| 应用目标版本为 Android 16 或更低，或设备运行 Android 16 或更早版本：访问权限随 `INTERNET` 一同授予 | 已授权，`granted` |
+| 应用目标版本为 Android 17 或更高，且权限已授予 | 已授权，`granted` |
+| 应用目标版本为 Android 17 或更高，在对话框中被拒绝 | 未授权，`denied` |
+| 应用目标版本为 Android 17 或更高，被拒绝，且 Android 未显示任何对话框 | 未授权，`permanently_denied` |
+
+- **限制**：
+  - 在 Android 17 上，`ACCESS_LOCAL_NETWORK` 权限属于**附近设备**组。如果用户已授予该组中的另一个权限（例如蓝牙），Android 将不会为本地网络显示对话框。Android 也允许应用在之前遭拒后再次请求权限。
+  - 在 Android 17 上，系统选择器（例如输出切换器和带有 `FLAG_SHOW_PICKER` 标志的 `NsdManager` 类）无需此权限即可让应用访问用户选择的设备。请参阅[本地网络权限](https://developer.android.com/privacy-and-security/local-network-permission)。
+
+## Android 不支持的权限 \{#permissions-that-android-doesnt-have\}
+
+当流程请求以下权限之一时，你的应用将以 `unsupported` 返回未授权结果，不会弹出任何对话框：
+
+- **应用追踪（ATT）**：Android 上的广告 ID 使用安装时权限 `com.google.android.gms.permission.AD_ID`，不会向用户弹出任何请求。请勿因应用拥有广告 ID 就传入 `granted`。
+- **Apple Music**。
+- **提醒事项**：Android 没有系统提醒事项存储库。`CalendarContract.Reminders` 表存储的是日历事件的闹钟，而非提醒事项。
+- **HomeKit**。
+- **专注模式**：Android 应用无需权限即可读取勿扰模式状态。
+- **Siri**。

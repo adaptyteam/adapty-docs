@@ -1,0 +1,108 @@
+---
+title: "Skill d'agent pour les monnaies virtuelles"
+description: "Installez le skill de monnaies virtuelles pour que votre outil IA lise et modifie les monnaies virtuelles Adapty et les produits associés, et explique et corrige les soldes utilisateurs."
+metadataTitle: "Skill d'agent pour les monnaies virtuelles | Documentation Adapty"
+---
+
+[Les devises virtuelles](virtual-currencies) accordent des crédits à vos utilisateurs lorsqu'ils achètent un produit ou renouvellent un abonnement. Le skill virtual-currencies les gère depuis votre outil d'IA. Votre agent liste vos devises, affiche le nombre de crédits accordés par chaque produit associé, crée une devise, et ajoute, modifie ou supprime ses produits liés. Il lit également les transactions de crédits et les soldes d'un utilisateur, ce qui lui permet d'expliquer pourquoi cet utilisateur a un solde donné. Avec votre accord, il crédite ou débite le solde d'un utilisateur. Il fonctionne via les [commandes CLI `adapty virtual-currencies`](developer-cli-virtual-currencies) ou le [serveur Adapty MCP](adapty-mcp).
+
+:::note
+Avant chaque modification, le skill vous montre ce qui va changer et attend votre approbation. Lorsque le skill modifie le nombre de crédits accordés par un produit, ce changement s'applique à partir du prochain achat ou renouvellement. Une correction de solde s'applique immédiatement.
+:::
+
+## Ce que vous pouvez demander
+
+Formulez votre demande comme si vous briefiez un collègue. Inutile de nommer le skill :
+
+```
+Which virtual currencies does my app have?
+
+How many gems does the Starter pack give?
+
+Give the Starter pack 50 gems.
+
+Create a currency "Gems" and give 100 gems for each Gem pack purchase.
+
+Stop giving gems for the Weekly subscription.
+
+Why does user 4512 have 40 coins?
+
+User 4512 should have 50 gems, not 40. Correct the balance.
+
+A player's 400 coins disappeared after they reinstalled the app. Why?
+```
+
+<AgentChat title="virtual-currencies" caption="Exemple de conversation avec une application exemple. Vos produits et devises seront différents.">
+<ChatTurn role="user">Donne 50 gemmes au pack Starter.</ChatTurn>
+<ChatTurn role="tool" summary="Lire la devise">
+
+- `adapty virtual-currencies list`
+- `adapty virtual-currencies get <gems-id>`
+
+</ChatTurn>
+<ChatTurn role="confirm" summary="Modifier les gemmes du pack Starter">
+
+Modifier le nombre de gemmes crédités par le pack Starter.
+
+- Starter pack : 30 → 50 gemmes pour chaque achat.
+- Les 3 autres produits de Gemmes restent inchangés.
+- **Le nouveau montant s'applique à partir du prochain achat. Les achats précédents conservent leurs gemmes.**
+
+Modifier ?
+
+1. Oui
+2. Non
+
+</ChatTurn>
+</AgentChat>
+
+## Avant de commencer \{#before-you-start\}
+
+- **Produits dans Adapty** : une devise accorde des crédits via ses [produits](create-product) liés dans Adapty.
+- **Un outil IA connecté à votre compte Adapty** : le skill fonctionne via le [serveur MCP Adapty](adapty-mcp) ou l'[Adapty CLI](developer-cli). Dans Claude Code et Codex, le plugin ajoute le serveur MCP, vous n'avez qu'à vous connecter. Le skill détecte lequel des deux votre outil IA possède et l'utilise. Si vous avez les deux, il utilise le serveur MCP. Si vous n'en avez aucun, le skill vous demande lequel configurer.
+
+## Installer le skill \{#install-the-skill\}
+
+Le skill virtual-currencies fait partie du [plugin Adapty](manage-adapty-with-ai).
+
+<AdaptySkillsInstall />
+
+## Ce que le skill demande avant chaque modification \{#what-the-skill-asks-before-each-change\}
+
+Juste avant chaque modification, le skill charge les dernières données depuis Adapty et vous montre ce qui va changer. Il attend ensuite votre validation, même si vous aviez dit « allez-y » avant qu'il affiche la modification. Si vous refusez, le skill ne change rien.
+
+| Modification | Ce que le skill vous indique |
+|---|---|
+| Créer une devise | Le code, le nom et ses produits liés. Vous ne pouvez pas supprimer une devise ni modifier son code, et une application peut avoir jusqu'à 20 devises. Un solde appartient à un seul profil utilisateur ; si vos utilisateurs ne se connectent pas, ils perdent leurs crédits en réinstallant l'application ou en changeant d'appareil. |
+| Ajouter ou modifier des produits liés | Chaque produit modifié : nouveau, ou ses crédits avant et après, pour chaque achat ou chaque période d'abonnement. Les abonnés actuels reçoivent le nouveau montant à leur prochain renouvellement. Les autres produits liés restent inchangés. |
+| Supprimer un produit lié | Le produit avec ses crédits actuels. Ses achats cessent d'accorder des crédits pour cette devise, et aucune transaction n'enregistre les achats qui n'en accordent pas. Les crédits déjà accordés sont conservés. |
+| Modifier le nom ou la description | Le nom ou la description avant et après. Le reste reste tel quel. |
+| Corriger le solde d'un utilisateur | L'utilisateur, le solde avant et après, le code de la devise, la direction et l'opération, par exemple `4512: 40 → 50 GEMS, credit, adjustment`. Chaque correction modifie le solde d'une seule devise pour un seul utilisateur. Vous ne pouvez pas annuler une correction. Pour la compenser, demandez une deuxième correction du même montant dans la direction opposée. |
+
+Quelqu'un d'autre peut modifier le nom, la description ou les produits liés d'une devise virtuelle en même temps que le skill. Si cette modification survient pendant que le skill attend votre approbation, le skill n'écrase pas ces changements et ne sauvegarde rien. Le skill vous présente alors à nouveau sa modification, basée sur les données les plus récentes, et vous demande votre approbation.
+
+Lorsqu'une modification échoue en raison d'une erreur réseau ou serveur, le skill ne peut pas savoir si Adapty a enregistré la modification. Au lieu de la renvoyer, le skill charge les dernières données depuis Adapty et vous indique ce qu'Adapty a sauvegardé. Si certaines modifications que vous avez approuvées ne sont pas enregistrées, le skill vous montre ce qui reste à modifier et vous demande à nouveau votre approbation.
+
+La correction de solde est une exception, car Adapty effectue une correction par clé d'idempotence. Lorsqu'une correction échoue en raison d'une erreur réseau ou serveur, le skill renvoie cette correction à Adapty une fois de plus avec la même clé, dans l'heure suivant le premier envoi :
+
+- Si le premier envoi a effectué la correction, le second n'apporte aucun changement.
+- Si le premier envoi n'a pas effectué la correction, le second l'applique.
+
+La skill n'envoie jamais une correction une deuxième fois avec une nouvelle clé, car une nouvelle clé génère une deuxième correction. Si la skill n'a pas de clé pour la correction, qu'une heure s'est écoulée, ou que le deuxième envoi échoue également, la skill n'essaie plus de renvoyer la correction. Elle lit les soldes et transactions de l'utilisateur, vous indique ce qu'Adapty a enregistré, puis s'arrête. Si Adapty n'a pas enregistré la correction, redemandez-la à la skill. La skill vous montre la correction et attend votre approbation.
+
+## Comment le skill explique un solde \{#how-the-skill-explains-a-balance\}
+
+Demandez pourquoi un utilisateur a un solde, et le skill lit les transactions et soldes de crédit de l'utilisateur, par l'ID de profil ou par votre propre ID utilisateur. Il vous indique quels achats, dépenses et attributions ont constitué le solde, et quels crédits arrivent à expiration et quand. Le [profil de l'utilisateur](virtual-currency-balance) dans le tableau de bord affiche les mêmes données.
+
+Si les crédits d'un utilisateur disparaissent après une réinstallation, sur un nouvel appareil ou après une connexion, le skill vous demande le profil précédent de l'utilisateur et lit son solde. Un solde appartient à un seul profil et ne se transfère pas vers un autre, donc les crédits restent sur le profil précédent. Pour conserver le solde de chaque utilisateur sur tous ses appareils, [identifiez vos utilisateurs](virtual-currency-balance#balances-profiles-and-devices).
+
+Pour corriger le solde après l'explication, demandez au skill d'effectuer la correction. Le skill vous montre la correction et attend votre approbation.
+
+## Limites \{#limits\}
+
+- **Pas de suppression de devise** : vous ne pouvez ni supprimer une devise ni modifier son code, que ce soit dans le skill ou dans le tableau de bord.
+- **Un utilisateur par correction** : chaque correction modifie le solde d'une seule devise pour un seul utilisateur, comme le fait le formulaire [Adjust balance](virtual-currency-balance#adjust-a-balance-manually) du tableau de bord. Votre serveur dépense et accorde des crédits via l'API côté serveur : consultez le [Démarrage rapide avec la monnaie virtuelle](virtual-currency-quickstart) et [Accorder un solde initial](grant-initial-balance).
+- **Clé d'idempotence valable une heure** : Adapty applique la clé d'une correction une seule fois par utilisateur, pendant une heure, sans comparer le reste de la requête. Pour plus de détails, consultez [Envoyer une correction une seule fois](developer-cli-virtual-currencies#send-a-correction-only-once).
+- **Aucune modification sans supervision** : toute modification nécessite une approbation humaine. Si le skill s'exécute dans un contexte où personne ne peut approuver une modification — tâche planifiée ou script automatique, par exemple — il ne change rien dans Adapty. Il répond à la place avec une commande CLI que vous pouvez exécuter vous-même. Pour automatiser les modifications, contournez le skill et exécutez les [commandes CLI avec `--yes`](developer-cli-virtual-currencies#confirmation-in-scripts-and-agents) dans votre script.
+
+Pour exécuter les commandes vous-même, sans le skill, consultez [Gérer les monnaies virtuelles depuis la CLI](developer-cli-virtual-currencies).

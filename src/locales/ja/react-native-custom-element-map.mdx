@@ -4,45 +4,39 @@ description: "カスタム要素を使って、フロー画面上にユーザー
 metadataTitle: "フロー内で近隣の場所をマップに表示する | React Native SDK | Adapty ドキュメント"
 ---
 
-このレシピに従って、フローにインタラクティブなマップを組み込みましょう。マップにはユーザーの半径2km以内にある提携フィットネスセンターなどのスポットが表示されます。アプリは[カスタム要素](flow-custom-elements)としてマップをネイティブビューでレンダリングします（iOS では MapKit、Android では MapLibre を使用）。アプリはフロー画面上で位置情報へのアクセスを要求します。
+このレシピに従って、フロー内にインタラクティブマップを組み込みましょう。マップにはユーザーの近く（2 km以内）にあるパートナーフィットネスセンターなどのスポットが表示されます。アプリは[カスタム要素](flow-custom-elements)としてマップをネイティブビューでレンダリングします。iOS では MapKit、Android では MapLibre を使用します。マップの前の画面でユーザーが位置情報へのアクセスを許可または拒否します。
 
-<DocVideo id="custom-element-map-demo.mp4" width="300px" alt="完成したフロー：マップにユーザー近くのフィットネスセンターが表示され、ユーザーが別のエリアにマップをドラッグして元に戻す様子。" />
+<DocVideo id="custom-element-map-demo.mp4" width="300px" alt="完成したフロー：マップにユーザー近くのフィットネスセンターが表示され、ユーザーがマップを別のエリアにドラッグして戻す様子。" />
 
 ## 始める前に \{#before-you-start\}
 
-- Adapty React Native SDK 4.4 以降にアプリを更新してください。それより古いバージョンのSDKでは、すべてのカスタム要素に[フォールバックコンテンツ](flow-custom-elements#set-fallback-content)が表示されます。
-- フローを[取得](react-native-get-pb-paywalls)および[表示](react-native-present-paywalls)するようにアプリをセットアップしてください。
-- [React Native ガイド](react-native-flow-custom-elements#before-you-start)に従って、カスタム要素用のアプリのネイティブコードをセットアップしてください。
+- アプリを Adapty React Native SDK 4.4 以降にアップデートしてください。それ以前の SDK バージョンでは、すべてのカスタム要素に[フォールバックコンテンツ](flow-custom-elements#set-fallback-content)が表示されます。
+- [フェッチ](react-native-get-pb-paywalls)および[表示](react-native-present-paywalls)フローのセットアップを行ってください。
+- [React Native ガイド](react-native-flow-custom-elements#before-you-start)の手順に従って、カスタム要素用のネイティブコードをセットアップしてください。
 - iOS では、マップビューに iOS 17 以降が必要です。iOS 16 ではフォールバックが表示されます。
-- iOS で位置情報へのアクセスをユーザーに求めるには、`NSLocationWhenInUseUsageDescription` キーを `ios/YourApp/Info.plist` に追加してください。値には「近くのフィットネスセンターを探す」などのプロンプトテキストを設定してください。
-- Android では、`org.maplibre.gl:android-sdk-opengl` から Gradle を使って MapLibre をアプリに追加してください。このアーティファクトを使用すると、デフォルトの `android-sdk` アーティファクトが必要とする Vulkan 非搭載デバイスにも Google Play からアプリが提供されます。
-- Android では、MapLibre の要件に合わせて `minSdk` を 23 以上に設定してください。
+- iOS で位置情報へのアクセスをユーザーに求めるには、`ios/YourApp/Info.plist` に `NSLocationWhenInUseUsageDescription` キーを追加してください。値には「Find fitness centers near you.」のように、位置情報を使用する理由を設定します。iOS はこのテキストを位置情報のアラートに表示します。
+- Android では、`org.maplibre.gl:android-sdk-opengl` アーティファクトから Gradle を使用して MapLibre をアプリに追加してください。このアーティファクトを使用すると、デフォルトの `android-sdk` アーティファクトが必要とする Vulkan 非対応デバイスにも Google Play からアプリを配信できます。
+- Android では、MapLibre の要件に合わせて `minSdk` プロパティを 23 以上に設定してください。
 
-Android アプリをおおよその位置情報のみに制限するには、`android/app/src/main/AndroidManifest.xml` の `<manifest>` 要素内に以下を追加してください。`<manifest>` 要素に `xmlns:tools="http://schemas.android.com/tools"` が宣言されていることを確認してください。
-
-```xml showLineNumbers title="AndroidManifest.xml"
-<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-<!-- removes precise location, which MapLibre declares -->
-<uses-permission
-    android:name="android.permission.ACCESS_FINE_LOCATION"
-    tools:node="remove" />
-```
-
-## 1. カスタム要素をスクリーンに追加する \{#1-add-the-custom-element-to-the-screen\}
-
-<CustomElementMapBuilderSetup />
-
-カスタム要素の中に、地図の画像を表示する [**Image**](custom-media#image) を追加します。以下の場合、ユーザーにはこれが[フォールバック](flow-custom-elements#set-fallback-content)として表示されます：
-
-- アプリのバージョンが地図表示に対応していない場合。
-- スクリーンが開く前に位置情報へのアクセスを拒否していた場合。
-- デバイスが iOS 16 で動作している場合。
+## 1. 位置情報へのアクセスを求める \{#1-ask-for-location-access\}
 
 <CustomElementMapLocationPrompt />
 
-## 2. マップビューを作成する \{#2-create-the-map-view\}
+ユーザーが **Continue** をタップすると、Adapty SDK はアプリ内のパーミッションハンドラーにパーミッションリクエストを送信します。位置情報ダイアログを表示してその結果をフローに渡すには、[`requestLocationWhenInUse()` 関数](react-native-handle-permissions#location_when_use)をハンドラーに追加してください。
 
-場所の型と、ロケーションアクセス用のモデルを作成します：
+## 2. カスタム要素を画面に追加する \{#2-add-the-custom-element-to-the-screen\}
+
+<CustomElementMapBuilderSetup />
+
+カスタム要素の中に、地図の画像として[**Image**](custom-media#image)を追加します。次のような場合に、ユーザーには[フォールバック](flow-custom-elements#set-fallback-content)として表示されます：
+
+- ユーザーのアプリバージョンが地図を表示できない場合。
+- ユーザーが位置情報へのアクセスを許可していない場合。
+- ユーザーのデバイスが iOS 16 で動作している場合。
+
+## 3. マップビューを作成する \{#3-create-the-map-view\}
+
+場所の型と、位置情報アクセスを読み取るモデルを作成します：
 
 <Tabs groupId="platform" queryString>
 <TabItem value="ios" label="iOS (Swift)" default>
@@ -56,29 +50,14 @@ struct Place: Identifiable {
     let coordinate: CLLocationCoordinate2D
 }
 
-// One location manager for the resolver and the map view
+// Reads location access for the resolver
 @MainActor
-final class LocationAccess: NSObject, ObservableObject, CLLocationManagerDelegate {
-    @Published private(set) var status: CLAuthorizationStatus = .notDetermined
-    var isMapOnScreen = false
+final class LocationAccess {
     private let manager = CLLocationManager()
 
-    var isDenied: Bool { status == .denied || status == .restricted }
-
-    override init() {
-        super.init()
-        manager.delegate = self
-        status = manager.authorizationStatus
-    }
-
-    // Shows the prompt only if the user hasn't answered it yet
-    func requestAccess() {
-        manager.requestWhenInUseAuthorization()
-    }
-
-    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+    var isAllowed: Bool {
         let status = manager.authorizationStatus
-        Task { @MainActor in self.status = status }
+        return status == .authorizedWhenInUse || status == .authorizedAlways
     }
 }
 ```
@@ -91,37 +70,14 @@ final class LocationAccess: NSObject, ObservableObject, CLLocationManagerDelegat
 // a place of your app, such as a partner fitness center
 data class Place(val name: String, val latitude: Double, val longitude: Double)
 
-private const val PERMISSION = Manifest.permission.ACCESS_COARSE_LOCATION // approximate location
+private const val PERMISSION = Manifest.permission.ACCESS_COARSE_LOCATION // granted with approximate or precise location
 
-// one location access model for the resolver and the map view
+// reads location access for the resolver
 class LocationAccess(context: Context) {
     private val appContext = context.applicationContext
-    // checkSelfPermission returns the same value before the first request and after a denial: save the answer
-    private val answers = appContext.getSharedPreferences("location_access", Context.MODE_PRIVATE)
-    private var isAsking = false
-    var isMapOnScreen = false
 
     val isAllowed: Boolean
         get() = ContextCompat.checkSelfPermission(appContext, PERMISSION) == PackageManager.PERMISSION_GRANTED
-
-    val isDenied: Boolean
-        get() = !isAllowed && answers.getBoolean("denied", false)
-
-    // requests location access and saves the answer
-    // unregister the returned launcher when the view leaves the screen
-    fun requestAccess(activity: ComponentActivity, onAnswer: (Boolean) -> Unit): ActivityResultLauncher<String> {
-        val isPromptOpen = isAsking // after a screen rotation, this request receives the answer from the open prompt
-        val request = activity.activityResultRegistry.register("location_access", RequestPermission()) { granted ->
-            isAsking = false
-            answers.edit().putBoolean("denied", !granted).apply()
-            onAnswer(granted)
-        }
-        if (!isPromptOpen) {
-            isAsking = true
-            request.launch(PERMISSION)
-        }
-        return request
-    }
 }
 
 // the activity that shows the flow
@@ -132,7 +88,7 @@ tailrec fun Context.findComponentActivity(): ComponentActivity =
 </TabItem>
 </Tabs>
 
-マップ付きのビューを作成します。このビューは位置情報へのアクセスを要求し、ユーザーの半径2km以内にある各プレースにマーカーを表示します。
+マップを含むビューを作成します。このビューは、ユーザーの半径2km以内にあるすべてのプレイスにマーカーを表示します：
 
 <Tabs groupId="platform" queryString>
 <TabItem value="ios" label="iOS (Swift)" default>
@@ -141,53 +97,38 @@ tailrec fun Context.findComponentActivity(): ComponentActivity =
 
 @available(iOS 17.0, *)
 struct NearbyFitnessCentersMap: View {
-    @ObservedObject var access: LocationAccess
     let places: [Place]
     @State private var position: MapCameraPosition = .userLocation(fallback: .automatic)
     @State private var nearbyPlaces: [Place] = []
 
     var body: some View {
-        ZStack {
-            if access.isDenied {
-                ContentUnavailableView(
-                    "Location access is off",
-                    systemImage: "location.slash",
-                    description: Text("To see fitness centers near you, allow location access in Settings.")
-                )
-            } else {
-                Map(position: $position) {
-                    UserAnnotation()
-                    ForEach(nearbyPlaces) { place in
-                        Marker(place.name, systemImage: "dumbbell.fill", coordinate: place.coordinate)
-                            .tint(.teal)
-                    }
-                }
-                .task {
-                    access.requestAccess()
-                    do {
-                        for try await update in CLLocationUpdate.liveUpdates() {
-                            guard let location = update.location else { continue }
-                            nearbyPlaces = places.filter { place in
-                                let placeLocation = CLLocation(
-                                    latitude: place.coordinate.latitude,
-                                    longitude: place.coordinate.longitude
-                                )
-                                return location.distance(from: placeLocation) <= 2_000 // meters
-                            }
-                            withAnimation {
-                                position = .automatic // zoom to fit the user and the places
-                            }
-                            break
-                        }
-                    } catch {
-                        // the map still shows the location of the user
-                    }
-                }
+        Map(position: $position) {
+            UserAnnotation()
+            ForEach(nearbyPlaces) { place in
+                Marker(place.name, systemImage: "dumbbell.fill", coordinate: place.coordinate)
+                    .tint(.teal)
             }
         }
-        // Tells the resolver that the map is on the screen
-        .onAppear { access.isMapOnScreen = true }
-        .onDisappear { access.isMapOnScreen = false }
+        .task {
+            do {
+                for try await update in CLLocationUpdate.liveUpdates() {
+                    guard let location = update.location else { continue }
+                    nearbyPlaces = places.filter { place in
+                        let placeLocation = CLLocation(
+                            latitude: place.coordinate.latitude,
+                            longitude: place.coordinate.longitude
+                        )
+                        return location.distance(from: placeLocation) <= 2_000 // meters
+                    }
+                    withAnimation {
+                        position = .automatic // zoom to fit the user and the places
+                    }
+                    break
+                }
+            } catch {
+                // the map still shows the location of the user
+            }
+        }
     }
 }
 ```
@@ -204,13 +145,11 @@ const val MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
 
 class NearbyFitnessCentersMap(
     context: Context,
-    private val access: LocationAccess,
     private val places: List<Place>,
 ) : FrameLayout(context), DefaultLifecycleObserver, LocationEngineCallback<LocationEngineResult> {
     private val activity = context.findComponentActivity()
     private val locationEngine = LocationEngineDefault.getDefaultLocationEngine(context)
     private val mapView: MapView
-    private var permissionRequest: ActivityResultLauncher<String>? = null
 
     init {
         MapLibre.getInstance(context)
@@ -222,20 +161,11 @@ class NearbyFitnessCentersMap(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        access.isMapOnScreen = true // tells the resolver that the map is on the screen
         activity.lifecycle.addObserver(this)
-        when {
-            access.isAllowed -> showUser()
-            access.isDenied -> showAccessOff()
-            else -> permissionRequest = access.requestAccess(activity) { granted ->
-                if (granted) showUser() else showAccessOff()
-            }
-        }
+        showUser()
     }
 
     override fun onDetachedFromWindow() {
-        access.isMapOnScreen = false
-        permissionRequest?.unregister()
         locationEngine.removeLocationUpdates(this)
         activity.lifecycle.removeObserver(this)
         // the SDK creates a new view each time the custom element appears: release this map
@@ -286,27 +216,17 @@ class NearbyFitnessCentersMap(
         // zoom in on the area around the user
         map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(user.latitude, user.longitude), 12.0))
     }
-
-    private fun showAccessOff() {
-        mapView.visibility = GONE
-        addView(TextView(context).apply {
-            text = "Location access is off. To see fitness centers near you, allow location access in Settings."
-            gravity = Gravity.CENTER
-        })
-    }
 }
 ```
 
-ビューはOpenFreeMap（APIキー不要の無料サービスで、稼働保証なし）からマップを読み込みます。別のタイルソースに切り替えるには、`MAP_STYLE_URL` 定数を変更してください。
+ビューはOpenFreeMapからマップを読み込みます。これは無料サービスでAPIキーが不要ですが、稼働保証はありません。別のタイルソースに切り替えるには、`MAP_STYLE_URL` 定数を変更してください。
 
 </TabItem>
 </Tabs>
 
-ユーザーが画面で位置情報へのアクセスを拒否した場合、ビューはマップをSettings（設定）でのアクセス許可方法を説明するメッセージに置き換えます。
+## 4. カスタム要素にマップを対応付ける \{#4-match-the-map-to-the-custom-element\}
 
-## 3. カスタム要素にマップを対応付ける \{#3-match-the-map-to-the-custom-element\}
-
-[アプリ全体のリゾルバー](react-native-flow-custom-elements#pass-the-resolver-to-the-sdk)に、`LocationAccess` モデルとその場所のプロパティを追加します。次に、`map` タイプと `fitness_centers` ID に対してマップビューを返すようにします。ハイライト行が追加・変更箇所です。アプリにまだアプリ全体の[リゾルバー](react-native-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views)がない場合は、コード全体をコピーしてください：
+[アプリ全体のリゾルバー](react-native-flow-custom-elements#pass-the-resolver-to-the-sdk)に、`LocationAccess` モデルとプレースのプロパティを追加します。次に、`map` タイプと `fitness_centers` IDに対してマップビューを返します。ハイライトされた行が追加・変更箇所です。アプリにまだアプリ全体の[リゾルバー](react-native-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views)がない場合は、コード全体をコピーしてください。
 
 <Tabs groupId="platform" queryString>
 <TabItem value="ios" label="iOS (Swift)" default>
@@ -327,10 +247,10 @@ struct CustomElementsResolver: AdaptyUICustomElementsResolver {
             guard #available(iOS 17.0, *) else {
                 return nil // iOS 16: show the fallback
             }
-            if locationAccess.isDenied, !locationAccess.isMapOnScreen {
-                return nil // access denied before the screen opened: show the fallback
+            guard locationAccess.isAllowed else {
+                return nil // no location access: show the fallback
             }
-            return AnyView(NearbyFitnessCentersMap(access: locationAccess, places: places))
+            return AnyView(NearbyFitnessCentersMap(places: places))
         // the other cases of your resolver
         default:
             return nil
@@ -354,11 +274,11 @@ class CustomElementsResolver(
         when (type) {
             "map" -> when (id) {
                 "fitness_centers" ->
-                    if (locationAccess.isDenied && !locationAccess.isMapOnScreen) {
-                        null // access denied before the screen opened: show the fallback
+                    if (!locationAccess.isAllowed) {
+                        null // no location access: show the fallback
                     } else {
                         AdaptyCustomElementContent.view(
-                            factory = { context, _ -> NearbyFitnessCentersMap(context, locationAccess, places) },
+                            factory = { context, _ -> NearbyFitnessCentersMap(context, places) },
                         )
                     }
                 // the other maps of your resolver
@@ -380,7 +300,7 @@ class CustomElementsResolver(
 <Tabs groupId="platform" queryString>
 <TabItem value="ios" label="iOS (Swift)" default>
 
-`AppDelegate.swift` にインポートを追加し、`application(_:didFinishLaunchingWithOptions:)` メソッドでリゾルバーを設定します。ハイライトされた行が追加箇所です。`AppDelegate` クラスの残りの部分はそのままにしてください：
+`AppDelegate.swift` にインポートを追加し、`application(_:didFinishLaunchingWithOptions:)` メソッド内でリゾルバーを設定します。ハイライトされた行が追加箇所です。`AppDelegate` クラスの残りの部分はそのまま維持してください：
 
 ```swift showLineNumbers title="ios/YourApp/AppDelegate.swift" {1-2,11-16}
 
@@ -405,7 +325,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 </TabItem>
 <TabItem value="android" label="Android (Kotlin)">
 
-`MainApplication.kt` に場所のプロパティを追加し、`onCreate` メソッドでリゾルバーを設定します。ハイライトされた行が追加箇所です。`MainApplication` クラスの残りの部分はそのままにしてください。
+`MainApplication.kt` に、プレースメント用のプロパティを追加し、`onCreate` メソッドでリゾルバーを設定します。ハイライトされた行が追加箇所です。`MainApplication` クラスの他の部分はそのままにしてください：
 
 ```kotlin showLineNumbers title="MainApplication.kt" {1,4-8,14}
 
@@ -429,19 +349,21 @@ class MainApplication : Application(), ReactApplication {
 </TabItem>
 </Tabs>
 
-JavaScriptコードでプレースを読み込む場合は、[体重目標チャートのレシピ](react-native-custom-element-interactive-chart)が体重データに対して行っているように、Turbo Native Moduleを通じてネイティブコードが書き込むストアに保持してください。
+JavaScriptコードでプレースを読み込む場合は、Turbo Native Moduleを通じてネイティブコードのストアに送信してください。例については、[体重目標チャートのレシピ](react-native-custom-element-interactive-chart)を参照してください。現在の体重と目標体重はこの方法で送信されています。
 
-## 4. デバイスでテストする \{#4-test-on-a-device\}
+## 5. デバイスでテストする \{#5-test-on-a-device\}
 
 フローとペイウォールビルダーはアプリのコードを実行できないため、キャンバスにはフォールバックのみが表示されます。マップをプレビューするには:
 
-1. [フローを公開します](builder-save-publish)。キャッシュされたバージョンではなく最新の公開バージョンを確認するには、デバイスを[テストデバイス](test-devices)として登録してください。
+1. [フローを公開します](builder-save-publish)。キャッシュではなく最新の公開バージョンを確認するには、デバイスを[テストデバイス](test-devices)として登録してください。
 2. マップにマーカーを表示するには、現在地から2km以内の場所をプレイスリストに追加してください。
-3. リゾルバーを含むアプリのビルドを実行します。iOS の場合は iOS 17 以降のデバイスを使用してください。画面を開いて位置情報へのアクセスを許可し、マップに現在地と追加したプレイスのマーカーが表示されることを確認してください。
+3. リゾルバーとパーミッションハンドラーを含むアプリのビルドを実行します。iOS の場合は iOS 17 以降のデバイスを使用してください。マップの前の画面で **Continue** をタップし、位置情報へのアクセスを許可します。マップに現在地と追加した場所のマーカーが表示されていることを確認してください。
 
-フォールバックをテストするには、位置情報へのアクセスを拒否してください：
+フォールバックをテストするには、位置情報へのアクセスを拒否します：
 
-- **iOS**: **設定**アプリで、**プライバシーとセキュリティ** > **位置情報サービス** > *お使いのアプリ*と進み、**なし**を選択します。その後、画面を再度開きます。
-- **Android**: **設定**アプリで、アプリの位置情報アクセスをオフにします。画面を開き、プロンプトが表示された場合は位置情報アクセスを拒否します。マップビューに設定に関するメッセージが表示されます。画面を再度開き、フォールバックが表示されることを確認します。
+- **iOS**: **設定**アプリで、**プライバシーとセキュリティ** > **位置情報サービス** > *お使いのアプリ*と進み、**なし**を選択してください。その後、フローを再度開きます。
+- **Android**: **設定**アプリで、アプリの位置情報アクセスをオフにしてください。その後、フローを再度開きます。**続ける**をタップした後にAndroidが権限ダイアログを表示した場合は、位置情報アクセスを拒否してください。
 
-フォールバックがマップの代わりに表示される理由を調べるには、React Native ガイドの[デバイスでテストする](react-native-flow-custom-elements#test-on-a-device)セクションの手順に従ってください。
+フローで位置情報を拒否したユーザーが地図の画面をスキップして先に進む場合は、フローがその画面を正しく飛ばしているか確認してください。スキップされない場合は、地図の画面にフォールバックが表示されているか確認してください。
+
+デバイスでのテスト方法については、React Nativeガイドの[デバイスでのテスト](react-native-flow-custom-elements#test-on-a-device)セクションをご覧ください。

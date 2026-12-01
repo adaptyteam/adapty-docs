@@ -1,0 +1,117 @@
+---
+title: "Hiển thị địa điểm lân cận trên bản đồ trong một flow"
+description: "Hiển thị bản đồ các địa điểm gần người dùng, chẳng hạn như các trung tâm thể dục đối tác, trong một phần tử tùy chỉnh trên màn hình flow."
+metadataTitle: "Hiển thị địa điểm lân cận trên bản đồ trong một flow | Unity SDK | Tài liệu Adapty"
+---
+
+Làm theo hướng dẫn này để thêm bản đồ tương tác vào một flow. Bản đồ hiển thị các địa điểm của bạn, chẳng hạn như các trung tâm thể dục đối tác, trong phạm vi 2 km tính từ vị trí người dùng. Ứng dụng của bạn render bản đồ dưới dạng native view trong một [custom element](flow-custom-elements), sử dụng MapKit trên iOS và MapLibre trên Android. Người dùng cấp hoặc từ chối quyền truy cập vị trí ở màn hình trước khi hiển thị bản đồ.
+
+<DocVideo id="custom-element-map-demo.mp4" width="300px" alt="Flow hoàn chỉnh: bản đồ hiển thị các trung tâm thể dục gần người dùng, người dùng kéo bản đồ sang khu vực khác rồi kéo lại." />
+
+Công thức này tái sử dụng cấu hình flow và các native view từ [công thức iOS](custom-element-map) và [công thức Android](android-custom-element-map). Mỗi bước trong công thức này sẽ chỉ rõ những gì cần sao chép từ đó, và những gì cần thực hiện khác đi trong dự án Unity.
+
+## Trước khi bắt đầu \{#before-you-start\}
+
+- Cập nhật ứng dụng của bạn lên Adapty Unity SDK 4.4 trở lên. Các phiên bản SDK cũ hơn sẽ hiển thị [nội dung dự phòng](flow-custom-elements#set-fallback-content) cho mọi phần tử tùy chỉnh.
+- Thiết lập ứng dụng của bạn để [tải](unity-get-pb-paywalls) và [hiển thị](unity-present-paywalls) flow.
+- Thiết lập ứng dụng của bạn cho các phần tử tùy chỉnh, như trong [Hiển thị phần tử tùy chỉnh với Unity SDK](unity-flow-custom-elements). Hướng dẫn này bổ sung code vào lớp Java `CustomElements` từ hướng dẫn đó.
+- Thiết lập trình xử lý quyền trong code C# của bạn, như trong [Xử lý yêu cầu quyền](unity-handle-permissions).
+- Trên iOS, chế độ xem bản đồ yêu cầu iOS 17 trở lên. Trên iOS 16, người dùng sẽ thấy nội dung dự phòng.
+
+## 1. Yêu cầu quyền truy cập vị trí \{#1-ask-for-location-access\}
+
+Thêm yêu cầu vị trí vào flow như ở bước 1 của [hướng dẫn iOS](custom-element-map#1-ask-for-location-access).
+
+Khi người dùng nhấn **Continue**, Adapty SDK sẽ gửi yêu cầu quyền tới handler C# của ứng dụng. Để hiển thị hộp thoại vị trí và truyền kết quả vào flow, hãy thêm case `location_when_use` vào handler, như trong [Location while using the app](unity-handle-permissions#location_when_use). Mục đó cũng liệt kê các khai báo cần thiết cho quyền truy cập vị trí trên iOS và Android.
+
+## 2. Thêm phần tử tùy chỉnh vào màn hình \{#2-add-the-custom-element-to-the-screen\}
+
+Thêm phần tử tùy chỉnh và ảnh dự phòng của nó vào màn hình flow như trong bước 2 của [hướng dẫn iOS](custom-element-map#2-add-the-custom-element-to-the-screen).
+
+## 3. Thêm MapLibre vào dự án Android của bạn \{#add-maplibre-to-your-android-project\}
+
+Để thêm MapLibre vào bản build Android, hãy tạo thư mục `Assets/Plugins/Android/CustomElementsDependencies.androidlib`. Unity sẽ thêm thư mục này vào Gradle build dưới dạng một thư viện Android. Đặt các file sau vào đó:
+
+- **`AndroidManifest.xml`**: Một dòng, `<manifest xmlns:android="http://schemas.android.com/apk/res/android" />`.
+- **`project.properties`**: Một dòng, `android.library=true`.
+- **`build.gradle`**:
+
+```groovy showLineNumbers title="Assets/Plugins/Android/CustomElementsDependencies.androidlib/build.gradle"
+apply plugin: 'com.android.library'
+
+def unityLibraryAndroid = project(':unityLibrary').android
+
+dependencies {
+    // api: the Java files in Assets/Plugins/Android can use these libraries
+    // the OpenGL artifact: Google Play also offers your app to devices without Vulkan
+    api 'org.maplibre.gl:android-sdk-opengl:13.8.0'
+    // ComponentActivity and the lifecycle classes that the map view uses
+    api 'androidx.activity:activity:1.8.2'
+}
+
+android {
+    namespace "com.example.app.dependencies"
+
+    compileSdk unityLibraryAndroid.compileSdk
+    buildToolsVersion = unityLibraryAndroid.buildToolsVersion
+
+    defaultConfig {
+        minSdk unityLibraryAndroid.defaultConfig.minSdk
+        targetSdk unityLibraryAndroid.defaultConfig.targetSdk
+    }
+}
+```
+
+## 4. Thêm mã native \{#4-add-the-native-code\}
+
+### iOS
+
+Trong một tệp Swift trong `Assets/Plugins/iOS`, thêm loại địa điểm, mô hình truy cập vị trí, chế độ xem bản đồ, và resolver từ bước 3 và 4 của [hướng dẫn iOS](custom-element-map#3-create-the-map-view). Hướng dẫn iOS thiết lập resolver trong Swift. Thay thế đoạn code đó bằng một hàm mà code C# của bạn gọi khi khởi chạy:
+
+```swift showLineNumbers title="Assets/Plugins/iOS/CustomElements.swift"
+
+// Called once from C# at launch, before any flow is created.
+@_cdecl("RegisterCustomElements")
+public func RegisterCustomElements() {
+    Task { @MainActor in
+        // your app's places, such as partner fitness centers
+        let places = [
+            Place(name: "Central Fitness", coordinate: CLLocationCoordinate2D(latitude: 52.5219, longitude: 13.4132)),
+            Place(name: "Riverside Gym", coordinate: CLLocationCoordinate2D(latitude: 52.5163, longitude: 13.3777)),
+        ]
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver(places: places))
+    }
+}
+```
+
+### Android
+
+Sao chép các class `Place`, `LocationAccess`, và `NearbyFitnessCentersMap` từ tab **Java** ở bước 3 của [hướng dẫn Android](android-custom-element-map#3-create-the-map-view). Sao chép class `CustomElementsResolver` từ tab **Java** ở [bước 4](android-custom-element-map#4-match-the-map-to-the-custom-element) của cùng hướng dẫn đó. Lưu mỗi class vào một file riêng trong `Assets/Plugins/Android`, ví dụ `Place.java`. Bắt đầu mỗi file với `package com.example.app;` và các import mà class đó sử dụng.
+
+In `CustomElements.java`, list your places, and pass the resolver to the SDK:
+
+```java showLineNumbers title="Assets/Plugins/Android/CustomElements.java"
+package com.example.app;
+
+
+public final class CustomElements {
+    // your app's places, such as partner fitness centers
+    private static final List<Place> places = Arrays.asList(
+            new Place("Central Fitness", 52.5219, 13.4132),
+            new Place("Riverside Gym", 52.5163, 13.3777)
+    );
+
+    // Called once from C# at launch, before any flow is created.
+    public static void register(Context context) {
+        AdaptyUI.setCustomElementsResolver(new CustomElementsResolver(context, places));
+    }
+}
+```
+
+<CustomElementMapResolverCalls />
+
+## 5. Kiểm thử trên thiết bị \{#5-test-on-a-device\}
+
+Kiểm thử flow như ở bước 5 trong hướng dẫn [iOS](custom-element-map#5-test-on-a-device) và [Android](android-custom-element-map#5-test-on-a-device). Chạy bản build ứng dụng có bao gồm resolver và permission handler.
+
+Để tìm hiểu lý do tại sao paywall dự phòng hiển thị thay vì bản đồ, hãy làm theo hướng dẫn trong phần [Kiểm thử trên thiết bị](unity-flow-custom-elements#test-on-a-device) của hướng dẫn Unity.

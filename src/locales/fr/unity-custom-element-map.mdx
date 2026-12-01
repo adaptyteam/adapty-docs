@@ -1,0 +1,117 @@
+---
+title: "Afficher des lieux à proximité sur une carte dans un flow"
+description: "Affichez une carte des lieux proches de chaque utilisateur, comme des centres fitness partenaires, dans un élément personnalisé sur un écran de flow."
+metadataTitle: "Afficher des lieux à proximité sur une carte dans un flow | Unity SDK | Documentation Adapty"
+---
+
+Suivez cette recette pour intégrer une carte interactive dans un flow. La carte affiche vos lieux, comme des salles de sport partenaires, dans un rayon de 2 km autour de l'utilisateur. Votre application affiche la carte sous forme de vue native dans un [élément personnalisé](flow-custom-elements), avec MapKit sur iOS et MapLibre sur Android. Les utilisateurs accordent ou refusent l'accès à leur localisation sur l'écran précédant la carte.
+
+<DocVideo id="custom-element-map-demo.mp4" width="300px" alt="The finished flow: a map shows fitness centers near the user, who drags the map to another area and back." />
+
+Cette recette réutilise la configuration du flow et les vues natives des recettes [iOS](custom-element-map) et [Android](android-custom-element-map). Chaque étape indique ce qu'il faut copier depuis ces recettes et ce qu'il faut faire différemment dans un projet Unity.
+
+## Avant de commencer \{#before-you-start\}
+
+- Mettez à jour votre app vers Adapty Unity SDK 4.4 ou ultérieur. Les versions antérieures du SDK affichent le [contenu de secours](flow-custom-elements#set-fallback-content) pour chaque élément personnalisé.
+- Configurez votre app pour [récupérer](unity-get-pb-paywalls) et [afficher](unity-present-paywalls) les flows.
+- Configurez votre app pour les éléments personnalisés, comme dans [Afficher des éléments personnalisés avec le SDK Unity](unity-flow-custom-elements). Cette recette ajoute du code à la classe Java `CustomElements` de ce guide.
+- Configurez un gestionnaire de permissions dans votre code C#, comme dans [Gérer les demandes de permissions](unity-handle-permissions).
+- Sur iOS, la vue carte nécessite iOS 17 ou ultérieur. Sur iOS 16, les utilisateurs voient le contenu de secours.
+
+## 1. Demander l'accès à la localisation \{#1-ask-for-location-access\}
+
+Ajoutez la demande de localisation au flow comme à l'étape 1 de la [recette iOS](custom-element-map#1-ask-for-location-access).
+
+Lorsque les utilisateurs appuient sur **Continue**, le SDK Adapty envoie la demande d'autorisation au handler C# de votre application. Pour afficher la boîte de dialogue de localisation et transmettre le résultat au flow, ajoutez le cas `location_when_use` au handler, comme indiqué dans [Localisation pendant l'utilisation de l'application](unity-handle-permissions#location_when_use). Cette section répertorie également les déclarations nécessaires pour l'accès à la localisation sur iOS et Android.
+
+## 2. Ajouter l'élément personnalisé à l'écran \{#2-add-the-custom-element-to-the-screen\}
+
+Ajoutez l'élément personnalisé et son image de secours à l'écran du flow comme à l'étape 2 de la [recette iOS](custom-element-map#2-add-the-custom-element-to-the-screen).
+
+## 3. Ajouter MapLibre à votre projet Android \{#3-add-maplibre-to-your-android-project\}
+
+Pour ajouter MapLibre à votre build Android, créez le dossier `Assets/Plugins/Android/CustomElementsDependencies.androidlib`. Unity ajoute ce dossier au build Gradle en tant que bibliothèque Android. Placez-y les fichiers suivants :
+
+- **`AndroidManifest.xml`** : Une seule ligne, `<manifest xmlns:android="http://schemas.android.com/apk/res/android" />`.
+- **`project.properties`** : Une seule ligne, `android.library=true`.
+- **`build.gradle`** :
+
+```groovy showLineNumbers title="Assets/Plugins/Android/CustomElementsDependencies.androidlib/build.gradle"
+apply plugin: 'com.android.library'
+
+def unityLibraryAndroid = project(':unityLibrary').android
+
+dependencies {
+    // api: the Java files in Assets/Plugins/Android can use these libraries
+    // the OpenGL artifact: Google Play also offers your app to devices without Vulkan
+    api 'org.maplibre.gl:android-sdk-opengl:13.8.0'
+    // ComponentActivity and the lifecycle classes that the map view uses
+    api 'androidx.activity:activity:1.8.2'
+}
+
+android {
+    namespace "com.example.app.dependencies"
+
+    compileSdk unityLibraryAndroid.compileSdk
+    buildToolsVersion = unityLibraryAndroid.buildToolsVersion
+
+    defaultConfig {
+        minSdk unityLibraryAndroid.defaultConfig.minSdk
+        targetSdk unityLibraryAndroid.defaultConfig.targetSdk
+    }
+}
+```
+
+## 4. Ajouter le code natif \{#4-add-the-native-code\}
+
+### iOS
+
+Dans un fichier Swift dans `Assets/Plugins/iOS`, ajoutez le type de lieu, le modèle d'accès à la localisation, la vue de carte et le résolveur des étapes 3 et 4 de la [recette iOS](custom-element-map#3-create-the-map-view). La recette iOS définit le résolveur en Swift. Remplacez ce code par une fonction que votre code C# appelle au lancement :
+
+```swift showLineNumbers title="Assets/Plugins/iOS/CustomElements.swift"
+
+// Called once from C# at launch, before any flow is created.
+@_cdecl("RegisterCustomElements")
+public func RegisterCustomElements() {
+    Task { @MainActor in
+        // your app's places, such as partner fitness centers
+        let places = [
+            Place(name: "Central Fitness", coordinate: CLLocationCoordinate2D(latitude: 52.5219, longitude: 13.4132)),
+            Place(name: "Riverside Gym", coordinate: CLLocationCoordinate2D(latitude: 52.5163, longitude: 13.3777)),
+        ]
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver(places: places))
+    }
+}
+```
+
+### Android
+
+Copiez les classes `Place`, `LocationAccess` et `NearbyFitnessCentersMap` depuis les onglets **Java** de l'étape 3 de la [recette Android](android-custom-element-map#3-create-the-map-view). Copiez la classe `CustomElementsResolver` depuis l'onglet **Java** de [l'étape 4](android-custom-element-map#4-match-the-map-to-the-custom-element) de la même recette. Enregistrez chaque classe dans son propre fichier dans `Assets/Plugins/Android`, par exemple `Place.java`. Commencez chaque fichier par `package com.example.app;` et les imports utilisés par la classe correspondante.
+
+In `CustomElements.java`, list your places, and pass the resolver to the SDK:
+
+```java showLineNumbers title="Assets/Plugins/Android/CustomElements.java"
+package com.example.app;
+
+
+public final class CustomElements {
+    // your app's places, such as partner fitness centers
+    private static final List<Place> places = Arrays.asList(
+            new Place("Central Fitness", 52.5219, 13.4132),
+            new Place("Riverside Gym", 52.5163, 13.3777)
+    );
+
+    // Called once from C# at launch, before any flow is created.
+    public static void register(Context context) {
+        AdaptyUI.setCustomElementsResolver(new CustomElementsResolver(context, places));
+    }
+}
+```
+
+<CustomElementMapResolverCalls />
+
+## 5. Tester sur un appareil \{#5-test-on-a-device\}
+
+Testez le flow comme à l'étape 5 des recettes [iOS](custom-element-map#5-test-on-a-device) et [Android](android-custom-element-map#5-test-on-a-device). Lancez un build de votre application incluant le resolver et le gestionnaire de permissions.
+
+Pour comprendre pourquoi le fallback s'affiche à la place de la carte, suivez les instructions de la section [Tester sur un appareil](unity-flow-custom-elements#test-on-a-device) du guide Unity.

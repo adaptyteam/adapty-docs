@@ -1,100 +1,289 @@
 ---
 title: "在流程中处理权限请求 - Android"
-description: "通过 onShowRequestPermission 在 Android 应用的流程中向用户申请推送通知权限，并将用户的回答返回给流程。"
-metadataTitle: "处理流程中的权限请求 - Android | Adapty 文档"
+description: "通过 onShowRequestPermission 方法，在 Android 应用的流程中向用户请求系统权限（如推送通知或相机访问权限），并将结果传递给流程。"
+metadataTitle: "处理流程权限 - Android | Adapty 文档"
 ---
 
-[流程](adapty-flow-builder)可以通过 **Request permission** 操作请求用户授予推送通知权限，例如在用户引导界面上解释通知用途时使用。Adapty SDK 本身不会显示系统权限弹窗，而是将请求传递给流程事件监听器的 `onShowRequestPermission` 方法。您的应用负责显示弹窗并返回用户的选择，流程随后继续执行。
+[流程](adapty-flow-builder)可以通过 **Request permission** 动作向用户申请系统权限。在你的应用使用通知、相机、位置或其他受保护功能之前，操作系统会向用户请求相应的系统权限。例如，用户引导页面可以先说明推送通知的用途，再发起申请；或者流程可以在启用文档扫描功能前请求相机权限。Adapty SDK 会将权限请求传递给流程事件监听器的 `onShowRequestPermission` 方法。你的应用随后弹出系统权限对话框，并将结果回传给流程，流程继续执行。
 
 ## 开始之前 \{#before-you-start\}
 
 您需要：
 
-- **Adapty Android SDK 4.0.0 或更高版本**：早期版本不支持 `onShowRequestPermission`。
-- **包含 Request permission 动作的流程**：在 Flow & Paywall Builder 中，将 **Request permission** 动作添加到某个元素的 **On Tap** 或 **On Screen Appear** 触发器。在其 **After response** 部分，添加用户响应后需要执行的动作，例如 **Navigate Next**。有关动作设置，请参阅 [Request permission](onboarding-actions#request-permission)。
-- **在 Android 清单中声明 `POST_NOTIFICATIONS` 权限，并将 `targetSdk` 设置为 33 或更高**：Android 13 及更高版本仅向已声明该权限且目标 API 级别为 Android 13 或更高的应用显示通知权限对话框：
+- **Adapty Android SDK 4.0.0 或更高版本**：早期版本不包含 `onShowRequestPermission` 方法。
+- **Android Manifest 中为监听器请求的每个权限添加 `<uses-permission>` 元素**：请参阅[声明权限](#declare-the-permissions)。
+- **如需使用推送通知，需将 `targetSdk` 属性设置为 33 或更高**：只有以 Android 13 或更高版本为目标的应用才能选择何时显示通知权限对话框。
 
-  ```xml title="AndroidManifest.xml"
-  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-  ```
+:::note
+**如果你的应用已经为流程请求推送通知权限**：你对 `onShowRequestPermission` 方法的重写无需为推送通知请求修改任何代码。若要让流程执行 **When denied** 操作，请将 `"denied"`、`"restricted"` 或 `"permanently_denied"` 作为 `callback` 参数的第二个参数传入，例如 `callback(false, "denied")`。若不传入该参数，流程将执行 **After response** 操作。如需请求其他权限，请在重写中添加对应的 case。
+:::
+
+## 将请求添加到流程中 \{#add-the-request-to-a-flow\}
+
+:::link
+主要文章：[在流程中请求权限](flow-permissions)
+:::
+
+在流程与付费墙编辑工具中，将 **Request permission** 动作添加到某个元素的 **On Tap** 或 **On Screen Appear** 触发器。在该动作中，从 **Permission** 下拉菜单中选择权限，并为每种结果添加相应的动作。
 
 ## 流程如何请求权限 \{#how-the-flow-requests-a-permission\}
 
-1. 流程触发 **Request permission** 操作：用户点击元素，或屏幕出现。
-2. Adapty SDK 在流程视图的事件监听器上调用 `onShowRequestPermission`，并将 `permission` 设置为 `"push"`。
-3. 您的应用向 Android 请求该权限，并通过 `callback` 返回结果。
-4. 流程执行 **After response** 操作。两种答案对应的操作相同。
+1. 流程触发 **Request permission** 操作：用户点击相应元素，或屏幕出现时自动触发。
+2. Adapty SDK 调用你在流程视图事件监听器中重写的 `onShowRequestPermission` 方法。`permission` 参数包含操作中选择的权限类型，例如 `push` 或 `camera`。
+3. 你的应用向 Android 请求该权限，并通过 `callback` 参数回传结果。
 
-流程会停留在当前屏幕，直到你的应用调用 `callback`。如果你的应用始终未调用它，流程将保持停留在该屏幕。如果 Android 不显示对话框，你的应用会立即获得答案，流程也会立即执行 **After response** 操作。如果这些操作导致页面跳转，用户只会短暂看到请求权限的屏幕。以下情况下 Android 不会显示对话框：
+<FlowPermissionAnswers />
 
-- **Android 12 及更低版本**：通知无需运行时权限，因此不会显示对话框。
-- **用户此前已允许通知**：权限已授予。
-- **用户两次拒绝了对话框**：Android 将停止为该应用显示对话框，并拒绝所有新请求。
+流程会在此页面上等待，直到您的应用调用 `callback` 参数。如果您的应用始终不调用它，流程将一直停留在该页面上。如果 Android 不显示对话框，您的应用会将当前权限状态传递给流程，流程会立即执行该结果对应的操作。如果这些操作导致页面跳转，用户只会短暂看到请求权限的页面。在以下情况下，Android 不会显示对话框：
 
-使用 **On Screen Appear** 时，当用户通过 **Navigate back** 操作返回该屏幕时，流程不会再次发送请求。使用 **On Tap** 时，每次点击都会发送新请求，但在请求等待回应期间的点击除外。
+- **Android 12 及更早版本的通知**：通知无需运行时权限，因此不会显示任何对话框。
+- **用户已授予权限**：权限已被授予。
+- **用户两次拒绝权限**：在 Android 11 及更高版本上，Android 会停止为该权限显示对话框，并拒绝每次新的请求。在 Android 6 到 10 上，只有当用户选择"不再询问"后，Android 才会停止显示对话框。
 
-## 重写 onShowRequestPermission \{#override-onshowrequestpermission\}
+该流程每次向您的应用发送一个权限请求。[该操作的触发条件](onboarding-actions#request-permission)决定了流程发送请求的频率。您的监听器可能会多次接收到同一权限请求，例如每次点击时都会触发：请返回与当前权限状态相匹配的结果。
+
+## 显示系统权限对话框 \{#show-the-system-permission-dialog\}
 
 :::warning
-**默认监听器不会向用户请求权限。** `AdaptyFlowDefaultEventListener` 对所有权限请求返回 `false`，且不显示任何对话框。如果你的监听器继承了 `AdaptyFlowDefaultEventListener` 且没有重写 `onShowRequestPermission`，流程会立即执行 **After response** 操作。
+**默认监听器不会向用户请求权限。** `AdaptyFlowDefaultEventListener` 类会在每次权限请求时直接传入 `false`，且不显示任何对话框。如果你的监听器继承自 `AdaptyFlowDefaultEventListener` 且未重写 `onShowRequestPermission` 方法，流程会立即执行 **After response** 操作。
 :::
 
-如需响应权限请求，请在你的事件监听器中重写 `onShowRequestPermission`。在下面的示例中，负责展示流程的 Activity 会注册一个用于权限对话框的启动器：
+要显示流程请求的系统对话框，请在事件监听器中重写 `onShowRequestPermission` 方法。只请求应用已声明的权限。流程作者可以随时添加任意权限请求，而在该变更之前发布的应用版本也会收到这些请求。对于其他所有权限，在重写方法的 `else` 分支中调用 `callback` 参数，传入 `false` 和 `"unsupported"` 参数，不显示任何对话框。
+
+在此示例中，流程显示在 `Activity` 中——这是 Android 中用于展示应用界面的组件。该 `Activity` 包含一个监听器，用于请求推送通知和摄像头权限。辅助类 `RuntimePermissionRequester` 会注册一个用于系统对话框的启动器，[各权限代码](#code-for-each-permission)中的权限函数共享该启动器：
 
 ```kotlin showLineNumbers title="Kotlin"
 
 class FlowActivity : ComponentActivity() {
 
-    // The flow waits for this callback while the system dialog is open.
-    private var pendingPermissionCallback: AdaptyFlowEventListener.PermissionCallback? = null
-
-    private val notificationPermissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            pendingPermissionCallback?.invoke(granted, null)
-            pendingPermissionCallback = null
-        }
+    // Create the requester with the activity: it registers its launcher before the activity starts.
+    private val requester = RuntimePermissionRequester(this)
 
     private val eventListener = object : AdaptyFlowDefaultEventListener() {
         override fun onShowRequestPermission(
             permission: String?,
             customArgs: Map<String, String>?,
-            callback: AdaptyFlowEventListener.PermissionCallback,
+            callback: PermissionCallback,
             context: Context,
         ) {
-            if (permission != "push") {
+            try {
+                when (permission) {
+                    "push" -> requestPush(requester, callback)
+                    "camera" -> requestCamera(requester, callback)
+                    // Add a case for each permission that your app requests.
+                    // A permission that this app version doesn't request: pass the result without a dialog.
+                    else -> callback(false, "unsupported")
+                }
+            } catch (e: Exception) {
                 callback(false, null)
-                return
             }
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                // Android 12 and earlier: return whether notifications are turned on for the app.
-                callback(NotificationManagerCompat.from(context).areNotificationsEnabled(), null)
-                return
-            }
-            pendingPermissionCallback = callback
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
     // Pass eventListener to the flow view.
 }
+
+/** Shows the system dialog for runtime permissions, and tells a refusal in the dialog from one without a dialog. */
+class RuntimePermissionRequester(val activity: ComponentActivity) {
+
+    // Android can't tell whether the app requested a permission before, so the app keeps a flag.
+    // Lazy: the activity has no context yet when it creates its properties.
+    private val requestedPermissions by lazy { activity.getSharedPreferences("flow_permissions", Context.MODE_PRIVATE) }
+    private var permissions = emptyArray<String>()
+    private var rationaleBefore = false
+    private var requestedBefore = false
+    private var onResult: ((String?) -> Unit)? = null
+
+    private val launcher =
+        activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            val onResult = onResult ?: return@registerForActivityResult
+            this.onResult = null
+            val rationaleAfter = permissions.any { ActivityCompat.shouldShowRequestPermissionRationale(activity, it) }
+            val refusal = when {
+                // The user declined the dialog.
+                rationaleBefore || rationaleAfter -> "denied"
+                // No rationale before a repeated request: Android showed no dialog.
+                requestedBefore -> "permanently_denied"
+                // The user closed the dialog without making a choice: the flow runs After response.
+                else -> null
+            }
+            onResult(refusal)
+        }
+
+    fun isGranted(permission: String) =
+        ContextCompat.checkSelfPermission(activity, permission) == PackageManager.PERMISSION_GRANTED
+
+    /** Shows the dialog, then calls [onResult] with the argument to pass if the user granted nothing. */
+    fun request(permissions: Array<String>, onResult: (refusal: String?) -> Unit) {
+        this.permissions = permissions
+        rationaleBefore = permissions.any { ActivityCompat.shouldShowRequestPermissionRationale(activity, it) }
+        requestedBefore = permissions.any { requestedPermissions.getBoolean(it, false) }
+        requestedPermissions.edit { permissions.forEach { putBoolean(it, true) } }
+        // A request from another flow that still waits gets a result without an argument.
+        this.onResult?.invoke(null)
+        this.onResult = onResult
+        launcher.launch(permissions)
+    }
+
+    /** Requests permissions that the user grants together, and passes the result to the flow. */
+    fun requestAll(permissions: Array<String>, callback: PermissionCallback) {
+        if (permissions.all(::isGranted)) return callback(true, "granted")
+        request(permissions) { refusal ->
+            if (permissions.all(::isGranted)) callback(true, "granted") else callback(false, refusal)
+        }
+    }
+}
 ```
 
-`onShowRequestPermission` 接收以下参数：
+监听器会调用 `requestPush()` 和 `requestCamera()` 函数：请从[每个权限的代码](#code-for-each-permission)中复制这些函数。如需申请其他权限，只需在 `when` 表达式中添加对应的 case，并编写该 case 所调用的函数即可。
 
-- **`permission`**：流程请求的权限类型。**Request permission** 操作会发送 `"push"`。
-- **`customArgs`**：请求的自定义参数。**Request permission** 操作不发送任何参数，因此该值为 `null`。
-- **`callback`**：将结果返回给流程的回调函数。其第一个参数 `granted` 在用户授权时为 `true`，否则为 `false`。第二个参数 `detailResult` 是一个可选字符串，用于描述结果的详细信息。如果没有详细信息，请传入 `null`。
+### 读取请求 \{#read-the-request\}
 
-为每个请求调用一次 `callback`。对于应用未申请的权限，返回 `false`。Adapty SDK 不会捕获 `onShowRequestPermission` 中的异常，请在你的重写方法中自行捕获，并调用 `callback(false, null)`。
+`onShowRequestPermission` 方法接收以下参数：
 
-在 Jetpack Compose 中，请使用 `rememberLauncherForActivityResult` 代替 `registerForActivityResult` 来注册启动器。如果 Activity 在对话框打开期间可能被重建（例如旋转屏幕），请将待处理的回调保存在 `ViewModel` 中，以便新的 Activity 能够调用它。
+- **`permission`**：在操作中选择的权限，以字符串形式表示，对应 [声明权限](#declare-the-permissions) 中 **Value** 列的值。
+- **`customArgs`**：请求的自定义参数。**Request permission** 操作不传入任何自定义参数，因此该值为 `null`。
+- **`callback`**：将结果传递给流程的回调函数，其参数为 `granted` 和 `detailResult`。
+- **`context`**：流程视图的 UI 上下文。
 
-已授予的权限允许您的应用显示通知。要接收推送通知，请向您的推送服务提供商（例如 Firebase Cloud Messaging）注册设备，操作方式与在流程之外的应用中相同。
+### 将结果传递给流程 \{#pass-the-result-to-the-flow\}
 
-## 将监听器传递给流程 \{#pass-the-listener-to-the-flow\}
+将结果传递给流程：
 
-Adapty SDK 会将权限请求发送至流程视图的事件监听器。在创建视图时，通过 `eventListener` 参数传入你自定义的监听器：可传入 `AdaptyUI.getFlowView()`、`AdaptyFlowView.showFlow()` 或 `AdaptyFlowScreen()`。详情请参阅[展示流程与付费墙](android-present-paywalls)（了解上述调用方式）以及[处理流程与付费墙事件](android-handling-events)（了解其他监听器方法）。
+1. 在 `onShowRequestPermission` 方法中，显示系统对话框。
+2. 如果用户授予了权限，则使用 `true` 调用 `callback` 参数，否则使用 `false`。
+3. 若要让流程执行 **When denied** 操作，请将 `"denied"`、`"restricted"` 或 `"permanently_denied"` 作为 `callback` 参数的第二个参数传入。例如：`callback(false, "permanently_denied")`。如果不传入此参数，流程将执行 **After response** 操作。
+
+<FlowPermissionStrings />
+
+### 区分首次拒绝与之前已拒绝 \{#tell-a-new-refusal-from-an-earlier-refusal\}
+
+在你的分析数据中，你可以区分出：用户是在当前流程中拒绝了权限请求，还是之前就已经拒绝过。为此，当用户在对话框中拒绝时，传入 `denied`；当 Android 因用户之前已拒绝而不再弹出对话框时，传入 `permanently_denied`。两个参数都会触发 **When denied** 操作，而 [`flow_permission_answered` 事件](#track-permission-requests-in-analytics)的 `outcome` 属性可用于区分这两种情况。
+
+`RuntimePermissionRequester` 类在权限未授予时会传入以下参数：
+
+- **用户在对话框中拒绝了权限**：`denied`。
+- **Android 在之前拒绝后未显示对话框**：`permanently_denied`。
+- **用户关闭对话框但未做出选择**：无参数。流程将执行 **After response** 操作。
+
+要确定适用哪种情况，辅助工具会在对话框弹出前后分别调用 `shouldShowRequestPermissionRationale()` 方法。辅助工具还会为每个权限存储一个 `true` 或 `false` 值：即应用之前是否请求过该权限。有关区分这些情况的规则，请参阅[系统权限](android-system-permissions#rules-for-every-permission)。
+
+辅助工具将保存的值存储在 `flow_permissions` 共享首选项文件中。在新安装时，Android Auto Backup 恢复该文件后，对于用户未做选择就关闭的首个对话框，辅助工具会传入 `permanently_denied`。为防止保存的值影响新安装，请将 `flow_permissions.xml` 排除在[备份](sdk-installation-android#android-backup-rules-auto-backup-configuration)之外。在每个规则文件中为该文件添加一行：
+
+- 在 `full-backup-content` 文件中，适用于 Android 11 及更早版本：`<exclude domain="sharedpref" path="flow_permissions.xml"/>`。
+- 在 `data-extraction-rules` 文件中，适用于 Android 12 及更高版本：在 `cloud-backup` 和 `device-transfer` 元素中均添加同一行。
+
+如果您的应用没有自己的备份规则文件，则会使用 Adapty SDK 的规则，而该规则不会排除 `flow_permissions.xml` 文件。在这种情况下，请[创建您自己的规则文件](sdk-installation-android#android-backup-rules-auto-backup-configuration)，包含 Adapty SDK 的 `AdaptySDKPrefs.xml` 相关行，并将 `flow_permissions.xml` 行添加到其中。
+
+在 Jetpack Compose 中，请在调用 `setContent` 函数的 `Activity` 中将 `RuntimePermissionRequester` 实例创建为属性，并将该 requester 传递给创建事件监听器的 composable。
+
+Android 可能在对话框打开时重建 `Activity`（例如屏幕旋转时）。新的 `RuntimePermissionRequester` 实例没有待处理的回调，流程也无法收到结果。为了在重建后将结果传递给流程，请将 `RuntimePermissionRequester` 类的 `permissions`、`rationaleBefore`、`requestedBefore` 和 `onResult` 属性保存在 `ViewModel` 中，Android 会在重建过程中保留 `ViewModel`。
+
+### 处理错误 \{#handle-errors\}
+
+每次请求都需要调用一次 `callback` 参数。Adapty SDK 不会捕获 `onShowRequestPermission` 方法中的异常，因此示例代码会捕获这些异常并调用 `callback(false, null)`。
+
+## 将监听器传递给流程
+
+Adapty SDK 会将权限请求发送给流程视图的事件监听器。创建视图时，请通过 `eventListener` 参数传入你自定义的监听器。`AdaptyUI.getFlowView()` 方法、`AdaptyFlowView.showFlow()` 方法以及 `AdaptyFlowScreen()` 可组合函数都支持此参数。相关调用详见[展示流程与付费墙](android-present-paywalls)，其他监听器方法详见[处理流程与付费墙事件](android-handling-events)。
+
+## 声明权限 \{#declare-the-permissions\}
+
+Android 只会针对应用在清单文件中声明的权限弹出权限请求对话框。请为监听器所需的每个权限，在 `AndroidManifest.xml` 中添加对应的 `<uses-permission>` 元素：
+
+| 编辑工具中的权限 | 值 | Manifest 权限 |
+|:--------------------------|:------|:--------------------|
+| [推送通知](android-system-permissions#push) | `push` | `POST_NOTIFICATIONS`，Android 13 及更高版本 |
+| [使用期间的位置](android-system-permissions#location_when_use) | `location_when_use` | `ACCESS_COARSE_LOCATION`，以及精确位置所需的 `ACCESS_FINE_LOCATION` |
+| [始终获取位置](android-system-permissions#location_always) | `location_always` | `ACCESS_BACKGROUND_LOCATION`，Android 10 及更高版本，需同时具备前台位置权限 |
+| [精确位置](android-system-permissions#location_full_accuracy) | `location_full_accuracy` | `ACCESS_FINE_LOCATION` 和 `ACCESS_COARSE_LOCATION` |
+| [相机](android-system-permissions#camera) | `camera` | `CAMERA` |
+| [麦克风](android-system-permissions#microphone) | `microphone` | `RECORD_AUDIO` |
+| [照片](android-system-permissions#photos) | `photos` | `READ_MEDIA_IMAGES` 和 `READ_MEDIA_VIDEO`，Android 13 及更高版本。`READ_MEDIA_VISUAL_USER_SELECTED`，Android 14 及更高版本。`READ_EXTERNAL_STORAGE`，Android 12 及更低版本 |
+| [媒体库](android-system-permissions#media_library) | `media_library` | `READ_MEDIA_AUDIO`，Android 13 及更高版本。`READ_EXTERNAL_STORAGE`，Android 12 及更低版本 |
+| [语音识别](android-system-permissions#speech) | `speech` | `RECORD_AUDIO` |
+| [联系人](android-system-permissions#contacts) | `contacts` | `READ_CONTACTS`，以及写入联系人所需的 `WRITE_CONTACTS` |
+| [日历](android-system-permissions#calendar) | `calendar` | `READ_CALENDAR`，以及添加事件所需的 `WRITE_CALENDAR` |
+| [健康数据](android-system-permissions#health) | `health` | 各数据类型的 Health Connect 权限，例如 `android.permission.health.READ_STEPS`，需通过 Health Connect 合约申请，而非使用 `RequestPermission` |
+| [运动与健身](android-system-permissions#motion) | `motion` | `ACTIVITY_RECOGNITION`，Android 10 及更高版本 |
+| [蓝牙](android-system-permissions#bluetooth) | `bluetooth` | Android 12 及更高版本，且应用 `targetSdk` 为 31 或更高时：`BLUETOOTH_SCAN` 和 `BLUETOOTH_CONNECT`，以及广播所需的 `BLUETOOTH_ADVERTISE`。否则：`ACCESS_FINE_LOCATION`、`BLUETOOTH` 和 `BLUETOOTH_ADMIN` |
+| [本地网络](android-system-permissions#local_network) | `local_network` | Android 17 及更高版本，且应用 `targetSdk` 为 37 或更高时：`ACCESS_LOCAL_NETWORK` |
+
+例如，一个请求通知和摄像头权限的应用需要在清单文件中声明以下权限：
+
+```xml title="AndroidManifest.xml"
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+<uses-permission android:name="android.permission.CAMERA" />
+```
+
+Android 对以下权限值没有对应的权限设置：`tracking`、`music`、`reminders`、`homekit`、`focus_status` 和 `siri`。对于这些值，请调用 `callback` 参数，并传入 `false` 和 `"unsupported"` 参数。有关每项权限向用户显示的内容、所需的 Android 版本以及各权限状态对应的返回值，请参阅[系统权限](android-system-permissions)。
 
 ## 测试权限请求 \{#test-the-permission-request\}
 
-在搭载 Android 13 或更高版本的设备上进行测试：更早版本不会显示通知对话框。用户同意通知或两次拒绝后，Android 将不再显示该对话框。如需在测试流程时再次查看对话框，请先从设备上卸载应用，然后重新安装。接着打开该流程，执行到 **Request permission** 操作。若流程未弹出对话框便继续往下走，请确认你的监听器已重写 `onShowRequestPermission`，且应用已声明 `POST_NOTIFICATIONS` 权限并以 Android 13 或更高版本为目标平台。
+要测试通知权限请求，请使用搭载 Android 13 或更高版本的设备：更早的版本不会显示通知权限对话框。用户授权后，Android 不再显示该对话框。在 Android 11 及更高版本上，如果用户连续两次拒绝权限，Android 也会停止显示该对话框。如需在测试流程时再次看到该对话框，请使用 `adb shell pm clear <package>` 清除应用数据。该命令会同时重置权限状态以及 `RuntimePermissionRequester` 类的所有保存值。之后，打开流程并执行到 **Request permission** 操作即可。
+
+如果没有弹出对话框，流程就继续往下走，说明发送权限请求后立即收到了结果。请在监听器中重写 `onShowRequestPermission` 方法，添加针对该权限的处理逻辑，并在 manifest 中声明该权限。对于通知权限，请将 `targetSdk` 属性设置为 33 或更高版本。
+
+## 在分析中追踪权限请求 \{#track-permission-requests-in-analytics\}
+
+要查看有多少用户授予或拒绝了流程请求的每项权限，请在监听器的 [`onAnalyticEvent`](android-handling-events#analytics-events) 方法中读取权限事件。
+
+<FlowPermissionEvents />
+
+## 每项权限的代码 \{#code-for-each-permission\}
+
+本节中的每个函数负责请求一项权限，并将结果传递给流程。需要显示运行时对话框的函数使用来自[显示系统权限对话框](#show-the-system-permission-dialog)的 `RuntimePermissionRequester` 类。
+
+要请求其他权限，请编写相应的函数。对于需要所有权限都被授予的请求，请参考[相机函数](#camera)。对于只需授予其中一个权限的请求，请参考[位置函数](#location_when_use)。有关各权限状态下应请求的内容及应传递的结果，请参阅[系统权限](android-system-permissions)。
+
+### 推送通知 \{#push\}
+
+将 `POST_NOTIFICATIONS` 权限添加到 `AndroidManifest.xml`。详情请参阅[系统权限](android-system-permissions#push)。
+
+```kotlin showLineNumbers title="Kotlin"
+
+fun requestPush(requester: RuntimePermissionRequester, callback: PermissionCallback) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        // Android 12 and earlier show no dialog: the user turns notifications off in the settings.
+        val enabled = NotificationManagerCompat.from(requester.activity).areNotificationsEnabled()
+        callback(enabled, if (enabled) "granted" else "permanently_denied")
+        return
+    }
+    requester.requestAll(arrayOf(Manifest.permission.POST_NOTIFICATIONS), callback)
+}
+```
+
+- 如果您的应用拥有通知权限，即可发送通知。要接收推送通知，请像在流程外一样，将设备注册到您的推送服务提供商（如 Firebase Cloud Messaging）。
+
+### 摄像头 \{#camera\}
+
+在 `AndroidManifest.xml` 中添加 `CAMERA` 权限。请参阅[系统权限](android-system-permissions#camera)。
+
+```kotlin showLineNumbers title="Kotlin"
+
+fun requestCamera(requester: RuntimePermissionRequester, callback: PermissionCallback) {
+    if (!requester.activity.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+        return callback(false, "unsupported")
+    }
+    requester.requestAll(arrayOf(Manifest.permission.CAMERA), callback)
+}
+```
+
+- Google Play 仅将声明了 `CAMERA` 权限的应用安装到拥有后置摄像头的设备上，除非应用声明了 `<uses-feature android:name="android.hardware.camera" android:required="false" />`。
+
+### 应用使用期间的位置权限 \{#location_when_use\}
+
+在 `AndroidManifest.xml` 中添加 `ACCESS_COARSE_LOCATION` 权限以获取大致位置，添加 `ACCESS_FINE_LOCATION` 权限以获取精确位置。详情请参阅[系统权限](android-system-permissions#location_when_use)。
+
+```kotlin showLineNumbers title="Kotlin"
+
+fun requestLocationWhenInUse(requester: RuntimePermissionRequester, callback: PermissionCallback) {
+    // Request both: some Android 12 releases ignore a request for ACCESS_FINE_LOCATION alone.
+    val permissions = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+    // Precise or approximate location. To report approximate location in analytics, pass "limited" for it.
+    if (permissions.any(requester::isGranted)) return callback(true, "granted")
+    requester.request(permissions) { refusal ->
+        if (permissions.any(requester::isGranted)) callback(true, "granted") else callback(false, refusal)
+    }
+}
+```

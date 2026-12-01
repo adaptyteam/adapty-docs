@@ -1,0 +1,526 @@
+---
+title: "Quyền hệ thống trên iOS"
+description: "Đối với mỗi quyền mà một flow có thể yêu cầu trên iOS, hãy xem người dùng thấy gì, ứng dụng của bạn khai báo gì, và kết quả nào cần truyền cho từng trạng thái ủy quyền."
+metadataTitle: "Quyền hệ thống | iOS SDK | Tài liệu Adapty"
+---
+
+Khi một flow thực thi hành động **Request permission**, Adapty SDK sẽ gửi yêu cầu quyền đến ứng dụng của bạn. Ứng dụng hiển thị hộp thoại hệ thống và truyền kết quả trở lại cho flow. Hãy tham khảo tài liệu này để viết code iOS xử lý kết quả của từng yêu cầu quyền và truyền về cho flow. Với mỗi quyền mà hành động có thể yêu cầu, trang này mô tả:
+
+- Những gì người dùng thấy.
+- Những gì ứng dụng của bạn khai báo và cách yêu cầu quyền.
+- Các phản hồi mà iOS có thể trả về cho mỗi yêu cầu quyền.
+- Cách ứng dụng của bạn truyền từng phản hồi về cho flow, dưới dạng kết quả và đối số tương ứng.
+
+## Thiết lập trình xử lý quyền \{#set-up-the-permission-handler\}
+
+:::link
+Bài viết chính: [Xử lý yêu cầu quyền trong flow](ios-handle-permissions)
+:::
+
+Trước khi làm theo tài liệu tham khảo này, hãy thiết lập một trình xử lý quyền: đoạn code trong ứng dụng của bạn nhận từng yêu cầu quyền và trả kết quả lại. Trang này chỉ đề cập đến những gì cần yêu cầu và kết quả nào cần trả về cho mỗi quyền.
+
+## Thêm yêu cầu vào flow \{#add-the-request-to-a-flow\}
+
+:::link
+Bài viết chính: [Yêu cầu quyền trong flow](flow-permissions)
+:::
+
+Để yêu cầu người dùng cấp quyền hệ thống, trong Flow & Paywall Builder, hãy thêm hành động **Request permission** vào một màn hình của flow.
+
+## Cách truyền kết quả \{#how-to-pass-the-result\}
+
+### Trả về kết quả \{#return-the-result\}
+
+Trong phương thức `handlePermission(_:withCustomArgs:)`, trả về `.granted` hoặc `.denied`, với đối số từ bảng permission. Ví dụ, [hàm camera](ios-handle-permissions#camera) này trả về kết quả của một yêu cầu camera: đã cấp quyền, từ chối trong cảnh báo, từ chối trước khi yêu cầu, hoặc bị chặn bởi chính sách thiết bị.
+
+```swift showLineNumbers title="Swift"
+
+extension FlowPermissionHandler {
+    func requestCamera() async -> AdaptyPermissionResult {
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            return .granted("granted")
+        case .denied:
+            // The user declined earlier: iOS shows no alert.
+            return .denied("permanently_denied")
+        case .restricted:
+            return .denied("restricted")
+        case .notDetermined:
+            let granted = await AVCaptureDevice.requestAccess(for: .video)
+            return granted ? .granted("granted") : .denied("denied")
+        @unknown default:
+            return .denied(nil)
+        }
+    }
+}
+```
+
+Nếu ứng dụng của bạn sử dụng <InlineTooltip tooltip="SDK đa nền tảng">[React Native](react-native-handle-permissions), [Flutter](flutter-handle-permissions), [Unity](unity-handle-permissions), [Kotlin Multiplatform](kmp-handle-permissions), hoặc [Capacitor](capacitor-handle-permissions)</InlineTooltip>, hãy truyền các giá trị tương tự với lệnh gọi mà hướng dẫn tương ứng chỉ định.
+
+### Chuẩn bị handler cho từng phản hồi của hệ thống \{#prepare-the-handler-for-each-system-response\}
+
+Với mỗi quyền, iOS trả về một trong nhiều trạng thái ủy quyền. Bảng trong từng phần quyền liệt kê tất cả các trạng thái cùng với kết quả mà handler của bạn trả về cho từng trạng thái đó. Code cho một quyền cần một `case` cho mỗi hàng trong bảng. Ví dụ, hàm camera ở trên có một `case` cho mỗi hàng trong [bảng camera](#camera).
+
+### Flow xử lý kết quả như thế nào \{#what-the-flow-does-with-the-result\}
+
+<FlowPermissionAnswers />
+
+<FlowPermissionStrings />
+
+## Quy tắc cho mọi quyền \{#rules-for-every-permission\}
+
+- **Chỉ viết code cho những quyền mà app của bạn sử dụng**: Khi code app gọi một API yêu cầu quyền, chẳng hạn như class `CLLocationManager` để truy cập vị trí, `Info.plist` cần có một chuỗi mô tục đích cho quyền đó. Chuỗi mục đích là đoạn text trong `Info.plist` giải thích với người dùng lý do app cần quyền đó. `Info.plist` cần chuỗi này ngay cả khi không có flow nào yêu cầu quyền đó. Apple lưu ý rằng [các thư viện và SDK cũng có thể tham chiếu đến các API yêu cầu chuỗi mục đích](https://developer.apple.com/documentation/uikit/requesting-access-to-protected-resources). Nếu một flow yêu cầu quyền mà app của bạn không sử dụng, hãy trả về `.denied("unsupported")` mà không cần gửi yêu cầu. Một `default` case trong câu lệnh `switch` của handler là đủ để bao phủ tất cả những quyền này.
+- **Đọc trạng thái ủy quyền trước khi yêu cầu quyền**: App của bạn có thể đọc trạng thái ủy quyền mà không cần hiển thị alert. Ví dụ, phương thức `AVCaptureDevice.authorizationStatus(for:)` trả về trạng thái truy cập camera. Nếu trạng thái cho thấy người dùng hoặc chính sách thiết bị đã quyết định về quyền này trước khi có yêu cầu, đừng gọi phương thức yêu cầu. Truyền kết quả tương ứng với trạng thái đó từ bảng quyền.
+
+  iOS hiển thị mỗi thông báo xin quyền một lần cho mỗi lần cài đặt ứng dụng, vì iOS lưu lại lựa chọn của người dùng. Các quyền sau là ngoại lệ:
+
+  - **[Vị trí](#location_when_use)**: Sau khi **Allow Once** hết hạn, cảnh báo vị trí sẽ xuất hiện lại. Trong cảnh báo thứ hai, người dùng có thể nâng cấp quyền truy cập lên Always hoặc vị trí chính xác. Cảnh báo yêu cầu vị trí chính xác có thể xuất hiện lại trong một phiên sau.
+  - **[Dữ liệu sức khỏe](#health)**: Bảng truy cập Health sẽ xuất hiện lại cho từng loại dữ liệu mà ứng dụng yêu cầu lần đầu tiên.
+  - **[Theo dõi ứng dụng (ATT)](#tracking)**: Ở EU, một năm sau khi người dùng chấp nhận hoặc từ chối theo dõi trong cảnh báo, ứng dụng có thể hỏi lại.
+  - **[Lịch](#calendar)**: Trên iOS 17 trở lên, sau khi người dùng cấp quyền chỉ ghi, yêu cầu đầu tiên để có quyền truy cập đầy đủ sẽ hiển thị cảnh báo thứ hai.
+
+  Ngoài các ngoại lệ trên, một yêu cầu quyền đã được quyết định sẽ không hiển thị alert nào. Hầu hết các phương thức yêu cầu đều trả về quyết định đã lưu. Một số không bao giờ gọi callback: ví dụ, khi trạng thái ủy quyền không phải là `.notDetermined`, phương thức [`CLLocationManager.requestWhenInUseAuthorization()`](https://developer.apple.com/documentation/corelocation/cllocationmanager/requestwheninuseauthorization()) không làm gì cả và không gọi phương thức delegate `locationManagerDidChangeAuthorization(_:)`. Sau lần gọi đầu tiên đến phương thức [`requestAlwaysAuthorization()`](https://developer.apple.com/documentation/corelocation/cllocationmanager/requestalwaysauthorization()), các lần gọi tiếp theo không có hiệu lực.
+- **Chờ các yêu cầu gián tiếp có timeout**: iOS không có phương thức yêu cầu cho **Bluetooth**, **Motion & Fitness**, **Local network** và **HomeKit**. Alert xuất hiện khi ứng dụng sử dụng framework lần đầu. iOS báo cáo lựa chọn của người dùng cho một phương thức delegate hoặc query handler, hoặc không báo cáo gì cả. Hãy bao bọc việc chờ trong một timeout ngắn hơn 60 giây. Sau đó truyền kết quả cho trạng thái ủy quyền hiện tại, hoặc một kết quả không được cấp quyền mà không có đối số. Sau 60 giây mà không có kết quả, flow báo cáo sự kiện `flow_permission_unanswered` và có thể gửi yêu cầu quyền tiếp theo. Nếu ứng dụng của bạn sau đó truyền kết quả trễ cho yêu cầu đầu tiên, flow có thể chạy các hành động của yêu cầu tiếp theo.
+- **Phân biệt từ chối mới với từ chối trước đó**: Trong analytics của bạn, bạn có thể phân biệt người dùng từ chối quyền trong flow với người dùng đã từ chối trước đó. Cả hai trường hợp đều chạy các hành động **When denied**. iOS lưu mọi lần từ chối cho đến khi người dùng thay đổi trong Settings. Truyền `denied` khi người dùng từ chối alert của yêu cầu này. Truyền `permanently_denied` khi iOS không hiển thị alert vì người dùng đã từ chối trước đó.
+- **Không tái sử dụng kết quả cũ**: Một số quyền có thể hết hạn. **Allow Once** trong alert vị trí chỉ có hiệu lực khi ứng dụng đang được sử dụng. Độ chính xác cao tạm thời sẽ tự hết hạn. Đừng lưu kết quả để dùng cho yêu cầu sau.
+- **Đặt lại quyết định của người dùng khi thử nghiệm**: Để xem alert lại, hãy xóa ứng dụng, hoặc mở **Settings > General > Transfer or Reset iPhone > Reset > Reset Location & Privacy**, thao tác này đặt lại tất cả các ứng dụng. Xóa ứng dụng không đặt lại mọi quyền: ví dụ, quyền truy cập Bluetooth có thể tồn tại sau khi cài đặt lại cùng bundle ID. Để xem alert đầu tiên lại, hãy dùng bản build với bundle ID mới.
+
+## Thông báo và theo dõi \{#notifications-and-tracking\}
+
+### Thông báo đẩy \{#push\}
+
+- **Người dùng thấy gì**: Một hộp thoại yêu cầu quyền gửi thông báo.
+- **Thiết lập**: Quyền này không cần khai báo key trong `Info.plist`. Yêu cầu quyền bằng phương thức `UNUserNotificationCenter.requestAuthorization(options:)`. Để nhận thông báo đẩy từ xa, ứng dụng cũng cần có Push Notifications capability và đăng ký với APNs. Bản thân quyền này không yêu cầu điều đó.
+
+Truyền kết quả tương ứng với trạng thái ủy quyền thông báo:
+
+| iOS báo cáo gì | Kết quả cần truyền |
+|:-----------------|:-----------------|
+| `.notDetermined`, sau đó người dùng cấp quyền | Granted, `granted` |
+| `.notDetermined`, sau đó người dùng từ chối | Not granted, `denied` |
+| `.denied` trước khi yêu cầu | Not granted, `permanently_denied` |
+| `.authorized`, hoặc `.ephemeral` trong App Clip | Granted, `granted` |
+| `.provisional`, sau yêu cầu với tùy chọn `.provisional` | Granted, `provisional` |
+| `requestAuthorization(options:)` trả về lỗi | Not granted, không có đối số |
+
+- **Giới hạn**: iOS chỉ hiển thị hộp thoại xin quyền một lần: các yêu cầu sau sẽ trả về quyết định đầu tiên. Đối với yêu cầu có tùy chọn `.provisional`, iOS gửi thông báo im lặng mà không hỏi người dùng trước. Các thông báo này chỉ xuất hiện trong Notification Center. Flow sẽ chạy các hành động **When allowed** ngay sau yêu cầu này. Chỉ sử dụng tùy chọn `.provisional` nếu flow mong đợi điều đó.
+
+### Theo dõi ứng dụng (ATT) \{#tracking\}
+
+- **Người dùng thấy gì**: Cảnh báo App Tracking Transparency với chuỗi mô tục đích của bạn. Ở Pháp, Đức, Ý, Ba Lan và Romania, iOS hiển thị một trang đầy màn hình thay vì cảnh báo. iOS không hiển thị gì và trả về trạng thái ủy quyền hiện tại khi tính năng theo dõi bị hạn chế, hoặc khi người dùng tắt **Allow Apps to Request to Track** trong Cài đặt. iOS cũng không hiển thị gì khi một yêu cầu khác đang chờ người dùng chọn, yêu cầu đến từ một app extension, hoặc ứng dụng không ở trạng thái hoạt động.
+- **Thiết lập**: Thêm khóa `NSUserTrackingUsageDescription` vào `Info.plist`. Ứng dụng sử dụng framework AppTrackingTransparency mà không có khóa này sẽ bị crash. Đối với trang đầy màn hình, bạn có thể thêm khóa `NSUserTrackingMarkdownUsageDescription`. Yêu cầu quyền bằng phương thức `ATTrackingManager.requestTrackingAuthorization()`.
+
+Truyền kết quả phù hợp với trạng thái ủy quyền theo dõi:
+
+| iOS báo cáo gì | Kết quả cần truyền |
+|:-----------------|:-----------------|
+| `.notDetermined`, sau đó người dùng cấp quyền | Granted, `granted` |
+| `.notDetermined`, sau đó người dùng từ chối | Not granted, `denied` |
+| `.denied` trước khi yêu cầu. Ở EU, chưa đến một năm kể từ khi người dùng từ chối tracking trong hộp thoại | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+| `.authorized` | Granted, `granted` |
+| `.notDetermined` sau khi yêu cầu: iOS đóng prompt mà không có quyết định, ứng dụng không hoạt động, hoặc một yêu cầu khác đang chờ lựa chọn của người dùng | Not granted, không có đối số |
+
+- **Cách truyền kết quả**:
+  - Chỉ yêu cầu tracking khi ứng dụng đang hoạt động: iOS chỉ hiển thị alert khi ứng dụng đang ở trạng thái active. Yêu cầu **On Screen Appear** trên màn hình đầu tiên sau khi khởi chạy có thể đến trước khi ứng dụng active, vì vậy trước khi yêu cầu:
+    1. Đọc thuộc tính `UIApplication.shared.applicationState`.
+    2. Nếu ứng dụng đang active, yêu cầu ngay lập tức.
+    3. Nếu không, hãy chờ thông báo `UIApplication.didBecomeActiveNotification`, rồi mới yêu cầu. Đặt timeout ngắn hơn 60 giây cho thời gian chờ: sau 60 giây mà không có kết quả, flow sẽ báo cáo sự kiện `flow_permission_unanswered`. Nếu timeout kết thúc trước, truyền kết quả not-granted mà không có đối số.
+
+    Hãy đọc thuộc tính này trước, vì một ứng dụng đang hoạt động sẽ không bao giờ nhận được thông báo này.
+  - Tại EU, một năm sau khi người dùng cấp hoặc từ chối quyền theo dõi, ứng dụng có thể hỏi lại. Điều này không áp dụng khi người dùng tắt theo dõi trong Settings. Hãy lưu ngày người dùng thực hiện lựa chọn, và sau một năm, hãy yêu cầu lại thay vì trả về `.denied("permanently_denied")`. Xem phương thức [`requestTrackingAuthorization`](https://developer.apple.com/documentation/apptrackingtransparency/attrackingmanager/requesttrackingauthorization(completionhandler:)).
+  - Sau khi người dùng cấp hoặc từ chối quyền theo dõi, hãy [gửi trạng thái ủy quyền theo dõi đến Adapty](ios-deal-with-att). Nếu ứng dụng của bạn sử dụng <InlineTooltip tooltip="cross-platform SDK">[React Native](react-native-deal-with-att), [Flutter](flutter-deal-with-att), [Unity](unity-deal-with-att), [Kotlin Multiplatform](kmp-deal-with-att), hoặc [Capacitor](capacitor-deal-with-att)</InlineTooltip>, hãy gửi trạng thái bằng phương thức của SDK đó.
+
+## Vị trí \{#location\}
+
+### Vị trí khi đang sử dụng ứng dụng \{#location_when_use\}
+
+- **Người dùng thấy gì**: Một cảnh báo với các tùy chọn **Allow Once**, **Allow While Using App**, và **Don't Allow**, cùng một công tắc **Precise**.
+- **Thiết lập**: Thêm khóa `NSLocationWhenInUseUsageDescription` vào `Info.plist`. Yêu cầu quyền bằng phương thức `CLLocationManager.requestWhenInUseAuthorization()`. iOS thông báo trạng thái ủy quyền qua phương thức delegate `locationManagerDidChangeAuthorization(_:)`. Khi ứng dụng tạo đối tượng `CLLocationManager`, iOS gọi phương thức này với trạng thái ủy quyền hiện tại. Hãy bỏ qua `.notDetermined` và chỉ truyền kết quả sau khi có thay đổi theo sau yêu cầu. Ứng dụng phải đang ở foreground thì mới hiển thị được cảnh báo.
+
+Pass the result that matches the location authorization status:
+
+| iOS báo cáo gì | Kết quả cần truyền |
+|:-----------------|:-----------------|
+| `.notDetermined`, sau đó **Allow While Using App** hoặc **Allow Once** | Granted, `granted` |
+| `.notDetermined`, sau đó **Don't Allow** | Not granted, `denied` |
+| Vẫn là `.notDetermined` sau yêu cầu, hoặc không có quyết định trước khi app hết thời gian chờ | Not granted, không có đối số |
+| `.denied` trước yêu cầu, bao gồm Location Services bị tắt và chế độ Airplane | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+| `.authorizedWhenInUse` hoặc `.authorizedAlways` | Granted, `granted` |
+
+Để báo cáo vị trí gần đúng trong analytics, hãy trả về `.granted("limited")` thay vì `.granted("granted")`. Flow vẫn chạy các hành động trong **When allowed**.
+
+- **Cách truyền kết quả**: Đọc thuộc tính `authorizationStatus` trước. Nếu giá trị không phải `.notDetermined`, hãy truyền kết quả mà không cần yêu cầu: phương thức [`requestWhenInUseAuthorization()`](https://developer.apple.com/documentation/corelocation/cllocationmanager/requestwheninuseauthorization()) không làm gì trong trường hợp này. Ngược lại, hãy yêu cầu quyền và bọc phần chờ trong một timeout. Nếu thiếu khóa `NSLocationWhenInUseUsageDescription`, [yêu cầu sẽ thất bại mà không hiển thị alert](https://developer.apple.com/documentation/corelocation/requesting-authorization-to-use-location-services). Khi trạng thái ủy quyền đã được quyết định, hoặc thiếu khóa, iOS sẽ không gọi phương thức delegate `locationManagerDidChangeAuthorization(_:)`. Một handler chờ phương thức này sẽ không bao giờ truyền kết quả, và flow sẽ vẫn ở lại trên màn hình.
+- **Hạn chế**: **Allow Once** cấp quyền truy cập trong khi ứng dụng đang được sử dụng. Sau đó trạng thái ủy quyền sẽ trở về `.notDetermined`, vì vậy alert sẽ xuất hiện lại sau này.
+
+### Vị trí luôn luôn \{#location_always\}
+
+- **Những gì người dùng thấy**: Hai bước.
+  - **Quyền truy cập vị trí chưa được cấp hoặc chưa bị từ chối**: Hộp thoại yêu cầu truy cập vị trí khi đang sử dụng ứng dụng. **Allow While Using App** cấp quyền truy cập Always tạm thời: đây là quyền truy cập Always mà người dùng chưa xác nhận. Sau đó, thường là khi ứng dụng không chạy, iOS sẽ hỏi người dùng chọn **Keep Only While Using** hay **Change to Always Allow**.
+  - **Quyền truy cập vị trí khi đang sử dụng ứng dụng đã được cấp**: Hộp thoại nâng cấp với **Keep Only While Using** và **Change to Always Allow** xuất hiện ngay sau yêu cầu. Sau khi chọn **Allow Once**, hoặc sau một yêu cầu Always trước đó, iOS bỏ qua yêu cầu và không hiển thị gì.
+- **Thiết lập**: Thêm các key `NSLocationWhenInUseUsageDescription` và `NSLocationAlwaysAndWhenInUseUsageDescription` vào `Info.plist`. Yêu cầu quyền bằng phương thức `CLLocationManager.requestAlwaysAuthorization()`. Cập nhật vị trí trong nền cũng cần khả năng Background Modes. Bản thân quyền này không cần đến nó.
+
+Pass the result that matches the location authorization status:
+
+| iOS báo cáo gì | Kết quả cần truyền |
+|:-----------------|:-----------------|
+| `.notDetermined`, sau đó **Allow While Using App** trong cảnh báo đầu tiên: `.authorizedAlways`, quyền truy cập tạm thời Always | Granted, `provisional` |
+| `.notDetermined`, sau đó **Allow Once** trong cảnh báo đầu tiên: `.authorizedWhenInUse`, quyền truy cập tạm thời | Not granted, `denied` |
+| `.notDetermined`, sau đó **Don't Allow** | Not granted, `denied` |
+| Vẫn là `.notDetermined` sau yêu cầu, hoặc không có quyết định trước khi ứng dụng hết thời gian chờ | Not granted, không có đối số |
+| `.authorizedWhenInUse`, cảnh báo nâng cấp xuất hiện, sau đó **Change to Always Allow** | Granted, `granted` |
+| `.authorizedWhenInUse`, cảnh báo nâng cấp xuất hiện, sau đó **Keep Only While Using** | Not granted, `denied` |
+| `.authorizedWhenInUse`, và không có cảnh báo xuất hiện: sau **Allow Once**, hoặc sau yêu cầu Always trước đó | Not granted, `permanently_denied` |
+| `.authorizedAlways` | Granted, `granted` |
+| `.denied` | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+
+- **Cách truyền kết quả**:
+  - Sau khi yêu cầu, hãy chờ một khoảng thời gian ngắn để xem alert xuất hiện không, chẳng hạn 2 giây. iOS không hiển thị alert khi người dùng đã chọn **Allow Once** trước đó, hoặc khi ứng dụng đã yêu cầu quyền Always. Nếu không có alert nào xuất hiện, hãy truyền kết quả theo trạng thái ủy quyền hiện tại. Nếu alert xuất hiện, hãy chờ người dùng đóng nó rồi mới truyền kết quả. Từ trạng thái `.notDetermined`, hãy chờ cho đến khi delegate method `locationManagerDidChangeAuthorization(_:)` báo cáo trạng thái ủy quyền khác: mỗi tùy chọn trong alert đầu tiên đều thay đổi trạng thái này. Từ trạng thái `.authorizedWhenInUse`, hãy chờ cho đến khi ứng dụng active trở lại: khi alert đang hiển thị, iOS sẽ làm ứng dụng inactive. Không chờ delegate method sau alert nâng cấp: iOS không gọi nó khi người dùng chọn **Keep Only While Using**, vì trạng thái ủy quyền không thay đổi. Không bao giờ chờ quá 60 giây.
+  - iOS chỉ chấp nhận một yêu cầu Always mỗi lần cài đặt: các lần gọi sau sẽ không có hiệu lực. iOS không có API nào báo cáo yêu cầu trước đó. Hãy lưu giá trị `true` hoặc `false` thay thế: cho biết ứng dụng của bạn đã yêu cầu quyền Always trước đó chưa. Đặt giá trị đã lưu thành `true` sau lần yêu cầu đầu tiên.
+- **Hạn chế**: Trong alert đầu tiên, **Allow While Using App** báo cáo `.authorizedAlways` cho quyền truy cập Always tạm thời (provisional), và ứng dụng của bạn trả về `.granted("provisional")`. **Allow Once** báo cáo `.authorizedWhenInUse` cho quyền truy cập tạm thời, không có quyền Always, do đó ứng dụng của bạn trả về `.denied("denied")`. Với yêu cầu sau đó, ứng dụng của bạn trả về `.granted("granted")` cho quyền truy cập Always tạm thời (provisional). Sau khi chọn **Allow Once**, iOS bỏ qua các yêu cầu Always về sau, do đó ứng dụng của bạn trả về `.denied("permanently_denied")` cho yêu cầu tiếp theo. Người dùng có quyền truy cập Always tạm thời (provisional) có thể chọn **Keep Only While Using** sau đó, bên ngoài flow.
+
+### Vị trí chính xác \{#location_full_accuracy\}
+
+- **Những gì người dùng thấy**: Nếu người dùng đã tắt **Precise** trong cảnh báo vị trí, iOS sẽ hiển thị cảnh báo thứ hai khi ứng dụng của bạn yêu cầu vị trí chính xác. Trong cảnh báo này, người dùng có thể chuyển sang vị trí chính xác cho đến khi ứng dụng không còn được sử dụng nữa (**Allow Once**), hoặc giữ nguyên vị trí gần đúng (**Don't Allow**). Cảnh báo hiển thị nội dung văn bản của purpose key.
+- **Thiết lập**: Thêm các key `NSLocationWhenInUseUsageDescription` và `NSLocationTemporaryUsageDescriptionDictionary` vào `Info.plist`. Mỗi key của dictionary là một purpose key, và giá trị của nó là nội dung văn bản của cảnh báo. Yêu cầu quyền bằng phương thức `CLLocationManager.requestTemporaryFullAccuracyAuthorization(withPurposeKey:)`. Flow không gửi purpose key, vì vậy code ứng dụng sẽ truyền vào một trong các key của chính nó.
+
+```xml title="Info.plist"
+<key>NSLocationTemporaryUsageDescriptionDictionary</key>
+<dict>
+    <key>StoreFinder</key>
+    <string>Find the store closest to you.</string>
+</dict>
+```
+
+Pass the result that matches the location accuracy:
+
+| iOS báo gì | Kết quả cần truyền |
+|:-----------------|:-----------------|
+| Vị trí `.notDetermined`, sau đó người dùng cấp quyền vị trí với **Precise** bật | Granted, `granted` |
+| Vị trí `.notDetermined`, sau đó người dùng từ chối quyền vị trí | Not granted, `denied` |
+| Vẫn còn `.notDetermined` sau yêu cầu, hoặc không có quyết định trước khi app hết thời gian chờ | Not granted, no argument |
+| `accuracyAuthorization` là `.fullAccuracy` trước yêu cầu | Granted, `granted` |
+| `.reducedAccuracy` trước, `.fullAccuracy` sau yêu cầu | Granted, `granted` |
+| Yêu cầu hoàn tất không có lỗi, nhưng `accuracyAuthorization` vẫn là `.reducedAccuracy`: người dùng đã từ chối | Not granted, `denied` |
+| Yêu cầu thất bại với `promptDeclined`: iOS không hiển thị cảnh báo | Not granted, no argument |
+| Quyền vị trí `.denied` | Not granted, `permanently_denied` |
+| Quyền vị trí `.restricted` | Not granted, `restricted` |
+
+- **Cách truyền kết quả**:
+  - Yêu cầu iOS cần quyền truy cập vị trí khi đang sử dụng ứng dụng. Khi trạng thái ủy quyền vị trí là `.notDetermined`, hãy yêu cầu **Location while using the app** trước: cảnh báo của nó có công tắc **Precise**. Nếu người dùng tắt công tắc đó, hãy tiếp tục với yêu cầu vị trí chính xác.
+  - Sau khi người dùng chọn trong cảnh báo, yêu cầu hoàn tất mà không có lỗi. Đọc thuộc tính `accuracyAuthorization` sau đó. Lỗi `promptDeclined` có nghĩa là iOS không hiển thị cảnh báo. iOS không hiển thị cảnh báo khi thiếu khóa mục đích trong dictionary, ứng dụng đã có vị trí chính xác, hoặc ứng dụng đang chạy nền.
+- **Hạn chế**: Vị trí chính xác từ yêu cầu này chỉ là tạm thời: nó tự hết hạn, và iOS trì hoãn việc hết hạn khi ứng dụng đang được sử dụng. Cảnh báo có thể xuất hiện lại trong phiên sau. Vị trí chính xác mà người dùng chọn trong cảnh báo vị trí hoặc trong Settings thì không hết hạn.
+
+## Camera và media \{#camera-and-media\}
+
+### Camera \{#camera\}
+
+- **Người dùng thấy gì**: Một cảnh báo hiển thị chuỗi mục đích của bạn.
+- **Thiết lập**: Thêm khóa `NSCameraUsageDescription` vào `Info.plist`. Nếu thiếu khóa này, yêu cầu truy cập camera sẽ gây ra ngoại lệ và iOS sẽ buộc thoát ứng dụng. Yêu cầu quyền bằng phương thức `AVCaptureDevice.requestAccess(for:)` với media type `.video`.
+
+Truyền kết quả tương ứng với trạng thái ủy quyền camera:
+
+| iOS báo cáo gì | Kết quả cần truyền |
+|:-----------------|:-----------------|
+| `.notDetermined`, sau đó người dùng cấp quyền | Granted, `granted` |
+| `.notDetermined`, sau đó người dùng từ chối | Not granted, `denied` |
+| `.denied` trước khi yêu cầu | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+| `.authorized` | Granted, `granted` |
+
+- **Hạn chế**: Cho đến khi người dùng cấp quyền truy cập camera, iOS sẽ cung cấp cho ứng dụng các khung hình đen.
+
+### Micrô \{#microphone\}
+
+- **Người dùng thấy gì**: Một cảnh báo hiển thị chuỗi mô tục đích của bạn.
+- **Thiết lập**: Thêm khóa `NSMicrophoneUsageDescription` vào `Info.plist`. Nếu thiếu khóa này, ứng dụng sẽ thoát khi cố sử dụng micrô. Yêu cầu quyền bằng phương thức `AVCaptureDevice.requestAccess(for:)` với loại media `.audio`. Trên iOS 17 trở lên, bạn có thể dùng phương thức `AVAudioApplication.requestRecordPermission()` thay thế.
+
+Truyền kết quả tương ứng với trạng thái ủy quyền micrô:
+
+| Kết quả iOS báo cáo | Kết quả cần truyền |
+|:-----------------|:-----------------|
+| `.notDetermined`, sau đó người dùng cấp quyền | Granted, `granted` |
+| `.notDetermined`, sau đó người dùng từ chối | Not granted, `denied` |
+| `.denied` trước khi yêu cầu | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+| `.authorized` | Granted, `granted` |
+
+- **Giới hạn**: Nếu không có quyền, các bản ghi âm sẽ chỉ chứa im lặng. Quyền ghi âm của class `AVAudioApplication` có các giá trị `.undetermined`, `.granted` và `.denied`, không có giá trị restricted: với class này, ứng dụng của bạn sẽ không bao giờ nhận được trạng thái `restricted`.
+
+### Photos \{#photos\}
+
+- **Người dùng thấy gì**: Một cảnh báo để người dùng chọn quyền truy cập giới hạn, toàn quyền truy cập, hoặc không cho phép truy cập. Quyền truy cập giới hạn sẽ mở một bộ chọn hệ thống để người dùng chọn ảnh và video.
+- **Thiết lập**: Thêm khóa `NSPhotoLibraryUsageDescription` vào `Info.plist`. Yêu cầu quyền bằng phương thức `PHPhotoLibrary.requestAuthorization(for:)` với mức truy cập `.readWrite`. Nếu ứng dụng chỉ thêm ảnh, hãy khai báo khóa `NSPhotoLibraryAddUsageDescription` và yêu cầu mức truy cập `.addOnly` thay thế: quyền truy cập chỉ-thêm không có trạng thái giới hạn. Nếu không có chuỗi mục đích hợp lệ, ứng dụng sẽ crash khi truy cập thư viện ảnh. Phương thức cũ hơn `requestAuthorization(_:)` báo cáo quyền truy cập giới hạn là `.authorized`.
+
+Truyền kết quả tương ứng với trạng thái ủy quyền thư viện ảnh:
+
+| iOS báo cáo | Kết quả cần truyền |
+|:-----------------|:-----------------|
+| `.authorized` | Granted, `granted` |
+| `.limited`: người dùng đã chọn một số ảnh | Granted, `limited` |
+| `.notDetermined`, sau đó người dùng từ chối | Not granted, `denied` |
+| `.denied` trước khi yêu cầu | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+
+- **Giới hạn**:
+  - Đối với ứng dụng có quyền truy cập hạn chế, iOS hiển thị một cảnh báo mỗi vòng đời ứng dụng để người dùng có thể cập nhật lựa chọn ảnh. Để tắt cảnh báo này, đặt khóa `PHPhotoLibraryPreventAutomaticLimitedAccessAlert` thành `true` trong `Info.plist`.
+  - Trình chọn ảnh `PHPickerViewController` không cần quyền. [App Review Guideline 5.1.1](https://developer.apple.com/app-store/review/guidelines/#data-collection-and-storage) yêu cầu ứng dụng sử dụng trình chọn ảnh như vậy thay vì quyền truy cập đầy đủ khi có thể. Chỉ yêu cầu quyền này khi ứng dụng hiển thị thư viện ảnh riêng của mình.
+
+### Thư viện phương tiện \{#media_library\}
+
+- **Người dùng thấy gì**: Một thông báo yêu cầu quyền truy cập vào Apple Music và thư viện phương tiện, kèm theo chuỗi mô tục đích của bạn.
+- **Thiết lập**: Thêm khóa `NSAppleMusicUsageDescription` vào `Info.plist`. Ứng dụng phải có khóa này để truy cập thư viện phương tiện. Yêu cầu quyền bằng phương thức `MPMediaLibrary.requestAuthorization()`.
+
+Truyền kết quả tương ứng với trạng thái ủy quyền của thư viện phương tiện:
+
+| Kết quả iOS trả về | Kết quả cần truyền |
+|:-----------------|:-----------------|
+| `.notDetermined`, sau đó người dùng cấp quyền | Granted, `granted` |
+| `.notDetermined`, sau đó người dùng từ chối | Not granted, `denied` |
+| `.denied` trước khi yêu cầu | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+| `.authorized` | Granted, `granted` |
+
+- **Limitations**: **Media library** và **Apple Music** hiển thị cùng một chuỗi mục đích, từ khóa `NSAppleMusicUsageDescription`, và dùng chung một trạng thái ủy quyền. Sau khi người dùng cấp hoặc từ chối một trong hai, yêu cầu cho cái còn lại sẽ trả về quyết định đó mà không hiển thị cảnh báo.
+
+### Apple Music \{#music\}
+
+- **Người dùng thấy gì**: Một thông báo yêu cầu quyền truy cập vào Apple Music và thư viện media, kèm theo chuỗi mô tục đích của bạn.
+- **Thiết lập**: Thêm khóa `NSAppleMusicUsageDescription` vào `Info.plist`. Nếu không có khóa này, iOS sẽ chấm dứt ứng dụng khi ứng dụng truy cập nhạc của người dùng. Yêu cầu quyền bằng phương thức `MusicAuthorization.request()` của MusicKit. Phương thức `SKCloudServiceController.requestAuthorization(_:)` trả về cùng một quyền nhưng đã bị deprecated trong iOS 18. Chỉ sử dụng nó khi ứng dụng không thể gọi MusicKit, chẳng hạn từ thư viện quyền của một wrapper.
+
+Truyền kết quả tương ứng với trạng thái ủy quyền MusicKit:
+
+| iOS báo cáo | Kết quả cần truyền |
+|:-----------------|:-----------------|
+| `.notDetermined`, sau đó người dùng cấp quyền | Granted, `granted` |
+| `.notDetermined`, sau đó người dùng từ chối | Not granted, `denied` |
+| `.denied` trước khi yêu cầu | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+| `.authorized` | Granted, `granted` |
+
+- **Giới hạn**:
+  - Quyền này bao gồm dữ liệu Apple Music của người dùng. Để phát nội dung từ catalog, người dùng còn cần có gói đăng ký Apple Music đang hoạt động — thông tin này được cấu trúc `MusicSubscription` của MusicKit báo cáo riêng.
+  - **Apple Music** và **Media library** dùng chung một trạng thái ủy quyền. Sau khi người dùng cấp hoặc từ chối một trong hai, yêu cầu cho cái còn lại sẽ trả về quyết định đó mà không hiển thị cảnh báo. Ví dụ: sau khi bị từ chối, ứng dụng của bạn sẽ trả về `.denied("permanently_denied")` cho cái còn lại.
+
+### Nhận dạng giọng nói \{#speech\}
+
+- **Người dùng thấy gì**: Một cảnh báo hiển thị chuỗi mô tục đích của bạn.
+- **Thiết lập**: Thêm khóa `NSSpeechRecognitionUsageDescription` vào `Info.plist`. Nếu thiếu khóa này, ứng dụng sẽ crash khi gọi phương thức `SFSpeechRecognizer.requestAuthorization(_:)`. Đánh dấu closure truyền vào phương thức này là `@Sendable`. Trong chế độ ngôn ngữ Swift 6, một closure không được đánh dấu trong class `@MainActor` sẽ kế thừa sự cô lập của main actor. Nếu iOS gọi closure đó trên một queue khác main queue, ứng dụng sẽ crash. Để nhận diện âm thanh trực tiếp, ứng dụng cũng cần khóa `NSMicrophoneUsageDescription` và quyền **Microphone**.
+
+Truyền kết quả tương ứng với trạng thái ủy quyền nhận dạng giọng nói:
+
+| iOS báo cáo | Kết quả cần truyền |
+|:-----------------|:-----------------|
+| `.notDetermined`, sau đó người dùng cấp quyền | Granted, `granted` |
+| `.notDetermined`, sau đó người dùng từ chối | Not granted, `denied` |
+| `.denied` trước khi yêu cầu | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+| `.authorized` | Granted, `granted` |
+
+- **Giới hạn**:
+  - Quyền này chỉ áp dụng cho nhận dạng giọng nói với class `SFSpeechRecognizer`. [Các module phiên âm SpeechAnalyzer không gửi âm thanh đến Apple](https://developer.apple.com/documentation/speech/asking-permission-to-use-speech-recognition) và không cần quyền này.
+  - Nhận dạng giọng nói từ âm thanh trực tiếp cần hai quyền: **Microphone** và **Speech recognition**. Flow gửi từng yêu cầu quyền riêng lẻ, vì vậy hãy thiết lập hai quyền này theo một trong hai cách sau:
+    - Trong flow, thêm action **Request permission** cho mỗi quyền, trên hai màn hình riêng biệt.
+    - Trong code ứng dụng cho **Speech recognition**, yêu cầu quyền microphone trước, sau đó đến quyền nhận dạng giọng nói, và truyền một kết quả duy nhất cho cả hai.
+
+## Dữ liệu cá nhân \{#personal-data\}
+
+### Danh bạ \{#contacts\}
+
+- **Người dùng thấy gì**: Một thông báo với chuỗi mô tục đích của bạn. Trên iOS 18 trở lên, người dùng có thể chia sẻ toàn bộ danh bạ hoặc chỉ một phần.
+- **Thiết lập**: Thêm khóa `NSContactsUsageDescription` vào `Info.plist`. Yêu cầu quyền bằng phương thức `CNContactStore.requestAccess(for:)` với loại thực thể `.contacts`. Yêu cầu này chỉ cho biết người dùng có cấp quyền hay không, vì vậy hãy đọc trạng thái ủy quyền bằng phương thức `CNContactStore.authorizationStatus(for:)` sau đó, kể cả khi có lỗi xảy ra. Trạng thái ủy quyền cho biết sự khác biệt giữa quyền truy cập hạn chế và quyền truy cập đầy đủ.
+
+Truyền kết quả phù hợp với trạng thái ủy quyền danh bạ:
+
+| iOS báo cáo | Kết quả cần truyền |
+|:-----------------|:-----------------|
+| `.authorized` | Granted, `granted` |
+| Trên iOS 18 trở lên, `.limited`: người dùng chia sẻ một số danh bạ được chọn | Granted, `limited` |
+| `.notDetermined`, sau đó người dùng từ chối | Not granted, `denied` |
+| Vẫn là `.notDetermined` sau yêu cầu, hoặc không có quyết định trước khi ứng dụng hết thời gian chờ | Not granted, không có tham số |
+| `.denied` trước yêu cầu | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+
+- **Hạn chế**:
+  - Quyền truy cập giới hạn trên iOS 18 trở lên gồm bốn bước: hộp thoại cảnh báo, một sheet hỏi cách chia sẻ, bộ chọn danh bạ và một xác nhận. Người dùng có thể mất hơn 60 giây, vì vậy flow có thể gửi sự kiện `flow_permission_unanswered` với `on_screen` trong thuộc tính `outcome` trước khi ứng dụng của bạn nhận được kết quả. Nếu người dùng vẫn đang ở màn hình đã gửi yêu cầu, flow sẽ thực thi các hành động cho kết quả đến muộn đó.
+  - Để thêm danh bạ vào lựa chọn sau khi người dùng cấp quyền truy cập giới hạn, hãy dùng view `ContactAccessButton` hoặc view modifier `contactAccessPicker`.
+  - [Nguyên tắc Xét duyệt App 5.1.1](https://developer.apple.com/app-store/review/guidelines/#data-collection-and-storage) yêu cầu các ứng dụng sử dụng bộ chọn hệ thống thay vì quyền truy cập toàn bộ danh bạ khi có thể.
+
+### Lịch \{#calendar\}
+
+- **Người dùng thấy gì**: Một cảnh báo hiển thị chuỗi mô tục đích của bạn để truy cập đầy đủ hoặc chỉ để thêm sự kiện.
+- **Thiết lập**: Để truy cập đầy đủ trên iOS 17 trở lên, thêm key `NSCalendarsFullAccessUsageDescription` vào `Info.plist`. Để chỉ thêm sự kiện, hãy dùng key `NSCalendarsWriteOnlyAccessUsageDescription` thay thế. Yêu cầu quyền bằng phương thức `EKEventStore.requestFullAccessToEvents()` hoặc `requestWriteOnlyAccessToEvents()`. Với iOS 16 và cũ hơn, cũng cần khai báo key `NSCalendarsUsageDescription`. Trên các phiên bản này, yêu cầu quyền bằng phương thức `requestAccess(to:)` với loại thực thể `.event`.
+
+Pass the result that matches the calendar authorization status:
+
+| iOS báo cáo gì | Kết quả cần truyền |
+|:-----------------|:-----------------|
+| `.fullAccess`, hoặc `.authorized` trên iOS 16 và cũ hơn | Granted, `granted` |
+| Trên iOS 17 và mới hơn, `.writeOnly`, và ứng dụng yêu cầu quyền truy cập chỉ ghi | Granted, `granted` |
+| Trên iOS 17 và mới hơn, `.writeOnly`, và ứng dụng yêu cầu quyền truy cập đầy đủ | Granted, `limited` |
+| `.notDetermined`, sau đó người dùng từ chối | Not granted, `denied` |
+| `.denied` trước khi yêu cầu | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+| Yêu cầu xảy ra lỗi | Not granted, không có đối số |
+
+- **Giới hạn**:
+  - Trên iOS 17 trở lên, iOS từ chối mọi yêu cầu từ app chỉ có key `NSCalendarsUsageDescription`, không hiển thị bất kỳ cảnh báo nào.
+  - Giá trị `calendar` không xác định loại quyền truy cập cần yêu cầu: app tự quyết định. iOS không có quyền truy cập chỉ đọc. App chỉ có quyền ghi sẽ thấy một lịch ảo và không có sự kiện nào.
+  - Để thêm sự kiện mà không cần quyền truy cập lịch, hãy dùng view controller `EKEventEditViewController` trên iOS 17 trở lên.
+
+### Nhắc nhở \{#reminders\}
+
+- **Người dùng thấy gì**: Một thông báo với chuỗi mục đích của bạn.
+- **Cài đặt**: Trên iOS 17 trở lên, thêm key `NSRemindersFullAccessUsageDescription` vào `Info.plist`. Yêu cầu quyền bằng phương thức `EKEventStore.requestFullAccessToReminders()`. Với iOS 16 trở xuống, cũng cần khai báo key `NSRemindersUsageDescription`. Trên các phiên bản này, yêu cầu quyền bằng phương thức `requestAccess(to:)` với loại entity `.reminder`. Trên iOS 17 trở lên, iOS sử dụng key `NSRemindersUsageDescription` làm fallback khi thiếu key `NSRemindersFullAccessUsageDescription`.
+
+Truyền kết quả phù hợp với trạng thái ủy quyền reminders:
+
+| iOS báo cáo | Kết quả cần truyền |
+|:-----------------|:-----------------|
+| `.fullAccess`, hoặc `.authorized` trên iOS 16 trở về trước | Granted, `granted` |
+| `.notDetermined`, sau đó người dùng từ chối | Not granted, `denied` |
+| `.denied` trước khi yêu cầu | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+| Yêu cầu gặp lỗi | Not granted, không có đối số |
+
+- **Hạn chế**: iOS không hỗ trợ quyền truy cập chỉ ghi vào reminders.
+
+### Dữ liệu sức khỏe \{#health\}
+
+- **Người dùng thấy gì**: Sheet yêu cầu quyền truy cập Health cho các loại dữ liệu mà ứng dụng yêu cầu.
+- **Thiết lập**:
+  - Thêm capability HealthKit.
+  - Để đọc dữ liệu sức khỏe, thêm key `NSHealthShareUsageDescription` vào `Info.plist`. Để ghi dữ liệu sức khỏe, thêm key `NSHealthUpdateUsageDescription`. Nếu thiếu các key này, ứng dụng sẽ crash khi yêu cầu quyền truy cập.
+  - Yêu cầu quyền bằng phương thức `HKHealthStore.requestAuthorization(toShare:read:)`. Gọi phương thức `HKHealthStore.isHealthDataAvailable()` trước. Flow không gửi các loại dữ liệu nào, nên code ứng dụng tự truyền vào. Trước khi yêu cầu, phương thức `getRequestStatusForAuthorization(toShare:read:)` cho biết iOS có hiển thị sheet hay không.
+  - Khi bạn thêm capability HealthKit, Xcode sẽ thêm mục `healthkit` vào key `UIRequiredDeviceCapabilities`. Mục này sẽ chặn cài đặt trên các thiết bị không có HealthKit. Nếu ứng dụng vẫn hoạt động được mà không cần dữ liệu sức khỏe, hãy xóa mục đó đi.
+
+Pass the result that matches the health data access:
+
+| iOS báo cáo gì | Kết quả cần truyền |
+|:-----------------|:-----------------|
+| `isHealthDataAvailable()` trả về `false` | Not granted, `unsupported` |
+| Yêu cầu thất bại với `errorHealthDataRestricted` | Not granted, `restricted` |
+| Yêu cầu hoàn tất, và ứng dụng chỉ yêu cầu quyền đọc | Not granted, no argument |
+| Mọi loại ghi được yêu cầu đều là `.sharingAuthorized` | Granted, `granted` |
+| Một số loại ghi được yêu cầu là `.sharingAuthorized` | Granted, `limited` |
+| Không có loại ghi nào được cấp phép, sau khi hiển thị sheet | Not granted, `denied` |
+| Không có loại ghi nào được cấp phép, và `getRequestStatusForAuthorization` trả về `.unnecessary` trước yêu cầu: iOS không hiển thị sheet | Not granted, `permanently_denied` |
+| Yêu cầu ném ra lỗi khác | Not granted, no argument |
+
+- **Hạn chế**:
+  - iOS không thông báo cho ứng dụng biết người dùng có cấp quyền đọc dữ liệu sức khỏe hay không. Nếu người dùng từ chối quyền đọc, các truy vấn sẽ không trả về dữ liệu. Với một yêu cầu chỉ xin quyền đọc, ứng dụng trả về `.denied(nil)`, và flow chạy các hành động **After response**: hãy đặt bước tiếp theo của flow vào đó. Chỉ yêu cầu cho loại ghi mới báo cáo lựa chọn của người dùng.
+  - iOS hiển thị lại sheet khi ứng dụng yêu cầu một loại dữ liệu lần đầu tiên. Nó sẽ không hỏi lại với loại mà người dùng đã cấp hoặc từ chối.
+
+### Motion & Fitness \{#motion\}
+
+- **Người dùng thấy gì**: Một thông báo với chuỗi mô tục đích của bạn vào lần đầu tiên ứng dụng truy cập dữ liệu hoạt động chuyển động.
+- **Thiết lập**: Thêm khóa `NSMotionUsageDescription` vào `Info.plist`. Nếu thiếu khóa này, ứng dụng sẽ bị crash khi truy cập dữ liệu chuyển động. iOS không có phương thức request riêng: lần đầu truy cập dữ liệu hoạt động chuyển động sẽ hiển thị thông báo, và iOS báo cáo lựa chọn của người dùng cho handler của lần truy cập đó. Gọi phương thức `CMMotionActivityManager.isActivityAvailable()` trước. Đọc trạng thái ủy quyền bằng phương thức `CMMotionActivityManager.authorizationStatus()`.
+
+Pass the result that matches the motion authorization status:
+
+| iOS báo cáo gì | Kết quả cần truyền |
+|:-----------------|:-----------------|
+| `isActivityAvailable()` trả về `false`: thiết bị không có dữ liệu chuyển động | Not granted, `unsupported` |
+| `.notDetermined`, sau đó người dùng cấp quyền | Granted, `granted` |
+| `.notDetermined`, sau đó người dùng từ chối | Not granted, `denied` |
+| Vẫn là `.notDetermined` khi hết thời gian chờ | Not granted, không có đối số |
+| `.denied` trước khi yêu cầu | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+| `.authorized` | Granted, `granted` |
+
+- **Cách truyền kết quả**: Chờ query handler của yêu cầu truy cập dữ liệu chuyển động với timeout. Sau đó đọc trạng thái ủy quyền bằng phương thức `authorizationStatus()`, rồi truyền kết quả tương ứng.
+
+## Thiết bị và trang chủ \{#device-and-home\}
+
+### Bluetooth \{#bluetooth\}
+
+- **Người dùng thấy gì**: Một cảnh báo hiển thị chuỗi mục đích của bạn vào lần đầu tiên ứng dụng tạo một Bluetooth manager.
+- **Thiết lập**: Thêm khóa `NSBluetoothAlwaysUsageDescription` vào `Info.plist`. Nếu thiếu khóa này, ứng dụng sẽ bị crash khi sử dụng Core Bluetooth. iOS không có phương thức request riêng: khi ứng dụng tạo một đối tượng `CBCentralManager`, iOS sẽ hiển thị cảnh báo rồi gọi phương thức delegate `centralManagerDidUpdateState(_:)`. Hãy đọc thuộc tính `CBManager.authorization` trước. Tạo manager với tùy chọn `CBCentralManagerOptionShowPowerAlertKey` được đặt thành `false`, để iOS không đồng thời hỏi người dùng có muốn bật Bluetooth hay không.
+
+Truyền kết quả phù hợp với trạng thái ủy quyền Bluetooth:
+
+| iOS báo cáo | Kết quả cần truyền |
+|:-----------------|:-----------------|
+| `.notDetermined`, sau đó người dùng cấp quyền | Granted, `granted` |
+| `.notDetermined`, sau đó người dùng từ chối | Not granted, `denied` |
+| Vẫn là `.notDetermined` khi hết thời gian chờ | Not granted, không có đối số |
+| `.denied` trước khi yêu cầu | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+| `.allowedAlways` | Granted, `granted` |
+
+- **Cách truyền kết quả**:
+  - Chờ phương thức delegate `centralManagerDidUpdateState(_:)` với timeout. Sau đó truyền kết quả tương ứng với thuộc tính `CBManager.authorization`.
+  - Bluetooth adapter bị tắt không phải là từ chối. Truyền kết quả tương ứng với quyền, không phải trạng thái của adapter.
+
+### Mạng cục bộ \{#local_network\}
+
+- **Người dùng thấy gì**: Một cảnh báo hiển thị chuỗi mục đích của bạn khi ứng dụng truy cập mạng cục bộ lần đầu tiên.
+- **Thiết lập**: Thêm khóa `NSLocalNetworkUsageDescription` vào `Info.plist`. Với mỗi loại dịch vụ Bonjour mà ứng dụng duyệt hoặc quảng bá, thêm một mục như `_myservice._tcp` vào khóa `NSBonjourServices`. Multicast và broadcast cũng cần entitlement `com.apple.developer.networking.multicast`, phải được Apple phê duyệt. iOS không có phương thức yêu cầu và không có API trạng thái ủy quyền. Một thao tác mạng cục bộ sẽ hiển thị cảnh báo, chẳng hạn như duyệt Bonjour hoặc kết nối đến một thiết bị trên mạng.
+
+Truyền kết quả phù hợp với outcome của một thao tác mạng cục bộ:
+
+| iOS báo cáo | Kết quả cần truyền |
+|:-----------------|:-----------------|
+| Một thao tác đi ra cần quyền truy cập mạng cục bộ thành công, chẳng hạn như Bonjour browse hoặc kết nối TCP đi ra | Granted, `granted` |
+| Thao tác thất bại, hoặc không có kết quả trước timeout của ứng dụng | Not granted, không có đối số |
+| Ứng dụng không có tính năng mạng cục bộ | Not granted, `unsupported` |
+
+- **Cách truyền kết quả**: Giữ timeout ngắn, chẳng hạn 20 giây. Đừng bao giờ đợi 60 giây trở lên: sau 60 giây mà không có kết quả, flow sẽ báo cáo sự kiện `flow_permission_unanswered`.
+- **Hạn chế**:
+  - Ứng dụng của bạn sẽ không biết gì khi người dùng từ chối. Flow vẫn hiển thị trên màn hình cho đến khi timeout của ứng dụng hết hạn, sau đó chạy các hành động **After response**, với `no_status` trong thuộc tính `outcome`. Với quyền này, flow sẽ không bao giờ chạy các hành động **When denied**.
+  - iOS không báo cáo trạng thái ủy quyền mạng cục bộ. iOS có thể từ chối thao tác hiển thị cảnh báo trước khi người dùng lựa chọn, vì vậy một thao tác thất bại không có nghĩa là bị từ chối. Đặt bước tiếp theo của flow vào **After response**.
+  - Khi chạy nền, iOS từ chối thao tác mạng cục bộ mà không hiển thị cảnh báo và không lưu kết quả. Cảnh báo sẽ xuất hiện ở thao tác tiếp theo khi ứng dụng chạy foreground.
+  - iOS Simulator không áp dụng quyền riêng tư mạng cục bộ. Hãy kiểm tra trên thiết bị thực.
+
+### HomeKit \{#homekit\}
+
+- **Người dùng thấy gì**: Một cảnh báo hiển thị chuỗi mục đích của bạn khi ứng dụng sử dụng HomeKit lần đầu tiên.
+- **Cài đặt**: Thêm khả năng HomeKit và thêm key `NSHomeKitUsageDescription` vào `Info.plist`. Nếu thiếu key này, ứng dụng sẽ bị crash ngay lần đầu sử dụng HomeKit. iOS không có phương thức yêu cầu riêng: khi ứng dụng tạo một đối tượng `HMHomeManager`, iOS sẽ hiển thị cảnh báo. iOS báo cáo trạng thái ủy quyền qua phương thức delegate `homeManager(_:didUpdate:)`, và thuộc tính `HMHomeManager.authorizationStatus` trả về trạng thái đó. Hãy duy trì một đối tượng `HMHomeManager` duy nhất trong suốt vòng đời của ứng dụng.
+
+Trạng thái cấp quyền HomeKit là một tập hợp các cờ. Truyền kết quả tương ứng với các cờ đó:
+
+| iOS báo cáo | Kết quả cần truyền |
+|:-----------------|:-----------------|
+| `.authorized` được đặt | Granted, `granted` |
+| `.determined` không có `.authorized`, sau khi hiện hộp thoại | Not granted, `denied` |
+| `.determined` không có `.authorized`, trước khi gửi yêu cầu | Not granted, `permanently_denied` |
+| `.determined` không được đặt khi hết thời gian chờ | Not granted, không có đối số |
+
+- **Cách truyền kết quả**: Sau khi người dùng từ chối ở lần khởi động trước, iOS sẽ không gọi bất kỳ phương thức delegate nào: một đối tượng `HMHomeManager` mới đã có sẵn trạng thái uỷ quyền đã được xác định. Hãy đọc thuộc tính `authorizationStatus` ngay sau khi tạo manager, và đọc lại trong khi chờ người dùng lựa chọn, kèm theo timeout. Apple định nghĩa cờ `.restricted` là "Ứng dụng không có quyền truy cập vào dữ liệu nhà", không phải là chính sách của thiết bị, vì vậy đừng truyền `restricted` cho trường hợp này.
+
+### Trạng thái Focus \{#focus_status\}
+
+- **Người dùng thấy gì**: Một cảnh báo hiển thị chuỗi mục đích của bạn, yêu cầu chia sẻ trạng thái Focus.
+- **Thiết lập**: Thêm khóa `NSFocusStatusUsageDescription` vào `Info.plist` trước khi ứng dụng sử dụng lớp `INFocusStatusCenter`. Yêu cầu quyền bằng phương thức `INFocusStatusCenter.default.requestAuthorization()`. Để đọc trạng thái Focus sau khi người dùng cấp quyền, ứng dụng cũng cần có quyền thông báo và khả năng Communication Notifications.
+
+Truyền kết quả tương ứng với trạng thái ủy quyền Focus:
+
+| iOS báo cáo | Kết quả cần truyền |
+|:-----------------|:-----------------|
+| `.notDetermined`, sau đó người dùng cấp quyền | Granted, `granted` |
+| `.notDetermined`, sau đó người dùng từ chối | Not granted, `denied` |
+| `.notDetermined` sau khi yêu cầu: người dùng không chọn | Not granted, không có đối số |
+| `.denied` trước khi yêu cầu | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+| `.authorized` | Granted, `granted` |
+
+### Siri \{#siri\}
+
+- **Người dùng thấy gì**: Một cảnh báo hiển thị chuỗi mục đích bạn đã đặt, yêu cầu cho phép sử dụng Siri với ứng dụng.
+- **Thiết lập**: Thêm khả năng Siri, và thêm khóa `NSSiriUsageDescription` vào `Info.plist`. Yêu cầu quyền bằng phương thức `INPreferences.requestSiriAuthorization(_:)`. Đánh dấu closure bạn truyền vào phương thức này là `@Sendable`. Trong chế độ ngôn ngữ Swift 6, một closure không được đánh dấu trong lớp `@MainActor` sẽ kế thừa sự cô lập main-actor. Nếu iOS gọi closure đó trên một queue khác main queue, ứng dụng sẽ crash. Apple yêu cầu khả năng Siri để việc cấp phép thành công. Trong ứng dụng không có khả năng này, mọi lời gọi đến lớp `INPreferences` đều gây ra ngoại lệ, kể cả lời gọi đến phương thức `siriAuthorizationStatus()`, và ứng dụng sẽ crash. Trong trường hợp đó, hãy trả về `.denied("unsupported")` mà không gọi đến lớp `INPreferences`.
+
+Truyền kết quả phù hợp với trạng thái ủy quyền Siri:
+
+| iOS báo cáo | Kết quả cần truyền |
+|:-----------------|:-----------------|
+| `.notDetermined`, sau đó người dùng cấp quyền | Granted, `granted` |
+| `.notDetermined`, sau đó người dùng từ chối | Not granted, `denied` |
+| `.denied` trước khi yêu cầu | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+| `.authorized` | Granted, `granted` |
+
+- **Hạn chế**:
+  - Ứng dụng chỉ hỗ trợ các hành động trong ứng dụng Shortcuts thì không cần quyền này.
+  - Siri hoặc Maps có thể yêu cầu người dùng cấp quyền này thay mặt ứng dụng, vào lần đầu tiên người dùng sử dụng một trong các intent của ứng dụng. Người dùng có thể quyết định trước khi flow gửi yêu cầu.

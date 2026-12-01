@@ -1,0 +1,218 @@
+---
+title: "Mostrar un gráfico interactivo de objetivo de peso en un paywall"
+description: "Muestra el peso proyectado de cada usuario en un gráfico dentro de un flow de paywall. Los usuarios pueden deslizarse por el gráfico para ver el peso de cualquier semana."
+metadataTitle: "Mostrar un gráfico interactivo de objetivo de peso en un paywall | Unity SDK | Documentación de Adapty"
+---
+
+Sigue esta receta para mostrar el peso proyectado de cada usuario como un gráfico en un flow de paywall. El usuario introduce su peso actual y su objetivo en un flow de onboarding. Tu código C# recoge ambos valores y los envía a tu código nativo. El gráfico muestra el progreso semanal que el usuario puede esperar con tu app, de un valor al otro. Tu app renderiza el gráfico como una vista nativa en un [elemento personalizado](flow-custom-elements). En iOS, la vista usa Swift Charts. En Android, la vista dibuja el gráfico sin ninguna librería de gráficos.
+
+<DocVideo id="custom-element-chart-demo.mp4" width="300px" alt="El paywall terminado: el usuario arrastra a lo largo del gráfico y una etiqueta muestra el peso proyectado para cada semana, hasta el peso objetivo de 72 kg." />
+
+Esta receta reutiliza la configuración del flow y las vistas nativas de la [receta de iOS](custom-element-interactive-chart) y la [receta de Android](android-custom-element-interactive-chart). Cada paso de esta receta indica qué copiar de ellas y qué hacer de forma diferente en un proyecto de Unity.
+
+## Antes de empezar \{#before-you-start\}
+
+- Actualiza tu app al SDK de Adapty para Unity 4.4 o posterior. Las versiones anteriores del SDK muestran el [contenido de respaldo](flow-custom-elements#set-fallback-content) para cada elemento personalizado.
+- Configura tu app para [obtener](unity-get-pb-paywalls) y [mostrar](unity-present-paywalls) flows.
+- Configura tu app para elementos personalizados, como se describe en [Mostrar elementos personalizados con el SDK de Unity](unity-flow-custom-elements). Esta receta añade código a las clases C# y Java `CustomElements` de esa guía.
+- En iOS, el deslizamiento a lo largo del gráfico requiere iOS 17 o posterior. En iOS 16, los usuarios ven la línea, pero no pueden deslizarse a lo largo de ella.
+
+<CustomElementChartTwoFlows />
+
+## 1. Configura el flow de onboarding y el flow del paywall \{#1-set-up-the-onboarding-flow-and-the-paywall-flow\}
+
+Configura ambos flows como se indica en los pasos 1 y 2 de la [receta para iOS](custom-element-interactive-chart#1-ask-for-the-current-and-goal-weight-in-the-onboarding-flow): dos entradas de tipo **Number** en el flow de onboarding, y un elemento personalizado para el gráfico en el flow del paywall.
+
+## 2. Añade el código nativo \{#2-add-the-native-code\}
+
+Las instrucciones para iOS y Android añaden un resolver al flow del paywall. El SDK de Unity no tiene una API para el resolver de un flow concreto. En su lugar, tu resolver global lee el plan de pesos desde un store, y tu código C# rellena el store antes de que se abra el flow del paywall.
+
+### iOS
+
+En un archivo Swift en `Assets/Plugins/iOS`, añade el plan de peso y la vista del gráfico del paso 4 de la [receta iOS](custom-element-interactive-chart#4-create-the-chart-view). Después añade un store para el plan de peso, un resolver que lee el store, y dos funciones que tu código C# llama. `RegisterCustomElements` establece el resolver al arrancar, y `SetWeightPlan` rellena el store:
+
+```swift showLineNumbers title="Assets/Plugins/iOS/CustomElements.swift"
+
+// the weight plan that your C# code sends before the paywall flow opens
+@MainActor
+final class WeightPlanStore {
+    var plan: WeightPlan?
+}
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    let weightPlanStore: WeightPlanStore
+
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        switch type {
+        case "line_chart" where id == "weight_goal":
+            guard #available(iOS 16.0, *), let plan = weightPlanStore.plan else {
+                return nil // no weight plan: show the fallback
+            }
+            return AnyView(WeightGoalChart(entries: plan.entries))
+        // the other cases of your resolver
+        default:
+            return nil
+        }
+    }
+}
+
+@MainActor let weightPlanStore = WeightPlanStore()
+
+// Called once from C# at launch, before any flow is created.
+@_cdecl("RegisterCustomElements")
+public func RegisterCustomElements() {
+    Task { @MainActor in
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver(weightPlanStore: weightPlanStore))
+    }
+}
+
+// Called from C# before the paywall flow opens.
+@_cdecl("SetWeightPlan")
+public func SetWeightPlan(_ currentWeight: Double, _ goalWeight: Double) {
+    Task { @MainActor in
+        weightPlanStore.plan = WeightPlan(currentWeight: currentWeight, goalWeight: goalWeight)
+    }
+}
+```
+
+### Android
+
+Copia las clases `WeightPlan`, `WeightEntry` y `WeightGoalChartView` de la pestaña **Java** del paso 4 de la [receta de Android](android-custom-element-interactive-chart#4-create-the-chart-view). Guarda cada clase en su propio archivo dentro de `Assets/Plugins/Android`, por ejemplo `WeightPlan.java`. Empieza cada archivo con `package com.example.app;` y los imports que utilice su clase.
+
+En `CustomElements.java`, establece un resolver que lea el plan de peso y añade un método `setWeightPlan` para tu código C#:
+
+```java showLineNumbers title="Assets/Plugins/Android/CustomElements.java"
+package com.example.app;
+
+
+public final class CustomElements {
+    // the weight plan that your C# code sends before the paywall flow opens
+    private static volatile WeightPlan weightPlan;
+
+    // Called once from C# at launch, before any flow is created.
+    // This resolver doesn't use the context.
+    public static void register(Context context) {
+        AdaptyUI.setCustomElementsResolver((type, id) -> {
+            WeightPlan plan = weightPlan;
+            if ("line_chart".equals(type) && "weight_goal".equals(id) && plan != null) {
+                return AdaptyCustomElementContent.view(
+                        (viewContext, elementContext) -> new WeightGoalChartView(viewContext, plan.entries)
+                );
+            }
+            return null; // no weight plan, or another custom element: show the fallback
+        });
+    }
+
+    // Called from C# before the paywall flow opens.
+    public static void setWeightPlan(double currentWeight, double goalWeight) {
+        weightPlan = new WeightPlan(currentWeight, goalWeight);
+    }
+}
+```
+
+Hasta que tu código C# envíe el peso actual y el objetivo, el resolver no devuelve ninguna vista y los usuarios ven el respaldo.
+
+## 3. Envía los pesos desde tu código C\# \{#3-send-the-weights-from-your-c-code\}
+
+En la clase `CustomElements` de C#, añade un método `SendWeightPlan` que pase ambos pesos a tu código nativo. Las líneas resaltadas muestran qué añadir a la clase de la [guía de Unity](unity-flow-custom-elements#pass-the-resolver-to-the-sdk):
+
+```csharp showLineNumbers title="Assets/Scripts/CustomElements.cs" {9-10,29-40}
+using UnityEngine;
+
+public static class CustomElements
+{
+#if UNITY_IOS && !UNITY_EDITOR
+    [System.Runtime.InteropServices.DllImport("__Internal")]
+    private static extern void RegisterCustomElements();
+
+    [System.Runtime.InteropServices.DllImport("__Internal")]
+    private static extern void SetWeightPlan(double currentWeight, double goalWeight);
+#endif
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void Register()
+    {
+#if UNITY_IOS && !UNITY_EDITOR
+        RegisterCustomElements();
+#elif UNITY_ANDROID && !UNITY_EDITOR
+        using (var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+        using (var activity = player.GetStatic<AndroidJavaObject>("currentActivity"))
+        using (var context = activity.Call<AndroidJavaObject>("getApplicationContext"))
+        using (var resolver = new AndroidJavaClass("com.example.app.CustomElements"))
+        {
+            resolver.CallStatic("register", context);
+        }
+#endif
+    }
+
+    // call before the paywall flow opens
+    public static void SendWeightPlan(double currentWeight, double goalWeight)
+    {
+#if UNITY_IOS && !UNITY_EDITOR
+        SetWeightPlan(currentWeight, goalWeight);
+#elif UNITY_ANDROID && !UNITY_EDITOR
+        using (var customElements = new AndroidJavaClass("com.example.app.CustomElements"))
+        {
+            customElements.CallStatic("setWeightPlan", currentWeight, goalWeight);
+        }
+#endif
+    }
+}
+```
+
+Recopila el peso actual y el objetivo del flow de onboarding con el método `FlowViewDidReceiveAnalyticEvent` del ejemplo de IMC en [Pasar datos a los flows](unity-flow-custom-tags#pass-the-bmi-to-the-paywall). `FlowViewDidDisappear` solo se ejecuta después de que tu app descarta el flow de onboarding, así que descártalo en la acción **Close flow**, como en [Cerrar flows y paywalls](unity-handle-paywall-actions#close-flows-and-paywalls). Cuando el usuario cierra el flow de onboarding tras su última pantalla, envía ambos pesos a tu código nativo y abre el flow del paywall:
+
+```csharp showLineNumbers title="Unity"
+public void FlowViewDidDisappear(AdaptyUIFlowView view) {
+    // The listener receives events from every flow. Reset `bodyAnswers` and
+    // `reachedLastScreen` whenever a flow disappears, so that the paywall
+    // doesn't open again when the user closes it.
+    var answers = new Dictionary<string, string>(bodyAnswers);
+    var finished = reachedLastScreen;
+    bodyAnswers.Clear();
+    reachedLastScreen = false;
+
+    // Number inputs send their values as strings.
+    if (!finished) return;
+    if (!answers.TryGetValue("weight", out var currentText)
+        || !double.TryParse(currentText, out var currentWeight)) return;
+    if (!answers.TryGetValue("goal_weight", out var goalText)
+        || !double.TryParse(goalText, out var goalWeight)) return;
+
+    // the resolver reads the weights when the paywall flow opens
+    CustomElements.SendWeightPlan(currentWeight, goalWeight);
+    ShowWeightPaywall();
+}
+
+private void ShowWeightPaywall() {
+    Adapty.GetFlow("weight_paywall", (flow, flowError) => {
+        if (flowError != null) {
+            // handle the error
+            return;
+        }
+
+        AdaptyUI.CreateFlowView(flow, new AdaptyUICreateFlowViewParameters(), (view, viewError) => {
+            if (viewError != null) {
+                // handle the error
+                return;
+            }
+
+            view.Present((presentError) => {
+                if (presentError != null) {
+                    // handle the error
+                }
+            });
+        });
+    });
+}
+```
+
+## 4. Prueba en un dispositivo \{#4-test-on-a-device\}
+
+Prueba ambos flows como en el paso 6 de las recetas de [iOS](custom-element-interactive-chart#6-test-on-a-device) y [Android](android-custom-element-interactive-chart#6-test-on-a-device). Para probar el paywall de respaldo, haz que el resolver no devuelva ninguna vista para el ID `weight_goal` y abre el flow del paywall de nuevo.
+
+Para averiguar por qué aparece el paywall de respaldo en lugar del gráfico, sigue las instrucciones de la sección [Prueba en un dispositivo](unity-flow-custom-elements#test-on-a-device) de la guía de Unity.

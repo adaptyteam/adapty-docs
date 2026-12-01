@@ -1,69 +1,143 @@
 ---
 title: "Обработка запросов разрешений во флоу — Capacitor"
-description: "Запрашивайте у пользователей разрешение на push-уведомления из флоу в вашем приложении на Capacitor с помощью обработчика onRequestPermission и возвращайте их ответ обратно во флоу."
+description: "Запрашивайте у пользователей системные разрешения, такие как push-уведомления или доступ к камере, из флоу в вашем Capacitor-приложении с помощью обработчика onRequestPermission и передавайте результаты обратно во флоу."
 metadataTitle: "Обработка разрешений во флоу — Capacitor | Документация Adapty"
 ---
 
-[Флоу](adapty-flow-builder) может запрашивать у пользователей разрешение на отправку push-уведомлений с помощью действия **Request permission** — например, на экране онбординга, где объясняется, для чего нужны уведомления. SDK не показывает системный диалог разрешений напрямую. Вместо этого он передаёт запрос в обработчик `onRequestPermission` в вашем приложении. Приложение показывает диалог и возвращает ответ пользователя, после чего флоу продолжает работу.
+[Флоу](adapty-flow-builder) может запрашивать у пользователей системные разрешения с помощью действия **Request permission**. Прежде чем приложение сможет использовать уведомления, камеру, геолокацию или другую защищённую функцию, ОС запрашивает у пользователя соответствующее разрешение. Например, экран онбординга может объяснить, зачем нужны push-уведомления, а затем запросить их, или флоу может запросить доступ к камере перед функцией сканирования документов. SDK Adapty не показывает диалог системного разрешения самостоятельно. Он передаёт запрос разрешения в обработчик `onRequestPermission` вашего приложения. Приложение показывает диалог и передаёт результат обратно во флоу, который затем продолжает выполнение.
 
 ## Прежде чем начать \{#before-you-start\}
 
 Вам потребуется:
 
 - **Adapty Capacitor SDK 4.1.0 или выше**: Версия 4.1.0 — первый стабильный релиз с обработчиком `onRequestPermission`.
-- **Флоу с действием Request permission**: В Flow & Paywall Builder добавьте действие **Request permission** к триггеру **On Tap** или **On Screen Appear** элемента. В разделе **After response** добавьте действия, которые выполняются после ответа пользователя, например **Navigate Next**. Описание настроек действия см. в разделе [Request permission](onboarding-actions#request-permission).
-- **Библиотека, которая показывает диалог уведомлений**: В примере используется плагин [`@capacitor/push-notifications`](https://capacitorjs.com/docs/apis/push-notifications). Подойдёт любой другой плагин, отображающий этот диалог.
-- **Разрешение `POST_NOTIFICATIONS` в Android-манифесте и `targetSdk` 33 или выше**: Android 13 и новее показывают диалог разрешения уведомлений только приложениям, которые объявляют это разрешение и нацелены на Android 13 или выше:
+- **Плагины, отображающие диалоги разрешений**: В коде этого гайда используются официальные плагины [`@capacitor/push-notifications`](https://capacitorjs.com/docs/apis/push-notifications), [`@capacitor/geolocation`](https://capacitorjs.com/docs/apis/geolocation) и [`@capacitor/camera`](https://capacitorjs.com/docs/apis/camera), а также [`@capacitor/local-notifications`](https://capacitorjs.com/docs/apis/local-notifications) и [`@capacitor/device`](https://capacitorjs.com/docs/apis/device) в качестве вспомогательных. Устанавливайте только те плагины, которые соответствуют разрешениям, запрашиваемым вашим приложением. Подойдёт и любой другой плагин, отображающий такие диалоги.
+- **Объявления разрешений, которые запрашивает ваш обработчик**: На iOS — строка цели (purpose string): текст в `Info.plist`, объясняющий пользователям, зачем приложению нужно то или иное разрешение. На Android — элемент `<uses-permission>` в вашем Manifest. См. раздел [Объявите разрешения](#declare-the-permissions).
+- **Для push-уведомлений на Android: свойство `targetSdk` должно быть установлено в 33 или выше**: Только приложения, нацеленные на Android 13 или новее, сами выбирают, когда показывать диалог запроса разрешения на уведомления.
 
-  ```xml title="android/app/src/main/AndroidManifest.xml"
-  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-  ```
+:::note
+**Если ваш обработчик уже запрашивает push-уведомления**: обработчику не нужны изменения кода для запроса разрешений на push-уведомления. Когда обработчик возвращает `{ status: 'denied' }`, флоу выполняет действия из блока **After response**. Чтобы флоу выполнял действия из блока **When denied**, также установите свойство `detail` в значение `'denied'`, `'restricted'` или `'permanently_denied'`. Чтобы запросить другие разрешения, добавьте соответствующие случаи в обработчик.
+:::
+
+## Добавьте запрос в флоу \{#add-the-request-to-a-flow\}
+
+:::link
+Основная статья: [Запрос разрешений во флоу](flow-permissions)
+:::
+
+В Flow & Paywall Builder добавьте действие **Request permission** к триггеру **On Tap** или **On Screen Appear** нужного элемента. В действии выберите разрешение из выпадающего списка **Permission** и добавьте действия для каждого результата.
 
 ## Как флоу запрашивает разрешение \{#how-the-flow-requests-a-permission\}
 
 1. Флоу доходит до действия **Request permission**: пользователь нажимает на элемент или появляется экран.
-2. SDK Adapty вызывает ваш обработчик `onRequestPermission` с разрешением `push`.
-3. Ваше приложение показывает системный диалог и возвращает из промиса хендлера `{ status: 'granted' }` или `{ status: 'denied' }`.
-4. Флоу выполняет действия **After response**. Они одинаковы для обоих ответов.
+2. SDK Adapty вызывает ваш обработчик `onRequestPermission` с разрешением, выбранным в действии, например `push` или `camera`.
+3. Ваше приложение показывает системный диалог. Promise вашего обработчика разрешается в объект с результатом в свойстве `status` и строкой в свойстве `detail`. Например: `{ status: 'denied', detail: 'permanently_denied' }`.
 
-Флоу ожидает на экране, пока промис вашего обработчика не завершится. Если промис никогда не завершается, флоу остаётся на экране. Если ОС не показывает диалог — например, потому что пользователь уже ответил на него — `PushNotifications.requestPermissions()` немедленно возвращает текущий статус, и флоу сразу выполняет действия **After response**. На Android 12 и более ранних версиях приложениям не нужно запрашивать разрешение на уведомления во время выполнения, поэтому плагин возвращает `granted` без показа диалога. Если действия **After response** уводят с экрана, пользователь видит экран запроса разрешения лишь на мгновение.
+<FlowPermissionAnswers />
 
-С **On Screen Appear** флоу не отправляет запрос повторно, когда пользователь возвращается на экран с помощью действия **Navigate back**. С **On Tap** каждое нажатие отправляет новый запрос, кроме нажатий во время ожидания ответа.
+Флоу ждёт на экране, пока промис вашего обработчика не завершится. Если промис не завершается никогда, флоу остаётся на экране. Если ОС не показывает диалог — например, потому что пользователь уже разрешил или запретил доступ до этого запроса, — плагин возвращает текущее состояние разрешения. На Android 12 и более ранних версиях приложениям не нужно запрашивать разрешение на уведомления во время выполнения, поэтому код из этого гайда читает настройку уведомлений вместо того, чтобы показывать диалог. В обоих случаях обработчик передаёт результат, не дожидаясь действий пользователя. Флоу сразу же выполняет действия для этого результата. Если эти действия переводят на другой экран, пользователь видит экран с запросом разрешения лишь на мгновение.
+
+Флоу отправляет вашему обработчику по одному запросу разрешения за раз. [Триггер действия](onboarding-actions#request-permission) определяет, как часто флоу отправляет запрос. Обработчик может получить одно и то же разрешение повторно — например, при каждом нажатии. Каждый раз передавайте результат того, что ОС сообщает в данный момент.
 
 ## Реализуйте обработчик \{#implement-the-handler\}
 
-Обработчик `onRequestPermission` асинхронный. Он возвращает промис, который разрешается объектом с ответом пользователя:
+:::warning
+**Запрашивайте только те разрешения, которые объявлены в вашем приложении. Для всех остальных разрешений ветка `default` обработчика разрешает промис значением `{ status: 'denied', detail: 'unsupported' }`.** В большинстве случаев iOS завершает работу приложения, если оно запрашивает разрешение, для которого в `Info.plist` отсутствует строка описания цели. Автор флоу может добавить запрос любого разрешения в любой момент, и этот флоу также будет показан в версиях приложения, выпущенных до добавления запроса.
+:::
+
+Обработчик `onRequestPermission` является асинхронным. Он возвращает промис, который разрешается в объект с результатом. В `permissions.ts` обработчик запрашивает push-уведомления и доступ к камере, а для всех остальных разрешений передаёт `unsupported` без диалога. Файл также определяет два вспомогательных метода:
+
+- **`unsupported()`**: Возвращает результат для разрешения, которое приложение не запрашивает.
+- **`toFlowAnswer()`**: Преобразует состояние разрешения, которое плагин сообщает до и после запроса, в результат для флоу.
+
+После того как ваше приложение передаёт `denied` или `permanently_denied`, флоу выполняет действия **When denied**. Два значения `detail` отличаются только свойством `outcome` у [`flow_permission_answered`](#track-permission-requests-in-analytics). Функция `toFlowAnswer()` различает их по состоянию разрешения до запроса. По сравнению с кодом, который передаёт `denied` при любом отказе, функция `toFlowAnswer()` меняет действия, выполняемые флоу, только в одном случае. Если пользователь закрывает диалог, не сделав выбора, функция `toFlowAnswer()` возвращает `{ status: 'denied' }`, и флоу выполняет действия **After response**.
 
 ```typescript showLineNumbers title="permissions.ts"
 
-export const onRequestPermission: FlowEventHandlers['onRequestPermission'] = async (permission) => {
-  if (permission !== 'push') {
-    // Answer every request: the flow waits on the screen until it gets the answer.
-    return { status: 'denied' };
-  }
+const isAndroid = Capacitor.getPlatform() === 'android';
 
-  // Shows the system dialog, or returns the current status without showing it.
-  const { receive } = await PushNotifications.requestPermissions();
-  return { status: receive === 'granted' ? 'granted' : 'denied' };
+// The result for a permission that the app doesn't request: the flow runs the After response actions.
+function unsupported(): FlowPermissionResponse {
+  return { status: 'denied', detail: 'unsupported' };
+}
+
+// Converts a plugin's permission state before and after the request to the result the flow expects.
+function toFlowAnswer(
+  before: PermissionState | 'limited',
+  after: PermissionState | 'limited',
+): FlowPermissionResponse {
+  switch (after) {
+    case 'granted':
+      return { status: 'granted', detail: 'granted' };
+    case 'limited':
+      return { status: 'granted', detail: 'limited' };
+    case 'prompt-with-rationale':
+      // Android: the user declined the dialog, and Android can show it again.
+      return { status: 'denied', detail: 'denied' };
+    case 'denied':
+      if (before === 'denied') {
+        // Denied before the request, so the OS showed no dialog.
+        // iOS: this includes a restriction by a device policy, which the plugins report as denied.
+        return { status: 'denied', detail: 'permanently_denied' };
+      }
+      if (isAndroid && before === 'prompt') {
+        // Android: no rationale before or after the first request, so the user closed the dialog without making a choice.
+        return { status: 'denied' };
+      }
+      // iOS: the user declined the alert. Android: the user declined the dialog again.
+      return { status: 'denied', detail: 'denied' };
+    default:
+      // 'prompt': the user closed the dialog without making a choice, so the flow runs After response.
+      return { status: 'denied' };
+  }
+}
+
+export const onRequestPermission: FlowEventHandlers['onRequestPermission'] = async (permission) => {
+  switch (permission) {
+    case 'push':
+      return requestPush();
+    case 'camera':
+      return requestCamera();
+    // Add a case for each permission that your app requests.
+    default:
+      // A permission that this app version doesn't request: pass the result without a dialog.
+      return unsupported();
+  }
 };
 ```
 
-`onRequestPermission` получает:
+Чтобы запросить дополнительное разрешение, добавьте для него case и функцию запроса. Для функции начните с раздела [Код для каждого разрешения](#code-for-each-permission). Разрешение без case не требует ни плагина, ни объявлений. Импорты каждой функции размещайте в начале `permissions.ts`. Если две функции используют один и тот же импорт, оставьте только одну копию.
 
-- **`permission`**: Разрешение, которое запрашивает флоу. Действие **Request permission** передаёт `push`. Возвращайте `denied` для любого другого значения, чтобы флоу продолжился.
-- **`customArgs`**: Пользовательские аргументы запроса. Действие **Request permission** не передаёт ни одного, поэтому объект пустой.
+### Прочитайте запрос \{#read-the-request\}
 
-Резолвите промис со значением `{ status: 'granted' }` только когда пользователь разрешил уведомления. SDK возвращает `denied`, если ваш обработчик выбросил ошибку или его промис был отклонён.
+Обработчик `onRequestPermission` получает:
 
-Предоставленное разрешение позволяет приложению отображать уведомления. Чтобы получать push-уведомления, зарегистрируйте устройство у своего провайдера push-уведомлений — так же, как ваше приложение делает это вне флоу.
+- **`permission`**: Разрешение, выбранное в действии, в виде строки из столбца **Value** в разделе [Объявите разрешения](#declare-the-permissions).
+- **`customArgs`**: Пользовательские аргументы запроса. Действие **Request permission** не передаёт никаких аргументов, поэтому объект пустой.
+
+### Передайте результат флоу \{#pass-the-result-to-the-flow\}
+
+Чтобы передать результат флоу:
+
+1. В обработчике `onRequestPermission` покажите системный диалог.
+2. Верните из обработчика промис, разрешив его объектом. Задайте свойству `status` значение `'granted'`, если пользователь разрешил доступ, или `'denied'` в противном случае.
+3. Чтобы флоу выполнил действия **When denied**, дополнительно задайте свойству `detail` значение `'denied'`, `'restricted'` или `'permanently_denied'`. Например: `{ status: 'denied', detail: 'permanently_denied' }`. Если свойство `detail` не указано, флоу выполняет действия **After response**.
+
+<FlowPermissionStrings />
+
+На iOS, если свойство `status` содержит любое значение, отличное от `'granted'` или `'denied'`, флоу не получает результата и остаётся на экране.
+
+### Обработка ошибок \{#handle-errors\}
+
+Если ваш обработчик выбрасывает ошибку или возвращает отклонённый промис, SDK передаёт `{ status: 'denied' }` без свойства `detail`. После этого флоу выполняет действия из блока **After response**.
 
 ## Зарегистрируйте обработчик \{#register-the-handler\}
 
 :::warning
-**Без обработчика `onRequestPermission` запрос пользователю никогда не отправляется.** Если обработчик не задан, Adapty SDK отвечает `denied` без показа диалога, записывает предупреждение в лог и сразу выполняет действия блока **After response**.
+**Без обработчика `onRequestPermission` пользователю никогда не показывается запрос.** На экране флоу без обработчика Adapty SDK передаёт `{ status: 'denied' }` без диалога и без свойства `detail`, а также записывает предупреждение в лог. Флоу сразу выполняет действия **After response**. Свойство `outcome` события [`flow_permission_answered`](#track-permission-requests-in-analytics) в этом случае принимает значение `no_status`.
 :::
 
-Установите обработчик для каждого представления флоу, которое создаёт ваше приложение, вместе с остальными [обработчиками событий флоу](capacitor-handling-events), до отображения этого представления. Авторы флоу могут добавить действие **Request permission** в любой флоу позже, без обновления приложения, а представление флоу без обработчика вернёт `denied`, не запрашивая разрешения у пользователя.
+Устанавливайте обработчик для каждого создаваемого флоу-вью, вместе с другими [обработчиками событий флоу](capacitor-handling-events), до его отображения.
 
 ```typescript showLineNumbers title="Capacitor"
 
@@ -76,6 +150,161 @@ await view.setEventHandlers({
 await view.present();
 ```
 
-## Тестирование запроса разрешения \{#test-the-permission-request\}
+## Объявление разрешений \{#declare-the-permissions\}
 
-iOS показывает диалог запроса уведомлений только один раз после установки приложения. Android перестаёт показывать его после того, как пользователь разрешил уведомления или дважды отказал. Чтобы увидеть диалог снова во время тестирования флоу, удалите приложение с устройства и установите заново. Затем откройте флоу и дойдите до действия **Request permission**. Если флоу продолжается без диалога, убедитесь, что у флоу-вью есть обработчик `onRequestPermission`, а приложение на Android объявляет `POST_NOTIFICATIONS` и нацелено на Android 13 или выше.
+Для каждого разрешения, которое запрашивает ваш обработчик, добавьте соответствующие объявления в `ios/App/App/Info.plist` на iOS и в `android/app/src/main/AndroidManifest.xml` на Android:
+
+<FlowPermissionDeclarations />
+
+Например, приложение, запрашивающее доступ к уведомлениям и камере, добавляет ключ `NSCameraUsageDescription` в `Info.plist` на iOS. На Android приложение объявляет следующие разрешения:
+
+```xml title="android/app/src/main/AndroidManifest.xml"
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+<uses-permission android:name="android.permission.CAMERA" />
+```
+
+Информацию о том, что каждое разрешение показывает пользователям, для каких версий ОС оно требуется и какой результат нужно передавать в зависимости от того, что сообщает ОС, смотрите в разделе «Системные разрешения» для [iOS](ios-system-permissions) и [Android](android-system-permissions).
+
+## Тестирование запроса разрешений \{#test-the-permission-request\}
+
+iOS показывает каждый запрос разрешения один раз за установку приложения, так как iOS запоминает выбор пользователя. Исключениями являются следующие разрешения:
+
+- **Геолокация**: После истечения срока действия **Allow Once** снова появляется запрос местоположения. Во втором запросе пользователь может повысить уровень доступа до «Всегда» или до точной геолокации. Запрос точной геолокации может появиться снова в следующей сессии.
+- **Данные о здоровье**: Лист доступа к Health снова появляется для каждого типа данных, к которому приложение запрашивает доступ впервые.
+- **Отслеживание приложения (ATT)**: В странах ЕС приложение может повторно запросить разрешение на отслеживание спустя год после того, как пользователь его предоставил или отклонил.
+- **Календарь**: В iOS 17 и новее, после того как пользователь предоставил доступ только для записи, первый запрос на полный доступ сопровождается вторым диалогом.
+
+Android перестаёт показывать диалог запроса разрешения, как только пользователь его предоставил. На Android 11 и выше диалог также перестаёт появляться после двух отказов подряд. Чтобы снова увидеть диалог разрешения на iOS или Android во время тестирования флоу, удалите приложение с устройства и установите его заново. Затем откройте флоу и дойдите до действия **Request permission**.
+
+Если диалог не появляется и флоу идёт дальше, значит флоу получил результат сразу после отправки запроса разрешения. Установите обработчик `onRequestPermission` на view флоу и объявите разрешение в манифесте Android. Без разрешения `CAMERA` в манифесте плагин `@capacitor/camera` сообщает о доступе к камере как о `granted` без показа диалога. Для уведомлений на Android укажите Android 13 или выше в качестве целевой версии.
+
+## Отслеживание запросов разрешений в аналитике \{#track-permission-requests-in-analytics\}
+
+Чтобы подсчитать, сколько пользователей предоставляют или отклоняют каждое разрешение, считывайте события разрешений в обработчике [`onAnalytics`](capacitor-handling-events#analytics-events) представления флоу.
+
+<FlowPermissionEvents />
+
+## Код для каждого разрешения \{#code-for-each-permission\}
+
+Каждая функция в этом разделе запрашивает одно разрешение и возвращает результат для флоу. Функции используют константу `isAndroid`, а также функции `unsupported()` и `toFlowAnswer()` из `permissions.ts`.
+
+Функции для остальных разрешений следуют одному из двух паттернов. Функция `requestCamera()` делает прямой запрос. Функция `requestLocationWhenInUse()` прекращает ожидание по таймауту, так как плагин не возвращает управление, когда iOS не показывает алерт. О том, какие разрешения запрашивать и какой результат передавать для каждого из них, см. раздел «Системные разрешения» для [iOS](ios-system-permissions) и [Android](android-system-permissions).
+
+### Вызовы плагинов для каждого разрешения \{#plugin-calls-for-each-permission\}
+
+Официальные плагины Capacitor запрашивают эти разрешения. Метод `requestPermissions()` каждого плагина возвращает состояние разрешения после запроса, а метод `checkPermissions()` — состояние до запроса:
+
+| Значение | Плагин и метод | Состояние для чтения |
+|:------|:----------------|:--------------|
+| `push` | `@capacitor/push-notifications`: `PushNotifications.requestPermissions()`. На Android 12 и ниже, `@capacitor/local-notifications`: `LocalNotifications.checkPermissions()` | `receive`, или `display` на Android 12 и ниже |
+| `location_when_use` | `@capacitor/geolocation`: `Geolocation.requestPermissions({ permissions: ['location'] })` | `coarseLocation` |
+| `location_full_accuracy` | `@capacitor/geolocation`: `Geolocation.requestPermissions({ permissions: ['location'] })`, на Android | `location` |
+| `camera` | `@capacitor/camera`: `Camera.requestPermissions({ permissions: ['camera'] })` | `camera` |
+| `photos` | `@capacitor/camera`: `Camera.requestPermissions({ permissions: ['photos'] })`, на iOS | `photos` |
+| `calendar` | `@capacitor/calendar`: `Calendar.requestPermissions()` | `readCalendar` и `writeCalendar` |
+| `health` | `@capacitor/health-fitness`: `HealthFitness.requestHealthPermissions()` | Нет: на Android вызов завершается успехом после предоставления разрешения и возвращает ошибку в противном случае. На iOS — передайте результат без свойства `detail` |
+
+For these values, the plugins differ from System permissions:
+
+- **`location_full_accuracy`**: На Android состояние `location` равно `granted` только когда пользователь выбирает точное местоположение. Если состояние `coarseLocation` равно `granted`, а состояние `location` — нет, пользователь оставил приблизительное местоположение: передайте `denied`. На iOS у `@capacitor/geolocation` нет запроса на точное местоположение. Чтобы запросить его, вызовите метод `CLLocationManager.requestTemporaryFullAccuracyAuthorization(withPurposeKey:)` в локальном плагине. Без локального плагина передайте `unsupported` на iOS.
+- **`photos`**: На Android `@capacitor/camera` не запрашивает разрешение на фото, а его метод `checkPermissions()` всегда сообщает состояние `photos` как `granted`. Чтобы запросить доступ к фото на Android, запросите [разрешения на фото](android-system-permissions#photos) в локальном плагине. Без локального плагина передайте `unsupported` на Android.
+- **`calendar`**: Без параметров метод `Calendar.requestPermissions()` из [`@capacitor/calendar`](https://capacitorjs.com/docs/apis/calendar) запрашивает `readCalendar` и `writeCalendar`. На iOS 17 и новее этот метод запрашивает полный доступ. Если оба состояния равны `granted`, передайте `granted`. Если состояние `writeCalendar` равно `granted`, а `readCalendar` — нет, приложение имеет доступ только на запись: передайте `limited`. В остальных случаях передайте состояния `readCalendar` до и после запроса в функцию `toFlowAnswer()`. Чтобы запросить только доступ на запись, вызовите метод с `{ permissions: ['writeCalendar'] }` и передайте `granted`, когда состояние `writeCalendar` равно `granted`.
+- **`health`**: На Android вызов завершается после полного или частичного предоставления доступа, поэтому приложение не может передать `limited`. После отказа передайте результат без свойства `detail`: на Android вызов отклоняется как после отказа пользователя, так и на устройстве без Health Connect. На iOS вызов не сообщает результат листа доступа Health, поэтому поместите следующий шаг флоу в **After response**. Инструкции по настройке Health Connect и HealthKit см. в [`@capacitor/health-fitness`](https://capacitorjs.com/docs/apis/health-fitness).
+
+Официальные плагины не запрашивают остальные разрешения, включая **Motion & Fitness**: плагин `@capacitor/motion` читает данные движения только через web API. Чтобы запросить такое разрешение, используйте сторонний плагин или локальный плагин с собственным нативным кодом. Если обработчику нечего делать с разрешением, ветка `default` возвращает для него `unsupported`.
+
+Функция `toFlowAnswer()` передаёт во флоу следующие результаты:
+
+| Состояние после запроса | Состояние до запроса | ОС | Результат для передачи | Действия |
+|:------------------------|:-------------------------|:---|:---------------|:--------|
+| `granted` | Любое | iOS и Android | Предоставлено, `granted` | **When allowed** |
+| `limited` | Любое | iOS, для фото | Предоставлено, `limited` | **When allowed** |
+| `prompt-with-rationale` | Любое | Android: пользователь отклонил диалог | Не предоставлено, `denied` | **When denied** |
+| `denied` | `denied`: ОС не показала диалог | iOS и Android | Не предоставлено, `permanently_denied` | **When denied** |
+| `denied` | `prompt` | iOS: пользователь отклонил уведомление | Не предоставлено, `denied` | **When denied** |
+| `denied` | `prompt-with-rationale` | Android: пользователь повторно отклонил диалог | Не предоставлено, `denied` | **When denied** |
+| `denied` | `prompt` | Android: пользователь закрыл диалог, не сделав выбора | Не предоставлено, без `detail` | **After response** |
+| `prompt` | `prompt` | iOS: пользователь закрыл диалог, не сделав выбора | Не предоставлено, без `detail` | **After response** |
+
+На iOS плагины Capacitor сообщают об ограниченном разрешении как о `denied`, поэтому приложение не может передать `restricted` — вместо него передаётся `permanently_denied`. На Android запрос никогда не возвращает `prompt`. Диалог, закрытый пользователем без выбора, возвращает `denied` — так же, как и отказ без диалога, поэтому функция `toFlowAnswer()` считывает состояние до запроса, чтобы различить эти случаи. На Android Capacitor хранит состояние отказа во внутреннем хранилище приложения, поэтому состояние до запроса равно `prompt` до тех пор, пока приложение не запросит разрешение через плагин Capacitor.
+
+### Push-уведомления \{#push\}
+
+Добавьте разрешение `POST_NOTIFICATIONS` в манифест Android. Для iOS строка цели не требуется. Подробнее о системных разрешениях на [iOS](ios-system-permissions#push) и [Android](android-system-permissions#push).
+
+```typescript showLineNumbers title="permissions.ts"
+
+async function requestPush(): Promise<FlowPermissionResponse> {
+  if (isAndroid) {
+    const { androidSDKVersion = 0 } = await Device.getInfo();
+    if (androidSDKVersion < 33) {
+      // Android 12 and earlier show no dialog, so read whether notifications are on.
+      const { display } = await LocalNotifications.checkPermissions();
+      return display === 'granted'
+        ? { status: 'granted', detail: 'granted' }
+        : { status: 'denied', detail: 'permanently_denied' };
+    }
+  }
+  const before = await PushNotifications.checkPermissions();
+  // The user granted notifications before this request, or iOS granted provisional authorization.
+  if (before.receive === 'granted') return { status: 'granted', detail: 'granted' };
+  // Shows the system dialog, or returns the current state without it.
+  const after = await PushNotifications.requestPermissions();
+  return toFlowAnswer(before.receive, after.receive);
+}
+```
+
+- Если пользователь разрешил уведомления, ваше приложение может их отправлять. Чтобы получать push-уведомления, зарегистрируйте устройство у вашего push-провайдера — так же, как делаете это вне флоу.
+- На Android 12 и более ранних версиях плагин `PushNotifications` возвращает `granted` даже тогда, когда пользователь отключил уведомления в настройках. Поэтому функция определяет версию Android с помощью плагина [`@capacitor/device`](https://capacitorjs.com/docs/apis/device), а состояние настройки уведомлений — с помощью плагина [`@capacitor/local-notifications`](https://capacitorjs.com/docs/apis/local-notifications).
+- **Ограничение**: Приложение может запросить у iOS предварительную авторизацию push-уведомлений через опцию `.provisional`. iOS выдаёт её без запроса к пользователю: уведомления приходят тихо, только в Центр уведомлений, пока пользователь не решит оставить их или отключить. Плагин `PushNotifications` никогда не запрашивает такой режим: его метод `requestPermissions()` запрашивает алерты, звуки и значки. Если другой код в вашем приложении запросил предварительную авторизацию, метод `checkPermissions()` плагина вернёт её как `granted`. Поэтому функция передаёт `granted`, а не `provisional`, без дополнительного запроса.
+
+### Местоположение при использовании приложения \{#location_when_use\}
+
+Добавьте ключи `NSLocationWhenInUseUsageDescription` и `NSLocationAlwaysAndWhenInUseUsageDescription` в `Info.plist`. Добавьте разрешения `ACCESS_COARSE_LOCATION` и `ACCESS_FINE_LOCATION` в манифест Android. Подробнее о системных разрешениях на [iOS](ios-system-permissions#location_when_use) и [Android](android-system-permissions#location_when_use).
+
+```typescript showLineNumbers title="permissions.ts"
+
+async function requestLocationWhenInUse(): Promise<FlowPermissionResponse> {
+  try {
+    const before = await Geolocation.checkPermissions();
+    // On Android, 'location' requests precise and approximate location together, so the user can choose either.
+    const request = Geolocation.requestPermissions({ permissions: ['location'] });
+    // iOS: without an alert, for example in the background, the plugin never returns, so wait at most 50 seconds.
+    // The flow reports flow_permission_unanswered after 60 seconds without a result.
+    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 50_000));
+    const after = isAndroid ? await request : await Promise.race([request, timeout]);
+    if (after === null) return { status: 'denied' };
+    // Approximate location is enough, so read coarseLocation, which equals location on iOS.
+    return toFlowAnswer(before.coarseLocation, after.coarseLocation);
+  } catch (error) {
+    if ((error as { code?: string }).code === 'OS-PLUG-GLOC-0007') {
+      // Location services are off: iOS reports denied, and on Android this says nothing about the permission.
+      return isAndroid ? { status: 'denied' } : { status: 'denied', detail: 'permanently_denied' };
+    }
+    throw error;
+  }
+}
+```
+
+- Плагин `@capacitor/geolocation` требует оба iOS-ключа, хотя запрашивает доступ к геолокации только во время использования приложения.
+- На Android состояние `location` принимает значение `granted` только при выборе точной геолокации. Чтобы флоу выполнял действия блока **When allowed** для пользователей, выбравших приблизительную геолокацию, используйте состояние `coarseLocation`.
+- На iOS плагин ожидает без таймаута, пока пользователь не сделает выбор. Функция прекращает ожидание через 50 секунд и передаёт результат без разрешения, не включая свойство `detail`.
+- **Ограничение**: плагин сообщает об ограниченном доступе к геолокации как о `denied`, поэтому функция передаёт флоу значение `permanently_denied` вместо `restricted`.
+
+### Камера \{#camera\}
+
+Добавьте ключ `NSCameraUsageDescription` в `Info.plist` и разрешение `CAMERA` в манифест Android. Подробнее о системных разрешениях на [iOS](ios-system-permissions#camera) и [Android](android-system-permissions#camera).
+
+```typescript showLineNumbers title="permissions.ts"
+
+async function requestCamera(): Promise<FlowPermissionResponse> {
+  const before = await Camera.checkPermissions();
+  const after = await Camera.requestPermissions({ permissions: ['camera'] });
+  return toFlowAnswer(before.camera, after.camera);
+}
+```
+
+- Без разрешения `CAMERA` в манифесте Android плагин сообщает о состоянии `camera` как `granted` без показа диалога.
+- **Ограничение**: Функция не передаёт во флоу состояния `restricted` или `unsupported`:
+  - На iOS плагин сообщает об ограниченном доступе к камере как `denied`, поэтому функция передаёт `permanently_denied`.
+  - На Android плагин не сообщает о наличии камеры на устройстве. Чтобы считать системную функцию `FEATURE_CAMERA_ANY`, используйте локальный плагин.

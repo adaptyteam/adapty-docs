@@ -13,10 +13,10 @@ Suivez cette recette pour afficher le poids projeté de chaque utilisateur sous 
 <Tabs groupId="current-os" queryString>
 <TabItem value="kotlin" label="Kotlin" default>
 
-- Mettez à jour votre application vers Adapty Android SDK 4.4 ou une version ultérieure. Les versions antérieures du SDK affichent le [contenu de secours](flow-custom-elements#set-fallback-content) pour chaque élément personnalisé.
+- Mettez à jour votre application avec Adapty Android SDK 4.4 ou version ultérieure. Les versions antérieures du SDK affichent le [contenu de secours](flow-custom-elements#set-fallback-content) pour chaque élément personnalisé.
 - Configurez votre application pour [récupérer](android-get-pb-paywalls) et [afficher](android-present-paywalls) les flows.
-- Configurez Jetpack Compose dans votre module d'application. Le graphique dans cette recette est un composable.
-- Ajoutez Compose Foundation à votre application via Gradle, depuis `androidx.compose.foundation:foundation`.
+- Configurez Jetpack Compose dans le module de votre application. Le graphique de cette recette est un composable.
+- Ajoutez Compose Foundation à votre application avec Gradle, depuis `androidx.compose.foundation:foundation`, sans version. Le BOM Compose de `io.adapty:android-ui` définit la version. Si votre application déclare son propre BOM Compose, Gradle utilise la version Foundation la plus élevée des deux.
 
 </TabItem>
 <TabItem value="java" label="Java">
@@ -37,9 +37,9 @@ Suivez cette recette pour afficher le poids projeté de chaque utilisateur sous 
 
 <CustomElementChartBuilderSetup />
 
-## 3. Enregistrer le poids actuel et l'objectif dans votre app \{#3-save-the-current-and-goal-weight-in-your-app\}
+## 3. Enregistrer le poids actuel et l'objectif dans votre application \{#3-save-the-current-and-goal-weight-in-your-app\}
 
-Récupérez le poids actuel et l'objectif à partir des événements `flow_user_input` du flow d'onboarding, comme indiqué dans [Traiter les données des flows](android-flow-input). Pour savoir que l'utilisateur a atteint le dernier écran, surveillez un événement `flow_screen_showed` avec `is_last_screen` défini à `true`. Lorsque le flow d'onboarding se ferme après cet écran, transmettez les deux poids à `showWeightPaywall`, la fonction qui [ouvre le flow de paywall avec le graphique](#5-match-the-chart-to-the-custom-element).
+Collectez le poids actuel et l'objectif à partir des événements `flow_user_input` du flow d'onboarding, comme indiqué dans [Traiter les données des flows](android-flow-input). Pour savoir que l'utilisateur a atteint le dernier écran, surveillez un événement `flow_screen_showed` avec `is_last_screen` défini à `true`. Lorsque le flow d'onboarding se ferme après cet écran, transmettez le poids actuel et l'objectif à `showWeightPaywall`, la fonction qui [ouvre le flow de paywall avec le graphique](#5-match-the-chart-to-the-custom-element).
 
 <Tabs groupId="current-os" queryString>
 <TabItem value="kotlin" label="Kotlin" default>
@@ -419,10 +419,38 @@ public class WeightChartResolver implements AdaptyCustomElementsResolver {
 </TabItem>
 </Tabs>
 
-Attachez le resolver lors de la création de la vue du flow de paywall. Créez le resolver avec le plan de poids à partir du poids actuel et du poids cible :
+Attachez le resolver lors de la création de la vue du flow paywall. Créez le resolver avec le plan de poids à partir du poids actuel et de l'objectif :
 
 <Tabs groupId="current-os" queryString>
 <TabItem value="kotlin" label="Kotlin" default>
+
+<Tabs groupId="android-sdk-version" queryString>
+<TabItem value="4.5" label="SDK 4.5 or later" default>
+
+```kotlin showLineNumbers title="Kotlin"
+
+fun showWeightPaywall(activity: Activity, currentWeight: Double, goalWeight: Double) {
+    val plan = WeightPlan(currentWeight, goalWeight)
+    Adapty.getFlow("weight_paywall") { flowResult ->
+        if (flowResult !is AdaptyResult.Success) return@getFlow // handle the error
+        val preferredLocales = LocaleListCompat.getAdjustedDefault().toLanguageTags().split(",")
+        AdaptyUI.getFlowConfiguration(flowResult.value, preferredLocales) { configResult ->
+            if (configResult !is AdaptyResult.Success) return@getFlowConfiguration // handle the error
+            val flowView = AdaptyUI.getFlowView(
+                activity,
+                configResult.value,
+                products = null,
+                eventListener = AdaptyFlowDefaultEventListener(),
+                customElementsResolver = WeightChartResolver(plan),
+            )
+            activity.setContentView(flowView) // in place of the onboarding flow
+        }
+    }
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```kotlin showLineNumbers title="Kotlin"
 
@@ -446,7 +474,48 @@ fun showWeightPaywall(activity: Activity, currentWeight: Double, goalWeight: Dou
 ```
 
 </TabItem>
+</Tabs>
+
+</TabItem>
 <TabItem value="java" label="Java">
+
+<Tabs groupId="android-sdk-version" queryString>
+<TabItem value="4.5" label="SDK 4.5 ou version ultérieure" default>
+
+```java showLineNumbers title="Java"
+
+public class WeightPaywall {
+    public static void showWeightPaywall(Activity activity, double currentWeight, double goalWeight) {
+        WeightPlan plan = new WeightPlan(currentWeight, goalWeight);
+        Adapty.getFlow("weight_paywall", flowResult -> {
+            if (!(flowResult instanceof AdaptyResult.Success)) return; // handle the error
+            AdaptyFlow flow = ((AdaptyResult.Success<AdaptyFlow>) flowResult).getValue();
+            List<String> preferredLocales =
+                Arrays.asList(LocaleListCompat.getAdjustedDefault().toLanguageTags().split(","));
+            AdaptyUI.getFlowConfiguration(flow, preferredLocales, configResult -> {
+                if (!(configResult instanceof AdaptyResult.Success)) return; // handle the error
+                AdaptyFlowView flowView = AdaptyUI.getFlowView(
+                        activity,
+                        ((AdaptyResult.Success<AdaptyUI.FlowConfiguration>) configResult).getValue(),
+                        null, // products
+                        new AdaptyFlowDefaultEventListener(),
+                        // defaults: if your app passes other values here, keep them
+                        AdaptyFlowInsets.Unspecified,
+                        AdaptyCustomAssets.Empty,
+                        AdaptyUiTagResolver.Default,
+                        AdaptyUiTimerResolver.Default,
+                        null, // observerModeHandler
+                        new WeightChartResolver(plan)
+                );
+                activity.setContentView(flowView); // in place of the onboarding flow
+            });
+        });
+    }
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```java showLineNumbers title="Java"
 
@@ -481,7 +550,10 @@ public class WeightPaywall {
 </TabItem>
 </Tabs>
 
-Si votre application définit un [résolveur global](android-flow-custom-elements#display-views-in-every-flow), ce résolveur le remplace dans le flow du paywall. `WeightChartResolver` ne renvoie aucune vue pour les autres Types et IDs, car le flow du paywall dans cette recette ne contient pas d'autres éléments personnalisés. Si votre flow de paywall possède d'autres éléments personnalisés, transmettez le résolveur global à celui-ci. Appelez ensuite le résolveur global pour leurs Types et IDs, comme dans [Afficher les données pour un seul flow](android-flow-custom-elements#display-data-for-one-flow).
+</TabItem>
+</Tabs>
+
+Si votre application définit un [résolveur global](android-flow-custom-elements#display-views-in-every-flow), ce résolveur le remplace dans le flow de paywall. `WeightChartResolver` ne renvoie aucune vue pour les autres types et identifiants, car le flow de paywall de cette recette ne contient pas d'autres éléments personnalisés. Si votre flow de paywall possède d'autres éléments personnalisés, passez le résolveur global à celui-ci. Appelez ensuite le résolveur global pour leurs types et identifiants, comme dans [Afficher des données pour un seul flow](android-flow-custom-elements#display-data-for-one-flow).
 
 ## 6. Tester sur un appareil \{#6-test-on-a-device\}
 

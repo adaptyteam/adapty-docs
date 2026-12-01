@@ -1,0 +1,375 @@
+---
+title: "Autorisations système sur Android"
+description: "Pour chaque autorisation qu'un flow peut demander sur Android, découvrez ce que voient les utilisateurs, ce que votre application déclare, et quel résultat transmettre pour chaque état d'autorisation."
+metadataTitle: "Autorisations système | SDK Android | Documentation Adapty"
+---
+
+Lorsqu'un flow exécute l'action **Request permission**, le SDK Adapty transmet la demande de permission à votre application. Votre code affiche la boîte de dialogue système et renvoie le résultat au flow. Suivez cette référence pour écrire le code Android qui transmet le résultat de chaque demande de permission au flow. Pour chaque permission que l'action peut demander, cette page décrit :
+
+- Ce que voient les utilisateurs.
+- Ce que votre application déclare et comment elle demande la permission.
+- Les réponses qu'Android peut donner à chaque demande de permission.
+- Comment votre application transmet chaque réponse au flow, sous forme de résultat et de son argument.
+
+Dans une application multiplateforme, votre code demande également chaque permission [sur iOS](ios-system-permissions).
+
+## Configurer le gestionnaire de permissions \{#set-up-the-permission-handler\}
+
+:::link
+Article principal : [Gérer les demandes de permissions dans les flows](android-handle-permissions)
+:::
+
+Avant de suivre cette référence, configurez un gestionnaire de permissions : le code dans votre application qui reçoit chaque demande de permission et renvoie le résultat. Cette page couvre uniquement ce qu'il faut demander et quel résultat renvoyer pour chaque permission.
+
+## Ajouter la demande à un flow \{#add-the-request-to-a-flow\}
+
+:::link
+Article principal : [Demander des autorisations dans un flow](flow-permissions)
+:::
+
+Pour demander une autorisation système aux utilisateurs, dans le Flow & Paywall Builder, ajoutez l'action **Request permission** à un écran de votre flow.
+
+## Comment transmettre le résultat \{#how-to-pass-the-result\}
+
+### Retourner le résultat
+
+Appelez le paramètre `callback` de la méthode `onShowRequestPermission` avec `true` ou `false`, suivi de l'argument du tableau de permissions. Par exemple, cette [fonction caméra](android-handle-permissions#camera) transmet le résultat d'une demande d'accès à la caméra au flow : accordé, refusé dans la boîte de dialogue, refusé avant la demande, ou non pris en charge sur un appareil sans caméra.
+
+```kotlin showLineNumbers title="Kotlin"
+
+fun requestCamera(requester: RuntimePermissionRequester, callback: PermissionCallback) {
+    if (!requester.activity.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+        return callback(false, "unsupported")
+    }
+    requester.requestAll(arrayOf(Manifest.permission.CAMERA), callback)
+}
+```
+
+Si votre application utilise un <InlineTooltip tooltip="SDK multiplateforme">[React Native](react-native-handle-permissions), [Flutter](flutter-handle-permissions), [Unity](unity-handle-permissions), [Kotlin Multiplatform](kmp-handle-permissions), ou [Capacitor](capacitor-handle-permissions)</InlineTooltip>, transmettez les mêmes valeurs avec l'appel indiqué dans son guide.
+
+### Préparer le listener pour chaque réponse système \{#prepare-the-listener-for-each-system-response\}
+
+Pour chaque permission, Android signale l'un de plusieurs états possibles. Le tableau de chaque section de permission liste tous ces états, ainsi que le résultat que votre listener transmet pour chacun. Votre code pour une permission doit couvrir chaque ligne. Par exemple, la fonction caméra ci-dessus transmet `unsupported` pour un appareil sans caméra, et la classe `RuntimePermissionRequester` couvre les autres lignes du [tableau caméra](#camera).
+
+### Ce que le flow fait avec le résultat \{#what-the-flow-does-with-the-result\}
+
+<FlowPermissionAnswers />
+
+<FlowPermissionStrings />
+
+## Règles pour chaque permission \{#rules-for-every-permission\}
+
+- **Distinguer un nouveau refus d'un refus antérieur** : un résultat non accordé peut signifier que l'utilisateur a refusé dans la boîte de dialogue, qu'Android n'a affiché aucune boîte de dialogue suite à un refus antérieur, ou que l'utilisateur a fermé la boîte de dialogue sans faire de choix. Les deux premiers cas déclenchent les actions **When denied**, et vos analytics permettent de les distinguer. Le troisième cas ne passe aucun argument, donc le flow exécute les actions **After response**. Android n'indique pas s'il a affiché la boîte de dialogue. Pour le savoir, appelez la méthode `shouldShowRequestPermissionRationale()` avant et après la demande. Stockez une valeur `true` ou `false` pour chaque permission : indique si votre application l'a déjà demandée. La méthode renvoie `false` avant la première demande, après qu'Android a cessé d'afficher la boîte de dialogue, et après que l'utilisateur a fermé la boîte de dialogue sans faire de choix. Lorsque la permission n'est pas accordée après la demande, passez cet argument :
+
+  | Ce qui s'est passé | `shouldShowRequestPermissionRationale()` | L'application avait déjà demandé la permission | Argument |
+  |:--|:--|:--|:--|
+  | L'utilisateur a refusé dans la boîte de dialogue | `true` avant ou après la demande | N'importe lequel | `denied` |
+  | Android n'a affiché aucune boîte de dialogue après un refus antérieur | `false` avant et après la demande | Oui | `permanently_denied` |
+  | L'utilisateur a fermé la première boîte de dialogue sans faire de choix | `false` avant et après la demande | Non | Aucun argument |
+
+  Après qu'une application a demandé une permission une première fois, Android renvoie la même réponse dans deux cas : l'utilisateur ferme la boîte de dialogue sans faire de choix, ou Android refuse la demande sans afficher la boîte de dialogue. Dans les deux cas, la permission n'est pas accordée, et la méthode `shouldShowRequestPermissionRationale()` renvoie `false` avant et après la demande. Android n'indique pas s'il a affiché la boîte de dialogue, donc aucun code ne peut distinguer ces deux cas. Votre application transmet `permanently_denied` dans les deux cas, et le flow exécute les actions **When denied**. Par exemple, le premier cas se produit quand Android réaffiche la boîte de dialogue après l'expiration d'une autorisation **Only this time**.
+- **Demander depuis l'`Activity` à l'écran** : Une `Activity` est le composant Android qui affiche un écran de votre application. Pendant l'affichage du flow, demandez la permission depuis l'`Activity` actuellement à l'écran : Android ne transmet le choix de l'utilisateur qu'à une `Activity` reprise. Lorsque le flow possède sa propre `Activity`, une demande émise depuis l'`Activity` en arrière-plan ne renvoie le choix de l'utilisateur qu'après la fermeture du flow. Un flow possède sa propre `Activity` quand le SDK Flutter l'affiche avec la méthode `present()`, ainsi que quand le SDK Kotlin Multiplatform ou Unity l'affiche. Les vues Android natives, le SDK Capacitor et le SDK React Native 4.3.0 et versions ultérieures affichent le flow dans l'`Activity` de votre application.
+- **Ne pas réutiliser un résultat antérieur** : Certaines autorisations expirent. **Only this time** dure le temps que l'application est utilisée. Pour les applications ciblant Android 11 ou une version ultérieure, Android réinitialise les permissions d'une application que l'utilisateur n'a pas utilisée depuis quelques mois. Ne stockez pas un résultat pour une demande ultérieure.
+- **Réinitialiser les décisions de l'utilisateur lors des tests** : Pour revoir une boîte de dialogue, désinstallez l'application ou effacez ses données avec la commande `adb shell pm clear <package>`. L'effacement des données réinitialise également les valeurs enregistrées. Les commandes `adb shell pm revoke` et `pm clear-permission-flags` ne réinitialisent que la permission : sa valeur enregistrée reste `true`. N'installez pas la version de test avec la commande `adb install -g` : elle accorde toutes les permissions d'exécution, et aucune boîte de dialogue n'apparaît.
+
+## Notifications \{#notifications\}
+
+### Notifications push \{#push\}
+
+- **Ce que voit l'utilisateur** : Sur Android 13 et versions ultérieures, une boîte de dialogue avec **Allow** et **Don't allow**. L'utilisateur peut aussi faire glisser la boîte de dialogue pour la fermer, ce qui laisse la permission inchangée. Android 12 et versions antérieures n'affichent aucune boîte de dialogue : les notifications sont activées sauf si l'utilisateur les désactive dans les paramètres système.
+- **Configuration** : Ajoutez l'élément `<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />` dans `AndroidManifest.xml`. Sur Android 13 (API 33) et versions ultérieures, `POST_NOTIFICATIONS` est une permission d'exécution. Seules les applications ciblant l'API 33 ou supérieure décident du moment où la boîte de dialogue apparaît. Lorsqu'une application ciblant l'API 32 ou inférieure crée son premier canal de notification, Android affiche la boîte de dialogue au démarrage d'une `Activity`. Après un premier **Don't allow**, Android ne la réaffiche plus pour cette application tant qu'elle n'est pas réinstallée. Sur Android 12 et versions antérieures, aucune boîte de dialogue n'est affichée : appelez la méthode `NotificationManagerCompat.areNotificationsEnabled()`, qui retourne l'état des notifications.
+
+Transmettez le résultat correspondant à l'état de permission de notification :
+
+| Ce qu'Android rapporte | Résultat à transmettre |
+|:---------------------|:-----------------|
+| Accordée | Accordé, `granted` |
+| Refusée dans la boîte de dialogue | Non accordé, `denied` |
+| Refusée, et Android n'a affiché aucune boîte de dialogue | Non accordé, `permanently_denied` |
+| L'utilisateur a balayé la boîte de dialogue lors de la première demande | Non accordé, sans argument |
+| Sur Android 12 et antérieur, les notifications sont activées | Accordé, `granted` |
+| Sur Android 12 et antérieur, les notifications sont désactivées | Non accordé, `permanently_denied` |
+
+- **Limitations** : Sur Android 13 et versions ultérieures, l'utilisateur peut bloquer les notifications pour l'application dans les paramètres même si la permission `POST_NOTIFICATIONS` reste accordée. La méthode `areNotificationsEnabled()` retourne alors `false`. Si le flow nécessite des notifications visibles, appelez également la méthode `areNotificationsEnabled()`. Si elle retourne `false`, transmettez un résultat indiquant que la permission n'est pas accordée.
+
+## Localisation \{#location\}
+
+### Localisation lors de l'utilisation de l'application \{#location_when_use\}
+
+- **Ce que voit l'utilisateur** : Sur Android 12 et versions ultérieures, une boîte de dialogue où l'utilisateur choisit **Precise** ou **Approximate** location. La boîte de dialogue propose les boutons **While using the app**, **Only this time** et **Don't allow**. Si l'application ne demande que la permission `ACCESS_COARSE_LOCATION`, l'utilisateur ne peut accorder qu'une localisation approximative.
+- **Configuration** : Déclarez la permission `ACCESS_COARSE_LOCATION` dans `AndroidManifest.xml`. Pour demander une localisation précise, déclarez également la permission `ACCESS_FINE_LOCATION`. Demandez les deux permissions ensemble : certaines versions d'Android 12 ignorent une demande portant uniquement sur la permission `ACCESS_FINE_LOCATION`.
+
+Transmettez le résultat correspondant à l'état de la permission de localisation :
+
+| Ce qu'Android signale | Résultat à transmettre |
+|:---------------------|:-----------------|
+| Localisation précise ou approximative accordée | Accordé, `granted` |
+| Refusé dans la boîte de dialogue | Non accordé, `denied` |
+| Refusé, et Android n'a affiché aucune boîte de dialogue | Non accordé, `permanently_denied` |
+
+Pour signaler une localisation approximative dans les analyses, transmettez `limited` avec le résultat accordé à la place de `granted`. Le flow exécute quand même les actions **When allowed**.
+
+- **Limitations** :
+  - **Only this time** n'accorde l'accès que pendant que l'application est en cours d'utilisation.
+  - Lorsque l'utilisateur passe de la localisation précise à la localisation approximative, dans la boîte de dialogue ou dans les paramètres Android, Android redémarre le processus de l'application.
+
+### Localisation toujours \{#location_always\}
+
+- **Ce que voit l'utilisateur** : Deux étapes.
+  - **Android 10** : La boîte de dialogue inclut **Allow all the time**.
+  - **Android 11 et versions ultérieures** : Pour les applications ciblant Android 11 ou supérieur, la boîte de dialogue ne propose pas l'option **Allow all the time**. L'utilisateur active la localisation en arrière-plan depuis une page de paramètres.
+- **Configuration** : Déclarez les permissions `ACCESS_COARSE_LOCATION` et `ACCESS_FINE_LOCATION` dans `AndroidManifest.xml`. Pour Android 10 (API 29) et versions ultérieures, déclarez également la permission `ACCESS_BACKGROUND_LOCATION`. Android 9 et versions antérieures accordent la localisation en arrière-plan en même temps que la localisation en premier plan. Demandez d'abord la localisation en premier plan, puis la localisation en arrière-plan dans une requête séparée. Pour les applications ciblant Android 11 ou supérieur, une demande combinant localisation en premier plan et en arrière-plan n'accorde aucune des deux. Google Play limite la localisation en arrière-plan aux fonctionnalités essentielles de l'application.
+
+Transmettez le résultat correspondant à l'état de l'autorisation de localisation :
+
+| Ce qu'Android signale | Résultat à transmettre |
+|:---------------------|:-----------------|
+| Autorisation de localisation au premier plan non accordée dans sa demande | Comme pour **Location while using the app** : `denied`, `permanently_denied`, ou aucun argument |
+| Autorisation de localisation en arrière-plan accordée | Accordée, `granted` |
+| Autorisation de localisation en arrière-plan non accordée au retour de l'utilisateur, ou Android n'a affiché aucune page de paramètres | Non accordée, `denied` |
+| Sur Android 9 et versions antérieures, autorisation de localisation au premier plan accordée | Accordée, `granted` |
+
+- **Comment transmettre le résultat** : Sur Android 11 et versions ultérieures, l'utilisateur quitte l'application pour accéder à la page des paramètres. Lorsqu'il revient dans l'application, lisez l'état de la permission et transmettez le résultat.
+
+### Localisation précise \{#location_full_accuracy\}
+
+- **Ce que voit l'utilisateur** : Sur Android 12 et versions ultérieures, si l'utilisateur a sélectionné **Approximate** dans la boîte de dialogue de localisation, Android affiche une seconde boîte de dialogue lorsque votre application demande la localisation précise. Dans cette boîte de dialogue, l'utilisateur peut passer à la localisation précise, soit lorsque l'application est en cours d'utilisation, soit uniquement pour cette session (**Only this time**), ou conserver la localisation approximative. Si l'accès approximatif ne dure que pour cette session, l'utilisateur peut passer à la localisation précise pour cette session uniquement, ou conserver la localisation approximative. Sur Android 11 et versions antérieures, l'utilisateur ne peut pas sélectionner la localisation approximative : une application qui demande la permission `ACCESS_FINE_LOCATION` reçoit la localisation précise.
+- **Configuration** : Déclarez les permissions `ACCESS_COARSE_LOCATION` et `ACCESS_FINE_LOCATION` dans `AndroidManifest.xml`. Lorsque seule la localisation approximative est accordée, redemandez les deux permissions.
+
+Transmettez le résultat correspondant à la précision de localisation :
+
+| Ce qu'Android rapporte | Résultat à transmettre |
+|:---------------------|:-----------------|
+| `ACCESS_FINE_LOCATION` accordé, y compris **Only this time** | Accordé, `granted` |
+| Seul `ACCESS_COARSE_LOCATION` accordé après la demande | Non accordé, `denied` |
+| Aucun accès à la localisation, refusé dans la boîte de dialogue | Non accordé, `denied` |
+| Aucun accès à la localisation, et Android n'a affiché aucune boîte de dialogue | Non accordé, `permanently_denied` |
+| Sur Android 11 et versions antérieures, `ACCESS_FINE_LOCATION` accordé | Accordé, `granted` |
+
+## Caméra et médias \{#camera-and-media\}
+
+### Caméra \{#camera\}
+
+- **Ce que l'utilisateur voit** : Sur Android 11 et versions ultérieures, une boîte de dialogue avec **While using the app**, **Only this time** et **Don't allow**.
+- **Configuration** : Déclarez la permission d'exécution `CAMERA` dans `AndroidManifest.xml`. La permission `CAMERA` implique les fonctionnalités requises `android.hardware.camera` et `android.hardware.camera.autofocus`, donc Google Play ne propose pas l'application aux appareils sans caméra arrière. Pour installer l'application sur ces appareils, déclarez l'élément `<uses-feature android:name="android.hardware.camera" android:required="false" />`.
+
+Transmettez le résultat correspondant à l'état de l'autorisation de la caméra :
+
+| Ce qu'Android signale | Résultat à transmettre |
+|:---------------------|:-----------------|
+| Accordée, y compris **Only this time** | Accordée, `granted` |
+| Refusée dans la boîte de dialogue | Non accordée, `denied` |
+| Refusée, et Android n'a pas affiché de boîte de dialogue | Non accordée, `permanently_denied` |
+| L'appareil n'a pas de caméra : `FEATURE_CAMERA_ANY` est absent | Non accordée, `unsupported` |
+
+- **Limitations** : Peu après que l'application passe en arrière-plan, une autorisation **Only this time** expire.
+
+### Microphone \{#microphone\}
+
+- **Ce que voit l'utilisateur** : Sur Android 11 et versions ultérieures, une boîte de dialogue avec **While using the app**, **Only this time** et **Don't allow**.
+- **Configuration** : Déclarez la permission d'exécution `RECORD_AUDIO` dans `AndroidManifest.xml`.
+
+Passez le résultat correspondant à l'état de la permission microphone :
+
+| Ce qu'Android signale | Résultat à passer |
+|:---------------------|:-----------------|
+| Accordée, y compris **Only this time** | Accordée, `granted` |
+| Refusée dans la boîte de dialogue | Non accordée, `denied` |
+| Refusée, et Android n'a affiché aucune boîte de dialogue | Non accordée, `permanently_denied` |
+
+- **Limitations** : **Microphone** et **Speech recognition** utilisent la même permission, `RECORD_AUDIO`. Une fois que l'utilisateur en a accordé une, ou qu'Android cesse d'afficher sa boîte de dialogue, une demande pour l'autre renvoie le même état de permission sans boîte de dialogue.
+
+### Photos \{#photos\}
+
+- **Ce que voit l'utilisateur** : Sur Android 14 et versions ultérieures, une boîte de dialogue où l'utilisateur sélectionne un accès limité, un accès complet ou aucun accès. L'accès limité ouvre un sélecteur système où l'utilisateur choisit des photos et vidéos. Sur Android 13, la boîte de dialogue ne propose pas d'option d'accès limité.
+- **Configuration** : Sur Android 13 et versions ultérieures, demandez les permissions `READ_MEDIA_IMAGES` et `READ_MEDIA_VIDEO` ensemble. Sur Android 14 et versions ultérieures, ajoutez la permission `READ_MEDIA_VISUAL_USER_SELECTED` à cette demande. Sur Android 12 et versions antérieures, demandez la permission `READ_EXTERNAL_STORAGE`. Déclarez les quatre permissions dans `AndroidManifest.xml` :
+
+```xml title="AndroidManifest.xml"
+<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+<uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+<uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+<uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+```
+
+Transmettez le résultat qui correspond aux états des permissions photo et vidéo :
+
+| Ce qu'Android rapporte | Résultat à transmettre |
+|:---------------------|:-----------------|
+| Sur Android 13 et versions ultérieures, `READ_MEDIA_IMAGES` ou `READ_MEDIA_VIDEO` accordé | Accordé, `granted` |
+| Sur Android 14 et versions ultérieures, seul `READ_MEDIA_VISUAL_USER_SELECTED` accordé | Accordé, `limited` |
+| Sur Android 12 et versions antérieures, `READ_EXTERNAL_STORAGE` accordé | Accordé, `granted` |
+| Rien accordé, refusé dans la boîte de dialogue | Non accordé, `denied` |
+| Rien accordé, et Android n'a affiché aucune boîte de dialogue | Non accordé, `permanently_denied` |
+
+- **Limitations** :
+  - Google Play restreint les permissions `READ_MEDIA_IMAGES` et `READ_MEDIA_VIDEO` aux [cas d'usage définis dans sa politique](https://developer.android.com/training/data-storage/shared/media). Les autres applications utilisent le sélecteur de photos Android, qui ne nécessite aucune permission.
+  - Pour signaler un accès partiel sur Android 14, déclarez la permission `READ_MEDIA_VISUAL_USER_SELECTED`. Dans une application ciblant Android 14 ou supérieur qui ne déclare pas cette permission, Android signale les permissions `READ_MEDIA_IMAGES` et `READ_MEDIA_VIDEO` comme accordées après que l'utilisateur a sélectionné des photos. Une fois l'application passée en arrière-plan, Android finit par révoquer cet accès. L'application indique alors `granted` uniquement pour l'accès à une sélection.
+  - L'accès aux médias sélectionnés sur Android 14 expire au bout d'un certain temps.
+
+### Bibliothèque multimédia \{#media_library\}
+
+- **Ce que l'utilisateur voit** : Une boîte de dialogue de permission d'exécution.
+- **Configuration** : Pour Android 13 et versions ultérieures, déclarez la permission `READ_MEDIA_AUDIO` dans `AndroidManifest.xml`. Pour Android 12 et versions antérieures, déclarez la permission `READ_EXTERNAL_STORAGE` avec l'attribut `android:maxSdkVersion="32"`.
+
+Transmettez le résultat correspondant à l'état de la permission audio :
+
+| Ce qu'Android rapporte | Résultat à transmettre |
+|:-----------------------|:-----------------------|
+| Granted | Granted, `granted` |
+| Denied in the dialog | Not granted, `denied` |
+| Denied, and Android showed no dialog | Not granted, `permanently_denied` |
+
+- **Limitations** : Android ne propose pas d'accès partiel aux fichiers audio : la permission `READ_MEDIA_VISUAL_USER_SELECTED` couvre uniquement les photos et les vidéos.
+
+### Reconnaissance vocale \{#speech\}
+
+- **Ce que voit l'utilisateur** : La boîte de dialogue du microphone : Android ne dispose pas d'autorisation de reconnaissance vocale distincte.
+- **Configuration** : Déclarez la permission `RECORD_AUDIO` dans `AndroidManifest.xml`. La classe `SpeechRecognizer` n'a besoin d'aucune autre permission. Si l'application cible Android 11 (API 30) ou une version supérieure, ajoutez un élément `<queries>` pour le service de reconnaissance vocale :
+
+```xml title="AndroidManifest.xml"
+<queries>
+    <intent>
+        <action android:name="android.speech.RecognitionService" />
+    </intent>
+</queries>
+```
+
+Transmettez le résultat correspondant à l'état de la permission du microphone :
+
+| Ce qu'Android signale | Résultat à transmettre |
+|:---------------------|:-----------------|
+| `SpeechRecognizer.isRecognitionAvailable()` retourne `false` | Non accordé, `unsupported` |
+| `RECORD_AUDIO` accordé | Accordé, `granted` |
+| Refusé dans la boîte de dialogue | Non accordé, `denied` |
+| Refusé, et Android n'a affiché aucune boîte de dialogue | Non accordé, `permanently_denied` |
+
+- **Limitations** :
+  - Le moteur de reconnaissance Android par défaut peut envoyer l'audio vers des serveurs distants.
+  - **Speech recognition** et **Microphone** partagent la permission `RECORD_AUDIO`. Une fois que l'utilisateur a accordé l'une d'elles, ou qu'Android a cessé d'afficher sa boîte de dialogue, toute demande pour l'autre renvoie le même état de permission sans nouvelle boîte de dialogue.
+
+## Données personnelles \{#personal-data\}
+
+### Contacts \{#contacts\}
+
+- **Ce que voit l'utilisateur** : Une boîte de dialogue de permission à l'exécution.
+- **Configuration** : Déclarez la permission `READ_CONTACTS` dans `AndroidManifest.xml`. Si l'application écrit des contacts, déclarez également la permission `WRITE_CONTACTS`.
+
+Transmettez le résultat correspondant à l'état de la permission contacts :
+
+| Ce qu'Android signale | Résultat à transmettre |
+|:---------------------|:-----------------|
+| Accordée | Granted, `granted` |
+| Refusée dans la boîte de dialogue | Not granted, `denied` |
+| Refusée, et Android n'a affiché aucune boîte de dialogue | Not granted, `permanently_denied` |
+
+### Calendrier \{#calendar\}
+
+- **Ce que l'utilisateur voit** : Une boîte de dialogue de permission à l'exécution.
+- **Configuration** : Déclarez la permission `READ_CALENDAR` dans `AndroidManifest.xml`. Pour ajouter des événements, déclarez également la permission `WRITE_CALENDAR`. Demandez les deux permissions ensemble.
+
+Transmettez le résultat correspondant à l'état de la permission calendrier :
+
+| Ce qu'Android signale | Résultat à transmettre |
+|:---------------------|:-----------------|
+| Accordée | Granted, `granted` |
+| Refusée dans la boîte de dialogue | Not granted, `denied` |
+| Refusée, et Android n'a affiché aucune boîte de dialogue | Not granted, `permanently_denied` |
+
+- **Limitations** : pour ajouter un événement sans accès au calendrier, utilisez un [intent de calendrier](https://developer.android.com/identity/providers/calendar-provider) avec l'action `ACTION_INSERT`.
+
+### Données de santé \{#health\}
+
+- **Ce que voit l'utilisateur** : l'écran des permissions Health Connect, avec une entrée pour chaque type de données. Health Connect affiche cet écran à la place d'une boîte de dialogue de permissions à l'exécution.
+- **Configuration** :
+  - Ajoutez la bibliothèque cliente Health Connect, `androidx.health.connect:connect-client`, à votre application.
+  - Ajoutez un élément `<uses-permission>` dans `AndroidManifest.xml` pour chaque type de données et accès, comme la permission `android.permission.health.READ_STEPS`. Déclarez les mêmes types de données dans la Google Play Console.
+  - Ajoutez une `Activity` qui affiche votre politique de confidentialité pour l'action `androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE`. Pour Android 14 et versions ultérieures, ajoutez un élément `<activity-alias>` pour l'action `android.intent.action.VIEW_PERMISSION_USAGE`, avec la catégorie `android.intent.category.HEALTH_PERMISSIONS` et l'attribut `android:permission="android.permission.START_VIEW_PERMISSION_USAGE"`.
+  - Ajoutez un élément `<queries>` avec le package `com.google.android.apps.healthdata`.
+  - Appelez d'abord la méthode `HealthConnectClient.getSdkStatus()`, puis demandez les permissions avec le contrat fourni par la méthode `PermissionController.createRequestPermissionResultContract()`. Health Connect nécessite Android 9 (API 28) ou une version ultérieure. Android 14 et versions ultérieures l'incluent. Sur Android 13 et versions antérieures, l'utilisateur doit installer l'application Health Connect depuis Google Play : lorsque la méthode `getSdkStatus()` retourne le statut `SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED`, l'application peut rediriger l'utilisateur vers Google Play.
+
+Pass the result that matches the health data access:
+
+| Ce qu'Android signale | Résultat à transmettre |
+|:----------------------|:-----------------------|
+| `getSdkStatus()` ne renvoie pas `SDK_AVAILABLE` | Non accordé, `unsupported` |
+| Toutes les permissions demandées accordées | Accordé, `granted` |
+| Certaines permissions demandées accordées | Accordé, `limited` |
+| Aucune permission accordée, y compris le second annulation consécutive | Non accordé, `denied` |
+| Aucune permission accordée, et l'application a comptabilisé deux annulations consécutives avant cette demande : Health Connect n'a affiché aucun écran | Non accordé, `permanently_denied` |
+| La lecture des permissions accordées échoue | Non accordé, aucun argument |
+
+- **Comment transmettre le résultat** : lorsque l'utilisateur annule l'écran Health Connect deux fois de suite, il ne peut accorder les permissions que depuis les paramètres Health Connect. Health Connect ne signale aucune annulation, donc votre application considère comme une annulation toute requête qui ne retourne aucune autorisation. Pour la requête qui suit deux annulations consécutives, transmettez un résultat non accordé avec `permanently_denied`. Android peut recréer l'`Activity` pendant que l'écran Health Connect est ouvert, par exemple lors d'une rotation. Pour transmettre le résultat au flow après une recréation, conservez le paramètre `callback` de la méthode `onShowRequestPermission` dans un `ViewModel`, qu'Android préserve lors de la recréation.
+- **Limitations** : Health Connect donne accès aux données des 30 jours précédant l'autorisation, sauf si l'application possède également la permission `PERMISSION_READ_HEALTH_DATA_HISTORY`.
+
+### Mouvement et activité physique \{#motion\}
+
+- **Ce que l'utilisateur voit** : Sur Android 10 et versions ultérieures, une boîte de dialogue de permission à l'exécution pour l'activité physique.
+- **Configuration** : Déclarez la permission `ACTIVITY_RECOGNITION` dans `AndroidManifest.xml`. Sur Android 10 (API 29) et versions ultérieures, `ACTIVITY_RECOGNITION` est une permission à l'exécution. Elle couvre les capteurs de compteur de pas et de détecteur de pas ainsi que l'API Activity Recognition. Sur Android 9 et versions antérieures, l'API Activity Recognition des services Google Play utilise la permission à l'installation `com.google.android.gms.permission.ACTIVITY_RECOGNITION`.
+
+Transmettez le résultat correspondant à l'état de l'autorisation d'activité physique :
+
+| Ce qu'Android signale | Résultat à transmettre |
+|:---------------------|:-----------------|
+| Accordée | Accordée, `granted` |
+| Refusée dans la boîte de dialogue | Non accordée, `denied` |
+| Refusée, et Android n'a affiché aucune boîte de dialogue | Non accordée, `permanently_denied` |
+| Sur Android 9 et versions antérieures, pas d'autorisation à l'exécution | Accordée, `granted` |
+
+## Appareil et domicile \{#device-and-home\}
+
+### Bluetooth \{#bluetooth\}
+
+- **Ce que voit l'utilisateur** : Sur Android 12 et versions ultérieures, une boîte de dialogue **Appareils à proximité** pour les applications qui ciblent Android 12 ou supérieur. Sinon, la boîte de dialogue de localisation.
+- **Configuration** : Si l'application cible Android 12 (API 31) ou supérieur, déclarez les permissions `BLUETOOTH_SCAN` et `BLUETOOTH_CONNECT` pour Android 12 et versions ultérieures. Pour la diffusion, déclarez également la permission `BLUETOOTH_ADVERTISE`. Sur Android 11 et versions antérieures, et pour les applications qui ciblent un niveau d'API inférieur, les scans Bluetooth nécessitent la permission `ACCESS_FINE_LOCATION`. Android 9 et versions antérieures acceptent également la permission `ACCESS_COARSE_LOCATION`. Les scans en arrière-plan sur Android 10 et 11 nécessitent aussi la permission `ACCESS_BACKGROUND_LOCATION`. Sur Android 11 et versions antérieures, et pour les applications qui ciblent un niveau d'API inférieur, `BLUETOOTH` et `BLUETOOTH_ADMIN` sont des permissions d'installation :
+
+```xml title="AndroidManifest.xml"
+<uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+<uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+<uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
+<uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+```
+
+Transmettez le résultat correspondant à l'état de permission Bluetooth :
+
+| Ce qu'Android signale | Résultat à renvoyer |
+|:----------------------|:--------------------|
+| L'appareil n'a pas de Bluetooth : `FEATURE_BLUETOOTH` est absent, ou `FEATURE_BLUETOOTH_LE` pour une app BLE | Non accordé, `unsupported` |
+| Toutes les permissions demandées sont accordées | Accordé, `granted` |
+| Refusé dans la boîte de dialogue | Non accordé, `denied` |
+| Refusé, et Android n'a affiché aucune boîte de dialogue | Non accordé, `permanently_denied` |
+| Sur Android 11 et versions antérieures, ou pour une cible inférieure à l'API 31, l'état de la permission `ACCESS_FINE_LOCATION`. La localisation approximative ne suffit pas pour les scans sur Android 10 et 11 | Comme pour **Location while using the app** |
+
+- **Comment transmettre le résultat** : Un adaptateur Bluetooth éteint n'est pas un refus. Transmettez le résultat qui correspond à l'état de la permission, pas à l'état de l'adaptateur.
+- **Limitations** :
+  - Lorsque l'application définit le flag `neverForLocation`, Android filtre certaines balises BLE des résultats de scan.
+  - Bluetooth appartient au groupe **Nearby devices**, que l'utilisateur active et désactive en bloc dans les paramètres.
+
+### Réseau local \{#local_network\}
+
+- **Ce que l'utilisateur voit** : Sur Android 17 et versions ultérieures, une boîte de dialogue de permission à l'exécution pour les applications ciblant Android 17 ou supérieur. Sinon, aucune boîte de dialogue : l'application accède au réseau local avec la permission `INTERNET`.
+- **Configuration** : Si l'application cible Android 17 (API 37) ou supérieur, déclarez la permission `ACCESS_LOCAL_NETWORK` dans `AndroidManifest.xml`. Si l'application cible un niveau d'API inférieur, ne déclarez pas et ne demandez pas cette permission. `NEARBY_WIFI_DEVICES` est une permission différente.
+
+Transmettez le résultat correspondant à l'état de la permission du réseau local :
+
+| Ce qu'Android rapporte | Résultat à transmettre |
+|:-----------------------|:-----------------------|
+| L'application cible Android 16 ou inférieur, ou l'appareil tourne sous Android 16 ou antérieur : l'accès est accordé avec `INTERNET` | Accordé, `granted` |
+| L'application cible Android 17 ou supérieur, et la permission est accordée | Accordé, `granted` |
+| L'application cible Android 17 ou supérieur, refusée dans la boîte de dialogue | Non accordé, `denied` |
+| L'application cible Android 17 ou supérieur, refusée, et Android n'a affiché aucune boîte de dialogue | Non accordé, `permanently_denied` |
+
+- **Limitations** :
+  - Sur Android 17, la permission `ACCESS_LOCAL_NETWORK` appartient au groupe **Nearby devices**. Si l'utilisateur a déjà accordé une autre permission du même groupe, comme le Bluetooth, Android n'affiche aucune boîte de dialogue pour le réseau local. Android peut également autoriser l'application à redemander après un refus précédent.
+  - Sur Android 17, les sélecteurs système, comme l'Output Switcher et la classe `NsdManager` avec le flag `FLAG_SHOW_PICKER`, donnent à l'application l'accès à l'appareil choisi par l'utilisateur sans cette permission. Voir [Local network permission](https://developer.android.com/privacy-and-security/local-network-permission).
+
+## Autorisations non disponibles sur Android \{#permissions-that-android-doesnt-have\}
+
+Lorsqu'un flow demande l'une des autorisations suivantes, votre application renvoie un résultat non accordé avec `unsupported`, sans afficher de boîte de dialogue :
+
+- **Suivi publicitaire (ATT)** : L'identifiant publicitaire sur Android utilise la permission au moment de l'installation `com.google.android.gms.permission.AD_ID`, qui ne demande rien à l'utilisateur. Ne passez pas `granted` simplement parce que l'application dispose d'un identifiant publicitaire.
+- **Apple Music**.
+- **Rappels** : Android ne dispose pas de magasin de rappels système. La table `CalendarContract.Reminders` contient les alarmes des événements de calendrier, pas les rappels.
+- **HomeKit**.
+- **État de concentration** : Les applications Android lisent le mode Ne pas déranger sans permission.
+- **Siri**.

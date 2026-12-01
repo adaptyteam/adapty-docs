@@ -1,82 +1,327 @@
 ---
 title: "Обработка запросов разрешений во флоу — iOS"
-description: "Запрашивайте у пользователей разрешение на push-уведомления из флоу в вашем iOS-приложении с помощью AdaptySystemRequestsHandler и возвращайте их ответ обратно во флоу."
-metadataTitle: "Обработка разрешений флоу — iOS | Документация Adapty"
+description: "Запрашивайте у пользователей системные разрешения — например, доступ к уведомлениям или камере — из флоу в iOS-приложении с помощью протокола AdaptySystemRequestsHandler и передавайте результаты обратно во флоу."
+metadataTitle: "Обработка разрешений во флоу — iOS | Документация Adapty"
 ---
 
-[Флоу](adapty-flow-builder) может запрашивать у пользователей разрешение на отправку push-уведомлений с помощью действия **Request permission** — например, на экране онбординга, где объясняется, для чего нужны уведомления. SDK Adapty не показывает системный диалог разрешения самостоятельно. Вместо этого он передаёт запрос в `AdaptySystemRequestsHandler` вашего приложения. Приложение показывает диалог и возвращает ответ пользователя, после чего флоу продолжает работу.
+[Флоу](adapty-flow-builder) может запросить у пользователя системное разрешение с помощью действия **Request permission**. Прежде чем приложение сможет использовать уведомления, камеру, геолокацию или другую защищённую функцию, ОС запрашивает у пользователя соответствующее разрешение. Например, экран онбординга может объяснить, зачем нужны push-уведомления, и затем запросить их, или флоу может запросить доступ к камере перед показом функции сканирования документов. Adapty SDK передаёт запрос разрешения обработчику в вашем приложении — классу, реализующему протокол `AdaptySystemRequestsHandler`. Приложение самостоятельно показывает системный диалог разрешения и передаёт результат во флоу. После этого флоу продолжает работу.
 
-## Перед началом работы \{#before-you-start\}
+## Прежде чем начать \{#before-you-start\}
 
 Вам понадобится:
 
-- **Adapty iOS SDK 4.0.0 или новее**: более ранние версии не поддерживают `AdaptySystemRequestsHandler`.
-- **Флоу с действием Request permission**: в Flow & Paywall Builder добавьте действие **Request permission** к триггеру **On Tap** или **On Screen Appear** какого-либо элемента. В разделе **After response** добавьте действия, которые будут выполняться после ответа пользователя, например **Navigate Next**. Описание настроек действия см. в разделе [Request permission](onboarding-actions#request-permission).
+- **Adapty iOS SDK 4.0.0 или новее**: в более ранних версиях отсутствует протокол `AdaptySystemRequestsHandler`.
+- **Строка назначения для каждого разрешения, которое запрашивает ваш обработчик**: текст в `Info.plist`, который объясняет пользователям, зачем приложению нужно это разрешение. См. раздел [Объявление разрешений](#declare-the-permissions).
+
+:::note
+**Если в вашем приложении уже есть обработчик push-уведомлений**: для запросов push-уведомлений обработчик не требует изменений в коде. Для результатов, когда разрешение не получено, флоу выполняет действия **After response**. Чтобы флоу выполнял действия **When denied**, передайте аргумент `"denied"`, `"restricted"` или `"permanently_denied"` в `.denied`. Например, `.denied("denied")`. Чтобы запросить другие разрешения, добавьте соответствующие случаи в обработчик.
+:::
+
+## Добавьте запрос в флоу \{#add-the-request-to-a-flow\}
+
+:::link
+Основная статья: [Запрос разрешений во флоу](flow-permissions)
+:::
+
+В Flow & Paywall Builder добавьте действие **Request permission** к триггеру **On Tap** или **On Screen Appear** нужного элемента. В действии выберите разрешение из выпадающего списка **Permission** и добавьте действия для каждого результата.
 
 ## Как флоу запрашивает разрешение \{#how-the-flow-requests-a-permission\}
 
-1. Флоу достигает действия **Request permission**: пользователь нажимает на элемент или появляется экран.
-2. SDK Adapty вызывает `handlePermission(_:withCustomArgs:)` на вашем обработчике с `.push`.
+1. Флоу доходит до действия **Request permission**: пользователь нажимает элемент, или появляется экран.
+2. SDK Adapty вызывает метод `handlePermission(_:withCustomArgs:)` вашего обработчика с разрешением, выбранным в действии: кейс перечисления [`AdaptyPermission`](#declare-the-permissions), например `.push` или `.camera`.
 3. Ваше приложение запрашивает разрешение у iOS и возвращает `.granted` или `.denied`.
-4. Флоу выполняет действия **After response**. Они одинаковы для обоих ответов.
 
-Флоу ожидает на экране, пока ваше приложение не вернёт ответ. Если приложение так и не ответит, флоу останется на экране. Если iOS не показывает диалог — например, потому что пользователь уже ответил на него раньше — приложение сразу получает ответ, и флоу немедленно выполняет действия из блока **After response**. Если эти действия переключают экран, пользователь видит экран запроса разрешения лишь на мгновение.
+<FlowPermissionAnswers />
 
-С действием **On Screen Appear** флоу не отправляет запрос повторно, когда пользователь возвращается на экран с помощью действия **Navigate back**. С действием **On Tap** каждое нажатие отправляет новый запрос, кроме нажатий во время ожидания ответа.
+Флоу ожидает на экране, пока приложение не передаст результат. Если приложение так и не передаёт результат, флоу остаётся на экране. Если iOS не показывает диалог — например, потому что пользователь уже предоставил или отклонил разрешение до этого запроса — приложение передаёт результат флоу, не ожидая действий пользователя. Флоу сразу же выполняет действия для этого результата. Если эти действия закрывают экран, пользователь видит экран с запросом разрешения лишь на мгновение.
 
-## Реализация обработчика \{#implement-the-handler\}
+Флоу отправляет вашему приложению по одному запросу разрешений за раз. [Триггер действия](onboarding-actions#request-permission) определяет, как часто флоу отправляет запрос. Ваш обработчик может получить одно и то же разрешение повторно, например при каждом нажатии. Каждый раз возвращайте результат, соответствующий текущему статусу авторизации.
 
-Чтобы отвечать на запросы разрешений, создайте класс, который соответствует `AdaptySystemRequestsHandler`, и реализуйте `handlePermission(_:withCustomArgs:)`. Возвращайте `.denied` для разрешений, которые ваше приложение не запрашивает.
+## Реализуйте обработчик \{#implement-the-handler\}
+
+:::warning
+**Запрашивайте только те разрешения, которые объявлены в вашем приложении. Для всех остальных разрешений достаточно одного `default`-кейса в обработчике, который возвращает `.denied("unsupported")`.** Для большинства разрешений iOS завершает работу приложения, если строка описания цели отсутствует в `Info.plist`. Автор флоу может в любой момент добавить запрос любого разрешения, и флоу также будет загружен в версиях приложения, выпущенных до добавления этого запроса.
+:::
+
+Для обработки запросов разрешений создайте класс, соответствующий протоколу `AdaptySystemRequestsHandler`, и реализуйте метод `handlePermission(_:withCustomArgs:)`. Этот обработчик запрашивает доступ к push-уведомлениям и камере. Для всех остальных разрешений он возвращает `.denied("unsupported")` без отображения диалога:
 
 ```swift showLineNumbers title="Swift"
 
 @MainActor
-final class PushPermissionHandler: AdaptySystemRequestsHandler {
+final class FlowPermissionHandler: AdaptySystemRequestsHandler {
     func handlePermission(
         _ permission: AdaptyPermission,
         withCustomArgs customArgs: [String: String]?
     ) async -> AdaptyPermissionResult {
-        guard permission == .push else { return .denied(nil) }
-
-        do {
-            let granted = try await UNUserNotificationCenter.current()
-                .requestAuthorization(options: [.alert, .badge, .sound])
-            return granted ? .granted(nil) : .denied(nil)
-        } catch {
-            return .denied(error.localizedDescription)
+        switch permission {
+        case .push: return await requestPush()
+        case .camera: return await requestCamera()
+        // Add a case for each permission that your app requests.
+        default:
+            // A permission this app version doesn't request, or a value
+            // the Adapty SDK doesn't know (.custom): pass the result without a dialog.
+            return .denied("unsupported")
         }
     }
 }
 ```
 
-`handlePermission(_:withCustomArgs:)` получает:
+Обработчик вызывает функции `requestPush()` и `requestCamera()`: скопируйте их из раздела [Код для каждого разрешения](#code-for-each-permission). Чтобы запросить другое разрешение, добавьте соответствующий `case` в оператор `switch` и напишите функцию, которую он вызывает.
 
-- **`permission`**: Разрешение, которое запрашивает флоу. Действие **Request permission** отправляет `.push`.
+### Прочитайте запрос
+
+Метод `handlePermission(_:withCustomArgs:)` получает:
+
+- **`permission`**: Разрешение, выбранное в действии. Перечисление `AdaptyPermission` содержит кейс для каждого разрешения из раздела [Объявите разрешения](#declare-the-permissions). Значение, неизвестное Adapty SDK, приходит как кейс перечисления `.custom(String)`.
 - **`customArgs`**: Пользовательские аргументы запроса. Действие **Request permission** не отправляет их, поэтому значение равно `nil`.
 
-`.granted` и `.denied` принимают необязательную строку с деталями. Можно передать `nil`.
+### Передайте результат в флоу \{#pass-the-result-to-the-flow\}
 
-Выданное разрешение позволяет приложению показывать уведомления. Чтобы получать push-уведомления, зарегистрируйте устройство в APNs и отправьте токен устройства своему push-провайдеру — так же, как это делает ваше приложение вне флоу.
+Чтобы передать результат во флоу:
 
-`AdaptySystemRequestsHandler` также объявляет `handleAppReviewRequest()`. Его реализация по умолчанию показывает запрос на оценку в App Store, поэтому реализовывать его самостоятельно не нужно.
+1. В методе `handlePermission(_:withCustomArgs:)` покажите системный диалог.
+2. Верните `.granted`, если пользователь предоставил разрешение, и `.denied` в противном случае.
+3. Чтобы флоу выполнил действия **When denied**, передайте аргумент `"denied"`, `"restricted"` или `"permanently_denied"` в `.denied`. Например, `.denied("permanently_denied")`. Без этого аргумента флоу выполняет действия **After response**.
+
+<FlowPermissionStrings />
+
+Enum-варианты `.granted` и `.denied` принимают необязательный аргумент типа `String`. Например, `.granted("limited")`. Чтобы вернуть отрицательный результат без аргумента, используйте `.denied(nil)`. После этого флоу выполнит действия **After response**.
+
+### Запросы на оценку приложения \{#app-review-requests\}
+
+Протокол `AdaptySystemRequestsHandler` также объявляет метод `handleAppReviewRequest()`. Его реализация по умолчанию показывает запрос на оценку в App Store, так что реализовывать его самостоятельно не нужно.
 
 ## Передайте обработчик в конфигурацию флоу \{#pass-the-handler-to-the-flow-configuration\}
 
 :::warning
-**Без обработчика флоу останавливается на запросе разрешения.** Если не передать `systemRequestsHandler`, iOS не покажет диалог. Флоу остаётся на экране, который отправил запрос, и не выполняет действия **After response**.
+**Без обработчика флоу останавливается на запросе разрешения.** Если вы не передадите обработчик в параметре `systemRequestsHandler`, приложение не покажет никакого диалога. Флоу останется на экране, который отправил запрос, и не выполнит действия **When allowed**, **When denied** или **After response**.
 :::
 
-Чтобы запросы разрешений из флоу передавались в ваш обработчик, укажите его в параметре `systemRequestsHandler` метода `AdaptyUI.getFlowConfiguration`:
+Чтобы передать запросы разрешений флоу в ваш обработчик, укажите его в параметре `systemRequestsHandler` метода `AdaptyUI.getFlowConfiguration`. В SDK 4.5 и выше этот метод требует параметр `preferredLocales`: [передайте туда языки пользователя](localizations-and-locale-codes#pass-the-users-languages-to-the-sdk):
+
+<Tabs groupId="ios-sdk-version" queryString>
+<TabItem value="4.5" label="SDK 4.5 или выше" default>
 
 ```swift showLineNumbers title="Swift"
-let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
-    forFlow: flow,
-    systemRequestsHandler: PushPermissionHandler()
-)
+do {
+    let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
+        forFlow: flow,
+        preferredLocales: Locale.preferredLanguages,
+        systemRequestsHandler: FlowPermissionHandler()
+    )
+    // present the flow with flowConfiguration
+} catch {
+    // handle the error
+}
 ```
 
-Конфигурация флоу хранит сильную ссылку на обработчик, поэтому отдельно сохранять его не нужно. И SwiftUI, и UIKit отображают флоу из этой конфигурации, так что обработчик работает с обоими. Подробнее см. в разделе [Отображение флоу и пейволов](ios-present-paywalls).
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
-## Протестируйте запрос разрешения \{#test-the-permission-request\}
+```swift showLineNumbers title="Swift"
+do {
+    let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
+        forFlow: flow,
+        systemRequestsHandler: FlowPermissionHandler()
+    )
+    // present the flow with flowConfiguration
+} catch {
+    // handle the error
+}
+```
 
-iOS показывает диалог запроса уведомлений только один раз после установки приложения. Чтобы увидеть диалог снова во время тестирования флоу, удалите приложение с устройства и установите заново. Затем откройте флоу и дойдите до действия **Request permission**. Если экран остаётся на месте и диалог не появляется, флоу не получил ответа: убедитесь, что вы передаёте `systemRequestsHandler` в `AdaptyUI.getFlowConfiguration`.
+</TabItem>
+</Tabs>
+
+Конфигурация флоу хранит сильную ссылку на обработчик, поэтому вам не нужно хранить его отдельно. Как SwiftUI, так и UIKit отображают флоу из этой конфигурации, поэтому обработчик работает с обоими. Подробнее см. в разделе [Отображение флоу и пейволов](ios-present-paywalls).
+
+## Объявите разрешения \{#declare-the-permissions\}
+
+Для каждого разрешения, которое запрашивает ваш обработчик, добавьте строку с описанием в `Info.plist`. iOS показывает этот текст в диалоге запроса разрешения. В таблице приведены ключи и возможности каждого разрешения:
+
+| Разрешение в конструкторе | `AdaptyPermission` | Ключи `Info.plist` и capabilities |
+|:--------------------------|:-------------------|:-----------------------------------|
+| [Push-уведомления](ios-system-permissions#push) | `.push` | Нет. Приложению достаточно capability Push Notifications для получения push-уведомлений |
+| [Отслеживание приложения (ATT)](ios-system-permissions#tracking) | `.tracking` | `NSUserTrackingUsageDescription` |
+| [Геолокация при использовании приложения](ios-system-permissions#location_when_use) | `.locationWhenInUse` | `NSLocationWhenInUseUsageDescription` |
+| [Геолокация всегда](ios-system-permissions#location_always) | `.locationAlways` | `NSLocationWhenInUseUsageDescription` и `NSLocationAlwaysAndWhenInUseUsageDescription` |
+| [Точная геолокация](ios-system-permissions#location_full_accuracy) | `.locationFullAccuracy` | `NSLocationWhenInUseUsageDescription` и `NSLocationTemporaryUsageDescriptionDictionary` |
+| [Камера](ios-system-permissions#camera) | `.camera` | `NSCameraUsageDescription` |
+| [Микрофон](ios-system-permissions#microphone) | `.microphone` | `NSMicrophoneUsageDescription` |
+| [Фотографии](ios-system-permissions#photos) | `.photos` | `NSPhotoLibraryUsageDescription`, или `NSPhotoLibraryAddUsageDescription`, если приложение только добавляет фото |
+| [Медиатека](ios-system-permissions#media_library) | `.mediaLibrary` | `NSAppleMusicUsageDescription` |
+| [Apple Music](ios-system-permissions#music) | `.music` | `NSAppleMusicUsageDescription` |
+| [Распознавание речи](ios-system-permissions#speech) | `.speech` | `NSSpeechRecognitionUsageDescription`, и `NSMicrophoneUsageDescription` для живого аудио |
+| [Контакты](ios-system-permissions#contacts) | `.contacts` | `NSContactsUsageDescription` |
+| [Календарь](ios-system-permissions#calendar) | `.calendar` | `NSCalendarsFullAccessUsageDescription` или `NSCalendarsWriteOnlyAccessUsageDescription`, и `NSCalendarsUsageDescription` до iOS 17 |
+| [Напоминания](ios-system-permissions#reminders) | `.reminders` | `NSRemindersFullAccessUsageDescription`, и `NSRemindersUsageDescription` до iOS 17 |
+| [Данные о здоровье](ios-system-permissions#health) | `.health` | `NSHealthShareUsageDescription` для чтения и `NSHealthUpdateUsageDescription` для записи, и capability HealthKit |
+| [Движение и фитнес](ios-system-permissions#motion) | `.motion` | `NSMotionUsageDescription` |
+| [Bluetooth](ios-system-permissions#bluetooth) | `.bluetooth` | `NSBluetoothAlwaysUsageDescription` |
+| [Локальная сеть](ios-system-permissions#local_network) | `.localNetwork` | `NSLocalNetworkUsageDescription`, и `NSBonjourServices` для Bonjour |
+| [HomeKit](ios-system-permissions#homekit) | `.homekit` | `NSHomeKitUsageDescription`, и capability HomeKit |
+| [Статус режима фокуса](ios-system-permissions#focus_status) | `.focusStatus` | `NSFocusStatusUsageDescription`, и capability Communication Notifications для чтения статуса |
+| [Siri](ios-system-permissions#siri) | `.siri` | `NSSiriUsageDescription`, и capability Siri |
+
+Например, приложение, которое запрашивает доступ к камере с помощью кода из раздела [Камера](#camera), объявляет этот ключ:
+
+```xml title="Info.plist"
+<key>NSCameraUsageDescription</key>
+<string>Scan documents with the camera.</string>
+```
+
+В статье [Системные разрешения](ios-system-permissions) описано, что видят пользователи для каждого разрешения, а также какие версии iOS и возможности оно требует. Для каждого статуса авторизации в статье указан результат, который нужно передать.
+
+## Проверьте запрос разрешений \{#test-the-permission-request\}
+
+iOS показывает каждое окно запроса разрешений только один раз за установку приложения, так как iOS сохраняет выбор пользователя. Следующие разрешения являются исключениями:
+
+- **Геолокация**: После истечения срока **Allow Once** запрос на доступ к геолокации появляется снова. Во втором запросе пользователь может повысить уровень доступа до «Всегда» или до точной геолокации. Запрос на точную геолокацию может появиться снова в следующей сессии.
+- **Данные о здоровье**: Лист доступа к Health появляется повторно для каждого типа данных, который приложение запрашивает впервые.
+- **Отслеживание приложений (ATT)**: В ЕС приложение может повторно запросить разрешение через год после того, как пользователь разрешил или отклонил отслеживание в запросе.
+- **Календарь**: На iOS 17 и новее, после того как пользователь предоставил доступ только для записи, первый запрос на полный доступ показывает второй запрос.
+
+Чтобы снова увидеть запрос разрешения во время тестирования флоу, удалите приложение и установите его заново, или откройте **Settings > General > Transfer or Reset iPhone > Reset > Reset Location & Privacy** — это сбросит разрешения для всех приложений. Удаление приложения не сбрасывает все разрешения: например, iOS может сохранить доступ к Bluetooth после переустановки. Чтобы увидеть первый запрос каждого разрешения, установите сборку с новым bundle ID. Затем откройте флоу и дойдите до действия **Request permission**.
+
+Если диалог не появляется и экран остаётся, значит приложение не передало результат флоу. При вызове метода `AdaptyUI.getFlowConfiguration` передайте ваш обработчик в параметре `systemRequestsHandler`.
+
+## Отслеживание запросов разрешений в аналитике \{#track-permission-requests-in-analytics\}
+
+Чтобы видеть, сколько пользователей предоставили или отклонили каждое разрешение, запрашиваемое флоу, считывайте события разрешений в колбэке `didReceiveAnalyticEvent`. О том, где его реализовать, см. [Обработка событий флоу и пейвола](ios-handling-events).
+
+<FlowPermissionEvents />
+
+## Код для каждого разрешения \{#code-for-each-permission\}
+
+Каждая функция в этом разделе запрашивает одно разрешение и возвращает результат для флоу. Три функции компилируются вместе с обработчиком из раздела [Реализация обработчика](#implement-the-handler). Обработчик вызывает только ту функцию, у которой есть соответствующий `case` в операторе `switch`: для функции геолокации добавьте `case .locationWhenInUse: return await requestLocationWhenInUse()`. Там, где iOS может оставить запрос без обратного вызова, функция прекращает ожидание через 50 секунд или меньше: если результат не получен в течение 60 секунд, флоу сообщает о событии `flow_permission_unanswered`.
+
+Этот раздел содержит функции для push-уведомлений, доступа к камере и геолокации во время использования приложения. Чтобы запросить другое разрешение, напишите для него функцию по шаблону, подходящему для его iOS API. Для прямого запроса ориентируйтесь на [функцию камеры](#camera). Для запроса с обратным вызовом делегата — на [функцию геолокации](#location_when_use). Что именно запрашивать и какой результат передавать для каждого статуса авторизации — смотрите в разделе [Системные разрешения](ios-system-permissions).
+
+### Push-уведомления \{#push\}
+
+Push-уведомления не требуют ключа в `Info.plist`. См. [Системные разрешения](ios-system-permissions#push).
+
+```swift showLineNumbers title="Swift"
+
+extension FlowPermissionHandler {
+    func requestPush() async -> AdaptyPermissionResult {
+        let center = UNUserNotificationCenter.current()
+        switch await center.notificationSettings().authorizationStatus {
+        case .authorized, .ephemeral:
+            return .granted("granted")
+        case .provisional:
+            return .granted("provisional")
+        case .denied:
+            // The user declined earlier: iOS shows no alert.
+            return .denied("permanently_denied")
+        case .notDetermined:
+            break
+        @unknown default:
+            return .denied(nil)
+        }
+        do {
+            let granted = try await center.requestAuthorization(options: [.alert, .badge, .sound])
+            return granted ? .granted("granted") : .denied("denied")
+        } catch {
+            // Not a choice of the user: the flow runs After response.
+            return .denied(nil)
+        }
+    }
+}
+```
+
+- После того как пользователь предоставит разрешение на уведомления, ваше приложение сможет их отправлять. Чтобы получать push-уведомления, зарегистрируйте устройство в APNs и передайте токен устройства вашему push-провайдеру — так же, как это делается за пределами флоу.
+
+### Камера \{#camera\}
+
+Добавьте ключ `NSCameraUsageDescription` в `Info.plist`. См. [Системные разрешения](ios-system-permissions#camera).
+
+```swift showLineNumbers title="Swift"
+
+extension FlowPermissionHandler {
+    func requestCamera() async -> AdaptyPermissionResult {
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            return .granted("granted")
+        case .denied:
+            // The user declined earlier: iOS shows no alert.
+            return .denied("permanently_denied")
+        case .restricted:
+            return .denied("restricted")
+        case .notDetermined:
+            let granted = await AVCaptureDevice.requestAccess(for: .video)
+            return granted ? .granted("granted") : .denied("denied")
+        @unknown default:
+            return .denied(nil)
+        }
+    }
+}
+```
+
+### Геолокация при использовании приложения \{#location_when_use\}
+
+Добавьте ключ `NSLocationWhenInUseUsageDescription` в `Info.plist`. См. [Системные разрешения](ios-system-permissions#location_when_use).
+
+```swift showLineNumbers title="Swift"
+
+extension FlowPermissionHandler {
+    func requestLocationWhenInUse() async -> AdaptyPermissionResult {
+        let request = LocationWhenInUseRequest()
+        switch request.manager.authorizationStatus {
+        case .authorizedWhenInUse, .authorizedAlways:
+            return .granted("granted")
+        case .denied:
+            // The user declined earlier, or Location Services are off: iOS shows no alert.
+            return .denied("permanently_denied")
+        case .restricted:
+            return .denied("restricted")
+        case .notDetermined:
+            break
+        @unknown default:
+            return .denied(nil)
+        }
+        switch await request.run() {
+        case .authorizedWhenInUse, .authorizedAlways:
+            // Also after Allow Once. To report approximate location, pass "limited"
+            // when request.manager.accuracyAuthorization is .reducedAccuracy.
+            return .granted("granted")
+        case .denied:
+            return .denied("denied")
+        case .restricted:
+            return .denied("restricted")
+        default:
+            // No decision before the timeout, for example without the purpose string.
+            return .denied(nil)
+        }
+    }
+}
+
+@MainActor
+private final class LocationWhenInUseRequest: NSObject, @preconcurrency CLLocationManagerDelegate {
+    let manager = CLLocationManager()
+    private var continuation: CheckedContinuation<CLAuthorizationStatus, Never>?
+
+    func run() async -> CLAuthorizationStatus {
+        await withCheckedContinuation { continuation in
+            self.continuation = continuation
+            manager.delegate = self
+            manager.requestWhenInUseAuthorization()
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 50 * NSEC_PER_SEC)
+                self?.finish()
+            }
+        }
+    }
+
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        // iOS also calls this method when it creates the manager, with .notDetermined.
+        guard manager.authorizationStatus != .notDetermined else { return }
+        finish()
+    }
+
+    private func finish() {
+        continuation?.resume(returning: manager.authorizationStatus)
+        continuation = nil
+    }
+}
+```

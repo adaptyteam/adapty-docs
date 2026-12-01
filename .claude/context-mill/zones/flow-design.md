@@ -57,7 +57,7 @@ article for platform X" as a gap — coverage review isn't in scope for this too
 | add-flow-remote-config-locale | — | marketer | 4 | tutorial |
 | add-paywall-locale-in-adapty-paywall-builder | — | marketer | 20 | tutorial |
 | builder-containers | — | marketer | 14 | tutorial |
-| builder-element-states | — | marketer | 10 | tutorial |
+| builder-element-states | — | marketer | 11 | tutorial |
 | builder-elements | entry | marketer | 20 | tutorial |
 | builder-inputs-and-forms | — | marketer | 7 | tutorial |
 | builder-number-picker | how-to | marketer, dev | 6 | tutorial |
@@ -69,7 +69,7 @@ article for platform X" as a gap — coverage review isn't in scope for this too
 | custom-media | — | marketer | 9 | tutorial |
 | flow-analytics-ids | — | — | 6 | tutorial |
 | flow-selectable-elements | entry | marketer | 6 | tutorial |
-| flow-timer | — | marketer | 8 | tutorial |
+| flow-timer | — | marketer | 9 | tutorial |
 | manage-paywall-ui-elements | — | marketer | 15 | tutorial |
 | onboarding-quizzes | — | marketer | 3 | tutorial |
 | onboarding-text | entry | marketer | 10 | tutorial |
@@ -457,3 +457,11 @@ values including a "Cover" that no longer exists, and described "Fill" as stretc
 - **Screenshots.** `flow-builder/input-templates.webp` shows eight input presets beside a list of nine;
   `add-input.webp` predates the panel's search field. The owner declined both retakes on 2026-11-17 (too laborious;
   not significant). New: `number-picker-settings.webp`, `number-picker-card.webp`.
+
+**A footer no longer needs Vertical scroll (2026-11-27, confirmed by the builder team and checked on
+iOS SDK 4.4.0 and Android SDK 4.3.4).** From 2026-08-24 to 2026-11-27, `builder-containers#footer`,
+`paywall-layout-and-products#scroll` and `flow-common-issues` said a footer renders only with
+**Vertical scroll** on. That was a defect, now fixed: a non-scrolling screen draws its footer at the
+bottom like the canvas does. Flows published before the fix keep the old output until they are
+published again, which is the one thing `flow-common-issues#a-footer-doesnt-render` still tells the
+reader. Don't bring the scroll requirement back on the strength of an old ticket or an old flow.

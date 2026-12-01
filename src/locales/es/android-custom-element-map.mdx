@@ -1,10 +1,10 @@
 ---
 title: "Mostrar lugares cercanos en un mapa dentro de un flow"
-description: "Muestra un mapa con los lugares cercanos a cada usuario, como gimnasios asociados, en un elemento personalizado de una pantalla de flow."
+description: "Muestra un mapa con los lugares cercanos a cada usuario, como gimnasios colaboradores, en un elemento personalizado de una pantalla de flow."
 metadataTitle: "Mostrar lugares cercanos en un mapa dentro de un flow | Android SDK | Documentación de Adapty"
 ---
 
-Sigue esta guía para incluir un mapa interactivo en un flow. El mapa muestra tus lugares, como gimnasios asociados, en un radio de 2 km alrededor del usuario. Tu app renderiza el mapa como una vista nativa en un [elemento personalizado](flow-custom-elements), con MapLibre. Tu app solicita acceso a la ubicación en la pantalla del flow.
+Sigue esta guía para incluir un mapa interactivo en un flow. El mapa muestra tus lugares, como gimnasios colaboradores, en un radio de 2 km alrededor del usuario. Tu app renderiza el mapa como una vista nativa en un [elemento personalizado](flow-custom-elements), con MapLibre. Los usuarios conceden o deniegan el acceso a la ubicación en la pantalla anterior al mapa.
 
 <DocVideo id="custom-element-map-demo.mp4" width="300px" alt="El flow terminado: un mapa muestra centros de fitness cercanos al usuario, que arrastra el mapa a otra área y vuelve." />
 
@@ -12,34 +12,28 @@ Sigue esta guía para incluir un mapa interactivo en un flow. El mapa muestra tu
 
 - Actualiza tu app al SDK de Adapty para Android 4.4 o posterior. Las versiones anteriores del SDK muestran el [contenido de respaldo](flow-custom-elements#set-fallback-content) para cada elemento personalizado.
 - Configura tu app para [obtener](android-get-pb-paywalls) y [mostrar](android-present-paywalls) flows.
-- Para solicitar a los usuarios acceso a la ubicación, muestra los flows en una activity que extienda `ComponentActivity`, como `AppCompatActivity`.
-- Añade MapLibre a tu app con Gradle, desde `org.maplibre.gl:android-sdk-opengl`. Con este artefacto, Google Play también ofrece tu app a dispositivos sin Vulkan, que el artefacto predeterminado `android-sdk` requiere.
-- Establece `minSdk` en 23 o superior, ya que MapLibre lo requiere.
+- Para solicitar a los usuarios acceso a la ubicación, muestra los flows en una activity que extienda la clase `ComponentActivity`, como `AppCompatActivity`.
+- Añade MapLibre a tu app con Gradle, desde el artefacto `org.maplibre.gl:android-sdk-opengl`. Con este artefacto, Google Play también ofrece tu app a dispositivos sin Vulkan, que es un requisito del artefacto `android-sdk` por defecto.
+- Establece la propiedad `minSdk` en 23 o superior, ya que MapLibre lo requiere.
 
-Para limitar tu app a la ubicación aproximada, añade lo siguiente dentro del elemento `<manifest>` de `AndroidManifest.xml`. Asegúrate de que el elemento `<manifest>` declara `xmlns:tools="http://schemas.android.com/tools"`.
-
-```xml showLineNumbers title="AndroidManifest.xml"
-<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-<!-- removes precise location, which MapLibre declares -->
-<uses-permission
-    android:name="android.permission.ACCESS_FINE_LOCATION"
-    tools:node="remove" />
-```
-
-## 1. Añade el elemento personalizado a la pantalla
-
-<CustomElementMapBuilderSetup />
-
-Dentro del elemento personalizado, añade una [**Imagen**](custom-media#image) con una imagen del mapa. Los usuarios la verán como [respaldo](flow-custom-elements#set-fallback-content) cuando:
-
-- La versión de su app no muestre el mapa.
-- Denegaron el acceso a la ubicación antes de que se abriera la pantalla.
+## 1. Solicita acceso a la ubicación \{#1-ask-for-location-access\}
 
 <CustomElementMapLocationPrompt />
 
-## 2. Crear la vista del mapa \{#2-create-the-map-view\}
+Cuando los usuarios pulsan **Continue**, el SDK de Adapty envía la solicitud de permiso al manejador de permisos de tu app. Para mostrar el diálogo de ubicación y pasar el resultado al flow, añade la [función `requestLocationWhenInUse()`](android-handle-permissions#location_when_use) al manejador.
 
-Crea un tipo para tus lugares y un modelo para el acceso a la ubicación:
+## 2. Añade el elemento personalizado a la pantalla \{#2-add-the-custom-element-to-the-screen\}
+
+<CustomElementMapBuilderSetup />
+
+Dentro del elemento personalizado, añade una [**Imagen**](custom-media#image) con una foto de un mapa. Los usuarios la verán como [respaldo](flow-custom-elements#set-fallback-content) cuando:
+
+- Su versión de tu app no muestra el mapa.
+- No han concedido acceso a la ubicación.
+
+## 3. Crea la vista del mapa \{#3-create-the-map-view\}
+
+Crea un tipo para tus lugares y un modelo que lea el acceso a la ubicación:
 
 <Tabs groupId="current-os" queryString>
 <TabItem value="kotlin" label="Kotlin" default>
@@ -49,37 +43,14 @@ Crea un tipo para tus lugares y un modelo para el acceso a la ubicación:
 // a place of your app, such as a partner fitness center
 data class Place(val name: String, val latitude: Double, val longitude: Double)
 
-private const val PERMISSION = Manifest.permission.ACCESS_COARSE_LOCATION // approximate location
+private const val PERMISSION = Manifest.permission.ACCESS_COARSE_LOCATION // granted with approximate or precise location
 
-// one location access model for the resolver and the map view
+// reads location access for the resolver
 class LocationAccess(context: Context) {
     private val appContext = context.applicationContext
-    // checkSelfPermission returns the same value before the first request and after a denial: save the answer
-    private val answers = appContext.getSharedPreferences("location_access", Context.MODE_PRIVATE)
-    private var isAsking = false
-    var isMapOnScreen = false
 
     val isAllowed: Boolean
         get() = ContextCompat.checkSelfPermission(appContext, PERMISSION) == PackageManager.PERMISSION_GRANTED
-
-    val isDenied: Boolean
-        get() = !isAllowed && answers.getBoolean("denied", false)
-
-    // requests location access and saves the answer
-    // unregister the returned launcher when the view leaves the screen
-    fun requestAccess(activity: ComponentActivity, onAnswer: (Boolean) -> Unit): ActivityResultLauncher<String> {
-        val isPromptOpen = isAsking // after a screen rotation, this request receives the answer from the open prompt
-        val request = activity.activityResultRegistry.register("location_access", RequestPermission()) { granted ->
-            isAsking = false
-            answers.edit().putBoolean("denied", !granted).apply()
-            onAnswer(granted)
-        }
-        if (!isPromptOpen) {
-            isAsking = true
-            request.launch(PERMISSION)
-        }
-        return request
-    }
 }
 
 // the activity that shows the flow
@@ -105,43 +76,17 @@ public class Place {
     }
 }
 
-// one location access model for the resolver and the map view
+// reads location access for the resolver
 public class LocationAccess {
-    private static final String PERMISSION = Manifest.permission.ACCESS_COARSE_LOCATION; // approximate location
+    private static final String PERMISSION = Manifest.permission.ACCESS_COARSE_LOCATION; // granted with approximate or precise location
     private final Context appContext;
-    // checkSelfPermission returns the same value before the first request and after a denial: save the answer
-    private final SharedPreferences answers;
-    private boolean isAsking;
-    public boolean isMapOnScreen;
 
     public LocationAccess(Context context) {
         appContext = context.getApplicationContext();
-        answers = appContext.getSharedPreferences("location_access", Context.MODE_PRIVATE);
     }
 
     public boolean isAllowed() {
         return ContextCompat.checkSelfPermission(appContext, PERMISSION) == PackageManager.PERMISSION_GRANTED;
-    }
-
-    public boolean isDenied() {
-        return !isAllowed() && answers.getBoolean("denied", false);
-    }
-
-    // requests location access and saves the answer
-    // unregister the returned launcher when the view leaves the screen
-    public ActivityResultLauncher<String> requestAccess(ComponentActivity activity, ActivityResultCallback<Boolean> onAnswer) {
-        boolean isPromptOpen = isAsking; // after a screen rotation, this request receives the answer from the open prompt
-        ActivityResultLauncher<String> request = activity.getActivityResultRegistry().register(
-                "location_access", new RequestPermission(), granted -> {
-                    isAsking = false;
-                    answers.edit().putBoolean("denied", !granted).apply();
-                    onAnswer.onActivityResult(granted);
-                });
-        if (!isPromptOpen) {
-            isAsking = true;
-            request.launch(PERMISSION);
-        }
-        return request;
     }
 
     // the activity that shows the flow
@@ -157,7 +102,7 @@ public class LocationAccess {
 </TabItem>
 </Tabs>
 
-Crea una vista con un mapa. La vista solicita acceso a la ubicación y muestra un marcador por cada uno de tus lugares dentro de 2 km del usuario:
+Crea una vista con un mapa. La vista muestra un marcador para cada uno de tus lugares dentro de 2 km del usuario:
 
 <Tabs groupId="current-os" queryString>
 <TabItem value="kotlin" label="Kotlin" default>
@@ -169,13 +114,11 @@ const val MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
 
 class NearbyFitnessCentersMap(
     context: Context,
-    private val access: LocationAccess,
     private val places: List<Place>,
 ) : FrameLayout(context), DefaultLifecycleObserver, LocationEngineCallback<LocationEngineResult> {
     private val activity = context.findComponentActivity()
     private val locationEngine = LocationEngineDefault.getDefaultLocationEngine(context)
     private val mapView: MapView
-    private var permissionRequest: ActivityResultLauncher<String>? = null
 
     init {
         MapLibre.getInstance(context)
@@ -187,20 +130,11 @@ class NearbyFitnessCentersMap(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        access.isMapOnScreen = true // tells the resolver that the map is on the screen
         activity.lifecycle.addObserver(this)
-        when {
-            access.isAllowed -> showUser()
-            access.isDenied -> showAccessOff()
-            else -> permissionRequest = access.requestAccess(activity) { granted ->
-                if (granted) showUser() else showAccessOff()
-            }
-        }
+        showUser()
     }
 
     override fun onDetachedFromWindow() {
-        access.isMapOnScreen = false
-        permissionRequest?.unregister()
         locationEngine.removeLocationUpdates(this)
         activity.lifecycle.removeObserver(this)
         // the SDK creates a new view each time the custom element appears: release this map
@@ -251,18 +185,10 @@ class NearbyFitnessCentersMap(
         // zoom in on the area around the user
         map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(user.latitude, user.longitude), 12.0))
     }
-
-    private fun showAccessOff() {
-        mapView.visibility = GONE
-        addView(TextView(context).apply {
-            text = "Location access is off. To see fitness centers near you, allow location access in Settings."
-            gravity = Gravity.CENTER
-        })
-    }
 }
 ```
 
-La vista carga el mapa desde OpenFreeMap, un servicio gratuito que no requiere clave de API y no tiene garantía de disponibilidad. Para cambiar a otra fuente de teselas, modifica la constante `MAP_STYLE_URL`.
+La vista carga el mapa desde OpenFreeMap, un servicio gratuito que no requiere clave de API y no ofrece garantía de disponibilidad. Para cambiar a otra fuente de teselas, modifica la constante `MAP_STYLE_URL`.
 
 </TabItem>
 <TabItem value="java" label="Java">
@@ -274,17 +200,14 @@ public class NearbyFitnessCentersMap extends FrameLayout
     // map tiles without an API key
     public static final String MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
 
-    private final LocationAccess access;
     private final List<Place> places;
     private final ComponentActivity activity = LocationAccess.findComponentActivity(getContext());
     private final LocationEngine locationEngine =
             LocationEngineDefault.INSTANCE.getDefaultLocationEngine(getContext());
     private final MapView mapView;
-    private ActivityResultLauncher<String> permissionRequest;
 
-    public NearbyFitnessCentersMap(Context context, LocationAccess access, List<Place> places) {
+    public NearbyFitnessCentersMap(Context context, List<Place> places) {
         super(context);
-        this.access = access;
         this.places = places;
         MapLibre.getInstance(context);
         mapView = new MapView(context);
@@ -296,19 +219,12 @@ public class NearbyFitnessCentersMap extends FrameLayout
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        access.isMapOnScreen = true; // tells the resolver that the map is on the screen
         activity.getLifecycle().addObserver(this);
-        if (access.isAllowed()) showUser();
-        else if (access.isDenied()) showAccessOff();
-        else permissionRequest = access.requestAccess(activity, granted -> {
-            if (granted) showUser(); else showAccessOff();
-        });
+        showUser();
     }
 
     @Override
     protected void onDetachedFromWindow() {
-        access.isMapOnScreen = false;
-        if (permissionRequest != null) permissionRequest.unregister();
         locationEngine.removeLocationUpdates(this);
         activity.getLifecycle().removeObserver(this);
         // the SDK creates a new view each time the custom element appears: release this map
@@ -363,27 +279,17 @@ public class NearbyFitnessCentersMap extends FrameLayout
             map.animateCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(user.getLatitude(), user.getLongitude()), 12));
         }));
     }
-
-    private void showAccessOff() {
-        mapView.setVisibility(GONE);
-        TextView message = new TextView(getContext());
-        message.setText("Location access is off. To see fitness centers near you, allow location access in Settings.");
-        message.setGravity(Gravity.CENTER);
-        addView(message);
-    }
 }
 ```
 
-La vista carga el mapa desde OpenFreeMap, un servicio gratuito que no requiere clave de API y no ofrece garantías de disponibilidad. Para cambiar la fuente de teselas, modifica la constante `MAP_STYLE_URL`.
+La vista carga el mapa desde OpenFreeMap, un servicio gratuito que no requiere clave API y no ofrece garantía de disponibilidad. Para cambiar a otra fuente de teselas, modifica la constante `MAP_STYLE_URL`.
 
 </TabItem>
 </Tabs>
 
-Si el usuario deniega el acceso a la ubicación en la pantalla, la vista reemplaza el mapa con un mensaje sobre cómo permitir el acceso en Configuración.
+## 4. Vincula el mapa al elemento personalizado \{#match-the-map-to-the-custom-element\}
 
-## 3. Vincula el mapa al elemento personalizado \{#match-the-map-to-the-custom-element\}
-
-En tu [resolver global](android-flow-custom-elements#display-views-in-every-flow), añade las propiedades del modelo `LocationAccess` y tus lugares. Luego devuelve la vista del mapa para el Type `map` y el ID `fitness_centers`. Las líneas resaltadas muestran qué añadir o cambiar. Si tu app aún no tiene un [resolver](android-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) global, copia el código completo:
+En tu [resolver global](android-flow-custom-elements#display-views-in-every-flow), añade propiedades para el modelo `LocationAccess` y tus lugares. Luego devuelve la vista del mapa para el Type `map` y el ID `fitness_centers`. Las líneas resaltadas muestran qué añadir o cambiar. Si tu app aún no tiene un [resolver](android-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) global, copia el código completo:
 
 <Tabs groupId="current-os" queryString>
 <TabItem value="kotlin" label="Kotlin" default>
@@ -400,11 +306,11 @@ class CustomElementsResolver(
         when (type) {
             "map" -> when (id) {
                 "fitness_centers" ->
-                    if (locationAccess.isDenied && !locationAccess.isMapOnScreen) {
-                        null // access denied before the screen opened: show the fallback
+                    if (!locationAccess.isAllowed) {
+                        null // no location access: show the fallback
                     } else {
                         AdaptyCustomElementContent.view(
-                            factory = { context, _ -> NearbyFitnessCentersMap(context, locationAccess, places) },
+                            factory = { context, _ -> NearbyFitnessCentersMap(context, places) },
                         )
                     }
                 // the other maps of your resolver
@@ -434,11 +340,11 @@ public class CustomElementsResolver implements AdaptyCustomElementsResolver {
     public AdaptyCustomElementContent resolve(String type, String id) {
         if (type.equals("map")) {
             if (id.equals("fitness_centers")) {
-                if (locationAccess.isDenied() && !locationAccess.isMapOnScreen) {
-                    return null; // access denied before the screen opened: show the fallback
+                if (!locationAccess.isAllowed()) {
+                    return null; // no location access: show the fallback
                 }
                 return AdaptyCustomElementContent.view(
-                        (context, elementContext) -> new NearbyFitnessCentersMap(context, locationAccess, places)
+                        (context, elementContext) -> new NearbyFitnessCentersMap(context, places)
                 );
             }
             // the other maps of your resolver
@@ -455,7 +361,7 @@ public class CustomElementsResolver implements AdaptyCustomElementsResolver {
 
 <CustomElementMapResolverCalls />
 
-Crea el resolver con tus elementos y configúralo como el resolver global de la aplicación. Llama a `AdaptyUI.setCustomElementsResolver` una sola vez, por ejemplo al iniciar la app:
+Crea el resolver con tus lugares y establécelo como el resolver global de la app. Llama al método `AdaptyUI.setCustomElementsResolver` una sola vez, por ejemplo al arrancar la app:
 
 <Tabs groupId="current-os" queryString>
 <TabItem value="kotlin" label="Kotlin" default>
@@ -510,14 +416,14 @@ public class App extends Application {
 </TabItem>
 </Tabs>
 
-## 4. Prueba en un dispositivo \{#4-test-on-a-device\}
+## 5. Prueba en un dispositivo \{#5-test-on-a-device\}
 
-El Flow & Paywall Builder no puede ejecutar el código de tu app, por lo que el canvas solo muestra el respaldo. Para previsualizar el mapa:
+El Paywall Builder no puede ejecutar el código de tu app, por lo que el canvas solo muestra el respaldo. Para previsualizar el mapa:
 
-1. [Publica el flow](builder-save-publish). Para ver la última versión publicada en lugar de una en caché, registra el dispositivo como [dispositivo de prueba](test-devices).
-2. Para ver un marcador en el mapa, añade un lugar dentro de un radio de 2 km desde tu ubicación a tu lista de lugares.
-3. Compila tu app con el resolver incluido. Abre la pantalla y permite el acceso a la ubicación. Comprueba que el mapa muestra tu ubicación y un marcador para el lugar que añadiste.
+1. [Publica el flow](builder-save-publish). Para ver la última versión publicada en lugar de una cacheada, registra el dispositivo como [dispositivo de prueba](test-devices).
+2. Para ver un marcador en el mapa, añade un lugar a menos de 2 km de tu ubicación a tu lista de lugares.
+3. Ejecuta una build de tu app que incluya el resolver y el manejador de permisos. En la pantalla anterior al mapa, pulsa **Continue** y concede acceso a la ubicación. Verifica que el mapa muestra tu ubicación y un marcador para el lugar que añadiste.
 
-Para probar el paywall de respaldo, abre la app **Settings**, desactiva el acceso a la ubicación para tu app. Abre la pantalla y, si aparece la solicitud, deniega el acceso a la ubicación. La vista del mapa mostrará el mensaje sobre Settings. Abre la pantalla de nuevo y verifica que aparezca el paywall de respaldo.
+Para probar el fallback, en la app **Settings**, desactiva el acceso a la ubicación para tu app. Luego abre el flow de nuevo. Si Android muestra el diálogo de permisos después de que pulses **Continue**, deniega el acceso a la ubicación. Si tu flow envía a los usuarios que rechazan el permiso más allá de la pantalla con el mapa, verifica que el flow omita esa pantalla. Si no lo hace, verifica que el fallback aparezca en la pantalla con el mapa.
 
-Para saber por qué aparece el paywall de respaldo en lugar del mapa, sigue las instrucciones de la sección [Pruebas en un dispositivo](android-flow-custom-elements#test-on-a-device) de la guía de Android.
+Para saber por qué aparece el fallback en lugar del mapa, sigue las instrucciones de la sección [Probar en un dispositivo](android-flow-custom-elements#test-on-a-device) de la guía de Android.

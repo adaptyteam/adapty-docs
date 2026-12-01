@@ -1,100 +1,289 @@
 ---
 title: "Обработка запросов разрешений во флоу — Android"
-description: "Запрашивайте у пользователей разрешение на push-уведомления из флоу в Android-приложении с помощью onShowRequestPermission и возвращайте ответ во флоу."
+description: "Запрашивайте у пользователей системные разрешения, такие как push-уведомления или доступ к камере, из флоу в приложении Android с помощью метода onShowRequestPermission, и передавайте результаты обратно во флоу."
 metadataTitle: "Обработка разрешений во флоу — Android | Документация Adapty"
 ---
 
-[Флоу](adapty-flow-builder) может запросить у пользователей разрешение на отправку push-уведомлений с помощью действия **Request permission** — например, на экране онбординга, где объясняется, для чего нужны уведомления. Сам SDK Adapty не показывает системный диалог разрешения. Он передаёт запрос в метод `onShowRequestPermission` вашего обработчика событий флоу. Приложение показывает диалог и возвращает ответ пользователя, после чего флоу продолжается.
+[Флоу](adapty-flow-builder) может запрашивать у пользователей системные разрешения с помощью действия **Request permission**. Прежде чем приложение сможет использовать уведомления, камеру, геолокацию или другую защищённую функцию, ОС запрашивает у пользователя соответствующее разрешение. Например, экран онбординга может объяснить, зачем нужны push-уведомления, а затем запросить их, или флоу может запросить доступ к камере перед показом функции сканирования документов. SDK Adapty передаёт запрос разрешения в метод `onShowRequestPermission` вашего обработчика событий флоу. Приложение показывает системный диалог разрешения и передаёт результат обратно во флоу, после чего тот продолжает работу.
 
 ## Прежде чем начать \{#before-you-start\}
 
 Вам понадобится:
 
-- **Adapty Android SDK 4.0.0 или новее**: В более ранних версиях метода `onShowRequestPermission` нет.
-- **Флоу с действием Request permission**: В Flow & Paywall Builder добавьте действие **Request permission** к триггеру **On Tap** или **On Screen Appear** любого элемента. В разделе **After response** укажите действия, которые должны выполняться после ответа пользователя, например **Navigate Next**. Описание настроек действия см. в разделе [Request permission](onboarding-actions#request-permission).
-- **Разрешение `POST_NOTIFICATIONS` в манифесте Android и `targetSdk` 33 или выше**: Android 13 и новее показывают диалог запроса разрешения на уведомления только приложениям, которые объявили это разрешение и нацелены на Android 13 или выше:
+- **Adapty Android SDK 4.0.0 или новее**: В более ранних версиях метод `onShowRequestPermission` отсутствует.
+- **Элемент `<uses-permission>` в Android Manifest для каждого разрешения, которое запрашивает ваш listener**: См. [Объявление разрешений](#declare-the-permissions).
+- **Для push-уведомлений — свойство `targetSdk` со значением 33 или выше**: Только приложения, нацеленные на Android 13 или новее, сами выбирают момент отображения диалога запроса разрешения на уведомления.
 
-  ```xml title="AndroidManifest.xml"
-  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-  ```
+:::note
+**Если ваше приложение уже запрашивает push-уведомления для флоу**: Ваше переопределение метода `onShowRequestPermission` не требует изменений кода для запросов push-уведомлений. Чтобы флоу выполнял действия ветки **When denied**, передайте `"denied"`, `"restricted"` или `"permanently_denied"` вторым аргументом параметра `callback`. Например: `callback(false, "denied")`. Без этого аргумента флоу выполняет действия ветки **After response**. Для запроса других разрешений добавьте соответствующие случаи в переопределение.
+:::
+
+## Добавьте запрос в флоу \{#add-the-request-to-a-flow\}
+
+:::link
+Основная статья: [Запрос разрешений во флоу](flow-permissions)
+:::
+
+В Flow & Paywall Builder добавьте действие **Request permission** к триггеру **On Tap** или **On Screen Appear** нужного элемента. В настройках действия выберите разрешение из выпадающего списка **Permission** и добавьте действия для каждого результата.
 
 ## Как флоу запрашивает разрешение \{#how-the-flow-requests-a-permission\}
 
-1. Флоу доходит до действия **Request permission**: пользователь нажимает на элемент, или появляется экран.
-2. Adapty SDK вызывает `onShowRequestPermission` у слушателя событий представления флоу, с `permission`, установленным в `"push"`.
-3. Ваше приложение запрашивает разрешение у Android и вызывает `callback` с ответом.
-4. Флоу выполняет действия **After response**. Они одинаковы для обоих ответов.
+1. Флоу доходит до действия **Request permission**: пользователь нажимает на элемент или открывается экран.
+2. SDK Adapty вызывает ваш переопределённый метод `onShowRequestPermission` в слушателе событий представления флоу. Параметр `permission` содержит разрешение, выбранное в действии, например `push` или `camera`.
+3. Ваше приложение запрашивает разрешение у Android и вызывает параметр `callback` с результатом.
 
-Флоу ожидает на экране, пока ваше приложение не вызовет `callback`. Если вызов так и не происходит, флоу остаётся на экране. Если Android не показывает диалог, приложение немедленно получает ответ, и флоу сразу выполняет действия блока **After response**. Если эти действия закрывают экран, пользователь видит экран запроса разрешения лишь мгновение. Android не показывает диалог в следующих случаях:
+<FlowPermissionAnswers />
 
-- **Android 12 и ниже**: уведомления не требуют разрешения во время выполнения, поэтому диалог не появляется.
-- **Пользователь уже разрешил уведомления**: разрешение уже выдано.
-- **Пользователь дважды отклонил диалог**: Android прекращает показывать диалог для приложения и отклоняет каждый новый запрос.
+Флоу ожидает на экране, пока ваше приложение не вызовет параметр `callback`. Если приложение не вызывает его, флоу остаётся на экране. Если Android не показывает диалог, приложение передаёт флоу текущее состояние разрешения, и флоу сразу выполняет действия для этого результата. Если эти действия закрывают экран, пользователь видит экран запроса разрешения лишь на мгновение. Android не показывает диалог в следующих случаях:
 
-При **On Screen Appear** флоу не отправляет запрос повторно, когда пользователь возвращается на экран с действием **Navigate back**. При **On Tap** каждое нажатие отправляет новый запрос, за исключением нажатий во время ожидания ответа на текущий запрос.
+- **Уведомления на Android 12 и ниже**: Уведомления не требуют разрешения во время выполнения, поэтому диалог не отображается.
+- **Пользователь уже предоставил разрешение**: Разрешение уже получено.
+- **Пользователь дважды отклонил разрешение**: На Android 11 и выше Android перестаёт показывать диалог для этого разрешения и отклоняет каждый новый запрос. На Android 6–10 Android прекращает показывать диалог только после того, как пользователь выбирает «больше не спрашивать».
 
-## Переопределение onShowRequestPermission \{#override-onshowrequestpermission\}
+Флоу отправляет приложению по одному запросу разрешения за раз. [Триггер действия](onboarding-actions#request-permission) определяет, как часто флоу отправляет запрос. Ваш слушатель может получить одно и то же разрешение повторно, например при каждом нажатии: передайте результат, соответствующий текущему состоянию разрешения.
+
+## Показать системный диалог запроса разрешений \{#show-the-system-permission-dialog\}
 
 :::warning
-**Слушатель по умолчанию никогда не запрашивает разрешения у пользователя.** `AdaptyFlowDefaultEventListener` отвечает на каждый запрос разрешения значением `false` и не показывает никакого диалога. Если ваш слушатель расширяет `AdaptyFlowDefaultEventListener` и не переопределяет `onShowRequestPermission`, флоу немедленно выполняет действия раздела **After response**.
+**Слушатель по умолчанию никогда не запрашивает разрешение у пользователя.** Класс `AdaptyFlowDefaultEventListener` передаёт `false` без аргумента для каждого запроса разрешений и не показывает никаких диалогов. Если ваш слушатель расширяет класс `AdaptyFlowDefaultEventListener` и не переопределяет метод `onShowRequestPermission`, флоу немедленно выполняет действия раздела **After response**.
 :::
 
-Чтобы обрабатывать запросы разрешений, переопределите `onShowRequestPermission` в вашем слушателе событий. В этом примере активити, отображающее флоу, регистрирует лаунчер для диалога разрешений:
+Чтобы показать системные диалоги, которые запрашивает флоу, переопределите метод `onShowRequestPermission` в вашем слушателе событий. Запрашивайте только те разрешения, которые объявлены в вашем приложении. Автор флоу может добавить запрос любого разрешения в любой момент, и версии приложения, выпущенные до этого изменения, тоже получат такой запрос. Для всех остальных разрешений одна ветка `else` в вашем переопределении должна вызывать параметр `callback` со значением `false` и аргументом `"unsupported"` — без показа диалога.
+
+В этом примере флоу отображается в `Activity` — компонент Android, который отвечает за отдельный экран приложения. У `Activity` есть слушатель, который запрашивает доступ к push-уведомлениям и камере. Вспомогательный класс `RuntimePermissionRequester` регистрирует один launcher для системного диалога, и функции разрешений из раздела [Код для каждого разрешения](#code-for-each-permission) используют его совместно:
 
 ```kotlin showLineNumbers title="Kotlin"
 
 class FlowActivity : ComponentActivity() {
 
-    // The flow waits for this callback while the system dialog is open.
-    private var pendingPermissionCallback: AdaptyFlowEventListener.PermissionCallback? = null
-
-    private val notificationPermissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            pendingPermissionCallback?.invoke(granted, null)
-            pendingPermissionCallback = null
-        }
+    // Create the requester with the activity: it registers its launcher before the activity starts.
+    private val requester = RuntimePermissionRequester(this)
 
     private val eventListener = object : AdaptyFlowDefaultEventListener() {
         override fun onShowRequestPermission(
             permission: String?,
             customArgs: Map<String, String>?,
-            callback: AdaptyFlowEventListener.PermissionCallback,
+            callback: PermissionCallback,
             context: Context,
         ) {
-            if (permission != "push") {
+            try {
+                when (permission) {
+                    "push" -> requestPush(requester, callback)
+                    "camera" -> requestCamera(requester, callback)
+                    // Add a case for each permission that your app requests.
+                    // A permission that this app version doesn't request: pass the result without a dialog.
+                    else -> callback(false, "unsupported")
+                }
+            } catch (e: Exception) {
                 callback(false, null)
-                return
             }
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                // Android 12 and earlier: return whether notifications are turned on for the app.
-                callback(NotificationManagerCompat.from(context).areNotificationsEnabled(), null)
-                return
-            }
-            pendingPermissionCallback = callback
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
     // Pass eventListener to the flow view.
 }
+
+/** Shows the system dialog for runtime permissions, and tells a refusal in the dialog from one without a dialog. */
+class RuntimePermissionRequester(val activity: ComponentActivity) {
+
+    // Android can't tell whether the app requested a permission before, so the app keeps a flag.
+    // Lazy: the activity has no context yet when it creates its properties.
+    private val requestedPermissions by lazy { activity.getSharedPreferences("flow_permissions", Context.MODE_PRIVATE) }
+    private var permissions = emptyArray<String>()
+    private var rationaleBefore = false
+    private var requestedBefore = false
+    private var onResult: ((String?) -> Unit)? = null
+
+    private val launcher =
+        activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            val onResult = onResult ?: return@registerForActivityResult
+            this.onResult = null
+            val rationaleAfter = permissions.any { ActivityCompat.shouldShowRequestPermissionRationale(activity, it) }
+            val refusal = when {
+                // The user declined the dialog.
+                rationaleBefore || rationaleAfter -> "denied"
+                // No rationale before a repeated request: Android showed no dialog.
+                requestedBefore -> "permanently_denied"
+                // The user closed the dialog without making a choice: the flow runs After response.
+                else -> null
+            }
+            onResult(refusal)
+        }
+
+    fun isGranted(permission: String) =
+        ContextCompat.checkSelfPermission(activity, permission) == PackageManager.PERMISSION_GRANTED
+
+    /** Shows the dialog, then calls [onResult] with the argument to pass if the user granted nothing. */
+    fun request(permissions: Array<String>, onResult: (refusal: String?) -> Unit) {
+        this.permissions = permissions
+        rationaleBefore = permissions.any { ActivityCompat.shouldShowRequestPermissionRationale(activity, it) }
+        requestedBefore = permissions.any { requestedPermissions.getBoolean(it, false) }
+        requestedPermissions.edit { permissions.forEach { putBoolean(it, true) } }
+        // A request from another flow that still waits gets a result without an argument.
+        this.onResult?.invoke(null)
+        this.onResult = onResult
+        launcher.launch(permissions)
+    }
+
+    /** Requests permissions that the user grants together, and passes the result to the flow. */
+    fun requestAll(permissions: Array<String>, callback: PermissionCallback) {
+        if (permissions.all(::isGranted)) return callback(true, "granted")
+        request(permissions) { refusal ->
+            if (permissions.all(::isGranted)) callback(true, "granted") else callback(false, refusal)
+        }
+    }
+}
 ```
 
-`onShowRequestPermission` получает:
+Слушатель вызывает функции `requestPush()` и `requestCamera()`: скопируйте их из раздела [Код для каждого разрешения](#code-for-each-permission). Чтобы запросить другое разрешение, добавьте его вариант в выражение `when` и напишите функцию, которую этот вариант вызывает.
 
-- **`permission`**: Разрешение, которое запрашивает флоу. Действие **Request permission** передаёт `"push"`.
-- **`customArgs`**: Пользовательские аргументы запроса. Действие **Request permission** не передаёт ни одного, поэтому значение равно `null`.
-- **`callback`**: Колбэк, который возвращает ответ флоу. Первый аргумент — `granted`: `true`, если пользователь предоставил разрешение, и `false` в противном случае. Второй аргумент — `detailResult`: необязательная строка с подробностями об ответе. Передайте `null`, если подробностей нет.
+### Прочитайте запрос \{#read-the-request\}
 
-Вызывайте `callback` ровно один раз для каждого запроса. Для разрешений, которые приложение не запрашивает, возвращайте `false`. Adapty SDK не перехватывает исключения из `onShowRequestPermission`, поэтому перехватывайте их самостоятельно в своём переопределении и вызывайте `callback(false, null)`.
+Метод `onShowRequestPermission` принимает:
 
-В Jetpack Compose регистрируйте лаунчер через `rememberLauncherForActivityResult` вместо `registerForActivityResult`. Если activity может быть пересоздана, пока диалог открыт (например, при повороте экрана), храните ожидающий callback в `ViewModel`, чтобы новая activity могла его вызвать.
+- **`permission`**: Разрешение, выбранное в действии, в виде строки из столбца **Value** в разделе [Объявите разрешения](#declare-the-permissions).
+- **`customArgs`**: Пользовательские аргументы запроса. Действие **Request permission** не передаёт никаких аргументов, поэтому значение равно `null`.
+- **`callback`**: Колбэк, который передаёт результат во флоу. Его параметры — `granted` и `detailResult`.
+- **`context`**: UI-контекст представления флоу.
 
-Предоставленное разрешение позволяет приложению показывать уведомления. Чтобы получать push-уведомления, зарегистрируйте устройство у вашего провайдера push-уведомлений, например Firebase Cloud Messaging, — так же, как это делает приложение вне флоу.
+### Передайте результат в флоу
+
+Чтобы передать результат во флоу:
+
+1. В методе `onShowRequestPermission` покажите системный диалог.
+2. Вызовите параметр `callback` со значением `true`, если пользователь предоставил разрешение, и `false` в противном случае.
+3. Чтобы флоу выполнил действия **When denied**, передайте `"denied"`, `"restricted"` или `"permanently_denied"` вторым аргументом параметра `callback`. Например, `callback(false, "permanently_denied")`. Без этого аргумента флоу выполнит действия **After response**.
+
+<FlowPermissionStrings />
+
+### Как отличить новый отказ от ранее выданного \{#tell-a-new-refusal-from-an-earlier-refusal\}
+
+В аналитике вы можете различить пользователей, которые отказали в разрешении прямо в флоу, от тех, кто отказал раньше. Для этого передавайте `denied`, когда пользователь отказывает в этом диалоге. Передавайте `permanently_denied`, когда Android не показывает диалог, потому что пользователь уже отказал ранее. Оба аргумента запускают действия **When denied**, а свойство `outcome` события [`flow_permission_answered`](#track-permission-requests-in-analytics) позволяет их различить.
+
+Класс `RuntimePermissionRequester` передаёт следующие аргументы при результате «не выдано»:
+
+- **Пользователь отклонил разрешение в диалоге**: `denied`.
+- **Android не показал диалог после предыдущего отказа**: `permanently_denied`.
+- **Пользователь закрыл диалог, не сделав выбор**: Без аргумента. Флоу выполняет действия **After response**.
+
+Чтобы определить, какой из случаев применим, хелпер вызывает метод `shouldShowRequestPermissionRationale()` до и после показа диалога. Хелпер также сохраняет значение `true` или `false` для каждого разрешения: запрашивало ли приложение его ранее. Правило, которое позволяет различить эти случаи, описано в разделе [Системные разрешения](android-system-permissions#rules-for-every-permission).
+
+Вспомогательный класс сохраняет значения в файле shared preferences `flow_permissions`. После того как Android Auto Backup восстанавливает этот файл при новой установке, вспомогательный класс передаёт `permanently_denied` для диалога, который пользователь закрыл, не сделав выбора. Чтобы сохранённые значения не попадали в новую установку, исключите `flow_permissions.xml` из [резервных копий](sdk-installation-android#android-backup-rules-auto-backup-configuration). Добавьте по одной строке для этого файла в каждый файл правил:
+
+- В файле `full-backup-content`, для Android 11 и ниже: `<exclude domain="sharedpref" path="flow_permissions.xml"/>`.
+- В файле `data-extraction-rules`, для Android 12 и выше: та же строка в обоих элементах `cloud-backup` и `device-transfer`.
+
+Если в вашем приложении нет собственных файлов правил резервного копирования, используются правила Adapty SDK, которые не исключают файл `flow_permissions.xml`. В этом случае [создайте собственные файлы правил](sdk-installation-android#android-backup-rules-auto-backup-configuration) с добавлением строк `AdaptySDKPrefs.xml` из Adapty SDK, а также добавьте в них строку `flow_permissions.xml`.
+
+В Jetpack Compose создайте экземпляр `RuntimePermissionRequester` как свойство `Activity`, вызывающей функцию `setContent`, и передайте его в composable-функцию, создающую обработчик событий.
+
+Android может пересоздать `Activity`, пока диалог открыт, — например, при повороте экрана. Новый экземпляр `RuntimePermissionRequester` не имеет ожидающего колбэка, и флоу не получает результат. Чтобы передать результат флоу после пересоздания, храните свойства `permissions`, `rationaleBefore`, `requestedBefore` и `onResult` класса `RuntimePermissionRequester` в `ViewModel`, которую Android сохраняет при пересоздании.
+
+### Обработка ошибок \{#handle-errors\}
+
+Вызывайте параметр `callback` при каждом запросе. SDK не перехватывает исключения из метода `onShowRequestPermission`, поэтому в примере они перехватываются вручную и вызывается `callback(false, null)`.
 
 ## Передайте слушатель во флоу \{#pass-the-listener-to-the-flow\}
 
-Adapty SDK отправляет запросы на разрешения слушателю событий представления флоу. Передайте слушатель с вашим переопределением как `eventListener` при создании представления: в `AdaptyUI.getFlowView()`, `AdaptyFlowView.showFlow()` или `AdaptyFlowScreen()`. Смотрите [Отображение флоу и пейволов](android-present-paywalls) для этих вызовов и [Обработка событий флоу и пейвола](android-handling-events) для остальных методов слушателя.
+Adapty SDK отправляет запросы на разрешения в слушатель событий представления флоу. При создании представления передайте слушатель с вашим переопределением в параметре `eventListener`. Этот параметр есть у метода `AdaptyUI.getFlowView()`, метода `AdaptyFlowView.showFlow()` и функции-компонуемого `AdaptyFlowScreen()`. Смотрите [Отображение флоу и пейволов](android-present-paywalls) для этих вызовов и [Обработка событий флоу и пейвола](android-handling-events) для других методов слушателя.
+
+## Объявите разрешения \{#declare-the-permissions\}
+
+Android показывает диалог запроса разрешения только для тех разрешений, которые приложение объявляет в манифесте. Для каждого разрешения, запрашиваемого вашим слушателем, добавьте соответствующий элемент `<uses-permission>` в `AndroidManifest.xml`:
+
+| Разрешение в конструкторе | Значение | Разрешение в манифесте |
+|:--------------------------|:---------|:-----------------------|
+| [Push-уведомления](android-system-permissions#push) | `push` | `POST_NOTIFICATIONS`, Android 13 и выше |
+| [Геолокация при использовании приложения](android-system-permissions#location_when_use) | `location_when_use` | `ACCESS_COARSE_LOCATION`, и `ACCESS_FINE_LOCATION` для точной геолокации |
+| [Геолокация всегда](android-system-permissions#location_always) | `location_always` | `ACCESS_BACKGROUND_LOCATION`, Android 10 и выше, с разрешениями на геолокацию на переднем плане |
+| [Точная геолокация](android-system-permissions#location_full_accuracy) | `location_full_accuracy` | `ACCESS_FINE_LOCATION` и `ACCESS_COARSE_LOCATION` |
+| [Камера](android-system-permissions#camera) | `camera` | `CAMERA` |
+| [Микрофон](android-system-permissions#microphone) | `microphone` | `RECORD_AUDIO` |
+| [Фото](android-system-permissions#photos) | `photos` | `READ_MEDIA_IMAGES` и `READ_MEDIA_VIDEO`, Android 13 и выше. `READ_MEDIA_VISUAL_USER_SELECTED`, Android 14 и выше. `READ_EXTERNAL_STORAGE`, Android 12 и ниже |
+| [Медиатека](android-system-permissions#media_library) | `media_library` | `READ_MEDIA_AUDIO`, Android 13 и выше. `READ_EXTERNAL_STORAGE`, Android 12 и ниже |
+| [Распознавание речи](android-system-permissions#speech) | `speech` | `RECORD_AUDIO` |
+| [Контакты](android-system-permissions#contacts) | `contacts` | `READ_CONTACTS`, и `WRITE_CONTACTS` для записи контактов |
+| [Календарь](android-system-permissions#calendar) | `calendar` | `READ_CALENDAR`, и `WRITE_CALENDAR` для добавления событий |
+| [Данные о здоровье](android-system-permissions#health) | `health` | Разрешения Health Connect для каждого типа данных, например `android.permission.health.READ_STEPS`, запрашиваемые через контракт Health Connect, а не через `RequestPermission` |
+| [Движение и фитнес](android-system-permissions#motion) | `motion` | `ACTIVITY_RECOGNITION`, Android 10 и выше |
+| [Bluetooth](android-system-permissions#bluetooth) | `bluetooth` | На Android 12 и выше в приложении с `targetSdk` 31 или выше: `BLUETOOTH_SCAN` и `BLUETOOTH_CONNECT`, а также `BLUETOOTH_ADVERTISE` для рекламы. В остальных случаях: `ACCESS_FINE_LOCATION`, `BLUETOOTH` и `BLUETOOTH_ADMIN` |
+| [Локальная сеть](android-system-permissions#local_network) | `local_network` | На Android 17 и выше в приложении с `targetSdk` 37 или выше: `ACCESS_LOCAL_NETWORK` |
+
+Например, приложение, запрашивающее разрешения на уведомления и доступ к камере, объявляет эти разрешения:
+
+```xml title="AndroidManifest.xml"
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+<uses-permission android:name="android.permission.CAMERA" />
+```
+
+У Android нет разрешения для остальных значений: `tracking`, `music`, `reminders`, `homekit`, `focus_status` и `siri`. Для этих значений вызовите параметр `callback` с `false` и аргументом `"unsupported"`. О том, что каждое разрешение показывает пользователям, какие версии Android требуются и какой результат передавать для каждого состояния разрешения, см. в разделе [Системные разрешения](android-system-permissions).
 
 ## Протестируйте запрос разрешения \{#test-the-permission-request\}
 
-Тестируйте на устройстве с Android 13 или новее: на более ранних версиях диалог запроса уведомлений не отображается. Android перестаёт показывать диалог после того, как пользователь разрешил уведомления или дважды отказал. Чтобы снова увидеть диалог во время тестирования флоу, удалите приложение с устройства и установите его заново. Затем откройте флоу и дойдите до действия **Request permission**. Если флоу продолжается без показа диалога, убедитесь, что ваш listener переопределяет `onShowRequestPermission`, что приложение объявляет разрешение `POST_NOTIFICATIONS` и нацелено на Android 13 или новее.
+Для тестирования запроса уведомлений используйте устройство с Android 13 или новее: на более ранних версиях диалог разрешений не отображается. После того как пользователь предоставил разрешение, Android перестаёт показывать этот диалог. На Android 11 и новее диалог также перестаёт отображаться, если пользователь дважды отклонил запрос. Чтобы снова увидеть диалог в процессе тестирования флоу, очистите данные приложения командой `adb shell pm clear <package>`. Эта команда сбрасывает разрешение и сохранённые значения класса `RuntimePermissionRequester` одновременно. Затем откройте флоу и дойдите до действия **Request permission**.
+
+Если диалог не появился и флоу продолжил работу, значит, флоу получил результат сразу после отправки запроса разрешения. Переопределите метод `onShowRequestPermission` в вашем слушателе с обработкой нужного разрешения и объявите его в манифесте. Для уведомлений установите свойство `targetSdk` равным 33 или выше.
+
+## Отслеживание запросов разрешений в аналитике \{#track-permission-requests-in-analytics\}
+
+Чтобы видеть, сколько пользователей предоставляют или отклоняют каждое разрешение, запрашиваемое флоу, считывайте события разрешений в методе [`onAnalyticEvent`](android-handling-events#analytics-events) вашего слушателя.
+
+<FlowPermissionEvents />
+
+## Код для каждого разрешения \{#code-for-each-permission\}
+
+Каждая функция в этом разделе запрашивает одно разрешение и передаёт результат во флоу. Функции, отображающие диалог во время выполнения, используют класс `RuntimePermissionRequester` из раздела [Показ системного диалога разрешений](#show-the-system-permission-dialog).
+
+Чтобы запросить дополнительное разрешение, напишите для него отдельную функцию. Если необходимо получить все разрешения, следуйте примеру [функции camera](#camera). Если достаточно одного из нескольких разрешений, следуйте примеру [функции location](#location_when_use). Что именно запрашивать и какой результат передавать для каждого состояния разрешения — см. в разделе [Системные разрешения](android-system-permissions).
+
+### Push-уведомления \{#push\}
+
+Добавьте разрешение `POST_NOTIFICATIONS` в `AndroidManifest.xml`. См. [Системные разрешения](android-system-permissions#push).
+
+```kotlin showLineNumbers title="Kotlin"
+
+fun requestPush(requester: RuntimePermissionRequester, callback: PermissionCallback) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        // Android 12 and earlier show no dialog: the user turns notifications off in the settings.
+        val enabled = NotificationManagerCompat.from(requester.activity).areNotificationsEnabled()
+        callback(enabled, if (enabled) "granted" else "permanently_denied")
+        return
+    }
+    requester.requestAll(arrayOf(Manifest.permission.POST_NOTIFICATIONS), callback)
+}
+```
+
+- Если ваше приложение имеет разрешение на уведомления, оно может показывать уведомления. Чтобы получать push-уведомления, зарегистрируйте устройство у вашего провайдера push-уведомлений, например Firebase Cloud Messaging, как приложение делает это вне флоу.
+
+### Камера \{#camera\}
+
+Добавьте разрешение `CAMERA` в `AndroidManifest.xml`. См. [Системные разрешения](android-system-permissions#camera).
+
+```kotlin showLineNumbers title="Kotlin"
+
+fun requestCamera(requester: RuntimePermissionRequester, callback: PermissionCallback) {
+    if (!requester.activity.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+        return callback(false, "unsupported")
+    }
+    requester.requestAll(arrayOf(Manifest.permission.CAMERA), callback)
+}
+```
+
+- Google Play устанавливает приложение с разрешением `CAMERA` только на устройства с задней камерой, если только приложение не объявляет `<uses-feature android:name="android.hardware.camera" android:required="false" />`.
+
+### Локация при использовании приложения \{#location_when_use\}
+
+Добавьте разрешение `ACCESS_COARSE_LOCATION` в `AndroidManifest.xml`, а для точного местоположения — `ACCESS_FINE_LOCATION`. См. [Системные разрешения](android-system-permissions#location_when_use).
+
+```kotlin showLineNumbers title="Kotlin"
+
+fun requestLocationWhenInUse(requester: RuntimePermissionRequester, callback: PermissionCallback) {
+    // Request both: some Android 12 releases ignore a request for ACCESS_FINE_LOCATION alone.
+    val permissions = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+    // Precise or approximate location. To report approximate location in analytics, pass "limited" for it.
+    if (permissions.any(requester::isGranted)) return callback(true, "granted")
+    requester.request(permissions) { refusal ->
+        if (permissions.any(requester::isGranted)) callback(true, "granted") else callback(false, refusal)
+    }
+}
+```

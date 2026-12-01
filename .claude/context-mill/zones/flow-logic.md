@@ -100,17 +100,97 @@ renders the finished flow in an app (that's `sdk-flows-display` for `getFlow`/re
   - A screen has no condition of its own: skipping a screen per platform is a conditional
     action on the screen before it, so the first screen cannot be skipped. Screen size and device
     model are not condition operands (open as of 2026-11-18).
+- **Conditions on the Adapty SDK version** (the picker's **System** tab, `sdk.version`; product
+  decision and builder and transformer code, 2026-11-26, before release; corrected 2026-11-27 after a
+  docs review against the same code). Owner article: `flow-sdk-version-branching` (how the condition
+  works, choosing the version to enter, the screen and paired-element patterns, text and state
+  examples, testing, and limitations). The System tab line in `onboarding-element-visibility`, the rule sentence and a
+  use-case bullet in `onboarding-actions`, a pointer in `onboarding-navigation-branching`, the
+  **Invalid SDK version condition** row in `flow-common-issues`, and `onboarding-variables`,
+  `paywall-device-compatibility-preview` and `builder-ui` link to it. The article names the two sides
+  the main screen or element and the backward-compatible screen or element; a bare "compatible" and
+  "fallback" were rejected, because "fallback" means only a custom element's fallback content.
+  - **Updated 2026-11-29 (builder behavior and device tests).** The four condition editors are
+    conditional actions, visibility, conditional text, and element states (custom and Disabled).
+    The text and state articles link to the guide. Two comparisons: **This version and above** (≥) and **Below this
+    version** (<); picking `sdk.version` presets ≥. The value is a list (4.4 marked **Latest**, down
+    to 4.0; it grows only when a feature needs a newer SDK) or free entry `major.minor[.patch]`; a
+    missing patch counts as 0. **Corrected 2026-11-27 (builder code):** an empty or invalid value
+    doesn't block previewing or publishing and isn't in the **Issues** panel. The row shows an error
+    and the closed conditional action, visibility, or text editor marks the error. State conditions
+    show the error on the row. The publication then fails with **Invalid SDK version
+    condition**. **Details** gives the element link or the reported path. Users keep the last
+    published version. This entry used to call an empty value an incomplete rule and to put the error
+    at the condition.
+  - The device compares the native iOS or Android Adapty SDK version, also inside the cross-platform
+    SDKs, numerically (4.10 > 4.9). On Android it is the core library `io.adapty:android-sdk`
+    version, not the BOM version. An unknown version counts as below every version, so **Below this
+    version** matches. Device tests on 2026-11-29 confirmed that BOM 4.4.2 reports core 4.4.0.
+  - The version to enter is the minimum native version for the feature. Enter an exact patch when
+    the feature needs one. When platforms have different minimums, combine the version condition
+    with a platform condition.
+  - The condition can't tell the app's framework. A feature that also depends on it (hero-screen taps
+    outside the sheet on Android, a custom element's native view) needs the framework list from the
+    feature's article.
+  - **Corrected 2026-11-27 (builder code):** the canvas, which is the same surface as the dashboard
+    preview, evaluates visibility and conditional text with the **Latest** minor and accepts any
+    patch of that minor for **This version and above**. A hidden element is reachable in **Layers**.
+    Conditional actions run on a device. The canvas displays the state selected in **States**.
+    On device, a version-only custom state wins over built-in styles for the session. A matching
+    Disabled condition still prevents interactions. The Adapty
+    mobile app preview doesn't pass the app's version. On Android it passes the Adapty app's own SDK
+    version (public `AdaptySDK-Android`, `adapty-ui/src/main/java/com/adapty/ui/internal/script/SDKGlobals.kt`).
+    On iOS it passes the SDK's own version or none, depending on how the Adapty app opens the preview
+    (open question).
+  - A conditional action can also run **On Appear**. It can't serve the first screen because a flow
+    always opens on its first screen.
+  - **Corrected 2026-11-27 (transformer code):** an element or property newer than format 5.0.0 is
+    emitted only inside an `if version` with a 5.0 equivalent, so an earlier SDK never receives an
+    element it can't read. A hidden element still ships to every build and adds to the flow's size.
+    The visibility condition controls display after decoding. The custom element's own format
+    check handles decoding and supplies its fallback on older SDKs. A visibility condition on the
+    custom element can hide both the element and its fallback.
+  - A declared custom variable with the id `sdk.version` keeps its meaning, and that flow's System
+    tab doesn't offer the SDK version. Variables made in the builder get generated ids, so only a flow
+    that sets the id itself can hit this. The guide explains how the custom value retains priority.
+  - **Corrected 2026-11-27 (public `AdaptySDK-iOS`):** in iOS SDK 4.1.1, an element hidden by a
+    visibility condition draws for one frame on every screen as it opens, not only on the first
+    (`Sources.UIBuilder/UIBuilder/Rendering/Elements/AdaptyUISectionView.swift`: the section starts at
+    branch 0 and switches on appearance); 4.3.1 no longer does. 4.0.x and 4.2.x weren't checked. The
+    article retains the first-frame note for 4.0 and 4.1. It also covers the possibility of default
+    text or Default styling on the first frame of the first screen with those SDK versions
+    (product decision, 2026-11-27).
 - **The SDK repos are explicitly not this zone's ground truth.** Articles here reference SDK-side shapes
   loosely (`AdaptyRemoteConfig`, the `remoteConfigs` array on `AdaptyFlow`, `getFlow`) only to hand the
   reader off to the platform SDK docs. Treat those shapes as owned by `sdk-flows-display` /
   `sdk-flows-manual` and their own sources (`jscore`, `ios-sdk`, etc. in `sources.md`) — don't correct or
   extend them from inside a flow-logic article.
 - **What the in-dashboard preview can resolve is decided by the dashboard, not by the builder.** The
-  dashboard passes the builder exactly six product fields: `id`, `title`, `access_level`, `price` (the
-  USD price), `price_per_day`, `billing_period` — and no offer fields at all. Check that before writing
-  any claim about what a preview shows: the builder's product variables can only resolve what the
-  dashboard sent, and a field's *absence* is why a variable renders as a token (dashboard code,
-  2026-08-24).
+  builder's product variables can only resolve what the dashboard sent, and a field's *absence* is why a
+  variable renders as a token. Updated 2026-11-27 (dashboard code): the product mapping now also has
+  slots for the offer-type flags, the `offer_*` values, and the `intro_*` fields below, but it reads them
+  from keys (`subscription.offer.phases`, `offerPrice`, `isFreeTrial`) that the typed dashboard product
+  doesn't declare. Unless the product list returns those keys, which is unverified, offer and intro
+  values still render as tokens and the flags still come only from **Preview as**. The docs keep saying
+  offer values stay unresolved in the preview; confirm in the UI before changing that.
+- **Intro price fields (2026-11-27, builder and transformer code).** `intro_price`,
+  `intro_billing_period`, `intro_full_duration` (strings) and `has_intro_price` (boolean, conditions
+  only; in text it is a publish error like the other booleans) read the first *paid* phase
+  (pay-as-you-go or pay-up-front) of the offer, where `offer_*` read the first phase. They exist for a
+  Google Play offer with a free trial and then a paid phase. Empty / `false` when no paid phase exists:
+  a trial-only offer, any iOS free trial (StoreKit offers have one phase), and a trial + intro Google
+  Play offer on an Android SDK older than 4.4.2, which sends the first phase only. Guard the intro line
+  with `has_intro_price`. Which cross-platform SDK versions bundle native Android 4.4.2 is open as of
+  2026-11-27.
+- **There is no `Offer required` publish issue (2026-11-27, builder code).** An `offer_*` or `intro_*`
+  variable on a product without an offer publishes; the SDK resolves eligibility and the value is empty
+  when the user has no offer. The issue went away with the per-screen product registry (2026-09-17).
+  Checked: the builder's publish-issue title list, a case-insensitive search for
+  `offer[-_ ]?required` in the builder, dashboard and transformer sources (titles can also be generated
+  from an issue code, so the code form was searched too). Removed from `onboarding-variables`,
+  `flow-common-issues` and `paywall-product-block` on 2026-11-27 — don't reintroduce it.
+- **Formulas can read `offer_price` but no `intro_*` field** (2026-11-27, builder code: the formula
+  operand list is the price fields plus `offer_price`).
 - **The per-screen product registry (flow schema v12)** — panel behaviour, menu items, toasts, dialog
   labels, and the publish-blocking issues with their exact titles. `paywall-product-block` and
   `flow-common-issues` quote those titles verbatim — verify against the builder UI, not against a
@@ -240,7 +320,7 @@ or developer can see and click.
 | adapty-flow-builder | entry | marketer, dev | 3 | tutorial |
 | archive-flows | — | marketer, dev | 2 | tutorial |
 | basic-paywall-screen | — | marketer, dev | 11 | tutorial |
-| builder-loaders-and-progress-bars | — | marketer, dev | 6 | tutorial |
+| builder-loaders-and-progress-bars | — | marketer, dev | 13 | tutorial |
 | builder-navigation-actions | entry | marketer, dev | 0 | tutorial |
 | builder-save-publish | — | marketer, dev | 4 | tutorial |
 | builder-ui | — | marketer, dev | 15 | tutorial |
@@ -255,16 +335,19 @@ or developer can see and click.
 | flow-common-issues | reference | marketer, dev | 16 | tutorial |
 | flow-funnel | — | marketer, dev | 14 | tutorial |
 | flow-metrics | — | marketer, dev | 25 | tutorial |
+| flow-permissions | reference | dev, marketer | 30 | tutorial |
 | flow-screen-transitions | — | marketer, dev | 3 | tutorial |
+| flow-sdk-version-branching | how-to | marketer, dev | 5 | tutorial |
 | flow-show-hide-animations | — | marketer, dev | 6 | tutorial |
+| flow-size | — | marketer, dev | 8 | tutorial |
 | flows-and-paywalls | entry | marketer, dev | 2 | tutorial |
 | import-from-figma | how-to | marketer, dev | 12 | tutorial |
 | migrate-to-flows | migration | marketer, dev | 8 | tutorial |
-| onboarding-actions | — | marketer, dev | 24 | tutorial |
+| onboarding-actions | — | marketer, dev | 25 | tutorial |
 | onboarding-element-visibility | — | marketer, dev | 1 | tutorial |
 | onboarding-flow-tutorial | — | marketer, dev | 10 | tutorial |
 | onboarding-navigation-branching | — | marketer, dev | 4 | tutorial |
-| onboarding-variables | — | marketer, dev | 9 | tutorial |
+| onboarding-variables | — | marketer, dev | 10 | tutorial |
 | paywall-builder-templates | — | marketer, dev | 7 | tutorial |
 | paywall-device-compatibility-preview | — | marketer, dev | 4 | tutorial |
 | paywall-features-per-product | — | marketer, dev | 10 | tutorial |
@@ -467,6 +550,18 @@ or developer can see and click.
   `sdk-flows-display` brief's 2026-11-20 findings. The Action order bullet restates the builder's warning
   for navigation placed after the request (dashboard code, 2026-11-20). The trigger table above it still
   says **On screen appear** / **On tap** while the builder labels are **On Screen Appear** / **On Tap**.
+- **Request permission's per-kind facts live in `flow-permissions` (2026-11-24, updated 2026-11-26).** The
+  builder prints the full declarations row of the selected kind, with its qualifiers (OS versions,
+  capabilities, Health Connect as a note for health on Android), from the same data as
+  `FlowPermissionDeclarations` (dashboard code, 2026-11-27; until then it named one main key).
+  Since 2026-11-26 the owner of every per-kind fact (dialog, all keys and capabilities, API levels, the
+  native result → answer → section → outcome table) is the shared article `flow-permissions`, assigned to
+  this zone on 2026-11-27 (its siblings, such as `respond-to-purchase-outcomes`, are here). Its summary
+  table is the `FlowPermissionDeclarations` reusable; the iOS and Android guides carry inline copies. `onboarding-actions#request-permission` links
+  `flow-permissions` once, after the sentence that lists example permissions. A new permission kind or a
+  changed declaration moves those together, along with the routing list in
+  `onboarding-actions#request-permission` and the builder's setup line, which must stay equal to
+  `FlowPermissionDeclarations`.
 
 ## Boundaries
 
@@ -491,6 +586,11 @@ topics whenever an element's *behaviour* (not its look) comes up.
 with the SDK side — see "Reader jobs" for exactly which `sdk-flows-display`/`sdk-flows-manual`/
 `sdk-migrations` article each one hands off to. That hand-off is the boundary, not a gap: this zone owns
 "what you configure in the dashboard," the SDK zones own "what code reads it."
+
+Per-kind permission facts (what each permission shows users, its `Info.plist` keys, Android permissions
+and OS versions, the answer to pass) route to `flow-permissions` (this zone since 2026-11-27); the app code that answers them is the
+`handle-permissions` family in `sdk-flows-display`. The **Request permission** action itself (triggers, outcome sections, one request at a time) stays here in
+`onboarding-actions#request-permission` (2026-11-26).
 
 ## Ticket language
 
@@ -521,6 +621,7 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
 | "should we switch to flows", "combine onboarding and paywall", "keep the old paywall live during rollout", "`getFlow` vs `getPaywall`", "A/B test a flow" | `migrate-to-flows` for the decision, the comparison table, and the rollout sequence. Running the A/B test is not this zone — that's `ab-tests` (and `placements-and-audiences` for how a published flow goes live at all); the SDK call itself is `sdk-flows-display`. |
 | "Set variable doesn't switch the plan", "the toggle doesn't change the selected product", "how do I assign `products.selectedProduct`" | `flow-common-issues#a-set-variable-action-doesnt-change-the-selected-product`; the mechanics are `onboarding-actions#select-product`. **The trap, which caught an agent on 2026-08-13:** the tempting explanation is "product variables are read-only", and it conflates two unrelated things. Product *variables* (`prod_price`, `offer_price`) are store-sourced display values (`onboarding-variables.mdx:52-54`), but which product is *selected* is not a variable at all — so there is nothing to assign, and variable mutability is the wrong frame entirely. Answer with **Select product**. |
 | "can't upload the image/video", "upload fails", "my logo is an SVG", "the GIF doesn't animate" | The reader-facing entry is `flow-common-issues#an-image-or-video-wont-upload`, but the limits themselves are owned by `flow-design`'s `custom-media` (Image and Video sections). Cross-zone by construction: when a format, size or duration limit changes, edit `custom-media` first and mirror it here — the troubleshooting page restates those numbers rather than sourcing them. |
+| "the flow loads slowly", "the flow is too heavy", "Large config", "Large flow", "reduce the flow size", "how big is my flow" | `flow-size`. Before the first screen, the app downloads the flow's layout: every screen, the text content of every locale, a small base64 preview of each image, and the icons. It does so once per device for each published version; full-size images and videos load later, by URL. Previews usually carry the weight: one per Image element, one per element or screen with its own background image, one per color style, and one more per locale with its own file (builder and backend code, 2026-11-23). How to see the size is in flux: today the builder shows a gray "Large config" icon next to the flow name only above 1 MB of the published version; an Issues panel with a "Flow size" line and a warning above 500 KB of Android download is coming, and the article keeps that text in MDX comments until it ships. Nothing reports the size of a light flow before that: no CLI command, no API field. The flow-generator skill names what is heavy before a save or publish. |
 | "import from Figma", "the designer already built it", "turn our mockups into a flow", "the plugin won't run", "my import link expired", "the imported screen has no products", "the screens came in the wrong order", "the font says Select font", "my illustration is missing" | `import-from-figma`. Three traps (re-measured 2026-09-08 against two real imports read back with `adapty flows config get`). (1) The plugin is a Community plugin now, so "it doesn't appear in Figma" is a view-only file or an unsaved plugin, not the browser. (2) An import wires more than it looks: buttons get Navigate to screen actions to the *next screen in Layers-panel order*, quiz options become selectable groups with element IDs, text fields and date pickers become inputs, and pricing cards become a product-type group plus Purchase actions against placeholder product slots (`figma_import_*`). So "the buy button does nothing" is a products question (slots exist, no store product behind them), and "screens are out of order / every button opens the wrong screen" is one defect — layer order, not canvas order. (3) Missing illustrations have three known causes: a video fill, a hidden layer, or an image inside a boolean group; the chart case (auto-layout frames with solid fills) vanished for an unknown reason. Route all of these to that article's `Import limitations`, not to `paywall-product-block`. |
 | "thank-you screen after purchase", "continue the onboarding after the paywall", "the flow closes after a purchase", "the next screen opens before the purchase finishes", "show an alert when the purchase fails", "welcome-back screen after restore" | `respond-to-purchase-outcomes` for setup; `flow-common-issues#the-flow-doesnt-run-the-actions-set-for-a-purchase-result` when outcomes don't run. The usual cause of "the flow closes after a purchase" is app code that closes the flow in its purchase callback, not the flow. "Opens before the purchase finishes" is a navigation placed after **Purchase** in the same trigger. |
 | "buy button does nothing on Android", "first tap on Purchase is ignored" | `flow-common-issues#a-purchase-button-does-nothing-on-android` when the product exists: Google Play hasn't returned it yet. An unassigned product is still `paywall-product-block`. |
@@ -653,6 +754,23 @@ needed in place.
   page). `flow-custom-tags` (the BMI use case and the BMI example in the `<platform>-flow-custom-tags` guides) still
   calculates a BMI in app code and passes it through a custom tag; that stays valid, but a formula now does it in
   the flow.
+- **Formulas, second round (2026-11-25, builder and transformer code before release).** The **Expression** field
+  is a code editor: references show as chips (**Weekly · prod_price** for a product), typing `{{` opens hints that
+  fit the cursor, and **Insert variable** has four tabs: **Functions**, **Elements**, **Products**, **Custom**. A
+  formula reads the price and `prod_price_per_day|week|month|year` of any catalog product, and the per-period prices
+  of the selected product. The builder adds a read catalog product to the end of the list of products of each screen
+  that reads the formula (texts and conditions, through other formulas, and on the host screens of a reusable
+  component), with no offer; it never removes the entry. A per-period price uses the text table (a month is 30 days,
+  30/7 weeks), the same as the price variables in `onboarding-variables`; the builder preview takes the period from
+  the product's **Subscription duration**, so a product without one has no preview value. New functions
+  `daysBetween`, `weeksBetween`, `monthsBetween`, `yearsBetween` give a Number (whole units, negative when `end` is
+  earlier). Date variables and Date formulas gained **Is empty** / **Is not empty** in conditions. All of it is in
+  `flow-formulas`.
+  **Ripple:** a flow from the CLI or the API whose read formula names a catalog product that no screen lists without
+  an offer fails to publish with `formula_undeclared_product`; `flow-common-issues` has its row (the builder adds the
+  entry itself, so builder users don't see it). Open: the screenshots of the new editor are not captured yet. The shipped `flow-generator` skill learns the
+  same language in its own change. The `flow-formula-create.webp` screenshot shows the plain text field of the
+  first release.
 - **Navigate Next follows screen order, not answers.** It opens the next screen in the flow's order whatever users
   picked, so a branch to one of two parallel screens needs **Navigate to Screen** on both to rejoin.
 - **What sends input values.** Navigation actions (**Navigate to Screen**, **Navigate Next**, **Navigate back**),
@@ -693,3 +811,60 @@ needed in place.
   result (succeeded, failed, cancelled, pending) was unmerged on 2026-11-17, and docs PR #822 (open on
   2026-11-18) describes it. Once it ships, a flow can close itself after a purchase, and the recipe's
   app-side close in `didFinishPurchase` becomes one of two options. Re-check before that PR merges.
+
+**Request permission, 2026-11-24 (dashboard code and transformer code).**
+
+- **Request permission covers every permission kind and has three outcome sections (2026-11-24,
+  dashboard code and transformer code).** The **Permission** field is a searchable select of 21 kinds,
+  grouped Notifications and tracking / Location / Camera and media / Personal data / Device and home,
+  labelled **Push notifications**, **App tracking (ATT)**, **Location while using the app**… The sections
+  are **When allowed**, **When denied**, **After response**, in that order. The app's answer runs one list:
+  granted → When allowed; not granted with `detailResult` `denied`, `restricted` or `permanently_denied` →
+  When denied; anything else (no status, `unsupported`) and an empty matching list → After response, so a
+  flow with only After response behaves as before. A request whose lists are all empty is sent as a bare
+  request: the screen-appear guard against re-asking after **Navigate back** applies only to requests with
+  outcomes, which is why the article keeps "sends the request every time the screen appears" for that
+  case. One request at a time, for bare requests too. Each request reports `flow_permission_requested`
+  and each answer `flow_permission_answered` as customer analytics events. The builder's warning callout
+  now names the `Info.plist` key and Android manifest permission for the selected kind; that table is
+  mirrored in the `sdk-flows-display` reusable `FlowPermissionDeclarations`, so the two must change
+  together.
+- **Permission analytics report the answer, not the section (product contract, 2026-11-25; checked on
+  devices against the branch build, 2026-11-26, with the iOS and Android SDKs).** `flow_permission_answered.outcome` is the answer category, computed
+  from `result` and `detail_result` whatever sections the author filled: `granted`, `limited`,
+  `provisional` for a granted answer; `denied`, `restricted`, `permanently_denied`, `unsupported`,
+  `other` (any other status), `no_status` for a refusal. Bare requests get the same values (the earlier
+  `granted` / `denied` / `response` / `none` set is gone). A new `flow_permission_unanswered` event fires
+  once, 60 s after a request the app hasn't answered (`permission`, `with_outcome`, `outcome`:
+  `on_screen` / `left_screen`); a closed flow sends nothing, and a late answer still sends
+  `flow_permission_answered`. Section routing is unchanged. The builder also warns about a screen whose
+  only way off is a permission request (no other action leaves the screen outside that request's
+  outcomes); `onboarding-actions#request-permission` restates it and recommends a **Skip** button. The
+  event list itself lives in the `FlowPermissionEvents` reusable (`sdk-flows-display`).
+- **Late answers and the way-off rule (dashboard code, transformer code and device runs, 2026-11-30).**
+  A result passed after 60 s still sends `flow_permission_answered`, but the flow runs the actions for the
+  result only while the user is on the screen that sent the request (`onboarding-actions#request-permission`).
+  The builder counts **Navigate to Screen**, **Navigate Next**, **Navigate back** and **Close Flow** on any
+  trigger of the screen as a way off, also inside a **Conditional Action** and in the actions for a purchase
+  or restoration result; the actions for the permission result and **Open URL** don't count. The warning
+  never blocks publishing (`flow-permissions#add-the-request-to-a-screen`).
+- **Open question (2026-11-26): pre-permission screen guidance vs the Skip button.** Apple's Human
+  Interface Guidelines (developer.apple.com/design/human-interface-guidelines/privacy, "Pre-alert
+  screens") recommend one button that opens the system alert and no way to leave the screen without
+  seeing it. `onboarding-actions#request-permission` recommends a **Skip** button so that users of app
+  versions that never answer can leave. Decided 2026-11-27 (product decision): the docs lead with the
+  Skip button, and `flow-permissions` keeps Apple's one-button screen only as a caveat for flows that
+  every app version answers. The builder's warning, generalized on 2026-11-27 (dashboard code), reads:
+  "The user can leave this screen only through the permission request, and only once the app answers
+  it. Add another way out, such as a Skip button." `onboarding-actions` quotes it. Superseded 2026-11-28
+  (docs review, kept by product decision 2026-11-30): `flow-permissions#add-the-request-to-a-screen` follows
+  the platform guidelines. On iOS the button with the request stays the only way off the screen (HIG); on
+  Android a **Skip** button that runs **Navigate Next** is shown on Android only. The builder's warning text
+  still suggests a Skip button on every platform.
+- **The "Request a system permission other than push notifications" custom-action use case was
+  replaced (2026-11-24)** by "Open the system settings", since the action now covers every permission.
+- **The `request-permission-action.webp` screenshot still shows the push-only editor (2026-11-24)**:
+  one **Permission** row and only **After response**. No recorder checkout was available to retake it
+  with the `mock-screenshots` skill; retake it with **Location while using the app** selected and the
+  three sections visible, from the branch that ships the select until it reaches the dashboard's main
+  branch.

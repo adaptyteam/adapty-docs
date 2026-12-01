@@ -1,82 +1,327 @@
 ---
 title: "フローでの権限リクエストの処理 - iOS"
-description: "AdaptySystemRequestsHandlerを使用して、iOSアプリのフローからプッシュ通知の権限をユーザーに求め、その回答をフローに返す方法を説明します。"
-metadataTitle: "フローでの権限処理 - iOS | Adapty ドキュメント"
+description: "AdaptySystemRequestsHandlerプロトコルを使用して、iOSアプリのフローからプッシュ通知やカメラアクセスなどのシステム権限をユーザーに要求し、その結果をフローに渡します。"
+metadataTitle: "フローの権限処理 - iOS | Adapty ドキュメント"
 ---
 
-[フロー](adapty-flow-builder)は、**Request permission** アクションを使って、プッシュ通知の送信許可をユーザーに求めることができます。たとえば、通知の内容を説明するオンボーディング画面などで活用できます。Adapty SDK 自体はシステムの許可ダイアログを表示しません。リクエストをアプリ内の `AdaptySystemRequestsHandler` に渡し、アプリ側でダイアログを表示してユーザーの回答を返すと、フローが続行されます。
+[フロー](adapty-flow-builder)は**Request permission**アクションでシステム権限をユーザーに要求できます。通知、カメラ、位置情報、その他の保護された機能をアプリが使用する前に、OSがユーザーに権限を求めます。たとえば、オンボーディング画面でプッシュ通知の説明をしてから権限を要求したり、フローがドキュメントをスキャンする機能の前にカメラアクセスを要求したりできます。Adapty SDKは権限リクエストをアプリ内のハンドラー（`AdaptySystemRequestsHandler`プロトコルに準拠したクラス）に送信します。アプリ自身がシステム権限ダイアログを表示し、結果をフローに返します。その後、フローは続行されます。
 
 ## 始める前に \{#before-you-start\}
 
-必要なもの：
+以下が必要です：
 
-- **Adapty iOS SDK 4.0.0 以降**：それより古いバージョンには `AdaptySystemRequestsHandler` がありません。
-- **Request permission アクションを含むフロー**：Flow & Paywall Builder で、要素の **On Tap** または **On Screen Appear** トリガーに **Request permission** アクションを追加します。**After response** セクションに、ユーザーが回答した後に実行するアクション（**Navigate Next** など）を追加します。アクションの設定については、[Request permission](onboarding-actions#request-permission) を参照してください。
+- **Adapty iOS SDK 4.0.0 以降**：それより前のバージョンには `AdaptySystemRequestsHandler` プロトコルがありません。
+- **ハンドラーがリクエストする各権限の目的文字列**：ユーザーにアプリが権限を必要とする理由を伝える `Info.plist` 内のテキストです。[権限を宣言する](#declare-the-permissions)を参照してください。
+
+:::note
+**アプリにすでにプッシュ通知のハンドラーがある場合**：プッシュ通知リクエストに対してハンドラーのコードを変更する必要はありません。許可されなかった結果に対しては、フローは **After response** アクションを実行します。フローに **When denied** アクションを実行させるには、`.denied` に引数 `"denied"`、`"restricted"`、または `"permanently_denied"` を渡してください。例：`.denied("denied")`。他の権限をリクエストするには、ハンドラーにそのケースを追加してください。
+:::
+
+## リクエストをフローに追加する \{#add-the-request-to-a-flow\}
+
+:::link
+メイン記事: [フローでの権限リクエスト](flow-permissions)
+:::
+
+フロー＆ペイウォールビルダーで、要素の **On Tap** または **On Screen Appear** トリガーに **Request permission** アクションを追加します。アクション内で **Permission** ドロップダウンから権限を選択し、各結果に対するアクションを追加してください。
 
 ## フローがパーミッションをリクエストする仕組み \{#how-the-flow-requests-a-permission\}
 
-1. フローが **Request permission** アクションに到達します（ユーザーが要素をタップするか、画面が表示されたとき）。
-2. Adapty SDK がハンドラーの `handlePermission(_:withCustomArgs:)` を `.push` とともに呼び出します。
+1. フローが **Request permission** アクションに到達します（ユーザーが要素をタップするか、画面が表示されます）。
+2. Adapty SDK は、アクションで選択されたパーミッション（[`AdaptyPermission`](#declare-the-permissions) の enum ケース（`.push` や `.camera` など））を引数に、ハンドラーの `handlePermission(_:withCustomArgs:)` メソッドを呼び出します。
 3. アプリが iOS にパーミッションをリクエストし、`.granted` または `.denied` を返します。
-4. フローが **After response** アクションを実行します。両方の回答で同じアクションが実行されます。
 
-フローは、アプリが応答を返すまで画面上で待機します。アプリが応答しない場合、フローは画面上に留まります。たとえばユーザーがすでに回答済みの場合など、iOS がダイアログを表示しないときは、アプリが即座に応答を返し、フローは **After response** アクションをすぐに実行します。これらのアクションによって画面が遷移する場合、ユーザーには権限をリクエストする画面が一瞬だけ表示されます。
+<FlowPermissionAnswers />
 
-**On Screen Appear** では、ユーザーが **Navigate back** アクションで画面に戻ってきたとき、フローは再度リクエストを送信しません。**On Tap** では、タップのたびに新しいリクエストが送信されますが、リクエストが回答待ちの間のタップは除きます。
+フローは、アプリが結果を渡すまでその画面で待機します。アプリが結果を渡さない場合、フローはその画面のまま表示され続けます。たとえばユーザーが以前に権限を許可または拒否済みの場合など、iOS がダイアログを表示しない場合は、ユーザーの操作を待たずにアプリがフローへ結果を渡します。フローはその結果に対応するアクションをすぐに実行します。それらのアクションによって画面が遷移する場合、ユーザーには権限をリクエストする画面が一瞬だけ表示されます。
 
-## ハンドラーを実装する \{#implement-the-handler\}
+フローは一度に1つのパーミッションリクエストをアプリに送信します。[アクションのトリガー](onboarding-actions#request-permission)によって、フローがリクエストを送信する頻度が決まります。ハンドラーは同じパーミッションを複数回受け取ることがあります（例：タップするたびに）。その都度、現在の認可ステータスに対応する結果を返してください。
 
-パーミッションリクエストに応答するには、`AdaptySystemRequestsHandler` に準拠するクラスを作成し、`handlePermission(_:withCustomArgs:)` を実装します。アプリがリクエストしないパーミッションには `.denied` を返してください。
+## ハンドラーの実装 \{#implement-the-handler\}
+
+:::warning
+**アプリが宣言しているパーミッションのみをリクエストしてください。それ以外のパーミッションについては、ハンドラー内の `default` ケースで `.denied("unsupported")` を返してください。** ほとんどのパーミッションでは、`Info.plist` にパーミッションの説明文字列が存在しない状態でアプリがそのパーミッションをリクエストすると、iOS はアプリを強制終了します。フローの作成者はいつでも任意のパーミッションのリクエストを追加でき、そのフローはリクエストが追加される前にリリースされたアプリバージョンにも適用されます。
+:::
+
+パーミッションリクエストを処理するには、`AdaptySystemRequestsHandler` プロトコルに準拠するクラスを作成し、`handlePermission(_:withCustomArgs:)` メソッドを実装します。このハンドラーはプッシュ通知とカメラへのアクセスをリクエストします。それ以外のパーミッションについては、ダイアログを表示せず `.denied("unsupported")` を返します。
 
 ```swift showLineNumbers title="Swift"
 
 @MainActor
-final class PushPermissionHandler: AdaptySystemRequestsHandler {
+final class FlowPermissionHandler: AdaptySystemRequestsHandler {
     func handlePermission(
         _ permission: AdaptyPermission,
         withCustomArgs customArgs: [String: String]?
     ) async -> AdaptyPermissionResult {
-        guard permission == .push else { return .denied(nil) }
-
-        do {
-            let granted = try await UNUserNotificationCenter.current()
-                .requestAuthorization(options: [.alert, .badge, .sound])
-            return granted ? .granted(nil) : .denied(nil)
-        } catch {
-            return .denied(error.localizedDescription)
+        switch permission {
+        case .push: return await requestPush()
+        case .camera: return await requestCamera()
+        // Add a case for each permission that your app requests.
+        default:
+            // A permission this app version doesn't request, or a value
+            // the Adapty SDK doesn't know (.custom): pass the result without a dialog.
+            return .denied("unsupported")
         }
     }
 }
 ```
 
-`handlePermission(_:withCustomArgs:)` が受け取る引数:
+ハンドラーは `requestPush()` および `requestCamera()` 関数を呼び出します。これらは[各パーミッションのコード](#code-for-each-permission)からコピーしてください。別のパーミッションをリクエストするには、`switch` 文にそのケースを追加し、そのケースが呼び出す関数を記述します。
 
-- **`permission`**: フローがリクエストするパーミッション。**Request permission** アクションは `.push` を送信します。
-- **`customArgs`**: リクエストのカスタム引数。**Request permission** アクションは何も送信しないため、値は `nil` になります。
+### リクエストを読み取る \{#read-the-request\}
 
-`.granted` と `.denied` は、詳細を含むオプショナルな文字列を受け取ります。`nil` を渡すこともできます。
+`handlePermission(_:withCustomArgs:)` メソッドは以下を受け取ります：
 
-パーミッションが許可されると、アプリは通知を表示できるようになります。プッシュ通知を受信するには、デバイスを APNs に登録し、デバイストークンをプッシュプロバイダーに送信してください。これは、フロー外でアプリが通常行う処理と同じです。
+- **`permission`**: アクションで選択されたパーミッション。`AdaptyPermission` 列挙型には、[パーミッションを宣言する](#declare-the-permissions) の各パーミッションに対応するケースがあります。Adapty SDK が認識できない値は `.custom(String)` 列挙ケースとして届きます。
+- **`customArgs`**: リクエストのカスタム引数。**Request permission** アクションはカスタム引数を送信しないため、値は `nil` です。
 
-`AdaptySystemRequestsHandler` は `handleAppReviewRequest()` も宣言しています。デフォルト実装でApp Storeのレビュープロンプトが表示されるため、実装は不要です。
+### 結果をフローに渡す \{#pass-the-result-to-the-flow\}
 
-## フローの設定にハンドラーを渡す \{#pass-the-handler-to-the-flow-configuration\}
+結果をフローに渡すには:
+
+1. `handlePermission(_:withCustomArgs:)` メソッドで、システムダイアログを表示します。
+2. ユーザーが許可を与えた場合は `.granted` を返し、拒否した場合は `.denied` を返します。
+3. フローに **When denied** アクションを実行させるには、`.denied` に引数 `"denied"`、`"restricted"`、または `"permanently_denied"` を渡します。例: `.denied("permanently_denied")`。この引数がない場合、フローは **After response** アクションを実行します。
+
+<FlowPermissionStrings />
+
+`.granted`と`.denied`の列挙型ケースは、オプションの`String`引数を受け取ります。例えば、`.granted("limited")`のように使用します。引数なしで未承認の結果を返すには、`.denied(nil)`を返してください。その場合、フローは**After response**アクションを実行します。
+
+### アプリレビューリクエスト \{#app-review-requests\}
+
+`AdaptySystemRequestsHandler` プロトコルは `handleAppReviewRequest()` メソッドも宣言しています。デフォルト実装では App Store のレビュープロンプトが表示されるため、独自に実装する必要はありません。
+
+## ハンドラーをフロー設定に渡す \{#pass-the-handler-to-the-flow-configuration\}
 
 :::warning
-**ハンドラーがないと、フローはパーミッションリクエストの時点で停止します。** `systemRequestsHandler` を渡さない場合、iOS はダイアログを表示しません。フローはリクエストを送信した画面にとどまり、**After response** アクションは実行されません。
+**ハンドラーがないと、フローは権限リクエストの時点で停止します。** `systemRequestsHandler` パラメーターにハンドラーを渡さない場合、アプリはダイアログを表示しません。フローはリクエストを送信した画面にとどまり、**When allowed**、**When denied**、または **After response** のアクションが実行されません。
 :::
 
-フローのパーミッションリクエストをハンドラーに送るには、`AdaptyUI.getFlowConfiguration` の `systemRequestsHandler` パラメーターにハンドラーを渡してください。
+フローのパーミッションリクエストをハンドラーに送るには、`AdaptyUI.getFlowConfiguration` メソッドの `systemRequestsHandler` パラメーターにハンドラーを渡してください。SDK 4.5 以降では、このメソッドに `preferredLocales` パラメーターが必要です。そこに[ユーザーの言語を渡して](localizations-and-locale-codes#pass-the-users-languages-to-the-sdk)ください：
+
+<Tabs groupId="ios-sdk-version" queryString>
+<TabItem value="4.5" label="SDK 4.5 or later" default>
 
 ```swift showLineNumbers title="Swift"
-let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
-    forFlow: flow,
-    systemRequestsHandler: PushPermissionHandler()
-)
+do {
+    let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
+        forFlow: flow,
+        preferredLocales: Locale.preferredLanguages,
+        systemRequestsHandler: FlowPermissionHandler()
+    )
+    // present the flow with flowConfiguration
+} catch {
+    // handle the error
+}
 ```
 
-フロー設定はハンドラへの強参照を保持するため、別途保持する必要はありません。SwiftUI と UIKit のどちらでもこの設定からフローを表示できるため、ハンドラはどちらでも動作します。詳細については、[フローとペイウォールの表示](ios-present-paywalls)を参照してください。
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
+
+```swift showLineNumbers title="Swift"
+do {
+    let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
+        forFlow: flow,
+        systemRequestsHandler: FlowPermissionHandler()
+    )
+    // present the flow with flowConfiguration
+} catch {
+    // handle the error
+}
+```
+
+</TabItem>
+</Tabs>
+
+フロー設定はハンドラへの強参照を保持するため、ハンドラを別途保存する必要はありません。SwiftUI と UIKit のどちらでも、このフロー設定からフローを表示できるため、ハンドラはどちらでも動作します。詳細については、[フローとペイウォールの表示](ios-present-paywalls)を参照してください。
+
+## 権限の宣言 \{#declare-the-permissions\}
+
+ハンドラーがリクエストする各権限について、`Info.plist` に目的の説明文字列を追加してください。iOS はこのテキストを権限アラートに表示します。各権限のキーと機能は以下の表のとおりです。
+
+| ビルダーでの権限 | `AdaptyPermission` | `Info.plist` のキーとケイパビリティ |
+|:--------------------------|:-------------------|:-----------------------------------|
+| [プッシュ通知](ios-system-permissions#push) | `.push` | なし。プッシュ通知を受信するには Push Notifications ケイパビリティのみ必要 |
+| [アプリトラッキング（ATT）](ios-system-permissions#tracking) | `.tracking` | `NSUserTrackingUsageDescription` |
+| [使用中の位置情報](ios-system-permissions#location_when_use) | `.locationWhenInUse` | `NSLocationWhenInUseUsageDescription` |
+| [常に位置情報を使用](ios-system-permissions#location_always) | `.locationAlways` | `NSLocationWhenInUseUsageDescription` と `NSLocationAlwaysAndWhenInUseUsageDescription` |
+| [正確な位置情報](ios-system-permissions#location_full_accuracy) | `.locationFullAccuracy` | `NSLocationWhenInUseUsageDescription` と `NSLocationTemporaryUsageDescriptionDictionary` |
+| [カメラ](ios-system-permissions#camera) | `.camera` | `NSCameraUsageDescription` |
+| [マイク](ios-system-permissions#microphone) | `.microphone` | `NSMicrophoneUsageDescription` |
+| [写真](ios-system-permissions#photos) | `.photos` | `NSPhotoLibraryUsageDescription`、写真の追加のみの場合は `NSPhotoLibraryAddUsageDescription` |
+| [メディアライブラリ](ios-system-permissions#media_library) | `.mediaLibrary` | `NSAppleMusicUsageDescription` |
+| [Apple Music](ios-system-permissions#music) | `.music` | `NSAppleMusicUsageDescription` |
+| [音声認識](ios-system-permissions#speech) | `.speech` | `NSSpeechRecognitionUsageDescription`、ライブ音声には `NSMicrophoneUsageDescription` も必要 |
+| [連絡先](ios-system-permissions#contacts) | `.contacts` | `NSContactsUsageDescription` |
+| [カレンダー](ios-system-permissions#calendar) | `.calendar` | `NSCalendarsFullAccessUsageDescription` または `NSCalendarsWriteOnlyAccessUsageDescription`、iOS 17 以前は `NSCalendarsUsageDescription` も必要 |
+| [リマインダー](ios-system-permissions#reminders) | `.reminders` | `NSRemindersFullAccessUsageDescription`、iOS 17 以前は `NSRemindersUsageDescription` も必要 |
+| [ヘルスデータ](ios-system-permissions#health) | `.health` | 読み取りには `NSHealthShareUsageDescription`、書き込みには `NSHealthUpdateUsageDescription`、および HealthKit ケイパビリティ |
+| [モーション & フィットネス](ios-system-permissions#motion) | `.motion` | `NSMotionUsageDescription` |
+| [Bluetooth](ios-system-permissions#bluetooth) | `.bluetooth` | `NSBluetoothAlwaysUsageDescription` |
+| [ローカルネットワーク](ios-system-permissions#local_network) | `.localNetwork` | `NSLocalNetworkUsageDescription`、Bonjour には `NSBonjourServices` も必要 |
+| [HomeKit](ios-system-permissions#homekit) | `.homekit` | `NSHomeKitUsageDescription`、および HomeKit ケイパビリティ |
+| [フォーカスステータス](ios-system-permissions#focus_status) | `.focusStatus` | `NSFocusStatusUsageDescription`、ステータスの読み取りには Communication Notifications ケイパビリティも必要 |
+| [Siri](ios-system-permissions#siri) | `.siri` | `NSSiriUsageDescription`、および Siri ケイパビリティ |
+
+例えば、[カメラ](#camera)のコードでカメラアクセスをリクエストするアプリは、次のキーを宣言します：
+
+```xml title="Info.plist"
+<key>NSCameraUsageDescription</key>
+<string>Scan documents with the camera.</string>
+```
+
+[システム権限](ios-system-permissions)では、各権限でユーザーに表示される内容、および権限が必要とする iOS バージョンと機能について説明しています。また、各認証ステータスに対して渡すべき結果もリストアップされています。
 
 ## 権限リクエストをテストする \{#test-the-permission-request\}
 
-iOS では、通知ダイアログはアプリのインストールごとに1回しか表示されません。テスト中にダイアログを再表示するには、デバイスからアプリを削除して再インストールしてください。その後、フローを開いて **Request permission** アクションに進んでください。画面がそのまま表示されてダイアログが表示されない場合、フローが応答を受け取れていません。`systemRequestsHandler` を `AdaptyUI.getFlowConfiguration` に渡していることを確認してください。
+iOSは各権限アラートをアプリのインストールごとに1回だけ表示します。これはiOSがユーザーの選択を保持するためです。以下の権限は例外です：
+
+- **位置情報**: **Allow Once** の有効期限が切れると、位置情報のアラートが再度表示されます。2回目のアラートでは、ユーザーは常に許可するか、正確な位置情報へのアクセスにアップグレードできます。正確な位置情報を求めるアラートは、後のセッションで再度表示されることがあります。
+- **ヘルスデータ**: アプリが初めてリクエストするデータタイプごとに、ヘルスアクセスシートが再度表示されます。
+- **アプリのトラッキング（ATT）**: EUでは、ユーザーがアラートでトラッキングを許可または拒否してから1年後に、アプリが再度リクエストできます。
+- **カレンダー**: iOS 17以降では、ユーザーが書き込み専用アクセスを許可した後、フルアクセスへの最初のリクエストで2回目のアラートが表示されます。
+
+フローをテストする際にパーミッションアラートを再表示するには、アプリを削除して再インストールするか、**Settings > General > Transfer or Reset iPhone > Reset > Reset Location & Privacy** を開いてすべてのアプリのパーミッションをリセットしてください。アプリを削除するだけではすべてのパーミッションがリセットされるわけではありません。たとえば、iOS は再インストール後もBluetooth へのアクセスを保持することがあります。すべてのパーミッションの初回アラートを表示するには、新しいバンドルIDでビルドをインストールしてください。その後、フローを開いて **Request permission** アクションに到達してください。
+
+ダイアログが表示されずに画面がそのままの場合、アプリからフローに結果が渡されていません。`AdaptyUI.getFlowConfiguration` メソッドを呼び出す際は、`systemRequestsHandler` パラメータにハンドラーを渡してください。
+
+## 分析でパーミッションリクエストをトラッキングする \{#track-permission-requests-in-analytics\}
+
+フローがリクエストする各パーミッションをユーザーが許可したか拒否したかを確認するには、`didReceiveAnalyticEvent` コールバックでパーミッションイベントを読み取ります。実装箇所については、[フロー＆ペイウォールイベントの処理](ios-handling-events)を参照してください。
+
+<FlowPermissionEvents />
+
+## 各パーミッションのコード \{#code-for-each-permission\}
+
+このセクションの各関数は、1つのパーミッションをリクエストし、フローに結果を返します。3つの関数は、[ハンドラーの実装](#implement-the-handler)のハンドラーと組み合わせてコンパイルされます。ハンドラーは、`switch` 文にケースがある関数のみを呼び出します。位置情報関数の場合は `case .locationWhenInUse: return await requestLocationWhenInUse()` を追加してください。iOSがコールバックなしでリクエストを放置する可能性がある場合、関数は50秒以内に待機を停止します。60秒経っても結果がない場合、フローは `flow_permission_unanswered` イベントを報告します。
+
+このセクションには、プッシュ通知、カメラアクセス、アプリ使用中の位置情報に関する関数が含まれています。別のパーミッションをリクエストするには、iOS API に合ったパターンでその関数を記述してください。直接リクエストする場合は[カメラ関数](#camera)に従い、デリゲートコールバックを使ったリクエストの場合は[位置情報関数](#location_when_use)に従ってください。各認証ステータスに対してリクエストする内容と渡すべき結果については、[システムパーミッション](ios-system-permissions)を参照してください。
+
+### プッシュ通知 \{#push\}
+
+プッシュ通知は `Info.plist` にキーを追加する必要はありません。詳しくは[システム権限](ios-system-permissions#push)を参照してください。
+
+```swift showLineNumbers title="Swift"
+
+extension FlowPermissionHandler {
+    func requestPush() async -> AdaptyPermissionResult {
+        let center = UNUserNotificationCenter.current()
+        switch await center.notificationSettings().authorizationStatus {
+        case .authorized, .ephemeral:
+            return .granted("granted")
+        case .provisional:
+            return .granted("provisional")
+        case .denied:
+            // The user declined earlier: iOS shows no alert.
+            return .denied("permanently_denied")
+        case .notDetermined:
+            break
+        @unknown default:
+            return .denied(nil)
+        }
+        do {
+            let granted = try await center.requestAuthorization(options: [.alert, .badge, .sound])
+            return granted ? .granted("granted") : .denied("denied")
+        } catch {
+            // Not a choice of the user: the flow runs After response.
+            return .denied(nil)
+        }
+    }
+}
+```
+
+- ユーザーが通知の許可を付与した後、アプリは通知を表示できるようになります。プッシュ通知を受信するには、デバイスをAPNsに登録し、デバイストークンをプッシュプロバイダーに送信してください。これは、フロー外でアプリが行う処理と同じです。
+
+### カメラ \{#camera\}
+
+`NSCameraUsageDescription` キーを `Info.plist` に追加してください。詳細は[システム権限](ios-system-permissions#camera)を参照してください。
+
+```swift showLineNumbers title="Swift"
+
+extension FlowPermissionHandler {
+    func requestCamera() async -> AdaptyPermissionResult {
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            return .granted("granted")
+        case .denied:
+            // The user declined earlier: iOS shows no alert.
+            return .denied("permanently_denied")
+        case .restricted:
+            return .denied("restricted")
+        case .notDetermined:
+            let granted = await AVCaptureDevice.requestAccess(for: .video)
+            return granted ? .granted("granted") : .denied("denied")
+        @unknown default:
+            return .denied(nil)
+        }
+    }
+}
+```
+
+### アプリ使用中の位置情報 \{#location_when_use\}
+
+`NSLocationWhenInUseUsageDescription` キーを `Info.plist` に追加してください。[システム権限](ios-system-permissions#location_when_use)を参照してください。
+
+```swift showLineNumbers title="Swift"
+
+extension FlowPermissionHandler {
+    func requestLocationWhenInUse() async -> AdaptyPermissionResult {
+        let request = LocationWhenInUseRequest()
+        switch request.manager.authorizationStatus {
+        case .authorizedWhenInUse, .authorizedAlways:
+            return .granted("granted")
+        case .denied:
+            // The user declined earlier, or Location Services are off: iOS shows no alert.
+            return .denied("permanently_denied")
+        case .restricted:
+            return .denied("restricted")
+        case .notDetermined:
+            break
+        @unknown default:
+            return .denied(nil)
+        }
+        switch await request.run() {
+        case .authorizedWhenInUse, .authorizedAlways:
+            // Also after Allow Once. To report approximate location, pass "limited"
+            // when request.manager.accuracyAuthorization is .reducedAccuracy.
+            return .granted("granted")
+        case .denied:
+            return .denied("denied")
+        case .restricted:
+            return .denied("restricted")
+        default:
+            // No decision before the timeout, for example without the purpose string.
+            return .denied(nil)
+        }
+    }
+}
+
+@MainActor
+private final class LocationWhenInUseRequest: NSObject, @preconcurrency CLLocationManagerDelegate {
+    let manager = CLLocationManager()
+    private var continuation: CheckedContinuation<CLAuthorizationStatus, Never>?
+
+    func run() async -> CLAuthorizationStatus {
+        await withCheckedContinuation { continuation in
+            self.continuation = continuation
+            manager.delegate = self
+            manager.requestWhenInUseAuthorization()
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 50 * NSEC_PER_SEC)
+                self?.finish()
+            }
+        }
+    }
+
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        // iOS also calls this method when it creates the manager, with .notDetermined.
+        guard manager.authorizationStatus != .notDetermined else { return }
+        finish()
+    }
+
+    private func finish() {
+        continuation?.resume(returning: manager.authorizationStatus)
+        continuation = nil
+    }
+}
+```

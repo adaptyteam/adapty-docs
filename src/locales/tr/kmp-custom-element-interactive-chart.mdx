@@ -1,0 +1,456 @@
+---
+title: "Paywall'da interaktif bir kilo hedefi grafiği gösterme"
+description: "Her kullanıcının tahmini kilosunu bir paywall flow'unda grafik olarak gösterin. Kullanıcılar grafiği sürükleyerek herhangi bir haftanın kilosunu görebilir."
+metadataTitle: "Paywall'da interaktif bir kilo hedefi grafiği gösterme | Kotlin Multiplatform SDK | Adapty Dokümanları"
+---
+
+Kullanıcının mevcut ve hedef ağırlığını bir paywall flow'unda grafik olarak göstermek için bu tarifi takip edin. Kullanıcı, onboarding flow'unda mevcut ve hedef ağırlığını girer. Uygulamanız her iki değeri de toplar. Grafik, kullanıcının uygulamanızla birlikte bir değerden diğerine haftalık ne kadar ilerleme bekleyebileceğini gösterir. Uygulamanız grafiği bir [custom element](flow-custom-elements) içinde native bir görünüm olarak render eder. iOS'ta görünüm Swift Charts kullanır. Android'de görünüm, bir grafik kütüphanesi kullanmadan grafiği çizer.
+
+<DocVideo id="custom-element-chart-demo.mp4" width="300px" alt="Tamamlanan paywall: kullanıcı grafik üzerinde sürüklediğinde, her hafta için tahmini ağırlık ve 72 kg hedef ağırlık etikette gösterilir." />
+
+## Başlamadan önce \{#before-you-start\}
+
+- Uygulamanızı Adapty Kotlin Multiplatform SDK 4.4.0-beta.1 veya daha yeni bir sürüme güncelleyin. Daha eski SDK sürümleri her özel öğe için [yedek içeriği](flow-custom-elements#set-fallback-content) gösterir.
+- Uygulamanızı flow'ları [getirmek](kmp-get-pb-paywalls) ve [görüntülemek](kmp-present-paywalls) için ayarlayın.
+- Uygulamanızın yerel kodunu özel öğeler için [Kotlin Multiplatform kılavuzundaki](kmp-flow-custom-elements#before-you-start) gibi ayarlayın.
+- iOS'ta grafik boyunca sürükleme özelliği iOS 17 veya daha yenisini gerektirir. iOS 16'da kullanıcılar çizgiyi görebilir ancak üzerinde sürükleyemez.
+- Android'de, Jetpack Compose dahil olmak üzere [Android projenizi ayarlayın](kmp-flow-custom-elements#set-up-your-android-project). Bu tarifte yer alan grafik bir composable'dır. Uygulamanız Compose Multiplatform kullanmıyorsa, `androidx.compose.foundation:foundation` kaynağından, sürüm belirtmeksizin `androidMain` bağımlılıklarına Compose Foundation ekleyin. `io.adapty:android-ui`'nin Compose BOM'u sürümü kendisi belirler.
+
+<CustomElementChartTwoFlows />
+
+## 1. Onboarding flow'unda mevcut ve hedef kiloyu sor \{#ask-for-the-current-and-goal-weight-in-the-onboarding-flow\}
+
+<CustomElementChartOnboardingInputs />
+
+## 2. Özel öğeyi paywall ekranına ekleyin \{#add-the-custom-element-to-the-paywall-screen\}
+
+<CustomElementChartBuilderSetup />
+
+## 3. Mevcut ve hedef ağırlığı uygulamanıza kaydedin \{#3-save-the-current-and-goal-weight-in-your-app\}
+
+Onboarding flow'unun `flow_user_input` olaylarından mevcut ve hedef ağırlığı toplayın; bunun için [Flow'lardan gelen verileri işleme](kmp-flow-input) bölümüne bakın. Kullanıcının son ekrana ulaştığını anlamak için `is_last_screen` değeri `true` olarak ayarlanmış bir `flow_screen_showed` olayını izleyin. Onboarding flow'u o ekranın ardından kapandığında, mevcut ve hedef ağırlığı `showWeightPaywall` fonksiyonuna geçirin; bu fonksiyon [grafikle birlikte paywall flow'unu açar](#6-send-the-current-and-goal-weight-from-your-shared-code).
+
+Tek bir observer her iki flow'un olaylarını alır. Onboarding flow'unu göstermeden önce `AdaptyUI.setFlowsEventsObserver` ile kaydedin. Kaydettiğiniz observer bir öncekinin yerini alır: uygulamanız zaten bir observer kaydediyorsa, `WeightFlowsObserver` kodunu mevcut observer'a ekleyin. `showWeightPaywall` fonksiyonu [6. adımdan](#6-send-the-current-and-goal-weight-from-your-shared-code) gelir.
+
+```kotlin showLineNumbers title="commonMain"
+
+class WeightFlowsObserver : AdaptyUIFlowsEventsObserver {
+    private val enteredWeights = mutableMapOf<String, String>()
+    private var reachedLastScreen = false
+
+    override fun flowViewDidReceiveAnalyticEvent(
+        view: AdaptyUIFlowView,
+        name: String,
+        paramsJsonString: String,
+    ) {
+        val params = Json.parseToJsonElement(paramsJsonString).jsonObject
+        if (name == "flow_screen_showed" && params["is_last_screen"]?.jsonPrimitive?.booleanOrNull == true) {
+            reachedLastScreen = true
+            return
+        }
+        if (name != "flow_user_input") return
+        val elementId = params["element_id"]?.jsonPrimitive?.contentOrNull ?: return
+        val value = params["value"]?.jsonPrimitive?.contentOrNull ?: return
+        enteredWeights[elementId] = value
+    }
+
+    override fun flowViewDidDisappear(view: AdaptyUIFlowView) {
+        // This observer receives events from both flows. Reset the entered
+        // current and goal weight whenever a flow disappears, so that the paywall doesn't open
+        // again when the user closes it.
+        val weights = enteredWeights.toMap()
+        val finished = reachedLastScreen
+        enteredWeights.clear()
+        reachedLastScreen = false
+
+        // number inputs send their values as strings
+        val currentWeight = weights["weight"]?.toDoubleOrNull()
+        val goalWeight = weights["goal_weight"]?.toDoubleOrNull()
+        if (!finished || currentWeight == null || goalWeight == null) return
+
+        showWeightPaywall(currentWeight, goalWeight) // defined in step 6
+    }
+}
+
+// call at app launch, before you present the onboarding flow
+fun registerWeightFlowsObserver() {
+    AdaptyUI.setFlowsEventsObserver(WeightFlowsObserver())
+}
+```
+
+## 4. Grafik görünümü oluşturun \{#create-the-chart-view\}
+
+Bir kilo planı modeli ve grafikli bir görünüm oluşturun. Planda mevcut kilodan hedef kiloya kadar haftalık birer giriş bulunur. Kullanıcı grafik üzerinde sürüklediğinde, görünüm dokunulan noktadaki haftayı işaretler ve o haftaya ait tahmini kiloyu gösterir:
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+```swift showLineNumbers title="Swift"
+
+struct WeightPlan {
+    let entries: [WeightEntry]
+
+    // One entry per week, from the current weight to the goal weight
+    init(currentWeight: Double, goalWeight: Double) {
+        let weeklyChange = 0.5 // kg per week
+        let startDate = Date.now
+        let weeks = Int((abs(goalWeight - currentWeight) / weeklyChange).rounded(.up))
+        let step = goalWeight < currentWeight ? -weeklyChange : weeklyChange
+        entries = (0...weeks).map { week in
+            WeightEntry(
+                date: startDate.addingTimeInterval(Double(week) * 7 * 24 * 60 * 60),
+                kilograms: week == weeks ? goalWeight : currentWeight + step * Double(week)
+            )
+        }
+    }
+}
+
+struct WeightEntry: Identifiable {
+    let date: Date
+    let kilograms: Double
+    var id: Date { date }
+}
+
+@available(iOS 16.0, *) // Swift Charts needs iOS 16
+struct WeightGoalChart: View {
+    let entries: [WeightEntry]
+    @State private var selectedDate: Date?
+
+    // The entry closest to the date that the user drags to
+    private var selectedEntry: WeightEntry? {
+        guard let selectedDate else { return nil }
+        return entries.min {
+            abs($0.date.timeIntervalSince(selectedDate)) < abs($1.date.timeIntervalSince(selectedDate))
+        }
+    }
+
+    var body: some View {
+        if #available(iOS 17.0, *) {
+            chart.chartXSelection(value: $selectedDate)
+        } else {
+            chart // iOS 16: no drag selection
+        }
+    }
+
+    private var chart: some View {
+        Chart {
+            ForEach(entries) { entry in
+                LineMark(
+                    x: .value("Date", entry.date),
+                    y: .value("Weight", entry.kilograms)
+                )
+            }
+            if let selectedEntry {
+                RuleMark(x: .value("Date", selectedEntry.date))
+                    .foregroundStyle(.gray.opacity(0.3))
+                PointMark(
+                    x: .value("Date", selectedEntry.date),
+                    y: .value("Weight", selectedEntry.kilograms)
+                )
+                .annotation(position: .top) {
+                    Text("\(selectedEntry.kilograms, specifier: "%.1f") kg")
+                        .font(.caption.bold())
+                }
+            }
+        }
+        .chartYScale(domain: .automatic(includesZero: false))
+    }
+}
+```
+
+Grafikte sürükleme özelliği iOS 17 veya sonrasını gerektirir. iOS 16'da kullanıcılar çizgiyi görebilir, ancak üzerinde sürükleyemez.
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+```kotlin showLineNumbers title="Kotlin"
+
+class WeightPlan(currentWeight: Double, goalWeight: Double) {
+    // one entry per week, from the current weight to the goal weight
+    val entries: List<WeightEntry> = run {
+        val weeklyChange = 0.5 // kg per week
+        val start = System.currentTimeMillis()
+        val weekMillis = 7L * 24 * 60 * 60 * 1000
+        val weeks = ceil(abs(goalWeight - currentWeight) / weeklyChange).toInt()
+        val step = if (goalWeight < currentWeight) -weeklyChange else weeklyChange
+        (0..weeks).map { week ->
+            val kilograms = if (week == weeks) goalWeight else currentWeight + step * week
+            WeightEntry(Date(start + week * weekMillis), kilograms)
+        }
+    }
+}
+
+data class WeightEntry(val date: Date, val kilograms: Double)
+
+@Composable
+fun WeightGoalChart(entries: List<WeightEntry>) {
+    // the week under the finger, or null when the user isn't dragging
+    var selectedIndex by remember { mutableStateOf<Int?>(null) }
+    val textMeasurer = rememberTextMeasurer()
+    val dateFormat = remember { DateFormat.getDateInstance(DateFormat.MEDIUM) }
+    val color = Color(0xFFAF52DE)
+    val textStyle = TextStyle(color = Color.Gray, fontSize = 12.sp)
+    val minKg = entries.minOf { it.kilograms }
+    val kgRange = (entries.maxOf { it.kilograms } - minKg).coerceAtLeast(1.0)
+
+    Canvas(
+        Modifier
+            .fillMaxSize()
+            .pointerInput(entries) {
+                // horizontal drags select a week; vertical drags scroll the screen
+                detectHorizontalDragGestures(
+                    onDragEnd = { selectedIndex = null },
+                    onDragCancel = { selectedIndex = null },
+                ) { change, _ ->
+                    val index = (change.position.x / size.width * entries.lastIndex).roundToInt()
+                    selectedIndex = index.coerceIn(0, entries.lastIndex)
+                }
+            }
+    ) {
+        val startDate = textMeasurer.measure(dateFormat.format(entries.first().date), textStyle)
+        val endDate = textMeasurer.measure(dateFormat.format(entries.last().date), textStyle)
+        val dateY = size.height - startDate.size.height
+        val top = 24.dp.toPx() // room for the projected weight above the line
+        val bottom = dateY - 8.dp.toPx()
+        fun pointOf(index: Int) = Offset(
+            x = size.width * index / entries.lastIndex.coerceAtLeast(1),
+            y = bottom - ((entries[index].kilograms - minKg) / kgRange * (bottom - top)).toFloat(),
+        )
+
+        // the line from the current weight to the goal weight
+        for (index in 1..entries.lastIndex) {
+            drawLine(color, pointOf(index - 1), pointOf(index), strokeWidth = 2.dp.toPx())
+        }
+        // the dates of the first and the last week
+        drawText(startDate, topLeft = Offset(0f, dateY))
+        drawText(endDate, topLeft = Offset(size.width - endDate.size.width, dateY))
+
+        // the selected week: a point, and the projected weight above it
+        selectedIndex?.let { index ->
+            val point = pointOf(index)
+            drawCircle(color, radius = 5.dp.toPx(), center = point)
+            val weight = String.format(Locale.getDefault(), "%.1f kg", entries[index].kilograms)
+            val label = textMeasurer.measure(weight, textStyle.copy(color = color))
+            val x = (point.x - label.size.width / 2)
+                .coerceAtMost(size.width - label.size.width)
+                .coerceAtLeast(0f)
+            drawText(label, topLeft = Offset(x, point.y - label.size.height - 8.dp.toPx()))
+        }
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+<CustomElementChartWeeklyChange />
+
+## 5. Grafiği özel öğeyle eşleştirin \{#match-the-chart-to-the-custom-element\}
+
+[Uygulama genelindeki resolver'ınıza](kmp-flow-custom-elements#pass-the-resolver-to-the-sdk) bir `WeightPlanStore` özelliği ekleyin. Ardından `line_chart` Türü ve `weight_goal` ID'si için grafik görünümünü döndürün. Vurgulanan satırlar neyin ekleneceğini veya değiştirileceğini göstermektedir. Uygulamanızda henüz uygulama genelinde bir [resolver](kmp-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) yoksa kodun tamamını kopyalayın:
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+```swift showLineNumbers title="Swift" {4-8,11,19-23}
+
+// the weight plan that your shared code sends before the paywall flow opens
+@MainActor
+final class WeightPlanStore {
+    var plan: WeightPlan?
+}
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    let weightPlanStore: WeightPlanStore
+
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        switch type {
+        case "line_chart" where id == "weight_goal":
+            guard #available(iOS 16.0, *), let plan = weightPlanStore.plan else {
+                return nil // no weight plan: show the fallback
+            }
+            return AnyView(WeightGoalChart(entries: plan.entries))
+        // the other cases of your resolver
+        default:
+            return nil
+        }
+    }
+}
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+```kotlin showLineNumbers title="Kotlin" {4-7,10,15-22}
+
+// the weight plan that your shared code sends before the paywall flow opens
+class WeightPlanStore {
+    var plan: WeightPlan? = null
+}
+
+class CustomElementsResolver(
+    private val weightPlanStore: WeightPlanStore,
+) : AdaptyCustomElementsResolver {
+
+    override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
+        when (type) {
+            "line_chart" -> {
+                val plan = weightPlanStore.plan
+                if (id == "weight_goal" && plan != null) {
+                    AdaptyCustomElementContent.compose { WeightGoalChart(plan.entries) }
+                } else {
+                    null // no weight plan: show the fallback
+                }
+            }
+            // the other Types of your resolver
+            else -> null
+        }
+}
+```
+
+</TabItem>
+</Tabs>
+
+Paylaşılan kodunuz mevcut ve hedef ağırlığı native kodunuza gönderene kadar, resolver hiçbir görünüm döndürmez ve kullanıcılar yedek paywall'u görür.
+
+## 6. Ortak kodunuzdan mevcut ve hedef ağırlığı gönderin \{#send-the-current-and-goal-weight-from-your-shared-code\}
+
+Resolver'ı uygulama başlangıcında ayarlayın ve store'u ortak kodunuzdan doldurun. Ortak kodunuz Swift kodunuzu veya `MainApplication` sınıfını çağıramaz. Store'u doldurmak için ortak kodunuzda bir arayüz tanımlayın ve her platformun `WeightPlanStore` sınıfında bunu uygulayın.
+
+`commonMain` içinde arayüzü ve mevcut platformun store'unu tutan bir nesneyi tanımlayın:
+
+```kotlin showLineNumbers title="commonMain"
+// the weight plan store of each platform implements this interface
+interface WeightPlanReceiver {
+    fun setWeights(currentWeight: Double, goalWeight: Double)
+}
+
+object WeightPlanBridge {
+    // the platform code sets the receiver at app launch
+    var receiver: WeightPlanReceiver? = null
+}
+```
+
+Her platform için arayüzü uygulayın:
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+Make `WeightPlanStore` conform to the `WeightPlanReceiver` protocol from your shared framework, such as `ComposeApp`. The highlighted lines show what to add:
+
+```swift showLineNumbers title="Swift" {1,5,8-14}
+
+// the weight plan that your shared code sends before the paywall flow opens
+@MainActor
+final class WeightPlanStore: WeightPlanReceiver {
+    var plan: WeightPlan?
+
+    // your shared code can call this method on any thread
+    nonisolated func setWeights(currentWeight: Double, goalWeight: Double) {
+        // the resolver reads the weight plan on the main thread
+        Task { @MainActor in
+            self.plan = WeightPlan(currentWeight: currentWeight, goalWeight: goalWeight)
+        }
+    }
+}
+```
+
+In `iOSApp.swift`, add a property for the weight plan to your `AppDelegate` class. Set the resolver and the receiver in the `application(_:didFinishLaunchingWithOptions:)` method. The highlighted lines show what to add. Keep the rest of the `AppDelegate` class as it is:
+
+```swift showLineNumbers title="iosApp/iosApp/iOSApp.swift" {1-2,6-7,13-14}
+
+class AppDelegate: UIResponder, UIApplicationDelegate {
+    // the weight plan that your shared code sends
+    let weightPlanStore = WeightPlanStore()
+
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+    ) -> Bool {
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver(weightPlanStore: weightPlanStore))
+        WeightPlanBridge.shared.receiver = weightPlanStore
+        // the rest of your launch code
+        return true
+    }
+}
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+`WeightPlanStore`'ı `WeightPlanReceiver` arayüzünü implement edecek şekilde güncelleyin. Vurgulanan satırlar eklenecek kısımları göstermektedir:
+
+```kotlin showLineNumbers title="Kotlin" {2,5-9}
+// the weight plan that your shared code sends before the paywall flow opens
+class WeightPlanStore : WeightPlanReceiver {
+    var plan: WeightPlan? = null
+
+    // showWeightPaywall calls this method on the main thread,
+    // where the resolver reads the weight plan
+    override fun setWeights(currentWeight: Double, goalWeight: Double) {
+        plan = WeightPlan(currentWeight, goalWeight)
+    }
+}
+```
+
+In `MainApplication.kt`, add a property for the weight plan. Set the resolver and the receiver in the `onCreate` method. The highlighted lines show what to add. Keep the rest of the `MainApplication` class as it is:
+
+```kotlin showLineNumbers title="MainApplication.kt" {7-8,12-13}
+package com.example.app
+
+
+class MainApplication : Application() {
+    // the weight plan that your shared code sends
+    val weightPlanStore = WeightPlanStore()
+
+    override fun onCreate() {
+        super.onCreate()
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver(weightPlanStore))
+        WeightPlanBridge.receiver = weightPlanStore
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+In your shared code, send the current and goal weight to the store before the paywall flow opens:
+
+```kotlin showLineNumbers title="commonMain"
+
+private val mainUiScope = MainScope()
+
+fun showWeightPaywall(currentWeight: Double, goalWeight: Double) {
+    mainUiScope.launch {
+        // the native resolver builds the chart from the current and goal weight
+        WeightPlanBridge.receiver?.setWeights(currentWeight, goalWeight)
+        Adapty.getFlow("weight_paywall")
+            .onSuccess { flow ->
+                AdaptyUI.createFlowView(flow)
+                    .onSuccess { view -> view.present() }
+                    .onError { error ->
+                        // handle the error
+                    }
+            }
+            .onError { error ->
+                // handle the error
+            }
+    }
+}
+```
+
+## 7. Cihazda Test Edin \{#7-test-on-a-device\}
+
+Flow & Paywall Builder, uygulama kodunuzu çalıştıramaz; bu nedenle tuval yalnızca yedek içeriği gösterir. Grafiği önizlemek için:
+
+1. [Her iki flow'u da yayınlayın](builder-save-publish). Önbelleğe alınmış sürümler yerine en son yayınlanmış sürümleri görmek için cihazınızı [test cihazı](test-devices) olarak kaydedin.
+2. Resolver'ı içeren bir uygulama derlemesi çalıştırın. iOS'ta iOS 17 veya sonraki bir sürüme sahip bir cihaz kullanın. Mevcut ve hedef ağırlıkla onboarding flow'unu tamamlayın. Grafiğin çizgisinin mevcut ağırlıktan başlayıp hedef ağırlıkta bittiğini doğrulayın.
+3. Grafiği boyunca sürükleyin ve parmağınızın altındaki haftaya ait tahmini ağırlığın çizginin üzerinde göründüğünü doğrulayın.
+
+Yedek görünümü test etmek için `line_chart` Türü'ne hiçbir görünüm döndürmeyin ve paywall flow'unu yeniden açın.
+
+Grafiğin yerine neden yedeğin göründüğünü öğrenmek için Kotlin Multiplatform kılavuzundaki [Cihazda test etme](kmp-flow-custom-elements#test-on-a-device) bölümündeki talimatları izleyin.

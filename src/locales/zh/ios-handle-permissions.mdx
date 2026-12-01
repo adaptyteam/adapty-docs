@@ -1,82 +1,327 @@
 ---
-title: "在 iOS 流程中处理权限请求"
-description: "使用 AdaptySystemRequestsHandler 在 iOS 应用的流程中向用户请求推送通知权限，并将用户的回答返回给流程。"
+title: "在流程中处理权限请求 - iOS"
+description: "通过 AdaptySystemRequestsHandler 协议，在 iOS 应用的流程中向用户请求系统权限（如推送通知或摄像头访问权限），并将结果传递给流程。"
 metadataTitle: "处理流程权限 - iOS | Adapty 文档"
 ---
 
-[流程](adapty-flow-builder)可以通过 **Request permission** 操作请求用户授权发送推送通知，例如在用户引导页面上解释通知用途。Adapty SDK 本身不会显示系统权限弹窗，而是将请求传递给应用中的 `AdaptySystemRequestsHandler`。由你的应用弹出权限对话框并返回用户的选择，流程随后继续执行。
+[流程](adapty-flow-builder)可以通过 **Request permission** 动作向用户请求系统权限。在应用使用通知、摄像头、位置或其他受保护功能之前，操作系统会向用户请求相应的系统权限。例如，用户引导页面可以说明推送通知的用途并随后发起请求，或者流程可以在扫描文档功能前请求摄像头权限。Adapty SDK 会将权限请求发送给应用中的处理器——一个遵循 `AdaptySystemRequestsHandler` 协议的类。应用本身负责展示系统权限弹窗，并将结果回传给流程，流程随后继续执行。
 
 ## 开始之前 \{#before-you-start\}
 
 你需要准备：
 
-- **Adapty iOS SDK 4.0.0 或更高版本**：早期版本不包含 `AdaptySystemRequestsHandler`。
-- **包含 Request permission 操作的流程**：在 Flow & Paywall Builder 中，将 **Request permission** 操作添加到某个元素的 **On Tap** 或 **On Screen Appear** 触发器。在其 **After response** 部分，添加用户响应后需要执行的操作，例如 **Navigate Next**。有关操作设置，请参阅 [Request permission](onboarding-actions#request-permission)。
+- **Adapty iOS SDK 4.0.0 或更高版本**：早期版本不包含 `AdaptySystemRequestsHandler` 协议。
+- **为每个权限声明用途字符串**：即在 `Info.plist` 中告知用户你的应用为何需要该权限的文本。请参阅[声明权限](#declare-the-permissions)。
+
+:::note
+**如果您的应用已有推送通知处理器**：该处理器无需为推送通知请求更改任何代码。对于未授予的结果，流程将执行 **After response** 操作。若要让流程执行 **When denied** 操作，请将参数 `"denied"`、`"restricted"` 或 `"permanently_denied"` 传递给 `.denied`。例如，`.denied("denied")`。如需请求其他权限，请将相应的 case 添加到处理器中。
+:::
+
+## 在流程中添加请求 \{#add-the-request-to-a-flow\}
+
+:::link
+主要文章：[在流程中请求权限](flow-permissions)
+:::
+
+在流程与付费墙编辑工具中，将 **Request permission** 动作添加到某个元素的 **On Tap** 或 **On Screen Appear** 触发器中。在该动作中，从 **Permission** 下拉菜单中选择所需权限，并为每种结果添加相应的动作。
 
 ## 流程如何请求权限 \{#how-the-flow-requests-a-permission\}
 
-1. 流程触发 **Request permission** 动作：用户点击该元素，或屏幕出现时。
-2. Adapty SDK 以 `.push` 为参数，调用处理器上的 `handlePermission(_:withCustomArgs:)`。
-3. 你的应用向 iOS 请求权限，并返回 `.granted` 或 `.denied`。
-4. 流程执行 **After response** 动作。两种返回结果对应的动作相同。
+1. 流程触发 **Request permission** 操作：用户点击相关元素，或屏幕出现时自动触发。
+2. Adapty SDK 会调用处理器的 `handlePermission(_:withCustomArgs:)` 方法，并传入该操作中选定的权限：即 [`AdaptyPermission`](#declare-the-permissions) 枚举值，例如 `.push` 或 `.camera`。
+3. 您的应用向 iOS 请求该权限，并返回 `.granted` 或 `.denied`。
 
-流程会在该屏幕上等待，直到您的应用返回结果。如果您的应用始终未返回结果，流程将一直停留在该屏幕上。如果 iOS 未显示该对话框（例如用户已经回答过），您的应用会立即获得结果，流程也会立即执行**After response**操作。如果这些操作导致屏幕跳转，用户只会短暂看到请求权限的屏幕。
+<FlowPermissionAnswers />
 
-使用 **On Screen Appear** 时，当用户通过 **Navigate back** 操作返回该页面，流程不会重新发送请求。使用 **On Tap** 时，每次点击都会发送新请求，但在等待回答期间的点击除外。
+流程会在该屏幕上等待，直到您的应用传回结果。如果您的应用始终未传回结果，流程将停留在该屏幕上。如果 iOS 未显示任何对话框（例如用户在此次请求之前已授予或拒绝了权限），您的应用会直接将结果传给流程，无需等待用户操作。流程随即立刻执行该结果对应的动作。如果这些动作导致屏幕跳转，用户只会短暂看到请求权限的屏幕。
+
+流程每次只向您的应用发送一个权限请求。[动作触发器](onboarding-actions#request-permission)决定流程发送请求的频率。您的处理程序可能会多次收到相同的权限请求，例如每次点击时都会触发。每次都请返回与当前授权状态相匹配的结果。
 
 ## 实现处理器 \{#implement-the-handler\}
 
-要响应权限请求，需创建一个符合 `AdaptySystemRequestsHandler` 协议的类，并实现 `handlePermission(_:withCustomArgs:)` 方法。对于应用不需要请求的权限，返回 `.denied`。
+:::warning
+**只请求你的应用已声明的权限。对于其他所有权限，在处理器中用一个 `default` 分支返回 `.denied("unsupported")`。** 对于大多数权限，当应用请求一个在 `Info.plist` 中缺少用途字符串的权限时，iOS 会直接终止应用。流程作者可以随时添加任何权限请求，而且该流程也会运行在请求添加之前已发布的旧版本应用上。
+:::
+
+要处理权限请求，请创建一个遵循 `AdaptySystemRequestsHandler` 协议的类，并实现其 `handlePermission(_:withCustomArgs:)` 方法。此处理程序会请求推送通知和相机访问权限。对于其他所有权限，它将直接返回 `.denied("unsupported")`，不弹出任何对话框：
 
 ```swift showLineNumbers title="Swift"
 
 @MainActor
-final class PushPermissionHandler: AdaptySystemRequestsHandler {
+final class FlowPermissionHandler: AdaptySystemRequestsHandler {
     func handlePermission(
         _ permission: AdaptyPermission,
         withCustomArgs customArgs: [String: String]?
     ) async -> AdaptyPermissionResult {
-        guard permission == .push else { return .denied(nil) }
-
-        do {
-            let granted = try await UNUserNotificationCenter.current()
-                .requestAuthorization(options: [.alert, .badge, .sound])
-            return granted ? .granted(nil) : .denied(nil)
-        } catch {
-            return .denied(error.localizedDescription)
+        switch permission {
+        case .push: return await requestPush()
+        case .camera: return await requestCamera()
+        // Add a case for each permission that your app requests.
+        default:
+            // A permission this app version doesn't request, or a value
+            // the Adapty SDK doesn't know (.custom): pass the result without a dialog.
+            return .denied("unsupported")
         }
     }
 }
 ```
 
-`handlePermission(_:withCustomArgs:)` 接收以下参数：
+该处理程序会调用 `requestPush()` 和 `requestCamera()` 函数：请从[每个权限的代码](#code-for-each-permission)部分复制这两个函数。如需请求其他权限，在 `switch` 语句中添加对应的 case，并编写该 case 所调用的函数。
 
-- **`permission`**：流程请求的权限类型。**Request permission** 操作会发送 `.push`。
+### 读取请求 \{#read-the-request\}
+
+`handlePermission(_:withCustomArgs:)` 方法接收以下参数：
+
+- **`permission`**：操作中选定的权限。`AdaptyPermission` 枚举为[声明权限](#declare-the-permissions)中的每个权限提供了对应的枚举值。Adapty SDK 未知的值将以 `.custom(String)` 枚举值的形式传入。
 - **`customArgs`**：请求的自定义参数。**Request permission** 操作不发送任何参数，因此该值为 `nil`。
 
-`.granted` 和 `.denied` 接受一个可选字符串用于传递详细信息，可以传 `nil`。
+### 将结果传递给流程
 
-权限授予后，你的应用即可显示通知。若要接收推送通知，需向 APNs 注册设备并将设备 token 发送给推送服务提供商，操作方式与应用在流程之外的处理方式相同。
+要将结果传递给流程：
 
-`AdaptySystemRequestsHandler` 还声明了 `handleAppReviewRequest()`。该方法的默认实现会显示 App Store 评价提示，因此你无需自行实现它。
+1. 在 `handlePermission(_:withCustomArgs:)` 方法中，显示系统对话框。
+2. 如果用户已授予权限，返回 `.granted`；否则返回 `.denied`。
+3. 要让流程执行 **When denied** 操作，请将参数 `"denied"`、`"restricted"` 或 `"permanently_denied"` 传递给 `.denied`。例如：`.denied("permanently_denied")`。若不传递此参数，流程将执行 **After response** 操作。
+
+<FlowPermissionStrings />
+
+`.granted` 和 `.denied` 枚举用例接受一个可选的 `String` 参数。例如，`.granted("limited")`。若要传递未授权的结果且不带参数，请返回 `.denied(nil)`。之后，流程会执行 **After response** 操作。
+
+### 应用评价请求 \{#app-review-requests\}
+
+`AdaptySystemRequestsHandler` 协议还声明了 `handleAppReviewRequest()` 方法。该方法已有默认实现，会直接弹出 App Store 评价弹窗，无需你自行实现。
 
 ## 将处理器传入流程配置 \{#pass-the-handler-to-the-flow-configuration\}
 
 :::warning
-**如果不传入处理器，流程将在权限请求处停止。** 若未传入 `systemRequestsHandler`，iOS 不会显示任何弹窗。流程会停留在发出请求的页面，且不会执行**响应后**的操作。
+**如果不传入处理器，流程会停在权限请求处。** 如果你没有在 `systemRequestsHandler` 参数中传入处理器，应用将不显示任何对话框。流程会停留在发出请求的页面，不会执行 **When allowed**、**When denied** 或 **After response** 操作。
 :::
 
-要将流程的权限请求发送至您的处理器，请在 `AdaptyUI.getFlowConfiguration` 的 `systemRequestsHandler` 参数中传入该处理器：
+要将流程的权限请求发送到您的处理程序，请在 `AdaptyUI.getFlowConfiguration` 方法的 `systemRequestsHandler` 参数中传入处理程序。在 SDK 4.5 及更高版本中，此方法需要 `preferredLocales` 参数：在此处[传入用户的语言](localizations-and-locale-codes#pass-the-users-languages-to-the-sdk)：
+
+<Tabs groupId="ios-sdk-version" queryString>
+<TabItem value="4.5" label="SDK 4.5 or later" default>
 
 ```swift showLineNumbers title="Swift"
-let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
-    forFlow: flow,
-    systemRequestsHandler: PushPermissionHandler()
-)
+do {
+    let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
+        forFlow: flow,
+        preferredLocales: Locale.preferredLanguages,
+        systemRequestsHandler: FlowPermissionHandler()
+    )
+    // present the flow with flowConfiguration
+} catch {
+    // handle the error
+}
 ```
 
-流程配置会对处理程序保持强引用，因此你无需自行存储。SwiftUI 和 UIKit 都通过此配置来呈现流程，因此该处理程序适用于两者。详情请参阅[展示流程与付费墙](ios-present-paywalls)。
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
+
+```swift showLineNumbers title="Swift"
+do {
+    let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
+        forFlow: flow,
+        systemRequestsHandler: FlowPermissionHandler()
+    )
+    // present the flow with flowConfiguration
+} catch {
+    // handle the error
+}
+```
+
+</TabItem>
+</Tabs>
+
+流程配置会强持有该 handler，因此你无需自行存储它。SwiftUI 和 UIKit 均可通过此配置来展示流程，handler 对两者都适用。详情请参见[展示流程与付费墙](ios-present-paywalls)。
+
+## 声明权限 \{#declare-the-permissions\}
+
+对于处理程序请求的每个权限，请在 `Info.plist` 中添加对应的用途说明字符串。iOS 会在权限请求弹窗中显示该文本。下表列出了每个权限对应的键名和功能说明：
+
+| 编辑工具中的权限 | `AdaptyPermission` | `Info.plist` 键与功能 |
+|:--------------------------|:-------------------|:-----------------------------------|
+| [推送通知](ios-system-permissions#push) | `.push` | 无。应用只需开启推送通知功能即可接收推送通知 |
+| [应用追踪（ATT）](ios-system-permissions#tracking) | `.tracking` | `NSUserTrackingUsageDescription` |
+| [使用应用期间的位置](ios-system-permissions#location_when_use) | `.locationWhenInUse` | `NSLocationWhenInUseUsageDescription` |
+| [始终获取位置](ios-system-permissions#location_always) | `.locationAlways` | `NSLocationWhenInUseUsageDescription` 和 `NSLocationAlwaysAndWhenInUseUsageDescription` |
+| [精确位置](ios-system-permissions#location_full_accuracy) | `.locationFullAccuracy` | `NSLocationWhenInUseUsageDescription` 和 `NSLocationTemporaryUsageDescriptionDictionary` |
+| [相机](ios-system-permissions#camera) | `.camera` | `NSCameraUsageDescription` |
+| [麦克风](ios-system-permissions#microphone) | `.microphone` | `NSMicrophoneUsageDescription` |
+| [照片](ios-system-permissions#photos) | `.photos` | `NSPhotoLibraryUsageDescription`，若应用仅添加照片则使用 `NSPhotoLibraryAddUsageDescription` |
+| [媒体库](ios-system-permissions#media_library) | `.mediaLibrary` | `NSAppleMusicUsageDescription` |
+| [Apple Music](ios-system-permissions#music) | `.music` | `NSAppleMusicUsageDescription` |
+| [语音识别](ios-system-permissions#speech) | `.speech` | `NSSpeechRecognitionUsageDescription`，实时音频还需 `NSMicrophoneUsageDescription` |
+| [通讯录](ios-system-permissions#contacts) | `.contacts` | `NSContactsUsageDescription` |
+| [日历](ios-system-permissions#calendar) | `.calendar` | `NSCalendarsFullAccessUsageDescription` 或 `NSCalendarsWriteOnlyAccessUsageDescription`，iOS 17 之前还需 `NSCalendarsUsageDescription` |
+| [提醒事项](ios-system-permissions#reminders) | `.reminders` | `NSRemindersFullAccessUsageDescription`，iOS 17 之前还需 `NSRemindersUsageDescription` |
+| [健康数据](ios-system-permissions#health) | `.health` | 读取需 `NSHealthShareUsageDescription`，写入需 `NSHealthUpdateUsageDescription`，以及 HealthKit 功能 |
+| [运动与健身](ios-system-permissions#motion) | `.motion` | `NSMotionUsageDescription` |
+| [蓝牙](ios-system-permissions#bluetooth) | `.bluetooth` | `NSBluetoothAlwaysUsageDescription` |
+| [局域网](ios-system-permissions#local_network) | `.localNetwork` | `NSLocalNetworkUsageDescription`，Bonjour 服务还需 `NSBonjourServices` |
+| [HomeKit](ios-system-permissions#homekit) | `.homekit` | `NSHomeKitUsageDescription`，以及 HomeKit 功能 |
+| [专注状态](ios-system-permissions#focus_status) | `.focusStatus` | `NSFocusStatusUsageDescription`，读取状态还需通讯通知功能 |
+| [Siri](ios-system-permissions#siri) | `.siri` | `NSSiriUsageDescription`，以及 Siri 功能 |
+
+例如，使用[相机](#camera)中代码请求相机权限的应用需要声明以下键：
+
+```xml title="Info.plist"
+<key>NSCameraUsageDescription</key>
+<string>Scan documents with the camera.</string>
+```
+
+[系统权限](ios-system-permissions)介绍了每种权限向用户展示的内容，以及该权限所需的 iOS 版本和功能。对于每种授权状态，文章中列出了需要传入的结果。
 
 ## 测试权限请求 \{#test-the-permission-request\}
 
-iOS 每次应用安装只会弹出一次通知权限对话框。若要在测试流程时再次查看该对话框，请从设备上删除应用并重新安装，然后打开流程并触发 **Request permission** 操作。如果页面停留不动且没有弹出对话框，说明流程未收到任何响应——请确认已将 `systemRequestsHandler` 传入 `AdaptyUI.getFlowConfiguration`。
+iOS 每次安装应用只会显示一次权限请求弹窗，因为 iOS 会记住用户的选择。以下权限是例外情况：
+
+- **位置**：**Allow Once** 权限过期后，位置授权弹窗会再次出现。在第二次弹窗中，用户可以将权限升级为"始终允许"或精确位置。请求精确位置的弹窗可能在后续会话中再次出现。
+- **健康数据**：每当应用首次请求某种数据类型时，健康数据访问页面都会再次出现。
+- **应用跟踪 (ATT)**：在欧盟地区，用户在弹窗中同意或拒绝跟踪后一年，应用可以再次发起请求。
+- **日历**：在 iOS 17 及更高版本中，用户授予仅写入权限后，首次请求完整访问权限时会出现第二个弹窗。
+
+要在测试流程时再次看到权限弹窗，请删除应用后重新安装，或者打开 **Settings > General > Transfer or Reset iPhone > Reset > Reset Location & Privacy**（此操作会重置所有应用的权限）。删除应用并不会重置所有权限：例如，iOS 在重新安装后仍可能保留蓝牙访问权限。如需查看每个权限的首次弹窗，请使用新的 Bundle ID 安装一个构建版本，然后打开流程并触发 **Request permission** 操作。
+
+如果没有弹出任何对话框且屏幕保持不变，说明你的应用未向流程传递任何结果。调用 `AdaptyUI.getFlowConfiguration` 方法时，请在 `systemRequestsHandler` 参数中传入你的处理程序。
+
+## 在分析中追踪权限请求 \{#track-permission-requests-in-analytics\}
+
+要查看有多少用户授予或拒绝了流程请求的每项权限，请在 `didReceiveAnalyticEvent` 回调中读取权限事件。关于在何处实现，请参阅[处理流程与付费墙事件](ios-handling-events)。
+
+<FlowPermissionEvents />
+
+## 每种权限的代码 \{#code-for-each-permission\}
+
+本节中的每个函数负责请求一种权限，并将结果返回给流程。这三个函数与[实现处理器](#implement-the-handler)中的处理器共同编译使用。处理器只会调用其 `switch` 语句中存在对应 `case` 的函数：对于位置函数，请添加 `case .locationWhenInUse: return await requestLocationWhenInUse()`。由于 iOS 可能不会回调某些请求，函数最多等待 50 秒：若 60 秒内仍无结果，流程将上报 `flow_permission_unanswered` 事件。
+
+本节包含推送通知、相机访问以及使用应用期间位置权限的相关函数。如需申请其他权限，请参照适合其 iOS API 的函数模式编写。若为直接请求，请参考[相机函数](#camera)；若为带委托回调的请求，请参考[位置函数](#location_when_use)。关于每种授权状态应请求的内容及应传入的结果，请参阅[系统权限](ios-system-permissions)。
+
+### 推送通知 \{#push\}
+
+推送通知不需要在 `Info.plist` 中添加任何键。请参阅[系统权限](ios-system-permissions#push)。
+
+```swift showLineNumbers title="Swift"
+
+extension FlowPermissionHandler {
+    func requestPush() async -> AdaptyPermissionResult {
+        let center = UNUserNotificationCenter.current()
+        switch await center.notificationSettings().authorizationStatus {
+        case .authorized, .ephemeral:
+            return .granted("granted")
+        case .provisional:
+            return .granted("provisional")
+        case .denied:
+            // The user declined earlier: iOS shows no alert.
+            return .denied("permanently_denied")
+        case .notDetermined:
+            break
+        @unknown default:
+            return .denied(nil)
+        }
+        do {
+            let granted = try await center.requestAuthorization(options: [.alert, .badge, .sound])
+            return granted ? .granted("granted") : .denied("denied")
+        } catch {
+            // Not a choice of the user: the flow runs After response.
+            return .denied(nil)
+        }
+    }
+}
+```
+
+- 用户授予通知权限后，你的应用即可发送通知。要接收推送通知，需向 APNs 注册设备并将设备令牌发送给推送服务提供方，操作方式与流程之外的常规处理相同。
+
+### 摄像头 \{#camera\}
+
+在 `Info.plist` 中添加 `NSCameraUsageDescription` 键。详见[系统权限](ios-system-permissions#camera)。
+
+```swift showLineNumbers title="Swift"
+
+extension FlowPermissionHandler {
+    func requestCamera() async -> AdaptyPermissionResult {
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            return .granted("granted")
+        case .denied:
+            // The user declined earlier: iOS shows no alert.
+            return .denied("permanently_denied")
+        case .restricted:
+            return .denied("restricted")
+        case .notDetermined:
+            let granted = await AVCaptureDevice.requestAccess(for: .video)
+            return granted ? .granted("granted") : .denied("denied")
+        @unknown default:
+            return .denied(nil)
+        }
+    }
+}
+```
+
+### 使用应用期间的位置权限 \{#location_when_use\}
+
+将 `NSLocationWhenInUseUsageDescription` 键添加到 `Info.plist`。请参阅[系统权限](ios-system-permissions#location_when_use)。
+
+```swift showLineNumbers title="Swift"
+
+extension FlowPermissionHandler {
+    func requestLocationWhenInUse() async -> AdaptyPermissionResult {
+        let request = LocationWhenInUseRequest()
+        switch request.manager.authorizationStatus {
+        case .authorizedWhenInUse, .authorizedAlways:
+            return .granted("granted")
+        case .denied:
+            // The user declined earlier, or Location Services are off: iOS shows no alert.
+            return .denied("permanently_denied")
+        case .restricted:
+            return .denied("restricted")
+        case .notDetermined:
+            break
+        @unknown default:
+            return .denied(nil)
+        }
+        switch await request.run() {
+        case .authorizedWhenInUse, .authorizedAlways:
+            // Also after Allow Once. To report approximate location, pass "limited"
+            // when request.manager.accuracyAuthorization is .reducedAccuracy.
+            return .granted("granted")
+        case .denied:
+            return .denied("denied")
+        case .restricted:
+            return .denied("restricted")
+        default:
+            // No decision before the timeout, for example without the purpose string.
+            return .denied(nil)
+        }
+    }
+}
+
+@MainActor
+private final class LocationWhenInUseRequest: NSObject, @preconcurrency CLLocationManagerDelegate {
+    let manager = CLLocationManager()
+    private var continuation: CheckedContinuation<CLAuthorizationStatus, Never>?
+
+    func run() async -> CLAuthorizationStatus {
+        await withCheckedContinuation { continuation in
+            self.continuation = continuation
+            manager.delegate = self
+            manager.requestWhenInUseAuthorization()
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 50 * NSEC_PER_SEC)
+                self?.finish()
+            }
+        }
+    }
+
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        // iOS also calls this method when it creates the manager, with .notDetermined.
+        guard manager.authorizationStatus != .notDetermined else { return }
+        finish()
+    }
+
+    private func finish() {
+        continuation?.resume(returning: manager.authorizationStatus)
+        continuation = nil
+    }
+}
+```

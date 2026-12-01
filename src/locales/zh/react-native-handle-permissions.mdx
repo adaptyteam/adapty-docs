@@ -1,79 +1,201 @@
 ---
-title: "在流程中处理权限请求 - React Native"
-description: "在 React Native 应用中，通过 onRequestPermission 处理器从流程中请求推送通知权限，并将用户的回答返回给流程。"
-metadataTitle: "处理流程权限 - React Native | Adapty 文档"
+title: "在 flow 中处理权限请求 - React Native"
+description: "通过 onRequestPermission 处理器在 React Native 应用的 flow 中向用户请求系统权限（如推送通知或摄像头访问），并将结果传递给 flow。"
+metadataTitle: "处理 Flow 权限 - React Native | Adapty 文档"
 ---
 
-[流程](adapty-flow-builder)可以通过 **Request permission** 动作请求用户授权发送推送通知，例如在用户引导界面上解释通知的用途。Adapty SDK 本身不会显示系统权限对话框，而是将请求传递给应用中的 `onRequestPermission` 处理器。由应用弹出对话框并返回用户的选择，流程随后继续执行。
+[流程](adapty-flow-builder)可以通过**Request permission**操作向用户请求系统权限。在您的应用使用通知、摄像头、位置或其他受保护功能之前，操作系统会提示用户进行授权。例如，流程可以在用户引导屏幕上请求推送通知权限（并对其进行说明），或者在扫描文档的功能使用前请求摄像头权限。Adapty SDK 本身不会显示系统权限对话框，而是将权限请求传递给您应用中的 `onRequestPermission` 处理程序。您的应用负责弹出权限对话框，并将结果传回流程，流程随后继续执行。
 
 ## 开始之前 \{#before-you-start\}
 
 您需要：
 
-- **Adapty React Native SDK 4.0.0 或更高版本**：早期版本不支持 `onRequestPermission` 处理程序。
-- **包含"请求权限"操作的流程**：在流程与付费墙编辑工具中，将 **Request permission** 操作添加到某个元素的 **On Tap** 或 **On Screen Appear** 触发器。在其 **After response** 部分，添加用户响应后要执行的操作，例如 **Navigate Next**。有关操作设置，请参阅[请求权限](onboarding-actions#request-permission)。
-- **用于显示通知对话框的库**：示例使用 [react-native-permissions](https://github.com/zoontek/react-native-permissions)。要进行设置，请按照其[安装指南](https://github.com/zoontek/react-native-permissions#setup)操作，并将 `Notifications` 添加到其设置的 iOS 权限中。其他任何能够显示该对话框的库同样适用，例如 Expo 应用中的 `expo-notifications`。
-- **Android 清单中的 `POST_NOTIFICATIONS` 权限，以及 `targetSdk` 33 或更高版本**：Android 13 及更高版本仅对声明了该权限且目标版本为 Android 13 或更高版本的应用显示通知权限对话框：
+- **Adapty React Native SDK 4.0.0 或更高版本**：早期版本不支持 `onRequestPermission` 处理器。
+- **一个用于显示权限对话框的库**：本指南中的代码使用 [react-native-permissions](https://github.com/zoontek/react-native-permissions) 5.x。如需配置，请参阅其[安装指南](https://github.com/zoontek/react-native-permissions#setup)。在 iOS 上，需在 `ios/Podfile` 的 `setup_permissions` 调用中列出处理器所需的每个权限，例如 `Notifications` 和 `Camera`。其他能显示权限对话框的库同样适用，例如 Expo 应用中的 `expo-notifications`。
+- **Android 上的键值存储**：为了在 Android 上区分首次拒绝与之前已拒绝的情况，处理器会保存它所请求过的权限。示例代码使用 [AsyncStorage](https://github.com/react-native-async-storage/async-storage)。任何能在应用启动之间保持数据的存储方案均可使用。
+- **处理器所请求权限的声明**：在 iOS 上，需要在 `Info.plist` 中填写目的说明字符串，向用户说明应用需要该权限的原因。在 Android 上，需在 Manifest 中添加 `<uses-permission>` 元素。详见[声明权限](#declare-the-permissions)。
+- **Android 推送通知需将 `targetSdk` 属性设置为 33 或更高**：只有以 Android 13 或更高版本为目标平台的应用，才能自主控制通知权限对话框的显示时机。
 
-  ```xml title="android/app/src/main/AndroidManifest.xml"
-  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-  ```
+:::warning
+**在 Android 上使用 4.3.0 之前的 React Native SDK 时，请通过 `AdaptyFlowView` 组件展示请求权限的流程。** 在这些版本中，使用 `view.present()` 方法展示的流程会在权限弹窗消失后仍停留在屏幕上。只有当流程关闭后，你的处理函数才会收到结果。
+:::
+
+:::note
+**如果你的处理程序已经请求推送通知**：处理程序无需为推送通知请求更改任何代码。当处理程序以 `{ status: 'denied' }` 解析时，流程将运行 **After response** 操作。若要让流程运行 **When denied** 操作，还需将 `detail` 属性设置为 `'denied'`、`'restricted'` 或 `'permanently_denied'`。若要请求其他权限，请在处理程序中添加相应的 case。
+:::
+
+## 将请求添加至流程 \{#add-the-request-to-a-flow\}
+
+:::link
+主要文章：[在流程中请求权限](flow-permissions)
+:::
+
+在 Flow & Paywall Builder 中，将 **Request permission** 操作添加到元素的 **On Tap** 或 **On Screen Appear** 触发器中。在该操作中，从 **Permission** 下拉菜单中选择权限，并为每个结果添加相应的操作。
 
 ## 流程如何请求权限 \{#how-the-flow-requests-a-permission\}
 
-1. 流程触发 **Request permission** 操作：用户点击相应元素，或屏幕出现时自动触发。
-2. Adapty SDK 以 `push` 权限类型调用您的 `onRequestPermission` 处理函数。
-3. 您的应用展示系统对话框，并将处理函数的 Promise 解析为 `{ status: 'granted' }` 或 `{ status: 'denied' }`。
-4. 流程执行 **After response** 操作，两种回答的后续操作相同。
+1. 流程触发 **Request permission** 动作：用户点击相应元素，或该屏幕出现时。
+2. Adapty SDK 调用你的 `onRequestPermission` 处理函数，并传入动作中选定的权限类型，例如 `push` 或 `camera`。
+3. 你的应用弹出系统对话框。处理函数的 Promise 解析为一个对象，其中 `status` 属性包含结果，`detail` 属性包含字符串说明。例如：`{ status: 'denied', detail: 'permanently_denied' }`。
 
-流程会在当前屏幕上等待，直到处理函数的 Promise 完成。如果 Promise 始终未完成，流程将停留在该屏幕上。如果操作系统没有弹出对话框（例如用户之前已经回答过），`requestNotifications` 会立即返回之前的答案，流程随即执行 **After response** 操作。如果这些操作导致屏幕跳转，用户只会短暂看到请求权限的屏幕。
+<FlowPermissionAnswers />
 
-使用 **On Screen Appear** 时，用户通过 **Navigate back** 操作返回该页面后，流程不会再次发送请求。使用 **On Tap** 时，每次点击都会发送新请求，但在等待回复的请求进行中时的点击除外。
+流程会在当前屏幕上等待，直到您的处理程序的 promise 完成。如果 promise 始终未完成，流程将停留在该屏幕上。如果操作系统未显示任何对话框（例如用户在此次请求之前已授权或拒绝了该权限），您的处理程序会直接传递结果，无需等待用户操作。流程随即执行与该结果对应的操作。如果这些操作导致屏幕切换，用户只会短暂看到该权限请求屏幕。
 
-## 实现处理器 \{#implement-the-handler\}
+流程每次向您的处理程序发送一个权限请求。[操作的触发条件](onboarding-actions#request-permission)决定了流程发送请求的频率。您的处理程序可能会多次收到相同的权限请求，例如每次点击时都会触发。每次收到请求时，请传入操作系统当前报告的结果。
 
-`onRequestPermission` 处理器是异步的，与其他流程处理器不同。它返回一个 Promise，该 Promise 解析为包含用户答案的对象：
+## 实现处理程序 \{#implement-the-handler\}
+
+:::warning
+**只请求您的应用已声明的权限。对于其他所有权限，处理程序的某个 `default` 分支会以 `{ status: 'denied', detail: 'unsupported' }` 解析其 Promise。** 对于大多数权限，如果应用请求了 `Info.plist` 中缺少目的字符串的权限，iOS 会直接终止该应用。流程作者可以随时添加任意权限请求，而该流程也可能在请求被添加之前就已发布的应用版本上运行。
+:::
+
+`onRequestPermission` 处理器是异步的，与其他流程处理器不同。它返回一个 Promise，该 Promise 解析为包含结果的对象。以下处理器请求推送通知和相机访问权限，并对其他所有权限返回 `unsupported`，不显示任何对话框。导入内容覆盖了本指南中的所有函数：
 
 ```typescript showLineNumbers title="permissions.ts"
+  PERMISSIONS,
+  RESULTS,
+  check,
+  checkNotifications,
+  request,
+  requestMultiple,
+  requestNotifications,
+  type Permission,
+  type PermissionStatus,
+  type Rationale,
+} from 'react-native-permissions';
 
 export const onRequestPermission: FlowEventHandlers['onRequestPermission'] = async (permission) => {
-  if (permission !== 'push') {
-    // Answer every request: the flow waits on the screen until it gets the answer.
-    return { status: 'denied' };
+  switch (permission) {
+    case 'push':
+      return requestPush();
+    case 'camera':
+      return requestCamera();
+    // Add a case for each permission that your app requests.
+    default:
+      // A permission that this app version doesn't request: pass the result without a dialog.
+      return { status: 'denied', detail: 'unsupported' };
   }
-
-  // Shows the system dialog, or returns the earlier answer without showing it.
-  const { status } = await requestNotifications(['alert', 'badge', 'sound']);
-  return { status: status === 'granted' ? 'granted' : 'denied' };
 };
 ```
 
-`onRequestPermission` 接收以下参数：
+要请求其他权限，请为其添加一个 case 以及一个请求它的函数。关于该函数的编写，请参阅[每种权限的代码](#code-for-each-permission)。没有 case 的权限无需在 react-native-permissions 中进行设置，也无需添加声明。
 
-- **`permission`**：流程请求的权限。**Request permission** 操作发送 `push`。
-- **`customArgs`**：请求的自定义参数。**Request permission** 操作不发送任何内容，因此该对象为空。
+`requestPush()` 和 `requestCamera()` 函数使用了[区分新拒绝与历史拒绝](#tell-a-new-refusal-from-an-earlier-refusal)中的辅助函数。
 
-Promise 解析为一个包含以下属性的对象：
+### 读取请求 \{#read-the-request\}
 
-- **`status`**：用户的回应：若用户允许该权限则为 `granted`，否则为 `denied`。
-- **`detail`**：可选。包含更多回应信息的字符串，例如库返回的状态。
+`onRequestPermission` 处理函数接收以下参数：
 
-当处理程序抛出错误或其 Promise 被拒绝时，Adapty SDK 会返回 `denied`。
+- **`permission`**：在操作中选择的权限，以字符串形式表示，对应 [声明权限](#declare-the-permissions) 中 **Value** 列的值。
+- **`customArgs`**：请求的自定义参数。**Request permission** 操作不会发送任何参数，因此该对象为空。
 
-获得授权后，你的应用即可显示通知。若要接收推送通知，请像在流程外一样向推送服务提供商注册设备。
+### 将结果传递给流程 \{#pass-the-result-to-the-flow\}
+
+要将结果传递给流程：
+
+1. 在 `onRequestPermission` 处理函数中，显示系统对话框。
+2. 将处理函数的 Promise 解析为一个对象。如果用户授予了权限，将其 `status` 属性设置为 `'granted'`；否则设置为 `'denied'`。
+3. 若要让流程执行 **When denied** 操作，还需将 `detail` 属性设置为 `'denied'`、`'restricted'` 或 `'permanently_denied'`。例如：`{ status: 'denied', detail: 'permanently_denied' }`。如果未授予权限且不设置 `detail` 属性，则流程将执行 **After response** 操作。
+
+<FlowPermissionStrings />
+
+在 iOS 上，如果 `status` 属性的值不是 `'granted'` 或 `'denied'`，流程将不会收到任何结果，并保持在当前界面。
+
+### 在分析中区分新拒绝和历史拒绝 \{#tell-a-new-refusal-from-an-earlier-refusal\}
+
+在分析数据中，你可以区分用户在流程中拒绝权限和此前已拒绝的情况。当用户在对话框中拒绝时，传入 `denied`；当操作系统因用户此前已拒绝而不再显示对话框时，传入 `permanently_denied`。两种 `detail` 值都会触发 **When denied** 动作，而 [`flow_permission_answered` 事件](#track-permission-requests-in-analytics) 的 `outcome` 属性可用于区分二者。
+
+这些辅助函数将 react-native-permissions 返回的每个权限状态，转换为 [iOS](ios-system-permissions) 和 [Android](android-system-permissions) 系统权限中的结果及 `detail` 属性：
+
+- **iOS**：所有拒绝结果都会以 `RESULTS.BLOCKED` 的形式从 react-native-permissions 返回，包括弹窗之后的情况。因此 `requestIOS()` 函数会先通过 `check()` 函数读取当前授权状态：请求前的 `BLOCKED` 对应 `permanently_denied`，弹窗后的 `BLOCKED` 对应 `denied`。
+- **Android**：`answerAndroid()` 辅助函数会在请求前检查 Android 是否显示了说明弹窗（rationale）。它会在 AsyncStorage 中为每个对话框保存一个值，记录该对话框是否已经被请求过。请求完成后，如果 Android 显示了说明弹窗，react-native-permissions 返回 `RESULTS.DENIED`；否则返回 `RESULTS.BLOCKED`。
+
+`answerAndroid()` 函数通过原因和已保存的值来区分这两种情况。与对每次拒绝都传入 `denied` 的代码相比，`answerAndroid()` 函数仅在一种情况下改变流程运行的操作。如果用户在未做任何选择的情况下关闭了第一个对话框，`answerAndroid()` 函数将返回 `{ status: 'denied' }`，流程将执行 **After response** 操作。
+
+```typescript showLineNumbers title="permissions.ts"
+// iOS: the result for a status read before the request (`before`) or after the alert.
+function iosAnswer(status: PermissionStatus, before: boolean): FlowPermissionResponse {
+  switch (status) {
+    case RESULTS.GRANTED:
+      return { status: 'granted', detail: 'granted' };
+    case RESULTS.LIMITED:
+      return { status: 'granted', detail: 'limited' };
+    case RESULTS.BLOCKED:
+      return { status: 'denied', detail: before ? 'permanently_denied' : 'denied' };
+    case RESULTS.UNAVAILABLE:
+      // Also restricted access: react-native-permissions doesn't report it apart.
+      return { status: 'denied', detail: 'unsupported' };
+    default:
+      // DENIED: still not determined after the request, so the user made no choice.
+      return { status: 'denied' };
+  }
+}
+
+// iOS: shows the alert only while the permission isn't determined (DENIED).
+async function requestIOS(permission: Permission): Promise<FlowPermissionResponse> {
+  const before = await check(permission);
+  if (before !== RESULTS.DENIED) return iosAnswer(before, true);
+  return iosAnswer(await request(permission), false);
+}
+
+// Android: tells a refusal in the dialog from one without a dialog by the rationale.
+async function answerAndroid(
+  key: string,
+  run: (rationale: Rationale) => Promise<PermissionStatus>,
+): Promise<FlowPermissionResponse> {
+  const flag = `flowPermissionRequested:${key}`;
+  const requestedBefore = (await AsyncStorage.getItem(flag)) !== null;
+  let rationaleBefore = false;
+  // react-native-permissions calls the callback only when Android shows a rationale.
+  const status = await run(async () => {
+    rationaleBefore = true;
+    return true;
+  });
+  await AsyncStorage.setItem(flag, '1');
+  switch (status) {
+    case RESULTS.GRANTED:
+      return { status: 'granted', detail: 'granted' };
+    case RESULTS.LIMITED:
+      return { status: 'granted', detail: 'limited' };
+    case RESULTS.UNAVAILABLE:
+      // The permission doesn't exist on this Android version.
+      return { status: 'denied', detail: 'unsupported' };
+    case RESULTS.DENIED:
+      // A rationale after the request: the user declined the dialog.
+      return { status: 'denied', detail: 'denied' };
+    default:
+      // BLOCKED: no rationale after the request.
+      if (rationaleBefore) return { status: 'denied', detail: 'denied' };
+      // Requested before, and no rationale: Android showed no dialog.
+      if (requestedBefore) return { status: 'denied', detail: 'permanently_denied' };
+      // The first request, and no rationale: the user closed the dialog without making a choice.
+      return { status: 'denied' };
+  }
+}
+
+// Android: requests one permission.
+function requestAndroid(permission: Permission): Promise<FlowPermissionResponse> {
+  return answerAndroid(permission, (rationale) => request(permission, rationale));
+}
+```
+
+### 处理错误 \{#handle-errors\}
+
+当处理程序抛出错误或其 Promise 被拒绝时，Adapty SDK 会传递 `{ status: 'denied' }`，且不带 `detail` 属性。流程随后会执行 **After response** 操作。
 
 ## 注册处理器 \{#register-the-handler\}
 
 :::warning
-**如果没有 `onRequestPermission` 处理器，系统将不会向用户发起请求。** 在未设置处理器的流程视图中，Adapty SDK 会直接返回 `denied`，不弹出任何对话框，并在日志中记录一条警告，同时流程会立即执行 **After response** 后续动作。
+**如果没有设置 `onRequestPermission` 处理器，系统将永远不会向用户请求权限。** 在没有处理器的情况下，Adapty SDK 会直接传递 `{ status: 'denied' }`，不显示任何对话框，也不带 `detail` 属性，并在日志中写入一条警告。流程会立即执行 **After response** 操作。[`flow_permission_answered`](#track-permission-requests-in-analytics) 事件的 `outcome` 属性将报告 `no_status`。
 :::
 
-请在应用创建的每个流程视图上都设置该处理器。流程作者之后可以随时在流程中添加 **Request permission** 动作，无需更新应用。而没有设置处理器的流程视图会直接返回 `denied`，不向用户发出任何询问。
+在每个流程视图出现之前，为其设置处理器。
 
 <Tabs groupId="presentation-method" queryString>
 <TabItem value="platform" label="React component" default>
 
-将处理器传递给 `AdaptyFlowView` 的 `onRequestPermission` prop：
+将处理函数传递给 `AdaptyFlowView` 组件的 `onRequestPermission` 属性：
 
 ```typescript showLineNumbers title="React Native (TSX)"
 
@@ -89,9 +211,9 @@ function MyFlow({ flow }: { flow: AdaptyFlow }) {
 ```
 
 </TabItem>
-<TabItem value="standalone" label="Modal presentation">
+<TabItem value="standalone" label="模态展示">
 
-在展示视图之前，使用 `setEventHandlers` 注册处理程序：
+在展示视图之前，使用 `setEventHandlers` 方法注册处理器：
 
 ```typescript showLineNumbers title="React Native"
 
@@ -107,6 +229,167 @@ await view.present();
 </TabItem>
 </Tabs>
 
+## 声明权限 \{#declare-the-permissions\}
+
+对于处理程序中请求的每个权限，需在 iOS 的 `ios/<YourApp>/Info.plist` 以及 Android 的 `android/app/src/main/AndroidManifest.xml` 中添加相应声明：
+
+<FlowPermissionDeclarations />
+
+例如，某个应用仅复制了 `requestPush()` 和 `requestCamera()` 函数，则需在 iOS 的 `Info.plist` 中添加 `NSCameraUsageDescription` 键。在 Android 上，该应用需声明以下权限：
+
+```xml title="android/app/src/main/AndroidManifest.xml"
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+<uses-permission android:name="android.permission.CAMERA" />
+```
+
+有关每项权限向用户显示的内容、所需的 OS 版本以及传递结果后 OS 的反馈，请参阅 [iOS](ios-system-permissions) 和 [Android](android-system-permissions) 上的系统权限说明。
+
 ## 测试权限请求 \{#test-the-permission-request\}
 
-iOS 每次安装只会显示一次通知对话框。Android 在用户允许通知或两次拒绝后就不再显示。若要在测试流程时再次看到该对话框，请从设备上删除应用并重新安装。然后打开流程，进入 **Request permission** 操作。如果流程在没有弹出对话框的情况下继续执行，请确认流程视图已设置 `onRequestPermission` 处理程序，以及 Android 应用已声明 `POST_NOTIFICATIONS` 权限并以 Android 13 或更高版本为目标。
+iOS 每次安装后只会显示一次权限弹窗，因为 iOS 会记住用户的选择。以下权限是例外情况：
+
+- **位置**：**Allow Once** 权限过期后，位置授权弹窗会再次出现。在第二次弹窗中，用户可将访问权限升级为"始终允许"或精确位置。请求精确位置的弹窗可能在后续会话中再次出现。
+- **健康数据**：对于应用首次请求的每种数据类型，健康访问页面都会再次显示。
+- **应用追踪 (ATT)**：在欧盟地区，用户在弹窗中授予或拒绝追踪权限一年后，应用可再次发起请求。
+- **日历**：在 iOS 17 及更高版本中，用户授予仅写权限后，首次请求完整访问权限时会显示第二个弹窗。
+
+在用户授予权限后，Android 将不再显示权限对话框。在 Android 11 及更高版本上，如果用户两次拒绝权限，Android 也会停止显示该对话框。如需在测试流程时再次查看 iOS 或 Android 上的权限对话框，请执行以下操作：
+
+1. 从设备中删除应用，然后重新安装。
+2. 打开流程，并执行到 **Request permission** 操作。
+
+在 Android 上，如需同时重置权限以及 `answerAndroid()` 函数保存的值，请使用 `adb shell pm clear <package>` 清除应用数据。
+
+如果未出现对话框且流程继续运行，说明流程在发送权限请求后立即收到了结果。请在 flow 视图上设置 `onRequestPermission` 处理程序。在 iOS 上，需在 `setup_permissions` 调用中列出相应权限。在 Android 上，需在清单文件中声明该权限。对于 Android 上的通知权限，请将目标版本设置为 Android 13 或更高版本。在 iOS 模拟器上，react-native-permissions 会将蓝牙和 Apple Music 权限报告为 `RESULTS.UNAVAILABLE`，且不显示任何提示框。如需查看这些提示框，请在真机上测试。
+
+## 在分析中追踪权限请求 \{#track-permission-requests-in-analytics\}
+
+要统计有多少用户授予或拒绝了每项权限，请在流程视图的 [`onAnalytics` 处理程序](react-native-handling-events-1#analytics-events) 中读取权限事件。
+
+<FlowPermissionEvents />
+
+## 每项权限的代码 \{#code-for-each-permission\}
+
+本节中的每个函数各请求一项权限，并为流程返回结果。将其连同处理程序和辅助函数一起添加到 `permissions.ts` 中。每项权限的设置行指明了所需的声明，以及需要在 `ios/Podfile` 的 `setup_permissions` 调用中列出的名称。
+
+其他权限的函数遵循以下两种模式之一。`requestCamera()` 函数直接发起请求；`requestLocationWhenInUse()` 函数在超时后停止等待，因为 iOS 可能永远不会回调。关于每种权限应请求什么以及应传递哪种结果，请参阅 [iOS](ios-system-permissions) 和 [Android](android-system-permissions) 上的系统权限说明。
+
+在 iOS 上，react-native-permissions 将受限访问报告为 `RESULTS.UNAVAILABLE`，因此每个函数都会传递 `unsupported` 而不是 `restricted`。流程随后会执行 **After response** 操作，而非 **When denied** 操作。
+
+### 每个权限对应的库调用 \{#library-calls-for-each-permission\}
+
+下表列出了使用 react-native-permissions 请求各权限时所需的调用方式。**iOS setup name** 列为在 `setup_permissions` 调用中列出的名称。破折号表示 react-native-permissions 不支持该请求，此类权限需在应用的原生模块中请求，或交由处理器的 `default` 分支处理（返回 `unsupported`）。
+
+| 值 | iOS | iOS 设置名称 | Android |
+|:------|:----|:---------------|:--------|
+| `push` | `requestNotifications()` | `Notifications` | Android 13 及更高版本使用 `requestNotifications()`。Android 12 及更低版本使用 `checkNotifications()` |
+| `tracking` | `PERMISSIONS.IOS.APP_TRACKING_TRANSPARENCY` | `AppTrackingTransparency` | — |
+| `location_when_use` | `PERMISSIONS.IOS.LOCATION_WHEN_IN_USE` | `LocationWhenInUse` | `PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION` 和 `PERMISSIONS.ANDROID.ACCESS_COARSE_LOCATION`，配合 `requestMultiple()` 使用 |
+| `location_always` | `PERMISSIONS.IOS.LOCATION_ALWAYS` | `LocationWhenInUse` 和 `LocationAlways` | `PERMISSIONS.ANDROID.ACCESS_BACKGROUND_LOCATION`，需在前台位置权限已授予后使用 |
+| `location_full_accuracy` | `PERMISSIONS.IOS.LOCATION_WHEN_IN_USE`，然后调用 `requestLocationAccuracy({ purposeKey })` | `LocationWhenInUse` 和 `LocationAccuracy` | `PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION` 和 `PERMISSIONS.ANDROID.ACCESS_COARSE_LOCATION`，配合 `requestMultiple()` 使用 |
+| `camera` | `PERMISSIONS.IOS.CAMERA` | `Camera` | `PERMISSIONS.ANDROID.CAMERA` |
+| `microphone` | `PERMISSIONS.IOS.MICROPHONE` | `Microphone` | `PERMISSIONS.ANDROID.RECORD_AUDIO` |
+| `photos` | `PERMISSIONS.IOS.PHOTO_LIBRARY` | `PhotoLibrary` | Android 13 及更高版本使用 `PERMISSIONS.ANDROID.READ_MEDIA_IMAGES`、`PERMISSIONS.ANDROID.READ_MEDIA_VIDEO` 和 `PERMISSIONS.ANDROID.READ_MEDIA_VISUAL_USER_SELECTED`，配合 `requestMultiple()` 使用。Android 12 及更低版本使用 `PERMISSIONS.ANDROID.READ_EXTERNAL_STORAGE` |
+| `media_library` | `PERMISSIONS.IOS.MEDIA_LIBRARY` | `MediaLibrary` | Android 13 及更高版本使用 `PERMISSIONS.ANDROID.READ_MEDIA_AUDIO`。Android 12 及更低版本使用 `PERMISSIONS.ANDROID.READ_EXTERNAL_STORAGE` |
+| `music` | `PERMISSIONS.IOS.STOREKIT` | `StoreKit` | — |
+| `speech` | `PERMISSIONS.IOS.SPEECH_RECOGNITION` | `SpeechRecognition` | `PERMISSIONS.ANDROID.RECORD_AUDIO` |
+| `contacts` | `PERMISSIONS.IOS.CONTACTS` | `Contacts` | `PERMISSIONS.ANDROID.READ_CONTACTS` |
+| `calendar` | `PERMISSIONS.IOS.CALENDARS`，拒绝后再调用 `check(PERMISSIONS.IOS.CALENDARS_WRITE_ONLY)` | `Calendars` 和 `CalendarsWriteOnly` | `PERMISSIONS.ANDROID.READ_CALENDAR` 和 `PERMISSIONS.ANDROID.WRITE_CALENDAR`，配合 `requestMultiple()` 使用 |
+| `reminders` | `PERMISSIONS.IOS.REMINDERS` | `Reminders` | — |
+| `health` | — | — | — |
+| `motion` | `PERMISSIONS.IOS.MOTION` | `Motion` | Android 10 及更高版本使用 `PERMISSIONS.ANDROID.ACTIVITY_RECOGNITION` |
+| `bluetooth` | `PERMISSIONS.IOS.BLUETOOTH` | `Bluetooth` | Android 12 及更高版本使用 `PERMISSIONS.ANDROID.BLUETOOTH_SCAN` 和 `PERMISSIONS.ANDROID.BLUETOOTH_CONNECT`，配合 `requestMultiple()` 使用。Android 11 及更低版本使用 `PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION` |
+| `local_network` | — | — | `android.permission.ACCESS_LOCAL_NETWORK`，适用于 `targetSdk` 为 37 或更高版本的应用 |
+| `homekit` | — | — | — |
+| `focus_status` | — | — | — |
+| `siri` | `PERMISSIONS.IOS.SIRI` | `Siri` | — |
+
+For these values, react-native-permissions differs from System permissions:
+
+- **`location_full_accuracy`、`photos`、`calendar` 和 `bluetooth`**：在 Android 上，第二次拒绝对话框时，`requestMultiple()` 函数会返回 `permanently_denied` 而非 `denied`，因为该函数不接受 rationale 回调。
+- **`tracking`**：在欧盟，用户同意或拒绝追踪弹窗后一年，应用可再次发起请求。react-native-permissions 无法再次显示该弹窗：其 `request()` 函数只返回已存储的状态。如需再次询问，请在应用中记录弹窗的显示日期，一年后通过应用的原生模块调用 iOS 的 `ATTrackingManager.requestTrackingAuthorization()` 方法，并将结果传入流程。
+- **`location_always`**：在 iOS 上，发起 `PERMISSIONS.IOS.LOCATION_ALWAYS` 请求后，react-native-permissions 在以下两种情况下会返回 `RESULTS.BLOCKED`：用户在升级弹窗中选择了 **Keep Only While Using**，或者用户此前选择了 **Allow Once**，导致 iOS 未显示弹窗。两种情况均传入 `denied`。
+- **`location_full_accuracy`**：在 iOS 上，当用户保持近似位置时，`requestLocationAccuracy()` 函数返回 `'reduced'`，此时传入 `denied`。若 iOS 未显示弹窗，该函数会抛出错误，此时传入不含 `detail` 属性的结果。在 Android 上，`requestMultiple()` 函数不会请求用户已授权的权限。当近似位置已授权时，该函数仅请求 `ACCESS_FINE_LOCATION`。部分 Android 12 版本会忽略该请求，导致用户看不到对话框。
+- **`music`**：请求 `PERMISSIONS.IOS.STOREKIT` 时会调用 `SKCloudServiceController.requestAuthorization(_:)` 方法。该方法返回的授权状态与 MusicKit 相同，但 Apple 已在 iOS 18 中将其标记为废弃。如需通过 MusicKit 的 `MusicAuthorization.request()` 方法请求访问权限，请使用原生模块。
+- **`speech`**：在 Android 上，react-native-permissions 不会调用 `SpeechRecognizer.isRecognitionAvailable()` 方法。如需在没有语音识别服务的设备上传入 `unsupported`，请在原生模块中调用此方法。
+- **`calendar`**：在 iOS 17 及更高版本上，请求 `PERMISSIONS.IOS.CALENDARS` 会申请完整访问权限。请求后，react-native-permissions 会将仅写权限报告为 `RESULTS.BLOCKED`。如需在仅写权限时传入 `limited`，请在拒绝后使用 `check()` 函数读取 `PERMISSIONS.IOS.CALENDARS_WRITE_ONLY`。对于该常量，`check()` 函数在仅写权限时返回 `RESULTS.GRANTED`，且不显示弹窗。
+- **`bluetooth`**：在 Android 上，react-native-permissions 不会读取 `FEATURE_BLUETOOTH` 系统特性。如需在没有蓝牙的设备上传入 `unsupported`，请在原生模块中读取该特性。
+
+### 推送通知 \{#push\}
+
+将 `POST_NOTIFICATIONS` 权限添加到 Android 清单文件中。在 Podfile 的 `setup_permissions` 调用中列出 `Notifications`。请参阅 [iOS](ios-system-permissions#push) 和 [Android](android-system-permissions#push) 上的系统权限说明。
+
+```typescript showLineNumbers title="permissions.ts"
+async function requestPush(): Promise<FlowPermissionResponse> {
+  if (Platform.OS === 'ios') {
+    const before = await checkNotifications();
+    const decided = before.status !== RESULTS.DENIED;
+    const { status, settings } = decided
+      ? before
+      : await requestNotifications(['alert', 'badge', 'sound']);
+    // react-native-permissions reports provisional authorization as GRANTED.
+    if (status === RESULTS.GRANTED && settings.provisional) {
+      return { status: 'granted', detail: 'provisional' };
+    }
+    // LIMITED is the ephemeral authorization of an App Clip.
+    if (status === RESULTS.LIMITED) return { status: 'granted', detail: 'granted' };
+    return iosAnswer(status, decided);
+  }
+  if (Platform.OS === 'android' && Platform.Version < 33) {
+    // Android 12 and earlier show no dialog: notifications are on unless the user turned them off.
+    const { status } = await checkNotifications();
+    return status === RESULTS.GRANTED
+      ? { status: 'granted', detail: 'granted' }
+      : { status: 'denied', detail: 'permanently_denied' };
+  }
+  return answerAndroid('android.permission.POST_NOTIFICATIONS', async (rationale) => {
+    const { status } = await requestNotifications([], rationale);
+    return status;
+  });
+}
+```
+
+- 如果用户授予了通知权限，您的应用即可发送通知。要接收推送通知，请按照应用在流程外的常规方式，将设备注册到推送服务提供商。
+
+### 应用使用期间的位置权限 \{#location_when_use\}
+
+在 `Info.plist` 中添加 `NSLocationWhenInUseUsageDescription` 键。在 Android 清单中添加 `ACCESS_COARSE_LOCATION` 和 `ACCESS_FINE_LOCATION` 权限。在 Podfile 的 `setup_permissions` 调用中列出 `LocationWhenInUse`。请参阅 [iOS](ios-system-permissions#location_when_use) 和 [Android](android-system-permissions#location_when_use) 上的系统权限。
+
+```typescript showLineNumbers title="permissions.ts"
+async function requestLocationWhenInUse(): Promise<FlowPermissionResponse> {
+  if (Platform.OS === 'ios') {
+    const before = await check(PERMISSIONS.IOS.LOCATION_WHEN_IN_USE);
+    if (before !== RESULTS.DENIED) return iosAnswer(before, true);
+    // iOS may never call back, for example in the background: wait at most 50 seconds,
+    // so the flow gets the result before it reports flow_permission_unanswered at 60 seconds.
+    await Promise.race([
+      request(PERMISSIONS.IOS.LOCATION_WHEN_IN_USE),
+      new Promise<void>((resolve) => setTimeout(resolve, 50_000)),
+    ]);
+    return iosAnswer(await check(PERMISSIONS.IOS.LOCATION_WHEN_IN_USE), false);
+  }
+  const { ACCESS_COARSE_LOCATION, ACCESS_FINE_LOCATION } = PERMISSIONS.ANDROID;
+  // One flag for every request that shows the location dialog.
+  return answerAndroid('location', async () => {
+    // Request both: some Android 12 releases ignore a request for fine location alone.
+    const result = await requestMultiple([ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION]);
+    // Approximate location is enough to grant the permission.
+    return result[ACCESS_COARSE_LOCATION];
+  });
+}
+```
+
+- **限制**：在 Android 上，对话框中第二次拒绝会传递 `permanently_denied` 而非 `denied`，因为 `requestMultiple()` 函数没有 rationale 回调。当应用传递上述任一 `detail` 值后，流程将执行 **When denied** 操作。
+
+### 相机 \{#camera\}
+
+将 `NSCameraUsageDescription` 键添加到 `Info.plist`，并将 `CAMERA` 权限添加到 Android 清单中。在 Podfile 的 `setup_permissions` 调用中列出 `Camera`。请参阅 [iOS](ios-system-permissions#camera) 和 [Android](android-system-permissions#camera) 上的系统权限。
+
+```typescript showLineNumbers title="permissions.ts"
+async function requestCamera(): Promise<FlowPermissionResponse> {
+  if (Platform.OS === 'ios') return requestIOS(PERMISSIONS.IOS.CAMERA);
+  return requestAndroid(PERMISSIONS.ANDROID.CAMERA);
+}
+```
+
+- **限制**：在 Android 上，react-native-permissions 无法读取 `FEATURE_CAMERA_ANY` 系统特性，因此在没有摄像头的设备上，该函数会显示对话框，而不是返回 `unsupported`。

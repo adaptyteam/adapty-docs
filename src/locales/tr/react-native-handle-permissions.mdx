@@ -1,79 +1,201 @@
 ---
 title: "Flow'larda izin isteklerini yönetme - React Native"
-description: "React Native uygulamanızda onRequestPermission işleyicisiyle bir flow'dan kullanıcılara push bildirim izni isteyin ve yanıtlarını flow'a döndürün."
+description: "React Native uygulamanızda bir flow içinden onRequestPermission işleyicisiyle kullanıcılardan sistem izinleri (bildirim veya kamera erişimi gibi) isteyin ve sonuçları flow'a aktarın."
 metadataTitle: "Flow İzinlerini Yönetme - React Native | Adapty Dokümanları"
 ---
 
-Bir [flow](adapty-flow-builder), kullanıcıdan bildirim gönderme izni istemek için **Request permission** eylemini kullanabilir. Örneğin, bildirimlerin ne amaçla kullanıldığını açıklayan bir onboarding ekranında bu işe yarar. Adapty SDK'sı sistem izin diyaloğunu kendisi göstermez. İsteği uygulamanızdaki `onRequestPermission` handler'ına iletir. Uygulamanız diyaloğu gösterir, kullanıcının yanıtını döndürür ve flow devam eder.
+Bir [flow](adapty-flow-builder), **Request permission** eylemiyle kullanıcılardan sistem izni isteyebilir. Uygulamanız bildirimleri, kamerayı, konumu veya korumalı başka bir özelliği kullanabilmek için işletim sistemi kullanıcılardan sistem izni ister. Örneğin bir flow, onboarding ekranında bildirimleri açıklayarak bildirim izni isteyebilir ya da belge tarayan bir özellikten önce kamera erişimi talep edebilir. Adapty SDK'sı sistem izni iletişim kutusunu kendisi göstermez. İzin isteğini uygulamanızdaki `onRequestPermission` handler'ına iletir. Uygulamanız iletişim kutusunu gösterir ve sonucu flow'a geri gönderir; flow da kaldığı yerden devam eder.
 
 ## Başlamadan önce \{#before-you-start\}
 
 Şunlara ihtiyacınız var:
 
 - **Adapty React Native SDK 4.0.0 veya üzeri**: Daha eski sürümler `onRequestPermission` handler'ına sahip değildir.
-- **Request permission eylemi içeren bir flow**: Flow & Paywall Builder'da, bir öğenin **On Tap** veya **On Screen Appear** tetikleyicisine **Request permission** eylemini ekleyin. **After response** bölümünde, kullanıcı yanıt verdikten sonra çalıştırılacak eylemleri (örneğin **Navigate Next**) ekleyin. Eylem ayarları için bkz. [Request permission](onboarding-actions#request-permission).
-- **Bildirim diyaloğunu gösteren bir kütüphane**: Örnekte [react-native-permissions](https://github.com/zoontek/react-native-permissions) kullanılmaktadır. Kurulum için kütüphanenin [kurulum kılavuzunu](https://github.com/zoontek/react-native-permissions#setup) takip edin ve iOS izinlerine `Notifications` ekleyin. `expo-notifications` gibi diyaloğu gösteren başka kütüphaneler de kullanılabilir.
-- **Android manifestinizdeki `POST_NOTIFICATIONS` izni ve `targetSdk` 33 veya üzeri**: Android 13 ve sonrası, bildirim izni diyaloğunu yalnızca bu izni bildiren ve Android 13 veya üzerini hedefleyen uygulamalara gösterir:
+- **İzin diyaloglarını gösteren bir kütüphane**: Bu kılavuzdaki kod, [react-native-permissions](https://github.com/zoontek/react-native-permissions) 5.x sürümünü kullanır. Kurulum için [kurulum kılavuzunu](https://github.com/zoontek/react-native-permissions#setup) takip edin. iOS'ta, handler'ınızın istediği her izni (örneğin `Notifications` ve `Camera`) `ios/Podfile` dosyanızdaki `setup_permissions` çağrısına ekleyin. Diyalogları gösteren başka bir kütüphane de kullanılabilir; örneğin bir Expo uygulamasında `expo-notifications`.
+- **Android için bir anahtar-değer depolama**: Android'de yeni bir reddi öncekinden ayırt etmek için handler, hangi izinleri istediğini kaydeder. Kod, [AsyncStorage](https://github.com/react-native-async-storage/async-storage) kullanır. Değerlerini uygulama başlatmaları arasında koruyan başka bir depolama da kullanılabilir.
+- **Handler'ınızın istediği izinlerin tanımlamaları**: iOS'ta bir amaç dizisi: `Info.plist` dosyasındaki, kullanıcılara uygulamanızın neden bu izne ihtiyaç duyduğunu anlatan metin. Android'de ise Manifest dosyanızdaki bir `<uses-permission>` öğesi. Bkz. [İzinleri Tanımlayın](#declare-the-permissions).
+- **Android'de push bildirimleri için `targetSdk` özelliğinin 33 veya üzerine ayarlanması**: Yalnızca Android 13 veya üzerini hedefleyen uygulamalar, bildirim izni diyalogunun ne zaman görüneceğini belirleyebilir.
 
-  ```xml title="android/app/src/main/AndroidManifest.xml"
-  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-  ```
+:::warning
+**Android'de React Native SDK 4.3.0 öncesi sürümlerde, izin isteyen bir flow'u `AdaptyFlowView` bileşeniyle gösterin.** Bu sürümlerde `view.present()` yöntemiyle sunulan bir flow, izin diyaloğunun ardından ekranda beklemeye devam eder. Handler'ınız sonucu yalnızca flow kapandıktan sonra iletir.
+:::
 
-## Flow bir izni nasıl talep eder \{#how-the-flow-requests-a-permission\}
+:::note
+**Handler'ınız zaten push bildirimi talep ediyorsa**: Handler'ın push bildirimi talepleri için herhangi bir kod değişikliğine ihtiyacı yoktur. Handler `{ status: 'denied' }` ile çözümlendiğinde, flow **After response** eylemlerini çalıştırır. Flow'un **When denied** eylemlerini çalıştırması için `detail` özelliğini de `'denied'`, `'restricted'` veya `'permanently_denied'` olarak ayarlayın. Diğer izinleri talep etmek için handler'a ilgili durumları ekleyin.
+:::
 
-1. Flow, **Request permission** eylemine ulaşır: kullanıcı öğeye dokunur veya ekran görünür.
-2. Adapty SDK, `onRequestPermission` işleyicinizi `push` izniyle çağırır.
-3. Uygulamanız sistem iletişim kutusunu gösterir ve işleyicinin promise'ini `{ status: 'granted' }` veya `{ status: 'denied' }` olarak çözümler.
-4. Flow, **After response** eylemlerini çalıştırır. Bu eylemler her iki yanıt için de aynıdır.
+## Flow'a istek ekleme \{#add-the-request-to-a-flow\}
 
-Flow, işleyicinizin promise'i çözümlenene kadar ekranda bekler. Promise hiç çözümlenmezse flow ekranda kalmaya devam eder. İşletim sistemi diyalogu göstermezse, örneğin kullanıcı daha önce yanıt vermişse, `requestNotifications` önceki yanıtı hemen döndürür ve flow **After response** eylemlerini derhal çalıştırır. Bu eylemler ekrandan çıkılmasına neden olursa, kullanıcı izin isteyen ekranı yalnızca bir an için görür.
+:::link
+Ana makale: [Flow'da izin isteme](flow-permissions)
+:::
 
-**On Screen Appear** ile, kullanıcı **Navigate back** eylemiyle ekrana geri döndüğünde flow tekrar istek göndermez. **On Tap** ile ise her dokunuş yeni bir istek gönderir; ancak bir istek yanıtınızı beklerken yapılan dokunuşlar bunun dışındadır.
+Flow & Paywall Builder'da, bir öğenin **On Tap** veya **On Screen Appear** tetikleyicisine **Request permission** eylemini ekleyin. Eylemde, **Permission** açılır menüsünden izni seçin ve her sonuç için eylemleri ekleyin.
+
+## Flow'un bir izin nasıl istediği \{#how-the-flow-requests-a-permission\}
+
+1. Flow, **Request permission** eylemine ulaşır: kullanıcı öğeye dokunur ya da ekran görünür.
+2. Adapty SDK, eylemde seçilen izin (örneğin `push` veya `camera`) ile birlikte `onRequestPermission` işleyicinizi çağırır.
+3. Uygulamanız sistem iletişim kutusunu gösterir. İşleyicinizin promise'i, `status` özelliğinde sonucu ve `detail` özelliğinde bir dize içeren bir nesneyle çözümlenir. Örneğin: `{ status: 'denied', detail: 'permanently_denied' }`.
+
+<FlowPermissionAnswers />
+
+Flow, işleyicinizin promise'i çözümlenene kadar ekranda bekler. Promise hiçbir zaman çözümlenmezse flow ekranda kalmaya devam eder. İşletim sistemi herhangi bir iletişim kutusu göstermezse, örneğin kullanıcı bu istekten önce izni zaten vermişse ya da reddetmişse, işleyiciniz kullanıcıyı beklemeden sonucu iletir. Flow ardından bu sonuca ait eylemleri hemen çalıştırır. Bu eylemler ekrandan çıkışa yol açıyorsa kullanıcı, izin isteyen ekranı yalnızca kısa bir an görür.
+
+Flow, işleyicinize aynı anda yalnızca bir izin isteği gönderir. [Aksiyonun tetikleyicisi](onboarding-actions#request-permission), flow'un isteği ne sıklıkla göndereceğini belirler. İşleyiciniz aynı izni birden fazla kez alabilir; örneğin her dokunuşta. Her seferinde, işletim sisteminin o an raporladığı sonucu iletin.
 
 ## Handler'ı uygulayın \{#implement-the-handler\}
 
-`onRequestPermission` handler'ı, diğer flow handler'larının aksine asenkrondur. Kullanıcının yanıtını içeren bir nesneye çözümlenen bir promise döndürür:
+:::warning
+**Yalnızca uygulamanızın tanımladığı izinleri isteyin. Diğer tüm izinler için, handler'ın bir `default` dalı promise'ini `{ status: 'denied', detail: 'unsupported' }` ile çözer.** Çoğu izin için, iOS; `Info.plist` dosyasında amaç dizesi eksik olan bir izni uygulama istediğinde uygulamayı sonlandırır. Bir flow yazarı herhangi bir zamanda herhangi bir izin isteği ekleyebilir ve bu flow, istek eklenmeden önce yayımlanmış uygulama sürümlerine de ulaşır.
+:::
+
+`onRequestPermission` işleyicisi, diğer flow işleyicilerinden farklı olarak asenkrondur. Sonucu içeren bir nesneye çözümlenen bir promise döndürür. Aşağıdaki işleyici push bildirimleri ve kamera erişimi talep eder; diğer tüm izinler için ise iletişim kutusu göstermeksizin `unsupported` değerini geçer. İçe aktarmalar bu kılavuzdaki her fonksiyonu kapsamaktadır:
 
 ```typescript showLineNumbers title="permissions.ts"
+  PERMISSIONS,
+  RESULTS,
+  check,
+  checkNotifications,
+  request,
+  requestMultiple,
+  requestNotifications,
+  type Permission,
+  type PermissionStatus,
+  type Rationale,
+} from 'react-native-permissions';
 
 export const onRequestPermission: FlowEventHandlers['onRequestPermission'] = async (permission) => {
-  if (permission !== 'push') {
-    // Answer every request: the flow waits on the screen until it gets the answer.
-    return { status: 'denied' };
+  switch (permission) {
+    case 'push':
+      return requestPush();
+    case 'camera':
+      return requestCamera();
+    // Add a case for each permission that your app requests.
+    default:
+      // A permission that this app version doesn't request: pass the result without a dialog.
+      return { status: 'denied', detail: 'unsupported' };
   }
-
-  // Shows the system dialog, or returns the earlier answer without showing it.
-  const { status } = await requestNotifications(['alert', 'badge', 'sound']);
-  return { status: status === 'granted' ? 'granted' : 'denied' };
 };
 ```
 
-`onRequestPermission` şunları alır:
+Başka bir izin istemek için bir case ve bu izni isteyen bir fonksiyon ekleyin. Fonksiyon için [Her izin için kod](#code-for-each-permission) bölümünden başlayın. Case'i olmayan bir iznin react-native-permissions'da kuruluma veya bildirime ihtiyacı yoktur.
 
-- **`permission`**: Flow'un talep ettiği izin. **Request permission** eylemi `push` gönderir.
-- **`customArgs`**: İsteğin özel argümanları. **Request permission** eylemi hiçbir şey göndermez, bu yüzden nesne boştur.
+`requestPush()` ve `requestCamera()` fonksiyonları, [Yeni bir reddi önceki bir reddeden ayırt etme](#tell-a-new-refusal-from-an-earlier-refusal) bölümündeki yardımcıları kullanır.
 
-Promise, şu özelliklere sahip bir nesneye çözümlenir:
+### İsteği okuyun \{#read-the-request\}
 
-- **`status`**: Kullanıcının yanıtı: kullanıcı izin verdiyse `granted`, aksi takdirde `denied`.
-- **`detail`**: İsteğe bağlı. Kütüphanenin döndürdüğü durum gibi yanıt hakkında daha fazla bilgi içeren bir dize.
+`onRequestPermission` işleyicisi şunları alır:
 
-Adapty SDK, işleyiciniz bir hata fırlattığında veya promise'i reddedildiğinde `denied` yanıtı verir.
+- **`permission`**: Eylemde seçilen izin; [İzinleri tanımlayın](#declare-the-permissions) bölümündeki **Value** sütunundan bir dize olarak gelir.
+- **`customArgs`**: İsteğin özel argümanları. **Request permission** eylemi hiçbir şey göndermez, dolayısıyla nesne boştur.
 
-Verilen bir izin, uygulamanızın bildirim göstermesine olanak tanır. Push bildirimleri almak için, cihazı push sağlayıcınıza kaydedin; bunu uygulamanız flow'ların dışında nasıl yapıyorsa aynı şekilde yapın.
+### Sonucu flow'a aktarın \{#pass-the-result-to-the-flow\}
+
+Sonucu flow'a aktarmak için:
+
+1. `onRequestPermission` işleyicisinde sistem iletişim kutusunu gösterin.
+2. İşleyicinin promise'ini bir nesneyle çözümleyin. Kullanıcı izni verdiyse `status` özelliğini `'granted'` olarak, aksi takdirde `'denied'` olarak ayarlayın.
+3. Flow'un **When denied** eylemlerini çalıştırması için `detail` özelliğini de `'denied'`, `'restricted'` veya `'permanently_denied'` olarak ayarlayın. Örneğin, `{ status: 'denied', detail: 'permanently_denied' }`. `detail` özelliği olmayan bir reddedilme sonucunda flow, **After response** eylemlerini çalıştırır.
+
+<FlowPermissionStrings />
+
+iOS'ta, `status` özelliği `'granted'` veya `'denied'` dışında herhangi bir değer tutuyorsa, flow herhangi bir sonuç almaz ve ekranda kalmaya devam eder.
+
+### Yeni bir reddi önceki bir redden ayırt etme \{#tell-a-new-refusal-from-an-earlier-refusal\}
+
+Analizlerinizde, flow içindeki izni reddeden kullanıcıları daha önce reddetmiş olanlardan ayırt edebilirsiniz. Bunun için, kullanıcı bu iletişim kutusunda reddettiğinde `denied` değerini geçin. İşletim sistemi, kullanıcı daha önce reddettiği için iletişim kutusu göstermediğinde ise `permanently_denied` değerini geçin. Her iki `detail` değeri de **When denied** eylemlerini çalıştırır; [`flow_permission_answered` olayının](#track-permission-requests-in-analytics) `outcome` özelliği ise bunları birbirinden ayırt etmenizi sağlar.
+
+Yardımcı fonksiyonlar, react-native-permissions'ın döndürdüğü her izin durumunu, [iOS](ios-system-permissions) ve [Android](android-system-permissions) üzerindeki Sistem izinlerindeki sonuca ve `detail` özelliğine dönüştürür:
+
+- **iOS**: Her red, uyarının hemen ardından bile react-native-permissions tarafından `RESULTS.BLOCKED` olarak döner. Bu nedenle `requestIOS()` fonksiyonu, isteği göndermeden önce `check()` fonksiyonuyla mevcut yetkilendirme durumunu okur: İstekten önce `BLOCKED` gelirse `permanently_denied`, uyarıdan sonra `BLOCKED` gelirse `denied` olarak işlenir.
+- **Android**: `answerAndroid()` yardımcı fonksiyonu, istekten önce Android'in bir gerekçe (rationale) gösterip göstermediğini okur. Her diyalog için AsyncStorage'a bir değer kaydeder: o diyaloğun daha önce istenip istenmediğini. İstekten sonra react-native-permissions, Android gerekçe gösteriyorsa `RESULTS.DENIED`, göstermiyorsa `RESULTS.BLOCKED` döner.
+
+`answerAndroid()` fonksiyonu, gerekçe ve kaydedilen değerle bunları birbirinden ayırt eder. Her reddetme durumunda `denied` ileten kodla karşılaştırıldığında, `answerAndroid()` fonksiyonu yalnızca bir durumda flow'un çalıştırdığı eylemleri değiştirir. Kullanıcı bir seçim yapmadan ilk iletişim kutusunu kapatırsa, `answerAndroid()` fonksiyonu `{ status: 'denied' }` döndürür ve flow **After response** eylemlerini çalıştırır.
+
+```typescript showLineNumbers title="permissions.ts"
+// iOS: the result for a status read before the request (`before`) or after the alert.
+function iosAnswer(status: PermissionStatus, before: boolean): FlowPermissionResponse {
+  switch (status) {
+    case RESULTS.GRANTED:
+      return { status: 'granted', detail: 'granted' };
+    case RESULTS.LIMITED:
+      return { status: 'granted', detail: 'limited' };
+    case RESULTS.BLOCKED:
+      return { status: 'denied', detail: before ? 'permanently_denied' : 'denied' };
+    case RESULTS.UNAVAILABLE:
+      // Also restricted access: react-native-permissions doesn't report it apart.
+      return { status: 'denied', detail: 'unsupported' };
+    default:
+      // DENIED: still not determined after the request, so the user made no choice.
+      return { status: 'denied' };
+  }
+}
+
+// iOS: shows the alert only while the permission isn't determined (DENIED).
+async function requestIOS(permission: Permission): Promise<FlowPermissionResponse> {
+  const before = await check(permission);
+  if (before !== RESULTS.DENIED) return iosAnswer(before, true);
+  return iosAnswer(await request(permission), false);
+}
+
+// Android: tells a refusal in the dialog from one without a dialog by the rationale.
+async function answerAndroid(
+  key: string,
+  run: (rationale: Rationale) => Promise<PermissionStatus>,
+): Promise<FlowPermissionResponse> {
+  const flag = `flowPermissionRequested:${key}`;
+  const requestedBefore = (await AsyncStorage.getItem(flag)) !== null;
+  let rationaleBefore = false;
+  // react-native-permissions calls the callback only when Android shows a rationale.
+  const status = await run(async () => {
+    rationaleBefore = true;
+    return true;
+  });
+  await AsyncStorage.setItem(flag, '1');
+  switch (status) {
+    case RESULTS.GRANTED:
+      return { status: 'granted', detail: 'granted' };
+    case RESULTS.LIMITED:
+      return { status: 'granted', detail: 'limited' };
+    case RESULTS.UNAVAILABLE:
+      // The permission doesn't exist on this Android version.
+      return { status: 'denied', detail: 'unsupported' };
+    case RESULTS.DENIED:
+      // A rationale after the request: the user declined the dialog.
+      return { status: 'denied', detail: 'denied' };
+    default:
+      // BLOCKED: no rationale after the request.
+      if (rationaleBefore) return { status: 'denied', detail: 'denied' };
+      // Requested before, and no rationale: Android showed no dialog.
+      if (requestedBefore) return { status: 'denied', detail: 'permanently_denied' };
+      // The first request, and no rationale: the user closed the dialog without making a choice.
+      return { status: 'denied' };
+  }
+}
+
+// Android: requests one permission.
+function requestAndroid(permission: Permission): Promise<FlowPermissionResponse> {
+  return answerAndroid(permission, (rationale) => request(permission, rationale));
+}
+```
+
+### Hataları Yönetme \{#handle-errors\}
+
+Handler'ınız bir hata fırlattığında veya promise'i reddedildiğinde, Adapty SDK `detail` özelliği olmadan `{ status: 'denied' }` değerini iletir. Flow bunun ardından **After response** eylemlerini çalıştırır.
 
 ## Handler'ı kaydedin \{#register-the-handler\}
 
 :::warning
-**`onRequestPermission` handler'ı olmadan kullanıcıya hiçbir zaman izin sorulmaz.** Handler'ı olmayan bir flow view'da Adapty SDK, herhangi bir iletişim kutusu göstermeden `denied` yanıtı döner ve log'una bir uyarı yazar; flow ise **After response** aksiyonlarını hemen çalıştırır.
+**`onRequestPermission` handler'ı olmadan kullanıcıya hiçbir zaman izin sorulmaz.** Handler'ı olmayan bir flow view'da Adapty SDK, herhangi bir iletişim kutusu göstermeden ve `detail` özelliği olmadan `{ status: 'denied' }` değerini geçirir ve günlüğüne bir uyarı yazar. Flow, **After response** eylemlerini hemen çalıştırır. [`flow_permission_answered`](#track-permission-requests-in-analytics) olayının `outcome` özelliği `no_status` olarak raporlanır.
 :::
 
-Handler'ı, uygulamanızın oluşturduğu her flow view'a ekleyin. Flow yazarları, **Request permission** aksiyonunu daha sonra herhangi bir flow'a ekleyebilir; uygulama güncellemesi gerekmez. Handler'ı olmayan bir flow view, kullanıcıya sormadan `denied` yanıtı döner.
+Handler'ı, view ekrana gelmeden önce uygulamanızın oluşturduğu her flow view'a ayarlayın.
 
 <Tabs groupId="presentation-method" queryString>
 <TabItem value="platform" label="React component" default>
 
-İşleyiciyi `AdaptyFlowView`'ın `onRequestPermission` prop'una iletin:
+İşleyiciyi `AdaptyFlowView` bileşeninin `onRequestPermission` prop'una geçirin:
 
 ```typescript showLineNumbers title="React Native (TSX)"
 
@@ -89,9 +211,9 @@ function MyFlow({ flow }: { flow: AdaptyFlow }) {
 ```
 
 </TabItem>
-<TabItem value="standalone" label="Modal presentation">
+<TabItem value="standalone" label="Modal sunum">
 
-Görünümü sunmadan önce `setEventHandlers` ile işleyiciyi kaydedin:
+View'ı sunmadan önce işleyiciyi `setEventHandlers` metoduyla kaydedin:
 
 ```typescript showLineNumbers title="React Native"
 
@@ -107,6 +229,167 @@ await view.present();
 </TabItem>
 </Tabs>
 
+## İzinleri tanımlayın \{#declare-the-permissions\}
+
+Handler'ınızın talep ettiği her izin için iOS'ta `ios/<YourApp>/Info.plist` dosyasına ve Android'de `android/app/src/main/AndroidManifest.xml` dosyasına şu tanımlamaları ekleyin:
+
+<FlowPermissionDeclarations />
+
+Örneğin, yalnızca `requestPush()` ve `requestCamera()` fonksiyonlarını kopyalayan bir uygulama, iOS'ta `Info.plist` dosyasına `NSCameraUsageDescription` anahtarını ekler. Android'de ise uygulama şu izinleri tanımlar:
+
+```xml title="android/app/src/main/AndroidManifest.xml"
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+<uses-permission android:name="android.permission.CAMERA" />
+```
+
+Her iznin kullanıcılara ne gösterdiği, hangi işletim sistemi sürümlerini gerektirdiği ve işletim sisteminin raporladığı sonuç için hangi değerin geçilmesi gerektiği hakkında bilgi almak için [iOS](ios-system-permissions) ve [Android](android-system-permissions) üzerindeki Sistem izinlerine bakın.
+
 ## İzin isteğini test etme \{#test-the-permission-request\}
 
-iOS, bildirim iletişim kutusunu uygulama yüklemesi başına yalnızca bir kez gösterir. Android ise kullanıcı bildirimlere izin verdikten veya iki kez reddettikten sonra bu kutuyu bir daha göstermez. Testi yaparken flow içinde iletişim kutusunu tekrar görmek için uygulamayı cihazdan silip yeniden yükleyin. Ardından flow'u açın ve **Request permission** (İzin iste) eylemine ulaşın. Eğer iletişim kutusu görünmeden flow devam ediyorsa, flow görünümünün `onRequestPermission` işleyicisine sahip olduğundan, Android uygulamasının `POST_NOTIFICATIONS` iznini bildirdiğinden ve Android 13 ya da daha yeni bir sürümü hedeflediğinden emin olun.
+iOS, her izin uyarısını uygulama kurulumu başına yalnızca bir kez gösterir; çünkü iOS kullanıcının tercihini saklar. Aşağıdaki izinler bu kuralın istisnasıdır:
+
+- **Konum**: **Bir Kez İzin Ver** süresi dolduktan sonra konum uyarısı tekrar görünür. İkinci bir uyarıda kullanıcı, erişimi Her Zaman veya hassas konuma yükseltebilir. Hassas konum isteyen uyarı, sonraki bir oturumda tekrar görünebilir.
+- **Sağlık verileri**: Sağlık erişim sayfası, uygulamanın ilk kez talep ettiği her veri türü için tekrar görünür.
+- **Uygulama takibi (ATT)**: AB'de, kullanıcının izlemeyi uyarıdan onaylamasından veya reddetmesinden bir yıl sonra uygulama tekrar sorabilir.
+- **Takvim**: iOS 17 ve sonrasında, kullanıcı yalnızca yazma erişimi verdikten sonra tam erişim için yapılan ilk istek ikinci bir uyarı gösterir.
+
+Android, kullanıcı izni verdikten sonra izin iletişim kutusunu göstermeyi bırakır. Android 11 ve sonrasında, kullanıcı izni iki kez reddederse Android de iletişim kutusunu göstermeyi bırakır. iOS veya Android'de flow'u test ederken izin iletişim kutusunu tekrar görmek için:
+
+1. Uygulamayı cihazdan silin ve yeniden yükleyin.
+2. Flow'u açın ve **Request permission** eylemine ulaşın.
+
+Android'de hem izni hem de `answerAndroid()` fonksiyonunun kaydettiği değerleri sıfırlamak için, `adb shell pm clear <package>` komutuyla uygulama verilerini temizleyin.
+
+Hiçbir iletişim kutusu görünmüyorsa ve flow devam ediyorsa, flow izin isteğini gönderdikten hemen sonra bir sonuç aldı. Flow view üzerinde `onRequestPermission` handler'ını ayarlayın. iOS'ta, izni `setup_permissions` çağrısına ekleyin. Android'de, izni manifest dosyasında tanımlayın. Android'de bildirimler için Android 13 veya sonrasını hedefleyin. iOS Simulator'da, react-native-permissions uyarı göstermeksizin Bluetooth ve Apple Music için `RESULTS.UNAVAILABLE` döndürür. Bu uyarıları görmek için gerçek bir cihazda test edin.
+
+## İzin isteklerini analitikte takip etme \{#track-permission-requests-in-analytics\}
+
+Her izin için kaç kullanıcının izin verdiğini veya reddettiğini saymak için, flow görünümünün [`onAnalytics` işleyicisinde](react-native-handling-events-1#analytics-events) izin olaylarını okuyun.
+
+<FlowPermissionEvents />
+
+## Her izin için kod \{#code-for-each-permission\}
+
+Bu bölümdeki her fonksiyon tek bir izin ister ve sonucu flow'a döndürür. Handler ve yardımcı fonksiyonlarla birlikte `permissions.ts` dosyasına ekleyin. Her iznin kurulum satırı, `ios/Podfile` dosyanızdaki `setup_permissions` çağrısına eklemeniz gereken tanımlamaları ve adı belirtir.
+
+Diğer izinler için fonksiyonlar iki kalıptan birini izler. `requestCamera()` fonksiyonu doğrudan bir istek yapar. `requestLocationWhenInUse()` fonksiyonu ise bir zaman aşımından sonra beklemeyi durdurur; çünkü iOS hiçbir zaman geri dönmeyebilir. Her izin için ne isteneceği ve hangi sonucun iletileceği hakkında bilgi almak için [iOS](ios-system-permissions) ve [Android](android-system-permissions) üzerindeki Sistem izinleri bölümüne bakın.
+
+iOS'ta, react-native-permissions kısıtlı erişimi `RESULTS.UNAVAILABLE` olarak raporlar; bu nedenle her fonksiyon `restricted` yerine `unsupported` döndürür. Flow, **When denied** aksiyonları yerine **After response** aksiyonlarını çalıştırır.
+
+### Her izin için kütüphane çağrıları \{#library-calls-for-each-permission\}
+
+Bu tablo, her izin için react-native-permissions ile ne talep edileceğini listeler. **iOS setup name** sütunu, `setup_permissions` çağrısında listelenmesi gereken adı içerir. Tire, react-native-permissions'ın böyle bir isteğe sahip olmadığı anlamına gelir. Bu tür bir izni uygulamanızın yerel modülünde talep edin ya da `unsupported` değerini geçen işleyicinin `default` dalına bırakın.
+
+| Değer | iOS | iOS kurulum adı | Android |
+|:------|:----|:----------------|:--------|
+| `push` | `requestNotifications()` | `Notifications` | Android 13 ve sonrasında `requestNotifications()`. Android 12 ve öncesinde `checkNotifications()` |
+| `tracking` | `PERMISSIONS.IOS.APP_TRACKING_TRANSPARENCY` | `AppTrackingTransparency` | — |
+| `location_when_use` | `PERMISSIONS.IOS.LOCATION_WHEN_IN_USE` | `LocationWhenInUse` | `PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION` ve `PERMISSIONS.ANDROID.ACCESS_COARSE_LOCATION`, `requestMultiple()` ile birlikte |
+| `location_always` | `PERMISSIONS.IOS.LOCATION_ALWAYS` | `LocationWhenInUse` ve `LocationAlways` | `PERMISSIONS.ANDROID.ACCESS_BACKGROUND_LOCATION`, ön plan konum izni verildikten sonra |
+| `location_full_accuracy` | `PERMISSIONS.IOS.LOCATION_WHEN_IN_USE`, ardından `requestLocationAccuracy({ purposeKey })` | `LocationWhenInUse` ve `LocationAccuracy` | `PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION` ve `PERMISSIONS.ANDROID.ACCESS_COARSE_LOCATION`, `requestMultiple()` ile birlikte |
+| `camera` | `PERMISSIONS.IOS.CAMERA` | `Camera` | `PERMISSIONS.ANDROID.CAMERA` |
+| `microphone` | `PERMISSIONS.IOS.MICROPHONE` | `Microphone` | `PERMISSIONS.ANDROID.RECORD_AUDIO` |
+| `photos` | `PERMISSIONS.IOS.PHOTO_LIBRARY` | `PhotoLibrary` | Android 13 ve sonrasında `PERMISSIONS.ANDROID.READ_MEDIA_IMAGES`, `PERMISSIONS.ANDROID.READ_MEDIA_VIDEO` ve `PERMISSIONS.ANDROID.READ_MEDIA_VISUAL_USER_SELECTED`, `requestMultiple()` ile birlikte. Android 12 ve öncesinde `PERMISSIONS.ANDROID.READ_EXTERNAL_STORAGE` |
+| `media_library` | `PERMISSIONS.IOS.MEDIA_LIBRARY` | `MediaLibrary` | Android 13 ve sonrasında `PERMISSIONS.ANDROID.READ_MEDIA_AUDIO`. Android 12 ve öncesinde `PERMISSIONS.ANDROID.READ_EXTERNAL_STORAGE` |
+| `music` | `PERMISSIONS.IOS.STOREKIT` | `StoreKit` | — |
+| `speech` | `PERMISSIONS.IOS.SPEECH_RECOGNITION` | `SpeechRecognition` | `PERMISSIONS.ANDROID.RECORD_AUDIO` |
+| `contacts` | `PERMISSIONS.IOS.CONTACTS` | `Contacts` | `PERMISSIONS.ANDROID.READ_CONTACTS` |
+| `calendar` | `PERMISSIONS.IOS.CALENDARS`, ardından reddedilmesinin ardından `check(PERMISSIONS.IOS.CALENDARS_WRITE_ONLY)` | `Calendars` ve `CalendarsWriteOnly` | `PERMISSIONS.ANDROID.READ_CALENDAR` ve `PERMISSIONS.ANDROID.WRITE_CALENDAR`, `requestMultiple()` ile birlikte |
+| `reminders` | `PERMISSIONS.IOS.REMINDERS` | `Reminders` | — |
+| `health` | — | — | — |
+| `motion` | `PERMISSIONS.IOS.MOTION` | `Motion` | Android 10 ve sonrasında `PERMISSIONS.ANDROID.ACTIVITY_RECOGNITION` |
+| `bluetooth` | `PERMISSIONS.IOS.BLUETOOTH` | `Bluetooth` | Android 12 ve sonrasında `PERMISSIONS.ANDROID.BLUETOOTH_SCAN` ve `PERMISSIONS.ANDROID.BLUETOOTH_CONNECT`, `requestMultiple()` ile birlikte. Android 11 ve öncesinde `PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION` |
+| `local_network` | — | — | `targetSdk` değeri 37 veya üzeri olan bir uygulamada `android.permission.ACCESS_LOCAL_NETWORK` |
+| `homekit` | — | — | — |
+| `focus_status` | — | — | — |
+| `siri` | `PERMISSIONS.IOS.SIRI` | `Siri` | — |
+
+Bu değerler için react-native-permissions, Sistem izinlerinden farklıdır:
+
+- **`location_full_accuracy`, `photos`, `calendar` ve `bluetooth`**: Android'de, iletişim kutusunda ikinci bir ret `permanently_denied` yerine `denied` döndürür; çünkü `requestMultiple()` fonksiyonu bir gerekçe geri çağrısı almaz.
+- **`tracking`**: AB'de, kullanıcı uyarıda takibi onaylayıp reddettikten bir yıl sonra uygulama yeniden sorabilir. react-native-permissions uyarıyı tekrar gösteremez: `request()` fonksiyonu saklanan durumu döndürür. Yeniden sormak için uyarının tarihini uygulamanıza kaydedin. Bir yıl sonra, uygulamanızın yerel modülünden iOS'un `ATTrackingManager.requestTrackingAuthorization()` metodunu çağırın ve sonucunu flow'a aktarın.
+- **`location_always`**: iOS'ta, bir `PERMISSIONS.IOS.LOCATION_ALWAYS` isteğinin ardından react-native-permissions iki durumda `RESULTS.BLOCKED` raporlar: kullanıcı yükseltme uyarısında **Keep Only While Using** seçeneğini seçtiyse ya da kullanıcı daha önce **Allow Once** seçtiği için iOS herhangi bir uyarı gösteremediyse. Her ikisi için de `denied` geçin.
+- **`location_full_accuracy`**: iOS'ta, kullanıcı yaklaşık konumu koruyorsa `requestLocationAccuracy()` fonksiyonu `'reduced'` döndürür: `denied` geçin. iOS uyarı göstermediğinde `requestLocationAccuracy()` fonksiyonu reddeder: sonucu `detail` özelliği olmadan geçin. Android'de, `requestMultiple()` fonksiyonu kullanıcının izin verdiği bir izni talep etmez. Yaklaşık konum izni verildiğinde, fonksiyon yalnızca `ACCESS_FINE_LOCATION` ister. Bazı Android 12 sürümleri bu isteği yoksayar, dolayısıyla kullanıcı herhangi bir iletişim kutusu görmez.
+- **`music`**: `PERMISSIONS.IOS.STOREKIT` için yapılan bir istek, `SKCloudServiceController.requestAuthorization(_:)` metodunu çağırır. Bu metot MusicKit ile aynı yetkilendirmeyi döndürür; ancak Apple bunu iOS 18'de kullanımdan kaldırdı. MusicKit'in `MusicAuthorization.request()` metoduyla erişim talep etmek için yerel bir modül kullanın.
+- **`speech`**: Android'de, react-native-permissions `SpeechRecognizer.isRecognitionAvailable()` metodunu çağırmaz. Konuşma tanıma hizmeti olmayan bir cihazda `unsupported` geçmek için bu metodu yerel bir modülde çağırın.
+- **`calendar`**: iOS 17 ve sonrasında, `PERMISSIONS.IOS.CALENDARS` için yapılan bir istek tam erişim talep eder. Bu isteğin ardından react-native-permissions yalnızca yazma erişimini `RESULTS.BLOCKED` olarak raporlar. Yalnızca yazma erişimi için `limited` geçmek amacıyla, bir ret sonrasında `check()` fonksiyonuyla `PERMISSIONS.IOS.CALENDARS_WRITE_ONLY` değerini okuyun. Bu sabit için `check()` fonksiyonu, yalnızca yazma erişimiyle `RESULTS.GRANTED` döndürür ve herhangi bir uyarı göstermez.
+- **`bluetooth`**: Android'de, react-native-permissions `FEATURE_BLUETOOTH` sistem özelliğini okumaz. Bluetooth'u olmayan bir cihazda `unsupported` geçmek için bu özelliği yerel bir modülde okuyun.
+
+### Push bildirimleri \{#push\}
+
+`POST_NOTIFICATIONS` iznini Android manifest dosyasına ekleyin. Podfile'ınızdaki `setup_permissions` çağrısına `Notifications` ekleyin. [iOS](ios-system-permissions#push) ve [Android](android-system-permissions#push) için sistem izinlerine bakın.
+
+```typescript showLineNumbers title="permissions.ts"
+async function requestPush(): Promise<FlowPermissionResponse> {
+  if (Platform.OS === 'ios') {
+    const before = await checkNotifications();
+    const decided = before.status !== RESULTS.DENIED;
+    const { status, settings } = decided
+      ? before
+      : await requestNotifications(['alert', 'badge', 'sound']);
+    // react-native-permissions reports provisional authorization as GRANTED.
+    if (status === RESULTS.GRANTED && settings.provisional) {
+      return { status: 'granted', detail: 'provisional' };
+    }
+    // LIMITED is the ephemeral authorization of an App Clip.
+    if (status === RESULTS.LIMITED) return { status: 'granted', detail: 'granted' };
+    return iosAnswer(status, decided);
+  }
+  if (Platform.OS === 'android' && Platform.Version < 33) {
+    // Android 12 and earlier show no dialog: notifications are on unless the user turned them off.
+    const { status } = await checkNotifications();
+    return status === RESULTS.GRANTED
+      ? { status: 'granted', detail: 'granted' }
+      : { status: 'denied', detail: 'permanently_denied' };
+  }
+  return answerAndroid('android.permission.POST_NOTIFICATIONS', async (rationale) => {
+    const { status } = await requestNotifications([], rationale);
+    return status;
+  });
+}
+```
+
+- Kullanıcı bildirim iznini verdiyse uygulamanız bildirim gösterebilir. Push bildirimleri almak için, flow'ların dışında yaptığınız gibi, cihazı push sağlayıcınıza kaydedin.
+
+### Uygulama kullanılırken konum \{#location_when_use\}
+
+`Info.plist` dosyasına `NSLocationWhenInUseUsageDescription` anahtarını ekleyin. Android manifest dosyasına `ACCESS_COARSE_LOCATION` ve `ACCESS_FINE_LOCATION` izinlerini ekleyin. Podfile'ınızdaki `setup_permissions` çağrısında `LocationWhenInUse` öğesini listeleyin. [iOS](ios-system-permissions#location_when_use) ve [Android](android-system-permissions#location_when_use) için Sistem izinlerine bakın.
+
+```typescript showLineNumbers title="permissions.ts"
+async function requestLocationWhenInUse(): Promise<FlowPermissionResponse> {
+  if (Platform.OS === 'ios') {
+    const before = await check(PERMISSIONS.IOS.LOCATION_WHEN_IN_USE);
+    if (before !== RESULTS.DENIED) return iosAnswer(before, true);
+    // iOS may never call back, for example in the background: wait at most 50 seconds,
+    // so the flow gets the result before it reports flow_permission_unanswered at 60 seconds.
+    await Promise.race([
+      request(PERMISSIONS.IOS.LOCATION_WHEN_IN_USE),
+      new Promise<void>((resolve) => setTimeout(resolve, 50_000)),
+    ]);
+    return iosAnswer(await check(PERMISSIONS.IOS.LOCATION_WHEN_IN_USE), false);
+  }
+  const { ACCESS_COARSE_LOCATION, ACCESS_FINE_LOCATION } = PERMISSIONS.ANDROID;
+  // One flag for every request that shows the location dialog.
+  return answerAndroid('location', async () => {
+    // Request both: some Android 12 releases ignore a request for fine location alone.
+    const result = await requestMultiple([ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION]);
+    // Approximate location is enough to grant the permission.
+    return result[ACCESS_COARSE_LOCATION];
+  });
+}
+```
+
+- **Sınırlama**: Android'de, iletişim kutusundaki ikinci reddetme işlemi `denied` yerine `permanently_denied` değerini iletir; çünkü `requestMultiple()` fonksiyonu gerekçe (rationale) geri çağrısı almaz. Uygulamanız `detail` değerlerinden herhangi birini ilettikten sonra, flow **When denied** eylemlerini çalıştırır.
+
+### Kamera \{#camera\}
+
+`NSCameraUsageDescription` anahtarını `Info.plist` dosyasına, `CAMERA` iznini ise Android manifest dosyasına ekleyin. Podfile'ınızdaki `setup_permissions` çağrısında `Camera` öğesini listeleyin. Sistem izinleri için [iOS](ios-system-permissions#camera) ve [Android](android-system-permissions#camera) sayfalarına bakın.
+
+```typescript showLineNumbers title="permissions.ts"
+async function requestCamera(): Promise<FlowPermissionResponse> {
+  if (Platform.OS === 'ios') return requestIOS(PERMISSIONS.IOS.CAMERA);
+  return requestAndroid(PERMISSIONS.ANDROID.CAMERA);
+}
+```
+
+- **Sınırlama**: Android'de react-native-permissions, `FEATURE_CAMERA_ANY` sistem özelliğini okumadığından, kamerasız bir cihazda fonksiyon `unsupported` döndürmek yerine diyaloğu gösterir.

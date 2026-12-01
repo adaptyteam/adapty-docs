@@ -1,69 +1,143 @@
 ---
 title: "フローでの権限リクエストの処理 - Capacitor"
-description: "onRequestPermission ハンドラーを使用して、Capacitor アプリのフローからプッシュ通知の権限をユーザーにリクエストし、その回答をフローに返します。"
-metadataTitle: "フローの権限処理 - Capacitor | Adapty ドキュメント"
+description: "onRequestPermission ハンドラーを使用して、Capacitor アプリのフローからプッシュ通知やカメラアクセスなどのシステム権限をユーザーに要求し、結果をフローに渡します。"
+metadataTitle: "フロー権限の処理 - Capacitor | Adapty ドキュメント"
 ---
 
-[フロー](adapty-flow-builder)は、**Request permission** アクションを使って、ユーザーにプッシュ通知の送信許可を求めることができます。たとえば、通知の目的を説明するオンボーディング画面などで利用できます。Adapty SDK 自体がシステムの許可ダイアログを表示するわけではありません。リクエストはアプリ内の `onRequestPermission` ハンドラーに渡されます。アプリがダイアログを表示し、ユーザーの回答を返すと、フローが続行されます。
+[フロー](adapty-flow-builder)は、**Request permission** アクションを使ってユーザーにシステム権限を要求できます。通知、カメラ、位置情報などの保護された機能をアプリが使用する前に、OSはユーザーに権限を求めます。たとえば、オンボーディング画面でプッシュ通知について説明してから権限を要求したり、フローがドキュメントスキャン機能の前にカメラへのアクセスを求めたりすることができます。Adapty SDKはシステム権限ダイアログを自身では表示しません。権限リクエストをアプリ内の `onRequestPermission` ハンドラーに渡します。アプリがダイアログを表示し、結果をフローに返すと、フローが処理を続行します。
 
 ## 始める前に \{#before-you-start\}
 
 必要なもの:
 
-- **Adapty Capacitor SDK 4.1.0 以降**: バージョン 4.1.0 は `onRequestPermission` ハンドラーを含む最初の安定版リリースです。
-- **Request permission アクションを含むフロー**: フロー & ペイウォールビルダーで、要素の **On Tap** または **On Screen Appear** トリガーに **Request permission** アクションを追加します。**After response** セクションに、ユーザーが回答した後に実行するアクション（**Navigate Next** など）を追加します。アクションの設定については、[Request permission](onboarding-actions#request-permission) を参照してください。
-- **通知ダイアログを表示するライブラリ**: この例では [`@capacitor/push-notifications`](https://capacitorjs.com/docs/apis/push-notifications) プラグインを使用しています。ダイアログを表示できるプラグインであれば他のものでも問題ありません。
-- **Android マニフェストの `POST_NOTIFICATIONS` パーミッションと `targetSdk` 33 以降**: Android 13 以降では、パーミッションを宣言し Android 13 以降をターゲットにしているアプリにのみ通知パーミッションダイアログが表示されます。
+- **Adapty Capacitor SDK 4.1.0以降**: バージョン4.1.0は`onRequestPermission`ハンドラーを搭載した最初の安定版リリースです。
+- **パーミッションダイアログを表示するプラグイン**: このガイドのコードでは、公式プラグイン[`@capacitor/push-notifications`](https://capacitorjs.com/docs/apis/push-notifications)、[`@capacitor/geolocation`](https://capacitorjs.com/docs/apis/geolocation)、[`@capacitor/camera`](https://capacitorjs.com/docs/apis/camera)を使用し、ヘルパーとして[`@capacitor/local-notifications`](https://capacitorjs.com/docs/apis/local-notifications)と[`@capacitor/device`](https://capacitorjs.com/docs/apis/device)を利用します。アプリがリクエストするパーミッションのプラグインのみをインストールしてください。ダイアログを表示する他のプラグインも同様に使用できます。
+- **ハンドラーがリクエストするパーミッションの宣言**: iOSでは目的文字列（`Info.plist`にユーザーへの理由を記載するテキスト）、Androidではマニフェストの`<uses-permission>`要素が必要です。[パーミッションの宣言](#declare-the-permissions)を参照してください。
+- **AndroidでのプッシュNotificationには、`targetSdk`プロパティを33以上に設定**: Android 13以降をターゲットにしたアプリのみ、通知パーミッションダイアログの表示タイミングを選択できます。
 
-  ```xml title="android/app/src/main/AndroidManifest.xml"
-  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-  ```
+:::note
+**ハンドラーがすでにプッシュ通知を要求している場合**: プッシュ通知のリクエストに対して、ハンドラーのコードを変更する必要はありません。ハンドラーが `{ status: 'denied' }` で解決された場合、フローは **After response** アクションを実行します。フローに **When denied** アクションを実行させるには、`detail` プロパティに `'denied'`、`'restricted'`、または `'permanently_denied'` を設定してください。その他のパーミッションをリクエストするには、ハンドラーに対応するケースを追加してください。
+:::
+
+## フローにリクエストを追加する \{#add-the-request-to-a-flow\}
+
+:::link
+メイン記事: [フローでの権限リクエスト](flow-permissions)
+:::
+
+Flow & Paywall Builder で、要素の **On Tap** または **On Screen Appear** トリガーに **Request permission** アクションを追加します。アクション内で **Permission** ドロップダウンから権限を選択し、各結果に対するアクションを追加してください。
 
 ## フローが権限をリクエストする仕組み \{#how-the-flow-requests-a-permission\}
 
 1. フローが **Request permission** アクションに到達します（ユーザーが要素をタップするか、画面が表示されたとき）。
-2. Adapty SDK が `push` 権限とともにあなたの `onRequestPermission` ハンドラーを呼び出します。
-3. アプリがシステムダイアログを表示し、ハンドラーのプロミスを `{ status: 'granted' }` または `{ status: 'denied' }` に解決します。
-4. フローが **After response** アクションを実行します。どちらの回答でも同じアクションが実行されます。
+2. Adapty SDK は、アクションで選択された権限（`push` や `camera` など）とともに、`onRequestPermission` ハンドラーを呼び出します。
+3. アプリがシステムダイアログを表示します。ハンドラーの Promise は、`status` プロパティに結果、`detail` プロパティに文字列を持つオブジェクトに解決されます。例：`{ status: 'denied', detail: 'permanently_denied' }`。
 
-フローは、ハンドラーのPromiseが解決されるまでそのスクリーンで待機します。Promiseが解決されない場合、フローはそのスクリーンに留まります。たとえばユーザーがすでに回答済みの場合など、OSがダイアログを表示しないときは、`PushNotifications.requestPermissions()` が現在のステータスをすぐに返し、フローは **After response** アクションをすぐに実行します。Android 12以前では、アプリに通知のランタイム権限が不要なため、プラグインはダイアログなしで `granted` を返します。**After response** アクションがスクリーンを離れる場合、ユーザーは権限をリクエストするスクリーンを一瞬だけ目にします。
+<FlowPermissionAnswers />
 
-**On Screen Appear**では、ユーザーが**Navigate back**アクションで画面に戻ってきたときに、フローはリクエストを再送しません。**On Tap**では、タップのたびに新しいリクエストが送信されますが、リクエストが回答待ちの間のタップは例外です。
+フローは、ハンドラーのPromiseが解決されるまで画面上で待機します。Promiseが解決されない場合、フローはその画面にとどまります。OSがダイアログを表示しない場合（たとえば、ユーザーがすでにパーミッションを許可または拒否していた場合）、プラグインは現在のパーミッション状態を返します。Android 12以前では、アプリに通知のランタイムパーミッションが不要なため、このガイドのコードはダイアログを表示するのではなく、通知の設定を読み取ります。いずれの場合も、ハンドラーはユーザーの操作を待たずに結果を渡します。フローはその結果に対応するアクションをすぐに実行します。これらのアクションによって画面が遷移する場合、パーミッションをリクエストする画面はほんの一瞬だけ表示されます。
+
+フローはハンドラーに対して、権限のリクエストを1つずつ送信します。[アクションのトリガー](onboarding-actions#request-permission)によって、フローがリクエストを送信する頻度が決まります。ハンドラーは同じ権限のリクエストを複数回受け取ることがあります（例：タップのたびに）。その都度、OSが現在報告している状態の結果を返してください。
 
 ## ハンドラーを実装する \{#implement-the-handler\}
 
-`onRequestPermission` ハンドラーは非同期です。ユーザーの回答を含むオブジェクトに解決される Promise を返します。
+:::warning
+**アプリが宣言しているパーミッションのみをリクエストしてください。それ以外のパーミッションについては、ハンドラーの `default` ブランチがプロミスを `{ status: 'denied', detail: 'unsupported' }` で解決します。** ほとんどのパーミッションでは、`Info.plist` にパーミッションの用途文字列が存在しない状態でアプリがそのパーミッションをリクエストすると、iOS はアプリを強制終了します。フロー作成者はいつでもパーミッションリクエストを追加できるため、そのリクエストが追加される前にリリースされたアプリバージョンにもフローが届く可能性があります。
+:::
+
+`onRequestPermission` ハンドラーは非同期で、結果を含むオブジェクトに解決されるプロミスを返します。`permissions.ts` では、このハンドラーがプッシュ通知とカメラへのアクセスをリクエストし、それ以外のすべての権限にはダイアログなしで `unsupported` を渡します。このファイルには、以下の2つのヘルパー関数も定義されています。
+
+- **`unsupported()`**: アプリがリクエストしない権限に対する結果を返します。
+- **`toFlowAnswer()`**: リクエストの前後にプラグインが報告する権限の状態を、フローの結果に変換します。
+
+アプリが `denied` または `permanently_denied` を渡すと、フローは **When denied** アクションを実行します。2つの `detail` の値は、[`flow_permission_answered`](#track-permission-requests-in-analytics) の `outcome` プロパティでのみ異なります。`toFlowAnswer()` 関数は、リクエスト前のパーミッション状態によってこれらを区別します。すべての拒否に `denied` を渡すコードと比較すると、`toFlowAnswer()` 関数が変更するのは、フローが1つのケースで実行するアクションだけです。ユーザーが選択せずにダイアログを閉じた場合、`toFlowAnswer()` 関数は `{ status: 'denied' }` を返し、フローは **After response** アクションを実行します。
 
 ```typescript showLineNumbers title="permissions.ts"
 
-export const onRequestPermission: FlowEventHandlers['onRequestPermission'] = async (permission) => {
-  if (permission !== 'push') {
-    // Answer every request: the flow waits on the screen until it gets the answer.
-    return { status: 'denied' };
-  }
+const isAndroid = Capacitor.getPlatform() === 'android';
 
-  // Shows the system dialog, or returns the current status without showing it.
-  const { receive } = await PushNotifications.requestPermissions();
-  return { status: receive === 'granted' ? 'granted' : 'denied' };
+// The result for a permission that the app doesn't request: the flow runs the After response actions.
+function unsupported(): FlowPermissionResponse {
+  return { status: 'denied', detail: 'unsupported' };
+}
+
+// Converts a plugin's permission state before and after the request to the result the flow expects.
+function toFlowAnswer(
+  before: PermissionState | 'limited',
+  after: PermissionState | 'limited',
+): FlowPermissionResponse {
+  switch (after) {
+    case 'granted':
+      return { status: 'granted', detail: 'granted' };
+    case 'limited':
+      return { status: 'granted', detail: 'limited' };
+    case 'prompt-with-rationale':
+      // Android: the user declined the dialog, and Android can show it again.
+      return { status: 'denied', detail: 'denied' };
+    case 'denied':
+      if (before === 'denied') {
+        // Denied before the request, so the OS showed no dialog.
+        // iOS: this includes a restriction by a device policy, which the plugins report as denied.
+        return { status: 'denied', detail: 'permanently_denied' };
+      }
+      if (isAndroid && before === 'prompt') {
+        // Android: no rationale before or after the first request, so the user closed the dialog without making a choice.
+        return { status: 'denied' };
+      }
+      // iOS: the user declined the alert. Android: the user declined the dialog again.
+      return { status: 'denied', detail: 'denied' };
+    default:
+      // 'prompt': the user closed the dialog without making a choice, so the flow runs After response.
+      return { status: 'denied' };
+  }
+}
+
+export const onRequestPermission: FlowEventHandlers['onRequestPermission'] = async (permission) => {
+  switch (permission) {
+    case 'push':
+      return requestPush();
+    case 'camera':
+      return requestCamera();
+    // Add a case for each permission that your app requests.
+    default:
+      // A permission that this app version doesn't request: pass the result without a dialog.
+      return unsupported();
+  }
 };
 ```
 
-`onRequestPermission` が受け取る引数:
+別のパーミッションをリクエストするには、そのためのケースと、リクエストを行う関数を追加してください。関数については、[各パーミッションのコード](#code-for-each-permission) を参照してください。ケースのないパーミッションには、プラグインも宣言も不要です。各関数のインポートは `permissions.ts` の先頭にまとめてください。2つの関数が同じインポートを使用する場合は、1つだけ残してください。
 
-- **`permission`**: フローがリクエストするパーミッション。**Request permission** アクションは `push` を送信します。それ以外の値の場合は `denied` を返し、フローを継続させます。
-- **`customArgs`**: リクエストのカスタム引数。**Request permission** アクションは何も送信しないため、オブジェクトは空になります。
+### リクエストの読み取り \{#read-the-request\}
 
-ユーザーが通知を許可した場合にのみ、プロミスを `{ status: 'granted' }` に解決してください。ハンドラーがエラーをスローするか、プロミスが reject された場合、Adapty SDK は `denied` を返します。
+`onRequestPermission` ハンドラーは以下を受け取ります：
 
-付与された権限により、アプリが通知を表示できるようになります。プッシュ通知を受け取るには、フロー外でアプリが行うのと同様に、プッシュプロバイダーにデバイスを登録してください。
+- **`permission`**: アクションで選択されたパーミッション。[パーミッションの宣言](#declare-the-permissions)の **Value** 列に記載された文字列です。
+- **`customArgs`**: リクエストのカスタム引数。**Request permission** アクションは何も送信しないため、このオブジェクトは空です。
+
+### 結果をフローに渡す \{#pass-the-result-to-the-flow\}
+
+結果をフローに渡すには:
+
+1. `onRequestPermission` ハンドラーで、システムダイアログを表示します。
+2. ハンドラーの Promise をオブジェクトで resolve します。ユーザーが許可した場合は `status` プロパティを `'granted'` に、拒否した場合は `'denied'` に設定します。
+3. フローで **When denied** アクションを実行させるには、`detail` プロパティに `'denied'`、`'restricted'`、または `'permanently_denied'` を設定します。例：`{ status: 'denied', detail: 'permanently_denied' }`。`detail` プロパティなしで未許可の結果を返した場合、フローは **After response** アクションを実行します。
+
+<FlowPermissionStrings />
+
+iOS では、`status` プロパティが `'granted'` または `'denied'` 以外の値を持つ場合、フローは結果を受け取れず、画面に留まります。
+
+### エラーを処理する \{#handle-errors\}
+
+ハンドラーがエラーをスローするか、Promiseがrejectされた場合、Adapty SDKは`detail`プロパティなしで`{ status: 'denied' }`を返します。その後、フローは**After response**アクションを実行します。
 
 ## ハンドラーを登録する \{#register-the-handler\}
 
 :::warning
-**`onRequestPermission` ハンドラーがないと、ユーザーに許可を求めるダイアログが表示されません。** ハンドラーが設定されていないフロービューでは、Adapty SDK はダイアログを表示せず `denied` を返してログに警告を書き込み、フローはすぐに **After response** アクションを実行します。
+**`onRequestPermission` ハンドラーがない場合、ユーザーへの確認は一切行われません。** ハンドラーが設定されていないフロービューでは、Adapty SDK はダイアログを表示せずに `{ status: 'denied' }` を返し（`detail` プロパティもなし）、ログに警告を書き出します。フローはすぐに **After response** アクションを実行します。[`flow_permission_answered`](#track-permission-requests-in-analytics) の `outcome` プロパティは `no_status` と報告されます。
 :::
 
-フローイベントハンドラーを設定するときと同様に、アプリが作成するすべてのフロービューに対して、表示する前にハンドラーを設定してください。フローの作成者はいつでも **Request permission** アクションを任意のフローに追加できます（アプリのアップデートは不要）。ハンドラーが設定されていないフロービューは、ユーザーに確認せずに `denied` を返します。
+アプリで作成するすべてのフローviewに対して、他の[フローイベントハンドラー](capacitor-handling-events)と一緒に、viewを表示する前にハンドラーを設定してください。
 
 ```typescript showLineNumbers title="Capacitor"
 
@@ -76,6 +150,161 @@ await view.setEventHandlers({
 await view.present();
 ```
 
-## 通知許可リクエストをテストする \{#test-the-permission-request\}
+## パーミッションを宣言する \{#declare-the-permissions\}
 
-iOS はアプリのインストールごとに通知ダイアログを1回だけ表示します。Android はユーザーが通知を許可するか、2回拒否した時点で表示を停止します。フローをテストする際にダイアログを再表示するには、デバイスからアプリを削除して再インストールしてください。その後、フローを開いて **Request permission** アクションに到達してください。ダイアログが表示されずにフローが進んだ場合は、フロービューに `onRequestPermission` ハンドラーが設定されているか、また Android アプリが `POST_NOTIFICATIONS` を宣言して Android 13 以降をターゲットにしているかを確認してください。
+ハンドラーがリクエストする各パーミッションについて、iOS では `ios/App/App/Info.plist` に、Android では `android/app/src/main/AndroidManifest.xml` に以下の宣言を追加してください：
+
+<FlowPermissionDeclarations />
+
+例えば、通知とカメラアクセスをリクエストするアプリは、iOS の `Info.plist` に `NSCameraUsageDescription` キーを追加します。Android では、アプリは以下のパーミッションを宣言します：
+
+```xml title="android/app/src/main/AndroidManifest.xml"
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+<uses-permission android:name="android.permission.CAMERA" />
+```
+
+各パーミッションがユーザーに表示する内容、必要な OS バージョン、OS が報告する結果として渡す値については、[iOS](ios-system-permissions) と [Android](android-system-permissions) のシステムパーミッションを参照してください。
+
+## 権限リクエストをテストする \{#test-the-permission-request\}
+
+iOSは権限の確認ダイアログをアプリのインストールごとに1回しか表示しません。これはiOSがユーザーの選択を保持しているためです。ただし、以下の権限は例外です：
+
+- **位置情報**: **Allow Once** の有効期限が切れると、位置情報のアラートが再度表示されます。2回目のアラートでは、ユーザーはアクセスを「常に許可」または正確な位置情報に変更できます。正確な位置情報を求めるアラートは、後のセッションで再度表示される場合があります。
+- **ヘルスデータ**: アプリが初めてリクエストするデータタイプごとに、ヘルスアクセスシートが再度表示されます。
+- **アプリのトラッキング（ATT）**: EUでは、ユーザーがアラートでトラッキングを許可または拒否してから1年後に、アプリが再度確認を求めることができます。
+- **カレンダー**: iOS 17以降では、ユーザーが書き込み専用アクセスを許可した後、フルアクセスへの最初のリクエスト時に2回目のアラートが表示されます。
+
+Androidは、ユーザーが権限を付与した後、権限ダイアログの表示を停止します。Android 11以降では、ユーザーが権限を2回拒否した後もダイアログの表示を停止します。iOSまたはAndroidでテスト中に再度権限ダイアログを表示するには、デバイスからアプリを削除して再インストールしてください。その後、フローを開いて **Request permission** アクションに到達してください。
+
+ダイアログが表示されずにフローが次へ進む場合、権限リクエストの送信直後にフローが結果を受け取っています。フロービューに `onRequestPermission` ハンドラーを設定し、Android マニフェストに権限を宣言してください。マニフェストに `CAMERA` 権限がない場合、`@capacitor/camera` プラグインはダイアログを表示せずにカメラアクセスを `granted` と報告します。Android の通知については、Android 13 以降をターゲットにしてください。
+
+## 分析でパーミッションリクエストを追跡する \{#track-permission-requests-in-analytics\}
+
+何人のユーザーが各パーミッションを許可または拒否したかをカウントするには、フロービューの [`onAnalytics` ハンドラー](capacitor-handling-events#analytics-events) でパーミッションイベントを読み取ります。
+
+<FlowPermissionEvents />
+
+## 各パーミッションのコード \{#code-for-each-permission\}
+
+このセクションの各関数は1つのパーミッションをリクエストし、フローに結果を返します。各関数では、`permissions.ts` の `isAndroid` 定数、`unsupported()` 関数、`toFlowAnswer()` 関数を使用します。
+
+他のパーミッションの関数は、2つのパターンのいずれかに従います。`requestCamera()` 関数は直接リクエストを行います。`requestLocationWhenInUse()` 関数はタイムアウト後に待機を停止します。これは、iOS がアラートを表示しない場合にプラグインが返答しないためです。各パーミッションでリクエストする内容と渡す結果については、[iOS](ios-system-permissions) および [Android](android-system-permissions) のシステムパーミッションを参照してください。
+
+### 各パーミッションに対するプラグインの呼び出し \{#plugin-calls-for-each-permission\}
+
+公式の Capacitor プラグインは、これらのパーミッションをリクエストします。各プラグインの `requestPermissions()` メソッドは各パーミッションのステートを返し、`checkPermissions()` メソッドはリクエスト前のステートを返します。
+
+| 値 | プラグインと呼び出し | 読み取るステート |
+|:------|:----------------|:--------------|
+| `push` | `@capacitor/push-notifications`: `PushNotifications.requestPermissions()`。Android 12 以前は `@capacitor/local-notifications`: `LocalNotifications.checkPermissions()` | `receive`、Android 12 以前は `display` |
+| `location_when_use` | `@capacitor/geolocation`: `Geolocation.requestPermissions({ permissions: ['location'] })` | `coarseLocation` |
+| `location_full_accuracy` | `@capacitor/geolocation`: `Geolocation.requestPermissions({ permissions: ['location'] })`（Android のみ） | `location` |
+| `camera` | `@capacitor/camera`: `Camera.requestPermissions({ permissions: ['camera'] })` | `camera` |
+| `photos` | `@capacitor/camera`: `Camera.requestPermissions({ permissions: ['photos'] })`（iOS のみ） | `photos` |
+| `calendar` | `@capacitor/calendar`: `Calendar.requestPermissions()` | `readCalendar` および `writeCalendar` |
+| `health` | `@capacitor/health-fitness`: `HealthFitness.requestHealthPermissions()` | なし: Android では、許可後に呼び出しが解決し、それ以外の場合はエラーコードで拒否されます。iOS では、`detail` プロパティなしで結果を渡します |
+
+For these values, the plugins differ from System permissions:
+
+- **`location_full_accuracy`**: Android では、ユーザーが精確な位置情報を選択した場合のみ `location` の状態が `granted` になります。`coarseLocation` の状態が `granted` で `location` の状態がそうでない場合、ユーザーはおおよその位置情報を選択しているため、`denied` を渡してください。iOS では、`@capacitor/geolocation` には精確な位置情報のリクエスト機能がありません。リクエストするには、ローカルプラグインで `CLLocationManager.requestTemporaryFullAccuracyAuthorization(withPurposeKey:)` メソッドを呼び出してください。ローカルプラグインを使用しない場合は、iOS では `unsupported` を渡してください。
+- **`photos`**: Android では、`@capacitor/camera` は写真のパーミッションをリクエストせず、`checkPermissions()` メソッドは常に `photos` の状態を `granted` と報告します。Android で写真へのアクセスをリクエストするには、ローカルプラグインで[写真のパーミッション](android-system-permissions#photos)をリクエストしてください。ローカルプラグインを使用しない場合は、Android では `unsupported` を渡してください。
+- **`calendar`**: オプションなしで呼び出すと、[`@capacitor/calendar`](https://capacitorjs.com/docs/apis/calendar) の `Calendar.requestPermissions()` メソッドは `readCalendar` と `writeCalendar` をリクエストします。iOS 17 以降では、このメソッドはフルアクセスを求めます。両方の状態が `granted` の場合は `granted` を渡してください。`writeCalendar` の状態が `granted` で `readCalendar` の状態がそうでない場合、アプリは書き込み専用アクセス権を持っているため、`limited` を渡してください。それ以外の場合は、リクエスト前後の `readCalendar` の状態を `toFlowAnswer()` 関数に渡してください。書き込み専用アクセスのみをリクエストするには、`{ permissions: ['writeCalendar'] }` でメソッドを呼び出し、`writeCalendar` の状態が `granted` のときに `granted` を渡してください。
+- **`health`**: Android では、フルまたは部分的な許可の後にコールが解決されるため、アプリは `limited` を渡すことができません。拒否された後は、`detail` プロパティなしで結果を渡してください。Android では、拒否後と Health Connect のないデバイスの両方でコールが拒否されます。iOS では、コールはヘルスアクセスシートの結果を報告しないため、フローの次のステップを **After response** に設置してください。Health Connect と HealthKit のセットアップについては、[`@capacitor/health-fitness`](https://capacitorjs.com/docs/apis/health-fitness) を参照してください。
+
+公式プラグインは **Motion & Fitness** を含むその他のパーミッションをリクエストしません。`@capacitor/motion` プラグインはウェブ API を通じてモーションイベントを読み取るだけです。このようなパーミッションをリクエストするには、コミュニティプラグインまたは独自のネイティブコードを含むローカルプラグインを使用してください。パーミッションのケースがない場合、ハンドラーの `default` ブランチはそのパーミッションに対して `unsupported` を返します。
+
+`toFlowAnswer()` 関数はフローに以下の結果を渡します：
+
+| リクエスト後の状態 | リクエスト前の状態 | OS | 渡す結果 | アクション |
+|:------------------------|:-------------------------|:---|:---------------|:--------|
+| `granted` | 任意 | iOS および Android | 許可、`granted` | **許可された場合** |
+| `limited` | 任意 | iOS（写真の場合） | 許可、`limited` | **許可された場合** |
+| `prompt-with-rationale` | 任意 | Android: ユーザーがダイアログを拒否した | 未許可、`denied` | **拒否された場合** |
+| `denied` | `denied`: OS がダイアログを表示しなかった | iOS および Android | 未許可、`permanently_denied` | **拒否された場合** |
+| `denied` | `prompt` | iOS: ユーザーがアラートを拒否した | 未許可、`denied` | **拒否された場合** |
+| `denied` | `prompt-with-rationale` | Android: ユーザーが再度ダイアログを拒否した | 未許可、`denied` | **拒否された場合** |
+| `denied` | `prompt` | Android: ユーザーが選択せずにダイアログを閉じた | 未許可、`detail` なし | **応答後** |
+| `prompt` | `prompt` | iOS: ユーザーが選択せずにダイアログを閉じた | 未許可、`detail` なし | **応答後** |
+
+iOS では、Capacitor プラグインが制限された権限を `denied` として報告するため、アプリが `restricted` を渡すことはなく、代わりに `permanently_denied` を渡します。Android では、リクエストが `prompt` を返すことはありません。ユーザーがダイアログを選択せずに閉じた場合、ダイアログなしで拒否した場合と同じ `denied` が返されるため、`toFlowAnswer()` 関数はリクエスト前の状態を読み取ってこれらを区別します。Android では、Capacitor がアプリ独自のストレージに拒否の状態を保存するため、アプリが Capacitor プラグインを通じて権限をリクエストするまでは、リクエスト前の状態が `prompt` になります。
+
+### プッシュ通知 \{#push\}
+
+`POST_NOTIFICATIONS` パーミッションを Android のマニフェストに追加してください。iOS は目的文字列が不要です。[iOS](ios-system-permissions#push) および [Android](android-system-permissions#push) のシステムパーミッションをご参照ください。
+
+```typescript showLineNumbers title="permissions.ts"
+
+async function requestPush(): Promise<FlowPermissionResponse> {
+  if (isAndroid) {
+    const { androidSDKVersion = 0 } = await Device.getInfo();
+    if (androidSDKVersion < 33) {
+      // Android 12 and earlier show no dialog, so read whether notifications are on.
+      const { display } = await LocalNotifications.checkPermissions();
+      return display === 'granted'
+        ? { status: 'granted', detail: 'granted' }
+        : { status: 'denied', detail: 'permanently_denied' };
+    }
+  }
+  const before = await PushNotifications.checkPermissions();
+  // The user granted notifications before this request, or iOS granted provisional authorization.
+  if (before.receive === 'granted') return { status: 'granted', detail: 'granted' };
+  // Shows the system dialog, or returns the current state without it.
+  const after = await PushNotifications.requestPermissions();
+  return toFlowAnswer(before.receive, after.receive);
+}
+```
+
+- ユーザーが通知の許可を与えた場合、アプリは通知を表示できます。プッシュ通知を受け取るには、フローの外部でアプリが行うように、デバイスをプッシュプロバイダーに登録してください。
+- Android 12 以前では、ユーザーが設定で通知をオフにしていても、`PushNotifications` プラグインは `granted` を返します。そのため、この関数は [`@capacitor/device`](https://capacitorjs.com/docs/apis/device) プラグインで Android のバージョンを読み取り、[`@capacitor/local-notifications`](https://capacitorjs.com/docs/apis/local-notifications) プラグインで通知の設定を確認します。
+- **制限事項**: アプリは `.provisional` オプションを使って iOS に仮のプッシュ認証を要求できます。iOS はユーザーに確認せずにそれを許可し、ユーザーが通知を維持するかオフにするかを決定するまで、通知は静かに通知センターにのみ届きます。`PushNotifications` プラグインはこの方法を使いません。`requestPermissions()` メソッドはアラート、サウンド、バッジを要求します。アプリ内の別のコードが仮の認証を要求した場合、プラグインの `checkPermissions()` メソッドはそれを `granted` として報告します。そのため、この関数はリクエストなしで `provisional` ではなく `granted` を返します。
+
+### アプリ使用中の位置情報 \{#location_when_use\}
+
+`NSLocationWhenInUseUsageDescription` と `NSLocationAlwaysAndWhenInUseUsageDescription` キーを `Info.plist` に追加してください。`ACCESS_COARSE_LOCATION` と `ACCESS_FINE_LOCATION` のパーミッションを Android マニフェストに追加してください。システムパーミッションについては [iOS](ios-system-permissions#location_when_use) と [Android](android-system-permissions#location_when_use) を参照してください。
+
+```typescript showLineNumbers title="permissions.ts"
+
+async function requestLocationWhenInUse(): Promise<FlowPermissionResponse> {
+  try {
+    const before = await Geolocation.checkPermissions();
+    // On Android, 'location' requests precise and approximate location together, so the user can choose either.
+    const request = Geolocation.requestPermissions({ permissions: ['location'] });
+    // iOS: without an alert, for example in the background, the plugin never returns, so wait at most 50 seconds.
+    // The flow reports flow_permission_unanswered after 60 seconds without a result.
+    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 50_000));
+    const after = isAndroid ? await request : await Promise.race([request, timeout]);
+    if (after === null) return { status: 'denied' };
+    // Approximate location is enough, so read coarseLocation, which equals location on iOS.
+    return toFlowAnswer(before.coarseLocation, after.coarseLocation);
+  } catch (error) {
+    if ((error as { code?: string }).code === 'OS-PLUG-GLOC-0007') {
+      // Location services are off: iOS reports denied, and on Android this says nothing about the permission.
+      return isAndroid ? { status: 'denied' } : { status: 'denied', detail: 'permanently_denied' };
+    }
+    throw error;
+  }
+}
+```
+
+- `@capacitor/geolocation` プラグインは、アプリ使用中のみ位置情報を要求する場合でも、iOS の2つのキーが両方必要です。
+- Android では、ユーザーが正確な位置情報を選択した場合のみ `location` の状態が `granted` になります。おおよその位置情報を選択したユーザーに対しても **When allowed** アクションを実行させたい場合は、`coarseLocation` の状態を参照してください。
+- iOS では、プラグインはタイムアウトなしでユーザーの選択を待ち続けます。ただし、関数は50秒後に待機を終了し、`detail` プロパティを含まない未許可の結果を渡します。
+- **制限**: プラグインは制限された位置情報アクセスを `denied` として報告するため、関数はフローに `restricted` ではなく `permanently_denied` を渡します。
+
+### カメラ \{#camera\}
+
+`NSCameraUsageDescription` キーを `Info.plist` に追加し、`CAMERA` 権限を Android マニフェストに追加してください。システム権限については [iOS](ios-system-permissions#camera) および [Android](android-system-permissions#camera) を参照してください。
+
+```typescript showLineNumbers title="permissions.ts"
+
+async function requestCamera(): Promise<FlowPermissionResponse> {
+  const before = await Camera.checkPermissions();
+  const after = await Camera.requestPermissions({ permissions: ['camera'] });
+  return toFlowAnswer(before.camera, after.camera);
+}
+```
+
+- Androidマニフェストに`CAMERA`権限がない場合、プラグインはダイアログを表示せずに`camera`の状態を`granted`として報告します。
+- **制限事項**: この関数は`restricted`や`unsupported`をフローに渡しません:
+  - iOSでは、プラグインは制限されたカメラを`denied`として報告するため、関数は`permanently_denied`を渡します。
+  - Androidでは、プラグインはデバイスにカメラがあるかどうかを報告しません。`FEATURE_CAMERA_ANY`システム機能を読み取るには、ローカルプラグインを使用してください。

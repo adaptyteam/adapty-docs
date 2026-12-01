@@ -1,45 +1,59 @@
 ---
 title: "Gestionar solicitudes de permisos en flows - Flutter"
-description: "Solicita a los usuarios permiso para notificaciones push desde un flow en tu aplicación Flutter con AdaptyUISystemRequestsHandler, y devuelve su respuesta al flow."
-metadataTitle: "Gestionar permisos de flows - Flutter | Documentación de Adapty"
+description: "Solicita permisos del sistema, como notificaciones push o acceso a la cámara, desde un flow en tu app Flutter con la clase AdaptyUISystemRequestsHandler, y pasa los resultados al flow."
+metadataTitle: "Gestionar permisos en flows - Flutter | Documentación de Adapty"
 ---
 
-Un [flow](adapty-flow-builder) puede solicitar a los usuarios permiso para enviar notificaciones push mediante la acción **Request permission**, por ejemplo, en una pantalla de onboarding que explique para qué sirven las notificaciones. El SDK de Adapty no muestra el diálogo del sistema por sí mismo. En su lugar, pasa la solicitud a un `AdaptyUISystemRequestsHandler` en tu app. Tu app muestra el diálogo y devuelve la respuesta del usuario, y el flow continúa.
+Un [flow](adapty-flow-builder) puede solicitar a los usuarios un permiso del sistema con la acción **Request permission**. Antes de que tu aplicación pueda usar notificaciones, la cámara, la ubicación u otra función protegida, el sistema operativo pide permiso a los usuarios. Por ejemplo, un flow puede solicitar el permiso de notificaciones push en una pantalla de onboarding que las explica, o el acceso a la cámara antes de una función que escanea documentos. El SDK de Adapty no muestra el diálogo de permisos del sistema por sí mismo. Pasa la solicitud de permiso a una subclase de `AdaptyUISystemRequestsHandler` en tu aplicación. Tu aplicación muestra el diálogo y devuelve el resultado al flow. Luego el flow continúa.
 
 ## Antes de empezar \{#before-you-start\}
 
 Necesitas:
 
-- **Adapty Flutter SDK 4.0.0 o posterior**: Las versiones anteriores no tienen `AdaptyUISystemRequestsHandler`. Consulta [Instalar y configurar el SDK](sdk-installation-flutter).
-- **Un flow con la acción Request permission**: En el Flow & Paywall Builder, añade la acción **Request permission** al disparador **On Tap** o **On Screen Appear** de un elemento. En la sección **After response**, añade las acciones que se ejecutarán después de que el usuario responda, como **Navigate Next**. Para ver la configuración de la acción, consulta [Request permission](onboarding-actions#request-permission).
-- **Una librería que muestre el diálogo de notificaciones**: El ejemplo usa [permission_handler](https://pub.dev/packages/permission_handler). Cualquier otro paquete o tu propio código nativo funciona igual.
-- **El permiso `POST_NOTIFICATIONS` en tu manifiesto de Android y `targetSdk` 33 o superior**: Android 13 y versiones posteriores solo muestran el diálogo de permiso de notificaciones a las apps que declaran el permiso y tienen como objetivo Android 13 o posterior:
+- **Adapty Flutter SDK 4.0.0 o posterior**: Las versiones anteriores no tienen la clase `AdaptyUISystemRequestsHandler`. Consulta [Instalar y configurar el SDK](sdk-installation-flutter).
+- **Una biblioteca que muestre los diálogos de permisos**: Los ejemplos usan [permission_handler](https://pub.dev/packages/permission_handler), con [device_info_plus](https://pub.dev/packages/device_info_plus) para leer la versión de Android. Cualquier otro paquete o tu propio código de plataforma funciona de la misma manera.
+- **Las declaraciones de los permisos que solicita tu handler**: En iOS, una cadena de propósito: el texto en `Info.plist` que indica a los usuarios por qué tu app necesita el permiso. En Android, un elemento `<uses-permission>` en tu Manifest. Consulta [Declarar los permisos](#declare-the-permissions).
+- **Para notificaciones push en Android, la propiedad `targetSdk` configurada en 33 o superior**: Solo las apps que apuntan a Android 13 o posterior pueden elegir cuándo aparece el diálogo de permiso de notificaciones.
+- **permission_handler 13.0.2 o posterior, con permission_handler_apple 9.6.4 o posterior**: Añade `permission_handler: ^13.0.2` y `permission_handler_apple: ^9.6.4` a `pubspec.yaml`. permission_handler 13.0.2 depende de permission_handler_android 14.1.0. La versión 14.1.0 reporta como `PermissionStatus.denied`, y no como `PermissionStatus.permanentlyDenied`, el primer diálogo que el usuario cerró sin hacer una elección. permission_handler_apple 9.6.4 corrige la propiedad `Permission.locationAlways.status` para un usuario que solo concedió acceso a la ubicación mientras usaba la app.
 
-  ```xml showLineNumbers title="android/app/src/main/AndroidManifest.xml"
-  <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-      <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-      <!-- ... -->
-  </manifest>
-  ```
+:::warning
+**En Android, muestra un flow que solicite permisos con el widget `AdaptyUIFlowPlatformView`.** Un flow presentado con el método `AdaptyUI().createFlowView(...).present()` recibe el resultado del permiso solo después de cerrarse, por lo que permanece en espera en la pantalla. Para el widget `AdaptyUIFlowPlatformView`, tu clase `MainActivity` debe extender la clase `FlutterFragmentActivity`: consulta [Incrustar en la jerarquía de widgets](flutter-present-paywalls#embed-in-widget-hierarchy).
+:::
 
-- **Para iOS con CocoaPods**: Añade `PERMISSION_NOTIFICATIONS=1` a `GCC_PREPROCESSOR_DEFINITIONS` en tu `Podfile`, tal como describe la [configuración de permission_handler](https://pub.dev/packages/permission_handler). Sin esto, `Permission.notification.request()` devuelve denegado y iOS no muestra ningún diálogo. Con Swift Package Manager, permission_handler incluye el permiso de notificaciones por defecto.
+:::note
+**Si tu handler ya solicita notificaciones push**: El handler no necesita cambios de código para las solicitudes de notificaciones push. Para `AdaptyUIPermissionResult.denied()`, el flow ejecuta las acciones de **After response**. Para que el flow ejecute las acciones de **When denied** cuando los usuarios rechacen, devuelve `AdaptyUIPermissionResult.denied('denied')`. Para solicitar otros permisos, añade sus casos al handler.
+:::
 
-## Cómo solicita el flow un permiso \{#how-the-flow-requests-a-permission\}
+## Añade la solicitud a un flow \{#add-the-request-to-a-flow\}
+
+:::link
+Artículo principal: [Solicitar permisos en un flow](flow-permissions)
+:::
+
+En el Flow & Paywall Builder, añade la acción **Request permission** al disparador **On Tap** o **On Screen Appear** de un elemento. En la acción, selecciona el permiso en el desplegable **Permission** y añade las acciones para cada resultado.
+
+## Cómo el flow solicita un permiso \{#how-the-flow-requests-a-permission\}
 
 1. El flow llega a la acción **Request permission**: el usuario toca el elemento o aparece la pantalla.
-2. El SDK de Adapty llama a `handlePermission` en tu handler con `AdaptyUIPermission.push`.
+2. El SDK de Adapty llama al método `handlePermission` de tu handler con el permiso seleccionado en la acción, como `AdaptyUIPermission.push` o `AdaptyUIPermission.camera`.
 3. Tu app solicita el permiso al sistema operativo y devuelve `AdaptyUIPermissionResult.granted()` o `AdaptyUIPermissionResult.denied()`.
-4. El flow ejecuta las acciones **After response**. Son las mismas para ambas respuestas.
 
-El flow espera en la pantalla hasta que tu app devuelve la respuesta. Si tu app nunca responde, el flow permanece en la pantalla. Si el sistema operativo no muestra el diálogo, por ejemplo porque el usuario ya lo respondió anteriormente, `Permission.notification.request()` devuelve la respuesta anterior de inmediato y el flow ejecuta las acciones de **After response** enseguida. Si esas acciones cambian la pantalla, el usuario verá la pantalla que solicita el permiso solo por un instante.
+<FlowPermissionAnswers />
 
-Con **On Screen Appear**, el flow no vuelve a enviar la solicitud cuando el usuario regresa a la pantalla con una acción **Navigate back**. Con **On Tap**, cada toque envía una nueva solicitud, excepto los toques mientras una solicitud espera tu respuesta.
+El flow permanece en la pantalla hasta que tu aplicación pase el resultado. Si la aplicación nunca lo pasa, el flow se queda en la pantalla. Si el sistema operativo no muestra ningún diálogo, por ejemplo porque el usuario ya concedió o denegó el permiso antes de esta solicitud, la aplicación pasa el resultado al flow sin esperar al usuario. El flow ejecuta entonces inmediatamente las acciones correspondientes a ese resultado. Si esas acciones cambian de pantalla, el usuario verá la pantalla que solicita el permiso solo por un instante.
 
-## Implementar el handler \{#implement-the-handler\}
+El flow envía a tu app una solicitud de permiso a la vez. [El disparador de la acción](onboarding-actions#request-permission) determina con qué frecuencia el flow envía la solicitud. Tu handler puede recibir el mismo permiso varias veces, por ejemplo en cada tap: devuelve el resultado que corresponda al estado actual del permiso.
 
-Para responder a las solicitudes de permisos, crea una clase que extienda `AdaptyUISystemRequestsHandler` e implementa `handlePermission`. Devuelve denied para los permisos que tu app no solicita.
+## Implementa el handler \{#implement-the-handler\}
+
+:::warning
+**Solicita solo los permisos que tu app declara. Para cualquier otro permiso, un caso wildcard (`_`) en tu handler devuelve `AdaptyUIPermissionResult.denied('unsupported')`.** En la mayoría de los permisos, iOS cierra la app cuando solicita un permiso cuyo string de propósito no está en `Info.plist`. Un autor de flow puede añadir una solicitud de cualquier permiso en cualquier momento, y el flow también llega a versiones de la app publicadas antes de que se añadiera la solicitud.
+:::
+
+Para pasar los resultados de las solicitudes de permisos al flow, crea una clase que extienda la clase `AdaptyUISystemRequestsHandler` e implementa su método `handlePermission`. En este ejemplo, el handler solicita notificaciones push y acceso a la cámara. Para cualquier otro permiso, devuelve `AdaptyUIPermissionResult.denied('unsupported')` sin mostrar ningún diálogo:
 
 ```dart showLineNumbers title="Flutter"
+
 
 class FlowSystemRequestsHandler extends AdaptyUISystemRequestsHandler {
   @override
@@ -48,17 +62,16 @@ class FlowSystemRequestsHandler extends AdaptyUISystemRequestsHandler {
     AdaptyUIPermission permission,
     Map<String, String>? customArgs,
   ) async {
-    // Answer "denied" to every permission your app doesn't request
-    if (permission != AdaptyUIPermission.push) {
-      return const AdaptyUIPermissionResult.denied();
-    }
-
     try {
-      final status = await Permission.notification.request();
-      return status.isGranted
-          ? const AdaptyUIPermissionResult.granted()
-          : const AdaptyUIPermissionResult.denied();
+      return await switch (permission) {
+        AdaptyUIPermission.push => requestPush(),
+        AdaptyUIPermission.camera => requestCamera(),
+        // Add a case for each permission that your app requests.
+        // A permission that this app version doesn't request: pass the result without a dialog.
+        _ => Future.value(const AdaptyUIPermissionResult.denied('unsupported')),
+      };
     } catch (_) {
+      // Not the user's choice: the flow runs the After response actions.
       return const AdaptyUIPermissionResult.denied();
     }
   }
@@ -71,30 +84,279 @@ class FlowSystemRequestsHandler extends AdaptyUISystemRequestsHandler {
 }
 ```
 
-`handlePermission` recibe:
+Para solicitar otro permiso, añade un caso para él en la expresión `switch`. Luego añade su función desde [Código para cada permiso](#code-for-each-permission).
+
+Las funciones `requestPush` y `requestCamera` usan los helpers de [Distinguir un rechazo nuevo de uno anterior](#tell-a-new-refusal-from-an-earlier-refusal).
+
+### Lee la solicitud
+
+El método `handlePermission` recibe:
 
 - **`view`**: La vista del flow que envió la solicitud.
-- **`permission`**: El permiso que solicita el flow. La acción **Request permission** envía `AdaptyUIPermission.push`.
+- **`permission`**: El permiso seleccionado en la acción. La clase `AdaptyUIPermission` tiene una constante para cada valor en [Declara los permisos](#declare-the-permissions), nombrada en camel case: por ejemplo, `AdaptyUIPermission.locationWhenInUse` para `location_when_use`. La propiedad `value` devuelve el valor como cadena de texto.
 - **`customArgs`**: Argumentos personalizados de la solicitud. La acción **Request permission** no envía ninguno, por lo que el valor es `null`.
 
-Si `handlePermission` lanza una excepción o nunca se completa, el flow no recibe respuesta y se queda en la pantalla. Por eso el ejemplo captura los errores.
+### Pasar el resultado al flow \{#pass-the-result-to-the-flow\}
 
-Un permiso concedido permite a tu app mostrar notificaciones. Para recibir notificaciones push, registra el dispositivo con tu proveedor de notificaciones, igual que hace tu app fuera de los flows.
+Para pasar el resultado al flow:
 
-Con un handler registrado, el SDK de Adapty pasa las solicitudes de reseña de la app a `handleAppReviewRequest`, cuyo método base no hace nada. El ejemplo mantiene el prompt de reseña nativo.
+1. En el método `handlePermission`, muestra el diálogo del sistema.
+2. Devuelve `AdaptyUIPermissionResult.granted()` si el usuario concedió el permiso, y `AdaptyUIPermissionResult.denied()` en caso contrario.
+3. Para que el flow ejecute las acciones de **When denied**, pasa `'denied'`, `'restricted'` o `'permanently_denied'` como argumento de `AdaptyUIPermissionResult.denied`. Por ejemplo, `AdaptyUIPermissionResult.denied('permanently_denied')`. Sin este argumento, el flow ejecuta las acciones de **After response**.
+
+<FlowPermissionStrings />
+
+El constructor `AdaptyUIPermissionResult.granted` también acepta un argumento opcional. Por ejemplo, `AdaptyUIPermissionResult.granted('limited')`.
+
+### Distinguir un rechazo nuevo de uno anterior \{#tell-a-new-refusal-from-an-earlier-refusal\}
+
+En tus análisis, puedes distinguir a los usuarios que rechazaron el permiso en el flow de los que ya lo habían rechazado antes. Para ello, pasa `denied` cuando el usuario rechace en este diálogo. Pasa `permanently_denied` cuando el sistema operativo no muestre ningún diálogo porque el usuario ya rechazó anteriormente. Ambos argumentos ejecutan las acciones de **When denied**, y la propiedad `outcome` del [evento `flow_permission_answered`](#track-permission-requests-in-analytics) permite distinguirlos.
+
+La función `requestAndAnswer` solicita un permiso con permission_handler y devuelve el resultado para el flow. [Argumentos para cada estado de permiso](#arguments-for-each-permission-status) lista el argumento que la función pasa para cada valor del enum `PermissionStatus`.
+
+Para distinguirlos, la función `requestAndAnswer` compara el estado del permiso antes y después de solicitar el permiso. La comparación solo cambia las acciones que ejecuta el flow en un caso. Cuando el usuario cierra el diálogo sin elegir, o la alerta no aparece en iOS, la función pasa un resultado de denegación sin argumento. El flow ejecuta entonces las acciones de **After response**.
+
+Las funciones de cada permiso usan los siguientes helpers:
+
+```dart showLineNumbers title="Flutter"
+/// How long to wait for an iOS alert: under 60 seconds, when the flow reports flow_permission_unanswered.
+const iosAlertTimeout = Duration(seconds: 50);
+
+/// The result for a permission_handler status.
+AdaptyUIPermissionResult answerFromStatus(PermissionStatus status) {
+  return switch (status) {
+    PermissionStatus.granted => const AdaptyUIPermissionResult.granted('granted'),
+    PermissionStatus.limited => const AdaptyUIPermissionResult.granted('limited'),
+    PermissionStatus.provisional => const AdaptyUIPermissionResult.granted('provisional'),
+    PermissionStatus.restricted => const AdaptyUIPermissionResult.denied('restricted'),
+    PermissionStatus.permanentlyDenied => const AdaptyUIPermissionResult.denied('permanently_denied'),
+    PermissionStatus.denied => const AdaptyUIPermissionResult.denied('denied'),
+  };
+}
+
+/// Requests [permission] and passes the result with the argument that the flow expects.
+/// On iOS, [timeout] limits the wait for the alert.
+Future<AdaptyUIPermissionResult> requestAndAnswer(
+  Permission permission, {
+  Duration? timeout,
+}) async {
+  if (Platform.isIOS) {
+    // On iOS, permission_handler reports "not asked yet" as denied.
+    final before = await permission.status;
+    // Decided earlier: iOS shows no alert, so pass the result right away.
+    if (before != PermissionStatus.denied) return answerFromStatus(before);
+
+    var request = permission.request();
+    if (timeout != null) {
+      request = request.timeout(timeout, onTimeout: () => permission.status);
+    }
+    return switch (await request) {
+      // permission_handler reports "Don't Allow" in this alert as permanentlyDenied.
+      PermissionStatus.permanentlyDenied => const AdaptyUIPermissionResult.denied('denied'),
+      // Still not asked: the user closed the alert without making a choice, or the alert didn't appear.
+      PermissionStatus.denied => const AdaptyUIPermissionResult.denied(),
+      final after => answerFromStatus(after),
+    };
+  }
+
+  final rationaleBefore = await permission.shouldShowRequestRationale;
+  return answerOnAndroid(await permission.request(), permission, rationaleBefore);
+}
+
+/// Applies the Android rationale rule to a permission_handler result.
+Future<AdaptyUIPermissionResult> answerOnAndroid(
+  PermissionStatus status,
+  Permission permission,
+  bool rationaleBefore,
+) async {
+  // A rationale before the request: the user saw the dialog and declined it again.
+  if (status == PermissionStatus.permanentlyDenied && rationaleBefore) {
+    return const AdaptyUIPermissionResult.denied('denied');
+  }
+  // No rationale before or after: the user closed the first dialog without making a choice.
+  if (status == PermissionStatus.denied && !await permission.shouldShowRequestRationale) {
+    return const AdaptyUIPermissionResult.denied();
+  }
+  return answerFromStatus(status);
+}
+
+/// The Android API level of the device.
+Future<int> androidSdkInt() async => (await DeviceInfoPlugin().androidInfo).version.sdkInt;
+```
+
+### Manejar errores \{#handle-errors\}
+
+Si el método `handlePermission` lanza un error, las versiones del SDK de Flutter de Adapty anteriores a la 4.4.1 no pasan ningún resultado al flow, por lo que la clase `FlowSystemRequestsHandler` captura los errores por sí misma. Si el método `handlePermission` nunca se completa, el flow permanece en la pantalla, por lo que la función `requestAndAnswer` acepta un tiempo de espera para la alerta de iOS. Tras el tiempo de espera, permission_handler en iOS mantiene su llamada abierta hasta que iOS devuelve el estado de autorización. Hasta ese momento, cualquier otra llamada de permission_handler lanza un error, por lo que para la siguiente solicitud de permiso, el flow ejecuta las acciones de **After response**.
+
+### Solicitudes de valoración de la app \{#app-review-requests\}
+
+Si tu app registra un handler, el SDK pasa las solicitudes de valoración de la app al método `handleAppReviewRequest`. El método base no hace nada, por lo que el ejemplo mantiene el diálogo nativo de valoración.
 
 ## Registrar el handler \{#register-the-handler\}
 
 :::warning
-**Sin un handler, el flow se detiene en la solicitud de permiso.** Si tu app no registra ningún handler, el SDK de Adapty no envía ninguna respuesta al flow, ni en iOS ni en Android. El flow se queda en la pantalla que envió la solicitud y no ejecuta las acciones de **After response**.
+**Sin un handler, el usuario no ve ningún diálogo de permisos.** Si tu app no registra ningún handler, las versiones del SDK de Adapty Flutter anteriores a la 4.4.1 no pasan ningún resultado al flow, ni en iOS ni en Android. El flow permanece en la pantalla que envió la solicitud de permiso. A partir de la versión 4.4.1, el SDK pasa un resultado no concedido sin argumento, y el flow ejecuta las acciones de **After response**.
 :::
 
-Para enviar las solicitudes de permiso de todos los flows a tu handler, llama a `AdaptyUI().setSystemRequestsHandler` una sola vez, antes de presentar un flow. Por ejemplo, llámalo justo después de configurar el observador de eventos del flow:
+Para enviar las solicitudes de permisos de todos los flows a tu manejador, llama al método `AdaptyUI().setSystemRequestsHandler` una vez, antes de presentar un flow. Por ejemplo, llámalo justo después de configurar el observador de eventos del flow:
 
 ```dart showLineNumbers title="Flutter"
 AdaptyUI().setSystemRequestsHandler(FlowSystemRequestsHandler());
 ```
 
-## Probar la solicitud de permisos \{#test-the-permission-request\}
+## Declara los permisos \{#declare-the-permissions\}
 
-iOS muestra el diálogo de notificaciones solo una vez por instalación. Android deja de mostrarlo después de que el usuario permite las notificaciones o las deniega dos veces. Para ver el diálogo de nuevo mientras pruebas el flow, desinstala la app del dispositivo e instálala de nuevo. Luego abre el flow y llega a la acción **Request permission**. Si la pantalla se queda parada y no aparece ningún diálogo, el flow no recibió respuesta: asegúrate de que tu app registra el handler antes de presentar el flow. Si el flow avanza sin mostrar ningún diálogo, comprueba que la app de Android declara `POST_NOTIFICATIONS` y tiene como destino Android 13 o posterior, y que el `Podfile` de iOS activa `PERMISSION_NOTIFICATIONS`.
+Por cada permiso que solicite tu handler, añade estas declaraciones en `ios/Runner/Info.plist` para iOS y en `android/app/src/main/AndroidManifest.xml` para Android:
+
+<FlowPermissionDeclarations />
+
+Por ejemplo, una app que solo solicita acceso a notificaciones y a la cámara añade la clave `NSCameraUsageDescription` a `Info.plist` en iOS. En Android, la app declara estos permisos:
+
+```xml showLineNumbers title="android/app/src/main/AndroidManifest.xml"
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- ... -->
+</manifest>
+```
+
+A partir de la versión 4.0.0, el SDK de Adapty para Flutter solo compila para iOS con [Swift Package Manager](migration-to-flutter-sdk-v4#ios-native-sdks-now-come-through-swift-package-manager), por lo que Flutter también compila permission_handler_apple con Swift Package Manager. permission_handler_apple entonces incluye un permiso solo cuando su cadena de propósito está en `Info.plist`, y no necesita macros en `Podfile`. Un permiso que no está incluido devuelve denegado, y iOS no muestra ningún diálogo. Sigue estas reglas del [README de permission_handler](https://pub.dev/packages/permission_handler):
+
+- **Después de añadir o cambiar una clave de `Info.plist`**: Limpia la caché de paquetes de Xcode una vez con `rm -rf ~/Library/Developer/Xcode/DerivedData`.
+- **Al compilar desde Xcode.app**: permission_handler no puede encontrar `Info.plist`, por lo que omite todos los permisos y cada solicitud devuelve denegado. Establece la variable `PERMISSION_HANDLER_INFO_PLIST` con `launchctl setenv`, tal como describe el README.
+
+Para ver qué muestra cada permiso a los usuarios, qué versiones del sistema operativo necesita y qué resultado pasar, consulta los permisos del sistema en [iOS](ios-system-permissions) y [Android](android-system-permissions).
+
+## Prueba de la solicitud de permisos \{#test-the-permission-request\}
+
+iOS muestra cada alerta de permiso una sola vez por instalación de la app, ya que iOS conserva la elección del usuario. Los siguientes permisos son excepciones:
+
+- **Ubicación**: Cuando **Permitir una vez** expira, el aviso de ubicación vuelve a aparecer. En un segundo aviso, el usuario puede ampliar el acceso a Siempre o a ubicación precisa. El aviso que solicita ubicación precisa puede aparecer de nuevo en una sesión posterior.
+- **Datos de salud**: La hoja de acceso a Salud vuelve a aparecer para cada tipo de dato que la aplicación solicita por primera vez.
+- **Seguimiento de la app (ATT)**: En la UE, un año después de que el usuario conceda o rechace el seguimiento en el aviso, la app puede volver a preguntar.
+- **Calendario**: En iOS 17 y versiones posteriores, tras conceder el usuario acceso solo de escritura, la primera solicitud de acceso completo muestra un segundo aviso.
+
+Android deja de mostrar el diálogo de permisos después de que el usuario concede el permiso. En Android 11 y versiones posteriores, Android también deja de mostrarlo después de que el usuario rechaza el permiso dos veces. Para volver a ver el diálogo de permisos en iOS o Android mientras pruebas el flow, desinstala la app del dispositivo e instálala de nuevo. Luego abre el flow y llega a la acción **Request permission**.
+
+Si no aparece ningún diálogo, busca la causa en la siguiente lista:
+
+- **La pantalla no avanza**: Tu app no devolvió ningún resultado al flow. Registra el handler antes de mostrar el flow. En Android, muestra el flow con el widget `AdaptyUIFlowPlatformView`.
+- **El flow avanza**: El flow recibió un resultado justo después de enviar la solicitud de permiso. Registra el handler y declara el permiso en ambas plataformas. En iOS, elimina DerivedData después de añadir la clave `Info.plist`. Para notificaciones en Android, apunta a Android 13 o posterior.
+
+## Seguimiento de solicitudes de permisos en analíticas \{#track-permission-requests-in-analytics\}
+
+Para ver cómo responden los usuarios a cada solicitud de permisos, lee los eventos de permisos en el método `flowViewDidReceiveAnalyticEvent` de tu [observador de eventos del flow](flutter-handling-events#analytics-events).
+
+<FlowPermissionEvents />
+
+## Código para cada permiso \{#code-for-each-permission\}
+
+Cada función de esta sección solicita un permiso y devuelve el resultado para el flow. Las funciones para otros permisos siguen dos patrones. La función `requestCamera` muestra una solicitud directa, y la función `requestLocationWhenInUse` muestra una solicitud con un tiempo de espera para la alerta de iOS. Para saber qué solicitar en cada sistema operativo y qué resultado pasar, consulta los permisos del sistema en [iOS](ios-system-permissions) y [Android](android-system-permissions).
+
+### Llamadas a biblioteca para cada permiso \{#library-calls-for-each-permission\}
+
+Las funciones usan [permission_handler](https://pub.dev/packages/permission_handler) para mostrar los diálogos del sistema. Esta tabla indica la constante `Permission` que hay que solicitar para cada valor. Un guión significa que permission_handler no tiene ninguna solicitud para ese permiso en ese sistema operativo. Para ese tipo de permiso, devuelve `AdaptyUIPermissionResult.denied('unsupported')`, o solicítalo desde tu propio código de plataforma a través de un [platform channel](https://docs.flutter.dev/platform-integration/platform-channels).
+
+| Valor | iOS | Android |
+|:------|:----|:--------|
+| `push` | `Permission.notification` | `Permission.notification` en Android 13 y posterior. En Android 12 y anterior, `Permission.notification.isGranted`, sin solicitud |
+| `tracking` | `Permission.appTrackingTransparency` | — |
+| `location_when_use` | `Permission.locationWhenInUse` | `Permission.locationWhenInUse`, que solicita ubicación precisa y aproximada |
+| `location_always` | `Permission.locationAlways`, después de que se conceda `Permission.locationWhenInUse` | `Permission.locationAlways`, después de que se conceda `Permission.locationWhenInUse` |
+| `location_full_accuracy` | `Permission.locationWhenInUse`, luego `Geolocator.requestTemporaryFullAccuracy` de [geolocator](https://pub.dev/packages/geolocator) | `Permission.locationWhenInUse`, luego `Geolocator.getLocationAccuracy` de geolocator |
+| `camera` | `Permission.camera` | `Permission.camera` |
+| `microphone` | `Permission.microphone` | `Permission.microphone` |
+| `photos` | `Permission.photos` | `Permission.photos` con `Permission.videos` en Android 13 y posterior, `Permission.storage` en Android 12 y anterior |
+| `media_library` | `Permission.mediaLibrary` | `Permission.audio` en Android 13 y posterior, `Permission.storage` en Android 12 y anterior |
+| `music` | — | — |
+| `speech` | `Permission.speech` | `Permission.microphone` |
+| `contacts` | `Permission.contacts` | `Permission.contacts` |
+| `calendar` | `Permission.calendarFullAccess` | `Permission.calendarFullAccess` |
+| `reminders` | `Permission.reminders` | — |
+| `health` | — | — |
+| `motion` | `Permission.sensors` | `Permission.activityRecognition` |
+| `bluetooth` | `Permission.bluetooth` | `Permission.bluetoothScan` con `Permission.bluetoothConnect` en Android 12 y posterior, `Permission.location` en Android 11 y anterior |
+| `local_network` | — | `Permission.accessLocalNetwork` en Android 17 y posterior, para una app que apunte a API 37 o superior. De lo contrario, devuelve `AdaptyUIPermissionResult.granted('granted')` sin solicitud |
+| `homekit` | — | — |
+| `focus_status` | — | — |
+| `siri` | `Permission.assistant` | — |
+
+Solo llama a estas constantes de permission_handler en iOS: `Permission.reminders`, `Permission.mediaLibrary`, `Permission.appTrackingTransparency` y `Permission.assistant`. En Android, permission_handler no muestra ningún diálogo para ellas: `Permission.reminders` y `Permission.mediaLibrary` devuelven granted, por lo que el flow ejecutará las acciones de **When allowed**. `Permission.appTrackingTransparency` y `Permission.assistant` devuelven denied. En Android, `Permission.sensors` es el permiso de sensores corporales: para `motion`, solicita `Permission.activityRecognition`.
+
+La biblioteca solicita estos valores de forma diferente a los permisos del sistema en [iOS](ios-system-permissions) y [Android](android-system-permissions):
+
+- **`tracking`**: El método `request()` de `Permission.appTrackingTransparency` solo muestra la alerta antes de que el usuario conceda o rechace el seguimiento. En la UE, un año después de que el usuario conceda o rechace el seguimiento en la alerta, iOS permite que la app vuelva a preguntar. permission_handler no puede mostrar la alerta de nuevo: devuelve el estado almacenado.
+- **`location_always`**: En iOS, el método `request()` de `Permission.locationAlways` lanza un error hasta que el usuario concede la ubicación mientras usa la app. Un usuario nuevo ve dos alertas: primero la alerta de ubicación mientras usa la app, luego la alerta de actualización. Tu app nunca pasa `provisional` al flow. Una vez que se concede la ubicación mientras se usa la app, el método devuelve el resultado antes de que el usuario seleccione una opción en la alerta de actualización. Para pasar el resultado, [espera a que se cierre la alerta de actualización](ios-system-permissions#location_always) y luego lee la propiedad `Permission.locationAlways.status`.
+- **`location_full_accuracy`**: En iOS, el método `Geolocator.requestTemporaryFullAccuracy` devuelve `LocationAccuracyStatus.reduced` tanto cuando el usuario mantiene la ubicación aproximada como cuando iOS no muestra ninguna alerta. Cuando llamas a este método, establece el parámetro `purposeKey` con una clave del diccionario `NSLocationTemporaryUsageDescriptionDictionary` en `Info.plist`. Para cualquier otra clave, iOS no muestra ninguna alerta.
+- **`speech`**: En Android, la constante `Permission.microphone` solo solicita el permiso `RECORD_AUDIO`. permission_handler no detecta un dispositivo sin servicio de reconocimiento de voz. Para pasar `unsupported` al flow en ese tipo de dispositivo, llama al método `SpeechRecognizer.isRecognitionAvailable()` a través de un [platform channel](https://docs.flutter.dev/platform-integration/platform-channels).
+- **`calendar`**: En Android, declara los permisos `READ_CALENDAR` y `WRITE_CALENDAR`, también en una app que solo lee eventos. Si falta alguno de los dos en el manifiesto, una solicitud para `Permission.calendarFullAccess` devuelve `PermissionStatus.denied` sin mostrar ningún diálogo.
+- **`reminders`**: Añade la clave `NSRemindersUsageDescription` a `Info.plist`, también en una app que solo admite iOS 17 y versiones posteriores. Sin esta clave, permission_handler omite los recordatorios e iOS no muestra ningún diálogo.
+- **`calendar` y `reminders`**: Cuando un método de solicitud de la clase `EKEventStore` falla en iOS, permission_handler reporta `PermissionStatus.permanentlyDenied`, por lo que la función `requestAndAnswer` pasa `denied` en lugar de no pasar ningún argumento.
+
+### Notificaciones push \{#push\}
+
+Añade el permiso `POST_NOTIFICATIONS` al manifest de Android. En iOS no se necesita ninguna clave en `Info.plist`. Consulta los permisos del sistema en [iOS](ios-system-permissions#push) y [Android](android-system-permissions#push).
+
+```dart showLineNumbers title="Flutter"
+Future<AdaptyUIPermissionResult> requestPush() async {
+  if (Platform.isAndroid && await androidSdkInt() < 33) {
+    // Android 12 and earlier show no dialog: pass the result from the notification settings.
+    return await Permission.notification.isGranted
+        ? const AdaptyUIPermissionResult.granted('granted')
+        : const AdaptyUIPermissionResult.denied('permanently_denied');
+  }
+  return requestAndAnswer(Permission.notification);
+}
+```
+
+- Si el usuario concedió el permiso de notificaciones, tu app puede mostrar notificaciones. Para recibir notificaciones push, registra el dispositivo con tu proveedor de push, como lo hace tu app fuera de los flows.
+- **Limitación**: Cuando el método `requestAuthorization(options:)` falla en iOS, permission_handler informa `PermissionStatus.permanentlyDenied`, por lo que la función `requestPush` pasa `denied` en lugar de ningún argumento.
+
+### Ubicación mientras se usa la app \{#location_when_use\}
+
+Añade la clave `NSLocationWhenInUseUsageDescription` a `Info.plist`. Añade los permisos `ACCESS_COARSE_LOCATION` y `ACCESS_FINE_LOCATION` al manifiesto de Android. Consulta los permisos del sistema en [iOS](ios-system-permissions#location_when_use) y [Android](android-system-permissions#location_when_use).
+
+```dart showLineNumbers title="Flutter"
+Future<AdaptyUIPermissionResult> requestLocationWhenInUse() {
+  // On Android, this requests precise and approximate location together.
+  return requestAndAnswer(Permission.locationWhenInUse, timeout: iosAlertTimeout);
+}
+```
+
+- **Limitación**: En Android, permission_handler reporta la ubicación aproximada como denegada antes de la solicitud. Los usuarios que solo concedieron ubicación aproximada ven el diálogo en cada solicitud, hasta que conceden ubicación precisa. permission_handler devuelve granted para cualquier opción en el diálogo.
+
+### Cámara \{#camera\}
+
+Añade la clave `NSCameraUsageDescription` al `Info.plist` y el permiso `CAMERA` al manifiesto de Android. Consulta los permisos del sistema en [iOS](ios-system-permissions#camera) y [Android](android-system-permissions#camera).
+
+```dart showLineNumbers title="Flutter"
+Future<AdaptyUIPermissionResult> requestCamera() async {
+  if (Platform.isAndroid) {
+    final features = (await DeviceInfoPlugin().androidInfo).systemFeatures;
+    if (!features.contains('android.hardware.camera.any')) {
+      return const AdaptyUIPermissionResult.denied('unsupported');
+    }
+  }
+  return requestAndAnswer(Permission.camera);
+}
+```
+
+### Argumentos para cada estado de permiso \{#arguments-for-each-permission-status\}
+
+Para cada valor del enum `PermissionStatus` de permission_handler, la función `requestAndAnswer` pasa el siguiente argumento:
+
+| `PermissionStatus` | Argumento a pasar | Acciones que ejecuta el flow |
+|:-------------------|:---------------|:--------|
+| `granted` | `granted` | **Cuando se permite** |
+| `limited` | `limited` | **Cuando se permite** |
+| `provisional` | `provisional` | **Cuando se permite** |
+| `restricted` | `restricted` | **Cuando se deniega** |
+| `denied` en Android, con justificación tras la solicitud | `denied` | **Cuando se deniega** |
+| `denied` en Android, sin justificación tras la solicitud: el usuario cerró el primer diálogo sin elegir | Sin argumento | **Tras la respuesta** |
+| `denied` en iOS tras la solicitud: el usuario cerró la alerta sin elegir, o la alerta no apareció | Sin argumento | **Tras la respuesta** |
+| `permanentlyDenied` en iOS, devuelto por la solicitud | `denied` | **Cuando se deniega** |
+| `permanentlyDenied` en iOS antes de la solicitud | `permanently_denied` | **Cuando se deniega** |
+| `permanentlyDenied` en Android, con justificación antes de la solicitud: el usuario rechazó el diálogo de nuevo | `denied` | **Cuando se deniega** |
+| `permanentlyDenied` en Android, sin justificación antes de la solicitud: Android no mostró ningún diálogo | `permanently_denied` | **Cuando se deniega** |
+
+En iOS, permission_handler devuelve `PermissionStatus.permanentlyDenied` para la mayoría de las denegaciones, incluso justo después de la alerta, y devuelve `PermissionStatus.denied` para un permiso que la app aún no ha solicitado. La función `requestAndAnswer` lee primero la propiedad `permission.status`: `PermissionStatus.permanentlyDenied` antes de la solicitud indica una denegación anterior, y `PermissionStatus.permanentlyDenied` después de ella indica una denegación en esa alerta. Una alerta de ubicación descartada devuelve `PermissionStatus.denied`. En Android, permission_handler devuelve `PermissionStatus.denied` para la primera denegación y `PermissionStatus.permanentlyDenied` cuando el usuario vuelve a rechazar o Android no muestra ningún diálogo. Para distinguir estos casos, la función lee el rationale antes de la solicitud: si hay rationale, el usuario ya vio el diálogo, y la función pasa el argumento `denied`.
