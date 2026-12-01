@@ -213,7 +213,7 @@ Delta from `scope.md` only.
 
 ## Ripple rules
 
-- **`ios-deal-with-att` is linked from `flow-permissions#tracking`** (sdk-flows-display, added
+- **`ios-deal-with-att` is linked from `ios-system-permissions#tracking`** (sdk-flows-display, added
   2026-11-26): after a flow's ATT request, the reference sends the reader here to pass the status to
   Adapty. Renaming or removing `ios-deal-with-att` breaks that link; the other SDKs reach their
   `deal-with-att` page through the platform switcher.

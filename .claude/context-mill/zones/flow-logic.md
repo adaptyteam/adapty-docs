@@ -126,9 +126,15 @@ renders the finished flow in an app (that's `sdk-flows-display` for `getFlow`/re
     SDKs, numerically (4.10 > 4.9). On Android it is the core library `io.adapty:android-sdk`
     version, not the BOM version. An unknown version counts as below every version, so **Below this
     version** matches. Device tests on 2026-11-29 confirmed that BOM 4.4.2 reports core 4.4.0.
-  - The version to enter is the minimum native version for the feature. Enter an exact patch when
-    the feature needs one. When platforms have different minimums, combine the version condition
-    with a platform condition.
+  - The version to enter: feature articles state per-platform, BOM, or cross-platform versions, not
+    the native version the condition reads. The article's rule: enter `major.minor`, round a patch
+    requirement up to the next minor, and take the highest version across platforms. A version
+    without a patch matches every patch of its minor, so rounding down shows a feature to builds
+    without it (`prod_billing_price` needs iOS 4.3.1). The rule is safe because cross-platform and
+    BOM releases keep the major.minor of the native SDKs they include, and only patches drift.
+    Verified 2026-12-01 against the native pins of the recent 4.x releases of each cross-platform
+    SDK and the BOM POMs on Maven Central: React Native 4.3.10 pins iOS 4.3.2, Unity 4.4.0 pins
+    iOS 4.4.1 and core 4.4.0, and BOM 4.3.3 pins core 4.3.2.
   - The condition can't tell the app's framework. A feature that also depends on it (hero-screen taps
     outside the sheet on Android, a custom element's native view) needs the framework list from the
     feature's article.
@@ -152,14 +158,19 @@ renders the finished flow in an app (that's `sdk-flows-display` for `getFlow`/re
     custom element can hide both the element and its fallback.
   - A declared custom variable with the id `sdk.version` keeps its meaning, and that flow's System
     tab doesn't offer the SDK version. Variables made in the builder get generated ids, so only a flow
-    that sets the id itself can hit this. The guide explains how the custom value retains priority.
-  - **Corrected 2026-11-27 (public `AdaptySDK-iOS`):** in iOS SDK 4.1.1, an element hidden by a
-    visibility condition draws for one frame on every screen as it opens, not only on the first
-    (`Sources.UIBuilder/UIBuilder/Rendering/Elements/AdaptyUISectionView.swift`: the section starts at
-    branch 0 and switches on appearance); 4.3.1 no longer does. 4.0.x and 4.2.x weren't checked. The
-    article retains the first-frame note for 4.0 and 4.1. It also covers the possibility of default
-    text or Default styling on the first frame of the first screen with those SDK versions
-    (product decision, 2026-11-27).
+    that sets the id itself (API, import, an AI chat) can hit this; the article no longer lists it.
+  - **Corrected 2026-11-27, extended 2026-12-01 (public `AdaptySDK-iOS`):** in iOS SDK 4.0.0 through
+    4.2.2, an element hidden by a visibility condition draws for one frame on every screen as it
+    opens, not only on the first. `Sources.UIBuilder/UIBuilder/Rendering/Elements/AdaptyUISectionView.swift`
+    is identical in every release of that range: the section starts at branch 0 and switches on
+    appearance. 4.3.0 builds the right branch directly. The article states 4.0 through 4.2. For a
+    main element on the first screen, it adds a new first screen, since no screen can replace the
+    first one.
+  - **Open question (2026-12-01): conditional text and element states on iOS 4.0 through 4.2.**
+    Conditional text with a product or custom-variable case compiles to a section with the first case
+    as branch 0, so that case can show for one frame on every screen. Plain conditional text
+    reads a script variable; what shows before the script sets it is untraced. Element states are
+    untraced. The article states neither.
 - **The SDK repos are explicitly not this zone's ground truth.** Articles here reference SDK-side shapes
   loosely (`AdaptyRemoteConfig`, the `remoteConfigs` array on `AdaptyFlow`, `getFlow`) only to hand the
   reader off to the platform SDK docs. Treat those shapes as owned by `sdk-flows-display` /
