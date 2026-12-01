@@ -310,8 +310,10 @@ Corpus-wide synonyms live in `aliases.md` and are not repeated here.
   and size limits of the upload link and the test result window are left out of the pages as backend numbers. Ripple:
   `developer-cli-quickstart` (step 3 and the opening note now name the commands), `adapty-mcp` (tool table),
   `app-store-connection-configuration` and `google-play-store-connection-configuration` (one pointer line each, as
-  `refund-saver` points at its commands). Open: the store connection skill in adaptyteam/adapty-skills has no docs page
-  yet; add one after the refund-saver-skill shape when the skill ships.
+  `refund-saver` points at its commands). The store-connection skill in adaptyteam/adapty-skills has its page
+  `store-connection-skill` (the refund-saver-skill shape), written from the skill's feature branch before merge
+  (`plugin/skills/store-connection/SKILL.md` and its `references/app-store.md`, `references/google-play.md`); re-check it
+  when the skill merges. It is listed in `manage-adapty-with-ai` and in the tutorial sidebar after the SDK integration.
 - **2026-11-26, balance correction in `developer-cli-virtual-currencies`, `virtual-currencies-skill`, `adapty-mcp` and
   `manage-adapty-with-ai` (autolog):** written from the accepted feature spec and backend code before the CLI release,
   so verify the flag names against the merged `src/cli/commands/virtual-currencies/profiles/transactions/create.ts` in
