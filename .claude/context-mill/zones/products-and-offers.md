@@ -207,6 +207,14 @@ source id is named.
 
 ## Ripple rules
 
+- **The Family Sharing default of the push-to-store path is written twice (2026-12-02).** The
+  `:::important` callout under `create-product`'s *Create product and push to store* and the
+  `:::important` callout of `apple-family-sharing` (owned by `apple-platform`) both state it: a
+  **Family Sharing** toggle on the App Store tab for subscriptions and non-consumables, off by default,
+  and a product that Adapty creates with the toggle off has Family Sharing off in App Store Connect.
+  The old text said a push always turned Family Sharing on (product decision, 2026-12-02;
+  unconfirmed against the released dashboard: the toggle label is the planned one). A change to that default, or to which product types get the toggle, moves both callouts.
+  Apple's rule that Family Sharing can't be turned off once on stays in both.
 - **`ios-virtual-currency-top-up` restates the crediting rules, and its after-purchase code depends on
   them (2026-11-18; rebuilt as two flows 2026-11-19).** Its `## Before you start` sets each pack's
   **Credit amount**, the subscription's **Credit per cycle**, and **Credit on trial start** to at least
