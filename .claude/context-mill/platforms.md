@@ -32,7 +32,10 @@ checked-out branch, which can be stale or task-specific.
 ## ios
 source: `ios-sdk`
 
-**Version:** GA v4, tag `4.0.2` (established: `git describe --tags --long origin/master` →
+**Version (2026-12-02):** latest release `4.6.0` (GitHub releases, published 2026-12-02); `origin/release/4.6.0`
+is the release branch. The paragraph below is the 2026-08 state, kept for its 4.1 notes.
+
+**Version (2026-08):** GA v4, tag `4.0.2` (established: `git describe --tags --long origin/master` →
 `4.0.2-1-g706d185b`, i.e. `origin/master` is 1 commit past the `4.0.2` tag). **In flight:** 4.1 —
 `origin/release/4.1.0` exists on the remote (confirmed via `git ls-remote --heads origin`). Per prior
 session notes this line is attribution opt-in + API renames + promoted purchases return, tracked as
