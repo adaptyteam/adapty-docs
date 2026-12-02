@@ -86,8 +86,9 @@ invisible until someone's number looks wrong. So the question for a task here is
 
   **"The SDK logged it" is necessary but not sufficient — corrected 2026-12-02.** Which report a
   logged show lands in is decided backend-side. An earlier version of this paragraph (2026-08-26) called
-  "flow screens count as paywall views" unmerged branch state; that was wrong — it has been live since
-  August 2026. Current behaviour, verified against backend code on 2026-12-02:
+  "flow screens count as paywall views" unmerged branch state; that was wrong. Funnels counted rendered
+  flow screens from May 2026; the charts and the View → Trial / View → Paid conversions have counted them
+  since August 2026. Current behaviour, verified against backend code on 2026-12-02:
   - In paywall-view reports (Funnels' **Paywall displayed**, the View → Trial / View → Paid
     conversions, and the same numbers in the Export Analytics API and the CLI) a rendered flow screen
     counts only when it shows a paywall.
@@ -97,9 +98,16 @@ invisible until someone's number looks wrong. So the question for a task here is
     them. The rule is applied at read time, so past periods were recalculated.
   - One source per user and flow variant: if Adapty rendered a screen, the user's `logShowFlow` calls
     for that variant are ignored. Scope = the app and the report's date range, plus the comparison
-    period when Compare is on (a rendered screen in either period cancels the calls in both); filters
-    and groupings don't change it. Unique views are exact; total Views of a mixed variant are an
-    estimate. Completions, the completion rate and the flow funnel use rendered screens only.
+    period when Compare is on (a rendered screen in either period cancels the calls in both). Filters
+    differ by report: in the paywall-view reports filters and groupings don't change the choice; flow,
+    A/B test, placement and cross-placement metrics apply their filters (store, country, attribution,
+    flow) before the choice. A user who saw a rendered flow but never reached a paywall screen gets no
+    paywall view, and that user's calls don't count either.
+  - Unique views are exact; total Views of a mixed variant can be an estimate, made for the filtered and
+    grouped data, so the rows of a grouped report need not add up to the variant's total. Don't publish
+    an error size. Completions, the completion rate and the flow funnel use rendered screens only.
+  - A `logShowFlow` / `logShowPaywall` call for a paywall from the old Paywall Builder still adds a second
+    view; it raises Views only, because Funnels and the conversions count unique users.
   - The cloud export (S3 / GCS paywall visits) carries rendered paywall screens only, never `logShowFlow`
     calls for own-UI flows.
   The canonical statement is `how-adapty-analytics-works#how-adapty-counts-flow-and-paywall-views`;
@@ -221,7 +229,7 @@ here unchanged and are not restated.
 - **A change in how views are counted touches one canonical section and links, not a retelling.** The
   rules live in `how-adapty-analytics-works#how-adapty-counts-flow-and-paywall-views` (2026-12-02). Short
   pointers to it sit in `analytics-funnels` (Paywall displayed), `analytics-conversion` (both Paywall view
-  conversions), `discrepancies-and-troubleshooting` (two "numbers changed" entries), `flow-metrics`,
+  conversions), `discrepancies-and-troubleshooting` (two "numbers changed" entries, which can both apply), `flow-metrics`,
   `flow-funnel` (Limitations), `flows-and-paywalls` (Analytics row), `results-and-metrics`,
   `paywall-metrics`, `placement-metrics`, `metric-comparison-table`, `controls-filters-grouping-compare-proceeds`
   (Paywall attribute: flow screens fall under **No Data**), `s3-exports` and `google-cloud-storage`, plus
@@ -260,7 +268,7 @@ here unchanged and are not restated.
   never reached the answer: paywall and flow view counts are produced by SDK-side logging, so an inflated
   or missing count is usually a `logShowFlow`/`logShowPaywall` problem, not a metric definition. Doubled
   views on a paywall from the old Paywall Builder = a manual log call the SDK already makes (the
-  `troubleshoot-paywall-builder` family). A Flow Builder flow is not doubled by a `logShowFlow` call since
+  `troubleshoot-paywall-builder` family). A flow from the Flow & Paywall Builder is not doubled by a `logShowFlow` call since
   2026-12-02 — see the analytics rule above. Zero views on a hand-rendered screen = the required manual call
   is missing (`sdk-flows-manual`, `present-remote-config-paywalls`). Rule of thumb: if the metric is a
   *view* or *impression* count, rule out the SDK before reading a definition here.
