@@ -68,6 +68,7 @@ article for platform X" as a gap — coverage review isn't in scope for this too
 | builder-toggles | — | marketer | 4 | tutorial |
 | custom-media | — | marketer | 9 | tutorial |
 | flow-analytics-ids | — | — | 6 | tutorial |
+| flow-layouts | — | marketer, dev | 13 | tutorial |
 | flow-selectable-elements | entry | marketer | 6 | tutorial |
 | flow-timer | — | marketer | 9 | tutorial |
 | manage-paywall-ui-elements | — | marketer | 15 | tutorial |
@@ -465,3 +466,43 @@ iOS SDK 4.4.0 and Android SDK 4.3.4).** From 2026-08-24 to 2026-11-27, `builder-
 bottom like the canvas does. Flows published before the fix keep the old output until they are
 published again, which is the one thing `flow-common-issues#a-footer-doesnt-render` still tells the
 reader. Don't bring the scroll requirement back on the strength of an old ticket or an old flow.
+
+**Layouts for phones and tablets, documented 2026-12-02 before release (feature branch before merge; builder
+code, backend code, and the public SDK repos).** `flow-layouts` owns the topic: add, rename, make default,
+delete, reset a screen, split into iOS and Android, combine platforms, the preview sync, and the selection
+order of the SDK. The **Breakpoints** section in **Flow settings** and what opens from it (the **Create breakpoint**
+form, the **Delete breakpoint?** dialog, the limit and min-width messages) call a layout a *breakpoint*; the
+switcher (**+ Add layout**) and the **Combine platforms** dialog say *layout*. The docs say *layout*. Facts that are
+easy to get wrong:
+
+- **The SDK selects at load, not at display.** Both native SDKs (4.1 and later) select the layout inside the
+  view-configuration load (`getFlowConfiguration`, and `createFlowView` on the cross-platform SDKs), from the
+  device kind and the screen width in the orientation of that moment (`AdaptySDK-iOS`
+  `Sources.AdaptyUI/AdaptyUI+Public.swift`, `Adapty.DeviceInfo.current`; `AdaptySDK-Android`
+  `FlowInteractor.kt`). A rotation after that keeps the layout. The cross-platform full-screen activity on
+  Android is portrait-locked (`crossplatform/src/main/AndroidManifest.xml`).
+- **iOS tablet = iPad idiom.** The iOS SDK reads `userInterfaceIdiom`, so an iPhone-only app on an iPad is a
+  phone. Android uses smallest width >= 600 dp.
+- **Combine default.** The old default if it stays; else its counterpart on the kept platform (same category,
+  or same min width); else the first kept Phone; else the first kept layout (builder code, 2026-12-02).
+- **A Universal min width is one number for both platforms**: pt on iOS devices, dp on Android devices, though
+  the **Min width** field shows pt.
+- **Single-config writes** (the CLI `flows config` commands and the MCP server) change the shared content and the
+  default layout only; a screen add, rename or delete reaches each layout (backend code, 2026-12-02).
+- **iPhone Duo is a phone (product decision, 2026-12-02).** The builder picks the Duo's layout as for a phone on both
+  displays, because the iOS SDK decides by idiom; the Closed/Open switch selects again for each display width, while
+  a device keeps the layout chosen at load. Not proved on a device or a simulator.
+- **Where the layout controls sit (product decision on the builder look, 2026-12-03; builder code, 2026-12-03).**
+  **Create breakpoint** is a form that opens next to the control that opened it, not a centered dialog. Split and
+  Combine are both an item of the **Breakpoints** **+** menu and the icon to the left of **+**. The "split" look
+  follows `isSplit` (builder `core/layouts/rules.ts`): one iOS or Android layout is enough, also with no split (an
+  iOS custom layout from the form). Then the icon is Combine, the section is one list (iOS, Universal, Android), the
+  **iOS** and **Android** tabs are at the top of the **+** menu (not in the section), and the menu keeps Split while
+  Universal layouts remain. A split refusal reason shows on that menu item, and in the icon tooltip only while all
+  layouts are Universal. At 10 layouts **+** is disabled, so Split and Combine are reachable only by the icon.
+  At 10 layouts the add controls stay unavailable, with "You've reached the maximum of 10 breakpoints." under the
+  **Breakpoints** title and under **+ Add layout** in the switcher, not as a toast. The switcher is a chip right
+  after the flow name; the default layout shows "(Default)" after its name, with no badge.
+- **Screenshots:** `flow-layouts-breakpoints-section.webp` and `flow-layouts-create-breakpoint.webp` were taken
+  2026-12-03 from the builder demo of the feature branch before release, on that look. Retake them if the
+  released UI differs.
