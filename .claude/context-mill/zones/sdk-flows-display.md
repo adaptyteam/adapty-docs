@@ -136,6 +136,17 @@ wrapper's `createFlowView` (`AdaptySDK-iOS` `Sources/Backend/Fallback+Backend/Re
 checked 2026-11-23). The localization articles said "`getFlow` returns the flow with all of its
 localizations" until 2026-11-23; don't reintroduce it. `getFlow` does return the remote configs of
 every locale.
+**Changed in iOS 4.6.0 (2026-12-02): one localization per download.** When the flow response lists
+`ui_schema.locales` (and `default_locale`), the SDK resolves the locale *before* the download and
+requests a layout that carries only that localization and the default one (`AdaptySDK-iOS` 4.6.0
+`Sources/Placements/UIBuilder/Adapty+UIBuilder.swift`; backend code, 2026-12-02). The backend omits the
+list for old Paywall Builder paywalls and for flows whose layouts list different locales: those still
+download every localization and resolve afterwards, so the legacy single-language rule for old
+paywalls is intact (the pre-download path hard-codes `isLegacyVersion: false`, which is safe only
+because of that omission). The custom resolver now runs before the download, against the response's
+locale list. The disk cache keeps one locale per layout: a `preferredLocales` change that resolves to
+another locale downloads the layout again. Android 4.5.0 and every wrapper release still download every
+localization (checked 2026-12-02).
 On iOS, 4.0–4.4 looked up the passed code exactly (case-sensitive, no `_`/`-` folding; a miss gave the
 default localization; no code asked for `en`). iOS 4.5.0 picks with a resolver (`preferredLocales` +
 `localizationStrategy`, `AdaptySDK-iOS` `release/4.5.0`,
@@ -420,6 +431,12 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 
 ## Ripple rules
 
+- **A wrapper release on native iOS 4.6+ stales its localization article** (added 2026-12-02). The
+  Flutter, React Native, KMP, Capacitor and Unity `*-localizations-and-locale-codes` articles say the
+  SDK loads all of a flow's localizations when it builds the view. That stays true until the wrapper
+  ships on native iOS 4.6.0 or later; from then, on iOS it loads one localization and the default one.
+  The same holds for Android once its SDK adopts per-locale layouts. `flow-size` (flow-logic zone)
+  carries the iOS 4.6 exception in its text-content bullet.
 - **The `flow-input` family is five reusables plus per-platform code** (added 2026-09-07).
   `FlowInputPrerequisites`, `FlowInputVerify`, `FlowInputTiming`, `FlowInputParams`,
   `FlowInputLimitations` in `src/components/reusable/` carry every platform-independent sentence,
@@ -725,8 +742,9 @@ builder and transformer behavior from dashboard code and transformer code, 2026-
   variants only for `es-419`, `es-mx`, `fr-ca`, `pt-br`, `zh-hans`, `zh-hant`, `zh-hk`; no `pt-PT`, `nb`,
   `sr-Latn`, or `en-*` (backend code, computed from pinned libraries, not read from the live API).
   Locale-set advice must stay inside this list.
-- **Not in iOS 4.5.0:** loading a single localization per layout. No SDK branch or backend response
-  carries the per-flow locale list it would need (checked 2026-11-23).
+- **Single-localization loading shipped in iOS 4.6.0, not 4.5.0** (corrected 2026-12-02). 4.5.0 loaded
+  every localization; the backend started serving per-locale layouts and the `ui_schema.locales` list
+  on 2026-11-26 (backend code), and 4.6.0 uses them. See claim 3 under Sources of truth.
 
 
 **Capacitor custom elements, checked 2026-11-26** against `AdaptySDK-Capacitor` `release/4.4.0` (PR #124):
