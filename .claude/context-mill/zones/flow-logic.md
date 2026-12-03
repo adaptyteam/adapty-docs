@@ -190,6 +190,15 @@ renders the finished flow in an app (that's `sdk-flows-display` for `getFlow`/re
   doesn't declare. Unless the product list returns those keys, which is unverified, offer and intro
   values still render as tokens and the flags still come only from **Preview as**. The docs keep saying
   offer values stay unresolved in the preview; confirm in the UI before changing that.
+  **Superseded 2026-12-03** (builder code on the production line, confirmed in a mock-data capture of
+  the builder): offer and intro values no longer render as tokens. Where the catalog has no offer data,
+  the canvas shows example values by offer type: one free week; three months at half price; three
+  monthly payments at half the monthly price. Only a product with no price keeps the token. The
+  Variables panel gained **Products** and **System** tabs, with an editable preview value under every
+  variable. The flow saves typed values, product switches and the `sdk.version` pick; Elements-tab
+  selections reset on reload, and the SDKs never read any of them. The three payment-mode switches feed
+  conditions only, not the example offer values. Documented in `paywall-device-compatibility-preview`
+  (*Preview products and offers*, *Set preview values in the Variables panel*).
 - **Intro price fields (2026-11-27, builder and transformer code).** `intro_price`,
   `intro_billing_period`, `intro_full_duration` (strings) and `has_intro_price` (boolean, conditions
   only; in text it is a publish error like the other booleans) read the first *paid* phase
