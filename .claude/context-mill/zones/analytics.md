@@ -84,16 +84,41 @@ invisible until someone's number looks wrong. So the question for a task here is
   third source entirely — they only count what the SDK logged, so ground truth for whether a view exists
   is an SDK repo (see Boundaries).
 
-  **"The SDK logged it" is necessary but not sufficient — correction of 2026-08-26.** Which store a
-  logged show lands in is decided backend-side, and before a pending fix the backend recorded flow
-  screen views as flow events only, never as paywall views — a screen's child variation always carries
-  a flow. So every paywall-view metric (charts page + conversion v2's View → Trial / View → Paid)
-  silently understated its denominator for any app on flows. Funnels had compensated by combining both
-  sources; nothing else had. The fix combines the two sources for paywall-view metrics too. Verified
-  against unmerged backend code on 2026-08-26, so **this is branch state, not merged behaviour**;
-  re-check before treating it as live. The general lesson outlives the fix: for a view-count ticket,
-  "the SDK logged it" and "the metric counts it" are two questions, and the routing between them is a
-  backend fact.
+  **"The SDK logged it" is necessary but not sufficient — corrected 2026-12-02.** Which report a
+  logged show lands in is decided backend-side. An earlier version of this paragraph (2026-08-26) called
+  "flow screens count as paywall views" unmerged branch state; the change reached the backend's main
+  branch on 2026-09-01. Funnels counted rendered flow screens before that; the charts and the View → Trial /
+  View → Paid conversions count them since that change. Production deploy dates aren't verified. Current
+  behaviour, verified against backend code on 2026-12-02:
+  - In paywall-view reports (Funnels' **Paywall displayed**, the View → Trial / View → Paid
+    conversions, and the same numbers in the Export Analytics API and the CLI) a rendered flow screen
+    counts only when it shows a paywall.
+  - Since a backend change merged on 2026-12-02 (deploy date not verified), a `logShowFlow` call for a
+    flow drawn with the app's own UI counts there too, as a
+    view of the paywall screen of the flow version shown; a version with no paywall screen gives none.
+    Before that these reports showed zero for such flows while A/B, flow and placement metrics counted
+    them. The rule is applied at read time, so past periods were recalculated.
+  - One source per user and flow variant: if the Adapty SDK rendered a screen, the user's `logShowFlow` calls
+    for that variant are ignored. Scope = the app and the report's date range, plus the comparison
+    period when Compare is on (a rendered screen in either period cancels the calls in both). Filters
+    differ by report: in the paywall-view reports filters and groupings don't change the choice; flow,
+    A/B test, placement and cross-placement metrics apply their filters (store, country, attribution,
+    flow) before the choice. A user who saw a rendered flow but never reached a paywall screen gets no
+    paywall view, and that user's calls don't count either.
+  - Unique views count each user once across both sources (approximate above about 65,000 users per
+    row); total Views of a mixed variant can be an estimate, made for the filtered and
+    grouped data, so the rows of a grouped report need not add up to the variant's total. Don't publish
+    an error size. Completions, the completion rate and the flow funnel use rendered screens only.
+  - A `logShowFlow` / `logShowPaywall` call for a paywall from the old Paywall Builder still adds a second
+    view. Views double, so CR purchases and CR trials (purchases or trials divided by Views) drop.
+    Unique views, the unique rates, Funnels and the conversions don't change: they count unique users.
+  - The cloud export (S3 / GCS paywall visits) carries rendered paywall screens only, never `logShowFlow`
+    calls for own-UI flows.
+  The canonical statement is `how-adapty-analytics-works#how-adapty-counts-flow-and-paywall-views`;
+  every other article links there instead of restating it. Do not document which screen a call is
+  credited to when a version has several paywall screens: that choice is temporary, pending a product
+  decision. The general lesson stands: for a view-count ticket, "the SDK logged it" and "the metric
+  counts it" are two questions, and the routing between them is a backend fact.
 
 - **Where a filter/group attribute's label and per-chart availability actually live — backend, with the
   dashboard able to subtract.** Added 2026-08-26 while adding the Flow / Flow screen dimensions. The
@@ -180,12 +205,12 @@ here unchanged and are not restated.
 | charts | entry | analyst | 3 | tutorial |
 | churned-expired-subscriptions | — | analyst | 3 | tutorial |
 | controls-filters-grouping-compare-proceeds | — | analyst | 9 | tutorial |
-| discrepancies-and-troubleshooting | — | analyst | 25 | tutorial |
+| discrepancies-and-troubleshooting | — | analyst | 26 | tutorial |
 | expired-churned-trials | — | analyst | 3 | tutorial |
 | grace-period | — | analyst | 3 | tutorial |
 | grace-period-converted | — | analyst | 4 | tutorial |
 | grace-period-converted-revenue | — | analyst | 4 | tutorial |
-| how-adapty-analytics-works | — | analyst | 8 | tutorial |
+| how-adapty-analytics-works | — | analyst | 12 | tutorial |
 | installs | — | analyst | 8 | tutorial |
 | ltv | — | analyst | 5 | tutorial |
 | metric-comparison-table | — | analyst | 7 | tutorial |
@@ -204,6 +229,19 @@ here unchanged and are not restated.
 ## Reader jobs
 
 ## Ripple rules
+
+- **A change in how views are counted touches one canonical section and links, not a retelling.** The
+  rules live in `how-adapty-analytics-works#how-adapty-counts-flow-and-paywall-views` (2026-12-02). The docs offer two paths only: Flow & Paywall Builder flows that the
+  SDK renders, and custom paywalls on paywall placements. The backend also counts `logShowFlow` calls on flow
+  placements (an app that draws a flow itself), but the docs leave that path out on purpose (2026-12-03): don't
+  reintroduce it. Short
+  pointers to it sit in `analytics-funnels` (Paywall displayed), `analytics-conversion` (both Paywall view
+  conversions), `discrepancies-and-troubleshooting` (two "numbers changed" entries, which can both apply), `flow-metrics`,
+  `flows-and-paywalls` (Analytics row), `results-and-metrics`,
+  `paywall-metrics`, `placement-metrics`, `metric-comparison-table`, `controls-filters-grouping-compare-proceeds`
+  (Paywall attribute: flow screens fall under **No Data**), `s3-exports` and `google-cloud-storage`, plus
+  three seven-platform families: `present-remote-config-paywalls*`, `migration-to-*-sdk-v4` and
+  `*-troubleshoot-paywall-builder` (no Capacitor page in the last one).
 
 - **An App Store commission change touches four articles, not one.** Checked 2026-10-05 (EU 26%/15% from
   2026-10-01, China 25%/12%, Japan and Brazil 26%/15%). The per-storefront table lives
@@ -236,8 +274,9 @@ here unchanged and are not restated.
   Added 2026-08-10 after an acceptance test started dashboard-side on "our paywall views doubled" and
   never reached the answer: paywall and flow view counts are produced by SDK-side logging, so an inflated
   or missing count is usually a `logShowFlow`/`logShowPaywall` problem, not a metric definition. Doubled
-  views on a builder-rendered flow = a manual log call the SDK already makes (`sdk-flows-display`, the
-  `troubleshoot-paywall-builder` family). Zero views on a hand-rendered screen = the required manual call
+  views on a paywall from the old Paywall Builder = a manual log call the SDK already makes (the
+  `troubleshoot-paywall-builder` family). A `logShowFlow` call for a flow from the Flow & Paywall Builder
+  breaks individual view attributions and makes **Views** approximate — see the analytics rule above. Zero views on a hand-rendered screen = the required manual call
   is missing (`sdk-flows-manual`, `present-remote-config-paywalls`). Rule of thumb: if the metric is a
   *view* or *impression* count, rule out the SDK before reading a definition here.
 - **`subscribers-and-profiles`** — aggregate/chart-level questions are here; a single customer's own
@@ -265,7 +304,7 @@ synonyms live in `aliases.md` and aren't repeated.
 | "first-time subscribers", "new subscriptions count doesn't match `subscription_started` events" | The New subscriptions chart is `reactivated-subscriptions` — the filename is legacy and does **not** describe the content; every "new subscriptions" link resolves there. The event mismatch is `discrepancies-and-troubleshooting#new-subscriptions-metric-vs-the-subscription_started-event`: the metric includes trial-to-paid conversions, the event doesn't (`trial_converted` fires instead), so the metric is always higher. |
 | "churn rate", "how many users left", "cancellations", "voluntary vs involuntary churn" | Ambiguous by design — split before answering. Auto-renew switched off while access continues to period end is `cancelled-subscriptions` (trials: `trials-renewal-cancelled`); access actually ending is `churned-expired-subscriptions` (trials: `expired-churned-trials`). The voluntary/involuntary breakdown itself comes from the Expiration reason grouping in `controls-filters-grouping-compare-proceeds` or the churn-reason step in `analytics-funnels`. |
 | "failed payment", "card declined", "dunning", "did we win those subscribers back", "how much revenue did retries recover" | A four-way family. Entering the retry window = `grace-period` (6 days weekly, 16 days otherwise); the state reached only **after** grace expires unpaid = `billing-issue`; recovery counts = `grace-period-converted` / `billing-issue-converted`; recovered money = `grace-period-converted-revenue` / `billing-issue-converted-revenue`. Recovery *rates* are in `analytics-conversion`. |
-| "paywall views missing from the funnel", "funnel step 2 is empty or too low" | `analytics-funnels#paywall-displayed`. Two causes, both easy to miss: the step is built only from `logShowFlow()` / `logShowPaywall()` calls, and it counts only users whose **install** date falls in the selected range — a view by an older user is excluded. |
+| "paywall views missing from the funnel", "funnel step 2 is empty or too low" | `analytics-funnels#paywall-displayed`. Two causes, both easy to miss: a flow version with no paywall screen adds no view (rendered screens count only when they show a paywall; a `logShowFlow()` call is credited to the version's paywall screen), and the step counts only users whose **install** date falls in the selected range — a view by an older user is excluded. |
 | "filter by country", "compare to last month", "group by product", "export the chart data" | `controls-filters-grouping-compare-proceeds`. Not every chart supports every attribute (ARPU and Installs are notably limited), so check the metric's own "Available filters and grouping" section too. Country is stamped **per transaction** from store country → IP country → purchase currency (corrected 2026-10-07; this row and the article used to put device IP first — backend code shows store country first), so switching App Store country doesn't rewrite past transactions. The same country picks the App Store commission rate. |
 | "email me the metrics", "notify me when we make a sale", "daily revenue digest" | Two unrelated products, neither named after email or phone. Email digests are `reports` — they mirror whatever your `overview` page is configured to show (metrics, order, timezone, revenue type), delivered 9 AM local. Phone alerts are `push-notifications` — the Adapty companion app, capped at 1000/day across all apps. |
 | "consumable count is higher than the money we made", "one-time purchase chart" | `non-subscriptions`. It counts purchase events and subtracts nothing for refunds, and it's broader than "one-time purchase" — consumables and non-renewing subscriptions can each be bought repeatedly. |

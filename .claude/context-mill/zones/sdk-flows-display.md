@@ -237,8 +237,9 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
   property list.
 - **`troubleshoot-paywall-builder` is not a general troubleshooting reference.** Six of the seven carry
   the same two causes and nothing else (configuration fetch fails → the **Show on device** toggle;
-  doubled view count → a manual `logShowFlow`/`logShowPaywall` call that a builder-rendered flow
-  already makes), then close with an "Other issues" section pointing at the platform's migration
+  doubled view count → a manual `logShowFlow`/`logShowPaywall` call for a paywall from the old Paywall
+  Builder, whose views the SDK already reports; for a Flow & Paywall Builder flow the call doesn't double
+  views but breaks view attribution and makes **Views** approximate, per `how-adapty-analytics-works`), then close with an "Other issues" section pointing at the platform's migration
   guides; KMP has only the two causes. A new symptom either fits that shape — one issue, one reason,
   one solution — or it belongs in the article that owns the mechanism.
 - **The boundary against `sdk-flows-manual` is who renders, and it decides what gets written, not just
@@ -531,7 +532,7 @@ and are deliberately not repeated here.
 | How a ticket says it | Where it actually lives |
 |---|---|
 | "paywall doesn't show on device", "blank paywall", "view configuration fetch fails" | `troubleshoot-paywall-builder`. Almost always the **Show on device** toggle or a missing view configuration — check `hasViewConfiguration` before anything else. |
-| "impressions doubled", "analytics counted twice", "view count inflated" | `troubleshoot-paywall-builder`. The cause is a manual `logShowPaywall` call that a builder-rendered flow already makes. |
+| "impressions doubled", "analytics counted twice", "view count inflated" | `troubleshoot-paywall-builder`. The cause is a manual `logShowFlow`/`logShowPaywall` call for a paywall from the old Paywall Builder, whose views the SDK already reports. |
 | "button does nothing", "close button won't dismiss", "login button", "terms of use link" | `handle-paywall-actions`. All builder buttons arrive as one action callback keyed by a custom action ID. On iOS, an implementation of `flowController(_:didPerform:)` replaces the default handling of every action, so one without `.close` and `.openURL` cases leaves the close button and links dead. A `.custom` action never closes the flow (AdaptySDK-iOS 4.4.0 `Sources.AdaptyUI/AdaptyUI+DefaultConfiguration.swift`; 2026-11-18). |
 | "Android back button doesn't close the paywall" | `handle-paywall-actions` — a distinct case from the close button, and Android-only. |
 | Either of the two rows above **but the ticket says "after we upgraded"** | Check `sdk-migrations` first, then come back. v4 changed two defaults without breaking the build: the system back press is now consumed, and the default purchase handler no longer dismisses the view. A handler that "stopped being called" after an upgrade is a migration symptom, not a wiring mistake — and on iOS and Android that content is prose inside the guide's `## Handling events`, not a named section. |
