@@ -86,28 +86,32 @@ invisible until someone's number looks wrong. So the question for a task here is
 
   **"The SDK logged it" is necessary but not sufficient — corrected 2026-12-02.** Which report a
   logged show lands in is decided backend-side. An earlier version of this paragraph (2026-08-26) called
-  "flow screens count as paywall views" unmerged branch state; that was wrong. Funnels counted rendered
-  flow screens from May 2026; the charts and the View → Trial / View → Paid conversions have counted them
-  since August 2026. Current behaviour, verified against backend code on 2026-12-02:
+  "flow screens count as paywall views" unmerged branch state; the change reached the backend's main
+  branch on 2026-09-01. Funnels counted rendered flow screens before that; the charts and the View → Trial /
+  View → Paid conversions count them since that change. Production deploy dates aren't verified. Current
+  behaviour, verified against backend code on 2026-12-02:
   - In paywall-view reports (Funnels' **Paywall displayed**, the View → Trial / View → Paid
     conversions, and the same numbers in the Export Analytics API and the CLI) a rendered flow screen
     counts only when it shows a paywall.
-  - Since 2026-12-02 a `logShowFlow` call for a flow drawn with the app's own UI counts there too, as a
+  - Since a backend change merged on 2026-12-02 (deploy date not verified), a `logShowFlow` call for a
+    flow drawn with the app's own UI counts there too, as a
     view of the paywall screen of the flow version shown; a version with no paywall screen gives none.
     Before that these reports showed zero for such flows while A/B, flow and placement metrics counted
     them. The rule is applied at read time, so past periods were recalculated.
-  - One source per user and flow variant: if Adapty rendered a screen, the user's `logShowFlow` calls
+  - One source per user and flow variant: if the Adapty SDK rendered a screen, the user's `logShowFlow` calls
     for that variant are ignored. Scope = the app and the report's date range, plus the comparison
     period when Compare is on (a rendered screen in either period cancels the calls in both). Filters
     differ by report: in the paywall-view reports filters and groupings don't change the choice; flow,
     A/B test, placement and cross-placement metrics apply their filters (store, country, attribution,
     flow) before the choice. A user who saw a rendered flow but never reached a paywall screen gets no
     paywall view, and that user's calls don't count either.
-  - Unique views are exact; total Views of a mixed variant can be an estimate, made for the filtered and
+  - Unique views count each user once across both sources (approximate above about 65,000 users per
+    row); total Views of a mixed variant can be an estimate, made for the filtered and
     grouped data, so the rows of a grouped report need not add up to the variant's total. Don't publish
     an error size. Completions, the completion rate and the flow funnel use rendered screens only.
   - A `logShowFlow` / `logShowPaywall` call for a paywall from the old Paywall Builder still adds a second
-    view; it raises Views only, because Funnels and the conversions count unique users.
+    view. Views double, so CR purchases and CR trials (purchases or trials divided by Views) drop.
+    Unique views, the unique rates, Funnels and the conversions don't change: they count unique users.
   - The cloud export (S3 / GCS paywall visits) carries rendered paywall screens only, never `logShowFlow`
     calls for own-UI flows.
   The canonical statement is `how-adapty-analytics-works#how-adapty-counts-flow-and-paywall-views`;
@@ -227,10 +231,13 @@ here unchanged and are not restated.
 ## Ripple rules
 
 - **A change in how views are counted touches one canonical section and links, not a retelling.** The
-  rules live in `how-adapty-analytics-works#how-adapty-counts-flow-and-paywall-views` (2026-12-02). Short
+  rules live in `how-adapty-analytics-works#how-adapty-counts-flow-and-paywall-views` (2026-12-02). The docs offer two paths only: Flow & Paywall Builder flows that the
+  SDK renders, and custom paywalls on paywall placements. The backend also counts `logShowFlow` calls on flow
+  placements (an app that draws a flow itself), but the docs leave that path out on purpose (2026-12-03): don't
+  reintroduce it. Short
   pointers to it sit in `analytics-funnels` (Paywall displayed), `analytics-conversion` (both Paywall view
   conversions), `discrepancies-and-troubleshooting` (two "numbers changed" entries, which can both apply), `flow-metrics`,
-  `flow-funnel` (Limitations), `flows-and-paywalls` (Analytics row), `results-and-metrics`,
+  `flows-and-paywalls` (Analytics row), `results-and-metrics`,
   `paywall-metrics`, `placement-metrics`, `metric-comparison-table`, `controls-filters-grouping-compare-proceeds`
   (Paywall attribute: flow screens fall under **No Data**), `s3-exports` and `google-cloud-storage`, plus
   three seven-platform families: `present-remote-config-paywalls*`, `migration-to-*-sdk-v4` and
@@ -268,8 +275,8 @@ here unchanged and are not restated.
   never reached the answer: paywall and flow view counts are produced by SDK-side logging, so an inflated
   or missing count is usually a `logShowFlow`/`logShowPaywall` problem, not a metric definition. Doubled
   views on a paywall from the old Paywall Builder = a manual log call the SDK already makes (the
-  `troubleshoot-paywall-builder` family). A flow from the Flow & Paywall Builder is not doubled by a `logShowFlow` call since
-  2026-12-02 — see the analytics rule above. Zero views on a hand-rendered screen = the required manual call
+  `troubleshoot-paywall-builder` family). A `logShowFlow` call for a flow from the Flow & Paywall Builder
+  breaks individual view attributions and makes **Views** approximate — see the analytics rule above. Zero views on a hand-rendered screen = the required manual call
   is missing (`sdk-flows-manual`, `present-remote-config-paywalls`). Rule of thumb: if the metric is a
   *view* or *impression* count, rule out the SDK before reading a definition here.
 - **`subscribers-and-profiles`** — aggregate/chart-level questions are here; a single customer's own
