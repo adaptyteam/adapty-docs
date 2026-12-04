@@ -4,15 +4,14 @@ description: "Migrate to Adapty React Native SDK v4.6: pass the user's languages
 metadataTitle: "Migrating to Adapty React Native SDK v4.6 | Adapty Docs"
 ---
 
-To update your app from Adapty React Native SDK 4.4 to 4.6, update the `react-native-adapty` package to 4.6.0, and review each change in this guide. An app on 4.3 or earlier needs the [v4.4 changes](migration-to-react-native-sdk-44) first.
+To update your app from Adapty React Native SDK 4.4 to 4.6, update the `react-native-adapty` package to 4.6.0, and apply every change in this guide. An app on 4.3 or earlier needs the [v4.4 changes](migration-to-react-native-sdk-44) first.
 
-In 4.6, `createFlowView` and `AdaptyFlowView` take a list of languages in `preferredLocales`, instead of a single locale code in `locale`. The SDK [selects a localization of the flow from this list](react-native-localizations-and-locale-codes).
+In 4.6, `createFlowView` and `AdaptyFlowView` require a list of languages in `preferredLocales`, instead of an optional locale code in `locale`. The SDK [selects a localization of the flow from this list](react-native-localizations-and-locale-codes).
 
 :::warning
-Your app builds on 4.6 without code changes, but [the locale that existing users see can change](#what-users-see-after-the-update):
+Unless you change your code, the app will fail at runtime. SDK 4.6 requires [`preferredLocales`](#replace-locale-with-the-users-languages) in every `createFlowView` call and `AdaptyFlowView` component. Without `preferredLocales`, `createFlowView` fails with code `2009` (`encodingFailed`), and `AdaptyFlowView` throws an error when it renders.
 
-- If your app passes no `locale`, SDK 4.6 shows every flow in its default locale, not in `en`.
-- If your app passes a `locale`, SDK 4.6 matches it to the locales of your flows more closely.
+After you add `preferredLocales`, SDK 4.6 matches the user's languages to the locales of your flows more closely. As a result, [the locale that existing users see can change](#what-users-see-after-the-update).
 :::
 
 ## Quick reference
@@ -21,14 +20,19 @@ Your app builds on 4.6 without code changes, but [the locale that existing users
 |---|---|
 | `createFlowView(flow, { locale: 'fr' })` | `createFlowView(flow, { preferredLocales })`, with `preferredLocales` from `getLocales()` of `react-native-localize` |
 | `<AdaptyFlowView params={{ locale: 'fr' }} />` | `<AdaptyFlowView params={{ preferredLocales }} />` |
-| `locale`: optional | `preferredLocales`: optional. `locale`: deprecated |
-| No `locale`: users see `en`, even when the default locale of the flow is another language. Without `en` in the flow, users see the default locale | No `preferredLocales` or `locale`: all users see the flow in its default locale, whatever their device languages |
-| No strategy parameter | `localizationStrategy`, optional. The default, `{ resolver: 'auto' }`, fits most apps. |
+| `locale`: optional | `preferredLocales`: required |
+| No `locale`: users see `en`, even when the default locale of the flow is another language. Without `en` in the flow, users see the default locale | `preferredLocales: []`: all users see the flow in its default locale, whatever their device languages |
+| No strategy parameter | `localizationStrategy`, optional. The default, `'auto'`, fits most apps. |
 | On iOS, `setFallback` and `createFlowView` fail with code `0` when a file isn't in the app bundle | `setFallback` fails with code `2006`, and `createFlowView` fails with code `3001` |
 
 ## Replace `locale` with the user's languages
 
-In 4.6, `createFlowView` and `AdaptyFlowView` take a `preferredLocales` list instead of `locale`. The `locale` parameter is deprecated. The SDK reads `locale: 'fr'` as `preferredLocales: ['fr']`, which gives it no other language to try.
+In 4.6, `createFlowView` and `AdaptyFlowView` take a `preferredLocales` list instead of `locale`. The `preferredLocales` parameter is required. Where your code lacks `preferredLocales` or passes `locale`, TypeScript reports one of the following errors:
+
+- `createFlowView(flow)`: `Expected 2 arguments, but got 1.`
+- `AdaptyFlowView` without `params`: `Property 'params' is missing in type …`
+- `params` without `preferredLocales`: `Property 'preferredLocales' is missing in type …`
+- `params` with `locale`: `Object literal may only specify known properties, and 'locale' does not exist in type 'CreateFlowViewParamsInput'.`
 
 Update every `createFlowView` call and every `AdaptyFlowView` component. The `locale` parameter of `getOnboarding` doesn't change.
 
@@ -71,9 +75,9 @@ What your app passed in 4.4 determines what to pass in 4.6:
 
 To show the flow in the language of the UI of your app instead of the device languages, pass only that language. To compare the two lists, read [Pass the user's languages to the SDK](react-native-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk).
 
-To show every user the flow in its default locale, pass neither `preferredLocales` nor `locale`, or pass an empty list: `preferredLocales: []`.
+To show every user the flow in its default locale, pass an empty list: `preferredLocales: []`.
 
-You don't need to pass `localizationStrategy`. Without it, the SDK uses `{ resolver: 'auto' }`, which is suitable for flows from the Flow & Paywall Builder and for paywalls from the old Paywall Builder. The [other strategies](react-native-localizations-and-locale-codes#select-a-localization-strategy) change how the SDK matches languages.
+You don't need to pass `localizationStrategy`. Without it, the SDK uses `'auto'`, which is suitable for flows from the Flow & Paywall Builder and for paywalls from the old Paywall Builder. The [other strategies](react-native-localizations-and-locale-codes#select-a-localization-strategy) change how the SDK matches languages.
 
 ## What users see after the update
 
@@ -81,13 +85,13 @@ The following table compares the locale that users see on SDK 4.4 and on SDK 4.6
 
 | The app passes | The flow has | 4.4 | 4.6 |
 |---|---|---|---|
-| No languages: neither `locale` nor `preferredLocales` | Any locales | `en`, if the flow has it; otherwise, the default locale | The default locale |
+| No languages: no `locale` in 4.4, `[]` in 4.6 | Any locales | `en`, if the flow has it; otherwise, the default locale | The default locale |
 | A code with another case or separator, such as `pt_BR` | `pt-BR` | The default locale | `pt-BR` |
 | A regional code, such as `pt-BR` | The language without a region, such as `pt` | The default locale | `pt` |
 | A regional code that implies a script, such as `zh-TW` | The script, such as `zh-hant` | The default locale | `zh-hant`; on paywalls from the old Paywall Builder, the default locale |
 | Several languages, such as `fr`, then `de` | `de`, but not `fr` | The default locale | `de`; on paywalls from the old Paywall Builder, the default locale |
 
-App versions on SDK 4.0–4.4 keep exact matching against your flows until users update the app. The `{ resolver: 'legacy' }` strategy doesn't bring back the exact matching of 4.4.
+App versions on SDK 4.0–4.4 keep exact matching against your flows until users update the app. The `'legacy'` strategy doesn't bring back the exact matching of 4.4.
 
 To see which localization appears on a device, read `view.locale`. For a test procedure, read [Test which localization a user sees](react-native-localizations-and-locale-codes#test-which-localization-a-user-sees).
 
