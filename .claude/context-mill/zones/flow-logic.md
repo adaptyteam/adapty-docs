@@ -672,9 +672,16 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   as `Long`), Flutter `CustomAction.arguments`, Unity `AdaptyUIUserAction.Arguments` (null-valued keys
   dropped), and `onCustomAction(actionId, args)` from `@adapty/core` 4.4.0 (`{}` when none). The
   cross-platform iOS encoder omits null argument values (`Sources.AdaptyPlugin/Codable.AdaptyUI/AdaptyUI.Action+Encodable.swift`),
-  so the docs tell readers to treat a missing key like `null`. Not verified: the final builder labels
-  (**Set by the app**, **On app value**, **Arguments**, **Add argument**) come from the product spec and a
-  draft of the builder, not from shipped UI. The minimum versions are the SDK release versions, shown with no
+  so the docs tell readers to treat a missing key like `null`. **Checked 2026-12-04:** the builder
+  labels **Set by the app** (a checkbox), **On app value**, **Arguments**, **Add argument** and the argument
+  field **Argument name** match the feature branch of the builder (not yet shipped UI). The form snippet is a
+  whole `set_variables` message, not an entry for `values`. Send timing read from SDK source on 2026-12-04:
+  native Android has no presented mode (`getFlowView`, `AdaptyFlowView.showFlow`, Compose `AdaptyFlowScreen`);
+  send in `AdaptyFlowEventListener.onFlowShown` or later (AdaptySDK-Android 4.4.2). iOS sends in
+  `flowControllerDidAppear(_:)` or the `didAppear` closure of `.flow`; `FlowConfiguration` is `@MainActor`
+  (AdaptySDK-iOS 4.4.1). Only Android has a resolver that returns `null`; iOS takes a dictionary and the
+  cross-platform SDKs a `customTags` map, where "no value" means the key is left out. No SDK reports when the
+  flow's products have loaded, so the docs tell authors not to use product data in On app value conditions. The minimum versions are the SDK release versions, shown with no
   device note (owner decision, 2026-12-03). The Kotlin Multiplatform send exists only in a prerelease, so the article lists no
   KMP version. Before this date the platform pages said `sendAppMessage` and the action arguments were
   "reserved for future Flow & Paywall Builder capabilities" (React Native, Capacitor, Unity, Flutter);
