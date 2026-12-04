@@ -22,7 +22,7 @@ On SDK 4.5 or later, three cases follow other rules:
 <Tabs groupId="android-sdk-version" queryString>
 <TabItem value="4.5" label="SDK 4.5 or later" default>
 
-[`AdaptyUI.getFlowConfiguration`](android-get-pb-paywalls#fetch-the-view-configuration) requires the `preferredLocales` parameter. Pass the user's languages in it, most preferred first. Your app decides which languages to pass, such as the device languages or the language from a picker in your app.
+[`AdaptyUI.getFlowConfiguration`](android-get-pb-paywalls#fetch-the-view-configuration) requires the `preferredLocales` parameter. Pass the user's languages in it, in order of preference. Your app decides which languages to pass, such as the device languages or the language from a picker in your app.
 
 <Tabs groupId="current-os" queryString>
 <TabItem value="kotlin" label="Kotlin" default>
@@ -50,9 +50,9 @@ AdaptyUI.getFlowConfiguration(flow, preferredLocales, result -> {
 </TabItem>
 </Tabs>
 
-Three rules decide which localization users see:
+To select the localization that users see, the SDK passes `preferredLocales` and the locales of the flow to the core libraries of the operating system. On Android 7 and later, the Android resource system selects the locale, the same way as it selects the translations of an app. The selection follows three rules:
 
-- The SDK tries the user's languages in order and matches the first one that the flow has. This is Android resource matching: the rules Android uses to select an app's translations. The SDK matches close variants of a language: `de-AT` matches `de`, and `zh-TW` matches `zh-hant`. On Android 6 and earlier, the SDK matches the first localization of the flow in the user's language and script, whatever its region. Paywalls from the old Paywall Builder only use the user's language with the highest priority.
+- The SDK tries the user's languages in order and matches the first one that the flow has. The SDK matches close variants of a language: `de-AT` matches `de`, and `zh-TW` matches `zh-hant`. Chinese is the exception: `zh` only matches Simplified Chinese, not `zh-TW` or `zh-HK`. On Android 6 and earlier, the SDK matches the first localization of the flow in the user's language and script, whatever its region. Paywalls from the old Paywall Builder only use the user's language with the highest priority.
 - Case and separators don't matter: `pt_BR`, `pt-BR`, and `pt-br` match the same locale. Pass the values as Android returns them.
 - With an empty list, or a list that matches none of the flow's locales, the SDK uses the default locale.
 
@@ -85,7 +85,11 @@ A language picker that saves the language with `AppCompatDelegate.setApplication
 Don't pass `Locale.getDefault().toLanguageTag()` on its own. It contains one language, so the SDK has no other language to try.
 :::
 
-Most apps don't pass `localizationStrategy`. Without it, the SDK uses [`AdaptyUiLocalizationStrategy.Auto`](#select-a-localization-strategy), which fits flows from the Flow & Paywall Builder and paywalls from the old Paywall Builder.
+By default, the core libraries of the operating system select the localization of the flow. For paywalls from the old Paywall Builder, the SDK only reads the first language in `preferredLocales`. To [change how the SDK selects a localization](#select-a-localization-strategy), pass `localizationStrategy`.
+
+:::tip
+To make flows open sooner, apps on SDK 4.6 and later only load the default locale and the first locale that matches the languages of the user. When the user switches to another locale, the SDK downloads that locale on the next `getFlowConfiguration` call. To download it before the app presents the flow, call `getFlowConfiguration` right after the user picks a language in your app. Put the language that the user picked at the start of `preferredLocales`.
+:::
 
 </TabItem>
 <TabItem value="4.4" label="SDK 4.0–4.4">
@@ -196,19 +200,22 @@ Follow three rules for the default locale:
 
 ## Select a localization strategy
 
-Most apps don't pass `localizationStrategy`, so the SDK uses `AdaptyUiLocalizationStrategy.Auto`. This strategy applies Android resource matching to flows from the Flow & Paywall Builder, and the single-language rule to paywalls from the old Paywall Builder.
+The `localizationStrategy` parameter sets how the SDK selects the localization of a flow. With the default value, `AdaptyUiLocalizationStrategy.Auto`, the SDK treats flows from the two builders differently:
 
-Under the single-language rule, the SDK only reads the language with the highest priority in `preferredLocales`. It tries the full code, then shorter codes (`pt-br`, then `pt`), and otherwise shows the default locale. A paywall from the old Paywall Builder keeps working under this rule, even after you republish it. To make the SDK try every language in `preferredLocales`, [move the paywall to the Flow & Paywall Builder](convert-paywall-to-flow). Then serve the new flow from a flow placement.
+- For flows from the Flow & Paywall Builder, the core libraries of the operating system select the localization.
+- For paywalls from the old Paywall Builder, the SDK only reads the first language in `preferredLocales`.
+
+For a paywall from the old Paywall Builder, the SDK looks for a locale with the full code of the first language, then with shorter versions of this code (`pt-br`, then `pt`), and otherwise shows the default locale. The SDK ignores the other languages in `preferredLocales`, even after you republish the paywall. To make the SDK try every language in `preferredLocales`, [move the paywall to the Flow & Paywall Builder](convert-paywall-to-flow). Then serve the new flow from a flow placement.
 
 To change how the SDK matches the user's languages with the locales of the flow, pass one of the following values in the `localizationStrategy` parameter:
 
-- `AdaptyUiLocalizationStrategy.System`: every flow uses Android resource matching, paywalls from the old Paywall Builder included.
-- `AdaptyUiLocalizationStrategy.Legacy`: every flow uses the single-language rule, not the exact matching of SDK 4.4. Don't pass `Legacy` for flows from the Flow & Paywall Builder: it misses their locales with a region or a script, such as `pt-BR`.
+- `AdaptyUiLocalizationStrategy.System`: the core libraries of the operating system select the localization of every flow, paywalls from the old Paywall Builder included.
+- `AdaptyUiLocalizationStrategy.Legacy`: the SDK only reads the first language for every flow. This value doesn't bring back the exact matching of SDK 4.4. Don't pass `Legacy` for flows from the Flow & Paywall Builder: it misses their locales with a region or a script, such as `pt-BR`.
 - `AdaptyUiLocalizationStrategy.Custom(resolver, fallbackResolver)`: [your code picks the localization](#pick-a-flows-localization-in-your-own-code).
 
 ### Pick a flow's localization in your own code
 
-Android resource matching doesn't cover every script. For example, when a device lists Azerbaijani in Cyrillic script (`az-Cyrl`) but not in Latin, a flow with `az` appears in its default locale. To show `az` instead, or to pick the localization by other rules of your own, implement `AdaptyUiCustomLocalizationResolver`. Then pass it to `AdaptyUiLocalizationStrategy.Custom` in the `localizationStrategy` parameter.
+Some languages have several writing systems, or scripts. For example, Azerbaijani has a Latin and a Cyrillic script. A flow with `az` only matches Azerbaijani in its main script, Latin. When a device lists Azerbaijani in Cyrillic (`az-Cyrl`) but not in Latin, the flow appears in its default locale. To show `az` instead, or to pick the localization by other rules of your own, implement `AdaptyUiCustomLocalizationResolver`. Then pass it to `AdaptyUiLocalizationStrategy.Custom` in the `localizationStrategy` parameter.
 
 Other Adapty SDKs match languages by other rules, so the same user can see different localizations of a flow on Android and iOS. To show the same localization on every platform, write a resolver that returns the same locale code as your app on the other platforms.
 
