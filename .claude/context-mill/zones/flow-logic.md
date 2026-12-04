@@ -678,15 +678,19 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   device note (owner decision, 2026-12-03). The Kotlin Multiplatform send exists only in a prerelease, so the article lists no
   KMP version. Before this date the platform pages said `sendAppMessage` and the action arguments were
   "reserved for future Flow & Paywall Builder capabilities" (React Native, Capacitor, Unity, Flutter);
-  those lines now point to `flow-app-values`. The KMP lines and the custom element `sendMessage`/`send`
-  lines still say "reserved": the custom element half is separate work.
+  those lines now point to `flow-app-values`, and so do the KMP lines (since 2026-12-04: the KMP pages
+  already describe 4.4.0-beta.1 APIs, and "flows ignore these messages" stopped being true). The custom
+  element `sendMessage`/`send` lines still say "reserved": the custom element half is separate work.
   **Changed 2026-12-04 (product decision):** the variable form has one checkbox, **Set by the app**, for
   String, Number, and Boolean; **Value comes from outside the app** is gone. A custom tag is a String with
   **Set by the app** on, and existing custom tags show it on: app messages write them and conditions can use
   them. New variables start with the checkbox off. In text the tag resolver value comes first, then the
   message or **Set Variable** value, then the Initial value; logic never reads the resolver. The resolver must
   return `null` (not an empty string) for an unknown tag. Several tags in one text fall back one by one (no
-  whole-text fallback). Turning the checkbox off makes an ordinary String that messages don't write, but the
+  whole-text fallback). A flow version published before the feature keeps the old behavior (no message
+  writes, whole-text fallback) until it is published again; the pages say so. Preview values of app-set
+  variables show on the canvas and in the `adapty flows config preview` image, never in the Adapty mobile
+  app preview (Test on device), which shows Initial values. Turning the checkbox off makes an ordinary String that messages don't write, but the
   resolver can still fill its text by name. App-set String names follow the custom tag name rules (reserved
   SDK names refused). `external` in the flow JSON is legacy: a save writes `appSet` in its place with no app
   change. Old SDKs (before 4.4.0): Number and Boolean keep the Initial value; a String shows the resolver
