@@ -174,15 +174,14 @@ adapty product-offers push --app <app-id> --product <product-id> --store app_sto
 
 | Flag | Required | Description |
 |---|---|---|
-| `--file` | Yes | Path to the JSON request file, or `-` to read it from stdin |
-| `--app` | Yes, unless the file has `app_id` | App ID (UUID) |
-| `--product` | Yes, unless the file has `product_id` | Product ID (UUID) |
-| `--store` | Yes, unless the file has `store` | Store to create the offer in: `app_store` or `play_store` |
-| `--type` | For the App Store, unless the file has `offer_type` | Offer type: `introductory`, `promotional`, or `win_back`. Introductory and win-back offers are App Store only. A Google Play offer is always `promotional`, so you can leave the flag out |
+| `--app` | Yes | App ID (UUID) |
+| `--product` | Yes | Product ID (UUID) |
+| `--store` | Yes | Store to create the offer in: `app_store` or `play_store` |
+| `--file` | Yes | Path to the JSON request file, or `-` to read it from stdin. The file has only the request body, with the offer type in `offer_type` |
 | `--dry-run` | No | Show the preview and create nothing |
 | `--yes` | No | Create the offer without a confirmation prompt |
 
-If you give a value both as a flag and in the file, the command fails with exit code 2 and sends nothing.
+The app, the product, and the store come only from the flags. The command has no `--type` flag: the offer type is the `offer_type` key of the file. The command sends the content of the file to Adapty without changes.
 
 #### Request file
 
@@ -210,14 +209,16 @@ The request file has these keys:
 
 | Key | Description |
 |---|---|
-| `offer_type` | `introductory`, `promotional`, or `win_back`. Required for the App Store. A Google Play offer is always `promotional`, so you can leave the key out. You can give the `--type` flag instead |
+| `offer_type` | Required. `introductory`, `promotional`, or `win_back`. Introductory and win-back offers are App Store only. For a Google Play offer, use `promotional` |
 | `store_offer_id` | Offer ID in the store. Required for every offer except an introductory offer, which has no offer ID. You can't change it after the push. A Google Play offer ID has lowercase letters, numbers, and hyphens, starts with a letter or a number, and has at most 63 characters |
-| `reference_name` | Offer name in App Store Connect. Required for App Store promotional and win-back offers, and not used for other offers. Use a name that no other offer of the app uses. For a promotional offer, also don't use the name of a deleted offer: the App Store keeps that name reserved. The preview doesn't find the name of a deleted offer, and it lists an offer with this name in `existing_store_offers` without an error, so the App Store refuses the offer during the push |
+| `reference_name` | Offer name in App Store Connect. Required for App Store promotional and win-back offers. A Google Play request with a `reference_name` gets the preview error `terms_of_the_other_store`, and an introductory request with it is a request validation error. Use a name that no other offer of the app uses. For a promotional offer, also don't use the name of a deleted offer: the App Store keeps that name reserved. The preview doesn't find the name of a deleted offer, and it lists an offer with this name in `existing_store_offers` without an error, so the App Store refuses the offer during the push |
 | `title` | Required. Offer name, shown only in the Adapty dashboard. If `offer_id` names an existing Adapty offer, that offer keeps its own title |
 | `offer_id` | Optional. ID of an existing Adapty offer of this product to add the store offer to. Not allowed for an introductory offer |
 | `app_store` | App Store only. The terms of the offer |
 | `play_store` | Google Play only. The terms of the offer |
 | `rows` | One row for each country or region of the offer. Required for every offer except an introductory free trial |
+
+A key that the request doesn't take, at any level of the file, is a request validation error, and the command exits with code 4. For example, `app_id`, `product_id`, and `store` don't go in the file, and an introductory offer doesn't take `store_offer_id` or `reference_name`.
 
 The `app_store` object has these keys:
 
@@ -255,8 +256,11 @@ Each row has these keys:
 | `region_code` | Two-letter code of the country or region, such as `US` |
 | `app_store_price`, `app_store_currency` | The price of a paid App Store offer in that country or region. The currency is optional. If you give it, it must be the App Store currency of that country or region |
 | `play_store_price`, `play_store_currency` | The price of the `price` phase of a Google Play offer in that region. The currency is optional. If you give it, it must be the base plan currency of that region |
+| `region_name` | Optional. Name of the country or region. The command accepts it and doesn't use it |
 
 A free offer, and a Google Play offer with no `price` phase, has only `region_code` in each row.
+
+A row has only the price and the currency of the store that you push to. You can copy the rows from `preview.data.rows` in the output of `adapty product-prices set --dry-run --json`: remove the price and the currency of the other store from each row first. The rows of `adapty product-prices list` have other keys, such as `app_store_requested_price`, so you can't copy them. A key of the other store with the value `null` is ignored. With any other value, the preview shows `terms_of_the_other_store` for that row.
 
 The command doesn't convert or round prices. On the App Store, each price must be an App Store price point of that country or region. In both stores, the offer price must be lower than the subscription price for the same length of time. For example, a pay-up-front offer of 3 months must cost less than 3 months of a monthly subscription. For a 12-month commitment plan offer, the subscription price is the monthly price of the plan.
 
@@ -396,7 +400,7 @@ The preview, the refusals, and `failures` use these error codes:
 | `adapty_offer_does_not_exist` | The product has no Adapty offer with the ID in `offer_id`. |
 | `introductory_offer_overlap` | The country or region already has another introductory offer of the same billing plan that hasn't ended. |
 | `offer_id_not_allowed` | An introductory offer request has `offer_id`. Remove it. |
-| `terms_of_the_other_store` | The request has the terms of the other store, such as `play_store` in an App Store request. |
+| `terms_of_the_other_store` | The request has a value for a key of the other store: `play_store` in an App Store request, `app_store` or `reference_name` in a Google Play request, or the price or the currency of the other store in a row. For a row, the `region_code` of the error is the region code of that row. A key with the value `null` doesn't cause this error. |
 | `missing_store_credentials` | The store isn't connected to Adapty. |
 | `app_store_connect_unauthorized` | Apple refused the App Store Connect API key. [Replace the key](app-store-connect-api-key#replace-the-key) with a valid one. |
 | `app_store_connect_forbidden` | App Store Connect denied the request to the API key. Adapty needs a team key with **Admin** access: [replace the key](app-store-connect-api-key#replace-the-key). |
@@ -417,7 +421,7 @@ A Google Play refusal has the error code and the message from Google Play.
 |---|---|---|
 | 0 | The offer is in the store and in Adapty, or `--dry-run` showed a preview with no errors. | — |
 | 1 | You answered something other than `y` or `yes` at the prompt. Nothing was created. | Run the command again if you meant to. |
-| 2 | The CLI rejected the input before it sent anything: a file that can't be read or isn't a JSON object, a value given both as a flag and in the file, a missing app, product, or store, an invalid ID, or a `--store` or `--type` value that isn't allowed. | Fix the flag or the key that the message names. |
+| 2 | The CLI rejected the input before it sent anything: a missing `--app`, `--product`, `--store`, or `--file` flag, a file that can't be read or isn't a JSON object, an invalid ID, a `--store` value that isn't allowed, or a flag that the command doesn't take, such as `--type`. | Fix the flag or the file that the message names. |
 | 3 | You aren't logged in, or Adapty refused access: for example, your sign-in can read the app but not change it. A `--dry-run` needs only read access. | Log in with `adapty auth login`. If `--dry-run` works and the push fails, ask an account owner for access that can make changes. |
 | 4 | Adapty refused the request, the preview has errors, or the store refused the offer in some or all countries or regions. With `--json`, `error_code` has the code of the first error. | For when to run the same command again, see [What the command does](#what-the-command-does). For other errors, read the preview or `failures`, fix the request file, and run the command again. |
 | 5 | The CLI couldn't reach Adapty. | Make sure you are online. If this happened after the confirmation, the offer may have been created: run the same command with `--dry-run`. The preview lists the store offer, and a new push skips it. |
