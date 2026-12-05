@@ -49,7 +49,7 @@ To select the localization that users see, the SDK passes `preferredLocales` and
 
 Two cases follow other rules:
 
-- On Android 6 and earlier, the SDK ignores the region. For `en-GB`, it uses the first English localization of the flow, even when the flow also has `en-GB`.
+- On Android 6 and earlier, users can see a localization for another region of their language. For `en-GB`, the SDK uses `en-GB` when the flow has it. Otherwise, the SDK uses the first English localization of the flow, such as `en-US`.
 - On paywalls from the old Paywall Builder, the SDK only tries the first language in the list.
 
 Pass one of three lists. The list sets the order in which the SDK tries languages, but it can't add a language that the flow lacks.
@@ -89,7 +89,7 @@ By default, the core libraries of the operating system select the localization o
 To show an embedded flow in another language after the user picks one in your app, rebuild `AdaptyUIFlowPlatformView` with a new `Key`. The widget only reads `preferredLocales` when it creates its native view.
 
 :::tip
-To make flows open sooner, apps on SDK 4.6 and later only load the default locale and the first locale that matches the languages of the user. When the user switches to another locale, the SDK downloads that locale the next time your app creates the flow view. To download it before the app presents the flow, call `createFlowView` right after the user picks a language in your app. Put the language that the user picked at the start of `preferredLocales`.
+To make flows from the Flow & Paywall Builder open sooner, apps on SDK 4.6 and later only load the default locale and the first locale that matches the languages of the user. When the user switches to another locale, the SDK downloads that locale the next time your app creates the flow view. To download it before the app presents the flow, call `createFlowView` right after the user picks a language in your app. Put the language that the user picked at the start of `preferredLocales`.
 :::
 
 </TabItem>
@@ -240,6 +240,27 @@ To change how the SDK matches the user's languages with the locales of the flow,
 
 Some languages have several writing systems, or scripts. For example, Azerbaijani has a Latin and a Cyrillic script. A flow with `az` only matches Azerbaijani in its main script, Latin. When a device lists Azerbaijani in Cyrillic (`az-Cyrl`) but not in Latin, the flow appears in its default locale. To show `az` instead, or to pick the localization by other rules of your own, write a function of the `AdaptyUICustomLocalizationResolver` type. Then pass it to `AdaptyUILocalizationStrategy.custom` in the `localizationStrategy` parameter.
 
+```dart showLineNumbers
+String? resolveLocalization(
+  List<String> preferredLocales,
+  AdaptyUILocalizationSource source,
+) {
+  // Show `az` when the first language is Azerbaijani in Cyrillic script
+  if (preferredLocales.isNotEmpty &&
+      preferredLocales.first.toLowerCase().startsWith('az-cyrl') &&
+      source.locales.contains('az')) {
+    return 'az';
+  }
+  return null; // fallbackResolver selects the localization
+}
+
+final view = await AdaptyUI().createFlowView(
+  flow: flow,
+  preferredLocales: preferredLocales,
+  localizationStrategy: AdaptyUILocalizationStrategy.custom(resolveLocalization),
+);
+```
+
 iOS and Android match languages by different rules, so the same user can see different localizations of a flow on each platform. The SDK calls your custom resolver on both platforms, so users see the same localization.
 
 The following rules apply to the resolver:
@@ -248,7 +269,8 @@ The following rules apply to the resolver:
 - The SDK calls the resolver with the list that your app passed and an `AdaptyUILocalizationSource` with the flow's `locales` and `defaultLocale`. The SDK calls the resolver for an empty list too. The `locales` come in no fixed order.
 - To show a localization, return a code from `locales` or `defaultLocale`, spelled exactly the same, case included: `ar`, not `AR`.
 - If the resolver returns any other code or `null`, or throws an exception, the SDK uses the resolver in `fallbackResolver`. Without `fallbackResolver`, the SDK uses `AdaptyUILocalizationResolver.auto`.
-- The resolver can return the code or a `Future` with the code. Return it within 2 seconds: after that, the SDK uses `fallbackResolver` and ignores the late code.
+- Return the code, not a `Future`: the SDK calls the resolver synchronously, on the UI thread.
+- Return the code right away, without network requests or other slow work: the UI of the app doesn't respond until the resolver returns. After a short timeout, the SDK uses `fallbackResolver` and ignores the late code.
 
 ## Locale code standard at Adapty
 
