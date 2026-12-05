@@ -480,7 +480,9 @@ easy to get wrong:
   device kind and the screen width in the orientation of that moment (`AdaptySDK-iOS`
   `Sources.AdaptyUI/AdaptyUI+Public.swift`, `Adapty.DeviceInfo.current`; `AdaptySDK-Android`
   `FlowInteractor.kt`). A rotation after that keeps the layout. The cross-platform full-screen activity on
-  Android is portrait-locked (`crossplatform/src/main/AndroidManifest.xml`).
+  Android is portrait-locked (`crossplatform/src/main/AndroidManifest.xml`), but the SDK still selects the
+  layout for the width at the call. `flow-layouts` doesn't document that pairing: it reads as a defect, not a
+  design. The article calls min-width layouts *custom-size layouts*, after the UI's **Add custom size**.
 - **iOS tablet = iPad idiom.** The iOS SDK reads `userInterfaceIdiom`, so an iPhone-only app on an iPad is a
   phone. Android uses smallest width >= 600 dp.
 - **Combine default.** The old default if it stays; else its counterpart on the kept platform (same category,
@@ -495,7 +497,7 @@ easy to get wrong:
 - **Where the layout controls sit (product decision on the builder look, 2026-12-03; builder code, 2026-12-03).**
   **Create breakpoint** is a form that opens next to the control that opened it, not a centered dialog. Split and
   Combine are both an item of the **Breakpoints** **+** menu and the icon to the left of **+**. The "split" look
-  follows `isSplit` (builder `core/layouts/rules.ts`): one iOS or Android layout is enough, also with no split (an
+  follows the builder's split rule (builder code, 2026-12-03): one iOS or Android layout is enough, also with no split (an
   iOS custom layout from the form). Then the icon is Combine, the section is one list (iOS, Universal, Android), the
   **iOS** and **Android** tabs are at the top of the **+** menu (not in the section), and the menu keeps Split while
   Universal layouts remain. A split refusal reason shows on that menu item, and in the icon tooltip only while all
