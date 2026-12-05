@@ -694,7 +694,10 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   them. New variables start with the checkbox off. In text the tag resolver value comes first, then the
   message or **Set Variable** value, then the Initial value; logic never reads the resolver. The resolver must
   return `null` (not an empty string) for an unknown tag. Several tags in one text fall back one by one (no
-  whole-text fallback). A flow version published before the feature keeps the old behavior (no message
+  whole-text fallback). Exception (product decision, 2026-12-05): in a text that also shows a product
+  field, such as `<PRICE> for <user_name/>`, tags get only the resolver value; a sent or Set Variable value
+  doesn't show there, and with no resolver value the text falls back as a whole. `flow-app-values` and
+  `flow-custom-tags` say so. A flow version published before the feature keeps the old behavior (no message
   writes, whole-text fallback) until it is published again; the pages say so. Preview values of app-set
   variables show on the canvas and in the `adapty flows config preview` image, never in the Adapty mobile
   app preview (Test on device), which shows Initial values. Turning the checkbox off makes an ordinary String that messages don't write, but the
