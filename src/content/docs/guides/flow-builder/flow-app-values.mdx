@@ -1,51 +1,74 @@
 ---
-title: "Send values from your app to a flow"
-description: "Write your app's values into flow variables while the flow is open, and pass variables and inputs to your app with a custom action."
-metadataTitle: "Send values from your app to a flow | Flows & paywalls | Adapty Docs"
+title: "Change the content of an open flow from your app code"
+description: "Change the content of an open flow from your app code: wait for your server, skip screens that users don't need, or personalize a paywall. Receive what users enter in the flow."
+metadataTitle: "Change the content of an open flow from your app code | Flows & paywalls | Adapty Docs"
 ---
 
-Your app can write values into the variables of an open flow. The flow uses these values in text, element visibility, conditions, and transitions. A screen can also move to the next screen by itself when a value comes from your app. In the other direction, a custom action can send variables and user inputs to your app.
+Some data takes time to process or receive — like server replies, permission confirmations, or coin balances. You cannot guarantee that it will be ready before you load the flow. The solution is to load this data while the flow is open. The flow is always listening for messages from your app code. When it receives a message, it can change a variable, or even send the user to another screen. For example:
 
-Use app values when a flow depends on data that only your app has:
+- **Wait for your server**: The flow shows a loader while your app [registers the user on your server](#register-the-user-and-wait-for-the-result). When your app sends the result, the flow opens the next screen, or an error screen if the registration failed.
+- **Skip a screen that users don't need**: If users already allowed notifications, the flow [skips the notification screen](#skip-the-notification-screen).
+- **Personalize a paywall**: A paywall [shows the block for the user's goal](#show-the-block-for-the-users-goal) and hides the other blocks.
+- **Show a value that changes**: When users spend or receive coins, text in the flow [shows the new balance](#update-a-custom-tag-in-the-open-flow).
 
-- **A result from your server**: The flow waits on a loader screen while your app registers the user, and then opens the screen for the result.
-- **A state of the device**: The flow skips the notification screen if the user already granted the permission.
-- **What you know about the user**: A paywall shows the block for the user's goal and hides the other blocks.
+When a variable changes, users see the result right away, without a tap: text shows the new value, and elements that depend on the variable appear or hide.
 
-## How it works
+Your app can also receive what users enter in the flow. For example, when users tap **Continue** on an email screen, your app [receives the email that they entered](#send-flow-values-back-to-your-app) and can register them on your server.
 
-1. [Set up the flow](#1-set-up-the-flow). In the [Flow & Paywall Builder](adapty-flow-builder), turn on **Set by the app** for a String, Number, or Boolean variable. Existing [custom tags](flow-custom-tags) already have this setting turned on.
-2. [Send values](#2-send-values) from your app. The flow writes valid values and updates the current screen without a tap. After the write, the first matching **On app value** trigger runs its actions.
-3. If your app also needs values from the flow, [read custom action arguments](#3-read-custom-action-arguments).
+Your app can also pass values to a flow through [custom tags](flow-custom-tags). Custom tags differ from the app values that this article covers:
 
-When your app sends no value, the variable keeps its Initial value, and the flow works as usual.
+| | Custom tags | App values |
+|---|---|---|
+| When your app passes the value | Once, when it loads the flow | At any moment while the flow is open |
+| How your app passes the value | Through the tag resolver | In an app message |
+| Where the flow uses the value | Text | Text, element visibility, conditions, and **On app value** triggers |
+| Value types | String | String, Number, and Boolean |
+| Adapty SDK | Every version that shows flows | 4.4.0 or later |
 
-A flow version that you published before app values became available keeps its earlier behavior: app messages don't change its variables, and a text with several custom tags shows all their Initial values when the tag resolver has no value for one of them. To use app values in such a flow, publish it again.
+For text that stays the same while the flow is open, use a custom tag. It works in every app build, including builds with an Adapty SDK earlier than 4.4.0. To change the value of a custom tag while the flow is open, [send the new value from your app](#update-a-custom-tag-in-the-open-flow).
 
-## Supported SDK versions
+Other features cover related cases:
 
-To send values to a flow and to receive custom action arguments, your app needs one of these Adapty SDK versions:
+- **A native view, such as an animation**: Use a [custom element](flow-custom-elements).
+- **A different flow for a group of users**: [Set the value as a custom attribute](setting-user-attributes). Then show a separate flow to an [audience](audience) built from that attribute.
 
-| Platform | Minimum SDK version |
-|---|---|
-| iOS | 4.4.0 |
-| Android | 4.4.0 |
-| React Native | 4.4.0 |
-| Flutter | 4.4.0 |
-| Unity | 4.4.0 |
-| Capacitor | 4.4.0 |
+## Before you start \{#supported-sdk-versions\}
 
-This list has no Kotlin Multiplatform SDK version.
+Your app needs Adapty SDK 4.4.0 or later on iOS, Android, React Native, Flutter, Unity, or Capacitor. The Kotlin Multiplatform SDK has no stable version with app values or custom action arguments yet.
 
-On earlier SDK versions, your app can't send values, and an **On app value** trigger never runs:
+In earlier Adapty SDK builds, the flow cannot receive app messages, and degrades in the following way:
 
-- **Number and Boolean variables**: The variable keeps its Initial value.
-- **String variables**: Only text can show a value from your app, through the [custom tag](flow-custom-tags) resolver. Conditions, element visibility, and transitions use the Initial value.
-- **Custom actions**: A custom action reaches your app with its Action ID only, with no arguments.
+- Variables with **Set by the app** keep their Initial values. For a String variable, text can show a value from your [tag resolver](flow-custom-tags) instead of the Initial value.
+- **On app value** triggers never run.
+- Your app gets the Action ID of a custom action, but no arguments.
 
-When you turn on **Set by the app**, the builder shows the warning **App values need SDK 4.4+** for a Number or Boolean variable, and **App messages need SDK 4.4+** for a String variable. Its **Supported SDKs** link opens this section. The warning doesn't block publishing. To show a different screen to users of earlier SDK versions, [branch the flow by SDK version](flow-sdk-version-branching).
+To show a different screen to users of earlier SDK versions, [branch the flow by Adapty SDK version](flow-sdk-version-branching#choose-the-version-to-enter) with the version `4.4`.
 
-## Message format
+A flow version that you published before app values became available ignores messages from your app. To use app values in this flow, publish it again.
+
+## Prepare the flow to receive the value
+
+You, or a flow author on your team, set up the flow in the [Flow & Paywall Builder](adapty-flow-builder):
+
+1. Create a custom variable of type String, Number, or Boolean, and [select the **Set by the app** checkbox](onboarding-variables#let-your-app-set-a-variable). In the **Initial value** field, enter the value that the variable holds until your app sends one.
+2. Use the variable in conditions, element visibility, **Set Variable** actions, or text. To show a String or Number value, insert the variable into a text element. To change text based on a Boolean, use [conditional text](onboarding-text#add-conditional-text).
+3. To move users from a screen when a value arrives, [add an **On app value** trigger](onboarding-actions#on-app-value) to an element of this screen. Select the variable. Then add a **Conditional Action** with a rule for each value, and a **Navigate to Screen** action in each rule.
+
+Your code needs the full name and the type of each variable. After you release the app, don't rename these variables, change their types, or clear the **Set by the app** checkbox. Released app builds keep sending the old names and types, so users see the Initial values.
+
+## Add the code that sends values to the flow
+
+To send values, call the `sendAppMessage` method of the Adapty SDK on the object that your app used to show the flow:
+
+- **iOS and Android**: `AdaptyUI.FlowConfiguration`
+- **React Native and Capacitor**: The flow view
+- **Flutter and Unity**: `AdaptyUIFlowView`
+
+Keep a reference to this object until the flow closes, so that your code can send a value at any moment while the flow is open, such as when your server answers. The code samples send `registration_status`, the result of the [registration example](#register-the-user-and-wait-for-the-result).
+
+To move users to another screen when a value arrives, send it at a moment when [an **On app value** trigger can run](#trigger-an-action-with-on-app-value). To change a custom tag in the open flow, make sure that [your tag resolver returns no value for it](#update-a-custom-tag-in-the-open-flow).
+
+### Build the message
 
 Your app sends one object for each message:
 
@@ -61,75 +84,28 @@ Your app sends one object for each message:
 ```
 
 - `type`: Always `set_variables`. The flow ignores a message with another type.
-- `values`: An object. Each key is the full name of a variable, such as `user.goal`. Names are case-sensitive: `USER_GOAL` and `user_goal` are two different names.
+- `values`: An object. Each key is the full name of a variable, including its group, such as `user.goal`. Names are case-sensitive: `USER_GOAL` and `user_goal` are two different names.
 
-## Write rules
+The flow only accepts a value that has the type of its variable:
 
-The flow writes a value only if both of these conditions are true:
+| Variable type | The flow accepts | The flow ignores |
+|---|---|---|
+| String | Any string, including an empty string | Any other value, such as a number or `null` |
+| Number | A finite number of any numeric type, such as `0` or `2.5` | Any other value, such as `NaN`, `null`, or the string `"2"` |
+| Boolean | `true` or `false` | Any other value, such as `null` or the string `"yes"` |
 
-- The variable with this name has **Set by the app** turned on.
-- The value has the type of the variable:
-  - **String**: A string. An empty string is a valid value.
-  - **Number**: A finite number, such as `0` or `2.5`. A number in a string, such as `"2"`, isn't valid.
-  - **Boolean**: `true` or `false`. A string, such as `"yes"`, isn't valid.
+The flow also ignores a key when no variable with that name has the **Set by the app** checkbox selected. An ignored key or value changes nothing, and the flow still accepts the other values of the message.
 
-The flow ignores each other key: an unknown name, a variable without **Set by the app**, or a value of the wrong type, such as `null`, an array, or an object. The variable keeps its current value. The flow writes the other valid values of the same message, and the flow continues to work.
+While the flow is open, a value stays until your app or a **Set Variable** action changes it.
 
-If you turn off **Set by the app** for a variable, the flow ignores its name in app messages. The tag resolver can still supply the value of a String variable in text by its name.
+### Send the message
 
-A value from your app stays until your app sends a new one or a **Set Variable** action in the flow changes it.
-
-### On app value triggers
-
-The flow writes all valid values in a message before it checks triggers for that message. It checks triggers for variables that the message wrote, even when a value stays the same. The flow checks elements in **Layers** order and checks each element’s triggers in **Interactions** order. The first matching trigger runs its actions. Only an app message starts an **On app value** check.
-
-The flow selects the trigger for a message only once, with the data that it has at that time. A condition on store product data is false until the products load, and the SDK doesn't tell your app when they load. Don't use store product data in the conditions of an **On app value** trigger.
-
-If your app sends a message during a user interaction, the flow writes the values and waits for the interaction's actions to finish before it checks triggers. If the screen stays open, the flow checks triggers there. If an action navigates, or if your app sends the message during a transition, the flow carries the message to the next screen.
-
-When the next screen appears, the flow handles any pending purchase or restore results first, then **On Screen Appear** actions. If either navigates, the flow carries the unchecked messages to the next screen. Otherwise, the flow checks each carried message once, in arrival order, with the values from that message. If a matching trigger navigates, the flow stops checking the remaining messages carried to that screen. The values of these messages are already written, but their triggers don't run. Messages sent during the new transition go to its destination.
-
-### Values in text
-
-You can insert a String or Number directly into text. Use a Boolean in a [condition that selects a branch of text](onboarding-text#add-conditional-text). Number and Boolean variables get values only from app messages.
-
-A String variable with **Set by the app** is also a [custom tag](flow-custom-tags). Your app can also supply its value when it loads the flow, on each Adapty SDK version that shows flows: with the tag resolver (`tagResolver`) on iOS and Android, or with the `customTags` values on Flutter, React Native, Unity, Capacitor, and Kotlin Multiplatform. This article calls both the tag resolver. In text, each tag shows the first value of this list that exists:
-
-1. The value that the tag resolver returns for the tag.
-2. The last value that your app sent or that a **Set Variable** action wrote.
-3. The Initial value.
-
-Conditions, element visibility, transitions, and **On app value** triggers read only the variable's current value: the last value that your app sent or that a **Set Variable** action wrote, or the Initial value. They don't read the value of the tag resolver.
-
-For a tag that has no value, give the tag resolver no value for it: on Android, return `null` from the resolver. On iOS, and in the `customTags` values of the other SDKs, leave the tag out. Don't pass an empty string. An empty string is a value: the text shows nothing in place of the tag, and a value that your app sends doesn't appear.
-
-Each tag in a text gets its value separately. For example, a text element contains "Hi", a `first_name` tag, and a `last_name` tag with the Initial value `pal`. If the resolver gives "Ann" for `first_name` and no value for `last_name`, and your app sends no value, users see "Hi Ann pal".
-
-A text element that also shows a product field, such as the price, is an exception. In such a text, a tag gets its value only from the tag resolver. A value that your app sends or that a **Set Variable** action writes doesn't show there, and the tags don't fall back separately. For example, a text element shows the product price, "for", and a `user_name` tag (`<PRICE> for <user_name/>`). If the resolver gives "Bob" for `user_name`, users see "$9.99 for Bob". If the resolver gives no value, users see the text with the Initial value of each tag, also after your app sends `user_name`. Conditions still read the value that your app sends. To show a sent value next to a price, put the tag in a separate text element.
-
-The builder doesn't offer these variables for the text of **Show alert** and **Open URL** actions. If such an action already uses the variable, the action uses the variable's current value, not the value of the tag resolver.
-
-A String variable with **Set by the app** uses the [custom tag name rules](flow-custom-tags#create-a-custom-tag). For example, the builder refuses a name that the SDK reserves, such as `PRICE`.
-
-In the flow JSON, older custom tags have the field `external`. It's a legacy field: new and saved variables use `appSet`, and the builder replaces `external` with `appSet` when you save the variable. Your app code doesn't change.
-
-## 1. Set up the flow
-
-1. Create a String, Number, or Boolean variable, and turn on **Set by the app**. Enter the Initial value: the flow uses it until your app sends a value. See [Let your app set a variable](onboarding-variables#let-your-app-set-a-variable).
-2. Use the variable in conditions, transitions, element visibility, or **Set Variable** actions. To insert a value into text, choose a String or Number.
-3. To move to another screen when a value comes, add the **On app value** trigger to an element of the screen. Select the variable, and add a **Conditional Action** with a **Navigate to Screen** action for each value. See [On app value](onboarding-actions#on-app-value).
-4. To send values from the flow to your app, add arguments to a custom action. See [Send values to your app](onboarding-actions#send-values-to-your-app).
-
-To review text and visibility on the canvas, [enter a preview value](onboarding-variables#preview-a-value-from-your-app) for the variable in the **Variables** panel. The preview in the Adapty mobile app doesn't use preview values: it shows the Initial value. Test the values from your app and **On app value** triggers in a build of your app.
-
-## 2. Send values
-
-Send the message to the flow that is open. In each platform, keep the object that shows the flow, and call its send method:
+To send the message, use the code for your platform:
 
 <Tabs groupId="current-os" queryString>
 <TabItem value="swift" label="iOS">
 
-Call `sendAppMessage` on the `AdaptyUI.FlowConfiguration` you used to show the flow, in `flowControllerDidAppear(_:)` (UIKit) or the `didAppear` closure of `.flow` (SwiftUI), or later. Get that object from `getFlowConfiguration`. `FlowConfiguration` runs on the main actor: to send a result from a server callback, call the method on the main actor.
+Call `sendAppMessage` on the `AdaptyUI.FlowConfiguration` that you used to [show the flow](ios-present-paywalls). A message reaches the flow at any moment after `getFlowConfiguration` returns. To show a value on the first frame, send it before the flow appears. To send a message when the flow appears, use the `flowControllerDidAppear(_:)` delegate method in UIKit or the `didAppear:` closure in SwiftUI.
 
 ```swift showLineNumbers title="Swift"
 flowConfiguration.sendAppMessage([
@@ -143,7 +119,7 @@ flowConfiguration.sendAppMessage([
 </TabItem>
 <TabItem value="android" label="Android">
 
-Call `sendAppMessage` on the `AdaptyUI.FlowConfiguration` you used to show the flow. Send the first message in `onFlowShown` of your `AdaptyFlowEventListener`, or later. This works with `AdaptyUI.getFlowView`, `AdaptyFlowView.showFlow`, and `AdaptyFlowScreen`.
+Call `sendAppMessage` on the `AdaptyUI.FlowConfiguration` that you used to [show the flow](android-present-paywalls). Send the first message in the `onFlowShown` callback of your `AdaptyFlowEventListener`. The SDK drops a message sent before your app asks to show the flow, and only writes a warning to the log.
 
 ```kotlin showLineNumbers title="Kotlin"
 flowConfiguration.sendAppMessage(
@@ -156,12 +132,12 @@ flowConfiguration.sendAppMessage(
 )
 ```
 
-The method returns immediately. The flow processes messages in the background. Calls from one thread arrive in call order.
+To keep messages in order, send them from one thread.
 
 </TabItem>
 <TabItem value="react-native" label="React Native">
 
-For a flow that you show with `createFlowView`, call `sendAppMessage` on the view in `onAppeared` or later.
+For a flow that you show with [`createFlowView`](react-native-present-paywalls#modal-presentation), call `sendAppMessage` on the view in the `onAppeared` handler or later.
 
 ```typescript showLineNumbers title="TypeScript"
 try {
@@ -176,12 +152,12 @@ try {
 }
 ```
 
-For the `AdaptyFlowView` component, use its ref in `onAppeared` or later. A call before the native view is ready can fail.
+For the [`AdaptyFlowView` component](react-native-present-paywalls#react-component), call `sendAppMessage` on its ref in the `onAppeared` handler or later. Before the native view is ready, the call fails with an error.
 
 </TabItem>
 <TabItem value="flutter" label="Flutter">
 
-Call `sendAppMessage` on the `AdaptyUIFlowView`. Send the message in `flowViewDidAppear` of your observer, or in the `onDidAppear` callback of `AdaptyUIFlowPlatformView`, or later. Both give you the `AdaptyUIFlowView`:
+For a [presented flow](flutter-present-paywalls#present-as-standalone-screen), call `sendAppMessage` on the `AdaptyUIFlowView` in the `flowViewDidAppear` callback or later. For an [embedded flow](flutter-present-paywalls#embed-in-widget-hierarchy), `AdaptyUIFlowPlatformView` passes the `AdaptyUIFlowView` to your `onDidAppear` callback. Send the message from this callback or later.
 
 ```dart showLineNumbers title="Dart"
 try {
@@ -201,7 +177,9 @@ try {
 </TabItem>
 <TabItem value="unity" label="Unity">
 
-Call `SendAppMessage` on the `AdaptyUIFlowView` in `FlowViewDidAppear` or later.
+Call `SendAppMessage` on the `AdaptyUIFlowView` that you [present](unity-present-paywalls), in the `FlowViewDidAppear` callback or later.
+
+On Android, only send from SDK callbacks, such as `FlowViewDidAppear`, or from completion handlers of SDK calls. Unity pauses its player loop while a flow is on screen. `Update`, coroutines, and `await` continuations wait until the flow closes.
 
 ```csharp showLineNumbers title="Unity"
 var message = new Dictionary<string, object> {
@@ -221,7 +199,7 @@ view.SendAppMessage(message, (error) => {
 </TabItem>
 <TabItem value="capacitor" label="Capacitor">
 
-For a presented flow, call `sendAppMessage` on the view from `createFlowView`. Send the first message in `onAppeared`. On Android, the SDK can drop a message even just after `present()` resolves.
+Call `sendAppMessage` on the view that you used to [show the flow](capacitor-present-paywalls). Send the first message in the `onAppeared` handler. On Android, the SDK can drop a message sent right after `present()` resolves.
 
 ```typescript showLineNumbers title="TypeScript"
 try {
@@ -239,18 +217,57 @@ try {
 </TabItem>
 </Tabs>
 
-Verify the write on the screen or in the analytics events that follow the message. A completed send call can occur before the flow writes the values or when the SDK drops the message.
+When you write the call to `sendAppMessage`, handle the following cases:
 
-## 3. Read custom action arguments
+- **The call completes**: The flow may still have ignored the values, because it reports no error for a wrong key or type. On Android, the call completes before the message reaches the flow. Verify the result on the screen.
+- **The call fails**: The message can't reach the flow, for example, because the flow view no longer exists. Send while the flow is open.
+- **The order of values matters**: Put values that change together in one message. To send several messages in order, wait until each asynchronous call completes, and then send the next message.
 
-When a custom action has arguments, your app gets them with the Action ID. Each key is the argument name from the builder. Each value is a string, a number, or a Boolean. An argument with a variable that has no value can come as `null`, or its key can be missing. Handle both cases the same way.
+#### Trigger an action with On app value
 
-The code in each tab handles the `register` custom action of the [registration example](#register-the-user-and-wait-for-the-result) and reads its `email` argument.
+For a message to trigger an action, the open screen needs an [**On app value** trigger](#prepare-the-flow-to-receive-the-value). The flow accepts the values of the message first. Then it checks the triggers of the screen in **Layers** order. The first trigger that meets both conditions runs, and the others don't:
+
+- The variable that the trigger reads has an accepted value in the message.
+- The trigger has an action to run for this value. A **Conditional Action** with no matching rule and an empty **ELSE** section doesn't count.
+
+A trigger runs even when the value stays the same, so your app can send the same value again without a reset.
+
+The moment when the message arrives determines whether the trigger runs:
+
+- **While the screen with the trigger is open**: The flow checks the triggers immediately.
+- **While your custom action handler runs, or during a screen transition**: The flow waits until the running actions or the transition finish. Then it checks the triggers once, on the screen that users see.
+- **At any other moment while an earlier screen is open**: The flow accepts the value, but the trigger on the later screen doesn't run for it. To act on the value, read it in a condition, as in the [notification example](#skip-the-notification-screen).
+
+#### Update a custom tag in the open flow
+
+A custom tag is a String variable with the **Set by the app** checkbox selected, so it needs no extra setup in the builder. Users see the value that your app sends, except in the following cases:
+
+- **The text element shows a product variable**: A text element with a `prod_*` or `offer_*` [product variable](onboarding-variables#product-variables), such as the price, never shows a sent value. To show the new value next to a price, put the tag in a separate text element.
+- **Your app passes a value for the tag when it loads the flow**: In text, a value from your tag resolver has priority over a sent value. To show the sent value, return no value for this tag from the resolver: `nil` on iOS, `null` on Android. On React Native, Flutter, Unity, and Capacitor, leave the tag out of the custom tags that you pass. An empty string counts as a value.
+
+Conditions, element visibility, and **On app value** triggers never read the value from your resolver. They read the sent value, or the Initial value until your app sends a value.
+
+## Send flow values back to your app
+
+To send values from the flow to your app, use the arguments of a [custom action](onboarding-actions#custom-actions):
+
+1. In the builder, [add an argument](onboarding-actions#send-values-to-your-app) to the custom action for each value, and give it a name.
+2. In your app, read the arguments in your custom action handler. With the Action ID, your app receives each argument as a name and a value:
+   - **Name**: The argument name from the builder, exactly as written.
+   - **Value**: A string, a number, or a Boolean. For an empty text input, your app receives an empty string.
+
+   When an argument reads a variable with no value, your app receives it as `null`, or doesn't receive it. Handle both cases the same way.
+
+After you release the app, don't rename the Action ID or the arguments. Released app builds keep reading the old names and miss the values.
+
+No analytics event carries the arguments of a custom action. On iOS, verbose logs show each custom action with its arguments.
+
+The code samples read the `email` argument that the `register` action sends in the [registration example](#register-the-user-and-wait-for-the-result):
 
 <Tabs groupId="current-os" queryString>
 <TabItem value="swift" label="iOS">
 
-Add the registration check to your `flowController(_:didPerform:)` delegate method (UIKit) or to the `didPerformAction` closure of `.flow` (SwiftUI). Keep the existing handling for other actions, including Close and Open URL. See [iOS user actions](ios-handling-events#user-actions).
+Add the following code to your [`flowController(_:didPerform:)` delegate method](ios-handling-events#user-actions) in UIKit, or to the `didPerformAction:` closure in SwiftUI. Handle the other actions there too, including Close and Open URL: your method or closure replaces the default handling.
 
 ```swift showLineNumbers title="Swift"
 if case let .custom(id, arguments) = action,
@@ -260,10 +277,12 @@ if case let .custom(id, arguments) = action,
 }
 ```
 
+Read numbers with `as? Double`: a cast with `as? Int` misses fractional numbers.
+
 </TabItem>
 <TabItem value="android" label="Android">
 
-Add the registration check to your existing `onActionPerformed` callback. Keep the existing handling for Close and Open URL. See [Android actions](android-handle-paywall-actions#handle-custom-actions).
+Add the following code to your [`onActionPerformed` callback](android-handle-paywall-actions#handle-custom-actions). To keep Close and Open URL working, handle them in this callback too.
 
 ```kotlin showLineNumbers title="Kotlin"
 if (action is AdaptyUI.Action.Custom && action.customId == "register") {
@@ -274,12 +293,12 @@ if (action is AdaptyUI.Action.Custom && action.customId == "register") {
 }
 ```
 
-A whole number comes as `Long`, and other numbers come as `Double`.
+Your app receives a whole number as `Long`, and other numbers as `Double`.
 
 </TabItem>
 <TabItem value="react-native" label="React Native">
 
-For a presented flow, add `register` to `onCustomAction`. If you already handle other custom action IDs, keep those cases in the same handler. See [React Native actions](react-native-handle-paywall-actions#handle-custom-actions).
+For a flow from `createFlowView`, add a case for the `register` action to the [`onCustomAction` handler](react-native-handle-paywall-actions#handle-custom-actions). If you already handle other custom action IDs, keep those cases in the same handler.
 
 ```typescript showLineNumbers title="TypeScript"
 const unsubscribe = view.setEventHandlers({
@@ -293,12 +312,12 @@ const unsubscribe = view.setEventHandlers({
 });
 ```
 
-The `onCustomAction` prop of the `AdaptyFlowView` component gets the same two parameters. `args` is an empty object when the custom action has no arguments.
+To keep the flow open, return `false`: `true` closes it. The `AdaptyFlowView` component calls its `onCustomAction` prop with `actionId` and `args`, and ignores the return value. `args` is an empty object when the custom action has no arguments.
 
 </TabItem>
 <TabItem value="flutter" label="Flutter">
 
-Add the registration check to your existing `flowViewDidPerformAction` callback, or to `onDidPerformAction` of `AdaptyUIFlowPlatformView`. Keep the existing handling for `CloseAction` and `OpenUrlAction`. See [Flutter actions](flutter-handle-paywall-actions#handle-custom-actions).
+For a presented flow, add the following code to your [`flowViewDidPerformAction` callback](flutter-handle-paywall-actions#handle-custom-actions). Handle `CloseAction` and `OpenUrlAction` there too: your callback replaces the default handling. For an embedded flow, add the code to the `onDidPerformAction` callback of `AdaptyUIFlowPlatformView`.
 
 ```dart showLineNumbers title="Dart"
 if (action is CustomAction && action.action == 'register') {
@@ -309,12 +328,12 @@ if (action is CustomAction && action.action == 'register') {
 }
 ```
 
-Read numbers as `num`: a whole number can come as a `double`.
+Read numbers as `num`: your app can receive a whole number as a `double`.
 
 </TabItem>
 <TabItem value="unity" label="Unity">
 
-Add the registration check to your existing `FlowViewDidPerformAction` callback. Keep the existing handling for Close and Open URL. See [Unity actions](unity-handle-paywall-actions#handle-custom-actions).
+Add the following code to your [`FlowViewDidPerformAction` callback](unity-handle-paywall-actions#handle-custom-actions). Keep the existing handling for Close and Open URL.
 
 ```csharp showLineNumbers title="Unity"
 if (action.Type == AdaptyUIUserActionType.Custom && action.Value == "register") {
@@ -326,12 +345,12 @@ if (action.Type == AdaptyUIUserActionType.Custom && action.Value == "register") 
 }
 ```
 
-Numbers come as `double`.
+Your app receives numbers as `double`.
 
 </TabItem>
 <TabItem value="capacitor" label="Capacitor">
 
-Add `register` to `onCustomAction`. If you already handle other custom action IDs, keep those cases in the same handler. See [Capacitor actions](capacitor-handle-paywall-actions#handle-custom-actions).
+Add a case for the `register` action to the [`onCustomAction` handler](capacitor-handle-paywall-actions#handle-custom-actions). If you already handle other custom action IDs, keep those cases in the same handler.
 
 ```typescript showLineNumbers title="TypeScript"
 const unsubscribe = await view.setEventHandlers({
@@ -345,82 +364,104 @@ const unsubscribe = await view.setEventHandlers({
 });
 ```
 
-`args` is an empty object when the custom action has no arguments.
+To keep the flow open, return `false`: `true` closes it. `args` is an empty object when the custom action has no arguments.
 
 </TabItem>
 </Tabs>
 
 ## Examples
 
+To send each message, use the code for your platform from [Send the message](#send-the-message).
+
 ### Register the user and wait for the result
 
-The flow asks for an email, and your server registers the user. The flow shows the next screen for each result.
+Users enter their email and see a loader screen while your app registers them on your server. Then the flow opens the screen for the result.
 
 In the builder:
 
-1. On the email screen, add a custom action with the Action ID `register` to the **Continue** button. Add the argument `email` with the value of the email input. Then add a **Navigate to Screen** action to the loader screen.
-2. Create the String variable `registration_status` with **Set by the app** turned on and the Initial value `none`.
-3. On the loader screen, add the **On app value** trigger for `registration_status`. Add a **Conditional Action** with these rules:
-   - `created`: Navigate to the next onboarding screen.
-   - `exists`: Navigate to the "Account exists, sign in" screen.
-   - `error`: Navigate to the error screen.
-4. To show the error screen when your server doesn't answer, add **On Screen Appear** to the loader screen. Add a **Navigate to Screen** action that opens the error screen after a delay of up to 5 seconds. For a longer wait, use a countdown timer. See [Move users to another screen automatically](flow-screen-transitions#move-users-to-another-screen-automatically).
-5. On the error screen, add a **Retry** button with the same actions as the **Continue** button: the `register` custom action and a **Navigate to Screen** action to the loader screen.
-6. On the error screen, add the same **On app value** trigger for `registration_status`, with the same rules. Then a result that comes after the delay still opens the screen for the result.
+1. On the email screen, add a **Custom Action** with the Action ID `register` to the **Continue** button. In this action, click **Add argument**, and enter the name `email`. Select the **Variable** type, and open the variable picker. In the **Elements** tab, pick the value of the email input.
+2. After the custom action, add a **Navigate to Screen** action that opens a screen with a [loader](builder-loaders-and-progress-bars#loaders).
+3. Create the String variable `registration_status` with the **Set by the app** checkbox selected and the Initial value `none`.
+4. Add an **On app value** trigger to the loader, and select `registration_status`. Add a **Conditional Action** with the following rules:
+   - If `registration_status` **Equals** `created`: **Navigate to Screen** with the next onboarding screen.
+   - If `registration_status` **Equals** `exists`: **Navigate to Screen** with the "Account exists, sign in" screen.
+   - If `registration_status` **Equals** `error`: **Navigate to Screen** with the error screen.
+5. To show the error screen when your server doesn't answer, add an **On Screen Appear** trigger to the loader. Add a **Navigate to Screen** action that [opens the error screen after a delay](flow-screen-transitions#move-users-to-another-screen-automatically) of up to 5 seconds. For a longer wait, use a [Countdown](flow-timer) element with an **On Timer End** trigger instead.
+6. On the error screen, add a **Retry** button with the same actions as the **Continue** button: the `register` custom action with the `email` argument, and **Navigate to Screen** with the loader screen.
 
-In your app, handle the `register` custom action. Read the `email` argument and call your server. Send the result for the active attempt only. If the user retries, ignore any response from the previous attempt. Make the server call safe to repeat: a retry after a successful registration must not return `exists` for the same user.
-
-On Adapty SDK versions earlier than 4.4.0, the result never reaches the flow, so users get the error screen after the delay. To show these users a different screen, [branch the flow by SDK version](flow-sdk-version-branching).
+In your app, handle the `register` custom action, and [read the `email` argument](#send-flow-values-back-to-your-app). Call your server, and [send the result](#send-the-message) to the flow:
 
 ```json showLineNumbers title="JSON"
 { "type": "set_variables", "values": { "registration_status": "created" } }
 ```
 
-Your app can send the result before the loader screen appears, for example, in the handler of the custom action. The flow keeps the value and runs the trigger of the loader screen when this screen appears. The flow moves to the next screen one time.
+In a Unity app on Android, only send the result from SDK callbacks or from completion handlers of SDK calls.
+
+The moment when your app sends the result determines what users see:
+
+- **While the loader screen is open**: The trigger moves users to the screen for the result.
+- **Before the loader screen appears, such as from the custom action handler**: Users move to the screen for the result as soon as the loader screen appears.
+- **After the error screen opens**: The flow accepts the value, but users stay on the error screen, because this screen has no **On app value** trigger.
+- **After users tap Retry**: The trigger runs for the first result that your app sends, even a late result of the earlier attempt. Only send the result of the new attempt.
+
+:::important
+In app builds with an Adapty SDK earlier than 4.4.0, your app gets the Action ID `register`, but no `email` argument. Your app can't send the result either. Users wait on the loader screen until the error screen opens. After that, each tap on **Retry** brings users back to the error screen. To show a different screen to users of these builds, [branch the flow by Adapty SDK version](flow-sdk-version-branching#choose-the-version-to-enter) with the version `4.4`.
+:::
 
 ### Skip the notification screen
 
-Skip the notification screen for users who already granted permission. The flow needs the permission value before the user taps **Continue**.
+Users who already granted the notification permission don't see the notification screen. With a **Request permission** action alone, these users [still see this screen](flow-permissions#requests-that-dont-trigger-a-system-dialog). A flow always opens on its first screen, so put the notification screen after another screen. Your app needs to send the permission state before users tap **Continue** on that screen.
 
 In the builder:
 
-1. Create the Boolean variable `push_granted` with **Set by the app** turned on and the Initial value `false`.
-2. On the screen before the notification screen, add a **Conditional Action** to the **Continue** button:
-   - If `push_granted` is `true`: Navigate to the screen after the notification screen.
-   - Else: Navigate to the notification screen.
+1. Create the Boolean variable `push_granted` with the **Set by the app** checkbox selected and the Initial value `false`.
+2. On the screen before the notification screen, change the action of the **Continue** button to **Conditional Action** with the following rules:
+   - If `push_granted` **Equals** `true`: **Navigate to Screen** with the screen after the notification screen.
+   - Else: **Navigate to Screen** with the notification screen.
 
-In your app, read the permission state before you show the flow. When the flow appears, send that state. Send `true` if the user already granted permission.
+In your app, read the permission state before you show the flow, and send it when the flow appears:
 
 ```json showLineNumbers title="JSON"
 { "type": "set_variables", "values": { "push_granted": true } }
 ```
 
-If you read permission after the flow appears, keep **Continue** hidden until the flow has the answer. Use an app-set Boolean such as `push_state_ready`, with Initial value `false`, in the button's visibility condition. Send `push_state_ready: true` and the actual permission state in the same message.
+If your app reads the permission state after the flow appears, hide the **Continue** button until your app sends the state:
 
-Users on Adapty SDK versions earlier than 4.4.0, and users of an app build without this code, never get `push_state_ready`. Make sure that they can continue. In the visibility condition of **Continue**, also show the button when the Adapty SDK version is earlier than 4.4.0. See [Show an element by Adapty SDK version](flow-sdk-version-branching#show-an-element-by-adapty-sdk-version). For app builds on SDK 4.4.0 or later without this code, show the flow only to the app versions that send the value, with an [audience](audience).
+1. Create the Boolean variable `push_state_ready` with the **Set by the app** checkbox selected and the Initial value `false`.
+2. For the **Continue** button, set [element visibility](onboarding-element-visibility) with the condition `push_state_ready` **Equals** `true`.
+3. To show the button in app builds with an Adapty SDK earlier than 4.4.0, [add a second condition](flow-sdk-version-branching#show-an-element-by-adapty-sdk-version): `sdk.version` **Below this version** `4.4`. Then click **all** to change it to **any**.
+4. In your app, send `push_state_ready` with the value `true` in the same message as `push_granted`.
 
-When **Continue** skips the notification screen, the flow sends no `flow_screen_showed` event for that screen. Use this setup for a screen after the first one.
+In app builds with Adapty SDK 4.4.0 or later, the **Continue** button stays hidden until your app sends `push_state_ready`. If some of these builds don't send `push_state_ready`, use an [audience](audience) to show a separate flow to their users.
+
+When the **Conditional Action** skips the notification screen, the flow sends no `flow_screen_showed` event for this screen.
 
 ### Show the block for the user's goal
 
-A paywall has one block for each goal of the user. Each user sees only the block for the goal that your app knows.
+Your app sends the user's goal, and a paywall shows the block for this goal, or a fallback block.
 
 In the builder:
 
-1. Create the String variable `user_goal` with **Set by the app** turned on and the Initial value `none`.
-2. For each block, set [element visibility](onboarding-element-visibility) with a condition on `user_goal`. For example, show the `can_we_talk` block only when `user_goal` is `can_we_talk`.
-3. Add a block for the `none` value. Users see it when your app sends no goal.
+1. Create the String variable `user_goal` with the **Set by the app** checkbox selected and the Initial value `none`.
+2. On the paywall screen, put the block for each goal in a separate [container](builder-containers#containers).
+3. For each container, set [element visibility](onboarding-element-visibility) with a condition on `user_goal`. For example, only show the `can_we_talk` block when `user_goal` **Equals** `can_we_talk`.
+4. To show a fallback block for any other value, add one more container. For this container, set element visibility with one **Does not equal** condition for each goal. Keep the default: **Show if all conditions are true**. Users see this block when your app sends no goal, sends a goal without a block, or uses an Adapty SDK earlier than 4.4.0.
 
-In your app, send the goal when the flow appears:
+In your app, send the user's goal:
 
 ```json showLineNumbers title="JSON"
 { "type": "set_variables", "values": { "user_goal": "can_we_talk" } }
 ```
 
-The paywall shows the `can_we_talk` block and hides the other goal blocks. Until the message comes, users see the `none` block, so make it a block that fits every user.
+The paywall shows the `can_we_talk` block and hides the other blocks.
 
-## Platform limits
+To show the right block from the first frame on iOS, send the goal before the flow appears. On Android, the first safe moment to send is when the flow appears, so users can see the fallback block briefly. To avoid this, put the paywall after another screen, or show a separate flow to an [audience](audience) for each goal.
 
-- **Native Android**: The SDK drops a message sent before the first request to show the flow, with no error. Send the first message in `onFlowShown` or later.
-- **iOS**: Flows require iOS 16 or later. On iOS 15, the Adapty SDK doesn't show the flow, so the flow can't receive messages.
-- **One message at a time**: Put values that change together in one message. For an asynchronous send, wait for the promise to resolve or the completion handler to run before you send the next message. On native Android, send from one thread when the order matters.
+## Test app values and arguments
+
+To verify the setup before you release the app, test each part:
+
+- **Text and visibility**: In the **Variables** panel, [enter a preview value](onboarding-variables#preview-a-value-from-your-app) for each variable with **Set by the app**, and review the canvas. With [**Test on device**](paywall-device-compatibility-preview#preview-on-devices), you see the Initial values, not the preview values.
+- **On app value triggers**: In a debug build, send a hard-coded message for each value, such as `created`, `exists`, and `error` in the registration example. You can't send a test message from the builder. An **On app value** trigger doesn't run when a **Set Variable** action changes the variable.
+- **Arguments**: Log the arguments in your custom action handler, and run the custom action in the flow.
+- **An accepted value**: Look at the screen in your app build. No analytics event reports an accepted value.
