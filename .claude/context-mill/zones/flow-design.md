@@ -483,6 +483,10 @@ easy to get wrong:
   Android is portrait-locked (`crossplatform/src/main/AndroidManifest.xml`), but the SDK still selects the
   layout for the width at the call. `flow-layouts` doesn't document that pairing: it reads as a defect, not a
   design. The article calls min-width layouts *custom-size layouts*, after the UI's **Add custom size**.
+- **A tablet with no tablet layout gets a Phone layout, not the default (product decision, 2026-12-05).** After the
+  custom and category layouts of its platform and the Universal ones, a tablet takes the Phone layout of its
+  platform, then the Universal Phone layout, and only then the default. With iOS Phone (default) and Android Phone,
+  an Android tablet shows Android Phone, not iOS Phone (backend and builder code, 2026-12-05).
 - **iOS tablet = iPad idiom.** The iOS SDK reads `userInterfaceIdiom`, so an iPhone-only app on an iPad is a
   phone. Android uses smallest width >= 600 dp.
 - **Combine default.** The old default if it stays; else its counterpart on the kept platform (same category,
