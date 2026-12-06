@@ -309,6 +309,7 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 <!-- mill:auto:roster -->
 | family | ios | android | react-native | flutter | unity | kmp | capacitor |
 |---|---|---|---|---|---|---|---|
+| android-system-permissions |  | android-system-permissions |  |  |  |  |  |
 | flow-input | ios-flow-input | android-flow-input | react-native-flow-input | flutter-flow-input | unity-flow-input | kmp-flow-input | capacitor-flow-input |
 | flow-screen-views | ios-flow-screen-views | android-flow-screen-views | react-native-flow-screen-views | flutter-flow-screen-views | unity-flow-screen-views | kmp-flow-screen-views | capacitor-flow-screen-views |
 | get-pb-paywalls | get-pb-paywalls | android-get-pb-paywalls | react-native-get-pb-paywalls | flutter-get-pb-paywalls | unity-get-pb-paywalls | kmp-get-pb-paywalls | capacitor-get-pb-paywalls |
@@ -316,6 +317,7 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | handle-permissions | ios-handle-permissions | android-handle-permissions | react-native-handle-permissions | flutter-handle-permissions | unity-handle-permissions | kmp-handle-permissions | capacitor-handle-permissions |
 | handling-events | ios-handling-events | android-handling-events |  | flutter-handling-events | unity-handling-events | kmp-handling-events | capacitor-handling-events |
 | handling-events-1 |  |  | react-native-handling-events-1 |  |  |  |  |
+| ios-system-permissions | ios-system-permissions |  |  |  |  |  |  |
 | localizations-and-locale-codes | localizations-and-locale-codes | android-localizations-and-locale-codes | react-native-localizations-and-locale-codes | flutter-localizations-and-locale-codes | unity-localizations-and-locale-codes | kmp-localizations-and-locale-codes | capacitor-localizations-and-locale-codes |
 | paywalls | ios-paywalls | android-paywalls | react-native-paywalls | flutter-paywalls | unity-paywalls | kmp-paywalls | capacitor-paywalls |
 | present-flows-in-observer-mode |  |  | react-native-present-flows-in-observer-mode | flutter-present-flows-in-observer-mode | unity-present-flows-in-observer-mode | kmp-present-flows-in-observer-mode | capacitor-present-flows-in-observer-mode |
@@ -335,12 +337,13 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | android-flow-screen-views | — | dev | 4 | android |
 | android-get-pb-paywalls | — | dev | 9 | android |
 | android-handle-paywall-actions | — | dev | 8 | android |
-| android-handle-permissions | — | dev | 28 | android |
-| android-handling-events | — | dev | 7 | android |
+| android-handle-permissions | — | dev | 16 | android |
+| android-handling-events | — | dev | 9 | android |
 | android-localizations-and-locale-codes | — | dev | 17 | android |
 | android-paywalls | entry | dev | 4 | android |
 | android-present-paywalls | — | dev | 8 | android |
 | android-stripe-payment-sheet | — | dev | 10 | android |
+| android-system-permissions | reference | dev | 28 | android |
 | android-troubleshoot-paywall-builder | — | dev | 3 | android |
 | android-use-fallback-paywalls | — | dev | 1 | android |
 | android-web-paywall | — | dev | 2 | android |
@@ -348,8 +351,8 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | capacitor-flow-screen-views | — | dev | 4 | capacitor |
 | capacitor-get-pb-paywalls | — | dev | 9 | capacitor |
 | capacitor-handle-paywall-actions | — | dev | 8 | capacitor |
-| capacitor-handle-permissions | — | dev | 29 | capacitor |
-| capacitor-handling-events | — | dev | 4 | capacitor |
+| capacitor-handle-permissions | — | dev | 16 | capacitor |
+| capacitor-handling-events | — | dev | 6 | capacitor |
 | capacitor-localizations-and-locale-codes | — | dev | 11 | capacitor |
 | capacitor-paywalls | entry | dev | 4 | capacitor |
 | capacitor-present-flows-in-observer-mode | — | dev | 2 | capacitor |
@@ -360,9 +363,9 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | flutter-flow-screen-views | — | dev | 4 | flutter |
 | flutter-get-pb-paywalls | — | dev | 11 | flutter |
 | flutter-handle-paywall-actions | — | dev | 9 | flutter |
-| flutter-handle-permissions | — | dev | 30 | flutter |
-| flutter-handling-events | — | dev | 7 | flutter |
-| flutter-localizations-and-locale-codes | — | dev | 11 | flutter |
+| flutter-handle-permissions | — | dev | 19 | flutter |
+| flutter-handling-events | — | dev | 9 | flutter |
+| flutter-localizations-and-locale-codes | — | dev | 17 | flutter |
 | flutter-paywalls | entry | dev | 4 | flutter |
 | flutter-present-flows-in-observer-mode | — | dev | 2 | flutter |
 | flutter-present-paywalls | — | dev | 10 | flutter |
@@ -374,12 +377,13 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | handle-paywall-actions | — | dev | 8 | ios |
 | ios-flow-input | — | dev | 11 | ios |
 | ios-flow-screen-views | — | dev | 4 | ios |
-| ios-handle-permissions | — | dev | 28 | ios |
-| ios-handling-events | — | dev | 14 | ios |
+| ios-handle-permissions | — | dev | 15 | ios |
+| ios-handling-events | — | dev | 16 | ios |
 | ios-paywalls | entry | dev | 4 | ios |
 | ios-present-paywall-builder-paywalls-in-observer-mode | — | dev | 2 | ios |
 | ios-present-paywalls | — | dev | 8 | ios |
 | ios-stripe-payment-sheet | — | dev | 11 | ios |
+| ios-system-permissions | reference | dev | 33 | ios |
 | ios-troubleshoot-paywall-builder | — | dev | 3 | ios |
 | ios-use-fallback-paywalls | — | dev | 1 | ios |
 | ios-web-paywall | — | dev | 4 | ios |
@@ -387,12 +391,12 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | kmp-flow-screen-views | — | dev | 4 | kmp |
 | kmp-get-pb-paywalls | — | dev | 9 | kmp |
 | kmp-handle-paywall-actions | — | dev | 12 | kmp |
-| kmp-handle-permissions | — | dev | 29 | kmp |
+| kmp-handle-permissions | — | dev | 17 | kmp |
 | kmp-handling-events | — | dev | 16 | kmp |
 | kmp-localizations-and-locale-codes | — | dev | 11 | kmp |
 | kmp-paywalls | entry | dev | 4 | kmp |
 | kmp-present-flows-in-observer-mode | — | dev | 2 | kmp |
-| kmp-present-paywalls | — | dev | 14 | kmp |
+| kmp-present-paywalls | — | dev | 16 | kmp |
 | kmp-troubleshoot-paywall-builder | — | dev | 2 | kmp |
 | kmp-use-fallback-paywalls | — | dev | 1 | kmp |
 | kmp-web-paywalls | — | dev | 2 | kmp |
@@ -401,8 +405,8 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | react-native-flow-screen-views | — | dev | 4 | react-native |
 | react-native-get-pb-paywalls | — | dev | 9 | react-native |
 | react-native-handle-paywall-actions | — | dev | 8 | react-native |
-| react-native-handle-permissions | — | dev | 29 | react-native |
-| react-native-handling-events-1 | — | dev | 4 | react-native |
+| react-native-handle-permissions | — | dev | 17 | react-native |
+| react-native-handling-events-1 | — | dev | 6 | react-native |
 | react-native-localizations-and-locale-codes | — | dev | 11 | react-native |
 | react-native-paywalls | entry | dev | 4 | react-native |
 | react-native-present-flows-in-observer-mode | — | dev | 3 | react-native |
@@ -417,12 +421,12 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | unity-flow-screen-views | — | dev | 4 | unity |
 | unity-get-pb-paywalls | — | dev | 11 | unity |
 | unity-handle-paywall-actions | — | dev | 11 | unity |
-| unity-handle-permissions | — | dev | 29 | unity |
+| unity-handle-permissions | — | dev | 18 | unity |
 | unity-handling-events | — | dev | 8 | unity |
 | unity-localizations-and-locale-codes | — | dev | 12 | unity |
 | unity-paywalls | entry | dev | 4 | unity |
 | unity-present-flows-in-observer-mode | — | dev | 2 | unity |
-| unity-present-paywalls | — | dev | 5 | unity |
+| unity-present-paywalls | — | dev | 6 | unity |
 | unity-troubleshoot-paywall-builder | — | dev | 3 | unity |
 | unity-use-fallback-paywalls | — | dev | 1 | unity |
 | unity-web-paywalls | — | dev | 2 | unity |
@@ -572,6 +576,13 @@ and are deliberately not repeated here.
 | "date picker value is 6.45E11", "picker gives a Double on Android" | `flow-input`, the Android / Flutter / KMP code comments. Not a doc bug: the Android listener receives JSON numbers as `Double` before SDK 4.3.0, and whole numbers as `Long` from 4.3.0. The Android article states both. |
 
 ## Gaps and misses
+
+- **`isBackendEvent: false` no longer means "Adapty never sees the answer" (2026-12-06, ahead of release).**
+  The `FlowInputParams` row said what users enter reaches the app and nowhere else. With quiz answers
+  analytics, flows also send choice, toggle and Number picker answers to Adapty in a separate backend-only
+  event that the SDK doesn't deliver to the app; `flow_user_input` itself is unchanged. The row now says so,
+  and the seven `*-flow-input` pages render `FlowAnswersInAdapty` after the intro list. The two
+  customer-facing events above stay the only ones the app receives. Owner: `flow-answers`.
 
 ### Observer-mode presentation across platforms — 2026-08-20
 

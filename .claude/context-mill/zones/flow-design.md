@@ -56,11 +56,11 @@ article for platform X" as a gap — coverage review isn't in scope for this too
 |---|---|---|---|---|
 | add-flow-remote-config-locale | — | marketer | 4 | tutorial |
 | add-paywall-locale-in-adapty-paywall-builder | — | marketer | 20 | tutorial |
-| builder-containers | — | marketer | 14 | tutorial |
-| builder-element-states | — | marketer | 11 | tutorial |
+| builder-containers | — | marketer | 15 | tutorial |
+| builder-element-states | — | marketer | 12 | tutorial |
 | builder-elements | entry | marketer | 20 | tutorial |
 | builder-inputs-and-forms | — | marketer | 7 | tutorial |
-| builder-number-picker | how-to | marketer, dev | 6 | tutorial |
+| builder-number-picker | how-to | marketer, dev | 8 | tutorial |
 | builder-reusable-styles | — | — | 8 | tutorial |
 | builder-reviews-and-testimonials | — | marketer | 5 | tutorial |
 | builder-styling | — | marketer | 22 | tutorial |
@@ -70,13 +70,13 @@ article for platform X" as a gap — coverage review isn't in scope for this too
 | flow-analytics-ids | — | — | 6 | tutorial |
 | flow-selectable-elements | entry | marketer | 6 | tutorial |
 | flow-timer | — | marketer | 9 | tutorial |
-| manage-paywall-ui-elements | — | marketer | 15 | tutorial |
+| manage-paywall-ui-elements | — | marketer | 16 | tutorial |
 | onboarding-quizzes | — | marketer | 3 | tutorial |
 | onboarding-text | entry | marketer | 10 | tutorial |
 | paywall-buttons | — | marketer | 6 | tutorial |
 | paywall-dark-mode | — | marketer | 8 | tutorial |
 | paywall-head-picture | — | marketer | 6 | tutorial |
-| paywall-layout-and-products | — | marketer | 13 | tutorial |
+| paywall-layout-and-products | — | marketer | 14 | tutorial |
 | paywall-localization | entry | marketer | 0 | tutorial |
 | reuse-flow-elements | — | marketer | 8 | tutorial |
 | using-custom-fonts-in-flow-builder | — | marketer | 6 | tutorial |
@@ -278,6 +278,14 @@ articles in this zone are plausible and one is right.
 | "wheel picker", "scroll picker", "number wheel", "drum picker", "pick weight/height/age on the screen" | `builder-number-picker`. A **date** wheel isn't built: the first version of the element is numbers only, and dates stay with the **Date** input, which opens the system picker on tap (`builder-inputs-and-forms`). Three pickers side by side don't make a date (months as numbers, no day-month check, three events). For a number that can be any value or that users can skip, the **Number** input fits instead. |
 
 ## Gaps and misses
+
+- **Published claims made wrong by quiz answers analytics (corrected 2026-12-06, ahead of release).**
+  `builder-number-picker` said "The flow doesn't send the number to Adapty"; Number pickers now send it to
+  Adapty analytics by default (section **See the numbers in Adapty analytics**). `flow-analytics-ids` said
+  nothing in the builder flags a group with missing or duplicate option IDs; the **Issues** panel now does,
+  but only while answer collection is on and the question sends answers. The Number picker's restated facts
+  (see Ripple rules) gain one more: it sends its number to Adapty analytics. Owner of the feature: `flow-answers`
+  (`flow-logic` zone).
 
 **Duplication policy, from the docs owner (2026-08-10).** The goal is no duplication — prefer a link to
 the canonical article, or a reusable snippet where the text is genuinely identical and load-bearing. But

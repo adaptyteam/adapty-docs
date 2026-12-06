@@ -153,13 +153,13 @@ most, deliberately — so the exception needs stating rather than assuming.
 <!-- mill:auto:roster -->
 | id | role | audience | sections | sidebars |
 |---|---|---|---|---|
-| android-products | — | dev | 4 | tutorial |
+| android-products | — | dev | 5 | tutorial |
 | create-service-account | — | dev | 4 | tutorial |
 | create-service-account-key-file | — | dev | 4 | tutorial |
 | enable-real-time-developer-notifications-rtdn | — | dev | 9 | tutorial |
 | enabling-of-devepoler-api | — | dev | 3 | tutorial |
 | google-platform-resources | entry | dev | 3 | tutorial |
-| google-play-data-safety | — | dev | 7 | tutorial |
+| google-play-data-safety | — | dev | 8 | tutorial |
 | google-play-quota-increase | — | dev | 3 | tutorial |
 | google-play-store-connection-configuration | — | dev | 3 | tutorial |
 | google-reduced-service-fee | — | dev | 7 | tutorial |
@@ -235,4 +235,10 @@ order that `initial-android` and the `What's next` chains agree on: enable the t
 | "do you support Google's new one-time product model", "normalized one-time products", "can we convert our in-app products in Play Console" | `android-products` — the warning above the first heading, deliberately not a per-feature answer. A named list of unsupported features would read as exhaustive and recreate the same false assurance inverted, so support owns the per-feature answer. What the reader needs first is that the Play Console change is one-way. |
 
 ## Gaps and misses
+
+- **Quiz answers privacy wording is pending legal/product approval (2026-12-06).** With quiz answers
+  analytics on by default, `google-play-data-safety` no longer says Adapty collects no user content: it proposes **App activity › Other user-generated content**, collected (not shared), not ephemeral, required, purpose
+  Analytics, plus health/fitness or another listed type when a question asks for it, and points to turning
+  collection off in the builder. The category choice and the "required" answer are proposals; confirm them
+  before release.
 

@@ -21,7 +21,8 @@ renders the finished flow in an app (that's `sdk-flows-display` for `getFlow`/re
 - **Adapty Dashboard → Flows page**: flow list, status column, **Create flow**, **Fallbacks** download,
   the Flow metrics view. A flow's page has two tabs, **Metrics** (`/flows/{id}/metrics/`) and **Funnel**
   (`/flows/{id}/funnel/`). The `flowFunnel` feature flag that hid the Funnel tab was removed before
-  release (2026-10-26), so the tab is open to everyone.
+  release (2026-10-26), so the tab is open to everyone. Quiz answers analytics adds a third tab, **Answers**
+  (`flow-answers`, written 2026-12-06 before release; new dashboard only at the time of writing).
 - **Flow & Paywall Builder editor**: top toolbar (save/publish, view-mode toggle), **Interactions** tab (triggers
   and actions, conditional-action if/then/else editor), **Variables** panel, the Remote Config JSON
   view, the bottom-toolbar preview controls, **Test on device** (QR to the Adapty mobile app).
@@ -348,34 +349,35 @@ or developer can see and click.
 | basic-paywall-screen | — | marketer, dev | 11 | tutorial |
 | builder-loaders-and-progress-bars | — | marketer, dev | 13 | tutorial |
 | builder-navigation-actions | entry | marketer, dev | 0 | tutorial |
-| builder-save-publish | — | marketer, dev | 4 | tutorial |
+| builder-save-publish | — | marketer, dev | 5 | tutorial |
 | builder-ui | — | marketer, dev | 15 | tutorial |
 | convert-paywall-to-flow | migration | marketer, dev | 4 | tutorial |
-| copy-flows | — | marketer, dev | 6 | tutorial |
+| copy-flows | — | marketer, dev | 11 | tutorial |
 | customize-flow-with-remote-config | — | marketer, dev | 3 | tutorial |
 | element-states-in-conditions | how-to | marketer, dev | 7 | tutorial |
 | fallback-flows | — | marketer, dev | 4 | tutorial |
 | filter-flows | — | marketer, dev | 6 | tutorial |
 | flow-ai-editor | — | marketer, dev | 15 | tutorial |
+| flow-answers | — | marketer, dev | 21 | tutorial |
 | flow-builder-recipes | entry | marketer, dev | 0 | tutorial |
 | flow-common-issues | reference | marketer, dev | 16 | tutorial |
-| flow-funnel | — | marketer, dev | 14 | tutorial |
+| flow-funnel | — | marketer, dev | 15 | tutorial |
 | flow-metrics | — | marketer, dev | 25 | tutorial |
-| flow-permissions | reference | dev, marketer | 30 | tutorial |
+| flow-permissions | — | dev, marketer | 10 | tutorial |
 | flow-screen-transitions | — | marketer, dev | 3 | tutorial |
-| flow-sdk-version-branching | how-to | marketer, dev | 5 | tutorial |
+| flow-sdk-version-branching | how-to | marketer, dev | 8 | tutorial |
 | flow-show-hide-animations | — | marketer, dev | 6 | tutorial |
-| flow-size | — | marketer, dev | 8 | tutorial |
+| flow-size | — | marketer, dev | 9 | tutorial |
 | flows-and-paywalls | entry | marketer, dev | 2 | tutorial |
 | import-from-figma | how-to | marketer, dev | 12 | tutorial |
 | migrate-to-flows | migration | marketer, dev | 8 | tutorial |
-| onboarding-actions | — | marketer, dev | 25 | tutorial |
-| onboarding-element-visibility | — | marketer, dev | 1 | tutorial |
+| onboarding-actions | — | marketer, dev | 26 | tutorial |
+| onboarding-element-visibility | — | marketer, dev | 6 | tutorial |
 | onboarding-flow-tutorial | — | marketer, dev | 10 | tutorial |
 | onboarding-navigation-branching | — | marketer, dev | 4 | tutorial |
-| onboarding-variables | — | marketer, dev | 10 | tutorial |
+| onboarding-variables | — | marketer, dev | 11 | tutorial |
 | paywall-builder-templates | — | marketer, dev | 7 | tutorial |
-| paywall-device-compatibility-preview | — | marketer, dev | 4 | tutorial |
+| paywall-device-compatibility-preview | — | marketer, dev | 5 | tutorial |
 | paywall-features-per-product | — | marketer, dev | 10 | tutorial |
 | paywall-onboarding-builder-deprecation | migration | marketer, dev | 5 | tutorial |
 | paywall-product-block | — | marketer, dev | 18 | tutorial |
@@ -422,6 +424,17 @@ or developer can see and click.
   on.
 
 ## Ripple rules
+
+- **Quiz answers analytics ripple (added 2026-12-06).** `flow-answers` owns what a flow sends to Adapty, the
+  builder switches, the Issues warnings, the **Answers** tab and the counting rules. Restated, and moving with
+  it: `flow-funnel#filter-and-split-by-answer` (and its two control bullets), the `flow-metrics` intro,
+  `builder-number-picker#see-the-numbers-in-adapty-analytics`, the paragraph after the tip in
+  `builder-inputs-and-forms#use-input-values`, the `onboarding-quizzes` intro, the **Manage groups** list in
+  `flow-selectable-elements`, two bullets in `flow-analytics-ids`, the **Won't block publishing** bullet in
+  `builder-save-publish`, `paywall-layout-and-products#analytics`, the `FlowAnswersInAdapty` snippet on the
+  seven `*-flow-input` pages, the `isBackendEvent` row of `FlowInputParams`, and the privacy sections
+  `apple-app-privacy#quiz-answers` and `google-play-data-safety#app-activity`. A change to which elements send
+  answers (for example a slider) touches all of them.
 
 - **`flow-funnel` ↔ `flow-metrics` ↔ the seven `*-flow-screen-views` guides (added 2026-10-02).**
   `flow-metrics` points at the funnel twice (intro, and the "not a per-screen funnel" paragraph under
@@ -656,6 +669,38 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
 | "auto-advance", "splash screen should move on by itself", "go to the next screen after the loader", "timer to the next screen" | `flow-screen-transitions#move-users-to-another-screen-automatically`: **On Screen Appear** + **Navigate to Screen** + **Delay**. Traps: **Delay** shows only when **Animation** isn't **None** (an animated type with **Duration** 0 switches at once after the delay); opening an alert, a bottom sheet, a date picker, or a web page, or starting a purchase or a restore, cancels the pending move; coming back to the screen starts the delay again. "After the loader" with a progress bar is not this answer: **On Load Complete** + **Navigate to screen** on the bar itself (`builder-loaders-and-progress-bars#run-actions-when-a-progress-bar-is-full`) waits for 100% with no Delay cap; a spinner never completes, so it still goes through Delay or a Countdown. |
 
 ## Gaps and misses
+
+- **Quiz answers analytics (documented 2026-12-06 ahead of release; source: the cross-team product
+  contract, backend contract, dashboard code, builder code and transformer code of the feature branches,
+  plus their screenshots).** Flows send answers to Adapty by default: single-choice, multi-choice and
+  toggle selectable groups, and Number pickers. Never text, e-mail, phone, password or Number inputs, and
+  never date/time pickers. Product groups, tabs, and questions inside shared header/footer components are
+  not questions. An answer carries option Element IDs (toggle `true`/`false`, picker number), sent on each
+  change; an untouched default is sent once on leaving the screen (counted as "kept the default"). No SDK
+  update (any 4.x SDK forwards it); a flow sends answers only after it is republished. The app keeps getting
+  `flow_user_input` unchanged; the new event is backend-only (`isCustomerEvent: false`), so the app never
+  receives it. Builder: **Screen settings › Analytics › Collect answers for analytics** (flow-wide, shown when
+  the flow has a question or collection is off), **Send to analytics** + **Question title** (up to 120
+  characters) in the **Edit group** dialog and in a Number picker's **Design › Analytics**; Issues warnings
+  under **Won't block publishing** (no/duplicate/too-long/reserved `__all__`/`__no_answer__` IDs, more than 100
+  options, several defaults in a single choice, options inside a component). Dashboard: the flow page gets a
+  third tab, **Answers**, and the funnel gets an answer filter and **Split by answer** (choice and toggle
+  questions only, never Number pickers; CSV stays the whole funnel). Counting: latest answer per user per
+  question per flow version, any time (no window); a default never replaces a real answer; multi-choice
+  shares can exceed 100%; a user who signs in to an existing account mid-flow is two users and a purchase
+  after sign-in isn't linked to earlier answers; versions published before the release have no list of
+  questions. Question label in reports: **Question title** → screen caption → question ID; option label:
+  Element Title → default-locale text → Element ID; toggles read On/Off.
+- **Open (2026-12-06): which dashboard the flow analytics articles describe.** `flow-funnel` and `flow-metrics`
+  screenshots show the current dashboard (two tabs, **Add filter**, **Filter metrics by install date**
+  checkbox). The **Answers** tab and the answer filter exist only in the new dashboard (filter icon,
+  **Filter by purchase date** dropdown). `flow-answers` and `flow-funnel#filter-and-split-by-answer` use
+  new-dashboard screenshots and keep the prose dashboard-neutral; at release, confirm which dashboard users
+  see and align the older funnel screenshots.
+- **Defect seen in the feature's own screenshots (2026-12-06), not documented:** in the **Answers** table, an
+  answer with the **Not in this version** badge loses its name, and narrow cards collapse the **Answer**
+  column. The `flow-answers-tab.webp` crop stops above the table so the docs don't show it; retake the full
+  card once fixed.
 
 - `migrate-to-flows` is framed as "the bridge" from the legacy builders to flows, and it correctly
   contrasts flows against "Paywall Builder paywall" and "Onboarding" in a table — but it contains **zero
