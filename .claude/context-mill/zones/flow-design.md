@@ -494,7 +494,8 @@ easy to get wrong:
 - **A Universal min width is one number for both platforms**: pt on iOS devices, dp on Android devices, though
   the **Min width** field shows pt.
 - **Single-config writes** (the CLI `flows config` commands and the MCP server) change the shared content and the
-  default layout only; a screen add, rename or delete reaches each layout (backend code, 2026-12-02).
+  default layout only; a screen add, rename or delete and a new screen order reach each layout (backend code,
+  2026-12-02 and 2026-12-06).
 - **iPhone Duo is a phone (product decision, 2026-12-02).** The builder picks the Duo's layout as for a phone on both
   displays, because the iOS SDK decides by idiom; the Closed/Open switch selects again for each display width, while
   a device keeps the layout chosen at load. Not proved on a device or a simulator.
