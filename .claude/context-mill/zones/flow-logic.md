@@ -691,17 +691,13 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   after sign-in isn't linked to earlier answers; versions published before the release have no list of
   questions. Question label in reports: **Question title** → screen caption → question ID; option label:
   Element Title → default-locale text → Element ID; toggles read On/Off.
-- **Open (2026-12-06): which dashboard the flow analytics articles describe.** `flow-funnel` and `flow-metrics`
-  screenshots show the current dashboard (two tabs, **Add filter**, **Filter metrics by install date**
-  checkbox). The **Answers** tab and the answer filter exist only in the new dashboard (filter icon,
-  **Filter by purchase date** dropdown). `flow-answers` and `flow-funnel#filter-and-split-by-answer` use
-  new-dashboard screenshots and keep the prose dashboard-neutral; at release, confirm which dashboard users
-  see and align the older funnel screenshots.
-- **Defect seen in the feature's own screenshots (2026-12-06), not documented:** in the **Answers** table, an
-  answer with the **Not in this version** badge loses its name, and narrow cards collapse the **Answer**
-  column. The `flow-answers-tab.webp` crop stops above the table so the docs don't show it; retake the full
-  card once fixed.
-
+- **Settled (review, 2026-12-06): quiz answers analytics is new-dashboard only.** The **Answers** tab, the
+  funnel's answer filter and **Split by answer** exist only in the new dashboard (`new-app.adapty.io`); the
+  current dashboard has none of them. `flow-answers` and `flow-funnel#filter-and-split-by-answer` say so in a
+  `:::note` and keep their new-dashboard screenshots inside those sections, while the rest of `flow-funnel` and
+  `flow-metrics` still shows the current dashboard (two tabs, **Add filter**, **Filter metrics by install
+  date** checkbox). Answers are complete in the report about 15–20 minutes after users give them (screen
+  events arrive about 15 minutes late); the docs say "about 20 minutes".
 - `migrate-to-flows` is framed as "the bridge" from the legacy builders to flows, and it correctly
   contrasts flows against "Paywall Builder paywall" and "Onboarding" in a table — but it contains **zero
   links into `paywalls-legacy` or `onboardings-legacy`**. A reader who reaches "Should you migrate?" and
