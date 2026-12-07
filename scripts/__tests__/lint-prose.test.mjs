@@ -33,3 +33,29 @@ test('does not flag screenshots with a sentence between them', () => {
 test('does not flag screenshots inside a fenced code block', () => {
   assert.doesNotMatch(lint('```mdx\n' + `${SHOT}\n${SHOT}\n` + '```\n'), /Two screenshots in a row/);
 });
+
+const SKILL = (bullets, extra = '') =>
+  `Intro.\n\n## Before you start\n\n${bullets}\n\n## Install the skill\n\n<AdaptySkillsInstall />\n${extra}`;
+const CONNECTION =
+  '- **An AI tool connected to your Adapty account**: The skill works through the Adapty MCP server or the Adapty CLI.';
+const CONNECTION_HINT = /plugin install and the skill set up the connection/;
+
+test('flags a connection prerequisite in a skill article', () => {
+  assert.match(lint(SKILL(CONNECTION)), CONNECTION_HINT);
+});
+
+test('flags a CLI version prerequisite in a skill article', () => {
+  assert.match(lint(SKILL('- **For the CLI, version 0.13.0 or later**: The skill installs it.')), CONNECTION_HINT);
+});
+
+test('does not flag a product prerequisite in a skill article', () => {
+  assert.doesNotMatch(lint(SKILL('- **Products in Adapty**: A currency grants credits through its products.')), CONNECTION_HINT);
+});
+
+test('does not flag a CLI bullet outside Before you start', () => {
+  assert.doesNotMatch(lint(SKILL('- **Products**: Text.', '\n## Limits\n\n- **CLI only**: Text.\n')), CONNECTION_HINT);
+});
+
+test('does not flag a connection prerequisite in an article without the skill install snippet', () => {
+  assert.doesNotMatch(lint(`Intro.\n\n## Before you start\n\n${CONNECTION}\n`), CONNECTION_HINT);
+});
