@@ -1,79 +1,201 @@
 ---
 title: "フローでの権限リクエストの処理 - React Native"
-description: "onRequestPermission ハンドラーを使用して、React Native アプリのフローからプッシュ通知の権限をユーザーに要求し、その回答をフローに返します。"
+description: "onRequestPermission ハンドラーを使用して、React Native アプリのフローからプッシュ通知やカメラアクセスなどのシステム権限をユーザーに要求し、結果をフローに渡します。"
 metadataTitle: "フローの権限処理 - React Native | Adapty ドキュメント"
 ---
 
-[フロー](adapty-flow-builder)は、**Request permission** アクションを使って、たとえばプッシュ通知の目的を説明するオンボーディング画面などで、プッシュ通知の送信許可をユーザーに求めることができます。Adapty SDK はシステムの許可ダイアログを自ら表示しません。代わりに、アプリ内の `onRequestPermission` ハンドラーにリクエストを渡します。アプリがダイアログを表示してユーザーの回答を返すと、フローが続行されます。
+[フロー](adapty-flow-builder)は**Request permission**アクションを使ってユーザーにシステム権限を要求できます。通知、カメラ、位置情報などの保護された機能を使う前に、OSがユーザーに権限の確認を求めます。たとえば、プッシュ通知を説明するオンボーディング画面で通知権限を要求したり、ドキュメントをスキャンする機能の前にカメラアクセスを要求したりできます。Adapty SDK自体はシステム権限ダイアログを表示しません。権限リクエストをアプリ内の`onRequestPermission`ハンドラーに渡します。アプリがダイアログを表示し、結果をフローに返すと、フローが続行されます。
 
 ## 始める前に \{#before-you-start\}
 
 必要なもの：
 
 - **Adapty React Native SDK 4.0.0 以降**: それ以前のバージョンには `onRequestPermission` ハンドラーがありません。
-- **Request permission アクションを含むフロー**: フロー＆ペイウォールビルダーで、要素の **On Tap** または **On Screen Appear** トリガーに **Request permission** アクションを追加します。**After response** セクションには、ユーザーが回答した後に実行するアクション（**Navigate Next** など）を追加します。アクションの設定については、[Request permission](onboarding-actions#request-permission) を参照してください。
-- **通知ダイアログを表示するライブラリ**: この例では [react-native-permissions](https://github.com/zoontek/react-native-permissions) を使用します。セットアップには[セットアップガイド](https://github.com/zoontek/react-native-permissions#setup)に従い、iOS のパーミッション設定に `Notifications` を追加してください。Expo アプリの `expo-notifications` など、ダイアログを表示できる他のライブラリも使用できます。
-- **Android マニフェストの `POST_NOTIFICATIONS` パーミッションと `targetSdk` 33 以上**: Android 13 以降では、パーミッションを宣言し Android 13 以降をターゲットにしているアプリに対してのみ、通知パーミッションダイアログが表示されます。
+- **権限ダイアログを表示するライブラリ**: このガイドのコードは [react-native-permissions](https://github.com/zoontek/react-native-permissions) 5.x を使用しています。セットアップ方法は[セットアップガイド](https://github.com/zoontek/react-native-permissions#setup)をご覧ください。iOS では、`Notifications` や `Camera` など、ハンドラーがリクエストする各権限を `ios/Podfile` の `setup_permissions` 呼び出しに記載してください。`expo-notifications`（Expo アプリ）など、ダイアログを表示できる別のライブラリでも構いません。
+- **Android 向けのキーバリューストレージ**: Android で新しい拒否と以前の拒否を区別するために、ハンドラーはリクエストした権限を保存します。コードは [AsyncStorage](https://github.com/react-native-async-storage/async-storage) を使用していますが、アプリの起動をまたいで値を保持できるストレージであれば何でも使えます。
+- **ハンドラーがリクエストする権限の宣言**: iOS では、`Info.plist` にアプリが権限を必要とする理由をユーザーに伝える目的文字列を記載します。Android では、Manifest に `<uses-permission>` 要素を追加します。詳細は「[権限を宣言する](#declare-the-permissions)」をご覧ください。
+- **Android でプッシュ通知を使用する場合、`targetSdk` を 33 以上に設定**: Android 13 以降をターゲットとするアプリのみ、通知権限ダイアログの表示タイミングを制御できます。
 
-  ```xml title="android/app/src/main/AndroidManifest.xml"
-  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-  ```
+:::warning
+**Android の React Native SDK 4.3.0 より前のバージョンでは、`AdaptyFlowView` コンポーネントを使ってパーミッションをリクエストするフローを表示してください。** これらのバージョンでは、`view.present()` メソッドで表示されたフローはパーミッションダイアログの後も画面に残り続けます。ハンドラーがフローを閉じた後でないと結果を受け取れません。
+:::
+
+:::note
+**ハンドラーがすでにプッシュ通知をリクエストしている場合**: ハンドラーにプッシュ通知リクエスト用のコード変更は不要です。ハンドラーが `{ status: 'denied' }` で解決した場合、フローは **After response** アクションを実行します。フローに **When denied** アクションを実行させるには、`detail` プロパティに `'denied'`、`'restricted'`、または `'permanently_denied'` を設定してください。その他のパーミッションをリクエストするには、ハンドラーに対応するケースを追加してください。
+:::
+
+## フローにリクエストを追加する \{#add-the-request-to-a-flow\}
+
+:::link
+メイン記事: [フローでの権限リクエスト](flow-permissions)
+:::
+
+フロー＆ペイウォールビルダーで、要素の **On Tap** または **On Screen Appear** トリガーに **Request permission** アクションを追加します。アクション内で **Permission** ドロップダウンから権限を選択し、各結果に対するアクションを追加してください。
 
 ## フローがパーミッションをリクエストする仕組み \{#how-the-flow-requests-a-permission\}
 
-1. フローが **Request permission** アクションに到達します（ユーザーが要素をタップするか、画面が表示されたとき）。
-2. Adapty SDK が `push` パーミッションを引数として `onRequestPermission` ハンドラーを呼び出します。
-3. アプリがシステムダイアログを表示し、ハンドラーのプロミスを `{ status: 'granted' }` または `{ status: 'denied' }` で解決します。
-4. フローが **After response** アクションを実行します。どちらの回答に対しても同じアクションが実行されます。
+1. フローが **Request permission** アクションに到達します（ユーザーが要素をタップしたとき、またはスクリーンが表示されたとき）。
+2. Adapty SDK は、アクションで選択されたパーミッション（`push` や `camera` など）を引数として、登録済みの `onRequestPermission` ハンドラーを呼び出します。
+3. アプリがシステムダイアログを表示します。ハンドラーの Promise は、`status` プロパティに結果、`detail` プロパティに文字列を含むオブジェクトに解決されます。例：`{ status: 'denied', detail: 'permanently_denied' }`。
 
-フローはハンドラーのPromiseが解決されるまで、そのスクリーンで待機します。Promiseが解決されない場合、フローはそのスクリーンに留まります。たとえばユーザーがすでに回答済みの場合など、OSがダイアログを表示しないときは、`requestNotifications`が以前の回答をすぐに返し、フローは**After response**アクションを即座に実行します。それらのアクションによってスクリーンが切り替わる場合、ユーザーは権限をリクエストするスクリーンを一瞬だけ目にすることになります。
+<FlowPermissionAnswers />
 
-**On Screen Appear** では、ユーザーが **Navigate back** アクションで画面に戻ってきた際に、フローは再度リクエストを送信しません。**On Tap** では、タップのたびに新しいリクエストが送信されます（ただし、リクエストが回答待ちの間のタップを除く）。
+フローは、ハンドラーのプロミスが解決されるまで画面上で待機します。プロミスが解決されない場合、フローは画面に留まり続けます。OS がダイアログを表示しない場合（たとえば、ユーザーがこのリクエストの前に権限を許可または拒否済みの場合）、ハンドラーはユーザーの操作を待たずに結果を渡します。その場合、フローはその結果に対応するアクションをすぐに実行します。これらのアクションによって画面が遷移する場合、ユーザーは権限をリクエストする画面を一瞬だけ目にすることになります。
 
-## ハンドラーの実装 \{#implement-the-handler\}
+フローはハンドラーに対して、一度に1つずつ権限リクエストを送信します。[アクションのトリガー](onboarding-actions#request-permission)によって、フローがリクエストを送信する頻度が決まります。同じ権限が複数回送られてくることもあります（例えば、タップのたびに送信されるケースなど）。その都度、OSが現在報告している結果を返してください。
 
-`onRequestPermission` ハンドラーは、他のフローハンドラーとは異なり非同期です。ユーザーの回答を含むオブジェクトに解決される Promise を返します。
+## ハンドラーを実装する \{#implement-the-handler\}
+
+:::warning
+**アプリが宣言しているパーミッションのみをリクエストしてください。それ以外のパーミッションについては、ハンドラーの `default` ブランチがプロミスを `{ status: 'denied', detail: 'unsupported' }` で解決します。** ほとんどのパーミッションでは、`Info.plist` にパーミッションの目的文字列が含まれていない場合、iOS はアプリを終了させます。フロー作成者はいつでも任意のパーミッションのリクエストを追加でき、そのフローはリクエストが追加される前にリリースされたアプリバージョンにも届きます。
+:::
+
+`onRequestPermission` ハンドラーは、他のフローハンドラーとは異なり、非同期です。結果を含むオブジェクトに解決される Promise を返します。以下のハンドラーは、プッシュ通知とカメラへのアクセスをリクエストし、それ以外のすべての権限にはダイアログなしで `unsupported` を返します。インポートはこのガイドのすべての関数をカバーしています。
 
 ```typescript showLineNumbers title="permissions.ts"
+  PERMISSIONS,
+  RESULTS,
+  check,
+  checkNotifications,
+  request,
+  requestMultiple,
+  requestNotifications,
+  type Permission,
+  type PermissionStatus,
+  type Rationale,
+} from 'react-native-permissions';
 
 export const onRequestPermission: FlowEventHandlers['onRequestPermission'] = async (permission) => {
-  if (permission !== 'push') {
-    // Answer every request: the flow waits on the screen until it gets the answer.
-    return { status: 'denied' };
+  switch (permission) {
+    case 'push':
+      return requestPush();
+    case 'camera':
+      return requestCamera();
+    // Add a case for each permission that your app requests.
+    default:
+      // A permission that this app version doesn't request: pass the result without a dialog.
+      return { status: 'denied', detail: 'unsupported' };
   }
-
-  // Shows the system dialog, or returns the earlier answer without showing it.
-  const { status } = await requestNotifications(['alert', 'badge', 'sound']);
-  return { status: status === 'granted' ? 'granted' : 'denied' };
 };
 ```
 
-`onRequestPermission` が受け取る値:
+別のパーミッションをリクエストするには、それに対応するケースと、リクエストを行う関数を追加してください。関数については、[各パーミッションのコード](#code-for-each-permission)を参照してください。ケースのないパーミッションは、react-native-permissions でのセットアップや宣言は不要です。
 
-- **`permission`**: フローがリクエストするパーミッション。**Request permission** アクションは `push` を送信します。
-- **`customArgs`**: リクエストのカスタム引数。**Request permission** アクションは何も送信しないため、オブジェクトは空になります。
+`requestPush()` および `requestCamera()` 関数は、[新しい拒否と以前の拒否を区別する](#tell-a-new-refusal-from-an-earlier-refusal)で説明されているヘルパーを使用しています。
 
-Promise は以下のプロパティを持つオブジェクトに解決されます:
+### リクエストの読み取り \{#read-the-request\}
 
-- **`status`**: ユーザーの回答: ユーザーがパーミッションを許可した場合は `granted`、それ以外の場合は `denied`。
-- **`detail`**: 任意。ライブラリが返したステータスなど、回答に関する詳細情報を含む文字列。
+`onRequestPermission` ハンドラーは以下を受け取ります。
 
-Adapty SDK は、ハンドラーがエラーをスローするか、Promise が拒否された場合に `denied` を返します。
+- **`permission`**: アクションで選択されたパーミッション。[パーミッションを宣言する](#declare-the-permissions)の **Value** 列の文字列として渡されます。
+- **`customArgs`**: リクエストのカスタム引数。**Request permission** アクションは何も送信しないため、このオブジェクトは空です。
 
-権限が付与されると、アプリが通知を表示できるようになります。プッシュ通知を受け取るには、フローの外でアプリが行うのと同様に、プッシュプロバイダーにデバイスを登録してください。
+### 結果をフローに渡す \{#pass-the-result-to-the-flow\}
+
+結果をフローに渡すには:
+
+1. `onRequestPermission` ハンドラーで、システムダイアログを表示します。
+2. ハンドラーの Promise をオブジェクトで resolve します。ユーザーが権限を許可した場合は `status` プロパティを `'granted'` に、それ以外の場合は `'denied'` に設定します。
+3. フローで **When denied** アクションを実行するには、`detail` プロパティに `'denied'`、`'restricted'`、または `'permanently_denied'` を設定します。例: `{ status: 'denied', detail: 'permanently_denied' }`。`detail` プロパティなしで権限が付与されなかった場合、フローは **After response** アクションを実行します。
+
+<FlowPermissionStrings />
+
+iOS では、`status` プロパティが `'granted'` または `'denied'` 以外の値を持つ場合、フローは結果を受け取れず、画面に留まります。
+
+### フロー内での拒否と以前の拒否を区別する \{#tell-a-new-refusal-from-an-earlier-refusal\}
+
+アナリティクスでは、フロー内でパーミッションを拒否したユーザーと、以前に拒否したユーザーを区別できます。フロー内のダイアログでユーザーが拒否した場合は `denied` を渡してください。ユーザーが以前に拒否したためOSがダイアログを表示しない場合は `permanently_denied` を渡してください。どちらの `detail` 値も **When denied** アクションを実行しますが、[`flow_permission_answered` イベント](#track-permission-requests-in-analytics)の `outcome` プロパティでそれらを区別できます。
+
+ヘルパーは、react-native-permissions が返す各パーミッションステータスを、[iOS](ios-system-permissions) および [Android](android-system-permissions) のシステムパーミッションにおける result と `detail` プロパティに変換します：
+
+- **iOS**: すべての拒否は、アラートの直後も含めて、react-native-permissions から `RESULTS.BLOCKED` として返ってきます。そのため、`requestIOS()` 関数はまず `check()` 関数で現在の認証ステータスを確認します。リクエスト前の `BLOCKED` は `permanently_denied` として扱われ、アラート後の `BLOCKED` は `denied` として扱われます。
+- **Android**: `answerAndroid()` ヘルパーは、リクエスト前に Android が理由説明（rationale）を表示するかどうかを確認します。各ダイアログについて、そのダイアログを過去にリクエストしたかどうかを AsyncStorage に保存します。リクエスト後、Android が理由説明を表示する場合は react-native-permissions から `RESULTS.DENIED` が返り、表示しない場合は `RESULTS.BLOCKED` が返ります。
+
+`answerAndroid()` 関数は、理由と保存された値によってそれらを区別します。すべての拒否に対して `denied` を渡すコードと比べると、`answerAndroid()` 関数はフローが実行するアクションを1つのケースでのみ変更します。ユーザーが最初のダイアログを選択せずに閉じた場合、`answerAndroid()` 関数は `{ status: 'denied' }` を返し、フローは **After response** アクションを実行します。
+
+```typescript showLineNumbers title="permissions.ts"
+// iOS: the result for a status read before the request (`before`) or after the alert.
+function iosAnswer(status: PermissionStatus, before: boolean): FlowPermissionResponse {
+  switch (status) {
+    case RESULTS.GRANTED:
+      return { status: 'granted', detail: 'granted' };
+    case RESULTS.LIMITED:
+      return { status: 'granted', detail: 'limited' };
+    case RESULTS.BLOCKED:
+      return { status: 'denied', detail: before ? 'permanently_denied' : 'denied' };
+    case RESULTS.UNAVAILABLE:
+      // Also restricted access: react-native-permissions doesn't report it apart.
+      return { status: 'denied', detail: 'unsupported' };
+    default:
+      // DENIED: still not determined after the request, so the user made no choice.
+      return { status: 'denied' };
+  }
+}
+
+// iOS: shows the alert only while the permission isn't determined (DENIED).
+async function requestIOS(permission: Permission): Promise<FlowPermissionResponse> {
+  const before = await check(permission);
+  if (before !== RESULTS.DENIED) return iosAnswer(before, true);
+  return iosAnswer(await request(permission), false);
+}
+
+// Android: tells a refusal in the dialog from one without a dialog by the rationale.
+async function answerAndroid(
+  key: string,
+  run: (rationale: Rationale) => Promise<PermissionStatus>,
+): Promise<FlowPermissionResponse> {
+  const flag = `flowPermissionRequested:${key}`;
+  const requestedBefore = (await AsyncStorage.getItem(flag)) !== null;
+  let rationaleBefore = false;
+  // react-native-permissions calls the callback only when Android shows a rationale.
+  const status = await run(async () => {
+    rationaleBefore = true;
+    return true;
+  });
+  await AsyncStorage.setItem(flag, '1');
+  switch (status) {
+    case RESULTS.GRANTED:
+      return { status: 'granted', detail: 'granted' };
+    case RESULTS.LIMITED:
+      return { status: 'granted', detail: 'limited' };
+    case RESULTS.UNAVAILABLE:
+      // The permission doesn't exist on this Android version.
+      return { status: 'denied', detail: 'unsupported' };
+    case RESULTS.DENIED:
+      // A rationale after the request: the user declined the dialog.
+      return { status: 'denied', detail: 'denied' };
+    default:
+      // BLOCKED: no rationale after the request.
+      if (rationaleBefore) return { status: 'denied', detail: 'denied' };
+      // Requested before, and no rationale: Android showed no dialog.
+      if (requestedBefore) return { status: 'denied', detail: 'permanently_denied' };
+      // The first request, and no rationale: the user closed the dialog without making a choice.
+      return { status: 'denied' };
+  }
+}
+
+// Android: requests one permission.
+function requestAndroid(permission: Permission): Promise<FlowPermissionResponse> {
+  return answerAndroid(permission, (rationale) => request(permission, rationale));
+}
+```
+
+### エラーの処理 \{#handle-errors\}
+
+ハンドラーがエラーをスローするか、Promiseがrejectされると、Adapty SDKは`detail`プロパティなしで`{ status: 'denied' }`を返します。その後、フローは**After response**アクションを実行します。
 
 ## ハンドラーを登録する \{#register-the-handler\}
 
 :::warning
-**`onRequestPermission` ハンドラーが設定されていないと、ユーザーへの許可リクエストは実行されません。** ハンドラーが設定されていないフロービューでは、Adapty SDK はダイアログを表示せずに `denied` を返し、ログに警告を書き込んだうえで、**After response** アクションをすぐに実行します。
+**`onRequestPermission` ハンドラーがない場合、ユーザーへの確認は行われません。** ハンドラーが設定されていないフロービューでは、Adapty SDK はダイアログを表示せずに `{ status: 'denied' }` を返し（`detail` プロパティもありません）、ログに警告を書き込みます。フローはすぐに **After response** アクションを実行します。[`flow_permission_answered`](#track-permission-requests-in-analytics) の `outcome` プロパティは `no_status` を返します。
 :::
 
-アプリが作成するすべてのフロービューにハンドラーを設定してください。フロー作成者はアプリのアップデートなしに、後から任意のフローに **Request permission** アクションを追加できます。ハンドラーが設定されていないフロービューは、ユーザーに確認せず `denied` を返します。
+アプリが作成するすべてのフロービューに対して、ビューが表示される前にハンドラーを設定してください。
 
 <Tabs groupId="presentation-method" queryString>
 <TabItem value="platform" label="React component" default>
 
-ハンドラーを `AdaptyFlowView` の `onRequestPermission` プロパティに渡します:
+`AdaptyFlowView` コンポーネントの `onRequestPermission` プロパティにハンドラーを渡します：
 
 ```typescript showLineNumbers title="React Native (TSX)"
 
@@ -89,9 +211,9 @@ function MyFlow({ flow }: { flow: AdaptyFlow }) {
 ```
 
 </TabItem>
-<TabItem value="standalone" label="Modal presentation">
+<TabItem value="standalone" label="モーダル表示">
 
-ビューを表示する前に、`setEventHandlers` でハンドラーを登録してください：
+ビューを表示する前に、`setEventHandlers` メソッドでハンドラーを登録してください。
 
 ```typescript showLineNumbers title="React Native"
 
@@ -107,6 +229,167 @@ await view.present();
 </TabItem>
 </Tabs>
 
-## 通知許可リクエストをテストする \{#test-the-permission-request\}
+## パーミッションの宣言 \{#declare-the-permissions\}
 
-iOS はアプリのインストールごとに通知ダイアログを1回だけ表示します。Android はユーザーが通知を許可するか、2回拒否した時点で表示を停止します。フローのテスト中にダイアログを再表示するには、デバイスからアプリを削除して再インストールしてください。その後、フローを開いて **Request permission** アクションに到達してください。ダイアログが表示されずにフローが進んでしまう場合は、フロービューに `onRequestPermission` ハンドラーが設定されているか、Android アプリが `POST_NOTIFICATIONS` を宣言して Android 13 以降を対象にしているかを確認してください。
+ハンドラーがリクエストする各パーミッションについて、iOS では `ios/<YourApp>/Info.plist` に、Android では `android/app/src/main/AndroidManifest.xml` に以下の宣言を追加してください：
+
+<FlowPermissionDeclarations />
+
+例えば、`requestPush()` と `requestCamera()` 関数のみをコピーしたアプリの場合、iOS の `Info.plist` に `NSCameraUsageDescription` キーを追加します。Android では、次のパーミッションを宣言します：
+
+```xml title="android/app/src/main/AndroidManifest.xml"
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+<uses-permission android:name="android.permission.CAMERA" />
+```
+
+各パーミッションがユーザーに表示する内容、必要な OS バージョン、OS が報告する結果として渡す値については、[iOS](ios-system-permissions) および [Android](android-system-permissions) のシステムパーミッションを参照してください。
+
+## 権限リクエストをテストする \{#test-the-permission-request\}
+
+iOS はアプリのインストールごとに各権限アラートを一度だけ表示します。これは iOS がユーザーの選択を記憶しているためです。次の権限は例外です。
+
+- **位置情報**: **Allow Once**の有効期限が切れると、位置情報のアラートが再び表示されます。2回目のアラートでは、ユーザーはアクセス権を「常に許可」または正確な位置情報に変更できます。正確な位置情報を求めるアラートは、後のセッションで再度表示される場合があります。
+- **ヘルスデータ**: ヘルスのアクセスシートは、アプリが初めてリクエストするデータタイプごとに再表示されます。
+- **アプリのトラッキング（ATT）**: EUでは、ユーザーがアラートでトラッキングを許可または拒否してから1年後に、アプリは再度リクエストできます。
+- **カレンダー**: iOS 17以降では、ユーザーが書き込み専用アクセスを許可した後、フルアクセスへの最初のリクエスト時に2回目のアラートが表示されます。
+
+Androidでは、ユーザーが権限を許可するとダイアログの表示が止まります。Android 11以降では、ユーザーが2回拒否した場合もダイアログが表示されなくなります。iOSまたはAndroidでフローをテスト中に権限ダイアログを再表示するには：
+
+1. デバイスからアプリを削除し、再インストールします。
+2. フローを開き、**Request permission** アクションまで進みます。
+
+Androidで、権限と`answerAndroid()`関数が保存した値の両方をリセットするには、`adb shell pm clear <package>`でアプリデータを消去してください。
+
+ダイアログが表示されずにフローが次へ進んだ場合、パーミッションリクエストを送信した直後にフローが結果を受け取っています。フロービューに `onRequestPermission` ハンドラーを設定してください。iOS では `setup_permissions` の呼び出しにパーミッションを列挙してください。Android では、マニフェストにパーミッションを宣言してください。Android で通知を使用する場合は、Android 13 以降をターゲットにしてください。iOS シミュレーターでは、react-native-permissions が Bluetooth と Apple Music を、アラートなしで `RESULTS.UNAVAILABLE` と報告します。これらのアラートを確認するには、実機でテストしてください。
+
+## 分析でパーミッションリクエストを追跡する \{#track-permission-requests-in-analytics\}
+
+各パーミッションを許可または拒否したユーザー数を計測するには、フロービューの [`onAnalytics` ハンドラー](react-native-handling-events-1#analytics-events) でパーミッションイベントを読み取ります。
+
+<FlowPermissionEvents />
+
+## 各パーミッションのコード \{#code-for-each-permission\}
+
+このセクションの各関数は、1つのパーミッションをリクエストし、フローの結果を返します。ハンドラーとヘルパーとともに `permissions.ts` に追加してください。各パーミッションのセットアップ行には、宣言名と、`ios/Podfile` の `setup_permissions` 呼び出しに記載すべき名前が示されています。
+
+その他のパーミッションの関数は、2つのパターンのいずれかに従います。`requestCamera()` 関数は直接リクエストを行います。`requestLocationWhenInUse()` 関数はタイムアウト後に待機を停止します。これは iOS がコールバックを呼び出さない場合があるためです。各パーミッションに対してリクエストする内容と渡す結果については、[iOS](ios-system-permissions) および [Android](android-system-permissions) のシステムパーミッションを参照してください。
+
+iOSでは、react-native-permissionsが制限付きアクセスを`RESULTS.UNAVAILABLE`として報告するため、すべての関数が`restricted`の代わりに`unsupported`を返します。これにより、フローは**When denied**アクションの代わりに**After response**アクションを実行します。
+
+### 各パーミッションのライブラリ呼び出し \{#library-calls-for-each-permission\}
+
+この表は、各パーミッションに対して react-native-permissions で何をリクエストするかをまとめたものです。**iOS setup name** 列には、`setup_permissions` の呼び出しで列挙する名前が記載されています。ダッシュ（-）は react-native-permissions にそのリクエストが存在しないことを意味します。該当するパーミッションはアプリのネイティブモジュールでリクエストするか、`unsupported` を返すハンドラーの `default` ブランチに任せてください。
+
+| Value | iOS | iOS setup name | Android |
+|:------|:----|:---------------|:--------|
+| `push` | `requestNotifications()` | `Notifications` | Android 13以降では`requestNotifications()`。Android 12以前では`checkNotifications()` |
+| `tracking` | `PERMISSIONS.IOS.APP_TRACKING_TRANSPARENCY` | `AppTrackingTransparency` | — |
+| `location_when_use` | `PERMISSIONS.IOS.LOCATION_WHEN_IN_USE` | `LocationWhenInUse` | `PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION`および`PERMISSIONS.ANDROID.ACCESS_COARSE_LOCATION`を`requestMultiple()`と併用 |
+| `location_always` | `PERMISSIONS.IOS.LOCATION_ALWAYS` | `LocationWhenInUse`および`LocationAlways` | フォアグラウンドの位置情報が許可された後に`PERMISSIONS.ANDROID.ACCESS_BACKGROUND_LOCATION` |
+| `location_full_accuracy` | `PERMISSIONS.IOS.LOCATION_WHEN_IN_USE`、次に`requestLocationAccuracy({ purposeKey })` | `LocationWhenInUse`および`LocationAccuracy` | `PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION`および`PERMISSIONS.ANDROID.ACCESS_COARSE_LOCATION`を`requestMultiple()`と併用 |
+| `camera` | `PERMISSIONS.IOS.CAMERA` | `Camera` | `PERMISSIONS.ANDROID.CAMERA` |
+| `microphone` | `PERMISSIONS.IOS.MICROPHONE` | `Microphone` | `PERMISSIONS.ANDROID.RECORD_AUDIO` |
+| `photos` | `PERMISSIONS.IOS.PHOTO_LIBRARY` | `PhotoLibrary` | Android 13以降では`PERMISSIONS.ANDROID.READ_MEDIA_IMAGES`、`PERMISSIONS.ANDROID.READ_MEDIA_VIDEO`、`PERMISSIONS.ANDROID.READ_MEDIA_VISUAL_USER_SELECTED`を`requestMultiple()`と併用。Android 12以前では`PERMISSIONS.ANDROID.READ_EXTERNAL_STORAGE` |
+| `media_library` | `PERMISSIONS.IOS.MEDIA_LIBRARY` | `MediaLibrary` | Android 13以降では`PERMISSIONS.ANDROID.READ_MEDIA_AUDIO`。Android 12以前では`PERMISSIONS.ANDROID.READ_EXTERNAL_STORAGE` |
+| `music` | `PERMISSIONS.IOS.STOREKIT` | `StoreKit` | — |
+| `speech` | `PERMISSIONS.IOS.SPEECH_RECOGNITION` | `SpeechRecognition` | `PERMISSIONS.ANDROID.RECORD_AUDIO` |
+| `contacts` | `PERMISSIONS.IOS.CONTACTS` | `Contacts` | `PERMISSIONS.ANDROID.READ_CONTACTS` |
+| `calendar` | `PERMISSIONS.IOS.CALENDARS`、拒否後に`check(PERMISSIONS.IOS.CALENDARS_WRITE_ONLY)` | `Calendars`および`CalendarsWriteOnly` | `PERMISSIONS.ANDROID.READ_CALENDAR`および`PERMISSIONS.ANDROID.WRITE_CALENDAR`を`requestMultiple()`と併用 |
+| `reminders` | `PERMISSIONS.IOS.REMINDERS` | `Reminders` | — |
+| `health` | — | — | — |
+| `motion` | `PERMISSIONS.IOS.MOTION` | `Motion` | Android 10以降では`PERMISSIONS.ANDROID.ACTIVITY_RECOGNITION` |
+| `bluetooth` | `PERMISSIONS.IOS.BLUETOOTH` | `Bluetooth` | Android 12以降では`PERMISSIONS.ANDROID.BLUETOOTH_SCAN`および`PERMISSIONS.ANDROID.BLUETOOTH_CONNECT`を`requestMultiple()`と併用。Android 11以前では`PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION` |
+| `local_network` | — | — | `targetSdk`が37以上のアプリで`android.permission.ACCESS_LOCAL_NETWORK` |
+| `homekit` | — | — | — |
+| `focus_status` | — | — | — |
+| `siri` | `PERMISSIONS.IOS.SIRI` | `Siri` | — |
+
+For these values, react-native-permissions differs from System permissions:
+
+- **`location_full_accuracy`、`photos`、`calendar`、`bluetooth`**：Android では、ダイアログで2回目の拒否が行われると、`requestMultiple()` 関数がラショナルコールバックを受け取らないため、`denied` の代わりに `permanently_denied` が渡されます。
+- **`tracking`**：EUでは、ユーザーがトラッキングの許可または拒否をアラートで行ってから1年後に、アプリが再度確認を求めることができます。react-native-permissions はアラートを再表示できず、`request()` 関数は保存されたステータスを返します。再度確認するには、アラートを表示した日付をアプリに保存してください。1年後に、アプリのネイティブモジュールから iOS の `ATTrackingManager.requestTrackingAuthorization()` メソッドを呼び出し、その結果をフローに渡します。
+- **`location_always`**：iOS では、`PERMISSIONS.IOS.LOCATION_ALWAYS` リクエスト後、react-native-permissions が2つのケースで `RESULTS.BLOCKED` を報告します。ユーザーがアップグレードアラートで **Keep Only While Using** を選択した場合、またはユーザーがそれ以前に **Allow Once** を選択していたため iOS がアラートを表示しなかった場合です。どちらの場合も `denied` を渡してください。
+- **`location_full_accuracy`**：iOS では、ユーザーが概略位置情報を維持した場合、`requestLocationAccuracy()` 関数は `'reduced'` に解決されます。この場合は `denied` を渡してください。iOS がアラートを表示しない場合、`requestLocationAccuracy()` 関数はリジェクトされます。この場合は `detail` プロパティなしで結果を渡してください。Android では、`requestMultiple()` 関数は、ユーザーがすでに許可したパーミッションをリクエストしません。概略位置情報が許可されている場合、この関数は `ACCESS_FINE_LOCATION` のみをリクエストします。一部の Android 12 リリースではそのリクエストが無視されるため、ユーザーにダイアログが表示されないことがあります。
+- **`music`**：`PERMISSIONS.IOS.STOREKIT` のリクエストは `SKCloudServiceController.requestAuthorization(_:)` メソッドを呼び出します。このメソッドは MusicKit と同じ認可を返しますが、Apple は iOS 18 で非推奨にしました。MusicKit の `MusicAuthorization.request()` メソッドでアクセスをリクエストするには、ネイティブモジュールを使用してください。
+- **`speech`**：Android では、react-native-permissions は `SpeechRecognizer.isRecognitionAvailable()` メソッドを呼び出しません。音声認識サービスのないデバイスで `unsupported` を渡すには、ネイティブモジュールでこのメソッドを呼び出してください。
+- **`calendar`**：iOS 17 以降では、`PERMISSIONS.IOS.CALENDARS` のリクエストがフルアクセスを要求します。このリクエスト後、react-native-permissions は書き込み専用アクセスを `RESULTS.BLOCKED` として報告します。書き込み専用アクセスに対して `limited` を渡すには、拒否後に `check()` 関数で `PERMISSIONS.IOS.CALENDARS_WRITE_ONLY` を読み取ってください。この定数に対して、`check()` 関数は書き込み専用アクセスがある場合に `RESULTS.GRANTED` を返し、アラートは表示しません。
+- **`bluetooth`**：Android では、react-native-permissions は `FEATURE_BLUETOOTH` システム機能を読み取りません。Bluetooth のないデバイスで `unsupported` を渡すには、ネイティブモジュールでこの機能を読み取ってください。
+
+### プッシュ通知 \{#push\}
+
+`POST_NOTIFICATIONS` パーミッションを Android マニフェストに追加してください。Podfile の `setup_permissions` 呼び出しに `Notifications` を列挙してください。[iOS](ios-system-permissions#push) および [Android](android-system-permissions#push) のシステムパーミッションを参照してください。
+
+```typescript showLineNumbers title="permissions.ts"
+async function requestPush(): Promise<FlowPermissionResponse> {
+  if (Platform.OS === 'ios') {
+    const before = await checkNotifications();
+    const decided = before.status !== RESULTS.DENIED;
+    const { status, settings } = decided
+      ? before
+      : await requestNotifications(['alert', 'badge', 'sound']);
+    // react-native-permissions reports provisional authorization as GRANTED.
+    if (status === RESULTS.GRANTED && settings.provisional) {
+      return { status: 'granted', detail: 'provisional' };
+    }
+    // LIMITED is the ephemeral authorization of an App Clip.
+    if (status === RESULTS.LIMITED) return { status: 'granted', detail: 'granted' };
+    return iosAnswer(status, decided);
+  }
+  if (Platform.OS === 'android' && Platform.Version < 33) {
+    // Android 12 and earlier show no dialog: notifications are on unless the user turned them off.
+    const { status } = await checkNotifications();
+    return status === RESULTS.GRANTED
+      ? { status: 'granted', detail: 'granted' }
+      : { status: 'denied', detail: 'permanently_denied' };
+  }
+  return answerAndroid('android.permission.POST_NOTIFICATIONS', async (rationale) => {
+    const { status } = await requestNotifications([], rationale);
+    return status;
+  });
+}
+```
+
+- ユーザーが通知の許可を付与した場合、アプリは通知を表示できます。プッシュ通知を受信するには、フロー外でアプリが行うのと同様に、プッシュプロバイダーにデバイスを登録してください。
+
+### アプリ使用中の位置情報 \{#location_when_use\}
+
+`NSLocationWhenInUseUsageDescription` キーを `Info.plist` に追加してください。Android マニフェストに `ACCESS_COARSE_LOCATION` と `ACCESS_FINE_LOCATION` のパーミッションを追加してください。Podfile の `setup_permissions` の呼び出しに `LocationWhenInUse` を列挙してください。詳細はシステムパーミッション（[iOS](ios-system-permissions#location_when_use) および [Android](android-system-permissions#location_when_use)）を参照してください。
+
+```typescript showLineNumbers title="permissions.ts"
+async function requestLocationWhenInUse(): Promise<FlowPermissionResponse> {
+  if (Platform.OS === 'ios') {
+    const before = await check(PERMISSIONS.IOS.LOCATION_WHEN_IN_USE);
+    if (before !== RESULTS.DENIED) return iosAnswer(before, true);
+    // iOS may never call back, for example in the background: wait at most 50 seconds,
+    // so the flow gets the result before it reports flow_permission_unanswered at 60 seconds.
+    await Promise.race([
+      request(PERMISSIONS.IOS.LOCATION_WHEN_IN_USE),
+      new Promise<void>((resolve) => setTimeout(resolve, 50_000)),
+    ]);
+    return iosAnswer(await check(PERMISSIONS.IOS.LOCATION_WHEN_IN_USE), false);
+  }
+  const { ACCESS_COARSE_LOCATION, ACCESS_FINE_LOCATION } = PERMISSIONS.ANDROID;
+  // One flag for every request that shows the location dialog.
+  return answerAndroid('location', async () => {
+    // Request both: some Android 12 releases ignore a request for fine location alone.
+    const result = await requestMultiple([ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION]);
+    // Approximate location is enough to grant the permission.
+    return result[ACCESS_COARSE_LOCATION];
+  });
+}
+```
+
+- **制限事項**: Androidでは、ダイアログで2回目の拒否をした場合、`requestMultiple()`関数がrationale callbackを受け取らないため、`denied`の代わりに`permanently_denied`が渡されます。アプリがいずれかの`detail`値を渡した後、フローは**When denied**アクションを実行します。
+
+### カメラ \{#camera\}
+
+`NSCameraUsageDescription` キーを `Info.plist` に追加し、`CAMERA` パーミッションを Android マニフェストに追加してください。Podfile の `setup_permissions` 呼び出しに `Camera` を記述してください。システムパーミッションの詳細は [iOS](ios-system-permissions#camera) と [Android](android-system-permissions#camera) を参照してください。
+
+```typescript showLineNumbers title="permissions.ts"
+async function requestCamera(): Promise<FlowPermissionResponse> {
+  if (Platform.OS === 'ios') return requestIOS(PERMISSIONS.IOS.CAMERA);
+  return requestAndroid(PERMISSIONS.ANDROID.CAMERA);
+}
+```
+
+- **制限事項**: Androidでは、react-native-permissionsが`FEATURE_CAMERA_ANY`システムフィーチャーを読み取らないため、カメラのないデバイスでは`unsupported`を返す代わりにダイアログが表示されます。

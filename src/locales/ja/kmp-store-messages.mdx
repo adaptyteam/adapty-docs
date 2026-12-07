@@ -1,0 +1,144 @@
+---
+title: "Kotlin Multiplatform SDKでストアメッセージを制御する"
+description: "Kotlin MultiplatformアプリがApp StoreやGoogle Playから表示する価格変更・請求問題・支払い拒否に関するメッセージのタイミングを制御し、フローやオンボーディングを中断しないようにします。"
+metadataTitle: "ストアメッセージを制御する | Kotlin Multiplatform SDK | Adapty ドキュメント"
+---
+
+App StoreやGoogle Playは、サブスクリプションに関するメッセージをユーザーに表示することがあります：
+
+- **App Store**: 価格上昇への同意リクエスト、請求に関するお知らせ、またはウィンバックオファー。デフォルトでは、アプリが開いている間にStoreKitが自動的にこれらのメッセージを表示します。
+- **Google Play**: サブスクリプションの支払いが却下され、支払い方法を更新する必要があるというお知らせ。SDK 4.3.0-beta.1以降、Adapty SDKは`activate`後にアプリの`Activity`が起動するたびに、アプリがフォアグラウンドに戻るタイミングも含めて、デフォルトでこれらのメッセージをリクエストします。
+
+いずれの場合も、メッセージはフロー、オンボーディング、またはチェックアウトの上に表示されることがあります。表示タイミングを自分で制御したい場合は、Adapty SDK を手動メッセージ処理モードに切り替え、ユーザーの操作を妨げないタイミングで `showStoreMessages` を呼び出してください。
+
+:::warning
+手動モードでは、ストアが自体でメッセージを表示することはありません。アプリが `showStoreMessages` を呼び出さない場合、ユーザーは価格値上げの同意リクエスト、請求に関するお知らせ、または支払い拒否の通知を一切受け取ることができません。
+:::
+
+## 始める前に \{#before-you-start\}
+
+必要なもの：
+
+- **Adapty Kotlin Multiplatform SDK 4.3.0-beta.1 以降**: それ以前のバージョンにはストアメッセージ API がありません。
+- **iOS 16 以降**（App Store メッセージ用）: StoreKit はそれ以前のバージョンのアプリにはメッセージを配信しません。iOS 15 では、`getPendingStoreMessageTypes` と `showStoreMessages` が `AdaptyErrorCode.DECODING_FAILED` エラーで失敗するため、アプリが iOS 15 をサポートしている場合は、以下の例のように `onError` でエラーを処理してください。
+
+## 手動処理を有効にする \{#enable-manual-handling\}
+
+Adapty SDK は、`withStoreMessagesHandling` メソッドで設定する2つのモードのいずれかでストアメッセージを処理します：
+
+- **`AdaptyStoreMessagesHandling.AUTO`**: デフォルトモードです。StoreKit が App Store メッセージを自動的に表示し、SDK はアプリの `Activity` が起動するたびに Google Play メッセージをリクエストします。
+- **`AdaptyStoreMessagesHandling.MANUAL`**: アプリが `showStoreMessages` を呼び出したときのみ、ストアがメッセージを表示します。
+
+マニュアルモードに切り替えるには、[SDKを有効化する](sdk-installation-kotlin-multiplatform#activate-adapty-sdk)際に `withStoreMessagesHandling` を `AdaptyStoreMessagesHandling.MANUAL` に設定します：
+
+```kotlin showLineNumbers
+
+val config = AdaptyConfig
+    .Builder("PUBLIC_SDK_KEY")
+    .withStoreMessagesHandling(AdaptyStoreMessagesHandling.MANUAL) // AUTO is the default
+    .build()
+
+Adapty.activate(configuration = config)
+```
+
+iOSでは、SDKが各App Storeメッセージを現在のアプリセッションの保留リストに追加します。Androidでは、SDKがGoogle Playメッセージのリクエストを自動的に停止します。デフォルトの`AUTO`値では、SDKはApp Storeメッセージをキャプチャしないため、iOSでは`getPendingStoreMessageTypes`と`showStoreMessages`が返すものも表示するものも何もありません。
+
+## 保留中のメッセージタイプを取得する \{#get-pending-message-types\}
+
+iOS では、App Store のメッセージが待機中かどうかを確認するには、`getPendingStoreMessageTypes` を呼び出します。これは、保留中のメッセージを表示したり削除したりすることなく、そのタイプを返します。
+
+```kotlin showLineNumbers
+
+Adapty.getPendingStoreMessageTypes()
+    .onSuccess { pendingTypes ->
+        if (pendingTypes == null) {
+            // Android: Google Play decides whether a message applies when you show it
+            Adapty.showStoreMessages()
+        } else if (AdaptyStoreMessageType.BILLING_ISSUE in pendingTypes) {
+            // For example, skip the upsell and show the billing message first
+        }
+    }
+    .onError { error ->
+        // On iOS 15, the call fails with AdaptyErrorCode.DECODING_FAILED (2006)
+    }
+```
+
+Android では、このメソッドはネイティブ SDK を呼び出さずに `null` を返します。これは、Google Play が保留中のメッセージを通知せず、アプリがリクエストしたときにのみそのメッセージが該当するかどうかを判断するためです。空のリストは、iOS に保留中のメッセージがないことを意味します。`activate` が完了するまで、リストは常に空です。
+
+各 App Store メッセージには、次のいずれかのタイプがあります。
+
+| タイプ | メッセージ |
+|:-----|:--------|
+| `AdaptyStoreMessageType.GENERIC` | 一般的な App Store メッセージ。 |
+| `AdaptyStoreMessageType.PRICE_INCREASE_CONSENT` | サブスクリプション価格引き上げへの同意リクエスト。 |
+| `AdaptyStoreMessageType.BILLING_ISSUE` | サブスクリプションの請求に関する通知。iOS 16.4 以降で利用可能。 |
+| `AdaptyStoreMessageType.WIN_BACK_OFFER` | 対象となる[ウィンバックオファー](app-store-offers#win-back-offers)。iOS 18 以降で利用可能。 |
+
+StoreKit の新しいメッセージタイプは、`value` が `storekit_<number>` の形式の `AdaptyStoreMessageType` として届きます。この表に記載されていない値は、SDK が認識できないタイプとして扱ってください。
+
+## メッセージの表示 \{#show-messages\}
+
+フローを閉じたり、オンボーディングを完了したりした後など、ストアのメッセージがユーザーの操作を妨げないタイミングになったら、`showStoreMessages` を呼び出します：
+
+```kotlin showLineNumbers
+
+Adapty.showStoreMessages()
+    .onError { error ->
+        // handle the error
+    }
+```
+
+- **iOS**: SDKは保留中のメッセージを1件ずつ順番に表示します。StoreKitがメッセージを表示すると、SDKはそれを保留リストから削除します。StoreKitがメッセージの表示に失敗した場合、SDKはそのメッセージを次の呼び出しまで保持し、残りのメッセージの処理を続けます。
+- **Android**: Adapty SDKは、アプリの現在の`Activity`（アプリの画面を表示するAndroidコンポーネント）上でメッセージを表示するようGoogle Playに要求します。SDKはAndroidのライフサイクルコールバックから現在の`Activity`を取得します。Google Playがメッセージをユーザーに表示するかどうかを判断するため、リクエストが必ずしもメッセージの表示につながるわけではありません。呼び出しはGoogle Playを待たずにすぐに返り、Google Playのエラーも報告しません。ユーザーがメッセージから支払い方法を修正した場合、SDKはユーザーの購入情報をAdaptyと同期し、[プロファイルリスナー](kmp-listen-subscription-changes)が更新されたアクセスレベルを受け取ります。
+
+### 起動時にメッセージを表示する（Android） \{#show-messages-at-launch-on-android\}
+
+デフォルトの `AUTO` モードでは、`Adapty.activate` の呼び出し前に開始した `Activity` に対してはメッセージをリクエストしないため、Google Play のメッセージが起動時に表示されません。起動時に表示するには、Android のみで、`activate` の後に一度 `showStoreMessages` を呼び出してください。
+
+```kotlin showLineNumbers
+// commonMain
+expect val isAndroid: Boolean
+
+// androidMain
+actual val isAndroid: Boolean = true
+
+// iosMain
+actual val isAndroid: Boolean = false
+
+// commonMain — activate the SDK
+
+Adapty.activate(configuration = AdaptyConfig.Builder("PUBLIC_SDK_KEY").build())
+    .onSuccess {
+        if (isAndroid) {
+            Adapty.showStoreMessages()
+        }
+    }
+```
+
+iOSではこの呼び出しを行わないでください。`AUTO` モードでは表示するものがなく、iOS 15 では失敗します。
+
+### 一部のメッセージタイプのみ表示する \{#show-only-some-message-types\}
+
+保留中の App Store メッセージのうち一部のみ表示するには、`iosFilter` にタイプを指定します。指定しなかったメッセージは引き続き保留状態のままになります：
+
+```kotlin showLineNumbers
+
+Adapty.showStoreMessages(
+    iosFilter = listOf(
+        AdaptyStoreMessageType.BILLING_ISSUE,
+        AdaptyStoreMessageType.PRICE_INCREASE_CONSENT
+    )
+)
+```
+
+`iosFilter` を指定しない場合、SDKは認識できないタイプを含む保留中のすべてのメッセージを表示します。空のリストを指定すると、何も表示されません。Android は `iosFilter` を無視し、Google Play のすべてのメッセージをリクエストします。
+
+### エラー \{#errors\}
+
+iOS では、`showStoreMessages` は以下のいずれかのコードを持つ [`AdaptyError`](kmp-handle-errors) を返します：
+
+| コード | 名前 | 原因 |
+|:-----|:-----|:------|
+| 2006 | `AdaptyErrorCode.DECODING_FAILED` | デバイスが iOS 15 以前で動作しています。このメソッドは iOS 16 以降でのみ呼び出してください。 |
+| 3201 | `AdaptyErrorCode.OPERATION_IN_PROGRESS` | 別の `showStoreMessages` の呼び出しがまだメッセージを表示中であり、今回の呼び出しにも表示すべきメッセージがあります。最初の呼び出しが完了してから再試行してください。 |
+| 3202 | `AdaptyErrorCode.RESOLVER_FAILURE` | SDK がメッセージを表示するためのフォアグラウンドのアクティブなウィンドウシーンを見つけられませんでした。エラー発生前に表示されたメッセージは保留リストから削除されます。残りのメッセージを表示するには、アプリがフォアグラウンドに戻ったときに再度このメソッドを呼び出してください。 |

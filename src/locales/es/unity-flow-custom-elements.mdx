@@ -1,0 +1,143 @@
+---
+title: "Mostrar elementos personalizados con el SDK de Unity"
+description: "Muestra una vista nativa de iOS o Android en cada elemento personalizado de un flow y prueba el flow en un dispositivo."
+metadataTitle: "Mostrar elementos personalizados | SDK de Unity | Documentación de Adapty"
+---
+
+<FlowCustomElementsIntro />
+
+## Antes de empezar \{#before-you-start\}
+
+Necesitas:
+
+- **Adapty Unity SDK 4.4 o posterior**: Las versiones anteriores muestran el paywall de respaldo para cada elemento personalizado.
+- **Código nativo para iOS y Android**: El Unity SDK no tiene API de C# para elementos personalizados. Escribe las vistas y el resolver en Swift para iOS y en Java para Android.
+- **Un esquema de nomenclatura para los elementos personalizados**: Asigna un Type a cada vista nativa, como `lottie_animation`. Usa solo letras minúsculas, números y guiones bajos en los Types. Para distinguir entre elementos personalizados del mismo Type, asigna un ID a cada uno, como `welcome_wave`. Los Types e IDs en tu código deben coincidir con los del [Flow & Paywall Builder](flow-custom-elements#add-and-configure).
+
+Usa los mismos tipos e IDs en tu código de iOS y Android. A menos que configures una [audiencia](audience) diferente para cada plataforma, los usuarios de iOS y Android verán los mismos flows.
+
+## Crear vistas para elementos personalizados \{#create-views-for-custom-elements\}
+
+Escribe las vistas nativas para cada plataforma:
+
+- **iOS**: Escribe las vistas en Swift, como en la [guía de iOS](ios-flow-custom-elements#create-views-for-custom-elements). Guarda el archivo Swift en `Assets/Plugins/iOS`.
+- **Android**: Escribe las vistas en Java, como en los ejemplos de Java de la [guía de Android](android-flow-custom-elements#create-views-for-custom-elements). Guarda cada clase en su propio archivo en `Assets/Plugins/Android`. Comienza cada archivo con `package com.example.app;` y las importaciones que usa su clase.
+
+Las vistas de estas guías muestran animaciones Lottie. Para añadir Lottie y los archivos de animación a tu proyecto de Unity, sigue los pasos 2 y 3 de [Mostrar el progreso del usuario con una animación Lottie](unity-custom-element-lottie-animation#2-add-lottie-to-your-project).
+
+## Escribe un resolver para hacer coincidir elementos y vistas personalizadas \{#write-a-resolver-to-match-custom-elements-and-views\}
+
+Escribe el resolver para cada plataforma:
+
+- **iOS**: Escribe el resolver en Swift, como en la [guía de iOS](ios-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views), y guárdalo en `Assets/Plugins/iOS`. El SDK de Unity añade el módulo `AdaptyUIBuilder` a tu build de iOS, por lo que el resolver puede importarlo. Unity copia los archivos de `Assets/StreamingAssets` a la carpeta `Data/Raw` del bundle de la app. Para cargar un archivo Lottie desde esta carpeta, pasa `subdirectory: "Data/Raw"`, como en el paso 4 de la [receta de Lottie](unity-custom-element-lottie-animation#4-add-the-native-code).
+- **Android**: Escribe el resolver en Java, como en los ejemplos de Java de la [guía de Android](android-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views), y guárdalo en `Assets/Plugins/Android`. Comienza el archivo con `package com.example.app;` y las importaciones que use el resolver. El SDK de Unity añade la biblioteca de Adapty UI a tu build de Gradle, por lo que el resolver puede usar las clases de `com.adapty.ui`.
+
+### Establece condiciones para el contenido de respaldo \{#set-conditions-for-fallback-content\}
+
+Para mostrar a los usuarios el [contenido de respaldo](flow-custom-elements#set-fallback-content) en lugar de un elemento personalizado vacío, devuelve ninguna vista desde el resolver nativo en las siguientes situaciones:
+
+- **Nada que visualizar**: Falta el archivo de animación o los datos que necesita la vista.
+- **Nada que procesar**: El usuario omitió una pregunta del cuestionario y los datos están incompletos.
+- **Acceso prohibido**: El usuario denegó un permiso que necesita la vista.
+
+Escribe estas condiciones en el resolver nativo, como se indica en las guías de [iOS](ios-flow-custom-elements#set-conditions-for-fallback-content) y [Android](android-flow-custom-elements#set-conditions-for-fallback-content).
+
+Para mostrar una vista nativa que requiera un permiso, solicita el permiso en una pantalla anterior del flow con la acción [**Request permission**](flow-permissions). Tu [manejador de permisos](unity-handle-permissions) en C# muestra el diálogo y pasa el resultado al flow. En el resolver, devuelve la vista nativa si el usuario concedió el permiso, y ninguna vista en caso contrario. Un cambio de permiso no hace que el SDK vuelva a llamar al resolver, por lo que, tras una solicitud en la misma pantalla, los usuarios seguirán viendo el respaldo. Por ejemplo, en [Mostrar lugares cercanos en un mapa dentro de un flow](unity-custom-element-map#1-ask-for-location-access), los usuarios conceden o deniegan el acceso a la ubicación en la pantalla anterior al mapa.
+
+## Pasa el resolver al SDK \{#pass-the-resolver-to-the-sdk\}
+
+Para mostrar tus vistas nativas en cada flow, configura el resolver una sola vez, al iniciar la aplicación, antes de crear la primera vista de flow. Tu código C# llama al código nativo que establece el resolver:
+
+- **iOS**: Una función C que tu archivo Swift exporta.
+- **Android**: Un método estático de tu clase Java.
+
+En la siguiente clase C#, el atributo `RuntimeInitializeOnLoadMethod` hace que Unity llame al método `Register` al arrancar, antes de que se cargue la primera escena:
+
+```csharp showLineNumbers title="Assets/Scripts/CustomElements.cs"
+using UnityEngine;
+
+public static class CustomElements
+{
+#if UNITY_IOS && !UNITY_EDITOR
+    [System.Runtime.InteropServices.DllImport("__Internal")]
+    private static extern void RegisterCustomElements();
+#endif
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void Register()
+    {
+#if UNITY_IOS && !UNITY_EDITOR
+        RegisterCustomElements();
+#elif UNITY_ANDROID && !UNITY_EDITOR
+        using (var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+        using (var activity = player.GetStatic<AndroidJavaObject>("currentActivity"))
+        using (var context = activity.Call<AndroidJavaObject>("getApplicationContext"))
+        using (var resolver = new AndroidJavaClass("com.example.app.CustomElements"))
+        {
+            resolver.CallStatic("register", context);
+        }
+#endif
+    }
+}
+```
+
+### iOS
+
+En el archivo Swift, añade una función que pase tu resolver a `AdaptyUI.setCustomElementsResolver`. Para que esta función sea invocable desde C#, expórtala con el atributo `@_cdecl`, con el nombre que declara la clase C#. En la siguiente función, `CustomElementsResolver` es el resolver de la [guía de iOS](ios-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views):
+
+```swift showLineNumbers title="Assets/Plugins/iOS/CustomElements.swift"
+
+// Called once from C# at launch, before any flow is created.
+@_cdecl("RegisterCustomElements")
+public func RegisterCustomElements() {
+    Task { @MainActor in
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+    }
+}
+```
+
+### Android
+
+En el archivo Java, añade un método estático `register` que pase tu resolver a `AdaptyUI.setCustomElementsResolver`. C# llama a este método usando el nombre completo de la clase, `com.example.app.CustomElements`. Si cambias el paquete o el nombre de la clase, actualiza también el nombre completo en el código C#.
+
+En el siguiente método, `CustomElementsResolver` es el resolver de la [guía de Android](android-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views). El constructor de `CustomElementsResolver` recibe un `Context`, por lo que la clase C# pasa el contexto de la aplicación a `register`:
+
+```java showLineNumbers title="Assets/Plugins/Android/CustomElements.java"
+package com.example.app;
+
+
+public final class CustomElements {
+
+    // Called once from C# at launch, before any flow is created.
+    public static void register(Context context) {
+        AdaptyUI.setCustomElementsResolver(new CustomElementsResolver(context));
+    }
+}
+```
+
+Cuando **Minify** está activado, Unity elimina el código Java no utilizado del build de Android. Solo tu código C# llama a `CustomElements`, por lo que Unity trata esta clase como no utilizada. Sin ella, tus vistas nativas no aparecen en los flows. Para mantener la clase en el build, ve a **Project Settings** > **Player** > **Publishing Settings** y selecciona **Custom Proguard File**. Luego añade la siguiente línea al archivo que Unity crea en `Assets/Plugins/Android`:
+
+```
+-keep class com.example.app.CustomElements { *; }
+```
+
+## Prueba en un dispositivo \{#test-on-a-device\}
+
+El Flow & Paywall Builder no puede ejecutar el código de tu app, por lo que el lienzo solo muestra el respaldo. Un error en la vista nativa puede hacer que la app se bloquee. Antes de publicar la app, prueba todas las pantallas que tengan un elemento personalizado en un dispositivo iOS y en un dispositivo Android. Sigue los pasos de las guías de [iOS](ios-flow-custom-elements#test-on-a-device) y [Android](android-flow-custom-elements#test-on-a-device), con los siguientes cambios:
+
+- Para ver las advertencias del SDK de Adapty en la consola de Xcode y en Logcat, establece el [nivel de log](sdk-installation-unity#logging) en `AdaptyLogLevel.Warn` o en un nivel más detallado.
+- Si aparece el paywall de respaldo en lugar de la vista nativa, verifica que tu clase C# llame al código nativo al iniciar. En una compilación de Android con **Minify** activado, verifica también que tus reglas de ProGuard mantengan la clase Java.
+
+## Ejemplos \{#examples\}
+
+Cada receta cubre la configuración en el builder y el código para tu app:
+
+- [Mostrar el progreso del usuario con una animación Lottie](unity-custom-element-lottie-animation): Un anillo que se llena a medida que crece una racha.
+- [Mostrar un gráfico interactivo de objetivo de peso en un paywall](unity-custom-element-interactive-chart): Un gráfico de objetivo de peso, en el flow de paywall que sigue al flow de onboarding.
+- [Mostrar lugares cercanos en un mapa en un flow](unity-custom-element-map): Un mapa de gimnasios cercanos a cada usuario.
+
+El [repositorio del SDK de Unity](https://github.com/adaptyteam/AdaptySDK-Unity) tiene una app de demostración con un elemento personalizado. Para ver una aplicación práctica de esta guía en código real, consulta estos archivos del repositorio:
+
+- [`Assets/Scripts/DemoCustomElements.cs`](https://github.com/adaptyteam/AdaptySDK-Unity/blob/main/Assets/Scripts/DemoCustomElements.cs): La clase C# que llama al código nativo en el arranque.
+- [`Assets/Plugins/iOS/AdaptyDemoCustomElements.swift`](https://github.com/adaptyteam/AdaptySDK-Unity/blob/main/Assets/Plugins/iOS/AdaptyDemoCustomElements.swift): El resolver y la vista SwiftUI para el tipo `review_card`.
+- [`Assets/Plugins/Android/DemoCustomElements.java`](https://github.com/adaptyteam/AdaptySDK-Unity/blob/main/Assets/Plugins/Android/DemoCustomElements.java): El resolver y la `View` de Android para el tipo `review_card`.

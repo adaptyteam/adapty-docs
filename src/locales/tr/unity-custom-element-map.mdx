@@ -1,0 +1,117 @@
+---
+title: "Flow'da haritada yakındaki yerleri göster"
+description: "Bir flow ekranındaki özel öğede, ortak fitness merkezleri gibi her kullanıcıya yakın yerlerin haritasını görüntüleyin."
+metadataTitle: "Flow'da haritada yakındaki yerleri göster | Unity SDK | Adapty Dokümanları"
+---
+
+Bir flow'a etkileşimli harita eklemek için bu tarifi uygulayın. Harita, kullanıcıya 2 km yakınındaki iş ortağı fitness merkezleri gibi yerlerinizi gösterir. Uygulamanız haritayı, iOS'ta MapKit ve Android'de MapLibre kullanarak bir [özel element](flow-custom-elements) içinde native view olarak render eder. Kullanıcılar, haritadan önceki ekranda konum erişimine izin verir ya da reddeder.
+
+<DocVideo id="custom-element-map-demo.mp4" width="300px" alt="Tamamlanmış flow: bir harita kullanıcıya yakın fitness merkezlerini gösterir; kullanıcı haritayı başka bir alana sürükler ve geri döner." />
+
+Bu tarif, [iOS tarifi](custom-element-map) ve [Android tarifi](android-custom-element-map) içindeki flow kurulumunu ve native view'ları yeniden kullanır. Bu tarifin her adımı, bunlardan ne kopyalanacağını ve Unity projesinde ne farklı yapılacağını açıklar.
+
+## Başlamadan önce \{#before-you-start\}
+
+- Adapty Unity SDK 4.4 veya sonraki bir sürüme güncelleyin. Daha eski SDK sürümleri, her özel öğe için [yedek içeriği](flow-custom-elements#set-fallback-content) gösterir.
+- Uygulamanızı flow'ları [getirmek](unity-get-pb-paywalls) ve [görüntülemek](unity-present-paywalls) için ayarlayın.
+- Uygulamanızı özel öğeler için yapılandırın; bunun için [Unity SDK ile özel öğeleri görüntüleme](unity-flow-custom-elements) rehberini takip edin. Bu tarif, söz konusu kılavuzdaki Java `CustomElements` sınıfına kod ekler.
+- C# kodunuzda bir izin işleyici ayarlayın; bunun için [İzin isteklerini işleme](unity-handle-permissions) rehberini inceleyin.
+- iOS'ta harita görünümü iOS 17 veya sonrasını gerektirir. iOS 16'da kullanıcılar yedek içeriği görür.
+
+## 1. Konum erişimi isteyin \{#1-ask-for-location-access\}
+
+Konum isteğini flow'a [iOS tarifindeki](custom-element-map#1-ask-for-location-access) 1. adımdaki gibi ekleyin.
+
+Kullanıcılar **Continue** düğmesine dokunduğunda, Adapty SDK izin isteğini uygulamanızın C# işleyicisine gönderir. Konum diyaloğunu göstermek ve sonucu flow'a iletmek için işleyiciye `location_when_use` durumunu ekleyin; bunun için [Uygulama kullanılırken konum](unity-handle-permissions#location_when_use) bölümüne bakın. Bu bölümde ayrıca iOS ve Android için konum erişimi bildirimleri de listelenmiştir.
+
+## 2. Özel öğeyi ekrana ekleyin \{#2-add-the-custom-element-to-the-screen\}
+
+Özel öğeyi ve yedek görselini flow ekranına eklemek için [iOS tarifindeki](custom-element-map#2-add-the-custom-element-to-the-screen) 2. adımı izleyin.
+
+## 3. Android projenize MapLibre ekleyin \{#3-add-maplibre-to-your-android-project\}
+
+MapLibre'yi Android build'inize eklemek için `Assets/Plugins/Android/CustomElementsDependencies.androidlib` klasörünü oluşturun. Unity bu klasörü Gradle build'ine bir Android kütüphanesi olarak ekler. Aşağıdaki dosyaları içine koyun:
+
+- **`AndroidManifest.xml`**: Tek satır, `<manifest xmlns:android="http://schemas.android.com/apk/res/android" />`.
+- **`project.properties`**: Tek satır, `android.library=true`.
+- **`build.gradle`**:
+
+```groovy showLineNumbers title="Assets/Plugins/Android/CustomElementsDependencies.androidlib/build.gradle"
+apply plugin: 'com.android.library'
+
+def unityLibraryAndroid = project(':unityLibrary').android
+
+dependencies {
+    // api: the Java files in Assets/Plugins/Android can use these libraries
+    // the OpenGL artifact: Google Play also offers your app to devices without Vulkan
+    api 'org.maplibre.gl:android-sdk-opengl:13.8.0'
+    // ComponentActivity and the lifecycle classes that the map view uses
+    api 'androidx.activity:activity:1.8.2'
+}
+
+android {
+    namespace "com.example.app.dependencies"
+
+    compileSdk unityLibraryAndroid.compileSdk
+    buildToolsVersion = unityLibraryAndroid.buildToolsVersion
+
+    defaultConfig {
+        minSdk unityLibraryAndroid.defaultConfig.minSdk
+        targetSdk unityLibraryAndroid.defaultConfig.targetSdk
+    }
+}
+```
+
+## 4. Yerel kodu ekleyin \{#add-the-native-code\}
+
+### iOS
+
+`Assets/Plugins/iOS` içindeki bir Swift dosyasına, [iOS tarifi](custom-element-map#3-create-the-map-view)'nin 3. ve 4. adımlarından yer türünü, konum erişim modelini, harita görünümünü ve çözücüyü ekleyin. iOS tarifi, çözücüyü Swift'te ayarlar. Bu kodu, C# kodunuzun başlangıçta çağırdığı bir fonksiyonla değiştirin:
+
+```swift showLineNumbers title="Assets/Plugins/iOS/CustomElements.swift"
+
+// Called once from C# at launch, before any flow is created.
+@_cdecl("RegisterCustomElements")
+public func RegisterCustomElements() {
+    Task { @MainActor in
+        // your app's places, such as partner fitness centers
+        let places = [
+            Place(name: "Central Fitness", coordinate: CLLocationCoordinate2D(latitude: 52.5219, longitude: 13.4132)),
+            Place(name: "Riverside Gym", coordinate: CLLocationCoordinate2D(latitude: 52.5163, longitude: 13.3777)),
+        ]
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver(places: places))
+    }
+}
+```
+
+### Android
+
+`Place`, `LocationAccess` ve `NearbyFitnessCentersMap` sınıflarını [Android tarifi](android-custom-element-map#3-create-the-map-view)nin 3. adımındaki **Java** sekmelerinden kopyalayın. `CustomElementsResolver` sınıfını aynı tarifin [4. adımındaki](android-custom-element-map#4-match-the-map-to-the-custom-element) **Java** sekmesinden kopyalayın. Her sınıfı `Assets/Plugins/Android` dizininde `Place.java` gibi ayrı bir dosyaya kaydedin. Her dosyanın başına `package com.example.app;` ifadesini ve ilgili sınıfın kullandığı importları ekleyin.
+
+In `CustomElements.java`, list your places, and pass the resolver to the SDK:
+
+```java showLineNumbers title="Assets/Plugins/Android/CustomElements.java"
+package com.example.app;
+
+
+public final class CustomElements {
+    // your app's places, such as partner fitness centers
+    private static final List<Place> places = Arrays.asList(
+            new Place("Central Fitness", 52.5219, 13.4132),
+            new Place("Riverside Gym", 52.5163, 13.3777)
+    );
+
+    // Called once from C# at launch, before any flow is created.
+    public static void register(Context context) {
+        AdaptyUI.setCustomElementsResolver(new CustomElementsResolver(context, places));
+    }
+}
+```
+
+<CustomElementMapResolverCalls />
+
+## 5. Cihazda test edin \{#test-on-a-device\}
+
+Flow'u [iOS](custom-element-map#5-test-on-a-device) ve [Android](android-custom-element-map#5-test-on-a-device) tariflerinin 5. adımındaki gibi test edin. Çözücüyü ve izin işleyicisini içeren uygulamanızın bir derlemesini çalıştırın.
+
+Harita yerine yedeğin neden göründüğünü öğrenmek için Unity kılavuzunun [Cihazda test edin](unity-flow-custom-elements#test-on-a-device) bölümündeki talimatları izleyin.

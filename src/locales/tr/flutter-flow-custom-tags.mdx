@@ -27,6 +27,36 @@ SDK değerleri yalnızca bir kez, görünümü oluşturduğunda okur; bu nedenle
 <Tabs>
 <TabItem value="standalone" label="Bağımsız ekran" default>
 
+<Tabs groupId="flutter-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 veya sonrası" default>
+
+```dart showLineNumbers title="Flutter"
+final customTags = {
+  'username': 'DragonSlayer42',
+  'coins': '1,250',
+};
+
+try {
+  final preferredLocales = WidgetsBinding.instance.platformDispatcher.locales
+      .map((locale) => locale.toLanguageTag())
+      .toList();
+
+  final view = await AdaptyUI().createFlowView(
+    flow: flow,
+    preferredLocales: preferredLocales,
+    customTags: customTags,
+  );
+  await view.present();
+} on AdaptyError catch (e) {
+  // handle the error
+} catch (e) {
+  // handle the error
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
+
 ```dart showLineNumbers title="Flutter"
 final customTags = {
   'username': 'DragonSlayer42',
@@ -47,7 +77,29 @@ try {
 ```
 
 </TabItem>
+</Tabs>
+
+</TabItem>
 <TabItem value="embedded" label="Widget hiyerarşisine gömülü">
+
+<Tabs groupId="flutter-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 veya sonrası" default>
+
+```dart showLineNumbers title="Flutter"
+AdaptyUIFlowPlatformView(
+  flow: flow,
+  preferredLocales: WidgetsBinding.instance.platformDispatcher.locales
+      .map((locale) => locale.toLanguageTag())
+      .toList(),
+  customTags: const {
+    'username': 'DragonSlayer42',
+    'coins': '1,250',
+  },
+)
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```dart showLineNumbers title="Flutter"
 AdaptyUIFlowPlatformView(
@@ -58,6 +110,9 @@ AdaptyUIFlowPlatformView(
   },
 )
 ```
+
+</TabItem>
+</Tabs>
 
 Bağlanmış bir `AdaptyUIFlowPlatformView`, `customTags` üzerindeki sonraki değişiklikleri yok sayar.
 
@@ -84,7 +139,75 @@ Uygulamanız eski Paywall Builder paywallları için zaten özel etiket değerle
 
 Onboarding flow'unun `flow_user_input` olaylarından kullanıcının ağırlık ve boy bilgilerini toplayın; bunu nasıl yapacağınızı [Flow'lardan gelen verileri işleme](flutter-flow-input) bölümünde bulabilirsiniz. Kullanıcının son ekrana ulaştığını anlamak için `is_last_screen` değeri `true` olan bir `flow_screen_showed` olayını izleyin; bu konuyu [Flow ekran görüntülemelerini takip etme](flutter-flow-screen-views) bölümünde bulabilirsiniz. Kullanıcı o ekrandan sonra onboarding flow'unu kapattığında BMI'yi hesaplayın. Ardından paywall'ın görünümünü oluşturun ve `bmi` özel etiketi için BMI değerini iletin.
 
-Aşağıdaki metodları `AdaptyUI().setFlowsEventsObserver` ile kaydettiğiniz observer'a ekleyin. Observer ayrıca `flowViewDidFinishRestore` ve `flowViewDidReceiveError` metodlarını da uygulamalıdır; bu örnek onları dışarıda bırakmaktadır:
+`AdaptyUI().setFlowsEventsObserver` ile kaydettiğiniz observer'a aşağıdaki metodları ekleyin. Observer'ın ayrıca `flowViewDidFinishRestore` ve `flowViewDidReceiveError` metodlarını da uygulaması gerekir; bu örnekte bunlar yer almamaktadır:
+
+<Tabs groupId="flutter-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 veya üzeri" default>
+
+```dart showLineNumbers title="Flutter"
+final Map<String, String> bodyAnswers = {};
+bool reachedLastScreen = false;
+
+void flowViewDidReceiveAnalyticEvent(
+  AdaptyUIFlowView view,
+  String name,
+  Map<String, dynamic> params,
+) {
+  if (name == 'flow_screen_showed' && params['is_last_screen'] == true) {
+    reachedLastScreen = true;
+    return;
+  }
+  if (name != 'flow_user_input') return;
+
+  final elementId = params['element_id'];
+  final value = params['value'];
+  if (elementId is! String || value is! String) return;
+
+  bodyAnswers[elementId] = value;
+}
+
+void flowViewDidDisappear(AdaptyUIFlowView view) {
+  // The observer receives events from every flow. Reset `bodyAnswers` and
+  // `reachedLastScreen` whenever a flow disappears, so that the paywall
+  // doesn't open again when the user closes it.
+  final answers = Map<String, String>.of(bodyAnswers);
+  final finished = reachedLastScreen;
+  bodyAnswers.clear();
+  reachedLastScreen = false;
+
+  // Number inputs send their values as strings.
+  final weight = double.tryParse(answers['weight'] ?? '');
+  final height = double.tryParse(answers['height'] ?? '');
+  if (!finished || weight == null || height == null || height <= 0) return;
+
+  final heightInMeters = height / 100;
+  final bmi = weight / (heightInMeters * heightInMeters);
+  showBmiPaywall(bmi.toStringAsFixed(1));
+}
+
+Future<void> showBmiPaywall(String bmi) async {
+  try {
+    final flow = await Adapty().getFlow(placementId: 'bmi_paywall');
+    final preferredLocales = WidgetsBinding.instance.platformDispatcher.locales
+        .map((locale) => locale.toLanguageTag())
+        .toList();
+
+    final view = await AdaptyUI().createFlowView(
+      flow: flow,
+      preferredLocales: preferredLocales,
+      customTags: {'bmi': bmi},
+    );
+    await view.present();
+  } on AdaptyError catch (e) {
+    // handle the error
+  } catch (e) {
+    // handle the error
+  }
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```dart showLineNumbers title="Flutter"
 final Map<String, String> bodyAnswers = {};
@@ -142,6 +265,9 @@ Future<void> showBmiPaywall(String bmi) async {
   }
 }
 ```
+
+</TabItem>
+</Tabs>
 
 `toStringAsFixed` her zaman ondalık ayırıcı olarak nokta kullanır. Kullanıcının yerel ayarına ait ayırıcıyı kullanmak için BMI'yi `intl` paketindeki `NumberFormat` ile biçimlendirin.
 

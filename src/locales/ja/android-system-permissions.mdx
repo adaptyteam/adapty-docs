@@ -1,0 +1,375 @@
+---
+title: "Androidのシステム権限"
+description: "フローがAndroidでリクエストできる各権限について、ユーザーに表示される内容、アプリが宣言する内容、および各権限状態で渡すべき結果を確認できます。"
+metadataTitle: "システム権限 | Android SDK | Adapty ドキュメント"
+---
+
+**Request permission** アクションがフローで実行されると、Adapty SDK はパーミッションリクエストをあなたのアプリに渡します。あなたのコードはシステムダイアログを表示し、結果をフローに返します。各パーミッションリクエストの結果を Android コードでフローに渡す方法については、このリファレンスを参照してください。アクションがリクエストできる各パーミッションについて、このページでは以下を説明します：
+
+- ユーザーに表示される内容。
+- アプリが宣言する内容と、パーミッションのリクエスト方法。
+- Android が各パーミッションリクエストに返すことができるレスポンス。
+- アプリが各レスポンスをフローに渡す方法（結果とその引数として）。
+
+クロスプラットフォームアプリでは、コードは各権限を [iOS 上でも](ios-system-permissions) リクエストします。
+
+## パーミッションハンドラーの設定 \{#set-up-the-permission-handler\}
+
+:::link
+関連記事: [フローでパーミッションリクエストを処理する](android-handle-permissions)
+:::
+
+このリファレンスを参照する前に、パーミッションハンドラーを設定してください。パーミッションハンドラーとは、各パーミッションリクエストを受け取り、結果を返すアプリ内のコードです。このページでは、リクエストする内容と各パーミッションに対して返す結果についてのみ説明します。
+
+## フローにリクエストを追加する \{#add-the-request-to-a-flow\}
+
+:::link
+メイン記事: [フローでの権限リクエスト](flow-permissions)
+:::
+
+システム権限をユーザーにリクエストするには、フロー＆ペイウォールビルダーで、フローのスクリーンに **Request permission** アクションを追加します。
+
+## 結果の渡し方 \{#how-to-pass-the-result\}
+
+### 結果を返す \{#return-the-result\}
+
+`onShowRequestPermission` メソッドの `callback` パラメータを `true` または `false` と、権限テーブルの引数を組み合わせて呼び出します。たとえば、この[カメラ関数](android-handle-permissions#camera)は、カメラリクエストの結果（許可、ダイアログで拒否、リクエスト前に拒否、またはカメラのないデバイスで未対応）をフローに渡します。
+
+```kotlin showLineNumbers title="Kotlin"
+
+fun requestCamera(requester: RuntimePermissionRequester, callback: PermissionCallback) {
+    if (!requester.activity.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+        return callback(false, "unsupported")
+    }
+    requester.requestAll(arrayOf(Manifest.permission.CAMERA), callback)
+}
+```
+
+アプリが <InlineTooltip tooltip="クロスプラットフォームSDK">[React Native](react-native-handle-permissions), [Flutter](flutter-handle-permissions), [Unity](unity-handle-permissions), [Kotlin Multiplatform](kmp-handle-permissions), または [Capacitor](capacitor-handle-permissions)</InlineTooltip> を使用している場合は、各ガイドに記載されている呼び出し方法で同じ値を渡してください。
+
+### 各システム応答に対してリスナーを準備する \{#prepare-the-listener-for-each-system-response\}
+
+各パーミッションについて、Android はいくつかのパーミッション状態のいずれかを報告します。各パーミッションセクションの表にはすべての状態と、それに対してリスナーが返す結果が記載されています。あるパーミッションのコードは、表の各行を網羅する必要があります。たとえば、上記のカメラ関数はカメラを持たないデバイスに対して `unsupported` を返し、`RuntimePermissionRequester` クラスが[カメラの表](#camera)の他の行をカバーします。
+
+### フローが結果に対して行う処理 \{#what-the-flow-does-with-the-result\}
+
+<FlowPermissionAnswers />
+
+<FlowPermissionStrings />
+
+## すべてのパーミッションに関するルール \{#rules-for-every-permission\}
+
+- **新しい拒否と以前の拒否を区別する**: 許可が得られなかった場合、ユーザーがダイアログで拒否した、以前の拒否後に Android がダイアログを表示しなかった、またはユーザーが選択せずにダイアログを閉じた、という3つの可能性があります。最初の2つのケースでは **When denied** アクションが実行され、アナリティクスでそれらを区別できます。3つ目のケースでは引数が渡されないため、フローは **After response** アクションを実行します。Android はダイアログを表示したかどうかを報告しません。これを調べるには、リクエストの前後で `shouldShowRequestPermissionRationale()` メソッドを呼び出します。各許可について、アプリが以前にリクエストしたかどうかを `true` または `false` の値として保存します。このメソッドは、最初のリクエスト前、Android がダイアログの表示を停止した後、およびユーザーが選択せずにダイアログを閉じた後に `false` を返します。リクエスト後に許可が得られなかった場合は、次の引数を渡します：
+
+  | 何が起きたか | `shouldShowRequestPermissionRationale()` | アプリが以前に権限をリクエストしたか | 引数 |
+  |:--|:--|:--|:--|
+  | ユーザーがダイアログで拒否した | リクエスト前後で `true` | いずれでも | `denied` |
+  | 以前の拒否後にAndroidがダイアログを表示しなかった | リクエスト前後で `false` | はい | `permanently_denied` |
+  | ユーザーが最初のダイアログを選択せずに閉じた | リクエスト前後で `false` | いいえ | 引数なし |
+
+  アプリが一度パーミッションをリクエストした後、Android は次の2つのケースで同じレスポンスを返します。ユーザーが選択せずにダイアログを閉じた場合と、Android がダイアログを表示せずにリクエストを拒否した場合です。どちらのケースでも、パーミッションは付与されず、`shouldShowRequestPermissionRationale()` メソッドはリクエストの前後で `false` を返します。Android はダイアログを表示したかどうかを報告しないため、コードでこれらのケースを区別することはできません。アプリは両方のケースで `permanently_denied` を渡し、フローは **When denied** アクションを実行します。たとえば、最初のケースは **Only this time** での付与が失効した後、Android が再びダイアログを表示する場合に発生します。
+- **画面上の `Activity` からリクエストする**: `Activity` はアプリの画面を表示する Android コンポーネントです。フローが表示されている間は、画面上にある `Activity` からパーミッションをリクエストしてください。Android はユーザーの選択を、再開済みの `Activity` にのみ届けます。フローに独自の `Activity` がある場合、その背後にある `Activity` からのリクエストは、フローが閉じた後にのみユーザーの選択を返します。Flutter SDK が `present()` メソッドでフローを表示する場合、および Kotlin Multiplatform または Unity SDK がフローを表示する場合、フローには独自の `Activity` があります。ネイティブ Android ビュー、Capacitor SDK、および React Native SDK 4.3.0 以降は、アプリの `Activity` 内でフローを表示します。
+- **以前の結果を再利用しない**: 一部の付与は有効期限があります。**Only this time** はアプリの使用中のみ有効です。Android 11 以降をターゲットにするアプリでは、ユーザーが数か月間使用していないアプリのパーミッションが Android によってリセットされます。後のリクエストのために結果を保存しないでください。
+- **テスト時にユーザーの決定をリセットする**: ダイアログを再度表示するには、アプリを削除するか、`adb shell pm clear <package>` コマンドでデータをクリアしてください。データをクリアすると、保存された値もリセットされます。`adb shell pm revoke` および `pm clear-permission-flags` コマンドはパーミッションのみをリセットします。保存された値は `true` のまま残ります。`adb install -g` コマンドでテストビルドをインストールしないでください。このコマンドはすべてのランタイムパーミッションを付与するため、ダイアログが表示されません。
+
+## 通知 \{#notifications\}
+
+### プッシュ通知 \{#push\}
+
+- **ユーザーに表示される内容**: Android 13以降では、**Allow**と**Don't allow**のダイアログが表示されます。ユーザーはダイアログをスワイプして閉じることもでき、その場合は権限が変更されません。Android 12以前ではダイアログは表示されません。ユーザーがシステム設定でオフにしない限り、通知は有効です。
+- **セットアップ**: `AndroidManifest.xml`に`<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />`要素を追加します。Android 13（API 33）以降では、`POST_NOTIFICATIONS`はランタイム権限です。ダイアログを表示するタイミングを決めるのは、API 33以上をターゲットにしたアプリのみです。API 32以下をターゲットにしたアプリが最初の通知チャネルを作成した後、アプリが`Activity`を起動したタイミングでAndroidがダイアログを表示します。**Don't allow**を一度選択すると、そのアプリが再インストールされるまでAndroidはダイアログを表示しません。Android 12以前ではダイアログは表示されません。`NotificationManagerCompat.areNotificationsEnabled()`メソッドを呼び出すと、通知が有効かどうかを返します。
+
+通知権限の状態に合わせて結果を渡してください。
+
+| Android が報告する内容 | 渡す結果 |
+|:---------------------|:-----------------|
+| 許可済み | Granted、`granted` |
+| ダイアログで拒否された | Not granted、`denied` |
+| 拒否済みで、Android はダイアログを表示しなかった | Not granted、`permanently_denied` |
+| ユーザーが最初のリクエスト時にダイアログを閉じた | Not granted、引数なし |
+| Android 12 以前で通知がオン | Granted、`granted` |
+| Android 12 以前で通知がオフ | Not granted、`permanently_denied` |
+
+- **制限事項**: Android 13以降では、`POST_NOTIFICATIONS`パーミッションが付与された状態でも、ユーザーがアプリの通知をシステム設定からブロックできます。その場合、`areNotificationsEnabled()`メソッドは`false`を返します。フローで通知を表示する必要がある場合は、`areNotificationsEnabled()`メソッドも呼び出してください。`false`が返された場合は、未付与の結果を渡してください。
+
+## 場所 \{#location\}
+
+### アプリ使用中の位置情報 \{#location_when_use\}
+
+- **ユーザーが見るもの**: Android 12 以降では、ユーザーが **Precise** または **Approximate** の位置情報を選択するダイアログが表示されます。ダイアログには **While using the app**、**Only this time**、**Don't allow** のボタンがあります。アプリが `ACCESS_COARSE_LOCATION` パーミッションのみをリクエストする場合、ユーザーは大まかな位置情報のみを許可できます。
+- **設定方法**: `AndroidManifest.xml` に `ACCESS_COARSE_LOCATION` パーミッションを宣言してください。正確な位置情報をリクエストするには、`ACCESS_FINE_LOCATION` パーミッションも宣言します。両方のパーミッションを同時にリクエストしてください。Android 12 の一部のリリースでは、`ACCESS_FINE_LOCATION` パーミッションを単独でリクエストしても無視されます。
+
+位置情報の権限状態に応じた結果を渡してください：
+
+| Androidが報告する内容 | 渡す結果 |
+|:---------------------|:-----------------|
+| 正確または大まかな位置情報が許可された | 許可済み、`granted` |
+| ダイアログで拒否された | 未許可、`denied` |
+| 拒否され、Androidがダイアログを表示しなかった | 未許可、`permanently_denied` |
+
+アナリティクスで大まかな位置情報を報告するには、`granted` の代わりに `limited` を granted の結果と共に渡します。フローは引き続き **When allowed** アクションを実行します。
+
+- **制限事項**:
+  - **この時だけ**は、アプリの使用中にのみアクセスが付与されます。
+  - ユーザーがダイアログまたは Android の設定で正確な位置情報をおおよその位置情報に変更すると、Android はアプリのプロセスを再起動します。
+
+### 常時位置情報 \{#location_always\}
+
+- **ユーザーに表示される内容**: 2つのステップ。
+  - **Android 10**: ダイアログに **Allow all the time** が含まれます。
+  - **Android 11以降**: Android 11以降をターゲットにしたアプリでは、ダイアログに **Allow all the time** オプションがありません。ユーザーは設定ページでバックグラウンド位置情報をオンにします。
+- **セットアップ**: `AndroidManifest.xml` に `ACCESS_COARSE_LOCATION` と `ACCESS_FINE_LOCATION` パーミッションを宣言します。Android 10（API 29）以降では、`ACCESS_BACKGROUND_LOCATION` パーミッションも宣言してください。Android 9以前では、フォアグラウンド位置情報と一緒にバックグラウンド位置情報が付与されます。まずフォアグラウンド位置情報をリクエストし、次に別のリクエストでバックグラウンド位置情報をリクエストします。Android 11以降をターゲットにしたアプリでは、フォアグラウンドとバックグラウンドの位置情報を同時にリクエストしても、どちらも付与されません。Google Play はバックグラウンド位置情報をアプリのコア機能に限定しています。
+
+ロケーションパーミッションの状態に応じた結果を渡してください：
+
+| Android の報告内容 | 渡す結果 |
+|:---------------------|:-----------------|
+| リクエスト時にフォアグラウンドのロケーションが許可されていない | **アプリ使用中の位置情報**の場合：`denied`、`permanently_denied`、または引数なし |
+| バックグラウンドのロケーションが許可された | 許可済み、`granted` |
+| ユーザーが戻ったときにバックグラウンドのロケーションが許可されていない、または Android が設定ページを表示しなかった | 未許可、`denied` |
+| Android 9 以前で、フォアグラウンドのロケーションが許可された | 許可済み、`granted` |
+
+- **結果の渡し方**: Android 11以降では、ユーザーはアプリを離れて設定ページに移動します。ユーザーがアプリに戻ってきたら、権限の状態を読み取り、結果を渡してください。
+
+### 正確な位置情報 \{#location_full_accuracy\}
+
+- **ユーザーに表示されるもの**: Android 12以降では、ユーザーが位置情報ダイアログで**おおよその位置情報**を選択した場合、アプリが正確な位置情報をリクエストすると、Androidが2つ目のダイアログを表示します。このダイアログでは、アプリの使用中のみまたは今回のみ（**今回のみ**）正確な位置情報に切り替えるか、おおよその位置情報を維持するかを選択できます。おおよその位置情報のアクセスが今回のセッションのみの場合、ユーザーは今回のセッションのみ正確な位置情報に切り替えるか、おおよその位置情報を維持するかを選択できます。Android 11以前では、ユーザーはおおよその位置情報を選択できません。`ACCESS_FINE_LOCATION`権限をリクエストするアプリは、正確な位置情報を受け取ります。
+- **設定方法**: `AndroidManifest.xml`に`ACCESS_COARSE_LOCATION`と`ACCESS_FINE_LOCATION`の権限を宣言してください。おおよその位置情報のみが許可されている場合は、再度両方の権限をリクエストしてください。
+
+Androidが報告する位置情報の精度に合わせて結果を渡してください：
+
+| Androidが報告する内容 | 渡す結果 |
+|:---------------------|:-----------------|
+| `ACCESS_FINE_LOCATION` が許可済み（**今回のみ**を含む） | 許可済み、`granted` |
+| リクエスト後に `ACCESS_COARSE_LOCATION` のみ許可済み | 未許可、`denied` |
+| 位置情報へのアクセスなし、ダイアログで拒否済み | 未許可、`denied` |
+| 位置情報へのアクセスなし、Androidがダイアログを表示しなかった | 未許可、`permanently_denied` |
+| Android 11以前で `ACCESS_FINE_LOCATION` が許可済み | 許可済み、`granted` |
+
+## カメラとメディア \{#camera-and-media\}
+
+### カメラ \{#camera\}
+
+- **ユーザーに表示されるもの**: Android 11 以降では、**While using the app**、**Only this time**、**Don't allow** の選択肢を含むダイアログが表示されます。
+- **設定方法**: `AndroidManifest.xml` に `CAMERA` ランタイムパーミッションを宣言します。`CAMERA` パーミッションは必須機能として `android.hardware.camera` と `android.hardware.camera.autofocus` を暗黙的に要求するため、Google Play はバックカメラを持たないデバイスにアプリを提供しません。そのようなデバイスにアプリをインストールできるようにするには、`<uses-feature android:name="android.hardware.camera" android:required="false" />` 要素を宣言してください。
+
+カメラの権限状態に一致する結果を渡してください：
+
+| Android が報告する内容 | 渡す結果 |
+|:---------------------|:-----------------|
+| 許可済み（**今回のみ**を含む） | Granted、`granted` |
+| ダイアログで拒否 | Not granted、`denied` |
+| 拒否済みで Android がダイアログを表示しなかった | Not granted、`permanently_denied` |
+| デバイスにカメラがない：`FEATURE_CAMERA_ANY` が存在しない | Not granted、`unsupported` |
+
+- **制限事項**：アプリがバックグラウンドに移行してしばらくすると、**今回のみ**の許可は期限切れになります。
+
+### マイク \{#microphone\}
+
+- **ユーザーに表示されるもの**: Android 11 以降では、**While using the app**、**Only this time**、**Don't allow** のダイアログが表示されます。
+- **設定**: `AndroidManifest.xml` にランタイムパーミッション `RECORD_AUDIO` を宣言してください。
+
+マイクのパーミッション状態に対応する結果を渡してください:
+
+| Android の報告内容 | 渡す結果 |
+|:---------------------|:-----------------|
+| **Only this time** を含む許可済み | 許可済み、`granted` |
+| ダイアログで拒否 | 未許可、`denied` |
+| 拒否済みで、Android がダイアログを表示しなかった | 未許可、`permanently_denied` |
+
+- **制限事項**: **Microphone**と**Speech recognition**は同じ権限（`RECORD_AUDIO`）を使用します。ユーザーがどちらかを許可した場合、またはAndroidがダイアログを表示しなくなった場合、もう一方のリクエストはダイアログなしで同じ権限状態を返します。
+
+### 写真 \{#photos\}
+
+- **ユーザーに表示されるもの**: Android 14 以降では、ユーザーがアクセス制限あり、フルアクセス、またはアクセスなしを選択するダイアログが表示されます。アクセス制限ありを選択すると、ユーザーが写真や動画を選択するシステムピッカーが開きます。Android 13 では、アクセス制限ありのオプションはありません。
+- **セットアップ**: Android 13 以降では、`READ_MEDIA_IMAGES` と `READ_MEDIA_VIDEO` の権限をまとめてリクエストします。Android 14 以降では、このリクエストに `READ_MEDIA_VISUAL_USER_SELECTED` 権限を追加します。Android 12 以前では、`READ_EXTERNAL_STORAGE` 権限をリクエストします。4 つの権限すべてを `AndroidManifest.xml` で宣言してください:
+
+```xml title="AndroidManifest.xml"
+<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+<uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+<uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+<uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+```
+
+写真と動画の権限状態に一致する結果を渡してください：
+
+| Android の報告内容 | 渡す結果 |
+|:---------------------|:-----------------|
+| Android 13 以降で `READ_MEDIA_IMAGES` または `READ_MEDIA_VIDEO` が許可された | Granted, `granted` |
+| Android 14 以降で `READ_MEDIA_VISUAL_USER_SELECTED` のみ許可された | Granted, `limited` |
+| Android 12 以前で `READ_EXTERNAL_STORAGE` が許可された | Granted, `granted` |
+| 何も許可されず、ダイアログで拒否された | Not granted, `denied` |
+| 何も許可されず、Android がダイアログを表示しなかった | Not granted, `permanently_denied` |
+
+- **制限事項**:
+  - Google Play は `READ_MEDIA_IMAGES` および `READ_MEDIA_VIDEO` パーミッションを[ポリシーに記載されたユースケース](https://developer.android.com/training/data-storage/shared/media)に限定しています。他のアプリは Android フォトピッカーを使用しており、パーミッションは不要です。
+  - Android 14 で部分的な許可を報告するには、`READ_MEDIA_VISUAL_USER_SELECTED` パーミッションを宣言してください。Android 14 以上をターゲットにしていてこのパーミッションを宣言していないアプリでは、ユーザーが一部の写真を選択した後、Android は `READ_MEDIA_IMAGES` および `READ_MEDIA_VIDEO` パーミッションが許可されたと報告します。アプリがバックグラウンドに移行すると、最終的に Android はその許可を取り消します。その後、アプリは選択した範囲へのアクセスに対してのみ `granted` を渡します。
+  - Android 14 で選択されたメディアへのアクセスは、最終的に期限切れとなります。
+
+### メディアライブラリ \{#media_library\}
+
+- **ユーザーに表示されるもの**: 実行時の権限ダイアログ。
+- **設定方法**: Android 13 以降の場合は、`AndroidManifest.xml` に `READ_MEDIA_AUDIO` 権限を宣言してください。Android 12 以前の場合は、`android:maxSdkVersion="32"` 属性を付けた `READ_EXTERNAL_STORAGE` 権限を宣言してください。
+
+オーディオ権限の状態に合わせた結果を渡してください：
+
+| Androidの報告内容 | 渡す結果 |
+|:---------------------|:-----------------|
+| Granted | Granted, `granted` |
+| Denied in the dialog | Not granted, `denied` |
+| Denied, and Android showed no dialog | Not granted, `permanently_denied` |
+
+- **制限事項**: Androidではオーディオファイルへの部分的なアクセスはサポートされていません。`READ_MEDIA_VISUAL_USER_SELECTED` パーミッションは写真と動画のみに対応しています。
+
+### 音声認識 \{#speech\}
+
+- **ユーザーに表示されるもの**: マイクのダイアログ。Android には音声認識専用のパーミッションはありません。
+- **セットアップ**: `AndroidManifest.xml` に `RECORD_AUDIO` パーミッションを宣言してください。`SpeechRecognizer` クラスには他のパーミッションは不要です。アプリが Android 11（API 30）以上をターゲットにしている場合は、音声認識サービス用の `<queries>` 要素を追加してください。
+
+```xml title="AndroidManifest.xml"
+<queries>
+    <intent>
+        <action android:name="android.speech.RecognitionService" />
+    </intent>
+</queries>
+```
+
+マイクの権限状態に合わせて結果を渡してください：
+
+| Android が報告する内容 | 渡す結果 |
+|:---------------------|:-----------------|
+| `SpeechRecognizer.isRecognitionAvailable()` が `false` を返す | 未許可、`unsupported` |
+| `RECORD_AUDIO` が許可済み | 許可済み、`granted` |
+| ダイアログで拒否された | 未許可、`denied` |
+| 拒否され、Android がダイアログを表示しなかった | 未許可、`permanently_denied` |
+
+- **制限事項**:
+  - デフォルトの Android 認識エンジンは、音声をリモートサーバーに送信する場合があります。
+  - **音声認識** と **マイク** は `RECORD_AUDIO` パーミッションを共有しています。ユーザーがいずれかを許可するか、Android がダイアログを表示しなくなると、もう一方へのリクエストはダイアログを表示せずに同じパーミッション状態を返します。
+
+## 個人データ \{#personal-data\}
+
+### 連絡先 \{#contacts\}
+
+- **ユーザーに表示されるもの**: 実行時の権限ダイアログ。
+- **設定**: `AndroidManifest.xml` に `READ_CONTACTS` 権限を宣言します。アプリが連絡先を書き込む場合は、`WRITE_CONTACTS` 権限も宣言してください。
+
+連絡先の権限状態に対応する結果を渡してください：
+
+| Android が報告する内容 | 渡す結果 |
+|:---------------------|:-----------------|
+| 許可済み | Granted、`granted` |
+| ダイアログで拒否 | Not granted、`denied` |
+| 拒否、かつ Android がダイアログを表示しなかった | Not granted、`permanently_denied` |
+
+### カレンダー \{#calendar\}
+
+- **ユーザーに表示されるもの**: 実行時の権限ダイアログ。
+- **セットアップ**: `AndroidManifest.xml` に `READ_CALENDAR` 権限を宣言します。イベントを追加するには、`WRITE_CALENDAR` 権限も宣言してください。両方の権限をまとめてリクエストします。
+
+カレンダー権限の状態に対応する結果を渡してください：
+
+| Android が報告する内容 | 渡す結果 |
+|:---------------------|:-----------------|
+| 許可済み | Granted、`granted` |
+| ダイアログで拒否 | Not granted、`denied` |
+| 拒否済み、かつ Android がダイアログを表示しなかった | Not granted、`permanently_denied` |
+
+- **制限事項**: カレンダーへのアクセスなしでイベントを追加するには、`ACTION_INSERT` アクションを使用した [カレンダーインテント](https://developer.android.com/identity/providers/calendar-provider) を使ってください。
+
+### ヘルスデータ \{#health\}
+
+- **ユーザーに表示されるもの**: Health Connect の権限画面。各データタイプのエントリが表示されます。Health Connect は、実行時の権限ダイアログの代わりにこの画面を表示します。
+- **セットアップ**:
+  - Health Connect クライアントライブラリ `androidx.health.connect:connect-client` をアプリに追加します。
+  - 各データタイプとアクセスに対して、`android.permission.health.READ_STEPS` 権限など、`<uses-permission>` 要素を `AndroidManifest.xml` に追加します。同じデータタイプを Google Play Console でも宣言してください。
+  - `androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE` アクション用にプライバシーポリシーを表示する `Activity` を追加します。Android 14 以降では、`android.intent.action.VIEW_PERMISSION_USAGE` アクション用に `<activity-alias>` 要素を追加し、`android.intent.category.HEALTH_PERMISSIONS` カテゴリと `android:permission="android.permission.START_VIEW_PERMISSION_USAGE"` 属性を設定します。
+  - `com.google.android.apps.healthdata` パッケージを含む `<queries>` 要素を追加します。
+  - 最初に `HealthConnectClient.getSdkStatus()` メソッドを呼び出し、次に `PermissionController.createRequestPermissionResultContract()` メソッドのコントラクトを使って権限をリクエストします。Health Connect には Android 9（API 28）以降が必要です。Android 14 以降には標準で含まれています。Android 13 以前では、ユーザーが Google Play から Health Connect アプリをインストールする必要があります。`getSdkStatus()` メソッドが `SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED` ステータスを返した場合、アプリはユーザーを Google Play に誘導できます。
+
+Pass the result that matches the health data access:
+
+| Androidが報告する内容 | 渡す結果 |
+|:---------------------|:-----------------|
+| `getSdkStatus()` が `SDK_AVAILABLE` を返さない | 未付与、`unsupported` |
+| リクエストしたすべての権限が付与された | 付与済み、`granted` |
+| リクエストした一部の権限が付与された | 付与済み、`limited` |
+| 権限が付与されず、連続2回目のキャンセルである | 未付与、`denied` |
+| 権限が付与されず、このリクエスト前に連続2回キャンセルされている：Health ConnectはScreen を表示しなかった | 未付与、`permanently_denied` |
+| 付与された権限の読み取りに失敗した | 未付与、引数なし |
+
+- **結果の渡し方**: ユーザーがHealth Connectの画面を2回連続してキャンセルすると、以降はHealth Connectの設定からのみ権限を付与できるようになります。Health Connectはキャンセルを報告しないため、アプリは許可が返ってこないリクエストをすべてキャンセルとしてカウントします。2回連続キャンセルした後の次のリクエストでは、`permanently_denied` を付けて未許可の結果を渡してください。Android は Health Connect の画面が開いている間に `Activity` を再生成することがあります（画面回転時など）。再生成後もフローに結果を渡せるよう、`onShowRequestPermission` メソッドの `callback` パラメータは Android が再生成をまたいで保持する `ViewModel` に保存しておいてください。
+- **制限事項**: Health Connect は、`PERMISSION_READ_HEALTH_DATA_HISTORY` 権限をアプリが別途保持している場合を除き、権限付与から30日前までのデータにしかアクセスできません。
+
+### モーション＆フィットネス \{#motion\}
+
+- **ユーザーに表示されるもの**: Android 10 以降では、身体活動に関する実行時の権限ダイアログが表示されます。
+- **設定方法**: `AndroidManifest.xml` に `ACTIVITY_RECOGNITION` パーミッションを宣言してください。Android 10（API 29）以降では、`ACTIVITY_RECOGNITION` は実行時パーミッションです。これは歩数カウンターおよびステップ検出センサー、ならびに Activity Recognition API をカバーします。Android 9 以前では、Google Play サービスの Activity Recognition API はインストール時パーミッション `com.google.android.gms.permission.ACTIVITY_RECOGNITION` を使用します。
+
+Androidが報告する物理的活動の許可状態に応じて、以下の結果を渡してください：
+
+| Androidが報告する内容 | 渡す結果 |
+|:---------------------|:-----------------|
+| 許可済み | 許可済み、`granted` |
+| ダイアログで拒否 | 未許可、`denied` |
+| 拒否済み、かつAndroidがダイアログを表示しなかった | 未許可、`permanently_denied` |
+| Android 9以前で、ランタイム許可なし | 許可済み、`granted` |
+
+## デバイスとホーム \{#device-and-home\}
+
+### Bluetooth \{#bluetooth\}
+
+- **ユーザーに表示されるもの**: Android 12以降では、Android 12以上をターゲットにしているアプリに対して**近くのデバイス**ダイアログが表示されます。それ以外の場合は、位置情報ダイアログが表示されます。
+- **セットアップ**: アプリがAndroid 12（API 31）以上をターゲットにしている場合、Android 12以降向けに`BLUETOOTH_SCAN`と`BLUETOOTH_CONNECT`のパーミッションを宣言してください。アドバタイズを行う場合は、`BLUETOOTH_ADVERTISE`パーミッションも宣言してください。Android 11以前、またはより低いAPIレベルをターゲットにしているアプリでは、Bluetoothスキャンに`ACCESS_FINE_LOCATION`パーミッションが必要です。Android 9以前では`ACCESS_COARSE_LOCATION`パーミッションも使用できます。Android 10および11でのバックグラウンドスキャンには、`ACCESS_BACKGROUND_LOCATION`パーミッションも必要です。Android 11以前、またはより低いAPIレベルをターゲットにしているアプリでは、`BLUETOOTH`と`BLUETOOTH_ADMIN`はインストール時のパーミッションです：
+
+```xml title="AndroidManifest.xml"
+<uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+<uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+<uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
+<uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+```
+
+Bluetooth の権限状態に一致する結果を渡してください：
+
+| Androidの報告内容 | 渡す結果 |
+|:---------------------|:-----------------|
+| デバイスにBluetoothがない：`FEATURE_BLUETOOTH`が存在しない、またはBLEアプリで`FEATURE_BLUETOOTH_LE`が存在しない | 未付与、`unsupported` |
+| 要求した権限がすべて付与されている | 付与済み、`granted` |
+| ダイアログで拒否された | 未付与、`denied` |
+| 拒否され、Androidがダイアログを表示しなかった | 未付与、`permanently_denied` |
+| Android 11以前、またはAPI 31未満をターゲットとしている場合、`ACCESS_FINE_LOCATION`の権限状態。Android 10および11のスキャンには大まかな位置情報では不十分 | **アプリ使用中の位置情報**と同様 |
+
+- **結果の渡し方**: Bluetoothアダプターがオフになっていても、それは拒否ではありません。アダプターの状態ではなく、パーミッションの状態に合った結果を渡してください。
+- **制限事項**:
+  - アプリが `neverForLocation` フラグを設定すると、Androidはスキャン結果から一部のBLEビーコンをフィルタリングします。
+  - Bluetoothは **Nearby devices** グループに属しており、ユーザーは設定でこのグループをまとめてオン/オフします。
+
+### ローカルネットワーク \{#local_network\}
+
+- **ユーザーに表示されるもの**: Android 17 以降で、Android 17 以上をターゲットにしているアプリに対してランタイムの権限ダイアログが表示されます。それ以外の場合はダイアログは表示されず、アプリは `INTERNET` 権限でローカルネットワークにアクセスします。
+- **設定**: アプリが Android 17（API 37）以上をターゲットにしている場合は、`AndroidManifest.xml` に `ACCESS_LOCAL_NETWORK` 権限を宣言してください。ターゲットの API レベルがそれより低い場合は、この権限を宣言・リクエストしないでください。`NEARBY_WIFI_DEVICES` は別の権限です。
+
+ローカルネットワーク権限の状態に対応する結果を渡してください：
+
+| Androidが報告する内容 | 渡す結果 |
+|:---------------------|:-----------------|
+| アプリがAndroid 16以下を対象としている、またはデバイスがAndroid 16以前で動作している：`INTERNET`でアクセスが付与される | 付与済み、`granted` |
+| アプリがAndroid 17以上を対象としており、パーミッションが付与されている | 付与済み、`granted` |
+| アプリがAndroid 17以上を対象としており、ダイアログで拒否された | 未付与、`denied` |
+| アプリがAndroid 17以上を対象としており、拒否され、Androidがダイアログを表示しなかった | 未付与、`permanently_denied` |
+
+- **制限事項**:
+  - Android 17では、`ACCESS_LOCAL_NETWORK`権限は**Nearby devices**グループに属しています。ユーザーがBluetoothなど同グループの別の権限を許可済みの場合、Androidはローカルネットワークに関するダイアログを表示しません。また、以前に拒否された場合でも、Androidはアプリが再度要求できるようにすることがあります。
+  - Android 17では、Output SwitcherやFLAG_SHOW_PICKERフラグ付きの`NsdManager`クラスなどのシステムピッカーを使うと、この権限がなくてもユーザーが選択したデバイスへのアクセスがアプリに付与されます。詳細は[ローカルネットワーク権限](https://developer.android.com/privacy-and-security/local-network-permission)を参照してください。
+
+## Androidに存在しないパーミッション \{#permissions-that-android-doesnt-have\}
+
+フローが以下のパーミッションをリクエストした場合、アプリはダイアログを表示せず、`unsupported` という未許可の結果を返します：
+
+- **アプリのトラッキング（ATT）**: Android の広告 ID は、インストール時のパーミッション `com.google.android.gms.permission.AD_ID` を使用しており、ユーザーへの確認は不要です。広告 ID があるからといって `granted` を渡さないでください。
+- **Apple Music**。
+- **リマインダー**: Android にはシステムのリマインダーストアがありません。`CalendarContract.Reminders` テーブルにはカレンダーイベントのアラームが含まれており、リマインダーではありません。
+- **HomeKit**。
+- **フォーカスステータス**: Android アプリはパーミッションなしでおやすみモードを読み取れます。
+- **Siri**。

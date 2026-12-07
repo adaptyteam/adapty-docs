@@ -22,7 +22,7 @@ En el SDK 4.5 o posterior, tres casos siguen otras reglas:
 <Tabs groupId="android-sdk-version" queryString>
 <TabItem value="4.5" label="SDK 4.5 or later" default>
 
-[`AdaptyUI.getFlowConfiguration`](android-get-pb-paywalls#fetch-the-view-configuration) requiere el parámetro `preferredLocales`. Pasa en él los idiomas del usuario, comenzando por el más preferido. Tu app decide qué idiomas incluir, como los idiomas del dispositivo o el idioma seleccionado en un selector de tu app.
+[`AdaptyUI.getFlowConfiguration`](android-get-pb-paywalls#fetch-the-view-configuration) requiere el parámetro `preferredLocales`. Pasa en él los idiomas del usuario, comenzando por el más preferido.
 
 <Tabs groupId="current-os" queryString>
 <TabItem value="kotlin" label="Kotlin" default>
@@ -50,11 +50,17 @@ AdaptyUI.getFlowConfiguration(flow, preferredLocales, result -> {
 </TabItem>
 </Tabs>
 
-Tres reglas determinan qué localización ven los usuarios:
+La selección de recursos de Android determina qué localización ven los usuarios. Sigue las mismas reglas que Android usa para seleccionar las traducciones de una app:
 
-- El SDK prueba los idiomas del usuario en orden y selecciona el primero que tenga el flow. Este es el sistema de coincidencia de recursos de Android: las reglas que usa Android para seleccionar las traducciones de una app. El SDK también reconoce variantes cercanas de un idioma: `de-AT` coincide con `de` y `zh-TW` coincide con `zh-hant`. En Android 6 y versiones anteriores, el SDK selecciona la primera localización del flow en el idioma y script del usuario, independientemente de la región. Los paywalls del Paywall Builder antiguo solo usan el idioma del usuario con mayor prioridad.
+- El SDK recorre los idiomas del usuario en orden y usa el primero que tenga el flow.
+- Un idioma con región también coincide con el idioma sin ella, o con su script: `de-AT` coincide con `de`, y `zh-TW` coincide con `zh-hant`.
 - Las mayúsculas y los separadores no importan: `pt_BR`, `pt-BR` y `pt-br` coinciden con el mismo locale. Pasa los valores tal como los devuelve Android.
-- Con una lista vacía, o una lista que no coincide con ningún locale del flow, el SDK usa el locale predeterminado.
+- Con una lista vacía, o una lista que no coincida con ninguno de los locales del flow, el SDK usa el locale predeterminado.
+
+Dos casos siguen otras reglas:
+
+- En Android 6 y versiones anteriores, los usuarios pueden ver una localización de otra región de su idioma. Para `en-GB`, el SDK usa `en-GB` si el flow la tiene. De lo contrario, el SDK usa la primera localización en inglés del flow, como `en-US`.
+- En paywalls del antiguo Paywall Builder, el SDK solo prueba el primer idioma de la lista.
 
 Pasa una de estas tres listas. La lista establece el orden en que el SDK prueba los idiomas, pero no puede añadir un idioma que el flow no tenga.
 
@@ -85,12 +91,16 @@ Un selector de idioma que guarda el idioma con `AppCompatDelegate.setApplication
 No pases `Locale.getDefault().toLanguageTag()` por sí solo. Contiene un único idioma, por lo que el SDK no tiene otro idioma al que recurrir.
 :::
 
-La mayoría de las aplicaciones no pasan `localizationStrategy`. Sin él, el SDK usa [`AdaptyUiLocalizationStrategy.Auto`](#select-a-localization-strategy), que es compatible con flows del Flow & Paywall Builder y paywalls del antiguo Paywall Builder.
+La mayoría de las apps no pasan `localizationStrategy`. Sin él, el SDK usa [`AdaptyUiLocalizationStrategy.Auto`](#select-a-localization-strategy), que es compatible con flows del Flow & Paywall Builder y paywalls del antiguo Paywall Builder.
+
+:::tip
+En SDK 4.6 y versiones posteriores, las apps solo conservan una localización no predeterminada de un flow en el dispositivo. Cuando el usuario cambia a otra localización, el SDK la descarga en la siguiente llamada a `getFlowConfiguration`. Para descargarla antes de que la app muestre el flow, llama a `getFlowConfiguration` justo después de que el usuario elija un idioma en tu app. Pon ese idioma en primer lugar en `preferredLocales`.
+:::
 
 </TabItem>
 <TabItem value="4.4" label="SDK 4.0–4.4">
 
-Pasa un código de idioma en el parámetro `locale` de [`AdaptyUI.getFlowConfiguration`](android-get-pb-paywalls#fetch-the-view-configuration). Tu aplicación decide qué código pasar, como el idioma del dispositivo o el idioma seleccionado en un selector dentro de la app.
+Pasa un único código de idioma en el parámetro `locale` de [`AdaptyUI.getFlowConfiguration`](android-get-pb-paywalls#fetch-the-view-configuration): el código del idioma del dispositivo o del idioma que el usuario haya seleccionado en tu app.
 
 ```kotlin showLineNumbers
 AdaptyUI.getFlowConfiguration(flow, locale = "pt-BR") { result ->
@@ -98,14 +108,14 @@ AdaptyUI.getFlowConfiguration(flow, locale = "pt-BR") { result ->
 }
 ```
 
-La coincidencia es exacta. El SDK compara el código que pasas con los códigos de localización del flow carácter a carácter: no cambia mayúsculas/minúsculas, no reemplaza guiones bajos (`_`) por guiones (`-`) y no recurre a la etiqueta de idioma. Para un flow con la localización `pt-BR`, solo `pt-BR` coincide: `pt-br`, `pt_BR` y `pt-PT` no funcionan.
+La coincidencia es exacta. El SDK compara el código que introduces con los códigos de localización del flow carácter a carácter: no cambia mayúsculas o minúsculas, no reemplaza guiones bajos (`_`) por guiones (`-`) y no recurre al subtag de idioma. Para un flow con localización `pt-BR`, solo `pt-BR` coincide: `pt-br`, `pt_BR` y `pt-PT` no funcionan.
 
-Cuando el código no coincide con ninguna localización, el flow se renderiza sin avisos en su [idioma predeterminado](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale): el SDK no devuelve un error ni registra ninguna advertencia.
+Cuando el código no coincide con ninguna localización, el flow se renderiza silenciosamente en su [idioma predeterminado](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale) — el SDK no devuelve un error ni registra ninguna advertencia.
 
-Omitir el código de idioma no equivale a solicitar la localización predeterminada del flow: el SDK sustituye un `en` fijo. Un flow cuyo idioma predeterminado sea `de` seguirá renderizándose en `en` si dispone de una localización `en`, y solo recurrirá al `de` cuando no la tenga. Esto se aplica al SDK de Android 4.0.1 y versiones posteriores; en la 4.0.0, omitir el código renderiza la localización predeterminada del flow.
+Omitir el código de idioma no es lo mismo que solicitar la localización predeterminada del flow: el SDK sustituye un `en` fijo. Un flow cuya localización predeterminada es `de` se sigue renderizando en `en` cuando tiene una localización `en`, y solo recurre a `de` cuando no la tiene. Esto se aplica al SDK de Android 4.0.1 y versiones posteriores; en la versión 4.0.0, omitir el código renderiza la localización predeterminada del flow.
 
 :::warning
-Pasa el código de idioma exactamente como aparece en el flow publicado: `pt-BR`, no `pt-br` del campo **Select languages**. Para paywalls del antiguo Paywall Builder, pasa los códigos en minúsculas, por ejemplo `pt-br`.
+Pasa el código de idioma exactamente tal como aparece en el flow publicado: `pt-BR`, no `pt-br` del campo **Select languages**. Para paywalls del antiguo Paywall Builder, pasa los códigos en minúsculas, como `pt-br`.
 
 No pases el identificador de configuración regional del sistema tal cual. En un dispositivo configurado en Portugués (Brasil), `Locale.getDefault().toString()` devuelve `pt_BR`, que no coincide con ninguna localización. En un dispositivo configurado en Inglés (Estados Unidos), `Locale.getDefault().toLanguageTag()` devuelve `en-US`, que no coincide con un flow que solo tiene `en`. Antes de pasar un identificador de configuración regional del sistema, conviértelo a un código que el flow tenga.
 :::
@@ -116,16 +126,16 @@ No pases el identificador de configuración regional del sistema tal cual. En un
 ## Prueba qué localización ve un usuario \{#test-which-localization-a-user-sees\}
 
 <Tabs groupId="android-sdk-version" queryString>
-<TabItem value="4.5" label="SDK 4.5 o posterior" default>
+<TabItem value="4.5" label="SDK 4.5 or later" default>
 
-Cuando el flow no incluye ninguno de los idiomas del usuario, el SDK utiliza la localización predeterminada sin generar ningún error. Para saber qué localización ve un usuario, prueba el flow en un dispositivo:
+Para saber qué localización ve un usuario, prueba el flow en un dispositivo:
 
-1. Establece el [nivel de registro](sdk-installation-android#logging) en `AdaptyLogLevel.VERBOSE`.
+1. Establece el [nivel de log](sdk-installation-android#logging) en `AdaptyLogLevel.VERBOSE`.
 2. En los ajustes del dispositivo, mueve el idioma de prueba al principio de la lista de idiomas.
 3. Abre el flow en tu app.
-4. En Logcat, busca la línea con `getFlowConfiguration: preferredLocales`. Termina con el código de la localización mostrada, por ejemplo `strategy = Auto -> pt-BR`. El dashboard muestra este código en minúsculas: `pt-br` para `pt-BR`.
+4. En Logcat, busca la línea con `getFlowConfiguration: preferredLocales`. Termina con el código de la localización mostrada, por ejemplo `-> pt-BR`. El dashboard muestra este código en minúsculas: `pt-br` para `pt-BR`.
 
-Para probar un idioma sin cambiar los ajustes del dispositivo, pasa una lista `preferredLocales` fija, como `listOf("pt-PT")`, en una build de depuración.
+Para probar un idioma sin cambiar los ajustes del dispositivo, pasa una lista fija de `preferredLocales`, como `listOf("pt-PT")`, en una build de depuración.
 
 </TabItem>
 <TabItem value="4.4" label="SDK 4.0–4.4">
@@ -145,7 +155,7 @@ Cuando parte del flow sigue apareciendo en el idioma predeterminado, significa q
 
 ## Selecciona qué idiomas añadir a un flow \{#select-which-locales-to-add-to-a-flow\}
 
-Para cubrir a la mayoría de usuarios con el menor número de idiomas posible, sigue estas tres reglas al [añadir idiomas](add-paywall-locale-in-adapty-paywall-builder#add-and-set-up-a-locale) en el campo **Select languages**:
+Para cubrir a la mayoría de los usuarios, no es necesario añadir todos los idiomas posibles. Cuando [añadas idiomas](add-paywall-locale-in-adapty-paywall-builder#add-and-set-up-a-locale) en el campo **Select languages**, sigue estas tres reglas:
 
 - Añade un idioma sin región. Por ejemplo, `de` cubre a los hablantes de alemán en Alemania, Austria y Suiza.
 - Solo añade una configuración regional para una segunda traducción de un idioma, como `fr-ca` además de `fr`.

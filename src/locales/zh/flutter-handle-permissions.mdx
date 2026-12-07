@@ -1,45 +1,59 @@
 ---
-title: "在流程中处理权限请求 - Flutter"
-description: "通过 AdaptyUISystemRequestsHandler 在 Flutter 应用的流程中向用户请求推送通知权限，并将用户的回答返回给流程。"
+title: "在 Flutter 中处理流程中的权限请求"
+description: "使用 AdaptyUISystemRequestsHandler 类，在 Flutter 应用的流程中向用户请求系统权限（如推送通知或相机访问），并将结果传递给流程。"
 metadataTitle: "处理流程权限 - Flutter | Adapty 文档"
 ---
 
-[流程](adapty-flow-builder)可以通过 **Request permission** 操作请求用户授权发送推送通知，例如在用户引导页面上解释通知用途。Adapty SDK 本身不会直接弹出系统权限对话框，而是将请求转交给应用中的 `AdaptyUISystemRequestsHandler`。由你的应用弹出对话框并返回用户的选择，流程随后继续。
+[流程](adapty-flow-builder)可以通过 **Request permission** 操作向用户请求系统权限。在应用使用通知、相机、位置或其他受保护功能之前，操作系统会向用户请求相应的系统权限。例如，流程可以在用户引导屏幕上请求推送通知权限（并对此进行说明），或在使用文档扫描功能前请求相机访问权限。Adapty SDK 本身不会显示系统权限对话框，而是将权限请求传递给应用中的 `AdaptyUISystemRequestsHandler` 子类。由应用来显示对话框，并将结果传回流程，流程随后继续执行。
 
 ## 开始之前 \{#before-you-start\}
 
 你需要：
 
-- **Adapty Flutter SDK 4.0.0 或更高版本**：早期版本不包含 `AdaptyUISystemRequestsHandler`。请参阅[安装与配置 SDK](sdk-installation-flutter)。
-- **包含"请求权限"操作的流程**：在流程与付费墙编辑工具中，将 **Request permission** 操作添加到元素的 **On Tap** 或 **On Screen Appear** 触发器。在其 **After response** 部分，添加用户响应后要执行的操作，例如 **Navigate Next**。有关操作设置，请参阅[请求权限](onboarding-actions#request-permission)。
-- **显示通知对话框的库**：示例使用 [permission_handler](https://pub.dev/packages/permission_handler)。任何其他软件包或您自己的平台代码均可同样使用。
-- **Android 清单中的 `POST_NOTIFICATIONS` 权限，以及 `targetSdk` 33 或更高版本**：Android 13 及更高版本仅向声明了该权限且目标 Android 版本为 13 或更高的应用显示通知权限对话框：
+- **Adapty Flutter SDK 4.0.0 或更高版本**：早期版本不含 `AdaptyUISystemRequestsHandler` 类。请参阅[安装与配置 SDK](sdk-installation-flutter)。
+- **一个用于显示权限对话框的库**：示例使用 [permission_handler](https://pub.dev/packages/permission_handler)，并配合 [device_info_plus](https://pub.dev/packages/device_info_plus) 读取 Android 版本。其他任何包或您自己的平台代码均可达到相同效果。
+- **处理程序所请求权限的声明**：在 iOS 上，需要一个目的字符串：即 `Info.plist` 中告知用户为何需要该权限的文本。在 Android 上，需要在 Manifest 中添加 `<uses-permission>` 元素。请参阅[声明权限](#declare-the-permissions)。
+- **Android 上推送通知所需的 `targetSdk` 属性设置为 33 或更高**：只有以 Android 13 或更高版本为目标的应用才能自主选择通知权限对话框的显示时机。
+- **permission_handler 13.0.2 或更高版本，以及 permission_handler_apple 9.6.4 或更高版本**：在 `pubspec.yaml` 中添加 `permission_handler: ^13.0.2` 和 `permission_handler_apple: ^9.6.4`。permission_handler 13.0.2 依赖 permission_handler_android 14.1.0。14.1.0 版本会将用户关闭对话框但未做选择的情况报告为 `PermissionStatus.denied`，而非 `PermissionStatus.permanentlyDenied`。permission_handler_apple 9.6.4 修复了仅授予"使用期间"位置访问权限的用户的 `Permission.locationAlways.status` 属性问题。
 
-  ```xml showLineNumbers title="android/app/src/main/AndroidManifest.xml"
-  <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-      <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-      <!-- ... -->
-  </manifest>
-  ```
+:::warning
+**在 Android 上，请使用 `AdaptyUIFlowPlatformView` 组件展示需要请求权限的流程。** 通过 `AdaptyUI().createFlowView(...).present()` 方法呈现的流程只有在关闭后才能收到权限结果，因此会一直停留在屏幕上等待。对于 `AdaptyUIFlowPlatformView` 组件，你的 `MainActivity` 类需要继承 `FlutterFragmentActivity` 类：详见[嵌入到组件层级](flutter-present-paywalls#embed-in-widget-hierarchy)。
+:::
 
-- **对于使用 CocoaPods 的 iOS**：按照 [permission_handler 配置说明](https://pub.dev/packages/permission_handler)，在 `Podfile` 的 `GCC_PREPROCESSOR_DEFINITIONS` 中添加 `PERMISSION_NOTIFICATIONS=1`。若未添加，`Permission.notification.request()` 将返回 denied，iOS 也不会弹出权限请求对话框。使用 Swift Package Manager 时，permission_handler 默认已包含通知权限。
+:::note
+**如果你的处理器已经请求推送通知权限**：该处理器无需为推送通知请求更改任何代码。对于 `AdaptyUIPermissionResult.denied()`，流程会执行 **After response** 操作。如果希望流程针对拒绝权限的用户执行 **When denied** 操作，请返回 `AdaptyUIPermissionResult.denied('denied')`。如需请求其他权限，请在处理器中添加对应的 case。
+:::
+
+## 将请求添加到流程中 \{#add-the-request-to-a-flow\}
+
+:::link
+主文章：[在流程中请求权限](flow-permissions)
+:::
+
+在流程与付费墙编辑工具中，将 **Request permission** 操作添加到某个元素的 **On Tap** 或 **On Screen Appear** 触发器中。在该操作中，从 **Permission** 下拉菜单选择权限，并为每种结果添加相应的操作。
 
 ## 流程如何请求权限 \{#how-the-flow-requests-a-permission\}
 
-1. 流程触发 **Request permission** 动作：用户点击该元素，或屏幕出现。
-2. Adapty SDK 以 `AdaptyUIPermission.push` 为参数，调用你的处理器上的 `handlePermission`。
+1. 流程到达 **Request permission** 操作：用户点击相应元素，或该页面出现。
+2. Adapty SDK 调用你的处理程序的 `handlePermission` 方法，并传入在操作中选择的权限，例如 `AdaptyUIPermission.push` 或 `AdaptyUIPermission.camera`。
 3. 你的应用向操作系统请求权限，并返回 `AdaptyUIPermissionResult.granted()` 或 `AdaptyUIPermissionResult.denied()`。
-4. 流程执行 **After response** 动作。无论哪种回答，执行的动作相同。
 
-流程会在该界面等待，直到您的应用返回结果。如果应用始终未返回结果，流程将停留在当前界面。如果操作系统不显示弹窗（例如用户已经回答过该权限请求），`Permission.notification.request()` 会立即返回之前的答案，流程随即执行 **After response** 操作。如果这些操作会跳转离开当前界面，用户只会短暂看到请求权限的界面。
+<FlowPermissionAnswers />
 
-使用 **On Screen Appear** 时，当用户通过 **Navigate back** 操作返回该页面时，流程不会再次发送请求。使用 **On Tap** 时，每次点击都会发送新请求，但在等待您响应期间的点击除外。
+流程会在该界面上等待，直到您的应用传入结果。如果您的应用始终未传入结果，流程将一直停留在该界面上。如果操作系统没有弹出对话框——例如用户在此次请求之前已经授予或拒绝了权限——您的应用将直接把结果传入流程，无需等待用户操作。流程随即立即执行该结果对应的动作。如果这些动作会跳转离开当前界面，用户只会短暂看到一下请求权限的界面。
 
-## 实现处理程序 \{#implement-the-handler\}
+流程每次只向您的应用发送一个权限请求。[动作触发器](onboarding-actions#request-permission)决定了流程发送请求的频率。您的处理器可能会多次收到同一个权限请求，例如每次点击时都会触发：请返回与当前权限状态相匹配的结果。
 
-要响应权限请求，请创建一个继承 `AdaptyUISystemRequestsHandler` 的类，并实现 `handlePermission`。对于应用不需要请求的权限，返回 denied。
+## 实现处理器 \{#implement-the-handler\}
+
+:::warning
+**只请求你的应用已声明的权限。对于其他所有权限，在处理器中使用一个通配符 case（`_`）返回 `AdaptyUIPermissionResult.denied('unsupported')`。** 对于大多数权限，当应用请求一个在 `Info.plist` 中缺少用途字符串的权限时，iOS 会终止应用。流程作者可以随时添加任意权限请求，而该流程也会在请求添加之前发布的应用版本上运行。
+:::
+
+要将权限请求的结果传递给流程，请创建一个继承 `AdaptyUISystemRequestsHandler` 类的子类，并实现其 `handlePermission` 方法。在此示例中，该处理器会请求推送通知和相机访问权限。对于其他所有权限，它将直接返回 `AdaptyUIPermissionResult.denied('unsupported')`，不显示任何对话框：
 
 ```dart showLineNumbers title="Flutter"
+
 
 class FlowSystemRequestsHandler extends AdaptyUISystemRequestsHandler {
   @override
@@ -48,17 +62,16 @@ class FlowSystemRequestsHandler extends AdaptyUISystemRequestsHandler {
     AdaptyUIPermission permission,
     Map<String, String>? customArgs,
   ) async {
-    // Answer "denied" to every permission your app doesn't request
-    if (permission != AdaptyUIPermission.push) {
-      return const AdaptyUIPermissionResult.denied();
-    }
-
     try {
-      final status = await Permission.notification.request();
-      return status.isGranted
-          ? const AdaptyUIPermissionResult.granted()
-          : const AdaptyUIPermissionResult.denied();
+      return await switch (permission) {
+        AdaptyUIPermission.push => requestPush(),
+        AdaptyUIPermission.camera => requestCamera(),
+        // Add a case for each permission that your app requests.
+        // A permission that this app version doesn't request: pass the result without a dialog.
+        _ => Future.value(const AdaptyUIPermissionResult.denied('unsupported')),
+      };
     } catch (_) {
+      // Not the user's choice: the flow runs the After response actions.
       return const AdaptyUIPermissionResult.denied();
     }
   }
@@ -71,30 +84,279 @@ class FlowSystemRequestsHandler extends AdaptyUISystemRequestsHandler {
 }
 ```
 
-`handlePermission` 接收以下参数：
+要请求其他权限，只需在 `switch` 表达式中添加对应的 case，然后从[每种权限的代码](#code-for-each-permission)中添加相应的函数。
 
-- **`view`**：发出请求的流程视图。
-- **`permission`**：流程请求的权限。**Request permission** 操作会发送 `AdaptyUIPermission.push`。
-- **`customArgs`**：请求的自定义参数。**Request permission** 操作不发送任何参数，因此值为 `null`。
+`requestPush` 和 `requestCamera` 函数使用了[区分首次拒绝与之前拒绝的记录](#tell-a-new-refusal-from-an-earlier-refusal)中的辅助方法。
 
-如果 `handlePermission` 抛出异常或始终未完成，流程将得不到响应并停留在当前页面。示例代码捕获错误正是出于这个原因。
+### 读取请求 \{#read-the-request\}
 
-获取权限后，您的应用即可显示通知。若要接收推送通知，请像在流程外一样向推送服务商注册设备。
+`handlePermission` 方法接收以下参数：
 
-注册处理器后，Adapty SDK 会将应用评分请求传递给 `handleAppReviewRequest`，该方法的基础实现不执行任何操作。以下示例保留了原生评分提示。
+- **`view`**：发送请求的流程视图。
+- **`permission`**：在操作中选择的权限。`AdaptyUIPermission` 类为[声明权限](#declare-the-permissions)中的每个值提供了一个常量，以驼峰命名法命名：例如，`location_when_use` 对应 `AdaptyUIPermission.locationWhenInUse`。`value` 属性以字符串形式返回该值。
+- **`customArgs`**：请求的自定义参数。**Request permission** 操作不发送任何自定义参数，因此该值为 `null`。
+
+### 将结果传递给流程 \{#pass-the-result-to-the-flow\}
+
+将结果传递给流程：
+
+1. 在 `handlePermission` 方法中，显示系统对话框。
+2. 如果用户授予了权限，返回 `AdaptyUIPermissionResult.granted()`；否则返回 `AdaptyUIPermissionResult.denied()`。
+3. 若要让流程执行**拒绝时（When denied）**的操作，请将 `'denied'`、`'restricted'` 或 `'permanently_denied'` 作为 `AdaptyUIPermissionResult.denied` 的参数传入。例如：`AdaptyUIPermissionResult.denied('permanently_denied')`。若不传此参数，流程将执行**响应后（After response）**的操作。
+
+<FlowPermissionStrings />
+
+`AdaptyUIPermissionResult.granted` 构造函数也接受一个可选参数。例如，`AdaptyUIPermissionResult.granted('limited')`。
+
+### 区分新拒绝和此前的拒绝 \{#tell-a-new-refusal-from-an-earlier-refusal\}
+
+在您的分析中，您可以区分用户在流程中拒绝权限和此前已拒绝权限的两种情况。当用户在此对话框中拒绝时，传入 `denied`；当操作系统因用户此前已拒绝而不再显示对话框时，传入 `permanently_denied`。两个参数都会触发 **When denied** 操作，而 [`flow_permission_answered` 事件](#track-permission-requests-in-analytics)的 `outcome` 属性可用于区分这两种情况。
+
+`requestAndAnswer` 函数通过 permission_handler 请求权限，并将结果返回给流程。[每种权限状态对应的参数](#arguments-for-each-permission-status)列出了该函数针对 `PermissionStatus` 枚举的每个值所传递的参数。
+
+为了区分不同情况，`requestAndAnswer` 函数会比较权限请求前后的权限状态。这种比较只在一种情况下会改变流程所执行的操作：当用户关闭对话框而未做出选择，或提示框在 iOS 上未显示时，该函数会传入一个不带参数的未授权结果，流程随后将执行 **After response** 操作。
+
+每种权限对应的函数使用以下辅助工具：
+
+```dart showLineNumbers title="Flutter"
+/// How long to wait for an iOS alert: under 60 seconds, when the flow reports flow_permission_unanswered.
+const iosAlertTimeout = Duration(seconds: 50);
+
+/// The result for a permission_handler status.
+AdaptyUIPermissionResult answerFromStatus(PermissionStatus status) {
+  return switch (status) {
+    PermissionStatus.granted => const AdaptyUIPermissionResult.granted('granted'),
+    PermissionStatus.limited => const AdaptyUIPermissionResult.granted('limited'),
+    PermissionStatus.provisional => const AdaptyUIPermissionResult.granted('provisional'),
+    PermissionStatus.restricted => const AdaptyUIPermissionResult.denied('restricted'),
+    PermissionStatus.permanentlyDenied => const AdaptyUIPermissionResult.denied('permanently_denied'),
+    PermissionStatus.denied => const AdaptyUIPermissionResult.denied('denied'),
+  };
+}
+
+/// Requests [permission] and passes the result with the argument that the flow expects.
+/// On iOS, [timeout] limits the wait for the alert.
+Future<AdaptyUIPermissionResult> requestAndAnswer(
+  Permission permission, {
+  Duration? timeout,
+}) async {
+  if (Platform.isIOS) {
+    // On iOS, permission_handler reports "not asked yet" as denied.
+    final before = await permission.status;
+    // Decided earlier: iOS shows no alert, so pass the result right away.
+    if (before != PermissionStatus.denied) return answerFromStatus(before);
+
+    var request = permission.request();
+    if (timeout != null) {
+      request = request.timeout(timeout, onTimeout: () => permission.status);
+    }
+    return switch (await request) {
+      // permission_handler reports "Don't Allow" in this alert as permanentlyDenied.
+      PermissionStatus.permanentlyDenied => const AdaptyUIPermissionResult.denied('denied'),
+      // Still not asked: the user closed the alert without making a choice, or the alert didn't appear.
+      PermissionStatus.denied => const AdaptyUIPermissionResult.denied(),
+      final after => answerFromStatus(after),
+    };
+  }
+
+  final rationaleBefore = await permission.shouldShowRequestRationale;
+  return answerOnAndroid(await permission.request(), permission, rationaleBefore);
+}
+
+/// Applies the Android rationale rule to a permission_handler result.
+Future<AdaptyUIPermissionResult> answerOnAndroid(
+  PermissionStatus status,
+  Permission permission,
+  bool rationaleBefore,
+) async {
+  // A rationale before the request: the user saw the dialog and declined it again.
+  if (status == PermissionStatus.permanentlyDenied && rationaleBefore) {
+    return const AdaptyUIPermissionResult.denied('denied');
+  }
+  // No rationale before or after: the user closed the first dialog without making a choice.
+  if (status == PermissionStatus.denied && !await permission.shouldShowRequestRationale) {
+    return const AdaptyUIPermissionResult.denied();
+  }
+  return answerFromStatus(status);
+}
+
+/// The Android API level of the device.
+Future<int> androidSdkInt() async => (await DeviceInfoPlugin().androidInfo).version.sdkInt;
+```
+
+### 处理错误 \{#handle-errors\}
+
+如果 `handlePermission` 方法抛出异常，4.4.1 之前的 Adapty Flutter SDK 版本不会向流程传递任何结果，因此 `FlowSystemRequestsHandler` 类会自行捕获错误。如果 `handlePermission` 方法始终未完成，流程将停留在当前屏幕，因此 `requestAndAnswer` 函数支持为 iOS 弹窗设置超时时间。超时后，iOS 上的 permission_handler 会保持调用状态，直到 iOS 返回授权状态。在此期间，所有其他 permission_handler 调用都会抛出异常，因此在下一个权限请求时，流程会执行**响应后**操作。
+
+### 应用评价请求 \{#app-review-requests\}
+
+如果你的应用注册了处理器，Adapty SDK 会将应用评价请求传递给 `handleAppReviewRequest` 方法。该基础方法不执行任何操作，因此示例中会保留原生的评价弹窗。
 
 ## 注册处理程序 \{#register-the-handler\}
 
 :::warning
-**如果未注册处理程序，流程将停在权限请求处。** 如果您的应用未注册任何处理程序，Adapty SDK 将不会向流程返回任何响应（iOS 和 Android 均如此）。流程将停留在发出请求的页面，不会执行 **After response** 后续动作。
+**如果未注册处理程序，用户将看不到权限请求对话框。** 若应用未注册任何处理程序，Adapty Flutter SDK 4.4.1 之前的版本在 iOS 和 Android 上均不会向流程传递任何结果，流程会停留在发送权限请求的页面。从 4.4.1 版本开始，SDK 会传递一个不带参数的"未授权"结果，流程将执行 **After response** 操作。
 :::
 
-如需将所有流程发出的权限请求统一发送到您的处理程序，请在展示流程之前调用一次 `AdaptyUI().setSystemRequestsHandler`。例如，可以在设置流程事件观察者之后立即调用：
+要将所有流程的权限请求发送到您的处理程序，请在展示流程之前调用一次 `AdaptyUI().setSystemRequestsHandler` 方法。例如，可以在设置流程事件观察器之后立即调用：
 
 ```dart showLineNumbers title="Flutter"
 AdaptyUI().setSystemRequestsHandler(FlowSystemRequestsHandler());
 ```
 
+## 声明权限 \{#declare-the-permissions\}
+
+对于处理程序请求的每项权限，需要在 iOS 的 `ios/Runner/Info.plist` 和 Android 的 `android/app/src/main/AndroidManifest.xml` 中添加相应声明：
+
+<FlowPermissionDeclarations />
+
+例如，一个仅请求通知和相机访问权限的应用，需要在 iOS 的 `Info.plist` 中添加 `NSCameraUsageDescription` 键。在 Android 上，该应用需声明以下权限：
+
+```xml showLineNumbers title="android/app/src/main/AndroidManifest.xml"
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- ... -->
+</manifest>
+```
+
+从 4.0.0 版本起，Adapty Flutter SDK 在 iOS 上仅通过 [Swift Package Manager](migration-to-flutter-sdk-v4#ios-native-sdks-now-come-through-swift-package-manager) 构建，因此 Flutter 也会通过 Swift Package Manager 构建 permission_handler_apple。permission_handler_apple 仅在 `Info.plist` 中存在对应用途说明字符串时才会包含相应权限，无需在 `Podfile` 中添加宏定义。未被包含的权限将返回 denied，且 iOS 不会弹出任何对话框。请遵循 [permission_handler README](https://pub.dev/packages/permission_handler) 中的以下规则：
+
+- **添加或修改 `Info.plist` 键之后**：执行 `rm -rf ~/Library/Developer/Xcode/DerivedData`，清除一次 Xcode 软件包缓存。
+- **从 Xcode.app 构建时**：permission_handler 找不到 `Info.plist`，会忽略所有权限，导致每次请求都返回拒绝。请按照 README 的说明，使用 `launchctl setenv` 设置 `PERMISSION_HANDLER_INFO_PLIST` 变量。
+
+各权限向用户展示的内容、所需的系统版本以及应传入的结果，请参阅 [iOS](ios-system-permissions) 和 [Android](android-system-permissions) 的系统权限说明。
+
 ## 测试权限请求 \{#test-the-permission-request\}
 
-iOS 每次应用安装后只会显示一次通知权限弹窗。Android 在用户同意通知或拒绝两次后便不再显示。若需在测试流程时再次看到弹窗，请先从设备上删除应用，重新安装后再打开流程并触发 **Request permission** 操作。如果页面停留不动、弹窗没有出现，说明流程没有收到回调——请确保应用在展示流程之前已注册好处理函数。如果流程直接跳过、没有弹窗，请确认 Android 应用已声明 `POST_NOTIFICATIONS` 权限且目标版本为 Android 13 或更高，并且 iOS 的 `Podfile` 中已启用 `PERMISSION_NOTIFICATIONS`。
+iOS 每次安装应用只会弹出一次权限请求提示，因为 iOS 会记住用户的选择。以下权限是例外情况：
+
+- **位置**：**Allow Once** 到期后，位置权限弹窗会再次出现。在第二次弹窗中，用户可以将访问权限升级为"始终允许"或"精确位置"。请求精确位置的弹窗可能在后续会话中再次出现。
+- **健康数据**：对于应用首次请求的每种数据类型，健康访问页面都会再次出现。
+- **应用追踪（ATT）**：在欧盟地区，用户在弹窗中同意或拒绝追踪后，应用可在一年后再次发起请求。
+- **日历**：在 iOS 17 及更高版本中，用户授予仅写入访问权限后，首次请求完整访问时会出现第二个弹窗。
+
+在用户授予权限后，Android 将不再显示权限对话框。在 Android 11 及更高版本中，如果用户两次拒绝权限，Android 也会停止显示该对话框。要在测试流程时重新看到权限对话框（iOS 或 Android 均适用），请从设备上删除应用并重新安装。然后打开流程，触达 **Request permission** 操作。
+
+如果仍未出现对话框，请在以下列表中查找原因：
+
+- **屏幕卡住不动**：你的应用没有向流程传递任何结果。请在展示流程之前注册处理器。在 Android 上，使用 `AdaptyUIFlowPlatformView` 组件展示流程。
+- **流程正常继续**：流程在发出权限请求后立即收到了结果。请注册处理器，并在两个平台上都声明该权限。在 iOS 上，添加 `Info.plist` 键之后清除 DerivedData。对于 Android 上的通知权限，请将目标版本设为 Android 13 或更高。
+
+## 在分析中追踪权限请求 \{#track-permission-requests-in-analytics\}
+
+要查看用户如何响应每个权限请求，请在您的[流程事件观察者](flutter-handling-events#analytics-events)的 `flowViewDidReceiveAnalyticEvent` 方法中读取权限事件。
+
+<FlowPermissionEvents />
+
+## 每个权限的代码 \{#code-for-each-permission\}
+
+本节中的每个函数均请求一个权限并将结果返回给流程。其他权限的函数遵循两种模式：`requestCamera` 函数展示了直接请求的方式，`requestLocationWhenInUse` 函数展示了带有 iOS 弹窗超时的请求方式。关于在各平台上请求哪些权限以及传递哪些结果，请参阅 [iOS](ios-system-permissions) 和 [Android](android-system-permissions) 上的系统权限说明。
+
+### 每种权限对应的库调用 \{#library-calls-for-each-permission\}
+
+各函数通过 [permission_handler](https://pub.dev/packages/permission_handler) 显示系统对话框。下表列出了每个权限值对应的 `Permission` 常量。短横线表示 permission_handler 在该操作系统上不支持请求该权限。对于此类权限，请返回 `AdaptyUIPermissionResult.denied('unsupported')`，或通过 [platform channel](https://docs.flutter.dev/platform-integration/platform-channels) 在你自己的平台代码中请求该权限。
+
+| 值 | iOS | Android |
+|:------|:----|:--------|
+| `push` | `Permission.notification` | Android 13 及以上版本使用 `Permission.notification`。Android 12 及更早版本使用 `Permission.notification.isGranted`，无需请求 |
+| `tracking` | `Permission.appTrackingTransparency` | — |
+| `location_when_use` | `Permission.locationWhenInUse` | `Permission.locationWhenInUse`，会请求精确和大致位置权限 |
+| `location_always` | 在 `Permission.locationWhenInUse` 授权后，使用 `Permission.locationAlways` | 在 `Permission.locationWhenInUse` 授权后，使用 `Permission.locationAlways` |
+| `location_full_accuracy` | `Permission.locationWhenInUse`，然后使用 [geolocator](https://pub.dev/packages/geolocator) 中的 `Geolocator.requestTemporaryFullAccuracy` | `Permission.locationWhenInUse`，然后使用 geolocator 中的 `Geolocator.getLocationAccuracy` |
+| `camera` | `Permission.camera` | `Permission.camera` |
+| `microphone` | `Permission.microphone` | `Permission.microphone` |
+| `photos` | `Permission.photos` | Android 13 及以上版本使用 `Permission.photos` 和 `Permission.videos`，Android 12 及更早版本使用 `Permission.storage` |
+| `media_library` | `Permission.mediaLibrary` | Android 13 及以上版本使用 `Permission.audio`，Android 12 及更早版本使用 `Permission.storage` |
+| `music` | — | — |
+| `speech` | `Permission.speech` | `Permission.microphone` |
+| `contacts` | `Permission.contacts` | `Permission.contacts` |
+| `calendar` | `Permission.calendarFullAccess` | `Permission.calendarFullAccess` |
+| `reminders` | `Permission.reminders` | — |
+| `health` | — | — |
+| `motion` | `Permission.sensors` | `Permission.activityRecognition` |
+| `bluetooth` | `Permission.bluetooth` | Android 12 及以上版本使用 `Permission.bluetoothScan` 和 `Permission.bluetoothConnect`，Android 11 及更早版本使用 `Permission.location` |
+| `local_network` | — | 针对 API 37 或更高版本的应用，Android 17 及以上版本使用 `Permission.accessLocalNetwork`。否则，无需请求，直接返回 `AdaptyUIPermissionResult.granted('granted')` |
+| `homekit` | — | — |
+| `focus_status` | — | — |
+| `siri` | `Permission.assistant` | — |
+
+在 iOS 上只调用以下 permission_handler 常量：`Permission.reminders`、`Permission.mediaLibrary`、`Permission.appTrackingTransparency` 和 `Permission.assistant`。在 Android 上，permission_handler 不会为这些常量显示任何对话框：`Permission.reminders` 和 `Permission.mediaLibrary` 返回 granted，因此流程会执行 **When allowed** 中的操作；`Permission.appTrackingTransparency` 和 `Permission.assistant` 返回 denied。在 Android 上，`Permission.sensors` 对应的是身体传感器权限：对于 `motion`，请请求 `Permission.activityRecognition`。
+
+该库调用这些值的方式与 [iOS](ios-system-permissions) 和 [Android](android-system-permissions) 上的系统权限有所不同：
+
+- **`tracking`**：`Permission.appTrackingTransparency` 的 `request()` 方法仅在用户尚未授予或拒绝追踪权限时显示提示框。在欧盟地区，用户授予或拒绝追踪权限一年后，iOS 允许应用再次询问。但 permission_handler 无法再次显示该提示框，只会返回已存储的状态。
+- **`location_always`**：在 iOS 上，`Permission.locationAlways` 的 `request()` 方法会在用户授予"使用期间访问位置"权限之前持续抛出异常。因此新用户会看到两个提示框：先是"使用期间访问位置"的提示框，然后是升级提示框。您的应用不会向流程传递 `provisional` 状态。一旦用户授予"使用期间访问位置"权限，该方法会在用户在升级提示框中做出选择之前返回。若要获取结果，请[等待升级提示框关闭](ios-system-permissions#location_always)后，再读取 `Permission.locationAlways.status` 属性。
+- **`location_full_accuracy`**：在 iOS 上，无论用户选择保留大概位置，还是 iOS 未显示提示框，`Geolocator.requestTemporaryFullAccuracy` 方法均返回 `LocationAccuracyStatus.reduced`。调用此方法时，请将 `purposeKey` 参数设置为 `Info.plist` 中 `NSLocationTemporaryUsageDescriptionDictionary` 字典的某个键。若使用其他键，iOS 将不显示提示框。
+- **`speech`**：在 Android 上，`Permission.microphone` 常量仅请求 `RECORD_AUDIO` 权限。permission_handler 无法检测设备是否缺少语音识别服务。如需在此类设备上向流程传递 `unsupported`，请通过[平台通道](https://docs.flutter.dev/platform-integration/platform-channels)调用 `SpeechRecognizer.isRecognitionAvailable()` 方法。
+- **`calendar`**：在 Android 上，即使应用只需读取日历事件，也须同时声明 `READ_CALENDAR` 和 `WRITE_CALENDAR` 权限。若清单文件缺少其中任何一个权限，对 `Permission.calendarFullAccess` 的请求将在不显示对话框的情况下返回 `PermissionStatus.denied`。
+- **`reminders`**：即使应用仅支持 iOS 17 及更高版本，也需将 `NSRemindersUsageDescription` 键添加到 `Info.plist`。若缺少此键，permission_handler 会忽略提醒事项权限，iOS 也不会显示对话框。
+- **`calendar` 和 `reminders`**：当 `EKEventStore` 类的请求方法在 iOS 上失败时，permission_handler 会报告 `PermissionStatus.permanentlyDenied`，因此 `requestAndAnswer` 函数会传递 `denied` 而非不传递任何参数。
+
+### 推送通知 \{#push\}
+
+将 `POST_NOTIFICATIONS` 权限添加到 Android 清单文件中。iOS 的 `Info.plist` 无需添加任何键。请参阅 [iOS](ios-system-permissions#push) 和 [Android](android-system-permissions#push) 上的系统权限。
+
+```dart showLineNumbers title="Flutter"
+Future<AdaptyUIPermissionResult> requestPush() async {
+  if (Platform.isAndroid && await androidSdkInt() < 33) {
+    // Android 12 and earlier show no dialog: pass the result from the notification settings.
+    return await Permission.notification.isGranted
+        ? const AdaptyUIPermissionResult.granted('granted')
+        : const AdaptyUIPermissionResult.denied('permanently_denied');
+  }
+  return requestAndAnswer(Permission.notification);
+}
+```
+
+- 如果用户授予了通知权限，您的应用可以发送通知。要接收推送通知，请像在流程外部一样向推送服务商注册设备。
+- **限制**：当 `requestAuthorization(options:)` 方法在 iOS 上失败时，permission_handler 会报告 `PermissionStatus.permanentlyDenied`，因此 `requestPush` 函数会传入 `denied` 而非不传参数。
+
+### 使用应用期间的位置权限 \{#location_when_use\}
+
+在 `Info.plist` 中添加 `NSLocationWhenInUseUsageDescription` 键。在 Android 清单文件中添加 `ACCESS_COARSE_LOCATION` 和 `ACCESS_FINE_LOCATION` 权限。详情请参阅 [iOS](ios-system-permissions#location_when_use) 和 [Android](android-system-permissions#location_when_use) 的系统权限说明。
+
+```dart showLineNumbers title="Flutter"
+Future<AdaptyUIPermissionResult> requestLocationWhenInUse() {
+  // On Android, this requests precise and approximate location together.
+  return requestAndAnswer(Permission.locationWhenInUse, timeout: iosAlertTimeout);
+}
+```
+
+- **限制**：在 Android 上，permission_handler 在请求前会将大致位置权限报告为已拒绝。仅授予大致位置权限的用户每次请求时都会看到对话框，直到他们授予精确位置权限为止。permission_handler 对对话框中的任意选择都返回已授权。
+
+### 相机 \{#camera\}
+
+将 `NSCameraUsageDescription` 键添加到 `Info.plist`，并将 `CAMERA` 权限添加到 Android 清单文件中。请参阅 [iOS](ios-system-permissions#camera) 和 [Android](android-system-permissions#camera) 的系统权限说明。
+
+```dart showLineNumbers title="Flutter"
+Future<AdaptyUIPermissionResult> requestCamera() async {
+  if (Platform.isAndroid) {
+    final features = (await DeviceInfoPlugin().androidInfo).systemFeatures;
+    if (!features.contains('android.hardware.camera.any')) {
+      return const AdaptyUIPermissionResult.denied('unsupported');
+    }
+  }
+  return requestAndAnswer(Permission.camera);
+}
+```
+
+### 每个权限状态对应的参数 \{#arguments-for-each-permission-status\}
+
+对于 permission_handler 的 `PermissionStatus` 枚举的每个值，`requestAndAnswer` 函数会传递以下参数：
+
+| `PermissionStatus` | 传入的参数 | 流程执行的操作 |
+|:-------------------|:---------------|:--------|
+| `granted` | `granted` | **允许时** |
+| `limited` | `limited` | **允许时** |
+| `provisional` | `provisional` | **允许时** |
+| `restricted` | `restricted` | **拒绝时** |
+| Android 上的 `denied`，请求后有说明理由 | `denied` | **拒绝时** |
+| Android 上的 `denied`，请求后无说明理由：用户未作出选择直接关闭了首个对话框 | 无参数 | **响应后** |
+| iOS 上请求后的 `denied`：用户未作出选择直接关闭了提示框，或提示框未出现 | 无参数 | **响应后** |
+| iOS 上由请求返回的 `permanentlyDenied` | `denied` | **拒绝时** |
+| iOS 上请求前的 `permanentlyDenied` | `permanently_denied` | **拒绝时** |
+| Android 上的 `permanentlyDenied`，请求前有说明理由：用户再次拒绝了对话框 | `denied` | **拒绝时** |
+| Android 上的 `permanentlyDenied`，请求前无说明理由：Android 未显示对话框 | `permanently_denied` | **拒绝时** |
+
+在 iOS 上，permission_handler 对大多数拒绝情况（包括在弹窗弹出后立即拒绝）均返回 `PermissionStatus.permanentlyDenied`，而对尚未请求过的权限则返回 `PermissionStatus.denied`。`requestAndAnswer` 函数会先读取 `permission.status` 属性：请求前出现的 `PermissionStatus.permanentlyDenied` 表示之前曾拒绝过，请求后出现的 `PermissionStatus.permanentlyDenied` 则表示用户在本次弹窗中选择了拒绝。关闭位置权限弹窗会返回 `PermissionStatus.denied`。在 Android 上，permission_handler 对第一次拒绝返回 `PermissionStatus.denied`，当用户再次拒绝或 Android 不显示对话框时则返回 `PermissionStatus.permanentlyDenied`。为了区分这两种情况，函数会在请求前读取 rationale：若存在 rationale，说明用户看到了对话框，函数随后传入 `denied` 参数。

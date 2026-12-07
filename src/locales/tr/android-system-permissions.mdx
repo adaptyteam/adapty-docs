@@ -1,0 +1,373 @@
+---
+title: "Android'de sistem izinleri"
+description: "Bir flow'un Android'de talep edebileceği her izin için kullanıcıların ne gördüğünü, uygulamanızın ne tanımladığını ve her izin durumu için hangi sonucu iletmeniz gerektiğini öğrenin."
+metadataTitle: "Sistem izinleri | Android SDK | Adapty Dokümanları"
+---
+
+Bir flow **Request permission** eylemini çalıştırdığında, Adapty SDK izin isteğini uygulamanıza iletir. Kodunuz sistem iletişim kutusunu gösterir ve sonucu flow'a geri gönderir. Her izin isteğinin sonucunu Android kodunuzda flow'a nasıl ileteceğinizi öğrenmek için bu referansı kullanın. Eylemin isteyebileceği her izin için bu sayfa şunları açıklar:
+
+- Kullanıcıların ne gördüğü.
+- Uygulamanızın neleri bildirdiği ve izni nasıl istediği.
+- Android'in her izin isteğine verebileceği yanıtlar.
+- Uygulamanızın her yanıtı flow'a nasıl ilettiği; sonuç ve argümanı olarak.
+
+Çapraz platform bir uygulamada, kodunuz her izni [iOS'ta](ios-system-permissions) da ayrı ayrı talep eder.
+
+## İzin işleyicisini ayarlayın \{#set-up-the-permission-handler\}
+
+:::link
+Ana makale: [Flow'larda izin isteklerini yönetme](android-handle-permissions)
+:::
+
+Bu referansı takip etmeden önce bir izin işleyicisi ayarlayın: uygulamanızdaki her izin isteğini alan ve sonucu geri ileten kod. Bu sayfa yalnızca ne isteneceğini ve her izin için hangi sonucun iletileceğini ele almaktadır.
+
+## İsteği bir flow'a ekleyin \{#add-the-request-to-a-flow\}
+
+:::link
+Ana makale: [Bir flow'da izin isteme](flow-permissions)
+:::
+
+Kullanıcılardan sistem izni istemek için Flow & Paywall Builder'da flow'unuzun bir ekranına **Request permission** eylemini ekleyin.
+
+## Sonucu nasıl iletirsiniz \{#how-to-pass-the-result\}
+
+### Sonucu döndürme \{#return-the-result\}
+
+`onShowRequestPermission` metodunun `callback` parametresini, izin tablosundaki argümanı takip eden `true` veya `false` değeriyle çağırın. Örneğin, şu [kamera fonksiyonu](android-handle-permissions#camera) bir kamera isteğinin sonucunu flow'a iletir: izin verildi, iletişim kutusunda reddedildi, istek öncesinde reddedildi veya kamerası olmayan bir cihazda desteklenmiyor.
+
+```kotlin showLineNumbers title="Kotlin"
+
+fun requestCamera(requester: RuntimePermissionRequester, callback: PermissionCallback) {
+    if (!requester.activity.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+        return callback(false, "unsupported")
+    }
+    requester.requestAll(arrayOf(Manifest.permission.CAMERA), callback)
+}
+```
+
+Uygulamanız <InlineTooltip tooltip="platformlar arası SDK">[React Native](react-native-handle-permissions), [Flutter](flutter-handle-permissions), [Unity](unity-handle-permissions), [Kotlin Multiplatform](kmp-handle-permissions) veya [Capacitor](capacitor-handle-permissions)</InlineTooltip> kullanıyorsa, ilgili kılavuzda gösterilen çağrıyla aynı değerleri iletin.
+
+### Her sistem yanıtı için dinleyiciyi hazırlayın \{#prepare-the-listener-for-each-system-response\}
+
+Her izin için Android, birkaç farklı izin durumu bildirir. Her izin bölümündeki tablo, tüm durumları ve dinleyicinizin bunlar için döndürdüğü sonuçları listeler. Bir izne ait kodunuzun her satırı kapsaması gerekir. Örneğin, yukarıdaki kamera fonksiyonu, kamerası olmayan bir cihaz için `unsupported` döndürür; `RuntimePermissionRequester` sınıfı ise [kamera tablosunun](#camera) diğer satırlarını kapsar.
+
+### Flow sonucuyla ne yapar \{#what-the-flow-does-with-the-result\}
+
+<FlowPermissionAnswers />
+
+<FlowPermissionStrings />
+
+## Her izin için kurallar \{#rules-for-every-permission\}
+
+- **Yeni bir reddi önceki bir redden ayırt edin**: İzin verilmemesi sonucu, kullanıcının iletişim kutusunu reddettiği anlamına gelebileceği gibi, Android'in daha önceki bir reddin ardından iletişim kutusunu hiç göstermediği ya da kullanıcının bir seçim yapmadan iletişim kutusunu kapattığı anlamına da gelebilir. İlk iki durum **When denied** eylemlerini çalıştırır ve analizleriniz bunları birbirinden ayırt eder. Üçüncü durumda herhangi bir argüman iletilmez, dolayısıyla flow **After response** eylemlerini çalıştırır. Android, iletişim kutusunun gösterilip gösterilmediğini bildirmez. Bunu öğrenmek için istekten önce ve sonra `shouldShowRequestPermissionRationale()` metodunu çağırın. Her izin için uygulamanızın daha önce bu izni talep edip etmediğini belirten bir `true` veya `false` değeri saklayın. Metot, ilk istekten önce, Android'in iletişim kutusunu göstermeyi bırakmasının ardından ve kullanıcının bir seçim yapmadan iletişim kutusunu kapatmasının ardından `false` döndürür. İstek sonrasında izin verilmediğinde şu argümanı iletin:
+
+  | Ne oldu | `shouldShowRequestPermissionRationale()` | Uygulama daha önce izin istedi mi | Argüman |
+  |:--|:--|:--|:--|
+  | Kullanıcı diyalogda reddetti | İstekten önce veya sonra `true` | Herhangi | `denied` |
+  | Android daha önceki bir reddedişten sonra diyalog göstermedi | İstekten önce ve sonra `false` | Evet | `permanently_denied` |
+  | Kullanıcı ilk diyalogu bir seçim yapmadan kapattı | İstekten önce ve sonra `false` | Hayır | Argüman yok |
+
+  Uygulamanız bir izin istedikten sonra, Android iki durumda aynı yanıtı gönderir: kullanıcı diyaloğu bir seçim yapmadan kapatır ya da Android diyaloğu göstermeden isteği reddeder. Her iki durumda da izin verilmez ve `shouldShowRequestPermissionRationale()` metodu istek öncesinde ve sonrasında `false` döndürür. Android diyaloğu gösterip göstermediğini bildirmez, bu yüzden hiçbir kod bu iki durumu birbirinden ayırt edemez. Uygulamanız her ikisi için `permanently_denied` değerini iletir ve flow, **When denied** eylemlerini çalıştırır. Örneğin, **Only this time** izni sona erdikten sonra Android diyaloğu tekrar gösterdiğinde birinci durum ortaya çıkar.
+- **`Activity`'den ekranda izin isteyin**: `Activity`, uygulamanızın bir ekranını gösteren Android bileşenidir. Flow gösterilirken, izni ekranda bulunan `Activity`'den isteyin: Android, kullanıcının seçimini yalnızca devam eden (resumed) bir `Activity`'e iletir. Flow'un kendi `Activity`'si varsa, arkasındaki `Activity`'den yapılan istek kullanıcının seçimini yalnızca flow kapandıktan sonra döndürür. Flutter SDK flow'u `present()` metoduyla gösterdiğinde ve Kotlin Multiplatform veya Unity SDK gösterdiğinde flow'un kendi `Activity`'si olur. Native Android görünümleri, Capacitor SDK ve React Native SDK 4.3.0 ve sonraki sürümler flow'u uygulamanızın `Activity`'sinde gösterir.
+- **Önceki sonucu yeniden kullanmayın**: Bazı izinler sona erer. **Only this time** izni, uygulama kullanımdayken geçerlidir. Android 11 veya üstünü hedefleyen uygulamalar için Android, kullanıcının birkaç aydır kullanmadığı uygulamanın izinlerini sıfırlar. Sonucu sonraki bir istek için saklamayın.
+- **Test ederken kullanıcının kararlarını sıfırlayın**: Diyaloğu tekrar görmek için uygulamayı silin ya da `adb shell pm clear <package>` komutuyla verilerini temizleyin. Verilerin temizlenmesi kaydedilmiş değerleri de sıfırlar. `adb shell pm revoke` ve `pm clear-permission-flags` komutları yalnızca izni sıfırlar: kaydedilmiş değeri `true` olarak kalır. Test derlemesini `adb install -g` komutuyla yüklemeyin: bu komut tüm çalışma zamanı izinlerini verir, dolayısıyla hiçbir diyalog gösterilmez.
+
+## Bildirimler \{#notifications\}
+
+### Push bildirimleri \{#push\}
+
+- **Kullanıcının gördüğü**: Android 13 ve sonrasında **Allow** ve **Don't allow** seçeneklerini içeren bir iletişim kutusu. Kullanıcı iletişim kutusunu kaydırarak da kapatabilir; bu durumda izin değişmeden kalır. Android 12 ve öncesinde hiçbir iletişim kutusu gösterilmez: kullanıcı sistem ayarlarından bildirimleri kapatmadığı sürece bildirimler açıktır.
+- **Kurulum**: `AndroidManifest.xml` dosyasına `<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />` öğesini ekleyin. Android 13 (API 33) ve sonrasında `POST_NOTIFICATIONS` bir çalışma zamanı iznidir. Yalnızca API 33 veya üzerini hedefleyen uygulamalar iletişim kutusunun ne zaman gösterileceğine karar verir. API 32 veya altını hedefleyen bir uygulama ilk bildirim kanalını oluşturduktan sonra Android, uygulama bir `Activity` başlattığında iletişim kutusunu gösterir. Bir kez **Don't allow** seçildikten sonra Android, uygulama yeniden kurulana kadar bu iletişim kutusunu söz konusu uygulamaya tekrar göstermez. Android 12 ve öncesinde iletişim kutusu gösterilmez: bildirimlerin açık olup olmadığını döndüren `NotificationManagerCompat.areNotificationsEnabled()` metodunu çağırın.
+
+Android'in bildirdiği bildirim izni durumuna göre uygun sonucu iletin:
+
+| Android'in bildirdikleri | İletilecek sonuç |
+|:---------------------|:-----------------|
+| Granted | Granted, `granted` |
+| İletişim kutusunda reddedildi | Not granted, `denied` |
+| Reddedildi, Android iletişim kutusu göstermedi | Not granted, `permanently_denied` |
+| Kullanıcı ilk istekte iletişim kutusunu kapattı | Not granted, argüman yok |
+| Android 12 ve öncesinde bildirimler açık | Granted, `granted` |
+| Android 12 ve öncesinde bildirimler kapalı | Not granted, `permanently_denied` |
+
+- **Sınırlamalar**: Android 13 ve sonrasında kullanıcı, `POST_NOTIFICATIONS` izni verilmiş olsa bile uygulama bildirimlerini ayarlardan engelleyebilir. Bu durumda `areNotificationsEnabled()` metodu `false` döndürür. Flow görünür bildirimler gerektiriyorsa `areNotificationsEnabled()` metodunu da çağırın. `false` döndürdüğünde, izin verilmemiş sonucu iletin.
+
+## Konum \{#location\}
+
+### Uygulamayı kullanırken konum \{#location_when_use\}
+
+- **Kullanıcının gördüğü**: Android 12 ve sonrasında, kullanıcının **Precise** veya **Approximate** konum seçtiği bir iletişim kutusu. İletişim kutusunda **While using the app**, **Only this time** ve **Don't allow** düğmeleri bulunur. Uygulama yalnızca `ACCESS_COARSE_LOCATION` iznini istiyorsa, kullanıcı yalnızca yaklaşık konum verebilir.
+- **Kurulum**: `AndroidManifest.xml` dosyasında `ACCESS_COARSE_LOCATION` iznini tanımlayın. Hassas konum istemek için `ACCESS_FINE_LOCATION` iznini de tanımlayın. Her iki izni birlikte isteyin: bazı Android 12 sürümleri yalnızca `ACCESS_FINE_LOCATION` iznine yapılan isteği yok sayar.
+
+Android'in konum izin durumuna göre aşağıdaki sonuçları iletin:
+
+| Android'in bildirdiği durum | İletilecek sonuç |
+|:---------------------|:-----------------|
+| Kesin veya yaklaşık konum izni verildi | Granted, `granted` |
+| Diyalogda reddedildi | Not granted, `denied` |
+| Reddedildi ve Android diyalog göstermedi | Not granted, `permanently_denied` |
+
+Analizlerde yaklaşık konumu raporlamak için, granted sonucuyla birlikte `granted` yerine `limited` iletin. Flow yine de **When allowed** eylemlerini çalıştırır.
+
+- **Sınırlamalar**:
+  - **Yalnızca bu sefer** seçeneği, uygulama kullanımdayken erişim sağlar.
+  - Kullanıcı, iletişim kutusunda veya Android ayarlarında kesin konumdan yaklaşık konuma geçiş yaptığında Android, uygulama sürecini yeniden başlatır.
+
+### Her Zaman Konum \{#location_always\}
+
+- **Kullanıcının gördüğü**: İki adım.
+  - **Android 10**: İletişim kutusunda **Allow all the time** seçeneği bulunur.
+  - **Android 11 ve sonrası**: Android 11 veya üstünü hedefleyen uygulamalarda iletişim kutusunda **Allow all the time** seçeneği yoktur. Kullanıcı, arka plan konumunu bir ayarlar sayfasından etkinleştirir.
+- **Kurulum**: `AndroidManifest.xml` dosyasında `ACCESS_COARSE_LOCATION` ve `ACCESS_FINE_LOCATION` izinlerini tanımlayın. Android 10 (API 29) ve sonrası için `ACCESS_BACKGROUND_LOCATION` iznini de tanımlayın. Android 9 ve önceki sürümlerde arka plan konumu izni, ön plan konumu izniyle birlikte verilir. Önce ön plan konumu isteyin, ardından arka plan konumunu ayrı bir istekle talep edin. Android 11 veya üstünü hedefleyen uygulamalarda ön plan ve arka plan konumunun aynı anda istenmesi her ikisini de vermez. Google Play, arka plan konumunu uygulamanın temel özellikleriyle sınırlandırır.
+
+Konum izin durumuyla eşleşen sonucu geçirin:
+
+| Android'in bildirdiği | Geçirilecek sonuç |
+|:---------------------|:-----------------|
+| İsteğinde ön plan konumu verilmedi | **Uygulamayı kullanırken Konum** için olduğu gibi: `denied`, `permanently_denied` veya bağımsız değişken yok |
+| Arka plan konumu verildi | Verildi, `granted` |
+| Kullanıcı geri döndüğünde arka plan konumu verilmedi ya da Android hiçbir ayarlar sayfası göstermedi | Verilmedi, `denied` |
+| Android 9 ve öncesinde, ön plan konumu verildi | Verildi, `granted` |
+
+- **Sonucu nasıl ileteceksiniz**: Android 11 ve sonrasında, kullanıcı ayarlar sayfasına gitmek için uygulamadan çıkar. Kullanıcı uygulamaya geri döndüğünde, izin durumunu okuyun ve sonucu iletin.
+
+### Kesin Konum \{#location_full_accuracy\}
+
+- **Kullanıcının gördüğü**: Android 12 ve sonraki sürümlerde, kullanıcı konum iletişim kutusunda **Yaklaşık** seçeneğini seçmişse, uygulamanız kesin konum talep ettiğinde Android ikinci bir iletişim kutusu gösterir. Bu iletişim kutusunda kullanıcı, uygulama kullanımdayken veya yalnızca bu oturum için (**Yalnızca bu seferlik**) kesin konuma geçebilir ya da yaklaşık konumu koruyabilir. Yaklaşık erişim yalnızca bu oturumla sınırlıysa, kullanıcı yalnızca bu oturum için kesin konuma geçebilir ya da yaklaşık konumu koruyabilir. Android 11 ve önceki sürümlerde kullanıcı yaklaşık konum seçemez: `ACCESS_FINE_LOCATION` iznini talep eden bir uygulama kesin konumu alır.
+- **Kurulum**: `AndroidManifest.xml` dosyasında `ACCESS_COARSE_LOCATION` ve `ACCESS_FINE_LOCATION` izinlerini bildirin. Yalnızca yaklaşık konum verilmişse her iki izni de yeniden talep edin.
+
+| Android'in Bildirdiği | Geçirilecek Sonuç |
+|:---------------------|:-----------------|
+| `ACCESS_FINE_LOCATION` izni verildi, **Yalnızca bu sefer** dahil | İzin verildi, `granted` |
+| İstek sonrası yalnızca `ACCESS_COARSE_LOCATION` izni verildi | İzin verilmedi, `denied` |
+| Konum erişimi yok, iletişim kutusunda reddedildi | İzin verilmedi, `denied` |
+| Konum erişimi yok ve Android hiçbir iletişim kutusu göstermedi | İzin verilmedi, `permanently_denied` |
+| Android 11 ve öncesinde `ACCESS_FINE_LOCATION` izni verildi | İzin verildi, `granted` |
+
+## Kamera ve medya \{#camera-and-media\}
+
+### Kamera \{#camera\}
+
+- **Kullanıcının gördüğü**: Android 11 ve sonrasında, **While using the app**, **Only this time** ve **Don't allow** seçeneklerini içeren bir iletişim kutusu.
+- **Kurulum**: `AndroidManifest.xml` dosyasında `CAMERA` çalışma zamanı iznini tanımlayın. `CAMERA` izni, `android.hardware.camera` ve `android.hardware.camera.autofocus` gerekli özelliklerini ima eder; bu nedenle Google Play, uygulamayı arka kamerası olmayan cihazlara sunmaz. Uygulamayı bu tür cihazlara yüklemek için `<uses-feature android:name="android.hardware.camera" android:required="false" />` öğesini tanımlayın.
+
+Kamera izin durumuyla eşleşen sonucu geçin:
+
+| Android'in bildirdiği | Geçilecek sonuç |
+|:---------------------|:-----------------|
+| Verildi, **Yalnızca bu sefer** dahil | Verildi, `granted` |
+| İletişim kutusunda reddedildi | Verilmedi, `denied` |
+| Reddedildi ve Android iletişim kutusu göstermedi | Verilmedi, `permanently_denied` |
+| Cihazda kamera yok: `FEATURE_CAMERA_ANY` eksik | Verilmedi, `unsupported` |
+
+- **Sınırlamalar**: Uygulama arka plana geçtikten kısa süre sonra **Yalnızca bu sefer** izni sona erer.
+
+### Mikrofon \{#microphone\}
+
+- **Kullanıcının gördüğü**: Android 11 ve sonrasında, **While using the app**, **Only this time** ve **Don't allow** seçeneklerini içeren bir iletişim kutusu.
+- **Kurulum**: `AndroidManifest.xml` dosyasında `RECORD_AUDIO` çalışma zamanı iznini tanımlayın.
+
+Mikrofon izin durumuna uyan sonucu iletin:
+
+| Android'in bildirdiği | İletilecek sonuç |
+|:---------------------|:-----------------|
+| Verildi, **Only this time** dahil | Verildi, `granted` |
+| İletişim kutusunda reddedildi | Verilmedi, `denied` |
+| Reddedildi ve Android iletişim kutusu göstermedi | Verilmedi, `permanently_denied` |
+
+- **Sınırlamalar**: **Mikrofon** ve **Konuşma tanıma**, `RECORD_AUDIO` şeklinde aynı izni kullanır. Kullanıcı bunlardan birini onayladıktan veya Android diyaloğu göstermeyi bıraktıktan sonra, diğeri için yapılan istek herhangi bir diyalog göstermeden aynı izin durumunu döndürür.
+
+### Fotoğraflar \{#photos\}
+
+- **Kullanıcının gördüğü**: Android 14 ve sonrasında, kullanıcının sınırlı erişim, tam erişim veya erişim yok seçeneklerinden birini belirttiği bir iletişim kutusu. Sınırlı erişim seçildiğinde, kullanıcının fotoğraf ve video seçtiği bir sistem seçici açılır. Android 13'te iletişim kutusunda sınırlı erişim seçeneği bulunmaz.
+- **Kurulum**: Android 13 ve sonrasında, `READ_MEDIA_IMAGES` ve `READ_MEDIA_VIDEO` izinlerini birlikte isteyin. Android 14 ve sonrasında, bu isteğe `READ_MEDIA_VISUAL_USER_SELECTED` iznini de ekleyin. Android 12 ve öncesinde, `READ_EXTERNAL_STORAGE` iznini isteyin. Dört iznin tamamını `AndroidManifest.xml` dosyasında bildirin:
+
+```xml title="AndroidManifest.xml"
+<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+<uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+<uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+<uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+```
+
+Fotoğraf ve video izin durumlarıyla eşleşen sonucu iletin:
+
+| Android'in raporladığı | İletilecek sonuç |
+|:---------------------|:-----------------|
+| Android 13 ve sonrasında, `READ_MEDIA_IMAGES` veya `READ_MEDIA_VIDEO` izni verildi | Granted, `granted` |
+| Android 14 ve sonrasında, yalnızca `READ_MEDIA_VISUAL_USER_SELECTED` izni verildi | Granted, `limited` |
+| Android 12 ve öncesinde, `READ_EXTERNAL_STORAGE` izni verildi | Granted, `granted` |
+| Hiçbir izin verilmedi, diyalogda reddedildi | Not granted, `denied` |
+| Hiçbir izin verilmedi ve Android diyalog göstermedi | Not granted, `permanently_denied` |
+
+- **Sınırlamalar**:
+  - Google Play, `READ_MEDIA_IMAGES` ve `READ_MEDIA_VIDEO` izinlerini [politikasındaki kullanım durumlarıyla](https://developer.android.com/training/data-storage/shared/media) sınırlandırır. Diğer uygulamalar, herhangi bir izin gerektirmeyen Android fotoğraf seçiciyi kullanır.
+  - Android 14'te kısmi izin verildiğini bildirmek için `READ_MEDIA_VISUAL_USER_SELECTED` iznini tanımlayın. Android 14 veya üstünü hedefleyen ve bu izni tanımlamayan bir uygulamada, kullanıcı bazı fotoğrafları seçtikten sonra Android, `READ_MEDIA_IMAGES` ve `READ_MEDIA_VIDEO` izinlerini verilmiş olarak raporlar. Uygulama arka plana geçtikten sonra Android bu izni zamanla iptal eder. Uygulamanız o zaman yalnızca seçilen içeriğe erişim için `granted` değerini döndürür.
+  - Android 14'te seçilen medyaya erişim zamanla sona erer.
+
+### Medya kütüphanesi \{#media_library\}
+
+- **Kullanıcının gördüğü**: Çalışma zamanı izin iletişim kutusu.
+- **Kurulum**: Android 13 ve sonrası için `AndroidManifest.xml` dosyasına `READ_MEDIA_AUDIO` iznini ekleyin. Android 12 ve öncesi için `android:maxSdkVersion="32"` özelliğiyle birlikte `READ_EXTERNAL_STORAGE` iznini bildirin.
+
+Ses izni durumuna uyan sonucu iletin:
+
+| Android'in bildirdiği | Geçirilecek sonuç |
+|:---------------------|:-----------------|
+| Granted | Granted, `granted` |
+| Denied in the dialog | Not granted, `denied` |
+| Denied, and Android showed no dialog | Not granted, `permanently_denied` |
+
+- **Sınırlamalar**: Android'de ses dosyalarına kısmi erişim mevcut değildir: `READ_MEDIA_VISUAL_USER_SELECTED` izni yalnızca fotoğraf ve videoları kapsar.
+
+### Konuşma tanıma \{#speech\}
+
+- **Kullanıcının gördüğü**: Mikrofon iletişim kutusu: Android'in ayrı bir konuşma tanıma izni yoktur.
+- **Kurulum**: `AndroidManifest.xml` dosyasında `RECORD_AUDIO` iznini bildirin. `SpeechRecognizer` sınıfının başka bir izne ihtiyacı yoktur. Uygulama Android 11 (API 30) veya üstünü hedefliyorsa, konuşma tanıma hizmeti için bir `<queries>` öğesi ekleyin:
+
+```xml title="AndroidManifest.xml"
+<queries>
+    <intent>
+        <action android:name="android.speech.RecognitionService" />
+    </intent>
+</queries>
+```
+
+Mikrofon izni durumuna göre uygun sonucu iletin:
+
+| Android'in bildirdiği | İletilecek sonuç |
+|:---------------------|:-----------------|
+| `SpeechRecognizer.isRecognitionAvailable()` `false` döndürüyor | İzin verilmedi, `unsupported` |
+| `RECORD_AUDIO` izni verildi | İzin verildi, `granted` |
+| İletişim kutusunda reddedildi | İzin verilmedi, `denied` |
+| Reddedildi ve Android iletişim kutusu göstermedi | İzin verilmedi, `permanently_denied` |
+
+- **Sınırlamalar**:
+  - Varsayılan Android tanıyıcı, sesi uzak sunuculara gönderebilir.
+  - **Speech recognition** ve **Microphone**, `RECORD_AUDIO` iznini paylaşır. Kullanıcı bunlardan birine izin verdikten veya Android iletişim kutusunu göstermeyi bıraktıktan sonra, diğeri için yapılan bir istek, iletişim kutusu gösterilmeksizin aynı izin durumunu döndürür.
+
+## Kişisel veriler \{#personal-data\}
+
+### Kişiler \{#contacts\}
+
+- **Kullanıcının gördüğü**: Çalışma zamanı izin iletişim kutusu.
+- **Kurulum**: `AndroidManifest.xml` dosyasında `READ_CONTACTS` iznini bildirin. Uygulama kişilere yazıyorsa, `WRITE_CONTACTS` iznini de bildirin.
+
+Kişiler izin durumuyla eşleşen sonucu geçirin:
+
+| Android'in raporladığı | Geçirilecek sonuç |
+|:---------------------|:-----------------|
+| Verildi | Granted, `granted` |
+| İletişim kutusunda reddedildi | Not granted, `denied` |
+| Reddedildi ve Android iletişim kutusu göstermedi | Not granted, `permanently_denied` |
+
+### Takvim \{#calendar\}
+
+- **Kullanıcının gördüğü**: Çalışma zamanı izin diyaloğu.
+- **Kurulum**: `AndroidManifest.xml` dosyasında `READ_CALENDAR` iznini tanımlayın. Etkinlik eklemek için `WRITE_CALENDAR` iznini de tanımlayın. Her iki izni birlikte isteyin.
+
+Takvim izin durumuyla eşleşen sonucu geçirin:
+
+| Android'in raporladığı | Geçirilecek sonuç |
+|:---------------------|:-----------------|
+| Verildi | Granted, `granted` |
+| Diyalogda reddedildi | Not granted, `denied` |
+| Reddedildi ve Android diyalog göstermedi | Not granted, `permanently_denied` |
+
+- **Sınırlamalar**: Takvim erişimi olmadan etkinlik eklemek için `ACTION_INSERT` eylemini kullanan bir [takvim intent'i](https://developer.android.com/identity/providers/calendar-provider) kullanın.
+
+### Sağlık verileri \{#health\}
+
+- **Kullanıcının gördüğü**: Her veri türü için bir giriş içeren Health Connect izinleri ekranı. Health Connect, çalışma zamanı izin iletişim kutusu yerine bu ekranı gösterir.
+- **Kurulum**:
+  - Uygulamanıza Health Connect istemci kütüphanesini, `androidx.health.connect:connect-client`'ı ekleyin.
+  - Her veri türü ve erişim için `AndroidManifest.xml` dosyasına bir `<uses-permission>` öğesi ekleyin; örneğin `android.permission.health.READ_STEPS` izni gibi. Aynı veri türlerini Google Play Console'da da bildirin.
+  - `androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE` eylemi için gizlilik politikanızı gösteren bir `Activity` ekleyin. Android 14 ve sonrası için, `android.intent.action.VIEW_PERMISSION_USAGE` eylemi, `android.intent.category.HEALTH_PERMISSIONS` kategorisi ve `android:permission="android.permission.START_VIEW_PERMISSION_USAGE"` özniteliğiyle bir `<activity-alias>` öğesi ekleyin.
+  - `com.google.android.apps.healthdata` paketi içeren bir `<queries>` öğesi ekleyin.
+  - Önce `HealthConnectClient.getSdkStatus()` metodunu çağırın, ardından `PermissionController.createRequestPermissionResultContract()` metodundan gelen sözleşmeyle izinleri isteyin. Health Connect, Android 9 (API 28) veya sonrasını gerektirir. Android 14 ve sonrası bunu içerir. Android 13 ve öncesinde kullanıcının Google Play'den Health Connect uygulamasına ihtiyacı vardır: `getSdkStatus()` metodu `SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED` durumunu döndürdüğünde, uygulama kullanıcıyı Google Play'e yönlendirebilir.
+
+Pass the result that matches the health data access:
+
+| Android'in Raporladığı | Geçirilecek Sonuç |
+|:---------------------|:-----------------|
+| `getSdkStatus()`, `SDK_AVAILABLE` döndürmüyor | Verilmedi, `unsupported` |
+| İstenen tüm izinler verildi | Verildi, `granted` |
+| İstenen izinlerin bir kısmı verildi | Verildi, `limited` |
+| Hiçbir izin verilmedi, üst üste ikinci iptal dahil | Verilmedi, `denied` |
+| Hiçbir izin verilmedi ve uygulama bu istekten önce üst üste iki iptal saydı: Health Connect herhangi bir ekran göstermedi | Verilmedi, `permanently_denied` |
+| Verilen izinlerin okunması başarısız oldu | Verilmedi, argüman yok |
+
+- **Sonucu nasıl iletirsiniz**: Kullanıcı Health Connect ekranını art arda iki kez iptal ederse, kullanıcı izinleri yalnızca Health Connect ayarlarından verebilir. Health Connect iptal bildirimi göndermez; bu nedenle uygulamanız, izin verilmeden dönen her isteği iptal olarak sayar. Art arda iki iptali takip eden istekte, `permanently_denied` ile izin verilmedi sonucunu iletin. Android, Health Connect ekranı açıkken `Activity`'yi yeniden oluşturabilir; örneğin ekran döndürme sırasında. Yeniden oluşturma sonrasında sonucu flow'a iletmek için `onShowRequestPermission` metodunun `callback` parametresini, Android'in yeniden oluşturma boyunca koruduğu bir `ViewModel`'da saklayın.
+- **Kısıtlamalar**: Uygulama aynı zamanda `PERMISSION_READ_HEALTH_DATA_HISTORY` iznine sahip değilse Health Connect, izin verilmeden önceki 30 güne ait verilere erişim sağlar.
+
+### Hareket ve Fitness \{#motion\}
+
+- **Kullanıcının gördüğü**: Android 10 ve sonrasında, fiziksel aktivite için çalışma zamanı izin diyaloğu.
+- **Kurulum**: `AndroidManifest.xml` dosyasına `ACTIVITY_RECOGNITION` iznini ekleyin. Android 10 (API 29) ve sonrasında `ACTIVITY_RECOGNITION` çalışma zamanı iznidir. Adım sayacı ve adım algılayıcı sensörlerini ve Activity Recognition API'sini kapsar. Android 9 ve öncesinde, Google Play hizmetlerinin Activity Recognition API'si kurulum zamanı izni olan `com.google.android.gms.permission.ACTIVITY_RECOGNITION` iznini kullanır.
+
+Android'in bildirdiği fiziksel aktivite izin durumuna göre uygun sonucu iletin:
+
+| Android'in bildirdiği | İletilecek sonuç |
+|:---------------------|:-----------------|
+| Granted | Granted, `granted` |
+| Diyalogda reddedildi | Not granted, `denied` |
+| Reddedildi ve Android diyalog göstermedi | Not granted, `permanently_denied` |
+| Android 9 ve öncesinde, çalışma zamanı izni yok | Granted, `granted` |
+
+## Cihaz ve ana ekran \{#device-and-home\}
+
+### Bluetooth \{#bluetooth\}
+
+- **Kullanıcının gördüğü**: Android 12 ve sonrasında, Android 12 veya üstünü hedefleyen uygulamalar için **Yakındaki cihazlar** iletişim kutusu. Aksi takdirde konum iletişim kutusu.
+- **Kurulum**: Uygulama Android 12 (API 31) veya üstünü hedefliyorsa, Android 12 ve sonrası için `BLUETOOTH_SCAN` ve `BLUETOOTH_CONNECT` izinlerini tanımlayın. Reklam yayınlamak için `BLUETOOTH_ADVERTISE` iznini de tanımlayın. Android 11 ve öncesinde ve daha düşük bir API seviyesini hedefleyen uygulamalarda Bluetooth taramaları için `ACCESS_FINE_LOCATION` izni gerekir. Android 9 ve öncesi, `ACCESS_COARSE_LOCATION` iznini de kabul eder. Android 10 ve 11'de arka planda yapılan taramalar için ek olarak `ACCESS_BACKGROUND_LOCATION` izni de gerekir. Android 11 ve öncesinde ve daha düşük bir API seviyesini hedefleyen uygulamalarda `BLUETOOTH` ve `BLUETOOTH_ADMIN` yükleme zamanı izinleridir:
+
+```xml title="AndroidManifest.xml"
+<uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+<uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+<uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
+<uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+```
+
+Bluetooth izin durumuyla eşleşen sonucu geçirin:
+
+| Android'in bildirdikleri | Geçirilecek sonuç |
+|:-------------------------|:------------------|
+| Cihazda Bluetooth yok: `FEATURE_BLUETOOTH` eksik ya da BLE uygulaması için `FEATURE_BLUETOOTH_LE` eksik | Verilmedi, `unsupported` |
+| İstenen tüm izinler verildi | Verildi, `granted` |
+| İletişim kutusunda reddedildi | Verilmedi, `denied` |
+| Reddedildi ve Android hiçbir iletişim kutusu göstermedi | Verilmedi, `permanently_denied` |
+| Android 11 ve öncesinde ya da API 31 altında bir hedef için, `ACCESS_FINE_LOCATION` izin durumu. Android 10 ve 11'de taramalar için yaklaşık konum yeterli değildir | **Uygulama kullanılırken Konum** ile aynı |
+
+- **Sonucu nasıl ileteceksiniz**: Kapalı olan bir Bluetooth adaptörü, bir ret sayılmaz. Adaptör durumuna değil, izin durumuna uyan sonucu iletin.
+- **Sınırlamalar**:
+  - Uygulama `neverForLocation` bayrağını ayarladığında, Android bazı BLE beacon'larını tarama sonuçlarından filtreler.
+  - Bluetooth, **Nearby devices** grubundadır; kullanıcı bunu ayarlarda tek bir seçenek olarak açıp kapatır.
+
+### Yerel ağ \{#local_network\}
+
+- **Kullanıcının gördüğü**: Android 17 ve sonrasında, Android 17 veya üstünü hedefleyen uygulamalar için çalışma zamanı izin diyaloğu. Aksi takdirde diyalog gösterilmez: uygulama yerel ağa `INTERNET` izniyle erişir.
+- **Kurulum**: Uygulama Android 17 (API 37) veya üstünü hedefliyorsa, `AndroidManifest.xml` dosyasında `ACCESS_LOCAL_NETWORK` iznini bildirin. Uygulama daha düşük bir API seviyesini hedefliyorsa bu izni bildirmeyin veya talep etmeyin. `NEARBY_WIFI_DEVICES` farklı bir izindir.
+
+Yerel ağ izni durumuna uyan sonucu iletin:
+
+| Android'in bildirdiği durum | Geçirilecek sonuç |
+|:------------------------------|:------------------|
+| Uygulama Android 16 veya daha düşük sürümü hedefliyor ya da cihaz Android 16 veya önceki sürümü çalıştırıyor: erişim `INTERNET` ile geliyor | Verildi, `granted` |
+| Uygulama Android 17 veya daha yüksek sürümü hedefliyor ve izin verildi | Verildi, `granted` |
+| Uygulama Android 17 veya daha yüksek sürümü hedefliyor, iletişim kutusunda reddedildi | Verilmedi, `denied` |
+| Uygulama Android 17 veya daha yüksek sürümü hedefliyor, reddedildi ve Android iletişim kutusu göstermedi | Verilmedi, `permanently_denied` |
+
+- **Sınırlamalar**:
+  - Android 17'de `ACCESS_LOCAL_NETWORK` izni, **Yakındaki cihazlar** grubundadır. Kullanıcı bu gruptaki Bluetooth gibi başka bir izni zaten vermişse, Android yerel ağ için herhangi bir iletişim kutusu göstermez. Android ayrıca daha önce reddedilen bir izni uygulamanın tekrar istemesine de izin verebilir.
+  - Android 17'de Output Switcher ve `FLAG_SHOW_PICKER` bayrağıyla kullanılan `NsdManager` sınıfı gibi sistem seçicileri, bu izne gerek kalmadan uygulamanın kullanıcının seçtiği cihaza erişmesini sağlar. Bkz. [Yerel ağ izni](https://developer.android.com/privacy-and-security/local-network-permission).
+
+## Android'de bulunmayan izinler \{#permissions-that-android-doesnt-have\}
+
+Bir flow aşağıdaki izinlerden birini talep ettiğinde, uygulamanız herhangi bir iletişim kutusu göstermeksizin `unsupported` ile birlikte izin verilmedi sonucunu döndürür:
+
+- **Uygulama takibi (ATT)**: Android'deki reklam kimliği, kurulum zamanı izni olan `com.google.android.gms.permission.AD_ID`'yi kullanır; bu izin kullanıcıya hiçbir şey sormaz. Uygulamanın bir reklam kimliği olduğu için `granted` değerini geçirmeyin.
+- **Apple Music**.
+- **Hatırlatıcılar**: Android'de sistem hatırlatıcı deposu yoktur. `CalendarContract.Reminders` tablosu, hatırlatıcıları değil takvim etkinliklerinin alarmlarını içerir.
+- **HomeKit**.
+- **Odak durumu**: Android uygulamaları Rahatsız Etmeyin modunu izin gerektirmeden okuyabilir.
+- **Siri**.

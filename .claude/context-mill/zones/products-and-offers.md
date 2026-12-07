@@ -207,6 +207,15 @@ source id is named.
 
 ## Ripple rules
 
+- **The Family Sharing default of the push-to-store path is written twice (2026-12-02).** The
+  `:::important` callout under `create-product`'s *Create product and push to store* and the
+  `:::important` callout of `apple-family-sharing` (owned by `apple-platform`) both state it: a
+  **Family Sharing** toggle on the product's **App Store** tab for each product type except
+  consumable products, off by default, and a product that Adapty creates without the toggle on has
+  Family Sharing off in App Store Connect. The old text said a push always turned Family Sharing on
+  (product decision and dashboard code, 2026-12-02). A change to that default, or to which product
+  types get the toggle, moves both callouts. Apple's rule that Family Sharing can't be turned off
+  once on stays in both.
 - **`ios-virtual-currency-top-up` restates the crediting rules, and its after-purchase code depends on
   them (2026-11-18; rebuilt as two flows 2026-11-19).** Its `## Before you start` sets each pack's
   **Credit amount**, the subscription's **Credit per cycle**, and **Credit on trial start** to at least
@@ -299,6 +308,10 @@ Corpus-wide synonyms live in `aliases.md` and aren't repeated here.
     ledger with no type filter). The comment reaches the event-history **Details** block as the
     metadata key `comment`. A **Change history** window lists manual adjustments of the last 3 months
     with the actor and role, with up to ~2 minutes of lag. Owner article: `virtual-currency-balance`.
+  - *2026-11-26:* the same adjustment can come from the CLI and the MCP server (see the `agent-tooling` brief,
+    Gaps and misses). Those rows keep the type `dashboard_transaction` and add the metadata key `source` (`cli` or
+    `mcp`), so the **Details** block shows `source` next to `comment`; `virtual-currency-balance` says so in its
+    Metadata bullet. Rows from the dashboard form keep `comment` only (backend code, 2026-11-26).
   - *Unverified:* what makes a profile a "test user" for the sandbox flag has no UI label and no docs
     article; the article says "a test user's balance" without a link.
 

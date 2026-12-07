@@ -58,6 +58,74 @@ Adapty 提供近实时的分析功能，让用户能够快速响应关键数据�
 
 这些延迟只影响事件的显示时间，而不影响数据图表的持续变动周期。大多数数据图表会将事件记录在其发生当天，因此一旦事件到达，当天的数据便已确定。同期群相关指标的逻辑有所不同：[转化率](analytics-conversion)、[同期群](analytics-cohorts)和[留存率](analytics-retention)会按用户的某一行为进行分组，然后持续追踪这些用户的后续动态。因此，过去某一天的数据可能会在数周乃至数月内持续增长。[过往数据为何会变动](analytics-conversion#why-past-values-change)一节对此有详细说明。
 
+## Adapty 如何统计流程和付费墙的浏览次数 \{#how-adapty-counts-flow-and-paywall-views\}
+
+不同报告使用不同类型的浏览计数，因此同一个流程在两份报告中的数据可能有所不同：
+
+- **流程浏览次数**：每次流程呈现给用户时，Adapty 计为一次流程浏览，无论用户经过多少个屏幕。[流程数据图表](flow-metrics)在 **Views** 和 **Unique views** 中显示流程浏览次数。对于流程版位，A/B 测试和版位数据图表也会展示这些数据。
+- **屏幕浏览次数**：每次流程中的某个屏幕呈现给用户时，Adapty 计为一次屏幕浏览。当用户返回某个屏幕时，Adapty 会再次计数。[流程漏斗](flow-funnel)使用屏幕浏览次数来展示有多少用户到达每个屏幕，以及他们在哪里离开流程。流程数据图表使用屏幕浏览次数计算 **Completions**：即用户到达最后一个屏幕的次数。
+- **付费墙浏览次数**：付费墙浏览是指以下任意一项的浏览：
+  - 流程中的付费墙屏幕：在其 **Products** 面板中至少包含一个产品的屏幕。带有一个购买按钮或一个产品变量的屏幕也属于付费墙屏幕，因为二者均从该面板获取产品。
+  - 自定义付费墙
+  - 旧版付费墙编辑工具中的付费墙
+
+  漏斗分析和付费墙查看转化率显示所有三种类型付费墙的查看次数。每个用户只计数一次，因此返回付费墙页面的用户仍只计一次。[自定义付费墙数据图表](paywall-metrics)显示自定义付费墙以及旧版付费墙编辑工具创建的付费墙查看次数。对于付费墙版位，A/B 测试和版位数据图表也会显示这些数据。
+
+### 视图的来源 \{#where-views-come-from\}
+
+您的应用从版位获取流程或付费墙，然后将其展示给用户。获取操作本身不算作一次视图。谁来上报视图，取决于应用展示的内容：
+
+| 您的应用显示的内容 | 由谁上报浏览量 | 您需要在代码中执行的操作 |
+| --- | --- | --- |
+| 来自 [Flow & 付费墙编辑工具](adapty-flow-builder) 的流程 | Adapty SDK：流程出现时上报一次流程浏览，每个页面上报一次页面浏览，每个付费墙页面上报一次付费墙浏览 | 请勿对这些流程调用 `logShowFlow`。 |
+| [自定义付费墙](paywalls) | 您的代码：每次调用 `logShowFlow` 都会新增一次付费墙浏览 | 每次付费墙出现时调用一次 `logShowFlow`。 |
+| 旧版付费墙编辑工具构建的付费墙 | Adapty SDK：每次付费墙出现时上报一次付费墙浏览 | 请勿对这些付费墙调用 `logShowFlow`。每次调用 `logShowFlow` 都会重复计算一次浏览量，导致 **Views** 翻倍，同时拉低 **CR purchases** 和 **CR trials**。 |
+
+Adapty SDK v4 使用 `logShowFlow`。SDK v3 使用 `logShowPaywall`。关于您所在平台的代码，请参阅 <InlineTooltip tooltip="追踪付费墙查看事件">[iOS](present-remote-config-paywalls#track-paywall-view-events)、[Android](present-remote-config-paywalls-android#track-paywall-view-events)、[React Native](present-remote-config-paywalls-react-native#track-paywall-view-events)、[Flutter](present-remote-config-paywalls-flutter#track-paywall-view-events)、[Unity](present-remote-config-paywalls-unity#track-paywall-view-events)、[Kotlin Multiplatform](present-remote-config-paywalls-kmp#track-paywall-view-events)、[Capacitor](present-remote-config-paywalls-capacitor#track-paywall-view-events)</InlineTooltip>。
+
+每个版位都有各自的浏览数据。例如，用户引导版位中某个流程的浏览量，不会影响另一个版位中自定义付费墙的数据。
+
+如果你的代码针对来自 Flow & Paywall Builder 的流程调用了 `logShowFlow`，Adapty 会忽略那些已经看过该流程的用户所产生的 `logShowFlow` 调用。对于从未看过该流程的用户（例如调用后流程未能显示），每次 `logShowFlow` 调用都会计入一次流程浏览。当一个流程同时存在这两类用户时，**Views** 将变为一个[估算值](#flow-views-and-completions)。
+
+Adapty 每次打开报告时都会重新计算，因此报告中每个日期的统计方式完全相同。当 Adapty 更新统计浏览量的方式时，该更新也会应用于过去的日期，其数据可能[与早期报告有所不同](discrepancies-and-troubleshooting#past-flow-and-paywall-view-numbers-differ-from-earlier-reports)。
+
+### 流程查看与完成情况 \{#flow-views-and-completions\}
+
+流程查看数据会出现在以下报告中：
+
+- [流程数据图表](flow-metrics)
+- [A/B 测试](results-and-metrics)和[版位](placement-metrics)数据图表（适用于流程版位）
+- 跨版位的流程 A/B 测试
+
+这些报告中的流程数据图表工作方式如下：
+
+- **Views**：用户看到该流程的次数。
+- **Unique views**：看到该流程的用户数。
+- **Completions** 和 **Unique completions**：用户到达流程最后一屏的次数，以及完成该流程的用户数。
+- **Unique completions rate**：**Unique completions** 除以看到该流程的用户数。
+
+:::warning
+如果你对使用 Flow & Paywall Builder 构建的流程调用 `logShowFlow`，则单次查看的归因会出错，**Views** 数据将变为近似值。
+:::
+
+### 漏斗与转化率中的付费墙浏览量 \{#paywall-views-in-funnels-and-conversions\}
+
+以下报告不使用流程浏览量，而是统计每位用户看到付费墙的次数（每人仅计一次）：
+
+- [漏斗](analytics-funnels#paywall-displayed)中的 **Paywall displayed** 步骤
+- [付费墙浏览 -> 试用](analytics-conversion#paywall-view---trial) 和 [付费墙浏览 -> 付费](analytics-conversion#paywall-view---paid) 转化率
+- [Export Analytics API](export-analytics-api) 和 [Adapty CLI](developer-cli-analytics)，二者返回的数据与看板一致
+
+在流程中，只有付费墙屏幕会计入付费墙展示次数。用户在到达付费墙屏幕之前退出流程，则不会产生任何付费墙展示记录。
+
+当你按 **Paywall** 对这些报告进行分组时，各行显示的是自定义付费墙以及旧版付费墙编辑工具创建的付费墙。由于流程本身不是付费墙，流程屏幕的付费墙展示次数会归入 **No Data**。如需按流程查看，请按 **Flow** 或 **Flow screen** 进行分组或筛选。
+
+这些报告中的数字与流程指标中的 **Views** 存在差异：
+
+- 这些报告显示的是付费墙浏览量，而非流程浏览量。
+- 这些报告中每位用户仅计入一次。
+- 漏斗仅统计在所选日期范围内安装应用的用户。
+
 ## 佣金与税费 \{#commissions-and-taxes\}
 
 与收入相关的数据图表提供了一个下拉菜单，用于设置 Adapty 计算收入的方式：

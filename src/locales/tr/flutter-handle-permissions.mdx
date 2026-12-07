@@ -1,45 +1,59 @@
 ---
-title: "Flow'larda izin isteklerini yönetme - Flutter"
-description: "Flutter uygulamanızda bir flow'dan push bildirimi iznini AdaptyUISystemRequestsHandler ile kullanıcılardan isteyin ve kullanıcının yanıtını flow'a döndürün."
-metadataTitle: "Flow İzinlerini Yönetme - Flutter | Adapty Dokümanları"
+title: "Flow'larda izin isteklerini yönetin - Flutter"
+description: "Flutter uygulamanızda bir flow'dan push bildirimleri veya kamera erişimi gibi sistem izinlerini AdaptyUISystemRequestsHandler sınıfıyla isteyin ve sonuçları flow'a iletin."
+metadataTitle: "Flow İzinlerini Yönetin - Flutter | Adapty Dokümanları"
 ---
 
-Bir [flow](adapty-flow-builder), **Request permission** eylemiyle kullanıcılardan push bildirim izni isteyebilir; örneğin bildirimlerin ne işe yaradığını anlatan bir onboarding ekranında. Adapty SDK, sistem izin diyalogunu kendisi göstermez. İsteği uygulamanızdaki bir `AdaptyUISystemRequestsHandler`'a iletir. Uygulamanız diyalogu gösterir, kullanıcının yanıtını döndürür ve flow devam eder.
+Bir [flow](adapty-flow-builder), **Request permission** eylemiyle kullanıcılardan sistem izni isteyebilir. Uygulamanız bildirimleri, kamerayı, konumu veya korunan başka bir özelliği kullanmadan önce, işletim sistemi kullanıcılardan sistem izni ister. Örneğin, bir flow; onboarding ekranında bildirimleri açıklayarak push bildirimi izni isteyebilir ya da belge taran bir özellikten önce kamera erişimi talep edebilir. Adapty SDK'sı sistem izni iletişim kutusunu kendisi göstermez. İzin isteğini uygulamanızdaki bir `AdaptyUISystemRequestsHandler` alt sınıfına iletir. Uygulamanız iletişim kutusunu gösterir ve sonucu flow'a geri iletir. Flow daha sonra devam eder.
 
 ## Başlamadan önce \{#before-you-start\}
 
 Şunlara ihtiyacınız var:
 
-- **Adapty Flutter SDK 4.0.0 veya üzeri**: Daha eski sürümlerde `AdaptyUISystemRequestsHandler` bulunmaz. Bkz. [SDK'yı yükle ve yapılandır](sdk-installation-flutter).
-- **Request permission eylemi içeren bir flow**: Flow & Paywall Builder'da, bir öğenin **On Tap** veya **On Screen Appear** tetikleyicisine **Request permission** eylemini ekleyin. **After response** bölümünde, kullanıcı yanıt verdikten sonra çalışacak eylemleri (örneğin **Navigate Next**) ekleyin. Eylem ayarları için bkz. [Request permission](onboarding-actions#request-permission).
-- **Bildirim iletişim kutusunu gösteren bir kütüphane**: Örnekte [permission_handler](https://pub.dev/packages/permission_handler) kullanılmaktadır. Başka bir paket veya kendi platform kodunuz da aynı şekilde çalışır.
-- **Android manifest dosyanızda `POST_NOTIFICATIONS` izni ve `targetSdk` 33 veya üzeri**: Android 13 ve sonraki sürümler, bildirim izni iletişim kutusunu yalnızca bu izni bildiren ve Android 13 veya üzerini hedefleyen uygulamalara gösterir:
+- **Adapty Flutter SDK 4.0.0 veya üzeri**: Önceki sürümlerde `AdaptyUISystemRequestsHandler` sınıfı bulunmaz. Bkz. [SDK'yı yükle ve yapılandır](sdk-installation-flutter).
+- **İzin diyaloglarını gösteren bir kütüphane**: Örneklerde, Android sürümünü okumak için [device_info_plus](https://pub.dev/packages/device_info_plus) ile birlikte [permission_handler](https://pub.dev/packages/permission_handler) kullanılmaktadır. Başka bir paket veya kendi platform kodunuz da aynı şekilde çalışır.
+- **İşleyicinizin istediği izinlerin bildirimleri**: iOS'ta amaç dizisi: `Info.plist` içinde uygulamanızın izne neden ihtiyaç duyduğunu kullanıcılara anlatan metin. Android'de ise Manifest dosyanızdaki bir `<uses-permission>` öğesi. Bkz. [İzinleri bildirin](#declare-the-permissions).
+- **Android'de push bildirimleri için `targetSdk` özelliğinin 33 veya üzeri olarak ayarlanması**: Yalnızca Android 13 veya üzerini hedefleyen uygulamalar, bildirim izin diyaloglarının ne zaman görüneceğini seçebilir.
+- **permission_handler 13.0.2 veya üzeri ve permission_handler_apple 9.6.4 veya üzeri**: `pubspec.yaml` dosyasına `permission_handler: ^13.0.2` ve `permission_handler_apple: ^9.6.4` ekleyin. permission_handler 13.0.2, permission_handler_android 14.1.0'a bağlıdır. 14.1.0 sürümü, kullanıcının bir seçim yapmadan kapattığı ilk diyalogu `PermissionStatus.permanentlyDenied` yerine `PermissionStatus.denied` olarak raporlar. permission_handler_apple 9.6.4 ise yalnızca uygulamayı kullanırken konum erişimi izni veren bir kullanıcı için `Permission.locationAlways.status` özelliğindeki hatayı düzeltir.
 
-  ```xml showLineNumbers title="android/app/src/main/AndroidManifest.xml"
-  <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-      <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-      <!-- ... -->
-  </manifest>
-  ```
+:::warning
+**Android'de, izin isteyen bir flow'u `AdaptyUIFlowPlatformView` widget'ı ile gösterin.** `AdaptyUI().createFlowView(...).present()` metoduyla sunulan bir flow, izin sonucunu yalnızca kapandıktan sonra alır ve bu nedenle ekranda bekler. `AdaptyUIFlowPlatformView` widget'ı için `MainActivity` sınıfınız `FlutterFragmentActivity` sınıfını genişletir: bkz. [Widget hiyerarşisine gömme](flutter-present-paywalls#embed-in-widget-hierarchy).
+:::
 
-- **CocoaPods ile iOS için**: [permission_handler kurulumunda](https://pub.dev/packages/permission_handler) açıklandığı gibi, `Podfile` dosyanızdaki `GCC_PREPROCESSOR_DEFINITIONS` bölümüne `PERMISSION_NOTIFICATIONS=1` ekleyin. Bu olmadan `Permission.notification.request()` reddedildi olarak döner ve iOS hiçbir iletişim kutusu göstermez. Swift Package Manager ile permission_handler, bildirim iznini varsayılan olarak dahil eder.
+:::note
+**Push bildirimi talebiniz zaten bir handler'da işleniyorsa**: Handler'ın push bildirim istekleri için herhangi bir kod değişikliğine ihtiyacı yoktur. `AdaptyUIPermissionResult.denied()` için flow, **After response** eylemlerini çalıştırır. Reddedin kullanıcılar için flow'un **When denied** eylemlerini çalıştırmasını istiyorsanız `AdaptyUIPermissionResult.denied('denied')` döndürün. Diğer izinleri talep etmek için kendi durumlarını handler'a ekleyin.
+:::
 
-## Flow bir izin nasıl talep eder \{#how-the-flow-requests-a-permission\}
+## İsteği bir flow'a ekleyin \{#add-the-request-to-a-flow\}
 
-1. Flow, **Request permission** eylemine ulaşır: kullanıcı elemana dokunur ya da ekran görünür.
-2. Adapty SDK, `AdaptyUIPermission.push` ile handler'ınızda `handlePermission` metodunu çağırır.
-3. Uygulamanız OS'tan izni ister ve `AdaptyUIPermissionResult.granted()` ya da `AdaptyUIPermissionResult.denied()` döndürür.
-4. Flow, **After response** eylemlerini çalıştırır. Her iki yanıt için de aynıdır.
+:::link
+Ana makale: [Bir flow'da izin isteme](flow-permissions)
+:::
 
-Flow, uygulamanız yanıt döndürene kadar ekranda bekler. Uygulamanız hiç yanıt vermezse flow ekranda kalmaya devam eder. İşletim sistemi diyaloğu göstermezse, örneğin kullanıcı daha önce zaten yanıt verdiyse, `Permission.notification.request()` önceki yanıtı hemen döndürür ve flow **After response** eylemlerini anında çalıştırır. Bu eylemler ekrandan çıkılmasına yol açıyorsa, kullanıcı izin isteyen ekranı yalnızca bir an için görür.
+Flow & Paywall Builder'da, bir öğenin **On Tap** veya **On Screen Appear** tetikleyicisine **Request permission** eylemini ekleyin. Eylemde, **Permission** açılır menüsünden izni seçin ve her sonuç için eylemleri ekleyin.
 
-**Ekranda Görünme** ile, kullanıcı **Geri git** eylemiyle ekrana geri döndüğünde flow yeni bir istek göndermez. **Dokunma** ile ise her dokunuş yeni bir istek gönderir; ancak bir istek yanıtınızı beklerken yapılan dokunuşlar bunun dışındadır.
+## Flow'un bir izin nasıl istediği \{#how-the-flow-requests-a-permission\}
+
+1. Flow, **Request permission** eylemine ulaşır: kullanıcı öğeye dokunur veya ekran görünür.
+2. Adapty SDK, eylemde seçilen izinle (örneğin `AdaptyUIPermission.push` veya `AdaptyUIPermission.camera`) handler'ınızın `handlePermission` metodunu çağırır.
+3. Uygulamanız OS'dan izni ister ve `AdaptyUIPermissionResult.granted()` ya da `AdaptyUIPermissionResult.denied()` döndürür.
+
+<FlowPermissionAnswers />
+
+Flow, uygulamanız sonucu iletene kadar ekranda bekler. Uygulamanız hiçbir zaman sonuç iletmezse, flow ekranda kalmaya devam eder. İşletim sistemi herhangi bir iletişim kutusu göstermiyorsa — örneğin kullanıcı bu isteğin öncesinde izni vermiş ya da reddetmişse — uygulamanız kullanıcının giriş yapmasını beklemeden sonucu flow'a iletir. Flow, bu sonuca karşılık gelen eylemleri hemen çalıştırır. Bu eylemler ekrandan çıkış yapıyorsa, kullanıcı izin isteyen ekranı yalnızca bir an için görür.
+
+Flow, uygulamanıza aynı anda yalnızca bir izin isteği gönderir. [Aksiyonun tetikleyicisi](onboarding-actions#request-permission), flow'un bu isteği ne sıklıkla göndereceğini belirler. Handler'ınız aynı izni tekrar alabilir; örneğin her dokunuşta: mevcut izin durumuna uygun sonucu döndürün.
 
 ## Handler'ı uygulayın \{#implement-the-handler\}
 
-İzin isteklerini yanıtlamak için `AdaptyUISystemRequestsHandler`'ı genişleten bir sınıf oluşturun ve `handlePermission`'ı uygulayın. Uygulamanızın talep etmediği izinler için denied döndürün.
+:::warning
+**Yalnızca uygulamanızın tanımladığı izinleri isteyin. Diğer tüm izinler için handler'ınızdaki tek bir wildcard case (`_`), `AdaptyUIPermissionResult.denied('unsupported')` döndürür.** Çoğu izin için, `Info.plist` dosyasında amaç dizesi (purpose string) eksik olan bir izni uygulama istediğinde iOS uygulamayı sonlandırır. Bir flow yazarı istediği zaman herhangi bir izin isteği ekleyebilir; bu flow, ilgili istek eklenmeden önce yayımlanan uygulama sürümlerine de ulaşır.
+:::
+
+Flow'a izin isteği sonuçlarını iletmek için `AdaptyUISystemRequestsHandler` sınıfını genişleten bir sınıf oluşturun ve `handlePermission` metodunu implement edin. Bu örnekte handler, bildirim ve kamera erişimi ister. Diğer tüm izinler için herhangi bir diyalog göstermeden `AdaptyUIPermissionResult.denied('unsupported')` döner:
 
 ```dart showLineNumbers title="Flutter"
+
 
 class FlowSystemRequestsHandler extends AdaptyUISystemRequestsHandler {
   @override
@@ -48,17 +62,16 @@ class FlowSystemRequestsHandler extends AdaptyUISystemRequestsHandler {
     AdaptyUIPermission permission,
     Map<String, String>? customArgs,
   ) async {
-    // Answer "denied" to every permission your app doesn't request
-    if (permission != AdaptyUIPermission.push) {
-      return const AdaptyUIPermissionResult.denied();
-    }
-
     try {
-      final status = await Permission.notification.request();
-      return status.isGranted
-          ? const AdaptyUIPermissionResult.granted()
-          : const AdaptyUIPermissionResult.denied();
+      return await switch (permission) {
+        AdaptyUIPermission.push => requestPush(),
+        AdaptyUIPermission.camera => requestCamera(),
+        // Add a case for each permission that your app requests.
+        // A permission that this app version doesn't request: pass the result without a dialog.
+        _ => Future.value(const AdaptyUIPermissionResult.denied('unsupported')),
+      };
     } catch (_) {
+      // Not the user's choice: the flow runs the After response actions.
       return const AdaptyUIPermissionResult.denied();
     }
   }
@@ -71,30 +84,279 @@ class FlowSystemRequestsHandler extends AdaptyUISystemRequestsHandler {
 }
 ```
 
-`handlePermission` şunu alır:
+Başka bir izin istemek için `switch` ifadesine bir `case` ekleyin. Ardından [Her izin için kod](#code-for-each-permission) bölümünden ilgili işlevi ekleyin.
 
-- **`view`**: İsteği gönderen flow view'ı.
-- **`permission`**: Flow'un talep ettiği izin. **Request permission** aksiyonu `AdaptyUIPermission.push` gönderir.
-- **`customArgs`**: İsteğin özel argümanları. **Request permission** aksiyonu hiçbir şey göndermez, dolayısıyla değer `null`'dur.
+`requestPush` ve `requestCamera` işlevleri, [Yeni bir reddi önceki bir reddeden ayırt etme](#tell-a-new-refusal-from-an-earlier-refusal) bölümündeki yardımcı fonksiyonları kullanır.
 
-`handlePermission` hata fırlatırsa veya hiç tamamlanmazsa, flow yanıt alamaz ve ekranda kalır. Örnek bu nedenle hataları yakalar.
+### İsteği Okuyun
 
-Verilen bir izin, uygulamanızın bildirim göstermesine olanak tanır. Push bildirimleri almak için, cihazı push sağlayıcınıza kaydedin; bunu uygulamanız flow'ların dışında zaten yapar.
+`handlePermission` metodu şu parametreleri alır:
 
-Bir handler kaydedildiğinde, Adapty SDK uygulama değerlendirme isteklerini `handleAppReviewRequest` metoduna iletir; bu metodun temel uygulaması hiçbir şey yapmaz. Örnekte native değerlendirme istemi kullanılmaktadır.
+- **`view`**: İsteği gönderen flow view'i.
+- **`permission`**: Aksiyonda seçilen izin. `AdaptyUIPermission` sınıfı, [İzinleri bildirin](#declare-the-permissions) bölümündeki her değer için camelCase biçiminde bir sabit içerir: örneğin, `location_when_use` için `AdaptyUIPermission.locationWhenInUse`. `value` özelliği, değeri string olarak döndürür.
+- **`customArgs`**: İsteğin özel argümanları. **Request permission** aksiyonu hiçbir şey göndermez, bu nedenle değer `null`'dur.
+
+### Sonucu flow'a aktarın \{#pass-the-result-to-the-flow\}
+
+Sonucu flow'a aktarmak için:
+
+1. `handlePermission` metodunda sistem iletişim kutusunu gösterin.
+2. Kullanıcı izin verdiyse `AdaptyUIPermissionResult.granted()`, vermediyse `AdaptyUIPermissionResult.denied()` döndürün.
+3. Flow'un **When denied** eylemlerini çalıştırması için `AdaptyUIPermissionResult.denied` argümanı olarak `'denied'`, `'restricted'` veya `'permanently_denied'` değerini geçin. Örneğin: `AdaptyUIPermissionResult.denied('permanently_denied')`. Bu argüman kullanılmadan flow, **After response** eylemlerini çalıştırır.
+
+<FlowPermissionStrings />
+
+`AdaptyUIPermissionResult.granted` yapıcısı da isteğe bağlı bir argüman alır. Örneğin, `AdaptyUIPermissionResult.granted('limited')`.
+
+### Yeni bir reddi önceki bir redden ayırt etme \{#tell-a-new-refusal-from-an-earlier-refusal\}
+
+Analizlerinizde, flow içinde izni reddeden kullanıcıları bunu daha önce reddetmiş kullanıcılardan ayırt edebilirsiniz. Bunun için, kullanıcı bu iletişim kutusunda reddettiğinde `denied` değerini geçirin. İşletim sistemi, kullanıcı daha önce reddettiği için iletişim kutusu göstermediğinde ise `permanently_denied` değerini geçirin. Her iki argüman da **When denied** eylemlerini çalıştırır; [`flow_permission_answered` olayının](#track-permission-requests-in-analytics) `outcome` özelliği bunları birbirinden ayırt eder.
+
+`requestAndAnswer` fonksiyonu, permission_handler ile bir izin talep eder ve sonucu flow'a döndürür. [Her izin durumu için argümanlar](#arguments-for-each-permission-status), `PermissionStatus` enum'unun her değeri için fonksiyonun ilettiği argümanı listeler.
+
+`requestAndAnswer` fonksiyonu, izin durumunu istek öncesi ve sonrası karşılaştırarak bunları birbirinden ayırt eder. Karşılaştırma, yalnızca flow'un bir durumda çalıştırdığı eylemleri değiştirir. Kullanıcı bir seçim yapmadan iletişim kutusunu kapattığında veya iOS'ta uyarı görünmediğinde, fonksiyon argümansız olarak izin verilmedi sonucu iletir. Flow bunun üzerine **After response** eylemlerini çalıştırır.
+
+Her izin için kullanılan fonksiyonlar şu yardımcıları kullanır:
+
+```dart showLineNumbers title="Flutter"
+/// How long to wait for an iOS alert: under 60 seconds, when the flow reports flow_permission_unanswered.
+const iosAlertTimeout = Duration(seconds: 50);
+
+/// The result for a permission_handler status.
+AdaptyUIPermissionResult answerFromStatus(PermissionStatus status) {
+  return switch (status) {
+    PermissionStatus.granted => const AdaptyUIPermissionResult.granted('granted'),
+    PermissionStatus.limited => const AdaptyUIPermissionResult.granted('limited'),
+    PermissionStatus.provisional => const AdaptyUIPermissionResult.granted('provisional'),
+    PermissionStatus.restricted => const AdaptyUIPermissionResult.denied('restricted'),
+    PermissionStatus.permanentlyDenied => const AdaptyUIPermissionResult.denied('permanently_denied'),
+    PermissionStatus.denied => const AdaptyUIPermissionResult.denied('denied'),
+  };
+}
+
+/// Requests [permission] and passes the result with the argument that the flow expects.
+/// On iOS, [timeout] limits the wait for the alert.
+Future<AdaptyUIPermissionResult> requestAndAnswer(
+  Permission permission, {
+  Duration? timeout,
+}) async {
+  if (Platform.isIOS) {
+    // On iOS, permission_handler reports "not asked yet" as denied.
+    final before = await permission.status;
+    // Decided earlier: iOS shows no alert, so pass the result right away.
+    if (before != PermissionStatus.denied) return answerFromStatus(before);
+
+    var request = permission.request();
+    if (timeout != null) {
+      request = request.timeout(timeout, onTimeout: () => permission.status);
+    }
+    return switch (await request) {
+      // permission_handler reports "Don't Allow" in this alert as permanentlyDenied.
+      PermissionStatus.permanentlyDenied => const AdaptyUIPermissionResult.denied('denied'),
+      // Still not asked: the user closed the alert without making a choice, or the alert didn't appear.
+      PermissionStatus.denied => const AdaptyUIPermissionResult.denied(),
+      final after => answerFromStatus(after),
+    };
+  }
+
+  final rationaleBefore = await permission.shouldShowRequestRationale;
+  return answerOnAndroid(await permission.request(), permission, rationaleBefore);
+}
+
+/// Applies the Android rationale rule to a permission_handler result.
+Future<AdaptyUIPermissionResult> answerOnAndroid(
+  PermissionStatus status,
+  Permission permission,
+  bool rationaleBefore,
+) async {
+  // A rationale before the request: the user saw the dialog and declined it again.
+  if (status == PermissionStatus.permanentlyDenied && rationaleBefore) {
+    return const AdaptyUIPermissionResult.denied('denied');
+  }
+  // No rationale before or after: the user closed the first dialog without making a choice.
+  if (status == PermissionStatus.denied && !await permission.shouldShowRequestRationale) {
+    return const AdaptyUIPermissionResult.denied();
+  }
+  return answerFromStatus(status);
+}
+
+/// The Android API level of the device.
+Future<int> androidSdkInt() async => (await DeviceInfoPlugin().androidInfo).version.sdkInt;
+```
+
+### Hataları Yönetme \{#handle-errors\}
+
+`handlePermission` metodu bir hata fırlatırsa, 4.4.1 öncesi Adapty Flutter SDK sürümleri flow'a herhangi bir sonuç iletmez; bu nedenle `FlowSystemRequestsHandler` sınıfı hataları kendi içinde yakalar. `handlePermission` metodu hiç tamamlanmazsa, flow ekranda kalmaya devam eder; bu nedenle `requestAndAnswer` fonksiyonu iOS uyarısı için bir zaman aşımı parametresi kabul eder. Zaman aşımı dolduğunda, iOS üzerindeki permission_handler çağrısını iOS yetkilendirme durumunu döndürene kadar açık tutar. O zamana kadar diğer tüm permission_handler çağrıları hata fırlatır; bu nedenle bir sonraki izin isteği için flow, **After response** eylemlerini çalıştırır.
+
+### Uygulama değerlendirme istekleri \{#app-review-requests\}
+
+Uygulamanız bir işleyici kaydederse, Adapty SDK uygulama değerlendirme isteklerini `handleAppReviewRequest` metoduna iletir. Temel metot hiçbir şey yapmaz, bu yüzden örnek yerel değerlendirme isteği ekranını korur.
 
 ## Handler'ı kaydedin \{#register-the-handler\}
 
 :::warning
-**Handler olmadan flow, izin isteğinde durur.** Uygulamanız herhangi bir handler kaydetmezse, Adapty SDK hem iOS hem Android'de flow'a yanıt göndermez. Flow, isteği gönderen ekranda kalır ve **After response** aksiyonlarını çalıştırmaz.
+**Handler olmadan kullanıcı hiçbir izin diyaloğu görmez.** Uygulamanız herhangi bir handler kaydetmezse, 4.4.1 öncesi Adapty Flutter SDK sürümleri iOS ve Android'de flow'a hiçbir sonuç iletmez. Flow, izin isteği gönderen ekranda kalmaya devam eder. 4.4.1 sürümünden itibaren SDK, argümansız olarak reddedildi sonucu iletir ve flow **After response** eylemlerini çalıştırır.
 :::
 
-Tüm flow'lardan gelen izin isteklerini handler'ınıza göndermek için, bir flow sunmadan önce `AdaptyUI().setSystemRequestsHandler` fonksiyonunu bir kez çağırın. Örneğin, flow olayları gözlemcisini ayarladıktan hemen sonra çağırabilirsiniz:
+Tüm flow'lardan gelen izin isteklerini handler'ınıza göndermek için, bir flow sunmadan önce `AdaptyUI().setSystemRequestsHandler` metodunu bir kez çağırın. Örneğin, flow olayları gözlemcisini ayarladıktan hemen sonra çağırabilirsiniz:
 
 ```dart showLineNumbers title="Flutter"
 AdaptyUI().setSystemRequestsHandler(FlowSystemRequestsHandler());
 ```
 
+## İzinleri Tanımlayın \{#declare-the-permissions\}
+
+Handler'ınızın talep ettiği her izin için, iOS'ta `ios/Runner/Info.plist` dosyasına ve Android'de `android/app/src/main/AndroidManifest.xml` dosyasına şu tanımlamaları ekleyin:
+
+<FlowPermissionDeclarations />
+
+Örneğin, yalnızca bildirim ve kamera erişimi talep eden bir uygulama, iOS'ta `Info.plist` dosyasına `NSCameraUsageDescription` anahtarını ekler. Android'de ise uygulama şu izinleri tanımlar:
+
+```xml showLineNumbers title="android/app/src/main/AndroidManifest.xml"
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- ... -->
+</manifest>
+```
+
+4.0.0 sürümünden itibaren Adapty Flutter SDK, iOS için yalnızca [Swift Package Manager](migration-to-flutter-sdk-v4#ios-native-sdks-now-come-through-swift-package-manager) ile derlenir; bu nedenle Flutter, permission_handler_apple'ı da Swift Package Manager ile derler. permission_handler_apple, bir izni yalnızca ilgili amaç dizesi `Info.plist` dosyasında yer aldığında dahil eder ve `Podfile` makrolarına ihtiyaç duymaz. Dahil edilmeyen bir izin "reddedildi" sonucunu döndürür ve iOS herhangi bir diyalog göstermez. [permission_handler README](https://pub.dev/packages/permission_handler) dosyasındaki şu kurallara uyun:
+
+- **Bir `Info.plist` anahtarı ekledikten veya değiştirdikten sonra**: Xcode paket önbelleğini `rm -rf ~/Library/Developer/Xcode/DerivedData` komutuyla bir kez temizleyin.
+- **Xcode.app üzerinden derleme yaparken**: permission_handler, `Info.plist` dosyasını bulamazsa tüm izinleri atlar ve her istek reddedilmiş olarak döner. README'de açıklandığı gibi `PERMISSION_HANDLER_INFO_PLIST` değişkenini `launchctl setenv` ile ayarlayın.
+
+Her iznin kullanıcılara ne gösterdiği, hangi işletim sistemi sürümlerini gerektirdiği ve hangi sonucun iletileceği hakkında bilgi için [iOS](ios-system-permissions) ve [Android](android-system-permissions) sayfalarındaki Sistem izinleri bölümüne bakın.
+
 ## İzin isteğini test etme \{#test-the-permission-request\}
 
-iOS, bildirim iletişim kutusunu uygulama başına yalnızca bir kez gösterir. Android ise kullanıcı bildirimlere izin verdikten veya iki kez reddettikten sonra bu kutuyu göstermeyi bırakır. Flow'u test ederken iletişim kutusunu tekrar görmek için uygulamayı cihazdan silip yeniden yükleyin. Ardından flow'u açın ve **Request permission** eylemine ulaşın. Ekran kalıp hiçbir iletişim kutusu görünmüyorsa flow henüz bir yanıt almamış demektir: uygulamanızın flow'u göstermeden önce handler'ı kaydettiğinden emin olun. Flow bir iletişim kutusu göstermeden ilerliyorsa Android uygulamasının `POST_NOTIFICATIONS` bildirdiğinden ve Android 13 veya sonraki sürümü hedeflediğinden, iOS `Podfile` dosyasının ise `PERMISSION_NOTIFICATIONS` özelliğini etkinleştirdiğinden emin olun.
+iOS, uygulama başına her izin uyarısını yalnızca bir kez gösterir; çünkü iOS kullanıcının tercihini saklar. Aşağıdaki izinler bu kuralın istisnasıdır:
+
+- **Konum**: **Allow Once** süresi dolduktan sonra konum uyarısı tekrar görünür. İkinci bir uyarıda kullanıcı, erişimi Her Zaman veya hassas konuma yükseltebilir. Hassas konum isteyen uyarı, sonraki bir oturumda tekrar görünebilir.
+- **Sağlık verileri**: Her veri türü için uygulama ilk kez istekte bulunduğunda Sağlık erişim sayfası tekrar görüntülenir.
+- **Uygulama takibi (ATT)**: AB'de, kullanıcının izlemeyi uyarıda kabul etmesinden veya reddetmesinden bir yıl sonra uygulama yeniden sorabilir.
+- **Takvim**: iOS 17 ve sonrasında, kullanıcı yalnızca yazma erişimi verdikten sonra tam erişim için yapılan ilk istek ikinci bir uyarı gösterir.
+
+Android, kullanıcı izni verdikten sonra izin iletişim kutusunu göstermeyi durdurur. Android 11 ve sonrasında ise kullanıcı izni iki kez reddettikten sonra Android bu iletişim kutusunu bir daha göstermez. Flow'u test ederken iOS veya Android'de izin iletişim kutusunu tekrar görmek için uygulamayı cihazdan silip yeniden yükleyin. Ardından flow'u açın ve **Request permission** eylemine ulaşın.
+
+Hiçbir iletişim kutusu görünmüyorsa aşağıdaki listede nedeni bulun:
+
+- **Ekran kalır**: Uygulamanız flow'a herhangi bir sonuç iletmedi. Handler'ı, flow'u göstermeden önce kaydedin. Android'de flow'u `AdaptyUIFlowPlatformView` widget'ı ile gösterin.
+- **Flow devam eder**: Flow, izin isteğini gönderdikten hemen sonra bir sonuç aldı. Handler'ı kaydedin ve izni her iki platformda da bildirin. iOS'ta `Info.plist` anahtarını ekledikten sonra DerivedData'yı temizleyin. Android'de bildirimler için Android 13 veya sonrasını hedefleyin.
+
+## İzin isteklerini analitikte takip et \{#track-permission-requests-in-analytics\}
+
+Kullanıcıların her izin isteğine nasıl yanıt verdiğini görmek için [flow olayları gözlemcinizin](flutter-handling-events#analytics-events) `flowViewDidReceiveAnalyticEvent` metodundaki izin olaylarını okuyun.
+
+<FlowPermissionEvents />
+
+## Her izin için kod \{#code-for-each-permission\}
+
+Bu bölümdeki her fonksiyon bir izin talep eder ve sonucu flow'a döndürür. Diğer izinlere ait fonksiyonlar iki kalıbı izler. `requestCamera` fonksiyonu doğrudan bir isteği gösterirken, `requestLocationWhenInUse` fonksiyonu iOS uyarısı için zaman aşımlı bir isteği gösterir. Her işletim sisteminde nelerin talep edileceği ve hangi sonucun iletileceği hakkında [iOS](ios-system-permissions) ve [Android](android-system-permissions)'daki Sistem izinleri bölümüne bakın.
+
+### Her izin için kütüphane çağrıları \{#library-calls-for-each-permission\}
+
+Fonksiyonlar, sistem diyaloglarını göstermek için [permission_handler](https://pub.dev/packages/permission_handler) kullanır. Bu tablo, her değer için talep edilecek `Permission` sabitini listeler. Tire işareti, o işletim sisteminde permission_handler'ın ilgili izin için bir isteğe sahip olmadığı anlamına gelir. Böyle bir izin için `AdaptyUIPermissionResult.denied('unsupported')` döndürün ya da bir [platform kanalı](https://docs.flutter.dev/platform-integration/platform-channels) aracılığıyla kendi platform kodunuzda talep edin.
+
+| Değer | iOS | Android |
+|:------|:----|:--------|
+| `push` | `Permission.notification` | Android 13 ve sonrasında `Permission.notification`. Android 12 ve öncesinde istek olmaksızın `Permission.notification.isGranted` |
+| `tracking` | `Permission.appTrackingTransparency` | — |
+| `location_when_use` | `Permission.locationWhenInUse` | Hassas ve yaklaşık konum isteyen `Permission.locationWhenInUse` |
+| `location_always` | `Permission.locationWhenInUse` izni verildikten sonra `Permission.locationAlways` | `Permission.locationWhenInUse` izni verildikten sonra `Permission.locationAlways` |
+| `location_full_accuracy` | `Permission.locationWhenInUse`, ardından [geolocator](https://pub.dev/packages/geolocator) paketinden `Geolocator.requestTemporaryFullAccuracy` | `Permission.locationWhenInUse`, ardından geolocator paketinden `Geolocator.getLocationAccuracy` |
+| `camera` | `Permission.camera` | `Permission.camera` |
+| `microphone` | `Permission.microphone` | `Permission.microphone` |
+| `photos` | `Permission.photos` | Android 13 ve sonrasında `Permission.videos` ile birlikte `Permission.photos`, Android 12 ve öncesinde `Permission.storage` |
+| `media_library` | `Permission.mediaLibrary` | Android 13 ve sonrasında `Permission.audio`, Android 12 ve öncesinde `Permission.storage` |
+| `music` | — | — |
+| `speech` | `Permission.speech` | `Permission.microphone` |
+| `contacts` | `Permission.contacts` | `Permission.contacts` |
+| `calendar` | `Permission.calendarFullAccess` | `Permission.calendarFullAccess` |
+| `reminders` | `Permission.reminders` | — |
+| `health` | — | — |
+| `motion` | `Permission.sensors` | `Permission.activityRecognition` |
+| `bluetooth` | `Permission.bluetooth` | Android 12 ve sonrasında `Permission.bluetoothConnect` ile birlikte `Permission.bluetoothScan`, Android 11 ve öncesinde `Permission.location` |
+| `local_network` | — | API 37 veya üstünü hedefleyen uygulamalar için Android 17 ve sonrasında `Permission.accessLocalNetwork`. Aksi takdirde istek olmaksızın `AdaptyUIPermissionResult.granted('granted')` döner |
+| `homekit` | — | — |
+| `focus_status` | — | — |
+| `siri` | `Permission.assistant` | — |
+
+Yalnızca aşağıdaki permission_handler sabitlerini iOS'ta çağırın: `Permission.reminders`, `Permission.mediaLibrary`, `Permission.appTrackingTransparency` ve `Permission.assistant`. Android'de, permission_handler bu sabitler için herhangi bir diyalog göstermez: `Permission.reminders` ve `Permission.mediaLibrary` granted (izin verildi) döndürür, dolayısıyla flow **When allowed** eylemlerini çalıştırır. `Permission.appTrackingTransparency` ve `Permission.assistant` ise denied (reddedildi) döndürür. Android'de `Permission.sensors`, vücut sensörü iznidir: `motion` için `Permission.activityRecognition` isteyin.
+
+Kütüphane, bu değerleri çağırma şekli System permissions sayfasındakinden farklıdır: [iOS](ios-system-permissions) ve [Android](android-system-permissions):
+
+- **`tracking`**: `Permission.appTrackingTransparency`'nin `request()` metodu, uyarıyı yalnızca kullanıcı izlemeyi kabul etmeden veya reddetmeden önce gösterir. AB'de, kullanıcının uyarıda izlemeyi kabul etmesinden veya reddetmesinden bir yıl sonra iOS, uygulamanın yeniden sormasına izin verir. permission_handler uyarıyı tekrar gösteremez: depolanan durumu döndürür.
+- **`location_always`**: iOS'ta, `Permission.locationAlways`'in `request()` metodu, kullanıcı uygulamayı kullanırken konum iznini verene kadar hata fırlatır. Bu nedenle yeni bir kullanıcı iki uyarı görür: önce uygulamayı kullanırken konum için uyarı, ardından yükseltme uyarısı. Uygulamanız flow'a hiçbir zaman `provisional` geçmez. Uygulamayı kullanırken konum izni verildikten sonra, metod kullanıcı yükseltme uyarısında bir seçenek belirlemeden önce döner. Sonucu aktarmak için [yükseltme uyarısı kapanana kadar bekleyin](ios-system-permissions#location_always), ardından `Permission.locationAlways.status` özelliğini okuyun.
+- **`location_full_accuracy`**: iOS'ta, `Geolocator.requestTemporaryFullAccuracy` metodu hem kullanıcı yaklaşık konumu koruyunca hem de iOS hiç uyarı göstermeyince `LocationAccuracyStatus.reduced` döndürür. Bu metodu çağırırken `purposeKey` parametresini `Info.plist` içindeki `NSLocationTemporaryUsageDescriptionDictionary` sözlüğünün bir anahtarına ayarlayın. Başka herhangi bir anahtar için iOS hiç uyarı göstermez.
+- **`speech`**: Android'de, `Permission.microphone` sabiti yalnızca `RECORD_AUDIO` iznini talep eder. permission_handler, konuşma tanıma hizmeti olmayan bir cihazı algılamaz. Bu tür bir cihazda flow'a `unsupported` geçmek için `SpeechRecognizer.isRecognitionAvailable()` metodunu bir [platform channel](https://docs.flutter.dev/platform-integration/platform-channels) aracılığıyla çağırın.
+- **`calendar`**: Android'de, yalnızca etkinlikleri okuyan bir uygulamada bile hem `READ_CALENDAR` hem de `WRITE_CALENDAR` izinlerini bildirin. Manifest'te bu izinlerden biri eksikse `Permission.calendarFullAccess` için yapılan istek, iletişim kutusu gösterilmeden `PermissionStatus.denied` döndürür.
+- **`reminders`**: `NSRemindersUsageDescription` anahtarını `Info.plist`'e ekleyin; yalnızca iOS 17 ve sonrasını destekleyen bir uygulamada da bunu yapın. Bu anahtar olmadan permission_handler hatırlatıcıları dışarıda bırakır ve iOS hiç iletişim kutusu göstermez.
+- **`calendar` ve `reminders`**: iOS'ta `EKEventStore` sınıfının bir istek metodu başarısız olduğunda, permission_handler `PermissionStatus.permanentlyDenied` raporlar; bu nedenle `requestAndAnswer` fonksiyonu, argüman geçmek yerine `denied` geçer.
+
+### Push bildirimleri \{#push\}
+
+`POST_NOTIFICATIONS` iznini Android manifest dosyasına ekleyin. iOS için `Info.plist` dosyasına herhangi bir anahtar eklemenize gerek yoktur. Sistem izinleri için [iOS](ios-system-permissions#push) ve [Android](android-system-permissions#push) sayfalarına bakın.
+
+```dart showLineNumbers title="Flutter"
+Future<AdaptyUIPermissionResult> requestPush() async {
+  if (Platform.isAndroid && await androidSdkInt() < 33) {
+    // Android 12 and earlier show no dialog: pass the result from the notification settings.
+    return await Permission.notification.isGranted
+        ? const AdaptyUIPermissionResult.granted('granted')
+        : const AdaptyUIPermissionResult.denied('permanently_denied');
+  }
+  return requestAndAnswer(Permission.notification);
+}
+```
+
+- Kullanıcı bildirim iznini verdiyse uygulamanız bildirim gösterebilir. Push bildirimleri almak için, cihazı flow'ların dışında yaptığınız gibi push sağlayıcınıza kaydedin.
+- **Kısıtlama**: iOS'ta `requestAuthorization(options:)` yöntemi başarısız olduğunda, permission_handler `PermissionStatus.permanentlyDenied` bildirir; bu nedenle `requestPush` fonksiyonu argüman göndermek yerine `denied` iletir.
+
+### Uygulama kullanılırken konum \{#location_when_use\}
+
+`NSLocationWhenInUseUsageDescription` anahtarını `Info.plist` dosyasına ekleyin. `ACCESS_COARSE_LOCATION` ve `ACCESS_FINE_LOCATION` izinlerini Android manifest dosyasına ekleyin. [iOS](ios-system-permissions#location_when_use) ve [Android](android-system-permissions#location_when_use) için Sistem izinlerine bakın.
+
+```dart showLineNumbers title="Flutter"
+Future<AdaptyUIPermissionResult> requestLocationWhenInUse() {
+  // On Android, this requests precise and approximate location together.
+  return requestAndAnswer(Permission.locationWhenInUse, timeout: iosAlertTimeout);
+}
+```
+
+- **Sınırlama**: Android'de permission_handler, istekten önce yaklaşık konumu reddedilmiş olarak raporlar. Yalnızca yaklaşık konuma izin veren kullanıcılar, kesin konuma izin verene kadar her istekte iletişim kutusunu görür. permission_handler, iletişim kutusundaki her iki seçim için de granted döndürür.
+
+### Kamera \{#camera\}
+
+`NSCameraUsageDescription` anahtarını `Info.plist` dosyasına ve `CAMERA` iznini Android manifest dosyasına ekleyin. Sistem izinleri için [iOS](ios-system-permissions#camera) ve [Android](android-system-permissions#camera) sayfalarına bakın.
+
+```dart showLineNumbers title="Flutter"
+Future<AdaptyUIPermissionResult> requestCamera() async {
+  if (Platform.isAndroid) {
+    final features = (await DeviceInfoPlugin().androidInfo).systemFeatures;
+    if (!features.contains('android.hardware.camera.any')) {
+      return const AdaptyUIPermissionResult.denied('unsupported');
+    }
+  }
+  return requestAndAnswer(Permission.camera);
+}
+```
+
+### Her izin durumu için argümanlar \{#arguments-for-each-permission-status\}
+
+`permission_handler` paketinin `PermissionStatus` enum'ının her değeri için `requestAndAnswer` fonksiyonu şu argümanı iletir:
+
+| `PermissionStatus` | Geçirilecek argüman | Flow'un çalıştırdığı eylemler |
+|:-------------------|:---------------|:--------|
+| `granted` | `granted` | **İzin verildiğinde** |
+| `limited` | `limited` | **İzin verildiğinde** |
+| `provisional` | `provisional` | **İzin verildiğinde** |
+| `restricted` | `restricted` | **Reddedildiğinde** |
+| Android'de `denied`, istek sonrası gerekçeyle | `denied` | **Reddedildiğinde** |
+| Android'de `denied`, istek sonrası gerekçe olmaksızın: kullanıcı ilk iletişim kutusunu seçim yapmadan kapattı | Argüman yok | **Yanıt sonrası** |
+| iOS'ta istek sonrası `denied`: kullanıcı uyarıyı seçim yapmadan kapattı ya da uyarı hiç görünmedi | Argüman yok | **Yanıt sonrası** |
+| iOS'ta istek tarafından döndürülen `permanentlyDenied` | `denied` | **Reddedildiğinde** |
+| İstek öncesinde iOS'ta `permanentlyDenied` | `permanently_denied` | **Reddedildiğinde** |
+| Android'de istek öncesinde gerekçeyle `permanentlyDenied`: kullanıcı iletişim kutusunu tekrar reddetti | `denied` | **Reddedildiğinde** |
+| Android'de istek öncesinde gerekçe olmaksızın `permanentlyDenied`: Android hiçbir iletişim kutusu göstermedi | `permanently_denied` | **Reddedildiğinde** |
+
+iOS'ta, permission_handler çoğu reddetme durumu için `PermissionStatus.permanentlyDenied` döndürür; uyarı hemen ardından da bunu döndürür ve uygulamanın henüz talep etmediği bir izin için `PermissionStatus.denied` döndürür. `requestAndAnswer` fonksiyonu önce `permission.status` özelliğini okur: istekten önce `PermissionStatus.permanentlyDenied` daha önceki bir reddetmeyi, istekten sonra `PermissionStatus.permanentlyDenied` ise bu uyarıdaki reddetmeyi ifade eder. Kapatılan bir konum uyarısı `PermissionStatus.denied` döndürür. Android'de, permission_handler ilk reddetme için `PermissionStatus.denied`, kullanıcı tekrar reddedince ya da Android hiç diyalog göstermeyince `PermissionStatus.permanentlyDenied` döndürür. Bu durumları birbirinden ayırt etmek için fonksiyon, istekten önce gerekçeyi okur: gerekçe varsa kullanıcı diyalogu görmüş demektir ve fonksiyon `denied` argümanını geçer.

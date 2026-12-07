@@ -1,0 +1,144 @@
+---
+title: "Kiểm soát tin nhắn từ cửa hàng trong Kotlin Multiplatform SDK"
+description: "Chọn thời điểm ứng dụng Kotlin Multiplatform của bạn hiển thị tin nhắn từ App Store và Google Play về tăng giá, vấn đề thanh toán và thanh toán bị từ chối, để chúng không làm gián đoạn flow hoặc onboarding."
+metadataTitle: "Kiểm soát tin nhắn từ cửa hàng | Kotlin Multiplatform SDK | Tài liệu Adapty"
+---
+
+App Store và Google Play đôi khi cần hiển thị cho người dùng của bạn một tin nhắn về gói đăng ký của họ:
+
+- **App Store**: Yêu cầu chấp thuận tăng giá, thông báo vấn đề thanh toán, hoặc ưu đãi thu hút khách hàng cũ. Theo mặc định, StoreKit tự hiển thị các tin nhắn này khi ứng dụng đang mở.
+- **Google Play**: Thông báo rằng thanh toán gói đăng ký bị từ chối và cần cập nhật phương thức thanh toán. Bắt đầu từ SDK 4.3.0-beta.1, Adapty SDK mặc định yêu cầu các tin nhắn này mỗi khi một `Activity` của ứng dụng khởi động sau `activate`, kể cả khi ứng dụng quay lại foreground.
+
+Dù thế nào, một thông báo có thể xuất hiện trên flow, onboarding, hoặc trang thanh toán. Để tự chọn thời điểm hiển thị, hãy chuyển SDK sang chế độ xử lý thông báo thủ công và gọi `showStoreMessages` khi thông báo không làm gián đoạn người dùng.
+
+:::warning
+Ở chế độ thủ công, cửa hàng sẽ không tự hiển thị thông báo. Nếu ứng dụng của bạn không bao giờ gọi `showStoreMessages`, người dùng sẽ không bao giờ thấy yêu cầu xác nhận tăng giá, thông báo vấn đề thanh toán, hay thông báo thanh toán bị từ chối.
+:::
+
+## Trước khi bắt đầu \{#before-you-start\}
+
+Bạn cần:
+
+- **Adapty Kotlin Multiplatform SDK 4.3.0-beta.1 trở lên**: Các phiên bản cũ hơn không có store messages API.
+- **iOS 16 trở lên** để nhận thông báo từ App Store: StoreKit không gửi thông báo tới ứng dụng trên các phiên bản cũ hơn. Trên iOS 15, `getPendingStoreMessageTypes` và `showStoreMessages` sẽ thất bại với lỗi `AdaptyErrorCode.DECODING_FAILED`, vì vậy nếu ứng dụng của bạn hỗ trợ iOS 15, hãy xử lý lỗi trong `onError` như các ví dụ bên dưới.
+
+## Bật xử lý thủ công \{#enable-manual-handling\}
+
+Adapty SDK xử lý thông báo từ cửa hàng theo một trong hai chế độ, được thiết lập bằng phương thức `withStoreMessagesHandling`:
+
+- **`AdaptyStoreMessagesHandling.AUTO`**: Chế độ mặc định. StoreKit tự hiển thị thông báo App Store, và SDK yêu cầu thông báo Google Play mỗi khi một `Activity` trong ứng dụng của bạn khởi động.
+- **`AdaptyStoreMessagesHandling.MANUAL`**: Các cửa hàng chỉ hiển thị thông báo khi ứng dụng của bạn gọi `showStoreMessages`.
+
+Để chuyển sang chế độ thủ công, đặt `withStoreMessagesHandling` thành `AdaptyStoreMessagesHandling.MANUAL` khi bạn [kích hoạt SDK](sdk-installation-kotlin-multiplatform#activate-adapty-sdk):
+
+```kotlin showLineNumbers
+
+val config = AdaptyConfig
+    .Builder("PUBLIC_SDK_KEY")
+    .withStoreMessagesHandling(AdaptyStoreMessagesHandling.MANUAL) // AUTO is the default
+    .build()
+
+Adapty.activate(configuration = config)
+```
+
+Trên iOS, SDK sẽ thêm từng thông báo App Store vào danh sách chờ của phiên ứng dụng hiện tại. Trên Android, SDK ngừng tự yêu cầu thông báo Google Play. Với giá trị mặc định `AUTO`, SDK không chặn thông báo App Store, do đó trên iOS, `getPendingStoreMessageTypes` và `showStoreMessages` sẽ không có gì để trả về hay hiển thị.
+
+## Lấy danh sách loại tin nhắn đang chờ \{#get-pending-message-types\}
+
+Trên iOS, để kiểm tra xem có tin nhắn nào từ App Store đang chờ hay không, hãy gọi `getPendingStoreMessageTypes`. Hàm này trả về các loại tin nhắn đang chờ mà không hiển thị hay xóa chúng:
+
+```kotlin showLineNumbers
+
+Adapty.getPendingStoreMessageTypes()
+    .onSuccess { pendingTypes ->
+        if (pendingTypes == null) {
+            // Android: Google Play decides whether a message applies when you show it
+            Adapty.showStoreMessages()
+        } else if (AdaptyStoreMessageType.BILLING_ISSUE in pendingTypes) {
+            // For example, skip the upsell and show the billing message first
+        }
+    }
+    .onError { error ->
+        // On iOS 15, the call fails with AdaptyErrorCode.DECODING_FAILED (2006)
+    }
+```
+
+Trên Android, phương thức trả về `null` mà không gọi SDK gốc: Google Play không báo cáo các tin nhắn đang chờ xử lý, và chỉ quyết định liệu một tin nhắn có áp dụng hay không khi ứng dụng của bạn yêu cầu. Danh sách rỗng có nghĩa là không có tin nhắn đang chờ xử lý trên iOS. Cho đến khi `activate` hoàn tất, danh sách luôn rỗng.
+
+Mỗi tin nhắn App Store có một trong các loại sau:
+
+| Loại | Thông báo |
+|:-----|:--------|
+| `AdaptyStoreMessageType.GENERIC` | Thông báo chung từ App Store. |
+| `AdaptyStoreMessageType.PRICE_INCREASE_CONSENT` | Yêu cầu đồng ý tăng giá gói đăng ký. |
+| `AdaptyStoreMessageType.BILLING_ISSUE` | Thông báo về sự cố thanh toán gói đăng ký. Khả dụng trên iOS 16.4 trở lên. |
+| `AdaptyStoreMessageType.WIN_BACK_OFFER` | Một [ưu đãi thu hút khách hàng cũ](app-store-offers#win-back-offers) đủ điều kiện. Khả dụng trên iOS 18 trở lên. |
+
+New StoreKit message types arrive as an `AdaptyStoreMessageType` with the `value` `storekit_<number>`. Handle any value outside this table as a type the SDK doesn't recognize.
+
+## Hiển thị tin nhắn \{#show-messages\}
+
+Khi ứng dụng đến thời điểm mà tin nhắn từ cửa hàng sẽ không làm gián đoạn người dùng — ví dụ: sau khi người dùng đóng một flow hoặc hoàn thành onboarding — hãy gọi `showStoreMessages`:
+
+```kotlin showLineNumbers
+
+Adapty.showStoreMessages()
+    .onError { error ->
+        // handle the error
+    }
+```
+
+- **iOS**: SDK hiển thị các tin nhắn đang chờ lần lượt từng cái một. Sau khi StoreKit hiển thị một tin nhắn, SDK xóa nó khỏi danh sách chờ. Nếu StoreKit không hiển thị được tin nhắn, SDK giữ lại tin nhắn đó cho lần gọi tiếp theo và tiếp tục xử lý các tin nhắn còn lại.
+- **Android**: Adapty SDK yêu cầu Google Play hiển thị các tin nhắn của nó trên `Activity` hiện tại của ứng dụng: thành phần Android hiển thị các màn hình của ứng dụng. SDK xác định `Activity` hiện tại thông qua các lifecycle callback của Android. Google Play quyết định tin nhắn có áp dụng cho người dùng hay không, vì vậy một yêu cầu không nhất thiết sẽ hiển thị tin nhắn. Lệnh gọi trả về ngay lập tức mà không chờ Google Play và không báo cáo các lỗi từ Google Play. Nếu người dùng sửa phương thức thanh toán từ tin nhắn, SDK sẽ đồng bộ hóa các giao dịch mua của người dùng với Adapty, và [profile listener](kmp-listen-subscription-changes) của bạn sẽ nhận được mức độ truy cập đã được cập nhật.
+
+### Hiển thị thông báo khi khởi chạy trên Android \{#show-messages-at-launch-on-android\}
+
+Ở chế độ `AUTO` mặc định, SDK không yêu cầu thông báo cho `Activity` đã khởi động trước khi gọi `Adapty.activate`, do đó các thông báo Google Play sẽ không xuất hiện khi khởi chạy ứng dụng. Để hiển thị chúng khi khởi chạy, hãy gọi `showStoreMessages` một lần sau khi gọi `activate`, chỉ trên Android:
+
+```kotlin showLineNumbers
+// commonMain
+expect val isAndroid: Boolean
+
+// androidMain
+actual val isAndroid: Boolean = true
+
+// iosMain
+actual val isAndroid: Boolean = false
+
+// commonMain — activate the SDK
+
+Adapty.activate(configuration = AdaptyConfig.Builder("PUBLIC_SDK_KEY").build())
+    .onSuccess {
+        if (isAndroid) {
+            Adapty.showStoreMessages()
+        }
+    }
+```
+
+Không gọi hàm này trên iOS: ở chế độ `AUTO`, nó không có gì để hiển thị, và trên iOS 15 thì nó sẽ báo lỗi.
+
+### Chỉ hiển thị một số loại tin nhắn \{#show-only-some-message-types\}
+
+Để chỉ hiển thị một số tin nhắn App Store đang chờ xử lý, hãy truyền các loại vào `iosFilter`. Các tin nhắn còn lại vẫn ở trạng thái chờ:
+
+```kotlin showLineNumbers
+
+Adapty.showStoreMessages(
+    iosFilter = listOf(
+        AdaptyStoreMessageType.BILLING_ISSUE,
+        AdaptyStoreMessageType.PRICE_INCREASE_CONSENT
+    )
+)
+```
+
+Không có `iosFilter`, SDK sẽ hiển thị tất cả các tin nhắn đang chờ xử lý, kể cả những loại mà nó không nhận ra. Danh sách rỗng sẽ không hiển thị tin nhắn nào. Android bỏ qua `iosFilter` và yêu cầu tất cả tin nhắn Google Play.
+
+### Lỗi \{#errors\}
+
+Trên iOS, `showStoreMessages` trả về một [`AdaptyError`](kmp-handle-errors) với một trong các mã sau:
+
+| Mã | Tên | Nguyên nhân |
+|:-----|:-----|:------|
+| 2006 | `AdaptyErrorCode.DECODING_FAILED` | Thiết bị đang chạy iOS 15 hoặc cũ hơn. Chỉ gọi phương thức này trên iOS 16 trở lên. |
+| 3201 | `AdaptyErrorCode.OPERATION_IN_PROGRESS` | Một lệnh gọi `showStoreMessages` khác vẫn đang hiển thị thông báo, và lệnh gọi này cũng có thông báo cần hiển thị. Hãy đợi lệnh gọi đầu tiên hoàn tất, sau đó thử lại. |
+| 3202 | `AdaptyErrorCode.RESOLVER_FAILURE` | SDK không tìm thấy window scene nào đang hoạt động ở foreground để hiển thị thông báo. Các thông báo đã hiển thị trước khi xảy ra lỗi sẽ được xóa khỏi danh sách chờ. Gọi lại phương thức khi ứng dụng của bạn đang ở foreground để hiển thị phần còn lại. |

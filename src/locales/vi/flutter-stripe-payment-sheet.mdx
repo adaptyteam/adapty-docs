@@ -1,0 +1,661 @@
+---
+title: "Chấp nhận thanh toán Stripe trong Flutter flows"
+description: "Hiển thị giá Stripe trong một flow, thực hiện thanh toán bằng PaymentSheet của Stripe trong ứng dụng Flutter của bạn, và để Adapty cấp quyền truy cập và gán doanh thu cho flow."
+metadataTitle: "Chấp nhận thanh toán Stripe trong Flows | Flutter SDK | Tài liệu Adapty"
+---
+
+Bạn có thể bán gói đăng ký Stripe từ một flow được xây dựng trong Flow & Paywall Builder. Flow sẽ hiển thị các mức giá Stripe của bạn, và các nút trong flow sẽ mở [PaymentSheet](https://docs.page/flutter-stripe/flutter_stripe/sheet) của Stripe ngay trên flow. Sau khi thanh toán, Stripe sẽ thông báo cho Adapty. Adapty cấp mức độ truy cập cho người dùng và ghi nhận doanh thu cho flow, placement và biến thể A/B test tương ứng. Hãy dùng cách thiết lập này để bán gói đăng ký cho các dịch vụ mà người dùng sử dụng bên ngoài ứng dụng, chẳng hạn như thành viên sự kiện trực tiếp, thẻ tham gia lớp học, hoặc dịch vụ giao hàng định kỳ. Nếu bạn cũng bán một gói dịch vụ thực tế dưới dạng sản phẩm App Store, bạn có thể thêm Stripe vào cùng flow đó như một phương thức thanh toán bổ sung.
+
+:::important
+App Store yêu cầu sử dụng in-app purchase cho nội dung và tính năng kỹ thuật số ([quy định 3.1.1](https://developer.apple.com/app-store/review/guidelines/#in-app-purchase)), và Google Play yêu cầu sử dụng hệ thống thanh toán của mình cho các mục đích tương tự ([Chính sách thanh toán](https://support.google.com/googleplay/android-developer/answer/9858738)). Thanh toán trong ứng dụng qua Stripe dành cho hàng hóa vật lý và các dịch vụ mà người dùng sử dụng bên ngoài ứng dụng ([quy định 3.1.3(e)](https://developer.apple.com/app-store/review/guidelines/#other-purchase-methods)). Google Play không cho phép sử dụng hệ thống thanh toán của mình cho các giao dịch này, chẳng hạn như hội viên phòng gym hay vé sự kiện trực tiếp.
+:::
+
+## Cách thức hoạt động \{#how-it-works\}
+
+1. Ứng dụng của bạn lấy giá Stripe từ backend, truyền chúng vào flow dưới dạng [custom tags](flutter-flow-custom-tags), rồi hiển thị flow.
+2. Người dùng nhấn một nút trong flow. Nút đó kích hoạt một custom action, và ứng dụng của bạn nhận được action ID.
+3. Ứng dụng của bạn yêu cầu backend tạo một gói đăng ký Stripe. Backend thêm ID người dùng và variation ID của flow vào metadata của gói đăng ký.
+4. Ứng dụng của bạn mở PaymentSheet lên trên flow, và người dùng thanh toán hóa đơn đầu tiên của gói đăng ký.
+5. Stripe gửi webhook đến Adapty. Adapty cấp mức độ truy cập cho hồ sơ người dùng có ID tương ứng, và gán lượt mua cho biến thể flow đó.
+6. Ứng dụng của bạn đóng flow và chờ cho đến khi hồ sơ người dùng có mức độ truy cập.
+
+## Trước khi bắt đầu
+
+Hãy đảm bảo rằng bạn đã:
+
+1. **Stripe đã kết nối với ứng dụng Adapty của bạn**: Làm theo hướng dẫn [Kết nối Stripe với Adapty](stripe#1-connect-stripe-to-adapty), cho cả chế độ test và chế độ live. Giữ nguyên [**Profile creation behavior**](stripe#profile-creation-behavior) ở mức **Use customer_user_id from metadata (default)**.
+2. **Một sản phẩm và giá Stripe cho mỗi gói**: [Tạo sản phẩm trên Stripe](stripe#2-create-products-on-stripe) với giá theo chu kỳ, ví dụ hàng tháng hoặc hàng năm.
+3. **Một sản phẩm Adapty cho mỗi mức giá Stripe**: [Thêm ID sản phẩm và ID giá Stripe vào sản phẩm Adapty](stripe#3-add-stripe-products-to-adapty), và gán mức độ truy cập mà gói đó mở khóa. Mức độ truy cập đại diện cho quyền sử dụng dịch vụ, chẳng hạn như tư cách thành viên đang hoạt động, chứ không phải các tính năng kỹ thuật số trong ứng dụng. Nếu không có sản phẩm Adapty, Adapty sẽ không ghi nhận giao dịch mua.
+4. **Adapty Flutter SDK 4.0.0 trở lên**: Kích hoạt SDK bằng key của ứng dụng Adapty mà bạn đã kết nối với Stripe. Adapty chỉ nhận webhook của Stripe cho ứng dụng đó. [Xác định người dùng](flutter-identifying-users) bằng customer user ID, và chỉ hiển thị flow này cho những người dùng đã đăng nhập và được xác định. Adapty sử dụng ID này để tìm hồ sơ người dùng nhận mức độ truy cập.
+
+   <FlutterFlowsRequireIos16 />
+5. **Gói [`flutter_stripe`](https://pub.dev/packages/flutter_stripe)** trong ứng dụng của bạn, với phần thiết lập Android và iOS theo README của gói đó. Trên Android, `flutter_stripe` cần một `MainActivity` kế thừa từ `FlutterFragmentActivity`, với theme có nguồn gốc từ `Theme.AppCompat`.
+6. **Một backend có thể gọi Stripe API** bằng [secret key](https://docs.stripe.com/keys) của Stripe, hoặc bằng restricted key của riêng bạn có quyền ghi Customer và Subscription. Đừng tái sử dụng restricted key mà bạn đã tạo cho Adapty: đó là key của Adapty và không có quyền ghi mà backend của bạn cần. Hãy giữ key này trên server của bạn.
+
+## Hiển thị giá Stripe trong flow \{#show-stripe-prices-in-the-flow\}
+
+Flow hiển thị giá Stripe thông qua các thẻ tùy chỉnh. Thẻ tùy chỉnh là một giá trị văn bản mà ứng dụng của bạn truyền vào flow khi tải flow đó. Adapty không định dạng giá trị thẻ tùy chỉnh, vì vậy hãy truyền mỗi mức giá theo đúng dạng người dùng sẽ thấy, chẳng hạn như "$29.00".
+
+1. Trong Flow & Paywall Builder, [tạo biến **String**](flow-custom-tags#create-a-custom-tag) cho mỗi mức giá, ví dụ `stripe_monthly_price` và `stripe_annual_price`, rồi chọn **Value comes from outside the app**. Đặt **Initial value** cho mỗi biến thành mức giá hiện tại của bạn. Người dùng sẽ thấy giá trị mặc định này nếu ứng dụng không tải được giá, vì vậy hãy đảm bảo giá trị đó khớp với giá Stripe của bạn.
+2. [Chèn từng tag vào phần tử văn bản](flow-custom-tags#add-a-custom-tag-to-a-text-element), chẳng hạn nhãn của nút chọn gói.
+3. Trong ứng dụng, lấy giá từ backend của bạn trước khi tải flow.
+4. Truyền giá vào tham số `customTags` của `AdaptyUIFlowPlatformView`.
+
+Hàm sau đây tải flow và xây dựng các custom tag với giá Stripe của bạn. Nó cũng trả về flow, vì backend của bạn ghi `variationId` của flow vào gói đăng ký Stripe. Bạn hiển thị flow trong [Mở PaymentSheet từ flow](#open-paymentsheet-from-the-flow).
+
+```dart showLineNumbers title="Flutter"
+
+typedef StripeFlow = ({AdaptyFlow flow, Map<String, String> customTags});
+
+Future<StripeFlow> loadStripeFlow() async {
+  // If the prices fail to load, the flow shows the tags' initial values
+  final prices = await Backend.fetchPrices().catchError((Object _) => <String, String>{});
+
+  final flow = await Adapty().getFlow(placementId: 'YOUR_PLACEMENT_ID');
+  return (
+    flow: flow,
+    customTags: {
+      'stripe_monthly_price': ?prices['monthly'],
+      'stripe_annual_price': ?prices['annual'],
+    },
+  );
+}
+```
+
+`Backend` là client cho các endpoint của backend của bạn, từ phần [Tạo gói đăng ký trên backend của bạn](#create-the-subscription-on-your-backend).
+
+## Thêm các nút mở PaymentSheet \{#add-buttons-that-open-paymentsheet\}
+
+Mỗi nút bán một gói Stripe sẽ kích hoạt một custom action. Ứng dụng của bạn nhận ID action và mở PaymentSheet cho gói đó.
+
+1. Trong Flow & Paywall Builder, [thêm một nút](paywall-buttons) cho mỗi gói Stripe.
+2. Gán action **Custom Action** cho mỗi nút, và nhập ID action, chẳng hạn như `buy_stripe_monthly` và `buy_stripe_annual`.
+3. Xuất bản flow, và [thêm nó vào một placement](create-placement).
+
+Ứng dụng của bạn ánh xạ mỗi ID hành động tới một gói. Flow không gửi bất kỳ dữ liệu nào kèm theo hành động, vì vậy ID hành động phải xác định được gói đó.
+
+### Thêm Stripe như một phương thức thanh toán khác cho sản phẩm App Store \{#add-stripe-as-another-way-to-pay-for-app-store-products\}
+
+Chỉ sử dụng thiết lập này cho các gói dịch vụ liên quan đến hàng hóa hoặc dịch vụ vật lý mà người dùng sử dụng bên ngoài ứng dụng ([guideline 3.1.3(e)](https://developer.apple.com/app-store/review/guidelines/#other-purchase-methods)), chẳng hạn như thẻ thành viên cho các sự kiện trực tiếp. Đối với nội dung hoặc tính năng kỹ thuật số, hãy cung cấp phương thức thanh toán khác thông qua [web paywall](flutter-web-paywall).
+
+Thiết lập này chỉ dành cho iOS. Google Play không cho phép sử dụng hệ thống thanh toán của mình cho hàng hóa và dịch vụ vật lý ([Chính sách thanh toán](https://support.google.com/googleplay/android-developer/answer/9858738)), vì vậy trên Android, hãy bán các gói này thông qua Stripe.
+
+Flow hiển thị các sản phẩm App Store của bạn như thường lệ, và một liên kết như "Pay another way" sẽ mở PaymentSheet. Các nút mua hàng trên App Store vẫn hoạt động bình thường mà không cần thay đổi gì.
+
+1. Gán hành động **Custom Action** cho liên kết, với action ID ví dụ như `pay_with_stripe`.
+2. Với mỗi sản phẩm App Store trong flow, tạo một Stripe price cho cùng gói đó.
+3. Trong ứng dụng của bạn, ánh xạ từng App Store product ID sang Stripe plan tương ứng.
+4. Lưu lại sản phẩm mà người dùng chọn. Flow sẽ báo cáo từng lựa chọn qua callback `onDidSelectProduct` của `AdaptyUIFlowPlatformView`. Flow được tạo trong Flow & Paywall Builder mặc định không báo cáo sản phẩm được chọn, vì vậy hãy bắt đầu với sản phẩm mà bạn đã đặt là được chọn trong builder. Nếu các biến thể của A/B test chọn các sản phẩm khác nhau, hãy lưu sản phẩm mặc định cho từng biến thể.
+5. Khi `onDidPerformAction` nhận được `pay_with_stripe`, gọi `_payAndClose` từ [Mở PaymentSheet từ flow](#open-paymentsheet-from-the-flow) với Stripe plan của sản phẩm đã lưu.
+
+Flow hiển thị giá App Store của các sản phẩm này, và giá có thể khác nhau tùy theo storefront. PaymentSheet tính phí theo giá Stripe. Để hiển thị giá Stripe cho người dùng trước khi họ nhấn, hãy [truyền giá dưới dạng custom tag](#show-stripe-prices-in-the-flow) và hiển thị trong card của từng gói, ví dụ "hoặc $29.00/tháng qua thẻ". Giá trị custom tag không thay đổi khi flow đang mở, nên một link không thể hiển thị giá của gói đang được chọn.
+
+## Tạo gói đăng ký trên backend của bạn \{#create-the-subscription-on-your-backend\}
+
+PaymentSheet thanh toán cho một đối tượng Stripe mà backend của bạn tạo ra. Trong hướng dẫn này, backend của bạn tạo một [gói đăng ký](https://docs.stripe.com/billing/subscriptions/overview) Stripe, và PaymentSheet thanh toán hóa đơn đầu tiên của gói đăng ký đó. Backend của bạn đặt hai khóa trong [metadata](https://docs.stripe.com/metadata) của gói đăng ký:
+
+- `customer_user_id`: ID người dùng trong Adapty. Adapty cấp mức độ truy cập cho hồ sơ người dùng có ID này.
+- `variation_id`: ID biến thể của flow, được app gửi lên backend. Adapty gán doanh thu cho biến thể flow này, placement và A/B test của nó.
+
+:::warning
+Adapty không ghi nhận thanh toán cho PaymentIntent mà bạn tạo độc lập, không gắn với gói đăng ký hoặc hóa đơn. Người dùng đã thanh toán nhưng sẽ không nhận được mức độ truy cập.
+:::
+
+Tạo hai endpoint. Endpoint đầu tiên trả về giá đã được định dạng cho các custom tag. Endpoint thứ hai tạo gói đăng ký và trả về các giá trị mà PaymentSheet cần. Trước khi tạo gói đăng ký, endpoint thứ hai kiểm tra xem người dùng có đang có gói đăng ký active không, để tránh trường hợp người dùng thanh toán hai lần cho cùng một gói.
+
+Ví dụ này sử dụng Node.js với ES modules (`"type": "module"` trong `package.json`), Express, và thư viện [`stripe`](https://github.com/stripe/stripe-node) phiên bản 18 trở lên. Thay `db` bằng cơ sở dữ liệu của bạn:
+
+```javascript showLineNumbers title="Node.js"
+
+const app = express();
+app.use(express.json());
+
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+
+const prices = {
+  monthly: 'price_...', // your Stripe price IDs
+  annual: 'price_...',
+};
+
+// Prices for the custom tags, such as { "monthly": "$29.00", "annual": "$249.00" }.
+// You can cache the response.
+app.get('/prices', async (req, res) => {
+  try {
+    const result = {};
+    for (const [plan, priceId] of Object.entries(prices)) {
+      const price = await stripe.prices.retrieve(priceId);
+      // Assumes a currency with two decimal places. Format for your users' locale.
+      result[plan] = new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: price.currency.toUpperCase(),
+      }).format(price.unit_amount / 100);
+    }
+    res.json(result);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Could not load prices' });
+  }
+});
+
+app.post('/subscriptions', async (req, res) => {
+  // req.user comes from your authentication middleware. Its ID is the same
+  // customer user ID that your app passes to Adapty.identify().
+  const customerUserId = req.user.id;
+  // variationId affects only attribution, so the backend doesn't need to trust it
+  const { plan, variationId } = req.body;
+  if (!prices[plan]) {
+    return res.status(400).json({ error: 'Unknown plan' });
+  }
+
+  try {
+    // One Stripe customer per user, stored in your database
+    let customerId = await db.getStripeCustomerId(customerUserId);
+    if (!customerId) {
+      const customer = await stripe.customers.create({ metadata: { customer_user_id: customerUserId } });
+      customerId = customer.id;
+      await db.saveStripeCustomerId(customerUserId, customerId);
+    }
+
+    // Don't sell a second subscription to a user who already has one
+    for (const status of ['active', 'trialing', 'past_due']) {
+      const existing = await stripe.subscriptions.list({ customer: customerId, status, limit: 1 });
+      if (existing.data.length > 0) {
+        return res.status(409).json({ error: 'You already have a subscription' });
+      }
+    }
+
+    const subscription = await stripe.subscriptions.create({
+      customer: customerId,
+      items: [{ price: prices[plan] }],
+      payment_behavior: 'default_incomplete',
+      payment_settings: { save_default_payment_method: 'on_subscription' },
+      metadata: {
+        customer_user_id: customerUserId,
+        variation_id: variationId,
+      },
+      expand: ['latest_invoice.confirmation_secret'],
+    });
+
+    res.json({
+      subscriptionId: subscription.id,
+      clientSecret: subscription.latest_invoice.confirmation_secret.client_secret,
+      publishableKey: process.env.STRIPE_PUBLISHABLE_KEY,
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Could not create the subscription' });
+  }
+});
+
+app.listen(process.env.PORT ?? 3000);
+```
+
+Với `payment_behavior: 'default_incomplete'`, gói đăng ký sẽ chờ thanh toán lần đầu. Stripe kích hoạt gói khi người dùng thanh toán trong PaymentSheet. Nếu người dùng đóng PaymentSheet mà chưa thanh toán, Stripe sẽ hủy gói đăng ký sau khoảng 23 giờ và Adapty sẽ không ghi nhận giao dịch đó. Để biết thêm về cách thiết lập Stripe đầy đủ, xem [Build a subscriptions integration](https://docs.stripe.com/billing/subscriptions/build-subscriptions) trong tài liệu Stripe.
+
+Đoạn code đọc client secret từ `latest_invoice.confirmation_secret`, yêu cầu Stripe API phiên bản `2025-03-31.basil` trở lên. Thư viện `stripe` sử dụng phiên bản này từ phiên bản 18. Nếu bạn gọi Stripe API mà không dùng thư viện, hãy đặt header `Stripe-Version`. Với phiên bản API cũ hơn, hãy expand `latest_invoice.payment_intent` và đọc `payment_intent.client_secret` thay thế.
+
+Trong ứng dụng của bạn, hãy gọi hai endpoint này. Gửi thông tin xác thực của người dùng kèm theo mỗi yêu cầu, theo yêu cầu của backend. Ví dụ này sử dụng package [`http`](https://pub.dev/packages/http):
+
+```dart showLineNumbers title="Flutter"
+
+
+class Subscription {
+  const Subscription({
+    required this.subscriptionId,
+    required this.clientSecret,
+    required this.publishableKey,
+  });
+
+  factory Subscription.fromJson(Map<String, dynamic> json) => Subscription(
+        subscriptionId: json['subscriptionId'] as String,
+        clientSecret: json['clientSecret'] as String,
+        publishableKey: json['publishableKey'] as String,
+      );
+
+  final String subscriptionId;
+  final String clientSecret;
+  final String publishableKey;
+}
+
+class BackendException implements Exception {
+  const BackendException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+abstract final class Backend {
+  static const baseUrl = 'https://YOUR_BACKEND';
+
+  static Future<Map<String, String>> fetchPrices() async {
+    final json = await _send(http.get(Uri.parse('$baseUrl/prices')));
+    return (json as Map<String, dynamic>).cast<String, String>();
+  }
+
+  static Future<Subscription> createSubscription({
+    required String plan,
+    required String variationId,
+  }) async {
+    final json = await _send(http.post(
+      Uri.parse('$baseUrl/subscriptions'),
+      headers: {
+        'Content-Type': 'application/json',
+        // add your authentication header
+      },
+      body: jsonEncode({'plan': plan, 'variationId': variationId}),
+    ));
+    return Subscription.fromJson(json as Map<String, dynamic>);
+  }
+
+  static Future<Object?> _send(Future<http.Response> request) async {
+    final response = await request;
+    if (response.statusCode != 200) {
+      // Use the backend's message when the response has one
+      String? message;
+      try {
+        message = (jsonDecode(response.body) as Map<String, dynamic>)['error'] as String?;
+      } catch (_) {}
+      throw BackendException(message ?? 'The server returned HTTP ${response.statusCode}.');
+    }
+    return jsonDecode(response.body);
+  }
+}
+```
+
+## Mở PaymentSheet từ flow \{#open-paymentsheet-from-the-flow\}
+
+Ứng dụng của bạn mở PaymentSheet khi một nút trong flow kích hoạt một hành động tùy chỉnh, và đóng flow khi thanh toán thành công:
+
+1. Ánh xạ ID hành động tùy chỉnh với một gói. Bỏ qua các lần chạm, nút đóng của flow và các liên kết trong khi ứng dụng của bạn chờ backend hoặc hiển thị PaymentSheet. Như vậy mỗi lần chạm chỉ tạo một gói đăng ký.
+2. Yêu cầu backend cung cấp gói đăng ký và truyền vào gói cùng với `variationId` của flow.
+3. Hiển thị PaymentSheet phía trên flow và xử lý kết quả:
+   - **Completed**: Đóng flow. Sau khi flow đóng, [chờ mức độ truy cập](#unlock-access-after-the-payment).
+   - **Canceled**: Không làm gì. Người dùng vẫn ở trên flow và có thể chọn gói khác.
+   - **Failed**: Hiển thị lỗi trong Flutter dialog, mở chồng lên flow nhúng. `view.showDialog` không hoạt động với flow nhúng. Người dùng vẫn ở trên flow và có thể thử lại.
+4. Xử lý các hành động đóng flow, mở URL và nút **Back** của hệ thống Android. Khi đã đặt `onDidPerformAction`, SDK sẽ không tự mở URL cho flow này. Để đóng flow, hãy xóa widget: `view.dismiss()` không hoạt động với flow nhúng.
+
+This guide puts steps 2 and 3 in one class:
+
+```dart showLineNumbers title="Flutter"
+
+class StripeCheckout {
+  // Custom action IDs from the flow, mapped to your backend's plan keys
+  static const plans = {
+    'buy_stripe_monthly': 'monthly',
+    'buy_stripe_annual': 'annual',
+  };
+
+  bool _isPaying = false;
+  bool get isPaying => _isPaying;
+
+  /// Opens PaymentSheet for a plan over the flow. Returns `true` when the user paid.
+  Future<bool> pay(
+    String plan,
+    AdaptyUIFlowView view, {
+    required Future<void> Function(String message) showError,
+  }) async {
+    if (_isPaying) return false;
+    _isPaying = true;
+
+    try {
+      final subscription = await Backend.createSubscription(
+        plan: plan,
+        variationId: view.variationId,
+      );
+
+      Stripe.publishableKey = subscription.publishableKey;
+      // The URL scheme that you register in your iOS app
+      Stripe.urlScheme = 'your-app';
+      await Stripe.instance.initPaymentSheet(
+        paymentSheetParameters: SetupPaymentSheetParameters(
+          paymentIntentClientSecret: subscription.clientSecret,
+          merchantDisplayName: 'YOUR_BUSINESS_NAME',
+          // For payment methods that redirect to another app, such as bank apps
+          returnURL: 'your-app://stripe-redirect',
+        ),
+      );
+      await Stripe.instance.presentPaymentSheet();
+      return true;
+    } on StripeException catch (e) {
+      if (e.error.code == FailureCode.Canceled) return false; // the user stays on the flow
+      await showError(e.error.localizedMessage ?? e.error.message ?? 'Unknown error');
+      return false;
+    } catch (e) {
+      await showError(e.toString());
+      return false;
+    } finally {
+      _isPaying = false;
+    }
+  }
+}
+```
+
+Trên iOS, PaymentSheet trả về ứng dụng của bạn thông qua URL trả về sau các phương thức thanh toán mở ứng dụng khác. Đăng ký URL scheme trong file `ios/Runner/Info.plist` của ứng dụng, như được mô tả trong [Thiết lập URL trả về](https://docs.stripe.com/payments/accept-a-payment?platform=ios#ios-set-up-return-url) trong tài liệu Stripe. Sử dụng cùng một scheme trong `Stripe.urlScheme` và trong `returnURL`. Khi iOS mở ứng dụng của bạn với URL này, `flutter_stripe` sẽ chuyển URL đó cho Stripe. Nếu ứng dụng của bạn đặt `FlutterDeepLinkingEnabled` thành `true` trong `Info.plist`, hãy chuyển URL cho Stripe trong trình xử lý deep-link của bạn:
+
+```dart showLineNumbers title="Flutter"
+
+// In your deep-link handler, for URLs with your scheme
+Future<void> handleStripeRedirect(Uri uri) async {
+  await Stripe.instance.handleURLCallback(uri.toString());
+}
+```
+
+Trên Android, PaymentSheet trả về ứng dụng của bạn mà không cần return URL.
+
+Sau đó hiển thị flow và truyền các hành động của nó vào `StripeCheckout`. Render flow bằng [widget `AdaptyUIFlowPlatformView`](flutter-present-paywalls#embed-in-widget-hierarchy) trong route riêng của nó, và xử lý các hành động trong `onDidPerformAction`. Vì flow là một widget trong route Flutter của bạn, kết quả của PaymentSheet sẽ đến ứng dụng trong khi flow đang mở. Để đóng flow, hãy pop route:
+
+<Tabs groupId="flutter-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```dart showLineNumbers title="Flutter"
+
+
+class StripeFlowPage extends StatefulWidget {
+  const StripeFlowPage({super.key, required this.stripeFlow});
+
+  final StripeFlow stripeFlow;
+
+  @override
+  State<StripeFlowPage> createState() => _StripeFlowPageState();
+}
+
+class _StripeFlowPageState extends State<StripeFlowPage> {
+  final _checkout = StripeCheckout();
+  bool _hasAppeared = false;
+  bool _isClosing = false; // the route closes after the payment
+
+  bool get _isBusy => _checkout.isPaying || _isClosing;
+
+  /// Pops the route. The screen receives `true` when the user paid.
+  void _close({bool paid = false}) {
+    if (_isClosing || !mounted) return;
+    _isClosing = true;
+    Navigator.of(context).pop(paid);
+  }
+
+  void _onAction(AdaptyUIFlowView view, AdaptyUIAction action) {
+    switch (action) {
+      case CloseAction():
+      case AndroidSystemBackAction():
+        if (_isBusy) return;
+        _close();
+      case OpenUrlAction(:final url, :final openIn):
+        if (_isBusy) return;
+        AdaptyUI().openUrl(url, openIn: openIn).ignore();
+      case CustomAction(:final action):
+        final plan = StripeCheckout.plans[action];
+        if (plan == null || _isBusy) return;
+        _payAndClose(plan, view);
+    }
+  }
+
+  Future<void> _payAndClose(String plan, AdaptyUIFlowView view) async {
+    if (await _checkout.pay(plan, view, showError: _showError)) _close(paid: true);
+  }
+
+  /// Shows the error over the flow
+  Future<void> _showError(String message) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("The payment didn't go through"),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Android's Back button can pop the route instead of reaching the flow
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_isBusy) _close();
+      },
+      child: Scaffold(
+        // Keeps the flow's close button out of the Android status bar.
+        // On iOS, the flow applies the safe area itself.
+        body: SafeArea(
+          top: Platform.isAndroid,
+          bottom: Platform.isAndroid,
+          child: AdaptyUIFlowPlatformView(
+            flow: widget.stripeFlow.flow,
+            preferredLocales: WidgetsBinding.instance.platformDispatcher.locales
+                .map((locale) => locale.toLanguageTag())
+                .toList(),
+            customTags: widget.stripeFlow.customTags,
+            onDidAppear: (_) => _hasAppeared = true,
+            onDidPerformAction: _onAction,
+            onDidReceiveError: (view, error) {
+              debugPrint('Flow error: $error');
+              // The widget stays empty when it can't show the flow.
+              // The flow keeps working after other errors, so keep PaymentSheet open.
+              if (!_hasAppeared && !_isBusy) _close();
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
+
+```dart showLineNumbers title="Flutter"
+
+
+class StripeFlowPage extends StatefulWidget {
+  const StripeFlowPage({super.key, required this.stripeFlow});
+
+  final StripeFlow stripeFlow;
+
+  @override
+  State<StripeFlowPage> createState() => _StripeFlowPageState();
+}
+
+class _StripeFlowPageState extends State<StripeFlowPage> {
+  final _checkout = StripeCheckout();
+  bool _hasAppeared = false;
+  bool _isClosing = false; // the route closes after the payment
+
+  bool get _isBusy => _checkout.isPaying || _isClosing;
+
+  /// Pops the route. The screen receives `true` when the user paid.
+  void _close({bool paid = false}) {
+    if (_isClosing || !mounted) return;
+    _isClosing = true;
+    Navigator.of(context).pop(paid);
+  }
+
+  void _onAction(AdaptyUIFlowView view, AdaptyUIAction action) {
+    switch (action) {
+      case CloseAction():
+      case AndroidSystemBackAction():
+        if (_isBusy) return;
+        _close();
+      case OpenUrlAction(:final url, :final openIn):
+        if (_isBusy) return;
+        AdaptyUI().openUrl(url, openIn: openIn).ignore();
+      case CustomAction(:final action):
+        final plan = StripeCheckout.plans[action];
+        if (plan == null || _isBusy) return;
+        _payAndClose(plan, view);
+    }
+  }
+
+  Future<void> _payAndClose(String plan, AdaptyUIFlowView view) async {
+    if (await _checkout.pay(plan, view, showError: _showError)) _close(paid: true);
+  }
+
+  /// Shows the error over the flow
+  Future<void> _showError(String message) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("The payment didn't go through"),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Android's Back button can pop the route instead of reaching the flow
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_isBusy) _close();
+      },
+      child: Scaffold(
+        // Keeps the flow's close button out of the Android status bar.
+        // On iOS, the flow applies the safe area itself.
+        body: SafeArea(
+          top: Platform.isAndroid,
+          bottom: Platform.isAndroid,
+          child: AdaptyUIFlowPlatformView(
+            flow: widget.stripeFlow.flow,
+            customTags: widget.stripeFlow.customTags,
+            onDidAppear: (_) => _hasAppeared = true,
+            onDidPerformAction: _onAction,
+            onDidReceiveError: (view, error) {
+              debugPrint('Flow error: $error');
+              // The widget stays empty when it can't show the flow.
+              // The flow keeps working after other errors, so keep PaymentSheet open.
+              if (!_hasAppeared && !_isBusy) _close();
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+```
+
+</TabItem>
+</Tabs>
+
+Nếu ứng dụng của bạn thiết lập observer bằng `AdaptyUI().setFlowsEventsObserver`, observer đó cũng sẽ nhận được các sự kiện của flow này. Chỉ xử lý các hành động Stripe trong `onDidPerformAction`.
+
+Trong màn hình của bạn, hãy load flow và điều hướng đến route của nó:
+
+```dart showLineNumbers title="Flutter"
+
+class MembershipScreen extends StatefulWidget {
+  const MembershipScreen({super.key});
+
+  @override
+  State<MembershipScreen> createState() => _MembershipScreenState();
+}
+
+class _MembershipScreenState extends State<MembershipScreen> {
+  bool _isLoadingFlow = false;
+
+  Future<void> _showStripeFlow() async {
+    if (_isLoadingFlow) return;
+    _isLoadingFlow = true;
+
+    try {
+      final stripeFlow = await loadStripeFlow();
+      if (!mounted) return;
+      final paid = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(builder: (_) => StripeFlowPage(stripeFlow: stripeFlow)),
+      );
+      if (paid == true) await _unlockAfterPayment();
+    } on AdaptyError catch (e) {
+      // handle the error
+    } catch (e) {
+      // handle the error
+    } finally {
+      _isLoadingFlow = false;
+    }
+  }
+
+  Future<void> _unlockAfterPayment() async {
+    final hasAccess = await waitForAccess();
+    if (!mounted) return;
+    if (hasAccess) {
+      // unlock the service
+    } else {
+      // tell the user that the payment is processing, and how to reach your support
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ElevatedButton(
+      onPressed: _showStripeFlow,
+      child: const Text('Become a member'),
+    );
+  }
+}
+```
+
+Nếu flow của bạn cũng bán các sản phẩm trên App Store hoặc Google Play, hãy xử lý các lượt mua của chúng trong các purchase callback của `AdaptyUIFlowPlatformView`, như được mô tả trong [Xử lý sự kiện flow](flutter-handling-events).
+
+## Mở khóa quyền truy cập sau khi thanh toán \{#unlock-access-after-the-payment\}
+
+Sau khi thanh toán, Adapty nhận webhook từ Stripe và cấp mức độ truy cập trong vài giây. SDK làm mới hồ sơ người dùng mỗi phút một lần, vì vậy hãy gọi yêu cầu hồ sơ người dùng cho đến khi mức độ truy cập được kích hoạt:
+
+```dart showLineNumbers title="Flutter"
+
+Future<bool> waitForAccess() async {
+  for (var attempt = 0; attempt < 20; attempt++) {
+    try {
+      final profile = await Adapty().getProfile();
+      if (profile.accessLevels['YOUR_ACCESS_LEVEL']?.isActive == true) return true;
+    } catch (_) {
+      // try again
+    }
+    await Future<void>.delayed(const Duration(seconds: 3));
+  }
+  return false;
+}
+```
+
+Thông thường mức độ truy cập sẽ được kích hoạt trong vài giây. Nếu sau 60 giây vẫn chưa được kích hoạt, hãy kiểm tra các deliveries của Adapty webhook endpoint trong [cài đặt webhook của Stripe](https://dashboard.stripe.com/webhooks).
+
+Để hiển thị xác nhận sau khi thanh toán, chẳng hạn như màn hình chào mừng, hãy hiển thị nó từ ứng dụng của bạn khi mức độ truy cập đã được kích hoạt. Bạn cũng có thể xây dựng màn hình đó dưới dạng một flow thứ hai, thêm vào placement riêng của nó và hiển thị sau khi flow đầu tiên đóng lại. [Phản hồi kết quả mua hàng](respond-to-purchase-outcomes) hướng dẫn cách thiết lập một flow thứ hai cho trường hợp này.
+
+## Cho phép người dùng quản lý gói đăng ký \{#let-users-manage-the-subscription\}
+
+Gói đăng ký Stripe không hiển thị trong phần gói đăng ký App Store hoặc Google Play của người dùng. Để cho phép người dùng hủy hoặc thay đổi phương thức thanh toán, hãy thêm một nút vào ứng dụng (ví dụ: trên màn hình tài khoản) để mở [Stripe customer portal](https://docs.stripe.com/customer-management). Backend của bạn sẽ tạo một phiên portal cho Stripe customer của người dùng và trả về URL của phiên đó.
+
+Khi người dùng hủy, Stripe thông báo cho Adapty và Adapty cập nhật mức độ truy cập. Để biết cách Adapty xử lý việc hủy ngay lập tức và hủy vào cuối kỳ, xem [Hủy gói](stripe#cancellations).
+
+## Kiểm tra tích hợp \{#test-the-integration\}
+
+Sử dụng chế độ test của Stripe, kết nối với ứng dụng Adapty của bạn:
+
+1. Chạy ứng dụng của bạn với Adapty SDK key của ứng dụng Adapty mà bạn đã kết nối với Stripe.
+2. Mở flow. Các nút sẽ hiển thị mức giá mà ứng dụng của bạn truyền vào, không phải giá trị ban đầu của các custom tag.
+3. Nhấn vào một nút Stripe plan. Trong PaymentSheet, thanh toán bằng [thẻ test](https://docs.stripe.com/testing) Stripe `4242 4242 4242 4242`, nhập ngày hết hạn bất kỳ trong tương lai và bất kỳ mã CVC nào.
+4. Xác minh rằng flow đóng lại và mức độ truy cập của hồ sơ người dùng trở thành active trong vòng vài giây.
+5. Trong Adapty Dashboard, mở [**Event Feed**](event-feed). Sự kiện mua hàng phải có `store`: `stripe`, `flow_id` và `flow_name` của flow của bạn, `flow_variation_id` bằng với `variationId` mà ứng dụng của bạn đã gửi, và placement ID của bạn trong `developer_id`. Đối với giao dịch mua qua Stripe, `variation_id` có cùng giá trị với `flow_variation_id`.
+
+Các giao dịch mua ở chế độ test có môi trường `Sandbox`. Chúng xuất hiện trong Event Feed và trên hồ sơ người dùng, nhưng không hiển thị trong analytics hoặc trong chỉ số của flow, vì các chỉ số này chỉ tính các giao dịch mua trên môi trường production.
+
+Nếu giao dịch mua không xuất hiện trong Adapty, hãy kiểm tra xem ứng dụng của bạn có đang dùng SDK key của ứng dụng Adapty được kết nối với Stripe không, rằng có sản phẩm Adapty tương ứng với giá Stripe, và metadata của gói đăng ký có chứa `customer_user_id`. Xem thêm tại [Khắc phục sự cố](stripe#troubleshooting) trong hướng dẫn tích hợp Stripe.
+
+## Giới hạn \{#limitations\}
+
+- **Flow không nhận được kết quả từ Stripe**: Flow không thể chuyển sang màn hình khác sau khi thanh toán Stripe thành công, bị hủy, hoặc thất bại. App của bạn sẽ đóng flow và hiển thị nội dung tiếp theo.
+- **Giá trong custom tag là văn bản thuần túy**: Flow hiển thị giá trị của custom tag đúng như app truyền vào, và không tự tính toán các giá trị khác từ đó, chẳng hạn như giá theo tuần hay mức giảm giá. Hãy truyền từng giá trị đó dưới dạng một tag riêng.
+- **Giá trị custom tag cố định trong khi flow đang mở**: Để hiển thị giá mới, hãy tải lại flow.

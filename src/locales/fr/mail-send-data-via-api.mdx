@@ -1,33 +1,48 @@
 ---
-title: "Envoyer des e-mails et des transactions via l'API Adapty Mail"
-description: "Envoyez des profils utilisateurs et des transactions à Adapty Mail directement depuis votre serveur, sans le SDK Adapty."
+title: "Envoyer des données via l'API Adapty Mail"
+description: "Envoyez des profils utilisateurs, des achats, des changements d'abonnement et des événements personnalisés à Adapty Mail directement depuis votre serveur."
 metadataTitle: "Envoyer des données via l'API Adapty Mail | Documentation Adapty"
 ---
 
-L'API Adapty Mail vous permet d'envoyer des profils utilisateurs et des transactions à Adapty Mail directement depuis votre serveur, sans passer par le SDK Adapty. Utilisez-la lorsque vous souhaitez :
+Avec l'API Adapty Mail, vous pouvez envoyer des profils utilisateurs, des achats, des changements d'abonnement et des événements personnalisés à Adapty Mail directement depuis votre serveur. Utilisez l'API pour :
 
 - Ajoutez des abonnés quand vous n'avez pas encore de base dans Adapty Mail.
-- Réutilisez la base d'abonnés de vos autres apps.
-- Alimentez Adapty Mail en serveur à serveur, avec votre backend comme source de vérité.
+- Réutilisez la base d'abonnés de vos autres applications.
+- Alimentez Adapty Mail en serveur à serveur, votre backend étant la source de vérité.
+- Démarrez et arrêtez des séquences d'e-mails sur des événements provenant de votre application, comme la fin d'un onboarding.
 
 :::note
-**API ou SDK ?** La plupart des applications envoient des données à Adapty Mail via le SDK Adapty, qui collecte automatiquement les e-mails et les achats — voir [Connecter Adapty à Adapty Mail](mail-collect-emails). Choisissez l'API lorsque votre application n'utilise pas le SDK Adapty, lorsque les données se trouvent déjà sur votre serveur, ou lorsque vous importez des abonnés depuis une autre source. Vous pouvez aussi utiliser l'API en complément d'un autre point d'entrée. Adapty Mail identifie les personnes par adresse e-mail. Deux sources signalant la même adresse aboutissent sur un seul profil ; deux adresses différentes créent des profils distincts, même si le `customer_user_id` est identique.
+**API ou SDK ?** Dans la plupart des applications, le [SDK Adapty](mail-collect-emails) collecte les données, et Adapty transmet les profils, e-mails et événements d'abonnement à Adapty Mail. Utilisez l'API dans les cas suivants :
+
+- Votre application n'intègre pas de SDK Adapty.
+- Votre serveur stocke déjà les données.
+- Vous importez des abonnés depuis une autre source.
+
+Vous pouvez également utiliser l'API en complément d'un autre point d'entrée, par exemple pour signaler des [événements personnalisés](#report-events-from-your-app) si votre application utilise le SDK Adapty. Lorsque deux sources envoient le même `customer_user_id` ou la même adresse e-mail, Adapty Mail regroupe leurs données dans un seul profil. Si aucun de ces éléments ne correspond à un profil existant, Adapty Mail en crée un nouveau.
 :::
 
 ## Avant de commencer \{#before-you-start\}
 
-:::warning
-Terminez la configuration d'Adapty Mail avant d'envoyer des données — c'est-à-dire une campagne, des segments (si nécessaire), un paywall web et un flow lancé. Adapty Mail envoie des e-mails uniquement aux profils créés après cette configuration ; les profils envoyés avant ne recevront aucun e-mail. Suivez d'abord [Démarrer avec Adapty Mail](mail-get-started), puis revenez ici.
+:::important
+Avant d'envoyer des données, créez un [flow](mail-create-flow) dans Adapty Mail. Un flow regroupe trois éléments :
+
+- Un [objectif](mail-purposes). Chaque projet en inclut huit par défaut, et vous pouvez en créer d'autres.
+- Une campagne associée à cet objectif, avec une [destination](mail-destinations) pour ses liens, comme un paywall web.
+- Un [segment](mail-segments). Chaque projet dispose du segment intégré **All Users**, et vous pouvez en créer d'autres.
+
+Les profils envoyés avant la création du flow n'y entrent pas avant leur prochain [événement d'entrée](mail-purposes#entry-rules-events-and-conditions-that-activate-a-purpose), comme un achat, un changement d'abonnement ou une mise à jour de profil. Suivez d'abord le guide [Démarrer avec Adapty Mail](mail-get-started), puis revenez ici.
 :::
 
-Vous avez également besoin de votre clé API et de votre URL de base :
+Vous aurez également besoin de votre clé API et de votre URL de base :
 
-- **Clé API secrète** : Dans Adapty Mail, rendez-vous dans **Settings** > **Project** et copiez la **Secret key**. La clé est propre à chaque projet, ce qui permet à l'API de savoir à quel projet les données appartiennent.
+- **Clé API secrète** : Dans Adapty Mail, accédez à **Settings** > **Project** et copiez la **Secret key**. La clé est spécifique au projet, afin que l'API sache à quel projet appartiennent les données.
 - **URL de base** : Toutes les requêtes sont envoyées à `https://api-mail.adapty.io`.
-- **Authentification** : Transmettez la clé dans l'en-tête **Authorization** sous la forme `Bearer {your_secret_api_key}`.
+- **Authentification** : Envoyez la clé dans l'en-tête **Authorization** sous la forme `Bearer {your_secret_api_key}`.
+
+<ZoomImage id="mail-api-key.webp" width="600px" alt="Le champ Secret key dans l'onglet Project des Settings" />
 
 :::important
-Obtenez un consentement explicite avant de collecter des adresses e-mail et de les envoyer à Adapty Mail. Vous êtes responsable du respect du RGPD, du CAN-SPAM et des réglementations similaires applicables dans vos marchés.
+Obtenez un consentement explicite avant de collecter des adresses e-mail et de les envoyer à Adapty Mail. Vous êtes responsable de la conformité au RGPD, au CAN-SPAM et aux réglementations similaires dans vos marchés.
 :::
 
 ## Envoyer des profils utilisateurs \{#send-user-profiles\}
@@ -43,7 +58,7 @@ Trois champs sont obligatoires :
 Envoyez toujours un `external_profile_id` stable, jamais une valeur anonyme ou propre à une installation. Adapty Mail s'en sert pour associer e-mails, clics et achats à un seul profil.
 :::
 
-Si la même personne accède également à Adapty Mail via un autre [point d'entrée](mail-entry-points), envoyez `customer_user_id` — le même identifiant utilisateur que la source transmet. Pour le SDK Adapty, c'est la valeur que vous passez à `Adapty.identify()` ; FunnelFox envoie celui qu'il détient. Ce paramètre ne détermine pas sur quel profil l'utilisateur atterrit ; c'est l'adresse e-mail qui s'en charge. Il ajoute simplement une deuxième façon de retrouver le profil : un événement de transaction qui le contient peut être résolu sans adresse e-mail, et une suppression peut le désigner à la place de l'adresse.
+Si un utilisateur accède à Adapty Mail à la fois via l'API et via un autre [point d'entrée](mail-entry-points), envoyez `customer_user_id` — le même identifiant utilisateur que l'autre source envoie. Pour le SDK Adapty, envoyez l'identifiant que vous passez à `Adapty.identify()`. Pour FunnelFox, envoyez l'identifiant utilisateur personnalisé de votre funnel. Adapty Mail recherche un profil d'abord par `external_profile_id`, puis par `customer_user_id`, et enfin par adresse e-mail. Avec `customer_user_id`, vous pouvez signaler un achat ou un changement d'abonnement sans adresse e-mail. Vous pouvez également supprimer un profil via son `customer_user_id` plutôt que par son adresse e-mail.
 
 Si l'utilisateur a refusé les e-mails marketing, envoyez `"email_consent": false`. Adapty Mail ne lui envoie alors ni e-mail marketing ni demande de [double opt-in](mail-double-opt-in) ; les autres e-mails transactionnels lui parviennent toujours. Omettez le champ si vous n'avez pas de réponse : un profil sans ce champ reçoit les e-mails marketing.
 
@@ -58,7 +73,7 @@ curl --request POST \
     "email": "jane@example.com",
     "country": "US",
     "custom_attributes": {
-      "plan": "trial"
+      "signup_source": "referral"
     }
   }'
 ```
@@ -78,17 +93,19 @@ curl --request POST \
 | `app_version` | Oui | Oui | Comparée selon l'ordre des versions, donc `1.10.0` est supérieure à `1.9.0`. |
 | `timezone` | Oui | Non | Détermine à quel moment l'utilisateur reçoit les e-mails. Sans ce champ, Adapty Mail considère l'utilisateur en UTC, donc la fenêtre d'envoi 08:00–21:00 suit l'heure UTC plutôt que son propre fuseau horaire. |
 
-Voir la référence [Enregistrer un profil](api-mail/operations/saveProfile) pour tous les champs disponibles.
+Consultez la référence [Save profile](api-mail/operations/saveProfile) pour tous les champs disponibles.
 
-## Envoyer des événements de transaction \{#send-transaction-events\}
+Lorsque vous enregistrez des modifications sur un profil existant, la mise à jour est comptabilisée comme un événement **Profile updated**. Par défaut, cet événement peut déclencher une séquence **Never purchased** pour un utilisateur sans achat. Ainsi, un utilisateur arrivé avant la création du flow **Never purchased** reçoit quand même la séquence. Pour éviter que les mises à jour de profil ne déclenchent ces séquences, supprimez **Profile updated** de la règle d'entrée de [l'objectif **Never purchased**](mail-purposes#default-rules-of-the-standard-purposes).
+
+## Signaler les achats et les changements d'abonnement \{#report-purchases-and-subscription-changes\}
 
 :::note
-Un profil avec une adresse e-mail suffit pour atteindre les utilisateurs dans le flow **never purchased**. Les utilisateurs dans tous les autres flows ont également besoin d'événements de transaction.
+Parmi les huit [objectifs](mail-purposes) fournis par défaut avec chaque projet, **Never purchased** n'a besoin que d'un profil avec une adresse e-mail. Les autres objectifs marketing standard nécessitent de signaler les achats et les changements d'abonnement.
 :::
 
-Tous les flows sauf **never purchased** sont pilotés par l'historique des achats. Envoyez les événements de transaction d'un profil au fur et à mesure que vous gérez les achats, les renouvellements et les annulations, afin qu'Adapty Mail puisse le placer dans le bon flow. Les événements de transaction alimentent également l'attribution des revenus. Ne les ignorez que si vous menez exclusivement des campagnes **never purchased**.
+Signalez les achats, les renouvellements, les annulations et autres changements d'abonnement au fur et à mesure que vous les traitez. Adapty Mail les utilise pour placer chaque profil dans le bon flow et pour attribuer les revenus.
 
-Pour enregistrer une transaction, envoyez une requête POST à `/api/v1/profile/transaction-event/save/`. Utilisez le même `external_profile_id` que celui envoyé avec le profil afin qu'Adapty Mail associe la transaction au bon utilisateur.
+Pour enregistrer un événement de transaction (un achat ou un changement d'abonnement), envoyez une requête POST à `/api/v1/profile/transaction-event/save/`. Utilisez le même `external_profile_id` que celui envoyé avec le profil afin qu'Adapty Mail associe l'événement au bon utilisateur.
 
 ```bash
 curl --request POST \
@@ -112,7 +129,93 @@ curl --request POST \
 
 Consultez la référence [Save transaction event](api-mail/operations/saveTransactionEvent) pour tous les champs disponibles.
 
-Vous pouvez envoyer une transaction avant que le profil existe. Adapty Mail conserve l'événement non attaché, puis le lie au profil lors du prochain enregistrement incluant le même `external_profile_id`.
+Vous pouvez envoyer un événement de transaction avant que le profil existe. Lorsque vous enregistrez ensuite un profil avec le même `external_profile_id`, Adapty Mail associe l'événement à ce profil.
+
+### Types d'événements et les objectifs qu'ils déclenchent par défaut \{#event-types-and-the-purposes-they-start-by-default\}
+
+Envoyez le `event_type` correspondant à ce qui s'est passé. Adapty Mail déduit l'état du profil à partir de son historique d'événements. Les segments et les conditions d'objectifs filtrent les profils selon cet état. Par défaut, chaque événement peut également déclencher les [objectifs](mail-purposes) listés dans le tableau, à moins que vous ne modifiiez leurs règles de déclenchement.
+
+| `event_type` | Envoyer quand | Démarre par défaut |
+| --- | --- | --- |
+| `subscription_started` | Un utilisateur démarre un nouvel abonnement. | App activation and Cancellation page |
+| `subscription_renewed` | Un abonnement se renouvelle automatiquement. | Nothing |
+| `subscription_renewal_reactivated` | Un utilisateur réactive le renouvellement automatique. | Nothing |
+| `non_subscription_purchase` | Un utilisateur effectue un achat unique. | App activation and Cancellation page |
+| `subscription_renewal_cancelled` | Un utilisateur désactive le renouvellement automatique (l'abonnement reste actif jusqu'à expiration). | Renewal cancelled |
+| `billing_issue_detected` | Le paiement d'un renouvellement échoue. | Billing issue |
+| `entered_grace_period` | Le paiement échoue mais l'utilisateur est toujours dans un délai de grâce. | Billing issue |
+| `subscription_expired` | Un abonnement expire et l'accès prend fin. | Expired |
+| `subscription_refunded` | Un achat d'abonnement est remboursé. | Refunded |
+| `non_subscription_purchase_refunded` | Un achat unique est remboursé. | Nothing |
+
+Par défaut, `non_subscription_purchase` met également fin à une séquence **Never purchased**, **Renewal cancelled**, **Expired**, **Billing issue** ou **Refunded**. Pour modifier ce comportement, éditez les [règles de sortie](mail-purposes#exit-rules) de ces cinq objectifs.
+
+### Ajouter les informations de paiement pour les reçus \{#add-payment-details-for-receipts\}
+
+Pour envoyer des [reçus d'achat](mail-email-data#email-a-receipt-after-each-purchase), ou d'autres e-mails affichant les informations de paiement, ajoutez l'objet `payment_context` à l'événement de transaction. Adapty Mail ne lit pas ces informations depuis `price_usd` ou `store_product_id`. Les achats remontés par le SDK Adapty ne contiennent pas d'informations de paiement. Un e-mail affichant le montant ou le produit ne sera [envoyé](mail-email-data#emails-held-back-for-missing-data) que pour un achat disposant d'un `payment_context`.
+
+L'objet `payment_context` contient les champs suivants :
+
+| Champ | Requis | Notes |
+| --- | --- | --- |
+| `amount` | Oui | Le montant facturé, taxes comprises, par exemple `9.99`. Pour le début d'un essai gratuit, envoyez `0`. |
+| `currency` | Oui | La devise de `amount`, en code [ISO 4217](https://en.wikipedia.org/wiki/ISO_4217) à trois lettres, par exemple `USD`. |
+| `tax_amount` | Non | La taxe incluse dans `amount`. |
+| `method.type` | Oui | Le moyen de paiement : `card`, `apple_pay`, `google_pay`, `paypal`, `pix` ou `other`. |
+| `method.brand` | Pour `card` | La marque de la carte : `visa`, `mastercard`, `amex`, `discover`, `jcb`, `unionpay` ou `other`. |
+| `method.last4` | Pour `card` | Les quatre derniers chiffres du numéro de carte. |
+| `product_name` | Oui | Le nom du produit pour les e-mails, par exemple `Premium, 1 month`. |
+
+Pour `apple_pay` et `google_pay`, `method.brand` et `method.last4` sont optionnels. Envoyez-les pour que les e-mails incluent la carte dans le portefeuille.
+
+Envoyez `payment_context` avec la première requête pour une transaction. Lorsque vous envoyez à nouveau la même transaction, Adapty Mail ajoute un `payment_context` manquant, mais ne remplace ni n'efface jamais celui qui est déjà enregistré.
+
+## Signaler des événements depuis votre application \{#report-events-from-your-app\}
+
+Vous pouvez signaler tout ce qui se passe dans votre application sous forme d'[événement personnalisé](mail-purposes#event-triggers-from-your-app), comme la fin d'un onboarding. Utilisez les événements personnalisés pour :
+
+- Démarrer une séquence d'e-mails, en tant qu'événement déclencheur d'un objectif.
+- Arrêter une séquence d'e-mails avant la fin, en tant qu'événement dans la [règle de sortie](mail-purposes#exit-rules) de son objectif.
+- Afficher les données d'un événement dans les e-mails, grâce aux [placeholders d'événements personnalisés](mail-email-data#custom-event-placeholders).
+- Filtrer les utilisateurs dans les [segments](mail-segments#available-filter-fields) et les conditions d'objectif selon les événements qu'ils ont déclenchés.
+
+Envoyez les achats et les modifications d'abonnement sous forme d'[événements de transaction](#report-purchases-and-subscription-changes), et non comme des événements personnalisés. Stockez les informations sur l'utilisateur dans les `custom_attributes` du [profil](#send-user-profiles).
+
+Un nom d'événement peut contenir jusqu'à 64 caractères : lettres minuscules, chiffres et underscores, en commençant par une lettre. Vous ne pouvez pas donner à un événement personnalisé un nom qu'Adapty Mail utilise pour ses propres événements, comme `subscription_started`. Avant que votre serveur n'envoie un événement personnalisé, saisissez son nom sous **Custom** dans le champ **Entry rule** ou **Exit rule** d'un objectif. Les règles d'objectif s'appliquent uniquement aux événements qu'Adapty Mail reçoit après l'ajout du nom.
+
+Pour enregistrer un événement personnalisé, envoyez une requête POST à `/api/v1/profile/custom-event/save/`.
+
+```bash
+curl --request POST \
+  --url 'https://api-mail.adapty.io/api/v1/profile/custom-event/save/' \
+  --header 'Authorization: Bearer {your_secret_api_key}' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "event_type": "onboarding_completed",
+    "event_id": "evt_def456",
+    "event_datetime": "2026-06-12T18:45:00Z",
+    "external_profile_id": "user_12345",
+    "payload": {
+      "goal": "Sleep better",
+      "steps_completed": "6"
+    }
+  }'
+```
+
+Quatre champs sont obligatoires :
+
+- `event_type` : Le nom de l'événement, exactement tel qu'il est saisi dans l'objectif.
+- `event_id` : Un identifiant unique pour chaque occurrence, jusqu'à 128 caractères. Adapty Mail ignore un identifiant déjà connu, les nouvelles tentatives sont donc sans risque.
+- `event_datetime` : La date et l'heure de l'événement, en UTC.
+- `external_profile_id` : L'`external_profile_id` que vous avez envoyé avec le profil.
+
+Pour afficher les données d'un événement dans les e-mails, envoyez jusqu'à 50 champs de type chaîne dans l'objet `payload`. Chaque valeur peut contenir jusqu'à 1 000 caractères. Utilisez les noms de champs indiqués sous **Payload fields** dans la documentation de l'objectif. Ils suivent les mêmes règles de caractères que les noms d'événements. Chaque champ apparaît dans les e-mails via son [espace réservé d'événement personnalisé](mail-email-data#custom-event-placeholders), par exemple `{{ custom_event.goal }}`.
+
+La référence [Save custom event](api-mail/operations/saveCustomEvent) décrit tous les champs et les codes de réponse.
+
+Vous pouvez envoyer un événement personnalisé avant que le profil n'existe. Lorsque vous enregistrez ensuite un profil avec le même `external_profile_id`, Adapty Mail associe l'événement à ce profil. À ce moment-là, l'utilisateur peut se qualifier pour un objectif.
+
+Le [parcours](mail-profiles#the-activity-journey) d'un profil ne liste pas les événements personnalisés. Pour vérifier qu'un événement personnalisé déclenche une séquence, envoyez-le pour un profil de test. Ensuite, recherchez le premier e-mail dans le parcours du profil de test.
 
 ## Supprimer un profil \{#delete-a-profile\}
 
@@ -128,23 +231,6 @@ curl --request POST \
   }'
 ```
 
-Identifiez le profil par `external_profile_id`, `customer_user_id` ou `email` — envoyez au moins un de ces champs. Adapty Mail efface les données stockées, mais ne bloque pas l'adresse : si une source la renvoie, un nouveau profil apparaît sans historique. Pour exclure définitivement quelqu'un, empêchez la source d'envoyer ses données.
+Identifiez le profil par `external_profile_id`, `customer_user_id` ou `email` — envoyez au moins l'un d'eux. Adapty Mail efface les données personnelles du profil mais conserve ses identifiants. Il ne crée pas de nouveau profil si les mêmes `external_profile_id` ou `customer_user_id` sont renvoyés. L'adresse n'est pas bloquée : si une source l'envoie avec de nouveaux identifiants, Adapty Mail crée un nouveau profil sans historique. Pour exclure définitivement quelqu'un, empêchez la source d'envoyer ses données.
 
-Une requête de suppression qui expire vous laisse dans l'incertitude quant à son résultat, alors vous la renvoyez. Ce deuxième appel est sans risque si vous identifiez le profil par `external_profile_id` ou `customer_user_id` — il réussit sans rien modifier. Un deuxième appel portant uniquement `email` renvoie `404`, car la première suppression a effacé l'adresse qu'il aurait trouvée. La référence [Supprimer un profil](api-mail/operations/deleteProfile) liste les codes de réponse.
-
-### Associez vos événements aux flows \{#map-your-events-to-flows\}
-
-Envoyez le `event_type` qui correspond à ce qui s'est passé. Adapty Mail déduit l'état du profil à partir de son historique d'événements et le dirige vers le flow correspondant.
-
-| `event_type` | L'envoyer quand | Flow |
-| --- | --- | --- |
-| `subscription_started` | Un utilisateur démarre un nouvel abonnement. | Actif — pas de flow de réengagement |
-| `subscription_renewed` | Un abonnement se renouvelle automatiquement. | Actif — pas de flow de réengagement |
-| `subscription_renewal_reactivated` | Un utilisateur réactive le renouvellement automatique. | Actif — pas de flow de réengagement |
-| `non_subscription_purchase` | Un utilisateur effectue un achat unique. | Actif — pas de flow de réengagement |
-| `subscription_renewal_cancelled` | Un utilisateur désactive le renouvellement automatique (l'abonnement reste actif jusqu'à expiration). | Renouvellement annulé |
-| `billing_issue_detected` | Un paiement de renouvellement échoue. | Problème de facturation |
-| `entered_grace_period` | Le paiement échoue mais l'utilisateur est encore dans le délai de grâce. | Problème de facturation |
-| `subscription_expired` | Un abonnement expire et l'accès prend fin. | Expiré |
-| `subscription_refunded` | Un achat d'abonnement est remboursé. | Remboursé |
-| `non_subscription_purchase_refunded` | Un achat unique est remboursé. | Remboursé |
+Une requête de suppression qui expire vous laisse dans l'incertitude quant à son traitement, vous la renvoyez donc. Ce deuxième appel est sans risque si vous identifiez le profil par `external_profile_id` ou `customer_user_id` — il réussit et ne modifie rien. Un deuxième appel utilisant uniquement `email` renvoie une erreur `404`, car la première suppression a effacé l'adresse qui aurait permis de faire correspondre le profil. La référence [Supprimer un profil](api-mail/operations/deleteProfile) décrit les codes de réponse.

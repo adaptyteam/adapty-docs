@@ -409,38 +409,41 @@ adapty asa keywords duplicates --app <app-id> --country US --country DE
 
 ### adapty asa keywords recommend
 
-アプリの既製キーワードプールを取得します。これらはダッシュボードでキャンペーンを設定する際に Ads Manager が使用するものと同じプールです。
+アプリのキーワード候補を、指定した国ごとに取得します。これは、ダッシュボードのキーワードサジェスターが表示する行を、関連度順に並べたものです（1 行 1 キーワード）。
 
 ```bash
-adapty asa keywords recommend --adam-id <adam-id> --type generic --country US
+adapty asa keywords recommend --adam-id <adam-id> --country US --type generic
 ```
 
 | フラグ | 必須 | 説明 |
 |---|---|---|
-| `--adam-id` | はい | [`asa apps list`](#adapty-asa-apps-list) から取得した、アプリの Apple App Store ID（`adam_id`） |
-| `--type` | はい | `brand`、`generic`、または `competitor` |
-| `--country` | いいえ | 2文字のISO国コード。複数指定する場合は繰り返します。デフォルト：プール内のすべての国 |
+| `--adam-id` | Yes | [`asa apps list`](#adapty-asa-apps-list) で確認できる、Apple App Store のアプリ ID（`adam_id`） |
+| `--country` | Yes | 2文字の ISO 国コード。1回の呼び出しにつき1カ国 |
+| `--type` | No | `brand`、`generic`、または `competitor`。デフォルト：アプリのすべての候補 |
+| `--page` | No | ページ番号 |
+| `--page-size` | No | 1ページあたりの行数。デフォルト：100、最大：1000 |
 
-`--type` フラグはプールを選択します：
+`--type` フラグは候補を絞り込みます：
 
 | タイプ | キーワード |
 |---|---|
-| `brand` | アプリのブランドキーワード、その表記バリエーション、およびブランドを含むオーガニックキーワード。出力にはブランドキーワード自体も含まれます |
-| `generic` | アプリおよびオーガニック上位競合他社がランクインしている非ブランドキーワードで、既知のブランドキーワードはすべて除外されています。`relevance_tier: top_organic` は、アプリがすでにオーガニック上位10件にランクインしているキーワードを示します |
-| `competitor` | アプリに選択した各競合他社のブランドキーワードで、競合他社ごとに1つのプール。競合他社を選択するまでは空です |
+| `brand` | アプリのブランドキーワード（カテゴリ `my_brand`） |
+| `generic` | 非ブランドキーワード（カテゴリ `generic`） |
+| `competitor` | 競合アプリのブランドキーワード（ダッシュボードで選択済み、または自動的に取得済み）。出力には、これらの競合アプリとその準備状況も一覧表示されます |
 
-各キーワードには、国、人気度、スコア、および中央値のオーガニックランクが含まれています。入札額やマッチタイプは含まれていません。それらは自分で選択し、[`asa keywords add`](#adapty-asa-keywords-add) でキーワードを追加してください。
+各キーワードにはカテゴリ（`my_brand`、`competitor_brand`、`other_brand`、または `generic`）、0〜100の関連性スコア、人気度、オーガニック順位、および関連する競合他社の情報が含まれます。まだスコアリングされていないキーワードは `null` の関連性を持ち、最後に表示されます。キャンペーンがその国でターゲットに設定済みのキーワードは非表示になり、`summary.hidden_existing` でその数が確認できます。キーワードには入札額やマッチタイプは含まれません。これらはご自身で設定してから、[`asa keywords add`](#adapty-asa-keywords-add) でキーワードを追加してください。
 
-プールのキーワードを使用する前に、プールの `status` を確認してください：
+`summary` とページフッターは、現在のページだけでなく、すべての提案をカウントします。`summary` は `--type` を指定した場合でも、すべてのカテゴリをカウントします。
+
+コマンドはアプリの提案の準備を自動的に開始します。キーワードを使用する前に `preparation.status` を確認してください：
 
 | ステータス | 意味 |
 |---|---|
-| `ready` | プールが構築済みです |
-| `building` | プールはまだ構築中です。約1分後に再試行してください |
-| `empty` | プールは構築済みですが、キーワードがありません |
-| `failed` | 構築に失敗しました。後で再試行してください |
+| `ready` | 提案の準備が完了しています |
+| `not_started` または `in_progress` | 提案が未完了またはまだスコアリングされていません。30〜60秒後に再度コマンドを実行してください |
+| `failed` | 準備の一部が失敗しました。次回の呼び出しで再試行されますが、15分以上経過してからでないと再試行されません |
 
-最初の `brand` または `generic` の呼び出しでは、リクエスト中にプールが構築されるため、数十秒かかる場合があります。このコマンドは1社あたり1分間に10回の呼び出し制限があり、`brand` または `generic` のビルドは1社あたり同時に1つしか実行できません。その処理中に2回目のビルドを実行しようとすると、`Retry-After: 5` とともに `429 cli_analytics_busy` が返されます。
+コマンドには、会社ごとに1分あたり10回の呼び出し制限があります。開始される準備処理は、アプリごとに15分に1回のみ実行されます。
 
 ### adapty asa keywords add
 
@@ -1030,14 +1033,14 @@ adapty asa change-history get Campaign.444555666.TXN_ID --campaign-group <campai
 
 | ステータス | コード | 意味 |
 |---|---|---|
-| `402` | `ads_manager_subscription_required` | 会社にアクティブな Ads Manager サブスクリプションがない |
-| `403` | `cli_ad_account_unreadable` | `change-history` が組織を読み取れない: Apple Ads トークンが失効している、組織のリンクが解除されている、または Apple がアクセスを拒否した |
+| `402` | `ads_manager_subscription_required` | 会社に有効な Ads Manager サブスクリプションがない |
+| `403` | `cli_ad_account_unreadable` | `change-history` が組織を読み取れない: Apple Ads トークンが失効しているか、組織のリンクが解除されているか、Apple がアクセスを拒否した |
 | `404` | — | エンティティが存在しないか、別の会社に属している |
-| `409` | `cli_idempotency_in_progress` | 同じ冪等性キーによる書き込みがまだ実行中 |
-| `422` | `cli_idempotency_key_reuse` | 同じ冪等性キーが異なるリクエストボディで使用された |
+| `409` | `cli_idempotency_in_progress` | 同じべき等キーによる書き込みがまだ実行中 |
+| `422` | `cli_idempotency_key_reuse` | 同じべき等キーが異なるリクエストボディで使用された |
 | `422` | `cli_metric_scope_too_wide` | `--campaign` または `--ad-group` なしでプロファイルカウント指標がリクエストされた |
-| `422` | `cli_response_too_large` | `metrics` ページが 5000 件のブレークダウン行を超える |
-| `429` | `cli_analytics_busy` | アナリティクスプールがビジー状態、またはその会社の別のキーワードプールビルドがまだ実行中。待機時間は `Retry-After` ヘッダーに記載 |
+| `422` | `cli_response_too_large` | `metrics` ページが 5000 件のブレークダウン行を超えてしまう |
+| `429` | `cli_analytics_busy` | アナリティクスプールがビジー状態。待機時間は `Retry-After` ヘッダーに記載 |
 | `429` | `cli_cooldown_active` | 拒否されたリクエストが多すぎてトークンがクールダウン状態になった |
 | `429` | `cli_upstream_rate_limited` | Apple が `change-history` リクエストをレート制限した。Apple からの待機時間は `Retry-After` ヘッダーに記載 |
 | `504` | `cli_read_timeout` | `change-history` リクエストが 50 秒を超えた。期間またはフィルターを絞り込んでください |

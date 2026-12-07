@@ -86,6 +86,16 @@ there is no Google Play equivalent.
   commission of the retained attempts' payments until the first cancel or expiry, each payment credited
   to the latest retaining view before it; Family Sharing payments count as retained but add no revenue.
   Documented in `retention-messaging-analytics`.
+- **The metrics have a period, not a lifetime** (dashboard code, 2026-11-27; the backend window is a
+  product decision of 2026-11-26). The **Overview** above the table offers **Last 7 days**, **Last 30
+  days** (default), **Last 90 days** and **Custom**; a custom range starts no earlier than 6 calendar
+  months back. The cards (**Save rate**, **Saved users**, **Saved revenue**) and the table count the
+  views of the selected period; each card compares with the period of the same length right before it.
+  The cards are production only: in Sandbox they fold and the period and message controls are disabled,
+  and the table keeps the period selected in Production. A list read with no period (the CLI, the
+  Developer API) counts the views of the last 12 months, UTC days. The Overview's **Message** filter counts one message in the cards and only marks its
+  row in the table. Documented in `retention-messaging-analytics`, `developer-cli-retention-messaging`
+  and `retention-messaging-skill`.
 
 ## What we document, what we don't
 
@@ -192,6 +202,10 @@ aggregated support handoffs; the third stage has no ticket evidence yet.
   ("plan switch list is empty") belongs under Ticket language pointing at the key.
 - **Unwritten but verified** (2026-10-28): the analytics table's filters (type, state, name search) and its
   **Started at** column; the locale picker's **Add All Locales**; the empty-state copy. Low reader impact.
+- **Open question, 2026-11-27: the environment switch label.** The articles and this brief say **Sandbox
+  mode** toggle. The current dashboard code draws a **Sandbox** | **Production** segmented control in the
+  Overview row instead. Not changed in the articles: confirm which dashboard the articles describe before
+  you rename it.
 - **The backend's "no active sandbox transaction" failure remains unverified.** The dashboard has no
   error branch for it (checked 2026-08-20), and the backend carries no retention-messaging code that
   could be read, so this needs product or backend confirmation — another code read will not settle it.

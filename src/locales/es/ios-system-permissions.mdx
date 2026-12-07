@@ -1,0 +1,526 @@
+---
+title: "Permisos del sistema en iOS"
+description: "Para cada permiso que un flow puede solicitar en iOS, consulta qué ven los usuarios, qué declara tu app y qué resultado pasar para cada estado de autorización."
+metadataTitle: "Permisos del sistema | iOS SDK | Documentación de Adapty"
+---
+
+Cuando un flow ejecuta la acción **Request permission**, el SDK de Adapty envía la solicitud de permiso a tu app. Tu app muestra el diálogo del sistema y devuelve el resultado al flow. Sigue esta referencia para escribir el código iOS que pasa el resultado de cada solicitud de permiso al flow. Para cada permiso que la acción puede solicitar, esta página describe:
+
+- Qué ven los usuarios.
+- Qué declara tu app y cómo solicita el permiso.
+- Las respuestas que iOS puede dar a cada solicitud de permiso.
+- Cómo pasa tu app cada respuesta al flow, como resultado y su argumento.
+
+## Configura el controlador de permisos \{#set-up-the-permission-handler\}
+
+:::link
+Artículo principal: [Gestionar solicitudes de permisos en flows](ios-handle-permissions)
+:::
+
+Antes de seguir esta referencia, configura un controlador de permisos: el código de tu app que recibe cada solicitud de permiso y devuelve el resultado. Esta página solo cubre qué solicitar y qué resultado devolver para cada permiso.
+
+## Añadir la solicitud a un flow \{#add-the-request-to-a-flow\}
+
+:::link
+Artículo principal: [Solicitar permisos en un flow](flow-permissions)
+:::
+
+Para pedir a los usuarios un permiso del sistema, en el Flow & Paywall Builder, añade la acción **Request permission** a una pantalla de tu flow.
+
+## Cómo pasar el resultado \{#how-to-pass-the-result\}
+
+### Devolver el resultado \{#return-the-result\}
+
+En el método `handlePermission(_:withCustomArgs:)`, devuelve `.granted` o `.denied`, con el argumento de la tabla de permisos. Por ejemplo, esta [función de cámara](ios-handle-permissions#camera) devuelve el resultado de una solicitud de cámara: concedido, rechazado en la alerta, rechazado antes de la solicitud o bloqueado por una política del dispositivo.
+
+```swift showLineNumbers title="Swift"
+
+extension FlowPermissionHandler {
+    func requestCamera() async -> AdaptyPermissionResult {
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            return .granted("granted")
+        case .denied:
+            // The user declined earlier: iOS shows no alert.
+            return .denied("permanently_denied")
+        case .restricted:
+            return .denied("restricted")
+        case .notDetermined:
+            let granted = await AVCaptureDevice.requestAccess(for: .video)
+            return granted ? .granted("granted") : .denied("denied")
+        @unknown default:
+            return .denied(nil)
+        }
+    }
+}
+```
+
+Si tu aplicación usa un <InlineTooltip tooltip="SDK multiplataforma">[React Native](react-native-handle-permissions), [Flutter](flutter-handle-permissions), [Unity](unity-handle-permissions), [Kotlin Multiplatform](kmp-handle-permissions), o [Capacitor](capacitor-handle-permissions)</InlineTooltip>, pasa los mismos valores con la llamada que indica su guía.
+
+### Prepara el manejador para cada respuesta del sistema \{#prepare-the-handler-for-each-system-response\}
+
+Para cada permiso, iOS informa uno de varios estados de autorización. La tabla de cada sección de permiso lista todos los estados y el resultado que tu manejador devuelve para cada uno. Tu código para un permiso necesita un `case` por cada fila. Por ejemplo, la función de cámara anterior tiene un `case` para cada fila de la [tabla de cámara](#camera).
+
+### Qué hace el flow con el resultado \{#what-the-flow-does-with-the-result\}
+
+<FlowPermissionAnswers />
+
+<FlowPermissionStrings />
+
+## Reglas para cada permiso \{#rules-for-every-permission\}
+
+- **Solo escribe código para los permisos que tu app usa**: Cuando el código de tu app llama a una API que solicita un permiso, como la clase `CLLocationManager` para acceder a la ubicación, `Info.plist` necesita una cadena de propósito para ese permiso. Una cadena de propósito es el texto en `Info.plist` que indica a los usuarios por qué tu app necesita el permiso. `Info.plist` necesita esta cadena incluso si un flow nunca solicita el permiso. Apple señala que [las bibliotecas y los SDKs también pueden referenciar APIs que requieren una cadena de propósito](https://developer.apple.com/documentation/uikit/requesting-access-to-protected-resources). Si un flow solicita un permiso que tu app no usa, devuelve `.denied("unsupported")` sin realizar la solicitud. Un caso `default` en la sentencia `switch` de tu handler cubre todos estos permisos.
+- **Lee el estado de autorización antes de solicitar el permiso**: Tu app puede leer el estado de autorización sin mostrar ninguna alerta. Por ejemplo, el método `AVCaptureDevice.authorizationStatus(for:)` devuelve el estado del acceso a la cámara. Si el estado indica que el usuario o una política del dispositivo ya decidió sobre el permiso antes de esta solicitud, no llames al método de solicitud. Usa el resultado correspondiente a ese estado de la tabla de permisos.
+
+  iOS muestra cada alerta de permiso una sola vez por instalación de la app, porque iOS guarda la elección del usuario. Los siguientes permisos son excepciones:
+
+  - **[Ubicación](#location_when_use)**: Cuando **Allow Once** expira, vuelve a aparecer la alerta de ubicación. En una segunda alerta, el usuario puede ampliar el acceso a siempre o a ubicación precisa. La alerta que solicita ubicación precisa puede volver a aparecer en una sesión posterior.
+  - **[Datos de salud](#health)**: La hoja de acceso a Health vuelve a aparecer para cada tipo de dato que la app solicita por primera vez.
+  - **[Seguimiento de la app (ATT)](#tracking)**: En la UE, un año después de que el usuario concede o rechaza el seguimiento en la alerta, la app puede volver a solicitarlo.
+  - **[Calendario](#calendar)**: En iOS 17 y versiones posteriores, una vez que el usuario concede acceso de solo escritura, la primera solicitud de acceso completo muestra una segunda alerta.
+
+  Fuera de estas excepciones, una solicitud de un permiso ya decidido no muestra ninguna alerta. La mayoría de los métodos de solicitud devuelven la decisión almacenada. Algunos nunca ejecutan el callback: por ejemplo, cuando el estado de autorización no es `.notDetermined`, el método [`CLLocationManager.requestWhenInUseAuthorization()`](https://developer.apple.com/documentation/corelocation/cllocationmanager/requestwheninuseauthorization()) no hace nada y no llama al método delegado `locationManagerDidChangeAuthorization(_:)`. Tras la primera llamada al método [`requestAlwaysAuthorization()`](https://developer.apple.com/documentation/corelocation/cllocationmanager/requestalwaysauthorization()), las llamadas posteriores no tienen efecto.
+- **Espera las solicitudes indirectas con un tiempo de espera**: iOS no tiene método de solicitud para **Bluetooth**, **Movimiento y actividad física**, **Red local** y **HomeKit**. La alerta aparece cuando la app usa el framework por primera vez. iOS informa de la elección del usuario a un método delegado o a un manejador de consultas, o no lo informa en absoluto. Envuelve la espera en un tiempo de espera inferior a 60 segundos. Luego pasa el resultado del estado de autorización actual, o un resultado de no concedido sin argumento. Transcurridos 60 segundos sin resultado, el flow reporta el evento `flow_permission_unanswered` y puede enviar la siguiente solicitud de permiso. Si tu app pasa entonces un resultado tardío para la primera solicitud, el flow puede ejecutar las acciones de la siguiente solicitud.
+- **Distingue un nuevo rechazo de uno anterior**: En tus analíticas, puedes diferenciar a los usuarios que rechazaron el permiso en el flow de los que lo rechazaron antes. Ambos casos ejecutan las acciones de **When denied**. iOS conserva cada rechazo hasta que el usuario lo cambia en Ajustes. Pasa `denied` cuando el usuario rechazó la alerta de esta solicitud. Pasa `permanently_denied` cuando iOS no mostró ninguna alerta porque el usuario ya lo había rechazado antes.
+- **No reutilices un resultado anterior**: Algunos permisos concedidos caducan. **Permitir una vez** en la alerta de ubicación dura mientras la app está en uso. La precisión completa temporal expira por sí sola. No almacenes un resultado para usarlo en una solicitud posterior.
+- **Restablece las decisiones del usuario al hacer pruebas**: Para volver a ver una alerta, elimina la app o abre **Ajustes > General > Transferir o restablecer el iPhone > Restablecer > Restablecer ubicación y privacidad**, lo que restablece todas las apps. Eliminar la app no restablece todos los permisos: el acceso a Bluetooth, por ejemplo, puede sobrevivir a una reinstalación con el mismo bundle ID. Para volver a ver la primera alerta, usa una compilación con un nuevo bundle ID.
+
+## Notificaciones y seguimiento \{#notifications-and-tracking\}
+
+### Notificaciones push \{#push\}
+
+- **Lo que ve el usuario**: Una alerta que solicita permiso para enviar notificaciones.
+- **Configuración**: El permiso no necesita ninguna clave en `Info.plist`. Solicita el permiso con el método `UNUserNotificationCenter.requestAuthorization(options:)`. Para recibir notificaciones push remotas, la app también necesita la capability de Push Notifications y registrarse en APNs. El permiso en sí no los necesita.
+
+Pasa el resultado que corresponda al estado de autorización de notificaciones:
+
+| Qué reporta iOS | Resultado a pasar |
+|:-----------------|:-----------------|
+| `.notDetermined`, luego el usuario concede el permiso | Granted, `granted` |
+| `.notDetermined`, luego el usuario lo deniega | Not granted, `denied` |
+| `.denied` antes de la solicitud | Not granted, `permanently_denied` |
+| `.authorized`, o `.ephemeral` en un App Clip | Granted, `granted` |
+| `.provisional`, tras una solicitud con la opción `.provisional` | Granted, `provisional` |
+| `requestAuthorization(options:)` lanza un error | Not granted, sin argumento |
+
+- **Limitaciones**: iOS muestra la alerta una sola vez: las solicitudes posteriores devuelven la primera decisión. Para una solicitud con la opción `.provisional`, iOS entrega las notificaciones de forma silenciosa, sin preguntarle al usuario primero. Solo aparecen en el Centro de notificaciones. El flow ejecuta las acciones de **When allowed** justo después de esta solicitud. Usa la opción `.provisional` solo si el flow lo contempla.
+
+### Seguimiento de la app (ATT) \{#tracking\}
+
+- **Lo que ve el usuario**: La alerta de App Tracking Transparency con tu cadena de propósito. En Francia, Alemania, Italia, Polonia y Rumanía, iOS muestra una hoja a pantalla completa en lugar de la alerta. iOS no muestra nada y devuelve el estado de autorización actual cuando el rastreo está restringido, o cuando el usuario ha desactivado **Allow Apps to Request to Track** en Ajustes. iOS tampoco muestra nada cuando otra solicitud está esperando la respuesta del usuario, la solicitud proviene de una extensión de la app, o la app no está activa.
+- **Configuración**: Añade la clave `NSUserTrackingUsageDescription` al `Info.plist`. Una app que usa el framework AppTrackingTransparency sin esta clave se bloquea. Para la hoja a pantalla completa, puedes añadir la clave `NSUserTrackingMarkdownUsageDescription`. Solicita el permiso con el método `ATTrackingManager.requestTrackingAuthorization()`.
+
+Pasa el resultado que coincide con el estado de autorización de seguimiento:
+
+| Qué reporta iOS | Resultado a pasar |
+|:-----------------|:-----------------|
+| `.notDetermined`, luego el usuario concede el permiso | Granted, `granted` |
+| `.notDetermined`, luego el usuario lo deniega | Not granted, `denied` |
+| `.denied` antes de la solicitud. En la UE, menos de un año después de que el usuario rechazó el seguimiento en la alerta | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+| `.authorized` | Granted, `granted` |
+| `.notDetermined` después de la solicitud: iOS cerró el aviso sin una decisión, la app no estaba activa, u otra solicitud esperaba la elección del usuario | Not granted, sin argumento |
+
+- **Cómo pasar el resultado**:
+  - Solicita el seguimiento solo mientras la app está activa: iOS muestra la alerta únicamente a una app activa. Una solicitud **On Screen Appear** en la primera pantalla tras el lanzamiento puede llegar antes de que la app esté activa, así que antes de solicitarlo:
+    1. Lee la propiedad `UIApplication.shared.applicationState`.
+    2. Si la app está activa, solicita de inmediato.
+    3. En caso contrario, espera la notificación `UIApplication.didBecomeActiveNotification` y luego solicita. Envuelve la espera en un timeout inferior a 60 segundos: pasados 60 segundos sin resultado, el flow registra el evento `flow_permission_unanswered`. Si el timeout expira primero, pasa un resultado de no concedido sin argumento.
+
+    Lee primero la propiedad, porque una app que ya está activa nunca recibe esta notificación.
+  - En la UE, un año después de que el usuario conceda o rechace el permiso de seguimiento, la app puede volver a solicitarlo. Esto no aplica cuando el usuario desactiva el seguimiento en Ajustes. Guarda la fecha de la elección del usuario y, pasado un año, solicítalo de nuevo en lugar de devolver `.denied("permanently_denied")`. Consulta el método [`requestTrackingAuthorization`](https://developer.apple.com/documentation/apptrackingtransparency/attrackingmanager/requesttrackingauthorization(completionhandler:)).
+  - Una vez que el usuario conceda o rechace el seguimiento, [envía el estado de autorización de seguimiento a Adapty](ios-deal-with-att). Si tu app usa un <InlineTooltip tooltip="SDK multiplataforma">[React Native](react-native-deal-with-att), [Flutter](flutter-deal-with-att), [Unity](unity-deal-with-att), [Kotlin Multiplatform](kmp-deal-with-att) o [Capacitor](capacitor-deal-with-att)</InlineTooltip>, envía el estado con el método de ese SDK.
+
+## Ubicación \{#location\}
+
+### Ubicación mientras se usa la app \{#location_when_use\}
+
+- **Lo que ve el usuario**: Una alerta con **Allow Once**, **Allow While Using App** y **Don't Allow**, y un interruptor **Precise**.
+- **Configuración**: Añade la clave `NSLocationWhenInUseUsageDescription` a `Info.plist`. Solicita el permiso con el método `CLLocationManager.requestWhenInUseAuthorization()`. iOS informa del estado de autorización al método delegado `locationManagerDidChangeAuthorization(_:)`. Cuando la app crea un objeto `CLLocationManager`, iOS llama a este método con el estado de autorización actual. Ignora `.notDetermined` y solo pasa el resultado tras un cambio que siga a la solicitud. La app debe estar en primer plano para mostrar la alerta.
+
+Pasa el resultado que coincida con el estado de autorización de ubicación:
+
+| Qué reporta iOS | Resultado a pasar |
+|:-----------------|:-----------------|
+| `.notDetermined`, luego **Allow While Using App** o **Allow Once** | Granted, `granted` |
+| `.notDetermined`, luego **Don't Allow** | Not granted, `denied` |
+| Sigue en `.notDetermined` tras la solicitud, o no hay decisión antes del tiempo límite de la app | Not granted, sin argumento |
+| `.denied` antes de la solicitud, incluidos los Servicios de Ubicación desactivados y el modo Avión | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+| `.authorizedWhenInUse` o `.authorizedAlways` | Granted, `granted` |
+
+Para informar ubicación aproximada en los análisis, devuelve `.granted("limited")` en lugar de `.granted("granted")`. El flow seguirá ejecutando las acciones de **When allowed**.
+
+- **Cómo pasar el resultado**: Lee primero la propiedad `authorizationStatus`. Si no es `.notDetermined`, pasa el resultado sin hacer ninguna solicitud: el método [`requestWhenInUseAuthorization()`](https://developer.apple.com/documentation/corelocation/cllocationmanager/requestwheninuseauthorization()) no hace nada en ese caso. De lo contrario, solicita el permiso y envuelve la espera en un timeout. Si falta la clave `NSLocationWhenInUseUsageDescription`, [la solicitud falla sin mostrar ninguna alerta](https://developer.apple.com/documentation/corelocation/requesting-authorization-to-use-location-services). Cuando el estado de autorización ya está decidido o falta la clave, iOS no llama al método delegado `locationManagerDidChangeAuthorization(_:)`. Un handler que espera este método nunca pasa un resultado, y el flow se queda en la pantalla.
+- **Limitaciones**: **Allow Once** concede acceso mientras la app está en uso. El estado de autorización vuelve a `.notDetermined`, por lo que la alerta aparecerá de nuevo más adelante.
+
+### Ubicación siempre \{#location_always\}
+
+- **Lo que ve el usuario**: Dos pasos.
+  - **Acceso a la ubicación no concedido o aún sin respuesta**: La alerta de ubicación mientras se usa la app. **Allow While Using App** concede acceso provisional a Siempre: acceso permanente que el usuario aún no ha confirmado. Más adelante, normalmente cuando la app no está en ejecución, iOS pregunta al usuario si desea seleccionar **Keep Only While Using** o **Change to Always Allow**.
+  - **Ubicación mientras se usa la app ya concedida**: La alerta de actualización, con **Keep Only While Using** y **Change to Always Allow**, justo después de la solicitud. Tras **Allow Once**, o después de una solicitud de Siempre anterior, iOS ignora la solicitud y no muestra nada.
+- **Configuración**: Añade las claves `NSLocationWhenInUseUsageDescription` y `NSLocationAlwaysAndWhenInUseUsageDescription` a `Info.plist`. Solicita el permiso con el método `CLLocationManager.requestAlwaysAuthorization()`. Las actualizaciones de ubicación en segundo plano también requieren la capacidad Background Modes. El permiso en sí no la necesita.
+
+Pasa el resultado que coincide con el estado de autorización de ubicación:
+
+| Qué informa iOS | Resultado a pasar |
+|:-----------------|:-----------------|
+| `.notDetermined`, luego **Allow While Using App** en la primera alerta: `.authorizedAlways`, acceso provisional Always | Granted, `provisional` |
+| `.notDetermined`, luego **Allow Once** en la primera alerta: `.authorizedWhenInUse`, acceso temporal | Not granted, `denied` |
+| `.notDetermined`, luego **Don't Allow** | Not granted, `denied` |
+| Sigue siendo `.notDetermined` tras la solicitud, o sin decisión antes del timeout de la app | Not granted, sin argumento |
+| `.authorizedWhenInUse`, aparece la alerta de actualización, luego **Change to Always Allow** | Granted, `granted` |
+| `.authorizedWhenInUse`, aparece la alerta de actualización, luego **Keep Only While Using** | Not granted, `denied` |
+| `.authorizedWhenInUse`, y no aparece ninguna alerta: tras **Allow Once**, o tras una solicitud Always anterior | Not granted, `permanently_denied` |
+| `.authorizedAlways` | Granted, `granted` |
+| `.denied` | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+
+- **Cómo pasar el resultado**:
+  - Después de la solicitud, espera un breve tiempo para la alerta, como 2 segundos. iOS no muestra ninguna alerta cuando el usuario seleccionó **Allow Once** antes, o cuando la app ya solicitó acceso Always. Si no aparece ninguna alerta, pasa el resultado para el estado de autorización. Si aparece la alerta, espera hasta que el usuario la cierre y luego pasa el resultado. Desde `.notDetermined`, espera hasta que el método delegado `locationManagerDidChangeAuthorization(_:)` reporte otro estado de autorización: cada opción en la primera alerta lo cambia. Desde `.authorizedWhenInUse`, espera hasta que la app vuelva a estar activa: mientras hay una alerta en pantalla, iOS pone la app en inactivo. No esperes el método delegado después de la alerta de actualización: iOS no lo llama cuando el usuario selecciona **Keep Only While Using**, porque el estado de autorización no cambia. Nunca esperes más de 60 segundos.
+  - iOS acepta una sola solicitud Always por instalación: las llamadas posteriores no tienen efecto. iOS no tiene ninguna API que informe sobre una solicitud anterior. Guarda un valor `true` o `false` en su lugar: si tu app solicitó acceso Always antes. Establece el valor guardado en `true` después de la primera solicitud.
+- **Limitaciones**: En la primera alerta, **Allow While Using App** reporta `.authorizedAlways` para acceso Always provisional, y tu app devuelve `.granted("provisional")`. **Allow Once** reporta `.authorizedWhenInUse` para acceso temporal, sin acceso Always, por lo que tu app devuelve `.denied("denied")`. En una solicitud posterior, tu app devuelve `.granted("granted")` para acceso Always provisional. Después de **Allow Once**, iOS ignora las solicitudes Always posteriores, por lo que tu app devuelve `.denied("permanently_denied")` para una solicitud posterior. Un usuario con acceso Always provisional puede seleccionar **Keep Only While Using** más adelante, fuera del flow.
+
+### Ubicación precisa \{#location_full_accuracy\}
+
+- **Lo que ve el usuario**: Si el usuario desactivó **Precise** en la alerta de ubicación, iOS muestra una segunda alerta cuando tu app solicita ubicación precisa. En esta alerta, el usuario puede cambiar a ubicación precisa hasta que la app deje de estar en uso (**Allow Once**) o mantener la ubicación aproximada (**Don't Allow**). La alerta muestra el texto de tu clave de propósito.
+- **Configuración**: Añade las claves `NSLocationWhenInUseUsageDescription` y `NSLocationTemporaryUsageDescriptionDictionary` a `Info.plist`. Cada clave del diccionario es una clave de propósito y su valor es el texto de la alerta. Solicita el permiso con el método `CLLocationManager.requestTemporaryFullAccuracyAuthorization(withPurposeKey:)`. El flow no envía ninguna clave de propósito, por lo que el código de la app usa una de sus propias claves.
+
+```xml title="Info.plist"
+<key>NSLocationTemporaryUsageDescriptionDictionary</key>
+<dict>
+    <key>StoreFinder</key>
+    <string>Find the store closest to you.</string>
+</dict>
+```
+
+Pasa el resultado que coincide con la precisión de ubicación:
+
+| Qué reporta iOS | Resultado a pasar |
+|:-----------------|:-----------------|
+| Ubicación `.notDetermined`, luego el usuario concede acceso con **Precise** activado | Granted, `granted` |
+| Ubicación `.notDetermined`, luego el usuario deniega el acceso a la ubicación | Not granted, `denied` |
+| Sigue `.notDetermined` tras la solicitud, o no hay decisión antes del tiempo límite de la app | Not granted, sin argumento |
+| `accuracyAuthorization` es `.fullAccuracy` antes de la solicitud | Granted, `granted` |
+| `.reducedAccuracy` antes, `.fullAccuracy` después de la solicitud | Granted, `granted` |
+| La solicitud finaliza sin error y `accuracyAuthorization` sigue siendo `.reducedAccuracy`: el usuario rechazó | Not granted, `denied` |
+| La solicitud falla con `promptDeclined`: iOS no mostró la alerta | Not granted, sin argumento |
+| Acceso a ubicación `.denied` | Not granted, `permanently_denied` |
+| Acceso a ubicación `.restricted` | Not granted, `restricted` |
+
+- **Cómo pasar el resultado**:
+  - La solicitud de iOS necesita acceso a la ubicación mientras la app está en uso. Cuando el estado de autorización de ubicación es `.notDetermined`, primero solicita **Location while using the app**: su alerta tiene un interruptor **Precise**. Si el usuario lo desactiva, continúa con la solicitud de ubicación precisa.
+  - Tras la elección del usuario en la alerta, la solicitud se completa sin error. Lee la propiedad `accuracyAuthorization` después. El error `promptDeclined` significa que iOS no mostró la alerta. iOS no la muestra cuando falta la clave de propósito en el diccionario, la app ya tiene ubicación precisa, o la app está en segundo plano.
+- **Limitaciones**: La ubicación precisa de esta solicitud es temporal: expira por sí sola, e iOS pospone la expiración mientras la app está en uso. La alerta puede volver a aparecer en una sesión posterior. La ubicación precisa que el usuario seleccionó en la alerta de ubicación o en Ajustes no expira.
+
+## Cámara y multimedia \{#camera-and-media\}
+
+### Cámara \{#camera\}
+
+- **Lo que ve el usuario**: Una alerta con tu cadena de propósito.
+- **Configuración**: Añade la clave `NSCameraUsageDescription` a `Info.plist`. Sin esta clave, una solicitud de acceso a la cámara lanza una excepción e iOS cierra la app. Solicita el permiso con el método `AVCaptureDevice.requestAccess(for:)` y el tipo de medio `.video`.
+
+Pasa el resultado que coincida con el estado de autorización de la cámara:
+
+| Qué reporta iOS | Resultado a pasar |
+|:-----------------|:-----------------|
+| `.notDetermined`, luego el usuario concede el permiso | Granted, `granted` |
+| `.notDetermined`, luego el usuario lo deniega | Not granted, `denied` |
+| `.denied` antes de la solicitud | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+| `.authorized` | Granted, `granted` |
+
+- **Limitaciones**: Hasta que el usuario conceda acceso a la cámara, iOS proporciona a la app fotogramas en negro.
+
+### Micrófono \{#microphone\}
+
+- **Lo que ve el usuario**: Una alerta con tu cadena de propósito.
+- **Configuración**: Añade la clave `NSMicrophoneUsageDescription` a `Info.plist`. Sin esta clave, la aplicación se cierra cuando intenta usar el micrófono. Solicita el permiso con el método `AVCaptureDevice.requestAccess(for:)` y el tipo de medio `.audio`. En iOS 17 y versiones posteriores, puedes usar el método `AVAudioApplication.requestRecordPermission()` en su lugar.
+
+Pasa el resultado que coincida con el estado de autorización del micrófono:
+
+| Qué reporta iOS | Resultado a pasar |
+|:-----------------|:-----------------|
+| `.notDetermined`, luego el usuario concede el permiso | Concedido, `granted` |
+| `.notDetermined`, luego el usuario lo deniega | No concedido, `denied` |
+| `.denied` antes de la solicitud | No concedido, `permanently_denied` |
+| `.restricted` | No concedido, `restricted` |
+| `.authorized` | Concedido, `granted` |
+
+- **Limitaciones**: Sin el permiso, las grabaciones contienen silencio. El permiso de grabación de la clase `AVAudioApplication` tiene los valores `.undetermined`, `.granted` y `.denied`, sin valor restricted: con esta clase, tu app nunca devuelve `restricted`.
+
+### Fotos \{#photos\}
+
+- **Lo que ve el usuario**: Una alerta donde puede elegir acceso limitado, acceso completo o ningún acceso. El acceso limitado abre un selector del sistema donde el usuario elige fotos y vídeos.
+- **Configuración**: Añade la clave `NSPhotoLibraryUsageDescription` al `Info.plist`. Solicita el permiso con el método `PHPhotoLibrary.requestAuthorization(for:)` y el nivel de acceso `.readWrite`. Si la app solo añade fotos, declara la clave `NSPhotoLibraryAddUsageDescription` y solicita el nivel de acceso `.addOnly`: el acceso de solo escritura no tiene estado limitado. Sin una cadena de propósito válida, la app falla al acceder a la biblioteca de fotos. El método antiguo `requestAuthorization(_:)` notifica el acceso limitado como `.authorized`.
+
+Pasa el resultado que corresponde al estado de autorización de la biblioteca de fotos:
+
+| Lo que reporta iOS | Resultado a pasar |
+|:-----------------|:-----------------|
+| `.authorized` | Granted, `granted` |
+| `.limited`: el usuario seleccionó algunas fotos | Granted, `limited` |
+| `.notDetermined`, luego el usuario rechaza | Not granted, `denied` |
+| `.denied` antes de la solicitud | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+
+- **Limitaciones**:
+  - En una app con acceso limitado, iOS muestra una alerta una vez por ciclo de vida de la app para que el usuario pueda actualizar la selección de fotos. Para desactivar esta alerta, establece la clave `PHPhotoLibraryPreventAutomaticLimitedAccessAlert` en `true` en `Info.plist`.
+  - El selector de fotos `PHPickerViewController` no necesita permiso. La [Directriz de revisión de App 5.1.1](https://developer.apple.com/app-store/review/guidelines/#data-collection-and-storage) pide a las apps que usen ese selector en lugar del acceso completo siempre que sea posible. Solicita este permiso solo cuando la app muestre su propia galería.
+
+### Biblioteca multimedia \{#media_library\}
+
+- **Lo que ve el usuario**: Una alerta que solicita acceso a Apple Music y a la biblioteca multimedia, con tu cadena de propósito.
+- **Configuración**: Añade la clave `NSAppleMusicUsageDescription` a `Info.plist`. La app debe tener esta clave para acceder a la biblioteca multimedia. Solicita el permiso con el método `MPMediaLibrary.requestAuthorization()`.
+
+Pasa el resultado que coincida con el estado de autorización de la biblioteca multimedia:
+
+| Qué reporta iOS | Resultado a pasar |
+|:-----------------|:-----------------|
+| `.notDetermined`, luego el usuario concede el permiso | Concedido, `granted` |
+| `.notDetermined`, luego el usuario lo deniega | No concedido, `denied` |
+| `.denied` antes de la solicitud | No concedido, `permanently_denied` |
+| `.restricted` | No concedido, `restricted` |
+| `.authorized` | Concedido, `granted` |
+
+- **Limitaciones**: **Media library** y **Apple Music** muestran el mismo texto de propósito, procedente de la clave `NSAppleMusicUsageDescription`, y comparten un mismo estado de autorización. Una vez que el usuario concede o deniega el acceso a uno de ellos, cualquier solicitud para el otro devuelve esa misma decisión sin mostrar ninguna alerta.
+
+### Apple Music \{#music\}
+
+- **Lo que ve el usuario**: Una alerta que solicita acceso a Apple Music y a la biblioteca multimedia, con tu cadena de propósito.
+- **Configuración**: Añade la clave `NSAppleMusicUsageDescription` a `Info.plist`. Sin esta clave, iOS termina la app cuando intenta acceder a la música del usuario. Solicita el permiso con el método `MusicAuthorization.request()` de MusicKit. El método `SKCloudServiceController.requestAuthorization(_:)` devuelve la misma autorización, pero está obsoleto en iOS 18. Úsalo solo cuando la app no pueda llamar a MusicKit, por ejemplo, desde la biblioteca de permisos de un wrapper.
+
+Pasa el resultado que corresponda al estado de autorización de MusicKit:
+
+| Lo que informa iOS | Resultado a pasar |
+|:-----------------|:-----------------|
+| `.notDetermined`, y luego el usuario concede el permiso | Granted, `granted` |
+| `.notDetermined`, y luego el usuario lo deniega | Not granted, `denied` |
+| `.denied` antes de la solicitud | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+| `.authorized` | Granted, `granted` |
+
+- **Limitaciones**:
+  - El permiso cubre los datos de Apple Music del usuario. La reproducción de contenido del catálogo también requiere una suscripción activa a Apple Music, que la estructura `MusicSubscription` de MusicKit informa por separado.
+  - **Apple Music** y **Media library** comparten un mismo estado de autorización. Una vez que el usuario concede o deniega uno de ellos, una solicitud del otro devuelve esa misma decisión sin mostrar ninguna alerta. Por ejemplo, tras una denegación, tu app devuelve `.denied("permanently_denied")` para el otro.
+
+### Reconocimiento de voz \{#speech\}
+
+- **Lo que ve el usuario**: Una alerta con tu cadena de propósito.
+- **Configuración**: Añade la clave `NSSpeechRecognitionUsageDescription` a `Info.plist`. Sin esta clave, la app se bloquea al llamar al método `SFSpeechRecognizer.requestAuthorization(_:)`. Marca el closure que pasas a este método como `@Sendable`. En el modo de lenguaje Swift 6, un closure sin marcar en una clase `@MainActor` hereda el aislamiento del actor principal. Si iOS llama al closure en una cola distinta a la cola principal, la app se bloquea. Para reconocer audio en directo, la app también necesita la clave `NSMicrophoneUsageDescription` y el permiso **Microphone**.
+
+Pasa el resultado que corresponda al estado de autorización del reconocimiento de voz:
+
+| Lo que reporta iOS | Resultado a pasar |
+|:-----------------|:-----------------|
+| `.notDetermined`, y el usuario concede el permiso | Granted, `granted` |
+| `.notDetermined`, y el usuario lo rechaza | Not granted, `denied` |
+| `.denied` antes de la solicitud | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+| `.authorized` | Granted, `granted` |
+
+- **Limitaciones**:
+  - El permiso solo cubre el reconocimiento de voz con la clase `SFSpeechRecognizer`. [Los módulos de transcripción de SpeechAnalyzer no envían audio a Apple](https://developer.apple.com/documentation/speech/asking-permission-to-use-speech-recognition) y no lo necesitan.
+  - El reconocimiento de voz de audio en directo requiere dos permisos: **Microphone** y **Speech recognition**. El flow envía una solicitud de permiso a la vez, así que configura los dos permisos de una de estas dos formas:
+    - En el flow, añade una acción **Request permission** para cada permiso, en dos pantallas distintas.
+    - En el código de tu app para **Speech recognition**, solicita primero el permiso del micrófono, luego el de reconocimiento de voz, y pasa un único resultado para ambos.
+
+## Datos personales \{#personal-data\}
+
+### Contactos \{#contacts\}
+
+- **Lo que ve el usuario**: Una alerta con tu cadena de propósito. En iOS 18 y versiones posteriores, el usuario puede compartir todos los contactos o una selección.
+- **Configuración**: Añade la clave `NSContactsUsageDescription` a `Info.plist`. Solicita el permiso con el método `CNContactStore.requestAccess(for:)` y el tipo de entidad `.contacts`. La solicitud solo informa si el usuario concedió acceso, así que lee el estado de autorización con el método `CNContactStore.authorizationStatus(for:)` después de llamarla, también cuando lance un error. El estado de autorización distingue el acceso limitado del acceso completo.
+
+Pasa el resultado que corresponda al estado de autorización de contactos:
+
+| Lo que reporta iOS | Resultado a pasar |
+|:-----------------|:-----------------|
+| `.authorized` | Granted, `granted` |
+| En iOS 18 y versiones posteriores, `.limited`: el usuario compartió una selección de contactos | Granted, `limited` |
+| `.notDetermined`, y el usuario rechaza | Not granted, `denied` |
+| Sigue siendo `.notDetermined` tras la solicitud, o no hay decisión antes del tiempo de espera de la app | Not granted, sin argumento |
+| `.denied` antes de la solicitud | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+
+- **Limitaciones**:
+  - El acceso limitado en iOS 18 y versiones posteriores requiere cuatro pasos: la alerta, una hoja que pregunta cómo compartir, el selector de contactos y una confirmación. Un usuario puede tardar más de 60 segundos, por lo que el flow puede enviar el evento `flow_permission_unanswered` con `on_screen` en la propiedad `outcome` antes de que tu app pase el resultado. Si el usuario sigue en la pantalla que envió la solicitud, el flow ejecuta las acciones para el resultado tardío.
+  - Para añadir contactos a la selección después de que el usuario conceda acceso limitado, usa la vista `ContactAccessButton` o el modificador de vista `contactAccessPicker`.
+  - La [directriz de revisión de App Review 5.1.1](https://developer.apple.com/app-store/review/guidelines/#data-collection-and-storage) pide a las apps que usen un selector del sistema en lugar de acceso completo a los contactos cuando sea posible.
+
+### Calendario \{#calendar\}
+
+- **Lo que ve el usuario**: Una alerta con tu cadena de propósito para acceso completo o solo para añadir eventos.
+- **Configuración**: Para acceso completo en iOS 17 y versiones posteriores, añade la clave `NSCalendarsFullAccessUsageDescription` a `Info.plist`. Para añadir eventos únicamente, usa la clave `NSCalendarsWriteOnlyAccessUsageDescription`. Solicita el permiso con el método `EKEventStore.requestFullAccessToEvents()` o `requestWriteOnlyAccessToEvents()`. En iOS 16 y versiones anteriores, declara también la clave `NSCalendarsUsageDescription`. En estas versiones, solicita el permiso con el método `requestAccess(to:)` y el tipo de entidad `.event`.
+
+Pasa el resultado que coincide con el estado de autorización del calendario:
+
+| Qué reporta iOS | Resultado a pasar |
+|:-----------------|:-----------------|
+| `.fullAccess`, o `.authorized` en iOS 16 y anteriores | Granted, `granted` |
+| En iOS 17 y posteriores, `.writeOnly`, y la app solicitó acceso de solo escritura | Granted, `granted` |
+| En iOS 17 y posteriores, `.writeOnly`, y la app solicitó acceso completo | Granted, `limited` |
+| `.notDetermined`, y el usuario rechaza | Not granted, `denied` |
+| `.denied` antes de la solicitud | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+| La solicitud lanza un error | Not granted, sin argumento |
+
+- **Limitaciones**:
+  - En iOS 17 y versiones posteriores, iOS deniega cualquier solicitud de una app que solo tenga la clave `NSCalendarsUsageDescription`, sin mostrar ninguna alerta.
+  - El valor `calendar` no especifica qué tipo de acceso solicitar: lo decide la app. iOS no tiene acceso de solo lectura. Una app con acceso de solo escritura ve un calendario virtual y ningún evento.
+  - Para añadir un evento sin acceso al calendario, usa el controlador de vista `EKEventEditViewController` en iOS 17 y versiones posteriores.
+
+### Recordatorios \{#reminders\}
+
+- **Lo que ve el usuario**: Una alerta con tu cadena de propósito.
+- **Configuración**: En iOS 17 y versiones posteriores, añade la clave `NSRemindersFullAccessUsageDescription` a `Info.plist`. Solicita el permiso con el método `EKEventStore.requestFullAccessToReminders()`. En iOS 16 y versiones anteriores, declara también la clave `NSRemindersUsageDescription`. En estas versiones, solicita el permiso con el método `requestAccess(to:)` y el tipo de entidad `.reminder`. En iOS 17 y versiones posteriores, iOS usa la clave `NSRemindersUsageDescription` como alternativa cuando falta la clave `NSRemindersFullAccessUsageDescription`.
+
+Pasa el resultado que corresponda al estado de autorización de recordatorios:
+
+| Lo que reporta iOS | Resultado a pasar |
+|:-----------------|:-----------------|
+| `.fullAccess`, o `.authorized` en iOS 16 y anteriores | Granted, `granted` |
+| `.notDetermined`, y el usuario rechaza | Not granted, `denied` |
+| `.denied` antes de la solicitud | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+| La solicitud devuelve un error | Not granted, sin argumento |
+
+- **Limitaciones**: iOS no tiene acceso de solo escritura a los recordatorios.
+
+### Datos de salud \{#health\}
+
+- **Lo que ve el usuario**: La hoja de acceso a Salud para los tipos de datos que solicita la app.
+- **Configuración**:
+  - Añade la capacidad HealthKit.
+  - Para leer datos de salud, añade la clave `NSHealthShareUsageDescription` a `Info.plist`. Para escribir datos de salud, añade la clave `NSHealthUpdateUsageDescription`. Sin estas claves, la app se cierra al solicitar acceso.
+  - Solicita el permiso con el método `HKHealthStore.requestAuthorization(toShare:read:)`. Llama primero al método `HKHealthStore.isHealthDataAvailable()`. El flow no envía tipos de datos, así que el código de la app pasa los suyos propios. Antes de la solicitud, el método `getRequestStatusForAuthorization(toShare:read:)` indica si iOS mostrará la hoja.
+  - Al añadir la capacidad HealthKit, Xcode añade la entrada `healthkit` a la clave `UIRequiredDeviceCapabilities`. Esta entrada bloquea la instalación en dispositivos sin HealthKit. Si la app funciona sin datos de salud, elimina la entrada.
+
+Pass the result that matches the health data access:
+
+| Qué reporta iOS | Resultado a pasar |
+|:-----------------|:-----------------|
+| `isHealthDataAvailable()` devuelve `false` | No concedido, `unsupported` |
+| La solicitud falla con `errorHealthDataRestricted` | No concedido, `restricted` |
+| La solicitud se completa y la app solo solicitó acceso de lectura | No concedido, sin argumento |
+| Todos los tipos de escritura solicitados son `.sharingAuthorized` | Concedido, `granted` |
+| Algunos tipos de escritura solicitados son `.sharingAuthorized` | Concedido, `limited` |
+| Ningún tipo de escritura solicitado está autorizado, tras el diálogo | No concedido, `denied` |
+| Ningún tipo de escritura solicitado está autorizado, y `getRequestStatusForAuthorization` devolvió `.unnecessary` antes de la solicitud: iOS no mostró ningún diálogo | No concedido, `permanently_denied` |
+| La solicitud lanza otro error | No concedido, sin argumento |
+
+- **Limitaciones**:
+  - iOS no le comunica a la app si el usuario concedió acceso de lectura a los datos de salud. Si el usuario deniega la lectura, las consultas no devuelven datos. Para una solicitud que solo pide acceso de lectura, la app devuelve `.denied(nil)` y el flow ejecuta las acciones de **After response**: coloca ahí el siguiente paso del flow. Solo una solicitud de tipos de escritura informa la elección del usuario.
+  - iOS muestra el panel de nuevo cuando la app solicita un tipo de dato por primera vez. No vuelve a pedirlo para un tipo que el usuario ya concedió o rechazó.
+
+### Movimiento y actividad física \{#motion\}
+
+- **Lo que ve el usuario**: Una alerta con tu cadena de propósito la primera vez que la app accede a los datos de actividad de movimiento.
+- **Configuración**: Añade la clave `NSMotionUsageDescription` a `Info.plist`. Sin esta clave, la app se bloquea al acceder a los datos de movimiento. iOS no tiene método de solicitud: el primer acceso a los datos de actividad de movimiento muestra la alerta, y iOS comunica la elección del usuario al manejador de ese acceso. Llama primero al método `CMMotionActivityManager.isActivityAvailable()`. Lee el estado de autorización con el método `CMMotionActivityManager.authorizationStatus()`.
+
+Pasa el resultado que coincida con el estado de autorización de movimiento:
+
+| Qué reporta iOS | Resultado a pasar |
+|:-----------------|:-----------------|
+| `isActivityAvailable()` devuelve `false`: el dispositivo no tiene datos de movimiento | No concedido, `unsupported` |
+| `.notDetermined`, luego el usuario concede el permiso | Concedido, `granted` |
+| `.notDetermined`, luego el usuario lo deniega | No concedido, `denied` |
+| Sigue siendo `.notDetermined` cuando expira el tiempo de espera | No concedido, sin argumento |
+| `.denied` antes de la solicitud | No concedido, `permanently_denied` |
+| `.restricted` | No concedido, `restricted` |
+| `.authorized` | Concedido, `granted` |
+
+- **Cómo pasar el resultado**: Espera la respuesta del handler de la consulta de acceso a datos de movimiento con un tiempo de espera. Luego lee el estado de autorización con el método `authorizationStatus()` y pasa el resultado que le corresponda.
+
+## Dispositivo e inicio \{#device-and-home\}
+
+### Bluetooth \{#bluetooth\}
+
+- **Lo que ve el usuario**: Una alerta con tu cadena de propósito la primera vez que la app crea un gestor Bluetooth.
+- **Configuración**: Añade la clave `NSBluetoothAlwaysUsageDescription` a `Info.plist`. Sin esta clave, la app se bloquea al usar Core Bluetooth. iOS no tiene método de solicitud: cuando la app crea un objeto `CBCentralManager`, iOS muestra la alerta y luego llama al método delegado `centralManagerDidUpdateState(_:)`. Lee primero la propiedad `CBManager.authorization`. Crea el gestor con la opción `CBCentralManagerOptionShowPowerAlertKey` establecida en `false`, para que iOS no pida también al usuario que active el Bluetooth.
+
+Pasa el resultado que corresponda al estado de autorización de Bluetooth:
+
+| Lo que iOS reporta | Resultado a pasar |
+|:-----------------|:-----------------|
+| `.notDetermined`, y luego el usuario concede el permiso | Granted, `granted` |
+| `.notDetermined`, y luego el usuario lo rechaza | Not granted, `denied` |
+| Sigue `.notDetermined` cuando expira el tiempo de espera | Not granted, sin argumento |
+| `.denied` antes de la solicitud | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+| `.allowedAlways` | Granted, `granted` |
+
+- **Cómo pasar el resultado**:
+  - Espera el método delegado `centralManagerDidUpdateState(_:)` con un tiempo de espera. Luego pasa el resultado que coincida con la propiedad `CBManager.authorization`.
+  - Un adaptador Bluetooth apagado no es una negación. Pasa el resultado que coincida con el permiso, no con el estado del adaptador.
+
+### Red local \{#local_network\}
+
+- **Lo que ve el usuario**: Una alerta con tu cadena de propósito la primera vez que la app accede a la red local.
+- **Configuración**: Añade la clave `NSLocalNetworkUsageDescription` a `Info.plist`. Por cada tipo de servicio Bonjour que la app explore o publique, añade una entrada como `_myservice._tcp` a la clave `NSBonjourServices`. El multicast y el broadcast también necesitan el entitlement `com.apple.developer.networking.multicast`, que debe aprobar Apple. iOS no tiene método de solicitud ni API de estado de autorización. Una operación en la red local muestra la alerta, como una búsqueda Bonjour o una conexión a un dispositivo en la red.
+
+Pasa el resultado que coincida con el resultado de una operación de red local:
+
+| Lo que informa iOS | Resultado a pasar |
+|:-----------------|:-----------------|
+| Una operación saliente que necesita acceso a la red local tiene éxito, como una búsqueda Bonjour o una conexión TCP saliente | Concedido, `granted` |
+| La operación falla o no obtiene resultado antes del timeout de la app | No concedido, sin argumento |
+| La app no tiene función de red local | No concedido, `unsupported` |
+
+- **Cómo pasar el resultado**: Mantén el tiempo de espera corto, por ejemplo 20 segundos. Nunca esperes 60 segundos o más: a los 60 segundos sin resultado, el flow informa el evento `flow_permission_unanswered`.
+- **Limitaciones**:
+  - Tu app no recibe ninguna información cuando el usuario rechaza. El flow permanece en pantalla hasta que expira el tiempo de espera de tu app, y luego ejecuta las acciones **After response** con `no_status` en la propiedad `outcome`. Para este permiso, el flow nunca ejecuta las acciones **When denied**.
+  - iOS no informa el estado de autorización de red local. iOS puede denegar la operación que muestra la alerta antes de que el usuario elija, por lo que una operación fallida no implica un rechazo. Coloca el siguiente paso del flow en **After response**.
+  - En segundo plano, iOS deniega una operación de red local sin mostrar ninguna alerta y no almacena el resultado. La alerta aparece en la próxima operación en primer plano.
+  - El Simulador de iOS no aplica la privacidad de red local. Prueba en un dispositivo real.
+
+### HomeKit \{#homekit\}
+
+- **Lo que ve el usuario**: Una alerta con tu cadena de propósito la primera vez que la app usa HomeKit.
+- **Configuración**: Añade la capacidad de HomeKit y la clave `NSHomeKitUsageDescription` a `Info.plist`. Sin esta clave, la app se bloquea la primera vez que usa HomeKit. iOS no tiene método de solicitud: cuando la app crea un objeto `HMHomeManager`, iOS muestra la alerta. iOS informa del estado de autorización al método delegado `homeManager(_:didUpdate:)`, y la propiedad `HMHomeManager.authorizationStatus` lo devuelve. Mantén un único objeto `HMHomeManager` durante toda la vida de la app.
+
+El estado de autorización de HomeKit es un conjunto de indicadores. Pasa el resultado que coincida con los indicadores:
+
+| Lo que reporta iOS | Resultado a pasar |
+|:-----------------|:-----------------|
+| `.authorized` está activado | Granted, `granted` |
+| `.determined` sin `.authorized`, después de la alerta | Not granted, `denied` |
+| `.determined` sin `.authorized`, antes de la solicitud | Not granted, `permanently_denied` |
+| `.determined` no está activado cuando finaliza el tiempo de espera | Not granted, sin argumento |
+
+- **Cómo pasar el resultado**: Tras un rechazo en un lanzamiento anterior, iOS no llama a ningún método delegado: un nuevo objeto `HMHomeManager` ya tiene el estado de autorización decidido. Lee la propiedad `authorizationStatus` justo después de crear el manager, y de nuevo mientras esperas la elección del usuario, con un tiempo de espera. Apple define el indicador `.restricted` como "La app no tiene acceso a los datos del hogar", no como una política del dispositivo, así que no pases `restricted` para ello.
+
+### Estado de Focus \{#focus_status\}
+
+- **Lo que ve el usuario**: Una alerta con tu cadena de propósito que solicita compartir el estado de Focus.
+- **Configuración**: Añade la clave `NSFocusStatusUsageDescription` al `Info.plist` antes de que la app use la clase `INFocusStatusCenter`. Solicita el permiso con el método `INFocusStatusCenter.default.requestAuthorization()`. Para leer el estado de Focus después de que el usuario conceda el permiso, la app también necesita autorización de notificaciones y la capacidad Communication Notifications.
+
+Pasa el resultado que coincida con el estado de autorización de Focus:
+
+| Qué reporta iOS | Resultado a pasar |
+|:-----------------|:-----------------|
+| `.notDetermined`, luego el usuario concede el permiso | Concedido, `granted` |
+| `.notDetermined`, luego el usuario lo deniega | No concedido, `denied` |
+| `.notDetermined` tras la solicitud: el usuario no eligió nada | No concedido, sin argumento |
+| `.denied` antes de la solicitud | No concedido, `permanently_denied` |
+| `.restricted` | No concedido, `restricted` |
+| `.authorized` | Concedido, `granted` |
+
+### Siri \{#siri\}
+
+- **Lo que ve el usuario**: Una alerta con tu cadena de propósito que solicita usar Siri con la aplicación.
+- **Configuración**: Añade la capability de Siri y agrega la clave `NSSiriUsageDescription` a `Info.plist`. Solicita el permiso con el método `INPreferences.requestSiriAuthorization(_:)`. Marca el closure que pasas a este método como `@Sendable`. En el modo de lenguaje Swift 6, un closure sin marcar en una clase `@MainActor` hereda el aislamiento del actor principal. Si iOS llama al closure en una cola distinta a la cola principal, la aplicación se cierra inesperadamente. Apple requiere la capability de Siri para que la autorización funcione. En una aplicación sin la capability, cada llamada a la clase `INPreferences` lanza una excepción, incluida una llamada al método `siriAuthorizationStatus()`, y la aplicación se cierra inesperadamente. En ese caso, devuelve `.denied("unsupported")` sin llamar a la clase `INPreferences`.
+
+Pasa el resultado que coincida con el estado de autorización de Siri:
+
+| Lo que informa iOS | Resultado a pasar |
+|:-----------------|:-----------------|
+| `.notDetermined`, y el usuario concede el permiso | Granted, `granted` |
+| `.notDetermined`, y el usuario rechaza | Not granted, `denied` |
+| `.denied` antes de la solicitud | Not granted, `permanently_denied` |
+| `.restricted` | Not granted, `restricted` |
+| `.authorized` | Granted, `granted` |
+
+- **Limitaciones**:
+  - Una app que solo admite acciones en la app Atajos no necesita este permiso.
+  - Siri o Mapas pueden solicitar este permiso al usuario en nombre de la app la primera vez que el usuario use uno de los intents de la app. El usuario puede decidir antes de que el flow envíe la solicitud.

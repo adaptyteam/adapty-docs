@@ -27,6 +27,36 @@ SDK 在创建视图时读取一次这些值，因此在流程打开期间不会�
 <Tabs>
 <TabItem value="standalone" label="Standalone screen" default>
 
+<Tabs groupId="flutter-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```dart showLineNumbers title="Flutter"
+final customTags = {
+  'username': 'DragonSlayer42',
+  'coins': '1,250',
+};
+
+try {
+  final preferredLocales = WidgetsBinding.instance.platformDispatcher.locales
+      .map((locale) => locale.toLanguageTag())
+      .toList();
+
+  final view = await AdaptyUI().createFlowView(
+    flow: flow,
+    preferredLocales: preferredLocales,
+    customTags: customTags,
+  );
+  await view.present();
+} on AdaptyError catch (e) {
+  // handle the error
+} catch (e) {
+  // handle the error
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
+
 ```dart showLineNumbers title="Flutter"
 final customTags = {
   'username': 'DragonSlayer42',
@@ -47,7 +77,29 @@ try {
 ```
 
 </TabItem>
-<TabItem value="embedded" label="嵌入到 widget 层级中">
+</Tabs>
+
+</TabItem>
+<TabItem value="embedded" label="嵌入到 widget 层次结构中">
+
+<Tabs groupId="flutter-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```dart showLineNumbers title="Flutter"
+AdaptyUIFlowPlatformView(
+  flow: flow,
+  preferredLocales: WidgetsBinding.instance.platformDispatcher.locales
+      .map((locale) => locale.toLanguageTag())
+      .toList(),
+  customTags: const {
+    'username': 'DragonSlayer42',
+    'coins': '1,250',
+  },
+)
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```dart showLineNumbers title="Flutter"
 AdaptyUIFlowPlatformView(
@@ -58,6 +110,9 @@ AdaptyUIFlowPlatformView(
   },
 )
 ```
+
+</TabItem>
+</Tabs>
 
 已挂载的 `AdaptyUIFlowPlatformView` 会忽略后续对 `customTags` 的更改。
 
@@ -84,7 +139,75 @@ AdaptyUIFlowPlatformView(
 
 从用户引导流程的 `flow_user_input` 事件中收集体重和身高数据，具体方法请参阅[处理流程数据](flutter-flow-input)。若要判断用户是否到达最后一屏，可监听 `flow_screen_showed` 事件，并检查 `is_last_screen` 是否为 `true`，具体方法请参阅[追踪流程页面浏览](flutter-flow-screen-views)。当用户在该屏后关闭用户引导流程时，计算 BMI，然后创建付费墙视图，并将 BMI 传入 `bmi` 自定义标签。
 
-将以下方法添加到你通过 `AdaptyUI().setFlowsEventsObserver` 注册的观察者中。该观察者还必须实现 `flowViewDidFinishRestore` 和 `flowViewDidReceiveError`，本示例中未包含这两个方法：
+在 `AdaptyUI().setFlowsEventsObserver` 注册的观察者中添加以下方法。观察者还必须实现 `flowViewDidFinishRestore` 和 `flowViewDidReceiveError`，本示例中省略了这两个方法：
+
+<Tabs groupId="flutter-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```dart showLineNumbers title="Flutter"
+final Map<String, String> bodyAnswers = {};
+bool reachedLastScreen = false;
+
+void flowViewDidReceiveAnalyticEvent(
+  AdaptyUIFlowView view,
+  String name,
+  Map<String, dynamic> params,
+) {
+  if (name == 'flow_screen_showed' && params['is_last_screen'] == true) {
+    reachedLastScreen = true;
+    return;
+  }
+  if (name != 'flow_user_input') return;
+
+  final elementId = params['element_id'];
+  final value = params['value'];
+  if (elementId is! String || value is! String) return;
+
+  bodyAnswers[elementId] = value;
+}
+
+void flowViewDidDisappear(AdaptyUIFlowView view) {
+  // The observer receives events from every flow. Reset `bodyAnswers` and
+  // `reachedLastScreen` whenever a flow disappears, so that the paywall
+  // doesn't open again when the user closes it.
+  final answers = Map<String, String>.of(bodyAnswers);
+  final finished = reachedLastScreen;
+  bodyAnswers.clear();
+  reachedLastScreen = false;
+
+  // Number inputs send their values as strings.
+  final weight = double.tryParse(answers['weight'] ?? '');
+  final height = double.tryParse(answers['height'] ?? '');
+  if (!finished || weight == null || height == null || height <= 0) return;
+
+  final heightInMeters = height / 100;
+  final bmi = weight / (heightInMeters * heightInMeters);
+  showBmiPaywall(bmi.toStringAsFixed(1));
+}
+
+Future<void> showBmiPaywall(String bmi) async {
+  try {
+    final flow = await Adapty().getFlow(placementId: 'bmi_paywall');
+    final preferredLocales = WidgetsBinding.instance.platformDispatcher.locales
+        .map((locale) => locale.toLanguageTag())
+        .toList();
+
+    final view = await AdaptyUI().createFlowView(
+      flow: flow,
+      preferredLocales: preferredLocales,
+      customTags: {'bmi': bmi},
+    );
+    await view.present();
+  } on AdaptyError catch (e) {
+    // handle the error
+  } catch (e) {
+    // handle the error
+  }
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```dart showLineNumbers title="Flutter"
 final Map<String, String> bodyAnswers = {};
@@ -143,7 +266,10 @@ Future<void> showBmiPaywall(String bmi) async {
 }
 ```
 
-`toStringAsFixed` 始终使用句点作为小数分隔符。如需使用用户语言环境的分隔符，请使用 `intl` 包中的 `NumberFormat` 格式化 BMI。
+</TabItem>
+</Tabs>
+
+`toStringAsFixed` 始终使用句点作为小数分隔符。如需使用用户语言环境的分隔符，请使用 `intl` 包中的 `NumberFormat` 对 BMI 进行格式化。
 
 ### 将 BMI 保存到用户画像 \{#save-the-bmi-to-the-users-profile\}
 

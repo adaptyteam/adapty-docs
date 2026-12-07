@@ -1,0 +1,565 @@
+---
+title: "Aceptar pagos con Stripe en flows de React Native"
+description: "Muestra precios de Stripe en un flow, acepta pagos con el PaymentSheet de Stripe en tu aplicación React Native y permite que Adapty otorgue acceso y atribuya los ingresos al flow."
+metadataTitle: "Aceptar pagos con Stripe en flows | SDK de React Native | Documentación de Adapty"
+---
+
+Puedes vender suscripciones de Stripe desde un flow que construyas en el Flow & Paywall Builder. El flow muestra tus precios de Stripe, y sus botones abren el [PaymentSheet](https://docs.stripe.com/payments/accept-a-payment?platform=react-native) de Stripe sobre el flow. Tras el pago, Stripe notifica a Adapty. Adapty otorga el nivel de acceso al usuario y atribuye los ingresos al flow, su placement y su variante de prueba A/B. Usa esta configuración para vender suscripciones a servicios que los usuarios consumen fuera de tu app, como membresías a eventos presenciales, pases de clases o entregas recurrentes. Si también vendes un plan para un servicio del mundo real como producto de App Store, puedes añadir Stripe al mismo flow como otra forma de pago.
+
+:::important
+App Store exige compras in-app para contenido digital y funciones ([directriz 3.1.1](https://developer.apple.com/app-store/review/guidelines/#in-app-purchase)), y Google Play exige su sistema de facturación para ellas ([Política de pagos](https://support.google.com/googleplay/android-developer/answer/9858738)). Un pago in-app a través de Stripe es para bienes físicos y para servicios que los usuarios consumen fuera de la app ([directriz 3.1.3(e)](https://developer.apple.com/app-store/review/guidelines/#other-purchase-methods)). Google Play no permite su sistema de facturación para estas compras, como membresías de gimnasio y entradas para eventos en directo.
+:::
+
+## Cómo funciona \{#how-it-works\}
+
+1. Tu app obtiene los precios de Stripe desde tu backend. Luego los pasa al flow como [custom tags](react-native-flow-custom-tags) y presenta el flow.
+2. El usuario pulsa un botón en el flow. El botón activa una acción personalizada y tu app recibe el ID de la acción.
+3. Tu app le pide a tu backend que cree una suscripción en Stripe. Tu backend añade el ID del usuario y el ID de variación del flow a los metadatos de la suscripción.
+4. Tu app abre PaymentSheet sobre el flow y el usuario paga la primera factura de la suscripción.
+5. Stripe envía un webhook a Adapty. Adapty concede el nivel de acceso al perfil con el ID del usuario y atribuye la compra a la variación del flow.
+6. Tu app cierra el flow y espera hasta que el perfil tenga el nivel de acceso.
+
+## Antes de empezar \{#before-you-start\}
+
+Asegúrate de que tienes:
+
+1. **Stripe conectado a tu app de Adapty**: Sigue [Conectar Stripe a Adapty](stripe#1-connect-stripe-to-adapty), tanto para el modo de prueba como para el modo en vivo. Mantén [**Profile creation behavior**](stripe#profile-creation-behavior) en **Use customer_user_id from metadata (default)**.
+2. **Un producto y precio de Stripe para cada plan**: [Crea los productos en Stripe](stripe#2-create-products-on-stripe) con precios recurrentes, por ejemplo mensual o anual.
+3. **Un producto de Adapty para cada precio de Stripe**: [Añade el ID de producto y el ID de precio de Stripe a un producto de Adapty](stripe#3-add-stripe-products-to-adapty), y asigna el nivel de acceso que desbloquea el plan. El nivel de acceso representa el derecho al servicio, como una membresía activa, no funcionalidades digitales dentro de tu app. Sin el producto de Adapty, Adapty no registra la compra.
+4. **El SDK de React Native de Adapty 4.0.0 o posterior**: Activa el SDK con la clave de la app de Adapty que conectaste a Stripe. Adapty recibe los webhooks de Stripe únicamente para esa app. [Identifica a los usuarios](react-native-identifying-users) mediante un customer user ID, y muestra este flow solo a los usuarios que hayan iniciado sesión y estén identificados. Adapty usa este ID para encontrar el perfil que recibe el nivel de acceso.
+
+   <ReactNativeFlowsRequireIos16 />
+5. **El SDK de Stripe para React Native** (`@stripe/stripe-react-native`) en tu app. Consulta [Aceptar un pago](https://docs.stripe.com/payments/accept-a-payment?platform=react-native) en la documentación de Stripe.
+6. **Un backend que pueda llamar a la API de Stripe** con tu [clave secreta](https://docs.stripe.com/keys) de Stripe, o con una clave restringida propia que tenga permisos de escritura sobre Customers y Subscriptions. No reutilices la clave restringida que generaste para Adapty: es la clave de Adapty y no tiene los permisos de escritura que necesita tu backend. Guarda la clave en tu servidor.
+
+## Mostrar precios de Stripe en el flow \{#show-stripe-prices-in-the-flow\}
+
+El flow muestra los precios de Stripe mediante etiquetas personalizadas. Una etiqueta personalizada es un valor de texto que tu app pasa al flow cuando lo carga. Adapty no formatea el valor de una etiqueta personalizada, así que pasa cada precio en el formato que verán los usuarios, por ejemplo, "$29.00".
+
+1. En el Flow & Paywall Builder, [crea una variable **String**](flow-custom-tags#create-a-custom-tag) para cada precio, por ejemplo `stripe_monthly_price` y `stripe_annual_price`, y selecciona **Value comes from outside the app**. Establece el **Initial value** de cada variable con tu precio actual. Los usuarios verán el valor inicial si tu app no puede cargar los precios, así que mantén los valores iniciales iguales a tus precios de Stripe.
+2. [Inserta cada etiqueta en un elemento de texto](flow-custom-tags#add-a-custom-tag-to-a-text-element), como la etiqueta del botón de un plan.
+3. En tu app, obtén los precios desde tu backend antes de cargar el flow.
+4. Pasa los precios en el campo `customTags` de los parámetros de la vista.
+
+La siguiente función carga el flow y construye sus parámetros de vista con tus precios de Stripe. También devuelve el flow, porque tu backend escribe el `variationId` del flow en la suscripción de Stripe. Presentas el flow en [Abrir PaymentSheet desde el flow](#open-paymentsheet-from-the-flow).
+
+```typescript showLineNumbers title="React Native"
+
+export type StripeFlow = {
+  flow: AdaptyFlow;
+  params: CreateFlowViewParamsInput;
+};
+
+export async function loadStripeFlow(): Promise<StripeFlow> {
+  // If the prices fail to load, the flow shows the tags' initial values
+  const prices = await Backend.fetchPrices().catch((): Record<string, string> => ({}));
+
+  const flow = await adapty.getFlow('YOUR_PLACEMENT_ID');
+  const customTags: Record<string, string> = {};
+  if (prices.monthly) customTags.stripe_monthly_price = prices.monthly;
+  if (prices.annual) customTags.stripe_annual_price = prices.annual;
+
+  return { flow, params: { customTags } };
+}
+```
+
+`Backend` es el cliente para los endpoints de tu backend, de [Crea la suscripción en tu backend](#create-the-subscription-on-your-backend).
+
+## Añade botones que abran PaymentSheet \{#add-buttons-that-open-paymentsheet\}
+
+Cada botón que vende un plan de Stripe activa una acción personalizada. Tu app recibe el ID de la acción y abre PaymentSheet para ese plan.
+
+1. En el Flow & Paywall Builder, [añade un botón](paywall-buttons) para cada plan de Stripe.
+2. Asigna la acción **Custom Action** a cada botón e introduce un ID de acción, como `buy_stripe_monthly` y `buy_stripe_annual`.
+3. Publica el flow y [añádelo a un placement](create-placement).
+
+Tu app asocia cada ID de acción con un plan. El flow no envía datos adicionales a tu app junto con la acción, por lo que el ID de acción debe identificar el plan.
+
+### Añade Stripe como forma de pago adicional para productos de App Store \{#add-stripe-as-another-way-to-pay-for-app-store-products\}
+
+Usa esta configuración únicamente para planes de bienes o servicios físicos que los usuarios consumen fuera de la app ([directriz 3.1.3(e)](https://developer.apple.com/app-store/review/guidelines/#other-purchase-methods)), como membresías a eventos presenciales. Para contenido digital o funciones, ofrece otra forma de pago mediante un [paywall web](react-native-web-paywall).
+
+Esta configuración es solo para iOS. Google Play no permite su sistema de facturación para bienes y servicios físicos ([Política de pagos](https://support.google.com/googleplay/android-developer/answer/9858738)), así que en Android, vende estos planes únicamente a través de Stripe.
+
+El flow muestra tus productos de App Store con normalidad, y un enlace como "Pagar de otra forma" abre el PaymentSheet. Los botones de compra de App Store siguen funcionando sin cambios.
+
+1. Asigna la acción **Custom Action** al enlace, con un ID de acción como `pay_with_stripe`.
+2. Para cada producto de App Store en el flow, crea un precio de Stripe para el mismo plan.
+3. En tu app, asocia cada ID de producto de App Store a su plan de Stripe.
+4. Guarda el producto que el usuario selecciona. El flow informa de cada selección al handler `onProductSelected`. Un flow creado en el Flow & Paywall Builder no informa del producto seleccionado de forma predeterminada, así que empieza con el producto que hayas configurado como seleccionado en el builder. Si las variantes de una prueba A/B seleccionan productos diferentes, guarda el predeterminado para cada variante.
+5. Cuando la app reciba `pay_with_stripe`, llama al método `pay` de `StripeCheckout` desde [Abrir PaymentSheet desde el flow](#open-paymentsheet-from-the-flow) con el plan de Stripe del producto guardado.
+
+El flow muestra los precios de App Store para estos productos, que varían según el storefront. PaymentSheet cobra el precio de Stripe. Para mostrar a los usuarios el precio de Stripe antes de que pulsen, [pásalo como una etiqueta personalizada](#show-stripe-prices-in-the-flow) y muéstralo en la tarjeta de cada plan, por ejemplo "o 29,00 $/mes con tarjeta". Los valores de las etiquetas personalizadas no cambian mientras el flow está abierto, por lo que un mismo enlace no puede mostrar el precio del plan seleccionado.
+
+## Crea la suscripción en tu backend \{#create-the-subscription-on-your-backend\}
+
+PaymentSheet paga un objeto de Stripe que tu backend crea. En esta guía, tu backend crea una [suscripción](https://docs.stripe.com/billing/subscriptions/overview) de Stripe, y PaymentSheet paga la primera factura de esa suscripción. Tu backend define dos claves en los [metadatos](https://docs.stripe.com/metadata) de la suscripción:
+
+- `customer_user_id`: El ID de usuario del cliente en Adapty. Adapty otorga el nivel de acceso al perfil con este ID.
+- `variation_id`: El ID de variante del flow, que tu app envía al backend. Adapty atribuye los ingresos a esta variante del flow, su placement y su prueba A/B.
+
+:::warning
+Adapty no registra un pago para un PaymentIntent que crees de forma independiente, sin una suscripción ni una factura. El usuario paga, pero no obtiene el nivel de acceso.
+:::
+
+Crea dos endpoints. El primero devuelve los precios formateados para las etiquetas personalizadas. El segundo crea la suscripción y devuelve los valores que necesita PaymentSheet. Antes de crear la suscripción, el segundo endpoint verifica que el usuario no tenga ninguna activa, para que un usuario no pueda pagar dos veces por el mismo plan.
+
+Este ejemplo usa Node.js con módulos ES (`"type": "module"` en `package.json`), Express y la [librería `stripe`](https://github.com/stripe/stripe-node) versión 18 o posterior. Sustituye `db` por tu propia base de datos:
+
+```javascript showLineNumbers title="Node.js"
+
+const app = express();
+app.use(express.json());
+
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+
+const prices = {
+  monthly: 'price_...', // your Stripe price IDs
+  annual: 'price_...',
+};
+
+// Prices for the custom tags, such as { "monthly": "$29.00", "annual": "$249.00" }.
+// You can cache the response.
+app.get('/prices', async (req, res) => {
+  try {
+    const result = {};
+    for (const [plan, priceId] of Object.entries(prices)) {
+      const price = await stripe.prices.retrieve(priceId);
+      // Assumes a currency with two decimal places. Format for your users' locale.
+      result[plan] = new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: price.currency.toUpperCase(),
+      }).format(price.unit_amount / 100);
+    }
+    res.json(result);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Could not load prices' });
+  }
+});
+
+app.post('/subscriptions', async (req, res) => {
+  // req.user comes from your authentication middleware. Its ID is the same
+  // customer user ID that your app passes to adapty.identify().
+  const customerUserId = req.user.id;
+  // variationId affects only attribution, so the backend doesn't need to trust it
+  const { plan, variationId } = req.body;
+  if (!prices[plan]) {
+    return res.status(400).json({ error: 'Unknown plan' });
+  }
+
+  try {
+    // One Stripe customer per user, stored in your database
+    let customerId = await db.getStripeCustomerId(customerUserId);
+    if (!customerId) {
+      const customer = await stripe.customers.create({ metadata: { customer_user_id: customerUserId } });
+      customerId = customer.id;
+      await db.saveStripeCustomerId(customerUserId, customerId);
+    }
+
+    // Don't sell a second subscription to a user who already has one
+    for (const status of ['active', 'trialing', 'past_due']) {
+      const existing = await stripe.subscriptions.list({ customer: customerId, status, limit: 1 });
+      if (existing.data.length > 0) {
+        return res.status(409).json({ error: 'You already have a subscription' });
+      }
+    }
+
+    const subscription = await stripe.subscriptions.create({
+      customer: customerId,
+      items: [{ price: prices[plan] }],
+      payment_behavior: 'default_incomplete',
+      payment_settings: { save_default_payment_method: 'on_subscription' },
+      metadata: {
+        customer_user_id: customerUserId,
+        variation_id: variationId,
+      },
+      expand: ['latest_invoice.confirmation_secret'],
+    });
+
+    res.json({
+      subscriptionId: subscription.id,
+      clientSecret: subscription.latest_invoice.confirmation_secret.client_secret,
+      publishableKey: process.env.STRIPE_PUBLISHABLE_KEY,
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Could not create the subscription' });
+  }
+});
+
+app.listen(process.env.PORT ?? 3000);
+```
+
+Con `payment_behavior: 'default_incomplete'`, la suscripción espera el primer pago. Stripe la activa cuando el usuario paga en PaymentSheet. Si el usuario cierra PaymentSheet sin pagar, Stripe expira la suscripción después de aproximadamente 23 horas, y Adapty no la registra. Para la configuración completa de Stripe, consulta [Build a subscriptions integration](https://docs.stripe.com/billing/subscriptions/build-subscriptions?platform=react-native) en la documentación de Stripe.
+
+El código lee el secreto del cliente desde `latest_invoice.confirmation_secret`, que requiere la versión de la API de Stripe `2025-03-31.basil` o posterior. La biblioteca `stripe` usa esta versión a partir de la versión 18. Si llamas a la API de Stripe sin la biblioteca, establece la cabecera `Stripe-Version`. En versiones anteriores de la API, expande `latest_invoice.payment_intent` y lee `payment_intent.client_secret` en su lugar.
+
+En tu app, llama a los dos endpoints. Envía la autenticación de tu usuario con cada solicitud, según lo que requiera tu backend:
+
+```typescript showLineNumbers title="React Native"
+const BASE_URL = 'https://YOUR_BACKEND';
+
+export type Subscription = {
+  subscriptionId: string;
+  clientSecret: string;
+  publishableKey: string;
+};
+
+async function send<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${BASE_URL}/${path}`, init);
+  if (response.status !== 200) {
+    // Use the backend's message when the response has one
+    const body = await response.json().catch(() => null);
+    throw new Error(body?.error ?? `The server returned HTTP ${response.status}.`);
+  }
+  return response.json();
+}
+
+export const Backend = {
+  fetchPrices: () => send<Record<string, string>>('prices'),
+
+  createSubscription: (plan: string, variationId: string) =>
+    send<Subscription>('subscriptions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        // add your authentication header
+      },
+      body: JSON.stringify({ plan, variationId }),
+    }),
+};
+```
+
+## Abrir PaymentSheet desde el flow \{#open-paymentsheet-from-the-flow\}
+
+Tu app abre PaymentSheet cuando un botón del flow activa una acción personalizada, y cierra el flow cuando el pago se completa con éxito:
+
+1. Asocia el ID de la acción personalizada a un plan. Ignora los taps, los enlaces y el botón de cierre del flow mientras tu app espera al backend o muestra el PaymentSheet. Así, un único tap crea una única suscripción.
+2. Solicita una suscripción a tu backend y pasa el plan y el `variationId` del flow.
+3. Muestra el PaymentSheet sobre el flow y gestiona su resultado:
+   - **Completed**: Cierra el flow. Después de que se cierre, [espera el nivel de acceso](#unlock-access-after-the-payment).
+   - **Canceled**: No hagas nada. El usuario permanece en el flow y puede elegir otro plan.
+   - **Failed**: Muestra el error. El usuario permanece en el flow y puede intentarlo de nuevo.
+4. Gestiona el botón de cierre del flow, los enlaces y los errores. Un handler que definas reemplaza el handler predeterminado del SDK para ese evento. Los handlers predeterminados abren enlaces y, en presentación modal, cierran el flow tanto con el botón de cierre como ante errores.
+5. No esperes el pago en el handler de la acción personalizada y devuelve `false` desde él. En presentación modal, un handler que devuelva `true` cierra el flow, al igual que un handler `async`, ya que devuelve una promesa.
+
+Los pasos 2 y 3 son iguales tanto para el componente React como para la presentación modal, por lo que esta guía los agrupa en una sola clase:
+
+```typescript showLineNumbers title="React Native"
+  initPaymentSheet,
+  initStripe,
+  PaymentSheetError,
+  presentPaymentSheet,
+} from '@stripe/stripe-react-native';
+
+/** What the checkout needs from the screen that shows the flow */
+export type CheckoutHost = {
+  isFlowOpen: () => boolean;
+  showError: (message: string) => void;
+};
+
+export class StripeCheckout {
+  // Custom action IDs from the flow, mapped to your backend's plan keys
+  static readonly plans: Record<string, string> = {
+    buy_stripe_monthly: 'monthly',
+    buy_stripe_annual: 'annual',
+  };
+
+  private paying = false;
+
+  get isPaying(): boolean {
+    return this.paying;
+  }
+
+  /** Opens PaymentSheet for a plan over the flow. Resolves to `true` when the user paid. */
+  async pay(plan: string, variationId: string, host: CheckoutHost): Promise<boolean> {
+    if (this.paying) return false;
+    this.paying = true;
+
+    try {
+      const subscription = await Backend.createSubscription(plan, variationId);
+      // The flow may have closed while the backend responded
+      if (!host.isFlowOpen()) return false;
+
+      await initStripe({ publishableKey: subscription.publishableKey });
+      const { error: initError } = await initPaymentSheet({
+        paymentIntentClientSecret: subscription.clientSecret,
+        merchantDisplayName: 'YOUR_BUSINESS_NAME',
+        // iOS: for payment methods that redirect to another app, such as bank apps
+        returnURL: 'your-app://stripe-redirect',
+      });
+      if (initError) {
+        host.showError(initError.message);
+        return false;
+      }
+
+      const { error } = await presentPaymentSheet();
+      if (!error) {
+        return true;
+      }
+      if (error.code !== PaymentSheetError.Canceled) {
+        host.showError(error.message);
+      }
+      return false; // the user stays on the flow
+    } catch (error) {
+      host.showError(error instanceof Error ? error.message : String(error));
+      return false;
+    } finally {
+      this.paying = false;
+    }
+  }
+}
+```
+
+En iOS, PaymentSheet vuelve a tu app a través de la URL de retorno tras los métodos de pago que abren otra app. Registra el esquema de URL en tu app, como se describe en [Configurar una URL de retorno](https://docs.stripe.com/payments/accept-a-payment?platform=react-native#react-native-set-up-return-url) en la documentación de Stripe, y pasa la URL a Stripe cuando tu app la abra. Android no necesita una URL de retorno.
+
+```typescript showLineNumbers title="React Native"
+
+// Call this hook in your root component
+export function useStripeReturnURL() {
+  useEffect(() => {
+    const forward = (url: string | null) => {
+      if (url) void handleURLCallback(url);
+    };
+    void Linking.getInitialURL().then(forward);
+    const subscription = Linking.addEventListener('url', ({ url }) => forward(url));
+    return () => subscription.remove();
+  }, []);
+}
+```
+
+Luego presenta el flow y pasa sus acciones a `StripeCheckout`:
+
+<Tabs groupId="presentation-method" queryString>
+<TabItem value="platform" label="React component" default>
+
+Renderiza el flow con el [componente `AdaptyFlowView`](react-native-present-paywalls#react-component) y pasa sus handlers como props. El componente ignora los valores que devuelven los handlers, así que para cerrar el flow, deja de renderizar el componente:
+
+```typescript showLineNumbers title="React Native (TSX)"
+
+export function MembershipScreen() {
+  const [stripeFlow, setStripeFlow] = useState<StripeFlow | null>(null);
+  const [checkout] = useState(() => new StripeCheckout());
+  const isLoadingFlow = useRef(false);
+  const isFlowOpen = useRef(false);
+
+  // The screen can close while the backend responds, for example on Android back navigation
+  useEffect(() => () => {
+    isFlowOpen.current = false;
+  }, []);
+
+  const host: CheckoutHost = {
+    isFlowOpen: () => isFlowOpen.current,
+    showError: (message) => Alert.alert("The payment didn't go through", message),
+  };
+
+  function closeFlow() {
+    isFlowOpen.current = false;
+    setStripeFlow(null);
+  }
+
+  async function showStripeFlow() {
+    if (isLoadingFlow.current) return;
+    isLoadingFlow.current = true;
+
+    try {
+      const loadedFlow = await loadStripeFlow();
+      isFlowOpen.current = true;
+      setStripeFlow(loadedFlow);
+    } catch (error) {
+      // handle the error
+    } finally {
+      isLoadingFlow.current = false;
+    }
+  }
+
+  async function payAndClose(plan: string, variationId: string) {
+    if (!(await checkout.pay(plan, variationId, host))) return;
+    closeFlow();
+    await unlockAfterPayment();
+  }
+
+  if (!stripeFlow) {
+    return <Button title="Become a member" onPress={() => void showStripeFlow()} />;
+  }
+
+  return (
+    <AdaptyFlowView
+      flow={stripeFlow.flow}
+      params={stripeFlow.params}
+      style={{ flex: 1 }}
+      onCloseButtonPress={() => {
+        if (!checkout.isPaying) closeFlow();
+      }}
+      onUrlPress={(url, openIn) => {
+        if (checkout.isPaying) return;
+        adapty.openWebUrl(url, openIn).catch(() => {
+          // handle the error
+        });
+      }}
+      onError={() => {
+        // Keep the flow, and PaymentSheet over it, while the user pays.
+        // Otherwise stop rendering the flow, and show your own content.
+        if (!checkout.isPaying) closeFlow();
+      }}
+      onCustomAction={(actionId) => {
+        const plan = StripeCheckout.plans[actionId];
+        if (!plan) return;
+        payAndClose(plan, stripeFlow.flow.variationId).catch(() => {
+          // handle the error
+        });
+      }}
+    />
+  );
+}
+
+async function unlockAfterPayment() {
+  if (await waitForAccess()) {
+    // unlock the service
+  } else {
+    // tell the user that the payment is processing, and how to reach your support
+  }
+}
+```
+
+</TabItem>
+<TabItem value="standalone" label="Modal presentation">
+
+Crea la vista con [`createFlowView`](react-native-present-paywalls#modal-presentation), configura sus manejadores de eventos y preséntala. Muestra los errores con el método [`showDialog`](react-native-present-paywalls#show-dialog) de la vista, que abre el diálogo sobre el flow en iOS y Android. En Android, con versiones del SDK anteriores a la 4.3.0, se abre una alerta de React Native detrás del flow.
+
+```typescript showLineNumbers title="React Native"
+
+const checkout = new StripeCheckout();
+let isLoadingFlow = false;
+
+export async function showStripeFlow() {
+  if (isLoadingFlow) return;
+  isLoadingFlow = true;
+
+  try {
+    const { flow, params } = await loadStripeFlow();
+    const view = await createFlowView(flow, params);
+
+    const host: CheckoutHost = {
+      // The handlers below don't close the flow while the user pays
+      isFlowOpen: () => true,
+      showError: (message) => {
+        view
+          .showDialog({
+            title: "The payment didn't go through",
+            content: message,
+            primaryActionTitle: 'OK',
+          })
+          .catch(() => {
+            // handle the error
+          });
+      },
+    };
+
+    async function payAndClose(plan: string) {
+      if (!(await checkout.pay(plan, flow.variationId, host))) return;
+      try {
+        await view.dismiss();
+      } finally {
+        // The user paid, so unlock even if the flow fails to close
+        await unlockAfterPayment();
+      }
+    }
+
+    view.setEventHandlers({
+      onCloseButtonPress: () => !checkout.isPaying,
+      onUrlPress(url, openIn) {
+        if (!checkout.isPaying) {
+          adapty.openWebUrl(url, openIn).catch(() => {
+            // handle the error
+          });
+        }
+        return false;
+      },
+      // Keep the flow, and PaymentSheet over it, while the user pays
+      onError: () => !checkout.isPaying,
+      onCustomAction(actionId) {
+        const plan = StripeCheckout.plans[actionId];
+        if (plan) {
+          payAndClose(plan).catch(() => {
+            // handle the error
+          });
+        }
+        return false;
+      },
+    });
+
+    await view.present();
+  } catch (error) {
+    // handle the error
+  } finally {
+    isLoadingFlow = false;
+  }
+}
+
+async function unlockAfterPayment() {
+  if (await waitForAccess()) {
+    // unlock the service
+  } else {
+    // tell the user that the payment is processing, and how to reach your support
+  }
+}
+```
+
+</TabItem>
+</Tabs>
+
+Si tu flow también vende productos de App Store, gestiona sus compras en los manejadores de compra como se describe en [Gestionar eventos de flow](react-native-handling-events-1).
+
+## Desbloquear el acceso tras el pago \{#unlock-access-after-the-payment\}
+
+Tras el pago, Adapty recibe el webhook de Stripe y concede el nivel de acceso en pocos segundos. El SDK actualiza el perfil una vez por minuto, así que solicita el perfil hasta que el nivel de acceso esté activo:
+
+```typescript showLineNumbers title="React Native"
+
+export async function waitForAccess(): Promise<boolean> {
+  for (let attempt = 1; attempt <= 20; attempt++) {
+    try {
+      const profile = await adapty.getProfile();
+      if (profile.accessLevels?.['YOUR_ACCESS_LEVEL']?.isActive) {
+        return true;
+      }
+    } catch {
+      // try again
+    }
+    await new Promise<void>((resolve) => setTimeout(resolve, 3000));
+  }
+  return false;
+}
+```
+
+Por lo general, el nivel de acceso se activa en pocos segundos. Si no se activa después de 60 segundos, verifica las entregas del endpoint de webhook de Adapty en la [configuración de webhooks de Stripe](https://dashboard.stripe.com/webhooks).
+
+Para mostrar una confirmación tras el pago, como una pantalla de bienvenida, muéstrala desde tu app cuando el nivel de acceso esté activo. También puedes crear la pantalla como un segundo flow, añadirla a su propio placement y presentarla cuando se cierre el primer flow. [Responder a los resultados de compra](respond-to-purchase-outcomes) explica cómo configurar un segundo flow para esto.
+
+## Permite que los usuarios gestionen la suscripción \{#let-users-manage-the-subscription\}
+
+Una suscripción de Stripe no aparece en las suscripciones del App Store del usuario en Ajustes de iOS, ni en sus suscripciones de Google Play. Para que los usuarios puedan cancelar o cambiar su método de pago, añade un botón en tu app —por ejemplo, en la pantalla de cuenta— que abra el [portal de clientes de Stripe](https://docs.stripe.com/customer-management). Tu backend crea una sesión de portal para el cliente de Stripe del usuario y devuelve su URL.
+
+Cuando un usuario cancela, Stripe notifica a Adapty y Adapty actualiza el nivel de acceso. Para ver cómo Adapty gestiona las cancelaciones inmediatas y las cancelaciones al final del período, consulta [Cancelaciones](stripe#cancellations).
+
+## Prueba la integración \{#test-the-integration\}
+
+Usa el modo de prueba de Stripe, conectado a tu app de Adapty:
+
+1. Ejecuta tu app en iOS y en Android con la clave del SDK de Adapty de la app de Adapty que conectaste a Stripe.
+2. Abre el flow. Los botones deben mostrar los precios que tu app pasa, no los valores iniciales de las etiquetas personalizadas.
+3. Pulsa un botón de plan de Stripe. En PaymentSheet, paga con la [tarjeta de prueba](https://docs.stripe.com/testing) de Stripe `4242 4242 4242 4242`, cualquier fecha de caducidad futura y cualquier CVC.
+4. Verifica que el flow se cierra y que el nivel de acceso del perfil queda activo en pocos segundos.
+5. En el Adapty Dashboard, abre el [**Event Feed**](event-feed). El evento de compra debe tener `store`: `stripe`, el `flow_id` y el `flow_name` de tu flow, un `flow_variation_id` igual al `variationId` que tu app envió, y el ID de tu placement en `developer_id`. Para una compra de Stripe, `variation_id` tiene el mismo valor que `flow_variation_id`.
+
+Las compras en modo de prueba tienen el entorno `Sandbox`. Aparecen en el Event Feed y en el perfil, pero no en los análisis ni en las métricas del flow, que solo cuentan las compras de producción.
+
+Si la compra no aparece en Adapty, verifica que tu app use la clave SDK de la app de Adapty conectada a Stripe, que exista un producto de Adapty para el precio de Stripe y que los metadatos de la suscripción incluyan `customer_user_id`. Consulta también [Resolución de problemas](stripe#troubleshooting) en la guía de integración de Stripe.
+
+## Limitaciones \{#limitations\}
+
+- **El flow no recibe el resultado de Stripe**: El flow no puede ir a otra pantalla después de un pago de Stripe exitoso, cancelado o fallido. Tu app cierra el flow y muestra lo que viene a continuación.
+- **Los precios en las etiquetas personalizadas son texto**: El flow muestra el valor de una etiqueta personalizada tal como lo pasa tu app, y no calcula otros valores a partir de él, como el precio por semana o un descuento. Pasa cada uno de estos valores como su propia etiqueta.
+- **Los valores de las etiquetas personalizadas son fijos mientras el flow está abierto**: Para mostrar nuevos precios, vuelve a cargar el flow.

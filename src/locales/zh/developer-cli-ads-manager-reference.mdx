@@ -409,38 +409,41 @@ adapty asa keywords duplicates --app <app-id> --country US --country DE
 
 ### adapty asa keywords recommend
 
-获取某个应用的现成关键词池。这些关键词池与你在看板中设置广告系列时 Ads Manager 所使用的相同。
+获取某个应用在特定国家的关键词建议。这些是关键词推荐工具在看板中显示的结果，每个词对应一行，按相关性排序。
 
 ```bash
-adapty asa keywords recommend --adam-id <adam-id> --type generic --country US
+adapty asa keywords recommend --adam-id <adam-id> --country US --type generic
 ```
 
-| 参数 | 是否必填 | 说明 |
+| 标志 | 是否必填 | 描述 |
 |---|---|---|
 | `--adam-id` | 是 | 应用的 Apple App Store ID（`adam_id`），可从 [`asa apps list`](#adapty-asa-apps-list) 获取 |
-| `--type` | 是 | `brand`、`generic` 或 `competitor` |
-| `--country` | 否 | 两位 ISO 国家代码，可重复使用以指定多个国家。默认值：关键词池中的所有国家 |
+| `--country` | 是 | 两位字母 ISO 国家代码，每次调用只能指定一个国家 |
+| `--type` | 否 | `brand`、`generic` 或 `competitor`，默认返回该应用的所有建议 |
+| `--page` | 否 | 页码 |
+| `--page-size` | 否 | 每页行数，默认值：100，最大值：1000 |
 
-`--type` 标志用于选择关键词池：
+`--type` 标志用于筛选建议：
 
-| 类型 | 关键词说明 |
+| 类型 | 关键词 |
 |---|---|
-| `brand` | 您应用的品牌词、各种拼写变体，以及包含品牌名的自然流量词。输出结果还会列出品牌词本身 |
-| `generic` | 应用及其主要自然流量竞品所覆盖的非品牌词，已剔除所有已知品牌词。`relevance_tier: top_organic` 标记您的应用已在自然搜索前 10 名中出现的词 |
-| `competitor` | 为应用选定的每个竞品的品牌词，每个竞品对应一个独立关键词池。未选择竞品前为空 |
+| `brand` | 您应用的品牌词（类别 `my_brand`） |
+| `generic` | 非品牌词（类别 `generic`） |
+| `competitor` | 您应用竞争对手的品牌词：在看板中选择的，或自动选取的。输出中还会列出这些竞争对手及其准备状态 |
 
-每个关键词都包含其所在国家/地区、热度、评分和自然搜索排名中位数。这些关键词没有预设出价或匹配类型，请自行决定，然后通过 [`asa keywords add`](#adapty-asa-keywords-add) 添加关键词。
+每个关键词都附带其类别（`my_brand`、`competitor_brand`、`other_brand` 或 `generic`）、0 到 100 的相关性评分、热度、自然排名以及所属竞争对手信息。尚未评分的关键词 `relevance` 为 `null`，排列在最后。您的广告系列已在该国家定向投放的关键词将被隐藏，`summary.hidden_existing` 会统计其数量。关键词不含出价或匹配类型，请自行设置，然后通过 [`asa keywords add`](#adapty-asa-keywords-add) 添加关键词。
 
-在使用关键词池中的关键词之前，请先检查其 `status`：
+`summary` 和页面底部的统计会计算所有建议，而不仅限于当前页面。即使你传入了 `--type` 参数，`summary` 仍会统计每个类别。
+
+该命令会自动开始为应用准备建议。在使用关键词之前，请先读取 `preparation.status`：
 
 | 状态 | 含义 |
 |---|---|
-| `ready` | 关键词池已构建完成 |
-| `building` | 关键词池仍在构建中，请约一分钟后重试 |
-| `empty` | 关键词池已构建完成，但没有关键词 |
-| `failed` | 构建失败，请稍后重试 |
+| `ready` | 建议已准备完毕 |
+| `not_started` 或 `in_progress` | 建议尚未完成或尚未评分。请在 30 至 60 秒后重新运行该命令 |
+| `failed` | 部分准备工作失败。后续调用会重试，但至少需要等待 15 分钟 |
 
-第一次为某个应用调用 `brand` 或 `generic` 时，系统会在请求期间构建数据池，这可能需要数十秒。该命令每家公司每分钟限额 10 次调用，且每家公司同一时间只能运行一个 `brand` 或 `generic` 构建任务。如果在此期间发起第二次构建，将返回 `429 cli_analytics_busy`，并附带 `Retry-After: 5`。
+该命令每家公司每分钟最多调用 10 次。它启动的准备工作每个应用每 15 分钟最多运行一次。
 
 ### adapty asa keywords add
 
@@ -1028,19 +1031,19 @@ adapty asa change-history get Campaign.444555666.TXN_ID --campaign-group <campai
 
 ## 错误 \{#errors\}
 
-| 状态码 | 代码 | 含义 |
+| 状态 | 代码 | 含义 |
 |---|---|---|
 | `402` | `ads_manager_subscription_required` | 该公司没有有效的 Ads Manager 订阅 |
 | `403` | `cli_ad_account_unreadable` | `change-history` 无法读取该组织：Apple Ads 令牌已被撤销、组织不再关联，或 Apple 拒绝了访问 |
-| `404` | — | 该实体不存在，或属于其他公司 |
-| `409` | `cli_idempotency_in_progress` | 使用相同幂等键的写入操作仍在运行中 |
-| `422` | `cli_idempotency_key_reuse` | 相同的幂等键被用于不同的请求体 |
-| `422` | `cli_metric_scope_too_wide` | 请求了用户画像计数类数据图表，但未指定 `--campaign` 或 `--ad-group` |
-| `422` | `cli_response_too_large` | `metrics` 分页结果超过 5000 行明细数据 |
-| `429` | `cli_analytics_busy` | 分析池繁忙，或该公司的另一个关键词池构建仍在运行中。等待时间见 `Retry-After` 响应头 |
-| `429` | `cli_cooldown_active` | 过多的被拒请求导致令牌进入冷却期 |
-| `429` | `cli_upstream_rate_limited` | Apple 对 `change-history` 请求进行了限流。Apple 返回的等待时间见 `Retry-After` 响应头 |
-| `504` | `cli_read_timeout` | `change-history` 请求耗时超过 50 秒。请缩小时间范围或过滤条件 |
+| `404` | — | 实体不存在，或属于其他公司 |
+| `409` | `cli_idempotency_in_progress` | 使用相同幂等键的写操作仍在进行中 |
+| `422` | `cli_idempotency_key_reuse` | 相同的幂等键与不同的请求体一起使用 |
+| `422` | `cli_metric_scope_too_wide` | 请求了用户画像计数指标，但未指定 `--campaign` 或 `--ad-group` |
+| `422` | `cli_response_too_large` | `metrics` 页面将超过 5000 个明细行 |
+| `429` | `cli_analytics_busy` | 分析池正忙，等待时间在 `Retry-After` 响应头中 |
+| `429` | `cli_cooldown_active` | 过多的拒绝请求导致令牌进入冷却期 |
+| `429` | `cli_upstream_rate_limited` | Apple 对 `change-history` 请求进行了限速，来自 Apple 的等待时间在 `Retry-After` 响应头中 |
+| `504` | `cli_read_timeout` | `change-history` 请求耗时超过 50 秒，请缩小时间范围或过滤条件 |
 
 数据图表与搜索词列表共享同一个分析预算，每家公司每分钟最多 5 次调用，任意 10 秒内最多 2 次。`change-history` 有独立预算：每分钟最多 30 次调用，任意 10 秒内最多 5 次，且每家公司同时只能有一个请求在处理。被拒绝的请求只有在上次拒绝的 `Retry-After` 时间到期前再次发出相同命令并被拒绝时，才会计入冷却时间；等待期过后发出的请求不计入其中。在 5 分钟内累计 20 次此类拒绝将触发递增冷却：依次为 5 分钟、30 分钟、3 小时。在冷却期间重试不会延长冷却时间，但真正的解决办法是修正失败的请求，而不是反复重试。
 

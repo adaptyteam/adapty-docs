@@ -1,0 +1,629 @@
+---
+title: "Accepter les paiements Stripe dans les flows Android"
+description: "Affichez les prix Stripe dans un flow, encaissez le paiement via PaymentSheet de Stripe dans votre application Android, et laissez Adapty accorder l'accès et attribuer les revenus au flow."
+metadataTitle: "Accepter les paiements Stripe dans les flows | SDK Android | Documentation Adapty"
+---
+
+Vous pouvez vendre des abonnements Stripe depuis un flow que vous créez dans le Flow & Paywall Builder. Le flow affiche vos prix Stripe, et ses boutons ouvrent le [PaymentSheet](https://docs.stripe.com/payments/accept-a-payment?platform=android) de Stripe par-dessus le flow. Une fois le paiement effectué, Stripe notifie Adapty. Adapty accorde le niveau d'accès à l'utilisateur et attribue le revenu au flow, à son placement et à sa variante de test A/B. Utilisez cette configuration pour vendre des abonnements à des services que les utilisateurs consomment en dehors de votre application, comme des adhésions à des événements en présentiel, des passes de cours ou des livraisons récurrentes.
+
+:::important
+Google Play impose l'utilisation de son système de facturation pour les biens et services numériques. Il ne l'autorise pas pour les biens et services physiques ([Politique de paiement](https://support.google.com/googleplay/android-developer/answer/9858738)). Un paiement intégré via Stripe est destiné aux biens physiques et aux services que les utilisateurs consomment en dehors de l'application.
+:::
+
+## Comment ça fonctionne \{#how-it-works\}
+
+1. Votre application récupère les prix Stripe depuis votre backend. Elle les transmet au flow sous forme de [tags personnalisés](android-flow-custom-tags), puis affiche le flow.
+2. L'utilisateur appuie sur un bouton dans le flow. Le bouton déclenche une action personnalisée, et votre application reçoit l'ID de l'action.
+3. Votre application demande à votre backend de créer un abonnement Stripe. Votre backend ajoute l'ID de l'utilisateur et l'ID de variation du flow dans les métadonnées de l'abonnement.
+4. Votre application ouvre PaymentSheet par-dessus le flow, et l'utilisateur paie la première facture de l'abonnement.
+5. Stripe envoie un webhook à Adapty. Adapty accorde le niveau d'accès au profil correspondant à l'ID de l'utilisateur, et attribue l'achat à la variation du flow.
+6. Votre application ferme le flow et attend que le profil dispose du niveau d'accès.
+
+## Avant de commencer \{#before-you-start\}
+
+Assurez-vous d'avoir :
+
+1. **Stripe connecté à votre application Adapty** : Suivez [Connecter Stripe à Adapty](stripe#1-connect-stripe-to-adapty), en mode test et en mode live. Conservez [**Profile creation behavior**](stripe#profile-creation-behavior) sur **Use customer_user_id from metadata (default)**.
+2. **Un produit et un prix Stripe pour chaque offre** : [Créez les produits sur Stripe](stripe#2-create-products-on-stripe) avec des prix récurrents, par exemple mensuel ou annuel.
+3. **Un produit Adapty pour chaque prix Stripe** : [Ajoutez l'ID produit Stripe et l'ID de prix à un produit Adapty](stripe#3-add-stripe-products-to-adapty), et associez le niveau d'accès que l'offre déverrouille. Le niveau d'accès représente le droit au service, comme un abonnement actif, et non des fonctionnalités numériques dans votre application. Sans le produit Adapty, Adapty n'enregistre pas l'achat.
+4. **Le SDK Android Adapty 4.0.0 ou version ultérieure**, avec le module `android-ui` : Activez le SDK avec la clé de l'application Adapty que vous avez connectée à Stripe. Adapty reçoit les webhooks Stripe uniquement pour cette application. [Identifiez les utilisateurs](identifying-users) par un identifiant utilisateur client, et n'affichez ce flow qu'aux utilisateurs connectés et identifiés. Adapty utilise cet identifiant pour trouver le profil qui reçoit le niveau d'accès.
+5. **Le SDK Android Stripe 20.46.0 ou version ultérieure** (`com.stripe:stripe-android`) dans votre application. Consultez [Accept a payment](https://docs.stripe.com/payments/accept-a-payment?platform=android) dans la documentation Stripe.
+6. **Un backend capable d'appeler l'API Stripe** avec votre [clé secrète](https://docs.stripe.com/keys) Stripe, ou avec une clé restreinte personnalisée ayant les droits d'écriture sur les Customers et les Subscriptions. Ne réutilisez pas la clé restreinte que vous avez générée pour Adapty : c'est la clé d'Adapty, et elle ne dispose pas des permissions d'écriture dont votre backend a besoin. Conservez la clé sur votre serveur.
+
+## Afficher les prix Stripe dans le flow \{#show-stripe-prices-in-the-flow\}
+
+Le flow affiche les prix Stripe via des balises personnalisées. Une balise personnalisée est une valeur texte que votre application transmet au flow au moment de son affichage. Adapty ne formate pas la valeur d'une balise personnalisée, donc transmettez chaque prix dans la forme que les utilisateurs voient, par exemple « $29.00 ».
+
+1. Dans le Flow & Paywall Builder, [créez une variable **String**](flow-custom-tags#create-a-custom-tag) pour chaque prix, par exemple `stripe_monthly_price` et `stripe_annual_price`, et sélectionnez **Value comes from outside the app**. Définissez la valeur **Initial value** de chaque variable sur votre prix actuel. Les utilisateurs voient la valeur initiale si votre application ne peut pas charger les prix, alors assurez-vous que ces valeurs initiales correspondent à vos prix Stripe.
+2. [Insérez chaque tag dans un élément texte](flow-custom-tags#add-a-custom-tag-to-a-text-element), comme le libellé d'un bouton de plan.
+3. Dans votre application, récupérez les prix depuis votre backend avant de charger le flow.
+4. Transmettez les prix dans le paramètre `tagResolver` de `AdaptyFlowView.showFlow` ou `AdaptyFlowScreen`.
+
+La fonction suivante charge le flow, crée un résolveur de tags avec vos prix Stripe, et retourne le `variationId` du flow, car votre backend écrit cet ID dans l'abonnement Stripe. Vous affichez le flow dans [Ouvrir PaymentSheet depuis le flow](#open-paymentsheet-from-the-flow).
+
+<Tabs groupId="android-sdk-version" queryString>
+<TabItem value="4.5" label="SDK 4.5 or later" default>
+
+```kotlin showLineNumbers title="Kotlin"
+
+class StripeFlow(
+    val configuration: AdaptyUI.FlowConfiguration,
+    val variationId: String,
+    val tagResolver: AdaptyUiTagResolver,
+)
+
+suspend fun loadStripeFlow(): StripeFlow {
+    // If the prices fail to load, the flow shows the tags' initial values
+    val prices = try {
+        Backend.fetchPrices()
+    } catch (e: IOException) {
+        emptyMap()
+    }
+    val customTags = mapOf(
+        "stripe_monthly_price" to prices["monthly"],
+        "stripe_annual_price" to prices["annual"],
+    )
+
+    val flow = awaitAdapty { callback -> Adapty.getFlow("YOUR_PLACEMENT_ID", callback = callback) }
+    val preferredLocales = LocaleListCompat.getAdjustedDefault().toLanguageTags().split(",")
+    val configuration = awaitAdapty { callback ->
+        AdaptyUI.getFlowConfiguration(flow, preferredLocales, callback = callback)
+    }
+    return StripeFlow(
+        configuration = configuration,
+        variationId = flow.variationId,
+        tagResolver = AdaptyUiTagResolver { tag -> customTags[tag] },
+    )
+}
+
+// Turns an Adapty SDK callback into a suspend call
+suspend fun <T> awaitAdapty(call: (ResultCallback<T>) -> Unit): T =
+    suspendCancellableCoroutine { continuation ->
+        call { result ->
+            when (result) {
+                is AdaptyResult.Success -> continuation.resume(result.value)
+                is AdaptyResult.Error -> continuation.resumeWithException(result.error)
+            }
+        }
+    }
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
+
+```kotlin showLineNumbers title="Kotlin"
+
+class StripeFlow(
+    val configuration: AdaptyUI.FlowConfiguration,
+    val variationId: String,
+    val tagResolver: AdaptyUiTagResolver,
+)
+
+suspend fun loadStripeFlow(): StripeFlow {
+    // If the prices fail to load, the flow shows the tags' initial values
+    val prices = try {
+        Backend.fetchPrices()
+    } catch (e: IOException) {
+        emptyMap()
+    }
+    val customTags = mapOf(
+        "stripe_monthly_price" to prices["monthly"],
+        "stripe_annual_price" to prices["annual"],
+    )
+
+    val flow = awaitAdapty { callback -> Adapty.getFlow("YOUR_PLACEMENT_ID", callback = callback) }
+    val configuration = awaitAdapty { callback ->
+        AdaptyUI.getFlowConfiguration(flow, callback = callback)
+    }
+    return StripeFlow(
+        configuration = configuration,
+        variationId = flow.variationId,
+        tagResolver = AdaptyUiTagResolver { tag -> customTags[tag] },
+    )
+}
+
+// Turns an Adapty SDK callback into a suspend call
+suspend fun <T> awaitAdapty(call: (ResultCallback<T>) -> Unit): T =
+    suspendCancellableCoroutine { continuation ->
+        call { result ->
+            when (result) {
+                is AdaptyResult.Success -> continuation.resume(result.value)
+                is AdaptyResult.Error -> continuation.resumeWithException(result.error)
+            }
+        }
+    }
+```
+
+</TabItem>
+</Tabs>
+
+`Backend` est le client pour les endpoints de votre backend, depuis [Créer l'abonnement sur votre backend](#create-the-subscription-on-your-backend). Le SDK Adapty retourne les résultats dans des callbacks, donc `awaitAdapty` transforme un callback en appel suspend pour les coroutines dans ce guide.
+
+## Ajouter des boutons qui ouvrent PaymentSheet \{#add-buttons-that-open-paymentsheet\}
+
+Chaque bouton qui vend un abonnement Stripe déclenche une action personnalisée. Votre application reçoit l'ID de l'action et ouvre PaymentSheet pour cet abonnement.
+
+1. Dans le Flow & Paywall Builder, [ajoutez un bouton](paywall-buttons) pour chaque abonnement Stripe.
+2. Assignez l'action **Custom Action** à chaque bouton, et saisissez un ID d'action, par exemple `buy_stripe_monthly` et `buy_stripe_annual`.
+3. Publiez le flow, et [ajoutez-le à un placement](create-placement).
+
+Votre application associe chaque identifiant d'action à un plan. Le flow n'envoie aucune donnée à votre application avec l'action, donc l'identifiant d'action doit identifier le plan.
+
+## Créez l'abonnement côté serveur \{#create-the-subscription-on-your-backend\}
+
+PaymentSheet effectue le paiement d'un objet Stripe créé par votre serveur. Dans ce guide, votre serveur crée un [abonnement](https://docs.stripe.com/billing/subscriptions/overview) Stripe, et PaymentSheet règle la première facture de cet abonnement. Votre serveur définit deux clés dans les [métadonnées](https://docs.stripe.com/metadata) de l'abonnement :
+
+- `customer_user_id` : L'identifiant utilisateur client de l'utilisateur dans Adapty. Adapty accorde le niveau d'accès au profil associé à cet ID.
+- `variation_id` : L'ID de variante du flow, que votre application envoie au backend. Adapty attribue le chiffre d'affaires à cette variante du flow, à son placement et à son test A/B.
+
+:::warning
+Adapty n'enregistre pas de paiement pour un PaymentIntent que vous créez seul, sans abonnement ni facture. L'utilisateur paie, mais ne reçoit pas le niveau d'accès.
+:::
+
+Créez deux endpoints. Le premier renvoie les prix formatés pour les tags personnalisés. Le second crée l'abonnement et retourne les valeurs dont PaymentSheet a besoin. Avant de créer un abonnement, le second endpoint vérifie que l'utilisateur n'en a pas déjà un actif, afin qu'un utilisateur ne puisse pas payer deux fois pour le même forfait.
+
+Cet exemple utilise Node.js avec les modules ES (`"type": "module"` dans `package.json`), Express, et la [bibliothèque `stripe`](https://github.com/stripe/stripe-node) version 18 ou ultérieure. Remplacez `db` par votre propre base de données :
+
+```javascript showLineNumbers title="Node.js"
+
+const app = express();
+app.use(express.json());
+
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+
+const prices = {
+  monthly: 'price_...', // your Stripe price IDs
+  annual: 'price_...',
+};
+
+// Prices for the custom tags, such as { "monthly": "$29.00", "annual": "$249.00" }.
+// You can cache the response.
+app.get('/prices', async (req, res) => {
+  try {
+    const result = {};
+    for (const [plan, priceId] of Object.entries(prices)) {
+      const price = await stripe.prices.retrieve(priceId);
+      // Assumes a currency with two decimal places. Format for your users' locale.
+      result[plan] = new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: price.currency.toUpperCase(),
+      }).format(price.unit_amount / 100);
+    }
+    res.json(result);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Could not load prices' });
+  }
+});
+
+app.post('/subscriptions', async (req, res) => {
+  // req.user comes from your authentication middleware. Its ID is the same
+  // customer user ID that your app passes to Adapty.identify().
+  const customerUserId = req.user.id;
+  // variationId affects only attribution, so the backend doesn't need to trust it
+  const { plan, variationId } = req.body;
+  if (!prices[plan]) {
+    return res.status(400).json({ error: 'Unknown plan' });
+  }
+
+  try {
+    // One Stripe customer per user, stored in your database
+    let customerId = await db.getStripeCustomerId(customerUserId);
+    if (!customerId) {
+      const customer = await stripe.customers.create({ metadata: { customer_user_id: customerUserId } });
+      customerId = customer.id;
+      await db.saveStripeCustomerId(customerUserId, customerId);
+    }
+
+    // Don't sell a second subscription to a user who already has one
+    for (const status of ['active', 'trialing', 'past_due']) {
+      const existing = await stripe.subscriptions.list({ customer: customerId, status, limit: 1 });
+      if (existing.data.length > 0) {
+        return res.status(409).json({ error: 'You already have a subscription' });
+      }
+    }
+
+    const subscription = await stripe.subscriptions.create({
+      customer: customerId,
+      items: [{ price: prices[plan] }],
+      payment_behavior: 'default_incomplete',
+      payment_settings: { save_default_payment_method: 'on_subscription' },
+      metadata: {
+        customer_user_id: customerUserId,
+        variation_id: variationId,
+      },
+      expand: ['latest_invoice.confirmation_secret'],
+    });
+
+    res.json({
+      subscriptionId: subscription.id,
+      clientSecret: subscription.latest_invoice.confirmation_secret.client_secret,
+      publishableKey: process.env.STRIPE_PUBLISHABLE_KEY,
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Could not create the subscription' });
+  }
+});
+
+app.listen(process.env.PORT ?? 3000);
+```
+
+Avec `payment_behavior: 'default_incomplete'`, l'abonnement attend le premier paiement. Stripe l'active lorsque l'utilisateur paie dans PaymentSheet. Si l'utilisateur ferme PaymentSheet sans payer, Stripe expire l'abonnement après environ 23 heures, et Adapty ne l'enregistre pas. Pour la configuration complète de Stripe, consultez [Build a subscriptions integration](https://docs.stripe.com/billing/subscriptions/build-subscriptions?platform=android) dans la documentation Stripe.
+
+Le code lit le secret client depuis `latest_invoice.confirmation_secret`, ce qui nécessite la version `2025-03-31.basil` ou ultérieure de l'API Stripe. La bibliothèque `stripe` utilise cette version à partir de la version 18. Si vous appelez l'API Stripe sans la bibliothèque, définissez l'en-tête `Stripe-Version`. Avec une version antérieure de l'API, développez `latest_invoice.payment_intent` et lisez `payment_intent.client_secret` à la place.
+
+Dans votre application, appelez les deux endpoints. Envoyez l'authentification de votre utilisateur avec chaque requête, comme votre backend l'exige :
+
+```kotlin showLineNumbers title="Kotlin"
+
+object Backend {
+    private const val BASE_URL = "https://YOUR_BACKEND"
+
+    class Subscription(
+        val subscriptionId: String,
+        val clientSecret: String,
+        val publishableKey: String,
+    )
+
+    class BackendException(message: String) : IOException(message)
+
+    suspend fun fetchPrices(): Map<String, String> {
+        val json = send("prices")
+        return json.keys().asSequence().associateWith { json.optString(it) }
+    }
+
+    suspend fun createSubscription(plan: String, variationId: String): Subscription {
+        val body = JSONObject()
+            .put("plan", plan)
+            .put("variationId", variationId)
+        val json = send("subscriptions", body)
+        return Subscription(
+            subscriptionId = json.requireString("subscriptionId"),
+            clientSecret = json.requireString("clientSecret"),
+            publishableKey = json.requireString("publishableKey"),
+        )
+    }
+
+    private suspend fun send(path: String, body: JSONObject? = null): JSONObject =
+        withContext(Dispatchers.IO) {
+            val connection = URL("$BASE_URL/$path").openConnection() as HttpURLConnection
+            try {
+                // add your authentication header
+                if (body != null) {
+                    connection.requestMethod = "POST"
+                    connection.doOutput = true
+                    connection.setRequestProperty("Content-Type", "application/json")
+                    connection.outputStream.use { it.write(body.toString().toByteArray()) }
+                }
+                val statusCode = connection.responseCode
+                val stream = if (statusCode == 200) connection.inputStream else connection.errorStream
+                val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val json = try {
+                    JSONObject(text)
+                } catch (e: JSONException) {
+                    null
+                }
+                if (statusCode != 200) {
+                    // Use the backend's message when the response has one
+                    val message = json?.optString("error").orEmpty()
+                    throw BackendException(message.ifEmpty { "The server returned HTTP $statusCode." })
+                }
+                json ?: throw BackendException("The server returned an invalid response.")
+            } finally {
+                connection.disconnect()
+            }
+        }
+
+    private fun JSONObject.requireString(key: String): String =
+        optString(key).ifEmpty { throw BackendException("The response has no $key.") }
+}
+```
+
+## Ouvrir le PaymentSheet depuis le flow \{#open-paymentsheet-from-the-flow\}
+
+Votre application ouvre le PaymentSheet lorsqu'un bouton dans le flow déclenche une action personnalisée, et ferme le flow quand le paiement réussit :
+
+1. Associez l'ID d'action personnalisée à un plan. Ignorez les appuis et le bouton de fermeture du flow pendant que votre application attend le backend ou affiche le PaymentSheet. Ainsi, un seul appui crée un seul abonnement.
+2. Demandez un abonnement à votre backend et transmettez le plan ainsi que le `variationId` du flow.
+3. Affichez le PaymentSheet par-dessus le flow et gérez son résultat :
+   - **Completed** : Fermez le flow. Une fois fermé, [attendez le niveau d'accès](#unlock-access-after-the-payment).
+   - **Canceled** : Ne faites rien. L'utilisateur reste sur le flow et peut choisir un autre plan.
+   - **Failed** : Affichez l'erreur. L'utilisateur reste sur le flow et peut réessayer.
+4. Gérez l'action de fermeture du flow. Votre gestionnaire d'actions remplace celui par défaut du SDK, qui ferme le flow. Pour l'action d'ouverture d'URL, appelez le gestionnaire par défaut, qui ouvre l'URL.
+5. Créez le PaymentSheet dans le `onCreate` de votre activité, ou dans votre composable à chaque composition. Stripe enregistre le PaymentSheet pour un résultat d'activité, et une activité ne peut pas s'enregistrer après son démarrage.
+
+Les étapes 1 à 3 sont identiques dans Views et Jetpack Compose, donc ce guide les regroupe dans un seul ViewModel. Le ViewModel conserve également le flow chargé et l'état du paiement lorsqu'Android recrée l'activité, par exemple quand l'utilisateur fait pivoter l'écran pendant que PaymentSheet est ouvert :
+
+```kotlin showLineNumbers title="Kotlin"
+
+class StripeCheckout : ViewModel() {
+    companion object {
+        // Custom action IDs from the flow, mapped to your backend's plan keys
+        val plans = mapOf(
+            "buy_stripe_monthly" to "monthly",
+            "buy_stripe_annual" to "annual",
+        )
+    }
+
+    sealed interface Event {
+        class PresentPaymentSheet(val subscription: Backend.Subscription) : Event
+        class ShowError(val error: Throwable) : Event
+    }
+
+    private val _flow = MutableStateFlow<StripeFlow?>(null)
+    /** The flow to show, or `null` when the flow is closed. */
+    val flow: StateFlow<StripeFlow?> = _flow.asStateFlow()
+
+    private val _events = Channel<Event>(Channel.BUFFERED)
+    val events = _events.receiveAsFlow()
+
+    private var isLoadingFlow = false
+    private var isPaying = false
+
+    fun showFlow() {
+        if (isLoadingFlow || _flow.value != null) return
+        isLoadingFlow = true
+        viewModelScope.launch {
+            try {
+                _flow.value = loadStripeFlow()
+            } catch (e: AdaptyError) {
+                // handle the error
+            } finally {
+                isLoadingFlow = false
+            }
+        }
+    }
+
+    fun closeFlow() {
+        if (isPaying) return
+        _flow.value = null
+    }
+
+    /** Creates the subscription for a plan, and asks the screen to open PaymentSheet. */
+    fun pay(plan: String) {
+        val variationId = _flow.value?.variationId ?: return
+        if (isPaying) return
+        isPaying = true
+        viewModelScope.launch {
+            try {
+                val subscription = Backend.createSubscription(plan, variationId)
+                _events.send(Event.PresentPaymentSheet(subscription))
+            } catch (e: IOException) {
+                isPaying = false
+                _events.send(Event.ShowError(e))
+            }
+        }
+    }
+
+    /** Pass this function to PaymentSheet as its result callback. */
+    fun onPaymentSheetResult(result: PaymentSheetResult) {
+        isPaying = false
+        when (result) {
+            is PaymentSheetResult.Completed -> {
+                _flow.value = null
+                unlockAfterPayment()
+            }
+            is PaymentSheetResult.Canceled -> Unit // the user stays on the flow
+            is PaymentSheetResult.Failed -> _events.trySend(Event.ShowError(result.error))
+        }
+    }
+
+    private fun unlockAfterPayment() {
+        viewModelScope.launch {
+            if (waitForAccess()) {
+                // unlock the service
+            } else {
+                // tell the user that the payment is processing, and how to reach your support
+            }
+        }
+    }
+}
+
+fun presentPaymentSheet(
+    paymentSheet: PaymentSheet,
+    context: Context,
+    subscription: Backend.Subscription,
+) {
+    PaymentConfiguration.init(context, subscription.publishableKey)
+    val configuration = PaymentSheet.Configuration.Builder("YOUR_BUSINESS_NAME").build()
+    paymentSheet.presentWithPaymentIntent(subscription.clientSecret, configuration)
+}
+
+fun showPaymentError(context: Context, error: Throwable) {
+    AlertDialog.Builder(context)
+        .setTitle("The payment didn't go through")
+        .setMessage(error.localizedMessage)
+        .setPositiveButton("OK", null)
+        .show()
+}
+```
+
+L'écouteur d'événements du flow transmet les actions du flow à `StripeCheckout`. Il étend `AdaptyFlowDefaultEventListener`, donc les événements qu'il ne surcharge pas conservent leur comportement par défaut :
+
+```kotlin showLineNumbers title="Kotlin"
+
+class StripeFlowEventListener(
+    private val checkout: StripeCheckout,
+) : AdaptyFlowDefaultEventListener() {
+
+    override fun onActionPerformed(action: AdaptyUI.Action, context: Context) {
+        when (action) {
+            AdaptyUI.Action.Close -> checkout.closeFlow()
+            is AdaptyUI.Action.Custom -> {
+                val plan = StripeCheckout.plans[action.customId] ?: return
+                checkout.pay(plan)
+            }
+            // The default handler opens the URL
+            is AdaptyUI.Action.OpenUrl -> super.onActionPerformed(action, context)
+        }
+    }
+}
+```
+
+Ensuite, affichez le flow et présentez la PaymentSheet lorsque `StripeCheckout` le demande :
+
+<Tabs groupId="android-ui-framework">
+<TabItem value="views" label="Views" default>
+
+Créez la PaymentSheet dans `onCreate`, et affichez le flow dans un conteneur superposé à votre écran. Donnez à la vue du flow un ID stable afin qu'elle conserve l'état du flow lorsqu'Android recrée l'activité :
+
+```kotlin showLineNumbers title="Kotlin"
+
+class MembershipActivity : AppCompatActivity() {
+    private val checkout: StripeCheckout by viewModels()
+    private val eventListener by lazy { StripeFlowEventListener(checkout) }
+    private lateinit var paymentSheet: PaymentSheet
+    private lateinit var flowContainer: FrameLayout
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_membership)
+        // A FrameLayout over the whole screen, empty while the flow is closed
+        flowContainer = findViewById(R.id.flow_container)
+        findViewById<Button>(R.id.become_member_button).setOnClickListener {
+            checkout.showFlow()
+        }
+
+        // PaymentSheet registers for an activity result, so create it in onCreate
+        paymentSheet = PaymentSheet.Builder(checkout::onPaymentSheetResult).build(this)
+
+        lifecycleScope.launch {
+            // Also shows the flow again after the activity is recreated
+            checkout.flow.collect(::showFlow)
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                checkout.events.collect { event ->
+                    when (event) {
+                        is StripeCheckout.Event.PresentPaymentSheet ->
+                            presentPaymentSheet(paymentSheet, this@MembershipActivity, event.subscription)
+                        is StripeCheckout.Event.ShowError ->
+                            showPaymentError(this@MembershipActivity, event.error)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showFlow(stripeFlow: StripeFlow?) {
+        flowContainer.removeAllViews()
+        if (stripeFlow == null) return
+
+        val flowView = AdaptyFlowView(this)
+        // A stable ID keeps the flow's state when the activity is recreated.
+        // Declare it in res/values/ids.xml: <item name="stripe_flow_view" type="id" />
+        flowView.id = R.id.stripe_flow_view
+        flowContainer.addView(flowView)
+        flowView.showFlow(
+            stripeFlow.configuration,
+            products = null,
+            eventListener = eventListener,
+            tagResolver = stripeFlow.tagResolver,
+        )
+    }
+}
+```
+
+</TabItem>
+<TabItem value="compose" label="Jetpack Compose">
+
+Affichez le flow avec [`AdaptyFlowScreen`](android-present-paywalls) et construisez le PaymentSheet dans le même composable. Appelez `build()` à chaque composition, pas dans une condition :
+
+```kotlin showLineNumbers title="Kotlin"
+
+@Composable
+fun MembershipScreen(checkout: StripeCheckout = viewModel()) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val stripeFlow by checkout.flow.collectAsStateWithLifecycle()
+    val eventListener = remember(checkout) { StripeFlowEventListener(checkout) }
+
+    // Call it unconditionally: PaymentSheet registers for an activity result
+    val paymentSheet = remember(checkout) {
+        PaymentSheet.Builder(checkout::onPaymentSheetResult)
+    }.build()
+
+    LaunchedEffect(checkout, lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            checkout.events.collect { event ->
+                when (event) {
+                    is StripeCheckout.Event.PresentPaymentSheet ->
+                        presentPaymentSheet(paymentSheet, context, event.subscription)
+                    is StripeCheckout.Event.ShowError ->
+                        showPaymentError(context, event.error)
+                }
+            }
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Button(onClick = { checkout.showFlow() }) {
+            Text("Become a member")
+        }
+        stripeFlow?.let { flow ->
+            AdaptyFlowScreen(
+                flowConfiguration = flow.configuration,
+                products = null,
+                eventListener = eventListener,
+                tagResolver = flow.tagResolver,
+            )
+        }
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+Si votre flow vend également des produits Google Play, le SDK Adapty gère les achats. Pour répondre aux événements d'achat, substituez les méthodes d'événements dans `StripeFlowEventListener`, comme décrit dans [Gérer les événements de flow](android-handling-events).
+
+## Déverrouiller l'accès après le paiement \{#unlock-access-after-the-payment\}
+
+Après le paiement, Adapty reçoit le webhook de Stripe et accorde le niveau d'accès en quelques secondes. Le SDK actualise le profil une fois par minute, donc interrogez le profil jusqu'à ce que le niveau d'accès soit actif :
+
+```kotlin showLineNumbers title="Kotlin"
+
+suspend fun waitForAccess(): Boolean {
+    repeat(20) {
+        val profile = try {
+            awaitAdapty<AdaptyProfile> { callback -> Adapty.getProfile(callback) }
+        } catch (e: AdaptyError) {
+            null
+        }
+        if (profile?.accessLevels?.get("YOUR_ACCESS_LEVEL")?.isActive == true) return true
+        delay(3.seconds)
+    }
+    return false
+}
+```
+
+Généralement, le niveau d'accès est actif en quelques secondes. S'il n'est pas actif après 60 secondes, vérifiez les livraisons de l'endpoint webhook Adapty dans les [paramètres webhook de Stripe](https://dashboard.stripe.com/webhooks).
+
+Pour afficher une confirmation après le paiement, comme un écran de bienvenue, affichez-le depuis votre application dès que le niveau d'accès est actif. Vous pouvez aussi créer l'écran sous forme de second flow, l'ajouter à son propre placement et l'afficher après la fermeture du premier flow. [Réagir aux résultats d'achat](respond-to-purchase-outcomes) explique comment configurer un second flow pour cela.
+
+## Permettre aux utilisateurs de gérer leur abonnement \{#let-users-manage-the-subscription\}
+
+Un abonnement Stripe n'apparaît pas dans les abonnements de l'utilisateur dans l'application Google Play Store. Pour permettre aux utilisateurs d'annuler leur abonnement ou de modifier leur mode de paiement, ajoutez un bouton dans votre application (par exemple sur l'écran du compte) qui ouvre le [portail client Stripe](https://docs.stripe.com/customer-management). Votre backend crée une session de portail pour le client Stripe de l'utilisateur et renvoie son URL.
+
+Lorsqu'un utilisateur annule, Stripe notifie Adapty, qui met à jour le niveau d'accès. Pour savoir comment Adapty gère les annulations immédiates et en fin de période, consultez [Annulations](stripe#cancellations).
+
+## Tester l'intégration \{#test-the-integration\}
+
+Utilisez le mode test de Stripe, connecté à votre application Adapty :
+
+1. Exécutez votre application avec la clé SDK Adapty de l'application Adapty que vous avez connectée à Stripe.
+2. Ouvrez le flow. Les boutons doivent afficher les prix transmis par votre application, et non les valeurs initiales des balises personnalisées.
+3. Appuyez sur un bouton de plan Stripe. Dans PaymentSheet, payez avec la [carte de test](https://docs.stripe.com/testing) Stripe `4242 4242 4242 4242`, une date d'expiration future quelconque et n'importe quel code CVC.
+4. Vérifiez que le flow se ferme et que le niveau d'accès du profil devient actif en quelques secondes.
+5. Dans l'Adapty Dashboard, ouvrez le [**Event Feed**](event-feed). L'événement d'achat doit contenir `store` : `stripe`, le `flow_id` et le `flow_name` de votre flow, un `flow_variation_id` égal au `variationId` envoyé par votre application, et l'ID de votre placement dans `developer_id`. Pour un achat Stripe, `variation_id` a la même valeur que `flow_variation_id`.
+
+Les achats en mode test ont l'environnement `Sandbox`. Ils apparaissent dans l'Event Feed et sur le profil, mais pas dans les analyses ni dans les métriques du flow, qui ne comptabilisent que les achats en production.
+
+Si l'achat n'apparaît pas dans Adapty, vérifiez que votre application utilise la clé SDK de l'application Adapty connectée à Stripe, qu'un produit Adapty existe pour le prix Stripe, et que les métadonnées de l'abonnement contiennent `customer_user_id`. Consultez également [Dépannage](stripe#troubleshooting) dans le guide d'intégration Stripe.
+
+## Limitations \{#limitations\}
+
+- **Le flow ne reçoit pas le résultat Stripe** : le flow ne peut pas accéder à un autre écran après un paiement Stripe réussi, annulé ou échoué. Votre application ferme le flow et affiche la suite.
+- **Les prix dans les tags personnalisés sont du texte** : le flow affiche la valeur d'un tag personnalisé telle que votre application la transmet, sans calculer d'autres valeurs à partir de celle-ci, comme un prix par semaine ou une remise. Transmettez chacune de ces valeurs sous forme de tag distinct.
+- **Les valeurs des tags personnalisés sont fixes pendant que le flow est ouvert** : pour afficher de nouveaux prix, rechargez le flow.

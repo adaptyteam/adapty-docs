@@ -1,49 +1,62 @@
 ---
-title: "在 Flow 中处理权限请求 - Unity"
-description: "使用 IAdaptyUISystemRequestsHandler 在 Unity 应用的流程中向用户请求推送通知权限，并将用户的回答返回给流程。"
-metadataTitle: "处理流程权限 - Unity | Adapty 文档"
+title: "在 flow 中处理权限请求 - Unity"
+description: "通过 IAdaptyUISystemRequestsHandler 接口，在 Unity 应用的 flow 中向用户请求系统权限（如推送通知或相机访问），并将结果传递给 flow。"
+metadataTitle: "处理 Flow 权限 - Unity | Adapty 文档"
 ---
 
-[流程](adapty-flow-builder)可以通过 **Request permission** 操作请求用户授予推送通知权限，例如在用户引导页面上解释通知用途时。Adapty SDK 本身不会弹出系统权限对话框，而是将请求传递给应用中的 `IAdaptyUISystemRequestsHandler`。由应用负责显示对话框并返回用户的选择，流程随后继续执行。
+[流程](adapty-flow-builder)可以通过**Request permission**操作向用户请求系统权限。在你的应用使用通知、相机、位置或其他受保护功能之前，操作系统需要向用户申请相应的系统权限。例如，流程可以在解释推送通知的用户引导页面中请求通知权限，或者在扫描文档的功能前请求相机访问权限。Adapty SDK 本身不会显示系统权限对话框，它会将权限请求传递给应用中的 `IAdaptyUISystemRequestsHandler` 实现。由你的应用展示对话框，并将结果传回流程，流程随后继续执行。
 
 ## 开始之前 \{#before-you-start\}
 
 您需要：
 
-- **Adapty Unity SDK 4.1.0 或更高版本，Android 端需 4.3.0 或更高版本**：早期版本不支持此签名的 `IAdaptyUISystemRequestsHandler`。在 Android 上，4.1.x 只能在流程关闭后才能传递 OS 权限回调的结果。4.3.0 版本需要 Unity 6。
-- **包含"请求权限"动作的流程**：在流程与付费墙编辑工具中，将 **Request permission** 动作添加到某个元素的 **On Tap** 或 **On Screen Appear** 触发器。在其 **After response** 部分，添加用户响应后需要执行的动作，例如 **Navigate Next**。有关动作设置，请参阅 [Request permission](onboarding-actions#request-permission)。
-- **iOS 端**：[Mobile Notifications](https://docs.unity3d.com/Packages/com.unity.mobile.notifications@latest) 包，本指南中的处理程序使用该包来显示 iOS 对话框。在 **Project Settings > Mobile Notifications > iOS** 中，关闭 **Request Authorization on App Launch**，确保对话框在流程请求时才显示。
-- **Android 端**：在 Android 清单中声明 `android.permission.POST_NOTIFICATIONS` 权限，并在 **Player Settings** 中将目标 API 级别设置为 33 或更高。Android 13 及更高版本仅对声明了该权限且目标版本为 Android 13 或更高的应用显示通知权限对话框。
+- **Adapty Unity SDK 4.1.0 或更高版本**：早期版本不支持此签名的 `IAdaptyUISystemRequestsHandler` 接口。在 Android 上，所需版本取决于应用的入口点：
+  - **UnityPlayerActivity**：使用 4.1.0 或更高版本。
+  - **GameActivity**（新 Unity 6 项目的默认选项）：使用 4.3.0 或更高版本，该版本需要 Unity 6。在此类应用中，Adapty SDK 4.1.x 不会调用您的处理程序。
+- **iOS 上的通知功能**：[Mobile Notifications](https://docs.unity3d.com/Packages/com.unity.mobile.notifications@latest) 包，本指南中的处理程序使用该包显示 iOS 对话框。在 **Project Settings > Mobile Notifications > iOS** 中，关闭 **Request Authorization on App Launch**，以便在流程需要时才显示对话框。
+- **处理程序所请求权限的声明**：在 iOS 上，需要目的字符串（即 `Info.plist` 中告知用户应用为何需要该权限的文本）。在 Android 上，需要在 Manifest 中添加 `<uses-permission>` 元素。请参阅[声明权限](#declare-the-permissions)。
+- **Android 上的通知功能**：在 **Player Settings** 中将目标 API 级别设置为 33 或更高。只有以 Android 13 或更高版本为目标的应用才能自主控制通知权限对话框的显示时机。
+- **原生插件**：在 Android 上，处理程序通过 `Assets/Plugins/Android` 中的一个小型 Java 库来请求权限。在 iOS 上，大多数权限需要一个 Objective-C 插件文件。本指南包含该 Java 库以及在应用使用期间请求位置权限的插件。
 
-## 流程如何申请权限 \{#how-the-flow-requests-a-permission\}
+:::note
+**如果您的处理程序已经请求推送通知**：对于 `respond(false, null)`，流程会执行 **After response** 操作。如果希望流程对拒绝的用户执行 **When denied** 操作，请调用 `respond(false, "denied")`。如需请求其他权限，请在处理程序中添加相应的 case。
+:::
 
-1. 流程触发 **Request permission** 动作：用户点击该元素，或屏幕出现。
-2. Adapty SDK 以 `push` 权限为参数，在你的处理器上调用 `FlowViewDidAskPermission`。
-3. 你的应用向系统申请权限，并调用一次 `respond` 返回结果。
-4. 流程执行 **After response** 动作，两种回答的后续动作相同。
+## 将请求添加到流程中 \{#add-the-request-to-a-flow\}
 
-流程会停留在该界面，直到您的应用调用 `respond`。如果应用始终未调用，流程将保持在当前界面。如果操作系统没有弹出对话框（例如用户此前已作出回应），应用会立即获得答复，流程随即执行 **After response** 操作。如果这些操作导致页面跳转，用户只会看到权限请求界面一闪而过。
+:::link
+主要文章：[在流程中请求权限](flow-permissions)
+:::
 
-使用 **On Screen Appear** 时，当用户通过 **Navigate back** 操作返回该屏幕时，流程不会再次发送请求。使用 **On Tap** 时，每次点击都会发送新的请求，但在等待回复期间的点击除外。
+在流程与付费墙编辑工具中，将 **Request permission** 操作添加到某个元素的 **On Tap** 或 **On Screen Appear** 触发器中。在该操作中，从 **Permission** 下拉菜单中选择权限，并为每种结果添加相应的操作。
+
+## 流程如何请求权限 \{#how-the-flow-requests-a-permission\}
+
+1. 流程触发 **Request permission** 动作：用户点击相应元素，或该屏幕出现。
+2. Adapty SDK 调用处理器的 `FlowViewDidAskPermission` 方法，并传入该动作中选定的权限类型，例如 `push` 或 `camera`。
+3. 你的应用向操作系统请求权限，并在获得结果后调用一次 `respond` 回调。
+
+<FlowPermissionAnswers />
+
+流程会在该页面上等待，直到您的应用调用 `respond` 回调。如果您的应用始终未调用该回调，流程将一直停留在当前页面。如果操作系统未显示任何对话框（例如用户在此次请求之前已授予或拒绝了该权限），您的应用应直接调用 `respond` 回调，无需等待用户操作。流程随后会立即执行与该结果对应的操作。如果这些操作会跳转离开当前页面，用户只会短暂看到该权限请求页面。
+
+该流程每次只发送一个权限请求。[动作的触发方式](onboarding-actions#request-permission)决定了流程发送请求的频率。你的处理器可能会多次收到同一个权限请求，例如每次点击时都会触发：请用当前权限状态对应的结果调用 `respond` 回调。
 
 ## 实现处理程序 \{#implement-the-handler\}
 
-要响应权限请求，请实现 `IAdaptyUISystemRequestsHandler` 接口。对于你的应用不需要请求的权限，返回 `false`。
+:::warning
+**只请求你的应用已声明的权限。对于其他所有权限，在处理程序中使用一个 `default` 分支调用 `respond(false, "unsupported")`。** 对于大多数权限，当应用请求一个在 `Info.plist` 中缺少目的说明字符串的权限时，iOS 会直接终止该应用。流程作者随时可以添加权限请求，而该流程也会运行在请求添加之前发布的旧版应用上。
+:::
 
-```csharp showLineNumbers title="Unity"
+要将权限请求的结果传递给流程，请实现 `IAdaptyUISystemRequestsHandler` 接口。`FlowSystemRequestsHandler.cs` 中的处理程序会请求推送通知和相机访问权限。对于其他所有权限，它会直接调用 `respond(false, "unsupported")`，不显示任何对话框：
+
+```csharp showLineNumbers title="FlowSystemRequestsHandler.cs"
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using AdaptySDK;
 using UnityEngine;
-#if UNITY_ANDROID
-using UnityEngine.Android;
-#endif
-#if UNITY_IOS
-using Unity.Notifications.iOS;
-#endif
 
-public class FlowSystemRequestsHandler : MonoBehaviour, IAdaptyUISystemRequestsHandler
+public partial class FlowSystemRequestsHandler : MonoBehaviour, IAdaptyUISystemRequestsHandler
 {
     public void FlowViewDidAskPermission(
         AdaptyUIFlowView view,
@@ -51,19 +64,25 @@ public class FlowSystemRequestsHandler : MonoBehaviour, IAdaptyUISystemRequestsH
         IReadOnlyDictionary<string, string> customArgs,
         Action<bool, string> respond
     ) {
-        if (permission != "push") {
-            // Answer every request, or the flow waits on the screen.
-            respond(false, null);
-            return;
+        try
+        {
+            switch (permission)
+            {
+                case "push": RequestPush(respond); return;
+                case "camera": RequestCamera(respond); return;
+                // Add a case for each permission that your app requests.
+                default:
+                    // A permission this app version doesn't request: pass the result without a dialog.
+                    respond(false, "unsupported");
+                    return;
+            }
         }
-
-#if UNITY_IOS
-        StartCoroutine(RequestPushOnIOS(respond));
-#elif UNITY_ANDROID
-        RequestPushOnAndroid(respond);
-#else
-        respond(false, null);
-#endif
+        catch (Exception e)
+        {
+            // Without a result, the flow stays on the screen.
+            Debug.LogException(e);
+            respond(false, null);
+        }
     }
 
     public void FlowViewDidRequestAppReview(AdaptyUIFlowView view)
@@ -71,83 +90,49 @@ public class FlowSystemRequestsHandler : MonoBehaviour, IAdaptyUISystemRequestsH
         // Shows the native store review prompt, as the SDK does without a handler.
         AdaptyUI.RequestAppReview(null);
     }
-
-#if UNITY_IOS
-    private IEnumerator RequestPushOnIOS(Action<bool, string> respond)
-    {
-        var options = AuthorizationOption.Alert | AuthorizationOption.Badge | AuthorizationOption.Sound;
-
-        using (var request = new AuthorizationRequest(options, false))
-        {
-            while (!request.IsFinished) {
-                yield return null;
-            }
-            respond(request.Granted, null);
-        }
-    }
-#endif
-
-#if UNITY_ANDROID
-    private void RequestPushOnAndroid(Action<bool, string> respond)
-    {
-        const string postNotifications = "android.permission.POST_NOTIFICATIONS";
-
-        using (var version = new AndroidJavaClass("android.os.Build$VERSION"))
-        {
-            if (version.GetStatic<int>("SDK_INT") < 33) {
-                // Android 12 and earlier: no dialog; answer whether notifications are on.
-                using (var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
-                using (var activity = player.GetStatic<AndroidJavaObject>("currentActivity"))
-                using (var managerClass = new AndroidJavaClass("androidx.core.app.NotificationManagerCompat"))
-                using (var manager = managerClass.CallStatic<AndroidJavaObject>("from", activity))
-                {
-                    respond(manager.Call<bool>("areNotificationsEnabled"), null);
-                }
-                return;
-            }
-        }
-
-        if (Permission.HasUserAuthorizedPermission(postNotifications)) {
-            respond(true, null);
-            return;
-        }
-
-        var callbacks = new PermissionCallbacks();
-        callbacks.PermissionGranted += _ => respond(true, null);
-        callbacks.PermissionDenied += _ => respond(false, null);
-#if UNITY_6000_0_OR_NEWER
-        callbacks.PermissionRequestDismissed += _ => respond(false, null);
-#else
-        callbacks.PermissionDeniedAndDontAskAgain += _ => respond(false, null);
-#endif
-        Permission.RequestUserPermission(postNotifications, callbacks);
-    }
-#endif
 }
 ```
 
-`FlowViewDidAskPermission` 接收以下参数：
+处理程序会调用 `RequestPush()` 和 `RequestCamera()` 方法：请从[每项权限的代码](#code-for-each-permission)中复制这些方法以及它们所调用的公共方法。若要请求其他权限，只需在 `switch` 语句中添加相应的 case，并编写该 case 所调用的方法。由于该类被声明为 `partial`，每项权限的代码可单独存放在一个文件中。
+
+### 读取请求 \{#read-the-request\}
+
+`FlowViewDidAskPermission` 方法接收以下参数：
 
 - **`view`**：发送请求的流程视图。
-- **`permission`**：流程请求的权限类型。**Request permission** 操作会发送 `push`。
-- **`customArgs`**：请求的自定义参数。**Request permission** 操作不发送任何自定义参数，因此该值为 `null`。
-- **`respond`**：将结果返回给流程的回调函数。若用户授予了权限，传入 `true`，否则传入 `false`。第二个参数为可选的详情字符串，`null` 是合法值。
+- **`permission`**：操作中选择的权限，以字符串形式表示，对应[声明权限](#declare-the-permissions)中 **Value** 列的值。
+- **`customArgs`**：请求的自定义参数。**Request permission** 操作不发送任何参数，因此该值为 `null`。
+- **`respond`**：将结果传递给流程的回调函数。
 
-每次请求只能调用一次 `respond`。Adapty SDK 会忽略第二次调用，并在 Unity 控制台输出警告。从 4.3.0 版本起，可以在任意线程中调用 `respond`，包括操作系统权限回调。
+### 将结果传递给流程
 
-如果 `FlowViewDidAskPermission` 在调用 `respond` 之前抛出异常，Adapty SDK 会记录该异常且不发送任何响应，流程页面将保持显示。请捕获异常并调用 `respond(false, null)`。
+要将结果传递给流程：
 
-获得权限后，你的应用即可显示通知。若要接收推送通知，还需向推送服务提供商注册设备，处理方式与在流程之外注册设备时相同。
+1. 在 `FlowViewDidAskPermission` 方法中，显示系统对话框。
+2. 如果用户授予了权限，则使用 `true` 调用 `respond` 回调；否则使用 `false`。
+3. 若要让流程执行 **When denied** 操作，请将 `"denied"`、`"restricted"` 或 `"permanently_denied"` 作为 `respond` 回调的第二个参数传入。例如：`respond(false, "permanently_denied")`。如果第二个参数为 `null`，流程将执行 **After response** 操作。
 
-`IAdaptyUISystemRequestsHandler` 还需要实现 `FlowViewDidRequestAppReview`。注册处理器后，Adapty SDK 不会自动请求商店评价，因此请在其中调用 `AdaptyUI.RequestAppReview(null)` 以保留原生评价弹窗，如示例所示。
+<FlowPermissionStrings />
 
-## 注册处理程序 \{#register-the-handler\}
+当你使用 `true` 调用 `respond` 回调时，也请传入第二个参数。例如：`respond(true, "limited")`。
+
+### 处理错误 \{#handle-errors\}
+
+对每个权限请求，`respond` 回调必须且只能调用一次。Adapty SDK 会忽略第二次调用，并在 Unity 控制台输出警告。`respond` 回调可以在任意线程中安全调用。在 Android 4.1.x 版本中，请在 Unity 主线程调用它：若从其他线程调用，结果只有在流程关闭后才会传递给流程。
+
+如果 `FlowViewDidAskPermission` 方法在调用 `respond` 回调之前抛出异常，Adapty SDK 会记录该异常，并且不向流程传递任何结果，因此流程会停留在当前屏幕上。请像 `FlowSystemRequestsHandler.cs` 那样，捕获异常并调用 `respond(false, null)`。
+
+### 应用评价请求 \{#app-review-requests\}
+
+`IAdaptyUISystemRequestsHandler` 接口还需要实现 `FlowViewDidRequestAppReview` 方法。如果你的应用注册了处理程序，Adapty SDK 将不会自动请求应用商店评价。若要保留原生评价弹窗，请在 `FlowViewDidRequestAppReview` 方法中调用 `AdaptyUI.RequestAppReview(null)`，如下例所示。
+
+## 注册处理器 \{#register-the-handler\}
 
 :::warning
-**如果未注册处理程序，流程将停在权限请求处。** 如果你的应用未注册任何处理程序，Adapty SDK 将不会向流程返回任何响应（iOS 和 Android 均如此），Unity 控制台会显示警告 `System requests handler is not set`。流程会停留在发出请求的屏幕上，不会执行 **After response** 操作。
+**如果未注册处理器，流程将在权限请求处停止。** 若应用未注册任何处理器，Adapty SDK 在 iOS 和 Android 上均无法将结果传回流程，Unity 控制台将显示警告 `System requests handler is not set`。流程会停留在发送请求的页面，不会执行 **When allowed**、**When denied** 或 **After response** 操作。
 :::
 
-要将所有流程的权限请求发送到您的处理程序，请在展示流程之前调用 `Adapty.SetSystemRequestsHandler()` 进行注册，位置与注册[流程事件监听器](unity-handle-paywall-actions#set-up-the-flows-events-listener)相同。将处理程序附加到应用运行期间始终存在的 GameObject 上，并将以下方法添加到处理程序类中：
+要将所有流程的权限请求发送到您的处理器，请在展示流程之前使用 `Adapty.SetSystemRequestsHandler()` 方法进行注册。在与[流程事件监听器](unity-handle-paywall-actions#set-up-the-flows-events-listener)相同的位置注册它。将处理器附加到一个在应用生命周期内持续存在的 GameObject，并将以下方法添加到处理器类中：
 
 ```csharp showLineNumbers title="Unity"
 void Awake()
@@ -162,8 +147,653 @@ void OnDestroy()
 }
 ```
 
-`Adapty.SetSystemRequestsHandler()` 在整个应用中只保留一个处理器，用于所有流程。第二次调用会替换第一个处理器，传入 `null` 则将其移除。
+`Adapty.SetSystemRequestsHandler()` 方法为应用中的每个流程保留一个处理程序。第二次调用会替换第一个处理程序，传入 `null` 则将其移除。
+
+## 声明权限 \{#declare-the-permissions\}
+
+只声明你的处理器所请求的权限。对于每个权限，需要在 iOS 的 `Info.plist` 以及 Android 清单文件中添加相应声明：
+
+<FlowPermissionDeclarations />
+
+Unity 在全新构建时会重新创建 Xcode 项目，因此手动修改会丢失。若要保留 iOS 声明，请在 Unity 项目中进行添加：
+
+- **摄像头、麦克风和位置的用途说明字符串**：在 **Player Settings > iOS > Other Settings** 中填写。例如，Unity 会将 **Camera Usage Description** 字段以 `NSCameraUsageDescription` 键写入 `Info.plist`。
+- **其他 `Info.plist` 键**：在 `[PostProcessBuild]` 编辑器脚本中使用 [`PlistDocument`](https://docs.unity.com/en-us/engine/6000.0/script-reference/unityeditor/ios/xcode/plistdocument) 类来添加。
+- **表格中列出的功能权限**：在同一脚本中使用 [`ProjectCapabilityManager`](https://docs.unity.com/en-us/engine/6000.0/script-reference/unityeditor/ios/xcode/projectcapabilitymanager) 类来添加。
+
+在 Android 上，请将每个权限添加到 [`FlowPermissions` 插件的清单中](#add-the-shared-methods)。
+
+有关每个权限向用户显示的内容以及所需的操作系统版本，请参阅 [iOS](ios-system-permissions) 和 [Android](android-system-permissions) 上的系统权限。对于 iOS 上的每个授权状态和 Android 上的每个权限状态，文章中列出了需要传递的结果。
 
 ## 测试权限请求 \{#test-the-permission-request\}
 
-iOS 每次应用安装只会显示一次通知权限弹窗。Android 在用户允许通知或拒绝两次后，不再显示该弹窗。如需在测试流程时再次看到弹窗，请从设备上删除应用并重新安装。然后打开流程并进入 **Request permission** 操作。如果屏幕停留但没有弹窗出现，说明流程未收到响应：请确保你的应用在展示流程之前已注册处理程序。如果流程直接跳过但没有弹窗，请确认 Android 应用已声明 `POST_NOTIFICATIONS` 权限、目标 API 等级为 33 或更高，以及 **Request Authorization on App Launch** 已关闭。
+iOS 每次应用安装只会显示一次权限请求弹窗，因为 iOS 会记住用户的选择。以下权限是例外情况：
+
+- **位置**：**Allow Once** 权限到期后，位置提示会再次出现。在第二次提示中，用户可以将访问权限升级为"始终"或精确位置。请求精确位置的提示可能在后续会话中再次出现。
+- **健康数据**：每次应用首次请求某种数据类型时，健康访问页面都会再次显示。
+- **应用追踪 (ATT)**：在欧盟，用户授予或拒绝追踪权限一年后，应用可以再次发起请求。
+- **日历**：在 iOS 17 及更高版本中，用户授予仅写入访问权限后，首次请求完整访问时会显示第二个提示。
+
+Android 在用户授予权限后不再显示权限对话框。在 Android 11 及更高版本上，用户拒绝两次后也不再显示对话框。如需在测试流程时重新看到权限对话框（iOS 或 Android），请从设备上删除应用并重新安装，然后打开流程并触发 **Request permission** 操作。
+
+如果没有弹出对话框，或流程在对话框弹出后仍停留在当前页面，请在以下列表中查找原因：
+
+- **屏幕停留，没有弹出对话框**：你的应用未向流程传递任何结果。请在展示流程之前注册处理程序。
+- **在 Android 上，流程直接跳过，未显示对话框**：流程在发送权限请求后立即收到了结果。请在清单文件中声明权限。对于通知权限，还需将目标 API 级别设置为 33 或更高。
+- **在 iOS 上，没有显示位置权限弹窗，流程在 50 秒后自动跳过**：如果 `Info.plist` 中没有 `NSLocationWhenInUseUsageDescription` 键，iOS 会使位置请求失败且不显示任何弹窗。请在 **Player Settings > iOS > Other Settings** 的 **Location Usage Description** 字段中填写用途说明文字。
+- **在 Android 上，对话框已显示，但用户授予或拒绝权限后流程卡住不动**：流程处于该屏幕时，你的处理程序未收到任何结果。请使用 `FlowPermissions` 插件请求权限。对于混淆构建版本，还需为该插件添加 keep 规则。
+
+## 在分析中追踪权限请求 \{#track-permission-requests-in-analytics\}
+
+要查看有多少用户授予或拒绝了每个权限请求，请在流程事件监听器的 `FlowViewDidReceiveAnalyticEvent` 方法中读取流程分析事件。关于在哪里实现它，请参阅[处理流程与付费墙事件](unity-handling-events#analytics-events)。
+
+<FlowPermissionEvents />
+
+## 每项权限的代码 \{#code-for-each-permission\}
+
+本节提供推送通知、相机访问以及使用应用期间定位这三项权限的代码。每项权限的代码均为一个 C# 文件，如果 iOS 有需要，还会附带一个原生插件文件。
+
+其他权限的代码遵循相同的模式。要请求其他权限，请在[每个权限对应的 Unity API 和插件](#unity-apis-and-plugins-for-each-permission)中查找其 Unity API 或插件。然后像[摄像头](#camera)一样（使用 Unity API）或像[使用应用时的位置权限](#location_when_use)一样（使用原生插件）编写其代码。关于应请求哪些权限以及传递哪个结果，请参阅 [iOS](ios-system-permissions) 和 [Android](android-system-permissions) 上的系统权限说明。
+
+### 每项权限对应的 Unity API 与插件 \{#unity-apis-and-plugins-for-each-permission\}
+
+Unity 在 iOS 上只能直接申请少数几类权限：通过 `Application.RequestUserAuthorization` 方法申请摄像头和麦克风访问权限，通过 Mobile Notifications 包申请通知权限，通过 `com.unity.ads.ios-support` 包申请追踪权限。对于 iOS 上的其他权限，需要编写原生插件来处理。在 Android 上，则通过 `FlowPermissions` Java 插件按清单名称逐一申请各项权限。
+
+| 值 | iOS | Android |
+|:------|:----|:--------|
+| `push` | Mobile Notifications: `AuthorizationRequest` | Android 13 及更高版本：`"android.permission.POST_NOTIFICATIONS"`；Android 12 及更低版本：`NotificationManagerCompat.areNotificationsEnabled()` |
+| `tracking` | `com.unity.ads.ios-support`: `ATTrackingStatusBinding.RequestAuthorizationTracking()` | — |
+| `location_when_use` | 原生插件 | `Permission.FineLocation` 和 `Permission.CoarseLocation`，同时使用 |
+| `location_always` | 原生插件 | `"android.permission.ACCESS_BACKGROUND_LOCATION"`，需在前台位置权限授予后申请 |
+| `location_full_accuracy` | 原生插件 | `Permission.FineLocation` 和 `Permission.CoarseLocation`，同时使用；完整精度需授予 `Permission.FineLocation` |
+| `camera` | `Application.RequestUserAuthorization(UserAuthorization.WebCam)` | `Permission.Camera` |
+| `microphone` | `Application.RequestUserAuthorization(UserAuthorization.Microphone)` | `Permission.Microphone` |
+| `photos` | 原生插件 | Android 13 及更高版本：`"android.permission.READ_MEDIA_IMAGES"` 和 `"android.permission.READ_MEDIA_VIDEO"`，Android 14 及更高版本还需 `"android.permission.READ_MEDIA_VISUAL_USER_SELECTED"`；Android 12 及更低版本：`Permission.ExternalStorageRead` |
+| `media_library` | 原生插件 | Android 13 及更高版本：`"android.permission.READ_MEDIA_AUDIO"`；Android 12 及更低版本：`Permission.ExternalStorageRead` |
+| `music` | Swift 原生插件：MusicKit 无 Objective-C API | — |
+| `speech` | 原生插件 | `Permission.Microphone` |
+| `contacts` | 原生插件 | `"android.permission.READ_CONTACTS"` |
+| `calendar` | 原生插件 | `"android.permission.READ_CALENDAR"` 和 `"android.permission.WRITE_CALENDAR"`，同时使用 |
+| `reminders` | 原生插件 | — |
+| `health` | HealthKit 原生插件 | Health Connect 原生插件 |
+| `motion` | 原生插件 | Android 10 及更高版本：`"android.permission.ACTIVITY_RECOGNITION"` |
+| `bluetooth` | 原生插件 | Android 12 及更高版本：`"android.permission.BLUETOOTH_SCAN"` 和 `"android.permission.BLUETOOTH_CONNECT"` |
+| `local_network` | 无需主动请求：iOS 在首次本地网络操作时自动弹出提示 | Android 17 及更高版本：`"android.permission.ACCESS_LOCAL_NETWORK"` |
+| `homekit` | 原生插件 | — |
+| `focus_status` | 原生插件 | — |
+| `siri` | 原生插件 | — |
+
+破折号表示 Android 不支持该权限：调用 `respond(false, "unsupported")`。
+
+### 添加共享方法 \{#add-the-shared-methods\}
+
+每个权限的代码都使用共享方法。只需添加一次：
+
+- **在 Android 上**：`RequestAndroid()` 方法通过一个小型 Java 插件请求运行时权限。当用户未授予权限时，该方法会按照[每项权限的规则](android-system-permissions#rules-for-every-permission)选择对应的参数。它会在权限请求前后分别调用 `shouldShowRequestPermissionRationale()` 方法。该方法在 `SharedPreferences` 文件中为每项权限存储一个 `true` 或 `false` 值，用于记录应用是否曾请求过该权限。
+- **在 iOS 上**：Unity 对大多数权限没有提供 API，因此需要借助[原生插件](https://docs.unity.com/en-us/engine/current/manual/platform-specific/iphone/ios-developing/plugins-for-ios/ios-native-plugin-call)来请求权限。每项权限的插件是位于 `Assets/Plugins/iOS` 目录下的 Objective-C 或 Swift 文件，Unity 会将其添加到 Xcode 项目中。每项权限对应的 C# 文件通过 `[DllImport("__Internal")]` 特性调用其插件函数，`RequestNative()` 方法则将插件回调传入的参数作为结果传递给流程。若要以这种方式调用 Swift 函数，需使用 [`@_cdecl` 特性](https://docs.unity.com/en-us/engine/current/manual/platform-specific/iphone/ios-developing/plugins-for-ios/ios-native-plugin-create)为其指定一个 C 语言名称。这些插件使用 iOS 15 API：请在 **Player Settings > iOS > Other Settings** 中将 **Target minimum iOS Version** 设置为 15.0 或更高版本。
+
+当你的应用传递 `denied` 或 `permanently_denied` 参数后，流程将执行 **When denied** 操作。这两个参数的区别仅在于 `flow_permission_answered` 事件的 `outcome` 属性。`RequestAndroid()` 方法通过 `shouldShowRequestPermissionRationale()` 方法来区分两者。在某种情况下，已保存的值非常重要：当用户关闭第一个对话框而未作出任何选择时，`RequestAndroid()` 方法会传递一个不带参数的未授权结果，流程随后将执行 **After response** 操作，而非 **When denied** 操作。
+
+```csharp showLineNumbers title="FlowSystemRequestsHandler.Helpers.cs"
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+#if UNITY_ANDROID
+using UnityEngine.Android;
+#endif
+
+public partial class FlowSystemRequestsHandler
+{
+#if UNITY_IOS
+    // The callback of every native function in Assets/Plugins/iOS.
+    public delegate void NativePermissionCallback(int requestId, string status);
+
+    static readonly Dictionary<int, Action<bool, string>> nativeRequests = new Dictionary<int, Action<bool, string>>();
+    static int lastNativeRequestId;
+
+    // Calls a native request function and passes the result with its argument to the flow.
+    static void RequestNative(Action<int, NativePermissionCallback> nativeRequest, Action<bool, string> respond)
+    {
+        int requestId;
+        lock (nativeRequests)
+        {
+            requestId = ++lastNativeRequestId;
+            nativeRequests[requestId] = respond;
+        }
+        nativeRequest(requestId, OnNativeAnswer);
+    }
+
+    [AOT.MonoPInvokeCallback(typeof(NativePermissionCallback))]
+    static void OnNativeAnswer(int requestId, string status)
+    {
+        Action<bool, string> respond;
+        lock (nativeRequests)
+        {
+            if (!nativeRequests.TryGetValue(requestId, out respond)) return;
+            nativeRequests.Remove(requestId);
+        }
+        respond(status == "granted" || status == "limited" || status == "provisional", status);
+    }
+
+    // Runs a coroutine that passes the result of a request. If the coroutine throws, passes the result without an argument.
+    static IEnumerator AnswerOnException(IEnumerator routine, Action<bool, string> respond)
+    {
+        while (true)
+        {
+            object current;
+            try
+            {
+                if (!routine.MoveNext()) yield break;
+                current = routine.Current;
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+                respond(false, null);
+                yield break;
+            }
+            yield return current;
+        }
+    }
+#endif
+
+#if UNITY_ANDROID
+    // The Java plugin in Assets/Plugins/Android/FlowPermissions.androidlib.
+    const string FlowPermissionsPlugin = "com.example.flowpermissions.FlowPermissions";
+
+    // Starts tracking the activity on screen, so that a request goes to the flow's activity.
+    [RuntimeInitializeOnLoadMethod]
+    static void StartFlowPermissionsPlugin()
+    {
+        if (Application.platform != RuntimePlatform.Android) return;
+        using (var plugin = new AndroidJavaClass(FlowPermissionsPlugin))
+        using (var activity = AndroidActivity())
+            plugin.CallStatic("start", activity);
+    }
+
+    static int AndroidSdkInt()
+    {
+        using (var version = new AndroidJavaClass("android.os.Build$VERSION"))
+            return version.GetStatic<int>("SDK_INT");
+    }
+
+    static AndroidJavaObject AndroidActivity()
+    {
+        using (var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+            return player.GetStatic<AndroidJavaObject>("currentActivity");
+    }
+
+    static bool AndroidHasFeature(string feature)
+    {
+        using (var activity = AndroidActivity())
+        using (var packageManager = activity.Call<AndroidJavaObject>("getPackageManager"))
+            return packageManager.Call<bool>("hasSystemFeature", feature);
+    }
+
+    // Requests one permission: granted when the user allows it.
+    static void RequestAndroid(string permission, Action<bool, string> respond)
+    {
+        RequestAndroid(
+            new[] { permission },
+            () => Permission.HasUserAuthorizedPermission(permission) ? "granted" : null,
+            respond);
+    }
+
+    // Requests several permissions in one dialog. currentStatus returns "granted" or "limited"
+    // for access, "denied" for a refusal, or null for no access: then the rationale rules decide.
+    static void RequestAndroid(string[] permissions, Func<string> currentStatus, Action<bool, string> respond)
+    {
+        if (currentStatus() == "granted")
+        {
+            respond(true, "granted");
+            return;
+        }
+        var rationaleBefore = ShouldShowRationale(permissions);
+        var requestedBefore = MarkRequested(permissions);
+        var callback = new PermissionResultCallback(outcome =>
+        {
+            try
+            {
+                var status = currentStatus();
+                if (status == "granted" || status == "limited") respond(true, status);
+                else if (status != null) respond(false, status);
+                // No activity on screen could show the dialog.
+                else if (outcome == "failed") respond(false, null);
+                // A rationale before or after the request: the user declined the dialog.
+                else if (rationaleBefore || ShouldShowRationale(permissions)) respond(false, "denied");
+                // Android returned no result: the user closed the dialog without making a choice.
+                else if (outcome == "dismissed") respond(false, null);
+                // No rationale before or after a repeated request: Android showed no dialog.
+                else if (requestedBefore) respond(false, "permanently_denied");
+                // No rationale before or after the first request: the user closed the dialog.
+                else respond(false, null);
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+                respond(false, null);
+            }
+        });
+        using (var plugin = new AndroidJavaClass(FlowPermissionsPlugin))
+            plugin.CallStatic("request", permissions, callback);
+    }
+
+    static bool ShouldShowRationale(string[] permissions)
+    {
+        using (var plugin = new AndroidJavaClass(FlowPermissionsPlugin))
+            return plugin.CallStatic<bool>("shouldShowRationale", new object[] { permissions });
+    }
+
+    // The plugin calls it when a request ends: on Unity's main thread with UnityPlayerActivity,
+    // and on the Android main thread with GameActivity.
+    class PermissionResultCallback : AndroidJavaProxy
+    {
+        readonly Action<string> onOutcome;
+
+        public PermissionResultCallback(Action<string> onOutcome)
+            : base(FlowPermissionsPlugin + "$Callback")
+        {
+            this.onOutcome = onOutcome;
+        }
+
+        [UnityEngine.Scripting.Preserve]
+        public void onResult(string outcome) => onOutcome(outcome);
+    }
+
+    // Returns whether the app requested any of the permissions before, and remembers this request.
+    static bool MarkRequested(string[] permissions)
+    {
+        using (var activity = AndroidActivity())
+        using (var preferences = activity.Call<AndroidJavaObject>("getSharedPreferences", "flow_permissions", 0))
+        using (var editor = preferences.Call<AndroidJavaObject>("edit"))
+        {
+            var requestedBefore = false;
+            foreach (var permission in permissions)
+            {
+                requestedBefore |= preferences.Call<bool>("getBoolean", permission, false);
+                editor.Call<AndroidJavaObject>("putBoolean", permission, true).Dispose();
+            }
+            editor.Call("apply");
+            return requestedBefore;
+        }
+    }
+#endif
+}
+```
+
+:::warning
+**在 Android 上，请使用 `FlowPermissions` Java 插件申请权限，而不是 `Permission.RequestUserPermissions()` 方法。** 否则，Android 只会在流程关闭后才将用户的选择报告给你的处理程序，导致流程页面无法关闭。
+:::
+
+在 Android 上，每个 flow 都有自己的 `Activity`（即 Android 中负责显示应用界面的组件）。`Permission.RequestUserPermissions()` 方法从 flow 背后的 Unity `Activity` 发起请求，而 Android 只有在该 `Activity` 重新回到屏幕时才会报告用户的选择。`FlowPermissions` 插件则直接从当前显示在屏幕上的 `Activity` 发起请求。
+
+创建文件夹 `Assets/Plugins/Android/FlowPermissions.androidlib`，Unity 会将其构建为一个 Android 库。将以下文件放入其中：
+
+- **`AndroidManifest.xml`**：你的处理程序所请求的权限。Gradle 构建会将它们合并到应用的 manifest 中：
+
+  ```xml title="Assets/Plugins/Android/FlowPermissions.androidlib/AndroidManifest.xml"
+  <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+      <!-- One line for each permission that your handler requests. -->
+      <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+      <uses-permission android:name="android.permission.CAMERA" />
+  </manifest>
+  ```
+
+- **`project.properties`**：一行，`android.library=true`。
+- **`build.gradle`**：
+
+```groovy showLineNumbers title="Assets/Plugins/Android/FlowPermissions.androidlib/build.gradle"
+apply plugin: 'com.android.library'
+
+def unityLibraryAndroid = project(':unityLibrary').android
+
+dependencies {
+    implementation 'androidx.activity:activity:1.8.2'
+}
+
+android {
+    namespace "com.example.flowpermissions"
+
+    compileSdk unityLibraryAndroid.compileSdk
+    buildToolsVersion = unityLibraryAndroid.buildToolsVersion
+
+    defaultConfig {
+        minSdk unityLibraryAndroid.defaultConfig.minSdk
+        targetSdk unityLibraryAndroid.defaultConfig.targetSdk
+        // Keeps the classes that C# calls when the app is minified.
+        consumerProguardFiles 'proguard-rules.pro'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+```
+
+C# 通过 JNI 调用插件和 `NotificationManagerCompat` 类。当构建启用 **Minify** 时，R8 会移除 Java 未调用的代码，因此需要在同一目录下的 `proguard-rules.pro` 中添加以下保留规则：
+
+```text showLineNumbers title="Assets/Plugins/Android/FlowPermissions.androidlib/proguard-rules.pro"
+# C# reaches these classes only through JNI, so R8 can't see that they are used.
+# If you change the package of the plugin, change it here too.
+-keep class com.example.flowpermissions.FlowPermissions {
+    public static <methods>;
+}
+-keep interface com.example.flowpermissions.FlowPermissions$Callback {
+    <methods>;
+}
+# Push notifications on Android 12 and earlier.
+-keep class androidx.core.app.NotificationManagerCompat {
+    public static androidx.core.app.NotificationManagerCompat from(android.content.Context);
+    public boolean areNotificationsEnabled();
+}
+```
+
+然后在同一文件夹的 `src/main/java/com/example/flowpermissions` 中添加插件类。如果修改了包名，请同时更新 `proguard-rules.pro` 以及 C# 代码中的 `FlowPermissionsPlugin` 常量。
+
+```java showLineNumbers title="Assets/Plugins/Android/FlowPermissions.androidlib/src/main/java/com/example/flowpermissions/FlowPermissions.java"
+package com.example.flowpermissions;
+
+
+
+
+// Requests runtime permissions from the activity on screen. With a flow on screen,
+// that is the flow's activity, not the Unity activity behind it.
+public final class FlowPermissions {
+    public interface Callback {
+        // "answered", "dismissed" when the user closed the dialog without making a choice,
+        // or "failed" when no activity on screen can request permissions.
+        void onResult(String outcome);
+    }
+
+    private static final AtomicInteger lastRequestId = new AtomicInteger();
+    private static volatile Activity resumedActivity;
+    private static boolean started;
+
+    // Call once, before a flow opens.
+    public static synchronized void start(Activity activity) {
+        if (started) return;
+        started = true;
+        resumedActivity = activity;
+        activity.getApplication().registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
+            @Override public void onActivityResumed(Activity a) { resumedActivity = a; }
+            @Override public void onActivityDestroyed(Activity a) { if (resumedActivity == a) resumedActivity = null; }
+            @Override public void onActivityCreated(Activity a, Bundle state) {}
+            @Override public void onActivityStarted(Activity a) {}
+            @Override public void onActivityPaused(Activity a) {}
+            @Override public void onActivityStopped(Activity a) {}
+            @Override public void onActivitySaveInstanceState(Activity a, Bundle state) {}
+        });
+    }
+
+    public static boolean shouldShowRationale(String[] permissions) {
+        Activity activity = resumedActivity;
+        if (activity == null) return false;
+        for (String permission : permissions) {
+            if (activity.shouldShowRequestPermissionRationale(permission)) return true;
+        }
+        return false;
+    }
+
+    // Calls back through the Looper of the calling thread. With UnityPlayerActivity, that is Unity's
+    // main thread. With GameActivity, Unity's main thread has no Looper: the callback runs on the
+    // Android main thread.
+    public static void request(String[] permissions, Callback callback) {
+        Looper callerLooper = Looper.myLooper();
+        Handler caller = new Handler(callerLooper != null ? callerLooper : Looper.getMainLooper());
+        new Handler(Looper.getMainLooper()).post(() -> {
+            Activity activity = resumedActivity;
+            if (!(activity instanceof ComponentActivity)) {
+                caller.post(() -> callback.onResult("failed"));
+                return;
+            }
+            String key = "flow_permissions_" + lastRequestId.incrementAndGet();
+            AtomicReference<ActivityResultLauncher<String[]>> launcher = new AtomicReference<>();
+            launcher.set(((ComponentActivity) activity).getActivityResultRegistry().register(
+                key,
+                new ActivityResultContracts.RequestMultiplePermissions(),
+                (Map<String, Boolean> result) -> {
+                    launcher.get().unregister();
+                    // Android returns no results for a dialog that the user closed without making a choice.
+                    String outcome = result.isEmpty() ? "dismissed" : "answered";
+                    caller.post(() -> callback.onResult(outcome));
+                }));
+            launcher.get().launch(permissions);
+        });
+    }
+}
+```
+
+The Objective-C files of the plugins import this header:
+
+```objectivec showLineNumbers title="Assets/Plugins/iOS/FlowPermissions.h"
+#import <Foundation/Foundation.h>
+
+// The C# callback: the request ID and the argument to pass with the result, or NULL for no argument.
+typedef void (*FlowPermissionCallback)(int requestId, const char *status);
+
+// Calls the C# callback on the iOS main thread, which is Unity's main thread on iOS.
+static inline void FlowPermissionAnswer(FlowPermissionCallback callback, int requestId, const char *status) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        callback(requestId, status);
+    });
+}
+```
+
+如果 Xcode 构建因系统框架（例如 `Photos`）出现未定义符号错误，请在插件文件的 Inspector 中，于 **Framework dependencies** 下选择对应的框架。
+
+### 推送通知 \{#push\}
+
+在 Android 上声明 `POST_NOTIFICATIONS` 权限。iOS 无需在 `Info.plist` 中添加任何键。请参阅 [iOS](ios-system-permissions#push) 和 [Android](android-system-permissions#push) 上的系统权限说明。
+
+```csharp showLineNumbers title="FlowSystemRequestsHandler.Push.cs"
+using System;
+using System.Collections;
+using UnityEngine;
+#if UNITY_IOS
+using Unity.Notifications.iOS;
+#endif
+
+public partial class FlowSystemRequestsHandler
+{
+    void RequestPush(Action<bool, string> respond)
+    {
+#if UNITY_IOS
+        StartCoroutine(AnswerOnException(RequestPushOnIOS(respond), respond));
+#elif UNITY_ANDROID
+        if (AndroidSdkInt() < 33)
+        {
+            // Android 12 and earlier show no dialog: pass the result from the notification settings.
+            using (var activity = AndroidActivity())
+            using (var compat = new AndroidJavaClass("androidx.core.app.NotificationManagerCompat"))
+            using (var manager = compat.CallStatic<AndroidJavaObject>("from", activity))
+            {
+                var enabled = manager.Call<bool>("areNotificationsEnabled");
+                respond(enabled, enabled ? "granted" : "permanently_denied");
+            }
+            return;
+        }
+        RequestAndroid("android.permission.POST_NOTIFICATIONS", respond);
+#else
+        respond(false, "unsupported");
+#endif
+    }
+
+#if UNITY_IOS
+    IEnumerator RequestPushOnIOS(Action<bool, string> respond)
+    {
+        switch (iOSNotificationCenter.GetNotificationSettings().AuthorizationStatus)
+        {
+            case AuthorizationStatus.Authorized:
+            case AuthorizationStatus.Ephemeral:
+                respond(true, "granted");
+                yield break;
+            case AuthorizationStatus.Provisional:
+                respond(true, "provisional");
+                yield break;
+            case AuthorizationStatus.Denied:
+                // The user declined earlier: iOS shows no alert.
+                respond(false, "permanently_denied");
+                yield break;
+        }
+
+        var options = AuthorizationOption.Alert | AuthorizationOption.Badge | AuthorizationOption.Sound;
+        using (var request = new AuthorizationRequest(options, false))
+        {
+            while (!request.IsFinished)
+            {
+                yield return null;
+            }
+            if (!string.IsNullOrEmpty(request.Error)) respond(false, null);
+            else respond(request.Granted, request.Granted ? "granted" : "denied");
+        }
+    }
+#endif
+}
+```
+
+- 在 iOS 上，代码使用 [Mobile Notifications](https://docs.unity3d.com/Packages/com.unity.mobile.notifications@latest) 包。该包在应用程序变为活跃状态时读取通知设置，`GetNotificationSettings()` 方法返回的是该设置的缓存副本。如果用户在请求前不久刚在设置中更改了权限，缓存可能已过期，代码便会将用户之前的拒绝行为传递为 `denied`。
+- 在 Android 上，代码通过 `FlowPermissions` 插件请求 `POST_NOTIFICATIONS` 权限。Mobile Notifications 的 `PermissionRequest` 类调用 `Permission.RequestUserPermission()` 方法，向流程背后的 Unity `Activity` 发起请求。
+- 如果用户授予了通知权限，您的应用即可显示通知。若要接收推送通知，请按照应用在流程外的常规做法，将设备注册到您的推送服务提供商。
+
+### 摄像头 \{#camera\}
+
+在 iOS 上，于 **Player Settings > iOS > Other Settings > Camera Usage Description** 中声明 `NSCameraUsageDescription` 键；在 Android 上声明 `CAMERA` 权限。请参阅 [iOS](ios-system-permissions#camera) 和 [Android](android-system-permissions#camera) 的系统权限说明。
+
+```csharp showLineNumbers title="FlowSystemRequestsHandler.Camera.cs"
+using System;
+using System.Collections;
+using UnityEngine;
+#if UNITY_ANDROID
+using UnityEngine.Android;
+#endif
+
+public partial class FlowSystemRequestsHandler
+{
+    void RequestCamera(Action<bool, string> respond)
+    {
+#if UNITY_IOS
+        StartCoroutine(AnswerOnException(RequestCameraOnIOS(respond), respond));
+#elif UNITY_ANDROID
+        if (!AndroidHasFeature("android.hardware.camera.any"))
+        {
+            respond(false, "unsupported");
+            return;
+        }
+        RequestAndroid(Permission.Camera, respond);
+#else
+        respond(false, "unsupported");
+#endif
+    }
+
+#if UNITY_IOS
+    IEnumerator RequestCameraOnIOS(Action<bool, string> respond)
+    {
+        if (Application.HasUserAuthorization(UserAuthorization.WebCam))
+        {
+            respond(true, "granted");
+            yield break;
+        }
+        yield return Application.RequestUserAuthorization(UserAuthorization.WebCam);
+        // Unity reports only yes or no: an earlier refusal and a restriction also arrive as "denied".
+        var granted = Application.HasUserAuthorization(UserAuthorization.WebCam);
+        respond(granted, granted ? "granted" : "denied");
+    }
+#endif
+}
+```
+
+- **限制**：在 iOS 上，`Application.HasUserAuthorization()` 方法仅报告用户是否已授予访问权限，因此代码中不会传递 `permanently_denied` 或 `restricted` 状态。如需传递这些状态，请在原生插件中调用 `AVCaptureDevice.authorizationStatus(for:)` 方法，具体方式请参考[使用期间的位置权限](#location_when_use)的相关代码。
+
+### 使用应用期间的位置权限 \{#location_when_use\}
+
+在 iOS 上声明 `NSLocationWhenInUseUsageDescription` 键，在 Android 上声明 `ACCESS_COARSE_LOCATION` 和 `ACCESS_FINE_LOCATION` 权限。详见 [iOS](ios-system-permissions#location_when_use) 和 [Android](android-system-permissions#location_when_use) 的系统权限说明。
+
+```csharp showLineNumbers title="FlowSystemRequestsHandler.LocationWhenInUse.cs"
+using System;
+using System.Runtime.InteropServices;
+#if UNITY_ANDROID
+using UnityEngine.Android;
+#endif
+
+public partial class FlowSystemRequestsHandler
+{
+#if UNITY_IOS
+    [DllImport("__Internal")]
+    static extern void FlowPermissions_requestLocationWhenInUse(int requestId, NativePermissionCallback callback);
+#endif
+
+    void RequestLocationWhenInUse(Action<bool, string> respond)
+    {
+#if UNITY_IOS
+        RequestNative(FlowPermissions_requestLocationWhenInUse, respond);
+#elif UNITY_ANDROID
+        // Request both: some Android 12 releases ignore a request for precise location alone.
+        RequestAndroid(
+            new[] { Permission.FineLocation, Permission.CoarseLocation },
+            () => Permission.HasUserAuthorizedPermission(Permission.FineLocation)
+                || Permission.HasUserAuthorizedPermission(Permission.CoarseLocation) ? "granted" : null,
+            respond);
+#else
+        respond(false, "unsupported");
+#endif
+    }
+}
+```
+
+```objectivec showLineNumbers title="Assets/Plugins/iOS/FlowPermissionLocationWhenInUse.m"
+#import <CoreLocation/CoreLocation.h>
+#import "FlowPermissions.h"
+
+@interface FlowLocationWhenInUseRequest : NSObject <CLLocationManagerDelegate>
+@property (nonatomic) CLLocationManager *manager;
+@property (nonatomic) FlowPermissionCallback callback;
+@property (nonatomic) int requestId;
+@end
+
+static FlowLocationWhenInUseRequest *activeRequest; // keeps the manager alive until the request finishes
+
+@implementation FlowLocationWhenInUseRequest
+- (void)locationManagerDidChangeAuthorization:(CLLocationManager *)manager {
+    switch (manager.authorizationStatus) {
+        case kCLAuthorizationStatusNotDetermined: return; // iOS also calls this when it creates the manager
+        case kCLAuthorizationStatusAuthorizedWhenInUse:
+        case kCLAuthorizationStatusAuthorizedAlways: [self finish:"granted"]; return;
+        case kCLAuthorizationStatusRestricted: [self finish:"restricted"]; return;
+        case kCLAuthorizationStatusDenied: [self finish:"denied"]; return;
+    }
+}
+
+- (void)finish:(const char *)status {
+    if (activeRequest != self) return;
+    activeRequest = nil;
+    self.manager.delegate = nil;
+    FlowPermissionAnswer(self.callback, self.requestId, status);
+}
+@end
+
+void FlowPermissions_requestLocationWhenInUse(int requestId, FlowPermissionCallback callback) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        FlowLocationWhenInUseRequest *request = [FlowLocationWhenInUseRequest new];
+        request.manager = [CLLocationManager new];
+        switch (request.manager.authorizationStatus) {
+            case kCLAuthorizationStatusAuthorizedWhenInUse:
+            case kCLAuthorizationStatusAuthorizedAlways: FlowPermissionAnswer(callback, requestId, "granted"); return;
+            // Includes Location Services turned off: iOS shows no alert.
+            case kCLAuthorizationStatusDenied: FlowPermissionAnswer(callback, requestId, "permanently_denied"); return;
+            case kCLAuthorizationStatusRestricted: FlowPermissionAnswer(callback, requestId, "restricted"); return;
+            case kCLAuthorizationStatusNotDetermined: break;
+        }
+        request.callback = callback;
+        request.requestId = requestId;
+        request.manager.delegate = request;
+        activeRequest = request;
+        [request.manager requestWhenInUseAuthorization];
+        // Without NSLocationWhenInUseUsageDescription, iOS never calls the delegate.
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 50 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+            [request finish:NULL];
+        });
+    });
+}
+```

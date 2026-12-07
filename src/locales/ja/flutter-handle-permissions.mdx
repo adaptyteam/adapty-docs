@@ -1,45 +1,59 @@
 ---
-title: "フローでの権限リクエストの処理 - Flutter"
-description: "AdaptyUISystemRequestsHandler を使用して、Flutter アプリのフローからプッシュ通知の権限をユーザーに要求し、その回答をフローに返す方法を説明します。"
-metadataTitle: "フローでの権限の処理 - Flutter | Adapty ドキュメント"
+title: "フローでの権限リクエスト処理 - Flutter"
+description: "AdaptyUISystemRequestsHandler クラスを使って、Flutter アプリのフローからプッシュ通知やカメラアクセスなどのシステム権限をユーザーに要求し、その結果をフローに渡す方法を説明します。"
+metadataTitle: "フローの権限処理 - Flutter | Adapty ドキュメント"
 ---
 
-[フロー](adapty-flow-builder)は、**Request permission** アクションを使って、プッシュ通知の送信許可をユーザーにリクエストできます。たとえば、通知の用途を説明するオンボーディング画面などで活用できます。Adapty SDK 自体はシステムの許可ダイアログを表示しません。代わりに、アプリ内の `AdaptyUISystemRequestsHandler` にリクエストを渡します。アプリがダイアログを表示してユーザーの回答を返すと、フローが続行されます。
+[フロー](adapty-flow-builder)は、**Request permission** アクションを使ってユーザーにシステム権限をリクエストできます。通知、カメラ、位置情報、その他の保護された機能をアプリが使用するには、OS がユーザーに権限を確認します。たとえば、フローはプッシュ通知を説明するオンボーディング画面でプッシュ通知の権限をリクエストしたり、ドキュメントをスキャンする機能の前にカメラアクセスをリクエストしたりできます。Adapty SDK はシステム権限ダイアログを直接表示しません。権限リクエストをアプリ内の `AdaptyUISystemRequestsHandler` サブクラスに渡します。アプリはダイアログを表示し、結果をフローに返します。フローはその後、処理を続行します。
 
 ## 始める前に \{#before-you-start\}
 
 必要なもの：
 
-- **Adapty Flutter SDK 4.0.0 以降**: それ以前のバージョンには `AdaptyUISystemRequestsHandler` がありません。[SDKのインストールと設定](sdk-installation-flutter)を参照してください。
-- **Request permission アクションを含むフロー**: フロー＆ペイウォールビルダーで、要素の **On Tap** または **On Screen Appear** トリガーに **Request permission** アクションを追加します。**After response** セクションに、ユーザーが回答した後に実行するアクション（**Navigate Next** など）を追加します。アクションの設定については、[Request permission](onboarding-actions#request-permission) を参照してください。
-- **通知ダイアログを表示するライブラリ**: この例では [permission_handler](https://pub.dev/packages/permission_handler) を使用しています。他のパッケージや独自のプラットフォームコードでも同様に動作します。
-- **Android マニフェストの `POST_NOTIFICATIONS` パーミッションと `targetSdk` 33 以上**: Android 13 以降では、パーミッションを宣言し Android 13 以降をターゲットにしているアプリにのみ、通知パーミッションダイアログが表示されます。
+- **Adapty Flutter SDK 4.0.0 以降**: それより前のバージョンには `AdaptyUISystemRequestsHandler` クラスがありません。[SDK のインストールと設定](sdk-installation-flutter)を参照してください。
+- **権限ダイアログを表示するライブラリ**: サンプルでは [permission_handler](https://pub.dev/packages/permission_handler) を使用し、Android バージョンの読み取りに [device_info_plus](https://pub.dev/packages/device_info_plus) を使用しています。他のパッケージや独自のプラットフォームコードでも同様に動作します。
+- **ハンドラーがリクエストする権限の宣言**: iOS では、アプリが権限を必要とする理由をユーザーに説明する `Info.plist` のパーパスストリング。Android では、Manifest の `<uses-permission>` 要素。[権限の宣言](#declare-the-permissions)を参照してください。
+- **Android でのプッシュ通知には、`targetSdk` プロパティを 33 以上に設定**: Android 13 以降をターゲットにしたアプリのみ、通知権限ダイアログの表示タイミングを選択できます。
+- **permission_handler 13.0.2 以降、および permission_handler_apple 9.6.4 以降**: `pubspec.yaml` に `permission_handler: ^13.0.2` と `permission_handler_apple: ^9.6.4` を追加してください。permission_handler 13.0.2 は permission_handler_android 14.1.0 に依存しています。バージョン 14.1.0 では、ユーザーが選択せずに閉じた最初のダイアログを `PermissionStatus.permanentlyDenied` ではなく `PermissionStatus.denied` として報告します。permission_handler_apple 9.6.4 は、アプリ使用中のみ位置情報アクセスを許可したユーザーに対する `Permission.locationAlways.status` プロパティの問題を修正します。
 
-  ```xml showLineNumbers title="android/app/src/main/AndroidManifest.xml"
-  <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-      <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-      <!-- ... -->
-  </manifest>
-  ```
+:::warning
+**Android では、権限をリクエストするフローは `AdaptyUIFlowPlatformView` ウィジェットで表示してください。** `AdaptyUI().createFlowView(...).present()` メソッドで表示したフローは、閉じた後にのみ権限の結果を受け取るため、画面上で待機してしまいます。`AdaptyUIFlowPlatformView` ウィジェットを使用する場合、`MainActivity` クラスは `FlutterFragmentActivity` クラスを継承する必要があります。詳細は[ウィジェット階層に埋め込む](flutter-present-paywalls#embed-in-widget-hierarchy)を参照してください。
+:::
 
-- **CocoaPodsを使用したiOS**: [permission_handlerの設定](https://pub.dev/packages/permission_handler)に記載されているように、`Podfile`の`GCC_PREPROCESSOR_DEFINITIONS`に`PERMISSION_NOTIFICATIONS=1`を追加してください。これを設定しないと、`Permission.notification.request()`が拒否を返し、iOSにダイアログが表示されません。Swift Package Managerを使用する場合、permission_handlerはデフォルトで通知権限を含んでいます。
+:::note
+**ハンドラーがすでにプッシュ通知をリクエストしている場合**: プッシュ通知のリクエストに関して、ハンドラーのコードを変更する必要はありません。`AdaptyUIPermissionResult.denied()` の場合、フローは **After response** アクションを実行します。ユーザーが拒否したときに **When denied** アクションを実行させるには、`AdaptyUIPermissionResult.denied('denied')` を返してください。他のパーミッションをリクエストするには、ハンドラーに対応するケースを追加してください。
+:::
+
+## リクエストをフローに追加する \{#add-the-request-to-a-flow\}
+
+:::link
+メイン記事: [フローでの権限リクエスト](flow-permissions)
+:::
+
+フロー＆ペイウォールビルダーで、要素の **On Tap** または **On Screen Appear** トリガーに **Request permission** アクションを追加します。アクション内で **Permission** ドロップダウンから権限を選択し、各結果に対するアクションを追加してください。
 
 ## フローが権限をリクエストする仕組み \{#how-the-flow-requests-a-permission\}
 
-1. フローが **Request permission** アクションに到達する: ユーザーが要素をタップするか、画面が表示される。
-2. Adapty SDK が `AdaptyUIPermission.push` を引数として、ハンドラー上の `handlePermission` を呼び出す。
+1. フローが **Request permission** アクションに到達する：ユーザーが要素をタップするか、画面が表示される。
+2. Adapty SDK が、アクションで選択された権限（`AdaptyUIPermission.push` や `AdaptyUIPermission.camera` など）を引数として、ハンドラーの `handlePermission` メソッドを呼び出す。
 3. アプリが OS に権限をリクエストし、`AdaptyUIPermissionResult.granted()` または `AdaptyUIPermissionResult.denied()` を返す。
-4. フローが **After response** アクションを実行する。どちらの回答に対しても同じアクションが実行される。
 
-フローは、アプリが応答を返すまでその画面で待機します。アプリが応答を返さない場合、フローはその画面のまま停止します。OSがダイアログを表示しない場合（例えば、ユーザーがすでに応答済みの場合）、`Permission.notification.request()` は以前の回答を即座に返し、フローはすぐに **After response** アクションを実行します。これらのアクションによって画面が遷移する場合、パーミッションをリクエストする画面はほんの一瞬だけ表示されます。
+<FlowPermissionAnswers />
 
-**On Screen Appear** では、ユーザーが **Navigate back** アクションで前の画面に戻ってきても、フローは再度リクエストを送信しません。**On Tap** では、リクエストの回答を待っている間のタップを除き、タップのたびに新しいリクエストが送信されます。
+フローは、アプリが結果を渡すまでその画面で待機します。アプリが結果を渡さない場合、フローはその画面に留まり続けます。たとえばユーザーがすでに権限を許可または拒否している場合など、OSがダイアログを表示しないときは、アプリはユーザーの操作を待たずにフローへ結果を渡します。フローはその結果に対応するアクションをすぐに実行します。それらのアクションによって画面が遷移する場合、権限をリクエストする画面はほんの一瞬だけ表示されます。
+
+フローはアプリに対してパーミッションリクエストを1回に1つずつ送信します。[アクションのトリガー](onboarding-actions#request-permission)によって、フローがリクエストを送信する頻度が決まります。ハンドラーは同じパーミッションを複数回受け取ることがあります（例えばタップのたびに）。現在のパーミッション状態に合った結果を返してください。
 
 ## ハンドラーを実装する \{#implement-the-handler\}
 
-パーミッションリクエストに応答するには、`AdaptyUISystemRequestsHandler` を継承したクラスを作成し、`handlePermission` を実装します。アプリがリクエストしないパーミッションには denied を返してください。
+:::warning
+**アプリが宣言しているパーミッションのみをリクエストしてください。それ以外のパーミッションについては、ハンドラー内のワイルドカードケース（`_`）で `AdaptyUIPermissionResult.denied('unsupported')` を返してください。** ほとんどのパーミッションでは、`Info.plist` にパーミッションの目的文字列が記載されていない状態でリクエストを行うと、iOS はアプリを強制終了します。フローの作者はいつでも任意のパーミッションのリクエストを追加できます。また、そのリクエストが追加される前にリリースされたアプリバージョンにもフローが適用されます。
+:::
+
+パーミッションリクエストの結果をフローに渡すには、`AdaptyUISystemRequestsHandler` クラスを継承したクラスを作成し、`handlePermission` メソッドを実装します。この例では、ハンドラーがプッシュ通知とカメラアクセスをリクエストします。それ以外のパーミッションについては、ダイアログを表示せずに `AdaptyUIPermissionResult.denied('unsupported')` を返します。
 
 ```dart showLineNumbers title="Flutter"
+
 
 class FlowSystemRequestsHandler extends AdaptyUISystemRequestsHandler {
   @override
@@ -48,17 +62,16 @@ class FlowSystemRequestsHandler extends AdaptyUISystemRequestsHandler {
     AdaptyUIPermission permission,
     Map<String, String>? customArgs,
   ) async {
-    // Answer "denied" to every permission your app doesn't request
-    if (permission != AdaptyUIPermission.push) {
-      return const AdaptyUIPermissionResult.denied();
-    }
-
     try {
-      final status = await Permission.notification.request();
-      return status.isGranted
-          ? const AdaptyUIPermissionResult.granted()
-          : const AdaptyUIPermissionResult.denied();
+      return await switch (permission) {
+        AdaptyUIPermission.push => requestPush(),
+        AdaptyUIPermission.camera => requestCamera(),
+        // Add a case for each permission that your app requests.
+        // A permission that this app version doesn't request: pass the result without a dialog.
+        _ => Future.value(const AdaptyUIPermissionResult.denied('unsupported')),
+      };
     } catch (_) {
+      // Not the user's choice: the flow runs the After response actions.
       return const AdaptyUIPermissionResult.denied();
     }
   }
@@ -71,30 +84,279 @@ class FlowSystemRequestsHandler extends AdaptyUISystemRequestsHandler {
 }
 ```
 
-`handlePermission` が受け取る引数:
+別のパーミッションをリクエストするには、`switch` 式にそのケースを追加してください。次に、[各パーミッションのコード](#code-for-each-permission)からその関数を追加します。
+
+`requestPush` 関数と `requestCamera` 関数は、[新しい拒否と以前の拒否を区別する](#tell-a-new-refusal-from-an-earlier-refusal)のヘルパーを使用します。
+
+### リクエストを読み取る \{#read-the-request\}
+
+`handlePermission` メソッドは以下を受け取ります：
 
 - **`view`**: リクエストを送信したフロービュー。
-- **`permission`**: フローがリクエストするパーミッション。**Request permission** アクションは `AdaptyUIPermission.push` を送信します。
-- **`customArgs`**: リクエストのカスタム引数。**Request permission** アクションは何も送信しないため、値は `null` です。
+- **`permission`**: アクションで選択されたパーミッション。`AdaptyUIPermission` クラスには [パーミッションを宣言する](#declare-the-permissions) の各値に対応する定数があり、キャメルケースで命名されています。例えば、`location_when_use` に対しては `AdaptyUIPermission.locationWhenInUse` のようになります。`value` プロパティは値を文字列として返します。
+- **`customArgs`**: リクエストのカスタム引数。**Request permission** アクションは何も送信しないため、値は `null` になります。
 
-`handlePermission` がスローした場合や完了しない場合、フローは応答を受け取れず、画面にとどまり続けます。上記の例でエラーをキャッチしているのはこのためです。
+### 結果をフローに渡す \{#pass-the-result-to-the-flow\}
 
-付与された権限により、アプリは通知を表示できるようになります。プッシュ通知を受信するには、フロー外でアプリが行うのと同様に、プッシュプロバイダーにデバイスを登録してください。
+結果をフローに渡すには:
 
-ハンドラーが登録されると、Adapty SDK はアプリのレビューリクエストを `handleAppReviewRequest` に渡します。このメソッドのデフォルト実装は何も行いません。以下の例では、ネイティブのレビュープロンプトをそのまま表示します。
+1. `handlePermission` メソッド内でシステムダイアログを表示します。
+2. ユーザーが許可した場合は `AdaptyUIPermissionResult.granted()` を、拒否した場合は `AdaptyUIPermissionResult.denied()` を返します。
+3. フローに **When denied** アクションを実行させるには、`AdaptyUIPermissionResult.denied` の引数として `'denied'`、`'restricted'`、または `'permanently_denied'` を渡します。例: `AdaptyUIPermissionResult.denied('permanently_denied')`。この引数がない場合、フローは **After response** アクションを実行します。
+
+<FlowPermissionStrings />
+
+`AdaptyUIPermissionResult.granted` コンストラクターもオプション引数を取ります。たとえば、`AdaptyUIPermissionResult.granted('limited')` のように使用します。
+
+### フロー内の拒否と以前の拒否を区別する \{#tell-a-new-refusal-from-an-earlier-refusal\}
+
+アナリティクスでは、フロー内でパーミッションを拒否したユーザーと、以前に拒否したユーザーを区別できます。このダイアログでユーザーが拒否した場合は `denied` を渡してください。ユーザーが以前に拒否したため OS がダイアログを表示しない場合は `permanently_denied` を渡してください。どちらの引数も **When denied** アクションを実行しますが、[`flow_permission_answered` イベント](#track-permission-requests-in-analytics)の `outcome` プロパティで区別できます。
+
+`requestAndAnswer` 関数は、permission_handler を使ってパーミッションをリクエストし、その結果をフローに返します。[各パーミッションステータスの引数](#arguments-for-each-permission-status)には、`PermissionStatus` 列挙型の各値に対して関数が渡す引数を記載しています。
+
+`requestAndAnswer` 関数は、パーミッションリクエストの前後の状態を比較することで、これらを区別します。比較によって変わるのは、フローが実行するアクションのうちの一つだけです。ユーザーがダイアログを選択せずに閉じた場合、またはiOSでアラートが表示されなかった場合、この関数は引数なしで「未許可」の結果を渡します。フローはその後、**After response** アクションを実行します。
+
+各パーミッション用の関数では、次のヘルパーを使用します：
+
+```dart showLineNumbers title="Flutter"
+/// How long to wait for an iOS alert: under 60 seconds, when the flow reports flow_permission_unanswered.
+const iosAlertTimeout = Duration(seconds: 50);
+
+/// The result for a permission_handler status.
+AdaptyUIPermissionResult answerFromStatus(PermissionStatus status) {
+  return switch (status) {
+    PermissionStatus.granted => const AdaptyUIPermissionResult.granted('granted'),
+    PermissionStatus.limited => const AdaptyUIPermissionResult.granted('limited'),
+    PermissionStatus.provisional => const AdaptyUIPermissionResult.granted('provisional'),
+    PermissionStatus.restricted => const AdaptyUIPermissionResult.denied('restricted'),
+    PermissionStatus.permanentlyDenied => const AdaptyUIPermissionResult.denied('permanently_denied'),
+    PermissionStatus.denied => const AdaptyUIPermissionResult.denied('denied'),
+  };
+}
+
+/// Requests [permission] and passes the result with the argument that the flow expects.
+/// On iOS, [timeout] limits the wait for the alert.
+Future<AdaptyUIPermissionResult> requestAndAnswer(
+  Permission permission, {
+  Duration? timeout,
+}) async {
+  if (Platform.isIOS) {
+    // On iOS, permission_handler reports "not asked yet" as denied.
+    final before = await permission.status;
+    // Decided earlier: iOS shows no alert, so pass the result right away.
+    if (before != PermissionStatus.denied) return answerFromStatus(before);
+
+    var request = permission.request();
+    if (timeout != null) {
+      request = request.timeout(timeout, onTimeout: () => permission.status);
+    }
+    return switch (await request) {
+      // permission_handler reports "Don't Allow" in this alert as permanentlyDenied.
+      PermissionStatus.permanentlyDenied => const AdaptyUIPermissionResult.denied('denied'),
+      // Still not asked: the user closed the alert without making a choice, or the alert didn't appear.
+      PermissionStatus.denied => const AdaptyUIPermissionResult.denied(),
+      final after => answerFromStatus(after),
+    };
+  }
+
+  final rationaleBefore = await permission.shouldShowRequestRationale;
+  return answerOnAndroid(await permission.request(), permission, rationaleBefore);
+}
+
+/// Applies the Android rationale rule to a permission_handler result.
+Future<AdaptyUIPermissionResult> answerOnAndroid(
+  PermissionStatus status,
+  Permission permission,
+  bool rationaleBefore,
+) async {
+  // A rationale before the request: the user saw the dialog and declined it again.
+  if (status == PermissionStatus.permanentlyDenied && rationaleBefore) {
+    return const AdaptyUIPermissionResult.denied('denied');
+  }
+  // No rationale before or after: the user closed the first dialog without making a choice.
+  if (status == PermissionStatus.denied && !await permission.shouldShowRequestRationale) {
+    return const AdaptyUIPermissionResult.denied();
+  }
+  return answerFromStatus(status);
+}
+
+/// The Android API level of the device.
+Future<int> androidSdkInt() async => (await DeviceInfoPlugin().androidInfo).version.sdkInt;
+```
+
+### エラーの処理 \{#handle-errors\}
+
+`handlePermission` メソッドがエラーをスローした場合、バージョン4.4.1より前のAdapty Flutter SDKはフローに結果を渡さないため、`FlowSystemRequestsHandler` クラスが自らエラーをキャッチします。`handlePermission` メソッドが完了しない場合、フローはそのスクリーンに留まり続けます。そのため、`requestAndAnswer` 関数はiOSアラートのタイムアウトを受け取ります。タイムアウト後、iOSのpermission_handlerはiOSが認証ステータスを返すまで呼び出しを開いたままにします。それまでの間、他のすべてのpermission_handler呼び出しはエラーをスローします。そのため、次のパーミッションリクエストでは、フローは **After response** アクションを実行します。
+
+### アプリレビューリクエスト \{#app-review-requests\}
+
+アプリがハンドラーを登録すると、Adapty SDKはアプリレビューリクエストを`handleAppReviewRequest`メソッドに渡します。基本メソッドは何も行わないため、この例ではネイティブのレビュープロンプトがそのまま表示されます。
 
 ## ハンドラーを登録する \{#register-the-handler\}
 
 :::warning
-**ハンドラーがないと、フローはパーミッションリクエストの手前で停止します。** アプリにハンドラーが登録されていない場合、Adapty SDK は iOS および Android の両方で、フローに対して返答を送信しません。フローはリクエストを送信した画面のまま停止し、**After response** アクションは実行されません。
+**ハンドラーがないと、ユーザーに許可ダイアログが表示されません。** アプリにハンドラーが登録されていない場合、Adapty Flutter SDK 4.4.1 より前のバージョンでは、iOS および Android のどちらでもフローに結果が渡されません。フローは許可リクエストを送信した画面のまま停止します。バージョン 4.4.1 以降では、SDK は引数なしで未許可の結果を渡し、フローは **After response** アクションを実行します。
 :::
 
-すべてのフローからのパーミッションリクエストをハンドラーに送るには、フローを表示する前に `AdaptyUI().setSystemRequestsHandler` を一度呼び出してください。たとえば、フローイベントオブザーバーを設定した直後に呼び出します。
+フローからのすべてのパーミッションリクエストをハンドラーに送るには、フローを表示する前に一度 `AdaptyUI().setSystemRequestsHandler` メソッドを呼び出します。たとえば、フローイベントオブザーバーを設定した直後に呼び出します：
 
 ```dart showLineNumbers title="Flutter"
 AdaptyUI().setSystemRequestsHandler(FlowSystemRequestsHandler());
 ```
 
-## パーミッションリクエストをテストする \{#test-the-permission-request\}
+## パーミッションを宣言する \{#declare-the-permissions\}
 
-iOSはアプリのインストールごとに通知ダイアログを1回だけ表示します。Androidはユーザーが許可するか、2回拒否した後は表示されなくなります。テスト中にフローを確認するには、デバイスからアプリを削除して再インストールしてください。その後、フローを開いて **Request permission** アクションに到達させます。画面が表示されたままでダイアログが表示されない場合、フローが返答を受け取っていません。フローを表示する前にアプリがハンドラーを登録しているか確認してください。ダイアログなしでフローが次に進んでしまう場合は、AndroidアプリがPOST_NOTIFICATIONSを宣言してAndroid 13以降をターゲットにしているか、またiOSの`Podfile`でPERMISSION_NOTIFICATIONSが有効になっているかを確認してください。
+ハンドラーがリクエストする各パーミッションについて、iOS では `ios/Runner/Info.plist` に、Android では `android/app/src/main/AndroidManifest.xml` に以下の宣言を追加してください：
+
+<FlowPermissionDeclarations />
+
+例えば、通知とカメラアクセスのみをリクエストするアプリの場合、iOS の `Info.plist` に `NSCameraUsageDescription` キーを追加します。Android では、次のパーミッションを宣言します：
+
+```xml showLineNumbers title="android/app/src/main/AndroidManifest.xml"
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- ... -->
+</manifest>
+```
+
+バージョン4.0.0以降、Adapty Flutter SDKはiOSを[Swift Package Manager](migration-to-flutter-sdk-v4#ios-native-sdks-now-come-through-swift-package-manager)でのみビルドするようになったため、permission_handler_appleもSwift Package Managerでビルドされます。permission_handler_appleは、`Info.plist`に目的文字列が含まれている場合のみパーミッションを追加し、`Podfile`のマクロは不要になりました。追加されていないパーミッションはdeniledを返し、iOSにはダイアログが表示されません。詳細は[permission_handler README](https://pub.dev/packages/permission_handler)のルールに従ってください：
+
+- **`Info.plist` のキーを追加または変更した後**：`rm -rf ~/Library/Developer/Xcode/DerivedData` を実行して、Xcode のパッケージキャッシュを一度クリアしてください。
+- **Xcode.app からビルドする場合**：permission_handler が `Info.plist` を見つけられないため、すべてのパーミッションが除外され、すべてのリクエストが拒否として返されます。README に記載されているように、`launchctl setenv` を使って `PERMISSION_HANDLER_INFO_PLIST` 変数を設定してください。
+
+各パーミッションがユーザーに表示する内容、必要な OS バージョン、渡すべき結果については、[iOS](ios-system-permissions) および [Android](android-system-permissions) のシステムパーミッションを参照してください。
+
+## 権限リクエストのテスト \{#test-the-permission-request\}
+
+iOS はアプリのインストールごとに各権限アラートを一度だけ表示します。これは iOS がユーザーの選択を保持しているためです。ただし、以下の権限はその例外です。
+
+- **位置情報**: **Allow Once** の有効期限が切れると、位置情報のアラートが再度表示されます。2回目のアラートでは、アクセスを「常に許可」または「正確な位置情報」にアップグレードできます。正確な位置情報を求めるアラートは、後のセッションで再度表示される場合があります。
+- **ヘルスデータ**: ヘルスのアクセスシートは、アプリが初めてリクエストするデータタイプごとに再度表示されます。
+- **アプリのトラッキング（ATT）**: EUでは、ユーザーがアラートでトラッキングを許可または拒否してから1年後に、アプリが再度確認できます。
+- **カレンダー**: iOS 17以降では、ユーザーが書き込み専用アクセスを許可した後、フルアクセスへの最初のリクエスト時に2回目のアラートが表示されます。
+
+Androidは、ユーザーが権限を許可するとダイアログの表示を停止します。Android 11以降では、ユーザーが2回権限を拒否した場合もダイアログの表示を停止します。フローのテスト中にiOSまたはAndroidで権限ダイアログを再度表示するには、デバイスからアプリを削除して再インストールしてください。その後、フローを開いて **Request permission** アクションに到達してください。
+
+ダイアログが表示されない場合は、以下のリストで原因を確認してください。
+
+- **画面がそのまま残る**: アプリがフローに結果を渡していません。フローを表示する前にハンドラーを登録してください。Android では `AdaptyUIFlowPlatformView` ウィジェットを使ってフローを表示してください。
+- **フローが先に進む**: フローはパーミッションリクエストを送信した直後に結果を受け取りました。ハンドラーを登録し、両プラットフォームでパーミッションを宣言してください。iOS では `Info.plist` キーを追加した後に DerivedData をクリアしてください。Android の通知については、Android 13 以降をターゲットにしてください。
+
+## 分析で権限リクエストを追跡する \{#track-permission-requests-in-analytics\}
+
+各権限リクエストに対するユーザーの反応を確認するには、[フローイベントオブザーバー](flutter-handling-events#analytics-events)の `flowViewDidReceiveAnalyticEvent` メソッドで権限イベントを読み取ってください。
+
+<FlowPermissionEvents />
+
+## 各パーミッションのコード \{#code-for-each-permission\}
+
+このセクションの各関数は1つのパーミッションをリクエストし、その結果をフローに返します。他のパーミッション用の関数は2つのパターンに従います。`requestCamera` 関数は直接リクエストを示し、`requestLocationWhenInUse` 関数はiOSアラートにタイムアウトを設定したリクエストを示します。各OSで何をリクエストし、どの結果を渡すかについては、[iOS](ios-system-permissions)と[Android](android-system-permissions)のシステムパーミッションを参照してください。
+
+### 各パーミッションに対応するライブラリの呼び出し \{#library-calls-for-each-permission\}
+
+各関数は、システムダイアログを表示するために [permission_handler](https://pub.dev/packages/permission_handler) を使用します。以下の表は、各値に対してリクエストする `Permission` 定数の一覧です。ダッシュ（-）は、そのOSでは permission_handler に対応するリクエストがないことを意味します。該当するパーミッションには `AdaptyUIPermissionResult.denied('unsupported')` を返すか、[プラットフォームチャンネル](https://docs.flutter.dev/platform-integration/platform-channels) を通じて独自のプラットフォームコードでリクエストしてください。
+
+| 値 | iOS | Android |
+|:------|:----|:--------|
+| `push` | `Permission.notification` | Android 13以降では`Permission.notification`。Android 12以前では、リクエストなしで`Permission.notification.isGranted` |
+| `tracking` | `Permission.appTrackingTransparency` | — |
+| `location_when_use` | `Permission.locationWhenInUse` | `Permission.locationWhenInUse`（正確な位置情報と大まかな位置情報をリクエスト） |
+| `location_always` | `Permission.locationWhenInUse`が許可された後に`Permission.locationAlways` | `Permission.locationWhenInUse`が許可された後に`Permission.locationAlways` |
+| `location_full_accuracy` | `Permission.locationWhenInUse`の後、[geolocator](https://pub.dev/packages/geolocator)の`Geolocator.requestTemporaryFullAccuracy` | `Permission.locationWhenInUse`の後、geolocatorの`Geolocator.getLocationAccuracy` |
+| `camera` | `Permission.camera` | `Permission.camera` |
+| `microphone` | `Permission.microphone` | `Permission.microphone` |
+| `photos` | `Permission.photos` | Android 13以降では`Permission.photos`と`Permission.videos`、Android 12以前では`Permission.storage` |
+| `media_library` | `Permission.mediaLibrary` | Android 13以降では`Permission.audio`、Android 12以前では`Permission.storage` |
+| `music` | — | — |
+| `speech` | `Permission.speech` | `Permission.microphone` |
+| `contacts` | `Permission.contacts` | `Permission.contacts` |
+| `calendar` | `Permission.calendarFullAccess` | `Permission.calendarFullAccess` |
+| `reminders` | `Permission.reminders` | — |
+| `health` | — | — |
+| `motion` | `Permission.sensors` | `Permission.activityRecognition` |
+| `bluetooth` | `Permission.bluetooth` | Android 12以降では`Permission.bluetoothScan`と`Permission.bluetoothConnect`、Android 11以前では`Permission.location` |
+| `local_network` | — | API 37以上をターゲットにしたアプリでAndroid 17以降では`Permission.accessLocalNetwork`。それ以外の場合は、リクエストなしで`AdaptyUIPermissionResult.granted('granted')`を返す |
+| `homekit` | — | — |
+| `focus_status` | — | — |
+| `siri` | `Permission.assistant` | — |
+
+iOSでのみ使用できる `permission_handler` の定数は次のとおりです: `Permission.reminders`、`Permission.mediaLibrary`、`Permission.appTrackingTransparency`、`Permission.assistant`。Androidでは、これらに対してダイアログは表示されません: `Permission.reminders` と `Permission.mediaLibrary` は「granted」を返すため、フローは **When allowed** のアクションを実行します。`Permission.appTrackingTransparency` と `Permission.assistant` は「denied」を返します。Androidでは、`Permission.sensors` が身体センサーの権限です: `motion` には `Permission.activityRecognition` をリクエストしてください。
+
+ライブラリが呼び出すこれらの値は、[iOS](ios-system-permissions) と [Android](android-system-permissions) のシステム権限とは異なります：
+
+- **`tracking`**: `Permission.appTrackingTransparency`の`request()`メソッドは、ユーザーがトラッキングを許可または拒否する前にのみアラートを表示します。EUでは、ユーザーがアラートでトラッキングを許可または拒否してから1年後に、iOSはアプリが再度確認することを許可します。ただし、permission_handlerは再度アラートを表示できず、保存されたステータスを返します。
+- **`location_always`**: iOSでは、`Permission.locationAlways`の`request()`メソッドは、ユーザーがアプリ使用中の位置情報アクセスを許可するまで例外をスローします。そのため、新規ユーザーには2つのアラートが表示されます。最初にアプリ使用中の位置情報アクセスに関するアラート、次にアップグレードアラートです。アプリがフローに`provisional`を渡すことはありません。アプリ使用中の位置情報アクセスが許可されると、ユーザーがアップグレードアラートで選択する前にメソッドが返ります。結果を渡すには、[アップグレードアラートが閉じるまで待機](ios-system-permissions#location_always)してから、`Permission.locationAlways.status`プロパティを読み取ってください。
+- **`location_full_accuracy`**: iOSでは、`Geolocator.requestTemporaryFullAccuracy`メソッドは、ユーザーがおおよその位置情報を維持する場合と、iOSがアラートを表示しない場合の両方で`LocationAccuracyStatus.reduced`を返します。このメソッドを呼び出す際は、`purposeKey`パラメータを`Info.plist`内の`NSLocationTemporaryUsageDescriptionDictionary`ディクショナリのキーに設定してください。それ以外のキーを指定した場合、iOSはアラートを表示しません。
+- **`speech`**: Androidでは、`Permission.microphone`定数は`RECORD_AUDIO`パーミッションのみをリクエストします。permission_handlerは音声認識サービスがないデバイスを検出しません。そのようなデバイスでフローに`unsupported`を渡すには、[プラットフォームチャネル](https://docs.flutter.dev/platform-integration/platform-channels)を通じて`SpeechRecognizer.isRecognitionAvailable()`メソッドを呼び出してください。
+- **`calendar`**: Androidでは、イベントの読み取りのみを行うアプリでも、`READ_CALENDAR`と`WRITE_CALENDAR`の両方のパーミッションを宣言してください。マニフェストにどちらかのパーミッションがない場合、`Permission.calendarFullAccess`へのリクエストはダイアログを表示せずに`PermissionStatus.denied`を返します。
+- **`reminders`**: iOS 17以降のみをサポートするアプリでも、`NSRemindersUsageDescription`キーを`Info.plist`に追加してください。このキーがないと、permission_handlerはリマインダーを除外し、iOSはダイアログを表示しません。
+- **`calendar`と`reminders`**: iOSで`EKEventStore`クラスのリクエストメソッドが失敗した場合、permission_handlerは`PermissionStatus.permanentlyDenied`を報告するため、`requestAndAnswer`関数は引数なしではなく`denied`を渡します。
+
+### プッシュ通知 \{#push\}
+
+`POST_NOTIFICATIONS` パーミッションを Android マニフェストに追加してください。iOS では `Info.plist` にキーを追加する必要はありません。システムパーミッションの詳細は [iOS](ios-system-permissions#push) および [Android](android-system-permissions#push) をご覧ください。
+
+```dart showLineNumbers title="Flutter"
+Future<AdaptyUIPermissionResult> requestPush() async {
+  if (Platform.isAndroid && await androidSdkInt() < 33) {
+    // Android 12 and earlier show no dialog: pass the result from the notification settings.
+    return await Permission.notification.isGranted
+        ? const AdaptyUIPermissionResult.granted('granted')
+        : const AdaptyUIPermissionResult.denied('permanently_denied');
+  }
+  return requestAndAnswer(Permission.notification);
+}
+```
+
+- ユーザーが通知の許可を付与した場合、アプリは通知を表示できます。プッシュ通知を受信するには、フロー外でアプリが行うのと同様に、プッシュプロバイダーにデバイスを登録してください。
+- **制限事項**: iOS で `requestAuthorization(options:)` メソッドが失敗した場合、permission_handler は `PermissionStatus.permanentlyDenied` を報告するため、`requestPush` 関数は引数なしではなく `denied` を渡します。
+
+### アプリ使用中の位置情報 \{#location_when_use\}
+
+`NSLocationWhenInUseUsageDescription` キーを `Info.plist` に追加してください。`ACCESS_COARSE_LOCATION` および `ACCESS_FINE_LOCATION` パーミッションを Android マニフェストに追加してください。システムパーミッションについては [iOS](ios-system-permissions#location_when_use) および [Android](android-system-permissions#location_when_use) を参照してください。
+
+```dart showLineNumbers title="Flutter"
+Future<AdaptyUIPermissionResult> requestLocationWhenInUse() {
+  // On Android, this requests precise and approximate location together.
+  return requestAndAnswer(Permission.locationWhenInUse, timeout: iosAlertTimeout);
+}
+```
+
+- **制限事項**: Androidでは、リクエスト前に permission_handler がおおよその位置情報を denied として報告します。おおよその位置情報のみ許可したユーザーは、正確な位置情報を許可するまで、リクエストのたびにダイアログが表示されます。ダイアログでどちらを選択しても、permission_handler は granted を返します。
+
+### カメラ \{#camera\}
+
+`NSCameraUsageDescription` キーを `Info.plist` に追加し、`CAMERA` パーミッションを Android マニフェストに追加してください。[iOS](ios-system-permissions#camera) および [Android](android-system-permissions#camera) のシステムパーミッションを参照してください。
+
+```dart showLineNumbers title="Flutter"
+Future<AdaptyUIPermissionResult> requestCamera() async {
+  if (Platform.isAndroid) {
+    final features = (await DeviceInfoPlugin().androidInfo).systemFeatures;
+    if (!features.contains('android.hardware.camera.any')) {
+      return const AdaptyUIPermissionResult.denied('unsupported');
+    }
+  }
+  return requestAndAnswer(Permission.camera);
+}
+```
+
+### パーミッションステータスごとの引数 \{#arguments-for-each-permission-status\}
+
+`permission_handler` の `PermissionStatus` 列挙型の各値に対して、`requestAndAnswer` 関数は以下の引数を渡します：
+
+| `PermissionStatus` | 渡す引数 | フローが実行するアクション |
+|:-------------------|:---------------|:--------|
+| `granted` | `granted` | **許可されたとき** |
+| `limited` | `limited` | **許可されたとき** |
+| `provisional` | `provisional` | **許可されたとき** |
+| `restricted` | `restricted` | **拒否されたとき** |
+| Android での `denied`（リクエスト後に理由の説明あり） | `denied` | **拒否されたとき** |
+| Android での `denied`（リクエスト後に理由の説明なし：ユーザーが選択せずに最初のダイアログを閉じた） | 引数なし | **応答後** |
+| iOS でのリクエスト後の `denied`：ユーザーが選択せずにアラートを閉じた、またはアラートが表示されなかった | 引数なし | **応答後** |
+| iOS でのリクエストによって返された `permanentlyDenied` | `denied` | **拒否されたとき** |
+| リクエスト前の iOS での `permanentlyDenied` | `permanently_denied` | **拒否されたとき** |
+| リクエスト前の Android での `permanentlyDenied`（理由の説明あり：ユーザーが再度ダイアログを拒否した） | `denied` | **拒否されたとき** |
+| リクエスト前の Android での `permanentlyDenied`（理由の説明なし：Android がダイアログを表示しなかった） | `permanently_denied` | **拒否されたとき** |
+
+iOSでは、permission_handlerはほとんどの拒否に対して`PermissionStatus.permanentlyDenied`を返します。アラート直後も同様で、アプリがまだリクエストしていない権限に対しては`PermissionStatus.denied`を返します。`requestAndAnswer`関数はまずリクエスト前に`permission.status`プロパティを読み取ります。リクエスト前の`PermissionStatus.permanentlyDenied`は以前の拒否を意味し、リクエスト後の`PermissionStatus.permanentlyDenied`はそのアラートでの拒否を意味します。位置情報アラートを閉じた場合は`PermissionStatus.denied`が返されます。Androidでは、permission_handlerは最初の拒否に対して`PermissionStatus.denied`を返し、ユーザーが再度拒否するかAndroidがダイアログを表示しない場合に`PermissionStatus.permanentlyDenied`を返します。これらのケースを区別するために、この関数はリクエスト前にrationale（説明）を読み取ります。rationaleが存在する場合、ユーザーはダイアログを見たことになり、関数は`denied`引数を渡します。
