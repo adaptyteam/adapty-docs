@@ -351,3 +351,10 @@ repeated here.
   to 100 characters. Regular onboarding A/B tests also get `ab_test_id` and the variant fields, which
   the docs don't call out. The same branch drops the segment-title fallback from `cohort_name`, which
   is now the audience title only (the docs already describe it that way).
+- **`consecutive_payments` counts transactions in the chain, not uninterrupted periods (backend code,
+  2026-12-07).** The value is the number of transactions with the same original transaction ID, up to and
+  including the current one, so it keeps counting after a lapse when the user resubscribes under the same
+  original transaction ID. The field rows in `webhook-event-types-and-fields`, `messaging` and
+  `analytics-integration` used to say "periods without interruptions"; a support engineer found the count
+  unchanged after a 2–3-month lapse. Ticket language: "comeback", "resubscribed but consecutive_payments
+  didn't reset".
