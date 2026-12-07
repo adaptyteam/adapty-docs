@@ -280,6 +280,7 @@ The question the skill asks before it writes?
 - **Show a `confirm` turn whenever the session writes**: it shows the reader that the skill asks first.
 - **Always set `caption`** to say that the conversation is an example and that the numbers are made up. Invented numbers without a caption read as a benchmark.
 - **Keep a plain code block for prompts readers copy**: a transcript shows the session, but readers can't copy a prompt from it.
+- **No connection setup in the article**: don't add a **Before you start** item, a step, or a note about connecting the Adapty MCP server or the CLI (adding a connector, signing in, choosing between the two). The skills detect the connection and set it up themselves, so the `<AdaptySkillsInstall />` snippet is all the setup a skill article gives. **Before you start** lists only what the skill can't do for the reader: a store connection, an add-on, the SDK, data in the account.
 
 ### Release Notes
 - Group by: New features, Improvements, Bug fixes, Breaking changes
