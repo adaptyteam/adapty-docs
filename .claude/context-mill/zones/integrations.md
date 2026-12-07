@@ -358,3 +358,11 @@ repeated here.
   `analytics-integration` used to say "periods without interruptions"; a support engineer found the count
   unchanged after a 2–3-month lapse. Ticket language: "comeback", "resubscribed but consecutive_payments
   didn't reset".
+- **Identifying a user sends no event (backend code, 2026-12-07; two accounts in two weeks).** The webhook
+  payload reads `customer_user_id` from the profile when the event is sent, and nothing in the integration
+  layer reacts to identification. A purchase made before `identify()` therefore goes out with
+  `customer_user_id: null`, and the ID appears only from the next event of that profile. The
+  `customer_user_id` row of `webhook-event-types-and-fields` carries the prescription: store `profile_id`
+  and look the user up with the server-side API Get profile request. Ticket language: "no webhook after
+  identify", "customer_user_id null on the purchase event", "will we get another update once the user is
+  identified".
