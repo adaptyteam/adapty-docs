@@ -304,6 +304,17 @@ Corpus-wide synonyms live in `aliases.md` and are not repeated here.
 
 ## Gaps and misses
 
+- **2026-12-07, `probe_error` in the `developer-cli-retention-messaging` setup-status table (autolog):** written from the
+  accepted feature spec and backend code before the backend release, so verify the field against the live Developer API
+  setup-status answer before the page goes live. What the page carries: `sandbox.probe_error` and `production.probe_error`
+  appear only when Apple's check of that environment failed, with `key_rejected` (Apple rejected the In-App Purchase key)
+  and `no_access` (no Retention Messaging API access in that environment); the field is an open string, so a reader treats
+  any other value as a failed check. While it is present, `realtime_url_status` of that environment is the placeholder
+  `not_configured`. `registration_status` is deprecated and derived: `not_registered` when `credentials` is `missing` or
+  `sandbox.probe_error` is present. While `sandbox.probe_error` is present, `setup-status` doesn't poll Apple for the
+  performance test and shows the saved test status. Ripple: the `retention-messaging` skill in `adaptyteam/adapty-skills`
+  reads the same field in its setup step; the translated copies of the page follow through CI.
+
 - **2026-11-26, balance correction in `developer-cli-virtual-currencies`, `virtual-currencies-skill`, `adapty-mcp` and
   `manage-adapty-with-ai` (autolog):** written from the accepted feature spec and backend code before the CLI release,
   so verify the flag names against the merged `src/cli/commands/virtual-currencies/profiles/transactions/create.ts` in
