@@ -104,3 +104,11 @@ profile) live in `aliases.md` and are not repeated here.
   the subscriptions with `expires_at: null` (or `expires_at` equal to `purchased_at` after a refund);
   **Non-Subscriptions** and **Consumables** go to `non_subscriptions`. Readers look for a non-consumable
   in `non_subscriptions` first. Now stated in the `Profile` schema of `adapty-api.yaml`.
+- **`deleteProfile` erases personal data, deletes purchase records, and keeps transactions** (backend
+  code, 2026-12-07). Erased from the profile: customer user ID, name, gender, email, phone, birthday, IP
+  address, `ip_country`, and the advertising IDs (also on each installation). Deleted: custom attributes,
+  integration identifiers, subscriptions, non-subscriptions, access levels, and the profile's integration
+  events with their delivery results. Kept: transactions and events, unlinked from the profile. Installation
+  data other than the advertising IDs is not deleted, whatever a support answer says. A later SDK or API
+  update that names the same profile ID makes the profile active again, so don't document "a returning
+  user gets a new profile". Now stated in the operation description in `adapty-api.yaml`.
