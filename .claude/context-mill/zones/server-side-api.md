@@ -99,3 +99,8 @@ profile) live in `aliases.md` and are not repeated here.
   and `ss-authorization` claims a public API key authenticates this API while the spec's only scheme is
   the secret key. Both are cases where the article drifted from the spec — the spec wins.
 
+- **Lifetime purchases are in the profile's `subscriptions`, not `non_subscriptions`** (backend code,
+  2026-12-07). The split follows the product's **Subscription duration** in Adapty: **Lifetime** joins
+  the subscriptions with `expires_at: null` (or `expires_at` equal to `purchased_at` after a refund);
+  **Non-Subscriptions** and **Consumables** go to `non_subscriptions`. Readers look for a non-consumable
+  in `non_subscriptions` first. Now stated in the `Profile` schema of `adapty-api.yaml`.
