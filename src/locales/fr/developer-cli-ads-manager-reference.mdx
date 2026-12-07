@@ -1,10 +1,10 @@
 ---
-title: "Commandes Ads Manager pour la CLI développeur Adapty"
-description: "Référence pour toutes les commandes adapty asa — campagnes, groupes d'annonces, mots-clés, publicités, segments, automatisations, métriques et historique des modifications."
+title: "Commandes Ads Manager pour l'Adapty Developer CLI"
+description: "Référence pour chaque commande adapty asa — campagnes, groupes d'annonces, mots-clés, annonces, segments, automatisations, Ads Autopilot, métriques et historique des modifications."
 metadataTitle: "Commandes CLI Ads Manager | Documentation Adapty"
 ---
 
-Cet article liste toutes les commandes [Ads Manager](adapty-ads-manager) dans la CLI Adapty, avec leurs arguments, indicateurs et valeurs acceptées. Les commandes Ads Manager sont regroupées sous le topic `adapty asa`.
+Cet article liste toutes les commandes [Ads Manager](adapty-ads-manager) disponibles dans l'Adapty CLI, avec leurs arguments, options et valeurs acceptées. Les commandes Ads Manager commencent par `adapty asa`.
 
 :::link
 Pour les prérequis, les bonnes pratiques d'écriture et des exemples concrets, consultez [Gérer Ads Manager depuis la CLI](developer-cli-ads-manager).
@@ -853,6 +853,577 @@ adapty asa automations runs <automation-id>
 
 Accepte les [indicateurs de pagination](#global-flags).
 
+## Pilote automatique de mots-clés \{#keyword-autopilot\}
+
+Inscrivez un mot-clé dans le [pilote automatique de mots-clés](ads-manager-autopilot). Ce pilote définit ensuite l'enchère du mot-clé. Lorsque les utilisateurs payants issus du mot-clé coûtent bien plus cher que la cible, le pilote automatique [met le mot-clé en pause](ads-manager-autopilot-how-it-works#why-ads-autopilot-pauses-a-keyword) dans Apple Ads. Les commandes `keyword-autopilot` effectuent les actions suivantes :
+
+- Activez ou désactivez le pilote automatique des mots-clés, et changez son mode.
+- Affichez les mots-clés que vous pouvez enregistrer.
+- Enregistrez un mot-clé, ou tous les mots-clés éligibles d'un groupe d'annonces ou d'une campagne, et désenregistrez des mots-clés.
+- Lisez l'état du pilote automatique et des mots-clés enregistrés, ainsi que ses décisions.
+
+Le pilote automatique des mots-clés dispose de deux modes :
+
+- **`dry_run`** : Le pilote automatique prend ses décisions et les liste dans [`decisions`](#adapty-asa-keyword-autopilot-decisions), mais n'envoie rien à Apple Ads. C'est le mode **Preview**.
+- **`live`** : Le pilote automatique modifie les enchères des mots-clés dans Apple Ads et peut mettre des mots-clés en pause.
+
+Une entreprise démarre avec le pilote automatique de mots-clés activé, en mode `dry_run`. Vous configurez les modes du pilote automatique de mots-clés et du [pilote automatique de budget](#budget-autopilot) séparément.
+
+Les commandes acceptent deux types d'identifiant de mot-clé :
+
+- **Autopilot keyword ID** : L'`internal_id` qu'affiche [`keyword-autopilot list`](#adapty-asa-keyword-autopilot-list). Il identifie l'inscription du mot-clé dans le pilote automatique de mots-clés. `get`, `unenroll` et `decisions --keyword` l'utilisent.
+- **Targeting keyword ID** : L'`internal_id` qu'affiche [`keywords list`](#adapty-asa-keywords-list). Il identifie le mot-clé Apple Ads. Seuls `enroll` et `eligibility` l'utilisent, en tant que `--targeting-keyword`.
+
+Une entreprise peut avoir jusqu'à 10 000 mots-clés dans le pilote automatique de mots-clés. Les mots-clés non enrôlés ne comptent pas dans cette limite. Pour augmenter la limite, contactez le support Adapty.
+
+### Statuts des mots-clés et codes de pause \{#keyword-autopilot-statuses\}
+
+`status` indique [ce que fait l'autopilote sur un mot-clé](ads-manager-autopilot-how-it-works#how-ads-autopilot-sets-keyword-bids) à cet instant. Tant que `enabled` est `true`, `status` prend l'une des valeurs suivantes :
+
+| `status` | Signification |
+|---|---|
+| `ramp` | L'autopilot augmente l'enchère progressivement, jusqu'au [plafond d'enchère](#adapty-asa-keyword-autopilot-enroll), jusqu'à ce que le mot-clé reçoive des impressions. Chaque mot-clé commence ici |
+| `learning` | L'autopilot comptabilise les clics, les installations, les essais et les paiements pour évaluer le mot-clé |
+| `working` | Les paiements confirment que le mot-clé a atteint l'objectif. L'autopilot maintient l'enchère au niveau où le coût par utilisateur payant correspond à l'objectif |
+| `provisional` | Les premiers signaux sont encourageants, mais les paiements ne les confirment pas encore. L'autopilot retarde les augmentations d'enchère |
+| `dormant` | Même au plafond d'enchère, le mot-clé n'entre dans aucune enchère. L'autopilot agit à nouveau dessus dès que des impressions apparaissent |
+| `paused` | L'autopilot a mis le mot-clé en pause dans Apple Ads. `paused_code` indique la raison |
+| `human_review` | Apple Ads n'a pas accepté une modification. L'autopilot cesse de modifier le mot-clé jusqu'à ce que vous l'excluyez et l'enrolliez à nouveau |
+
+`enabled: false` signifie que l'autopilot ne gère pas le mot-clé. `disabled_reason` indique la raison :
+
+| `disabled_reason` | Signification |
+|---|---|
+| `awaiting_activation` | Le mot-clé attend d'être actif dans une campagne activée dans Apple Ads |
+| `external_pause` | Quelqu'un a mis en pause le mot-clé ou son groupe d'annonces dans Apple Ads. Quand le mot-clé se remet à fonctionner, l'autopilot ne le gère toujours pas |
+| `unenrolled` | Quelqu'un a exécuté `unenroll` pour le mot-clé |
+
+`paused_code` indique la raison pour laquelle l'autopilot a mis le mot-clé en pause :
+
+| `paused_code` | Signification |
+|---|---|
+| `no_download` | Le mot-clé a généré des taps, mais aucune installation |
+| `spend_guard_no_trials` | Le mot-clé a généré des installations, mais aucun essai après un budget suffisant |
+| `trials_dont_convert` | Le mot-clé a généré des essais, mais aucun paiement après un budget suffisant |
+| `weak_proxies` | Le coût attendu par utilisateur payant est resté bien au-dessus de la cible |
+| `no_volume` | Le mot-clé a reçu trop peu de trafic pour être évalué sur l'ensemble du test, ou un mot-clé `provisional` n'a reçu aucun paiement confirmé dans les délais |
+| `no_auction` | Le mot-clé n'a participé à aucune enchère au niveau du plafond d'enchère, il n'y avait donc rien à évaluer |
+| `degraded` | Le coût par utilisateur payant d'un mot-clé `working` a augmenté, et une enchère plus basse n'a pas résolu le problème |
+| `funnel_tap_to_install`, `funnel_install_to_trial`, `funnel_trial_to_paid` | L'étape de funnel concernée ne fonctionne pas pour ce mot-clé |
+
+Le pilote automatique ne relance pas un mot-clé qu'il a mis en pause. Après l'avoir relancé dans Apple Ads, il reste `paused` jusqu'à ce que vous le désinscriviez et le réinscriviez.
+
+`tier` indique la quantité de données dont dispose le pilote automatique sur le mot-clé : de `t0` (aucune) en passant par les taps (`t1`) et les installations (`t2`) jusqu'aux paiements confirmés (`t3`).
+
+Dans `dry_run`, chaque décision se termine par « (dry run: not sent to Apple) ». `status` et `tier` changent quand même, mais le mot-clé ne passe pas à l'état `paused`. L'autopilote se contente de lister une pause dans `decisions`, ce qui fait que la même décision peut se répéter lors d'exécutions ultérieures. Pour voir ce qui a été transmis à Apple Ads, consultez `apple_status` et `apple_bid` dans [`keyword-autopilot list`](#adapty-asa-keyword-autopilot-list).
+
+### adapty asa keyword-autopilot status
+
+Affiche si le pilote automatique de mots-clés est activé, et son mode.
+
+```bash
+adapty asa keyword-autopilot status
+```
+
+La réponse inclut les propriétés suivantes :
+
+- `enabled` : `true` lorsque l'autopilot est activé.
+- `live_available` : `true` quand la société peut passer en Live.
+- `dry_run` : `true` lorsque le mode stocké est `dry_run`, et `false` lorsqu'il est `live`.
+- `mode` : le mode en vigueur, `dry_run` ou `live`. Il indique `dry_run` lorsque l'autopilot est désactivé ou que `live_available` est `false`, quel que soit le mode stocké.
+- `settings_updated_at` et `settings_updated_by` : la date du dernier changement de paramètres et l'auteur de ce changement.
+
+### adapty asa keyword-autopilot update
+
+Activez ou désactivez le pilote automatique de mots-clés, ou changez son mode.
+
+```bash
+adapty asa keyword-autopilot update --mode live
+```
+
+| Flag | Description |
+|---|---|
+| `--enable` | Active le pilote automatique dans le mode enregistré |
+| `--disable` | Désactive le pilote automatique. Le mode enregistré ne change pas |
+| `--mode` | `dry_run` ou `live`. Ce flag n'active ni ne désactive le pilote automatique |
+
+Passez au moins un flag. Sans flag, la commande se termine avec le code `2`. `--enable` et `--disable` sont mutuellement exclusifs.
+
+Pour activer le pilote automatique sans modifier Apple Ads, passez `--enable --mode dry_run`. `--enable` seul conserve le mode stocké. Le mode stocké peut être `live` même si `mode` dans [`status`](#adapty-asa-keyword-autopilot-status) affiche `dry_run`. Tant que le pilote automatique est désactivé, `--mode` modifie uniquement le mode stocké.
+
+La commande compare le résultat de vos flags avec l'état actuel :
+
+- **L'état est déjà celui demandé** : La commande affiche "Nothing to change" et se termine avec le code `0`.
+- **Le résultat est Live et `live_available` est `false`** : La commande se termine avec le code `1` et ne modifie rien.
+- **Le résultat est Live** : La commande avertit sur la sortie d'erreur standard qu'en mode Live, l'autopilote modifie les enchères sur les mots-clés, peut mettre des mots-clés en pause et ne reprend jamais un mot-clé qu'il a mis en pause. Ensuite, la commande demande une confirmation, comme toute commande qui modifie votre compte.
+
+Une fois en mode Live, les prochaines exécutions de l'autopilot envoient leurs décisions à Apple Ads. Les décisions en mode `dry_run` n'atteignent jamais Apple Ads. Lorsque vous désactivez l'autopilot ou repassez en `dry_run`, l'autopilot cesse de modifier les enchères, mais n'annule pas ses modifications. Les mots-clés mis en pause par l'autopilot restent en pause.
+
+### adapty asa keyword-autopilot list
+
+Liste les mots-clés inscrits dans le pilote automatique de mots-clés, en commençant par les plus récemment mis à jour.
+
+```bash
+adapty asa keyword-autopilot list --status paused --paused-code no_volume
+```
+
+| Drapeau | Description |
+|---|---|
+| `--status` | Mot-clé [status](#keyword-autopilot-statuses). Répétable |
+| `--paused-code` | Raison pour laquelle l'autopilote a mis le mot-clé en pause, sous forme de [`paused_code`](#keyword-autopilot-statuses). Répétable |
+| `--enabled` | Conserve uniquement les mots-clés avec `enabled: true`. Un mot-clé en `paused` ou `human_review` a également `enabled: true`. `--no-enabled` conserve les autres : non inscrits, en attente d'activation ou mis en pause dans Apple Ads. Sans aucun de ces drapeaux, la liste inclut les deux |
+| `--page` | Numéro de page. Par défaut : `1` |
+| `--page-size` | Mots-clés par page. Par défaut : `50`, max : `200`. Ces limites sont plus petites que dans les autres commandes `list` |
+
+Chaque ligne affiche `status`, `tier`, `paused_code`, `apple_status`, `apple_bid` tels qu'ils étaient lors de la dernière synchronisation, ainsi que la dernière décision. L'`internal_id` de la ligne correspond à l'ID du mot-clé autopilot, et `targeting_keyword_internal_id` est son ID de mot-clé de ciblage.
+
+### adapty asa keyword-autopilot get
+
+Affiche un mot-clé inscrit : ses paramètres d'inscription, ses dépenses et chiffres d'entonnoir depuis le dernier changement d'enchère, et ses décisions récentes.
+
+```bash
+adapty asa keyword-autopilot get <autopilot-keyword-id>
+```
+
+| Argument | Description |
+|---|---|
+| `keyword-id` | ID du mot-clé Autopilot (UUID) issu de [`keyword-autopilot list`](#adapty-asa-keyword-autopilot-list) |
+
+### adapty asa keyword-autopilot eligibility
+
+Affiche les mots-clés que vous pouvez inscrire dans le pilote automatique de mots-clés. Cette commande ne fait que lire des données.
+
+```bash
+adapty asa keyword-autopilot eligibility --targeting-keyword <targeting-keyword-id> --targeting-keyword <targeting-keyword-id> --target-cpp 12.50
+```
+
+| Indicateur | Requis | Description |
+|---|---|---|
+| `--targeting-keyword` | Oui | ID du mot-clé de ciblage (UUID) issu de [`keywords list`](#adapty-asa-keywords-list). Répétez l'indicateur pour chaque mot-clé : de 1 à 200 mots-clés pour au maximum 5 apps |
+| `--target-cpp` | Non | Coût cible par utilisateur payant, pour chaque mot-clé. Avec cet indicateur, la commande affiche également deux valeurs pour chaque mot-clé éligible : `default_cap`, le plafond d'enchère que `enroll` calculerait, et `suggested_start_bid`, soit 55 % de `default_cap` |
+| `--country` | Non | Code pays à deux lettres, pour chaque mot-clé. Requis lorsque la campagne d'un mot-clé ne comporte pas de pays |
+
+La commande affiche une ligne par mot-clé : `eligible`, ou `not eligible` avec la raison. `--target-cpp`, `default_cap`, et `suggested_start_bid` sont dans la devise de votre compte Apple Ads, comme dans `enroll`. `suggested_start_bid` n'est qu'une indication : `enroll` ne l'utilise pas comme enchère.
+
+`reason` prend les valeurs suivantes :
+
+| `reason` | Libellé dans le tableau de bord | Signification |
+|---|---|---|
+| `already_enrolled` | **Already on Autopilot** | Le mot-clé est déjà inscrit. Pour le réinscrire avec de nouveaux paramètres, exécutez d'abord [`unenroll`](#adapty-asa-keyword-autopilot-unenroll) |
+| `app_not_linked` | **App is not linked to Adapty** | L'application associée au mot-clé ne contient aucune donnée Adapty |
+| `autopilot_disabled` | **Autopilot is off for your company** | L'autopilote des mots-clés est désactivé. Pour l'activer, exécutez [`keyword-autopilot update --enable`](#adapty-asa-keyword-autopilot-update) |
+| `company_limit_reached` | — | L'entreprise a atteint le nombre maximal de mots-clés autorisés dans l'autopilote. La ligne affiche également `company_limit` et `company_connected` |
+| `country_required` | **Needs a single-country campaign** | La campagne du mot-clé ne cible aucun pays, et `--country` est absent |
+| `economics_unavailable` | **No break-even target for this country yet** | Adapty ne dispose pas encore d'objectif de seuil de rentabilité pour le pays du mot-clé |
+| `maximize_conversions` | — | La campagne utilise Maximize Conversions. L'autopilote des mots-clés a besoin d'enchères sur les mots-clés que vous définissez |
+| `multi_country` | — | La campagne cible plusieurs pays. `--country` ne modifie pas cela |
+| `not_found` | **Keyword not found** | L'identifiant du mot-clé ciblé ne correspond à aucun mot-clé de votre entreprise |
+| `not_search_results` | — | La campagne n'affiche pas d'annonces dans les résultats de recherche de l'App Store |
+
+Un mot-clé éligible peut quand même échouer à l'inscription : `enroll` nécessite également un accès en écriture à l'organisation Apple Ads de la campagne.
+
+### adapty asa keyword-autopilot enroll
+
+Inscrire un mot-clé Apple Ads dans le pilote automatique de mots-clés.
+
+```bash
+adapty asa keyword-autopilot enroll --targeting-keyword <targeting-keyword-id> --target-cpp 12.50
+```
+
+| Indicateur | Requis | Description |
+|---|---|---|
+| `--targeting-keyword` | Oui | ID du mot-clé de ciblage (UUID) issu de [`keywords list`](#adapty-asa-keywords-list), pas l'ID du mot-clé autopilot |
+| `--target-cpp` | Oui | Coût cible par utilisateur payant, pas une page produit personnalisée |
+| `--country` | Non | Code pays à deux lettres. Obligatoire si la campagne du mot-clé n'a pas de pays |
+| `--cap` | Non | Plafond de mise : l'[enchère maximale](ads-manager-autopilot-how-it-works#max-bid) du mot-clé. Sans `--cap`, l'autopilot calcule lui-même le plafond |
+| `--aggressiveness` | Non | Multiplicateur pour le plafond de mise calculé. Par défaut : `1.0`. Sans effet avec `--cap` |
+
+`--target-cpp` et `--cap` sont des montants dans la devise de votre compte Apple Ads, qui est aussi la devise des enchères sur les mots-clés. La CLI ne fait aucune conversion. Ces deux options et `--aggressiveness` acceptent un nombre positif avec jusqu'à 6 décimales, par exemple `12.50`.
+
+`--cap` limite uniquement les hausses d'enchères en mode `ramp` et `learning`. L'autopilote peut enchérir sur un mot-clé `working` ou `provisional` au-delà du cap, jusqu'à plusieurs fois sa valeur. L'autopilote ne réduit pas une enchère qui dépasse déjà le cap au moment de l'inscription.
+
+Pour inscrire tous les mots-clés éligibles d'un groupe d'annonces ou d'une campagne, exécutez [`bulk-enroll`](#adapty-asa-keyword-autopilot-bulk-enroll).
+
+La réponse affiche la nouvelle inscription. Son `internal_id` correspond à l'identifiant du mot-clé dans l'autopilot.
+
+`enroll` ne définit aucune enchère et n'envoie rien à Apple Ads. L'autopilot agit lors de sa prochaine exécution planifiée et ne comptabilise les résultats qu'à partir du moment de l'inscription.
+
+Vous pouvez inscrire un mot-clé mis en pause, ou un mot-clé dans une campagne mise en pause. Le mot-clé attend avec `enabled: false` et `disabled_reason: awaiting_activation` jusqu'à ce que lui-même et sa campagne soient tous les deux actifs dans Apple Ads. L'autopilot gère ensuite le mot-clé à partir de sa prochaine exécution quotidienne.
+
+`enroll` renvoie `409` pour un mot-clé déjà inscrit, même si son `status` est `paused` ou `human_review`. L'inscription reste telle quelle. Pour réinscrire le mot-clé avec de nouveaux paramètres, exécutez d'abord `unenroll`, puis `enroll` avec son ID de mot-clé ciblé. La nouvelle inscription repart de `ramp`, avec la cible et le plafond du nouvel appel.
+
+`enroll` renvoie `422` dans les cas suivants :
+
+- La campagne n'a pas de pays associé et `--country` est absent.
+- La campagne cible plusieurs pays.
+- La campagne utilise Maximize Conversions.
+- La campagne n'affiche pas d'annonces dans les résultats de recherche App Store.
+- L'application n'a pas de données Adapty.
+- Le pays dispose de trop peu de données d'entonnoir pour l'autopilot.
+- L'entreprise a atteint sa limite de mots-clés.
+
+### adapty asa keyword-autopilot bulk-enroll
+
+Inscrit chaque mot-clé éligible d'un groupe d'annonces ou d'une campagne dans le pilote automatique de mots-clés.
+
+```bash
+adapty asa keyword-autopilot bulk-enroll --ad-group <ad-group-id> --target-cpp 12.50
+```
+
+| Flag | Requis | Description |
+|---|---|---|
+| `--ad-group` | L'un des deux | ID du groupe d'annonces (UUID) depuis [`ad-groups list`](#adapty-asa-ad-groups-list) |
+| `--campaign` | L'un des deux | ID de la campagne (UUID) depuis [`campaigns list`](#adapty-asa-campaigns-list) |
+| `--target-cpp` | Oui | Coût cible par utilisateur payant, pour chaque mot-clé, dans la devise de votre compte Apple Ads |
+| `--country` | Non | Code pays à deux lettres, pour chaque mot-clé, comme dans [`enroll`](#adapty-asa-keyword-autopilot-enroll) |
+| `--aggressiveness` | Non | Multiplicateur pour le plafond d'enchère calculé, comme dans `enroll` |
+| `--no-wait` | Non | Affiche l'ID de l'opération et n'attend pas le résultat |
+| `--timeout` | Non | Durée d'attente du résultat, en secondes. Par défaut : `900` |
+
+`bulk-enroll` ne prend pas de paramètre `--cap` : le pilote automatique calcule le cap de chaque mot-clé. Avant de démarrer, la commande demande une confirmation. L'opération ne peut pas être annulée.
+
+La limite de mots-clés par entreprise s'applique. Lorsqu'un groupe d'annonces ou une campagne contient plus de mots-clés éligibles que de places disponibles, ce sont ceux ayant généré le plus de dépenses au cours des 28 derniers jours qui les occupent. `bulk-enroll` ignore les mots-clés mis en pause dans Apple Ads, ainsi que ceux que [`eligibility`](#adapty-asa-keyword-autopilot-eligibility) refuse.
+
+La commande attend la fin de l'opération et affiche le résumé de [`bulk-status`](#adapty-asa-keyword-autopilot-bulk-status). Après `--timeout`, la commande affiche l'ID de l'opération et se termine avec le code `0`, l'opération continuant en arrière-plan. Une opération qui n'a pas abouti 90 minutes après son démarrage est considérée comme `failed`. Pour savoir si les mots-clés ont bien été inscrits, exécutez `bulk-status`. Une opération `failed` fait quitter la commande avec le code `1`.
+
+`bulk-enroll` renvoie `404` pour un groupe d'annonces ou une campagne inconnus, et `403` lorsque vous ne pouvez pas modifier l'organisation Apple Ads associée.
+
+### adapty asa keyword-autopilot bulk-status
+
+Affiche le résultat d'une opération `bulk-enroll`.
+
+```bash
+adapty asa keyword-autopilot bulk-status <operation-id>
+```
+
+La réponse comprend les propriétés suivantes :
+
+- `considered` : Les mots-clés que l'opération a vérifiés : `enrolled` plus ceux ignorés.
+- `enrolled` : Les mots-clés que l'opération a inscrits.
+- `ranked_without_spend` : Les mots-clés sans données de dépenses. L'opération les a classés avec une dépense nulle.
+- `company_limit` et `connected_total` : La limite de mots-clés de l'entreprise, et les mots-clés dans l'autopilote de mots-clés après l'opération.
+- `skipped` : Le nombre de mots-clés ignorés pour chaque raison. Les raisons sont celles de [`eligibility`](#adapty-asa-keyword-autopilot-eligibility), et `paused_in_apple` pour un mot-clé mis en pause dans Apple Ads.
+
+### adapty asa keyword-autopilot unenroll
+
+Arrêter le pilote automatique pour un mot-clé.
+
+```bash
+adapty asa keyword-autopilot unenroll <autopilot-keyword-id>
+```
+
+| Argument | Description |
+|---|---|
+| `keyword-id` | ID du mot-clé du pilote automatique (UUID) issu de [`keyword-autopilot list`](#adapty-asa-keyword-autopilot-list) |
+
+`unenroll` n'envoie rien à Apple Ads. Le pilote automatique de mots-clés cesse de modifier le mot-clé, mais n'annule pas les modifications déjà transmises à Apple Ads. Un mot-clé mis en pause par le pilote automatique reste en pause. Le mot-clé conserve son historique de décisions et reste dans `keyword-autopilot list` avec `enabled: false`. Un second `unenroll` du même mot-clé ne change rien.
+
+Avec `--json`, la commande renvoie `{"keyword_id": "<keyword-id>", "unenrolled": true}`.
+
+### adapty asa keyword-autopilot decisions
+
+Listez les décisions du pilote automatique de mots-clés, les plus récentes en premier : changements d'enchères, pauses et alertes.
+
+```bash
+adapty asa keyword-autopilot decisions --date-from 2026-11-01 --severity alert
+```
+
+| Flag | Description |
+|---|---|
+| `--date-from` | Début de la période : `YYYY-MM-DD` (début de ce jour UTC), ou une date et heure ISO 8601 avec `Z` ou un décalage UTC. Par défaut : 7 jours avant `--date-to` |
+| `--date-to` | Fin de la période : `YYYY-MM-DD` (fin de ce jour UTC), ou une date et heure ISO 8601 avec `Z` ou un décalage UTC. Par défaut : le moment de l'appel |
+| `--keyword` | ID du mot-clé Autopilot (UUID) |
+| `--severity` | `action` ou `alert`. Répétable |
+| `--limit` | Décisions par appel. Par défaut : `100`, max : `500` |
+| `--offset` | Décisions à ignorer. Max : `10000` |
+
+Chaque décision dans la liste possède les propriétés suivantes :
+
+- `text.title` : Le titre de la décision.
+- `text.saw` : Ce que l'autopilote a observé.
+- `text.why` : Pourquoi l'autopilote a pris cette décision.
+- `text.decision` : Ce que l'autopilote a décidé.
+- `bid_from` et `bid_to` : L'enchère avant et après une modification d'enchère. `null` pour les autres décisions.
+- `status_from` et `status_to` : Le statut avant et après un changement de statut. `null` pour les autres décisions.
+
+Pour lire toutes les décisions d'une période, passez un `--date-to` fixe et augmentez `--offset` page par page. Par défaut, `--date-to` correspond au moment de chaque appel, ce qui fait que les nouvelles décisions décalent les pages entre les appels. Lorsqu'il reste des décisions à lire, la sortie se termine par un indice « More decisions follow » qui indique la valeur de `--offset` pour la page suivante. Si vous n'avez pas passé `--date-to`, l'indice fournit également la valeur de `--date-to` à réutiliser. Au-delà d'un offset de 10 000, réduisez la période à la place.
+
+Sous `--json`, le CLI n'affiche aucun indice. Tant que `has_more` est `true`, passez la somme de `offset` et `limit` comme prochain `--offset`, avec le même `--date-to` à chaque appel.
+
+La commande se termine avec le code `2` lorsque la période est vide ou inversée, ou lorsqu'une date n'existe pas dans le calendrier.
+
+### adapty asa keyword-autopilot report
+
+Afficher un rapport sur les mots-clés inscrits pour une période donnée : par mot-clé, son texte Apple Ads, son `status`, son `tier`, ses dépenses et ses compteurs d'entonnoir.
+
+```bash
+adapty asa keyword-autopilot report --date-from 2026-11-01 --date-to 2026-11-14 --json
+```
+
+| Flag | Description |
+|---|---|
+| `--date-from` | Premier jour de la période (`YYYY-MM-DD`, UTC, inclus). Par défaut : 6 jours avant `--date-to` |
+| `--date-to` | Dernier jour de la période (`YYYY-MM-DD`, UTC, inclus). Par défaut : aujourd'hui. La période peut couvrir au maximum 60 jours |
+
+La commande se termine avec le code `2` si la période dépasse 60 jours ou est inversée, ou si une date n'existe pas dans le calendrier.
+
+La sortie en tableau est un résumé. Avec `--json`, la commande renvoie `company` et un tableau `keywords`. Chaque mot-clé possède des propriétés telles que les suivantes :
+
+- `apple`: Le texte, l'enchère et le statut du mot-clé dans Apple Ads.
+- `state`: Les paramètres d'inscription du mot-clé.
+- `outcome`: Les totaux pour la période, avec le `status` et le `tier` du mot-clé.
+- `daily`: Une ligne par jour, jusqu'au dernier jour complet.
+- `epochs` et `decisions`: Les périodes entre les changements d'enchère, et les décisions de l'autopilot.
+
+Le serveur rejette l'intégralité du rapport avec `422` dans les cas suivants :
+
+- Le mot-clé autopilot a plus de mots-clés que la [limite de l'entreprise](#keyword-autopilot). La limite comptabilise les mots-clés actuellement inscrits, donc une période plus courte n'aide pas.
+- La période comporte plus de 50 000 décisions et vérifications de routine. Une période plus courte aide. Près de la limite de l'entreprise, demandez un jour à la fois.
+
+## Pilote automatique de budget \{#budget-autopilot\}
+
+Le [pilote automatique de budget](ads-manager-autopilot) déplace le budget quotidien entre les campagnes d'une entreprise. Son garde-dépense met en pause les campagnes qui dépensent sans générer d'essais ni de paiements. Les commandes `budget-autopilot` font ce qui suit :
+
+- Afficher le coût cible recommandé par utilisateur payant, ainsi que les campagnes que le pilote automatique peut gérer.
+- Connecter l'entreprise au pilote automatique de budget.
+- Définir votre propre coût cible par utilisateur payant pour une application et un pays, ou revenir à la cible estimée.
+- Activer ou désactiver le pilote automatique de budget, et changer son mode.
+- Lire l'état du pilote automatique et des campagnes gérées, ainsi que ses décisions.
+- Exclure ou inclure des campagnes.
+
+Le pilote automatique dispose de deux modes :
+
+- **`dry_run`** : L'autopilote planifie les modifications de budget et les liste dans [`decisions`](#adapty-asa-budget-autopilot-decisions), mais n'envoie rien à Apple Ads. C'est le mode **Preview**.
+- **`live`** : L'autopilote modifie les budgets des campagnes dans Apple Ads, et son garde-fou de dépenses peut mettre des campagnes en pause.
+
+### adapty asa budget-autopilot candidates
+
+Affiche le coût cible recommandé par utilisateur payant pour chaque application et pays, ainsi que les campagnes que le budget autopilot peut gérer. La commande fonctionne avant de connecter l'entreprise au budget autopilot et se contente de lire des données.
+
+```bash
+adapty asa budget-autopilot candidates
+```
+
+Pour chaque application et pays, la réponse comprend les propriétés suivantes :
+
+- `target_cpp` : La cible estimée : le revenu qu'un utilisateur payant génère sur les 180 premiers jours. Le pilote automatique de budget utilise cette valeur si vous n'avez pas défini votre propre cible. `null` lorsqu'aucune estimation n'est disponible, avec la raison dans `target_cpp_reason`.
+- `client_target_cpp` : La cible que vous avez définie avec [`set-target`](#adapty-asa-budget-autopilot-set-target). `null` si vous n'en avez pas défini, ou si vous l'avez définie dans une autre devise.
+- `cpp` : Le coût par utilisateur payant sur les 28 derniers jours avec des données complètes, qui se terminent à `data_complete_through`.
+- `spend` et `payers` : Les dépenses et les utilisateurs payants sur les mêmes 28 jours que `cpp`.
+- `currency` : La devise de chaque montant dans la ligne : la devise de votre compte Apple Ads. `null` correspond aux dollars américains.
+- `eligible_campaign_count` : Le nombre de campagnes que le pilote automatique de budget peut gérer.
+- `eligible_keyword_count` : Le nombre de mots-clés que vous pouvez inscrire dans le pilote automatique de mots-clés.
+
+La réponse liste ensuite les campagnes, chacune avec sa propre `currency`. Pour chaque campagne, `eligible` indique si le pilote automatique de budget peut la gérer, et `skip_kind` précise la raison quand `eligible` est `false`. `skipped_unsupported_setup` signifie que la campagne utilise Maximize Conversions ou diffuse des annonces en dehors des résultats de recherche App Store. Le pilote automatique de budget ne modifie pas le budget d'une telle campagne, et vous ne pouvez pas l'exclure.
+
+`mixed_roles` marque une campagne avec des mots-clés pouvant jouer différents rôles, en raison de la correspondance Search Match ou de la correspondance large. Une seule cible peut ne pas convenir à tous. `mixed_roles` ne modifie pas `eligible`.
+
+La commande peut prendre jusqu'à 45 secondes, lancez-la une fois et attendez la réponse. La commande renvoie `409` lorsque l'entreprise a trop de campagnes, et `503` lorsqu'Adapty ne peut pas calculer les cibles à temps.
+
+### adapty asa budget-autopilot enroll
+
+Connecte la société au budget autopilot.
+
+```bash
+adapty asa budget-autopilot enroll
+```
+
+`enroll` active le budget autopilot en mode `dry_run`. L'autopilot sélectionne les campagnes à gérer lors de la prochaine exécution hebdomadaire. Il ne modifie rien dans Apple Ads tant que vous ne le passez pas en `live` avec [`update`](#adapty-asa-budget-autopilot-update). Comme toute commande qui modifie votre compte, `enroll` demande une confirmation, puis affiche l'état de l'autopilot.
+
+Lorsque l'entreprise est déjà connectée, la commande l'indique et ne modifie rien, quel que soit l'état de l'autopilot.
+
+### adapty asa budget-autopilot set-target
+
+Définissez votre propre coût cible par utilisateur payant pour une application et un pays donnés. Sans cela, le pilote automatique budgétaire utilise la cible estimée : `target_cpp` dans [`candidates`](#adapty-asa-budget-autopilot-candidates).
+
+```bash
+adapty asa budget-autopilot set-target --adam-id 123456 --country US --target-cpp 40 --currency USD
+```
+
+| Flag | Requis | Description |
+|---|---|---|
+| `--adam-id` | Oui | Identifiant Apple App Store de l'application, depuis [`apps list`](#adapty-asa-apps-list) |
+| `--country` | Oui | Code pays à deux lettres |
+| `--target-cpp` | Oui | Coût cible par utilisateur payant, dans la devise de votre compte Apple Ads |
+| `--currency` | Oui | Devise de la cible. Passez la `currency` que `candidates` affiche pour l'application et le pays. Le serveur rejette toute autre devise |
+
+Le nouvel objectif s'applique à partir de la prochaine révision hebdomadaire. `set-target` ne modifie aucun budget par lui-même. Lorsque l'objectif change de 15 % ou plus, les campagnes de l'application et du pays sautent une révision avant que le nouvel objectif ne s'applique.
+
+`set-target` retourne `404` lorsque l'entreprise n'est pas connectée au pilote automatique de budget. Pour la connecter, exécutez [`enroll`](#adapty-asa-budget-autopilot-enroll).
+
+### adapty asa budget-autopilot reset-target
+
+Réinitialise la cible estimée pour une application et un pays donnés, à partir de la prochaine révision hebdomadaire.
+
+```bash
+adapty asa budget-autopilot reset-target --adam-id 123456 --country US
+```
+
+| Flag | Requis | Description |
+|---|---|---|
+| `--adam-id` | Oui | Identifiant Apple App Store de l'application, issu de [`apps list`](#adapty-asa-apps-list) |
+| `--country` | Oui | Code pays à deux lettres |
+
+### adapty asa budget-autopilot status
+
+Affiche les paramètres et l'état du pilote automatique de budget.
+
+```bash
+adapty asa budget-autopilot status
+```
+
+La réponse inclut les propriétés suivantes :
+
+- `enrolled` : `true` lorsque la société est connectée au pilote automatique de budget. Lorsque la valeur est `false`, la commande affiche « The company is not connected to the budget autopilot. » Pour connecter la société, exécutez [`budget-autopilot enroll`](#adapty-asa-budget-autopilot-enroll).
+- `enabled` : `true` lorsque le pilote automatique est activé.
+- `live_available` : `true` lorsque la société peut basculer en mode Live.
+- `dry_run` : `true` lorsque le mode stocké est `dry_run`, et `false` lorsqu'il est `live`.
+- `mode` : Le mode en vigueur, `dry_run` ou `live`. La valeur est `dry_run` lorsque le pilote automatique est désactivé ou que `live_available` est `false`, quel que soit le mode stocké.
+- `next_run_at` et `next_guard_check_at` : La date et l'heure de la prochaine exécution hebdomadaire et du prochain contrôle de dépenses.
+
+La réponse affiche également la dernière exécution hebdomadaire, les campagnes gérées, les décisions ouvertes et les alertes du garde-dépenses des 7 derniers jours.
+
+### adapty asa budget-autopilot update
+
+Activez ou désactivez l'autopilote budgétaire, ou changez son mode.
+
+```bash
+adapty asa budget-autopilot update --enable --mode dry_run
+```
+
+| Flag | Description |
+|---|---|
+| `--enable` | Active l'autopilote dans le mode enregistré |
+| `--disable` | Désactive l'autopilote. Le mode enregistré ne change pas |
+| `--mode` | `dry_run` ou `live`. Ce flag n'active ni ne désactive l'autopilote |
+
+Passez au moins un flag. Sans flag, la commande se termine avec le code `2`. `--enable` et `--disable` sont mutuellement exclusifs.
+
+Pour activer le pilote automatique sans modifier Apple Ads, passez `--enable --mode dry_run`. `--enable` seul conserve le mode stocké. Le mode stocké peut être `live` même si `mode` dans [`status`](#adapty-asa-budget-autopilot-status) affiche `dry_run`. Tant que le pilote automatique est désactivé, `--mode` modifie uniquement le mode stocké.
+
+La commande compare le résultat de vos indicateurs avec l'état actuel :
+
+- **L'entreprise n'est pas connectée** : La commande se termine avec le code `1` et ne modifie rien. Le message d'erreur vous indique d'exécuter [`enroll`](#adapty-asa-budget-autopilot-enroll) en premier.
+- **L'état est déjà celui demandé** : La commande affiche « Nothing to change » et se termine avec le code `0`.
+- **Le résultat est Live et `live_available` est `false`** : La commande se termine avec le code `1` et ne modifie rien.
+- **Le résultat est Live** : La commande liste les campagnes que le mode Live va modifier, jusqu'à 20, sur la sortie d'erreur standard. Ensuite, elle demande une confirmation, comme toute commande qui modifie votre compte.
+
+Sous `--json`, la commande renvoie l'état du pilote automatique de budget sous la forme de [`status`](#adapty-asa-budget-autopilot-status), y compris quand il n'y a rien à modifier.
+
+En production, les modifications de budget commencent au [prochain cycle hebdomadaire](ads-manager-autopilot-how-it-works#how-ads-autopilot-moves-campaign-budgets). Le garde-dépenses peut mettre des campagnes en pause dès sa prochaine vérification, dans un délai de 6 heures. Lorsque vous désactivez le pilote automatique ou repassez en `dry_run`, celui-ci cesse de modifier les campagnes, mais n'annule pas les modifications déjà effectuées. Les campagnes mises en pause par le garde-dépenses restent en pause.
+
+### adapty asa budget-autopilot fronts
+
+Liste les campagnes que le pilote automatique de budget gère ou a exclues.
+
+```bash
+adapty asa budget-autopilot fronts --adam-id 123456
+```
+
+| Flag | Description |
+|---|---|
+| `--campaign-group` | ID d'organisation (UUID) issu de [`orgs list`](#adapty-asa-orgs-list) |
+| `--adam-id` | ID Apple App Store de l'app, issu de [`apps list`](#adapty-asa-apps-list) |
+
+`fronts` retourne la liste complète en une seule réponse, triée par budget mensuel, du plus grand au plus petit. Chaque ligne correspond à une campagne, avec des propriétés telles que :
+
+- `status` : L'état de la campagne.
+- `daily_budget`, `monthly_budget` et `currency` : Le budget de la campagne.
+- `pending_change` : Une modification du budget que le pilote automatique n'a pas encore appliquée.
+- `excluded` : Présent lorsque la campagne est exclue, avec la `reason`.
+- `cpp`, `payers`, `spend` et `target_cpp` : Le coût par utilisateur payant, les utilisateurs payants, les dépenses et le coût cible par utilisateur payant, au moment du dernier passage hebdomadaire.
+- `skip_kind` : La raison pour laquelle le pilote automatique a ignoré la campagne cette semaine.
+- `shrink_state` : `dialog` lorsqu'une réduction de budget de la campagne nécessite votre décision.
+
+`status` prend les valeurs suivantes :
+
+| `status` | Signification |
+|---|---|
+| `active` | L'autopilote déplace le budget vers ou depuis la campagne |
+| `building` | L'autopilote collecte des données sur la campagne |
+| `shrinking` | L'autopilote réduit progressivement le budget de la campagne |
+| `closed_no_demand` | L'autopilote réduit le budget, car la campagne n'a pas d'utilisateurs payants |
+| `null`, avec `skip_kind` défini | L'autopilote a ignoré la campagne cette semaine |
+
+`excluded.reason` vaut `manual` pour une campagne exclue via `exclude`. Il vaut `external_change` quand quelqu'un a modifié le budget quotidien ou le statut de la campagne en dehors de l'autopilot pendant qu'elle était Live. Pour la réintégrer, assurez-vous qu'aucune autre personne ou outil ne la modifie, puis exécutez [`include`](#adapty-asa-budget-autopilot-include).
+
+### adapty asa budget-autopilot decisions
+
+Listez les décisions de l'autopilote budgétaire, les plus récentes en premier : transferts de budget, campagnes ignorées et pauses du garde-dépenses.
+
+```bash
+adapty asa budget-autopilot decisions --severity critical --execution-status failed
+```
+
+| Flag | Description |
+|---|---|
+| `--date-from`, `--date-to` | Période, dans le même format que dans [`keyword-autopilot decisions`](#adapty-asa-keyword-autopilot-decisions). Par défaut : `--date-to` correspond au moment de l'appel, et `--date-from` est 7 jours avant `--date-to` |
+| `--campaign` | ID de campagne (UUID) issu de [`campaigns list`](#adapty-asa-campaigns-list) |
+| `--campaign-group` | ID d'organisation (UUID) issu de [`orgs list`](#adapty-asa-orgs-list) |
+| `--adam-id` | ID Apple App Store de l'application, issu de [`apps list`](#adapty-asa-apps-list) |
+| `--severity` | `routine`, `notable` ou `critical`. Répétable |
+| `--decision-kind` | Type de décision, tel que `transfer` ou `spend_guard_triggered`. Répétable |
+| `--execution-status` | `planned`, `sending`, `retry_wait`, `applied`, `failed`, `dry_run` ou `observation`. Répétable |
+| `--limit` | Décisions par appel. Par défaut : `20`, max : `200` |
+| `--offset` | Décisions à ignorer. Max : `10000` |
+
+`critical` indique une pause du garde-dépenses. `notable` indique l'une des décisions suivantes :
+
+- Une exclusion avec la raison `external_change`.
+- Une réduction de budget qui nécessite votre décision.
+- Un changement que l'autopilot n'a pas envoyé car le budget de la campagne avait changé.
+
+Dans `--execution-status`, `dry_run` indique une décision prise par l'autopilot en mode **Aperçu**. `retry_wait` indique un changement que l'autopilot réessaie après une erreur Apple Ads.
+
+`--decision-kind` accepte les valeurs suivantes :
+
+| Décisions | Valeurs |
+|---|---|
+| Transferts de budget | `transfer`, `transfer_blocked` |
+| Tests de campagne | `test_batch`, `test_giveback` |
+| Réductions par étapes | `shrink_step`, `shrink_exit`, `shrink_dialog` |
+| Pauses du garde-dépenses | `spend_guard_triggered` |
+| Exclusions et inclusions | `excluded_external_change`, `campaign_excluded`, `campaign_included` |
+| Campagnes ignorées | `skipped_no_economics`, `skipped_locked`, `skipped_ab_test`, `skipped_data_stale`, `skipped_invalid_state`, `skipped_c_revised`, `skipped_budget_changed`, `skipped_metadata_stale`, `skipped_no_data`, `skipped_unsupported_type`, `skipped_multi_country` |
+
+`skipped_c_revised` signifie que la cible de l'application et du pays a changé de 15 % ou plus, donc ses campagnes sautent une révision.
+
+Pour lire toutes les décisions sur une période, passez un `--date-to` fixe et augmentez `--offset` page par page, comme pour les [décisions de l'autopilote de mots-clés](#adapty-asa-keyword-autopilot-decisions).
+
+### adapty asa budget-autopilot exclude
+
+Arrêter le pilote automatique de budget pour une campagne.
+
+```bash
+adapty asa budget-autopilot exclude <campaign-id>
+```
+
+| Argument | Description |
+|---|---|
+| `campaign-id` | ID de la campagne (UUID) issu de [`campaigns list`](#adapty-asa-campaigns-list) |
+
+La campagne conserve son budget actuel. Le pilote automatique annule les modifications prévues pour la campagne, mais ne défait pas les modifications déjà transmises à Apple Ads. Le garde-dépenses ne met plus la campagne en pause.
+
+Un second `exclude` de la même campagne renvoie la même ligne. Pour une campagne que l'autopilot ne gère ni n'exclut, `exclude` renvoie `404`.
+
+Avec `--json`, la commande renvoie la ligne de la campagne, dans le même format qu'une ligne [`fronts`](#adapty-asa-budget-autopilot-fronts).
+
+### adapty asa budget-autopilot include
+
+Réintégrer une campagne exclue dans le pilote automatique de budget.
+
+```bash
+adapty asa budget-autopilot include <campaign-id>
+```
+
+| Argument | Description |
+|---|---|
+| `campaign-id` | ID de la campagne (UUID) provenant de [`campaigns list`](#adapty-asa-campaigns-list) |
+
+La commande supprime l'exclusion, quelle qu'en soit la raison, et réussit même si la campagne n'était pas exclue. Lors de la prochaine exécution hebdomadaire, le pilote automatique décide s'il reprend la gestion de la campagne, en prenant son budget actuel comme point de départ.
+
+Avec `--json`, la commande retourne `{"campaign_id": "<campaign-id>", "included": true}`.
+
 ## Métriques \{#metrics\}
 
 ### adapty asa metrics
@@ -1035,16 +1606,20 @@ La réponse liste chaque champ modifié avec ses `old_values` et `new_values`, a
 |---|---|---|
 | `402` | `ads_manager_subscription_required` | L'entreprise n'a pas d'abonnement Ads Manager actif |
 | `403` | `cli_ad_account_unreadable` | `change-history` ne peut pas lire l'organisation : le token Apple Ads est révoqué, l'organisation n'est plus liée, ou Apple a refusé l'accès |
-| `404` | — | L'entité n'existe pas, ou elle appartient à une autre entreprise |
-| `409` | `cli_idempotency_in_progress` | Une écriture avec la même clé d'idempotence est toujours en cours |
+| `404` | — | L'entité n'existe pas, ou elle appartient à une autre entreprise. Pour [`budget-autopilot exclude`](#adapty-asa-budget-autopilot-exclude), le pilote automatique ne gère ni n'exclut la campagne |
+| `409` | `cli_idempotency_in_progress` | Une écriture avec la même clé d'idempotence est encore en cours |
+| `409` | — | Le mot-clé transmis à [`keyword-autopilot enroll`](#adapty-asa-keyword-autopilot-enroll) est déjà inscrit. L'inscription reste telle quelle. Pour [`budget-autopilot candidates`](#adapty-asa-budget-autopilot-candidates), l'entreprise a trop de campagnes |
 | `422` | `cli_idempotency_key_reuse` | La même clé d'idempotence a été utilisée avec un corps de requête différent |
 | `422` | `cli_metric_scope_too_wide` | Une métrique de comptage de profils a été demandée sans `--campaign` ni `--ad-group` |
-| `422` | `cli_response_too_large` | Une page `metrics` dépasserait 5000 lignes de ventilation |
-| `429` | `cli_analytics_busy` | Le pool d'analytique est occupé. L'attente est indiquée dans l'en-tête `Retry-After` |
+| `422` | `cli_response_too_large` | Une page `metrics` dépasserait 5 000 lignes de décomposition |
+| `422` | — | [`keyword-autopilot enroll`](#adapty-asa-keyword-autopilot-enroll) ne peut pas inscrire le mot-clé, ou un [`keyword-autopilot report`](#adapty-asa-keyword-autopilot-report) dépasse ses limites |
+| `429` | `cli_analytics_busy` | Le pool d'analytiques est occupé, ou un autre appel `keyword-autopilot report` ou `budget-autopilot candidates` pour l'entreprise est encore en cours. Le délai d'attente est dans l'en-tête `Retry-After` |
 | `429` | `cli_cooldown_active` | Trop de requêtes rejetées ont mis le token en période de refroidissement |
-| `429` | `cli_upstream_rate_limited` | Apple a limité le débit d'une requête `change-history`. L'attente indiquée par Apple est dans l'en-tête `Retry-After` |
-| `504` | `cli_read_timeout` | Une requête `change-history` a pris plus de 50 secondes. Réduisez la période ou les filtres |
+| `429` | `cli_rate_limit_exceeded` | La commande a épuisé sa limite de débit. Le délai d'attente est dans l'en-tête `Retry-After` |
+| `429` | `cli_upstream_rate_limited` | Apple a limité le débit d'une requête `change-history`. Le délai d'attente fourni par Apple est dans l'en-tête `Retry-After` |
+| `503` | — | Pour [`budget-autopilot candidates`](#adapty-asa-budget-autopilot-candidates), Adapty n'a pas pu calculer les cibles recommandées à temps. Réessayez plus tard |
+| `504` | `cli_read_timeout` | Une requête `change-history`, un `keyword-autopilot report` ou un appel `budget-autopilot candidates` a pris plus de 50 secondes. Réduisez la période ou les filtres, ou réessayez plus tard |
 
-Les métriques et la liste des termes de recherche partagent un même budget d'API par entreprise : 5 appels par minute, et au maximum 2 sur toute période de 10 secondes. `change-history` dispose de son propre budget : 30 appels par minute, au maximum 5 sur 10 secondes, et une seule requête à la fois par entreprise. Une requête rejetée ne compte dans le décompte du délai de grâce que si la même commande est refusée à nouveau avant l'expiration du `Retry-After` du refus précédent — une requête envoyée après cette attente ne compte donc pas. 20 rejets de ce type en 5 minutes déclenchent un délai de grâce progressif : d'abord 5 minutes, puis 30 minutes, puis 3 heures. Réessayer pendant la pause ne la prolonge pas, mais la solution reste de corriger la requête défaillante plutôt que de la répéter.
+Les métriques et la liste des termes de recherche partagent un même budget d'appels par entreprise : 5 appels par minute, et au plus 2 sur toute période de 10 secondes. `change-history` dispose de son propre budget : 30 appels par minute, au plus 5 sur 10 secondes, et une seule requête à la fois par entreprise. `keyword-autopilot report` et `budget-autopilot candidates` ont chacun une limite : 6 appels par minute, et un seul appel à la fois par entreprise. Les commandes autopilot qui ne font que lire des données, à l'exception de ces deux-là, partagent une limite commune avec la plupart des commandes `list` et `get` : 120 appels par minute au total. `keywords list` et `change-history` ont leurs propres limites. Toutes les commandes qui modifient votre compte, y compris les commandes autopilot, partagent une limite commune : 20 appels par minute au total. Une requête rejetée ne compte dans le délai de récupération que si la même commande est à nouveau refusée avant l'expiration du `Retry-After` du refus précédent — une requête envoyée après cette attente ne compte donc pas. 20 rejets de ce type en l'espace de 5 minutes déclenchent un délai de récupération progressif de 5 minutes, puis 30 minutes, puis 3 heures. Réessayer pendant cette pause ne la prolonge pas, mais la solution reste de corriger la requête défaillante plutôt que de la répéter.
 
 L'interface CLI gère les courtes attentes pour vous. En cas de `429` qui n'est pas un refroidissement, si `Retry-After` est inférieur ou égal à 60 secondes, la commande attend ce délai et réessaie une fois, en signalant l'attente sur la sortie d'erreur standard.
