@@ -21,7 +21,7 @@ SDK 4.5以降では、次の3つのケースが異なるルールに従います
 <Tabs groupId="ios-sdk-version" queryString>
 <TabItem value="4.5" label="SDK 4.5 or later" default>
 
-[`AdaptyUI.getFlowConfiguration`](get-pb-paywalls#fetch-the-view-configuration) には `preferredLocales` パラメータが必要です。ユーザーの言語を優先度の高い順に渡してください。
+[`AdaptyUI.getFlowConfiguration`](get-pb-paywalls#fetch-the-view-configuration) には `preferredLocales` パラメーターが必要です。ユーザーの言語を優先度の高い順に渡してください。
 
 ```swift showLineNumbers
 let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
@@ -30,16 +30,16 @@ let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
 )
 ```
 
-iOSの言語マッチングによって、ユーザーに表示されるローカライズが決まります。iOS がアプリの言語に使用するルールに従います：
+SDKは、ユーザーに表示するローカライゼーションを選択するために、`preferredLocales`とフローのロケールをOSのコアライブラリに渡します。`Bundle.preferredLocalizations`メソッドがロケールを選択します。これはiOSがアプリの言語を選択するのと同じ方法です。選択は以下のルールに従います。
 
 - SDKはユーザーの言語を順番に試し、フローが対応している最初の言語を使用します。
-- 地域付きの言語コードは、地域なしの言語コードやスクリプトコードにもマッチします。例：`de-AT`は`de`にマッチし、`zh-TW`は`zh-hant`にマッチします。
-- 大文字・小文字やセパレーターは区別されません。`pt_BR`、`pt-BR`、`pt-br`はすべて同じロケールにマッチします。iOSが返す値をそのまま渡してください。
-- 空のリスト、またはフローのロケールにどれも一致しないリストの場合、SDKはデフォルトのロケールを使用します。
+- 地域付きの言語コードは、地域なしの言語コードやスクリプトコードにもマッチします。例えば、`de-AT`は`de`にマッチし、`zh-TW`は`zh-hant`にマッチします。ただし中国語は例外で、`zh`は簡体字中国語にのみマッチし、`zh-TW`や`zh-HK`にはマッチしません。
+- 大文字・小文字や区切り文字は区別されません。`pt_BR`、`pt-BR`、`pt-br`はすべて同じロケールにマッチします。iOSが返す値をそのまま渡してください。
+- 空のリスト、またはフローのどのロケールにもマッチしないリストの場合、SDKはデフォルトのロケールを使用します。
 
-旧ペイウォールビルダーのペイウォールでは、SDKはリストの最初の言語のみを試します。
+ペイウォールビルダーの旧バージョンで作成したペイウォールでは、SDKはリストの最初の言語のみを試みます。
 
-SDKが言語を試みる順序を設定するリストを3種類から1つ渡します。ただし、フローに存在しない言語を追加することはできません。
+3つのリストのいずれかを渡します。リストはSDKが言語を試みる順序を設定しますが、フローに存在しない言語を追加することはできません。
 
 | 値 | フローが表示される言語 | トレードオフ |
 |---|---|---|
@@ -53,10 +53,10 @@ The two system lists give different results in two cases:
 - Your app has Korean, and the flow doesn't. A user with Korean, then Spanish, sees Spanish with `Locale.preferredLanguages`, and the default locale with `Bundle.main.preferredLocalizations`.
 
 :::tip
-`Locale.current.identifier` を渡さないでください。これには1つの言語しか含まれないため、SDKが他の言語を試せません。また、スクリプトコードが含まれません（`zh-Hant-TW` ではなく `zh_TW`）。このidentifierを使うと、旧ペイウォールビルダーのペイウォールで `zh-hant` のローカライズが適用されません。
+`Locale.current.identifier` は渡さないでください。言語が1つしか含まれないため、SDKが他の言語を試せません。また、このコードにはスクリプトが含まれていません（`zh-Hant-TW` ではなく `zh_TW`）。このidentifierを使うと、旧ペイウォールビルダーのペイウォールで `zh-hant` のローカライゼーションが適用されません。
 :::
 
-ほとんどのアプリは `localizationStrategy` を渡しません。指定しない場合、SDKは [`.auto`](#select-a-localization-strategy) を使用します。これはFlow & Paywall Builderのフローや旧ペイウォールビルダーのペイウォールに適しています。
+デフォルトでは、OSのコアライブラリがフローのローカライゼーションを選択します。[SDKがローカライゼーションを選択する方法を変更する](#select-a-localization-strategy)には、`localizationStrategy` を渡してください。
 
 :::tip
 SDK 4.6 以降では、アプリはデバイス上にフローのデフォルト以外のロケールを1つだけ保持します。ユーザーが別のロケールに切り替えると、SDKは次の `getFlowConfiguration` 呼び出し時にそのロケールをダウンロードします。フローを表示する前にダウンロードしておくには、ユーザーがアプリで言語を選択した直後に `getFlowConfiguration` を呼び出してください。
@@ -189,21 +189,24 @@ let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
 - デフォルトロケールは完全に翻訳してください。一致するロケールのないユーザーはフロー全体をデフォルトロケールで表示します。一致するロケールのあるユーザーはその言語でフローを表示します。翻訳されていない部分はデフォルトロケールで表示されます。
 - 中国語のように2つの文字体系を持つ言語は選択しないでください。もう一方の文字体系のユーザーはデフォルトロケールを読めない場合があります。
 
-## ローカライゼーション戦略を選択する \{#select-a-localization-strategy\}
+## ローカライズ戦略を選択する \{#select-a-localization-strategy\}
 
-ほとんどのアプリは `localizationStrategy` を指定しないため、SDK は `.auto` を使用します。この戦略では、フロー＆ペイウォールビルダーで作成したフローに対しては iOS の言語マッチングを適用し、旧ペイウォールビルダーで作成したペイウォールに対しては単一言語ルールを適用します。
+`localizationStrategy` パラメータは、SDKがフローのローカライズを選択する方法を設定します。デフォルト値の `.auto` では、SDKは2つのビルダーからのフローを異なる方法で処理します：
 
-単一言語ルールでは、SDKは`preferredLocales`の中で最も優先度の高い言語のみを読み込みます。フルコード、次に短いコード（`pt-br`、次に`pt`）の順に試し、一致しない場合はデフォルトのロケールを表示します。旧ペイウォールビルダーで作成したペイウォールは、再公開後もこのルールで引き続き動作します。SDKに`preferredLocales`のすべての言語を試させるには、[ペイウォールをFlow & Paywall Builderに移行](convert-paywall-to-flow)してください。その後、フロープレースメントから新しいフローを配信します。
+- Flow & Paywall Builder のフローの場合、OSのコアライブラリがローカライズを選択します。
+- 旧 Paywall Builder のペイウォールの場合、SDKは `preferredLocales` の最初の言語のみを読み取ります。
 
-SDKがユーザーの言語とフローのロケールをマッチングする方法を変更するには、`localizationStrategy` パラメータに以下のいずれかの値を渡してください：
+旧ペイウォールビルダーで作成されたペイウォールの場合、SDKは最初の言語のフルコード（例：`pt-br`）、次に短縮コード（`pt`）の順でロケールを検索し、見つからない場合はデフォルトのロケールを表示します。`preferredLocales`に設定されている他の言語は、ペイウォールを再公開してもSDKに無視されます。`preferredLocales`内のすべての言語をSDKに試させるには、[ペイウォールをフロー＆ペイウォールビルダーに移行してください](convert-paywall-to-flow)。その後、フロープレースメントから新しいフローを配信してください。
 
-- `.system`：すべてのフローでiOSの言語マッチングを使用します（旧ペイウォールビルダーのペイウォールも含む）。
-- `.legacy`：すべてのフローでSDK 4.4の完全マッチングではなく、単一言語ルールを使用します。フロー＆ペイウォールビルダーのフローに`.legacy`を渡さないでください：`pt-BR`のようにリージョンやスクリプトが含まれるロケールと一致しません。
-- `.custom(resolver:fallbackResolver:)`：[ローカライゼーションをコードで選択する](#pick-a-flows-localization-in-your-own-code)。
+SDKがユーザーの言語とフローのロケールをどのように照合するかを変更するには、`localizationStrategy` パラメーターに次のいずれかの値を渡します。
 
-### 独自のコードでフローのローカリゼーションを選択する \{#pick-a-flows-localization-in-your-own-code\}
+- `.system`: オペレーティングシステムのコアライブラリが、すべてのフロー（旧ペイウォールビルダーのペイウォールを含む）のローカライズを選択します。
+- `.legacy`: SDK はすべてのフローについて最初の言語のみを読み取ります。この値は SDK 4.4 の完全な一致動作を再現するものではありません。Flow & Paywall Builder のフローには `.legacy` を渡さないでください。`pt-BR` のように地域やスクリプトを含むロケールを見逃してしまいます。
+- `.custom(resolver:fallbackResolver:)`: [ローカライズはコードで選択します](#pick-a-flows-localization-in-your-own-code)。
 
-iOSの言語マッチングはすべてのスクリプトをカバーしているわけではありません。たとえば、デバイスがキリル文字のアゼルバイジャン語（`az-Cyrl`）をリストしていてもラテン文字でない場合、`az` を持つフローはデフォルトロケールで表示されます。代わりに `az` を表示したい場合、または独自のルールでローカリゼーションを選択したい場合は、`AdaptyUICustomLocalizationResolver` に準拠した型を作成します。そして、`localizationStrategy` パラメータの `.custom(resolver:)` 値に渡します。リゾルバーを含むファイルに `import AdaptyUIBuilder` を追加してください。
+### 独自のコードでフローのローカライゼーションを選択する \{#pick-a-flows-localization-in-your-own-code\}
+
+言語によっては、複数の書記体系（スクリプト）を持つ場合があります。たとえば、アゼルバイジャン語にはラテン文字とキリル文字の書記体系があります。`az` のみを含むフローは、主要スクリプトであるラテン文字のアゼルバイジャン語にのみマッチします。デバイスがラテン文字ではなくキリル文字のアゼルバイジャン語（`az-Cyrl`）を設定している場合、フローはデフォルトロケールで表示されます。代わりに `az` を表示したい場合や、独自のルールでローカリゼーションを選択したい場合は、`AdaptyUICustomLocalizationResolver` に準拠した型を作成してください。その後、`localizationStrategy` パラメーターの `.custom(resolver:)` 値として渡します。リゾルバーを含むファイルに `import AdaptyUIBuilder` を追加してください。
 
 他のAdapty SDKは異なるルールで言語を照合するため、同じユーザーがiOSとAndroidで異なるフローのローカライズを見る場合があります。すべてのプラットフォームで同じローカライズを表示するには、他のプラットフォームのアプリと同じロケールコードを返すリゾルバーを作成してください。
 

@@ -1,0 +1,122 @@
+---
+title: "Migrar el SDK de React Native de Adapty a la versión 4.6"
+description: "Migra al SDK de React Native de Adapty v4.6: pasa los idiomas del usuario a createFlowView y AdaptyFlowView en lugar de una sola configuración regional, y comprueba de forma diferente qué ven los usuarios."
+metadataTitle: "Migración al SDK de React Native de Adapty v4.6 | Documentación de Adapty"
+---
+
+Para actualizar tu app del SDK de React Native de Adapty 4.4 a 4.6, actualiza el paquete `react-native-adapty` a la versión 4.6.0 y aplica todos los cambios de esta guía. Si tu app está en la versión 4.3 o anterior, primero aplica los [cambios de la v4.4](migration-to-react-native-sdk-44).
+
+En la versión 4.6, `createFlowView` y `AdaptyFlowView` requieren una lista de idiomas en `preferredLocales`, en lugar de un código de idioma opcional en `locale`. El SDK [selecciona una localización del flow a partir de esta lista](react-native-localizations-and-locale-codes).
+
+:::warning
+A menos que cambies tu código, la app fallará en tiempo de ejecución. El SDK 4.6 requiere [`preferredLocales`](#replace-locale-with-the-users-languages) en cada llamada a `createFlowView` y en el componente `AdaptyFlowView`. Sin `preferredLocales`, `createFlowView` falla con el código `2009` (`encodingFailed`), y `AdaptyFlowView` lanza un error al renderizarse.
+
+Una vez que añadas `preferredLocales`, el SDK 4.6 ajusta los idiomas del usuario a los locales de tus flows con mayor precisión. Como resultado, [el locale que ven los usuarios existentes puede cambiar](#what-users-see-after-the-update).
+:::
+
+## Referencia rápida \{#quick-reference\}
+
+| Antes | Después |
+|---|---|
+| `createFlowView(flow, { locale: 'fr' })` | `createFlowView(flow, { preferredLocales })`, con `preferredLocales` de `getLocales()` de `react-native-localize` |
+| `<AdaptyFlowView params={{ locale: 'fr' }} />` | `<AdaptyFlowView params={{ preferredLocales }} />` |
+| `locale`: opcional | `preferredLocales`: obligatorio |
+| Sin `locale`: los usuarios ven `en`, aunque el idioma predeterminado del flow sea otro. Sin `en` en el flow, los usuarios ven el idioma predeterminado | `preferredLocales: []`: todos los usuarios ven el flow en su idioma predeterminado, independientemente del idioma de su dispositivo |
+| Sin parámetro de estrategia | `localizationStrategy`, opcional. El valor predeterminado, `'auto'`, es adecuado para la mayoría de las apps. |
+| En iOS, `setFallback` y `createFlowView` fallan con el código `0` cuando un archivo no está en el bundle de la app | `setFallback` falla con el código `2006`, y `createFlowView` falla con el código `3001` |
+
+## Reemplaza `locale` por los idiomas del usuario \{#replace-locale-with-the-users-languages\}
+
+En la versión 4.6, `createFlowView` y `AdaptyFlowView` aceptan una lista `preferredLocales` en lugar de `locale`. El parámetro `preferredLocales` es obligatorio. Si tu código no incluye `preferredLocales` o pasa `locale`, TypeScript mostrará uno de los siguientes errores:
+
+- `createFlowView(flow)`: `Expected 2 arguments, but got 1.`
+- `AdaptyFlowView` sin `params`: `Property 'params' is missing in type …`
+- `params` sin `preferredLocales`: `Property 'preferredLocales' is missing in type …`
+- `params` con `locale`: `Object literal may only specify known properties, and 'locale' does not exist in type 'CreateFlowViewParamsInput'.`
+
+Actualiza cada llamada a `createFlowView` y cada componente `AdaptyFlowView`. El parámetro `locale` de `getOnboarding` no cambia.
+
+El SDK de Adapty no lee los idiomas del dispositivo por sí solo. Para leerlos en el orden que el usuario estableció, llama a `getLocales()` desde [`react-native-localize`](https://github.com/zoontek/react-native-localize).
+
+<Tabs>
+<TabItem value="create-flow-view" label="createFlowView" default>
+
+```diff showLineNumbers
++ import { getLocales } from 'react-native-localize';
++
++ const preferredLocales = getLocales().map((locale) => locale.languageTag);
++
+- const view = await createFlowView(flow, { locale: 'fr' });
++ const view = await createFlowView(flow, { preferredLocales });
+```
+
+</TabItem>
+<TabItem value="flow-view" label="AdaptyFlowView">
+
+```diff showLineNumbers
++ import { getLocales } from 'react-native-localize';
++
+  const flowParams = useMemo(() => ({
+-   locale: 'fr',
++   preferredLocales: getLocales().map((locale) => locale.languageTag),
+  }), []);
+
+  return <AdaptyFlowView flow={flow} params={flowParams} />;
+```
+
+</TabItem>
+</Tabs>
+
+Lo que tu app pasaba en 4.4 determina qué pasar en 4.6:
+
+- Si tu app pasaba un valor del dispositivo, como `getLocales()[0].languageTag`, pasa en su lugar la lista de `getLocales()`. Elimina cualquier código que convirtiera el valor: en la versión 4.6, las mayúsculas y los separadores no importan.
+- Si tu app pasaba un idioma que el usuario seleccionó en la app, ponlo primero: `[selectedLanguage]`, seguido de la lista de `getLocales()`. Si un flow del Flow & Paywall Builder no tiene ese idioma, el SDK prueba con los idiomas del dispositivo.
+- Si tu app creaba una vista de flow sin `locale`, añade `preferredLocales` con la lista de `getLocales()`.
+
+Para mostrar el flow en el idioma de la UI de tu aplicación en lugar del idioma del dispositivo, pasa únicamente ese idioma. Para comparar ambas listas, consulta [Pasar los idiomas del usuario al SDK](react-native-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk).
+
+Para mostrar el flow a todos los usuarios en su configuración regional predeterminada, pasa una lista vacía: `preferredLocales: []`.
+
+No es necesario pasar `localizationStrategy`. Sin él, el SDK usa `'auto'`, que es adecuado para los flows del Flow & Paywall Builder y para los paywalls del antiguo Paywall Builder. Las [otras estrategias](react-native-localizations-and-locale-codes#select-a-localization-strategy) cambian la forma en que el SDK hace coincidir los idiomas.
+
+## Qué ven los usuarios tras la actualización \{#what-users-see-after-the-update\}
+
+La siguiente tabla compara el idioma que ven los usuarios en SDK 4.4 y en SDK 4.6, con la `localizationStrategy` predeterminada:
+
+| La app envía | El flow tiene | 4.4 | 4.6 |
+|---|---|---|---|
+| Sin idiomas: sin `locale` en 4.4, `[]` en 4.6 | Cualquier idioma | `en`, si el flow lo tiene; en caso contrario, el idioma predeterminado | El idioma predeterminado |
+| Un código con distinta capitalización o separador, como `pt_BR` | `pt-BR` | El idioma predeterminado | `pt-BR` |
+| Un código regional, como `pt-BR` | El idioma sin región, como `pt` | El idioma predeterminado | `pt` |
+| Un código regional que implica una escritura, como `zh-TW` | La escritura, como `zh-hant` | El idioma predeterminado | `zh-hant`; en paywalls del antiguo Paywall Builder, el idioma predeterminado |
+| Varios idiomas, como `fr` y luego `de` | `de`, pero no `fr` | El idioma predeterminado | `de`; en paywalls del antiguo Paywall Builder, el idioma predeterminado |
+
+Las versiones de la app con SDK 4.0–4.4 mantienen la coincidencia exacta con tus flows hasta que los usuarios actualicen la app. La estrategia `'legacy'` no recupera la coincidencia exacta de la versión 4.4.
+
+Para ver qué localización aparece en un dispositivo, consulta `view.locale`. Para ver el procedimiento de prueba, lee [Probar qué localización ve un usuario](react-native-localizations-and-locale-codes#test-which-localization-a-user-sees).
+
+## Revisa los idiomas de tus flows \{#review-the-locales-of-your-flows\}
+
+SDK 4.6 muestra tus flows publicados con sus idiomas actuales. Para mostrar a los usuarios cada flow en un idioma que entiendan, sigue estas tres reglas:
+
+- Traduce completamente el idioma predeterminado. Los usuarios lo ven cuando el flow no tiene ninguno de sus idiomas. Para ver o cambiar el predeterminado, consulta [Establecer el idioma predeterminado](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale).
+- Para apps con cualquier versión del SDK de Adapty entre la 4.0 y la 4.4, mantén todos los códigos de idioma que pasen. Esas apps hacen una coincidencia exacta del código.
+- Para mostrar un flow con `zh` en dispositivos configurados en chino tradicional, añade [`zh-hant`](react-native-localizations-and-locale-codes#select-codes-for-chinese-spanish-and-portuguese). El SDK 4.6 solo asocia `zh` con chino simplificado. Sin `zh-hant`, los usuarios de esos dispositivos ven el siguiente idioma preferido que tenga el flow, o el idioma predeterminado.
+
+## Presentar y cerrar vistas en iOS \{#present-and-close-views-on-ios\}
+
+En el SDK 4.6 y versiones posteriores, las aplicaciones iOS tratan una vista de flow u onboarding como presentada mientras hay un navegador in-app o un diálogo abierto sobre ella:
+
+- `present()` en esa vista falla con un `AdaptyError` con código `3001` (`wrongParam`), igual que con cualquier vista ya presentada.
+- `dismiss()` cierra la vista junto con el navegador o el diálogo.
+
+## Gestiona los códigos de error de archivos faltantes en iOS \{#handle-the-error-codes-of-missing-files-on-ios\}
+
+En SDK 4.6 y versiones posteriores, las apps de iOS reciben un código de error específico cuando un archivo que tu app nombra no está en el bundle de la app:
+
+| Llamada | Archivo | Código en 4.4 | Código en 4.6 |
+|---|---|---|---|
+| `adapty.setFallback` | El [archivo de respaldo](react-native-use-fallback-paywalls) de iOS | `0` (`unknown`) | `2006` (`decodingFailed`) |
+| `createFlowView` | Un archivo local en [`customAssets`](react-native-get-pb-paywalls#customize-assets) | `0` (`unknown`) | `3001` (`wrongParam`) |
+
+Si tu código compara el código de error de estas llamadas con `0`, compáralo con los códigos de la versión 4.6.

@@ -236,3 +236,11 @@ step. `troubleshoot-app-store-integration` is symptom-first and routes back into
   exactly `no_preference`, `grant`, `decline`. So a Refund Saver preference added on the backend reaches
   users through the Dashboard and the server-side API spec only — the SDK snippets in `refund-saver` and
   the enum list in `unity-sdk-models` stay untouched until an SDK ships the case.
+- **What Refund Saver sends Apple, field by field** (backend code, 2026-12-07; `refund-saver` "What Refund
+  Saver sends to Apple"). The answer is the v2 consumption information only, five fields, nulls dropped:
+  consent always `true` (no answer at all without consent), delivery status always `DELIVERED`, sample
+  content from the profile's latest introductory offer being a free trial (auto-renewables and lifetime
+  only, otherwise `false`), the resolved preference (omitted for no preference), and a consumption share
+  never for auto-renewables. The sample opt-out clause listed v1-era data (install time, usage time,
+  totals spent and refunded) that no longer leaves Adapty; it now names only the v2 data. Not verified:
+  Apple's own behaviour of refunding without first sending a consumption request.

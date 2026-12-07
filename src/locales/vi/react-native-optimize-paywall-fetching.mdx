@@ -76,9 +76,9 @@ Một flow hiển thị lên màn hình theo từng lớp. Một preload bao g�
 
 `createFlowView` tìm kiếm layout theo thứ tự sau:
 
-1. Bộ nhớ đệm trên ổ đĩa của SDK, vẫn tồn tại sau khi khởi động lại ứng dụng.
-2. [File dự phòng](react-native-use-fallback-paywalls) của bạn (từ SDK 4.4 trở lên), nếu bạn đã tải xuống sau lần cuối cùng publish flow.
-3. Adapty, qua mạng. Điều này tốn một lần round trip, ngay cả sau khi preload. Lần đầu tiên ứng dụng hiển thị mỗi phiên bản đã publish của flow, SDK sẽ thực hiện yêu cầu này. Sau đó, nó lưu layout vào bộ nhớ đệm trên ổ đĩa.
+1. Bộ nhớ đệm đĩa của SDK gốc, tồn tại qua các lần khởi động lại ứng dụng.
+2. [File dự phòng](react-native-use-fallback-paywalls) của bạn dành cho SDK 4.4 trở lên, nếu bạn đã tải xuống sau lần cuối bạn xuất bản flow.
+3. Adapty, qua mạng. Điều này tốn một lần round trip, kể cả sau khi preload. SDK gốc thực hiện yêu cầu này lần đầu tiên ứng dụng hiển thị mỗi phiên bản đã xuất bản của flow và, trên SDK 4.6 trở lên, sau khi người dùng [chuyển sang ngôn ngữ khác](react-native-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk). Sau đó nó lưu layout vào bộ nhớ đệm đĩa.
 
 Khi `loadTimeoutMs` của `createFlowView` kích hoạt, SDK không chuyển sang dự phòng: thay vào đó, nó gửi lại yêu cầu layout đến Adapty API. `loadTimeoutMs` không giới hạn yêu cầu thứ hai này.
 
@@ -94,9 +94,35 @@ await adapty.preloadFlowsForDefaultAudience(['main_paywall']);
 
 Một flow tải hình ảnh và video từ Adapty. Để hiển thị media của màn hình đầu tiên ngay lập tức, hãy phục vụ nó từ app bundle thay thế. Đây là cách tốt để tái sử dụng media bạn đã có sẵn, chẳng hạn như hình ảnh của một onboarding gốc hiện có.
 
-1. Trong Flow & Paywall Builder, đặt [custom media ID](custom-media#custom-media-id) cho hình ảnh hoặc video. File bạn tải lên đó sẽ là fallback.
-2. Thêm file vào các dự án native: bundle ứng dụng iOS và thư mục `assets` của Android.
+1. Trong Flow & Paywall Builder, đặt [ID media tùy chỉnh](custom-media#custom-media-id) cho hình ảnh hoặc video. File bạn tải lên đó sẽ được dùng làm fallback.
+2. Thêm file vào các project native: bundle ứng dụng iOS và thư mục `assets` của Android.
 3. Khi tạo flow view, truyền file đã đóng gói cho ID đó trong `customAssets`:
+
+<Tabs groupId="react-native-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```typescript showLineNumbers
+// "welcome_video" is the custom media ID set in the Flow & Paywall Builder
+const bundledAssets: Record<string, AdaptyCustomAsset> = {
+  'welcome_video': {
+    type: 'video',
+    fileLocation: {
+      ios: { fileName: 'welcome.mp4' },
+      android: { relativeAssetPath: 'videos/welcome.mp4' },
+    },
+  },
+};
+
+const preferredLocales = getLocales().map((locale) => locale.languageTag);
+
+const view = await createFlowView(flow, {
+  preferredLocales,
+  customAssets: bundledAssets,
+});
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```typescript showLineNumbers
 // "welcome_video" is the custom media ID set in the Flow & Paywall Builder
@@ -113,7 +139,10 @@ const bundledAssets: Record<string, AdaptyCustomAsset> = {
 const view = await createFlowView(flow, { customAssets: bundledAssets });
 ```
 
-Các file đóng gói sẽ tăng kích thước tải xuống của app, vì vậy chỉ nên đóng gói những media người dùng nhìn thấy đầu tiên.
+</TabItem>
+</Tabs>
+
+Các file đính kèm sẽ làm tăng dung lượng tải xuống của ứng dụng, vì vậy chỉ đính kèm những media mà người dùng nhìn thấy đầu tiên.
 
 Hình ảnh được đóng gói sẵn hiển thị ngay lập tức mà không cần chờ, nhưng SDK vẫn tải xuống hình ảnh đã upload trong nền.
 
@@ -126,7 +155,8 @@ Các media không được đóng gói vẫn hiển thị ngay: layout của flo
 Đối với các thị trường có kết nối kém liên tục (vùng nông thôn, phương tiện giao thông, khu vực bị ảnh hưởng bởi định tuyến):
 
 - Đặt `fetchPolicy: 'return_cache_data_else_load'` cho mọi lần fetch trừ lần đầu tiên.
-- Cấu hình [paywall dự phòng](fallback-paywalls) cho mỗi placement trong Adapty Dashboard.
+- Cấu hình [paywall dự phòng](fallback-paywalls) cho mọi placement trong Adapty Dashboard.
 - Cân bằng `loadTimeoutMs` giữa tốc độ và targeting. Timeout ngắn hơn thì người dùng thấy fallback sớm hơn. Timeout dài hơn thì flow được nhắm mục tiêu có thêm thời gian để tải.
-- [Giữ flow nhẹ](flow-size), để layout tải xuống nhanh hơn.
-- Đừng chặn việc hiển thị flow bằng `getProfile()`. Gọi `getFlow` độc lập để profile chậm không làm cản trở giao diện.
+- [Giữ flow nhẹ](flow-size), để layout tải về nhanh hơn.
+- Cập nhật lên SDK 4.6 trở lên. SDK chỉ tải layout ở ngôn ngữ mặc định và ngôn ngữ đầu tiên khớp với [`preferredLocales`](react-native-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk).
+- Đừng chặn hiển thị flow bởi `getProfile()`. Gọi `getFlow` độc lập để profile chậm không làm chặn UI.

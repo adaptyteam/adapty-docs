@@ -1,87 +1,253 @@
 ---
-title: "React Native SDKでローカライズとロケールコードを使用する"
-description: "Adapty SDKを使用してReact Nativeアプリのペイウォールをローカライズするためのガイドです。"
+title: "React Native SDKでローカライゼーションとロケールコードを使用する"
+description: "Adapty SDKを使用してReact Nativeアプリのペイウォールをローカライズする方法を説明します。"
 metadataTitle: "ペイウォールのローカライズ | React Native SDK | Adapty ドキュメント"
 customSlug: /react-native-localizations-and-locale-codes
 ---
 
 <SDKv4>
 
-## これが重要な理由 \{#why-this-is-important\}
+各ユーザーが読める言語でフローを表示するには、使用する言語をAdapty React Native SDK 4.6以降に渡してください。ユーザーはフローに含まれる言語の中で最も優先度の高いものでフローを表示します。指定した言語がどれも含まれていないフローは、デフォルトのロケールで表示されます。
 
-ロケールコードは、Adapty がフローやオンボーディングのローカライズを選択するとき、またはカスタムペイウォール用のリモートコンフィグを読み取るときに使用されます。
+SDK 4.6より前は、`createFlowView`または`AdaptyFlowView`に単一のロケールコードを渡すと、SDKは[それを完全に一致させていました](#pass-the-users-languages-to-the-sdk)。コードを更新するには、[Adapty React Native SDKをv4.6に移行する](migration-to-react-native-sdk-46)を参照してください。
 
-ロケールコードはプラットフォームによって異なる場合があり複雑なため、Adapty はサポートするすべてのプラットフォームで共通の内部標準に依存しています。その標準を理解することで、ユーザーがどのローカライズを受け取るかを予測できます。
+SDK 4.6以降では、3つのケースが別のルールに従います：
 
-## Adapty におけるロケールコードの標準 \{#locale-code-standard-at-adapty\}
+- フローのローカリゼーションを独自のコードで選択するアプリは、[カスタムリゾルバーを使用します](#pick-a-flows-localization-in-your-own-code)。
+- 旧ペイウォールビルダーのペイウォールは、[最優先でユーザーの言語に一致させます](#select-a-localization-strategy)。
+- カスタムペイウォールとオンボーディングは、[SDK 4.4 と同様に機能します](#localize-custom-paywalls-and-onboardings)。
 
-Adapty のロケールコードは [BCP 47 標準](https://en.wikipedia.org/wiki/IETF_language_tag) に準拠しています。言語サブタグの後に、オプションでスクリプトまたは地域サブタグをハイフンで区切って続けます。コードが表示される場所によって、文字の大小が異なります。
+## ユーザーの言語をSDKに渡す \{#pass-the-users-languages-to-the-sdk\}
 
-- **Select languages** フィールドでは、すべてのコードが小文字で表示されます（例：`pt-br`、`zh-hant`）。
-- Flow & Paywall Builder で公開されたフローのコードは、地域部分が大文字、スクリプト部分が先頭大文字になります（例：`pt-BR`、`zh-Hant`）。
-- 旧ペイウォールビルダーのペイウォールは、すべてのコードが小文字のままです（例：`pt-br`、`zh-hant`）。
+<Tabs groupId="react-native-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6以降" default>
 
-`en`、`pt`、`es-419` などのコードはどこでも同じように見えます。
+ユーザーの優先言語を優先度順に、[`createFlowView`](react-native-get-pb-paywalls#fetch-the-view-configuration)の必須パラメータ`preferredLocales`、または[`AdaptyFlowView`](react-native-present-paywalls#react-component)の`params`に渡してください。
 
-## ロケールコードのマッチング \{#locale-code-matching\}
+Adapty SDK はデバイスの言語を自動で読み取りません。ユーザーが設定した順序で言語を取得するには、[`react-native-localize`](https://github.com/zoontek/react-native-localize) の `getLocales()` を呼び出してください。
 
-SDK v4 では、フローとオンボーディングのロケールコードのマッチング方法が異なります。フローはデバイス上の SDK によってローカライズされ、オンボーディングは Adapty サーバーによってローカライズされます。
+```typescript showLineNumbers
 
-### フローとペイウォール \{#flows-and-paywalls\}
+const preferredLocales = getLocales().map((locale) => locale.languageTag);
 
-Adaptyがレンダリングするペイウォールは、SDK v4ではフローとして配信されます。そのため、以下のルールは両方に適用されます。
+const view = await createFlowView(flow, { preferredLocales });
+```
 
-マッチングは完全一致です。SDKは渡されたコードとフローのローカライズコードを1文字ずつ比較します。大文字・小文字の変換、アンダースコア（`_`）とハイフン（`-`）の置き換え、言語サブタグへのフォールバックは一切行いません。`pt-BR` ローカライズを持つフローに対して一致するのは `pt-BR` のみです。`pt-br`、`pt_BR`、`pt-PT` はいずれも一致しません。
+ユーザーに表示するローカライズを選択するため、SDKは`preferredLocales`とフローのロケールをOSのコアライブラリに渡します。iOSでは、`Bundle.preferredLocalizations`メソッドがロケールを選択します。これはiOSがアプリの言語を選択する方法と同じです。Android 7以降では、Androidのリソースシステムがロケールを選択します。これはアプリの翻訳を選択する方法と同じです。どちらも以下のルールに従いますが、結果が異なる場合があります：
 
-コードがどのローカリゼーションにも一致しない場合、フローはその[デフォルトロケール](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale)でレンダリングされます。SDKはエラーを返さず、警告もログに記録しません。
+- SDKはユーザーの言語を順番に試し、フローが対応している最初の言語を使用します。
+- 地域付きの言語コードは、地域なしの言語コードやスクリプトコードにもマッチします。例えば `de-AT` は `de` にマッチし、`zh-TW` は `zh-hant` にマッチします。ただし中国語は例外で、`zh` は簡体字中国語にのみマッチし、`zh-TW` や `zh-HK` にはマッチしません。
+- 大文字・小文字や区切り文字は無視されます。`pt_BR`、`pt-BR`、`pt-br` はすべて同じロケールにマッチします。言語タグは `getLocales()` が返す形式のまま渡してください。
+- 空のリストを渡した場合、またはリスト内のどの言語もフローのロケールにマッチしない場合は、SDKはデフォルトのロケールを使用します。
 
-コードが一致した場合、Adaptyはそのローカリゼーションをデフォルトのものとマージします。一致したローカリゼーションで定義されていない文字列やアセットは、デフォルトのローカリゼーションから取得されます。
+以下の2つのケースは別のルールに従います。
 
-ロケールコードを省略することは、フローのデフォルトのローカライズを要求することとは異なります。SDKは固定値の `en` を代わりに使用します。デフォルトロケールが `de` のフローでも、`en` のローカライズが存在する場合は `en` で表示され、存在しない場合のみ `de` にフォールバックします。
+- Android 6 以前では、SDK はリージョンを無視します。`en-GB` の場合、フローに `en-GB` がある場合でも、フローの最初の英語ローカリゼーションを使用します。
+- 旧ペイウォールビルダーのペイウォールでは、SDK はリストの最初の言語のみを試みます。
 
-:::warning
-ロケールコードは、公開済みフローに設定されている通りに正確に渡してください。**Select languages** フィールドの `pt-br` ではなく、`pt-BR` のように渡します。旧ペイウォールビルダーのペイウォールの場合は、`pt-br` のように小文字のコードを渡してください。
+3 つのリストのいずれかを渡します。リストは SDK が言語を試みる順序を設定しますが、フローにない言語を追加することはできません。
 
-デバイスのロケール識別子をそのまま渡さないでください。英語（米国）に設定されたデバイスでは、[`react-native-localize`](https://github.com/zoontek/react-native-localize) の `getLocales()[0].languageTag` は `en-US` を返しますが、これでは `en` のみを持つフローを見つけられません。デバイスのロケール識別子を渡す前に、フローが持つコードに変換してください。
+| 値 | フローの表示言語 | トレードオフ |
+|---|---|---|
+| `getLocales()` | デバイスの第一言語（アプリが未翻訳の言語も含む） | アプリのUIとは異なる言語でフローが表示される場合がある |
+| `findBestLanguageTag()` にアプリの言語を指定 | アプリのUIの言語 | リストに言語が1つしかない。フローがその言語に対応していない場合、ユーザーにはデフォルトロケールが表示される |
+| `selectedLanguage`、次に `getLocales()` | アプリ内の言語ピッカーで選択された言語、次にデバイスの言語 | — |
+
+リストを渡すには、ロケールコードに変換します：
+
+```typescript showLineNumbers
+
+// The device languages
+const deviceLocales = getLocales().map((locale) => locale.languageTag);
+
+// The language of your app's UI: the best match among the languages of your app, or English
+const appLocales = [findBestLanguageTag(['en', 'fr', 'ko'])?.languageTag ?? 'en'];
+
+// The language from the language picker in your app, then the device languages
+const pickerLocales = [selectedLanguage, ...deviceLocales];
+```
+
+最初の2つのリストは、次の2つのケースで異なる結果を返します：
+
+- アプリが英語のみで、フローにフランス語と英語がある場合。フランス語話者は`getLocales()`でフランス語を、`findBestLanguageTag()`で英語を表示します。
+- アプリに韓国語があり、フローにはない場合。韓国語、次にスペイン語を持つユーザーは、`getLocales()`でスペイン語を、`findBestLanguageTag()`でデフォルトのロケールを表示します。
+
+:::tip
+`getLocales()[0]`のみを渡さないでください。これは1つの言語しか含まないため、SDKが他に試す言語がなくなります。
 :::
 
-### オンボーディング \{#onboardings\}
+デフォルトでは、OSのコアライブラリがフローのローカリゼーションを選択します。旧ペイウォールビルダーのペイウォールでは、SDKは`preferredLocales`の最初の言語のみを読み取ります。[SDKのローカリゼーション選択方法を変更する](#select-a-localization-strategy)には、`localizationStrategy`を渡してください。
 
-オンボーディングはサーバー側でローカライズされており、サーバーのルールは他のフォーマットにも対応しています。[`getOnboarding`](react-native-get-onboardings) に `locale` を渡すと、以下の順序で処理されます：
+ユーザーがアプリ内で言語を選択した後に別の言語で埋め込みフローを表示するには、`AdaptyFlowView`の`params`に新しい`preferredLocales`リストを渡してください。コンポーネントはフロービューを再作成し、フローは最初の画面から再び開始されます。
 
-1. ロケール文字列が小文字に変換され、アンダースコア（`_`）がすべてハイフン（`-`）に置換されます
-2. Adapty は完全に一致するロケールコードのローカライズを検索します
-3. 一致するものが見つからない場合、Adapty は最初のハイフンより前の部分文字列（`pt-br` の場合は `pt`）を取得して、一致するローカライズを検索します
-4. それでも一致するものが見つからない場合、Adapty はオンボーディングのデフォルトロケールのコンテンツを返します
+:::tip
+フローの表示を速くするために、SDK 4.6 以降のアプリはデフォルトのロケールとユーザーの言語に一致する最初のロケールのみを読み込みます。ユーザーが別のロケールに切り替えたとき、SDK は次にアプリがフロービューを作成する際にそのロケールをダウンロードします。アプリがフローを表示する前にダウンロードしておくには、ユーザーがアプリで言語を選択した直後に `createFlowView` を呼び出してください。ユーザーが選んだ言語を `preferredLocales` の先頭に設定してください。
+:::
 
-この方法により、`pt_BR`、`pt-BR`、`pt-br` はすべて同じオンボーディングのローカライゼーションに解決されます。
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
-## ローカライズの実装 \{#implementing-localizations\}
+[`createFlowView`](react-native-get-pb-paywalls#fetch-the-view-configuration) の `locale` パラメーター、または [`AdaptyFlowView`](react-native-present-paywalls#react-component) の `params` に、ロケールコードを1つ渡してください。デバイスの言語コード、またはユーザーがアプリで選択した言語コードを指定します。`locale` パラメーターには SDK 4.0.2 以降が必要です。
 
-SDK v4 では、フローを取得する際にロケールコードを渡す必要はありません。フロービューが構築される際に、SDKがすべてのローカライズを読み込み、その中から適切なものを適用します。
+```typescript showLineNumbers
 
-- **ビルダーで作成されたフロー**: アプリ側でデバイスのロケールやアプリ内の言語ピッカーなど、どのロケールコードを渡すかを決定します。`createFlowView` の `locale` パラメータ、または埋め込み `AdaptyFlowView` コンポーネントの `props` の `params` として渡してください。省略可能です。省略した場合、フローは `en` でレンダリングされます。ただし、フローに `en` のローカライズがない場合は[デフォルトロケール](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale)で表示されます。
+const view = await createFlowView(flow, { locale: 'pt-BR' });
+```
 
-  ```typescript showLineNumbers
-  import { createFlowView } from 'react-native-adapty';
+渡したコードはフローのローカライゼーションコードと1文字ずつ比較されます。大文字・小文字の変換、アンダースコア（`_`）とハイフン（`-`）の置換、言語サブタグへのフォールバックは行われません。`pt-BR` ローカライゼーションを持つフローに一致するのは `pt-BR` だけであり、`pt-br`、`pt_BR`、`pt-PT` はいずれも一致しません。
 
-  const view = await createFlowView(flow, { locale: 'es' });
-  ```
+コードがどのローカライゼーションにも一致しない場合、フローは[デフォルトロケール](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale)で静かにレンダリングされます。SDKはエラーを返さず、警告もログに記録しません。
 
-  `view.locale` は、ビューが実際に構築されたローカライズを報告します。リクエストしたロケールが存在する場合はそのロケールが、存在しない場合はフローのデフォルトが使用されます。`locale` パラメーターと `view.locale` はいずれも React Native SDK 4.0.2 以降が必要で、それより古いバージョンでは `view.locale` は `undefined` になります。
+ロケールコードを省略することは、フローのデフォルトのローカライゼーションを要求することとは異なります。省略した場合、SDKは固定値の `en` を使用します。デフォルトロケールが `de` のフローでも、`en` のローカライゼーションが存在する場合は `en` で表示され、`en` が存在しない場合にのみ `de` にフォールバックします。
 
-  埋め込まれた `AdaptyFlowView` コンポーネントは独自のビューを作成するため、コードから `locale` を読み取る方法がありません。代わりに、[`onAppeared` ハンドラー](react-native-handling-events-1#the-view-argument)が受け取るオブジェクトからローカライズ情報を取得してください。
+:::warning
+ロケールコードは、公開済みフローの **Select languages** フィールドに表示されている値を正確に渡してください。たとえば `pt-br` ではなく `pt-BR` です。旧ペイウォールビルダーのペイウォールには、`pt-br` のように小文字のコードを渡してください。
 
-  ```typescript showLineNumbers
-  <AdaptyFlowView
-    flow={flow}
-    params={{ locale: 'es' }}
-    onAppeared={(view) => setScreenLocale(view.locale)}
-  />
-  ```
+デバイスのロケール識別子をそのまま渡さないでください。英語（アメリカ合衆国）に設定されたデバイスでは、[`react-native-localize`](https://github.com/zoontek/react-native-localize) の `getLocales()[0].languageTag` は `en-US` を返しますが、`en` のみを持つフローはマッチしません。デバイスのロケール識別子を渡す前に、フローが持つコードに変換してください。
+:::
 
-  `onAppeared` 引数には React Native SDK 4.0.3 以降が必要です。
-- **カスタム（リモートコンフィグ）ペイウォール**: `getFlow` は設定されたすべてのローカライゼーションを `flow.remoteConfigs` に返します。各エントリには `lang` コードと `data` オブジェクトがあります。ユーザーに合ったエントリを選択し、独自のフォールバックを設定してください：
+</TabItem>
+</Tabs>
+
+## ユーザーが見るローカリゼーションをテストする \{#test-which-localization-a-user-sees\}
+
+<Tabs groupId="react-native-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 以降" default>
+
+ユーザーが見るローカリゼーションを確認するには、デバイスでフローをテストしてください。
+
+1. アプリのデバッグビルドで、フロービューの `locale` を出力します。表示されているローカリゼーションのコードが含まれています。
+
+   ```typescript showLineNumbers
+   const view = await createFlowView(flow, { preferredLocales });
+   console.log(`Flow locale: ${view.locale}`);
+   ```
+
+   `AdaptyFlowView` の場合は、[`onAppeared` ハンドラー](react-native-handling-events-1#the-view-argument)で `view.locale` を出力してください。
+2. デバイスの設定で、テスト言語を言語リストの先頭に移動します。
+3. デバッグビルドを実行し、フローを開きます。
+4. React Native DevTools の **Console** パネルなど、JavaScriptコンソールで `Flow locale:` から始まる行を探します。ダッシュボードには同じコードが小文字で表示されます（例：`pt-BR` の場合は `pt-br`）。
+
+デバイスの設定を変更せずに言語をテストするには、デバッグビルドで `preferredLocales` に `['pt-PT']` のような固定リストを渡してください。
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
+
+渡したコードがフローのどのローカライズとも一致しない場合、SDKはエラーや警告を出力せずにデフォルトロケールを使用します。ユーザーがどのローカライズを見ているかを確認するには、デバイスでフローをテストしてください：
+
+1. アプリのデバッグビルドで、フロービューの `locale` を出力します。SDK 4.0.2以降では、表示されているローカライズのコードが含まれています：
+
+   ```typescript showLineNumbers
+   const view = await createFlowView(flow, { locale: 'pt-BR' });
+   console.log(`Flow locale: ${view.locale}`);
+   ```
+
+   `AdaptyFlowView` の場合、SDK 4.0.3 以降では [`onAppeared` ハンドラー](react-native-handling-events-1#the-view-argument) で `view.locale` を出力してください。
+2. デバイス設定でテスト用の言語とリージョンを選択します。
+3. デバッグビルドを実行し、フローを開きます。
+4. React Native DevTools の **Console** パネルなど、JavaScript コンソールで `Flow locale:` から始まる行を見つけます。渡したコードと異なるコードが表示されている場合、そのコードに完全に一致するローカライゼーションがフローに存在しないことを意味します。
+
+デバイスの設定を変更せずにコードをテストするには、デバッグビルドで `'pt-BR'` のように固定の `locale` を渡してください。
+
+</TabItem>
+</Tabs>
+
+フローの一部がデフォルトのロケールで表示される場合、その部分の翻訳がローカライゼーションに含まれていません。不足している箇所を補うには、Flow & Paywall Builder で[不足している行を翻訳](add-paywall-locale-in-adapty-paywall-builder#manage-localizations-and-translations)してください。
+
+## フローに追加するロケールを選択する \{#select-which-locales-to-add-to-a-flow\}
+
+ほとんどのユーザーをカバーするために、すべてのロケールを追加する必要はありません。**Select languages** フィールドで[ロケールを追加](add-paywall-locale-in-adapty-paywall-builder#add-and-set-up-a-locale)する際は、次の3つのルールに従ってください。
+
+- 地域なしの言語コードを追加します。例えば、`de` はドイツ、オーストリア、スイスのドイツ語話者をカバーします。
+- 同じ言語の2番目の翻訳がある場合にのみ地域ロケールを追加します。例えば、`fr` に加えて `fr-ca` を追加するケースなどです。
+- ユーザーが読むすべての言語を追加します。SDKはカタルーニャ語をスペイン語に自動対応させるといった言語間のマッチングは行いません。カタルーニャ語話者には、フローが持つ次の優先言語、またはデフォルトロケールが表示されます。
+
+:::important
+これらのルールにはReact Native SDK 4.6以降が必要です。Adapty SDK 4.0〜4.4のアプリは、単一のロケールコードを完全一致で照合します。既存の`zh`や`pt-br`など、これらのアプリが渡すコードはすべてそのまま保持してください。
+:::
+
+### 中国語、スペイン語、ポルトガル語のコードを選択する \{#select-codes-for-chinese-spanish-and-portuguese\}
+
+**Select languages** フィールドには、中国語、スペイン語、ポルトガル語のコードが複数あります。以下の表からコードを追加してください。
+
+| 言語 | 追加 | ユーザーが見るもの |
+|---|---|---|
+| 中国語 | 新たに `zh` を追加するのではなく、`zh-hans` と `zh-hant` を追加する。香港向けの翻訳が別途必要な場合のみ `zh-hk` を追加する。 | 中国とシンガポールでは `zh-hans`、台湾・香港・マカオでは `zh-hant` が表示される。 |
+| 広東語 | `yue`（常に `zh-hant` と併用） | 広東語設定のデバイスでは `yue`、繁体字中国語設定のデバイスでは `zh-hant` が表示される。`zh-hant` がない場合、繁体字中国語設定の iOS デバイスでは書き言葉の広東語が表示される。 |
+| スペイン語 | 新たに `es-mx` を追加するのではなく、`es` と `es-419` を追加する。 | スペインでは `es`、ラテンアメリカおよびアメリカ合衆国では `es-419` が表示される。 |
+| ポルトガル語 | ブラジルポルトガル語には `pt-br`、ヨーロッパポルトガル語には `pt` を追加する。 | ブラジルでは `pt-br`、ポルトガルでは `pt` が表示される。 |
+
+フローが同じ言語の複数の地域バリアントにローカライズされている場合は、明示的にサポートしていない言語バリエーションを対象とするために、地域を限定しないロケールも追加してください。このようなフォールバックがない場合、iOS では同じ言語グループに属する他の地域のユーザーにランダムなロケールが表示されてしまい、どれが表示されるかを制御できません。たとえば、`es-MX` のユーザーには `es-ar`、`es-co`、または `es-es` が表示されることがあります。このようなユーザーをターゲットにするには、地域なしの `es` ロケール、または汎米州の `es-419` ロケールを追加してください。
+
+### 推奨ロケールセットから始める \{#start-from-a-recommended-set-of-locales\}
+
+翻訳を段階的に進めるには、3つのセットのいずれかから始めてください。各セットは前のセットを含みます。
+
+| セット | ロケール | 合計 |
+|---|---|---|
+| 最小 | `en`, `es`, `pt-br`, `fr`, `de`, `it`, `ru`, `ja`, `ko`, `zh-hans`, `zh-hant` | 11 |
+| 拡張 | 最小セットに加えて `tr`, `pl`, `nl`, `sv`, `da`, `no`, `fi`, `uk`, `ar`, `he`, `hi`, `id`, `th`, `vi`, `es-419`, `pt` | 27 |
+| 広範 | 拡張セットに加えて `cs`, `sk`, `hu`, `ro`, `el`, `bg`, `hr`, `sl`, `lt`, `lv`, `et`, `ca`, `kk`, `ms`, `fil`, `fa`, `ur`, `bn`, `ta`, `te`, `mr`, `fr-ca` | 49 |
+
+これらのセットでは、ユーザーに以下のロケールが表示されます：
+
+- 最小セットでは、`es` はすべての国のスペイン語話者をカバーし、`pt-br` はポルトガルのポルトガル語話者もカバーします。
+- 拡張セットでは、`es-419` と `pt` が第2の翻訳です。これにより、`es` はスペインをカバーし、`pt` はポルトガルをカバーします。`pt` はヨーロッパ式ポルトガル語に翻訳してください。
+- カタルーニャ語とマレー語の話者は、それぞれのロケール（`ca` または `ms`）でのみその言語を見ます。SDKはスペイン語やインドネシア語の代わりに表示しません。
+
+### デフォルトロケールを選択する \{#select-the-default-locale\}
+
+ユーザーが使用している言語がフローにない場合、デフォルトロケールが表示されます。新しいフローは `en` のみのロケールで始まり、それがデフォルトになっています。変更するには、[別のロケールをデフォルトに設定](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale)してください。
+
+デフォルトロケールについては、次の3つのルールに従ってください。
+
+- 一致するロケールがないユーザーには、ほとんどのユーザーが理解できる言語を選択してください。通常は、メイン市場の言語ではなく英語です。
+- デフォルトロケールは完全に翻訳してください。一致するロケールがないユーザーはフロー全体をデフォルトロケールで表示します。一致するロケールがあるユーザーはその言語でフローを表示します。未翻訳の部分はデフォルトロケールで表示されます。
+- 中国語のように、2つの文字体系を持つ言語は選択しないでください。もう一方の文字体系のユーザーはデフォルトロケールを読めない場合があります。
+
+## ローカライズ戦略の選択 \{#select-a-localization-strategy\}
+
+`localizationStrategy` パラメーターは、SDKがフローのローカライズを選択する方法を設定します。デフォルト値の `'auto'` では、SDKは2つのビルダーから生成されたフローを異なる方法で処理します。
+
+- Flow & Paywall Builder のフローの場合、OSのコアライブラリがローカライズを選択します。
+- 旧 Paywall Builder のペイウォールの場合、SDKは `preferredLocales` の最初の言語のみを参照します。
+
+旧ペイウォールビルダーで作成されたペイウォールの場合、SDKはまず最初の言語のフルコード、次にその短縮版（`pt-br`、次に`pt`）でロケールを検索し、見つからない場合はデフォルトロケールを表示します。SDKは`preferredLocales`内の他の言語を、ペイウォールを再公開した後でも無視します。SDKが`preferredLocales`内のすべての言語を試すようにするには、[ペイウォールをフロー＆ペイウォールビルダーに移行してください](convert-paywall-to-flow)。その後、フロープレースメントから新しいフローを配信します。
+
+ユーザーの言語とフローのロケールをSDKがどのように照合するかを変更するには、`localizationStrategy` パラメーターに以下のいずれかの値を渡します：
+
+- `'system'`: OSのコアライブラリが、すべてのフローおよび旧ペイウォールビルダーのペイウォールのローカライゼーションを選択します。
+- `'legacy'`: SDKはすべてのフローの最初の言語のみを読み取ります。この値はSDK 4.4の完全な一致動作を復元するものではありません。フロー＆ペイウォールビルダーのフローに`legacy`を渡さないでください：`pt-BR`のようにリージョンやスクリプトを含むロケールが正しく処理されません。
+- `{ customResolver, fallbackResolver }`: [自分のコードでローカライゼーションを選択する](#pick-a-flows-localization-in-your-own-code)。
+
+### 独自のコードでフローのローカライゼーションを選択する \{#pick-a-flows-localization-in-your-own-code\}
+
+言語によっては、複数の表記システム（スクリプト）が存在する場合があります。たとえば、アゼルバイジャン語にはラテン文字とキリル文字のスクリプトがあります。`az` のみを持つフローは、主要スクリプトであるラテン文字のアゼルバイジャン語にのみ一致します。デバイスがキリル文字のアゼルバイジャン語（`az-Cyrl`）を設定しており、ラテン文字が設定されていない場合、フローはデフォルトのロケールで表示されます。代わりに `az` を表示したい場合や、独自のルールでローカライゼーションを選択したい場合は、`FlowCustomLocalizationResolver` 型の関数を作成し、`localizationStrategy` の `customResolver` フィールドに渡してください。
+
+iOS と Android では言語のマッチングルールが異なるため、同じユーザーでもプラットフォームによってフローの異なるローカライズが表示される場合があります。SDK は両プラットフォームでカスタムリゾルバーを呼び出すため、ユーザーには同じローカライズが表示されます。
+
+リゾルバーには以下のルールが適用されます：
+
+- フローのローカライゼーションが1つの場合、SDKはリゾルバーを呼び出しません。フローはそのローカライゼーションで表示されます。
+- SDKは、アプリが渡したリストと、フローの`locales`および`defaultLocale`を含む`FlowLocalizationSource`を使ってリゾルバーを呼び出します。空のリストに対してもリゾルバーを呼び出します。`locales`の順序は不定です。
+- ローカライゼーションを表示するには、`locales`または`defaultLocale`に含まれるコードを、大文字・小文字も含めて完全に一致する形で返してください。例：`ar`（`AR`ではない）。
+- リゾルバーが他のコードや`undefined`を返した場合、またはエラーをスローした場合、SDKは`fallbackResolver`フィールドの組み込みリゾルバーを使用します。`fallbackResolver`がない場合は、SDKが`'auto'`を使用します。
+- コードは同期的に、約2秒以内に返してください。`Promise`を返したり遅延した場合、SDKは`fallbackResolver`を使用します。
+- SDKはフロービューの作成時にリゾルバーを呼び出します。マウント済みの`AdaptyFlowView`に別のリゾルバー関数を渡した場合、コンポーネントは既存のフロービューを保持し、次にビューを作成するときに新しい関数が呼び出されます。
+
+`AdaptyFlowView` では、ビルトインのリゾルバーを使用することをお勧めします。カスタムリゾルバーは、特に JavaScript スレッドがビジーな場合に、フローの初回レンダリングを遅延させます。
+
+## Adaptyにおけるロケールコード標準 \{#locale-code-standard-at-adapty\}
+
+Adaptyのロケールコードは[BCP 47標準](https://en.wikipedia.org/wiki/IETF_language_tag)に従っています。言語サブタグの後に、オプションのスクリプトまたは地域サブタグをハイフンで区切って続けます。**Select languages**フィールドではコードが小文字で表示されます（例：`en`（英語）、`pt-br`（ポルトガル語、ブラジル）、`zh-hans`（簡体字中国語）、`zh-hant`（繁体字中国語））。
+
+## カスタムペイウォールとオンボーディングのローカライズ \{#localize-custom-paywalls-and-onboardings\}
+
+SDK 4.6 はフローのローカライズルールのみを変更します。カスタムペイウォールとオンボーディングは SDK 4.4 と同様に動作します。
+
+### カスタムペイウォールのリモートコンフィグを言語で選択する \{#pick-a-custom-paywalls-remote-config-by-language\}
+
+`getFlow` に `locale` パラメータはありません。カスタムペイウォールの場合、`getFlow` は設定済みのすべてのローカライズを `flow.remoteConfigs` に返します。各エントリには `lang` コードと `data` オブジェクトがあります。ユーザーに合ったエントリを独自のフォールバックロジックで選択してください：
 
 ```typescript showLineNumbers
 
@@ -90,7 +256,20 @@ const config = flow.remoteConfigs?.find((c) => c.lang === 'en') ?? flow.remoteCo
 // read your values from config?.data
 ```
 
-Adapty は、`lang` コードを [Adapty でのロケールコード標準](#locale-code-standard-at-adapty) で説明されているフォーマットで保存します。SDK はリモートコンフィグをロケールと照合しないため、どのエントリを適用するかはアプリ側で決定します。
+Adapty はそれらの `lang` コードを [AdaptyでのLocaleコード標準](#locale-code-standard-at-adapty) で説明されている形式で保存します。SDKはリモートコンフィグをロケールと照合しないため、どのエントリを適用するかはアプリ側で決定します。
+
+### ロケールをオンボーディングに渡す \{#pass-a-locale-to-an-onboarding\}
+
+<OnboardingDeprecation />
+
+`getOnboarding` は SDK 4.6 でも `locale` パラメータを保持しています。[`getOnboarding`](react-native-get-onboardings) に `locale` を渡すと、サーバーがローカライズを選択します：
+
+1. ロケール文字列は小文字に変換され、すべてのアンダースコア（`_`）はハイフン（`-`）に置き換えられます
+2. Adapty は完全に一致するロケールコードのローカライズを検索します
+3. 一致するものが見つからない場合、Adapty は最初のハイフンより前の部分文字列（`pt-br` の場合は `pt`）を取得し、一致するローカライズを検索します
+4. それでも一致するものが見つからない場合、Adapty はオンボーディングのデフォルトロケールのコンテンツを返します
+
+これにより、`pt_BR`、`pt-BR`、`pt-br` はすべて同じオンボーディングのローカライズに解決されます。
 
 </SDKv4>
 
@@ -98,13 +277,13 @@ Adapty は、`lang` コードを [Adapty でのロケールコード標準](#loc
 
 ## これが重要な理由 \{#why-this-is-important\}
 
-ロケールコードが関わるシナリオはいくつかあります — たとえば、アプリの現在のローカライズに対応する正しいペイウォールを取得しようとする場合などです。
+ロケールコードが関係するシナリオはいくつかあります。たとえば、アプリの現在のローカライズに対応する正しいペイウォールを取得しようとする場合などです。
 
-ロケールコードはプラットフォームによって異なる複雑なものであるため、Adapty がサポートするすべてのプラットフォームに共通の内部標準を採用しています。ただし、その複雑さゆえに、サーバーに送信している内容と、その後の処理を正確に把握しておくことが非常に重要です。そうすることで、常に期待どおりの結果を受け取ることができます。
+ロケールコードはプラットフォームによって異なり複雑なため、Adapty がサポートするすべてのプラットフォームで内部標準を採用しています。ただし、コードが複雑であるがゆえに、サーバーへ何を送信すると正しいローカライズが返ってくるのか、そしてその後どのような処理が行われるのかを正確に理解することがとても重要です。これにより、常に期待どおりの結果を受け取ることができます。
 
 ## Adaptyにおけるロケールコードの標準 \{#locale-code-standard-at-adapty\}
 
-ロケールコードについて、Adaptyは[BCP 47標準](https://en.wikipedia.org/wiki/IETF_language_tag)を若干修正した形式を採用しています。各コードは小文字のサブタグをハイフンで区切って構成されます。例：`en`（英語）、`pt-br`（ポルトガル語（ブラジル））、`zh`（簡体字中国語）、`zh-hant`（繁体字中国語）。
+ロケールコードについて、AdaptyはわずかにカスタマイズされたBCP 47標準（[BCP 47 standard](https://en.wikipedia.org/wiki/IETF_language_tag)）を使用しています。各コードは小文字のサブタグをハイフンで区切る形式です。例：`en`（英語）、`pt-br`（ポルトガル語（ブラジル））、`zh`（簡体字中国語）、`zh-hant`（繁体字中国語）。
 
 ## ロケールコードの照合 \{#locale-code-matching\}
 
@@ -149,7 +328,7 @@ pt-BR.json
 
 const MyComponent = () => {
   const { t } = useTranslation();
-  
+
   const fetchPaywall = async () => {
     const locale = t('adapty_paywalls_locale');
     // pass locale code to adapty.getPaywall or adapty.getPaywallForDefaultAudience method

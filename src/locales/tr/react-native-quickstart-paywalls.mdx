@@ -62,18 +62,23 @@ try {
 }
 ```
 
-## 2. Flow veya paywall'ı göster \{#display-the-flow-or-paywall\}
+## 2. Flow veya paywallı görüntüle \{#2-display-the-flow-or-paywall\}
 
-Artık flow'a sahip olduğunuzda, onu görüntülemek için birkaç satır eklemeniz yeterli.
+Artık flow'a sahip olduğunuzda, birkaç satır eklemek yeterli. Flow'u kullanıcının dilinde göstermek için `preferredLocales` içinde [dillerini iletin](react-native-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk).
 
 <Tabs groupId="presentation-method" queryString>
 <TabItem value="platform" label="React component" default>
 
-Bir flow'u mevcut bileşen ağacınıza gömmek için `AdaptyFlowView` bileşenini doğrudan React Native bileşen hiyerarşinizde kullanın:
+Bir flow'u mevcut bileşen ağacınıza gömmek için React Native bileşen hiyerarşinizde doğrudan `AdaptyFlowView` bileşenini kullanın:
 
 ```typescript showLineNumbers title="React Native (TSX)"
 
 function MyFlow({ flow }) {
+  const flowParams = useMemo(
+    () => ({ preferredLocales: getLocales().map((locale) => locale.languageTag) }),
+    [],
+  );
+
   const onPurchaseCompleted = useCallback<FlowEventHandlers['onPurchaseCompleted']>(
     (result, product) => result.type !== 'user_cancelled',
     [],
@@ -82,6 +87,7 @@ function MyFlow({ flow }) {
   return (
     <AdaptyFlowView
       flow={flow}
+      params={flowParams}
       style={{ flex: 1 }}
       onPurchaseCompleted={onPurchaseCompleted}
     />
@@ -97,18 +103,20 @@ Flow'u bağımsız bir ekran olarak görüntülemek için `createFlowView` metod
 ```typescript showLineNumbers title="React Native"
 
 try {
-  const view = await createFlowView(flow);
+  const preferredLocales = getLocales().map((locale) => locale.languageTag);
+
+  const view = await createFlowView(flow, { preferredLocales });
 
   view.setEventHandlers({
     onPurchaseCompleted(result, product) {
-      // to let the flow continue after the purchase, return false
+      // flow'un satın alma sonrasında devam etmesi için false döndürün
       return result.type !== 'user_cancelled';
     },
   });
 
   await view.present();
 } catch (error) {
-  // handle the error
+  // hatayı işleyin
 }
 ```
 
@@ -116,7 +124,7 @@ try {
 </Tabs>
 
 :::tip
-Bir flow veya paywall'u nasıl görüntüleyeceğiniz hakkında daha fazla bilgi için [kılavuzumuza](react-native-present-paywalls) bakın.
+Bir flow veya paywall'ı nasıl görüntüleyeceğinize dair daha fazla bilgi için [kılavuzumuza](react-native-present-paywalls) bakın.
 :::
 
 ## 3. Buton eylemlerini yönetin \{#handle-button-actions\}
@@ -130,7 +138,39 @@ Ancak diğer butonların özel veya önceden tanımlanmış ID'leri vardır ve k
 <Tabs groupId="presentation-method" queryString>
 <TabItem value="platform" label="React component" default>
 
-React bileşeni için, eylemleri doğrudan `AdaptyFlowView` bileşeninde yönetin:
+React bileşeninde, işlemleri doğrudan `AdaptyFlowView` bileşeninde yönetin:
+
+<Tabs groupId="react-native-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 veya sonrası" default>
+
+```typescript showLineNumbers title="React Native (TSX)"
+
+function MyFlow({ flow }) {
+  const preferredLocales = getLocales().map((locale) => locale.languageTag);
+
+  const onCloseButtonPress = useCallback<FlowEventHandlers['onCloseButtonPress']>(
+    () => true, // allow the flow to close
+    [],
+  );
+  const onCustomAction = useCallback<FlowEventHandlers['onCustomAction']>(
+    (actionId) => false,
+    [],
+  );
+
+  return (
+    <AdaptyFlowView
+      flow={flow}
+      params={{ preferredLocales }}
+      style={{ flex: 1 }}
+      onCloseButtonPress={onCloseButtonPress}
+      onCustomAction={onCustomAction}
+    />
+  );
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```typescript showLineNumbers title="React Native (TSX)"
 
@@ -156,7 +196,10 @@ function MyFlow({ flow }) {
 ```
 
 </TabItem>
-<TabItem value="standalone" label="Modal sunum">
+</Tabs>
+
+</TabItem>
+<TabItem value="standalone" label="Modal presentation">
 
 Modal sunum için `setEventHandlers` kullanarak olay işleyicilerini uygulayın:
 
@@ -172,7 +215,7 @@ const unsubscribe = view.setEventHandlers({
 </Tabs>
 
 :::tip
-Buton [aksiyonlarını](react-native-handle-paywall-actions) ve [olaylarını](react-native-handling-events-1) nasıl yöneteceğinizle ilgili kılavuzlarımızı okuyun.
+Buton [aksiyonlarını](react-native-handle-paywall-actions) ve [olayları](react-native-handling-events-1) nasıl yöneteceğinize dair kılavuzlarımızı okuyun.
 :::
 
 ## Sonraki adımlar
@@ -194,6 +237,11 @@ Bu rehberdeki tüm adımların uygulamanızda birlikte nasıl entegre edilebilec
 
 export default function FlowScreen() {
   const [flow, setFlow] = useState(null);
+
+  const flowParams = useMemo(
+    () => ({ preferredLocales: getLocales().map((locale) => locale.languageTag) }),
+    [],
+  );
 
   const loadFlow = async () => {
     try {
@@ -223,6 +271,7 @@ export default function FlowScreen() {
       {flow ? (
         <AdaptyFlowView
           flow={flow}
+          params={flowParams}
           style={{ flex: 1 }}
           onCloseButtonPress={onCloseButtonPress}
           onPurchaseCompleted={onPurchaseCompleted}
@@ -246,8 +295,9 @@ export default function FlowScreen() {
   const showFlow = async () => {
     try {
       const flow = await adapty.getFlow('YOUR_PLACEMENT_ID');
+      const preferredLocales = getLocales().map((locale) => locale.languageTag);
 
-      const view = await createFlowView(flow);
+      const view = await createFlowView(flow, { preferredLocales });
 
       view.setEventHandlers({
         onCloseButtonPress() {

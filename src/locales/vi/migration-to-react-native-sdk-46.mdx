@@ -1,0 +1,122 @@
+---
+title: "Migrate Adapty React Native SDK to v4.6"
+description: "Migrate to Adapty React Native SDK v4.6: pass the user's languages to createFlowView and AdaptyFlowView instead of one locale, and check what users see differently."
+metadataTitle: "Migrating to Adapty React Native SDK v4.6 | Tài liệu Adapty"
+---
+
+Để cập nhật ứng dụng của bạn từ Adapty React Native SDK 4.4 lên 4.6, hãy cập nhật gói `react-native-adapty` lên phiên bản 4.6.0 và áp dụng mọi thay đổi trong hướng dẫn này. Nếu ứng dụng của bạn đang dùng phiên bản 4.3 hoặc cũ hơn, hãy thực hiện [các thay đổi v4.4](migration-to-react-native-sdk-44) trước.
+
+Trong phiên bản 4.6, `createFlowView` và `AdaptyFlowView` yêu cầu danh sách ngôn ngữ trong `preferredLocales`, thay vì mã ngôn ngữ tùy chọn trong `locale`. SDK [chọn bản địa hóa của flow từ danh sách này](react-native-localizations-and-locale-codes).
+
+:::warning
+Nếu bạn không thay đổi code, ứng dụng sẽ gặp lỗi khi chạy. SDK 4.6 yêu cầu [`preferredLocales`](#replace-locale-with-the-users-languages) trong mỗi lệnh gọi `createFlowView` và component `AdaptyFlowView`. Nếu thiếu `preferredLocales`, `createFlowView` sẽ thất bại với mã lỗi `2009` (`encodingFailed`), và `AdaptyFlowView` sẽ ném lỗi khi render.
+
+Sau khi bạn thêm `preferredLocales`, SDK 4.6 sẽ so khớp ngôn ngữ của người dùng với các locale trong flow của bạn chính xác hơn. Kết quả là, [locale mà người dùng hiện tại thấy có thể thay đổi](#what-users-see-after-the-update).
+:::
+
+## Tham khảo nhanh \{#quick-reference\}
+
+| Trước | Sau |
+|---|---|
+| `createFlowView(flow, { locale: 'fr' })` | `createFlowView(flow, { preferredLocales })`, với `preferredLocales` lấy từ `getLocales()` của `react-native-localize` |
+| `<AdaptyFlowView params={{ locale: 'fr' }} />` | `<AdaptyFlowView params={{ preferredLocales }} />` |
+| `locale`: tùy chọn | `preferredLocales`: bắt buộc |
+| Không có `locale`: người dùng thấy `en`, dù ngôn ngữ mặc định của flow là ngôn ngữ khác. Nếu flow không có `en`, người dùng thấy ngôn ngữ mặc định | `preferredLocales: []`: tất cả người dùng thấy flow theo ngôn ngữ mặc định của nó, bất kể ngôn ngữ thiết bị là gì |
+| Không có tham số strategy | `localizationStrategy`, tùy chọn. Giá trị mặc định `'auto'` phù hợp với hầu hết ứng dụng. |
+| Trên iOS, `setFallback` và `createFlowView` báo lỗi code `0` khi file không có trong app bundle | `setFallback` báo lỗi code `2006`, và `createFlowView` báo lỗi code `3001` |
+
+## Thay thế `locale` bằng ngôn ngữ của người dùng \{#replace-locale-with-the-users-languages\}
+
+Trong phiên bản 4.6, `createFlowView` và `AdaptyFlowView` nhận vào danh sách `preferredLocales` thay cho `locale`. Tham số `preferredLocales` là bắt buộc. Nếu code của bạn thiếu `preferredLocales` hoặc vẫn truyền `locale`, TypeScript sẽ báo một trong các lỗi sau:
+
+- `createFlowView(flow)`: `Expected 2 arguments, but got 1.`
+- `AdaptyFlowView` không có `params`: `Property 'params' is missing in type …`
+- `params` không có `preferredLocales`: `Property 'preferredLocales' is missing in type …`
+- `params` với `locale`: `Object literal may only specify known properties, and 'locale' does not exist in type 'CreateFlowViewParamsInput'.`
+
+Cập nhật mọi lệnh gọi `createFlowView` và mọi component `AdaptyFlowView`. Tham số `locale` của `getOnboarding` không thay đổi.
+
+SDK của Adapty không tự đọc ngôn ngữ thiết bị. Để đọc chúng theo thứ tự người dùng đã đặt, hãy gọi `getLocales()` từ [`react-native-localize`](https://github.com/zoontek/react-native-localize).
+
+<Tabs>
+<TabItem value="create-flow-view" label="createFlowView" default>
+
+```diff showLineNumbers
++ import { getLocales } from 'react-native-localize';
++
++ const preferredLocales = getLocales().map((locale) => locale.languageTag);
++
+- const view = await createFlowView(flow, { locale: 'fr' });
++ const view = await createFlowView(flow, { preferredLocales });
+```
+
+</TabItem>
+<TabItem value="flow-view" label="AdaptyFlowView">
+
+```diff showLineNumbers
++ import { getLocales } from 'react-native-localize';
++
+  const flowParams = useMemo(() => ({
+-   locale: 'fr',
++   preferredLocales: getLocales().map((locale) => locale.languageTag),
+  }), []);
+
+  return <AdaptyFlowView flow={flow} params={flowParams} />;
+```
+
+</TabItem>
+</Tabs>
+
+Những gì app của bạn truyền vào ở 4.4 sẽ quyết định bạn cần truyền gì ở 4.6:
+
+- Nếu ứng dụng của bạn đã truyền một giá trị thiết bị, chẳng hạn như `getLocales()[0].languageTag`, hãy truyền danh sách từ `getLocales()` thay thế. Xóa mọi đoạn code chuyển đổi giá trị đó: chữ hoa/thường và ký tự phân cách không còn quan trọng trong phiên bản 4.6.
+- Nếu ứng dụng của bạn truyền ngôn ngữ mà người dùng đã chọn trong app, hãy đặt nó lên đầu: `[selectedLanguage]`, sau đó là danh sách từ `getLocales()`. Khi một flow từ Flow & Paywall Builder không có ngôn ngữ đó, SDK sẽ thử các ngôn ngữ của thiết bị.
+- Nếu ứng dụng của bạn tạo một flow view mà không có `locale`, hãy thêm `preferredLocales` với danh sách từ `getLocales()`.
+
+Để hiển thị flow theo ngôn ngữ giao diện ứng dụng của bạn thay vì ngôn ngữ thiết bị, chỉ truyền ngôn ngữ đó. Để so sánh hai danh sách, hãy đọc [Truyền ngôn ngữ của người dùng vào SDK](react-native-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk).
+
+Để hiển thị flow cho mọi người dùng theo ngôn ngữ mặc định của nó, truyền danh sách rỗng: `preferredLocales: []`.
+
+Bạn không cần truyền `localizationStrategy`. Nếu không có tham số này, SDK sẽ dùng `'auto'`, phù hợp với các flow từ Flow & Paywall Builder và paywall từ Paywall Builder cũ. [Các chiến lược khác](react-native-localizations-and-locale-codes#select-a-localization-strategy) thay đổi cách SDK khớp ngôn ngữ.
+
+## Người dùng thấy gì sau khi cập nhật \{#what-users-see-after-the-update\}
+
+Bảng dưới đây so sánh ngôn ngữ hiển thị cho người dùng trên SDK 4.4 và SDK 4.6, với `localizationStrategy` mặc định:
+
+| Ứng dụng truyền | Flow có | 4.4 | 4.6 |
+|---|---|---|---|
+| Không có ngôn ngữ: không có `locale` trong 4.4, `[]` trong 4.6 | Bất kỳ locale nào | `en`, nếu flow có; nếu không, locale mặc định | Locale mặc định |
+| Mã có chữ hoa/thường hoặc dấu phân cách khác, chẳng hạn như `pt_BR` | `pt-BR` | Locale mặc định | `pt-BR` |
+| Mã khu vực, chẳng hạn như `pt-BR` | Ngôn ngữ không có khu vực, chẳng hạn như `pt` | Locale mặc định | `pt` |
+| Mã khu vực ngụ ý một script, chẳng hạn như `zh-TW` | Script đó, chẳng hạn như `zh-hant` | Locale mặc định | `zh-hant`; trên paywall từ Paywall Builder cũ, locale mặc định |
+| Nhiều ngôn ngữ, chẳng hạn như `fr`, rồi `de` | `de`, nhưng không có `fr` | Locale mặc định | `de`; trên paywall từ Paywall Builder cũ, locale mặc định |
+
+Các phiên bản app dùng SDK 4.0–4.4 vẫn giữ nguyên cơ chế khớp chính xác với các flow của bạn cho đến khi người dùng cập nhật app. Chiến lược `'legacy'` không khôi phục lại cơ chế khớp chính xác của 4.4.
+
+Để xem localization nào hiển thị trên thiết bị, hãy đọc `view.locale`. Để biết quy trình kiểm tra, hãy đọc [Kiểm tra localization nào người dùng thấy](react-native-localizations-and-locale-codes#test-which-localization-a-user-sees).
+
+## Xem lại các ngôn ngữ trong flow của bạn \{#review-the-locales-of-your-flows\}
+
+SDK 4.6 hiển thị các flow đã xuất bản của bạn với các ngôn ngữ hiện tại. Để hiển thị cho người dùng mỗi flow bằng ngôn ngữ họ đọc, hãy tuân theo ba quy tắc:
+
+- Dịch đầy đủ locale mặc định. Người dùng sẽ thấy locale này khi flow không có ngôn ngữ của họ. Để xem hoặc thay đổi locale mặc định, đọc [Đặt locale mặc định](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale).
+- Với các ứng dụng sử dụng bất kỳ Adapty SDK nào từ 4.0 đến 4.4, hãy giữ nguyên mọi mã locale mà chúng truyền vào. Các ứng dụng đó khớp mã một cách chính xác.
+- Để hiển thị flow với `zh` trên các thiết bị được đặt sang Tiếng Trung Phồn thể, hãy thêm [`zh-hant`](react-native-localizations-and-locale-codes#select-codes-for-chinese-spanish-and-portuguese). SDK 4.6 chỉ khớp `zh` với Tiếng Trung Giản thể. Nếu không có `zh-hant`, người dùng trên các thiết bị này sẽ thấy ngôn ngữ ưu tiên tiếp theo của họ mà flow có, hoặc locale mặc định.
+
+## Hiển thị và đóng view trên iOS \{#present-and-close-views-on-ios\}
+
+Từ SDK 4.6 trở lên, các ứng dụng iOS coi một view flow hoặc onboarding là đang được hiển thị khi có trình duyệt trong ứng dụng hoặc hộp thoại mở trên nó:
+
+- `present()` trên view đó sẽ thất bại với `AdaptyError` có mã `3001` (`wrongParam`), giống như bất kỳ view nào đang được hiển thị.
+- `dismiss()` đóng view cùng với trình duyệt hoặc hộp thoại.
+
+## Xử lý mã lỗi khi thiếu file trên iOS \{#handle-the-error-codes-of-missing-files-on-ios\}
+
+Từ SDK 4.6 trở lên, ứng dụng iOS sẽ nhận được mã lỗi cụ thể khi file mà ứng dụng chỉ định không có trong app bundle:
+
+| Lệnh gọi | File | Mã trong 4.4 | Mã trong 4.6 |
+|---|---|---|---|
+| `adapty.setFallback` | File [paywall dự phòng](react-native-use-fallback-paywalls) trên iOS | `0` (`unknown`) | `2006` (`decodingFailed`) |
+| `createFlowView` | File cục bộ trong [`customAssets`](react-native-get-pb-paywalls#customize-assets) | `0` (`unknown`) | `3001` (`wrongParam`) |
+
+Nếu code của bạn so sánh mã lỗi của các lần gọi này với `0`, hãy so sánh với mã 4.6 thay thế.

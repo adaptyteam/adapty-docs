@@ -16,12 +16,12 @@ Avec le SDK 4.5 ou ultérieur, trois cas obéissent à d'autres règles :
 - Les paywalls de l'ancien Paywall Builder [correspondent uniquement à la langue de l'utilisateur avec la priorité la plus haute](#select-a-localization-strategy).
 - Les paywalls et onboardings personnalisés [fonctionnent comme dans le SDK 4.4](#localize-custom-paywalls-and-onboardings).
 
-## Passer les langues de l'utilisateur au SDK \{#pass-the-users-languages-to-the-sdk\}
+## Transmettre les langues de l'utilisateur au SDK \{#pass-the-users-languages-to-the-sdk\}
 
 <Tabs groupId="ios-sdk-version" queryString>
-<TabItem value="4.5" label="SDK 4.5 ou version ultérieure" default>
+<TabItem value="4.5" label="SDK 4.5 or later" default>
 
-[`AdaptyUI.getFlowConfiguration`](get-pb-paywalls#fetch-the-view-configuration) requiert le paramètre `preferredLocales`. Passez-y les langues de l'utilisateur, en commençant par la plus préférée.
+[`AdaptyUI.getFlowConfiguration`](get-pb-paywalls#fetch-the-view-configuration) requiert le paramètre `preferredLocales`. Passez-y les langues de l'utilisateur, par ordre de préférence décroissante.
 
 ```swift showLineNumbers
 let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
@@ -30,16 +30,16 @@ let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
 )
 ```
 
-La correspondance de langue iOS détermine quelle localisation les utilisateurs voient. Elle suit les règles qu'iOS utilise pour les langues des applications :
+Pour sélectionner la localisation affichée aux utilisateurs, le SDK transmet `preferredLocales` et les locales du flow aux bibliothèques principales du système d'exploitation. La méthode `Bundle.preferredLocalizations` sélectionne la locale, de la même façon qu'iOS sélectionne la langue d'une application. La sélection suit ces règles :
 
 - Le SDK essaie les langues de l'utilisateur dans l'ordre et utilise la première que le flow possède.
-- Une langue avec une région correspond aussi à la langue sans région, ou à son script : `de-AT` correspond à `de`, et `zh-TW` correspond à `zh-hant`.
-- La casse et les séparateurs n'ont pas d'importance : `pt_BR`, `pt-BR` et `pt-br` correspondent au même locale. Passez les valeurs telles qu'iOS les retourne.
-- Avec une liste vide, ou une liste qui ne correspond à aucun locale du flow, le SDK utilise le locale par défaut.
+- Une langue avec une région correspond aussi à la langue sans région, ou à son script : `de-AT` correspond à `de`, et `zh-TW` correspond à `zh-hant`. Le chinois est l'exception : `zh` correspond uniquement au chinois simplifié, pas à `zh-TW` ni à `zh-HK`.
+- La casse et les séparateurs n'ont pas d'importance : `pt_BR`, `pt-BR` et `pt-br` correspondent à la même locale. Passez les valeurs telles qu'iOS les retourne.
+- Avec une liste vide, ou une liste qui ne correspond à aucune locale du flow, le SDK utilise la locale par défaut.
 
 Sur les paywalls de l'ancien Paywall Builder, le SDK n'essaie que la première langue de la liste.
 
-Passez l'une des trois listes. La liste définit l'ordre dans lequel le SDK essaie les langues, mais elle ne peut pas ajouter une langue absente du flow.
+Passez l'une de ces trois listes. La liste définit l'ordre dans lequel le SDK essaie les langues, mais elle ne peut pas ajouter une langue absente du flow.
 
 | Valeur | La langue dans laquelle le flow s'affiche | Compromis |
 |---|---|---|
@@ -53,10 +53,10 @@ Les deux systèmes produisent des résultats différents dans deux cas :
 - Votre application a le coréen, mais pas le flow. Un utilisateur avec le coréen puis l'espagnol voit l'espagnol avec `Locale.preferredLanguages`, et la langue par défaut avec `Bundle.main.preferredLocalizations`.
 
 :::tip
-Ne passez pas `Locale.current.identifier`. Il ne contient qu'une seule langue, donc le SDK n'a pas d'autre langue à essayer. Son code n'inclut pas le script : `zh_TW`, et non `zh-Hant-TW`. Avec cet identifiant, les paywalls de l'ancien Paywall Builder ne trouveront pas leur localisation `zh-hant`.
+Ne passez pas `Locale.current.identifier`. Il ne contient qu'une seule langue, donc le SDK n'a aucune autre langue à essayer. Son code n'a pas de script : `zh_TW`, pas `zh-Hant-TW`. Avec cet identifiant, les paywalls de l'ancien Paywall Builder manquent leur localisation `zh-hant`.
 :::
 
-La plupart des apps ne passent pas `localizationStrategy`. Sans ce paramètre, le SDK utilise [`.auto`](#select-a-localization-strategy), ce qui convient aux flows du Flow & Paywall Builder ainsi qu'aux paywalls de l'ancien Paywall Builder.
+Par défaut, les bibliothèques principales du système d'exploitation sélectionnent la localisation du flow. Pour [modifier la façon dont le SDK sélectionne une localisation](#select-a-localization-strategy), passez `localizationStrategy`.
 
 :::tip
 Avec le SDK 4.6 ou une version ultérieure, l'application ne conserve sur l'appareil qu'une seule locale non-défaut d'un flow. Quand l'utilisateur passe à une autre locale, le SDK télécharge celle-ci au prochain appel `getFlowConfiguration`. Pour la télécharger avant que l'application n'affiche le flow, appelez `getFlowConfiguration` dès que l'utilisateur choisit une langue dans votre application.
@@ -191,19 +191,22 @@ Respectez trois règles pour la langue par défaut :
 
 ## Choisir une stratégie de localisation \{#select-a-localization-strategy\}
 
-La plupart des applications ne passent pas `localizationStrategy`, donc le SDK utilise `.auto`. Cette stratégie applique la correspondance de langue iOS aux flows du Flow & Paywall Builder, et la règle de langue unique aux paywalls de l'ancien Paywall Builder.
+Le paramètre `localizationStrategy` définit comment le SDK choisit la localisation d'un flow. Avec la valeur par défaut, `.auto`, le SDK traite différemment les flows selon leur origine :
 
-Selon la règle de langue unique, le SDK ne lit que la langue ayant la priorité la plus haute dans `preferredLocales`. Il essaie d'abord le code complet, puis les codes plus courts (`pt-br`, puis `pt`), et affiche sinon la locale par défaut. Un paywall issu de l'ancien Paywall Builder continue de fonctionner selon cette règle, même après une republication. Pour que le SDK essaie toutes les langues de `preferredLocales`, [migrez le paywall vers le Flow & Paywall Builder](convert-paywall-to-flow). Servez ensuite le nouveau flow depuis un placement de flow.
+- Pour les flows issus du Flow & Paywall Builder, les bibliothèques principales du système d'exploitation sélectionnent la localisation.
+- Pour les paywalls issus de l'ancien Paywall Builder, le SDK ne lit que la première langue dans `preferredLocales`.
+
+Pour un paywall issu de l'ancien Paywall Builder, le SDK recherche d'abord une locale correspondant au code complet de la première langue, puis avec des versions plus courtes de ce code (`pt-br`, puis `pt`), et affiche sinon la locale par défaut. Le SDK ignore les autres langues dans `preferredLocales`, même après la republication du paywall. Pour que le SDK essaie toutes les langues dans `preferredLocales`, [déplacez le paywall vers le Flow & Paywall Builder](convert-paywall-to-flow). Servez ensuite le nouveau flow depuis un placement de flow.
 
 Pour modifier la façon dont le SDK fait correspondre les langues de l'utilisateur avec les locales du flow, passez l'une des valeurs suivantes dans le paramètre `localizationStrategy` :
 
-- `.system` : chaque flow utilise la correspondance de langue iOS, y compris les paywalls de l'ancien Paywall Builder.
-- `.legacy` : chaque flow utilise la règle à langue unique, et non la correspondance exacte du SDK 4.4. Ne passez pas `.legacy` pour les flows du Flow & Paywall Builder : il rate leurs locales avec une région ou un script, comme `pt-BR`.
-- `.custom(resolver:fallbackResolver:)` : [votre code sélectionne la localisation](#pick-a-flows-localization-in-your-own-code).
+- `.system`: les bibliothèques principales du système d'exploitation sélectionnent la localisation de chaque flow et des paywalls de l'ancien Paywall Builder.
+- `.legacy`: le SDK ne lit que la première langue pour chaque flow. Cette valeur ne reproduit pas exactement le comportement du SDK 4.4. Ne passez pas `.legacy` pour les flows issus du Flow & Paywall Builder : il manque les locales avec une région ou un script, comme `pt-BR`.
+- `.custom(resolver:fallbackResolver:)`: [votre code sélectionne la localisation](#pick-a-flows-localization-in-your-own-code).
 
 ### Choisir la localisation d'un flow dans votre propre code \{#pick-a-flows-localization-in-your-own-code\}
 
-La correspondance des langues iOS ne couvre pas tous les scripts. Par exemple, lorsqu'un appareil liste l'azerbaïdjanais en script cyrillique (`az-Cyrl`) mais pas en latin, un flow avec `az` s'affiche dans sa locale par défaut. Pour afficher `az` à la place, ou pour choisir la localisation selon vos propres règles, créez un type conforme à `AdaptyUICustomLocalizationResolver`. Passez-le ensuite dans la valeur `.custom(resolver:)` du paramètre `localizationStrategy`. Ajoutez `import AdaptyUIBuilder` au fichier contenant le resolver.
+Certaines langues ont plusieurs systèmes d'écriture, ou scripts. Par exemple, l'azéri possède un script latin et un script cyrillique. Un flow avec `az` ne correspond qu'à l'azéri dans son script principal, le latin. Quand un appareil liste l'azéri en cyrillique (`az-Cyrl`) sans le latin, le flow s'affiche dans sa locale par défaut. Pour afficher `az` à la place, ou pour choisir la localisation selon vos propres règles, créez un type conforme à `AdaptyUICustomLocalizationResolver`. Passez-le ensuite dans la valeur `.custom(resolver:)` du paramètre `localizationStrategy`. Ajoutez `import AdaptyUIBuilder` au fichier contenant le resolver.
 
 D'autres SDK Adapty appliquent des règles différentes pour la correspondance des langues, ce qui signifie qu'un même utilisateur peut voir des localisations différentes d'un flow sur iOS et Android. Pour afficher la même localisation sur toutes les plateformes, écrivez un resolver qui renvoie le même code de locale que votre application sur les autres plateformes.
 
