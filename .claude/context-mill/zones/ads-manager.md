@@ -224,3 +224,8 @@ near-identical names and a ticket almost never says which one it means.
 | "competitor keywords", "what are rivals bidding on", "brand protection", "new country research" | `ads-manager-market-intelligence` — 30-day aggregate across 50+ countries, refreshed daily. Selected keywords can be pushed straight into a campaign as keywords, negatives or SKAG from the results table, so a ticket about "acting on competitor keywords" doesn't need `ads-manager-manage-keywords`. |
 | "personalize the paywall by campaign or keyword", "audience from ad source" | `ads-manager-create-segments` — **Actions > Create segment from…** on the Campaigns, Ad groups or Keywords tab. Selecting several rows produces one combined segment, not one per row. |
 | "impression share over 100%", "impression share doesn't match Apple", "first-position impression share" | `adapty-ads-manager-metrics` § Insights. Keyword values above 100%, and search-term values that read low, are a known defect (fix in review on 2026-09-24, deploy unconfirmed). Don't document it. |
+- **CPP A/B test eligibility (dashboard code, 2026-12-07):** the ad group picker of the CPP test wizard
+  lists only campaigns with the Search Results placement, and greys out every ad group with Search Match
+  on, labelled **Not eligible for CPP A/B test**. Tickets arrive as "all my ad groups are not eligible"
+  after reading a prerequisites list that lacked the rule; it now sits in `ads-manager-cpp-ab-tests`
+  § Prerequisites. Search Match is editable on an existing ad group except an automated one.
