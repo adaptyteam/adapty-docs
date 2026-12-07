@@ -495,7 +495,9 @@ easy to get wrong:
   the **Min width** field shows pt.
 - **Single-config writes** (the CLI `flows config` commands and the MCP server) change the shared content and the
   default layout only; a screen add, rename or delete and a new screen order reach each layout (backend code,
-  2026-12-02 and 2026-12-06).
+  2026-12-02 and 2026-12-06). They are refused when they would leave another layout unpublishable: a product
+  removed or rebound on a screen that another layout sells, a screen deleted that another layout leads to, or a
+  variable deleted or renamed that a formula of another layout reads (backend code, 2026-12-05 and 2026-12-07).
 - **iPhone Duo is a phone (product decision, 2026-12-02).** The builder picks the Duo's layout as for a phone on both
   displays, because the iOS SDK decides by idiom; the Closed/Open switch selects again for each display width, while
   a device keeps the layout chosen at load. Not proved on a device or a simulator.
