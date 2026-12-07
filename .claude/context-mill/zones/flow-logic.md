@@ -684,12 +684,12 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   characters) in the **Edit group** dialog and in a Number picker's **Design › Analytics**; Issues warnings
   under **Won't block publishing** (no/duplicate/too-long/reserved `__all__`/`__no_answer__` IDs, more than 100
   options, several defaults in a single choice, options inside a component). Dashboard: the flow page gets a
-  third tab, **Answers**, and the funnel gets an answer filter and **Split by answer** (choice and toggle
+  third tab, **Answers**, and the funnel gets an answer filter (superseded, see revision 2) and **Split by answer** (choice and toggle
   questions only, never Number pickers; CSV stays the whole funnel). Counting: latest answer per user per
   question per flow version, any time (no window); a default never replaces a real answer; multi-choice
   shares can exceed 100%; a user who signs in to an existing account mid-flow is two users and a purchase
   after sign-in isn't linked to earlier answers; versions published before the release have no list of
-  questions. Question label in reports: **Question title** → screen caption → question ID; option label:
+  questions. Question label in reports (superseded, see revision 2): **Question title** → screen caption → question ID; option label:
   Element Title → default-locale text → Element ID; toggles read On/Off.
 - **Quiz answers analytics, revision 2 (documented 2026-12-07, before release; same sources).** Supersedes three
   points above. (1) Question label: **Question title**, else the question ID (**Group ID** / the picker's
@@ -708,7 +708,7 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   the same switches). Accepted gap: an app closed on the screen loses the "seen" of a user who didn't answer.
   Store categories did not change with this revision (legal review of the round-1 proposals still open).
 - **Settled (review, 2026-12-06): quiz answers analytics is new-dashboard only.** The **Answers** tab, the
-  funnel's answer filter and **Split by answer** exist only in the new dashboard (`new-app.adapty.io`); the
+  funnel's answer filter (several since revision 2) and **Split by answer** exist only in the new dashboard (`new-app.adapty.io`); the
   current dashboard has none of them. `flow-answers` and `flow-funnel#filter-and-split-by-answer` say so in a
   `:::note` and keep their new-dashboard screenshots inside those sections, while the rest of `flow-funnel` and
   `flow-metrics` still shows the current dashboard (two tabs, **Add filter**, **Filter metrics by install
