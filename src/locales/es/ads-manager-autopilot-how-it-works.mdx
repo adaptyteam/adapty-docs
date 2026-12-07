@@ -1,0 +1,178 @@
+---
+title: "Cómo funciona Ads Autopilot"
+description: "Cómo Ads Autopilot prueba nuevas palabras clave, establece sus pujas, mueve el presupuesto entre campañas y pausa palabras clave y campañas, con los números principales y ejemplos."
+metadataTitle: "Cómo funciona Ads Autopilot | Adapty Ads Manager | Documentación de Adapty"
+---
+
+[Ads Autopilot](ads-manager-autopilot) trabaja hacia un único número: tu coste objetivo por usuario de pago. Este artículo explica cómo Ads Autopilot prueba cada nueva palabra clave y establece su puja, cómo mueve el presupuesto entre campañas y cuándo Spend Guard pausa una campaña. Con los números principales de este artículo, podrás anticipar un cambio y entender la razón que Ads Autopilot da para él.
+
+Ads Autopilot sigue las mismas reglas en modo **Preview** y en modo **Live**. En modo **Preview**, solo sugiere nuevas pujas, presupuestos y pausas, y no envía nada a Apple Ads. Todos los ejemplos de este artículo usan un objetivo de 40,00 en la moneda de tu cuenta de Apple Ads.
+
+## El objetivo de coste por usuario de pago \{#the-target-cost-per-paying-user\}
+
+El objetivo es el gasto máximo en Apple Ads por usuario de pago que Ads Autopilot acepta. Un usuario en período de prueba gratuito se convierte en usuario de pago tras su primer pago. Sin un objetivo propio, el objetivo es el punto de equilibrio: los ingresos que un usuario de pago genera durante los primeros 180 días.
+
+Para establecer tu propio objetivo, usa tu agente de IA o el CLI de Adapty, tal como se describe en [Configurar Ads Autopilot con tu agente de IA o el CLI](ads-manager-autopilot-agent-setup).
+
+Ads Autopilot contabiliza las instalaciones, los trials y los pagos a partir de los datos que Adapty recopila de tus apps. Calcula las tasas de conversión de cada país a partir de los últimos 180 días de estos datos.
+
+## Cómo Ads Autopilot ajusta las pujas de palabras clave \{#how-ads-autopilot-sets-keyword-bids\}
+
+Una nueva palabra clave pasa primero por una fase de aprendizaje de al menos 10 días. Después, Ads Autopilot gestiona la puja de esa palabra clave durante todo el tiempo que esté activa. Cada día, Ads Autopilot revisa la puja y la sube o baja para mantener el coste por usuario de pago cerca del objetivo. Ads Autopilot hace avanzar cada palabra clave por las siguientes etapas:
+
+1. [**Fase de aprendizaje**](#learning-phase): Ads Autopilot sube la puja hasta que la palabra clave recibe impresiones. Luego la pone a prueba durante al menos 10 días.
+2. [**Fin del test**](#end-of-the-test): Ads Autopilot mantiene la palabra clave, baja su puja y la vuelve a probar, o la pausa.
+3. [**Cambios de puja tras el test**](#bid-changes-after-the-test):
+   - Cuando un usuario de pago no cuesta más que el objetivo, Ads Autopilot puede subir la puja para alcanzar a más usuarios de pago.
+   - Cuando un usuario de pago cuesta más que el objetivo, Ads Autopilot baja la puja.
+4. [**En pausa**](#why-ads-autopilot-pauses-a-keyword): Ads Autopilot pausa una palabra clave en cualquier etapa cuando recibe taps pero no trae usuarios de pago al coste objetivo.
+
+Para ver el estado de cada palabra clave, pregúntale a tu agente de IA "What's the status of my Ads Autopilot keywords?" o ejecuta [`keyword-autopilot list`](developer-cli-ads-manager-reference#adapty-asa-keyword-autopilot-list). Para conocer los valores de estado que muestra la CLI, consulta [Estados de palabras clave y códigos de pausa](developer-cli-ads-manager-reference#keyword-autopilot-statuses).
+
+Ads Autopilot deja de modificar una keyword cuando Apple Ads rechaza un cambio, o cuando pausas la keyword o su grupo de anuncios. Ads Autopilot vuelve a modificar la keyword solo después de que [detengas Ads Autopilot para esa keyword](ads-manager-autopilot-agent-setup#stop-ads-autopilot) y la vuelvas a añadir.
+
+### Puja máxima \{#max-bid\}
+
+La puja máxima es la puja más alta que Ads Autopilot establece durante la fase de aprendizaje. Después del test, Ads Autopilot puede subir la puja por encima de la puja máxima, [hasta 5 veces la puja máxima](#bid-changes-after-the-test). Tu agente de IA muestra la puja máxima de cada keyword en el plan de configuración.
+
+Ads Autopilot calcula la puja máxima a partir de tu objetivo y de las tasas de conversión de tu app en el país de la keyword:
+
+```text
+highest cost per install = target × install-to-trial rate × trial-to-paid rate
+max bid = highest cost per install × tap-to-install rate
+```
+
+La tasa de toque a instalación es la tasa típica de Apple Ads para el país, o el 60% cuando no hay ninguna disponible. Por ejemplo:
+
+| Valor | Cálculo | Resultado |
+|---|---|---|
+| Objetivo | Lo estableces tú | 40.00 |
+| Coste máximo por instalación | 40.00 × 11% × 12% | 0.53 |
+| Puja máxima | 0.53 × 60% | 0.32 |
+| Puja inicial que tu agente de IA sugiere para una nueva palabra clave | 55% de la puja máxima | 0.18 |
+
+Cuando añades una palabra clave, su puja se mantiene tal como está, aunque sea superior a la puja máxima. Durante la [prueba](#learning-phase), Ads Autopilot reduce dicha puja en cuanto el coste por tap supera la puja máxima. Para mantener una puja alta, consulta [Mantener tus pujas altas actuales](ads-manager-autopilot-campaigns#keep-your-current-high-bids).
+
+### Fase de aprendizaje \{#learning-phase\}
+
+La fase de aprendizaje comienza cuando añades una palabra clave, también en el modo **Preview**. En el modo **Preview**, Ads Autopilot no envía nuevas pujas a Apple Ads, por lo que el tiempo de prueba transcurre con tu puja actual. La fase de aprendizaje consta de un calentamiento y una prueba:
+
+- **Calentamiento**: Ads Autopilot sube la puja en pequeños pasos, varias veces al día, hasta la puja máxima. El calentamiento termina cuando la palabra clave recibe impresiones cada día y, además, recibe 2 clics al día o su puja alcanza la puja máxima.
+- **Test**: Durante al menos 10 días, Ads Autopilot cuenta los clics, instalaciones, pruebas y pagos de la palabra clave. En países donde los usuarios tardan más en pagar, el test dura más. Durante el test, Ads Autopilot sube la puja un 15% al día mientras la palabra clave recibe menos de 2 clics al día. Cuando un clic cuesta más que la puja máxima, Ads Autopilot baja la puja al 95% de la puja máxima.
+
+Cuando una palabra clave no recibe impresiones ni con la puja máxima, Ads Autopilot espera. Cuando aparecen impresiones, Ads Autopilot vuelve a establecer la puja, hasta 3 veces.
+
+Ads Autopilot no establece la puja de una palabra clave en una campaña pausada, ni de una palabra clave que no esté activa cuando tu agente de IA la añade. Ads Autopilot espera hasta que la palabra clave y su campaña estén activas, y no activa palabras clave ni campañas en Apple Ads.
+
+### Fin de la prueba \{#end-of-the-test\}
+
+Al final de la prueba, Ads Autopilot compara el coste por usuario de pago de la palabra clave con el objetivo:
+
+| Coste por usuario de pago | Con un objetivo de 40.00 | Qué hace Ads Autopilot |
+|---|---|---|
+| Hasta 1,15 × objetivo | Hasta 46.00 | Mantiene la palabra clave activa |
+| De 1,15 × objetivo a 2 × objetivo | De 46.00 a 80.00 | Reduce la puja un 12%, por ejemplo de 0,32 a 0,28, y reinicia la prueba. Después de 3 pruebas que no alcanzan el objetivo, pausa la palabra clave |
+| Por encima de 2 × objetivo | Por encima de 80.00 | Pausa la palabra clave |
+
+Ads Autopilot puede pausar una keyword con suficientes instalaciones antes de que termine el test. Esto ocurre tras 2 días de nuevos taps con un coste por usuario de pago superior a 2 × el objetivo.
+
+A veces las señales tempranas de una keyword parecen buenas, pero aún no hay ningún pago que las confirme. La keyword entra entonces en la fase de aprendizaje y Ads Autopilot retrasa las subidas de puja. Si no hay un pago confirmado tras 20 días, Ads Autopilot pausa la keyword.
+
+### Cambios de puja tras el test \{#bid-changes-after-the-test\}
+
+Cada día después del test, Ads Autopilot revisa la puja de la palabra clave y la modifica según las siguientes reglas:
+
+- **Tamaño del paso**: Cada cambio mueve la puja como máximo un 15%. Ads Autopilot omite un cambio inferior al 2%. Tras un cambio, Ads Autopilot espera unos 2 días antes del siguiente.
+- **Sin subidas cerca del objetivo**: Ads Autopilot no sube la puja mientras el coste por usuario de pago sea igual o superior a 0,95 × objetivo. Con un objetivo de 40,00, eso equivale a 38,00.
+- **Rango de puja**: La puja se mantiene en el límite mínimo o por encima: 0,2 × puja máxima, o 0,06 en el ejemplo. La puja se mantiene en 5 × puja máxima o por debajo, y en 1,3 × la puja que superó el test o por debajo.
+- **Coste creciente**: Cuando el coste confirmado por usuario de pago supera 1,75 × objetivo, Ads Autopilot baja la puja al mínimo. Con un objetivo de 40,00, eso equivale a más de 70,00. Cuando el coste se mantiene tan alto durante 2 días más de nuevos taps, Ads Autopilot pausa la palabra clave.
+
+### Por qué Ads Autopilot pausa una palabra clave \{#why-ads-autopilot-pauses-a-keyword\}
+
+Ads Autopilot pausa una palabra clave en los siguientes casos:
+
+| Caso | Cuándo Ads Autopilot pausa la palabra clave | Con un objetivo de 40.00 |
+|---|---|---|
+| Taps pero sin instalaciones | Después de suficientes taps sin instalación: 9 taps con la tasa tap-a-instalación predeterminada | 9 taps |
+| Instalaciones pero sin pruebas | Después de pagar 3 × objetivo × tasa prueba-a-pago por los taps de la palabra clave, sin una prueba | 3 × 40.00 × 12% = 14.40 |
+| Pruebas pero sin pagos | Después de pagar 3 × objetivo por taps que llevaron a instalaciones con antigüedad suficiente para pagar, sin un pago | 3 × 40.00 = 120.00 |
+| Coste muy por encima del objetivo | Al [final del test](#end-of-the-test), o cuando el [coste sigue subiendo](#bid-changes-after-the-test) tras el test | Por encima de 80.00, o por encima de 70.00 durante 2 días |
+| Señales tempranas muy por encima del objetivo | Durante el test, cuando las señales tempranas predicen un coste por usuario de pago muy por encima del objetivo | — |
+| Tráfico insuficiente | Cuando la palabra clave recibe demasiado pocos taps para evaluarla | — |
+
+En el modo **Preview**, Ads Autopilot solo sugiere la pausa y la palabra clave sigue ejecutándose. Ads Autopilot nunca reanuda una palabra clave que haya pausado. Para volver a ejecutar la palabra clave, [reanúdala](ads-manager-autopilot#resume-keywords-and-campaigns-that-ads-autopilot-paused).
+
+## Cómo mueve Ads Autopilot los presupuestos de campaña \{#how-ads-autopilot-moves-campaign-budgets\}
+
+Cada lunes, Ads Autopilot revisa las campañas que gestiona en cada app y país. Mueve el presupuesto entre dos campañas a la vez. La campaña que cede presupuesto es aquella en la que un usuario de pago cuesta más. La campaña que recibe presupuesto es aquella en la que un usuario de pago cuesta menos. Tu presupuesto total nunca aumenta.
+
+### Campañas en las que Ads Autopilot mueve el presupuesto \{#campaigns-where-ads-autopilot-moves-budget\}
+
+Ads Autopilot solo mueve el presupuesto entre campañas con el [tipo de campaña](ads-manager-autopilot-campaigns#set-the-campaign-type-to-generic-or-competitor) **Generic** o **Competitor**. El tipo de campaña es una etiqueta que defines en Adapty. Cada campaña también necesita un presupuesto diario y suficientes usuarios de pago, y la app y el país deben tener al menos dos campañas de este tipo. Para ver todas las condiciones, consulta [Campañas en las que Ads Autopilot mueve el presupuesto](ads-manager-autopilot-campaigns#campaigns-where-ads-autopilot-moves-budget).
+
+Ads Autopilot selecciona todas las campañas que cumplen las condiciones. Para mantener el presupuesto de una campaña bajo tu control, [excluye la campaña](ads-manager-autopilot-agent-setup#stop-ads-autopilot).
+
+Para mover presupuesto, Ads Autopilot utiliza un único objetivo por app y país. Un nuevo objetivo se aplica a partir de la próxima revisión del lunes.
+
+### Cuánto presupuesto mueve Ads Autopilot y entre qué campañas \{#how-much-budget-ads-autopilot-moves-and-between-which-campaigns\}
+
+Cada revisión del lunes analiza 28 días de gasto y pagos. Esos 28 días terminan 9 días antes del último domingo, para que los trials tengan tiempo de convertirse en pagos. Para cada campaña, Ads Autopilot compara el coste por usuario de pago con el objetivo:
+
+```text
+score of a campaign = cost per paying user ÷ target
+campaign that receives budget: score of 1.0 or less
+campaign that gives budget: score above 1.07 × the score of the campaign that receives budget
+budget moved per month = 12% × the smaller of the two monthly budgets
+daily budget = monthly budget ÷ 30.4
+```
+
+Por ejemplo:
+
+| | Campaña A, recibe presupuesto | Campaña B, cede presupuesto |
+|---|---|---|
+| Coste por usuario de pago | 31.00 | 52.00 |
+| Puntuación | 31.00 ÷ 40.00 = 0.78 | 52.00 ÷ 40.00 = 1.30 |
+| Comparación de puntuaciones | 0.78 es 1.0 o menos | 1.30 es superior a 0.78 × 1.07 = 0.83 |
+| Presupuesto mensual antes | 2,000 | 3,000 |
+| Presupuesto transferido por mes | 12% × 2,000 = 240 | 240 |
+| Presupuesto mensual después | 2,240 | 2,760 |
+| Presupuesto diario | 65.79 pasa a 73.68 | 98.68 pasa a 90.79 |
+
+### Cuándo Ads Autopilot reduce un presupuesto \{#when-ads-autopilot-cuts-a-budget\}
+
+A veces Ads Autopilot reduce el presupuesto de una campaña en lugar de reasignarlo. Esto ocurre cuando el coste por usuario de pago de la campaña supera 1,75 × el objetivo en dos revisiones consecutivas. Con un objetivo de 40,00, eso equivale a superar 70,00.
+
+Cada reducción establece el presupuesto diario al 70 % del gasto real de la campaña. El presupuesto nunca cae por debajo de lo que la campaña gasta en palabras clave que traen usuarios de pago, ni por debajo de 50 al mes. Ads Autopilot no redistribuye el presupuesto liberado a otras campañas, por lo que tu presupuesto total disminuye.
+
+### Por qué el presupuesto de una campaña no cambió \{#why-the-budget-of-a-campaign-didnt-change\}
+
+Una revisión del lunes puede dejar el presupuesto de una campaña sin cambios por una de las siguientes razones:
+
+- **La campaña no cumplía los requisitos para un movimiento**: Para mover presupuesto entre dos campañas se necesitan todas las condiciones siguientes:
+  - La campaña que recibe presupuesto tiene al menos 6 usuarios de pago en los 28 días del análisis y ha gastado al menos el 80% de su presupuesto.
+  - El presupuesto de la campaña que cede presupuesto supera el 6% del presupuesto total de las campañas gestionadas. Una campaña sin usuarios de pago solo cede presupuesto después de haber gastado 5 × el objetivo.
+  - Cada campaña participa en un único movimiento por análisis.
+  - El movimiento es de al menos 5 en la moneda de tu cuenta.
+  - Dos campañas que movieron presupuesto en una dirección no lo devuelven durante 3 semanas.
+- **Ads Autopilot ha omitido la campaña durante una semana**: Esto ocurre en los siguientes casos:
+  - Ads Autopilot no puede calcular el punto de equilibrio para la app y el país.
+  - La campaña ha gastado presupuesto en varios países.
+  - El objetivo de la app y el país ha cambiado un 15% o más.
+  - Se ejecuta una prueba A/B de página de producto personalizada en la campaña.
+  - La campaña está bloqueada o no activa en Apple Ads, o sus datos de Apple Ads aún no están actualizados.
+- **La campaña es nueva**: Ads Autopilot mueve el presupuesto de una campaña nueva a partir del primer análisis del lunes que llegue al menos 10 días después de que la campaña comience. La campaña también necesita al menos 6 usuarios de pago primero.
+
+Cuando los datos de una revisión completa no están actualizados, Ads Autopilot omite la revisión y no modifica ningún presupuesto. Cuando cambias el presupuesto o el estado de una campaña en Apple Ads mientras los presupuestos de campaña están en modo **Live**, Ads Autopilot deja de gestionar la campaña. Para más información, consulta [Editar campañas y palabras clave fuera de Ads Autopilot](ads-manager-autopilot#edit-campaigns-and-keywords-outside-ads-autopilot).
+
+## Cómo Spend Guard pausa las campañas \{#how-spend-guard-pauses-campaigns\}
+
+Spend Guard funciona mientras los presupuestos de las campañas están en modo **Preview** o **Live**. Cada 6 horas, Spend Guard revisa los últimos 28 días de gasto de las campañas que gestiona Ads Autopilot. En modo **Live**, Spend Guard pausa una campaña en los siguientes casos:
+
+| Caso | Cuándo Spend guard pausa la campaña | Con un objetivo de 40.00 |
+|---|---|---|
+| Sin pruebas | La campaña gastó 5 × objetivo × tasa de prueba a pago sin una prueba | 5 × 40.00 × 12% = 24.00 |
+| Pruebas sin pagos | La campaña gastó 5 × objetivo en instalaciones con más de 14 días, sin un pago | 5 × 40.00 = 200.00 |
+
+Cuando una app y un país tienen dos o más campañas de este tipo, Spend guard también suma su gasto y utiliza 8 × objetivo en lugar de 5 × objetivo. Cuando las campañas alcanzan ese límite de forma conjunta, Spend guard las pausa todas.
+
+Spend guard nunca reanuda una campaña que haya pausado. Para volver a ejecutar la campaña, [reanúdala](ads-manager-autopilot#resume-keywords-and-campaigns-that-ads-autopilot-paused).

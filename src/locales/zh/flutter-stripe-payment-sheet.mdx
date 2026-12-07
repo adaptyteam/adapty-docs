@@ -344,7 +344,113 @@ Future<void> handleStripeRedirect(Uri uri) async {
 
 在 Android 上，PaymentSheet 无需返回 URL 即可返回您的应用。
 
-然后展示流程，并将其操作传递给 `StripeCheckout`。使用 [`AdaptyUIFlowPlatformView` 小部件](flutter-present-paywalls#embed-in-widget-hierarchy)在其自己的路由中渲染流程，并在 `onDidPerformAction` 中处理其操作。由于流程是 Flutter 路由中的一个小部件，PaymentSheet 的结果会在流程打开时到达您的应用。要关闭流程，弹出该路由：
+然后展示流程，并将其操作传递给 `StripeCheckout`。使用 [`AdaptyUIFlowPlatformView` widget](flutter-present-paywalls#embed-in-widget-hierarchy) 在独立路由中渲染流程，并在 `onDidPerformAction` 中处理其操作。由于流程是 Flutter 路由中的一个 widget，PaymentSheet 的结果会在流程打开时返回到你的应用。要关闭流程，弹出路由即可：
+
+<Tabs groupId="flutter-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```dart showLineNumbers title="Flutter"
+
+
+class StripeFlowPage extends StatefulWidget {
+  const StripeFlowPage({super.key, required this.stripeFlow});
+
+  final StripeFlow stripeFlow;
+
+  @override
+  State<StripeFlowPage> createState() => _StripeFlowPageState();
+}
+
+class _StripeFlowPageState extends State<StripeFlowPage> {
+  final _checkout = StripeCheckout();
+  bool _hasAppeared = false;
+  bool _isClosing = false; // the route closes after the payment
+
+  bool get _isBusy => _checkout.isPaying || _isClosing;
+
+  /// Pops the route. The screen receives `true` when the user paid.
+  void _close({bool paid = false}) {
+    if (_isClosing || !mounted) return;
+    _isClosing = true;
+    Navigator.of(context).pop(paid);
+  }
+
+  void _onAction(AdaptyUIFlowView view, AdaptyUIAction action) {
+    switch (action) {
+      case CloseAction():
+      case AndroidSystemBackAction():
+        if (_isBusy) return;
+        _close();
+      case OpenUrlAction(:final url, :final openIn):
+        if (_isBusy) return;
+        AdaptyUI().openUrl(url, openIn: openIn).ignore();
+      case CustomAction(:final action):
+        final plan = StripeCheckout.plans[action];
+        if (plan == null || _isBusy) return;
+        _payAndClose(plan, view);
+    }
+  }
+
+  Future<void> _payAndClose(String plan, AdaptyUIFlowView view) async {
+    if (await _checkout.pay(plan, view, showError: _showError)) _close(paid: true);
+  }
+
+  /// Shows the error over the flow
+  Future<void> _showError(String message) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("The payment didn't go through"),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Android's Back button can pop the route instead of reaching the flow
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_isBusy) _close();
+      },
+      child: Scaffold(
+        // Keeps the flow's close button out of the Android status bar.
+        // On iOS, the flow applies the safe area itself.
+        body: SafeArea(
+          top: Platform.isAndroid,
+          bottom: Platform.isAndroid,
+          child: AdaptyUIFlowPlatformView(
+            flow: widget.stripeFlow.flow,
+            preferredLocales: WidgetsBinding.instance.platformDispatcher.locales
+                .map((locale) => locale.toLanguageTag())
+                .toList(),
+            customTags: widget.stripeFlow.customTags,
+            onDidAppear: (_) => _hasAppeared = true,
+            onDidPerformAction: _onAction,
+            onDidReceiveError: (view, error) {
+              debugPrint('Flow error: $error');
+              // The widget stays empty when it can't show the flow.
+              // The flow keeps working after other errors, so keep PaymentSheet open.
+              if (!_hasAppeared && !_isBusy) _close();
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```dart showLineNumbers title="Flutter"
 
@@ -443,9 +549,12 @@ class _StripeFlowPageState extends State<StripeFlowPage> {
 }
 ```
 
-如果您的应用通过 `AdaptyUI().setFlowsEventsObserver` 设置了观察者，该观察者同样会接收此流程的事件。请仅在 `onDidPerformAction` 中处理 Stripe 操作。
+</TabItem>
+</Tabs>
 
-在您的页面中，加载流程并推送其路由：
+如果你的应用通过 `AdaptyUI().setFlowsEventsObserver` 设置了观察者，该观察者也会收到此流程的事件。请仅在 `onDidPerformAction` 中处理 Stripe 相关操作。
+
+在你的页面中加载流程，并跳转到对应路由：
 
 ```dart showLineNumbers title="Flutter"
 

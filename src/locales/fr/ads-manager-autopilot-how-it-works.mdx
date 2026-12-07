@@ -1,0 +1,178 @@
+---
+title: "Comment fonctionne Ads Autopilot"
+description: "Comment Ads Autopilot teste de nouveaux mots-clés, fixe leurs enchères, déplace le budget entre les campagnes, et met en pause les mots-clés et campagnes, avec les principaux chiffres et exemples."
+metadataTitle: "Comment fonctionne Ads Autopilot | Adapty Ads Manager | Documentation Adapty"
+---
+
+[Ads Autopilot](ads-manager-autopilot) ne vise qu'un seul objectif : votre coût cible par utilisateur payant. Cet article explique comment Ads Autopilot teste chaque nouveau mot-clé et définit son enchère, comment il déplace le budget entre les campagnes, et quand Spend guard met une campagne en pause. Avec les chiffres clés présentés ici, vous pouvez anticiper un changement et comprendre la raison qu'Ads Autopilot donne pour ce changement.
+
+Ads Autopilot suit les mêmes règles en mode **Preview** et en mode **Live**. En mode **Preview**, il se contente de suggérer de nouvelles enchères, budgets et pauses, sans rien envoyer à Apple Ads. Tous les exemples de cet article utilisent un objectif de 40,00 dans la devise de votre compte Apple Ads.
+
+## Le coût cible par utilisateur payant \{#the-target-cost-per-paying-user\}
+
+La cible est le montant maximum que Ads Autopilot accepte de dépenser sur Apple Ads par utilisateur payant. Un utilisateur en période d'essai gratuit devient un utilisateur payant après son premier paiement. Sans cible personnalisée, la cible correspond au seuil de rentabilité : le revenu qu'un utilisateur payant génère sur les 180 premiers jours.
+
+Pour définir votre propre cible, utilisez votre agent IA ou l'Adapty CLI, comme décrit dans [Configurer Ads Autopilot avec votre agent IA ou la CLI](ads-manager-autopilot-agent-setup).
+
+Ads Autopilot comptabilise les installations, les essais et les paiements à partir des données qu'Adapty collecte pour vos applications. Il calcule les taux de conversion de chaque pays sur les 180 derniers jours de ces données.
+
+## Comment Ads Autopilot définit les enchères sur les mots-clés \{#how-ads-autopilot-sets-keyword-bids\}
+
+Un nouveau mot-clé passe d'abord par une phase d'apprentissage d'au moins 10 jours. Ensuite, Ads Autopilot gère l'enchère de ce mot-clé aussi longtemps qu'il est actif. Chaque jour, Ads Autopilot réévalue l'enchère et l'ajuste à la hausse ou à la baisse pour maintenir le coût par utilisateur payant proche de l'objectif. Ads Autopilot fait progresser chaque mot-clé selon les étapes suivantes :
+
+1. [**Phase d'apprentissage**](#learning-phase) : Ads Autopilot augmente l'enchère jusqu'à ce que le mot-clé reçoive des impressions. Ensuite, Ads Autopilot teste le mot-clé pendant au moins 10 jours.
+2. [**Fin du test**](#end-of-the-test) : Ads Autopilot conserve le mot-clé, baisse son enchère et le reteste, ou le met en pause.
+3. [**Modifications d'enchères après le test**](#bid-changes-after-the-test) :
+   - Lorsqu'un utilisateur payant ne coûte pas plus que la cible, Ads Autopilot peut augmenter l'enchère pour atteindre davantage d'utilisateurs payants.
+   - Lorsqu'un utilisateur payant coûte plus que la cible, Ads Autopilot baisse l'enchère.
+4. [**En pause**](#why-ads-autopilot-pauses-a-keyword) : Ads Autopilot met un mot-clé en pause à n'importe quelle étape lorsque celui-ci reçoit des clics mais n'apporte aucun utilisateur payant au coût cible.
+
+Pour voir l'état de chaque mot-clé, demandez à votre agent IA « What's the status of my Ads Autopilot keywords? », ou exécutez [`keyword-autopilot list`](developer-cli-ads-manager-reference#adapty-asa-keyword-autopilot-list). Pour les valeurs de statut affichées par la CLI, consultez [Statuts des mots-clés et codes de pause](developer-cli-ads-manager-reference#keyword-autopilot-statuses).
+
+Ads Autopilot cesse de modifier un mot-clé après qu'Apple Ads rejette une modification, ou après que vous avez mis en pause le mot-clé ou son groupe d'annonces. Ads Autopilot modifie à nouveau le mot-clé uniquement après que vous [arrêtez Ads Autopilot pour ce mot-clé](ads-manager-autopilot-agent-setup#stop-ads-autopilot) et ajoutez à nouveau le mot-clé.
+
+### Enchère maximale \{#max-bid\}
+
+L'enchère maximale est la plus haute enchère qu'Ads Autopilot fixe pendant la phase d'apprentissage. Après le test, Ads Autopilot peut augmenter l'enchère au-delà de ce maximum, [jusqu'à 5 fois l'enchère maximale](#bid-changes-after-the-test). Votre agent IA affiche l'enchère maximale de chaque mot-clé dans le plan de configuration.
+
+Ads Autopilot calcule l'enchère maximale à partir de votre objectif et des taux de conversion de votre application dans le pays du mot-clé :
+
+```text
+highest cost per install = target × install-to-trial rate × trial-to-paid rate
+max bid = highest cost per install × tap-to-install rate
+```
+
+Le taux tap-to-install correspond au taux Apple Ads typique pour le pays, ou 60 % si aucune donnée n'est disponible pour ce pays. Par exemple :
+
+| Valeur | Calcul | Résultat |
+|---|---|---|
+| Objectif | Défini par vous | 40.00 |
+| Coût par installation maximal | 40.00 × 11 % × 12 % | 0.53 |
+| Enchère maximale | 0.53 × 60 % | 0.32 |
+| Enchère de départ suggérée par votre agent IA pour un nouveau mot-clé | 55 % de l'enchère maximale | 0.18 |
+
+Lorsque vous ajoutez un mot-clé, son enchère reste telle quelle, même si elle dépasse l'enchère maximale. Pendant le [test](#learning-phase), Ads Autopilot abaisse une telle enchère dès qu'un tap coûte plus que l'enchère maximale. Pour conserver une enchère élevée, consultez [Conserver vos enchères élevées actuelles](ads-manager-autopilot-campaigns#keep-your-current-high-bids).
+
+### Phase d'apprentissage \{#learning-phase\}
+
+La phase d'apprentissage commence dès que vous ajoutez un mot-clé, y compris en mode **Preview**. En mode **Preview**, Ads Autopilot n'envoie aucune nouvelle enchère à Apple Ads, donc le temps de test s'écoule avec votre enchère actuelle. La phase d'apprentissage comprend un échauffement et un test :
+
+- **Warm-up** : Ads Autopilot augmente l'enchère par petites étapes, plusieurs fois par jour, jusqu'à l'enchère maximale. Le warm-up se termine lorsque le mot-clé reçoit des impressions chaque jour et soit reçoit 2 taps par jour, soit son enchère atteint l'enchère maximale.
+- **Test** : Pendant au moins 10 jours, Ads Autopilot comptabilise les taps, les installations, les essais et les paiements du mot-clé. Dans les pays où les utilisateurs mettent plus de temps à payer, le test dure plus longtemps. Durant le test, Ads Autopilot augmente l'enchère de 15 % par jour tant que le mot-clé reçoit moins de 2 taps par jour. Lorsqu'un tap coûte plus que l'enchère maximale, Ads Autopilot abaisse l'enchère à 95 % de l'enchère maximale.
+
+Lorsqu'un mot-clé ne reçoit aucune impression même à l'enchère maximale, Ads Autopilot attend. Dès que des impressions apparaissent, Ads Autopilot redéfinit l'enchère, jusqu'à 3 fois.
+
+Ads Autopilot ne définit pas l'enchère d'un mot-clé appartenant à une campagne mise en pause, ni d'un mot-clé qui n'est pas actif au moment où votre agent IA l'ajoute. Ads Autopilot attend que le mot-clé et sa campagne soient actifs, et n'active pas les mots-clés ni les campagnes dans Apple Ads.
+
+### Fin du test \{#end-of-the-test\}
+
+À la fin du test, Ads Autopilot compare le coût par utilisateur payant du mot-clé avec la cible :
+
+| Coût par utilisateur payant | Avec une cible de 40,00 | Ce que fait Ads Autopilot |
+|---|---|---|
+| Jusqu'à 1,15 × la cible | Jusqu'à 46,00 | Continue de faire tourner le mot-clé |
+| De 1,15 × la cible à 2 × la cible | De 46,00 à 80,00 | Réduit l'enchère de 12 %, par exemple de 0,32 à 0,28, et relance le test. Après 3 tests manquant la cible, met le mot-clé en pause |
+| Au-dessus de 2 × la cible | Au-dessus de 80,00 | Met le mot-clé en pause |
+
+Ads Autopilot peut mettre un mot-clé en pause si celui-ci accumule suffisamment d'installations avant la fin du test. Cela se produit après 2 jours de nouveaux taps dont le coût par utilisateur payant dépasse 2 × l'objectif.
+
+Parfois, les premiers signaux d'un mot-clé semblent prometteurs, mais aucun paiement ne les confirme encore. Le mot-clé reste alors en phase d'apprentissage, et Ads Autopilot retarde les hausses d'enchères. Sans paiement confirmé après 20 jours, Ads Autopilot met le mot-clé en pause.
+
+### Modifications des enchères après le test \{#bid-changes-after-the-test\}
+
+Chaque jour après le test, Ads Autopilot examine l'enchère du mot-clé et la modifie selon les règles suivantes :
+
+- **Taille du pas** : Chaque changement déplace l'enchère de 15 % au maximum. Ads Autopilot ignore un changement inférieur à 2 %. Après un changement, Ads Autopilot attend environ 2 jours avant le suivant.
+- **Pas de hausse près de la cible** : Ads Autopilot ne relève pas l'enchère tant que le coût par utilisateur payant est supérieur ou égal à 0,95 × la cible. Pour une cible de 40,00, cela correspond à 38,00.
+- **Plage d'enchères** : L'enchère reste au-dessus ou égale à l'enchère minimale : 0,2 × l'enchère maximale, soit 0,06 dans l'exemple. L'enchère reste en dessous ou égale à 5 × l'enchère maximale, et en dessous ou égale à 1,3 × l'enchère ayant passé le test.
+- **Coût en hausse** : Lorsque le coût confirmé par utilisateur payant dépasse 1,75 × la cible, Ads Autopilot ramène l'enchère à l'enchère minimale. Pour une cible de 40,00, cela correspond à un dépassement de 70,00. Si le coût reste aussi élevé pendant 2 jours supplémentaires de nouveaux clics, Ads Autopilot met le mot-clé en pause.
+
+### Pourquoi Ads Autopilot met un mot-clé en pause \{#why-ads-autopilot-pauses-a-keyword\}
+
+Ads Autopilot met un mot-clé en pause dans les cas suivants :
+
+| Cas | Quand Ads Autopilot met le mot-clé en pause | Avec un objectif de 40,00 |
+|---|---|---|
+| Taps mais aucune installation | Après suffisamment de taps sans installation : 9 taps au taux tap-to-install par défaut | 9 taps |
+| Installations mais aucun essai | Quand vous payez 3 × objectif × taux essai-to-payant pour les taps du mot-clé, sans essai | 3 × 40,00 × 12% = 14,40 |
+| Essais mais aucun paiement | Quand vous payez 3 × objectif pour des taps ayant conduit à des installations suffisamment anciennes pour payer, sans paiement | 3 × 40,00 = 120,00 |
+| Coût bien au-dessus de l'objectif | À la [fin du test](#end-of-the-test), ou quand le [coût continue d'augmenter](#bid-changes-after-the-test) après le test | Au-dessus de 80,00, ou au-dessus de 70,00 pendant 2 jours |
+| Signaux précoces bien au-dessus de l'objectif | Pendant le test, quand les signaux précoces prédisent un coût par utilisateur payant bien au-dessus de l'objectif | — |
+| Trafic trop faible | Quand le mot-clé reçoit trop peu de taps pour être évalué | — |
+
+En mode **Preview**, Ads Autopilot se contente de suggérer la mise en pause, et le mot-clé continue de tourner. Ads Autopilot ne reprend jamais un mot-clé qu'il a mis en pause. Pour relancer le mot-clé, [reprenez-le](ads-manager-autopilot#resume-keywords-and-campaigns-that-ads-autopilot-paused).
+
+## Comment Ads Autopilot redistribue les budgets des campagnes \{#how-ads-autopilot-moves-campaign-budgets\}
+
+Chaque lundi, Ads Autopilot passe en revue les campagnes qu'il gère pour chaque application et chaque pays. Il redistribue le budget entre deux campagnes à la fois. La campagne qui cède du budget est celle où un utilisateur payant coûte le plus cher. La campagne qui reçoit du budget est celle où un utilisateur payant coûte le moins cher. Votre budget total n'augmente jamais.
+
+### Campagnes où Ads Autopilot déplace le budget \{#campaigns-where-ads-autopilot-moves-budget\}
+
+Ads Autopilot déplace le budget uniquement entre les campagnes dont le [type de campagne](ads-manager-autopilot-campaigns#set-the-campaign-type-to-generic-or-competitor) est **Generic** ou **Competitor**. Le type de campagne est un label que vous définissez dans Adapty. Chaque campagne doit également avoir un budget journalier et suffisamment d'utilisateurs payants, et l'application ainsi que le pays doivent disposer d'au moins deux campagnes de ce type. Pour consulter toutes les conditions, lisez [Campagnes où Ads Autopilot déplace le budget](ads-manager-autopilot-campaigns#campaigns-where-ads-autopilot-moves-budget).
+
+Ads Autopilot sélectionne toutes les campagnes qui remplissent les conditions. Pour garder le budget d'une campagne sous votre contrôle, [excluez la campagne](ads-manager-autopilot-agent-setup#stop-ads-autopilot).
+
+Pour déplacer le budget, Ads Autopilot utilise une cible par application et par pays. Une nouvelle cible s'applique à partir de la revue du lundi suivant.
+
+### Combien de budget Ads Autopilot déplace-t-il, et entre quels campagnes \{#how-much-budget-ads-autopilot-moves-and-between-which-campaigns\}
+
+Chaque bilan hebdomadaire du lundi porte sur 28 jours de dépenses et de paiements. Ces 28 jours se terminent 9 jours avant le dernier dimanche, afin que les essais aient le temps de se convertir en paiements. Pour chaque campagne, Ads Autopilot compare le coût par utilisateur payant avec l'objectif :
+
+```text
+score of a campaign = cost per paying user ÷ target
+campaign that receives budget: score of 1.0 or less
+campaign that gives budget: score above 1.07 × the score of the campaign that receives budget
+budget moved per month = 12% × the smaller of the two monthly budgets
+daily budget = monthly budget ÷ 30.4
+```
+
+Par exemple :
+
+| | Campagne A, reçoit le budget | Campagne B, cède le budget |
+|---|---|---|
+| Coût par utilisateur payant | 31.00 | 52.00 |
+| Score | 31.00 ÷ 40.00 = 0.78 | 52.00 ÷ 40.00 = 1.30 |
+| Comparaison des scores | 0.78 est inférieur ou égal à 1.0 | 1.30 est supérieur à 0.78 × 1.07 = 0.83 |
+| Budget mensuel avant | 2 000 | 3 000 |
+| Budget déplacé par mois | 12% × 2 000 = 240 | 240 |
+| Budget mensuel après | 2 240 | 2 760 |
+| Budget quotidien | 65.79 devient 73.68 | 98.68 devient 90.79 |
+
+### Quand Ads Autopilot réduit un budget \{#when-ads-autopilot-cuts-a-budget\}
+
+Parfois, Ads Autopilot réduit le budget d'une campagne au lieu de le réaffecter. Cela se produit quand le coût par utilisateur payant de la campagne dépasse 1,75 × l'objectif lors de deux évaluations consécutives. Avec un objectif de 40,00, cela correspond à un dépassement de 70,00.
+
+Chaque réduction fixe le budget journalier à 70 % des dépenses réelles de la campagne. Le budget ne descend jamais en dessous de ce que la campagne dépense sur les mots-clés qui génèrent des utilisateurs payants, ni en dessous de 50 par mois. Ads Autopilot ne redistribue pas le budget libéré aux autres campagnes, ce qui fait baisser votre budget total.
+
+### Pourquoi le budget d'une campagne n'a pas changé \{#why-the-budget-of-a-campaign-didnt-change\}
+
+Un examen hebdomadaire peut laisser le budget d'une campagne inchangé pour l'une des raisons suivantes :
+
+- **La campagne n'était pas éligible à un transfert** : un transfert entre deux campagnes nécessite toutes les conditions suivantes :
+  - La campagne qui reçoit du budget a au moins 6 utilisateurs payants sur les 28 jours de la revue, et a dépensé au moins 80 % de son budget.
+  - Le budget de la campagne qui cède du budget représente plus de 6 % du budget total des campagnes gérées. Une campagne sans utilisateurs payants ne cède du budget qu'après avoir dépensé 5 × l'objectif.
+  - Chaque campagne ne participe qu'à un seul transfert par revue.
+  - Le transfert est d'au moins 5 dans la devise de votre compte.
+  - Deux campagnes qui ont transféré du budget dans un sens ne peuvent pas l'inverser pendant 3 semaines.
+- **Ads Autopilot a ignoré la campagne pendant une semaine** : cela se produit dans les cas suivants :
+  - Ads Autopilot ne peut pas calculer le seuil de rentabilité pour l'application et le pays.
+  - La campagne a dépensé son budget dans plusieurs pays.
+  - L'objectif de l'application et du pays a changé de 15 % ou plus.
+  - Un test A/B de page produit personnalisée est en cours dans la campagne.
+  - La campagne est verrouillée ou inactive dans Apple Ads, ou ses données Apple Ads ne sont pas encore à jour.
+- **La campagne est nouvelle** : Ads Autopilot déplace le budget d'une nouvelle campagne à partir du premier bilan du lundi intervenant au moins 10 jours après le démarrage de la campagne. La campagne doit également avoir au moins 6 utilisateurs payants au préalable.
+
+Lorsque les données d'un avis complet ne sont pas à jour, Ads Autopilot ignore cet avis et ne modifie aucun budget. Lorsque vous modifiez le budget ou le statut d'une campagne dans Apple Ads alors que les budgets de campagne sont en mode **Live**, Ads Autopilot cesse de gérer la campagne. Pour plus de détails, consultez [Modifier les campagnes et les mots-clés en dehors d'Ads Autopilot](ads-manager-autopilot#edit-campaigns-and-keywords-outside-ads-autopilot).
+
+## Comment Spend guard met les campagnes en pause \{#how-spend-guard-pauses-campaigns\}
+
+Spend guard s'exécute lorsque les budgets de campagne sont en mode **Preview** ou **Live**. Toutes les 6 heures, Spend guard passe en revue les 28 derniers jours de dépenses des campagnes gérées par Ads Autopilot. En mode **Live**, Spend guard met une campagne en pause dans les cas suivants :
+
+| Cas | Quand Spend guard met la campagne en pause | Avec un objectif de 40,00 |
+|---|---|---|
+| Pas d'essais | La campagne a dépensé 5 × objectif × taux d'essai-en-payant sans essai | 5 × 40,00 × 12 % = 24,00 |
+| Essais mais aucun paiement | La campagne a dépensé 5 × objectif sur des installations de plus de 14 jours, sans paiement | 5 × 40,00 = 200,00 |
+
+Lorsqu'une app et un pays ont deux campagnes ou plus de ce type, Spend guard additionne également leurs dépenses et utilise 8 × objectif à la place de 5 × objectif. Quand les campagnes atteignent cette limite ensemble, Spend guard les met toutes en pause.
+
+Spend guard ne relance jamais une campagne qu'il a mise en pause. Pour relancer la campagne, [reprenez-la](ads-manager-autopilot#resume-keywords-and-campaigns-that-ads-autopilot-paused).

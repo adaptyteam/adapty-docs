@@ -437,6 +437,14 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
   ships on native iOS 4.6.0 or later; from then, on iOS it loads one localization and the default one.
   The same holds for Android once its SDK adopts per-locale layouts. `flow-size` (flow-logic zone)
   carries the iOS 4.6 exception in its text-content bullet.
+  **Updated 2026-12-03:** the Android SDK adopts per-locale layouts in 4.6 (unreleased Android SDK 4.6
+  code, read 2026-12-03: the SDK picks the localization before loading and requests the layout for that
+  one only; a cached copy serves only a request for the same localization). Docs decision, 2026-12-03:
+  the docs treat the 4.6 one-localization download as universal and write "On SDK 4.6 and later, apps
+  …", without platform names, even where a wrapper's 4.6.0 still pins Android 4.5.0 (React Native
+  4.6.0 on its release branch, 2026-12-03). `flow-size` now says this in its text-content bullet and its
+  cache paragraph; the Flutter localization article (rewritten for 4.6 on 2026-12-03) carries it as a
+  tip, and `flutter-optimize-paywall-fetching` in its data-source list and checklist.
 - **The `flow-input` family is five reusables plus per-platform code** (added 2026-09-07).
   `FlowInputPrerequisites`, `FlowInputVerify`, `FlowInputTiming`, `FlowInputParams`,
   `FlowInputLimitations` in `src/components/reusable/` carry every platform-independent sentence,

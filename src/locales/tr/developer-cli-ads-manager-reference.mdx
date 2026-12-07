@@ -1,10 +1,10 @@
 ---
 title: "Adapty Geliştirici CLI için Ads Manager komutları"
-description: "Her adapty asa komutu için referans — kampanyalar, reklam grupları, anahtar kelimeler, reklamlar, segmentler, otomasyonlar, metrikler ve değişiklik geçmişi."
+description: "Her adapty asa komutu için referans — kampanyalar, reklam grupları, anahtar kelimeler, reklamlar, segmentler, otomasyonlar, Ads Autopilot, metrikler ve değişiklik geçmişi."
 metadataTitle: "Ads Manager CLI Komutları | Adapty Dokümanları"
 ---
 
-Bu makale, Adapty CLI'daki her [Ads Manager](adapty-ads-manager) komutunu argümanları, bayrakları ve kabul edilen değerleriyle listeler. Ads Manager komutları `adapty asa` konusu altında yer alır.
+Bu makale, Adapty CLI'daki her [Ads Manager](adapty-ads-manager) komutunu argümanları, bayrakları ve kabul edilen değerleriyle birlikte listeler. Ads Manager komutları `adapty asa` ile başlar.
 
 :::link
 Ön koşullar, güvenli yazma uygulamaları ve göreve dayalı örnekler için bkz. [CLI'dan Ads Manager'ı Yönetme](developer-cli-ads-manager).
@@ -853,6 +853,577 @@ adapty asa automations runs <automation-id>
 
 [Sayfalandırma bayraklarını](#global-flags) kabul eder.
 
+## Anahtar kelime otopilotu \{#keyword-autopilot\}
+
+Bir anahtar kelimeyi [anahtar kelime otopilotuna](ads-manager-autopilot) kaydedin. Otopilot, anahtar kelimenin teklifini ayarlar. Anahtar kelimeden gelen ödeme yapan kullanıcıların maliyeti hedefin çok üzerindeyse, otopilot Apple Ads'te [anahtar kelimeyi duraklatır](ads-manager-autopilot-how-it-works#why-ads-autopilot-pauses-a-keyword). `keyword-autopilot` komutları şunları yapar:
+
+- Anahtar kelime autopilot'unu açın veya kapatın ve modunu değiştirin.
+- Hangi anahtar kelimeleri kaydedebileceğinizi görün.
+- Tek bir anahtar kelimeyi, bir reklam grubunun ya da kampanyanın tüm uygun anahtar kelimelerini kaydedin veya kayıttan çıkarın.
+- Autopilot'un ve kayıtlı anahtar kelimelerin durumunu ile kararlarını okuyun.
+
+Anahtar kelime autopilot'unun iki modu vardır:
+
+- **`dry_run`**: Autopilot kararlarını alır ve [`decisions`](#adapty-asa-keyword-autopilot-decisions) içinde listeler, ancak Apple Ads'e hiçbir şey göndermez. Bu **Önizleme** modudur.
+- **`live`**: Autopilot, Apple Ads'teki anahtar kelime tekliflerini değiştirir ve anahtar kelimeleri duraklatabilir.
+
+Bir şirket, `dry_run` modunda anahtar kelime otopilotu etkin olarak başlar. Anahtar kelime otopilotunun ve [bütçe otopilotunun](#budget-autopilot) modlarını ayrı ayrı ayarlarsınız.
+
+Komutlar iki tür anahtar kelime kimliği alır:
+
+- **Autopilot keyword ID**: [`keyword-autopilot list`](#adapty-asa-keyword-autopilot-list) komutunun yazdırdığı `internal_id`. Keyword'ün keyword autopilot'a kaydını tanımlar. `get`, `unenroll` ve `decisions --keyword` tarafından kullanılır.
+- **Targeting keyword ID**: [`keywords list`](#adapty-asa-keywords-list) komutunun yazdırdığı `internal_id`. Apple Ads keyword'ünü tanımlar. Yalnızca `enroll` ve `eligibility` tarafından `--targeting-keyword` olarak kullanılır.
+
+Bir şirket, keyword autopilot'ta en fazla 10.000 anahtar kelimeye sahip olabilir. Kayıt dışı anahtar kelimeler bu limite dahil edilmez. Limiti artırmak için Adapty desteğiyle iletişime geçin.
+
+### Anahtar kelime durumları ve duraklama kodları \{#keyword-autopilot-statuses\}
+
+`status`, o an [anahtar kelime autopilot'unun bir anahtar kelimeyle ne yaptığını](ads-manager-autopilot-how-it-works#how-ads-autopilot-sets-keyword-bids) gösterir. `enabled` değeri `true` iken, `status` aşağıdaki değerlerden birine sahiptir:
+
+| `status` | Anlamı |
+|---|---|
+| `ramp` | Otopilot, anahtar kelime gösterim almaya başlayana kadar teklifi adım adım [teklif tavanına](#adapty-asa-keyword-autopilot-enroll) kadar yükseltir. Her anahtar kelime buradan başlar |
+| `learning` | Otopilot, anahtar kelimeyi değerlendirmek için tıklama, yükleme, deneme ve ödeme sayar |
+| `working` | Ödemeler, anahtar kelimenin hedefe ulaştığını doğruladı. Otopilot, ödeme yapan kullanıcı başına maliyet hedefe uyduğu sürece teklifi bu seviyede tutar |
+| `provisional` | Erken sinyaller iyi görünüyor, ancak ödemeler henüz bunu doğrulamıyor. Otopilot teklif artışlarını geciktirir |
+| `dormant` | Teklif tavanında bile anahtar kelime hiçbir açık artırmaya giremiyor. Gösterimler yeniden belirdiğinde otopilot devreye girer |
+| `paused` | Otopilot, anahtar kelimeyi Apple Ads'de duraklatmıştır. `paused_code` nedeni belirtir |
+| `human_review` | Apple Ads bir değişikliği kabul etmedi. Siz anahtar kelimeyi kaldırıp yeniden ekleyene kadar otopilot değişiklik yapmayı durdurur |
+
+`enabled: false` değeri, autopilot'un söz konusu keyword'ü yönetmediği anlamına gelir. `disabled_reason` ise bunun nedenini belirtir:
+
+| `disabled_reason` | Anlam |
+|---|---|
+| `awaiting_activation` | Keyword, Apple Ads'deki etkin bir kampanyada aktif hale gelene kadar bekler |
+| `external_pause` | Biri Apple Ads'de keyword'ü veya onun ad group'unu duraklatmış. Keyword yeniden çalışmaya başlasa bile autopilot onu yönetmez |
+| `unenrolled` | Biri keyword için `unenroll` çalıştırmış |
+
+`paused_code`, autopilot'un keyword'ü neden duraklatttığının nedenini belirtir:
+
+| `paused_code` | Anlam |
+|---|---|
+| `no_download` | Anahtar kelime tıklamalara harcama yaptı, ancak hiç kurulum getirmedi |
+| `spend_guard_no_trials` | Anahtar kelime kurulum getirdi, ancak yeterli harcamadan sonra deneme getirmedi |
+| `trials_dont_convert` | Anahtar kelime deneme getirdi, ancak yeterli harcamadan sonra ödeme getirmedi |
+| `weak_proxies` | Ödeme yapan kullanıcı başına beklenen maliyet hedefin çok üzerinde kaldı |
+| `no_volume` | Anahtar kelime tüm test süresince değerlendirme yapılmak için çok az trafik aldı ya da `provisional` olan bir anahtar kelime zamanında onaylanmış ödeme almadı |
+| `no_auction` | Anahtar kelime teklif tavanında hiçbir açık artırmaya girmedi, bu yüzden değerlendirilecek bir şey yoktu |
+| `degraded` | `working` durumundaki bir anahtar kelimenin ödeme yapan kullanıcı başına maliyeti arttı ve daha düşük bir teklif yardımcı olmadı |
+| `funnel_tap_to_install`, `funnel_install_to_trial`, `funnel_trial_to_paid` | Belirtilen dönüşüm hunisi adımı bu anahtar kelime için çalışmıyor |
+
+Autopilot, duraklatılan bir anahtar kelimeyi yeniden başlatmaz. Apple Ads'te anahtar kelimeyi manuel olarak yeniden başlatsanız bile, kaydı silip yeniden yapana kadar `paused` olarak kalır.
+
+`tier`, autopilot'un söz konusu anahtar kelime hakkında ne kadar veriye sahip olduğunu gösterir: `t0` (hiç yok) ile başlayıp tıklamalar (`t1`) ve yüklemeler (`t2`) üzerinden onaylı ödemelere (`t3`) kadar uzanır.
+
+`dry_run` modunda, her karar "(dry run: not sent to Apple)" ifadesiyle biter. `status` ve `tier` yine de değişir, ancak anahtar kelime `paused` olmaz. Autopilot yalnızca `decisions` içinde bir duraklamayı listeler, bu nedenle aynı karar sonraki çalışmalarda tekrarlanabilir. Apple Ads'e nelerin ulaştığını görmek için [`keyword-autopilot list`](#adapty-asa-keyword-autopilot-list) komutundaki `apple_status` ve `apple_bid` değerlerini inceleyin.
+
+### adapty asa keyword-autopilot status
+
+Keyword autopilot'un açık olup olmadığını ve modunu gösterir.
+
+```bash
+adapty asa keyword-autopilot status
+```
+
+Yanıt aşağıdaki özellikleri içerir:
+
+- `enabled`: Otopilot açıkken `true`.
+- `live_available`: Şirket Live'a geçebilecek durumda olduğunda `true`.
+- `dry_run`: Kayıtlı mod `dry_run` olduğunda `true`, `live` olduğunda `false`.
+- `mode`: Geçerli mod; `dry_run` veya `live`. Otopilot kapalıysa ya da `live_available` `false` ise, kayıtlı mod ne olursa olsun `dry_run` değerini döndürür.
+- `settings_updated_at` ve `settings_updated_by`: Ayarların en son ne zaman ve kim tarafından değiştirildiği.
+
+### adapty asa keyword-autopilot update
+
+Keyword autopilot'u açıp kapatın veya modunu değiştirin.
+
+```bash
+adapty asa keyword-autopilot update --mode live
+```
+
+| Bayrak | Açıklama |
+|---|---|
+| `--enable` | Autopilot'u, kayıtlı modda açar |
+| `--disable` | Autopilot'u kapatır. Kayıtlı mod değişmez |
+| `--mode` | `dry_run` veya `live`. Bu bayrak autopilot'u açıp kapatmaz |
+
+En az bir bayrak geçirin. Bayrak olmadan komut `2` koduyla çıkar. `--enable` ve `--disable` birbirini dışlar.
+
+Apple Ads'de değişiklik yapmadan autopilot'u açmak için `--enable --mode dry_run` girin. `--enable` tek başına mevcut modu korur. Kayıtlı mod, [`status`](#adapty-asa-keyword-autopilot-status) içindeki `mode` değeri `dry_run` gösterse bile `live` olabilir. Autopilot kapalıyken `--mode` yalnızca kayıtlı modu değiştirir.
+
+Komut, girdiğiniz bayrakların sonucunu mevcut durumla karşılaştırır:
+
+- **Durum zaten istenilen şekilde**: Komut "Nothing to change" yazdırır ve `0` koduyla çıkar.
+- **Sonuç Live ve `live_available` değeri `false`**: Komut `1` koduyla çıkar ve hiçbir şeyi değiştirmez.
+- **Sonuç Live**: Komut, standart hata çıktısında autopilot'un anahtar kelime tekliflerini değiştirdiği, anahtar kelimeleri duraklatabildiği ve duraklatılan bir anahtar kelimeyi hiçbir zaman yeniden başlatmadığı konusunda uyarır. Ardından hesabınızda değişiklik yapan her komutta olduğu gibi onay ister.
+
+Live moduna geçtikten sonra, autopilot'un sonraki çalışmaları kararlarını Apple Ads'e iletir. `dry_run` modundaki kararlar hiçbir zaman Apple Ads'e ulaşmaz. Autopilot'u kapattığınızda veya `dry_run` moduna geri döndüğünüzde, autopilot teklif değişikliklerini durdurmaz ama yaptığı değişiklikleri de geri almaz. Autopilot'un duraklatttığı anahtar kelimeler duraklatılmış olarak kalır.
+
+### adapty asa keyword-autopilot list
+
+Keyword autopilot'a kayıtlı anahtar kelimeleri en son güncellenenlerden başlayarak listeler.
+
+```bash
+adapty asa keyword-autopilot list --status paused --paused-code no_volume
+```
+
+| Bayrak | Açıklama |
+|---|---|
+| `--status` | Anahtar kelime [status](#keyword-autopilot-statuses). Tekrarlanabilir |
+| `--paused-code` | Autopilot'un anahtar kelimeyi duraklatma nedeni, [`paused_code`](#keyword-autopilot-statuses) olarak. Tekrarlanabilir |
+| `--enabled` | Yalnızca `enabled: true` olan anahtar kelimeleri tutar. `paused` veya `human_review` durumundaki bir anahtar kelimenin de `enabled: true` değeri vardır. `--no-enabled` ise diğerlerini tutar: kayıt dışı, aktivasyon bekleyen veya Apple Ads'te duraklatılmış olanlar. Her iki bayrak da kullanılmazsa liste her ikisini de içerir |
+| `--page` | Sayfa numarası. Varsayılan: `1` |
+| `--page-size` | Sayfa başına anahtar kelime sayısı. Varsayılan: `50`, maks: `200`. Bu limitler diğer `list` komutlarından daha küçüktür |
+
+Her satır, son senkronizasyon anındaki `status`, `tier`, `paused_code`, `apple_status`, `apple_bid` değerlerini ve son kararı gösterir. Satırın `internal_id` değeri autopilot keyword ID'sidir; `targeting_keyword_internal_id` ise onun targeting keyword ID'sidir.
+
+### adapty asa keyword-autopilot get
+
+Kayıtlı bir anahtar kelimeyi gösterir: kayıt ayarlarını, son teklif değişikliğinden bu yana harcamayı ve dönüşüm hunisi sayımlarını ve son kararları.
+
+```bash
+adapty asa keyword-autopilot get <autopilot-keyword-id>
+```
+
+| Argüman | Açıklama |
+|---|---|
+| `keyword-id` | [`keyword-autopilot list`](#adapty-asa-keyword-autopilot-list) komutundan alınan Autopilot anahtar kelime kimliği (UUID) |
+
+### adapty asa keyword-autopilot eligibility
+
+Hangi anahtar kelimeleri keyword autopilot'a kaydedebileceğinizi gösterir. Bu komut yalnızca veri okur.
+
+```bash
+adapty asa keyword-autopilot eligibility --targeting-keyword <targeting-keyword-id> --targeting-keyword <targeting-keyword-id> --target-cpp 12.50
+```
+
+| Bayrak | Gerekli | Açıklama |
+|---|---|---|
+| `--targeting-keyword` | Evet | [`keywords list`](#adapty-asa-keywords-list) komutundan alınan hedefleme anahtar kelime ID'si (UUID). Her anahtar kelime için bayrağı tekrarlayın: en fazla 5 uygulamaya ait 1 ila 200 anahtar kelime |
+| `--target-cpp` | Hayır | Her anahtar kelime için hedef ödeme yapan kullanıcı başı maliyet. Bu değer girildiğinde, komut uygun her anahtar kelime için iki değer daha yazdırır: `default_cap` (`enroll` komutunun hesaplayacağı teklif üst sınırı) ve `suggested_start_bid` (`default_cap` değerinin %55'i) |
+| `--country` | Hayır | Her anahtar kelime için iki harfli ülke kodu. Bir anahtar kelimenin kampanyasında ülke belirtilmemişse zorunludur |
+
+`--target-cpp`, `default_cap` ve `suggested_start_bid`, `enroll` komutundaki gibi Apple Ads hesabınızın para birimindedir. `suggested_start_bid` yalnızca bir ipucudur: `enroll` bunu teklif olarak ayarlamaz.
+
+`reason` şu değerleri alabilir:
+
+| `reason` | Dashboard etiketi | Anlam |
+|---|---|---|
+| `already_enrolled` | **Already on Autopilot** | Anahtar kelime zaten kayıtlı. Yeni ayarlarla tekrar kaydetmek için önce [`unenroll`](#adapty-asa-keyword-autopilot-unenroll) komutunu çalıştırın |
+| `app_not_linked` | **App is not linked to Adapty** | Anahtar kelimenin uygulamasında Adapty verisi yok |
+| `autopilot_disabled` | **Autopilot is off for your company** | Anahtar kelime autopilot'u kapalı. Açmak için [`keyword-autopilot update --enable`](#adapty-asa-keyword-autopilot-update) komutunu çalıştırın |
+| `company_limit_reached` | — | Şirket, anahtar kelime autopilot'unda izin verilen limiti doldurmuş. Satırda ayrıca `company_limit` ve `company_connected` değerleri de yazdırılır |
+| `country_required` | **Needs a single-country campaign** | Anahtar kelimenin kampanyasında ülke belirtilmemiş ve `--country` parametresi eksik |
+| `economics_unavailable` | **No break-even target for this country yet** | Adapty'nin henüz anahtar kelimenin ülkesi için başabaş hedefi yok |
+| `maximize_conversions` | — | Kampanya, Dönüşümleri Maksimize Et seçeneğini kullanıyor. Anahtar kelime autopilot'u, sizin belirlediğiniz anahtar kelime tekliflerine ihtiyaç duyar |
+| `multi_country` | — | Kampanya birden fazla ülkeyi hedefliyor. `--country` bunu değiştirmez |
+| `not_found` | **Keyword not found** | Hedefleme anahtar kelime kimliği, şirketinizdeki hiçbir anahtar kelimeyle eşleşmiyor |
+| `not_search_results` | — | Kampanya, App Store arama sonuçlarında reklam göstermiyor |
+
+Uygun bir anahtar kelime yine de kayıt olmayabilir: `enroll` işlemi aynı zamanda kampanyanın Apple Ads organizasyonuna yazma erişimi gerektirir.
+
+### adapty asa keyword-autopilot enroll
+
+Bir Apple Ads anahtar kelimesini keyword autopilot'a kaydet.
+
+```bash
+adapty asa keyword-autopilot enroll --targeting-keyword <targeting-keyword-id> --target-cpp 12.50
+```
+
+| Flag | Gerekli | Açıklama |
+|---|---|---|
+| `--targeting-keyword` | Evet | [`keywords list`](#adapty-asa-keywords-list) listesinden hedefleme anahtar kelimesi ID'si (UUID); autopilot anahtar kelimesi ID'si değil |
+| `--target-cpp` | Evet | Hedef ödeme yapan kullanıcı başına maliyet; özel ürün sayfası değil |
+| `--country` | Hayır | İki harfli ülke kodu. Anahtar kelimenin kampanyasında ülke belirtilmemişse zorunludur |
+| `--cap` | Hayır | Teklif üst sınırı: anahtar kelimenin [maksimum teklifi](ads-manager-autopilot-how-it-works#max-bid). `--cap` belirtilmezse autopilot üst sınırı kendisi hesaplar |
+| `--aggressiveness` | Hayır | Hesaplanan teklif üst sınırı için çarpan. Varsayılan: `1.0`. `--cap` ile birlikte kullanıldığında etkisi yoktur |
+
+`--target-cpp` ve `--cap`, Apple Ads hesabınızın para birimindeki tutarlardır; keyword teklifinin para birimi de budur. CLI hiçbir dönüşüm yapmaz. Bu iki bayrak ve `--aggressiveness`, `12.50` gibi en fazla 6 ondalık basamaklı pozitif bir sayı alır.
+
+`--cap` yalnızca `ramp` ve `learning` aşamalarındaki teklif artışlarını sınırlar. Autopilot, `working` veya `provisional` durumundaki bir keyword'ü cap değerinin birkaç katına kadar teklif edebilir. Autopilot, kayıt sırasında cap değerinin üzerinde olan bir teklifi kesmez.
+
+Bir reklam grubunun veya kampanyanın tüm uygun anahtar kelimelerini kaydetmek için [`bulk-enroll`](#adapty-asa-keyword-autopilot-bulk-enroll) komutunu çalıştırın.
+
+Yanıt, yeni kaydı gösterir. `internal_id`, autopilot anahtar kelime kimliğidir.
+
+`enroll` herhangi bir teklif belirlemez ve Apple Ads'e hiçbir şey göndermez. Autopilot, bir sonraki zamanlanmış çalışmasında devreye girer ve yalnızca kayıt anından itibaren gerçekleşen sonuçları hesaba katar.
+
+Duraklatılmış bir anahtar kelimeyi ya da duraklatılmış bir kampanyadaki bir anahtar kelimeyi kaydedebilirsiniz. Anahtar kelime, hem kendisi hem de kampanyası Apple Ads'de aktif olana kadar `enabled: false` ve `disabled_reason: awaiting_activation` durumuyla bekler. Ardından autopilot, bir sonraki günlük çalışmasından itibaren anahtar kelimeyi yönetmeye başlar.
+
+`enroll`, zaten kayıtlı olan bir anahtar kelime için `status` değeri `paused` veya `human_review` olsa bile `409` döndürür. Kayıt önceki haliyle kalır. Anahtar kelimeyi yeni ayarlarla yeniden kaydetmek için önce `unenroll` çalıştırın, ardından targeting keyword ID'siyle `enroll` yapın. Yeni kayıt, yeni çağrının hedef ve üst sınırıyla birlikte `ramp`'tan başlar.
+
+`enroll` şu durumlarda `422` döndürür:
+
+- Kampanya herhangi bir ülkeyi hedeflemiyor ve `--country` eksik.
+- Kampanya birden fazla ülkeyi hedefliyor.
+- Kampanya Maximize Conversions kullanıyor.
+- Kampanya App Store arama sonuçlarında reklam göstermiyor.
+- Uygulamanın Adapty verisi yok.
+- Ülkede autopilot için yeterli funnel verisi yok.
+- Şirket anahtar kelime limitine ulaştı.
+
+### adapty asa keyword-autopilot bulk-enroll
+
+Bir reklam grubunun veya kampanyanın tüm uygun anahtar kelimelerini keyword autopilot'a kaydet.
+
+```bash
+adapty asa keyword-autopilot bulk-enroll --ad-group <ad-group-id> --target-cpp 12.50
+```
+
+| Bayrak | Zorunlu | Açıklama |
+|---|---|---|
+| `--ad-group` | İkisinden biri | [`ad-groups list`](#adapty-asa-ad-groups-list) komutundan alınan reklam grubu kimliği (UUID) |
+| `--campaign` | İkisinden biri | [`campaigns list`](#adapty-asa-campaigns-list) komutundan alınan kampanya kimliği (UUID) |
+| `--target-cpp` | Evet | Her anahtar kelime için, Apple Ads hesabınızın para biriminde hedef ödeme yapan kullanıcı başına maliyet |
+| `--country` | Hayır | [`enroll`](#adapty-asa-keyword-autopilot-enroll) komutundaki gibi, her anahtar kelime için iki harfli ülke kodu |
+| `--aggressiveness` | Hayır | `enroll` komutundaki gibi, hesaplanan teklif üst sınırı için çarpan |
+| `--no-wait` | Hayır | İşlem kimliğini yazdırır ve sonucu beklemez |
+| `--timeout` | Hayır | Sonucu bekleme süresi (saniye cinsinden). Varsayılan: `900` |
+
+`bulk-enroll` komutu `--cap` parametresi almaz: her anahtar kelime için cap değerini autopilot hesaplar. Başlamadan önce komut onay ister. İşlem iptal edilemez.
+
+Şirket anahtar kelime limiti geçerlidir. Reklam grubu veya kampanyanın uygun anahtar kelimelerinin sayısı boş slot sayısını aşarsa, son 28 günde en yüksek harcamaya sahip anahtar kelimeler öncelik alır. `bulk-enroll`, Apple Ads'te duraklatılmış anahtar kelimeleri ve [`eligibility`](#adapty-asa-keyword-autopilot-eligibility) tarafından reddedilen anahtar kelimeleri atlar.
+
+Komut, işlemi bekler ve [`bulk-status`](#adapty-asa-keyword-autopilot-bulk-status) özetini yazdırır. `--timeout` süresinin ardından komut, işlem kimliğini yazdırır ve `0` çıkış koduyla çıkar; işlem ise arka planda devam eder. Başladıktan 90 dakika sonra tamamlanmamış bir işlem `failed` olarak görünür. Anahtar kelimelerin kaydedilip kaydedilmediğini öğrenmek için `bulk-status` komutunu çalıştırın. `failed` durumundaki bir işlem, komutun `1` çıkış koduyla çıkmasına neden olur.
+
+`bulk-enroll`, bilinmeyen bir reklam grubu veya kampanya için `404`, Apple Ads organizasyonunu değiştirme yetkiniz olmadığında ise `403` döndürür.
+
+### adapty asa keyword-autopilot bulk-status
+
+Bir `bulk-enroll` işleminin sonucunu gösterir.
+
+```bash
+adapty asa keyword-autopilot bulk-status <operation-id>
+```
+
+Yanıt aşağıdaki özellikleri içerir:
+
+- `considered`: İşlemin kontrol ettiği anahtar kelimeler: `enrolled` ve atlananlar.
+- `enrolled`: İşlemin kayıt ettiği anahtar kelimeler.
+- `ranked_without_spend`: Harcama verisi olmayan anahtar kelimeler. İşlem, bunları sıfır harcamalı olarak sıraladı.
+- `company_limit` ve `connected_total`: Şirketin anahtar kelime limiti ve işlem sonrasındaki keyword autopilot'taki anahtar kelimeler.
+- `skipped`: Her nedene göre atlanan anahtar kelime sayısı. Nedenler [`eligibility`](#adapty-asa-keyword-autopilot-eligibility) nedenleri ve Apple Ads'te duraklatılmış bir anahtar kelime için `paused_in_apple`'dır.
+
+### adapty asa keyword-autopilot unenroll
+
+Bir anahtar kelime için keyword autopilot'u durdurur.
+
+```bash
+adapty asa keyword-autopilot unenroll <autopilot-keyword-id>
+```
+
+| Argüman | Açıklama |
+|---|---|
+| `keyword-id` | [`keyword-autopilot list`](#adapty-asa-keyword-autopilot-list) komutundan alınan Autopilot anahtar kelime ID'si (UUID) |
+
+`unenroll`, Apple Ads'e hiçbir şey göndermez. Keyword autopilot, keyword'de değişiklik yapmayı durdurur; ancak Apple Ads'e zaten ulaşmış değişiklikleri geri almaz. Autopilot tarafından duraklatılan bir keyword, duraklatılmış olarak kalır. Keyword, karar geçmişini korur ve `enabled: false` durumuyla `keyword-autopilot list` içinde görünmeye devam eder. Aynı keyword'ün ikinci kez `unenroll` edilmesi hiçbir şeyi değiştirmez.
+
+`--json` ile kullanıldığında komut `{"keyword_id": "<keyword-id>", "unenrolled": true}` döndürür.
+
+### adapty asa keyword-autopilot decisions
+
+En yeni kararlar önce olmak üzere anahtar kelime autopilot kararlarını listeleyin: teklif değişiklikleri, duraklamalar ve uyarılar.
+
+```bash
+adapty asa keyword-autopilot decisions --date-from 2026-11-01 --severity alert
+```
+
+| Bayrak | Açıklama |
+|---|---|
+| `--date-from` | Dönem başlangıcı: `YYYY-MM-DD` (o UTC gününün başlangıcı) veya `Z` ya da UTC ofseti içeren ISO 8601 tarih ve saati. Varsayılan: `--date-to` tarihinden 7 gün önce |
+| `--date-to` | Dönem sonu: `YYYY-MM-DD` (o UTC gününün sonu) veya `Z` ya da UTC ofseti içeren ISO 8601 tarih ve saati. Varsayılan: çağrının yapıldığı an |
+| `--keyword` | Autopilot anahtar kelime ID'si (UUID) |
+| `--severity` | `action` veya `alert`. Tekrarlanabilir |
+| `--limit` | Çağrı başına karar sayısı. Varsayılan: `100`, maksimum: `500` |
+| `--offset` | Atlanacak karar sayısı. Maksimum: `10000` |
+
+Listedeki her karar, aşağıdaki gibi özelliklere sahiptir:
+
+- `text.title`: Kararın başlığı.
+- `text.saw`: Autopilot'un ne gördüğü.
+- `text.why`: Autopilot'un bu kararı neden aldığı.
+- `text.decision`: Autopilot'un ne karar verdiği.
+- `bid_from` ve `bid_to`: Teklif değişikliğinden önceki ve sonraki teklif. Diğer kararlar için `null`.
+- `status_from` ve `status_to`: Durum değişikliğinden önceki ve sonraki durum. Diğer kararlar için `null`.
+
+Bir dönemdeki her kararı okumak için sabit bir `--date-to` belirleyip `--offset` değerini sayfa sayfa artırın. Varsayılan `--date-to` her çağrının yapıldığı andır, bu nedenle yeni kararlar çağrılar arasında sayfaları kaydırabilir. Daha fazla karar varsa, çıktı bir "More decisions follow" ipucuyla biter; bu ipucu bir sonraki sayfa için `--offset` değerini verir. `--date-to` belirtmediyseniz, ipucu yeniden kullanmanız için `--date-to` değerini de gösterir. 10000'i aşan bir offset için dönemi daraltın.
+
+`--json` altında CLI hiçbir ipucu yazdırmaz. `has_more` değeri `true` olduğu sürece, `offset` ve `limit` toplamını sonraki `--offset` olarak geçirin; her çağrıda aynı `--date-to` değerini kullanın.
+
+Dönem boş ya da ters sıralıysa ya da bir tarih takvimde mevcut değilse komut `2` koduyla çıkar.
+
+### adapty asa keyword-autopilot report
+
+Kayıtlı anahtar kelimeler için bir dönemin raporunu gösterir: anahtar kelime başına Apple Ads metni, `status`, `tier`, harcama ve huni sayıları.
+
+```bash
+adapty asa keyword-autopilot report --date-from 2026-11-01 --date-to 2026-11-14 --json
+```
+
+| Bayrak | Açıklama |
+|---|---|
+| `--date-from` | Dönemin ilk günü (`YYYY-MM-DD`, UTC, dahil). Varsayılan: `--date-to` tarihinden 6 gün önce |
+| `--date-to` | Dönemin son günü (`YYYY-MM-DD`, UTC, dahil). Varsayılan: bugün. Dönem en fazla 60 gün kapsayabilir |
+
+`2` çıkış kodu, süre 60 günden uzunsa, tersine çevrilmişse ya da belirtilen tarih takvimde yoksa döndürülür.
+
+Tablo çıktısı bir özettir. `--json` kullanıldığında komut, `company` ve bir `keywords` dizisi döndürür. Her anahtar kelimenin aşağıdaki gibi özellikleri bulunur:
+
+- `apple`: Apple Ads'teki anahtar kelimenin metni, teklifi ve durumu.
+- `state`: Anahtar kelimenin kayıt ayarları.
+- `outcome`: Dönem toplamları; anahtar kelimenin `status` ve `tier` bilgilerini içerir.
+- `daily`: Son tam güne kadar, günlük bir satır.
+- `epochs` ve `decisions`: Teklif değişiklikleri arasındaki dönemler ve autopilot kararları.
+
+Sunucu, aşağıdaki durumlarda raporun tamamını `422` ile reddeder:
+
+- Anahtar kelime otopilotu, [şirket limitinden](#keyword-autopilot) daha fazla anahtar kelimeye sahip. Bu limit, şu anda kayıtlı olan anahtar kelimeleri sayar; dolayısıyla daha kısa bir süre seçmek işe yaramaz.
+- Dönemde 50.000'den fazla karar ve rutin kontrol bulunuyor. Daha kısa bir süre seçmek işe yarar. Şirket limitine yaklaşıldığında, birer günlük aralıklarla istek gönderin.
+
+## Bütçe otopilotu \{#budget-autopilot\}
+
+[Bütçe otopilotu](ads-manager-autopilot), bir şirketin kampanyaları arasında günlük bütçeyi yeniden dağıtır. Harcama koruyucusu, deneme veya ödeme olmadan harcama yapan kampanyaları duraklatır. `budget-autopilot` komutları şunları yapar:
+
+- Ödeme yapan kullanıcı başına önerilen hedef maliyeti ve autopilot'un yönetebileceği kampanyaları gösterin.
+- Şirketi bütçe autopilot'una bağlayın.
+- Bir uygulama ve ülke için kendi hedef ödeme yapan kullanıcı başına maliyetinizi belirleyin ya da tahmini hedefe geri dönün.
+- Bütçe autopilot'unu açın veya kapatın ve modunu değiştirin.
+- Autopilot'un durumunu, yönetilen kampanyaları ve aldığı kararları okuyun.
+- Kampanyaları hariç tutun veya dahil edin.
+
+Autopilot'un iki modu vardır:
+
+- **`dry_run`**: Autopilot bütçe değişikliklerini planlar ve bunları [`decisions`](#adapty-asa-budget-autopilot-decisions) içinde listeler, ancak Apple Ads'e hiçbir şey göndermez. Bu **Önizleme** modudur.
+- **`live`**: Autopilot, Apple Ads'teki kampanya bütçelerini değiştirir ve harcama koruyucusu kampanyaları duraklatabilir.
+
+### adapty asa budget-autopilot adayları \{#adapty-asa-budget-autopilot-candidates\}
+
+Her uygulama ve ülke için önerilen ödeme yapan kullanıcı başına hedef maliyeti ve bütçe autopilot'un yönetebileceği kampanyaları gösterir. Bu komut, şirketi bütçe autopilot'a bağlamadan önce çalışır ve yalnızca veri okur.
+
+```bash
+adapty asa budget-autopilot candidates
+```
+
+Her uygulama ve ülke için yanıt aşağıdaki özellikleri içerir:
+
+- `target_cpp`: Tahmini hedef: ödeme yapan bir kullanıcının ilk 180 gün içinde getirdiği gelir. Bütçe autopilotu, kendi hedefinizi belirlemediğinizde bu değeri kullanır. Tahmin yoksa `null` döner ve nedeni `target_cpp_reason` alanında belirtilir.
+- `client_target_cpp`: [`set-target`](#adapty-asa-budget-autopilot-set-target) ile belirlediğiniz hedef. Henüz bir hedef belirlemediyseniz ya da başka bir para biriminde belirlediyseniz `null` döner.
+- `cpp`: Verisi tamamlanmış son 28 günlük dönemdeki ödeme başına maliyet; bu dönem `data_complete_through` ile biter.
+- `spend` ve `payers`: `cpp` ile aynı 28 günlük dönemdeki harcama ve ödeme yapan kullanıcı sayısı.
+- `currency`: Satırdaki her tutarın para birimi: Apple Ads hesabınızın para birimi. `null` ise ABD doları anlamına gelir.
+- `eligible_campaign_count`: Bütçe autopilotunun yönetebileceği kampanya sayısı.
+- `eligible_keyword_count`: Anahtar kelime autopilotuna dahil edebileceğiniz anahtar kelime sayısı.
+
+Yanıt, her birinin kendi `currency` değerine sahip olduğu kampanyaları listeler. Her kampanya için `eligible`, bütçe autopilot'unun o kampanyayı yönetip yönetemeyeceğini gösterir; `eligible` değeri `false` olduğunda ise `skip_kind` bunun nedenini belirtir. `skipped_unsupported_setup`, kampanyanın Maximize Conversions kullandığı ya da reklamları App Store arama sonuçları dışında gösterdiği anlamına gelir. Bütçe autopilot'u bu tür bir kampanyanın bütçesini değiştirmez ve siz de onu hariç tutamazsınız.
+
+`mixed_roles`, Search Match veya geniş eşleme anahtar kelimeleri nedeniyle farklı roller oynayabilecek anahtar kelimelere sahip bir kampanyayı işaretler. Tek bir hedef bunların hepsi için uygun olmayabilir. `mixed_roles`, `eligible` değerini değiştirmez.
+
+Komutun çalışması 45 saniyeye kadar sürebilir; bu nedenle bir kez çalıştırın ve yanıtı bekleyin. Şirketin çok fazla kampanyası varsa komut `409`, Adapty hedefleri zamanında hesaplayamazsa `503` döndürür.
+
+### adapty asa budget-autopilot enroll
+
+Şirketi budget autopilot'a bağlar.
+
+```bash
+adapty asa budget-autopilot enroll
+```
+
+`enroll`, budget autopilot'u `dry_run` modunda etkinleştirir. Autopilot, bir sonraki haftalık çalışmada yönetilecek kampanyaları seçer. [`update`](#adapty-asa-budget-autopilot-update) komutuyla `live` moduna geçirene kadar Apple Ads'te hiçbir şeyi değiştirmez. Hesabınızı değiştiren her komut gibi `enroll` da onay ister. Ardından autopilot'un durumunu yazdırır.
+
+Şirket zaten bağlıysa, otopilotun durumundan bağımsız olarak komut bunu belirtir ve hiçbir şeyi değiştirmez.
+
+### adapty asa budget-autopilot set-target
+
+Bir uygulama ve ülke için kendi hedef ödeme yapan kullanıcı başına maliyetinizi belirleyin. Bu değer ayarlanmadan bütçe otomatik pilotu tahmini hedefi kullanır: [`candidates`](#adapty-asa-budget-autopilot-candidates) içindeki `target_cpp`.
+
+```bash
+adapty asa budget-autopilot set-target --adam-id 123456 --country US --target-cpp 40 --currency USD
+```
+
+| Bayrak | Zorunlu | Açıklama |
+|---|---|---|
+| `--adam-id` | Evet | Uygulamanın Apple App Store ID'si, [`apps list`](#adapty-asa-apps-list) kaynağından alınır |
+| `--country` | Evet | İki harfli ülke kodu |
+| `--target-cpp` | Evet | Ödeme yapan kullanıcı başına hedef maliyet; Apple Ads hesabınızın para birimi cinsinden |
+| `--currency` | Evet | Hedefin para birimi. `candidates` komutunun uygulama ve ülke için gösterdiği `currency` değerini girin. Sunucu başka bir para birimini kabul etmez |
+
+Yeni hedef, bir sonraki haftalık incelemeden itibaren geçerli olur. `set-target` tek başına herhangi bir bütçeyi değiştirmez. Hedef %15 veya daha fazla değiştiğinde, uygulama ve ülkenin kampanyaları yeni hedef uygulanmadan önce bir incelemeyi atlar.
+
+`set-target`, şirket bütçe otopilotuna bağlı değilse `404` döndürür. Bağlamak için [`enroll`](#adapty-asa-budget-autopilot-enroll) komutunu çalıştırın.
+
+### adapty asa budget-autopilot reset-target
+
+Bir uygulamayı ve ülkeyi, bir sonraki haftalık incelemeden itibaren tahmini hedefe döndürür.
+
+```bash
+adapty asa budget-autopilot reset-target --adam-id 123456 --country US
+```
+
+| Flag | Zorunlu | Açıklama |
+|---|---|---|
+| `--adam-id` | Evet | [`apps list`](#adapty-asa-apps-list) kaynağından alınan Apple App Store uygulama kimliği |
+| `--country` | Evet | İki harfli ülke kodu |
+
+### adapty asa budget-autopilot status
+
+Bütçe autopilotunun ayarlarını ve durumunu gösterir.
+
+```bash
+adapty asa budget-autopilot status
+```
+
+Yanıt aşağıdaki özellikleri içerir:
+
+- `enrolled`: Şirket budget autopilot'a bağlıysa `true`. `false` olduğunda komut "The company is not connected to the budget autopilot." yazdırır. Şirketi bağlamak için [`budget-autopilot enroll`](#adapty-asa-budget-autopilot-enroll) komutunu çalıştırın.
+- `enabled`: Autopilot açıkken `true`.
+- `live_available`: Şirket Live moduna geçebiliyorsa `true`.
+- `dry_run`: Kayıtlı mod `dry_run` ise `true`, `live` ise `false`.
+- `mode`: Geçerli mod; `dry_run` veya `live`. Autopilot kapalıyken ya da `live_available` `false` iken, kayıtlı mod ne olursa olsun `dry_run` değerini gösterir.
+- `next_run_at` ve `next_guard_check_at`: Bir sonraki haftalık çalışmanın ve bir sonraki harcama koruma kontrolünün zamanı.
+
+Yanıt ayrıca son haftalık çalıştırmayı, yönetilen kampanyaları, açık kararları ve son 7 günün harcama koruma uyarılarını da gösterir.
+
+### adapty asa budget-autopilot update
+
+Bütçe autopilotunu açın veya kapatın ya da modunu değiştirin.
+
+```bash
+adapty asa budget-autopilot update --enable --mode dry_run
+```
+
+| Flag | Açıklama |
+|---|---|
+| `--enable` | Autopilotu, kaydedilmiş modda açar |
+| `--disable` | Autopilotu kapatır. Kaydedilmiş mod değişmez |
+| `--mode` | `dry_run` veya `live`. Bu flag autopilotu açmaz ya da kapatmaz |
+
+En az bir flag gereklidir. Flag belirtilmezse komut `2` koduyla çıkar. `--enable` ve `--disable` birlikte kullanılamaz.
+
+Apple Ads'ta değişiklik yapmadan autopilot'u açmak için `--enable --mode dry_run` girin. `--enable` tek başına mevcut modu korur. Kayıtlı mod, [`status`](#adapty-asa-budget-autopilot-status) içindeki `mode` değeri `dry_run` gösterse bile `live` olabilir. Autopilot kapalıyken `--mode` yalnızca kayıtlı modu değiştirir.
+
+Komut, girdiğiniz bayrakların sonucunu mevcut durumla karşılaştırır:
+
+- **Şirket bağlı değil**: Komut `1` koduyla çıkar ve hiçbir şeyi değiştirmez. Hata mesajı, önce [`enroll`](#adapty-asa-budget-autopilot-enroll) komutunu çalıştırmanız gerektiğini söyler.
+- **Durum zaten istenildiği gibi**: Komut "Nothing to change" yazdırır ve `0` koduyla çıkar.
+- **Sonuç Live ve `live_available` değeri `false`**: Komut `1` koduyla çıkar ve hiçbir şeyi değiştirmez.
+- **Sonuç Live**: Komut, Live modunun değiştireceği kampanyaları standart hataya en fazla 20 tane listeleyerek gösterir. Ardından, hesabınızda değişiklik yapan her komut gibi onay ister.
+
+`--json` ile komut, değiştirilecek bir şey olmasa bile [`status`](#adapty-asa-budget-autopilot-status) biçiminde bütçe autopilot'unun durumunu döndürür.
+
+Live modunda bütçe değişiklikleri [sonraki haftalık çalışmayla](ads-manager-autopilot-how-it-works#how-ads-autopilot-moves-campaign-budgets) başlar. Harcama koruyucu, kampanyaları 6 saat içinde bir sonraki kontrolünde duraklatabilir. Autopilot'u kapattığınızda veya `dry_run` moduna geri döndüğünüzde, autopilot kampanyalarda değişiklik yapmayı durdurur ancak yaptığı değişiklikleri geri almaz. Harcama koruyucunun duraklattığı kampanyalar duraklatılmış olarak kalır.
+
+### adapty asa budget-autopilot fronts
+
+Bütçe otopilotunun yönettiği veya dışarıda bıraktığı kampanyaları listeler.
+
+```bash
+adapty asa budget-autopilot fronts --adam-id 123456
+```
+
+| Flag | Açıklama |
+|---|---|
+| `--campaign-group` | [`orgs list`](#adapty-asa-orgs-list) üzerinden alınan organizasyon ID'si (UUID) |
+| `--adam-id` | [`apps list`](#adapty-asa-apps-list) üzerinden alınan uygulamanın Apple App Store ID'si |
+
+`fronts`, aylık bütçeye göre büyükten küçüğe sıralanmış şekilde tüm listeyi tek bir yanıtta döndürür. Her satır bir kampanyayı temsil eder ve aşağıdaki gibi özellikler içerir:
+
+- `status`: Kampanyanın durumu.
+- `daily_budget`, `monthly_budget` ve `currency`: Kampanyanın bütçesi.
+- `pending_change`: Autopilot'un henüz uygulamadığı bir bütçe değişikliği.
+- `excluded`: Kampanya hariç tutulduğunda mevcut olan, `reason` ile birlikte.
+- `cpp`, `payers`, `spend` ve `target_cpp`: Son haftalık çalışma itibarıyla ödeme yapan kullanıcı başına maliyet, ödeme yapan kullanıcılar, harcama ve hedef ödeme yapan kullanıcı başına maliyet.
+- `skip_kind`: Autopilot'un bu hafta kampanyayı atlama nedeni.
+- `shrink_state`: Kampanyanın bütçe azaltımı için kararınıza ihtiyaç duyulduğunda `dialog`.
+
+`status` aşağıdaki değerleri alır:
+
+| `status` | Anlamı |
+|---|---|
+| `active` | Autopilot, kampanyaya bütçe ekler veya kampanyanın bütçesini azaltır |
+| `building` | Autopilot, kampanya hakkında veri toplar |
+| `shrinking` | Autopilot, kampanya bütçesini adım adım düşürür |
+| `closed_no_demand` | Autopilot, bütçeyi düşürür; çünkü kampanyanın ödeme yapan kullanıcısı yoktur |
+| `null`, `skip_kind` ayarlıyken | Autopilot bu hafta kampanyayı atladı |
+
+`excluded.reason` değeri, `exclude` ile dışlanan bir kampanya için `manual` olur. Autopilot aktifken kampanyanın günlük bütçesi veya durumu dışarıdan değiştirildiğinde ise `external_change` olur. Kampanyayı geri eklemek için başka bir kişi veya aracın onu değiştirmediğinden emin olun ve ardından [`include`](#adapty-asa-budget-autopilot-include) komutunu çalıştırın.
+
+### adapty asa budget-autopilot decisions
+
+Bütçe otopilotunun kararlarını, en yeniden en eskiye doğru listeleyin: bütçe transferleri, atlanan kampanyalar ve harcama koruyucu duraklamaları.
+
+```bash
+adapty asa budget-autopilot decisions --severity critical --execution-status failed
+```
+
+| Bayrak | Açıklama |
+|---|---|
+| `--date-from`, `--date-to` | Dönem, [`keyword-autopilot decisions`](#adapty-asa-keyword-autopilot-decisions) ile aynı formatta. Varsayılan: `--date-to` çağrının yapıldığı an, `--date-from` ise `--date-to`'dan 7 gün öncesi |
+| `--campaign` | [`campaigns list`](#adapty-asa-campaigns-list) kaynağından kampanya ID'si (UUID) |
+| `--campaign-group` | [`orgs list`](#adapty-asa-orgs-list) kaynağından organizasyon ID'si (UUID) |
+| `--adam-id` | [`apps list`](#adapty-asa-apps-list) kaynağından uygulamanın Apple App Store ID'si |
+| `--severity` | `routine`, `notable` veya `critical`. Tekrarlanabilir |
+| `--decision-kind` | `transfer` veya `spend_guard_triggered` gibi karar türü. Tekrarlanabilir |
+| `--execution-status` | `planned`, `sending`, `retry_wait`, `applied`, `failed`, `dry_run` veya `observation`. Tekrarlanabilir |
+| `--limit` | Çağrı başına karar sayısı. Varsayılan: `20`, maks: `200` |
+| `--offset` | Atlanacak karar sayısı. Maks: `10000` |
+
+`critical`, harcama koruması duraklatmasını işaretler. `notable`, aşağıdaki kararlardan birini işaretler:
+
+- `external_change` nedeniyle yapılan bir dışlama.
+- Kararınızı gerektiren bir bütçe azaltması.
+- Kampanya bütçesi değiştiği için autopilot'un göndermediği bir değişiklik.
+
+`--execution-status` içinde `dry_run`, autopilot'un **Preview** modunda aldığı bir kararı işaretler. `retry_wait`, Apple Ads hatası sonrasında autopilot'un yeniden denediği bir değişikliği işaretler.
+
+`--decision-kind` aşağıdaki değerleri kabul eder:
+
+| Kararlar | Değerler |
+|---|---|
+| Bütçe transferleri | `transfer`, `transfer_blocked` |
+| Kampanya testleri | `test_batch`, `test_giveback` |
+| Adım adım azaltmalar | `shrink_step`, `shrink_exit`, `shrink_dialog` |
+| Harcama koruması duraklamaları | `spend_guard_triggered` |
+| Dışlamalar ve dahil etmeler | `excluded_external_change`, `campaign_excluded`, `campaign_included` |
+| Atlanan kampanyalar | `skipped_no_economics`, `skipped_locked`, `skipped_ab_test`, `skipped_data_stale`, `skipped_invalid_state`, `skipped_c_revised`, `skipped_budget_changed`, `skipped_metadata_stale`, `skipped_no_data`, `skipped_unsupported_type`, `skipped_multi_country` |
+
+`skipped_c_revised`, uygulamanın ve ülkenin hedefinin %15 veya daha fazla değiştiğini, dolayısıyla kampanyalarının bir incelemeyi atladığını gösterir.
+
+Bir dönemdeki her kararı okumak için, [keyword autopilot kararlarında](#adapty-asa-keyword-autopilot-decisions) olduğu gibi sabit bir `--date-to` belirleyip `--offset` değerini sayfa sayfa artırın.
+
+### adapty asa budget-autopilot exclude
+
+Bir kampanya için bütçe otopilotunu durdurur.
+
+```bash
+adapty asa budget-autopilot exclude <campaign-id>
+```
+
+| Argüman | Açıklama |
+|---|---|
+| `campaign-id` | [`campaigns list`](#adapty-asa-campaigns-list) komutundan alınan kampanya ID'si (UUID) |
+
+Kampanya mevcut bütçesini korur. Otopilot, kampanya için planladığı değişiklikleri iptal eder; ancak Apple Ads'e zaten ulaşmış değişiklikler geri alınmaz. Harcama koruyucusu artık kampanyayı duraklatmaz.
+
+A second `exclude` of the same campaign returns the same row. For a campaign that the autopilot neither manages nor excludes, `exclude` returns `404`.
+
+`--json` ile komut, [`fronts`](#adapty-asa-budget-autopilot-fronts) satırıyla aynı biçimde campaign satırını döndürür.
+
+### adapty asa budget-autopilot include
+
+Dışlanan bir kampanyayı budget autopilot'a geri ekleyin.
+
+```bash
+adapty asa budget-autopilot include <campaign-id>
+```
+
+| Argüman | Açıklama |
+|---|---|
+| `campaign-id` | [`campaigns list`](#adapty-asa-campaigns-list) komutundan alınan kampanya ID'si (UUID) |
+
+Bu komut, nedeninden bağımsız olarak dışlamayı kaldırır ve kampanya zaten dışlanmamış olsa bile başarıyla tamamlanır. Bir sonraki haftalık çalışmada autopilot, kampanyayı yönetip yönetmeyeceğine mevcut bütçesini başlangıç noktası alarak karar verir.
+
+`--json` altında komut, `{"campaign_id": "<campaign-id>", "included": true}` döndürür.
+
 ## Metrikler \{#metrics\}
 
 ### adapty asa metrics
@@ -1035,16 +1606,20 @@ adapty asa change-history get Campaign.444555666.TXN_ID --campaign-group <campai
 |---|---|---|
 | `402` | `ads_manager_subscription_required` | Şirketin aktif bir Ads Manager aboneliği yok |
 | `403` | `cli_ad_account_unreadable` | `change-history` organizasyonu okuyamıyor: Apple Ads token'ı iptal edilmiş, organizasyon artık bağlı değil veya Apple erişimi reddetti |
-| `404` | — | Varlık mevcut değil ya da başka bir şirkete ait |
-| `409` | `cli_idempotency_in_progress` | Aynı idempotency anahtarıyla bir yazma işlemi hâlâ devam ediyor |
-| `422` | `cli_idempotency_key_reuse` | Aynı idempotency anahtarı farklı bir istek gövdesiyle kullanıldı |
+| `404` | — | Varlık mevcut değil ya da başka bir şirkete ait. [`budget-autopilot exclude`](#adapty-asa-budget-autopilot-exclude) için autopilot, kampanyayı ne yönetiyor ne de hariç tutuyor |
+| `409` | `cli_idempotency_in_progress` | Aynı idempotency key'iyle yapılan bir yazma işlemi hâlâ devam ediyor |
+| `409` | — | [`keyword-autopilot enroll`](#adapty-asa-keyword-autopilot-enroll) komutuna iletilen anahtar kelime zaten kayıtlı. Kayıt olduğu gibi kalır. [`budget-autopilot candidates`](#adapty-asa-budget-autopilot-candidates) için şirketin çok fazla kampanyası var |
+| `422` | `cli_idempotency_key_reuse` | Aynı idempotency key'i farklı bir istek gövdesiyle kullanıldı |
 | `422` | `cli_metric_scope_too_wide` | `--campaign` veya `--ad-group` belirtilmeden profil sayımı yapan bir metrik istendi |
-| `422` | `cli_response_too_large` | Bir `metrics` sayfası 5000 döküm satırını aşacak |
-| `429` | `cli_analytics_busy` | Analytics havuzu meşgul. Bekleme süresi `Retry-After` başlığında belirtilmiş |
+| `422` | `cli_response_too_large` | Bir `metrics` sayfası 5000 breakdown satırını aşıyor olurdu |
+| `422` | — | [`keyword-autopilot enroll`](#adapty-asa-keyword-autopilot-enroll) anahtar kelimeyi kaydedemedi veya bir [`keyword-autopilot report`](#adapty-asa-keyword-autopilot-report) sınırlarını aştı |
+| `429` | `cli_analytics_busy` | Analitik havuzu meşgul ya da şirket için başka bir `keyword-autopilot report` veya `budget-autopilot candidates` çağrısı hâlâ çalışıyor. Bekleme süresi `Retry-After` başlığında |
 | `429` | `cli_cooldown_active` | Çok fazla reddedilen istek, token'ı bekleme süresine soktu |
-| `429` | `cli_upstream_rate_limited` | Apple bir `change-history` isteğini hız sınırına tabi tuttu. Apple'dan gelen bekleme süresi `Retry-After` başlığında belirtilmiş |
-| `504` | `cli_read_timeout` | Bir `change-history` isteği 50 saniyeden uzun sürdü. Dönemi veya filtreleri daraltın |
+| `429` | `cli_rate_limit_exceeded` | Komut hız sınırını tüketti. Bekleme süresi `Retry-After` başlığında |
+| `429` | `cli_upstream_rate_limited` | Apple, bir `change-history` isteğini hız sınırına tabi tuttu. Apple'dan gelen bekleme süresi `Retry-After` başlığında |
+| `503` | — | [`budget-autopilot candidates`](#adapty-asa-budget-autopilot-candidates) için Adapty, önerilen hedefleri zamanında hesaplayamadı. Daha sonra tekrar deneyin |
+| `504` | `cli_read_timeout` | Bir `change-history` isteği, `keyword-autopilot report` veya `budget-autopilot candidates` çağrısı 50 saniyeden uzun sürdü. Dönemi veya filtreleri daraltın ya da daha sonra tekrar deneyin |
 
-Metrikler ve arama terimleri listesi, şirket başına bir analiz bütçesini paylaşır: dakikada 5 çağrı ve herhangi bir 10 saniyede en fazla 2 çağrı. `change-history` kendi bütçesine sahiptir: dakikada 30 çağrı, herhangi bir 10 saniyede en fazla 5 çağrı ve şirket başına aynı anda yalnızca 1 istek. Reddedilen bir istek, yalnızca aynı komut önceki reddin `Retry-After` süresi dolmadan tekrar reddedildiğinde bekleme süresine sayılır; dolayısıyla bu bekleme sonrasında gönderilen bir istek sayılmaz. 5 dakika içinde 20 bu tür reddin ardından kademeli bir bekleme süresi başlar: önce 5 dakika, ardından 30 dakika, sonra 3 saat. Bekleme sırasında yeniden deneme bu süreyi uzatmaz; ancak asıl çözüm, başarısız isteği tekrar etmek yerine düzeltmektir.
+Metrikler ve arama terimleri listesi, şirket başına tek bir analiz bütçesini paylaşır: dakikada 5 çağrı ve herhangi bir 10 saniyelik pencerede en fazla 2 çağrı. `change-history` kendi bütçesine sahiptir: dakikada 30 çağrı, herhangi bir 10 saniyelik pencerede en fazla 5 çağrı ve şirket başına aynı anda yalnızca bir istek. `keyword-autopilot report` ve `budget-autopilot candidates` için her birinin ayrı bir limiti vardır: dakikada 6 çağrı ve şirket başına aynı anda yalnızca bir çağrı. Bu ikisi dışında yalnızca veri okuyan autopilot komutları, çoğu `list` ve `get` komutuyla tek bir ortak limiti paylaşır: toplamda dakikada 120 çağrı. `keywords list` ve `change-history` ise kendi limitlerini korur. Autopilot komutları dahil hesabınızda değişiklik yapan tüm komutlar tek bir ortak limiti paylaşır: toplamda dakikada 20 çağrı. Reddedilen bir istek, yalnızca önceki reddin `Retry-After` süresi dolmadan aynı komut tekrar reddedildiğinde soğuma süresine sayılır; bu nedenle bekleme süresi dolduktan sonra gönderilen bir istek sayıma dahil edilmez. 5 dakika içinde bu tür 20 reddin birikmesi, sırasıyla 5 dakika, 30 dakika ve 3 saat olarak artan bir soğuma sürecini başlatır. Duraklama sırasında yeniden deneme bu süreyi uzatmaz; ancak asıl çözüm isteği tekrarlamak yerine başarısız olan isteği düzeltmektir.
 
 CLI, kısa bekleme sürelerini sizin adınıza yönetir. Bir cool-down olmayan `429` hatasında, `Retry-After` değeri 60 saniye veya daha azsa komut bu süre kadar bekler ve bir kez daha dener; bekleme süresi standart hataya raporlanır.

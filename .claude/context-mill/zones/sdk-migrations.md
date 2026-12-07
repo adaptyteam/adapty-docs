@@ -121,7 +121,7 @@ question there. The real open question is the two Observer-mode changes below, i
 | 4.1 | migration-to-ios-sdk-41 | migration-to-android-sdk-41 | migration-to-react-native-sdk-41 | migration-to-flutter-sdk-41 |  |  |  |
 | 4.3 |  |  |  | migration-to-flutter-sdk-43 | migration-to-unity-sdk-43 |  | migration-to-capacitor-sdk-43 |
 | 4.5 | migration-to-ios-sdk-45 | migration-to-android-sdk-45 |  |  |  |  |  |
-| 4.6 |  |  | migration-to-react-native-sdk-46 |  |  |  |  |
+| 4.6 |  |  | migration-to-react-native-sdk-46 | migration-to-flutter-sdk-46 |  |  |  |
 
 | id | role | audience | sections | sidebars |
 |---|---|---|---|---|
@@ -147,13 +147,14 @@ question there. The real open question is the two Observer-mode changes below, i
 | migration-to-flutter-sdk-34 | migration | dev | 2 | flutter |
 | migration-to-flutter-sdk-41 | migration | — | 10 | flutter |
 | migration-to-flutter-sdk-43 | migration | — | 6 | flutter |
+| migration-to-flutter-sdk-46 | migration | dev | 5 | flutter |
 | migration-to-flutter-sdk-v3 | migration | dev | 4 | flutter |
 | migration-to-flutter-sdk-v4 | migration | dev | 25 | flutter |
 | migration-to-flutter330 | migration | dev | 14 | flutter |
 | migration-to-ios-315 | migration | dev | 0 | ios |
 | migration-to-ios-sdk-34 | migration | dev | 1 | ios |
 | migration-to-ios-sdk-41 | migration | — | 10 | ios |
-| migration-to-ios-sdk-45 | migration | dev | 4 | ios |
+| migration-to-ios-sdk-45 | migration | dev | 5 | ios |
 | migration-to-ios-sdk-v3 | migration | dev | 2 | ios |
 | migration-to-ios-sdk-v4 | migration | dev | 25 | ios |
 | migration-to-ios330 | migration | dev | 18 | ios |
@@ -167,7 +168,7 @@ question there. The real open question is the two Observer-mode changes below, i
 | migration-to-react-native330 | migration | dev | 26 | react-native |
 | migration-to-unity-sdk-314 | migration | dev | 8 | unity |
 | migration-to-unity-sdk-34 | migration | dev | 2 | unity |
-| migration-to-unity-sdk-43 | migration | dev | 6 | unity |
+| migration-to-unity-sdk-43 | migration | dev | 5 | unity |
 | migration-to-unity-sdk-v3 | migration | dev | 1 | unity |
 | migration-to-unity-sdk-v4 | migration | dev | 21 | unity |
 | migration-to-unity330 | migration | dev | 22 | unity |
