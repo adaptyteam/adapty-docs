@@ -366,3 +366,9 @@ repeated here.
   and look the user up with the server-side API Get profile request. Ticket language: "no webhook after
   identify", "customer_user_id null on the purchase event", "will we get another update once the user is
   identified".
+- **Apple App ID without the `id` prefix (backend code, 2026-12-07):** Adapty builds the AppsFlyer S2S
+  request path as `id` + the stored Apple App ID, and neither the dashboard nor the backend strips or
+  rejects a leading `id`. An ID pasted from a store link (`id1234567890`) reaches AppsFlyer as `idid…`, and
+  every iOS event fails while the S2S token is correct. Tickets phrase it as "token is right but iOS data
+  doesn't arrive". Documented in `appsflyer` § Events don't reach AppsFlyer and in the `ProvideBundleID`
+  snippet that `app-store-connection-configuration` renders.
