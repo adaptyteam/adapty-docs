@@ -427,7 +427,7 @@ or developer can see and click.
 
 - **Quiz answers analytics ripple (added 2026-12-06).** `flow-answers` owns what a flow sends to Adapty, the
   builder switches, the Issues warnings, the **Answers** tab and the counting rules. Restated, and moving with
-  it: `flow-funnel#filter-and-split-by-answer` (and its two control bullets), the `flow-metrics` intro,
+  it: `flow-funnel#filter-and-split-by-answer` (its subsections and its control bullet), the `flow-metrics` intro,
   `builder-number-picker#see-the-numbers-in-adapty-analytics`, the paragraph after the tip in
   `builder-inputs-and-forms#use-input-values`, the `onboarding-quizzes` intro, the **Manage groups** list in
   `flow-selectable-elements`, two bullets in `flow-analytics-ids`, the **Won't block publishing** bullet in
@@ -691,6 +691,22 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   after sign-in isn't linked to earlier answers; versions published before the release have no list of
   questions. Question label in reports: **Question title** → screen caption → question ID; option label:
   Element Title → default-locale text → Element ID; toggles read On/Off.
+- **Quiz answers analytics, revision 2 (documented 2026-12-07, before release; same sources).** Supersedes three
+  points above. (1) Question label: **Question title**, else the question ID (**Group ID** / the picker's
+  **Element ID**), never the screen name; the docs recommend a title for every tracked question. (2) The
+  **Answers** tab is grouped by screen: a summary table on top (question with its screen, type, Reached,
+  Response rate, Most chosen answer, Purchase conversion; a row click jumps to the card), a **Hide questions not
+  sent to analytics** switch, then one collapsible section per screen (name, a **Step N** badge only when the
+  screen sits on exactly one funnel step, "Saw the screen N"), cards in on-screen order. (3) Answer filters: the
+  **Filter** menu's **Answers** entry → questions under screen titles (search from 8 questions) → values; one
+  chip per question; AND across questions, OR within one; up to 10 questions; the same filters narrow the whole
+  **Answers** tab (a filtered multi-choice card still shows those users' other options) and survive the switch
+  from Funnel to Answers, while the split stays on the Funnel tab. A funnel row whose screen has tracked
+  questions shows "N questions", which opens that screen's section on the **Answers** tab. Reached is "Saw the
+  screen" for most questions and "Saw the question" for a question inside a sheet or under a visibility
+  condition: the flow reports which such questions the user could see (IDs only, no answer content; stopped by
+  the same switches). Accepted gap: an app closed on the screen loses the "seen" of a user who didn't answer.
+  Store categories did not change with this revision (legal review of the round-1 proposals still open).
 - **Settled (review, 2026-12-06): quiz answers analytics is new-dashboard only.** The **Answers** tab, the
   funnel's answer filter and **Split by answer** exist only in the new dashboard (`new-app.adapty.io`); the
   current dashboard has none of them. `flow-answers` and `flow-funnel#filter-and-split-by-answer` say so in a
