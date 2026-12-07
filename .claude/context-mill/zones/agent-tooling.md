@@ -137,6 +137,12 @@ on one side, a non-deterministic agent on the other.
   Anthropic-owned labels are reader-reported, and every other client gets one generic line, not a
   walkthrough. So Claude's UI has three articles in its blast radius: `developer-cli-cowork`,
   `manage-adapty-with-ai`, `adapty-mcp`.
+- **A skill article never lists the agent's connection to Adapty as a prerequisite.** Not the plugin,
+  the MCP server, a connector, sign-in, or the CLI: the install snippet adds the plugin, the plugin adds
+  the MCP server, and the skill sets up the CLI. Older skill articles still carry an "An AI tool
+  connected to your Adapty account" bullet; it is a leftover to remove, not the pattern to copy. Rule:
+  editor `references/article-structure.md` → Agent Skill Articles; check: `lint-prose.mjs`
+  `skill-prereq-connection`.
 - **Duplication in the agent-facing guides is deliberate and bounded.** `server-side-api-with-ai` and
   `handle-webhooks-with-ai` each open with a `:::tip` telling the reader to use **Copy for LLM** on the
   whole page, and then carry a runnable code block, the field gotchas, and the limits inline — content
