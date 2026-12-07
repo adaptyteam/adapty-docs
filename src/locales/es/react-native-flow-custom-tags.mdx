@@ -22,10 +22,31 @@ Pasa los valores de tu app en el campo `customTags` de los parámetros de la vis
 - Cada valor es la cadena que los usuarios ven en lugar de la etiqueta.
 - Cada valor debe ser legible por humanos, como "1,250", no "1250.0". Adapty no lo formatea ni traduce.
 
-`createFlowView` lee los valores una sola vez, al crear la vista, por lo que no cambian mientras el flow está abierto. Si los `params` de un `AdaptyFlowView` montado cambian, el componente vuelve a crear la vista del flow y el flow comienza de nuevo desde su primera pantalla. Mantén los `params` iguales mientras el flow esté abierto.
+`createFlowView` lee los valores una vez, cuando crea la vista, por lo que no cambian mientras el flow está abierto. Si los `params` de un `AdaptyFlowView` montado cambian, el componente recrea la vista del flow y el flow vuelve a empezar desde su primera pantalla. Mantén los `params` iguales mientras el flow esté abierto.
 
 <Tabs>
 <TabItem value="component" label="React component" default>
+
+<Tabs groupId="react-native-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```typescript showLineNumbers title="React Native (TSX)"
+
+const flowParams = {
+  preferredLocales: getLocales().map((locale) => locale.languageTag),
+  customTags: {
+    'username': 'DragonSlayer42',
+    'coins': '1,250',
+  },
+};
+
+function MyFlow({ flow }: { flow: AdaptyFlow }) {
+  return <AdaptyFlowView flow={flow} params={flowParams} style={{ flex: 1 }} />;
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```typescript showLineNumbers title="React Native (TSX)"
 
@@ -42,7 +63,33 @@ function MyFlow({ flow }: { flow: AdaptyFlow }) {
 ```
 
 </TabItem>
+</Tabs>
+
+</TabItem>
 <TabItem value="modal" label="Presentación modal">
+
+<Tabs groupId="react-native-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```typescript showLineNumbers title="React Native"
+
+const customTags = {
+  'username': 'DragonSlayer42',
+  'coins': '1,250',
+};
+
+try {
+  const preferredLocales = getLocales().map((locale) => locale.languageTag);
+
+  const view = await createFlowView(flow, { preferredLocales, customTags });
+  await view.present();
+} catch (error) {
+  // handle the error
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```typescript showLineNumbers title="React Native"
 
@@ -62,9 +109,12 @@ try {
 </TabItem>
 </Tabs>
 
+</TabItem>
+</Tabs>
+
 <FlowCustomTagsVerify />
 
-Si tu app ya establece valores de etiquetas personalizadas para paywalls del antiguo Paywall Builder, revisa [en qué se diferencian las etiquetas personalizadas en los flows](migrate-to-flows#custom-tags-from-the-old-paywall-builder).
+Si tu aplicación ya establece valores de etiquetas personalizadas para paywalls del antiguo Paywall Builder, consulta [cómo difieren las etiquetas personalizadas en los flows](migrate-to-flows#custom-tags-from-the-old-paywall-builder).
 
 ## Lo que ven los usuarios cuando no hay valor \{#what-users-see-without-a-value\}
 
@@ -82,7 +132,62 @@ Si tu app ya establece valores de etiquetas personalizadas para paywalls del ant
 
 Recopila el peso y la altura de los eventos `flow_user_input` del onboarding, tal como se describe en [Procesar datos de flows](react-native-flow-input). Para saber que el usuario llegó a la última pantalla, observa el evento `flow_screen_showed` con `is_last_screen` configurado como `true`, tal como se describe en [Rastrear vistas de pantallas de flows](react-native-flow-screen-views). Cuando el usuario cierre el onboarding después de esa pantalla, calcula el IMC. Luego crea la vista del paywall y pasa el IMC para el custom tag `bmi`.
 
-Registra los siguientes handlers en `onboardingView`, la vista que devuelve `createFlowView` para el flow de onboarding. El componente `AdaptyFlowView` no tiene un handler `onDisappeared`, por lo que este ejemplo no funciona con él.
+Registra los siguientes handlers en `onboardingView`, la vista que devuelve `createFlowView` para el flow de onboarding. El componente `AdaptyFlowView` no tiene handler `onDisappeared`, por lo que este ejemplo no funciona con él.
+
+<Tabs groupId="react-native-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 o posterior" default>
+
+```javascript showLineNumbers title="React Native"
+
+const bodyAnswers = {};
+let reachedLastScreen = false;
+
+const unsubscribe = onboardingView.setEventHandlers({
+  onAnalytics(name, params) {
+    if (name === 'flow_screen_showed' && params.is_last_screen) {
+      reachedLastScreen = true;
+    }
+    if (name === 'flow_user_input' && typeof params.value === 'string') {
+      bodyAnswers[params.element_id] = params.value;
+    }
+    return false; // keep the flow open
+  },
+  onDisappeared() {
+    // Number inputs send their values as strings.
+    const weight = Number(bodyAnswers.weight);
+    const height = Number(bodyAnswers.height);
+    const finished = reachedLastScreen;
+    delete bodyAnswers.weight;
+    delete bodyAnswers.height;
+    reachedLastScreen = false;
+
+    if (finished && weight > 0 && height > 0) {
+      const heightInMeters = height / 100;
+      const bmi = weight / (heightInMeters * heightInMeters);
+      showBmiPaywall(bmi.toLocaleString(undefined, { maximumFractionDigits: 1 }));
+    }
+    return false;
+  },
+});
+
+async function showBmiPaywall(bmi) {
+  try {
+    const flow = await adapty.getFlow('bmi_paywall');
+    const preferredLocales = getLocales().map((locale) => locale.languageTag);
+
+    const view = await createFlowView(flow, {
+      preferredLocales,
+      customTags: { 'bmi': bmi },
+    });
+    await view.present();
+  } catch (error) {
+    // handle the error
+  }
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```javascript showLineNumbers title="React Native"
 
@@ -127,6 +232,9 @@ async function showBmiPaywall(bmi) {
   }
 }
 ```
+
+</TabItem>
+</Tabs>
 
 `toLocaleString` usa el separador decimal de la configuración regional del usuario: "22.7" en inglés, "22,7" en alemán.
 

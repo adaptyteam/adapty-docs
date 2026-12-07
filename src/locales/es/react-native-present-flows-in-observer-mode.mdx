@@ -23,14 +23,53 @@ Necesitas:
 
 En el modo Observer, el SDK no realiza compras por ti. Cuando un usuario pulsa el botón de compra o restauración en un flow renderizado por Adapty, el SDK invoca tu manejador de eventos `onObserverPurchaseInitiated` o `onObserverRestoreInitiated` en su lugar; realiza la compra o restauración con tu propio código allí.
 
-## Configura los controladores de eventos en modo observador \{#set-the-observer-mode-event-handlers\}
+## Establece los manejadores de eventos en modo observador \{#set-the-observer-mode-event-handlers\}
 
-A diferencia de otras plataformas, no existe un objeto resolver independiente — los controladores son parte de los [controladores de eventos](react-native-handling-events-1) habituales, así que configúralos en cada flow que presentes.
+A diferencia de otras plataformas, no hay un objeto resolver independiente — los manejadores forman parte de los [manejadores de eventos](react-native-handling-events-1) habituales, así que defínelos en cada flow que presentes.
 
 <Tabs groupId="presentation-method" queryString>
 <TabItem value="platform" label="React component" default>
 
-Para el componente React, pasa los controladores como props a `AdaptyFlowView`:
+Para el componente React, pasa los manejadores como props a `AdaptyFlowView`:
+
+<Tabs groupId="react-native-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```typescript showLineNumbers title="React Native (TSX)"
+
+function MyFlow({ flow }) {
+  const preferredLocales = getLocales().map((locale) => locale.languageTag);
+
+  const onObserverPurchaseInitiated = useCallback<
+    FlowEventHandlers['onObserverPurchaseInitiated']
+  >((product, onStartPurchase, onFinishPurchase) => {
+    onStartPurchase(); // the flow shows its loading indicator
+    myPurchaseApi(product.vendorProductId)
+      .then((transactionId) => adapty.reportTransaction(transactionId, product.variationId))
+      .finally(() => onFinishPurchase()); // the flow hides the loading indicator
+  }, []);
+
+  const onObserverRestoreInitiated = useCallback<
+    FlowEventHandlers['onObserverRestoreInitiated']
+  >((onStartRestore, onFinishRestore) => {
+    onStartRestore();
+    myRestoreApi().finally(() => onFinishRestore());
+  }, []);
+
+  return (
+    <AdaptyFlowView
+      flow={flow}
+      params={{ preferredLocales }}
+      onObserverPurchaseInitiated={onObserverPurchaseInitiated}
+      onObserverRestoreInitiated={onObserverRestoreInitiated}
+      // ... your other event handlers
+    />
+  );
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```typescript showLineNumbers title="React Native (TSX)"
 
@@ -62,14 +101,45 @@ function MyFlow({ flow }) {
 }
 ```
 
+</TabItem>
+</Tabs>
+
 :::note
-En el componente embebido, el valor que devuelve un handler no cierra el flow. Desmonta el componente tú mismo cuando una compra o una restauración de compra se complete con éxito.
+En el componente embebido, el valor que devuelve un handler no cierra el flow. Desmonta el componente tú mismo cuando una compra o restauración de compra se realice correctamente.
 :::
 
 </TabItem>
 <TabItem value="standalone" label="Modal presentation">
 
 Para la presentación modal, establece los handlers en la vista que creaste:
+
+<Tabs groupId="react-native-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```typescript showLineNumbers title="React Native (TSX)"
+
+const preferredLocales = getLocales().map((locale) => locale.languageTag);
+
+const view = await createFlowView(flow, { preferredLocales });
+
+const unsubscribe = view.setEventHandlers({
+  onObserverPurchaseInitiated(product, onStartPurchase, onFinishPurchase) {
+    onStartPurchase(); // the flow shows its loading indicator
+    myPurchaseApi(product.vendorProductId)
+      .then((transactionId) => adapty.reportTransaction(transactionId, product.variationId))
+      .finally(() => onFinishPurchase()); // the flow hides the loading indicator
+    return false; // keep the flow open; dismiss it yourself after success, or let the flow continue
+  },
+  onObserverRestoreInitiated(onStartRestore, onFinishRestore) {
+    onStartRestore();
+    myRestoreApi().finally(() => onFinishRestore());
+    return false;
+  },
+});
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```typescript showLineNumbers title="React Native (TSX)"
 
@@ -94,9 +164,12 @@ const unsubscribe = view.setEventHandlers({
 </TabItem>
 </Tabs>
 
+</TabItem>
+</Tabs>
+
 El handler `onObserverPurchaseInitiated` te informa de que el usuario ha iniciado una compra, y `onObserverRestoreInitiated` — de que el usuario ha iniciado una restauración. Activa tu flow de compra o restauración personalizado en respuesta.
 
-Recuerda también invocar los siguientes callbacks para notificar a AdaptyUI sobre el proceso de compra o restauración. Esto es necesario para el comportamiento correcto del flow, como mostrar el loader, entre otras cosas:
+Recuerda también invocar los siguientes callbacks para notificar a AdaptyUI sobre el proceso de compra o restauración. Esto es necesario para un comportamiento correcto del flow, como mostrar el loader, entre otras cosas:
 
 | Callback           | Description                                                                                        |
 | :----------------- | :------------------------------------------------------------------------------------------------- |
