@@ -361,7 +361,7 @@ Without `billing_plan_type`, the command creates the offer for the plan paid up 
 
 The command returns the Adapty offer in `offer` and the store result in `store_result`. The store result has the counts `created`, `skipped`, and `failed`, and a `failures` list. Each failure has `region_code`, `error_code`, and `message`. On the App Store, the counts are countries and regions. On Google Play, the offer counts as one.
 
-The store creates a promotional, win-back, or Google Play offer whole or not at all. If the store refuses it, `failed` counts every country or region (on Google Play, 1), the failure has `region_code` `null`, `offer` is `null`, and Adapty has no offer.
+The store creates a promotional, win-back, or Google Play offer whole or not at all. If the store refuses it, `failed` counts every country or region (on Google Play, 1), the failure has `region_code` `null`, `offer` is `null`, and Adapty has no offer. A `deadline_exceeded` or `store_timeout` row in `failures` doesn't mean that the store refused the offer: the store can have the offer.
 
 The store creates an introductory offer separately in each country or region, within a time limit on the server. If at least one country or region is created or skipped, the command adds the offer in Adapty, also when other countries or regions failed. If none is, `offer` is `null`.
 
@@ -369,9 +369,9 @@ A pushed promotional, win-back, or Google Play offer still has to be selected fo
 
 Run the same command again, with no change to the request file, in these cases:
 
-- An introductory push shows `deadline_exceeded` or `store_timeout`. The command skips the countries and regions that already have the offer and creates only the others.
+- A push shows `deadline_exceeded` or `store_timeout`. This can occur in any push: introductory, promotional, win-back, or Google Play. It comes as a row in `failures` (a country or region of an introductory offer, a Google Play activation, or a create that ran out of time), or as an error with nothing written (a Google Play read that ran out of time, also with `--dry-run`, or a store write that couldn't start in time). After a row in `failures`, the store can have the offer even if `offer` is `null`. In both cases, keep the same store offer ID and reference name. Don't use new ones. The command skips an equal offer that the store has, activates a Google Play draft, and creates only what is missing.
 - An introductory push shows `create_introductory_offer_error` with a message about too many requests.
-- The command fails with a store read error: `app_store_read_error`, `list_offers_error`, `list_price_points_error`, `list_offer_prices_error`, `list_subscriptions_for_group_error`, `get_subscription_prices_error`, or `google_play_offer_list_error`. Adapty couldn't read the store, and nothing was created.
+- The command fails with a store read error: `app_store_read_error`, `list_offers_error`, `list_price_points_error`, `list_offer_prices_error`, `list_subscriptions_for_group_error`, `get_subscription_prices_error`, `google_play_offer_list_error`, or `google_play_subscription_get_error`. Adapty couldn't read the store, and nothing was created. If the message of `app_store_read_error` says that the price of the first row isn't an App Store price point, the same request fails the same way: check the price of the first row first.
 - A Google Play push fails, and a `--dry-run` of the same request lists the offer with the state `DRAFT`. The store created the offer but couldn't activate it. The new run activates it and adds the offer in Adapty.
 
 For other errors, fix the cause first.
@@ -410,8 +410,8 @@ The preview, the refusals, and `failures` use these error codes:
 | `missing_external_data` | The Adapty product has no product or base plan ID of this store, the store has no subscription or base plan with that ID, or the base plan isn't auto-renewing. Only an auto-renewing base plan can have offers. Fix the product IDs in Adapty, or verify the subscription and the base plan in the store. |
 | `create_introductory_offer_error` | The App Store refused the introductory offer in that country or region. The message has the reason from Apple. |
 | `create_promotional_offer_error`, `create_win_back_offer_error` | The App Store refused the offer. The message has the reason from Apple. |
-| `deadline_exceeded`, `store_timeout` | The command couldn't create the introductory offer in that country or region in time. Run the same command again. |
-| `app_store_read_error`, `list_offers_error`, `list_price_points_error`, `list_offer_prices_error`, `list_subscriptions_for_group_error`, `get_subscription_prices_error`, `google_play_offer_list_error` | Adapty couldn't read the store. Nothing was created. Run the same command again. |
+| `deadline_exceeded`, `store_timeout` | The command ran out of time. This can occur in any push: introductory (for one country or region), promotional, win-back, or Google Play. As a row in `failures`, the store can have the offer even if `offer` is `null`. As an error, nothing was written: a Google Play read ran out of time, also with `--dry-run`, or a store write couldn't start in time. In both cases, run the same command again, with the same store offer ID and reference name. |
+| `app_store_read_error`, `list_offers_error`, `list_price_points_error`, `list_offer_prices_error`, `list_subscriptions_for_group_error`, `get_subscription_prices_error`, `google_play_offer_list_error`, `google_play_subscription_get_error` | Adapty couldn't read the store. Nothing was created. Run the same command again. If the message of `app_store_read_error` says that the price of the first row isn't an App Store price point in its country or region, Adapty ran out of time while it read the price points of each country or region, and the same request fails the same way. Check the price of the first row first. |
 
 A Google Play refusal has the error code and the message from Google Play.
 
