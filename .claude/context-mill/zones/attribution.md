@@ -287,3 +287,12 @@ A ticket asking "how do I turn it on" wants `user-acquisition`, not the one whos
   `ua-google-ads` all say **Add event**, and `ua-tiktok` says **Events mapping** (grep of
   `Add override|Events names` in the three articles: no hits).
 
+
+- **Attribution segments lag the install callback** (UA service and backend code, 2026-12-07). The SDK
+  gets the attribution in the install response at once, but the profile receives it only through a
+  background export after the install is finalized, so placements fetched right after
+  `onInstallationDetailsSuccess` can still miss an attribution audience. Waiting for the callback is not a
+  guarantee; `ua-attribution-data` prescribes choosing the placement in app code from `channel`. The
+  payload carries the raw channel (`facebook`, `tiktok`, `google`); the profile, and so segment filters,
+  carry the display name (**Meta Ads**, **TikTok Ads**, **Google Ads**). The `facebook` example in the
+  field table is correct. Not verified: SDK placement-cache replacement after a refetch.

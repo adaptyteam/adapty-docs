@@ -67,3 +67,5 @@ repeated here. Note the split that catches most tickets: `general` is the **app*
 
 ## Gaps and misses
 
+
+- **2026-12-07 — app transfer and Retention Messaging (backend code, 2026-12-07).** Every Retention Messaging call Adapty makes to Apple (message and image uploads, default messages, realtime URL setup, status refresh) is signed with the app's In-App Purchase key. After an App Store transfer, Retention Messaging submissions and status updates stop until the new owner saves the new key. Now stated in the `transfer-apps` warning. Not verified: whether a transfer during Apple's review needs a resubmission — left out.
