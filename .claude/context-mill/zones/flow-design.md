@@ -477,7 +477,7 @@ easy to get wrong:
 
 - **The SDK selects at load, not at display.** Both native SDKs (4.1 and later) select the layout inside the
   view-configuration load (`getFlowConfiguration`, and `createFlowView` on the cross-platform SDKs), from the
-  device kind and the screen width in the orientation of that moment (`AdaptySDK-iOS`
+  device kind and the screen width and height in the orientation of that moment (`AdaptySDK-iOS`
   `Sources.AdaptyUI/AdaptyUI+Public.swift`, `Adapty.DeviceInfo.current`; `AdaptySDK-Android`
   `FlowInteractor.kt`). A rotation after that keeps the layout. The cross-platform full-screen activity on
   Android is portrait-locked (`crossplatform/src/main/AndroidManifest.xml`), but the SDK still selects the
@@ -488,10 +488,14 @@ easy to get wrong:
   platform, then the Universal Phone layout, and only then the default. With iOS Phone (default) and Android Phone,
   an Android tablet shows Android Phone, not iOS Phone (backend and builder code, 2026-12-05).
 - **Size categories (product decision, 2026-12-08).** Next to Phone and Tablet, each platform has Phone Small
-  (up to 375), Phone Large (414 and wider), Tablet Small (up to 767) and Tablet Large (1024 and wider), pt on iOS and
-  dp on Android; the kind (phone or tablet) still comes from the SDK. Phone and Tablet cover what no size layout of
+  (up to 375), Phone Large (414 and more), Tablet Small (up to 767) and Tablet Large (1024 and more), pt on iOS and
+  dp on Android, by the short side of the screen (the smaller of width and height), so a device keeps its size
+  category in both orientations; the kind (phone or tablet) still comes from the SDK. Custom-size layouts stay by the
+  width at load, so a phone in landscape can get one (never Phone Large by its landscape width). The SDKs compare
+  whole numbers: iOS drops the fraction of the size in pt, Android rounds dp (375.65 dp reads 376, Phone) (SDK
+  proof on iOS 4.6.1 and Android 4.6.0, 2026-12-08). Phone and Tablet cover what no size layout of
   their kind covers. On each platform, then Universal: custom, then size, then base; a tablet falls back to the base
-  Phone only, never a phone size layout. A phone in landscape counts with its landscape width (Phone Large). Six
+  Phone only, never a phone size layout. Six
   categories on two platforms exceed the limit of 10. The section shows a "4/10" counter and, with two or more
   layouts, the notice "Needs SDK version 4.1+". The switcher puts the preview device in portrait first; a custom
   layout gets the narrowest portrait device that shows it, landscape only when none does. Android Phone Large,
