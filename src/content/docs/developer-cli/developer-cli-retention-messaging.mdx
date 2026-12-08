@@ -8,6 +8,8 @@ The Adapty CLI sets up [Apple Retention Messaging](retention-messaging), the mes
 
 Use it to let an AI agent set up Retention Messaging for you, to script messages across several apps, or to read the message metrics without opening the dashboard. The commands do the same actions as the **Retention Messaging** page of the dashboard, and the dashboard shows the same messages.
 
+The CLI creates, changes, activates, and deactivates default and promo messages. You set up [audiences](retention-messaging-audiences) and realtime texts only in the dashboard: the CLI doesn't list, read, change, activate, or deactivate a realtime text, and has no audience commands. A promo message that you create with the CLI gets an **Everyone** audience at the bottom of the audience list of its environment, directly above the Fallback. To show the message to some subscribers only, or to move its audience higher, edit the audience in the dashboard.
+
 ## Before you start
 
 The `retention-messaging` topic uses the same installation and login as the rest of the CLI. If you have not set that up, follow steps 1 and 2 of the [quickstart guide](developer-cli-quickstart). To see whether your CLI has the topic, run:
@@ -38,7 +40,7 @@ To set up Retention Messaging from start to finish:
 3. [Configure the realtime URL](#connect-the-realtime-url) for `sandbox`.
 4. [Run the performance test](#run-the-performance-test), and read the setup status until the test has passed.
 5. [Configure the realtime URL](#connect-the-realtime-url) for `production`.
-6. [Create the default messages](#create-a-message), then the promo messages.
+6. [Create the messages](#create-a-message).
 7. [List the messages](#list-and-read-messages) to follow Apple's review.
 
 ## Read the setup status
@@ -132,7 +134,7 @@ The message has no environment field. Its texts and bullet points are the `en-US
 
 ## Create a message
 
-A promo message needs a default message for the same product in the same environment. Create the default message first. You don't have to wait for Apple's review of it.
+A product can have one default message in each environment. Promo messages can share a product with each other, and they don't need a default message on it.
 
 To find the product IDs, the promo offers, and the plan switches for the file, use the [suggest commands](#find-products-and-offers). To create a message, put its content in a JSON file:
 
@@ -231,7 +233,7 @@ Change the name, title, body, and alt text, and the image, with flags: `--name`,
 - **Locales**: Name each locale by its code in `locale`, with `title`, `body`, and the bullet point texts of the locale in `bullet_texts`, by `bullet_id`. A locale that the message doesn't have is added, and it needs `title`, `body`, and a text for each bullet point.
 - **Bullet points**: To change a bullet point, name it by its `bullet_id` from `messages get`, with `text`, `alt_text`, or `image_path` for a new icon. A new bullet point has no `bullet_id`. It needs `image_path`, the `en-US` `text`, and a text in `texts` for each locale of the message.
 - **Products**: By their App Store product ID in `store_id`. A product that the message doesn't have is added. In a promo message, each product needs an incentive: to change it, pass a new `association`. To stop offering an incentive on a product, remove the product with `remove_products`. A product that you add to a promo message needs an `association`.
-- **Removals**: Use the remove fields: `remove_localizations` (locale codes), `remove_bullet_points` (bullet IDs), `remove_products` (App Store product IDs), and `remove_image: true` or `--remove-image`. A removed bullet point disappears from every locale. While a promo message uses a product, you can't remove that product from its default message.
+- **Removals**: Use the remove fields: `remove_localizations` (locale codes), `remove_bullet_points` (bullet IDs), `remove_products` (App Store product IDs), and `remove_image: true` or `--remove-image`. A removed bullet point disappears from every locale.
 
 You can't change the type, the `header_position`, or the incentive type of a promo message (`promo_offer` or `plan_switch`). To use a different one, create a new message.
 
@@ -250,12 +252,9 @@ adapty retention-messaging messages set-status <message-id> --app <app-id> --act
 
 Adapty refuses `activate` for a message that isn't `inactive`, and `deactivate` for a message that isn't `live`. A message in `in_review` goes live when Apple approves it. To stop it, deactivate it after that. The CLI has no command to delete a message.
 
-A product can have one default message and one promo message in each environment. Adapty refuses the activation in these cases:
+A product can have one default message in each environment. Adapty refuses to activate a default message if another default message was added to its product while this message was inactive.
 
-- Another message of the same type was added to the product while this message was inactive.
-- The message is a promo message, and one of its products has no default message in this environment.
-
-While a promo message uses a product, Adapty refuses to deactivate the default message of that product. Deactivate the promo message, or remove the product from it, first.
+When you activate a promo message that no audience shows, Adapty adds an **Everyone** audience for it at the bottom of the audience list, directly above the Fallback.
 
 ## Find products and offers
 
@@ -265,10 +264,7 @@ To find the products that you can add to a message, run:
 adapty retention-messaging products suggest --app <app-id> --mode production --type default
 ```
 
-When you change a message, pass its ID in `--message-id`, so that the products of this message don't show as `used`. A product with a `disabled_reason` can't be added:
-
-- **`used`**: Another message of the same type in this environment has the product.
-- **`no_default_message`**: The product has no default message in this environment, so it can't get a promo message.
+With `--type default`, a product that another default message in this environment has shows the `disabled_reason` `used`, and can't be added. When you change a default message, pass its ID in `--message-id`, so that the products of this message don't show as `used`. With `--type promo`, every product can be added.
 
 A promo message links one incentive to each product. To find the incentives for a product, pass the product `id` from `products suggest`. To list the promotional offers of the product, run:
 
@@ -333,9 +329,7 @@ With `--json`, the error gives the `error_code`:
 | `performance_test_already_running` | A performance test runs. | Wait, then read the setup status again. |
 | `active_sandbox_transaction_missing` | No active sandbox subscription. | Purchase your longest-duration product in sandbox, then start the test again. |
 | `performance_test_request_rejected` | Apple refused to start the test. | Make a new sandbox purchase, then start the test again. |
-| `retention_product_claimed` | Another message of the same type has the product. | Pick another product, or deactivate the other message. |
-| `retention_default_message_missing` | A promo message has a product with no default message. | Create or activate a default message for the product first. |
-| `retention_dependent_promo_messages` | A promo message uses a product that the change takes away from a default message. | Deactivate the promo message, or remove the product from it, first. |
+| `retention_product_claimed` | Another default message has the product. | Pick another product, or deactivate the other default message. |
 | `retention_promo_association_invalid` | A promo message has no product, a product without `association`, or both incentive types. | Give every product an `association` of the same type. |
 | `retention_message_type_immutable` | The change gives a promo message a different incentive type. | Create a new message. |
 | `retention_message_invalid_status_transition` | `activate` on a message that isn't `inactive`, or `deactivate` on a message that isn't `live`. | Read the state of the message with `messages get`. |
