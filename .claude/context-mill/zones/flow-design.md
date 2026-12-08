@@ -487,6 +487,15 @@ easy to get wrong:
   custom and category layouts of its platform and the Universal ones, a tablet takes the Phone layout of its
   platform, then the Universal Phone layout, and only then the default. With iOS Phone (default) and Android Phone,
   an Android tablet shows Android Phone, not iOS Phone (backend and builder code, 2026-12-05).
+- **Size categories (product decision, 2026-12-08).** Next to Phone and Tablet, each platform has Phone Small
+  (up to 375), Phone Large (414 and wider), Tablet Small (up to 767) and Tablet Large (1024 and wider), pt on iOS and
+  dp on Android; the kind (phone or tablet) still comes from the SDK. Phone and Tablet cover what no size layout of
+  their kind covers. On each platform, then Universal: custom, then size, then base; a tablet falls back to the base
+  Phone only, never a phone size layout. A phone in landscape counts with its landscape width (Phone Large). Six
+  categories on two platforms exceed the limit of 10. The section shows a "4/10" counter and, with two or more
+  layouts, the notice "Needs SDK version 4.1+". The switcher puts the preview device in portrait first; a custom
+  layout gets the narrowest portrait device that shows it, landscape only when none does. Android Phone Large,
+  Tablet Small and Tablet Large have no device in the builder list. The screenshots predate this menu.
 - **iOS tablet = iPad idiom.** The iOS SDK reads `userInterfaceIdiom`, so an iPhone-only app on an iPad is a
   phone. Android uses smallest width >= 600 dp.
 - **Combine default.** The old default if it stays; else its counterpart on the kept platform (same category,
