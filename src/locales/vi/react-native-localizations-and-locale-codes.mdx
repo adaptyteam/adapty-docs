@@ -1,5 +1,5 @@
 ---
-title: "Sử dụng localizations và locale codes trong React Native SDK"
+title: "Sử dụng localization và locale codes trong React Native SDK"
 description: "Tìm hiểu cách localize paywall trong ứng dụng React Native của bạn với Adapty SDK."
 metadataTitle: "Localize Paywall | React Native SDK | Tài liệu Adapty"
 customSlug: /react-native-localizations-and-locale-codes
@@ -7,81 +7,271 @@ customSlug: /react-native-localizations-and-locale-codes
 
 <SDKv4>
 
-## Tại sao điều này quan trọng \{#why-this-is-important\}
+Để hiển thị cho mỗi người dùng một flow bằng ngôn ngữ họ đọc được, hãy truyền ngôn ngữ của họ vào Adapty React Native SDK 4.6 trở lên. Người dùng sẽ thấy flow bằng ngôn ngữ ưa thích nhất mà flow đó hỗ trợ. Nếu flow không có bất kỳ ngôn ngữ nào trong số đó, nó sẽ hiển thị theo ngôn ngữ mặc định.
 
-Mã ngôn ngữ (locale code) được dùng khi Adapty chọn bản dịch cho một flow hoặc onboarding, và khi bạn đọc Remote Config cho một paywall tùy chỉnh.
+Trước SDK 4.6, ứng dụng của bạn truyền một mã ngôn ngữ duy nhất vào `createFlowView` hoặc `AdaptyFlowView`, và SDK [khớp chính xác với nó](#pass-the-users-languages-to-the-sdk). Để cập nhật code, hãy đọc [Migrate Adapty React Native SDK to v4.6](migration-to-react-native-sdk-46).
 
-Mã ngôn ngữ khá phức tạp và có thể khác nhau giữa các nền tảng, vì vậy Adapty dùng một tiêu chuẩn nội bộ thống nhất trên tất cả các nền tảng được hỗ trợ. Hiểu được tiêu chuẩn đó giúp bạn dự đoán bản dịch nào người dùng sẽ nhận được.
+Từ SDK 4.6 trở lên, ba trường hợp sau tuân theo các quy tắc khác:
+
+- Các ứng dụng tự chọn bản địa hóa của flow trong code của mình [sử dụng custom resolver](#pick-a-flows-localization-in-your-own-code).
+- Paywall từ Paywall Builder cũ [chỉ khớp ngôn ngữ của người dùng theo mức ưu tiên cao nhất](#select-a-localization-strategy).
+- Paywall tùy chỉnh và onboarding [hoạt động như trong SDK 4.4](#localize-custom-paywalls-and-onboardings).
+
+## Truyền ngôn ngữ của người dùng vào SDK \{#pass-the-users-languages-to-the-sdk\}
+
+<Tabs groupId="react-native-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+Truyền ngôn ngữ của người dùng theo thứ tự ưu tiên vào tham số bắt buộc `preferredLocales` của [`createFlowView`](react-native-get-pb-paywalls#fetch-the-view-configuration), hoặc trong `params` của [`AdaptyFlowView`](react-native-present-paywalls#react-component).
+
+SDK Adapty không tự đọc ngôn ngữ của thiết bị. Để đọc chúng theo thứ tự mà người dùng đã thiết lập, hãy gọi `getLocales()` từ [`react-native-localize`](https://github.com/zoontek/react-native-localize).
+
+```typescript showLineNumbers
+
+const preferredLocales = getLocales().map((locale) => locale.languageTag);
+
+const view = await createFlowView(flow, { preferredLocales });
+```
+
+Để chọn ngôn ngữ bản địa hóa mà người dùng thấy, SDK truyền `preferredLocales` và các locale của flow đến thư viện lõi của hệ điều hành. Trên iOS, phương thức `Bundle.preferredLocalizations` sẽ chọn locale, tương tự cách iOS chọn ngôn ngữ của ứng dụng. Trên Android 7 trở lên, hệ thống tài nguyên Android sẽ chọn locale, tương tự cách nó chọn bản dịch của ứng dụng. Cả hai đều tuân theo các quy tắc dưới đây, nhưng kết quả có thể khác nhau:
+
+- SDK thử các ngôn ngữ của người dùng theo thứ tự và sử dụng ngôn ngữ đầu tiên mà flow có.
+- Ngôn ngữ có vùng miền cũng khớp với ngôn ngữ không có vùng miền hoặc chữ viết của nó: `de-AT` khớp với `de`, và `zh-TW` khớp với `zh-hant`. Tiếng Trung là ngoại lệ: `zh` chỉ khớp với Tiếng Trung Giản thể, không khớp với `zh-TW` hay `zh-HK`.
+- Chữ hoa/thường và ký tự phân cách không quan trọng: `pt_BR`, `pt-BR` và `pt-br` đều khớp với cùng một locale. Truyền language tag đúng như kết quả `getLocales()` trả về.
+- Nếu danh sách rỗng, hoặc danh sách không khớp với bất kỳ locale nào của flow, SDK sẽ sử dụng locale mặc định.
+
+Có hai trường hợp theo quy tắc khác:
+
+- Trên Android 6 và các phiên bản cũ hơn, SDK bỏ qua vùng miền. Với `en-GB`, SDK sẽ dùng bản nội địa hóa tiếng Anh đầu tiên của flow, kể cả khi flow cũng có `en-GB`.
+- Trên các paywall từ Paywall Builder cũ, SDK chỉ thử ngôn ngữ đầu tiên trong danh sách.
+
+Truyền vào một trong ba danh sách. Danh sách xác định thứ tự SDK thử các ngôn ngữ, nhưng không thể thêm ngôn ngữ mà flow không có.
+
+| Value | The flow appears in | Trade-off |
+|---|---|---|
+| `getLocales()` | Ngôn ngữ đầu tiên của thiết bị mà flow hỗ trợ, kể cả ngôn ngữ mà ứng dụng của bạn chưa được dịch | Flow có thể hiển thị bằng ngôn ngữ khác với giao diện ứng dụng của bạn |
+| `findBestLanguageTag()` với các ngôn ngữ của ứng dụng | Ngôn ngữ giao diện ứng dụng của bạn | Danh sách chỉ có một ngôn ngữ. Khi flow không có ngôn ngữ đó, người dùng sẽ thấy locale mặc định. |
+| `selectedLanguage`, sau đó `getLocales()` | Ngôn ngữ từ bộ chọn ngôn ngữ trong ứng dụng của bạn, sau đó là ngôn ngữ của thiết bị | — |
+
+Để truyền một danh sách, hãy chuyển đổi nó sang mã locale:
+
+```typescript showLineNumbers
+
+// The device languages
+const deviceLocales = getLocales().map((locale) => locale.languageTag);
+
+// The language of your app's UI: the best match among the languages of your app, or English
+const appLocales = [findBestLanguageTag(['en', 'fr', 'ko'])?.languageTag ?? 'en'];
+
+// The language from the language picker in your app, then the device languages
+const pickerLocales = [selectedLanguage, ...deviceLocales];
+```
+
+Hai danh sách đầu tiên cho kết quả khác nhau trong hai trường hợp:
+
+- Ứng dụng của bạn chỉ có tiếng Anh, còn flow có tiếng Pháp và tiếng Anh. Người dùng nói tiếng Pháp sẽ thấy tiếng Pháp với `getLocales()`, và tiếng Anh với `findBestLanguageTag()`.
+- Ứng dụng của bạn có tiếng Hàn, nhưng flow thì không. Người dùng với ngôn ngữ ưu tiên là tiếng Hàn, rồi tiếng Tây Ban Nha, sẽ thấy tiếng Tây Ban Nha với `getLocales()`, và ngôn ngữ mặc định với `findBestLanguageTag()`.
+
+:::tip
+Đừng chỉ truyền `getLocales()[0]`. Nó chỉ chứa một ngôn ngữ, nên SDK không có ngôn ngữ nào khác để thử.
+:::
+
+Theo mặc định, các thư viện cốt lõi của hệ điều hành sẽ tự chọn ngôn ngữ cho flow. Đối với các paywall từ Paywall Builder cũ, SDK chỉ đọc ngôn ngữ đầu tiên trong `preferredLocales`. Để [thay đổi cách SDK chọn ngôn ngữ](#select-a-localization-strategy), hãy truyền `localizationStrategy`.
+
+Để hiển thị flow nhúng bằng ngôn ngữ khác sau khi người dùng chọn trong ứng dụng của bạn, hãy truyền danh sách `preferredLocales` mới vào `params` của `AdaptyFlowView`. Component sẽ tạo lại flow view, và flow bắt đầu lại từ màn hình đầu tiên.
+
+:::tip
+Để flow mở nhanh hơn, các ứng dụng sử dụng SDK 4.6 trở lên chỉ tải locale mặc định và locale đầu tiên khớp với ngôn ngữ của người dùng. Khi người dùng chuyển sang locale khác, SDK sẽ tải locale đó vào lần tiếp theo ứng dụng tạo flow view. Để tải trước khi ứng dụng hiển thị flow, hãy gọi `createFlowView` ngay sau khi người dùng chọn ngôn ngữ trong ứng dụng. Đặt ngôn ngữ mà người dùng đã chọn ở đầu `preferredLocales`.
+:::
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
+
+Truyền một mã ngôn ngữ trong tham số `locale` của [`createFlowView`](react-native-get-pb-paywalls#fetch-the-view-configuration), hoặc trong `params` của [`AdaptyFlowView`](react-native-present-paywalls#react-component): mã ngôn ngữ của thiết bị, hoặc ngôn ngữ mà người dùng đã chọn trong ứng dụng của bạn. Tham số `locale` yêu cầu SDK 4.0.2 trở lên.
+
+```typescript showLineNumbers
+
+const view = await createFlowView(flow, { locale: 'pt-BR' });
+```
+
+Kết quả khớp là chính xác tuyệt đối. SDK so sánh mã bạn truyền vào với mã localization của flow theo từng ký tự: không thay đổi chữ hoa/thường, không thay thế dấu gạch dưới (`_`) bằng dấu gạch ngang (`-`), và không tự fallback về language subtag. Với flow có localization `pt-BR`, chỉ `pt-BR` mới khớp: `pt-br`, `pt_BR` và `pt-PT` đều không khớp.
+
+Khi mã không khớp với bất kỳ localization nào, flow sẽ tự động render bằng [locale mặc định](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale) — SDK không trả về lỗi và không ghi cảnh báo.
+
+Bỏ qua mã locale không giống với việc yêu cầu localization mặc định của flow: SDK sẽ thay thế bằng `en` cố định. Một flow có locale mặc định là `de` vẫn hiển thị bằng `en` khi nó có localization `en`, và chỉ dự phòng về `de` khi không có.
+
+:::warning
+Truyền mã locale chính xác như flow đã được xuất bản: `pt-BR`, không phải `pt-br` từ trường **Select languages**. Đối với các paywall từ Paywall Builder cũ, hãy truyền mã chữ thường, chẳng hạn như `pt-br`.
+
+Đừng truyền định danh locale của thiết bị trực tiếp như vậy. Trên thiết bị được đặt thành English (United States), `getLocales()[0].languageTag` từ [`react-native-localize`](https://github.com/zoontek/react-native-localize) trả về `en-US`, sẽ bỏ lỡ một flow chỉ có `en`. Trước khi truyền định danh locale của thiết bị, hãy chuyển đổi nó thành mã mà flow có.
+:::
+
+</TabItem>
+</Tabs>
+
+## Kiểm tra bản địa hóa nào người dùng thấy \{#test-which-localization-a-user-sees\}
+
+<Tabs groupId="react-native-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+Để biết người dùng đang thấy bản địa hóa nào, hãy kiểm tra flow trên thiết bị:
+
+1. Trong bản build debug của ứng dụng, in ra `locale` của flow view. Nó chứa mã của bản địa hóa đang hiển thị:
+
+   ```typescript showLineNumbers
+   const view = await createFlowView(flow, { preferredLocales });
+   console.log(`Flow locale: ${view.locale}`);
+   ```
+
+   Đối với `AdaptyFlowView`, hãy in `view.locale` trong [handler `onAppeared`](react-native-handling-events-1#the-view-argument).
+2. Trong cài đặt thiết bị, chuyển ngôn ngữ cần kiểm tra lên đầu danh sách ngôn ngữ.
+3. Chạy bản build debug và mở flow.
+4. Trong JavaScript console, chẳng hạn panel **Console** của React Native DevTools, tìm dòng bắt đầu bằng `Flow locale:`. Dashboard hiển thị cùng mã đó ở dạng chữ thường: `pt-br` cho `pt-BR`.
+
+Để kiểm tra một ngôn ngữ mà không cần thay đổi cài đặt thiết bị, hãy truyền danh sách `preferredLocales` cố định, chẳng hạn `['pt-PT']`, trong bản build debug.
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
+
+Khi mã bạn truyền vào không khớp với bất kỳ bản địa hóa nào của flow, SDK sẽ sử dụng ngôn ngữ mặc định mà không báo lỗi hay ghi cảnh báo. Để biết người dùng đang xem bản địa hóa nào, hãy kiểm tra flow trên thiết bị thực:
+
+1. Trong bản build debug của ứng dụng, in ra `locale` của flow view. Từ SDK 4.0.2 trở lên, giá trị này chứa mã của bản địa hóa đang hiển thị:
+
+   ```typescript showLineNumbers
+   const view = await createFlowView(flow, { locale: 'pt-BR' });
+   console.log(`Flow locale: ${view.locale}`);
+   ```
+
+   Đối với `AdaptyFlowView`, hãy in `view.locale` trong [handler `onAppeared`](react-native-handling-events-1#the-view-argument), trên SDK 4.0.3 trở lên.
+2. Trong cài đặt thiết bị, chọn ngôn ngữ và vùng kiểm thử.
+3. Chạy bản debug và mở flow.
+4. Trong JavaScript console, chẳng hạn như panel **Console** của React Native DevTools, tìm dòng bắt đầu bằng `Flow locale:`. Khi mã này khác với mã bạn đã truyền vào, nghĩa là flow không có bản địa hóa với mã đó.
+
+Để kiểm tra code mà không cần thay đổi cài đặt thiết bị, hãy truyền một `locale` cố định, chẳng hạn như `'pt-BR'`, trong bản build debug.
+
+</TabItem>
+</Tabs>
+
+Khi một phần của flow vẫn hiển thị theo ngôn ngữ mặc định, nghĩa là phần đó chưa có bản dịch trong localization đang được dùng. Để bổ sung, hãy [dịch các hàng còn thiếu](add-paywall-locale-in-adapty-paywall-builder#manage-localizations-and-translations) trong Flow & Paywall Builder.
+
+## Chọn ngôn ngữ nào để thêm vào flow \{#select-which-locales-to-add-to-a-flow\}
+
+Để bao phủ hầu hết người dùng, bạn không cần thêm mọi ngôn ngữ có thể. Khi bạn [thêm ngôn ngữ](add-paywall-locale-in-adapty-paywall-builder#add-and-set-up-a-locale) trong trường **Select languages**, hãy tuân theo ba quy tắc:
+
+- Thêm ngôn ngữ không có khu vực. Ví dụ, `de` bao gồm người nói tiếng Đức ở Đức, Áo và Thụy Sĩ.
+- Chỉ thêm locale theo vùng khi có bản dịch thứ hai của cùng một ngôn ngữ, chẳng hạn như `fr-ca` bên cạnh `fr`.
+- Thêm tất cả ngôn ngữ mà người dùng của bạn đọc. SDK không tự động khớp ngôn ngữ này với ngôn ngữ khác, ví dụ như tiếng Catalan với tiếng Tây Ban Nha. Người dùng nói tiếng Catalan sẽ thấy ngôn ngữ ưa thích tiếp theo của họ mà flow có, hoặc locale mặc định.
+
+:::important
+Các quy tắc này yêu cầu React Native SDK 4.6 trở lên. Các ứng dụng sử dụng bất kỳ phiên bản Adapty SDK nào từ 4.0 đến 4.4 chỉ khớp chính xác một mã ngôn ngữ. Hãy giữ nguyên mọi mã mà các ứng dụng đó truyền vào, chẳng hạn như `zh` hoặc `pt-br` hiện có.
+:::
+
+### Chọn mã cho tiếng Trung, tiếng Tây Ban Nha và tiếng Bồ Đào Nha \{#select-codes-for-chinese-spanish-and-portuguese\}
+
+Trường **Select languages** có nhiều hơn một mã cho tiếng Trung, tiếng Tây Ban Nha và tiếng Bồ Đào Nha. Thêm các mã từ bảng sau:
+
+| Ngôn ngữ | Thêm | Người dùng thấy |
+|---|---|---|
+| Tiếng Trung | `zh-hans` và `zh-hant`, không thêm `zh` mới. Chỉ thêm `zh-hk` nếu có bản dịch riêng cho Hồng Kông. | `zh-hans` ở Trung Quốc và Singapore, và `zh-hant` ở Đài Loan, Hồng Kông và Ma Cao. |
+| Tiếng Quảng Đông | `yue`, luôn kết hợp với `zh-hant` | `yue` trên các thiết bị cài đặt tiếng Quảng Đông, và `zh-hant` trên các thiết bị cài đặt tiếng Trung phồn thể. Nếu không có `zh-hant`, người dùng iOS có thiết bị cài đặt tiếng Trung phồn thể sẽ thấy tiếng Quảng Đông viết. |
+| Tiếng Tây Ban Nha | `es` và `es-419`, không thêm `es-mx` mới | `es` ở Tây Ban Nha, và `es-419` ở Mỹ Latinh và Hoa Kỳ. |
+| Tiếng Bồ Đào Nha | `pt-br` cho tiếng Bồ Đào Nha Brazil, và `pt` cho tiếng Bồ Đào Nha châu Âu | `pt-br` ở Brazil, và `pt` ở Bồ Đào Nha. |
+
+Nếu flow của bạn được bản địa hóa thành nhiều biến thể vùng miền của cùng một ngôn ngữ, hãy cung cấp thêm một locale ít đặc trưng vùng miền hơn — để bắt được các biến thể ngôn ngữ nằm ngoài những biến thể bạn hỗ trợ rõ ràng. Nếu không có fallback như vậy, người dùng từ các vùng khác trên iOS sẽ nhận được một locale ngẫu nhiên trong nhóm ngôn ngữ đó — và bạn không thể kiểm soát được locale nào sẽ được hiển thị. Ví dụ: người dùng với `es-MX` có thể thấy `es-ar`, `es-co`, hoặc `es-es`. Để nhắm mục tiêu những người dùng như vậy, hãy thêm locale không có vùng miền `es`, hoặc locale `es-419` dành cho toàn châu Mỹ Latinh.
+
+### Bắt đầu từ bộ locale được đề xuất \{#start-from-a-recommended-set-of-locales\}
+
+Để lên kế hoạch dịch thuật theo từng giai đoạn, hãy bắt đầu từ một trong ba bộ dưới đây. Mỗi bộ đều bao gồm bộ trước đó.
+
+| Bộ | Locale | Tổng |
+|---|---|---|
+| Tối thiểu | `en`, `es`, `pt-br`, `fr`, `de`, `it`, `ru`, `ja`, `ko`, `zh-hans`, `zh-hant` | 11 |
+| Mở rộng | Bộ tối thiểu và `tr`, `pl`, `nl`, `sv`, `da`, `no`, `fi`, `uk`, `ar`, `he`, `hi`, `id`, `th`, `vi`, `es-419`, `pt` | 27 |
+| Rộng | Bộ mở rộng và `cs`, `sk`, `hu`, `ro`, `el`, `bg`, `hr`, `sl`, `lt`, `lv`, `et`, `ca`, `kk`, `ms`, `fil`, `fa`, `ur`, `bn`, `ta`, `te`, `mr`, `fr-ca` | 49 |
+
+Trong các bộ này, người dùng sẽ thấy các ngôn ngữ sau:
+
+- Trong bộ tối thiểu, `es` bao gồm người dùng nói tiếng Tây Ban Nha ở mọi quốc gia, và `pt-br` bao gồm cả người dùng nói tiếng Bồ Đào Nha ở Bồ Đào Nha.
+- Trong bộ mở rộng, `es-419` và `pt` là các bản dịch bổ sung. Với chúng, `es` phục vụ Tây Ban Nha, còn `pt` phục vụ Bồ Đào Nha. Hãy dịch `pt` sang tiếng Bồ Đào Nha châu Âu.
+- Người dùng nói tiếng Catalan và tiếng Malay chỉ thấy ngôn ngữ của họ theo locale riêng: `ca` hoặc `ms`. SDK sẽ không hiển thị tiếng Tây Ban Nha hay tiếng Indonesia thay thế cho họ.
+
+### Chọn ngôn ngữ mặc định \{#select-the-default-locale\}
+
+Người dùng sẽ thấy ngôn ngữ mặc định khi flow không có ngôn ngữ của họ. Một flow mới bắt đầu với `en` là ngôn ngữ duy nhất và cũng là ngôn ngữ mặc định. Để thay đổi, hãy [đặt ngôn ngữ khác làm mặc định](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale).
+
+Tuân theo ba quy tắc sau cho ngôn ngữ mặc định:
+
+- Đối với những người dùng không có ngôn ngữ phù hợp, hãy chọn ngôn ngữ mà phần lớn họ hiểu được. Thông thường, đó là tiếng Anh, không phải ngôn ngữ của thị trường chính của bạn.
+- Dịch đầy đủ ngôn ngữ mặc định. Người dùng không có ngôn ngữ phù hợp sẽ thấy toàn bộ flow ở ngôn ngữ mặc định. Người dùng có ngôn ngữ phù hợp sẽ thấy flow bằng ngôn ngữ của họ. Bất kỳ phần nào chưa được dịch sẽ hiển thị theo ngôn ngữ mặc định.
+- Không chọn ngôn ngữ có hai hệ chữ viết, chẳng hạn như tiếng Trung. Người dùng sử dụng hệ chữ viết còn lại có thể không đọc được ngôn ngữ mặc định.
+
+## Chọn chiến lược bản địa hóa \{#select-a-localization-strategy\}
+
+Tham số `localizationStrategy` xác định cách SDK chọn bản địa hóa cho một flow. Với giá trị mặc định là `'auto'`, SDK xử lý các flow từ hai builder theo cách khác nhau:
+
+- Với các flow từ Flow & Paywall Builder, thư viện cốt lõi của hệ điều hành sẽ chọn bản địa hóa.
+- Với các paywall từ Paywall Builder cũ, SDK chỉ đọc ngôn ngữ đầu tiên trong `preferredLocales`.
+
+Đối với paywall từ Paywall Builder cũ, SDK sẽ tìm kiếm locale với mã đầy đủ của ngôn ngữ đầu tiên, sau đó với các phiên bản ngắn hơn của mã này (`pt-br`, rồi `pt`), và nếu không tìm thấy sẽ hiển thị locale mặc định. SDK bỏ qua các ngôn ngữ khác trong `preferredLocales`, kể cả sau khi bạn đã republish paywall. Để SDK thử tất cả các ngôn ngữ trong `preferredLocales`, hãy [chuyển paywall sang Flow & Paywall Builder](convert-paywall-to-flow). Sau đó phục vụ flow mới từ một flow placement.
+
+Để thay đổi cách SDK khớp ngôn ngữ của người dùng với các locale của flow, hãy truyền một trong các giá trị sau vào tham số `localizationStrategy`:
+
+- `'system'`: thư viện cốt lõi của hệ điều hành chọn ngôn ngữ cho mọi flow, bao gồm cả paywall từ Paywall Builder cũ.
+- `'legacy'`: SDK chỉ đọc ngôn ngữ đầu tiên của mỗi flow. Giá trị này không khôi phục lại cách khớp chính xác như SDK 4.4. Không truyền `legacy` cho các flow từ Flow & Paywall Builder: nó sẽ bỏ sót các locale có kèm vùng hoặc script, chẳng hạn như `pt-BR`.
+- `{ customResolver, fallbackResolver }`: [code của bạn tự chọn ngôn ngữ](#pick-a-flows-localization-in-your-own-code).
+
+```typescript showLineNumbers
+<AdaptyFlowView
+  flow={flow}
+  params={{
+    preferredLocales: getDeviceLanguages(), // e.g. ['pt-BR', 'en']
+    localizationStrategy: 'auto',
+  }}
+  onAppeared={view => console.log(view.locale)} // the localization the view was built with
+/>
+```
+
+### Chọn bản địa hóa của flow trong code của bạn \{#pick-a-flows-localization-in-your-own-code\}
+
+:::important
+Trình xử lý bản địa hóa tùy chỉnh sẽ gây ra độ trễ trong quá trình tải ban đầu của flow, đồng thời tạo thêm một điểm có thể xảy ra lỗi. Hãy sử dụng thận trọng.
+:::
+
+Một số ngôn ngữ có nhiều hệ thống chữ viết. Ví dụ, tiếng Azerbaijan có chữ Latinh và chữ Cyrillic. Một flow với `az` chỉ khớp với tiếng Azerbaijan theo chữ viết chính là Latinh. Khi thiết bị liệt kê tiếng Azerbaijan ở dạng Cyrillic (`az-Cyrl`) nhưng không có dạng Latinh, flow sẽ hiển thị theo ngôn ngữ mặc định. Để hiển thị `az` thay thế, hoặc chọn bản dịch theo các quy tắc tùy chỉnh của bạn, hãy viết một hàm thuộc kiểu `FlowCustomLocalizationResolver`. Sau đó truyền nó vào trường `customResolver` của `localizationStrategy`.
+
+iOS và Android khớp ngôn ngữ theo các quy tắc khác nhau, vì vậy cùng một người dùng có thể thấy các bản localization khác nhau của một flow trên mỗi nền tảng. SDK gọi resolver tùy chỉnh của bạn trên cả hai nền tảng, do đó người dùng sẽ thấy cùng một bản localization.
+
+Các quy tắc sau áp dụng cho resolver:
+
+- SDK không gọi resolver cho flow chỉ có một bản ngôn ngữ. Flow hiển thị theo bản ngôn ngữ đó.
+- SDK gọi resolver với danh sách mà app của bạn đã truyền vào và một `FlowLocalizationSource` chứa `locales` và `defaultLocale` của flow. SDK cũng gọi resolver khi danh sách rỗng. `locales` không theo thứ tự cố định.
+- Để hiển thị một bản ngôn ngữ, trả về mã từ `locales` hoặc `defaultLocale`, viết chính xác như nhau, kể cả chữ hoa chữ thường: `ar`, không phải `AR`.
+- Nếu resolver trả về mã khác hoặc `undefined`, hoặc xảy ra lỗi, SDK sẽ dùng resolver tích hợp sẵn từ trường `fallbackResolver`. Nếu không có `fallbackResolver`, SDK dùng `'auto'`.
+- Trả về mã đồng bộ, trong khoảng 2 giây. Nếu là `Promise` hoặc mã trả về muộn, SDK sẽ dùng `fallbackResolver`.
+- SDK gọi resolver khi tạo flow view. Khi bạn truyền một hàm resolver khác vào `AdaptyFlowView` đang được mount, component vẫn giữ nguyên flow view hiện tại, và SDK sẽ gọi hàm mới vào lần tạo view tiếp theo.
+
+```typescript showLineNumbers
+const view = await createFlowView(flow, {
+  preferredLocales: ['pt-BR', 'en'],
+  localizationStrategy: {
+    customResolver: (preferredLocales, source) =>
+      preferredLocales.find(l => source.locales.includes(l)),
+    fallbackResolver: 'system',
+  },
+});
+```
 
 ## Tiêu chuẩn mã ngôn ngữ tại Adapty \{#locale-code-standard-at-adapty\}
 
-Mã ngôn ngữ của Adapty tuân theo [tiêu chuẩn BCP 47](https://en.wikipedia.org/wiki/IETF_language_tag): một thẻ con ngôn ngữ, sau đó là thẻ con script hoặc vùng tùy chọn, được phân tách bằng dấu gạch ngang. Vị trí xuất hiện của mã sẽ quyết định cách viết hoa:
+Mã ngôn ngữ của Adapty tuân theo [tiêu chuẩn BCP 47](https://en.wikipedia.org/wiki/IETF_language_tag): một thẻ ngôn ngữ, theo sau là thẻ chữ viết hoặc vùng tùy chọn, được phân tách bằng dấu gạch ngang. Trường **Select languages** hiển thị các mã ở dạng chữ thường: `en` (tiếng Anh), `pt-br` (tiếng Bồ Đào Nha, Brazil), `zh-hans` (tiếng Trung giản thể) và `zh-hant` (tiếng Trung phồn thể).
 
-- Trường **Select languages** hiển thị tất cả mã ở dạng chữ thường: `pt-br`, `zh-hant`.
-- Các flow được xuất bản từ Flow & Paywall Builder có mã với vùng viết hoa và script viết hoa chữ cái đầu: `pt-BR`, `zh-Hant`.
-- Các paywall từ Paywall Builder cũ giữ tất cả mã ở dạng chữ thường: `pt-br`, `zh-hant`.
+## Bản địa hóa paywall tùy chỉnh và onboarding \{#localize-custom-paywalls-and-onboardings\}
 
-Mã như `en`, `pt`, và `es-419` trông giống nhau ở mọi nơi.
+SDK 4.6 chỉ thay đổi quy tắc bản địa hóa cho các flow. Paywall tùy chỉnh và onboarding hoạt động như trong SDK 4.4.
 
-## Khớp mã ngôn ngữ \{#locale-code-matching\}
+### Chọn Remote Config của paywall tùy chỉnh theo ngôn ngữ \{#pick-a-custom-paywalls-remote-config-by-language\}
 
-Trong SDK v4, flow và onboarding khớp mã ngôn ngữ theo các cách khác nhau: flow được SDK bản địa hóa ngay trên thiết bị, còn onboarding được bản địa hóa bởi máy chủ Adapty.
-
-### Flow và paywall \{#flows-and-paywalls\}
-
-Paywall mà Adapty render được phân phối dưới dạng flow trong SDK v4, vì vậy quy tắc dưới đây áp dụng cho cả hai.
-
-Kết quả khớp là chính xác tuyệt đối. SDK so sánh mã bạn truyền vào với mã ngôn ngữ của flow theo từng ký tự: không thay đổi chữ hoa/thường, không thay thế dấu gạch dưới (`_`) bằng dấu gạch ngang (`-`), và không tự động fallback về language subtag. Với flow có ngôn ngữ `pt-BR`, chỉ `pt-BR` mới khớp: `pt-br`, `pt_BR` và `pt-PT` đều không khớp.
-
-Khi mã không khớp với bất kỳ bản địa hóa nào, flow sẽ hiển thị theo [ngôn ngữ mặc định](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale) một cách âm thầm — SDK không trả về lỗi và không ghi cảnh báo.
-
-Khi mã khớp, Adapty sẽ hợp nhất bản địa hóa đó với bản mặc định: các chuỗi và tài nguyên không được định nghĩa trong bản địa hóa khớp sẽ được lấy từ bản địa hóa mặc định.
-
-Bỏ qua mã locale không giống với việc yêu cầu localization mặc định của flow: SDK sẽ thay thế bằng `en` cố định. Một flow có locale mặc định là `de` vẫn hiển thị bằng `en` nếu nó có localization `en`, và chỉ dự phòng về `de` khi không có.
-
-:::warning
-Truyền mã locale chính xác như flow đã được xuất bản: `pt-BR`, không phải `pt-br` từ trường **Select languages**. Đối với paywall từ Paywall Builder cũ, hãy truyền mã chữ thường, chẳng hạn như `pt-br`.
-
-Đừng truyền định danh locale của thiết bị trực tiếp như vậy. Trên thiết bị được đặt thành English (United States), `getLocales()[0].languageTag` từ [`react-native-localize`](https://github.com/zoontek/react-native-localize) trả về `en-US`, và sẽ bỏ lỡ một flow chỉ có `en`. Trước khi truyền định danh locale của thiết bị, hãy chuyển đổi nó thành mã mà flow đang sử dụng.
-:::
-
-### Onboardings
-
-Onboardings được bản địa hóa trên server, và các quy tắc của server chấp nhận nhiều định dạng khác nhau. Khi bạn truyền `locale` vào [`getOnboarding`](react-native-get-onboardings):
-
-1. Chuỗi locale được chuyển thành chữ thường và tất cả dấu gạch dưới (`_`) được thay thế bằng dấu gạch ngang (`-`)
-2. Adapty tìm bản địa hóa có mã locale khớp hoàn toàn
-3. Nếu không tìm thấy, Adapty lấy chuỗi con trước dấu gạch ngang đầu tiên (`pt` từ `pt-br`) và tìm bản địa hóa phù hợp
-4. Nếu vẫn không tìm thấy, Adapty trả về nội dung theo ngôn ngữ mặc định của onboarding
-
-Điều này giúp `pt_BR`, `pt-BR` và `pt-br` đều phân giải về cùng một bản dịch onboarding.
-
-## Triển khai bản địa hóa \{#implementing-localizations\}
-
-Trong SDK v4, bạn không cần truyền mã ngôn ngữ khi tải một flow — SDK sẽ tự động tải tất cả các bản địa hóa của flow khi view được khởi tạo và áp dụng một trong số đó.
-
-- **Flow được tạo trong builder**: Ứng dụng của bạn quyết định mã ngôn ngữ nào sẽ truyền vào, chẳng hạn như ngôn ngữ của thiết bị hoặc ngôn ngữ được chọn trong ứng dụng. Truyền nó dưới dạng tham số `locale` của `createFlowView`, hoặc trong prop `params` của component `AdaptyFlowView` nhúng. Tham số này không bắt buộc — nếu bỏ qua, flow sẽ hiển thị bằng `en`, hoặc bằng [ngôn ngữ mặc định](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale) khi flow không có bản dịch `en`.
-
-  ```typescript showLineNumbers
-  import { createFlowView } from 'react-native-adapty';
-
-  const view = await createFlowView(flow, { locale: 'es' });
-  ```
-
-  `view.locale` cho biết bản địa hóa mà view thực sự được xây dựng với — locale bạn yêu cầu nếu bản địa hóa đó tồn tại, và locale mặc định của flow nếu không có. Cả tham số `locale` lẫn `view.locale` đều yêu cầu React Native SDK 4.0.2 trở lên, và `view.locale` sẽ là `undefined` trên các phiên bản cũ hơn.
-
-  Component `AdaptyFlowView` được nhúng vào sẽ tự tạo view của riêng nó, vì vậy code của bạn không có gì để đọc `locale` từ đó. Thay vào đó, hãy lấy thông tin bản địa hóa từ đối tượng mà trình xử lý [`onAppeared`](react-native-handling-events-1#the-view-argument) nhận được:
-
-  ```typescript showLineNumbers
-  <AdaptyFlowView
-    flow={flow}
-    params={{ locale: 'es' }}
-    onAppeared={(view) => setScreenLocale(view.locale)}
-  />
-  ```
-
-  Đối số `onAppeared` yêu cầu React Native SDK 4.0.3 trở lên.
-- **Paywall tùy chỉnh (remote config)**: `getFlow` trả về mọi bản địa hóa đã cấu hình trong `flow.remoteConfigs`. Mỗi mục có mã `lang` và đối tượng `data`. Chọn mục phù hợp với người dùng, với cơ chế dự phòng của riêng bạn:
+`getFlow` không có tham số `locale`. Với paywall tùy chỉnh, `getFlow` trả về tất cả các bản dịch đã cấu hình trong `flow.remoteConfigs`. Mỗi mục có mã `lang` và đối tượng `data`. Hãy chọn mục phù hợp với người dùng, kèm theo logic dự phòng của riêng bạn:
 
 ```typescript showLineNumbers
 
@@ -90,7 +280,20 @@ const config = flow.remoteConfigs?.find((c) => c.lang === 'en') ?? flow.remoteCo
 // read your values from config?.data
 ```
 
-Adapty lưu trữ các mã `lang` theo định dạng được mô tả trong [Tiêu chuẩn mã ngôn ngữ tại Adapty](#locale-code-standard-at-adapty). SDK không khớp Remote Config với một ngôn ngữ cụ thể, vì vậy việc áp dụng mục nào là do ứng dụng của bạn quyết định.
+Adapty lưu trữ các mã `lang` theo định dạng được mô tả trong [Tiêu chuẩn mã ngôn ngữ tại Adapty](#locale-code-standard-at-adapty). SDK không khớp Remote Config với ngôn ngữ, do đó việc áp dụng mục nào là tùy thuộc vào ứng dụng của bạn.
+
+### Truyền locale vào onboarding \{#pass-a-locale-to-an-onboarding\}
+
+<OnboardingDeprecation />
+
+`getOnboarding` vẫn giữ tham số `locale` trong SDK 4.6. Khi bạn truyền `locale` vào [`getOnboarding`](react-native-get-onboardings), server sẽ chọn bản địa hóa phù hợp:
+
+1. Chuỗi locale được chuyển thành chữ thường và tất cả dấu gạch dưới (`_`) được thay thế bằng dấu gạch ngang (`-`)
+2. Adapty tìm kiếm bản địa hóa có mã locale khớp hoàn toàn
+3. Nếu không tìm thấy, Adapty lấy chuỗi con trước dấu gạch ngang đầu tiên (`pt` từ `pt-br`) và tìm kiếm bản địa hóa khớp
+4. Nếu vẫn không tìm thấy, Adapty trả về nội dung theo locale mặc định của onboarding
+
+Nhờ cách này, `pt_BR`, `pt-BR` và `pt-br` đều phân giải về cùng một bản địa hóa onboarding.
 
 </SDKv4>
 
@@ -98,13 +301,13 @@ Adapty lưu trữ các mã `lang` theo định dạng được mô tả trong [T
 
 ## Tại sao điều này quan trọng \{#why-this-is-important\}
 
-Có một vài tình huống mà mã locale phát huy vai trò — chẳng hạn, khi bạn cần lấy đúng paywall theo ngôn ngữ hiện tại của ứng dụng.
+Có một vài trường hợp mà mã ngôn ngữ (locale code) đóng vai trò quan trọng — ví dụ, khi bạn cần lấy đúng paywall phù hợp với ngôn ngữ hiện tại của ứng dụng.
 
-Vì mã locale khá phức tạp và có thể khác nhau tùy từng nền tảng, chúng tôi sử dụng một tiêu chuẩn nội bộ chung cho tất cả các nền tảng được hỗ trợ. Tuy nhiên, chính vì sự phức tạp đó, bạn cần hiểu rõ mình đang gửi gì lên server để nhận đúng bản địa hóa, và điều gì xảy ra tiếp theo — để luôn nhận được kết quả như mong đợi.
+Vì mã ngôn ngữ khá phức tạp và có thể khác nhau tùy từng nền tảng, chúng tôi sử dụng một tiêu chuẩn nội bộ chung cho tất cả các nền tảng được hỗ trợ. Tuy nhiên, chính vì sự phức tạp đó, điều quan trọng là bạn cần hiểu rõ mình đang gửi gì lên server để nhận đúng bản ngôn ngữ, và sau đó điều gì sẽ xảy ra — để bạn luôn nhận được kết quả như mong đợi.
 
 ## Tiêu chuẩn mã ngôn ngữ tại Adapty \{#locale-code-standard-at-adapty\}
 
-Đối với mã ngôn ngữ, Adapty sử dụng tiêu chuẩn [BCP 47](https://en.wikipedia.org/wiki/IETF_language_tag) được chỉnh sửa nhẹ: mỗi mã bao gồm các subtag viết thường, phân cách bằng dấu gạch nối. Ví dụ: `en` (tiếng Anh), `pt-br` (tiếng Bồ Đào Nha (Brazil)), `zh` (tiếng Trung giản thể), `zh-hant` (tiếng Trung phồn thể).
+Đối với mã ngôn ngữ, Adapty sử dụng tiêu chuẩn [BCP 47](https://en.wikipedia.org/wiki/IETF_language_tag) được điều chỉnh nhẹ: mỗi mã gồm các subtag viết thường, phân tách bằng dấu gạch ngang. Ví dụ: `en` (tiếng Anh), `pt-br` (tiếng Bồ Đào Nha (Brazil)), `zh` (tiếng Trung giản thể), `zh-hant` (tiếng Trung phồn thể).
 
 ## Khớp mã ngôn ngữ \{#locale-code-matching\}
 
@@ -149,7 +352,7 @@ pt-BR.json
 
 const MyComponent = () => {
   const { t } = useTranslation();
-  
+
   const fetchPaywall = async () => {
     const locale = t('adapty_paywalls_locale');
     // pass locale code to adapty.getPaywall or adapty.getPaywallForDefaultAudience method

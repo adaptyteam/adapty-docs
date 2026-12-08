@@ -22,10 +22,31 @@ metadataTitle: "フローにデータを渡す | React Native SDK | Adapty ド�
 - 各値は、タグの代わりにユーザーに表示される文字列です。
 - 各値は "1250.0" ではなく "1,250" のように、人が読める形式にしてください。Adapty は値のフォーマットや翻訳を行いません。
 
-`createFlowView`は、ビューの作成時に値を一度だけ読み込むため、フローが開いている間は値が変わりません。マウント済みの`AdaptyFlowView`の`params`が変更されると、コンポーネントはフロービューを再作成し、フローは最初の画面から再開します。フローが開いている間は`params`を変更しないようにしてください。
+`createFlowView`はビューを作成するときに値を一度だけ読み取るため、フローが開いている間は値が変わりません。マウント済みの`AdaptyFlowView`の`params`が変更されると、コンポーネントはフロービューを再作成し、フローは最初の画面からやり直しになります。フローが開いている間は`params`を変更しないようにしてください。
 
 <Tabs>
 <TabItem value="component" label="React component" default>
+
+<Tabs groupId="react-native-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```typescript showLineNumbers title="React Native (TSX)"
+
+const flowParams = {
+  preferredLocales: getLocales().map((locale) => locale.languageTag),
+  customTags: {
+    'username': 'DragonSlayer42',
+    'coins': '1,250',
+  },
+};
+
+function MyFlow({ flow }: { flow: AdaptyFlow }) {
+  return <AdaptyFlowView flow={flow} params={flowParams} style={{ flex: 1 }} />;
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```typescript showLineNumbers title="React Native (TSX)"
 
@@ -42,7 +63,33 @@ function MyFlow({ flow }: { flow: AdaptyFlow }) {
 ```
 
 </TabItem>
+</Tabs>
+
+</TabItem>
 <TabItem value="modal" label="モーダル表示">
+
+<Tabs groupId="react-native-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```typescript showLineNumbers title="React Native"
+
+const customTags = {
+  'username': 'DragonSlayer42',
+  'coins': '1,250',
+};
+
+try {
+  const preferredLocales = getLocales().map((locale) => locale.languageTag);
+
+  const view = await createFlowView(flow, { preferredLocales, customTags });
+  await view.present();
+} catch (error) {
+  // handle the error
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```typescript showLineNumbers title="React Native"
 
@@ -62,9 +109,12 @@ try {
 </TabItem>
 </Tabs>
 
+</TabItem>
+</Tabs>
+
 <FlowCustomTagsVerify />
 
-アプリが旧ペイウォールビルダーのペイウォール向けにすでにカスタムタグの値を設定している場合は、[フローにおけるカスタムタグの違い](migrate-to-flows#custom-tags-from-the-old-paywall-builder)を確認してください。
+アプリですでに旧ペイウォールビルダーのペイウォール向けにカスタムタグの値を設定している場合は、[フローにおけるカスタムタグの違い](migrate-to-flows#custom-tags-from-the-old-paywall-builder)を確認してください。
 
 ## 値が設定されていない場合にユーザーに表示されること \{#what-users-see-without-a-value\}
 
@@ -82,7 +132,62 @@ try {
 
 オンボーディングフローの `flow_user_input` イベントから体重と身長を収集します。詳しくは[フローからのデータ処理](react-native-flow-input)を参照してください。ユーザーが最後の画面に到達したことを確認するには、`is_last_screen` が `true` に設定された `flow_screen_showed` イベントを監視します。詳しくは[フロー画面ビューのトラッキング](react-native-flow-screen-views)を参照してください。その画面の後にユーザーがオンボーディングフローを閉じたら、BMIを計算します。次にペイウォールのビューを作成し、`bmi` カスタムタグにBMIを渡します。
 
-`createFlowView` がオンボーディングフローに対して返すビューである `onboardingView` に、以下のハンドラを登録します。`AdaptyFlowView` コンポーネントには `onDisappeared` ハンドラがないため、この例はそのコンポーネントでは動作しません。
+`createFlowView` がオンボーディングフロー向けに返すビューである `onboardingView` に、以下のハンドラーを登録してください。`AdaptyFlowView` コンポーネントには `onDisappeared` ハンドラーがないため、この例はコンポーネントでは動作しません。
+
+<Tabs groupId="react-native-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```javascript showLineNumbers title="React Native"
+
+const bodyAnswers = {};
+let reachedLastScreen = false;
+
+const unsubscribe = onboardingView.setEventHandlers({
+  onAnalytics(name, params) {
+    if (name === 'flow_screen_showed' && params.is_last_screen) {
+      reachedLastScreen = true;
+    }
+    if (name === 'flow_user_input' && typeof params.value === 'string') {
+      bodyAnswers[params.element_id] = params.value;
+    }
+    return false; // keep the flow open
+  },
+  onDisappeared() {
+    // Number inputs send their values as strings.
+    const weight = Number(bodyAnswers.weight);
+    const height = Number(bodyAnswers.height);
+    const finished = reachedLastScreen;
+    delete bodyAnswers.weight;
+    delete bodyAnswers.height;
+    reachedLastScreen = false;
+
+    if (finished && weight > 0 && height > 0) {
+      const heightInMeters = height / 100;
+      const bmi = weight / (heightInMeters * heightInMeters);
+      showBmiPaywall(bmi.toLocaleString(undefined, { maximumFractionDigits: 1 }));
+    }
+    return false;
+  },
+});
+
+async function showBmiPaywall(bmi) {
+  try {
+    const flow = await adapty.getFlow('bmi_paywall');
+    const preferredLocales = getLocales().map((locale) => locale.languageTag);
+
+    const view = await createFlowView(flow, {
+      preferredLocales,
+      customTags: { 'bmi': bmi },
+    });
+    await view.present();
+  } catch (error) {
+    // handle the error
+  }
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```javascript showLineNumbers title="React Native"
 
@@ -128,7 +233,10 @@ async function showBmiPaywall(bmi) {
 }
 ```
 
-`toLocaleString` は、ユーザーのロケールに応じた小数点区切り文字を使用します（英語では「22.7」、ドイツ語では「22,7」）。
+</TabItem>
+</Tabs>
+
+`toLocaleString` はユーザーのロケールの小数点区切り文字を使用します（英語では "22.7"、ドイツ語では "22,7"）。
 
 ### BMIをユーザーのプロファイルに保存する \{#save-the-bmi-to-the-users-profile\}
 

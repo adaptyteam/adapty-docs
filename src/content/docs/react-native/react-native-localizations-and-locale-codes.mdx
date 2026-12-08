@@ -7,35 +7,100 @@ customSlug: /react-native-localizations-and-locale-codes
 
 <SDKv4>
 
-## Why this is important
+To show each user a flow in a language they read, pass their languages to Adapty React Native SDK 4.6 or later. Users see a flow in their most preferred language that the flow has. A flow with none of these languages appears in its default locale.
 
-Locale codes come into play when Adapty picks the localization for a flow or an onboarding, and when you read a remote config for a custom paywall.
+Before SDK 4.6, your app passed a single locale code to `createFlowView` or `AdaptyFlowView`, and the SDK [matched it exactly](#pass-the-users-languages-to-the-sdk). To update your code, read [Migrate Adapty React Native SDK to v4.6](migration-to-react-native-sdk-46).
 
-Locale codes are complicated and can vary from platform to platform, so Adapty relies on one internal standard across every platform it supports. Understanding that standard helps you predict which localization a user receives.
+On SDK 4.6 or later, three cases follow other rules:
 
-## Locale code standard at Adapty
+- Apps that pick a flow's localization in their own code [use a custom resolver](#pick-a-flows-localization-in-your-own-code).
+- Paywalls from the old Paywall Builder [only match the user's language with the highest priority](#select-a-localization-strategy).
+- Custom paywalls and onboardings [work as in SDK 4.4](#localize-custom-paywalls-and-onboardings).
 
-Adapty locale codes follow the [BCP 47 standard](https://en.wikipedia.org/wiki/IETF_language_tag): a language subtag, then an optional script or region subtag, separated by hyphens. Where a code appears determines its letter case:
+## Pass the user's languages to the SDK
 
-- The **Select languages** field shows all codes in lowercase: `pt-br`, `zh-hant`.
-- Published flows from the Flow & Paywall Builder have codes with an uppercase region and a capitalized script: `pt-BR`, `zh-Hant`.
-- Paywalls from the old Paywall Builder keep all codes in lowercase: `pt-br`, `zh-hant`.
+<Tabs groupId="react-native-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
 
-Codes such as `en`, `pt`, and `es-419` look the same everywhere.
+Pass the user's languages, in order of preference, in the required `preferredLocales` parameter of [`createFlowView`](react-native-get-pb-paywalls#fetch-the-view-configuration), or in the `params` of [`AdaptyFlowView`](react-native-present-paywalls#react-component).
 
-## Locale code matching
+The Adapty SDK doesn't read the device languages itself. To read them in the order that the user set, call `getLocales()` from [`react-native-localize`](https://github.com/zoontek/react-native-localize).
 
-In SDK v4, flows and onboardings match locale codes differently: flows are localized by the SDK on the device, onboardings by the Adapty server.
+```typescript showLineNumbers
+import { createFlowView } from 'react-native-adapty';
+import { getLocales } from 'react-native-localize';
 
-### Flows and paywalls
+const preferredLocales = getLocales().map((locale) => locale.languageTag);
 
-A paywall that Adapty renders is delivered as a flow in SDK v4, so the rule below covers both.
+const view = await createFlowView(flow, { preferredLocales });
+```
+
+To select the localization that users see, the SDK passes `preferredLocales` and the locales of the flow to the core libraries of the operating system. On iOS, the `Bundle.preferredLocalizations` method selects the locale, the same way as iOS selects the language of an app. On Android 7 and later, the Android resource system selects the locale, the same way as it selects the translations of an app. Both follow these rules, but their results can differ:
+
+- The SDK tries the user's languages in order and uses the first one that the flow has.
+- A language with a region also matches the language without it, or its script: `de-AT` matches `de`, and `zh-TW` matches `zh-hant`. Chinese is the exception: `zh` only matches Simplified Chinese, not `zh-TW` or `zh-HK`.
+- Case and separators don't matter: `pt_BR`, `pt-BR`, and `pt-br` match the same locale. Pass the language tags as `getLocales()` returns them.
+- With an empty list, or with a list that matches none of the flow's locales, the SDK uses the default locale.
+
+Two cases follow other rules:
+
+- On Android 6 and earlier, the SDK ignores the region. For `en-GB`, it uses the first English localization of the flow, even when the flow also has `en-GB`.
+- On paywalls from the old Paywall Builder, the SDK only tries the first language in the list.
+
+Pass one of three lists. The list sets the order in which the SDK tries languages, but it can't add a language that the flow lacks.
+
+| Value | The flow appears in | Trade-off |
+|---|---|---|
+| `getLocales()` | The first device language that the flow has, even one your app isn't translated into | The flow can appear in another language than your app's UI |
+| `findBestLanguageTag()` with the languages of your app | The language of your app's UI | The list has one language. When the flow lacks it, users see the default locale. |
+| `selectedLanguage`, then `getLocales()` | The language from the language picker in your app, then the device languages | — |
+
+To pass a list, convert it to locale codes:
+
+```typescript showLineNumbers
+import { findBestLanguageTag, getLocales } from 'react-native-localize';
+
+// The device languages
+const deviceLocales = getLocales().map((locale) => locale.languageTag);
+
+// The language of your app's UI: the best match among the languages of your app, or English
+const appLocales = [findBestLanguageTag(['en', 'fr', 'ko'])?.languageTag ?? 'en'];
+
+// The language from the language picker in your app, then the device languages
+const pickerLocales = [selectedLanguage, ...deviceLocales];
+```
+
+The first two lists give different results in two cases:
+
+- Your app has only English, and the flow has French and English. A French speaker sees French with `getLocales()`, and English with `findBestLanguageTag()`.
+- Your app has Korean, and the flow doesn't. A user with Korean, then Spanish, sees Spanish with `getLocales()`, and the default locale with `findBestLanguageTag()`.
+
+:::tip
+Don't pass only `getLocales()[0]`. It contains one language, so the SDK has no other language to try.
+:::
+
+By default, the core libraries of the operating system select the localization of the flow. For paywalls from the old Paywall Builder, the SDK only reads the first language in `preferredLocales`. To [change how the SDK selects a localization](#select-a-localization-strategy), pass `localizationStrategy`.
+
+To show an embedded flow in another language after the user picks one in your app, pass a new `preferredLocales` list in the `params` of `AdaptyFlowView`. The component recreates the flow view, and the flow starts again from its first screen.
+
+:::tip
+To make flows open sooner, apps on SDK 4.6 and later only load the default locale and the first locale that matches the languages of the user. When the user switches to another locale, the SDK downloads that locale the next time your app creates the flow view. To download it before the app presents the flow, call `createFlowView` right after the user picks a language in your app. Put the language that the user picked at the start of `preferredLocales`.
+:::
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
+
+Pass a single locale code in the `locale` parameter of [`createFlowView`](react-native-get-pb-paywalls#fetch-the-view-configuration), or in the `params` of [`AdaptyFlowView`](react-native-present-paywalls#react-component): the code of the device language, or of the language that the user picked in your app. The `locale` parameter requires SDK 4.0.2 or later.
+
+```typescript showLineNumbers
+import { createFlowView } from 'react-native-adapty';
+
+const view = await createFlowView(flow, { locale: 'pt-BR' });
+```
 
 The match is exact. The SDK compares the code you pass with the localization codes of the flow character by character: it doesn't change the case, doesn't replace underscores (`_`) with hyphens (`-`), and doesn't fall back to the language subtag. For a flow with a `pt-BR` localization, only `pt-BR` matches: `pt-br`, `pt_BR`, and `pt-PT` all miss.
 
 When the code matches no localization, the flow silently renders in its [default locale](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale) — the SDK doesn't return an error and doesn't log a warning.
-
-When the code matches, Adapty merges the localization with the default one: the strings and assets that the matched localization doesn't define come from the default localization.
 
 Omitting the locale code is not the same as asking for the flow's default localization: the SDK substitutes a fixed `en`. A flow whose default locale is `de` still renders in `en` when it has an `en` localization, and falls back to `de` only when it doesn't.
 
@@ -45,43 +110,172 @@ Pass the locale code exactly as the published flow has it: `pt-BR`, not `pt-br` 
 Don't pass a device locale identifier as is. On a device set to English (United States), `getLocales()[0].languageTag` from [`react-native-localize`](https://github.com/zoontek/react-native-localize) returns `en-US`, which misses a flow that has only `en`. Before you pass a device locale identifier, convert it to a code that the flow has.
 :::
 
-### Onboardings
+</TabItem>
+</Tabs>
 
-Onboardings are localized on the server, and the server rules tolerate other formats. When you pass a `locale` to [`getOnboarding`](react-native-get-onboardings):
+## Test which localization a user sees
 
-1. The locale string is converted to lowercase and all the underscores (`_`) are replaced with hyphens (`-`)
-2. Adapty looks for the localization with the fully matching locale code
-3. If no match is found, Adapty takes the substring before the first hyphen (`pt` for `pt-br`) and looks for the matching localization
-4. If no match is found again, Adapty returns the content for the onboarding's default locale
+<Tabs groupId="react-native-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
 
-This way `pt_BR`, `pt-BR`, and `pt-br` all resolve to the same onboarding localization.
+To find out which localization a user sees, test the flow on a device:
 
-## Implementing localizations
+1. In a debug build of your app, print the `locale` of the flow view. It contains the code of the displayed localization:
 
-In SDK v4, you don't pass a locale code when you fetch a flow — the SDK loads all of its localizations when the flow view is built, and applies one of them.
+   ```typescript showLineNumbers
+   const view = await createFlowView(flow, { preferredLocales });
+   console.log(`Flow locale: ${view.locale}`);
+   ```
 
-- **Flows built in the builder**: Your app decides which locale code to pass, such as the device locale or the language from a picker in your app. Pass it as the `locale` parameter of `createFlowView`, or in the `params` prop of the embedded `AdaptyFlowView` component. It's optional — omit it and the flow renders in `en`, or in its [default locale](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale) when the flow has no `en` localization.
+   For `AdaptyFlowView`, print `view.locale` in the [`onAppeared` handler](react-native-handling-events-1#the-view-argument).
+2. In the device settings, move the test language to the top of the language list.
+3. Run the debug build, and open the flow.
+4. In the JavaScript console, such as the **Console** panel of React Native DevTools, find the line that starts with `Flow locale:`. The dashboard shows the same code in lowercase: `pt-br` for `pt-BR`.
 
-  ```typescript showLineNumbers
-  import { createFlowView } from 'react-native-adapty';
+To test a language without a change to the device settings, pass a fixed `preferredLocales` list, such as `['pt-PT']`, in a debug build.
 
-  const view = await createFlowView(flow, { locale: 'es' });
-  ```
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
-  `view.locale` reports the localization the view was actually built with — the locale you requested when that localization exists, and the flow's default otherwise. Both the `locale` parameter and `view.locale` require React Native SDK 4.0.2 or later, and `view.locale` is `undefined` on earlier versions.
+When the code you pass matches no localization of the flow, the SDK uses the default locale without raising an error or logging a warning. To find out which localization a user sees, test the flow on a device:
 
-  The embedded `AdaptyFlowView` component creates its own view, so there is nothing for your code to read `locale` from. Take the localization from the object that its [`onAppeared` handler](react-native-handling-events-1#the-view-argument) receives instead:
+1. In a debug build of your app, print the `locale` of the flow view. On SDK 4.0.2 or later, it contains the code of the displayed localization:
 
-  ```typescript showLineNumbers
-  <AdaptyFlowView
-    flow={flow}
-    params={{ locale: 'es' }}
-    onAppeared={(view) => setScreenLocale(view.locale)}
-  />
-  ```
+   ```typescript showLineNumbers
+   const view = await createFlowView(flow, { locale: 'pt-BR' });
+   console.log(`Flow locale: ${view.locale}`);
+   ```
 
-  The `onAppeared` argument requires React Native SDK 4.0.3 or later.
-- **Custom (remote config) paywalls**: `getFlow` returns every configured localization in `flow.remoteConfigs`. Each entry has a `lang` code and a `data` object. Select the entry that matches the user, with your own fallback:
+   For `AdaptyFlowView`, print `view.locale` in the [`onAppeared` handler](react-native-handling-events-1#the-view-argument), on SDK 4.0.3 or later.
+2. In the device settings, select the test language and region.
+3. Run the debug build, and open the flow.
+4. In the JavaScript console, such as the **Console** panel of React Native DevTools, find the line that starts with `Flow locale:`. When the code differs from the code you passed, the flow has no localization with exactly that code.
+
+To test a code without a change to the device settings, pass a fixed `locale`, such as `'pt-BR'`, in a debug build.
+
+</TabItem>
+</Tabs>
+
+When part of the flow still appears in the default locale, the displayed localization has no translation for that part. To fill the gaps, [translate the missing rows](add-paywall-locale-in-adapty-paywall-builder#manage-localizations-and-translations) in the Flow & Paywall Builder.
+
+## Select which locales to add to a flow
+
+To cover most users, you don't need to add every possible locale. When you [add locales](add-paywall-locale-in-adapty-paywall-builder#add-and-set-up-a-locale) in the **Select languages** field, follow three rules:
+
+- Add a language without a region. For example, `de` covers German speakers in Germany, Austria, and Switzerland.
+- Only add a regional locale for a second translation of a language, such as `fr-ca` in addition to `fr`.
+- Add every language that your users read. The SDK doesn't match one language to another, such as Catalan to Spanish. Catalan speakers see their next preferred language that the flow has, or the default locale.
+
+:::important
+These rules need React Native SDK 4.6 or later. Apps on any Adapty SDK from 4.0 to 4.4 match a single locale code exactly. Keep every code that those apps pass, such as an existing `zh` or `pt-br`.
+:::
+
+### Select codes for Chinese, Spanish, and Portuguese
+
+The **Select languages** field has more than one code for Chinese, Spanish, and Portuguese. Add the codes from the table:
+
+| Language | Add | Users see |
+|---|---|---|
+| Chinese | `zh-hans` and `zh-hant`, not a new `zh`. Only add `zh-hk` for a separate Hong Kong translation. | `zh-hans` in China and Singapore, and `zh-hant` in Taiwan, Hong Kong, and Macau. |
+| Cantonese | `yue`, always with `zh-hant` | `yue` on devices set to Cantonese, and `zh-hant` on devices set to Traditional Chinese. Without `zh-hant`, iOS users on devices set to Traditional Chinese see written Cantonese. |
+| Spanish | `es` and `es-419`, not a new `es-mx` | `es` in Spain, and `es-419` in Latin America and the United States. |
+| Portuguese | `pt-br` for Brazilian Portuguese, and `pt` for European Portuguese | `pt-br` in Brazil, and `pt` in Portugal. |
+
+If your flow is localized into multiple regional variants of the same language, serve a less region-specific locale as well — to catch language varieties that fall outside of those that you explicitly support. Without such a fallback, users from other regions on iOS are served a random locale in the language group — and you can't set which one. For example, a user with `es-MX` can see `es-ar`, `es-co`, or `es-es`. To target such users, add the regionless `es` locale, or the pan-American `es-419` locale.
+
+### Start from a recommended set of locales
+
+To plan translations in stages, start from one of three sets. Each set contains the previous one.
+
+| Set | Locales | Total |
+|---|---|---|
+| Minimal | `en`, `es`, `pt-br`, `fr`, `de`, `it`, `ru`, `ja`, `ko`, `zh-hans`, `zh-hant` | 11 |
+| Extended | The minimal set and `tr`, `pl`, `nl`, `sv`, `da`, `no`, `fi`, `uk`, `ar`, `he`, `hi`, `id`, `th`, `vi`, `es-419`, `pt` | 27 |
+| Broad | The extended set and `cs`, `sk`, `hu`, `ro`, `el`, `bg`, `hr`, `sl`, `lt`, `lv`, `et`, `ca`, `kk`, `ms`, `fil`, `fa`, `ur`, `bn`, `ta`, `te`, `mr`, `fr-ca` | 49 |
+
+In these sets, users see the following locales:
+
+- In the minimal set, `es` covers Spanish speakers in every country, and `pt-br` covers Portuguese speakers in Portugal too.
+- In the extended set, `es-419` and `pt` are second translations. With them, `es` serves Spain, and `pt` serves Portugal. Translate `pt` into European Portuguese.
+- Catalan and Malay speakers only see their language in its own locale: `ca` or `ms`. The SDK doesn't show them Spanish or Indonesian instead.
+
+### Select the default locale
+
+Users see the default locale when the flow has none of their languages. A new flow starts with `en` as its only locale and its default. To change it, [set another locale as default](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale).
+
+Follow three rules for the default locale:
+
+- For users without a matching locale, select the language that most of them understand. Usually, that's English, not the language of your main market.
+- Translate the default locale fully. Users without a matching locale see the whole flow in the default locale. Users with a matching locale see the flow in their language. Any untranslated part appears in the default locale.
+- Don't select a language with two scripts, such as Chinese. Users of the other script may not read the default locale.
+
+## Select a localization strategy
+
+The `localizationStrategy` parameter sets how the SDK selects the localization of a flow. With the default value, `'auto'`, the SDK treats flows from the two builders differently:
+
+- For flows from the Flow & Paywall Builder, the core libraries of the operating system select the localization.
+- For paywalls from the old Paywall Builder, the SDK only reads the first language in `preferredLocales`.
+
+For a paywall from the old Paywall Builder, the SDK looks for a locale with the full code of the first language, then with shorter versions of this code (`pt-br`, then `pt`), and otherwise shows the default locale. The SDK ignores the other languages in `preferredLocales`, even after you republish the paywall. To make the SDK try every language in `preferredLocales`, [move the paywall to the Flow & Paywall Builder](convert-paywall-to-flow). Then serve the new flow from a flow placement.
+
+To change how the SDK matches the user's languages with the locales of the flow, pass one of the following values in the `localizationStrategy` parameter:
+
+- `'system'`: the core libraries of the operating system select the localization of every flow, paywalls from the old Paywall Builder included.
+- `'legacy'`: the SDK only reads the first language for every flow. This value doesn't bring back the exact matching of SDK 4.4. Don't pass `legacy` for flows from the Flow & Paywall Builder: it misses their locales with a region or a script, such as `pt-BR`.
+- `{ customResolver, fallbackResolver }`: [your code picks the localization](#pick-a-flows-localization-in-your-own-code).
+
+```typescript showLineNumbers
+<AdaptyFlowView
+  flow={flow}
+  params={{
+    preferredLocales: getDeviceLanguages(), // e.g. ['pt-BR', 'en']
+    localizationStrategy: 'auto',
+  }}
+  onAppeared={view => console.log(view.locale)} // the localization the view was built with
+/>
+```
+
+### Pick a flow's localization in your own code
+
+:::important
+A custom localization resolver introduces delay during the initial loading of the flow, and creates one more point of failure. Use with caution.
+:::
+
+Some languages have several writing systems, or scripts. For example, Azerbaijani has a Latin and a Cyrillic script. A flow with `az` only matches Azerbaijani in its main script, Latin. When a device lists Azerbaijani in Cyrillic (`az-Cyrl`) but not in Latin, the flow appears in its default locale. To show `az` instead, or to pick the localization by other rules of your own, write a function of the `FlowCustomLocalizationResolver` type. Then pass it in the `customResolver` field of `localizationStrategy`.
+
+iOS and Android match languages by different rules, so the same user can see different localizations of a flow on each platform. The SDK calls your custom resolver on both platforms, so users see the same localization.
+
+The following rules apply to the resolver:
+
+- The SDK doesn't call the resolver for a flow with one localization. The flow appears in that localization.
+- The SDK calls the resolver with the list that your app passed and a `FlowLocalizationSource` with the flow's `locales` and `defaultLocale`. The SDK calls the resolver for an empty list too. The `locales` come in no fixed order.
+- To show a localization, return a code from `locales` or `defaultLocale`, spelled exactly the same, case included: `ar`, not `AR`.
+- If the resolver returns any other code or `undefined`, or throws an error, the SDK uses the built-in resolver from the `fallbackResolver` field. Without `fallbackResolver`, the SDK uses `'auto'`.
+- Return the code synchronously, within about 2 seconds. For a `Promise` or a late code, the SDK uses `fallbackResolver`.
+- The SDK calls the resolver when it creates the flow view. When you pass another resolver function to a mounted `AdaptyFlowView`, the component keeps its flow view, and the SDK calls the new function the next time it creates the view.
+
+```typescript showLineNumbers
+const view = await createFlowView(flow, {
+  preferredLocales: ['pt-BR', 'en'],
+  localizationStrategy: {
+    customResolver: (preferredLocales, source) =>
+      preferredLocales.find(l => source.locales.includes(l)),
+    fallbackResolver: 'system',
+  },
+});
+```
+
+## Locale code standard at Adapty
+
+Adapty locale codes follow the [BCP 47 standard](https://en.wikipedia.org/wiki/IETF_language_tag): a language subtag, then an optional script or region subtag, separated by hyphens. The **Select languages** field shows the codes in lowercase: `en` (English), `pt-br` (Portuguese, Brazil), `zh-hans` (Simplified Chinese), and `zh-hant` (Traditional Chinese).
+
+## Localize custom paywalls and onboardings
+
+SDK 4.6 only changes the localization rules for flows. Custom paywalls and onboardings work as in SDK 4.4.
+
+### Pick a custom paywall's remote config by language
+
+`getFlow` has no `locale` parameter. For a custom paywall, `getFlow` returns every configured localization in `flow.remoteConfigs`. Each entry has a `lang` code and a `data` object. Pick the entry that matches the user, with your own fallback:
 
 ```typescript showLineNumbers
 import { adapty } from 'react-native-adapty';
@@ -92,6 +286,19 @@ const config = flow.remoteConfigs?.find((c) => c.lang === 'en') ?? flow.remoteCo
 ```
 
 Adapty stores those `lang` codes in the format described in [Locale code standard at Adapty](#locale-code-standard-at-adapty). The SDK doesn't match remote configs against a locale, so which entry to apply is up to your app.
+
+### Pass a locale to an onboarding
+
+<OnboardingDeprecation />
+
+`getOnboarding` keeps its `locale` parameter in SDK 4.6. When you pass a `locale` to [`getOnboarding`](react-native-get-onboardings), the server picks the localization:
+
+1. The locale string is converted to lowercase and all the underscores (`_`) are replaced with hyphens (`-`)
+2. Adapty looks for the localization with the fully matching locale code
+3. If no match is found, Adapty takes the substring before the first hyphen (`pt` for `pt-br`) and looks for the matching localization
+4. If no match is found again, Adapty returns the content for the onboarding's default locale
+
+This way `pt_BR`, `pt-BR`, and `pt-br` all resolve to the same onboarding localization.
 
 </SDKv4>
 
@@ -152,7 +359,7 @@ import { adapty } from 'react-native-adapty';
 
 const MyComponent = () => {
   const { t } = useTranslation();
-  
+
   const fetchPaywall = async () => {
     const locale = t('adapty_paywalls_locale');
     // pass locale code to adapty.getPaywall or adapty.getPaywallForDefaultAudience method

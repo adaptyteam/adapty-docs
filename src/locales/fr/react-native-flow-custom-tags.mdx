@@ -22,10 +22,31 @@ Passez les valeurs de votre application dans le champ `customTags` des paramètr
 - Chaque valeur est la chaîne que les utilisateurs voient à la place de la balise.
 - Chaque valeur doit être lisible par un humain, par exemple "1 250" et non "1250.0". Adapty ne la formate pas et ne la traduit pas.
 
-`createFlowView` lit les valeurs une seule fois, lors de la création de la vue, elles ne changent donc pas pendant que le flow est ouvert. Si les `params` d'un `AdaptyFlowView` monté changent, le composant recrée la vue du flow, et le flow recommence depuis son premier écran. Gardez les `params` identiques pendant que le flow est ouvert.
+`createFlowView` lit les valeurs une seule fois, lors de la création de la vue, donc elles ne changent pas tant que le flow est ouvert. Si les `params` d'un `AdaptyFlowView` monté changent, le composant recrée la vue du flow, et le flow redémarre depuis son premier écran. Gardez les `params` identiques pendant que le flow est ouvert.
 
 <Tabs>
 <TabItem value="component" label="React component" default>
+
+<Tabs groupId="react-native-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```typescript showLineNumbers title="React Native (TSX)"
+
+const flowParams = {
+  preferredLocales: getLocales().map((locale) => locale.languageTag),
+  customTags: {
+    'username': 'DragonSlayer42',
+    'coins': '1,250',
+  },
+};
+
+function MyFlow({ flow }: { flow: AdaptyFlow }) {
+  return <AdaptyFlowView flow={flow} params={flowParams} style={{ flex: 1 }} />;
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```typescript showLineNumbers title="React Native (TSX)"
 
@@ -42,7 +63,33 @@ function MyFlow({ flow }: { flow: AdaptyFlow }) {
 ```
 
 </TabItem>
+</Tabs>
+
+</TabItem>
 <TabItem value="modal" label="Présentation modale">
+
+<Tabs groupId="react-native-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```typescript showLineNumbers title="React Native"
+
+const customTags = {
+  'username': 'DragonSlayer42',
+  'coins': '1,250',
+};
+
+try {
+  const preferredLocales = getLocales().map((locale) => locale.languageTag);
+
+  const view = await createFlowView(flow, { preferredLocales, customTags });
+  await view.present();
+} catch (error) {
+  // handle the error
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```typescript showLineNumbers title="React Native"
 
@@ -62,9 +109,12 @@ try {
 </TabItem>
 </Tabs>
 
+</TabItem>
+</Tabs>
+
 <FlowCustomTagsVerify />
 
-Si votre application définit déjà des valeurs de tags personnalisés pour les paywalls de l'ancien Paywall Builder, consultez [les différences entre les tags personnalisés dans les flows et l'ancien Paywall Builder](migrate-to-flows#custom-tags-from-the-old-paywall-builder).
+Si votre application définit déjà des valeurs de balises personnalisées pour les paywalls de l'ancien Paywall Builder, consultez [les différences des balises personnalisées dans les flows](migrate-to-flows#custom-tags-from-the-old-paywall-builder).
 
 ## Ce que les utilisateurs voient sans valeur \{#what-users-see-without-a-value\}
 
@@ -82,7 +132,62 @@ Si votre application définit déjà des valeurs de tags personnalisés pour les
 
 Récupérez le poids et la taille depuis les événements `flow_user_input` du flow d'onboarding, comme indiqué dans [Traiter les données des flows](react-native-flow-input). Pour savoir que l'utilisateur a atteint le dernier écran, attendez un événement `flow_screen_showed` avec `is_last_screen` défini à `true`, comme indiqué dans [Suivre les vues d'écran des flows](react-native-flow-screen-views). Lorsque l'utilisateur ferme le flow d'onboarding après cet écran, calculez l'IMC. Ensuite, créez la vue du paywall et transmettez l'IMC pour le tag personnalisé `bmi`.
 
-Enregistrez les gestionnaires suivants sur `onboardingView`, la vue que `createFlowView` renvoie pour le flow d'onboarding. Le composant `AdaptyFlowView` ne dispose pas de gestionnaire `onDisappeared`, donc cet exemple ne fonctionne pas avec lui.
+Enregistrez les gestionnaires suivants sur `onboardingView`, la vue renvoyée par `createFlowView` pour le flow d'onboarding. Le composant `AdaptyFlowView` n'a pas de gestionnaire `onDisappeared`, donc cet exemple ne fonctionne pas avec lui.
+
+<Tabs groupId="react-native-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 ou version ultérieure" default>
+
+```javascript showLineNumbers title="React Native"
+
+const bodyAnswers = {};
+let reachedLastScreen = false;
+
+const unsubscribe = onboardingView.setEventHandlers({
+  onAnalytics(name, params) {
+    if (name === 'flow_screen_showed' && params.is_last_screen) {
+      reachedLastScreen = true;
+    }
+    if (name === 'flow_user_input' && typeof params.value === 'string') {
+      bodyAnswers[params.element_id] = params.value;
+    }
+    return false; // keep the flow open
+  },
+  onDisappeared() {
+    // Number inputs send their values as strings.
+    const weight = Number(bodyAnswers.weight);
+    const height = Number(bodyAnswers.height);
+    const finished = reachedLastScreen;
+    delete bodyAnswers.weight;
+    delete bodyAnswers.height;
+    reachedLastScreen = false;
+
+    if (finished && weight > 0 && height > 0) {
+      const heightInMeters = height / 100;
+      const bmi = weight / (heightInMeters * heightInMeters);
+      showBmiPaywall(bmi.toLocaleString(undefined, { maximumFractionDigits: 1 }));
+    }
+    return false;
+  },
+});
+
+async function showBmiPaywall(bmi) {
+  try {
+    const flow = await adapty.getFlow('bmi_paywall');
+    const preferredLocales = getLocales().map((locale) => locale.languageTag);
+
+    const view = await createFlowView(flow, {
+      preferredLocales,
+      customTags: { 'bmi': bmi },
+    });
+    await view.present();
+  } catch (error) {
+    // handle the error
+  }
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```javascript showLineNumbers title="React Native"
 
@@ -128,7 +233,10 @@ async function showBmiPaywall(bmi) {
 }
 ```
 
-`toLocaleString` utilise le séparateur décimal de la locale de l'utilisateur : « 22.7 » en anglais, « 22,7 » en allemand.
+</TabItem>
+</Tabs>
+
+`toLocaleString` utilise le séparateur décimal de la langue de l'utilisateur : "22.7" en anglais, "22,7" en allemand.
 
 ### Enregistrer l'IMC dans le profil de l'utilisateur \{#save-the-bmi-to-the-users-profile\}
 

@@ -1,0 +1,126 @@
+---
+title: "Adapty React Native SDKをv4.6に移行する"
+description: "Adapty React Native SDK v4.6への移行：createFlowViewおよびAdaptyFlowViewに1つのロケールではなくユーザーの言語を渡す方法と、ユーザーに表示される内容の確認方法について説明します。"
+metadataTitle: "Adapty React Native SDK v4.6への移行 | Adapty ドキュメント"
+---
+
+Adapty React Native SDK 4.4からv4.6にアップデートするには、`react-native-adapty`パッケージを4.6.0にアップデートし、このガイドのすべての変更を適用してください。4.3以前のバージョンをお使いの場合は、先に[v4.4の変更](migration-to-react-native-sdk-44)を適用する必要があります。
+
+4.6では、`createFlowView`と`AdaptyFlowView`は、オプションのロケールコードを指定する`locale`の代わりに、`preferredLocales`にロケールの配列を必要とします。SDKは[このリストからフローのローカライゼーションを選択します](react-native-localizations-and-locale-codes)。
+
+:::warning
+コードを変更しない限り、アプリは実行時に失敗します。SDK 4.6 では、すべての `createFlowView` 呼び出しと `AdaptyFlowView` コンポーネントに [`preferredLocales`](#replace-locale-with-the-users-languages) が必要です。`preferredLocales` がない場合、`createFlowView` はコード `2009`（`encodingFailed`）で失敗し、`AdaptyFlowView` はレンダリング時にエラーをスローします。
+
+`preferredLocales` を追加すると、SDK 4.6 はユーザーの言語をフローのロケールにより正確に照合します。その結果、[既存ユーザーに表示されるロケールが変わる場合があります](#what-users-see-after-the-update)。
+:::
+
+## クイックリファレンス \{#quick-reference\}
+
+| 変更前 | 変更後 |
+|---|---|
+| `createFlowView(flow, { locale: 'fr' })` | `createFlowView(flow, { preferredLocales })`、`preferredLocales` は `react-native-localize` の `getLocales()` から取得 |
+| `<AdaptyFlowView params={{ locale: 'fr' }} />` | `<AdaptyFlowView params={{ preferredLocales }} />` |
+| `locale`: 任意 | `preferredLocales`: 必須 |
+| `locale` なし: デバイスの言語に関わらず `en` が表示される。フローに `en` がない場合はデフォルトロケールが表示される | `preferredLocales: []`: デバイスの言語に関わらず、すべてのユーザーにフローのデフォルトロケールが表示される |
+| ストラテジーパラメータなし | `localizationStrategy`（任意）。デフォルト値 `'auto'` はほとんどのアプリに適している |
+| iOS では、ファイルがアプリバンドルに存在しない場合、`setFallback` と `createFlowView` がコード `0` で失敗する | `setFallback` はコード `2006` で失敗し、`createFlowView` はコード `3001` で失敗する |
+
+## `locale` をユーザーの言語設定に置き換える \{#replace-locale-with-the-users-languages\}
+
+4.6 では、`createFlowView` と `AdaptyFlowView` は `locale` の代わりに `preferredLocales` リストを受け取ります。`preferredLocales` パラメータは必須です。コードに `preferredLocales` がない場合や `locale` を渡している場合、TypeScript は次のいずれかのエラーを報告します。
+
+- `createFlowView(flow)`: `Expected 2 arguments, but got 1.`
+- `AdaptyFlowView` に `params` がない: `Property 'params' is missing in type …`
+- `params` に `preferredLocales` がない: `Property 'preferredLocales' is missing in type …`
+- `params` に `locale` がある: `Object literal may only specify known properties, and 'locale' does not exist in type 'CreateFlowViewParamsInput'.`
+
+すべての `createFlowView` 呼び出しと `AdaptyFlowView` コンポーネントを更新してください。`getOnboarding` の `locale` パラメータは変更不要です。
+
+Adapty SDK はデバイスの言語を自動的に読み取りません。ユーザーが設定した順序で言語を取得するには、[`react-native-localize`](https://github.com/zoontek/react-native-localize) の `getLocales()` を呼び出してください。
+
+<Tabs>
+<TabItem value="create-flow-view" label="createFlowView" default>
+
+```diff showLineNumbers
++ import { getLocales } from 'react-native-localize';
++
++ const preferredLocales = getLocales().map((locale) => locale.languageTag);
++
+- const view = await createFlowView(flow, { locale: 'fr' });
++ const view = await createFlowView(flow, { preferredLocales });
+```
+
+</TabItem>
+<TabItem value="flow-view" label="AdaptyFlowView">
+
+```diff showLineNumbers
++ import { getLocales } from 'react-native-localize';
++
+  const flowParams = useMemo(() => ({
+-   locale: 'fr',
++   preferredLocales: getLocales().map((locale) => locale.languageTag),
+  }), []);
+
+  return <AdaptyFlowView flow={flow} params={flowParams} />;
+```
+
+</TabItem>
+</Tabs>
+
+4.4 でアプリが渡していた内容によって、4.6 で渡すべき内容が決まります：
+
+- アプリが `getLocales()[0].languageTag` などのデバイスの値を渡していた場合は、代わりに `getLocales()` のリストを渡してください。値を変換していたコードは削除してください。4.6 では大文字・小文字の区別やセパレーターは問題ありません。
+- アプリ内でユーザーが選択した言語を渡していた場合は、`[selectedLanguage]` を先頭に置き、その後に `getLocales()` のリストを続けてください。ペイウォールビルダーのフローにその言語がない場合、SDK はデバイスの言語を順に試します。
+- `locale` なしでフロービューを作成していた場合は、`getLocales()` のリストを指定した `preferredLocales` を追加してください。
+
+アプリのUI言語でフローを表示するには、その言語のみを渡してください。2つのリストの違いについては、[ユーザーの言語をSDKに渡す](react-native-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk)をご覧ください。
+
+すべてのユーザーにフローをデフォルトロケールで表示するには、空のリストを渡してください：`preferredLocales: []`。
+
+`localizationStrategy` を渡す必要はありません。指定しない場合、SDK は `'auto'` を使用します。これはフロー & ペイウォールビルダーのフローと旧ペイウォールビルダーのペイウォールに適しています。[その他のストラテジー](react-native-localizations-and-locale-codes#select-a-localization-strategy)は、SDK が言語を照合する方法を変更します。
+
+## アップデート後にユーザーが見るもの \{#what-users-see-after-the-update\}
+
+以下の表は、デフォルトの `localizationStrategy` を使用した場合に、SDK 4.4 と SDK 4.6 でユーザーに表示されるロケールを比較したものです。
+
+| アプリが渡す値 | フローが持つロケール | 4.4 | 4.6 |
+|---|---|---|---|
+| 言語なし：4.4では`locale`なし、4.6では`[]` | 任意のロケール | フローに`en`があればそれを使用、なければデフォルトロケール | デフォルトロケール |
+| `pt_BR`のように異なる大文字小文字やセパレーターを持つコード | `pt-BR` | デフォルトロケール | `pt-BR` |
+| `pt-BR`のような地域コード | `pt`のように地域なしの言語コード | デフォルトロケール | `pt` |
+| `zh-TW`のようにスクリプトを含意する地域コード | `zh-hant`のようなスクリプトコード | デフォルトロケール | `zh-hant`；旧ペイウォールビルダーのペイウォールではデフォルトロケール |
+| `fr`、次に`de`のように複数の言語 | `fr`ではなく`de` | デフォルトロケール | `de`；旧ペイウォールビルダーのペイウォールではデフォルトロケール |
+
+SDK 4.0〜4.4 を使用しているアプリバージョンでは、ユーザーがアプリを更新するまで、フローに対して完全一致が維持されます。
+
+:::important
+`legacy` ストラテジーでは、SDK v4.4 の完全一致を再現することはできません。ユーザーに表示されるコンテンツに差異が生じる可能性がありますが、新しいマッチングはほとんどのユーザーにとってより良いエクスペリエンスを提供します。
+:::
+
+デバイスに表示されるローカライゼーションを確認するには、`view.locale` を参照してください。テスト手順については、[ユーザーに表示されるローカライゼーションのテスト](react-native-localizations-and-locale-codes#test-which-localization-a-user-sees)をご覧ください。
+
+## フローのロケールを確認する \{#review-the-locales-of-your-flows\}
+
+SDK 4.6 は公開済みのフローを現在のロケールで表示します。ユーザーに各フローを読める言語で表示するには、以下の3つのルールに従ってください。
+
+- デフォルトロケールは必ず完全に翻訳してください。フローにユーザーの言語がない場合に表示されます。デフォルトの確認・変更方法については、[デフォルトロケールの設定](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale)をご覧ください。
+- Adapty SDK 4.0〜4.4 を使用しているアプリは、渡されたロケールコードをすべてそのまま使用してください。これらのアプリはコードを完全一致で照合します。
+- Traditional Chinese に設定されたデバイスで `zh` のフローを表示するには、[`zh-hant`](react-native-localizations-and-locale-codes#select-codes-for-chinese-spanish-and-portuguese) を追加してください。SDK 4.6 は `zh` を Simplified Chinese のみに照合します。`zh-hant` がない場合、該当デバイスのユーザーにはフローにある次の優先言語、またはデフォルトロケールが表示されます。
+
+## iOS でのビューの表示とクローズ \{#present-and-close-views-on-ios\}
+
+SDK 4.6 以降では、iOS アプリはアプリ内ブラウザやダイアログがフローまたはオンボーディングビューの上に開いている場合、そのビューを表示中として扱います：
+
+- そのビューに対する `present()` は、表示中のビューに対する操作と同様に、コード `3001`（`wrongParam`）の `AdaptyError` で失敗します。
+- `dismiss()` はブラウザまたはダイアログと一緒にビューを閉じます。
+
+## iOSでのファイル未検出エラーコードの処理 \{#handle-the-error-codes-of-missing-files-on-ios\}
+
+SDK 4.6以降、iOSアプリでは指定したファイルがアプリバンドルに存在しない場合、特定のエラーコードが返されます：
+
+| 呼び出し | ファイル | 4.4でのコード | 4.6でのコード |
+|---|---|---|---|
+| `adapty.setFallback` | iOSの[フォールバックファイル](react-native-use-fallback-paywalls) | `0`（`unknown`） | `2006`（`decodingFailed`） |
+| `createFlowView` | [`customAssets`](react-native-get-pb-paywalls#customize-assets)内のローカルファイル | `0`（`unknown`） | `3001`（`wrongParam`） |
+
+コードでこれらの呼び出しのエラーコードを `0` と比較している場合は、代わりに 4.6 のコードと比較してください。

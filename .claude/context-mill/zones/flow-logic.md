@@ -945,3 +945,8 @@ needed in place.
   with the `mock-screenshots` skill; retake it with **Location while using the app** selected and the
   three sections visible, from the branch that ships the select until it reaches the dashboard's main
   branch.
+- **Archiving a flow is refused while any A/B test that is not archived uses it (backend code,
+  2026-12-07).** Live, draft and stopped tests all block it; only archived tests don't. A draft test isn't
+  assigned to a placement, so a flow on no placement can still be "in use". `archive-flows` says this in
+  its "Before you archive the flow" list. Ticket language: "can't archive the flow, it says it's in use but
+  it isn't on any placement".
