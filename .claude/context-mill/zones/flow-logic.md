@@ -713,12 +713,16 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   Response rate ("x% kept the default"), **Best converting answer**, **Best vs worst** (pp), **Most chosen
   answer**; flow order by default, sortable heads cycle highest → lowest → flow order. Cards have no chart: a
   table with **Users** (share bar), **CR purchases**, **CR trials**, **ARPU**, **Revenue**, the default option
-  marked "· default". Sections start collapsed above 8 questions; **Expand all** / **Collapse all** under the
-  summary. **Few users** = fewer than 30 users (grey, never best, no comparison); the same floor in the split
-  funnel and in the "Only N users match these filters" note. With answer filters on: a lighter "all:" bar in
+  marked "· default" when some users kept it. A section toggles only by the arrow at the end of its header;
+  sections start collapsed above 8 questions; an icon button (tooltip **Expand all** / **Collapse all**) next to
+  the hide switch, shown with more than one section. **Few users** = fewer than 30 users (grey, never best, no
+  **CR purchases** change, the `all:` share stays); a question reached by fewer than 30 users is marked in the
+  summary too (no Response rate change, sorts after the others by a rate column); the same floor in the split
+  funnel and in the "Only N users match these filters" note. A filtered question's selected answers show no
+  `all:` share, and no CR purchases change when it is the only answer filter. With answer filters on: a lighter "all:" bar in
   **Users**, "x pp vs all users" under **CR purchases**, deltas in the summary, "Filtered:" on the filtered
   question's row. Funnel: answer filters and the split survive a version switch as grey dashed chips (**Not in
-  vN**, **Not sent to analytics in vN**, **Answers not in vN**, "+N not in vN" for some values), still counting
+  vN**, also for a version with no list of questions, **Not sent to analytics in vN**, **Answers not in vN**, "+N not in vN" for some values), still counting
   toward the 10; one note lists few users, filters that don't apply, and "steps before step N show no
   drop-off". Split: the chart becomes **Funnel by answer · <question>**, one line per answer plus a dashed
   **All users** (**Filtered users** with filters) reference, up to 5 lines, answers under 30 users hidden, up to
