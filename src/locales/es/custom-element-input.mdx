@@ -1,0 +1,115 @@
+---
+title: "Actualizar una variable de flow desde una entrada personalizada"
+description: "Añade un slider personalizado y envía cada cambio a una variable del flow abierto con sendAppMessage."
+metadataTitle: "Actualizar una variable de flow desde una entrada personalizada | iOS SDK | Documentación de Adapty"
+---
+
+Sigue esta receta para crear un [elemento de entrada personalizado](flow-custom-elements) que actualice automáticamente una variable de flow. En este ejemplo, añades un slider donde los usuarios eligen su objetivo semanal de entrenamiento. Tu app renderiza el slider como una vista nativa de SwiftUI y envía cada cambio a una variable de flow con [`sendAppMessage`](flow-app-values). Los elementos de texto y condicionales en la misma pantalla se actualizan al instante, sin cerrar el flow.
+
+## Antes de empezar
+
+- Actualiza tu app a Adapty iOS SDK 4.4 o posterior. Las versiones anteriores del SDK muestran el [contenido de respaldo](flow-custom-elements#set-fallback-content) para cada elemento personalizado e ignoran `sendAppMessage`.
+- Configura tu app para [obtener](get-pb-paywalls) y [mostrar](ios-present-paywalls) flows.
+
+<CustomElementInputBuilderSetup />
+
+## 3. Crea la vista del slider \{#3-create-the-slider-view\}
+
+Crea una vista SwiftUI que muestre un slider del `1` al `7` y llame a un callback cada vez que el usuario arrastre o pulse sobre un nuevo valor:
+
+```swift showLineNumbers title="Swift"
+
+struct WorkoutSliderView: View {
+    let onChange: @MainActor (Int) -> Void
+
+    @State private var workouts = 3.0
+
+    var body: some View {
+        Slider(
+            value: Binding(
+                get: { workouts },
+                set: { newValue in
+                    workouts = newValue
+                    onChange(Int(newValue))
+                }
+            ),
+            in: 1...7,
+            step: 1
+        )
+        .padding(.horizontal)
+    }
+}
+```
+
+## 4. Vincula el slider con el elemento personalizado y envía los valores \{#4-match-the-slider-to-the-custom-element-and-send-values\}
+
+Escribe un [resolver](ios-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) que devuelva `WorkoutSliderView` para el Type `workout_slider` y el ID `weekly_workout_slider`:
+
+```swift showLineNumbers title="Swift"
+
+struct WorkoutSliderResolver: AdaptyUICustomElementsResolver {
+    let onSelectWorkouts: @MainActor (Int) -> Void
+
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        guard type == "workout_slider", id == "weekly_workout_slider" else {
+            return nil // another custom element: show the fallback
+        }
+        return AnyView(WorkoutSliderView(onChange: onSelectWorkouts))
+    }
+}
+```
+
+Cuando obtengas la configuración del flow, guarda una referencia a ella para que el callback `onChange` del slider pueda llamar a [`sendAppMessage`](flow-app-values#send-the-message) mientras el flow está abierto:
+
+```swift showLineNumbers title="Swift"
+func showFitnessOnboarding() async {
+    do {
+        let flow = try await Adapty.getFlow(placementId: "fitness_onboarding")
+        var flowConfiguration: AdaptyUI.FlowConfiguration?
+
+        let resolver = WorkoutSliderResolver { workouts in
+            flowConfiguration?.sendAppMessage([
+                "type": "set_variables",
+                "values": [
+                    "weekly_workouts": workouts,
+                ],
+            ])
+        }
+
+        let configuration = try await AdaptyUI.getFlowConfiguration(
+            forFlow: flow,
+            customElementsResolver: resolver
+        )
+        flowConfiguration = configuration
+
+        let flowController = try AdaptyUI.flowController(
+            with: configuration,
+            delegate: self
+        )
+        present(flowController, animated: true)
+    } catch {
+        // handle the error
+    }
+}
+```
+
+Si tu app define un [resolver de toda la app](ios-flow-custom-elements#set-an-app-wide-resolver), este resolver lo reemplaza en este flow. Si el flow tiene otros elementos personalizados, pasa el resolver de toda la app a `WorkoutSliderResolver` y llámalo para sus Types e IDs, como en [Adjuntar un resolver a un flow](ios-flow-custom-elements#attach-a-resolver-to-one-flow).
+
+:::note
+Esta receta usa `sendAppMessage` de `flowConfiguration` para actualizar la variable. No uses el método `sendMessage` de `AdaptyUICustomElementContext` — está reservado para futuras capacidades de Adapty.
+:::
+
+## 5. Prueba en un dispositivo \{#5-test-on-a-device\}
+
+El Flow & Paywall Builder no puede ejecutar el código de tu app, por lo que el lienzo solo muestra el respaldo. Para previsualizar el slider:
+
+1. [Publica el flow](builder-save-publish). Para ver la última versión publicada en lugar de una en caché, registra el dispositivo como [dispositivo de prueba](test-devices).
+2. Ejecuta una compilación de tu app que incluya el resolver. Abre la pantalla, arrastra o toca el slider hasta `5`, y verifica que el texto del flow cambia a `Target: 5 workouts per week`.
+
+Para probar el respaldo, haz que `WorkoutSliderResolver` devuelva `nil` y vuelve a abrir la pantalla.
+
+Para saber por qué aparece el paywall de respaldo en lugar del slider, sigue las instrucciones de la sección [Probar en un dispositivo](ios-flow-custom-elements#test-on-a-device) de la guía de iOS.

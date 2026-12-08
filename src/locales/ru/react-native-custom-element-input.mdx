@@ -1,0 +1,236 @@
+---
+title: "Обновление переменной флоу из пользовательского ввода"
+description: "Добавьте произвольный слайдер и отправляйте каждое изменение в переменную открытого флоу с помощью sendAppMessage."
+metadataTitle: "Обновление переменной флоу из пользовательского ввода | React Native SDK | Документация Adapty"
+---
+
+Следуйте этому рецепту, чтобы создать [пользовательский элемент ввода](flow-custom-elements), который автоматически обновляет переменную флоу. В этом примере вы добавляете слайдер, где пользователи выбирают цель по тренировкам на неделю. Ваше приложение отрисовывает слайдер как нативный вид iOS или Android и отправляет каждое изменение в ваш JavaScript-код, который обновляет переменную флоу с помощью [`sendAppMessage`](flow-app-values). Текстовые и условные элементы на том же экране обновляются сразу, без закрытия флоу.
+
+## Прежде чем начать \{#before-you-start\}
+
+- Обновите приложение до Adapty React Native SDK 4.4 или новее. В более ранних версиях SDK для каждого кастомного элемента отображается [резервный контент](flow-custom-elements#set-fallback-content), а `sendAppMessage` игнорируется.
+- Настройте приложение для [получения](react-native-get-pb-paywalls) и [отображения](react-native-present-paywalls) флоу.
+- Настройте нативный код приложения для кастомных элементов, как описано в [руководстве по React Native](react-native-flow-custom-elements#before-you-start).
+- На Android [настройте Jetpack Compose](react-native-flow-custom-elements#set-up-jetpack-compose) с Material 3 (`androidx.compose.material3:material3`) в модуле приложения. Слайдер в этом рецепте является composable-компонентом.
+
+<CustomElementInputBuilderSetup />
+
+## 3. Создайте слайдер \{#create-the-slider-view\}
+
+Создайте нативный слайдер от `1` до `7` для каждой платформы и вызывайте коллбэк каждый раз, когда пользователь перетаскивает или нажимает на новое значение:
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+```swift showLineNumbers title="Swift"
+
+struct WorkoutSliderView: View {
+    let onChange: @MainActor (Int) -> Void
+
+    @State private var workouts = 3.0
+
+    var body: some View {
+        Slider(
+            value: Binding(
+                get: { workouts },
+                set: { newValue in
+                    workouts = newValue
+                    onChange(Int(newValue))
+                }
+            ),
+            in: 1...7,
+            step: 1
+        )
+        .padding(.horizontal)
+    }
+}
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+```kotlin showLineNumbers title="Kotlin"
+
+@Composable
+fun WorkoutSlider(onChange: (Int) -> Unit) {
+    var workouts by remember { mutableFloatStateOf(3f) }
+
+    Slider(
+        value = workouts,
+        onValueChange = { newValue ->
+            workouts = newValue
+            onChange(newValue.roundToInt())
+        },
+        valueRange = 1f..7f,
+        steps = 5, // 5 intermediate stops between 1 and 7
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    )
+}
+```
+
+</TabItem>
+</Tabs>
+
+## 4. Привяжите слайдер к кастомному элементу \{#match-the-slider-to-the-custom-element\}
+
+Напишите [резолвер](react-native-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) для каждой платформы, который возвращает слайдер для типа `workout_slider` и ID `weekly_workout_slider`, и передаёт каждое изменение в ваш JavaScript-код:
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+Отправляйте уведомление при изменении значения слайдера и зарегистрируйте резолвер в классе `AppDelegate`:
+
+```swift showLineNumbers title="Swift"
+
+extension Notification.Name {
+    static let workoutSliderChanged = Notification.Name("WorkoutSliderChanged")
+}
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        guard type == "workout_slider", id == "weekly_workout_slider" else {
+            return nil // another custom element: show the fallback
+        }
+        return AnyView(WorkoutSliderView { workouts in
+            NotificationCenter.default.post(
+                name: .workoutSliderChanged,
+                object: nil,
+                userInfo: ["workouts": workouts]
+            )
+        })
+    }
+}
+```
+
+В вашем классе `AppDelegate` установите resolver при запуске:
+
+```swift showLineNumbers title="ios/YourApp/AppDelegate.swift"
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+Чтобы передать уведомление в JavaScript, добавьте небольшой модуль event emitter в iOS-таргет:
+
+```objectivec showLineNumbers title="WorkoutSliderEvents.h"
+#import <React/RCTEventEmitter.h>
+
+@interface WorkoutSliderEvents : RCTEventEmitter <RCTBridgeModule>
+@end
+```
+
+```objectivec showLineNumbers title="WorkoutSliderEvents.m"
+#import "WorkoutSliderEvents.h"
+
+@implementation WorkoutSliderEvents
+
+RCT_EXPORT_MODULE();
+
+- (NSArray<NSString *> *)supportedEvents {
+  return @[@"WorkoutSliderChanged"];
+}
+
+- (void)startObserving {
+  [[NSNotificationCenter defaultCenter] addObserver:self
+                                           selector:@selector(handleChange:)
+                                               name:@"WorkoutSliderChanged"
+                                             object:nil];
+}
+
+- (void)stopObserving {
+  [[NSNotificationCenter defaultCenter] removeObserver:self];
+}
+
+- (void)handleChange:(NSNotification *)notification {
+  NSNumber *workouts = notification.userInfo[@"workouts"];
+  [self sendEventWithName:@"WorkoutSliderChanged" body:workouts];
+}
+
+@end
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+Создайте резолвер и отправляйте событие `WorkoutSliderChanged` в React Native при каждом изменении слайдера:
+
+```kotlin showLineNumbers title="Kotlin"
+
+class CustomElementsResolver(
+    private val onSelectWorkouts: (Int) -> Unit,
+) : AdaptyCustomElementsResolver {
+
+    override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
+        if (type == "workout_slider" && id == "weekly_workout_slider") {
+            AdaptyCustomElementContent.compose { WorkoutSlider(onSelectWorkouts) }
+        } else {
+            null // another custom element: show the fallback
+        }
+}
+```
+
+В `MainApplication.kt` установите resolver в `onCreate` и передайте значение в активный React-контекст:
+
+```kotlin showLineNumbers title="MainApplication.kt"
+
+class MainApplication : Application(), ReactApplication {
+    override fun onCreate() {
+        super.onCreate()
+        val resolver = CustomElementsResolver { workouts ->
+            reactHost.currentReactContext
+                ?.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+                ?.emit("WorkoutSliderChanged", workouts)
+        }
+        AdaptyUI.setCustomElementsResolver(resolver)
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+:::note
+Этот рецепт использует [`sendAppMessage`](flow-app-values#send-the-message) из JavaScript для обновления переменной. Не используйте `sendMessage` на iOS или `send` на Android в контексте кастомного элемента — они зарезервированы для будущих возможностей Adapty.
+:::
+
+## 5. Передача значений в открытый флоу из JavaScript \{#5-send-values-to-the-open-flow-from-javascript\}
+
+Когда вы показываете флоу, подпишитесь на `WorkoutSliderChanged` и вызовите `view.sendAppMessage` с новым значением:
+
+```typescript showLineNumbers title="TypeScript"
+
+const view = await createFlowView(flow);
+
+const emitter =
+  Platform.OS === 'ios'
+    ? new NativeEventEmitter(NativeModules.WorkoutSliderEvents)
+    : DeviceEventEmitter;
+
+const subscription = emitter.addListener('WorkoutSliderChanged', async (workouts: number) => {
+  await view.sendAppMessage({
+    type: 'set_variables',
+    values: {
+      weekly_workouts: workouts,
+    },
+  });
+});
+
+await view.present();
+// Remove the listener when the flow closes, such as in onDisappeared:
+// subscription.remove();
+```
+
+## 6. Тестирование на устройстве \{#test-on-a-device\}
+
+Во Flow & Paywall Builder нельзя запустить код вашего приложения, поэтому на холсте отображается только резервный вариант. Чтобы предварительно просмотреть слайдер:
+
+1. [Опубликуйте флоу](builder-save-publish). Чтобы увидеть последнюю опубликованную версию вместо кешированной, зарегистрируйте устройство как [тестовое](test-devices).
+2. Запустите сборку приложения с резолвером. Откройте экран, перетащите слайдер или нажмите на значение `5` и убедитесь, что текст во флоу изменился на `Target: 5 workouts per week`.
+
+Чтобы протестировать резервный вариант, сделайте так, чтобы `CustomElementsResolver` возвращал `null` (или `nil` на iOS), и снова откройте экран.
+
+Чтобы узнать, почему вместо слайдера отображается резервный пейвол, следуйте инструкциям из раздела [Тест на устройстве](react-native-flow-custom-elements#test-on-a-device) руководства по React Native.
