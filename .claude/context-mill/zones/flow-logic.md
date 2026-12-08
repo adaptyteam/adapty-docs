@@ -358,10 +358,10 @@ or developer can see and click.
 | fallback-flows | — | marketer, dev | 4 | tutorial |
 | filter-flows | — | marketer, dev | 6 | tutorial |
 | flow-ai-editor | — | marketer, dev | 15 | tutorial |
-| flow-answers | — | marketer, dev | 21 | tutorial |
+| flow-answers | — | marketer, dev | 25 | tutorial |
 | flow-builder-recipes | entry | marketer, dev | 0 | tutorial |
 | flow-common-issues | reference | marketer, dev | 16 | tutorial |
-| flow-funnel | — | marketer, dev | 15 | tutorial |
+| flow-funnel | — | marketer, dev | 20 | tutorial |
 | flow-metrics | — | marketer, dev | 25 | tutorial |
 | flow-permissions | — | dev, marketer | 10 | tutorial |
 | flow-screen-transitions | — | marketer, dev | 3 | tutorial |
@@ -707,6 +707,26 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   condition: the flow reports which such questions the user could see (IDs only, no answer content; stopped by
   the same switches). Accepted gap: an app closed on the screen loses the "seen" of a user who didn't answer.
   Store categories did not change with this revision (legal review of the round-1 proposals still open).
+- **Quiz answers analytics, revision 3 (documented 2026-12-08, before release; same sources, the en locale
+  strings of the new dashboard as the source of UI names).** Supersedes revision 2's summary columns and card
+  layout. **Answers** tab: "N users entered the flow" on top; summary columns Reached ("x% of entered"),
+  Response rate ("x% kept the default"), **Best converting answer**, **Best vs worst** (pp), **Most chosen
+  answer**; flow order by default, sortable heads cycle highest → lowest → flow order. Cards have no chart: a
+  table with **Users** (share bar), **CR purchases**, **CR trials**, **ARPU**, **Revenue**, the default option
+  marked "· default". Sections start collapsed above 8 questions; **Expand all** / **Collapse all** under the
+  summary. **Few users** = fewer than 30 users (grey, never best, no comparison); the same floor in the split
+  funnel and in the "Only N users match these filters" note. With answer filters on: a lighter "all:" bar in
+  **Users**, "x pp vs all users" under **CR purchases**, deltas in the summary, "Filtered:" on the filtered
+  question's row. Funnel: answer filters and the split survive a version switch as grey dashed chips (**Not in
+  vN**, **Not sent to analytics in vN**, **Answers not in vN**, "+N not in vN" for some values), still counting
+  toward the 10; one note lists few users, filters that don't apply, and "steps before step N show no
+  drop-off". Split: the chart becomes **Funnel by answer · <question>**, one line per answer plus a dashed
+  **All users** (**Filtered users** with filters) reference, up to 5 lines, answers under 30 users hidden, up to
+  10 colour slots; the split table has CR purchases / CR trials / ARPU / Revenue with the **Answers** tab's
+  definitions, a total row, and **Compare conversion on Answers**. Its Revenue (every initial purchase of the
+  version, each refund netted against its purchase) can differ from the funnel's Revenue card (paywall screens
+  only, a refund netted only when booked on its purchase's screen): `flow-funnel#revenue-in-the-split-table`
+  owns that difference. Significance marks are not shipped; don't document them.
 - **Settled (review, 2026-12-06): quiz answers analytics is new-dashboard only.** The **Answers** tab, the
   funnel's answer filter (several since revision 2) and **Split by answer** exist only in the new dashboard (`new-app.adapty.io`); the
   current dashboard has none of them. `flow-answers` and `flow-funnel#filter-and-split-by-answer` say so in a
