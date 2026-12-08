@@ -156,7 +156,8 @@ Delta from `scope.md` only.
 |---|---|---|---|---|
 | retention-messaging | entry | — | 2 | tutorial |
 | retention-messaging-analytics | — | — | 6 | tutorial |
-| retention-messaging-create | — | — | 9 | tutorial |
+| retention-messaging-audiences | — | — | 8 | tutorial |
+| retention-messaging-create | — | — | 10 | tutorial |
 | retention-messaging-setup | — | — | 7 | tutorial |
 <!-- /mill:auto -->
 ## Boundaries
@@ -210,16 +211,17 @@ aggregated support handoffs; the third stage has no ticket evidence yet.
 
 ## Gaps and misses
 
-- **2026-12-08, two dashboards in one article.** `retention-messaging-audiences` and the new parts of
-  `retention-messaging-create` (the **Create message** menu, **Show to**) use the labels of the dashboard
-  that has audiences. The rest of `retention-messaging-create` and `retention-messaging-setup` still
-  carry the other dashboard's labels (**Submit To Review**, **Add Locale**, **Sandbox mode** toggle,
-  the environment start screen); the dashboard with audiences says **Send to review**, **Add locale**,
-  **AI translate all cells** and has no environment start screen. Checked by comparing the article
-  labels with the dashboard locale strings; not yet reconciled.
-- **2026-12-08, `retention-messaging-skill` still states the old rule** ("default message first", no
-  product with another message of the same type). It describes the shipped skill, so it changes with the
-  skill's own text, not alone. Found by grepping the zone for "default message first".
+- **2026-12-08, `retention-messaging-create` follows the dashboard that has audiences**, labels and
+  screenshots alike: **Send to review**, **Save changes** for edits that need no review, **Add locale**,
+  **AI translate all cells** (fills empty cells; after an English change it replaces the text of locales
+  Apple already received, although the step's description says manual edits are never overwritten), the
+  six message states **Live**, **Needs attention**, **In review**, **Rejected**, **Send failed**,
+  **Inactive**, all keyed to English (U.S.). Serving and the audience **Skipped** state use the same
+  English (U.S.) rule. `retention-messaging-setup` and the **Sandbox mode** wording elsewhere still carry
+  the other dashboard's labels: not yet reconciled.
+- **2026-12-08, `retention-messaging-skill`** no longer states "a promo needs a default"; it says only
+  that the skill creates default messages first. If the shipped skill still refuses a promo on a product
+  without a default, the article needs a line about that skill behavior.
 - **2026-12-08, the promo product hint in the dashboard** still reads "Each product needs a default
   message too", which no longer holds for promos. A product copy issue, not a docs one.
 - **2026-11-18, the backend does carry retention-messaging logic** (backend code, 2026-11-17, read for the CLI topic): this
