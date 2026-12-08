@@ -573,6 +573,18 @@ and are deliberately not repeated here.
 
 ## Gaps and misses
 
+- **`isBackendEvent: false` no longer means "Adapty never sees the answer" (2026-12-06, ahead of release).**
+  The `FlowInputParams` row said what users enter reaches the app and nowhere else. With quiz answers
+  analytics, flows also send choice, toggle and Number picker answers to Adapty in a separate backend-only
+  event that the SDK doesn't deliver to the app; `flow_user_input` itself is unchanged. The row now says so,
+  and the seven `*-flow-input` pages render `FlowAnswersInAdapty` after the intro list. The two
+  customer-facing events above stay the only ones the app receives. Owner: `flow-answers`.
+
+### Observer-mode presentation across platforms — 2026-08-20
+
+Verified during the `flows-with-your-own-payments` guide work; refs named per item.
+
+
 ### Observer-mode presentation across platforms — 2026-08-20
 
 Verified during the `flows-with-your-own-payments` guide work; refs named per item.

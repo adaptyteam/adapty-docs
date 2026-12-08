@@ -144,7 +144,7 @@ The delta from `scope.md` here is almost entirely one exception and two boundari
 | app-store-connection-configuration | — | dev | 8 | tutorial |
 | app-store-products | — | dev | 1 | tutorial |
 | app-store-small-business-program | — | dev | 8 | tutorial |
-| apple-app-privacy | — | dev | 6 | tutorial |
+| apple-app-privacy | — | dev | 7 | tutorial |
 | apple-family-sharing | — | dev | 0 | tutorial |
 | apple-platform-resources | entry | dev | 3 | tutorial |
 | enable-app-store-server-notifications | — | dev | 4 | tutorial |
@@ -208,6 +208,12 @@ step. `troubleshoot-app-store-integration` is symptom-first and routes back into
 | "how long does iOS setup take", "onboarding checklist for a new account" | `initial_ios`. `apple-platform-resources` is only an index of the Apple-side pages — never the answer to a task, just a landing spot. |
 
 ## Gaps and misses
+
+- **Quiz answers privacy wording is pending legal/product approval (2026-12-06).** With quiz answers
+  analytics on by default, `apple-app-privacy` no longer says Adapty collects no user content: it proposes **User Content › Other User Content** (and `NSPrivacyCollectedDataTypeOtherUserContent` in the manifest), linked only with `customerUserId`, purpose
+  Analytics, plus health/fitness or another listed type when a question asks for it, and points to turning
+  collection off in the builder. The category choice and the "required" answer are proposals; confirm them
+  before release.
 
 - **The dashboard deep-links into this zone's article anchors, and nothing checks those links.** Added
   2026-08-14 (dashboard code). The Refund Saver **Learn more** link points at
