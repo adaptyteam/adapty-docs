@@ -707,6 +707,11 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   value in text only. Pages changed: `flow-app-values`, `flow-custom-tags`, `onboarding-variables`,
   `onboarding-actions`, `flow-common-issues`, the custom tag guides of each platform, the Stripe PaymentSheet
   guides, and the shared custom tag snippets.
+  **Added 2026-12-08 (product decision):** `flow-app-values#trigger-an-action-with-on-app-value` warns that a
+  screen whose only way out is an **On app value** trigger can keep users on it: in app builds with an Adapty
+  SDK earlier than 4.4.0, when the app doesn't send the value, or when the value matches no rule of the
+  **Conditional Action**. It names three other ways out: a button, an **On Screen Appear** trigger with a
+  delayed **Navigate to Screen**, or a Countdown with an **On Timer End** trigger.
 
 - `migrate-to-flows` is framed as "the bridge" from the legacy builders to flows, and it correctly
   contrasts flows against "Paywall Builder paywall" and "Onboarding" in a table — but it contains **zero
