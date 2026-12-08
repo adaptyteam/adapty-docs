@@ -1,26 +1,28 @@
 ---
-title: "Migrer le SDK Kotlin Multiplatform d'Adapty vers la v4.4 (bêta)"
-description: "Migrer vers le SDK Kotlin Multiplatform d'Adapty v4.4 (bêta) : remplacez les deux fichiers de secours et gérez les nouvelles erreurs de flow sur iOS et Android."
-metadataTitle: "Migration vers le SDK Kotlin Multiplatform d'Adapty v4.4 (bêta) | Documentation Adapty"
+title: "Migrer le SDK Adapty Kotlin Multiplatform vers la v4.4"
+description: "Migrez vers le SDK Adapty Kotlin Multiplatform v4.4 depuis la version 4.1, 4.3 ou la bêta 4.4. Vérifiez vos fichiers de secours, votre Remote Config et la gestion des erreurs."
+metadataTitle: "Migration vers le SDK Adapty Kotlin Multiplatform v4.4 | Documentation Adapty"
 ---
 
-Adapty Kotlin Multiplatform SDK 4.4 est une version bêta. Elle modifie le format du fichier de secours, requiert iOS 16 pour les flows et remonte davantage d'erreurs de flow à votre application. Pour mettre à jour votre application vers la version 4.4, définissez la version du SDK à `4.4.0-beta.1` et remplacez les deux fichiers de secours dans le même build. Les versions antérieures du SDK rejettent les nouveaux fichiers. Consultez ensuite les autres changements dans ce guide.
+Le SDK Adapty Kotlin Multiplatform 4.4 modifie le format des fichiers de secours, requiert iOS 16 pour les flows et remonte davantage d'erreurs de flow à votre application. Il modifie également la façon dont votre application lit les valeurs dans les tableaux du Remote Config.
 
-Si vous êtes encore sur la version 4.1, commencez par [Migrer vers v4.3 (bêta)](migration-to-kmp-sdk-43) puis suivez ce guide.
+- **Depuis 4.1 ou 4.3** : [Installez la version 4.4.0](#installation). Si votre application inclut des fichiers de secours, [remplacez les deux fichiers](#replace-the-fallback-files) dans le même build. Si vous êtes en 4.1, consultez également les [changements introduits en 4.3](migration-to-kmp-sdk-43). Vous pouvez mettre à niveau directement vers la version 4.4.0.
+- **Depuis `4.4.0-beta.1`** : [Mettez à jour la version du SDK](#installation) et conservez vos fichiers de secours actuels. Consultez les changements concernant les [tableaux de Remote Config](#read-values-in-remote-config-arrays), l'[attribution externe](#send-external-attribution-data), et les [codes d'erreur de store et de déconnexion](#handle-new-store-and-logout-error-codes).
 
 :::warning
-Le format des fichiers de secours a changé dans la version 4.4, et le compilateur ne peut pas détecter un fichier de secours pour les SDK 4.1–4.3. Sans [nouveaux fichiers de secours](#replace-the-fallback-files), chaque placement perd son fallback.
+Le compilateur ne peut pas détecter un fichier de secours pour les SDK 4.1–4.3. Si votre application inclut l'un de ces fichiers avec le SDK 4.4, chaque placement sur cette plateforme perd son paywall de secours. [Remplacez les fichiers de secours](#replace-the-fallback-files) lors de la mise à jour du SDK.
 :::
 
 ## Référence rapide \{#quick-reference\}
 
 | v4.3 | v4.4 |
 |---|---|
-| Fichiers de secours téléchargés pour 4.1–4.3 | Nouveau format de fichier de secours ; téléchargez à nouveau les deux fichiers |
-| Les flows s'ouvrent sur iOS 15 | Les flows requièrent iOS 16 |
-| Une vue flow intégrée sur iOS ne signale aucune erreur quand son flow ne peut pas se charger | Elle signale l'erreur dans `flowViewDidReceiveError` |
-| Sur Android, le SDK journalise uniquement les erreurs de script de flow | Elles atteignent `flowViewDidReceiveError` en tant que `AdaptyErrorCode.JS_EXCEPTION` |
-| Le SDK signale les erreurs AdaptyUI comme `AdaptyErrorCode.UNKNOWN` | Il les signale avec leurs propres codes, par exemple `AdaptyErrorCode.PLATFORM_NOT_SUPPORTED` |
+| Fichiers de secours téléchargés pour les versions 4.1–4.3 | Nouveau format de fichier de secours ; téléchargez à nouveau les deux fichiers |
+| Les flows s'ouvrent sur iOS 15 | Les flows nécessitent iOS 16 |
+| Une vue flow intégrée sur iOS ne signale aucune erreur lorsque son flow ne peut pas se charger | Elle signale l'erreur à `flowViewDidReceiveError` |
+| Sur Android, le SDK journalise uniquement les erreurs de script de flow | Elles atteignent `flowViewDidReceiveError` sous la forme `AdaptyErrorCode.JS_EXCEPTION` |
+| Le SDK signale les erreurs AdaptyUI en tant que `AdaptyErrorCode.UNKNOWN` | Il les signale avec leurs propres codes, comme `AdaptyErrorCode.PLATFORM_NOT_SUPPORTED` |
+| Les nombres et booléens dans les tableaux Remote Config arrivent sous forme de chaînes | Si votre application convertit ces valeurs en `String`, la conversion échoue. [Lisez les nombres en tant que `Number` et les booléens en tant que `Boolean`](#read-values-in-remote-config-arrays). |
 
 ## Installation \{#installation\}
 
@@ -28,33 +30,33 @@ Mettez à jour la version et synchronisez le projet :
 
 ```toml showLineNumbers title="libs.versions.toml"
 [versions]
-adapty-kmp = "4.4.0-beta.1"
+adapty-kmp = "4.4.0"
 ```
 
-4.4 est une version bêta, donc indiquez la version exacte : `4.4.0-beta.1`.
-
-Les prérequis sont inchangés : Xcode 16.2, cible de déploiement iOS **15.0** et `compileSdk` 35 sur Android. Les flows font exception : voir [Les flows nécessitent iOS 16](#flows-require-ios-16). Consultez [Installer le SDK Adapty](sdk-installation-kotlin-multiplatform) pour l'installation complète.
+Sur iOS, utilisez Xcode 16.2 ou version ultérieure et une cible de déploiement iOS **15.0** ou ultérieure. [Les flows nécessitent iOS 16](#flows-require-ios-16). Sur Android, définissez `compileSdk` à 35 ou ultérieur pour le SDK principal, ou 36 ou ultérieur si vous utilisez `io.adapty:adapty-kmp-ui`. Consultez [Installer le SDK Adapty](sdk-installation-kotlin-multiplatform) pour la configuration complète.
 
 Sur Android, le SDK ajoute désormais le BOM Adapty au classpath de compilation de votre application. Si votre application verrouille les dépendances, mettez à jour le fichier de verrouillage.
 
-## Remplacer les fichiers de secours
+## Remplacer les fichiers de secours \{#replace-the-fallback-files\}
+
+Si votre application utilise déjà les fichiers de secours pour `4.4.0-beta.1`, conservez-les. La version stable utilise les mêmes fichiers.
 
 Pour télécharger à nouveau les [fichiers de secours](kmp-use-fallback-paywalls), dans **[Placements](https://app.adapty.io/placements)**, cliquez sur **Fallbacks** > **Download iOS Fallback**. Dans la ligne **Adapty SDK v4.4.0 and higher**, cliquez sur **Download**. Répétez l'opération avec **Download Android Fallback**.
 
-Les fichiers téléchargés se nomment `ios_4_4_0_fallback.json` et `android_4_4_0_fallback.json`. Utilisez-les à la place de vos fichiers de secours pour le SDK 4.1–4.3, comme indiqué dans [Utiliser les paywalls de secours](kmp-use-fallback-paywalls) :
+Les fichiers téléchargés sont nommés `ios_4_4_0_fallback.json` et `android_4_4_0_fallback.json`. Utilisez-les à la place de vos fichiers de secours pour le SDK 4.1–4.3, comme indiqué dans [Utiliser les paywalls de secours](kmp-use-fallback-paywalls) :
 
 - **iOS** : Ajoutez le fichier à votre projet Xcode.
 - **Android** : Placez le fichier dans le dossier `assets` du fichier de secours Android pour les versions 4.1–4.3.
 
-Donnez à chaque fichier le nom que votre application passe à `Adapty.setFallback`, ou mettez à jour ces noms dans cet appel.
+Donnez à chaque fichier le nom que votre application transmet à `Adapty.setFallback`, ou mettez à jour les noms dans cet appel.
 
-Avec un fichier de secours pour le SDK 4.1–4.3, `Adapty.setFallback` renvoie une `AdaptyError`. Pour vérifier les nouveaux fichiers, lancez l'application sur iOS et sur Android, et assurez-vous que cet appel ne renvoie aucune erreur.
+Pour vérifier les nouveaux fichiers, lancez l'application sur iOS et sur Android. Vérifiez que `Adapty.setFallback` renvoie `AdaptyResult.Success` sur les deux plateformes. Avec un cache vide et le réseau désactivé, demandez un placement depuis le fichier et vérifiez que le SDK renvoie le flow ou le paywall attendu.
 
 ## Les flows nécessitent iOS 16 \{#flows-require-ios-16\}
 
-À partir de la version 4.4, les flows nécessitent iOS 16 ou une version ultérieure. Les autres fonctionnalités du SDK, comme les achats et les paywalls personnalisés, fonctionnent toujours sur iOS 15.
+À partir de la version 4.4, les flows nécessitent iOS 16 ou une version ultérieure. Les autres fonctionnalités du SDK, comme les achats et les paywalls personnalisés, continuent de fonctionner sur iOS 15.
 
-Sur iOS 15, `createFlowView` renvoie une `AdaptyError` avec le code `AdaptyErrorCode.PLATFORM_NOT_SUPPORTED`. Lorsque votre application reçoit cette erreur, affichez votre propre contenu à la place du flow, par exemple un [paywall personnalisé](kmp-implement-paywalls-manually).
+Sur iOS 15, `createFlowView` échoue avec `AdaptyErrorCode.PLATFORM_NOT_SUPPORTED`. Lorsque votre application reçoit cette erreur, affichez votre propre contenu à la place du flow, par exemple un [paywall personnalisé](kmp-implement-paywalls-manually).
 
 ## Les erreurs de flow atteignent `flowViewDidReceiveError` \{#flow-errors-reach-flowviewdidreceiveerror\}
 
@@ -66,13 +68,27 @@ Sur iOS 15, `createFlowView` renvoie une `AdaptyError` avec le code `AdaptyError
   - SDK 4.3 ou antérieur : La vue ne signale aucune erreur et n'affiche rien à la place du flow.
 - **Erreurs de script de flow sur Android** : Le script de flow peut lever une exception lors du traitement d'un événement SDK. Cette exception parvient à `flowViewDidReceiveError` avec le code `AdaptyErrorCode.JS_EXCEPTION`, comme sur iOS. Avant la version 4.4, le SDK se contentait de la journaliser.
 
-La gestion des erreurs de votre flow s'applique désormais à ces cas également. Si vous ne surchargez pas `flowViewDidReceiveError`, l'implémentation par défaut ferme le flow en cas d'erreur. Pour maintenir le flow ouvert lors d'une erreur de script, surchargez `flowViewDidReceiveError` et ne fermez pas la vue pour `AdaptyErrorCode.JS_EXCEPTION`.
+Pour un flow présenté, l'implémentation par défaut de `flowViewDidReceiveError` ferme le flow. Pour le garder ouvert en cas d'erreur de script, surchargez `flowViewDidReceiveError` et ne fermez pas la vue pour `AdaptyErrorCode.JS_EXCEPTION`. Si une vue native embarquée ne peut pas afficher son flow, retirez la vue de votre mise en page, [appelez `dispose()`](kmp-present-paywalls#dispose-the-view), et affichez votre propre contenu.
 
-## Les erreurs AdaptyUI ont leurs propres codes \{#adaptyui-errors-have-their-own-codes\}
+## Lire les valeurs dans les tableaux de Remote Config \{#read-values-in-remote-config-arrays\}
 
-Avant la version 4.4, le SDK n'avait pas de codes pour les erreurs AdaptyUI, comme un flow qui ne peut pas s'ouvrir, et les signalait comme `AdaptyErrorCode.UNKNOWN`. À partir de la version 4.4, ces erreurs ont leurs propres codes, de `PLATFORM_NOT_SUPPORTED` (4001) à `PLATFORM_VIEW` (4300). Si votre code correspond à `AdaptyErrorCode.UNKNOWN` pour gérer une erreur de flow, utilisez le nouveau code à la place. Une expression `when` sur `AdaptyErrorCode` sans branche `else` ne compile plus : ajoutez les nouveaux codes ou une branche `else`.
+Si votre application convertit les éléments d'un tableau [Remote Config](present-remote-config-paywalls-kmp) en `String`, vérifiez les types dans votre JSON. Par exemple, si le tableau contient `[true]`, lisez le premier élément en tant que `Boolean`. À partir de la version 4.4.0, `as String` lève une exception pour cet élément, et `as? String` retourne `null`.
 
-Pour la liste complète, consultez [Gérer les erreurs](kmp-handle-errors).
+Le SDK retourne les nombres sous forme d'`Int`, `Long` ou `Double`, les booléens sous forme de `Boolean`, et les tableaux imbriqués sous forme de listes. Pour les valeurs JSON `null`, le SDK retourne désormais `null` en Kotlin au lieu de la chaîne `"null"`. Les chaînes JSON restent des chaînes.
+
+La même modification s'applique si votre application lit des tableaux depuis les détails d'installation dans `details.payload?.dataMap`, où `details` est un objet `AdaptyInstallationDetails`.
+
+## Envoyer des données d'attribution externes \{#send-external-attribution-data\}
+
+Si vous transmettez des maps ou des listes imbriquées à `Adapty.updateExternalAttribution`, le SDK les envoie désormais sous forme d'objets et de tableaux JSON. Utilisez des clés de type string dans chaque map et convertissez les objets personnalisés en valeurs JSON avant l'appel. Si les données contiennent une valeur non supportée, comme `NaN` ou l'infini, ou si une clé de map n'est pas une string, l'appel échoue avec `AdaptyErrorCode.WRONG_PARAMETER`. Le SDK n'envoie aucune donnée d'attribution.
+
+## Les erreurs AdaptyUI ont maintenant leurs propres codes \{#adaptyui-errors-have-their-own-codes\}
+
+Avant la version 4.4, le SDK n'avait pas de codes pour les erreurs AdaptyUI, comme un flow qui ne peut pas s'ouvrir, et les signalait sous `AdaptyErrorCode.UNKNOWN`. À partir de la version 4.4, ces erreurs ont leurs propres codes, de `PLATFORM_NOT_SUPPORTED` (4001) à `PLATFORM_VIEW` (4300). Si votre code correspond à `AdaptyErrorCode.UNKNOWN` pour gérer une erreur de flow, utilisez le nouveau code à la place. Une expression `when` sur `AdaptyErrorCode` sans branche `else` ne compile plus : ajoutez les nouveaux codes, ou une branche `else`.
+
+## Gérer les nouveaux codes d'erreur de store et de déconnexion \{#handle-new-store-and-logout-error-codes\}
+
+La version 4.4.0 ajoute [cinq codes d'erreur pour les requêtes de store et la déconnexion](kmp-handle-errors#store-and-logout-error-codes). Les versions antérieures, y compris la bêta 4.4, signalent ces erreurs sous la forme `AdaptyErrorCode.UNKNOWN`. Si votre application gère ces erreurs, faites correspondre les nouveaux codes à la place. Si une expression `when` sur `AdaptyErrorCode` n'a pas de branche `else`, ajoutez les cinq nouveaux cas pour que la compilation réussisse.
 
 ## Nouveautés de la version 4.4 \{#new-in-44\}
 
