@@ -1,0 +1,257 @@
+---
+title: "Update a flow variable from a custom input"
+description: "Add a custom slider input and send each change to a variable in the open flow with sendAppMessage."
+metadataTitle: "Update a flow variable from a custom input | React Native SDK | Adapty Docs"
+---
+
+Follow this recipe to create a [custom input element](flow-custom-elements) that automatically updates a flow variable. In this example, you add a slider where users pick their weekly workout goal. Your app renders the slider as a native iOS or Android view, and sends each change to your JavaScript code, which updates the flow variable with [`sendAppMessage`](flow-app-values). Text and conditional elements on the same screen update right away, without closing the flow.
+
+## Before you start
+
+- Update your app to Adapty React Native SDK 4.4 or later. Earlier SDK versions show the [fallback content](flow-custom-elements#set-fallback-content) for every custom element, and ignore `sendAppMessage`.
+- Set up your app to [fetch](react-native-get-pb-paywalls) and [display](react-native-present-paywalls) flows.
+- Set up the native code of your app for custom elements, as in the [React Native guide](react-native-flow-custom-elements#before-you-start).
+- On Android, [set up Jetpack Compose](react-native-flow-custom-elements#set-up-jetpack-compose) with Material 3 (`androidx.compose.material3:material3`) in your app module. The slider view in this recipe is a composable.
+
+<CustomElementInputBuilderSetup />
+
+## 3. Create the slider view
+
+Create a native slider from `1` to `7` for each platform, and call a callback each time the user drags or taps to a new value:
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+```swift showLineNumbers title="Swift"
+import SwiftUI
+
+struct WorkoutSliderView: View {
+    let onChange: @MainActor (Int) -> Void
+
+    @State private var workouts = 3.0
+
+    var body: some View {
+        Slider(
+            value: Binding(
+                get: { workouts },
+                set: { newValue in
+                    workouts = newValue
+                    onChange(Int(newValue))
+                }
+            ),
+            in: 1...7,
+            step: 1
+        )
+        .padding(.horizontal)
+    }
+}
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+```kotlin showLineNumbers title="Kotlin"
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Slider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
+
+@Composable
+fun WorkoutSlider(onChange: (Int) -> Unit) {
+    var workouts by remember { mutableFloatStateOf(3f) }
+
+    Slider(
+        value = workouts,
+        onValueChange = { newValue ->
+            workouts = newValue
+            onChange(newValue.roundToInt())
+        },
+        valueRange = 1f..7f,
+        steps = 5, // 5 intermediate stops between 1 and 7
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    )
+}
+```
+
+</TabItem>
+</Tabs>
+
+## 4. Match the slider to the custom element
+
+Write a [resolver](react-native-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) for each platform that returns the slider for the `workout_slider` Type and the `weekly_workout_slider` ID, and forwards each change to your JavaScript code:
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+Post a notification when the slider value changes, and register the resolver in your `AppDelegate` class:
+
+```swift showLineNumbers title="Swift"
+import AdaptyUI
+import AdaptyUIBuilder
+import SwiftUI
+
+extension Notification.Name {
+    static let workoutSliderChanged = Notification.Name("WorkoutSliderChanged")
+}
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        guard type == "workout_slider", id == "weekly_workout_slider" else {
+            return nil // another custom element: show the fallback
+        }
+        return AnyView(WorkoutSliderView { workouts in
+            NotificationCenter.default.post(
+                name: .workoutSliderChanged,
+                object: nil,
+                userInfo: ["workouts": workouts]
+            )
+        })
+    }
+}
+```
+
+In your `AppDelegate` class, set the resolver at launch:
+
+```swift showLineNumbers title="ios/YourApp/AppDelegate.swift"
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+To forward the notification to JavaScript, add a small event emitter module in your iOS target:
+
+```objectivec showLineNumbers title="WorkoutSliderEvents.h"
+#import <React/RCTEventEmitter.h>
+
+@interface WorkoutSliderEvents : RCTEventEmitter <RCTBridgeModule>
+@end
+```
+
+```objectivec showLineNumbers title="WorkoutSliderEvents.m"
+#import "WorkoutSliderEvents.h"
+
+@implementation WorkoutSliderEvents
+
+RCT_EXPORT_MODULE();
+
+- (NSArray<NSString *> *)supportedEvents {
+  return @[@"WorkoutSliderChanged"];
+}
+
+- (void)startObserving {
+  [[NSNotificationCenter defaultCenter] addObserver:self
+                                           selector:@selector(handleChange:)
+                                               name:@"WorkoutSliderChanged"
+                                             object:nil];
+}
+
+- (void)stopObserving {
+  [[NSNotificationCenter defaultCenter] removeObserver:self];
+}
+
+- (void)handleChange:(NSNotification *)notification {
+  NSNumber *workouts = notification.userInfo[@"workouts"];
+  [self sendEventWithName:@"WorkoutSliderChanged" body:workouts];
+}
+
+@end
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+Create the resolver, and emit a `WorkoutSliderChanged` event to React Native whenever the slider changes:
+
+```kotlin showLineNumbers title="Kotlin"
+import com.adapty.ui.AdaptyCustomElementContent
+import com.adapty.ui.AdaptyCustomElementsResolver
+
+class CustomElementsResolver(
+    private val onSelectWorkouts: (Int) -> Unit,
+) : AdaptyCustomElementsResolver {
+
+    override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
+        if (type == "workout_slider" && id == "weekly_workout_slider") {
+            AdaptyCustomElementContent.compose { WorkoutSlider(onSelectWorkouts) }
+        } else {
+            null // another custom element: show the fallback
+        }
+}
+```
+
+In `MainApplication.kt`, set the resolver in `onCreate` and emit the value to the active React context:
+
+```kotlin showLineNumbers title="MainApplication.kt"
+import com.adapty.ui.AdaptyUI
+import com.facebook.react.modules.core.DeviceEventManagerModule
+
+class MainApplication : Application(), ReactApplication {
+    override fun onCreate() {
+        super.onCreate()
+        val resolver = CustomElementsResolver { workouts ->
+            reactHost.currentReactContext
+                ?.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+                ?.emit("WorkoutSliderChanged", workouts)
+        }
+        AdaptyUI.setCustomElementsResolver(resolver)
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+:::note
+This recipe uses [`sendAppMessage`](flow-app-values#send-the-message) from JavaScript to update the variable. Do not use `sendMessage` on iOS or `send` on Android in the custom element context — they are reserved for future Adapty capabilities.
+:::
+
+## 5. Send values to the open flow from JavaScript
+
+When you show the flow, subscribe to `WorkoutSliderChanged` and call `view.sendAppMessage` with the new value:
+
+```typescript showLineNumbers title="TypeScript"
+import { DeviceEventEmitter, NativeEventEmitter, NativeModules, Platform } from 'react-native';
+import { createFlowView } from 'react-native-adapty';
+
+const view = await createFlowView(flow);
+
+const emitter =
+  Platform.OS === 'ios'
+    ? new NativeEventEmitter(NativeModules.WorkoutSliderEvents)
+    : DeviceEventEmitter;
+
+const subscription = emitter.addListener('WorkoutSliderChanged', async (workouts: number) => {
+  await view.sendAppMessage({
+    type: 'set_variables',
+    values: {
+      weekly_workouts: workouts,
+    },
+  });
+});
+
+await view.present();
+// Remove the listener when the flow closes, such as in onDisappeared:
+// subscription.remove();
+```
+
+## 6. Test on a device
+
+The Flow & Paywall Builder can't run your app code, so its canvas only shows the fallback. To preview the slider:
+
+1. [Publish the flow](builder-save-publish). To see the latest published version instead of a cached one, register the device as a [test device](test-devices).
+2. Run a build of your app that includes the resolver. Open the screen, drag or tap the slider to `5`, and verify that the text in the flow changes to `Target: 5 workouts per week`.
+
+To test the fallback, make `CustomElementsResolver` return `null` (or `nil` on iOS), and open the screen again.
+
+To find out why the fallback appears instead of the slider, follow the instructions in the [Test on a device](react-native-flow-custom-elements#test-on-a-device) section of the React Native guide.
