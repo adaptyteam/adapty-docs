@@ -24,11 +24,31 @@ Esta guía es **exclusivamente para flows y paywalls renderizados por Adapty**, 
 
 :::
 
-Para mostrar un flow o paywall como pantalla independiente, usa el método `view.present()` sobre el `view` creado por el método [`createFlowView`](capacitor-get-pb-paywalls#fetch-the-view-configuration). Por defecto, un `view` cerrado se destruye. Para volver a mostrar el flow, llama a `createFlowView` una vez más para crear una nueva instancia de `view`, o [conserva el flow cerrado](#keep-a-closed-flow-for-later) cuando lo descartes.
+Para mostrar un flow o paywall como pantalla independiente, utiliza el método `view.present()` sobre el `view` creado por el método [`createFlowView`](capacitor-get-pb-paywalls#fetch-the-view-configuration). Por defecto, un `view` descartado se destruye. Para mostrar el flow de nuevo, llama a `createFlowView` una vez más para crear una nueva instancia de `view`, o [conserva el flow cerrado](#keep-a-closed-flow-for-later) al descartarlo.
 
 :::warning
 Reutilizar un `view` destruido genera un error.
 :::
+
+<Tabs groupId="capacitor-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```typescript showLineNumbers
+
+const view = await createFlowView(flow, { preferredLocales: [...navigator.languages] });
+
+// Optional: handle flow events (close, purchase, restore, etc)
+// await view.setEventHandlers({ ... });
+
+try {
+  await view.present();
+} catch (error) {
+  // handle the error
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```typescript showLineNumbers
 
@@ -44,8 +64,11 @@ try {
 }
 ```
 
+</TabItem>
+</Tabs>
+
 :::important
-Llamar a `setEventHandlers` varias veces sobreescribirá los handlers que proporciones, reemplazando tanto los predeterminados como los establecidos anteriormente para esos eventos específicos.
+Llamar a `setEventHandlers` varias veces sobreescribirá los manejadores que proporciones, reemplazando tanto los predeterminados como los establecidos previamente para esos eventos específicos.
 :::
 
 ## Configurar el estilo de presentación en iOS \{#configure-ios-presentation-style\}
@@ -116,7 +139,27 @@ await view.setEventHandlers({
 
 Usa esta sección para un temporizador con el comportamiento **Developer defined** en el Flow & Paywall Builder. En el builder, cada temporizador de este tipo tiene un **Timer ID** (consulta [Permite que tu app establezca la fecha de fin](flow-timer#let-your-app-set-the-end-date)), y tu app establece la fecha de fin para él. Usa el mismo Timer ID en tu código que en el builder, carácter por carácter, incluidas mayúsculas, minúsculas y espacios. Si los IDs no coinciden, el temporizador no recibirá ninguna fecha de fin de tu app.
 
-Para establecer las fechas de fin, pasa el parámetro `customTimers` a `createFlowView`: un objeto que asocia cada ID de temporizador con un `Date`, la fecha de fin del temporizador.
+Para establecer las fechas de finalización, pasa el parámetro `customTimers` a `createFlowView`: un objeto que asocia cada Timer ID con un `Date`, la fecha de finalización del temporizador.
+
+<Tabs groupId="capacitor-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```typescript showLineNumbers
+
+const customTimers = {
+  CUSTOM_TIMER_NY: new Date(new Date().getFullYear() + 1, 0, 1), // next New Year's Day
+};
+
+try {
+  const view = await createFlowView(flow, { preferredLocales: [...navigator.languages], customTimers });
+  await view.present();
+} catch (error) {
+  // handle the error
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```typescript showLineNumbers
 
@@ -132,9 +175,12 @@ try {
 }
 ```
 
-En este ejemplo, `CUSTOM_TIMER_NY` es el ID del temporizador de un temporizador **definido por el desarrollador** en el builder. El temporizador muestra el tiempo restante hasta el próximo Año Nuevo, por ejemplo `13d 09h 03m 34s`.
+</TabItem>
+</Tabs>
 
-El SDK lee `customTimers` una sola vez, cuando crea la vista, por lo que una fecha que calcules, como 6 horas a partir de ahora, comienza a contar desde ese momento. Si la fecha ya pasó, el temporizador muestra cero de inmediato y se ejecuta su trigger **On timer end**. Si `customTimers` no tiene ninguna clave para un ID de temporizador, el temporizador cuenta regresivamente una hora desde que se abre la pantalla.
+En este ejemplo, `CUSTOM_TIMER_NY` es el ID del temporizador de tipo **Developer defined** en el builder. El temporizador muestra el tiempo restante hasta el próximo Año Nuevo, por ejemplo `13d 09h 03m 34s`.
+
+El SDK lee `customTimers` una sola vez, al crear la vista, por lo que una fecha calculada, como 6 horas a partir de ahora, cuenta desde ese momento. Si la fecha está en el pasado, el temporizador muestra cero de inmediato y se activa su disparador **On timer end**. Si `customTimers` no tiene ninguna clave para un ID de temporizador, el temporizador realiza la cuenta regresiva de una hora desde la apertura de la pantalla.
 
 ## Mostrar diálogo \{#show-dialog\}
 
@@ -165,7 +211,33 @@ El método `sendAppMessage` de una vista de flow envía un mensaje al flow en fo
 
 ## Reemplazar una suscripción por otra \{#replace-one-subscription-with-another\}
 
-Cuando un usuario intenta comprar una nueva suscripción mientras ya tiene otra activa en Android, puedes controlar cómo debe gestionarse la nueva compra pasando parámetros de actualización de suscripción al crear la vista del flow. Para reemplazar la suscripción actual por la nueva, usa `productPurchaseParams` en `createFlowView` con los parámetros `oldSubVendorProductId` y `prorationMode`.
+Cuando un usuario intenta comprar una nueva suscripción mientras hay otra activa en Android, puedes controlar cómo se debe gestionar la nueva compra pasando parámetros de actualización de suscripción al crear la vista del flow. Para reemplazar la suscripción actual por la nueva, usa `productPurchaseParams` en `createFlowView` con los parámetros `oldSubVendorProductId` y `prorationMode`.
+
+<Tabs groupId="capacitor-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 o posterior" default>
+
+```typescript showLineNumbers
+
+const productPurchaseParams = flow.paywalls
+  .flatMap((paywall) => paywall.productIdentifiers)
+  .map((productId) => {
+    const params: MakePurchaseParamsInput = {};
+    if (Capacitor.getPlatform() === 'android') {
+      params.android = {
+        subscriptionUpdateParams: {
+          oldSubVendorProductId: 'PRODUCT_ID_OF_THE_CURRENT_ACTIVE_SUBSCRIPTION',
+          prorationMode: 'with_time_proration',
+        },
+      };
+    }
+    return { productId, params };
+  });
+
+const view = await createFlowView(flow, { preferredLocales: [...navigator.languages], productPurchaseParams });
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```typescript showLineNumbers
 
@@ -187,11 +259,14 @@ const productPurchaseParams = flow.paywalls
 const view = await createFlowView(flow, { productPurchaseParams });
 ```
 
+</TabItem>
+</Tabs>
+
 </SDKv4>
 
 <SDKv3>
 
-Si has personalizado un paywall usando el Paywall Builder, no necesitas preocuparte por renderizarlo en el código de tu app móvil para mostrárselo al usuario. Dicho paywall contiene tanto lo que se debe mostrar como la forma en que debe mostrarse.
+Si has personalizado un paywall con el Paywall Builder, no necesitas preocuparte por renderizarlo en el código de tu app para mostrárselo al usuario. Ese paywall contiene tanto lo que se debe mostrar como la forma en que se debe mostrar.
 
 :::warning
 Esta guía es solo para paywalls creados con el antiguo Paywall Builder. Para presentar paywalls personalizados, consulta [Presentar paywalls personalizados](present-remote-config-paywalls-capacitor).

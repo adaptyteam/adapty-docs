@@ -19,10 +19,31 @@ Una [etiqueta personalizada](flow-custom-tags) es una variable String con el che
 Pasa los valores de tu app al parámetro `customTags` de `createFlowView`, como un objeto:
 
 - Cada clave es el nombre completo de una etiqueta personalizada, como `user.streak`.
-- Cada valor es el texto que los usuarios verán en lugar de la etiqueta.
-- Cada valor debe ser legible para las personas, como "1,250" y no "1250.0". Adapty no lo formatea ni traduce.
+- Cada valor es la cadena que los usuarios ven en lugar de la etiqueta.
+- Cada valor debe ser legible por humanos, como "1,250", no "1250.0". Adapty no lo formatea ni lo traduce.
 
 El SDK lee los valores una sola vez, cuando crea la vista, por lo que no cambian mientras el flow está abierto.
+
+<Tabs groupId="capacitor-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 o posterior" default>
+
+```typescript showLineNumbers title="Capacitor"
+
+const customTags = {
+  'username': 'DragonSlayer42',
+  'coins': '1,250',
+};
+
+try {
+  const view = await createFlowView(flow, { preferredLocales: [...navigator.languages], customTags });
+  await view.present();
+} catch (error) {
+  // handle the error
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```typescript showLineNumbers title="Capacitor"
 
@@ -38,6 +59,9 @@ try {
   // handle the error
 }
 ```
+
+</TabItem>
+</Tabs>
 
 Para cambiar el valor de una etiqueta personalizada mientras el flow está abierto, o para usarla en condiciones y transiciones:
 
@@ -67,7 +91,57 @@ Si tu app ya establece valores de etiquetas personalizadas para paywalls del ant
 
 Recopila el peso y la altura de los eventos `flow_user_input` del flow de onboarding, como se describe en [Procesar datos de flows](capacitor-flow-input). Para saber que el usuario llegó a la última pantalla, observa el evento `flow_screen_showed` con `is_last_screen` establecido en `true`, como se describe en [Rastrear vistas de pantalla del flow](capacitor-flow-screen-views). Cuando el usuario cierre el flow de onboarding después de esa pantalla, calcula el IMC. Luego crea la vista del paywall y pasa el IMC para la etiqueta personalizada `bmi`.
 
-Registra los siguientes handlers en `onboardingView`, la vista que creas para el flow de onboarding:
+Registra los siguientes controladores en `onboardingView`, la vista que creas para el flow de onboarding:
+
+<Tabs groupId="capacitor-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 o posterior" default>
+
+```typescript showLineNumbers title="Capacitor"
+
+const bodyAnswers: Record<string, string> = {};
+let reachedLastScreen = false;
+
+await onboardingView.setEventHandlers({
+  onAnalytics(name, params) {
+    if (name === 'flow_screen_showed' && params.is_last_screen) {
+      reachedLastScreen = true;
+    }
+    if (name === 'flow_user_input' && typeof params.value === 'string') {
+      bodyAnswers[params.element_id as string] = params.value;
+    }
+    return false;
+  },
+  onDisappeared() {
+    // Number inputs send their values as strings.
+    const weight = Number(bodyAnswers.weight);
+    const height = Number(bodyAnswers.height);
+    const finished = reachedLastScreen;
+    delete bodyAnswers.weight;
+    delete bodyAnswers.height;
+    reachedLastScreen = false;
+
+    if (finished && weight > 0 && height > 0) {
+      const heightInMeters = height / 100;
+      const bmi = weight / (heightInMeters * heightInMeters);
+      showBmiPaywall(bmi.toLocaleString(undefined, { maximumFractionDigits: 1 }));
+    }
+    return false;
+  },
+});
+
+async function showBmiPaywall(bmi: string) {
+  try {
+    const flow = await adapty.getFlow({ placementId: 'bmi_paywall' });
+    const view = await createFlowView(flow, { preferredLocales: [...navigator.languages], customTags: { 'bmi': bmi } });
+    await view.present();
+  } catch (error) {
+    // handle the error
+  }
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```typescript showLineNumbers title="Capacitor"
 
@@ -112,6 +186,9 @@ async function showBmiPaywall(bmi: string) {
   }
 }
 ```
+
+</TabItem>
+</Tabs>
 
 `toLocaleString` usa el separador decimal de la configuración regional del usuario: "22.7" en inglés, "22,7" en alemán.
 

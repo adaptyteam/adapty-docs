@@ -84,9 +84,9 @@ const flow = await adapty.getFlow({
 
 `createFlowView` 按以下顺序在三个位置查找布局：
 
-1. 原生 SDK 的磁盘缓存，在应用重启后仍然有效。
-2. 如果您在最近一次发布流程后下载了 SDK 4.4 或更高版本的[备用文件](capacitor-use-fallback-paywalls)，则使用该文件。
-3. 通过网络请求 Adapty。即使已预加载，每次仍需一次完整的网络往返。每当应用首次展示某个已发布版本的流程时，原生 SDK 会发起该请求，然后将布局保存到磁盘缓存中。
+1. 原生 SDK 的磁盘缓存，在应用重启后仍然保留。
+2. 您的[备用文件](capacitor-use-fallback-paywalls)（适用于 SDK 4.4 及更高版本），前提是您在上次发布流程后已下载该文件。
+3. 通过网络从 Adapty 获取。即使已预加载，也需要一次完整的网络请求。原生 SDK 会在以下情况下发起此请求：首次展示每个已发布版本的流程时，以及在 SDK 4.6 及更高版本中，当用户[切换到其他语言环境](capacitor-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk)后本地无法找到布局时。之后，SDK 会将该布局保存到磁盘缓存中。
 
 当 `createFlowView` 的 `loadTimeoutMs` 触发时，原生 SDK 不会回退到备用方案，而是再次向 Adapty API 请求布局。`loadTimeoutMs` 不限制第二次请求的时间。
 
@@ -104,9 +104,31 @@ await adapty.preloadFlowsForDefaultAudience({ placementIds: ['main_paywall'] });
 
 流程会从 Adapty 下载图片和视频。若想让首屏媒体内容立即显示，可以改为从应用包中提供。这是复用已有资源的好方法，例如现有原生用户引导中的视觉素材。
 
-1. 在流程和付费墙编辑工具中，为图片或视频设置[自定义媒体 ID](custom-media#custom-media-id)。上传的文件将作为备用资源。
-2. 将文件添加到原生项目中：iOS 应用包和 Android `assets` 文件夹。
-3. 创建流程视图时，在 `customAssets` 中为该 ID 传入对应的本地文件：
+1. 在 Flow & Paywall Builder 中，为图片或视频设置[自定义媒体 ID](custom-media#custom-media-id)。上传的文件将作为备用文件。
+2. 将文件添加到原生项目中：iOS 应用 bundle 和 Android `assets` 文件夹。
+3. 创建 flow 视图时，在 `customAssets` 中传入该 ID 对应的本地打包文件：
+
+<Tabs groupId="capacitor-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```typescript showLineNumbers
+
+// "welcome_video" is the custom media ID set in the Flow & Paywall Builder
+const bundledAssets: Record<string, AdaptyCustomAsset> = {
+  'welcome_video': {
+    type: 'video',
+    fileLocation: {
+      ios: { fileName: 'welcome.mp4' },
+      android: { relativeAssetPath: 'videos/welcome.mp4' },
+    },
+  },
+};
+
+const view = await createFlowView(flow, { preferredLocales: [...navigator.languages], customAssets: bundledAssets });
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```typescript showLineNumbers
 
@@ -124,6 +146,9 @@ const bundledAssets: Record<string, AdaptyCustomAsset> = {
 const view = await createFlowView(flow, { customAssets: bundledAssets });
 ```
 
+</TabItem>
+</Tabs>
+
 打包文件会增加应用的下载体积，因此只打包用户首先看到的媒体资源。
 
 捆绑的图片会立即显示，无需等待，但原生 SDK 仍会在后台下载已上传的图片。
@@ -136,8 +161,9 @@ const view = await createFlowView(flow, { customAssets: bundledAssets });
 
 对于网络连接持续较差的市场（农村地区、交通中转区域或受路由问题影响的地区）：
 
-- 在除第一次之外的所有请求中设置 `fetchPolicy: 'return_cache_data_else_load'`。
+- 将每次获取（除第一次外）的 `fetchPolicy` 设为 `'return_cache_data_else_load'`。
 - 在 Adapty 看板中为每个版位配置[备用付费墙](fallback-paywalls)。
-- 在速度与精准定向之间合理权衡 `loadTimeoutMs`。超时时间越短，用户越快看到备用内容；超时时间越长，目标流程就有更多时间加载。
-- [保持流程轻量化](flow-size)，以便布局文件更快下载完成。
-- 不要将流程展示与 `adapty.getProfile()` 绑定。独立调用 `getFlow`，避免因用户画像加载缓慢而阻塞 UI。
+- 在速度与定向之间权衡 `loadTimeoutMs`。超时时间越短，用户越快看到备用内容；超时时间越长，目标流程有更多时间加载。
+- 升级到 SDK 4.6 或更高版本。对于支持按语言区域下载的流程，它只会下载默认语言区域以及第一个匹配 [`preferredLocales`](capacitor-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk) 的语言区域的布局。
+- [保持流程轻量](flow-size)，使其布局更快完成下载。
+- 不要将流程展示与 `adapty.getProfile()` 绑定。独立调用 `getFlow`，避免慢速用户画像获取阻塞 UI。

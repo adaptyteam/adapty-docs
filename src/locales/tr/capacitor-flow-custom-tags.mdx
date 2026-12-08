@@ -14,15 +14,36 @@ metadataTitle: "Flow'lara veri aktarma | Capacitor SDK | Adapty Dokümanları"
 
 <FlowCustomTagsAddToFlow />
 
-## Özel etiket değerlerini aktarma \{#pass-custom-tag-values\}
+## Özel etiket değerlerini aktarın \{#pass-custom-tag-values\}
 
 Uygulamanızın değerlerini `createFlowView` fonksiyonunun `customTags` parametresine bir nesne olarak aktarın:
 
 - Her anahtar, `user.streak` gibi özel etiketin tam adıdır.
 - Her değer, kullanıcıların etiket yerine gördüğü metindir.
-- Her değer, "1250.0" gibi değil, "1.250" gibi okunabilir formatta olmalıdır. Adapty bu değerleri biçimlendirmez veya çevirmez.
+- Her değer, "1250.0" değil "1,250" gibi insan tarafından okunabilir olmalıdır. Adapty bunu biçimlendirmez veya çevirmez.
 
-SDK değerleri yalnızca bir kez, view oluşturulurken okur; dolayısıyla flow açıkken bu değerler değişmez.
+SDK, değerleri yalnızca bir kez, görünümü oluştururken okur; dolayısıyla flow açıkken değerler değişmez.
+
+<Tabs groupId="capacitor-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```typescript showLineNumbers title="Capacitor"
+
+const customTags = {
+  'username': 'DragonSlayer42',
+  'coins': '1,250',
+};
+
+try {
+  const view = await createFlowView(flow, { preferredLocales: [...navigator.languages], customTags });
+  await view.present();
+} catch (error) {
+  // handle the error
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```typescript showLineNumbers title="Capacitor"
 
@@ -39,7 +60,10 @@ try {
 }
 ```
 
-Flow açıkken özel tag değerini değiştirmek veya koşullarda ve geçişlerde kullanmak için:
+</TabItem>
+</Tabs>
+
+Flow açıkken bir custom tag değerini değiştirmek ya da onu koşullarda ve geçişlerde kullanmak için:
 
 1. [Adapty Capacitor SDK 4.4.0 veya sonraki bir sürüme güncelleyin](migration-to-capacitor-sdk-44).
 2. Uygulamanız flow'u yüklerken tag için bir değer geçiyorsa, bu tag'i `customTags` içinde bırakmayın. Metinde, `customTags` içindeki bir değer gönderilen değerden önceliklidir ve boş string de bir değer sayılır.
@@ -67,7 +91,57 @@ Uygulamanız eski Paywall Builder paywallları için zaten özel etiket değerle
 
 Kullanıcının ağırlık ve boyunu onboarding flow'unun `flow_user_input` olaylarından toplayın; bunun için [Flow'lardan veri işleme](capacitor-flow-input) bölümüne bakın. Kullanıcının son ekrana ulaştığını anlamak için `is_last_screen` değeri `true` olarak ayarlanmış bir `flow_screen_showed` olayını izleyin; ayrıntılar için [Flow ekran görüntülemelerini izleme](capacitor-flow-screen-views) bölümüne bakın. Kullanıcı o ekrandan sonra onboarding flow'unu kapattığında BMI'yi hesaplayın. Ardından paywall'ın görünümünü oluşturun ve `bmi` özel etiketi için BMI'yi aktarın.
 
-`onboardingView` üzerinde, onboarding flow'u için oluşturduğunuz view'a şu handler'ları kaydedin:
+Onboarding flow için oluşturduğunuz `onboardingView` görünümüne aşağıdaki handler'ları kaydedin:
+
+<Tabs groupId="capacitor-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```typescript showLineNumbers title="Capacitor"
+
+const bodyAnswers: Record<string, string> = {};
+let reachedLastScreen = false;
+
+await onboardingView.setEventHandlers({
+  onAnalytics(name, params) {
+    if (name === 'flow_screen_showed' && params.is_last_screen) {
+      reachedLastScreen = true;
+    }
+    if (name === 'flow_user_input' && typeof params.value === 'string') {
+      bodyAnswers[params.element_id as string] = params.value;
+    }
+    return false;
+  },
+  onDisappeared() {
+    // Number inputs send their values as strings.
+    const weight = Number(bodyAnswers.weight);
+    const height = Number(bodyAnswers.height);
+    const finished = reachedLastScreen;
+    delete bodyAnswers.weight;
+    delete bodyAnswers.height;
+    reachedLastScreen = false;
+
+    if (finished && weight > 0 && height > 0) {
+      const heightInMeters = height / 100;
+      const bmi = weight / (heightInMeters * heightInMeters);
+      showBmiPaywall(bmi.toLocaleString(undefined, { maximumFractionDigits: 1 }));
+    }
+    return false;
+  },
+});
+
+async function showBmiPaywall(bmi: string) {
+  try {
+    const flow = await adapty.getFlow({ placementId: 'bmi_paywall' });
+    const view = await createFlowView(flow, { preferredLocales: [...navigator.languages], customTags: { 'bmi': bmi } });
+    await view.present();
+  } catch (error) {
+    // handle the error
+  }
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```typescript showLineNumbers title="Capacitor"
 
@@ -112,6 +186,9 @@ async function showBmiPaywall(bmi: string) {
   }
 }
 ```
+
+</TabItem>
+</Tabs>
 
 `toLocaleString` kullanıcının yerel ayarına göre ondalık ayırıcı kullanır: İngilizce'de "22.7", Almanca'da "22,7".
 

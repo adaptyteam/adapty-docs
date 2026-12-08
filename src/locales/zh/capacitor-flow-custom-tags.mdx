@@ -14,15 +14,36 @@ metadataTitle: "向流程传递数据 | Capacitor SDK | Adapty 文档"
 
 <FlowCustomTagsAddToFlow />
 
-## 传入自定义标签值 \{#pass-custom-tag-values\}
+## 传递自定义标签值 \{#pass-custom-tag-values\}
 
-将您应用的值以对象形式传入 `createFlowView` 的 `customTags` 参数：
+将应用中的值作为对象传递给 `createFlowView` 的 `customTags` 参数：
 
 - 每个键是自定义标签的完整名称，例如 `user.streak`。
 - 每个值是用户实际看到的字符串，用于替换标签。
-- 每个值必须是对用户友好的可读格式，例如 "1,250"，而非 "1250.0"。Adapty 不会对其进行格式化或翻译。
+- 每个值必须是人类可读的格式，例如 "1,250"，而不是 "1250.0"。Adapty 不会对其进行格式化或翻译。
 
-SDK 在创建视图时读取一次这些值，因此在流程打开期间它们不会发生变化。
+SDK 在创建视图时读取一次这些值，因此在流程打开期间不会发生变化。
+
+<Tabs groupId="capacitor-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 或更高版本" default>
+
+```typescript showLineNumbers title="Capacitor"
+
+const customTags = {
+  'username': 'DragonSlayer42',
+  'coins': '1,250',
+};
+
+try {
+  const view = await createFlowView(flow, { preferredLocales: [...navigator.languages], customTags });
+  await view.present();
+} catch (error) {
+  // handle the error
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```typescript showLineNumbers title="Capacitor"
 
@@ -39,7 +60,10 @@ try {
 }
 ```
 
-如需在流程打开后更改自定义标签的值，或在条件和跳转中使用它：
+</TabItem>
+</Tabs>
+
+如需在流程打开时更改自定义标签的值，或在条件和跳转中使用它：
 
 1. [将您的应用更新至 Adapty Capacitor SDK 4.4.0](migration-to-capacitor-sdk-44) 或更高版本。
 2. 如果您的应用在加载流程时为某个标签传入了值，请勿在 `customTags` 中设置该标签。在文本中，`customTags` 中的值优先于已发送的值，且空字符串也被视为一个值。
@@ -67,7 +91,57 @@ try {
 
 从用户引导流程的 `flow_user_input` 事件中收集体重和身高，具体方法请参见[处理流程中的数据](capacitor-flow-input)。要知道用户是否到达了最后一屏，可监听 `flow_screen_showed` 事件中 `is_last_screen` 为 `true` 的情况，具体方法请参见[追踪流程页面浏览](capacitor-flow-screen-views)。当用户关闭该屏后的用户引导流程时，计算 BMI，然后创建付费墙视图，并将 BMI 传入 `bmi` 自定义标签。
 
-在您为用户引导流程创建的 `onboardingView` 上注册以下处理程序：
+在你为用户引导流程创建的 `onboardingView` 上注册以下处理程序：
+
+<Tabs groupId="capacitor-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 或更高版本" default>
+
+```typescript showLineNumbers title="Capacitor"
+
+const bodyAnswers: Record<string, string> = {};
+let reachedLastScreen = false;
+
+await onboardingView.setEventHandlers({
+  onAnalytics(name, params) {
+    if (name === 'flow_screen_showed' && params.is_last_screen) {
+      reachedLastScreen = true;
+    }
+    if (name === 'flow_user_input' && typeof params.value === 'string') {
+      bodyAnswers[params.element_id as string] = params.value;
+    }
+    return false;
+  },
+  onDisappeared() {
+    // Number inputs send their values as strings.
+    const weight = Number(bodyAnswers.weight);
+    const height = Number(bodyAnswers.height);
+    const finished = reachedLastScreen;
+    delete bodyAnswers.weight;
+    delete bodyAnswers.height;
+    reachedLastScreen = false;
+
+    if (finished && weight > 0 && height > 0) {
+      const heightInMeters = height / 100;
+      const bmi = weight / (heightInMeters * heightInMeters);
+      showBmiPaywall(bmi.toLocaleString(undefined, { maximumFractionDigits: 1 }));
+    }
+    return false;
+  },
+});
+
+async function showBmiPaywall(bmi: string) {
+  try {
+    const flow = await adapty.getFlow({ placementId: 'bmi_paywall' });
+    const view = await createFlowView(flow, { preferredLocales: [...navigator.languages], customTags: { 'bmi': bmi } });
+    await view.present();
+  } catch (error) {
+    // handle the error
+  }
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```typescript showLineNumbers title="Capacitor"
 
@@ -113,7 +187,10 @@ async function showBmiPaywall(bmi: string) {
 }
 ```
 
-`toLocaleString` 使用用户语言环境的小数分隔符：英语显示为 "22.7"，德语显示为 "22,7"。
+</TabItem>
+</Tabs>
+
+`toLocaleString` 会根据用户的语言区域使用对应的小数分隔符：英语为 "22.7"，德语为 "22,7"。
 
 ### 将 BMI 保存到用户画像 \{#save-the-bmi-to-the-users-profile\}
 

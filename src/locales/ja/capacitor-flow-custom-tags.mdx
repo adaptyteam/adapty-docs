@@ -16,13 +16,34 @@ metadataTitle: "フローへのデータ渡し | Capacitor SDK | Adapty ドキ�
 
 ## カスタムタグの値を渡す \{#pass-custom-tag-values\}
 
-アプリの値を `createFlowView` の `customTags` パラメータにオブジェクトとして渡します：
+アプリの値を `createFlowView` の `customTags` パラメータにオブジェクトとして渡します。
 
-- 各キーは `user.streak` のように、カスタムタグのフル名です。
-- 各値は、タグの代わりにユーザーが目にする文字列です。
-- 各値は "1,250" のように人が読める形式にしてください（"1250.0" のような形式は不可）。Adapty はフォーマットや翻訳を行いません。
+- 各キーは `user.streak` のようなカスタムタグの完全な名前です。
+- 各値はタグの代わりにユーザーが目にする文字列です。
+- 各値は "1250.0" ではなく "1,250" のように人間が読める形式である必要があります。Adapty はフォーマットや変換を行いません。
 
-SDK はビューの作成時に値を一度だけ読み込むため、フローが開いている間は変更されません。
+SDK はビューを作成する際に値を一度だけ読み込むため、フローが開いている間は変更されません。
+
+<Tabs groupId="capacitor-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```typescript showLineNumbers title="Capacitor"
+
+const customTags = {
+  'username': 'DragonSlayer42',
+  'coins': '1,250',
+};
+
+try {
+  const view = await createFlowView(flow, { preferredLocales: [...navigator.languages], customTags });
+  await view.present();
+} catch (error) {
+  // handle the error
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```typescript showLineNumbers title="Capacitor"
 
@@ -39,7 +60,10 @@ try {
 }
 ```
 
-フローが開いている間にカスタムタグの値を変更したり、条件やトランジションで使用したりするには:
+</TabItem>
+</Tabs>
+
+フローが開いている間にカスタムタグの値を変更する場合、またはそれを条件やトランジションで使用する場合:
 
 1. [Adapty Capacitor SDK 4.4.0 以降へアップデートする](migration-to-capacitor-sdk-44)。
 2. アプリがフローを読み込む際にタグの値を渡している場合は、そのタグを `customTags` に含めないでください。テキスト内では `customTags` の値が送信された値より優先され、空文字列も値として扱われます。
@@ -67,7 +91,57 @@ try {
 
 オンボーディングフローの `flow_user_input` イベントから体重と身長を収集します。詳細は [フローからデータを処理する](capacitor-flow-input) を参照してください。ユーザーが最後の画面に到達したことを確認するには、`is_last_screen` が `true` に設定された `flow_screen_showed` イベントを監視します。詳細は [フロー画面の表示を追跡する](capacitor-flow-screen-views) を参照してください。ユーザーがその画面を閉じてオンボーディングフローを終了したら、BMIを計算します。次に、ペイウォールのビューを作成し、`bmi` カスタムタグにBMIを渡します。
 
-`onboardingView` に以下のハンドラーを登録してください。これはオンボーディングフロー用に作成するビューです：
+`onboardingView` に以下のハンドラーを登録します。これは、オンボーディングフロー用に作成したビューです。
+
+<Tabs groupId="capacitor-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```typescript showLineNumbers title="Capacitor"
+
+const bodyAnswers: Record<string, string> = {};
+let reachedLastScreen = false;
+
+await onboardingView.setEventHandlers({
+  onAnalytics(name, params) {
+    if (name === 'flow_screen_showed' && params.is_last_screen) {
+      reachedLastScreen = true;
+    }
+    if (name === 'flow_user_input' && typeof params.value === 'string') {
+      bodyAnswers[params.element_id as string] = params.value;
+    }
+    return false;
+  },
+  onDisappeared() {
+    // Number inputs send their values as strings.
+    const weight = Number(bodyAnswers.weight);
+    const height = Number(bodyAnswers.height);
+    const finished = reachedLastScreen;
+    delete bodyAnswers.weight;
+    delete bodyAnswers.height;
+    reachedLastScreen = false;
+
+    if (finished && weight > 0 && height > 0) {
+      const heightInMeters = height / 100;
+      const bmi = weight / (heightInMeters * heightInMeters);
+      showBmiPaywall(bmi.toLocaleString(undefined, { maximumFractionDigits: 1 }));
+    }
+    return false;
+  },
+});
+
+async function showBmiPaywall(bmi: string) {
+  try {
+    const flow = await adapty.getFlow({ placementId: 'bmi_paywall' });
+    const view = await createFlowView(flow, { preferredLocales: [...navigator.languages], customTags: { 'bmi': bmi } });
+    await view.present();
+  } catch (error) {
+    // handle the error
+  }
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```typescript showLineNumbers title="Capacitor"
 
@@ -113,7 +187,10 @@ async function showBmiPaywall(bmi: string) {
 }
 ```
 
-`toLocaleString` はユーザーのロケールの小数点区切り文字を使用します: 英語では "22.7"、ドイツ語では "22,7"。
+</TabItem>
+</Tabs>
+
+`toLocaleString` はユーザーのロケールに応じた小数点区切り文字を使用します：英語では "22.7"、ドイツ語では "22,7" となります。
 
 ### BMIをユーザーのプロファイルに保存する \{#save-the-bmi-to-the-users-profile\}
 
