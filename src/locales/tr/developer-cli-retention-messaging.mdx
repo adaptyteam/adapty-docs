@@ -51,39 +51,44 @@ Durum, kontrol panelindeki kurulum adımlarının aynısını gösterir:
 
 | Alan | Değerler |
 |---|---|
-| `credentials` | `present` veya `missing`: uygulamanın, Retention Messaging'in kullandığı App Store anahtarlarına sahip olup olmadığı. |
-| `registration_status` | `registered` veya `not_registered`: Apple'ın uygulamaya Retention Messaging API erişimi verip vermediği. |
-| `sandbox.realtime_url_status`, `production.realtime_url_status` | `not_configured`, `configured_to_other_url` veya `configured_to_adapty`: Apple'ın her ortamda isteklerini hangi adrese gönderdiği. |
+| `credentials` | Adapty, uygulamanın In-App Purchase anahtarıyla token imzalayabildiğinde `present`. Aksi takdirde `missing`. |
+| `registration_status` | Kullanımdan kaldırıldı. `credentials` değeri `missing` olduğunda veya `sandbox.probe_error` mevcut olduğunda kayıt `not_registered` olur. Aksi takdirde `registered` olur. |
+| `sandbox.realtime_url_status`, `production.realtime_url_status` | `not_configured`, `configured_to_other_url` veya `configured_to_adapty`: Apple'ın her ortamda isteklerini gönderdiği yer. |
+| `sandbox.probe_error`, `production.probe_error` | Yalnızca Apple'ın o ortama yönelik kontrolü başarısız olduğunda mevcut olur. `key_rejected`: Apple, In-App Purchase anahtarını reddetti. `no_access`: Apple, uygulamaya o ortamda Retention Messaging API erişimi vermedi. Diğer tüm değerleri başarısız kontrol olarak değerlendirin ve durumu biraz sonra tekrar okuyun. Bu değer mevcut olduğu sürece, ilgili ortamın `realtime_url_status` değeri `not_configured` olur ve Apple'dan gelmez. URL'yi yapılandırmadan önce başarısız kontrolü çözün; çünkü CLI yalnızca durum başka bir sunucudaki mevcut URL'yi raporladığında değişiklik hakkında uyarı verebilir. |
 | `sandbox.performance_test_status` | `not_started`, `running`, `passed` veya `failed`. |
 
 :::note
-Bazı okuma işlemleri, kontrol panelinin yaptığı gibi Adapty'yi de günceller:
-- Performans testi çalışırken, `setup-status` Apple'dan test sonucunu alır ve kaydeder. `realtime-url configure` onay istemeden önce aynı okumayı yapar, bu nedenle reddetseniz bile sonucu kaydeder.
-- `messages list`, `messages get` ve `messages update` işleminin yazmadan önce yaptığı okuma, Apple'a her mesajın inceleme durumunu sorar ve yeni durumu kaydeder. Apple bir mesajı onaylamışsa, okuma işlemi onu hemen `live` durumuna taşır. Adapty, Apple'ın incelemesini bağımsız olarak da kontrol eder, dolayısıyla onaylanan bir mesaj okuma yapmadan da yayına geçer.
+Bazı okumalar, kontrol panelinin yaptığı gibi Adapty'yi de günceller:
+- Performans testi çalışırken `setup-status`, Apple'dan test sonucunu alır ve kaydeder. `realtime-url configure` de onay istemeden önce aynı okumayı yapar, bu nedenle reddetseniz bile sonucu kaydeder. `sandbox.probe_error` mevcutken `setup-status`, Apple'dan sonuç istemez ve testin kayıtlı durumunu gösterir.
+- `messages list`, `messages get` ve `messages update`'in yazmadan önce yaptığı okuma, Apple'a her mesajın inceleme durumunu sorar ve yeni durumu kaydeder. Apple bir mesajı onaylamışsa okuma, mesajı hemen `live` durumuna taşır. Adapty ayrıca Apple'ın incelemesini kendi başına da kontrol eder; bu nedenle onaylanan bir mesaj, okunmadan da yayına girer.
 :::
 
 ## Gerçek zamanlı URL'yi bağlayın \{#connect-the-realtime-url\}
 
-Apple, bir abone **Cancel Subscription** ekranını açtığında gerçek zamanlı URL'ye istek gönderir. Adapty bu isteğe mesajınızla yanıt verir. Adapty URL'sini okumak için şunu çalıştırın:
+Apple, bir abone **Cancel Subscription** ekranını açtığında gerçek zamanlı bir URL'ye istek gönderir. Adapty bu isteğe mesajınızla yanıt verir. Adapty URL'sini okumak için şu komutu çalıştırın:
 
 ```bash
 adapty retention-messaging realtime-url get --app <app-id>
 ```
 
-Aynı URL hem `sandbox` hem de `production` ortamına hizmet eder. Bu URL'yi Apple'a, [erişim talep ettiğinizde](retention-messaging-setup#request-access-from-apple) verirsiniz.
+Aynı URL hem `sandbox` hem de `production` ortamına hizmet eder. Bu URL'yi [erişim talep ettiğinizde](retention-messaging-setup#request-access-from-apple) Apple'a verirsiniz.
 
-Adapty URL'sini Apple'da tek bir ortam için ayarlamak üzere şunu çalıştırın:
+URL'yi yapılandırmadan önce, [kurulum durumunu okuyun](#read-the-setup-status). Ortamda `probe_error` varsa, hatayı çözün ve kurulum durumunu tekrar okuyun.
+
+`sandbox` için Apple'da Adapty URL'sini ayarlamak üzere şu komutu çalıştırın.
 
 ```bash
 adapty retention-messaging realtime-url configure --app <app-id> --mode sandbox
 ```
 
-Önce `sandbox` ortamını yapılandırın. Adapty, [performans testi](#run-the-performance-test) geçilene kadar `production` ortamına izin vermez. `sandbox` ortamını yapılandırdığınızda Adapty, performans testi için gizli bir test mesajı da oluşturur. Bu mesaj, mesaj listesinde görünmez.
+Önce `sandbox`'ı yapılandırın. Adapty, [performans testi](#run-the-performance-test) geçilmeden `production`'ı reddeder. `sandbox`'ı yapılandırdığınızda Adapty, performans testi için gizli bir test mesajı da oluşturur. Bu mesaj, mesaj listesinde görünmez.
 
-Apple bu ortamın isteklerini farklı bir sunucuya gönderiyorsa (`configured_to_other_url`), Adapty URL'si Apple'da o sunucunun URL'sinin yerini alır. Bu noktadan itibaren o sunucu, **Cancel Subscription** ekranından herhangi bir istek almaz. CLI, ortamın adını belirten bir uyarı gösterir. Değişikliği onaylamak için:
+CLI, Apple'da URL'yi ayarlamadan önce kurulum durumunu yeniden okur. Durum, ortam için `configured_to_other_url` bildirirse, CLI ayrıca onay ister. Bu onayı önceden `--replace-other-url` ile verebilirsiniz. Bir değiştirme işleminin ardından, önceki sunucu **Cancel Subscription** ekranından istek almayı bırakır.
 
-- **Terminalde, `--json` olmadan**: Uyarıyı okuyun ve `Apply? [y/N]` istemine `y` ile yanıt verin. `--yes` geçseniz bile istem görünür.
-- **Bir script'te, bir agent'ta veya `--json` ile**: `--replace-other-url --yes` geçin. `--replace-other-url` olmadan CLI hiçbir şey göndermez ve `--yes` ile bile çıkış kodu 6 ile sonlanır.
+CLI'ın tespit ettiği bir değiştirmeyi onaylamak için şu yöntemlerden birini kullanın.
+
+- **Bir terminalde, `--json` olmadan**: Uyarıyı okuyun ve `Apply? [y/N]` istemine `y` girerek onaylayın. `--replace-other-url` olmadan, `--yes` geçseniz bile istem görünür.
+- **Bir script, agent veya `--json` ile**: `--replace-other-url --yes` geçirin. `--replace-other-url` olmadan, `--yes` ile bile CLI hiçbir şey göndermez ve 6 koduyla çıkar.
 
 ## Performans testini çalıştırın \{#run-the-performance-test\}
 
@@ -93,9 +98,13 @@ Apple, `production` gerçek zamanlı URL'sine izin vermeden önce Adapty'nin ne 
 adapty retention-messaging performance-test start --app <app-id>
 ```
 
-Test her zaman `sandbox` ortamında çalışır ve bir saate kadar sürebilir. Sonucu görmek için [kurulum durumunu](#read-the-setup-status) yeniden okuyun: `sandbox.performance_test_status` değeri `running`'den `passed` veya `failed` olarak değişir. Durum `running` iken testi yeniden başlatmayın: Adapty bunu reddeder. Testin neden başarısız olduğunu öğrenmek için bkz. [Performans testini geçme](retention-messaging-setup#pass-the-performance-test).
+Test `sandbox` ortamında çalışır ve bir saate kadar sürebilir. Sonucu görmek için [kurulum durumunu okuyun](#read-the-setup-status). `sandbox.performance_test_status` içinde `passed` veya `failed` değerini arayın.
 
-Test geçtikten sonra production ortamına bağlanın:
+`sandbox.probe_error` mevcut olduğu sürece Adapty, kaydedilmiş test durumunu döndürür. Kaydedilen durum bir saatten sonra da `running` olarak kalabilir. Sandbox hatasını çözün ve kurulum durumunu tekrar okuyun.
+
+Durum `running` iken Adapty yeni bir testi reddeder. Testin neden başarısız olduğunu öğrenmek için bkz. [Performans testini geçme](retention-messaging-setup#pass-the-performance-test).
+
+Test geçtiğinde, `production` için [kurulum durumunu okuyun ve hataları çözün](#connect-the-realtime-url). Ardından bu komutu çalıştırın.
 
 ```bash
 adapty retention-messaging realtime-url configure --app <app-id> --mode production
