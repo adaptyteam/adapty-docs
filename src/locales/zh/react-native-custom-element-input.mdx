@@ -173,20 +173,17 @@ class CustomElementsResolver(
 }
 ```
 
-在 `MainApplication.kt` 中，于 `onCreate` 方法内设置 resolver，并将值发送至活跃的 React context：
+在 `MainApplication.kt` 中，添加以下函数。在现有的 `onCreate` 方法中，在 React Native 初始化后调用 `registerWorkoutSlider()`：
 
 ```kotlin showLineNumbers title="MainApplication.kt"
 
-class MainApplication : Application(), ReactApplication {
-    override fun onCreate() {
-        super.onCreate()
-        val resolver = CustomElementsResolver { workouts ->
-            reactHost.currentReactContext
-                ?.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
-                ?.emit("WorkoutSliderChanged", workouts)
-        }
-        AdaptyUI.setCustomElementsResolver(resolver)
+private fun MainApplication.registerWorkoutSlider() {
+    val resolver = CustomElementsResolver { workouts ->
+        reactHost?.currentReactContext
+            ?.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+            ?.emit("WorkoutSliderChanged", workouts)
     }
+    AdaptyUI.setCustomElementsResolver(resolver)
 }
 ```
 
@@ -194,7 +191,7 @@ class MainApplication : Application(), ReactApplication {
 </Tabs>
 
 :::note
-此方案在 JavaScript 中使用 [`sendAppMessage`](flow-app-values#send-the-message) 来更新变量。请勿在自定义元素上下文中使用 iOS 的 `sendMessage` 或 Android 的 `send`——它们保留给 Adapty 未来功能使用。
+本方案在 JavaScript 中使用 [`sendAppMessage`](flow-app-values#send-the-message) 来更新变量。在自定义元素的上下文中，请勿在 iOS 上使用 `sendMessage`，也不要在 Android 上使用 `send`——这两个方法保留用于 Adapty 未来的功能。
 :::
 
 ## 5. 从 JavaScript 向已打开的流程发送值 \{#5-send-values-to-the-open-flow-from-javascript\}
@@ -219,9 +216,13 @@ const subscription = emitter.addListener('WorkoutSliderChanged', async (workouts
   });
 });
 
-await view.present();
-// Remove the listener when the flow closes, such as in onDisappeared:
-// subscription.remove();
+try {
+  view.setEventHandlers({ onDisappeared: () => subscription.remove() });
+  await view.present();
+} catch (error) {
+  subscription.remove();
+  throw error;
+}
 ```
 
 ## 6. 在设备上测试 \{#6-test-on-a-device\}
