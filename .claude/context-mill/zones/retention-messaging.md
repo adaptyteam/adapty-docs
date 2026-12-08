@@ -13,10 +13,12 @@ answers that endpoint** — so the customer writes, localizes, tests and submits
 dashboard, with no SDK call and no app release. The dashboard page is titled **Apple Retention Messaging
 API**.
 
-Two message types: a **default** message (plain copy, optional image, acts as the fallback) and a
-**promo** message (adds a promotional offer or a plan switch, and requires a default on the same
-product). Two environments — sandbox and production — with **separate message lists**, switched by a
-**Sandbox mode** toggle. Apple reviews every locale of every message before it goes live. App Store only;
+Three message types: a **default** message (plain copy, optional image, one per product, answers in
+the **Fallback**), a **promo** message (adds a promotional offer or a plan switch) and a **realtime
+text** (title and body only). Promos and realtime texts reach subscribers only through **audiences**: an
+ordered list per environment, walked top-down, first match answers (`retention-messaging-audiences`).
+Two environments — sandbox and production — with **separate message lists and audience lists**, switched by a
+**Sandbox mode** toggle (the dashboard that has audiences draws it as a **Sandbox** | **Production** control). Apple reviews every locale of every message before it goes live. App Store only;
 there is no Google Play equivalent.
 
 ## Sources of truth
@@ -96,6 +98,38 @@ there is no Google Play equivalent.
   Developer API) counts the views of the last 12 months, UTC days. The Overview's **Message** filter counts one message in the cards and only marks its
   row in the table. Documented in `retention-messaging-analytics`, `developer-cli-retention-messaging`
   and `retention-messaging-skill`.
+- **Audiences** (dashboard and backend code, and dashboard checks on mocked data, 2026-12-08). One
+  ordered list per app and environment, under **Retention Messaging** > **Audiences**. An audience is a
+  name, segments ("any of"; none = **Everyone**) and one promo or realtime text; a default can't be in an
+  audience. Apple's request walks the list top-down and skips an audience that is paused, whose message
+  isn't live (**Skipped**), whose segments the subscriber isn't in, or whose message doesn't cover the
+  product; the first one left answers, else the product's default (the **Fallback** row), else no
+  message. The subscriber is the profile that owns the subscription's transactions; with paid access
+  transferred, the profile that now holds the access; no profile or a read past the time budget means no
+  segment, so only Everyone audiences can match. A list change applies to the next request; a segment's
+  filters, within 5 minutes. A new segment audience goes to the top, a new Everyone audience to the
+  bottom (Duplicate follows the same rule and makes a paused copy); an edit keeps the place. Order changes
+  are saved for the whole list with **Save order**; a concurrent change elsewhere is refused with a
+  reload message. At most 30 user-created audiences per environment; the Everyone audiences Adapty adds
+  itself don't count. Warnings: **Never reached** / **Partly reached** (a **Live** Everyone audience
+  above covers all / some of the products) and a last-known-data icon for segments on app version,
+  device, OS version or platform. Templates **In free trial**, **Paying subscribers**, **New in the last
+  N days** (N 1–365, default 7) become segments of the app on save.
+- **Segments an audience can't use** (backend code, 2026-12-08): filters on subscription product,
+  subscription expiration date (fixed or relative), paid access level, or any virtual currency balance.
+  The **Who** list hides them; the backend refuses them; a segment in use can't be deleted or given one
+  of those filters, through the dashboard and `adapty segments update` alike. Documented in
+  `retention-messaging-audiences`, `segments` and `developer-cli-placements`.
+- **Promo exclusivity and the default requirement are gone** (backend code, 2026-12-08): promos and
+  realtime texts hold no product and need no default, and a default can be deactivated while a promo uses
+  its product; only a default still holds its products alone (`retention_product_claimed`). The products
+  suggest marks `used` only for defaults and never returns `no_default_message`. Activating a promo
+  with no audience, or creating one with no **Show to** (CLI), adds an Everyone audience at the bottom.
+  The CLI and the Developer API don't list, read, edit or change the status of a realtime text.
+- **Show to** (dashboard code, 2026-12-08): the last block of the General step of a new promo or
+  realtime text — **Everyone** (default), **Some subscribers**, **Nobody yet**. Sending creates the
+  audience, named after the message. The edit page of a saved message lists its audiences instead; the
+  **Messages** table has an **Audiences** column (links, **Fallback**, **Not used in any audience**).
 
 ## What we document, what we don't
 
@@ -176,6 +210,18 @@ aggregated support handoffs; the third stage has no ticket evidence yet.
 
 ## Gaps and misses
 
+- **2026-12-08, two dashboards in one article.** `retention-messaging-audiences` and the new parts of
+  `retention-messaging-create` (the **Create message** menu, **Show to**) use the labels of the dashboard
+  that has audiences. The rest of `retention-messaging-create` and `retention-messaging-setup` still
+  carry the other dashboard's labels (**Submit To Review**, **Add Locale**, **Sandbox mode** toggle,
+  the environment start screen); the dashboard with audiences says **Send to review**, **Add locale**,
+  **AI translate all cells** and has no environment start screen. Checked by comparing the article
+  labels with the dashboard locale strings; not yet reconciled.
+- **2026-12-08, `retention-messaging-skill` still states the old rule** ("default message first", no
+  product with another message of the same type). It describes the shipped skill, so it changes with the
+  skill's own text, not alone. Found by grepping the zone for "default message first".
+- **2026-12-08, the promo product hint in the dashboard** still reads "Each product needs a default
+  message too", which no longer holds for promos. A product copy issue, not a docs one.
 - **2026-11-18, the backend does carry retention-messaging logic** (backend code, 2026-11-17, read for the CLI topic): this
   corrects "the backend carries no retention-messaging logic that could be read" in Sources of truth for setup, messages and
   suggestions too, not only analytics. From that read: setup status values `credentials`, `registration_status`,
