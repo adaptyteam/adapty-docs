@@ -159,8 +159,9 @@ Other platforms except Android weren't re-checked: read their SDK before stating
 Android 4.5.0 (SDK source, 2026-11-26) has the same shape: `preferredLocales: List<String>` is required,
 and `AdaptyUiLocalizationStrategy` offers `Auto`, `System`, `Legacy`, and `Custom(resolver, fallbackResolver)`.
 `System` asks Android resource selection: language and script must match, then the closest region wins
-(`es-MX` > `es-419` > `es`), with the synonyms `tl`/`fil`, `no`/`nb`, `mo`/`ro`. Below API 24 it takes
-the first flow localization with the same language and script, in the flow's order. `Auto` uses
+(`es-MX` > `es-419` > `es`), with the synonyms `tl`/`fil`, `no`/`nb`, `mo`/`ro`. Below API 24, for
+each preferred locale, the SDK first checks for an exact match. If none exists, it selects the first
+flow localization with the same language and script. `Auto` uses
 `Legacy` below schema format 5.0.0, the same split as iOS in practice (old Paywall Builder paywalls only).
 `Legacy` lowercases the passed code and drops subtags from the end, but compares the flow's IDs as
 written. Android differs from iOS on Cantonese and Norwegian: `yue` gets no `zh-Hant`, `zh-Hant-HK`

@@ -1,0 +1,191 @@
+---
+title: "Обновить переменную флоу из пользовательского ввода"
+description: "Добавьте кастомный слайдер и отправляйте каждое изменение в переменную открытого флоу с помощью sendAppMessage."
+metadataTitle: "Обновить переменную флоу из пользовательского ввода | Kotlin Multiplatform SDK | Документация Adapty"
+---
+
+Следуйте этому рецепту, чтобы создать [пользовательский элемент ввода](flow-custom-elements), который автоматически обновляет переменную флоу. В этом примере вы добавляете слайдер, с помощью которого пользователи выбирают еженедельную цель по тренировкам. Ваше приложение отрисовывает слайдер как нативный iOS или Android вид и отправляет каждое изменение в общий Kotlin-код, который обновляет переменную флоу с помощью [`sendAppMessage`](flow-app-values). Текстовые и условные элементы на том же экране обновляются сразу, без закрытия флоу.
+
+## Прежде чем начать \{#before-you-start\}
+
+- Обновите приложение до Adapty Kotlin Multiplatform SDK 4.4.0-beta.1 или новее. В более ранних версиях SDK для каждого кастомного элемента отображается [резервный контент](flow-custom-elements#set-fallback-content), а `sendAppMessage` игнорируется.
+- Настройте приложение для [получения](kmp-get-pb-paywalls) и [отображения](kmp-present-paywalls) флоу.
+- Настройте нативный код приложения для кастомных элементов, как описано в [гайде по Kotlin Multiplatform](kmp-flow-custom-elements#before-you-start).
+- На Android [настройте Android-проект](kmp-flow-custom-elements#set-up-your-android-project), включая Jetpack Compose с Material 3 (`androidx.compose.material3:material3`). Слайдер в этом рецепте является composable-компонентом.
+
+<CustomElementInputBuilderSetup />
+
+## 3. Создайте слайдер \{#create-the-slider-view\}
+
+Создайте нативный слайдер от `1` до `7` для каждой платформы и вызывайте коллбэк каждый раз, когда пользователь перетаскивает или нажимает на новое значение:
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+```swift showLineNumbers title="Swift"
+
+struct WorkoutSliderView: View {
+    let onChange: @MainActor (Int) -> Void
+
+    @State private var workouts = 3.0
+
+    var body: some View {
+        Slider(
+            value: Binding(
+                get: { workouts },
+                set: { newValue in
+                    workouts = newValue
+                    onChange(Int(newValue))
+                }
+            ),
+            in: 1...7,
+            step: 1
+        )
+        .padding(.horizontal)
+    }
+}
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+```kotlin showLineNumbers title="Kotlin"
+
+@Composable
+fun WorkoutSlider(onChange: (Int) -> Unit) {
+    var workouts by remember { mutableFloatStateOf(3f) }
+
+    Slider(
+        value = workouts,
+        onValueChange = { newValue ->
+            workouts = newValue
+            onChange(newValue.roundToInt())
+        },
+        valueRange = 1f..7f,
+        steps = 5, // 5 intermediate stops between 1 and 7
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    )
+}
+```
+
+</TabItem>
+</Tabs>
+
+## 4. Привяжите слайдер к кастомному элементу \{#4-match-the-slider-to-the-custom-element\}
+
+В `commonMain` объявите объект-мост, который хранит колбэк из вашего общего кода:
+
+```kotlin showLineNumbers title="commonMain"
+object WorkoutSliderBridge {
+    var onSelectWorkouts: ((Int) -> Unit)? = null
+}
+```
+
+Напишите [resolver](kmp-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) для каждой платформы, который возвращает слайдер для Type `workout_slider` и ID `weekly_workout_slider`, и передаёт каждое изменение в `WorkoutSliderBridge`:
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+Импортируйте ваш общий фреймворк (например, `ComposeApp`), передавайте каждое изменение слайдера в `WorkoutSliderBridge.shared.onSelectWorkouts` и задайте resolver в `iOSApp.swift`:
+
+```swift showLineNumbers title="Swift"
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        guard type == "workout_slider", id == "weekly_workout_slider" else {
+            return nil // another custom element: show the fallback
+        }
+        return AnyView(WorkoutSliderView { workouts in
+            WorkoutSliderBridge.shared.onSelectWorkouts?(KotlinInt(integerLiteral: workouts))
+        })
+    }
+}
+```
+
+В `iOSApp.swift` установите резолвер при запуске:
+
+```swift showLineNumbers title="iosApp/iosApp/iOSApp.swift"
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+Создайте резолвер, передавайте каждое изменение слайдера в `WorkoutSliderBridge.onSelectWorkouts` и установите резолвер в `MainApplication.kt`:
+
+```kotlin showLineNumbers title="Kotlin"
+
+class CustomElementsResolver : AdaptyCustomElementsResolver {
+    override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
+        if (type == "workout_slider" && id == "weekly_workout_slider") {
+            AdaptyCustomElementContent.compose {
+                WorkoutSlider { workouts ->
+                    WorkoutSliderBridge.onSelectWorkouts?.invoke(workouts)
+                }
+            }
+        } else {
+            null // another custom element: show the fallback
+        }
+}
+```
+
+В `MainApplication.kt` установите резолвер в `onCreate`:
+
+```kotlin showLineNumbers title="MainApplication.kt"
+
+class MainApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+:::note
+Этот рецепт использует [`sendAppMessage`](flow-app-values#send-the-message) из общего кода для обновления переменной. Не используйте `sendMessage` на iOS или `send` на Android в контексте кастомного элемента — они зарезервированы для будущих возможностей Adapty.
+:::
+
+## 5. Передача значений в открытый флоу из общего кода \{#5-send-values-to-the-open-flow-from-shared-code\}
+
+Когда вы создаёте представление флоу в `commonMain`, присвойте `WorkoutSliderBridge.onSelectWorkouts` вызов `view.sendAppMessage` с новым значением:
+
+```kotlin showLineNumbers title="commonMain"
+
+viewModelScope.launch {
+    AdaptyUI.createFlowView(flow = flow).onSuccess { view ->
+        WorkoutSliderBridge.onSelectWorkouts = { workouts ->
+            viewModelScope.launch {
+                view.sendAppMessage(
+                    mapOf(
+                        "type" to "set_variables",
+                        "values" to mapOf(
+                            "weekly_workouts" to workouts,
+                        ),
+                    )
+                )
+            }
+        }
+        view.present()
+    }
+}
+```
+
+## 6. Тестирование на устройстве \{#6-test-on-a-device\}
+
+Флоу и Paywall Builder не могут выполнять код вашего приложения, поэтому на холсте отображается только резервный вариант. Чтобы проверить слайдер:
+
+1. [Опубликуйте флоу](builder-save-publish). Чтобы увидеть последнюю опубликованную версию вместо кэшированной, зарегистрируйте устройство как [тестовое](test-devices).
+2. Запустите сборку приложения с резолвером. Откройте экран, перетащите или нажмите на слайдер до значения `5` и убедитесь, что текст во флоу изменился на `Target: 5 workouts per week`.
+
+Чтобы протестировать резервный вариант, сделайте так, чтобы `CustomElementsResolver` возвращал `null` (или `nil` на iOS), и снова откройте экран.
+
+Чтобы выяснить, почему вместо слайдера отображается резервный вариант, следуйте инструкциям в разделе [Тестирование на устройстве](kmp-flow-custom-elements#test-on-a-device) руководства по Kotlin Multiplatform.

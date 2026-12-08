@@ -1,0 +1,476 @@
+---
+title: "Modifier le contenu d'un flow ouvert depuis le code de votre app"
+description: "Modifier le contenu d'un flow ouvert depuis le code de votre app : attendez votre serveur, ignorez les écrans dont les utilisateurs n'ont pas besoin ou personnalisez un paywall. Recevez ce que les utilisateurs saisissent dans le flow."
+metadataTitle: "Modifier le contenu d'un flow ouvert depuis le code de votre app | Flows & paywalls | Documentation Adapty"
+---
+
+Certaines données prennent du temps à traiter ou à recevoir — comme les réponses du serveur, les confirmations de permissions ou les soldes de pièces. Vous ne pouvez pas garantir qu'elles seront prêtes avant le chargement du flow. La solution consiste à charger ces données pendant que le flow est ouvert. Le flow est toujours à l'écoute des messages envoyés par votre code applicatif. Lorsqu'il reçoit un message, il peut modifier une variable, ou même rediriger l'utilisateur vers un autre écran. Par exemple :
+
+- **Attendre votre serveur** : Le flow affiche un chargement pendant que votre app [inscrit l'utilisateur sur votre serveur](#register-the-user-and-wait-for-the-result). Quand votre app envoie le résultat, le flow ouvre l'écran suivant, ou un écran d'erreur si l'inscription a échoué.
+- **Passer un écran dont les utilisateurs n'ont pas besoin** : Si les utilisateurs ont déjà autorisé les notifications, le flow [passe l'écran de notifications](#skip-the-notification-screen).
+- **Personnaliser un paywall** : Un paywall [affiche le bloc correspondant à l'objectif de l'utilisateur](#show-the-block-for-the-users-goal) et masque les autres blocs.
+- **Afficher une valeur qui change** : Quand les utilisateurs dépensent ou reçoivent des coins, le texte dans le flow [affiche le nouveau solde](#update-a-custom-tag-in-the-open-flow).
+
+Lorsqu'une variable change, les utilisateurs voient le résultat immédiatement, sans aucun appui : le texte affiche la nouvelle valeur, et les éléments qui dépendent de la variable apparaissent ou se masquent.
+
+Votre application peut également recevoir ce que les utilisateurs saisissent dans le flow. Par exemple, lorsque les utilisateurs appuient sur **Continue** sur un écran de saisie d'e-mail, votre application [reçoit l'e-mail qu'ils ont entré](#send-flow-values-back-to-your-app) et peut les inscrire sur votre serveur.
+
+Votre application peut aussi transmettre des valeurs à un flow via les [tags personnalisés](flow-custom-tags). Les tags personnalisés diffèrent des valeurs applicatives abordées dans cet article :
+
+| | Balises personnalisées | Valeurs d'application |
+|---|---|---|
+| Quand votre app transmet la valeur | Une fois, au chargement du flow | À tout moment pendant que le flow est ouvert |
+| Comment votre app transmet la valeur | Via le résolveur de balises | Dans un message d'application |
+| Où le flow utilise la valeur | Texte | Texte, visibilité des éléments, conditions et déclencheurs **On app value** |
+| Types de valeur | String | String, Number et Boolean |
+| SDK Adapty | Toutes les versions affichant des flows | 4.4.0 ou ultérieur |
+
+Pour le texte qui reste identique pendant qu'un flow est ouvert, utilisez une balise personnalisée. Elle fonctionne dans toutes les versions d'application, y compris celles utilisant un SDK antérieur à la version 4.4.0. Pour modifier la valeur d'une balise personnalisée pendant qu'un flow est ouvert, [envoyez la nouvelle valeur depuis votre application](#update-a-custom-tag-in-the-open-flow).
+
+Les autres fonctionnalités couvrent des cas connexes :
+
+- **Une vue native, comme une animation** : utilisez un [élément personnalisé](flow-custom-elements). Pour renvoyer des données depuis une vue native vers le flow ouvert, suivez le tutoriel du curseur d'entraînement pour [iOS](custom-element-input), [Android](android-custom-element-input), [React Native](react-native-custom-element-input), [Flutter](flutter-custom-element-input), [Capacitor](capacitor-custom-element-input), [Unity](unity-custom-element-input), ou [Kotlin Multiplatform](kmp-custom-element-input).
+- **Un flow différent pour un groupe d'utilisateurs** : [définissez la valeur comme attribut personnalisé](setting-user-attributes). Affichez ensuite un flow distinct à une [audience](audience) construite à partir de cet attribut.
+
+## Avant de commencer \{#supported-sdk-versions\}
+
+Votre application doit utiliser le SDK Adapty 4.4.0 ou version ultérieure sur iOS, Android, React Native, Flutter, Unity ou Capacitor. Le SDK Kotlin Multiplatform ne dispose pas encore de version stable prenant en charge les valeurs d'application ou les arguments d'actions personnalisées.
+
+Dans les versions antérieures du SDK Adapty, le flow ne peut pas recevoir de messages de l'application et se dégrade de la façon suivante :
+
+- Les variables avec **Set by the app** conservent leurs valeurs initiales. Pour une variable de type String, le texte peut afficher une valeur issue de votre [résolveur de tags](flow-custom-tags) plutôt que la valeur initiale.
+- Les déclencheurs **On app value** ne s'exécutent jamais.
+- Votre application reçoit l'Action ID d'une action personnalisée, mais sans arguments.
+
+Pour afficher un écran différent aux utilisateurs des versions antérieures du SDK, [branchez le flow selon la version du SDK Adapty](flow-sdk-version-branching#choose-the-version-to-enter) avec la version `4.4`.
+
+Une version du flow que vous avez publiée avant que les valeurs d'application soient disponibles ignore les messages de votre application. Pour utiliser les valeurs d'application dans ce flow, publiez-le à nouveau.
+
+## Préparer le flow pour recevoir la valeur \{#prepare-the-flow-to-receive-the-value\}
+
+Vous, ou un auteur de flow dans votre équipe, configurez le flow dans le [Flow & Paywall Builder](adapty-flow-builder) :
+
+1. Créez une variable personnalisée de type String, Number ou Boolean, et [cochez la case **Set by the app**](onboarding-variables#let-your-app-set-a-variable). Dans le champ **Initial value**, saisissez la valeur que la variable conserve jusqu'à ce que votre application en envoie une.
+2. Utilisez la variable dans les conditions, la visibilité des éléments, les actions **Set Variable**, ou dans du texte. Pour afficher une valeur String ou Number, insérez la variable dans un élément texte. Pour modifier le texte en fonction d'un Boolean, utilisez le [texte conditionnel](onboarding-text#add-conditional-text).
+3. Pour faire passer les utilisateurs à un autre écran lorsqu'une valeur arrive, [ajoutez un déclencheur **On app value**](onboarding-actions#on-app-value) à un élément de cet écran. Sélectionnez la variable. Ajoutez ensuite une **Conditional Action** avec une règle pour chaque valeur, et une action **Navigate to Screen** dans chaque règle.
+
+Votre code a besoin du nom complet et du type de chaque variable. Une fois l'application publiée, ne renommez pas ces variables, ne changez pas leurs types et ne décochez pas la case **Set by the app**. Les versions publiées de l'application continuent d'envoyer les anciens noms et types, donc les utilisateurs voient les valeurs initiales.
+
+## Ajoutez le code qui envoie les valeurs au flow \{#add-the-code-that-sends-values-to-the-flow\}
+
+Pour envoyer des valeurs, appelez la méthode `sendAppMessage` du SDK Adapty sur l'objet que votre application a utilisé pour afficher le flow :
+
+- **iOS and Android** : `AdaptyUI.FlowConfiguration`
+- **React Native and Capacitor** : La vue du flow
+- **Flutter and Unity** : `AdaptyUIFlowView`
+
+Gardez une référence à cet objet jusqu'à la fermeture du flow, afin que votre code puisse envoyer une valeur à tout moment pendant que le flow est ouvert, par exemple lorsque votre serveur répond. Les exemples de code envoient `registration_status`, le résultat de l'[exemple d'inscription](#register-the-user-and-wait-for-the-result).
+
+Pour diriger les utilisateurs vers un autre écran lorsqu'une valeur arrive, envoyez-la à un moment où [un déclencheur **On app value** peut s'exécuter](#trigger-an-action-with-on-app-value). Pour modifier un tag personnalisé dans le flow ouvert, assurez-vous que [votre résolveur de tags ne renvoie aucune valeur pour ce tag](#update-a-custom-tag-in-the-open-flow).
+
+### Construire le message \{#build-the-message\}
+
+Votre application envoie un objet pour chaque message :
+
+```json showLineNumbers title="JSON"
+{
+  "type": "set_variables",
+  "values": {
+    "registration_status": "created",
+    "push_granted": true,
+    "retries": 2
+  }
+}
+```
+
+- `type` : Toujours `set_variables`. Le flow ignore un message avec un autre type.
+- `values` : Un objet. Chaque clé est le nom complet d'une variable, y compris son groupe, comme `user.goal`. Les noms sont sensibles à la casse : `USER_GOAL` et `user_goal` sont deux noms différents.
+
+Le flow n'accepte une valeur que si elle correspond au type de sa variable :
+
+| Type de variable | Le flow accepte | Le flow ignore |
+|---|---|---|
+| String | Toute chaîne de caractères, y compris une chaîne vide | Toute autre valeur, comme un nombre ou `null` |
+| Number | Tout nombre fini de n'importe quel type numérique, comme `0` ou `2.5` | Toute autre valeur, comme `NaN`, `null`, ou la chaîne `"2"` |
+| Boolean | `true` ou `false` | Toute autre valeur, comme `null` ou la chaîne `"yes"` |
+
+Le flow ignore également une clé quand aucune variable portant ce nom n'a la case **Set by the app** cochée. Une clé ou une valeur ignorée ne change rien, et le flow continue d'accepter les autres valeurs du message.
+
+Tant que le flow est ouvert, une valeur reste inchangée jusqu'à ce que votre application ou une action **Set Variable** la modifie.
+
+### Envoyer le message \{#send-the-message\}
+
+Pour envoyer le message, utilisez le code correspondant à votre plateforme :
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="swift" label="iOS">
+
+Appelez `sendAppMessage` sur le `AdaptyUI.FlowConfiguration` que vous avez utilisé pour [afficher le flow](ios-present-paywalls). Un message atteint le flow à n'importe quel moment après que `getFlowConfiguration` a renvoyé une valeur. Pour afficher une valeur dès la première frame, envoyez-la avant que le flow n'apparaisse. Pour envoyer un message au moment où le flow apparaît, utilisez la méthode déléguée `flowControllerDidAppear(_:)` dans UIKit ou la closure `didAppear:` dans SwiftUI.
+
+```swift showLineNumbers title="Swift"
+flowConfiguration.sendAppMessage([
+    "type": "set_variables",
+    "values": [
+        "registration_status": "created",
+    ],
+])
+```
+
+</TabItem>
+<TabItem value="android" label="Android">
+
+Appelez `sendAppMessage` sur la `AdaptyUI.FlowConfiguration` que vous avez utilisée pour [afficher le flow](android-present-paywalls). Envoyez le premier message dans le callback `onFlowShown` de votre `AdaptyFlowEventListener`. Le SDK ignore tout message envoyé avant que votre app demande à afficher le flow, et se contente d'écrire un avertissement dans les logs.
+
+```kotlin showLineNumbers title="Kotlin"
+flowConfiguration.sendAppMessage(
+    mapOf(
+        "type" to "set_variables",
+        "values" to mapOf(
+            "registration_status" to "created",
+        ),
+    )
+)
+```
+
+Pour que les messages restent dans l'ordre, envoyez-les depuis un seul thread.
+
+</TabItem>
+<TabItem value="react-native" label="React Native">
+
+Pour un flow que vous affichez avec [`createFlowView`](react-native-present-paywalls#modal-presentation), appelez `sendAppMessage` sur la vue dans le handler `onAppeared` ou après.
+
+```typescript showLineNumbers title="TypeScript"
+try {
+  await view.sendAppMessage({
+    type: 'set_variables',
+    values: {
+      registration_status: 'created',
+    },
+  });
+} catch (error) {
+  // handle the error
+}
+```
+
+Pour le [composant `AdaptyFlowView`](react-native-present-paywalls#react-component), appelez `sendAppMessage` sur sa ref dans le gestionnaire `onAppeared` ou après. Avant que la vue native soit prête, l'appel échoue avec une erreur.
+
+</TabItem>
+<TabItem value="flutter" label="Flutter">
+
+Pour un [flow présenté](flutter-present-paywalls#present-as-standalone-screen), appelez `sendAppMessage` sur l'`AdaptyUIFlowView` dans le callback `flowViewDidAppear` ou après. Pour un [flow intégré](flutter-present-paywalls#embed-in-widget-hierarchy), `AdaptyUIFlowPlatformView` passe l'`AdaptyUIFlowView` à votre callback `onDidAppear`. Envoyez le message depuis ce callback ou après.
+
+```dart showLineNumbers title="Dart"
+try {
+  await view.sendAppMessage({
+    'type': 'set_variables',
+    'values': {
+      'registration_status': 'created',
+    },
+  });
+} on AdaptyError catch (adaptyError) {
+  // handle the error
+} catch (e) {
+  // handle the error
+}
+```
+
+</TabItem>
+<TabItem value="unity" label="Unity">
+
+Appelez `SendAppMessage` sur l'`AdaptyUIFlowView` que vous [présentez](unity-present-paywalls), dans le callback `FlowViewDidAppear` ou ultérieurement.
+
+Sur Android, envoyez uniquement depuis les callbacks du SDK, comme `FlowViewDidAppear`, ou depuis les handlers de complétion des appels SDK. Unity met en pause sa boucle de jeu lorsqu'un flow est à l'écran. `Update`, les coroutines et les continuations `await` attendent la fermeture du flow.
+
+```csharp showLineNumbers title="Unity"
+var message = new Dictionary<string, object> {
+    { "type", "set_variables" },
+    { "values", new Dictionary<string, object> {
+        { "registration_status", "created" },
+    } },
+};
+
+view.SendAppMessage(message, (error) => {
+    if (error != null) {
+        // handle the error
+    }
+});
+```
+
+</TabItem>
+<TabItem value="capacitor" label="Capacitor">
+
+Appelez `sendAppMessage` sur la vue que vous avez utilisée pour [afficher le flow](capacitor-present-paywalls). Envoyez le premier message dans le handler `onAppeared`. Sur Android, le SDK peut ignorer un message envoyé juste après la résolution de `present()`.
+
+```typescript showLineNumbers title="TypeScript"
+try {
+  await view.sendAppMessage({
+    type: 'set_variables',
+    values: {
+      registration_status: 'created',
+    },
+  });
+} catch (error) {
+  // handle the error
+}
+```
+
+</TabItem>
+</Tabs>
+
+When you write the call to `sendAppMessage`, handle the following cases:
+
+- **L'appel se termine** : Le flow peut quand même avoir ignoré les valeurs, car il ne signale aucune erreur pour une clé ou un type incorrect. Sur Android, l'appel se termine avant que le message n'atteigne le flow. Vérifiez le résultat à l'écran.
+- **L'appel échoue** : Le message ne peut pas atteindre le flow, par exemple parce que la vue du flow n'existe plus. Envoyez le message pendant que le flow est ouvert.
+- **L'ordre des valeurs est important** : Regroupez dans un seul message les valeurs qui changent ensemble. Pour envoyer plusieurs messages dans l'ordre, attendez que chaque appel asynchrone se termine avant d'envoyer le suivant.
+- **L'appareil tourne sous iOS 15** : Les flows nécessitent iOS 16 ou une version ultérieure. Sur iOS 15, le SDK Adapty n'affiche pas le flow, donc celui-ci ne peut pas recevoir de messages.
+
+#### Déclencher une action avec On app value
+
+Pour qu'un message déclenche une action, l'écran ouvert doit avoir un [déclencheur **On app value**](#prepare-the-flow-to-receive-the-value). Le flow accepte d'abord les valeurs du message, puis vérifie les déclencheurs de l'écran dans l'ordre des **Layers**. Le premier déclencheur qui remplit les deux conditions s'exécute, les autres non :
+
+- La variable que le déclencheur lit possède une valeur acceptée dans le message.
+- Le déclencheur a une action à exécuter pour cette valeur. Une **Conditional Action** sans règle correspondante et avec une section **ELSE** vide n'est pas comptabilisée.
+
+Un déclencheur s'active même si la valeur reste identique, ce qui permet à votre application d'envoyer à nouveau la même valeur sans réinitialisation.
+
+Le moment d'arrivée du message détermine si le déclencheur s'active :
+
+- **Lorsque l'écran avec le déclencheur est ouvert** : Le flow vérifie les déclencheurs immédiatement.
+- **Lorsque votre gestionnaire d'action personnalisé s'exécute, ou pendant une transition d'écran** : Le flow attend la fin des actions en cours ou de la transition. Ensuite, il vérifie les déclencheurs une fois, sur l'écran que les utilisateurs voient.
+- **À tout autre moment lorsqu'un écran précédent est ouvert** : Le flow accepte la valeur, mais le déclencheur sur l'écran suivant ne s'exécute pas pour cette valeur. Pour agir sur la valeur, lisez-la dans une condition, comme dans l'[exemple de notification](#skip-the-notification-screen).
+
+Le flow vérifie les déclencheurs d'un message une seule fois, avec les données disponibles à ce moment-là. Une condition portant sur les données de produit du store est fausse jusqu'à ce que les produits soient chargés, et le SDK n'informe pas votre application du moment où ils le sont. N'utilisez pas les données de produit du store dans les conditions d'un déclencheur **On app value**.
+
+:::warning
+Si le seul moyen de quitter un écran est un déclencheur **On app value**, les utilisateurs peuvent rester bloqués sur cet écran : dans les builds d'application avec un SDK Adapty antérieur à 4.4.0, lorsque votre application n'envoie pas la valeur, lorsqu'elle l'envoie alors qu'un écran précédent est ouvert, ou lorsque la valeur ne correspond à aucune règle de l'**Conditional Action** et que sa section **ELSE** est vide. Prévoyez une autre sortie pour cet écran : un bouton, un déclencheur **On Screen Appear** avec un **Navigate to Screen** différé, ou un [Compte à rebours](flow-timer) avec un déclencheur **On Timer End**.
+:::
+
+#### Mettre à jour un tag personnalisé dans le flow ouvert \{#update-a-custom-tag-in-the-open-flow\}
+
+Un tag personnalisé est une variable String avec la case **Set by the app** cochée — aucune configuration supplémentaire n'est donc nécessaire dans le builder. Les utilisateurs voient la valeur envoyée par votre application, sauf dans les cas suivants :
+
+- **L'élément de texte affiche une variable de produit** : un élément de texte contenant une `prod_*` ou `offer_*` [variable de produit](onboarding-variables#product-variables), comme le prix, n'affiche jamais de valeur envoyée. Pour afficher la nouvelle valeur à côté d'un prix, placez le tag dans un élément de texte séparé.
+- **Votre application transmet une valeur pour le tag lors du chargement du flow** : dans un texte, une valeur provenant de votre résolveur de tags est prioritaire sur une valeur envoyée. Pour afficher la valeur envoyée, ne renvoyez aucune valeur pour ce tag depuis le résolveur : `nil` sur iOS, `null` sur Android. Sur React Native, Flutter, Unity et Capacitor, omettez simplement le tag des tags personnalisés que vous transmettez. Une chaîne vide est considérée comme une valeur.
+
+Les conditions, la visibilité des éléments et les déclencheurs **On app value** ne lisent jamais la valeur depuis votre resolver. Ils lisent la valeur envoyée, ou la valeur initiale tant que votre application n'en a pas envoyé une.
+
+Dans le JSON du flow, les anciens tags personnalisés peuvent avoir le champ legacy `external` à la place de `appSet`. Un tel tag est toujours défini par l'application. Les nouvelles variables et celles qui ont été sauvegardées utilisent `appSet` : le builder l'écrit au moment de la sauvegarde. Le code de votre application ne change pas.
+
+## Envoyer les valeurs du flow vers votre application \{#send-flow-values-back-to-your-app\}
+
+Pour envoyer des valeurs du flow vers votre application, utilisez les arguments d'une [action personnalisée](onboarding-actions#custom-actions) :
+
+1. Dans le builder, [ajoutez un argument](onboarding-actions#send-values-to-your-app) à l'action personnalisée pour chaque valeur, et donnez-lui un nom.
+2. Dans votre app, lisez les arguments dans votre gestionnaire d'action personnalisée. Avec l'ID d'action, votre app reçoit chaque argument sous forme de nom et de valeur :
+   - **Nom** : Le nom de l'argument défini dans le builder, exactement tel qu'il est écrit.
+   - **Valeur** : Une chaîne, un nombre ou un booléen. Pour un champ texte vide, votre app reçoit une chaîne vide.
+
+   Lorsqu'un argument lit une variable sans valeur, votre app le reçoit comme `null`, ou ne le reçoit pas. Traitez les deux cas de la même façon.
+
+Une fois l'application publiée, ne renommez pas l'Action ID ni les arguments. Les versions publiées de l'application continuent de lire les anciens noms et ne trouvent pas les valeurs.
+
+Aucun événement analytique ne transmet les arguments d'une action personnalisée. Sur iOS, les logs verbeux affichent chaque action personnalisée avec ses arguments.
+
+Les exemples de code lisent l'argument `email` que l'action `register` envoie dans l'[exemple d'inscription](#register-the-user-and-wait-for-the-result) :
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="swift" label="iOS">
+
+Ajoutez le code suivant à votre [méthode déléguée `flowController(_:didPerform:)`](ios-handling-events#user-actions) dans UIKit, ou à la closure `didPerformAction:` dans SwiftUI. Gérez-y également les autres actions, notamment Close et Open URL : votre méthode ou closure remplace la gestion par défaut.
+
+```swift showLineNumbers title="Swift"
+if case let .custom(id, arguments) = action,
+   id == "register",
+   let email = arguments?["email"] as? String {
+    // Register the user with the email.
+}
+```
+
+Lisez les nombres avec `as? Double` : un cast avec `as? Int` rate les nombres fractionnaires.
+
+</TabItem>
+<TabItem value="android" label="Android">
+
+Ajoutez le code suivant à votre [callback `onActionPerformed`](android-handle-paywall-actions#handle-custom-actions). Pour que Close et Open URL continuent de fonctionner, gérez-les également dans ce callback.
+
+```kotlin showLineNumbers title="Kotlin"
+if (action is AdaptyUI.Action.Custom && action.customId == "register") {
+    val email = action.arguments?.get("email") as? String
+    if (email != null) {
+        // Register the user with the email.
+    }
+}
+```
+
+Votre application reçoit les nombres entiers en tant que `Long`, et les autres nombres en tant que `Double`.
+
+</TabItem>
+<TabItem value="react-native" label="React Native">
+
+Pour un flow issu de `createFlowView`, ajoutez un cas pour l'action `register` dans le [gestionnaire `onCustomAction`](react-native-handle-paywall-actions#handle-custom-actions). Si vous gérez déjà d'autres identifiants d'actions personnalisées, conservez ces cas dans le même gestionnaire.
+
+```typescript showLineNumbers title="TypeScript"
+const unsubscribe = view.setEventHandlers({
+  onCustomAction(actionId, args) {
+    if (actionId === 'register' && typeof args.email === 'string') {
+      const email = args.email;
+      // Register the user with the email.
+    }
+    return false;
+  },
+});
+```
+
+Pour garder le flow ouvert, retournez `false` : `true` le ferme. Le composant `AdaptyFlowView` appelle sa prop `onCustomAction` avec `actionId` et `args`, et ignore la valeur de retour. `args` est un objet vide si l'action personnalisée n'a pas d'arguments.
+
+</TabItem>
+<TabItem value="flutter" label="Flutter">
+
+Pour un flow présenté, ajoutez le code suivant à votre [callback `flowViewDidPerformAction`](flutter-handle-paywall-actions#handle-custom-actions). Gérez-y également `CloseAction` et `OpenUrlAction` : votre callback remplace la gestion par défaut. Pour un flow embarqué, ajoutez le code au callback `onDidPerformAction` de `AdaptyUIFlowPlatformView`.
+
+```dart showLineNumbers title="Dart"
+if (action is CustomAction && action.action == 'register') {
+  final email = action.arguments?['email'];
+  if (email is String) {
+    // Register the user with the email.
+  }
+}
+```
+
+Lisez les nombres comme `num` : votre application peut recevoir un nombre entier sous forme de `double`.
+
+</TabItem>
+<TabItem value="unity" label="Unity">
+
+Ajoutez le code suivant à votre [callback `FlowViewDidPerformAction`](unity-handle-paywall-actions#handle-custom-actions). Conservez la gestion existante pour Close et Open URL.
+
+```csharp showLineNumbers title="Unity"
+if (action.Type == AdaptyUIUserActionType.Custom && action.Value == "register") {
+    if (action.Arguments != null &&
+        action.Arguments.TryGetValue("email", out var value) &&
+        value is string email) {
+        // Register the user with the email.
+    }
+}
+```
+
+Votre application reçoit les nombres sous forme de `double`.
+
+</TabItem>
+<TabItem value="capacitor" label="Capacitor">
+
+Ajoutez un cas pour l'action `register` dans le [gestionnaire `onCustomAction`](capacitor-handle-paywall-actions#handle-custom-actions). Si vous gérez déjà d'autres identifiants d'action personnalisée, conservez ces cas dans le même gestionnaire.
+
+```typescript showLineNumbers title="TypeScript"
+const unsubscribe = await view.setEventHandlers({
+  onCustomAction(actionId, args) {
+    if (actionId === 'register' && typeof args.email === 'string') {
+      const email = args.email;
+      // Enregistrez l'utilisateur avec l'e-mail.
+    }
+    return false;
+  },
+});
+```
+
+Pour garder le flow ouvert, retournez `false` : `true` le ferme. `args` est un objet vide lorsque l'action personnalisée n'a pas d'arguments.
+
+</TabItem>
+</Tabs>
+
+## Exemples \{#examples\}
+
+Pour envoyer chaque message, utilisez le code correspondant à votre plateforme dans [Envoyer le message](#send-the-message).
+
+### Inscrivez l'utilisateur et attendez le résultat \{#register-the-user-and-wait-for-the-result\}
+
+Les utilisateurs saisissent leur e-mail et voient un écran de chargement pendant que votre application les inscrit sur votre serveur. Ensuite, le flow ouvre l'écran du résultat.
+
+Dans le builder :
+
+1. Sur l'écran e-mail, ajoutez une **Custom Action** avec l'ID d'action `register` au bouton **Continue**. Dans cette action, cliquez sur **Add argument** et saisissez le nom `email`. Sélectionnez le type **Variable**, puis ouvrez le sélecteur de variables. Dans l'onglet **Elements**, choisissez la valeur du champ de saisie e-mail.
+2. Après l'action personnalisée, ajoutez une action **Navigate to Screen** qui ouvre un écran avec un [loader](builder-loaders-and-progress-bars#loaders).
+3. Créez la variable String `registration_status` en cochant **Set by the app** et en définissant la valeur initiale à `none`.
+4. Ajoutez un déclencheur **On app value** au loader et sélectionnez `registration_status`. Ajoutez une **Conditional Action** avec les règles suivantes :
+   - Si `registration_status` **Equals** `created` : **Navigate to Screen** vers l'écran d'onboarding suivant.
+   - Si `registration_status` **Equals** `exists` : **Navigate to Screen** vers l'écran « Compte existant, connectez-vous ».
+   - Si `registration_status` **Equals** `error` : **Navigate to Screen** vers l'écran d'erreur.
+5. Pour afficher l'écran d'erreur si votre serveur ne répond pas, ajoutez un déclencheur **On Screen Appear** au loader. Ajoutez une action **Navigate to Screen** qui [ouvre l'écran d'erreur après un délai](flow-screen-transitions#move-users-to-another-screen-automatically) pouvant aller jusqu'à 5 secondes. Pour une attente plus longue, utilisez plutôt un élément [Countdown](flow-timer) avec un déclencheur **On Timer End**.
+6. Sur l'écran d'erreur, ajoutez un bouton **Retry** avec les mêmes actions que le bouton **Continue** : l'action personnalisée `register` avec l'argument `email`, et **Navigate to Screen** vers l'écran du loader.
+
+Dans votre application, gérez l'action personnalisée `register` et [lisez l'argument `email`](#send-flow-values-back-to-your-app). Appelez votre serveur, puis [envoyez le résultat](#send-the-message) au flow :
+
+```json showLineNumbers title="JSON"
+{ "type": "set_variables", "values": { "registration_status": "created" } }
+```
+
+Dans une application Unity sur Android, envoyez le résultat uniquement depuis des callbacks SDK ou depuis des gestionnaires de complétion d'appels SDK.
+
+Le moment où votre application envoie le résultat détermine ce que voient les utilisateurs :
+
+- **Pendant l'ouverture de l'écran de chargement** : le déclencheur fait avancer les utilisateurs vers l'écran de résultat.
+- **Avant l'apparition de l'écran de chargement, par exemple depuis le gestionnaire d'action personnalisée** : les utilisateurs passent à l'écran de résultat dès que l'écran de chargement apparaît.
+- **Après l'ouverture de l'écran d'erreur** : le flow accepte la valeur, mais les utilisateurs restent sur l'écran d'erreur, car cet écran ne dispose pas du déclencheur **On app value**.
+- **Après que les utilisateurs ont appuyé sur Retry** : le déclencheur se déclenche pour le premier résultat envoyé par votre application, même s'il s'agit d'un résultat tardif de la tentative précédente. N'envoyez que le résultat de la nouvelle tentative.
+
+:::important
+Dans les builds d'application utilisant un SDK Adapty antérieur à la version 4.4.0, votre application reçoit l'Action ID `register`, mais sans argument `email`. Votre application ne peut pas non plus envoyer de résultat. Les utilisateurs restent bloqués sur l'écran de chargement jusqu'à l'ouverture de l'écran d'erreur. Ensuite, chaque appui sur **Retry** ramène les utilisateurs à l'écran d'erreur. Pour afficher un écran différent aux utilisateurs de ces builds, [branchez le flow par version du SDK Adapty](flow-sdk-version-branching#choose-the-version-to-enter) avec la version `4.4`.
+:::
+
+### Ignorer l'écran de notification \{#skip-the-notification-screen\}
+
+Les utilisateurs qui ont déjà accordé la permission de notification ne voient pas l'écran de notification. Avec uniquement une action **Request permission**, ces utilisateurs [voient quand même cet écran](flow-permissions#requests-that-dont-trigger-a-system-dialog). Un flow s'ouvre toujours sur son premier écran, donc placez l'écran de notification après un autre écran. Votre application doit envoyer l'état de la permission avant que les utilisateurs appuient sur **Continue** sur cet écran.
+
+Dans le builder :
+
+1. Créez la variable booléenne `push_granted` avec la case **Set by the app** cochée et la valeur initiale `false`.
+2. Sur l'écran précédant l'écran de notification, changez l'action du bouton **Continue** en **Conditional Action** avec les règles suivantes :
+   - Si `push_granted` **Equals** `true` : **Navigate to Screen** vers l'écran suivant l'écran de notification.
+   - Sinon : **Navigate to Screen** vers l'écran de notification.
+
+Dans votre application, lisez l'état de la permission avant d'afficher le flow, et envoyez-le quand le flow apparaît :
+
+```json showLineNumbers title="JSON"
+{ "type": "set_variables", "values": { "push_granted": true } }
+```
+
+Si votre application lit l'état de la permission après l'apparition du flow, masquez le bouton **Continue** jusqu'à ce que votre application envoie l'état :
+
+1. Créez la variable booléenne `push_state_ready` avec la case **Set by the app** cochée et la valeur initiale `false`.
+2. Pour le bouton **Continue**, définissez la [visibilité de l'élément](onboarding-element-visibility) avec la condition `push_state_ready` **Equals** `true`.
+3. Pour afficher le bouton dans les builds utilisant un SDK Adapty antérieur à la version 4.4.0, [ajoutez une seconde condition](flow-sdk-version-branching#show-an-element-by-adapty-sdk-version) : `sdk.version` **Below this version** `4.4`. Cliquez ensuite sur **all** pour le remplacer par **any**.
+4. Dans votre application, envoyez `push_state_ready` avec la valeur `true` dans le même message que `push_granted`.
+
+Dans les versions de l'application utilisant le SDK Adapty 4.4.0 ou ultérieur, le bouton **Continue** reste masqué jusqu'à ce que votre application envoie `push_state_ready`. Si certaines de ces versions n'envoient pas `push_state_ready`, utilisez une [audience](audience) pour afficher un flow distinct à leurs utilisateurs.
+
+Lorsque l'**Action Conditionnelle** ignore l'écran de notification, le flow n'envoie aucun événement `flow_screen_showed` pour cet écran.
+
+### Afficher le bloc correspondant à l'objectif de l'utilisateur \{#show-the-block-for-the-users-goal\}
+
+Votre application envoie l'objectif de l'utilisateur, et un paywall affiche le bloc correspondant à cet objectif, ou un bloc de secours.
+
+Dans le builder :
+
+1. Créez la variable String `user_goal` avec la case **Set by the app** cochée et la valeur initiale `none`.
+2. Sur l'écran du paywall, placez le bloc de chaque objectif dans un [conteneur](builder-containers#containers) séparé.
+3. Pour chaque conteneur, configurez la [visibilité de l'élément](onboarding-element-visibility) avec une condition sur `user_goal`. Par exemple, n'affichez le bloc `can_we_talk` que lorsque `user_goal` **Equals** `can_we_talk`.
+4. Pour afficher un bloc de secours pour toute autre valeur, ajoutez un conteneur supplémentaire. Pour ce conteneur, définissez la visibilité de l'élément avec une condition **Does not equal** pour chaque objectif. Conservez la valeur par défaut : **Show if all conditions are true**. Les utilisateurs voient ce bloc lorsque votre application n'envoie aucun objectif, envoie un objectif sans bloc associé, ou utilise un SDK Adapty antérieur à la version 4.4.0.
+
+Dans votre application, envoyez l'objectif de l'utilisateur :
+
+```json showLineNumbers title="JSON"
+{ "type": "set_variables", "values": { "user_goal": "can_we_talk" } }
+```
+
+Le paywall affiche le bloc `can_we_talk` et masque les autres blocs.
+
+Pour afficher le bon bloc dès la première frame sur iOS, envoyez l'objectif avant que le flow n'apparaisse. Sur Android, le premier moment sûr pour l'envoyer est quand le flow apparaît, ce qui signifie que les utilisateurs peuvent apercevoir brièvement le bloc de secours. Pour éviter cela, placez le paywall après un autre écran, ou affichez un flow distinct à une [audience](audience) pour chaque objectif.
+
+## Valeurs et arguments de test de l'application \{#test-app-values-and-arguments\}
+
+Pour vérifier la configuration avant de publier l'application, testez chaque partie :
+
+- **Texte et visibilité** : dans le panneau **Variables**, [saisissez une valeur de prévisualisation](onboarding-variables#preview-a-value-from-your-app) pour chaque variable définie avec **Set by the app**, puis examinez le canevas. Avec [**Test on device**](paywall-device-compatibility-preview#preview-on-devices), vous voyez les valeurs initiales, pas les valeurs de prévisualisation.
+- **Déclencheurs On app value** : dans une version de débogage, envoyez un message codé en dur pour chaque valeur, par exemple `created`, `exists` et `error` dans l'exemple d'inscription. Vous ne pouvez pas envoyer de message de test depuis le builder. Un déclencheur **On app value** ne s'exécute pas lorsqu'une action **Set Variable** modifie la variable.
+- **Arguments** : journalisez les arguments dans votre gestionnaire d'action personnalisé, puis exécutez l'action personnalisée dans le flow.
+- **Une valeur acceptée** : consultez l'écran dans votre build d'application. Aucun événement analytique ne signale une valeur acceptée.

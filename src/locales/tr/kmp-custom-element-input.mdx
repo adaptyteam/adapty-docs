@@ -1,0 +1,191 @@
+---
+title: "Özel bir girişten flow değişkeni güncelleme"
+description: "Özel bir kaydırıcı girişi ekleyin ve her değişikliği sendAppMessage ile açık flow'daki bir değişkene gönderin."
+metadataTitle: "Özel bir girişten flow değişkeni güncelleme | Kotlin Multiplatform SDK | Adapty Dokümanları"
+---
+
+Bir flow değişkenini otomatik olarak güncelleyen bir [özel giriş öğesi](flow-custom-elements) oluşturmak için bu tarifi takip edin. Bu örnekte, kullanıcıların haftalık antrenman hedeflerini seçtiği bir kaydırıcı ekliyorsunuz. Uygulamanız kaydırıcıyı yerel bir iOS veya Android görünümü olarak render eder ve her değişikliği paylaşılan Kotlin kodunuza gönderir; bu kod da flow değişkenini [`sendAppMessage`](flow-app-values) ile günceller. Aynı ekrandaki metin ve koşullu öğeler, flow'u kapatmadan anında güncellenir.
+
+## Başlamadan önce \{#before-you-start\}
+
+- Uygulamanızı Adapty Kotlin Multiplatform SDK 4.4.0-beta.1 veya daha yeni bir sürüme güncelleyin. Önceki SDK sürümleri her özel element için [yedek içerik](flow-custom-elements#set-fallback-content) gösterir ve `sendAppMessage` komutunu yok sayar.
+- Uygulamanızı flow'ları [getirmek](kmp-get-pb-paywalls) ve [görüntülemek](kmp-present-paywalls) için yapılandırın.
+- Özel elementler için uygulamanızın yerel kodunu, [Kotlin Multiplatform kılavuzundaki](kmp-flow-custom-elements#before-you-start) gibi ayarlayın.
+- Android'de Material 3 (`androidx.compose.material3:material3`) içeren Jetpack Compose dahil olmak üzere [Android projenizi kurun](kmp-flow-custom-elements#set-up-your-android-project). Bu tarifte yer alan slider görünümü bir composable'dır.
+
+<CustomElementInputBuilderSetup />
+
+## 3. Slider görünümünü oluşturun \{#create-the-slider-view\}
+
+Her platform için `1`'den `7`'ye kadar yerel bir slider oluşturun ve kullanıcı yeni bir değere sürüklediğinde veya dokunduğunda bir callback çağırın:
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+```swift showLineNumbers title="Swift"
+
+struct WorkoutSliderView: View {
+    let onChange: @MainActor (Int) -> Void
+
+    @State private var workouts = 3.0
+
+    var body: some View {
+        Slider(
+            value: Binding(
+                get: { workouts },
+                set: { newValue in
+                    workouts = newValue
+                    onChange(Int(newValue))
+                }
+            ),
+            in: 1...7,
+            step: 1
+        )
+        .padding(.horizontal)
+    }
+}
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+```kotlin showLineNumbers title="Kotlin"
+
+@Composable
+fun WorkoutSlider(onChange: (Int) -> Unit) {
+    var workouts by remember { mutableFloatStateOf(3f) }
+
+    Slider(
+        value = workouts,
+        onValueChange = { newValue ->
+            workouts = newValue
+            onChange(newValue.roundToInt())
+        },
+        valueRange = 1f..7f,
+        steps = 5, // 5 intermediate stops between 1 and 7
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    )
+}
+```
+
+</TabItem>
+</Tabs>
+
+## 4. Slider'ı özel elemente eşleştirin \{#match-the-slider-to-the-custom-element\}
+
+`commonMain` içinde, paylaşılan kodunuzdan gelen callback'i tutan bir köprü nesnesi tanımlayın:
+
+```kotlin showLineNumbers title="commonMain"
+object WorkoutSliderBridge {
+    var onSelectWorkouts: ((Int) -> Unit)? = null
+}
+```
+
+Her platform için `workout_slider` Tipi ve `weekly_workout_slider` ID'si için slider'ı döndüren ve her değişikliği `WorkoutSliderBridge`'e ileten bir [resolver](kmp-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) yazın:
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+Paylaşılan framework'ünüzü (örneğin `ComposeApp`) import edin, her kaydırıcı değişikliğini `WorkoutSliderBridge.shared.onSelectWorkouts`'a iletin ve `iOSApp.swift` dosyasında resolver'ı ayarlayın:
+
+```swift showLineNumbers title="Swift"
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        guard type == "workout_slider", id == "weekly_workout_slider" else {
+            return nil // another custom element: show the fallback
+        }
+        return AnyView(WorkoutSliderView { workouts in
+            WorkoutSliderBridge.shared.onSelectWorkouts?(KotlinInt(integerLiteral: workouts))
+        })
+    }
+}
+```
+
+`iOSApp.swift` dosyasında, uygulama başlatıldığında resolver'ı ayarlayın:
+
+```swift showLineNumbers title="iosApp/iosApp/iOSApp.swift"
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+Resolver'ı oluşturun, her slider değişikliğini `WorkoutSliderBridge.onSelectWorkouts` adresine iletin ve resolver'ı `MainApplication.kt` dosyasında ayarlayın:
+
+```kotlin showLineNumbers title="Kotlin"
+
+class CustomElementsResolver : AdaptyCustomElementsResolver {
+    override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
+        if (type == "workout_slider" && id == "weekly_workout_slider") {
+            AdaptyCustomElementContent.compose {
+                WorkoutSlider { workouts ->
+                    WorkoutSliderBridge.onSelectWorkouts?.invoke(workouts)
+                }
+            }
+        } else {
+            null // another custom element: show the fallback
+        }
+}
+```
+
+`MainApplication.kt` dosyasında `onCreate` içinde resolver'ı ayarlayın:
+
+```kotlin showLineNumbers title="MainApplication.kt"
+
+class MainApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+:::note
+Bu tarif, değişkeni güncellemek için paylaşılan koddan [`sendAppMessage`](flow-app-values#send-the-message) kullanır. Özel element bağlamında iOS'ta `sendMessage` veya Android'de `send` kullanmayın — bunlar gelecekteki Adapty özellikleri için ayrılmıştır.
+:::
+
+## 5. Ortak koddan açık flow'a değer gönderme \{#send-values-to-the-open-flow-from-shared-code\}
+
+`commonMain` içinde flow görünümünü oluştururken, `WorkoutSliderBridge.onSelectWorkouts` öğesini `view.sendAppMessage` çağrısıyla yeni değeri iletecek şekilde atayın:
+
+```kotlin showLineNumbers title="commonMain"
+
+viewModelScope.launch {
+    AdaptyUI.createFlowView(flow = flow).onSuccess { view ->
+        WorkoutSliderBridge.onSelectWorkouts = { workouts ->
+            viewModelScope.launch {
+                view.sendAppMessage(
+                    mapOf(
+                        "type" to "set_variables",
+                        "values" to mapOf(
+                            "weekly_workouts" to workouts,
+                        ),
+                    )
+                )
+            }
+        }
+        view.present()
+    }
+}
+```
+
+## 6. Cihazda Test Edin \{#6-test-on-a-device\}
+
+Flow & Paywall Builder, uygulama kodunuzu çalıştıramaz; bu nedenle canvas yalnızca yedek içeriği gösterir. Slider önizlemesi için:
+
+1. [Flow'u yayınlayın](builder-save-publish). Önbelleğe alınmış sürüm yerine en son yayınlanan sürümü görmek için cihazı bir [test cihazı](test-devices) olarak kaydedin.
+2. Resolver'ı içeren uygulamanızın bir build'ini çalıştırın. Ekranı açın, slider'ı `5` konumuna sürükleyin veya dokunun ve flow içindeki metnin `Target: 5 workouts per week` olarak değiştiğini doğrulayın.
+
+Yedeği test etmek için `CustomElementsResolver`'ın `null` (iOS'ta `nil`) döndürmesini sağlayın ve ekranı yeniden açın.
+
+Yedek paywallın slider yerine neden göründüğünü anlamak için Kotlin Multiplatform kılavuzunun [Cihazda test etme](kmp-flow-custom-elements#test-on-a-device) bölümündeki talimatları izleyin.

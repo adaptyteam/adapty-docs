@@ -51,39 +51,44 @@ adapty retention-messaging setup-status --app <app-id>
 
 | フィールド | 値 |
 |---|---|
-| `credentials` | `present` または `missing`: アプリが Retention Messaging で使用する App Store キーを持っているかどうか。 |
-| `registration_status` | `registered` または `not_registered`: Apple がアプリに Retention Messaging API へのアクセスを許可しているかどうか。 |
-| `sandbox.realtime_url_status`、`production.realtime_url_status` | `not_configured`、`configured_to_other_url`、または `configured_to_adapty`: 各環境で Apple がリクエストを送信する先。 |
+| `credentials` | AdaptyがアプリのIn-App Purchase キーでトークンに署名できる場合は `present`。それ以外は `missing`。 |
+| `registration_status` | 非推奨。`credentials` が `missing` の場合、または `sandbox.probe_error` が存在する場合、登録は `not_registered` となります。それ以外は `registered` です。 |
+| `sandbox.realtime_url_status`、`production.realtime_url_status` | `not_configured`、`configured_to_other_url`、または `configured_to_adapty`：各環境でAppleがリクエストを送信する先を示します。 |
+| `sandbox.probe_error`、`production.probe_error` | Appleによるその環境のチェックが失敗した場合のみ表示されます。`key_rejected`：AppleがIn-App Purchase キーを拒否しました。`no_access`：Appleがその環境でアプリにRetention Messaging APIへのアクセスを付与していません。その他の値はチェック失敗として扱い、後でステータスを再確認してください。この値が存在する間、その環境の `realtime_url_status` は `not_configured` となり、Appleからの情報ではありません。URLを設定する前に失敗したチェックを解消してください。CLIは、ステータスが別サーバーの既存URLを報告している場合のみ置き換えについて警告できるためです。 |
 | `sandbox.performance_test_status` | `not_started`、`running`、`passed`、または `failed`。 |
 
 :::note
-一部の読み取り操作は、ダッシュボードと同様に Adapty を更新します：
-- パフォーマンステストの実行中、`setup-status` は Apple にテスト結果を問い合わせて保存します。`realtime-url configure` は承認を求める前に同じ読み取りを行うため、その後に拒否した場合でも結果が保存されます。
-- `messages list`、`messages get`、および `messages update` が書き込み前に行う読み取りは、各メッセージのレビュー状況を Apple に確認して新しい状態を保存します。Apple がメッセージを承認していた場合、読み取りによって即座に `live` 状態に移行します。Adapty も独自に Apple のレビューを確認するため、読み取りがなくても承認済みメッセージはライブになります。
+一部の読み取り操作はダッシュボードと同様に Adapty を更新します：
+- パフォーマンステストの実行中、`setup-status` は Apple にテスト結果を問い合わせて保存します。`realtime-url configure` は承認を求める前に同じ読み取りを行うため、その後拒否した場合でも結果は保存されます。`sandbox.probe_error` が存在する間、`setup-status` は Apple にテスト結果を問い合わせず、保存済みのテストステータスを表示します。
+- `messages list`、`messages get`、および `messages update` が書き込み前に行う読み取りは、各メッセージのレビュー状況を Apple に問い合わせて新しい状態を保存します。Apple がメッセージを承認した場合、読み取りによってすぐに `live` 状態に移行します。Adapty も独自に Apple のレビューを確認するため、読み取りがなくても承認済みメッセージはライブになります。
 :::
 
-## リアルタイム URL の接続 \{#connect-the-realtime-url\}
+## リアルタイムURLを連携する \{#connect-the-realtime-url\}
 
-Apple は、サブスクライバーが **Cancel Subscription** 画面を開いたときにリアルタイム URL へリクエストを送信します。Adapty はこのリクエストにあなたのメッセージで応答します。Adapty の URL を確認するには、次のコマンドを実行してください：
+サブスクライバーが**Cancel Subscription**画面を開くと、AppleはリアルタイムURLにリクエストを送信します。Adaptyはこのリクエストにあなたのメッセージを返します。AdaptyのURLを取得するには、次のコマンドを実行してください：
 
 ```bash
 adapty retention-messaging realtime-url get --app <app-id>
 ```
 
-同じ URL が `sandbox` と `production` の両方に使用されます。この URL は、[アクセスをリクエスト](retention-messaging-setup#request-access-from-apple)する際に Apple へ提供します。
+同じURLが`sandbox`と`production`の両方に使用されます。[アクセスをリクエスト](retention-messaging-setup#request-access-from-apple)する際に、このURLをAppleに提供します。
 
-特定の環境向けに Adapty の URL を Apple に設定するには、次のコマンドを実行してください：
+URLを設定する前に、[セットアップ状況を確認してください](#read-the-setup-status)。環境に `probe_error` が表示されている場合は、エラーを解消してから再度セットアップ状況を確認してください。
+
+`sandbox` 用のAdapty URLをAppleに設定するには、次のコマンドを実行します。
 
 ```bash
 adapty retention-messaging realtime-url configure --app <app-id> --mode sandbox
 ```
 
-まず `sandbox` を設定してください。[パフォーマンステスト](#run-the-performance-test)に合格するまで、Adapty は `production` を受け付けません。`sandbox` を設定すると、Adapty はパフォーマンステスト用の隠しテストメッセージも作成します。このメッセージはメッセージリストには表示されません。
+まず `sandbox` を設定してください。[パフォーマンステスト](#run-the-performance-test)に合格するまで、Adaptyは `production` の設定を拒否します。`sandbox` を設定すると、Adaptyはパフォーマンステスト用の非表示テストメッセージも自動的に作成します。このメッセージはメッセージ一覧には表示されません。
 
-Apple がこの環境のリクエストを別のサーバー（`configured_to_other_url`）に送信している場合、Adapty の URL が Apple 上でそのサーバーの URL を置き換えます。それ以降、そのサーバーは **Cancel Subscription** 画面からのリクエストを受け取らなくなります。CLI は該当する環境名を示す警告を表示します。置き換えを承認するには：
+CLIは、AppleにURLを設定する前に、セットアップステータスを再度読み取ります。ステータスがその環境に対して`configured_to_other_url`を報告した場合、CLIは別途承認を求めます。この承認を事前に与えるには`--replace-other-url`を使用します。置き換えが行われると、以前のサーバーは**Cancel Subscription**画面からのリクエストを受信しなくなります。
 
-- **ターミナルで `--json` なしの場合**: 警告を読み、`Apply? [y/N]` プロンプトで `y` と入力します。`--yes` を渡した場合でもプロンプトは表示されます。
-- **スクリプト、エージェント、または `--json` ありの場合**: `--replace-other-url --yes` を渡します。`--replace-other-url` がない場合、`--yes` があっても CLI は何も送信せずコード 6 で終了します。
+CLIが検出した置き換えを承認するには、以下のいずれかの方法を使用してください。
+
+- **ターミナルで `--json` なしの場合**: 警告を読み、`Apply? [y/N]` プロンプトで `y` と答えてください。`--replace-other-url` を指定しない場合、`--yes` を渡してもプロンプトが表示されます。
+- **スクリプト、エージェント、または `--json` を使用する場合**: `--replace-other-url --yes` を渡してください。`--replace-other-url` を指定しない場合、CLI は何も送信せずコード 6 で終了します（`--yes` を指定しても同様です）。
 
 ## パフォーマンステストを実行する \{#run-the-performance-test\}
 
@@ -93,9 +98,13 @@ Adapty が `production` のリアルタイム URL を許可する前に、Apple 
 adapty retention-messaging performance-test start --app <app-id>
 ```
 
-テストは常に`sandbox`で実行され、最大1時間かかる場合があります。結果を確認するには、[セットアップのステータス](#read-the-setup-status)を再度読み取ってください。`sandbox.performance_test_status`が`running`から`passed`または`failed`に変わります。ステータスが`running`の間は、テストを再度開始しないでください。Adaptyは拒否します。テストが失敗する理由については、[パフォーマンステストに合格する](retention-messaging-setup#pass-the-performance-test)を参照してください。
+テストは`sandbox`で実行され、最大1時間かかる場合があります。結果を確認するには、[セットアップステータスを読み取る](#read-the-setup-status)を参照してください。`sandbox.performance_test_status`に`passed`または`failed`が表示されます。
 
-テストに合格したら、本番環境を接続します。
+`sandbox.probe_error`が存在する間、Adaptyは保存済みのテストステータスを返します。保存済みステータスは1時間後も`running`のままになることがあります。サンドボックスエラーを解決してから、セットアップステータスを再度読み取ってください。
+
+ステータスが`running`の間、Adaptyは新しいテストを拒否します。テストが失敗する理由を確認するには、[パフォーマンステストに合格する](retention-messaging-setup#pass-the-performance-test)を参照してください。
+
+テストが合格したら、`production` の[セットアップ状態を確認してエラーを解消](#connect-the-realtime-url)してください。その後、次のコマンドを実行します。
 
 ```bash
 adapty retention-messaging realtime-url configure --app <app-id> --mode production

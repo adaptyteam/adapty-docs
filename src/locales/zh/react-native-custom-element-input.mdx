@@ -1,0 +1,237 @@
+---
+title: "从自定义输入更新流程变量"
+description: "添加自定义滑块输入，并通过 sendAppMessage 将每次变更发送到已打开流程中的变量。"
+metadataTitle: "从自定义输入更新流程变量 | React Native SDK | Adapty 文档"
+---
+
+按照以下步骤创建一个[自定义输入元素](flow-custom-elements)，该元素可自动更新流程变量。在此示例中，你将添加一个滑块，让用户选择每周锻炼目标。你的应用以原生 iOS 或 Android 视图渲染滑块，并将每次变化发送至 JavaScript 代码，后者通过 [`sendAppMessage`](flow-app-values) 更新流程变量。同一屏幕上的文本和条件元素会立即刷新，无需关闭流程。
+
+## 开始之前 \{#before-you-start\}
+
+- 将您的应用升级至 Adapty React Native SDK 4.4 或更高版本。早期 SDK 版本会为每个自定义元素显示[备用内容](flow-custom-elements#set-fallback-content)，并忽略 `sendAppMessage`。
+- 配置您的应用以[获取](react-native-get-pb-paywalls)和[展示](react-native-present-paywalls)流程。
+- 按照 [React Native 指南](react-native-flow-custom-elements#before-you-start)为自定义元素配置应用的原生代码。
+- 在 Android 上，在您的应用模块中[配置 Jetpack Compose](react-native-flow-custom-elements#set-up-jetpack-compose)，并使用 Material 3（`androidx.compose.material3:material3`）。本示例中的滑块视图是一个可组合项。
+
+<CustomElementInputBuilderSetup />
+
+## 3. 创建滑动条视图 \{#3-create-the-slider-view\}
+
+为每个平台创建一个范围从 `1` 到 `7` 的原生滑动条，并在用户每次拖动或点击到新值时调用回调函数：
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+```swift showLineNumbers title="Swift"
+
+struct WorkoutSliderView: View {
+    let onChange: @MainActor (Int) -> Void
+
+    @State private var workouts = 3.0
+
+    var body: some View {
+        Slider(
+            value: Binding(
+                get: { workouts },
+                set: { newValue in
+                    workouts = newValue
+                    onChange(Int(newValue))
+                }
+            ),
+            in: 1...7,
+            step: 1
+        )
+        .padding(.horizontal)
+    }
+}
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+```kotlin showLineNumbers title="Kotlin"
+
+@Composable
+fun WorkoutSlider(onChange: (Int) -> Unit) {
+    var workouts by remember { mutableFloatStateOf(3f) }
+
+    Slider(
+        value = workouts,
+        onValueChange = { newValue ->
+            workouts = newValue
+            onChange(newValue.roundToInt())
+        },
+        valueRange = 1f..7f,
+        steps = 5, // 5 intermediate stops between 1 and 7
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    )
+}
+```
+
+</TabItem>
+</Tabs>
+
+## 4. 将滑块与自定义元素关联 \{#4-match-the-slider-to-the-custom-element\}
+
+为每个平台编写一个[解析器](react-native-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views)，使其在 `workout_slider` Type 和 `weekly_workout_slider` ID 时返回对应的滑块，并将每次变化转发到你的 JavaScript 代码中：
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+当滑块值发生变化时发布通知，并在 `AppDelegate` 类中注册解析器：
+
+```swift showLineNumbers title="Swift"
+
+extension Notification.Name {
+    static let workoutSliderChanged = Notification.Name("WorkoutSliderChanged")
+}
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        guard type == "workout_slider", id == "weekly_workout_slider" else {
+            return nil // another custom element: show the fallback
+        }
+        return AnyView(WorkoutSliderView { workouts in
+            NotificationCenter.default.post(
+                name: .workoutSliderChanged,
+                object: nil,
+                userInfo: ["workouts": workouts]
+            )
+        })
+    }
+}
+```
+
+在您的 `AppDelegate` 类中，在启动时设置解析器：
+
+```swift showLineNumbers title="ios/YourApp/AppDelegate.swift"
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+要将通知转发到 JavaScript，请在您的 iOS 目标中添加一个小型事件发射器模块：
+
+```objectivec showLineNumbers title="WorkoutSliderEvents.h"
+#import <React/RCTEventEmitter.h>
+
+@interface WorkoutSliderEvents : RCTEventEmitter <RCTBridgeModule>
+@end
+```
+
+```objectivec showLineNumbers title="WorkoutSliderEvents.m"
+#import "WorkoutSliderEvents.h"
+
+@implementation WorkoutSliderEvents
+
+RCT_EXPORT_MODULE();
+
+- (NSArray<NSString *> *)supportedEvents {
+  return @[@"WorkoutSliderChanged"];
+}
+
+- (void)startObserving {
+  [[NSNotificationCenter defaultCenter] addObserver:self
+                                           selector:@selector(handleChange:)
+                                               name:@"WorkoutSliderChanged"
+                                             object:nil];
+}
+
+- (void)stopObserving {
+  [[NSNotificationCenter defaultCenter] removeObserver:self];
+}
+
+- (void)handleChange:(NSNotification *)notification {
+  NSNumber *workouts = notification.userInfo[@"workouts"];
+  [self sendEventWithName:@"WorkoutSliderChanged" body:workouts];
+}
+
+@end
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+创建解析器，并在滑块发生变化时向 React Native 发送 `WorkoutSliderChanged` 事件：
+
+```kotlin showLineNumbers title="Kotlin"
+
+class CustomElementsResolver(
+    private val onSelectWorkouts: (Int) -> Unit,
+) : AdaptyCustomElementsResolver {
+
+    override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
+        if (type == "workout_slider" && id == "weekly_workout_slider") {
+            AdaptyCustomElementContent.compose { WorkoutSlider(onSelectWorkouts) }
+        } else {
+            null // another custom element: show the fallback
+        }
+}
+```
+
+在 `MainApplication.kt` 中，添加以下函数。在现有的 `onCreate` 方法中，在 React Native 初始化后调用 `registerWorkoutSlider()`：
+
+```kotlin showLineNumbers title="MainApplication.kt"
+
+private fun MainApplication.registerWorkoutSlider() {
+    val resolver = CustomElementsResolver { workouts ->
+        reactHost?.currentReactContext
+            ?.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+            ?.emit("WorkoutSliderChanged", workouts)
+    }
+    AdaptyUI.setCustomElementsResolver(resolver)
+}
+```
+
+</TabItem>
+</Tabs>
+
+:::note
+本方案在 JavaScript 中使用 [`sendAppMessage`](flow-app-values#send-the-message) 来更新变量。在自定义元素的上下文中，请勿在 iOS 上使用 `sendMessage`，也不要在 Android 上使用 `send`——这两个方法保留用于 Adapty 未来的功能。
+:::
+
+## 5. 从 JavaScript 向已打开的流程发送值 \{#5-send-values-to-the-open-flow-from-javascript\}
+
+当你展示流程时，订阅 `WorkoutSliderChanged` 事件，并调用 `view.sendAppMessage` 传入新值：
+
+```typescript showLineNumbers title="TypeScript"
+
+const view = await createFlowView(flow);
+
+const emitter =
+  Platform.OS === 'ios'
+    ? new NativeEventEmitter(NativeModules.WorkoutSliderEvents)
+    : DeviceEventEmitter;
+
+const subscription = emitter.addListener('WorkoutSliderChanged', async (workouts: number) => {
+  await view.sendAppMessage({
+    type: 'set_variables',
+    values: {
+      weekly_workouts: workouts,
+    },
+  });
+});
+
+try {
+  view.setEventHandlers({ onDisappeared: () => subscription.remove() });
+  await view.present();
+} catch (error) {
+  subscription.remove();
+  throw error;
+}
+```
+
+## 6. 在设备上测试 \{#6-test-on-a-device\}
+
+流程与付费墙编辑工具无法运行你的应用代码，因此画布中只会显示备用内容。要预览滑块效果：
+
+1. [发布流程](builder-save-publish)。若要查看最新发布版本而非缓存版本，请将设备注册为[测试设备](test-devices)。
+2. 运行包含 resolver 的应用构建版本。打开页面，拖动或点击滑块至 `5`，验证流程中的文本是否变为 `Target: 5 workouts per week`。
+
+要测试备用内容，可让 `CustomElementsResolver` 返回 `null`（iOS 上为 `nil`），然后重新打开该页面。
+
+要了解为什么出现备用付费墙而不是滑块，请按照 React Native 指南中[在设备上测试](react-native-flow-custom-elements#test-on-a-device)部分的说明操作。
