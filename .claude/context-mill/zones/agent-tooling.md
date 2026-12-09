@@ -203,7 +203,7 @@ on one side, a non-deterministic agent on the other.
 | developer-cli-authentication | — | dev | 9 | api |
 | developer-cli-cowork | how-to | dev | 6 | api |
 | developer-cli-fallbacks | reference | dev | 1 | api |
-| developer-cli-flows | reference | dev | 25 | api |
+| developer-cli-flows | reference | dev | 37 | api |
 | developer-cli-migrations | reference | dev | 11 | api |
 | developer-cli-paywalls | reference | dev | 11 | api |
 | developer-cli-placements | reference | dev | 14 | api |
@@ -212,13 +212,13 @@ on one side, a non-deterministic agent on the other.
 | developer-cli-reference | — | dev | 5 | api |
 | developer-cli-refund-saver | reference | dev | 11 | api |
 | developer-cli-retention-messaging | reference | dev | 29 | api |
-| developer-cli-virtual-currencies | reference | dev | 25 | api |
-| export-analytics-with-ai | — | dev | 14 | tutorial |
+| developer-cli-virtual-currencies | reference | dev | 28 | api |
+| export-analytics-with-ai | — | dev | 13 | tutorial |
 | flow-agent-skills | entry | dev | 0 | tutorial |
 | flow-audit-skill | — | dev | 7 | tutorial |
-| flow-generator-skill | — | dev | 17 | tutorial |
+| flow-generator-skill | — | dev | 18 | tutorial |
 | handle-webhooks-with-ai | — | dev | 7 | tutorial |
-| manage-adapty-with-ai | entry | dev | 18 | tutorial |
+| manage-adapty-with-ai | entry | dev | 20 | tutorial |
 | migrate-placements-skill | — | dev | 10 | tutorial |
 | refund-saver-skill | how-to | dev | 8 | tutorial |
 | server-side-api-with-ai | — | dev | 5 | tutorial |

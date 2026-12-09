@@ -245,7 +245,7 @@ core in-app paywall/subscription product.
 | mail-mcp | — | — | 14 | tutorial |
 | mail-profiles | — | marketer | 14 | tutorial |
 | mail-segments | — | marketer | 7 | tutorial |
-| mail-send-data-via-api | — | marketer | 5 | tutorial |
+| mail-send-data-via-api | — | marketer | 7 | tutorial |
 | mail-sending-domain | — | marketer | 13 | tutorial |
 | mail-skill | — | — | 4 | tutorial |
 | mail-suppression | — | marketer | 12 | tutorial |

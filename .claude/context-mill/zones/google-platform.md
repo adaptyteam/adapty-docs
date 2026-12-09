@@ -153,7 +153,7 @@ most, deliberately — so the exception needs stating rather than assuming.
 <!-- mill:auto:roster -->
 | id | role | audience | sections | sidebars |
 |---|---|---|---|---|
-| android-products | — | dev | 4 | tutorial |
+| android-products | — | dev | 5 | tutorial |
 | create-service-account | — | dev | 4 | tutorial |
 | create-service-account-key-file | — | dev | 4 | tutorial |
 | enable-real-time-developer-notifications-rtdn | — | dev | 9 | tutorial |
