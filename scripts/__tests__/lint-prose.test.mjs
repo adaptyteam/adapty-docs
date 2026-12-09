@@ -59,3 +59,29 @@ test('does not flag a CLI bullet outside Before you start', () => {
 test('does not flag a connection prerequisite in an article without the skill install snippet', () => {
   assert.doesNotMatch(lint(`Intro.\n\n## Before you start\n\n${CONNECTION}\n`), CONNECTION_HINT);
 });
+
+// Migration guides give the upgrade path only. The rule is scoped to
+// `migration-to-*` files, so the same words elsewhere stay unflagged.
+const lintAs = (name, mdx) => {
+  const file = join(mkdtempSync(join(tmpdir(), 'lint-prose-')), name);
+  writeFileSync(file, mdx);
+  return execFileSync('node', ['scripts/lint-prose.mjs', '--full', file], { encoding: 'utf8' });
+};
+const STAY_HINT = /upgrade path only/;
+const GUIDE = 'migration-to-capacitor-sdk-47.mdx';
+
+test('flags an "if you need X, use Adapty SDK vN" sentence in a migration guide', () => {
+  assert.match(lintAs(GUIDE, 'Capacitor 9 is required. If you need Capacitor 8, use Adapty SDK v4.6.\n'), STAY_HINT);
+});
+
+test('flags a "stay on" option in a migration guide', () => {
+  assert.match(lintAs(GUIDE, '2. **Stay on Adapty SDK v4.6**: If upgrading is not feasible, continue using Adapty SDK v4.6.\n'), STAY_HINT);
+});
+
+test('does not flag upgrade steps in a migration guide', () => {
+  assert.doesNotMatch(lintAs(GUIDE, '1. Update your project to Capacitor 9.\n2. Install Adapty SDK 4.7.\n'), STAY_HINT);
+});
+
+test('does not flag "stay on" outside a migration guide', () => {
+  assert.doesNotMatch(lintAs('making-purchases.mdx', 'If you need promoted purchases on iOS 15, stay on SDK 3.x.\n'), STAY_HINT);
+});

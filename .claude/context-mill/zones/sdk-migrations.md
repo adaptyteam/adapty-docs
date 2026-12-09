@@ -39,7 +39,8 @@ almost line-for-line, the same change KMP shipped at 3.15 (compare `flutter-migr
   introduced. All three forms confirmed present in this corpus:
   - **Single change, zero `##` headings** — `migration-to-ios-315` (one new required Observer-mode
     callback) and `migration-to-capacitor-316` (Capacitor 8 minimum bump) both open with who's affected,
-    why it's better, and a `diff` fence; neither restates the how-to it links to.
+    why it's better, and a `diff` fence; neither restates the how-to it links to. Copy the form only:
+    the 3.16 guide's "Stay on Adapty SDK v3.15" option is a leftover (see What we document).
   - **Several changes, flat list, one `##` per change, imperative heading** — the majority of the
     roster (e.g. `migration-to-android330`, `migration-to-unity-sdk-314`, `flutter-migration-guide-38`,
     `migration-to-kmp-315`). Headings read like instructions: "Update making purchase," "Update fallback
@@ -99,6 +100,14 @@ Confirmed against the corpus, one house rule at a time:
   guide.
 - **Never report a missing platform/version guide as a gap.** Not this tool's job — an absence means
   "no breaking change landed there," not "we forgot."
+- **A guide gives the upgrade path only.** It never offers staying on the previous Adapty SDK version,
+  neither in the intro ("If you need Capacitor 8, use Adapty SDK v4.6") nor as a numbered alternative
+  ("Stay on Adapty SDK v4.6"). `migration-to-capacitor-316` and `migration-to-unity-sdk-43` still carry
+  one: they are leftovers, not the model, so copy their form and leave that sentence behind. Which SDK
+  version supports which toolchain lives in the platform's installation article.
+- **A guide never comes with a `whats-new.mdx` entry**, whether major, minor, beta, or a toolchain bump.
+  The announcement is written once a month, on demand, with the `update-whats-new` skill (see
+  Boundaries). A precedent commit that touched `whats-new` is history, not a rule.
 
 TODO(owner): `migration-to-android-310` and `migration-to-android-312` were checked directly and do
 **not** overlap (310 = purchase-parameters callback rename, 312 = removed `logShowOnboarding`) — no
@@ -256,8 +265,8 @@ question there. The real open question is the two Observer-mode changes below, i
 - **`flow-logic`/`paywalls-legacy` (`fallback-flows`, `fallback-paywalls`) own the fallback-file format
   itself.** Every v4 guide's "Fallback files" subsection is one or two sentences plus a link — confirmed
   structurally identical across all six — never an inline explanation of the file format.
-- **`getting-started` (`whats-new`) owns the announcement; this zone owns the reference.** A new major
-  or beta guide does not get a line in `whats-new.mdx` in the same pass: the announcement is written
+- **`getting-started` (`whats-new`) owns the announcement; this zone owns the reference.** No new
+  guide, of any size, gets a line in `whats-new.mdx` in the same pass: the announcement is written
   once a month, on demand, with the `update-whats-new` skill. The guide itself never doubles as the
   announcement.
 - **Migrating a whole app off a competing SDK is a different zone (`migration-from-competitors`),
@@ -285,7 +294,7 @@ synonyms in `aliases.md`.
 | "purchase succeeds but the paywall stays open", "compiler demands a callback I never wrote" | `4.0` — one change, two symptoms: `didFinishPurchase` / `flowViewDidFinishPurchase` became required *and* the view stopped auto-dismissing. Fixing the compile error without implementing dismissal leaves the stuck view. |
 | "pod install fails", "CocoaPods spec repo shutting down", "Xcode/deployment target too low", "Expo dynamic frameworks", "Flipper broke" | `4.0` installation sections (iOS, React Native, Flutter, Capacitor): SPM-only, iOS 15.0 minimum. Everything Expo/Flipper-flavoured is `migration-to-react-native-sdk-v4` specifically. |
 | "rendering-error callback renamed", "`hasViewConfiguration` is gone", "error when reusing the view", "`lockMethodsUntilReady` removed" | `4.0` — the presentation surface was reshaped together: `onRenderingError`/`onRenderingFailed` → `onError`, the pre-flight config check replaced by view creation returning an error, and the view instance became single-use. |
-| "stuck on Capacitor 7 — which Adapty version can I use", "React Native too old", "minimum OS bump" | The toolchain-floor guides: `migration-to-capacitor-316` (Capacitor 8, carries the compatibility table), `migration-react-native-314` (RN 0.73.0), and iOS 15.0 in every `4.0` guide. This is the one class of guide where the answer is "don't upgrade yet." |
+| "stuck on Capacitor 7 — which Adapty version can I use", "React Native too old", "minimum OS bump" | The toolchain-floor guides: `migration-to-capacitor-316` (Capacitor 8, carries the compatibility table), `migration-react-native-314` (RN 0.73.0), and iOS 15.0 in every `4.0` guide. "Which version can I stay on" is a support answer, read from the platform installation article's compatibility table; the guide itself gives only the upgrade path. |
 | "`logShowOnboarding` is missing", "can't log onboarding views manually", "onboarding handlers stopped firing" | Split by version: the method was removed at `3.12` (Android) and `3.14` (React Native, which also changed handler registration and import paths). The separate *deprecation* of the whole legacy onboarding API is the closing section of every `4.0` guide — different change, don't conflate. |
 | "Observer Mode transaction never reaches analytics", "`restorePurchases` no longer enough", "transaction not linked to a variation" | `3.4` made `reportTransaction` mandatory — but `3.3` is where `reportTransaction` *replaced* `setVariationId`. A reader coming from 3.0 or earlier needs both, and neither guide says so (Gaps and misses #6). |
 | "Observer Mode restore stopped working in a builder paywall" | `3.15`, iOS only (`migration-to-ios-315`) — a new required delegate method, `observerModeDidInitiateRestorePurchases`. Not the same Observer-mode change as `3.3`/`3.4`; matching on the words "observer mode" alone routes wrong. |

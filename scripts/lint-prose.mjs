@@ -33,7 +33,7 @@
 
 import { readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { relative, resolve } from 'node:path';
+import { basename, relative, resolve } from 'node:path';
 
 const DOCS_ROOT = 'src/content/docs';
 
@@ -206,6 +206,17 @@ const RULES = [
     re: /^[ \t]*-[ \t]+\*\*[^*\n]*\b(AI tool|agent|MCP|CLI|connector|plugin|connected)\b[^*\n]*\*\*/gim,
     hint: 'The plugin install and the skill set up the connection to Adapty: drop this prerequisite. If the skill stops without the CLI or MCP, say so in Limits. (Agent Skill Articles)',
   },
+  // SDK migration guides give the upgrade path only. Two older guides still
+  // offer staying on the previous SDK version, and a new guide copies it from
+  // them. `file` keeps the rule to migration guides; `changed` keeps it off
+  // the two leftovers until someone edits those lines.
+  {
+    id: 'migration-stay-on-old-sdk',
+    scope: 'changed',
+    file: /^migration-to-/,
+    re: /\b(?:stay(?:ing)? on|continue using|keep using|remain on)\b[^.\n]{0,40}\bSDK\b|\bif you need [^,.\n]{1,40}, use (?:Adapty )?SDK\b/gi,
+    hint: 'A migration guide gives the upgrade path only: drop the option to stay on the previous SDK version. (SDK Migration Guides)',
+  },
 ];
 
 /** [start, end) offsets of the H2 section whose heading matches `re`, or null. */
@@ -296,6 +307,7 @@ function lintFile(file, { full = false } = {}) {
 
   const findings = [];
   for (const rule of RULES) {
+    if (rule.file && !rule.file.test(basename(file))) continue;
     if (rule.when && !rule.when(source)) continue;
     const range = rule.section ? sectionRange(source, rule.section) : null;
     if (rule.section && !range) continue;
