@@ -21,7 +21,7 @@ If your users pay on the web before they open the app, see [Web2App](payment-int
 ## How it works
 
 1. Add a button that opens the web paywall. In a flow, use the **Web Payment** action. In a custom paywall, call `openWebPaywall`, or build the URL with `createWebPaywallUrl` if the store must open it.
-2. When a user taps the button, the Adapty SDK opens the checkout URL with the user's profile ID and the variation ID of the flow or paywall.
+2. When the user taps the web purchase button, some storefronts require the app to show a disclosure notice. The notice explains that the user will pay on the web through your payment provider. The user can continue to checkout or cancel and stay in the app. The checkout URL includes the user’s profile ID and the variation ID of the flow or paywall.
 3. The user pays through your payment provider. FunnelFox or your backend reports the purchase to Adapty.
 4. Adapty grants the access level of the matching product. The user returns to the app, and the SDK fetches the updated profile. Once the app sees the access level, it closes the flow or custom paywall.
 
@@ -38,7 +38,7 @@ On the US storefront, your app can link to a web paywall without Apple's entitle
 The European Union, Japan, and Brazil also allow apps to link to purchases on the web, with the following conditions:
 
 - Your developer account needs Apple's entitlement for the region.
-- To show Apple's disclosure sheet, use a [custom paywall](#add-the-button-to-a-custom-paywall) for users in these regions. Present the sheet from your app. If the user chooses to continue, call `openWebPaywall` with the selected product. The **Web Payment** action in a flow opens the checkout as soon as the user taps the button.
+- When the user taps the web purchase button, use [StoreKit](https://developer.apple.com/documentation/storekit/externalpurchasecustomlink) to show Apple's disclosure notice. Open the web checkout only if the user chooses to continue. You can do this in [a flow](#show-apples-disclosure-in-a-flow) or [a custom paywall](#add-the-button-to-a-custom-paywall).
 - Apple charges a commission of 15% on purchases made within 7 days of the link tap. The reduced rate for Small Business Program members and for subscriptions after their first year is 10%.
 - In Japan and Brazil, your app must also offer In-App Purchase on the same screen.
 
@@ -46,23 +46,20 @@ For the full rules, see Apple's pages for the [European Union](https://developer
 
 ### Google Play
 
-Google Play allows apps to link to purchases on the web in the US, the UK, the EEA, Australia, and Japan, with the following conditions:
+To open a web checkout from a Google Play app, enroll in the program for the user's region:
 
-- Your developer account needs enrollment in the Google Play program for the region:
-  - In the US, the external content links program.
-  - In the UK, the EEA, Australia, and Japan, the billing choice program. In the EEA, you can enroll in the external offers program instead.
-- Use a [custom paywall](#add-the-button-to-a-custom-paywall) where your Google Play program requires an information screen before checkout. If Google Play must open the link, pass the selected product to `createWebPaywallUrl` and give the resulting URL to Play Billing. For the US implementation, see [Google's external content links guide](https://developer.android.com/google/play/billing/externalcontentlinks/integration).
-- In the US, Google charges a fee on purchases made within 24 hours of the link tap. The fee is 10% on the first US$1 million from auto-renewing subscriptions, and 10% or 20% on other products.
-- You report these purchases to Google and pay the fee. The Adapty SDK doesn't report them. The deadline for both is February 1, 2027.
+- **US**: Enroll in the [external content links program](https://support.google.com/googleplay/android-developer/answer/16470497). Since October 1, 2026, you must report qualifying purchases to Google and pay the applicable service fee. Google's fee table covers purchases users make within 24 hours of tapping the link.
+- **European Economic Area (EEA)**: Enroll in the [external offers program](https://support.google.com/googleplay/android-developer/answer/14372887). Follow its requirements for checkout URLs, transaction reporting, and service fees.
+- **UK, Australia, and Japan**: Enroll in the [billing choice program](https://support.google.com/googleplay/android-developer/answer/17161464). Enable external web links in Play Console and offer users a choice between Google Play Billing and your web checkout. Google publishes the [service fees for external web links](https://support.google.com/googleplay/android-developer/answer/17161464#service_fees).
 
-For the full rules, see Google's pages on [external content links](https://support.google.com/googleplay/android-developer/answer/16470497), [fees](https://support.google.com/googleplay/android-developer/answer/15582165), [the billing choice program](https://support.google.com/googleplay/android-developer/answer/17161464), and [external offers](https://support.google.com/googleplay/android-developer/answer/14372887).
+Follow your program's requirements for the information or choice screen. If Google Play must open the checkout, use the [custom paywall instructions](#add-the-button-to-a-custom-paywall) to build the URL with `createWebPaywallUrl` and pass it to Play Billing. For the US implementation, see [Google's external content links guide](https://developer.android.com/google/play/billing/externalcontentlinks/integration). Your backend reports transactions to Google separately from Adapty.
 
 ## Before you start
 
 Make sure that you have:
 
 1. **The Adapty SDK**:
-   - For flows: 4.0 or later.
+   - For flows: 4.0 or later. To show Apple's disclosure notice before checkout in a flow, use 4.4 or later.
    - For custom paywalls: 3.6.1 or later on iOS, and 3.15 or later on Android and the cross-platform SDKs.
 2. **An account with a payment provider**. FunnelFox supports Stripe, Paddle, PayPal, Solidgate, and FastSpring. To offer Apple Pay through FunnelFox with Stripe, Paddle, or Solidgate, [verify the web paywall domains](web-paywall-configuration#verify-domains-for-apple-pay).
 3. **An Adapty product for each product you offer on the web**, with the access level that buyers receive. To match purchases to the Adapty product, add the product from your provider to it:
@@ -100,20 +97,20 @@ Use your test checkout link in [Step 2](#2-add-a-button-that-opens-the-web-paywa
 ### 2. Add a button that opens the web paywall
 
 :::important
-To tie the purchase to the buyer and the flow or paywall, use the **Web Payment** action in a flow, or call `openWebPaywall` in your app. If your app or Google Play opens the URL, build it with `createWebPaywallUrl` first. All three paths add the profile and variation IDs. A plain checkout link, including one opened with the **Open URL** action, omits those IDs.
+To tie the purchase to the buyer and the flow or paywall, use the **Web Payment** action in a flow, or call `openWebPaywall` in your app. If your app or Google Play opens the URL, build it with `createWebPaywallUrl` first. All three paths add the profile and variation IDs. A plain checkout link, including one opened with the **Open URL** action, omits those IDs. Without the variation ID, Adapty can't count the purchase in the originating flow or paywall's metrics.
 :::
-
-For audiences that need a [store disclosure before checkout](#where-you-can-offer-app2web), use a [custom paywall](#add-the-button-to-a-custom-paywall) so your app controls when the checkout opens. For other audiences, you can also [add the button to a flow](#add-the-button-to-a-flow).
 
 #### Add the button to a flow
 
 1. [Copy the flow](copy-flows), so users outside the allowed regions keep the original.
 2. In the copy, use a separate screen for each web product if you use FunnelFox. A flow screen has one checkout URL. A DIY checkout can use that URL for every web product on the screen.
 3. On the screen of a product, add a button. Type the web price into the button text.
-4. On the **Interactions** tab of the button, click **Add trigger**, and assign the **Purchase** action.
+4. On the **Interactions** tab of the button, choose when to run the **Purchase** action:
+   - If the storefront allows a direct link, add **On Tap** and assign **Purchase** to it.
+   - To show Apple's disclosure notice before checkout, [set up a custom action for the tap and run **Purchase** after the user continues](#show-apples-disclosure-in-a-flow).
 
    <ZoomImage id="on-tap-purchase.webp" width="500px" alt="Purchase action assigned to a trigger on the Interactions tab" />
-5. Switch to the **Web Payment** tab. From the **Product** dropdown, select a product available in the store, so that the button opens the web paywall. Optionally, select an offer from the **Offer** dropdown.
+5. In the **Purchase** action, switch to the **Web Payment** tab. From the **Product** dropdown, select a product available in the store. Optionally, select an offer from the **Offer** dropdown.
 
    With FunnelFox, the product and offer on the checkout screen determine what users pay. Adapty grants access for the product they buy. A DIY checkout can use the selected product and offer from the link.
 6. In the **Web Paywall URL** field, paste the checkout link from Step 1.
@@ -123,13 +120,29 @@ For audiences that need a [store disclosure before checkout](#where-you-can-offe
 
 Repeat steps 3-7 for every other product that you offer on the web.
 
+##### Show Apple's disclosure notice before checkout \{#show-apples-disclosure-in-a-flow\}
+
+When the user taps the button, the flow asks your app to show Apple's notice. If the user chooses to continue, your app sends a message back to the flow, and the flow opens checkout.
+
+1. In **Variables**, create a Boolean variable for the button, for example `checkout_approved`. Set its initial value to `false`, select **Set by the app**, and copy the app message that sets the variable to `true`.
+2. On the button's **Interactions** tab, assign **Custom Action** to **On Tap**. Give the action an ID, for example `show_checkout_notice`.
+3. On the same button, add **On app value**. If the button belongs to a reusable component, add this trigger to an element directly on the screen. Select the Boolean variable and assign **Purchase** with the [web payment settings for your product](#add-the-button-to-a-flow). If several purchase buttons share a screen, give each its own action ID and variable.
+4. In your iOS app, [handle the custom action](ios-handling-events#user-actions) and use StoreKit to show Apple's disclosure notice. If StoreKit returns `.continued`, pass the copied message to `sendAppMessage` on the active flow configuration. If the user cancels or StoreKit returns an error, send no message. The **On app value** trigger runs even when the app sends `false`.
+
+If your purchase button is a [native custom element](ios-flow-custom-elements), show Apple's disclosure notice from its tap handler and send the same app message through the flow configuration when the user continues.
+
 #### Add the button to a custom paywall
 
 1. [Duplicate your custom paywall](duplicate-paywalls) so you can keep the original for other users. If your app uses only flows, [create a custom paywall](create-paywall) with the products you want to offer.
 2. On the **Web Paywall** tab of the new paywall, paste the checkout link from Step 1 and click **Save**. The SDK opens this link for every product on this paywall.
 
    <ZoomImage id="web-paywall-4.png" width="700px" alt="Web paywall link pasted on the Web Paywall tab" />
-3. In your app, add a web purchase button for each product you offer through the checkout. With FunnelFox, add the button for the product on its checkout screen. When the user taps the button, follow the [disclosure rules for their storefront](#where-you-can-offer-app2web). If Google Play opens the checkout, pass the selected product to `createWebPaywallUrl` and give the URL to Play. Otherwise, call `openWebPaywall` with the selected product. For the code, follow the <InlineTooltip tooltip="guide for your platform">[iOS](ios-web-paywall), [Android](android-web-paywall), [React Native](react-native-web-paywall), [Flutter](flutter-web-paywall), [Unity](unity-web-paywalls), [Kotlin Multiplatform](kmp-web-paywalls), and [Capacitor](capacitor-web-paywall)</InlineTooltip>.
+3. In your app, add a web purchase button for each product you offer through the checkout. With FunnelFox, add the button for the product on its checkout screen. When the user taps the button, follow the [rules for their storefront](#where-you-can-offer-app2web):
+   - If the storefront requires Apple's disclosure notice, use StoreKit to show it. Call `openWebPaywall` with the selected product only if StoreKit returns `.continued`.
+   - If Google Play opens the checkout, pass the selected product to `createWebPaywallUrl` and give the URL to Play Billing.
+   - If the storefront allows a direct link, call `openWebPaywall` with the selected product.
+
+   For the code, follow the <InlineTooltip tooltip="guide for your platform">[iOS](ios-web-paywall), [Android](android-web-paywall), [React Native](react-native-web-paywall), [Flutter](flutter-web-paywall), [Unity](unity-web-paywalls), [Kotlin Multiplatform](kmp-web-paywalls), and [Capacitor](capacitor-web-paywall)</InlineTooltip>.
 
    `openWebPaywall` opens the external browser by default. The in-app browser needs the code from [Step 3](#3-unlock-access-after-the-payment).
 
@@ -142,13 +155,13 @@ Users return through the deep link on the checkout's return screen. If your app 
 
 ### 4. Target users in the allowed regions
 
-Choose a placement for each checkout path. If you already serve a flow and need a custom paywall for a store disclosure, [create a paywall placement](create-placement). In those storefronts, have your app request the new placement ID. Keep the flow placement for storefronts that use the flow.
+To show different versions of a flow by storefront, use audiences in the same flow placement. If you choose a custom paywall for some storefronts, [create a paywall placement](create-placement) for it and have your app request that placement ID in those storefronts.
 
 1. [Create a segment](segments) for each group of storefronts that uses the same checkout path.
-   - **App Store**: Set **Platform** to iOS and iPadOS. For the US storefront, set **Country from store account** to United States. For storefronts that require Apple's disclosure, create a separate segment for the countries where you have the entitlement.
+   - **App Store**: Set **Platform** to iOS and iPadOS. For the US storefront, set **Country from store account** to United States. For storefronts that require Apple's disclosure notice, create a separate segment for the countries where you have the entitlement.
    - **Google Play**: Set **Platform** to Android. Set **Country from store account** to the countries your Google Play program covers.
 
-   In each segment, add **App Version (current)** ≥ the first app version that has your Step 3 code. Users on earlier versions keep the original, so you can [test the checkout in Step 6](#5-test-a-purchase) before the update ships.
+   In each segment, set **App Version (current)** ≥ the first app version that can open checkout and unlock access when the user returns. For a flow that shows Apple's disclosure notice, select a version that also has SDK 4.4 or later and handles the custom action or native button. Earlier app versions keep the original.
 
    <ZoomImage id="web-paywall-6.png" width="700px" alt="Segment attributes for web paywall targeting" />
 2. In the [placement](edit-placement) for each checkout path, [add an audience](add-audience-paywall-ab-test) for its segment. Show the flow or custom paywall with the web button to that audience. Keep the in-app purchase version for everyone else. To compare revenue, [run an A/B test](run_stop_ab_tests) between the web and in-app purchase versions in the same placement.
@@ -187,7 +200,7 @@ Make a test purchase before the app version with your Step 3 code ships.
 1. Set up test payments.
    - **FunnelFox**. In **Integrations**, add [test keys](web-paywall-configuration#connect-a-payment-provider) for your provider. For Stripe, add your test keys even if FunnelFox copied your live key from Adapty.
    - **DIY checkout**. Use your provider's test environment. When your backend reports a test transaction, set `environment` to `Sandbox`.
-2. On a test device that matches the segment, tap the button and make a test payment. When you return, verify that the app closes the flow or custom paywall and shows the paid features.
+2. On a test device that matches the segment, tap the web purchase button. When Apple's notice appears, choose to stay in the app. Verify that checkout stays closed. Tap the web purchase button again and choose to continue. Verify that checkout opens for the intended product. Make a test payment, return to the app, and verify that the app closes the flow or custom paywall and shows the paid features.
 3. In [**Profiles**](profiles-crm), open the test user's profile. Verify the access level and the transaction. In the [**Event Feed**](event-feed), verify that the **Environment** column shows **Sandbox** for the purchase. Test purchases don't appear in analytics or in flow and paywall metrics.
 4. Test the updates that apply to your checkout:
    - **Web subscriptions**: Sign in as the test subscriber and tap the cancel button. Verify that it opens cancellation for that subscriber. For a FunnelFox cancellation funnel, use preview mode. For provider-managed cancellation, use the provider's test environment.
