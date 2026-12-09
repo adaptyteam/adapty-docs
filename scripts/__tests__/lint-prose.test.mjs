@@ -34,6 +34,22 @@ test('does not flag screenshots inside a fenced code block', () => {
   assert.doesNotMatch(lint('```mdx\n' + `${SHOT}\n${SHOT}\n` + '```\n'), /Two screenshots in a row/);
 });
 
+test('flags "yes" as a noun, but not a yes/no value', () => {
+  assert.match(lint('It runs the change only after your yes.\n'), /"Yes" as a noun/);
+  assert.doesNotMatch(lint('The formula uses a yes/no value.\n'), /"Yes" as a noun/);
+});
+
+test('flags "exactly one of A and B"', () => {
+  assert.match(lint('Exactly one of `--file` and `--from-file` is required.\n'), /reads as both/);
+  assert.doesNotMatch(lint('Pass `--file` or `--from-file`, not both.\n'), /reads as both/);
+});
+
+test('flags three dots in a bold label and a conversational verb for a failed call', () => {
+  assert.match(lint('Select **Copy to app...**.\n'), /ellipsis character/);
+  assert.doesNotMatch(lint('Select **Copy to app…**.\n'), /ellipsis character/);
+  assert.match(lint('If the CLI gets no answer, run it again.\n'), /Name what the tool reports/);
+});
+
 const SKILL = (bullets, extra = '') =>
   `Intro.\n\n## Before you start\n\n${bullets}\n\n## Install the skill\n\n<AdaptySkillsInstall />\n${extra}`;
 const CONNECTION =

@@ -25,6 +25,8 @@ If mode is ambiguous, ask to clarify.
    - Full-article reviews, and all writing: `references/article-structure.md`
    - Anything touching links, images, imports, or anchors: `references/astro-patterns.md`
    - Producing a plan or annotated feedback: `references/output-templates.md`
+   - Editing text already on `main`, or one change across several articles: `references/published-text.md`
+   - Writing, editing, or reviewing a UI workflow article: `references/screenshots.md`
 3. **Identify the doc type** (integration guide, feature doc, troubleshooting, API reference, conceptual, SDK migration guide, release notes, agent skill) and check the article follows that shape — see `references/article-structure.md` → Doc-Type Conventions
 4. **Check structure** (full articles): Introduction, heading hierarchy, parallel structure
 5. **Perform checks**: Work through the Review Pass Order below — it sequences every Key Review Area
@@ -78,11 +80,11 @@ After writing:
 5. Verify introduction answers what, why, and when
 6. For new articles: add entry to sidebar in `src/data/sidebars/`
 7. **Scan every bullet list with bold labels** — confirm every item is `- **Label**: Capitalized explanation.` Fix any `—`, `-`, `.**`, or lowercase-after-colon patterns. ❌ `- **Label**: connects to...` → ✅ `- **Label**: Connects to...`
-8. **Place screenshot placeholders** at every UI state that needs one (see Screenshot Placeholders). Don't capture yet: the review in step 9 can still change the prose the screenshots must match.
+8. **Place screenshot placeholders** at every UI state that needs one (`references/screenshots.md`). Don't capture yet: the review in step 9 can still change the prose the screenshots must match.
 9. **Run the multi-role review** when the draft is a new article, or adds or rewrites a section or more — in a new article or an existing one. Start it without asking (`references/multi-review.md`), wait for the merged review, and apply every fix in it yourself.
 10. Run steps 1–2 again on the text that step 9 changed.
-11. **Re-check code facts for newer commits.** For each repo in the plan's facts list, run `git log <commit>..origin/<branch> -- <cited paths>`. Re-verify every fact whose files changed, UI labels included, and fix the text before you go on.
-12. **Capture the screenshots** without asking: every dashboard and builder placeholder, through the `mock-screenshots` skill (see Screenshot Placeholders). Check each frame against the sentence it follows, and fix the prose when the UI disagrees with it.
+11. **Re-check code facts for newer commits.** For each repo in the plan's facts list, run `git log <commit>..origin/<branch> -- <cited paths>`. Re-verify every fact whose files changed, UI labels included, and fix the text before you go on. Re-checking corrects facts. It never restores what a reviewer's commit removed (`references/review-comments.md`, section 0).
+12. **Capture the screenshots** without asking: every dashboard and builder placeholder, through the `mock-screenshots` skill (`references/screenshots.md`). Check each frame against the sentence it follows, and fix the prose when the UI disagrees with it.
 
 Only after step 12, present the final content with a brief writing summary. See `references/output-templates.md` for format. The draft isn't done until the review and its fixes are over: never present it, or call it finished, before then. Don't list what the reviewers found or what you changed; mention only what needs the user (a fact nobody could settle, or a problem outside the docs).
 
@@ -104,7 +106,7 @@ Work outside-in: decide what stays before polishing it, and fix what's *wrong* b
 - **The heading↔content contract** (Area 12): does every paragraph advance its heading's promise?
 - **Does the intro promise what the body delivers?** If the body covers two ways to do the task, the intro names both, or the secondary way shrinks.
 - **Is the recommended way first?** When a task can be done in the dashboard or in app code, lead with the dashboard way and recommend it: it changes without an app release. App code is for what needs native logic (custom UI, routing, analytics), and comes after, often as a tip. Say when to use which.
-- **Is a CLI or agent path in a dashboard article a tip?** When readers can also do a dashboard or builder task with the CLI or a coding agent, add a `:::tip` after the intro. The tip names the agent skill that does the task and links the CLI reference. Don't add a section that restates the CLI's rules, flags, or retries: the CLI reference owns them, and a second copy drifts.
+- **Is a CLI or agent path in a dashboard article a tip?** When readers can also do a dashboard or builder task with the CLI or a coding agent, add a `:::tip` after the intro. When the article covers several tasks and the CLI or agent covers one of them, put the tip after that task's section intro instead. The tip names the agent skill that does the task and links the CLI reference. Don't add a section that restates the CLI's rules, flags, or retries: the CLI reference owns them, and a second copy drifts.
 - **Does it belong in this article?** A procedure that many articles share (testing a purchase in sandbox, publishing, creating a placement) is a link, not a section. Content for a different mode, platform, or setup goes in that mode's article, with a link at most.
 - **Can the reader reach it?** Document only the surfaces readers can use: the dashboard, the SDKs, the CLI, the MCP server, and the published API specs. The Developer API, which the CLI and the MCP server call, isn't exposed. Don't name it, and don't give steps that rebuild a CLI command on top of it. The internal config keys and payloads that such steps need, such as `_meta.fonts`, go with them.
 - **Would a reader do this?** A step that guards against a setup nobody builds is cut, or becomes a one-line note.
@@ -274,7 +276,7 @@ Instructions must follow: Goal → Location → Action
 
 **Start each step with what to do.** Don't open a step with what to avoid, or with a default that the next sentence changes. ❌ "Elements already on the screen stay outside the sheet. In the **Layers** panel, drag them into the sheet." ✅ "In the **Layers** panel, drag the elements already on the screen into the sheet."
 
-**Don't document self-evident mechanics.** Would a competent user need telling? "Enter part of a name in **Search by flow name**", "Open the filter and select what you want", "Click **Save** to save" — zero information. Delete the sentence, not the section. The same test covers code and consequences: a parameter the reader can ignore, or an outcome that follows from the sentence before it.
+**Don't document self-evident mechanics.** Would a competent user need telling? "Enter part of a name in **Search by flow name**", "Open the filter and select what you want", "Click **Save** to save" — zero information. Delete the sentence, not the section. The same test covers code and consequences: a parameter the reader can ignore, or an outcome that follows from the sentence before it. The same holds for any text the screen shows by itself: helper text, tooltips, placeholders, option descriptions, toasts, error messages, and disabled states, and a code comment that describes them. Keep it only when it states a limit the screen hides.
 
 Every such bullet has exactly one fact worth keeping: the scope, limit, or side effect the control doesn't advertise.
 - Search → *matches the flow name only, not placements or screen content*
@@ -335,7 +337,7 @@ Additionally check images manually: image files exist, `@assets/` not `@asset/`,
 
 **One screenshot per sentence.** Each screenshot follows the sentence that describes its screen. When two screenshots sit back to back, split the sentence between them, or drop the screenshot that repeats the other.
 
-**Screenshots**: In UI workflow articles, a UI state where the reader has to find something, choose between similar controls, or confirm the result needs a screenshot. Flag a section that describes such a step without one, an unresolved `:::note` placeholder, and a screenshot whose labels no longer match the prose. When you're applying fixes, capture them yourself. See Screenshot Placeholders section below.
+**Screenshots**: In UI workflow articles, a UI state where the reader has to find something, choose between similar controls, or confirm the result needs a screenshot. Flag a section that describes such a step without one, an unresolved `:::note` placeholder, and a screenshot whose labels no longer match the prose. When you're applying fixes, capture them yourself. See `references/screenshots.md`.
 
 See `references/astro-patterns.md`
 
@@ -358,7 +360,7 @@ Check for: redundant phrases ("in order to" → "to"), wordy constructions ("mak
 
 Enforcement: `for now`, `not yet`, `coming soon`, `is in progress` are flagged anywhere. `check` and `you want` are flagged only in added or changed lines — 900+ existing instances make a full-article sweep its own project, not a review finding.
 
-**Single source of truth within an article.** After adding a section, grep the article for its key nouns. If another section explains the same mechanism, one of them becomes a link. (Cross-*article* duplication is handled in Writing Phase 2 via the zone brief.)
+**Single source of truth within an article.** After adding a section, grep the article for its key nouns. If another section explains the same mechanism, one of them becomes a link. (Cross-*article* duplication is handled in Writing Phase 2 via the zone brief.) Across the articles of one change, the same holds: write the mechanism fully in its owner article. An overview or an error-table row gets the reader's goal, one sentence on the behavior that affects that reader, and a link to the owner. A page that states a requirement, a pointer page included, gives the exact call or setting the reader must add: an argument, a step, or a setting. A qualifier such as "and a status" isn't an instruction.
 
 This targets duplicated **explanations and procedures**, not repeated **identification**. Naming which tool owns a method, term, or setting — "PostHog's `identify()`", "the Adapty **profile**" — is required in every section that uses it (Area 12, sections are entry points) and is never the duplicate to delete. Explaining the same mechanism three times is duplication; tagging the same owner three times is not.
 
@@ -380,14 +382,16 @@ See `references/simplified-technical-english.md` → Filler Words + Advanced STE
 ### 11. Terminology and UI labels
 
 **Names come from the source, not from memory.**
-- UI labels: grep the frontend for the exact string before you bold it. Quote typos as-is — the reader has to find it on screen.
-- Vendor terms: use the vendor's own noun (PostHog says *insight*, not *query*). Check their glossary.
+- UI labels: grep the frontend for the exact string before you bold it. Quote typos as-is — the reader has to find it on screen. Quote labels only: other on-screen text is self-evident (Area 7). Names from code and commit messages ("web preview", "format guard") never reach the text.
+- Vendor terms: use the vendor's own noun (PostHog says *insight*, not *query*). Check their glossary. Take the noun, not the vendor's whole phrase: when the phrase stacks a type onto the noun ("buy purchase option"), name the thing ("purchase option"), and state the type restriction once.
 - Platform and store terms: for a part of iOS, Android, Xcode, App Store Connect, or Google Play Console, use the name that vendor uses. ❌ "the emulator" → ✅ Xcode's **Simulator**; ❌ an "auto-recurring" base plan → ✅ Google Play's **auto-renewing** base plan. Check every such term in the text, not only the ones that look wrong: a familiar-sounding term is the one nobody checks.
 - No coined names: if the UI has no label for a thing, describe it instead of inventing a name.
 - Never a competitor's vocabulary: `entitlements` is RevenueCat's word — Adapty says **access levels**.
 - Reader-visible names, not internal ones: a webhook field may be `event_datetime` internally while the payload the reader inspects says `timestamp`. Document what they see.
 
 **Reuse the wording that already exists.** Before you describe a concept, search the docs and the platform vendor's docs for two or three of its words. If they already describe it, reuse their wording, and don't coin a new term. ❌ "dismiss the screen" ✅ "close the flow". ❌ "a full-bleed image or video" ✅ "an edge-to-edge image or video"
+
+**Published text sets the terms, not the quality bar.** Some of it merged without a writer's review, so reuse a published phrase only after it passes this skill's checks. `lint-prose` flags the phrases that recur and fail them. When a published phrase fails, write your new text correctly, but don't fix the old phrase in one article only: two wordings for one thing read as two things. Report the published hits as one finding, and fix them across the docs in one change.
 
 **Before committing to a term, grep three scopes:**
 - *This article* — does the noun already name something else here? ("the events list" one sentence after the Event Feed)
@@ -408,6 +412,8 @@ See `references/simplified-technical-english.md` → Filler Words + Advanced STE
 **Mark borrowed jargon on every use**, not just the first: italics plus attribution — "an *identified event* **in PostHog terminology**".
 
 **Classify every quoted string** — error, warning, field, label — so the reader knows what kind of thing to look for. ✅ "look for the `Refused to merge an already identified user` **error**".
+
+**Give every name its noun:** a UI label (the **Expression** field), a code identifier (the `onShowRequestPermission` method, the `.denied` enum case, the `NSCameraUsageDescription` key), a segment or a purpose (the **Web signups** segment). Several bare names close together read as word salad. Define a platform term in one clause at its first use, such as system permission or purpose string.
 
 **When no term is safe, describe the behavior instead of naming the container.** ✅ "all flows in one app share the same products and fonts" — *flows in one app* pins the word to the dashboard entity, because flows exist nowhere else.
 
@@ -480,7 +486,7 @@ This governs *steps* — for a warning about something that genuinely goes wrong
 - Parallel alternatives get parallel shape. Two branches of one decision written as unlike paragraphs don't read as a choice.
 - Each option needs a description only it can claim: what makes the reader pick it over the default or its nearest neighbor. Cut a description that fits every option.
 - State the rule for the whole class, then give the specific case as an example. ❌ "Don't put the custom element in a carousel." ✅ "Keep the custom element out of containers that respond to touch, such as a carousel."
-- Illustrations must be plausible — would a real user hit this case? An example must be a true instance of what it illustrates: if a built-in feature already does it, pick another example.
+- Illustrations must be plausible — would a real user hit this case? An example must be a true instance of what it illustrates: if a built-in feature already does it, pick another example. A worked example reuses the IDs and values that the article already uses, and states every input its result depends on in the same paragraph. In a syntax table, the Example column holds what the reader types; a UI label can follow it. Each example task gets its own heading.
 
 **Never hand the reader a contradiction to resolve.** For any sentence with `but`, `still`, `anyway`, `even though`, `despite` — is the reason stated *before* the surprising claim? If the pivot word arrives first, the reader holds two incompatible facts with no way to reconcile them.
 
@@ -507,7 +513,7 @@ Corollary: `anyway` and `still` at the end of a clause are almost always a missi
 
 **Drop low-probability disclaimers.** A caveat covering a case nobody hits costs the reader attention and buys nothing.
 
-**Read the code, don't reason from naming.** A mechanism inferred from a field or function name is a guess. Find the actual code path.
+**Read the code, don't reason from naming.** A mechanism inferred from a field or function name is a guess. Find the actual code path. The same goes for a dependency version: "built on Billing Library 8" says which library the SDK links, not that the SDK uses what version 8 added. Before a sentence says an SDK version supports a vendor capability, find the call that uses it. A claim that a zone brief records with evidence holds until newer dated evidence overturns it in the brief.
 
 **One source is not verification.** If two sources conflict, document neither and say they conflict. A single vendor page is not enough to call something a factual error.
 
@@ -623,56 +629,13 @@ Files in `src/locales/` are automatically translated and updated by a GitHub Act
 - Verify no duplication with existing content
 - Run Phase 5 in full, including the multi-role review (step 9)
 
-### Applying Content Across Multiple Articles
+### Rewriting Published Text, or One Change Across Several Articles
 
-Sweeping the same section, entry, or claim across a set of articles (integration docs, the seven SDK platforms) has its own failure modes. The `context-mill` skill's Ripple rules tell you *which* articles are in scope; these tests decide what actually lands in each.
-
-1. **Verify the mechanism per target.** Don't infer uniformity from the first two. One sweep across 19 integration articles turned up two with restricted event sets, one that needed the text generalized, and one where it didn't apply at all.
-2. **Ask what it adds against that article's baseline.** Accuracy isn't sufficiency. Where failed rows are already the normal state, one more documented cause is noise.
-3. **Script the verification, don't spot-check.** Assert placement across all targets — that every insertion landed inside a `## Troubleshooting` section, for instance. Appending at end-of-file files content under whichever heading happens to be last.
-
-### Rewriting an Existing Section
-- Read and understand the section's purpose first
-- A rewrite of a section or more gets the multi-role review: run Phase 5 in full, including step 9
-- **Check whether the text is already published** — `git show main:<path>`. Published wording has survived review; rewriting it reopens settled arguments and enlarges the diff for no gain. Quote it verbatim and change only what's inaccurate. Often the right change is one inserted sentence, not a replacement.
-- **Correctness justifies a change; style doesn't.** On published text the Key Review Areas apply to what's *wrong*, not what's *unpolished*. Do not restructure live prose to satisfy a formatting rule — bold-label lists, parallel-paragraphs-become-a-list, sentence length, register. Those govern new text. This is the rule that gets overridden in practice: a formatting rule always has a visible fix, so it wins unless you stop it. If a published passage genuinely needs restructuring, say so separately and let the user decide — never fold it into an accuracy fix.
-- **Label what you show.** When presenting a passage, say plainly whether it's the live text or your rewrite, and state how much you changed. Never display a rewrite in a way that reads as the current text.
-- Preserve all factual content unless user says otherwise
-- When a source proves a claim wrong, or a product change removes its reason, cut the claim. Don't add a sentence that corrects it.
-- When an edit adds a fact on a new subject, put it in its own paragraph or bullet. Don't append it to a published paragraph about something else. ❌ a paragraph about linear flows that ends with "Users always see the default push animation." ✅ the same paragraph unchanged, and the animation note in a paragraph of its own.
-- Use Edit — do not rewrite the entire file
-- Show before/after comparison in summary
+See `references/published-text.md`.
 
 ### Screenshot Placeholders (UI Workflow Articles)
 
-When writing an article that describes a step-by-step UI workflow, add `:::note` callouts as screenshot placeholders at the UI states that need one — typically screen selections, modal dialogs, results views, and confirmation states.
-
-**Format** — the callout contains only the intended filename, nothing else:
-
-```
-:::note
-feature-name-screen.webp
-:::
-```
-
-**Naming convention**: `[feature]-[screen].webp`, e.g., `market-intelligence-select-app.webp`.
-
-**Where to place them**: After the prose that describes the UI state, not before it. The reader reads the description, then sees the screenshot that confirms it.
-
-**How many**: Aim for one per distinct UI state where the reader has to find something, has to choose between similar controls, or needs to confirm the result. Skip a state when the step is a single obvious click, or the image would only repeat the sentence.
-
-**Capture them yourself.** A placeholder is a step in your work, not a request to the user. Once the prose is final, invoke the `mock-screenshots` skill for every dashboard and builder placeholder, without asking. It shoots them from mock data and replaces each placeholder with a `<ZoomImage>`. This holds whenever you edit an article — writing, applying review fixes, or addressing PR comments — and also covers a screenshot whose labels no longer match the prose: retake it. In a review-only pass, where you don't edit, report these as findings instead.
-
-- **Shipped UI** is on `master`. For UI that isn't released yet, shoot from the feature branch, and take its feature flag from the branch's E2E test.
-- **Leave a placeholder** only for what the skill can't shoot: mobile app screens, the App Store Connect and Google Play consoles, and any shot that failed or that the recorder repos aren't set up for.
-
-List those leftovers in the writing summary as a capture table, with the reason for each:
-
-| File | What to capture | Why it's left |
-|---|---|---|
-| `feature-name-screen.webp` | What is visible on screen at this point | Mobile app screen |
-
-When nothing is left, skip the table and name the screenshots you added.
+See `references/screenshots.md`.
 
 ### False Positives
 Don't flag: technical terms, industry-standard terminology, code/API names, clear sentences slightly over length, passive voice when appropriate, single value word per paragraph with specific context, descriptive adjectives like "real-time", "built-in", "automatic".
