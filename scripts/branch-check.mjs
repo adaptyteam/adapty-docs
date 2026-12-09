@@ -4,7 +4,9 @@
 // - commits by other contributors, which may touch the same lines;
 // - a stacked PR, whose base is another branch;
 // - how far the branch is behind main, with the files changed on both sides.
-// When you are a code owner yourself, the commit sections stay quiet: you review the others.
+// A review commit is a code owner's commit on a PR that someone else opened, so it shows up for
+// a code owner too: two owners review each other. Other contributors' commits stay quiet for a
+// code owner, who reviews them.
 // Uses the PR from `gh` when it can (base branch, commit authors and co-authors), and local git otherwise.
 // Usage: node scripts/branch-check.mjs [--head <ref>] [--pr <number>] [--me <login>]
 // Prints nothing when there is nothing to report. Always exits 0.
@@ -50,10 +52,11 @@ const owners = (() => {
 
 // The PR of this branch, if gh can see it: base branch and commit authors, co-authors included.
 const prArgs = opt('--pr') ? [opt('--pr')] : [];
-const prJson = gh('pr', 'view', ...prArgs, '--json', 'baseRefName,commits');
+const prJson = gh('pr', 'view', ...prArgs, '--json', 'author,baseRefName,commits');
 const pr = prJson ? JSON.parse(prJson) : null;
 const me = (opt('--me') || gh('api', 'user', '--jq', '.login')).toLowerCase();
 const iAmOwner = me && owners.has(me);
+const author = ((pr && pr.author && pr.author.login) || '').toLowerCase();
 
 const baseRef = pr && pr.baseRefName && pr.baseRefName !== 'main' ? `origin/${pr.baseRefName}` : 'origin/main';
 const stacked = baseRef !== 'origin/main' && !!git('rev-parse', '--verify', '--quiet', baseRef);
@@ -88,7 +91,8 @@ if (pr) {
 const myEmail = git('config', 'user.email').toLowerCase();
 const isMe = (c) => (me && c.logins.includes(me)) || (c.email && c.email === myEmail);
 const isBot = (c) => c.logins.every((l) => /\[bot\]$|^github-actions/.test(l));
-const ownerCommits = commits.filter((c) => !isMe(c) && c.logins.some((l) => owners.has(l)));
+// The PR author's own commits are a draft, even when the author is a code owner.
+const ownerCommits = commits.filter((c) => !isMe(c) && c.logins.some((l) => owners.has(l) && l !== me && l !== author));
 const otherCommits = commits.filter((c) => !isMe(c) && !isBot(c) && !ownerCommits.includes(c));
 
 const DOCS = /^(src\/content\/docs|src\/components\/reusable|src\/data\/sidebars|\.claude\/|CLAUDE\.md$)/;
@@ -107,7 +111,7 @@ if (stacked) {
   out.push(`Branch check: this PR builds on ${baseRef.replace('origin/', '')}, not on main.`);
   if (behindBase) out.push(`  It is ${behindBase} commit(s) behind its base. Bring it up to date with ${baseRef} first.`);
 }
-if (!iAmOwner && ownerCommits.length) {
+if (ownerCommits.length) {
   out.push('Branch check: a docs code owner committed to this branch:');
   ownerCommits.slice(0, 15).forEach((c) => out.push(line(c)));
   out.push(

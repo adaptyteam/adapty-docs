@@ -113,7 +113,7 @@ If the zone brief and roster still leave candidates open, search the map:
 gh pr list --state open --json number,title,author,headRefName,files --jq '.[] | select(any(.files[]; .path | endswith("/<article>.mdx"))) | "#\(.number) \(.title) by \(.author.login) (\(.headRefName))"'
 ```
 
-When an open PR already covers the feature, don't draft it again. Read the PR, and plan only what it lacks or what the code changed after its last commit. Those changes go into that PR's branch as commits, with a PR comment that says what you added and why. Before you plan, run `npm run branch-check`, and bring the branch up to date with `origin/main` when it says so. Leave the merge to the PR's author.
+When an open PR already covers the feature, don't draft it again. Read the PR, and plan only what it lacks or what the code changed after its last commit. Those changes go into that PR's branch as commits, with a PR comment that says what you added and why. The session hook checked your branch, not this one: after you check it out, run `npm run branch-check` there. Leave the merge to the PR's author.
 
 **Documentation research** (for each affected article):
 1. **Read the full article**: Understand the current structure, tone, depth, and heading patterns

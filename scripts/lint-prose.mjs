@@ -45,7 +45,8 @@ const DOCS_ROOT = 'src/content/docs';
  */
 const RULES = [
   // ---------- phrases that recur in published developer text ----------
-  // The editor skill lists them under "Published text isn't proof of good wording" (Area 11).
+  // This list is their only copy: the editor skill points here from "Published text sets the
+  // terms, not the quality bar" (Area 11).
   // `noun-yes` and `exactly-one-of-and` have no hits left in the corpus, so they run on whole files.
   // `ellipsis-label` and `system-answer` still match published lines whose fix needs a source
   // (a vendor's menu label, what a CLI prints), so they fire only on lines you touch.
