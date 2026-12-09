@@ -171,17 +171,17 @@ table in the roster as a *transcription* of an enum, never as the enum.
 | cantMakePayments-kmp | — | dev | 0 | kmp |
 | cantMakePayments-react-native | — | dev | 0 | react-native |
 | cantMakePayments-unity | — | dev | 0 | unity |
-| capacitor-handle-errors | — | dev | 10 | capacitor |
+| capacitor-handle-errors | — | dev | 11 | capacitor |
 | capacitor-reference | entry | dev | 0 | capacitor |
 | error-handling-on-flutter-react-native-unity | entry | dev | 6 | flutter |
 | flutter-reference | entry | dev | 0 | flutter |
 | ios-reference | entry | dev | 0 | ios |
 | ios-sdk-error-handling | entry | dev | 5 | ios |
-| kmp-handle-errors | entry | dev | 9 | kmp |
+| kmp-handle-errors | entry | dev | 10 | kmp |
 | kmp-reference | entry | dev | 0 | kmp |
 | react-native-handle-errors | entry | dev | 6 | react-native |
 | react-native-reference | entry | dev | 0 | react-native |
-| unity-handle-errors | entry | dev | 5 | unity |
+| unity-handle-errors | entry | dev | 6 | unity |
 | unity-reference | entry | dev | 0 | unity |
 <!-- /mill:auto -->
 ## Reader jobs

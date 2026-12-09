@@ -57,7 +57,7 @@ article for platform X" as a gap — coverage review isn't in scope for this too
 | add-flow-remote-config-locale | — | marketer | 4 | tutorial |
 | add-paywall-locale-in-adapty-paywall-builder | — | marketer | 20 | tutorial |
 | builder-containers | — | marketer | 14 | tutorial |
-| builder-element-states | — | marketer | 11 | tutorial |
+| builder-element-states | — | marketer | 12 | tutorial |
 | builder-elements | entry | marketer | 20 | tutorial |
 | builder-inputs-and-forms | — | marketer | 7 | tutorial |
 | builder-number-picker | how-to | marketer, dev | 6 | tutorial |
