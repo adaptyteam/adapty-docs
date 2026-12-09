@@ -1,60 +1,62 @@
 ---
-title: "Migrate Adapty Kotlin Multiplatform SDK sang v4.4 (beta)"
-description: "Migration sang Adapty Kotlin Multiplatform SDK v4.4 (beta): thay thế cả hai file dự phòng và xử lý các lỗi flow mới trên iOS và Android."
-metadataTitle: "Migration sang Adapty Kotlin Multiplatform SDK v4.4 (beta) | Tài liệu Adapty"
+title: "Migrate Adapty Kotlin Multiplatform SDK to v4.4"
+description: "Migrate to Adapty Kotlin Multiplatform SDK v4.4 from 4.1, 4.3, or the 4.4 beta. Check your fallback files, remote config, and error handling."
+metadataTitle: "Migrate Adapty Kotlin Multiplatform SDK lên v4.4 | Tài liệu Adapty"
 ---
 
-Adapty Kotlin Multiplatform SDK 4.4 là một bản phát hành beta. Nó thay đổi định dạng file dự phòng, yêu cầu iOS 16 cho các flow, và báo cáo nhiều lỗi flow hơn cho ứng dụng của bạn. Để cập nhật ứng dụng lên 4.4, hãy đặt phiên bản SDK thành `4.4.0-beta.1`, và thay thế cả hai file dự phòng trong cùng một bản build. Các phiên bản SDK cũ hơn sẽ từ chối các file mới. Sau đó, hãy xem xét các thay đổi khác trong hướng dẫn này.
+Adapty Kotlin Multiplatform SDK 4.4 thay đổi định dạng file dự phòng, yêu cầu iOS 16 để sử dụng flow, và báo cáo nhiều lỗi flow hơn cho ứng dụng của bạn. Ngoài ra, cách ứng dụng đọc các giá trị bên trong mảng Remote Config cũng thay đổi.
 
-Nếu bạn vẫn đang dùng 4.1, hãy bắt đầu với [Migrate sang v4.3 (beta)](migration-to-kmp-sdk-43) rồi làm theo hướng dẫn này.
+- **Từ 4.1 hoặc 4.3**: [Cài đặt 4.4.0](#installation). Nếu ứng dụng của bạn đóng gói các file dự phòng, hãy [thay thế cả hai file](#replace-the-fallback-files) trong cùng một bản build. Nếu bạn đang dùng 4.1, hãy xem thêm các [thay đổi được giới thiệu trong 4.3](migration-to-kmp-sdk-43). Bạn có thể nâng cấp trực tiếp lên 4.4.0.
+- **Từ `4.4.0-beta.1`**: [Cập nhật phiên bản SDK](#installation) và giữ nguyên các file dự phòng hiện tại. Xem lại các thay đổi về [mảng remote config](#read-values-in-remote-config-arrays), [external attribution](#send-external-attribution-data), và [mã lỗi store và logout](#handle-new-store-and-logout-error-codes).
 
 :::warning
-Định dạng file dự phòng đã thay đổi trong phiên bản 4.4, và trình biên dịch không thể phát hiện file dự phòng cho SDK 4.1–4.3. Nếu không có [file dự phòng mới](#replace-the-fallback-files), mọi placement sẽ mất đi paywall dự phòng của nó.
+Trình biên dịch không thể phát hiện file dự phòng cho SDK 4.1–4.3. Nếu ứng dụng của bạn đi kèm với một trong những file này khi dùng SDK 4.4, mọi placement trên nền tảng đó sẽ mất paywall dự phòng. [Thay thế các file dự phòng](#replace-the-fallback-files) khi bạn cập nhật SDK.
 :::
 
 ## Tham khảo nhanh \{#quick-reference\}
 
 | v4.3 | v4.4 |
 |---|---|
-| Các file dự phòng được tải xuống cho 4.1–4.3 | Định dạng file dự phòng mới; tải lại cả hai file |
+| Các file dự phòng được tải xuống cho phiên bản 4.1–4.3 | Định dạng file dự phòng mới; tải xuống lại cả hai file |
 | Flow hoạt động trên iOS 15 | Flow yêu cầu iOS 16 |
-| Một embedded flow view trên iOS không báo lỗi khi flow không thể tải | Nó báo lỗi tới `flowViewDidReceiveError` |
-| Trên Android, SDK chỉ ghi lại các lỗi script của flow | Chúng được chuyển tới `flowViewDidReceiveError` dưới dạng `AdaptyErrorCode.JS_EXCEPTION` |
+| Một embedded flow view trên iOS không báo lỗi khi flow không thể tải | Nó báo lỗi cho `flowViewDidReceiveError` |
+| Trên Android, SDK chỉ ghi log lỗi script của flow | Chúng được truyền đến `flowViewDidReceiveError` dưới dạng `AdaptyErrorCode.JS_EXCEPTION` |
 | SDK báo lỗi AdaptyUI là `AdaptyErrorCode.UNKNOWN` | Nó báo lỗi với mã riêng của chúng, chẳng hạn như `AdaptyErrorCode.PLATFORM_NOT_SUPPORTED` |
+| Các số và boolean bên trong mảng Remote Config được nhận dưới dạng chuỗi | Nếu ứng dụng của bạn ép kiểu các giá trị này sang `String`, phép ép kiểu sẽ thất bại. [Đọc số dưới dạng `Number` và boolean dưới dạng `Boolean`](#read-values-in-remote-config-arrays). |
 
 ## Cài đặt \{#installation\}
 
-Cập nhật version và đồng bộ project:
+Cập nhật phiên bản và đồng bộ dự án:
 
 ```toml showLineNumbers title="libs.versions.toml"
 [versions]
-adapty-kmp = "4.4.0-beta.1"
+adapty-kmp = "4.4.0"
 ```
 
-4.4 là bản phát hành beta, vì vậy hãy đặt version chính xác: `4.4.0-beta.1`.
-
-Các yêu cầu không thay đổi: Xcode 16.2, iOS deployment target **15.0**, và `compileSdk` 35 trên Android. Flow là ngoại lệ: xem [Flow yêu cầu iOS 16](#flows-require-ios-16). Xem [Cài đặt Adapty SDK](sdk-installation-kotlin-multiplatform) để biết hướng dẫn cài đặt đầy đủ.
+Trên iOS, sử dụng Xcode 16.2 trở lên và deployment target iOS **15.0** trở lên. [Flow yêu cầu iOS 16](#flows-require-ios-16). Trên Android, đặt `compileSdk` là 35 trở lên cho SDK lõi, hoặc 36 trở lên nếu bạn dùng `io.adapty:adapty-kmp-ui`. Xem [Cài đặt Adapty SDK](sdk-installation-kotlin-multiplatform) để biết hướng dẫn đầy đủ.
 
 Trên Android, SDK hiện thêm Adapty BOM vào compile classpath của ứng dụng. Nếu ứng dụng của bạn khóa các dependency, hãy cập nhật lockfile.
 
 ## Thay thế các file dự phòng \{#replace-the-fallback-files\}
 
-Để tải lại các [file dự phòng](kmp-use-fallback-paywalls), trong **[Placements](https://app.adapty.io/placements)**, nhấp vào **Fallbacks** > **Download iOS Fallback**. Ở hàng **Adapty SDK v4.4.0 and higher**, nhấp **Download**. Lặp lại với **Download Android Fallback**.
+Nếu ứng dụng của bạn đã sử dụng các file dự phòng cho `4.4.0-beta.1`, hãy giữ nguyên chúng. Phiên bản ổn định sử dụng cùng các file đó.
 
-Các file đã tải về có tên là `ios_4_4_0_fallback.json` và `android_4_4_0_fallback.json`. Dùng chúng thay thế cho các file dự phòng của SDK 4.1–4.3, như hướng dẫn trong [Sử dụng paywall dự phòng](kmp-use-fallback-paywalls):
+Để tải lại các [file dự phòng](kmp-use-fallback-paywalls), trong **[Placements](https://app.adapty.io/placements)**, nhấn **Fallbacks** > **Download iOS Fallback**. Ở hàng **Adapty SDK v4.4.0 and higher**, nhấn **Download**. Lặp lại với **Download Android Fallback**.
+
+Các file đã tải xuống có tên `ios_4_4_0_fallback.json` và `android_4_4_0_fallback.json`. Sử dụng chúng thay thế cho các file paywall dự phòng hiện tại dành cho SDK 4.1–4.3, như hướng dẫn trong [Sử dụng paywall dự phòng](kmp-use-fallback-paywalls):
 
 - **iOS**: Thêm file vào dự án Xcode của bạn.
-- **Android**: Đặt file vào thư mục `assets` của Android fallback file cho phiên bản 4.1–4.3.
+- **Android**: Đặt file vào thư mục `assets` của file paywall dự phòng Android dành cho phiên bản 4.1–4.3.
 
-Đặt tên cho mỗi file trùng với tên mà ứng dụng của bạn truyền vào `Adapty.setFallback`, hoặc cập nhật tên trong lệnh gọi đó.
+Đặt tên mỗi file trùng với tên mà ứng dụng của bạn truyền vào `Adapty.setFallback`, hoặc cập nhật tên trong lệnh gọi đó.
 
-Với fallback file dành cho SDK 4.1–4.3, `Adapty.setFallback` sẽ trả về `AdaptyError`. Để xác minh các file mới, hãy chạy ứng dụng trên iOS và Android, đồng thời đảm bảo rằng lệnh gọi này không trả về lỗi.
+Để xác minh các file mới, hãy chạy ứng dụng trên iOS và Android. Kiểm tra xem `Adapty.setFallback` có trả về `AdaptyResult.Success` trên cả hai nền tảng không. Với cache trống và không có kết nối mạng, hãy yêu cầu một placement từ file và kiểm tra xem SDK có trả về flow hoặc paywall như mong đợi không.
 
 ## Flow yêu cầu iOS 16 \{#flows-require-ios-16\}
 
-Kể từ phiên bản 4.4, flow yêu cầu iOS 16 trở lên. Các tính năng khác của SDK như mua hàng và paywall tùy chỉnh vẫn hoạt động trên iOS 15.
+Từ phiên bản 4.4 trở đi, flow yêu cầu iOS 16 trở lên. Các tính năng khác của SDK như mua hàng và paywall tùy chỉnh vẫn hoạt động bình thường trên iOS 15.
 
-Trên iOS 15, `createFlowView` trả về `AdaptyError` với mã `AdaptyErrorCode.PLATFORM_NOT_SUPPORTED`. Khi ứng dụng nhận được lỗi này, hãy hiển thị nội dung của riêng bạn thay vì flow, chẳng hạn như một [paywall tùy chỉnh](kmp-implement-paywalls-manually).
+Trên iOS 15, `createFlowView` sẽ thất bại với lỗi `AdaptyErrorCode.PLATFORM_NOT_SUPPORTED`. Khi ứng dụng nhận được lỗi này, hãy hiển thị nội dung của riêng bạn thay vì flow, chẳng hạn như một [paywall tùy chỉnh](kmp-implement-paywalls-manually).
 
 ## Lỗi flow được gửi đến `flowViewDidReceiveError` \{#flow-errors-reach-flowviewdidreceiveerror\}
 
@@ -66,17 +68,32 @@ Từ phiên bản 4.4, SDK báo cáo thêm hai loại lỗi flow đến `flowVie
   - SDK 4.3 trở xuống: View không báo lỗi và không hiển thị gì thay cho flow.
 - **Lỗi script flow trên Android**: Script flow có thể ném ra một exception trong khi xử lý sự kiện SDK. Exception này sẽ được truyền đến `flowViewDidReceiveError` với mã `AdaptyErrorCode.JS_EXCEPTION`, giống như trên iOS. Trước phiên bản 4.4, SDK chỉ ghi log lỗi này.
 
-Việc xử lý lỗi flow của bạn hiện cũng chạy trong các trường hợp này. Nếu bạn không override `flowViewDidReceiveError`, phần triển khai mặc định sẽ đóng flow khi gặp các lỗi này. Để giữ flow mở khi xảy ra lỗi script, hãy override `flowViewDidReceiveError` và không dismiss view đối với `AdaptyErrorCode.JS_EXCEPTION`.
+Đối với một flow đang được hiển thị, cài đặt mặc định của `flowViewDidReceiveError` sẽ đóng flow lại. Để giữ flow mở khi xảy ra lỗi script, hãy override `flowViewDidReceiveError` và không dismiss view khi gặp `AdaptyErrorCode.JS_EXCEPTION`. Nếu một embedded native view không thể hiển thị flow của nó, hãy xóa view khỏi layout của bạn, [gọi `dispose()`](kmp-present-paywalls#dispose-the-view) và hiển thị nội dung của riêng bạn.
+
+## Đọc giá trị trong mảng Remote Config \{#read-values-in-remote-config-arrays\}
+
+Nếu ứng dụng của bạn ép kiểu các phần tử của mảng [Remote Config](present-remote-config-paywalls-kmp) sang `String`, hãy kiểm tra kiểu dữ liệu trong JSON. Ví dụ: nếu mảng chứa `[true]`, hãy đọc phần tử đầu tiên dưới dạng `Boolean`. Trong phiên bản 4.4.0, `as String` sẽ ném ra ngoại lệ với phần tử đó, còn `as? String` trả về `null`.
+
+SDK trả về số dưới dạng `Int`, `Long`, hoặc `Double`, giá trị boolean dưới dạng `Boolean`, và mảng lồng nhau dưới dạng danh sách. Với giá trị `null` trong JSON, SDK hiện trả về `null` của Kotlin thay vì chuỗi `"null"`. Chuỗi JSON vẫn giữ nguyên là chuỗi.
+
+The same change applies if your app reads arrays from the installation details in `details.payload?.dataMap`, where `details` is an `AdaptyInstallationDetails` object.
+
+## Gửi dữ liệu attribution từ bên ngoài \{#send-external-attribution-data\}
+
+Nếu bạn truyền các map hoặc list lồng nhau vào `Adapty.updateExternalAttribution`, SDK sẽ gửi chúng dưới dạng JSON object và array. Hãy dùng key kiểu string trong mọi map và chuyển đổi các object tùy chỉnh sang giá trị JSON trước khi gọi hàm. Nếu dữ liệu chứa giá trị không được hỗ trợ như `NaN` hoặc infinity, hoặc key của map không phải là string, lệnh gọi sẽ thất bại với `AdaptyErrorCode.WRONG_PARAMETER`. SDK sẽ không gửi dữ liệu attribution nào.
 
 ## Lỗi AdaptyUI có mã riêng \{#adaptyui-errors-have-their-own-codes\}
 
-Trước phiên bản 4.4, SDK không có mã lỗi riêng cho các lỗi AdaptyUI, chẳng hạn như flow không thể mở, và báo cáo chúng là `AdaptyErrorCode.UNKNOWN`. Từ phiên bản 4.4 trở đi, các lỗi này có mã riêng, từ `PLATFORM_NOT_SUPPORTED` (4001) đến `PLATFORM_VIEW` (4300). Nếu code của bạn đang dùng `AdaptyErrorCode.UNKNOWN` để xử lý lỗi flow, hãy thay thế bằng mã mới. Biểu thức `when` trên `AdaptyErrorCode` không có nhánh `else` sẽ không thể biên dịch: hãy thêm các mã mới, hoặc thêm nhánh `else`.
+Trước phiên bản 4.4, SDK không có mã lỗi riêng cho các lỗi AdaptyUI, chẳng hạn như flow không thể mở, và báo cáo chúng là `AdaptyErrorCode.UNKNOWN`. Từ phiên bản 4.4 trở đi, các lỗi này có mã riêng, từ `PLATFORM_NOT_SUPPORTED` (4001) đến `PLATFORM_VIEW` (4300). Nếu code của bạn khớp với `AdaptyErrorCode.UNKNOWN` để xử lý lỗi flow, hãy khớp với mã mới thay thế. Biểu thức `when` trên `AdaptyErrorCode` mà không có nhánh `else` sẽ không biên dịch được: hãy thêm các mã mới, hoặc thêm nhánh `else`.
 
-Xem danh sách đầy đủ tại [Xử lý lỗi](kmp-handle-errors).
+## Xử lý mã lỗi mới cho cửa hàng và đăng xuất \{#handle-new-store-and-logout-error-codes\}
 
-## Mới trong phiên bản 4.4 \{#new-in-44\}
+4.4.0 bổ sung [năm mã lỗi cho các yêu cầu cửa hàng và đăng xuất](kmp-handle-errors#store-and-logout-error-codes). Các phiên bản cũ hơn, bao gồm cả bản beta 4.4, báo cáo những lỗi này là `AdaptyErrorCode.UNKNOWN`. Nếu ứng dụng của bạn xử lý những lỗi này, hãy thay thế bằng các mã mới. Nếu biểu thức `when` trên `AdaptyErrorCode` không có nhánh `else`, hãy thêm năm trường hợp mới để code có thể biên dịch được.
+
+## Mới trong 4.4 \{#new-in-44\}
 
 Các tính năng sau đây là tùy chọn. Code hiện tại của bạn vẫn hoạt động bình thường mà không cần thay đổi:
 
-- **[Custom elements](kmp-flow-custom-elements)**: Hiển thị các native view của bạn bên trong một flow.
-- **[Gửi tin nhắn đến một flow](kmp-present-paywalls#send-messages-to-a-flow)**: `view.sendAppMessage` truyền dữ liệu từ ứng dụng của bạn vào flow script.
+- **[Phần tử tùy chỉnh](kmp-flow-custom-elements)**: Hiển thị các view native của riêng bạn bên trong một flow.
+- **[Gửi tin nhắn đến flow](kmp-present-paywalls#send-messages-to-a-flow)**: `view.sendAppMessage` gửi giá trị từ ứng dụng của bạn đến các biến trong flow khi flow đang mở.
+- **[Đối số hành động tùy chỉnh](kmp-handle-paywall-actions#handle-custom-actions)**: Ứng dụng của bạn có thể nhận giá trị từ flow, chẳng hạn như email mà người dùng đã nhập, trong các đối số của một hành động tùy chỉnh.

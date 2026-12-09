@@ -193,7 +193,29 @@ const RULES = [
     re: /(?:<ZoomImage\b[^>]*?\/>|<img\b[^>]*?\/?>|<Zoom>[\s\S]*?<\/Zoom>)\s*(?=<ZoomImage\b|<img\b|<Zoom>)/g,
     hint: 'Two screenshots in a row: split the sentence between them, or drop the one that repeats the other. (Area 9)',
   },
+  // Agent skill articles: the plugin install adds the MCP server and the skill
+  // sets up the CLI, so the agent's connection to Adapty is never a
+  // prerequisite. Older skill articles still carry the bullet, and new ones
+  // copy it from them. `when` and `section` keep the rule to Before you start
+  // of articles that render the install snippet.
+  {
+    id: 'skill-prereq-connection',
+    scope: 'always',
+    when: (src) => /<AdaptySkillsInstall\b/.test(src),
+    section: /^## Before you start\b/m,
+    re: /^[ \t]*-[ \t]+\*\*[^*\n]*\b(AI tool|agent|MCP|CLI|connector|plugin|connected)\b[^*\n]*\*\*/gim,
+    hint: 'The plugin install and the skill set up the connection to Adapty: drop this prerequisite. If the skill stops without the CLI or MCP, say so in Limits. (Agent Skill Articles)',
+  },
 ];
+
+/** [start, end) offsets of the H2 section whose heading matches `re`, or null. */
+function sectionRange(src, re) {
+  const m = re.exec(src);
+  if (!m) return null;
+  const rest = src.slice(m.index + m[0].length);
+  const next = rest.search(/^## /m);
+  return [m.index, next === -1 ? src.length : m.index + m[0].length + next];
+}
 
 /**
  * Blank out everything that isn't prose, preserving offsets so line/column
@@ -274,8 +296,12 @@ function lintFile(file, { full = false } = {}) {
 
   const findings = [];
   for (const rule of RULES) {
+    if (rule.when && !rule.when(source)) continue;
+    const range = rule.section ? sectionRange(source, rule.section) : null;
+    if (rule.section && !range) continue;
     rule.re.lastIndex = 0;
     for (const m of (rule.source ? source : prose).matchAll(rule.re)) {
+      if (range && (m.index < range[0] || m.index >= range[1])) continue;
       const line = lineOf(m.index);
       if (rule.scope === 'changed' && !isChanged(line)) continue;
       const text = rule.source ? m[0].trim().split('\n')[0].slice(0, 40) : m[0].trim();

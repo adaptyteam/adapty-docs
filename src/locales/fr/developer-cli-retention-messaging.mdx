@@ -51,15 +51,16 @@ Le statut affiche les mêmes étapes de configuration que le tableau de bord :
 
 | Champ | Valeurs |
 |---|---|
-| `credentials` | `present` ou `missing` : indique si l'application dispose des clés App Store utilisées par Retention Messaging. |
-| `registration_status` | `registered` ou `not_registered` : indique si Apple a accordé à l'application l'accès à l'API Retention Messaging. |
-| `sandbox.realtime_url_status`, `production.realtime_url_status` | `not_configured`, `configured_to_other_url` ou `configured_to_adapty` : destination des requêtes Apple dans chaque environnement. |
-| `sandbox.performance_test_status` | `not_started`, `running`, `passed` ou `failed`. |
+| `credentials` | `present` lorsqu'Adapty peut signer un token avec la clé d'achat intégré de l'application. Sinon, `missing`. |
+| `registration_status` | Obsolète. L'enregistrement est `not_registered` lorsque `credentials` est `missing` ou que `sandbox.probe_error` est présent. Sinon, il est `registered`. |
+| `sandbox.realtime_url_status`, `production.realtime_url_status` | `not_configured`, `configured_to_other_url`, ou `configured_to_adapty` : indique où Apple envoie ses requêtes dans chaque environnement. |
+| `sandbox.probe_error`, `production.probe_error` | Présent uniquement lorsque la vérification Apple de cet environnement a échoué. `key_rejected` : Apple a rejeté la clé d'achat intégré. `no_access` : Apple n'a pas accordé à l'application l'accès à l'API Retention Messaging dans cet environnement. Toute autre valeur doit être traitée comme un contrôle échoué — relisez le statut plus tard. Tant qu'il est présent, le `realtime_url_status` de cet environnement est `not_configured` et ne provient pas d'Apple. Résolvez le contrôle échoué avant de configurer l'URL, car le CLI ne peut signaler un remplacement que lorsque le statut indique une URL existante sur un autre serveur. |
+| `sandbox.performance_test_status` | `not_started`, `running`, `passed`, ou `failed`. |
 
 :::note
 Certaines lectures mettent également à jour Adapty, comme le fait le tableau de bord :
-- Pendant l'exécution du test de performance, `setup-status` demande à Apple le résultat du test et le sauvegarde. `realtime-url configure` effectue la même lecture avant de demander une confirmation, donc le résultat est sauvegardé même si vous refusez ensuite.
-- `messages list`, `messages get`, et la lecture effectuée par `messages update` avant d'écrire demandent à Apple l'état de révision de chaque message et sauvegardent le nouvel état. Si Apple a approuvé un message, la lecture le fait passer immédiatement à `live`. Adapty vérifie également la révision Apple de son côté, donc un message approuvé passe en live sans lecture non plus.
+- Pendant l'exécution du test de performance, `setup-status` demande à Apple le résultat du test et le sauvegarde. `realtime-url configure` effectue la même lecture avant de demander une approbation, donc il sauvegarde le résultat même si vous refusez ensuite. Tant que `sandbox.probe_error` est présent, `setup-status` ne demande pas à Apple le résultat et affiche le statut sauvegardé du test.
+- `messages list`, `messages get`, et la lecture effectuée par `messages update` avant d'écrire interrogent Apple sur la révision de chaque message et sauvegardent le nouvel état. Si Apple a approuvé un message, la lecture le fait passer à `live` immédiatement. Adapty vérifie également la révision Apple de son propre côté, donc un message approuvé passe en ligne sans lecture non plus.
 :::
 
 ## Connecter l'URL en temps réel \{#connect-the-realtime-url\}
@@ -70,20 +71,24 @@ Apple envoie une requête à une URL en temps réel lorsqu'un abonné ouvre l'é
 adapty retention-messaging realtime-url get --app <app-id>
 ```
 
-La même URL sert à la fois pour `sandbox` et la production. Vous transmettez cette URL à Apple lorsque vous [demandez l'accès](retention-messaging-setup#request-access-from-apple).
+La même URL sert pour `sandbox` et `production`. Vous communiquez cette URL à Apple lorsque vous [demandez l'accès](retention-messaging-setup#request-access-from-apple).
 
-Pour définir l'URL Adapty dans Apple pour un environnement, exécutez :
+Avant de configurer l'URL, [lisez le statut de configuration](#read-the-setup-status). Si l'environnement affiche `probe_error`, résolvez l'erreur puis relisez le statut de configuration.
+
+Pour définir l'URL Adapty dans Apple pour `sandbox`, exécutez cette commande.
 
 ```bash
 adapty retention-messaging realtime-url configure --app <app-id> --mode sandbox
 ```
 
-Configurez d'abord `sandbox`. Adapty refuse `production` tant que le [test de performance](#run-the-performance-test) n'est pas réussi. Lorsque vous configurez `sandbox`, Adapty crée également un message de test masqué pour le test de performance. Ce message n'apparaît pas dans la liste des messages.
+Configurez d'abord `sandbox`. Adapty refuse `production` tant que le [test de performance](#run-the-performance-test) n'est pas passé. Lorsque vous configurez `sandbox`, Adapty crée également un message de test masqué pour le test de performance. Ce message n'apparaît pas dans la liste des messages.
 
-Si Apple envoie les requêtes de cet environnement vers un autre serveur (`configured_to_other_url`), l'URL Adapty remplace l'URL de ce serveur dans Apple. Dès lors, ce serveur ne reçoit plus aucune requête depuis l'écran **Cancel Subscription**. Le CLI affiche un avertissement indiquant le nom de l'environnement. Pour approuver le remplacement :
+La CLI relit le statut de configuration avant de définir l'URL dans Apple. Si le statut indique `configured_to_other_url` pour l'environnement, la CLI demande une approbation séparée. Vous pouvez donner cette approbation à l'avance avec `--replace-other-url`. Après un remplacement, le serveur précédent cesse de recevoir des requêtes depuis l'écran **Cancel Subscription**.
 
-- **Dans un terminal, sans `--json`** : Lisez l'avertissement et répondez `y` à l'invite `Apply? [y/N]`. L'invite apparaît même si vous passez `--yes`.
-- **Dans un script, un agent, ou avec `--json`** : Passez `--replace-other-url --yes`. Sans `--replace-other-url`, le CLI n'envoie rien et quitte avec le code 6, même avec `--yes`.
+Utilisez l'une de ces méthodes pour approuver un remplacement détecté par la CLI.
+
+- **Dans un terminal, sans `--json`** : Lisez l'avertissement et répondez `y` à l'invite `Apply? [y/N]`. Sans `--replace-other-url`, l'invite s'affiche même si vous passez `--yes`.
+- **Dans un script, un agent, ou avec `--json`** : Passez `--replace-other-url --yes`. Sans `--replace-other-url`, la CLI n'envoie rien et se termine avec le code 6, même avec `--yes`.
 
 ## Exécuter le test de performance \{#run-the-performance-test\}
 
@@ -93,9 +98,13 @@ Apple teste la vitesse de réponse d'Adapty avant d'autoriser l'URL temps réel 
 adapty retention-messaging performance-test start --app <app-id>
 ```
 
-Le test s'exécute toujours en `sandbox` et peut prendre jusqu'à une heure. Pour voir le résultat, relisez le [statut de configuration](#read-the-setup-status) : `sandbox.performance_test_status` passe de `running` à `passed` ou `failed`. Tant que le statut est `running`, ne relancez pas le test : Adapty le refusera. Pour comprendre pourquoi un test échoue, consultez [Réussir le test de performance](retention-messaging-setup#pass-the-performance-test).
+Le test s'exécute en `sandbox` et peut prendre jusqu'à une heure. Pour voir le résultat, [lisez le statut de configuration](#read-the-setup-status). Cherchez `passed` ou `failed` dans `sandbox.performance_test_status`.
 
-Une fois le test réussi, connectez la production :
+Tant que `sandbox.probe_error` est présent, Adapty renvoie le statut de test enregistré. Ce statut enregistré peut rester à `running` après une heure. Résolvez l'erreur sandbox et relisez le statut de configuration.
+
+Tant que le statut est `running`, Adapty refuse un nouveau test. Pour comprendre pourquoi un test échoue, consultez [Réussir le test de performance](retention-messaging-setup#pass-the-performance-test).
+
+Lorsque le test réussit, [lisez le statut de configuration et résolvez les éventuelles erreurs](#connect-the-realtime-url) pour `production`. Lancez ensuite cette commande.
 
 ```bash
 adapty retention-messaging realtime-url configure --app <app-id> --mode production

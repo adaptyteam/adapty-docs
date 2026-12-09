@@ -1,0 +1,141 @@
+---
+title: "Cập nhật biến flow từ input tùy chỉnh"
+description: "Thêm input slider tùy chỉnh và gửi mỗi thay đổi đến biến trong flow đang mở bằng SendAppMessage."
+metadataTitle: "Cập nhật biến flow từ input tùy chỉnh | Unity SDK | Tài liệu Adapty"
+---
+
+Làm theo hướng dẫn này để tạo một [phần tử tùy chỉnh](flow-custom-elements) tự động cập nhật biến flow. Trong ví dụ này, bạn thêm một thanh trượt để người dùng chọn mục tiêu tập luyện hàng tuần. Ứng dụng của bạn hiển thị thanh trượt dưới dạng view native iOS hoặc Android, và gửi mỗi thay đổi đến code C# của bạn, từ đó cập nhật biến flow bằng [`SendAppMessage`](flow-app-values). Các phần tử văn bản và điều kiện trên cùng màn hình sẽ cập nhật ngay lập tức mà không cần đóng flow.
+
+Recipe này tái sử dụng cấu hình flow và các native slider view từ [recipe iOS](custom-element-input) và [recipe Android](android-custom-element-input).
+
+## Trước khi bắt đầu \{#before-you-start\}
+
+- Cập nhật ứng dụng của bạn lên Adapty Unity SDK 4.4 hoặc cao hơn. Các phiên bản SDK cũ hơn sẽ hiển thị [nội dung dự phòng](flow-custom-elements#set-fallback-content) cho mọi phần tử tùy chỉnh và bỏ qua `SendAppMessage`.
+- Thiết lập ứng dụng của bạn để [tải](unity-get-pb-paywalls) và [hiển thị](unity-present-paywalls) các flow.
+- Thiết lập ứng dụng của bạn cho các phần tử tùy chỉnh, như hướng dẫn trong [Hiển thị các phần tử tùy chỉnh với Unity SDK](unity-flow-custom-elements).
+
+<CustomElementInputBuilderSetup />
+
+## 3. Thêm native slider và resolver \{#3-add-the-native-slider-and-resolver\}
+
+Thêm slider view và resolver cho từng nền tảng, rồi chuyển tiếp mỗi thay đổi tới một Unity `GameObject` có tên `WorkoutSliderBridge`:
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+Trong `Assets/Plugins/iOS`, thêm `WorkoutSliderView` từ bước 3 của [hướng dẫn iOS](custom-element-input#3-create-the-slider-view). Trong `CustomElements.swift`, trả về `WorkoutSliderView` cho Type `workout_slider` và ID `weekly_workout_slider`, đồng thời chuyển tiếp từng giá trị bằng `UnitySendMessage`:
+
+```swift showLineNumbers title="Assets/Plugins/iOS/CustomElements.swift"
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        guard type == "workout_slider", id == "weekly_workout_slider" else {
+            return nil // another custom element: show the fallback
+        }
+        return AnyView(WorkoutSliderView { workouts in
+            UnityFramework.getInstance()?.sendMessageToGO(
+                withName: "WorkoutSliderBridge",
+                functionName: "OnWorkoutsChanged",
+                message: String(workouts)
+            )
+        })
+    }
+}
+
+@_cdecl("RegisterCustomElements")
+public func RegisterCustomElements() {
+    Task { @MainActor in
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+    }
+}
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Java)">
+
+Sao chép `WorkoutSliderView` từ tab **Java** ở bước 3 của [hướng dẫn Android](android-custom-element-input#3-create-the-slider-view) và `WorkoutSliderResolver` từ bước 4 của cùng hướng dẫn đó. Lưu mỗi class vào file riêng trong `Assets/Plugins/Android`, bắt đầu với `package com.example.app;`.
+
+Trong `CustomElements.java`, đăng ký resolver và chuyển tiếp mỗi giá trị bằng `UnityPlayer.UnitySendMessage`:
+
+```java showLineNumbers title="Assets/Plugins/Android/CustomElements.java"
+package com.example.app;
+
+
+public final class CustomElements {
+    public static void register(Context context) {
+        AdaptyUI.setCustomElementsResolver(
+                new WorkoutSliderResolver(workouts ->
+                        UnityPlayer.UnitySendMessage(
+                                "WorkoutSliderBridge",
+                                "OnWorkoutsChanged",
+                                String.valueOf(workouts)
+                        )
+                )
+        );
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+:::note
+Recipe này sử dụng [`SendAppMessage`](flow-app-values#send-the-message) từ C# để cập nhật biến. Đừng dùng `sendMessage` trên iOS hoặc `send` trên Android trong ngữ cảnh custom element — chúng được dành riêng cho các tính năng Adapty trong tương lai.
+:::
+
+## 4. Gửi giá trị vào flow đang mở từ C\# \{#4-send-values-to-the-open-flow-from-c\}
+
+Gắn script sau vào một `GameObject` có tên `WorkoutSliderBridge` trong scene của bạn, và gán `AdaptyUIFlowView` đang mở trước khi hiển thị flow:
+
+```csharp showLineNumbers title="Assets/Scripts/WorkoutSliderBridge.cs"
+using System.Collections.Generic;
+using AdaptySDK;
+using UnityEngine;
+
+public class WorkoutSliderBridge : MonoBehaviour
+{
+    public AdaptyUIFlowView FlowView { get; set; }
+
+    // Called from iOS and Android native code when the slider value changes.
+    public void OnWorkoutsChanged(string value)
+    {
+        if (FlowView == null || !int.TryParse(value, out var workouts))
+        {
+            return;
+        }
+
+        var message = new Dictionary<string, object>
+        {
+            { "type", "set_variables" },
+            { "values", new Dictionary<string, object>
+                {
+                    { "weekly_workouts", workouts },
+                }
+            },
+        };
+
+        FlowView.SendAppMessage(message, (error) =>
+        {
+            if (error != null)
+            {
+                // handle the error
+            }
+        });
+    }
+}
+```
+
+## 5. Kiểm tra trên thiết bị \{#5-test-on-a-device\}
+
+Flow & Paywall Builder không thể chạy code ứng dụng của bạn, vì vậy canvas chỉ hiển thị fallback. Để xem trước slider:
+
+1. [Xuất bản flow](builder-save-publish). Để xem phiên bản mới nhất đã xuất bản thay vì phiên bản được lưu trong cache, hãy đăng ký thiết bị làm [thiết bị kiểm tra](test-devices).
+2. Chạy bản build ứng dụng của bạn có chứa resolver. Mở màn hình, kéo hoặc nhấn vào slider để chuyển về `5`, và xác nhận rằng văn bản trong flow thay đổi thành `Target: 5 workouts per week`.
+
+Để kiểm tra fallback, hãy để `CustomElementsResolver` (hoặc `WorkoutSliderResolver` trên Android) không trả về view nào, rồi mở lại màn hình.
+
+Để tìm hiểu lý do tại sao fallback xuất hiện thay vì slider, hãy làm theo hướng dẫn trong phần [Kiểm tra trên thiết bị](unity-flow-custom-elements#test-on-a-device) của hướng dẫn Unity.

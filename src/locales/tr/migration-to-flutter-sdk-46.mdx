@@ -1,0 +1,136 @@
+---
+title: "Adapty Flutter SDK'yı v4.6'ya Taşıma"
+description: "Adapty Flutter SDK v4.6'ya geçiş: createFlowView ve AdaptyUIFlowPlatformView'a tek locale yerine kullanıcının dillerini geçirin ve kullanıcıların ne gördüğünü farklı biçimde kontrol edin."
+metadataTitle: "Adapty Flutter SDK v4.6'ya Geçiş | Adapty Dokümanları"
+---
+
+Uygulamanızı Adapty Flutter SDK 4.4'ten 4.6'ya güncellemek için `adapty_flutter` sürümünü `^4.6.0` olarak ayarlayın ve bu kılavuzdaki tüm değişiklikleri uygulayın. 4.3 veya daha eski bir sürümdeyseniz önce [v4.4 değişikliklerine](migration-to-flutter-sdk-44) bakmanız gerekir.
+
+4.6 sürümünde `createFlowView` ve `AdaptyUIFlowPlatformView`, isteğe bağlı bir locale kodu alan `locale` parametresi yerine `preferredLocales` içinde bir dil listesi gerektirir. SDK, [bu listeden flow için uygun bir yerelleştirme seçer](flutter-localizations-and-locale-codes).
+
+:::warning
+Build, [`preferredLocales`](#replace-locale-with-the-users-languages) parametresini her `createFlowView` çağrısına ve `AdaptyUIFlowPlatformView` widget'ına geçirene kadar başarısız olur. Build'i düzelttikten sonra, SDK 4.6 kullanıcının dillerini flow'larınızın locale'leriyle daha yakın biçimde eşleştirir. Bunun sonucunda [mevcut kullanıcıların gördüğü locale değişebilir](#what-users-see-after-the-update).
+:::
+
+## Hızlı başvuru \{#quick-reference\}
+
+| Önce | Sonra |
+|---|---|
+| `createFlowView(flow: flow, locale: 'fr')` | `createFlowView(flow: flow, preferredLocales: preferredLocales)`, `preferredLocales` değeri `WidgetsBinding.instance.platformDispatcher.locales` kaynağından alınır |
+| `AdaptyUIFlowPlatformView(flow: flow, locale: 'fr')` | `AdaptyUIFlowPlatformView(flow: flow, preferredLocales: preferredLocales)` |
+| `locale`: isteğe bağlı | `preferredLocales`: zorunlu |
+| `locale` yok: kullanıcılar, flow'un varsayılan dili başka bir dil olsa bile `en` görür. Flow'da `en` yoksa kullanıcılar varsayılan dili görür | `preferredLocales: []`: tüm kullanıcılar, cihaz dilleri ne olursa olsun flow'u varsayılan dilinde görür |
+| `AdaptyUIFlowView.locale`: uygulamanızın geçirdiği kod veya flow bu kodu içermiyorsa varsayılan dil kodu | `AdaptyUIFlowView.locale`: SDK'nın seçtiği yerelleştirmenin kodu; örneğin `en-GB` için `en` |
+| Strateji parametresi yok | `localizationStrategy:`, isteğe bağlı. Varsayılan değer olan `AdaptyUILocalizationStrategy.auto` çoğu uygulama için uygundur. |
+| iOS uygulamalarında `customAttributes` içindeki tam sayılar `int` olarak alınır | iOS ve Android uygulamalarında `customAttributes` içindeki tüm sayılar `double` olarak alınır |
+| iOS'ta, dosya uygulamanın Flutter asset'lerinde bulunmadığında `setFallback` ve `createFlowView` kod `0` ile başarısız olur; `AdaptyUIFlowPlatformView` ise `onDidReceiveError`'a kod `0` bildirir | `setFallback` kod `2006` ile başarısız olur. `createFlowView` kod `3001` ile başarısız olur ve `AdaptyUIFlowPlatformView`, `onDidReceiveError`'a kod `3001` bildirir |
+
+## `locale`'yi kullanıcının dilleriyle değiştirin \{#replace-locale-with-the-users-languages\}
+
+4.6'da `createFlowView` ve `AdaptyUIFlowPlatformView`, `locale` yerine `preferredLocales` listesi alır. `preferredLocales` parametresi zorunludur. `locale` ile veya her iki parametre olmadan yapılan çağrılarda Dart analizörü şunu raporlar:
+
+```text
+The named parameter 'preferredLocales' is required, but there's no corresponding argument.
+```
+
+`locale` ile yapılan çağrılarda analizör ayrıca `The named parameter 'locale' isn't defined.` hatasını da raporlar.
+
+Her `createFlowView` çağrısını ve her `AdaptyUIFlowPlatformView` widget'ını güncelleyin. `getOnboarding`'in `locale` parametresi değişmez.
+
+<Tabs>
+<TabItem value="create-flow-view" label="createFlowView" default>
+
+```diff showLineNumbers
++ final preferredLocales = WidgetsBinding.instance.platformDispatcher.locales
++     .map((locale) => locale.toLanguageTag())
++     .toList();
++
+  final view = await AdaptyUI().createFlowView(
+    flow: flow,
+-   locale: 'fr',
++   preferredLocales: preferredLocales,
+  );
+```
+
+</TabItem>
+<TabItem value="platform-view" label="AdaptyUIFlowPlatformView">
+
+```diff showLineNumbers
+  AdaptyUIFlowPlatformView(
+    flow: flow,
+-   locale: 'fr',
++   preferredLocales: WidgetsBinding.instance.platformDispatcher.locales
++       .map((locale) => locale.toLanguageTag())
++       .toList(),
+  )
+```
+
+</TabItem>
+</Tabs>
+
+4.4'te uygulamanızın ne geçirdiği, 4.6'da ne geçireceğinizi belirler:
+
+- Uygulamanız `Platform.localeName` gibi bir cihaz değeri geçirdiyse, bunun yerine `WidgetsBinding.instance.platformDispatcher.locales` listesini geçirin. Değeri dönüştüren kodları silin: 4.6'da büyük/küçük harf ve ayırıcılar önemli değildir.
+- Uygulamanız kullanıcının uygulama içinde seçtiği bir dil geçirdiyse, onu önce koyun: `[selectedLanguage]`, ardından `WidgetsBinding.instance.platformDispatcher.locales` listesini ekleyin. Flow & Paywall Builder'dan gelen bir flow o dili desteklemiyorsa, SDK cihazın dillerini dener.
+- Uygulamanız `'fr'` gibi sabit bir kod geçirdiyse, onu bir listeye koyun: `preferredLocales: ['fr']`.
+- Uygulamanız `locale` olmadan bir flow view oluşturduysa, `WidgetsBinding.instance.platformDispatcher.locales` listesiyle `preferredLocales` ekleyin. 4.4'teki gibi `en` göstermek için bunun yerine `['en']` geçirin.
+
+Uygulamanızın kullanıcı arayüzü dilinde flow'u göstermek için, cihaz dillerinin yerine `[Localizations.localeOf(context).toLanguageTag()]` değerini geçirin. İki listeyi karşılaştırmak için [Kullanıcının dillerini SDK'ya aktarma](flutter-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk) sayfasını okuyun.
+
+Her kullanıcıya flow'u varsayılan yerel ayarında göstermek için boş bir liste geçirin: `preferredLocales: []`.
+
+`localizationStrategy` parametresini geçmenize gerek yok. Bu parametre olmadan SDK, `AdaptyUILocalizationStrategy.auto` kullanır; bu strateji Flow & Paywall Builder'dan gelen flow'lar ve eski Paywall Builder'dan gelen paywalllar için uygundur. [Diğer stratejiler](flutter-localizations-and-locale-codes#select-a-localization-strategy) SDK'nın dilleri nasıl eşleştirdiğini değiştirir.
+
+## Güncelleme sonrası kullanıcıların gördüğü içerik \{#what-users-see-after-the-update\}
+
+Aşağıdaki tablo, varsayılan `localizationStrategy` ile SDK 4.4 ve SDK 4.6'da kullanıcıların gördüğü dili karşılaştırmaktadır:
+
+| Uygulama şunu geçirir | Flow'un içeriği | 4.4 | 4.6 |
+|---|---|---|---|
+| Dil yok: 4.4'te `locale` yok, 4.6'da `[]` | Herhangi bir dil | Flow'da varsa `en`; yoksa varsayılan dil | Varsayılan dil |
+| Farklı büyük/küçük harf veya ayırıcı içeren bir kod, örneğin `pt_BR` | `pt-BR` | Varsayılan dil | `pt-BR` |
+| Bölgesel bir kod, örneğin `pt-BR` | Bölge içermeyen dil, örneğin `pt` | Varsayılan dil | `pt` |
+| Bir komut dosyası içeren bölgesel kod, örneğin `zh-TW` | Komut dosyası, örneğin `zh-hant` | Varsayılan dil | `zh-hant`; eski Paywall Builder'dan gelen paywalllerda varsayılan dil |
+| `fr`, ardından `de` gibi birden fazla dil | `de`, ancak `fr` değil | Varsayılan dil | `de`; eski Paywall Builder'dan gelen paywalllerda varsayılan dil |
+
+SDK 4.0–4.4 sürümlerindeki uygulama sürümleri, kullanıcılar uygulamayı güncelleyene kadar flow'larınıza karşı tam eşleşmeyi korur.
+
+:::important
+SDK v4.4'ün tam eşleşmesini `legacy` stratejisiyle çoğaltamazsınız. Kullanıcıların ne gördüğünde farklılıklar olmasını bekleyin — yeni eşleşmeler çoğu kullanıcı için daha iyi bir deneyim sunmalıdır.
+:::
+
+Bir cihazda hangi yerelleştirmenin göründüğünü görmek için `AdaptyUIFlowView.locale` değerini okuyun. 4.6 sürümünde bu değer, SDK'nın seçtiği yerelleştirmenin kodunu içerir; örneğin `en-GB` için `en`. Test prosedürü için bkz. [Kullanıcının hangi yerelleştirmeyi gördüğünü test etme](flutter-localizations-and-locale-codes#test-which-localization-a-user-sees).
+
+## Flow'larınızın dillerini gözden geçirin \{#review-the-locales-of-your-flows\}
+
+SDK 4.6, yayınlanan flow'larınızı mevcut dilleriyle gösterir. Kullanıcılara her flow'u kendi okudukları dilde göstermek için üç kurala uyun:
+
+- Varsayılan locale'i tamamen çevirin. Flow, kullanıcının dillerinden hiçbirine sahip değilse bu görüntülenir. Varsayılanı görüntülemek veya değiştirmek için [Varsayılan locale'i ayarlama](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale) bölümünü okuyun.
+- 4.0 ile 4.4 arasındaki herhangi bir Adapty SDK sürümünü kullanan uygulamalar için, ilettikleri her locale kodunu koruyun. Bu uygulamalar kodu tam olarak eşleştirir.
+- Geleneksel Çince olarak ayarlanmış cihazlarda `zh` ile bir flow göstermek için [`zh-hant`](flutter-localizations-and-locale-codes#select-codes-for-chinese-spanish-and-portuguese) ekleyin. SDK 4.6, `zh`'yi yalnızca Basitleştirilmiş Çince ile eşleştirir. `zh-hant` olmadan, bu cihazlardaki kullanıcılar flow'un sahip olduğu bir sonraki tercih ettikleri dili veya varsayılan locale'i görür.
+
+## `customAttributes` içindeki sayıları `num` olarak okuyun \{#read-numbers-from-custom-attributes-as-num\}
+
+4.6 sürümünde, iOS ve Android uygulamaları `AdaptyProfile.customAttributes` içindeki sayı değerlerini aynı şekilde alır: tam sayılar dahil her değer `double` olarak gelir. 4.4 sürümünde ise iOS uygulamaları, `30` gibi tam sayıları `int` olarak alıyordu.
+
+Uygulamanız bu tür bir sayıyı `as int`, `is int` veya bir `int` değişkeni ile okuyorsa, bunun yerine `num` olarak okuyun: `(value as num).toInt()`. Bu kod, önceki SDK sürümlerinde de çalışır.
+
+4.6'da, iOS uygulamaları tam sayıları metin olarak `30` yerine `30.0` biçiminde gösterir; örneğin string interpolasyonunda veya `jsonEncode` kullanırken. `value == 30` gibi karşılaştırmalarda herhangi bir değişiklik gerekmez.
+
+## iOS'ta görünümleri açma ve kapatma \{#present-and-close-views-on-ios\}
+
+4.6 sürümünde, bir flow veya onboarding görünümünün üzerinde uygulama içi tarayıcı, iletişim kutusu ya da başka bir ekran açıkken iOS'ta görünümleri açıp kapatan çağrılar değişiyor:
+
+- `AdaptyUI().presentFlowView()`, `view.present()` ve `AdaptyUI().presentOnboardingView()`, zaten sunulmuş herhangi bir view için olduğu gibi, o view için `3001` kodlu (`AdaptyErrorCode.wrongParam`) bir `AdaptyError` ile başarısız olur. 4.4'te bu çağrılar uygulamayı sonlandırıyordu.
+- `AdaptyUI().dismissFlowView()`, `view.dismiss()`, `AdaptyUI().dismissOnboardingView()` ve `AdaptyUI().destroyFlowView()`, view'ı üzerindeki ekranla birlikte kapatır. 4.4'te yalnızca o ekran kapanıyordu.
+
+## iOS'ta eksik dosyalar için yeni hata kodlarını yönetin \{#handle-new-error-codes-for-missing-files-on-ios\}
+
+4.6 sürümünde, bir çağrının başvurduğu dosya uygulamanın Flutter asset'lerinde bulunmadığında iOS uygulamaları yeni bir hata kodu alır:
+
+| Çağrı | Dosya | 4.4'teki Kod | 4.6'daki Kod |
+|---|---|---|---|
+| `Adapty().setFallback` | iOS [yedek dosyası](flutter-use-fallback-paywalls) | `0` (`AdaptyErrorCode.unknown`) | `2006` (`AdaptyErrorCode.decodingFailed`) |
+| `createFlowView` ve `AdaptyUIFlowPlatformView` | [`customAssets`](flutter-get-pb-paywalls#customize-assets) parametresindeki `localImageAsset` veya `localVideoAsset` kaynağından bir öğe | `0` (`AdaptyErrorCode.unknown`) | `3001` (`AdaptyErrorCode.wrongParam`) |
+
+Bu çağrıların hata kodunu `0` ile karşılaştırıyorsanız, bunun yerine 4.6 kodlarıyla karşılaştırın.

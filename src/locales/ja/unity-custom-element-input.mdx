@@ -1,0 +1,141 @@
+---
+title: "カスタム入力からフロー変数を更新する"
+description: "カスタムスライダー入力を追加し、変更のたびに開いているフローの変数へ SendAppMessage で送信する。"
+metadataTitle: "カスタム入力からフロー変数を更新する | Unity SDK | Adapty ドキュメント"
+---
+
+[カスタム入力要素](flow-custom-elements)を作成し、フロー変数を自動更新するレシピです。この例では、ユーザーが週のトレーニング目標を設定するスライダーを追加します。アプリがスライダーをネイティブの iOS または Android ビューとしてレンダリングし、変更のたびに C# コードへ送信します。C# コードは [`SendAppMessage`](flow-app-values) でフロー変数を更新します。同じ画面上のテキストや条件付き要素は、フローを閉じることなく即座に更新されます。
+
+このレシピは、[iOS レシピ](custom-element-input)と [Android レシピ](android-custom-element-input)のフローセットアップとネイティブスライダービューを再利用します。
+
+## 始める前に \{#before-you-start\}
+
+- アプリを Adapty Unity SDK 4.4 以降にアップデートしてください。それより古い SDK バージョンでは、すべてのカスタム要素に[フォールバックコンテンツ](flow-custom-elements#set-fallback-content)が表示され、`SendAppMessage` は無視されます。
+- [取得](unity-get-pb-paywalls)および[表示](unity-present-paywalls)するようにアプリを設定してください。
+- [Unity SDK でカスタム要素を表示する](unity-flow-custom-elements)に従って、カスタム要素用にアプリを設定してください。
+
+<CustomElementInputBuilderSetup />
+
+## 3. ネイティブスライダーとリゾルバーの追加 \{#3-add-the-native-slider-and-resolver\}
+
+各プラットフォームにスライダービューとリゾルバーを追加し、変更をそれぞれ `WorkoutSliderBridge` という名前の Unity `GameObject` に転送します：
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+`Assets/Plugins/iOS` に、[iOS レシピ](custom-element-input#3-create-the-slider-view)のステップ 3 の `WorkoutSliderView` を追加します。`CustomElements.swift` で、`workout_slider` タイプと `weekly_workout_slider` ID に対して `WorkoutSliderView` を返し、`UnitySendMessage` で各値を転送します：
+
+```swift showLineNumbers title="Assets/Plugins/iOS/CustomElements.swift"
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        guard type == "workout_slider", id == "weekly_workout_slider" else {
+            return nil // another custom element: show the fallback
+        }
+        return AnyView(WorkoutSliderView { workouts in
+            UnityFramework.getInstance()?.sendMessageToGO(
+                withName: "WorkoutSliderBridge",
+                functionName: "OnWorkoutsChanged",
+                message: String(workouts)
+            )
+        })
+    }
+}
+
+@_cdecl("RegisterCustomElements")
+public func RegisterCustomElements() {
+    Task { @MainActor in
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+    }
+}
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Java)">
+
+`WorkoutSliderView` を [Androidレシピ](android-custom-element-input#3-create-the-slider-view)のステップ3の **Java** タブからコピーし、同じレシピのステップ4から `WorkoutSliderResolver` をコピーします。各クラスを `Assets/Plugins/Android` 内のそれぞれのファイルに保存し、先頭に `package com.example.app;` を記述します。
+
+`CustomElements.java` で、リゾルバーを登録し、`UnityPlayer.UnitySendMessage` を使って各値を転送します：
+
+```java showLineNumbers title="Assets/Plugins/Android/CustomElements.java"
+package com.example.app;
+
+
+public final class CustomElements {
+    public static void register(Context context) {
+        AdaptyUI.setCustomElementsResolver(
+                new WorkoutSliderResolver(workouts ->
+                        UnityPlayer.UnitySendMessage(
+                                "WorkoutSliderBridge",
+                                "OnWorkoutsChanged",
+                                String.valueOf(workouts)
+                        )
+                )
+        );
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+:::note
+このレシピでは、変数を更新するためにC#の[`SendAppMessage`](flow-app-values#send-the-message)を使用しています。カスタム要素のコンテキストでは、iOSの`sendMessage`やAndroidの`send`を使用しないでください — これらは将来のAdaptyの機能のために予約されています。
+:::
+
+## 4. C# からオープンフローに値を送信する \{#4-send-values-to-the-open-flow-from-c\}
+
+以下のスクリプトを、シーン内の `WorkoutSliderBridge` という名前の `GameObject` にアタッチし、フローを表示する前にオープンな `AdaptyUIFlowView` を割り当ててください：
+
+```csharp showLineNumbers title="Assets/Scripts/WorkoutSliderBridge.cs"
+using System.Collections.Generic;
+using AdaptySDK;
+using UnityEngine;
+
+public class WorkoutSliderBridge : MonoBehaviour
+{
+    public AdaptyUIFlowView FlowView { get; set; }
+
+    // Called from iOS and Android native code when the slider value changes.
+    public void OnWorkoutsChanged(string value)
+    {
+        if (FlowView == null || !int.TryParse(value, out var workouts))
+        {
+            return;
+        }
+
+        var message = new Dictionary<string, object>
+        {
+            { "type", "set_variables" },
+            { "values", new Dictionary<string, object>
+                {
+                    { "weekly_workouts", workouts },
+                }
+            },
+        };
+
+        FlowView.SendAppMessage(message, (error) =>
+        {
+            if (error != null)
+            {
+                // handle the error
+            }
+        });
+    }
+}
+```
+
+## 5. デバイスでテストする \{#5-test-on-a-device\}
+
+フロービルダー・ペイウォールビルダーはアプリのコードを実行できないため、キャンバスにはフォールバックのみが表示されます。スライダーをプレビューするには：
+
+1. [フローを公開します](builder-save-publish)。キャッシュされたバージョンではなく最新の公開バージョンを確認するには、デバイスを[テストデバイス](test-devices)として登録してください。
+2. リゾルバーを含むアプリのビルドを実行します。画面を開き、スライダーをドラッグまたはタップして `5` に設定し、フロー内のテキストが `Target: 5 workouts per week` に変わることを確認してください。
+
+フォールバックをテストするには、`CustomElementsResolver`（Android の場合は `WorkoutSliderResolver`）がビューを返さないようにして、画面を再度開いてください。
+
+スライダーの代わりにフォールバックが表示される理由を調べるには、Unity ガイドの[デバイスでテストする](unity-flow-custom-elements#test-on-a-device)セクションの手順に従ってください。

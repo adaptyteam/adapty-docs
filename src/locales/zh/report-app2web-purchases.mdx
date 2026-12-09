@@ -1,0 +1,66 @@
+---
+title: "通过自有 App2Web 结账页面上报购买记录"
+description: "读取 App2Web 结账链接中的 ID，并从您的后端向 Adapty 上报购买、续费、取消和退款信息。"
+metadataTitle: "通过自有结账页面上报 App2Web 购买记录 | Adapty 文档"
+displayed_sidebar: APISidebar
+---
+
+如果你的应用会跳转到由你自己托管的 Web 结账页面，请参考本指南。Adapty SDK 会将买家的用户画像 ID 和流程或付费墙的实验变体 ID 附加到结账链接中。请将这两个 ID 与结账会话一同保存，以便你的后端能够正确归属到对应的用户画像，并将销售记录关联到相应的流程或付费墙。
+
+如需设置购买按钮并在买家返回时解锁访问权限，请从第 2 步开始参阅[将用户引导至 Web 付费墙](web-paywall)。通过 Web 付费墙编辑器构建的 Web 付费墙会自动向 Adapty 上报交易，无需参考本指南。
+
+## 准备结账流程 \{#prepare-your-checkout\}
+
+购买记录到达 Adapty 的方式取决于您使用的提供商以及应用程序识别用户的时机：
+
+- **Stripe 或 Paddle，且您的应用在结账前已识别用户**：将 [Stripe](stripe) 或 [Paddle](paddle) 连接到 Adapty。在 Stripe 元数据或 Paddle 自定义数据中，将客户用户 ID 作为 `customer_user_id` 传入，将 `adapty_variation_id` 作为 `variation_id` 传入。Adapty 随后会通过提供商的 Webhook 记录购买、续订、取消和退款，因此您的后端无需调用 **Set transaction**。
+- **匿名用户，或其他提供商**：您的后端需按照[向 Adapty 报告购买](#report-purchases-to-adapty)中的说明，使用 **Set transaction** 上报每笔购买和订阅变更。
+
+在这两种情况下，请准备好您的结账流程：
+
+1. 将你销售的每个产品映射到 Adapty 产品，以便 Adapty 授予相应的访问等级：
+   - **Stripe** 和 **Paddle**：将[产品 ID 和价格 ID](create-product#create-product-and-connect-existing-store-products) 添加到 Adapty 产品中。
+   - **其他支付提供商**：[添加自定义商店并映射其产品](sync-purchases-from-custom-stores#step-2-create-products-in-a-custom-store-in-adapty-dashboard)。
+2. 支付完成后，显示一个包含[指向你的应用的深度链接](web-paywall#3-unlock-access-after-the-payment)的返回页面：即使用你的应用自定义 URL Scheme 的链接，或通用链接。
+3. 若要提供 Apple Pay，请向你的支付提供商验证结账域名。
+4. 如果你的支付提供商会在付款时追加税费，请在结账页面添加类似"可能需缴纳适用销售税"的说明。
+
+## 读取链接参数 \{#read-the-link-parameters\}
+
+在 Adapty 中配置 URL 时，请勿包含以下参数。SDK 在构建结账链接时会自动添加这些参数。
+
+| 参数 | 值 | SDK 添加时机 |
+|---|---|---|
+| `adapty_profile_id` | 购买者的 Adapty 用户画像 ID | 始终添加 |
+| `adapty_variation_id` | 流程或付费墙的实验变体 ID | 始终添加 |
+| `adapty_product_id` | Adapty 产品 ID | 链接为已选产品打开时 |
+| `adapty_chosen_product_idx` | 付费墙上所选产品的索引 | 链接为已选产品打开时 |
+| `adapty_product_locale` | 产品价格的语言区域 | 链接在 iOS 上为已选产品打开时 |
+| `adapty_offer_category`、`adapty_offer_type`、`adapty_offer_period_units`、`adapty_offer_number_of_units` | 优惠的类别、类型、周期单位及单位数量 | SDK 获取到所选产品的优惠详情时 |
+
+若要在同一 URL 下销售多个产品，请在结账时使用 `adapty_product_id` 来选定产品。在流程中，将 **Purchase** 操作设置为 **Web Payment** 并指定产品，以及带产品参数的 `openWebPaywall` 方法，都会打开对应产品的链接。
+
+## 向 Adapty 上报购买记录 \{#report-purchases-to-adapty\}
+
+当支付提供商确认购买后，从你的后端调用 [Set transaction](api-adapty/operations/setTransaction)。每次都需发送完整的购买类型请求，包括订阅更新和退款。使用以下 App2Web 值来标识用户画像、流程或付费墙以及产品：
+
+| 请求字段 | 值 |
+|---|---|
+| `adapty-profile-id` 请求头 | 会话的 `adapty_profile_id`。Adapty 会将此次购买记入该用户画像。 |
+| `variation_id`（请求体） | 会话的 `adapty_variation_id`。Adapty 用它将此次购买归因到对应的流程或付费墙。 |
+| `store` 和 `store_product_id`（请求体） | 商店（`stripe`、`paddle` 或您自定义商店的 **Store ID**）及产品。对于 Stripe 和 Paddle，将产品 ID 与价格 ID 用冒号连接，例如 `prod_ABC:price_123`。对于自定义商店，使用 **Store Product ID**。Adapty 通过[产品映射](#prepare-your-checkout)来授予访问权限。 |
+
+在提供商的交易或订阅记录中保留用户画像 ID 和实验变体 ID。在后续事件调用 **Set transaction** 时，请使用相同的 ID：
+
+- **续订**：为续订发送新的 `store_transaction_id`，并保持相同的 `store_original_transaction_id`。
+- **取消**：重用订阅的原始交易 ID 及其当前交易 ID。将 `renew_status` 设置为 `false`，将 `renew_status_changed_at` 设置为取消时间。
+- **退款**：重用退款交易的 ID。将 `refunded_at` 设置为退款时间，将 `cancellation_reason` 设置为 `refund`。若请求仅设置其中一个字段，Adapty 将拒绝该请求。
+
+对于网页订阅，请将应用内的取消按钮连接到您的服务提供商的订阅管理页面，或在后端处理取消操作。
+
+## 测试与上线 \{#test-and-go-live\}
+
+1. 使用你的支付提供商的测试环境。当你的后端上报测试交易时，将 `environment` 设置为 `Sandbox`。默认值为 `Production`。
+2. 进行测试购买，并按照 [App2Web 设置第 6 步](web-paywall#5-test-a-purchase) 中的说明验证交易和访问等级。
+3. 测试退款。如果你销售订阅产品，还需测试续订和取消订阅。验证你的后端是否将每次更新都上报到同一个 Adapty 用户画像。
+4. 在发布应用更新之前，切换到正式版结算 URL，并将实际交易上报时的 `environment` 设置为 `Production`。

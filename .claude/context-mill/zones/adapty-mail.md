@@ -41,11 +41,9 @@ core in-app paywall/subscription product.
   created, data sending, then either "Enable sending" (links to Settings > Project) or "Start sending" (links to our
   `mail-send-data-via-api`). It hides itself once complete. **The dashboard deep-links
   `mail-get-started` with no anchor**, so renumbering its headings is safe.
-- **The first sending domain has no "Add domain" button to click first.** With no domains, Email domains
-  opens the form already, so the only **Add domain** on screen is its submit; the dashed button appears
-  only once a domain exists (dashboard, 2026-08-26). Both `mail-get-started` and `mail-sending-domain`
-  told the reader to click it as step 1 *and* as the final step — the exact thing that blocked the
-  FunnelFox tech writer. Fixed in both on 2026-08-27.
+- **Sending-domain setup starts on the Domains page** (Mail dashboard and DNS verification behavior, checked 2026-12-08). Open **Domains** in the sidebar. An empty project opens the delegation form. The customer chooses an unused subdomain, such as `em.yourapp.com`, and adds four NS records for it at their DNS provider. If the project has room for a sending domain, Adapty Mail creates the first sending domain and its link subdomain under `em.yourapp.com` in this example. Adapty Mail maintains their records. **Add self-managed domain** is the alternative for customers who want to publish about 15 records per sending domain.
+- **DMARC is required for warm-up and initial sending setup** (Mail DNS verification behavior, checked 2026-12-08). The TXT value must match `v=DMARC1; p=reject` at the sending subdomain or the root domain. Adapty Mail publishes DMARC for delegated sending domains. The self-managed record list shows the root-domain policy, and a customer with a different root policy can publish the required value on the sending subdomain.
+- **The record status determines who acts** (Mail dashboard, checked 2026-12-08). A missing NS record or self-managed record is the customer's to publish. **Published, not visible yet** refers to a record Adapty Mail has published under the subdomain it manages. **Wrong value** on a managed record calls for **Check now**, then support if it persists. A self-managed record with that status needs a DNS change. The four setup stages for a delegated sending domain are **Sending records**, **Warm-up mailbox**, **Link subdomain**, and **Warm-up**.
 - **A brand can only be started from a store listing, in the UI.** The setup form offers **App Store** and
   **Google Play** only; empty state reads *"Drop in your App Store or Google Play link and we'll build a
   brand profile from it."*, submit is **Build my brand** (dashboard, 2026-08-26). **The restriction is the
@@ -163,53 +161,23 @@ core in-app paywall/subscription product.
   reader sees is the placeholder list on the dashboard's web paywall creation page. Unknown placeholders
   are left intact and a source the profile lacks resolves to `''`. There is no `cid` parameter and no
   `customer_user_id` placeholder anywhere in Adapty Mail's code.
-- **Deliverability is split by owner, and the split is what limits what we may claim.** Ours: the
-  14-step warm-up ladder (200 to 30000 sends/day), the intra-day smoothing of a tier's allowance on its
-  first day, tier promotion, and the throttle that fires when a limit is hit. Not ours: sending itself,
-  and the bounce/complaint/reject signals, are AWS SES's; the DNS identity requirements are SES's shape
-  (DKIM, MAIL FROM, DMARC); and warm-up traffic and its mailbox come from third-party warm-up services.
-  The root-domain-only rule and the fixed `mail.` / `email.` sending prefixes with the `hello.` MAIL
-  FROM prefix *are* our constants, so those are safe to state flatly. A provider-owned fact must be
-  attributed as the provider's, because it can change without us.
+- **Deliverability has several owners** (Mail dashboard and service behavior, checked 2026-12-08). Adapty Mail sets the sending limits and reviews tiers for each mailbox provider group. Amazon SES handles delivery and reports bounces, complaints, and rejections. The warm-up mailbox exchanges email through external services. Attribute provider behavior to the provider.
 - **Each sending domain has an optional Reply-to address** (verified 2026-10-14 against backend and
   dashboard code, both on the production line). It sits on the verified domain card under **Email
   sender name** and saves with it. The `hello@` From mailbox is the warm-up inbox and nobody reads it,
   so before this field existed every reader reply was lost — "my customers' replies vanish" is this.
   The address is a plain Reply-To header on each send: any domain, no verification or DNS. It applies
-  to emails sent after saving; empty means no header. Documented in `mail-sending-domain` §4 and a
+  to emails sent after saving; empty means no header. Documented in the sender settings section of `mail-sending-domain` and a
   troubleshooting row. Not confirmed: whether double opt-in confirmation emails carry it too — the
   send path suggests every email from the domain does, but no test was run.
-- **The domain layer was reshaped between 2026-07-23 and 2026-08-17, and the bullet above is now stale
-  in four places** (verified 2026-08-18 against backend and dashboard code; the multidomain,
-  custom-subdomain and DNS-validation releases are merged). (1) **A project holds up to five sending
-  domains**, released 2026-07-23. Sending picks a domain by probing candidates — the sticky
-  recipient-and-campaign pair first with **no fallback**, then oldest-domain pinning for profiles from
-  before that release, then newest-first — and throttles a message only when every candidate is over
-  quota. (2) **The sending prefix is customer-chosen**, one identity per domain, not the fixed
-  `mail`/`email` pair: `mail` is only the default, and the prefix is validated (63 chars, reserved
-  `www/smtp/admin/api/mx/dkim`, profanity + brand-impersonation screening by an LLM moderator that fails
-  open on outage). The two-prefix pair now applies only to domains registered before this change.
-  (3) **The ladder is 20 tiers starting at 100/day and ending at 57,000**, not 14 starting at 200; tier
-  21 means unthrottled. (4) **DNS has three record owners, not one** — SES identity (DKIM/MAIL FROM),
-  warm-up credentials (the warm-up-mailbox records under the sending subdomain), and a custom
-  hostname: a Cloudflare custom hostname `go.<domain>` serving media and tracked links; its active
-  state is a **required** gate for warm-up to start. Records now carry per-record `correct | mismatch |
-  missing` validation, and exports are CSV plus GoDaddy/Cloudflare zone files. Also corrected: the DNS
-  poll interval tops out at **1 hour**, not 32 minutes, and a warm-up domain **can be deleted after
-  verification** — the verified-identities guard applies only to pending domains, so only pre-warm-up
-  SES-only domains still need support to remove.
+- **Sending domains and delegated zones have separate project limits of five** (Mail dashboard and service behavior, checked 2026-12-08). Several sending domains can share a root within one project. Registration in another project blocks reuse. For the first sending domain under a subdomain it manages, Adapty Mail uses `mail1` for mail and `go1` for links. A self-managed domain defaults to `mail` and `go`. DNS verification covers the sender, warm-up mailbox, and link subdomain. A domain can send once its sending records verify and its link subdomain is active, while mailbox warm-up continues. **Check now** restarts verification after a timeout.
 - **The setup-order gate is real but narrower than "a flow must exist."** The dashboard's *Enable Adapty
   integration* button is disabled until the onboarding status reports data sending, which the backend
   computes as an active flow **or** "the project has ever called the ingestion API" (backend and
   dashboard code). So an API-only project satisfies the gate with no flow at all. The check is
   also UI-only — enabling the integration in the backend takes no flow into account — so "Enable sending
   last" is correct ordering advice, not an enforced invariant, and must not be written as one.
-- **Settings has three tabs — Company, Project, DNS — and neither "Email Domains" nor "Integrations"
-  is one of them.** The dashboard's own tab labels are the ground truth. The domain wizard is an
-  **Email domains** section inside **DNS**, and the integration is an **Adapty Integration** section
-  inside **Project**. On 2026-07-23 the dashboard folded the old Email Domains tab into DNS, which is
-  when the old paths went stale; the docs carried `Settings > Email Domains` in eight places and
-  `Settings > Integrations` in three until 2026-08-14. Two button labels sit behind the same flow gate
+- **Domains has its own sidebar entry.** The former Settings > DNS path is obsolete (Mail dashboard, checked 2026-12-08). Two button labels sit behind the same flow gate
   and are easy to swap by mistake: **Enable Adapty integration** on first setup, plain **Enable** when a
   disabled integration already exists. The tooltip is *"Set up at least one flow before enabling Adapty
   integration"* with no trailing period. Check these strings in the dashboard before writing any
@@ -277,7 +245,7 @@ core in-app paywall/subscription product.
 | mail-mcp | — | — | 14 | tutorial |
 | mail-profiles | — | marketer | 14 | tutorial |
 | mail-segments | — | marketer | 7 | tutorial |
-| mail-send-data-via-api | — | marketer | 5 | tutorial |
+| mail-send-data-via-api | — | marketer | 7 | tutorial |
 | mail-sending-domain | — | marketer | 13 | tutorial |
 | mail-skill | — | — | 4 | tutorial |
 | mail-suppression | — | marketer | 12 | tutorial |
@@ -338,8 +306,8 @@ live in `aliases.md` and are deliberately not repeated here.
 | "wrong sequence went out", "the broad audience swallowed my targeted one", "All Users row rejected on save" | `mail-flows` priority: the flows of one purpose are tried in priority order, the first segment that includes the profile wins, and later flows are never evaluated for that profile. A flow for **All Users** shows **Last** in the **Priority** column and always stays last. Which purpose gets the profile in the first place is the **Purposes** order (see the eligibility bullet in Sources of truth). |
 | "which trigger fires for a cancelled/failed/lapsed/refunded subscription", "add a custom trigger", "start emails on our own app event" | `mail-purposes` owns the rules; `mail-flows` keeps what each standard purpose is for. Nothing has been hard-coded since 2026-11-24: each purpose's **Entry rule** (events plus an optional condition) decides what starts it, and a project can edit every standard purpose except Double opt-in, reorder the marketing ones and add its own. Since 2026-11-27 the rules also take the project's own custom events, sent through the public API. Defaults that surprise people: trial users are **not** in Never purchased — starting a trial counts as an active subscription — and neither is anyone with a one-time purchase; Renewal cancelled and Expired each cover both paid and trial audiences, split via segment filters; Refunded starts on a subscription refund only; and a standard marketing sequence ends when the profile makes a one-time purchase or leaves the state it entered on, so a Billing issue sequence stops when the subscription expires, and Expired starts on the same event. |
 | "change the targeting on a running flow", "can't edit the segment filters", "combine two conditions with OR" | `mail-segments`. Filters lock as soon as the segment is Live (name and description stay editable) — to retarget, create a new segment and replace the flow (a flow's segment can't change). Filters are AND-only, one filter per field, and there's no audience-size preview. |
-| "emails going to spam", "why can we only send 100 a day", "delivery is trickling out over a week" | `mail-sending-domain` — warm-up, not a bug or a plan limit. Corrected 2026-08-18: every new domain starts at Tier 1 (**100**/day) and climbs **20** tiers to 57,000, and the claim that bounce or complaint rates pause or reverse advancement **is not in the code** (backend code, 2026-08-18) — a tier promotes on used-up allowance alone and never demotes, and a domain counts as warmed up at tier 21. Warm-up also has a second half the old row missed: a warm-up mailbox on the sending subdomain driven by a third-party warm-up service, which stays paused while its own MX/DKIM/SPF records are unverified. Audience size determines how long launch spreads out. |
-| "domain verification stuck", "we want to send from a subdomain", "change or delete our sending domain" | `mail-sending-domain`. Rewritten 2026-08-18 for the multidomain/custom-subdomain release — this row's old contents were stale on four counts, see the domain-layer bullet in Sources of truth. Root domains only and globally unique across projects still hold; now **up to five domains per project**, the **sending prefix is chosen at registration** (default "mail", fixed afterward, `hello.` MAIL FROM still ours), a 7-day verification window (records survive it), **10-second** manual-check cooldown, and **deleting a domain is a dashboard action** that destroys the warm-up mailbox and its reputation — only pre-warm-up domains hit *"Cannot delete: some identities are verified"* and need support. |
+| "emails going to spam", "why can we only send 100 a day", "delivery is trickling out over a week" | `mail-sending-domain` explains DNS verification, mailbox warm-up, and the daily limits for each mailbox provider group. Open rates and sending volume can affect a group's tier. The article owns the rates and limits (Mail service behavior, checked 2026-12-08). |
+| "domain verification stuck", "we want to send from a subdomain", "which DNS records do we add?" | `mail-sending-domain` owns both setup paths. Check whether the customer uses Adapty Mail’s name servers or manages each record. To use Adapty Mail’s name servers, the customer adds four NS records for an unused subdomain at their DNS provider. A self-managed sending domain needs its own records, including the exact DMARC policy. **Check now** restarts a delegation check that timed out. |
 | "this specific person stopped getting emails", "take someone off the suppression list", "GDPR erasure request" | `mail-suppression`. Two mechanisms that read alike and aren't: **suppression** excludes the profile from all future sends in the project (unsubscribe, bounce, complaint, reject, throttle), while a purpose's **Exit rule** (shown as **Stop condition met**, whatever the reason) only ends the current sequence — converting is one default reason, not the only one — and the profile stays eligible for other campaigns. Any bounce suppresses immediately, including a full mailbox; there's no soft/hard split and no retry. **Unsuppressing** still has no UI and is a support request. **Erasure no longer is** — corrected 2026-08-14: `POST /api/v1/profile/delete/` erases PII and cancels scheduled emails, resolving the profile by any of `external_profile_id` / `customer_user_id` / `email`, and it's final (a later save with the same identifiers won't resurrect the profile). If the ticket is about retries or a 404 on a second call, the answer is the identifier used, not a bug — see the `profile/delete/` idempotency bullet in Sources of truth. The one manual dashboard action is per-profile **Unsubscribe** on `mail-profiles`. |
 | "open rate is impossibly high", "bounce numbers don't break down", "range too wide warning" | `mail-analytics`. Adapty Mail counts an open when the tracking pixel loads, and Apple Mail Privacy Protection pre-fetches the pixel on iOS 15+ — clicks and revenue are the trustworthy signals. Bounces collapse hard and soft into one count. Counts are eventually consistent, not streaming. |
 | "attributed revenue doesn't match LTV", "which email drove the purchase" | `mail-profiles` for the per-customer view and the definition split (attributed revenue = purchases after engaging with a campaign; LTV = all revenue from all sources), `mail-analytics` for the aggregate view and the attribution rule. |
@@ -353,7 +321,7 @@ live in `aliases.md` and are deliberately not repeated here.
 
 ## Gaps and misses
 
-Five questions the 2026-08-27 pass could not settle. All turn on backend behaviour, and Adapty Mail's
+The 2026-08-27 pass left several questions open. All turn on backend behaviour, and Adapty Mail's
 backend code was not available to that pass — confirm with the Mail team. Each names the mechanism
 already checked, so the next agent does not redo the dashboard half. A sixth — whether a landing page can start a
 brand — **was settled** on 2026-08-27 via the live spec; the answer moved to Sources of truth, and the
@@ -371,15 +339,12 @@ cannot. Try it before recording a backend question as unanswerable.
 - **Can an email CTA deep-link into the app instead of a web page?** Checked in the dashboard: the manual
   URL field has no client-side validation, no URL- or scheme-related errors exist, and nothing mentions
   deep links, universal links or app links. The deciding logic is the backend's CTA URL building plus
-  the send-time rewrite through the `go.<domain>` tracking host.
+  the send-time rewrite through the link subdomain of the sending domain.
 - **Do imported historical transaction events classify a profile's purchase state**, or do only events
   arriving live enter purposes? Decides whether a one-time subscriber import can reach any purpose
   beyond Never purchased.
 - **Do erased profiles stay in campaign analytics?** The tombstone surviving deletion hints yes, but
   that is inference from the delete-idempotency bullet, not a finding.
-- **Does re-adding a domain after the 7-day window reissue DKIM tokens?** Both `mail-get-started` and
-  `mail-sending-domain` now tell the reader their registrar records still apply. If tokens are reissued,
-  that reassurance is actively harmful — the reader waits on records that can never verify.
 - **Campaign type exists as an analytics dimension in the backend, not in the dashboard** (checked
   2026-09-03): the backend can break analytics down by Marketing/Transactional, but no Group by / filter
   option in the dashboard renders it. So `mail-double-opt-in` tells readers to group by **Campaigns** to

@@ -35,7 +35,7 @@ outcomes.
 | id | role | audience | sections | sidebars |
 |---|---|---|---|---|
 | autopilot | entry | marketer | 7 | tutorial |
-| growth-advisor-recurring-checks | how-to | marketer | 6 | tutorial |
+| growth-advisor-recurring-checks | how-to | marketer | 5 | tutorial |
 | predicted-ltv-and-revenue | — | marketer | 9 | tutorial |
 | predictions-in-ab-tests | — | marketer | 5 | tutorial |
 <!-- /mill:auto -->
@@ -81,9 +81,11 @@ forecasts — and a ticket saying only "predictions are wrong" has to be disambi
 - **2026-11-17:** sidebar: AI Growth Advisor is a category again (landing `autopilot`), with
   `export-analytics-with-ai` (label "Audit your app with AI") and `growth-advisor-recurring-checks`
   as children; the "Use Adapty with AI agents" section keeps a link item to the skill article.
-  `growth-advisor-recurring-checks` documents the skill's scheduled checks (adapty-skills
-  `references/recurring-checks.md`, 2026-11-17): app health, one A/B test, every running A/B test;
-  reads only until the user answers. `ADAPTY_TOKEN` for checks off the user's machine is not
+  `growth-advisor-recurring-checks` documents the scheduled checks: app health (health-check skill,
+  `references/scheduled-checks.md`, 2026-12-02), one A/B test and every running A/B test
+  (growth-advisor, `references/recurring-checks.md`); reads only until the user answers. Since
+  2026-12-02 the health check is its own skill, documented in `health-check-skill` (pointer section
+  left in `export-analytics-with-ai`, "Health check"), and checks run only in the agent's or app's lasting scheduler, never cron. `ADAPTY_TOKEN` for checks off the user's machine is not
   documented on `developer-cli-authentication` (grep of `src/content/docs` for ADAPTY_TOKEN,
   2026-11-17: only the new article) — open: how a user gets the token value.
 - **2026-11-17:** screenshots `ai-growth-advisor-hypotheses.webp`, `-completed.webp`, `-empty.webp`

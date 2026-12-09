@@ -1,0 +1,141 @@
+---
+title: "Özel bir girişten flow değişkenini güncelle"
+description: "Özel bir kaydırıcı girişi ekleyin ve her değişikliği SendAppMessage ile açık flow'daki bir değişkene gönderin."
+metadataTitle: "Özel bir girişten flow değişkenini güncelle | Unity SDK | Adapty Dokümanları"
+---
+
+Bu tarifi izleyerek bir flow değişkenini otomatik olarak güncelleyen bir [özel giriş öğesi](flow-custom-elements) oluşturun. Bu örnekte, kullanıcıların haftalık antrenman hedeflerini seçtiği bir kaydırıcı ekliyorsunuz. Uygulamanız kaydırıcıyı yerel bir iOS veya Android görünümü olarak render eder ve her değişikliği C# kodunuza gönderir; bu kod da [`SendAppMessage`](flow-app-values) ile flow değişkenini günceller. Aynı ekrandaki metin ve koşullu öğeler, flow kapatılmadan anında güncellenir.
+
+Bu tarif, [iOS tarifindeki](custom-element-input) ve [Android tarifindeki](android-custom-element-input) flow kurulumunu ve yerel slider view'larını yeniden kullanır.
+
+## Başlamadan önce \{#before-you-start\}
+
+- Uygulamanızı Adapty Unity SDK 4.4 veya sonraki bir sürüme güncelleyin. Daha eski SDK sürümleri her özel element için [yedek içerik](flow-custom-elements#set-fallback-content) gösterir ve `SendAppMessage`'ı yok sayar.
+- Uygulamanızı flow'ları [getirme](unity-get-pb-paywalls) ve [görüntüleme](unity-present-paywalls) için yapılandırın.
+- Uygulamanızı özel elementler için, [Unity SDK ile özel elementleri görüntüleme](unity-flow-custom-elements) bölümünde açıklandığı şekilde yapılandırın.
+
+<CustomElementInputBuilderSetup />
+
+## 3. Yerel slider ve resolver'ı ekleyin \{#3-add-the-native-slider-and-resolver\}
+
+Her platform için slider view ve resolver'ı ekleyin ve her değişikliği `WorkoutSliderBridge` adlı bir Unity `GameObject`'ine iletin:
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+`Assets/Plugins/iOS` dizinine, [iOS tarifinin](custom-element-input#3-create-the-slider-view) 3. adımındaki `WorkoutSliderView`'ı ekleyin. `CustomElements.swift` dosyasında, `workout_slider` Type'ı ve `weekly_workout_slider` ID'si için `WorkoutSliderView`'ı döndürün ve her değeri `UnitySendMessage` ile iletin:
+
+```swift showLineNumbers title="Assets/Plugins/iOS/CustomElements.swift"
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        guard type == "workout_slider", id == "weekly_workout_slider" else {
+            return nil // another custom element: show the fallback
+        }
+        return AnyView(WorkoutSliderView { workouts in
+            UnityFramework.getInstance()?.sendMessageToGO(
+                withName: "WorkoutSliderBridge",
+                functionName: "OnWorkoutsChanged",
+                message: String(workouts)
+            )
+        })
+    }
+}
+
+@_cdecl("RegisterCustomElements")
+public func RegisterCustomElements() {
+    Task { @MainActor in
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+    }
+}
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Java)">
+
+`WorkoutSliderView`'ı [Android tarifi](android-custom-element-input#3-create-the-slider-view)'nin 3. adımının **Java** sekmesinden ve `WorkoutSliderResolver`'ı aynı tarifin 4. adımından kopyalayın. Her sınıfı `Assets/Plugins/Android` dizininde `package com.example.app;` ile başlayan ayrı bir dosyaya kaydedin.
+
+`CustomElements.java` dosyasında resolver'ı kaydedin ve her değeri `UnityPlayer.UnitySendMessage` ile iletin:
+
+```java showLineNumbers title="Assets/Plugins/Android/CustomElements.java"
+package com.example.app;
+
+
+public final class CustomElements {
+    public static void register(Context context) {
+        AdaptyUI.setCustomElementsResolver(
+                new WorkoutSliderResolver(workouts ->
+                        UnityPlayer.UnitySendMessage(
+                                "WorkoutSliderBridge",
+                                "OnWorkoutsChanged",
+                                String.valueOf(workouts)
+                        )
+                )
+        );
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+:::note
+Bu tarif, değişkeni güncellemek için C#'tan [`SendAppMessage`](flow-app-values#send-the-message) kullanır. Özel element bağlamında iOS'ta `sendMessage` veya Android'de `send` kullanmayın — bunlar gelecekteki Adapty özellikleri için ayrılmıştır.
+:::
+
+## 4. C#'tan açık flow'a değer gönderme \{#4-send-values-to-the-open-flow-from-c\}
+
+Aşağıdaki script'i sahnenizdeki `WorkoutSliderBridge` adlı bir `GameObject`'e ekleyin ve flow'u sunmadan önce açık `AdaptyUIFlowView`'ı atayın:
+
+```csharp showLineNumbers title="Assets/Scripts/WorkoutSliderBridge.cs"
+using System.Collections.Generic;
+using AdaptySDK;
+using UnityEngine;
+
+public class WorkoutSliderBridge : MonoBehaviour
+{
+    public AdaptyUIFlowView FlowView { get; set; }
+
+    // Called from iOS and Android native code when the slider value changes.
+    public void OnWorkoutsChanged(string value)
+    {
+        if (FlowView == null || !int.TryParse(value, out var workouts))
+        {
+            return;
+        }
+
+        var message = new Dictionary<string, object>
+        {
+            { "type", "set_variables" },
+            { "values", new Dictionary<string, object>
+                {
+                    { "weekly_workouts", workouts },
+                }
+            },
+        };
+
+        FlowView.SendAppMessage(message, (error) =>
+        {
+            if (error != null)
+            {
+                // handle the error
+            }
+        });
+    }
+}
+```
+
+## 5. Cihazda Test Edin \{#5-test-on-a-device\}
+
+Flow & Paywall Builder, uygulama kodunuzu çalıştıramaz; bu nedenle canvas yalnızca yedek paywall'ı gösterir. Kaydırıcıyı önizlemek için:
+
+1. [Flow'u yayınlayın](builder-save-publish). Önbelleğe alınmış sürüm yerine en son yayınlanan sürümü görmek için cihazı bir [test cihazı](test-devices) olarak kaydedin.
+2. Resolver'ı içeren bir uygulama derlemesi çalıştırın. Ekranı açın, kaydırıcıyı sürükleyerek veya dokunarak `5` konumuna getirin ve flow içindeki metnin `Target: 5 workouts per week` olarak değiştiğini doğrulayın.
+
+Yedek görünümü test etmek için `CustomElementsResolver`'ın (Android'de `WorkoutSliderResolver`) görünüm döndürmemesini sağlayın ve ekranı yeniden açın.
+
+Yedek görünümün slider yerine neden göründüğünü öğrenmek için Unity kılavuzunun [Cihazda test etme](unity-flow-custom-elements#test-on-a-device) bölümündeki talimatları izleyin.

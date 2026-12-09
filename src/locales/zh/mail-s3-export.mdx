@@ -1,0 +1,242 @@
+---
+title: "将 Adapty Mail 数据导出到 S3"
+description: "将 Adapty Mail 的邮件事件，以及其归因到邮件的购买和订阅事件，以每日 CSV 文件的形式导出到 Amazon S3、Cloudflare R2 或其他兼容 S3 的存储。"
+metadataTitle: "将数据导出到 S3 | Adapty Mail | Adapty 文档"
+---
+
+Adapty Mail 可以将数据以 CSV 文件的形式保存到你拥有的存储桶中，支持 Amazon S3、Cloudflare R2 或其他兼容 S3 的存储。每天 UTC 04:00，Adapty Mail 会将前一天收到的事件保存到以下一个或两个文件中：
+
+- **Transactions**：Adapty Mail 归因到您的邮件的购买和订阅事件，例如订阅开始、续费、取消或退款。每一行都包含归因邮件及其营销活动的 ID。
+- **Email events**：Adapty Mail 发送的每封邮件及其后续状态：打开、点击、退订、投诉、退信以及[双重确认订阅](mail-double-opt-in)的确认情况。
+
+使用交易文件在您自己的 BI 工具或数据仓库中分析邮件收入。使用邮件事件文件分析邮件互动情况，或在邮件退信、收件人投诉或取消订阅时更新您的 CRM。
+
+## 开始之前 \{#before-you-start\}
+
+准备以下内容：
+
+- **存储桶（Bucket）**：在 Amazon S3、Cloudflare R2 或其他兼容 S3 API 的存储服务中创建。由于文件中包含收件人的电子邮件地址，请务必将存储桶设为私有。
+- **访问密钥**：创建一个可向存储桶写入对象的访问密钥 ID 和秘密访问密钥。Adapty Mail 仅会向存储桶写入文件。
+    - **Amazon S3**：只需创建一条允许对存储桶对象执行 `s3:PutObject` 操作的 IAM 策略（`arn:aws:s3:::<bucket>/*`）即可。如需将密钥限制在存储桶的某个文件夹内，可使用 `arn:aws:s3:::<bucket>/<folder>/*`。有关 AWS 中的具体步骤，请参阅[如何创建 Amazon S3 凭证](s3-exports#how-to-create-amazon-s3-credentials)。
+
+## 设置导出 \{#set-up-the-export\}
+
+1. 在 Adapty Mail 中，前往 **Integrations** > **S3 storage**。
+2. 在 **Storage** 列表中，选择您的存储。然后指定存储桶的位置：
+    - **Amazon S3**：在 **Bucket region** 列表中，选择创建存储桶时所在的区域。
+    - **Cloudflare R2**：在 **Cloudflare account ID** 字段中，输入您的账户 ID。ID 由 32 个字符组成，可在 R2 概览页面找到。
+    - **Custom (S3-compatible)**：在 **Endpoint URL** 字段中，输入 `https://` 及存储的主机名，例如 `https://storage.example.com`。不要包含存储桶名称或任何路径。该存储必须满足以下条件：
+        - 接受来自互联网的 HTTPS 请求。
+        - 接受在路径中包含存储桶名称的请求，例如 `https://storage.example.com/<bucket>/<file>`。
+        - 接受针对 `us-east-1` 区域签名的请求。
+3. 填写 **Access key ID**、**Secret access key** 和 **Bucket name** 字段。
+4. 如需将文件保存在某个文件夹中，在 **Folder inside the bucket** 字段中输入文件夹路径，例如 `adapty-mail` 或 `exports/adapty-mail`。
+
+    导出覆盖一个 Adapty Mail 项目。若要将多个项目导出到同一个存储桶，请为每个项目单独设置一个文件夹：由于文件名不包含项目信息，同一文件夹中两个项目的文件会相互覆盖。
+
+<ZoomImage id="mail-s3-export-settings.webp" width="500px" alt="The S3 storage page with the storage, the bucket region, the access key, the bucket name, and the folder filled in" />
+
+5. 在 **Files to export** 下，选择要导出的每个文件对应的卡片。每个已选卡片会显示 **Events in the file** 复选框：选择要包含在该文件中的事件。有关每个文件内容的说明，请参阅[导出的文件](#the-exported-files)。
+
+    <ZoomImage id="mail-s3-export-files.webp" width="500px" alt="The Files to export block with the Transactions and Email events cards and the events selected in each" />
+
+6. 点击 **Save**。
+
+每次点击 **Save** 时，Adapty Mail 会验证相关设置：它会在第 4 步指定的文件夹中（或存储桶根目录）写入一个名为 `adapty_mail_export_check.txt` 的测试文件。该测试文件将保留在存储桶中。如果存储拒绝写入测试文件，Adapty Mail 将不会保存设置，**S3 storage** 页面会在对应字段下方显示具体原因。如需了解各种原因的处理方法，请参阅[查看导出历史记录](#review-the-export-history)。
+
+每次每日导出任务会保存运行前一天的文件，因此首批文件将在次日 04:00 UTC 之后出现。如需立即验证导出，请在 **Manual export** 下点击 **Export**。默认情况下，**From** 和 **To** 字段显示的是昨天的日期。文件将在几分钟内出现在 **Export history** 中。如需获取更早日期的文件，请[手动导出](#export-past-days)。
+
+## 导出历史数据 \{#export-past-days\}
+
+每日导出仅保存前一天的文件。如需获取更早的文件，请手动导出，例如：
+
+- 在您完成导出设置，或暂停后重新开启导出之后。
+- 当 Adapty Mail 未能成功保存文件时。
+- 在您对文件或其事件保存变更之后。
+
+要导出过去的数据，请前往 **S3 storage** 页面的 **Manual export** 部分。该部分在您[完成导出设置](#set-up-the-export)后显示。在 **From** 字段中选择起始日期，在 **To** 字段中选择结束日期，然后点击 **Export**。文件将在几分钟内出现在导出历史记录中。
+
+- **范围**：每次导出最多 31 天，时间范围从过去任意一天到昨天（UTC）。如需导出更长周期的数据，请分多次导出。
+- **文件**：对于每一天，Adapty Mail 会保存所有在 **Files to export** 下选中的文件及其对应的事件。手动导出使用已保存的设置，因此请在点击 **Export** 之前先点击 **Save**。
+- **已有文件**：Adapty Mail 会替换桶中同一天已存在的文件。
+- **暂停导出**：即使每日导出已暂停，手动导出仍可正常使用。
+
+## 查看导出历史 \{#review-the-export-history\}
+
+在 **S3 storage** 页面，**Export history** 列出了 Adapty Mail 最近尝试保存的 60 个文件，按时间倒序排列。每一行代表某一天的一个文件。如果你重新导出某一天的数据，新记录会显示在顶部，之前的记录仍保留在下方。若导出 31 天数据且每天包含两个文件，共生成 62 条记录，历史记录将无法完整显示。各列说明如下：
+
+- **Data for**：文件所涵盖的日期。
+- **File**：文件名称。
+- **Status**：**Saved**（已保存），或 **Failed**（失败）及失败原因。
+- **Exported at**：Adapty Mail 尝试保存文件的时间，以您浏览器的时区显示。
+
+<ZoomImage id="mail-s3-export-history.webp" width="700px" alt="The export history with saved files for two days and two failed files with the reason Access denied" />
+
+Adapty Mail 不会重试上传失败的文件，也不会就失败情况向您发出通知。要检测上传失败，请验证每天的文件是否都已到达您的存储桶：即使某天没有事件，也应该有一个文件。如需恢复某天的数据，请先排查原因，然后[手动导出该天的数据](#export-past-days)。
+
+| 原因 | 处理方式 |
+| --- | --- |
+| **The storage does not know this access key ID** | 如果访问密钥已被删除，请创建新的访问密钥，并填写对应的 **Access key ID** 和 Secret access key。否则，请修正 **Access key ID** 字段。 |
+| **The storage did not accept the secret access key** | 请重新输入 Secret access key。 |
+| **The bucket does not exist** | 请修正 **Bucket name** 字段。 |
+| **Access denied: the keys may not write to this bucket** | 请为该访问密钥授予向 Bucket 写入对象的权限。 |
+| **The bucket is in another region** | 对于 Amazon S3，请在 **Bucket region** 列表中选择对应的区域。对于自定义存储，请确保该存储接受以 `us-east-1` 区域签名的请求。 |
+| **Could not reach the storage** | 请确保该存储可从互联网访问。 |
+| **Could not find this address** | 请修正 **Cloudflare account ID** 或 **Endpoint URL** 字段。 |
+| **The address must be reachable from the internet** | 请输入可从互联网访问的存储地址。Adapty Mail 不支持连接到私有网络中的地址。 |
+| **The storage did not accept the file**，括号中附有错误代码 | 请在您所用存储的文档中查阅该错误代码。 |
+| **Could not write to the bucket**，后附详细信息 | 详细信息中说明了具体原因，例如 Bucket 名称无效。请修正 **Bucket name** 字段或存储地址。 |
+
+## 暂停或删除导出 \{#pause-or-delete-the-export\}
+
+- **暂停**：如需停止每日导出并保留设置，请在 **S3 storage** 页面关闭顶部的开关，然后点击 **Save**。暂停期间的数据 Adapty Mail 不会补发。重新开启导出后，如需获取暂停期间的文件，请[手动导出](#export-past-days)。如果保存暂停操作时存储拒绝了[测试文件](#set-up-the-export)（例如因为你已删除访问密钥），请直接删除导出配置。
+- **删除**：如需停止每日导出并清除密钥和设置，请在 **S3 storage** 页面点击顶部的垃圾桶图标，然后点击 **Delete integration**。Adapty Mail 不会删除你存储桶中的文件，导出历史记录也会保留——重新配置导出后，页面将再次显示历史记录。
+
+## 导出的文件 \{#the-exported-files\}
+
+Adapty Mail 将两个文件保存到同一文件夹中，与测试文件 `adapty_mail_export_check.txt` 并列。每个文件以其内容和所涵盖的日期命名。若只需加载交易数据或邮件事件数据，可按文件名进行筛选：
+
+- `transactions_YYYY-MM-DD.csv`
+- `email_events_YYYY-MM-DD.csv`
+
+以下规则适用于两个文件：
+
+- **日期是 Adapty Mail 收到事件的日期**：文件包含 Adapty Mail 在文件名对应日期的 00:00:00 至 23:59:59 UTC 期间收到的事件。Adapty Mail 收到事件的时间可能晚于事件实际发生的时间，例如当商店延迟上报购买记录时。如需按事件实际发生日期统计，请按 `event_datetime` 分组，并将后续几天的文件一并纳入。[Analytics](mail-analytics#pick-a-time-range) 页面上的 **Event date** 选项采用相同的统计方式。
+- **第一行为列名**：即使某天没有事件，该天的文件仍然存在，且仅包含该行。
+- **时间采用 UTC**：格式为 ISO 8601，例如 `2026-12-02T14:17:00+00:00`。时间也可包含六位小数秒，例如 `2026-12-02T14:17:00.482913+00:00`。同一列中可能同时存在两种格式的时间。
+- **新列添加在末尾**：Adapty Mail 可在最后一列之后新增列。已有列的顺序保持不变。重新导出的文件会包含新列，而存储桶中的旧文件不会更新。读取所有文件时，请以第一行的列名为准。
+- **文件为标准 CSV 格式**：编码为 UTF-8，值之间以逗号分隔，每行末尾为 `\r\n`。包含逗号、双引号或换行符的值会用双引号括起，值内部的双引号会被转义为两个双引号。单元格为空表示该事件在该列没有对应的值。
+- **重新导出某天的数据会替换原文件**：新文件反映导出时刻的最新数据。例如，若某个用户画像在上次导出后已被删除，则 `email` 字段为空，且文件中只包含当前所选的事件。各行没有独立的 ID。如需重新加载某天的数据，请先删除从该天旧文件中加载的记录，再加载新文件。
+
+### 两个文件中的列 \{#columns-in-both-files\}
+
+| 列名 | 描述 |
+| --- | --- |
+| `event_type` | 事件类型。不同文件中的值有所不同：详见[交易记录](#transactions)和[邮件事件](#email-events)。 |
+| `event_datetime` | 事件发生的时间。 |
+| `received_at` | Adapty Mail 收到该事件的时间。 |
+| `profile_id` | Adapty Mail 中[用户画像](mail-profiles)的 ID。这不是 Adapty 用户画像 ID，也不是您的客户用户 ID。 |
+| `email` | 导出时该用户画像的邮箱地址。若该用户画像在导出前已被删除，则为空。 |
+| `purpose_id` | 营销活动所属[目的](mail-purposes)的 ID。 |
+| `segment_id` | 发送该邮件的流程所属[市场细分](mail-segments)的 ID。对于内置的 [**All Users**](mail-segments#the-all-users-system-segment) 市场细分，ID 为 `00000000-0000-0000-0000-000000000000`。 |
+| `ab_test_id` | 该邮件所属 [A/B 测试](mail-ab-testing)的 ID。永不为空：发送单个营销活动的流程会以单一变体的 A/B 测试形式运行该活动。**A/B Tests** 页面不会列出此类测试。 |
+| `ab_test_variation_id` | 该 A/B 测试对应变体的 ID。 |
+| `campaign_id` | 营销活动的 ID。 |
+| `campaign_email_id` | 营销活动中该邮件的 ID。所有收到该邮件的收件人共享同一 ID。 |
+| `language` | 邮件的语言代码，例如 `en`、`fil` 或 `pt-BR`。 |
+| `email_order` | 该邮件在序列中的位置，从 1 开始计数。 |
+| `scheduled_execute_at` | 邮件计划发送的时间。[Analytics](mail-analytics#pick-a-time-range) 页面上的**发送日期**选项按此时间统计事件。 |
+
+存储桶中已有的文件会保留您后来删除的用户画像地址。若要从这些文件中也清除该地址（例如应对数据删除请求），请[重新导出相应日期的数据](#export-past-days)。在新生成的文件中，已删除用户画像的 `email` 字段将为空。
+
+### 将文件与您的数据合并 \{#join-the-files-with-your-data\}
+
+这些文件中不包含 Adapty 用户画像 ID 或您的 customer user ID。若要将这些文件与其他数据合并，请匹配以下列：
+
+- **用户**：将 `email` 与您数据中的电子邮件地址进行匹配。Adapty Mail 无法更改用户画像的电子邮件地址。已删除的用户画像的 `email` 为空，因此请在首次匹配用户时保存其 `profile_id`。
+- **用户画像的其他 ID**：要查看某个用户画像的 Adapty 用户画像 ID 及其他外部 ID，请在 [Profiles](mail-profiles) 中搜索其 `profile_id`。用户画像页面会在 **External Profile IDs** 下列出相关信息。
+- **名称**：文件中只有 ID，没有名称。营销活动、市场细分、目的或 A/B 测试的 ID 位于其在 Adapty Mail 中的页面地址中，例如 `campaigns/<campaign_id>/edit`。
+- **流程**：文件中没有流程 ID。一个目的针对每个市场细分最多只有一个流程，因此 `purpose_id` 和 `segment_id` 共同确定该流程。
+
+### 交易记录 \{#transactions\}
+
+交易记录文件中，每行对应一条 Adapty Mail [归因到某封邮件](mail-analytics#revenue-attribution)的订阅或购买事件。未归因到任何邮件的事件不会出现在文件中。当续订与较早的一笔付款属于同一订阅和产品时，Adapty Mail 会将该续订归因到该笔付款对应的邮件。即使没有新的点击，文件也会包含某封邮件所触发的订阅的所有续订记录。
+
+该文件包含所有[通用列](#columns-in-both-files)以及以下列：
+
+| 列 | 描述 |
+| --- | --- |
+| `store` | 交易来源的应用商店，例如 `app_store`、`play_store` 或 `stripe`。 |
+| `store_product_id` | 商店中产品的 ID。 |
+| `store_transaction_id` | 商店中交易的 ID。 |
+| `store_original_transaction_id` | 订阅首次交易的 ID。对于一次性购买，即该交易本身的 ID。 |
+| `purchased_at` | 交易发生的时间。 |
+| `originally_purchased_at` | 订阅首次交易发生的时间。 |
+| `price_usd` | 交易金额（美元）。退款金额为负数。对于非付款或退款的事件（如 `subscription_renewal_cancelled` 或 `subscription_expired`），该字段为空。对于未附带金额的付款或退款，该字段也可能为空。 |
+
+`event_type` 的可能取值如下：
+
+| 值 | 复选框 | 描述 |
+| --- | --- | --- |
+| `subscription_started` | **Subscription started** | 用户开始了订阅。 |
+| `subscription_renewed` | **Subscription renewed** | 订阅续订了另一个周期。 |
+| `subscription_renewal_cancelled` | **Renewal cancelled** | 用户关闭了自动续订。访问权限将持续到付费周期结束，之后过期。 |
+| `subscription_renewal_reactivated` | **Renewal resumed** | 用户在周期结束前重新开启了自动续订。 |
+| `billing_issue_detected` | **Billing issue** | 续订扣费失败。应用商店会重新尝试扣费。 |
+| `entered_grace_period` | **Entered grace period** | 应用商店在重新尝试扣费的同时，继续保持访问权限开放数天。 |
+| `subscription_refunded` | **Subscription refunded** | 应用商店退还了订阅扣款。 |
+| `subscription_expired` | **Subscription expired** | 订阅访问权限已终止。 |
+| `non_subscription_purchase` | **One-time purchase** | 用户进行了一次性购买。 |
+| `non_subscription_purchase_refunded` | **One-time purchase refunded** | 应用商店退还了一次性购买的款项。 |
+
+`price_usd` 各行的总和是收入减去退款后的结果。[Analytics](mail-analytics#whats-tracked) 页面上的**收入**仅累加 `subscription_started`、`subscription_renewed` 和 `non_subscription_purchase` 这几行，因此退款不会降低该收入值。
+
+各列按以下顺序排列：
+
+```text
+event_type,event_datetime,received_at,store,store_product_id,store_transaction_id,store_original_transaction_id,purchased_at,originally_purchased_at,price_usd,profile_id,purpose_id,segment_id,ab_test_id,ab_test_variation_id,campaign_id,campaign_email_id,language,email_order,scheduled_execute_at,email
+```
+
+### 邮件事件 \{#email-events\}
+
+邮件事件文件中，每条记录对应 Adapty Mail 发送的一封邮件所产生的一个事件。通过 **Send test email** 发送的测试邮件不会在文件中生成任何事件。
+
+该文件包含所有[通用字段](#columns-in-both-files)以及以下字段：
+
+| 列 | 描述 |
+| --- | --- |
+| `event_subtype` | 事件详情：邮件退回的原因、投诉的内容或被点击的链接。其他事件类型此字段为空。`bounce`、`complaint` 或 `click` 也可能为空值，例如当事件携带的原因 Adapty Mail 无法识别时。 |
+| `scheduled_email_id` | 发送给某个用户画像的单封邮件的 ID。该邮件的所有事件共享同一个 `scheduled_email_id`，因此可以将 `send` 与其对应的 `open`、`click` 或 `bounce` 关联起来。 |
+
+`event_type` 的可选值如下：
+
+| 值 | 复选框 | 描述 |
+| --- | --- | --- |
+| `send` | **Send** | Amazon SES（Adapty Mail 的邮件发送服务）已接受该邮件并进行投递。 |
+| `open` | **Open** | 收件人打开了邮件。[Apple Mail 可能会导致打开次数虚高](mail-analytics#whats-tracked)。 |
+| `click` | **Click** | 收件人点击了 CTA 按钮、主图或 Logo。 |
+| `bounce` | **Bounce** | 邮件未能成功投递。 |
+| `complaint` | **Complaint** | 邮件服务商收到了关于该邮件的投诉，通常是收件人将其标记为垃圾邮件。 |
+| `unsubscribe` | **Unsubscribe** | 收件人已取消订阅。 |
+| `confirmation` | **Confirmation** | 收件人通过[二次确认](mail-double-opt-in)邮件验证了其电子邮件地址。 |
+
+`event_subtype` 的可能值如下：
+
+| `event_type` | `event_subtype` | Description |
+| --- | --- | --- |
+| `bounce` | `bounce_hard` | 邮箱服务商回复该邮箱不存在。 |
+| `bounce` | `bounce_invalid_address` | Amazon SES 在自身验证检查后拒绝了该地址，邮件未到达邮箱服务商。 |
+| `bounce` | `bounce_blocked` | 该地址在 Amazon SES 的抑制列表中，因此 Amazon SES 未发送该邮件。 |
+| `bounce` | `bounce_mailbox_full` | 在 Amazon SES 重试投递期间，邮箱始终处于已满状态。 |
+| `bounce` | `bounce_deferred` | 在 Amazon SES 重试投递期间，临时故障持续存在。 |
+| `bounce` | `bounce_content_rejected` | 邮箱服务商拒绝了该邮件，例如因邮件过大。 |
+| `complaint` | `complaint_abuse` | 收件人将邮件标记为垃圾邮件。 |
+| `complaint` | `complaint_fraud` | 收件人将邮件举报为欺诈或网络钓鱼。 |
+| `complaint` | `complaint_not_spam` | 收件人将邮件从垃圾邮件文件夹中移出。 |
+| `complaint` | `complaint_auth_failure` | 邮箱服务商报告该邮件验证失败。 |
+| `complaint` | `complaint_virus` | 邮箱服务商报告邮件中存在病毒。 |
+| `complaint` | `complaint_other` | 邮箱服务商发送了一条无已知类别的投诉。 |
+| `complaint` | `complaint_blocked` | 该地址在 Amazon SES 的抑制列表中，因此邮件未发出，无人投诉。 |
+| `click` | `click_cta` | 收件人点击了 CTA 按钮。 |
+| `click` | `click_image` | 收件人点击了主图。 |
+| `click` | `click_logo` | 收件人点击了 Logo。 |
+
+已投递的邮件本身没有对应的事件。要估算已投递邮件数量，可以统计有 `send` 事件但没有 `bounce` 事件的邮件，同时排除带有 `complaint_blocked` 投诉的邮件——这类邮件实际上未能发出。要匹配同一封邮件的事件，请使用 `scheduled_email_id`。`bounce` 事件可能在 `send` 事件发生数小时后才会出现，因此还需要读取后续几天的文件。最终结果可能与 [Analytics](mail-analytics#whats-tracked) 页面上的 **Delivered** 数据有所出入，因为后者仅统计 Amazon SES 已确认的投递量。
+
+Adapty Mail 每次邮件跟踪像素加载时会添加一个 `open` 事件，每次点击时会添加一个 `click` 事件。若要统计已打开或已点击的邮件数量，请计算这些事件中不同的 `scheduled_email_id` 值的个数。[Analytics](mail-analytics#whats-tracked) 页面上的 **Opened** 和 **Clicked** 统计方式相同。
+
+发生 `bounce`、`complaint` 或 `unsubscribe` 后，Adapty Mail 会[屏蔽该用户画像](mail-suppression#suppression-removal-from-mailing-list)。
+
+邮件事件文件并未列出所有被屏蔽的用户画像。Adapty Mail 还会屏蔽以下用户画像，且文件中不会产生任何事件：
+
+- 邮件地址在到达 Adapty Mail 时[验证失败](mail-suppression#address-verification-failed)的用户画像。
+- 有人在 Adapty Mail 中[在其页面上取消订阅](mail-profiles#unsubscribe-a-profile)的用户画像。
+- Amazon SES 拒绝发送其邮件的用户画像。
+
+如需查看某个用户画像被屏蔽的原因，请在 [Profiles](mail-profiles) 中查找该用户画像，其页面顶部会注明屏蔽原因。
+
+各列按以下顺序排列：
+
+```text
+event_type,event_subtype,event_datetime,received_at,scheduled_email_id,profile_id,purpose_id,segment_id,ab_test_id,ab_test_variation_id,campaign_id,campaign_email_id,language,email_order,scheduled_execute_at,email
+```

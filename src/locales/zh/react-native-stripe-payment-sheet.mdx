@@ -36,12 +36,40 @@ App Store 要求数字内容和功能必须使用应用内购买（[指南 3.1.1
 
 流程通过自定义标签显示 Stripe 价格。自定义标签是应用在加载流程时传递给流程的文本值。Adapty 不会对自定义标签的值进行任何格式化处理，因此请按照用户看到的形式传递每个价格，例如"$29.00"。
 
-1. 在 Flow & Paywall Builder 中，为每个价格[创建一个 **String** 变量](flow-custom-tags#create-a-custom-tag)，例如 `stripe_monthly_price` 和 `stripe_annual_price`，并选择 **Value comes from outside the app**。将每个变量的 **Initial value** 设置为当前价格。如果应用无法加载价格，用户将看到初始值，因此请确保初始值与您的 Stripe 价格保持一致。
-2. [将每个标签插入到文本元素中](flow-custom-tags#add-a-custom-tag-to-a-text-element)，例如套餐按钮的标签。
+1. 在 Flow & Paywall Builder 中，为每个价格[创建一个 **String** 变量](flow-custom-tags#create-a-custom-tag)，例如 `stripe_monthly_price` 和 `stripe_annual_price`，并勾选 **Set by the app** 复选框。将每个变量的 **Initial value** 设置为当前价格。如果应用无法加载价格，用户将看到初始值，因此请确保初始值与您的 Stripe 价格保持一致。
+2. [将每个标签插入文本元素](flow-custom-tags#add-a-custom-tag-to-a-text-element)，例如方案按钮的标签。
 3. 在应用中，在加载流程之前先从后端获取价格。
 4. 在视图参数的 `customTags` 字段中传入价格。
 
-以下函数用于加载流程并使用您的 Stripe 价格构建其视图参数。它同时返回流程对象，因为您的后端会将流程的 `variationId` 写入 Stripe 订阅。您可以在[从流程打开 PaymentSheet](#open-paymentsheet-from-the-flow) 中展示该流程。
+以下函数会加载流程并使用您的 Stripe 价格构建其视图参数。同时返回流程对象，因为您的后端会将流程的 `variationId` 写入 Stripe 订阅。您可以在[从流程打开 PaymentSheet](#open-paymentsheet-from-the-flow) 中展示该流程。
+
+<Tabs groupId="react-native-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```typescript showLineNumbers title="React Native"
+
+export type StripeFlow = {
+  flow: AdaptyFlow;
+  params: CreateFlowViewParamsInput;
+};
+
+export async function loadStripeFlow(): Promise<StripeFlow> {
+  // If the prices fail to load, the flow shows the tags' initial values
+  const prices = await Backend.fetchPrices().catch((): Record<string, string> => ({}));
+
+  const flow = await adapty.getFlow('YOUR_PLACEMENT_ID');
+  const customTags: Record<string, string> = {};
+  if (prices.monthly) customTags.stripe_monthly_price = prices.monthly;
+  if (prices.annual) customTags.stripe_annual_price = prices.annual;
+
+  const preferredLocales = getLocales().map((locale) => locale.languageTag);
+
+  return { flow, params: { preferredLocales, customTags } };
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```typescript showLineNumbers title="React Native"
 
@@ -62,6 +90,9 @@ export async function loadStripeFlow(): Promise<StripeFlow> {
   return { flow, params: { customTags } };
 }
 ```
+
+</TabItem>
+</Tabs>
 
 `Backend` 是您后端接口的客户端，来自[在您的后端创建订阅](#create-the-subscription-on-your-backend)。
 
@@ -89,7 +120,7 @@ export async function loadStripeFlow(): Promise<StripeFlow> {
 4. 保存用户选择的产品。流程会将每次选择上报给 `onProductSelected` 处理器。在付费墙编辑工具中构建的流程默认不会上报用户选择的产品，因此请以在编辑工具中设置为已选中的产品作为初始值。如果 A/B 测试的各实验变体选择了不同的产品，则分别保存每个变体的默认产品。
 5. 当应用收到 `pay_with_stripe` 时，使用已保存产品对应的 Stripe 方案，调用[从流程打开 PaymentSheet](#open-paymentsheet-from-the-flow) 中 `StripeCheckout` 的 `pay` 方法。
 
-流程中显示的是这些产品在 App Store 中的价格，该价格因销售地区而异。PaymentSheet 收取的则是 Stripe 价格。若要在用户点击前显示 Stripe 价格，请[将其作为自定义标签传入](#show-stripe-prices-in-the-flow)，并在每个方案卡片中显示，例如"或 $29.00/月（银行卡支付）"。自定义标签的值在流程打开后不会改变，因此单个链接无法显示所选方案的价格。
+流程显示这些产品的 App Store 价格，不同商店区域价格有所不同。PaymentSheet 收取的是 Stripe 价格。若要在用户点击前展示 Stripe 价格，请[将其作为自定义标签传入](#show-stripe-prices-in-the-flow)，并在每个套餐卡片中显示，例如"或 $29.00/月（银行卡支付）"。来自 `customTags` 的自定义标签值在流程打开期间不会改变，因此单个链接无法显示所选套餐的价格。在 SDK 4.4.0 及更高版本中，若要在单个链接中显示该价格，可在用户选择产品时[将其发送到流程](flow-app-values#update-a-custom-tag-in-the-open-flow)。
 
 ## 在您的后端创建订阅 \{#create-the-subscription-on-your-backend\}
 
@@ -560,6 +591,6 @@ Stripe 订阅不会出现在用户 iOS 设置中的 App Store 订阅列表，也
 
 ## 限制 \{#limitations\}
 
-- **流程无法接收 Stripe 结果**：流程无法在 Stripe 支付成功、取消或失败后跳转到其他页面。您的应用需关闭流程并自行决定后续展示的内容。
-- **自定义标签中的价格为纯文本**：流程会按应用传入的值原样显示自定义标签，不会基于此计算其他数值（例如每周价格或折扣）。如需展示多个值，请分别传入各自的标签。
-- **自定义标签的值在流程打开期间保持不变**：如需显示新价格，请重新加载流程。
+- **流程无法从 PaymentSheet 接收 Stripe 结果**：您的应用会关闭流程并显示后续内容。在 SDK 4.4.0 或更高版本中，若要在 PaymentSheet 关闭后显示流程的下一个页面，请[将结果发送给流程](flow-app-values#register-the-user-and-wait-for-the-result)。
+- **自定义标签中的价格为纯文本**：流程按照应用传入的值原样显示自定义标签，不会据此计算其他值（如每周价格或折扣）。请将每个值作为独立标签分别传入。
+- **`customTags` 中的自定义标签值在流程打开期间保持不变**：如需显示新价格，请重新加载流程。在 SDK 4.4.0 或更高版本中，若要在不重新加载的情况下更新价格，请[将新价格发送给已打开的流程](flow-app-values#update-a-custom-tag-in-the-open-flow)。

@@ -51,39 +51,44 @@ Trạng thái hiển thị các bước thiết lập giống như trên dashboa
 
 | Trường | Giá trị |
 |---|---|
-| `credentials` | `present` hoặc `missing`: cho biết ứng dụng có khóa App Store mà Retention Messaging sử dụng hay không. |
-| `registration_status` | `registered` hoặc `not_registered`: cho biết Apple đã cấp quyền truy cập vào Retention Messaging API cho ứng dụng hay chưa. |
+| `credentials` | `present` khi Adapty có thể ký token bằng khóa In-App Purchase của ứng dụng. Nếu không, là `missing`. |
+| `registration_status` | Deprecated. Trạng thái là `not_registered` khi `credentials` là `missing` hoặc `sandbox.probe_error` đang hiện diện. Nếu không thì là `registered`. |
 | `sandbox.realtime_url_status`, `production.realtime_url_status` | `not_configured`, `configured_to_other_url`, hoặc `configured_to_adapty`: nơi Apple gửi các yêu cầu trong từng môi trường. |
+| `sandbox.probe_error`, `production.probe_error` | Chỉ hiển thị khi quá trình kiểm tra của Apple đối với môi trường đó thất bại. `key_rejected`: Apple từ chối khóa In-App Purchase. `no_access`: Apple chưa cấp quyền truy cập Retention Messaging API cho ứng dụng trong môi trường đó. Hãy coi bất kỳ giá trị nào khác là một lần kiểm tra thất bại và đọc lại trạng thái sau. Khi giá trị này đang hiện diện, `realtime_url_status` của môi trường đó là `not_configured` và không đến từ Apple. Hãy giải quyết lỗi kiểm tra trước khi cấu hình URL, vì CLI chỉ có thể cảnh báo về việc thay thế khi trạng thái báo cáo một URL đang tồn tại trên máy chủ khác. |
 | `sandbox.performance_test_status` | `not_started`, `running`, `passed`, hoặc `failed`. |
 
 :::note
 Một số thao tác đọc cũng cập nhật Adapty, giống như dashboard:
-- Trong khi bài kiểm tra hiệu suất đang chạy, `setup-status` sẽ hỏi Apple về kết quả kiểm tra và lưu lại. `realtime-url configure` thực hiện thao tác đọc tương tự trước khi yêu cầu xác nhận, vì vậy kết quả vẫn được lưu ngay cả khi bạn từ chối sau đó.
-- `messages list`, `messages get`, và thao tác đọc mà `messages update` thực hiện trước khi ghi sẽ hỏi Apple về trạng thái review của từng thông báo và lưu trạng thái mới. Nếu Apple đã phê duyệt một thông báo, thao tác đọc sẽ chuyển nó sang trạng thái `live` ngay lập tức. Adapty cũng tự kiểm tra review của Apple, vì vậy một thông báo được phê duyệt sẽ tự động được phát trực tiếp mà không cần thao tác đọc.
+- Trong khi bài kiểm tra hiệu suất đang chạy, `setup-status` hỏi Apple về kết quả của bài kiểm tra và lưu lại. `realtime-url configure` thực hiện thao tác đọc tương tự trước khi yêu cầu phê duyệt, vì vậy nó lưu kết quả ngay cả khi bạn từ chối sau đó. Trong khi `sandbox.probe_error` tồn tại, `setup-status` không hỏi Apple về kết quả và hiển thị trạng thái đã lưu của bài kiểm tra.
+- `messages list`, `messages get`, và thao tác đọc mà `messages update` thực hiện trước khi ghi đều hỏi Apple về trạng thái xét duyệt của từng tin nhắn và lưu trạng thái mới. Nếu Apple đã phê duyệt một tin nhắn, thao tác đọc sẽ chuyển ngay tin nhắn đó sang trạng thái `live`. Adapty cũng tự kiểm tra xét duyệt của Apple, vì vậy một tin nhắn được phê duyệt sẽ tự động được phát hành mà không cần thao tác đọc nào.
 :::
 
-## Kết nối realtime URL \{#connect-the-realtime-url\}
+## Kết nối URL thời gian thực \{#connect-the-realtime-url\}
 
-Apple gửi một yêu cầu đến realtime URL khi người đăng ký mở màn hình **Cancel Subscription**. Adapty phản hồi yêu cầu này với thông điệp của bạn. Để đọc Adapty URL, chạy lệnh:
+Apple gửi yêu cầu đến URL thời gian thực khi người đăng ký mở màn hình **Cancel Subscription**. Adapty phản hồi yêu cầu này bằng thông điệp của bạn. Để đọc URL của Adapty, chạy lệnh:
 
 ```bash
 adapty retention-messaging realtime-url get --app <app-id>
 ```
 
-Cùng một URL phục vụ cho cả `sandbox` và `production`. Bạn cung cấp URL này cho Apple khi [yêu cầu quyền truy cập](retention-messaging-setup#request-access-from-apple).
+Cùng một URL phục vụ cả `sandbox` và `production`. Bạn cung cấp URL này cho Apple khi [yêu cầu quyền truy cập](retention-messaging-setup#request-access-from-apple).
 
-Để thiết lập Adapty URL trong Apple cho một môi trường cụ thể, chạy lệnh:
+Trước khi cấu hình URL, hãy [đọc trạng thái thiết lập](#read-the-setup-status). Nếu môi trường có `probe_error`, hãy khắc phục lỗi và đọc lại trạng thái thiết lập.
+
+Để đặt Adapty URL trong Apple cho `sandbox`, chạy lệnh sau.
 
 ```bash
 adapty retention-messaging realtime-url configure --app <app-id> --mode sandbox
 ```
 
-Hãy cấu hình `sandbox` trước. Adapty sẽ từ chối `production` cho đến khi [bài kiểm tra hiệu suất](#run-the-performance-test) vượt qua. Khi bạn cấu hình `sandbox`, Adapty cũng tạo một tin nhắn test ẩn dùng cho bài kiểm tra hiệu suất. Tin nhắn này không xuất hiện trong danh sách tin nhắn.
+Hãy cấu hình `sandbox` trước. Adapty sẽ từ chối `production` cho đến khi [bài kiểm tra hiệu năng](#run-the-performance-test) vượt qua. Khi bạn cấu hình `sandbox`, Adapty cũng tạo một tin nhắn kiểm tra ẩn dành cho bài kiểm tra hiệu năng. Tin nhắn này không xuất hiện trong danh sách tin nhắn.
 
-Nếu Apple đang gửi các yêu cầu của môi trường này đến một máy chủ khác (`configured_to_other_url`), URL của Adapty sẽ thay thế URL của máy chủ đó trong Apple. Từ đó trở đi, máy chủ kia sẽ không nhận được yêu cầu nào từ màn hình **Cancel Subscription** nữa. CLI sẽ hiển thị cảnh báo nêu tên môi trường đó. Để xác nhận việc thay thế:
+CLI đọc lại trạng thái thiết lập trước khi đặt URL trong Apple. Nếu trạng thái báo `configured_to_other_url` cho môi trường đó, CLI sẽ yêu cầu xác nhận riêng. Bạn có thể cấp xác nhận này trước bằng `--replace-other-url`. Sau khi thay thế, máy chủ trước đó sẽ không còn nhận yêu cầu từ màn hình **Cancel Subscription** nữa.
 
-- **Trong terminal, không dùng `--json`**: Đọc cảnh báo và nhập `y` tại dấu nhắc `Apply? [y/N]`. Dấu nhắc này xuất hiện ngay cả khi bạn truyền `--yes`.
-- **Trong script, agent, hoặc với `--json`**: Truyền `--replace-other-url --yes`. Nếu không có `--replace-other-url`, CLI sẽ không gửi gì và thoát với mã lỗi 6, kể cả khi đã có `--yes`.
+Sử dụng một trong các phương pháp sau để xác nhận việc thay thế mà CLI phát hiện.
+
+- **Trong terminal, không dùng `--json`**: Đọc cảnh báo và nhập `y` tại dấu nhắc `Apply? [y/N]`. Nếu không có `--replace-other-url`, dấu nhắc này sẽ xuất hiện kể cả khi bạn truyền `--yes`.
+- **Trong script, agent, hoặc khi dùng `--json`**: Truyền `--replace-other-url --yes`. Nếu không có `--replace-other-url`, CLI sẽ không gửi gì và thoát với mã lỗi 6, kể cả khi có `--yes`.
 
 ## Chạy bài kiểm tra hiệu suất \{#run-the-performance-test\}
 
@@ -93,9 +98,13 @@ Apple kiểm tra tốc độ phản hồi của Adapty trước khi cho phép s�
 adapty retention-messaging performance-test start --app <app-id>
 ```
 
-Quá trình kiểm tra luôn chạy trong `sandbox` và có thể mất tới một giờ. Để xem kết quả, hãy đọc lại [trạng thái thiết lập](#read-the-setup-status): `sandbox.performance_test_status` sẽ thay đổi từ `running` thành `passed` hoặc `failed`. Trong khi trạng thái là `running`, đừng khởi chạy lại bài kiểm tra: Adapty sẽ từ chối. Để tìm hiểu lý do bài kiểm tra thất bại, xem [Vượt qua bài kiểm tra hiệu năng](retention-messaging-setup#pass-the-performance-test).
+Quá trình kiểm tra chạy trong `sandbox` và có thể mất đến một giờ. Để xem kết quả, [đọc trạng thái thiết lập](#read-the-setup-status). Tìm `passed` hoặc `failed` trong `sandbox.performance_test_status`.
 
-Khi bài kiểm tra vượt qua, hãy kết nối môi trường production:
+Khi `sandbox.probe_error` vẫn còn, Adapty trả về trạng thái kiểm tra đã lưu. Trạng thái đã lưu có thể duy trì ở mức `running` sau một giờ. Hãy giải quyết lỗi sandbox và đọc lại trạng thái thiết lập.
+
+Khi trạng thái là `running`, Adapty từ chối yêu cầu kiểm tra mới. Để tìm hiểu lý do kiểm tra thất bại, xem [Vượt qua bài kiểm tra hiệu suất](retention-messaging-setup#pass-the-performance-test).
+
+Khi quá trình kiểm thử thành công, hãy [đọc trạng thái thiết lập và xử lý mọi lỗi](#connect-the-realtime-url) cho `production`. Sau đó chạy lệnh này.
 
 ```bash
 adapty retention-messaging realtime-url configure --app <app-id> --mode production
