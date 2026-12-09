@@ -150,17 +150,9 @@ The header is `transition:persist` and its inline `<script>` still reads two cli
 
 `LOCALE_NAMES` comes from `src/data/locales.ts` (1a) and `clientUIStrings` is built from `getUIStrings()` over `['en', ...SUPPORTED_LOCALES]` (1c). So **once 1a and 1c are done, the header picks up the new locale automatically — no edit to Header.astro is required.** Just confirm the locale switcher shows the new language after building. (If a future refactor reintroduces a hardcoded client map, add the locale key there too.)
 
-### 1h. `src/layouts/DocsLayout.astro`
+### 1h. `src/layouts/DocsLayout.astro` — auto-handled, just verify
 
-Add auto-redirect logic to the inline script (around lines 87-95):
-
-```js
-} else if (lang.startsWith('{LOCALE}')) {
-  localStorage.setItem('preferred-locale', '{LOCALE}');
-  var newPath = window.location.pathname.replace(/^(\/docs\/)/, '$1{LOCALE}/');
-  if (newPath !== window.location.pathname) window.location.replace(newPath);
-}
-```
+The language auto-redirect script reads the locale list from `SUPPORTED_LOCALES` in `src/data/locales.ts` (1a) through `define:vars`, so **no edit is required.** After building, open an English page with the browser language set to the new locale and confirm it redirects to `/docs/{LOCALE}/…` with the `?query` and `#fragment` kept. Keep the script free of per-page values: ClientRouter runs a head script again when its text differs between pages.
 
 ### 1i. `src/content.config.ts`
 
@@ -592,7 +584,7 @@ strategy:
 | 1e | Add to `LOCALE_INDEX` + `data-index-name-{LOCALE}` attr | `src/components/Search.astro` |
 | 1f | Add locale key to `T` object (~20 strings) | `src/components/Homepage.tsx` |
 | 1g | **Auto-handled** — Header now injects `LOCALE_NAMES` + `getUIStrings` as JSON (sourced from 1a + 1c). No edit needed; just verify after 1a/1c. | `src/components/Header.astro` |
-| 1h | Add auto-redirect block | `src/layouts/DocsLayout.astro` |
+| 1h | **Auto-handled** — the redirect reads `SUPPORTED_LOCALES` (1a). No edit needed; verify after building. | `src/layouts/DocsLayout.astro` |
 | 1i | Add to `SUPPORTED_LOCALES` (scopes the locales collection glob per CI job) | `src/content.config.ts` |
 | 1j | Add locale key to `T` object (label, desc, linkText) — like 1f; detection reuses `SUPPORTED_LOCALES` | `src/components/SkillPromo.astro` |
 | 1k | Add locale key to `T` object (label, items, note, noteLinkText) — like 1j; keep `{method}` placeholder | `src/components/MethodPromo.astro` |

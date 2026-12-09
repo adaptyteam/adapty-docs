@@ -1,0 +1,223 @@
+---
+title: "Mettre à jour une variable de flow depuis une saisie personnalisée"
+description: "Ajoutez un curseur personnalisé et envoyez chaque modification à une variable du flow ouvert avec sendAppMessage."
+metadataTitle: "Mettre à jour une variable de flow depuis une saisie personnalisée | Flutter SDK | Documentation Adapty"
+---
+
+Suivez cette recette pour créer un [élément personnalisé](flow-custom-elements) qui met automatiquement à jour une variable de flow. Dans cet exemple, vous ajoutez un curseur permettant aux utilisateurs de définir leur objectif d'entraînement hebdomadaire. Votre application affiche le curseur sous forme de vue native iOS ou Android, et envoie chaque modification à votre code Dart, qui met à jour la variable de flow avec [`sendAppMessage`](flow-app-values). Les éléments texte et les éléments conditionnels sur le même écran se mettent à jour immédiatement, sans fermer le flow.
+
+## Avant de commencer \{#before-you-start\}
+
+- Mettez à jour votre application vers Adapty Flutter SDK 4.4 ou ultérieur. Les versions antérieures du SDK affichent le [contenu de secours](flow-custom-elements#set-fallback-content) pour chaque élément personnalisé et ignorent `sendAppMessage`.
+- Configurez votre application pour [récupérer](flutter-get-pb-paywalls) et [afficher](flutter-present-paywalls) les flows.
+- Configurez le code natif de votre application pour les éléments personnalisés, comme indiqué dans le [guide Flutter](flutter-flow-custom-elements#before-you-start).
+- Sur Android, [configurez Jetpack Compose](flutter-flow-custom-elements#set-up-jetpack-compose) avec Material 3 (`androidx.compose.material3:material3`) dans votre module d'application. La vue slider de cette recette est un composable.
+
+<CustomElementInputBuilderSetup />
+
+## 3. Créer la vue du curseur \{#create-the-slider-view\}
+
+Créez un curseur natif de `1` à `7` pour chaque plateforme, et appelez un callback à chaque fois que l'utilisateur fait glisser ou appuie sur une nouvelle valeur :
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+```swift showLineNumbers title="Swift"
+
+struct WorkoutSliderView: View {
+    let onChange: @MainActor (Int) -> Void
+
+    @State private var workouts = 3.0
+
+    var body: some View {
+        Slider(
+            value: Binding(
+                get: { workouts },
+                set: { newValue in
+                    workouts = newValue
+                    onChange(Int(newValue))
+                }
+            ),
+            in: 1...7,
+            step: 1
+        )
+        .padding(.horizontal)
+    }
+}
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+```kotlin showLineNumbers title="Kotlin"
+
+@Composable
+fun WorkoutSlider(onChange: (Int) -> Unit) {
+    var workouts by remember { mutableFloatStateOf(3f) }
+
+    Slider(
+        value = workouts,
+        onValueChange = { newValue ->
+            workouts = newValue
+            onChange(newValue.roundToInt())
+        },
+        valueRange = 1f..7f,
+        steps = 5, // 5 intermediate stops between 1 and 7
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    )
+}
+```
+
+</TabItem>
+</Tabs>
+
+## 4. Associer le slider à l'élément personnalisé \{#match-the-slider-to-the-custom-element\}
+
+Écrivez un [resolver](flutter-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) pour chaque plateforme qui renvoie le slider pour le Type `workout_slider` et l'ID `weekly_workout_slider`, et transmet chaque changement via un [platform channel](https://docs.flutter.dev/platform-integration/platform-channels) :
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+```swift showLineNumbers title="Swift"
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    let onSelectWorkouts: @MainActor (Int) -> Void
+
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        guard type == "workout_slider", id == "weekly_workout_slider" else {
+            return nil // another custom element: show the fallback
+        }
+        return AnyView(WorkoutSliderView(onChange: onSelectWorkouts))
+    }
+}
+```
+
+Cette exemple utilise le cycle de vie de la scène iOS dans Flutter 3.38 ou version ultérieure. Dans `AppDelegate.swift`, créez le `FlutterMethodChannel` et passez un callback qui appelle `onWorkoutsChanged` :
+
+```swift showLineNumbers title="ios/Runner/AppDelegate.swift"
+
+@main
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+    private var sliderChannel: FlutterMethodChannel?
+
+    override func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+    ) -> Bool {
+        let resolver = CustomElementsResolver { [weak self] workouts in
+            self?.sliderChannel?.invokeMethod("onWorkoutsChanged", arguments: workouts)
+        }
+        AdaptyUI.setCustomElementsResolver(resolver)
+        return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    }
+
+    func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+        GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+        sliderChannel = FlutterMethodChannel(
+            name: "custom_elements/workout_slider",
+            binaryMessenger: engineBridge.applicationRegistrar.messenger()
+        )
+    }
+}
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+```kotlin showLineNumbers title="Kotlin"
+
+class CustomElementsResolver : AdaptyCustomElementsResolver {
+    var onSelectWorkouts: ((Int) -> Unit)? = null
+
+    override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
+        if (type == "workout_slider" && id == "weekly_workout_slider") {
+            AdaptyCustomElementContent.compose {
+                WorkoutSlider { workouts -> onSelectWorkouts?.invoke(workouts) }
+            }
+        } else {
+            null // another custom element: show the fallback
+        }
+}
+```
+
+Dans `App.kt`, créez le resolver et définissez-le dans `onCreate` :
+
+```kotlin showLineNumbers title="Kotlin"
+
+class App : Application() {
+    val customElementsResolver = CustomElementsResolver()
+
+    override fun onCreate() {
+        super.onCreate()
+        AdaptyUI.setCustomElementsResolver(customElementsResolver)
+    }
+}
+```
+
+Dans `MainActivity.kt`, connectez le callback du resolver à un `MethodChannel` :
+
+```kotlin showLineNumbers title="Kotlin"
+
+class MainActivity : FlutterFragmentActivity() {
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        val channel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "custom_elements/workout_slider",
+        )
+        (application as App).customElementsResolver.onSelectWorkouts = { workouts ->
+            channel.invokeMethod("onWorkoutsChanged", workouts)
+        }
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+:::note
+Cette recette utilise [`sendAppMessage`](flow-app-values#send-the-message) depuis Dart pour mettre à jour la variable. N'utilisez pas `sendMessage` sur iOS ni `send` sur Android dans le contexte d'élément personnalisé — ils sont réservés pour de futures fonctionnalités Adapty.
+:::
+
+## 5. Envoyer des valeurs au flow ouvert depuis Dart \{#5-send-values-to-the-open-flow-from-dart\}
+
+Écoutez `custom_elements/workout_slider` dans votre code Dart et appelez `view.sendAppMessage` lorsqu'une nouvelle valeur arrive :
+
+```dart showLineNumbers title="Flutter"
+
+const sliderChannel = MethodChannel('custom_elements/workout_slider');
+
+Future<void> showFitnessOnboarding(AdaptyFlow flow) async {
+  final view = await AdaptyUI().createFlowView(flow: flow);
+
+  sliderChannel.setMethodCallHandler((call) async {
+    if (call.method == 'onWorkoutsChanged' && call.arguments is int) {
+      await view.sendAppMessage({
+        'type': 'set_variables',
+        'values': {
+          'weekly_workouts': call.arguments as int,
+        },
+      });
+    }
+  });
+
+  await view.present();
+}
+```
+
+## 6. Tester sur un appareil \{#test-on-a-device\}
+
+Le Flow & Paywall Builder ne peut pas exécuter le code de votre application, donc son canvas affiche uniquement le fallback. Pour prévisualiser le slider :
+
+1. [Publiez le flow](builder-save-publish). Pour voir la dernière version publiée plutôt qu'une version en cache, enregistrez l'appareil comme [appareil de test](test-devices).
+2. Lancez un build de votre application incluant le resolver. Ouvrez l'écran, faites glisser ou appuyez sur le slider jusqu'à `5`, et vérifiez que le texte dans le flow change en `Target: 5 workouts per week`.
+
+Pour tester le fallback, faites en sorte que `CustomElementsResolver` retourne `null` (ou `nil` sur iOS), puis ouvrez à nouveau l'écran.
+
+Pour comprendre pourquoi le paywall de secours s'affiche à la place du curseur, suivez les instructions de la section [Tester sur un appareil](flutter-flow-custom-elements#test-on-a-device) du guide Flutter.

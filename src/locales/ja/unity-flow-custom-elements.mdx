@@ -1,0 +1,143 @@
+---
+title: "Unity SDKを使ってカスタム要素を表示する"
+description: "フローの各カスタム要素にネイティブのiOSまたはAndroidビューを表示し、デバイスでフローをテストします。"
+metadataTitle: "カスタム要素を表示する | Unity SDK | Adapty ドキュメント"
+---
+
+<FlowCustomElementsIntro />
+
+## 始める前に \{#before-you-start\}
+
+必要なもの：
+
+- **Adapty Unity SDK 4.4以降**: それ以前のバージョンでは、すべてのカスタム要素に対してフォールバックが表示されます。
+- **iOSおよびAndroid向けネイティブコード**: Unity SDKにはカスタム要素用のC# APIがありません。iOSはSwift、AndroidはJavaでビューとリゾルバーを作成してください。
+- **カスタム要素の命名規則**: 各ネイティブビューには`lottie_animation`のようなTypeを付けてください。Typeに使用できるのは小文字、数字、アンダースコアのみです。同じTypeのカスタム要素を区別するために、`welcome_wave`のようなIDを各要素に付けてください。コード内のTypeとIDは、[Flow & Paywall Builder](flow-custom-elements#add-and-configure)内のものと一致させる必要があります。
+
+iOSとAndroidのコードで同じTypeとIDを使用してください。プラットフォームごとに個別の[オーディエンス](audience)を設定しない限り、iOSとAndroidのユーザーには同じフローが表示されます。
+
+## カスタム要素のビューを作成する \{#create-views-for-custom-elements\}
+
+各プラットフォーム向けにネイティブビューを実装します。
+
+- **iOS**: [iOS ガイド](ios-flow-custom-elements#create-views-for-custom-elements)に従い、Swift でビューを実装してください。Swift ファイルは `Assets/Plugins/iOS` に保存します。
+- **Android**: [Android ガイド](android-flow-custom-elements#create-views-for-custom-elements)の Java サンプルに従って、Java でビューを実装してください。各クラスは個別のファイルに分け、`Assets/Plugins/Android` に保存します。各ファイルの先頭には `package com.example.app;` と、そのクラスが使用するインポートを記述してください。
+
+これらのガイドのビューはLottieアニメーションを表示します。LottieとアニメーションファイルをUnityプロジェクトに追加するには、[Lottieアニメーションでユーザーの進捗を表示する](unity-custom-element-lottie-animation#2-add-lottie-to-your-project)のステップ2と3に従ってください。
+
+## カスタム要素とビューを照合するリゾルバーの作成 \{#write-a-resolver-to-match-custom-elements-and-views\}
+
+各プラットフォーム向けにリゾルバーを作成します。
+
+- **iOS**: リゾルバーを Swift で記述します。[iOS ガイド](ios-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views)を参考にして、`Assets/Plugins/iOS` に保存してください。Unity SDK は iOS ビルドに `AdaptyUIBuilder` モジュールを追加するため、リゾルバーでインポートできます。Unity は `Assets/StreamingAssets` のファイルをアプリバンドルの `Data/Raw` フォルダにコピーします。このフォルダから Lottie ファイルを読み込むには、[Lottie レシピ](unity-custom-element-lottie-animation#4-add-the-native-code)のステップ 4 のように `subdirectory: "Data/Raw"` を指定してください。
+- **Android**: リゾルバーを Java で記述します。[Android ガイド](android-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views)の Java サンプルを参考にして、`Assets/Plugins/Android` に保存してください。ファイルの先頭に `package com.example.app;` と、リゾルバーが使用するインポートを記述してください。Unity SDK は Gradle ビルドに Adapty UI ライブラリを追加するため、リゾルバーで `com.adapty.ui` クラスを使用できます。
+
+### フォールバックコンテンツの条件を設定する \{#set-conditions-for-fallback-content\}
+
+ネイティブリゾルバーから何もビューを返さない場合、空のカスタム要素の代わりに[フォールバックコンテンツ](flow-custom-elements#set-fallback-content)がユーザーに表示されます。以下の状況でビューを返さないようにしてください。
+
+- **表示するものがない**: アニメーションファイルや、ビューに必要なデータが存在しない。
+- **処理するものがない**: ユーザーがクイズの質問をスキップし、データが不完全な状態にある。
+- **アクセスが禁止されている**: ビューに必要なパーミッションをユーザーが拒否した。
+
+ネイティブリゾルバーに条件を記述してください。[iOS](ios-flow-custom-elements#set-conditions-for-fallback-content) および [Android](android-flow-custom-elements#set-conditions-for-fallback-content) のガイドと同様の方法で行います。
+
+パーミッションが必要なネイティブビューを表示するには、フローの前の画面で[**Request permission**](flow-permissions)アクションを使ってパーミッションをリクエストしてください。C#の[パーミッションハンドラー](unity-handle-permissions)がダイアログを表示し、結果をフローに渡します。リゾルバーでは、ユーザーがパーミッションを許可した場合はネイティブビューを返し、そうでない場合はビューを返さないようにします。パーミッションの状態が変わってもSDKはリゾルバーを再呼び出しないため、同じ画面上でリクエストを行っても、ユーザーにはフォールバックが表示されたままになります。例えば、[フローのマップに近くの場所を表示する](unity-custom-element-map#1-ask-for-location-access)では、マップの前の画面で位置情報へのアクセスを許可するか拒否するかをユーザーが選択します。
+
+## リゾルバーをSDKに渡す \{#pass-the-resolver-to-the-sdk\}
+
+フロービューを初めて作成する前に、アプリ起動時に一度リゾルバーを設定してください。これにより、すべてのフローでネイティブビューが表示されます。C# コードはリゾルバーを設定するネイティブコードを呼び出します：
+
+- **iOS**: Swift ファイルがエクスポートする C 関数。
+- **Android**: Java クラスのスタティックメソッド。
+
+以下の C# クラスでは、`RuntimeInitializeOnLoadMethod` 属性により、最初のシーンが読み込まれる前にアプリ起動時に Unity が `Register` メソッドを呼び出します：
+
+```csharp showLineNumbers title="Assets/Scripts/CustomElements.cs"
+using UnityEngine;
+
+public static class CustomElements
+{
+#if UNITY_IOS && !UNITY_EDITOR
+    [System.Runtime.InteropServices.DllImport("__Internal")]
+    private static extern void RegisterCustomElements();
+#endif
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void Register()
+    {
+#if UNITY_IOS && !UNITY_EDITOR
+        RegisterCustomElements();
+#elif UNITY_ANDROID && !UNITY_EDITOR
+        using (var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+        using (var activity = player.GetStatic<AndroidJavaObject>("currentActivity"))
+        using (var context = activity.Call<AndroidJavaObject>("getApplicationContext"))
+        using (var resolver = new AndroidJavaClass("com.example.app.CustomElements"))
+        {
+            resolver.CallStatic("register", context);
+        }
+#endif
+    }
+}
+```
+
+### iOS
+
+Swift ファイルに、リゾルバーを `AdaptyUI.setCustomElementsResolver` へ渡す関数を追加してください。この関数を C# から呼び出せるようにするには、C# クラスで宣言した名前で `@_cdecl` 属性を使ってエクスポートしてください。以下の関数において、`CustomElementsResolver` は [iOS ガイド](ios-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) に記載されているリゾルバーです：
+
+```swift showLineNumbers title="Assets/Plugins/iOS/CustomElements.swift"
+
+// Called once from C# at launch, before any flow is created.
+@_cdecl("RegisterCustomElements")
+public func RegisterCustomElements() {
+    Task { @MainActor in
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+    }
+}
+```
+
+### Android
+
+Javaファイルに、リゾルバーを`AdaptyUI.setCustomElementsResolver`に渡す静的な`register`メソッドを追加します。C#はクラスのフルネーム`com.example.app.CustomElements`を使ってこのメソッドを呼び出します。パッケージ名やクラス名を変更した場合は、C#コードのフルネームも更新してください。
+
+以下のメソッドでは、`CustomElementsResolver` は [Android ガイド](android-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views)のリゾルバーです。`CustomElementsResolver` のコンストラクターは `Context` を受け取るため、C# クラスはアプリケーションコンテキストを `register` に渡します。
+
+```java showLineNumbers title="Assets/Plugins/Android/CustomElements.java"
+package com.example.app;
+
+
+public final class CustomElements {
+
+    // Called once from C# at launch, before any flow is created.
+    public static void register(Context context) {
+        AdaptyUI.setCustomElementsResolver(new CustomElementsResolver(context));
+    }
+}
+```
+
+**Minify** がオンの場合、Unity は Android ビルドから未使用の Java コードを削除します。`CustomElements` を呼び出しているのは C# コードのみであるため、Unity はこのクラスを未使用とみなします。これがないと、フロー内にネイティブビューが表示されません。ビルドにこのクラスを残すには、**Project Settings** > **Player** > **Publishing Settings** で **Custom Proguard File** を選択してください。その後、Unity が `Assets/Plugins/Android` に作成したファイルに以下の行を追加します。
+
+```
+-keep class com.example.app.CustomElements { *; }
+```
+
+## デバイスでテストする \{#test-on-a-device\}
+
+フロー & ペイウォールビルダーはアプリのコードを実行できないため、キャンバスにはフォールバックのみが表示されます。ネイティブビューのエラーはアプリをクラッシュさせる可能性があります。アプリをリリースする前に、カスタム要素を含むすべての画面をiOSデバイスとAndroidデバイスでテストしてください。以下の変更点を踏まえたうえで、[iOS](ios-flow-custom-elements#test-on-a-device) および [Android](android-flow-custom-elements#test-on-a-device) のガイドの手順に従ってください：
+
+- Xcode コンソールや Logcat で Adapty SDK の警告を確認するには、[ログレベル](sdk-installation-unity#logging) を `AdaptyLogLevel.Warn` またはより詳細なレベルに設定してください。
+- ネイティブビューの代わりにフォールバックが表示される場合は、C# クラスが起動時にネイティブコードを呼び出しているかを確認してください。**Minify** を有効にした Android ビルドでは、ProGuard ルールによって Java クラスが保持されていることも確認してください。
+
+## 使用例 \{#examples\}
+
+各レシピには、ビルダーでの設定方法とアプリ用コードが含まれています：
+
+- [Lottie アニメーションでユーザーの進捗を表示する](unity-custom-element-lottie-animation): ストリークが伸びるにつれて満たされるリング。
+- [ペイウォールにインタラクティブな体重目標チャートを表示する](unity-custom-element-interactive-chart): オンボーディングフローに続くペイウォールフロー内の体重目標チャート。
+- [フローで近くの場所をマップに表示する](unity-custom-element-map): 各ユーザーの近くにあるフィットネスセンターのマップ。
+
+[Unity SDK リポジトリ](https://github.com/adaptyteam/AdaptySDK-Unity)には、カスタム要素を含むデモアプリが含まれています。このガイドの実際の適用例をライブコードで確認するには、以下のリポジトリファイルをご覧ください。
+
+- [`Assets/Scripts/DemoCustomElements.cs`](https://github.com/adaptyteam/AdaptySDK-Unity/blob/main/Assets/Scripts/DemoCustomElements.cs): 起動時にネイティブコードを呼び出す C# クラスです。
+- [`Assets/Plugins/iOS/AdaptyDemoCustomElements.swift`](https://github.com/adaptyteam/AdaptySDK-Unity/blob/main/Assets/Plugins/iOS/AdaptyDemoCustomElements.swift): `review_card` タイプのリゾルバーと SwiftUI ビューです。
+- [`Assets/Plugins/Android/DemoCustomElements.java`](https://github.com/adaptyteam/AdaptySDK-Unity/blob/main/Assets/Plugins/Android/DemoCustomElements.java): `review_card` タイプのリゾルバーと Android の `View` です。

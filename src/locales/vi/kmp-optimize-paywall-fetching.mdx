@@ -12,13 +12,95 @@ Các quy tắc này yêu cầu `Adapty.activate()` và `Adapty.identify()` đã 
 
 ## Quy tắc và lưu ý \{#rules-and-pitfalls\}
 
-| Nên làm thế này | Không nên làm thế này | Lý do |
+| Nên làm | Không nên làm | Lý do |
 |---|---|---|
-| Fetch placement mà bạn sắp hiển thị.                                                                                                                | Prefetch tất cả các placement đồng thời lúc khởi động.        | Bulk prefetch chặn main thread và gây màn hình đen trong quá trình burst.                                  |
-| Fetch `getFlow` sau khi attribution đã có thời gian resolve — ví dụ, 1–2 giây sau `activate` hoặc sau khi `setOnProfileUpdatedListener` kích hoạt. | Gọi `getFlow` ngay khi khởi động ứng dụng.                       | Attribution chưa kịp load. Flow sẽ resolve theo đối tượng mặc định và âm thầm bỏ qua các phân khúc và cá nhân hóa ASA. |
-| Giữ `loadTimeout` mặc định là 5 giây hoặc đặt giá trị khác, và cấu hình [paywall dự phòng](fallback-paywalls) cho mỗi placement. | Truyền `getFlow` một `loadTimeout` lớn đến mức không bao giờ kích hoạt. | Nếu timeout không bao giờ kích hoạt, người dùng có kết nối kém sẽ thấy màn hình trống cho đến khi mạng ổn định — hoặc họ sẽ đóng ứng dụng. |
+| Fetch placement bạn sắp hiển thị, hoặc làm ấm cache bằng [`preloadFlows`](#preload-placements) (SDK 4.3.0-beta.1+). | Tự tạo nhiều lệnh gọi `getFlow` đồng thời khi khởi chạy. | Một đợt prefetch tự tạo sẽ chặn main thread và gây màn hình đen. `preloadFlows` được thiết kế cho mục đích này và gửi toàn bộ batch đến native SDK trong một lần gọi. |
+| Gọi `getFlow` sau khi attribution đã có thời gian resolve — ví dụ, 1–2 giây sau `activate` hoặc sau khi `setOnProfileUpdatedListener` được kích hoạt. | Gọi `getFlow` ngay khi khởi chạy ứng dụng. | Attribution chưa được xác định. Flow sẽ resolve theo đối tượng mặc định và âm thầm bỏ qua các phân khúc và cá nhân hóa ASA. |
+| Giữ nguyên `loadTimeout` mặc định 5 giây hoặc đặt giá trị khác, và cấu hình [paywall dự phòng](fallback-paywalls) cho mỗi placement. | Truyền vào `getFlow` một `loadTimeout` quá lớn đến mức không bao giờ kích hoạt. | Nếu timeout không bao giờ kích hoạt, người dùng có kết nối kém sẽ thấy màn hình trắng cho đến khi mạng ổn định — hoặc họ đóng ứng dụng. |
 
 Xem [Lấy paywall và sản phẩm tùy chỉnh](fetch-paywalls-and-products-kmp) để tham khảo thông số `fetchPolicy` và `loadTimeout`, và [Placements](placements) để chọn placement phù hợp.
+
+## Tải trước các placement \{#preload-placements\}
+
+:::info
+`preloadFlows` và `preloadFlowsForDefaultAudience` khả dụng bắt đầu từ SDK phiên bản 4.3.0-beta.1.
+:::
+
+`preloadFlows` lưu cache JSON của flow trước. Sau đó bạn sử dụng như bình thường: `getFlow` để lấy flow, `createFlowView` để tạo view.
+
+`fetchPolicy` quyết định layer nào mà `getFlow` sẽ đọc trước, chứ không phải quyết định có thể truy cập cache hay không:
+
+- `AdaptyPaywallFetchPolicy.ReturnCacheDataElseLoad` đọc bản sao đã tải trước và chỉ gọi mạng khi không có gì trong cache. `AdaptyPaywallFetchPolicy.ReturnCacheDataIfNotExpiredElseLoad(maxAgeMillis)` hoạt động tương tự nhưng chỉ khi bản sao còn trẻ hơn `maxAgeMillis`.
+- Mặc định là `AdaptyPaywallFetchPolicy.Default`, ưu tiên gọi mạng trước và chỉ dùng bản sao đã tải trước khi yêu cầu thất bại hoặc hết thời gian chờ.
+
+Việc tải trước mang lại lợi ích trong mọi trường hợp, nhưng theo cách khác nhau: chính sách ưu tiên cache sẽ loại bỏ hoàn toàn request mạng, trong khi chính sách mặc định vẫn thực hiện request nhưng có thêm bản sao đã được warm sẵn để dự phòng. Trên [thiết bị test](test-devices), `getFlow` bỏ qua cache với mọi chính sách và chỉ dùng bản sao đã tải trước khi request mạng thất bại.
+
+Dùng tính năng này khi bạn biết trước những placement nào sẽ cần trong phiên nhưng chưa muốn hiển thị ngay — ví dụ, flow đứng sau một nút mà người dùng chưa nhấn vào.
+
+:::warning
+Một lần preload sẽ xác định đối tượng ngay tại thời điểm chạy. Nếu bạn preload trước khi attribution được nhận và sau đó gọi `getFlow` với `fetchPolicy` cache-first, người dùng sẽ nhận được biến thể được chọn mà không có attribution, điều này bỏ qua các phân khúc và cá nhân hóa ASA. Hãy preload sau khi attribution đã có cơ hội được xử lý — ví dụ, sau khi `setOnProfileUpdatedListener` được kích hoạt — hoặc giữ nguyên `fetchPolicy` mặc định.
+:::
+
+```kotlin showLineNumbers
+
+Adapty.preloadFlows(
+    placementIds = listOf("onboarding", "main_paywall"),
+    loadTimeout = 5.seconds
+).onError { error ->
+    // at least one placement failed to preload
+}
+
+// Later, when the user reaches the paywall:
+Adapty.getFlow(
+    placementId = "main_paywall",
+    fetchPolicy = AdaptyPaywallFetchPolicy.ReturnCacheDataElseLoad
+).onSuccess { flow ->
+    // use the flow
+}.onError { error ->
+    // handle the error
+}
+```
+
+**Tham số:**
+
+- `placementIds` (bắt buộc): các placement cần tải trước.
+- `loadTimeout` (tùy chọn): tổng thời gian cho phép để tải trước. Mặc định là 5 giây, các giá trị dưới 1 giây sẽ được nâng lên thành 1 giây. Những placement không tải kịp trong thời gian này sẽ được lấy theo đối tượng mặc định.
+
+**Những điều cần biết về hoạt động:**
+
+- Lệnh gọi chỉ thất bại sau khi tất cả các placement đã được thử, với một `AdaptyError` bao gồm tất cả các placement bị lỗi. Lỗi ở một placement không dừng các placement khác, và những placement đã tải thành công vẫn được lưu trong cache.
+- Preloading luôn gọi lên mạng: nó không có `fetchPolicy` riêng.
+- Preloading chỉ làm ấm cache. Nó không trả về nội dung — bạn vẫn cần gọi `getFlow` để hiển thị.
+
+### Những gì preload bao gồm \{#what-a-preload-covers\}
+
+Một flow hiển thị trên màn hình theo từng lớp. Preload bao gồm lớp đầu tiên, giống hệt như `getFlow` thực hiện:
+
+| Lớp | Được tải bởi | Được làm nóng bởi preload |
+|---|---|---|
+| Flow JSON — biến thể được chọn, ID sản phẩm và Remote Config | `getFlow` | Có |
+| Giao diện UI — cấu trúc màn hình, kiểu dáng và văn bản | `createFlowView` | Không |
+| Hình ảnh, bao gồm khung tĩnh thay thế cho phần tử video | `createFlowView`, chạy nền | Không |
+| Sản phẩm | `createFlowView` hoặc `getPaywallProducts` | Không |
+| Tệp video | Trình phát hệ thống, khi màn hình hiển thị | SDK không cache |
+
+`createFlowView` tìm kiếm giao diện ở ba nơi theo thứ tự sau:
+
+1. Bộ nhớ cache trên đĩa của SDK gốc, tồn tại qua các lần khởi động lại ứng dụng.
+2. [File dự phòng](kmp-use-fallback-paywalls) của bạn dành cho SDK 4.4 trở lên, nếu bạn đã tải xuống sau lần cuối bạn xuất bản flow.
+3. Adapty, qua mạng. Thao tác này tốn một lượt kết nối, kể cả sau khi preload. Lần đầu tiên ứng dụng hiển thị mỗi phiên bản đã xuất bản của flow, SDK gốc sẽ thực hiện yêu cầu này. Sau đó nó lưu layout vào cache trên đĩa.
+
+Khi `loadTimeout` của `createFlowView` kích hoạt, SDK gốc không chuyển sang dự phòng: nó yêu cầu lại layout từ Adapty API. `loadTimeout` không giới hạn yêu cầu thứ hai đó.
+
+### Bỏ qua phân khúc đối tượng \{#skip-audience-segmentation\}
+
+Để làm nóng cache mà không cần chờ phân khúc đối tượng, hãy dùng biến thể default-audience. Cách này không cần timeout:
+
+```kotlin showLineNumbers
+Adapty.preloadFlowsForDefaultAudience(placementIds = listOf("main_paywall"))
+```
+
+Sau đó, `getFlowForDefaultAudience` đọc bản sao theo cách tương tự như `getFlow` đọc bản sao từ `preloadFlows`.
 
 ## Hiển thị media màn hình đầu tiên từ app bundle \{#show-first-screen-media-from-the-app-bundle\}
 

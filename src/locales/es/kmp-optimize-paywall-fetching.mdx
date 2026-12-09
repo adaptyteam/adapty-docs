@@ -14,11 +14,93 @@ Se asume que `Adapty.activate()` y `Adapty.identify()` ya se han completado. Con
 
 | Haz esto | No hagas esto | Por qué |
 |---|---|---|
-| Obtén el placement que vas a mostrar.                                                                                                                | Precarga todos los placements simultáneamente al iniciar.        | La precarga masiva bloquea el hilo principal y produce una pantalla negra durante el burst.                                  |
-| Llama a `getFlow` después de que la atribución haya tenido oportunidad de resolverse — por ejemplo, 1-2 segundos después de `activate` o tras que se dispare `setOnProfileUpdatedListener`. | Llama a `getFlow` al iniciar la app.                       | La atribución aún no ha llegado. El flow se resuelve contra la audiencia predeterminada y omite silenciosamente los segmentos y la personalización de ASA. |
-| Mantén el `loadTimeout` predeterminado de 5 segundos o establece otro valor, y configura un [paywall de respaldo](fallback-paywalls) para cada placement. | Pasa a `getFlow` un `loadTimeout` tan grande que nunca se dispare. | Si el timeout nunca se dispara, los usuarios con mala conectividad ven una pantalla en blanco hasta que la red responde — o cierran la app. |
+| Obtén el placement que vas a mostrar, o carga la caché con [`preloadFlows`](#preload-placements) (SDK 4.3.0-beta.1+). | Lanza tus propias llamadas `getFlow` concurrentes al iniciar. | Un prefetch manual bloquea el hilo principal y provoca una pantalla en negro. `preloadFlows` está diseñado para esto y envía el lote al SDK nativo en una sola llamada. |
+| Llama a `getFlow` después de que la atribución haya tenido oportunidad de resolverse — por ejemplo, 1–2 segundos después de `activate` o tras que se dispare `setOnProfileUpdatedListener`. | Llama a `getFlow` al arrancar la app. | La atribución aún no ha llegado. El flow se resuelve contra la audiencia por defecto y silenciosamente omite los segmentos y la personalización de ASA. |
+| Mantén el `loadTimeout` predeterminado de 5 segundos o establece otro valor, y configura un [paywall de respaldo](fallback-paywalls) para cada placement. | Pases a `getFlow` un `loadTimeout` tan grande que nunca se active. | Si el timeout nunca se activa, los usuarios con mala conexión ven una pantalla en blanco hasta que la red responde, o cierran la app. |
 
 Consulta [Obtener paywalls personalizados y productos](fetch-paywalls-and-products-kmp) para la referencia de los parámetros `fetchPolicy` y `loadTimeout`, y [Placements](placements) para elegir el placement adecuado.
+
+## Precarga de placements \{#preload-placements\}
+
+:::info
+`preloadFlows` y `preloadFlowsForDefaultAudience` están disponibles a partir de la versión 4.3.0-beta.1 del SDK.
+:::
+
+`preloadFlows` guarda en caché el JSON del flow con antelación. Luego lo usas con normalidad: `getFlow` para obtener el flow y `createFlowView` para su vista.
+
+`fetchPolicy` decide qué capa lee primero un `getFlow` posterior, no si puede acceder a la caché:
+
+- `AdaptyPaywallFetchPolicy.ReturnCacheDataElseLoad` lee primero la copia precargada y solo va a la red cuando no hay nada en caché. `AdaptyPaywallFetchPolicy.ReturnCacheDataIfNotExpiredElseLoad(maxAgeMillis)` hace lo mismo mientras la copia sea más reciente que `maxAgeMillis`.
+- El valor por defecto, `AdaptyPaywallFetchPolicy.Default`, va primero a la red y recurre a la copia precargada cuando la solicitud falla o se agota el tiempo de espera.
+
+La precarga es beneficiosa en cualquier caso, aunque de forma diferente: una política de caché primero elimina la solicitud, mientras que la predeterminada la mantiene y gana una copia en caché a la que recurrir. En un [dispositivo de prueba](test-devices), `getFlow` omite la caché con cualquier política y usa la copia precargada solo si la solicitud de red falla.
+
+Úsalo cuando sepas qué placements necesitará la sesión pero no quieras mostrarlos todavía; por ejemplo, para el flow que hay detrás de un botón que el usuario aún no ha pulsado.
+
+:::warning
+Una precarga resuelve la audiencia en el momento en que se ejecuta. Si realizas la precarga antes de que llegue la atribución y luego llamas a `getFlow` con una `fetchPolicy` cache-first, el usuario verá la variante seleccionada sin atribución, lo que omite los segmentos y la personalización de ASA. Realiza la precarga después de que la atribución haya tenido oportunidad de resolverse — por ejemplo, después de que se dispare `setOnProfileUpdatedListener` — o mantén la `fetchPolicy` por defecto.
+:::
+
+```kotlin showLineNumbers
+
+Adapty.preloadFlows(
+    placementIds = listOf("onboarding", "main_paywall"),
+    loadTimeout = 5.seconds
+).onError { error ->
+    // at least one placement failed to preload
+}
+
+// Later, when the user reaches the paywall:
+Adapty.getFlow(
+    placementId = "main_paywall",
+    fetchPolicy = AdaptyPaywallFetchPolicy.ReturnCacheDataElseLoad
+).onSuccess { flow ->
+    // use the flow
+}.onError { error ->
+    // handle the error
+}
+```
+
+**Parámetros:**
+
+- `placementIds` (obligatorio): los placements que se van a precargar.
+- `loadTimeout` (opcional): el tiempo total disponible para la precarga. Por defecto es 5 segundos; los valores inferiores a 1 segundo se elevan a 1 segundo. Los placements que no se carguen a tiempo se obtienen para la audiencia predeterminada.
+
+**Comportamiento a tener en cuenta:**
+
+- La llamada falla solo después de que se hayan intentado todos los placements, con un único `AdaptyError` que abarca todos los placements fallidos. El fallo de un placement no detiene los demás, y los placements que se cargaron correctamente permanecen en la caché.
+- La precarga siempre va a la red: no tiene `fetchPolicy` propia.
+- La precarga solo calienta la caché. No devuelve contenido — para mostrarlo, debes llamar a `getFlow`.
+
+### Qué cubre una precarga \{#what-a-preload-covers\}
+
+Un flow llega a la pantalla en capas. Una precarga cubre la primera, exactamente igual que `getFlow`:
+
+| Capa | Obtenida por | Precargada con un preload |
+|---|---|---|
+| Flow JSON — la variante seleccionada, sus IDs de producto y el Remote Config | `getFlow` | Sí |
+| Diseño de UI — estructura, estilos y texto de la pantalla | `createFlowView` | No |
+| Imágenes, incluido el fotograma estático que reemplaza a un elemento de vídeo | `createFlowView`, en segundo plano | No |
+| Productos | `createFlowView` o `getPaywallProducts` | No |
+| Archivos de vídeo | El reproductor del sistema, al renderizar la pantalla | No almacenado en caché por el SDK |
+
+`createFlowView` busca el diseño en tres lugares, en este orden:
+
+1. La caché de disco del SDK nativo, que persiste entre reinicios de la app.
+2. Tu [paywall de respaldo](kmp-use-fallback-paywalls) para SDK 4.4 o posterior, si lo descargaste después de publicar el flow por última vez.
+3. Adapty, a través de la red. Esto implica un viaje de ida y vuelta, incluso después de una precarga. La primera vez que la app muestra cada versión publicada del flow, el SDK nativo realiza esta solicitud. Luego guarda el layout en la caché de disco.
+
+Cuando se activa el `loadTimeout` de `createFlowView`, el SDK nativo no recurre al respaldo: solicita el layout de nuevo a la API de Adapty. `loadTimeout` no limita esa segunda solicitud.
+
+### Omitir la segmentación de audiencia \{#skip-audience-segmentation\}
+
+Para calentar la caché sin esperar a la segmentación de audiencia en absoluto, utiliza la variante de audiencia predeterminada. No requiere timeout:
+
+```kotlin showLineNumbers
+Adapty.preloadFlowsForDefaultAudience(placementIds = listOf("main_paywall"))
+```
+
+Un `getFlowForDefaultAudience` posterior lee la copia de la misma forma que `getFlow` lee una copia de `preloadFlows`.
 
 ## Mostrar el contenido multimedia de la primera pantalla desde el bundle de la app \{#show-first-screen-media-from-the-app-bundle\}
 

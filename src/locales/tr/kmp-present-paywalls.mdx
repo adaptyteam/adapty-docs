@@ -14,12 +14,14 @@ Bir flow ya da eski Paywall Builder'da bir paywall oluşturduysanız, bunu kulla
 
 Bu kılavuz, Adapty tarafından render edilen flow'ları ve paywall'ları kapsar. Özel paywall'lar ve [Observer modu](observer-vs-full-mode) için süreç farklıdır.
 
-- Özel paywalllar sunmak için bkz. [Özel paywallları sunma](present-remote-config-paywalls-kmp).
-- **Observer mode**'da flow'ları sunmak için bkz. [Observer mode'da flow'ları sunma](kmp-present-flows-in-observer-mode).
+- Özel paywallları sunmak için bkz. [Özel paywallları sunma](present-remote-config-paywalls-kmp).
+- **Observer modunda** flow sunmak için bkz. [Observer modunda flow sunma](kmp-present-flows-in-observer-mode).
 
 :::
 
-Aşağıda kullanılan `flow` nesnesini almak için bkz. [Flow'ları ve paywallları edinme](kmp-get-pb-paywalls).
+Aşağıda kullanılan `flow` nesnesini almak için bkz. [Flow'ları ve paywallları alma](kmp-get-pb-paywalls).
+
+<KmpFlowsRequireIos16 />
 
 Adapty Kotlin Multiplatform SDK, flow'ları ve paywallları sunmak için iki yöntem sunar:
 
@@ -28,10 +30,10 @@ Adapty Kotlin Multiplatform SDK, flow'ları ve paywallları sunmak için iki yö
 
 ## Compose Multiplatform ile \{#with-compose-multiplatform\}
 
-Bir flow veya paywall görüntülemek için [`createFlowView`](kmp-get-pb-paywalls#fetch-the-view-configuration) metoduyla oluşturulan `view` üzerinde `view.present()` metodunu kullanın. Her `view` yalnızca bir kez kullanılabilir. Flow'u tekrar görüntülemeniz gerekiyorsa yeni bir `view` örneği oluşturmak için `createFlowView` metodunu bir kez daha çağırın.
+Bir flow veya paywall görüntülemek için [`createFlowView`](kmp-get-pb-paywalls#fetch-the-view-configuration) metoduyla oluşturulan `view` üzerindeki `view.present()` metodunu kullanın. Varsayılan olarak, kapatılan bir `view` yok edilir. Flow'u tekrar görüntülemek için `createFlowView` metodunu bir kez daha çağırarak yeni bir `view` örneği oluşturun ya da kapatırken [kapalı flow'u ileride kullanmak üzere saklayın](#keep-a-closed-flow-for-later).
 
 :::warning
-Aynı `view`'ı yeniden oluşturmadan tekrar kullanmak hataya yol açabilir.
+Yok edilmiş bir `view`'ı yeniden kullanmak hataya yol açar.
 :::
 
 ```kotlin showLineNumbers title="Kotlin Multiplatform"
@@ -78,6 +80,70 @@ Flow veya paywall'ın iOS'ta nasıl sunulacağını yapılandırmak için `prese
 viewModelScope.launch {
     val view = AdaptyUI.createFlowView(flow = flow).getOrNull()
     view?.present(iosPresentationStyle = AdaptyUIIOSPresentationStyle.PAGESHEET)
+}
+```
+
+### Akışı kapatıp daha sonra kullanmak için saklayın \{#keep-a-closed-flow-for-later\}
+
+:::info
+`destroy` parametresi ve `destroy()` metodu, SDK 4.3.0-beta.1 sürümünden itibaren kullanılabilir.
+:::
+
+Kullanıcının yakında yeniden açabileceği bir flow'u saklayın — örneğin, ayarlar ekranınızdaki bir düğmenin arkasındaki paywall — böylece tekrar yüklemeden ve kullanıcının kaldığı yerden açılır.
+
+Varsayılan olarak, `view.dismiss()` flow'u kapatır ve yerel görünümünü yok eder; bu nedenle `view` tekrar gösterilemez. Aynı flow'u daha sonra tekrar göstermek için `destroy = false` parametresini geçin. Sonraki `present()` çağrısı, flow'u kullanıcının kapattığı ekranda, kullanıcının bıraktığı durumuyla açar ve `AdaptyUIFlowsEventsObserver`'ınız ayarlanmış olarak kalır:
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+// Close the flow and keep its native view in memory
+view.dismiss(destroy = false)
+
+// Later: open the flow again on the same screen
+view.present()
+```
+
+Yerel görünüm, siz serbest bırakana kadar bellekte kalır. Flow'a artık ihtiyacınız kalmadığında `destroy()` çağırın:
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+view.dismiss(destroy = false)
+// ...
+view.destroy()
+```
+
+`destroy()`, görünüm hâlâ ekrandaysa önce onu kapatır. Yalnızca `destroy = false` ile kapattığınız bir görünüm için çağırın: normal bir `dismiss()` görünümü kendisi serbest bırakır ve sonrasında yapılan `destroy()` çağrısı başarısız olur.
+
+Ekranın sahibi olan bileşen ortadan kalktığında — örneğin, görünümü tutan `ViewModel` temizlendiğinde — elde tutulan görünümü serbest bırakın. Aksi takdirde native görünüm, oturum boyunca bellekte kalmaya devam eder. Hatayı ele alın: görünüm zaten serbest bırakılmış olabilir, örneğin `CloseAction` varsayılan işleminden sonra.
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+// For example, when the ViewModel that holds the kept view is cleared
+override fun onCleared() {
+    appScope.launch { // a scope that outlives the ViewModel
+        view.destroy().onError {
+            // the view was already released
+        }
+    }
+}
+```
+
+Varsayılan `flowViewDidPerformAction` ve `flowViewDidReceiveError` implementasyonları, `view.dismiss(destroy = view.isStandaloneView)` çağrısıyla flow'u kapatır. `present()` ile sunduğunuz bir flow için bu çağrı, daha önce tutmuş olsanız bile native view'ı yok eder. Aynı durum, `AndroidSystemBackAction` için eklediğiniz gibi `destroy = false` içermeyen tüm `dismiss()` çağrıları için de geçerlidir. Kullanıcı flow'u kapattığında flow'u korumak için `flowViewDidPerformAction`'ı override edin ve flow'u kendiniz kapatın. Bu metot uygulamanızdaki her flow için çalışır, bu nedenle yalnızca tekrar sunmayı planladığınız view'ı tutmak için `view.id`'yi karşılaştırın:
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+
+class MyAdaptyUIFlowsEventsObserver : AdaptyUIFlowsEventsObserver {
+    override fun flowViewDidPerformAction(view: AdaptyUIFlowView, action: AdaptyUIAction) {
+        when (action) {
+            is AdaptyUIAction.CloseAction -> mainUiScope.launch {
+                // keptView is the view your app stored to present again
+                if (view.id == keptView?.id) {
+                    view.dismiss(destroy = false)
+                } else {
+                    view.dismiss(destroy = view.isStandaloneView) // default behavior
+                }
+            }
+            is AdaptyUIAction.OpenUrlAction ->
+                AdaptyUI.openWebUrl(action.url, action.openIn) // default behavior
+            else -> Unit
+        }
+    }
 }
 ```
 
@@ -136,6 +202,8 @@ let nativeView = AdaptyUI.shared.createNativeFlowView(
 ```
 </TabItem>
 </Tabs>
+
+SDK 4.4'ten itibaren iOS'ta, gömülü görünüm flow'u gösteremediğinde observer'ınızın `flowViewDidReceiveError` metodu bir hata alır. Bu durum, flow yüklenemediğinde veya cihaz flow'ların desteklemediği iOS 15 üzerinde çalıştığında gerçekleşir. Görünümü layout'unuzdan kaldırın ve kendi içeriğinizi gösterin.
 
 ### Görünümü imha etme \{#dispose-the-view\}
 
@@ -290,7 +358,11 @@ val nativeView = AdaptyUI.createNativeFlowView(
 </TabItem>
 </Tabs>
 
-SDK, `customTimers`'ı yalnızca görünümü oluştururken bir kez okur; dolayısıyla `CUSTOM_TIMER_SALE` gibi hesaplanan bir tarih o andan itibaren sayılmaya başlar, kullanıcı ekranı tekrar açtığında da aynı şekilde devam eder. Tarih geçmişse zamanlayıcı anında sıfırı gösterir ve **On timer end** tetikleyicisi çalışır. `customTimers`'da bir Zamanlayıcı ID'sine ait anahtar yoksa, zamanlayıcı ekran açılışından itibaren bir saat geri sayar.
+SDK, `customTimers` değerini yalnızca görünümü oluştururken bir kez okur; bu nedenle `CUSTOM_TIMER_SALE` gibi hesaplanan bir tarih, o andan itibaren sayılmaya başlar ve kullanıcı ekranı yeniden açtığında da aynı değer kullanılır. Tarih geçmişte kalırsa zamanlayıcı anında sıfırı gösterir ve **On timer end** tetikleyicisi çalışır. `customTimers` içinde bir Zamanlayıcı Kimliği için anahtar bulunmuyorsa, zamanlayıcı ekran açılışından itibaren bir saat geri sayar.
+
+## Flow'a mesaj gönderme \{#send-messages-to-a-flow\}
+
+SDK 4.4'ten itibaren, flow açıkken [flow değişkenlerinin değerlerini değiştirmek](flow-app-values) için bir harita olarak flow'a mesaj gönderin. Uygulamanızın flow'u göstermek için kullandığı flow görünümünde `sendAppMessage` metodunu çağırın. İlk mesajı gözlemcinizin `flowViewDidAppear` metodunda gönderin. Android'de SDK, bu metot çalışmadan önce gönderilen bir mesajı düşürebilir ve çağrı yine de başarılı olur.
 
 </SDKv4>
 
@@ -300,13 +372,13 @@ Paywall Builder kullanarak bir paywall özelleştirdiyseniz, bunu kullanıcıya 
 
 :::warning
 
-Bu kılavuz yalnızca **eski builder ile oluşturulmuş paywalllar** içindir. Paywall sunma süreci, custom paywalllar ve [Observer mode](observer-vs-full-mode) için farklılık gösterir.
+Bu kılavuz yalnızca **eski builder ile oluşturulan paywalllar** içindir. Paywall sunma süreci, özel paywalllar ve [Observer modu](observer-vs-full-mode) için farklılık gösterir.
 
-Custom paywall sunmak için bkz. [Custom paywall sunma](present-remote-config-paywalls-kmp).
+Özel paywallları sunmak için bkz. [Özel paywallları sunma](present-remote-config-paywalls-kmp).
 
 :::
 
-Adapty Kotlin Multiplatform SDK, paywall'ları sunmak için iki yöntem sunar:
+Adapty Kotlin Multiplatform SDK, paywall'ları sunmak için iki yol sunar:
 
 - **Compose Multiplatform ile**
 - **Compose Multiplatform olmadan**

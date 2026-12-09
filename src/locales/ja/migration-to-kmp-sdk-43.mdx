@@ -1,0 +1,107 @@
+---
+title: "Adapty Kotlin Multiplatform SDK を v4.3 (beta) に移行する"
+description: "Adapty Kotlin Multiplatform SDK v4.3 (beta) への移行: Google Play メッセージの表示方法を決定し、閉じられたフロービューを解放し、プロモートされたプロダクトをそのまま渡す。"
+metadataTitle: "Adapty Kotlin Multiplatform SDK v4.3 (beta) への移行 | Adapty ドキュメント"
+---
+
+Adapty Kotlin Multiplatform SDK 4.3 はベータリリースです。以下の 4 つの動作が変更されます：
+
+- Androidでは、Google Playはデフォルトで、支払い拒否の通知などのアプリ内メッセージをアプリの画面上に表示します。
+- フロービューの `dismiss` メソッドはビューのメモリを解放するため、このビューからフローを再度表示することはできません。
+- iOSでは、`Adapty.makePromotedPurchase` メソッドはプロモーション購入リスナーからのプロダクトのみを受け付けます。
+- `Adapty.activate` メソッドは、呼び出し前にアプリが設定したログレベルを維持します。
+
+4.3では3つのエラーコードも追加されました。アプリの動作を維持しビルドを通過させるために、このガイドで各変更点を確認してください。
+
+まだ 3.x をご利用の場合は、まず [v4.1 への移行](migration-to-kmp-sdk-v4) を行ってから、このガイドに進んでください。
+
+## クイックリファレンス \{#quick-reference\}
+
+| v4.1 | v4.3 |
+|---|---|
+| SDK は Google Play メッセージをリクエストしない | デフォルトで Google Play が Android アプリの画面上にメッセージを表示する |
+| フロービューの `dismiss()` メソッドはフローを閉じてビューをメモリに保持する | `dismiss()` はフローを閉じてビューのメモリを解放する。`dismiss(destroy = false)` はフローを再表示できるようビューをメモリに保持する |
+| `else` ブランチなしで `AdaptyErrorCode` に対する `when` 式がコンパイルされる | 新しい 3 つのコードをカバーするまでコンパイルされなくなる |
+| `Adapty.makePromotedPurchase` メソッドは自分でビルドしたプロダクトを受け付ける | `OnPromotedPurchaseListener` から取得したプロダクトが必要 |
+| `Adapty.activate` メソッドは `Adapty.setLogLevel` で設定したログレベルをリセットする | 設定でログレベルが指定されていない限り、そのレベルを維持する |
+
+## Google Playのメッセージはデフォルトで表示される \{#google-play-messages-are-shown-by-default\}
+
+Google Playは、支払いが拒否されたことを通知するなど、サブスクリプションに関するメッセージをユーザーに表示できます。Google Playはアプリがリクエストした場合にのみメッセージを表示します。4.1では、SDKはそのようなリクエストを送信しなかったため、アプリにGoogle Playのメッセージは表示されませんでした。
+
+4.3以降、Androidでは次の動作が期待されます：
+
+1. アプリが `Activity`（アプリの画面を表示する Android コンポーネント）を起動します。アプリがフォアグラウンドに戻ったときも同様です。
+2. `Adapty.activate` の呼び出しが完了している場合、SDK は Google Play のメッセージをリクエストします。
+3. メッセージを表示するかどうかは Google Play が判断するため、リクエストしても必ずメッセージが表示されるわけではありません。メッセージはペイウォールを含む現在の画面の上に表示されます。
+
+このデフォルトモードを「自動モード」と呼びます。自動モードでは、コールドローンチ時にメッセージが表示されません。詳しくは[AndroidでのApp起動時にメッセージを表示する](kmp-store-messages#show-messages-at-launch-on-android)をご参照ください。Google Playのメッセージがアプリのどの画面にも表示される場合は、変更不要です。それ以外の場合は、ストアメッセージの手動処理を設定し、次のいずれかを行ってください：
+
+- **4.1の動作を維持する**: アプリのAndroidコードでのみ手動処理を設定します。`androidMain`から`withStoreMessagesHandling`メソッドに`AdaptyStoreMessagesHandling.MANUAL`を渡します（例：`actual`宣言内）。Android上で`Adapty.showStoreMessages`メソッドを呼び出さないでください。
+- **メッセージが表示されるタイミングを選択する**: アプリに適したタイミングで`Adapty.showStoreMessages`を呼び出します。
+
+手動処理を設定するには、SDKをアクティベートする際に`AdaptyStoreMessagesHandling.MANUAL`を渡します：
+
+```kotlin showLineNumbers
+
+val config = AdaptyConfig
+    .Builder("PUBLIC_SDK_KEY")
+    .withStoreMessagesHandling(AdaptyStoreMessagesHandling.MANUAL)
+    .build()
+
+Adapty.activate(configuration = config)
+```
+
+手動処理は両方のプラットフォームに適用されます。iOS 16 以降では、アプリが `Adapty.showStoreMessages` を呼び出すまで App Store メッセージも保留されます。API の詳細については、[ストアメッセージの制御](kmp-store-messages)を参照してください。
+
+:::warning
+手動モードでは、ストアは自動的にメッセージを表示しません。アプリが `Adapty.showStoreMessages` を呼び出さない限り、ユーザーに決済拒否の通知が表示されることはありません。
+:::
+
+## `dismiss()` はフローのビューメモリを解放します \{#dismiss-frees-the-memory-of-the-flow-view\}
+
+4.1 では、`view.dismiss()` および `AdaptyUI.dismissFlowView(view)` はネイティブビューをメモリに保持したまま解放する手段がありませんでした。4.3 以降、これらのメソッドはデフォルトでビューのメモリを解放するようになり、ビューを再表示することはできません。`CloseAction` アクションのデフォルトハンドラーおよび `flowViewDidReceiveError` コールバックもフロービューを解放しますが、埋め込みビューを解放することはありません。
+
+アプリが[シングルユーズパターン](kmp-present-paywalls)に従っている場合、変更は不要です。アプリが閉じたビューを再表示する場合は、`view.dismiss(destroy = false)` を呼び出し、不要になったときに `view.destroy()` でビューを解放してください：
+
+```kotlin showLineNumbers
+view.dismiss(destroy = false) // hide the flow, keep its state
+view.present()                // show the flow on the screen the user left
+view.destroy()                // free the memory of the view
+```
+
+[閉じたフローを後で保持する](kmp-present-paywalls#keep-a-closed-flow-for-later)を参照してください。
+
+## 新しいエラーコード \{#new-error-codes\}
+
+4.3では、`BILLING_PLAN_UNAVAILABLE`（1060）、`OPERATION_IN_PROGRESS`（3201）、`RESOLVER_FAILURE`（3202）の3つのエラーコードが追加されました。`else` ブランチのない `AdaptyErrorCode` に対する `when` 式はコンパイルエラーになります。新しいコードを追加するか、`else` ブランチを追加してください。完全なリストについては、[エラーのハンドリング](kmp-handle-errors)を参照してください。
+
+## プロモーション購入リスナーからプロダクトを渡す \{#pass-the-product-from-the-promoted-purchase-listener\}
+
+iOS では、`OnPromotedPurchaseListener` のプロダクトに App Store の購入インテントが含まれています。4.3 以降、`Adapty.makePromotedPurchase` メソッドはこの購入インテントを使って購入を完了させる必要があります。自分でビルドしたプロダクトやそのコピーは 4.1 では動作しましたが、4.3 では失敗します。リスナーからプロダクトをそのまま渡してください：
+
+```kotlin showLineNumbers
+
+Adapty.setOnPromotedPurchaseListener(OnPromotedPurchaseListener { product ->
+    scope.launch {
+        Adapty.makePromotedPurchase(product)
+    }
+})
+```
+
+[App Storeのプロモートされたアプリ内課金](kmp-making-purchases#in-app-purchases-from-the-app-store)を参照してください。
+
+## `Adapty.activate` がログレベルを保持するようになりました \{#adaptyvactivate-keeps-the-log-level\}
+
+4.1 では、アプリが事前に `Adapty.setLogLevel` を呼び出していても、`Adapty.activate` メソッドがログレベルを `AdaptyLogLevel.INFO` にリセットしていました。4.3 以降、`Adapty.activate` は `Adapty.setLogLevel` で設定されたレベルを保持します（コンフィグで `withLogLevel` メソッドを使用してレベルを指定した場合を除く）。詳細は[ログ設定](sdk-installation-kotlin-multiplatform#logging)を参照してください。
+
+## 4.3の新機能 \{#new-in-43\}
+
+これらの追加機能はオプトイン方式です。既存のコードはそのまま動作します：
+
+- **[ストアメッセージの制御](kmp-store-messages)**: App Store と Google Play のメッセージが表示されるタイミングを選択します。
+- **[プレースメントのプリロード](kmp-optimize-paywall-fetching#preload-placements)**: `Adapty.preloadFlows` および `Adapty.preloadFlowsForDefaultAudience` メソッドは、ユーザーが到達する前にフローを読み込みます。
+- **[クローズ済みフローの保持](kmp-present-paywalls#keep-a-closed-flow-for-later)**: `view.dismiss(destroy = false)` でフローを保持して再表示でき、`view.destroy()` で解放します。
+- **[12ヶ月コミットメントプラン](set-up-12-month-commitment)**: iOS では `product.subscription?.pricingTerms` プロパティでプランの詳細を確認でき、アクセスレベルは `billingPlan` および `commitmentInfo` プロパティを報告します。
+- **[オブザーバーモード](report-transactions-observer-mode-kmp)**: `Adapty.reportTransaction` メソッドはオプションの `appleJwsTransaction` パラメーターを受け取ります。
+- **A/B テストのバリアント名**: `AdaptyFlow.variationName` は A/B テストのバリアント名を返します。

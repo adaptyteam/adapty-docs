@@ -1,33 +1,50 @@
 ---
-title: "Adapty Mail APIでメールとトランザクションを送信する"
-description: "Adapty SDKを使わずに、サーバーから直接Adapty Mailにユーザープロファイルとトランザクションを送信します。"
+title: "Adapty Mail APIでデータを送信する"
+description: "サーバーから直接、ユーザープロファイル、購入情報、サブスクリプションの変更、カスタムイベントをAdapty Mailに送信します。"
 metadataTitle: "Adapty Mail APIでデータを送信する | Adapty ドキュメント"
 ---
 
-Adapty Mail APIを使うと、Adapty SDKを経由せずに、サーバーから直接Adapty Mailにユーザープロファイルとトランザクションを送信できます。以下のような場合に活用してください：
+<MailGlossary />
 
-- Adapty Mail にまだベースがない場合に購読者を追加する。
-- 他のアプリの購読者ベースを再利用する。
-- バックエンドを信頼できる情報源として、Adapty Mail をサーバー間通信で連携する。
+Adapty Mail APIを使用すると、サーバーから直接、ユーザープロファイル、購入情報、サブスクリプションの変更、カスタムイベントをAdapty Mailに送信できます。APIの主な用途：
+
+- Adapty Mail にまだ登録者ベースがない場合に、登録者を追加する。
+- 他のアプリの登録者ベースを再利用する。
+- バックエンドを信頼できる情報源として、Adapty Mail にサーバー間で直接データを送る。
+- オンボーディング完了などのアプリイベントをトリガーにして、メールシーケンスを開始・停止する。
 
 :::note
-**API と SDK、どちらを使う？** ほとんどのアプリは Adapty SDK を通じて Adapty Mail にデータを送信します。SDK はメールアドレスと購入情報を自動的に収集します — [Adapty を Adapty Mail に接続する](mail-collect-emails)をご覧ください。アプリに Adapty SDK がない場合、データがすでにサーバー上にある場合、または別のソースからサブスクライバーをインポートする場合は API を使用してください。別のエントリーポイントと併用することも可能です。Adapty Mail はメールアドレスでユーザーを照合します。同じアドレスを報告する 2 つのソースは 1 つのプロファイルにまとめられます。`customer_user_id` が同一であっても、異なるアドレスは別々のプロファイルとして作成されます。
+**API か SDK か？** ほとんどのアプリでは、[Adapty SDK](mail-collect-emails) がデータを収集し、Adapty がプロファイル・メールアドレス・サブスクリプションイベントを Adapty Mail に転送します。次の場合は API を使用してください：
+
+- あなたのアプリに Adapty SDK がない。
+- サーバーにすでにデータが保存されている。
+- 別のソースからサブスクライバーをインポートする。
+
+また、API を別のエントリーポイントと併用することもできます。たとえば、アプリが Adapty SDK を使用している場合に[カスタムイベントを報告する](#report-events-from-your-app)といった用途です。2 つのソースが同じ `customer_user_id` または同じメールアドレスを送信した場合、Adapty Mail はそれらのデータを 1 つのプロファイルにまとめます。どちらも既存のプロファイルと一致しない場合、Adapty Mail は新しいプロファイルを作成します。
 :::
 
-## 始める前に \{#before-you-start\}
+## 開始する前に \{#before-you-start\}
 
-:::warning
-データを送信する前に、Adapty Mailのセットアップを完了させてください。具体的には、キャンペーン、セグメント（必要な場合）、ウェブペイウォール、そして起動済みのフローが必要です。Adapty Mailは、このセットアップ完了後に作成されたプロファイルにのみメールを送信します。それより前に送信したプロファイルはメールを受信しません。まず[Adapty Mailをはじめる](mail-get-started)に従ってセットアップを完了させてから、こちらに戻ってください。
+:::important
+データを送信する前に、Adapty Mail で[フロー](mail-create-flow)を作成してください。フローは3つの要素で構成されています：
+
+- [目的](mail-purposes)。新しいプロジェクトには **Double opt-in** の目的のみが含まれているため、メール用の目的を（例えばテンプレートから）[作成](mail-purposes#create-a-purpose)してください。
+- 目的に対するキャンペーン。リンクの[送信先](mail-destinations)（Webペイウォールなど）を設定します。
+- [セグメント](mail-segments)。すべてのプロジェクトには組み込みの **All Users** セグメントがあり、さらに追加で作成することもできます。
+
+フローを作成する前に送信したプロファイルは、購入、サブスクリプションの変更、プロファイルの更新などの次の[エントリーイベント](mail-purposes#entry-rules-events-and-conditions-that-activate-a-purpose)が発生するまでフローに入りません。まず[Adapty Mailを始める](mail-get-started)を参照してから、こちらに戻ってください。
 :::
 
 APIキーとベースURLも必要です：
 
-- **シークレット API キー**: Adapty Mail の **Settings** > **Project** を開き、**Secret key** をコピーしてください。このキーはプロジェクト固有であり、API はどのプロジェクトのデータかを識別します。
+- **シークレット API キー**: Adapty Mail で **Settings** > **Project** に移動し、**Secret key** をコピーします。このキーはプロジェクトごとに固有のため、API はデータがどのプロジェクトに属するかを識別できます。
 - **ベース URL**: すべてのリクエストは `https://api-mail.adapty.io` に送信します。
-- **認証**: **Authorization** ヘッダーに `Bearer {your_secret_api_key}` の形式でキーを指定してください。
+- **認証**: **Authorization** ヘッダーに `Bearer {your_secret_api_key}` の形式でキーを送信します。
+
+<ZoomImage id="mail-api-key.webp" width="600px" alt="Settings の Project タブにあるシークレットキーフィールド" />
 
 :::important
-メールアドレスを収集して Adapty Mail に送信する前に、ユーザーから明示的な同意を得てください。GDPR、CAN-SPAM、および対象市場の類似法規制への準拠はお客様の責任となります。
+メールアドレスを収集してAdapty Mailに送信する前に、明示的な同意を得てください。対象市場におけるGDPR、CAN-SPAM、および同様の規制への準拠はお客様の責任となります。
 :::
 
 ## ユーザープロファイルを送信する \{#send-user-profiles\}
@@ -43,7 +60,7 @@ APIキーとベースURLも必要です：
 `external_profile_id` には必ず安定した値を使用し、匿名値やインストールごとの値は使わないでください。Adapty Mailはこれを使用して、メール、クリック、購入を1つのプロファイルに紐付けます。
 :::
 
-同じユーザーが別の[エントリーポイント](mail-entry-points)から Adapty Mail にアクセスする場合は、`customer_user_id` — そのソースが送信するものと同じユーザー ID — を送信してください。Adapty SDK の場合は `Adapty.identify()` に渡す値です。FunnelFox は自身が保持している値を送信します。これはどのプロファイルに紐付けられるかを決定するものではなく、メールアドレスがそれを担います。`customer_user_id` が追加するのは、プロファイルを見つけるための第二の手段です。それを含むトランザクションイベントはメールアドレスがなくても解決でき、削除時にはアドレスの代わりにこの ID を指定できます。
+ユーザーが API と他の[エントリーポイント](mail-entry-points)の両方から Adapty Mail にアクセスする場合は、`customer_user_id` を送信してください。これは他のソースが送信するユーザー ID と同じものです。Adapty SDK の場合は、`Adapty.identify()` に渡す ID を送信します。FunnelFox の場合は、ファネルのカスタムユーザー ID を送信します。Adapty Mail はまず `external_profile_id` でプロファイルを検索し、次に `customer_user_id`、最後にメールアドレスで検索します。`customer_user_id` を使用すると、メールアドレスなしで購入やサブスクリプションの変更を報告できます。また、メールアドレスの代わりに `customer_user_id` でプロファイルを削除することもできます。
 
 ユーザーがマーケティングメールを拒否した場合は、`"email_consent": false` を送信してください。Adapty Mail はそのユーザーへのマーケティングメールおよび[ダブルオプトイン](mail-double-opt-in)リクエストを送信しなくなります。トランザクションメールは引き続き届きます。回答が不明な場合はフィールドを省略してください。フィールドなしのプロファイルにはマーケティングメールが送信されます。
 
@@ -58,7 +75,7 @@ curl --request POST \
     "email": "jane@example.com",
     "country": "US",
     "custom_attributes": {
-      "plan": "trial"
+      "signup_source": "referral"
     }
   }'
 ```
@@ -78,17 +95,23 @@ curl --request POST \
 | `app_version` | はい | はい | バージョン順で比較されるため、`1.10.0` は `1.9.0` より上位になります。 |
 | `timezone` | はい | いいえ | ユーザーがメールを受信する時刻を設定します。未設定の場合、Adapty Mail はそのユーザーを UTC として扱うため、08:00〜21:00 の送信ウィンドウはユーザー自身の時刻ではなく UTC に従います。 |
 
-[Save profile](api-mail/operations/saveProfile) リファレンスで利用可能なすべてのフィールドを確認してください。
+利用可能なすべてのフィールドについては、[プロファイルの保存](api-mail/operations/saveProfile)のリファレンスをご覧ください。
 
-## トランザクションイベントを送信する \{#send-transaction-events\}
+誕生日グリーティングを送るには、`1990-05-21` のような日付として `birthday` を送信します。`birthday` がない場合、[**Birthday** からカウントされる待機時間](mail-purposes#wait-start-a-sequence-later-than-the-entry-event)を持つ目的のシーケンス（**Birthday** テンプレートの目的など）はユーザーに送信されません。Adapty Mail は、`device_info.timezone` のタイムゾーンを使用して、誕生日の 10:00 から待機期間をカウントします。タイムゾーンは `America/New_York` のような IANA 名で送信してください。有効なタイムゾーンがない場合、Adapty Mail は UTC の 10:00 からカウントします。待機期間が終了すると、最初のメールはその **Delay** の後に送信されます。
+
+待機期間に正しいタイムゾーンを使用するには、同じリクエストで `birthday` と `device_info` を送信してください。Adapty Mail は、`birthday` を含むプロファイルを最初に受信した時点で待機期間を開始します。その後どちらかのフィールドを変更しても、待機期間の終了タイミングは変わりません。
+
+既存のプロファイルへの変更を保存すると、その更新は **Profile updated** イベントとしてカウントされます。購入履歴のないユーザーの場合、このイベントにより **Never purchased** テンプレートのパーパスのシーケンスが開始されることがあります。これにより、パーパスにフローが設定される前に登録したユーザーも、シーケンスを受け取ることができます。テンプレートのルールに従い、まだ購入を行っていないユーザーは、前のシーケンス終了から少なくとも10日後にプロファイルが更新された場合、再度シーケンスを受け取ることがあります。プロファイルの更新によってこれらのシーケンスが開始されないようにするには、[パーパスを編集](mail-purposes#edit-and-delete-a-purpose)して、エントリールールから **Profile updated** を削除してください。
+
+## 購入とサブスクリプション変更のレポート \{#report-purchases-and-subscription-changes\}
 
 :::note
-**一度も購入していない**フローでユーザーにリーチするには、メールアドレスを持つプロファイルがあれば十分です。それ以外のすべてのフローでは、トランザクションイベントも必要です。
+**Never purchased** [テンプレート](mail-purposes#rules-of-the-purpose-templates)のパーパスは、保存したプロファイルで開始されます。**Birthday** テンプレートのパーパスも同様で、各プロファイルの `birthday` が必要です。他のテンプレートのパーパスは、このセクションで説明する購入とサブスクリプション変更から開始されます。**Never purchased** テンプレートのパーパスのみを使用する場合でも、これらをレポートしてください。レポートがなければ、すべてのプロファイルの **Subscription state** が Never purchased となり、購入者もそのパーパスの対象になってしまいます。
 :::
 
-**一度も購入していない**フローを除くすべてのフローは、購入履歴によって動作します。購入、更新、キャンセルを処理する際にトランザクションイベントを送信することで、Adapty Mailはプロファイルを適切なフローに振り分けられます。トランザクションイベントは収益アトリビューションにも活用されます。**一度も購入していない**キャンペーンのみを実施する場合は省略できます。
+購入、更新、キャンセル、その他のサブスクリプション変更が発生したら、随時報告してください。Adapty Mail はこれらの情報を使って、各プロファイルを適切なフローに配置し、収益をアトリビューションします。
 
-トランザクションを記録するには、`/api/v1/profile/transaction-event/save/` にPOSTリクエストを送信します。プロファイルの送信時と同じ `external_profile_id` を使用することで、Adapty Mailがトランザクションを正しいユーザーに紐付けられます。
+トランザクションイベント（購入またはサブスクリプション変更1件）を記録するには、`/api/v1/profile/transaction-event/save/` に POST リクエストを送信してください。プロファイルと同じ `external_profile_id` を使用することで、Adapty Mail がイベントを正しいユーザーに紐付けます。
 
 ```bash
 curl --request POST \
@@ -106,13 +129,107 @@ curl --request POST \
     "store_original_transaction_id": "1000000123456789",
     "purchased_at": "2026-06-10T14:20:00Z",
     "originally_purchased_at": "2026-06-10T14:20:00Z",
-    "price_usd": "9.99"
+    "price_usd": "9.99",
+    "expires_at": "2026-07-10T14:20:00Z"
   }'
 ```
 
-[Save transaction event](api-mail/operations/saveTransactionEvent) リファレンスで利用可能なすべてのフィールドを確認できます。
+See the [Save transaction event](api-mail/operations/saveTransactionEvent) reference for every available field.
 
-プロファイルが存在する前にトランザクションを送信することもできます。Adapty Mail はそのイベントを未紐付けの状態で保持し、同じ `external_profile_id` を含む次の保存時にプロファイルへ紐付けます。
+サブスクリプションイベントには、そのイベントが対象とするサブスクリプション期間の終了日時を示す `expires_at` が必要です。`expires_at` のないサブスクリプションイベントに対して、API は `400` エラーを返します。買い切り購入イベントでは、Adapty Mail はこのフィールドを無視します。Adapty Mail は、**Renewal reminder** テンプレートのパーパスの **Wait** 設定など、**Subscription expiry** を起点とする[待機](mail-purposes#wait-start-a-sequence-later-than-the-entry-event)に `expires_at` を使用します。メールでは[次回請求日](mail-email-data#purchase-placeholders)として表示されます。
+
+トランザクションイベントは、プロファイルが存在する前に送信することができます。その後、同じ `external_profile_id` を持つプロファイルを保存すると、Adapty Mail はそのイベントをそのプロファイルに紐付けます。
+
+### イベントタイプ \{#event-types\}
+
+`event_type` には、実際に発生したイベントに対応する値を送信してください。Adapty Mail はイベント履歴からプロファイルの状態を導き出します。セグメントと目的の条件は、その状態によってプロファイルをフィルタリングします。各イベントは、エントリーイベントとして設定されている[目的](mail-purposes)を開始することもできます。最終列には、そのイベントをエントリールールに含む[テンプレート](mail-purposes#rules-of-the-purpose-templates)を記載しています。
+
+| `event_type` | 送信タイミング | このテンプレートのエントリーイベント |
+| --- | --- | --- |
+| `subscription_started` | ユーザーが新しいサブスクリプションを開始したとき。 | App activation、Receipt、Renewal reminder、Subscription management |
+| `subscription_renewed` | サブスクリプションが自動更新されたとき。 | Annual plan upgrade、Receipt、Renewal reminder |
+| `subscription_renewal_reactivated` | ユーザーが自動更新を再度オンにしたとき。 | Renewal reminder |
+| `non_subscription_purchase` | ユーザーが買い切り購入を行ったとき。 | App activation、Receipt |
+| `subscription_renewal_cancelled` | ユーザーが自動更新をオフにしたとき（有効期限まで利用可能）。 | Renewal cancelled |
+| `billing_issue_detected` | 更新の支払いが失敗したとき。 | Billing issue |
+| `entered_grace_period` | 支払いに失敗したが、ユーザーがグレース期間中のとき。 | Billing issue |
+| `subscription_expired` | サブスクリプションが失効してアクセスが終了したとき。 | Expired、Win back after a month |
+| `subscription_refunded` | サブスクリプションの購入が返金されたとき。 | Refunded、Refund confirmed |
+| `non_subscription_purchase_refunded` | 買い切り購入が返金されたとき。 | Refund confirmed |
+
+テンプレートのルールに従い、`non_subscription_purchase` は以下のテンプレートからの目的の場合にもシーケンスを終了させます。
+
+- **未購入（Never purchased）**: ユーザーが **One-time purchase state** = Never purchased の条件を満たさなくなった場合。
+- **キャンセル済み更新（Renewal cancelled）**、**請求の問題（Billing issue）**、**期限切れ（Expired）**、**1ヶ月後のウィンバック（Win back after a month）**、**返金済み（Refunded）**: 各目的の終了ルールに **One-time purchase** が含まれているため。
+
+`non_subscription_purchase` がシーケンスを終了させないようにするには、その目的の[終了ルール](mail-purposes#exit-rules)または[条件](mail-purposes#profile-conditions)を編集してください。
+
+### 領収書への支払い詳細の追加 \{#add-payment-details-for-receipts\}
+
+[購入領収書](mail-email-data#email-a-receipt-after-each-purchase)やその他の支払い詳細を表示するメールを送信するには、トランザクションイベントに `payment_context` オブジェクトを追加してください。Adapty Mail は `price_usd` や `store_product_id` からこれらの詳細を読み取りません。Adapty SDK が報告する購入には支払い詳細が含まれていません。金額やプロダクトを表示するメールは、`payment_context` を含む購入に対してのみ[送信されます](mail-email-data#emails-held-back-for-missing-data)。
+
+`payment_context` オブジェクトには以下のフィールドがあります：
+
+| フィールド | 必須 | 備考 |
+| --- | --- | --- |
+| `amount` | はい | 税込の請求金額（例：`9.99`）。無料トライアル開始時は `0` を送信してください。 |
+| `currency` | はい | `amount` の通貨。[ISO 4217](https://en.wikipedia.org/wiki/ISO_4217) の3文字コード（例：`USD`）。 |
+| `tax_amount` | いいえ | `amount` に含まれる税額。 |
+| `method.type` | はい | 支払い方法：`card`、`apple_pay`、`google_pay`、`paypal`、`pix`、または `other`。 |
+| `method.brand` | `card` の場合 | カードブランド：`visa`、`mastercard`、`amex`、`discover`、`jcb`、`unionpay`、または `other`。 |
+| `method.last4` | `card` の場合 | カード番号の下4桁。 |
+| `product_name` | はい | メール用のプロダクト名（例：`Premium, 1 month`）。 |
+
+`apple_pay` と `google_pay` の場合、`method.brand` と `method.last4` は省略可能です。ウォレット内のカード情報をメールに含めるには、これらを送信してください。
+
+トランザクションの最初のリクエスト時に `payment_context` を送信してください。同じトランザクションを再度送信する場合、Adapty Mail は不足している `payment_context` を追加しますが、保存済みの値を置き換えたりクリアしたりすることはありません。
+
+## アプリからイベントを報告する \{#report-events-from-your-app\}
+
+アプリ内で発生したこと（オンボーディングの完了など）を[カスタムイベント](mail-purposes#event-triggers-from-your-app)として報告できます。カスタムイベントの主な用途は次のとおりです。
+
+- パーパスのエントリーイベントとして、メールシーケンスを開始する。
+- パーパスの[離脱ルール](mail-purposes#exit-rules)のイベントとして、メールシーケンスを早期に停止する。
+- [カスタムイベントプレースホルダー](mail-email-data#custom-event-placeholders)を使って、メール内にイベントデータを表示する。
+- [セグメント](mail-segments#available-filter-fields)やパーパスの条件で、ユーザーが持つイベントによってフィルタリングする。
+
+購入やサブスクリプションの変更は、カスタムイベントではなく[トランザクションイベント](#report-purchases-and-subscription-changes)として送信してください。ユーザーに関する情報は、[プロファイル](#send-user-profiles)の `custom_attributes` に保存してください。
+
+イベント名は最大64文字で、小文字、数字、アンダースコアを使用でき、先頭は文字でなければなりません。`subscription_started` など、Adapty Mail が独自のイベントに使用している名前をカスタムイベントに付けることはできません。サーバーがカスタムイベントを送信する前に、パーパスの **Entry rule** または **Exit rule** フィールドの **Custom** にその名前を入力してください。パーパスのルールは、名前を追加した後に Adapty Mail が受信したイベントにのみ適用されます。
+
+カスタムイベントを記録するには、`/api/v1/profile/custom-event/save/` に POST リクエストを送信します。
+
+```bash
+curl --request POST \
+  --url 'https://api-mail.adapty.io/api/v1/profile/custom-event/save/' \
+  --header 'Authorization: Bearer {your_secret_api_key}' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "event_type": "onboarding_completed",
+    "event_id": "evt_def456",
+    "event_datetime": "2026-06-12T18:45:00Z",
+    "external_profile_id": "user_12345",
+    "payload": {
+      "goal": "Sleep better",
+      "steps_completed": "6"
+    }
+  }'
+```
+
+必須フィールドは4つです：
+
+- `event_type`: イベント名。purposeに入力した名前と完全に一致する必要があります。
+- `event_id`: 各発生に対するユニークなID（最大128文字）。Adapty Mailはすでに持っているIDを無視するため、リトライは安全です。
+- `event_datetime`: イベントが発生した日時（UTC）。
+- `external_profile_id`: プロファイルと共に送信した`external_profile_id`。
+
+メールでイベントのデータを表示するには、`payload` オブジェクトに最大50個の文字列フィールドを送信します。各値は最大1,000文字です。フィールド名には、**Payload fields** に記載されている名称を使用してください。フィールド名に使用できる文字のルールはイベント名と同じです。各フィールドはメール内で[カスタムイベントプレースホルダー](mail-email-data#custom-event-placeholders)（例：`{{ custom_event.goal }}`）として表示されます。
+
+[Save custom event](api-mail/operations/saveCustomEvent) のリファレンスには、すべてのフィールドとレスポンスコードが記載されています。
+
+プロファイルが存在する前にカスタムイベントを送信することができます。後で同じ `external_profile_id` を持つプロファイルを保存すると、Adapty Mail はそのイベントをそのプロファイルに紐付けます。その時点で、ユーザーはパーパスの対象となることができます。
+
+プロファイルの[ジャーニー](mail-profiles#the-activity-journey)にはカスタムイベントは表示されません。カスタムイベントがシーケンスを開始することを確認するには、テストプロファイルにカスタムイベントを送信してください。その後、テストプロファイルのジャーニーで最初のメールを確認してください。
 
 ## プロファイルの削除 \{#delete-a-profile\}
 
@@ -128,23 +245,6 @@ curl --request POST \
   }'
 ```
 
-`external_profile_id`、`customer_user_id`、または `email` でプロファイルを特定します。少なくとも1つを送信してください。Adapty Mail は保存されたデータを削除しますが、そのアドレスをブロックするわけではありません。ソースが再度データを送信すると、履歴のない新しいプロファイルが作成されます。永続的に除外するには、ソースがそのユーザーのデータを送信しないようにしてください。
+`external_profile_id`、`customer_user_id`、または `email` でプロファイルを識別します。少なくとも1つを送信してください。Adapty Mail はプロファイルの個人データを消去しますが、IDは保持します。同じ `external_profile_id` または `customer_user_id` で再度データが送信されても、新しいプロファイルは作成されません。アドレス自体はブロックされないため、ソースが新しいIDとともにそのアドレスを送信した場合、Adapty Mail は履歴のない新しいプロファイルを作成します。特定のユーザーを永続的に除外するには、そのデータをソースから送信しないようにしてください。
 
-削除リクエストがタイムアウトした場合、リクエストが届いたかどうか不明なため、再度送信することになります。`external_profile_id` または `customer_user_id` でプロファイルを指定している場合、この2回目の呼び出しは安全です。成功し、何も変更されません。一方、`email` のみを指定した2回目の呼び出しは `404` を返します。最初の削除によってマッチ対象のアドレスが消去されているためです。レスポンスコードの一覧は [プロファイルの削除](api-mail/operations/deleteProfile) のリファレンスを参照してください。
-
-### イベントをフローにマッピングする \{#map-your-events-to-flows\}
-
-発生した内容に合った `event_type` を送信してください。Adapty Mailはイベント履歴からプロファイルの状態を導き出し、対応するフローにルーティングします。
-
-| `event_type` | 送信するタイミング | フロー |
-| --- | --- | --- |
-| `subscription_started` | ユーザーが新しいサブスクリプションを開始したとき | アクティブ — リエンゲージメントフローなし |
-| `subscription_renewed` | サブスクリプションが自動更新されたとき | アクティブ — リエンゲージメントフローなし |
-| `subscription_renewal_reactivated` | ユーザーが自動更新を再度有効にしたとき | アクティブ — リエンゲージメントフローなし |
-| `non_subscription_purchase` | ユーザーが買い切り購入をしたとき | アクティブ — リエンゲージメントフローなし |
-| `subscription_renewal_cancelled` | ユーザーが自動更新をオフにしたとき（有効期限まではアクティブ） | 更新キャンセル |
-| `billing_issue_detected` | 更新の支払いが失敗したとき | 請求問題 |
-| `entered_grace_period` | 支払いが失敗したがユーザーがグレース期間中のとき | 請求問題 |
-| `subscription_expired` | サブスクリプションが失効しアクセスが終了したとき | 期限切れ |
-| `subscription_refunded` | サブスクリプションの購入が返金されたとき | 返金済み |
-| `non_subscription_purchase_refunded` | 買い切り購入が返金されたとき | 返金済み |
+削除リクエストがタイムアウトした場合、リクエストが届いたかどうかわからないため、再度送信することになります。`external_profile_id` または `customer_user_id` でプロファイルを識別している場合、その2回目の呼び出しは安全です — 成功し、何も変更されません。`email` のみを含む2回目の呼び出しは `404` を返します。最初の削除によって、マッチングに使用するはずだったメールアドレスが消去されているためです。[プロファイルの削除](api-mail/operations/deleteProfile)のリファレンスにレスポンスコードが記載されています。

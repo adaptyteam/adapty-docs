@@ -351,3 +351,24 @@ repeated here.
   to 100 characters. Regular onboarding A/B tests also get `ab_test_id` and the variant fields, which
   the docs don't call out. The same branch drops the segment-title fallback from `cohort_name`, which
   is now the audience title only (the docs already describe it that way).
+- **`consecutive_payments` counts transactions in the chain, not uninterrupted periods (backend code,
+  2026-12-07).** The value is the number of transactions with the same original transaction ID, up to and
+  including the current one, so it keeps counting after a lapse when the user resubscribes under the same
+  original transaction ID. The field rows in `webhook-event-types-and-fields`, `messaging` and
+  `analytics-integration` used to say "periods without interruptions"; a support engineer found the count
+  unchanged after a 2–3-month lapse. Ticket language: "comeback", "resubscribed but consecutive_payments
+  didn't reset".
+- **Identifying a user sends no event (backend code, 2026-12-07; two accounts in two weeks).** The webhook
+  payload reads `customer_user_id` from the profile when the event is sent, and nothing in the integration
+  layer reacts to identification. A purchase made before `identify()` therefore goes out with
+  `customer_user_id: null`, and the ID appears only from the next event of that profile. The
+  `customer_user_id` row of `webhook-event-types-and-fields` carries the prescription: store `profile_id`
+  and look the user up with the server-side API Get profile request. Ticket language: "no webhook after
+  identify", "customer_user_id null on the purchase event", "will we get another update once the user is
+  identified".
+- **Apple App ID without the `id` prefix (backend code, 2026-12-07):** Adapty builds the AppsFlyer S2S
+  request path as `id` + the stored Apple App ID, and neither the dashboard nor the backend strips or
+  rejects a leading `id`. An ID pasted from a store link (`id1234567890`) reaches AppsFlyer as `idid…`, and
+  every iOS event fails while the S2S token is correct. Tickets phrase it as "token is right but iOS data
+  doesn't arrive". Documented in `appsflyer` § Events don't reach AppsFlyer and in the `ProvideBundleID`
+  snippet that `app-store-connection-configuration` renders.

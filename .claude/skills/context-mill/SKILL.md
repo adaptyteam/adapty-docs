@@ -316,10 +316,15 @@ Whenever you write one, do all four — the last three are the steps that get fo
 - Register it on the platform hub page (`<platform>-sdk-migration-guides` — all seven exist).
 - Add the doc id to the platform sidebar JSON under *SDK migration guide*.
 
-Full house rules (the three guide forms, the known orphans) belong in the `sdk-migrations` zone brief.
-**That brief does not exist yet** — until it does, match the existing guides under
-`src/content/docs/*/migration-to-*`, and record what you learn in that zone's "Gaps and misses" once
-the brief is scaffolded.
+And two things a guide never gets, however the precedent release did it:
+
+- No entry in `whats-new.mdx`. The `update-whats-new` skill writes that page once a month, on demand.
+- No "stay on the previous Adapty SDK version" option, in the intro or as a step. Give the upgrade
+  path only.
+
+Full house rules (the three guide forms, the known orphans) live in `zones/sdk-migrations.md`. Read the
+whole brief, not its first screen: its Ripple rules and Boundaries sit below a long roster.
+An older guide is a model for form only. Where it contradicts the brief, the brief wins.
 
 ## Commands and maintenance
 

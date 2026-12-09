@@ -3,35 +3,27 @@ info:
   title: Adapty Mail API
   version: 1.0.0
   description: |
-    Adapty Mail API, kullanıcı profillerini ve işlem olaylarını Adapty SDK üzerinden yönlendirmeden
-    doğrudan sunucunuzdan Adapty Mail'e göndermenizi sağlar.
+    Adapty Mail API ile, sunucunuzdan doğrudan Adapty Mail'e [kullanıcı profilleri, satın almalar, abonelik değişiklikleri ve özel etkinlikler gönderebilirsiniz](/docs/mail-send-data-via-api).
 
-    Kullanım alanları:
+    API'yi şu amaçlarla kullanabilirsiniz:
 
-    - Adapty Mail'de henüz bir tabanınız yokken aboneler eklemek.
+    - Adapty Mail'de henüz bir tabanınız yokken abone eklemek.
     - Diğer uygulamalarınızdaki abone tabanını yeniden kullanmak.
-    - Adapty Mail'i sunucudan sunucuya beslemek; arka ucunuzu gerçeğin kaynağı olarak kullanmak.
+    - Adapty Mail'i sunucudan sunucuya beslemek ve arka ucunuzu gerçeğin kaynağı olarak kullanmak.
+    - Tamamlanan bir onboarding gibi uygulamanızdaki etkinliklere göre e-posta dizilerini başlatmak ve durdurmak.
 
-    E-posta adresi olan bir profil, **hiç satın alma yapmamış** flow için yeterlidir. Diğer tüm
-    flow'lar (yenileme iptal edildi, ödeme sorunu, süresi doldu, iade edildi) satın alma geçmişiyle
-    yönlendirilir; bu nedenle bu profillerin doğru flow'a yerleştirilebilmesi için işlem olaylarına
-    da ihtiyacı vardır.
-
-    Adım adım açıklama için bkz. [Adapty Mail API aracılığıyla e-posta ve işlem gönderme](/docs/mail-send-data-via-api).
+    Her flow'un [amacı](/docs/mail-purposes), hangi etkinliklerin onu başlatacağını belirler. **Never purchased** şablonundan bir amaç, kaydettiğiniz profillerde başlar. **Birthday** şablonundan bir amaç de aynı şekilde başlar ve her profilin `birthday` bilgisine ihtiyaç duyar. Diğer şablonlardan amaçlar ise bildirdiğiniz satın almalar ve abonelik değişikliklerinde başlar.
 servers:
   - url: https://api-mail.adapty.io
     description: Üretim sunucusu
 paths:
   /api/v1/profile/save/:
     post:
-      summary: Profili kaydet
+      summary: Profil kaydet
       description: |
-        Adapty Mail'de bir profil oluşturur veya günceller. Profil, kullanıcının e-posta adresini ve
-        Adapty Mail'in alıcıları tanımlamak ve [segmentler](/docs/mail-segments) oluşturmak için kullandığı
-        nitelikleri taşır.
+        Adapty Mail'de bir profil oluşturur veya günceller. Profil, Adapty Mail'in alıcıları tanımlamak ve [segmentler](/docs/mail-segments) oluşturmak için kullandığı kullanıcının e-posta adresini ve özelliklerini taşır.
 
-        Her kullanıcıyı kalıcı bir `external_profile_id` ile tanımlayın. Aynı `external_profile_id`
-        tekrar gönderildiğinde yeni bir kayıt oluşturmak yerine mevcut profil güncellenir.
+        Her kullanıcıyı kararlı bir `external_profile_id` ile tanımlayın. Aynı `external_profile_id` tekrar gönderildiğinde yeni bir kayıt oluşturmak yerine mevcut profil güncellenir.
       operationId: saveProfile
       security:
         - apikeyAuth: []
@@ -43,14 +35,14 @@ paths:
               $ref: '#/components/schemas/ProfileDTO'
             examples:
               basic:
-                summary: Profile with an email, ready for the "never purchased" flow
+                summary: E-posta adresi olan ve "Hiç satın almamış" şablonundan bir amaç için hazır profil
                 value:
                   external_profile_id: user_12345
                   external_created_at: '2026-06-01T10:30:00Z'
                   email: jane@example.com
                   country: US
                   custom_attributes:
-                    plan: trial
+                    signup_source: referral
       responses:
         '200':
           description: Profil başarıyla kaydedildi. Yanıt gövdesi boş bir nesnedir.
@@ -62,7 +54,7 @@ paths:
                 default:
                   value: {}
         '400':
-          description: Doğrulama başarısız — zorunlu bir alan eksik veya geçersiz. `field_name` hangi alanın hatalı olduğunu gösterir.
+          description: Doğrulama başarısız oldu — gerekli bir alan eksik veya geçersiz. `field_name` hangi alanın sorunlu olduğunu gösterir.
           content:
             application/json:
               schema:
@@ -93,23 +85,24 @@ paths:
     post:
       summary: Profili sil
       description: |
-        Bir profilin kişisel verilerini siler ve zamanlanmış e-postalarını iptal eder. Silinme
+        Bir profilin kişisel verilerini siler ve zamanlanmış e-postalarını iptal eder. Silme
         hakkı taleplerini yerine getirmek için kullanın.
 
         Profili `external_profile_id`, `customer_user_id` veya `email` ile tanımlayın — en az
-        birini gönderin. Adapty Mail, kişileri e-posta adresiyle eşleştirir; bu nedenle
-        gönderdiğiniz `email`, denenen tek tanımlayıcı olur. E-postayı dahil etmezseniz profil
-        `external_profile_id` veya `customer_user_id` ile bulunur.
+        birini gönderin. Adapty Mail profili önce `external_profile_id` ile, ardından
+        `customer_user_id` ile, en son ise e-posta adresiyle arar.
 
-        Silme işlemi depolanan verileri temizler ancak adresi engellemez. Sonraki bir
-        [Profili kaydet](#operation/saveProfile) isteği, silinen profilin geçmişi olmaksızın yeni
-        bir profil oluşturur. Birini kalıcı olarak dışarıda tutmak için verilerini göndermeyi
-        bırakın.
+        Adapty Mail profilin kişisel verilerini siler ancak kimliklerini saklar. Aynı
+        `external_profile_id` veya `customer_user_id` ile yapılan sonraki bir
+        [Profili kaydet](#operation/saveProfile) isteğiyle yeni profil oluşturmaz. Adres
+        engellenmez: bir istek aynı adresi yeni kimliklerle gönderirse Adapty Mail geçmişi
+        olmayan yeni bir profil oluşturur. Birini kalıcı olarak dışarıda tutmak için verilerini
+        göndermeyi bırakın.
 
-        `external_profile_id` veya `customer_user_id` ile yapılan tekrarlayan silme işlemi,
-        hiçbir şeyi değiştirmeden yeniden başarılı olur. Yalnızca `email` içeren bir silme
-        işlemi tekrarlandığında `404` döner: silme işlemi depolanan adresi temizlediğinden,
-        e-postanın eşleşeceği bir şey kalmaz.
+        `external_profile_id` veya `customer_user_id` ile silme işlemini tekrarlarsanız hiçbir
+        şeyi değiştirmeden yeniden başarılı olur. Yalnızca `email` içeren bir isteği
+        tekrarlarsanız `404` döner: ilk silme işlemi adresi sildiğinden e-postanın eşleştirecek
+        bir şeyi kalmaz.
       operationId: deleteProfile
       security:
         - apikeyAuth: []
@@ -130,7 +123,7 @@ paths:
                   email: jane@example.com
       responses:
         '204':
-          description: Profil silindi. Yanıtın gövdesi yoktur.
+          description: Profil silindi. Yanıtta gövde bulunmaz.
         '400':
           description: Hiçbir tanımlayıcı sağlanmadı.
           content:
@@ -146,7 +139,7 @@ paths:
                         status_code: 400
                         field_name: null
         '403':
-          description: Gizli API anahtarı eksik veya geçersiz.
+          description: Eksik veya geçersiz gizli API anahtarı.
           content:
             application/json:
               schema:
@@ -177,13 +170,13 @@ paths:
     post:
       summary: İşlem olayını kaydet
       description: |
-        Bir profil için store işlem olayını kaydeder. Adapty Mail, profilleri satın alma tabanlı
-        flow'lara yerleştirmek için işlem olaylarını kullanır — `event_type`, yenileme iptal edildi,
-        faturalama sorunu, süresi doldu ve iade edildi gibi flow'larla eşleşir — ve gelir attribution
-        için kullanılır.
+        Bir profil için bir mağaza işlem olayı kaydeder: tek bir satın alma veya abonelik değişikliği. Adapty Mail,
+        gelir attribution için ve profilleri satın alma tabanlı flow'lara yerleştirmek için işlem olaylarını kullanır.
+        `event_type`, olayın hangi [amaçları](/docs/mail-purposes#entry-rules-events-and-conditions-that-activate-a-purpose) başlatacağını belirler:
+        bu olayı giriş olayları arasında bulunduranlar, örneğin **Renewal cancelled**, **Billing issue**,
+        **Expired** ve **Refunded** şablonlarından elde edilen amaçlar. Hangi olayların bir amacı başlatacağını değiştirmek için **Purposes** sayfasındaki giriş kuralını düzenleyin.
 
-        Bu olayları satın alma, yenileme ve iptal işlemlerini gerçekleştirirken gönderin. Yalnızca
-        **hiç satın almamış** flow'u bunlar olmadan çalışır.
+        Bu olayları satın alma, yenileme ve iptalleri işlerken gönderin.
       operationId: saveTransactionEvent
       security:
         - apikeyAuth: []
@@ -220,7 +213,7 @@ paths:
                 default:
                   value: {}
         '400':
-          description: Doğrulama başarısız — zorunlu bir alan eksik veya geçersiz. `field_name` hangi alanın sorunlu olduğunu gösterir.
+          description: Doğrulama başarısız — gerekli bir alan eksik veya geçersiz. `field_name` hangi alanın sorunlu olduğunu gösterir.
           content:
             application/json:
               schema:
@@ -247,6 +240,71 @@ paths:
                         error_code: secret_key_does_not_exist_error
                         status_code: 403
                         field_name: null
+  /api/v1/profile/custom-event/save/:
+    post:
+      summary: Özel etkinliği kaydet
+      description: |
+        Bir profil için özel bir etkinlik kaydeder: uygulamanızda gerçekleşen, tamamlanmış bir
+        onboarding gibi bir şey. Etkinlikle e-posta dizilerini başlatmak için adını bir
+        [amacın](/docs/mail-purposes#event-triggers-from-your-app) giriş kuralına ekleyin. Dizileri
+        etkinlikle erken durdurmak için adını bir amacın çıkış kuralına ekleyin.
+
+        Etkinliği göndermeden önce adı ekleyin. Amaç kuralları yalnızca adı ekledikten sonra
+        Adapty Mail'in aldığı etkinliklere uygulanır.
+      operationId: saveCustomEvent
+      security:
+        - apikeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CustomEventDTO'
+            examples:
+              basic:
+                summary: A user completed onboarding
+                value:
+                  event_type: onboarding_completed
+                  event_id: evt_def456
+                  event_datetime: '2026-06-12T18:45:00Z'
+                  external_profile_id: user_12345
+                  payload:
+                    goal: Sleep better
+                    steps_completed: '6'
+      responses:
+        '200':
+          description: |
+            Özel etkinlik alındı. Adapty Mail, amaç kurallarını yanıt verdikten sonra etkinliğe
+            uygular; bu nedenle yanıt, bir dizinin başlayıp başlamadığını göstermez. Yanıt gövdesi
+            boştur.
+        '400':
+          description: Doğrulama başarısız oldu — gerekli bir alan eksik veya geçersiz. `field_name` hangi alanın olduğunu gösterir.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
+              examples:
+                default:
+                  value:
+                    errors:
+                      - message: Field required
+                        error_code: base_error
+                        status_code: 400
+                        field_name: event_type
+        '403':
+          description: Gizli API anahtarı eksik veya geçersiz.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
+              examples:
+                default:
+                  value:
+                    errors:
+                      - message: Secret key doesn't exist
+                        error_code: secret_key_does_not_exist_error
+                        status_code: 403
+                        field_name: null
 components:
   securitySchemes:
     apikeyAuth:
@@ -254,11 +312,9 @@ components:
       in: header
       name: Authorization
       description: |
-        Her isteği Adapty Mail gizli API anahtarınızla kimlik doğrulayın; anahtar **Authorization**
-        başlığında `Bearer {your_secret_api_key}` değeriyle gönderilir, örneğin `Bearer secret_live_...`.
+        Her isteği, **Authorization** başlığında `Bearer {your_secret_api_key}` değeriyle (örneğin `Bearer secret_live_...`) gönderilen Adapty Mail gizli API anahtarınızla kimlik doğrulayın.
 
-        Bu anahtarı Adapty Mail'de **Settings** altında bulabilirsiniz. Anahtar projeye özgüdür — ait
-        olduğu projeyi tanımlar; bu nedenle profil ve işlem uç noktaları bir proje kimliği almaz.
+        Bu anahtarı Adapty Mail'de **Settings** bölümünde bulabilirsiniz. Anahtar projeye özgüdür — verinin ait olduğu projeyi tanımlar, bu nedenle endpoint'ler bir proje kimliği almaz.
   schemas:
     ProfileDTO:
       type: object
@@ -270,7 +326,9 @@ components:
         external_profile_id:
           type: string
           description: |
-            Uygulamanıza veya arka ucunuza ait, kullanıcıya yönelik kalıcı tanımlayıcı. Adapty Mail'in e-postaları, tıklamaları ve satın alımları tek bir profile bağlayabilmesi için istekler arasında aynı değeri kullanın. Anonim veya kurulum başına değişen bir tanımlayıcı kullanmayın.
+            Uygulamanıza veya arka ucunuza ait, kullanıcıya özgü kalıcı tanımlayıcı. Adapty Mail'in
+            e-postaları, tıklamaları ve satın almaları tek bir profile bağlayabilmesi için istekler
+            arasında aynı değeri kullanın. Anonim veya kurulum başına bir tanımlayıcı kullanmayın.
         external_created_at:
           type: string
           format: date-time
@@ -281,13 +339,17 @@ components:
           type: string
           format: email
           description: |
-            Kullanıcının e-posta adresi. Adapty Mail, kampanyaları bu adrese iletir.
+            Kullanıcının e-posta adresi. Adapty Mail kampanyaları bu adrese iletir.
 
-            Adres yalnızca bir kez yazılabilir: profil oluşturulduğunda ayarlanır ve sonraki kayıtlar üzerine yazılmaz.
+            Adres yalnızca bir kez yazılabilir: profil oluşturulduğunda ayarlanır ve sonraki
+            kaydetmeler bu değerin üzerine yazmaz.
         customer_user_id:
           type: string
           description: |
-            Kullanıcının kendi sisteminizde bir tanımlayıcısı varsa ve Adapty de bunu biliyorsa burada belirtin. Adapty Mail, Adapty SDK aracılığıyla ulaşan kişiyi tanımak için bunu kullanır; böylece iki kaynak aynı kişiye çift e-posta göndermek yerine tek bir profil paylaşır.
+            Kullanıcının kendi sisteminizdeki tanımlayıcısı; Adapty'nin de bildiği bir tanımlayıcınız
+            varsa kullanılır. Adapty Mail, Adapty SDK aracılığıyla da ulaşan bir kişiyi tanımak için
+            bu tanımlayıcıyı kullanır; böylece iki kaynak aynı kişiye iki kez e-posta gönderecek
+            yinelenen bir profil oluşturmak yerine tek bir profil paylaşır.
         first_name:
           type: string
           description: Kullanıcının adı.
@@ -300,7 +362,7 @@ components:
         birthday:
           type: string
           format: date
-          description: ISO 8601 biçiminde kullanıcının doğum tarihi (örneğin, `"1990-05-21"`).
+          description: ISO 8601 biçiminde kullanıcının doğum tarihi (örneğin, `"1990-05-21"`). Bu alan olmadan kullanıcı, **Doğum Günü** şablonundaki gibi **Doğum Günü** tarihinden itibaren sayılan bir bekleme süresi içeren bir amaçtan herhangi bir dizi almaz. Adapty Mail bekleme süresini, `device_info.timezone` alanındaki saat dilimine göre doğum günündeki 10:00'dan itibaren hesaplar. Saat dilimini `America/New_York` gibi bir IANA adı olarak gönderin. Geçerli bir saat dilimi olmadığında Adapty Mail, 10:00 UTC'den itibaren hesaplar.
         country:
           type: string
           description: İki harfli ISO 3166-1 alfa-2 kodu olarak kullanıcının ülkesi (örneğin, `US`).
@@ -311,16 +373,17 @@ components:
           type: boolean
           description: |
             Kullanıcının pazarlama e-postası almaya verdiği yanıt: kabul ettiyse `true`, reddettiyse `false`.
-            Adapty Mail, yanıtı `false` olan bir profile pazarlama e-postası göndermez ve
-            [çift onay](/docs/mail-double-opt-in) doğrulama isteği de iletmez. Diğer işlemsel e-postalar
-            yine de ulaşmaya devam eder.
+            Adapty Mail, `false` yanıtı olan bir profile pazarlama e-postası göndermez;
+            [çift katılım onayı](/docs/mail-double-opt-in) isteği de göndermez. Diğer işlemsel
+            e-postalar yine de bu profile ulaşır.
 
-            Kayıtlı yanıtı korumak için alanı atlayın. Yanıtı olmayan bir profil pazarlama e-postası alır.
+            Kayıtlı yanıtı korumak için alanı atlayın. Yanıt kaydedilmemiş bir profil pazarlama e-postası alır.
         custom_attributes:
           type: object
           description: |
             Profile eklenecek rastgele anahtar-değer çiftleri (dize veya sayı değerleri). Bunları
-            [segmentler](/docs/mail-segments) oluşturmak için kullanın — örneğin, `plan`, `signup_source` veya `trial_days`.
+            [segmentler](/docs/mail-segments) oluşturmak için kullanın; örneğin `signup_source`
+            veya `onboarding_id`.
         device_info:
           $ref: '#/components/schemas/DeviceInfoDTO'
     ProfileDeleteDTO:
@@ -387,30 +450,30 @@ components:
           $ref: '#/components/schemas/TransactionEventType'
         event_id:
           type: string
-          description: Bu olaya ait benzersiz tanımlayıcı; kendi sisteminize aittir. Olayların idempotent kalmasını sağlamak için kullanın.
+          description: Bu olaya ait benzersiz tanımlayıcı; sisteminize aittir. Olayları idempotent tutmak için kullanın.
         event_datetime:
           type: string
           format: date-time
-          description: Olayın kaydedildiği zaman, ISO 8601 formatında.
+          description: Olayın kaydedildiği zaman, ISO 8601 biçiminde.
         external_profile_id:
           type: string
           description: |
-            Profili kaydederken gönderdiğiniz aynı kararlı `external_profile_id`. İşlemi
+            Profili kaydederken gönderdiğiniz aynı kararlı `external_profile_id`. İşlem olayını
             doğru profile bağlar.
 
-            Profil henüz mevcut olmadan önce bir işlem gönderebilirsiniz. Adapty Mail, olayı
-            bağlanmamış olarak saklar ve aynı tanımlayıcıyı taşıyan bir sonraki kayıtta profile bağlar.
+            Profil henüz mevcut olmadan önce de bir işlem olayı gönderebilirsiniz. Daha sonra aynı
+            tanımlayıcıyla bir profil kaydettiğinizde Adapty Mail, olayı o profile bağlar.
         customer_user_id:
           type: string
           description: |
-            Kullanıcının kendi sisteminizdeki tanımlayıcısı. Adapty Mail, `external_profile_id`
-            eşleşmediğinde profili bulmak için bunu kullanır. Olayda saklanmaz.
+            Kullanıcının kendi sisteminizdeki tanımlayıcısı. `external_profile_id` eşleşmediğinde
+            Adapty Mail profili bulmak için bunu kullanır. Olayda saklanmaz.
         email:
           type: string
           format: email
           description: |
-            Alıcının e-posta adresi. Adapty Mail, hiçbir tanımlayıcı eşleşmediğinde profili
-            bulmak için bunu kullanır. Olayda saklanmaz.
+            Alıcının e-posta adresi. Hiçbir tanımlayıcı eşleşmediğinde Adapty Mail profili bulmak
+            için bunu kullanır. Olayda saklanmaz.
         store:
           type: string
           description: İşlemin geldiği mağaza; örneğin `app_store`, `play_store` veya `stripe`.
@@ -422,27 +485,29 @@ components:
           description: Bu işlemin mağazadaki tanımlayıcısı.
         store_original_transaction_id:
           type: string
-          description: Abonelik zincirindeki ilk işlemin tanımlayıcısı. İlk satın alma için bu değer `store_transaction_id` ile aynıdır.
+          description: Abonelik zincirindeki ilk işlemin tanımlayıcısı. İlk satın almada bu değer `store_transaction_id` ile aynıdır.
         purchased_at:
           type: string
           format: date-time
-          description: Bu işlemin gerçekleştiği zaman, ISO 8601 formatında.
+          description: Bu işlemin gerçekleştiği zaman, ISO 8601 biçiminde.
         originally_purchased_at:
           type: string
           format: date-time
-          description: Aboneliğin ilk satın alındığı zaman, ISO 8601 formatında.
+          description: Aboneliğin ilk satın alındığı zaman, ISO 8601 biçiminde.
         price_usd:
           type: string
-          description: İşlem tutarı USD cinsinden, ondalık dize olarak (örneğin `"9.99"`).
+          description: İşlem tutarı, ondalık dize olarak USD cinsinden (örneğin `"9.99"`).
         expires_at:
           type: string
           format: date-time
-          description: Aboneliğin sona erdiği veya sona ereceği zaman, ISO 8601 formatında. Abonelik olmayan satın almalar için belirtmeyin.
+          description: Olayın bildirdiği abonelik döneminin sona erdiği zaman, ISO 8601 biçiminde. Abonelik olayları için zorunludur. Bu alan olmadan gönderilen bir abonelik olayı için API `400` hatası döndürür. `purchased_at` değerinden önce olamaz. Adapty Mail, tek seferlik satın alma olaylarında bu alanı yok sayar. Adapty Mail, **Abonelik sona erme** tarihinden itibaren sayılan bir bekleme için bu alanı kullanır; örneğin **Yenileme hatırlatıcısı** şablonundaki bir amacın **Bekle** ayarı buna örnektir.
         offer:
           $ref: '#/components/schemas/Offer'
+        payment_context:
+          $ref: '#/components/schemas/PaymentContext'
     TransactionEventType:
       type: string
-      description: İşlem olayının türü. Satın alma tabanlı akışlar bu değerler tarafından tetiklenir.
+      description: İşlem olayının türü. Her flow'un [amacı](/docs/mail-purposes), hangi olayların onu başlatacağını belirler.
       enum:
         - subscription_started
         - subscription_renewed
@@ -481,6 +546,135 @@ components:
         - free_trial
         - pay_as_you_go
         - pay_up_front
+    PaymentContext:
+      type: object
+      description: |
+        Satın alma işleminin ödeme ayrıntıları: tutar, ürün ve ödeme yöntemi. Bu ayrıntıları e-postalarda göstermek için bu nesneyi gönderin. Adapty Mail, tutarı veya ürünü `price_usd` ya da `store_product_id` alanlarından okumaz. `payment_context` içermeyen bir satın alma için Adapty Mail, bu ikisinden herhangi birini gösteren bir e-posta göndermez. Kullanıcının dizisi bu durumda **No data for the email** nedeniyle sona erer.
+
+        Adapty Mail aynı işlemi tekrar aldığında eksik bir `payment_context` alanını doldurur, ancak mevcut bir `payment_context` değerini hiçbir zaman değiştirmez veya temizlemez.
+      required:
+        - amount
+        - currency
+        - method
+        - product_name
+      properties:
+        amount:
+          oneOf:
+            - type: number
+            - type: string
+          description: Vergi dahil olarak tahsil edilen tutar; bir sayı veya ondalık dize biçiminde belirtin (örneğin, `9.99` veya `"9.99"`). Negatif olamaz. Ücretsiz deneme başlangıcı için `0` gönderin.
+        currency:
+          type: string
+          pattern: ^[A-Za-z]{3}$
+          description: Üç harfli ISO 4217 kodu olarak `amount` alanının para birimi (örneğin, `USD`).
+        tax_amount:
+          oneOf:
+            - type: number
+            - type: string
+          description: '`amount` içinde yer alan vergi; bir sayı veya ondalık dize biçiminde belirtin. Negatif olamaz ve `amount` değerini aşamaz.'
+        method:
+          $ref: '#/components/schemas/PaymentMethod'
+        product_name:
+          type: string
+          description: E-postalarda gösterilecek ürün adı; örneğin, `Premium, 1 month`.
+    PaymentMethod:
+      type: object
+      description: Satın almanın ödeme yöntemi.
+      required:
+        - type
+      properties:
+        type:
+          $ref: '#/components/schemas/PaymentMethodType'
+        brand:
+          $ref: '#/components/schemas/CardBrand'
+        last4:
+          type: string
+          pattern: ^[0-9]{4}$
+          description: Kart numarasının son dört hanesi. `card` için zorunludur; `apple_pay` ve `google_pay` için isteğe bağlıdır.
+    PaymentMethodType:
+      type: string
+      enum:
+        - card
+        - apple_pay
+        - google_pay
+        - paypal
+        - pix
+        - other
+    CardBrand:
+      type: string
+      description: Kart markası. `card` için zorunludur, `apple_pay` ve `google_pay` için isteğe bağlıdır.
+      enum:
+        - visa
+        - mastercard
+        - amex
+        - discover
+        - jcb
+        - unionpay
+        - other
+    CustomEventDTO:
+      type: object
+      required:
+        - event_type
+        - event_id
+        - event_datetime
+        - external_profile_id
+      properties:
+        event_type:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+          maxLength: 64
+          description: |
+            `onboarding_completed` gibi olay adı. En fazla 64 karakter içerir: küçük harfler,
+            rakamlar ve alt çizgiler; ilk karakter harf olmalıdır. Bir amacın giriş kuralındaki veya
+            çıkış kuralındaki **Custom** bölümündeki adın aynısını kullanın.
+
+            Adapty Mail'in kendi olayları için kullandığı adları özel bir olaya veremezsiniz: `created`,
+            `updated`, `email_confirmed`, `suppressed`, `deleted` ve `subscription_started` gibi
+            her işlem olayının `event_type` değeri.
+        event_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: |
+            Bu olay için benzersiz tanımlayıcınız. En fazla 128 karakter içerir. Adapty Mail, daha önce
+            aldığı bir `event_id` değerini yok sayar; bu sayede bir isteği güvenle yeniden gönderebilirsiniz.
+        event_datetime:
+          type: string
+          format: date-time
+          description: Olayın gerçekleştiği zaman; ISO 8601 biçiminde ve UTC saat dilimiyle belirtilir.
+        external_profile_id:
+          type: string
+          description: |
+            Profili kaydederken gönderdiğiniz aynı kararlı `external_profile_id` değeri.
+
+            Profil henüz mevcut olmadan önce özel bir olay gönderebilirsiniz. Daha sonra aynı
+            tanımlayıcıyla bir profil kaydettiğinizde, Adapty Mail olayı o profille ilişkilendirir.
+            Bu noktada profil, söz konusu olay üzerinden bir amaca dahil olabilir.
+        customer_user_id:
+          type: string
+          description: Kullanıcının kendi sisteminizdeki tanımlayıcısı.
+        email:
+          type: string
+          format: email
+          description: Kullanıcının e-posta adresi.
+        source:
+          type: string
+        payload:
+          type: object
+          maxProperties: 50
+          propertyNames:
+            pattern: ^[a-z][a-z0-9_]*$
+          additionalProperties:
+            type: string
+            maxLength: 1000
+          description: |
+            E-postalarda gösterilecek veriler. En fazla 50 alan içerebilir; her değer en fazla
+            1.000 karakter içeren bir dizedir. Alan adları `event_type` ile aynı karakter kurallarına
+            uyar. Amacın **Payload fields** bölümünde listelediği adları kullanın.
+
+            Her alan, e-postalarda
+            `{{ custom_event.goal }}` gibi kendi
+            [özel olay yer tutucusu](/docs/mail-email-data#custom-event-placeholders) aracılığıyla görünür.
     Errors:
       type: object
       description: Standart hata yanıtı. Her başarısız istek bu yapıyla birlikte 4XX durumu döndürür.

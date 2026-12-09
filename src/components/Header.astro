@@ -456,6 +456,13 @@ const localeLinks = SUPPORTED_LOCALES.map(locale => ({
   const LOCALE_NAMES_CLIENT: Record<string, string> = JSON.parse(document.getElementById('cc-locale-names')!.textContent!);
   const UI_STRINGS_CLIENT: Record<string, Record<string, string>> = JSON.parse(document.getElementById('cc-ui-strings')!.textContent!);
 
+  // The locale of the current page: /docs/ru/… or the home page /docs/ru with
+  // or without the trailing slash. Unknown codes and other paths are English.
+  function localeFromPath(): string {
+    const match = window.location.pathname.match(/\/docs\/([a-z]{2})(\/|$)/);
+    return match && match[1] in LOCALE_NAMES_CLIENT ? match[1] : 'en';
+  }
+
   // Rewrite internal nav link hrefs to include (or strip) the current locale prefix
   function syncNavLinks() {
     const localeMatch = window.location.pathname.match(/\/docs\/([a-z]{2})(\/|$)/);
@@ -471,8 +478,7 @@ const localeLinks = SUPPORTED_LOCALES.map(locale => ({
 
   // Update nav text content based on current locale in URL
   function syncHeaderI18n() {
-    const localeMatch = window.location.pathname.match(/\/docs\/([a-z]{2})\//);
-    const locale = localeMatch ? localeMatch[1] : 'en';
+    const locale = localeFromPath();
     const strings = UI_STRINGS_CLIENT[locale] ?? UI_STRINGS_CLIENT.en;
 
     document.querySelectorAll<HTMLElement>('[data-i18n]').forEach(el => {
@@ -506,10 +512,13 @@ const localeLinks = SUPPORTED_LOCALES.map(locale => ({
   // Sync lang switcher label, active state, and hrefs based on current URL.
   // Needed because the header is transition:persist and doesn't re-render on navigation.
   function syncLangSwitcher() {
-    const path = window.location.pathname;
+    const pathLocale = localeFromPath();
+    const currentLocale = pathLocale === 'en' ? null : pathLocale;
+    // Add the slash to /docs/ru so the prefix replacements below match it.
+    const pathname = window.location.pathname;
+    const path = currentLocale && pathname.endsWith(`/docs/${currentLocale}`) ? `${pathname}/` : pathname;
     // Match /docs/zh/ — capture the base prefix and the locale code
-    const localeMatch = path.match(/^(.*\/docs\/)([a-z]{2})\//);
-    const currentLocale = localeMatch ? localeMatch[2] : null;
+    const localeMatch = currentLocale ? path.match(/^(.*\/docs\/)([a-z]{2})\//) : null;
     // Path without the locale prefix (the English equivalent)
     const englishPath = localeMatch
       ? path.replace(`${localeMatch[1]}${localeMatch[2]}/`, localeMatch[1])
@@ -568,14 +577,19 @@ const localeLinks = SUPPORTED_LOCALES.map(locale => ({
     langSwitcherEls.forEach(el => el.classList.remove('open'));
   });
 
-  document.querySelectorAll<HTMLElement>('.header-main [data-locale]').forEach(el => {
+  document.querySelectorAll<HTMLAnchorElement>('.header-main [data-locale]').forEach(el => {
     el.addEventListener('click', () => {
-      const locale = el.dataset.locale;
-      if (locale) {
-        localStorage.setItem('preferred-locale', locale);
-      } else {
-        localStorage.removeItem('preferred-locale');
-      }
+      // Store "en" too: without a saved choice, the next page load follows the
+      // browser language and sends the reader back to a translation.
+      try {
+        localStorage.setItem('preferred-locale', el.dataset.locale || 'en');
+      } catch { /* storage blocked */ }
+      // Carry the section the reader is on and the query (tab choice) over to
+      // the other language. Set at click time: the hash changes while reading.
+      const target = new URL(el.href);
+      target.search = window.location.search;
+      target.hash = window.location.hash;
+      el.href = target.href;
       langSwitcherEls.forEach(el => el.classList.remove('open'));
     });
   });

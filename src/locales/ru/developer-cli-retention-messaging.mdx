@@ -51,39 +51,44 @@ adapty retention-messaging setup-status --app <app-id>
 
 | Поле | Значения |
 |---|---|
-| `credentials` | `present` или `missing`: есть ли у приложения ключи App Store, которые использует Retention Messaging. |
-| `registration_status` | `registered` или `not_registered`: предоставил ли Apple приложению доступ к API Retention Messaging. |
-| `sandbox.realtime_url_status`, `production.realtime_url_status` | `not_configured`, `configured_to_other_url` или `configured_to_adapty`: куда Apple отправляет запросы в каждой среде. |
+| `credentials` | `present`, если Adapty может подписать токен с помощью ключа встроенных покупок приложения. В противном случае — `missing`. |
+| `registration_status` | Устарело. Регистрация имеет значение `not_registered`, если `credentials` равно `missing` или присутствует `sandbox.probe_error`. В остальных случаях — `registered`. |
+| `sandbox.realtime_url_status`, `production.realtime_url_status` | `not_configured`, `configured_to_other_url` или `configured_to_adapty`: куда Apple направляет запросы в каждом окружении. |
+| `sandbox.probe_error`, `production.probe_error` | Присутствует только при сбое проверки Apple для данного окружения. `key_rejected`: Apple отклонила ключ встроенных покупок. `no_access`: Apple не предоставила приложению доступ к Retention Messaging API в этом окружении. Любое другое значение следует считать неудачной проверкой — прочитайте статус позже. Пока это поле присутствует, `realtime_url_status` данного окружения равно `not_configured` и не поступает от Apple. Устраните сбой проверки перед настройкой URL, так как CLI может предупредить о замене только когда статус сообщает о существующем URL на другом сервере. |
 | `sandbox.performance_test_status` | `not_started`, `running`, `passed` или `failed`. |
 
 :::note
 Некоторые операции чтения также обновляют Adapty, как это делает дашборд:
-- Пока выполняется тест производительности, `setup-status` запрашивает у Apple его результат и сохраняет его. `realtime-url configure` выполняет такое же чтение перед запросом подтверждения, поэтому результат сохраняется, даже если вы затем откажетесь.
-- `messages list`, `messages get` и чтение, которое `messages update` выполняет перед записью, запрашивают у Apple статус проверки каждого сообщения и сохраняют новое состояние. Если Apple одобрила сообщение, чтение сразу переводит его в статус `live`. Adapty также самостоятельно проверяет статус проверки Apple, так что одобренное сообщение уходит в эфир и без чтения.
+- Пока выполняется тест производительности, `setup-status` запрашивает у Apple результат теста и сохраняет его. `realtime-url configure` делает такой же запрос перед тем, как запросить подтверждение, поэтому результат сохраняется, даже если вы затем откажетесь. Пока присутствует `sandbox.probe_error`, `setup-status` не запрашивает у Apple результат и показывает сохранённый статус теста.
+- `messages list`, `messages get` и запрос на чтение, который `messages update` выполняет перед записью, запрашивают у Apple статус проверки каждого сообщения и сохраняют новое состояние. Если Apple одобрила сообщение, операция чтения сразу переводит его в `live`. Adapty также самостоятельно проверяет статус проверки Apple, поэтому одобренное сообщение публикуется и без операции чтения.
 :::
 
-## Подключите URL для запросов в реальном времени \{#connect-the-realtime-url\}
+## Подключите URL реального времени \{#connect-the-realtime-url\}
 
-Apple отправляет запрос на URL в реальном времени, когда подписчик открывает экран **Cancel Subscription**. Adapty отвечает на этот запрос вашим сообщением. Чтобы узнать URL Adapty, выполните:
+Apple отправляет запрос на URL реального времени, когда подписчик открывает экран **Cancel Subscription**. Adapty отвечает на этот запрос вашим сообщением. Чтобы получить URL Adapty, выполните команду:
 
 ```bash
 adapty retention-messaging realtime-url get --app <app-id>
 ```
 
-Один и тот же URL используется для `sandbox` и `production`. Вы передаёте этот URL в Apple при [запросе доступа](retention-messaging-setup#request-access-from-apple).
+Один и тот же URL обслуживает `sandbox` и `production`. Этот URL вы передаёте Apple при [запросе доступа](retention-messaging-setup#request-access-from-apple).
 
-Чтобы задать URL Adapty в Apple для одной среды, выполните:
+Перед настройкой URL [проверьте статус настройки](#read-the-setup-status). Если окружение возвращает `probe_error`, устраните ошибку и снова проверьте статус.
+
+Чтобы задать Adapty URL в Apple для `sandbox`, выполните команду:
 
 ```bash
 adapty retention-messaging realtime-url configure --app <app-id> --mode sandbox
 ```
 
-Сначала настройте `sandbox`. Adapty не разрешает использовать `production` до тех пор, пока не будет пройден [тест производительности](#run-the-performance-test). При настройке `sandbox` Adapty также создаёт скрытое тестовое сообщение для теста производительности. Это сообщение не отображается в списке сообщений.
+Сначала настройте `sandbox`. Adapty не позволит перейти к `production`, пока не пройдёт [нагрузочный тест](#run-the-performance-test). При настройке `sandbox` Adapty также создаёт скрытое тестовое сообщение для нагрузочного теста. Это сообщение не отображается в списке сообщений.
 
-Если Apple отправляет запросы этой среды на другой сервер (`configured_to_other_url`), URL Adapty заменяет URL этого сервера в Apple. После этого тот сервер перестаёт получать запросы с экрана **Cancel Subscription**. CLI выводит предупреждение с указанием среды. Чтобы подтвердить замену:
+CLI снова считывает статус настройки перед установкой URL в Apple. Если статус сообщает `configured_to_other_url` для среды, CLI запрашивает отдельное подтверждение. Вы можете дать это подтверждение заранее с помощью `--replace-other-url`. После замены предыдущий сервер перестаёт получать запросы с экрана **Cancel Subscription**.
 
-- **В терминале без `--json`**: Прочитайте предупреждение и ответьте `y` на запрос `Apply? [y/N]`. Запрос появляется даже при передаче `--yes`.
-- **В скрипте, агенте или с `--json`**: Передайте `--replace-other-url --yes`. Без `--replace-other-url` CLI ничего не отправляет и завершается с кодом 6, даже при наличии `--yes`.
+Используйте один из этих методов, чтобы подтвердить замену, обнаруженную CLI.
+
+- **В терминале без `--json`**: Прочитайте предупреждение и введите `y` на запрос `Apply? [y/N]`. Без `--replace-other-url` запрос появляется, даже если передан `--yes`.
+- **В скрипте, агенте или с `--json`**: Передайте `--replace-other-url --yes`. Без `--replace-other-url` CLI ничего не отправит и завершится с кодом 6, даже если передан `--yes`.
 
 ## Запустите тест производительности \{#run-the-performance-test\}
 
@@ -93,9 +98,13 @@ Apple проверяет скорость ответа Adapty, прежде че
 adapty retention-messaging performance-test start --app <app-id>
 ```
 
-Тест всегда выполняется в `sandbox` и может занять до часа. Чтобы увидеть результат, снова прочитайте [статус настройки](#read-the-setup-status): `sandbox.performance_test_status` изменится с `running` на `passed` или `failed`. Пока статус `running`, не запускайте тест повторно — Adapty отклонит запрос. Чтобы разобраться, почему тест не прошёл, см. [Pass the performance test](retention-messaging-setup#pass-the-performance-test).
+Тест запускается в `sandbox` и может занять до часа. Чтобы посмотреть результат, [прочитайте статус настройки](#read-the-setup-status). Ищите `passed` или `failed` в `sandbox.performance_test_status`.
 
-Когда тест пройдёт, подключите продакшен:
+Пока присутствует `sandbox.probe_error`, Adapty возвращает сохранённый статус теста. Сохранённый статус может оставаться `running` по истечении часа. Устраните ошибку в песочнице и снова прочитайте статус настройки.
+
+Пока статус `running`, Adapty отклоняет новый тест. Чтобы понять, почему тест не проходит, см. [Пройдите performance-тест](retention-messaging-setup#pass-the-performance-test).
+
+Когда тест пройдёт, [прочитайте статус настройки и устраните ошибки](#connect-the-realtime-url) для `production`. Затем выполните эту команду.
 
 ```bash
 adapty retention-messaging realtime-url configure --app <app-id> --mode production
@@ -107,28 +116,28 @@ adapty retention-messaging realtime-url configure --app <app-id> --mode producti
 adapty retention-messaging messages list --app <app-id> --mode production --state live
 ```
 
-`--mode` обязателен. Список отображает каждое сообщение с его названием, типом, статусом, количеством продуктов, датой начала и следующими метриками за всё время существования сообщения:
+`--mode` обязателен. В списке отображается каждое сообщение с его названием, типом, состоянием, количеством продуктов, датой начала и следующими метриками просмотров за последние 12 месяцев:
 
-| Поле | Столбец в дашборде | Значение |
+| Поле | Колонка в дашборде | Значение |
 |---|---|---|
 | `shown` | **Shown** | Количество |
 | `retained` | **Retained users** | Количество |
 | `saved_users` | **Saved users** | Количество |
-| `retention_rate` | **Retention rate** | Процент, один знак после запятой. `0.0`, пока ни одно отображение не получило результата. |
-| `save_rate` | **Save rate** | Процент, один знак после запятой. `0.0`, пока ни одно отображение не старше 24 часов. |
-| `saved_revenue` | **Saved revenue** | USD до вычета комиссии Apple, два знака после запятой |
+| `retention_rate` | **Retention rate** | Процент, один знак после запятой. `0.0`, пока ни одно событие просмотра не получило результата. |
+| `save_rate` | **Save rate** | Процент, один знак после запятой. `0.0`, пока ни один просмотр не старше 24 часов. |
+| `saved_revenue` | **Saved revenue** | Сумма в USD до вычета комиссии Apple, два знака после запятой |
 
-О том, как Adapty рассчитывает каждую метрику, читайте в разделе [Отслеживание эффективности сообщений](retention-messaging-analytics).
+Таблица на дашборде считает данные за период, выбранный на странице Retention Messaging, — по умолчанию **Last 30 days**, поэтому цифры могут отличаться от значений в списке. О том, как Adapty рассчитывает каждую метрику, см. [Отслеживание эффективности сообщений](retention-messaging-analytics).
 
-Сообщение может находиться в одном из следующих состояний: `in_review`, `live`, `rejected` или `inactive`. Описание каждого состояния см. в разделе [Состояния сообщений](retention-messaging-create#message-states).
+Сообщение может находиться в одном из следующих состояний: `in_review`, `live`, `rejected` или `inactive`. О том, что означает каждое состояние, см. [Состояния сообщений](retention-messaging-create#message-states).
 
-Чтобы получить одно сообщение со всеми текстами, изображением, пунктами списка, продуктами и локалями, выполните:
+Чтобы получить одно сообщение вместе с текстами, изображением, пунктами списка, продуктами и локалями, выполните:
 
 ```bash
 adapty retention-messaging messages get <message-id> --app <app-id>
 ```
 
-У сообщения нет поля среды. Тексты и пункты списка являются источником на `en-US`. Для каждой другой локали отображается её собственный статус проверки.
+The message has no environment field. Its texts and bullet points are the `en-US` source. Each other locale shows its own review state.
 
 ## Создание сообщения \{#create-a-message\}
 

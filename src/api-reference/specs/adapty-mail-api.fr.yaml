@@ -3,30 +3,30 @@ info:
   title: Adapty Mail API
   version: 1.0.0
   description: |
-    L'API Adapty Mail vous permet d'envoyer des profils utilisateur et des événements de transaction à Adapty Mail directement
-    depuis votre serveur, sans faire transiter les données par le SDK Adapty.
+    Avec l'API Adapty Mail, vous pouvez [envoyer des profils d'utilisateurs, des achats, des changements d'abonnement et des événements personnalisés](/docs/mail-send-data-via-api)
+    à Adapty Mail directement depuis votre serveur.
 
-    Utilisez-la pour :
+    Utilisez l'API pour :
 
     - Ajouter des abonnés lorsque vous n'avez pas encore de base dans Adapty Mail.
     - Réutiliser la base d'abonnés de vos autres applications.
-    - Alimenter Adapty Mail en mode serveur à serveur, avec votre backend comme source de vérité.
+    - Alimenter Adapty Mail en serveur à serveur, avec votre backend comme source de vérité.
+    - Démarrer et arrêter des séquences d'e-mails sur des événements de votre application, comme un onboarding terminé.
 
-    Un profil avec une adresse e-mail suffit pour le flow **never purchased**. Tous les autres flows
-    (renewal cancelled, billing issue, expired, refunded) sont pilotés par l'historique d'achats, donc ces
-    profils ont également besoin d'événements de transaction pour être placés dans le bon flow.
-
-    Pour un guide étape par étape, consultez [Envoyer des e-mails et des transactions via l'API Adapty Mail](/docs/mail-send-data-via-api).
+    Le [but](/docs/mail-purposes) de chaque flow détermine quels événements le déclenchent. Un but issu du
+    modèle **Never purchased** démarre sur les profils que vous enregistrez. Un but issu du modèle **Birthday**
+    également, et nécessite le champ `birthday` de chaque profil. Les buts issus des autres modèles démarrent sur
+    les achats et changements d'abonnement que vous signalez.
 servers:
   - url: https://api-mail.adapty.io
     description: Serveur de production
 paths:
   /api/v1/profile/save/:
     post:
-      summary: Enregistrer un profil
+      summary: Enregistrer le profil
       description: |
         Crée ou met à jour un profil dans Adapty Mail. Un profil contient l'adresse e-mail de l'utilisateur et les attributs
-        qu'Adapty Mail utilise pour identifier les destinataires et construire des [segments](/docs/mail-segments).
+        qu'Adapty Mail utilise pour identifier les destinataires et créer des [segments](/docs/mail-segments).
 
         Identifiez chaque utilisateur par un `external_profile_id` stable. Envoyer le même `external_profile_id`
         à nouveau met à jour le profil existant plutôt que d'en créer un doublon.
@@ -41,14 +41,14 @@ paths:
               $ref: '#/components/schemas/ProfileDTO'
             examples:
               basic:
-                summary: Profile with an email, ready for the "never purchased" flow
+                summary: Profile with an email, ready for a purpose from the "Never purchased" template
                 value:
                   external_profile_id: user_12345
                   external_created_at: '2026-06-01T10:30:00Z'
                   email: jane@example.com
                   country: US
                   custom_attributes:
-                    plan: trial
+                    signup_source: referral
       responses:
         '200':
           description: Profil enregistré avec succès. Le corps de la réponse est un objet vide.
@@ -60,7 +60,7 @@ paths:
                 default:
                   value: {}
         '400':
-          description: Échec de la validation — un champ obligatoire est manquant ou invalide. `field_name` indique quel champ est concerné.
+          description: La validation a échoué — un champ obligatoire est manquant ou invalide. `field_name` indique quel champ est concerné.
           content:
             application/json:
               schema:
@@ -89,25 +89,15 @@ paths:
                         field_name: null
   /api/v1/profile/delete/:
     post:
-      summary: Supprimer un profil
+      summary: Supprimer le profil
       description: |
-        Efface les données personnelles d'un profil et annule ses e-mails planifiés. Utilisez cette
-        opération pour répondre à une demande de droit à l'effacement.
+        Efface les données personnelles d'un profil et annule ses e-mails planifiés. Utilisez cette opération pour répondre à une demande de droit à l'effacement.
 
-        Identifiez le profil par `external_profile_id`, `customer_user_id` ou `email` — envoyez
-        au moins l'un d'eux. Adapty Mail associe les personnes par adresse e-mail, donc un `email`
-        que vous envoyez est le seul identifiant utilisé ; omettez-le et c'est l'`external_profile_id`
-        ou le `customer_user_id` qui permet de retrouver le profil.
+        Identifiez le profil par `external_profile_id`, `customer_user_id` ou `email` — envoyez au moins l'un d'eux. Adapty Mail recherche le profil par `external_profile_id` en premier, puis par `customer_user_id`, et enfin par adresse e-mail.
 
-        La suppression efface les données stockées, mais elle ne bloque pas l'adresse. Une
-        requête [Enregistrer un profil](#operation/saveProfile) ultérieure crée un nouveau profil,
-        sans aucun historique du profil supprimé. Pour exclure définitivement quelqu'un, cessez
-        d'envoyer ses données.
+        Adapty Mail efface les données personnelles du profil mais conserve ses identifiants. Il ne crée aucun profil à partir d'une requête [Save profile](#operation/saveProfile) ultérieure portant le même `external_profile_id` ou `customer_user_id`. L'adresse n'est pas bloquée : si une requête l'envoie avec de nouveaux identifiants, Adapty Mail crée un nouveau profil sans historique. Pour exclure définitivement quelqu'un, cessez d'envoyer ses données.
 
-        Répéter une suppression par `external_profile_id` ou `customer_user_id` réussit à nouveau
-        sans rien modifier. Répéter une suppression qui ne comportait que l'`email` renvoie `404` :
-        l'effacement supprime l'adresse stockée, de sorte qu'un e-mail ne trouve plus rien à
-        faire correspondre.
+        Répéter une suppression par `external_profile_id` ou `customer_user_id` réussit à nouveau sans rien modifier. Répéter une suppression effectuée uniquement par `email` renvoie `404` : la première suppression a effacé l'adresse, il ne reste donc rien à faire correspondre à un e-mail.
       operationId: deleteProfile
       security:
         - apikeyAuth: []
@@ -128,7 +118,7 @@ paths:
                   email: jane@example.com
       responses:
         '204':
-          description: Profil supprimé. La réponse ne contient pas de corps.
+          description: Profil supprimé. La réponse n'a pas de corps.
         '400':
           description: Aucun identifiant n'a été fourni.
           content:
@@ -175,12 +165,13 @@ paths:
     post:
       summary: Enregistrer un événement de transaction
       description: |
-        Enregistre un événement de transaction de store pour un profil. Adapty Mail utilise les événements de transaction pour placer
-        les profils dans des flows basés sur les achats — l'`event_type` correspond à des flows tels que renouvellement annulé,
-        problème de facturation, expiré et remboursé — ainsi que pour l'attribution des revenus.
+        Enregistre un événement de transaction de store pour un profil : un achat ou un changement d'abonnement. Adapty Mail
+        utilise les événements de transaction pour l'attribution des revenus et pour placer les profils dans des flows basés sur les achats.
+        L'`event_type` détermine quels [objectifs](/docs/mail-purposes#entry-rules-events-and-conditions-that-activate-a-purpose) l'événement déclenche :
+        ceux qui ont cet événement parmi leurs événements d'entrée, tels que les objectifs issus des modèles **Renouvellement annulé**, **Problème de facturation**,
+        **Expiré** et **Remboursé**. Pour modifier les événements qui déclenchent un objectif, modifiez sa règle d'entrée sur la page **Objectifs**.
 
-        Envoyez ces événements lorsque vous gérez des achats, des renouvellements et des annulations. Seul le
-        flow **jamais acheté** fonctionne sans eux.
+        Envoyez ces événements au fur et à mesure que vous traitez les achats, les renouvellements et les annulations.
       operationId: saveTransactionEvent
       security:
         - apikeyAuth: []
@@ -217,7 +208,66 @@ paths:
                 default:
                   value: {}
         '400':
-          description: Échec de la validation — un champ obligatoire est manquant ou invalide. `field_name` indique le champ concerné.
+          description: Échec de la validation — un champ obligatoire est manquant ou invalide. `field_name` indique quel champ est concerné.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
+              examples:
+                default:
+                  value:
+                    errors:
+                      - message: Field required
+                        error_code: base_error
+                        status_code: 400
+                        field_name: event_type
+        '403':
+          description: Clé API secrète manquante ou invalide.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
+              examples:
+                default:
+                  value:
+                    errors:
+                      - message: Secret key doesn't exist
+                        error_code: secret_key_does_not_exist_error
+                        status_code: 403
+                        field_name: null
+  /api/v1/profile/custom-event/save/:
+    post:
+      summary: Enregistrer un événement personnalisé
+      description: |
+        Enregistre un événement personnalisé pour un profil : quelque chose qui se produit dans votre application, comme la fin d'un onboarding. Pour déclencher des séquences d'e-mails avec l'événement, ajoutez son nom à la règle d'entrée d'un [purpose](/docs/mail-purposes#event-triggers-from-your-app). Pour interrompre des séquences anticipément avec l'événement, ajoutez son nom à la règle de sortie d'un purpose.
+
+        Ajoutez le nom avant d'envoyer l'événement. Les règles de purpose ne s'appliquent qu'aux événements qu'Adapty Mail reçoit après l'ajout du nom.
+      operationId: saveCustomEvent
+      security:
+        - apikeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CustomEventDTO'
+            examples:
+              basic:
+                summary: A user completed onboarding
+                value:
+                  event_type: onboarding_completed
+                  event_id: evt_def456
+                  event_datetime: '2026-06-12T18:45:00Z'
+                  external_profile_id: user_12345
+                  payload:
+                    goal: Sleep better
+                    steps_completed: '6'
+      responses:
+        '200':
+          description: |
+            Événement personnalisé reçu. Adapty Mail applique les règles de purpose à l'événement après sa réponse, de sorte que la réponse n'indique pas si une séquence a démarré. Le corps de la réponse est vide.
+        '400':
+          description: Validation échouée — un champ obligatoire est manquant ou invalide. `field_name` indique quel champ est concerné.
           content:
             application/json:
               schema:
@@ -251,11 +301,11 @@ components:
       in: header
       name: Authorization
       description: |
-        Authentifiez chaque requête avec votre clé API secrète Adapty Mail, envoyée en tant qu'en-tête **Authorization**
-        avec la valeur `Bearer {your_secret_api_key}`, par exemple, `Bearer secret_live_...`.
+        Authentifiez chaque requête avec votre clé API secrète Adapty Mail, envoyée dans l'en-tête **Authorization**
+        avec la valeur `Bearer {votre_clé_api_secrète}`, par exemple, `Bearer secret_live_...`.
 
-        Vous trouverez cette clé dans Adapty Mail sous **Settings**. La clé est spécifique au projet — elle identifie le
-        projet auquel les données appartiennent, ainsi les endpoints de profil et de transaction ne nécessitent pas d'ID de projet.
+        Retrouvez cette clé dans Adapty Mail sous **Settings**. La clé est spécifique au projet — elle identifie
+        le projet auquel appartiennent les données, de sorte que les endpoints ne nécessitent pas d'identifiant de projet.
   schemas:
     ProfileDTO:
       type: object
@@ -267,9 +317,9 @@ components:
         external_profile_id:
           type: string
           description: |
-            Identifiant stable pour l'utilisateur, géré par votre application ou backend. Réutilisez la même valeur dans les
-            requêtes afin qu'Adapty Mail associe les e-mails, les clics et les achats à un seul profil. N'utilisez jamais un
-            identifiant anonyme ou propre à une installation.
+            Identifiant stable de l'utilisateur, appartenant à votre application ou à votre backend. Réutilisez la même valeur dans toutes les
+            requêtes afin qu'Adapty Mail associe les e-mails, les clics et les achats à un seul profil. N'utilisez jamais un identifiant
+            anonyme ou propre à une installation.
         external_created_at:
           type: string
           format: date-time
@@ -282,14 +332,14 @@ components:
           description: |
             L'adresse e-mail de l'utilisateur. Adapty Mail envoie les campagnes à cette adresse.
 
-            L'adresse est en écriture unique : elle est définie lors de la création du profil et les sauvegardes
-            ultérieures ne l'écrasent pas.
+            L'adresse est en écriture unique : elle est définie lors de la création du profil et les
+            enregistrements ultérieurs ne l'écrasent pas.
         customer_user_id:
           type: string
           description: |
             L'identifiant de l'utilisateur dans votre propre système, si vous en avez un qu'Adapty connaît également. Adapty
-            Mail l'utilise pour reconnaître une personne qui accède également à la plateforme via le SDK Adapty, afin que les deux
-            sources partagent un seul profil au lieu de produire un doublon qui enverrait deux fois le même e-mail à la même personne.
+            Mail l'utilise pour reconnaître une personne qui y accède également via le SDK Adapty, afin que les deux
+            sources partagent un seul profil au lieu de produire un doublon qui enverrait un e-mail à la même personne deux fois.
         first_name:
           type: string
           description: Le prénom de l'utilisateur.
@@ -302,26 +352,27 @@ components:
         birthday:
           type: string
           format: date
-          description: La date de naissance de l'utilisateur, au format ISO 8601 (par exemple, `"1990-05-21"`).
+          description: La date de naissance de l'utilisateur, au format ISO 8601 (par exemple, `"1990-05-21"`). Sans cette information, l'utilisateur ne reçoit aucune séquence d'un objectif avec une attente comptée à partir de **Birthday**, tel qu'un objectif du modèle **Birthday**. Adapty Mail compte la période d'attente à partir de 10h00 le jour de l'anniversaire, dans le fuseau horaire indiqué dans `device_info.timezone`. Envoyez le fuseau horaire sous forme de nom IANA, par exemple `America/New_York`. Sans fuseau horaire valide, Adapty Mail compte à partir de 10h00 UTC.
         country:
           type: string
-          description: Le pays de l'utilisateur sous la forme d'un code ISO 3166-1 alpha-2 à deux lettres (par exemple, `US`).
+          description: Le pays de l'utilisateur sous forme de code ISO 3166-1 alpha-2 à deux lettres (par exemple, `US`).
         store_country:
           type: string
-          description: La région du store de l'utilisateur sous la forme d'un code ISO 3166-1 alpha-2 à deux lettres (par exemple, `US`).
+          description: La région du store de l'utilisateur sous forme de code ISO 3166-1 alpha-2 à deux lettres (par exemple, `US`).
         email_consent:
           type: boolean
           description: |
             La réponse de l'utilisateur concernant la réception d'e-mails marketing : `true` s'il a accepté, `false` s'il a refusé.
-            Adapty Mail n'envoie aucun e-mail marketing à un profil dont la réponse est `false`, et n'envoie pas non plus de demande
-            de confirmation [double opt-in](/docs/mail-double-opt-in). Les autres e-mails transactionnels lui parviennent quand même.
+            Adapty Mail n'envoie aucun e-mail marketing à un profil dont la réponse est `false`, et n'envoie pas non
+            plus de demande de confirmation [double opt-in](/docs/mail-double-opt-in). Les autres e-mails transactionnels
+            lui parviennent tout de même.
 
             Omettez le champ pour conserver la réponse enregistrée. Un profil sans réponse reçoit les e-mails marketing.
         custom_attributes:
           type: object
           description: |
-            Paires clé-valeur arbitraires (valeurs de type chaîne ou nombre) à associer au profil. Utilisez-les pour
-            créer des [segments](/docs/mail-segments) — par exemple, `plan`, `signup_source` ou `trial_days`.
+            Paires clé-valeur arbitraires (valeurs de type chaîne de caractères ou nombre) à associer au profil. Utilisez-les pour
+            créer des [segments](/docs/mail-segments) — par exemple, `signup_source` ou `onboarding_id`.
         device_info:
           $ref: '#/components/schemas/DeviceInfoDTO'
     ProfileDeleteDTO:
@@ -396,11 +447,11 @@ components:
         external_profile_id:
           type: string
           description: |
-            Le même `external_profile_id` stable que vous envoyez lors de l'enregistrement du profil. Associe la
-            transaction au bon profil.
+            Le même `external_profile_id` stable que vous envoyez lors de l'enregistrement du profil. Relie
+            l'événement de transaction au bon profil.
 
-            Vous pouvez envoyer une transaction avant que le profil n'existe. Adapty Mail conserve l'événement
-            sans association et le lie au profil lors du prochain enregistrement portant le même identifiant.
+            Vous pouvez envoyer un événement de transaction avant que le profil existe. Lorsque vous enregistrez
+            ultérieurement un profil avec le même identifiant, Adapty Mail associe l'événement à ce profil.
         customer_user_id:
           type: string
           description: |
@@ -410,8 +461,8 @@ components:
           type: string
           format: email
           description: |
-            L'adresse e-mail de l'acheteur. Adapty Mail l'utilise pour retrouver le profil lorsqu'aucun
-            identifiant ne correspond. Elle n'est pas stockée sur l'événement.
+            L'adresse e-mail de l'acheteur. Adapty Mail l'utilise pour retrouver le profil lorsqu'aucun des
+            identifiants ne correspond. Elle n'est pas stockée sur l'événement.
         store:
           type: string
           description: Le store dont provient la transaction, par exemple `app_store`, `play_store` ou `stripe`.
@@ -423,11 +474,11 @@ components:
           description: Identifiant de cette transaction dans le store.
         store_original_transaction_id:
           type: string
-          description: Identifiant de la première transaction dans la chaîne d'abonnement. Pour le premier achat, il est égal à `store_transaction_id`.
+          description: Identifiant de la première transaction dans la chaîne d'abonnement. Pour le premier achat, cette valeur est égale à `store_transaction_id`.
         purchased_at:
           type: string
           format: date-time
-          description: Date et heure de cette transaction, au format ISO 8601.
+          description: Date et heure à laquelle cette transaction a eu lieu, au format ISO 8601.
         originally_purchased_at:
           type: string
           format: date-time
@@ -438,12 +489,14 @@ components:
         expires_at:
           type: string
           format: date-time
-          description: Date et heure d'expiration de l'abonnement, au format ISO 8601. À omettre pour les achats uniques.
+          description: Date et heure de fin de la période d'abonnement rapportée par l'événement, au format ISO 8601. Obligatoire pour les événements d'abonnement. L'API renvoie une erreur `400` pour un événement d'abonnement sans cette valeur. Elle ne peut pas être antérieure à `purchased_at`. Adapty Mail l'ignore pour les événements d'achat unique. Adapty Mail l'utilise pour un délai calculé à partir de **l'expiration de l'abonnement**, comme le paramètre **Attente** d'un objectif issu du modèle **Rappel de renouvellement**.
         offer:
           $ref: '#/components/schemas/Offer'
+        payment_context:
+          $ref: '#/components/schemas/PaymentContext'
     TransactionEventType:
       type: string
-      description: Le type d'événement de transaction. Les flux basés sur les achats sont déclenchés par ces valeurs.
+      description: Le type d'événement de transaction. L'[objectif](/docs/mail-purposes) de chaque flow détermine quels événements le déclenchent.
       enum:
         - subscription_started
         - subscription_renewed
@@ -482,6 +535,139 @@ components:
         - free_trial
         - pay_as_you_go
         - pay_up_front
+    PaymentContext:
+      type: object
+      description: |
+        Les détails de paiement de l'achat : le montant, le produit et le moyen de paiement. Pour afficher
+        ces détails dans les e-mails, envoyez cet objet. Adapty Mail ne lit pas le montant ou le produit depuis `price_usd` ou
+        `store_product_id`. Pour un achat sans `payment_context`, Adapty Mail n'envoie pas d'e-mail
+        affichant l'un ou l'autre. La séquence de l'utilisateur se termine alors avec la raison **No data for the email**.
+
+        Lorsqu'Adapty Mail reçoit à nouveau la même transaction, il renseigne un `payment_context` manquant,
+        mais ne remplace ni n'efface jamais un `payment_context` déjà stocké.
+      required:
+        - amount
+        - currency
+        - method
+        - product_name
+      properties:
+        amount:
+          oneOf:
+            - type: number
+            - type: string
+          description: Le montant débité, taxes incluses, sous forme de nombre ou de chaîne décimale (par exemple, `9.99` ou `"9.99"`). Il ne peut pas être négatif. Pour le début d'un essai gratuit, envoyez `0`.
+        currency:
+          type: string
+          pattern: ^[A-Za-z]{3}$
+          description: La devise de `amount`, sous forme de code ISO 4217 à trois lettres (par exemple, `USD`).
+        tax_amount:
+          oneOf:
+            - type: number
+            - type: string
+          description: La taxe incluse dans `amount`, sous forme de nombre ou de chaîne décimale. Elle ne peut pas être négative ni dépasser `amount`.
+        method:
+          $ref: '#/components/schemas/PaymentMethod'
+        product_name:
+          type: string
+          description: Le nom du produit à afficher dans les e-mails, par exemple, `Premium, 1 month`.
+    PaymentMethod:
+      type: object
+      description: Le mode de paiement de l'achat.
+      required:
+        - type
+      properties:
+        type:
+          $ref: '#/components/schemas/PaymentMethodType'
+        brand:
+          $ref: '#/components/schemas/CardBrand'
+        last4:
+          type: string
+          pattern: ^[0-9]{4}$
+          description: Les quatre derniers chiffres du numéro de carte. Obligatoire pour `card` et facultatif pour `apple_pay` et `google_pay`.
+    PaymentMethodType:
+      type: string
+      enum:
+        - card
+        - apple_pay
+        - google_pay
+        - paypal
+        - pix
+        - other
+    CardBrand:
+      type: string
+      description: La marque de la carte. Elle est obligatoire pour `card` et facultative pour `apple_pay` et `google_pay`.
+      enum:
+        - visa
+        - mastercard
+        - amex
+        - discover
+        - jcb
+        - unionpay
+        - other
+    CustomEventDTO:
+      type: object
+      required:
+        - event_type
+        - event_id
+        - event_datetime
+        - external_profile_id
+      properties:
+        event_type:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+          maxLength: 64
+          description: |
+            Le nom de l'événement, tel que `onboarding_completed`. Il comporte jusqu'à 64 caractères : lettres minuscules,
+            chiffres et underscores, avec une lettre en premier. Utilisez le même nom que celui indiqué sous **Custom** dans la
+            règle d'entrée ou la règle de sortie d'un objectif.
+
+            Vous ne pouvez pas donner à un événement personnalisé un nom qu'Adapty Mail utilise pour ses propres événements : `created`,
+            `updated`, `email_confirmed`, `suppressed`, `deleted`, et tout `event_type` d'un
+            événement de transaction, tel que `subscription_started`.
+        event_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: |
+            Votre identifiant unique pour cet événement. Il comporte jusqu'à 128 caractères. Adapty Mail ignore un
+            `event_id` qu'il possède déjà, vous pouvez donc relancer une requête en toute sécurité.
+        event_datetime:
+          type: string
+          format: date-time
+          description: Moment où l'événement s'est produit, au format ISO 8601, en UTC.
+        external_profile_id:
+          type: string
+          description: |
+            Le même `external_profile_id` stable que vous envoyez lorsque vous enregistrez le profil.
+
+            Vous pouvez envoyer un événement personnalisé avant que le profil n'existe. Lorsque vous enregistrez ensuite un profil avec
+            le même identifiant, Adapty Mail associe l'événement à ce profil.
+            À ce stade, le profil peut être éligible à un objectif sur la base de l'événement.
+        customer_user_id:
+          type: string
+          description: Identifiant de l'utilisateur dans votre propre système.
+        email:
+          type: string
+          format: email
+          description: Adresse e-mail de l'utilisateur.
+        source:
+          type: string
+        payload:
+          type: object
+          maxProperties: 50
+          propertyNames:
+            pattern: ^[a-z][a-z0-9_]*$
+          additionalProperties:
+            type: string
+            maxLength: 1000
+          description: |
+            Données à afficher dans les e-mails. Il peut comporter jusqu'à 50 champs, et chaque valeur est une chaîne de caractères d'au plus
+            1 000 caractères. Les noms de champs suivent les règles de caractères de `event_type`. Utilisez les noms que
+            l'objectif liste sous **Payload fields**.
+
+            Chaque champ apparaît dans les e-mails via son
+            [espace réservé d'événement personnalisé](/docs/mail-email-data#custom-event-placeholders), tel que
+            `{{ custom_event.goal }}`.
     Errors:
       type: object
       description: Réponse d'erreur standard. Chaque échec renvoie un statut 4XX avec cette structure.

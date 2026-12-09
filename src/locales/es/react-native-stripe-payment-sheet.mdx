@@ -36,12 +36,40 @@ Asegúrate de que tienes:
 
 El flow muestra los precios de Stripe mediante etiquetas personalizadas. Una etiqueta personalizada es un valor de texto que tu app pasa al flow cuando lo carga. Adapty no formatea el valor de una etiqueta personalizada, así que pasa cada precio en el formato que verán los usuarios, por ejemplo, "$29.00".
 
-1. En el Flow & Paywall Builder, [crea una variable **String**](flow-custom-tags#create-a-custom-tag) para cada precio, por ejemplo `stripe_monthly_price` y `stripe_annual_price`, y selecciona **Value comes from outside the app**. Establece el **Initial value** de cada variable con tu precio actual. Los usuarios verán el valor inicial si tu app no puede cargar los precios, así que mantén los valores iniciales iguales a tus precios de Stripe.
-2. [Inserta cada etiqueta en un elemento de texto](flow-custom-tags#add-a-custom-tag-to-a-text-element), como la etiqueta del botón de un plan.
+1. En el Flow & Paywall Builder, [crea una variable **String**](flow-custom-tags#create-a-custom-tag) para cada precio, por ejemplo `stripe_monthly_price` y `stripe_annual_price`, y marca la casilla **Set by the app**. Establece el **Initial value** de cada variable con tu precio actual. Los usuarios verán el valor inicial si tu app no puede cargar los precios, así que asegúrate de que coincida con tus precios de Stripe.
+2. [Inserta cada etiqueta en un elemento de texto](flow-custom-tags#add-a-custom-tag-to-a-text-element), como la etiqueta de un botón de plan.
 3. En tu app, obtén los precios desde tu backend antes de cargar el flow.
 4. Pasa los precios en el campo `customTags` de los parámetros de la vista.
 
-La siguiente función carga el flow y construye sus parámetros de vista con tus precios de Stripe. También devuelve el flow, porque tu backend escribe el `variationId` del flow en la suscripción de Stripe. Presentas el flow en [Abrir PaymentSheet desde el flow](#open-paymentsheet-from-the-flow).
+La siguiente función carga el flow y genera sus parámetros de vista con tus precios de Stripe. También devuelve el flow, ya que tu backend escribe el `variationId` del flow en la suscripción de Stripe. El flow se presenta en [Abrir PaymentSheet desde el flow](#open-paymentsheet-from-the-flow).
+
+<Tabs groupId="react-native-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 o posterior" default>
+
+```typescript showLineNumbers title="React Native"
+
+export type StripeFlow = {
+  flow: AdaptyFlow;
+  params: CreateFlowViewParamsInput;
+};
+
+export async function loadStripeFlow(): Promise<StripeFlow> {
+  // If the prices fail to load, the flow shows the tags' initial values
+  const prices = await Backend.fetchPrices().catch((): Record<string, string> => ({}));
+
+  const flow = await adapty.getFlow('YOUR_PLACEMENT_ID');
+  const customTags: Record<string, string> = {};
+  if (prices.monthly) customTags.stripe_monthly_price = prices.monthly;
+  if (prices.annual) customTags.stripe_annual_price = prices.annual;
+
+  const preferredLocales = getLocales().map((locale) => locale.languageTag);
+
+  return { flow, params: { preferredLocales, customTags } };
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```typescript showLineNumbers title="React Native"
 
@@ -62,6 +90,9 @@ export async function loadStripeFlow(): Promise<StripeFlow> {
   return { flow, params: { customTags } };
 }
 ```
+
+</TabItem>
+</Tabs>
 
 `Backend` es el cliente para los endpoints de tu backend, de [Crea la suscripción en tu backend](#create-the-subscription-on-your-backend).
 
@@ -89,7 +120,7 @@ El flow muestra tus productos de App Store con normalidad, y un enlace como "Pag
 4. Guarda el producto que el usuario selecciona. El flow informa de cada selección al handler `onProductSelected`. Un flow creado en el Flow & Paywall Builder no informa del producto seleccionado de forma predeterminada, así que empieza con el producto que hayas configurado como seleccionado en el builder. Si las variantes de una prueba A/B seleccionan productos diferentes, guarda el predeterminado para cada variante.
 5. Cuando la app reciba `pay_with_stripe`, llama al método `pay` de `StripeCheckout` desde [Abrir PaymentSheet desde el flow](#open-paymentsheet-from-the-flow) con el plan de Stripe del producto guardado.
 
-El flow muestra los precios de App Store para estos productos, que varían según el storefront. PaymentSheet cobra el precio de Stripe. Para mostrar a los usuarios el precio de Stripe antes de que pulsen, [pásalo como una etiqueta personalizada](#show-stripe-prices-in-the-flow) y muéstralo en la tarjeta de cada plan, por ejemplo "o 29,00 $/mes con tarjeta". Los valores de las etiquetas personalizadas no cambian mientras el flow está abierto, por lo que un mismo enlace no puede mostrar el precio del plan seleccionado.
+El flow muestra los precios de App Store de estos productos, que varían según el storefront. PaymentSheet cobra el precio de Stripe. Para mostrar a los usuarios el precio de Stripe antes de que pulsen, [pásalo como una etiqueta personalizada](#show-stripe-prices-in-the-flow) y muéstralo en la tarjeta de cada plan, por ejemplo "o 29,00 $/mes con tarjeta". Los valores de etiquetas personalizadas de `customTags` no cambian mientras el flow está abierto, por lo que un enlace no puede mostrar el precio del plan seleccionado. Con SDK 4.4.0 o posterior, para mostrar este precio en un enlace, [envíaselo al flow](flow-app-values#update-a-custom-tag-in-the-open-flow) cuando el usuario seleccione un producto.
 
 ## Crea la suscripción en tu backend \{#create-the-subscription-on-your-backend\}
 
@@ -560,6 +591,6 @@ Si la compra no aparece en Adapty, verifica que tu app use la clave SDK de la ap
 
 ## Limitaciones \{#limitations\}
 
-- **El flow no recibe el resultado de Stripe**: El flow no puede ir a otra pantalla después de un pago de Stripe exitoso, cancelado o fallido. Tu app cierra el flow y muestra lo que viene a continuación.
+- **El flow no recibe el resultado de Stripe desde PaymentSheet**: Tu app cierra el flow y muestra lo que viene a continuación. En SDK 4.4.0 o posterior, para mostrar otra pantalla del flow después de que PaymentSheet se cierre, [envía el resultado al flow](flow-app-values#register-the-user-and-wait-for-the-result).
 - **Los precios en las etiquetas personalizadas son texto**: El flow muestra el valor de una etiqueta personalizada tal como lo pasa tu app, y no calcula otros valores a partir de él, como el precio por semana o un descuento. Pasa cada uno de estos valores como su propia etiqueta.
-- **Los valores de las etiquetas personalizadas son fijos mientras el flow está abierto**: Para mostrar nuevos precios, vuelve a cargar el flow.
+- **Los valores de etiquetas personalizadas de `customTags` son fijos mientras el flow está abierto**: Para mostrar nuevos precios, vuelve a cargar el flow. En SDK 4.4.0 o posterior, para mostrar nuevos precios sin recargarlo, [envíalos al flow abierto](flow-app-values#update-a-custom-tag-in-the-open-flow).

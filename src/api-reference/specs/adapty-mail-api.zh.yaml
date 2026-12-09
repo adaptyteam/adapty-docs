@@ -3,20 +3,20 @@ info:
   title: Adapty Mail API
   version: 1.0.0
   description: |
-    Adapty Mail API 允许您直接从服务器将用户画像和交易事件发送到 Adapty Mail，
-    无需通过 Adapty SDK 路由数据。
+    通过 Adapty Mail API，您可以[将用户画像、购买记录、订阅变更及自定义事件发送](/docs/mail-send-data-via-api)
+    至 Adapty Mail，直接从您的服务器进行操作。
 
-    使用场景：
+    使用该 API 可以：
 
-    - 当您在 Adapty Mail 中尚无用户群时，添加订阅者。
-    - 复用其他应用中的订阅者群。
-    - 以您的后端作为数据源，以服务端对服务端的方式向 Adapty Mail 提供数据。
+    - 在 Adapty Mail 中尚无用户基础时添加订阅者。
+    - 复用来自其他应用的订阅者基础。
+    - 以您的后端为数据源，以服务器对服务器的方式向 Adapty Mail 提供数据。
+    - 根据应用中的事件（例如完成用户引导）启动或停止邮件序列。
 
-    包含电子邮件地址的用户画像足以触发**从未购买**流程。其他所有流程
-    （续订已取消、账单问题、已过期、已退款）均由购买历史驱动，因此这些
-    用户画像还需要提供交易事件，才能进入正确的流程。
-
-    如需分步操作指南，请参阅 [通过 Adapty Mail API 发送邮件和交易数据](/docs/mail-send-data-via-api)。
+    每个流程的[目的](/docs/mail-purposes)决定了哪些事件会触发它。来自
+    **从未购买**模板的目的会在您保存用户画像时启动。来自**生日**模板的目的也是如此，
+    且需要每个用户画像的 `birthday` 字段。来自其他模板的目的则会在您上报的
+    购买记录和订阅变更时启动。
 servers:
   - url: https://api-mail.adapty.io
     description: 生产服务器
@@ -28,7 +28,7 @@ paths:
         在 Adapty Mail 中创建或更新用户画像。用户画像包含用户的电子邮件及属性，
         Adapty Mail 使用这些信息来识别收件人并构建[市场细分](/docs/mail-segments)。
 
-        请使用稳定的 `external_profile_id` 标识每位用户。再次发送相同的 `external_profile_id`
+        请使用稳定的 `external_profile_id` 来标识每位用户。再次发送相同的 `external_profile_id`
         将更新现有用户画像，而不会创建重复记录。
       operationId: saveProfile
       security:
@@ -41,17 +41,17 @@ paths:
               $ref: '#/components/schemas/ProfileDTO'
             examples:
               basic:
-                summary: Profile with an email, ready for the "never purchased" flow
+                summary: Profile with an email, ready for a purpose from the "Never purchased" template
                 value:
                   external_profile_id: user_12345
                   external_created_at: '2026-06-01T10:30:00Z'
                   email: jane@example.com
                   country: US
                   custom_attributes:
-                    plan: trial
+                    signup_source: referral
       responses:
         '200':
-          description: 用户画像保存成功。响应正文为空对象。
+          description: 用户画像保存成功。响应体为空对象。
           content:
             application/json:
               schema:
@@ -60,7 +60,7 @@ paths:
                 default:
                   value: {}
         '400':
-          description: 验证失败——必填字段缺失或无效。`field_name` 字段指明了具体是哪个字段。
+          description: 验证失败——必填字段缺失或无效。`field_name` 指示具体是哪个字段。
           content:
             application/json:
               schema:
@@ -74,7 +74,7 @@ paths:
                         status_code: 400
                         field_name: email
         '403':
-          description: 缺少 Secret API 密钥或密钥无效。
+          description: 缺少或无效的私密 API 密钥。
           content:
             application/json:
               schema:
@@ -91,14 +91,13 @@ paths:
     post:
       summary: 删除用户画像
       description: |
-        清除用户画像的个人数据并取消其计划中的邮件。用于履行数据删除权请求。
+        清除用户画像的个人数据并取消其计划中的邮件。用于履行数据删除请求。
 
-        通过 `external_profile_id`、`customer_user_id` 或 `email` 识别用户画像——至少提供其中一个。Adapty Mail 通过电子邮件地址匹配用户，因此您发送的 `email` 是唯一尝试的标识符；省略它则通过 `external_profile_id` 或 `customer_user_id` 查找用户画像。
+        通过 `external_profile_id`、`customer_user_id` 或 `email` 识别用户画像——至少提供其中一个。Adapty Mail 优先按 `external_profile_id` 查找用户画像，其次是 `customer_user_id`，最后是电子邮件地址。
 
-        删除操作会清除已存储的数据，但不会屏蔽该地址。后续的
-        [保存用户画像](#operation/saveProfile) 请求将创建新的用户画像，不包含已删除用户画像的任何历史记录。若要永久排除某人，请停止发送其数据。
+        Adapty Mail 会清除用户画像的个人数据，但保留其 ID。对于后续使用相同 `external_profile_id` 或 `customer_user_id` 发起的[保存用户画像](#operation/saveProfile)请求，系统不会创建新的用户画像。该地址不会被封锁：如果请求使用新 ID 发送该地址，Adapty Mail 将创建一个没有历史记录的新用户画像。若要永久排除某人，请停止发送其数据。
 
-        通过 `external_profile_id` 或 `customer_user_id` 重复删除操作会再次成功，但不会做任何更改。仅通过 `email` 重复删除操作则返回 `404`：因为清除操作已删除存储的地址，email 已无任何内容可匹配。
+        通过 `external_profile_id` 或 `customer_user_id` 重复删除操作会再次成功，且不会更改任何内容。若重复仅携带 `email` 的删除请求，则返回 `404`：首次删除已清除该地址，因此邮件地址已无法匹配任何内容。
       operationId: deleteProfile
       security:
         - apikeyAuth: []
@@ -135,7 +134,7 @@ paths:
                         status_code: 400
                         field_name: null
         '403':
-          description: Secret API 密钥缺失或无效。
+          description: 缺少或无效的密钥 API 密钥。
           content:
             application/json:
               schema:
@@ -149,7 +148,7 @@ paths:
                         status_code: 403
                         field_name: null
         '404':
-          description: 未找到与您发送的标识符匹配的用户画像。
+          description: 没有用户画像与您发送的标识符匹配。
           content:
             application/json:
               schema:
@@ -166,9 +165,13 @@ paths:
     post:
       summary: 保存交易事件
       description: |
-        为用户画像记录一条商店交易事件。Adapty Mail 使用交易事件将用户画像纳入基于购买行为的流程——`event_type` 对应续订已取消、账单问题、已过期和已退款等流程——同时用于收入归因。
+        为用户画像记录一条商店交易事件：一次购买或订阅变更。Adapty Mail
+        使用交易事件进行收入归因，并将用户画像纳入基于购买的流程。
+        `event_type` 决定该事件将启动哪些[目的](/docs/mail-purposes#entry-rules-events-and-conditions-that-activate-a-purpose)：
+        即以此事件作为入口事件的目的，例如来自**续订已取消**、**账单问题**、
+        **已到期**和**已退款**模板的目的。如需更改哪些事件启动某个目的，请在**目的**页面编辑其入口规则。
 
-        请在处理购买、续订和取消操作时发送这些事件。只有**从未购买**流程无需事件即可运行。
+        请在处理购买、续订和取消时发送这些事件。
       operationId: saveTransactionEvent
       security:
         - apikeyAuth: []
@@ -196,7 +199,7 @@ paths:
                   expires_at: '2026-07-10T14:20:00Z'
       responses:
         '200':
-          description: 交易事件已成功保存。响应体为空对象。
+          description: 交易事件保存成功。响应体为空对象。
           content:
             application/json:
               schema:
@@ -219,7 +222,66 @@ paths:
                         status_code: 400
                         field_name: event_type
         '403':
-          description: 密钥 API key 缺失或无效。
+          description: 密钥 API 密钥缺失或无效。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
+              examples:
+                default:
+                  value:
+                    errors:
+                      - message: Secret key doesn't exist
+                        error_code: secret_key_does_not_exist_error
+                        status_code: 403
+                        field_name: null
+  /api/v1/profile/custom-event/save/:
+    post:
+      summary: 保存自定义事件
+      description: |
+        为用户画像记录一个自定义事件：即应用中发生的某些操作，例如完成用户引导。若要通过该事件启动邮件序列，请将其名称添加到[目的](/docs/mail-purposes#event-triggers-from-your-app)的进入规则中。若要通过该事件提前终止序列，请将其名称添加到目的的退出规则中。
+
+        请在发送事件之前添加名称。目的规则仅适用于添加名称后 Adapty Mail 接收到的事件。
+      operationId: saveCustomEvent
+      security:
+        - apikeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CustomEventDTO'
+            examples:
+              basic:
+                summary: A user completed onboarding
+                value:
+                  event_type: onboarding_completed
+                  event_id: evt_def456
+                  event_datetime: '2026-06-12T18:45:00Z'
+                  external_profile_id: user_12345
+                  payload:
+                    goal: Sleep better
+                    steps_completed: '6'
+      responses:
+        '200':
+          description: |
+            自定义事件已接收。Adapty Mail 在响应后对事件应用目的规则，因此响应中不会显示序列是否已启动。响应体为空。
+        '400':
+          description: 验证失败——必填字段缺失或无效。`field_name` 指示具体字段。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
+              examples:
+                default:
+                  value:
+                    errors:
+                      - message: Field required
+                        error_code: base_error
+                        status_code: 400
+                        field_name: event_type
+        '403':
+          description: 缺少或无效的私密 API 密钥。
           content:
             application/json:
               schema:
@@ -240,10 +302,10 @@ components:
       name: Authorization
       description: |
         使用您的 Adapty Mail 密钥对每个请求进行身份验证，将其作为 **Authorization** 请求头发送，
-        值格式为 `Bearer {your_secret_api_key}`，例如 `Bearer secret_live_...`。
+        值的格式为 `Bearer {your_secret_api_key}`，例如 `Bearer secret_live_...`。
 
-        在 Adapty Mail 的**设置**中找到该密钥。该密钥与项目绑定——它标识数据所属的项目，
-        因此用户画像和交易相关接口无需传入项目 ID。
+        在 Adapty Mail 的**设置**中找到此密钥。该密钥与项目绑定——它标识数据所属的项目，
+        因此接口无需传入项目 ID。
   schemas:
     ProfileDTO:
       type: object
@@ -255,7 +317,7 @@ components:
         external_profile_id:
           type: string
           description: |
-            用户的稳定标识符，由您的应用或后端持有。在所有请求中复用相同的值，以便 Adapty Mail 将电子邮件、点击和购买关联到同一个用户画像。切勿使用匿名标识符或每次安装生成的标识符。
+            用户的稳定标识符，由您的应用或后端持有。在请求之间复用相同的值，以便 Adapty Mail 将电子邮件、点击和购买关联到同一个用户画像。请勿使用匿名标识符或按安装生成的标识符。
         external_created_at:
           type: string
           format: date-time
@@ -266,13 +328,13 @@ components:
           type: string
           format: email
           description: |
-            用户的电子邮件地址。Adapty Mail 将营销活动发送至此地址。
+            用户的电子邮件地址。Adapty Mail 将营销活动投递至该地址。
 
-            该地址为一次性写入：在用户画像创建时设置，后续保存操作不会覆盖它。
+            该地址为一次性写入：在用户画像创建时设置，后续保存不会覆盖它。
         customer_user_id:
           type: string
           description: |
-            用户在您自有系统中的标识符（如果您有一个 Adapty 也知晓的标识符）。Adapty Mail 使用它来识别同样通过 Adapty SDK 接入的用户，从而让两个来源共享同一个用户画像，而不是生成重复记录向同一用户发送两次邮件。
+            用户在您自己系统中的标识符（如果您有且 Adapty 也知晓的话）。Adapty Mail 使用它来识别同时通过 Adapty SDK 接入的用户，使两个来源共享同一个用户画像，而不会产生向同一人重复发送邮件的重复记录。
         first_name:
           type: string
           description: 用户的名字。
@@ -285,25 +347,25 @@ components:
         birthday:
           type: string
           format: date
-          description: 用户的出生日期，采用 ISO 8601 格式（例如 `"1990-05-21"`）。
+          description: 用户的出生日期，采用 ISO 8601 格式（例如 `"1990-05-21"`）。若未提供，该用户将不会收到以**生日**为等待计算起点的目的序列，例如来自**生日**模板的目的。Adapty Mail 以 `device_info.timezone` 中所指定时区的生日当天 10:00 为计算起点。时区请以 IANA 名称提供，例如 `America/New_York`。若未提供有效时区，Adapty Mail 将以 UTC 时间 10:00 为计算起点。
         country:
           type: string
-          description: 用户的国家/地区，采用两字母 ISO 3166-1 alpha-2 代码（例如 `US`）。
+          description: 用户所在国家，采用两字母 ISO 3166-1 alpha-2 代码（例如 `US`）。
         store_country:
           type: string
           description: 用户的应用商店地区，采用两字母 ISO 3166-1 alpha-2 代码（例如 `US`）。
         email_consent:
           type: boolean
           description: |
-            用户对接收营销邮件的回答：`true` 表示同意，`false` 表示拒绝。
+            用户对接收营销邮件的回答：同意为 `true`，拒绝为 `false`。
             Adapty Mail 不会向回答为 `false` 的用户画像发送任何营销邮件，也不会发送
-            [双重确认订阅](/docs/mail-double-opt-in)请求。其他事务性邮件仍可正常送达。
+            [双重确认](/docs/mail-double-opt-in)请求。其他事务性邮件仍可正常触达。
 
-            省略此字段则保留已存储的回答。没有回答记录的用户画像将接收营销邮件。
+            省略该字段则保留已存储的回答。没有回答记录的用户画像将接收营销邮件。
         custom_attributes:
           type: object
           description: |
-            附加到用户画像的任意键值对（字符串或数字值）。可用于构建[市场细分](/docs/mail-segments)——例如 `plan`、`signup_source` 或 `trial_days`。
+            附加到用户画像的任意键值对（字符串或数字类型的值）。可用于构建[市场细分](/docs/mail-segments)——例如 `signup_source` 或 `onboarding_id`。
         device_info:
           $ref: '#/components/schemas/DeviceInfoDTO'
     ProfileDeleteDTO:
@@ -370,38 +432,38 @@ components:
           $ref: '#/components/schemas/TransactionEventType'
         event_id:
           type: string
-          description: 此事件的唯一标识符，由您的系统管理。用于确保事件的幂等性。
+          description: 此事件的唯一标识符，由您的系统持有。使用它来保证事件的幂等性。
         event_datetime:
           type: string
           format: date-time
-          description: 事件的记录时间，采用 ISO 8601 格式。
+          description: 事件被记录的时间，采用 ISO 8601 格式。
         external_profile_id:
           type: string
           description: |
-            与保存用户画像时所使用的 `external_profile_id` 相同的稳定标识符。用于将交易与正确的用户画像关联。
+            与您保存用户画像时发送的稳定 `external_profile_id` 相同。用于将交易事件关联到正确的用户画像。
 
-            您可以在用户画像存在之前发送交易。Adapty Mail 会将该事件以未关联状态存储，并在下一次携带相同标识符的保存操作时将其与用户画像关联。
+            您可以在用户画像存在之前发送交易事件。当您稍后保存具有相同标识符的用户画像时，Adapty Mail 会将该事件关联到该用户画像。
         customer_user_id:
           type: string
           description: |
-            用户在您自己系统中的标识符。当 `external_profile_id` 无法匹配用户画像时，Adapty Mail 将使用此字段查找对应的用户画像。该字段不会存储在事件上。
+            用户在您自己系统中的标识符。当 `external_profile_id` 无法匹配用户画像时，Adapty Mail 使用它来查找用户画像。该字段不会存储在事件上。
         email:
           type: string
           format: email
           description: |
-            买家的电子邮件地址。当两个标识符均无法匹配用户画像时，Adapty Mail 将使用此字段查找对应的用户画像。该字段不会存储在事件上。
+            买家的电子邮件地址。当两个标识符都无法匹配用户画像时，Adapty Mail 使用它来查找用户画像。该字段不会存储在事件上。
         store:
           type: string
           description: 交易来源的商店，例如 `app_store`、`play_store` 或 `stripe`。
         store_product_id:
           type: string
-          description: 所购产品在商店中的标识符。
+          description: 商店中已购产品的标识符。
         store_transaction_id:
           type: string
           description: 此交易在商店中的标识符。
         store_original_transaction_id:
           type: string
-          description: 订阅链中第一笔交易的标识符。对于首次购买，此值与 `store_transaction_id` 相同。
+          description: 订阅链中首笔交易的标识符。对于首次购买，此值等于 `store_transaction_id`。
         purchased_at:
           type: string
           format: date-time
@@ -412,16 +474,18 @@ components:
           description: 订阅首次购买的时间，采用 ISO 8601 格式。
         price_usd:
           type: string
-          description: 交易金额（以美元计），以十进制字符串表示（例如 `"9.99"`）。
+          description: 以 USD 计算的交易金额，以十进制字符串表示（例如 `"9.99"`）。
         expires_at:
           type: string
           format: date-time
-          description: 订阅的到期时间或已到期时间，采用 ISO 8601 格式。一次性购买无需填写此字段。
+          description: 此事件所报告的订阅周期结束时间，采用 ISO 8601 格式。订阅事件必须填写此字段。若订阅事件缺少此字段，API 将返回 `400` 错误。此时间不能早于 `purchased_at`。Adapty Mail 在一次性购买事件中忽略此字段。Adapty Mail 将其用于从**订阅到期**开始计算的等待时间，例如**续订提醒**模板中某个目的的**等待**设置。
         offer:
           $ref: '#/components/schemas/Offer'
+        payment_context:
+          $ref: '#/components/schemas/PaymentContext'
     TransactionEventType:
       type: string
-      description: 交易事件的类型。基于购买的流程由这些值触发。
+      description: 交易事件的类型。每个流程的[用途](/docs/mail-purposes)决定了哪些事件会触发它。
       enum:
         - subscription_started
         - subscription_renewed
@@ -460,6 +524,128 @@ components:
         - free_trial
         - pay_as_you_go
         - pay_up_front
+    PaymentContext:
+      type: object
+      description: |
+        购买的支付详情：金额、产品和支付方式。如需在邮件中显示这些详情，请发送此对象。Adapty Mail 不会从 `price_usd` 或
+        `store_product_id` 中读取金额或产品信息。对于没有 `payment_context` 的购买，Adapty Mail 不会发送
+        显示上述任一信息的邮件。用户的序列将以原因 **No data for the email** 结束。
+
+        当 Adapty Mail 再次收到相同的交易时，它会填充缺失的 `payment_context`，
+        但不会替换或清除已存储的 `payment_context`。
+      required:
+        - amount
+        - currency
+        - method
+        - product_name
+      properties:
+        amount:
+          oneOf:
+            - type: number
+            - type: string
+          description: 收取的金额（含税），以数字或十进制字符串形式表示（例如，`9.99` 或 `"9.99"`）。不能为负数。对于免费试用开始，请发送 `0`。
+        currency:
+          type: string
+          pattern: ^[A-Za-z]{3}$
+          description: '`amount` 的货币，以三字母 ISO 4217 代码表示（例如，`USD`）。'
+        tax_amount:
+          oneOf:
+            - type: number
+            - type: string
+          description: '`amount` 中包含的税额，以数字或十进制字符串形式表示。不能为负数，也不能超过 `amount`。'
+        method:
+          $ref: '#/components/schemas/PaymentMethod'
+        product_name:
+          type: string
+          description: 在邮件中显示的产品名称，例如 `Premium, 1 month`。
+    PaymentMethod:
+      type: object
+      description: 购买所使用的支付方式。
+      required:
+        - type
+      properties:
+        type:
+          $ref: '#/components/schemas/PaymentMethodType'
+        brand:
+          $ref: '#/components/schemas/CardBrand'
+        last4:
+          type: string
+          pattern: ^[0-9]{4}$
+          description: 卡号的最后四位数字。对于 `card` 类型为必填项，对于 `apple_pay` 和 `google_pay` 类型为可选项。
+    PaymentMethodType:
+      type: string
+      enum:
+        - card
+        - apple_pay
+        - google_pay
+        - paypal
+        - pix
+        - other
+    CardBrand:
+      type: string
+      description: 卡品牌。对于 `card` 是必填项，对于 `apple_pay` 和 `google_pay` 是可选项。
+      enum:
+        - visa
+        - mastercard
+        - amex
+        - discover
+        - jcb
+        - unionpay
+        - other
+    CustomEventDTO:
+      type: object
+      required:
+        - event_type
+        - event_id
+        - event_datetime
+        - external_profile_id
+      properties:
+        event_type:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+          maxLength: 64
+          description: |
+            事件名称，例如 `onboarding_completed`。最多 64 个字符：小写字母、数字和下划线，且必须以字母开头。请使用与目的入口规则或退出规则中 **Custom** 下相同的名称。
+
+            自定义事件的名称不能与 Adapty Mail 内部事件名称重复：`created`、`updated`、`email_confirmed`、`suppressed`、`deleted`，以及所有交易事件的 `event_type`，例如 `subscription_started`。
+        event_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: |
+            您为此事件设置的唯一标识符，最多 128 个字符。Adapty Mail 会忽略已存在的 `event_id`，因此您可以安全地重试请求。
+        event_datetime:
+          type: string
+          format: date-time
+          description: 事件发生的时间，采用 ISO 8601 格式，UTC 时区。
+        external_profile_id:
+          type: string
+          description: |
+            与您保存用户画像时使用的 `external_profile_id` 相同的稳定标识符。
+
+            您可以在用户画像存在之前发送自定义事件。当您稍后保存具有相同标识符的用户画像时，Adapty Mail 会将该事件关联到该用户画像。
+            届时，该用户画像可凭此事件满足某个目的的条件。
+        customer_user_id:
+          type: string
+          description: 用户在您自有系统中的标识符。
+        email:
+          type: string
+          format: email
+          description: 用户的电子邮件地址。
+        source:
+          type: string
+        payload:
+          type: object
+          maxProperties: 50
+          propertyNames:
+            pattern: ^[a-z][a-z0-9_]*$
+          additionalProperties:
+            type: string
+            maxLength: 1000
+          description: |
+            用于在邮件中展示的数据。最多包含 50 个字段，每个值为最多 1,000 个字符的字符串。字段名称遵循与 `event_type` 相同的字符规则。请使用目的在 **Payload fields** 下列出的名称。
+
+            每个字段通过其[自定义事件占位符](/docs/mail-email-data#custom-event-placeholders)出现在邮件中，例如 `{{ custom_event.goal }}`。
     Errors:
       type: object
       description: 标准错误响应。每次失败都会返回一个包含此结构的 4XX 状态。

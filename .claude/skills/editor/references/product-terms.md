@@ -50,5 +50,5 @@ marks when a term changed. UI labels still come from the frontend (Area 11).
   reports). Don't suggest it for what Adapty already does (in-app targeting, paywall A/B tests,
   subscription analytics).
 - **Version scope**: mention SDK version support only where versions behave differently, and then give the range for each.
-- **Scope**: edit release notes and What's new only as their own task. Code samples are the
+- **Scope**: edit release notes and What's new only as their own task. A `whats-new.mdx` hunk in a feature or SDK-release branch is a finding: remove it from the branch, even when an earlier release's PR added one. Code samples are the
   developers' call: never add, drop, or merge them on the writer's authority.

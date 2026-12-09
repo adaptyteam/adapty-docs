@@ -23,14 +23,53 @@ metadataTitle: "Отображение флоу в режиме Observer — Rea
 
 В режиме Observer SDK не выполняет покупки самостоятельно. Когда пользователь нажимает кнопку покупки или восстановления во флоу, отображаемом Adapty, SDK вызывает ваш обработчик событий `onObserverPurchaseInitiated` или `onObserverRestoreInitiated` — выполните покупку или восстановление с помощью собственного кода в этом обработчике.
 
-## Установите обработчики событий в режиме наблюдателя \{#set-the-observer-mode-event-handlers\}
+## Установите обработчики событий для режима наблюдателя \{#set-the-observer-mode-event-handlers\}
 
-В отличие от других платформ, здесь нет отдельного объекта-резолвера — обработчики являются частью обычных [обработчиков событий](react-native-handling-events-1), поэтому устанавливайте их для каждого флоу, который вы показываете.
+В отличие от других платформ, здесь нет отдельного объекта-резолвера — обработчики являются частью обычных [обработчиков событий](react-native-handling-events-1), поэтому устанавливайте их для каждого флоу, который вы отображаете.
 
 <Tabs groupId="presentation-method" queryString>
 <TabItem value="platform" label="React component" default>
 
 Для React-компонента передайте обработчики как пропсы в `AdaptyFlowView`:
+
+<Tabs groupId="react-native-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 или позднее" default>
+
+```typescript showLineNumbers title="React Native (TSX)"
+
+function MyFlow({ flow }) {
+  const preferredLocales = getLocales().map((locale) => locale.languageTag);
+
+  const onObserverPurchaseInitiated = useCallback<
+    FlowEventHandlers['onObserverPurchaseInitiated']
+  >((product, onStartPurchase, onFinishPurchase) => {
+    onStartPurchase(); // the flow shows its loading indicator
+    myPurchaseApi(product.vendorProductId)
+      .then((transactionId) => adapty.reportTransaction(transactionId, product.variationId))
+      .finally(() => onFinishPurchase()); // the flow hides the loading indicator
+  }, []);
+
+  const onObserverRestoreInitiated = useCallback<
+    FlowEventHandlers['onObserverRestoreInitiated']
+  >((onStartRestore, onFinishRestore) => {
+    onStartRestore();
+    myRestoreApi().finally(() => onFinishRestore());
+  }, []);
+
+  return (
+    <AdaptyFlowView
+      flow={flow}
+      params={{ preferredLocales }}
+      onObserverPurchaseInitiated={onObserverPurchaseInitiated}
+      onObserverRestoreInitiated={onObserverRestoreInitiated}
+      // ... your other event handlers
+    />
+  );
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```typescript showLineNumbers title="React Native (TSX)"
 
@@ -62,6 +101,9 @@ function MyFlow({ flow }) {
 }
 ```
 
+</TabItem>
+</Tabs>
+
 :::note
 Во встроенном компоненте значение, которое возвращает обработчик, не закрывает флоу. Размонтируйте компонент самостоятельно после успешной покупки или восстановления покупок.
 :::
@@ -69,7 +111,35 @@ function MyFlow({ flow }) {
 </TabItem>
 <TabItem value="standalone" label="Modal presentation">
 
-Для модального представления задайте обработчики на созданном вами представлении:
+Для модального отображения задайте обработчики на созданном вами представлении:
+
+<Tabs groupId="react-native-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```typescript showLineNumbers title="React Native (TSX)"
+
+const preferredLocales = getLocales().map((locale) => locale.languageTag);
+
+const view = await createFlowView(flow, { preferredLocales });
+
+const unsubscribe = view.setEventHandlers({
+  onObserverPurchaseInitiated(product, onStartPurchase, onFinishPurchase) {
+    onStartPurchase(); // the flow shows its loading indicator
+    myPurchaseApi(product.vendorProductId)
+      .then((transactionId) => adapty.reportTransaction(transactionId, product.variationId))
+      .finally(() => onFinishPurchase()); // the flow hides the loading indicator
+    return false; // keep the flow open; dismiss it yourself after success, or let the flow continue
+  },
+  onObserverRestoreInitiated(onStartRestore, onFinishRestore) {
+    onStartRestore();
+    myRestoreApi().finally(() => onFinishRestore());
+    return false;
+  },
+});
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```typescript showLineNumbers title="React Native (TSX)"
 
@@ -94,9 +164,12 @@ const unsubscribe = view.setEventHandlers({
 </TabItem>
 </Tabs>
 
-Обработчик `onObserverPurchaseInitiated` уведомляет вас о том, что пользователь инициировал покупку, а `onObserverRestoreInitiated` — что пользователь инициировал восстановление покупок. В ответ запустите свой кастомный флоу покупки или восстановления.
+</TabItem>
+</Tabs>
 
-Также не забудьте вызвать следующие колбэки, чтобы уведомить AdaptyUI о ходе покупки или восстановления. Это необходимо для корректного поведения флоу — например, для отображения загрузчика:
+Обработчик `onObserverPurchaseInitiated` сообщает вам, что пользователь инициировал покупку, а `onObserverRestoreInitiated` — что пользователь инициировал восстановление. В ответ запустите ваш кастомный флоу покупки или восстановления.
+
+Также не забудьте вызвать следующие коллбэки, чтобы уведомить AdaptyUI о процессе покупки или восстановления. Это необходимо для корректного поведения флоу — например, для отображения загрузчика:
 
 | Callback           | Description                                                                                         |
 | :----------------- | :-------------------------------------------------------------------------------------------------- |

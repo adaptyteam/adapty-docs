@@ -41,6 +41,7 @@ Naming and linking, both settled conventions:
 | api-guides | entry | dev | 0 | api |
 | getting-started-with-server-side-api | — | dev | 5 | api, tutorial |
 | grant-access-level | — | dev | 3 | api |
+| report-app2web-purchases | — | dev | 2 | api |
 | server-side-api-specs | — | dev | 2 | api |
 | ss-authorization | — | dev | 4 | api |
 | sync-purchases-from-custom-stores | — | dev | 4 | api |
@@ -72,7 +73,7 @@ profile) live in `aliases.md` and are not repeated here.
 | "Amazon Appstore purchases not showing up", "Microsoft Store / our own web store revenue missing", "third-party store transactions not attributed" | `sync-purchases-from-custom-stores`. Two dashboard prerequisites gate the call: a custom store must exist (the store itself is **web-payments**) and the product needs a **Store product ID** mapped to it — `store` and `store_product_id` in the body must match both exactly. Copy the request body from `adapty-api.yaml`, not from the guide's curl sample: its `purchase_type` value is stale, the spec's enum is `one_time_purchase` / `subscription`. |
 | "set transaction returns 400", "PayPal transaction ID rejected" | `adapty-api.yaml` (`setTransaction`) — `store_transaction_id` is capped at 50 characters; longer store IDs must be trimmed or hashed. Spec-only, no guide mentions it. |
 | "duplicate renewal events", "flagging a billing issue fired subscription_renewed" | `adapty-api.yaml` (`setTransaction`). To update `billing_issue_detected_at` or `renew_status_changed_at` without a spurious event, reuse the existing `store_transaction_id` under the same `store_original_transaction_id`; any new one is treated as a new transaction. |
-| "attribute the web purchase to a paywall", "web revenue not counted in the A/B test", "trial/intro price on a synced transaction" | `adapty-api.yaml` (`setTransaction`) — `variation_id` is what ties a synced transaction to the paywall/A-B test, and the `offer` object carries trial/introductory category and type. Neither is in the guides. |
+| "attribute the web purchase to a paywall", "web revenue not counted in the A/B test", "trial/intro price on a synced transaction" | `report-app2web-purchases` maps the SDK's checkout URL parameters to the profile header and the transaction's variation ID. The Set transaction operation in `adapty-api.yaml` also documents the offer object for trial and introductory purchases. |
 | "which key do I use", "public vs secret key", "Api-Key header format", "key works in one app but not the other", "rotate the secret key without downtime" | `ss-authorization` — keys are app-specific, the header value is `Api-Key secret_live_…`, and rotation is generate-then-delete plus a client update. Note the spec's auth scheme documents the **secret** key only; the public key is the Web API's key (**other-apis**), which is what the "either key" line here tends to be read as. |
 | "which header identifies the user", "profile ID vs customer user ID", "404 profile not found for a user we know exists" | `ss-authorization`. Either header works and one is required, but `adapty-customer-user-id` only resolves if the app actually called `identify` (SDK side = **sdk-users-access**); use `adapty-profile-id` for anonymous profiles. |
 | "getting throttled", "429", "too many requests" | `ss-authorization` — the documented ceiling is 40,000 requests per minute per app. |
@@ -99,3 +100,16 @@ profile) live in `aliases.md` and are not repeated here.
   and `ss-authorization` claims a public API key authenticates this API while the spec's only scheme is
   the secret key. Both are cases where the article drifted from the spec — the spec wins.
 
+- **Lifetime purchases are in the profile's `subscriptions`, not `non_subscriptions`** (backend code,
+  2026-12-07). The split follows the product's **Subscription duration** in Adapty: **Lifetime** joins
+  the subscriptions with `expires_at: null` (or `expires_at` equal to `purchased_at` after a refund);
+  **Non-Subscriptions** and **Consumables** go to `non_subscriptions`. Readers look for a non-consumable
+  in `non_subscriptions` first. Now stated in the `Profile` schema of `adapty-api.yaml`.
+- **`deleteProfile` erases personal data, deletes purchase records, and keeps transactions** (backend
+  code, 2026-12-07). Erased from the profile: customer user ID, name, gender, email, phone, birthday, IP
+  address, `ip_country`, and the advertising IDs (also on each installation). Deleted: custom attributes,
+  integration identifiers, subscriptions, non-subscriptions, access levels, and the profile's integration
+  events with their delivery results. Kept: transactions and events, unlinked from the profile. Installation
+  data other than the advertising IDs is not deleted, whatever a support answer says. A later SDK or API
+  update that names the same profile ID makes the profile active again, so don't document "a returning
+  user gets a new profile". Now stated in the operation description in `adapty-api.yaml`.

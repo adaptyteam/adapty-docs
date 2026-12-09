@@ -1,0 +1,117 @@
+---
+title: "フローで近くの場所をマップに表示する"
+description: "カスタム要素を使って、パートナーフィットネスセンターなど、各ユーザーの近くにある場所をフロー画面のマップに表示します。"
+metadataTitle: "フローで近くの場所をマップに表示する | Unity SDK | Adapty ドキュメント"
+---
+
+このレシピに従って、フロー内にインタラクティブなマップを組み込みましょう。マップにはユーザーの周辺2km以内にある、提携フィットネスセンターなどのスポットが表示されます。アプリは[カスタム要素](flow-custom-elements)としてマップをネイティブビューでレンダリングします（iOS では MapKit、Android では MapLibre を使用）。マップの前の画面でユーザーが位置情報へのアクセスを許可または拒否します。
+
+<DocVideo id="custom-element-map-demo.mp4" width="300px" alt="完成したフロー：ユーザーの近くにあるフィットネスセンターが地図上に表示され、ユーザーが地図を別のエリアにドラッグして戻す様子。" />
+
+このレシピは、[iOS レシピ](custom-element-map)と [Android レシピ](android-custom-element-map)のフロー設定とネイティブビューを再利用します。このレシピの各ステップでは、それらから何をコピーし、Unity プロジェクトで何を変えればよいかを説明します。
+
+## 始める前に \{#before-you-start\}
+
+- Adapty Unity SDK 4.4 以降にアップデートしてください。それより古い SDK バージョンでは、すべてのカスタム要素に[フォールバックコンテンツ](flow-custom-elements#set-fallback-content)が表示されます。
+- アプリでフローを[取得](unity-get-pb-paywalls)・[表示](unity-present-paywalls)できるように設定してください。
+- [Display custom elements with the Unity SDK](unity-flow-custom-elements) の手順に従い、カスタム要素用にアプリを設定してください。このレシピでは、そのガイドで紹介している Java の `CustomElements` クラスにコードを追加します。
+- [Handle permission requests](unity-handle-permissions) の手順に従い、C# コードにパーミッションハンドラーを設定してください。
+- iOS では、マップビューに iOS 17 以降が必要です。iOS 16 ではフォールバックが表示されます。
+
+## 1. 位置情報へのアクセスを求める \{#1-ask-for-location-access\}
+
+[iOS レシピ](custom-element-map#1-ask-for-location-access)のステップ 1 と同様に、位置情報リクエストをフローに追加します。
+
+ユーザーが **Continue** をタップすると、Adapty SDK はアプリの C# ハンドラーにパーミッションリクエストを送信します。位置情報ダイアログを表示してその結果をフローに渡すには、[アプリ使用中の位置情報](unity-handle-permissions#location_when_use)の説明に従い、ハンドラーに `location_when_use` ケースを追加します。そのセクションには、iOS および Android での位置情報アクセスに必要な宣言も記載されています。
+
+## 2. カスタム要素を画面に追加する \{#2-add-the-custom-element-to-the-screen\}
+
+カスタム要素とそのフォールバック画像をフロー画面に追加します。手順は [iOS レシピ](custom-element-map#2-add-the-custom-element-to-the-screen) のステップ 2 と同様です。
+
+## 3. AndroidプロジェクトにMapLibreを追加する \{#3-add-maplibre-to-your-android-project\}
+
+AndroidビルドにMapLibreを追加するには、`Assets/Plugins/Android/CustomElementsDependencies.androidlib` フォルダーを作成します。UnityはこのフォルダーをGradleビルドにAndroidライブラリとして追加します。以下のファイルをそのフォルダーに配置してください。
+
+- **`AndroidManifest.xml`**: 1行のみ、`<manifest xmlns:android="http://schemas.android.com/apk/res/android" />`。
+- **`project.properties`**: 1行のみ、`android.library=true`。
+- **`build.gradle`**:
+
+```groovy showLineNumbers title="Assets/Plugins/Android/CustomElementsDependencies.androidlib/build.gradle"
+apply plugin: 'com.android.library'
+
+def unityLibraryAndroid = project(':unityLibrary').android
+
+dependencies {
+    // api: the Java files in Assets/Plugins/Android can use these libraries
+    // the OpenGL artifact: Google Play also offers your app to devices without Vulkan
+    api 'org.maplibre.gl:android-sdk-opengl:13.8.0'
+    // ComponentActivity and the lifecycle classes that the map view uses
+    api 'androidx.activity:activity:1.8.2'
+}
+
+android {
+    namespace "com.example.app.dependencies"
+
+    compileSdk unityLibraryAndroid.compileSdk
+    buildToolsVersion = unityLibraryAndroid.buildToolsVersion
+
+    defaultConfig {
+        minSdk unityLibraryAndroid.defaultConfig.minSdk
+        targetSdk unityLibraryAndroid.defaultConfig.targetSdk
+    }
+}
+```
+
+## 4. ネイティブコードを追加する \{#4-add-the-native-code\}
+
+### iOS
+
+`Assets/Plugins/iOS` 内の Swift ファイルに、[iOS レシピ](custom-element-map#3-create-the-map-view)のステップ 3 と 4 で作成した、プレースタイプ・ロケーションアクセスモデル・マップビュー・リゾルバーを追加します。iOS レシピでは Swift でリゾルバーを設定していますが、そのコードを、C# コードが起動時に呼び出す関数に置き換えます。
+
+```swift showLineNumbers title="Assets/Plugins/iOS/CustomElements.swift"
+
+// Called once from C# at launch, before any flow is created.
+@_cdecl("RegisterCustomElements")
+public func RegisterCustomElements() {
+    Task { @MainActor in
+        // your app's places, such as partner fitness centers
+        let places = [
+            Place(name: "Central Fitness", coordinate: CLLocationCoordinate2D(latitude: 52.5219, longitude: 13.4132)),
+            Place(name: "Riverside Gym", coordinate: CLLocationCoordinate2D(latitude: 52.5163, longitude: 13.3777)),
+        ]
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver(places: places))
+    }
+}
+```
+
+### Android
+
+`Place`、`LocationAccess`、`NearbyFitnessCentersMap` の各クラスを、[Android レシピ](android-custom-element-map#3-create-the-map-view)のステップ 3 の **Java** タブからコピーします。`CustomElementsResolver` クラスは同じレシピの[ステップ 4](android-custom-element-map#4-match-the-map-to-the-custom-element) の **Java** タブからコピーします。各クラスを `Assets/Plugins/Android` 内のそれぞれのファイル（例：`Place.java`）に保存します。各ファイルの先頭に `package com.example.app;` と、そのクラスが使用するインポートを記述してください。
+
+`CustomElements.java`で、プレースメントを一覧表示し、リゾルバーをSDKに渡します：
+
+```java showLineNumbers title="Assets/Plugins/Android/CustomElements.java"
+package com.example.app;
+
+
+public final class CustomElements {
+    // your app's places, such as partner fitness centers
+    private static final List<Place> places = Arrays.asList(
+            new Place("Central Fitness", 52.5219, 13.4132),
+            new Place("Riverside Gym", 52.5163, 13.3777)
+    );
+
+    // Called once from C# at launch, before any flow is created.
+    public static void register(Context context) {
+        AdaptyUI.setCustomElementsResolver(new CustomElementsResolver(context, places));
+    }
+}
+```
+
+<CustomElementMapResolverCalls />
+
+## 5. デバイスでテストする \{#5-test-on-a-device\}
+
+[iOS](custom-element-map#5-test-on-a-device) および [Android](android-custom-element-map#5-test-on-a-device) のレシピのステップ 5 と同様にフローをテストします。リゾルバーとパーミッションハンドラーを含むアプリのビルドを実行してください。
+
+マップの代わりにフォールバックが表示される原因を調べるには、Unity ガイドの [デバイスでテストする](unity-flow-custom-elements#test-on-a-device) セクションの手順に従ってください。

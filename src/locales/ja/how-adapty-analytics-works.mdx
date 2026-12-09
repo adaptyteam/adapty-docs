@@ -58,6 +58,74 @@ Adapty はほぼリアルタイムの分析を提供しており、主要な指�
 
 これらの遅延は、イベントが表示されるまでの時間に影響するものであり、チャートが変化し続ける期間とは異なります。ほとんどのチャートはイベントが発生した日付に基づいて集計するため、イベントが到着した時点でその日の合計は確定します。コホートベースの指標は動作が異なります。[コンバージョン率](analytics-conversion)、[コホート](analytics-cohorts)、[リテンション](analytics-retention)は、ユーザーが特定のアクションを行った日でグループ化し、その後もそのユーザーの行動を継続的に計測します。過去の日付の指標は、数週間から数ヶ月にわたって上昇し続けます。[過去の値が変化する理由](analytics-conversion#why-past-values-change)では、レポートにおけるその意味について説明しています。
 
+## Adaptyがフローとペイウォールのビューをカウントする仕組み \{#how-adapty-counts-flow-and-paywall-views\}
+
+レポートの種類によってビューのカウント方法が異なるため、同じフローでも2つのレポートで数値が異なる場合があります。
+
+- **フロービュー**: フローがユーザーに表示されるたびに、ユーザーが何画面進んでもAdaptyはフロービューを1つカウントします。[フロー指標](flow-metrics)では**Views**と**Unique views**にフロービューが表示されます。フロープレースメントでは、A/Bテストとプレースメント指標にも表示されます。
+- **スクリーンビュー**: フローの画面がユーザーに表示されるたびに、Adaptyはスクリーンビューを1つカウントします。ユーザーが画面に戻った場合も、さらに1つカウントされます。[フローファネル](flow-funnel)では、スクリーンビューを使って各画面に到達したユーザー数とフローを離脱した箇所を表示します。フロー指標では**Completions**（最後の画面に到達した回数）にスクリーンビューを使用します。
+- **ペイウォールビュー**: ペイウォールビューとは、次のいずれかのビューです。
+  - フローのペイウォール画面：**Products**パネルにプロダクトが1つ以上ある画面。購入ボタンが1つある画面や、プロダクト変数が1つある画面も、どちらもこのパネルからプロダクトを取得するため、ペイウォール画面です。
+  - カスタムペイウォール
+  - 旧ペイウォールビルダーのペイウォール
+
+  ファネルとペイウォールビューのコンバージョンには、3種類すべてのペイウォールのビュー数が表示されます。各ユーザーは1回としてカウントされるため、ペイウォール画面に戻ってきたユーザーも1回としてカウントされます。[カスタムペイウォール指標](paywall-metrics)には、カスタムペイウォールおよび旧ペイウォールビルダーで作成されたペイウォールのビュー数が表示されます。ペイウォールのプレースメントについては、A/B テストとプレースメントの指標にも表示されます。
+
+### ビューの発生元 \{#where-views-come-from\}
+
+アプリはプレースメントからフローまたはペイウォールを取得して表示します。取得はビューではありません。ビューを報告するのは、アプリが何を表示するかによって異なります。
+
+| アプリに表示されるもの | ビューを報告する主体 | コードで行うこと |
+| --- | --- | --- |
+| [フロー＆ペイウォールビルダー](adapty-flow-builder)から作成したフロー | Adapty SDK：フローが表示されるとフロービュー、各スクリーンにスクリーンビュー、各ペイウォールスクリーンにペイウォールビューを報告 | これらのフローに対して`logShowFlow`を呼び出さないでください。 |
+| [カスタムペイウォール](paywalls) | あなたのコード：`logShowFlow`を呼び出すたびにペイウォールビューが追加される | ペイウォールが表示されるたびに`logShowFlow`を1回呼び出してください。 |
+| 旧ペイウォールビルダーから作成したペイウォール | Adapty SDK：ペイウォールが表示されるたびにペイウォールビューを報告 | これらのペイウォールに対して`logShowFlow`を呼び出さないでください。`logShowFlow`を呼び出すたびにビューが二重にカウントされます。この二重カウントにより**Views**が2倍になり、**CR purchases**と**CR trials**が低下します。 |
+
+Adapty SDK v4 では `logShowFlow` を使用します。SDK v3 では代わりに `logShowPaywall` を使用します。各プラットフォームのコードについては、<InlineTooltip tooltip="ペイウォール表示イベントのトラッキング">[iOS](present-remote-config-paywalls#track-paywall-view-events)、[Android](present-remote-config-paywalls-android#track-paywall-view-events)、[React Native](present-remote-config-paywalls-react-native#track-paywall-view-events)、[Flutter](present-remote-config-paywalls-flutter#track-paywall-view-events)、[Unity](present-remote-config-paywalls-unity#track-paywall-view-events)、[Kotlin Multiplatform](present-remote-config-paywalls-kmp#track-paywall-view-events)、[Capacitor](present-remote-config-paywalls-capacitor#track-paywall-view-events)</InlineTooltip>を参照してください。
+
+各プレースメントにはそれぞれ独自のビューがあります。たとえば、あるオンボーディングプレースメントのフロービューの数は、別のプレースメントのカスタムペイウォールの数に影響しません。
+
+コードがフロー＆ペイウォールビルダーのフローに対して `logShowFlow` を呼び出す場合、Adapty はそのフローを実際に見たユーザーの `logShowFlow` 呼び出しを除外します。一方、フローを見たことがないユーザー（たとえば呼び出し後にフローが表示されなかった場合）については、`logShowFlow` を呼び出すたびにフロービューが加算されます。両方の種類のユーザーが混在する場合、**Views** は[推定値](#flow-views-and-completions)となります。
+
+Adaptyはレポートを開くたびに再計算するため、レポート内のすべての日付を同じ方法でカウントします。Adaptyがビューのカウント方法を更新すると、その更新は過去の日付にも適用されるため、[以前のレポートと数値が異なる](discrepancies-and-troubleshooting#past-flow-and-paywall-view-numbers-differ-from-earlier-reports)場合があります。
+
+### フローのビューと完了 \{#flow-views-and-completions\}
+
+フローのビューは、以下のレポートに表示されます：
+
+- [フロー指標](flow-metrics)
+- フロープレースメント向けの [A/B テスト](results-and-metrics) および [プレースメント](placement-metrics) 指標
+- フローのクロスプレースメント A/B テスト
+
+これらのレポートにおけるフロー指標の仕組みは次のとおりです：
+
+- **Views**: フローを閲覧した回数。
+- **Unique views**: フローを閲覧したユーザー数。
+- **Completions** と **Unique completions**: フローの最終画面に到達した回数と、到達したユーザー数。
+- **Unique completions rate**: **Unique completions** をフローを閲覧したユーザー数で割った値。
+
+:::warning
+Flow & Paywall Builder で作成したフローに対して `logShowFlow` を呼び出すと、個別のビューのアトリビューションが機能しなくなり、**Views** の値が概算になります。
+:::
+
+### ファンネルとコンバージョンにおけるペイウォールビュー \{#paywall-views-in-funnels-and-conversions\}
+
+以下のレポートはフロービューを使用しません。代わりに、ペイウォールを表示したユーザー数をユーザーごとに1回としてカウントします：
+
+- [ファンネル](analytics-funnels#paywall-displayed)の **Paywall displayed** ステップ
+- [ペイウォールビュー -> トライアル](analytics-conversion#paywall-view---trial) および [ペイウォールビュー -> 有料](analytics-conversion#paywall-view---paid) コンバージョン
+- [Export Analytics API](export-analytics-api) および [Adapty CLI](developer-cli-analytics)（ダッシュボードと同じ数値を返します）
+
+フローでは、ペイウォール画面のみがペイウォールビューを追加します。ペイウォール画面に到達する前にフローを離れたユーザーは、ペイウォールビューを追加しません。
+
+これらのレポートを **Paywall** でグループ化すると、カスタムペイウォールと旧ペイウォールビルダーのペイウォールが行として表示されます。フローはペイウォールではないため、フロー画面のペイウォールビューは **No Data** の下に表示されます。フロー別に確認するには、**Flow** または **Flow screen** でグループ化またはフィルタリングしてください。
+
+これらのレポートの数値は、フロー指標の **Views** とは異なります。
+
+- これらのレポートはペイウォールのビューを表示しており、フローのビューは表示されません。
+- これらのレポートは各ユーザーを1回のみカウントします。
+- ファネルは指定した日付範囲内にアプリをインストールしたユーザーのみをカウントします。
+
 ## 手数料と税金 \{#commissions-and-taxes\}
 
 収益関連のチャートには、Adapty が収益を計算する方法を設定するドロップダウンがあります。

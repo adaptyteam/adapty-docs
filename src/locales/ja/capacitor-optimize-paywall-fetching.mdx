@@ -84,9 +84,9 @@ const flow = await adapty.getFlow({
 
 `createFlowView` はレイアウトを次の 3 か所で順に検索します。
 
-1. ネイティブSDKのディスクキャッシュ（アプリを再起動しても保持されます）。
-2. SDK 4.4以降をご利用の場合、フローを最後に公開した後にダウンロードした[フォールバックファイル](capacitor-use-fallback-paywalls)。
-3. ネットワーク経由でAdaptyから取得します。プリロード後でもラウンドトリップが発生します。アプリがフローの公開済みバージョンを初めて表示する際、ネイティブSDKがこのリクエストを送信し、その後レイアウトをディスクキャッシュに保存します。
+1. ネイティブ SDK のディスクキャッシュ（アプリを再起動しても保持されます）。
+2. SDK 4.4 以降向けの[フォールバックファイル](capacitor-use-fallback-paywalls)（フローを最後に公開した後にダウンロードしたものに限ります）。
+3. Adapty（ネットワーク経由）。プリロード後であっても、ラウンドトリップが発生します。ネイティブ SDK は、アプリがフローの公開済みバージョンを初めて表示するとき、および SDK 4.6 以降ではユーザーが[別のロケールに切り替えた](capacitor-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk)後にレイアウトがローカルで利用できない場合にこのリクエストを行い、その後レイアウトをディスクキャッシュに保存します。
 
 `createFlowView`の`loadTimeoutMs`がタイムアウトすると、ネイティブSDKはフォールバックしません。AdapyのAPIに再度レイアウトをリクエストします。`loadTimeoutMs`は2回目のリクエストには適用されません。
 
@@ -104,9 +104,31 @@ await adapty.preloadFlowsForDefaultAudience({ placementIds: ['main_paywall'] });
 
 フローは画像や動画を Adapty からダウンロードします。ファーストスクリーンのメディアを即座に表示するには、アプリバンドルから配信する方法があります。既存のネイティブオンボーディングのビジュアルなど、すでに同梱しているメディアを再利用するのに最適な方法です。
 
-1. Flow & Paywall Builderで、画像または動画に[カスタムメディアID](custom-media#custom-media-id)を設定します。そこでアップロードしたファイルはフォールバックとして残ります。
-2. ネイティブプロジェクトにファイルを追加します：iOSのアプリバンドルとAndroidの`assets`フォルダです。
-3. フロービューを作成する際、`customAssets`にそのIDに対応するバンドル済みファイルを渡します：
+1. フロー＆ペイウォールビルダーで、画像または動画に[カスタムメディアID](custom-media#custom-media-id)を設定します。そこでアップロードしたファイルはフォールバックとして残ります。
+2. ネイティブプロジェクトにファイルを追加します: iOSのアプリバンドルとAndroidの`assets`フォルダです。
+3. フローのビューを作成する際に、`customAssets`でそのIDに対応するバンドル済みファイルを渡します:
+
+<Tabs groupId="capacitor-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 以降" default>
+
+```typescript showLineNumbers
+
+// "welcome_video" is the custom media ID set in the Flow & Paywall Builder
+const bundledAssets: Record<string, AdaptyCustomAsset> = {
+  'welcome_video': {
+    type: 'video',
+    fileLocation: {
+      ios: { fileName: 'welcome.mp4' },
+      android: { relativeAssetPath: 'videos/welcome.mp4' },
+    },
+  },
+};
+
+const view = await createFlowView(flow, { preferredLocales: [...navigator.languages], customAssets: bundledAssets });
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```typescript showLineNumbers
 
@@ -124,7 +146,10 @@ const bundledAssets: Record<string, AdaptyCustomAsset> = {
 const view = await createFlowView(flow, { customAssets: bundledAssets });
 ```
 
-バンドルされたファイルはアプリのダウンロードサイズを増加させるため、ユーザーが最初に目にするメディアのみバンドルしてください。
+</TabItem>
+</Tabs>
+
+バンドルしたファイルはアプリのダウンロードサイズに影響するため、ユーザーが最初に目にするメディアのみをバンドルしてください。
 
 バンドルされた画像は待ち時間なしで表示されますが、ネイティブ SDK はバックグラウンドでアップロードされた画像のダウンロードを続けます。
 
@@ -136,8 +161,9 @@ const view = await createFlowView(flow, { customAssets: bundledAssets });
 
 接続状態が常に悪い市場（農村部、交通機関内、ルーティングの問題がある地域など）向け:
 
-- 最初のフェッチ以外は、すべてのフェッチに `fetchPolicy: 'return_cache_data_else_load'` を設定する。
+- `fetchPolicy: 'return_cache_data_else_load'` を最初のフェッチ以外すべてに設定する。
 - Adapty ダッシュボードのすべてのプレースメントに[フォールバックペイウォール](fallback-paywalls)を設定する。
-- `loadTimeoutMs` を速度とターゲティングのバランスを考えて設定する。タイムアウトを短くすると、ユーザーはフォールバックをより早く見ることができる。タイムアウトを長くすると、ターゲットされたフローがロードされる時間が増える。
+- `loadTimeoutMs` を速度とターゲティングのバランスを考えて調整する。タイムアウトを短くするとユーザーにフォールバックが早く表示される。長くするとターゲットされたフローが読み込まれる時間が増える。
+- SDK 4.6 以降にアップデートする。ロケール別ダウンロードに対応したフローでは、デフォルトロケールと [`preferredLocales`](capacitor-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk) に一致する最初のロケールのレイアウトのみがダウンロードされる。
 - [フローを軽く保つ](flow-size)ことで、レイアウトのダウンロードが早くなる。
-- フローの表示を `adapty.getProfile()` に依存させないようにする。`getFlow` を独立して呼び出すことで、プロファイルの遅延が UI をブロックしないようにする。
+- `adapty.getProfile()` の完了をフロー表示の条件にしない。`getFlow` は独立して呼び出し、プロファイルの取得が遅くても UI がブロックされないようにする。

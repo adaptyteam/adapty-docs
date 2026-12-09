@@ -1,0 +1,144 @@
+---
+title: "Kotlin Multiplatform SDK'da mağaza mesajlarını kontrol edin"
+description: "Kotlin Multiplatform uygulamanızın App Store ve Google Play'in fiyat artışları, faturalandırma sorunları ve reddedilen ödemeler hakkındaki mesajları ne zaman göstereceğini seçin; böylece bir flow veya onboarding'i kesintiye uğratmasınlar."
+metadataTitle: "Mağaza mesajlarını kontrol edin | Kotlin Multiplatform SDK | Adapty Dokümanları"
+---
+
+App Store ve Google Play, zaman zaman kullanıcılarınıza abonelikleriyle ilgili bir mesaj göstermesi gerekir:
+
+- **App Store**: Fiyat artışına onay isteği, faturalama sorunu bildirimi veya geri kazanma teklifi. Varsayılan olarak StoreKit, uygulamanız açıkken bu mesajları kendi gösterir.
+- **Google Play**: Abonelik ödemesinin reddedildiğine ve ödeme yönteminin güncellenmesi gerektiğine dair bildirim. SDK 4.3.0-beta.1 sürümünden itibaren Adapty SDK, `activate` sonrasında uygulamanızın her `Activity` başlatılışında (uygulama ön plana döndüğünde dahil) bu mesajları varsayılan olarak talep eder.
+
+Bir mesaj, flow'un, onboarding'in veya ödeme ekranının üstünde görünebilir. Mesajın ne zaman gösterileceğini kendiniz seçmek için Adapty SDK'yı manuel mesaj yönetimine geçirin ve `showStoreMessages` fonksiyonunu kullanıcıyı rahatsız etmeyecek bir anda çağırın.
+
+:::warning
+Manuel modda mağazalar mesajları kendiliğinden göstermez. Uygulamanız hiç `showStoreMessages` çağırmazsa, kullanıcılar fiyat artışı onay taleplerini, fatura sorunlarını veya reddedilen ödeme bildirimlerini asla göremez.
+:::
+
+## Başlamadan önce \{#before-you-start\}
+
+İhtiyacınız olanlar:
+
+- **Adapty Kotlin Multiplatform SDK 4.3.0-beta.1 veya üzeri**: Önceki sürümlerde store mesajları API'si bulunmamaktadır.
+- **App Store mesajları için iOS 16 veya üzeri**: StoreKit, önceki sürümlerdeki uygulamalara mesaj iletmez. iOS 15'te `getPendingStoreMessageTypes` ve `showStoreMessages`, `AdaptyErrorCode.DECODING_FAILED` hatasıyla başarısız olur; dolayısıyla uygulamanız iOS 15'i destekliyorsa aşağıdaki örneklerde olduğu gibi `onError` içinde hatayı ele alın.
+
+## Manuel işlemeyi etkinleştirme \{#enable-manual-handling\}
+
+Adapty SDK, `withStoreMessagesHandling` metoduyla ayarlanan iki moddan birinde mağaza mesajlarını işler:
+
+- **`AdaptyStoreMessagesHandling.AUTO`**: Varsayılan mod. StoreKit, App Store mesajlarını kendi başına gösterir ve SDK, uygulamanızın bir `Activity`'si her başladığında Google Play mesajlarını talep eder.
+- **`AdaptyStoreMessagesHandling.MANUAL`**: Mağazalar, yalnızca uygulamanız `showStoreMessages` fonksiyonunu çağırdığında mesaj gösterir.
+
+Manuel moda geçmek için, [SDK'yı etkinleştirirken](sdk-installation-kotlin-multiplatform#activate-adapty-sdk) `withStoreMessagesHandling` değerini `AdaptyStoreMessagesHandling.MANUAL` olarak ayarlayın:
+
+```kotlin showLineNumbers
+
+val config = AdaptyConfig
+    .Builder("PUBLIC_SDK_KEY")
+    .withStoreMessagesHandling(AdaptyStoreMessagesHandling.MANUAL) // AUTO varsayılandır
+    .build()
+
+Adapty.activate(configuration = config)
+```
+
+iOS'ta SDK, her App Store mesajını mevcut uygulama oturumu için bekleyen bir listeye ekler. Android'de ise SDK, Google Play mesajlarını kendi başına istemeyi durdurur. Varsayılan `AUTO` değeriyle SDK, App Store mesajlarını yakalamaz; dolayısıyla iOS'ta `getPendingStoreMessageTypes` ve `showStoreMessages` döndürecek veya gösterecek hiçbir şey bulamaz.
+
+## Bekleyen mesaj türlerini alma \{#get-pending-message-types\}
+
+iOS'ta bekleyen App Store mesajı olup olmadığını öğrenmek için `getPendingStoreMessageTypes` fonksiyonunu çağırın. Bu fonksiyon, mesajları göstermeden veya silmeden bekleyen mesajların türlerini döndürür:
+
+```kotlin showLineNumbers
+
+Adapty.getPendingStoreMessageTypes()
+    .onSuccess { pendingTypes ->
+        if (pendingTypes == null) {
+            // Android: Google Play decides whether a message applies when you show it
+            Adapty.showStoreMessages()
+        } else if (AdaptyStoreMessageType.BILLING_ISSUE in pendingTypes) {
+            // For example, skip the upsell and show the billing message first
+        }
+    }
+    .onError { error ->
+        // On iOS 15, the call fails with AdaptyErrorCode.DECODING_FAILED (2006)
+    }
+```
+
+Android'de bu metot, yerel SDK'yı çağırmadan `null` döndürür: Google Play bekleyen mesajları bildirmez ve bir mesajın uygulanıp uygulanmayacağına yalnızca uygulamanız talep ettiğinde karar verir. Boş bir liste, iOS'ta bekleyen mesaj olmadığı anlamına gelir. `activate` tamamlanana kadar liste her zaman boştur.
+
+Her App Store mesajının şu türlerden biri vardır:
+
+| Tür | Mesaj |
+|:-----|:--------|
+| `AdaptyStoreMessageType.GENERIC` | Genel bir App Store mesajı. |
+| `AdaptyStoreMessageType.PRICE_INCREASE_CONSENT` | Abonelik fiyat artışına onay talebi. |
+| `AdaptyStoreMessageType.BILLING_ISSUE` | Abonelik faturalama sorununa ilişkin bildirim. iOS 16.4 ve sonrasında kullanılabilir. |
+| `AdaptyStoreMessageType.WIN_BACK_OFFER` | Uygun bir [geri kazanma teklifi](app-store-offers#win-back-offers). iOS 18 ve sonrasında kullanılabilir. |
+
+Yeni StoreKit mesaj türleri, `value` değeri `storekit_<number>` olan bir `AdaptyStoreMessageType` olarak gelir. Bu tablonun dışındaki herhangi bir değeri, SDK'nın tanımadığı bir tür olarak ele alın.
+
+## Mesajları göster \{#show-messages\}
+
+Uygulamanız kullanıcıyı rahatsız etmeyecek bir noktaya ulaştığında — örneğin kullanıcı bir flow'u kapattıktan veya onboarding'i tamamladıktan sonra — `showStoreMessages` fonksiyonunu çağırın:
+
+```kotlin showLineNumbers
+
+Adapty.showStoreMessages()
+    .onError { error ->
+        // handle the error
+    }
+```
+
+- **iOS**: SDK, bekleyen mesajları birbiri ardına gösterir. StoreKit bir mesajı gösterdikten sonra, SDK onu bekleyen listesinden kaldırır. StoreKit bir mesajı göstermeyi başaramazsa, SDK mesajı bir sonraki çağrı için saklar ve diğer mesajlarla devam eder.
+- **Android**: Adapty SDK, Google Play'den mesajlarını uygulamanızın mevcut `Activity`'si üzerinde göstermesini ister: Android bileşeni, uygulamanızın ekranlarını görüntüler. SDK, hangi `Activity`'nin aktif olduğunu Android'in yaşam döngüsü geri çağrılarından öğrenir. Google Play bir mesajın kullanıcı için geçerli olup olmadığına karar verir, dolayısıyla bir istek her zaman mesaj göstermez. Çağrı, Google Play'i beklemeden hemen geri döner ve Google Play hatalarını bildirmez. Kullanıcı ödeme yöntemini mesajdan düzeltirse, SDK kullanıcının satın alımlarını Adapty ile senkronize eder ve [profil dinleyiciniz](kmp-listen-subscription-changes) güncellenmiş access level'ı alır.
+
+### Android'de başlangıçta mesaj gösterme \{#show-messages-at-launch-on-android\}
+
+Varsayılan `AUTO` modunda SDK, `Adapty.activate` çağrısından önce başlayan bir `Activity` için mesaj istemez; bu nedenle Google Play mesajları uygulama açılışında görünmez. Başlangıçta göstermek için `activate` sonrasında yalnızca Android'de bir kez `showStoreMessages` çağırın:
+
+```kotlin showLineNumbers
+// commonMain
+expect val isAndroid: Boolean
+
+// androidMain
+actual val isAndroid: Boolean = true
+
+// iosMain
+actual val isAndroid: Boolean = false
+
+// commonMain — activate the SDK
+
+Adapty.activate(configuration = AdaptyConfig.Builder("PUBLIC_SDK_KEY").build())
+    .onSuccess {
+        if (isAndroid) {
+            Adapty.showStoreMessages()
+        }
+    }
+```
+
+Bu çağrıyı iOS'ta yapmayın: `AUTO` modunda gösterilecek bir şey yoktur ve iOS 15'te hata verir.
+
+### Yalnızca belirli mesaj türlerini göster \{#show-only-some-message-types\}
+
+Bekleyen App Store mesajlarının yalnızca bir kısmını göstermek için türleri `iosFilter` parametresine geçirin. Diğer mesajlar beklemede kalmaya devam eder:
+
+```kotlin showLineNumbers
+
+Adapty.showStoreMessages(
+    iosFilter = listOf(
+        AdaptyStoreMessageType.BILLING_ISSUE,
+        AdaptyStoreMessageType.PRICE_INCREASE_CONSENT
+    )
+)
+```
+
+`iosFilter` olmadan SDK, tanımadığı türler de dahil olmak üzere tüm bekleyen mesajları gösterir. Boş bir liste hiçbirini göstermez. Android, `iosFilter`'ı yok sayar ve tüm Google Play mesajlarını ister.
+
+### Hatalar \{#errors\}
+
+iOS'ta `showStoreMessages`, aşağıdaki kodlardan birini içeren bir [`AdaptyError`](kmp-handle-errors) döndürür:
+
+| Kod | Ad | Neden |
+|:-----|:-----|:------|
+| 2006 | `AdaptyErrorCode.DECODING_FAILED` | Cihaz iOS 15 veya daha eski bir sürüm çalıştırıyor. Bu metodu yalnızca iOS 16 ve sonrasında çağırın. |
+| 3201 | `AdaptyErrorCode.OPERATION_IN_PROGRESS` | Başka bir `showStoreMessages` çağrısı zaten mesaj gösteriyor ve bu çağrının da gösterilecek mesajları var. İlk çağrı bitene kadar bekleyin, sonra tekrar deneyin. |
+| 3202 | `AdaptyErrorCode.RESOLVER_FAILURE` | SDK, mesajları gösterebilecek ön planda aktif bir pencere sahnesi bulamadı. Hata öncesinde gösterilen mesajlar bekleyen listesinden çıkarılır. Geri kalanları göstermek için uygulamanız ön plana geçtiğinde metodu tekrar çağırın. |

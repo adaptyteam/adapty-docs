@@ -1,0 +1,206 @@
+---
+title: "Обновление переменной флоу из пользовательского ввода"
+description: "Добавьте кастомный слайдер и отправляйте каждое изменение в переменную открытого флоу с помощью sendAppMessage."
+metadataTitle: "Обновление переменной флоу из пользовательского ввода | Android SDK | Документация Adapty"
+---
+
+Следуйте этому рецепту, чтобы создать [пользовательский элемент ввода](flow-custom-elements), который автоматически обновляет переменную флоу. В этом примере вы добавляете слайдер, с помощью которого пользователи выбирают цель по количеству тренировок в неделю. Ваше приложение отрисовывает слайдер как нативный Android-вид и отправляет каждое изменение в переменную флоу через [`sendAppMessage`](flow-app-values). Текстовые и условные элементы на том же экране обновляются сразу, без закрытия флоу.
+
+## Прежде чем начать \{#before-you-start\}
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+- Обновите приложение до Adapty Android SDK 4.4 или выше. Более ранние версии SDK показывают [резервный контент](flow-custom-elements#set-fallback-content) для каждого кастомного элемента и игнорируют `sendAppMessage`.
+- Настройте получение ([fetch](android-get-pb-paywalls)) и отображение ([display](android-present-paywalls)) флоу в приложении.
+- Настройте Jetpack Compose с Material 3 в модуле приложения (`androidx.compose.material3:material3`). Слайдер в этом рецепте — это composable-компонент.
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+- Обновите ваше приложение до Adapty Android SDK 4.4 или выше. Более ранние версии SDK показывают [резервный контент](flow-custom-elements#set-fallback-content) для каждого кастомного элемента и игнорируют `sendAppMessage`.
+- Настройте приложение для [получения](android-get-pb-paywalls) и [отображения](android-present-paywalls) флоу.
+
+</TabItem>
+</Tabs>
+
+<CustomElementInputBuilderSetup />
+
+## 3. Создайте слайдер \{#create-the-slider-view\}
+
+Создайте нативный слайдер от `1` до `7` и вызывайте callback каждый раз, когда пользователь перетаскивает или нажимает на новое значение:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+
+@Composable
+fun WorkoutSlider(onChange: (Int) -> Unit) {
+    var workouts by remember { mutableFloatStateOf(3f) }
+
+    Slider(
+        value = workouts,
+        onValueChange = { newValue ->
+            workouts = newValue
+            onChange(newValue.roundToInt())
+        },
+        valueRange = 1f..7f,
+        steps = 5, // 5 intermediate stops between 1 and 7
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    )
+}
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers title="Java"
+
+public class WorkoutSliderView extends SeekBar {
+    public WorkoutSliderView(Context context, IntConsumer onChange) {
+        super(context);
+        setMax(6); // 0..6 maps to 1..7 workouts per week
+        setProgress(2); // initial value: 3
+
+        setOnSeekBarChangeListener(new OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (fromUser) {
+                    onChange.accept(progress + 1);
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {}
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+## 4. Привяжите слайдер к кастомному элементу и отправьте значения \{#4-match-the-slider-to-the-custom-element-and-send-values\}
+
+Напишите [resolver](android-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views), который возвращает слайдер для Type `workout_slider` и ID `weekly_workout_slider`:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+
+class WorkoutSliderResolver(
+    private val onSelectWorkouts: (Int) -> Unit,
+) : AdaptyCustomElementsResolver {
+
+    override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
+        if (type == "workout_slider" && id == "weekly_workout_slider") {
+            AdaptyCustomElementContent.compose { WorkoutSlider(onSelectWorkouts) }
+        } else {
+            null // another custom element: show the fallback
+        }
+}
+```
+
+Когда вы создаёте представление флоу, передайте резолвер и вызовите [`sendAppMessage`](flow-app-values#send-the-message) для `flowConfiguration` внутри `onSelectWorkouts`:
+
+```kotlin showLineNumbers title="Kotlin"
+
+val resolver = WorkoutSliderResolver { workouts ->
+    flowConfiguration.sendAppMessage(
+        mapOf(
+            "type" to "set_variables",
+            "values" to mapOf(
+                "weekly_workouts" to workouts,
+            ),
+        )
+    )
+}
+
+val flowView = AdaptyUI.getFlowView(
+    activity = activity,
+    flowConfiguration = flowConfiguration,
+    products = null,
+    eventListener = eventListener,
+    customElementsResolver = resolver,
+)
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers title="Java"
+
+public class WorkoutSliderResolver implements AdaptyCustomElementsResolver {
+    private final IntConsumer onSelectWorkouts;
+
+    public WorkoutSliderResolver(IntConsumer onSelectWorkouts) {
+        this.onSelectWorkouts = onSelectWorkouts;
+    }
+
+    @Override
+    public AdaptyCustomElementContent resolve(String type, String id) {
+        if (type.equals("workout_slider") && id.equals("weekly_workout_slider")) {
+            return AdaptyCustomElementContent.view(
+                    (context, elementContext) -> new WorkoutSliderView(context, onSelectWorkouts)
+            );
+        }
+        return null; // another custom element: show the fallback
+    }
+}
+```
+
+Когда вы создаёте представление флоу, передайте резолвер и вызовите [`sendAppMessage`](flow-app-values#send-the-message) для `flowConfiguration` внутри колбэка:
+
+```java showLineNumbers title="Java"
+
+WorkoutSliderResolver resolver = new WorkoutSliderResolver(workouts -> {
+    Map<String, Object> values = new HashMap<>();
+    values.put("weekly_workouts", workouts);
+
+    Map<String, Object> message = new HashMap<>();
+    message.put("type", "set_variables");
+    message.put("values", values);
+
+    flowConfiguration.sendAppMessage(message);
+});
+
+AdaptyFlowView flowView = AdaptyUI.getFlowView(
+        activity,
+        flowConfiguration,
+        null, // products
+        eventListener,
+        AdaptyFlowInsets.Unspecified,
+        AdaptyCustomAssets.Empty,
+        AdaptyUiTagResolver.Default,
+        AdaptyUiTimerResolver.Default,
+        null, // observerModeHandler
+        resolver
+);
+```
+
+</TabItem>
+</Tabs>
+
+Если в вашем приложении задан [общий резолвер](android-flow-custom-elements#display-views-in-every-flow), в этом флоу он будет заменён. Если флоу содержит другие кастомные элементы, передайте общий резолвер в `WorkoutSliderResolver` и вызывайте его для соответствующих типов и ID, как описано в разделе [Отображение данных для одного флоу](android-flow-custom-elements#display-data-for-one-flow).
+
+:::note
+В этом рецепте для обновления переменной используется метод `sendAppMessage` объекта `flowConfiguration`. Не используйте метод `send` контекста кастомного элемента — он зарезервирован для будущих возможностей Adapty.
+:::
+
+## 5. Тестирование на устройстве \{#5-test-on-a-device\}
+
+Флоу и Paywall Builder не могут выполнять код вашего приложения, поэтому на холсте отображается только резервный вариант. Чтобы проверить слайдер:
+
+1. [Опубликуйте флоу](builder-save-publish). Чтобы увидеть последнюю опубликованную версию вместо кэшированной, зарегистрируйте устройство как [тестовое устройство](test-devices).
+2. Запустите сборку приложения с подключённым resolver'ом. Откройте экран, перетащите или нажмите на слайдер до значения `5` и убедитесь, что текст во флоу изменился на `Target: 5 workouts per week`.
+
+Чтобы протестировать резервный вариант, сделайте так, чтобы `WorkoutSliderResolver` возвращал `null`, и откройте экран снова.
+
+Чтобы выяснить, почему вместо слайдера отображается резервный пейвол, следуйте инструкциям в разделе [Тестирование на устройстве](android-flow-custom-elements#test-on-a-device) руководства Android.

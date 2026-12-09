@@ -15,11 +15,13 @@ Si has creado un flow o un paywall con el antiguo Paywall Builder, no necesitas 
 Esta guía cubre los flows y paywalls renderizados por Adapty. El proceso es diferente para los paywalls personalizados y el [modo Observer](observer-vs-full-mode).
 
 - Para presentar paywalls personalizados, consulta [Presentar paywalls personalizados](present-remote-config-paywalls-kmp).
-- Para presentar flows en el **modo Observer**, consulta [Presentar flows en modo Observer](kmp-present-flows-in-observer-mode).
+- Para presentar flows en **modo Observer**, consulta [Presentar flows en modo Observer](kmp-present-flows-in-observer-mode).
 
 :::
 
-Para obtener el objeto `flow` que se usa a continuación, consulta [Obtener flows y paywalls](kmp-get-pb-paywalls).
+Para obtener el objeto `flow` utilizado a continuación, consulta [Obtener flows y paywalls](kmp-get-pb-paywalls).
+
+<KmpFlowsRequireIos16 />
 
 El SDK de Adapty para Kotlin Multiplatform ofrece dos formas de presentar flows y paywalls:
 
@@ -28,10 +30,10 @@ El SDK de Adapty para Kotlin Multiplatform ofrece dos formas de presentar flows 
 
 ## Con Compose Multiplatform \{#with-compose-multiplatform\}
 
-Para mostrar un flow o paywall, usa el método `view.present()` en el `view` creado por el método [`createFlowView`](kmp-get-pb-paywalls#fetch-the-view-configuration). Cada `view` solo puede usarse una vez. Si necesitas mostrar el flow de nuevo, llama a `createFlowView` otra vez para crear una nueva instancia de `view`.
+Para mostrar un flow o paywall, utiliza el método `view.present()` sobre el `view` creado por el método [`createFlowView`](kmp-get-pb-paywalls#fetch-the-view-configuration). Por defecto, un `view` cerrado se destruye. Para volver a mostrar el flow, llama a `createFlowView` una vez más para crear una nueva instancia de `view`, o [conserva el flow cerrado](#keep-a-closed-flow-for-later) cuando lo descartes.
 
 :::warning
-Reutilizar el mismo `view` sin recrearlo puede provocar un error.
+Reutilizar un `view` destruido genera un error.
 :::
 
 ```kotlin showLineNumbers title="Kotlin Multiplatform"
@@ -78,6 +80,70 @@ Configura cómo se presenta el flow o el paywall en iOS pasando el parámetro `i
 viewModelScope.launch {
     val view = AdaptyUI.createFlowView(flow = flow).getOrNull()
     view?.present(iosPresentationStyle = AdaptyUIIOSPresentationStyle.PAGESHEET)
+}
+```
+
+### Mantén un flow cerrado para más tarde \{#keep-a-closed-flow-for-later\}
+
+:::info
+El parámetro `destroy` y el método `destroy()` están disponibles a partir de la versión 4.3.0-beta.1 del SDK.
+:::
+
+Conserva un flow cuando el usuario pueda volver a abrirlo pronto —por ejemplo, un paywall detrás de un botón en la pantalla de ajustes— para que se abra sin volver a cargarse y en el punto donde lo dejó.
+
+De forma predeterminada, `view.dismiss()` cierra el flow y destruye su vista nativa, por lo que `view` no se puede presentar de nuevo. Para presentar el mismo flow más adelante, pasa `destroy = false`. La siguiente llamada a `present()` abre el flow en la pantalla donde el usuario lo cerró, con el estado en que lo dejó, y tu `AdaptyUIFlowsEventsObserver` permanece configurado:
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+// Close the flow and keep its native view in memory
+view.dismiss(destroy = false)
+
+// Later: open the flow again on the same screen
+view.present()
+```
+
+La vista nativa permanece en memoria hasta que la liberas. Cuando ya no necesites el flow, llama a `destroy()`:
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+view.dismiss(destroy = false)
+// ...
+view.destroy()
+```
+
+`destroy()` descarta primero la vista si todavía está en pantalla. Llámalo únicamente para una vista que hayas cerrado con `destroy = false`: un `dismiss()` normal libera la vista por sí solo, y llamar a `destroy()` después fallará.
+
+Libera la vista retenida cuando la pantalla que la contiene desaparece — por ejemplo, cuando se limpia el `ViewModel` que contiene la vista. De lo contrario, la vista nativa permanece en memoria durante el resto de la sesión. Gestiona el error: la vista puede que ya haya sido liberada, por ejemplo, tras el manejo por defecto de `CloseAction`.
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+// For example, when the ViewModel that holds the kept view is cleared
+override fun onCleared() {
+    appScope.launch { // a scope that outlives the ViewModel
+        view.destroy().onError {
+            // the view was already released
+        }
+    }
+}
+```
+
+La implementación predeterminada de `flowViewDidPerformAction` y `flowViewDidReceiveError` cierra el flow con `view.dismiss(destroy = view.isStandaloneView)`. Para un flow que presentas con `present()`, esta llamada destruye la vista nativa aunque la hayas conservado anteriormente. Lo mismo aplica a cualquier llamada `dismiss()` sin `destroy = false`, como la que puedas añadir para `AndroidSystemBackAction`. Para conservar el flow cuando el usuario lo cierra, sobreescribe `flowViewDidPerformAction` y cierra el flow tú mismo. El método se ejecuta para cada flow de tu app, así que compara `view.id` para quedarte solo con la vista que planeas presentar de nuevo:
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+
+class MyAdaptyUIFlowsEventsObserver : AdaptyUIFlowsEventsObserver {
+    override fun flowViewDidPerformAction(view: AdaptyUIFlowView, action: AdaptyUIAction) {
+        when (action) {
+            is AdaptyUIAction.CloseAction -> mainUiScope.launch {
+                // keptView is the view your app stored to present again
+                if (view.id == keptView?.id) {
+                    view.dismiss(destroy = false)
+                } else {
+                    view.dismiss(destroy = view.isStandaloneView) // default behavior
+                }
+            }
+            is AdaptyUIAction.OpenUrlAction ->
+                AdaptyUI.openWebUrl(action.url, action.openIn) // default behavior
+            else -> Unit
+        }
+    }
 }
 ```
 
@@ -136,6 +202,8 @@ let nativeView = AdaptyUI.shared.createNativeFlowView(
 ```
 </TabItem>
 </Tabs>
+
+A partir del SDK 4.4, en iOS, el método `flowViewDidReceiveError` de tu observador recibe un error cuando la vista embebida no puede mostrar el flow. Esto ocurre cuando el flow no se carga correctamente o cuando el dispositivo ejecuta iOS 15, que no es compatible con los flows. Elimina la vista de tu layout y muestra tu propio contenido.
 
 ### Eliminar la vista \{#dispose-the-view\}
 
@@ -290,23 +358,27 @@ val nativeView = AdaptyUI.createNativeFlowView(
 </TabItem>
 </Tabs>
 
-El SDK lee `customTimers` una sola vez, cuando crea la vista, por lo que una fecha calculada como `CUSTOM_TIMER_SALE` empieza a contar desde ese momento, también cuando el usuario vuelve a abrir la pantalla. Si la fecha es pasada, el temporizador muestra cero de inmediato y se ejecuta su disparador **On timer end**. Si `customTimers` no tiene ninguna clave para un ID de temporizador, el temporizador cuenta una hora hacia atrás desde que se abre la pantalla.
+El SDK lee `customTimers` una sola vez, cuando crea la vista, por lo que una fecha calculada como `CUSTOM_TIMER_SALE` empieza a contar desde ese momento, también cuando el usuario vuelve a abrir la pantalla. Si la fecha ya ha pasado, el temporizador muestra cero de inmediato y se ejecuta su disparador **On timer end**. Si `customTimers` no contiene ninguna clave para un Timer ID, el temporizador cuenta regresivamente una hora desde que se abre la pantalla.
+
+## Enviar mensajes a un flow \{#send-messages-to-a-flow\}
+
+A partir del SDK 4.4, para [cambiar los valores de las variables de un flow](flow-app-values) mientras el flow está abierto, envía un mensaje al flow en forma de mapa. Llama al método `sendAppMessage` en la vista del flow que tu app usó para mostrar el flow. Envía el primer mensaje en el método `flowViewDidAppear` de tu observador. En Android, el SDK puede descartar un mensaje enviado antes de que se ejecute este método, aunque la llamada se realice correctamente.
 
 </SDKv4>
 
 <SDKv3>
 
-Si has personalizado un paywall con el Paywall Builder, no necesitas preocuparte por renderizarlo en el código de tu app para mostrárselo al usuario. Un paywall así ya contiene tanto lo que se debe mostrar como la forma en que debe mostrarse.
+Si has personalizado un paywall usando el Paywall Builder, no necesitas preocuparte por renderizarlo en el código de tu aplicación móvil para mostrárselo al usuario. Ese paywall ya incluye tanto lo que debe mostrarse como la forma en que debe mostrarse.
 
 :::warning
 
-Esta guía es solo para **paywalls creados en el builder antiguo**. El proceso para presentar paywalls es diferente para los paywalls personalizados y el [modo Observer](observer-vs-full-mode).
+Esta guía es solo para **paywalls creados en el builder antiguo**. El proceso para presentar paywalls es diferente para paywalls personalizados y el [modo Observer](observer-vs-full-mode).
 
 Para presentar paywalls personalizados, consulta [Presentar paywalls personalizados](present-remote-config-paywalls-kmp).
 
 :::
 
-El SDK de Adapty para Kotlin Multiplatform ofrece dos formas de mostrar paywalls:
+El SDK de Kotlin Multiplatform de Adapty ofrece dos formas de presentar paywalls:
 
 - **Con Compose Multiplatform**
 - **Sin Compose Multiplatform**

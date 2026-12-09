@@ -213,3 +213,12 @@ rather than a convention anyone has to remember.
 on it and no article contains it. Writing it up is a real content job and needs a decision about where
 it belongs — the caching half arguably belongs with the SDK fetch docs.
 
+- **Testing new content with a team before launch** (dashboard code, 2026-12-07;
+  `add-audience-paywall-ab-test` "Test a flow or paywall with your team before launch"). The recipe
+  composes from dashboard surfaces alone: a String custom attribute, the profile's **Add attribute**
+  (free-text key and value), a segment on it, then **Add audience**, which inserts the new audience
+  ahead of the default one. Launch is **Change Flow** / **Change Paywall** in the **All users** row
+  (the label is capitalized per placement type), and **Delete audience** is offered for non-default
+  audiences only. The placement save button reads **Save & publish**; older articles here still say
+  "Save and publish". The usual follow-up failure is the attribute set on a stale profile, not the
+  tester's current install.

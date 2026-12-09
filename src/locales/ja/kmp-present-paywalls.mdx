@@ -14,24 +14,26 @@ metadataTitle: "フローとペイウォールの表示 - Kotlin Multiplatform |
 
 このガイドは、Adapty がレンダリングするフローとペイウォールを対象としています。カスタムペイウォールおよび [Observer モード](observer-vs-full-mode) では手順が異なります。
 
-- カスタムペイウォールを表示する場合は、[カスタムペイウォールの表示](present-remote-config-paywalls-kmp)を参照してください。
-- **Observer モード**でフローを表示する場合は、[Observer モードでのフローの表示](kmp-present-flows-in-observer-mode)を参照してください。
+- カスタムペイウォールの表示については、[カスタムペイウォールを表示する](present-remote-config-paywalls-kmp)を参照してください。
+- **Observer モード**でフローを表示するには、[Observer モードでフローを表示する](kmp-present-flows-in-observer-mode)を参照してください。
 
 :::
 
-以下で使用する `flow` オブジェクトの取得方法は、[フローとペイウォールの取得](kmp-get-pb-paywalls)を参照してください。
+以下で使用する `flow` オブジェクトの取得方法については、[フローとペイウォールを取得する](kmp-get-pb-paywalls)を参照してください。
+
+<KmpFlowsRequireIos16 />
 
 Adapty Kotlin Multiplatform SDK では、フローとペイウォールを表示する方法が2つあります。
 
 - **Compose Multiplatform を使用する場合**
 - **Compose Multiplatform を使用しない場合**
 
-## Compose Multiplatform の場合 \{#with-compose-multiplatform\}
+## Compose Multiplatform を使う場合 \{#with-compose-multiplatform\}
 
-フローまたはペイウォールを表示するには、[`createFlowView`](kmp-get-pb-paywalls#fetch-the-view-configuration) メソッドで作成した `view` に対して `view.present()` メソッドを呼び出します。各 `view` は一度しか使用できません。フローを再度表示する必要がある場合は、`createFlowView` をもう一度呼び出して新しい `view` インスタンスを作成してください。
+フローまたはペイウォールを表示するには、[`createFlowView`](kmp-get-pb-paywalls#fetch-the-view-configuration) メソッドで作成した `view` に対して `view.present()` メソッドを呼び出します。デフォルトでは、閉じられた `view` は破棄されます。再度フローを表示するには、`createFlowView` をもう一度呼び出して新しい `view` インスタンスを作成するか、閉じたフローを[後で再利用するために保持](#keep-a-closed-flow-for-later)してください。
 
 :::warning
-同じ `view` を再作成せずに再利用すると、エラーが発生する場合があります。
+破棄された `view` を再利用するとエラーが発生します。
 :::
 
 ```kotlin showLineNumbers title="Kotlin Multiplatform"
@@ -78,6 +80,70 @@ viewModelScope.launch {
 viewModelScope.launch {
     val view = AdaptyUI.createFlowView(flow = flow).getOrNull()
     view?.present(iosPresentationStyle = AdaptyUIIOSPresentationStyle.PAGESHEET)
+}
+```
+
+### 後で使うためにフローを閉じた状態で保持する \{#keep-a-closed-flow-for-later\}
+
+:::info
+`destroy` パラメーターと `destroy()` メソッドは、SDK バージョン 4.3.0-beta.1 以降で利用可能です。
+:::
+
+ユーザーがすぐに再度開く可能性があるフロー（例えば、設定画面のボタンの後ろにあるペイウォールなど）は、再度読み込まずに、ユーザーが離れた場所からそのまま開けるよう保持しておきましょう。
+
+デフォルトでは、`view.dismiss()` はフローを閉じてネイティブビューを破棄するため、`view` を再度表示することはできません。同じフローを後で再表示したい場合は、`destroy = false` を渡してください。次の `present()` 呼び出しで、ユーザーが閉じた画面の状態のままフローが開き、設定した `AdaptyUIFlowsEventsObserver` も維持されます：
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+// Close the flow and keep its native view in memory
+view.dismiss(destroy = false)
+
+// Later: open the flow again on the same screen
+view.present()
+```
+
+ネイティブビューはリリースするまでメモリに残り続けます。フローが不要になったら、`destroy()` を呼び出してください：
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+view.dismiss(destroy = false)
+// ...
+view.destroy()
+```
+
+`destroy()` は、ビューがまだ画面上にある場合、先にそれを閉じます。`destroy = false` で閉じたビューに対してのみ呼び出してください。通常の `dismiss()` はビュー自身をリリースするため、その後に `destroy()` を呼び出すと失敗します。
+
+`ViewModel` が解放されたときなど、ビューを所有する画面が消えるタイミングで、保持しているビューを解放してください。そうしないと、ネイティブビューがセッション中ずっとメモリに残り続けます。エラーを処理してください。たとえば `CloseAction` のデフォルト処理後など、ビューがすでに解放されている場合があります。
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+// For example, when the ViewModel that holds the kept view is cleared
+override fun onCleared() {
+    appScope.launch { // a scope that outlives the ViewModel
+        view.destroy().onError {
+            // the view was already released
+        }
+    }
+}
+```
+
+デフォルトの `flowViewDidPerformAction` および `flowViewDidReceiveError` の実装は、`view.dismiss(destroy = view.isStandaloneView)` を呼び出してフローを閉じます。`present()` で表示したフローの場合、以前に保持していたとしても、このコールはネイティブビューを破棄します。同様に、`AndroidSystemBackAction` に追加するものも含め、`destroy = false` を指定しない `dismiss()` の呼び出しすべてに同じことが当てはまります。ユーザーがフローを閉じたときにフローを保持するには、`flowViewDidPerformAction` をオーバーライドして、自分でフローを閉じてください。このメソッドはアプリ内のすべてのフローに対して実行されるため、再度表示する予定のビューだけを対象にするよう `view.id` と比較してください：
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+
+class MyAdaptyUIFlowsEventsObserver : AdaptyUIFlowsEventsObserver {
+    override fun flowViewDidPerformAction(view: AdaptyUIFlowView, action: AdaptyUIAction) {
+        when (action) {
+            is AdaptyUIAction.CloseAction -> mainUiScope.launch {
+                // keptView is the view your app stored to present again
+                if (view.id == keptView?.id) {
+                    view.dismiss(destroy = false)
+                } else {
+                    view.dismiss(destroy = view.isStandaloneView) // default behavior
+                }
+            }
+            is AdaptyUIAction.OpenUrlAction ->
+                AdaptyUI.openWebUrl(action.url, action.openIn) // default behavior
+            else -> Unit
+        }
+    }
 }
 ```
 
@@ -136,6 +202,8 @@ let nativeView = AdaptyUI.shared.createNativeFlowView(
 ```
 </TabItem>
 </Tabs>
+
+SDK 4.4 以降、iOS では、埋め込みビューがフローを表示できない場合に、オブザーバーの `flowViewDidReceiveError` メソッドがエラーを受け取ります。これは、フローの読み込みに失敗した場合や、フローがサポートされていない iOS 15 のデバイスで実行された場合に発生します。レイアウトからビューを削除し、独自のコンテンツを表示してください。
 
 ### ビューの破棄 \{#dispose-the-view\}
 
@@ -290,23 +358,27 @@ val nativeView = AdaptyUI.createNativeFlowView(
 </TabItem>
 </Tabs>
 
-SDKは、ビューを作成する際に`customTimers`を一度だけ読み込むため、`CUSTOM_TIMER_SALE`のような計算済みの日付はその時点からカウントされます。ユーザーが再度画面を開いた場合も同様です。日付が過去の場合、タイマーはすぐにゼロを表示し、**On timer end**トリガーが実行されます。`customTimers`にタイマーIDのキーが存在しない場合、タイマーは画面を開いた時点から1時間のカウントダウンを開始します。
+SDKは、ビューを作成する際に`customTimers`を一度だけ読み込みます。そのため、`CUSTOM_TIMER_SALE`のような算出された日時はその時点からカウントされ、ユーザーが再度画面を開いた場合も同様です。日時が過去の場合、タイマーはすぐにゼロを表示し、**On timer end**トリガーが実行されます。`customTimers`にタイマーIDのキーが存在しない場合、タイマーは画面を開いた時点から1時間のカウントダウンを開始します。
+
+## フローにメッセージを送信する \{#send-messages-to-a-flow\}
+
+SDK 4.4以降、フローが開いている間に[フロー変数の値を変更する](flow-app-values)には、フローにマップ形式でメッセージを送信します。フローの表示に使用したフロービューの`sendAppMessage`メソッドを呼び出してください。最初のメッセージは、オブザーバーの`flowViewDidAppear`メソッド内で送信してください。Androidでは、このメソッドが実行される前に送信されたメッセージはSDKによって破棄される場合がありますが、呼び出し自体は成功します。
 
 </SDKv4>
 
 <SDKv3>
 
-ペイウォールビルダーを使ってペイウォールをカスタマイズした場合、モバイルアプリのコードでレンダリングしてユーザーに表示する必要はありません。このようなペイウォールには、表示する内容と表示方法の両方が含まれています。
+ペイウォールビルダーを使用してペイウォールをカスタマイズした場合、ユーザーに表示するためにモバイルアプリのコード内でレンダリングする必要はありません。このようなペイウォールには、ペイウォール内に表示すべき内容とその表示方法の両方が含まれています。
 
 :::warning
 
-このガイドは**旧ビルダーで作成されたペイウォール**専用です。カスタムペイウォールや[Observer モード](observer-vs-full-mode)では、ペイウォールの表示方法が異なります。
+このガイドは**旧ビルダーで作成されたペイウォール**専用です。カスタムペイウォールおよび[Observer モード](observer-vs-full-mode)では、ペイウォールの表示方法が異なります。
 
-カスタムペイウォールの表示については、[カスタムペイウォールの表示](present-remote-config-paywalls-kmp)を参照してください。
+カスタムペイウォールを表示する方法については、[カスタムペイウォールの表示](present-remote-config-paywalls-kmp)を参照してください。
 
 :::
 
-Adapty Kotlin Multiplatform SDKは、ペイウォールを表示する2つの方法を提供します：
+Adapty Kotlin Multiplatform SDKには、ペイウォールを表示する方法が2つあります。
 
 - **Compose Multiplatformを使用する場合**
 - **Compose Multiplatformを使用しない場合**

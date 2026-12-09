@@ -1,0 +1,115 @@
+---
+title: "Обновление переменной флоу из пользовательского ввода"
+description: "Добавьте пользовательский ввод-слайдер и отправляйте каждое изменение в переменную открытого флоу через sendAppMessage."
+metadataTitle: "Обновление переменной флоу из пользовательского ввода | iOS SDK | Документация Adapty"
+---
+
+Следуйте этому рецепту, чтобы создать [пользовательский элемент ввода](flow-custom-elements), который автоматически обновляет переменную флоу. В этом примере вы добавляете слайдер, с помощью которого пользователи выбирают цель по количеству тренировок в неделю. Приложение отображает слайдер как нативный SwiftUI-вид и передаёт каждое изменение в переменную флоу через [`sendAppMessage`](flow-app-values). Текстовые и условные элементы на том же экране обновляются сразу, без закрытия флоу.
+
+## Перед началом \{#before-you-start\}
+
+- Обновите приложение до Adapty iOS SDK 4.4 или новее. Более ранние версии SDK показывают [резервный контент](flow-custom-elements#set-fallback-content) для каждого кастомного элемента и игнорируют `sendAppMessage`.
+- Настройте приложение для [получения](get-pb-paywalls) и [отображения](ios-present-paywalls) флоу.
+
+<CustomElementInputBuilderSetup />
+
+## 3. Создайте слайдер-вью \{#3-create-the-slider-view\}
+
+Создайте SwiftUI-вью, отображающее слайдер от `1` до `7`, и вызывающее коллбэк каждый раз, когда пользователь перетаскивает ползунок или нажимает на новое значение:
+
+```swift showLineNumbers title="Swift"
+
+struct WorkoutSliderView: View {
+    let onChange: @MainActor (Int) -> Void
+
+    @State private var workouts = 3.0
+
+    var body: some View {
+        Slider(
+            value: Binding(
+                get: { workouts },
+                set: { newValue in
+                    workouts = newValue
+                    onChange(Int(newValue))
+                }
+            ),
+            in: 1...7,
+            step: 1
+        )
+        .padding(.horizontal)
+    }
+}
+```
+
+## 4. Привяжите слайдер к кастомному элементу и передайте значения \{#4-match-the-slider-to-the-custom-element-and-send-values\}
+
+Напишите [резолвер](ios-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views), который возвращает `WorkoutSliderView` для типа `workout_slider` и ID `weekly_workout_slider`:
+
+```swift showLineNumbers title="Swift"
+
+struct WorkoutSliderResolver: AdaptyUICustomElementsResolver {
+    let onSelectWorkouts: @MainActor (Int) -> Void
+
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        guard type == "workout_slider", id == "weekly_workout_slider" else {
+            return nil // another custom element: show the fallback
+        }
+        return AnyView(WorkoutSliderView(onChange: onSelectWorkouts))
+    }
+}
+```
+
+Когда вы получаете конфигурацию флоу, сохраните на неё ссылку, чтобы коллбэк `onChange` слайдера мог вызывать [`sendAppMessage`](flow-app-values#send-the-message) пока флоу открыт:
+
+```swift showLineNumbers title="Swift"
+func showFitnessOnboarding() async {
+    do {
+        let flow = try await Adapty.getFlow(placementId: "fitness_onboarding")
+        weak var flowConfiguration: AdaptyUI.FlowConfiguration?
+
+        let resolver = WorkoutSliderResolver { workouts in
+            flowConfiguration?.sendAppMessage([
+                "type": "set_variables",
+                "values": [
+                    "weekly_workouts": workouts,
+                ],
+            ])
+        }
+
+        let configuration = try await AdaptyUI.getFlowConfiguration(
+            forFlow: flow,
+            customElementsResolver: resolver
+        )
+        flowConfiguration = configuration
+
+        let flowController = try AdaptyUI.flowController(
+            with: configuration,
+            delegate: self
+        )
+        present(flowController, animated: true)
+    } catch {
+        // handle the error
+    }
+}
+```
+
+Если в вашем приложении задан [общий резолвер](ios-flow-custom-elements#set-an-app-wide-resolver), этот резолвер заменяется в данном флоу. Если во флоу есть другие кастомные элементы, передайте общий резолвер в `WorkoutSliderResolver` и вызывайте его для их Type и ID, как описано в разделе [Привязка резолвера к одному флоу](ios-flow-custom-elements#attach-a-resolver-to-one-flow).
+
+:::note
+В этом рецепте переменная обновляется через `sendAppMessage` объекта `flowConfiguration`. Не используйте метод `sendMessage` из `AdaptyUICustomElementContext` — он зарезервирован для будущих возможностей Adapty.
+:::
+
+## 5. Тестирование на устройстве \{#5-test-on-a-device\}
+
+Во Flow & Paywall Builder нельзя выполнить код вашего приложения, поэтому на холсте отображается только резервное значение. Чтобы просмотреть слайдер:
+
+1. [Опубликуйте флоу](builder-save-publish). Чтобы увидеть последнюю опубликованную версию вместо кэшированной, зарегистрируйте устройство как [тестовое](test-devices).
+2. Запустите сборку приложения, включающую резолвер. Откройте экран, перетащите слайдер или нажмите на него, установив значение `5`, и убедитесь, что текст во флоу изменился на `Target: 5 workouts per week`.
+
+Чтобы протестировать резервный вариант, сделайте так, чтобы `WorkoutSliderResolver` возвращал `nil`, и снова откройте экран.
+
+Чтобы понять, почему вместо слайдера отображается резервный пейвол, следуйте инструкциям в разделе [Тест на устройстве](ios-flow-custom-elements#test-on-a-device) руководства для iOS.

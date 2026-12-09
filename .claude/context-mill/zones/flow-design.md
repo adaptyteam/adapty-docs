@@ -57,7 +57,7 @@ article for platform X" as a gap — coverage review isn't in scope for this too
 | add-flow-remote-config-locale | — | marketer | 4 | tutorial |
 | add-paywall-locale-in-adapty-paywall-builder | — | marketer | 20 | tutorial |
 | builder-containers | — | marketer | 14 | tutorial |
-| builder-element-states | — | marketer | 11 | tutorial |
+| builder-element-states | — | marketer | 12 | tutorial |
 | builder-elements | entry | marketer | 20 | tutorial |
 | builder-inputs-and-forms | — | marketer | 7 | tutorial |
 | builder-number-picker | how-to | marketer, dev | 6 | tutorial |
@@ -278,6 +278,8 @@ articles in this zone are plausible and one is right.
 | "wheel picker", "scroll picker", "number wheel", "drum picker", "pick weight/height/age on the screen" | `builder-number-picker`. A **date** wheel isn't built: the first version of the element is numbers only, and dates stay with the **Date** input, which opens the system picker on tap (`builder-inputs-and-forms`). Three pickers side by side don't make a date (months as numbers, no day-month check, three events). For a number that can be any value or that users can skip, the **Number** input fits instead. |
 
 ## Gaps and misses
+
+- **2026-12-08, text color can be a gradient** (dashboard code, live line, no flag). A Text element's color picker has **Solid color** / **Gradient** segments on its **Custom** tab; the gradient editor is the Fill one (stops, **Direction**) without an opacity field. Switching to **Gradient** starts from the text's current color. The gradient spans the element's box, covers words colored separately and the underline, and ignores stop opacity. Phones draw it from SDK 4.4 (verified for native iOS and Android 4.4.0; the cross-platform minimum is unconfirmed); earlier SDKs show the first stop as a solid color. Only the Text element takes it: Old Price, the loader percentage and input text stay solid. A color style applied to text still contributes only its solid layers, and the **Styles** tab is hidden while a gradient is selected. Documented in `builder-styling#color`. Unwritten (low impact): a gradient text's rotation and animations move with its whole box, and a text cut by a fixed-size box differs between the canvas and phones.
 
 **Duplication policy, from the docs owner (2026-08-10).** The goal is no duplication — prefer a link to
 the canonical article, or a reusable snippet where the text is genuinely identical and load-bearing. But

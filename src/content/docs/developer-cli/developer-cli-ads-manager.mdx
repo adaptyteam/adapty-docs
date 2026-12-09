@@ -4,7 +4,7 @@ description: "Run Apple Ads campaigns, keywords, and automation rules from the t
 metadataTitle: "Ads Manager in the Developer CLI | Adapty Docs"
 ---
 
-The Adapty CLI can manage your [Ads Manager](adapty-ads-manager) account from the terminal, under the `adapty asa` topic. It covers campaigns, ad groups, keywords, ads, product pages, automation rules, metrics, and competitor research.
+The Adapty CLI can manage your [Ads Manager](adapty-ads-manager) account from the terminal, with the `adapty asa` commands. It covers campaigns, ad groups, keywords, ads, product pages, automation rules, Ads Autopilot for bids and budgets, metrics, and competitor research.
 
 Use it for the work that a browser makes slow: giving an AI agent live access to your ad performance, adding several hundred keywords from a file, and running the same setup across several campaigns. For everything else, the [dashboard](https://app.adapty.io) remains faster.
 
@@ -35,7 +35,7 @@ adapty asa whoami
 - **Writes reach Apple directly**: Each command that changes your account prints the request body and asks for confirmation before sending it. There is no staging step.
 - **Reads are cheap, writes are not**: Run `list` commands and `--dry-run` freely. Treat everything else as irreversible.
 
-To skip the confirmation prompt in a script, pass `--yes`. Under `--json` or in a pipe, a write command refuses instead of waiting for an answer that will never arrive, so `--yes` is required there.
+To skip the confirmation prompt in a script, pass `--yes`. Under `--json` or in a pipe, a command that changes your account refuses to run instead of waiting for an answer that will never arrive, so `--yes` is required there.
 
 ## Find the IDs you need
 
@@ -53,13 +53,13 @@ These lists return metadata only. Performance numbers come from [`asa metrics`](
 
 ## Get keyword recommendations
 
-To start a keyword list without research, get a ready-made pool for your app. Pass the app's `adam_id` from `adapty asa apps list` and the pool type — `brand`, `generic`, or `competitor`:
+To start a keyword list without research, get keyword suggestions for your app. Pass the app's `adam_id` from `adapty asa apps list` and one country. To narrow the list, add the type: `brand`, `generic`, or `competitor`:
 
 ```bash
-adapty asa keywords recommend --adam-id <adam-id> --type generic --country US
+adapty asa keywords recommend --adam-id <adam-id> --country US --type generic
 ```
 
-The pool has no bids or match types. Choose those yourself, then add the keywords as described in [Add keywords in bulk](#add-keywords-in-bulk). If the output shows `status: building`, retry in about a minute. See [Ads Manager commands](developer-cli-ads-manager-reference#adapty-asa-keywords-recommend) for the pool types and limits.
+The suggestions have no bids or match types. Choose those yourself, then add the keywords as described in [Add keywords in bulk](#add-keywords-in-bulk). If the output shows `preparation: in_progress` or `not_started`, run the command again in 30 to 60 seconds. See [Ads Manager commands](developer-cli-ads-manager-reference#adapty-asa-keywords-recommend) for the types, fields, and limits.
 
 ## Add keywords in bulk
 
@@ -257,6 +257,84 @@ adapty asa automations run <automation-id> --dry-run
 ```
 
 A dry run evaluates the conditions and logs what the rule would do without touching Apple Ads. Runs are queued rather than performed immediately, so the command prints a run ID and the outcome appears in `adapty asa automations runs`.
+
+## Add keywords to the keyword autopilot
+
+Add keywords to [Ads Autopilot](ads-manager-autopilot) with a target cost per paying user. Ads Autopilot then keeps the bid of each keyword at the level where the cost per paying user meets the target. To add one keyword, run `enroll`. To add every supported keyword of an ad group or campaign at once, run `bulk-enroll`. To set up keyword bids and campaign budgets step by step, follow [Set up Ads Autopilot with your AI agent or the CLI](ads-manager-autopilot-agent-setup).
+
+[Keyword autopilot](developer-cli-ads-manager-reference#keyword-autopilot) in the CLI reference lists every flag of the `keyword-autopilot` commands.
+
+### Add one keyword
+
+First, find the keyword in its ad group. The `internal_id` of the keyword is the targeting keyword ID that `enroll` takes:
+
+```bash
+adapty asa keywords list --ad-group <ad-group-id> --search "photo editor"
+```
+
+To find out whether Ads Autopilot supports the keyword, run `eligibility` with its targeting keyword ID. With `--target-cpp`, the command also prints the [max bid](ads-manager-autopilot-how-it-works#max-bid) that Ads Autopilot would calculate for the keyword:
+
+```bash
+adapty asa keyword-autopilot eligibility --targeting-keyword <targeting-keyword-id> --target-cpp 12.50
+```
+
+`eligibility` refuses the keywords of a campaign that targets several countries, uses Maximize Conversions, or shows ads outside App Store search results.
+
+Then add the keyword with `enroll`. In `--target-cpp`, pass your target cost per paying user, in the currency of your Apple Ads account:
+
+```bash
+adapty asa keyword-autopilot enroll --targeting-keyword <targeting-keyword-id> --target-cpp 12.50
+```
+
+When a script runs `enroll` for a keyword that Ads Autopilot already manages, the command returns `409`. The keyword keeps its target and status, so the script can skip it.
+
+Ads Autopilot doesn't change the bid right after you add the keyword. Ads Autopilot sets the first bid at the next keyword check, within a few hours. Ads Autopilot doesn't set the bid of a paused keyword, or of a keyword in a paused campaign, until the keyword and its campaign are both active in Apple Ads. Until then, the keyword has `enabled: false` and `disabled_reason: awaiting_activation`.
+
+### Add every keyword of an ad group
+
+To add every supported keyword of an ad group, run `bulk-enroll` with the ad group ID. To add every supported keyword of a campaign, pass `--campaign` instead of `--ad-group`:
+
+```bash
+adapty asa keyword-autopilot bulk-enroll --ad-group <ad-group-id> --target-cpp 12.50
+```
+
+When `bulk-enroll` finishes, it prints how many keywords it added and skipped, with the reason for each skip. To read this result again later, run `bulk-status` with the operation ID of `bulk-enroll`.
+
+Your company can add a limited number of keywords to Ads Autopilot. When an ad group has more supported keywords than the limit allows, Ads Autopilot adds the keywords that cost you the most over the last 28 days.
+
+### See the status and decisions of a keyword
+
+To see the status of the keyword, list the keywords that Ads Autopilot manages:
+
+```bash
+adapty asa keyword-autopilot list
+```
+
+In this list, the `status` of a new keyword is `ramp`: Ads Autopilot raises the bid step by step until the keyword receives impressions. The [status table](developer-cli-ads-manager-reference#keyword-autopilot-statuses) lists the other values.
+
+Each row has two IDs:
+
+- **Targeting keyword ID** (`targeting_keyword_internal_id`): Identifies the keyword in Apple Ads. Only `eligibility` and `enroll` take it.
+- **Autopilot keyword ID** (`internal_id`): Identifies the keyword in Ads Autopilot. `get`, `decisions`, and `unenroll` take it.
+
+To see the settings and recent results of the keyword, pass its autopilot keyword ID to `get`. To see what the autopilot changed and why, pass the same ID to `decisions`:
+
+```bash
+adapty asa keyword-autopilot decisions --keyword <autopilot-keyword-id>
+```
+
+### Stop Ads Autopilot for a keyword
+
+To stop Ads Autopilot for the keyword, run `keyword-autopilot unenroll` with its autopilot keyword ID. The keyword autopilot then stops changing the keyword, but doesn't undo the changes that already reached Apple Ads.
+
+### Switch between Preview and Live mode
+
+Keyword bids and campaign budgets each have two modes:
+
+- **Preview** (`dry_run`): Ads Autopilot suggests new bids and budgets, but changes nothing in Apple Ads.
+- **Live** (`live`): Ads Autopilot applies new bids and budgets in Apple Ads, and pauses keywords and campaigns.
+
+Keyword bids and campaign budgets start in **Preview** mode. To turn on campaign budgets, run [`budget-autopilot enroll`](developer-cli-ads-manager-reference#adapty-asa-budget-autopilot-enroll). To switch between the modes from the CLI, run [`keyword-autopilot update`](developer-cli-ads-manager-reference#adapty-asa-keyword-autopilot-update) or [`budget-autopilot update`](developer-cli-ads-manager-reference#adapty-asa-budget-autopilot-update).
 
 ## Re-run scripts safely
 

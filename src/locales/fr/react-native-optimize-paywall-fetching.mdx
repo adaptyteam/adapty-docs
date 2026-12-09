@@ -74,11 +74,11 @@ Un flow s'affiche à l'écran par couches. Un préchargement couvre la première
 | Images, y compris l'image fixe qui remplace un élément vidéo | `createFlowView`, en arrière-plan | Non |
 | Fichiers vidéo | Le lecteur système, lors du rendu de l'écran | Non mis en cache par le SDK |
 
-`createFlowView` recherche la mise en page dans trois endroits, dans cet ordre :
+`createFlowView` cherche la mise en page à trois endroits, dans cet ordre :
 
-1. Le cache disque du SDK natif, qui persiste après les redémarrages de l'application.
+1. Le cache disque du SDK natif, qui persiste après le redémarrage de l'application.
 2. Votre [fichier de secours](react-native-use-fallback-paywalls) pour le SDK 4.4 ou ultérieur, si vous l'avez téléchargé après la dernière publication du flow.
-3. Adapty, via le réseau. Cela implique un aller-retour, même après un préchargement. La première fois que l'application affiche chaque version publiée du flow, le SDK natif effectue cette requête. Il enregistre ensuite la mise en page dans le cache disque.
+3. Adapty, via le réseau. Cela implique un aller-retour, même après un préchargement. Le SDK natif effectue cette requête la première fois que l'application affiche chaque version publiée du flow et, à partir du SDK 4.6, après que l'utilisateur [change de locale](react-native-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk). Il enregistre ensuite la mise en page dans le cache disque.
 
 Lorsque le `loadTimeoutMs` de `createFlowView` expire, le SDK natif ne bascule pas sur un fallback : il redemande la mise en page à l'API Adapty. `loadTimeoutMs` ne limite pas cette seconde requête.
 
@@ -94,9 +94,35 @@ await adapty.preloadFlowsForDefaultAudience(['main_paywall']);
 
 Un flow télécharge ses images et vidéos depuis Adapty. Pour afficher les médias du premier écran instantanément, servez-les depuis le bundle de l'application. C'est une bonne façon de réutiliser des médias que vous livrez déjà, comme les visuels d'un onboarding natif existant.
 
-1. Dans le Flow & Paywall Builder, définissez un [identifiant de média personnalisé](custom-media#custom-media-id) sur l'image ou la vidéo. Le fichier que vous y importez reste comme secours.
-2. Ajoutez le fichier aux projets natifs : le bundle de l'application iOS et le dossier `assets` d'Android.
-3. Lors de la création de la vue du flow, transmettez le fichier intégré pour cet identifiant dans `customAssets` :
+1. Dans le Flow & Paywall Builder, définissez un [identifiant de média personnalisé](custom-media#custom-media-id) sur l'image ou la vidéo. Le fichier que vous téléchargez là reste en tant que fallback.
+2. Ajoutez le fichier aux projets natifs : le bundle de l'app iOS et le dossier `assets` d'Android.
+3. Lorsque vous créez la vue du flow, passez le fichier intégré pour cet identifiant dans `customAssets` :
+
+<Tabs groupId="react-native-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```typescript showLineNumbers
+// "welcome_video" is the custom media ID set in the Flow & Paywall Builder
+const bundledAssets: Record<string, AdaptyCustomAsset> = {
+  'welcome_video': {
+    type: 'video',
+    fileLocation: {
+      ios: { fileName: 'welcome.mp4' },
+      android: { relativeAssetPath: 'videos/welcome.mp4' },
+    },
+  },
+};
+
+const preferredLocales = getLocales().map((locale) => locale.languageTag);
+
+const view = await createFlowView(flow, {
+  preferredLocales,
+  customAssets: bundledAssets,
+});
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```typescript showLineNumbers
 // "welcome_video" is the custom media ID set in the Flow & Paywall Builder
@@ -113,7 +139,10 @@ const bundledAssets: Record<string, AdaptyCustomAsset> = {
 const view = await createFlowView(flow, { customAssets: bundledAssets });
 ```
 
-Les fichiers embarqués augmentent la taille de téléchargement de votre application, donc n'embarquez que les médias que les utilisateurs voient en premier.
+</TabItem>
+</Tabs>
+
+Les fichiers intégrés augmentent la taille de téléchargement de votre application, donc n'intégrez que les médias que les utilisateurs voient en premier.
 
 Une image intégrée s'affiche instantanément, mais le SDK continue de télécharger l'image uploadée en arrière-plan.
 
@@ -125,8 +154,9 @@ Pour la référence complète de `customAssets`, consultez [Personnaliser les as
 
 Pour les marchés où la connectivité est régulièrement médiocre (zones rurales, transports, régions touchées par des problèmes de routage) :
 
-- Définissez `fetchPolicy: 'return_cache_data_else_load'` sur chaque appel sauf le premier.
+- Définissez `fetchPolicy: 'return_cache_data_else_load'` sur chaque appel sauf le tout premier.
 - Configurez un [paywall de secours](fallback-paywalls) pour chaque placement dans l'Adapty Dashboard.
-- Trouvez le bon équilibre pour `loadTimeoutMs` entre rapidité et ciblage. Avec un timeout court, les utilisateurs voient le secours plus vite. Avec un timeout long, le flow ciblé a plus de temps pour se charger.
-- [Gardez le flow léger](flow-size), pour que sa mise en page se télécharge plus vite.
-- Ne bloquez pas l'affichage du flow sur `getProfile()`. Appelez `getFlow` indépendamment pour qu'un profil lent ne bloque pas l'interface.
+- Trouvez le bon équilibre pour `loadTimeoutMs` entre rapidité et ciblage. Avec un timeout court, les utilisateurs voient le fallback plus tôt. Avec un timeout long, le flow ciblé a plus de temps pour se charger.
+- [Gardez le flow léger](flow-size), pour que sa mise en page se télécharge plus rapidement.
+- Mettez à jour vers le SDK 4.6 ou ultérieur. Il télécharge uniquement la mise en page dans la locale par défaut et dans la première locale correspondant à [`preferredLocales`](react-native-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk).
+- Ne conditionnez pas l'affichage du flow à `getProfile()`. Appelez `getFlow` indépendamment pour qu'un profil lent ne bloque pas l'interface.

@@ -79,9 +79,9 @@ final flow = await Adapty().getFlow(
 
 `createFlowView` 按以下顺序在三个位置查找布局：
 
-1. 原生 SDK 的磁盘缓存，该缓存在应用重启后仍会保留。
-2. 适用于 SDK 4.4 或更高版本的[备用文件](flutter-use-fallback-paywalls)，前提是你在最后一次发布流程后下载了该文件。
-3. 通过网络从 Adapty 获取。即使已预加载，这仍会产生一次网络往返。每当应用首次显示某个已发布版本的流程时，原生 SDK 都会发起该请求，然后将布局保存到磁盘缓存。
+1. 原生 SDK 的磁盘缓存（在应用重启后仍然保留）。
+2. 您的[备用文件](flutter-use-fallback-paywalls)（适用于 SDK 4.4 及更高版本），前提是在您最后一次发布流程之后下载过该文件。
+3. 通过网络从 Adapty 获取。即使在预加载之后，这也需要一次网络往返。原生 SDK 会在以下情况发起该请求：首次向用户展示每个已发布版本的流程时，以及在 SDK 4.6 及更高版本中，当用户[切换到其他语言环境](flutter-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk)时。之后，SDK 会将布局保存到磁盘缓存中。
 
 当 `createFlowView` 的 `loadTimeout` 触发时，原生 SDK 不会回退：它会再次向 Adapty API 请求布局。`loadTimeout` 不会限制第二次请求的时间。
 
@@ -99,9 +99,38 @@ await Adapty().preloadFlowsForDefaultAudience(placementIds: ['main_paywall']);
 
 流程会从 Adapty 下载图片和视频。如果想让首屏媒体立即显示，可以改为从应用包中提供。这是复用已有媒体资源的好方法，例如原生用户引导中已有的视觉素材。
 
-1. 在 Flow & Paywall Builder 中，为图片或视频设置[自定义媒体 ID](custom-media#custom-media-id)。上传的文件将作为备用资源。
-2. 将文件添加到 Flutter 的 assets 目录，并在 `pubspec.yaml` 的 `assets` 中进行声明。
-3. 创建 flow 视图时，在 `customAssets` 中为该 ID 传入打包文件：
+1. 在 Flow & Paywall Builder 中，为图片或视频设置[自定义媒体 ID](custom-media#custom-media-id)。您在此上传的文件将作为备用文件使用。
+2. 将文件添加到 Flutter 资源中，并在 `pubspec.yaml` 的 `assets` 下列出该文件。
+3. 创建 flow 视图时，在 `customAssets` 中为该 ID 传入已打包的文件：
+
+<Tabs groupId="flutter-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```dart showLineNumbers
+// "welcome_video" is the custom media ID set in the Flow & Paywall Builder
+final bundledAssets = {
+  'welcome_video': AdaptyCustomAsset.localVideoAsset(
+    assetId: 'assets/videos/welcome.mp4',
+  ),
+};
+
+try {
+  final preferredLocales = WidgetsBinding.instance.platformDispatcher.locales
+      .map((locale) => locale.toLanguageTag())
+      .toList();
+
+  final view = await AdaptyUI().createFlowView(
+    flow: flow,
+    preferredLocales: preferredLocales,
+    customAssets: bundledAssets,
+  );
+} on AdaptyError catch (e) {
+  // handle the error
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```dart showLineNumbers
 // "welcome_video" is the custom media ID set in the Flow & Paywall Builder
@@ -121,13 +150,16 @@ try {
 }
 ```
 
-内置文件会增加应用的下载体积，因此只需内置用户首屏看到的媒体资源。
+</TabItem>
+</Tabs>
 
-内置图片无需等待即可立即显示，但原生 SDK 仍会在后台下载已上传的图片。
+打包文件会增加应用的下载体积，因此只打包用户首屏看到的媒体资源即可。
 
-未打包的媒体资源也会立即显示：流程布局中已内置每张图片（包括视频帧）的低分辨率缩略图，在完整文件加载完成之前会先显示该缩略图。
+捆绑的图片会立即显示，但原生 SDK 仍会在后台下载已上传的图片。
 
-完整的 `customAssets` 参考，请参见[自定义资源](flutter-get-pb-paywalls#customize-assets)。
+未捆绑的媒体资源同样会立即呈现：流程布局中包含每张图片（包括视频静帧）的低分辨率缩略图，并在完整文件加载完成前持续显示该缩略图。
+
+有关 `customAssets` 的完整参考，请参阅[自定义资源](flutter-get-pb-paywalls#customize-assets)。
 
 ## 针对弱网络环境进行调优 \{#tune-for-poor-connectivity\}
 
@@ -135,6 +167,7 @@ try {
 
 - 在除第一次之外的所有请求中设置 `fetchPolicy: AdaptyFlowFetchPolicy.returnCacheDataElseLoad`。
 - 在 Adapty 看板中为每个版位配置[备用付费墙](fallback-paywalls)。
-- 在速度与定向之间合理权衡 `loadTimeout`。超时时间越短，用户越快看到备用内容；超时时间越长，定向流程就有更多时间完成加载。
-- [保持流程轻量化](flow-size)，以便布局下载更快。
-- 不要将流程显示与 `getProfile()` 耦合。独立调用 `getFlow`，避免慢速用户画像请求阻塞 UI。
+- 在速度与精准定向之间权衡 `loadTimeout`。超时时间越短，用户越早看到备用内容；超时时间越长，定向流程就有更多时间加载。
+- [保持流程轻量化](flow-size)，使布局下载更快。
+- 升级到 SDK 4.6 或更高版本。对于来自 Flow & Paywall Builder 的流程，它只会下载默认语言环境以及第一个匹配 [`preferredLocales`](flutter-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk) 的语言环境的布局。
+- 不要将流程展示与 `getProfile()` 绑定。独立调用 `getFlow`，避免因用户画像加载缓慢而阻塞 UI。

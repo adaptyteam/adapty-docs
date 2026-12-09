@@ -36,8 +36,8 @@ App Store 要求针对数字内容和功能使用应用内购买（[准则 3.1.1
 
 流程通过自定义标签展示 Stripe 价格。自定义标签是应用在加载流程时传入的文本值。Adapty 不会对自定义标签的值进行格式化，因此请按照用户实际看到的形式传入价格，例如"$29.00"。
 
-1. 在 Flow & Paywall Builder 中，为每个价格[创建一个 **String** 变量](flow-custom-tags#create-a-custom-tag)，例如 `stripe_monthly_price` 和 `stripe_annual_price`，并选择 **Value comes from outside the app**。将每个变量的 **Initial value** 设置为当前价格。如果应用无法加载价格，用户将看到初始值，因此请确保初始值与您的 Stripe 价格保持一致。
-2. [将每个标签插入文本元素](flow-custom-tags#add-a-custom-tag-to-a-text-element)，例如套餐按钮的标签。
+1. 在 Flow & Paywall Builder 中，为每个价格[创建一个 **String** 变量](flow-custom-tags#create-a-custom-tag)，例如 `stripe_monthly_price` 和 `stripe_annual_price`，并勾选 **Set by the app** 复选框。将每个变量的 **Initial value** 设置为当前价格。如果应用无法加载价格，用户将看到初始值，因此请确保初始值与 Stripe 价格保持一致。
+2. [将每个标签插入文本元素中](flow-custom-tags#add-a-custom-tag-to-a-text-element)，例如套餐按钮的标签。
 3. 在应用中，在加载流程之前先从后端获取价格。
 4. 在 `AdaptyUIFlowPlatformView` 的 `customTags` 参数中传入价格。
 
@@ -88,7 +88,7 @@ Future<StripeFlow> loadStripeFlow() async {
 4. 存储用户选择的产品。流程会通过 `AdaptyUIFlowPlatformView` 的 `onDidSelectProduct` 回调上报每次选择操作。由流程与付费墙编辑工具构建的流程默认不会上报已选中的产品，因此请以您在编辑工具中设置为默认选中的产品作为初始值。如果 A/B 测试的各实验变体选中了不同的产品，请为每个变体分别存储其默认产品。
 5. 当 `onDidPerformAction` 收到 `pay_with_stripe` 时，使用已存储产品对应的 Stripe 方案调用[从流程中打开 PaymentSheet](#open-paymentsheet-from-the-flow) 中的 `_payAndClose`。
 
-流程会显示这些产品在 App Store 中的价格，该价格因店面而异。PaymentSheet 收取的是 Stripe 价格。若要在用户点击前显示 Stripe 价格，请[将其作为自定义标签传入](#show-stripe-prices-in-the-flow)，并在每个方案的卡片中展示，例如"或每月 $29.00（银行卡支付）"。自定义标签的值在流程打开后不会改变，因此一个链接无法显示所选方案的价格。
+流程中显示的是这些产品在 App Store 中的价格，该价格因店面而异。PaymentSheet 使用的是 Stripe 价格。若希望用户在点按之前就能看到 Stripe 价格，请[将其作为自定义标签传入](#show-stripe-prices-in-the-flow)，并在每个套餐卡片中展示，例如"or $29.00/month by card"。`customTags` 中的自定义标签值在流程打开期间不会更改，因此单个链接无法显示所选套餐的价格。在 SDK 4.4.0 及更高版本中，若要在单个链接中显示该价格，可在用户选择产品时[将其发送至流程](flow-app-values#update-a-custom-tag-in-the-open-flow)。
 
 ## 在后端创建订阅 \{#create-the-subscription-on-your-backend\}
 
@@ -344,7 +344,113 @@ Future<void> handleStripeRedirect(Uri uri) async {
 
 在 Android 上，PaymentSheet 无需返回 URL 即可返回您的应用。
 
-然后展示流程，并将其操作传递给 `StripeCheckout`。使用 [`AdaptyUIFlowPlatformView` 小部件](flutter-present-paywalls#embed-in-widget-hierarchy)在其自己的路由中渲染流程，并在 `onDidPerformAction` 中处理其操作。由于流程是 Flutter 路由中的一个小部件，PaymentSheet 的结果会在流程打开时到达您的应用。要关闭流程，弹出该路由：
+然后展示流程，并将其操作传递给 `StripeCheckout`。使用 [`AdaptyUIFlowPlatformView` widget](flutter-present-paywalls#embed-in-widget-hierarchy) 在独立路由中渲染流程，并在 `onDidPerformAction` 中处理其操作。由于流程是 Flutter 路由中的一个 widget，PaymentSheet 的结果会在流程打开时返回到你的应用。要关闭流程，弹出路由即可：
+
+<Tabs groupId="flutter-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```dart showLineNumbers title="Flutter"
+
+
+class StripeFlowPage extends StatefulWidget {
+  const StripeFlowPage({super.key, required this.stripeFlow});
+
+  final StripeFlow stripeFlow;
+
+  @override
+  State<StripeFlowPage> createState() => _StripeFlowPageState();
+}
+
+class _StripeFlowPageState extends State<StripeFlowPage> {
+  final _checkout = StripeCheckout();
+  bool _hasAppeared = false;
+  bool _isClosing = false; // the route closes after the payment
+
+  bool get _isBusy => _checkout.isPaying || _isClosing;
+
+  /// Pops the route. The screen receives `true` when the user paid.
+  void _close({bool paid = false}) {
+    if (_isClosing || !mounted) return;
+    _isClosing = true;
+    Navigator.of(context).pop(paid);
+  }
+
+  void _onAction(AdaptyUIFlowView view, AdaptyUIAction action) {
+    switch (action) {
+      case CloseAction():
+      case AndroidSystemBackAction():
+        if (_isBusy) return;
+        _close();
+      case OpenUrlAction(:final url, :final openIn):
+        if (_isBusy) return;
+        AdaptyUI().openUrl(url, openIn: openIn).ignore();
+      case CustomAction(:final action):
+        final plan = StripeCheckout.plans[action];
+        if (plan == null || _isBusy) return;
+        _payAndClose(plan, view);
+    }
+  }
+
+  Future<void> _payAndClose(String plan, AdaptyUIFlowView view) async {
+    if (await _checkout.pay(plan, view, showError: _showError)) _close(paid: true);
+  }
+
+  /// Shows the error over the flow
+  Future<void> _showError(String message) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("The payment didn't go through"),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Android's Back button can pop the route instead of reaching the flow
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_isBusy) _close();
+      },
+      child: Scaffold(
+        // Keeps the flow's close button out of the Android status bar.
+        // On iOS, the flow applies the safe area itself.
+        body: SafeArea(
+          top: Platform.isAndroid,
+          bottom: Platform.isAndroid,
+          child: AdaptyUIFlowPlatformView(
+            flow: widget.stripeFlow.flow,
+            preferredLocales: WidgetsBinding.instance.platformDispatcher.locales
+                .map((locale) => locale.toLanguageTag())
+                .toList(),
+            customTags: widget.stripeFlow.customTags,
+            onDidAppear: (_) => _hasAppeared = true,
+            onDidPerformAction: _onAction,
+            onDidReceiveError: (view, error) {
+              debugPrint('Flow error: $error');
+              // The widget stays empty when it can't show the flow.
+              // The flow keeps working after other errors, so keep PaymentSheet open.
+              if (!_hasAppeared && !_isBusy) _close();
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```dart showLineNumbers title="Flutter"
 
@@ -443,9 +549,12 @@ class _StripeFlowPageState extends State<StripeFlowPage> {
 }
 ```
 
-如果您的应用通过 `AdaptyUI().setFlowsEventsObserver` 设置了观察者，该观察者同样会接收此流程的事件。请仅在 `onDidPerformAction` 中处理 Stripe 操作。
+</TabItem>
+</Tabs>
 
-在您的页面中，加载流程并推送其路由：
+如果你的应用通过 `AdaptyUI().setFlowsEventsObserver` 设置了观察者，该观察者也会收到此流程的事件。请仅在 `onDidPerformAction` 中处理 Stripe 相关操作。
+
+在你的页面中加载流程，并跳转到对应路由：
 
 ```dart showLineNumbers title="Flutter"
 
@@ -547,6 +656,6 @@ Stripe 订阅不会出现在用户的 App Store 或 Google Play 订阅列表中�
 
 ## 限制 \{#limitations\}
 
-- **流程无法获取 Stripe 支付结果**：流程在 Stripe 支付成功、取消或失败后无法跳转到其他页面。您的应用需要关闭流程并自行决定后续展示的内容。
-- **自定义标签中的价格为文本形式**：流程会按照应用传入的自定义标签值原样显示，不会据此计算其他值（如每周价格或折扣）。如需展示多个值，请分别传入对应的标签。
-- **流程打开期间自定义标签值保持不变**：如需显示新价格，请重新加载流程。
+- **流程无法接收 PaymentSheet 返回的 Stripe 结果**：您的应用会关闭流程并显示后续内容。在 SDK 4.4.0 或更高版本中，若要在 PaymentSheet 关闭后继续显示流程的其他页面，请[将结果发送给流程](flow-app-values#register-the-user-and-wait-for-the-result)。
+- **自定义标签中的价格为文本**：流程会按照应用传入的值原样显示自定义标签，不会基于该值计算其他数据（例如每周价格或折扣）。请将每个值分别作为独立标签传入。
+- **`customTags` 中的自定义标签值在流程开启期间保持不变**：如需显示新价格，请重新加载流程。在 SDK 4.4.0 或更高版本中，若要在不重新加载的情况下更新价格，请[将新价格发送给已打开的流程](flow-app-values#update-a-custom-tag-in-the-open-flow)。

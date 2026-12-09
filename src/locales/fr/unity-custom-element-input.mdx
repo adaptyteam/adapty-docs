@@ -1,0 +1,141 @@
+---
+title: "Mettre à jour une variable de flow depuis une entrée personnalisée"
+description: "Ajoutez un curseur personnalisé et envoyez chaque modification à une variable du flow ouvert avec SendAppMessage."
+metadataTitle: "Mettre à jour une variable de flow depuis une entrée personnalisée | Unity SDK | Documentation Adapty"
+---
+
+Suivez cette recette pour créer un [élément personnalisé](flow-custom-elements) qui met à jour automatiquement une variable de flow. Dans cet exemple, vous ajoutez un curseur permettant aux utilisateurs de choisir leur objectif d'entraînement hebdomadaire. Votre application affiche le curseur comme une vue native iOS ou Android, et envoie chaque modification à votre code C#, qui met à jour la variable de flow avec [`SendAppMessage`](flow-app-values). Les éléments de texte et conditionnels sur le même écran se mettent à jour immédiatement, sans fermer le flow.
+
+Cette recette réutilise la configuration du flow et les vues de slider natives de la [recette iOS](custom-element-input) et de la [recette Android](android-custom-element-input).
+
+## Avant de commencer
+
+- Mettez à jour votre application vers Adapty Unity SDK 4.4 ou une version ultérieure. Les versions antérieures du SDK affichent le [contenu de secours](flow-custom-elements#set-fallback-content) pour chaque élément personnalisé et ignorent `SendAppMessage`.
+- Configurez votre application pour [récupérer](unity-get-pb-paywalls) et [afficher](unity-present-paywalls) les flows.
+- Configurez votre application pour les éléments personnalisés, comme décrit dans [Afficher des éléments personnalisés avec le SDK Unity](unity-flow-custom-elements).
+
+<CustomElementInputBuilderSetup />
+
+## 3. Ajouter le slider natif et le resolver \{#3-add-the-native-slider-and-resolver\}
+
+Ajoutez la vue slider et le resolver pour chaque plateforme, et transmettez chaque changement à un `GameObject` Unity nommé `WorkoutSliderBridge` :
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+Dans `Assets/Plugins/iOS`, ajoutez `WorkoutSliderView` à partir de l'étape 3 de la [recette iOS](custom-element-input#3-create-the-slider-view). Dans `CustomElements.swift`, retournez `WorkoutSliderView` pour le Type `workout_slider` et l'ID `weekly_workout_slider`, et transmettez chaque valeur avec `UnitySendMessage` :
+
+```swift showLineNumbers title="Assets/Plugins/iOS/CustomElements.swift"
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        guard type == "workout_slider", id == "weekly_workout_slider" else {
+            return nil // another custom element: show the fallback
+        }
+        return AnyView(WorkoutSliderView { workouts in
+            UnityFramework.getInstance()?.sendMessageToGO(
+                withName: "WorkoutSliderBridge",
+                functionName: "OnWorkoutsChanged",
+                message: String(workouts)
+            )
+        })
+    }
+}
+
+@_cdecl("RegisterCustomElements")
+public func RegisterCustomElements() {
+    Task { @MainActor in
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+    }
+}
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Java)">
+
+Copiez `WorkoutSliderView` depuis l'onglet **Java** de l'étape 3 de la [recette Android](android-custom-element-input#3-create-the-slider-view) et `WorkoutSliderResolver` depuis l'étape 4 de la même recette. Enregistrez chaque classe dans son propre fichier dans `Assets/Plugins/Android`, en commençant par `package com.example.app;`.
+
+Dans `CustomElements.java`, enregistrez le résolveur et transmettez chaque valeur avec `UnityPlayer.UnitySendMessage` :
+
+```java showLineNumbers title="Assets/Plugins/Android/CustomElements.java"
+package com.example.app;
+
+
+public final class CustomElements {
+    public static void register(Context context) {
+        AdaptyUI.setCustomElementsResolver(
+                new WorkoutSliderResolver(workouts ->
+                        UnityPlayer.UnitySendMessage(
+                                "WorkoutSliderBridge",
+                                "OnWorkoutsChanged",
+                                String.valueOf(workouts)
+                        )
+                )
+        );
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+:::note
+Cette recette utilise [`SendAppMessage`](flow-app-values#send-the-message) en C# pour mettre à jour la variable. N'utilisez pas `sendMessage` sur iOS ni `send` sur Android dans le contexte d'un élément personnalisé — ils sont réservés à de futures fonctionnalités Adapty.
+:::
+
+## 4. Envoyer des valeurs au flow ouvert depuis C# \{#4-send-values-to-the-open-flow-from-c\}
+
+Attachez le script suivant à un `GameObject` nommé `WorkoutSliderBridge` dans votre scène, et assignez l'`AdaptyUIFlowView` ouvert avant de présenter le flow :
+
+```csharp showLineNumbers title="Assets/Scripts/WorkoutSliderBridge.cs"
+using System.Collections.Generic;
+using AdaptySDK;
+using UnityEngine;
+
+public class WorkoutSliderBridge : MonoBehaviour
+{
+    public AdaptyUIFlowView FlowView { get; set; }
+
+    // Called from iOS and Android native code when the slider value changes.
+    public void OnWorkoutsChanged(string value)
+    {
+        if (FlowView == null || !int.TryParse(value, out var workouts))
+        {
+            return;
+        }
+
+        var message = new Dictionary<string, object>
+        {
+            { "type", "set_variables" },
+            { "values", new Dictionary<string, object>
+                {
+                    { "weekly_workouts", workouts },
+                }
+            },
+        };
+
+        FlowView.SendAppMessage(message, (error) =>
+        {
+            if (error != null)
+            {
+                // handle the error
+            }
+        });
+    }
+}
+```
+
+## 5. Tester sur un appareil \{#5-test-on-a-device\}
+
+Le Flow & Paywall Builder ne peut pas exécuter le code de votre application, donc son canvas affiche uniquement le fallback. Pour prévisualiser le slider :
+
+1. [Publiez le flow](builder-save-publish). Pour voir la dernière version publiée plutôt qu'une version en cache, enregistrez l'appareil en tant que [test device](test-devices).
+2. Lancez un build de votre application incluant le resolver. Ouvrez l'écran, faites glisser ou appuyez sur le slider pour atteindre `5`, et vérifiez que le texte dans le flow change en `Target: 5 workouts per week`.
+
+Pour tester le fallback, faites en sorte que `CustomElementsResolver` (ou `WorkoutSliderResolver` sur Android) ne renvoie aucune vue, puis rouvrez l'écran.
+
+Pour comprendre pourquoi le fallback s'affiche à la place du slider, suivez les instructions de la section [Tester sur un appareil](unity-flow-custom-elements#test-on-a-device) du guide Unity.

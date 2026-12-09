@@ -3,20 +3,20 @@ info:
   title: Adapty Mail API
   version: 1.0.0
   description: |
-    Adapty Mail API позволяет отправлять профили пользователей и события транзакций в Adapty Mail напрямую
-    с вашего сервера, минуя SDK.
+    С помощью Adapty Mail API вы можете [отправлять профили пользователей, покупки, изменения подписок и кастомные события](/docs/mail-send-data-via-api)
+    в Adapty Mail напрямую с вашего сервера.
 
-    Используйте его для:
+    Используйте API для:
 
     - Добавления подписчиков, если у вас ещё нет базы в Adapty Mail.
     - Повторного использования базы подписчиков из других ваших приложений.
-    - Передачи данных в Adapty Mail по схеме сервер-сервер, где ваш бэкенд является источником истины.
+    - Работы с Adapty Mail в режиме сервер-сервер, где ваш бэкенд является источником истины.
+    - Запуска и остановки email-последовательностей по событиям из вашего приложения, например по завершению онбординга.
 
-    Профиль с email достаточен для флоу **never purchased**. Все остальные флоу
-    (renewal cancelled, billing issue, expired, refunded) основаны на истории покупок, поэтому для таких
-    профилей также необходимо передавать события транзакций, чтобы они попали в нужный флоу.
-
-    Пошаговое руководство см. в [Отправка email-рассылок и транзакций через Adapty Mail API](/docs/mail-send-data-via-api).
+    [Назначение](/docs/mail-purposes) каждого флоу определяет, какие события его запускают. Назначение из шаблона
+    **Never purchased** запускается на профилях, которые вы сохраняете. Назначение из шаблона **Birthday**
+    тоже, и требует поля `birthday` для каждого профиля. Назначения из остальных шаблонов запускаются на
+    покупках и изменениях подписок, о которых вы сообщаете.
 servers:
   - url: https://api-mail.adapty.io
     description: Продакшн-сервер
@@ -28,8 +28,8 @@ paths:
         Создаёт или обновляет профиль в Adapty Mail. Профиль содержит email пользователя и атрибуты,
         которые Adapty Mail использует для идентификации получателей и формирования [сегментов](/docs/mail-segments).
 
-        Идентифицируйте каждого пользователя по стабильному `external_profile_id`. Повторная отправка того же `external_profile_id`
-        обновляет существующий профиль, а не создаёт дубликат.
+        Идентифицируйте каждого пользователя с помощью стабильного `external_profile_id`. Повторная отправка
+        того же `external_profile_id` обновляет существующий профиль, а не создаёт дубликат.
       operationId: saveProfile
       security:
         - apikeyAuth: []
@@ -41,14 +41,14 @@ paths:
               $ref: '#/components/schemas/ProfileDTO'
             examples:
               basic:
-                summary: Profile with an email, ready for the "never purchased" flow
+                summary: Profile with an email, ready for a purpose from the "Never purchased" template
                 value:
                   external_profile_id: user_12345
                   external_created_at: '2026-06-01T10:30:00Z'
                   email: jane@example.com
                   country: US
                   custom_attributes:
-                    plan: trial
+                    signup_source: referral
       responses:
         '200':
           description: Профиль успешно сохранён. Тело ответа — пустой объект.
@@ -91,13 +91,13 @@ paths:
     post:
       summary: Удалить профиль
       description: |
-        Удаляет персональные данные профиля и отменяет его запланированные письма. Используйте это для выполнения запроса на удаление данных (right-to-erasure).
+        Удаляет персональные данные профиля и отменяет его запланированные письма. Используйте этот метод для выполнения запроса на удаление данных в соответствии с правом на забвение.
 
-        Идентифицируйте профиль по `external_profile_id`, `customer_user_id` или `email` — укажите хотя бы одно значение. Adapty Mail сопоставляет людей по адресу электронной почты, поэтому если вы передаёте `email`, он является единственным используемым идентификатором; если вы его не передаёте, профиль будет найден по `external_profile_id` или `customer_user_id`.
+        Укажите профиль через `external_profile_id`, `customer_user_id` или `email` — необходимо передать хотя бы один из этих идентификаторов. Adapty Mail выполняет поиск профиля сначала по `external_profile_id`, затем по `customer_user_id` и в последнюю очередь — по адресу электронной почты.
 
-        Удаление очищает сохранённые данные, но не блокирует адрес. Последующий запрос [Save profile](#operation/saveProfile) создаст новый профиль без какой-либо истории удалённого. Чтобы навсегда исключить пользователя, прекратите передавать его данные.
+        Adapty Mail удаляет персональные данные профиля, но сохраняет его идентификаторы. Последующий запрос [Save profile](#operation/saveProfile) с тем же `external_profile_id` или `customer_user_id` не создаст новый профиль. Адрес электронной почты не блокируется: если запрос передаёт его с новыми идентификаторами, Adapty Mail создаёт новый профиль без истории. Чтобы полностью исключить пользователя, прекратите передавать его данные.
 
-        Повторное удаление по `external_profile_id` или `customer_user_id` завершится успешно без каких-либо изменений. Повторное удаление с указанием только `email` вернёт `404`: удаление очищает сохранённый адрес, поэтому email больше не с чем сопоставить.
+        Повторный запрос на удаление по `external_profile_id` или `customer_user_id` завершится успешно, не внося никаких изменений. Повторный запрос, содержащий только `email`, вернёт `404`: первое удаление стёрло адрес, поэтому по электронной почте больше нечего найти.
       operationId: deleteProfile
       security:
         - apikeyAuth: []
@@ -165,12 +165,13 @@ paths:
     post:
       summary: Сохранить событие транзакции
       description: |
-        Записывает событие транзакции стора для профиля. Adapty Mail использует события транзакций для помещения
-        профилей в флоу на основе покупок — `event_type` соответствует таким флоу, как отмена продления,
-        проблема с оплатой, истечение срока действия и возврат средств — а также для атрибуции дохода.
+        Записывает событие транзакции стора для профиля: одну покупку или изменение подписки. Adapty Mail
+        использует события транзакций для атрибуции дохода и помещения профилей в флоу на основе покупок.
+        `event_type` определяет, какие [цели](/docs/mail-purposes#entry-rules-events-and-conditions-that-activate-a-purpose) запускает событие:
+        те, у которых данное событие входит в число активирующих, например цели из шаблонов **Renewal cancelled**, **Billing issue**,
+        **Expired** и **Refunded**. Чтобы изменить, какие события запускают цель, отредактируйте правило входа на странице **Purposes**.
 
-        Отправляйте эти события по мере обработки покупок, продлений и отмен. Только флоу
-        **never purchased** работает без них.
+        Отправляйте эти события по мере обработки покупок, продлений и отмен.
       operationId: saveTransactionEvent
       security:
         - apikeyAuth: []
@@ -198,7 +199,7 @@ paths:
                   expires_at: '2026-07-10T14:20:00Z'
       responses:
         '200':
-          description: Событие транзакции успешно сохранено. Тело ответа представляет собой пустой объект.
+          description: Событие транзакции успешно сохранено. Тело ответа — пустой объект.
           content:
             application/json:
               schema:
@@ -206,6 +207,72 @@ paths:
               examples:
                 default:
                   value: {}
+        '400':
+          description: Ошибка валидации — обязательное поле отсутствует или содержит некорректное значение. `field_name` указывает, какое именно поле.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
+              examples:
+                default:
+                  value:
+                    errors:
+                      - message: Field required
+                        error_code: base_error
+                        status_code: 400
+                        field_name: event_type
+        '403':
+          description: Секретный API-ключ отсутствует или недействителен.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
+              examples:
+                default:
+                  value:
+                    errors:
+                      - message: Secret key doesn't exist
+                        error_code: secret_key_does_not_exist_error
+                        status_code: 403
+                        field_name: null
+  /api/v1/profile/custom-event/save/:
+    post:
+      summary: Сохранить пользовательское событие
+      description: |
+        Записывает пользовательское событие для профиля: что-то, что происходит в вашем приложении,
+        например завершённый онбординг. Чтобы запускать email-последовательности по этому событию,
+        добавьте его название в правило входа соответствующей
+        [цели](/docs/mail-purposes#event-triggers-from-your-app). Чтобы досрочно останавливать
+        последовательности по этому событию, добавьте его название в правило выхода цели.
+
+        Добавьте название до того, как отправите событие. Правила цели применяются только к событиям,
+        которые Adapty Mail получает после того, как вы добавили название.
+      operationId: saveCustomEvent
+      security:
+        - apikeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CustomEventDTO'
+            examples:
+              basic:
+                summary: A user completed onboarding
+                value:
+                  event_type: onboarding_completed
+                  event_id: evt_def456
+                  event_datetime: '2026-06-12T18:45:00Z'
+                  external_profile_id: user_12345
+                  payload:
+                    goal: Sleep better
+                    steps_completed: '6'
+      responses:
+        '200':
+          description: |
+            Пользовательское событие получено. Adapty Mail применяет правила цели к событию после
+            отправки ответа, поэтому ответ не показывает, была ли запущена последовательность.
+            Тело ответа пустое.
         '400':
           description: Ошибка валидации — обязательное поле отсутствует или содержит недопустимое значение. `field_name` указывает, какое именно поле.
           content:
@@ -241,11 +308,11 @@ components:
       in: header
       name: Authorization
       description: |
-        Аутентифицируйте каждый запрос с помощью секретного API-ключа Adapty Mail, передаваемого в заголовке **Authorization**
+        Аутентифицируйте каждый запрос с помощью секретного API-ключа Adapty Mail, передавая его в заголовке **Authorization**
         со значением `Bearer {your_secret_api_key}`, например `Bearer secret_live_...`.
 
         Найдите этот ключ в Adapty Mail в разделе **Settings**. Ключ привязан к конкретному проекту — он идентифицирует
-        проект, которому принадлежат данные, поэтому эндпоинты профилей и транзакций не требуют передачи идентификатора проекта.
+        проект, которому принадлежат данные, поэтому эндпоинты не принимают идентификатор проекта.
   schemas:
     ProfileDTO:
       type: object
@@ -257,9 +324,9 @@ components:
         external_profile_id:
           type: string
           description: |
-            Стабильный идентификатор пользователя, принадлежащий вашему приложению или бэкенду. Используйте одно и то же значение во всех
-            запросах, чтобы Adapty Mail связывал электронные адреса, клики и покупки с одним профилем. Никогда не используйте
-            анонимный идентификатор или идентификатор, привязанный к установке.
+            Стабильный идентификатор пользователя, принадлежащий вашему приложению или бэкенду. Используйте
+            одно и то же значение во всех запросах, чтобы Adapty Mail связывал письма, клики и покупки
+            с одним профилем. Никогда не используйте анонимный идентификатор или идентификатор установки.
         external_created_at:
           type: string
           format: date-time
@@ -278,8 +345,9 @@ components:
           type: string
           description: |
             Идентификатор пользователя в вашей собственной системе, если он также известен Adapty. Adapty
-            Mail использует его для распознавания пользователя, который также взаимодействует с системой через SDK Adapty, чтобы оба
-            источника использовали один профиль вместо создания дубликата, отправляющего одному человеку письма дважды.
+            Mail использует его, чтобы распознать человека, который взаимодействует с ним через Adapty SDK,
+            чтобы оба источника использовали один профиль вместо создания дубликата, который будет
+            отправлять письма одному и тому же человеку дважды.
         first_name:
           type: string
           description: Имя пользователя.
@@ -292,7 +360,7 @@ components:
         birthday:
           type: string
           format: date
-          description: Дата рождения пользователя в формате ISO 8601 (например, `"1990-05-21"`).
+          description: Дата рождения пользователя в формате ISO 8601 (например, `"1990-05-21"`). Без неё пользователь не получит ни одной последовательности из цепочки с ожиданием, отсчитываемым от **Birthday**, например из шаблона **Birthday**. Adapty Mail отсчитывает период ожидания от 10:00 в день рождения в часовом поясе из `device_info.timezone`. Передавайте часовой пояс в виде имени IANA, например `America/New_York`. Без корректного часового пояса Adapty Mail отсчитывает от 10:00 UTC.
         country:
           type: string
           description: Страна пользователя в виде двухбуквенного кода ISO 3166-1 alpha-2 (например, `US`).
@@ -302,17 +370,18 @@ components:
         email_consent:
           type: boolean
           description: |
-            Ответ пользователя на получение маркетинговых писем: `true`, если он согласился, `false`, если отказался.
-            Adapty Mail не отправляет маркетинговые письма профилю, чей ответ равен `false`, а также не отправляет
-            запрос подтверждения [double opt-in](/docs/mail-double-opt-in). Прочие транзакционные
-            письма по-прежнему доставляются такому профилю.
+            Ответ пользователя на получение маркетинговых писем: `true`, если он согласился, `false`, если
+            отказался. Adapty Mail не отправляет маркетинговые письма профилю с ответом `false`, а также
+            не отправляет запрос подтверждения [double opt-in](/docs/mail-double-opt-in). Прочие
+            транзакционные письма по-прежнему будут доставляться.
 
-            Пропустите это поле, чтобы сохранить текущий ответ. Профиль без ответа получает маркетинговые письма.
+            Опустите поле, чтобы сохранить сохранённый ответ. Профиль без ответа получает маркетинговые письма.
         custom_attributes:
           type: object
           description: |
-            Произвольные пары ключ-значение (строковые или числовые значения), прикрепляемые к профилю. Используйте их для
-            построения [сегментов](/docs/mail-segments) — например, `plan`, `signup_source` или `trial_days`.
+            Произвольные пары ключ-значение (строковые или числовые значения) для прикрепления к профилю.
+            Используйте их для создания [сегментов](/docs/mail-segments) — например, `signup_source` или
+            `onboarding_id`.
         device_info:
           $ref: '#/components/schemas/DeviceInfoDTO'
     ProfileDeleteDTO:
@@ -379,30 +448,30 @@ components:
           $ref: '#/components/schemas/TransactionEventType'
         event_id:
           type: string
-          description: Уникальный идентификатор события в вашей системе. Используйте его для обеспечения идемпотентности событий.
+          description: Уникальный идентификатор этого события, принадлежащий вашей системе. Используйте его для обеспечения идемпотентности событий.
         event_datetime:
           type: string
           format: date-time
-          description: Время записи события в формате ISO 8601.
+          description: Дата и время записи события в формате ISO 8601.
         external_profile_id:
           type: string
           description: |
             Тот же стабильный `external_profile_id`, который вы передаёте при сохранении профиля. Связывает
-            транзакцию с нужным профилем.
+            событие транзакции с нужным профилем.
 
-            Вы можете отправить транзакцию до того, как профиль создан. Adapty Mail сохранит событие
-            без привязки и свяжет его с профилем при следующем сохранении с тем же идентификатором.
+            Вы можете отправить событие транзакции до того, как профиль будет создан. Когда вы позже сохраните профиль
+            с тем же идентификатором, Adapty Mail свяжет событие с этим профилем.
         customer_user_id:
           type: string
           description: |
             Идентификатор пользователя в вашей системе. Adapty Mail использует его для поиска профиля, если
-            `external_profile_id` не совпадает ни с одним из существующих. Не сохраняется в событии.
+            `external_profile_id` не совпадает ни с одним. Не сохраняется в событии.
         email:
           type: string
           format: email
           description: |
-            Адрес электронной почты покупателя. Adapty Mail использует его для поиска профиля, если
-            ни один из идентификаторов не совпадает ни с одним из существующих. Не сохраняется в событии.
+            Адрес электронной почты покупателя. Adapty Mail использует его для поиска профиля, если ни один
+            из идентификаторов не совпадает. Не сохраняется в событии.
         store:
           type: string
           description: Стор, из которого поступила транзакция, например `app_store`, `play_store` или `stripe`.
@@ -414,27 +483,29 @@ components:
           description: Идентификатор данной транзакции в сторе.
         store_original_transaction_id:
           type: string
-          description: Идентификатор первой транзакции в цепочке подписки. Для первой покупки совпадает с `store_transaction_id`.
+          description: Идентификатор первой транзакции в цепочке подписок. Для первой покупки совпадает с `store_transaction_id`.
         purchased_at:
           type: string
           format: date-time
-          description: Время совершения данной транзакции в формате ISO 8601.
+          description: Дата и время выполнения данной транзакции в формате ISO 8601.
         originally_purchased_at:
           type: string
           format: date-time
-          description: Время первой покупки подписки в формате ISO 8601.
+          description: Дата и время первой покупки подписки в формате ISO 8601.
         price_usd:
           type: string
           description: Сумма транзакции в USD в виде десятичной строки (например, `"9.99"`).
         expires_at:
           type: string
           format: date-time
-          description: Время истечения или истёкшего срока действия подписки в формате ISO 8601. Не указывается для разовых покупок.
+          description: Дата и время окончания периода подписки, о котором сообщает событие, в формате ISO 8601. Обязательно для событий подписки. API возвращает ошибку `400` для события подписки без этого поля. Не может быть раньше `purchased_at`. Adapty Mail игнорирует это поле для событий разовых покупок. Adapty Mail использует его для ожидания, отсчитываемого от **истечения подписки**, например для настройки **Ожидания** цели из шаблона **Напоминания о продлении**.
         offer:
           $ref: '#/components/schemas/Offer'
+        payment_context:
+          $ref: '#/components/schemas/PaymentContext'
     TransactionEventType:
       type: string
-      description: Тип события транзакции. Флоу на основе покупок запускаются этими значениями.
+      description: Тип транзакционного события. [Назначение](/docs/mail-purposes) каждого флоу определяет, какие события его запускают.
       enum:
         - subscription_started
         - subscription_renewed
@@ -473,6 +544,139 @@ components:
         - free_trial
         - pay_as_you_go
         - pay_up_front
+    PaymentContext:
+      type: object
+      description: |
+        Данные об оплате покупки: сумма, продукт и способ оплаты. Чтобы отображать
+        эти данные в письмах, передайте этот объект. Adapty Mail не считывает сумму или продукт из `price_usd` или
+        `store_product_id`. Если у покупки нет `payment_context`, Adapty Mail не отправит письмо,
+        в котором отображается хотя бы один из этих параметров. Последовательность для пользователя в таком случае завершится с причиной **No data for the email**.
+
+        Когда Adapty Mail получает ту же транзакцию повторно, он заполняет отсутствующий `payment_context`,
+        но никогда не заменяет и не очищает сохранённый `payment_context`.
+      required:
+        - amount
+        - currency
+        - method
+        - product_name
+      properties:
+        amount:
+          oneOf:
+            - type: number
+            - type: string
+          description: Сумма к оплате с учётом налогов — в виде числа или десятичной строки (например, `9.99` или `"9.99"`). Не может быть отрицательной. Для начала бесплатного пробного периода передайте `0`.
+        currency:
+          type: string
+          pattern: ^[A-Za-z]{3}$
+          description: Валюта поля `amount` в виде трёхбуквенного кода ISO 4217 (например, `USD`).
+        tax_amount:
+          oneOf:
+            - type: number
+            - type: string
+          description: Сумма налога, включённого в `amount`, в виде числа или десятичной строки. Не может быть отрицательной или превышать `amount`.
+        method:
+          $ref: '#/components/schemas/PaymentMethod'
+        product_name:
+          type: string
+          description: Название продукта для отображения в письмах, например `Premium, 1 month`.
+    PaymentMethod:
+      type: object
+      description: Метод оплаты покупки.
+      required:
+        - type
+      properties:
+        type:
+          $ref: '#/components/schemas/PaymentMethodType'
+        brand:
+          $ref: '#/components/schemas/CardBrand'
+        last4:
+          type: string
+          pattern: ^[0-9]{4}$
+          description: Последние четыре цифры номера карты. Обязательно для `card` и необязательно для `apple_pay` и `google_pay`.
+    PaymentMethodType:
+      type: string
+      enum:
+        - card
+        - apple_pay
+        - google_pay
+        - paypal
+        - pix
+        - other
+    CardBrand:
+      type: string
+      description: Бренд карты. Обязателен для `card` и опционален для `apple_pay` и `google_pay`.
+      enum:
+        - visa
+        - mastercard
+        - amex
+        - discover
+        - jcb
+        - unionpay
+        - other
+    CustomEventDTO:
+      type: object
+      required:
+        - event_type
+        - event_id
+        - event_datetime
+        - external_profile_id
+      properties:
+        event_type:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+          maxLength: 64
+          description: |
+            Название события, например `onboarding_completed`. Длина — до 64 символов: строчные буквы,
+            цифры и символы подчёркивания; первый символ — буква. Используйте то же название, что указано
+            в разделе **Custom** в правиле входа или выхода цели.
+
+            Нельзя давать пользовательскому событию имя, которое Adapty Mail использует для собственных событий: `created`,
+            `updated`, `email_confirmed`, `suppressed`, `deleted`, а также любое значение `event_type` события
+            транзакции, например `subscription_started`.
+        event_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: |
+            Ваш уникальный идентификатор этого события. Длина — до 128 символов. Adapty Mail игнорирует
+            `event_id`, который уже существует, поэтому повторные запросы безопасны.
+        event_datetime:
+          type: string
+          format: date-time
+          description: Время наступления события в формате ISO 8601, UTC.
+        external_profile_id:
+          type: string
+          description: |
+            Тот же стабильный `external_profile_id`, который вы передаёте при сохранении профиля.
+
+            Вы можете отправить пользовательское событие до того, как профиль будет создан. Когда вы
+            позже сохраните профиль с тем же идентификатором, Adapty Mail свяжет событие с этим профилем.
+            После этого профиль сможет войти в цель по данному событию.
+        customer_user_id:
+          type: string
+          description: Идентификатор пользователя в вашей системе.
+        email:
+          type: string
+          format: email
+          description: Адрес электронной почты пользователя.
+        source:
+          type: string
+        payload:
+          type: object
+          maxProperties: 50
+          propertyNames:
+            pattern: ^[a-z][a-z0-9_]*$
+          additionalProperties:
+            type: string
+            maxLength: 1000
+          description: |
+            Данные для отображения в письмах. Может содержать до 50 полей, каждое значение — строка
+            длиной до 1 000 символов. Названия полей подчиняются тем же правилам именования, что и `event_type`.
+            Используйте названия, которые цель перечисляет в разделе **Payload fields**.
+
+            Каждое поле отображается в письмах через соответствующий
+            [плейсхолдер пользовательского события](/docs/mail-email-data#custom-event-placeholders), например
+            `{{ custom_event.goal }}`.
     Errors:
       type: object
       description: Стандартный ответ об ошибке. Каждый сбой возвращает статус 4XX с такой структурой.
