@@ -4,6 +4,8 @@ description: "Send user profiles, purchases, subscription changes, and custom ev
 metadataTitle: "Send Data via the Adapty Mail API | Adapty Docs"
 ---
 
+<MailGlossary />
+
 With the Adapty Mail API, you can send user profiles, purchases, subscription changes, and custom events to Adapty Mail directly from your server. Use the API to:
 
 - Add subscribers when you don't have a base in Adapty Mail yet.
@@ -26,7 +28,7 @@ You can also use the API alongside another entry point, for example to report [c
 :::important
 Before you send data, create a [flow](mail-create-flow) in Adapty Mail. A flow combines three parts:
 
-- A [purpose](mail-purposes). Every project comes with eight, and you can create more.
+- A [purpose](mail-purposes). A new project has only the **Double opt-in** purpose, so [create a purpose](mail-purposes#create-a-purpose) for your emails, for example from a template.
 - A campaign for the purpose, with a [destination](mail-destinations) for its links, such as a web paywall.
 - A [segment](mail-segments). Every project has the built-in **All Users** segment, and you can create more.
 
@@ -95,12 +97,16 @@ curl --request POST \
 
 See the [Save profile](api-mail/operations/saveProfile) reference for every available field.
 
-When you save changes to an existing profile, the update counts as a **Profile updated** event. By default, this event can start a **Never purchased** sequence for a user without a purchase. That way, a user who arrived before the **Never purchased** flow existed still receives the sequence once. To keep profile updates from starting these sequences, remove **Profile updated** from the entry rule of the [**Never purchased** purpose](mail-purposes#default-rules-of-the-standard-purposes).
+To send a birthday greeting, send the user's `birthday` as a date, such as `1990-05-21`. Without a `birthday`, the user receives no sequence from a purpose with a [wait counted from **Birthday**](mail-purposes#wait-start-a-sequence-later-than-the-entry-event), such as a purpose from the **Birthday** template. Adapty Mail counts the waiting period from 10:00 on the birthday, in the timezone from `device_info.timezone`. Send the timezone as an IANA name, such as `America/New_York`. Without a valid timezone, Adapty Mail counts from 10:00 UTC. When the waiting period ends, the first email follows after its **Delay**.
+
+For the waiting period to use the right timezone, send `birthday` and `device_info` in the same request. Adapty Mail starts the waiting period when it first receives the profile with a `birthday`. A later change to either field doesn't change when the waiting period ends.
+
+When you save changes to an existing profile, the update counts as a **Profile updated** event. For a user without a purchase, this event can start the sequence of a purpose from the **Never purchased** template. That way, a user who arrived before the purpose had a flow still receives the sequence. According to the template rules, a user who still hasn't made a purchase can receive the sequence again on a profile change at least 10 days after the previous sequence ends. To keep profile updates from starting these sequences, [edit the purpose](mail-purposes#edit-and-delete-a-purpose) and remove **Profile updated** from its entry rule.
 
 ## Report purchases and subscription changes
 
 :::note
-Of the eight [purposes](mail-purposes) that every project comes with, **Never purchased** by default only needs a profile with an email. The other standard marketing purposes need you to report purchases and subscription changes.
+A purpose from the **Never purchased** [template](mail-purposes#rules-of-the-purpose-templates) starts on the profiles you save. A purpose from the **Birthday** template does too, and needs the `birthday` of each profile. Purposes from the other templates start on the purchases and subscription changes that this section covers. Report them even if you only use a purpose from the **Never purchased** template: without them, every profile has the **Subscription state** Never purchased, so buyers qualify for that purpose too.
 :::
 
 Report purchases, renewals, cancellations, and other subscription changes as you handle them. Adapty Mail uses them to place each profile in the right flow and to attribute revenue.
@@ -123,32 +129,40 @@ curl --request POST \
     "store_original_transaction_id": "1000000123456789",
     "purchased_at": "2026-06-10T14:20:00Z",
     "originally_purchased_at": "2026-06-10T14:20:00Z",
-    "price_usd": "9.99"
+    "price_usd": "9.99",
+    "expires_at": "2026-07-10T14:20:00Z"
   }'
 ```
 
 See the [Save transaction event](api-mail/operations/saveTransactionEvent) reference for every available field.
 
+Every subscription event needs `expires_at`: when the subscription period that the event reports ends. The API returns a `400` error for a subscription event without `expires_at`. Adapty Mail ignores the field on one-time purchase events. Adapty Mail uses it for a [wait](mail-purposes#wait-start-a-sequence-later-than-the-entry-event) counted from **Subscription expiry**, such as the **Wait** setting of a purpose from the **Renewal reminder** template. Emails show it as the [next charge date](mail-email-data#purchase-placeholders).
+
 You can send a transaction event before the profile exists. When you later save a profile with the same `external_profile_id`, Adapty Mail links the event to that profile.
 
-### Event types and the purposes they start by default
+### Event types
 
-Send the `event_type` that matches what happened. Adapty Mail derives the state of the profile from its event history. Segments and purpose conditions filter profiles by that state. By default, each event can also start the [purposes](mail-purposes) the table lists for it, unless you edit their entry rules.
+Send the `event_type` that matches what happened. Adapty Mail derives the state of the profile from its event history. Segments and purpose conditions filter profiles by that state. Each event can also start the [purposes](mail-purposes) that have it among their entry events. The last column names the [templates](mail-purposes#rules-of-the-purpose-templates) with the event in their entry rule.
 
-| `event_type` | Send it when | Starts by default |
+| `event_type` | Send it when | Entry event of these templates |
 | --- | --- | --- |
-| `subscription_started` | A user starts a new subscription. | App activation and Cancellation page |
-| `subscription_renewed` | A subscription auto-renews. | Nothing |
-| `subscription_renewal_reactivated` | A user turns auto-renew back on. | Nothing |
-| `non_subscription_purchase` | A user makes a one-time purchase. | App activation and Cancellation page |
+| `subscription_started` | A user starts a new subscription. | App activation, Receipt, Renewal reminder, Subscription management |
+| `subscription_renewed` | A subscription auto-renews. | Annual plan upgrade, Receipt, Renewal reminder |
+| `subscription_renewal_reactivated` | A user turns auto-renew back on. | Renewal reminder |
+| `non_subscription_purchase` | A user makes a one-time purchase. | App activation, Receipt |
 | `subscription_renewal_cancelled` | A user turns off auto-renew (still active until expiry). | Renewal cancelled |
 | `billing_issue_detected` | A renewal payment fails. | Billing issue |
 | `entered_grace_period` | Payment fails but the user is still in a grace period. | Billing issue |
-| `subscription_expired` | A subscription lapses and access ends. | Expired |
-| `subscription_refunded` | A subscription purchase is refunded. | Refunded |
-| `non_subscription_purchase_refunded` | A one-time purchase is refunded. | Nothing |
+| `subscription_expired` | A subscription lapses and access ends. | Expired, Win back after a month |
+| `subscription_refunded` | A subscription purchase is refunded. | Refunded, Refund confirmed |
+| `non_subscription_purchase_refunded` | A one-time purchase is refunded. | Refund confirmed |
 
-By default, `non_subscription_purchase` also ends a **Never purchased**, **Renewal cancelled**, **Expired**, **Billing issue**, or **Refunded** sequence. To change this, edit the [exit rules](mail-purposes#exit-rules) of these five purposes.
+According to the template rules, `non_subscription_purchase` also ends a sequence when its purpose is from one of the following templates:
+
+- **Never purchased**: The user no longer meets the condition **One-time purchase state** = Never purchased.
+- **Renewal cancelled**, **Billing issue**, **Expired**, **Win back after a month**, and **Refunded**: The exit rule of each purpose includes **One-time purchase**.
+
+To keep `non_subscription_purchase` from ending a sequence, edit the [exit rule](mail-purposes#exit-rules) or the [condition](mail-purposes#profile-conditions) of its purpose.
 
 ### Add payment details for receipts
 
