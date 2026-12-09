@@ -152,7 +152,7 @@ core in-app paywall/subscription product.
   FunnelFox for checkout will otherwise think they've done the data integration.
 - **Self-serve and partner are distinct product experiences, and the docs must carry both.** A company
   created by self-serve signup has no linked partner, and a per-project flag decides whether the
-  **Adapty Integration** section on Settings > Project renders at all and which sending step the
+  **Data integration** section on Settings > Project renders at all and which sending step the
   onboarding checklist shows. So "enable the Adapty integration" is not universal advice — for a
   self-serve project that section does not exist, and the equivalent step is posting to the API.
 - **CTA placeholders are per-source and the old single form is gone.** Adapty Mail substitutes
@@ -177,7 +177,7 @@ core in-app paywall/subscription product.
   dashboard code). So an API-only project satisfies the gate with no flow at all. The check is
   also UI-only — enabling the integration in the backend takes no flow into account — so "Enable sending
   last" is correct ordering advice, not an enforced invariant, and must not be written as one.
-- **Domains has its own sidebar entry.** The former Settings > DNS path is obsolete (Mail dashboard, checked 2026-12-08). Two button labels sit behind the same flow gate
+- **Settings has two tabs, Company and Project. Sending domains live on the Domains page in the sidebar** (Mail dashboard code, checked 2026-12-09). The **Domains** page holds domain setup and the sender name, and each domain has its own deliverability page. Old `settings?tab=dns` links redirect to **Domains**, so any Settings > DNS path is stale. The Adapty integration is the **Data integration** section on Settings > Project. Two button labels sit behind the same flow gate
   and are easy to swap by mistake: **Enable Adapty integration** on first setup, plain **Enable** when a
   disabled integration already exists. The tooltip is *"Set up at least one flow before enabling Adapty
   integration"* with no trailing period. Check these strings in the dashboard before writing any
