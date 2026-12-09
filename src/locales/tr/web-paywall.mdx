@@ -1,153 +1,208 @@
 ---
-title: "Web paywall"
-description: "Uygulama içi satın alma ücretleri ve denetimleri olmadan ödeme almak için bir web paywall'u kurun."
-metadataTitle: "ABD'deki iOS uygulamaları için web'de ödeme kabul etme | Adapty Dokümanları"
-keywords: ['web', 'web paywallları']
+title: "App2Web: kullanıcıları web paywallına yönlendirin"
+description: "Bir flow veya özel paywalldan web checkout açın ve alıcılara uygulamanızda erişim sağlayın."
+metadataTitle: "App2Web: Kullanıcıları Web Paywallına Yönlendirin | Adapty Dokümanları"
+keywords: ['web', 'web paywalls']
 rank: 100
 ---
 
-:::important
-Başlamadan önce, gerekli Adapty SDK sürümünün yüklü olduğundan emin olun:
-- **Paywall Builder veya özel paywalllar**: 3.6.1 veya üzeri (iOS), 3.15 veya üzeri (Android ve çapraz platform)
-- **Flow & Paywall Builder**: 4.0 veya üzeri (tüm platformlar)
-:::
+[Flow](adapty-flow-builder)'unuz veya özel paywallınız, kullanıcıları tarayıcıda açılan bir ödeme sayfası olan web paywall'a yönlendirebilir. Web paywallları, Adapty Kontrol Paneli'nden açtığınız web paywall editöründe oluşturursunuz. Editör, ödeme işlemini barındırır ve satın almaları, yenilemeleri, iptalleri ve iadeleri Adapty'ye bildirir.
 
-Adapty ile, uygulama kullanıcılarınızı ödeme için tarayıcıya yönlendiren bir düğme içeren bir paywall veya [flow](adapty-flow-builder) oluşturabilirsiniz. Kullanıcılar başarılı bir satın alma işleminin ardından uygulamanıza döndüğünde abonelik aktive olur.
-ABD App Store mağazasında bu yöntem, mağaza komisyonunu ödememeni sağlarken Adapty kullanıcı ödemelerini takip etmeye devam eder.
+Kullanıcılar web'de ödeme yapar ve uygulamaya geri döner. Adapty satın alma işlemini aldıktan sonra access level'ı tanır ve satın almayı flow veya paywall metriklerine dahil edebilir. ABD App Store mağazasında Apple bu satın almalarda komisyon almaz. Diğer bölgelerde App Store ve Google Play [bazı koşullar altında belirli bölgelerde butona izin verir](#where-you-can-offer-app2web).
+
+Kullanıcılarınız uygulamayı açmadan önce web'de ödeme yapıyorsa [Web2App](payment-integrations#web2app-pay-on-the-web-then-open-the-app) bölümüne bakın.
 
 <ZoomImage id="web_paywall.gif" width="700px" alt="Web paywall demosu" />
 
-:::tip
-App Store'da web paywall'lar, yalnızca ABD mağazasında ekstra gereksinim veya Apple komisyonu olmadan çalışır. Diğer bölgeler için bkz. [Diğer App Store Bölgeleri](#other-app-store-regions).
-
-Bir paywall'ı yalnızca ABD için kullanmak istiyorsanız, mevcut paywall'ınızı kopyalayıp bir web paywall'ı oluşturun. Bu şekilde, biri ABD için diğeri geri kalan herkes için olmak üzere neredeyse aynı iki paywall kullanmış olursunuz.
-:::
-
 ## Nasıl çalışır \{#how-it-works\}
 
-Web paywall, uygulama içi paywalllarınızın her biri için oluşturulan benzersiz bir URL'dir. Ödeme için tarayıcıda açılır ve farklı ödeme sağlayıcılarıyla (Stripe, Paddle ve diğerleri) çalışır; hem Apple Pay düğmesi olan basit bir sayfayı hem de ek teklifler içeren daha karmaşık flow'ları destekler.
+1. Web paywall'ı açan bir düğme ekleyin. Bir flow'da, **Web Payment** olarak ayarlanmış bir **Purchase** eylemi kullanın. Özel bir paywall'da `openWebPaywall` çağrısı yapın veya mağazanın açması gerekiyorsa `createWebPaywallUrl` ile URL oluşturun.
+2. Kullanıcı web satın alma düğmesine dokunduğunda, bazı mağazalar uygulamanın bir açıklama bildirimi göstermesini gerektirir. Bu bildirim, kullanıcının ödeme sağlayıcınız aracılığıyla web üzerinden ödeme yapacağını açıklar. Kullanıcı ödeme adımına devam edebilir ya da iptal edip uygulamada kalabilir. Ödeme URL'si, kullanıcının profil ID'sini ve flow veya paywall'ın varyant ID'sini içerir.
+3. Kullanıcı ödeme sağlayıcınız aracılığıyla ödeme yapar ve web paywall satın alma işlemini Adapty'ye bildirir.
+4. Adapty, eşleşen ürünün access level'ını verir. Kullanıcı uygulamaya döner. SDK bağlantıyı açtıysa güncellenmiş profili çeker; aksi takdirde uygulamanız çeker. Profilde access level göründüğünde uygulamanız flow'u veya özel paywall'ı kapatır.
 
-<ZoomImage id="web-paywall-promo.png" width="700px" alt="Web paywall genel bakış" />
+SDK, kullanıcının profil ID'sini bağlantıya ekler; böylece satın alma işlemi, uygulamanızın zaten kullandığı profile ulaşır — oturum açmaya gerek kalmaz.
 
-Web paywall'lar şu şekilde çalışır:
-1. **Web paywall sayfasının nasıl görüneceğini** ve çalışacağını web paywall editöründe yapılandırın.
-2. **Web paywall'ı**, paywall ayarlarında ilişkilendirin.
-3. Uygulama paywall'ınıza, kullanıcıları tarayıcıya yönlendiren **bir buton ekleyin**.
-4. Kullanıcılar butona dokunduğunda, Adapty SDK kullanıcının Adapty profil kimliğini içeren **benzersiz bir URL oluşturur**.
-5. Kullanıcılar **web paywall sayfasına gider** ve harici bir ödeme yöntemiyle abonelik için **ödeme yapar**.
-6. Uygulamaya döndüklerinde, Adapty SDK aboneliğin etkinleştirildiğini doğrulamak için **profil güncellemelerini sorgular**.
-7. Adapty satın alma işlemini kaydeder ve aboneliği yenileme veya iptal gibi durum değişiklikleri için takip eder.
-
-URL'deki profil ID'si, web satın alımını uygulama kullanıcısıyla ilişkilendirir. Satın alma işlemi, uygulamanızın zaten kullandığı profile düşer; bu nedenle web alıcısı için `Adapty.identify()` çağırmanıza gerek yoktur.
-
-## Adım 1. Web paywall oluşturma \{#step-1-create-a-web-paywall\}
-
-1. Üzerinde çalışacağınız bir paywall edinin:
-   - Mevcut bir paywall için harici ödemeleri etkinleştirmek istiyorsanız, [kopyalayın](duplicate-paywalls). Bu sayede web paywallını hedef kitlenize, orijinalini ise diğer herkese gösterebilirsiniz.
-   - Sıfırdan başlamak için [yeni bir paywall oluşturun](create-paywall).
-2. Paywall sayfasında **Web paywall** sekmesine geçin ve **Create web paywall** düğmesine tıklayın. Yeni bir sayfaya yönlendirileceksiniz.
-<ZoomImage id="web-paywall-1.png" width="700px" alt="Paywall ayarlarındaki Web paywall sekmesi" />
-3. Web paywallını yapılandırın ve bir ödeme yöntemi bağlayın.
-:::tip
-Harici düzenleyiciyi kurma ve ödeme sağlayıcısını bağlama konusunda yardım almak için [hızlı başlangıç kılavuzuna](web-paywall-configuration) bakın.
+:::warning
+Bir web satın alma işlemi, onu gerçekleştiren profile bağlı kalır. Kullanıcı uygulamayı yeniden yüklerse, cihaz değiştirirse veya kendi profiline sahip bir hesaba giriş yaparsa, uygulama farklı bir profil okur. Satın almaları geri yüklemek access level'ı geri getirmez: geri yükleme yalnızca App Store ve Google Play satın almalarını kapsar. Uygulamanızda oturum açma özelliği varsa, kullanıcılar web paywallını açmadan önce onları <InlineTooltip tooltip="kullanıcıları tanımlayın">[iOS](identifying-users), [Android](android-identifying-users), [React Native](react-native-identifying-users), [Flutter](flutter-identifying-users), [Unity](unity-identifying-users), [Kotlin Multiplatform](kmp-identifying-users) ve [Capacitor](capacitor-identifying-users)</InlineTooltip> ile tanımlayın.
 :::
-4. **Web paywall** sayfasına dönün ve paywall bağlantısını yapıştırın.
-:::important
-Paywallınızı üretim ortamına alırken, web paywallınızı yayınladıktan sonra oluşturulan doğru bağlantıyı kullandığınızdan emin olun. Bağlantı formatı `paywalls-....fnlfx.com` şeklindedir.
-:::
-5. **Save** düğmesine tıklayın.
-<ZoomImage id="web-paywall-4.png" width="700px" alt="Web paywall bağlantısını yapıştırma ve kaydetme" />
 
-## Adım 2. Paywallı tetikleyin \{#step-2-trigger-the-paywall\}
+## App2Web'i nerede sunabilirsiniz \{#where-you-can-offer-app2web\}
 
-Web paywallınızı kullanmak için tetiklemeniz gerekir; bunu nasıl yapacağınız kurulumunuza göre değişir:
+App Store ve Google Play, uygulamanızın bir web paywall'a bağlantı verebileceği bölgeleri belirler. [4. Adım'da](#4-target-users-in-the-allowed-regions), bu butonu yalnızca söz konusu bölgelerdeki kullanıcılara gösterirsiniz.
 
-- Flow & Paywall Builder kullanıyorsanız, yalnızca [yeni bir buton eklemeniz](#step-2a-add-a-web-purchase-button) yeterlidir; bu buton satın almaları takip etmek ve verileri Adapty'ye geri göndermek için sağladığınız bağlantıyı kullanır.
-- SDK kullanıyorsanız, web paywalllarını yönetmek için [`openWebPaywall`](#step-2b-call-the-sdk-method) metodunu kurmanız gerekir.
+### App Store
 
-### Adım 2a. Web satın alma düğmesi ekleyin \{#step-2a-add-a-web-purchase-button\}
+ABD mağaza vitrininde, uygulamanız Apple'ın yetkisi veya ekstra bir ekran olmadan web paywall'una bağlantı verebilir. Kullanıcılar web paywall'unda ödeme yaptığında Apple herhangi bir komisyon almaz.
 
-**Flow & Paywall Builder** kullanıyorsanız bir web paywall düğmesi eklemeniz gerekir. Düğme, satın almaları izlemek ve verileri Adapty'ye geri göndermek için sağladığınız bağlantıyı kullanır.
+Avrupa Birliği, Japonya ve Brezilya da aşağıdaki koşullarla uygulamaların web üzerindeki satın almalara bağlantı vermesine izin verir:
 
-1. Flow'u açın ve bir düğme ekleyin.
+- Geliştirici hesabınızın, ilgili bölge için Apple'ın yetkisine (entitlement) sahip olması gerekir.
+- Kullanıcı web satın alma düğmesine dokunduğunda, Apple'ın açıklama bildirimini göstermek için [StoreKit](https://developer.apple.com/documentation/storekit/externalpurchasecustomlink) kullanın. Web ödeme sayfasını yalnızca kullanıcı devam etmeyi seçerse açın. StoreKit API'si için iOS 18.1 veya üzeri ve uygulamanızın `Info.plist` dosyasında `SKExternalPurchaseCustomLinkRegions` anahtarı gereklidir. Bunu [bir flow içinde](#show-apples-disclosure-in-a-flow) veya [özel bir paywall'da](#add-the-button-to-a-custom-paywall) yapabilirsiniz.
+- Apple, link tıklamasından sonraki 7 gün içinde gerçekleştirilen satın almalar için %15 komisyon alır. Küçük İşletme Programı üyeleri ve aboneliklerin ilk yılından sonraki dönemler için indirimli oran %10'dur.
+- Japonya ve Brezilya'da uygulamanızın aynı ekranda Uygulama İçi Satın Alma da sunması gerekir.
 
-   Bir şablon veya mevcut bir paywall kullanıyorsanız, var olan satın alma düğmesinin yanına bir web paywall düğmesi ekleyin. Bunu aynı şekilde yapılandırabilirsiniz.
+Tam kurallar için Apple'ın [Avrupa Birliği](https://developer.apple.com/support/payment-options-on-the-app-store-in-the-eu), [Japonya](https://developer.apple.com/support/app-distribution-in-japan/) ve [Brezilya](https://developer.apple.com/support/app-distribution-in-brazil/) sayfalarına bakabilirsiniz.
 
-2. Sağdaki **Interactions** panelinde **Add trigger** seçeneğine tıklayın. Ardından bu tetikleyiciye **Purchase** eylemini atayın.
-   <ZoomImage id="on-tap-purchase.webp" width="500px" />
-3. Eylem ayarlarında **Web payment** sekmesine geçin. Buradan web satın alma düğmesiyle ilişkilendirilecek bir ürün ve isteğe bağlı olarak bir teklif seçin.
+### Google Play
 
-4. Web paywall bağlantısını **Web paywall URL** alanına yapıştırın.
+Bir Google Play uygulamasından web checkout açmak için kullanıcının bulunduğu bölgeye ait programa kaydolun:
 
-5. Varsayılan olarak web paywalllar, kullanıcıların uygulamadan çıkmak zorunda kalmaması için uygulama içi tarayıcıda açılır. Harici tarayıcıda açmak istiyorsanız **Open in external browser** seçeneğini işaretleyin.
+- **ABD**: [Harici içerik bağlantıları programına](https://support.google.com/googleplay/android-developer/answer/16470497) kaydolun. 1 Ekim 2026'dan itibaren, uygun satın almaları Google'a bildirmeniz ve geçerli hizmet ücretini ödemeniz gerekmektedir. Google'ın ücret tablosu, kullanıcıların bağlantıya dokunmasından sonraki 24 saat içinde yaptığı satın almaları kapsar.
+- **Avrupa Ekonomik Alanı (AEA)**: [Harici teklifler programına](https://support.google.com/googleplay/android-developer/answer/14372887) kaydolun. Ödeme URL'leri, işlem raporlama ve hizmet ücretlerine ilişkin gereksinimleri yerine getirin.
+- **İngiltere, Avustralya ve Japonya**: [Faturalama seçimi programına](https://support.google.com/googleplay/android-developer/answer/17161464) kaydolun. Play Console'da harici web bağlantılarını etkinleştirin ve kullanıcılara Google Play Billing ile web ödeme sayfanız arasında seçim yapma imkânı sunun. Google, [harici web bağlantıları için hizmet ücretlerini](https://support.google.com/googleplay/android-developer/answer/17161464#service_fees) yayımlamaktadır.
 
-<ZoomImage id="web-payment-action.webp" width="500px" />
+Bilgi veya seçim ekranı için programınızın gereksinimlerini takip edin. Google Play'in ödeme ekranını açması gerekiyorsa, `createWebPaywallUrl` ile URL oluşturmak ve bunu Play Billing'e iletmek için [özel paywall talimatlarını](#add-the-button-to-a-custom-paywall) kullanın. ABD uygulaması için [Google'ın harici içerik bağlantıları kılavuzuna](https://developer.android.com/google/play/billing/externalcontentlinks/integration) bakın. Backend'iniz işlemleri Adapty'den bağımsız olarak Google'a bildirir.
 
-### Adım 2b. SDK metodunu çağırın \{#step-2b-call-the-sdk-method\}
+## Başlamadan önce \{#before-you-start\}
 
-Kendi geliştirdiğiniz bir paywall ile çalışıyorsanız, web paywall'larını SDK metodu aracılığıyla ele almanız gerekir. Framework'e özgü kılavuzları okuyun:
+Aşağıdakilere sahip olduğunuzdan emin olun:
 
-- [iOS](ios-web-paywall)
-- [Android](android-web-paywall)
-- [React Native](react-native-web-paywall)
-- [Flutter](flutter-web-paywall)
-- [Unity](unity-web-paywalls)
-- [Kotlin Multiplatform](kmp-web-paywalls)
-- [Capacitor](capacitor-web-paywall)
+1. **Adapty SDK**:
+   - Flow'lar için: 4.0 veya üzeri. Bir flow'da ödeme öncesi Apple'ın açıklama bildirimini göstermek için 4.4 veya üzeri gerekir.
+   - Özel paywaller için: iOS'ta 3.6.1 veya üzeri, Android ve cross-platform SDK'larda 3.15 veya üzeri.
+2. **Bir ödeme sağlayıcısında hesap**: Stripe, Paddle, PayPal, Solidgate veya FastSpring. Stripe, Paddle veya Solidgate ile Apple Pay sunmak için [web paywall domain'lerini doğrulayın](web-paywall-configuration#verify-domains-for-apple-pay).
+3. **Web'de sunduğunuz her ürün için bir Adapty ürünü**, satın alanların kazanacağı access level ile birlikte. Satın almaları Adapty ürünüyle eşleştirmek için sağlayıcınızdaki ürünü Adapty ürününe ekleyin:
+   - **Stripe** ve **Paddle**: [ürün ID'si ve fiyat ID'si](create-product#create-product-and-connect-existing-store-products).
+   - **Solidgate** abonelikleri: **Store ID** alanında `solidgate` yazan bir [özel mağaza](custom-store) ve **Store Product ID** alanında Solidgate ürün ID'si.
 
-## Adım 3. Placement oluşturun \{#step-3-set-up-a-placement\}
+   Adapty, PayPal, FastSpring veya tek seferlik Solidgate satın alımlarını bir Adapty ürünüyle eşleştiremez. Bu satın alımlar her zaman `premium` access level sağlar ve analitikte kategorisiz olarak görünür. Aynı durum, ürünü Adapty'de bulunmayan herhangi bir satın alım için de geçerlidir.
+4. **ABD App Store dışında mağaza izni**: Her bölge için [Apple'ın yetkisi veya Google Play programına kayıt](#where-you-can-offer-app2web).
+5. **Bir placement'ın sunduğu flow veya özel paywall**. Hiçbirine sahip değilseniz, [bir flow oluşturun](paywall-builder-templates) veya [özel bir paywall oluşturun](create-paywall) ve [bunu bir placement'a ekleyin](create-placement).
 
-App Store, web paywall'larına yalnızca ABD mağazasında ekstra gereksinim olmadan izin verdiğinden, ABD'deki iOS kullanıcıları için ayrı bir kullanıcı segmenti oluşturun ve farklı segmentlere farklı paywall'lar hedeflemek amacıyla bir placement kurun. Android kullanıcıları için coğrafi bir kısıtlama yoktur; ülke filtresi olmadan ayrı bir Android segmenti oluşturun.
+## Kurulum \{#setup\}
 
-1. Aşağıdaki özelliklere sahip [yeni bir segment oluşturun](segments):
-   - **Country from store account**: United States
-   - **Platform**: iOS and iPadOS
-   - **App version**: Adapty SDK kullanan en son sürüm.
-<ZoomImage id="web-paywall-6.png" width="700px" alt="Web paywall hedeflemesi için segment özellikleri" />
-2. Bir placement [oluşturun](create-placement) veya mevcut olanı [düzenleyin](edit-placement). Web paywall ve oluşturulan segment ile [yeni bir kitle ekleyin](add-audience-paywall-ab-test).
-<ZoomImage id="web-paywall-7.png" width="700px" alt="Web paywall kitlesiyle placement" />
+### 1. Her ürün için bir web paywall oluşturun \{#1-build-a-web-paywall-for-each-product\}
 
-### Diğer App Store bölgeleri \{#other-app-store-regions\}
-
-Avrupa Birliği, Japonya ve Brezilya da uygulamaların web üzerindeki satın almalara bağlantı vermesine izin vermektedir; ancak şu koşullar geçerlidir:
-
-- Geliştirici hesabınızın ilgili bölge için Apple'ın yetkisine sahip olması gerekir.
-- Uygulamanız bağlantıyı açmadan önce Apple'ın açıklama sayfasını göstermesi zorunludur. Adapty SDK bu sayfayı göstermez.
-- Apple, bağlantıya tıklandıktan sonraki 7 gün içinde gerçekleştirilen satın almalardan %15 komisyon alır. Küçük İşletme Programı üyeleri ve aboneliklerin ilk yılından sonraki dönem için indirimli oran %10'dur.
-- Japonya ve Brezilya'da uygulamanızın aynı ekranda Uygulama İçi Satın Alma da sunması zorunludur.
-
-Tüm kurallar için Apple'ın [Avrupa Birliği](https://developer.apple.com/support/payment-options-on-the-app-store-in-the-eu), [Japonya](https://developer.apple.com/support/app-distribution-in-japan/) ve [Brezilya](https://developer.apple.com/support/app-distribution-in-brazil/) sayfalarına bakabilirsiniz.
-
-## İptal hunisi ekle \{#add-a-cancellation-funnel\}
-
-İptal hunisi, bir abonenin aboneliğini iptal etmek için açtığı bir web sayfasıdır. İptal işlemi gerçekleşmeden önce, huni kullanıcıya duraklatma, indirimli plan veya ücretsiz dönem önerebilir. Web paywall'unuzla aynı düzenleyicide oluşturursunuz ve uygulamanız bunu URL aracılığıyla açar. Huni, aboneliği ödeme sağlayıcınızla iptal eder; dolayısıyla uygulamanızın herhangi bir iptal API çağrısı yapmasına gerek kalmaz.
-
-İptal hunisi oluşturmak için web paywall düzenleyicisinde **Cancellation** sekmesini açın. Elde tutma eylemleri yalnızca iptal hunilerinde kullanılabilir, bu nedenle bunları web paywall'unuza hizmet eden huniye ekleyemezsiniz. Huninin kendisi için [FunnelFox'un iptal hunileri kılavuzuna](https://funnelfox.com/docs/dashboard/funnels#cancellation-funnels) bakın.
-
-<ZoomImage id="cancellation-funnel.webp" width="700px" alt="Web paywall düzenleyicisinde Cancellation sekmesi" />
-
-### Aboneye ait FunnelFox profil ID'sini alma \{#get-the-subscribers-funnelfox-profile-id\}
-
-İptal hunisi, aboneyi FunnelFox profil ID'si üzerinden tanımlar. Web aboneliği satın alımının ardından FunnelFox, bu ID'yi `fnlfx_profile_id` özel niteliği olarak Adapty [profiline](profiles-crm) yazar; bununla birlikte `fnlfx_funnel_id`, `fnlfx_session_id`, `vendor_profile_id` ve `vendor` niteliklerini de ekler.
-
-FunnelFox bu nitelikleri yalnızca bir kez, ilk web aboneliği satın alımında yazar. Sonraki satın alımlar bu değerlere dokunmaz. Consumable bir satın alımda ise FunnelFox bu nitelikleri yalnızca ödeme ögesi özel bir access level içerdiğinde yazar.
-
-Uygulamanız, kullanıcının profilindeki `customAttributes` alanından `fnlfx_profile_id` değerini okur. Aynı değeri Adapty'de görmek için **Profiles** bölümünü açın ve kullanıcının profilini bulun.
+Her ürün için web paywall düzenleyicisini açmak, sağlayıcınızı bağlamak ve bir önizleme bağlantısı kopyalamak üzere [Web paywall oluşturma](web-paywall-configuration) sayfasını takip edin. [2. Adım'da](#2-add-a-button-that-opens-the-web-paywall) bağlantıyı flow'unuza veya özel paywall'ınıza ekleyin.
 
 :::note
-Adapty, profil başına en fazla 30 özel öznitelik saklar. Bir profil dolduğunda Adapty, fazladan gelen öznitelikleri hata döndürmeden atar ve FunnelFox bunları tekrar göndermez. Uygulamanız kendi özel özniteliklerini ayarlıyorsa beş FunnelFox özniteliği için yer bırakın.
+Bunun yerine kendinizin barındırdığı bir ödeme sayfası kullanmak istiyorsanız, bkz. [Kendi App2Web ödeme sayfanızdan yapılan satın almaları raporlama](report-app2web-purchases). Backend'iniz her satın alma ve abonelik değişikliğini Adapty'ye bildirir.
 :::
 
-### Uygulamanızdan Funnel'ı Açın \{#open-the-funnel-from-your-app\}
+### 2. Web paywallı açan bir buton ekleyin \{#2-add-a-button-that-opens-the-web-paywall\}
 
-İptal URL'sini uygulamanız kendisi oluşturur. Bu URL, **Web paywall URL** alanına girmez — o alan bir ürün satan paywall'a aittir ve Adapty oraya `fpid` değil `adapty_profile_id` ekler.
+:::important
+Web paywallı, **Purchase** aksiyonu **Web Payment** olarak ayarlanmış şekilde, `openWebPaywall` ile veya `createWebPaywallUrl`'den alınan bir URL ile açın. Bu yöntemlerin her biri kullanıcının profil ID'sini ve varyasyon ID'sini bağlantıya ekler. Başka bir yolla açılan bağlantılarda, örneğin **Open URL** aksiyonuyla, bunların hiçbiri bulunmaz: satın alma işlemi kullanıcının profiline ulaşmaz ve flow ya da paywall bunu saymaz.
+:::
 
-Yayımlanmış iptal funnel URL'nizi abonenin `fnlfx_profile_id` değeriyle birleştirin:
+#### Flow'a buton ekleme \{#add-the-button-to-a-flow\}
+
+1. [Flow'u kopyalayın](copy-flows); böylece izin verilen bölgeler dışındaki kullanıcılar orijinal flow'u görmeye devam eder.
+2. Kopyada, her web ürününü ayrı bir ekrana koyun. Her ekran yalnızca tek bir web paywall URL'si açar: bir ekranda birden fazla web satın alma düğmesi varsa, hepsi ilk düğmenin URL'sini açar. Plan seçici için düğmelerin her ürüne ait bir ödeme ekranına yönlendirmesini sağlayın.
+3. Ürünün ekranına bir düğme ekleyin. Web fiyatını düğme metnine yazın.
+4. Düğmenin **Interactions** sekmesinde, **Purchase** eyleminin ne zaman çalışacağını seçin:
+   - Mağaza doğrudan bağlantıya izin veriyorsa, **On Tap** ekleyin ve buna **Purchase** atayın.
+   - Ödeme öncesinde Apple'ın açıklama bildirimini göstermek için, [dokunma için özel bir eylem ayarlayın ve kullanıcı devam ettikten sonra **Purchase** çalıştırın](#show-apples-disclosure-in-a-flow).
+
+   <ZoomImage id="on-tap-purchase.webp" width="500px" alt="Etkileşimler sekmesinde bir tetikleyiciye atanan Satın Alma eylemi" />
+5. **Purchase** eyleminde **Web Payment** sekmesine geçin. **Product** açılır menüsünden mağazada mevcut bir ürün seçin. İsteğe bağlı olarak, **Offer** açılır menüsünden bir teklif seçin.
+
+   Web paywall'ının ödeme ekranındaki ürün ve teklif, kullanıcıların ne ödeyeceğini belirler. Adapty, satın aldıkları ürün için erişim sağlar.
+6. **Web Paywall URL** alanına 1. Adım'daki web paywall bağlantısını yapıştırın.
+7. **Open in external browser** onay kutusunu seçin. Onay kutusu işaretlenmediğinde web paywall, uygulama içi tarayıcıda açılır ve ödeme sonrasında SDK bu tarayıcıyı kapatmaz.
+
+<ZoomImage id="web-payment-action.webp" width="500px" alt="Web Payment sekmesindeki Satın Alma eylemi, Web Paywall URL alanıyla birlikte" />
+
+Her sunduğunuz diğer ürün için 3-7. adımları tekrarlayın.
+
+#### Ödeme öncesinde Apple'ın açıklama bildirimini gösterin \{#show-apples-disclosure-in-a-flow\}
+
+Kullanıcı düğmeye dokunduğunda flow, Apple'ın bildirimini göstermesi için uygulamanıza istekte bulunur. Kullanıcı devam etmeyi seçerse uygulamanız flow'a bir mesaj gönderir ve flow ödeme ekranını açar.
+
+1. **Variables** bölümünde buton için bir Boolean değişkeni oluşturun, örneğin `checkout_approved`. Başlangıç değerini `false` olarak ayarlayın, **Set by the app** seçeneğini belirleyin ve değişkeni `true` olarak ayarlayan uygulama mesajını kopyalayın.
+2. Butonun **Interactions** sekmesinde **On Tap** eylemine **Custom Action** atayın. Eyleme bir ID verin, örneğin `show_checkout_notice`.
+3. Aynı butona **On app value** ekleyin. Buton yeniden kullanılabilir bir bileşene aitse, bu tetikleyiciyi doğrudan ekrandaki bir öğeye ekleyin. Boolean değişkeni seçin ve [ürününüz için web ödeme ayarlarıyla](#add-the-button-to-a-flow) **Purchase** atayın. Ekran başına bir web satın alma butonu kullanın. Ekranda uygulama içi satın alma butonu varsa, ona ayrı bir eylem ID'si ve değişken atayın.
+4. Uygulamanızda [özel eylemi yönetin](ios-handling-events#user-actions) ve Apple'ın açıklama bildirimini [StoreKit](https://developer.apple.com/documentation/storekit/externalpurchasecustomlink) ile gösterin: `ExternalPurchaseCustomLink.isEligible` durumunu kontrol edin, ardından `showNotice(type: .browser)` çağrısını yapın. Platformlar arası SDK'lar bu bildirimi göstermez, bu nedenle StoreKit'i native iOS kodundan çağırın.
+5. StoreKit `.continued` döndürürse, değişkeni `true` olarak ayarlayan [uygulama mesajını gönderin](flow-app-values#send-the-message). Kullanıcı iptal ederse veya StoreKit hata döndürürse mesaj göndermeyin: **On app value** tetikleyicisi, `false` dahil herhangi bir değerde çalışır.
+
+Satın alma düğmeniz bir [yerel özel öğe](ios-flow-custom-elements) ise, Apple'ın açıklama bildirimini düğmenin dokunma işleyicisinden gösterin ve kullanıcı devam ettiğinde aynı uygulama mesajını flow yapılandırması üzerinden gönderin.
+
+#### Özel bir paywall'a düğme ekleme \{#add-the-button-to-a-custom-paywall\}
+
+1. [Özel paywallınızı çoğaltın](duplicate-paywalls) ve orijinalini diğer kullanıcılar için saklayın. Uygulamanız yalnızca flow kullanıyorsa, sunmak istediğiniz ürünlerle [özel bir paywall oluşturun](create-paywall).
+2. Yeni paywallın **Web Paywall** sekmesinde, 1. Adım'daki web paywall bağlantısını yapıştırın ve **Save** butonuna tıklayın. SDK, bu paywalldaki her ürün için bu bağlantıyı açar.
+
+   Her özel paywall, bir ürün satan tek bir web paywall'ı açar. Web'de birden fazla ürün satmak için her birine kendi özel paywall'ını verin ya da [kendi ödeme sayfanızı barındırın](report-app2web-purchases) ve ürünü `adapty_product_id` ile seçin.
+
+   <ZoomImage id="web-paywall-4.png" width="700px" alt="Web paywall link pasted on the Web Paywall tab" />
+3. Uygulamanızda, web paywall'ın sattığı ürün için bir web satın alma düğmesi ekleyin. Kullanıcı düğmeye dokunduğunda, [mağazaları için kurallara](#where-you-can-offer-app2web) uyun:
+   - Eğer mağaza Apple'ın açıklama bildirimini gerektiriyorsa, `ExternalPurchaseCustomLink.isEligible` değerini kontrol edin ve `showNotice(type: .browser)` ile bildirimi gösterin. `openWebPaywall`'ı seçilen ürünle yalnızca StoreKit `.continued` döndürürse çağırın.
+   - Google Play ödeme ekranını açıyorsa, seçilen ürünü `createWebPaywallUrl`'e geçirin ve URL'yi Play Billing'e verin.
+   - Mağaza doğrudan bağlantıya izin veriyorsa, `openWebPaywall`'ı seçilen ürünle çağırın.
+
+   Kod için <InlineTooltip tooltip="platformunuz için kılavuz">[iOS](ios-web-paywall), [Android](android-web-paywall), [React Native](react-native-web-paywall), [Flutter](flutter-web-paywall), [Unity](unity-web-paywalls), [Kotlin Multiplatform](kmp-web-paywalls) ve [Capacitor](capacitor-web-paywall)</InlineTooltip> bölümlerine bakın.
+
+   `openWebPaywall` varsayılan olarak harici tarayıcıyı açar. Bu varsayılanı koruyun: SDK, ödeme sonrasında uygulama içi tarayıcıyı kapatmaz.
+
+### 3. Ödemeden sonra erişimi aç \{#3-unlock-access-after-the-payment\}
+
+Kullanıcılar, ödeme sayfasının dönüş ekranındaki düğme aracılığıyla geri döner; bu düğme uygulamanızın URL şemasını veya evrensel bağlantısını açar. Profil güncellemesi aktif access level'ı gösterdiğinde ücretli özelliklerin kilidini aç:
+
+- `openWebPaywall` veya **Web Payment** olarak ayarlanmış bir **Purchase** eylemi tetiklendikten sonra, SDK profili her birkaç saniyede bir yeniler ve uygulamanız güncellemeleri alır.
+- Uygulamanız veya Google Play, `createWebPaywallUrl` üzerinden bir URL açtıysa SDK profili yenilemez. Kullanıcı geri döndüğünde profili çekin. Access level henüz aktif değilse, bir dakikaya kadar her birkaç saniyede bir tekrar çekin.
+
+Ardından:
+
+1. Yerel bir iOS uygulaması web paywallini uygulama içi tarayıcıda açıyorsa, derin bağlantı işleyicinizde sunulan `SFSafariViewController`'ı kapatın. SDK tarayıcıyı kapatmaz ve platformlar arası SDK'larda onu kapatan bir yöntem bulunmaz. Diğer uygulamalarda web paywallini harici tarayıcıda açın ([Adım 2](#2-add-a-button-that-opens-the-web-paywall)).
+2. Bir <InlineTooltip tooltip="profil güncellemesi">[iOS](ios-check-subscription-status), [Android](android-check-subscription-status), [React Native](react-native-check-subscription-status), [Flutter](flutter-check-subscription-status), [Unity](unity-check-subscription-status), [Kotlin Multiplatform](kmp-check-subscription-status) ve [Capacitor](capacitor-check-subscription-status)</InlineTooltip> access level gösterdiğinde flow'u veya özel paywallınızı kapatın. SDK, web ödemesinin ardından flow'u kapatmaz. <InlineTooltip tooltip="web ödeme olayı">[iOS](ios-handling-events), [Android](android-handling-events), [React Native](react-native-handling-events-1), [Flutter](flutter-handling-events), [Unity](unity-handling-events), [Kotlin Multiplatform](kmp-handling-events) ve [Capacitor](capacitor-handling-events)</InlineTooltip>'ı uygulamanıza ödeme sonrasında değil, tarayıcı açıldığında gönderir.
+
+### 4. İzin verilen bölgelerdeki kullanıcıları hedefleyin \{#4-target-users-in-the-allowed-regions\}
+
+Bir flow'un farklı versiyonlarını storefront'a göre göstermek için aynı flow placement'ında kitleler kullanın. Bazı storefront'lar için özel bir paywall seçtiyseniz, bunun için [bir paywall placement'ı oluşturun](create-placement) ve uygulamanızın bu storefront'larda ilgili placement ID'yi talep etmesini sağlayın.
+
+1. Her ödeme yolu grubu için ayrı bir [segment oluşturun](segments).
+   - **App Store**: **Platform** olarak iOS ve iPadOS seçin. ABD storefront'u için **Country from store account** değerini United States olarak ayarlayın. Apple'ın açıklama bildirimi gerektiren storefrontlar için, yetkiye sahip olduğunuz ülkeler için ayrı bir segment oluşturun ve **OS** değerini iOS 18.1 veya üzeri olarak ayarlayın.
+   - **Google Play**: **Platform** olarak Android seçin. **Country from store account** değerini Google Play programınızın kapsadığı ülkeler olarak ayarlayın.
+
+   Her segmentte, **App Version (current)** değerini ≥ kullanıcı geri döndüğünde ödeme ekranını açıp erişimi açabilecek ilk uygulama sürümüne ayarlayın. Apple'ın açıklama bildirimini gösteren bir flow için, SDK 4.4 veya üzerini içeren ve özel eylemi ya da yerel düğmeyi işleyebilen bir sürüm seçin. Daha eski uygulama sürümleri orijinal hâlini korur.
+
+   <ZoomImage id="web-paywall-6.png" width="700px" alt="Web paywall hedeflemesi için segment öznitelikleri" />
+2. Her ödeme yolu için [placement](edit-placement)'ta, segmenti için [bir kitle ekleyin](add-audience-paywall-ab-test). Web düğmesi olan flow veya özel paywall'ı bu kitleye gösterin. Uygulama içi satın alma sürümünü ise diğer herkes için saklayın. Geliri karşılaştırmak için aynı placement'ta web ve uygulama içi satın alma sürümleri arasında [A/B testi çalıştırın](run_stop_ab_tests).
+
+   <ZoomImage id="web-paywall-7.png" width="700px" alt="Web paywall kitlesine sahip placement" />
+
+### 5. Abonelerin uygulamanızdan iptal etmesine izin verin \{#add-a-cancellation-funnel\}
+
+Yalnızca tek seferlik ürünler satıyorsanız [6. Adım'a](#5-test-a-purchase) geçin. Web abonelikleri için uygulamanıza bir iptal butonu ekleyin. Aboneler bu satın almaları ödeme sağlayıcınız aracılığıyla yönetir.
+
+- **Stripe, Paddle veya Solidgate**: İptal hunisi oluşturmak için web paywall düzenleyicisinde **Cancellation** sekmesini açın. Huni hazır olduğunda yayınlayın. Huni, abone iptal etmeden önce duraklatma veya farklı bir plan seçeneği sunabilir. Uygulamanızdan açmak için abonenin web paywall profil kimliğini kullanın.
+- **PayPal veya FastSpring**: Düğmeyi sağlayıcınızın abonelik yönetim sayfasına bağlayın.
+
+#### Abonenin web paywall profil kimliğini alma \{#get-the-subscribers-web-paywall-profile-id\}
+
+İlk web abonelik satın alımından sonra web paywall, abonenin profil ID'sini Adapty [profiline](profiles-crm) yazar. Uygulamanızda `fnlfx_profile_id`'yi profilin `customAttributes` alanından okuyun.
+
+:::note
+Adapty, profil başına en fazla 30 özel özellik saklar. Beş web paywall özelliği için yer bırakın: `fnlfx_profile_id`, `fnlfx_funnel_id`, `fnlfx_session_id`, `vendor_profile_id` ve `vendor`. Web paywall bunları yalnızca bir kez gönderir. Profil doluysa Adapty fazladan özellikler düşürür.
+:::
+
+#### Uygulamanızdan huniye açın \{#open-the-funnel-from-your-app\}
+
+Mevcut aboneye ait funnel'ı açmak için yayımlanmış iptal funnel URL'nize `fpid` sorgu parametresini ekleyin. `customAttributes` içinde görünen `fnlfx_profile_id` değerini olduğu gibi iletin:
 
 ```
 https://<your-project>.fnlfx.com/cancel?fpid=<fnlfx_profile_id>
 ```
 
-Öznitelik değerini hiçbir ön ek eklemeden olduğu gibi geçirin. Kullanıcı iptal butonuna dokunduğunda URL'yi açın.
+Abone iptal butonuna bastığında bu URL'yi açın. Satın alma butonunuzda ise checkout URL'sini koruyun. Abone geri döndüğünde Adapty profilini çekin ve aboneliğin yenilenip yenilenmeyeceğini kontrol edin. İptal ödeme dönemi sonunda geçerli olacaksa, abone o tarihe kadar erişimini sürdürür.
 
-Kullanıcılar, aboneliği iptal eden funnel dahil olmak üzere sayfayı herhangi bir noktada kapatabilir. Kullanıcının uygulamaya dönmesini onay olarak değerlendirmeyin. Mevcut durumu öğrenmek için profili çekin. İptal edilen bir abonelik, ödenen süre bitene kadar access level'ını korur.
+### 6. Test satın alma yapın ve yayına geçin \{#5-test-a-purchase\}
+
+Uygulamanızın 3. Adım kodunu içeren sürümünü yayına almadan önce test satın alması yapın.
+
+1. Web paywall editöründe **Integrations** bölümüne gidin ve sağlayıcınız için [test anahtarları](web-paywall-configuration#connect-a-payment-provider) ekleyin. Stripe için, editör canlı anahtarınızı Adapty'den kopyalamış olsa bile test anahtarlarınızı ekleyin.
+2. Segmentle eşleşen bir test cihazında web satın alma düğmesine dokunun. Apple'ın bildirimi göründüğünde uygulamada kalmayı seçin. Ödeme sayfasının kapalı kaldığını doğrulayın. Web satın alma düğmesine tekrar dokunun ve devam etmeyi seçin. İlgili ürün için ödeme sayfasının açıldığını doğrulayın. Test ödemesi yapın, uygulamaya dönün ve uygulamanın flow'u veya özel paywallı kapatıp ücretli özellikleri gösterdiğini doğrulayın.
+3. [**Profiles**](profiles-crm) bölümünde test kullanıcısının profilini açın. Access level'ı ve işlemi doğrulayın. [**Event Feed**](event-feed) bölümünde **Environment** sütununun satın alma için **Sandbox** gösterdiğini doğrulayın. Test satın almaları analitiklerde veya flow ve paywall metriklerinde görünmez.
+4. Abonelik satıyorsanız test abonesi olarak giriş yapın ve iptal düğmesine dokunun. Bu abone için iptal ekranının açıldığını doğrulayın. İptal hunisi için önizleme modunu kullanın. Sağlayıcı tarafından yönetilen iptal için sağlayıcının test ortamını kullanın.
+5. Uygulama güncellemesini yayınlamadan önce her web paywallı yayımlayın ve önizleme bağlantısını [yayımlanmış bağlantıyla](web-paywall-configuration#copy-the-web-paywall-link) (`https://paywalls-….fnlfx.com/…`) değiştirin. Bir flow içindeki URL'yi değiştirirseniz [flow'u tekrar yayımlayın](builder-save-publish).
+
+## Adapty'de web satın almalarını bulma \{#find-web-purchases-in-adapty\}
+
+Üretim web satın almaları aşağıdaki yerlerde görünür:
+
+- [**Profiles**](profiles-crm) ve [**Event Feed**](event-feed): ödeme sağlayıcınızın mağaza olarak gösterildiği işlem ve access level.
+- [**Revenue** grafiği](revenue), web gelirini App Store ve Google Play gelirleriyle birlikte gösterir.
+- [**Flow metrics**](flow-metrics), [**özel paywall metrikleri**](paywall-metrics) ve [**A/B testi sonuçları**](results-and-metrics), web satın alma düğmesine sahip flow veya paywall için satın almayı sayar.
+
+Web paywall, yenilemeleri, iptalleri ve iadeleri aynı profile raporlar.
