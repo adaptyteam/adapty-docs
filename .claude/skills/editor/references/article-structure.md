@@ -286,7 +286,15 @@ The question the skill asks before it writes?
 - **A skill that stops or does less without the CLI or MCP**: say so in **Limits** or troubleshooting, as what the skill does. Don't make it a prerequisite.
 - `lint-prose.mjs` flags a bold-label bullet that names an AI tool, agent, MCP, CLI, connector, or plugin in **Before you start** of an article that renders `<AdaptySkillsInstall />`.
 
+### SDK Migration Guides
+A `migration-to-*` guide is the diff between two SDK versions: what the reader must change, then the steps to upgrade. House rules live in the `sdk-migrations` zone brief (`.claude/context-mill/zones/sdk-migrations.md`).
+
+- **Upgrade path only.** Never offer staying on the previous Adapty SDK version, in the intro or as a step. ❌ "If you need Capacitor 8, use Adapty SDK v4.6." ❌ "2. **Stay on Adapty SDK v4.6**: If upgrading is not feasible, …" ✅ "1. Update your project to Capacitor 9. 2. Install Adapty SDK 4.7."
+- **Don't copy the "two options" shape from an older guide.** `migration-to-capacitor-316` and `migration-to-unity-sdk-43` still offer it. Each is a leftover, not the pattern. In a review, flag it, including when the new guide copied it from its predecessor.
+- `lint-prose.mjs` flags a "stay on" or "use Adapty SDK vX" sentence on a changed line of a `migration-to-*` file.
+
 ### Release Notes
+- **`whats-new.mdx` changes only as its own task**, with the `update-whats-new` skill, once a month. In a review of a feature or SDK-release branch, a `whats-new.mdx` hunk is a finding whatever its wording: remove it from the branch.
 - Group by: New features, Improvements, Bug fixes, Breaking changes
 - Start with impact: "Removed support for..." not "Support removed for..."
 - Link to relevant docs; specify version numbers clearly
