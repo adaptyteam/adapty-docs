@@ -4,6 +4,8 @@ description: "Envía perfiles de usuario, compras, cambios de suscripción y eve
 metadataTitle: "Enviar datos mediante la API de Adapty Mail | Documentación de Adapty"
 ---
 
+<MailGlossary />
+
 Con la API de Adapty Mail, puedes enviar perfiles de usuario, compras, cambios de suscripción y eventos personalizados a Adapty Mail directamente desde tu servidor. Usa la API para:
 
 - Añade suscriptores cuando todavía no tengas una base en Adapty Mail.
@@ -21,14 +23,14 @@ Con la API de Adapty Mail, puedes enviar perfiles de usuario, compras, cambios d
 También puedes usar la API junto con otro punto de entrada; por ejemplo, para registrar [eventos personalizados](#report-events-from-your-app) si tu aplicación ejecuta el SDK de Adapty. Cuando dos fuentes envían el mismo `customer_user_id` o la misma dirección de correo electrónico, Adapty Mail combina sus datos en un único perfil. Si ninguno coincide con un perfil existente, Adapty Mail crea uno nuevo.
 :::
 
-## Antes de empezar \{#before-you-start\}
+## Antes de comenzar \{#before-you-start\}
 
 :::important
 Antes de enviar datos, crea un [flow](mail-create-flow) en Adapty Mail. Un flow combina tres partes:
 
-- Un [propósito](mail-purposes). Cada proyecto incluye ocho por defecto, y puedes crear más.
-- Una campaña para ese propósito, con un [destino](mail-destinations) para sus enlaces, como un paywall web.
-- Un [segmento](mail-segments). Cada proyecto tiene el segmento integrado **All Users**, y puedes crear más.
+- Un [propósito](mail-purposes). Un proyecto nuevo solo tiene el propósito **Double opt-in**, así que [crea un propósito](mail-purposes#create-a-purpose) para tus correos, por ejemplo a partir de una plantilla.
+- Una campaña para el propósito, con un [destino](mail-destinations) para sus enlaces, como un paywall web.
+- Un [segmento](mail-segments). Todos los proyectos tienen el segmento integrado **All Users**, y puedes crear más.
 
 Los perfiles que envíes antes de crear el flow no entrarán en él hasta su próximo [evento de entrada](mail-purposes#entry-rules-events-and-conditions-that-activate-a-purpose), como una compra, un cambio de suscripción o una actualización de perfil. Sigue primero la guía [Primeros pasos con Adapty Mail](mail-get-started) y luego vuelve aquí.
 :::
@@ -93,17 +95,21 @@ curl --request POST \
 | `app_version` | Sí | Sí | Se compara en orden de versión, por lo que `1.10.0` tiene mayor rango que `1.9.0`. |
 | `timezone` | Sí | No | Establece cuándo recibe el usuario el correo. Sin este dato, Adapty Mail lo trata como UTC, por lo que la ventana de envío de 08:00–21:00 sigue la hora UTC en lugar de su propia zona horaria. |
 
-Consulta la referencia de [Guardar perfil](api-mail/operations/saveProfile) para ver todos los campos disponibles.
+Consulta la referencia [Guardar perfil](api-mail/operations/saveProfile) para ver todos los campos disponibles.
 
-Cuando guardas cambios en un perfil existente, la actualización se registra como un evento **Profile updated**. Por defecto, este evento puede iniciar una secuencia **Never purchased** para un usuario sin compras. Así, un usuario que llegó antes de que existiera el flow **Never purchased** sigue recibiendo la secuencia. Para evitar que las actualizaciones de perfil inicien estas secuencias, elimina **Profile updated** de la regla de entrada del [propósito **Never purchased**](mail-purposes#default-rules-of-the-standard-purposes).
+Para enviar un saludo de cumpleaños, envía el `birthday` del usuario como fecha, por ejemplo `1990-05-21`. Sin un `birthday`, el usuario no recibe ninguna secuencia de un purpose con un [tiempo de espera contado desde **Birthday**](mail-purposes#wait-start-a-sequence-later-than-the-entry-event), como un purpose de la plantilla **Birthday**. Adapty Mail cuenta el período de espera desde las 10:00 del día del cumpleaños, en la zona horaria indicada en `device_info.timezone`. Envía la zona horaria como nombre IANA, por ejemplo `America/New_York`. Sin una zona horaria válida, Adapty Mail cuenta desde las 10:00 UTC. Cuando termina el período de espera, el primer correo se envía tras su **Delay**.
 
-## Informar compras y cambios de suscripción \{#report-purchases-and-subscription-changes\}
+Para que el período de espera utilice la zona horaria correcta, envía `birthday` y `device_info` en la misma solicitud. Adapty Mail inicia el período de espera cuando recibe por primera vez el perfil con un `birthday`. Un cambio posterior en cualquiera de los campos no modifica cuándo finaliza el período de espera.
+
+Cuando guardas cambios en un perfil existente, la actualización se registra como un evento **Profile updated**. Para un usuario sin compras, este evento puede iniciar la secuencia de un propósito a partir de la plantilla **Never purchased**. De este modo, un usuario que llegó antes de que el propósito tuviera un flow igualmente recibe la secuencia. Según las reglas de la plantilla, un usuario que todavía no ha realizado ninguna compra puede volver a recibir la secuencia ante un cambio de perfil, siempre que hayan pasado al menos 10 días desde que finalizó la secuencia anterior. Para evitar que las actualizaciones de perfil inicien estas secuencias, [edita el propósito](mail-purposes#edit-and-delete-a-purpose) y elimina **Profile updated** de su regla de entrada.
+
+## Registrar compras y cambios de suscripción \{#report-purchases-and-subscription-changes\}
 
 :::note
-De los ocho [propósitos](mail-purposes) con los que viene cada proyecto, **Never purchased** por defecto solo necesita un perfil con un email. Los demás propósitos de marketing estándar requieren que informes las compras y los cambios de suscripción.
+Un objetivo de la [plantilla](mail-purposes#rules-of-the-purpose-templates) **Never purchased** comienza en los perfiles que guardas. Un objetivo de la plantilla **Birthday** también, y necesita el campo `birthday` de cada perfil. Los objetivos del resto de plantillas comienzan en las compras y cambios de suscripción que cubre esta sección. Repórtalos aunque solo uses un objetivo de la plantilla **Never purchased**: sin ellos, cada perfil tiene el **Subscription state** Never purchased, por lo que los compradores también califican para ese objetivo.
 :::
 
-Informa compras, renovaciones, cancelaciones y otros cambios de suscripción a medida que los procesas. Adapty Mail los utiliza para colocar cada perfil en el flow correcto y atribuir los ingresos.
+Registra las compras, renovaciones, cancelaciones y otros cambios de suscripción a medida que se produzcan. Adapty Mail los utiliza para colocar cada perfil en el flow correcto y para atribuir los ingresos.
 
 Para registrar un evento de transacción (una compra o cambio de suscripción), envía una solicitud POST a `/api/v1/profile/transaction-event/save/`. Usa el mismo `external_profile_id` que enviaste con el perfil para que Adapty Mail vincule el evento al usuario correcto.
 
@@ -123,32 +129,40 @@ curl --request POST \
     "store_original_transaction_id": "1000000123456789",
     "purchased_at": "2026-06-10T14:20:00Z",
     "originally_purchased_at": "2026-06-10T14:20:00Z",
-    "price_usd": "9.99"
+    "price_usd": "9.99",
+    "expires_at": "2026-07-10T14:20:00Z"
   }'
 ```
 
-Consulta la referencia [Save transaction event](api-mail/operations/saveTransactionEvent) para ver todos los campos disponibles.
+Consulta la referencia de [Save transaction event](api-mail/operations/saveTransactionEvent) para ver todos los campos disponibles.
+
+Cada evento de suscripción necesita `expires_at`: indica cuándo termina el período de suscripción que reporta el evento. La API devuelve un error `400` para un evento de suscripción sin `expires_at`. Adapty Mail ignora el campo en eventos de compra única. Adapty Mail lo utiliza para una [espera](mail-purposes#wait-start-a-sequence-later-than-the-entry-event) contada desde **Subscription expiry**, como la configuración **Wait** de un propósito de la plantilla **Renewal reminder**. Los correos lo muestran como la [fecha del próximo cobro](mail-email-data#purchase-placeholders).
 
 Puedes enviar un evento de transacción antes de que exista el perfil. Cuando más adelante guardes un perfil con el mismo `external_profile_id`, Adapty Mail vinculará el evento a ese perfil.
 
-### Tipos de eventos y los propósitos que inician por defecto \{#event-types-and-the-purposes-they-start-by-default\}
+### Tipos de evento \{#event-types\}
 
-Envía el `event_type` que corresponda a lo ocurrido. Adapty Mail deriva el estado del perfil a partir de su historial de eventos. Los segmentos y las condiciones de propósito filtran perfiles según ese estado. Por defecto, cada evento también puede iniciar los [propósitos](mail-purposes) que se indican en la tabla, a menos que edites sus reglas de entrada.
+Envía el `event_type` que corresponda a lo que ocurrió. Adapty Mail determina el estado del perfil a partir de su historial de eventos. Los segmentos y las condiciones de propósito filtran perfiles según ese estado. Cada evento también puede iniciar los [propósitos](mail-purposes) que lo incluyan entre sus eventos de entrada. La última columna indica las [plantillas](mail-purposes#rules-of-the-purpose-templates) que tienen ese evento en su regla de entrada.
 
-| `event_type` | Envíalo cuando | Comienza por defecto |
+| `event_type` | Envíalo cuando | Evento de entrada de estas plantillas |
 | --- | --- | --- |
-| `subscription_started` | Un usuario inicia una nueva suscripción. | Activación de la app y página de cancelación |
-| `subscription_renewed` | Una suscripción se renueva automáticamente. | Nada |
-| `subscription_renewal_reactivated` | Un usuario reactiva la renovación automática. | Nada |
-| `non_subscription_purchase` | Un usuario realiza una compra única. | Activación de la app y página de cancelación |
-| `subscription_renewal_cancelled` | Un usuario desactiva la renovación automática (sigue activa hasta que expira). | Renovación cancelada |
-| `billing_issue_detected` | Falla un pago de renovación. | Problema de facturación |
-| `entered_grace_period` | El pago falla pero el usuario sigue en un período de gracia. | Problema de facturación |
-| `subscription_expired` | Una suscripción caduca y el acceso finaliza. | Expirada |
-| `subscription_refunded` | Se reembolsa una compra de suscripción. | Reembolsada |
-| `non_subscription_purchase_refunded` | Se reembolsa una compra única. | Nada |
+| `subscription_started` | Un usuario inicia una nueva suscripción. | App activation, Receipt, Renewal reminder, Subscription management |
+| `subscription_renewed` | Una suscripción se renueva automáticamente. | Annual plan upgrade, Receipt, Renewal reminder |
+| `subscription_renewal_reactivated` | Un usuario reactiva la renovación automática. | Renewal reminder |
+| `non_subscription_purchase` | Un usuario realiza una compra única. | App activation, Receipt |
+| `subscription_renewal_cancelled` | Un usuario desactiva la renovación automática (sigue activa hasta que vence). | Renewal cancelled |
+| `billing_issue_detected` | Falla el pago de una renovación. | Billing issue |
+| `entered_grace_period` | El pago falla pero el usuario sigue en un período de gracia. | Billing issue |
+| `subscription_expired` | Una suscripción caduca y el acceso finaliza. | Expired, Win back after a month |
+| `subscription_refunded` | Se reembolsa una compra de suscripción. | Refunded, Refund confirmed |
+| `non_subscription_purchase_refunded` | Se reembolsa una compra única. | Refund confirmed |
 
-De forma predeterminada, `non_subscription_purchase` también finaliza una secuencia **Never purchased**, **Renewal cancelled**, **Expired**, **Billing issue**, o **Refunded**. Para cambiar esto, edita las [reglas de salida](mail-purposes#exit-rules) de estos cinco propósitos.
+Según las reglas de plantilla, `non_subscription_purchase` también finaliza una secuencia cuando su propósito proviene de una de las siguientes plantillas:
+
+- **Never purchased**: El usuario ya no cumple la condición **One-time purchase state** = Never purchased.
+- **Renewal cancelled**, **Billing issue**, **Expired**, **Win back after a month** y **Refunded**: La regla de salida de cada propósito incluye **One-time purchase**.
+
+Para evitar que `non_subscription_purchase` finalice una secuencia, edita la [regla de salida](mail-purposes#exit-rules) o la [condición](mail-purposes#profile-conditions) de su propósito.
 
 ### Añadir datos de pago para los recibos \{#add-payment-details-for-receipts\}
 
