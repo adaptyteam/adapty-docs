@@ -58,6 +58,74 @@ Cada superficie tiene su propio timing. El mismo evento puede aparecer en moment
 
 Estos retrasos afectan la rapidez con la que aparece un evento, no cuánto tiempo sigue cambiando un gráfico después. La mayoría de los gráficos fechan un evento en el día en que ocurrió, por lo que el total de ese día es definitivo en cuanto llega el evento. Las métricas basadas en cohortes funcionan de manera distinta: las [tasas de conversión](analytics-conversion), las [cohortes](analytics-cohorts) y la [retención](analytics-retention) agrupan a los usuarios según una acción que realizaron, y luego siguen midiendo lo que esos usuarios hacen después. La métrica de una fecha pasada no deja de crecer durante semanas o meses. [Por qué cambian los valores pasados](analytics-conversion#why-past-values-change) explica qué significa esto para los informes.
 
+## Cómo cuenta Adapty las vistas de flows y paywalls \{#how-adapty-counts-flow-and-paywall-views\}
+
+Distintos informes usan distintos tipos de vistas, por lo que un mismo flow puede tener cifras diferentes en dos informes:
+
+- **Vistas de flow**: Cada vez que un flow aparece a un usuario, Adapty cuenta una vista de flow, independientemente de cuántas pantallas recorra el usuario. Las [métricas de flow](flow-metrics) muestran las vistas de flow en **Views** y **Unique views**. Para los placements de flow, las pruebas A/B y las métricas de placement también las muestran.
+- **Vistas de pantalla**: Cada vez que una pantalla de un flow aparece a un usuario, Adapty cuenta una vista de pantalla. Cuando el usuario vuelve a una pantalla, Adapty cuenta otra vista de pantalla. El [funnel de flow](flow-funnel) usa las vistas de pantalla para mostrar cuántos usuarios llegan a cada pantalla y dónde abandonan el flow. Las métricas de flow las usan para **Completions**: las veces que los usuarios llegan a la última pantalla.
+- **Vistas de paywall**: Una vista de paywall es una vista de uno de los siguientes elementos:
+  - Una pantalla de paywall de un flow: una pantalla con al menos un producto en su panel **Products**. Una pantalla con un botón de compra o una variable de producto también es una pantalla de paywall, porque ambos toman sus productos de este panel.
+  - Un paywall personalizado
+  - Un paywall del antiguo Paywall Builder
+
+  Los funnels y las conversiones de la vista de paywall muestran las vistas de paywall de los tres tipos de paywalls. Cuentan cada usuario una sola vez, por lo que un usuario que vuelve a la pantalla de paywall sigue contando como uno. Las [métricas de paywall personalizadas](paywall-metrics) muestran las vistas de los paywalls personalizados y los paywalls del antiguo Paywall Builder. Para los placements de paywall, las pruebas A/B y las métricas de placement también los muestran.
+
+### De dónde vienen las vistas \{#where-views-come-from\}
+
+Tu app obtiene un flow o un paywall desde un placement y luego lo muestra. Una obtención no es una vista. Quién reporta las vistas depende de lo que muestre tu app:
+
+| Lo que muestra tu app | Quién registra las vistas | Qué hacer en tu código |
+| --- | --- | --- |
+| Un flow del [Flow & Paywall Builder](adapty-flow-builder) | El SDK de Adapty: una vista de flow cuando aparece el flow, una vista de pantalla por cada pantalla y una vista de paywall por cada pantalla de paywall | Nunca llames a `logShowFlow` para estos flows. |
+| Un [paywall personalizado](paywalls) | Tu código: cada llamada a `logShowFlow` añade una vista de paywall | Llama a `logShowFlow` una vez cada vez que aparezca el paywall. |
+| Un paywall del antiguo Paywall Builder | El SDK de Adapty: una vista de paywall cada vez que aparece el paywall | Nunca llames a `logShowFlow` para estos paywalls. Cada llamada a `logShowFlow` cuenta la vista dos veces. Este doble conteo duplica las **Views** y reduce el **CR purchases** y el **CR trials**. |
+
+El SDK v4 de Adapty usa `logShowFlow`. El SDK v3 usa `logShowPaywall` en su lugar. Para el código de tu plataforma, consulta <InlineTooltip tooltip="Registrar eventos de visualización de paywall">[iOS](present-remote-config-paywalls#track-paywall-view-events), [Android](present-remote-config-paywalls-android#track-paywall-view-events), [React Native](present-remote-config-paywalls-react-native#track-paywall-view-events), [Flutter](present-remote-config-paywalls-flutter#track-paywall-view-events), [Unity](present-remote-config-paywalls-unity#track-paywall-view-events), [Kotlin Multiplatform](present-remote-config-paywalls-kmp#track-paywall-view-events), [Capacitor](present-remote-config-paywalls-capacitor#track-paywall-view-events)</InlineTooltip>.
+
+Cada placement tiene sus propias vistas. Por ejemplo, las vistas de un flow en tu placement de onboarding no afectan a los números de un paywall personalizado en otro placement.
+
+Si tu código llama a `logShowFlow` para un flow del Flow & Paywall Builder, Adapty descarta esas llamadas a `logShowFlow` por cada usuario que ya haya visto el flow. Para un usuario que nunca lo vio —por ejemplo, porque el flow no apareció tras la llamada—, cada llamada a `logShowFlow` suma una vista. Cuando un flow tiene usuarios de ambos tipos, **Views** se convierte en una [estimación](#flow-views-and-completions).
+
+Adapty calcula un informe cada vez que lo abres, por lo que cuenta cada fecha del informe de la misma manera. Cuando Adapty actualiza su forma de contar las vistas, la actualización también se aplica a fechas anteriores, y sus números pueden [diferir de informes anteriores](discrepancies-and-troubleshooting#past-flow-and-paywall-view-numbers-differ-from-earlier-reports).
+
+### Vistas y finalizaciones de flows \{#flow-views-and-completions\}
+
+Las vistas de flows aparecen en los siguientes informes:
+
+- [Métricas de flows](flow-metrics)
+- Métricas de [pruebas A/B](results-and-metrics) y de [placements](placement-metrics), para placements de flows
+- Pruebas A/B entre placements de flows
+
+Las métricas de flows en estos informes funcionan de la siguiente manera:
+
+- **Views**: Cuántas veces los usuarios vieron el flow.
+- **Unique views**: Cuántos usuarios vieron el flow.
+- **Completions** y **Unique completions**: Cuántas veces los usuarios llegaron a la última pantalla del flow, y cuántos usuarios lo hicieron.
+- **Unique completions rate**: **Unique completions** dividido por el número de usuarios que vieron el flow.
+
+:::warning
+Si llamas a `logShowFlow` para un flow que construiste con el Flow & Paywall Builder, las atribuciones de vistas individuales se rompen y **Views** pasa a ser aproximado.
+:::
+
+### Vistas de paywall en Embudos y conversiones \{#paywall-views-in-funnels-and-conversions\}
+
+Los siguientes informes no usan las vistas de flow. En su lugar, cuentan cuántos usuarios vieron un paywall, contando a cada usuario una sola vez:
+
+- El paso **Paywall displayed** de [Embudos](analytics-funnels#paywall-displayed)
+- Las conversiones [Paywall view -> Trial](analytics-conversion#paywall-view---trial) y [Paywall view -> Paid](analytics-conversion#paywall-view---paid)
+- La [API de exportación de análisis](export-analytics-api) y la [CLI de Adapty](developer-cli-analytics), que devuelven los mismos números que el dashboard
+
+En un flow, solo las pantallas de paywall añaden vistas de paywall. Un usuario que abandona el flow antes de llegar a una pantalla de paywall no genera ninguna vista de paywall.
+
+Cuando agrupas estos informes por **Paywall**, las filas muestran paywalls personalizados y paywalls del antiguo Paywall Builder. Un flow no es un paywall, por lo que las vistas de paywall de las pantallas de flow aparecen bajo **No Data**. Para verlas por flow, agrupa o filtra por **Flow** o **Flow screen**.
+
+Los números de estos informes difieren de **Views** en las métricas de flow:
+
+- Estos informes muestran las vistas de paywall, no de flow.
+- Estos informes cuentan a cada usuario solo una vez.
+- Los embudos solo cuentan a los usuarios que instalaron la app en el intervalo de fechas seleccionado.
+
 ## Comisiones e impuestos \{#commissions-and-taxes\}
 
 Los gráficos de ingresos tienen un desplegable que define cómo Adapty calcula los ingresos:

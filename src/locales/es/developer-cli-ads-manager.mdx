@@ -1,10 +1,10 @@
 ---
 title: "Gestionar Ads Manager desde la CLI"
-description: "Ejecuta campañas de Apple Ads, palabras clave y reglas de automatización desde el terminal con la CLI para desarrolladores de Adapty."
+description: "Gestiona campañas, palabras clave y reglas de automatización de Apple Ads desde el terminal con la CLI para desarrolladores de Adapty."
 metadataTitle: "Ads Manager en la CLI para desarrolladores | Documentación de Adapty"
 ---
 
-La CLI de Adapty puede gestionar tu cuenta de [Ads Manager](adapty-ads-manager) desde el terminal, bajo el tema `adapty asa`. Cubre campañas, grupos de anuncios, palabras clave, anuncios, páginas de producto, reglas de automatización, métricas e investigación de la competencia.
+La CLI de Adapty permite gestionar tu cuenta de [Ads Manager](adapty-ads-manager) desde el terminal mediante los comandos `adapty asa`. Cubre campañas, grupos de anuncios, palabras clave, anuncios, páginas de producto, reglas de automatización, Ads Autopilot para pujas y presupuestos, métricas e investigación de la competencia.
 
 Úsalo para las tareas que el navegador ralentiza: dar a un agente de IA acceso en vivo al rendimiento de tus anuncios, añadir varios cientos de palabras clave desde un archivo o aplicar la misma configuración en varias campañas. Para todo lo demás, el [dashboard](https://app.adapty.io) sigue siendo más rápido.
 
@@ -35,7 +35,7 @@ adapty asa whoami
 - **Las escrituras llegan directamente a Apple**: Cada comando que modifica tu cuenta imprime el cuerpo de la solicitud y pide confirmación antes de enviarla. No hay paso de staging.
 - **Las lecturas son baratas, las escrituras no**: Usa los comandos `list` y `--dry-run` con libertad. Trata todo lo demás como irreversible.
 
-Para omitir el mensaje de confirmación en un script, usa `--yes`. Con `--json` o en una tubería, un comando de escritura rechaza la operación en lugar de esperar una respuesta que nunca llegará, por lo que `--yes` es obligatorio en esos casos.
+Para omitir el mensaje de confirmación en un script, utiliza `--yes`. Con `--json` o en una tubería, un comando que modifica tu cuenta se niega a ejecutarse en lugar de esperar una respuesta que nunca llegará, por lo que `--yes` es obligatorio en ese caso.
 
 ## Encuentra los IDs que necesitas \{#find-the-ids-you-need\}
 
@@ -257,6 +257,84 @@ adapty asa automations run <automation-id> --dry-run
 ```
 
 Una dry run evalúa las condiciones y registra lo que haría la regla sin tocar Apple Ads. Las ejecuciones se ponen en cola en lugar de realizarse de inmediato, por lo que el comando muestra un ID de ejecución y el resultado aparece en `adapty asa automations runs`.
+
+## Añadir palabras clave al autopiloto de palabras clave \{#add-keywords-to-the-keyword-autopilot\}
+
+Añade palabras clave a [Ads Autopilot](ads-manager-autopilot) con un coste objetivo por usuario de pago. Ads Autopilot mantiene la puja de cada palabra clave en el nivel donde el coste por usuario de pago se ajusta al objetivo. Para añadir una sola palabra clave, ejecuta `enroll`. Para añadir todas las palabras clave compatibles de un grupo de anuncios o campaña de una vez, ejecuta `bulk-enroll`. Para configurar pujas de palabras clave y presupuestos de campaña paso a paso, sigue [Configurar Ads Autopilot con tu agente de IA o la CLI](ads-manager-autopilot-agent-setup).
+
+[Keyword autopilot](developer-cli-ads-manager-reference#keyword-autopilot) en la referencia del CLI lista todos los flags de los comandos `keyword-autopilot`.
+
+### Agregar una palabra clave \{#add-one-keyword\}
+
+Primero, busca la palabra clave en su grupo de anuncios. El `internal_id` de la palabra clave es el ID de palabra clave objetivo que `enroll` utiliza:
+
+```bash
+adapty asa keywords list --ad-group <ad-group-id> --search "photo editor"
+```
+
+Para saber si Ads Autopilot admite la palabra clave, ejecuta `eligibility` con su ID de palabra clave objetivo. Con `--target-cpp`, el comando también muestra la [puja máxima](ads-manager-autopilot-how-it-works#max-bid) que Ads Autopilot calcularía para la palabra clave:
+
+```bash
+adapty asa keyword-autopilot eligibility --targeting-keyword <targeting-keyword-id> --target-cpp 12.50
+```
+
+`eligibility` rechaza las palabras clave de una campaña que tiene como objetivo varios países, usa Maximizar Conversiones o muestra anuncios fuera de los resultados de búsqueda de App Store.
+
+Luego añade la palabra clave con `enroll`. En `--target-cpp`, indica tu coste objetivo por usuario de pago, en la moneda de tu cuenta de Apple Ads:
+
+```bash
+adapty asa keyword-autopilot enroll --targeting-keyword <targeting-keyword-id> --target-cpp 12.50
+```
+
+Cuando un script ejecuta `enroll` para una palabra clave que Ads Autopilot ya gestiona, el comando devuelve `409`. La palabra clave conserva su objetivo y estado, por lo que el script puede ignorarla.
+
+Ads Autopilot no cambia la puja justo después de añadir la palabra clave. Ads Autopilot establece la primera puja en la siguiente comprobación de palabras clave, en pocas horas. Ads Autopilot no establece la puja de una palabra clave pausada, ni de una palabra clave en una campaña pausada, hasta que tanto la palabra clave como su campaña estén activas en Apple Ads. Hasta entonces, la palabra clave tiene `enabled: false` y `disabled_reason: awaiting_activation`.
+
+### Añadir todas las palabras clave de un grupo de anuncios \{#add-every-keyword-of-an-ad-group\}
+
+Para añadir todas las palabras clave compatibles de un grupo de anuncios, ejecuta `bulk-enroll` con el ID del grupo de anuncios. Para añadir todas las palabras clave compatibles de una campaña, pasa `--campaign` en lugar de `--ad-group`:
+
+```bash
+adapty asa keyword-autopilot bulk-enroll --ad-group <ad-group-id> --target-cpp 12.50
+```
+
+Cuando `bulk-enroll` termina, imprime cuántas palabras clave añadió y omitió, con el motivo de cada omisión. Para consultar este resultado más adelante, ejecuta `bulk-status` con el ID de operación de `bulk-enroll`.
+
+Tu empresa puede añadir un número limitado de palabras clave a Ads Autopilot. Cuando un grupo de anuncios tiene más palabras clave compatibles de las que permite el límite, Ads Autopilot añade las que más te han costado en los últimos 28 días.
+
+### Ver el estado y las decisiones de una keyword
+
+Para ver el estado de una keyword, lista las keywords que gestiona Ads Autopilot:
+
+```bash
+adapty asa keyword-autopilot list
+```
+
+En esta lista, el `status` de una keyword nueva es `ramp`: Ads Autopilot sube la puja paso a paso hasta que la keyword recibe impresiones. La [tabla de estados](developer-cli-ads-manager-reference#keyword-autopilot-statuses) muestra los demás valores.
+
+Cada fila tiene dos IDs:
+
+- **ID de keyword de targeting** (`targeting_keyword_internal_id`): Identifica la keyword en Apple Ads. Solo `eligibility` y `enroll` lo aceptan.
+- **ID de keyword de Autopilot** (`internal_id`): Identifica la keyword en Ads Autopilot. `get`, `decisions` y `unenroll` lo aceptan.
+
+Para ver la configuración y los resultados recientes de la keyword, pasa su ID de keyword de Autopilot a `get`. Para ver qué cambió el Autopilot y por qué, pasa el mismo ID a `decisions`:
+
+```bash
+adapty asa keyword-autopilot decisions --keyword <autopilot-keyword-id>
+```
+
+### Detener Ads Autopilot para una palabra clave \{#stop-ads-autopilot-for-a-keyword\}
+
+Para detener Ads Autopilot para la palabra clave, ejecuta `keyword-autopilot unenroll` con su ID de autopilot de palabra clave. El autopilot de palabra clave deja de modificar la palabra clave, pero no deshace los cambios que ya llegaron a Apple Ads.
+
+### Cambiar entre el modo Vista previa y Activo \{#switch-between-preview-and-live-mode\}
+
+Las pujas por palabras clave y los presupuestos de campaña tienen dos modos:
+
+- **Vista previa** (`dry_run`): Ads Autopilot sugiere nuevas pujas y presupuestos, pero no realiza ningún cambio en Apple Ads.
+- **Activo** (`live`): Ads Autopilot aplica las nuevas pujas y presupuestos en Apple Ads, y pausa palabras clave y campañas.
+
+Las pujas de palabras clave y los presupuestos de campaña comienzan en modo **Preview**. Para activar los presupuestos de campaña, ejecuta [`budget-autopilot enroll`](developer-cli-ads-manager-reference#adapty-asa-budget-autopilot-enroll). Para cambiar entre modos desde la CLI, ejecuta [`keyword-autopilot update`](developer-cli-ads-manager-reference#adapty-asa-keyword-autopilot-update) o [`budget-autopilot update`](developer-cli-ads-manager-reference#adapty-asa-budget-autopilot-update).
 
 ## Volver a ejecutar scripts de forma segura \{#re-run-scripts-safely\}
 

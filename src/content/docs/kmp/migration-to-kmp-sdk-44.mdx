@@ -1,15 +1,16 @@
 ---
-title: "Migrate Adapty Kotlin Multiplatform SDK to v4.4 (beta)"
-description: "Migrate to Adapty Kotlin Multiplatform SDK v4.4 (beta): replace both fallback files, and handle the new flow errors on iOS and Android."
-metadataTitle: "Migrating to Adapty Kotlin Multiplatform SDK v4.4 (beta) | Adapty Docs"
+title: "Migrate Adapty Kotlin Multiplatform SDK to v4.4"
+description: "Migrate to Adapty Kotlin Multiplatform SDK v4.4 from 4.1, 4.3, or the 4.4 beta. Check your fallback files, remote config, and error handling."
+metadataTitle: "Migrating to Adapty Kotlin Multiplatform SDK v4.4 | Adapty Docs"
 ---
 
-Adapty Kotlin Multiplatform SDK 4.4 is a beta release. It changes the fallback file format, requires iOS 16 for flows, and reports more flow errors to your app. To update your app to 4.4, set the SDK version to `4.4.0-beta.1`, and replace both fallback files in the same build. Earlier SDK versions reject the new files. Then review the other changes in this guide.
+Adapty Kotlin Multiplatform SDK 4.4 changes the fallback file format, requires iOS 16 for flows, and reports more flow errors to your app. It also changes how your app reads values inside remote config arrays.
 
-If you're still on 4.1, start with [Migrate to v4.3 (beta)](migration-to-kmp-sdk-43) and then follow this guide.
+- **From 4.1 or 4.3**: [Install 4.4.0](#installation). If your app bundles fallback files, [replace both files](#replace-the-fallback-files) in the same build. If you're on 4.1, also review the [changes introduced in 4.3](migration-to-kmp-sdk-43). You can upgrade directly to 4.4.0.
+- **From `4.4.0-beta.1`**: [Update the SDK version](#installation) and keep your current fallback files. Review the changes to [remote config arrays](#read-values-in-remote-config-arrays), [external attribution](#send-external-attribution-data), and [store and logout error codes](#handle-new-store-and-logout-error-codes).
 
 :::warning
-The fallback file format changed in 4.4, and the compiler can't detect a fallback file for SDK 4.1–4.3. Without [new fallback files](#replace-the-fallback-files), every placement loses its fallback.
+The compiler can't detect a fallback file for SDK 4.1–4.3. If your app ships one of these files with SDK 4.4, every placement on that platform loses its fallback. [Replace the fallback files](#replace-the-fallback-files) when you update the SDK.
 :::
 
 ## Quick reference
@@ -21,6 +22,7 @@ The fallback file format changed in 4.4, and the compiler can't detect a fallbac
 | An embedded flow view on iOS reports no error when its flow can't load | It reports the error to `flowViewDidReceiveError` |
 | On Android, the SDK only logs flow script errors | They reach `flowViewDidReceiveError` as `AdaptyErrorCode.JS_EXCEPTION` |
 | The SDK reports AdaptyUI errors as `AdaptyErrorCode.UNKNOWN` | It reports them with their own codes, such as `AdaptyErrorCode.PLATFORM_NOT_SUPPORTED` |
+| Numbers and booleans inside remote config arrays arrive as strings | If your app casts these values to `String`, the cast fails. [Read numbers as `Number` and booleans as `Boolean`](#read-values-in-remote-config-arrays). |
 
 ## Installation
 
@@ -28,16 +30,16 @@ Update the version, and sync the project:
 
 ```toml showLineNumbers title="libs.versions.toml"
 [versions]
-adapty-kmp = "4.4.0-beta.1"
+adapty-kmp = "4.4.0"
 ```
 
-4.4 is a beta release, so set the exact version: `4.4.0-beta.1`.
-
-The requirements are unchanged: Xcode 16.2, iOS deployment target **15.0**, and `compileSdk` 35 on Android. Flows are the exception: see [Flows require iOS 16](#flows-require-ios-16). See [Install Adapty SDK](sdk-installation-kotlin-multiplatform) for the full setup.
+On iOS, use Xcode 16.2 or later and an iOS deployment target of **15.0** or later. [Flows require iOS 16](#flows-require-ios-16). On Android, set `compileSdk` to 35 or later for the core SDK, or 36 or later if you use `io.adapty:adapty-kmp-ui`. See [Install Adapty SDK](sdk-installation-kotlin-multiplatform) for the full setup.
 
 On Android, the SDK now adds the Adapty BOM to the compile classpath of your app. If your app locks dependencies, update the lockfile.
 
 ## Replace the fallback files
+
+If your app already uses the fallback files for `4.4.0-beta.1`, keep them. The stable release uses the same files.
 
 To download the [fallback files](kmp-use-fallback-paywalls) again, in **[Placements](https://app.adapty.io/placements)**, click **Fallbacks** > **Download iOS Fallback**. In the **Adapty SDK v4.4.0 and higher** row, click **Download**. Repeat with **Download Android Fallback**.
 
@@ -48,13 +50,13 @@ The downloaded files are named `ios_4_4_0_fallback.json` and `android_4_4_0_fall
 
 Give each file the name that your app passes to `Adapty.setFallback`, or update the names in that call.
 
-With a fallback file for SDK 4.1–4.3, `Adapty.setFallback` returns an `AdaptyError`. To verify the new files, run the app on iOS and on Android, and make sure that this call returns no error.
+To verify the new files, run the app on iOS and on Android. Check that `Adapty.setFallback` returns `AdaptyResult.Success` on both platforms. With an empty cache and the network off, request a placement from the file and check that the SDK returns the expected flow or paywall.
 
 ## Flows require iOS 16
 
 Starting from 4.4, flows require iOS 16 or later. Other SDK features, such as purchases and custom paywalls, still work on iOS 15.
 
-On iOS 15, `createFlowView` returns an `AdaptyError` with the `AdaptyErrorCode.PLATFORM_NOT_SUPPORTED` code. When your app receives this error, show your own content instead of the flow, such as a [custom paywall](kmp-implement-paywalls-manually).
+On iOS 15, `createFlowView` fails with `AdaptyErrorCode.PLATFORM_NOT_SUPPORTED`. When your app receives this error, show your own content instead of the flow, such as a [custom paywall](kmp-implement-paywalls-manually).
 
 ## Flow errors reach `flowViewDidReceiveError`
 
@@ -66,17 +68,32 @@ Starting from 4.4, the SDK reports two more flow errors to `flowViewDidReceiveEr
   - SDK 4.3 or earlier: The view reports no error and shows nothing in place of the flow.
 - **Flow script errors on Android**: The flow script can throw an exception while it handles an SDK event. This exception reaches `flowViewDidReceiveError` with the `AdaptyErrorCode.JS_EXCEPTION` code, the same as on iOS. Before 4.4, the SDK only logged it.
 
-Your flow error handling now runs in these cases too. If you don't override `flowViewDidReceiveError`, the default implementation closes the flow on these errors. To keep the flow open on a script error, override `flowViewDidReceiveError`, and don't dismiss the view for `AdaptyErrorCode.JS_EXCEPTION`.
+For a presented flow, the default implementation of `flowViewDidReceiveError` closes the flow. To keep it open on a script error, override `flowViewDidReceiveError`, and don't dismiss the view for `AdaptyErrorCode.JS_EXCEPTION`. If an embedded native view can't show its flow, remove the view from your layout, [call `dispose()`](kmp-present-paywalls#dispose-the-view), and show your own content.
+
+## Read values in remote config arrays
+
+If your app casts elements of a [remote config](present-remote-config-paywalls-kmp) array to `String`, check the types in your JSON. For example, if the array contains `[true]`, read the first element as `Boolean`. In 4.4.0, `as String` throws an exception for that element, and `as? String` returns `null`.
+
+The SDK returns numbers as `Int`, `Long`, or `Double`, booleans as `Boolean`, and nested arrays as lists. For JSON `null`, the SDK now returns Kotlin `null` instead of the string `"null"`. JSON strings remain strings.
+
+The same change applies if your app reads arrays from the installation details in `details.payload?.dataMap`, where `details` is an `AdaptyInstallationDetails` object.
+
+## Send external attribution data
+
+If you pass nested maps or lists to `Adapty.updateExternalAttribution`, the SDK now sends them as JSON objects and arrays. Use string keys in every map and convert custom objects to JSON values before the call. If the data contains an unsupported value, such as `NaN` or infinity, or a map key isn't a string, the call fails with `AdaptyErrorCode.WRONG_PARAMETER`. The SDK sends no attribution data.
 
 ## AdaptyUI errors have their own codes
 
 Before 4.4, the SDK had no codes for AdaptyUI errors, such as a flow that can't open, and reported them as `AdaptyErrorCode.UNKNOWN`. Starting from 4.4, these errors have their own codes, from `PLATFORM_NOT_SUPPORTED` (4001) to `PLATFORM_VIEW` (4300). If your code matches `AdaptyErrorCode.UNKNOWN` to handle a flow error, match the new code instead. A `when` expression over `AdaptyErrorCode` without an `else` branch stops compiling: add the new codes, or an `else` branch.
 
-For the full list, see [Handle errors](kmp-handle-errors).
+## Handle new store and logout error codes
+
+4.4.0 adds [five error codes for store requests and logout](kmp-handle-errors#store-and-logout-error-codes). Earlier versions, including the 4.4 beta, report these errors as `AdaptyErrorCode.UNKNOWN`. If your app handles these errors, match the new codes instead. If a `when` expression over `AdaptyErrorCode` has no `else` branch, add the five new cases so it compiles.
 
 ## New in 4.4
 
 These additions are opt-in. Your existing code keeps working without them:
 
 - **[Custom elements](kmp-flow-custom-elements)**: Show your own native views inside a flow.
-- **[Send messages to a flow](kmp-present-paywalls#send-messages-to-a-flow)**: `view.sendAppMessage` passes data from your app to the flow script.
+- **[Send messages to a flow](kmp-present-paywalls#send-messages-to-a-flow)**: `view.sendAppMessage` sends values from your app to flow variables while the flow is open.
+- **[Custom action arguments](kmp-handle-paywall-actions#handle-custom-actions)**: Your app can receive values from the flow, such as an email that a user entered, in the arguments of a custom action.

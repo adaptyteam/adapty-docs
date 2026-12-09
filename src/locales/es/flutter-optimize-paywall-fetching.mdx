@@ -77,11 +77,11 @@ Un flow llega a la pantalla por capas. Una precarga cubre la primera, exactament
 | Productos | `createFlowView` o `getPaywallProducts` | No |
 | Archivos de vídeo | El reproductor del sistema en iOS y ExoPlayer en Android, mientras se renderiza la pantalla | No. En Android, el SDK nativo almacena en caché hasta 50 MB de vídeo reproducido |
 
-`createFlowView` busca el diseño en tres lugares, en este orden:
+`createFlowView` busca el layout en tres lugares, en este orden:
 
-1. La caché en disco del SDK nativo, que se mantiene entre reinicios de la app.
+1. La caché en disco del SDK nativo, que persiste entre reinicios de la app.
 2. Tu [paywall de respaldo](flutter-use-fallback-paywalls) para SDK 4.4 o posterior, si lo descargaste después de publicar el flow por última vez.
-3. Adapty, a través de la red. Esto implica un viaje de ida y vuelta, incluso después de una precarga. La primera vez que la app muestra cada versión publicada del flow, el SDK nativo realiza esta solicitud. Después guarda el diseño en la caché en disco.
+3. Adapty, a través de la red. Esto implica un viaje de ida y vuelta, incluso después de una precarga. El SDK nativo realiza esta solicitud la primera vez que la app muestra cada versión publicada del flow y, en SDK 4.6 y posterior, cuando el usuario [cambia a otra configuración regional](flutter-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk). Luego guarda el diseño en la caché en disco.
 
 Cuando el `loadTimeout` de `createFlowView` se activa, el SDK nativo no usa el respaldo: solicita el layout de nuevo desde la API de Adapty. El `loadTimeout` no limita esa segunda solicitud.
 
@@ -99,9 +99,38 @@ Un `getFlowForDefaultAudience` posterior lee la copia de la misma forma en que `
 
 Un flow descarga sus imágenes y vídeos desde Adapty. Para mostrar el contenido multimedia de la primera pantalla al instante, sírvelo desde el bundle de la app. Es una buena forma de reutilizar recursos que ya incluyes en la app, como los visuales de un onboarding nativo existente.
 
-1. En el Flow & Paywall Builder, asigna un [ID de medio personalizado](custom-media#custom-media-id) a la imagen o el vídeo. El archivo que subas ahí se usará como respaldo.
+1. En el Flow & Paywall Builder, asigna un [ID de media personalizado](custom-media#custom-media-id) a la imagen o el vídeo. El archivo que subas ahí se usará como respaldo.
 2. Añade el archivo a los assets de Flutter y regístralo en `assets` dentro de `pubspec.yaml`.
-3. Al crear la vista del flow, pasa el archivo incluido para ese ID en `customAssets`:
+3. Cuando crees la vista del flow, pasa el archivo incluido en el bundle para ese ID en `customAssets`:
+
+<Tabs groupId="flutter-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```dart showLineNumbers
+// "welcome_video" is the custom media ID set in the Flow & Paywall Builder
+final bundledAssets = {
+  'welcome_video': AdaptyCustomAsset.localVideoAsset(
+    assetId: 'assets/videos/welcome.mp4',
+  ),
+};
+
+try {
+  final preferredLocales = WidgetsBinding.instance.platformDispatcher.locales
+      .map((locale) => locale.toLanguageTag())
+      .toList();
+
+  final view = await AdaptyUI().createFlowView(
+    flow: flow,
+    preferredLocales: preferredLocales,
+    customAssets: bundledAssets,
+  );
+} on AdaptyError catch (e) {
+  // handle the error
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```dart showLineNumbers
 // "welcome_video" is the custom media ID set in the Flow & Paywall Builder
@@ -121,11 +150,14 @@ try {
 }
 ```
 
-Los archivos incluidos en el bundle aumentan el tamaño de descarga de tu app, así que incluye solo los contenidos multimedia que los usuarios ven primero.
+</TabItem>
+</Tabs>
 
-Una imagen incluida en el bundle aparece de inmediato, pero el SDK nativo sigue descargando la imagen subida en segundo plano.
+Los archivos incluidos aumentan el tamaño de descarga de tu app, así que incluye solo los archivos multimedia que los usuarios ven primero.
 
-Los archivos multimedia que no incluyas en el bundle aparecerán igualmente de inmediato: el layout del flow incluye una copia en baja resolución de cada imagen, incluyendo el fotograma estático de los vídeos, y la muestra hasta que se cargue el archivo completo.
+Una imagen incluida en el bundle aparece de inmediato, sin espera, pero el SDK sigue descargando en segundo plano la imagen subida al servidor.
+
+Los archivos multimedia que no incluyes en el bundle también aparecen de inmediato: el layout del flow incluye una copia pequeña en baja resolución de cada imagen, incluido el fotograma estático de un vídeo, y la muestra hasta que se carga el archivo completo.
 
 Para la referencia completa de `customAssets`, consulta [Personalizar assets](flutter-get-pb-paywalls#customize-assets).
 
@@ -135,6 +167,7 @@ Para mercados con conectividad habitualmente deficiente (zonas rurales, transpor
 
 - Establece `fetchPolicy: AdaptyFlowFetchPolicy.returnCacheDataElseLoad` en cada fetch excepto el primero.
 - Configura un [paywall de respaldo](fallback-paywalls) para cada placement en el Adapty Dashboard.
-- Equilibra `loadTimeout` entre velocidad y targeting. Con un tiempo de espera más corto, los usuarios ven el respaldo antes. Con uno más largo, el flow con targeting tiene más tiempo para cargarse.
+- Equilibra `loadTimeout` entre velocidad y targeting. Con un timeout más corto, los usuarios ven el respaldo antes. Con un timeout más largo, el flow con targeting tiene más tiempo para cargarse.
 - [Mantén el flow ligero](flow-size), para que su layout se descargue antes.
-- No condicionar la visualización del flow a `getProfile()`. Llama a `getFlow` de forma independiente para que un perfil lento no bloquee la UI.
+- Actualiza al SDK 4.6 o posterior. Para flows del Flow & Paywall Builder, solo descarga el layout en el idioma predeterminado y en el primer idioma que coincida con [`preferredLocales`](flutter-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk).
+- No condicionales la visualización del flow a `getProfile()`. Llama a `getFlow` de forma independiente para que un perfil lento no bloquee la interfaz.

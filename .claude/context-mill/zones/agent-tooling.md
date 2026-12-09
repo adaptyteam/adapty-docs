@@ -137,6 +137,12 @@ on one side, a non-deterministic agent on the other.
   Anthropic-owned labels are reader-reported, and every other client gets one generic line, not a
   walkthrough. So Claude's UI has three articles in its blast radius: `developer-cli-cowork`,
   `manage-adapty-with-ai`, `adapty-mcp`.
+- **A skill article never lists the agent's connection to Adapty as a prerequisite.** Not the plugin,
+  the MCP server, a connector, sign-in, or the CLI: the install snippet adds the plugin, the plugin adds
+  the MCP server, and the skill sets up the CLI. Older skill articles still carry an "An AI tool
+  connected to your Adapty account" bullet; it is a leftover to remove, not the pattern to copy. Rule:
+  editor `references/article-structure.md` → Agent Skill Articles; check: `lint-prose.mjs`
+  `skill-prereq-connection`.
 - **Duplication in the agent-facing guides is deliberate and bounded.** `server-side-api-with-ai` and
   `handle-webhooks-with-ai` each open with a `:::tip` telling the reader to use **Copy for LLM** on the
   whole page, and then carry a runnable code block, the field gotchas, and the limits inline — content
@@ -297,6 +303,17 @@ Corpus-wide synonyms live in `aliases.md` and are not repeated here.
 | "the agent installed the wrong SDK version" | `adapty-cursor-capacitor` is the only variant that **warns** about this, not the only one exposed to it — corrected 2026-08-11. Capacitor's documented API is the v4 pre-release while an LLM left to itself installs the latest stable 3.x, and the guide says to pin the exact beta. KMP and Unity are v4-beta-only too (`platforms.md`), yet `adapty-cursor-kmp` and `adapty-cursor-unity` contain zero occurrences of `beta` or `4.0.0` — and KMP is worse, because Gradle cannot resolve a pre-release through a version range at all. Treat the silence in those two as a documentation gap, not as evidence the hazard is absent. |
 
 ## Gaps and misses
+
+- **2026-12-07, `probe_error` in the `developer-cli-retention-messaging` setup-status table (autolog):** written from the
+  accepted feature spec and backend code before the backend release, so verify the field against the live Developer API
+  setup-status answer before the page goes live. What the page carries: `sandbox.probe_error` and `production.probe_error`
+  appear only when Apple's check of that environment failed, with `key_rejected` (Apple rejected the In-App Purchase key)
+  and `no_access` (no Retention Messaging API access in that environment); the field is an open string, so a reader treats
+  any other value as a failed check. While it is present, `realtime_url_status` of that environment is the placeholder
+  `not_configured`. `registration_status` is deprecated and derived: `not_registered` when `credentials` is `missing` or
+  `sandbox.probe_error` is present. While `sandbox.probe_error` is present, `setup-status` doesn't poll Apple for the
+  performance test and shows the saved test status. Ripple: the `retention-messaging` skill in `adaptyteam/adapty-skills`
+  reads the same field in its setup step; the translated copies of the page follow through CI.
 
 - **2026-11-26, balance correction in `developer-cli-virtual-currencies`, `virtual-currencies-skill`, `adapty-mcp` and
   `manage-adapty-with-ai` (autolog):** written from the accepted feature spec and backend code before the CLI release,

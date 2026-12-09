@@ -1,0 +1,251 @@
+---
+title: "Обновление переменной флоу через пользовательский ввод"
+description: "Добавьте пользовательский слайдер и передавайте каждое изменение в переменную открытого флоу с помощью sendAppMessage."
+metadataTitle: "Обновление переменной флоу через пользовательский ввод | Capacitor SDK | Документация Adapty"
+---
+
+Следуйте этому рецепту, чтобы создать [пользовательский элемент ввода](flow-custom-elements), который автоматически обновляет переменную флоу. В этом примере вы добавляете слайдер, где пользователи выбирают цель по тренировкам на неделю. Ваше приложение отрисовывает слайдер как нативный iOS- или Android-вид и передаёт каждое изменение в JavaScript-код, который обновляет переменную флоу с помощью [`sendAppMessage`](flow-app-values). Текстовые и условные элементы на том же экране обновляются сразу, без закрытия флоу.
+
+## Прежде чем начать \{#before-you-start\}
+
+- Обновите приложение до Adapty Capacitor SDK 4.4 или новее. Более ранние версии SDK показывают [резервный контент](flow-custom-elements#set-fallback-content) для каждого кастомного элемента и игнорируют `sendAppMessage`.
+- Настройте приложение для [получения](capacitor-get-pb-paywalls) и [отображения](capacitor-present-paywalls) флоу.
+- Настройте нативный код приложения для кастомных элементов, как описано в [гайде по Capacitor](capacitor-flow-custom-elements#before-you-start).
+- На Android [настройте Android-проект](capacitor-flow-custom-elements#set-up-your-android-project), включая Jetpack Compose с Material 3 (`androidx.compose.material3:material3`). Слайдер в этом рецепте является composable-компонентом.
+
+<CustomElementInputBuilderSetup />
+
+## 3. Создайте слайдер \{#create-the-slider-view\}
+
+Создайте нативный слайдер от `1` до `7` для каждой платформы и вызывайте коллбэк каждый раз, когда пользователь перетаскивает или нажимает на новое значение:
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+```swift showLineNumbers title="Swift"
+
+struct WorkoutSliderView: View {
+    let onChange: @MainActor (Int) -> Void
+
+    @State private var workouts = 3.0
+
+    var body: some View {
+        Slider(
+            value: Binding(
+                get: { workouts },
+                set: { newValue in
+                    workouts = newValue
+                    onChange(Int(newValue))
+                }
+            ),
+            in: 1...7,
+            step: 1
+        )
+        .padding(.horizontal)
+    }
+}
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+```kotlin showLineNumbers title="Kotlin"
+
+@Composable
+fun WorkoutSlider(onChange: (Int) -> Unit) {
+    var workouts by remember { mutableFloatStateOf(3f) }
+
+    Slider(
+        value = workouts,
+        onValueChange = { newValue ->
+            workouts = newValue
+            onChange(newValue.roundToInt())
+        },
+        valueRange = 1f..7f,
+        steps = 5, // 5 intermediate stops between 1 and 7
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    )
+}
+```
+
+</TabItem>
+</Tabs>
+
+## 4. Привяжите слайдер к пользовательскому элементу \{#match-the-slider-to-the-custom-element\}
+
+Напишите [резолвер](capacitor-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) для каждой платформы, который возвращает слайдер для типа `workout_slider` и ID `weekly_workout_slider`, и передаёт каждое изменение через локальный плагин Capacitor:
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+Отправляйте уведомление при изменении значения слайдера и зарегистрируйте резолвер в `AppDelegate.swift`:
+
+```swift showLineNumbers title="Swift"
+
+extension Notification.Name {
+    static let workoutSliderChanged = Notification.Name("WorkoutSliderChanged")
+}
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        guard type == "workout_slider", id == "weekly_workout_slider" else {
+            return nil // another custom element: show the fallback
+        }
+        return AnyView(WorkoutSliderView { workouts in
+            NotificationCenter.default.post(
+                name: .workoutSliderChanged,
+                object: nil,
+                userInfo: ["workouts": workouts]
+            )
+        })
+    }
+}
+```
+
+В `AppDelegate.swift` установите резолвер при запуске:
+
+```swift showLineNumbers title="AppDelegate.swift"
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+Создайте локальный плагин Capacitor, который прослушивает уведомление и отправляет `workoutsChanged` в JavaScript:
+
+```swift showLineNumbers title="WorkoutSliderPlugin.swift"
+
+@objc(WorkoutSliderPlugin)
+public class WorkoutSliderPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "WorkoutSliderPlugin"
+    public let jsName = "WorkoutSlider"
+    public let pluginMethods: [CAPPluginMethod] = []
+
+    override public func load() {
+        NotificationCenter.default.addObserver(
+            forName: .workoutSliderChanged,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let workouts = notification.userInfo?["workouts"] as? Int else { return }
+            self?.notifyListeners("workoutsChanged", data: ["workouts": workouts])
+        }
+    }
+}
+```
+
+Зарегистрируйте `WorkoutSliderPlugin()` в своём подклассе `CAPBridgeViewController`, как описано в разделе [Показ прогресса пользователя с анимацией Lottie](capacitor-custom-element-lottie-animation#5-send-the-streak-from-your-javascript-code).
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+Создайте резолвер и сохраните коллбэк, который ваш плагин будет устанавливать:
+
+```kotlin showLineNumbers title="Kotlin"
+
+class CustomElementsResolver : AdaptyCustomElementsResolver {
+    var onSelectWorkouts: ((Int) -> Unit)? = null
+
+    override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
+        if (type == "workout_slider" && id == "weekly_workout_slider") {
+            AdaptyCustomElementContent.compose {
+                WorkoutSlider { workouts -> onSelectWorkouts?.invoke(workouts) }
+            }
+        } else {
+            null // another custom element: show the fallback
+        }
+}
+```
+
+В `MainApplication.kt` создайте резолвер и установите его в `onCreate`:
+
+```kotlin showLineNumbers title="MainApplication.kt"
+package com.example.app
+
+
+class MainApplication : Application() {
+    val customElementsResolver = CustomElementsResolver()
+
+    override fun onCreate() {
+        super.onCreate()
+        AdaptyUI.setCustomElementsResolver(customElementsResolver)
+    }
+}
+```
+
+Создайте локальный плагин Capacitor и зарегистрируйте его в `MainActivity.java` перед `super.onCreate`:
+
+```kotlin showLineNumbers title="WorkoutSliderPlugin.kt"
+package com.example.app
+
+
+@CapacitorPlugin(name = "WorkoutSlider")
+class WorkoutSliderPlugin : Plugin() {
+    override fun load() {
+        val app = context.applicationContext as MainApplication
+        app.customElementsResolver.onSelectWorkouts = { workouts ->
+            notifyListeners("workoutsChanged", JSObject().put("workouts", workouts))
+        }
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+:::note
+В этом рецепте переменная обновляется через [`sendAppMessage`](flow-app-values#send-the-message) из JavaScript. Не используйте `sendMessage` на iOS или `send` на Android в контексте кастомного элемента — они зарезервированы для будущих возможностей Adapty.
+:::
+
+## 5. Отправьте значения в открытый флоу из JavaScript \{#5-send-values-to-the-open-flow-from-javascript\}
+
+Зарегистрируйте плагин, подпишитесь на `workoutsChanged` и вызовите `view.sendAppMessage` с новым значением:
+
+```typescript showLineNumbers title="TypeScript"
+
+interface WorkoutSliderPlugin {
+  addListener(
+    eventName: 'workoutsChanged',
+    listenerFunc: (data: { workouts: number }) => void,
+  ): Promise<PluginListenerHandle>;
+}
+
+const WorkoutSlider = registerPlugin<WorkoutSliderPlugin>('WorkoutSlider');
+
+const view = await createFlowView(flow);
+
+const listener = await WorkoutSlider.addListener('workoutsChanged', async ({ workouts }) => {
+  await view.sendAppMessage({
+    type: 'set_variables',
+    values: {
+      weekly_workouts: workouts,
+    },
+  });
+});
+
+try {
+  await view.setEventHandlers({
+    onDisappeared: () => {
+      void listener.remove();
+    },
+  });
+  await view.present();
+} catch (error) {
+  await listener.remove();
+  throw error;
+}
+```
+
+## 6. Тестирование на устройстве \{#6-test-on-a-device\}
+
+Во Flow & Paywall Builder нет возможности запустить код приложения, поэтому на канвасе отображается только резервное значение. Чтобы просмотреть слайдер:
+
+1. [Опубликуйте флоу](builder-save-publish). Чтобы увидеть последнюю опубликованную версию вместо кешированной, зарегистрируйте устройство как [тестовое](test-devices).
+2. Запустите сборку приложения, включающую резолвер. Откройте экран, перетащите или нажмите на слайдер до значения `5` и убедитесь, что текст во флоу изменился на `Target: 5 workouts per week`.
+
+Чтобы протестировать резервное поведение, верните из `CustomElementsResolver` значение `null` (или `nil` на iOS) и откройте экран снова.
+
+Чтобы выяснить, почему вместо слайдера отображается резервный пейвол, следуйте инструкциям в разделе [Тестирование на устройстве](capacitor-flow-custom-elements#test-on-a-device) руководства по Capacitor.

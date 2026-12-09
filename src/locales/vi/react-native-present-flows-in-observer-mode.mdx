@@ -23,14 +23,53 @@ Bạn cần:
 
 Trong Observer mode, SDK không thực hiện thanh toán thay bạn. Khi người dùng nhấn nút mua hoặc khôi phục trong một flow do Adapty hiển thị, SDK sẽ gọi event handler `onObserverPurchaseInitiated` hoặc `onObserverRestoreInitiated` của bạn — hãy thực hiện việc mua hoặc khôi phục bằng code của chính bạn ở đó.
 
-## Đặt trình xử lý sự kiện cho observer mode \{#set-the-observer-mode-event-handlers\}
+## Đặt trình xử lý sự kiện cho chế độ quan sát \{#set-the-observer-mode-event-handlers\}
 
-Không giống các nền tảng khác, ở đây không có resolver object riêng — các trình xử lý là một phần của [trình xử lý sự kiện](react-native-handling-events-1) thông thường, vì vậy hãy đặt chúng trên mọi flow bạn hiển thị.
+Không giống các nền tảng khác, không có đối tượng resolver riêng — các trình xử lý là một phần của [trình xử lý sự kiện](react-native-handling-events-1) thông thường, vì vậy hãy đặt chúng trên mọi flow bạn hiển thị.
 
 <Tabs groupId="presentation-method" queryString>
 <TabItem value="platform" label="React component" default>
 
-Với React component, truyền các trình xử lý dưới dạng props vào `AdaptyFlowView`:
+Đối với React component, truyền các trình xử lý dưới dạng props cho `AdaptyFlowView`:
+
+<Tabs groupId="react-native-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```typescript showLineNumbers title="React Native (TSX)"
+
+function MyFlow({ flow }) {
+  const preferredLocales = getLocales().map((locale) => locale.languageTag);
+
+  const onObserverPurchaseInitiated = useCallback<
+    FlowEventHandlers['onObserverPurchaseInitiated']
+  >((product, onStartPurchase, onFinishPurchase) => {
+    onStartPurchase(); // the flow shows its loading indicator
+    myPurchaseApi(product.vendorProductId)
+      .then((transactionId) => adapty.reportTransaction(transactionId, product.variationId))
+      .finally(() => onFinishPurchase()); // the flow hides the loading indicator
+  }, []);
+
+  const onObserverRestoreInitiated = useCallback<
+    FlowEventHandlers['onObserverRestoreInitiated']
+  >((onStartRestore, onFinishRestore) => {
+    onStartRestore();
+    myRestoreApi().finally(() => onFinishRestore());
+  }, []);
+
+  return (
+    <AdaptyFlowView
+      flow={flow}
+      params={{ preferredLocales }}
+      onObserverPurchaseInitiated={onObserverPurchaseInitiated}
+      onObserverRestoreInitiated={onObserverRestoreInitiated}
+      // ... your other event handlers
+    />
+  );
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```typescript showLineNumbers title="React Native (TSX)"
 
@@ -62,14 +101,45 @@ function MyFlow({ flow }) {
 }
 ```
 
+</TabItem>
+</Tabs>
+
 :::note
-Trong component nhúng, giá trị mà một handler trả về không đóng flow. Hãy tự unmount component khi mua hàng hoặc khôi phục mua hàng thành công.
+Trong component nhúng, giá trị mà handler trả về không đóng flow. Hãy tự unmount component sau khi mua hàng hoặc khôi phục mua hàng thành công.
 :::
 
 </TabItem>
 <TabItem value="standalone" label="Modal presentation">
 
-Với modal presentation, hãy thiết lập các handler trên view bạn đã tạo:
+Để hiển thị dạng modal, hãy đặt các handler trên view bạn đã tạo:
+
+<Tabs groupId="react-native-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```typescript showLineNumbers title="React Native (TSX)"
+
+const preferredLocales = getLocales().map((locale) => locale.languageTag);
+
+const view = await createFlowView(flow, { preferredLocales });
+
+const unsubscribe = view.setEventHandlers({
+  onObserverPurchaseInitiated(product, onStartPurchase, onFinishPurchase) {
+    onStartPurchase(); // the flow shows its loading indicator
+    myPurchaseApi(product.vendorProductId)
+      .then((transactionId) => adapty.reportTransaction(transactionId, product.variationId))
+      .finally(() => onFinishPurchase()); // the flow hides the loading indicator
+    return false; // keep the flow open; dismiss it yourself after success, or let the flow continue
+  },
+  onObserverRestoreInitiated(onStartRestore, onFinishRestore) {
+    onStartRestore();
+    myRestoreApi().finally(() => onFinishRestore());
+    return false;
+  },
+});
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```typescript showLineNumbers title="React Native (TSX)"
 
@@ -94,9 +164,12 @@ const unsubscribe = view.setEventHandlers({
 </TabItem>
 </Tabs>
 
-Handler `onObserverPurchaseInitiated` thông báo cho bạn biết người dùng đã bắt đầu mua hàng, còn `onObserverRestoreInitiated` — rằng người dùng đã bắt đầu khôi phục. Hãy kích hoạt flow mua hàng hoặc khôi phục tùy chỉnh của bạn để phản hồi.
+</TabItem>
+</Tabs>
 
-Ngoài ra, hãy nhớ gọi các callback sau để thông báo cho AdaptyUI về quá trình mua hàng hoặc khôi phục. Điều này cần thiết để flow hoạt động đúng, chẳng hạn như hiển thị loader, v.v.:
+Handler `onObserverPurchaseInitiated` thông báo cho bạn rằng người dùng đã bắt đầu một giao dịch mua, còn `onObserverRestoreInitiated` — rằng người dùng đã bắt đầu khôi phục. Hãy kích hoạt flow mua hàng hoặc khôi phục tùy chỉnh của bạn để phản hồi.
+
+Ngoài ra, hãy nhớ gọi các callback sau để thông báo cho AdaptyUI về quá trình mua hàng hoặc khôi phục. Điều này cần thiết để flow hoạt động đúng, chẳng hạn như hiển thị trình tải, và nhiều thứ khác:
 
 | Callback           | Description                                                                      |
 | :----------------- | :------------------------------------------------------------------------------- |

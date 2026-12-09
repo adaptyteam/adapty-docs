@@ -58,6 +58,74 @@ Chaque surface a sa propre temporalité. Un même événement peut apparaître �
 
 Ces délais affectent la rapidité avec laquelle un événement apparaît, pas la durée pendant laquelle un graphique continue d'évoluer ensuite. La plupart des graphiques datent un événement du jour où il s'est produit, de sorte que le total de ce jour est définitif dès que l'événement arrive. Les métriques basées sur les cohortes fonctionnent différemment : les [taux de conversion](analytics-conversion), les [cohortes](analytics-cohorts) et la [rétention](analytics-retention) regroupent les utilisateurs selon une action qu'ils ont effectuée, puis continuent de mesurer ce que ces utilisateurs font ensuite. La métrique pour une date passée continue d'augmenter pendant des semaines ou des mois. [Pourquoi les valeurs passées changent](analytics-conversion#why-past-values-change) explique ce que cela signifie pour le reporting.
 
+## Comment Adapty comptabilise les vues de flow et de paywall \{#how-adapty-counts-flow-and-paywall-views\}
+
+Différents rapports utilisent différents types de vues, si bien qu'un même flow peut afficher des chiffres différents dans deux rapports distincts :
+
+- **Vues de flow** : chaque fois qu'un flow apparaît à un utilisateur, Adapty comptabilise une vue de flow, quel que soit le nombre d'écrans parcourus. Les [métriques de flow](flow-metrics) affichent les vues de flow dans **Views** et **Unique views**. Pour les placements de flow, les tests A/B et les métriques de placement les affichent également.
+- **Vues d'écran** : chaque fois qu'un écran d'un flow apparaît à un utilisateur, Adapty comptabilise une vue d'écran. Lorsque l'utilisateur revient sur un écran, Adapty comptabilise une nouvelle vue d'écran. Le [funnel de flow](flow-funnel) utilise les vues d'écran pour montrer combien d'utilisateurs atteignent chaque écran et à quel endroit ils quittent le flow. Les métriques de flow les utilisent pour les **Completions** : le nombre de fois où les utilisateurs atteignent le dernier écran.
+- **Vues de paywall** : une vue de paywall correspond à une vue de l'un des éléments suivants :
+  - Un écran paywall d'un flow : un écran comportant au moins un produit dans son panneau **Products**. Un écran avec un seul bouton d'achat ou une seule variable de produit est également un écran paywall, car les deux tirent leurs produits de ce panneau.
+  - Un paywall personnalisé
+  - Un paywall issu de l'ancien Paywall Builder
+
+  Les entonnoirs et les conversions de la vue Paywall affichent les vues de paywall pour les trois types de paywalls. Chaque utilisateur est compté une seule fois, donc un utilisateur qui revient sur un écran de paywall n'est compté qu'une fois. Les [métriques de paywall personnalisées](paywall-metrics) affichent les vues des paywalls personnalisés et des paywalls de l'ancien Paywall Builder. Pour les placements de paywalls, les tests A/B et les métriques de placement les affichent également.
+
+### D'où viennent les vues \{#where-views-come-from\}
+
+Votre application récupère un flow ou un paywall depuis un placement, puis l'affiche. Une récupération n'est pas une vue. L'origine du signalement des vues dépend de ce que votre application affiche :
+
+| Ce que votre app affiche | Qui enregistre les vues | Ce qu'il faut faire dans votre code |
+| --- | --- | --- |
+| Un flow depuis le [Flow & Paywall Builder](adapty-flow-builder) | Le SDK Adapty : une vue de flow à l'apparition du flow, une vue d'écran pour chaque écran, et une vue de paywall pour chaque écran de paywall | N'appelez jamais `logShowFlow` pour ces flows. |
+| Un [paywall personnalisé](paywalls) | Votre code : chaque appel à `logShowFlow` ajoute une vue de paywall | Appelez `logShowFlow` une fois à chaque fois que le paywall apparaît. |
+| Un paywall issu de l'ancien Paywall Builder | Le SDK Adapty : une vue de paywall à chaque apparition du paywall | N'appelez jamais `logShowFlow` pour ces paywalls. Chaque appel à `logShowFlow` comptabilise la vue une deuxième fois. Ce double comptage double les **Views** et réduit les **CR purchases** et **CR trials**. |
+
+Le SDK Adapty v4 utilise `logShowFlow`. Le SDK v3 utilise `logShowPaywall` à la place. Pour le code sur votre plateforme, consultez <InlineTooltip tooltip="Suivre les événements d'affichage de paywall">[iOS](present-remote-config-paywalls#track-paywall-view-events), [Android](present-remote-config-paywalls-android#track-paywall-view-events), [React Native](present-remote-config-paywalls-react-native#track-paywall-view-events), [Flutter](present-remote-config-paywalls-flutter#track-paywall-view-events), [Unity](present-remote-config-paywalls-unity#track-paywall-view-events), [Kotlin Multiplatform](present-remote-config-paywalls-kmp#track-paywall-view-events), [Capacitor](present-remote-config-paywalls-capacitor#track-paywall-view-events)</InlineTooltip>.
+
+Chaque placement a ses propres vues. Par exemple, les vues d'un flow sur votre placement d'onboarding ne modifient pas les chiffres d'un paywall personnalisé sur un autre placement.
+
+Si votre code appelle `logShowFlow` pour un flow issu du Flow & Paywall Builder, Adapty ignore ces appels `logShowFlow` pour chaque utilisateur ayant vu le flow. Pour un utilisateur qui n'a jamais vu le flow — par exemple parce que le flow n'est pas apparu après l'appel — chaque appel `logShowFlow` ajoute une vue de flow. Lorsqu'un flow compte des utilisateurs des deux types, **Views** devient une [estimation](#flow-views-and-completions).
+
+Adapty calcule un rapport à chaque fois que vous l'ouvrez, ce qui lui permet de comptabiliser chaque date du rapport de la même manière. Lorsqu'Adapty met à jour son mode de calcul des vues, la mise à jour s'applique également aux dates passées, et leurs chiffres peuvent [différer des rapports précédents](discrepancies-and-troubleshooting#past-flow-and-paywall-view-numbers-differ-from-earlier-reports).
+
+### Vues et complétions de flow \{#flow-views-and-completions\}
+
+Les vues de flow apparaissent dans les rapports suivants :
+
+- [Métriques de flow](flow-metrics)
+- [Métriques des tests A/B](results-and-metrics) et [des placements](placement-metrics), pour les placements de flow
+- Tests A/B cross-placement de flows
+
+Les métriques de flow dans ces rapports fonctionnent comme suit :
+
+- **Views** : Nombre de fois où les utilisateurs ont vu le flow.
+- **Unique views** : Nombre d'utilisateurs ayant vu le flow.
+- **Completions** et **Unique completions** : Nombre de fois où les utilisateurs ont atteint le dernier écran du flow, et nombre d'utilisateurs l'ayant fait.
+- **Unique completions rate** : **Unique completions** divisé par le nombre d'utilisateurs ayant vu le flow.
+
+:::warning
+Si vous appelez `logShowFlow` pour un flow créé avec le Flow & Paywall Builder, les attributions de vues individuelles sont faussées et **Views** devient approximatif.
+:::
+
+### Vues de paywall dans les Funnels et les conversions \{#paywall-views-in-funnels-and-conversions\}
+
+Les rapports suivants n'utilisent pas les vues de flow. Ils comptent plutôt le nombre d'utilisateurs ayant vu un paywall, une fois par utilisateur :
+
+- L'étape **Paywall displayed** des [Funnels](analytics-funnels#paywall-displayed)
+- Les conversions [Paywall view -> Trial](analytics-conversion#paywall-view---trial) et [Paywall view -> Paid](analytics-conversion#paywall-view---paid)
+- L'[API Export Analytics](export-analytics-api) et l'[Adapty CLI](developer-cli-analytics), qui retournent les mêmes chiffres que le tableau de bord
+
+Dans un flow, seuls les écrans de paywall génèrent des vues de paywall. Un utilisateur qui quitte le flow avant d'atteindre un écran de paywall n'ajoute aucune vue de paywall.
+
+Lorsque vous regroupez ces rapports par **Paywall**, les lignes affichent les paywalls personnalisés et les paywalls de l'ancien Paywall Builder. Un flow n'est pas un paywall, donc les vues de paywall des écrans de flow apparaissent sous **No Data**. Pour les voir par flow, regroupez ou filtrez par **Flow** ou **Flow screen**.
+
+Les chiffres de ces rapports diffèrent des **Views** dans les métriques de flow :
+
+- Ces rapports affichent les vues de paywall, et non les vues de flow.
+- Ces rapports ne comptent chaque utilisateur qu'une seule fois.
+- Les funnels ne comptent que les utilisateurs ayant installé l'application dans la plage de dates sélectionnée.
+
 ## Commissions et taxes \{#commissions-and-taxes\}
 
 Les graphiques liés aux revenus disposent d'un menu déroulant permettant de définir comment Adapty calcule les revenus :

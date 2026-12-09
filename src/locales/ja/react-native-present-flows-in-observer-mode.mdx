@@ -25,12 +25,51 @@ You need:
 
 ## オブザーバーモードのイベントハンドラーを設定する \{#set-the-observer-mode-event-handlers\}
 
-他のプラットフォームとは異なり、専用のリゾルバーオブジェクトはありません。ハンドラーは通常の[イベントハンドラー](react-native-handling-events-1)の一部です。そのため、表示するすべてのフローに設定してください。
+他のプラットフォームとは異なり、専用のリゾルバーオブジェクトは存在しません。ハンドラーは通常の[イベントハンドラー](react-native-handling-events-1)の一部なので、表示するすべてのフローに設定してください。
 
 <Tabs groupId="presentation-method" queryString>
 <TabItem value="platform" label="React component" default>
 
-React コンポーネントの場合は、`AdaptyFlowView` の props としてハンドラーを渡します。
+React コンポーネントの場合、ハンドラーを `AdaptyFlowView` の props として渡します:
+
+<Tabs groupId="react-native-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```typescript showLineNumbers title="React Native (TSX)"
+
+function MyFlow({ flow }) {
+  const preferredLocales = getLocales().map((locale) => locale.languageTag);
+
+  const onObserverPurchaseInitiated = useCallback<
+    FlowEventHandlers['onObserverPurchaseInitiated']
+  >((product, onStartPurchase, onFinishPurchase) => {
+    onStartPurchase(); // the flow shows its loading indicator
+    myPurchaseApi(product.vendorProductId)
+      .then((transactionId) => adapty.reportTransaction(transactionId, product.variationId))
+      .finally(() => onFinishPurchase()); // the flow hides the loading indicator
+  }, []);
+
+  const onObserverRestoreInitiated = useCallback<
+    FlowEventHandlers['onObserverRestoreInitiated']
+  >((onStartRestore, onFinishRestore) => {
+    onStartRestore();
+    myRestoreApi().finally(() => onFinishRestore());
+  }, []);
+
+  return (
+    <AdaptyFlowView
+      flow={flow}
+      params={{ preferredLocales }}
+      onObserverPurchaseInitiated={onObserverPurchaseInitiated}
+      onObserverRestoreInitiated={onObserverRestoreInitiated}
+      // ... your other event handlers
+    />
+  );
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```typescript showLineNumbers title="React Native (TSX)"
 
@@ -62,14 +101,45 @@ function MyFlow({ flow }) {
 }
 ```
 
+</TabItem>
+</Tabs>
+
 :::note
-埋め込みコンポーネントでは、ハンドラーが返す値はフローを閉じません。購入または購入の復元が成功したら、コンポーネントを自分でアンマウントしてください。
+埋め込みコンポーネントでは、ハンドラーが返す値はフローを閉じません。購入または購入の復元が成功した後、自分でコンポーネントをアンマウントしてください。
 :::
 
 </TabItem>
 <TabItem value="standalone" label="Modal presentation">
 
-モーダル表示の場合は、作成したビューにハンドラーを設定します。
+モーダル表示の場合は、作成したビューにハンドラーを設定します：
+
+<Tabs groupId="react-native-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```typescript showLineNumbers title="React Native (TSX)"
+
+const preferredLocales = getLocales().map((locale) => locale.languageTag);
+
+const view = await createFlowView(flow, { preferredLocales });
+
+const unsubscribe = view.setEventHandlers({
+  onObserverPurchaseInitiated(product, onStartPurchase, onFinishPurchase) {
+    onStartPurchase(); // the flow shows its loading indicator
+    myPurchaseApi(product.vendorProductId)
+      .then((transactionId) => adapty.reportTransaction(transactionId, product.variationId))
+      .finally(() => onFinishPurchase()); // the flow hides the loading indicator
+    return false; // keep the flow open; dismiss it yourself after success, or let the flow continue
+  },
+  onObserverRestoreInitiated(onStartRestore, onFinishRestore) {
+    onStartRestore();
+    myRestoreApi().finally(() => onFinishRestore());
+    return false;
+  },
+});
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```typescript showLineNumbers title="React Native (TSX)"
 
@@ -94,9 +164,12 @@ const unsubscribe = view.setEventHandlers({
 </TabItem>
 </Tabs>
 
-`onObserverPurchaseInitiated` ハンドラーはユーザーが購入を開始したことを通知し、`onObserverRestoreInitiated` はユーザーが復元を開始したことを通知します。これに応じて、独自の購入または復元フローを起動してください。
+</TabItem>
+</Tabs>
 
-また、購入または復元の進行状況を AdaptyUI に通知するために、以下のコールバックを呼び出すことを忘れないでください。これは、ローダーの表示など、フローを適切に動作させるために必要です：
+`onObserverPurchaseInitiated` ハンドラーはユーザーが購入を開始したことを通知し、`onObserverRestoreInitiated` はユーザーが復元を開始したことを通知します。これらに応じて、カスタムの購入または復元フローをトリガーしてください。
+
+また、以下のコールバックを呼び出して、購入または復元のプロセスについて AdaptyUI に通知することを忘れないでください。これはローダーの表示など、適切なフロー動作のために必要です：
 
 | コールバック        | 説明                                                                      |
 | :----------------- | :------------------------------------------------------------------------------- |

@@ -281,6 +281,11 @@ The question the skill asks before it writes?
 - **Always set `caption`** to say that the conversation is an example and that the numbers are made up. Invented numbers without a caption read as a benchmark.
 - **Keep a plain code block for prompts readers copy**: a transcript shows the session, but readers can't copy a prompt from it.
 
+**Before you start lists only what the reader sets up outside the agent**: account state, store connections, add-ons, SDK installation, campaigns, Apple's approval. The agent's connection to Adapty is never a prerequisite: not the plugin, the MCP server, a claude.ai connector, sign-in, the CLI, or a CLI version. The **Install the skill** section (`<AdaptySkillsInstall />`) installs the plugin, the plugin adds the MCP server, and the skill sets up the CLI when it needs it.
+- **Don't copy the connection bullet from an older skill article.** Several still have "An AI tool connected to your Adapty account" or a variant. Each is a leftover to remove, not the pattern. In a review, flag it, including when a fix would align it with a neighbour.
+- **A skill that stops or does less without the CLI or MCP**: say so in **Limits** or troubleshooting, as what the skill does. Don't make it a prerequisite.
+- `lint-prose.mjs` flags a bold-label bullet that names an AI tool, agent, MCP, CLI, connector, or plugin in **Before you start** of an article that renders `<AdaptySkillsInstall />`.
+
 ### Release Notes
 - Group by: New features, Improvements, Bug fixes, Breaking changes
 - Start with impact: "Removed support for..." not "Support removed for..."

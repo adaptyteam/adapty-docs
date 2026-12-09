@@ -7,63 +7,281 @@ displayed_sidebar: sdkflutter
 
 <SDKv4>
 
-## 为什么这很重要 \{#why-this-is-important\}
+要为每位用户展示其所使用语言的流程，请将用户语言传递给 Adapty Flutter SDK 4.6 或更高版本。用户将看到流程中与其最优先语言匹配的版本。若流程不包含这些语言中的任何一种，则以默认语言环境显示。
 
-当 Adapty 为流程或用户引导选择本地化版本，以及当你读取自定义付费墙的远程配置时，都会用到语言区域代码。
+在 SDK 4.6 之前，应用会向 `createFlowView` 或 `AdaptyUIFlowPlatformView` 传入单个语言环境代码，SDK [精确匹配该代码](#pass-the-users-languages-to-the-sdk)。如需更新代码，请参阅 [迁移 Adapty Flutter SDK 至 v4.6](migration-to-flutter-sdk-46)。
 
-语言区域代码较为复杂，且因平台而异，因此 Adapty 在其支持的所有平台上统一采用一套内部标准。了解这套标准，有助于你准确预测用户最终会收到哪个本地化版本。
+在 SDK 4.6 或更高版本中，以下三种情况遵循其他规则：
 
-## Adapty 的区域代码标准 \{#locale-code-standard-at-adapty\}
+- 在自定义代码中选择流程本地化语言的应用，请[使用自定义解析器](#pick-a-flows-localization-in-your-own-code)。
+- 旧版付费墙编辑工具中的付费墙，[仅以最高优先级匹配用户语言](#select-a-localization-strategy)。
+- 自定义付费墙和用户引导，[与 SDK 4.4 的处理方式相同](#localize-custom-paywalls-and-onboardings)。
 
-Adapty 的区域代码遵循 [BCP 47 标准](https://en.wikipedia.org/wiki/IETF_language_tag)：由语言子标签和可选的文字或地区子标签组成，以连字符分隔。代码的字母大小写取决于其出现的位置：
+## 将用户的语言传递给 SDK \{#pass-the-users-languages-to-the-sdk\}
 
-- **Select languages** 字段中所有代码均为小写：`pt-br`、`zh-hant`。
-- 通过 Flow & Paywall Builder 发布的流程，代码中地区部分首字母大写，文字部分首字母也大写：`pt-BR`、`zh-Hant`。
-- 旧版付费墙编辑工具生成的付费墙，所有代码均保持小写：`pt-br`、`zh-hant`。
+<Tabs groupId="flutter-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
 
-诸如 `en`、`pt`、`es-419` 这样的代码在任何地方看起来都是一样的。
+[`createFlowView`](flutter-get-pb-paywalls#fetch-the-view-configuration) 和 [`AdaptyUIFlowPlatformView`](flutter-present-paywalls#embed-in-widget-hierarchy) 需要 `preferredLocales` 参数。请按照优先顺序在其中传入用户的语言。
 
-## 语言区域代码匹配 \{#locale-code-matching\}
+```dart showLineNumbers
+final preferredLocales = WidgetsBinding.instance.platformDispatcher.locales
+    .map((locale) => locale.toLanguageTag())
+    .toList();
 
-在 SDK v4 中，流程和用户引导的语言区域代码匹配方式有所不同：流程由设备上的 SDK 进行本地化，而用户引导则由 Adapty 服务器处理本地化。
+final view = await AdaptyUI().createFlowView(
+  flow: flow,
+  preferredLocales: preferredLocales,
+);
+```
 
-### 流程与付费墙 \{#flows-and-paywalls\}
+要确定用户看到的本地化语言，SDK 会将 `preferredLocales` 和流程支持的语言区域列表传递给操作系统的核心库。在 iOS 上，`Bundle.preferredLocalizations` 方法负责选择语言区域，其方式与 iOS 选择应用语言的方式相同。在 Android 7 及更高版本上，Android 资源系统负责选择语言区域，其方式与其选择应用翻译的方式相同。两者遵循相同的规则，但结果可能有所不同：
 
-Adapty 渲染的付费墙在 SDK v4 中以流程形式交付，因此以下规则同时适用于两者。
+- SDK 会按顺序尝试用户的语言，并使用流程支持的第一个语言。
+- 带有地区标识的语言也会匹配不带地区标识的语言或其文字脚本：`de-AT` 匹配 `de`，`zh-TW` 匹配 `zh-hant`。中文是个例外：`zh` 仅匹配简体中文，不匹配 `zh-TW` 或 `zh-HK`。
+- 大小写和分隔符不影响匹配：`pt_BR`、`pt-BR` 和 `pt-br` 匹配相同的语言区域设置。请按 Flutter 返回的值原样传入。
+- 若列表为空，或列表中没有与流程语言区域设置匹配的项，SDK 将使用默认语言区域设置。
 
-匹配规则是严格精确匹配。SDK 会逐字符比较你传入的代码与流程本地化代码：不会转换大小写，不会将下划线（`_`）替换为连字符（`-`），也不会回退到语言子标签。对于包含 `pt-BR` 本地化的流程，只有 `pt-BR` 能匹配：`pt-br`、`pt_BR` 和 `pt-PT` 均无法匹配。
+以下两种情况遵循其他规则：
 
-当代码未匹配到任何本地化时，流程会静默地以其[默认语言环境](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale)渲染——SDK 不会返回错误，也不会记录警告。
+- 在 Android 6 及更低版本上，用户可能会看到其语言的另一个地区变体的本地化内容。例如，对于 `en-GB`，SDK 会优先使用流程中包含的 `en-GB`；若不存在，则使用流程中的第一个英语本地化，例如 `en-US`。
+- 对于旧版付费墙编辑工具创建的付费墙，SDK 仅尝试列表中的第一种语言。
 
-当代码匹配成功时，Adapty 会将该本地化与默认本地化合并：匹配到的本地化中未定义的字符串和资源，将从默认本地化中获取。
+传入以下三个列表之一。该列表设置 SDK 尝试语言的顺序，但无法添加流程中不存在的语言。
 
-省略语言区域代码并不等同于请求流程的默认本地化设置：SDK 会固定替换为 `en`。如果某个流程的默认语言区域是 `de`，但同时包含 `en` 本地化，它仍会以 `en` 渲染；只有在没有 `en` 本地化时，才会回退到 `de`。
+| 值 | 流程显示语言 | 权衡 |
+|---|---|---|
+| `WidgetsBinding.instance.platformDispatcher.locales` | 设备语言列表中第一个流程支持的语言，即使您的应用未翻译成该语言 | 流程显示的语言可能与应用界面语言不一致 |
+| `Localizations.localeOf(context)` | 应用界面的语言 | 列表中只有一种语言。若流程不支持该语言，用户将看到默认语言。 |
+| `selectedLanguage`，然后 `WidgetsBinding.instance.platformDispatcher.locales` | 先使用应用内语言选择器所选的语言，再使用设备语言 | — |
 
-:::warning
-请严格按照已发布流程中 **Select languages** 字段所示的格式传入语言区域代码，例如应使用 `pt-BR` 而非 `pt-br`。对于旧版付费墙编辑工具创建的付费墙，请传入小写格式的代码，例如 `pt-br`。
+要传递列表，请将其转换为语言区域代码：
 
-不要直接传入系统语言区域标识符。在设置为葡萄牙语（巴西）的设备上，`Platform.localeName` 返回 `pt_BR`，但该值与任何本地化设置都不匹配。在设置为英语（美国）的设备上，`PlatformDispatcher.instance.locale.toLanguageTag()` 返回 `en-US`，但如果流程中只有 `en`，则无法匹配。在传入系统语言区域标识符之前，请将其转换为流程中已有的语言代码。
+```dart showLineNumbers
+// The device languages
+final deviceLocales = WidgetsBinding.instance.platformDispatcher.locales
+    .map((locale) => locale.toLanguageTag())
+    .toList();
+
+// The language of your app's UI
+final appLocales = [Localizations.localeOf(context).toLanguageTag()];
+
+// The language from the language picker in your app, then the device languages
+final pickerLocales = [selectedLanguage, ...deviceLocales];
+```
+
+前两个列表在以下两种情况下会产生不同的结果：
+
+- 您的应用仅支持英语，而流程支持法语和英语。法语用户使用 `platformDispatcher.locales` 时会看到法语，使用 `Localizations.localeOf` 时会看到英语。
+- 您的应用支持韩语，而流程不支持。某个用户的语言优先顺序为韩语、西班牙语，使用 `platformDispatcher.locales` 时会看到西班牙语，使用 `Localizations.localeOf` 时会看到默认语言。
+
+:::tip
+不要传入 `Platform.localeName`。它只包含一种语言，导致 SDK 没有其他语言可供回退。
 :::
 
-### 用户引导 \{#onboardings\}
+默认情况下，操作系统的核心库会自动选择流程的本地化语言。对于旧版付费墙编辑工具创建的付费墙，SDK 只读取 `preferredLocales` 中的第一个语言。如需[更改 SDK 选择本地化语言的方式](#select-a-localization-strategy)，请传入 `localizationStrategy`。
 
-用户引导的本地化在服务端完成，服务端规则兼容多种格式。当你向 [`getOnboarding`](flutter-get-onboardings) 传入 `locale` 时：
+若要在用户于应用内选择语言后以另一种语言显示嵌入式流程，请使用新的 `Key` 重新构建 `AdaptyUIFlowPlatformView`。该 widget 仅在创建其原生视图时读取 `preferredLocales`。
 
-1. locale 字符串会被转换为小写，并将所有下划线（`_`）替换为连字符（`-`）
-2. Adapty 查找与完整 locale 代码完全匹配的本地化内容
-3. 如果未找到匹配项，Adapty 会截取第一个连字符之前的子字符串（例如 `pt-br` 取 `pt`），再次查找匹配的本地化内容
-4. 如果仍未找到匹配项，Adapty 将返回该用户引导默认语言的内容
+:::tip
+为了让流程从流程与付费墙编辑工具中更快打开，使用 SDK 4.6 及更高版本的应用只会加载默认语言环境以及与用户语言匹配的第一个语言环境。当用户切换到其他语言环境时，SDK 会在你的应用下次创建流程视图时下载该语言环境。若要在应用展示流程之前提前下载，请在用户在应用中选择语言后立即调用 `createFlowView`，并将用户选择的语言放在 `preferredLocales` 的最前面。
+:::
 
-这样，`pt_BR`、`pt-BR` 和 `pt-br` 都会解析到同一个用户引导本地化。
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
-## 实现本地化 \{#implementing-localizations\}
+在 [`createFlowView`](flutter-get-pb-paywalls#fetch-the-view-configuration) 或 [`AdaptyUIFlowPlatformView`](flutter-present-paywalls#embed-in-widget-hierarchy) 的 `locale` 参数中传入单个语言代码：设备语言代码，或用户在应用内选择的语言代码。
 
-在 SDK v4 中，获取流程时无需传递语言区域代码——SDK 在构建流程视图时会加载其所有本地化内容，并自动应用其中一个。`getFlow` 和 `getFlowForDefaultAudience` 中的 `locale` 参数对流程不起作用；该参数已被废弃，使用时会输出警告日志。
+```dart showLineNumbers
+final view = await AdaptyUI().createFlowView(
+  flow: flow,
+  locale: 'pt-BR',
+);
+```
 
-- **在编辑工具中构建的流程**：您的应用决定传递哪个语言区域代码，例如设备语言区域或应用内选择器中的语言。将其作为 `createFlowView` 或 `AdaptyUIFlowPlatformView` 的 `locale` 参数传入。该参数为可选项——省略时，流程将以 `en` 渲染，或在流程没有 `en` 本地化时以其[默认语言区域](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale)渲染。
+匹配是精确的。SDK 会将你传入的代码与流程的本地化代码逐字符进行比较：不会改变大小写，不会将下划线（`_`）替换为连字符（`-`），也不会回退到语言子标签。对于包含 `pt-BR` 本地化的流程，只有 `pt-BR` 能匹配：`pt-br`、`pt_BR` 和 `pt-PT` 均无法匹配。
 
-  `AdaptyUIFlowView.locale` 报告视图构建时使用的本地化语言。该功能需要 Flutter SDK 4.0.3 配合 iOS 原生 4.0.2 和 Android 4.0.1 版本，使用旧版原生 SDK 时返回 `null`。
-- **自定义（远程配置）付费墙**：`getFlow` 在 `flow.remoteConfigs` 中返回所有已配置的本地化内容。每个条目包含 `locale` 语言代码和配置内容（`data` 字符串，或已解析的 `dictionary`）。请自行选择匹配用户的条目并设置回退逻辑：
+当代码与任何本地化均不匹配时，流程会静默地以其[默认语言](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale)渲染——SDK 不会返回错误，也不会记录警告。
+
+省略语言代码并不等同于请求流程的默认本地化：SDK 会固定替换为 `en`。若一个流程的默认语言为 `de`，但同时包含 `en` 本地化版本，则仍会以 `en` 渲染；只有当该流程不包含 `en` 本地化时，才会回退到 `de`。
+
+:::warning
+传入的语言代码必须与已发布流程中 **Select languages** 字段的大小写完全一致，例如应传 `pt-BR` 而非 `pt-br`。对于旧版付费墙编辑工具创建的付费墙，请传入小写代码，如 `pt-br`。
+
+不要直接传递系统语言区域标识符。在设置为葡萄牙语（巴西）的设备上，`Platform.localeName` 返回 `pt_BR`，但该值与任何本地化配置都不匹配。在设置为英语（美国）的设备上，`PlatformDispatcher.instance.locale.toLanguageTag()` 返回 `en-US`，而流程中只有 `en`，同样无法匹配。在传递系统语言区域标识符之前，请将其转换为流程中已有的语言代码。
+:::
+
+</TabItem>
+</Tabs>
+
+## 测试用户看到的本地化版本 \{#test-which-localization-a-user-sees\}
+
+<Tabs groupId="flutter-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+要了解用户看到的是哪种本地化版本，请在设备上测试该流程：
+
+1. 在应用的 debug 构建中，打印 flow 视图的 `locale`。它包含当前显示的本地化语言代码：
+
+   ```dart showLineNumbers
+   final view = await AdaptyUI().createFlowView(
+     flow: flow,
+     preferredLocales: preferredLocales,
+   );
+   debugPrint('Flow locale: ${view.locale}');
+   ```
+
+   对于 `AdaptyUIFlowPlatformView`，在 `onDidAppear` 回调中打印 `view.locale`。
+2. 在设备设置中，将测试语言移到语言列表的顶部。
+3. 从 IDE 运行应用，并打开流程。
+4. 在调试控制台中，找到以 `Flow locale:` 开头的行。看板中以小写形式显示相同的代码：`pt-br` 对应 `pt-BR`。
+
+如需在不更改设备设置的情况下测试某种语言，可在调试构建中传入固定的 `preferredLocales` 列表，例如 `['pt-PT']`。
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
+
+当您传入的语言代码与流程的任何本地化版本均不匹配时，SDK 会默认使用默认语言，不会抛出错误或打印警告。如需确认用户实际看到的是哪个本地化版本，请在设备上测试该流程：
+
+1. 在应用的调试构建中，打印流程视图的 `locale`。在 SDK 4.0.3 及更高版本中，它包含当前显示本地化版本的语言代码：
+
+   ```dart showLineNumbers
+   final view = await AdaptyUI().createFlowView(
+     flow: flow,
+     locale: 'pt-BR',
+   );
+   debugPrint('Flow locale: ${view.locale}');
+   ```
+
+   对于 `AdaptyUIFlowPlatformView`，在 `onDidAppear` 回调中打印 `view.locale`。
+2. 在设备设置中，选择测试语言和地区。
+3. 从 IDE 运行应用，并打开流程。
+4. 在调试控制台中，找到以 `Flow locale:` 开头的行。如果代码与您传入的代码不同，说明该流程没有完全匹配该代码的本地化内容。
+
+如需在不更改设备设置的情况下测试某个代码，可在调试构建中传入固定的 `locale`，例如 `'pt-BR'`。
+
+</TabItem>
+</Tabs>
+
+当流程的某些部分仍以默认语言显示时，说明当前本地化缺少对应翻译。请在 Flow & Paywall Builder 中[翻译缺失的内容](add-paywall-locale-in-adapty-paywall-builder#manage-localizations-and-translations)来填补空缺。
+
+## 选择要添加到流程中的语言区域 \{#select-which-locales-to-add-to-a-flow\}
+
+要覆盖大多数用户，不必添加所有可能的语言区域。在 **Select languages** 字段中[添加语言区域](add-paywall-locale-in-adapty-paywall-builder#add-and-set-up-a-locale)时，请遵循以下三条规则：
+
+- 添加不带地区代码的语言。例如，`de` 覆盖德国、奥地利和瑞士的德语用户。
+- 只有在同一语言存在第二个翻译版本时，才需要添加带地区的语种，例如在已有 `fr` 的情况下添加 `fr-ca`。
+- 添加用户实际使用的所有语言。SDK 不会自动将一种语言映射到另一种语言，例如不会将加泰罗尼亚语映射到西班牙语。如果流程中没有加泰罗尼亚语，加泰罗尼亚语用户将看到其偏好语言列表中流程支持的下一个语言，或默认语种。
+
+:::important
+这些规则需要 Flutter SDK 4.6 或更高版本。使用 Adapty SDK 4.0 到 4.4 的应用只传递一个语言区域代码。这些用户看到的流程本地化版本可能与 SDK 4.6 用户不同。请保留这些应用传递的所有代码，例如已有的 `zh` 或 `pt-br`。
+:::
+
+### 为中文、西班牙语和葡萄牙语选择代码 \{#select-codes-for-chinese-spanish-and-portuguese\}
+
+**Select languages** 字段中，中文、西班牙语和葡萄牙语各有多个代码。请从表格中添加相应代码：
+
+| 语言 | 添加 | 用户看到的内容 |
+|---|---|---|
+| 中文 | `zh-hans` 和 `zh-hant`，而非新增 `zh`。仅在需要单独的香港翻译时才添加 `zh-hk`。 | 中国大陆和新加坡用户看到 `zh-hans`，台湾、香港和澳门用户看到 `zh-hant`。 |
+| 粤语 | `yue`，始终与 `zh-hant` 一起使用 | 设备语言为粤语的用户看到 `yue`，设备语言为繁体中文的用户看到 `zh-hant`。若不添加 `zh-hant`，设备设置为繁体中文的 iOS 用户将看到书面粤语。 |
+| 西班牙语 | `es` 和 `es-419`，而非新增 `es-mx` | 西班牙用户看到 `es`，拉丁美洲和美国用户看到 `es-419`。 |
+| 葡萄牙语 | `pt-br` 用于巴西葡萄牙语，`pt` 用于欧洲葡萄牙语 | 巴西用户看到 `pt-br`，葡萄牙用户看到 `pt`。 |
+
+如果您的流程已针对同一语言的多个地区变体进行了本地化，请同时提供一个不含地区信息的语言环境作为兜底——以覆盖那些不在您明确支持范围内的语言变体。如果没有这样的回退机制，iOS 上来自其他地区的用户将被随机分配到该语言组中的某个语言环境，而您无法控制具体是哪一个。例如，语言设置为 `es-MX` 的用户可能看到 `es-ar`、`es-co` 或 `es-es`。为了覆盖此类用户，请添加不含地区信息的 `es` 语言环境，或泛美洲通用的 `es-419` 语言环境。
+
+### 从推荐的语言区域集合开始 \{#start-from-a-recommended-set-of-locales\}
+
+如需分阶段规划翻译工作，可从以下三个集合中选择一个。每个集合均包含前一个集合的所有内容。
+
+| 集合 | 语言区域 | 总数 |
+|---|---|---|
+| 最小集合 | `en`, `es`, `pt-br`, `fr`, `de`, `it`, `ru`, `ja`, `ko`, `zh-hans`, `zh-hant` | 11 |
+| 扩展集合 | 最小集合，以及 `tr`, `pl`, `nl`, `sv`, `da`, `no`, `fi`, `uk`, `ar`, `he`, `hi`, `id`, `th`, `vi`, `es-419`, `pt` | 27 |
+| 广泛集合 | 扩展集合，以及 `cs`, `sk`, `hu`, `ro`, `el`, `bg`, `hr`, `sl`, `lt`, `lv`, `et`, `ca`, `kk`, `ms`, `fil`, `fa`, `ur`, `bn`, `ta`, `te`, `mr`, `fr-ca` | 49 |
+
+在这些组合中，用户看到的语言环境如下：
+
+- 在最小组合中，`es` 覆盖所有国家的西班牙语用户，`pt-br` 也覆盖葡萄牙的葡萄牙语用户。
+- 在扩展组合中，`es-419` 和 `pt` 是额外的翻译。有了它们，`es` 专为西班牙服务，`pt` 专为葡萄牙服务。请将 `pt` 翻译为欧洲葡萄牙语。
+- 加泰罗尼亚语和马来语用户只会看到各自的语言环境：`ca` 或 `ms`。SDK 不会向他们显示西班牙语或印度尼西亚语。
+
+### 选择默认语言环境 \{#select-the-default-locale\}
+
+当流程中没有用户所使用的语言时，用户将看到默认语言环境。新建流程时，`en` 是唯一的语言环境，也是默认语言环境。如需更改，请[将其他语言环境设为默认值](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale)。
+
+默认语言环境请遵循以下三条规则：
+
+- 对于没有匹配语言区域的用户，请选择他们大多数人能理解的语言。通常是英语，而不是你主要市场所用的语言。
+- 请完整翻译默认语言区域。没有匹配语言区域的用户将看到整个流程的默认语言区域内容。有匹配语言区域的用户则看到其对应语言的内容。任何未翻译的部分将以默认语言区域显示。
+- 不要选择使用两种书写系统的语言，例如中文。使用另一种书写系统的用户可能无法阅读默认语言区域的内容。
+
+## 选择本地化策略 \{#select-a-localization-strategy\}
+
+`localizationStrategy` 参数用于设置 SDK 如何为流程选择本地化语言。默认值为 `AdaptyUILocalizationStrategy.auto`，在此模式下，SDK 会针对两种编辑工具的流程采用不同的处理方式：
+
+- 对于来自 Flow & Paywall Builder 的流程，由操作系统的核心库负责选择本地化语言。
+- 对于来自旧版付费墙编辑工具的付费墙，SDK 仅读取 `preferredLocales` 中的第一个语言。
+
+对于使用旧版付费墙编辑工具创建的付费墙，SDK 会先查找第一语言完整代码对应的语言包，再尝试该代码的缩短版本（如 `pt-br`，然后是 `pt`），如果都找不到则显示默认语言包。SDK 会忽略 `preferredLocales` 中的其他语言，即使重新发布付费墙也如此。如需让 SDK 遍历 `preferredLocales` 中的所有语言，请[将付费墙迁移至流程与付费墙编辑工具](convert-paywall-to-flow)，然后通过流程版位提供新的流程。
+
+要更改 SDK 将用户语言与流程语言环境进行匹配的方式，请在 `localizationStrategy` 参数中传入以下值之一：
+
+- `AdaptyUILocalizationStrategy.system`：操作系统核心库负责选择每个流程和旧版付费墙编辑工具付费墙的本地化语言。
+- `AdaptyUILocalizationStrategy.legacy`：SDK 仅读取每个流程的第一种语言。该值不会还原 SDK 4.4 的精确匹配行为。不要将 `legacy` 用于流程与付费墙编辑工具中的流程——它会遗漏包含地区或文字代码的语言标签，例如 `pt-BR`。
+- `AdaptyUILocalizationStrategy.custom(resolver, fallbackResolver: ...)`：[由您的代码选择本地化语言](#pick-a-flows-localization-in-your-own-code)。
+
+### 在代码中自定义选择流程的本地化语言 \{#pick-a-flows-localization-in-your-own-code\}
+
+:::important
+自定义本地化解析器会在流程初次加载时增加延迟，并引入一个额外的故障点。请谨慎使用。
+:::
+
+有些语言拥有多种书写系统（即文字）。例如，阿塞拜疆语同时存在拉丁文字和西里尔文字两种形式。带有 `az` 标签的流程仅匹配主要书写系统（拉丁文字）的阿塞拜疆语。当设备语言设置为西里尔文字阿塞拜疆语（`az-Cyrl`）而非拉丁文字时，流程将以默认语言环境显示。若希望显示 `az`，或希望按自定义规则选择本地化语言，请编写一个 `AdaptyUICustomLocalizationResolver` 类型的函数，然后通过 `localizationStrategy` 参数将其传入 `AdaptyUILocalizationStrategy.custom`。
+
+```dart showLineNumbers
+String? resolveLocalization(
+  List<String> preferredLocales,
+  AdaptyUILocalizationSource source,
+) {
+  // Show `az` when the first language is Azerbaijani in Cyrillic script
+  if (preferredLocales.isNotEmpty &&
+      preferredLocales.first.toLowerCase().startsWith('az-cyrl') &&
+      source.locales.contains('az')) {
+    return 'az';
+  }
+  return null; // fallbackResolver selects the localization
+}
+
+final view = await AdaptyUI().createFlowView(
+  flow: flow,
+  preferredLocales: preferredLocales,
+  localizationStrategy: AdaptyUILocalizationStrategy.custom(resolveLocalization),
+);
+```
+
+iOS 和 Android 的语言匹配规则不同，因此同一用户在不同平台上可能看到不同的流程本地化版本。SDK 会在两个平台上调用你的自定义解析器，从而确保用户看到相同的本地化内容。
+
+以下规则适用于解析器：
+
+- 如果流程只有一种本地化，SDK 不会调用解析器，直接以该本地化显示流程。
+- 如果流程有多种本地化，SDK 会将应用传入的列表和一个包含流程 `locales` 与 `defaultLocale` 的 `AdaptyUILocalizationSource` 传给解析器。即使列表为空，SDK 也会调用解析器。`locales` 的顺序不固定。
+- 若要显示某种本地化，需从 `locales` 或 `defaultLocale` 中返回对应的语言代码，且大小写必须完全一致：应返回 `ar`，而非 `AR`。
+- 如果解析器返回其他代码、`null`，或抛出异常，SDK 会使用 `fallbackResolver` 中的解析器。若未设置 `fallbackResolver`，SDK 将使用 `AdaptyUILocalizationResolver.auto`。
+- 请直接返回语言代码，而非 `Future`：SDK 在 UI 线程上同步调用解析器。
+- 请立即返回语言代码，不要执行网络请求或其他耗时操作：解析器返回之前，应用 UI 会处于无响应状态。超过短暂超时后，SDK 将使用 `fallbackResolver` 并忽略迟到的返回值。
+
+## Adapty 中的语言代码标准 \{#locale-code-standard-at-adapty\}
+
+Adapty 语言代码遵循 [BCP 47 标准](https://en.wikipedia.org/wiki/IETF_language_tag)：由语言子标签和可选的文字或地区子标签组成，以连字符分隔。**Select languages** 字段中的代码均为小写形式：`en`（英语）、`pt-br`（葡萄牙语，巴西）、`zh-hans`（简体中文）和 `zh-hant`（繁体中文）。
+
+## 本地化自定义付费墙和用户引导 \{#localize-custom-paywalls-and-onboardings\}
+
+SDK 4.6 仅更改了流程的本地化规则。自定义付费墙和用户引导的工作方式与 SDK 4.4 相同。
+
+### 按语言选取自定义付费墙的远程配置 \{#pick-a-custom-paywalls-remote-config-by-language\}
+
+`getFlow` 和 `getFlowForDefaultAudience` 的 `locale` 参数已废弃，调用时会输出警告，不再生效。对于自定义付费墙，`getFlow` 会在 `flow.remoteConfigs` 中返回所有已配置的本地化内容。每条记录包含一个 `locale` 代码和配置内容（`data` 字符串或解析后的 `dictionary`）。请自行编写回退逻辑，选取适合当前用户的条目：
 
 ```dart showLineNumbers
 
@@ -73,7 +291,20 @@ final config = flow.remoteConfigs.firstWhereOrNull((c) => c.locale == 'en') ??
 // read your values from config?.dictionary
 ```
 
-Adapty 以 [Adapty 语言区域代码标准](#locale-code-standard-at-adapty) 中描述的格式存储这些 `locale` 代码。SDK 不会将远程配置与语言区域进行匹配，因此具体使用哪个条目由你的应用自行决定。
+Adapty 按照 [Adapty 语言代码标准](#locale-code-standard-at-adapty) 中描述的格式存储这些 `locale` 代码。SDK 不会将远程配置与语言代码进行匹配，因此具体使用哪个条目由您的应用自行决定。
+
+### 将语言环境传递给用户引导 \{#pass-a-locale-to-an-onboarding\}
+
+<OnboardingDeprecation />
+
+`getOnboarding` 在 SDK 4.6 中保留了 `locale` 参数。当你向 [`getOnboarding`](flutter-get-onboardings) 传递 `locale` 时，服务器会选择对应的本地化版本：
+
+1. 语言环境字符串将被转换为小写，并将所有下划线（`_`）替换为连字符（`-`）
+2. Adapty 查找与完整语言环境代码完全匹配的本地化内容
+3. 如果未找到匹配项，Adapty 取第一个连字符之前的子字符串（例如 `pt-br` 对应 `pt`），并查找匹配的本地化内容
+4. 如果仍未找到匹配项，Adapty 返回该用户引导默认语言环境的内容
+
+这样，`pt_BR`、`pt-BR` 和 `pt-br` 都会解析为同一个用户引导本地化内容。
 
 </SDKv4>
 
@@ -81,13 +312,13 @@ Adapty 以 [Adapty 语言区域代码标准](#locale-code-standard-at-adapty) �
 
 ## 为什么这很重要 \{#why-this-is-important\}
 
-有几种情况下需要用到语言区域代码——例如，当你尝试为当前应用的本地化版本获取正确的付费墙时。
+语言区域代码在某些场景下会发挥关键作用——例如，当你需要为应用程序当前的本地化版本获取正确的付费墙时。
 
-由于语言区域代码比较复杂，且在不同平台之间可能存在差异，我们为所有支持的平台制定了一套内部标准。正因为这些代码较为复杂，理解你究竟向我们的服务器发送了什么内容以获取正确的本地化版本，以及后续会发生什么，就变得尤为重要——这样你才能始终获得预期的结果。
+由于语言区域代码比较复杂，且在不同平台之间可能存在差异，我们为所有支持的平台制定了一套统一的内部标准。但正因为这些代码较为复杂，你务必清楚地了解：你向我们服务器发送的究竟是什么，以及服务器接收后会如何处理——这样你才能始终获得预期的本地化内容。
 
-## Adapty 的语言代码标准 \{#locale-code-standard-at-adapty\}
+## Adapty 的区域代码规范 \{#locale-code-standard-at-adapty\}
 
-Adapty 的语言代码采用略经修改的 [BCP 47 标准](https://en.wikipedia.org/wiki/IETF_language_tag)：每个代码由小写子标签组成，各子标签之间用连字符分隔。示例：`en`（英语）、`pt-br`（葡萄牙语（巴西））、`zh`（简体中文）、`zh-hant`（繁体中文）。
+在区域代码方面，Adapty 使用了略经修改的 [BCP 47 标准](https://en.wikipedia.org/wiki/IETF_language_tag)：每个代码由小写子标签组成，以连字符分隔。示例：`en`（英语）、`pt-br`（葡萄牙语（巴西））、`zh`（简体中文）、`zh-hant`（繁体中文）。
 
 ## 语言区域代码匹配 \{#locale-code-matching\}
 

@@ -159,8 +159,9 @@ Other platforms except Android weren't re-checked: read their SDK before stating
 Android 4.5.0 (SDK source, 2026-11-26) has the same shape: `preferredLocales: List<String>` is required,
 and `AdaptyUiLocalizationStrategy` offers `Auto`, `System`, `Legacy`, and `Custom(resolver, fallbackResolver)`.
 `System` asks Android resource selection: language and script must match, then the closest region wins
-(`es-MX` > `es-419` > `es`), with the synonyms `tl`/`fil`, `no`/`nb`, `mo`/`ro`. Below API 24 it takes
-the first flow localization with the same language and script, in the flow's order. `Auto` uses
+(`es-MX` > `es-419` > `es`), with the synonyms `tl`/`fil`, `no`/`nb`, `mo`/`ro`. Below API 24, for
+each preferred locale, the SDK first checks for an exact match. If none exists, it selects the first
+flow localization with the same language and script. `Auto` uses
 `Legacy` below schema format 5.0.0, the same split as iOS in practice (old Paywall Builder paywalls only).
 `Legacy` lowercases the passed code and drops subtags from the end, but compares the flow's IDs as
 written. Android differs from iOS on Cantonese and Norwegian: `yue` gets no `zh-Hant`, `zh-Hant-HK`
@@ -237,8 +238,9 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
   property list.
 - **`troubleshoot-paywall-builder` is not a general troubleshooting reference.** Six of the seven carry
   the same two causes and nothing else (configuration fetch fails → the **Show on device** toggle;
-  doubled view count → a manual `logShowFlow`/`logShowPaywall` call that a builder-rendered flow
-  already makes), then close with an "Other issues" section pointing at the platform's migration
+  doubled view count → a manual `logShowFlow`/`logShowPaywall` call for a paywall from the old Paywall
+  Builder, whose views the SDK already reports; for a Flow & Paywall Builder flow the call doesn't double
+  views but breaks view attribution and makes **Views** approximate, per `how-adapty-analytics-works`), then close with an "Other issues" section pointing at the platform's migration
   guides; KMP has only the two causes. A new symptom either fits that shape — one issue, one reason,
   one solution — or it belongs in the article that owns the mechanism.
 - **The boundary against `sdk-flows-manual` is who renders, and it decides what gets written, not just
@@ -440,6 +442,14 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
   ships on native iOS 4.6.0 or later; from then, on iOS it loads one localization and the default one.
   The same holds for Android once its SDK adopts per-locale layouts. `flow-size` (flow-logic zone)
   carries the iOS 4.6 exception in its text-content bullet.
+  **Updated 2026-12-03:** the Android SDK adopts per-locale layouts in 4.6 (unreleased Android SDK 4.6
+  code, read 2026-12-03: the SDK picks the localization before loading and requests the layout for that
+  one only; a cached copy serves only a request for the same localization). Docs decision, 2026-12-03:
+  the docs treat the 4.6 one-localization download as universal and write "On SDK 4.6 and later, apps
+  …", without platform names, even where a wrapper's 4.6.0 still pins Android 4.5.0 (React Native
+  4.6.0 on its release branch, 2026-12-03). `flow-size` now says this in its text-content bullet and its
+  cache paragraph; the Flutter localization article (rewritten for 4.6 on 2026-12-03) carries it as a
+  tip, and `flutter-optimize-paywall-fetching` in its data-source list and checklist.
 - **The `flow-input` family is five reusables plus per-platform code** (added 2026-09-07).
   `FlowInputPrerequisites`, `FlowInputVerify`, `FlowInputTiming`, `FlowInputParams`,
   `FlowInputLimitations` in `src/components/reusable/` carry every platform-independent sentence,
@@ -535,7 +545,7 @@ and are deliberately not repeated here.
 | How a ticket says it | Where it actually lives |
 |---|---|
 | "paywall doesn't show on device", "blank paywall", "view configuration fetch fails" | `troubleshoot-paywall-builder`. Almost always the **Show on device** toggle or a missing view configuration — check `hasViewConfiguration` before anything else. |
-| "impressions doubled", "analytics counted twice", "view count inflated" | `troubleshoot-paywall-builder`. The cause is a manual `logShowPaywall` call that a builder-rendered flow already makes. |
+| "impressions doubled", "analytics counted twice", "view count inflated" | `troubleshoot-paywall-builder`. The cause is a manual `logShowFlow`/`logShowPaywall` call for a paywall from the old Paywall Builder, whose views the SDK already reports. |
 | "button does nothing", "close button won't dismiss", "login button", "terms of use link" | `handle-paywall-actions`. All builder buttons arrive as one action callback keyed by a custom action ID. On iOS, an implementation of `flowController(_:didPerform:)` replaces the default handling of every action, so one without `.close` and `.openURL` cases leaves the close button and links dead. A `.custom` action never closes the flow (AdaptySDK-iOS 4.4.0 `Sources.AdaptyUI/AdaptyUI+DefaultConfiguration.swift`; 2026-11-18). |
 | "Android back button doesn't close the paywall" | `handle-paywall-actions` — a distinct case from the close button, and Android-only. |
 | Either of the two rows above **but the ticket says "after we upgraded"** | Check `sdk-migrations` first, then come back. v4 changed two defaults without breaking the build: the system back press is now consumed, and the default purchase handler no longer dismisses the view. A handler that "stopped being called" after an upgrade is a migration symptom, not a wiring mistake — and on iOS and Android that content is prose inside the guide's `## Handling events`, not a named section. |

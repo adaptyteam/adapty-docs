@@ -36,7 +36,7 @@ Asegúrate de que tienes:
 
 El flow muestra los precios de Stripe a través de etiquetas personalizadas. Una etiqueta personalizada es un valor de texto que tu aplicación pasa al flow cuando lo carga. Adapty no formatea el valor de una etiqueta personalizada, así que pasa cada precio en el formato que los usuarios ven, por ejemplo, "$29.00".
 
-1. En el Flow & Paywall Builder, [crea una variable de tipo **String**](flow-custom-tags#create-a-custom-tag) para cada precio, por ejemplo `stripe_monthly_price` y `stripe_annual_price`, y selecciona **Value comes from outside the app**. Define el **Initial value** de cada variable con tu precio actual. Los usuarios verán el valor inicial si tu app no puede cargar los precios, así que asegúrate de que coincidan con tus precios de Stripe.
+1. En el Flow & Paywall Builder, [crea una variable de tipo **String**](flow-custom-tags#create-a-custom-tag) para cada precio, por ejemplo `stripe_monthly_price` y `stripe_annual_price`, y marca la casilla **Set by the app**. Establece el **Initial value** de cada variable con tu precio actual. Los usuarios verán el valor inicial si tu app no puede cargar los precios, así que mantén esos valores iniciales iguales a tus precios de Stripe.
 2. [Inserta cada etiqueta en un elemento de texto](flow-custom-tags#add-a-custom-tag-to-a-text-element), como la etiqueta de un botón de plan.
 3. En tu app, obtén los precios desde tu backend antes de cargar el flow.
 4. Pasa los precios en el parámetro `customTags` de `AdaptyUIFlowPlatformView`.
@@ -88,7 +88,7 @@ El flow muestra tus productos del App Store con normalidad, y un enlace como «P
 4. Guarda el producto que el usuario selecciona. El flow informa de cada selección al callback `onDidSelectProduct` de `AdaptyUIFlowPlatformView`. Un flow creado en el Flow & Paywall Builder no informa del producto seleccionado de forma predeterminada, así que empieza con el producto que hayas configurado como seleccionado en el builder. Si las variantes de una prueba A/B seleccionan productos diferentes, guarda el predeterminado para cada variante.
 5. Cuando `onDidPerformAction` reciba `pay_with_stripe`, llama a `_payAndClose` desde [Abrir PaymentSheet desde el flow](#open-paymentsheet-from-the-flow) con el plan de Stripe del producto guardado.
 
-El flow muestra los precios de App Store de estos productos, que varían según la tienda. PaymentSheet cobra el precio de Stripe. Para mostrar el precio de Stripe a los usuarios antes de que pulsen, [pásalo como una etiqueta personalizada](#show-stripe-prices-in-the-flow) y muéstralo en la tarjeta de cada plan, por ejemplo "o 29,00 $/mes con tarjeta". Los valores de las etiquetas personalizadas no cambian mientras el flow está abierto, por lo que un solo enlace no puede mostrar el precio del plan seleccionado.
+El flow muestra los precios de App Store para estos productos, que varían según el mercado. PaymentSheet cobra el precio de Stripe. Para mostrar a los usuarios el precio de Stripe antes de que pulsen, [pásalo como una etiqueta personalizada](#show-stripe-prices-in-the-flow) y muéstralo en la tarjeta de cada plan, por ejemplo "o 29,00 $/mes con tarjeta". Los valores de etiquetas personalizadas de `customTags` no cambian mientras el flow está abierto, por lo que un único enlace no puede mostrar el precio del plan seleccionado. Con SDK 4.4.0 o posterior, para mostrar este precio en un enlace, [envíalo al flow](flow-app-values#update-a-custom-tag-in-the-open-flow) cuando el usuario seleccione un producto.
 
 ## Crea la suscripción en tu backend \{#create-the-subscription-on-your-backend\}
 
@@ -344,7 +344,113 @@ Future<void> handleStripeRedirect(Uri uri) async {
 
 En Android, PaymentSheet regresa a tu app sin necesidad de una URL de retorno.
 
-Luego muestra el flow y pasa sus acciones a `StripeCheckout`. Renderiza el flow con el widget [`AdaptyUIFlowPlatformView`](flutter-present-paywalls#embed-in-widget-hierarchy) en su propia ruta y gestiona sus acciones en `onDidPerformAction`. Como el flow es un widget dentro de tu ruta de Flutter, el resultado del PaymentSheet llega a tu app mientras el flow sigue abierto. Para cerrar el flow, haz pop de la ruta:
+Luego muestra el flow y pasa sus acciones a `StripeCheckout`. Renderiza el flow con el widget [`AdaptyUIFlowPlatformView`](flutter-present-paywalls#embed-in-widget-hierarchy) en su propia ruta y gestiona sus acciones en `onDidPerformAction`. Como el flow es un widget dentro de tu ruta de Flutter, el resultado de PaymentSheet llega a tu app mientras el flow está abierto. Para cerrar el flow, haz pop de la ruta:
+
+<Tabs groupId="flutter-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```dart showLineNumbers title="Flutter"
+
+
+class StripeFlowPage extends StatefulWidget {
+  const StripeFlowPage({super.key, required this.stripeFlow});
+
+  final StripeFlow stripeFlow;
+
+  @override
+  State<StripeFlowPage> createState() => _StripeFlowPageState();
+}
+
+class _StripeFlowPageState extends State<StripeFlowPage> {
+  final _checkout = StripeCheckout();
+  bool _hasAppeared = false;
+  bool _isClosing = false; // the route closes after the payment
+
+  bool get _isBusy => _checkout.isPaying || _isClosing;
+
+  /// Pops the route. The screen receives `true` when the user paid.
+  void _close({bool paid = false}) {
+    if (_isClosing || !mounted) return;
+    _isClosing = true;
+    Navigator.of(context).pop(paid);
+  }
+
+  void _onAction(AdaptyUIFlowView view, AdaptyUIAction action) {
+    switch (action) {
+      case CloseAction():
+      case AndroidSystemBackAction():
+        if (_isBusy) return;
+        _close();
+      case OpenUrlAction(:final url, :final openIn):
+        if (_isBusy) return;
+        AdaptyUI().openUrl(url, openIn: openIn).ignore();
+      case CustomAction(:final action):
+        final plan = StripeCheckout.plans[action];
+        if (plan == null || _isBusy) return;
+        _payAndClose(plan, view);
+    }
+  }
+
+  Future<void> _payAndClose(String plan, AdaptyUIFlowView view) async {
+    if (await _checkout.pay(plan, view, showError: _showError)) _close(paid: true);
+  }
+
+  /// Shows the error over the flow
+  Future<void> _showError(String message) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("The payment didn't go through"),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Android's Back button can pop the route instead of reaching the flow
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_isBusy) _close();
+      },
+      child: Scaffold(
+        // Keeps the flow's close button out of the Android status bar.
+        // On iOS, the flow applies the safe area itself.
+        body: SafeArea(
+          top: Platform.isAndroid,
+          bottom: Platform.isAndroid,
+          child: AdaptyUIFlowPlatformView(
+            flow: widget.stripeFlow.flow,
+            preferredLocales: WidgetsBinding.instance.platformDispatcher.locales
+                .map((locale) => locale.toLanguageTag())
+                .toList(),
+            customTags: widget.stripeFlow.customTags,
+            onDidAppear: (_) => _hasAppeared = true,
+            onDidPerformAction: _onAction,
+            onDidReceiveError: (view, error) {
+              debugPrint('Flow error: $error');
+              // The widget stays empty when it can't show the flow.
+              // The flow keeps working after other errors, so keep PaymentSheet open.
+              if (!_hasAppeared && !_isBusy) _close();
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```dart showLineNumbers title="Flutter"
 
@@ -443,9 +549,12 @@ class _StripeFlowPageState extends State<StripeFlowPage> {
 }
 ```
 
-Si tu app establece un observador con `AdaptyUI().setFlowsEventsObserver`, el observador también recibe los eventos de este flow. Gestiona las acciones de Stripe únicamente en `onDidPerformAction`.
+</TabItem>
+</Tabs>
 
-En tu pantalla, carga el flow y empuja su ruta:
+Si tu app define un observador con `AdaptyUI().setFlowsEventsObserver`, el observador también recibe los eventos de este flow. Gestiona las acciones de Stripe únicamente en `onDidPerformAction`.
+
+En tu pantalla, carga el flow y navega a su ruta:
 
 ```dart showLineNumbers title="Flutter"
 
@@ -547,6 +656,6 @@ Si la compra no aparece en Adapty, verifica que tu app use la clave SDK de la ap
 
 ## Limitaciones \{#limitations\}
 
-- **El flow no recibe el resultado de Stripe**: El flow no puede ir a otra pantalla tras un pago de Stripe exitoso, cancelado o fallido. Tu app cierra el flow y muestra lo que viene a continuación.
-- **Los precios en etiquetas personalizadas son texto**: El flow muestra el valor de una etiqueta personalizada tal como lo pasa tu app, y no calcula otros valores a partir de él, como el precio por semana o un descuento. Pasa cada uno de estos valores como su propia etiqueta.
-- **Los valores de etiquetas personalizadas son fijos mientras el flow está abierto**: Para mostrar nuevos precios, carga el flow de nuevo.
+- **El flow no recibe el resultado de Stripe desde PaymentSheet**: Tu app cierra el flow y muestra lo que viene a continuación. En el SDK 4.4.0 o posterior, para mostrar otra pantalla del flow después de que PaymentSheet se cierre, [envía el resultado al flow](flow-app-values#register-the-user-and-wait-for-the-result).
+- **Los precios en las etiquetas personalizadas son texto**: El flow muestra el valor de una etiqueta personalizada tal como lo pasa tu app, y no calcula otros valores a partir de él, como el precio por semana o un descuento. Pasa cada uno de estos valores como su propia etiqueta.
+- **Los valores de etiquetas personalizadas de `customTags` son fijos mientras el flow está abierto**: Para mostrar nuevos precios, vuelve a cargar el flow. En el SDK 4.4.0 o posterior, para mostrar nuevos precios sin recarga, [envíalos al flow abierto](flow-app-values#update-a-custom-tag-in-the-open-flow).

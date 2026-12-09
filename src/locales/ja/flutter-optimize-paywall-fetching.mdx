@@ -77,11 +77,11 @@ final flow = await Adapty().getFlow(
 | プロダクト | `createFlowView` または `getPaywallProducts` | なし |
 | 動画ファイル | iOS ではシステムプレーヤー、Android では ExoPlayer（画面レンダリング時） | なし。Android では、ネイティブ SDK が再生済み動画を最大 50 MB までキャッシュ |
 
-`createFlowView` は、以下の順番で3つの場所からレイアウトを検索します：
+`createFlowView` は、以下の順序で3か所からレイアウトを検索します：
 
 1. ネイティブ SDK のディスクキャッシュ（アプリの再起動後も保持されます）。
-2. SDK 4.4 以降向けの[フォールバックファイル](flutter-use-fallback-paywalls)（フローを最後に公開した後にダウンロードしたものが対象）。
-3. ネットワーク経由の Adapty。プリロード後であっても、ラウンドトリップが発生します。アプリが各公開済みバージョンのフローを初めて表示するとき、ネイティブ SDK がこのリクエストを行い、レイアウトをディスクキャッシュに保存します。
+2. SDK 4.4 以降の[フォールバックファイル](flutter-use-fallback-paywalls)（フローを最後に公開した後にダウンロードしたものに限ります）。
+3. Adapty（ネットワーク経由）。プリロード後であってもラウンドトリップが発生します。ネイティブ SDK は、アプリがフローの公開済みバージョンを初めて表示するときと、SDK 4.6 以降ではユーザーが[別のロケールに切り替えた](flutter-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk)後にこのリクエストを送信します。その後、レイアウトをディスクキャッシュに保存します。
 
 `createFlowView`の`loadTimeout`が発火しても、ネイティブSDKはフォールバックしません。AdaptyのAPIに対してレイアウトを再リクエストします。`loadTimeout`はその2回目のリクエストには適用されません。
 
@@ -99,9 +99,38 @@ await Adapty().preloadFlowsForDefaultAudience(placementIds: ['main_paywall']);
 
 フローは画像や動画を Adapty からダウンロードします。最初の画面のメディアを即座に表示するには、アプリバンドルから直接提供してください。これは、既存のネイティブオンボーディングのビジュアルなど、すでに同梱しているメディアを再利用するのに便利な方法です。
 
-1. Flow & Paywall Builderで、画像または動画に[カスタムメディアID](custom-media#custom-media-id)を設定します。そこでアップロードしたファイルはフォールバックとして使用されます。
+1. Flow & ペイウォールビルダーで、画像または動画に[カスタムメディアID](custom-media#custom-media-id)を設定します。そこにアップロードしたファイルがフォールバックとして使用されます。
 2. ファイルをFlutterのアセットに追加し、`pubspec.yaml`の`assets`に記載します。
-3. フロービューを作成する際に、`customAssets`でそのIDに対応するバンドルファイルを渡します。
+3. フロービューを作成する際に、`customAssets`でそのIDに対応するバンドル済みファイルを渡します。
+
+<Tabs groupId="flutter-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```dart showLineNumbers
+// "welcome_video" is the custom media ID set in the Flow & Paywall Builder
+final bundledAssets = {
+  'welcome_video': AdaptyCustomAsset.localVideoAsset(
+    assetId: 'assets/videos/welcome.mp4',
+  ),
+};
+
+try {
+  final preferredLocales = WidgetsBinding.instance.platformDispatcher.locales
+      .map((locale) => locale.toLanguageTag())
+      .toList();
+
+  final view = await AdaptyUI().createFlowView(
+    flow: flow,
+    preferredLocales: preferredLocales,
+    customAssets: bundledAssets,
+  );
+} on AdaptyError catch (e) {
+  // handle the error
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```dart showLineNumbers
 // "welcome_video" is the custom media ID set in the Flow & Paywall Builder
@@ -121,11 +150,14 @@ try {
 }
 ```
 
+</TabItem>
+</Tabs>
+
 バンドルされたファイルはアプリのダウンロードサイズを増加させるため、ユーザーが最初に目にするメディアのみをバンドルしてください。
 
-バンドルされた画像は待ち時間なしで表示されますが、ネイティブ SDK はバックグラウンドでアップロードされた画像を引き続きダウンロードします。
+バンドルされた画像は待ち時間なしに表示されますが、ネイティブ SDK はバックグラウンドでアップロードされた画像を引き続きダウンロードします。
 
-バンドルされていないメディアも即座に表示されます。フローのレイアウトには各画像の低解像度コピー（動画のスチルフレームを含む）が含まれており、フルファイルが読み込まれるまでの間、それが表示されます。
+バンドルしていないメディアもすぐに表示されます。フローのレイアウトには各画像（動画のスチルフレームを含む）の小さな低解像度コピーが含まれており、フルファイルが読み込まれるまでその画像が表示されます。
 
 `customAssets` の完全なリファレンスについては、[アセットのカスタマイズ](flutter-get-pb-paywalls#customize-assets)を参照してください。
 
@@ -133,8 +165,9 @@ try {
 
 接続状況が常に悪い市場（地方、交通機関内、ルーティング障害の影響を受ける地域など）向けの設定：
 
-- `fetchPolicy: AdaptyFlowFetchPolicy.returnCacheDataElseLoad` を、最初のフェッチ以外すべてに設定する。
+- `fetchPolicy: AdaptyFlowFetchPolicy.returnCacheDataElseLoad` を、最初のフェッチ以外のすべてのフェッチに設定する。
 - Adapty ダッシュボードのすべてのプレースメントに[フォールバックペイウォール](fallback-paywalls)を設定する。
-- `loadTimeout` をスピードとターゲティングのバランスを考慮して設定する。タイムアウトを短くするとユーザーにはより早くフォールバックが表示される。長くするとターゲティングされたフローが読み込まれる時間が増える。
+- `loadTimeout` をスピードとターゲティングのバランスを取りながら設定する。タイムアウトを短くするとユーザーはフォールバックをより早く見ることができ、長くするとターゲットされたフローがロードする時間が増える。
 - [フローを軽量に保つ](flow-size)ことで、レイアウトのダウンロードが速くなる。
-- `getProfile()` の完了を待ってフローを表示しない。`getFlow` は独立して呼び出し、プロファイルの取得が遅くてもUIがブロックされないようにする。
+- SDK 4.6 以降にアップデートする。Flow & Paywall Builder のフローでは、デフォルトロケールと [`preferredLocales`](flutter-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk) に一致する最初のロケールのレイアウトのみをダウンロードする。
+- `getProfile()` でフロー表示をブロックしない。`getFlow` を独立して呼び出すことで、プロファイルの取得が遅くても UI がブロックされない。

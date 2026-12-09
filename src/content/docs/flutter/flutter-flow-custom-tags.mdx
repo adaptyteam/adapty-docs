@@ -4,7 +4,7 @@ description: "Pass a value from your Flutter app to a flow, and show it in a tex
 metadataTitle: "Pass data to flows | Flutter SDK | Adapty Docs"
 ---
 
-A [custom tag](flow-custom-tags) is a custom variable with a value from your app. After you select **Value comes from outside the app** in a variable's settings, your app can set its value through the Adapty SDK. For example, a text element contains "Coins:" and a custom tag. If your app passes "120" for the tag, users see "Coins: 120".
+A [custom tag](flow-custom-tags) is a String variable with the **Set by the app** checkbox selected. Your app sets its value through the Adapty SDK. For example, a text element contains "Coins:" and a custom tag. If your app passes "120" for the tag, users see "Coins: 120".
 
 ## Before you start
 
@@ -27,6 +27,36 @@ The SDK reads the values once, when it creates the view, so they don't change wh
 <Tabs>
 <TabItem value="standalone" label="Standalone screen" default>
 
+<Tabs groupId="flutter-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```dart showLineNumbers title="Flutter"
+final customTags = {
+  'username': 'DragonSlayer42',
+  'coins': '1,250',
+};
+
+try {
+  final preferredLocales = WidgetsBinding.instance.platformDispatcher.locales
+      .map((locale) => locale.toLanguageTag())
+      .toList();
+
+  final view = await AdaptyUI().createFlowView(
+    flow: flow,
+    preferredLocales: preferredLocales,
+    customTags: customTags,
+  );
+  await view.present();
+} on AdaptyError catch (e) {
+  // handle the error
+} catch (e) {
+  // handle the error
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
+
 ```dart showLineNumbers title="Flutter"
 final customTags = {
   'username': 'DragonSlayer42',
@@ -47,7 +77,29 @@ try {
 ```
 
 </TabItem>
+</Tabs>
+
+</TabItem>
 <TabItem value="embedded" label="Embedded in widget hierarchy">
+
+<Tabs groupId="flutter-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```dart showLineNumbers title="Flutter"
+AdaptyUIFlowPlatformView(
+  flow: flow,
+  preferredLocales: WidgetsBinding.instance.platformDispatcher.locales
+      .map((locale) => locale.toLanguageTag())
+      .toList(),
+  customTags: const {
+    'username': 'DragonSlayer42',
+    'coins': '1,250',
+  },
+)
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```dart showLineNumbers title="Flutter"
 AdaptyUIFlowPlatformView(
@@ -59,10 +111,21 @@ AdaptyUIFlowPlatformView(
 )
 ```
 
+</TabItem>
+</Tabs>
+
 A mounted `AdaptyUIFlowPlatformView` ignores later changes to `customTags`.
 
 </TabItem>
 </Tabs>
+
+To change a custom tag value while the flow is open, or to use it in conditions and transitions:
+
+1. [Update your app to Adapty Flutter SDK 4.4.0](migration-to-flutter-sdk-44) or later.
+2. If your app passes a value for the tag when it loads the flow, leave the tag out of `customTags`. In text, a value from `customTags` has priority over a sent value, and an empty string counts as a value.
+3. [Send the new value to the flow](flow-app-values#send-the-message). Users see it without a tap.
+
+A text element with a `prod_*` or `offer_*` [product variable](onboarding-variables#product-variables), such as the price, never shows a sent value. To show the new value next to a price, put the tag in a separate text element.
 
 <FlowCustomTagsVerify />
 
@@ -85,6 +148,74 @@ If your app already sets custom tag values for old Paywall Builder paywalls, rev
 Collect the weight and the height from the onboarding flow's `flow_user_input` events, as in [Process data from flows](flutter-flow-input). To know that the user reached the last screen, watch for a `flow_screen_showed` event with `is_last_screen` set to `true`, as in [Track flow screen views](flutter-flow-screen-views). When the user closes the onboarding flow after that screen, calculate the BMI. Then create the paywall's view, and pass the BMI for the `bmi` custom tag.
 
 Add the following methods to the observer you register with `AdaptyUI().setFlowsEventsObserver`. The observer must also implement `flowViewDidFinishRestore` and `flowViewDidReceiveError`, which this example leaves out:
+
+<Tabs groupId="flutter-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```dart showLineNumbers title="Flutter"
+final Map<String, String> bodyAnswers = {};
+bool reachedLastScreen = false;
+
+void flowViewDidReceiveAnalyticEvent(
+  AdaptyUIFlowView view,
+  String name,
+  Map<String, dynamic> params,
+) {
+  if (name == 'flow_screen_showed' && params['is_last_screen'] == true) {
+    reachedLastScreen = true;
+    return;
+  }
+  if (name != 'flow_user_input') return;
+
+  final elementId = params['element_id'];
+  final value = params['value'];
+  if (elementId is! String || value is! String) return;
+
+  bodyAnswers[elementId] = value;
+}
+
+void flowViewDidDisappear(AdaptyUIFlowView view) {
+  // The observer receives events from every flow. Reset `bodyAnswers` and
+  // `reachedLastScreen` whenever a flow disappears, so that the paywall
+  // doesn't open again when the user closes it.
+  final answers = Map<String, String>.of(bodyAnswers);
+  final finished = reachedLastScreen;
+  bodyAnswers.clear();
+  reachedLastScreen = false;
+
+  // Number inputs send their values as strings.
+  final weight = double.tryParse(answers['weight'] ?? '');
+  final height = double.tryParse(answers['height'] ?? '');
+  if (!finished || weight == null || height == null || height <= 0) return;
+
+  final heightInMeters = height / 100;
+  final bmi = weight / (heightInMeters * heightInMeters);
+  showBmiPaywall(bmi.toStringAsFixed(1));
+}
+
+Future<void> showBmiPaywall(String bmi) async {
+  try {
+    final flow = await Adapty().getFlow(placementId: 'bmi_paywall');
+    final preferredLocales = WidgetsBinding.instance.platformDispatcher.locales
+        .map((locale) => locale.toLanguageTag())
+        .toList();
+
+    final view = await AdaptyUI().createFlowView(
+      flow: flow,
+      preferredLocales: preferredLocales,
+      customTags: {'bmi': bmi},
+    );
+    await view.present();
+  } on AdaptyError catch (e) {
+    // handle the error
+  } catch (e) {
+    // handle the error
+  }
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```dart showLineNumbers title="Flutter"
 final Map<String, String> bodyAnswers = {};
@@ -142,6 +273,9 @@ Future<void> showBmiPaywall(String bmi) async {
   }
 }
 ```
+
+</TabItem>
+</Tabs>
 
 `toStringAsFixed` always uses a period as the decimal separator. To use the separator of the user's locale, format the BMI with `NumberFormat` from the `intl` package.
 

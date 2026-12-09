@@ -190,6 +190,15 @@ renders the finished flow in an app (that's `sdk-flows-display` for `getFlow`/re
   doesn't declare. Unless the product list returns those keys, which is unverified, offer and intro
   values still render as tokens and the flags still come only from **Preview as**. The docs keep saying
   offer values stay unresolved in the preview; confirm in the UI before changing that.
+  **Superseded 2026-12-03** (builder code on the production line, confirmed in a mock-data capture of
+  the builder): offer and intro values no longer render as tokens. Where the catalog has no offer data,
+  the canvas shows example values by offer type: one free week; three months at half price; three
+  monthly payments at half the monthly price. Only a product with no price keeps the token. The
+  Variables panel gained **Products** and **System** tabs, with an editable preview value under every
+  variable. The flow saves typed values, product switches and the `sdk.version` pick; Elements-tab
+  selections reset on reload, and the SDKs never read any of them. The three payment-mode switches feed
+  conditions only, not the example offer values. Documented in `paywall-device-compatibility-preview`
+  (*Preview products and offers*, *Set preview values in the Variables panel*).
 - **Intro price fields (2026-11-27, builder and transformer code).** `intro_price`,
   `intro_billing_period`, `intro_full_duration` (strings) and `has_intro_price` (boolean, conditions
   only; in text it is a publish error like the other booleans) read the first *paid* phase
@@ -623,9 +632,9 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
 | "product shows as Missing", "off this screen", "Can't publish yet", "the same product appears twice in the panel", "how do I swap a product on every screen" | `paywall-product-block#product-actions`. **Missing** = deleted from the Dashboard catalog; **off this screen** = exists but not on that screen's list (after a panel **Remove**). Two entries for one product = two product-and-offer pairs. **Replace in N places** rewrites every use on one screen and offers the same change on the other screens that use the pair. |
 | "route users by quiz answer", "personalize a screen from an answer", "navigate on tap without a button" | Split by what the ticket actually wants: *which screen comes next* → `onboarding-navigation-branching`; *store the answer and reuse it in text* → `onboarding-variables`; *a worked end-to-end example* → `onboarding-flow-tutorial`. |
 | "if/then/else", "conditional action", "close the flow from a button", "exit-intent offer", "last-chance discount before they leave" | `onboarding-actions` is canon for actions and conditional actions; the close-time discount itself is the `show-offer-on-close` recipe, which implements it as a conditional action on a Boolean flag — not as a separate feature. |
-| "custom action doesn't do anything", "the flow needs the result back", "validate an SMS code inside the flow", "gate the flow behind login", "watch an ad for coins", "rewarded ad button" | `onboarding-actions`. The load-bearing constraint: a custom action is one-way — app code receives the Action ID but cannot return a value into the flow, so anything that depends on a result is split across two placements. **Checked 2026-11-18:** still true in effect, although iOS and Android SDK 4.4.0 both have a public `AdaptyUI.FlowConfiguration.sendAppMessage`: the flow script that the builder compiles ignores app messages (builder and transformer code, 2026-11-17), so don't document it. On iOS 4.4, `.custom(id:arguments:)` never receives arguments from a builder-made flow. A custom action also never closes the flow: the iOS default handler ignores `.custom`, and only `.close` dismisses (AdaptySDK-iOS 4.4.0 `Sources.AdaptyUI/AdaptyUI+DefaultConfiguration.swift`). So whatever app code presents for the action, such as a rewarded ad, opens over the flow. `ios-virtual-currency-top-up` showed this with a rewarded ad until its 2026-11-19 rebuild dropped the ad (reviewer feedback: real games cap rewarded ads per day), so no article shows the case now. |
+| "custom action doesn't do anything", "the flow needs the result back", "validate an SMS code inside the flow", "gate the flow behind login", "watch an ad for coins", "rewarded ad button" | `onboarding-actions` for the builder side (**Send values to your app**, **Continue the flow based on the result**, the **On app value** trigger); `flow-app-values` for the app code. **Corrected 2026-12-03:** a custom action is no longer one-way. With the app-values feature, a custom action carries arguments (a variable, an input, or a typed constant per key), and the app returns a result with `sendAppMessage` and a `{ "type": "set_variables", "values": {...} }` message that an **On app value** trigger reacts to (product decision and builder and transformer feature work, 2026-12-03; the earlier "the compiled script ignores app messages, don't document it" check of 2026-11-17 described the code before that work). Split across two placements only on SDKs earlier than 4.4.0. Release order (product decision, 2026-12-04): the docs PR merges and goes live before the builder release, because the builder's **Set by the app** tooltip and SDK warning link to `flow-app-values` and its `#supported-sdk-versions` section. A custom action also never closes the flow: the iOS default handler ignores `.custom`, and only `.close` dismisses (AdaptySDK-iOS 4.4.0 `Sources.AdaptyUI/AdaptyUI+DefaultConfiguration.swift`). So whatever app code presents for the action, such as a rewarded ad, opens over the flow. `ios-virtual-currency-top-up` showed this with a rewarded ad until its 2026-11-19 rebuild dropped the ad (reviewer feedback: real games cap rewarded ads per day), so no article shows the case now. |
 | "explain why Continue is greyed out", "show a message when the button is disabled", "disable two buttons together", "condition on another element", "States tab", "is the field focused" | `element-states-in-conditions` (2026-11-16). Traps: **Selected** yields to **Disabled** (one state at a time; rule in `flow-design`'s `builder-element-states`), so "which option did users pick" is the group variable on the **Elements** tab, not the state; the canvas shows a state only after the user activates it in the element's **States** section; a condition written outside the builder as a bare comparison saves and validates, but its editor's **Add Condition** does nothing until visibility is switched away and back. **Disabled**, **Active**, and custom states have no variable: the **States** tab is the only route to them. |
-| "hide an element for some users", "show only if the user is on trial", "progress bar", "step indicator", "spinner while the answer is processed" | Element-shaped tickets that are really behaviour: a state-based rule is `onboarding-element-visibility` (which also settles precedence against a Show/Hide *action* in `onboarding-actions`); progress/loading elements are `builder-loaders-and-progress-bars` because they are driven by flow state. Neither is `flow-design`. **Corrected 2026-11-18:** "show only if the user is on trial" is not a visibility rule. A condition can't read what the user owns (a subscription, a tier, an access level, a trial), because conditions read only custom variables, product variables, and element states (`onboarding-actions`, "You can't select a profile attribute or a custom tag in a condition"). `is_free_trial` is the product's offer eligibility, not the user's state. Build a separate flow per group and show it to an audience on the placement. `onboarding-actions` carried the counter-example "If not Premium, is the user on a Trial?" until 2026-11-18. |
+| "hide an element for some users", "show only if the user is on trial", "progress bar", "step indicator", "spinner while the answer is processed" | Element-shaped tickets that are really behaviour: a state-based rule is `onboarding-element-visibility` (which also settles precedence against a Show/Hide *action* in `onboarding-actions`); progress/loading elements are `builder-loaders-and-progress-bars` because they are driven by flow state. Neither is `flow-design`. **Corrected 2026-11-18:** "show only if the user is on trial" is not a visibility rule. A condition can't read what the user owns (a subscription, a tier, an access level, a trial), because conditions read only custom variables, product variables, and element states (`onboarding-actions`: a condition can't read a profile attribute; since 2026-12-04 it can read a custom tag through **Set by the app**, but only the value the app sends, never the tag resolver value). `is_free_trial` is the product's offer eligibility, not the user's state. Build a separate flow per group and show it to an audience on the placement. `onboarding-actions` carried the counter-example "If not Premium, is the user on a Trial?" until 2026-11-18. |
 | "the product name on the card is wrong", "the flow shows the App Store name, not ours", "show how many coins a pack gives" | `onboarding-variables`. On a device, `prod_title` is the store's localized product name (on iOS, StoreKit's `displayName`), never the Adapty product name. The flow gets `localizedTitle`, and the product data the SDK passes to the flow carries no Adapty product name (AdaptySDK-iOS `origin/master`, 2026-11-18: `Sources.UIBuilder/cue/jsBridge.SDKProducts.cue`, `Sources/StoreKit/Entities/AdaptyProduct.swift:35-37`). The `prod_title`-to-`localizedTitle` mapping itself is builder code, not read. The canvas differs: it resolves the catalog title (see the preview row below). No product variable carries a virtual currency amount (builder code, 2026-11-17). So "500 diamonds" is typed text, the store's display name through `prod_title`, or a custom tag, and nothing keeps any of them in sync with the amount in **Link Products**. |
 | "price renders empty", "trial price missing for some users", "localized price in body text", "variable name with dots" | `onboarding-variables`. The usual cause is not a typo: offer variables resolve to empty for users who aren't eligible for that offer, so the text needs a fallback. **Ask which surface the reporter is looking at first** — that is the runtime answer, and in the builder preview the three offer values never resolve at all (see the preview row below), so a ticket filed from the canvas has a different answer from one filed against a device. |
 | "monthly/yearly toggle", "segmented control", "highlight one plan and hide the rest", "slide-up plan picker", "features per tier", "crossed-out price", "percent-off badge" | The recipes, chosen by mechanic rather than by look: `paywall-with-tabs` (multiple product groups on one screen), `show-plans-bottom-sheet` (Show/Hide action), `paywall-features-per-product` (condition on the selected product), `strikethrough-price` (product-variable binding). `flow-builder-recipes` is the index if the ticket is vague, and every one of them assumes the base screen from `basic-paywall-screen` already exists. |
@@ -647,6 +656,62 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
 | "auto-advance", "splash screen should move on by itself", "go to the next screen after the loader", "timer to the next screen" | `flow-screen-transitions#move-users-to-another-screen-automatically`: **On Screen Appear** + **Navigate to Screen** + **Delay**. Traps: **Delay** shows only when **Animation** isn't **None** (an animated type with **Duration** 0 switches at once after the delay); opening an alert, a bottom sheet, a date picker, or a web page, or starting a purchase or a restore, cancels the pending move; coming back to the screen starts the delay again. "After the loader" with a progress bar is not this answer: **On Load Complete** + **Navigate to screen** on the bar itself (`builder-loaders-and-progress-bars#run-actions-when-a-progress-bar-is-full`) waits for 100% with no Delay cap; a spinner never completes, so it still goes through Delay or a Countdown. |
 
 ## Gaps and misses
+
+- **App values (2026-12-03).** New article `flow-app-values` (developer side: message format, write rules,
+  send code, argument code, three examples, minimum SDK versions, platform limits). Like the custom tag
+  articles it belongs to no zone yet (see the unassigned list below). Facts read from public SDK source on
+  2026-12-03: `sendAppMessage` on `AdaptyUI.FlowConfiguration` (AdaptySDK-iOS 4.4.0 and 4.5.0
+  `Sources.AdaptyUI/Paywalls/Rendering/AdaptyFlowConfiguration.swift`; AdaptySDK-Android 4.4.0
+  `adapty-ui/src/main/java/com/adapty/ui/AdaptyUI.kt`, which drops a message sent before the first
+  presentation request and returns at once). For Flutter 4.4.0, send on `AdaptyUIFlowView` from
+  `flowViewDidAppear`. For Unity 4.4.0, call `SendAppMessage` from `FlowViewDidAppear`. React Native
+  4.4.0 sends from `onAppeared` on the presented controller or the embedded `AdaptyFlowView` ref.
+  Capacitor 4.4.0 documents the presented controller and `onAppeared`. The native SDK on Android
+  can drop a Capacitor message even just after `present()` resolves. Verify writes in the flow.
+  Arguments: iOS `.custom(id:arguments:)`, Android `AdaptyUI.Action.Custom.arguments` (integral numbers
+  as `Long`), Flutter `CustomAction.arguments`, Unity `AdaptyUIUserAction.Arguments` (null-valued keys
+  dropped), and `onCustomAction(actionId, args)` from `@adapty/core` 4.4.0 (`{}` when none). The
+  cross-platform iOS encoder omits null argument values (`Sources.AdaptyPlugin/Codable.AdaptyUI/AdaptyUI.Action+Encodable.swift`),
+  so the docs tell readers to treat a missing key like `null`. **Checked 2026-12-04:** the builder
+  labels **Set by the app** (a checkbox), **On app value**, **Arguments**, **Add argument** and the argument
+  field **Argument name** match the feature branch of the builder (not yet shipped UI). The form snippet is a
+  whole `set_variables` message, not an entry for `values`. Send timing read from SDK source on 2026-12-04:
+  native Android has no presented mode (`getFlowView`, `AdaptyFlowView.showFlow`, Compose `AdaptyFlowScreen`);
+  send in `AdaptyFlowEventListener.onFlowShown` or later (AdaptySDK-Android 4.4.2). iOS sends in
+  `flowControllerDidAppear(_:)` or the `didAppear` closure of `.flow`; `FlowConfiguration` is `@MainActor`
+  (AdaptySDK-iOS 4.4.1). Only Android has a resolver that returns `null`; iOS takes a dictionary and the
+  cross-platform SDKs a `customTags` map, where "no value" means the key is left out. No SDK reports when the
+  flow's products have loaded, so the docs tell authors not to use product data in On app value conditions. The minimum versions are the SDK release versions, shown with no
+  device note (owner decision, 2026-12-03). The Kotlin Multiplatform send exists only in a prerelease, so the article lists no
+  KMP version. Before this date the platform pages said `sendAppMessage` and the action arguments were
+  "reserved for future Flow & Paywall Builder capabilities" (React Native, Capacitor, Unity, Flutter);
+  those lines now point to `flow-app-values`, and so do the KMP lines (since 2026-12-04: the KMP pages
+  already describe 4.4.0-beta.1 APIs, and "flows ignore these messages" stopped being true). The custom
+  element `sendMessage`/`send` lines still say "reserved": the custom element half is separate work.
+  **Changed 2026-12-04 (product decision):** the variable form has one checkbox, **Set by the app**, for
+  String, Number, and Boolean; **Value comes from outside the app** is gone. A custom tag is a String with
+  **Set by the app** on, and existing custom tags show it on: app messages write them and conditions can use
+  them. New variables start with the checkbox off. In text the tag resolver value comes first, then the
+  message or **Set Variable** value, then the Initial value; logic never reads the resolver. The resolver must
+  return `null` (not an empty string) for an unknown tag. Several tags in one text fall back one by one (no
+  whole-text fallback). Exception (product decision, 2026-12-05): in a text that also shows a product
+  field, such as `<PRICE> for <user_name/>`, tags get only the resolver value; a sent or Set Variable value
+  doesn't show there, and with no resolver value the text falls back as a whole. `flow-app-values` and
+  `flow-custom-tags` say so. A flow version published before the feature keeps the old behavior (no message
+  writes, whole-text fallback) until it is published again; the pages say so. Preview values of app-set
+  variables show on the canvas and in the `adapty flows config preview` image, never in the Adapty mobile
+  app preview (Test on device), which shows Initial values. Turning the checkbox off makes an ordinary String that messages don't write, but the
+  resolver can still fill its text by name. App-set String names follow the custom tag name rules (reserved
+  SDK names refused). `external` in the flow JSON is legacy: a save writes `appSet` in its place with no app
+  change. Old SDKs (before 4.4.0): Number and Boolean keep the Initial value; a String shows the resolver
+  value in text only. Pages changed: `flow-app-values`, `flow-custom-tags`, `onboarding-variables`,
+  `onboarding-actions`, `flow-common-issues`, the custom tag guides of each platform, the Stripe PaymentSheet
+  guides, and the shared custom tag snippets.
+  **Added 2026-12-08 (product decision):** `flow-app-values#trigger-an-action-with-on-app-value` warns that a
+  screen whose only way out is an **On app value** trigger can keep users on it: in app builds with an Adapty
+  SDK earlier than 4.4.0, when the app doesn't send the value, or when the value matches no rule of the
+  **Conditional Action**. It names three other ways out: a button, an **On Screen Appear** trigger with a
+  delayed **Navigate to Screen**, or a Countdown with an **On Timer End** trigger.
 
 - `migrate-to-flows` is framed as "the bridge" from the legacy builders to flows, and it correctly
   contrasts flows against "Paywall Builder paywall" and "Onboarding" in a table — but it contains **zero
@@ -885,3 +950,8 @@ needed in place.
   with the `mock-screenshots` skill; retake it with **Location while using the app** selected and the
   three sections visible, from the branch that ships the select until it reaches the dashboard's main
   branch.
+- **Archiving a flow is refused while any A/B test that is not archived uses it (backend code,
+  2026-12-07).** Live, draft and stopped tests all block it; only archived tests don't. A draft test isn't
+  assigned to a placement, so a flow on no placement can still be "in use". `archive-flows` says this in
+  its "Before you archive the flow" list. Ticket language: "can't archive the flow, it says it's in use but
+  it isn't on any placement".
