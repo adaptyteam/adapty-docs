@@ -423,6 +423,16 @@ or developer can see and click.
 
 ## Ripple rules
 
+- **The custom element Data section (added 2026-12-09).** The builder settings of a custom element
+  (**Fixed values**, **Variables** rows, the **Include in Localizations** switch) are written once in
+  `flow-custom-elements#data`. The same behavior shows in: the read and send sections of
+  `ios-flow-custom-elements` and `android-flow-custom-elements` (code), the "Exchange values with the flow"
+  section of the five wrapper `*-flow-custom-elements` pages (links only), the two-ways table in
+  `flow-app-values#send-values-from-a-custom-element`, the On app value text of `onboarding-actions`, the
+  config shape in `developer-cli-flows#custom-element-data`, the shared intro snippet
+  `FlowCustomElementsIntro.mdx`, and the recipe setup snippet `CustomElementInputBuilderSetup.mdx` with the
+  seven `*custom-element-input` recipes. A change of a field rule, a direction, or the send call moves all of
+  them.
 - **`flow-funnel` ↔ `flow-metrics` ↔ the seven `*-flow-screen-views` guides (added 2026-10-02).**
   `flow-metrics` points at the funnel twice (intro, and the "not a per-screen funnel" paragraph under
   Metrics controls), and every `<platform>-flow-screen-views` guide in `sdk-flows-display` opens with a tip
@@ -657,6 +667,21 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
 
 ## Gaps and misses
 
+- **Custom element data (2026-12-09).** The native view reads values from **Fixed values** and **Variables** and sends
+  values to flow variables. Read from public SDK source: AdaptySDK-iOS 4.4.0
+  `Sources.UIBuilder/UIBuilder/Public/AdaptyUICustomElementContext.swift` (`payloadDictionary`,
+  `attributedString(_:)`, `textView(_:)`, `asset(_:)`, `imageView(_:)`, `variableValue(_:byKey:)` with Bool,
+  Int32, UInt32, Double, String, and `sendMessage(_:)`), and AdaptySDK-Android 4.4.0 to 4.6.0
+  `adapty-ui/src/main/java/com/adapty/ui/AdaptyCustomElements.kt` (`payloadMap` with Long and Double,
+  `annotatedString`, `text`, `textContent`, `textView`, `asset`, `imageContent`, `imageView`, `binding`
+  with Boolean, Int, Long, Float, Double, String, and `send`, dropped with a warning after the element
+  leaves the screen). The rules of the builder settings, the publish errors and the `customElementMsg`
+  log warning come from the product decisions of 2026-12-09, not from shipped code. Not verified on a
+  device: the read and send samples of the iOS and Android pages and recipes, the log text of the
+  warning, and the redraw of a SwiftUI view on a variable change. The wrapper pages link to the native
+  guides and claim no tested wrapper send; a Flutter device run is pending. The **Fixed values** and **Variables** lists are below **ID**. Their labels and the controls **Create field**,
+  **Value Type**, **Include in Localizations**, **One way**, **Both ways**, and **Missing** have yet to
+  be checked against a released builder.
 - **App values (2026-12-03).** New article `flow-app-values` (developer side: message format, write rules,
   send code, argument code, three examples, minimum SDK versions, platform limits). Like the custom tag
   articles it belongs to no zone yet (see the unassigned list below). Facts read from public SDK source on
@@ -687,7 +712,8 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   "reserved for future Flow & Paywall Builder capabilities" (React Native, Capacitor, Unity, Flutter);
   those lines now point to `flow-app-values`, and so do the KMP lines (since 2026-12-04: the KMP pages
   already describe 4.4.0-beta.1 APIs, and "flows ignore these messages" stopped being true). The custom
-  element `sendMessage`/`send` lines still say "reserved": the custom element half is separate work.
+  element `sendMessage`/`send` lines said "reserved" until 2026-12-09; since then the platform pages and the
+  seven input recipes send with the element context (see the custom element data entry in Gaps and misses).
   **Changed 2026-12-04 (product decision):** the variable form has one checkbox, **Set by the app**, for
   String, Number, and Boolean; **Value comes from outside the app** is gone. A custom tag is a String with
   **Set by the app** on, and existing custom tags show it on: app messages write them and conditions can use
