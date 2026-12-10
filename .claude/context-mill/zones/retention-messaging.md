@@ -13,9 +13,11 @@ On a repeat visit, Apple may reuse its previous result. Adapty hosts the endpoin
 write, localize, and test messages in the dashboard without adding an SDK call or releasing a new app version.
 
 Each App Store subscription can have one enabled **default** message per environment. Adapty sends
-Apple the live default if it finds no eligible audience for the subscriber and product. A **promo** offers a discount or a plan switch. A
-**realtime text** message addresses one group of subscribers with a title and body only. Docs say
-"realtime text message", never "a realtime text": on its own, "a text" reads as an SMS. Both use the ordered audience list in their environment.
+Apple the live default if it finds no eligible audience for the subscriber and product. A **promo** offers a discount or a plan switch, with no image or bullet points.
+A **realtime text** message addresses selected subscribers without an offer. Like a default message,
+it can have an image and up to 5 bullet points. Docs say "realtime text message", never "a realtime text":
+on its own, "a text" reads as an SMS. Adapty selects promo and realtime text messages from the ordered
+audience list for their environment.
 Customers create and edit realtime text messages in the new dashboard. The legacy dashboard lists them and
 offers activation or deactivation according to their state. The Developer API and CLI exclude realtime text messages.
 Sandbox and production have separate messages, audience lists, and endpoint configuration in Apple.
@@ -56,12 +58,13 @@ Sandbox and production have separate messages, audience lists, and endpoint conf
   review. Apple reviews new or changed content per locale. The previous approved version stays
   available during review. An enabled message can serve once English (U.S.) and its required assets
   are approved. A locale with no approved translation falls back to English (U.S.).
-- **Title position** (dashboard, 2026-12-08). For a default with an image, authors can select
-  **Place the image below the title** during creation. The control is disabled on an existing message.
-  If the message had no image at creation, a later image appears above the title. Promo messages
-  and realtime text messages use no image.
-- **Bullet points** (dashboard code and release QA notes, 2026-11-09): Default messages only, with or without an
-  image; up to 5; each needs an icon (PNG, exactly 1024 × 1024 px, no transparency, 10 MB cap), text up to 66
+- **Title position** (dashboard, 2026-12-08; realtime text by product decision, 2026-12-10). For a default
+  or realtime text message with an image, authors can select **Place the image below the title** during
+  creation. The control is disabled on an existing message. If the message had no image at creation, a
+  later image appears above the title. Promo messages use no image.
+- **Bullet points** (dashboard code and release QA notes, 2026-11-09; realtime text by product decision,
+  2026-12-10): Default and realtime text messages, with or without an image; promo messages have none;
+  up to 5; each needs an icon (PNG, exactly 1024 × 1024 px, no transparency, 10 MB cap), text up to 66
   characters, optional alt text up to 150 (empty → a default is sent). Icons are shared across locales and only
   the text is translated; alt text is not localized. A locale with any text must fill every bullet point, and an
   over-long or empty bullet cell blocks **Send to review**. Bullet points can't be reordered. Not yet shipped:
