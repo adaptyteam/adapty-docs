@@ -569,6 +569,47 @@ Chaque champ est `null` lorsqu'Apple ne dispose d'aucune donnée pour ce terme. 
 
 Cette commande partage un pool d'analyse avec [`asa metrics`](#metrics). Voir [Errors](#errors).
 
+### adapty asa search-terms low-volume
+
+Répertoriez les termes de recherche à faible volume d'une application : les termes qu'Apple masque dans le rapport de termes de recherche classique. Chaque ligne affiche les métriques du terme et une indication précisant si le terme est déjà un mot-clé, s'il est bloqué par des mots-clés négatifs, ou s'il est nouveau.
+
+```bash
+adapty asa search-terms low-volume --adam-id <adam-id> --targeting-status new --order-by local_spend
+```
+
+| Indicateur | Requis | Défaut | Description |
+|---|---|---|---|
+| `--adam-id` | Oui | — | Identifiant Apple App Store de l'application. Récupérez-le depuis [`adapty asa apps list`](#adapty-asa-apps-list) |
+| `--date-from` | Non | 27 jours avant aujourd'hui | Début de la période (`YYYY-MM-DD`, UTC). Une période couvre au maximum 28 jours |
+| `--date-to` | Non | Aujourd'hui | Fin de la période (`YYYY-MM-DD`, UTC) |
+| `--country` | Non | Tous les pays | Code pays ISO à deux lettres, par exemple `US`. Répétez pour en spécifier plusieurs |
+| `--targeting-status` | Non | Toutes les marques | `keyword`, `negative` ou `new`. Répétez pour en spécifier plusieurs |
+| `--search` | Non | — | Sous-chaîne insensible à la casse du terme de recherche |
+| `--min-impressions` | Non | — | Conserve uniquement les lignes ayant au moins ce nombre d'impressions |
+| `--order-by` | Non | `impressions` | `avg_cpt`, `impressions`, `local_spend`, `low_volume_impressions_pct`, `search_term`, `tap_install_cpi`, `tap_install_rate`, `tap_installs`, `taps`, `ttr` ou `weeks`. Les lignes sans valeur dans ce champ apparaissent en dernier |
+| `--order` | Non | `desc` | `asc` ou `desc` |
+
+Accepte les [drapeaux de pagination](#global-flags). Elle n'accepte aucun des [filtres de liste](#list-filters).
+
+Chaque ligne correspond à un terme dans un pays et un groupe de campagne, agrégé sur les semaines du dimanche au samedi selon Apple (UTC) dans la période :
+
+| Champ | Valeur |
+|---|---|
+| `weeks`, `impressions`, `taps`, `tap_installs` | Comptages pour la période |
+| `local_spend`, `currency` | Dépenses dans la devise du compte publicitaire |
+| `ttr`, `avg_cpt`, `tap_install_rate`, `tap_install_cpi` | Taux. `null` quand le dénominateur est 0 |
+| `low_volume_impressions_pct` | Pourcentage des impressions du terme qu'Apple comptabilise comme volume faible |
+| `targeting_status` | `keyword` quand un mot-clé actif de l'application dans ce pays a le même texte, quel que soit le type de correspondance. `negative` quand des mots-clés négatifs bloquent le terme dans tous les groupes d'annonces actifs de l'application. `new` sinon |
+| `matched_campaign_ids` | Les campagnes à l'origine d'une mention `keyword` ou `negative`, sous forme d'ID utilisés par les autres commandes `asa` |
+
+Dans la sortie `--json`, les nombres à virgule sont des chaînes de caractères.
+
+Une ligne appartient à l'application, pas à un groupe d'annonces. Pour enchérir sur un terme `new` ou le bloquer, choisissez vous-même la campagne ou le groupe d'annonces, puis exécutez [`asa keywords add`](#adapty-asa-keywords-add) ou [`asa negative-keywords add`](#adapty-asa-negative-keywords-add). Les marques sont recalculées à chaque appel, donc un terme que vous avez ajouté affiche sa nouvelle marque à la prochaine lecture. Les lignes d'Apple sont mises en cache pendant 6 heures.
+
+La première lecture d'une app est envoyée à Apple et prend quelques secondes. Une période supérieure à 28 jours, une période qui se termine avant de commencer, ou une période débutant il y a plus de 65 semaines est refusée avec `422`. Une grande app peut recevoir un `502` lorsque les pages d'Apple changent entre les requêtes. Répétez le même appel.
+
+Cette commande partage un pool d'analyses avec [`asa metrics`](#metrics). Voir [Erreurs](#errors).
+
 ## Publicités \{#ads\}
 
 ### adapty asa ads list
@@ -1636,6 +1677,6 @@ La réponse liste chaque champ modifié avec ses `old_values` et `new_values`, a
 | `503` | — | Pour [`budget-autopilot candidates`](#adapty-asa-budget-autopilot-candidates), Adapty n'a pas pu calculer les cibles recommandées à temps. Réessayez plus tard |
 | `504` | `cli_read_timeout` | Une requête `change-history`, un `keyword-autopilot report` ou un appel `budget-autopilot candidates` a pris plus de 50 secondes. Réduisez la période ou les filtres, ou réessayez plus tard |
 
-Les métriques et la liste des termes de recherche partagent un même budget d'appels par entreprise : 5 appels par minute, et au plus 2 sur toute période de 10 secondes. `change-history` dispose de son propre budget : 30 appels par minute, au plus 5 sur 10 secondes, et une seule requête à la fois par entreprise. `keyword-autopilot report` et `budget-autopilot candidates` ont chacun une limite : 6 appels par minute, et un seul appel à la fois par entreprise. Les commandes autopilot qui ne font que lire des données, à l'exception de ces deux-là, partagent une limite commune avec la plupart des commandes `list` et `get` : 120 appels par minute au total. `keywords list` et `change-history` ont leurs propres limites. Toutes les commandes qui modifient votre compte, y compris les commandes autopilot, partagent une limite commune : 20 appels par minute au total. Une requête rejetée ne compte dans le délai de récupération que si la même commande est à nouveau refusée avant l'expiration du `Retry-After` du refus précédent — une requête envoyée après cette attente ne compte donc pas. 20 rejets de ce type en l'espace de 5 minutes déclenchent un délai de récupération progressif de 5 minutes, puis 30 minutes, puis 3 heures. Réessayer pendant cette pause ne la prolonge pas, mais la solution reste de corriger la requête défaillante plutôt que de la répéter.
+Les métriques et les deux commandes de recherche par mots-clés partagent un même budget d'API par entreprise : 5 appels par minute, et au maximum 2 sur toute période de 10 secondes. `change-history` dispose de son propre budget : 30 appels par minute, au maximum 5 sur 10 secondes, et une seule requête à la fois par entreprise. `keyword-autopilot report` et `budget-autopilot candidates` ont chacun une limite : 6 appels par minute, et un seul appel à la fois par entreprise. Les commandes autopilot qui ne font que lire des données, à l'exception de ces deux-là, partagent une limite commune avec la plupart des commandes `list` et `get` : 120 appels par minute au total. `keywords list` et `change-history` ont leurs propres limites. Toutes les commandes qui modifient votre compte, y compris les commandes autopilot, partagent une limite commune : 20 appels par minute au total. Une requête rejetée ne compte dans le délai de récupération que si la même commande est à nouveau refusée avant l'expiration du `Retry-After` de son refus précédent ; une requête envoyée après ce délai d'attente ne compte donc pas. 20 rejets de ce type en 5 minutes déclenchent un délai de récupération progressif : 5 minutes, puis 30 minutes, puis 3 heures. Réessayer pendant cette pause ne la prolonge pas, mais la solution est de corriger la requête défaillante plutôt que de la répéter.
 
 L'interface CLI gère les courtes attentes pour vous. En cas de `429` qui n'est pas un refroidissement, si `Retry-After` est inférieur ou égal à 60 secondes, la commande attend ce délai et réessaie une fois, en signalant l'attente sur la sortie d'erreur standard.

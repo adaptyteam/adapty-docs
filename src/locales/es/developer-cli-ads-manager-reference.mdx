@@ -569,6 +569,47 @@ Cada campo es `null` cuando Apple no tiene datos para el término. Consulta [Ins
 
 Este comando comparte un pool de análisis con [`asa metrics`](#metrics). Consulta [Errors](#errors).
 
+### adapty asa search-terms low-volume
+
+Lista los términos de búsqueda de bajo volumen de una app: los términos que Apple oculta en el informe estándar de términos de búsqueda. Cada fila muestra las métricas del término e indica si ya es una palabra clave, si está bloqueada por palabras clave negativas o si es nueva.
+
+```bash
+adapty asa search-terms low-volume --adam-id <adam-id> --targeting-status new --order-by local_spend
+```
+
+| Indicador | Requerido | Predeterminado | Descripción |
+|---|---|---|---|
+| `--adam-id` | Sí | — | ID de la app en Apple App Store. Obténlo con [`adapty asa apps list`](#adapty-asa-apps-list) |
+| `--date-from` | No | 27 días antes de hoy | Inicio del período (`YYYY-MM-DD`, UTC). Un período abarca como máximo 28 días |
+| `--date-to` | No | Hoy | Fin del período (`YYYY-MM-DD`, UTC) |
+| `--country` | No | Todos los países | Código de país ISO de dos letras, como `US`. Repite para varios |
+| `--targeting-status` | No | Todas las marcas | `keyword`, `negative` o `new`. Repite para varios |
+| `--search` | No | — | Subcadena sin distinción de mayúsculas del término de búsqueda |
+| `--min-impressions` | No | — | Conserva solo las filas con al menos esta cantidad de impresiones |
+| `--order-by` | No | `impressions` | `avg_cpt`, `impressions`, `local_spend`, `low_volume_impressions_pct`, `search_term`, `tap_install_cpi`, `tap_install_rate`, `tap_installs`, `taps`, `ttr` o `weeks`. Las filas sin valor en este campo van al final |
+| `--order` | No | `desc` | `asc` o `desc` |
+
+Acepta [indicadores de paginación](#global-flags). No acepta ninguno de los [filtros de lista](#list-filters).
+
+Cada fila es un término en un país y un grupo de campaña, sumado sobre las semanas de domingo a sábado de Apple (UTC) dentro del período:
+
+| Campo | Valor |
+|---|---|
+| `weeks`, `impressions`, `taps`, `tap_installs` | Recuentos del período |
+| `local_spend`, `currency` | Gasto en la divisa de la cuenta de anuncios |
+| `ttr`, `avg_cpt`, `tap_install_rate`, `tap_install_cpi` | Tasas. `null` cuando el denominador es 0 |
+| `low_volume_impressions_pct` | Porcentaje de impresiones del término que Apple contabiliza como volumen bajo |
+| `targeting_status` | `keyword` cuando una keyword activa de la app en ese país tiene el mismo texto, en cualquier tipo de concordancia. `negative` cuando keywords negativas bloquean el término en todos los grupos de anuncios activos de la app allí. `new` en caso contrario |
+| `matched_campaign_ids` | Las campañas que hay detrás de una marca `keyword` o `negative`, como IDs que aceptan los demás comandos `asa` |
+
+En el modo `--json`, los números con decimales aparecen como cadenas de texto.
+
+Una fila pertenece a la app, no a un grupo de anuncios. Para pujar por un término `new` o bloquearlo, elige la campaña o el grupo de anuncios tú mismo y luego ejecuta [`asa keywords add`](#adapty-asa-keywords-add) o [`asa negative-keywords add`](#adapty-asa-negative-keywords-add). Las marcas se recalculan en cada llamada, así que un término que hayas añadido mostrará su nueva marca en la siguiente lectura. Las filas de Apple se almacenan en caché durante 6 horas.
+
+La primera lectura de una app va a Apple y tarda unos segundos. Se rechaza con `422` un período superior a 28 días, un período que termina antes de que comience, o un período que comenzó hace más de 65 semanas. Una app grande puede recibir un `502` cuando las páginas de Apple cambian entre solicitudes. Repite la misma llamada.
+
+Este comando comparte un pool de análisis con [`asa metrics`](#metrics). Consulta [Errores](#errors).
+
 ## Anuncios \{#ads\}
 
 ### Lista de anuncios de Adapty ASA \{#adapty-asa-ads-list\}
@@ -1636,6 +1677,6 @@ La respuesta lista cada campo modificado con sus `old_values` y `new_values`, m�
 | `503` | — | Para [`budget-autopilot candidates`](#adapty-asa-budget-autopilot-candidates), Adapty no pudo calcular los objetivos recomendados a tiempo. Inténtalo de nuevo más tarde |
 | `504` | `cli_read_timeout` | Una solicitud `change-history`, un `keyword-autopilot report` o una llamada a `budget-autopilot candidates` tardó más de 50 segundos. Reduce el período o los filtros, o inténtalo de nuevo más tarde |
 
-Las métricas y la lista de términos de búsqueda comparten un mismo presupuesto de análisis por empresa: 5 llamadas por minuto y, como máximo, 2 en cualquier intervalo de 10 segundos. `change-history` tiene su propio presupuesto: 30 llamadas por minuto, como máximo 5 en cualquier intervalo de 10 segundos y una solicitud simultánea por empresa. `keyword-autopilot report` y `budget-autopilot candidates` tienen un límite propio cada uno: 6 llamadas por minuto y una llamada simultánea por empresa. Los comandos de autopilot que solo leen datos, salvo estos dos, comparten un único límite con la mayoría de los comandos `list` y `get`: 120 llamadas por minuto en total. `keywords list` y `change-history` tienen límites propios. Todos los comandos que modifican tu cuenta, incluidos los de autopilot, comparten un único límite: 20 llamadas por minuto en total. Una solicitud rechazada solo cuenta para el enfriamiento cuando el mismo comando vuelve a ser rechazado antes de que haya transcurrido el tiempo indicado en el `Retry-After` del rechazo anterior; por tanto, una solicitud enviada después de esa espera no cuenta. 20 rechazos de este tipo en 5 minutos activan un período de enfriamiento progresivo de 5 minutos, luego 30 minutos y, finalmente, 3 horas. Reintentar durante la pausa no la prolonga, pero la solución es corregir la solicitud fallida en lugar de repetirla.
+Las métricas y los dos comandos de búsqueda de términos comparten un presupuesto de análisis por empresa: 5 llamadas por minuto y un máximo de 2 en cualquier intervalo de 10 segundos. `change-history` tiene su propio presupuesto: 30 llamadas por minuto, un máximo de 5 en cualquier intervalo de 10 segundos y una solicitud simultánea por empresa. `keyword-autopilot report` y `budget-autopilot candidates` tienen un límite propio: 6 llamadas por minuto y una llamada simultánea por empresa. Los comandos de autopilot que solo leen datos, excepto estos dos, comparten un único límite con la mayoría de los comandos `list` y `get`: 120 llamadas por minuto en total. `keywords list` y `change-history` tienen límites propios. Todos los comandos que modifican tu cuenta, incluidos los de autopilot, comparten un único límite: 20 llamadas por minuto en total. Una solicitud rechazada solo cuenta para el enfriamiento si el mismo comando vuelve a ser rechazado antes de que expire el `Retry-After` del rechazo anterior, por lo que una solicitud enviada después de esa espera no cuenta. 20 rechazos de este tipo en 5 minutos inician un período de enfriamiento progresivo: primero 5 minutos, luego 30 minutos y después 3 horas. Reintentar durante la pausa no la prolonga, pero la solución es corregir la solicitud fallida en lugar de repetirla.
 
 La CLI gestiona las esperas cortas automáticamente. Ante un `429` que no sea de enfriamiento, si `Retry-After` es de 60 segundos o menos, el comando espera ese tiempo y reintenta una vez, informando de la espera en el error estándar.
