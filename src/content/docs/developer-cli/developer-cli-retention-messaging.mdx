@@ -4,9 +4,9 @@ description: "Set up Apple Retention Messaging from the terminal with the Adapty
 metadataTitle: "Retention Messaging in the Developer CLI | Adapty Docs"
 ---
 
-The Adapty CLI sets up [Apple Retention Messaging](retention-messaging), the message that subscribers see on the **Cancel Subscription** screen, from the terminal, under the `adapty retention-messaging` topic. You can read the setup status of an app, connect Apple to the Adapty realtime URL that answers Apple's requests for a message, run Apple's performance test, create and change retention messages, activate and deactivate them, and read the metrics of each message.
+Use `adapty retention-messaging` to set up [Apple Retention Messaging](retention-messaging) for your app. You can configure where Apple requests messages, run the performance test, create and update default and promo messages, and read their metrics.
 
-Use it to let an AI agent set up Retention Messaging for you, to script messages across several apps, or to read the message metrics without opening the dashboard. The commands do the same actions as the **Retention Messaging** page of the dashboard, and the dashboard shows the same messages.
+The CLI and the Adapty MCP server list only default and promo messages. To create or edit a realtime text message, or to select [which subscribers can see a message](retention-messaging-audiences), use the new Adapty Dashboard.
 
 ## Before you start
 
@@ -24,21 +24,21 @@ adapty apps list
 
 What your app needs for each step:
 
-- **Read the setup status**: Nothing. Works for any app.
+- **Read the setup status**: You can run this command for any app you can access.
 - **Read the realtime URL**: A complete [App Store setup](app-store-connection-configuration) in Adapty. You send this URL to Apple when you request access.
-- **Configure the realtime URL and run the performance test**: Also the In-App Purchase key, and [access to the Retention Messaging API](retention-messaging-setup#request-access-from-apple), which you request from Apple. Apple's review can take up to a month, so request access early.
-- **Show messages to subscribers**: Access from Apple, the realtime URL set to Adapty, at least one [product](create-product), and Apple's approval of each message.
+- **Configure the realtime URL and run the performance test**: Add the In-App Purchase key to your App Store setup and [request access to the Retention Messaging API](retention-messaging-setup#request-access-from-apple). Apple can take up to a month to approve your app.
+- **Show messages to subscribers**: After Apple approves API access, configure the Adapty URL for the environment and create a message for at least one [App Store subscription](create-product). Apple must approve the English (U.S.) version before Adapty can return the message.
 
-Retention messages exist in two Apple environments: `sandbox` and `production`. The `--mode` flag selects the environment. Each environment has its own messages, as the **Sandbox mode** toggle of the dashboard shows.
+Retention messages exist in two Apple environments: `sandbox` and `production`. The `--mode` flag selects the environment. Each environment has its own messages and audiences.
 
 To set up Retention Messaging from start to finish:
 
 1. [Read the setup status](#read-the-setup-status).
-2. [Read the realtime URL](#connect-the-realtime-url), and request access from Apple with it.
+2. [Read the realtime URL](#connect-the-realtime-url) and enter it in your request to Apple for API access.
 3. [Configure the realtime URL](#connect-the-realtime-url) for `sandbox`.
 4. [Run the performance test](#run-the-performance-test), and read the setup status until the test has passed.
 5. [Configure the realtime URL](#connect-the-realtime-url) for `production`.
-6. [Create the default messages](#create-a-message), then the promo messages.
+6. [Create the messages](#create-a-message).
 7. [List the messages](#list-and-read-messages) to follow Apple's review.
 
 ## Read the setup status
@@ -58,14 +58,14 @@ The status shows the same setup steps as the dashboard:
 | `sandbox.performance_test_status` | `not_started`, `running`, `passed`, or `failed`. |
 
 :::note
-Some reads also update Adapty, as the dashboard does:
-- While the performance test runs, `setup-status` asks Apple for the result of the test and saves it. `realtime-url configure` makes the same read before it asks for approval, so it saves the result even if you then decline. While `sandbox.probe_error` is present, `setup-status` doesn't ask Apple for the result and shows the saved status of the test.
-- `messages list`, `messages get`, and the read that `messages update` makes before it writes ask Apple about the review of each message and save the new state. If Apple has approved a message, the read moves it to `live` right away. Adapty also checks Apple's review on its own, so an approved message goes live without a read too.
+When you read the status, Adapty can update its records:
+- While the performance test runs, `setup-status` retrieves the test result from Apple and saves it in Adapty. With `realtime-url configure`, Adapty saves the result before the CLI asks you to approve a URL change. While `sandbox.probe_error` is present, `setup-status` doesn't retrieve the result and shows the saved status of the test.
+- When you list, read, or update a message, Adapty can retrieve the latest review results from Apple. Adapty also retrieves those results automatically. Once Apple approves the English (U.S.) version, Adapty can return an enabled message to Apple.
 :::
 
 ## Connect the realtime URL
 
-Apple sends a request to a realtime URL when a subscriber opens the **Cancel Subscription** screen. Adapty answers this request with your message. To read the Adapty URL, run:
+When a subscriber views the details of a subscription they can cancel, Apple requests a retention message from the configured URL. Apple displays the message if the subscriber taps **Cancel Subscription**. To find the Adapty URL to register with Apple, run:
 
 ```bash
 adapty retention-messaging realtime-url get --app <app-id>
@@ -75,7 +75,7 @@ The same URL serves `sandbox` and `production`. You give this URL to Apple when 
 
 Before you configure the URL, [read the setup status](#read-the-setup-status). If the environment has `probe_error`, resolve the error and read the setup status again.
 
-To set the Adapty URL in Apple for `sandbox`, run this command.
+To register the Adapty URL with Apple for one environment, run:
 
 ```bash
 adapty retention-messaging realtime-url configure --app <app-id> --mode sandbox
@@ -83,7 +83,7 @@ adapty retention-messaging realtime-url configure --app <app-id> --mode sandbox
 
 Configure `sandbox` first. Adapty refuses `production` until the [performance test](#run-the-performance-test) passes. When you configure `sandbox`, Adapty also creates a hidden test message for the performance test. This message isn't in the message list.
 
-The CLI reads the setup status again before it sets the URL in Apple. If the status reports `configured_to_other_url` for the environment, the CLI asks for separate approval. You can give this approval in advance with `--replace-other-url`. After a replacement, the previous server stops receiving requests from the **Cancel Subscription** screen.
+The CLI reads the setup status again before it registers the URL. If the status is `configured_to_other_url`, Apple currently requests messages from a different server. If you replace the URL, Apple will request messages from Adapty for that environment, and the previous server stops receiving requests from the **Cancel Subscription** screen. The CLI names the environment in its warning. You can approve the replacement in advance with `--replace-other-url`.
 
 Use one of these methods to approve a replacement that the CLI detects.
 
@@ -92,13 +92,13 @@ Use one of these methods to approve a replacement that the CLI detects.
 
 ## Run the performance test
 
-Apple tests how fast Adapty answers before Adapty allows the `production` realtime URL. Before you start the test, [configure the realtime URL](#connect-the-realtime-url) for `sandbox`. Then purchase your longest-duration product with a sandbox account or through TestFlight, keep the subscription active, and start the test right after the purchase:
+Apple tests how quickly Adapty responds to requests for retention messages. To prepare for the test, [configure the realtime URL](#connect-the-realtime-url) for `sandbox`. Purchase the subscription with the longest duration through a sandbox account or TestFlight. Start the test immediately after the purchase and keep the subscription active:
 
 ```bash
 adapty retention-messaging performance-test start --app <app-id>
 ```
 
-The test runs in `sandbox` and can take up to an hour. To see the result, [read the setup status](#read-the-setup-status). Look for `passed` or `failed` in `sandbox.performance_test_status`.
+The test runs in `sandbox` and can take up to an hour. To see the result, read `sandbox.performance_test_status` in the [setup status](#read-the-setup-status).
 
 While `sandbox.probe_error` is present, Adapty returns the saved test status. The saved status can stay `running` after an hour. Resolve the sandbox error and read the setup status again.
 
@@ -116,20 +116,20 @@ adapty retention-messaging realtime-url configure --app <app-id> --mode producti
 adapty retention-messaging messages list --app <app-id> --mode production --state live
 ```
 
-`--mode` is required. The list shows each message with its name, type, state, number of products, start date, and these metrics for the views of the last 12 months:
+`--mode` is required. The example lists live default and promo messages in production. Each row includes the name, type, state, number of products, start date, and metrics for the last 12 months:
 
 | Field | Dashboard column | Value |
 |---|---|---|
-| `shown` | **Shown** | Count |
-| `retained` | **Retained users** | Count |
-| `saved_users` | **Saved users** | Count |
-| `retention_rate` | **Retention rate** | Percent, one decimal place. `0.0` while no view has an outcome. |
-| `save_rate` | **Save rate** | Percent, one decimal place. `0.0` while no view is older than 24 hours. |
+| `shown` | **Shown** | One count per subscription per UTC day on which Adapty returned the message to Apple. |
+| `retained` | **Retained users** | Entries in **Shown** with a paid renewal or plan switch after the last response that day and before cancellation or expiration. |
+| `saved_users` | **Saved users** | Entries in **Shown** without a cancellation in the 24 hours after Adapty first returned the message to Apple that day. |
+| `retention_rate` | **Retention rate** | Percentage to one decimal place. The CLI reports `0.0` until at least one subscription in **Shown** has a subsequent payment, cancellation, or expiration. |
+| `save_rate` | **Save rate** | Percentage to one decimal place. The CLI reports `0.0` until at least one **Shown** entry is 24 hours old. |
 | `saved_revenue` | **Saved revenue** | USD before Apple's commission, two decimal places |
 
-The dashboard table counts the period selected on the Retention Messaging page, **Last 30 days** by default, so its numbers can differ from the list. For how Adapty calculates each metric, see [Track message performance](retention-messaging-analytics).
+The dashboard uses the date range you select on the Retention Messaging page. The default is **Last 30 days**, so the totals can differ from the CLI. For the calculation behind each metric, see [Track message performance](retention-messaging-analytics).
 
-A message is in one of these states: `in_review`, `live`, `rejected`, or `inactive`. For what each state means, see [Message states](retention-messaging-create#message-states).
+The CLI accepts four `--state` values: `in_review`, `live`, `rejected`, and `inactive`. For example, if Apple rejects an edit to a live message, the CLI can still list the message as `live`. The [dashboard message state](retention-messaging-create#message-states) can show **Needs attention** for that message.
 
 To read one message with its texts, image, bullet points, products, and locales, run:
 
@@ -137,11 +137,13 @@ To read one message with its texts, image, bullet points, products, and locales,
 adapty retention-messaging messages get <message-id> --app <app-id>
 ```
 
-The message has no environment field. Its texts and bullet points are the `en-US` source. Each other locale shows its own review state.
+The response omits the environment. It includes the source text and bullet points in `en-US` and a separate review state for each translation.
 
 ## Create a message
 
-A promo message needs a default message for the same product in the same environment. Create the default message first. You don't have to wait for Apple's review of it.
+You can enable one default message per App Store subscription in each environment. An enabled default counts toward this limit while Apple reviews it. Once your app uses audiences, you can assign multiple promo messages to the same subscription, even without a default.
+
+If your app uses audiences, Adapty creates an **Everyone** audience for each promo you create with the CLI. Adapty places this audience last in the list, before the **Fallback** row. For subscribers to the selected products, Adapty can return this promo to Apple if it finds no eligible message in a higher-priority audience. To change the subscriber segments or priority, edit the [audience in the dashboard](retention-messaging-audiences).
 
 To find the product IDs, the promo offers, and the plan switches for the file, use the [suggest commands](#find-products-and-offers). To create a message, put its content in a JSON file:
 
@@ -183,19 +185,19 @@ adapty retention-messaging messages create --app <app-id> --mode sandbox \
 
 The file takes these keys:
 
-- **`name`, `type`, `title`, `body`**: Required. The title and body are the `en-US` source, up to 66 and 144 characters.
+- **`name`, `type`, `title`, `body`**: Required. Write the title and body in `en-US`. The title can contain up to 66 characters and the body up to 144.
 - **`type`**: The message type, `default` or `promo`. You can't change the type later.
 - **`alt_text`**: The description of the image for screen readers, up to 150 characters.
 - **`header_position`**: The position of the title in a default message with an image. `above_image` shows the title above the image. `above_body` shows it below the image, above the body. You can't change it later.
-- **`products`**: The products whose subscribers see the message, by their App Store product ID in `store_id`. A default message has no `association`. A promo message needs at least one product, and each product needs an incentive in `association`: `{"type": "promo_offer", "store_id": "<offer-id>"}` or `{"type": "plan_switch", "store_id": "<product-id>"}`. All products of one promo message use the same incentive type: all `promo_offer` or all `plan_switch`.
+- **`products`**: The App Store subscriptions the message covers, identified by their App Store product ID in `store_id`. A default message has no `association`. A promo message needs at least one product, and each product needs an incentive in `association`: `{"type": "promo_offer", "store_id": "<offer-id>"}` or `{"type": "plan_switch", "store_id": "<product-id>"}`. All products of one promo message use the same incentive type: all `promo_offer` or all `plan_switch`.
 - **`bullet_points`**: Up to five, for a default message only. Each has `text` (1–66 characters), an optional `alt_text`, and `image_path`: the path to its PNG icon, relative to the folder of the JSON file. The CLI refuses `image_index`.
 - **`localizations`**: One entry for each locale other than `en-US`, with `locale`, `title`, `body`, and one `bullet_points` text for each bullet point of the message, in the same order.
 
 `--image` adds the image of a default message. A promo message has no image and no bullet points.
 
-Before it asks for your approval, the CLI validates each image file. The CLI then asks for approval, as described in [Confirmation in scripts and agents](#confirmation-in-scripts-and-agents). Adapty sends the texts and images of the new message to Apple for review, and the message state is `in_review`.
+The CLI validates each image before it [asks for approval](#confirmation-in-scripts-and-agents). Once you approve, Adapty submits the text and images to Apple for review. The CLI lists the new message as `in_review`.
 
-If a create fails with a network error or a server error, don't run it again. See [If a create or a change gets no answer](#if-a-create-or-a-change-gets-no-answer).
+If the CLI reports a network or server error, [look for the new message before you retry](#if-a-create-or-a-change-gets-no-answer).
 
 ### Image requirements
 
@@ -204,21 +206,19 @@ If a create fails with a network error or a server error, don't run it again. Se
 | Image (`--image`) | PNG, 3840 px wide and 160–2160 px tall, no transparency, up to 10 MB |
 | Bullet point icon (`image_path`) | PNG, 1024 × 1024 px, no transparency, up to 10 MB |
 
-The CLI validates each file before it sends anything. A PNG with an alpha channel passes if every pixel is fully opaque. A damaged PNG fails with the `must be a PNG` error. If a file fails, the CLI sends nothing and exits with code 2. The error names the file and the rule, for example `… must be 3840 px wide and 160–2160 px tall`.
+The CLI validates each file before it uploads images to Adapty. A PNG with an alpha channel is valid if every pixel is fully opaque. For a damaged PNG, the CLI reports `must be a PNG`. If an image fails validation, the CLI exits with code 2 before the upload. The error names the file and the requirement, for example `… must be 3840 px wide and 160–2160 px tall`.
 
 ## Change a message
 
-:::warning
-A change to an inactive message activates it again, even a change of the name only. After Apple approves the message, subscribers see it.
-:::
+An inactive message stays inactive after an edit. To use the message again, [activate it](#activate-or-deactivate-a-message).
 
-`messages update` changes only what you name. Every locale, bullet point, icon, product, and the image that you don't name stay as they are:
+`messages update` preserves any field you omit. For example, to change only the title, run:
 
 ```bash
 adapty retention-messaging messages update <message-id> --app <app-id> --title "Wait, there's more"
 ```
 
-Change the name, title, body, and alt text, and the image, with flags: `--name`, `--title`, `--body`, `--alt-text`, `--image`, and `--remove-image`. Change locales, bullet points, and products with a changes file in `--file`. The changes file also takes `name`, `title`, `body`, `alt_text`, and `remove_image`. The CLI refuses a key that the changes file doesn't know. This changes file works on the message from [Create a message](#create-a-message):
+To change the name, title, body, alt text, or image, use `--name`, `--title`, `--body`, `--alt-text`, `--image`, or `--remove-image`. To change locales, bullet points, or products, pass a JSON file in `--file`. The file can also include `name`, `title`, `body`, `alt_text`, and `remove_image`. The CLI rejects unrecognized keys. The example updates the message from [Create a message](#create-a-message):
 
 ```json title="changes.json"
 {
@@ -237,16 +237,18 @@ Change the name, title, body, and alt text, and the image, with flags: `--name`,
 }
 ```
 
-- **Locales**: Name each locale by its code in `locale`, with `title`, `body`, and the bullet point texts of the locale in `bullet_texts`, by `bullet_id`. A locale that the message doesn't have is added, and it needs `title`, `body`, and a text for each bullet point.
-- **Bullet points**: To change a bullet point, name it by its `bullet_id` from `messages get`, with `text`, `alt_text`, or `image_path` for a new icon. A new bullet point has no `bullet_id`. It needs `image_path`, the `en-US` `text`, and a text in `texts` for each locale of the message.
-- **Products**: By their App Store product ID in `store_id`. A product that the message doesn't have is added. In a promo message, each product needs an incentive: to change it, pass a new `association`. To stop offering an incentive on a product, remove the product with `remove_products`. A product that you add to a promo message needs an `association`.
-- **Removals**: Use the remove fields: `remove_localizations` (locale codes), `remove_bullet_points` (bullet IDs), `remove_products` (App Store product IDs), and `remove_image: true` or `--remove-image`. A removed bullet point disappears from every locale. While a promo message uses a product, you can't remove that product from its default message.
+- **Locales**: To edit a translation, specify its code in `locale` and the fields to change. In `bullet_texts`, use the `bullet_id` of each bullet point you translate. To add a locale, include `title`, `body`, and a translation for each bullet point.
+- **Bullet points**: To edit a bullet point, use its `bullet_id` from `messages get` and specify `text`, `alt_text`, or `image_path` for a replacement icon. To add a bullet point, omit `bullet_id`. Include the icon path in `image_path`, the source text in `text` (`en-US`), and a translation for each additional locale in `texts`.
+- **Products**: To add or update a product, specify its App Store product ID in `store_id`. When you add a product to a promo message or change its incentive, include the offer or plan in `association`. To stop offering the incentive for that product, remove the product from the message with `remove_products`.
+- **Removals**: Use the remove fields: `remove_localizations` (locale codes), `remove_bullet_points` (bullet IDs), `remove_products` (App Store product IDs), and `remove_image: true` or `--remove-image`. A removed bullet point disappears from every locale.
 
-You can't change the type, the `header_position`, or the incentive type of a promo message (`promo_offer` or `plan_switch`). To use a different one, create a new message.
+To use a different message type, title position (`header_position`), or promo incentive type (`promo_offer` or `plan_switch`), create a new message.
 
-The CLI validates your changes before it sends anything. If the input contradicts itself, changes nothing, or names or removes something that the message doesn't have, the CLI sends nothing, exits with code 2, and the error names the problem. Give the locale texts of an existing bullet point in `bullet_texts` of the locale, not in `texts`.
+The CLI validates the update before it submits the message to Adapty. Conflicting changes, an empty update, and unknown IDs can cause a validation error. The CLI exits with code 2 and identifies the invalid input.
 
-The CLI asks for approval, reads the message, merges your changes into it, and sends the full message to Adapty. Every update sends the whole message to Apple for review, and the message state becomes `in_review`. If someone changes the message in the dashboard while `messages update` runs, the update overwrites that change.
+After you approve the update, the CLI reads the current message from Adapty and applies your changes to that copy. The CLI submits the full message to Adapty. If someone edits the message in the dashboard between those two requests, the CLI can overwrite the dashboard edit.
+
+You can change the name, products, or linked incentives without another Apple review. If you change text or images, Adapty submits the affected language versions to Apple. While Apple reviews them, Adapty can still return the last approved version of an enabled message to Apple.
 
 ## Activate or deactivate a message
 
@@ -254,17 +256,14 @@ The CLI asks for approval, reads the message, merges your changes into it, and s
 adapty retention-messaging messages set-status <message-id> --app <app-id> --action deactivate
 ```
 
-- **`activate`**: Moves an `inactive` message to `in_review`. Apple reviews again only the locales it hasn't approved. After Apple approves the message, subscribers see it again.
-- **`deactivate`**: Moves a `live` message to `inactive`. Subscribers no longer see it. Views that occurred stay in the metrics.
+- **`activate`**: Enables the message. If Apple has already approved the English (U.S.) version, Adapty can set the message to `live` immediately. A live message must still qualify for the subscription in the request. See [how Adapty selects a message for Apple](retention-messaging-audiences#how-adapty-selects-a-message).
+- **`deactivate`**: Stops Adapty from returning the message to Apple. You can deactivate a message while Apple reviews it. Adapty keeps the results from before deactivation.
 
-Adapty refuses `activate` for a message that isn't `inactive`, and `deactivate` for a message that isn't `live`. A message in `in_review` goes live when Apple approves it. To stop it, deactivate it after that. The CLI has no command to delete a message.
+Repeating the same status action leaves the message in its current state. The CLI has no command to delete a message.
 
-A product can have one default message and one promo message in each environment. Adapty refuses the activation in these cases:
+If two default messages share a product in the same environment, deactivate the enabled default before you activate the other one.
 
-- Another message of the same type was added to the product while this message was inactive.
-- The message is a promo message, and one of its products has no default message in this environment.
-
-While a promo message uses a product, Adapty refuses to deactivate the default message of that product. Deactivate the promo message, or remove the product from it, first.
+For apps with audiences, Adapty keeps the audience assignments when you reactivate a promo. If the promo has no assigned audience, Adapty creates an **Everyone** audience at the bottom of the list, before the **Fallback** row. A paused audience counts as an assignment.
 
 ## Find products and offers
 
@@ -274,10 +273,14 @@ To find the products that you can add to a message, run:
 adapty retention-messaging products suggest --app <app-id> --mode production --type default
 ```
 
-When you change a message, pass its ID in `--message-id`, so that the products of this message don't show as `used`. A product with a `disabled_reason` can't be added:
+The command lists App Store subscriptions. With `--type default`, the CLI returns `used` in `disabled_reason` for products that already have an enabled default in this environment. To include products already assigned to the default you want to edit, pass the message ID in `--message-id`.
 
-- **`used`**: Another message of the same type in this environment has the product.
-- **`no_default_message`**: The product has no default message in this environment, so it can't get a promo message.
+Once your app uses audiences, `--type promo` includes eligible subscriptions even if they already have a promo or have no default. Before Adapty creates the audience lists, the command can return two reasons why you can't use a product:
+
+- **`used`**: Another enabled promo already covers this product.
+- **`no_default_message`**: You need to create or activate a default message for this product first.
+
+When audiences become available to your app, Adapty can create the lists the next time you create or activate a message. Adapty adds an **Everyone** audience for each enabled promo, including promos with a plan switch. To see which products you can use after the lists appear, run `products suggest` again.
 
 A promo message links one incentive to each product. To find the incentives for a product, pass the product `id` from `products suggest`. To list the promotional offers of the product, run:
 
@@ -295,24 +298,24 @@ adapty retention-messaging plan-switches suggest <product-id> --app <app-id>
 
 ## Confirmation in scripts and agents
 
-These commands change what subscribers see on the **Cancel Subscription** screen. Each one prints its effect and asks for approval before it sends the change, in `sandbox` and in `production`:
+These commands change where Apple requests messages or which messages Adapty can return. The same approval rules apply in `sandbox` and `production`:
 
 - `realtime-url configure`
 - `messages create`
 - `messages update`
 - `messages set-status`
 
-How it asks depends on how the command runs:
+The CLI uses the following rules:
 
 | How the command runs | What happens |
 |---|---|
-| In a terminal, without `--yes` and without `--json` | The CLI prints the effect and asks `Apply? [y/N]`. If you answer `y` or `yes`, the CLI sends the request. For any other answer, the CLI exits with code 1 and sends nothing. |
-| With `--yes`, in a terminal or not | The CLI sends the request without asking, even in `production`. |
-| Without `--yes`, with `--json`, in a pipe, or with no terminal | The CLI sends nothing and exits with code 6. The error describes the effect. |
+| In a terminal, without `--yes` and without `--json` | The CLI describes the change and asks `Apply? [y/N]`. Enter `y` or `yes` to submit the change to Adapty. With any other response, the CLI exits with code 1. |
+| With `--yes`, in a terminal or not | The CLI submits the change to Adapty without a prompt, even in `production`. |
+| Without `--yes`, with `--json`, in a pipe, or with no terminal | The CLI exits with code 6 before it submits the change. The error describes the proposed change. |
 
-Replacing a different realtime URL in Apple has its own rules. See [Connect the realtime URL](#connect-the-realtime-url).
+To replace a URL that points to a different server, follow the [separate approval steps for the realtime URL](#connect-the-realtime-url).
 
-So a script or an agent can read the effect of a command first: run it without `--yes`, read the effect in the output, and run it again with `--yes` only after someone approves that effect.
+To preview a change in a script or agent, run the command without `--yes`. After someone reviews and approves the change, run the command again with `--yes`.
 
 `setup-status`, `realtime-url get`, `performance-test start`, `messages list`, `messages get`, and the `suggest` commands run without asking.
 
@@ -320,12 +323,12 @@ So a script or an agent can read the effect of a command first: run it without `
 
 | Exit code | Cause | What to do |
 |---|---|---|
-| 1 | You answered something other than `y` at the prompt. Nothing was sent. | Run the command again if you meant to. |
-| 2 | The CLI refused the input before it sent the change: a flag, an image file, a conflict in the input, a locale without a text for each bullet point, or a removal of something that the retention message doesn't have. | Fix what the error names. |
+| 1 | You declined the confirmation prompt. The CLI did not submit the change. | To proceed, run the command again and enter `y` or `yes`. |
+| 2 | The CLI found invalid input before it submitted the change. Examples include an unsupported flag, an invalid image, conflicting changes, or a missing bullet point translation. | Correct the input named in the error. |
 | 3 | You aren't logged in, or Adapty refused access to the app. | Log in with `adapty auth login`, and find the app ID in `adapty apps list`. |
-| 4 | Adapty refused the request. The error gives the reason, and `--json` gives the HTTP status and `error_code`. A server error (5xx) on a create or a change also gives code 4, and the result is unknown. | See [Messages from Adapty](#messages-from-adapty). After a server error on a create or a change, see [If a create or a change gets no answer](#if-a-create-or-a-change-gets-no-answer). |
-| 5 | The CLI couldn't reach Adapty. | Make sure you are online. After a create or a change, see [If a create or a change gets no answer](#if-a-create-or-a-change-gets-no-answer). |
-| 6 | A command that asks for approval ran without `--yes` and with no one to answer, or a realtime URL replacement ran without `--replace-other-url`. Nothing was sent. | Read the effect in the error, then run the command again with `--yes`, and with `--replace-other-url` for a replacement. |
+| 4 | Adapty returned an error. With `--json`, the CLI includes the HTTP status and `error_code`. | See [Messages from Adapty](#messages-from-adapty). After a server error (5xx) on a create or update request, [verify the result before you retry](#if-a-create-or-a-change-gets-no-answer). |
+| 5 | The CLI could not reach Adapty. | Verify your network connection. After a create or update request, [verify the result before you retry](#if-a-create-or-a-change-gets-no-answer). |
+| 6 | The CLI could not prompt for approval, or it needed separate approval to replace the current realtime URL. | Review the proposed change in the error output. To approve it, run the command again with `--yes`. For a URL replacement, include `--replace-other-url`. |
 | 130 | You pressed Ctrl+C at the prompt. Nothing was sent. | — |
 
 ### Messages from Adapty
@@ -342,20 +345,19 @@ With `--json`, the error gives the `error_code`:
 | `performance_test_already_running` | A performance test runs. | Wait, then read the setup status again. |
 | `active_sandbox_transaction_missing` | No active sandbox subscription. | Purchase your longest-duration product in sandbox, then start the test again. |
 | `performance_test_request_rejected` | Apple refused to start the test. | Make a new sandbox purchase, then start the test again. |
-| `retention_product_claimed` | Another message of the same type has the product. | Pick another product, or deactivate the other message. |
-| `retention_default_message_missing` | A promo message has a product with no default message. | Create or activate a default message for the product first. |
-| `retention_dependent_promo_messages` | A promo message uses a product that the change takes away from a default message. | Deactivate the promo message, or remove the product from it, first. |
-| `retention_promo_association_invalid` | A promo message has no product, a product without `association`, or both incentive types. | Give every product an `association` of the same type. |
+| `retention_product_claimed` | Another enabled default covers the same product. Before your app uses audiences, the same limit applies to enabled promos. | Select a different product or deactivate the conflicting message. |
+| `retention_default_message_missing` | Your app still uses the previous promo rules. At least one product in your promo has no enabled default. | Create or activate a default for each affected product. |
+| `retention_dependent_promo_messages` | Your app still uses the previous promo rules. The change would remove the default from a product with an enabled promo. | Keep the default for that product, remove the product from the promo, or deactivate the promo first. |
+| `retention_promo_association_invalid` | The promo has no products, a product has no `association`, or the products use different incentive types. | Include at least one product. Give every product an `association` of the same type. |
 | `retention_message_type_immutable` | The change gives a promo message a different incentive type. | Create a new message. |
-| `retention_message_invalid_status_transition` | `activate` on a message that isn't `inactive`, or `deactivate` on a message that isn't `live`. | Read the state of the message with `messages get`. |
-| `retention_message_not_found` | The app has no message with this ID. | Take the ID from `messages list`. |
+| `retention_message_not_found` | The app has no default or promo message with this ID. | Use an ID from `messages list`. To edit a realtime text message, use the new Adapty Dashboard. |
 
-### If a create or a change gets no answer
+### Verify a create or update after a network or server error \{#if-a-create-or-a-change-gets-no-answer\}
 
-If the CLI gets no answer to a create or an update, because of a network error or a server error (exit code 4 or 5), it can't tell whether Adapty saved the change. The CLI doesn't send the request again. Don't run the command again yourself either.
+After a network error (exit code 5) or a server error (HTTP 5xx, exit code 4), Adapty may already have saved the message. The CLI does not retry automatically. Before you repeat the request, verify the result in the same app:
 
-- **After a create**: Run `messages list` for the same environment with `--search "<name>" --page-size 100`. The error prints the exact name on its own line (`message_name` in `--json`). Read every page up to `meta.pagination.pages`, and open each candidate with `messages get`. A second create can make a duplicate message and send it to Apple's review. Create the message again only if no candidate is your message.
-- **After an update**: Run `messages get`, and read the state and the content of the message.
+- **After `messages create`**: In the original environment, run `messages list` with `--search "<name>" --page-size 100`. Use the exact message name from the error (`message_name` in `--json`). Read every page up to `meta.pagination.pages` and inspect the results with `messages get`. If Adapty already created the message, a second request can create a duplicate and submit it to Apple for review. Retry only if none of the results is the message you tried to create.
+- **After `messages update`**: Run `messages get` with the original message ID. Compare the current state and content with your intended changes.
 
 ## Command reference
 
@@ -464,7 +466,7 @@ The [Adapty MCP server](adapty-mcp) offers the same actions as `retention_messag
 
 ## What's next
 
-- [Agent skill for Retention Messaging](retention-messaging-skill) — let your agent set up Retention Messaging and write your messages, with your approval before each change.
+- [Agent skill for Retention Messaging](retention-messaging-skill) — set up Retention Messaging and approve message changes in your AI tool.
 - [Set up Retention Messaging](retention-messaging-setup) — the same setup steps in the dashboard.
 - [Create a retention message](retention-messaging-create) — the message fields, locales, and states in the dashboard.
 - [Track message performance](retention-messaging-analytics) — what each metric means.
