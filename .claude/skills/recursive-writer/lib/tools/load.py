@@ -72,7 +72,9 @@ session = "--session" in args
 loop = "--loop" in args
 args = [a for a in args if a not in ("--session", "--loop")]
 text_src = take(args, "--text")
-strike = take(args, "--strike")
+strike = []  # --strike may repeat; each value is added
+while "--strike" in args:
+    strike.append(take(args, "--strike"))
 explicit_list = take(args, "--strike-list")
 strike_list = explicit_list or default_strike_list()
 
@@ -96,8 +98,8 @@ if bad:
 if text_src == "-":
     text = sys.stdin.read()
 else:
-    m = re.match(r"^(.*):(\d+)-(\d+)$", text_src)
-    path, a, b = (m.group(1), int(m.group(2)), int(m.group(3))) if m else (text_src, None, None)
+    m = re.match(r"^(.*):(\d+)(?:-(\d+))?$", text_src)  # file:N is file:N-N
+    path, a, b = (m.group(1), int(m.group(2)), int(m.group(3) or m.group(2))) if m else (text_src, None, None)
     try:  # the writer's hand edits since the last apply, logged before anything else prints
         import sync
         note = sync.sync_file(path)[1]
@@ -135,7 +137,8 @@ if strike:
         if not explicit_list:  # only the default session folder is created on demand
             os.makedirs(os.path.dirname(strike_list), exist_ok=True)
         with open(strike_list, "a") as fh:
-            fh.write(f"- {strike}\n")
+            for item in strike:
+                fh.write(f"- {item}\n")
     except OSError as e:
         sys.exit(f"load.sh: can't add to the strike list: {e}")
 if strike_list and os.path.exists(strike_list):

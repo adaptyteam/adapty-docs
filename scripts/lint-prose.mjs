@@ -146,8 +146,32 @@ const RULES = [
   {
     id: 'anthropomorphic-verb',
     scope: 'changed',
-    re: /\b(sits|lives|holds|carries|picks|walks|arrives?|travels?|survives?)\b/gi,
+    re: /\b(sits|lives|holds|carries|picks|walks|arrives?|travels?|survives?|decides|tries|knows)\b/gi,
     hint: 'An abstract entity takes no human action — name what Adapty does. (Area 4)',
+  },
+  {
+    id: 'text-countable',
+    scope: 'changed',
+    re: /\b(?:a|an|each|every|another|one)[ \t]+(?:[a-z-]+[ \t]+)?text\b(?![ \t]+(?:elements?|fields?|messages?|content|colou?rs?|styles?|box(?:es)?|inputs?|layers?|blocks?|strings?|files?|editors?|values?|variables?|propert(?:y|ies)|parameters?|tags?)\b)|\btexts\b/gi,
+    hint: '"A text" reads as a text message: write "text element" or "the words". (Area 11)',
+  },
+  {
+    id: 'comparison-bare-verb',
+    scope: 'changed',
+    re: /\b(?:the (?:same )?way(?: as)?|as|than)[ \t]+(?:[\w*-]+[ \t]+){1,5}(?:does|do|did|requires|needs)\b(?=[ \t]*[.,;)])|\bas on [A-Z][\w ]{0,20}(?=[.,;])/gi,
+    hint: 'State the shared fact for both sides instead of ending on "does" or "as on X". (Area 12)',
+  },
+  {
+    id: 'and-chain',
+    scope: 'changed',
+    re: /\band\b(?:[^.!?:\n]*?\band\b){2}/gi,
+    hint: 'Three "and"s in one sentence: split it, or make a list. (Area 2)',
+  },
+  {
+    id: 'vague-quantity',
+    scope: 'changed',
+    re: /\b(?:far|much|many times) (?:more|fewer|less)\b|\ba few\b|\bseveral\b|^#{2,6}[ \t]+.*\bsome\b/gim,
+    hint: 'State the number, or name the set. (Area 2)',
   },
   {
     id: 'preposition-of-place',
@@ -216,6 +240,13 @@ const RULES = [
   // Rules with `source: true` match the file with only code and comments
   // blanked, because they look at the tags that maskNonProse removes.
   // Six hits across the corpus, so every one is worth reading.
+  {
+    id: 'identifier-without-noun',
+    scope: 'changed',
+    source: true,
+    re: /\b(?:in|to|from|with|of|on|by)[ \t]+`(?!(?:true|false|null|nil|undefined|-?\d[\d.]*)`)[^`\n]+`(?![ \t]*(?:method|parameter|property|properties|callback|function|field|key|enum|case|class|type|object|value|argument|event|listener|attribute|variable|flag|option|setting|component|module|package|file|folder|command|call|protocol|interface|error|code|tag|prop|hook|constant|header|endpoint)s?\b)/g,
+    hint: 'Give the identifier its noun: "in the `customAssets` parameter". (Area 11)',
+  },
   {
     id: 'adjacent-screenshots',
     scope: 'always',

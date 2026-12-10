@@ -180,6 +180,9 @@ Most pages already have mock data. Change it only when the shot needs a state th
 - **Is any box justified?** One at most, around the control the sentence names, and none on an overview.
 - **Is the frame clean?** No promo modals, toasts, spinners, skeleton cells, half-finished animations,
   or dev overlays.
+- **Does the crop end on whole elements, and does the file name match the frame?** A crop that cuts
+  through a card, a row, or a control reads as a mistake, and a name such as `…-toggle.webp` promises a
+  toggle.
   Nothing real, such as emails or keys.
 - **Do the numbers add up?** Divide the columns the reader can divide.
 - **Is it the shipped UI?** For a `master` shot, a label that disagrees with the article may mean the

@@ -34,9 +34,12 @@ limits what the primary article covers. A scope decision never drops such a hit:
   defaults, behavior), not only the ticket's topic. Search the docs and the screenshots for each, and
   record every hit (file and line, or image). Every hit is in scope ("Scope" above). A hit in an
   article about a deprecated feature, such as a deprecated builder, gets a "no change: deprecated" row
-  and no pair, unless the task targets that article.
+  and no pair, unless the task targets that article. Give the user a ripple count only from this
+  inventory, never from a search of one folder.
 
 ## Ripple articles
 
+- After each approval on the primary article, re-check every prepared ripple pair against the approved
+  wording and the strike list, and update the pairs before the user sees them.
 - In ripple articles, a round checks the whole unit around each change (L3 organization and budget),
   not only the changed lines.

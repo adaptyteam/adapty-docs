@@ -39,12 +39,15 @@ question, never by repository, and record each fact with its source as soon as i
 
 Every settled fact goes into the ticket's `facts.md` and into the store of each article it concerns,
 with the date, its source, and the ticket ID. A fact cut from the page stays in both. A stored fact is
-reused without new research. Re-check it only when it will go on the page and its source has changed
-since the date it records (for code: `git log` on the cited file since that date). After pass
+reused without new research. A stored fact can go stale. Before you put one on the page, check whether its source changed
+after the date the fact records. For code, run `git log <recorded commit>..origin/<branch> --
+<file>`. For a vendor page, read the page again. For a chat, a ticket, an old article, or a product
+confirmation, check the fact in code. After pass
 1, nothing re-verifies a fact in `facts.md`. A claim it doesn't cover gets one "needs a fact" line; the
 main agent collects these in `dev-questions.md`, closes what research can between rounds (in one batch,
 then updates `facts.md`), and gives the rest to the user once, in the final hand-off, as one line
-with the count and the path.
+with the count and the path. A gap stays open only when code can't answer it (a product decision, a
+live account, vendor behavior with no public docs); its line names the searches behind it.
 
 ## Facts
 

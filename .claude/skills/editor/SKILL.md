@@ -77,16 +77,17 @@ After writing:
 2. Fix all violations before presenting — after each fix, re-read the whole bullet or paragraph (see After Any Edit)
 3. Verify all links point to existing pages
 4. Check sentence lengths on any sentence that looks long, and look for clause chains in every sentence you wrote (Area 2). Split every chain you find.
+4a. **List the terms the draft introduces**: each product term, platform term, parameter, and value, with the sentence that first says what it is. A term used before that sentence, or with no such sentence, fails (Area 4).
 5. Verify introduction answers what, why, and when
 6. For new articles: add entry to sidebar in `src/data/sidebars/`
 7. **Scan every bullet list with bold labels** — confirm every item is `- **Label**: Capitalized explanation.` Fix any `—`, `-`, `.**`, or lowercase-after-colon patterns. ❌ `- **Label**: connects to...` → ✅ `- **Label**: Connects to...`
 8. **Place screenshot placeholders** at every UI state that needs one (`references/screenshots.md`). Don't capture yet: the review in step 9 can still change the prose the screenshots must match.
-9. **Run the multi-role review** when the draft is a new article, or adds or rewrites a section or more — in a new article or an existing one. Start it without asking (`references/multi-review.md`), wait for the merged review, and apply every fix in it yourself.
+9. **Run the multi-role review** when the draft is a new article, or adds or rewrites a section or more — in a new article or an existing one. Start it without asking (`references/multi-review.md`), wait for the merged review, and apply every fix in it yourself. When the user asks to save tokens, cut rounds and agents, never the review: run it as one agent that holds every role, and keep Pass 3 (shape) in it. A self-check in your own thread doesn't replace it.
 10. Run steps 1–2 again on the text that step 9 changed.
-11. **Re-check code facts for newer commits.** For each repo in the plan's facts list, run `git log <commit>..origin/<branch> -- <cited paths>`. Re-verify every fact whose files changed, UI labels included, and fix the text before you go on. Re-checking corrects facts. It never restores what a reviewer's commit removed (`references/review-comments.md`, section 0).
+11. **Re-check code facts for newer commits.** For each repo in the plan's facts list, run `git log <commit>..origin/<branch> -- <cited paths>`. Re-verify every fact whose files changed, UI labels included, and fix the text before you go on. Re-checking corrects facts. It never restores what a reviewer's commit removed (`references/review-comments.md`, section 0). Retake each screenshot whose screen's frontend files changed in that range.
 12. **Capture the screenshots** without asking: every dashboard and builder placeholder, through the `mock-screenshots` skill (`references/screenshots.md`). Check each frame against the sentence it follows, and fix the prose when the UI disagrees with it.
 
-Only after step 12, present the final content with a brief writing summary. See `references/output-templates.md` for format. The draft isn't done until the review and its fixes are over: never present it, or call it finished, before then. Don't list what the reviewers found or what you changed; mention only what needs the user (a fact nobody could settle, or a problem outside the docs).
+Only after step 12, present the final content with a brief writing summary. See `references/output-templates.md` for format. The draft isn't done until the review and its fixes are over: never present it, or call it finished, before then. Don't list what the reviewers found or what you changed; mention only what needs the user (a fact nobody could settle, or a problem outside the docs). Before you list an open fact, look it up in the source. A listed fact names where you looked and what each answer would change in the text.
 
 ### Phase 6: Report back to the zone brief
 
@@ -110,8 +111,9 @@ Work outside-in: decide what stays before polishing it, and fix what's *wrong* b
 - **Does it belong in this article?** A procedure that many articles share (testing a purchase in sandbox, publishing, creating a placement) is a link, not a section. Content for a different mode, platform, or setup goes in that mode's article, with a link at most.
 - **Can the reader reach it?** Document only the surfaces readers can use: the dashboard, the SDKs, the CLI, the MCP server, and the published API specs. The Developer API, which the CLI and the MCP server call, isn't exposed. Don't name it, and don't give steps that rebuild a CLI command on top of it. The internal config keys and payloads that such steps need, such as `_meta.fonts`, go with them.
 - **Would a reader do this?** A step that guards against a setup nobody builds is cut, or becomes a one-line note.
-- **Is the advice safe to follow?** Advice that conflicts with App Store or Google Play review guidelines, or with common practice, is a Major finding even when the product allows it.
-- **Does it name the use cases in the reader's words?** The intro and headings name what readers build with the feature (continue an onboarding, show a thank-you screen), so search and skimming find it.
+- **Is the advice safe to follow?** Advice that conflicts with App Store or Google Play review guidelines, or with common practice, is a Major finding even when the product allows it. A test step never puts untested content in front of users. Publishing a flow updates every placement that shows it, so test on a build that only testers have, with a placement that only that build requests, or on a copy of the flow.
+- **Does it name the use cases in the reader's words?** The intro and headings name what readers build with the feature (continue an onboarding, show a thank-you screen), so search and skimming find it. When a sentence says where a feature is available, name the places the reader knows (visibility conditions, conditional actions), not the code rule that decides it.
+- **Whose point of view does each opener take?** Read the first sentence of the intro and of each section alone. It names the reader's goal or situation, never a data model, a panel tour, an edge case, or the steps of the mechanism.
 
 This decides scope, so it comes before any line editing.
 
@@ -170,7 +172,7 @@ See `references/simplified-technical-english.md` → Value-Oriented Language
 - Pronouns (`this`, `that`, `it`, `them`, `there`): can you swap in a noun from the previous sentence? If the nearest candidate is the wrong one, it's broken.
 - `the X` on first mention: has X been introduced? A name isn't an introduction: before a sentence relies on a term or a tool, say what it does and why it fits this case. A step can't use what the reader makes in a later section ("enter the ID from the code of your app" before the app code exists). A link label isn't an introduction either. When X exists only in the label, link the thing the reader needs, not a container for it. ❌ "Enter a code from the [currency table](link)." ✅ "Enter a [currency code](link)." A label that names something on the reader's screen, or another article's title after "see", is fine: "the [Flows list](filter-flows)", "see the [Metric comparison table](metric-comparison-table)".
 - Counts, set members, and comparatives: "one of the two" — which one? A bare number needs a referent the reader can enumerate: "Adapty reports one revenue figure; PostHog stores three" — one and three of *what*? `Other`, `different`, `same`, `both`, and `the rest` need what they're compared with in the same sentence. ❌ "disabled for other relative elements, because other elements keep them below the status bar" ✅ "An element further down can't move up past the elements above it."
-- Temporal words (`already`, `afterwards`, `later`, `still`): anchored to what moment?
+- Temporal words (`already`, `afterwards`, `later`, `still`, `now`, `again`, `next`, `future`, and `before` or `after` with no event): anchored to what moment or event?
 - `this setting` / `that option`: is it named, and is it actually of that type?
 - Compressed noun phrases: "a saved integration doesn't prove the path is open" makes the reader decode it into "the fact that the save succeeded". Name the event the reader performed.
 
@@ -185,20 +187,21 @@ See `references/simplified-technical-english.md` → Value-Oriented Language
 
 Name it at every section entry, in every heading, and anywhere the nearest candidate is the wrong one. Within a paragraph, once you have named it and it is the only candidate, a pronoun is fine — repeating a long identifier in consecutive sentences trades one defect for wordiness (Area 10).
 
-**Scope every plural and unit.** ❌ "**Events** sent before the call" → ✅ "**Subscription events** that occur before the call". An unqualified plural invites the reader to include their own. Same for units — *install*, not app, device, or user.
+**Scope every plural and unit.** ❌ "**Events** sent before the call" → ✅ "**Subscription events** that occur before the call". An unqualified plural invites the reader to include their own. Same for units — *install*, not app, device, or user. Two values under one singular noun read as one value: name each value and where it comes from.
 
-**Abstract entities have no body and no location.** A flow, paywall, screen, placement, variable, or style is a record. It has no sides, no inside, no surface, and it takes no human action. Only its representation does — a **row**, **card**, **panel**, **column**, **dropdown**, **entry**.
+**Abstract entities have no body and no location.** A flow, paywall, screen, placement, variable, style, audience, segment, or rule is a record. It has no sides, no inside, no surface, and it takes no human action. Only its representation does — a **row**, **card**, **panel**, **column**, **dropdown**, **entry**.
 
 - *Verbs*: ❌ "the setting lives in the Design panel", "every call finds a person", "the page manages your settings" → name what Adapty does or what the reader sees. ✅ "On this page, you can manage your settings." Don't write "lets you" or "allows you to": make the reader the subject.
 - *Prepositions of place*: for every `in`, `under`, `next to`, `beside`, `inside`, `at the end of`, name what it modifies. If that's an abstract entity, substitute the representation. ❌ "open the context menu next to the flow" → ✅ "in the flow's row". When nothing on the screen matches the noun after the preposition, it isn't a place: rewrite without the preposition. ❌ "users in these cases see an empty area" → ✅ "When the native view doesn't appear, a custom element without a fallback stays empty."
 - *Possessives*: the possessive must be true of the representation. ✅ "the flow's row". ❌ "the flow's context menu" — the row displays the menu. ❌ "users whose app version includes the font" — the app is yours; the user installed a build of it.
+- *Relation verbs*: the verb between two entities matches how the product connects them. ❌ "route emails to domains" ✅ "dedicate domains to transactional emails"
 - *Reverse error*: a label is not the control. ❌ "Open **All placements**" → ✅ "Open the **All placements** filter above the list."
 - *The interface isn't the entity.* A field, panel, or tab displays an entity or one of its properties. It isn't the entity, and its label isn't the entity's name. Write about the entity, and name the field only where the reader types or selects in it. ❌ "Edit the expression to change the result." ✅ "To change the result, edit the formula in the **Expression** field."
-- *Don't stack two locatives in one instruction.* ❌ "In the Flows list, open the context menu in the flow's row" → ✅ "In the **Flows** list, find the flow. In its row, open the context menu." One location per sentence, each still leading with its location (Area 7).
+- *Don't stack two locatives in one instruction.* ❌ "In the Flows list, open the context menu in the flow's row" → ✅ "In the **Flows** list, find the flow. In its row, open the context menu." One location per sentence, each still leading with its location (Area 7). Give a location only where the reader would otherwise be lost. Once the reader works in a panel, name the setting and its value.
 
 Also check for:
-- **Abstract nouns**: flag `figure`, `item`, `thing` — replace each with the concrete noun. Words like `value`, `data`, and `entity` are fine when bound to a named field or domain ("the value of `expires_at`", "revenue data") and vague when not ("we send the value"). The test is whether the noun is attached to something named, not the word itself. The same test covers vague states: `missing`, `situation`, `has a value`. Name what the code returns, what the user entered, or what stops happening. ❌ "shows no view because the content is missing" ✅ "returns no view, because the view needs a file that isn't on the device"
-- **Second readings**: Read each heading and sentence as a reader who knows only plain English, and look for a second meaning. It often comes from a number word that also means "a specific one" ("in one flow": a single flow, or the flow you picked?), a verb with many meanings in a heading ("Build"), or a clause that attaches to the nearer noun ("a button on the screen that opens the paywall": does the button open it, or the screen?). Rewrite until one reading is left.
+- **Abstract nouns**: flag `figure`, `item`, `thing` — replace each with the concrete noun. Words like `value`, `data`, and `entity` are fine when bound to a named field or domain ("the value of `expires_at`", "revenue data") and vague when not ("we send the value"). The test is whether the noun is attached to something named, not the word itself. The same test covers vague states: `missing`, `situation`, `has a value`. Name what the code returns, what the user entered, or what stops happening. ❌ "shows no view because the content is missing" ✅ "returns no view, because the view needs a file that isn't on the device" Name a system output by what it means for the reader: ❌ "`issues`: The problems in the config" ✅ "`issues`: The reasons the config can't be published"
+- **Second readings**: Read each heading and sentence as a reader who knows only plain English, and look for a second meaning. It often comes from a number word that also means "a specific one" ("in one flow": a single flow, or the flow you picked?), a verb with many meanings in a heading ("Build"), or a clause that attaches to the nearer noun ("a button on the screen that opens the paywall": does the button open it, or the screen?). Rewrite until one reading is left. Watch for a noun with a strong everyday sense ("in a state": write "when a state applies"), and for an ordinal for a list position ("the first language" reads as a native language: write "the first language in the device's language list").
 - **Missing cause-and-effect context**: The reader asks "why?", and the text doesn't answer. State the reason in terms the reader sees in the builder or the app:
   - A constraint (`only`, `can't`, `invalid`): state the rule behind it. "Pick a valid type" leaves the reader asking which types are invalid, and what makes them so.
   - A requirement: say what happens when it isn't met.
@@ -217,8 +220,9 @@ Do NOT automatically flag passive voice. Only rewrite when active is clearly bet
 
 **Every technical verb needs an object and a destination.** Two tests:
 
-- **Missing object or destination.** For verbs of movement or change (`writes`, `sends`, `puts`, `skips`, `charges`, `separates`, `passes`), ask "what, and where to?" If the sentence can't answer, it's incomplete. ❌ "Adapty skips any event" → ✅ "Adapty doesn't send the event, and the Event Feed flags it as expired."
-- **Vague operation.** These pass the first test and still say nothing, because each is compatible with several mechanisms: `records`, `handles`, `processes`, `manages`, `tracks`, `captures`, `stores`, `logs`, `registers`, `reflects`. For each, ask whether the reader can name the operation, the medium, and the destination from the verb alone.
+- **Missing object or destination.** For verbs of movement or change (`writes`, `sends`, `puts`, `skips`, `charges`, `separates`, `passes`, `returns`, `gives`, `uploads`, `routes`, and their participles, such as "the returned URL"), ask "what, from where, and where to?" If the sentence can't answer, it's incomplete. ❌ "Adapty skips any event" → ✅ "Adapty doesn't send the event, and the Event Feed flags it as expired."
+- **Display verbs**: for "show", "appear", and "display", ask what, where, and to whom.
+- **Vague operation.** These pass the first test and still say nothing, because each is compatible with several mechanisms: `records`, `counts` (toward what, and how?), `handles`, `processes`, `manages`, `tracks`, `captures`, `stores`, `logs`, `registers`, `reflects`. For each, ask whether the reader can name the operation, the medium, and the destination from the verb alone.
 - **Bare state verbs.** `keep`, `stay`, `remain`, and `start` say that something continues or begins, not what happens. Replace the verb with the action, or give it a complement. ❌ "Keep the existing view for the other IDs." ✅ "Return the existing view for the other IDs." ❌ "The fallback can stay after users grant access." ✅ "The fallback can stay on screen after users grant access."
 - **A field name needs a home.** ❌ "the ID Adapty puts in `distinct_id`" → ✅ "the ID Adapty sends as the `distinct_id` on each event."
 
@@ -228,7 +232,7 @@ If supplying the object and destination pushes the sentence past Area 2's length
 
 **Prefer the reader as the subject where the reader acts.** ❌ "The clipboard keeps the screen between flows" → ✅ "You can copy a screen from one flow to another, or between browser tabs." Where the mechanism acts and the reader doesn't, the mechanism stays the subject — "Adapty sends the event to PostHog" is correct. Don't give the reader an action that the app or a tool performs: ❌ "You can display a native view in each custom element" (the app displays it).
 
-**The subject is whoever performs the action.** Before you write a verb, name who performs it: the reader, the app code, the SDK, Adapty, the store, or another person. A callback, an event, a call, or a setting performs nothing: it's where or when the actor acts. ❌ "A purchase callback in your app closes the flow." ✅ "When a purchase finishes, your app closes the flow in its callback." Name only an actor the source confirms. When the source doesn't say who performs an action, keep the sentence, and ask the user in your summary instead of guessing.
+**The subject is whoever performs the action.** Before you write a verb, name who performs it: the reader, the app code, the SDK, Adapty, the store, or another person. A callback, an event, a call, or a setting performs nothing: it's where or when the actor acts. ❌ "A purchase callback in your app closes the flow." ✅ "When a purchase finishes, your app closes the flow in its callback." Name only an actor the source confirms. When the source doesn't say who performs an action, keep the sentence, and ask the user in your summary instead of guessing. Code and settings don't judge: the SDK matches, returns, or fails, and it never decides, tries, or picks. The reader sets a setting, and Adapty applies it.
 
 **State conditions as something the reader has, not something the system detects.** ❌ "This filter appears only when at least one placement uses a flow" → ✅ "…only when **you have at least one flow assigned to a placement**."
 
@@ -286,6 +290,8 @@ Often, naming the control is the entire deliverable: `- **All states**: Filters 
 
 This rule and the instruction pattern run in order, not in competition: **this one decides whether the step exists; Goal → Location → Action shapes the ones that survive.** A step that earns its place still names its location.
 
+**Perform each step as a stranger would.** Start from the screen your typical reader is on. Follow each step literally, and ask whether the reader can find the control and knows what to do in every state they can be in: no match found, an existing setup, an edge value. A test step names the tool that shows the result, such as a log line in a debug build.
+
 **Inline or numbered is a judgment call.** A short instruction (2–3 actions that read as one clear sentence) can stay inline; numbering it adds friction. Number the steps when the reader must track their place: 4+ distinct actions, a step that needs its own verification, a sentence that gets hard to read, or neighbouring procedures in the same section that are numbered. A sentence that strings settings and actions together with commas counts as hard to read. Neither form is a defect by itself — don't flag a clear one-sentence instruction, and don't flag a short numbered list that reads well.
 
 See `references/simplified-technical-english.md` → Instruction Pattern
@@ -297,7 +303,7 @@ Check for: missing intro before first heading, H4 overuse, non-parallel headings
 - **Title/description scope mismatch**: the frontmatter `title` or `description` claims coverage the article doesn't provide. ❌ `description: "Show or hide elements and screens"` when only elements are covered → fix to match actual scope
 - **Product/feature name capitalization**: "Flow & Paywall Builder", not "Flow Builder" or "Flow & Paywall builder". Check that multi-word product names are consistently capitalized as proper nouns throughout. Current names: `references/product-terms.md`
 - **Split anything that outgrows its container**: a callout over ~3 sentences, or a troubleshooting entry that has grown subsections, gets promoted to its own section. Leave a pointer behind where it was.
-- **Parallel paragraphs are a list**: three or more consecutive paragraphs with the same shape (bold lead + explanation) → convert to a bullet list. The same holds inside one sentence: three or more parallel facts, such as three minimum SDK versions, become a list under a short lead-in. Count the facts, not the platforms they apply to.
+- **Parallel paragraphs are a list**: three or more consecutive paragraphs with the same shape (bold lead + explanation) → convert to a bullet list. The same holds inside one sentence: three or more parallel facts, such as three minimum SDK versions, become a list under a short lead-in. Count the facts, not the platforms they apply to. A sequence of states, delays, or fallbacks that the product runs in order is a numbered list too.
 - **Tables carry data; prose carries reasoning**: if a sentence describes a pattern that holds across items (a `_local` / `_usd` naming convention, say), that pattern is a table column, not a sentence. First confirm the set belongs in the article at all — see Area 13, don't enumerate what lives in code.
 - **Group items that share a claim under that claim**: five flat bullets, three of them about missing data → one parent bullet stating the claim, with those three as sub-bullets. A flat list hides the pattern.
 - **New code snippets** come only from verified sources (`snippet-master`, the SDK repo, an existing tested snippet). Don't write a new untested one into an article.
@@ -324,6 +330,7 @@ open _temp/link-report.html
 **Link text must be self-describing out of context** — readers scan links.
 - Name the destination, not a bare pointer: ❌ "learn more [here](url)", ❌ "[click here](url)".
 - Make it precise: ❌ "Fix the [three causes](#…)" → ✅ "Fix the [three divergence causes](#…)".
+- When a link points to a group of things (actions, cases, settings), its words say what those things do: "the [actions that submit input data](#…)", not "[several cases](#…)".
 - Let the link text carry the classification instead of appending a pointer: ❌ "**has no toggle** — see [Limitations](#…)" → ✅ "is a [**permanent limitation**](#…)".
 - On a legacy full-article review this can produce many hits — group them as one finding rather than listing each.
 
@@ -350,13 +357,14 @@ Check for: redundant phrases ("in order to" → "to"), wordy constructions ("mak
 
 **Cut the restated condition.** After stating a rule, does the next clause spell out a case the rule already covers? Delete it. ❌ "A copy is always a **Draft** until you publish it, even when you copied a published flow." → ✅ "A copy is always a **Draft** until published." *Always* already covers the published-source case.
 
-**Shorten before you extend.** When a bullet, cell, or section becomes hard to follow, cut it to its core before you add anything. A worked example or a table on top makes it longer, not clearer.
+**Shorten before you extend.** When a bullet, cell, or section becomes hard to follow, cut it to its core before you add anything. A worked example or a table on top makes it longer, not clearer. Before you add a sentence, look for a neighbor that already states the same subject, and put the new fact there. Use each root once per clause: "Recolor colored words" reads as a stutter. Write "Change the color of individual words".
 
 **Banned words.** Substitutions, not just prohibitions:
-- **"check"** as a verb — not ESL-safe, and our docs auto-translate: it means verify, inspect, *and* tick. Use **select** for checkboxes, **review** or **verify** for inspection.
+- **"check"** as a verb — not ESL-safe, and our docs auto-translate: it means verify, inspect, *and* tick. Use **select** and **clear** for checkboxes, and **turn on** and **turn off** for switches, **review** or **verify** for inspection.
 - **"the X you want"** — filler and presumptuous. "Select one or more statuses" is shorter and documents multi-select besides.
 - **"for now" / "not yet" / "coming soon"** — leaks roadmap and half-promises a change. State the present truth: "You can't edit an archived flow."
-- **Nouned verbs as subjects** — "A publish is in progress" → "Adapty is publishing the flow." Same for "a copy", "a paste".
+- **Nouned verbs**, in any position — "A publish is in progress" → "Adapty is publishing the flow." Same for "a copy", "a paste", and "a wait" ("sets the wait").
+- **"a <noun> of the flow"**: write the plain noun or the UI label: "a button", "the **Close flow** button".
 
 Enforcement: `for now`, `not yet`, `coming soon`, `is in progress` are flagged anywhere. `check` and `you want` are flagged only in added or changed lines — 900+ existing instances make a full-article sweep its own project, not a review finding.
 
@@ -385,13 +393,13 @@ See `references/simplified-technical-english.md` → Filler Words + Advanced STE
 - UI labels: grep the frontend for the exact string before you bold it. Quote typos as-is — the reader has to find it on screen. Quote labels only: other on-screen text is self-evident (Area 7). Names from code and commit messages ("web preview", "format guard") never reach the text.
 - Vendor terms: use the vendor's own noun (PostHog says *insight*, not *query*). Check their glossary. Take the noun, not the vendor's whole phrase: when the phrase stacks a type onto the noun ("buy purchase option"), name the thing ("purchase option"), and state the type restriction once.
 - Platform and store terms: for a part of iOS, Android, Xcode, App Store Connect, or Google Play Console, use the name that vendor uses. ❌ "the emulator" → ✅ Xcode's **Simulator**; ❌ an "auto-recurring" base plan → ✅ Google Play's **auto-renewing** base plan. Check every such term in the text, not only the ones that look wrong: a familiar-sounding term is the one nobody checks.
-- No coined names: if the UI has no label for a thing, describe it instead of inventing a name.
+- No coined names: if the UI has no label for a thing, describe it instead of inventing a name. Replace a coined term with what it names; don't define it to keep it. A state takes the status that the UI shows (**Running**, **Paused by user**), never an adjective of your own.
 - Never a competitor's vocabulary: `entitlements` is RevenueCat's word — Adapty says **access levels**.
 - Reader-visible names, not internal ones: a webhook field may be `event_datetime` internally while the payload the reader inspects says `timestamp`. Document what they see.
 
 **Reuse the wording that already exists.** Before you describe a concept, search the docs and the platform vendor's docs for two or three of its words. If they already describe it, reuse their wording, and don't coin a new term. ❌ "dismiss the screen" ✅ "close the flow". ❌ "a full-bleed image or video" ✅ "an edge-to-edge image or video"
 
-**Published text sets the terms, not the quality bar.** Some of it merged without a writer's review, so reuse a published phrase only after it passes this skill's checks. `lint-prose` flags the phrases that recur and fail them. When a published phrase fails, write your new text correctly, but don't fix the old phrase in one article only: two wordings for one thing read as two things. Report the published hits as one finding, and fix them across the docs in one change.
+**Published text sets the terms, not the quality bar.** Some of it merged without a writer's review, so reuse a published phrase only after it passes this skill's checks. Wording that a reviewer approved on another platform or in an earlier round passes the same checks: when it fails one, fix it on every platform that has it. `lint-prose` flags the phrases that recur and fail them. When a published phrase fails, write your new text correctly, but don't fix the old phrase in one article only: two wordings for one thing read as two things. Report the published hits as one finding, and fix them across the docs in one change.
 
 **Before committing to a term, grep three scopes:**
 - *This article* — does the noun already name something else here? ("the events list" one sentence after the Event Feed)
@@ -403,7 +411,7 @@ See `references/simplified-technical-english.md` → Filler Words + Advanced STE
 - **Does it always render?** Grep for an early `return null`. A filter behind `if (!atLeastOneExist) return null` is invisible until the condition holds, and may be absent from the screenshot you're documenting from.
 - **Does the term exist in our docs?** `rg "<term>" src/content/docs`. Zero hits outside your own line means you invented it, or you're leaning on an undocumented control.
 
-**One term, one meaning per article.** The same element must not be "Design tab" in one section and "Design panel" in another. A product term that is also an everyday word (outcome, result, view, Type) takes a qualifier wherever the plain sense also fits, and a plain verb that matches an action name (hide, show) names the setting instead. ❌ "add actions for the outcomes of the **Purchase** action" ✅ "add an action for the **When succeeded** outcome"
+**One term, one meaning per article.** The same element must not be "Design tab" in one section and "Design panel" in another. A product term that is also an everyday word (outcome, result, view, Type) takes a qualifier wherever the plain sense also fits, and a plain verb that matches an action name (hide, show) names the setting instead. ❌ "add actions for the outcomes of the **Purchase** action" ✅ "add an action for the **When succeeded** outcome" "Text" is never a countable noun: "a text" and "texts" read as text messages, even when a UI label ends in "text". Write "text element" or "the words". ❌ "Change a text" ✅ "Change the words in a text element"
 
 **Disambiguate by emphasis, not negation.** ❌ "PostHog's `identify()` — **not** `Adapty.identify()`" → ✅ "**PostHog's `identify()`**". Naming the wrong option plants it.
 
@@ -424,6 +432,8 @@ See `references/simplified-technical-english.md` → Filler Words + Advanced STE
 - A longer mechanism and an instruction: the instruction first, then the mechanism as the reason.
 - A feature that works only under several conditions: the goal they serve first, then each condition as a step toward it.
 
+**Tell the reader what to do, not what apps do.** A sentence about what the reader's app or most apps do leaves the reader to guess the instruction. Write the instruction or the default itself. ❌ "Most apps don't pass `localizationStrategy`." ✅ "By default, the SDK uses `.auto`."
+
 **Every claim needs a stated value.** "Repeat calls are cheap" — cheap buys the reader what? Name it, or cut the claim.
 
 **State the purpose, not the penalty.** For every step, ask what it accomplishes. If the sentence says what breaks when the reader skips it, rewrite toward the goal — and put the goal first (Area 7).
@@ -433,9 +443,13 @@ See `references/simplified-technical-english.md` → Filler Words + Advanced STE
 
 This governs *steps* — for a warning about something that genuinely goes wrong, state the consequence instead.
 
-**Name a purpose the reader wants.** ❌ "To clear the warning, pass the `VerificationResult`" ✅ "To report the transaction with its App Store signature, pass the `VerificationResult`". Drop a "To X" clause that would fit every step of the procedure. ❌ "For the outcomes to run, remove any action that follows **Purchase**." ✅ "Remove any action that follows **Purchase**."
+**Name a purpose the reader wants.** ❌ "To clear the warning, pass the `VerificationResult`" ✅ "To report the transaction with its App Store signature, pass the `VerificationResult`". Drop a "To X" clause that would fit every step of the procedure. ❌ "For the outcomes to run, remove any action that follows **Purchase**." ✅ "Remove any action that follows **Purchase**." No "have X do Y" in a purpose clause: it hides what the reader does. ❌ "To have Adapty manage the DNS records, …" ✅ "To use Adapty's name servers for your subdomain, add these NS records:"
+
+**Say what has to happen, not only what to set.** When a setting takes effect only if an action runs, the step says what has to run: ✅ "Make sure that a tap on the button runs one of the following actions:" ❌ "Set the button's action to **Custom Action**." When a sentence only qualifies the step before it, change that step's verb instead.
 
 **No directive-shaped tautologies.** ❌ "Mismatched IDs **are what to avoid**" → ✅ "Mismatched IDs **cause data fragmentation**." State what goes wrong and how bad it is. This governs *warnings*; a step states its purpose instead — see purpose-not-penalty above.
+
+**A warning opens with its condition and the bad result.** The condition is the reader's action or setup; the result names what breaks in the reader's terms. Keep the mechanism and any reassuring fact out of the callout, and state a deliberate limit as what the product does, never as a malfunction. ❌ "`logShowFlow` also records views for builder flows, so some metrics can be affected." ✅ "If you call `logShowFlow` for a flow that you built with the Flow & Paywall Builder, individual view attributions break, and **Views** becomes approximate."
 
 **Say what's wrong with the end state, not its shape.** ❌ "one person **becomes two**" → ✅ "one person **splits into two unconnected entities**".
 
@@ -445,11 +459,15 @@ This governs *steps* — for a warning about something that genuinely goes wrong
 
 **Don't assume the reader built the thing.** For each instruction, ask whether it assumes the reader administers the system it touches. ❌ "add a reverse-proxy rule for `/capture`" → ✅ "make sure the server accepts POST requests at `/capture`" — which works whether they change it themselves or ask whoever does.
 
-**Don't assume internal knowledge.** For each internal term, ask whether someone who only *uses* the product would know it. Applies to dev-facing writeups too — assuming familiarity with one corner of the codebase is the same defect.
+**Don't assume internal knowledge.** For each internal term, ask whether someone who only *uses* the product would know it. Applies to dev-facing writeups too — assuming familiarity with one corner of the codebase is the same defect. The same test covers a build tool, a protocol, or a vendor API: say what happens to the reader's app or data, and keep the tool's name only where the reader types it.
 
 **The heading↔content contract — run this first.** It decides what stays, before any line editing. Read each heading, then ask of every paragraph under it: does this advance that promise? If not, the content moves or the heading changes. Renaming a heading without re-reading its body is the usual cause. Acceptance test for any paragraph: (1) can the reader follow it, (2) does it serve the heading?
 
 **Order within a passage:**
+- Name the link between each pair of adjacent sentences (because, so, then, for example). A pair with no link has a misplaced sentence or a missing step.
+- Rule before exception, common case before edge case.
+- A section about one setting runs in this order: what the setting does, how to turn it on, what the reader then sees, special cases, how to turn it off.
+- A choice the reader makes (a tab, a type) is a step of its own, before the step that acts on it.
 - Importance before derivation — lead with the more serious of two problems.
 - Consequence before mechanism, when something goes wrong — the damage is the point; how it arose is background. When you explain how a feature works, follow the order it runs: the trigger, what runs, the result.
 - Condition before outcome — put each condition before the action or result it governs, including the condition that allows the reader to skip a step. ❌ "Generate a team key. Existing active keys work too, if you have their files." ✅ "If you have the file of an existing active key, use that key. Otherwise, generate one."
@@ -457,7 +475,7 @@ This governs *steps* — for a warning about something that genuinely goes wrong
 - Reason before mitigation in limitations — what's restricted and why it hurts, then the workaround.
 - Symptom before mechanism in troubleshooting — headings and opening sentences name what the reader observes, not the cause. ❌ "Exclude historical events is on by default" → ✅ "PostHog is missing historical events."
 - Good news is not a footnote. If a passage has one actionable sentence and four constraints, the actionable one leads.
-- **Lead a feature section with what it lets the reader do, not with the gap it fills.** Open with the outcome and the way to get it. State plain behavior neutrally, the way you'd describe any design ("A flow downloads its images from Adapty"). Don't write it up as a shortcoming: "nothing reports when…", "there's no way to…" and "the SDK doesn't tell you…" make a design choice read as the product's fault, and they add drama without adding a step. Keep a limit only when the reader acts on it, and then say it once, flatly, after the instructions. ❌ "The flow's images keep downloading after `getFlowConfiguration` returns, and nothing reports when they finish." → ✅ "A flow downloads its images and videos from Adapty. To show the first screen's media instantly, serve it from the app bundle." This rule is for feature and how-to prose. Warnings and troubleshooting still name the consequence, as purpose-not-penalty and the no-tautologies rule above say.
+- **Lead a feature section with what it lets the reader do, not with the gap it fills.** Open with the outcome and the way to get it. When a new SDK version changes a behavior for the better, say what the reader gains first, then what changed. ✅ "Flows open quicker on SDK 4.6 and later: the app downloads only the locales it needs." State plain behavior neutrally, the way you'd describe any design ("A flow downloads its images from Adapty"). Don't write it up as a shortcoming: "nothing reports when…", "there's no way to…" and "the SDK doesn't tell you…" make a design choice read as the product's fault, and they add drama without adding a step. Keep a limit only when the reader acts on it, and then say it once, flatly, after the instructions. ❌ "The flow's images keep downloading after `getFlowConfiguration` returns, and nothing reports when they finish." → ✅ "A flow downloads its images and videos from Adapty. To show the first screen's media instantly, serve it from the app bundle." This rule is for feature and how-to prose. Warnings and troubleshooting still name the consequence, as purpose-not-penalty and the no-tautologies rule above say.
 - **No risk framing.** Don't sell a step by what goes wrong without it: "poor UX", "broken", "you risk…", "issues". Say what the step gets the reader. Warnings are the exception, and they stay rare (below).
 - **No implied fault.** Read headings and steps for what they imply about the product. A verb that presumes a defect ("make every screen work") reads as an admission: name the design work the reader does instead.
 - **No unprompted negatives.** Don't say what the reader doesn't need to do, or what doesn't happen, when nothing in the text suggests it would. State what happens.
@@ -484,11 +502,11 @@ This governs *steps* — for a warning about something that genuinely goes wrong
 **Grouping and relevance:**
 - Group by the reader's category, not the writer's convenience — funnels, retention, and conversion are not revenue metrics.
 - Parallel alternatives get parallel shape. Two branches of one decision written as unlike paragraphs don't read as a choice.
-- Each option needs a description only it can claim: what makes the reader pick it over the default or its nearest neighbor. Cut a description that fits every option.
+- Each option needs a description only it can claim: what makes the reader pick it over the default or its nearest neighbor. Cut a description that fits every option. A section opener for a concept names its nearest look-alike and the difference that decides which one the reader uses. Inside a step, introduce each option by the goal it serves. ✅ "To match several languages, select the **Is any of** operator."
 - State the rule for the whole class, then give the specific case as an example. ❌ "Don't put the custom element in a carousel." ✅ "Keep the custom element out of containers that respond to touch, such as a carousel."
-- Illustrations must be plausible — would a real user hit this case? An example must be a true instance of what it illustrates: if a built-in feature already does it, pick another example. A worked example reuses the IDs and values that the article already uses, and states every input its result depends on in the same paragraph. In a syntax table, the Example column holds what the reader types; a UI label can follow it. Each example task gets its own heading.
+- Illustrations must be plausible — would a real user hit this case? An example must be a true instance of what it illustrates: if a built-in feature already does it, pick another example. Before you keep an example, search the docs for a feature built for that use case. A worked example reuses the IDs and values that the article already uses, and states every input its result depends on in the same paragraph. In a syntax table, the Example column holds what the reader types; a UI label can follow it. Each example task gets its own heading. An example carries one point: drop each detail the reader doesn't need to recognize the case.
 
-**Never hand the reader a contradiction to resolve.** For any sentence with `but`, `still`, `anyway`, `even though`, `despite` — is the reason stated *before* the surprising claim? If the pivot word arrives first, the reader holds two incompatible facts with no way to reconcile them.
+**Never hand the reader a contradiction to resolve.** For any sentence with `but`, `still`, `anyway`, `even though`, `despite` — is the reason stated *before* the surprising claim? If the pivot word arrives first, the reader holds two incompatible facts with no way to reconcile them. Read each sentence with the one before it: a sentence that reopens a choice the previous one made, or softens its rule, goes.
 
 ❌ "Adapty never attempts to deliver it — but the Event Feed marks it as a failed delivery **anyway**."
 ✅ "Adapty never sends it. But Adapty records an outcome for every enabled integration, and an unsupported event counts as a failure. That's the line you're seeing."
@@ -505,6 +523,8 @@ Corollary: `anyway` and `still` at the end of a clause are almost always a missi
 
 **Under-scoping is the same defect.** When a sentence names one case, cause, or field, ask what else belongs in the set: another cause of the same outcome, or the second of two fields that match as a pair. Name them all, or the condition they share. ❌ "In app versions without the view, users see the fallback." ✅ "Users see the fallback when your app doesn't display the view." The same holds for a mechanism and a symptom. A behavior verified for one product type, store, or platform covers only that one, and a troubleshooting symptom that readers hit on both stores gets a fix for each.
 
+**Say exactly what a limit or an exception covers.** A limit stated too broadly reads as a bigger restriction: "Adapty Mail doesn't accept subdomains" reads as a ban on subdomains anywhere in Adapty Mail, when only the **Your domain** field refuses one. Name the field, element, or part that the limit applies to, as the code that applies it defines it.
+
 **Whose data?** When a sentence says "the data", "the history", or "the events", name the system. ❌ "each user's history starts at their first launch of an Adapty build" — that ignores the customer's own SDK events.
 
 **Read the sentence as a literal claim.** ❌ "one user's events landed on two persons" — each event lands on exactly one. Check cardinality claims literally. Verbs and owners too: does the product do exactly what the verb says, and does the subject do it or own it? ❌ "## Change what users see after a failed purchase" (the flow adds a response; it replaces nothing) ✅ "## Respond to a failed, canceled, or pending purchase". ❌ "A **Web Payment** purchase has no outcomes" ✅ "The flow doesn't receive the result of a **Web Payment** purchase."
@@ -512,6 +532,8 @@ Corollary: `anyway` and `still` at the end of a clause are almost always a missi
 **Quantifiers must be exact.** "half the values" and "half the fields" are different claims.
 
 **Drop low-probability disclaimers.** A caveat covering a case nobody hits costs the reader attention and buys nothing.
+
+**Don't deny a claim nobody made.** Write no requirement for what every case already has: "These conditions need SDK 4.0" reads as an extra gate when every flow needs SDK 4.0. When a change brings a feature to parity, fix the text that claimed the gap, and add nothing where no text claimed it.
 
 **Read the code, don't reason from naming.** A mechanism inferred from a field or function name is a guess. Find the actual code path. The same goes for a dependency version: "built on Billing Library 8" says which library the SDK links, not that the SDK uses what version 8 added. Before a sentence says an SDK version supports a vendor capability, find the call that uses it. A claim that a zone brief records with evidence holds until newer dated evidence overturns it in the brief.
 
@@ -526,6 +548,8 @@ Corollary: `anyway` and `still` at the end of a clause are almost always a missi
 **Before reporting a defect as live, check the right baseline.** Your working branch is not the state of the world — a fix may exist on another. One command is enough: `git log --all --oneline -S '<symbol>'`. Only at the point of reporting or filing, not for every claim you verify.
 
 **Don't overstate applicability.** ❌ "**This affects** self-hosted deployments" → ✅ "**May affect** self-hosted deployments", absent evidence that it always does.
+
+**Don't write "can" or "may" when you know when it happens.** Name the condition, and say what happens. ❌ "The request can fail." ✅ "The request fails when the API key is missing."
 
 **Don't write what a future change silently falsifies.**
 - **Don't enumerate what lives in code.** If a list mirrors a constant, enum, or config (supported event types, available fields), link to where the reader can *see* the current set — the dashboard section, the settings page, an existing table — instead of copying it. Exception: enumerate when the set is already named elsewhere in the same article, or when it's a stable external contract and the list is the point of the warning.
@@ -585,7 +609,7 @@ After completing all checks, follow this flow:
 
 ## After Any Edit
 
-**Re-read the whole unit, not the clause you changed.** After editing any sentence, read the entire bullet or paragraph from the start. Fixing a clause in isolation is how the next defect gets introduced. This includes every rewrite you propose: run the Area 4 referent tests on it before you show it.
+**Re-read the whole unit, not the clause you changed.** After editing any sentence, read the entire bullet or paragraph from the start. Fixing a clause in isolation is how the next defect gets introduced. This includes every rewrite you propose: run the Area 4 referent tests on it before you show it. When you rewrite one item in a list, reread the whole list: the rewritten item keeps the shape of the other items. When you move a sentence, read it alone in its new place: it still names its subject and scope, and it answers the heading above it.
 
 This applies to one-line changes, not just large rewrites — small edits break referents just as reliably, and nobody re-reads a one-sentence change. One three-sentence bullet took seven rounds: each round fixed the flagged defect and left or created another — an unverified consequence, then internal jargon as the subject, then a dangling correlative, then a verb used as a noun, then an ambiguous term, then a broken "them", then a missing origin. Every one was already covered by an existing rule. The ruleset wasn't the problem; editing without re-reading was.
 

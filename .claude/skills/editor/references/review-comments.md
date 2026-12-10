@@ -47,7 +47,8 @@ When you are the reviewer, this section doesn't apply: the author's commits are 
 
 Before editing, search for the problem by its words, not only by the rule it breaks:
 1. Take two or three distinctive words from the quoted text (or the claim the comment objects to), and
-   `git grep` them across `src/content/docs` and `src/components/reusable/`.
+   `git grep` them across `src/content/docs` and `src/components/reusable/`. Search for other wordings
+   of the same problem too ("on Domains", "in Domains").
 2. Open every reusable snippet the article renders (each `<SnippetName />` tag is a file in
    `src/components/reusable/`). A snippet also renders on every page that uses it.
 3. Read the same article on the other platforms, and every other file the PR changes.
@@ -55,7 +56,8 @@ Before editing, search for the problem by its words, not only by the rule it bre
    rename that skips the heading is the usual miss.
 
 Fix all of them in the same round, and list them in the outcome. A fix limited to the quoted line, with the same text left in a
-snippet or on six other platform pages, is the most common way a comment comes back.
+snippet or on six other platform pages, is the most common way a comment comes back. When one pattern
+has dozens of hits, count them by file and ask the user for the scope before you fix them.
 
 ## 3. Fix it the way the comment asks
 

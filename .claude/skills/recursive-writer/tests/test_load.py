@@ -52,6 +52,13 @@ case("slice prints live lines with numbers", code == 0 and "Live:" in out and "2
 case("slice routes by the live text", "04 (" in out and "===== checks/04-consequences.md" in out, out)
 case("--strike appends", "- No X as Y" in open(strike).read(), open(strike).read())
 
+code, out = run(["bash", LOAD, "--text", "-", "--strike", "One A", "--strike", "Two B", "--strike-list", strike], stdin="x")
+case("repeated --strike adds each", "- One A" in open(strike).read() and "- Two B" in open(strike).read(), open(strike).read())
+
+code, out = run(["bash", LOAD, "--text", f"{art}:2", "--strike-list", strike])
+case("file:N is file:N-N", code == 0 and "Live:" in out and f"{art}:2-2" in out and "2  If the user closes it" in out
+     and "line three" not in out.split("Routed:")[0], out)
+
 code, out = run(["bash", LOAD, "--session", "--text", "-", "--change", "--strike-list", strike], stdin="x")
 case("--session with --text prints both", "===== SKILL.md" in out and "===== checks/preserve-substance.md" in out, out)
 

@@ -171,5 +171,7 @@ If the writing-planner assesses a "small update" but the user's feedback keeps e
 ### Multi-article coordination
 For tasks affecting multiple articles, the writing-planner will produce a multi-article plan with execution order. Follow that order. Draft each article separately through Phases 2-4, completing one before starting the next (unless the user prefers parallel drafting).
 
+A drafting subagent gets the approved heading tree and keeps it. A section that won't fit one purpose comes back as a question, not as a merged heading.
+
 ### Code snippets
 When the plan or draft calls for code snippets, use the Skill tool to invoke `snippet-master`. **REQUIRED SUB-SKILL:** `snippet-master` handles SDK code across all 7 platforms (iOS, Android, React Native, Flutter, Unity, Kotlin Multiplatform, Capacitor) — don't write snippets yourself. Present a draft with a new or changed code block only after `snippet-master` has compiled it, and name any block it couldn't compile.

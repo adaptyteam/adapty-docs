@@ -192,6 +192,7 @@ When the SDK offers multiple ways to accomplish something (e.g., standalone scre
 3. **Use Tabs for Context Variants**
    - When showing the same concept in different contexts, use tabs
    - Example: Standalone vs Embedded, Kotlin vs Java
+   - When a release removes, renames, or makes required a parameter of a call the docs teach, every snippet that makes the call gets version tabs (`SDK 4.6 or later` / `SDK 4.0–4.5`), as the source platform does.
    ```markdown
    <Tabs>
    <TabItem value="standalone" label="Standalone screen" default>
@@ -225,6 +226,7 @@ When the SDK offers multiple ways to accomplish something (e.g., standalone scre
     - [ ] Is it minimal yet complete?
     - [ ] If multiple approaches exist, are they all documented with appropriate structure?
     - [ ] Does every comment in the block still match the code beside it, including comments the edit didn't touch?
+    - [ ] Does the block compile as the reader copies it: every import it uses, and the package line of a file the reader saves? When the block shows no imports, does the page say where they come from?
 
 2. **Compare to Platform Style Guide**
     - Review `references/<platform>.md`
@@ -238,7 +240,7 @@ When the SDK offers multiple ways to accomplish something (e.g., standalone scre
 
 4. **Compile Every Block**
     - Build every new or changed block on each platform the article covers, against the SDK version the article names. Reading the code or a type-check doesn't count as a compile.
-    - Build it in a sample app that depends on the released SDK, not inside the SDK's own sources: a call that is internal to the SDK compiles there and fails in the reader's app.
+    - Build it in a sample app that depends on the released SDK, not inside the SDK's own sources: a call that is internal to the SDK compiles there and fails in the reader's app. Use a fresh sample app with only the dependencies that the page tells the reader to add, and compile the block as published, not a harness file around it.
     - In the hand-off, list each block you couldn't compile, and why.
 
 ## Reviewing Existing Snippets

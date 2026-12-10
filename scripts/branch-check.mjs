@@ -98,6 +98,7 @@ const otherCommits = commits.filter((c) => !isMe(c) && !isBot(c) && !ownerCommit
 const DOCS = /^(src\/content\/docs|src\/components\/reusable|src\/data\/sidebars|\.claude\/|CLAUDE\.md$)/;
 const behindMain = Number(git('rev-list', '--count', `${head}..origin/main`)) || 0;
 const behindBase = stacked ? Number(git('rev-list', '--count', `${head}..${baseRef}`)) || 0 : 0;
+const behindRemote = Number(git('rev-list', '--count', `${head}..origin/${branch}`)) || 0;
 const onBranch = new Set(git('diff', '--name-only', `${forkFromMain}..${head}`).split('\n').filter((f) => DOCS.test(f)));
 const onMain = git('diff', '--name-only', `${forkFromMain}..origin/main`).split('\n').filter((f) => DOCS.test(f));
 const both = onMain.filter((f) => onBranch.has(f));
@@ -111,6 +112,7 @@ if (stacked) {
   out.push(`Branch check: this PR builds on ${baseRef.replace('origin/', '')}, not on main.`);
   if (behindBase) out.push(`  It is ${behindBase} commit(s) behind its base. Bring it up to date with ${baseRef} first.`);
 }
+if (behindRemote) out.push(`Branch check: origin/${branch} has ${behindRemote} commit(s) that this checkout lacks (as of the last fetch). Pull them before you edit.`);
 if (ownerCommits.length) {
   out.push('Branch check: a docs code owner committed to this branch:');
   ownerCommits.slice(0, 15).forEach((c) => out.push(line(c)));

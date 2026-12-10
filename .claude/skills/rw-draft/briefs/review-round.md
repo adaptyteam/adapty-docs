@@ -10,9 +10,10 @@ You run review round [N] of the recursive-writer skill. [The preamble: the text 
    full.
 2. Strike list for this session: [path, or "none"]. Every pattern on it is a defect.
 3. Frame: [path to frame.md]. Use it as given; don't re-derive it from the articles.
-4. Facts: [path to facts.md]. Treat it as settled: don't open source code or other docs to verify a
-   claim, and skip the spec-vs-behavior check. A claim that facts.md doesn't cover gets one "needs a
-   fact" line in the log, with no pair and no rewrite around it.
+4. Facts: [path to facts.md]. Don't re-verify a fact it records. Settle each claim it doesn't cover
+   from code first, then from the vendor's public docs, run the spec-vs-behavior check on it, and log
+   the fact with its file and line. Log "needs a fact" only when code can't answer, with the searches
+   behind it and the reason; that claim gets no pair and no rewrite around it.
 5. Scope: [file, and your line range, or "everything" for a single agent; in later rounds, the units in
    [delta file] plus the units around them]. Read the lines around your range for context, but write
    pairs only inside it; log a problem outside it as one line. Where a change adds to an existing unit,

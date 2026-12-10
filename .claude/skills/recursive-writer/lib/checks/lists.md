@@ -1,7 +1,7 @@
 # Lists
 
 **Applies when:** a comma enumeration; a list; a table; a paragraph over 30 words; a section with three or more paragraphs (lists and tables don't count).
-**Triggers:** ([^,.\n]+,\s+){2,}[^,.\n]*\b(and|or)\b|^[ \t]*(?:[-*]|\d+\.)[ \t]|^\|.*\||^(?![ \t]*(?:[-*>|#<]|\d+\.|:::|```|import ))\S(?:[^\n]*?\s){30}|^(?![ \t]*(?:[-*>|#<]|\d+\.|:::|```|import ))\S[^\n]*\n(?:(?!#{1,6}\s)[^\n]*\n)*?(?![ \t]*(?:[-*>|#<]|\d+\.|:::|```|import ))\S[^\n]*\n(?:(?!#{1,6}\s)[^\n]*\n)*?(?![ \t]*(?:[-*>|#<]|\d+\.|:::|```|import ))\S
+**Triggers:** ([^,.\n]+,\s+){2,}[^,.\n]*\b(and|or)\b|^[ \t]*(?:[-*]|\d+\.)[ \t]|^\|.*\||^(?![ \t]*(?:[-*>|#<]|\d+\.|:::|```|import ))\S(?:\S*\s){30}|^(?![ \t]*(?:[-*>|#<]|\d+\.|:::|```|import ))\S[^\n]*\n(?:(?!#{1,6}\s)[^\n]*\n)*?(?![ \t]*(?:[-*>|#<]|\d+\.|:::|```|import ))\S[^\n]*\n(?:(?!#{1,6}\s)[^\n]*\n)*?(?![ \t]*(?:[-*>|#<]|\d+\.|:::|```|import ))\S
 **Requires:** a list wherever the items benefit from their own line, or a sentence or two each. Lists
 read better than long sentences in sequence.
 **Evidence:** the items, and the verdict: list or inline.
