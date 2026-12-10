@@ -210,9 +210,10 @@ step. `troubleshoot-app-store-integration` is symptom-first and routes back into
 ## Gaps and misses
 
 - **Quiz answers privacy wording is pending legal/product approval (2026-12-06).** With quiz answers
-  analytics on by default, `apple-app-privacy` no longer says Adapty collects no user content: it proposes **User Content › Other User Content** (and `NSPrivacyCollectedDataTypeOtherUserContent` in the manifest), linked only with `customerUserId`, purpose
-  Analytics, plus health/fitness or another listed type when a question asks for it, and points to turning
-  collection off in the builder. The category choice and the "required" answer are proposals; confirm them
+  analytics on by default (superseded 2026-12-11: answer collection is now off by default, and the page says
+  to update the disclosures before turning it on in a flow or in the Publish dialog), `apple-app-privacy` no longer says Adapty collects no user content: it proposes **User Content › Other User Content** (and `NSPrivacyCollectedDataTypeOtherUserContent` in the manifest), linked only with `customerUserId`, purpose
+  Analytics, plus health/fitness or another listed type when a question asks for it, and points to the
+  builder switch. The category choice and the "required" answer are proposals; confirm them
   before release.
 
 - **The dashboard deep-links into this zone's article anchors, and nothing checks those links.** Added

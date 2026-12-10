@@ -731,6 +731,20 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   version, each refund netted against its purchase) can differ from the funnel's Revenue card (paywall screens
   only, a refund netted only when booked on its purchase's screen): `flow-funnel#revenue-in-the-split-table`
   owns that difference. Significance marks are not shipped; don't document them.
+- **Quiz answers analytics, revision 5 (documented 2026-12-11, before release; product contract and builder
+  code).** Supersedes "by default" in the first entry: answer collection is **off by default** for every flow,
+  existing flows included (a flow without the setting reads as off). Only a version published with **Collect
+  answers for analytics** on sends answers; per question, **Send to analytics** still defaults on. The
+  **Analytics** section shows when the flow has a question or while collection is on. The **Publish changes?**
+  dialog shows "Quiz answers won't go to Adapty analytics" on every publish while the flow has a question and
+  collection is off, with the same switch (turning it on there makes the version being published collect; it
+  never blocks), and, once turned on, how many questions won't reach analytics. Issues warnings for untracked
+  questions show only while collection is on. The **Answers** tab shows "Answer collection is off for this
+  flow" with **Open builder** for a version published with collection off; such a version offers no questions
+  to the funnel's answer filters or split. Owners: `flow-answers#turn-answer-collection-on-or-off` (the switch
+  steps and the Publish reminder), `builder-save-publish` (one paragraph pointing there). Ripple: the privacy
+  pages, the seven kids-mode pages and the SDK install pages' privacy paragraph now say off by default and
+  "update disclosures before you turn it on".
 - **Settled (review, 2026-12-06): quiz answers analytics is new-dashboard only.** The **Answers** tab, the
   funnel's answer filter (several since revision 2) and **Split by answer** exist only in the new dashboard (`new-app.adapty.io`); the
   current dashboard has none of them. `flow-answers` and `flow-funnel#filter-and-split-by-answer` say so in a

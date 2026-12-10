@@ -237,8 +237,9 @@ order that `initial-android` and the `What's next` chains agree on: enable the t
 ## Gaps and misses
 
 - **Quiz answers privacy wording is pending legal/product approval (2026-12-06).** With quiz answers
-  analytics on by default, `google-play-data-safety` no longer says Adapty collects no user content: it proposes **App activity › Other user-generated content**, collected (not shared), not ephemeral, required, purpose
-  Analytics, plus health/fitness or another listed type when a question asks for it, and points to turning
-  collection off in the builder. The category choice and the "required" answer are proposals; confirm them
+  analytics on by default (superseded 2026-12-11: answer collection is now off by default, and the page says
+  to update the disclosures before turning it on in a flow or in the Publish dialog), `google-play-data-safety` no longer says Adapty collects no user content: it proposes **App activity › Other user-generated content**, collected (not shared), not ephemeral, required, purpose
+  Analytics, plus health/fitness or another listed type when a question asks for it, and points to the
+  builder switch. The category choice and the "required" answer are proposals; confirm them
   before release.
 
