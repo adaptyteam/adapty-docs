@@ -90,6 +90,14 @@ Unusual for this corpus: half of what this zone asserts is owned by two Adapty r
   Claude Code, Codex and Copilot CLI is `plugin/.mcp.json` in `adaptyteam/adapty-skills` (PR #203,
   open on that date). Which way each skill takes when both the server and the CLI are present is that
   repo's `## CLI or MCP` section in each `SKILL.md`, never this brief.
+- **Delete, archive, and restore follow one confirmation rule (2026-12-08, `adapty-cli`
+  `src/cli/input/confirm.ts`).** Each delete and archive command (`flows archive`, `paywalls archive`,
+  `placements delete`, `products delete`, `segments delete`, `access-levels delete`, `ab-tests archive`)
+  prints its effect and asks `Apply? [y/N]`: another answer is exit 1, Ctrl+C is exit 130, and `--json`, a
+  pipe, or no terminal without `--yes` is exit 6 `confirm_required` with no write sent. `flows restore` and
+  `paywalls restore` ask nothing and need no `--yes`. The MCP tools of the same names carry the
+  destructive mark on all seven delete and archive tools (`ab_tests_archive` too) and the write mark on
+  the two restore tools. Re-check the effect lines and the CLI version against the released commands.
 - **Say plainly which claims have no source we control.** Context7's coverage, `skills.sh` / `npx skills`,
   `claude plugin marketplace add`, `gh skill install`, `gemini skills install`, Cursor's plan mode, and
   "which chat products can make HTTP calls" are third-party surfaces that can be invalidated with no
