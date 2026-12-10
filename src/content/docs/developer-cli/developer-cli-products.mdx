@@ -262,7 +262,7 @@ A free offer, and a Google Play offer with no `price` phase, has only `region_co
 
 A row has only the price and the currency of the store that you push to. You can copy the rows from `preview.data.rows` in the output of `adapty product-prices set --dry-run --json`: remove the price and the currency of the other store from each row first. The rows of `adapty product-prices list` have other keys, such as `app_store_requested_price`, so you can't copy them. A key of the other store with the value `null` is ignored. With any other value, the preview shows `terms_of_the_other_store` for that row.
 
-The command doesn't convert or round prices. On the App Store, each price must be an App Store price point of that country or region. In both stores, the offer price must be lower than the subscription price for the same length of time. For example, a pay-up-front offer of 3 months must cost less than 3 months of a monthly subscription. For a 12-month commitment plan offer, the subscription price is the monthly price of the plan.
+The command doesn't convert or round prices. On the App Store, each price must be an App Store price point of that country or region. To find the price points for a discount or a target price, use [`adapty product-offers price-points`](#adapty-product-offers-price-points): its `rows` go into the request file as they are. In both stores, the offer price must be lower than the subscription price for the same length of time. For example, a pay-up-front offer of 3 months must cost less than 3 months of a monthly subscription. For a 12-month commitment plan offer, the subscription price is the monthly price of the plan.
 
 This file creates a Google Play offer: 50% off for the first 3 months, for new customers of the subscription in the US and Germany.
 
@@ -385,7 +385,7 @@ The preview, the refusals, and `failures` use these error codes:
 | `subscription_has_no_price_in_region` | The subscription has no App Store price in that country or region. Set a price, or leave the row out. |
 | `billing_plan_not_available` | The App Store doesn't sell the 12-month commitment plan of the subscription in that country or region. Set up the plan there in App Store Connect, or leave the row out. The plan is never sold in the United States or Singapore. With no `region_code`, the plan isn't sold in any country or region. |
 | `region_outside_base_plan` | The base plan isn't sold in that Google Play region. Leave the row out. |
-| `price_is_not_a_price_point` | The price isn't an App Store price point in that country or region. |
+| `price_is_not_a_price_point` | The price isn't an App Store price point in that country or region. Take the price from [`adapty product-offers price-points`](#adapty-product-offers-price-points). |
 | `currency_mismatch` | The currency isn't the store currency of that country or region. Fix or remove the currency. |
 | `price_given_for_a_free_offer` | A free offer, or a Google Play offer with no `price` phase, has a price in a row. Remove the price. |
 | `missing_offer_price` | A paid offer has no price for a country or region, or a paid introductory offer has no `rows`. |
@@ -426,6 +426,62 @@ A Google Play refusal has the error code and the message from Google Play.
 | 4 | Adapty refused the request, the preview has errors, or the store refused the offer in some or all countries or regions. With `--json`, `error_code` has the code of the first error. | For when to run the same command again, see [What the command does](#what-the-command-does). For other errors, read the preview or `failures`, fix the request file, and run the command again. |
 | 5 | The CLI couldn't reach Adapty. | Make sure you are online. If this happened after the confirmation, the offer may have been created: run the same command with `--dry-run`. The preview lists the store offer, and a new push skips it. |
 | 6 | The command ran without `--yes` and with no one to answer. Nothing was created. | Review the preview, then run the command again with `--yes`. |
+
+### adapty product-offers price-points
+
+Find the App Store price points for the prices of an offer that you create with [`adapty product-offers push`](#adapty-product-offers-push). An App Store offer takes only an exact price point of each country or region, and Apple has hundreds of them in each. For each country or region, the command returns the highest price point at or below a target price, or every price point in a price range. The command reads the App Store and changes nothing.
+
+```bash
+adapty product-offers price-points --app <app-id> --product <product-id> --relative-price 0.5
+```
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+| `--product` | Yes | Product ID (UUID) |
+| `--region` | No | Two-letter code of a country or region, such as `DE`. Repeat the flag for more countries and regions |
+| `--relative-price` | No | The target price as a share of the current subscription price in each country or region, greater than 0 and less than 1. For example, `0.5` is half price and `0.7` is 30% off |
+| `--price` | No | The target price of each `--region`, in its App Store currency |
+| `--min-price`, `--max-price` | No | A price range. The command returns every price point of each `--region` in this range, lowest first. Use both flags |
+| `--billing-plan` | No | `monthly` to take the subscription prices of the [12-month commitment plan](#12-month-commitment-plan-offers). Leave it out for the plan paid up front |
+| `--file` | No | Path to a JSON request file, or `-` to read it from stdin. Use it instead of the other flags |
+
+Give `--relative-price`, `--price`, or `--min-price` and `--max-price`. With `--relative-price` and no `--region`, the command returns every country or region where the subscription has a price. With `--price`, `--min-price`, or `--max-price`, give `--region`. One request takes up to 200 countries and regions.
+
+A request file has these keys:
+
+| Key | Description |
+|---|---|
+| `rows` | One row for each country or region: `region_code`, an optional `app_store_currency`, and the target `app_store_price` or a `min_price` and a `max_price`. With `relative_price`, a row has only `region_code` and an optional `app_store_currency` |
+| `relative_price` | The target price as a share of the subscription price. Use it instead of the prices in the rows |
+| `billing_plan_type` | `null` for the plan paid up front, or `monthly` for the 12-month commitment plan |
+
+This file asks for the price point at or below 4.99 in Germany and every price point from 500 to 900 in Japan:
+
+```json
+{
+  "rows": [
+    { "region_code": "DE", "app_store_price": 4.99 },
+    { "region_code": "JP", "min_price": 500, "max_price": 900 }
+  ]
+}
+```
+
+The command returns:
+
+- `rows`: for each country or region with a target price, a row with the price point, in the shape of a `product-offers push` request row. Copy the rows into the `rows` of the request file as they are, then run `adapty product-offers push --dry-run` once.
+- `regions`: for each country or region, `territory` (the App Store territory), `currency`, `subscription_price` (the current price of the subscription in the billing plan), `target_price`, `price` (the highest price point at or below the target), `next_price` (the lowest price point above the target), and, for a price range, `prices`.
+- `errors`: the countries and regions that an offer push would refuse, with the error codes of `product-offers push`: `invalid_region_code`, `duplicate_region`, `billing_plan_not_available`, `subscription_has_no_price_in_region`, and `currency_mismatch`. `no_price_point_at_or_below` means that the target price is below the lowest price point of that country or region. The region still shows the lowest price point in `next_price`. `price_range_too_wide` means that the range has more than 100 price points: make it narrower. A country or region with an error has no row. A range with no price point in it returns the region with an empty `prices` list.
+
+The command doesn't check that the offer price is lower than the subscription price for the length of the offer: the `product-offers push` preview does.
+
+| Exit code | Cause | What to do |
+|---|---|---|
+| 0 | Every country or region has its price points. | — |
+| 2 | The CLI rejected the input before it sent anything: a missing flag, `--file` with another flag, or a file that can't be read or isn't a JSON object. | Fix the flag or the file that the message names. |
+| 3 | You aren't logged in, or Adapty refused access. The command needs only read access. | Log in with `adapty auth login`. |
+| 4 | Adapty refused the request, or a country or region has an error. The command shows the whole result first. With `--json`, `error_code` has the code of the first error. A request that Adapty can't read, such as a target price and a price range in one row, is a request validation error. `app_store_read_error` means that Adapty couldn't read the App Store in time. Nothing was changed. | Leave the country or region out, or give it another target price. After `app_store_read_error`, run the same command again. |
+| 5 | The CLI couldn't reach Adapty. | Make sure you are online and run the command again. |
 
 ### adapty product-offers create
 
