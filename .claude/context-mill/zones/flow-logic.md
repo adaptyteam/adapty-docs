@@ -424,7 +424,7 @@ or developer can see and click.
 ## Ripple rules
 
 - **The custom element Data section (added 2026-12-09).** The builder settings of a custom element
-  (**Fixed values**, **Variables** rows, the **Include in Localizations** switch) are written once in
+  (**Payload**, **Variables** rows, the **Include in Localizations** switch) are written once in
   `flow-custom-elements#data`. The same behavior shows in: the read and send sections of
   `ios-flow-custom-elements` and `android-flow-custom-elements` (code), the "Exchange values with the flow"
   section of the five wrapper `*-flow-custom-elements` pages (links only), the two-ways table in
@@ -667,7 +667,7 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
 
 ## Gaps and misses
 
-- **Custom element data (2026-12-09).** The native view reads values from **Fixed values** and **Variables** and sends
+- **Custom element data (2026-12-09).** The native view reads values from **Payload** and **Variables** and sends
   values to flow variables. Read from public SDK source: AdaptySDK-iOS 4.4.0
   `Sources.UIBuilder/UIBuilder/Public/AdaptyUICustomElementContext.swift` (`payloadDictionary`,
   `attributedString(_:)`, `textView(_:)`, `asset(_:)`, `imageView(_:)`, `variableValue(_:byKey:)` with Bool,
@@ -679,7 +679,7 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   log warning come from the product decisions of 2026-12-09, not from shipped code. Not verified on a
   device: the read and send samples of the iOS and Android pages and recipes, the log text of the
   warning, and the redraw of a SwiftUI view on a variable change. The wrapper pages link to the native
-  guides and claim no tested wrapper send; a Flutter device run is pending. The **Fixed values** and **Variables** lists are below **ID**. Their labels and the controls **Create field**,
+  guides and claim no tested wrapper send; a Flutter device run is pending. The **Payload** and **Variables** lists are below **ID**. Their labels and the controls **Create field**,
   **Value Type**, **Include in Localizations**, **One way**, **Both ways**, and **Missing** have yet to
   be checked against a released builder.
 - **App values (2026-12-03).** New article `flow-app-values` (developer side: message format, write rules,
