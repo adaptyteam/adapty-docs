@@ -4,9 +4,9 @@ description: "使用 Adapty CLI 在终端设置 Apple 续订挽留消息：连�
 metadataTitle: "开发者 CLI 中的续订挽留消息 | Adapty 文档"
 ---
 
-Adapty CLI 可让你在终端中通过 `adapty retention-messaging` 命令管理 [Apple 留存消息](retention-messaging)——即订阅者在 **Cancel Subscription** 界面看到的提示信息。你可以查看应用的配置状态、将 Apple 连接至 Adapty 实时 URL（用于响应 Apple 的消息请求）、执行 Apple 的性能测试、创建和修改留存消息、启用或停用消息，以及查看各条消息的数据。
+使用 `adapty retention-messaging` 为你的应用配置 [Apple 留存消息](retention-messaging)。你可以设置 Apple 请求消息的位置、运行性能测试、创建和更新默认消息与促销消息，并查看其数据指标。
 
-使用它让 AI 智能体为你配置留存消息功能，跨多个应用批量编写消息脚本，或无需打开看板即可查看消息数据指标。这些命令执行的操作与看板中 **Retention Messaging** 页面完全一致，看板中也会同步显示相同的消息内容。
+CLI 和 Adapty MCP 服务器仅列出默认消息和促销消息。如需创建或编辑实时文本消息，或选择[哪些订阅者可以看到某条消息](retention-messaging-audiences)，请使用新版 Adapty 看板。
 
 ## 开始之前 \{#before-you-start\}
 
@@ -24,22 +24,22 @@ adapty apps list
 
 每个步骤对您的应用有以下要求：
 
-- **读取设置状态**：无任何前提条件，适用于所有应用。
-- **读取实时 URL**：需要在 Adapty 中完成完整的 [App Store 设置](app-store-connection-configuration)。您需要将此 URL 提交给 Apple 以申请访问权限。
-- **配置实时 URL 并运行性能测试**：除上述条件外，还需要 In-App Purchase 密钥，以及[访问 Retention Messaging API 的权限](retention-messaging-setup#request-access-from-apple)（需向 Apple 申请）。Apple 的审核可能长达一个月，请尽早提交申请。
-- **向订阅用户展示消息**：需要 Apple 的访问权限、已在 Adapty 中设置实时 URL、至少一个[产品](create-product)，以及 Apple 对每条消息的审批。
+- **读取设置状态**：您可以对任何有权访问的应用运行此命令。
+- **读取实时 URL**：需要在 Adapty 中完成 [App Store 设置](app-store-connection-configuration)。您需要将此 URL 提交给 Apple 以申请访问权限。
+- **配置实时 URL 并运行性能测试**：将 In-App Purchase 密钥添加到您的 App Store 设置中，并[向 Apple 申请 Retention Messaging API 的访问权限](retention-messaging-setup#request-access-from-apple)。Apple 审批您的应用最长可能需要一个月。
+- **向订阅者展示消息**：Apple 批准 API 访问权限后，为对应环境配置 Adapty URL，并为至少一个 [App Store 订阅](create-product)创建消息。Adapty 返回消息前，Apple 必须先批准英语（美国）版本。
 
-保留消息存在于两种 Apple 环境中：`sandbox` 和 `production`。`--mode` 标志用于选择环境。每种环境都有各自的消息，如看板中的 **Sandbox mode** 切换开关所示。
+保留消息存在于两种 Apple 环境：`sandbox` 和 `production`。`--mode` 标志用于选择环境。每个环境都有各自独立的消息和目标受众。
 
-从头到尾配置保留消息：
+如需从头到尾配置留存消息：
 
 1. [读取设置状态](#read-the-setup-status)。
-2. [读取实时 URL](#connect-the-realtime-url)，并以此向 Apple 申请访问权限。
+2. [读取实时 URL](#connect-the-realtime-url)，并在向 Apple 申请 API 访问权限的请求中填入该 URL。
 3. 为 `sandbox` [配置实时 URL](#connect-the-realtime-url)。
 4. [运行性能测试](#run-the-performance-test)，并持续读取设置状态，直到测试通过。
 5. 为 `production` [配置实时 URL](#connect-the-realtime-url)。
-6. [创建默认消息](#create-a-message)，然后创建促销消息。
-7. [列出消息](#list-and-read-messages)，以配合 Apple 的审核。
+6. [创建消息](#create-a-message)。
+7. [列出消息](#list-and-read-messages)，以跟进 Apple 的审核进度。
 
 ## 读取设置状态 \{#read-the-setup-status\}
 
@@ -58,32 +58,32 @@ adapty retention-messaging setup-status --app <app-id>
 | `sandbox.performance_test_status` | `not_started`、`running`、`passed` 或 `failed`。 |
 
 :::note
-部分读取操作也会像看板一样更新 Adapty：
-- 在性能测试运行期间，`setup-status` 会向 Apple 请求测试结果并保存。`realtime-url configure` 在请求确认之前会进行同样的读取，因此即使你随后拒绝，它也会保存结果。当 `sandbox.probe_error` 存在时，`setup-status` 不会向 Apple 请求结果，而是显示已保存的测试状态。
-- `messages list`、`messages get` 以及 `messages update` 在写入之前进行的读取操作，会向 Apple 查询每条消息的审核情况并保存新状态。如果 Apple 已批准某条消息，读取操作会立即将其移至 `live` 状态。Adapty 也会自主检查 Apple 的审核结果，因此即使不触发读取，已批准的消息也会自动上线。
+当您读取状态时，Adapty 可能会更新其记录：
+- 在性能测试运行期间，`setup-status` 会从 Apple 获取测试结果并保存到 Adapty 中。使用 `realtime-url configure` 时，Adapty 会在 CLI 请求您确认 URL 变更之前保存结果。当 `sandbox.probe_error` 存在时，`setup-status` 不会获取结果，而是显示已保存的测试状态。
+- 当您列出、读取或更新消息时，Adapty 可以从 Apple 获取最新的审核结果。Adapty 也会自动获取这些结果。一旦 Apple 批准了英语（美国）版本，Adapty 便可将已启用的消息返回给 Apple。
 :::
 
 ## 连接实时 URL \{#connect-the-realtime-url\}
 
-当订阅者打开 **Cancel Subscription** 界面时，Apple 会向实时 URL 发送请求。Adapty 以你设置的消息回应该请求。如需读取 Adapty URL，请运行：
+当订阅者查看可取消的订阅详情时，Apple 会向配置的 URL 请求留存消息。如果订阅者点击 **Cancel Subscription**，Apple 将显示该消息。要获取需要向 Apple 注册的 Adapty URL，请运行：
 
 ```bash
 adapty retention-messaging realtime-url get --app <app-id>
 ```
 
-同一个 URL 同时服务于 `sandbox` 和 `production` 环境。你可以在[申请访问权限](retention-messaging-setup#request-access-from-apple)时将此 URL 提供给 Apple。
+同一个 URL 同时服务于 `sandbox` 和 `production` 环境。在您[申请访问权限](retention-messaging-setup#request-access-from-apple)时，将此 URL 提供给 Apple。
 
-在配置 URL 之前，请先[查看配置状态](#read-the-setup-status)。如果环境出现 `probe_error`，请解决错误后重新查看配置状态。
+在配置 URL 之前，请先[查看配置状态](#read-the-setup-status)。如果环境显示 `probe_error`，请解决该错误后再次查看配置状态。
 
-如需在 Apple 中为 `sandbox` 设置 Adapty URL，请运行以下命令。
+要为某个环境向 Apple 注册 Adapty URL，请运行：
 
 ```bash
 adapty retention-messaging realtime-url configure --app <app-id> --mode sandbox
 ```
 
-请先配置 `sandbox`。在[性能测试](#run-the-performance-test)通过之前，Adapty 会拒绝配置 `production`。配置 `sandbox` 时，Adapty 还会为性能测试创建一条隐藏的测试消息，该消息不会出现在消息列表中。
+请先配置 `sandbox`。在[性能测试](#run-the-performance-test)通过之前，Adapty 会拒绝配置 `production`。配置 `sandbox` 时，Adapty 还会创建一条用于性能测试的隐藏测试消息，该消息不会出现在消息列表中。
 
-CLI 在 Apple 中设置 URL 之前，会再次读取设置状态。如果环境的状态报告为 `configured_to_other_url`，CLI 将请求单独批准。你可以提前使用 `--replace-other-url` 给予此批准。替换完成后，之前的服务器将不再从 **Cancel Subscription** 界面接收请求。
+CLI 在注册 URL 之前会再次读取设置状态。如果状态为 `configured_to_other_url`，说明 Apple 当前正在向另一台服务器请求消息。如果替换该 URL，Apple 将为该环境向 Adapty 请求消息，而之前的服务器将停止接收来自 **Cancel Subscription** 界面的请求。CLI 会在警告中注明对应的环境名称。你可以提前使用 `--replace-other-url` 参数批准替换操作。
 
 使用以下任一方法批准 CLI 检测到的替换操作。
 
@@ -92,17 +92,17 @@ CLI 在 Apple 中设置 URL 之前，会再次读取设置状态。如果环境�
 
 ## 运行性能测试 \{#run-the-performance-test\}
 
-Apple 会在允许 Adapty 使用 `production` 实时 URL 之前，测试 Adapty 的响应速度。在开始测试之前，请先为 `sandbox` [配置实时 URL](#connect-the-realtime-url)。然后使用沙盒账户或通过 TestFlight 购买时长最长的产品，保持订阅有效，并在购买后立即启动测试：
+Apple 会测试 Adapty 响应留存消息请求的速度。在进行测试前，请先为 `sandbox` [配置实时 URL](#connect-the-realtime-url)。通过沙盒账户或 TestFlight 购买时长最长的订阅，然后立即开始测试，并保持订阅处于有效状态：
 
 ```bash
 adapty retention-messaging performance-test start --app <app-id>
 ```
 
-测试在`sandbox`环境中运行，最长需要一小时。要查看结果，请[读取设置状态](#read-the-setup-status)。在`sandbox.performance_test_status`中查找`passed`或`failed`。
+测试在 `sandbox` 环境中运行，最多需要一个小时。要查看结果，请读取[设置状态](#read-the-setup-status)中的 `sandbox.performance_test_status`。
 
-当`sandbox.probe_error`存在时，Adapty 会返回已保存的测试状态。保存的状态在一小时后可能仍显示为`running`。请解决沙盒错误后，再次读取设置状态。
+如果 `sandbox.probe_error` 存在，Adapty 将返回已保存的测试状态。已保存的状态在一个小时后可能仍显示为 `running`。请解决沙盒错误后再次读取设置状态。
 
-当状态为`running`时，Adapty 将拒绝发起新的测试。要了解测试失败的原因，请参阅[通过性能测试](retention-messaging-setup#pass-the-performance-test)。
+当状态为 `running` 时，Adapty 会拒绝新的测试请求。如需了解测试失败的原因，请参阅[通过性能测试](retention-messaging-setup#pass-the-performance-test)。
 
 测试通过后，[读取设置状态并解决所有错误](#connect-the-realtime-url)（针对 `production` 环境），然后运行以下命令。
 
@@ -116,34 +116,36 @@ adapty retention-messaging realtime-url configure --app <app-id> --mode producti
 adapty retention-messaging messages list --app <app-id> --mode production --state live
 ```
 
-`--mode` 为必填项。列表中会显示每条消息的名称、类型、状态、产品数量、开始日期，以及过去 12 个月浏览量的以下数据指标：
+`--mode` 为必填项。以下示例列出了生产环境中所有处于上线状态的默认消息和促销活动消息。每行数据包含名称、类型、状态、产品数量、开始日期以及最近 12 个月的数据图表：
 
 | 字段 | 看板列 | 值 |
 |---|---|---|
-| `shown` | **Shown** | 数量 |
-| `retained` | **Retained users** | 数量 |
-| `saved_users` | **Saved users** | 数量 |
-| `retention_rate` | **Retention rate** | 百分比，保留一位小数。在没有任何查看结果时显示 `0.0`。 |
-| `save_rate` | **Save rate** | 百分比，保留一位小数。在没有任何查看超过 24 小时时显示 `0.0`。 |
+| `shown` | **Shown** | 每个订阅每个 UTC 日期的计数，表示 Adapty 当天向 Apple 返回消息的次数。 |
+| `retained` | **Retained users** | **Shown** 中的条目，在当天最后一次响应之后、取消或到期之前有付费续订或套餐切换。 |
+| `saved_users` | **Saved users** | **Shown** 中的条目，在 Adapty 当天首次向 Apple 返回消息后的 24 小时内未发生取消。 |
+| `retention_rate` | **Retention rate** | 保留一位小数的百分比。在 **Shown** 中至少有一个订阅产生后续付款、取消或到期之前，CLI 显示 `0.0`。 |
+| `save_rate` | **Save rate** | 保留一位小数的百分比。在至少一条 **Shown** 条目满 24 小时之前，CLI 显示 `0.0`。 |
 | `saved_revenue` | **Saved revenue** | 扣除 Apple 佣金前的美元金额，保留两位小数 |
 
-看板表格统计的是 Retention Messaging 页面所选时间段内的数据，默认为**最近 30 天**，因此其数值可能与列表有所不同。有关 Adapty 如何计算每项数据图表的说明，请参阅[查看消息效果](retention-messaging-analytics)。
+看板使用的是您在 Retention Messaging 页面上选择的日期范围。默认为 **Last 30 days**，因此统计数据可能与 CLI 存在差异。各数据图表的计算方式，请参阅[跟踪消息效果](retention-messaging-analytics)。
 
-消息处于以下状态之一：`in_review`、`live`、`rejected` 或 `inactive`。每种状态的含义，请参阅[消息状态](retention-messaging-create#message-states)。
+CLI 接受四个 `--state` 值：`in_review`、`live`、`rejected` 和 `inactive`。例如，若 Apple 拒绝了对某条正在运行的消息所做的修改，CLI 仍可能将该消息显示为 `live`。此时，[看板消息状态](retention-messaging-create#message-states)可能会对该消息显示 **Needs attention**。
 
-如需读取某条消息的文本内容、图片、要点、产品及语言区域设置，请运行：
+要读取一条消息（包含其文本、图片、要点、产品和语言设置），请运行：
 
 ```bash
 adapty retention-messaging messages get <message-id> --app <app-id>
 ```
 
-The message has no environment field. Its texts and bullet points are the `en-US` source. Each other locale shows its own review state.
+响应中不包含环境信息。它包含 `en-US` 的源文本和要点，以及每个翻译的独立审核状态。
 
 ## 创建消息 \{#create-a-message\}
 
-促销消息需要为同一环境中的同一产品设置一条默认消息。请先创建默认消息，无需等待 Apple 的审核。
+在每个环境中，每个 App Store 订阅只能启用一条默认消息。处于 Apple 审核中的已启用默认消息也计入此限额。一旦您的应用使用了目标受众，即使没有默认消息，也可以为同一订阅分配多条促销消息。
 
-要查找产品 ID、促销活动以及文件中的套餐切换，请使用 [suggest 命令](#find-products-and-offers)。要创建消息，请将其内容放入 JSON 文件：
+如果你的应用使用了目标受众，Adapty 会为你通过 CLI 创建的每个促销活动自动生成一个 **Everyone** 目标受众。Adapty 会将该目标受众排在列表末尾，位于 **Fallback** 行之前。对于已订阅所选产品的用户，如果 Adapty 在优先级更高的目标受众中未找到符合条件的消息，则会将此促销活动返回给 Apple。如需更改订阅者的市场细分或优先级，请在[看板中编辑目标受众](retention-messaging-audiences)。
+
+要查找文件中的产品 ID、促销活动和套餐切换，请使用[建议命令](#find-products-and-offers)。要创建消息，请将其内容放入 JSON 文件中：
 
 ```json title="message.json"
 {
@@ -183,42 +185,40 @@ adapty retention-messaging messages create --app <app-id> --mode sandbox \
 
 The file takes these keys:
 
-- **`name`, `type`, `title`, `body`**：必填。`title` 和 `body` 为 `en-US` 源语言内容，分别最多 66 和 144 个字符。
-- **`type`**：消息类型，可选 `default` 或 `promo`。类型设置后不可更改。
-- **`alt_text`**：图片的屏幕阅读器描述文字，最多 150 个字符。
-- **`header_position`**：带图片的默认消息中标题的位置。`above_image` 表示标题显示在图片上方，`above_body` 表示标题显示在图片下方、正文上方。设置后不可更改。
-- **`products`**：通过 `store_id` 中的 App Store 产品 ID 指定哪些产品的订阅者可以看到该消息。默认消息没有 `association`。促销消息至少需要一个产品，且每个产品需要在 `association` 中设置激励方式：`{"type": "promo_offer", "store_id": "<offer-id>"}` 或 `{"type": "plan_switch", "store_id": "<product-id>"}`。同一条促销消息的所有产品使用相同的激励类型：全部为 `promo_offer` 或全部为 `plan_switch`。
-- **`bullet_points`**：最多五条，仅适用于默认消息。每条包含 `text`（1–66 个字符）、可选的 `alt_text`，以及 `image_path`：PNG 图标的路径，相对于 JSON 文件所在目录。CLI 不支持 `image_index`。
-- **`localizations`**：除 `en-US` 以外每个语言区域对应一条记录，包含 `locale`、`title`、`body`，以及与消息中每个要点一一对应（顺序相同）的 `bullet_points` 文本。
+- **`name`, `type`, `title`, `body`**：必填。`title` 和 `body` 请使用 `en-US` 语言填写。`title` 最多 66 个字符，`body` 最多 144 个字符。
+- **`type`**：消息类型，可选 `default` 或 `promo`，创建后不可更改。
+- **`alt_text`**：图片的屏幕阅读器描述文本，最多 150 个字符。
+- **`header_position`**：带图片的默认消息中标题的显示位置。`above_image` 表示标题显示在图片上方，`above_body` 表示标题显示在图片下方、正文上方。创建后不可更改。
+- **`products`**：该消息所涵盖的 App Store 订阅，通过 `store_id` 中的 App Store 产品 ID 进行标识。默认消息无需设置 `association`。促销消息至少需要一个产品，且每个产品必须在 `association` 中指定激励方式：`{"type": "promo_offer", "store_id": "<offer-id>"}` 或 `{"type": "plan_switch", "store_id": "<product-id>"}`。同一促销消息的所有产品使用相同的激励类型：统一为 `promo_offer` 或统一为 `plan_switch`。
+- **`bullet_points`**：最多五条，仅适用于默认消息。每条包含 `text`（1–66 个字符）、可选的 `alt_text`，以及 `image_path`（PNG 图标的路径，相对于 JSON 文件所在目录）。CLI 不支持 `image_index`。
+- **`localizations`**：除 `en-US` 以外每种语言各一条记录，包含 `locale`、`title`、`body`，以及与消息中各条 bullet point 对应的 `bullet_points` 文本（顺序须一致）。
 
-`--image` 用于添加默认消息的图片。促销消息没有图片，也没有列表项。
+`--image` 用于添加默认消息的图片。促销消息没有图片和要点列表。
 
-在请求确认之前，CLI 会对每个图片文件进行校验。CLI 随后请求确认，详见[在脚本和代理中确认](#confirmation-in-scripts-and-agents)。Adapty 将新消息的文本和图片发送至 Apple 审核，此时消息状态为 `in_review`。
+CLI 在[请求确认](#confirmation-in-scripts-and-agents)之前会验证每张图片。确认后，Adapty 会将文本和图片提交给 Apple 审核。CLI 会将新消息列为 `in_review`。
 
-如果创建操作因网络错误或服务器错误失败，请勿重新执行。请参阅[创建或变更操作未收到响应时的处理方式](#if-a-create-or-a-change-gets-no-answer)。
+如果 CLI 报告网络或服务器错误，请[在重试之前先查找新消息](#if-a-create-or-a-change-gets-no-answer)。
 
 ### 图片要求 \{#image-requirements\}
 
 | 文件 | 要求 |
 |---|---|
-| 图片（`--image`） | PNG 格式，宽 3840 px，高 160–2160 px，无透明通道，大小不超过 10 MB |
-| 项目符号图标（`image_path`） | PNG 格式，1024 × 1024 px，无透明通道，大小不超过 10 MB |
+| 图片（`--image`） | PNG 格式，宽 3840 px，高 160–2160 px，无透明度，最大 10 MB |
+| 项目符号图标（`image_path`） | PNG 格式，1024 × 1024 px，无透明度，最大 10 MB |
 
-CLI 在发送前会对每个文件进行校验。带 Alpha 通道的 PNG，若每个像素均完全不透明，则视为合格。损坏的 PNG 会触发 `must be a PNG` 错误并导致校验失败。若某个文件校验不通过，CLI 将不发送任何内容并以退出码 2 退出。错误信息会指明出错的文件及对应规则，例如 `… must be 3840 px wide and 160–2160 px tall`。
+CLI 在上传图片至 Adapty 之前会对每个文件进行校验。带有 alpha 通道的 PNG 文件，若每个像素均完全不透明，则视为有效。若 PNG 文件损坏，CLI 会报告 `must be a PNG`。若图片未通过校验，CLI 将在上传前以退出码 2 终止运行。错误信息会指明具体文件及不满足的要求，例如 `… must be 3840 px wide and 160–2160 px tall`。
 
 ## 修改消息 \{#change-a-message\}
 
-:::warning
-对未激活消息的任何修改（包括仅修改名称）都会重新激活该消息。待 Apple 审核通过后，订阅用户即可看到该消息。
-:::
+非活跃消息在编辑后仍保持非活跃状态。若要重新启用该消息，请[激活它](#activate-or-deactivate-a-message)。
 
-`messages update` 仅修改你指定的内容。未指定的语言版本、要点、图标、产品和图片均保持不变：
+`messages update` 会保留所有未指定的字段。例如，若只修改标题，可运行：
 
 ```bash
 adapty retention-messaging messages update <message-id> --app <app-id> --title "Wait, there's more"
 ```
 
-更改名称、标题、正文、替代文本和图片，使用以下标志：`--name`、`--title`、`--body`、`--alt-text`、`--image` 和 `--remove-image`。通过 `--file` 指定变更文件来更改语言区域设置、项目符号和产品。变更文件同样支持 `name`、`title`、`body`、`alt_text` 和 `remove_image` 字段。CLI 会拒绝变更文件中不支持的键。以下变更文件适用于[创建消息](#create-a-message)中的消息：
+要更改名称、标题、正文、替代文本或图片，请使用 `--name`、`--title`、`--body`、`--alt-text`、`--image` 或 `--remove-image`。要更改语言区域、要点或产品，请通过 `--file` 传入 JSON 文件。该文件也可以包含 `name`、`title`、`body`、`alt_text` 和 `remove_image`。CLI 会拒绝无法识别的键。以下示例更新了[创建消息](#create-a-message)中的消息：
 
 ```json title="changes.json"
 {
@@ -237,16 +237,18 @@ adapty retention-messaging messages update <message-id> --app <app-id> --title "
 }
 ```
 
-- **语言环境（Locales）**：在 `locale` 中按代码命名每个语言环境，包含 `title`、`body` 以及该语言环境中各公告点的文本（通过 `bullet_id` 指定）。若消息尚不包含某个语言环境，则需添加该语言环境，并提供 `title`、`body` 以及每个公告点的文本。
-- **公告点（Bullet points）**：如需修改某个公告点，请通过 `messages get` 返回的 `bullet_id` 来指定，并提供 `text`、`alt_text` 或用于新图标的 `image_path`。新建公告点无需提供 `bullet_id`，但需要提供 `image_path`、`en-US` 的 `text`，以及该消息所有语言环境在 `texts` 中对应的文本。
-- **产品（Products）**：通过 App Store 产品 ID 在 `store_id` 中指定。若消息尚不包含某个产品，则将其添加。在促销消息中，每个产品都需要一个激励措施：如需修改，请传入新的 `association`；如需停止为某个产品提供激励，请通过 `remove_products` 移除该产品。添加到促销消息的产品必须包含 `association`。
-- **移除操作（Removals）**：使用相应的移除字段：`remove_localizations`（语言环境代码）、`remove_bullet_points`（公告点 ID）、`remove_products`（App Store 产品 ID），以及 `remove_image: true` 或 `--remove-image`。被移除的公告点将从所有语言环境中消失。在促销消息使用某个产品期间，不能从其默认消息中移除该产品。
+- **语言区域**：如需编辑某个翻译，请在 `locale` 中指定其代码，并填写要更改的字段。在 `bullet_texts` 中，使用每个要点的 `bullet_id`。如需添加语言区域，请包含 `title`、`body` 以及每个要点的翻译。
+- **要点**：如需编辑某个要点，请使用 `messages get` 返回的 `bullet_id`，并指定 `text`、`alt_text` 或 `image_path` 来替换图标。如需添加要点，省略 `bullet_id`。在 `image_path` 中填写图标路径，在 `text` 中填写源文本（`en-US`），并在 `texts` 中为每个附加语言区域提供翻译。
+- **产品**：如需添加或更新产品，请在 `store_id` 中指定其 App Store 产品 ID。当您向促销消息中添加产品或更改其激励内容时，请在 `association` 中包含优惠或套餐信息。如需停止为某个产品提供激励，请使用 `remove_products` 将其从消息中移除。
+- **移除操作**：使用相应的移除字段：`remove_localizations`（语言区域代码）、`remove_bullet_points`（要点 ID）、`remove_products`（App Store 产品 ID），以及 `remove_image: true` 或 `--remove-image`。移除某个要点后，该要点将从所有语言区域中消失。
 
-您无法更改促销消息的类型、`header_position` 或激励类型（`promo_offer` 或 `plan_switch`）。如需使用其他类型，请创建新消息。
+要使用不同的消息类型、标题位置（`header_position`）或促销激励类型（`promo_offer` 或 `plan_switch`），请创建新消息。
 
-CLI 在发送任何内容之前会验证您的更改。如果输入存在自相矛盾、没有任何实质性修改，或者引用了消息中不存在的内容或尝试移除不存在的内容，CLI 将不发送任何内容，以代码 2 退出，并在错误信息中指出具体问题。请在对应语言区域的 `bullet_texts` 中提供现有要点的文本，而非在 `texts` 中提供。
+CLI 在将消息提交到 Adapty 之前会先对更新内容进行验证。冲突的更改、空更新以及未知 ID 都可能导致验证错误。CLI 将以代码 2 退出并标识无效输入。
 
-CLI 会请求确认，读取消息内容，将你的更改合并进去，然后将完整消息发送给 Adapty。每次更新都会将完整消息提交给 Apple 审核，消息状态变为 `in_review`。如果在 `messages update` 运行期间有人在看板中修改了消息，该更新会覆盖那些更改。
+在您批准更新后，CLI 会从 Adapty 读取当前消息，并将您的更改应用到该副本，然后将完整消息提交到 Adapty。如果在这两次请求之间有人在看板中编辑了该消息，CLI 可能会覆盖看板中的编辑内容。
+
+您可以更改名称、产品或关联的激励内容，无需再次经过 Apple 审核。如果您更改了文本或图片，Adapty 会将受影响的语言版本提交给 Apple 审核。在 Apple 审核期间，Adapty 仍可向 Apple 返回已启用消息的最后批准版本。
 
 ## 激活或停用消息 \{#activate-or-deactivate-a-message\}
 
@@ -254,32 +256,33 @@ CLI 会请求确认，读取消息内容，将你的更改合并进去，然后�
 adapty retention-messaging messages set-status <message-id> --app <app-id> --action deactivate
 ```
 
-- **`activate`**：将 `inactive` 状态的消息移至 `in_review`。Apple 仅对尚未审核通过的语言版本重新审核。Apple 审核通过后，订阅用户可再次看到该消息。
-- **`deactivate`**：将 `live` 状态的消息移至 `inactive`。订阅用户将不再看到该消息。已产生的展示次数仍会保留在数据图表中。
+- **`activate`**：启用该消息。如果 Apple 已批准英语（美国）版本，Adapty 可立即将消息状态设为 `live`。处于 live 状态的消息仍须满足请求中的订阅资格要求。请参阅 [Adapty 如何为 Apple 选择消息](retention-messaging-audiences#how-adapty-selects-a-message)。
+- **`deactivate`**：停止 Adapty 向 Apple 返回该消息。您可以在 Apple 审核期间将消息停用。停用前的统计结果将被保留。
 
-Adapty 会拒绝对非 `inactive` 状态的消息执行 `activate`，也会拒绝对非 `live` 状态的消息执行 `deactivate`。处于 `in_review` 状态的消息在 Apple 审核通过后会自动上线，若需停止，请在此之后将其停用。CLI 没有删除消息的命令。
+对同一状态重复执行操作，消息将保持当前状态不变。CLI 没有删除消息的命令。
 
-每个产品在每个环境中可以有一条默认消息和一条促销消息。在以下情况下，Adapty 会拒绝激活：
+如果两条默认消息在同一环境中共享同一个产品，请先停用已启用的默认消息，再激活另一条。
 
-- 该消息处于 inactive 状态期间，同类型的另一条消息已被添加到该产品。
-- 该消息是促销消息，且其某个产品在当前环境中没有默认消息。
-
-当某个促销消息正在使用某个产品时，Adapty 会拒绝停用该产品的默认消息。请先停用该促销消息，或先将该产品从中移除。
+对于有目标受众的应用，重新激活促销活动时，Adapty 会保留目标受众的分配关系。如果该促销活动未分配目标受众，Adapty 会在列表底部、**Fallback** 行之前创建一个 **Everyone** 目标受众。已暂停的目标受众也算作已分配。
 
 ## 查找产品和优惠 \{#find-products-and-offers\}
 
-要查找可添加到消息中的产品，请运行：
+要查找可以添加到消息的产品，请运行：
 
 ```bash
 adapty retention-messaging products suggest --app <app-id> --mode production --type default
 ```
 
-当你修改某条消息时，请在 `--message-id` 中传入该消息的 ID，这样该消息的产品就不会显示为 `used`。带有 `disabled_reason` 的产品无法添加：
+该命令会列出 App Store 订阅。使用 `--type default` 时，CLI 会在 `disabled_reason` 中返回 `used`，表示该产品在此环境中已有一个已启用的默认配置。若要包含已分配给您想要编辑的默认配置的产品，请在 `--message-id` 中传入消息 ID。
 
-- **`used`**：同一环境中，另一条相同类型的消息已使用该产品。
-- **`no_default_message`**：该产品在此环境中没有默认消息，因此无法获得促销消息。
+一旦您的应用使用了目标受众，`--type promo` 就会包含符合条件的订阅，即使它们已经有促销活动或没有默认值。在 Adapty 创建目标受众列表之前，该命令可能会返回两种无法使用某个产品的原因：
 
-一条促销消息将一个激励措施与每个产品关联。要查找某个产品的激励措施，请从 `products suggest` 中传入产品的 `id`。要列出该产品的促销活动，请运行：
+- **`used`**：另一个已启用的促销活动已覆盖此产品。
+- **`no_default_message`**：您需要先为此产品创建或激活默认消息。
+
+当目标受众在您的应用中可用后，Adapty 会在您下次创建或激活消息时生成对应列表。Adapty 会为每个已启用的促销活动添加一个 **Everyone** 目标受众，包括涉及套餐切换的促销活动。要查看列表生成后可用的产品，请再次运行 `products suggest`。
+
+每条促销活动消息将一个激励措施与一个产品关联。要查找某个产品对应的激励措施，请传入 `products suggest` 返回的产品 `id`。要列出该产品的促销活动，请运行：
 
 ```bash
 adapty retention-messaging promo-offers suggest <product-id> --app <app-id>
@@ -291,42 +294,42 @@ adapty retention-messaging promo-offers suggest <product-id> --app <app-id>
 adapty retention-messaging plan-switches suggest <product-id> --app <app-id>
 ```
 
-`plan-switches suggest` 需要在应用设置中配置 [App Store Connect API 密钥](app-store-connect-api-key)。请将优惠或套餐的 `store_id` 填入产品的 `association` 中。
+`plan-switches suggest` 需要在应用设置中配置 [App Store Connect API key](app-store-connect-api-key)。请将优惠或方案的 `store_id` 填入产品的 `association` 中。
 
-## 在脚本和代理中进行确认 \{#confirmation-in-scripts-and-agents\}
+## 在脚本和代理中确认 \{#confirmation-in-scripts-and-agents\}
 
-以下命令会更改订阅者在 **Cancel Subscription** 界面上看到的内容。每条命令在发送更改前，无论是在 `sandbox` 还是 `production` 环境中，都会打印其效果并请求确认：
+以下命令会更改 Apple 请求消息的位置，或更改 Adapty 可以返回的消息。相同的审批规则适用于 `sandbox` 和 `production`：
 
 - `realtime-url configure`
 - `messages create`
 - `messages update`
 - `messages set-status`
 
-确认方式取决于命令的运行方式：
+CLI 使用以下规则：
 
 | 命令运行方式 | 结果 |
 |---|---|
-| 在终端中运行，不带 `--yes` 也不带 `--json` | CLI 打印操作效果并询问 `Apply? [y/N]`。如果回答 `y` 或 `yes`，CLI 发送请求。其他任何回答都会使 CLI 以退出码 1 退出，不发送任何内容。 |
-| 带 `--yes`，在终端中或非终端环境中 | CLI 直接发送请求，不会询问确认，即使在 `production` 环境中也是如此。 |
-| 不带 `--yes`，带 `--json`，在管道中运行，或无终端环境 | CLI 不发送任何内容，以退出码 6 退出。错误信息会描述操作效果。 |
+| 在终端中，不带 `--yes` 也不带 `--json` | CLI 会描述变更内容并询问 `Apply? [y/N]`。输入 `y` 或 `yes` 即可将变更提交到 Adapty。输入其他任何内容，CLI 将以退出码 1 退出。 |
+| 带 `--yes`，在终端中或非终端环境中 | CLI 无需确认即可将变更提交到 Adapty，即使在 `production` 环境下也是如此。 |
+| 不带 `--yes`，带 `--json`，在管道中，或无终端时 | CLI 在提交变更之前以退出码 6 退出。错误信息会描述拟议的变更内容。 |
 
-在 Apple 中替换不同的实时 URL 有其特殊规则。请参阅[连接实时 URL](#connect-the-realtime-url)。
+要替换指向不同服务器的 URL，请按照[实时 URL 的单独审批步骤](#connect-the-realtime-url)操作。
 
-脚本或代理可以先查看命令的执行效果：先不带 `--yes` 运行，查看输出中的效果，然后在有人确认该效果后，再加上 `--yes` 重新运行。
+要在脚本或代理中预览更改，请在不带 `--yes` 参数的情况下运行命令。待他人审核并批准更改后，再次运行命令并加上 `--yes`。
 
 `setup-status`、`realtime-url get`、`performance-test start`、`messages list`、`messages get` 以及 `suggest` 命令无需确认即可直接运行。
 
 ## 错误 \{#errors\}
 
-| 退出代码 | 原因 | 处理方法 |
+| 退出码 | 原因 | 处理方式 |
 |---|---|---|
-| 1 | 在提示符处输入了 `y` 以外的内容，未发送任何内容。 | 如需继续，请重新运行该命令。 |
-| 2 | CLI 在发送变更前拒绝了输入：标志、图片文件、输入中存在冲突、某个语言区域缺少每个要点的文本，或删除了留存消息中不存在的内容。 | 根据错误提示修复相应问题。 |
-| 3 | 未登录，或 Adapty 拒绝访问该应用。 | 使用 `adapty auth login` 登录，并通过 `adapty apps list` 查找应用 ID。 |
-| 4 | Adapty 拒绝了请求。错误信息中包含原因，`--json` 可返回 HTTP 状态码和 `error_code`。创建或变更操作时出现服务器错误（5xx）也会返回代码 4，且结果未知。 | 参见 [Adapty 返回的消息](#messages-from-adapty)。如果创建或变更操作出现服务器错误，参见 [创建或变更操作未收到响应时的处理方法](#if-a-create-or-a-change-gets-no-answer)。 |
-| 5 | CLI 无法连接到 Adapty。 | 请确认网络连接正常。创建或变更操作后，参见 [创建或变更操作未收到响应时的处理方法](#if-a-create-or-a-change-gets-no-answer)。 |
-| 6 | 需要确认的命令在未传入 `--yes` 且无人应答的情况下运行，或实时 URL 替换操作未传入 `--replace-other-url`，未发送任何内容。 | 阅读错误中的影响说明，然后重新运行命令并添加 `--yes`，如涉及替换操作还需添加 `--replace-other-url`。 |
-| 130 | 在提示符处按下了 Ctrl+C，未发送任何内容。 | — |
+| 1 | 你在确认提示时选择了拒绝，CLI 未提交更改。 | 如需继续，请重新运行命令并输入 `y` 或 `yes`。 |
+| 2 | CLI 在提交更改前发现了无效输入，例如不支持的标志、无效图片、冲突的更改或缺失的文案翻译。 | 请根据错误信息修正对应的输入内容。 |
+| 3 | 你未登录，或 Adapty 拒绝了对该应用的访问。 | 请使用 `adapty auth login` 登录，并通过 `adapty apps list` 查找应用 ID。 |
+| 4 | Adapty 返回了错误。使用 `--json` 时，CLI 会包含 HTTP 状态码和 `error_code`。 | 请参阅 [来自 Adapty 的消息](#messages-from-adapty)。如果在创建或更新请求时发生服务器错误（5xx），请[在重试前验证结果](#if-a-create-or-a-change-gets-no-answer)。 |
+| 5 | CLI 无法连接到 Adapty。 | 请检查你的网络连接。在发出创建或更新请求后，请[在重试前验证结果](#if-a-create-or-a-change-gets-no-answer)。 |
+| 6 | CLI 无法弹出审批提示，或需要单独审批以替换当前的实时 URL。 | 请查看错误输出中的拟定更改内容。如需批准，请在命令中加上 `--yes` 重新运行。如需替换 URL，请同时加上 `--replace-other-url`。 |
+| 130 | 你在提示界面按下了 Ctrl+C，未发送任何内容。 | — |
 
 ### 来自 Adapty 的消息 \{#messages-from-adapty\}
 
@@ -338,24 +341,23 @@ adapty retention-messaging plan-switches suggest <product-id> --app <app-id>
 | `app_store_connect_credentials_missing` | `plan-switches suggest` 需要 App Store Connect API 密钥。 | 添加 [App Store Connect API 密钥](app-store-connect-api-key)。 |
 | `realtime_url_unavailable` | 该应用在 Adapty 中未配置 App Store 服务器通知。 | 完成 [App Store 设置](app-store-connection-configuration)。 |
 | `apple_rm_api_access_denied` | Apple 尚未授予该应用访问 Retention Messaging API 的权限。 | [向 Apple 申请访问权限](retention-messaging-setup#request-access-from-apple)。 |
-| `performance_test_required` | 在性能测试通过之前就配置了 `production`。 | 请先[运行性能测试](#run-the-performance-test)。 |
-| `performance_test_already_running` | 性能测试正在运行中。 | 请等待，然后重新读取设置状态。 |
+| `performance_test_required` | 你在性能测试通过前配置了 `production`。 | 请先[运行性能测试](#run-the-performance-test)。 |
+| `performance_test_already_running` | 性能测试正在运行。 | 请等待测试完成，然后重新读取设置状态。 |
 | `active_sandbox_transaction_missing` | 没有活跃的沙盒订阅。 | 在沙盒中购买时长最长的产品，然后重新开始测试。 |
-| `performance_test_request_rejected` | Apple 拒绝启动测试。 | 重新进行一次沙盒购买，然后重新开始测试。 |
-| `retention_product_claimed` | 另一条相同类型的消息已占用该产品。 | 选择其他产品，或停用另一条消息。 |
-| `retention_default_message_missing` | 一条促销消息绑定了某个产品，但该产品没有默认消息。 | 请先为该产品创建或激活一条默认消息。 |
-| `retention_dependent_promo_messages` | 一条促销消息使用了某个产品，而此次变更会将该产品从默认消息中移除。 | 请先停用该促销消息，或将该产品从中移除。 |
-| `retention_promo_association_invalid` | 一条促销消息没有产品、产品缺少 `association`，或同时包含两种激励类型。 | 确保每个产品都具有相同类型的 `association`。 |
-| `retention_message_type_immutable` | 此次变更会使促销消息的激励类型发生改变。 | 请新建一条消息。 |
-| `retention_message_invalid_status_transition` | 对非 `inactive` 状态的消息执行了 `activate`，或对非 `live` 状态的消息执行了 `deactivate`。 | 使用 `messages get` 读取消息的当前状态。 |
-| `retention_message_not_found` | 该应用中不存在此 ID 对应的消息。 | 请从 `messages list` 中获取正确的 ID。 |
+| `performance_test_request_rejected` | Apple 拒绝启动测试。 | 重新进行沙盒购买，然后重新开始测试。 |
+| `retention_product_claimed` | 另一个已启用的默认消息覆盖了同一产品。在你的应用使用目标受众之前，已启用的促销活动也有相同限制。 | 选择其他产品，或停用冲突的消息。 |
+| `retention_default_message_missing` | 你的应用仍在使用旧版促销规则。促销活动中至少有一个产品没有已启用的默认消息。 | 为每个受影响的产品创建或激活默认消息。 |
+| `retention_dependent_promo_messages` | 你的应用仍在使用旧版促销规则。此更改将移除某个已启用促销活动所关联产品的默认消息。 | 为该产品保留默认消息、将该产品从促销活动中移除，或先停用该促销活动。 |
+| `retention_promo_association_invalid` | 促销活动中没有产品、某个产品缺少 `association`，或各产品使用了不同的激励类型。 | 至少添加一个产品，并为每个产品设置相同类型的 `association`。 |
+| `retention_message_type_immutable` | 此更改会使促销消息的激励类型发生变化。 | 请新建一条消息。 |
+| `retention_message_not_found` | 该应用中不存在此 ID 对应的默认消息或促销消息。 | 请使用 `messages list` 中的 ID。如需编辑实时文本消息，请使用新版 Adapty 看板。 |
 
-### 如果创建或修改操作没有收到响应 \{#if-a-create-or-a-change-gets-no-answer\}
+### 在网络错误或服务器错误后验证创建或更新操作 \{#if-a-create-or-a-change-gets-no-answer\}
 
-如果 CLI 在创建或更新操作时因网络错误或服务器错误（退出码 4 或 5）未收到响应，则无法判断 Adapty 是否已保存该更改。CLI 不会重新发送请求，你也不要自行重新运行该命令。
+发生网络错误（退出码 5）或服务器错误（HTTP 5xx，退出码 4）后，Adapty 可能已经保存了该消息。CLI 不会自动重试。在重新发起请求之前，请在同一应用中验证结果：
 
-- **创建操作之后**：对同一环境运行 `messages list`，附加 `--search "<name>" --page-size 100` 参数。错误信息会在独立行中打印出精确名称（`--json` 格式下对应 `message_name` 字段）。逐页读取，直至 `meta.pagination.pages`，并用 `messages get` 逐一打开每个候选项。重复创建可能会生成一条重复消息并提交给 Apple 审核。只有在没有任何候选项属于你的消息时，才重新创建该消息。
-- **更新操作之后**：运行 `messages get`，读取消息的状态和内容。
+- **`messages create` 之后**：在原始环境中，使用 `--search "<name>" --page-size 100` 运行 `messages list`。使用错误中的确切消息名称（`--json` 中的 `message_name`）。读取每一页，直到 `meta.pagination.pages`，并使用 `messages get` 检查结果。如果 Adapty 已经创建了该消息，第二次请求可能会创建重复项并将其提交给 Apple 审核。仅当结果中没有你尝试创建的消息时，才进行重试。
+- **`messages update` 之后**：使用原始消息 ID 运行 `messages get`。将当前状态和内容与你预期的更改进行比较。
 
 ## 命令参考 \{#command-reference\}
 
@@ -464,7 +466,7 @@ adapty retention-messaging plan-switches suggest <product-id> --app <app-id>
 
 ## 下一步 \{#whats-next\}
 
-- [留存消息的智能体技能](retention-messaging-skill) — 让您的智能体帮助设置留存消息并编写内容，每次变更前都需要您的确认。
-- [设置留存消息](retention-messaging-setup) — 在看板中完成相同配置步骤。
-- [创建留存消息](retention-messaging-create) — 看板中的消息字段、语言版本及状态说明。
-- [追踪消息效果](retention-messaging-analytics) — 各数据图表的含义说明。
+- [留存消息的 Agent 技能](retention-messaging-skill) — 在您的 AI 工具中设置留存消息并审批消息变更。
+- [设置留存消息](retention-messaging-setup) — 在看板中完成相同的设置步骤。
+- [创建留存消息](retention-messaging-create) — 看板中的消息字段、语言区域和状态说明。
+- [追踪消息表现](retention-messaging-analytics) — 各项数据图表的含义。
