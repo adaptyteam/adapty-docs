@@ -43,6 +43,10 @@ reader must know or decide to reach its end state; for each region, what the rea
 For each goal, also ask about its next step: what the reader does with what they found (undo it, ask
 whoever made it, change a setting). When the screen offers no control for that next step, the question
 is still `act`: the article says so and gives the manual route, or says the step isn't possible.
+For a data export, a file, a webhook, or a payload, the reader also loads the data. Ask, per field:
+what one row stands for, what makes a value empty or repeated, and how it joins the reader's own data.
+Ask too what a re-delivery does, what the file format is, and whether the data holds personal
+information.
 
 Then tag each question by what the article owes the reader:
 - `act`: the reader can't act or conclude correctly without the answer, and the screen doesn't show

@@ -31,9 +31,10 @@ marks when a term changed. UI labels still come from the frontend (Area 11).
 - **Products panel**: "the products you added to the screen", never "products on the screen".
 - **Add element** panel: "Open the **Add element** panel.", with no route: it has several entry
   points.
+- A labeled group of controls in a builder panel is a **section**, also when it's nested: "the **Text colors in…** section".
 - 12-month commitment: **upfront plan** and **commitment plan**, never "monthly plan".
 - Adapty Mail terms that shadow core Adapty terms get a qualifier: Adapty Mail's **Profiles** vs
-  Adapty profiles, Adapty Mail flows vs flows.
+  Adapty profiles, Adapty Mail flows vs flows. An article title does the same: when core Adapty or another Adapty product has an article for the same task, the title names its product ("Export Adapty Mail data to S3").
 - SDK versions: no "current", "legacy", "deprecated", "new", or "modern" labels. Name the version.
 
 ## Domain rules
@@ -50,5 +51,9 @@ marks when a term changed. UI labels still come from the frontend (Area 11).
   reports). Don't suggest it for what Adapty already does (in-app targeting, paywall A/B tests,
   subscription analytics).
 - **Version scope**: mention SDK version support only where versions behave differently, and then give the range for each.
+- **Version markers**:
+  - When every SDK with that version number behaves the same way, write "On SDK 4.6 and later, apps …", with no platform name: "On iOS SDK 4.6" reads as the OS version. When the SDKs behave differently, give each platform its own sentence or tab, with the platform in the subject ("On SDK 4.6 and later, iOS apps …").
+  - Leave the version out where a tab or the guide already sets it.
+  - Describe an older version's behavior in the past tense ("Before SDK 4.6, your app passed …"). The present tense reads as current behavior.
 - **Scope**: edit release notes and What's new only as their own task. A `whats-new.mdx` hunk in a feature or SDK-release branch is a finding: remove it from the branch, even when an earlier release's PR added one. Code samples are the
   developers' call: never add, drop, or merge them on the writer's authority.

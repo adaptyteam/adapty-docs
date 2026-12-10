@@ -23,6 +23,7 @@ For additions that fit within the existing structure:
 
 **Style notes:**
 - [How this fits the existing section's tone and depth]
+- Key term: the article's main noun and verb, read for a second meaning (editor Area 4, Second readings) and for a nouned verb (Area 10)
 - [Any adjacent content that needs a minor tweak for consistency]
 ```
 
@@ -56,6 +57,7 @@ Path: [what the reader does here, in at most 20 words]
 
 **Style notes:**
 - Heading style: [verb phrase / noun phrase — matching siblings in the article]
+- Key term: the article's main noun and verb, read for a second meaning (editor Area 4, Second readings) and for a nouned verb (Area 10)
 - Depth: [matching existing sections, e.g. "Other sections in this article use 1-2 paragraphs per step"]
 - [Any formatting conventions from the article]
 

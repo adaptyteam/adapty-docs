@@ -13,7 +13,7 @@ installed).
 - State the exact boundary of a condition. A temporary constraint isn't stated or implied as permanent.
   A timing claim names its moment, never "right away" or "in advance" with nothing to anchor it; no
   wording implies the wrong timing.
-- The premise holds for the target audience. Timeless present tense: no rollout history, no tense that
+- The premise holds for the target audience. Timeless present tense, except for the behavior of a version the reader has left: no rollout history, no tense that
   presumes the reader's progress ("If you've created…", "installed").
 - Contested facts and instruction paths the sources don't confirm end to end: drop them; don't assert
   the opposite; prescribe the verified path.

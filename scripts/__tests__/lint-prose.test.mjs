@@ -101,3 +101,35 @@ test('does not flag upgrade steps in a migration guide', () => {
 test('does not flag "stay on" outside a migration guide', () => {
   assert.doesNotMatch(lintAs('making-purchases.mdx', 'If you need promoted purchases on iOS 15, stay on SDK 3.x.\n'), STAY_HINT);
 });
+
+test('flags "text" as a countable noun, but not a text element', () => {
+  assert.match(lint('Change a conditional text in the flow.\n'), /reads as a text message/);
+  assert.doesNotMatch(lint('Select a text element, then change the text color.\n'), /reads as a text message/);
+});
+
+test('flags an identifier without its noun, but not a literal value', () => {
+  assert.match(lint('Add the font in `customAssets`.\n'), /Give the identifier its noun/);
+  assert.doesNotMatch(lint('Add the font in the `customAssets` parameter.\n'), /Give the identifier its noun/);
+  assert.doesNotMatch(lint('Set the property to `true`.\n'), /Give the identifier its noun/);
+});
+
+test('flags a comparison that ends on a bare verb', () => {
+  assert.match(lint('iOS apps load the file the same way as Android apps do.\n'), /shared fact for both sides/);
+  assert.doesNotMatch(lint('iOS apps load the file from the same folder as Android apps.\n'), /shared fact for both sides/);
+});
+
+test('flags three "and"s in one sentence', () => {
+  assert.match(lint('Add the key and the ID and the name and the URL.\n'), /Three "and"s/);
+  assert.doesNotMatch(lint('Add the key and the ID. Then add the name and the URL.\n'), /Three "and"s/);
+});
+
+test('flags a vague quantity', () => {
+  assert.match(lint('Adapty sends far more emails on the first day.\n'), /State the number/);
+  assert.doesNotMatch(lint('Adapty sends up to 500 emails on the first day.\n'), /State the number/);
+});
+
+test('flags a thing that decides', () => {
+  assert.match(lint('The audience decides which message each subscriber sees.\n'), /abstract entity takes no human action/);
+  assert.doesNotMatch(lint('You decide which message each subscriber sees.\n'), /abstract entity takes no human action/);
+});
+

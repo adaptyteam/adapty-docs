@@ -128,7 +128,7 @@ Some marketing-style words are acceptable when they genuinely describe value:
 
 ### Headings
 - Use action-oriented verbs for task headings: "Configure", "Install", "Deploy"
-- Use noun phrases for concept headings: "Configuration options", "Installation requirements"
+- Use noun phrases for concept headings: "Configuration options", "Installation requirements". A noun heading names what the reader learns there, never a bare topic, a UI step, or the shape of the content: ❌ "Multiple domains", "General", "Fallback".
 - Be consistent within sections
 - Use sentence case
 

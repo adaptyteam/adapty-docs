@@ -59,7 +59,7 @@ table: the primary article and each prepared ripple file. After the hand-off, ev
    moves, or splits a section or an article runs pass 1 for that part first: the heading tree goes to
    the user.
 5. rw-edit with the review loop, one proposal at a time.
-6. Ripple (rw-ripple) after the primary file, file by file.
+6. Ripple (rw-ripple) after the primary file, file by file; on another author's PR, in one batch.
 
 Sync runs before every proposal and every round, through `load.sh --text`.
 
@@ -104,7 +104,7 @@ Read this before rounds: a whole draft, a whole article, a fix that costs 36 in 
 review the user asks for. A full review (rounds over a whole article, a PR, or a branch) runs only for a
 new article, or when the user asks for a review or to re-read the whole thing.
 
-The cost to cut is the user's waiting time, not tokens: wherever work splits, run agents in parallel.
+The cost to cut is the user's waiting time: wherever work splits, run agents in parallel, and state the agent count and scope before you launch them. When the user asks to save tokens, cut agents and rounds, never a gate: keep the heading-tree gate, the definitions check, and one review pass by an agent other than the writer (one agent can hold several roles). A self-check in the writing thread doesn't count as that pass. To continue an agent that a limit stopped, resume it with SendMessage instead of a new launch.
 
 The passes: 1, structure and facts, is mode F up to gate 2 (rw-research, rw-questions, and rw-plan,
 which holds the gate; rw-ripple follows the gate); 2, fit, 3, wording, and 4, through-line, are in
@@ -203,6 +203,7 @@ Every reply:
 - Asks in plain text, wording options included. AskUserQuestion is only for a batch of different
   edits (rw-comments, "Batch and walk").
 - Never states or implies that an article or task is finished: the writer decides that.
+- States a fact (in an answer, a decision option, or a claim about another file) only as `facts.md` gives it, with its condition, or from a read in the same turn.
 - Never advises when to merge, and states a dependency on unmerged work (which change, and its
   state) only when asked.
 

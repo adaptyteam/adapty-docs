@@ -72,5 +72,10 @@ case("unknown flag fails", {"failed"} if code != 0 else set(), want=["failed"])
 code, out = route("If a flow", )
 case("summary line", {"has-summary"} if out and out[0].startswith("Routed:") else set(), want=["has-summary"])
 
+import time
+t0 = time.time()  # the lists trigger must not backtrack catastrophically
+route("x" * 3000 + " y" * 28 + "\n" + "a" + " " * 28 + "\n")
+case("long text routes without hanging", {"fast"} if time.time() - t0 < 2 else set(), want=["fast"])
+
 print("PASS" if fails == 0 else f"{fails} FAILED")
 sys.exit(1 if fails else 0)

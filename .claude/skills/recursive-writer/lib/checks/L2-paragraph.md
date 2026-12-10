@@ -10,8 +10,10 @@ example, except). No link: the sentence is misplaced, or a step is missing.
 - Cause first yields when the cause is a technicality the reader never sees (lead with the visible
   effect, or drop the cause).
 - Lead with the point: what the reader does or most needs, then the reason, unless the reason is the
-  condition. A section opens with its value. Within a sentence too: the deciding factor is the subject
-  ("Y determines X", not "X depends on Y"). Outside a step, the subject comes first: "In the X," opens
+  condition. A section opens with its value. Within a sentence too, the deciding factor comes first.
+  A lead-in to steps opens with the reader's goal ("To show a flow in the user's language:"), never
+  with an abstract clause as its subject ("Who displays the flow determines how you …"). Outside a
+  step, the subject comes first: "In the X," opens
   only a step.
 - Introduce a term, an entity, or a UI element before using it; no forward references. Evidence: the
   line where the article first introduces it. If that line comes later, fail, even for a UI label the

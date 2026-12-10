@@ -6,7 +6,9 @@ file. [The preamble: the text of lib/preamble.md.]
 1. Inputs: the file [path]; the approved `outline.md`; `reader-questions.md`; the frame; `facts.md`;
    the strike list; checks [checks-all.txt]. Use the level checks (`L4`, `L3`, `L2`), `headings`,
    `lists`, and `preserve-substance`.
-2. Facts are settled: don't research. A claim `facts.md` doesn't cover gets one "needs a fact" line.
+2. Facts: don't re-verify what `facts.md` records. Settle a claim it doesn't cover from code first,
+   then from the vendor's public docs, and log the fact with its file and line. Log "needs a fact"
+   only when code can't answer, with the searches behind it.
 3. Never change: [the user's verbatim or approved text, quoted, or "none"].
 4. Check unit by unit:
    - It sits under the heading whose promise it serves; each section keeps its heading's promise and
