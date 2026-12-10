@@ -424,7 +424,7 @@ or developer can see and click.
 ## Ripple rules
 
 - **The custom element Data section (added 2026-12-09).** The builder settings of a custom element
-  (**Payload**, **Variables** rows, the **Include in Localizations** switch) are written once in
+  (**Payload**, **Variables** rows, the **Include in Localizations** checkbox) are written once in
   `flow-custom-elements#data`. The same behavior shows in: the read and send sections of
   `ios-flow-custom-elements` and `android-flow-custom-elements` (code), the "Exchange values with the flow"
   section of the five wrapper `*-flow-custom-elements` pages (links only), the two-ways table in
