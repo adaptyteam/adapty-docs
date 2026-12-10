@@ -569,6 +569,47 @@ adapty asa search-terms list --ad-group <ad-group-id> --date-from 2026-07-01 --d
 
 このコマンドは、[`asa metrics`](#metrics) と分析プールを共有します。[エラー](#errors)を参照してください。
 
+### adapty asa search-terms low-volume
+
+Appleが通常の検索語レポートで非表示にする、1つのアプリの低ボリューム検索語を一覧表示します。各行には、その検索語の指標と、すでにキーワードになっているか、ネガティブキーワードによってブロックされているか、または新規かを示すマークが表示されます。
+
+```bash
+adapty asa search-terms low-volume --adam-id <adam-id> --targeting-status new --order-by local_spend
+```
+
+| フラグ | 必須 | デフォルト | 説明 |
+|---|---|---|---|
+| `--adam-id` | はい | — | アプリのApple App Store ID。[`adapty asa apps list`](#adapty-asa-apps-list)から取得できます |
+| `--date-from` | いいえ | 本日から27日前 | 期間の開始日（`YYYY-MM-DD`、UTC）。期間は最大28日間 |
+| `--date-to` | いいえ | 本日 | 期間の終了日（`YYYY-MM-DD`、UTC） |
+| `--country` | いいえ | 全国 | `US`などのISO 2文字国コード。複数指定する場合は繰り返し指定 |
+| `--targeting-status` | いいえ | 全マーク | `keyword`、`negative`、または`new`。複数指定する場合は繰り返し指定 |
+| `--search` | いいえ | — | 検索キーワードの大文字小文字を区別しない部分文字列 |
+| `--min-impressions` | いいえ | — | 指定したインプレッション数以上の行のみを保持 |
+| `--order-by` | いいえ | `impressions` | `avg_cpt`、`impressions`、`local_spend`、`low_volume_impressions_pct`、`search_term`、`tap_install_cpi`、`tap_install_rate`、`tap_installs`、`taps`、`ttr`、または`weeks`。このフィールドに値がない行は最後に表示されます |
+| `--order` | いいえ | `desc` | `asc`または`desc` |
+
+[ページネーションフラグ](#global-flags)を受け付けます。[リストフィルター](#list-filters)は一切受け付けません。
+
+各行は、指定期間内のAppleの日曜〜土曜の週（UTC）単位で集計された、1つの国・1つのキャンペーングループにおける1つのキーワードを表します：
+
+| フィールド | 値 |
+|---|---|
+| `weeks`, `impressions`, `taps`, `tap_installs` | 期間中のカウント数 |
+| `local_spend`, `currency` | 広告アカウントの通貨での支出 |
+| `ttr`, `avg_cpt`, `tap_install_rate`, `tap_install_cpi` | レート。分母が0の場合は `null` |
+| `low_volume_impressions_pct` | Appleが低ボリュームとみなすターム全体のインプレッション割合 |
+| `targeting_status` | 該当国のアプリにある配信中キーワードが同じテキストを持つ（マッチタイプ問わず）場合は `keyword`。そのアプリのすべての配信中広告グループでネガティブキーワードがタームをブロックしている場合は `negative`。それ以外は `new` |
+| `matched_campaign_ids` | `keyword` または `negative` の判定根拠となるキャンペーンのID（他の `asa` コマンドで使用可能） |
+
+`--json` 出力では、小数を含む数値は文字列として返されます。
+
+行はアプリに属するものであり、広告グループに属するものではありません。`new` のタームに入札したり、ブロックしたりするには、キャンペーンまたは広告グループを自分で選択してから、[`asa keywords add`](#adapty-asa-keywords-add) または [`asa negative-keywords add`](#adapty-asa-negative-keywords-add) を実行してください。マークはすべての呼び出しで再計算されるため、追加したタームは次の読み取り時に新しいマークが表示されます。Appleの行は6時間キャッシュされます。
+
+アプリの最初の読み込みは Apple に送信され、数秒かかります。28 日を超える期間、終了日が開始日より前の期間、または 65 週以上前に開始する期間は `422` で拒否されます。大きなアプリでは、リクエスト間で Apple のページが切り替わるときに `502` が返ることがあります。その場合は同じ呼び出しを繰り返してください。
+
+このコマンドは [`asa metrics`](#metrics) と分析プールを共有します。[エラー](#errors) も参照してください。
+
 ## 広告 \{#ads\}
 
 ### adapty asa ads list
@@ -1636,6 +1677,6 @@ adapty asa change-history get Campaign.444555666.TXN_ID --campaign-group <campai
 | `503` | — | [`budget-autopilot candidates`](#adapty-asa-budget-autopilot-candidates) の場合、Adapty が推奨ターゲットを時間内に計算できなかった。しばらくしてから再試行してください |
 | `504` | `cli_read_timeout` | `change-history` リクエスト、`keyword-autopilot report`、または `budget-autopilot candidates` の呼び出しが 50 秒を超えた。期間またはフィルターを絞り込むか、後で再試行してください |
 
-指標と検索キーワードリストは、1社あたり1つのアナリティクスバジェットを共有します。上限は1分あたり5回の呼び出し、かつ10秒以内に最大2回です。`change-history` には独自のバジェットがあり、1分あたり30回、10秒以内に最大5回、かつ1社あたり同時に1リクエストまでとなっています。`keyword-autopilot report` と `budget-autopilot candidates` にはそれぞれ個別の制限があり、1分あたり6回、かつ1社あたり同時に1回の呼び出しまでです。この2つを除くデータ読み取りのみを行うオートパイロットコマンドは、ほとんどの `list` および `get` コマンドと1つの制限を共有します。合計で1分あたり120回です。`keywords list` と `change-history` にはそれぞれ独自の制限があります。アカウントを変更するすべてのコマンドは、オートパイロット系のものも含め、1つの制限を共有します。合計で1分あたり20回です。拒否されたリクエストがクールダウンとしてカウントされるのは、同じコマンドが直前の拒否の `Retry-After` が経過する前に再び拒否された場合のみです。そのため、待機後に送信されたリクエストはカウントされません。5分以内に20回の拒否が発生すると、段階的なクールダウンが始まり、5分、30分、3時間と延長されます。一時停止中にリトライしても停止時間は延長されませんが、同じリクエストを繰り返すのではなく、失敗しているリクエストを修正することが解決策です。
+指標と両方の検索語コマンドは、1社あたり1分間に5回、かつ10秒間に最大2回という1つのアナリティクス予算を共有します。`change-history` には独自の予算があり、1分間に30回、10秒間に最大5回、かつ1社あたり同時リクエストは1件のみです。`keyword-autopilot report` と `budget-autopilot candidates` にはそれぞれ制限があり、1分間に6回、かつ1社あたり同時に1回のみ呼び出せます。この2つを除くデータ読み取り専用のオートパイロットコマンドは、ほとんどの `list` および `get` コマンドと1つの共有制限を持ち、合計で1分間に120回です。`keywords list` と `change-history` にはそれぞれ独自の制限があります。オートパイロット系を含むアカウントを変更するすべてのコマンドは、合計で1分間に20回という1つの共有制限を持ちます。拒否されたリクエストがクールダウンとしてカウントされるのは、前回拒否された際の `Retry-After` が経過する前に同じコマンドが再び拒否された場合のみです。その待機時間を過ぎてから送信したリクエストはカウントされません。5分以内に20回このような拒否が発生すると、5分、30分、3時間と段階的に延長されるクールダウンが開始されます。一時停止中に再試行しても停止時間は延長されませんが、同じリクエストを繰り返すのではなく、失敗しているリクエストを修正することが解決策です。
 
 CLIは短い待機を自動で処理します。クールダウンではない`429`エラーが返された場合、`Retry-After`が60秒以下であれば、その時間だけ待機してから1回リトライし、待機中である旨を標準エラー出力に表示します。

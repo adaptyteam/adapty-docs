@@ -569,6 +569,47 @@ adapty asa search-terms list --ad-group <ad-group-id> --date-from 2026-07-01 --d
 
 此命令与 [`asa metrics`](#metrics) 共享同一分析数据池。详见[错误说明](#errors)。
 
+### adapty asa search-terms low-volume
+
+列出某个应用的低流量搜索词：即 Apple 在常规搜索词报告中隐藏的词条。每行显示该词条的数据指标，并标注该词条是否已作为关键词、是否被否定关键词屏蔽，或者是全新词条。
+
+```bash
+adapty asa search-terms low-volume --adam-id <adam-id> --targeting-status new --order-by local_spend
+```
+
+| 参数 | 是否必填 | 默认值 | 描述 |
+|---|---|---|---|
+| `--adam-id` | 是 | — | 应用在 Apple App Store 中的 ID。可通过 [`adapty asa apps list`](#adapty-asa-apps-list) 获取 |
+| `--date-from` | 否 | 今天前 27 天 | 时间段起始日期（`YYYY-MM-DD`，UTC）。时间段最长不超过 28 天 |
+| `--date-to` | 否 | 今天 | 时间段结束日期（`YYYY-MM-DD`，UTC） |
+| `--country` | 否 | 所有国家/地区 | 两字母 ISO 国家/地区代码，例如 `US`。可重复指定多个 |
+| `--targeting-status` | 否 | 所有标记 | `keyword`、`negative` 或 `new`。可重复指定多个 |
+| `--search` | 否 | — | 搜索词的子字符串（不区分大小写） |
+| `--min-impressions` | 否 | — | 仅保留展示次数不少于该值的行 |
+| `--order-by` | 否 | `impressions` | `avg_cpt`、`impressions`、`local_spend`、`low_volume_impressions_pct`、`search_term`、`tap_install_cpi`、`tap_install_rate`、`tap_installs`、`taps`、`ttr` 或 `weeks`。该字段无值的行排在最后 |
+| `--order` | 否 | `desc` | `asc` 或 `desc` |
+
+接受[分页标志](#global-flags)，不支持任何[列表过滤器](#list-filters)。
+
+每行代表一个国家和一个广告活动组中的一个词，按苹果周日至周六（UTC）统计周期内的数据汇总：
+
+| 字段 | 值 |
+|---|---|
+| `weeks`, `impressions`, `taps`, `tap_installs` | 该时间段内的计数 |
+| `local_spend`, `currency` | 广告账户货币的花费 |
+| `ttr`, `avg_cpt`, `tap_install_rate`, `tap_install_cpi` | 比率。当分母为 0 时返回 `null` |
+| `low_volume_impressions_pct` | Apple 认定为低量展示的关键词展示次数占比 |
+| `targeting_status` | 当该国家/地区的应用中某个在投关键词与该词文本相同（任意匹配类型）时为 `keyword`；当否定关键词在该应用所有在投广告组中均屏蔽了该词时为 `negative`；其余情况为 `new` |
+| `matched_campaign_ids` | `keyword` 或 `negative` 标记背后的广告系列，以 ID 形式表示，可供其他 `asa` 命令使用 |
+
+在 `--json` 输出中，带小数的数字以字符串形式表示。
+
+行数据属于应用，而非广告组。如需对 `new` 词出价或将其屏蔽，请自行选择广告系列或广告组，然后运行 [`asa keywords add`](#adapty-asa-keywords-add) 或 [`asa negative-keywords add`](#adapty-asa-negative-keywords-add)。每次调用时标记都会重新计算，因此你添加的词在下次读取时会显示新标记。Apple 的行数据缓存时间为 6 小时。
+
+应用的首次读取会请求 Apple，需要几秒钟时间。超过 28 天的时间段、结束时间早于开始时间的时间段，或开始时间早于 65 周前的时间段，将返回 `422` 错误。大型应用在 Apple 分页请求之间发生页面偏移时可能返回 `502`，重试相同的请求即可。
+
+此命令与 [`asa metrics`](#metrics) 共享同一个分析资源池。详见[错误说明](#errors)。
+
 ## 广告 \{#ads\}
 
 ### adapty asa ads list
@@ -1636,6 +1677,6 @@ adapty asa change-history get Campaign.444555666.TXN_ID --campaign-group <campai
 | `503` | — | 对于 [`budget-autopilot candidates`](#adapty-asa-budget-autopilot-candidates)，Adapty 未能及时计算出推荐目标。请稍后再试 |
 | `504` | `cli_read_timeout` | `change-history` 请求、`keyword-autopilot report` 或 `budget-autopilot candidates` 调用耗时超过 50 秒。请缩小时间范围或筛选条件，或稍后重试 |
 
-数据图表与搜索词列表共享同一个分析预算，每家公司每分钟最多调用 5 次，任意 10 秒内最多调用 2 次。`change-history` 有独立预算：每分钟最多 30 次，任意 10 秒内最多 5 次，且每家公司同一时刻只能有一个请求在处理。`keyword-autopilot report` 和 `budget-autopilot candidates` 各有独立限额：每分钟最多 6 次，且每家公司同一时刻只能有一个调用在处理。除这两个命令外，其余只读数据的 autopilot 命令与大多数 `list` 和 `get` 命令共享同一限额：合计每分钟最多 120 次。`keywords list` 和 `change-history` 各有独立限额。所有修改账户数据的命令（包括 autopilot 相关命令）共享同一限额：合计每分钟最多 20 次。被拒绝的请求只有在上次拒绝的 `Retry-After` 时间到期之前再次发送同一命令并再次被拒绝时，才会计入冷却计数；在等待时间结束后发送的请求不计入统计。5 分钟内累计 20 次此类拒绝将触发递进式冷却：依次为 5 分钟、30 分钟、3 小时。在冷却期间重试不会延长冷却时间，但正确的做法是修正失败的请求，而非反复重试。
+数据图表命令和两个搜索词命令共用同一个分析预算，每家公司每分钟最多调用 5 次，且任意 10 秒内不超过 2 次。`change-history` 有独立预算：每分钟最多 30 次，任意 10 秒内不超过 5 次，且每家公司同一时刻只能发起 1 个请求。`keyword-autopilot report` 和 `budget-autopilot candidates` 各有单独限制：每分钟最多 6 次，且每家公司同一时刻只能发起 1 个请求。除这两个命令外，其余只读数据的自动驾驶命令与大多数 `list` 和 `get` 命令共用同一个限制：总计每分钟最多 120 次。`keywords list` 和 `change-history` 各有独立限制。所有修改账户的命令（包括自动驾驶类命令）共用同一个限制：总计每分钟最多 20 次。只有在上次被拒绝的 `Retry-After` 时间到期之前，同一命令再次被拒绝，该拒绝请求才计入冷却计数；等待结束后发送的请求不计入。在 5 分钟内累计 20 次此类拒绝，将触发逐步升级的冷却期：依次为 5 分钟、30 分钟、3 小时。在暂停期间重试不会延长冷却时间，但解决问题的正确方式是修正失败的请求，而非反复重试。
 
 CLI 会自动处理短暂的等待。当遇到非冷却期的 `429` 错误时，如果 `Retry-After` 不超过 60 秒，命令会等待相应时间后重试一次，并在标准错误输出中报告等待情况。
