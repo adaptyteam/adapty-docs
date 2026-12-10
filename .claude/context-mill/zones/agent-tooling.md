@@ -292,7 +292,7 @@ Corpus-wide synonyms live in `aliases.md` and are not repeated here.
 | "give my agent the docs", "llms.txt", "Copy for LLM", "context window too small" | `manage-adapty-with-ai` for the overview, `adapty-cursor*` ("Plain text doc index files") for the detail: per-platform subsets (`ios-llms.txt`) exist specifically to save tokens vs `llms-full.txt`, and ChatGPT needs `llms.txt` downloaded and uploaded as a file rather than linked. |
 | "ChatGPT/claude.ai can't fetch my numbers", "the model made the metrics up" | `export-analytics-with-ai`. **Corrected 2026-10-30:** a chat product can read the numbers once the Adapty MCP server is connected (`adapty-mcp`; the server has `analytics_*` tools). The growth-advisor skill still prefers the CLI, because its audit reads run through the CLI; the article now says so instead of "chat tools can't reach your account". |
 | "what should I test next", "audit my app", "why did revenue drop", "ask AI about my revenue" | `export-analytics-with-ai`, which since 2026-10-22 documents the `growth-advisor` skill: it reads `adapty analytics` with the CLI logged in and returns hypotheses grouped by placement. **Corrected 2026-11-10** (adapty-skills `plugin/skills/growth-advisor` at b19708b): it now does pricing — reads `product-prices list`, places prices against the State of In-App Subscriptions price index, suggests price hypotheses (raises only in Tier-1) and runs them on a product copy; it also reads past A/B tests and their results (`ab-tests metrics`), grades conversions, renewals and refunds against market grids, reads a flow's funnel, works over MCP, and answers without an Adapty account from a store link, code or screens. The article covers all of these; `adapty product-prices` has no CLI reference page yet (grep of `src/content/docs` for "product-prices", 2026-11-10: only `InvalidProductIdentifiers*` hits). Raw commands, flags, the rate limit and `--csv` are `developer-cli-analytics`. **Corrected 2026-11-26:** the limit is 25 requests per 10 seconds per app for each analytics command (was 2 per second), still 360 per minute for all callers (`adapty-cli` `docs/agent/analytics.md` and `README.md`; `adaptyteam/adapty-skills` ee91ef6 changed growth-advisor's pacing to match). The Export Analytics API keeps its 2 requests per second per app in `export-analytics-api-authorization`: the two APIs share the 360-per-minute shape but not counters, and only the CLI side changed (backend code on the production branch, 2026-11-26); a server-side or scheduled job with no browser login still belongs on the Export Analytics API (`export-analytics-api`). |
-| "automate account setup", "configure Adapty without the dashboard", "scripted app/product creation" | `developer-cli-quickstart`. One boundary matters more than the commands: connecting App Store Connect / Google Play still requires the dashboard. Segments are no longer read-only: `segments create`/`update` take `--filter field:OPERATOR:value` and `update` replaces the whole segment; segments from Apple Ads entities go through `asa segments create` in `developer-cli-ads-manager-reference` (adapty-cli PR #48, `feat/segments-write`, 2026-10-12; needs the backend release that opens segment writes on the Developer API, which answers 405 before it). |
+| "automate account setup", "configure Adapty without the dashboard", "scripted app/product creation" | `developer-cli-quickstart`. Store connection is no longer dashboard-only (2026-12-01): the keys are still made in App Store Connect and Google Cloud, but `adapty stores` (`developer-cli-stores`) writes them to Adapty. **Corrected 2026-12-07:** store connection is CLI or dashboard only; the MCP server has no store tools and takes no store key. Segments are no longer read-only: `segments create`/`update` take `--filter field:OPERATOR:value` and `update` replaces the whole segment; segments from Apple Ads entities go through `asa segments create` in `developer-cli-ads-manager-reference` (adapty-cli PR #48, `feat/segments-write`, 2026-10-12; needs the backend release that opens segment writes on the Developer API, which answers 405 before it). |
 | "flow metrics from the terminal", "paywall metrics from the terminal", "export the flow tree to CSV", "placement metrics via CLI", "my agent can't see flow conversions" | `developer-cli-flows` (`flows metrics list/values/get`), `developer-cli-paywalls` (`paywalls metrics list/values/get`, v0.16.0) and `developer-cli-placements` (`placements metrics list/values/get`, `--type flow` or `--type paywall` required). Not `developer-cli-analytics`: that topic reads the Analytics charts, these read the per-flow, per-paywall and per-placement metrics pages. Flow and flow placement metrics: adapty-cli PR #58, released in v0.15.0 (2026-10-29). A paywall `get` needs a period, a paywall placement's lifetime row has no views, and a paywall test's arm numbers come from `--based-on paywall`. Two traps: `flows metrics get` requires both `--based-on` and `--date-type` (exit 2 without either), and a flow placement takes `--date-from`/`--date-to`/`--date-type` only all together — neither is lifetime, a range without `--date-type` is the server's 400 (exit 4). |
 | "swap a paywall across placements", "`--paywall-id` deprecated warning", "segment routing disappeared" | `developer-cli-placements`. `--paywall-id` rewrites the placement's whole `audiences` array and silently drops segment-specific entries; the safe path is read with `placements get --json`, edit, write back with `--audiences`. |
 | "the CLI doesn't work in Cowork", "Claude can't reach adapty.io", "network error installing the CLI", "it keeps asking me to log in again", "the authorization code expired" | `developer-cli-cowork`, and the causes are what make the lookup land: the sandbox blocks non-allowlisted domains and needs **both** `adapty.io` and `*.adapty.io` (a wildcard doesn't cover the apex); settings apply only when a task starts, so a mid-conversation change does nothing until a new task; every task starts on a clean machine, so reinstall-and-login each session is by design, not a bug; and the device code dies after ~15 minutes — the fix is a fresh link, never retyping the old one. |
@@ -315,6 +315,66 @@ Corpus-wide synonyms live in `aliases.md` and are not repeated here.
   performance test and shows the saved test status. Ripple: the `retention-messaging` skill in `adaptyteam/adapty-skills`
   reads the same field in its setup step; the translated copies of the page follow through CI.
 
+- **2026-12-01, `adapty stores` topic page `developer-cli-stores`:** written from the accepted feature spec and the
+  adapty-cli feature branch before merge (`src/cli/commands/stores/`, `docs/agent/stores.md`), so verify the flags against
+  the merged commands before the page goes live. The CLI version that ships the topic is not known yet, so the page names
+  no version. Product decisions the page carries: a key comes only from a file or stdin, never a flag value (exit 2, the
+  value is never printed); each write asks first (exit 6 with no terminal unless `--yes`); a write over a stored key needs
+  a second yes that names the stored key ID, and with no terminal `--replace --yes`; a failed key verification saves
+  nothing of the write; the Google Play test message comes from Adapty, so it proves the topic-to-Adapty delivery, not the
+  Play Console setting. The test result window (five minutes, then `not_received`) is in the pages. Ripple:
+  `developer-cli-quickstart` (step 3 and the opening note now name the commands),
+  `app-store-connection-configuration` and `google-play-store-connection-configuration` (one pointer line each, as
+  `refund-saver` points at its commands). The store-connection skill in adaptyteam/adapty-skills has its page
+  `store-connection-skill` (the refund-saver-skill shape), written from the skill's feature branch before merge
+  (`plugin/skills/store-connection/SKILL.md` and its `references/app-store.md`, `references/google-play.md`); re-check it
+  when the skill merges. It is listed in `manage-adapty-with-ai` and in the tutorial sidebar after the SDK integration.
+  Review corrections, same day: the status `topic` is the topic of the Adapty push subscription, with
+  `topic_source` (`push_subscription`, or the fallback `adapty_created` that can be stale after `play-store topic`); the
+  App Store URL goes to both the Production and the Sandbox Server URL, Version 2, and the test proves Production only;
+  the Adapty Play test message is no proof of the Play Console setting, only its test button is. Ripple:
+  `retention-messaging-skill` and `refund-saver-skill` now point to `store-connection-skill`, with the dashboard as the
+  other way; the two store connection pages carry a `:::tip` as `refund-saver` does.
+  **2026-12-07, store connection is CLI only:** the product dropped the MCP store tools and the key upload link before
+  release, so `adapty-mcp` stays without a store row or tool table, and `developer-cli-stores` and `store-connection-skill`
+  say the stores connect with the CLI or in the dashboard. Added the same day: a `stores` command that refuses its input
+  never prints a typed value (also an argument before the flags, exit 2); the skill shows suggested deny rules for the
+  `.p8` files and the Google service account JSON before the first key step (a deny rule doesn't cover each shell
+  program), and after a saved and checked key it offers to delete or move the key file, only on the user's yes.
+  **Corrected the same day (code review r2):** the Claude Code examples are `Read(//**/*.p8)` and `Read(//**/AuthKey_*)`, not
+  `Read(**/*.p8)`: per code.claude.com/docs/en/permissions, a rule path with no `//` or `~/` matches only under the
+  current directory, and a key file usually sits in `~/Downloads`. A Read deny also covers recognized shell readers
+  (`cat`, `head`), not a program that opens the file itself. With the Claude Code sandbox on, Read deny rules are merged into the sandbox, so a
+  sandboxed `adapty` can't read the key either (code.claude.com/docs/en/sandboxing): the page sends that one write outside
+  the sandbox or to the user's terminal. The rules go in `~/.claude/settings.json`, as a committed project file would
+  name the Google key file. An unknown plain flag name is printed by the CLI (only its value is hidden), so the page
+  no longer says "not an unknown flag". **Added the same day:** the shared secret file is a key file too: the skill
+  asks the user to save it as `app-store-shared-secret.txt`, suggests `Read(//**/app-store-shared-secret*)` next to the
+  other rules, and offers to delete or move that file after the save. **Corrected the same day (code review r3):** the
+  Adapty Google Play test message also clears `play_console_topic` (backend status rule), so `developer-cli-stores`
+  ends the Google list with the Play Console test button and says that `next_step` can be `null` with no topic in
+  Play Console; the App Store list now sets the Apple App ID, which no `next_step` names; both pages link the App Store
+  forwarding section before the URL replace and the Google "Activate the account immediately" shortcut.
+  **Corrected 2026-12-08 (product round 3, the store routes behave as the dashboard does):** the status has no
+  `next_step` and no order (the order lives in the pages and the skill); the App Store Connect API key is saved with
+  no check with Apple, and `app-store check` has no result for it; a Google key is saved also when the topic can't be
+  created, the status shows `notifications.topic_created`, and `play-store create-topic` (the dashboard repeat create)
+  replaces `play-store topic`; no user topic, no `topic_source`, no `google_pubsub_permission_denied` code. Verify the command name against the merged CLI.
+  **Corrected 2026-12-10 (product round 6, the store writes go through the dashboard app save):** `connect-key` and
+  `notification-urls` are gone. The App Store Connect API key is a part of `app-store set`
+  (`--app-store-connect-key-file`, `--app-store-connect-issuer-id`, `--app-store-connect-key-id`), and `stores status`
+  gives both URLs (`notifications.url` of each store). An In-App Purchase key write also fills the promotional offers
+  key, unless the app has a promotional offers key with another key ID, which stays; a replace with a new key ID also
+  moves a promotional offers key that held the old In-App Purchase key to the new key (key rotation). The answer names
+  each setting in `written` (`saved` or `kept`, `key_id`, `same_key_as`). The CLI reads no status before a write: a
+  write over a stored key gets `store_key_already_set`, and the CLI turns it into its second question, or exit 6
+  `confirm_required` when nobody can answer (`--json`, a pipe, a key from stdin), so a script never sees exit 4 with
+  that code. The shared secret is 32 hexadecimal characters in either case. A failed `play-store create-topic` answers
+  `google_topic_create_failed` with Google's reason, and the status gives `access_url`, the Google Cloud link of a
+  failed create. Each save resets the roles of the topic, so the fix of `google_publish_forbidden` is the Pub/Sub
+  Admin role in the project, not a role on the topic. Both pages now link the RTDN section that keeps an own topic
+  (`enable-real-time-developer-notifications-rtdn#send-notifications-to-two-adapty-apps`), and the CLI page warns that
+  a Google key from another Cloud project makes a new topic. The skill article's CLI prerequisite moved to Limits.
 - **2026-11-26, balance correction in `developer-cli-virtual-currencies`, `virtual-currencies-skill`, `adapty-mcp` and
   `manage-adapty-with-ai` (autolog):** written from the accepted feature spec and backend code before the CLI release,
   so verify the flag names against the merged `src/cli/commands/virtual-currencies/profiles/transactions/create.ts` in
