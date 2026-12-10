@@ -569,6 +569,47 @@ Each field is `null` when Apple has no data for the term. See [Insights](adapty-
 
 This command shares an analytics pool with [`asa metrics`](#metrics). See [Errors](#errors).
 
+### adapty asa search-terms low-volume
+
+List the low volume search terms of one app: the terms that Apple hides in the regular search terms report. Each row shows the term's metrics and a mark that says whether the term is already a keyword, is blocked by negative keywords, or is new.
+
+```bash
+adapty asa search-terms low-volume --adam-id <adam-id> --targeting-status new --order-by local_spend
+```
+
+| Flag | Required | Default | Description |
+|---|---|---|---|
+| `--adam-id` | Yes | — | Apple App Store ID of the app. Get it from [`adapty asa apps list`](#adapty-asa-apps-list) |
+| `--date-from` | No | 27 days before today | Start of the period (`YYYY-MM-DD`, UTC). A period spans at most 28 days |
+| `--date-to` | No | Today | End of the period (`YYYY-MM-DD`, UTC) |
+| `--country` | No | All countries | Two-letter ISO country code, such as `US`. Repeat for several |
+| `--targeting-status` | No | All marks | `keyword`, `negative`, or `new`. Repeat for several |
+| `--search` | No | — | Case-insensitive substring of the search term |
+| `--min-impressions` | No | — | Keep only rows with at least this many impressions |
+| `--order-by` | No | `impressions` | `avg_cpt`, `impressions`, `local_spend`, `low_volume_impressions_pct`, `search_term`, `tap_install_cpi`, `tap_install_rate`, `tap_installs`, `taps`, `ttr`, or `weeks`. Rows with no value in this field go last |
+| `--order` | No | `desc` | `asc` or `desc` |
+
+Accepts [pagination flags](#global-flags). It takes none of the [list filters](#list-filters).
+
+Each row is one term in one country and one campaign group, summed over Apple's Sunday-to-Saturday weeks (UTC) inside the period:
+
+| Field | Value |
+|---|---|
+| `weeks`, `impressions`, `taps`, `tap_installs` | Counts for the period |
+| `local_spend`, `currency` | Spend in the ad account's currency |
+| `ttr`, `avg_cpt`, `tap_install_rate`, `tap_install_cpi` | Rates. `null` when the denominator is 0 |
+| `low_volume_impressions_pct` | Percentage of the term's impressions that Apple counts as low volume |
+| `targeting_status` | `keyword` when a live keyword of the app in that country has the same text, in any match type. `negative` when negative keywords block the term in every live ad group of the app there. `new` otherwise |
+| `matched_campaign_ids` | The campaigns behind a `keyword` or `negative` mark, as IDs that the other `asa` commands take |
+
+In `--json` output, numbers with decimals are strings.
+
+A row belongs to the app, not to an ad group. To bid on a `new` term or block it, choose the campaign or ad group yourself, then run [`asa keywords add`](#adapty-asa-keywords-add) or [`asa negative-keywords add`](#adapty-asa-negative-keywords-add). The marks are recalculated on every call, so a term you added shows its new mark on the next read. Apple's rows are cached for 6 hours.
+
+The first read of an app goes to Apple and takes a few seconds. A period over 28 days, a period that ends before it starts, or a period that starts more than 65 weeks ago is refused with `422`. A large app can get a `502` when Apple's pages shift between requests. Repeat the same call.
+
+This command shares an analytics pool with [`asa metrics`](#metrics). See [Errors](#errors).
+
 ## Ads \{#ads\}
 
 ### adapty asa ads list
@@ -1636,6 +1677,6 @@ The response lists each changed field with its `old_values` and `new_values`, pl
 | `503` | — | For [`budget-autopilot candidates`](#adapty-asa-budget-autopilot-candidates), Adapty couldn't calculate the recommended targets in time. Try again later |
 | `504` | `cli_read_timeout` | A `change-history` request, a `keyword-autopilot report`, or a `budget-autopilot candidates` call took longer than 50 seconds. Narrow the period or the filters, or try again later |
 
-Metrics and the search terms list share one analytics budget per company: 5 calls per minute, and at most 2 in any 10 seconds. `change-history` has its own budget: 30 calls per minute, at most 5 in any 10 seconds, and one request at a time per company. `keyword-autopilot report` and `budget-autopilot candidates` have a limit each: 6 calls per minute, and one call at a time per company. The autopilot commands that only read data, except these two, have one shared limit with most `list` and `get` commands: 120 calls per minute in total. `keywords list` and `change-history` have limits of their own. All commands that change your account, the autopilot ones included, have one shared limit: 20 calls per minute in total. A rejected request counts toward a cool-down only when the same command is refused again before the `Retry-After` of its previous refusal has run out, so a request sent after that wait doesn't count. 20 such rejections within 5 minutes start an escalating cool-down of 5 minutes, then 30 minutes, then 3 hours. Retrying during the pause does not extend it, but the fix is to correct the failing request rather than repeat it.
+Metrics and both search terms commands share one analytics budget per company: 5 calls per minute, and at most 2 in any 10 seconds. `change-history` has its own budget: 30 calls per minute, at most 5 in any 10 seconds, and one request at a time per company. `keyword-autopilot report` and `budget-autopilot candidates` have a limit each: 6 calls per minute, and one call at a time per company. The autopilot commands that only read data, except these two, have one shared limit with most `list` and `get` commands: 120 calls per minute in total. `keywords list` and `change-history` have limits of their own. All commands that change your account, the autopilot ones included, have one shared limit: 20 calls per minute in total. A rejected request counts toward a cool-down only when the same command is refused again before the `Retry-After` of its previous refusal has run out, so a request sent after that wait doesn't count. 20 such rejections within 5 minutes start an escalating cool-down of 5 minutes, then 30 minutes, then 3 hours. Retrying during the pause does not extend it, but the fix is to correct the failing request rather than repeat it.
 
 The CLI handles short waits for you. On a `429` that is not a cool-down, if `Retry-After` is 60 seconds or less, the command waits for that long and retries once, reporting the wait on standard error.
