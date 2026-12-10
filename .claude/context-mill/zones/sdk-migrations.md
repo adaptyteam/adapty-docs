@@ -131,6 +131,7 @@ question there. The real open question is the two Observer-mode changes below, i
 | 4.3 |  |  |  | migration-to-flutter-sdk-43 | migration-to-unity-sdk-43 |  | migration-to-capacitor-sdk-43 |
 | 4.5 | migration-to-ios-sdk-45 | migration-to-android-sdk-45 |  |  |  |  |  |
 | 4.6 |  |  | migration-to-react-native-sdk-46 | migration-to-flutter-sdk-46 |  |  |  |
+| 4.7 |  |  |  |  |  |  | migration-to-capacitor-sdk-47 |
 
 | id | role | audience | sections | sidebars |
 |---|---|---|---|---|
@@ -152,11 +153,12 @@ question there. The real open question is the two Observer-mode changes below, i
 | migration-to-android330 | migration | dev | 16 | android |
 | migration-to-capacitor-316 | migration | dev | 0 | capacitor |
 | migration-to-capacitor-sdk-43 | migration | dev | 8 | capacitor |
+| migration-to-capacitor-sdk-47 | migration | dev | 0 | capacitor |
 | migration-to-capacitor-sdk-v4 | migration | dev | 30 | capacitor |
 | migration-to-flutter-sdk-34 | migration | dev | 2 | flutter |
 | migration-to-flutter-sdk-41 | migration | — | 10 | flutter |
 | migration-to-flutter-sdk-43 | migration | — | 6 | flutter |
-| migration-to-flutter-sdk-46 | migration | dev | 5 | flutter |
+| migration-to-flutter-sdk-46 | migration | dev | 7 | flutter |
 | migration-to-flutter-sdk-v3 | migration | dev | 4 | flutter |
 | migration-to-flutter-sdk-v4 | migration | dev | 25 | flutter |
 | migration-to-flutter330 | migration | dev | 14 | flutter |
