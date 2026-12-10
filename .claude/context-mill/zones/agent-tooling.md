@@ -203,7 +203,7 @@ on one side, a non-deterministic agent on the other.
 | developer-cli-authentication | — | dev | 9 | api |
 | developer-cli-cowork | how-to | dev | 6 | api |
 | developer-cli-fallbacks | reference | dev | 1 | api |
-| developer-cli-flows | reference | dev | 25 | api |
+| developer-cli-flows | reference | dev | 37 | api |
 | developer-cli-migrations | reference | dev | 11 | api |
 | developer-cli-paywalls | reference | dev | 11 | api |
 | developer-cli-placements | reference | dev | 14 | api |
@@ -212,13 +212,13 @@ on one side, a non-deterministic agent on the other.
 | developer-cli-reference | — | dev | 5 | api |
 | developer-cli-refund-saver | reference | dev | 11 | api |
 | developer-cli-retention-messaging | reference | dev | 29 | api |
-| developer-cli-virtual-currencies | reference | dev | 25 | api |
-| export-analytics-with-ai | — | dev | 14 | tutorial |
+| developer-cli-virtual-currencies | reference | dev | 28 | api |
+| export-analytics-with-ai | — | dev | 13 | tutorial |
 | flow-agent-skills | entry | dev | 0 | tutorial |
 | flow-audit-skill | — | dev | 7 | tutorial |
-| flow-generator-skill | — | dev | 17 | tutorial |
+| flow-generator-skill | — | dev | 18 | tutorial |
 | handle-webhooks-with-ai | — | dev | 7 | tutorial |
-| manage-adapty-with-ai | entry | dev | 18 | tutorial |
+| manage-adapty-with-ai | entry | dev | 20 | tutorial |
 | migrate-placements-skill | — | dev | 10 | tutorial |
 | refund-saver-skill | how-to | dev | 8 | tutorial |
 | server-side-api-with-ai | — | dev | 5 | tutorial |
@@ -303,6 +303,17 @@ Corpus-wide synonyms live in `aliases.md` and are not repeated here.
 | "the agent installed the wrong SDK version" | `adapty-cursor-capacitor` is the only variant that **warns** about this, not the only one exposed to it — corrected 2026-08-11. Capacitor's documented API is the v4 pre-release while an LLM left to itself installs the latest stable 3.x, and the guide says to pin the exact beta. KMP and Unity are v4-beta-only too (`platforms.md`), yet `adapty-cursor-kmp` and `adapty-cursor-unity` contain zero occurrences of `beta` or `4.0.0` — and KMP is worse, because Gradle cannot resolve a pre-release through a version range at all. Treat the silence in those two as a documentation gap, not as evidence the hazard is absent. |
 
 ## Gaps and misses
+
+- **2026-12-07, `probe_error` in the `developer-cli-retention-messaging` setup-status table (autolog):** written from the
+  accepted feature spec and backend code before the backend release, so verify the field against the live Developer API
+  setup-status answer before the page goes live. What the page carries: `sandbox.probe_error` and `production.probe_error`
+  appear only when Apple's check of that environment failed, with `key_rejected` (Apple rejected the In-App Purchase key)
+  and `no_access` (no Retention Messaging API access in that environment); the field is an open string, so a reader treats
+  any other value as a failed check. While it is present, `realtime_url_status` of that environment is the placeholder
+  `not_configured`. `registration_status` is deprecated and derived: `not_registered` when `credentials` is `missing` or
+  `sandbox.probe_error` is present. While `sandbox.probe_error` is present, `setup-status` doesn't poll Apple for the
+  performance test and shows the saved test status. Ripple: the `retention-messaging` skill in `adaptyteam/adapty-skills`
+  reads the same field in its setup step; the translated copies of the page follow through CI.
 
 - **2026-11-26, balance correction in `developer-cli-virtual-currencies`, `virtual-currencies-skill`, `adapty-mcp` and
   `manage-adapty-with-ai` (autolog):** written from the accepted feature spec and backend code before the CLI release,

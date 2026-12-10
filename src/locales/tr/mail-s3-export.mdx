@@ -1,0 +1,242 @@
+---
+title: "Adapty Mail verilerini S3'e aktar"
+description: "Adapty Mail'in e-posta olaylarını ve e-postalarınıza atfettiği satın alma ve abonelik olaylarını Amazon S3, Cloudflare R2 veya başka bir S3 uyumlu depolama alanına günlük CSV dosyaları olarak aktarın."
+metadataTitle: "Verileri S3'e Aktar | Adapty Mail | Adapty Dokümanları"
+---
+
+Adapty Mail, verilerini sahip olduğunuz bir bucket'a CSV dosyaları olarak kaydedebilir; Amazon S3, Cloudflare R2 veya başka bir S3 uyumlu depolama alanına. Her gün UTC 04:00'te Adapty Mail, bir önceki gün aldığı olayları aşağıdaki dosyalardan birinde veya her ikisinde kaydeder:
+
+- **Transactions**: Adapty Mail'in e-postalarınıza bağladığı satın alma ve abonelik olayları; örneğin abonelik başlangıcı, yenileme, iptal veya iade. Her satırda ilişkilendirilen e-postanın ve kampanyanın ID'leri bulunur.
+- **Email events**: Adapty Mail'in gönderdiği her e-posta ve sonrasında yaşananlar: açılmalar, tıklamalar, geri dönmeler, şikayetler, abonelik iptalleri ve [çift katılım onayları](mail-double-opt-in).
+
+Gelir analizini kendi BI aracınızda veya veri ambarınızda yapmak için işlemler dosyasını kullanın. E-posta etkileşimini analiz etmek ya da bir e-posta geri döndüğünde, alıcı şikayette bulunduğunda veya abonelikten çıktığında CRM'inizi güncellemek için e-posta olayları dosyasını kullanın.
+
+## Başlamadan önce \{#before-you-start\}
+
+Aşağıdakileri hazırlayın:
+
+- **Bir bucket**: Amazon S3, Cloudflare R2 veya S3 uyumlu API'ye sahip başka bir depolama alanında oluşturun. Dosyalar alıcılarınızın e-posta adreslerini içerdiğinden bucket'ı gizli tutun.
+- **Bir erişim anahtarı**: Bucket'a nesne yazabilecek bir erişim anahtarı ID'si ve gizli erişim anahtarı oluşturun. Adapty Mail yalnızca bucket'a dosya yazar.
+    - **Amazon S3**: Bucket'ın nesneleri üzerinde `s3:PutObject` iznine izin veren bir IAM politikası, yani `arn:aws:s3:::<bucket>/*`, yeterlidir. Anahtarı bucket'ın tek bir klasörüyle sınırlamak için `arn:aws:s3:::<bucket>/<folder>/*` kullanın. AWS'deki adımlar için bkz. [Amazon S3 kimlik bilgileri nasıl oluşturulur](s3-exports#how-to-create-amazon-s3-credentials).
+
+## Dışa aktarımı ayarlayın \{#set-up-the-export\}
+
+1. Adapty Mail'de **Integrations** > **S3 storage** bölümüne gidin.
+2. **Storage** listesinden depolama alanınızı seçin. Ardından bucket konumunu belirtin:
+    - **Amazon S3**: **Bucket region** listesinden bucket'ın oluşturulduğu bölgeyi seçin.
+    - **Cloudflare R2**: **Cloudflare account ID** alanına hesap ID'nizi girin. ID, 32 karakterden oluşur. R2 genel bakış sayfasında bulabilirsiniz.
+    - **Custom (S3-compatible)**: **Endpoint URL** alanına `https://` ve depolama alanının host adını girin; örneğin `https://storage.example.com`. Bucket adını ve herhangi bir yolu eklemeyin. Depolama alanı şunları yapabilmelidir:
+        - İnternetten gelen HTTPS isteklerini kabul etmek.
+        - `https://storage.example.com/<bucket>/<file>` gibi, bucket adının yolda yer aldığı istekleri kabul etmek.
+        - `us-east-1` bölgesi için imzalanmış istekleri kabul etmek.
+3. **Access key ID**, **Secret access key** ve **Bucket name** alanlarını doldurun.
+4. Dosyaları bir klasörde tutmak için **Folder inside the bucket** alanına `adapty-mail` veya `exports/adapty-mail` gibi klasör yolunu girin.
+
+    Adapty Mail dışa aktarımı yalnızca tek bir projeyi kapsar. Birden fazla projeyi aynı bucket'a aktarmak için her projeye ayrı bir klasör verin: dosya adları proje bilgisi içermediğinden, aynı klasördeki iki projenin dosyaları birbirinin üzerine yazar.
+
+<ZoomImage id="mail-s3-export-settings.webp" width="500px" alt="The S3 storage page with the storage, the bucket region, the access key, the bucket name, and the folder filled in" />
+
+5. **Files to export** (Dışa aktarılacak dosyalar) bölümünde dışa aktarmak istediğiniz her dosyanın kartını seçin. Seçilen her kart, **Events in the file** onay kutularını gösterir: o dosyaya dahil edilecek olayları seçin. Her dosyanın içeriği için bkz. [Dışa aktarılan dosyalar](#the-exported-files).
+
+    <ZoomImage id="mail-s3-export-files.webp" width="500px" alt="The Files to export block with the Transactions and Email events cards and the events selected in each" />
+
+6. **Save** düğmesine tıklayın.
+
+**Kaydet**'e her tıkladığınızda, Adapty Mail ayarları doğrular: 4. adımdaki klasöre veya bucket'ın köküne `adapty_mail_export_check.txt` adında bir test dosyası yazar. Bu test dosyası bucket'ta kalır. Depolama alanı test dosyasını reddederse, Adapty Mail ayarları kaydetmez ve **S3 storage** sayfası ilgili alanın altında nedeni gösterir. Her neden için ne yapmanız gerektiğini öğrenmek için bkz. [Dışa aktarma geçmişini inceleyin](#review-the-export-history).
+
+Her günlük dışa aktarma, çalıştığı günden önceki güne ait dosyaları kaydeder; bu nedenle ilk dosyalar bir sonraki 04:00 UTC'den sonra görünür. Dışa aktarmayı şimdi doğrulamak için **Manual export** bölümünde **Export**'a tıklayın. Varsayılan olarak, **From** ve **To** alanları dünü gösterir. Dosyalar birkaç dakika içinde **Export history** bölümünde görünür. Önceki günlerin dosyalarını almak için [bunları manuel olarak dışa aktarın](#export-past-days).
+
+## Geçmiş günleri dışa aktar \{#export-past-days\}
+
+Günlük dışa aktarma yalnızca bir önceki günün dosyalarını kaydeder. Daha önceki günlerin dosyalarını almak için bunları manuel olarak dışa aktarın; örneğin:
+
+- Dışa aktarmayı kurduktan sonra veya bir duraklama sürecinin ardından yeniden etkinleştirdiğinizde.
+- Adapty Mail bir dosyayı kaydetmeyi başaramadığında.
+- Dosyalarda veya bunların etkinliklerinde bir değişiklik kaydettikten sonra.
+
+Geçmiş günlere ait verileri dışa aktarmak için **S3 storage** sayfasındaki **Manual export** bölümüne gidin. Bu bölüm, [dışa aktarmayı kurduktan](#set-up-the-export) sonra görünür. **From** alanında ilk günü, **To** alanında son günü seçin. Ardından **Export**'a tıklayın. Dosyalar birkaç dakika içinde dışa aktarma geçmişinde görünür.
+
+- **Aralık**: UTC saat dilimine göre dünden geriye doğru herhangi bir güne kadar, her seferinde en fazla 31 günlük veri. Daha uzun bir dönem için birden fazla export çalıştırabilirsiniz.
+- **Dosyalar**: Her gün için Adapty Mail, **Files to export** altında seçilen her dosyayı seçili olaylarıyla birlikte kaydeder. Manuel export, kaydedilmiş ayarları kullanır; bu nedenle **Export**'a tıklamadan önce **Save**'e tıklayın.
+- **Mevcut dosyalar**: Adapty Mail, aynı güne ait bucket'ta zaten bulunan bir dosyanın üzerine yazar.
+- **Duraklatılmış export**: Günlük export duraklatılmış olsa bile manuel export çalışmaya devam eder.
+
+## Dışa aktarma geçmişini inceleyin \{#review-the-export-history\}
+
+**S3 storage** sayfasında, **Export history** bölümü Adapty Mail'in kaydetmeye çalıştığı son 60 dosyayı en yeniden en eskiye doğru listeler. Her satır, bir güne ait bir dosyayı temsil eder. Bir günü yeniden dışa aktardığınızda yeni satırlar en üste eklenir, önceki satırlar aşağıda kalır. Her iki dosyayla birlikte 31 günlük bir dışa aktarma işlemi 62 satır oluşturur; bu nedenle geçmiş tüm satırları göstermeyebilir. Satırlarda şu sütunlar bulunur:
+
+- **Data for**: Dosyanın kapsadığı gün.
+- **File**: Dosyanın adı.
+- **Status**: **Saved** (Kaydedildi) veya **Failed** (Başarısız), nedeniyle birlikte.
+- **Exported at**: Adapty Mail'in dosyayı kaydetmeye çalıştığı zaman, tarayıcınızın saat dilimine göre.
+
+<ZoomImage id="mail-s3-export-history.webp" width="700px" alt="The export history with saved files for two days and two failed files with the reason Access denied" />
+
+Adapty Mail, başarısız bir dosyayı yeniden göndermeye çalışmaz ve başarısızlık durumunda sizi bilgilendirmez. Bir başarısızlığı yakalamak için, her günün dosyalarının bucket'ınıza ulaştığını doğrulayın: hiç etkinlik olmayan bir gün için bile bir dosya oluşturulur. Bir günü kurtarmak için önce sorunu giderin, ardından [o günü manuel olarak dışa aktarın](#export-past-days).
+
+| Neden | Ne yapmalı |
+| --- | --- |
+| **The storage does not know this access key ID** | Erişim anahtarı silindiyse yeni bir erişim anahtarı oluşturun ve erişim anahtarı kimliği ile gizli erişim anahtarını girin. Aksi takdirde **Access key ID** alanını düzeltin. |
+| **The storage did not accept the secret access key** | Gizli erişim anahtarını tekrar girin. |
+| **The bucket does not exist** | **Bucket name** alanını düzeltin. |
+| **Access denied: the keys may not write to this bucket** | Erişim anahtarının bucket'a nesne yazmasına izin verin. |
+| **The bucket is in another region** | Amazon S3 için **Bucket region** listesinden bucket'ın bulunduğu bölgeyi seçin. Özel bir depolama alanı için, depolama alanının `us-east-1` bölgesi için imzalanmış istekleri kabul ettiğinden emin olun. |
+| **Could not reach the storage** | Depolama alanına internet üzerinden erişilebildiğinden emin olun. |
+| **Could not find this address** | **Cloudflare account ID** veya **Endpoint URL** alanını düzeltin. |
+| **The address must be reachable from the internet** | İnternetten erişilebilen bir depolama alanının adresini girin. Adapty Mail, özel ağlardaki adreslere bağlanmaz. |
+| **The storage did not accept the file**, with a code in parentheses | Kodu depolama alanınızın belgelerinde arayın. |
+| **Could not write to the bucket**, followed by details | Ayrıntılar geçersiz bir bucket adı gibi hatanın nedenini gösterir. **Bucket name** alanını veya depolama alanının adresini düzeltin. |
+
+## Export'u duraklatma veya silme \{#pause-or-delete-the-export\}
+
+- **Duraklat**: Günlük dışa aktarmayı durdurmak ve ayarları korumak için **S3 storage** sayfasında üstteki anahtarı kapatın. Ardından **Save**'e tıklayın. Adapty Mail, duraklatma süresindeki günlere ait verileri sonradan dışa aktarmaz. Dışa aktarmayı yeniden açtıktan sonra o günlere ait dosyaları almak için [bunları manuel olarak dışa aktarın](#export-past-days). Duraklatmayı kaydederken depolama alanı [test dosyasını](#set-up-the-export) reddederse (örneğin erişim anahtarını silmişseniz), dışa aktarmayı durdurmak yerine silin.
+- **Sil**: Günlük dışa aktarmayı durdurmak ve anahtarlarla ayarları silmek için **S3 storage** sayfasında üstteki çöp kutusu simgesine tıklayın. Ardından **Delete integration**'a tıklayın. Adapty Mail, bucket'ınızdaki dosyaları silmez. Adapty Mail dışa aktarma geçmişini saklar: dışa aktarmayı yeniden kurduğunuzda sayfa geçmişi tekrar gösterir.
+
+## Dışa aktarılan dosyalar \{#the-exported-files\}
+
+Adapty Mail, her iki dosyayı da test dosyası `adapty_mail_export_check.txt` ile aynı klasöre kaydeder. Her dosya, içeriğine ve kapsadığı güne göre adlandırılır. Yalnızca işlemleri veya yalnızca e-posta olaylarını yüklemek için dosyaları ada göre seçin:
+
+- `transactions_YYYY-MM-DD.csv`
+- `email_events_YYYY-MM-DD.csv`
+
+Aşağıdaki kurallar her iki dosya için de geçerlidir:
+
+- **Gün, Adapty Mail'in olayı aldığı gündür**: Bir dosya, dosya adındaki günün 00:00:00 ile 23:59:59 UTC saatleri arasında Adapty Mail tarafından alınan olayları içerir. Adapty Mail bir olayı, gerçekleştiği tarihten daha geç alabilir; örneğin bir mağaza satın almayı geç bildirdiğinde bu durum yaşanabilir. Olayları gerçekleştikleri güne göre saymak için `event_datetime` alanına göre gruplandırın ve sonraki günlerin dosyalarını da dahil edin. [Analytics](mail-analytics#pick-a-time-range) sayfasındaki **Event date** seçeneği, olayları aynı şekilde sayar.
+- **İlk satır sütun adlarını içerir**: Olay olmayan bir günün dosyası yalnızca bu satırla oluşturulur.
+- **Saatler UTC cinsindendir**: ISO 8601 formatında yazılır; örneğin `2026-12-02T14:17:00+00:00`. Bir saat, altı haneli saniye kesri de içerebilir; örneğin `2026-12-02T14:17:00.482913+00:00`. Tek bir sütun her iki biçimi de içerebilir.
+- **Yeni sütunlar en sona eklenir**: Adapty Mail, mevcut son sütunun ardına yeni bir sütun ekleyebilir. Var olan sütunlar sıralarını korur. Yeniden dışa aktarılan bir dosyada yeni sütun yer alırken, bucket'ınızdaki eski dosyalarda bu sütun bulunmaz. Her dosyayı okumak için ilk satırdaki sütun adlarını kullanın.
+- **Dosyalar standart CSV formatındadır**: UTF-8 kodlamasıyla, değerler arasında virgül ve her satırın sonunda `\r\n` kullanılır. Virgül, çift tırnak veya satır sonu içeren değerler çift tırnak içine alınır; değer içindeki çift tırnak ise çiftlenerek gösterilir. Boş bir hücre, o sütun için olayın değerinin bulunmadığı anlamına gelir.
+- **Bir günün yeni dışa aktarımı mevcut dosyasının yerini alır**: Yeni dosya, dışa aktarım anındaki verileri içerir. Örneğin, önceki dışa aktarımdan bu yana silinmiş bir profil için `email` alanı boş olur ve dosya yalnızca o an seçili olan olayları içerir. Satırların kendine ait bir kimliği yoktur. Bir günü yeniden yüklemek için o güne ait önceki dosyadan yüklenen satırları silin, ardından yeni dosyayı yükleyin.
+
+### Her iki dosyadaki sütunlar \{#columns-in-both-files\}
+
+| Sütun | Açıklama |
+| --- | --- |
+| `event_type` | Ne olduğu. Değerler dosyaya göre farklılık gösterir: bkz. [İşlemler](#transactions) ve [E-posta olayları](#email-events). |
+| `event_datetime` | Olayın gerçekleştiği zaman. |
+| `received_at` | Adapty Mail'in olayı aldığı zaman. |
+| `profile_id` | Adapty Mail'deki [profilin](mail-profiles) kimliği. Bu, Adapty profil kimliği veya müşteri kullanıcı kimliğiniz değildir. |
+| `email` | Dışa aktarma anında profilin e-posta adresi. Dışa aktarmadan önce silinen bir profil için boştur. |
+| `purpose_id` | Kampanyanın [amacının](mail-purposes) kimliği. |
+| `segment_id` | E-postayı gönderen flow'un [segmentinin](mail-segments) kimliği. Yerleşik [**All Users**](mail-segments#the-all-users-system-segment) segmenti için kimlik `00000000-0000-0000-0000-000000000000` şeklindedir. |
+| `ab_test_id` | E-postanın ait olduğu [A/B testinin](mail-ab-testing) kimliği. Hiçbir zaman boş değildir: tek bir kampanya gönderen bir flow, kampanyayı tek varyasyonlu bir A/B testi olarak çalıştırır. **A/B Tests** sayfası bu tür bir testi listeletmez. |
+| `ab_test_variation_id` | O A/B testinin varyasyonunun kimliği. |
+| `campaign_id` | Kampanyanın kimliği. |
+| `campaign_email_id` | Kampanyadaki e-postanın kimliği. Bu e-postanın her alıcısı aynı kimliğe sahiptir. |
+| `language` | E-postanın dil kodu, örneğin `en`, `fil` veya `pt-BR`. |
+| `email_order` | E-postanın sırasındaki konumu, 1'den başlar. |
+| `scheduled_execute_at` | E-postanın gönderilmesi planlanan zaman. [Analytics](mail-analytics#pick-a-time-range) sayfasındaki **Send date** seçeneği olayları bu zamana göre sayar. |
+
+Bucket'ınızdaki mevcut dosyalar, daha sonra sildiğiniz bir profilin adresini saklar. Bu adresi söz konusu dosyalardan da silmek için, örneğin bir silme talebi doğrultusunda, [geçmiş günleri tekrar dışa aktarın](#export-past-days). Yeni dosyalarda, silinen profilin `email` alanı boş olacaktır.
+
+### Dosyalarınızı verilerinizle birleştirin \{#join-the-files-with-your-data\}
+
+Dosyalar, Adapty profil ID'sini veya müşteri kullanıcı ID'nizi içermez. Dosyaları diğer verilerle birleştirmek için aşağıdaki sütunları eşleştirin:
+
+- **Bir kullanıcı**: `email` alanını verilerinizdeki e-posta adresleriyle eşleştirin. Adapty Mail, bir profilin e-posta adresini değiştiremez. Silinmiş bir profilin `email` alanı boştur; bu nedenle her kullanıcıyı ilk kez eşleştirdiğinizde o kullanıcının `profile_id` değerini saklayın.
+- **Bir profilin diğer ID'leri**: Bir profilin Adapty profil ID'sini ve diğer harici ID'lerini görmek için [Profiles](mail-profiles) sayfasında `profile_id` ile arama yapın. Profil sayfası bu bilgileri **External Profile IDs** altında listeler.
+- **Bir isim**: Dosyalar isim değil, ID içerir. Bir kampanyanın, segmentin, amacın veya A/B testinin ID'si, Adapty Mail'deki ilgili sayfanın adresinde yer alır; örneğin `campaigns/<campaign_id>/edit`.
+- **Bir flow**: Dosyalarda flow ID'si bulunmaz. Bir amacın her segment için en fazla bir flow'u olduğundan, `purpose_id` ve `segment_id` birlikte flow'u tanımlar.
+
+### İşlemler \{#transactions\}
+
+İşlemler dosyası, Adapty Mail'in [bir e-postaya atfettiği](mail-analytics#revenue-attribution) her abonelik veya satın alma olayı için bir satır içerir. Atfedilen e-postası olmayan bir olay dosyada yer almaz. Adapty Mail, bir yenilemeyi aynı abonelik ve ürün için yapılan önceki ödemenin e-postasına atfeder. Dosya, bir e-postanın başlattığı her aboneliğin yenilemelerini içerir; yeni bir tıklama olmasa bile.
+
+Dosya, her [ortak sütunu](#columns-in-both-files) ve şu sütunları içerir:
+
+| Sütun | Açıklama |
+| --- | --- |
+| `store` | İşlemin geldiği mağaza; örneğin `app_store`, `play_store` veya `stripe`. |
+| `store_product_id` | Mağazadaki ürünün ID'si. |
+| `store_transaction_id` | Mağazadaki işlemin ID'si. |
+| `store_original_transaction_id` | Aboneliğin ilk işleminin ID'si. Tek seferlik satın alımlarda işlemin kendi ID'sidir. |
+| `purchased_at` | İşlemin gerçekleştiği zaman. |
+| `originally_purchased_at` | Aboneliğin ilk işleminin gerçekleştiği zaman. |
+| `price_usd` | İşlem tutarı, ABD doları cinsinden. İade işlemlerinde tutar negatiftir. `subscription_renewal_cancelled` veya `subscription_expired` gibi ödeme ya da iade olmayan etkinlikler için boştur. Tutarsız gelen ödeme veya iadelerde de boş olabilir. |
+
+`event_type` aşağıdaki değerlerden birine sahiptir:
+
+| Değer | Onay Kutusu | Açıklama |
+| --- | --- | --- |
+| `subscription_started` | **Subscription started** | Kullanıcı bir abonelik başlattı. |
+| `subscription_renewed` | **Subscription renewed** | Abonelik bir dönem daha yenilendi. |
+| `subscription_renewal_cancelled` | **Renewal cancelled** | Kullanıcı otomatik yenilemeyi kapattı. Erişim ücretli dönemin sonuna kadar devam eder, ardından sona erer. |
+| `subscription_renewal_reactivated` | **Renewal resumed** | Kullanıcı, dönem bitmeden otomatik yenilemeyi tekrar açtı. |
+| `billing_issue_detected` | **Billing issue** | Yenileme ücreti alınamadı. Mağaza ücretlendirmeyi yeniden dener. |
+| `entered_grace_period` | **Entered grace period** | Mağaza, başarısız olan ücretlendirmeyi yeniden denerken erişimi birkaç gün daha açık tutar. |
+| `subscription_refunded` | **Subscription refunded** | Mağaza, abonelik ücretini iade etti. |
+| `subscription_expired` | **Subscription expired** | Aboneliğe erişim sona erdi. |
+| `non_subscription_purchase` | **One-time purchase** | Kullanıcı tek seferlik bir satın alma yaptı. |
+| `non_subscription_purchase_refunded` | **One-time purchase refunded** | Mağaza, tek seferlik bir satın almayı iade etti. |
+
+`price_usd` alanlarının tüm satırlardaki toplamı, gelirden iade tutarları düşüldükten sonraki net geliri verir. [Analytics](mail-analytics#whats-tracked) sayfasındaki **Revenue** yalnızca `subscription_started`, `subscription_renewed` ve `non_subscription_purchase` satırlarını toplar; bu nedenle iadeler bu rakamı düşürmez.
+
+Sütunlar şu sırayla gelir:
+
+```text
+event_type,event_datetime,received_at,store,store_product_id,store_transaction_id,store_original_transaction_id,purchased_at,originally_purchased_at,price_usd,profile_id,purpose_id,segment_id,ab_test_id,ab_test_variation_id,campaign_id,campaign_email_id,language,email_order,scheduled_execute_at,email
+```
+
+### E-posta etkinlikleri \{#email-events\}
+
+E-posta etkinlikleri dosyası, Adapty Mail'in gönderdiği her e-posta etkinliği için bir satır içerir. **Send test email** ile gönderdiğiniz e-postaların dosyada hiçbir etkinliği bulunmaz.
+
+Dosya, her [ortak sütunu](#columns-in-both-files) ve aşağıdakileri içerir:
+
+| Sütun | Açıklama |
+| --- | --- |
+| `event_subtype` | Olayın ayrıntısı: e-postanın neden geri döndüğü, şikayetin ne olduğu veya hangi bağlantıya tıklandığı. Diğer olaylar için boştur. Bir `bounce`, `complaint` veya `click` değeri de boş olabilir; örneğin olay, Adapty Mail'in tanımadığı bir nedenle geldiğinde. |
+| `scheduled_email_id` | Bir profile gönderilen tek bir e-postanın ID'si. Bu e-postanın her olayı aynı `scheduled_email_id` değerine sahiptir; böylece bir `send` olayını ilgili `open`, `click` veya `bounce` olayıyla ilişkilendirebilirsiniz. |
+
+`event_type` aşağıdaki değerlerden birine sahiptir:
+
+| Değer | Onay Kutusu | Açıklama |
+| --- | --- | --- |
+| `send` | **Send** | Amazon SES, Adapty Mail'in e-postalarını gönderen hizmet, e-postayı teslim için kabul etti. |
+| `open` | **Open** | Alıcı e-postayı açtı. [Apple Mail, açılma sayısını şişirebilir](mail-analytics#whats-tracked). |
+| `click` | **Click** | Alıcı CTA düğmesine, hero görseline veya logoya tıkladı. |
+| `bounce` | **Bounce** | E-posta teslim edilemedi. |
+| `complaint` | **Complaint** | Posta kutusu sağlayıcısı e-posta hakkında bir şikayet bildirdi; çoğunlukla alıcının spam raporu. |
+| `unsubscribe` | **Unsubscribe** | Alıcı abonelikten çıktı. |
+| `confirmation` | **Confirmation** | Alıcı, [çift onay](mail-double-opt-in) e-postasından e-posta adresini doğruladı. |
+
+`event_subtype` aşağıdaki değerlerden birine sahiptir:
+
+| `event_type` | `event_subtype` | Description |
+| --- | --- | --- |
+| `bounce` | `bounce_hard` | Posta kutusu sağlayıcısı, posta kutusunun mevcut olmadığını bildirdi. |
+| `bounce` | `bounce_invalid_address` | Amazon SES, kendi doğrulama kontrollerinin ardından adresi reddetti. Posta kutusu sağlayıcısına hiçbir şey ulaşmadı. |
+| `bounce` | `bounce_blocked` | Adres, Amazon SES'in gizlilik listesinde olduğundan Amazon SES e-postayı göndermedi. |
+| `bounce` | `bounce_mailbox_full` | Amazon SES teslimat denemelerinin tamamı süresince posta kutusu doluydu. |
+| `bounce` | `bounce_deferred` | Amazon SES teslimat denemelerinin tamamı süresince geçici bir hata devam etti. |
+| `bounce` | `bounce_content_rejected` | Posta kutusu sağlayıcısı bu e-postayı, örneğin boyutu nedeniyle reddetti. |
+| `complaint` | `complaint_abuse` | Alıcı e-postayı spam olarak işaretledi. |
+| `complaint` | `complaint_fraud` | Alıcı e-postayı dolandırıcılık veya kimlik avı olarak bildirdi. |
+| `complaint` | `complaint_not_spam` | Alıcı e-postayı spam klasöründen çıkardı. |
+| `complaint` | `complaint_auth_failure` | Posta kutusu sağlayıcısı, e-postanın kimlik doğrulamasından geçemediğini bildirdi. |
+| `complaint` | `complaint_virus` | Posta kutusu sağlayıcısı, e-postada virüs tespit ettiğini bildirdi. |
+| `complaint` | `complaint_other` | Posta kutusu sağlayıcısı, bilinen bir kategori belirtmeksizin şikayet gönderdi. |
+| `complaint` | `complaint_blocked` | Adres, Amazon SES'in gizlilik listesinde olduğundan e-posta gönderilmedi. Hiç kimse şikayette bulunmadı. |
+| `click` | `click_cta` | Alıcı CTA butonuna tıkladı. |
+| `click` | `click_image` | Alıcı hero görseline tıkladı. |
+| `click` | `click_logo` | Alıcı logoya tıkladı. |
+
+Teslim edilen bir e-postanın kendine ait bir eventi yoktur. Teslim edilen e-postaları tahmin etmek için `send` eventi olan ancak `bounce` eventi olmayan e-postaları sayın. `complaint_blocked` şikayeti olan e-postaları da dışarıda bırakın: bunlar gönderilmedi. Bir e-postanın eventlerini eşleştirmek için `scheduled_email_id` kullanın. `bounce`, `send` eventinden saatler sonra gelebileceğinden, sonraki günlerin dosyalarını da okuyun. Sonuç, yalnızca Amazon SES'in onayladığı teslimatları sayan [Analytics](mail-analytics#whats-tracked) sayfasındaki **Delivered** değerinden farklı olabilir.
+
+Adapty Mail, e-postanın takip pikseli her yüklendiğinde bir `open` olayı ve her tıklamada bir `click` olayı ekler. Açılan veya tıklanan e-postaları saymak için bu olayların farklı `scheduled_email_id` değerlerini sayın. [Analytics](mail-analytics#whats-tracked) sayfasındaki **Opened** ve **Clicked** değerleri de aynı şekilde hesaplanır.
+
+`bounce`, `complaint` veya `unsubscribe` işleminin ardından Adapty Mail [profili bastırır](mail-suppression#suppression-removal-from-mailing-list).
+
+E-posta olayları dosyası, bastırılan her profili listelemez. Adapty Mail aşağıdaki profilleri de bastırır; bu profiller için dosyada herhangi bir olay yer almaz:
+
+- Adres Adapty Mail'e ulaştığında [doğrulamadan geçemeyen](mail-suppression#address-verification-failed) bir profil.
+- Adapty Mail'deki [profil sayfasından aboneliği iptal edilen](mail-profiles#unsubscribe-a-profile) bir profil.
+- Amazon SES'in göndermeyi reddettiği bir e-postaya sahip profil.
+
+Bir profilin neden bastırıldığını görmek için [Profiles](mail-profiles) bölümünde arayın. Profilin sayfasının başlığında neden belirtilir.
+
+Sütunlar şu sırada gelir:
+
+```text
+event_type,event_subtype,event_datetime,received_at,scheduled_email_id,profile_id,purpose_id,segment_id,ab_test_id,ab_test_variation_id,campaign_id,campaign_email_id,language,email_order,scheduled_execute_at,email
+```

@@ -1,0 +1,251 @@
+---
+title: "从自定义输入更新 flow 变量"
+description: "添加自定义滑块输入，并通过 sendAppMessage 将每次变更发送到已打开流程中的变量。"
+metadataTitle: "从自定义输入更新 flow 变量 | Capacitor SDK | Adapty 文档"
+---
+
+按照以下步骤创建一个[自定义输入元素](flow-custom-elements)，使其自动更新流程变量。在此示例中，你将添加一个滑块，让用户选择每周的锻炼目标。你的应用以原生 iOS 或 Android 视图渲染该滑块，并将每次变化发送至你的 JavaScript 代码，后者通过 [`sendAppMessage`](flow-app-values) 更新流程变量。同一屏幕上的文本和条件元素会立即刷新，无需关闭流程。
+
+## 开始之前 \{#before-you-start\}
+
+- 将您的应用更新至 Adapty Capacitor SDK 4.4 或更高版本。早期 SDK 版本会为每个自定义元素显示[备用内容](flow-custom-elements#set-fallback-content)，并忽略 `sendAppMessage`。
+- 配置您的应用以[获取](capacitor-get-pb-paywalls)和[展示](capacitor-present-paywalls)流程。
+- 按照 [Capacitor 指南](capacitor-flow-custom-elements#before-you-start)，为应用的原生代码配置自定义元素。
+- 在 Android 上，[配置您的 Android 项目](capacitor-flow-custom-elements#set-up-your-android-project)，包括集成带有 Material 3 的 Jetpack Compose（`androidx.compose.material3:material3`）。本示例中的滑块视图是一个可组合项。
+
+<CustomElementInputBuilderSetup />
+
+## 3. 创建滑块视图 \{#3-create-the-slider-view\}
+
+为每个平台创建一个范围从 `1` 到 `7` 的原生滑块，并在用户每次拖动或点击到新值时调用回调：
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+```swift showLineNumbers title="Swift"
+
+struct WorkoutSliderView: View {
+    let onChange: @MainActor (Int) -> Void
+
+    @State private var workouts = 3.0
+
+    var body: some View {
+        Slider(
+            value: Binding(
+                get: { workouts },
+                set: { newValue in
+                    workouts = newValue
+                    onChange(Int(newValue))
+                }
+            ),
+            in: 1...7,
+            step: 1
+        )
+        .padding(.horizontal)
+    }
+}
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+```kotlin showLineNumbers title="Kotlin"
+
+@Composable
+fun WorkoutSlider(onChange: (Int) -> Unit) {
+    var workouts by remember { mutableFloatStateOf(3f) }
+
+    Slider(
+        value = workouts,
+        onValueChange = { newValue ->
+            workouts = newValue
+            onChange(newValue.roundToInt())
+        },
+        valueRange = 1f..7f,
+        steps = 5, // 5 intermediate stops between 1 and 7
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    )
+}
+```
+
+</TabItem>
+</Tabs>
+
+## 4. 将滑块与自定义元素匹配 \{#4-match-the-slider-to-the-custom-element\}
+
+为每个平台编写一个[解析器](capacitor-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views)，使其为 `workout_slider` 类型和 `weekly_workout_slider` ID 返回滑块，并通过本地 Capacitor 插件转发每次变更：
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+当滑块值发生变化时发送通知，并在 `AppDelegate.swift` 中注册解析器：
+
+```swift showLineNumbers title="Swift"
+
+extension Notification.Name {
+    static let workoutSliderChanged = Notification.Name("WorkoutSliderChanged")
+}
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        guard type == "workout_slider", id == "weekly_workout_slider" else {
+            return nil // another custom element: show the fallback
+        }
+        return AnyView(WorkoutSliderView { workouts in
+            NotificationCenter.default.post(
+                name: .workoutSliderChanged,
+                object: nil,
+                userInfo: ["workouts": workouts]
+            )
+        })
+    }
+}
+```
+
+在 `AppDelegate.swift` 中，于启动时设置解析器：
+
+```swift showLineNumbers title="AppDelegate.swift"
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+创建一个本地 Capacitor 插件，监听通知并向 JavaScript 发出 `workoutsChanged` 事件：
+
+```swift showLineNumbers title="WorkoutSliderPlugin.swift"
+
+@objc(WorkoutSliderPlugin)
+public class WorkoutSliderPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "WorkoutSliderPlugin"
+    public let jsName = "WorkoutSlider"
+    public let pluginMethods: [CAPPluginMethod] = []
+
+    override public func load() {
+        NotificationCenter.default.addObserver(
+            forName: .workoutSliderChanged,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let workouts = notification.userInfo?["workouts"] as? Int else { return }
+            self?.notifyListeners("workoutsChanged", data: ["workouts": workouts])
+        }
+    }
+}
+```
+
+在你的 `CAPBridgeViewController` 子类中注册 `WorkoutSliderPlugin()`，方式与[使用 Lottie 动画显示用户进度](capacitor-custom-element-lottie-animation#5-send-the-streak-from-your-javascript-code)中的操作相同。
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+创建 resolver，并持有一个由插件设置的回调：
+
+```kotlin showLineNumbers title="Kotlin"
+
+class CustomElementsResolver : AdaptyCustomElementsResolver {
+    var onSelectWorkouts: ((Int) -> Unit)? = null
+
+    override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
+        if (type == "workout_slider" && id == "weekly_workout_slider") {
+            AdaptyCustomElementContent.compose {
+                WorkoutSlider { workouts -> onSelectWorkouts?.invoke(workouts) }
+            }
+        } else {
+            null // another custom element: show the fallback
+        }
+}
+```
+
+在 `MainApplication.kt` 中，创建 resolver 并在 `onCreate` 中进行设置：
+
+```kotlin showLineNumbers title="MainApplication.kt"
+package com.example.app
+
+
+class MainApplication : Application() {
+    val customElementsResolver = CustomElementsResolver()
+
+    override fun onCreate() {
+        super.onCreate()
+        AdaptyUI.setCustomElementsResolver(customElementsResolver)
+    }
+}
+```
+
+创建本地 Capacitor 插件，并在 `MainActivity.java` 中 `super.onCreate` 之前完成注册：
+
+```kotlin showLineNumbers title="WorkoutSliderPlugin.kt"
+package com.example.app
+
+
+@CapacitorPlugin(name = "WorkoutSlider")
+class WorkoutSliderPlugin : Plugin() {
+    override fun load() {
+        val app = context.applicationContext as MainApplication
+        app.customElementsResolver.onSelectWorkouts = { workouts ->
+            notifyListeners("workoutsChanged", JSObject().put("workouts", workouts))
+        }
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+:::note
+此方案在 JavaScript 中使用 [`sendAppMessage`](flow-app-values#send-the-message) 来更新变量。在自定义元素的场景下，不要在 iOS 上使用 `sendMessage`，也不要在 Android 上使用 `send`——这些方法保留给 Adapty 未来功能使用。
+:::
+
+## 5. 从 JavaScript 向已打开的 flow 发送数据 \{#5-send-values-to-the-open-flow-from-javascript\}
+
+注册插件，监听 `workoutsChanged` 事件，并调用 `view.sendAppMessage` 传入新值：
+
+```typescript showLineNumbers title="TypeScript"
+
+interface WorkoutSliderPlugin {
+  addListener(
+    eventName: 'workoutsChanged',
+    listenerFunc: (data: { workouts: number }) => void,
+  ): Promise<PluginListenerHandle>;
+}
+
+const WorkoutSlider = registerPlugin<WorkoutSliderPlugin>('WorkoutSlider');
+
+const view = await createFlowView(flow);
+
+const listener = await WorkoutSlider.addListener('workoutsChanged', async ({ workouts }) => {
+  await view.sendAppMessage({
+    type: 'set_variables',
+    values: {
+      weekly_workouts: workouts,
+    },
+  });
+});
+
+try {
+  await view.setEventHandlers({
+    onDisappeared: () => {
+      void listener.remove();
+    },
+  });
+  await view.present();
+} catch (error) {
+  await listener.remove();
+  throw error;
+}
+```
+
+## 6. 在设备上测试 \{#6-test-on-a-device\}
+
+流程与付费墙编辑工具无法运行你的应用代码，因此其画布只显示备用内容。要预览滑块效果：
+
+1. [发布流程](builder-save-publish)。若要查看最新发布版本而非缓存版本，请将设备注册为[测试设备](test-devices)。
+2. 运行包含解析器的应用构建版本。打开对应界面，拖动或点击滑块至 `5`，验证流程中的文本是否变为 `Target: 5 workouts per week`。
+
+如需测试备用内容，将 `CustomElementsResolver` 返回 `null`（iOS 上为 `nil`），然后再次打开该界面。
+
+要了解为何显示备用付费墙而非滑块，请参阅 Capacitor 指南中[在设备上测试](capacitor-flow-custom-elements#test-on-a-device)部分的说明。

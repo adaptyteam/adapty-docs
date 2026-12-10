@@ -1,10 +1,12 @@
 ---
 title: "通过 Adapty Mail API 发送数据"
-description: "直接从您的服务器向 Adapty Mail 发送用户画像、购买记录、订阅变更及自定义事件。"
+description: "直接从服务器将用户画像、购买记录、订阅变更和自定义事件发送到 Adapty Mail。"
 metadataTitle: "通过 Adapty Mail API 发送数据 | Adapty 文档"
 ---
 
-通过 Adapty Mail API，您可以直接从服务器向 Adapty Mail 发送用户画像、购买记录、订阅变更及自定义事件。使用该 API 可以：
+<MailGlossary />
+
+通过 Adapty Mail API，你可以直接从服务器将用户画像、购买记录、订阅变更和自定义事件发送到 Adapty Mail。使用该 API 可以：
 
 - 当您在 Adapty Mail 中尚未拥有用户基础时，添加订阅者。
 - 复用来自其他应用的订阅者基础。
@@ -21,14 +23,14 @@ metadataTitle: "通过 Adapty Mail API 发送数据 | Adapty 文档"
 您也可以将 API 与其他入口点结合使用，例如在应用已运行 Adapty SDK 的情况下，通过 API 上报[自定义事件](#report-events-from-your-app)。当两个来源发送相同的 `customer_user_id` 或相同的邮箱地址时，Adapty Mail 会将其数据合并到同一个用户画像中。如果均不匹配现有用户画像，Adapty Mail 则会创建一个新的用户画像。
 :::
 
-## 开始前的准备 \{#before-you-start\}
+## 开始之前 \{#before-you-start\}
 
 :::important
-在发送数据之前，请先在 Adapty Mail 中创建一个[流程](mail-create-flow)。一个流程包含三个部分：
+在发送数据之前，请先在 Adapty Mail 中创建一个[流程](mail-create-flow)。一个流程由三部分组成：
 
-- 一个[目的](mail-purposes)。每个项目自带八个目的，你也可以自行创建更多。
+- 一个[目的](mail-purposes)。新项目只有 **Double opt-in** 目的，因此请为您的邮件[创建一个目的](mail-purposes#create-a-purpose)，例如从模板创建。
 - 该目的对应的营销活动，以及活动链接的[目标地址](mail-destinations)，例如一个网页付费墙。
-- 一个[市场细分](mail-segments)。每个项目都内置了 **All Users** 市场细分，你也可以创建更多。
+- 一个[市场细分](mail-segments)。每个项目都内置了 **All Users** 市场细分，您也可以创建更多。
 
 在创建流程之前发送的用户画像，直到下一次[入口事件](mail-purposes#entry-rules-events-and-conditions-that-activate-a-purpose)（例如购买、订阅变更或用户画像更新）才会进入流程。请先完成[Adapty Mail 入门](mail-get-started)，再回到此处。
 :::
@@ -93,19 +95,23 @@ curl --request POST \
 | `app_version` | 是 | 是 | 按版本顺序比较，因此 `1.10.0` 高于 `1.9.0`。 |
 | `timezone` | 是 | 否 | 设置用户接收邮件的时间。若未设置，Adapty Mail 将其视为 UTC，因此 08:00–21:00 的发送时间窗口将按 UTC 而非用户本地时区计算。 |
 
-请参阅 [保存用户画像](api-mail/operations/saveProfile) 参考文档，了解所有可用字段。
+有关每个可用字段，请参阅 [保存用户画像](api-mail/operations/saveProfile) 参考文档。
 
-当你保存对现有用户画像的更改时，该更新将计为 **Profile updated** 事件。默认情况下，此事件可以为没有购买记录的用户启动 **Never purchased** 序列。这样一来，在 **Never purchased** 流程创建之前就已加入的用户，也能接收到该序列。如果不希望用户画像更新触发这些序列，请从 [**Never purchased** 目的](mail-purposes#default-rules-of-the-standard-purposes) 的入口规则中移除 **Profile updated**。
+若要发送生日祝福，请将用户的 `birthday` 以日期格式传入，例如 `1990-05-21`。若未提供 `birthday`，则用户不会收到任何包含[从**生日**开始等待](mail-purposes#wait-start-a-sequence-later-than-the-entry-event)配置的流程邮件序列，例如来自**Birthday** 模板的流程。Adapty Mail 从用户生日当天 10:00 开始计算等待时间，时区取自 `device_info.timezone`。请以 IANA 名称格式传入时区，例如 `America/New_York`。若未提供有效的时区，Adapty Mail 将以 UTC 10:00 为基准计算。等待时间结束后，第一封邮件将在其**延迟**时间过后发送。
 
-## 上报购买与订阅变更 \{#report-purchases-and-subscription-changes\}
+为确保等待期使用正确的时区，请在同一请求中同时发送 `birthday` 和 `device_info`。Adapty Mail 会在首次收到包含 `birthday` 的用户画像时开始计算等待期。之后对任一字段的修改都不会改变等待期的结束时间。
+
+当您保存对现有用户画像的更改时，该更新会被计为 **Profile updated** 事件。对于未曾购买过的用户，此事件可以触发 **Never purchased** 模板中某个目的的序列。这样一来，在该目的尚未设置流程时就已到达的用户，也能接收到该序列。根据模板规则，仍未完成购买的用户，可以在上一个序列结束至少 10 天后，再次因用户画像更新而触发序列。如果您不希望用户画像更新触发这些序列，请[编辑目的](mail-purposes#edit-and-delete-a-purpose)并将 **Profile updated** 从其进入规则中移除。
+
+## 报告购买记录与订阅变更 \{#report-purchases-and-subscription-changes\}
 
 :::note
-每个项目默认附带的八个[用途](mail-purposes)中，**Never purchased** 仅需用户画像包含邮箱即可。其他标准营销用途则需要你上报购买记录和订阅变更。
+来自 **Never purchased** [模板](mail-purposes#rules-of-the-purpose-templates)的用途会在您保存的用户画像上启动。来自 **Birthday** 模板的用途也是如此，且需要每个用户画像的 `birthday` 字段。其他模板的用途则基于本节所介绍的购买记录和订阅变更来启动。即使您只使用 **Never purchased** 模板的用途，也请务必上报这些数据：若缺少这些数据，每个用户画像的**订阅状态**都会显示为 Never purchased，购买过商品的用户同样会满足该用途的触发条件。
 :::
 
-在处理购买、续订、取消及其他订阅变更时，请及时上报这些事件。Adapty Mail 会根据这些信息将每个用户画像分配到正确的流程中，并进行收入归因。
+报告购买、续订、取消及其他订阅变更事件。Adapty Mail 会根据这些信息将每个用户画像归入正确的流程，并完成收入归因。
 
-要记录一次交易事件（单次购买或订阅变更），请向 `/api/v1/profile/transaction-event/save/` 发送 POST 请求。使用与用户画像相同的 `external_profile_id`，以便 Adapty Mail 将该事件关联到正确的用户。
+要记录一次交易事件（单笔购买或订阅变更），请向 `/api/v1/profile/transaction-event/save/` 发送 POST 请求。使用与用户画像相同的 `external_profile_id`，以便 Adapty Mail 将事件与正确的用户关联。
 
 ```bash
 curl --request POST \
@@ -123,32 +129,40 @@ curl --request POST \
     "store_original_transaction_id": "1000000123456789",
     "purchased_at": "2026-06-10T14:20:00Z",
     "originally_purchased_at": "2026-06-10T14:20:00Z",
-    "price_usd": "9.99"
+    "price_usd": "9.99",
+    "expires_at": "2026-07-10T14:20:00Z"
   }'
 ```
 
 请参阅 [保存交易事件](api-mail/operations/saveTransactionEvent) 参考文档，了解所有可用字段。
 
-在用户画像创建之前，您可以先发送交易事件。之后，当您使用相同的 `external_profile_id` 保存用户画像时，Adapty Mail 会自动将该事件与该用户画像关联。
+每个订阅事件都需要填写 `expires_at`：即该事件所对应的订阅周期结束的时间。如果订阅事件缺少 `expires_at`，API 将返回 `400` 错误。对于一次性购买事件，Adapty Mail 会忽略此字段。Adapty Mail 会将其用于从**订阅到期**开始计算的[等待](mail-purposes#wait-start-a-sequence-later-than-the-entry-event)，例如**续订提醒**模板中某个目的的 **Wait** 设置。在邮件中，该字段显示为[下次扣款日期](mail-email-data#purchase-placeholders)。
 
-### 事件类型及其默认触发的目标 \{#event-types-and-the-purposes-they-start-by-default\}
+您可以在用户画像创建之前发送交易事件。当您之后使用相同的 `external_profile_id` 保存用户画像时，Adapty Mail 会将该事件关联到对应的用户画像。
 
-发送与所发生情况匹配的 `event_type`。Adapty Mail 根据事件历史记录推断用户画像的状态。市场细分和目标条件会根据该状态对用户画像进行过滤。默认情况下，每个事件还可以触发下表所列的[目标](mail-purposes)，除非你修改了相应的进入规则。
+### 事件类型 \{#event-types\}
 
-| `event_type` | 发送时机 | 默认触发场景 |
+发送与实际发生情况对应的 `event_type`。Adapty Mail 会根据事件历史记录推断用户画像的状态。市场细分和目标条件通过该状态对用户画像进行筛选。每个事件还可以启动将其列为触发事件的[目标](mail-purposes)。最后一列列出了在触发规则中包含该事件的[模板](mail-purposes#rules-of-the-purpose-templates)。
+
+| `event_type` | 发送时机 | 对应模板的触发事件 |
 | --- | --- | --- |
-| `subscription_started` | 用户开启新订阅时。 | App 激活页和取消页 |
-| `subscription_renewed` | 订阅自动续费时。 | 无 |
-| `subscription_renewal_reactivated` | 用户重新开启自动续费时。 | 无 |
-| `non_subscription_purchase` | 用户进行一次性购买时。 | App 激活页和取消页 |
-| `subscription_renewal_cancelled` | 用户关闭自动续费时（订阅在到期前仍有效）。 | 续费取消 |
-| `billing_issue_detected` | 续费付款失败时。 | 账单问题 |
-| `entered_grace_period` | 付款失败但用户仍处于宽限期内时。 | 账单问题 |
-| `subscription_expired` | 订阅失效且访问权限终止时。 | 已到期 |
-| `subscription_refunded` | 订阅购买被退款时。 | 已退款 |
-| `non_subscription_purchase_refunded` | 一次性购买被退款时。 | 无 |
+| `subscription_started` | 用户开启新订阅时。 | App activation, Receipt, Renewal reminder, Subscription management |
+| `subscription_renewed` | 订阅自动续费时。 | Annual plan upgrade, Receipt, Renewal reminder |
+| `subscription_renewal_reactivated` | 用户重新开启自动续费时。 | Renewal reminder |
+| `non_subscription_purchase` | 用户进行一次性购买时。 | App activation, Receipt |
+| `subscription_renewal_cancelled` | 用户关闭自动续费时（订阅在到期前仍保持有效）。 | Renewal cancelled |
+| `billing_issue_detected` | 续费付款失败时。 | Billing issue |
+| `entered_grace_period` | 付款失败但用户仍在宽限期内时。 | Billing issue |
+| `subscription_expired` | 订阅到期且访问权限终止时。 | Expired, Win back after a month |
+| `subscription_refunded` | 订阅购买被退款时。 | Refunded, Refund confirmed |
+| `non_subscription_purchase_refunded` | 一次性购买被退款时。 | Refund confirmed |
 
-默认情况下，`non_subscription_purchase` 也会终止 **Never purchased**、**Renewal cancelled**、**Expired**、**Billing issue** 或 **Refunded** 序列。如需更改此行为，请编辑这五个目的的[退出规则](mail-purposes#exit-rules)。
+根据模板规则，`non_subscription_purchase` 在以下模板用途下也会结束序列：
+
+- **Never purchased**：用户不再满足条件 **One-time purchase state** = Never purchased。
+- **Renewal cancelled**、**Billing issue**、**Expired**、**Win back after a month** 和 **Refunded**：每种用途的退出规则均包含 **One-time purchase**。
+
+如需防止 `non_subscription_purchase` 结束序列，请编辑其用途的[退出规则](mail-purposes#exit-rules)或[条件](mail-purposes#profile-conditions)。
 
 ### 为收据添加付款详情 \{#add-payment-details-for-receipts\}
 

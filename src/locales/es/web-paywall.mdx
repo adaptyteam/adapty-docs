@@ -1,151 +1,208 @@
 ---
-title: "Paywall web"
-description: "Configura un paywall web para recibir pagos sin las tarifas y auditorías del App Store."
-metadataTitle: "Acepta pagos en la web para aplicaciones iOS en EE. UU. | Documentación de Adapty"
+title: "App2Web: envía usuarios a un paywall web"
+description: "Abre un checkout web desde un flow o paywall personalizado y da acceso a los compradores en tu app."
+metadataTitle: "App2Web: Envía Usuarios a un Paywall Web | Documentación de Adapty"
 keywords: ['web', 'paywalls web']
 rank: 100
 ---
 
-:::important
-Antes de comenzar, asegúrate de tener instalada la versión del SDK de Adapty requerida:
-- **Paywall Builder o paywalls personalizados**: 3.6.1 o posterior (iOS), 3.15 o posterior (Android y multiplataforma)
-- **Flow y Paywall Builder**: 4.0 o posterior (todas las plataformas)
-:::
+Tu [flow](adapty-flow-builder) o paywall personalizado puede redirigir a los usuarios a un paywall web, una página de pago que se abre en el navegador. Los paywalls web se crean en el editor de paywalls web, al que accedes desde el Adapty Dashboard. El editor aloja el checkout e informa a Adapty de las compras, renovaciones, cancelaciones y reembolsos.
 
-Con Adapty, puedes crear un paywall o [flow](adapty-flow-builder) con un botón que redirige a tus usuarios al navegador para realizar el pago. Cuando vuelven a la app tras una compra exitosa, la suscripción se activa.
-En el storefront de la App Store de EE. UU., esto te permite evitar la comisión de la tienda mientras Adapty sigue rastreando los pagos de los usuarios.
+Los usuarios pagan en la web y regresan a la app. Una vez que Adapty recibe la compra, otorga el nivel de acceso y puede contabilizar la compra en las métricas del flow o del paywall. En el storefront de la App Store de EE. UU., Apple no cobra comisión por estas compras. En otros mercados, la App Store y Google Play [permiten el botón en algunas regiones, bajo ciertas condiciones](#where-you-can-offer-app2web).
+
+Si tus usuarios pagan en la web antes de abrir la app, consulta [Web2App](payment-integrations#web2app-pay-on-the-web-then-open-the-app).
 
 <ZoomImage id="web_paywall.gif" width="700px" alt="Demo de paywall web" />
 
-:::tip
-En el App Store, los paywalls web funcionan sin requisitos adicionales ni comisión de Apple solo en la tienda de EE. UU. Para otras regiones, consulta [Otras regiones del App Store](#other-app-store-regions).
-
-Para usar un paywall exclusivamente en EE. UU., duplica tu paywall actual y configura un paywall web. Así tendrás dos paywalls casi idénticos en uso: uno para EE. UU. y otro para el resto del mundo.
-:::
-
 ## Cómo funciona \{#how-it-works\}
 
-Un web paywall es una URL única generada para cada uno de tus paywalls in-app. Se abre en el navegador para realizar el pago y funciona con distintos proveedores de pago (Stripe, Paddle y otros), tanto para páginas sencillas con un botón de Apple Pay como para flows más complejos con ofertas adicionales.
+1. Añade un botón que abra el paywall web. En un flow, usa una acción **Purchase** configurada como **Web Payment**. En un paywall personalizado, llama a `openWebPaywall`, o construye la URL con `createWebPaywallUrl` si el store debe abrirla.
+2. Cuando el usuario pulsa el botón de compra web, algunos storefronts requieren que la app muestre un aviso de divulgación. El aviso explica que el usuario pagará en la web a través de tu proveedor de pago. El usuario puede continuar al checkout o cancelar y quedarse en la app. La URL de checkout incluye el ID de perfil del usuario y el ID de variante del flow o paywall.
+3. El usuario paga a través de tu proveedor de pago, y el paywall web reporta la compra a Adapty.
+4. Adapty concede el nivel de acceso del producto correspondiente. El usuario regresa a la app. Si el SDK abrió el enlace, obtiene el perfil actualizado. De lo contrario, tu app lo obtiene. Cuando el perfil muestra el nivel de acceso, tu app cierra el flow o el paywall personalizado.
 
-<ZoomImage id="web-paywall-promo.png" width="700px" alt="Web paywall overview" />
+El SDK añade el ID de perfil del usuario al enlace, de modo que la compra llega al perfil que tu app ya utiliza, sin necesidad de iniciar sesión.
 
-Los paywalls web funcionan de la siguiente manera:
-1. **Configura el aspecto y el funcionamiento de la página del paywall web** en el editor de paywall web.
-2. **Vincula el paywall web** en la configuración del paywall.
-3. En el paywall de tu app, **añade un botón** que redirija a los usuarios al navegador.
-4. Cuando los usuarios pulsan el botón, el SDK de Adapty **genera una URL única** que incluye el ID de perfil de Adapty del usuario.
-5. Los usuarios **van a la página del paywall web** y **pagan** la suscripción mediante un método de pago externo.
-6. Cuando vuelven a la app, el SDK de Adapty **consulta las actualizaciones del perfil** para confirmar que la suscripción se ha activado.
-7. Adapty registra la compra y supervisa la suscripción para detectar cambios de estado, como renovaciones o cancelaciones.
-
-El ID de perfil en la URL vincula la compra web con el usuario de la aplicación. La compra llega al perfil que tu app ya utiliza, por lo que no necesitas llamar a `Adapty.identify()` para un comprador web.
-
-## Paso 1. Crear un paywall web \{#step-1-create-a-web-paywall\}
-
-1. Consigue un paywall con el que trabajar:
-   - Para habilitar los pagos externos en un paywall existente, [duplícalo](duplicate-paywalls). Así podrás mostrar el web paywall a tu segmento objetivo y el original al resto.
-   - Para empezar desde cero, [crea](create-paywall) un nuevo paywall.
-2. En la página del paywall, cambia a la pestaña **Web paywall** y haz clic en **Create web paywall**. Serás redirigido a una nueva página.
-<ZoomImage id="web-paywall-1.png" width="700px" alt="Pestaña Web paywall en la configuración del paywall" />
-3. Configura el web paywall y conecta un método de pago.
-:::tip
-Para obtener ayuda con la configuración del editor externo y la conexión de un proveedor de pagos, consulta la [guía de inicio rápido](web-paywall-configuration).
+:::warning
+Una compra web queda asociada al perfil que la realizó. Si el usuario reinstala la app, cambia de dispositivo o inicia sesión en una cuenta con su propio perfil, la app leerá otro perfil. Restaurar las compras no recupera el nivel de acceso: la restauración solo cubre las compras de App Store y Google Play. Si tu app tiene inicio de sesión, <InlineTooltip tooltip="identifica a los usuarios">[iOS](identifying-users), [Android](android-identifying-users), [React Native](react-native-identifying-users), [Flutter](flutter-identifying-users), [Unity](unity-identifying-users), [Kotlin Multiplatform](kmp-identifying-users), y [Capacitor](capacitor-identifying-users)</InlineTooltip> antes de que abran el paywall web.
 :::
-4. Vuelve a la página **Web paywall** y pega el enlace del paywall.
-:::important
-Al lanzar tu paywall al entorno de producción, asegúrate de usar el enlace correcto generado tras publicar tu web paywall. El formato del enlace es `paywalls-....fnlfx.com`.
-:::
-5. Haz clic en **Save**.
-<ZoomImage id="web-paywall-4.png" width="700px" alt="Pegando el enlace del web paywall y guardando" />
 
-## Paso 2. Activar el paywall \{#step-2-trigger-the-paywall\}
+## Dónde puedes ofrecer App2Web \{#where-you-can-offer-app2web\}
 
-Para usar tu paywall web, necesitas activarlo, y la forma de hacerlo depende de tu configuración:
+App Store y Google Play establecen las regiones donde tu app puede enlazar a un paywall web. En el [Paso 4](#4-target-users-in-the-allowed-regions), el botón solo se muestra a los usuarios de esas regiones.
 
-- Si estás usando el Flow & Paywall Builder, solo necesitas [añadir un nuevo botón](#step-2a-add-a-web-purchase-button) que usará el enlace que has proporcionado para rastrear las compras y enviar los datos de vuelta a Adapty.
-- Si estás usando el SDK, debes configurar el método [`openWebPaywall`](#step-2b-call-the-sdk-method) para gestionar los paywalls web.
+### App Store
 
-### Paso 2a. Añadir un botón de compra web \{#step-2a-add-a-web-purchase-button\}
+En el escaparate de EE. UU., tu app puede enlazar a un paywall web sin necesidad del permiso de Apple ni de una pantalla adicional. Apple no cobra comisión cuando los usuarios pagan en el paywall web.
 
-Si usas el **Flow & Paywall Builder**, necesitas añadir un botón de paywall web. El botón utilizará el enlace que has proporcionado para rastrear las compras y enviar los datos de vuelta a Adapty.
+La Unión Europea, Japón y Brasil también permiten que las apps enlacen a compras en la web, con las siguientes condiciones:
 
-1. Abre el flow y añade un botón.
+- Tu cuenta de desarrollador necesita el entitlement de Apple para la región.
+- Cuando el usuario pulse el botón de compra web, usa [StoreKit](https://developer.apple.com/documentation/storekit/externalpurchasecustomlink) para mostrar el aviso de divulgación de Apple. Abre el checkout web solo si el usuario elige continuar. La API de StoreKit requiere iOS 18.1 o posterior y la clave `SKExternalPurchaseCustomLinkRegions` en el `Info.plist` de tu app. Puedes hacerlo en [un flow](#show-apples-disclosure-in-a-flow) o en [un paywall personalizado](#add-the-button-to-a-custom-paywall).
+- Apple cobra una comisión del 15% sobre las compras realizadas en los 7 días siguientes al toque del enlace. La tarifa reducida para los miembros del Small Business Program y para las suscripciones a partir del segundo año es del 10%.
+- En Japón y Brasil, tu app también debe ofrecer compras in-app en la misma pantalla.
 
-   Si usas una plantilla o un paywall existente, añade un botón de paywall web junto al botón de compra existente. Puedes configurarlo de la misma manera.
+Para conocer todas las reglas, consulta las páginas de Apple para la [Unión Europea](https://developer.apple.com/support/payment-options-on-the-app-store-in-the-eu), [Japón](https://developer.apple.com/support/app-distribution-in-japan/) y [Brasil](https://developer.apple.com/support/app-distribution-in-brazil/).
 
-2. En el panel **Interactions** de la derecha, haz clic en **Add trigger**. Luego, asigna la acción **Purchase** a este trigger.
-   <ZoomImage id="on-tap-purchase.webp" width="500px" />
-3. En la configuración de la acción, cambia a la pestaña **Web payment**. Allí, selecciona un producto y, opcionalmente, una oferta para asociar al botón de compra web.
+### Google Play
 
-4. Pega el enlace del paywall web en el campo **Web paywall URL**.
+Para abrir un checkout web desde una app de Google Play, inscríbete en el programa de la región del usuario:
 
-5. Por defecto, los paywalls web se abren en un navegador integrado en la app para que los usuarios no tengan que salir de ella. Si prefieres abrirlos en un navegador externo, selecciona **Open in external browser**.
+- **EE. UU.**: Inscríbete en el [programa de enlaces de contenido externo](https://support.google.com/googleplay/android-developer/answer/16470497). A partir del 1 de octubre de 2026, debes informar a Google sobre las compras que cumplen los requisitos y pagar la tarifa de servicio correspondiente. La tabla de tarifas de Google cubre las compras que los usuarios realicen en las 24 horas siguientes a pulsar el enlace.
+- **Espacio Económico Europeo (EEE)**: Inscríbete en el [programa de ofertas externas](https://support.google.com/googleplay/android-developer/answer/14372887). Sigue sus requisitos para las URL de pago, la notificación de transacciones y las tarifas de servicio.
+- **Reino Unido, Australia y Japón**: Inscríbete en el [programa de elección de facturación](https://support.google.com/googleplay/android-developer/answer/17161464). Activa los enlaces web externos en Play Console y ofrece a los usuarios la posibilidad de elegir entre Google Play Billing y tu pasarela de pago web. Google publica las [tarifas de servicio para enlaces web externos](https://support.google.com/googleplay/android-developer/answer/17161464#service_fees).
 
-<ZoomImage id="web-payment-action.webp" width="500px" />
+Sigue los requisitos de tu programa para la pantalla de información o elección. Si Google Play debe abrir el checkout, usa las [instrucciones de paywall personalizado](#add-the-button-to-a-custom-paywall) para construir la URL con `createWebPaywallUrl` y pásala a Play Billing. Para la implementación en EE. UU., consulta la [guía de enlaces de contenido externo de Google](https://developer.android.com/google/play/billing/externalcontentlinks/integration). Tu backend reporta las transacciones a Google por separado de Adapty.
 
-### Paso 2b. Llama al método del SDK \{#step-2b-call-the-sdk-method\}
+## Antes de empezar \{#before-you-start\}
 
-Si trabajas con un paywall que has desarrollado tú mismo, necesitas gestionar los paywalls web usando el método del SDK. Consulta las guías específicas de cada plataforma:
+Asegúrate de que tienes:
 
-- [iOS](ios-web-paywall)
-- [Android](android-web-paywall)
-- [React Native](react-native-web-paywall)
-- [Flutter](flutter-web-paywall)
-- [Unity](unity-web-paywalls)
+1. **El SDK de Adapty**:
+   - Para flows: 4.0 o posterior. Para mostrar el aviso de divulgación de Apple antes del pago en un flow, usa la versión 4.4 o posterior.
+   - Para paywalls personalizados: 3.6.1 o posterior en iOS, y 3.15 o posterior en Android y los SDKs multiplataforma.
+2. **Una cuenta con un proveedor de pago**: Stripe, Paddle, PayPal, Solidgate o FastSpring. Para ofrecer Apple Pay con Stripe, Paddle o Solidgate, [verifica los dominios del paywall web](web-paywall-configuration#verify-domains-for-apple-pay).
+3. **Un producto de Adapty por cada producto que ofrezcas en la web**, con el nivel de acceso que recibirán los compradores. Para vincular las compras al producto de Adapty, añade el producto de tu proveedor:
+   - **Stripe** y **Paddle**: [el ID del producto y el ID del precio](create-product#create-product-and-connect-existing-store-products).
+   - Suscripciones de **Solidgate**: una [store personalizada](custom-store) con `solidgate` en el campo **Store ID**, y el ID del producto de Solidgate en el campo **Store Product ID**.
 
-## Paso 3. Configura un placement \{#step-3-set-up-a-placement\}
+   Adapty no puede vincular las compras de PayPal, FastSpring o compras puntuales de Solidgate a un producto de Adapty. Estas compras siempre otorgan el nivel de acceso `premium` y aparecen sin categorizar en los análisis. Lo mismo ocurre con cualquier compra cuyo producto no esté en Adapty.
+4. **Permiso de store fuera de la App Store de EE. UU.**: [El permiso de Apple o la inscripción en un programa de Google Play](#where-you-can-offer-app2web) para cada región.
+5. **Un flow o un paywall personalizado que sirva un placement**. Si no tienes ninguno, [crea un flow](paywall-builder-templates) o un [paywall personalizado](create-paywall), y [agrégalo a un placement](create-placement).
 
-Dado que App Store solo permite paywalls web sin requisitos adicionales en la tienda de EE. UU., crea un segmento de usuarios separado para usuarios de iOS en EE. UU. y configura un placement para dirigir diferentes paywalls a distintos segmentos. Para usuarios de Android, no aplica ninguna restricción geográfica: crea un segmento de Android separado sin filtro de país.
+## Configuración \{#setup\}
 
-1. [Crea un nuevo segmento](segments) con los siguientes atributos:
-   - **Country from store account**: United States
-   - **Platform**: iOS and iPadOS
-   - **App version**: La última que utiliza el SDK de Adapty.
-<ZoomImage id="web-paywall-6.png" width="700px" alt="Atributos del segmento para la segmentación del paywall web" />
-2. [Crea](create-placement) un placement o [edita](edit-placement) uno existente. [Añade una nueva audiencia](add-audience-paywall-ab-test) con el paywall web y el segmento creado.
-<ZoomImage id="web-paywall-7.png" width="700px" alt="Placement con audiencia del paywall web" />
+### 1. Crea un paywall web para cada producto \{#1-build-a-web-paywall-for-each-product\}
 
-### Otras regiones de App Store \{#other-app-store-regions\}
-
-La Unión Europea, Japón y Brasil también permiten que las aplicaciones enlacen a compras en la web, con estas condiciones:
-
-- Tu cuenta de desarrollador necesita la habilitación de Apple para la región.
-- Antes de que tu aplicación abra el enlace, debe mostrar la hoja de divulgación de Apple. El SDK de Adapty no muestra esta hoja.
-- Apple cobra una comisión del 15 % en las compras realizadas en los 7 días siguientes al toque del enlace. La tarifa reducida para los miembros del Small Business Program y para las suscripciones después de su primer año es del 10 %.
-- En Japón y Brasil, tu aplicación también debe ofrecer compras in-app en la misma pantalla.
-
-Para ver las reglas completas, consulta las páginas de Apple para la [Unión Europea](https://developer.apple.com/support/payment-options-on-the-app-store-in-the-eu), [Japón](https://developer.apple.com/support/app-distribution-in-japan/) y [Brasil](https://developer.apple.com/support/app-distribution-in-brazil/).
-
-## Añade un embudo de cancelación \{#add-a-cancellation-funnel\}
-
-Un embudo de cancelación es una página web que un suscriptor abre para cancelar su suscripción. Antes de que la cancelación se complete, el embudo puede ofrecer una pausa, un plan con descuento o un período gratuito. Lo construyes en el mismo editor que tu paywall web, y tu app lo abre mediante una URL. El embudo cancela la suscripción con tu proveedor de pagos, por lo que tu app no necesita hacer ninguna llamada a la API de cancelación.
-
-Para crear un embudo de cancelación, en el editor de paywall web, abre la pestaña **Cancellation**. Las acciones de retención solo están disponibles en los embudos de cancelación, por lo que no puedes añadirlas al embudo que sirve tu paywall web. Para más información sobre el embudo en sí, consulta la [guía de FunnelFox sobre embudos de cancelación](https://funnelfox.com/docs/dashboard/funnels#cancellation-funnels).
-
-<ZoomImage id="cancellation-funnel.webp" width="700px" alt="Pestaña Cancellation en el editor de paywall web" />
-
-### Obtén el ID de perfil de FunnelFox del suscriptor \{#get-the-subscribers-funnelfox-profile-id\}
-
-Un funnel de cancelación identifica al suscriptor mediante su ID de perfil de FunnelFox. Tras una compra de suscripción web, FunnelFox escribe ese ID en el [perfil](profiles-crm) de Adapty como el atributo personalizado `fnlfx_profile_id`, junto con `fnlfx_funnel_id`, `fnlfx_session_id`, `vendor_profile_id` y `vendor`.
-
-FunnelFox escribe estos atributos una sola vez, en la primera compra de suscripción web. Las compras posteriores los dejan tal como están. En el caso de una compra consumible, FunnelFox solo los escribe cuando el elemento de checkout tiene un nivel de acceso personalizado.
-
-Tu app lee `fnlfx_profile_id` de `customAttributes` en el perfil del usuario. Para ver el mismo valor en Adapty, abre **Profiles** y busca el perfil del usuario.
+Sigue [Crear un paywall web](web-paywall-configuration) para abrir el editor de paywall web, conectar tu proveedor y copiar un enlace de vista previa para cada producto. En el [Paso 2](#2-add-a-button-that-opens-the-web-paywall), añade el enlace a tu flow o paywall personalizado.
 
 :::note
-Adapty almacena hasta 30 atributos personalizados por perfil. Cuando un perfil está lleno, Adapty descarta los atributos adicionales sin devolver un error, y FunnelFox no los reenvía. Si tu app define sus propios atributos personalizados, deja espacio para los cinco de FunnelFox.
+Si prefieres usar una página de pago que alojes tú mismo, consulta [Reportar compras desde tu propio checkout App2Web](report-app2web-purchases). Tu backend se encargará de reportar cada compra y cambio de suscripción a Adapty.
 :::
 
-### Abre el funnel desde tu app \{#open-the-funnel-from-your-app\}
+### 2. Añade un botón que abra el paywall web \{#2-add-a-button-that-opens-the-web-paywall\}
 
-Tu app construye la URL de cancelación por sí misma. No va en el campo **Web paywall URL** — ese campo pertenece a un paywall que vende un producto, y Adapty añade `adapty_profile_id`, no `fpid`.
+:::important
+Abre el paywall web con una acción **Purchase** configurada como **Web Payment**, `openWebPaywall`, o una URL de `createWebPaywallUrl`. Cada una de ellas añade el ID de perfil del usuario y el ID de variación al enlace. Un enlace abierto de cualquier otra forma, por ejemplo con la acción **Open URL**, no incluye ninguno de los dos: la compra no llega al perfil del usuario y el flow o el paywall no la contabiliza.
+:::
 
-Combina la URL publicada de tu funnel de cancelación con el `fnlfx_profile_id` del suscriptor:
+#### Añade el botón a un flow \{#add-the-button-to-a-flow\}
+
+1. [Copia el flow](copy-flows) para que los usuarios fuera de las regiones permitidas conserven el original.
+2. En la copia, coloca cada producto web en su propia pantalla. Cada pantalla abre solo una URL de paywall web: si una pantalla tiene varios botones de compra web, todos ellos abrirán la URL del primero. Para un selector de plan, deja que sus botones naveguen a una pantalla de pago por producto.
+3. En la pantalla de un producto, añade un botón. Escribe el precio web en el texto del botón.
+4. En la pestaña **Interactions** del botón, elige cuándo ejecutar la acción **Purchase**:
+   - Si el storefront permite un enlace directo, añade **On Tap** y asígnale **Purchase**.
+   - Para mostrar el aviso de divulgación de Apple antes del pago, [configura una acción personalizada para el toque y ejecuta **Purchase** después de que el usuario continúe](#show-apples-disclosure-in-a-flow).
+
+   <ZoomImage id="on-tap-purchase.webp" width="500px" alt="Acción de compra asignada a un disparador en la pestaña Interactions" />
+5. En la acción **Purchase**, cambia a la pestaña **Web Payment**. En el menú desplegable **Product**, selecciona un producto disponible en el store. Opcionalmente, selecciona una oferta en el menú desplegable **Offer**.
+
+   El producto y la oferta en la pantalla de pago del paywall web determinan lo que pagan los usuarios. Adapty concede acceso al producto que compran.
+6. En el campo **Web Paywall URL**, pega el enlace del paywall web del Paso 1.
+7. Selecciona la casilla **Open in external browser**. Si la casilla está desmarcada, el paywall web se abre en un navegador dentro de la app, y el SDK no cerrará ese navegador tras el pago.
+
+<ZoomImage id="web-payment-action.webp" width="500px" alt="Acción de compra en la pestaña Web Payment, con el campo Web Paywall URL" />
+
+Repite los pasos 3-7 para cada producto adicional que ofrezcas en la web.
+
+#### Muestra el aviso de divulgación de Apple antes del pago \{#show-apples-disclosure-in-a-flow\}
+
+Cuando el usuario pulsa el botón, el flow solicita a tu app que muestre el aviso de Apple. Si el usuario decide continuar, tu app envía un mensaje de vuelta al flow y este abre el proceso de pago.
+
+1. En **Variables**, crea una variable booleana para el botón, por ejemplo `checkout_approved`. Establece su valor inicial en `false`, selecciona **Set by the app** y copia el mensaje de aplicación que establece la variable en `true`.
+2. En la pestaña **Interactions** del botón, asigna **Custom Action** a **On Tap**. Dale un ID a la acción, por ejemplo `show_checkout_notice`.
+3. En el mismo botón, añade **On app value**. Si el botón pertenece a un componente reutilizable, añade este disparador a un elemento directamente en la pantalla. Selecciona la variable booleana y asigna **Purchase** con la [configuración de pago web para tu producto](#add-the-button-to-a-flow). Mantén un único botón de pago web por pantalla. Si una pantalla comparte espacio con un botón de compra in-app, dale su propio ID de acción y su propia variable.
+4. En tu aplicación, [gestiona la acción personalizada](ios-handling-events#user-actions) y muestra el aviso de divulgación de Apple con [StoreKit](https://developer.apple.com/documentation/storekit/externalpurchasecustomlink): comprueba `ExternalPurchaseCustomLink.isEligible` y luego llama a `showNotice(type: .browser)`. Los SDKs multiplataforma no muestran este aviso, así que llama a StoreKit desde código iOS nativo.
+5. Si StoreKit devuelve `.continued`, [envía el mensaje de aplicación](flow-app-values#send-the-message) que establece la variable en `true`. Si el usuario cancela o StoreKit devuelve un error, no envíes ningún mensaje: el disparador **On app value** se ejecuta con cualquier valor, incluido `false`.
+
+Si tu botón de compra es un [elemento personalizado nativo](ios-flow-custom-elements), muestra el aviso de divulgación de Apple desde su manejador de toque y envía el mismo mensaje de la aplicación a través de la configuración del flow cuando el usuario continúe.
+
+#### Añade el botón a un paywall personalizado \{#add-the-button-to-a-custom-paywall\}
+
+1. [Duplica tu paywall personalizado](duplicate-paywalls) para conservar el original para otros usuarios. Si tu app usa solo flows, [crea un paywall personalizado](create-paywall) con los productos que quieres ofrecer.
+2. En la pestaña **Web Paywall** del nuevo paywall, pega el enlace del web paywall del Paso 1 y haz clic en **Save**. El SDK abrirá este enlace para cada producto de este paywall.
+
+   Cada paywall personalizado abre un único web paywall, que vende un solo producto. Para vender varios productos en la web, crea un paywall personalizado para cada uno, o [aloja tu propio checkout](report-app2web-purchases) y selecciona el producto con `adapty_product_id`.
+
+   <ZoomImage id="web-paywall-4.png" width="700px" alt="Web paywall link pasted on the Web Paywall tab" />
+3. En tu app, añade un botón de compra web para el producto que vende el paywall web. Cuando el usuario pulse el botón, sigue las [reglas para su storefront](#where-you-can-offer-app2web):
+   - Si el storefront requiere el aviso de divulgación de Apple, comprueba `ExternalPurchaseCustomLink.isEligible` y muestra el aviso con `showNotice(type: .browser)`. Llama a `openWebPaywall` con el producto seleccionado solo si StoreKit devuelve `.continued`.
+   - Si Google Play abre el checkout, pasa el producto seleccionado a `createWebPaywallUrl` y proporciona la URL a Play Billing.
+   - Si el storefront permite un enlace directo, llama a `openWebPaywall` con el producto seleccionado.
+
+   Para el código, consulta la <InlineTooltip tooltip="guía para tu plataforma">[iOS](ios-web-paywall), [Android](android-web-paywall), [React Native](react-native-web-paywall), [Flutter](flutter-web-paywall), [Unity](unity-web-paywalls), [Kotlin Multiplatform](kmp-web-paywalls), y [Capacitor](capacitor-web-paywall)</InlineTooltip>.
+
+   `openWebPaywall` abre el navegador externo de forma predeterminada. Mantén este valor predeterminado: el SDK no cierra el navegador in-app después del pago.
+
+### 3. Desbloquear el acceso tras el pago \{#3-unlock-access-after-the-payment\}
+
+Los usuarios regresan mediante el botón de la pantalla de retorno del checkout, que abre el esquema de URL o el enlace universal de tu app. Desbloquea las funcionalidades de pago cuando una actualización del perfil muestre el nivel de acceso activo:
+
+- Después de `openWebPaywall` o una acción **Purchase** configurada como **Web Payment**, el SDK actualiza el perfil cada pocos segundos y tu app recibe las actualizaciones.
+- Si tu app o Google Play abrió una URL de `createWebPaywallUrl`, el SDK no actualiza el perfil. Obtén el perfil cuando el usuario vuelva. Si el nivel de acceso aún no está activo, vuelve a obtenerlo cada pocos segundos durante un máximo de un minuto.
+
+Luego:
+
+1. Si una app iOS nativa abre el paywall web en el navegador integrado, cierra el `SFSafariViewController` presentado en tu manejador de deep-link. El SDK no cierra el navegador, y los SDK multiplataforma no tienen ningún método para cerrarlo. En otras apps, abre el paywall web en el navegador externo ([Paso 2](#2-add-a-button-that-opens-the-web-paywall)).
+2. Cierra el flow o tu paywall personalizado cuando una <InlineTooltip tooltip="actualización de perfil">[iOS](ios-check-subscription-status), [Android](android-check-subscription-status), [React Native](react-native-check-subscription-status), [Flutter](flutter-check-subscription-status), [Unity](unity-check-subscription-status), [Kotlin Multiplatform](kmp-check-subscription-status), y [Capacitor](capacitor-check-subscription-status)</InlineTooltip> muestre el nivel de acceso. El SDK no cierra el flow tras un pago web. Envía a tu app el <InlineTooltip tooltip="evento de pago web">[iOS](ios-handling-events), [Android](android-handling-events), [React Native](react-native-handling-events-1), [Flutter](flutter-handling-events), [Unity](unity-handling-events), [Kotlin Multiplatform](kmp-handling-events), y [Capacitor](capacitor-handling-events)</InlineTooltip> cuando se abre el navegador, no después del pago.
+
+### 4. Dirige el flow a usuarios en las regiones permitidas \{#4-target-users-in-the-allowed-regions\}
+
+Para mostrar versiones distintas de un flow según el storefront, utiliza audiencias en el mismo placement del flow. Si eliges un paywall personalizado para algunos storefronts, [crea un placement de paywall](create-placement) para él y configura tu app para que solicite ese ID de placement en dichos storefronts.
+
+1. [Crea un segmento](segments) para cada grupo de storefronts que use la misma ruta de pago.
+   - **App Store**: Establece **Platform** en iOS y iPadOS. Para el storefront de EE. UU., establece **Country from store account** en United States. Para los storefronts que requieren el aviso de divulgación de Apple, crea un segmento separado para los países en los que tienes la autorización y establece **OS** en iOS 18.1 o posterior.
+   - **Google Play**: Establece **Platform** en Android. Establece **Country from store account** en los países que cubre tu programa de Google Play.
+
+   En cada segmento, establece **App Version (current)** ≥ la primera versión de la app que puede abrir el checkout y desbloquear el acceso cuando el usuario regresa. Para un flow que muestra el aviso de divulgación de Apple, selecciona una versión que también tenga el SDK 4.4 o posterior y gestione la acción personalizada o el botón nativo. Las versiones anteriores de la app mantienen el comportamiento original.
+
+   <ZoomImage id="web-paywall-6.png" width="700px" alt="Segment attributes for web paywall targeting" />
+2. En el [placement](edit-placement) de cada ruta de pago, [añade una audiencia](add-audience-paywall-ab-test) para su segmento. Muestra el flow o el paywall personalizado con el botón web a esa audiencia. Mantén la versión de compra in-app para todos los demás. Para comparar los ingresos, [ejecuta una prueba A/B](run_stop_ab_tests) entre la versión web y la versión de compra in-app en el mismo placement.
+
+   <ZoomImage id="web-paywall-7.png" width="700px" alt="Placement with web paywall audience" />
+
+### 5. Permite que los suscriptores cancelen desde tu app \{#add-a-cancellation-funnel\}
+
+Si solo vendes productos de compra única, ve al [Paso 6](#5-test-a-purchase). Para las suscripciones web, añade un botón de cancelación en tu app. Los suscriptores gestionan estas compras a través de tu proveedor de pagos.
+
+- **Stripe, Paddle o Solidgate**: Para crear un funnel de cancelación, en el editor de paywall web, abre la pestaña **Cancellation**. Publica el funnel cuando esté listo. El funnel puede ofrecer una pausa o un plan diferente antes de que el suscriptor cancele. Para abrirlo desde tu app, usa el ID de perfil de paywall web del suscriptor.
+- **PayPal o FastSpring**: Conecta el botón a la página de gestión de suscripciones de tu proveedor.
+
+#### Obtén el ID de perfil de paywall web del suscriptor \{#get-the-subscribers-web-paywall-profile-id\}
+
+Tras la primera compra de suscripción web, el paywall web escribe el ID de perfil del suscriptor en el [perfil](profiles-crm) de Adapty. En tu app, lee `fnlfx_profile_id` desde los `customAttributes` del perfil.
+
+:::note
+Adapty almacena hasta 30 atributos personalizados por perfil. Deja espacio para los cinco atributos del paywall web: `fnlfx_profile_id`, `fnlfx_funnel_id`, `fnlfx_session_id`, `vendor_profile_id` y `vendor`. El paywall web los envía una sola vez. Si el perfil está lleno, Adapty descarta los atributos adicionales.
+:::
+
+#### Abrir el funnel desde tu app \{#open-the-funnel-from-your-app\}
+
+Para abrir el funnel para el suscriptor actual, añade el parámetro de consulta `fpid` a la URL del funnel de cancelación publicado. Pasa el valor `fnlfx_profile_id` exactamente como aparece en `customAttributes`:
 
 ```
 https://<your-project>.fnlfx.com/cancel?fpid=<fnlfx_profile_id>
 ```
 
-Pasa el valor del atributo tal como está almacenado, sin ningún prefijo. Abre la URL cuando el usuario pulse tu botón de cancelar.
+Abre esta URL cuando el suscriptor pulse el botón de cancelación. Mantén la URL de checkout en el botón de compra. Cuando el suscriptor vuelva, obtén su perfil de Adapty y comprueba si la suscripción se renovará. Si la cancelación entra en vigor al final del período pagado, el suscriptor conserva el acceso hasta entonces.
 
-Los usuarios pueden cerrar la página en cualquier momento, incluso después de que el flujo cancele la suscripción. No trates su regreso a la app como una confirmación. Recupera el perfil para obtener el estado actual. Una suscripción cancelada mantiene su nivel de acceso hasta que finalice el período pagado.
+### 6. Prueba una compra y lanza la app \{#5-test-a-purchase\}
+
+Realiza una compra de prueba antes de que la versión de la app con el código del Paso 3 llegue a producción.
+
+1. En el editor de web paywall, ve a **Integrations** y añade las [claves de prueba](web-paywall-configuration#connect-a-payment-provider) de tu proveedor. En el caso de Stripe, añade tus claves de prueba aunque el editor haya copiado tu clave de producción desde Adapty.
+2. En un dispositivo de prueba que coincida con el segmento, toca el botón de compra web. Cuando aparezca el aviso de Apple, elige quedarte en la app. Comprueba que el checkout permanece cerrado. Toca de nuevo el botón de compra web y elige continuar. Comprueba que el checkout se abre para el producto correspondiente. Realiza un pago de prueba, vuelve a la app y verifica que la app cierra el flow o el paywall personalizado y muestra las funciones de pago.
+3. En [**Profiles**](profiles-crm), abre el perfil del usuario de prueba. Comprueba el nivel de acceso y la transacción. En el [**Event Feed**](event-feed), verifica que la columna **Environment** muestre **Sandbox** para la compra. Las compras de prueba no aparecen en los análisis ni en las métricas de flows y paywalls.
+4. Si vendes suscripciones, inicia sesión como suscriptor de prueba y toca el botón de cancelación. Comprueba que abre la cancelación para ese suscriptor. Para un funnel de cancelación, utiliza el modo de previsualización. Para la cancelación gestionada por el proveedor, usa el entorno de pruebas del proveedor.
+5. Antes de publicar la actualización de la app, publica cada web paywall y sustituye su enlace de previsualización por el [enlace publicado](web-paywall-configuration#copy-the-web-paywall-link) (`https://paywalls-….fnlfx.com/…`). Si cambias la URL en un flow, [publica el flow de nuevo](builder-save-publish).
+
+## Encontrar compras web en Adapty \{#find-web-purchases-in-adapty\}
+
+Las compras web de producción aparecen en los siguientes lugares:
+
+- [**Profiles**](profiles-crm) y el [**Event Feed**](event-feed): la transacción, con tu proveedor de pago como store, y el nivel de acceso.
+- El [gráfico **Revenue**](revenue) muestra los ingresos web junto con los ingresos de App Store y Google Play.
+- Las [**métricas de flow**](flow-metrics), las [**métricas de paywall personalizadas**](paywall-metrics) y los [**resultados de pruebas A/B**](results-and-metrics) contabilizan la compra del flow o paywall con el botón de compra web.
+
+La paywall web reporta renovaciones, cancelaciones y reembolsos al mismo perfil.

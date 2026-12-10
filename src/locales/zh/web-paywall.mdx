@@ -1,153 +1,208 @@
 ---
-title: "网页付费墙"
-description: "设置网页付费墙，绕过 App Store 费用和审核直接收款。"
-metadataTitle: "在美国为 iOS 应用接受网页支付 | Adapty 文档"
+title: "App2Web：将用户引导至网页付费墙"
+description: "从流程或自定义付费墙打开网页结账页面，并在应用中授予买家访问权限。"
+metadataTitle: "App2Web：将用户引导至网页付费墙 | Adapty 文档"
 keywords: ['web', 'web paywalls']
 rank: 100
 ---
 
-:::important
-开始之前，请确保已安装所需的 Adapty SDK 版本：
-- **付费墙编辑工具或自定义付费墙**：3.6.1 或更高版本（iOS），3.15 或更高版本（Android 及跨平台）
-- **流程与付费墙编辑工具**：4.0 或更高版本（所有平台）
-:::
+您的[流程](adapty-flow-builder)或自定义付费墙可以将用户引导至网页付费墙，即在浏览器中打开的结账页面。您可以在网页付费墙编辑器中构建网页付费墙，该编辑器可从 Adapty 看板中打开。编辑器负责托管结账流程，并将购买、续订、取消和退款信息上报给 Adapty。
 
-通过 Adapty，你可以创建一个付费墙或[流程](adapty-flow-builder)，其中包含一个按钮，可将用户引导至浏览器完成支付。当用户成功付款后返回应用时，订阅随即激活。
-在美国 App Store 商店页面上，这种方式可让你避免支付平台佣金，同时 Adapty 仍能追踪用户的支付情况。
+用户在网页端完成支付后返回应用。Adapty 收到购买信息后，会授予相应的访问等级，并可将该购买计入流程或付费墙的数据图表。在美国 App Store 商店，Apple 对这类购买不收取佣金。在其他地区，App Store 和 Google Play [允许在特定条件下的部分地区使用该按钮](#where-you-can-offer-app2web)。
+
+如果用户在打开应用之前就已在网页端完成支付，请参阅 [Web2App](payment-integrations#web2app-pay-on-the-web-then-open-the-app)。
 
 <ZoomImage id="web_paywall.gif" width="700px" alt="Web paywall demo" />
 
-:::tip
-在 App Store 上，网页付费墙仅在美国区商店无需额外要求且无需支付 Apple 佣金。其他地区请参阅[其他 App Store 地区](#other-app-store-regions)。
-
-如果只想在美国使用网页付费墙，请复制当前的付费墙并设置为网页付费墙。这样，你将同时拥有两个几乎相同的付费墙：一个面向美国用户，另一个面向其他所有用户。
-:::
-
 ## 工作原理 \{#how-it-works\}
 
-网页付费墙是为每个应用内付费墙生成的唯一 URL。它在浏览器中打开，用于完成支付，支持多种支付服务商（Stripe、Paddle 等），既可以是带有 Apple Pay 按钮的简单页面，也可以是包含更多优惠选项的复杂流程。
+1. 添加一个打开 Web 付费墙的按钮。在流程中，使用设置为 **Web Payment** 的 **Purchase** 操作。在自定义付费墙中，调用 `openWebPaywall`，或者如果必须由商店打开，则使用 `createWebPaywallUrl` 构建 URL。
+2. 当用户点击 Web 购买按钮时，某些店面会要求应用显示一条声明通知。该通知说明用户将通过您的支付服务商在 Web 上完成付款。用户可以继续进入结账页面，或取消并留在应用内。结账 URL 包含用户的用户画像 ID 和流程或付费墙的实验变体 ID。
+3. 用户通过您的支付服务商完成付款，Web 付费墙将购买信息上报给 Adapty。
+4. Adapty 授予对应产品的访问等级。用户返回应用。如果 SDK 打开了链接，它会获取更新后的用户画像；否则，由您的应用自行获取。当用户画像显示该访问等级时，您的应用关闭流程或自定义付费墙。
 
-<ZoomImage id="web-paywall-promo.png" width="700px" alt="Web paywall overview" />
+SDK 会将用户的用户画像 ID 添加到链接中，这样购买行为就能关联到你的应用已有的用户画像，无需登录。
 
-网页付费墙的工作流程如下：
-1. **在网页付费墙编辑器中配置网页付费墙页面的外观**与行为。
-2. 在付费墙设置中**关联网页付费墙**。
-3. 在应用付费墙中，**添加一个按钮**，将用户跳转至浏览器。
-4. 用户点击按钮后，Adapty SDK **生成一个唯一的 URL**，其中包含该用户的 Adapty 用户画像 ID。
-5. 用户**进入网页付费墙页面**，并通过外部支付方式**完成订阅付款**。
-6. 用户返回应用后，Adapty SDK **轮询用户画像更新**，以确认订阅已成功激活。
-7. Adapty 记录该购买行为，并持续监控订阅状态变化，例如续订或取消。
-
-网址中的用户画像 ID 将网页购买与应用内用户关联起来。购买记录会直接落到您的应用已使用的用户画像上，因此无需为网页购买者调用 `Adapty.identify()`。
-
-## 步骤 1：创建网页付费墙 \{#step-1-create-a-web-paywall\}
-
-1. 准备一个要使用的付费墙：
-   - 如需为现有付费墙启用外部支付，请先[复制](duplicate-paywalls)它。这样你就可以向目标受众展示网页付费墙，同时向其他用户展示原始付费墙。
-   - 如需从头开始，请[创建](create-paywall)一个新付费墙。
-2. 在付费墙页面，切换到 **Web paywall** 标签页，然后点击 **Create web paywall**。系统将跳转到一个新页面。
-<ZoomImage id="web-paywall-1.png" width="700px" alt="付费墙设置中的 Web paywall 标签页" />
-3. 设置网页付费墙并连接支付方式。
-:::tip
-如需了解如何设置外部编辑器及连接支付提供商，请参阅[快速入门指南](web-paywall-configuration)。
+:::warning
+网页购买记录绑定在完成购买的用户画像上。如果用户重新安装应用、切换设备，或登录到拥有独立用户画像的账号，应用将读取另一个用户画像。恢复购买无法找回对应的访问等级：恢复购买仅适用于 App Store 和 Google Play 的购买记录。如果您的应用支持登录功能，请在用户打开网页付费墙之前先<InlineTooltip tooltip="识别用户">[iOS](identifying-users)、[Android](android-identifying-users)、[React Native](react-native-identifying-users)、[Flutter](flutter-identifying-users)、[Unity](unity-identifying-users)、[Kotlin Multiplatform](kmp-identifying-users) 和 [Capacitor](capacitor-identifying-users)</InlineTooltip>。
 :::
-4. 返回 **Web paywall** 页面，粘贴付费墙链接。
-:::important
-在将付费墙发布到生产环境时，请确保使用发布网页付费墙后生成的正确链接。链接格式为 `paywalls-....fnlfx.com`。
-:::
-5. 点击 **Save**。
-<ZoomImage id="web-paywall-4.png" width="700px" alt="粘贴网页付费墙链接并保存" />
 
-## 第二步：触发付费墙 \{#step-2-trigger-the-paywall\}
+## 哪些地区可以提供 App2Web \{#where-you-can-offer-app2web\}
 
-要使用网页付费墙，您需要触发它，具体方式取决于您的配置：
+App Store 和 Google Play 规定了你的应用可以链接到网页付费墙的地区。在[第 4 步](#4-target-users-in-the-allowed-regions)中，你只需向这些地区的用户显示该按钮。
 
-- 如果您使用的是流程与付费墙编辑工具，只需[添加一个新按钮](#step-2a-add-a-web-purchase-button)，该按钮将使用您提供的链接来追踪购买行为并将数据回传至 Adapty。
-- 如果您使用的是 SDK，则必须设置 [`openWebPaywall`](#step-2b-call-the-sdk-method) 方法来处理网页付费墙。
+### App Store
 
-### 步骤 2a：添加网页购买按钮 \{#step-2a-add-a-web-purchase-button\}
+在美国店面，您的应用可以链接到网页付费墙，无需 Apple 的授权或额外页面。用户在网页付费墙完成支付时，Apple 不收取佣金。
 
-如果您正在使用**付费墙编辑工具**，您需要添加一个网页付费墙按钮。该按钮将使用您提供的链接来追踪购买行为，并将数据发回 Adapty。
+欧盟、日本和巴西也允许应用链接到网页购买，但需满足以下条件：
 
-1. 打开流程并添加一个按钮。
+- 您的开发者账号需要获得 Apple 针对该地区的授权。
+- 当用户点击网页购买按钮时，使用 [StoreKit](https://developer.apple.com/documentation/storekit/externalpurchasecustomlink) 展示 Apple 的披露声明。仅当用户选择继续时，才打开网页结账页面。StoreKit API 需要 iOS 18.1 或更高版本，以及在应用的 `Info.plist` 中添加 `SKExternalPurchaseCustomLinkRegions` 键。您可以在[流程](#show-apples-disclosure-in-a-flow)或[自定义付费墙](#add-the-button-to-a-custom-paywall)中完成此操作。
+- 对于在链接点击后 7 天内完成的购买，Apple 收取 15% 的佣金。小型企业计划成员以及订阅首年后的续订适用 10% 的优惠费率。
+- 在日本和巴西，您的应用还必须在同一页面上提供应用内购买选项。
 
-   如果您正在使用模板或现有付费墙，请在现有购买按钮旁边添加一个网页付费墙按钮。您可以用相同的方式对其进行配置。
+有关完整规则，请参阅 Apple 的以下页面：[欧盟](https://developer.apple.com/support/payment-options-on-the-app-store-in-the-eu)、[日本](https://developer.apple.com/support/app-distribution-in-japan/)和[巴西](https://developer.apple.com/support/app-distribution-in-brazil/)。
 
-2. 在右侧的 **Interactions** 面板中，点击 **Add trigger**，然后为该触发器指定 **Purchase** 动作。
-   <ZoomImage id="on-tap-purchase.webp" width="500px" />
-3. 在动作设置中，切换到 **Web payment** 标签页。在此处选择一个产品，以及可选的优惠，将其与网页购买按钮关联。
+### Google Play
 
-4. 将网页付费墙链接粘贴到 **Web paywall URL** 字段中。
+要从 Google Play 应用打开网页结账，请为用户所在地区注册相应计划：
 
-5. 默认情况下，网页付费墙会在应用内浏览器中打开，用户无需离开您的应用。如果您希望在外部浏览器中打开，请选择 **Open in external browser**。
+- **美国**：加入[外部内容链接计划](https://support.google.com/googleplay/android-developer/answer/16470497)。自 2026 年 10 月 1 日起，您必须向 Google 上报符合条件的购买记录并支付相应的服务费。Google 的费率表涵盖用户点击链接后 24 小时内完成的购买。
+- **欧洲经济区（EEA）**：加入[外部优惠计划](https://support.google.com/googleplay/android-developer/answer/14372887)。遵循其对结账 URL、交易报告及服务费的相关要求。
+- **英国、澳大利亚和日本**：加入[计费选择计划](https://support.google.com/googleplay/android-developer/answer/17161464)。在 Play Console 中启用外部网络链接，并为用户提供 Google Play 结算方式和您自有网页结账之间的选择。Google 公布了[外部网络链接的服务费](https://support.google.com/googleplay/android-developer/answer/17161464#service_fees)标准。
 
-<ZoomImage id="web-payment-action.webp" width="500px" />
+按照您程序对信息页面或选择页面的要求进行操作。如果必须由 Google Play 打开结账页面，请参考[自定义付费墙说明](#add-the-button-to-a-custom-paywall)，使用 `createWebPaywallUrl` 构建 URL 并将其传递给 Play Billing。如需了解美国地区的实现方式，请参阅 [Google 的外部内容链接指南](https://developer.android.com/google/play/billing/externalcontentlinks/integration)。您的后端需独立于 Adapty 向 Google 上报交易记录。
 
-### 步骤 2b：调用 SDK 方法 \{#step-2b-call-the-sdk-method\}
+## 开始之前 \{#before-you-start\}
 
-如果你使用的是自己开发的付费墙，需要通过 SDK 方法来处理网页付费墙。请参阅对应框架的指南：
+确保您已完成以下准备工作：
 
-- [iOS](ios-web-paywall)
-- [Android](android-web-paywall)
-- [React Native](react-native-web-paywall)
-- [Flutter](flutter-web-paywall)
-- [Unity](unity-web-paywalls)
-- [Kotlin Multiplatform](kmp-web-paywalls)
-- [Capacitor](capacitor-web-paywall)
+1. **Adapty SDK**：
+   - 流程版本要求：4.0 或更高。若需在流程中显示 Apple 付款前的披露声明，请使用 4.4 或更高版本。
+   - 自定义付费墙版本要求：iOS 需 3.6.1 或更高，Android 及跨平台 SDK 需 3.15 或更高。
+2. **支付服务商账户**：Stripe、Paddle、PayPal、Solidgate 或 FastSpring。如需通过 Stripe、Paddle 或 Solidgate 提供 Apple Pay，请[验证网页付费墙域名](web-paywall-configuration#verify-domains-for-apple-pay)。
+3. **为每个网页商品创建对应的 Adapty 产品**，并为买家配置相应的访问等级。为将购买记录与 Adapty 产品匹配，请将支付服务商的产品添加至对应 Adapty 产品中：
+   - **Stripe** 和 **Paddle**：填写[产品 ID 和价格 ID](create-product#create-product-and-connect-existing-store-products)。
+   - **Solidgate** 订阅：创建一个[自定义商店](custom-store)，在 **Store ID** 字段中填写 `solidgate`，在 **Store Product ID** 字段中填写 Solidgate 产品 ID。
 
-## 第三步：配置版位 \{#step-3-set-up-a-placement\}
+   Adapty 无法将 PayPal、FastSpring 或 Solidgate 的一次性购买与 Adapty 产品进行匹配。这类购买始终授予 `premium` 访问等级，并在分析中显示为未分类。如果某个购买的产品不在 Adapty 中，也会出现同样的情况。
+4. **美国区 App Store 以外的商店权限**：每个地区需要 [Apple 的授权或加入 Google Play 计划](#where-you-can-offer-app2web)。
+5. **版位提供的流程或自定义付费墙**。如果两者都没有，请[创建流程](paywall-builder-templates)或[自定义付费墙](create-paywall)，并[将其添加到版位](create-placement)。
 
-由于 App Store 仅在美国商店允许无额外要求地使用网页付费墙，请为美国地区的 iOS 用户单独创建一个市场细分，并配置版位以针对不同市场细分展示不同的付费墙。对于 Android 用户，不存在地域限制——请单独创建一个不含国家筛选条件的 Android 市场细分。
+## 配置 \{#setup\}
 
-1. [创建一个新的市场细分](segments)，并设置以下属性：
-   - **Country from store account**：United States
-   - **Platform**：iOS and iPadOS
-   - **App version**：使用 Adapty SDK 的最新版本。
-<ZoomImage id="web-paywall-6.png" width="700px" alt="Segment attributes for web paywall targeting" />
-2. [创建](create-placement)一个版位，或[编辑](edit-placement)已有版位。[添加新的目标受众](add-audience-paywall-ab-test)，并关联 Web 付费墙和已创建的市场细分。
-<ZoomImage id="web-paywall-7.png" width="700px" alt="Placement with web paywall audience" />
+### 1. 为每个产品构建 Web 付费墙 \{#1-build-a-web-paywall-for-each-product\}
 
-### 其他 App Store 地区 \{#other-app-store-regions\}
-
-欧盟、日本和巴西也允许应用在网页上进行购买链接，但需满足以下条件：
-
-- 您的开发者账户需要获得 Apple 针对该地区的授权。
-- 在应用打开链接之前，必须展示 Apple 的披露说明页面。Adapty SDK 不会显示此页面。
-- 对于点击链接后 7 天内完成的购买，Apple 将收取 15% 的佣金。小型企业计划成员以及订阅首年后的续订，优惠费率为 10%。
-- 在日本和巴西，应用还必须在同一页面上提供应用内购买选项。
-
-完整规则请参阅 Apple 针对[欧盟](https://developer.apple.com/support/payment-options-on-the-app-store-in-the-eu)、[日本](https://developer.apple.com/support/app-distribution-in-japan/)和[巴西](https://developer.apple.com/support/app-distribution-in-brazil/)的相关页面。
-
-## 添加取消订阅漏斗 \{#add-a-cancellation-funnel\}
-
-取消订阅漏斗是一个网页，订阅者可以通过它取消订阅。在取消操作正式生效之前，漏斗可以向用户提供暂停订阅、折扣套餐或免费使用期等选项。你可以在与网页付费墙相同的编辑器中构建漏斗，应用通过 URL 打开它。漏斗会直接通过你的支付服务商处理取消操作，因此应用无需调用任何取消订阅的 API。
-
-要创建取消漏斗，请在 Web 付费墙编辑器中打开 **Cancellation** 标签页。留存操作仅适用于取消漏斗，因此无法将其添加到为 Web 付费墙服务的漏斗中。关于漏斗本身的配置，请参阅 [FunnelFox 的取消漏斗指南](https://funnelfox.com/docs/dashboard/funnels#cancellation-funnels)。
-
-<ZoomImage id="cancellation-funnel.webp" width="700px" alt="Web 付费墙编辑器中的 Cancellation 标签页" />
-
-### 获取订阅者的 FunnelFox 用户画像 ID \{#get-the-subscribers-funnelfox-profile-id\}
-
-取消漏斗通过 FunnelFox 用户画像 ID 来识别订阅者。完成网页订阅购买后，FunnelFox 会将该 ID 作为 `fnlfx_profile_id` 自定义属性写入 Adapty [用户画像](profiles-crm)，同时还会写入 `fnlfx_funnel_id`、`fnlfx_session_id`、`vendor_profile_id` 和 `vendor`。
-
-FunnelFox 仅在首次网页订阅购买时写入这些属性，后续购买不会覆盖已有值。对于消耗型商品，只有当结账元素设置了自定义访问等级时，FunnelFox 才会写入这些属性。
-
-您的应用从用户画像的 `customAttributes` 中读取 `fnlfx_profile_id`。要在 Adapty 中查看同一值，请打开 **Profiles** 并找到该用户的画像。
+按照[构建 Web 付费墙](web-paywall-configuration)的说明，打开 Web 付费墙编辑器，连接您的支付提供商，并为每个产品复制预览链接。在[第 2 步](#2-add-a-button-that-opens-the-web-paywall)中，将链接添加到您的流程或自定义付费墙中。
 
 :::note
-Adapty 每个用户画像最多存储 30 个自定义属性。当画像已满时，Adapty 会直接丢弃多余的属性而不返回错误，且 FunnelFox 不会重新发送这些属性。如果您的应用本身也设置了自定义属性，请为 FunnelFox 的五个属性预留空间。
+如果您希望使用自己托管的结账页面，请参阅[从您自己的 App2Web 结账页面上报购买记录](report-app2web-purchases)。您的后端随后会将每次购买和订阅变更上报给 Adapty。
 :::
 
-### 从应用中打开漏斗 \{#open-the-funnel-from-your-app\}
+### 2. 添加打开 Web 付费墙的按钮 \{#2-add-a-button-that-opens-the-web-paywall\}
 
-应用本身负责拼接取消订阅 URL。这个 URL 不应填写在 **Web paywall URL** 字段中——该字段属于用于销售产品的付费墙，Adapty 会在其后附加 `adapty_profile_id`，而非 `fpid`。
+:::important
+请通过设置为 **Web Payment** 的 **Purchase** 操作、`openWebPaywall` 或 `createWebPaywallUrl` 返回的 URL 来打开 Web 付费墙。这些方式都会自动将用户的 profile ID 和 variation ID 附加到链接中。若通过其他方式打开链接（例如使用 **Open URL** 操作），则不会包含这些信息：购买记录将无法关联到用户的用户画像，流程或付费墙也不会统计该购买。
+:::
 
-将已发布的取消漏斗 URL 与订阅者的 `fnlfx_profile_id` 拼接：
+#### 在流程中添加按钮 \{#add-the-button-to-a-flow\}
+
+1. [复制该流程](copy-flows)，使不在允许地区的用户继续看到原始版本。
+2. 在副本中，将每个 Web 产品放在单独的屏幕上。每个屏幕只打开一个 Web 付费墙 URL：如果一个屏幕上有多个 Web 购买按钮，它们都会打开第一个按钮的 URL。对于套餐选择器，让其按钮分别导航到每个产品对应的结账屏幕。
+3. 在产品所在的屏幕上添加一个按钮，将 Web 价格输入到按钮文字中。
+4. 在按钮的 **Interactions** 标签页中，选择何时执行 **Purchase** 操作：
+   - 如果店面支持直接链接，添加 **On Tap** 并将 **Purchase** 分配给它。
+   - 若要在结账前显示 Apple 的信息披露提示，[为点击操作设置自定义动作，并在用户确认后执行 **Purchase**](#show-apples-disclosure-in-a-flow)。
+
+   <ZoomImage id="on-tap-purchase.webp" width="500px" alt="Purchase action assigned to a trigger on the Interactions tab" />
+5. 在 **Purchase** 操作中，切换到 **Web Payment** 标签页。从 **Product** 下拉菜单中选择应用商店中可用的产品。可选地，从 **Offer** 下拉菜单中选择一个优惠。
+
+   付费墙结账页面上的产品和优惠决定了用户的付款内容，Adapty 会根据用户购买的产品授予相应的访问等级。
+6. 在 **Web Paywall URL** 字段中，粘贴步骤 1 中的网页付费墙链接。
+7. 勾选 **Open in external browser** 复选框。若取消勾选，网页付费墙将在应用内浏览器中打开，且 SDK 不会在支付完成后自动关闭该浏览器。
+
+<ZoomImage id="web-payment-action.webp" width="500px" alt="Purchase action on the Web Payment tab, with the Web Paywall URL field" />
+
+对你提供的每个其他产品重复步骤 3-7。
+
+#### 在流程中显示 Apple 披露声明 \{#show-apples-disclosure-in-a-flow\}
+
+当用户点击按钮时，流程会要求你的应用显示 Apple 的声明。如果用户选择继续，你的应用会向流程发送一条消息，流程随即打开结算页面。
+
+1. 在 **Variables** 中，为按钮创建一个布尔变量，例如 `checkout_approved`。将其初始值设为 `false`，选择 **Set by the app**，并复制将变量设为 `true` 的应用消息。
+2. 在按钮的 **Interactions** 标签页中，将 **Custom Action** 分配给 **On Tap**。为该动作指定一个 ID，例如 `show_checkout_notice`。
+3. 在同一按钮上，添加 **On app value**。如果按钮属于可复用组件，请将此触发器添加到屏幕上的直接元素。选择布尔变量，并分配带有[产品网页支付设置](#add-the-button-to-a-flow)的 **Purchase**。每个屏幕只保留一个网页购买按钮。如果屏幕上还有应用内购买按钮，请为其单独指定动作 ID 和变量。
+4. 在你的应用中，[处理自定义动作](ios-handling-events#user-actions)，并通过 [StoreKit](https://developer.apple.com/documentation/storekit/externalpurchasecustomlink) 展示 Apple 的披露声明：检查 `ExternalPurchaseCustomLink.isEligible`，然后调用 `showNotice(type: .browser)`。跨平台 SDK 不会显示此声明，请从原生 iOS 代码中调用 StoreKit。
+5. 如果 StoreKit 返回 `.continued`，则[发送应用消息](flow-app-values#send-the-message)将变量设为 `true`。如果用户取消或 StoreKit 返回错误，请勿发送消息：**On app value** 触发器会响应任意值，包括 `false`。
+
+如果您的购买按钮是[原生自定义元素](ios-flow-custom-elements)，请在其点击事件处理器中展示 Apple 的披露声明，并在用户继续操作时通过流程配置发送相同的应用消息。
+
+#### 将按钮添加到自定义付费墙 \{#add-the-button-to-a-custom-paywall\}
+
+1. [复制自定义付费墙](duplicate-paywalls)，以便为其他用户保留原始版本。如果您的应用仅使用流程，请[创建自定义付费墙](create-paywall)并添加您想要提供的产品。
+2. 在新付费墙的 **Web Paywall** 标签页中，粘贴第 1 步中的网页付费墙链接，然后点击 **Save**。SDK 将为该付费墙上的每个产品打开此链接。
+
+   每个自定义付费墙对应一个 Web 付费墙，每个 Web 付费墙销售一个产品。如需在 Web 上销售多个产品，请为每个产品单独创建一个自定义付费墙，或[自行搭建结账页面](report-app2web-purchases)并通过 `adapty_product_id` 来指定产品。
+
+   <ZoomImage id="web-paywall-4.png" width="700px" alt="Web paywall link pasted on the Web Paywall tab" />
+3. 在您的应用中，为网页付费墙销售的产品添加网页购买按钮。当用户点击按钮时，请遵循[对应商店的规则](#where-you-can-offer-app2web)：
+   - 如果该商店要求显示 Apple 的披露声明，请检查 `ExternalPurchaseCustomLink.isEligible`，并通过 `showNotice(type: .browser)` 显示声明。仅当 StoreKit 返回 `.continued` 时，才使用所选产品调用 `openWebPaywall`。
+   - 如果 Google Play 打开结账页面，请将所选产品传入 `createWebPaywallUrl`，并将 URL 提供给 Play Billing。
+   - 如果该商店允许直接链接，请使用所选产品调用 `openWebPaywall`。
+
+   对于代码部分，请参考 <InlineTooltip tooltip="适合您平台的指南">[iOS](ios-web-paywall)、[Android](android-web-paywall)、[React Native](react-native-web-paywall)、[Flutter](flutter-web-paywall)、[Unity](unity-web-paywalls)、[Kotlin Multiplatform](kmp-web-paywalls) 和 [Capacitor](capacitor-web-paywall)</InlineTooltip>。
+
+   `openWebPaywall` 默认在外部浏览器中打开。请保持此默认设置：SDK 在支付完成后不会自动关闭应用内浏览器。
+
+### 3. 支付完成后解锁访问权限 \{#3-unlock-access-after-the-payment\}
+
+用户通过结账返回页面上的按钮回到应用，该按钮会打开您应用的 URL Scheme 或通用链接。当用户画像更新显示访问等级处于激活状态时，解锁付费功能：
+
+- 在 `openWebPaywall` 或设置为 **Web Payment** 的 **Purchase** 操作之后，SDK 会每隔几秒刷新一次用户画像，您的应用将收到相应更新。
+- 如果您的应用或 Google Play 通过 `createWebPaywallUrl` 打开了 URL，SDK 不会自动刷新用户画像。请在用户返回时主动拉取用户画像。如果访问等级尚未激活，可以每隔几秒重新拉取一次，最多持续一分钟。
+
+然后：
+
+1. 如果原生 iOS 应用在应用内浏览器中打开 Web 付费墙，请在深层链接处理程序中关闭已呈现的 `SFSafariViewController`。SDK 不会自动关闭浏览器，且跨平台 SDK 也没有关闭浏览器的方法。在其他应用中，请在外部浏览器中打开 Web 付费墙（[步骤 2](#2-add-a-button-that-opens-the-web-paywall)）。
+2. 当 <InlineTooltip tooltip="用户画像更新">[iOS](ios-check-subscription-status)、[Android](android-check-subscription-status)、[React Native](react-native-check-subscription-status)、[Flutter](flutter-check-subscription-status)、[Unity](unity-check-subscription-status)、[Kotlin Multiplatform](kmp-check-subscription-status) 和 [Capacitor](capacitor-check-subscription-status)</InlineTooltip> 显示访问等级时，关闭流程或您的自定义付费墙。SDK 不会在 Web 支付完成后自动关闭流程。它会在浏览器打开时（而非支付完成后）向您的应用发送 <InlineTooltip tooltip="Web 支付事件">[iOS](ios-handling-events)、[Android](android-handling-events)、[React Native](react-native-handling-events-1)、[Flutter](flutter-handling-events)、[Unity](unity-handling-events)、[Kotlin Multiplatform](kmp-handling-events) 和 [Capacitor](capacitor-handling-events)</InlineTooltip>。
+
+### 4. 在允许的地区定向用户 \{#4-target-users-in-the-allowed-regions\}
+
+要按店面展示不同版本的流程，请在同一流程版位中使用目标受众。如果你为某些店面选择了自定义付费墙，请为其[创建付费墙版位](create-placement)，并让你的应用在这些店面中请求该版位 ID。
+
+1. 为每组使用相同结账路径的地区[创建一个市场细分](segments)。
+   - **App Store**：将 **Platform** 设置为 iOS 和 iPadOS。对于美国 storefront，将 **Country from store account** 设置为 United States。对于需要 Apple 披露通知的 storefront，请为您已获得授权的国家/地区单独创建一个市场细分，并将 **OS** 设置为 iOS 18.1 或更高版本。
+   - **Google Play**：将 **Platform** 设置为 Android。将 **Country from store account** 设置为您的 Google Play 计划所覆盖的国家/地区。
+
+   在每个市场细分中，将 **App Version (current)** 设置为 ≥ 能够打开结账页面并在用户返回时解锁访问权限的首个应用版本。对于显示 Apple 披露声明的流程，请选择同时包含 SDK 4.4 或更高版本且能处理自定义操作或原生按钮的版本。较早的应用版本保持原有逻辑不变。
+
+   <ZoomImage id="web-paywall-6.png" width="700px" alt="Segment attributes for web paywall targeting" />
+2. 在每个结账路径的[版位](edit-placement)中，为其市场细分[添加目标受众](add-audience-paywall-ab-test)。向该目标受众展示包含网页按钮的流程或自定义付费墙，对其他所有用户保留应用内购买版本。如需对比收益，可在同一版位中对网页版和应用内购买版[运行 A/B 测试](run_stop_ab_tests)。
+
+   <ZoomImage id="web-paywall-7.png" width="700px" alt="Placement with web paywall audience" />
+
+### 5. 允许订阅者在应用内取消订阅 \{#add-a-cancellation-funnel\}
+
+如果你只销售一次性购买商品，请跳至[第 6 步](#5-test-a-purchase)。对于网页订阅，需要在应用内添加取消按钮。订阅者通过你的支付服务商管理这些购买。
+
+- **Stripe、Paddle 或 Solidgate**：要创建取消漏斗，请在 Web 付费墙编辑工具中打开 **Cancellation** 标签页。准备好后发布该漏斗。漏斗可以在订阅者取消之前提供暂停或更换方案的选项。要从您的应用中打开它，请使用订阅者的 Web 付费墙个人资料 ID。
+- **PayPal 或 FastSpring**：将按钮连接到您的服务提供商的订阅管理页面。
+
+#### 获取订阅者的 Web 付费墙个人资料 ID \{#get-the-subscribers-web-paywall-profile-id\}
+
+首次完成网页订阅购买后，网页付费墙会将订阅者的用户画像 ID 写入 Adapty [用户画像](profiles-crm)。在你的应用中，从用户画像的 `customAttributes` 中读取 `fnlfx_profile_id`。
+
+:::note
+Adapty 每个用户画像最多存储 30 个自定义属性。请为以下五个网页付费墙属性预留空间：`fnlfx_profile_id`、`fnlfx_funnel_id`、`fnlfx_session_id`、`vendor_profile_id` 和 `vendor`。网页付费墙只发送一次这些属性。如果用户画像已满，Adapty 会丢弃多余的属性。
+:::
+
+#### 从应用中打开漏斗 \{#open-the-funnel-from-your-app\}
+
+要为当前订阅者打开取消漏斗，请将 `fpid` 查询参数添加到已发布的取消漏斗 URL 中。将 `fnlfx_profile_id` 的值与 `customAttributes` 中显示的完全一致地传入：
 
 ```
 https://<your-project>.fnlfx.com/cancel?fpid=<fnlfx_profile_id>
 ```
 
-按原始存储值传入该属性，无需添加任何前缀。当用户点击取消按钮时打开此 URL。
+当订阅者点击取消按钮时，打开此 URL。购买按钮保留结账 URL 不变。订阅者返回后，获取其 Adapty 用户画像并检查订阅是否会续期。如果取消在付费周期结束时生效，订阅者在此之前仍可正常访问。
 
-用户可以在任何时候关闭页面，包括在漏斗取消订阅之后。不要将用户返回应用视为确认操作。请获取用户画像以获取当前状态。已取消的订阅在付费周期结束前仍会保留其访问等级。
+### 6. 测试购买并上线 \{#5-test-a-purchase\}
+
+在包含第 3 步代码的应用版本发布之前，请先进行测试购买。
+
+1. 在网页付费墙编辑器中，前往 **Integrations** 并为你的支付服务商添加[测试密钥](web-paywall-configuration#connect-a-payment-provider)。对于 Stripe，即使编辑器已从 Adapty 复制了你的正式密钥，也需要添加测试密钥。
+2. 在符合该市场细分条件的测试设备上，点击网页购买按钮。当 Apple 的提示出现时，选择留在应用内，确认结账页面保持关闭状态。再次点击网页购买按钮，选择继续，确认结账页面为目标产品正常打开。完成测试支付后返回应用，确认应用已关闭流程或自定义付费墙，并显示付费功能。
+3. 在 [**Profiles**](profiles-crm) 中打开测试用户的用户画像，验证访问等级和交易记录。在 [**Event Feed**](event-feed) 中，确认该购买的 **Environment** 列显示为 **Sandbox**。测试购买不会出现在数据分析或流程、付费墙数据图表中。
+4. 如果你销售订阅，以测试订阅者身份登录并点击取消按钮，确认该按钮为该订阅者打开了取消流程。如需测试取消引导漏斗，请使用预览模式；如需测试服务商管理的取消流程，请使用服务商的测试环境。
+5. 在发布应用更新前，请发布每个网页付费墙，并将预览链接替换为[已发布链接](web-paywall-configuration#copy-the-web-paywall-link)（`https://paywalls-….fnlfx.com/…`）。如果你在流程中修改了 URL，需要[重新发布该流程](builder-save-publish)。
+
+## 在 Adapty 中查找网页购买记录 \{#find-web-purchases-in-adapty\}
+
+正式环境的网页购买记录会出现在以下位置：
+
+- [**Profiles**](profiles-crm) 和 [**Event Feed**](event-feed)：交易记录包含您的支付服务商（作为渠道来源）以及相应的访问等级。
+- [**Revenue** 数据图表](revenue)：网页收入与 App Store 和 Google Play 收入并列展示。
+- [**Flow metrics**](flow-metrics)、[**自定义付费墙指标**](paywall-metrics) 以及 [**A/B 测试结果**](results-and-metrics)：购买行为会计入包含网页购买按钮的流程或付费墙。
+
+Web 付费墙将续订、取消和退款报告到同一用户画像。

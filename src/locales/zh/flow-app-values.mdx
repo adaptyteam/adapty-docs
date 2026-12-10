@@ -1,0 +1,476 @@
+---
+title: "从应用代码更改已打开流程的内容"
+description: "从应用代码更改已打开流程的内容：等待服务器响应、跳过用户不需要的屏幕，或个性化付费墙。接收用户在流程中输入的内容。"
+metadataTitle: "从应用代码更改已打开流程的内容 | 流程与付费墙 | Adapty 文档"
+---
+
+有些数据需要时间来处理或获取——比如服务器响应、权限确认或金币余额。你无法保证在加载流程之前这些数据已经准备好。解决方案是在流程打开后加载这些数据。流程始终在监听来自你应用代码的消息。当它收到消息时，可以更改变量，甚至将用户跳转到另一个页面。例如：
+
+- **等待服务器响应**：当您的应用[在服务器上注册用户](#register-the-user-and-wait-for-the-result)时，流程会显示加载动画。应用发送结果后，流程打开下一个屏幕；若注册失败则打开错误屏幕。
+- **跳过用户不需要的屏幕**：如果用户已允许通知权限，流程会[跳过通知屏幕](#skip-the-notification-screen)。
+- **个性化付费墙**：付费墙会[显示与用户目标相关的模块](#show-the-block-for-the-users-goal)并隐藏其他模块。
+- **显示动态变化的值**：当用户消费或获得金币时，流程中的文字会[显示最新余额](#update-a-custom-tag-in-the-open-flow)。
+
+当变量发生变化时，用户会立即看到结果，无需点击：文本显示新值，依赖该变量的元素随即显示或隐藏。
+
+您的应用还可以接收用户在流程中输入的内容。例如，当用户在邮箱页面点击 **Continue** 时，您的应用会[接收他们输入的邮箱地址](#send-flow-values-back-to-your-app)，并可将其注册到您的服务器。
+
+您的应用还可以通过[自定义标签](flow-custom-tags)向流程传递值。自定义标签与本文介绍的应用值有所不同：
+
+| | 自定义标签 | 应用值 |
+|---|---|---|
+| 应用何时传值 | 一次，在流程加载时 | 流程打开期间的任意时刻 |
+| 应用如何传值 | 通过标签解析器 | 在应用消息中 |
+| 流程如何使用该值 | 文本 | 文本、元素可见性、条件以及 **On app value** 触发器 |
+| 值类型 | 字符串 | 字符串、数字和布尔值 |
+| Adapty SDK | 所有支持显示流程的版本 | 4.4.0 或更高版本 |
+
+对于在流程打开期间保持不变的文本，请使用自定义标签。它适用于所有应用构建版本，包括使用 Adapty SDK 4.4.0 之前版本的构建。如需在流程打开期间更改自定义标签的值，请[从应用发送新值](#update-a-custom-tag-in-the-open-flow)。
+
+其他功能涵盖相关场景：
+
+- **原生视图（如动画）**：使用[自定义元素](flow-custom-elements)。
+- **针对特定用户群体展示不同流程**：[将值设置为自定义属性](setting-user-attributes)，然后通过基于该属性构建的[目标受众](audience)展示独立的流程。
+
+## 开始之前 \{#supported-sdk-versions\}
+
+您的应用需要 iOS、Android、React Native、Flutter、Unity 或 Capacitor 上的 Adapty SDK 4.4.0 或更高版本。Kotlin Multiplatform SDK 目前尚无支持应用值或自定义动作参数的稳定版本。
+
+在早期版本的 Adapty SDK 中，流程无法接收应用消息，降级行为如下：
+
+- 标有 **Set by the app** 的变量保留其初始值。对于 String 类型变量，文本可以显示来自[标签解析器](flow-custom-tags)的值，而非初始值。
+- **On app value** 触发器不会执行。
+- 应用程序会获取自定义操作的 Action ID，但不包含任何参数。
+
+如需向使用较早 SDK 版本的用户显示不同的页面，请[按 Adapty SDK 版本对流程进行分支](flow-sdk-version-branching#choose-the-version-to-enter)，版本号填写 `4.4`。
+
+A flow version that you published before app values became available ignores messages from your app. To use app values in this flow, publish it again.
+
+## 准备好流程以接收值 \{#prepare-the-flow-to-receive-the-value\}
+
+你，或团队中的流程作者，在 [流程与付费墙编辑工具](adapty-flow-builder) 中完成流程配置：
+
+1. 创建一个 String、Number 或 Boolean 类型的自定义变量，并[勾选 **Set by the app** 复选框](onboarding-variables#let-your-app-set-a-variable)。在 **Initial value** 字段中，输入在你的应用发送值之前该变量所持有的初始值。
+2. 在条件、元素可见性、**Set Variable** 动作或文本中使用该变量。若要显示 String 或 Number 值，请将变量插入文本元素。若要根据 Boolean 值更改文本，请使用[条件文本](onboarding-text#add-conditional-text)。
+3. 若要在某个值到达时将用户从某个屏幕跳转，请向该屏幕的某个元素[添加 **On app value** 触发器](onboarding-actions#on-app-value)，然后选择对应变量。接着添加一个 **Conditional Action**，为每个值设置一条规则，并在每条规则中添加一个 **Navigate to Screen** 动作。
+
+您的代码需要每个变量的完整名称和类型。发布应用后，请不要重命名这些变量、更改其类型，或取消勾选 **Set by the app** 复选框。已发布的应用版本会持续发送旧的名称和类型，因此用户将看到初始值。
+
+## 添加将数值发送至流程的代码 \{#add-the-code-that-sends-values-to-the-flow\}
+
+要发送数值，请在你的应用用于展示流程的对象上调用 Adapty SDK 的 `sendAppMessage` 方法：
+
+- **iOS and Android**：`AdaptyUI.FlowConfiguration`
+- **React Native and Capacitor**：流程视图
+- **Flutter and Unity**：`AdaptyUIFlowView`
+
+保持对此对象的引用，直到流程关闭，这样你的代码就可以在流程打开期间的任意时刻发送值，例如当服务器返回响应时。以下代码示例发送 `registration_status`，即[注册示例](#register-the-user-and-wait-for-the-result)的结果。
+
+若要在值到达时将用户跳转到另一个屏幕，请在 [**On app value** 触发器可以执行的时刻](#trigger-an-action-with-on-app-value)发送该值。若要更改已打开流程中的自定义标签，请确保[标签解析器对该标签不返回任何值](#update-a-custom-tag-in-the-open-flow)。
+
+### 构建消息 \{#build-the-message\}
+
+你的应用为每条消息发送一个对象：
+
+```json showLineNumbers title="JSON"
+{
+  "type": "set_variables",
+  "values": {
+    "registration_status": "created",
+    "push_granted": true,
+    "retries": 2
+  }
+}
+```
+
+- `type`：固定为 `set_variables`。若消息类型不匹配，流程会直接忽略该消息。
+- `values`：一个对象。每个键是变量的完整名称，包含其所属分组，例如 `user.goal`。名称区分大小写：`USER_GOAL` 和 `user_goal` 是两个不同的名称。
+
+流程只接受与变量类型匹配的值：
+
+| 变量类型 | 流程接受的值 | 流程忽略的值 |
+|---|---|---|
+| String | 任意字符串，包括空字符串 | 其他任何值，例如数字或 `null` |
+| Number | 任意数值类型的有限数字，例如 `0` 或 `2.5` | 其他任何值，例如 `NaN`、`null` 或字符串 `"2"` |
+| Boolean | `true` 或 `false` | 其他任何值，例如 `null` 或字符串 `"yes"` |
+
+如果某个变量名称没有勾选 **Set by the app** 复选框，流程也会忽略对应的键。被忽略的键或值不会产生任何影响，流程仍会正常接受消息中的其他值。
+
+在流程打开期间，变量值会一直保持，直到您的应用或 **Set Variable** 操作将其更改。
+
+### 发送消息 \{#send-the-message\}
+
+要发送消息，请使用适合您平台的代码：
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="swift" label="iOS">
+
+在您用于[展示流程](ios-present-paywalls)的 `AdaptyUI.FlowConfiguration` 上调用 `sendAppMessage`。消息可以在 `getFlowConfiguration` 返回后的任意时刻到达流程。如需在第一帧显示某个值，请在流程出现之前发送消息。如需在流程出现时发送消息，可在 UIKit 中使用 `flowControllerDidAppear(_:)` 代理方法，或在 SwiftUI 中使用 `didAppear:` 闭包。
+
+```swift showLineNumbers title="Swift"
+flowConfiguration.sendAppMessage([
+    "type": "set_variables",
+    "values": [
+        "registration_status": "created",
+    ],
+])
+```
+
+</TabItem>
+<TabItem value="android" label="Android">
+
+在你用于[展示流程](android-present-paywalls)的 `AdaptyUI.FlowConfiguration` 上调用 `sendAppMessage`。在 `AdaptyFlowEventListener` 的 `onFlowShown` 回调中发送第一条消息。如果在应用请求展示流程之前发送消息，SDK 会丢弃该消息，并仅在日志中记录一条警告。
+
+```kotlin showLineNumbers title="Kotlin"
+flowConfiguration.sendAppMessage(
+    mapOf(
+        "type" to "set_variables",
+        "values" to mapOf(
+            "registration_status" to "created",
+        ),
+    )
+)
+```
+
+为保证消息顺序，请在同一线程中发送消息。
+
+</TabItem>
+<TabItem value="react-native" label="React Native">
+
+对于通过 [`createFlowView`](react-native-present-paywalls#modal-presentation) 展示的流程，请在 `onAppeared` 回调或之后对视图调用 `sendAppMessage`。
+
+```typescript showLineNumbers title="TypeScript"
+try {
+  await view.sendAppMessage({
+    type: 'set_variables',
+    values: {
+      registration_status: 'created',
+    },
+  });
+} catch (error) {
+  // handle the error
+}
+```
+
+对于 [`AdaptyFlowView` 组件](react-native-present-paywalls#react-component)，请在 `onAppeared` 处理程序中或之后通过其 ref 调用 `sendAppMessage`。在原生视图准备好之前调用会报错。
+
+</TabItem>
+<TabItem value="flutter" label="Flutter">
+
+对于[已呈现的流程](flutter-present-paywalls#present-as-standalone-screen)，请在 `flowViewDidAppear` 回调或之后调用 `AdaptyUIFlowView` 上的 `sendAppMessage`。对于[嵌入式流程](flutter-present-paywalls#embed-in-widget-hierarchy)，`AdaptyUIFlowPlatformView` 会将 `AdaptyUIFlowView` 传递给您的 `onDidAppear` 回调。请在此回调或之后发送消息。
+
+```dart showLineNumbers title="Dart"
+try {
+  await view.sendAppMessage({
+    'type': 'set_variables',
+    'values': {
+      'registration_status': 'created',
+    },
+  });
+} on AdaptyError catch (adaptyError) {
+  // handle the error
+} catch (e) {
+  // handle the error
+}
+```
+
+</TabItem>
+<TabItem value="unity" label="Unity">
+
+在 `FlowViewDidAppear` 回调中或之后，对你[展示](unity-present-paywalls)的 `AdaptyUIFlowView` 调用 `SendAppMessage`。
+
+在 Android 上，只能在 SDK 回调（例如 `FlowViewDidAppear`）或 SDK 调用的回调处理函数中发送消息。当流程显示在屏幕上时，Unity 会暂停其播放器循环。`Update`、协程以及 `await` 的后续操作都会等到流程关闭后才会继续执行。
+
+```csharp showLineNumbers title="Unity"
+var message = new Dictionary<string, object> {
+    { "type", "set_variables" },
+    { "values", new Dictionary<string, object> {
+        { "registration_status", "created" },
+    } },
+};
+
+view.SendAppMessage(message, (error) => {
+    if (error != null) {
+        // handle the error
+    }
+});
+```
+
+</TabItem>
+<TabItem value="capacitor" label="Capacitor">
+
+在用于[显示流程](capacitor-present-paywalls)的视图上调用 `sendAppMessage`。在 `onAppeared` 处理程序中发送第一条消息。在 Android 上，SDK 可能会丢弃在 `present()` 解析后立即发送的消息。
+
+```typescript showLineNumbers title="TypeScript"
+try {
+  await view.sendAppMessage({
+    type: 'set_variables',
+    values: {
+      registration_status: 'created',
+    },
+  });
+} catch (error) {
+  // handle the error
+}
+```
+
+</TabItem>
+</Tabs>
+
+当你编写 `sendAppMessage` 调用时，请处理以下情况：
+
+- **调用完成**：流程可能仍然忽略了这些值，因为对于错误的键或类型，它不会报告任何错误。在 Android 上，消息到达流程之前调用就已完成。请在屏幕上验证结果。
+- **调用失败**：消息无法到达流程，例如流程视图已不存在。请在流程打开时发送。
+- **值的顺序很重要**：将需要同时更改的值放在同一条消息中。如需按顺序发送多条消息，请等待每次异步调用完成后再发送下一条。
+- **设备运行 iOS 15**：流程需要 iOS 16 或更高版本。在 iOS 15 上，Adapty SDK 不会显示流程，因此流程无法接收消息。
+
+#### 通过 On app value 触发操作 \{#trigger-an-action-with-on-app-value\}
+
+消息要触发操作，当前打开的界面需要有 [**On app value** 触发器](#prepare-the-flow-to-receive-the-value)。流程会先接收消息中的值，然后按 **Layers** 中的顺序依次检查界面的触发器。第一个同时满足以下两个条件的触发器将被执行，其余触发器不会执行：
+
+- 触发器读取的变量在消息中有对应的接受值。
+- 触发器有针对该值要执行的操作。没有匹配规则且 **ELSE** 部分为空的 **Conditional Action** 不计入其中。
+
+触发器在值保持不变时仍会触发，因此你的应用可以再次发送相同的值，无需重置。
+
+消息到达的时机决定了触发器是否运行：
+
+- **当带有触发器的屏幕处于打开状态时**：流程会立即检查触发器。
+- **当您的自定义操作处理程序正在运行，或正在进行屏幕切换时**：流程会等待正在运行的操作或切换完成，然后在用户当前看到的屏幕上执行一次触发器检查。
+- **在前一个屏幕打开期间的任何其他时刻**：流程会接受该值，但后续屏幕上的触发器不会针对该值运行。如需响应该值，请在条件中读取它，如[通知示例](#skip-the-notification-screen)所示。
+
+流程只会在触发时检查一次消息的触发条件，使用的是当时已有的数据。对于商店产品数据，在产品加载完成之前，相关条件的结果始终为假，而 SDK 不会通知你的应用产品何时加载完毕。请勿在 **On app value** 触发器的条件中使用商店产品数据。
+
+:::warning
+如果离开某个界面的唯一途径是 **On app value** 触发器，用户可能会被困在该界面：当应用使用的 Adapty SDK 低于 4.4.0 时、当你的应用未发送该值时、当你的应用在更早的界面打开时发送了该值，或者该值与 **Conditional Action** 的所有规则均不匹配且其 **ELSE** 部分为空时。请为该界面提供另一种退出方式：一个按钮、一个带延迟 **Navigate to Screen** 的 **On Screen Appear** 触发器，或者一个带 **On Timer End** 触发器的[倒计时](flow-timer)。
+:::
+
+#### 在打开的流程中更新自定义标签 \{#update-a-custom-tag-in-the-open-flow\}
+
+自定义标签是一个选中了 **Set by the app** 复选框的字符串变量，因此无需在编辑工具中进行额外设置。用户看到的是您的应用发送的值，以下情况除外：
+
+- **文本元素显示的是产品变量**：包含 `prod_*` 或 `offer_*` [产品变量](onboarding-variables#product-variables)（例如价格）的文本元素，不会显示已发送的值。如需在价格旁边展示新值，请将标签放在单独的文本元素中。
+- **应用在加载流程时为标签传入了值**：在文本中，标签解析器返回的值优先于已发送的值。如需显示已发送的值，请让解析器对该标签不返回任何值：iOS 上返回 `nil`，Android 上返回 `null`。在 React Native、Flutter、Unity 和 Capacitor 上，从传入的自定义标签中去掉该标签即可。空字符串也算作一个值。
+
+条件、元素可见性以及 **On app value** 触发器不会从您的解析器中读取值。它们读取的是已发送的值，或者在应用发送值之前读取初始值。
+
+在流程 JSON 中，较旧的自定义标签可能使用旧字段 `external` 而非 `appSet`。此类标签仍由应用设置。新建和已保存的变量使用 `appSet`：当您保存变量时，编辑工具会写入该字段。您的应用代码无需更改。
+
+## 将流程中的值发送回应用 \{#send-flow-values-back-to-your-app\}
+
+要将流程中的值发送回应用，请使用[自定义操作](onboarding-actions#custom-actions)的参数：
+
+1. 在编辑工具中，为自定义动作的每个值[添加参数](onboarding-actions#send-values-to-your-app)，并为其命名。
+2. 在你的应用中，在自定义动作处理器中读取参数。通过 Action ID，你的应用会以名称和值的形式接收每个参数：
+   - **Name**：编辑工具中的参数名称，与填写内容完全一致。
+   - **Value**：字符串、数字或布尔值。若文本输入为空，则应用收到空字符串。
+
+   当参数读取到无值的变量时，应用会收到 `null` 或不会收到该参数。两种情况的处理方式相同。
+
+发布应用后，请勿重命名 Action ID 或参数。已发布的应用版本仍会读取旧名称，若名称变更则会丢失对应的值。
+
+自定义 Action 的参数不会出现在任何分析事件中。在 iOS 上，详细日志会记录每个自定义 Action 及其参数。
+
+以下代码示例读取 `register` Action 在[注册示例](#register-the-user-and-wait-for-the-result)中发送的 `email` 参数：
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="swift" label="iOS">
+
+在 UIKit 中，将以下代码添加到你的 [`flowController(_:didPerform:)` 代理方法](ios-handling-events#user-actions)；在 SwiftUI 中，添加到 `didPerformAction:` 闭包中。同时在此处处理其他动作，包括关闭和打开 URL：你的方法或闭包会替代默认处理逻辑。
+
+```swift showLineNumbers title="Swift"
+if case let .custom(id, arguments) = action,
+   id == "register",
+   let email = arguments?["email"] as? String {
+    // Register the user with the email.
+}
+```
+
+读取数字时请使用 `as? Double`：用 `as? Int` 转换会遗漏小数。
+
+</TabItem>
+<TabItem value="android" label="Android">
+
+将以下代码添加到您的 [`onActionPerformed` 回调](android-handle-paywall-actions#handle-custom-actions)中。若要保持关闭和打开 URL 功能正常运行，也请在此回调中处理这些操作。
+
+```kotlin showLineNumbers title="Kotlin"
+if (action is AdaptyUI.Action.Custom && action.customId == "register") {
+    val email = action.arguments?.get("email") as? String
+    if (email != null) {
+        // Register the user with the email.
+    }
+}
+```
+
+您的应用以 `Long` 类型接收整数，以 `Double` 类型接收其他数字。
+
+</TabItem>
+<TabItem value="react-native" label="React Native">
+
+对于通过 `createFlowView` 创建的流程，在 [`onCustomAction` 处理函数](react-native-handle-paywall-actions#handle-custom-actions) 中为 `register` 操作添加一个 case。如果你已经处理了其他自定义操作 ID，请将这些 case 保留在同一个处理函数中。
+
+```typescript showLineNumbers title="TypeScript"
+const unsubscribe = view.setEventHandlers({
+  onCustomAction(actionId, args) {
+    if (actionId === 'register' && typeof args.email === 'string') {
+      const email = args.email;
+      // Register the user with the email.
+    }
+    return false;
+  },
+});
+```
+
+若要保持流程开启，返回 `false`；返回 `true` 则会关闭它。`AdaptyFlowView` 组件会将 `actionId` 和 `args` 传入其 `onCustomAction` 属性，并忽略返回值。当自定义动作没有参数时，`args` 为空对象。
+
+</TabItem>
+<TabItem value="flutter" label="Flutter">
+
+对于已展示的流程，将以下代码添加到您的 [`flowViewDidPerformAction` 回调](flutter-handle-paywall-actions#handle-custom-actions) 中。同样在此处理 `CloseAction` 和 `OpenUrlAction`：您的回调将替代默认处理逻辑。对于嵌入式流程，请将代码添加到 `AdaptyUIFlowPlatformView` 的 `onDidPerformAction` 回调中。
+
+```dart showLineNumbers title="Dart"
+if (action is CustomAction && action.action == 'register') {
+  final email = action.arguments?['email'];
+  if (email is String) {
+    // Register the user with the email.
+  }
+}
+```
+
+将数字读取为 `num`：您的应用可能会以 `double` 形式接收整数。
+
+</TabItem>
+<TabItem value="unity" label="Unity">
+
+将以下代码添加到您的 [`FlowViewDidPerformAction` 回调](unity-handle-paywall-actions#handle-custom-actions) 中。保留对 Close 和 Open URL 的现有处理逻辑。
+
+```csharp showLineNumbers title="Unity"
+if (action.Type == AdaptyUIUserActionType.Custom && action.Value == "register") {
+    if (action.Arguments != null &&
+        action.Arguments.TryGetValue("email", out var value) &&
+        value is string email) {
+        // Register the user with the email.
+    }
+}
+```
+
+您的应用以 `double` 类型接收数值。
+
+</TabItem>
+<TabItem value="capacitor" label="Capacitor">
+
+在 [`onCustomAction` 处理器](capacitor-handle-paywall-actions#handle-custom-actions)中为 `register` 动作添加一个 case。如果你已经处理了其他自定义动作 ID，请将这些 case 保留在同一个处理器中。
+
+```typescript showLineNumbers title="TypeScript"
+const unsubscribe = await view.setEventHandlers({
+  onCustomAction(actionId, args) {
+    if (actionId === 'register' && typeof args.email === 'string') {
+      const email = args.email;
+      // Register the user with the email.
+    }
+    return false;
+  },
+});
+```
+
+要保持流程继续运行，返回 `false`：`true` 会关闭它。当自定义动作没有参数时，`args` 是一个空对象。
+
+</TabItem>
+</Tabs>
+
+## 示例 \{#examples\}
+
+要发送每条消息，请使用[发送消息](#send-the-message)中适用于您平台的代码。
+
+### 注册用户并等待结果 \{#register-the-user-and-wait-for-the-result\}
+
+用户输入电子邮件后，会看到加载页面，此时应用正在服务器上注册他们。注册完成后，流程会跳转到结果页面。
+
+在编辑工具中：
+
+1. 在邮箱界面，为 **Continue** 按钮添加一个 **Custom Action**，Action ID 设为 `register`。在该操作中，点击 **Add argument**，输入名称 `email`。选择 **Variable** 类型，打开变量选择器，在 **Elements** 标签中选取邮箱输入框的值。
+2. 在自定义操作之后，添加一个 **Navigate to Screen** 操作，跳转到包含[加载动画](builder-loaders-and-progress-bars#loaders)的界面。
+3. 创建字符串变量 `registration_status`，勾选 **Set by the app** 复选框，并将初始值设为 `none`。
+4. 为加载界面添加 **On app value** 触发器，并选择 `registration_status`。添加一个 **Conditional Action**，配置以下规则：
+   - 若 `registration_status` **Equals** `created`：执行 **Navigate to Screen**，跳转到下一个用户引导界面。
+   - 若 `registration_status` **Equals** `exists`：执行 **Navigate to Screen**，跳转到"账号已存在，请登录"界面。
+   - 若 `registration_status` **Equals** `error`：执行 **Navigate to Screen**，跳转到错误界面。
+5. 若要在服务器无响应时显示错误界面，可为加载界面添加 **On Screen Appear** 触发器，并添加 **Navigate to Screen** 操作，设置[延迟最多 5 秒后跳转到错误界面](flow-screen-transitions#move-users-to-another-screen-automatically)。若需要更长的等待时间，请改用带有 **On Timer End** 触发器的 [Countdown](flow-timer) 元素。
+6. 在错误界面，添加一个 **Retry** 按钮，配置与 **Continue** 按钮相同的操作：带 `email` 参数的 `register` 自定义操作，以及跳转到加载界面的 **Navigate to Screen** 操作。
+
+在您的应用中处理 `register` 自定义操作，并[读取 `email` 参数](#send-flow-values-back-to-your-app)。调用您的服务器，并将结果[发送到流程](#send-the-message)：
+
+```json showLineNumbers title="JSON"
+{ "type": "set_variables", "values": { "registration_status": "created" } }
+```
+
+在 Android 上的 Unity 应用中，只能从 SDK 回调或 SDK 调用的完成处理器中发送结果。
+
+您的应用发送结果的时机决定了用户看到的内容：
+
+- **当加载页面打开时**：触发器将用户引导至结果页面。
+- **在加载页面出现之前（例如从自定义操作处理器中）**：用户将在加载页面出现后立即跳转至结果页面。
+- **在错误页面打开之后**：流程接受该值，但用户停留在错误页面，因为该页面没有 **On app value** 触发器。
+- **在用户点击重试之后**：触发器将针对您的应用发送的第一个结果运行，即使是之前尝试的延迟结果也不例外。请确保只发送新尝试的结果。
+
+:::important
+在使用低于 4.4.0 版本 Adapty SDK 构建的应用中，你的应用只会收到 Action ID `register`，但不会有 `email` 参数，也无法返回结果。用户会停留在加载页面，直到错误页面打开。之后，每次点击 **Retry** 都会让用户回到错误页面。若要为这些版本的用户显示不同的页面，请[按 Adapty SDK 版本对流程进行分支](flow-sdk-version-branching#choose-the-version-to-enter)，版本号填写 `4.4`。
+:::
+
+### 跳过通知权限屏幕 \{#skip-the-notification-screen\}
+
+已授予通知权限的用户不会看到通知权限屏幕。如果仅使用 **Request permission** 操作，这些用户[仍会看到该屏幕](flow-permissions#requests-that-dont-trigger-a-system-dialog)。流程始终从第一个屏幕开始，因此请将通知权限屏幕放在另一个屏幕之后。在用户点击该屏幕上的 **Continue** 之前，你的应用需要先发送权限状态。
+
+在编辑工具中：
+
+1. 创建布尔变量 `push_granted`，勾选 **Set by the app** 复选框，初始值设为 `false`。
+2. 在通知权限屏幕的前一个屏幕上，将 **Continue** 按钮的动作修改为 **Conditional Action**，并配置以下规则：
+   - 如果 `push_granted` **Equals** `true`：**Navigate to Screen**，跳转到通知权限屏幕之后的屏幕。
+   - 否则：**Navigate to Screen**，跳转到通知权限屏幕。
+
+在应用中，在显示流程之前读取权限状态，并在流程出现时发送该状态：
+
+```json showLineNumbers title="JSON"
+{ "type": "set_variables", "values": { "push_granted": true } }
+```
+
+如果你的应用在流程出现后才读取权限状态，请隐藏 **Continue** 按钮，直到应用发送该状态为止：
+
+1. 创建布尔变量 `push_state_ready`，勾选 **Set by the app** 复选框，并将初始值设为 `false`。
+2. 对 **Continue** 按钮，设置[元素可见性](onboarding-element-visibility)，条件为 `push_state_ready` **Equals** `true`。
+3. 若要在使用早于 4.4.0 版本 Adapty SDK 的应用构建中显示该按钮，请[添加第二个条件](flow-sdk-version-branching#show-an-element-by-adapty-sdk-version)：`sdk.version` **Below this version** `4.4`。然后点击 **all** 将其改为 **any**。
+4. 在您的应用中，在发送 `push_granted` 的同一消息中，将 `push_state_ready` 的值 `true` 一并发送。
+
+在使用 Adapty SDK 4.4.0 或更高版本构建的应用中，**Continue** 按钮会保持隐藏，直到您的应用发送 `push_state_ready`。如果部分此类构建未发送 `push_state_ready`，请使用[目标受众](audience)为其用户展示单独的流程。
+
+当 **Conditional Action** 跳过通知屏幕时，该流程不会为此屏幕发送任何 `flow_screen_showed` 事件。
+
+### 显示用户目标对应的模块 \{#show-the-block-for-the-users-goal\}
+
+您的应用发送用户目标，付费墙将显示该目标对应的模块，或回退到备用模块。
+
+在编辑工具中：
+
+1. 创建 String 变量 `user_goal`，勾选 **Set by the app** 复选框，并将初始值设置为 `none`。
+2. 在付费墙页面上，将每个目标的块放在单独的[容器](builder-containers#containers)中。
+3. 为每个容器设置[元素可见性](onboarding-element-visibility)，条件基于 `user_goal`。例如，仅在 `user_goal` **Equals** `can_we_talk` 时显示 `can_we_talk` 块。
+4. 若要为其他任意值显示备用块，可再添加一个容器。为该容器设置元素可见性，针对每个目标各添加一个 **Does not equal** 条件。保持默认设置：**Show if all conditions are true**。当您的应用未发送目标、发送了没有对应块的目标，或使用低于 4.4.0 的 Adapty SDK 时，用户将看到此块。
+
+在您的应用中，发送用户目标：
+
+```json showLineNumbers title="JSON"
+{ "type": "set_variables", "values": { "user_goal": "can_we_talk" } }
+```
+
+付费墙会显示 `can_we_talk` 模块，并隐藏其他模块。
+
+要在 iOS 上从第一帧就显示正确的模块，请在流程出现之前发送目标。在 Android 上，最早的安全发送时机是流程出现时，因此用户可能会短暂看到备用模块。为避免这种情况，可以将付费墙放在另一个屏幕之后，或者针对每个目标为对应的[目标受众](audience)单独展示一个流程。
+
+## 测试应用值和参数 \{#test-app-values-and-arguments\}
+
+在发布应用之前，请逐项验证以下配置：
+
+- **文本与可见性**：在 **Variables** 面板中，为每个 **Set by the app** 变量[输入预览值](onboarding-variables#preview-a-value-from-your-app)，然后查看画布。使用 [**Test on device**](paywall-device-compatibility-preview#preview-on-devices) 时，显示的是初始值，而非预览值。
+- **On app value 触发器**：在 debug 构建中，为每个值发送硬编码消息，例如注册示例中的 `created`、`exists` 和 `error`。无法从编辑工具发送测试消息。当 **Set Variable** 操作修改变量时，**On app value** 触发器不会执行。
+- **Arguments**：在自定义操作处理程序中记录 arguments 日志，然后在流程中运行该自定义操作。
+- **已接受的值**：直接在应用构建版本中查看对应界面。没有任何分析事件会上报已接受的值。

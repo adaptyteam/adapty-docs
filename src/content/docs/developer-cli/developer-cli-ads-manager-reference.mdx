@@ -172,6 +172,7 @@ adapty asa campaigns create --org <campaign-group-id> --name "Winter push" --ada
 | `--bidding-strategy` | No | `MANUAL_CPT` or `MAX_CONVERSIONS`. Apple defaults to `MANUAL_CPT` |
 | `--ad-channel-type` | No | `SEARCH` or `DISPLAY`. Default: `SEARCH` |
 | `--billing-event` | No | `TAPS` or `IMPRESSIONS`. Default: `TAPS` |
+| `--campaign-type` | No | Campaign type: `Brand`, `Competitor`, `Custom`, `Discovery`, `Generic`, or `Max Conversions`. A label in Adapty that tells [Ads Autopilot](ads-manager-autopilot-campaigns#set-the-campaign-type-to-generic-or-competitor) the purpose of the campaign. Apple Ads never receives it, and it isn't the same as `--ad-channel-type` |
 | `--supply-source` | No | Supply source, repeatable. Default: `APPSTORE_SEARCH_RESULTS` |
 | `--status` | No | Initial status: `ENABLED` or `PAUSED` |
 | `--invoice-advertiser` | Line of credit | Invoicing Options: advertiser name |
@@ -205,6 +206,7 @@ adapty asa campaigns update <campaign-id> --daily-budget 80 --status PAUSED
 | `--budget` | New lifetime budget |
 | `--target-cpa` | New target cost per acquisition |
 | `--bidding-strategy` | `MANUAL_CPT` or `MAX_CONVERSIONS` |
+| `--campaign-type` | New campaign type: `Brand`, `Competitor`, `Custom`, `Discovery`, `Generic`, or `Max Conversions`. A label in Adapty that tells [Ads Autopilot](ads-manager-autopilot-campaigns#set-the-campaign-type-to-generic-or-competitor) the purpose of the campaign. Apple Ads never receives it, and it isn't the same as `--ad-channel-type` |
 | `--currency` | Currency code for the amounts in this call. Default: the currency of the campaign group. A different currency is rejected |
 | `--invoice-advertiser` | Invoicing Options: advertiser name |
 | `--invoice-order-number` | Invoicing Options: order number |
@@ -241,7 +243,7 @@ adapty asa campaigns bulk-create --from-file Campaign_And_Adgroup_Template.xlsx 
 | `--timeout` | `900` | Maximum seconds to wait for the operation to finish |
 | `--origin` | — | `keyword_suggester`: marks every keyword in the structure as taken from the [Keyword Suggester](#adapty-asa-keywords-recommend). Pass it only if each keyword is used as `keywords recommend` returned it. If the structure sets a different `origin`, the command fails |
 
-Exactly one of `--file` and `--from-file` is required.
+Pass `--file` or `--from-file`, not both.
 
 The structure names the campaign group at the top level and nests everything else:
 
@@ -271,7 +273,7 @@ The structure names the campaign group at the top level and nests everything els
 }
 ```
 
-`campaign_group_id` takes Apple's numeric organization ID; use `campaign_group_internal_id` to pass the UUID instead. A node with a `payload` is created. A node that names an existing entity by its `id` is an anchor — use one to add ad groups to an existing campaign, and add `update_payload` to change the entity in the same operation. Each campaign nests `ad_groups`, and each ad group nests `keywords`, `negative_keywords`, and `ads`. A campaign also takes `negative_keywords` directly for campaign-level ones.
+`campaign_group_id` takes Apple's numeric organization ID; use `campaign_group_internal_id` to pass the UUID instead. A node with a `payload` is created. A node that names an existing entity by its `id` is an anchor — use one to add ad groups to an existing campaign, and add `update_payload` to change the entity in the same operation. Each campaign nests `ad_groups`, and each ad group nests `keywords`, `negative_keywords`, and `ads`. A campaign also takes `negative_keywords` directly for campaign-level ones. To set the [campaign type](#adapty-asa-campaigns-create), add `campaign_type` to the `payload` of a new campaign or to the `update_payload` of an anchor campaign. A `--from-file` template can't carry the campaign type.
 
 The whole structure is validated before anything is created, and a rejection lists every invalid node. With `--from-file`, conversion issues are reported with their sheet, row, and column; conversion warnings do not stop the submission, but conversion errors abort it. Before sending, the command reports how many campaigns, ad groups, keywords, negative keywords, and ads the structure contains and asks for confirmation.
 
@@ -564,6 +566,47 @@ Besides its performance metrics, each search term row carries Apple's insights f
 | `search_popularity` | Search popularity from 1 to 5 |
 
 Each field is `null` when Apple has no data for the term. See [Insights](adapty-ads-manager-metrics#insights) for how Apple defines these values.
+
+This command shares an analytics pool with [`asa metrics`](#metrics). See [Errors](#errors).
+
+### adapty asa search-terms low-volume
+
+List the low volume search terms of one app: the terms that Apple hides in the regular search terms report. Each row shows the term's metrics and a mark that says whether the term is already a keyword, is blocked by negative keywords, or is new.
+
+```bash
+adapty asa search-terms low-volume --adam-id <adam-id> --targeting-status new --order-by local_spend
+```
+
+| Flag | Required | Default | Description |
+|---|---|---|---|
+| `--adam-id` | Yes | — | Apple App Store ID of the app. Get it from [`adapty asa apps list`](#adapty-asa-apps-list) |
+| `--date-from` | No | 27 days before today | Start of the period (`YYYY-MM-DD`, UTC). A period spans at most 28 days |
+| `--date-to` | No | Today | End of the period (`YYYY-MM-DD`, UTC) |
+| `--country` | No | All countries | Two-letter ISO country code, such as `US`. Repeat for several |
+| `--targeting-status` | No | All marks | `keyword`, `negative`, or `new`. Repeat for several |
+| `--search` | No | — | Case-insensitive substring of the search term |
+| `--min-impressions` | No | — | Keep only rows with at least this many impressions |
+| `--order-by` | No | `impressions` | `avg_cpt`, `impressions`, `local_spend`, `low_volume_impressions_pct`, `search_term`, `tap_install_cpi`, `tap_install_rate`, `tap_installs`, `taps`, `ttr`, or `weeks`. Rows with no value in this field go last |
+| `--order` | No | `desc` | `asc` or `desc` |
+
+Accepts [pagination flags](#global-flags). It takes none of the [list filters](#list-filters).
+
+Each row is one term in one country and one campaign group, summed over Apple's Sunday-to-Saturday weeks (UTC) inside the period:
+
+| Field | Value |
+|---|---|
+| `weeks`, `impressions`, `taps`, `tap_installs` | Counts for the period |
+| `local_spend`, `currency` | Spend in the ad account's currency |
+| `ttr`, `avg_cpt`, `tap_install_rate`, `tap_install_cpi` | Rates. `null` when the denominator is 0 |
+| `low_volume_impressions_pct` | Percentage of the term's impressions that Apple counts as low volume |
+| `targeting_status` | `keyword` when a live keyword of the app in that country has the same text, in any match type. `negative` when negative keywords block the term in every live ad group of the app there. `new` otherwise |
+| `matched_campaign_ids` | The campaigns behind a `keyword` or `negative` mark, as IDs that the other `asa` commands take |
+
+In `--json` output, numbers with decimals are strings.
+
+A row belongs to the app, not to an ad group. To bid on a `new` term or block it, choose the campaign or ad group yourself, then run [`asa keywords add`](#adapty-asa-keywords-add) or [`asa negative-keywords add`](#adapty-asa-negative-keywords-add). The marks are recalculated on every call, so a term you added shows its new mark on the next read. Apple's rows are cached for 6 hours.
+
+The first read of an app goes to Apple and takes a few seconds. A period over 28 days, a period that ends before it starts, or a period that starts more than 65 weeks ago is refused with `422`. A large app can get a `502` when Apple's pages shift between requests. Repeat the same call.
 
 This command shares an analytics pool with [`asa metrics`](#metrics). See [Errors](#errors).
 
@@ -1206,6 +1249,18 @@ Show the recommended target cost per paying user for each app and country, and t
 adapty asa budget-autopilot candidates
 ```
 
+To get the rows of one app and country only, without the campaign list, pass the filters:
+
+```bash
+adapty asa budget-autopilot candidates --adam-id 123456 --country US --no-campaigns
+```
+
+| Flag | Description |
+|---|---|
+| `--adam-id` | Show only this app. App Store app ID (`adam_id`). See [`apps list`](#adapty-asa-apps-list) |
+| `--country` | Show only this country. Two-letter country code, for example `US` |
+| `--no-campaigns` | Leave out the campaign list and return only the rows of apps and countries. For a company with hundreds of campaigns, the full response is large |
+
 For each app and country, the response includes the following properties:
 
 - `target_cpp`: The estimated target: the revenue that a paying user brings in over the first 180 days. The budget autopilot uses this value when you haven't set your own target. `null` when there's no estimate, with the reason in `target_cpp_reason`.
@@ -1622,6 +1677,6 @@ The response lists each changed field with its `old_values` and `new_values`, pl
 | `503` | — | For [`budget-autopilot candidates`](#adapty-asa-budget-autopilot-candidates), Adapty couldn't calculate the recommended targets in time. Try again later |
 | `504` | `cli_read_timeout` | A `change-history` request, a `keyword-autopilot report`, or a `budget-autopilot candidates` call took longer than 50 seconds. Narrow the period or the filters, or try again later |
 
-Metrics and the search terms list share one analytics budget per company: 5 calls per minute, and at most 2 in any 10 seconds. `change-history` has its own budget: 30 calls per minute, at most 5 in any 10 seconds, and one request at a time per company. `keyword-autopilot report` and `budget-autopilot candidates` have a limit each: 6 calls per minute, and one call at a time per company. The autopilot commands that only read data, except these two, have one shared limit with most `list` and `get` commands: 120 calls per minute in total. `keywords list` and `change-history` have limits of their own. All commands that change your account, the autopilot ones included, have one shared limit: 20 calls per minute in total. A rejected request counts toward a cool-down only when the same command is refused again before the `Retry-After` of its previous refusal has run out, so a request sent after that wait doesn't count. 20 such rejections within 5 minutes start an escalating cool-down of 5 minutes, then 30 minutes, then 3 hours. Retrying during the pause does not extend it, but the fix is to correct the failing request rather than repeat it.
+Metrics and both search terms commands share one analytics budget per company: 5 calls per minute, and at most 2 in any 10 seconds. `change-history` has its own budget: 30 calls per minute, at most 5 in any 10 seconds, and one request at a time per company. `keyword-autopilot report` and `budget-autopilot candidates` have a limit each: 6 calls per minute, and one call at a time per company. The autopilot commands that only read data, except these two, have one shared limit with most `list` and `get` commands: 120 calls per minute in total. `keywords list` and `change-history` have limits of their own. All commands that change your account, the autopilot ones included, have one shared limit: 20 calls per minute in total. A rejected request counts toward a cool-down only when the same command is refused again before the `Retry-After` of its previous refusal has run out, so a request sent after that wait doesn't count. 20 such rejections within 5 minutes start an escalating cool-down of 5 minutes, then 30 minutes, then 3 hours. Retrying during the pause does not extend it, but the fix is to correct the failing request rather than repeat it.
 
 The CLI handles short waits for you. On a `429` that is not a cool-down, if `Retry-After` is 60 seconds or less, the command waits for that long and retries once, reporting the wait on standard error.

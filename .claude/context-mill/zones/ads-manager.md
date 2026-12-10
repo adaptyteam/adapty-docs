@@ -160,6 +160,7 @@ inside Adapty instead of Apple's own console.
 | ads-manager-automations-campaign-rules | — | marketer | 3 | tutorial |
 | ads-manager-automations-keyword-rules | — | marketer | 5 | tutorial |
 | ads-manager-automations-search-terms | — | marketer | 5 | tutorial |
+| ads-manager-convert-to-skag | how-to | marketer | 3 | tutorial |
 | ads-manager-cpp-ab-tests | — | marketer | 13 | tutorial |
 | ads-manager-create-ad-group | — | marketer | 5 | tutorial |
 | ads-manager-create-campaign | — | marketer | 6 | tutorial |

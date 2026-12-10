@@ -49,41 +49,46 @@ adapty retention-messaging setup-status --app <app-id>
 
 该状态显示与看板相同的设置步骤：
 
-| 字段 | 取值 |
+| 字段 | 值 |
 |---|---|
-| `credentials` | `present` 或 `missing`：应用是否已配置 Retention Messaging 所需的 App Store 密钥。 |
-| `registration_status` | `registered` 或 `not_registered`：Apple 是否已授予该应用 Retention Messaging API 的访问权限。 |
-| `sandbox.realtime_url_status`、`production.realtime_url_status` | `not_configured`、`configured_to_other_url` 或 `configured_to_adapty`：在各环境中 Apple 将请求发送至何处。 |
+| `credentials` | 当 Adapty 能够使用应用的应用内购买密钥签署令牌时为 `present`，否则为 `missing`。 |
+| `registration_status` | 已废弃。当 `credentials` 为 `missing` 或存在 `sandbox.probe_error` 时，注册状态为 `not_registered`，否则为 `registered`。 |
+| `sandbox.realtime_url_status`、`production.realtime_url_status` | `not_configured`、`configured_to_other_url` 或 `configured_to_adapty`：表示 Apple 在各环境中将请求发送至何处。 |
+| `sandbox.probe_error`、`production.probe_error` | 仅当 Apple 对该环境的检查失败时出现。`key_rejected`：Apple 拒绝了应用内购买密钥。`no_access`：Apple 尚未在该环境中授予应用访问 Retention Messaging API 的权限。其他任何值均视为检查失败，请稍后重新读取状态。在此字段存在期间，该环境的 `realtime_url_status` 为 `not_configured`，且该值并非来自 Apple。请在配置 URL 之前先解决检查失败的问题，因为只有当状态显示某个 URL 已配置在其他服务器上时，CLI 才能发出替换警告。 |
 | `sandbox.performance_test_status` | `not_started`、`running`、`passed` 或 `failed`。 |
 
 :::note
 部分读取操作也会像看板一样更新 Adapty：
-- 在性能测试运行期间，`setup-status` 会向 Apple 请求测试结果并保存。`realtime-url configure` 在请求确认之前会进行同样的读取，因此即使你随后拒绝，它也会保存结果。
-- `messages list`、`messages get`，以及 `messages update` 在写入前进行的读取操作，都会向 Apple 查询每条消息的审核状态并保存最新状态。如果 Apple 已批准某条消息，该读取操作会立即将其移至 `live` 状态。Adapty 也会自动检查 Apple 的审核结果，因此即使不触发读取，已通过审核的消息也会自动上线。
+- 在性能测试运行期间，`setup-status` 会向 Apple 请求测试结果并保存。`realtime-url configure` 在请求确认之前会进行同样的读取，因此即使你随后拒绝，它也会保存结果。当 `sandbox.probe_error` 存在时，`setup-status` 不会向 Apple 请求结果，而是显示已保存的测试状态。
+- `messages list`、`messages get` 以及 `messages update` 在写入之前进行的读取操作，会向 Apple 查询每条消息的审核情况并保存新状态。如果 Apple 已批准某条消息，读取操作会立即将其移至 `live` 状态。Adapty 也会自主检查 Apple 的审核结果，因此即使不触发读取，已批准的消息也会自动上线。
 :::
 
 ## 连接实时 URL \{#connect-the-realtime-url\}
 
-当订阅者打开 **Cancel Subscription** 界面时，Apple 会向实时 URL 发送请求。Adapty 会将您的消息作为响应返回。要获取 Adapty URL，请运行：
+当订阅者打开 **Cancel Subscription** 界面时，Apple 会向实时 URL 发送请求。Adapty 以你设置的消息回应该请求。如需读取 Adapty URL，请运行：
 
 ```bash
 adapty retention-messaging realtime-url get --app <app-id>
 ```
 
-同一个 URL 同时服务于 `sandbox` 和 `production` 环境。您需要在[申请访问权限](retention-messaging-setup#request-access-from-apple)时将此 URL 提供给 Apple。
+同一个 URL 同时服务于 `sandbox` 和 `production` 环境。你可以在[申请访问权限](retention-messaging-setup#request-access-from-apple)时将此 URL 提供给 Apple。
 
-要为某个环境在 Apple 中设置 Adapty URL，请运行：
+在配置 URL 之前，请先[查看配置状态](#read-the-setup-status)。如果环境出现 `probe_error`，请解决错误后重新查看配置状态。
+
+如需在 Apple 中为 `sandbox` 设置 Adapty URL，请运行以下命令。
 
 ```bash
 adapty retention-messaging realtime-url configure --app <app-id> --mode sandbox
 ```
 
-请先配置 `sandbox`。在[性能测试](#run-the-performance-test)通过之前，Adapty 不会接受 `production`。配置 `sandbox` 时，Adapty 还会为性能测试创建一条隐藏的测试消息，该消息不会出现在消息列表中。
+请先配置 `sandbox`。在[性能测试](#run-the-performance-test)通过之前，Adapty 会拒绝配置 `production`。配置 `sandbox` 时，Adapty 还会为性能测试创建一条隐藏的测试消息，该消息不会出现在消息列表中。
 
-如果 Apple 将该环境的请求发送到其他服务器（`configured_to_other_url`），Adapty 的 URL 将替换 Apple 中该服务器的 URL。此后，该服务器将不再收到来自 **Cancel Subscription** 页面的任何请求。CLI 会显示一条警告，指明相关环境。如需确认替换操作：
+CLI 在 Apple 中设置 URL 之前，会再次读取设置状态。如果环境的状态报告为 `configured_to_other_url`，CLI 将请求单独批准。你可以提前使用 `--replace-other-url` 给予此批准。替换完成后，之前的服务器将不再从 **Cancel Subscription** 界面接收请求。
 
-- **在终端中，不带 `--json`**：阅读警告信息，并在 `Apply? [y/N]` 提示处输入 `y`。即使传入 `--yes`，该提示仍会出现。
-- **在脚本、代理或带 `--json` 的情况下**：传入 `--replace-other-url --yes`。若不带 `--replace-other-url`，即使传入 `--yes`，CLI 也不会发送任何内容，并以退出码 6 退出。
+使用以下任一方法批准 CLI 检测到的替换操作。
+
+- **在终端中，不使用 `--json`**：阅读警告信息，并在 `Apply? [y/N]` 提示处输入 `y`。若未传入 `--replace-other-url`，即使传入了 `--yes`，该提示依然会出现。
+- **在脚本、Agent 或使用 `--json` 时**：传入 `--replace-other-url --yes`。若未传入 `--replace-other-url`，即使传入了 `--yes`，CLI 也不会发送任何内容，并以退出码 6 退出。
 
 ## 运行性能测试 \{#run-the-performance-test\}
 
@@ -93,9 +98,13 @@ Apple 会在允许 Adapty 使用 `production` 实时 URL 之前，测试 Adapty 
 adapty retention-messaging performance-test start --app <app-id>
 ```
 
-测试始终在`sandbox`环境中运行，最多需要一小时。要查看结果，请再次[查看配置状态](#read-the-setup-status)：`sandbox.performance_test_status` 将从 `running` 变为 `passed` 或 `failed`。在状态为 `running` 时，请勿重新启动测试：Adapty 会拒绝该请求。如需了解测试失败的原因，请参阅[通过性能测试](retention-messaging-setup#pass-the-performance-test)。
+测试在`sandbox`环境中运行，最长需要一小时。要查看结果，请[读取设置状态](#read-the-setup-status)。在`sandbox.performance_test_status`中查找`passed`或`failed`。
 
-测试通过后，连接生产环境：
+当`sandbox.probe_error`存在时，Adapty 会返回已保存的测试状态。保存的状态在一小时后可能仍显示为`running`。请解决沙盒错误后，再次读取设置状态。
+
+当状态为`running`时，Adapty 将拒绝发起新的测试。要了解测试失败的原因，请参阅[通过性能测试](retention-messaging-setup#pass-the-performance-test)。
+
+测试通过后，[读取设置状态并解决所有错误](#connect-the-realtime-url)（针对 `production` 环境），然后运行以下命令。
 
 ```bash
 adapty retention-messaging realtime-url configure --app <app-id> --mode production
@@ -453,9 +462,9 @@ adapty retention-messaging plan-switches suggest <product-id> --app <app-id>
 - **审批**：在`sandbox`和`production`环境中，助手在配置实时 URL、创建或修改消息、更改状态之前都会先征得用户同意。在替换另一台服务器的实时 URL 之前，会单独提问。此外，在每次对话中，它会在首次读取设置状态前询问一次，在首次读取消息前询问一次，因为[这些读取操作可能会更新 Adapty](#read-the-setup-status)。
 - **图片和项目符号**：MCP 工具无法添加图片、项目符号图标或新的列表项。`retention_messaging_messages_create` 创建的消息不包含图片或项目符号。如需添加，请通过 CLI 运行 `messages update`，或在看板中操作。
 
-## 接下来做什么 \{#whats-next\}
+## 下一步 \{#whats-next\}
 
-- [Retention Messaging 的 Agent 技能](retention-messaging-skill) — 让你的 agent 帮你配置 Retention Messaging 并撰写消息，每次变更前都需要你确认。
-- [设置 Retention Messaging](retention-messaging-setup) — 在看板中完成相同配置步骤。
-- [创建 retention 消息](retention-messaging-create) — 看板中的消息字段、语言设置与状态说明。
-- [追踪消息效果](retention-messaging-analytics) — 各项数据图表的含义说明。
+- [留存消息的智能体技能](retention-messaging-skill) — 让您的智能体帮助设置留存消息并编写内容，每次变更前都需要您的确认。
+- [设置留存消息](retention-messaging-setup) — 在看板中完成相同配置步骤。
+- [创建留存消息](retention-messaging-create) — 看板中的消息字段、语言版本及状态说明。
+- [追踪消息效果](retention-messaging-analytics) — 各数据图表的含义说明。

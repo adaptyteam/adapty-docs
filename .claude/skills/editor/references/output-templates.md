@@ -108,5 +108,7 @@ Rewrite: "To save your paywall settings, in the Paywall Builder, click **Save**"
 
 **Decisions made:** [choices not covered in the approved plan]
 
+**Claims without a source:** [each behavior claim or vendor console step that has no entry in the facts list, or "none". The user decides on each one before the draft is final.]
+
 **Still needed:** [images to add, links to verify, content the user needs to provide]
 ```

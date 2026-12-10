@@ -1,0 +1,191 @@
+---
+title: "カスタム入力でフロー変数を更新する"
+description: "カスタムスライダー入力を追加し、変更のたびに開いているフローの変数へ sendAppMessage で送信します。"
+metadataTitle: "カスタム入力でフロー変数を更新する | Kotlin Multiplatform SDK | Adapty ドキュメント"
+---
+
+[カスタム入力要素](flow-custom-elements)を作成して、フロー変数を自動更新するレシピです。この例では、ユーザーが週のトレーニング目標を選ぶスライダーを追加します。アプリがスライダーをネイティブのiOSまたはAndroidビューとしてレンダリングし、変更のたびに共有のKotlinコードへ送信します。Kotlinコードは[`sendAppMessage`](flow-app-values)でフロー変数を更新します。同じ画面上のテキストや条件付き要素は、フローを閉じることなく即座に更新されます。
+
+## 始める前に \{#before-you-start\}
+
+- Adapty Kotlin Multiplatform SDK 4.4 以降にアプリを更新してください。SDK 4.3 以前では、すべてのカスタム要素に[フォールバックコンテンツ](flow-custom-elements#set-fallback-content)が表示され、`sendAppMessage` メソッドも使用できません。
+- アプリでフローの[取得](kmp-get-pb-paywalls)と[表示](kmp-present-paywalls)を設定してください。
+- [Kotlin Multiplatform ガイド](kmp-flow-custom-elements#before-you-start)を参考に、カスタム要素用のネイティブコードを設定してください。
+- Android では、Jetpack Compose と Material 3 (`androidx.compose.material3:material3`) を含む[Android プロジェクトのセットアップ](kmp-flow-custom-elements#set-up-your-android-project)を行ってください。このレシピのスライダービューはコンポーザブルです。
+
+<CustomElementInputBuilderSetup />
+
+## 3. スライダービューを作成する \{#3-create-the-slider-view\}
+
+各プラットフォーム向けにネイティブのスライダーを `1` から `7` まで作成し、ユーザーがドラッグまたはタップして新しい値に移動するたびにコールバックを呼び出します。
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+```swift showLineNumbers title="Swift"
+
+struct WorkoutSliderView: View {
+    let onChange: @MainActor (Int) -> Void
+
+    @State private var workouts = 3.0
+
+    var body: some View {
+        Slider(
+            value: Binding(
+                get: { workouts },
+                set: { newValue in
+                    workouts = newValue
+                    onChange(Int(newValue))
+                }
+            ),
+            in: 1...7,
+            step: 1
+        )
+        .padding(.horizontal)
+    }
+}
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+```kotlin showLineNumbers title="Kotlin"
+
+@Composable
+fun WorkoutSlider(onChange: (Int) -> Unit) {
+    var workouts by remember { mutableFloatStateOf(3f) }
+
+    Slider(
+        value = workouts,
+        onValueChange = { newValue ->
+            workouts = newValue
+            onChange(newValue.roundToInt())
+        },
+        valueRange = 1f..7f,
+        steps = 5, // 5 intermediate stops between 1 and 7
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    )
+}
+```
+
+</TabItem>
+</Tabs>
+
+## 4. カスタム要素にスライダーを対応付ける \{#4-match-the-slider-to-the-custom-element\}
+
+`commonMain` で、共有コードからのコールバックを保持するブリッジオブジェクトを宣言します：
+
+```kotlin showLineNumbers title="commonMain"
+object WorkoutSliderBridge {
+    var onSelectWorkouts: ((Int) -> Unit)? = null
+}
+```
+
+各プラットフォーム向けに[リゾルバ](kmp-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views)を作成し、`workout_slider` タイプおよび `weekly_workout_slider` IDに対してスライダーを返し、各変更を `WorkoutSliderBridge` に転送します：
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+共有フレームワーク（`ComposeApp` など）をインポートし、スライダーの変更をそれぞれ `WorkoutSliderBridge.shared.onSelectWorkouts` に転送して、`iOSApp.swift` でリゾルバーを設定します：
+
+```swift showLineNumbers title="Swift"
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        guard type == "workout_slider", id == "weekly_workout_slider" else {
+            return nil // another custom element: show the fallback
+        }
+        return AnyView(WorkoutSliderView { workouts in
+            WorkoutSliderBridge.shared.onSelectWorkouts?(KotlinInt(integerLiteral: workouts))
+        })
+    }
+}
+```
+
+`iOSApp.swift` で、起動時にリゾルバーを設定します：
+
+```swift showLineNumbers title="iosApp/iosApp/iOSApp.swift"
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+リゾルバーを作成し、各スライダーの変更を `WorkoutSliderBridge.onSelectWorkouts` に転送して、`MainApplication.kt` でリゾルバーを設定します：
+
+```kotlin showLineNumbers title="Kotlin"
+
+class CustomElementsResolver : AdaptyCustomElementsResolver {
+    override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
+        if (type == "workout_slider" && id == "weekly_workout_slider") {
+            AdaptyCustomElementContent.compose {
+                WorkoutSlider { workouts ->
+                    WorkoutSliderBridge.onSelectWorkouts?.invoke(workouts)
+                }
+            }
+        } else {
+            null // another custom element: show the fallback
+        }
+}
+```
+
+`MainApplication.kt` の `onCreate` にリゾルバーを設定します：
+
+```kotlin showLineNumbers title="MainApplication.kt"
+
+class MainApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+:::note
+このレシピは共有コードの [`sendAppMessage`](flow-app-values#send-the-message) を使って変数を更新します。カスタム要素のコンテキストでは、iOS の `sendMessage` や Android の `send` は使用しないでください。これらは将来の Adapty 機能のために予約されています。
+:::
+
+## 5. 共有コードから開いているフローに値を送信する \{#5-send-values-to-the-open-flow-from-shared-code\}
+
+`commonMain` でフロービューを作成する際、`WorkoutSliderBridge.onSelectWorkouts` を割り当てて、新しい値とともに `view.sendAppMessage` を呼び出すようにします：
+
+```kotlin showLineNumbers title="commonMain"
+
+viewModelScope.launch {
+    AdaptyUI.createFlowView(flow = flow).onSuccess { view ->
+        WorkoutSliderBridge.onSelectWorkouts = { workouts ->
+            viewModelScope.launch {
+                view.sendAppMessage(
+                    mapOf(
+                        "type" to "set_variables",
+                        "values" to mapOf(
+                            "weekly_workouts" to workouts,
+                        ),
+                    )
+                )
+            }
+        }
+        view.present()
+    }
+}
+```
+
+## 6. デバイスでテストする \{#6-test-on-a-device\}
+
+フロー＆ペイウォールビルダーはアプリコードを実行できないため、キャンバスにはフォールバックのみ表示されます。スライダーをプレビューするには:
+
+1. [フローを公開する](builder-save-publish)。キャッシュされたバージョンではなく最新の公開バージョンを確認するには、デバイスを[テストデバイス](test-devices)として登録してください。
+2. リゾルバーを含むアプリのビルドを実行します。画面を開き、スライダーをドラッグまたはタップして `5` にし、フロー内のテキストが `Target: 5 workouts per week` に変わることを確認してください。
+
+フォールバックをテストするには、`CustomElementsResolver` が `null`（iOS の場合は `nil`）を返すようにして、再度画面を開いてください。
+
+フォールバックが表示されてスライダーが表示されない原因を調べるには、Kotlin Multiplatformガイドの[デバイスでのテスト](kmp-flow-custom-elements#test-on-a-device)セクションの手順に従ってください。

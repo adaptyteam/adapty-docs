@@ -1,0 +1,191 @@
+---
+title: "从自定义输入更新流程变量"
+description: "添加自定义滑块输入，并通过 sendAppMessage 将每次变更发送到已打开流程中的变量。"
+metadataTitle: "从自定义输入更新流程变量 | Kotlin Multiplatform SDK | Adapty 文档"
+---
+
+按照以下步骤创建一个[自定义输入元素](flow-custom-elements)，使其自动更新流程变量。在本示例中，你将添加一个滑块，让用户选择每周锻炼目标。你的应用将以 iOS 或 Android 原生视图渲染该滑块，并将每次变化发送至共享 Kotlin 代码，后者通过 [`sendAppMessage`](flow-app-values) 更新流程变量。同一屏幕上的文本和条件元素会立即刷新，无需关闭流程。
+
+## 开始之前 \{#before-you-start\}
+
+- 将您的应用更新至 Adapty Kotlin Multiplatform SDK 4.4 或更高版本。SDK 4.3 及更早版本会为每个自定义元素显示[备用内容](flow-custom-elements#set-fallback-content)，且不支持 `sendAppMessage` 方法。
+- 配置您的应用以[获取](kmp-get-pb-paywalls)和[展示](kmp-present-paywalls)流程。
+- 按照 [Kotlin Multiplatform 指南](kmp-flow-custom-elements#before-you-start)为自定义元素设置应用的原生代码。
+- 在 Android 上，[配置您的 Android 项目](kmp-flow-custom-elements#set-up-your-android-project)，包括使用 Material 3 的 Jetpack Compose（`androidx.compose.material3:material3`）。本示例中的滑块视图是一个可组合项。
+
+<CustomElementInputBuilderSetup />
+
+## 3. 创建滑块视图 \{#3-create-the-slider-view\}
+
+为每个平台创建一个范围从 `1` 到 `7` 的原生滑块，并在用户每次拖动或点击到新值时调用回调：
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+```swift showLineNumbers title="Swift"
+
+struct WorkoutSliderView: View {
+    let onChange: @MainActor (Int) -> Void
+
+    @State private var workouts = 3.0
+
+    var body: some View {
+        Slider(
+            value: Binding(
+                get: { workouts },
+                set: { newValue in
+                    workouts = newValue
+                    onChange(Int(newValue))
+                }
+            ),
+            in: 1...7,
+            step: 1
+        )
+        .padding(.horizontal)
+    }
+}
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+```kotlin showLineNumbers title="Kotlin"
+
+@Composable
+fun WorkoutSlider(onChange: (Int) -> Unit) {
+    var workouts by remember { mutableFloatStateOf(3f) }
+
+    Slider(
+        value = workouts,
+        onValueChange = { newValue ->
+            workouts = newValue
+            onChange(newValue.roundToInt())
+        },
+        valueRange = 1f..7f,
+        steps = 5, // 5 intermediate stops between 1 and 7
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    )
+}
+```
+
+</TabItem>
+</Tabs>
+
+## 4. 将滑块与自定义元素关联 \{#4-match-the-slider-to-the-custom-element\}
+
+在 `commonMain` 中，声明一个保存共享代码回调的桥接对象：
+
+```kotlin showLineNumbers title="commonMain"
+object WorkoutSliderBridge {
+    var onSelectWorkouts: ((Int) -> Unit)? = null
+}
+```
+
+为每个平台编写一个[解析器](kmp-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views)，使其针对 `workout_slider` 类型和 `weekly_workout_slider` ID 返回对应的滑块，并将每次变更转发给 `WorkoutSliderBridge`：
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+导入你的共享框架（例如 `ComposeApp`），将每次滑块变化转发给 `WorkoutSliderBridge.shared.onSelectWorkouts`，并在 `iOSApp.swift` 中设置解析器：
+
+```swift showLineNumbers title="Swift"
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        guard type == "workout_slider", id == "weekly_workout_slider" else {
+            return nil // another custom element: show the fallback
+        }
+        return AnyView(WorkoutSliderView { workouts in
+            WorkoutSliderBridge.shared.onSelectWorkouts?(KotlinInt(integerLiteral: workouts))
+        })
+    }
+}
+```
+
+在 `iOSApp.swift` 中，在启动时设置 resolver：
+
+```swift showLineNumbers title="iosApp/iosApp/iOSApp.swift"
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+创建 resolver，将每次滑块变化转发给 `WorkoutSliderBridge.onSelectWorkouts`，并在 `MainApplication.kt` 中设置 resolver：
+
+```kotlin showLineNumbers title="Kotlin"
+
+class CustomElementsResolver : AdaptyCustomElementsResolver {
+    override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
+        if (type == "workout_slider" && id == "weekly_workout_slider") {
+            AdaptyCustomElementContent.compose {
+                WorkoutSlider { workouts ->
+                    WorkoutSliderBridge.onSelectWorkouts?.invoke(workouts)
+                }
+            }
+        } else {
+            null // another custom element: show the fallback
+        }
+}
+```
+
+在 `MainApplication.kt` 中，于 `onCreate` 方法内设置解析器：
+
+```kotlin showLineNumbers title="MainApplication.kt"
+
+class MainApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+:::note
+此方案使用共享代码中的 [`sendAppMessage`](flow-app-values#send-the-message) 来更新变量。请勿在自定义元素上下文中使用 iOS 的 `sendMessage` 或 Android 的 `send`——它们保留给 Adapty 未来功能使用。
+:::
+
+## 5. 从共享代码向已打开的流程发送值 \{#5-send-values-to-the-open-flow-from-shared-code\}
+
+在 `commonMain` 中创建流程视图时，将 `WorkoutSliderBridge.onSelectWorkouts` 赋值为调用 `view.sendAppMessage` 并传入新值：
+
+```kotlin showLineNumbers title="commonMain"
+
+viewModelScope.launch {
+    AdaptyUI.createFlowView(flow = flow).onSuccess { view ->
+        WorkoutSliderBridge.onSelectWorkouts = { workouts ->
+            viewModelScope.launch {
+                view.sendAppMessage(
+                    mapOf(
+                        "type" to "set_variables",
+                        "values" to mapOf(
+                            "weekly_workouts" to workouts,
+                        ),
+                    )
+                )
+            }
+        }
+        view.present()
+    }
+}
+```
+
+## 6. 在设备上测试 \{#6-test-on-a-device\}
+
+流程与付费墙编辑工具无法运行你的应用代码，因此其画布只显示备用内容。要预览滑块效果：
+
+1. [发布流程](builder-save-publish)。若要查看最新发布版本而非缓存版本，请将设备注册为[测试设备](test-devices)。
+2. 运行包含 resolver 的应用构建版本。打开对应界面，拖动或点击滑块至 `5`，确认流程中的文字变为 `Target: 5 workouts per week`。
+
+如需测试备用内容，让 `CustomElementsResolver` 返回 `null`（iOS 上为 `nil`），然后重新打开该界面。
+
+要了解为什么出现备用付费墙而非滑块，请按照 Kotlin Multiplatform 指南中[在设备上测试](kmp-flow-custom-elements#test-on-a-device)部分的说明操作。
