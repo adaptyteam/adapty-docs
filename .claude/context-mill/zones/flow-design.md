@@ -197,10 +197,10 @@ article for platform X" as a gap — coverage review isn't in scope for this too
   `builder-inputs-and-forms` (the **State** item: text fields only), `onboarding-actions` (**Set variable**), and
   `builder-navigation-actions` (the router card). A change to which elements can have custom states, or to the
   priority order, touches the table and the priority list in `builder-element-states` first.
-- **A date or time picker's answer in a text element has four copies (2026-12-10).**
+- **A date or time picker's answer in a text element has an owner and four mentions (2026-12-10).**
   `builder-inputs-and-forms#show-a-picked-date-or-time-in-a-text-element` owns the formats, the format menu, the
   Date & Time combination, and the canvas preview. One mention each: `flow-formulas` (the paragraph after the date
-  format table: same date formats, **Same as picker** in place of **Variable default**), `onboarding-variables`
+  format table: the same date formats, with a pointer), `onboarding-variables`
   (`flow-logic`: the paragraph after step 4 of "Use variables in text"), `paywall-device-compatibility-preview`
   (`flow-logic`: the **Elements** bullet's preview forms), and `flow-common-issues` (the republish entry). A change to
   the picker's **Format** options, to the menu labels, or to the five Date-variable formats touches the owner table

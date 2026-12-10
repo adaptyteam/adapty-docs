@@ -872,8 +872,8 @@ needed in place.
   (the action check refuses only Date variables and formulas). Documented in `builder-inputs-and-forms` and
   `flow-common-issues#a-picked-date-or-time-shows-as-a-number`.
 - **Republish, per publication.** A flow last published before 2026-12-10 shows the number until it is published
-  again; no SDK update (developer, 2026-12-10; the `date_time` converter is in AdaptySDK-iOS since tag 4.0.0,
-  `Sources.UIBuilder/UISchema/Converters/Schema.Converter.swift`; the Android SDK was not checked). **Publish to Live** is disabled after a
+  again; no SDK update (developer, 2026-12-10; the `date_time` converter is in AdaptySDK-iOS since tag 4.0.0
+  (`Schema.AnyConverter.swift`; `Schema.Converter.swift` from 4.2.2); the Android SDK was not checked). **Publish to Live** is disabled after a
   publish until an edit; selecting a format in the text's menu writes to the text node, so it counts (developer,
   2026-12-10). Other unpublished edits go live with it.
 - **Preview values.** On the Variables panel's **Elements** tab, a picker answer takes `DD.MM.YYYY`, `HH:mm`, or
