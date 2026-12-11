@@ -1,6 +1,6 @@
 ---
 title: "Comandos de paywalls"
-description: "Comandos de la CLI de Adapty para listar, leer, crear y actualizar paywalls, listar los placements que muestran un paywall y leer métricas de paywalls."
+description: "Comandos de la CLI de Adapty para listar, leer, crear, actualizar, archivar y restaurar paywalls, listar los placements que muestran un paywall y leer métricas de paywalls."
 metadataTitle: "Comandos CLI de Paywalls | Documentación de Adapty"
 ---
 
@@ -101,6 +101,58 @@ El comando reemplaza todos los campos del paywall, incluida la lista completa de
 | `--builder-screenshot-id` | Sin `--file` | ID de imagen de la captura de pantalla del builder, o `null` |
 | `--web-purchase-url` | Sin `--file` | URL de compra web, o `null` |
 | `--product-id` | No | Obsoleto: usa `--products`. Establece productos sin oferta ni plan de facturación |
+
+## adapty paywalls archive \{#adapty-paywalls-archive\}
+
+Archiva un [paywall](paywalls) que ya no uses. Esto corresponde a **Archive** en el dashboard (consulta [Archivar paywalls](archive-paywalls)). Para volver a usarlo, [restáuralo](#adapty-paywalls-restore).
+
+```bash
+adapty paywalls archive --app <app-id> <paywall-id>
+```
+
+| Argumento | Descripción |
+|---|---|
+| `paywall-id` | ID del paywall (UUID) |
+
+| Flag | Requerido | Descripción |
+|---|---|---|
+| `--app` | Sí | ID de la app (UUID) |
+| `--yes`, `-y` | No | Archivar sin confirmación. Requerido con `--json`, en una tubería o sin terminal |
+
+Antes de enviar la solicitud a Adapty, el comando muestra lo que hará el archivado y pregunta `Apply? [y/N]`. Si respondes `y` o `yes`, el comando archiva el paywall. Para cualquier otra respuesta, el comando termina con el código 1 y no envía ninguna solicitud. Con `--json`, en un pipe o sin terminal, el comando no puede preguntar: sin `--yes`, termina con el código 6 (`confirm_required`) y no envía ninguna solicitud.
+
+El comando muestra `Archived paywall <paywall-id>.` Con `--json`, devuelve `{"id": "<paywall-id>", "deleted": true}`. El SDK puede conservar la respuesta anterior en su caché hasta 20 minutos después del archivado.
+
+Adapty rechaza el archivo y no realiza ningún cambio en estos casos. El comando imprime el mensaje de Adapty y sale con el código 4:
+
+| Mensaje | Qué hacer |
+|---|---|
+| `Paywall can not be removed while it is in use.` | Un placement activo o una prueba A/B usa el paywall: una prueba activa, en borrador o completada. El comando muestra solo este mensaje. Para encontrar los usos, ejecuta el archivo nuevamente con `--json --yes`: los placements están en `error.data.placements`, con los IDs de placement en `placement.placement_id` y `placement.developer_id` de cada entrada. Las pruebas están en `error.data.ab_tests`, cada una con `ab_test_id` y `title`. En modo texto, usa [`paywalls placements`](#adapty-paywalls-placements) y `adapty ab-tests list --app <app-id> --type paywall`. Elimina el paywall de cada placement. [Archiva](developer-cli-ab-tests#archive-a-test) cada una de estas pruebas. Para archivar una prueba activa, primero [detenla](developer-cli-ab-tests#stop-a-test). Luego archiva el paywall de nuevo. |
+| `Paywall belongs to flow "<flow>" and cannot be modified directly.` | El paywall forma parte del flow indicado en el mensaje, y ese flow no está archivado. Para dejar de mostrar el paywall, modifica o [archiva](developer-cli-flows#adapty-flows-archive) ese flow. |
+
+Un archivo de un paywall que ya está archivado vuelve a ejecutarse correctamente. Para volver a utilizar el paywall, restáuralo.
+
+## adapty paywalls restore
+
+Restaura un [paywall](paywalls) archivado.
+
+```bash
+adapty paywalls restore --app <app-id> <paywall-id>
+```
+
+| Argument | Description |
+|---|---|
+| `paywall-id` | Paywall ID (UUID) |
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+
+El comando se ejecuta sin confirmación, porque una restauración simplemente devuelve el paywall. No necesita `--yes`, tampoco con `--json` ni en un pipe.
+
+El comando devuelve el paywall restaurado. Adapty no añade el paywall a ningún placement. Restaurar un paywall que no está archivado no cambia nada.
+
+Adapty se niega a restaurar un paywall que forma parte de un flow que no está archivado, con el mensaje `Paywall belongs to flow "<flow>" and cannot be modified directly.` El comando termina con el código de salida 4.
 
 ## adapty paywalls placements
 

@@ -1,10 +1,10 @@
 ---
 title: "ペイウォールコマンド"
-description: "ペイウォールの一覧取得、読み込み、作成、更新、ペイウォールを表示するプレースメントの一覧取得、ペイウォール指標の読み込みを行う Adapty CLI コマンドです。"
+description: "ペイウォールの一覧取得、読み取り、作成、更新、アーカイブ、復元、ペイウォールを表示するプレースメントの一覧取得、ペイウォール指標の読み取りを行う Adapty CLI コマンド。"
 metadataTitle: "ペイウォール CLI コマンド | Adapty ドキュメント"
 ---
 
-これらの Adapty CLI コマンドは、[ペイウォール](paywalls)と各ペイウォールが販売するプロダクトを管理し、指標を読み込みます。
+これらの Adapty CLI コマンドは、[ペイウォール](paywalls)および各ペイウォールで販売するプロダクトを管理し、指標を読み取ります。
 
 ## adapty paywalls list \{#adapty-paywalls-list\}
 
@@ -101,6 +101,58 @@ adapty paywalls update --app <app-id> <paywall-id> --file paywall.json
 | `--builder-screenshot-id` | `--file` なしの場合 | ビルダースクリーンショットの画像 ID、または `null` |
 | `--web-purchase-url` | `--file` なしの場合 | Web 購入 URL、または `null` |
 | `--product-id` | いいえ | 非推奨：`--products` を使用してください。オファーと料金プランなしでプロダクトを設定します |
+
+## adapty paywalls archive
+
+使用しなくなった[ペイウォール](paywalls)をアーカイブします。ダッシュボードでは **Archive** に相当します（[ペイウォールのアーカイブ](archive-paywalls)を参照）。再度使用する場合は、[復元](#adapty-paywalls-restore)してください。
+
+```bash
+adapty paywalls archive --app <app-id> <paywall-id>
+```
+
+| 引数 | 説明 |
+|---|---|
+| `paywall-id` | ペイウォール ID（UUID） |
+
+| フラグ | 必須 | 説明 |
+|---|---|---|
+| `--app` | Yes | アプリ ID（UUID） |
+| `--yes`, `-y` | No | 確認なしでアーカイブします。`--json` と組み合わせる場合、パイプ経由の場合、またはターミナルがない場合に必要です |
+
+コマンドはリクエストを Adapty に送信する前に、アーカイブの内容を表示し、`Apply? [y/N]` と確認を求めます。`y` または `yes` と答えるとコマンドはペイウォールをアーカイブします。それ以外の答えの場合、コマンドはコード 1 で終了し、リクエストは送信されません。`--json` を使用している場合、パイプ経由の場合、またはターミナルがない場合、コマンドは確認を求めることができません。その場合、`--yes` なしではコード 6（`confirm_required`）で終了し、リクエストは送信されません。
+
+コマンドは `Archived paywall <paywall-id>.` と表示します。`--json` を使用した場合は `{"id": "<paywall-id>", "deleted": true}` を返します。SDK はアーカイブ後、最大 20 分間キャッシュ内に古いレスポンスを保持することがあります。
+
+Adapty はこれらのケースでアーカイブを拒否し、何も変更しません。コマンドはAdaptyのメッセージを出力し、コード4で終了します：
+
+| メッセージ | 対処方法 |
+|---|---|
+| `Paywall can not be removed while it is in use.` | ライブのプレースメントまたは A/B テスト（ライブ・ドラフト・完了済みを問わず）がそのペイウォールを使用しています。コマンドはこのメッセージのみを出力します。使用箇所を特定するには、`--json --yes` を付けて再度 archive を実行してください。プレースメントは `error.data.placements` に含まれており、各エントリの `placement.placement_id` と `placement.developer_id` でプレースメント ID を確認できます。テストは `error.data.ab_tests` に含まれており、それぞれ `ab_test_id` と `title` があります。テキストモードでは [`paywalls placements`](#adapty-paywalls-placements) および `adapty ab-tests list --app <app-id> --type paywall` を使用してください。各プレースメントからペイウォールを削除し、該当するテストを[アーカイブ](developer-cli-ab-tests#archive-a-test)してください。ライブのテストをアーカイブするには、まず[停止](developer-cli-ab-tests#stop-a-test)してください。その後、ペイウォールを再度アーカイブしてください。 |
+| `Paywall belongs to flow "<flow>" and cannot be modified directly.` | このペイウォールはメッセージに示されたフローの一部であり、そのフローはアーカイブされていません。ペイウォールの表示を停止するには、該当のフローを変更するか[アーカイブ](developer-cli-flows#adapty-flows-archive)してください。 |
+
+すでにアーカイブされているペイウォールを再度アーカイブしても成功します。ペイウォールを再度使用するには、復元してください。
+
+## adapty paywalls restore
+
+アーカイブされた[ペイウォール](paywalls)を復元します。
+
+```bash
+adapty paywalls restore --app <app-id> <paywall-id>
+```
+
+| 引数 | 説明 |
+|---|---|
+| `paywall-id` | ペイウォール ID（UUID） |
+
+| フラグ | 必須 | 説明 |
+|---|---|---|
+| `--app` | Yes | アプリ ID（UUID） |
+
+このコマンドは確認なしで実行されます。復元はペイウォールを元に戻すだけであるため、`--yes` は不要です。`--json` 指定時やパイプ経由でも同様です。
+
+コマンドは復元されたペイウォールを返します。Adapty はペイウォールをいずれのプレースメントにも追加しません。アーカイブされていないペイウォールを復元しても何も変わりません。
+
+Adapty は、アーカイブされていないフローに属するペイウォールを復元しようとすると、`Paywall belongs to flow "<flow>" and cannot be modified directly.` というメッセージを表示して拒否します。コマンドはその後、終了コード 4 で終了します。
 
 ## adapty paywalls placements
 

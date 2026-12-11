@@ -1,7 +1,7 @@
 ---
-title: "Flows 命令"
-description: "Adapty CLI 命令，用于创建流程、读写编辑器配置、验证与预览、上传媒体和自定义字体、发布流程、列出并恢复版本、复制以及将流程复制到其他应用，以及读取数据图表和页面漏斗。"
-metadataTitle: "Flows CLI 命令 | Adapty 文档"
+title: "流程命令"
+description: "Adapty CLI 命令，用于创建、归档和恢复流程，读写其编辑工具配置，验证和预览，上传媒体文件和自定义字体，发布流程，列出和恢复版本，复制流程，将其复制到其他应用，以及读取数据图表和页面漏斗。"
+metadataTitle: "流程 CLI 命令 | Adapty 文档"
 ---
 
 [流程](adapty-flow-builder)是您在 Flow & Paywall Builder 中构建的付费墙和用户引导。CLI 负责管理流程记录、构建器配置、发布以及[版本历史](flow-version-history)。构建器配置是一个大型 JSON 文档，通常由 Flow & Paywall Builder 生成，CLI 本身不会生成该文件。如需在终端中创建或编辑配置，请使用 [flow-generator 技能](flow-generator-skill)，它会为您驱动相关命令。在发布之前，[flow-audit 技能](flow-audit-skill)会检查流程是否已准备好上线。[`fonts` 命令](#custom-fonts)用于上传和管理流程所使用的自定义字体，需要 CLI 0.33.0 或更高版本。[`flows duplicate --to-app`](#copy-a-flow-to-another-app) 命令可将流程复制到同一账号下的另一个应用，需要 CLI 0.36.0 或更高版本。`flows metrics` 命令用于读取[流程数据图表](flow-metrics)页面的数据，需要 CLI 0.15.0 或更高版本。`flows funnel` 命令用于读取[流程漏斗](flow-funnel)数据，需要 CLI 0.19.0 或更高版本。以下是所有命令的参考列表。
@@ -76,6 +76,59 @@ adapty flows update --app <app-id> <flow-id> --name "Onboarding v2"
 |---|---|---|
 | `--app` | 是 | 应用 ID（UUID） |
 | `--name` | 是 | 新流程名称 |
+
+## adapty flows archive \{#adapty-flows-archive\}
+
+归档不再使用的流程。对应看板中的 **Archive** 操作（参见[归档流程](archive-flows)）。已归档的流程无法编辑或复制。如需重新使用，请[恢复](#adapty-flows-restore)它。
+
+```bash
+adapty flows archive --app <app-id> <flow-id>
+```
+
+| 参数 | 说明 |
+|---|---|
+| `flow-id` | 流程 ID（UUID） |
+
+| 标志 | 是否必填 | 说明 |
+|---|---|---|
+| `--app` | 是 | 应用 ID（UUID） |
+| `--yes`, `-y` | 否 | 不询问直接归档。在使用 `--json`、管道或无终端环境时必填 |
+
+:::warning
+归档前，请先从所有[版位](placements)中移除该流程，使用 [`placements update`](developer-cli-placements#adapty-placements-update)。切勿归档正在使用中的流程。
+:::
+
+在命令向 Adapty 发送请求之前，它会打印此次归档操作的说明，并询问 `Apply? [y/N]`。若输入 `y` 或 `yes`，命令将执行归档。输入其他内容则命令以退出码 1 退出，不发送任何请求。使用 `--json`、管道模式或无终端环境时，命令无法进行交互询问：若未指定 `--yes`，则以退出码 6（`confirm_required`）退出，不发送任何请求。
+
+命令执行后会打印 `Archived flow "<flow-name>".`，并将该流程状态标记为 `archived`。SDK 可能在归档后最多 20 分钟内仍从缓存中返回旧数据。
+
+Adapty 在以下情况下会拒绝归档操作，不做任何更改。命令会打印 Adapty 的错误信息并以退出码 4 退出：
+
+| 消息 | 处理方法 |
+|---|---|
+| `Flow can not be removed while it is in use.` | 有 A/B 测试正在使用该流程（包括进行中、草稿或已完成的测试）。命令仅打印此消息。要找到这些测试，请在归档时附加 `--json --yes` 参数重新运行：测试信息位于 `error.data.ab_tests` 中，每项包含 `ab_test_id` 和 `title`。或者运行 `adapty ab-tests list --app <app-id> --type flow`，再通过 `adapty ab-tests get` 逐一查看各测试的流程。[归档](developer-cli-ab-tests#archive-a-test)这些测试后，再次归档该流程。如需归档进行中的测试，请先[停止](developer-cli-ab-tests#stop-a-test)它。 |
+
+对已归档的流程再次执行归档操作会成功并返回该流程。若要重新使用该流程，请将其恢复。
+
+## adapty flows restore
+
+恢复已归档的流程。对应看板中的 **Back to active** 操作（参见[恢复流程](archive-flows#restore-a-flow)）。
+
+```bash
+adapty flows restore --app <app-id> <flow-id>
+```
+
+| 参数 | 描述 |
+|---|---|
+| `flow-id` | 流程 ID（UUID） |
+
+| 标志 | 是否必填 | 描述 |
+|---|---|---|
+| `--app` | 是 | 应用 ID（UUID） |
+
+该命令无需确认即可执行，因为恢复操作仅将流程重新激活。无需 `--yes`，使用 `--json` 或管道时同样如此。
+
+流程恢复为归档前的状态，该命令返回此流程。Adapty 不会将已恢复的流程添加到任何版位。对未归档的流程执行恢复操作不会有任何变化。
 
 ## adapty flows publish
 
@@ -677,11 +730,11 @@ adapty flows versions restore --app <app-id> <flow-id> <version-id>
 | 消息 | 处理方式 |
 |---|---|
 | `This flow version is already the current draft.` | 请选择其他版本。 |
-| `Flow version does not exist.` | 该版本 ID 不在此流程的版本列表中。请从 [`flows versions list`](#adapty-flows-versions-list) 获取 ID。 |
-| `Flow version is already being published.` | 等待发布完成后再执行恢复操作。 |
-| `This flow version uses deleted products: …` | 请选择未使用已删除产品的版本。 |
+| `Flow version does not exist.` | 该版本 ID 不在此流程的版本列表中。请从 [`flows versions list`](#adapty-flows-versions-list) 中获取 ID。 |
+| `Flow version is already being published.` | 等待发布完成后再执行还原操作。 |
+| `This flow version uses deleted products: …` | 请选择不包含已删除产品的版本。 |
 | `This flow configuration was already updated by …` | 有团队成员在你读取草稿后对其进行了修改。请重新列出版本并重试。 |
-| `Flow is deleted.` | 该流程已归档。请先在看板中[从归档中恢复](archive-flows#restore-a-flow)。 |
+| `Flow is deleted.` | 该流程已归档。请先使用 [`flows restore`](#adapty-flows-restore) 恢复它。 |
 
 ## adapty flows duplicate \{#adapty-flows-duplicate\}
 

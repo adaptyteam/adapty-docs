@@ -1,10 +1,10 @@
 ---
 title: "Commandes pour les paywalls"
-description: "Commandes CLI Adapty pour lister, lire, créer et mettre à jour les paywalls, lister les placements qui affichent un paywall, et lire les métriques des paywalls."
+description: "Commandes CLI Adapty pour lister, lire, créer, mettre à jour, archiver et restaurer des paywalls, lister les placements qui affichent un paywall, et lire les métriques des paywalls."
 metadataTitle: "Commandes CLI pour les paywalls | Documentation Adapty"
 ---
 
-Ces commandes CLI Adapty gèrent les [paywalls](paywalls) et les produits que chaque paywall propose à la vente, et permettent de consulter leurs métriques.
+Ces commandes CLI Adapty permettent de gérer les [paywalls](paywalls) et les produits que chaque paywall vend, et de lire leurs métriques.
 
 ## adapty paywalls list \{#adapty-paywalls-list\}
 
@@ -101,6 +101,58 @@ La commande remplace chaque champ du paywall, y compris la liste complète des p
 | `--builder-screenshot-id` | Sans `--file` | ID d'image de la capture d'écran du builder, ou `null` |
 | `--web-purchase-url` | Sans `--file` | URL d'achat web, ou `null` |
 | `--product-id` | Non | Obsolète : utilisez `--products`. Définit les produits sans offre ni plan de facturation |
+
+## adapty paywalls archive \{#adapty-paywalls-archive\}
+
+Archivez un [paywall](paywalls) que vous n'utilisez plus. Il s'agit de l'option **Archive** dans le tableau de bord (voir [Archiver les paywalls](archive-paywalls)). Pour réutiliser le paywall, [restaurez-le](#adapty-paywalls-restore).
+
+```bash
+adapty paywalls archive --app <app-id> <paywall-id>
+```
+
+| Argument | Description |
+|---|---|
+| `paywall-id` | ID du paywall (UUID) |
+
+| Flag | Requis | Description |
+|---|---|---|
+| `--app` | Oui | ID de l'application (UUID) |
+| `--yes`, `-y` | Non | Archiver sans confirmation. Requis avec `--json`, dans un pipe, ou sans terminal |
+
+Avant d'envoyer la requête à Adapty, la commande affiche ce que fait l'archivage et demande `Apply? [y/N]`. Si vous répondez `y` ou `yes`, la commande archive le paywall. Pour toute autre réponse, la commande quitte avec le code 1 et n'envoie aucune requête. Avec `--json`, dans un pipe, ou sans terminal, la commande ne peut pas poser la question : sans `--yes`, elle quitte avec le code 6 (`confirm_required`) et n'envoie aucune requête.
+
+La commande affiche `Archived paywall <paywall-id>.` Avec `--json`, elle retourne `{"id": "<paywall-id>", "deleted": true}`. Le SDK peut conserver l'ancienne réponse dans son cache jusqu'à 20 minutes après l'archivage.
+
+Adapty refuse l'archive et ne modifie rien dans ces cas. La commande affiche le message d'Adapty et se termine avec le code 4 :
+
+| Message | Que faire |
+|---|---|
+| `Paywall can not be removed while it is in use.` | Un placement actif ou un test A/B utilise le paywall : un test actif, en brouillon ou terminé. La commande affiche uniquement ce message. Pour trouver les utilisations, relancez l'archivage avec `--json --yes` : les placements se trouvent dans `error.data.placements`, avec les IDs de placement dans `placement.placement_id` et `placement.developer_id` de chaque entrée. Les tests se trouvent dans `error.data.ab_tests`, chacun avec `ab_test_id` et `title`. En mode texte, utilisez [`paywalls placements`](#adapty-paywalls-placements) et `adapty ab-tests list --app <app-id> --type paywall`. Retirez le paywall de chaque placement. [Archivez](developer-cli-ab-tests#archive-a-test) chacun de ces tests. Pour archiver un test actif, [arrêtez-le](developer-cli-ab-tests#stop-a-test) d'abord. Puis archivez de nouveau le paywall. |
+| `Paywall belongs to flow "<flow>" and cannot be modified directly.` | Le paywall fait partie du flow indiqué dans le message, et ce flow n'est pas archivé. Pour arrêter d'afficher le paywall, modifiez ou [archivez](developer-cli-flows#adapty-flows-archive) ce flow. |
+
+Une mise en archive d'un paywall déjà archivé réussit à nouveau. Pour réutiliser le paywall, restaurez-le.
+
+## adapty paywalls restore
+
+Restaurer un [paywall](paywalls) archivé.
+
+```bash
+adapty paywalls restore --app <app-id> <paywall-id>
+```
+
+| Argument | Description |
+|---|---|
+| `paywall-id` | Paywall ID (UUID) |
+
+| Flag | Requis | Description |
+|---|---|---|
+| `--app` | Oui | App ID (UUID) |
+
+La commande s'exécute sans confirmation, car une restauration se contente de remettre le paywall en ligne. Elle ne nécessite pas `--yes`, même avec `--json` ou dans un pipe.
+
+La commande retourne le paywall restauré. Adapty n'ajoute le paywall à aucun placement. Restaurer un paywall qui n'est pas archivé ne change rien.
+
+Adapty refuse de restaurer un paywall qui fait partie d'un flow non archivé, avec le message `Paywall belongs to flow "<flow>" and cannot be modified directly.` La commande se termine alors avec le code 4.
 
 ## adapty paywalls placements
 

@@ -1,6 +1,6 @@
 ---
 title: "Flowsコマンド"
-description: "フローの作成、ビルダー設定の読み書き、バリデーションとプレビュー、メディアとカスタムフォントのアップロード、公開、バージョンの一覧・復元、複製、別アプリへのコピー、指標とスクリーンファンネルの参照を行うAdapty CLIコマンド。"
+description: "フローの作成、アーカイブ、復元、ビルダー設定の読み書き、バリデーションとプレビュー、メディアとカスタムフォントのアップロード、公開、バージョンの一覧と復元、複製、別アプリへのコピー、指標とスクリーンファネルの読み取りを行うAdapty CLIコマンド。"
 metadataTitle: "Flows CLIコマンド | Adapty ドキュメント"
 ---
 
@@ -76,6 +76,59 @@ adapty flows update --app <app-id> <flow-id> --name "Onboarding v2"
 |---|---|---|
 | `--app` | Yes | アプリ ID（UUID） |
 | `--name` | Yes | 新しいフロー名 |
+
+## adapty flows archive \{#adapty-flows-archive\}
+
+使用しなくなったフローをアーカイブします。これはダッシュボードの **Archive** に相当します（[フローのアーカイブ](archive-flows)を参照）。アーカイブされたフローは編集やコピーができません。再度使用するには、[復元](#adapty-flows-restore)してください。
+
+```bash
+adapty flows archive --app <app-id> <flow-id>
+```
+
+| 引数 | 説明 |
+|---|---|
+| `flow-id` | フロー ID（UUID） |
+
+| フラグ | 必須 | 説明 |
+|---|---|---|
+| `--app` | Yes | アプリ ID（UUID） |
+| `--yes`, `-y` | No | 確認なしでアーカイブします。`--json` と組み合わせる場合、パイプ経由の場合、またはターミナルがない場合に必要です |
+
+:::warning
+ライブのフローはアーカイブしないでください。先に [`placements update`](developer-cli-placements#adapty-placements-update) を使って、すべての[プレースメント](placements)から削除してください。
+:::
+
+コマンドがリクエストをAdaptyに送信する前に、アーカイブの内容を表示して `Apply? [y/N]` と確認を求めます。`y` または `yes` と答えると、コマンドはフローをアーカイブします。それ以外の回答の場合、コマンドはコード1で終了し、リクエストは送信されません。`--json` を使用している場合、パイプ経由の場合、またはターミナルがない場合は確認を求めることができません。`--yes` なしでは、コード6（`confirm_required`）で終了し、リクエストは送信されません。
+
+このコマンドは `Archived flow "<flow-name>".` と出力し、フローのステータスが `archived` になります。SDKはアーカイブ後、最大20分間古いレスポンスをキャッシュに保持することがあります。
+
+以下のケースでは、Adaptyはアーカイブを拒否して何も変更しません。コマンドはAdaptyのメッセージを出力し、コード4で終了します。
+
+| メッセージ | 対処方法 |
+|---|---|
+| `Flow can not be removed while it is in use.` | フローがA/B テストで使用されています（ライブ、ドラフト、または完了済みのテスト）。コマンドはこのメッセージのみを出力します。該当のテストを確認するには、`--json --yes` を付けて再度アーカイブコマンドを実行してください。テストの情報は `error.data.ab_tests` に含まれており、それぞれ `ab_test_id` と `title` が記載されています。または `adapty ab-tests list --app <app-id> --type flow` を実行し、`adapty ab-tests get` で各テストのフローを確認することもできます。該当するテストをそれぞれ[アーカイブ](developer-cli-ab-tests#archive-a-test)してから、フローを再度アーカイブしてください。ライブのテストをアーカイブするには、まず[停止](developer-cli-ab-tests#stop-a-test)する必要があります。 |
+
+すでにアーカイブされているフローのアーカイブ操作は成功し、そのフローを返します。フローを再び使用するには、復元してください。
+
+## adapty flows restore
+
+アーカイブされたフローを復元します。これはダッシュボードの **Back to active** に相当します（[フローを復元する](archive-flows#restore-a-flow)を参照）。
+
+```bash
+adapty flows restore --app <app-id> <flow-id>
+```
+
+| 引数 | 説明 |
+|---|---|
+| `flow-id` | フロー ID（UUID） |
+
+| フラグ | 必須 | 説明 |
+|---|---|---|
+| `--app` | はい | アプリ ID（UUID） |
+
+このコマンドは確認なしで実行されます。復元はフローを元に戻すだけであるため、`--yes` は不要です。`--json` やパイプでの使用時も同様です。
+
+フローはアーカイブ前の状態に戻り、コマンドはそのフローを返します。Adaptyは復元されたフローをどのプレースメントにも追加しません。アーカイブされていないフローを復元しても、何も変わりません。
 
 ## adapty flows publish \{#adapty-flows-publish\}
 
@@ -677,11 +730,11 @@ adapty flows versions restore --app <app-id> <flow-id> <version-id>
 | メッセージ | 対処方法 |
 |---|---|
 | `This flow version is already the current draft.` | 別のバージョンを選択してください。 |
-| `Flow version does not exist.` | バージョン ID がこのフローのバージョン一覧に存在しません。[`flows versions list`](#adapty-flows-versions-list) から ID を取得してください。 |
+| `Flow version does not exist.` | バージョン ID がこのフローのバージョン一覧に存在しません。ID は [`flows versions list`](#adapty-flows-versions-list) から取得してください。 |
 | `Flow version is already being published.` | 公開が完了するまで待ってから、再度リストアしてください。 |
-| `This flow version uses deleted products: …` | 削除済みプロダクトを使用していないバージョンを選択してください。 |
+| `This flow version uses deleted products: …` | 削除済みのプロダクトを使用していないバージョンを選択してください。 |
 | `This flow configuration was already updated by …` | チームメンバーがドラフトを読み取った後に変更しています。バージョン一覧を再取得してから再試行してください。 |
-| `Flow is deleted.` | フローはアーカイブされています。先にダッシュボードの[アーカイブからリストア](archive-flows#restore-a-flow)してください。 |
+| `Flow is deleted.` | フローがアーカイブされています。先に [`flows restore`](#adapty-flows-restore) でリストアしてください。 |
 
 ## adapty flows duplicate \{#adapty-flows-duplicate\}
 

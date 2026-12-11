@@ -1,7 +1,7 @@
 ---
 title: "Comandos de flows"
-description: "Comandos de la CLI de Adapty que crean flows, leen y escriben sus configuraciones del builder, los validan y previsualizan, suben archivos multimedia y fuentes personalizadas, los publican, listan y restauran sus versiones, los duplican, los copian a otra app y leen sus métricas y embudo de pantallas."
-metadataTitle: "Comandos de flows de la CLI | Documentación de Adapty"
+description: "Comandos de la CLI de Adapty para crear, archivar y restaurar flows, leer y escribir sus configuraciones del builder, validarlos y previsualizarlos, subir medios y fuentes personalizadas, publicarlos, listar y restaurar sus versiones, duplicarlos, copiarlos a otra app, y leer sus métricas y embudo de pantallas."
+metadataTitle: "Comandos CLI de Flows | Documentación de Adapty"
 ---
 
 Los [flows](adapty-flow-builder) son los paywalls y onboardings que creas en el Flow & Paywall Builder. El CLI gestiona el registro del flow, su configuración del builder, la publicación y el [historial de versiones](flow-version-history). La configuración del builder es un documento JSON de gran tamaño que normalmente genera el Flow & Paywall Builder; el CLI no genera ninguna. Para crear o editar una configuración desde la terminal, usa el [skill flow-generator](flow-generator-skill), que ejecuta estos comandos por ti. Antes de publicar, el [skill flow-audit](flow-audit-skill) comprueba si el flow está listo para producción. Los comandos [`fonts`](#custom-fonts) suben y gestionan las fuentes personalizadas que usan los flows, y requieren la versión 0.33.0 o posterior del CLI. El comando [`flows duplicate --to-app`](#copy-a-flow-to-another-app) copia un flow a otra app de la misma cuenta y requiere la versión 0.36.0 o posterior del CLI. Los comandos `flows metrics` leen los datos de la página de [métricas de flows](flow-metrics) y requieren la versión 0.15.0 o posterior del CLI. Los comandos `flows funnel` leen el [funnel de flows](flow-funnel) y requieren la versión 0.19.0 o posterior del CLI. Los comandos se muestran aquí como referencia.
@@ -76,6 +76,59 @@ adapty flows update --app <app-id> <flow-id> --name "Onboarding v2"
 |---|---|---|
 | `--app` | Yes | ID de la app (UUID) |
 | `--name` | Yes | Nuevo nombre del flow |
+
+## adapty flows archive \{#adapty-flows-archive\}
+
+Archiva un flow que ya no utilizas. Esto corresponde a **Archive** en el dashboard (consulta [Archivar flows](archive-flows)). No puedes editar ni copiar un flow archivado. Para volver a trabajar con él, [restáuralo](#adapty-flows-restore).
+
+```bash
+adapty flows archive --app <app-id> <flow-id>
+```
+
+| Argumento | Descripción |
+|---|---|
+| `flow-id` | ID del flow (UUID) |
+
+| Flag | Requerido | Descripción |
+|---|---|---|
+| `--app` | Sí | ID de la app (UUID) |
+| `--yes`, `-y` | No | Archivar sin confirmación. Requerido con `--json`, en un pipe o sin terminal |
+
+:::warning
+No archives un flow activo. Primero retíralo de cada [placement](placements) con [`placements update`](developer-cli-placements#adapty-placements-update).
+:::
+
+Antes de enviar la solicitud a Adapty, el comando muestra qué hace el archivado y pregunta `Apply? [y/N]`. Si respondes `y` o `yes`, el comando archiva el flow. Con cualquier otra respuesta, el comando termina con el código 1 y no envía ninguna solicitud. Con `--json`, en un pipe o sin terminal, el comando no puede preguntar: sin `--yes`, termina con el código 6 (`confirm_required`) y no envía ninguna solicitud.
+
+El comando imprime `Archived flow "<flow-name>".` y el flow con el estado `archived`. El SDK puede mantener la respuesta anterior en su caché hasta 20 minutos después del archivado.
+
+Adapty rechaza el archivado y no cambia nada en estos casos. El comando imprime el mensaje de Adapty y termina con el código 4:
+
+| Mensaje | Qué hacer |
+|---|---|
+| `Flow can not be removed while it is in use.` | Una prueba A/B utiliza el flow: una prueba activa, en borrador o completada. El comando solo muestra este mensaje. Para encontrar estas pruebas, ejecuta el archivo de nuevo con `--json --yes`: las pruebas están en `error.data.ab_tests`, cada una con `ab_test_id` y `title`. O ejecuta `adapty ab-tests list --app <app-id> --type flow` y luego lee cada prueba con `adapty ab-tests get` para ver sus flows. [Archiva](developer-cli-ab-tests#archive-a-test) cada una de esas pruebas y después archiva el flow de nuevo. Para archivar una prueba activa, primero [detenla](developer-cli-ab-tests#stop-a-test). |
+
+Un archivo de un flow que ya está archivado se realiza correctamente y devuelve el flow. Para volver a usar el flow, restáuralo.
+
+## adapty flows restore
+
+Restaura un flow archivado. Corresponde a **Back to active** en el dashboard (consulta [Restaurar un flow](archive-flows#restore-a-flow)).
+
+```bash
+adapty flows restore --app <app-id> <flow-id>
+```
+
+| Argumento | Descripción |
+|---|---|
+| `flow-id` | ID del flow (UUID) |
+
+| Flag | Requerido | Descripción |
+|---|---|---|
+| `--app` | Sí | ID de la app (UUID) |
+
+El comando se ejecuta sin confirmación, ya que restaurar un flow simplemente lo devuelve al estado activo. No necesita `--yes`, ni con `--json` ni en una tubería.
+
+El flow recupera el estado que tenía antes de archivarse, y el comando devuelve el flow. Adapty no añade el flow restaurado a ningún placement. Restaurar un flow que no está archivado no cambia nada.
 
 ## adapty flows publish
 
@@ -678,10 +731,10 @@ Adapty rechaza la restauración y no realiza ningún cambio en estos casos. El c
 |---|---|
 | `This flow version is already the current draft.` | Elige otra versión. |
 | `Flow version does not exist.` | El ID de versión no está en la lista de versiones de este flow. Obtén el ID con [`flows versions list`](#adapty-flows-versions-list). |
-| `Flow version is already being published.` | Espera a que finalice la publicación y vuelve a restaurar. |
-| `This flow version uses deleted products: …` | Elige una versión que no los utilice. |
-| `This flow configuration was already updated by …` | Un compañero modificó el borrador después de que lo consultaste. Vuelve a listar las versiones y reintenta. |
-| `Flow is deleted.` | El flow está archivado. Primero [restáuralo desde el archivo](archive-flows#restore-a-flow) en el dashboard. |
+| `Flow version is already being published.` | Espera a que termine la publicación y vuelve a restaurar. |
+| `This flow version uses deleted products: …` | Elige una versión que no los use. |
+| `This flow configuration was already updated by …` | Un compañero modificó el borrador después de que lo consultaste. Lista las versiones de nuevo e inténtalo otra vez. |
+| `Flow is deleted.` | El flow está archivado. Restáuralo primero con [`flows restore`](#adapty-flows-restore). |
 
 ## adapty flows duplicate \{#adapty-flows-duplicate\}
 
