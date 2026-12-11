@@ -896,6 +896,25 @@ needed in place.
   (code); not run on a device.
 - **On Changed** is dropped at publish for every input (see `flow-design` Gaps); `onboarding-actions` still lists it.
 
+**Verified 2026-12-10 while documenting picker answers in text elements (builder code and transformer code,
+2026-12-10; the developer's answers).** Labels and display rules are in `flow-design` Gaps.
+
+- **Only text elements format a picker answer.** Since the publish-side change of 2026-12-10, a Date, Time, or Date &
+  Time picker's `.value` in a text element shows as a date or time. In a **Show alert** title or message, an
+  **Open URL** address, and a **Set Variable** value, it stays Unix milliseconds, and publishing shows no warning
+  (the action check refuses only Date variables and formulas). Documented in `builder-inputs-and-forms` and
+  `flow-common-issues#a-picked-date-or-time-shows-as-a-number`.
+- **Republish, per publication.** A flow last published before 2026-12-10 shows the number until it is published
+  again; no SDK update (developer, 2026-12-10; the `date_time` converter is in AdaptySDK-iOS since tag 4.0.0
+  (`Schema.AnyConverter.swift`; `Schema.Converter.swift` from 4.2.2); the Android SDK was not checked). **Publish to Live** is disabled after a
+  publish until an edit; selecting a format in the text's menu writes to the text node, so it counts (developer,
+  2026-12-10). Other unpublished edits go live with it.
+- **Preview values.** On the Variables panel's **Elements** tab, a picker answer takes `DD.MM.YYYY`, `HH:mm`, or
+  `DD.MM.YYYY HH:mm`, the field's placeholder, with two digits in each part and a real date and time. Other text shows
+  on the canvas as typed; no value shows the `{{<id>.value}}` token. Canvas texts format Short, Medium, and Long
+  with the browser, so punctuation can differ from the device.
+- **App code unchanged.** The input callback still delivers Unix milliseconds; the `*-flow-input` articles stay.
+
 **Verified 2026-11-18 for the virtual currency top-up recipe** (AdaptySDK-iOS 4.4.0, AdaptySDK-Android
 4.4.0, builder code read 2026-11-17).
 

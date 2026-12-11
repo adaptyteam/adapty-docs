@@ -197,6 +197,15 @@ article for platform X" as a gap — coverage review isn't in scope for this too
   `builder-inputs-and-forms` (the **State** item: text fields only), `onboarding-actions` (**Set variable**), and
   `builder-navigation-actions` (the router card). A change to which elements can have custom states, or to the
   priority order, touches the table and the priority list in `builder-element-states` first.
+- **A date or time picker's answer in a text element has an owner and four mentions (2026-12-10).**
+  `builder-inputs-and-forms#show-a-picked-date-or-time-in-a-text-element` owns the formats, the format menu, the
+  Date & Time combination, and the canvas preview. One mention each: `flow-formulas` (the paragraph after the date
+  format table: the same date formats, with a pointer), `onboarding-variables`
+  (`flow-logic`: the paragraph after step 4 of "Use variables in text"), `paywall-device-compatibility-preview`
+  (`flow-logic`: the **Elements** bullet's preview forms), and `flow-common-issues` (the republish entry). A change to
+  the picker's **Format** options, to the menu labels, or to the five Date-variable formats touches the owner table
+  first, then the `flow-formulas` table they share. The seven `*-flow-input` articles (`sdk-flows-display`) don't
+  move with it: the app code still receives Unix milliseconds.
 
 ## Boundaries
 
@@ -275,6 +284,7 @@ articles in this zone are plausible and one is right.
 | "the Position toggle disappeared", "Fill and Hug are missing from Width", "the Spacing section is gone", "Fixed is greyed out" | The element and its container both use the **Free** direction. That combination leaves one legal configuration — Absolute position with a fixed width and height — so the builder removes every control that could express another. Rule and remedy in `manage-paywall-ui-elements` (section: Position in a Free container); symptom-first entry in `flow-common-issues`. Verified against builder code, 2026-09-18. |
 | "pre-checked trial switch", "App Store rejected our paywall" | `builder-toggles` — a trial toggle that defaults to "on" can be flagged as a manipulative dark pattern under the App Store Review Guidelines; the documented advice is to default it to off and let users opt in. What flipping it then swaps is `flow-logic` (`onboarding-actions`, `paywall-product-block`). |
 | "Countdown to show the close button doesn't fire", "On timer end never runs" | `flow-timer#delay-when-a-close-button-appears`. A Countdown set to **Hide** that no action targets isn't published, so its **On timer end** never fires; keep it visible with transparent text and its digits (docs PR #717, partly confirmed in builder code 2026-11-10). For delays up to 5 seconds the answer is no Countdown at all: a delayed **Show element** action (`flow-logic`'s `flow-show-hide-animations`). |
+| "the date shows as a number", "the text shows a timestamp instead of the date", "format the date of birth in a sentence", "show 9:30 PM instead of 21:30" | `builder-inputs-and-forms#show-a-picked-date-or-time-in-a-text-element` for the format; `flow-common-issues#a-picked-date-or-time-shows-as-a-number` for the number. Two causes, both real: the flow was last published before 2026-12-10 (republish; **Publish to Live** needs an edit first, and selecting a format in the text counts), or the answer sits in a **Show alert**, **Open URL**, or **Set Variable** action, which keeps the number by design: only text elements format it. |
 | "wheel picker", "scroll picker", "number wheel", "drum picker", "pick weight/height/age on the screen" | `builder-number-picker`. A **date** wheel isn't built: the first version of the element is numbers only, and dates stay with the **Date** input, which opens the system picker on tap (`builder-inputs-and-forms`). Three pickers side by side don't make a date (months as numbers, no day-month check, three events). For a number that can be any value or that users can skip, the **Number** input fits instead. |
 
 ## Gaps and misses
@@ -460,6 +470,34 @@ values including a "Cover" that no longer exists, and described "Fill" as stretc
 - **Screenshots.** `flow-builder/input-templates.webp` shows eight input presets beside a list of nine;
   `add-input.webp` predates the panel's search field. The owner declined both retakes on 2026-11-17 (too laborious;
   not significant). New: `number-picker-settings.webp`, `number-picker-card.webp`.
+
+**Verified 2026-12-10 while documenting picker answers in text elements (builder code and transformer code,
+2026-12-10; the developer's answers; prod screenshots of the released UI).**
+
+- **Labels.** A text element's format menu opens on a click on the variable in the **Content** field. Sections:
+  **Date format** (**Same as picker**, **Short**, **Medium**, **Long**, **Month D**, **Mon D**) for a Date or Date &
+  Time picker's answer; **Time format** (**Same as picker**, **12h**, **24h**) for a Time or Date & Time picker's
+  answer. Each item shows an English example for November 17, 2026, 21:30. The picker setting is **Format** on a
+  Date picker (**DD/MM/YYYY**, **MM/DD/YYYY**, **YYYY-MM-DD**) and on a Time picker (**12-hour**, **24-hour**), and
+  **Date format** plus **Time format** on a Date & Time picker, all in **Picker Settings**, next to **Type**.
+- **What the device shows.** The answer looks like the picker field: **DD/MM/YYYY** is the pattern `dd-MM-yyyy`, so
+  the device shows `17-11-2026`, with hyphens, in the field and in the text (developer, 2026-12-10). **12h** is
+  `h:mm a`; the AM/PM marker comes from the device language's formatter, not verified on a device, so the docs give
+  "9:30 PM" as an English example only. A Date & Time answer is always `<date> <time>`; a format chosen in one
+  section changes only that part.
+- **A new picker stores its format.** Creating any element writes each schema property's default, so a picker from
+  the **Add element** panel stores `dd-mm-yyyy` / `24h` (builder code, 2026-12-10; the developer saw it in a saved
+  prod config). A note in the builder's own docs says a picker with no stored format shows `DD/MM/YYYY` in the panel
+  while the device uses the device style; that holds only for configs written outside the builder (API, CLI). Six of
+  eight reviewers on 2026-12-10 took that note for the common case. Don't.
+- **The Date & Time card adds two pickers.** **Add element** > **Forms & Quiz** > **Input** > **Date & Time** adds a
+  separate Date picker and Time picker, each with its own `.value`; a single Date & Time picker comes only from
+  **Type** (builder code, 2026-12-10; older than this change, kept as is by product decision, 2026-12-10).
+- **Published claim corrected on 2026-12-10:** `builder-inputs-and-forms` said **Date & Time** "Opens a combined
+  picker". It now says the card adds a Date picker and a Time picker.
+- **Reported, not documented.** Converting a Time picker to Date & Time leaves the date with no stored format: the
+  device shows `yyyy-MM-dd` while the panel shows **DD/MM/YYYY**. The **12-hour** caption in the picker's **Format**
+  dropdown says `08:00 AM`, while the device shows `8:00 AM`. Both were raised with the builder team, 2026-12-10.
 
 **A footer no longer needs Vertical scroll (2026-11-27, confirmed by the builder team and checked on
 iOS SDK 4.4.0 and Android SDK 4.3.4).** From 2026-08-24 to 2026-11-27, `builder-containers#footer`,
