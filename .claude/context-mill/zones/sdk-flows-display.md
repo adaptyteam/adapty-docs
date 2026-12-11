@@ -342,19 +342,19 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | android-handling-events | — | dev | 9 | android |
 | android-localizations-and-locale-codes | — | dev | 17 | android |
 | android-paywalls | entry | dev | 4 | android |
-| android-present-paywalls | — | dev | 8 | android |
+| android-present-paywalls | — | dev | 9 | android |
 | android-stripe-payment-sheet | — | dev | 10 | android |
 | android-system-permissions | reference | dev | 28 | android |
 | android-troubleshoot-paywall-builder | — | dev | 3 | android |
 | android-use-fallback-paywalls | — | dev | 1 | android |
-| android-web-paywall | — | dev | 2 | android |
+| android-web-paywall | — | dev | 3 | android |
 | capacitor-flow-input | — | dev | 10 | capacitor |
 | capacitor-flow-screen-views | — | dev | 4 | capacitor |
 | capacitor-get-pb-paywalls | — | dev | 9 | capacitor |
 | capacitor-handle-paywall-actions | — | dev | 8 | capacitor |
 | capacitor-handle-permissions | — | dev | 16 | capacitor |
 | capacitor-handling-events | — | dev | 6 | capacitor |
-| capacitor-localizations-and-locale-codes | — | dev | 11 | capacitor |
+| capacitor-localizations-and-locale-codes | — | dev | 17 | capacitor |
 | capacitor-paywalls | entry | dev | 4 | capacitor |
 | capacitor-present-flows-in-observer-mode | — | dev | 2 | capacitor |
 | capacitor-present-paywalls | — | dev | 9 | capacitor |
@@ -366,14 +366,14 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | flutter-handle-paywall-actions | — | dev | 9 | flutter |
 | flutter-handle-permissions | — | dev | 19 | flutter |
 | flutter-handling-events | — | dev | 9 | flutter |
-| flutter-localizations-and-locale-codes | — | dev | 11 | flutter |
+| flutter-localizations-and-locale-codes | — | dev | 17 | flutter |
 | flutter-paywalls | entry | dev | 4 | flutter |
 | flutter-present-flows-in-observer-mode | — | dev | 2 | flutter |
-| flutter-present-paywalls | — | dev | 10 | flutter |
+| flutter-present-paywalls | — | dev | 11 | flutter |
 | flutter-stripe-payment-sheet | — | dev | 11 | flutter |
 | flutter-troubleshoot-paywall-builder | — | dev | 3 | flutter |
 | flutter-use-fallback-paywalls | — | dev | 1 | flutter |
-| flutter-web-paywall | — | dev | 1 | flutter |
+| flutter-web-paywall | — | dev | 2 | flutter |
 | get-pb-paywalls | — | dev | 11 | ios |
 | handle-paywall-actions | — | dev | 8 | ios |
 | ios-flow-input | — | dev | 11 | ios |
@@ -382,12 +382,12 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | ios-handling-events | — | dev | 16 | ios |
 | ios-paywalls | entry | dev | 4 | ios |
 | ios-present-paywall-builder-paywalls-in-observer-mode | — | dev | 2 | ios |
-| ios-present-paywalls | — | dev | 8 | ios |
+| ios-present-paywalls | — | dev | 9 | ios |
 | ios-stripe-payment-sheet | — | dev | 11 | ios |
 | ios-system-permissions | reference | dev | 33 | ios |
 | ios-troubleshoot-paywall-builder | — | dev | 3 | ios |
 | ios-use-fallback-paywalls | — | dev | 1 | ios |
-| ios-web-paywall | — | dev | 4 | ios |
+| ios-web-paywall | — | dev | 5 | ios |
 | kmp-flow-input | — | dev | 10 | kmp |
 | kmp-flow-screen-views | — | dev | 4 | kmp |
 | kmp-get-pb-paywalls | — | dev | 9 | kmp |
@@ -400,7 +400,7 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | kmp-present-paywalls | — | dev | 16 | kmp |
 | kmp-troubleshoot-paywall-builder | — | dev | 2 | kmp |
 | kmp-use-fallback-paywalls | — | dev | 1 | kmp |
-| kmp-web-paywalls | — | dev | 2 | kmp |
+| kmp-web-paywalls | — | dev | 3 | kmp |
 | localizations-and-locale-codes | — | dev | 17 | ios |
 | react-native-flow-input | — | dev | 10 | react-native |
 | react-native-flow-screen-views | — | dev | 4 | react-native |
@@ -408,7 +408,7 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | react-native-handle-paywall-actions | — | dev | 8 | react-native |
 | react-native-handle-permissions | — | dev | 17 | react-native |
 | react-native-handling-events-1 | — | dev | 6 | react-native |
-| react-native-localizations-and-locale-codes | — | dev | 11 | react-native |
+| react-native-localizations-and-locale-codes | — | dev | 17 | react-native |
 | react-native-paywalls | entry | dev | 4 | react-native |
 | react-native-present-flows-in-observer-mode | — | dev | 3 | react-native |
 | react-native-present-paywalls | — | dev | 16 | react-native |
@@ -417,7 +417,7 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | react-native-use-fallback-paywalls | entry | dev | 0 | react-native |
 | react-native-use-fallback-paywalls-expo | — | dev | 2 | react-native |
 | react-native-use-fallback-paywalls-pure | — | dev | 4 | react-native |
-| react-native-web-paywall | — | dev | 2 | react-native |
+| react-native-web-paywall | — | dev | 3 | react-native |
 | unity-flow-input | — | dev | 10 | unity |
 | unity-flow-screen-views | — | dev | 4 | unity |
 | unity-get-pb-paywalls | — | dev | 11 | unity |
@@ -430,7 +430,7 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | unity-present-paywalls | — | dev | 6 | unity |
 | unity-troubleshoot-paywall-builder | — | dev | 3 | unity |
 | unity-use-fallback-paywalls | — | dev | 1 | unity |
-| unity-web-paywalls | — | dev | 2 | unity |
+| unity-web-paywalls | — | dev | 3 | unity |
 <!-- /mill:auto -->
 ## Reader jobs
 

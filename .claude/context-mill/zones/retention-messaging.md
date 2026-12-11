@@ -155,7 +155,7 @@ Delta from `scope.md` only.
 | retention-messaging | entry | — | 2 | tutorial |
 | retention-messaging-analytics | — | — | 6 | tutorial |
 | retention-messaging-audiences | — | — | 8 | tutorial |
-| retention-messaging-create | — | — | 10 | tutorial |
+| retention-messaging-create | — | — | 11 | tutorial |
 | retention-messaging-setup | — | — | 7 | tutorial |
 <!-- /mill:auto -->
 ## Boundaries
