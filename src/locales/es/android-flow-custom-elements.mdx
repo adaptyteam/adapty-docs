@@ -55,13 +55,13 @@ public class LottieViews {
 ### Requisitos y mejores prácticas \{#requirements-and-best-practices\}
 
 - **Tamaño**:
-  - **Relleno y alineación**: Asegúrate de que la vista nativa encaja en el contenedor que has asignado en el Flow & Paywall Builder, menos el relleno. Si la vista no ocupa toda el área, aparece en la esquina superior inicial de esa área por defecto. Para moverla, cambia la alineación en la sección **Layout** del elemento personalizado.
-  - **Altura Hug**: Si la altura del elemento personalizado está configurada como **Hug**, una vista que se estira para ocupar el espacio disponible (como una lista lazy) se colapsará o se estirará hasta la altura de la pantalla. Asigna al elemento personalizado una altura [**Fixed**](flow-custom-elements#add-and-configure) en su lugar.
+  - **Relleno y alineación**: Asegúrate de que la vista nativa encaje en el contenedor que has asignado en el Flow & Paywall Builder, descontando el padding. Si la vista no ocupa toda el área, aparece por defecto en la esquina superior inicial de esa área. Para moverla, cambia la alineación en la sección **Layout** del elemento personalizado.
+  - **Altura Hug**: Si la altura del elemento personalizado está configurada como **Hug**, una vista que se expande para llenar el espacio disponible (como una lista lazy) se colapsará o se estirará hasta la altura de la pantalla. Asigna al elemento personalizado una altura [**Fixed**](flow-custom-elements#add-and-configure) en su lugar.
 - **Tema**: Para mostrar un composable con los colores y fuentes de tu app en una pantalla construida con Views, envuélvelo en tu tema de Compose.
-- **Acciones de flow**: La vista nativa no puede ejecutar acciones de flow, como la transición a la siguiente pantalla. Puede [enviar valores a variables del flow](#send-values-to-the-flow), y un disparador **On app value** de la pantalla puede ejecutar una acción para ese valor. Mantén los botones de navegación, compra y otros que los usuarios necesiten en ambos casos fuera del elemento personalizado.
+- **Acciones de flow**: La vista nativa no puede ejecutar acciones de flow, como la transición a la siguiente pantalla. En su lugar, puede [enviar un valor a una variable personalizada](#send-values-to-the-flow). Un disparador [**On app value**](onboarding-actions#on-app-value) para esa variable puede ejecutar la transición u otra acción de flow. Para mostrar botones de navegación, botones de compra y otros botones junto con la vista nativa, colócalos fuera del elemento personalizado. Los botones dentro del elemento personalizado forman parte del fallback.
 - **Elementos seleccionables**: Mantén el elemento personalizado fuera de las tarjetas de producto y otros [elementos seleccionables](flow-selectable-elements). Cuando cambia la selección, la vista nativa puede perder su estado.
-- **Gestión de la navegación**: Cuando el usuario pasa a la siguiente pantalla, el SDK elimina la vista nativa de la pantalla. Detén lo que la vista haya iniciado, como sesiones de cámara, reproductores y actualizaciones de ubicación:
-  - **Composable**: Usa el bloque `onDispose` de un `DisposableEffect`. Para trabajo asíncrono, usa `LaunchedEffect`: Compose lo cancela cuando el composable abandona la composición.
+- **Gestión de la navegación**: Cuando el usuario avanza a la siguiente pantalla, el SDK elimina la vista nativa de la pantalla. Detén lo que la vista haya iniciado, como sesiones de cámara, reproductores y actualizaciones de ubicación:
+  - **Composable**: Usa el bloque `onDispose` de un `DisposableEffect`. Para trabajo asíncrono, usa `LaunchedEffect`: Compose lo cancela cuando el composable sale de la composición.
   - **Android `View`**: Sobreescribe `onDetachedFromWindow` en tu subclase de `View`, o añade un `View.OnAttachStateChangeListener` a la `View`.
 
   Cuando el usuario regresa, o tras un cambio de configuración como una rotación, el SDK vuelve a llamar al resolver y crea una nueva vista nativa sin el estado de la anterior.
@@ -329,23 +329,28 @@ Si usas `AdaptyCustomElementsResolver.of` en lugar de clases de resolución, com
 
 ## Leer valores del flow \{#read-values-from-the-flow\}
 
-El autor del flow configura los [**Payload** y **Variables**](flow-custom-elements#data) en la configuración del elemento personalizado. La vista nativa los recibe a través de un `AdaptyCustomElementContext`:
+La vista nativa puede leer datos del flow para mostrar contenido diferente en distintos flows y locales. Le das acceso a la vista nativa a dos tipos de datos del flow, en los [ajustes del elemento personalizado](flow-custom-element-data):
 
-- **Composable**: La lambda de `AdaptyCustomElementContent.compose` recibe el contexto. Cuando un valor que el composable leyó cambia, Compose lo recompone.
-- **Android `View`**: Las funciones `factory` y `update` de `AdaptyCustomElementContent.view` reciben el contexto. Cuando un valor que `update` leyó cambia, el SDK vuelve a ejecutar `update` y mantiene la misma `View`.
+- **Elementos de payload**: Cadenas de texto, números, imágenes y valores booleanos que estableces para el elemento personalizado en cada flow.
+- **Valores de variables**: El valor actual de una variable personalizada, como el objetivo que el usuario seleccionó en una pantalla anterior.
 
-| Configuración de elemento personalizado | Miembro de contexto | Resultado |
+La vista nativa recibe estos valores a través de un `AdaptyCustomElementContext`:
+
+- **Composable**: El lambda de `AdaptyCustomElementContent.compose` recibe el contexto. Cuando un valor del contexto cambia, Jetpack Compose redibuja cada composable que lee ese valor.
+- **Android `View`**: Las funciones `factory` y `update` de `AdaptyCustomElementContent.view` reciben el contexto. Cuando un valor del contexto cambia y la función `update` lee ese valor, el SDK vuelve a ejecutar `update` en el `View` que creó la función `factory`.
+
+| Datos del flow | Miembro del contexto | Resultado |
 |---|---|---|
-| Campos Payload de tipo **Number** y **Boolean** | `payloadMap` | Un mapa con el valor de cada campo bajo su **Name**. Los números enteros son `Long`, el resto son `Double`. Para parsear el JSON manualmente, usa `payloadString` |
-| Un campo Payload de tipo **Text** | `textContent(id)`, `annotatedString(id)`, `text(id)`, o `textView(context, id)` | Un composable con el texto, el texto como `AnnotatedString` o como `CharSequence` con spans, o un `View` de Android con el texto. El texto usa el idioma seleccionado para el flow y los valores actuales de sus variables de flow. Cuando el idioma no tiene valor, el texto usa el valor predeterminado |
-| Un campo Payload de tipo **Image** | `imageContent(id)`, `asset(id)`, o `imageView(context, id)` | Un composable con la imagen, la imagen como `AdaptyUiAsset`, o un `View` de Android con la imagen. La imagen ocupa el tamaño que le indiques y muestra una vista previa hasta que carga |
-| Una fila de tipo **Variables** con el campo a la izquierda, o **Both ways** | `binding(key, type)` | El valor actual de la variable, convertido a `Boolean`, `Int`, `Long`, `Float`, `Double` o `String` |
+| Elementos Payload de tipo **Number** y **Boolean** | `payloadMap` | Un `Map` de nombres de elementos a valores, como `mapOf("max" to 10L, "labels" to true)`. Tu app recibe números enteros como `Long` y otros números como `Double`. Para parsear los valores tú mismo, léelos como cadena JSON desde la propiedad `payloadString` |
+| Un elemento Payload de tipo **Text** | `textContent(id)`, `annotatedString(id)`, `text(id)` o `textView(context, id)` | Un composable con el texto del elemento Payload, ese texto como `AnnotatedString` o `CharSequence` con spans, o un `View` de Android con ese texto. El texto está en el idioma seleccionado para el flow. Si el flow no tiene traducción para ese idioma, el texto aparece en el idioma predeterminado. Si insertas una variable del flow en el texto, el texto contiene el valor actual de la variable |
+| Un elemento Payload de tipo **Image** | `imageContent(id)`, `asset(id)` o `imageView(context, id)` | Un composable con la imagen, la imagen como `AdaptyUiAsset`, o un `View` de Android con la imagen. El composable o `View` estira la imagen hasta ocupar su propio tamaño, así que dale las proporciones de la imagen del elemento Payload. Se muestra una vista previa de la imagen hasta que se carga la imagen completa |
+| Una [variable personalizada](flow-custom-element-data#read-custom-variables-in-the-native-view) que tu código lee por nombre, como `goal` en la ecuación `goal = user_goal`, o `zoom` en la ecuación **Both ways** `zoom <-> map_zoom` | `binding(key, type)` | El valor actual de la variable, convertido al tipo de dato que pases: `Boolean`, `Int`, `Long`, `Float`, `Double` o `String` |
 
-Si una búsqueda devuelve `null`, muestra un valor predeterminado o tu propio contenido en el composable o la vista de Android. El resolver solo recibe el Type y el ID. Para mostrar el fallback del builder, devuelve `null` cuando el resolver pueda decidir sin el contexto del elemento.
+Cuando el nombre que pasa tu código no coincide con ningún elemento del Payload ni con ninguna ecuación de lectura, el miembro del contexto devuelve `null`. En ese caso, usa un valor por defecto en tu código, como `99` cuando el elemento personalizado no tiene ningún elemento `max`. No puedes mostrar el fallback para un valor que falta: el resolver solo recibe el Type y el ID, no el contexto.
 
-Llama a `textView` e `imageView` en `factory`. Cada llamada crea una nueva `View`.
+Llama a `textView` e `imageView` en la función `factory`, no en la función `update`: crean una nueva `View` cada vez.
 
-La siguiente vista del Type `age_picker` lee el campo Number `max`, el campo Boolean `labels`, el campo Text `title`, el campo Image `avatar` y la fila `goal = user_goal`:
+La siguiente vista del tipo `age_picker` lee un elemento de Payload de tipo Número, Booleano, Texto e Imagen, y la variable `user_goal`:
 
 <Tabs groupId="current-os" queryString>
 <TabItem value="kotlin" label="Kotlin" default>
@@ -354,17 +359,17 @@ La siguiente vista del Type `age_picker` lee el campo Number `max`, el campo Boo
 
 @Composable
 fun AgePicker(context: AdaptyCustomElementContext) {
-    // Number and Boolean Payload fields, such as max = 10 and labels = true
+    // Number and Boolean Payload items, such as max = 10 and labels = true
     val payload = context.payloadMap.orEmpty()
     val maxAge = ((payload["max"] as? Number)?.toDouble()?.toInt() ?: 99).coerceAtLeast(1)
     val showsLabels = payload["labels"] as? Boolean ?: false
-    // the row goal = user_goal: the current value of the user_goal variable
+    // the equation goal = user_goal: the current value of the user_goal variable
     val goal = context.binding("goal", String::class.java)
     var age by remember { mutableIntStateOf(1) }
 
     Column {
-        context.imageContent("avatar")?.let { image -> image(Modifier.height(80.dp)) } // Image Payload field
-        context.textContent("title")?.let { title -> title(Modifier) } // Text Payload field
+        context.imageContent("avatar")?.let { image -> image(Modifier.height(80.dp)) } // Image Payload item
+        context.textContent("title")?.let { title -> title(Modifier) } // Text Payload item
         if (goal != null) {
             Text("Your goal: $goal")
         }
@@ -395,13 +400,13 @@ public class AgePickerLayout extends LinearLayout {
         super(context);
         setOrientation(VERTICAL);
 
-        // Number and Boolean Payload fields, such as max = 10 and labels = true
+        // Number and Boolean Payload items, such as max = 10 and labels = true
         Map<String, Object> payload = elementContext.getPayloadMap();
         Object max = payload != null ? payload.get("max") : null;
         int maxAge = Math.max(1, max instanceof Number ? (int) ((Number) max).doubleValue() : 99);
         boolean showsLabels = payload != null && Boolean.TRUE.equals(payload.get("labels"));
 
-        // Image and Text Payload fields: create their views here, not in update
+        // Image and Text Payload items: create their views here, not in update
         View avatar = elementContext.imageView(context, "avatar");
         if (avatar != null) {
             addView(avatar, new LayoutParams(LayoutParams.MATCH_PARENT, 240));
@@ -424,14 +429,14 @@ public class AgePickerLayout extends LinearLayout {
         addView(picker);
     }
 
-    // the row goal = user_goal: update passes the current value of the user_goal variable
+    // the equation goal = user_goal: update passes the current value of the user_goal variable
     public void showGoal(String goal) {
         goalView.setText(goal != null ? "Your goal: " + goal : "");
     }
 }
 ```
 
-En el resolver, crea la vista en `factory` y lee la fila en `update`:
+En el resolvedor, crea la vista en la función `factory` y lee el objetivo actual en la función `update`:
 
 ```java showLineNumbers title="Java"
 if (type.equals("age_picker")) {
@@ -448,24 +453,27 @@ if (type.equals("age_picker")) {
 </TabItem>
 </Tabs>
 
-## Enviar valores al flow \{#send-values-to-the-flow\}
+## Envía valores al flow \{#send-values-to-the-flow\}
 
-Para cambiar una variable del flow desde la vista nativa, llama a `send` en el contexto del elemento. Pasa un mapa con nombres de campo y valores:
+Para enviar la entrada del usuario desde la vista nativa al flow, llama al método `send` en el `AdaptyCustomElementContext` de la vista. Pasa un `Map` de nombres a valores:
 
-- **Nombres de campo**: Los nombres de campo de las filas de **Variables** con la variable a la izquierda, como `user_age = age`, o con **Both ways**.
-- **Valores**: Un `String` para una variable de tipo String, un número para una variable de tipo Number, y un `Boolean` para una variable de tipo Boolean. Una variable de tipo Number no acepta `NaN` ni un valor infinito.
+- **Nombres**: Los nombres en las [ecuaciones que guardan valores](flow-custom-element-data#pass-data-from-a-custom-element-to-the-flow), como `age` en `user_age = age` o `zoom` en `zoom <-> map_zoom`.
+- **Valores**: Un valor del mismo tipo de datos que la variable:
+  - Para una variable **String**, un `String`.
+  - Para una variable **Number**, cualquier `Number`, como un `Int` o un `Double`, excepto `Double.NaN`, `Double.POSITIVE_INFINITY` y `Double.NEGATIVE_INFINITY`.
+  - Para una variable **Boolean**, un `Boolean`.
 
-Para enviar la edad que el usuario selecciona a la fila `user_age = age`:
+Para enviar la edad seleccionada a la variable `user_age`:
 
 <Tabs groupId="current-os" queryString>
 <TabItem value="kotlin" label="Kotlin" default>
 
-En `AgePicker`, reemplaza el `Row` con el siguiente código:
+En `AgePicker`, reemplaza el composable `Row` con el siguiente código:
 
 ```kotlin showLineNumbers title="Kotlin"
 fun changeAge(newAge: Int) {
     age = newAge
-    context.send(mapOf("age" to newAge)) // the row user_age = age
+    context.send(mapOf("age" to newAge)) // the equation user_age = age
 }
 
 Row {
@@ -482,30 +490,32 @@ En el constructor de `AgePickerLayout`, después de crear el picker, añade un l
 
 ```java showLineNumbers title="Java"
 picker.setOnValueChangedListener((numberPicker, oldAge, newAge) ->
-        elementContext.send(Collections.singletonMap("age", newAge)) // the row user_age = age
+        elementContext.send(Collections.singletonMap("age", newAge)) // the equation user_age = age
 );
 ```
 
 </TabItem>
 </Tabs>
 
-El flow escribe cada valor aceptado en la variable de su fila. Los textos, la visibilidad de los elementos y las condiciones que leen la variable se actualizan de inmediato. Si tu app proporciona una [etiqueta personalizada](flow-app-values#update-a-custom-tag-in-the-open-flow) a través de su resolutor de etiquetas, el texto sigue mostrando el valor del resolutor para esa etiqueta.
+Para enviar un valor desde el código de la app fuera de la vista nativa, [llama a `sendAppMessage` en el `AdaptyUI.FlowConfiguration` que tu app usó para mostrar el flow](flow-app-values#send-values-from-a-custom-element), en lugar del método `send` del contexto.
 
-Un [disparador **On app value**](flow-custom-elements#react-to-a-value-from-the-native-view) puede ejecutar una acción, como avanzar a la siguiente pantalla. Una vez que el elemento personalizado abandona la pantalla, el SDK no envía el mensaje y registra una advertencia.
+### Usa los valores en el flow
 
-El log del SDK depende de qué elementos tienen [filas de Variables que reciben valores](flow-custom-elements#variables):
+Cuando tu código envía un valor con el nombre `age`, el flow lo almacena en la variable `user_age`. De inmediato, los elementos de texto que incluyen la variable muestran el nuevo valor. Un elemento con una condición de visibilidad sobre la variable aparece cuando el nuevo valor cumple la condición, y desaparece cuando no la cumple.
 
-- **Ningún elemento del flow tiene una fila que reciba valores**. El mensaje no tiene efecto y el SDK no registra nada.
-- **Otro elemento tiene una fila que recibe valores, pero el emisor en esta pantalla no tiene ninguna**. El mensaje no tiene efecto y el SDK registra una advertencia `no message rows`.
-- **El emisor en esta pantalla tiene una fila que recibe valores**. El flow escribe los valores válidos. Si ignora alguna clave, el SDK registra una advertencia con sus nombres y motivos, sin los valores. Por ejemplo, `customElementMsg <screen> age_picker/main: skipped "color" (unknown key)`.
+Para abrir la siguiente pantalla o ejecutar otra acción del flow cuando los usuarios confirmen su elección, envía un valor en ese momento. Luego añade un [disparador **On app value**](flow-custom-element-data#use-the-saved-input-in-the-flow) para la variable.
 
-Con una fila **Both ways**, un valor que la vista nativa envía vuelve a la vista en `binding` en su siguiente recomposición o `update`. Trata un valor igual al que la vista envió como sin cambios: no lo reenvíes ni reinicies una animación para él. El siguiente slider lee y envía la fila `zoom <-> map_zoom`:
+Cuando el elemento personalizado desaparece de la pantalla, los valores que la vista nativa envía con `send` dejan de actualizar las variables. Para cada uno de estos valores, el SDK escribe una advertencia en Logcat.
+
+### Leer y enviar la misma variable \{#read-and-send-the-same-variable\}
+
+Para leer una variable y enviarle nuevos valores, vincula la variable [en ambas direcciones](flow-custom-element-data#link-a-custom-variable-both-ways-read-and-write). Cuando Jetpack Compose vuelve a dibujar el composable, o el SDK ejecuta de nuevo la función `update`, el método `binding` del contexto devuelve el valor que envió la vista. La vista ya muestra este valor, así que no lo envíes de nuevo ni animes la vista hacia él. El siguiente slider lee la variable `map_zoom` y le envía nuevos valores mediante la ecuación `zoom <-> map_zoom`:
 
 ```kotlin showLineNumbers title="Kotlin"
 
 @Composable
 fun ZoomSlider(context: AdaptyCustomElementContext) {
-    // the row zoom <-> map_zoom: the current value of the map_zoom variable
+    // the equation zoom <-> map_zoom: the current value of the map_zoom variable
     val zoom = context.binding("zoom", Float::class.javaObjectType) ?: 5f
 
     Slider(
@@ -520,11 +530,6 @@ fun ZoomSlider(context: AdaptyCustomElementContext) {
     )
 }
 ```
-
-Tu app puede cambiar una variable de flow de dos maneras. Ambas modifican las mismas variables: las que tienen el checkbox **Set by the app** marcado, con las mismas reglas de tipo y los mismos disparadores **On app value**. Un mismo flow puede usar las dos:
-
-- **`send` del contexto del elemento**: Para un valor que la vista nativa de un elemento personalizado envía, como la edad que el usuario selecciona.
-- **[`sendAppMessage`](flow-app-values#send-the-message) de la configuración del flow**: Para un valor que el código de la app fuera de la vista nativa envía, como el saldo de monedas tras la respuesta de tu servidor.
 
 ## Prueba en un dispositivo \{#test-on-a-device\}
 
@@ -544,18 +549,20 @@ El Flow & Paywall Builder no puede ejecutar el código de tu app, por lo que el 
    - `custom element <type>:<id> is not served by a resolver`: El elemento personalizado no tiene contenido de respaldo y ningún resolver devuelve una vista para él. Verifica cada elemento del paso 4.
    - `content does not report its size`: El composable no tiene altura propia. Dale al elemento personalizado una altura [**Fixed**](flow-custom-elements#add-and-configure).
 
-   El SDK solo registra la advertencia de tamaño para los composables. Si un `View` de Android se queda vacío sin ninguna advertencia, dale también una altura **Fixed** al elemento personalizado.
-6. Si la vista nativa [envía valores](#send-values-to-the-flow), envía cada uno y verifica que el flow los muestre. Si un valor no cambia la variable, verifica que el elemento personalizado tenga una fila de **Variables** con la variable a la izquierda o con **Both ways**, y que el nombre del campo coincida con la clave en tu código. Cuando el flow tenga al menos una fila que reciba valores de una vista nativa, busca una advertencia `customElementMsg` en Logcat. Busca `no message rows` o un motivo para cada clave ignorada:
-   - `unknown key`: Ninguna fila de **Variables** de este elemento personalizado tiene este nombre de campo con la variable a la izquierda o con **Both ways**. Los nombres de campo distinguen entre mayúsculas y minúsculas.
-   - `wrong type`: El valor no tiene el tipo de la variable, como la cadena `"27"` para una variable de tipo Number.
-   - `no message rows`: El elemento personalizado en esta pantalla no tiene ninguna fila con la variable a la izquierda o con **Both ways**. Verifica el Type y el ID en la advertencia.
-7. Para previsualizar el respaldo, devuelve `null` para el Type y abre la pantalla de nuevo.
+   El SDK solo registra la advertencia de tamaño para los composables. Si una `View` de Android queda vacía sin ninguna advertencia, dale también una altura **Fixed** al elemento personalizado.
+6. Si la vista nativa [envía valores](#send-values-to-the-flow), interactúa con la vista hasta que envíe un valor para cada nombre. Verifica que cada nuevo valor aparezca en el flow, por ejemplo, en un elemento de texto. Si un valor no cambia la variable, busca una advertencia `customElementMsg` en Logcat, como `customElementMsg <screen> age_picker/main: skipped "color" (unknown key)`. La advertencia indica el motivo por el que se omitió cada nombre:
+   - `unknown key`: Ninguna ecuación que guarde valores tiene este nombre. Compara el nombre con estas ecuaciones, como `user_age = age` o `zoom <-> map_zoom`. Los nombres distinguen entre mayúsculas y minúsculas.
+   - `wrong type`: El valor no tiene el tipo de dato de la variable, como la cadena `"27"` para una variable de tipo Number.
+   - `no message rows`: El elemento personalizado indicado en la advertencia, como `age_picker/main`, no tiene ninguna ecuación que guarde valores. Para que el flow almacene los valores, añade una ecuación como `user_age = age` en la sección **Variables** de este elemento personalizado.
+
+   Si Logcat muestra otras advertencias del SDK pero no la advertencia `customElementMsg`, ningún elemento personalizado del flow tiene una ecuación que guarde valores. Para que el flow almacene los valores, [añade una ecuación](flow-custom-element-data#save-user-input-to-a-custom-variable) en la sección **Variables** del elemento personalizado con la vista nativa.
+7. Para previsualizar el respaldo, devuelve `null` para el Type y vuelve a abrir la pantalla.
 
 ## Ejemplos \{#examples\}
 
 Cada receta muestra la configuración en el builder y el código para tu app:
 
 - [Mostrar el progreso del usuario con una animación Lottie](android-custom-element-lottie-animation): Un anillo que se rellena a medida que crece una racha.
-- [Mostrar un gráfico interactivo de objetivo de peso en un paywall](android-custom-element-interactive-chart): Un gráfico de objetivo de peso, en el flow de paywall que sigue al flow de onboarding.
-- [Mostrar lugares cercanos en un mapa dentro de un flow](android-custom-element-map): Un mapa de centros de fitness cercanos a cada usuario.
-- [Actualizar una variable de flow desde un input personalizado](android-custom-element-input): Un deslizador de entrenamientos semanales que actualiza una variable personalizada en el flow abierto.
+- [Mostrar un gráfico de objetivo de peso interactivo en un paywall](android-custom-element-interactive-chart): Un gráfico de objetivo de peso en el flow de paywall que sigue al flow de onboarding.
+- [Mostrar lugares cercanos en un mapa en un flow](android-custom-element-map): Un mapa de centros de fitness cercanos a cada usuario.
+- [Guardar la entrada de un slider nativo en una variable personalizada](android-custom-element-input): Un slider que envía el número de entrenamientos por semana seleccionado al flow.
