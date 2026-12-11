@@ -433,7 +433,7 @@ or developer can see and click.
   `flow-selectable-elements`, two bullets in `flow-analytics-ids`, the **Won't block publishing** bullet in
   `builder-save-publish`, `paywall-layout-and-products#analytics`, the `FlowAnswersInAdapty` snippet on the
   seven `*-flow-input` pages, the `isBackendEvent` row of `FlowInputParams`, and the privacy sections
-  `apple-app-privacy#quiz-answers` and `google-play-data-safety#app-activity`. A change to which elements send
+  `apple-app-privacy#answers-to-flow-questions` and `google-play-data-safety#app-activity`. A change to which elements send
   answers (for example a slider) touches all of them.
 
 - **`flow-funnel` ↔ `flow-metrics` ↔ the seven `*-flow-screen-views` guides (added 2026-10-02).**
