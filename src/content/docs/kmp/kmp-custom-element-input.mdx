@@ -1,14 +1,14 @@
 ---
 title: "Update a flow variable from a custom input"
-description: "Add a custom slider input and send each change to a variable in the open flow with sendAppMessage."
+description: "Add a custom slider input and send each change to a variable in the open flow from the native view."
 metadataTitle: "Update a flow variable from a custom input | Kotlin Multiplatform SDK | Adapty Docs"
 ---
 
-Follow this recipe to create a [custom input element](flow-custom-elements) that automatically updates a flow variable. In this example, you add a slider where users pick their weekly workout goal. Your app renders the slider as a native iOS or Android view, and sends each change to your shared Kotlin code, which updates the flow variable with [`sendAppMessage`](flow-app-values). Text and conditional elements on the same screen update right away, without closing the flow.
+Follow this recipe to create a [custom input element](flow-custom-elements) that updates a flow variable. In this example, you add a slider where users pick their weekly workout goal. Your app renders the slider as a native iOS or Android view. In the native code of your app, the view sends each change to the flow with the custom element context: `sendMessage` on iOS and `send` on Android. The flow writes the value to a variable. Text and conditional elements on the same screen update right away, without closing the flow.
 
 ## Before you start
 
-- Update your app to Adapty Kotlin Multiplatform SDK 4.4 or later. SDK 4.3 and earlier show the [fallback content](flow-custom-elements#set-fallback-content) for every custom element and have no `sendAppMessage` method.
+- Update your app to Adapty Kotlin Multiplatform SDK 4.4 or later. SDK 4.3 and earlier show the [fallback content](flow-custom-elements#set-fallback-content) for every custom element.
 - Set up your app to [fetch](kmp-get-pb-paywalls) and [display](kmp-present-paywalls) flows.
 - Set up the native code of your app for custom elements, as in the [Kotlin Multiplatform guide](kmp-flow-custom-elements#before-you-start).
 - On Android, [set up your Android project](kmp-flow-custom-elements#set-up-your-android-project), including Jetpack Compose with Material 3 (`androidx.compose.material3:material3`). The slider view in this recipe is a composable.
@@ -17,16 +17,17 @@ Follow this recipe to create a [custom input element](flow-custom-elements) that
 
 ## 3. Create the slider view
 
-Create a native slider from `1` to `7` for each platform, and call a callback each time the user drags or taps to a new value:
+Create a native slider from `1` to `7` for each platform. Each time the user drags or taps to a new value, the view sends the value under the name `workouts`:
 
 <Tabs groupId="platform" queryString>
 <TabItem value="ios" label="iOS (Swift)" default>
 
 ```swift showLineNumbers title="Swift"
+import AdaptyUIBuilder
 import SwiftUI
 
 struct WorkoutSliderView: View {
-    let onChange: @MainActor (Int) -> Void
+    let context: AdaptyUICustomElementContext
 
     @State private var workouts = 3.0
 
@@ -36,7 +37,8 @@ struct WorkoutSliderView: View {
                 get: { workouts },
                 set: { newValue in
                     workouts = newValue
-                    onChange(Int(newValue))
+                    // the row weekly_workouts = workouts writes this value
+                    context.sendMessage(["workouts": Int(newValue)])
                 }
             ),
             in: 1...7,
@@ -61,17 +63,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.adapty.ui.AdaptyCustomElementContext
 import kotlin.math.roundToInt
 
 @Composable
-fun WorkoutSlider(onChange: (Int) -> Unit) {
+fun WorkoutSlider(context: AdaptyCustomElementContext) {
     var workouts by remember { mutableFloatStateOf(3f) }
 
     Slider(
         value = workouts,
         onValueChange = { newValue ->
             workouts = newValue
-            onChange(newValue.roundToInt())
+            // the row weekly_workouts = workouts writes this value
+            context.send(mapOf("workouts" to newValue.roundToInt()))
         },
         valueRange = 1f..7f,
         steps = 5, // 5 intermediate stops between 1 and 7
@@ -87,25 +91,13 @@ fun WorkoutSlider(onChange: (Int) -> Unit) {
 
 ## 4. Match the slider to the custom element
 
-In `commonMain`, declare a bridge object that holds the callback from your shared code:
-
-```kotlin showLineNumbers title="commonMain"
-object WorkoutSliderBridge {
-    var onSelectWorkouts: ((Int) -> Unit)? = null
-}
-```
-
-Write a [resolver](kmp-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) for each platform that returns the slider for the `workout_slider` Type and the `weekly_workout_slider` ID, and forwards each change to `WorkoutSliderBridge`:
+Write a [resolver](kmp-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) for each platform that returns the slider for the `workout_slider` Type and the `weekly_workout_slider` ID, and passes the element context to the slider:
 
 <Tabs groupId="platform" queryString>
 <TabItem value="ios" label="iOS (Swift)" default>
 
-Import your shared framework (such as `ComposeApp`), forward each slider change to `WorkoutSliderBridge.shared.onSelectWorkouts`, and set the resolver in `iOSApp.swift`:
-
 ```swift showLineNumbers title="Swift"
-import AdaptyUI
 import AdaptyUIBuilder
-import ComposeApp
 import SwiftUI
 
 struct CustomElementsResolver: AdaptyUICustomElementsResolver {
@@ -117,14 +109,12 @@ struct CustomElementsResolver: AdaptyUICustomElementsResolver {
         guard type == "workout_slider", id == "weekly_workout_slider" else {
             return nil // another custom element: show the fallback
         }
-        return AnyView(WorkoutSliderView { workouts in
-            WorkoutSliderBridge.shared.onSelectWorkouts?(KotlinInt(integerLiteral: workouts))
-        })
+        return AnyView(WorkoutSliderView(context: context))
     }
 }
 ```
 
-In `iOSApp.swift`, set the resolver at launch:
+In `iOSApp.swift`, import `AdaptyUI` and set the resolver at launch. If you have no `AppDelegate`, [add one and connect it to your app](kmp-flow-custom-elements#pass-the-resolver-to-the-sdk):
 
 ```swift showLineNumbers title="iosApp/iosApp/iOSApp.swift"
 AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
@@ -133,8 +123,6 @@ AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
 </TabItem>
 <TabItem value="android" label="Android (Kotlin)">
 
-Create the resolver, forward each slider change to `WorkoutSliderBridge.onSelectWorkouts`, and set the resolver in `MainApplication.kt`:
-
 ```kotlin showLineNumbers title="Kotlin"
 import com.adapty.ui.AdaptyCustomElementContent
 import com.adapty.ui.AdaptyCustomElementsResolver
@@ -142,73 +130,35 @@ import com.adapty.ui.AdaptyCustomElementsResolver
 class CustomElementsResolver : AdaptyCustomElementsResolver {
     override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
         if (type == "workout_slider" && id == "weekly_workout_slider") {
-            AdaptyCustomElementContent.compose {
-                WorkoutSlider { workouts ->
-                    WorkoutSliderBridge.onSelectWorkouts?.invoke(workouts)
-                }
-            }
+            AdaptyCustomElementContent.compose { elementContext -> WorkoutSlider(elementContext) }
         } else {
             null // another custom element: show the fallback
         }
 }
 ```
 
-In `MainApplication.kt`, set the resolver in `onCreate`:
+In `MainApplication.kt`, import `com.adapty.ui.AdaptyUI` and set the resolver in `onCreate`:
 
 ```kotlin showLineNumbers title="MainApplication.kt"
-import android.app.Application
-import com.adapty.ui.AdaptyUI
-
-class MainApplication : Application() {
-    override fun onCreate() {
-        super.onCreate()
-        AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
-    }
-}
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
 ```
 
 </TabItem>
 </Tabs>
 
-:::note
-This recipe uses [`sendAppMessage`](flow-app-values#send-the-message) from shared code to update the variable. Do not use `sendMessage` on iOS or `send` on Android in the custom element context — they are reserved for future Adapty capabilities.
-:::
+If your Android app has no `Application` class, [create it and register it in the manifest](kmp-flow-custom-elements#pass-the-resolver-to-the-sdk). Pass the slider resolver with `CustomElementsResolver()`.
 
-## 5. Send values to the open flow from shared code
+If your app already sets an app-wide resolver, add the `workout_slider` case to it instead. See [Pass the resolver to the SDK](kmp-flow-custom-elements#pass-the-resolver-to-the-sdk).
 
-When you create the flow view in `commonMain`, assign `WorkoutSliderBridge.onSelectWorkouts` to call `view.sendAppMessage` with the new value:
+The slider sends its values from the native code with the element context, because the value comes from the native view of the custom element. To send a value from your shared Kotlin code, such as a balance after your server answers, use [`sendAppMessage`](kmp-present-paywalls#send-messages-to-a-flow). Both write to variables with the **Set by the app** checkbox, and one flow can use both.
 
-```kotlin showLineNumbers title="commonMain"
-import com.adapty.kmp.AdaptyUI
-import com.adapty.kmp.models.onSuccess
-import kotlinx.coroutines.launch
-
-viewModelScope.launch {
-    AdaptyUI.createFlowView(flow = flow).onSuccess { view ->
-        WorkoutSliderBridge.onSelectWorkouts = { workouts ->
-            viewModelScope.launch {
-                view.sendAppMessage(
-                    mapOf(
-                        "type" to "set_variables",
-                        "values" to mapOf(
-                            "weekly_workouts" to workouts,
-                        ),
-                    )
-                )
-            }
-        }
-        view.present()
-    }
-}
-```
-
-## 6. Test on a device
+## 5. Test on a device
 
 The Flow & Paywall Builder can't run your app code, so its canvas only shows the fallback. To preview the slider:
 
 1. [Publish the flow](builder-save-publish). To see the latest published version instead of a cached one, register the device as a [test device](test-devices).
 2. Run a build of your app that includes the resolver. Open the screen, drag or tap the slider to `5`, and verify that the text in the flow changes to `Target: 5 workouts per week`.
 
-To test the fallback, make `CustomElementsResolver` return `null` (or `nil` on iOS), and open the screen again.
+To test the fallback, return `null` on Android or `nil` on iOS for `workout_slider` from the resolver. Run the app again and open the flow. Tap **Set target to 5** and verify that the text changes to `Target: 5 workouts per week`.
 
-To find out why the fallback appears instead of the slider, follow the instructions in the [Test on a device](kmp-flow-custom-elements#test-on-a-device) section of the Kotlin Multiplatform guide.
+To find out why the fallback appears instead of the slider, follow the instructions in the [Test on a device](kmp-flow-custom-elements#test-on-a-device) section of the Kotlin Multiplatform guide. To find out why the text doesn't change, verify the mapping and review the SDK log as described in the [iOS](ios-flow-custom-elements#test-on-a-device) and [Android](android-flow-custom-elements#test-on-a-device) guides.
