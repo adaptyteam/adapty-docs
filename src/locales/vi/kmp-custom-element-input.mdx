@@ -1,23 +1,23 @@
 ---
 title: "Cập nhật biến flow từ input tùy chỉnh"
-description: "Thêm input slider tùy chỉnh và gửi mỗi thay đổi đến một biến trong flow đang mở bằng sendAppMessage."
+description: "Thêm input slider tùy chỉnh và gửi mỗi thay đổi đến biến trong flow đang mở từ native view."
 metadataTitle: "Cập nhật biến flow từ input tùy chỉnh | Kotlin Multiplatform SDK | Tài liệu Adapty"
 ---
 
-Làm theo hướng dẫn này để tạo [phần tử tùy chỉnh](flow-custom-elements) tự động cập nhật một biến flow. Trong ví dụ này, bạn thêm một thanh trượt để người dùng chọn mục tiêu tập luyện hàng tuần. Ứng dụng của bạn hiển thị thanh trượt dưới dạng view native trên iOS hoặc Android, và gửi từng thay đổi đến code Kotlin dùng chung, từ đó cập nhật biến flow bằng [`sendAppMessage`](flow-app-values). Các phần tử văn bản và điều kiện trên cùng màn hình sẽ cập nhật ngay lập tức, mà không cần đóng flow.
+Làm theo hướng dẫn này để tạo một [phần tử tùy chỉnh](flow-custom-elements) cập nhật biến trong flow. Trong ví dụ này, bạn thêm một thanh trượt để người dùng chọn mục tiêu tập luyện hàng tuần. Ứng dụng của bạn hiển thị thanh trượt dưới dạng view native trên iOS hoặc Android. Trong code native của ứng dụng, view gửi mỗi thay đổi đến flow thông qua context của phần tử tùy chỉnh: `sendMessage` trên iOS và `send` trên Android. Flow ghi giá trị vào một biến. Các phần tử văn bản và điều kiện trên cùng một màn hình được cập nhật ngay lập tức, không cần đóng flow.
 
 ## Trước khi bắt đầu \{#before-you-start\}
 
-- Cập nhật ứng dụng lên Adapty Kotlin Multiplatform SDK 4.4 trở lên. SDK 4.3 và các phiên bản cũ hơn chỉ hiển thị [nội dung dự phòng](flow-custom-elements#set-fallback-content) cho mọi phần tử tùy chỉnh và không có phương thức `sendAppMessage`.
-- Thiết lập ứng dụng để [tải](kmp-get-pb-paywalls) và [hiển thị](kmp-present-paywalls) flow.
-- Thiết lập code native của ứng dụng cho các phần tử tùy chỉnh, theo [hướng dẫn Kotlin Multiplatform](kmp-flow-custom-elements#before-you-start).
-- Trên Android, [thiết lập dự án Android](kmp-flow-custom-elements#set-up-your-android-project), bao gồm Jetpack Compose với Material 3 (`androidx.compose.material3:material3`). View slider trong recipe này là một composable.
+- Cập nhật ứng dụng của bạn lên Adapty Kotlin Multiplatform SDK 4.4 trở lên. SDK 4.3 và các phiên bản trước đó sẽ hiển thị [nội dung dự phòng](flow-custom-elements#set-fallback-content) cho mọi phần tử tùy chỉnh.
+- Thiết lập ứng dụng của bạn để [tải](kmp-get-pb-paywalls) và [hiển thị](kmp-present-paywalls) các flow.
+- Thiết lập code native trong ứng dụng của bạn cho các phần tử tùy chỉnh, như trong [hướng dẫn Kotlin Multiplatform](kmp-flow-custom-elements#before-you-start).
+- Trên Android, [thiết lập dự án Android của bạn](kmp-flow-custom-elements#set-up-your-android-project), bao gồm Jetpack Compose với Material 3 (`androidx.compose.material3:material3`). Slider view trong hướng dẫn này là một composable.
 
 <CustomElementInputBuilderSetup />
 
-## 3. Tạo slider view \{#3-create-the-slider-view\}
+## 3. Tạo slider view \{#create-the-slider-view\}
 
-Tạo một native slider từ `1` đến `7` cho từng nền tảng, và gọi callback mỗi khi người dùng kéo hoặc chạm vào một giá trị mới:
+Tạo một native slider từ `1` đến `7` cho mỗi nền tảng. Mỗi lần người dùng kéo hoặc nhấn đến một giá trị mới, view sẽ gửi giá trị đó với tên `workouts`:
 
 <Tabs groupId="platform" queryString>
 <TabItem value="ios" label="iOS (Swift)" default>
@@ -25,7 +25,7 @@ Tạo một native slider từ `1` đến `7` cho từng nền tảng, và gọi
 ```swift showLineNumbers title="Swift"
 
 struct WorkoutSliderView: View {
-    let onChange: @MainActor (Int) -> Void
+    let context: AdaptyUICustomElementContext
 
     @State private var workouts = 3.0
 
@@ -35,7 +35,8 @@ struct WorkoutSliderView: View {
                 get: { workouts },
                 set: { newValue in
                     workouts = newValue
-                    onChange(Int(newValue))
+                    // the row weekly_workouts = workouts writes this value
+                    context.sendMessage(["workouts": Int(newValue)])
                 }
             ),
             in: 1...7,
@@ -52,14 +53,15 @@ struct WorkoutSliderView: View {
 ```kotlin showLineNumbers title="Kotlin"
 
 @Composable
-fun WorkoutSlider(onChange: (Int) -> Unit) {
+fun WorkoutSlider(context: AdaptyCustomElementContext) {
     var workouts by remember { mutableFloatStateOf(3f) }
 
     Slider(
         value = workouts,
         onValueChange = { newValue ->
             workouts = newValue
-            onChange(newValue.roundToInt())
+            // the row weekly_workouts = workouts writes this value
+            context.send(mapOf("workouts" to newValue.roundToInt()))
         },
         valueRange = 1f..7f,
         steps = 5, // 5 intermediate stops between 1 and 7
@@ -75,20 +77,10 @@ fun WorkoutSlider(onChange: (Int) -> Unit) {
 
 ## 4. Khớp slider với phần tử tùy chỉnh \{#4-match-the-slider-to-the-custom-element\}
 
-Trong `commonMain`, khai báo một bridge object để lưu callback từ shared code của bạn:
-
-```kotlin showLineNumbers title="commonMain"
-object WorkoutSliderBridge {
-    var onSelectWorkouts: ((Int) -> Unit)? = null
-}
-```
-
-Viết một [resolver](kmp-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) cho từng nền tảng để trả về slider cho Type `workout_slider` và ID `weekly_workout_slider`, đồng thời chuyển tiếp mỗi thay đổi đến `WorkoutSliderBridge`:
+Viết một [resolver](kmp-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) cho từng nền tảng để trả về slider cho Type `workout_slider` và ID `weekly_workout_slider`, đồng thời truyền context của phần tử vào slider:
 
 <Tabs groupId="platform" queryString>
 <TabItem value="ios" label="iOS (Swift)" default>
-
-Nhập framework dùng chung của bạn (chẳng hạn như `ComposeApp`), chuyển tiếp mỗi thay đổi slider đến `WorkoutSliderBridge.shared.onSelectWorkouts`, và đặt resolver trong `iOSApp.swift`:
 
 ```swift showLineNumbers title="Swift"
 
@@ -101,14 +93,12 @@ struct CustomElementsResolver: AdaptyUICustomElementsResolver {
         guard type == "workout_slider", id == "weekly_workout_slider" else {
             return nil // another custom element: show the fallback
         }
-        return AnyView(WorkoutSliderView { workouts in
-            WorkoutSliderBridge.shared.onSelectWorkouts?(KotlinInt(integerLiteral: workouts))
-        })
+        return AnyView(WorkoutSliderView(context: context))
     }
 }
 ```
 
-Trong `iOSApp.swift`, thiết lập resolver khi khởi chạy:
+Trong `iOSApp.swift`, import `AdaptyUI` và thiết lập resolver khi khởi chạy. Nếu bạn chưa có `AppDelegate`, [hãy thêm một cái và kết nối nó với app của bạn](kmp-flow-custom-elements#pass-the-resolver-to-the-sdk):
 
 ```swift showLineNumbers title="iosApp/iosApp/iOSApp.swift"
 AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
@@ -117,75 +107,40 @@ AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
 </TabItem>
 <TabItem value="android" label="Android (Kotlin)">
 
-Tạo resolver, chuyển tiếp mỗi thay đổi slider đến `WorkoutSliderBridge.onSelectWorkouts`, và thiết lập resolver trong `MainApplication.kt`:
-
 ```kotlin showLineNumbers title="Kotlin"
 
 class CustomElementsResolver : AdaptyCustomElementsResolver {
     override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
         if (type == "workout_slider" && id == "weekly_workout_slider") {
-            AdaptyCustomElementContent.compose {
-                WorkoutSlider { workouts ->
-                    WorkoutSliderBridge.onSelectWorkouts?.invoke(workouts)
-                }
-            }
+            AdaptyCustomElementContent.compose { elementContext -> WorkoutSlider(elementContext) }
         } else {
             null // another custom element: show the fallback
         }
 }
 ```
 
-Trong `MainApplication.kt`, đặt resolver trong `onCreate`:
+Trong `MainApplication.kt`, import `com.adapty.ui.AdaptyUI` và thiết lập resolver trong `onCreate`:
 
 ```kotlin showLineNumbers title="MainApplication.kt"
-
-class MainApplication : Application() {
-    override fun onCreate() {
-        super.onCreate()
-        AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
-    }
-}
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
 ```
 
 </TabItem>
 </Tabs>
 
-:::note
-Recipe này sử dụng [`sendAppMessage`](flow-app-values#send-the-message) từ shared code để cập nhật biến. Không sử dụng `sendMessage` trên iOS hoặc `send` trên Android trong ngữ cảnh custom element — chúng được dành riêng cho các tính năng Adapty trong tương lai.
-:::
+Nếu ứng dụng Android của bạn chưa có class `Application`, hãy [tạo và đăng ký nó trong manifest](kmp-flow-custom-elements#pass-the-resolver-to-the-sdk). Truyền slider resolver bằng `CustomElementsResolver()`.
 
-## 5. Gửi giá trị vào flow đang mở từ shared code \{#5-send-values-to-the-open-flow-from-shared-code\}
+Nếu ứng dụng của bạn đã có một resolver toàn cục, hãy thêm case `workout_slider` vào resolver đó thay vì tạo mới. Xem [Truyền resolver cho SDK](kmp-flow-custom-elements#pass-the-resolver-to-the-sdk).
 
-Khi bạn tạo flow view trong `commonMain`, hãy gán `WorkoutSliderBridge.onSelectWorkouts` để gọi `view.sendAppMessage` với giá trị mới:
+Slider gửi các giá trị từ code native kèm theo context của element, vì giá trị đến từ native view của custom element. Để gửi giá trị từ code Kotlin dùng chung, chẳng hạn như số dư sau khi server phản hồi, hãy dùng [`sendAppMessage`](kmp-present-paywalls#send-messages-to-a-flow). Cả hai đều ghi vào các biến có checkbox **Set by the app** được chọn, và một flow có thể dùng cả hai.
 
-```kotlin showLineNumbers title="commonMain"
+## 5. Kiểm tra trên thiết bị \{#5-test-on-a-device\}
 
-viewModelScope.launch {
-    AdaptyUI.createFlowView(flow = flow).onSuccess { view ->
-        WorkoutSliderBridge.onSelectWorkouts = { workouts ->
-            viewModelScope.launch {
-                view.sendAppMessage(
-                    mapOf(
-                        "type" to "set_variables",
-                        "values" to mapOf(
-                            "weekly_workouts" to workouts,
-                        ),
-                    )
-                )
-            }
-        }
-        view.present()
-    }
-}
-```
+Flow & Paywall Builder không thể chạy code ứng dụng của bạn, vì vậy canvas chỉ hiển thị phần dự phòng. Để xem trước slider:
 
-## 6. Kiểm thử trên thiết bị \{#6-test-on-a-device\}
+1. [Xuất bản flow](builder-save-publish). Để xem phiên bản đã xuất bản mới nhất thay vì phiên bản được lưu trong cache, hãy đăng ký thiết bị làm [thiết bị kiểm tra](test-devices).
+2. Chạy bản build ứng dụng của bạn có chứa resolver. Mở màn hình, kéo hoặc nhấn slider đến `5`, và xác minh rằng văn bản trong flow thay đổi thành `Target: 5 workouts per week`.
 
-Flow & Paywall Builder không thể chạy code của ứng dụng, nên canvas chỉ hiển thị fallback. Để xem trước slider:
+Để kiểm tra fallback, hãy trả về `null` trên Android hoặc `nil` trên iOS cho `workout_slider` từ resolver. Chạy lại ứng dụng và mở flow. Nhấn **Set target to 5** và xác nhận rằng văn bản thay đổi thành `Target: 5 workouts per week`.
 
-1. [Xuất bản flow](builder-save-publish). Để xem phiên bản đã xuất bản mới nhất thay vì phiên bản được cache, hãy đăng ký thiết bị làm [thiết bị kiểm thử](test-devices).
-2. Chạy build ứng dụng có chứa resolver. Mở màn hình, kéo hoặc nhấn slider đến `5`, và xác nhận rằng văn bản trong flow thay đổi thành `Target: 5 workouts per week`.
-
-Để kiểm thử fallback, hãy cho `CustomElementsResolver` trả về `null` (hoặc `nil` trên iOS), rồi mở lại màn hình.
-
-Để tìm hiểu lý do tại sao paywall dự phòng xuất hiện thay vì slider, hãy làm theo hướng dẫn trong phần [Kiểm tra trên thiết bị](kmp-flow-custom-elements#test-on-a-device) của hướng dẫn Kotlin Multiplatform.
+Để tìm hiểu lý do tại sao paywall dự phòng xuất hiện thay vì slider, hãy làm theo hướng dẫn trong phần [Kiểm tra trên thiết bị](kmp-flow-custom-elements#test-on-a-device) của hướng dẫn Kotlin Multiplatform. Để tìm hiểu lý do tại sao văn bản không thay đổi, hãy xác minh mapping và xem lại SDK log như được mô tả trong hướng dẫn [iOS](ios-flow-custom-elements#test-on-a-device) và [Android](android-flow-custom-elements#test-on-a-device).

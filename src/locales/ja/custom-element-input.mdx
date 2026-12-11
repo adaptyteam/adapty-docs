@@ -1,26 +1,26 @@
 ---
 title: "カスタム入力からフロー変数を更新する"
-description: "カスタムスライダー入力を追加し、変更のたびに開いているフローの変数へ sendAppMessage で送信する。"
+description: "カスタムスライダー入力を追加し、変更のたびにネイティブビューからオープンフローの変数へ送信する。"
 metadataTitle: "カスタム入力からフロー変数を更新する | iOS SDK | Adapty ドキュメント"
 ---
 
-このレシピに従って、フロー変数を自動更新する[カスタム入力要素](flow-custom-elements)を作成します。この例では、ユーザーが週のトレーニング目標を選択するスライダーを追加します。アプリはスライダーをネイティブの SwiftUI ビューとしてレンダリングし、変更のたびに[`sendAppMessage`](flow-app-values)でフロー変数に送信します。同じ画面上のテキスト要素や条件要素は、フローを閉じることなく即座に更新されます。
+[カスタム入力要素](flow-custom-elements)を作成してフロー変数を更新するには、このレシピに従ってください。この例では、ユーザーが週間ワークアウト目標を選択するスライダーを追加します。アプリはスライダーをネイティブの SwiftUI ビューとしてレンダリングします。ビューはカスタム要素コンテキストの `sendMessage` メソッドを使って各変更をフローに送信し、フローはその値を変数に書き込みます。同じ画面上のテキスト要素や条件付き要素は、フローを閉じることなくすぐに更新されます。
 
 ## 始める前に \{#before-you-start\}
 
-- アプリを Adapty iOS SDK 4.4 以降にアップデートしてください。それより古い SDK バージョンでは、すべてのカスタム要素に対して[フォールバックコンテンツ](flow-custom-elements#set-fallback-content)が表示され、`sendAppMessage` は無視されます。
+- アプリを Adapty iOS SDK 4.4 以降に更新してください。それより古いバージョンの SDK では、すべてのカスタム要素に[フォールバックコンテンツ](flow-custom-elements#set-fallback-content)が表示されます。
 - アプリでフローを[取得](get-pb-paywalls)して[表示](ios-present-paywalls)できるよう設定してください。
 
 <CustomElementInputBuilderSetup />
 
 ## 3. スライダービューを作成する \{#3-create-the-slider-view\}
 
-SwiftUI ビューを作成して `1` から `7` のスライダーを表示し、ユーザーがドラッグまたはタップして新しい値に移動するたびにコールバックを呼び出します:
+`1` から `7` までのスライダーを表示する SwiftUI ビューを作成します。ユーザーがドラッグまたはタップして新しい値に変更するたびに、ビューは `workouts` という名前で値を送信します：
 
 ```swift showLineNumbers title="Swift"
 
 struct WorkoutSliderView: View {
-    let onChange: @MainActor (Int) -> Void
+    let context: AdaptyUICustomElementContext
 
     @State private var workouts = 3.0
 
@@ -30,7 +30,8 @@ struct WorkoutSliderView: View {
                 get: { workouts },
                 set: { newValue in
                     workouts = newValue
-                    onChange(Int(newValue))
+                    // the row weekly_workouts = workouts writes this value
+                    context.sendMessage(["workouts": Int(newValue)])
                 }
             ),
             in: 1...7,
@@ -41,15 +42,13 @@ struct WorkoutSliderView: View {
 }
 ```
 
-## 4. スライダーをカスタム要素に対応付けて値を送信する \{#4-match-the-slider-to-the-custom-element-and-send-values\}
+## 4. スライダーをカスタム要素に対応させる \{#4-match-the-slider-to-the-custom-element\}
 
-`workout_slider` タイプおよび `weekly_workout_slider` ID に対して `WorkoutSliderView` を返す[リゾルバ](ios-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views)を記述してください。
+`workout_slider` タイプおよび `weekly_workout_slider` ID に対して `WorkoutSliderView` を返し、要素のコンテキストをビューに渡す[リゾルバー](ios-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views)を記述します。
 
 ```swift showLineNumbers title="Swift"
 
-struct WorkoutSliderResolver: AdaptyUICustomElementsResolver {
-    let onSelectWorkouts: @MainActor (Int) -> Void
-
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
     func view(
         forType type: String,
         id: String,
@@ -58,58 +57,29 @@ struct WorkoutSliderResolver: AdaptyUICustomElementsResolver {
         guard type == "workout_slider", id == "weekly_workout_slider" else {
             return nil // another custom element: show the fallback
         }
-        return AnyView(WorkoutSliderView(onChange: onSelectWorkouts))
+        return AnyView(WorkoutSliderView(context: context))
     }
 }
 ```
 
-フローの設定を取得したら、その参照を保持しておきましょう。スライダーの `onChange` コールバックが、フローが開いている間に [`sendAppMessage`](flow-app-values#send-the-message) を呼び出せるようにするためです。
+すべてのフローに対してリゾルバーを設定します。たとえばアプリの起動時に次のように設定します。
 
 ```swift showLineNumbers title="Swift"
-func showFitnessOnboarding() async {
-    do {
-        let flow = try await Adapty.getFlow(placementId: "fitness_onboarding")
-        weak var flowConfiguration: AdaptyUI.FlowConfiguration?
 
-        let resolver = WorkoutSliderResolver { workouts in
-            flowConfiguration?.sendAppMessage([
-                "type": "set_variables",
-                "values": [
-                    "weekly_workouts": workouts,
-                ],
-            ])
-        }
-
-        let configuration = try await AdaptyUI.getFlowConfiguration(
-            forFlow: flow,
-            customElementsResolver: resolver
-        )
-        flowConfiguration = configuration
-
-        let flowController = try AdaptyUI.flowController(
-            with: configuration,
-            delegate: self
-        )
-        present(flowController, animated: true)
-    } catch {
-        // handle the error
-    }
-}
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
 ```
 
-アプリに[アプリ全体のリゾルバー](ios-flow-custom-elements#set-an-app-wide-resolver)が設定されている場合、このリゾルバーはそのフロー内で置き換えられます。フローに他のカスタム要素がある場合は、アプリ全体のリゾルバーを `WorkoutSliderResolver` に渡し、[1つのフローにリゾルバーをアタッチする](ios-flow-custom-elements#attach-a-resolver-to-one-flow)の例のように、それらの Type と ID に対して呼び出してください。
+アプリにすでに[アプリ全体のリゾルバー](ios-flow-custom-elements#set-an-app-wide-resolver)が設定されている場合は、そのリゾルバーに `workout_slider` ケースを追加してください。すでに[このフローにリゾルバーを渡している](ios-flow-custom-elements#attach-a-resolver-to-one-flow)場合は、そのリゾルバーにケースを追加してください。
 
-:::note
-このレシピでは、変数を更新するために `flowConfiguration` の `sendAppMessage` を使用します。`AdaptyUICustomElementContext` の `sendMessage` メソッドは使用しないでください。これは将来の Adapty 機能のために予約されています。
-:::
+スライダーはカスタムエレメントのネイティブビューから値を取得するため、エレメントコンテキストと共にその値を送信します。サーバーのレスポンス後の残高など、ネイティブビューの外部にあるアプリコードから値を送信するには、[`sendAppMessage`](flow-app-values#send-the-message) を使用してください。どちらも **Set by the app** チェックボックスが付いた変数に書き込みます。1つのフローで両方を使用することもできます。
 
 ## 5. デバイスでテストする \{#5-test-on-a-device\}
 
-フロー & ペイウォールビルダーはアプリのコードを実行できないため、キャンバスにはフォールバックのみが表示されます。スライダーをプレビューするには、次の手順を行います。
+フロービルダーとペイウォールビルダーはアプリのコードを実行できないため、キャンバスにはフォールバックのみ表示されます。スライダーをプレビューするには:
 
-1. [フローを公開します](builder-save-publish)。キャッシュ版ではなく最新の公開バージョンを確認するには、デバイスを[テストデバイス](test-devices)として登録してください。
-2. リゾルバーを含むアプリのビルドを実行します。画面を開き、スライダーをドラッグまたはタップして `5` にし、フロー内のテキストが `Target: 5 workouts per week` に変わることを確認してください。
+1. [フローを公開します](builder-save-publish)。キャッシュ済みのバージョンではなく最新の公開バージョンを確認するには、デバイスを[テストデバイス](test-devices)として登録してください。
+2. リゾルバーを含むアプリのビルドを実行します。画面を開き、スライダーをドラッグまたはタップして `5` にセットし、フロー内のテキストが `Target: 5 workouts per week` に変わることを確認してください。
 
-フォールバックをテストするには、`WorkoutSliderResolver` が `nil` を返すようにして、再度画面を開いてください。
+フォールバックをテストするには、リゾルバーから `workout_slider` に対して `nil` を返します。アプリを再度実行してフローを開きます。**Set target to 5** をタップし、テキストが `Target: 5 workouts per week` に変わることを確認します。
 
-デバイスでのテスト方法については、iOSガイドの「[デバイスでテストする](ios-flow-custom-elements#test-on-a-device)」セクションをご確認ください。
+スライダーの代わりにフォールバックが表示される理由やテキストが変わらない理由を調べるには、iOSガイドの[デバイスでテストする](ios-flow-custom-elements#test-on-a-device)セクションの手順に従ってください。

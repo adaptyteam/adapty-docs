@@ -34,12 +34,12 @@ struct LottieElementView: View {
 ### Exigences et bonnes pratiques \{#view-requirements-and-best-practices\}
 
 - **Dimensionnement** :
-  - **Rembourrage et alignement** : Assurez-vous que la vue native s'adapte au conteneur que vous avez alloué dans le Flow & Paywall Builder, en tenant compte du rembourrage. Si la vue n'occupe pas toute la zone, elle apparaît par défaut dans le coin supérieur gauche. Pour la déplacer, modifiez l'alignement dans la section **Layout** de l'élément personnalisé.
-  - **Hauteur Hug** : Si la hauteur de l'élément personnalisé est définie sur **Hug**, une vue qui s'étend pour remplir l'espace disponible (comme une carte) se réduira. Donnez plutôt à l'élément personnalisé une hauteur [**Fixed**](flow-custom-elements#add-and-configure).
-- **Actions de flow** : La vue native ne peut pas exécuter d'actions de flow, comme la transition vers l'écran suivant. La méthode `sendMessage` du contexte d'élément est réservée aux futures fonctionnalités du Flow & Paywall Builder. Gardez les boutons de navigation, les boutons d'achat et les autres boutons avec des actions de flow en dehors de l'élément personnalisé.
-- **Éléments sélectionnables** : Gardez l'élément personnalisé en dehors des cartes produit et des autres [éléments sélectionnables](flow-selectable-elements). Lorsque la sélection change, la vue native peut perdre son état.
-- **Gestion de la navigation** : Lorsque l'utilisateur passe à l'écran suivant, SwiftUI exécute l'action `onDisappear` de la vue native. Dans cette action, arrêtez ce que la vue a démarré, comme les sessions de caméra, les lecteurs et les mises à jour de localisation. Pour le travail asynchrone, utilisez `.task` : SwiftUI l'annule lorsque la vue disparaît. Lorsque l'utilisateur revient, le SDK appelle à nouveau le resolver, et SwiftUI réinitialise l'état de la vue.
-- **Vues UIKit** : Encapsulez-les dans `UIViewRepresentable`.
+  - **Rembourrage et alignement** : assurez-vous que la vue native s'adapte au conteneur que vous avez alloué dans le Flow & Paywall Builder, en tenant compte du rembourrage. Si la vue ne remplit pas toute la zone, elle s'affiche par défaut dans le coin supérieur gauche de cette zone. Pour la déplacer, modifiez l'alignement dans la section **Layout** de l'élément personnalisé.
+  - **Hauteur Hug** : si la hauteur de l'élément personnalisé est définie sur **Hug**, une vue qui s'étire pour remplir l'espace disponible (comme une carte) va s'effondrer. Donnez plutôt à l'élément personnalisé une hauteur [**Fixed**](flow-custom-elements#add-and-configure).
+- **Actions de flow** : la vue native ne peut pas exécuter des actions de flow, comme la transition vers l'écran suivant. Elle peut [envoyer des valeurs aux variables de flow](#send-values-to-the-flow), et un déclencheur **On app value** de l'écran peut exécuter une action pour cette valeur. Laissez en dehors de l'élément personnalisé la navigation, les achats et les autres boutons dont les utilisateurs ont besoin dans les deux cas.
+- **Éléments sélectionnables** : gardez l'élément personnalisé en dehors des cartes produit et des autres [éléments sélectionnables](flow-selectable-elements). Lorsque la sélection change, la vue native peut perdre son état.
+- **Gestion de la navigation** : quand l'utilisateur passe à l'écran suivant, SwiftUI exécute l'action `onDisappear` de la vue native. Dans cette action, arrêtez ce que la vue a démarré, comme les sessions caméra, les lecteurs et les mises à jour de localisation. Pour le travail asynchrone, utilisez `.task` : SwiftUI l'annule quand la vue disparaît. Quand l'utilisateur revient, le SDK appelle à nouveau le resolver et SwiftUI réinitialise l'état de la vue.
+- **Vues UIKit** : encapsulez-les dans `UIViewRepresentable`.
 
 ## Écrire un resolver pour faire correspondre des éléments et vues personnalisés \{#write-a-resolver-to-match-custom-elements-and-views\}
 
@@ -185,6 +185,125 @@ func showExportPaywall(flow: AdaptyFlow, document: Document) async {
 
 Si vous utilisez des dictionnaires plutôt que des résolveurs, fusionnez les deux dictionnaires et attachez le résultat au flow : `appWideViews.merging(flowViews) { _, flowView in flowView }`. Si un Type est présent dans les deux dictionnaires, ce code conserve la vue associée au flow.
 
+## Lire les valeurs depuis le flow \{#read-values-from-the-flow\}
+
+L'auteur du flow configure [**Payload** et **Variables**](flow-custom-elements#data) dans les paramètres de l'élément personnalisé. Le resolver les reçoit dans son paramètre `context`, un `AdaptyUICustomElementContext`. Transmettez le contexte à la vue native, et lisez les valeurs dans le `body` de la vue. Chaque lecture retourne la valeur actuelle : lorsqu'une variable de flow change, le SDK rappelle le resolver avec un nouveau contexte, et SwiftUI redessine la vue.
+
+| Paramètre d'élément personnalisé | Membre de contexte | Résultat |
+|---|---|---|
+| Champs Payload de type **Number** et **Boolean** | `payloadDictionary` | Un dictionnaire `[String: Any]` avec la valeur de chaque champ sous son **Name**. Pour décoder les valeurs dans votre propre type, utilisez `payloadJsonData` avec `JSONDecoder` |
+| Un champ Payload de type **Text** | `textView(_:)` ou `attributedString(_:)` | Une vue contenant le texte, ou le texte sous forme d'`AttributedString`. Le texte utilise la langue sélectionnée pour le flow et les valeurs actuelles de ses variables de flow. Si la langue n'a pas de valeur, le texte utilise la valeur par défaut |
+| Un champ Payload de type **Image** | `imageView(_:)` ou `asset(_:)` | Une vue contenant l'image, ou l'image sous forme d'`AdaptyUIAsset`. La vue affiche un aperçu jusqu'au chargement de l'image |
+| Une ligne **Variables** avec le champ à gauche, ou **Both ways** | `variableValue(_:byKey:)` | La valeur actuelle de la variable, convertie dans le type que vous passez : `String`, `Double`, `Int32`, `UInt32` ou `Bool` |
+
+Chaque membre renvoie `nil` quand l'élément personnalisé n'a pas de valeur avec ce nom. Dans ce cas, affichez votre propre contenu, ou renvoyez `nil` depuis le resolver pour afficher le contenu de secours.
+
+La vue suivante du type `age_picker` lit le champ Nombre `max`, le champ Booléen `labels`, le champ Texte `title`, le champ Image `avatar`, et la ligne `goal = user_goal` :
+
+```swift showLineNumbers title="Swift"
+
+struct AgePickerView: View {
+    let context: AdaptyUICustomElementContext
+
+    @State private var age = 1
+
+    var body: some View {
+        // Number and Boolean Payload fields, such as max = 10 and labels = true
+        let payload = context.payloadDictionary ?? [:]
+        let requestedMax = payload["max"] as? Double ?? 99
+        let maxAge = Int(min(max(requestedMax, 1), Double(Int32.max)))
+        let showsLabels = payload["labels"] as? Bool ?? false
+        // the row goal = user_goal: the current value of the user_goal variable
+        let goal = context.variableValue(String.self, byKey: "goal")
+
+        VStack {
+            context.imageView("avatar")?.scaledToFit().frame(height: 80) // Image Payload field
+            context.textView("title") // Text Payload field, such as "Pick your age"
+            if let goal {
+                Text("Your goal: \(goal)")
+            }
+            Stepper(value: $age, in: 1...maxAge) {
+                Text(showsLabels ? "\(age) years" : "\(age)")
+            }
+        }
+    }
+}
+```
+
+Dans le resolver, passez le contexte à la vue :
+
+```swift showLineNumbers title="Swift"
+case "age_picker":
+    return AnyView(AgePickerView(context: context))
+```
+
+Pour afficher le texte d'un champ Text dans votre propre style, utilisez `attributedString(_:)`.
+
+## Envoyer des valeurs au flow \{#send-values-to-the-flow\}
+
+Pour modifier une variable de flow depuis la vue native, appelez `sendMessage(_:)` sur le contexte de l'élément. Passez un dictionnaire de noms de champs et de valeurs :
+
+- **Noms de champs** : Les noms des champs des lignes **Variables** avec la variable à gauche, par exemple `user_age = age`, ou avec **Both ways**.
+- **Valeurs** : Un `String` pour une variable String, un `Int` ou un `Double` pour une variable Number, et un `Bool` pour une variable Boolean. Une variable Number n'accepte pas `Double.nan` ni une valeur infinie.
+
+Pour envoyer l'âge sélectionné par l'utilisateur à la ligne `user_age = age`, remplacez le `Stepper` de `AgePickerView` par le code suivant :
+
+```swift showLineNumbers title="Swift"
+Stepper(
+    value: Binding(
+        get: { age },
+        set: { newAge in
+            age = newAge
+            context.sendMessage(["age": newAge]) // the row user_age = age
+        }
+    ),
+    in: 1...maxAge
+) {
+    Text(showsLabels ? "\(age) years" : "\(age)")
+}
+```
+
+Le flow enregistre chaque valeur acceptée dans la variable de sa ligne. Le texte, la visibilité des éléments et les conditions qui lisent la variable sont mis à jour immédiatement. Si votre application fournit un [tag personnalisé](flow-app-values#update-a-custom-tag-in-the-open-flow) via son résolveur de tags, le texte continue d'afficher la valeur du résolveur pour ce tag.
+
+Un déclencheur [**On app value**](flow-custom-elements#react-to-a-value-from-the-native-view) peut exécuter une action, comme passer à l'écran suivant.
+
+Le log du SDK dépend des éléments qui ont des [lignes Variables recevant des valeurs](flow-custom-elements#variables) :
+
+- **Aucun élément du flow n'a de ligne recevant des valeurs**. Le message n'a aucun effet et le SDK ne journalise rien.
+- **Un autre élément possède une ligne recevant des valeurs, mais l'expéditeur sur cet écran n'en a pas**. Le message n'a aucun effet et le SDK journalise un avertissement `no message rows`.
+- **L'expéditeur sur cet écran possède une ligne recevant des valeurs**. Le flow écrit les valeurs valides. S'il ignore certaines clés, le SDK journalise un avertissement avec leurs noms et les raisons, sans les valeurs. Par exemple, `customElementMsg <screen> age_picker/main: skipped "color" (unknown key)`.
+
+Avec une ligne **Both ways**, une valeur envoyée par la vue native revient à la vue dans `variableValue(_:byKey:)` lors de son prochain redessin. Traitez une valeur égale à celle que la vue a envoyée comme une absence de changement : ne la renvoyez pas, et ne relancez pas d'animation pour elle. Le slider suivant lit et envoie la ligne `zoom <-> map_zoom` :
+
+```swift showLineNumbers title="Swift"
+
+struct ZoomSliderView: View {
+    let context: AdaptyUICustomElementContext
+
+    var body: some View {
+        // the row zoom <-> map_zoom: the current value of the map_zoom variable
+        let zoom = context.variableValue(Double.self, byKey: "zoom") ?? 5
+
+        Slider(
+            value: Binding(
+                get: { zoom },
+                set: { newZoom in
+                    guard newZoom != zoom else { return } // the same value: send nothing
+                    context.sendMessage(["zoom": newZoom])
+                }
+            ),
+            in: 1...20,
+            step: 1
+        )
+    }
+}
+```
+
+Votre application peut modifier une variable de flow de deux façons. Elles modifient les mêmes variables, celles dont la case **Set by the app** est cochée, avec les mêmes règles de type et les mêmes déclencheurs **On app value**. Un flow peut utiliser les deux :
+
+- **`sendMessage(_:)` du contexte d'élément** : Pour une valeur envoyée par la vue native d'un élément personnalisé, comme l'âge sélectionné par l'utilisateur.
+- **[`sendAppMessage`](flow-app-values#send-the-message) de la configuration du flow** : Pour une valeur envoyée par du code applicatif en dehors de la vue native, comme un solde de pièces après la réponse de votre serveur.
+
 ## Tester sur un appareil \{#test-on-a-device\}
 
 Le Flow & Paywall Builder ne peut pas exécuter le code de votre application, donc son canvas affiche uniquement le fallback. Une erreur dans la vue native peut faire planter l'application. Avant de publier l'application, testez chaque écran contenant un élément personnalisé sur un appareil :
@@ -197,14 +316,19 @@ Le Flow & Paywall Builder ne peut pas exécuter le code de votre application, do
    - Votre app définit le resolver global avant que l'écran contenant l'élément personnalisé ne s'ouvre.
    - Un [resolver pour ce flow](#attach-a-resolver-to-one-flow), si vous en attachez un, retourne une vue pour le Type et l'ID concernés.
 
-   Si l'avertissement n'apparaît pas, vérifiez que l'application utilise le SDK iOS Adapty 4.4 ou une version ultérieure, et que [`Adapty.logLevel`](sdk-installation-ios#logging) n'est pas `.error`.
-4. Pour prévisualiser le paywall de secours, renvoyez `nil` pour le Type et rouvrez l'écran.
+   Si l'avertissement n'apparaît pas, vérifiez que l'application utilise le SDK iOS Adapty 4.4 ou ultérieur, et que [`Adapty.logLevel`](sdk-installation-ios#logging) n'est pas `.error`.
+4. Si la vue native [envoie des valeurs](#send-values-to-the-flow), envoyez chacune d'elles et vérifiez que le flow l'affiche. Si une valeur ne modifie pas la variable, vérifiez que l'élément personnalisé possède une ligne **Variables** avec la variable à gauche ou avec **Both ways**, et que le nom du champ correspond à la clé dans votre code. Lorsque le flow comporte au moins une ligne qui reçoit des valeurs d'une vue native, recherchez un avertissement `customElementMsg` dans la console Xcode. Repérez `no message rows` ou la raison pour chaque clé ignorée :
+   - `unknown key` : aucune ligne **Variables** de cet élément personnalisé ne possède ce nom de champ avec la variable à gauche ou avec **Both ways**. Les noms de champs sont sensibles à la casse.
+   - `wrong type` : la valeur n'a pas le type de la variable, par exemple la chaîne `"27"` pour une variable de type Number.
+   - `no message rows` : l'élément personnalisé sur cet écran n'a aucune ligne avec la variable à gauche ou avec **Both ways**. Vérifiez le Type et l'ID dans l'avertissement.
+5. Pour prévisualiser le fallback, renvoyez `nil` pour le Type et rouvrez l'écran.
 
 ## Exemples \{#examples\}
 
 Chaque exemple présente la configuration dans le builder ainsi que le code correspondant pour votre application :
 
-- [Afficher la progression avec une animation Lottie](custom-element-lottie-animation) : Un anneau qui se remplit à mesure qu'une série s'allonge.
-- [Afficher un graphique interactif d'objectif de poids dans un paywall](custom-element-interactive-chart) : Un graphique d'objectif de poids, dans le flow paywall qui suit le flow d'onboarding.
-- [Afficher les lieux proches sur une carte dans un flow](custom-element-map) : Une carte des salles de sport proches de chaque utilisateur.
-- [Dépenser et vendre de la monnaie virtuelle dans des flows](ios-virtual-currency-top-up) : Un solde de diamants, et des boutons sur lesquels les joueurs appuient pour dépenser des diamants contre de l'énergie.
+- [Afficher la progression de l'utilisateur avec une animation Lottie](custom-element-lottie-animation) : Un anneau qui se remplit au fur et à mesure qu'une série progresse.
+- [Afficher un graphique interactif d'objectif de poids dans un paywall](custom-element-interactive-chart) : Un graphique d'objectif de poids, dans le flow de paywall qui suit le flow d'onboarding.
+- [Afficher les lieux à proximité sur une carte dans un flow](custom-element-map) : Une carte des centres de fitness proches de chaque utilisateur.
+- [Mettre à jour une variable de flow depuis une saisie personnalisée](custom-element-input) : Un curseur d'entraînement hebdomadaire qui met à jour une variable personnalisée dans le flow ouvert.
+- [Dépenser et vendre de la monnaie virtuelle dans les flows](ios-virtual-currency-top-up) : Un solde de diamants et des boutons sur lesquels les joueurs appuient pour dépenser des diamants contre de l'énergie.

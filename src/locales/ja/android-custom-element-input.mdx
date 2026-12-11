@@ -1,25 +1,25 @@
 ---
 title: "カスタム入力からフロー変数を更新する"
-description: "カスタムスライダー入力を追加し、sendAppMessage を使って変更のたびにオープンフローの変数に送信する方法を説明します。"
+description: "カスタムスライダー入力を追加し、変更のたびにネイティブビューからオープンフローの変数へ送信します。"
 metadataTitle: "カスタム入力からフロー変数を更新する | Android SDK | Adapty ドキュメント"
 ---
 
-[カスタム入力要素](flow-custom-elements)を作成し、フロー変数を自動更新するレシピです。この例では、ユーザーが週ごとのワークアウト目標を選ぶスライダーを追加します。アプリはスライダーをネイティブの Android ビューとしてレンダリングし、各変更を [`sendAppMessage`](flow-app-values) でフロー変数に送信します。同じ画面上のテキストや条件付き要素は、フローを閉じることなく即座に更新されます。
+[カスタム入力要素](flow-custom-elements)を作成し、フロー変数を更新する方法を紹介します。この例では、ユーザーが週ごとのワークアウト目標を選択できるスライダーを追加します。アプリはスライダーをネイティブの Android ビューとしてレンダリングします。ビューはカスタム要素コンテキストの `send` メソッドを使って各変更をフローに送信し、フローがその値を変数に書き込みます。同じ画面上のテキスト要素や条件要素は、フローを閉じることなくすぐに更新されます。
 
 ## 始める前に \{#before-you-start\}
 
 <Tabs groupId="current-os" queryString>
 <TabItem value="kotlin" label="Kotlin" default>
 
-- アプリを Adapty Android SDK 4.4 以降に更新してください。それより古いバージョンの SDK は、すべてのカスタム要素に対して[フォールバックコンテンツ](flow-custom-elements#set-fallback-content)を表示し、`sendAppMessage` を無視します。
-- アプリでフローを[フェッチ](android-get-pb-paywalls)して[表示](android-present-paywalls)できるよう設定してください。
-- アプリモジュールに Jetpack Compose と Material 3（`androidx.compose.material3:material3`）を設定してください。このレシピのスライダービューはコンポーザブルです。
+- アプリを Adapty Android SDK 4.4 以降にアップデートしてください。それより古い SDK バージョンでは、すべてのカスタム要素に[フォールバックコンテンツ](flow-custom-elements#set-fallback-content)が表示されます。
+- アプリでフローを[取得](android-get-pb-paywalls)および[表示](android-present-paywalls)できるよう設定してください。
+- アプリモジュールに Jetpack Compose と Material 3 を設定してください（`androidx.compose.material3:material3`）。このレシピのスライダービューはコンポーザブルです。
 
 </TabItem>
 <TabItem value="java" label="Java">
 
-- アプリを Adapty Android SDK 4.4 以降にアップデートしてください。それより古い SDK バージョンでは、すべてのカスタム要素に対して[フォールバックコンテンツ](flow-custom-elements#set-fallback-content)が表示され、`sendAppMessage` は無視されます。
-- アプリにフローを[取得](android-get-pb-paywalls)して[表示](android-present-paywalls)するための設定を行ってください。
+- アプリを Adapty Android SDK 4.4 以降に更新してください。それより古い SDK バージョンでは、すべてのカスタム要素に[フォールバックコンテンツ](flow-custom-elements#set-fallback-content)が表示されます。
+- アプリでフローを[フェッチ](android-get-pb-paywalls)して[表示](android-present-paywalls)するよう設定してください。
 
 </TabItem>
 </Tabs>
@@ -28,7 +28,7 @@ metadataTitle: "カスタム入力からフロー変数を更新する | Android
 
 ## 3. スライダービューの作成 \{#3-create-the-slider-view\}
 
-`1`から`7`までのネイティブスライダーを作成し、ユーザーがドラッグまたはタップして新しい値に移動するたびにコールバックを呼び出します：
+`1` から `7` までのネイティブスライダーを作成します。ユーザーがドラッグまたはタップして新しい値を選択するたびに、ビューは `workouts` という名前で値を送信します：
 
 <Tabs groupId="current-os" queryString>
 <TabItem value="kotlin" label="Kotlin" default>
@@ -36,14 +36,15 @@ metadataTitle: "カスタム入力からフロー変数を更新する | Android
 ```kotlin showLineNumbers title="Kotlin"
 
 @Composable
-fun WorkoutSlider(onChange: (Int) -> Unit) {
+fun WorkoutSlider(context: AdaptyCustomElementContext) {
     var workouts by remember { mutableFloatStateOf(3f) }
 
     Slider(
         value = workouts,
         onValueChange = { newValue ->
             workouts = newValue
-            onChange(newValue.roundToInt())
+            // the row weekly_workouts = workouts writes this value
+            context.send(mapOf("workouts" to newValue.roundToInt()))
         },
         valueRange = 1f..7f,
         steps = 5, // 5 intermediate stops between 1 and 7
@@ -60,7 +61,7 @@ fun WorkoutSlider(onChange: (Int) -> Unit) {
 ```java showLineNumbers title="Java"
 
 public class WorkoutSliderView extends SeekBar {
-    public WorkoutSliderView(Context context, IntConsumer onChange) {
+    public WorkoutSliderView(Context context, AdaptyCustomElementContext elementContext) {
         super(context);
         setMax(6); // 0..6 maps to 1..7 workouts per week
         setProgress(2); // initial value: 3
@@ -69,7 +70,8 @@ public class WorkoutSliderView extends SeekBar {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 if (fromUser) {
-                    onChange.accept(progress + 1);
+                    // the row weekly_workouts = workouts writes this value
+                    elementContext.send(Collections.singletonMap("workouts", progress + 1));
                 }
             }
 
@@ -86,50 +88,35 @@ public class WorkoutSliderView extends SeekBar {
 </TabItem>
 </Tabs>
 
-## 4. スライダーをカスタム要素に対応させ、値を送信する \{#4-match-the-slider-to-the-custom-element-and-send-values\}
+## 4. カスタム要素にスライダーを対応させる \{#4-match-the-slider-to-the-custom-element\}
 
-`workout_slider` タイプおよび `weekly_workout_slider` IDに対してスライダーを返す[リゾルバー](android-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views)を記述してください。
+`workout_slider` タイプおよび `weekly_workout_slider` IDに対してスライダーを返し、要素コンテキストをスライダーに渡す[リゾルバー](android-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views)を記述します。
 
 <Tabs groupId="current-os" queryString>
 <TabItem value="kotlin" label="Kotlin" default>
 
 ```kotlin showLineNumbers title="Kotlin"
 
-class WorkoutSliderResolver(
-    private val onSelectWorkouts: (Int) -> Unit,
-) : AdaptyCustomElementsResolver {
-
+class CustomElementsResolver : AdaptyCustomElementsResolver {
     override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
         if (type == "workout_slider" && id == "weekly_workout_slider") {
-            AdaptyCustomElementContent.compose { WorkoutSlider(onSelectWorkouts) }
+            AdaptyCustomElementContent.compose { elementContext -> WorkoutSlider(elementContext) }
         } else {
             null // another custom element: show the fallback
         }
 }
 ```
 
-フロービューを作成する際は、リゾルバーを渡し、`onSelectWorkouts` 内の `flowConfiguration` で [`sendAppMessage`](flow-app-values#send-the-message) を呼び出します。
+`Application` クラスの `onCreate` メソッドで、すべてのフローに対してリゾルバーを設定します：
 
 ```kotlin showLineNumbers title="Kotlin"
 
-val resolver = WorkoutSliderResolver { workouts ->
-    flowConfiguration.sendAppMessage(
-        mapOf(
-            "type" to "set_variables",
-            "values" to mapOf(
-                "weekly_workouts" to workouts,
-            ),
-        )
-    )
+class App : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+    }
 }
-
-val flowView = AdaptyUI.getFlowView(
-    activity = activity,
-    flowConfiguration = flowConfiguration,
-    products = null,
-    eventListener = eventListener,
-    customElementsResolver = resolver,
-)
 ```
 
 </TabItem>
@@ -137,18 +124,12 @@ val flowView = AdaptyUI.getFlowView(
 
 ```java showLineNumbers title="Java"
 
-public class WorkoutSliderResolver implements AdaptyCustomElementsResolver {
-    private final IntConsumer onSelectWorkouts;
-
-    public WorkoutSliderResolver(IntConsumer onSelectWorkouts) {
-        this.onSelectWorkouts = onSelectWorkouts;
-    }
-
+public class CustomElementsResolver implements AdaptyCustomElementsResolver {
     @Override
     public AdaptyCustomElementContent resolve(String type, String id) {
         if (type.equals("workout_slider") && id.equals("weekly_workout_slider")) {
             return AdaptyCustomElementContent.view(
-                    (context, elementContext) -> new WorkoutSliderView(context, onSelectWorkouts)
+                    (context, elementContext) -> new WorkoutSliderView(context, elementContext)
             );
         }
         return null; // another custom element: show the fallback
@@ -156,51 +137,35 @@ public class WorkoutSliderResolver implements AdaptyCustomElementsResolver {
 }
 ```
 
-フロービューを作成するときは、リゾルバーを渡し、コールバック内の `flowConfiguration` で [`sendAppMessage`](flow-app-values#send-the-message) を呼び出します。
+`Application` クラスの `onCreate` メソッドで、すべてのフローに対してリゾルバーを設定します：
 
 ```java showLineNumbers title="Java"
 
-WorkoutSliderResolver resolver = new WorkoutSliderResolver(workouts -> {
-    Map<String, Object> values = new HashMap<>();
-    values.put("weekly_workouts", workouts);
-
-    Map<String, Object> message = new HashMap<>();
-    message.put("type", "set_variables");
-    message.put("values", values);
-
-    flowConfiguration.sendAppMessage(message);
-});
-
-AdaptyFlowView flowView = AdaptyUI.getFlowView(
-        activity,
-        flowConfiguration,
-        null, // products
-        eventListener,
-        AdaptyFlowInsets.Unspecified,
-        AdaptyCustomAssets.Empty,
-        AdaptyUiTagResolver.Default,
-        AdaptyUiTimerResolver.Default,
-        null, // observerModeHandler
-        resolver
-);
+public class App extends Application {
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        AdaptyUI.setCustomElementsResolver(new CustomElementsResolver());
+    }
+}
 ```
 
 </TabItem>
 </Tabs>
 
-アプリに[アプリ全体のリゾルバー](android-flow-custom-elements#display-views-in-every-flow)が設定されている場合、このリゾルバーがそのフローで置き換えられます。フローに他のカスタム要素がある場合は、アプリ全体のリゾルバーを `WorkoutSliderResolver` に渡し、[1つのフローにデータを表示する](android-flow-custom-elements#display-data-for-one-flow)の手順に従って、各タイプとIDに対してそのリゾルバーを呼び出してください。
+この例で `Application` クラスを新たに作成した場合は、`AndroidManifest.xml` の `<application>` タグの `android:name` 属性にそのクラスを指定してください。
 
-:::note
-このレシピでは、変数を更新するために `flowConfiguration` の `sendAppMessage` メソッドを使用します。カスタム要素コンテキストの `send` メソッドは使用しないでください。これは将来の Adapty 機能のために予約されています。
-:::
+アプリですでに[アプリ全体のリゾルバ](android-flow-custom-elements#display-views-in-every-flow)を設定している場合は、そこに `workout_slider` のケースを追加してください。すでに[このフローにリゾルバを渡している](android-flow-custom-elements#display-data-for-one-flow)場合は、そのリゾルバにケースを追加してください。
+
+スライダーはカスタムエレメントのネイティブビューから値を取得するため、エレメントコンテキストと共に値を送信します。サーバーからのレスポンス後の残高など、ネイティブビューの外側にあるアプリコードから値を送信するには、[`sendAppMessage`](flow-app-values#send-the-message) を使用してください。どちらも **Set by the app** チェックボックスが付いた変数に書き込みを行い、1つのフローで両方を使用することができます。
 
 ## 5. デバイスでテストする \{#5-test-on-a-device\}
 
-フロービルダーとペイウォールビルダーはアプリのコードを実行できないため、キャンバスにはフォールバックのみが表示されます。スライダーをプレビューするには、次の手順を行います。
+フロービルダーとペイウォールビルダーはアプリのコードを実行できないため、キャンバスにはフォールバックのみが表示されます。スライダーをプレビューするには、次の手順を実行します。
 
 1. [フローを公開する](builder-save-publish)。キャッシュされたバージョンではなく最新の公開バージョンを確認するには、デバイスを[テストデバイス](test-devices)として登録してください。
-2. リゾルバーを含むアプリのビルドを実行します。画面を開き、スライダーをドラッグまたはタップして `5` にセットし、フロー内のテキストが `Target: 5 workouts per week` に変わることを確認します。
+2. リゾルバーを含むアプリのビルドを実行します。該当の画面を開き、スライダーをドラッグまたはタップして `5` に設定し、フロー内のテキストが `Target: 5 workouts per week` に変わることを確認してください。
 
-フォールバックをテストするには、`WorkoutSliderResolver` が `null` を返すようにして、再度画面を開いてください。
+フォールバックをテストするには、リゾルバーから `workout_slider` に対して `null` を返します。アプリを再度実行してフローを開き、**Set target to 5** をタップして、テキストが `Target: 5 workouts per week` に変わることを確認してください。
 
-フォールバックが表示される原因を特定するには、Android ガイドの[デバイスでテストする](android-flow-custom-elements#test-on-a-device)セクションの手順に従ってください。
+スライダーの代わりにフォールバックが表示される理由やテキストが変わらない理由を調べるには、Androidガイドの[デバイスでテストする](android-flow-custom-elements#test-on-a-device)セクションの手順に従ってください。

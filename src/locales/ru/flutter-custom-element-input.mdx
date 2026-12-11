@@ -1,23 +1,23 @@
 ---
 title: "Обновление переменной флоу из пользовательского ввода"
-description: "Добавьте пользовательский слайдер и отправляйте каждое изменение в переменную открытого флоу с помощью sendAppMessage."
+description: "Добавьте кастомный ввод-слайдер и отправляйте каждое изменение в переменную открытого флоу из нативного представления."
 metadataTitle: "Обновление переменной флоу из пользовательского ввода | Flutter SDK | Документация Adapty"
 ---
 
-Следуйте этому рецепту, чтобы создать [пользовательский элемент](flow-custom-elements), который автоматически обновляет переменную флоу. В этом примере вы добавляете слайдер, с помощью которого пользователи выбирают цель по тренировкам на неделю. Ваше приложение отрисовывает слайдер как нативный вид iOS или Android и отправляет каждое изменение в ваш Dart-код, который обновляет переменную флоу с помощью [`sendAppMessage`](flow-app-values). Текстовые и условные элементы на том же экране обновляются сразу, без закрытия флоу.
+Следуйте этому рецепту, чтобы создать [пользовательский элемент ввода](flow-custom-elements), обновляющий переменную флоу. В этом примере вы добавляете слайдер, с помощью которого пользователи выбирают еженедельную цель по тренировкам. Ваше приложение отрисовывает слайдер как нативное представление iOS или Android. В нативном коде приложения представление отправляет каждое изменение во флоу через контекст пользовательского элемента: `sendMessage` на iOS и `send` на Android. Флоу записывает значение в переменную. Текстовые и условные элементы на том же экране обновляются сразу, без закрытия флоу.
 
 ## Прежде чем начать \{#before-you-start\}
 
-- Обновите приложение до Adapty Flutter SDK 4.4 или новее. Более ранние версии SDK отображают [резервный контент](flow-custom-elements#set-fallback-content) для каждого кастомного элемента и игнорируют `sendAppMessage`.
+- Обновите приложение до Adapty Flutter SDK версии 4.4 или выше. В более ранних версиях SDK для каждого кастомного элемента отображается [резервный контент](flow-custom-elements#set-fallback-content).
 - Настройте приложение для [получения](flutter-get-pb-paywalls) и [отображения](flutter-present-paywalls) флоу.
-- Настройте нативный код приложения для кастомных элементов, как описано в [гайде для Flutter](flutter-flow-custom-elements#before-you-start).
-- На Android [настройте Jetpack Compose](flutter-flow-custom-elements#set-up-jetpack-compose) с Material 3 (`androidx.compose.material3:material3`) в модуле приложения. Слайдер в этом рецепте является composable-компонентом.
+- Настройте нативный код приложения для кастомных элементов согласно [гайду для Flutter](flutter-flow-custom-elements#before-you-start).
+- На Android [настройте Jetpack Compose](flutter-flow-custom-elements#set-up-jetpack-compose) с Material 3 (`androidx.compose.material3:material3`) в модуле вашего приложения. Слайдер в этом рецепте является composable-компонентом.
 
 <CustomElementInputBuilderSetup />
 
 ## 3. Создайте слайдер \{#create-the-slider-view\}
 
-Создайте нативный слайдер от `1` до `7` для каждой платформы и вызывайте коллбэк каждый раз, когда пользователь перетаскивает или нажимает на новое значение:
+Создайте нативный слайдер от `1` до `7` для каждой платформы. Каждый раз, когда пользователь перетаскивает или нажимает на новое значение, виджет отправляет это значение под именем `workouts`:
 
 <Tabs groupId="platform" queryString>
 <TabItem value="ios" label="iOS (Swift)" default>
@@ -25,7 +25,7 @@ metadataTitle: "Обновление переменной флоу из поль
 ```swift showLineNumbers title="Swift"
 
 struct WorkoutSliderView: View {
-    let onChange: @MainActor (Int) -> Void
+    let context: AdaptyUICustomElementContext
 
     @State private var workouts = 3.0
 
@@ -35,7 +35,8 @@ struct WorkoutSliderView: View {
                 get: { workouts },
                 set: { newValue in
                     workouts = newValue
-                    onChange(Int(newValue))
+                    // the row weekly_workouts = workouts writes this value
+                    context.sendMessage(["workouts": Int(newValue)])
                 }
             ),
             in: 1...7,
@@ -52,14 +53,15 @@ struct WorkoutSliderView: View {
 ```kotlin showLineNumbers title="Kotlin"
 
 @Composable
-fun WorkoutSlider(onChange: (Int) -> Unit) {
+fun WorkoutSlider(context: AdaptyCustomElementContext) {
     var workouts by remember { mutableFloatStateOf(3f) }
 
     Slider(
         value = workouts,
         onValueChange = { newValue ->
             workouts = newValue
-            onChange(newValue.roundToInt())
+            // the row weekly_workouts = workouts writes this value
+            context.send(mapOf("workouts" to newValue.roundToInt()))
         },
         valueRange = 1f..7f,
         steps = 5, // 5 intermediate stops between 1 and 7
@@ -73,9 +75,9 @@ fun WorkoutSlider(onChange: (Int) -> Unit) {
 </TabItem>
 </Tabs>
 
-## 4. Привяжите слайдер к кастомному элементу \{#match-the-slider-to-the-custom-element\}
+## 4. Привяжите слайдер к пользовательскому элементу \{#match-the-slider-to-the-custom-element\}
 
-Напишите [резолвер](flutter-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) для каждой платформы, который возвращает слайдер для типа `workout_slider` и ID `weekly_workout_slider`, и передаёт каждое изменение через [platform channel](https://docs.flutter.dev/platform-integration/platform-channels):
+Напишите [resolver](flutter-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) для каждой платформы, который возвращает слайдер для типа `workout_slider` и ID `weekly_workout_slider`, и передаёт контекст элемента в слайдер:
 
 <Tabs groupId="platform" queryString>
 <TabItem value="ios" label="iOS (Swift)" default>
@@ -83,8 +85,6 @@ fun WorkoutSlider(onChange: (Int) -> Unit) {
 ```swift showLineNumbers title="Swift"
 
 struct CustomElementsResolver: AdaptyUICustomElementsResolver {
-    let onSelectWorkouts: @MainActor (Int) -> Void
-
     func view(
         forType type: String,
         id: String,
@@ -93,38 +93,15 @@ struct CustomElementsResolver: AdaptyUICustomElementsResolver {
         guard type == "workout_slider", id == "weekly_workout_slider" else {
             return nil // another custom element: show the fallback
         }
-        return AnyView(WorkoutSliderView(onChange: onSelectWorkouts))
+        return AnyView(WorkoutSliderView(context: context))
     }
 }
 ```
 
-Это пример использует жизненный цикл сцены iOS во Flutter 3.38 или более поздней версии. В `AppDelegate.swift` создайте `FlutterMethodChannel` и передайте коллбэк, вызывающий `onWorkoutsChanged`:
+В `AppDelegate.swift` импортируйте `AdaptyUI` и установите резолвер в `application(_:didFinishLaunchingWithOptions:)`, перед вызовом `super`:
 
 ```swift showLineNumbers title="ios/Runner/AppDelegate.swift"
-
-@main
-@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
-    private var sliderChannel: FlutterMethodChannel?
-
-    override func application(
-        _ application: UIApplication,
-        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
-    ) -> Bool {
-        let resolver = CustomElementsResolver { [weak self] workouts in
-            self?.sliderChannel?.invokeMethod("onWorkoutsChanged", arguments: workouts)
-        }
-        AdaptyUI.setCustomElementsResolver(resolver)
-        return super.application(application, didFinishLaunchingWithOptions: launchOptions)
-    }
-
-    func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
-        GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
-        sliderChannel = FlutterMethodChannel(
-            name: "custom_elements/workout_slider",
-            binaryMessenger: engineBridge.applicationRegistrar.messenger()
-        )
-    }
-}
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
 ```
 
 </TabItem>
@@ -133,91 +110,37 @@ struct CustomElementsResolver: AdaptyUICustomElementsResolver {
 ```kotlin showLineNumbers title="Kotlin"
 
 class CustomElementsResolver : AdaptyCustomElementsResolver {
-    var onSelectWorkouts: ((Int) -> Unit)? = null
-
     override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
         if (type == "workout_slider" && id == "weekly_workout_slider") {
-            AdaptyCustomElementContent.compose {
-                WorkoutSlider { workouts -> onSelectWorkouts?.invoke(workouts) }
-            }
+            AdaptyCustomElementContent.compose { elementContext -> WorkoutSlider(elementContext) }
         } else {
             null // another custom element: show the fallback
         }
 }
 ```
 
-В `App.kt` создайте резолвер и установите его в `onCreate`:
+В классе `Application` импортируйте `com.adapty.ui.AdaptyUI` и установите резолвер в `onCreate`:
 
-```kotlin showLineNumbers title="Kotlin"
-
-class App : Application() {
-    val customElementsResolver = CustomElementsResolver()
-
-    override fun onCreate() {
-        super.onCreate()
-        AdaptyUI.setCustomElementsResolver(customElementsResolver)
-    }
-}
-```
-
-В `MainActivity.kt` подключите коллбэк резолвера к `MethodChannel`:
-
-```kotlin showLineNumbers title="Kotlin"
-
-class MainActivity : FlutterFragmentActivity() {
-    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-        super.configureFlutterEngine(flutterEngine)
-        val channel = MethodChannel(
-            flutterEngine.dartExecutor.binaryMessenger,
-            "custom_elements/workout_slider",
-        )
-        (application as App).customElementsResolver.onSelectWorkouts = { workouts ->
-            channel.invokeMethod("onWorkoutsChanged", workouts)
-        }
-    }
-}
+```kotlin showLineNumbers title="App.kt"
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
 ```
 
 </TabItem>
 </Tabs>
 
-:::note
-В этом рецепте используется [`sendAppMessage`](flow-app-values#send-the-message) из Dart для обновления переменной. Не используйте `sendMessage` на iOS или `send` на Android в контексте пользовательского элемента — они зарезервированы для будущих возможностей Adapty.
-:::
+Если в вашем Android-приложении нет класса `Application`, [создайте его и зарегистрируйте в манифесте](flutter-flow-custom-elements#pass-the-resolver-to-the-sdk). Передайте резолвер слайдера через `CustomElementsResolver()`.
 
-## 5. Отправьте значения в открытый флоу из Dart \{#5-send-values-to-the-open-flow-from-dart\}
+Если в вашем приложении уже задан общий resolver, просто добавьте в него кейс `workout_slider`. См. [Передача resolver в SDK](flutter-flow-custom-elements#pass-the-resolver-to-the-sdk).
 
-Подпишитесь на `custom_elements/workout_slider` в коде Dart и вызывайте `view.sendAppMessage` при получении нового значения:
+Слайдер отправляет значения из нативного кода вместе с контекстом элемента, поскольку значение поступает из нативного представления пользовательского элемента. Чтобы отправить значение из кода на Dart — например, баланс после ответа сервера, — используйте [`sendAppMessage`](flow-app-values#send-the-message). Оба способа записывают данные в переменные с установленным флажком **Set by the app**, и один флоу может использовать оба.
 
-```dart showLineNumbers title="Flutter"
+## 5. Тестирование на устройстве \{#5-test-on-a-device\}
 
-const sliderChannel = MethodChannel('custom_elements/workout_slider');
+Flow & Paywall Builder не может выполнять код вашего приложения, поэтому на холсте отображается только запасной вариант. Чтобы просмотреть слайдер:
 
-Future<void> showFitnessOnboarding(AdaptyFlow flow) async {
-  final view = await AdaptyUI().createFlowView(flow: flow);
+1. [Опубликуйте флоу](builder-save-publish). Чтобы увидеть последнюю опубликованную версию вместо кешированной, зарегистрируйте устройство как [тестовое](test-devices).
+2. Соберите приложение с добавленным резолвером. Откройте экран, перетащите слайдер или нажмите на значение `5` и убедитесь, что текст во флоу изменился на `Target: 5 workouts per week`.
 
-  sliderChannel.setMethodCallHandler((call) async {
-    if (call.method == 'onWorkoutsChanged' && call.arguments is int) {
-      await view.sendAppMessage({
-        'type': 'set_variables',
-        'values': {
-          'weekly_workouts': call.arguments as int,
-        },
-      });
-    }
-  });
+Чтобы протестировать резервный вариант, верните `null` на Android или `nil` на iOS для `workout_slider` из резолвера. Запустите приложение снова и откройте флоу. Нажмите **Set target to 5** и убедитесь, что текст изменился на `Target: 5 workouts per week`.
 
-  await view.present();
-}
-```
-
-## 6. Протестируйте на устройстве \{#6-test-on-a-device\}
-
-Конструктор флоу и пейволов не может выполнять код вашего приложения, поэтому на холсте отображается только резервный вариант. Чтобы просмотреть слайдер:
-
-1. [Опубликуйте флоу](builder-save-publish). Чтобы увидеть последнюю опубликованную версию вместо кэшированной, зарегистрируйте устройство как [тестовое](test-devices).
-2. Запустите сборку приложения с резолвером. Откройте экран, перетащите или нажмите на слайдер до значения `5` и убедитесь, что текст во флоу изменился на `Target: 5 workouts per week`.
-
-Чтобы протестировать резервный вариант, сделайте так, чтобы `CustomElementsResolver` возвращал `null` (или `nil` на iOS), и снова откройте экран.
-
-Чтобы выяснить, почему вместо слайдера отображается резервный вариант, следуйте инструкциям в разделе [Тестирование на устройстве](flutter-flow-custom-elements#test-on-a-device) руководства по Flutter.
+Чтобы выяснить, почему вместо слайдера отображается резервный пейвол, следуйте инструкциям из раздела [Тестирование на устройстве](flutter-flow-custom-elements#test-on-a-device) гайда по Flutter. Чтобы выяснить, почему текст не меняется, проверьте маппинг и просмотрите лог SDK, как описано в гайдах для [iOS](ios-flow-custom-elements#test-on-a-device) и [Android](android-flow-custom-elements#test-on-a-device).

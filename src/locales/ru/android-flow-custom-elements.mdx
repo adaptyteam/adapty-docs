@@ -55,14 +55,14 @@ public class LottieViews {
 ### Требования и лучшие практики \{#requirements-and-best-practices\}
 
 - **Размер**:
-  - **Отступы и выравнивание**: убедитесь, что нативный вид вписывается в контейнер, который вы выделили для него во Flow & Paywall Builder, с учётом отступов. Если вид не занимает всю область, по умолчанию он отображается в верхнем начальном углу. Чтобы изменить положение, настройте выравнивание в разделе **Layout** кастомного элемента.
-  - **Высота Hug**: если высота кастомного элемента задана как **Hug**, вид, растягивающийся на всё доступное пространство (например, ленивый список), схлопнется или растянется до высоты экрана. Задайте кастомному элементу [**Fixed**-высоту](flow-custom-elements#add-and-configure) вместо этого.
-- **Тема**: чтобы отобразить composable в цветах и шрифтах вашего приложения на экране, построенном с помощью Views, оберните его в Compose-тему своего приложения.
-- **Действия флоу**: нативный вид не может выполнять действия флоу, например переход на следующий экран. Метод `send` контекста элемента зарезервирован для будущих возможностей Flow & Paywall Builder. Кнопки навигации, кнопки покупки и другие кнопки с действиями флоу размещайте за пределами кастомного элемента.
+  - **Отступы и выравнивание**: убедитесь, что нативный вид вписывается в контейнер, выделенный для него в Flow & Paywall Builder, с учётом отступов. Если вид не занимает всю область, по умолчанию он появляется в верхнем начальном углу этой области. Чтобы изменить положение, настройте выравнивание в разделе **Layout** кастомного элемента.
+  - **Высота Hug**: если высота кастомного элемента задана как **Hug**, вид, который должен растягиваться на всё доступное пространство (например, ленивый список), схлопнется или растянется на всю высоту экрана. Задайте кастомному элементу [**Fixed** height](flow-custom-elements#add-and-configure) вместо этого.
+- **Тема**: чтобы отображать composable в цветах и шрифтах вашего приложения на экране, построенном с помощью Views, оберните его в вашу Compose-тему.
+- **Действия флоу**: нативный вид не может выполнять действия флоу, например переход на следующий экран. Он может [передавать значения в переменные флоу](#send-values-to-the-flow), а триггер **On app value** на экране может запускать действие для такого значения. Кнопки навигации, покупки и другие, которые нужны пользователям в любом случае, оставляйте за пределами кастомного элемента.
 - **Выбираемые элементы**: размещайте кастомный элемент за пределами карточек продуктов и других [выбираемых элементов](flow-selectable-elements). При изменении выбора нативный вид может потерять своё состояние.
-- **Обработка навигации**: когда пользователь переходит на следующий экран, SDK удаляет нативный вид с экрана. Остановите всё, что вид запустил, — например, сессии камеры, плееры и обновление геолокации:
-  - **Composable**: используйте блок `onDispose` внутри `DisposableEffect`. Для асинхронных операций используйте `LaunchedEffect` — Compose отменяет его, когда composable покидает composition.
-  - **Android `View`**: переопределите `onDetachedFromWindow` в подклассе вашего `View` или добавьте `View.OnAttachStateChangeListener` к `View`.
+- **Обработка навигации**: когда пользователь переходит на следующий экран, SDK удаляет нативный вид с экрана. Остановите всё, что вид запустил, — камерные сессии, плееры, обновления геолокации:
+  - **Composable**: используйте блок `onDispose` внутри `DisposableEffect`. Для асинхронной работы используйте `LaunchedEffect`: Compose отменит его, когда composable покинет композицию.
+  - **Android `View`**: переопределите `onDetachedFromWindow` в вашем подклассе `View` или добавьте `View.OnAttachStateChangeListener` к `View`.
 
   Когда пользователь возвращается или происходит изменение конфигурации (например, поворот экрана), SDK снова вызывает резолвер и создаёт новое нативное представление без состояния предыдущего.
 - **Карусели**: В [карусели](builder-containers#carousel) нативные представления на всех слайдах остаются активными, пока открыт экран, а не только представление на видимом слайде. Не помещайте в карусели превью с камеры и плееры со звуком.
@@ -327,6 +327,205 @@ AdaptyFlowView flowView = AdaptyUI.getFlowView(
 
 Если вы используете `AdaptyCustomElementsResolver.of` вместо классов-резолверов, объедините карту глобальных представлений с картой для этого флоу: `AdaptyCustomElementsResolver.of(appWideViews + flowViews)`. Передайте результат во view флоу. Если один и тот же тип присутствует в обеих картах, будет использоваться view для этого флоу.
 
+## Чтение значений из флоу \{#read-values-from-the-flow\}
+
+Автор флоу настраивает [**Payload** и **Variables**](flow-custom-elements#data) в настройках кастомного элемента. Нативное представление получает их через `AdaptyCustomElementContext`:
+
+- **Composable**: Лямбда `AdaptyCustomElementContent.compose` получает контекст. Когда значение, считанное composable, изменяется, Compose выполняет рекомпозицию.
+- **Android `View`**: Функции `factory` и `update` объекта `AdaptyCustomElementContent.view` получают контекст. Когда значение, считанное `update`, изменяется, SDK снова вызывает `update`, сохраняя тот же `View`.
+
+| Настройка кастомного элемента | Член контекста | Результат |
+|---|---|---|
+| Поля Payload типа **Number** и **Boolean** | `payloadMap` | Словарь со значением каждого поля под его **Name**. Целые числа имеют тип `Long`, остальные числа — `Double`. Чтобы разобрать JSON самостоятельно, используйте `payloadString` |
+| Поле Payload типа **Text** | `textContent(id)`, `annotatedString(id)`, `text(id)` или `textView(context, id)` | Composable с текстом, текст в виде `AnnotatedString` или `CharSequence` со span-ами, либо Android `View` с текстом. Текст использует локаль, выбранную для флоу, и текущие значения его переменных. Если для локали нет значения, используется значение по умолчанию |
+| Поле Payload типа **Image** | `imageContent(id)`, `asset(id)` или `imageView(context, id)` | Composable с изображением, изображение в виде `AdaptyUiAsset` или Android `View` с изображением. Изображение заполняет указанный вами размер и показывает превью до загрузки |
+| Строка **Variables** с полем слева или **Both ways** | `binding(key, type)` | Текущее значение переменной, преобразованное в `Boolean`, `Int`, `Long`, `Float`, `Double` или `String` |
+
+Если поиск возвращает `null`, покажите значение по умолчанию или собственный контент в composable или Android View. Резолвер получает только Type и ID. Чтобы показать резервный контент из билдера, верните `null`, когда резолвер может принять решение без контекста элемента.
+
+Вызывайте `textView` и `imageView` в `factory`. Каждый вызов создаёт новый `View`.
+
+Следующий вид типа `age_picker` читает числовое поле `max`, булево поле `labels`, текстовое поле `title`, поле изображения `avatar` и строку `goal = user_goal`:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+
+@Composable
+fun AgePicker(context: AdaptyCustomElementContext) {
+    // Number and Boolean Payload fields, such as max = 10 and labels = true
+    val payload = context.payloadMap.orEmpty()
+    val maxAge = ((payload["max"] as? Number)?.toDouble()?.toInt() ?: 99).coerceAtLeast(1)
+    val showsLabels = payload["labels"] as? Boolean ?: false
+    // the row goal = user_goal: the current value of the user_goal variable
+    val goal = context.binding("goal", String::class.java)
+    var age by remember { mutableIntStateOf(1) }
+
+    Column {
+        context.imageContent("avatar")?.let { image -> image(Modifier.height(80.dp)) } // Image Payload field
+        context.textContent("title")?.let { title -> title(Modifier) } // Text Payload field
+        if (goal != null) {
+            Text("Your goal: $goal")
+        }
+        Row {
+            Button(onClick = { if (age > 1) age-- }) { Text("-") }
+            Text(if (showsLabels) "$age years" else "$age")
+            Button(onClick = { if (age < maxAge) age++ }) { Text("+") }
+        }
+    }
+}
+```
+
+В резолвере верните composable. SDK передаёт контекст в лямбду:
+
+```kotlin showLineNumbers title="Kotlin"
+"age_picker" -> AdaptyCustomElementContent.compose { elementContext -> AgePicker(elementContext) }
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers title="Java"
+
+public class AgePickerLayout extends LinearLayout {
+    private final TextView goalView;
+
+    public AgePickerLayout(Context context, AdaptyCustomElementContext elementContext) {
+        super(context);
+        setOrientation(VERTICAL);
+
+        // Number and Boolean Payload fields, such as max = 10 and labels = true
+        Map<String, Object> payload = elementContext.getPayloadMap();
+        Object max = payload != null ? payload.get("max") : null;
+        int maxAge = Math.max(1, max instanceof Number ? (int) ((Number) max).doubleValue() : 99);
+        boolean showsLabels = payload != null && Boolean.TRUE.equals(payload.get("labels"));
+
+        // Image and Text Payload fields: create their views here, not in update
+        View avatar = elementContext.imageView(context, "avatar");
+        if (avatar != null) {
+            addView(avatar, new LayoutParams(LayoutParams.MATCH_PARENT, 240));
+        }
+        View title = elementContext.textView(context, "title");
+        if (title != null) {
+            addView(title);
+        }
+
+        goalView = new TextView(context);
+        addView(goalView);
+
+        NumberPicker picker = new NumberPicker(context);
+        picker.setMinValue(1);
+        picker.setMaxValue(maxAge);
+        picker.setValue(1);
+        if (showsLabels) {
+            picker.setFormatter(age -> age + " years");
+        }
+        addView(picker);
+    }
+
+    // the row goal = user_goal: update passes the current value of the user_goal variable
+    public void showGoal(String goal) {
+        goalView.setText(goal != null ? "Your goal: " + goal : "");
+    }
+}
+```
+
+В резолвере создайте вид в `factory`, а прочитайте строку в `update`:
+
+```java showLineNumbers title="Java"
+if (type.equals("age_picker")) {
+    return AdaptyCustomElementContent.view(
+            (context, elementContext) -> new AgePickerLayout(context, elementContext),
+            (view, elementContext) -> {
+                ((AgePickerLayout) view).showGoal(elementContext.binding("goal", String.class));
+                return kotlin.Unit.INSTANCE;
+            }
+    );
+}
+```
+
+</TabItem>
+</Tabs>
+
+## Отправка значений во флоу \{#send-values-to-the-flow\}
+
+Чтобы изменить переменную флоу из нативного представления, вызовите `send` на контексте элемента. Передайте карту с именами полей и значениями:
+
+- **Имена полей**: имена полей строк **Variables** с переменной слева, например `user_age = age`, или с типом **Both ways**.
+- **Значения**: `String` для строковой переменной, число для числовой и `Boolean` для булевой. Числовая переменная не принимает `NaN` или бесконечное значение.
+
+Чтобы отправить возраст, выбранный пользователем, в строку `user_age = age`:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+В `AgePicker` замените `Row` следующим кодом:
+
+```kotlin showLineNumbers title="Kotlin"
+fun changeAge(newAge: Int) {
+    age = newAge
+    context.send(mapOf("age" to newAge)) // the row user_age = age
+}
+
+Row {
+    Button(onClick = { if (age > 1) changeAge(age - 1) }) { Text("-") }
+    Text(if (showsLabels) "$age years" else "$age")
+    Button(onClick = { if (age < maxAge) changeAge(age + 1) }) { Text("+") }
+}
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+В конструкторе `AgePickerLayout`, после создания пикера, добавьте слушатель:
+
+```java showLineNumbers title="Java"
+picker.setOnValueChangedListener((numberPicker, oldAge, newAge) ->
+        elementContext.send(Collections.singletonMap("age", newAge)) // the row user_age = age
+);
+```
+
+</TabItem>
+</Tabs>
+
+Флоу записывает каждое принятое значение в переменную своей строки. Текст, видимость элементов и условия, считывающие эту переменную, обновляются сразу. Если ваше приложение передаёт [пользовательский тег](flow-app-values#update-a-custom-tag-in-the-open-flow) через резолвер тегов, текст продолжает отображать значение из резолвера для этого тега.
+
+Триггер [**On app value**](flow-custom-elements#react-to-a-value-from-the-native-view) может запускать действие, например переход к следующему экрану. После того как пользовательский элемент покидает экран, SDK перестаёт отправлять сообщение и записывает предупреждение в лог.
+
+SDK лог зависит от того, какие элементы имеют [строки переменных, получающие значения](flow-custom-elements#variables):
+
+- **Ни один элемент во флоу не имеет строки, принимающей значения**. Сообщение не имеет эффекта, SDK ничего не логирует.
+- **Другой элемент имеет строку, принимающую значения, но отправитель на этом экране — нет**. Сообщение не имеет эффекта, SDK логирует одно предупреждение `no message rows`.
+- **Отправитель на этом экране имеет строку, принимающую значения**. Флоу записывает допустимые значения. Если какие-либо ключи игнорируются, SDK логирует одно предупреждение с их именами и причинами, без значений. Например, `customElementMsg <screen> age_picker/main: skipped "color" (unknown key)`.
+
+В строке **Both ways** значение, отправленное нативным представлением, возвращается обратно в `binding` при следующей перекомпозиции или `update`. Если полученное значение совпадает с тем, что представление отправило само, считайте это отсутствием изменений: не отправляйте его повторно и не перезапускайте анимацию. Следующий слайдер читает и отправляет строку `zoom <-> map_zoom`:
+
+```kotlin showLineNumbers title="Kotlin"
+
+@Composable
+fun ZoomSlider(context: AdaptyCustomElementContext) {
+    // the row zoom <-> map_zoom: the current value of the map_zoom variable
+    val zoom = context.binding("zoom", Float::class.javaObjectType) ?: 5f
+
+    Slider(
+        value = zoom,
+        onValueChange = { newZoom ->
+            if (newZoom != zoom) { // the same value: send nothing
+                context.send(mapOf("zoom" to newZoom))
+            }
+        },
+        valueRange = 1f..20f,
+        steps = 18, // 18 intermediate stops between 1 and 20
+    )
+}
+```
+
+Ваше приложение может изменять переменную флоу двумя способами. Оба способа работают с одними и теми же переменными — теми, у которых установлен флажок **Set by the app**, с теми же правилами типов и триггерами **On app value**. Один флоу может использовать оба способа одновременно:
+
+- **`send` контекста элемента**: для значения, которое нативный вид кастомного элемента отправляет самостоятельно, например возраст, выбранный пользователем.
+- **[`sendAppMessage`](flow-app-values#send-the-message) конфигурации флоу**: для значения, которое отправляет код приложения за пределами нативного вида, например баланс монет после ответа сервера.
+
 ## Протестируйте на устройстве \{#test-on-a-device\}
 
 Paywall Builder не может выполнять код вашего приложения, поэтому на его холсте отображается только резервный вариант. Ошибка в нативном представлении может привести к сбою приложения. Перед релизом протестируйте каждый экран с кастомным элементом на реальном устройстве:
@@ -345,13 +544,18 @@ Paywall Builder не может выполнять код вашего прил�
    - `custom element <type>:<id> is not served by a resolver`: The custom element has no fallback content, and no resolver returns a view for it. Verify each item in step 4.
    - `content does not report its size`: The composable has no height of its own. Give the custom element a [**Fixed** height](flow-custom-elements#add-and-configure).
 
-   6. SDK записывает предупреждение о размере только для компонентов (composables). Если Android `View` остаётся пустым без предупреждения, задайте элементу **Fixed** высоту тоже.
-6. Чтобы просмотреть резервный пейвол, верните `null` для Type и откройте экран снова.
+   SDK записывает предупреждение о размере только для composable-элементов. Если Android `View` остаётся пустым без предупреждения, задайте кастомному элементу фиксированную (**Fixed**) высоту тоже.
+6. Если нативный вид [отправляет значения](#send-values-to-the-flow), отправьте каждое из них и убедитесь, что флоу их отображает. Если значение не меняет переменную, проверьте, что у кастомного элемента есть строка **Variables** с переменной слева или с **Both ways**, а название поля совпадает с ключом в вашем коде. Когда в флоу есть хотя бы одна строка, получающая значения от нативного вида, ищите предупреждение `customElementMsg` в Logcat. Ищите `no message rows` или причину для каждого проигнорированного ключа:
+   - `unknown key`: ни одна строка **Variables** этого кастомного элемента не содержит такое имя поля с переменной слева или с **Both ways**. Имена полей чувствительны к регистру.
+   - `wrong type`: значение не соответствует типу переменной, например строка `"27"` для переменной типа Number.
+   - `no message rows`: у кастомного элемента на этом экране нет строки с переменной слева или с **Both ways**. Проверьте Type и ID в предупреждении.
+7. Чтобы просмотреть резервный вариант, верните `null` для Type и снова откройте экран.
 
 ## Примеры \{#examples\}
 
-Каждый рецепт показывает настройку в билдере и код для вашего приложения:
+Каждый пример демонстрирует настройку в Paywall Builder и код для вашего приложения:
 
-- [Показ прогресса пользователя с помощью анимации Lottie](android-custom-element-lottie-animation): Кольцо, которое заполняется по мере роста серии.
-- [Показ интерактивного графика цели по весу в пейволе](android-custom-element-interactive-chart): График цели по весу в пейволе, который следует за флоу онбординга.
-- [Показ ближайших мест на карте во флоу](android-custom-element-map): Карта фитнес-центров рядом с каждым пользователем.
+- [Показать прогресс пользователя с помощью анимации Lottie](android-custom-element-lottie-animation): Кольцо, которое заполняется по мере роста серии.
+- [Показать интерактивный график цели по весу в пейволе](android-custom-element-interactive-chart): График цели по весу в пейволе, следующем за онбординг-флоу.
+- [Показать ближайшие места на карте во флоу](android-custom-element-map): Карта фитнес-центров рядом с каждым пользователем.
+- [Обновить переменную флоу из пользовательского ввода](android-custom-element-input): Слайдер еженедельных тренировок, который обновляет переменную в открытом флоу.

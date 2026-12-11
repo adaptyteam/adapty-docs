@@ -1,23 +1,23 @@
 ---
 title: "カスタム入力からフロー変数を更新する"
-description: "カスタムスライダー入力を追加し、変更のたびに sendAppMessage を使って開いているフローの変数へ送信します。"
+description: "カスタムスライダー入力を追加し、変更のたびにネイティブビューから開いているフローの変数へ送信します。"
 metadataTitle: "カスタム入力からフロー変数を更新する | React Native SDK | Adapty ドキュメント"
 ---
 
-カスタム入力要素の作成方法については、[カスタム入力要素](flow-custom-elements)のレシピに従ってください。ここでは、ユーザーが週ごとのワークアウト目標を選択できるスライダーを追加します。アプリがスライダーをiOSまたはAndroidのネイティブビューとしてレンダリングし、変更のたびにJavaScriptコードへ送信すると、[`sendAppMessage`](flow-app-values)でフロー変数が更新されます。同じ画面上のテキスト要素や条件付き要素は、フローを閉じることなくすぐに反映されます。
+[カスタム入力要素](flow-custom-elements)を作成し、フロー変数を更新するには、このレシピに従ってください。この例では、ユーザーが週ごとのワークアウト目標を選択するスライダーを追加します。アプリはスライダーをネイティブの iOS または Android ビューとしてレンダリングします。アプリのネイティブコードでは、ビューがカスタム要素コンテキストを使用してフローに各変更を送信します（iOS では `sendMessage`、Android では `send`）。フローはその値を変数に書き込みます。同じ画面上のテキスト要素と条件付き要素は、フローを閉じることなく即座に更新されます。
 
 ## 始める前に \{#before-you-start\}
 
-- アプリを Adapty React Native SDK 4.4 以降にアップデートしてください。それ以前の SDK バージョンでは、すべてのカスタム要素に[フォールバックコンテンツ](flow-custom-elements#set-fallback-content)が表示され、`sendAppMessage` は無視されます。
-- アプリにフローを[取得](react-native-get-pb-paywalls)して[表示](react-native-present-paywalls)するための設定を行ってください。
-- [React Native ガイド](react-native-flow-custom-elements#before-you-start)に従って、カスタム要素用にアプリのネイティブコードを設定してください。
-- Android では、アプリモジュールに Material 3（`androidx.compose.material3:material3`）を含む [Jetpack Compose を設定](react-native-flow-custom-elements#set-up-jetpack-compose)してください。このレシピのスライダービューはコンポーザブルです。
+- アプリをAdapty React Native SDK 4.4以降に更新してください。それより古いSDKバージョンでは、すべてのカスタム要素に[フォールバックコンテンツ](flow-custom-elements#set-fallback-content)が表示されます。
+- アプリでフローを[取得](react-native-get-pb-paywalls)および[表示](react-native-present-paywalls)できるよう設定してください。
+- [React Nativeガイド](react-native-flow-custom-elements#before-you-start)に従って、カスタム要素用にアプリのネイティブコードを設定してください。
+- Androidでは、アプリモジュールにMaterial 3（`androidx.compose.material3:material3`）を使用した[Jetpack Composeを設定](react-native-flow-custom-elements#set-up-jetpack-compose)してください。このレシピのスライダービューはコンポーザブルです。
 
 <CustomElementInputBuilderSetup />
 
 ## 3. スライダービューを作成する \{#3-create-the-slider-view\}
 
-各プラットフォームで `1` から `7` のネイティブスライダーを作成し、ユーザーがドラッグまたはタップして新しい値に移動するたびにコールバックを呼び出します：
+各プラットフォームで `1` から `7` までのネイティブスライダーを作成します。ユーザーがドラッグまたはタップして新しい値に移動するたびに、ビューは `workouts` という名前で値を送信します：
 
 <Tabs groupId="platform" queryString>
 <TabItem value="ios" label="iOS (Swift)" default>
@@ -25,7 +25,7 @@ metadataTitle: "カスタム入力からフロー変数を更新する | React N
 ```swift showLineNumbers title="Swift"
 
 struct WorkoutSliderView: View {
-    let onChange: @MainActor (Int) -> Void
+    let context: AdaptyUICustomElementContext
 
     @State private var workouts = 3.0
 
@@ -35,7 +35,8 @@ struct WorkoutSliderView: View {
                 get: { workouts },
                 set: { newValue in
                     workouts = newValue
-                    onChange(Int(newValue))
+                    // the row weekly_workouts = workouts writes this value
+                    context.sendMessage(["workouts": Int(newValue)])
                 }
             ),
             in: 1...7,
@@ -52,14 +53,15 @@ struct WorkoutSliderView: View {
 ```kotlin showLineNumbers title="Kotlin"
 
 @Composable
-fun WorkoutSlider(onChange: (Int) -> Unit) {
+fun WorkoutSlider(context: AdaptyCustomElementContext) {
     var workouts by remember { mutableFloatStateOf(3f) }
 
     Slider(
         value = workouts,
         onValueChange = { newValue ->
             workouts = newValue
-            onChange(newValue.roundToInt())
+            // the row weekly_workouts = workouts writes this value
+            context.send(mapOf("workouts" to newValue.roundToInt()))
         },
         valueRange = 1f..7f,
         steps = 5, // 5 intermediate stops between 1 and 7
@@ -73,20 +75,14 @@ fun WorkoutSlider(onChange: (Int) -> Unit) {
 </TabItem>
 </Tabs>
 
-## 4. カスタム要素とスライダーを紐づける \{#match-the-slider-to-the-custom-element\}
+## 4. スライダーをカスタム要素に対応付ける \{#4-match-the-slider-to-the-custom-element\}
 
-各プラットフォームで `workout_slider` Typeと `weekly_workout_slider` IDに対してスライダーを返し、変更をJavaScriptコードに転送する[リゾルバー](react-native-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views)を記述します。
+各プラットフォーム向けに[リゾルバー](react-native-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views)を記述し、`workout_slider` タイプと `weekly_workout_slider` IDに対してスライダーを返し、要素のコンテキストをスライダーに渡します：
 
 <Tabs groupId="platform" queryString>
 <TabItem value="ios" label="iOS (Swift)" default>
 
-スライダーの値が変わったときに通知を送信し、`AppDelegate` クラスにリゾルバーを登録します。
-
 ```swift showLineNumbers title="Swift"
-
-extension Notification.Name {
-    static let workoutSliderChanged = Notification.Name("WorkoutSliderChanged")
-}
 
 struct CustomElementsResolver: AdaptyUICustomElementsResolver {
     func view(
@@ -97,141 +93,54 @@ struct CustomElementsResolver: AdaptyUICustomElementsResolver {
         guard type == "workout_slider", id == "weekly_workout_slider" else {
             return nil // another custom element: show the fallback
         }
-        return AnyView(WorkoutSliderView { workouts in
-            NotificationCenter.default.post(
-                name: .workoutSliderChanged,
-                object: nil,
-                userInfo: ["workouts": workouts]
-            )
-        })
+        return AnyView(WorkoutSliderView(context: context))
     }
 }
 ```
 
-`AppDelegate` クラスで、起動時にリゾルバーを設定します：
+`AppDelegate.swift` で `AdaptyUI` をインポートし、起動時にリゾルバーを設定します：
 
 ```swift showLineNumbers title="ios/YourApp/AppDelegate.swift"
 AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
 ```
 
-通知を JavaScript に転送するには、iOS ターゲットに小さなイベントエミッターモジュールを追加します：
-
-```objectivec showLineNumbers title="WorkoutSliderEvents.h"
-#import <React/RCTEventEmitter.h>
-
-@interface WorkoutSliderEvents : RCTEventEmitter <RCTBridgeModule>
-@end
-```
-
-```objectivec showLineNumbers title="WorkoutSliderEvents.m"
-#import "WorkoutSliderEvents.h"
-
-@implementation WorkoutSliderEvents
-
-RCT_EXPORT_MODULE();
-
-- (NSArray<NSString *> *)supportedEvents {
-  return @[@"WorkoutSliderChanged"];
-}
-
-- (void)startObserving {
-  [[NSNotificationCenter defaultCenter] addObserver:self
-                                           selector:@selector(handleChange:)
-                                               name:@"WorkoutSliderChanged"
-                                             object:nil];
-}
-
-- (void)stopObserving {
-  [[NSNotificationCenter defaultCenter] removeObserver:self];
-}
-
-- (void)handleChange:(NSNotification *)notification {
-  NSNumber *workouts = notification.userInfo[@"workouts"];
-  [self sendEventWithName:@"WorkoutSliderChanged" body:workouts];
-}
-
-@end
-```
+Swiftクラスを通じてリゾルバーを登録する必要がある場合は、`AppDelegate.mm`を使用している場合、[Swiftクラスでリゾルバーを登録する](react-native-flow-custom-elements#pass-the-resolver-to-the-sdk)を参照してください。
 
 </TabItem>
 <TabItem value="android" label="Android (Kotlin)">
 
-スライダーが変更されるたびに、リゾルバーを作成して `WorkoutSliderChanged` イベントを React Native に送信します：
-
 ```kotlin showLineNumbers title="Kotlin"
 
-class CustomElementsResolver(
-    private val onSelectWorkouts: (Int) -> Unit,
-) : AdaptyCustomElementsResolver {
-
+class CustomElementsResolver : AdaptyCustomElementsResolver {
     override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
         if (type == "workout_slider" && id == "weekly_workout_slider") {
-            AdaptyCustomElementContent.compose { WorkoutSlider(onSelectWorkouts) }
+            AdaptyCustomElementContent.compose { elementContext -> WorkoutSlider(elementContext) }
         } else {
             null // another custom element: show the fallback
         }
 }
 ```
 
-`MainApplication.kt` に以下の関数を追加してください。既存の `onCreate` メソッドで、React Native の初期化後に `registerWorkoutSlider()` を呼び出してください：
+`MainApplication.kt`に`com.adapty.ui.AdaptyUI`をインポートし、既存の`onCreate`メソッドにリゾルバーを設定します：
 
 ```kotlin showLineNumbers title="MainApplication.kt"
-
-private fun MainApplication.registerWorkoutSlider() {
-    val resolver = CustomElementsResolver { workouts ->
-        reactHost?.currentReactContext
-            ?.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
-            ?.emit("WorkoutSliderChanged", workouts)
-    }
-    AdaptyUI.setCustomElementsResolver(resolver)
-}
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
 ```
 
 </TabItem>
 </Tabs>
 
-:::note
-このレシピでは、JavaScriptの[`sendAppMessage`](flow-app-values#send-the-message)を使って変数を更新します。カスタム要素のコンテキストでは、iOSの`sendMessage`やAndroidの`send`は使用しないでください。これらは将来のAdaptyの機能のために予約されています。
-:::
+アプリにすでにアプリ全体のリゾルバーが設定されている場合は、そこに`workout_slider`のケースを追加してください。詳しくは[リゾルバーをSDKに渡す](react-native-flow-custom-elements#pass-the-resolver-to-the-sdk)を参照してください。
 
-## 5. JavaScriptから開いているフローに値を送信する \{#5-send-values-to-the-open-flow-from-javascript\}
+スライダーは、カスタム要素のネイティブビューから値が取得されるため、要素コンテキストを使用してネイティブコードから値を送信します。サーバーからの応答後の残高など、JavaScriptコードから値を送信する場合は、[`sendAppMessage`](flow-app-values#send-the-message) を使用してください。どちらも **Set by the app** チェックボックスが付いた変数に書き込み、1つのフローで両方を併用できます。
 
-フローを表示したら、`WorkoutSliderChanged` をサブスクライブして、新しい値とともに `view.sendAppMessage` を呼び出します：
+## 5. デバイスでテストする \{#5-test-on-a-device\}
 
-```typescript showLineNumbers title="TypeScript"
+フロービルダーとペイウォールビルダーはアプリコードを実行できないため、キャンバスにはフォールバックのみが表示されます。スライダーをプレビューするには:
 
-const view = await createFlowView(flow);
-
-const emitter =
-  Platform.OS === 'ios'
-    ? new NativeEventEmitter(NativeModules.WorkoutSliderEvents)
-    : DeviceEventEmitter;
-
-const subscription = emitter.addListener('WorkoutSliderChanged', async (workouts: number) => {
-  await view.sendAppMessage({
-    type: 'set_variables',
-    values: {
-      weekly_workouts: workouts,
-    },
-  });
-});
-
-try {
-  view.setEventHandlers({ onDisappeared: () => subscription.remove() });
-  await view.present();
-} catch (error) {
-  subscription.remove();
-  throw error;
-}
-```
-
-## 6. デバイスでテストする \{#6-test-on-a-device\}
-
-フロー＆ペイウォールビルダーはアプリのコードを実行できないため、キャンバス上にはフォールバックのみが表示されます。スライダーをプレビューするには：
-
-1. [フローを公開します](builder-save-publish)。キャッシュされたバージョンではなく最新の公開バージョンを確認するには、デバイスを[テストデバイス](test-devices)として登録してください。
+1. [フローを公開する](builder-save-publish)。キャッシュされたバージョンではなく最新の公開バージョンを確認するには、デバイスを[テストデバイス](test-devices)として登録してください。
 2. リゾルバーを含むアプリのビルドを実行します。画面を開き、スライダーをドラッグまたはタップして `5` に設定し、フロー内のテキストが `Target: 5 workouts per week` に変わることを確認してください。
 
-フォールバックをテストするには、`CustomElementsResolver` が `null`（iOS の場合は `nil`）を返すようにして、再度画面を開いてください。
+フォールバックをテストするには、リゾルバーで `workout_slider` に対して Android は `null`、iOS は `nil` を返すようにします。アプリを再起動してフローを開き、**Set target to 5** をタップして、テキストが `Target: 5 workouts per week` に変わることを確認してください。
 
-フォールバックがスライダーの代わりに表示される理由を確認するには、React Nativeガイドの[デバイスでテストする](react-native-flow-custom-elements#test-on-a-device)セクションの手順に従ってください。
+フォールバックがスライダーの代わりに表示される原因を調べるには、React Nativeガイドの[デバイスでテストする](react-native-flow-custom-elements#test-on-a-device)セクションの手順に従ってください。テキストが変わらない原因を調べるには、[iOS](ios-flow-custom-elements#test-on-a-device)および[Android](android-flow-custom-elements#test-on-a-device)ガイドに記載されているマッピングの確認とSDKログのレビューを行ってください。

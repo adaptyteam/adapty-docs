@@ -1,23 +1,23 @@
 ---
 title: "从自定义输入更新流程变量"
-description: "添加自定义滑块输入，并通过 sendAppMessage 将每次变更发送到已打开流程中的变量。"
+description: "添加自定义滑块输入，并将每次更改发送到原生视图中已打开流程的变量。"
 metadataTitle: "从自定义输入更新流程变量 | Flutter SDK | Adapty 文档"
 ---
 
-按照以下步骤创建一个[自定义输入元素](flow-custom-elements)，使其自动更新流程变量。在本示例中，你将添加一个滑块，让用户选择每周的锻炼目标。你的应用以原生 iOS 或 Android 视图渲染该滑块，并将每次变化发送到 Dart 代码，由 Dart 代码通过 [`sendAppMessage`](flow-app-values) 更新流程变量。同一屏幕上的文本和条件元素会立即刷新，无需关闭流程。
+按照以下步骤创建一个[自定义输入元素](flow-custom-elements)，用于更新流程变量。在本示例中，您将添加一个滑块，让用户选择每周的锻炼目标。您的应用以原生 iOS 或 Android 视图的方式渲染该滑块。在应用的原生代码中，视图通过自定义元素上下文将每次变化发送给流程：iOS 使用 `sendMessage`，Android 使用 `send`。流程将该值写入变量。同一屏幕上的文本和条件元素会立即更新，无需关闭流程。
 
 ## 开始之前 \{#before-you-start\}
 
-- 将您的应用更新至 Adapty Flutter SDK 4.4 或更高版本。早期 SDK 版本会为每个自定义元素显示[备用内容](flow-custom-elements#set-fallback-content)，并忽略 `sendAppMessage`。
-- 配置您的应用以[获取](flutter-get-pb-paywalls)和[展示](flutter-present-paywalls)流程。
-- 按照 [Flutter 指南](flutter-flow-custom-elements#before-you-start)为自定义元素配置应用的原生代码。
-- 在 Android 上，在您的应用模块中[配置 Jetpack Compose](flutter-flow-custom-elements#set-up-jetpack-compose)，并使用 Material 3（`androidx.compose.material3:material3`）。本示例中的滑块视图是一个 composable 组件。
+- 将您的应用更新至 Adapty Flutter SDK 4.4 或更高版本。早期 SDK 版本会为每个自定义元素显示[备用内容](flow-custom-elements#set-fallback-content)。
+- 设置您的应用以[获取](flutter-get-pb-paywalls)和[展示](flutter-present-paywalls)流程。
+- 按照 [Flutter 指南](flutter-flow-custom-elements#before-you-start)为自定义元素设置应用的原生代码。
+- 在 Android 上，在您的应用模块中[设置 Jetpack Compose](flutter-flow-custom-elements#set-up-jetpack-compose)并使用 Material 3（`androidx.compose.material3:material3`）。本示例中的滑块视图是一个可组合项。
 
 <CustomElementInputBuilderSetup />
 
 ## 3. 创建滑块视图 \{#3-create-the-slider-view\}
 
-为每个平台创建一个范围从 `1` 到 `7` 的原生滑块，并在用户每次拖动或点击到新值时调用回调：
+为每个平台创建一个范围从 `1` 到 `7` 的原生滑块。每当用户拖动或点击到新值时，视图将以 `workouts` 为名称发送该值：
 
 <Tabs groupId="platform" queryString>
 <TabItem value="ios" label="iOS (Swift)" default>
@@ -25,7 +25,7 @@ metadataTitle: "从自定义输入更新流程变量 | Flutter SDK | Adapty 文�
 ```swift showLineNumbers title="Swift"
 
 struct WorkoutSliderView: View {
-    let onChange: @MainActor (Int) -> Void
+    let context: AdaptyUICustomElementContext
 
     @State private var workouts = 3.0
 
@@ -35,7 +35,8 @@ struct WorkoutSliderView: View {
                 get: { workouts },
                 set: { newValue in
                     workouts = newValue
-                    onChange(Int(newValue))
+                    // the row weekly_workouts = workouts writes this value
+                    context.sendMessage(["workouts": Int(newValue)])
                 }
             ),
             in: 1...7,
@@ -52,14 +53,15 @@ struct WorkoutSliderView: View {
 ```kotlin showLineNumbers title="Kotlin"
 
 @Composable
-fun WorkoutSlider(onChange: (Int) -> Unit) {
+fun WorkoutSlider(context: AdaptyCustomElementContext) {
     var workouts by remember { mutableFloatStateOf(3f) }
 
     Slider(
         value = workouts,
         onValueChange = { newValue ->
             workouts = newValue
-            onChange(newValue.roundToInt())
+            // the row weekly_workouts = workouts writes this value
+            context.send(mapOf("workouts" to newValue.roundToInt()))
         },
         valueRange = 1f..7f,
         steps = 5, // 5 intermediate stops between 1 and 7
@@ -73,9 +75,9 @@ fun WorkoutSlider(onChange: (Int) -> Unit) {
 </TabItem>
 </Tabs>
 
-## 4. 将滑块与自定义元素匹配 \{#match-the-slider-to-the-custom-element\}
+## 4. 将滑块与自定义元素匹配 \{#4-match-the-slider-to-the-custom-element\}
 
-为每个平台编写一个 [resolver](flutter-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views)，使其为 `workout_slider` 类型和 `weekly_workout_slider` ID 返回滑块，并通过 [platform channel](https://docs.flutter.dev/platform-integration/platform-channels) 转发每次变更：
+为每个平台编写一个[解析器](flutter-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views)，使其在 `workout_slider` 类型和 `weekly_workout_slider` ID 下返回滑块，并将元素上下文传递给滑块：
 
 <Tabs groupId="platform" queryString>
 <TabItem value="ios" label="iOS (Swift)" default>
@@ -83,8 +85,6 @@ fun WorkoutSlider(onChange: (Int) -> Unit) {
 ```swift showLineNumbers title="Swift"
 
 struct CustomElementsResolver: AdaptyUICustomElementsResolver {
-    let onSelectWorkouts: @MainActor (Int) -> Void
-
     func view(
         forType type: String,
         id: String,
@@ -93,38 +93,15 @@ struct CustomElementsResolver: AdaptyUICustomElementsResolver {
         guard type == "workout_slider", id == "weekly_workout_slider" else {
             return nil // another custom element: show the fallback
         }
-        return AnyView(WorkoutSliderView(onChange: onSelectWorkouts))
+        return AnyView(WorkoutSliderView(context: context))
     }
 }
 ```
 
-此示例适用于 Flutter 3.38 或更高版本中的 iOS scene 生命周期。在 `AppDelegate.swift` 中创建 `FlutterMethodChannel`，并传入一个调用 `onWorkoutsChanged` 的回调：
+在 `AppDelegate.swift` 中，导入 `AdaptyUI` 并在 `application(_:didFinishLaunchingWithOptions:)` 方法中、调用 `super` 之前设置 resolver：
 
 ```swift showLineNumbers title="ios/Runner/AppDelegate.swift"
-
-@main
-@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
-    private var sliderChannel: FlutterMethodChannel?
-
-    override func application(
-        _ application: UIApplication,
-        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
-    ) -> Bool {
-        let resolver = CustomElementsResolver { [weak self] workouts in
-            self?.sliderChannel?.invokeMethod("onWorkoutsChanged", arguments: workouts)
-        }
-        AdaptyUI.setCustomElementsResolver(resolver)
-        return super.application(application, didFinishLaunchingWithOptions: launchOptions)
-    }
-
-    func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
-        GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
-        sliderChannel = FlutterMethodChannel(
-            name: "custom_elements/workout_slider",
-            binaryMessenger: engineBridge.applicationRegistrar.messenger()
-        )
-    }
-}
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
 ```
 
 </TabItem>
@@ -133,91 +110,37 @@ struct CustomElementsResolver: AdaptyUICustomElementsResolver {
 ```kotlin showLineNumbers title="Kotlin"
 
 class CustomElementsResolver : AdaptyCustomElementsResolver {
-    var onSelectWorkouts: ((Int) -> Unit)? = null
-
     override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
         if (type == "workout_slider" && id == "weekly_workout_slider") {
-            AdaptyCustomElementContent.compose {
-                WorkoutSlider { workouts -> onSelectWorkouts?.invoke(workouts) }
-            }
+            AdaptyCustomElementContent.compose { elementContext -> WorkoutSlider(elementContext) }
         } else {
             null // another custom element: show the fallback
         }
 }
 ```
 
-在 `App.kt` 中，创建解析器并在 `onCreate` 中进行设置：
+在 `Application` 类中，导入 `com.adapty.ui.AdaptyUI` 并在 `onCreate` 中设置 resolver：
 
-```kotlin showLineNumbers title="Kotlin"
-
-class App : Application() {
-    val customElementsResolver = CustomElementsResolver()
-
-    override fun onCreate() {
-        super.onCreate()
-        AdaptyUI.setCustomElementsResolver(customElementsResolver)
-    }
-}
-```
-
-在 `MainActivity.kt` 中，将解析器的回调连接到 `MethodChannel`：
-
-```kotlin showLineNumbers title="Kotlin"
-
-class MainActivity : FlutterFragmentActivity() {
-    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-        super.configureFlutterEngine(flutterEngine)
-        val channel = MethodChannel(
-            flutterEngine.dartExecutor.binaryMessenger,
-            "custom_elements/workout_slider",
-        )
-        (application as App).customElementsResolver.onSelectWorkouts = { workouts ->
-            channel.invokeMethod("onWorkoutsChanged", workouts)
-        }
-    }
-}
+```kotlin showLineNumbers title="App.kt"
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
 ```
 
 </TabItem>
 </Tabs>
 
-:::note
-此配方使用 Dart 中的 [`sendAppMessage`](flow-app-values#send-the-message) 来更新变量。在自定义元素上下文中，请勿在 iOS 上使用 `sendMessage`，也不要在 Android 上使用 `send`——这些方法保留给未来的 Adapty 功能使用。
-:::
+如果你的 Android 应用没有 `Application` 类，请[创建并在 manifest 中注册它](flutter-flow-custom-elements#pass-the-resolver-to-the-sdk)。使用 `CustomElementsResolver()` 传入 slider resolver。
 
-## 5. 从 Dart 向已打开的流程发送数据 \{#5-send-values-to-the-open-flow-from-dart\}
+如果您的应用已经设置了全局解析器，请将 `workout_slider` case 添加到其中即可。请参阅[将解析器传递给 SDK](flutter-flow-custom-elements#pass-the-resolver-to-the-sdk)。
 
-在 Dart 代码中监听 `custom_elements/workout_slider`，当有新值到来时调用 `view.sendAppMessage`：
+滑块通过元素上下文从原生代码发送其值，因为该值来自自定义元素的原生视图。如需从 Dart 代码发送值（例如服务器响应后的余额），请使用 [`sendAppMessage`](flow-app-values#send-the-message)。两者都可以写入勾选了 **Set by the app** 复选框的变量，同一个流程可以同时使用这两种方式。
 
-```dart showLineNumbers title="Flutter"
+## 5. 在设备上测试 \{#5-test-on-a-device\}
 
-const sliderChannel = MethodChannel('custom_elements/workout_slider');
+流程与付费墙编辑工具无法运行您的应用代码，因此其画布只显示备用内容。要预览滑块效果，请执行以下操作：
 
-Future<void> showFitnessOnboarding(AdaptyFlow flow) async {
-  final view = await AdaptyUI().createFlowView(flow: flow);
+1. [发布流程](builder-save-publish)。若要查看最新发布的版本而非缓存版本，请将设备注册为[测试设备](test-devices)。
+2. 运行包含 resolver 的应用构建版本。打开对应界面，拖动或点击滑块至 `5`，确认流程中的文本已变为 `Target: 5 workouts per week`。
 
-  sliderChannel.setMethodCallHandler((call) async {
-    if (call.method == 'onWorkoutsChanged' && call.arguments is int) {
-      await view.sendAppMessage({
-        'type': 'set_variables',
-        'values': {
-          'weekly_workouts': call.arguments as int,
-        },
-      });
-    }
-  });
+要测试备用付费墙，请在 Android 上从 resolver 返回 `null`，或在 iOS 上返回 `nil`（针对 `workout_slider`）。重新运行应用并打开流程。点击 **Set target to 5**，验证文本是否变为 `Target: 5 workouts per week`。
 
-  await view.present();
-}
-```
-
-## 6. 在设备上测试 \{#6-test-on-a-device\}
-
-流程与付费墙编辑工具无法运行你的应用代码，因此其画布只会显示备用内容。要预览滑块效果：
-
-1. [发布流程](builder-save-publish)。若要查看最新发布版本而非缓存版本，请将设备注册为[测试设备](test-devices)。
-2. 运行包含 resolver 的应用构建版本。打开对应界面，拖动或点击滑块至 `5`，验证流程中的文本是否变为 `Target: 5 workouts per week`。
-
-如需测试备用内容，将 `CustomElementsResolver` 返回值改为 `null`（iOS 上为 `nil`），然后重新打开该界面。
-
-要了解为什么出现备用付费墙而不是滑动组件，请参阅 Flutter 指南中[在设备上测试](flutter-flow-custom-elements#test-on-a-device)部分的说明。
+要了解为什么显示的是备用付费墙而不是滑块，请按照 Flutter 指南中[在设备上测试](flutter-flow-custom-elements#test-on-a-device)部分的说明进行操作。要了解为什么文本没有变化，请验证映射关系，并按照 [iOS](ios-flow-custom-elements#test-on-a-device) 和 [Android](android-flow-custom-elements#test-on-a-device) 指南中的说明查看 SDK 日志。

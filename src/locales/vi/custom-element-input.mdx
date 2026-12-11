@@ -1,26 +1,26 @@
 ---
 title: "Cập nhật biến flow từ input tùy chỉnh"
-description: "Thêm input slider tùy chỉnh và gửi từng thay đổi đến biến trong flow đang mở bằng sendAppMessage."
+description: "Thêm input slider tùy chỉnh và gửi mỗi thay đổi vào biến trong flow đang mở từ native view."
 metadataTitle: "Cập nhật biến flow từ input tùy chỉnh | iOS SDK | Tài liệu Adapty"
 ---
 
-Làm theo hướng dẫn này để tạo [phần tử tùy chỉnh](flow-custom-elements) tự động cập nhật một biến flow. Trong ví dụ này, bạn thêm một slider để người dùng chọn mục tiêu tập luyện hàng tuần. Ứng dụng của bạn render slider dưới dạng SwiftUI view gốc, và gửi mỗi thay đổi đến một biến flow bằng [`sendAppMessage`](flow-app-values). Các phần tử văn bản và điều kiện trên cùng màn hình sẽ cập nhật ngay lập tức mà không cần đóng flow.
+Làm theo hướng dẫn này để tạo [phần tử tùy chỉnh](flow-custom-elements) cập nhật một biến flow. Trong ví dụ này, bạn thêm một thanh trượt để người dùng chọn mục tiêu tập luyện hàng tuần. Ứng dụng của bạn hiển thị thanh trượt dưới dạng native SwiftUI view. View gửi mỗi thay đổi vào flow bằng phương thức `sendMessage` của context phần tử tùy chỉnh, và flow ghi giá trị đó vào một biến. Các phần tử văn bản và điều kiện trên cùng màn hình cập nhật ngay lập tức mà không cần đóng flow.
 
 ## Trước khi bắt đầu \{#before-you-start\}
 
-- Cập nhật ứng dụng lên Adapty iOS SDK 4.4 hoặc cao hơn. Các phiên bản SDK cũ hơn sẽ hiển thị [nội dung dự phòng](flow-custom-elements#set-fallback-content) cho mọi phần tử tùy chỉnh và bỏ qua `sendAppMessage`.
+- Cập nhật ứng dụng lên Adapty iOS SDK 4.4 trở lên. Các phiên bản SDK cũ hơn sẽ hiển thị [nội dung dự phòng](flow-custom-elements#set-fallback-content) cho mọi phần tử tùy chỉnh.
 - Thiết lập ứng dụng để [tải](get-pb-paywalls) và [hiển thị](ios-present-paywalls) flow.
 
 <CustomElementInputBuilderSetup />
 
 ## 3. Tạo slider view \{#3-create-the-slider-view\}
 
-Tạo một SwiftUI view hiển thị slider từ `1` đến `7`, và gọi callback mỗi khi người dùng kéo hoặc chạm vào một giá trị mới:
+Tạo một SwiftUI view hiển thị slider từ `1` đến `7`. Mỗi khi người dùng kéo hoặc chạm vào một giá trị mới, view sẽ gửi giá trị đó dưới tên `workouts`:
 
 ```swift showLineNumbers title="Swift"
 
 struct WorkoutSliderView: View {
-    let onChange: @MainActor (Int) -> Void
+    let context: AdaptyUICustomElementContext
 
     @State private var workouts = 3.0
 
@@ -30,7 +30,8 @@ struct WorkoutSliderView: View {
                 get: { workouts },
                 set: { newValue in
                     workouts = newValue
-                    onChange(Int(newValue))
+                    // the row weekly_workouts = workouts writes this value
+                    context.sendMessage(["workouts": Int(newValue)])
                 }
             ),
             in: 1...7,
@@ -41,15 +42,13 @@ struct WorkoutSliderView: View {
 }
 ```
 
-## 4. Ghép slider với phần tử tùy chỉnh và gửi giá trị \{#4-match-the-slider-to-the-custom-element-and-send-values\}
+## 4. Kết nối slider với phần tử tùy chỉnh \{#4-match-the-slider-to-the-custom-element\}
 
-Viết một [resolver](ios-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) trả về `WorkoutSliderView` cho Type `workout_slider` và ID `weekly_workout_slider`:
+Viết một [resolver](ios-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) trả về `WorkoutSliderView` cho Type `workout_slider` và ID `weekly_workout_slider`, và truyền context của phần tử vào view:
 
 ```swift showLineNumbers title="Swift"
 
-struct WorkoutSliderResolver: AdaptyUICustomElementsResolver {
-    let onSelectWorkouts: @MainActor (Int) -> Void
-
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
     func view(
         forType type: String,
         id: String,
@@ -58,58 +57,29 @@ struct WorkoutSliderResolver: AdaptyUICustomElementsResolver {
         guard type == "workout_slider", id == "weekly_workout_slider" else {
             return nil // another custom element: show the fallback
         }
-        return AnyView(WorkoutSliderView(onChange: onSelectWorkouts))
+        return AnyView(WorkoutSliderView(context: context))
     }
 }
 ```
 
-Khi bạn fetch cấu hình flow, hãy giữ lại tham chiếu đến nó để callback `onChange` của slider có thể gọi [`sendAppMessage`](flow-app-values#send-the-message) trong khi flow đang mở:
+Đặt resolver cho mọi flow, ví dụ như khi khởi động ứng dụng:
 
 ```swift showLineNumbers title="Swift"
-func showFitnessOnboarding() async {
-    do {
-        let flow = try await Adapty.getFlow(placementId: "fitness_onboarding")
-        weak var flowConfiguration: AdaptyUI.FlowConfiguration?
 
-        let resolver = WorkoutSliderResolver { workouts in
-            flowConfiguration?.sendAppMessage([
-                "type": "set_variables",
-                "values": [
-                    "weekly_workouts": workouts,
-                ],
-            ])
-        }
-
-        let configuration = try await AdaptyUI.getFlowConfiguration(
-            forFlow: flow,
-            customElementsResolver: resolver
-        )
-        flowConfiguration = configuration
-
-        let flowController = try AdaptyUI.flowController(
-            with: configuration,
-            delegate: self
-        )
-        present(flowController, animated: true)
-    } catch {
-        // handle the error
-    }
-}
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
 ```
 
-Nếu ứng dụng của bạn đã đặt [resolver toàn ứng dụng](ios-flow-custom-elements#set-an-app-wide-resolver), resolver đó sẽ bị thay thế trong flow này. Nếu flow có các custom element khác, hãy truyền resolver toàn ứng dụng vào `WorkoutSliderResolver` và gọi nó cho các Type và ID tương ứng, như trong [Gắn resolver vào một flow](ios-flow-custom-elements#attach-a-resolver-to-one-flow).
+Nếu ứng dụng của bạn đã cài đặt một [resolver toàn ứng dụng](ios-flow-custom-elements#set-an-app-wide-resolver), hãy thêm case `workout_slider` vào đó. Nếu bạn đã truyền một [resolver cho flow này](ios-flow-custom-elements#attach-a-resolver-to-one-flow), hãy thêm case vào resolver đó.
 
-:::note
-Recipe này sử dụng `sendAppMessage` của `flowConfiguration` để cập nhật biến. Đừng dùng phương thức `sendMessage` của `AdaptyUICustomElementContext` — phương thức đó được dành riêng cho các tính năng Adapty trong tương lai.
-:::
+Thanh trượt gửi giá trị của nó kèm theo ngữ cảnh phần tử, vì giá trị đến từ native view của custom element. Để gửi giá trị từ code ứng dụng bên ngoài native view, chẳng hạn như số dư sau khi server phản hồi, hãy dùng [`sendAppMessage`](flow-app-values#send-the-message). Cả hai đều ghi vào các biến có hộp kiểm **Set by the app**, và một flow có thể dùng cả hai.
 
 ## 5. Kiểm tra trên thiết bị \{#5-test-on-a-device\}
 
-Flow & Paywall Builder không thể chạy code của ứng dụng, nên canvas chỉ hiển thị fallback. Để xem trước slider:
+Flow & Paywall Builder không thể chạy code của ứng dụng, nên canvas chỉ hiển thị giá trị dự phòng. Để xem trước slider:
 
-1. [Xuất bản flow](builder-save-publish). Để xem phiên bản đã xuất bản mới nhất thay vì phiên bản được cache, hãy đăng ký thiết bị làm [thiết bị kiểm tra](test-devices).
-2. Chạy bản build của ứng dụng có chứa resolver. Mở màn hình, kéo hoặc nhấn vào slider đến `5`, và xác minh rằng văn bản trong flow thay đổi thành `Target: 5 workouts per week`.
+1. [Xuất bản flow](builder-save-publish). Để xem phiên bản đã xuất bản mới nhất thay vì phiên bản được lưu trong cache, hãy đăng ký thiết bị làm [thiết bị test](test-devices).
+2. Chạy bản build ứng dụng có chứa resolver. Mở màn hình, kéo hoặc nhấn vào slider đến `5`, và xác nhận rằng văn bản trong flow thay đổi thành `Target: 5 workouts per week`.
 
-Để kiểm tra fallback, hãy cho `WorkoutSliderResolver` trả về `nil`, rồi mở lại màn hình.
+Để kiểm tra fallback, hãy trả về `nil` cho `workout_slider` từ resolver. Chạy lại ứng dụng và mở flow. Nhấn **Set target to 5** và xác nhận rằng văn bản thay đổi thành `Target: 5 workouts per week`.
 
-Để tìm hiểu lý do tại sao paywall dự phòng xuất hiện thay vì slider, hãy làm theo hướng dẫn trong phần [Kiểm tra trên thiết bị](ios-flow-custom-elements#test-on-a-device) của hướng dẫn iOS.
+Để tìm hiểu tại sao fallback xuất hiện thay vì slider, hoặc tại sao văn bản không thay đổi, hãy làm theo hướng dẫn trong phần [Test on a device](ios-flow-custom-elements#test-on-a-device) của hướng dẫn iOS.

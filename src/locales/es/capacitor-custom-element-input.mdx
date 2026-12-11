@@ -1,23 +1,23 @@
 ---
-title: "Actualizar una variable de flow desde una entrada personalizada"
-description: "Añade un input de slider personalizado y envía cada cambio a una variable en el flow abierto con sendAppMessage."
-metadataTitle: "Actualizar una variable de flow desde una entrada personalizada | SDK de Capacitor | Documentación de Adapty"
+title: "Actualizar una variable de flow desde un input personalizado"
+description: "Añade un slider personalizado y envía cada cambio a una variable del flow abierto desde la vista nativa."
+metadataTitle: "Actualizar una variable de flow desde un input personalizado | SDK de Capacitor | Documentación de Adapty"
 ---
 
-Sigue esta receta para crear un [elemento de entrada personalizado](flow-custom-elements) que actualice automáticamente una variable de flow. En este ejemplo, añades un slider en el que los usuarios eligen su objetivo semanal de entrenamientos. Tu app renderiza el slider como una vista nativa de iOS o Android y envía cada cambio a tu código JavaScript, que actualiza la variable del flow con [`sendAppMessage`](flow-app-values). Los elementos de texto y condicionales de la misma pantalla se actualizan al instante, sin cerrar el flow.
+Sigue esta guía para crear un [elemento personalizado](flow-custom-elements) que actualice una variable de flow. En este ejemplo, añades un slider donde los usuarios eligen su objetivo semanal de entrenamientos. Tu app renderiza el slider como una vista nativa de iOS o Android. En el código nativo de tu app, la vista envía cada cambio al flow con el contexto del elemento personalizado: `sendMessage` en iOS y `send` en Android. El flow escribe el valor en una variable. Los elementos de texto y condicionales en la misma pantalla se actualizan de inmediato, sin cerrar el flow.
 
 ## Antes de empezar \{#before-you-start\}
 
-- Actualiza tu app al SDK de Adapty para Capacitor 4.4 o posterior. Las versiones anteriores del SDK muestran el [contenido de respaldo](flow-custom-elements#set-fallback-content) para cada elemento personalizado e ignoran `sendAppMessage`.
+- Actualiza tu app al SDK de Adapty para Capacitor 4.4 o posterior. Las versiones anteriores del SDK muestran el [contenido de respaldo](flow-custom-elements#set-fallback-content) para cada elemento personalizado.
 - Configura tu app para [obtener](capacitor-get-pb-paywalls) y [mostrar](capacitor-present-paywalls) flows.
-- Configura el código nativo de tu app para los elementos personalizados, tal como se indica en la [guía de Capacitor](capacitor-flow-custom-elements#before-you-start).
-- En Android, [configura tu proyecto Android](capacitor-flow-custom-elements#set-up-your-android-project), incluyendo Jetpack Compose con Material 3 (`androidx.compose.material3:material3`). La vista deslizante de esta receta es un composable.
+- Configura el código nativo de tu app para los elementos personalizados, como se indica en la [guía de Capacitor](capacitor-flow-custom-elements#before-you-start).
+- En Android, [configura tu proyecto de Android](capacitor-flow-custom-elements#set-up-your-android-project), incluyendo Jetpack Compose con Material 3 (`androidx.compose.material3:material3`). La vista de slider en esta receta es un composable.
 
 <CustomElementInputBuilderSetup />
 
 ## 3. Crear la vista del slider \{#3-create-the-slider-view\}
 
-Crea un slider nativo de `1` a `7` para cada plataforma, y llama a un callback cada vez que el usuario arrastre o pulse sobre un nuevo valor:
+Crea un slider nativo de `1` a `7` para cada plataforma. Cada vez que el usuario arrastra o toca un nuevo valor, la vista envía el valor bajo el nombre `workouts`:
 
 <Tabs groupId="platform" queryString>
 <TabItem value="ios" label="iOS (Swift)" default>
@@ -25,7 +25,7 @@ Crea un slider nativo de `1` a `7` para cada plataforma, y llama a un callback c
 ```swift showLineNumbers title="Swift"
 
 struct WorkoutSliderView: View {
-    let onChange: @MainActor (Int) -> Void
+    let context: AdaptyUICustomElementContext
 
     @State private var workouts = 3.0
 
@@ -35,7 +35,8 @@ struct WorkoutSliderView: View {
                 get: { workouts },
                 set: { newValue in
                     workouts = newValue
-                    onChange(Int(newValue))
+                    // the row weekly_workouts = workouts writes this value
+                    context.sendMessage(["workouts": Int(newValue)])
                 }
             ),
             in: 1...7,
@@ -52,14 +53,15 @@ struct WorkoutSliderView: View {
 ```kotlin showLineNumbers title="Kotlin"
 
 @Composable
-fun WorkoutSlider(onChange: (Int) -> Unit) {
+fun WorkoutSlider(context: AdaptyCustomElementContext) {
     var workouts by remember { mutableFloatStateOf(3f) }
 
     Slider(
         value = workouts,
         onValueChange = { newValue ->
             workouts = newValue
-            onChange(newValue.roundToInt())
+            // the row weekly_workouts = workouts writes this value
+            context.send(mapOf("workouts" to newValue.roundToInt()))
         },
         valueRange = 1f..7f,
         steps = 5, // 5 intermediate stops between 1 and 7
@@ -73,20 +75,14 @@ fun WorkoutSlider(onChange: (Int) -> Unit) {
 </TabItem>
 </Tabs>
 
-## 4. Relaciona el slider con el elemento personalizado \{#4-match-the-slider-to-the-custom-element\}
+## 4. Vincula el slider con el elemento personalizado \{#4-match-the-slider-to-the-custom-element\}
 
-Escribe un [resolver](capacitor-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) para cada plataforma que devuelva el slider para el tipo `workout_slider` y el ID `weekly_workout_slider`, y reenvíe cada cambio a través de un plugin local de Capacitor:
+Escribe un [resolver](capacitor-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) para cada plataforma que devuelva el slider para el Type `workout_slider` y el ID `weekly_workout_slider`, y pase el contexto del elemento al slider:
 
 <Tabs groupId="platform" queryString>
 <TabItem value="ios" label="iOS (Swift)" default>
 
-Publica una notificación cuando cambie el valor del slider y registra el resolver en `AppDelegate.swift`:
-
 ```swift showLineNumbers title="Swift"
-
-extension Notification.Name {
-    static let workoutSliderChanged = Notification.Name("WorkoutSliderChanged")
-}
 
 struct CustomElementsResolver: AdaptyUICustomElementsResolver {
     func view(
@@ -97,155 +93,54 @@ struct CustomElementsResolver: AdaptyUICustomElementsResolver {
         guard type == "workout_slider", id == "weekly_workout_slider" else {
             return nil // another custom element: show the fallback
         }
-        return AnyView(WorkoutSliderView { workouts in
-            NotificationCenter.default.post(
-                name: .workoutSliderChanged,
-                object: nil,
-                userInfo: ["workouts": workouts]
-            )
-        })
+        return AnyView(WorkoutSliderView(context: context))
     }
 }
 ```
 
-En `AppDelegate.swift`, establece el resolver al iniciar:
+En `AppDelegate.swift`, importa `AdaptyUI` y configura el resolver al iniciar:
 
 ```swift showLineNumbers title="AppDelegate.swift"
 AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
 ```
 
-Crea un plugin local de Capacitor que escuche la notificación y emita `workoutsChanged` a JavaScript:
-
-```swift showLineNumbers title="WorkoutSliderPlugin.swift"
-
-@objc(WorkoutSliderPlugin)
-public class WorkoutSliderPlugin: CAPPlugin, CAPBridgedPlugin {
-    public let identifier = "WorkoutSliderPlugin"
-    public let jsName = "WorkoutSlider"
-    public let pluginMethods: [CAPPluginMethod] = []
-
-    override public func load() {
-        NotificationCenter.default.addObserver(
-            forName: .workoutSliderChanged,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            guard let workouts = notification.userInfo?["workouts"] as? Int else { return }
-            self?.notifyListeners("workoutsChanged", data: ["workouts": workouts])
-        }
-    }
-}
-```
-
-Registra `WorkoutSliderPlugin()` en tu subclase `CAPBridgeViewController` tal como se describe en [Mostrar el progreso del usuario con una animación Lottie](capacitor-custom-element-lottie-animation#5-send-the-streak-from-your-javascript-code).
-
 </TabItem>
 <TabItem value="android" label="Android (Kotlin)">
-
-Crea el resolver y mantén un callback que tu plugin establezca:
 
 ```kotlin showLineNumbers title="Kotlin"
 
 class CustomElementsResolver : AdaptyCustomElementsResolver {
-    var onSelectWorkouts: ((Int) -> Unit)? = null
-
     override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
         if (type == "workout_slider" && id == "weekly_workout_slider") {
-            AdaptyCustomElementContent.compose {
-                WorkoutSlider { workouts -> onSelectWorkouts?.invoke(workouts) }
-            }
+            AdaptyCustomElementContent.compose { elementContext -> WorkoutSlider(elementContext) }
         } else {
             null // another custom element: show the fallback
         }
 }
 ```
 
-En `MainApplication.kt`, crea el resolver y configúralo en `onCreate`:
+En `MainApplication.kt`, importa `com.adapty.ui.AdaptyUI` y configura el resolver en `onCreate`:
 
 ```kotlin showLineNumbers title="MainApplication.kt"
-package com.example.app
-
-
-class MainApplication : Application() {
-    val customElementsResolver = CustomElementsResolver()
-
-    override fun onCreate() {
-        super.onCreate()
-        AdaptyUI.setCustomElementsResolver(customElementsResolver)
-    }
-}
-```
-
-Crea el plugin local de Capacitor y regístralo en `MainActivity.java` antes de `super.onCreate`:
-
-```kotlin showLineNumbers title="WorkoutSliderPlugin.kt"
-package com.example.app
-
-
-@CapacitorPlugin(name = "WorkoutSlider")
-class WorkoutSliderPlugin : Plugin() {
-    override fun load() {
-        val app = context.applicationContext as MainApplication
-        app.customElementsResolver.onSelectWorkouts = { workouts ->
-            notifyListeners("workoutsChanged", JSObject().put("workouts", workouts))
-        }
-    }
-}
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
 ```
 
 </TabItem>
 </Tabs>
 
-:::note
-Esta receta usa [`sendAppMessage`](flow-app-values#send-the-message) desde JavaScript para actualizar la variable. No uses `sendMessage` en iOS ni `send` en Android en el contexto de elemento personalizado — están reservados para futuras capacidades de Adapty.
-:::
+Si tu app de Android no tiene clase `Application`, [créala y regístrala en el manifiesto](capacitor-flow-custom-elements#pass-the-resolver-to-the-sdk). Pasa el resolver del slider con `CustomElementsResolver()`.
 
-## 5. Enviar valores al flow abierto desde JavaScript \{#5-send-values-to-the-open-flow-from-javascript\}
+Si tu app ya tiene un resolver global, añade el caso `workout_slider` a ese resolver en lugar de crear uno nuevo. Consulta [Pasar el resolver al SDK](capacitor-flow-custom-elements#pass-the-resolver-to-the-sdk).
 
-Registra el plugin, escucha `workoutsChanged` y llama a `view.sendAppMessage` con el nuevo valor:
+El slider envía sus valores desde el código nativo junto con el contexto del elemento, porque el valor proviene de la vista nativa del elemento personalizado. Para enviar un valor desde tu código JavaScript, como un saldo después de que tu servidor responda, usa [`sendAppMessage`](flow-app-values#send-the-message). Ambos métodos escriben en variables con la casilla **Set by the app** marcada, y un flow puede utilizar los dos.
 
-```typescript showLineNumbers title="TypeScript"
+## 5. Prueba en un dispositivo \{#5-test-on-a-device\}
 
-interface WorkoutSliderPlugin {
-  addListener(
-    eventName: 'workoutsChanged',
-    listenerFunc: (data: { workouts: number }) => void,
-  ): Promise<PluginListenerHandle>;
-}
+El Flow & Paywall Builder no puede ejecutar el código de tu app, así que el canvas solo muestra el valor de respaldo. Para previsualizar el slider:
 
-const WorkoutSlider = registerPlugin<WorkoutSliderPlugin>('WorkoutSlider');
+1. [Publica el flow](builder-save-publish). Para ver la última versión publicada en lugar de una cacheada, registra el dispositivo como [dispositivo de prueba](test-devices).
+2. Ejecuta una build de tu app que incluya el resolver. Abre la pantalla, arrastra o toca el slider hasta `5`, y verifica que el texto en el flow cambie a `Target: 5 workouts per week`.
 
-const view = await createFlowView(flow);
+Para probar el fallback, devuelve `null` en Android o `nil` en iOS para `workout_slider` desde el resolver. Vuelve a ejecutar la aplicación y abre el flow. Pulsa **Set target to 5** y comprueba que el texto cambia a `Target: 5 workouts per week`.
 
-const listener = await WorkoutSlider.addListener('workoutsChanged', async ({ workouts }) => {
-  await view.sendAppMessage({
-    type: 'set_variables',
-    values: {
-      weekly_workouts: workouts,
-    },
-  });
-});
-
-try {
-  await view.setEventHandlers({
-    onDisappeared: () => {
-      void listener.remove();
-    },
-  });
-  await view.present();
-} catch (error) {
-  await listener.remove();
-  throw error;
-}
-```
-
-## 6. Prueba en un dispositivo \{#6-test-on-a-device\}
-
-El Flow & Paywall Builder no puede ejecutar el código de tu aplicación, por lo que su canvas solo muestra el respaldo. Para previsualizar el slider:
-
-1. [Publica el flow](builder-save-publish). Para ver la última versión publicada en lugar de una en caché, registra el dispositivo como [dispositivo de prueba](test-devices).
-2. Ejecuta una compilación de tu app que incluya el resolver. Abre la pantalla, arrastra o toca el slider hasta `5`, y comprueba que el texto del flow cambia a `Target: 5 workouts per week`.
-
-Para probar el respaldo, haz que `CustomElementsResolver` devuelva `null` (o `nil` en iOS) y vuelve a abrir la pantalla.
-
-Para averiguar por qué aparece el respaldo en lugar del slider, sigue las instrucciones de la sección [Probar en un dispositivo](capacitor-flow-custom-elements#test-on-a-device) de la guía de Capacitor.
+Para averiguar por qué aparece el respaldo en lugar del slider, sigue las instrucciones de la sección [Prueba en un dispositivo](capacitor-flow-custom-elements#test-on-a-device) de la guía de Capacitor. Para averiguar por qué el texto no cambia, verifica el mapeo y revisa el registro del SDK tal como se describe en las guías de [iOS](ios-flow-custom-elements#test-on-a-device) y [Android](android-flow-custom-elements#test-on-a-device).

@@ -1,26 +1,26 @@
 ---
-title: "Özel bir girdiden flow değişkeni güncelleme"
-description: "Özel bir kaydırıcı girdisi ekleyin ve her değişikliği sendAppMessage ile açık flow'daki bir değişkene gönderin."
-metadataTitle: "Özel bir girdiden flow değişkeni güncelleme | iOS SDK | Adapty Dokümanları"
+title: "Özel bir girişten flow değişkeni güncelleme"
+description: "Özel bir kaydırıcı girişi ekleyin ve her değişikliği açık olan flow'daki bir değişkene gönderin."
+metadataTitle: "Özel bir girişten flow değişkeni güncelleme | iOS SDK | Adapty Dokümanları"
 ---
 
-Bu tarifi izleyerek, bir flow değişkenini otomatik olarak güncelleyen bir [özel giriş öğesi](flow-custom-elements) oluşturun. Bu örnekte, kullanıcıların haftalık antrenman hedeflerini seçtiği bir kaydırıcı ekliyorsunuz. Uygulamanız kaydırıcıyı yerel bir SwiftUI görünümü olarak render eder ve her değişikliği [`sendAppMessage`](flow-app-values) ile bir flow değişkenine gönderir. Aynı ekrandaki metin ve koşullu öğeler, flow kapatılmadan anında güncellenir.
+Bir [özel giriş öğesi](flow-custom-elements) oluşturmak ve flow değişkenini güncellemek için bu tarifi takip edin. Bu örnekte, kullanıcıların haftalık antrenman hedeflerini seçtiği bir kaydırıcı ekliyorsunuz. Uygulamanız kaydırıcıyı yerel bir SwiftUI görünümü olarak render eder. Görünüm, her değişikliği `sendMessage` metoduyla özel öğe context'ine gönderir ve flow bunu bir değişkene yazar. Aynı ekrandaki metin ve koşullu öğeler, flow'u kapatmadan anında güncellenir.
 
 ## Başlamadan önce \{#before-you-start\}
 
-- Uygulamanızı Adapty iOS SDK 4.4 veya sonraki bir sürüme güncelleyin. Daha eski SDK sürümleri, her özel öğe için [yedek içeriği](flow-custom-elements#set-fallback-content) gösterir ve `sendAppMessage` komutunu yoksayar.
-- Uygulamanızı flow'ları [getirme](get-pb-paywalls) ve [görüntüleme](ios-present-paywalls) için yapılandırın.
+- Uygulamanızı Adapty iOS SDK 4.4 veya sonraki bir sürüme güncelleyin. Daha eski SDK sürümleri, her özel element için [yedek içeriği](flow-custom-elements#set-fallback-content) gösterir.
+- Uygulamanızı flow'ları [getirmek](get-pb-paywalls) ve [görüntülemek](ios-present-paywalls) için ayarlayın.
 
 <CustomElementInputBuilderSetup />
 
 ## 3. Slider görünümünü oluşturun \{#3-create-the-slider-view\}
 
-`1`'den `7`'ye kadar bir slider görüntüleyen ve kullanıcı her yeni değere sürüklediğinde veya dokunduğunda bir geri çağırma çağıran bir SwiftUI view oluşturun:
+`1`'den `7`'ye kadar bir slider görüntüleyen SwiftUI görünümü oluşturun. Kullanıcı her yeni bir değere sürüklediğinde veya dokunduğunda, görünüm bu değeri `workouts` adıyla gönderir:
 
 ```swift showLineNumbers title="Swift"
 
 struct WorkoutSliderView: View {
-    let onChange: @MainActor (Int) -> Void
+    let context: AdaptyUICustomElementContext
 
     @State private var workouts = 3.0
 
@@ -30,7 +30,8 @@ struct WorkoutSliderView: View {
                 get: { workouts },
                 set: { newValue in
                     workouts = newValue
-                    onChange(Int(newValue))
+                    // the row weekly_workouts = workouts writes this value
+                    context.sendMessage(["workouts": Int(newValue)])
                 }
             ),
             in: 1...7,
@@ -41,15 +42,13 @@ struct WorkoutSliderView: View {
 }
 ```
 
-## 4. Kaydırıcıyı özel öğeyle eşleştirin ve değerleri gönderin \{#4-match-the-slider-to-the-custom-element-and-send-values\}
+## 4. Kaydırıcıyı özel öğeyle eşleştirin \{#match-the-slider-to-the-custom-element\}
 
-Özel öğeleri ve görünümleri eşleştirmek için `workout_slider` Türü ve `weekly_workout_slider` ID'si için `WorkoutSliderView` döndüren bir [resolver](ios-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) yazın:
+`workout_slider` Türü ve `weekly_workout_slider` ID'si için `WorkoutSliderView` döndüren, ayrıca öğe bağlamını görünüme ileten bir [resolver](ios-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) yazın:
 
 ```swift showLineNumbers title="Swift"
 
-struct WorkoutSliderResolver: AdaptyUICustomElementsResolver {
-    let onSelectWorkouts: @MainActor (Int) -> Void
-
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
     func view(
         forType type: String,
         id: String,
@@ -58,58 +57,29 @@ struct WorkoutSliderResolver: AdaptyUICustomElementsResolver {
         guard type == "workout_slider", id == "weekly_workout_slider" else {
             return nil // another custom element: show the fallback
         }
-        return AnyView(WorkoutSliderView(onChange: onSelectWorkouts))
+        return AnyView(WorkoutSliderView(context: context))
     }
 }
 ```
 
-Flow yapılandırmasını getirdiğinizde, kaydırıcının `onChange` callback'i flow açıkken [`sendAppMessage`](flow-app-values#send-the-message) işlevini çağırabilmek için ona bir referans tutun:
+Çözümleyiciyi her flow için, örneğin uygulama başlangıcında ayarlayın:
 
 ```swift showLineNumbers title="Swift"
-func showFitnessOnboarding() async {
-    do {
-        let flow = try await Adapty.getFlow(placementId: "fitness_onboarding")
-        weak var flowConfiguration: AdaptyUI.FlowConfiguration?
 
-        let resolver = WorkoutSliderResolver { workouts in
-            flowConfiguration?.sendAppMessage([
-                "type": "set_variables",
-                "values": [
-                    "weekly_workouts": workouts,
-                ],
-            ])
-        }
-
-        let configuration = try await AdaptyUI.getFlowConfiguration(
-            forFlow: flow,
-            customElementsResolver: resolver
-        )
-        flowConfiguration = configuration
-
-        let flowController = try AdaptyUI.flowController(
-            with: configuration,
-            delegate: self
-        )
-        present(flowController, animated: true)
-    } catch {
-        // handle the error
-    }
-}
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
 ```
 
-Uygulamanız [uygulama genelinde bir resolver](ios-flow-custom-elements#set-an-app-wide-resolver) ayarlıyorsa, bu resolver söz konusu flow'daki resolver'ın yerini alır. Flow'da başka özel öğeler varsa, uygulama genelinde resolver'ı `WorkoutSliderResolver`'a aktarın ve [Bir flow'a resolver ekleme](ios-flow-custom-elements#attach-a-resolver-to-one-flow) bölümündeki gibi bu resolver'ı diğer Type'lar ve ID'ler için çağırın.
+Uygulamanız zaten bir [uygulama genelinde resolver](ios-flow-custom-elements#set-an-app-wide-resolver) ayarlıyorsa, `workout_slider` durumunu buna ekleyin. Zaten [bu flow'a bir resolver](ios-flow-custom-elements#attach-a-resolver-to-one-flow) geçiriyorsanız, durumu o resolver'a ekleyin.
 
-:::note
-Bu tarif, değişkeni güncellemek için `flowConfiguration`'ın `sendAppMessage` yöntemini kullanır. `AdaptyUICustomElementContext`'in `sendMessage` yöntemini kullanmayın — bu yöntem gelecekteki Adapty özellikleri için ayrılmıştır.
-:::
+Kaydırıcı, değerlerini element bağlamıyla birlikte gönderir; çünkü değer, özel elementin yerel görünümünden gelir. Sunucunuzun yanıt vermesinin ardından bir bakiye gibi yerel görünümün dışındaki uygulama kodundan değer göndermek için [`sendAppMessage`](flow-app-values#send-the-message) kullanın. Her ikisi de **Set by the app** onay kutusu işaretli değişkenlere yazar ve bir flow her ikisini de kullanabilir.
 
-## 5. Cihazda Test Edin \{#5-test-on-a-device\}
+## 5. Cihazda Test Edin \{#test-on-a-device\}
 
-Flow & Paywall Builder, uygulama kodunuzu çalıştıramadığından canvas yalnızca yedek içeriği gösterir. Slider'ı önizlemek için:
+Flow & Paywall Builder, uygulama kodunuzu çalıştıramaz; bu nedenle tuval yalnızca yedek paywall'ı gösterir. Kaydırıcıyı önizlemek için:
 
-1. [Flow'u yayımlayın](builder-save-publish). Önbelleğe alınmış sürüm yerine en son yayımlanan sürümü görmek için cihazı [test cihazı](test-devices) olarak kaydedin.
-2. Resolver'ı içeren bir uygulama derlemesi çalıştırın. Ekranı açın, slider'ı sürükleyerek veya dokunarak `5` konumuna getirin ve flow'daki metnin `Target: 5 workouts per week` olarak değiştiğini doğrulayın.
+1. [Flow'u yayınlayın](builder-save-publish). Önbelleğe alınmış bir sürüm yerine en son yayınlanan sürümü görmek için cihazı [test cihazı](test-devices) olarak kaydedin.
+2. Resolver'ı içeren bir uygulama derlemesi çalıştırın. Ekranı açın, kaydırıcıyı sürükleyerek veya tıklayarak `5` konumuna getirin ve flow'daki metnin `Target: 5 workouts per week` olarak değiştiğini doğrulayın.
 
-Yedeği test etmek için `WorkoutSliderResolver`'ın `nil` döndürmesini sağlayın ve ekranı tekrar açın.
+Yedek davranışı test etmek için, resolver'dan `workout_slider` için `nil` döndürün. Uygulamayı yeniden çalıştırın ve flow'u açın. **Set target to 5** öğesine dokunun ve metnin `Target: 5 workouts per week` olarak değiştiğini doğrulayın.
 
-Yedek yerine kaydırıcının neden göründüğünü öğrenmek için iOS kılavuzunun [Cihazda test etme](ios-flow-custom-elements#test-on-a-device) bölümündeki talimatları izleyin.
+Yedek öğenin neden göründüğünü veya metnin neden değişmediğini anlamak için iOS kılavuzunun [Cihazda test etme](ios-flow-custom-elements#test-on-a-device) bölümündeki talimatları izleyin.

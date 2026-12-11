@@ -54,14 +54,14 @@ public class LottieViews {
 
 ### 要件とベストプラクティス \{#requirements-and-best-practices\}
 
-- **サイズ**:
-  - **パディングと配置**: ネイティブビューが、フロー & ペイウォールビルダーで確保したコンテナ（パディングを除く）にフィットするようにしてください。ビューがエリア全体を占有しない場合、デフォルトではそのエリアの左上隅に表示されます。位置を変更するには、カスタム要素の **Layout** セクションで配置を変更してください。
-  - **Hug の高さ**: カスタム要素の高さが **Hug** に設定されている場合、利用可能なスペースを埋めるように広がるビュー（遅延リストなど）は折りたたまれるか、画面の高さまで伸びてしまいます。代わりにカスタム要素に [**Fixed** の高さ](flow-custom-elements#add-and-configure) を設定してください。
-- **テーマ**: Views で構築された画面で Composable をアプリのカラーやフォントで表示するには、Compose テーマでラップしてください。
-- **フローアクション**: ネイティブビューは、次の画面への遷移などのフローアクションを実行できません。要素コンテキストの `send` メソッドは、フロー & ペイウォールビルダーの将来の機能のために予約されています。ナビゲーションボタン、購入ボタン、その他のフローアクションを持つボタンはカスタム要素の外に配置してください。
-- **選択可能な要素**: カスタム要素をプロダクトカードやその他の[選択可能な要素](flow-selectable-elements)の外に配置してください。選択が変わると、ネイティブビューの状態が失われることがあります。
-- **ナビゲーションの処理**: ユーザーが次の画面に移動すると、SDK はネイティブビューを画面から削除します。カメラセッション、プレイヤー、位置情報の更新など、ビューが開始したものを停止してください:
-  - **Composable**: `DisposableEffect` の `onDispose` ブロックを使用してください。非同期処理には `LaunchedEffect` を使用してください。Composable がコンポジションを離れると Compose がキャンセルします。
+- **サイズ調整**:
+  - **パディングと配置**: ネイティブビューが、フロー＆ペイウォールビルダーで確保したコンテナのサイズ（パディングを除く）に収まるようにしてください。ビューがエリア全体を占有しない場合、デフォルトでそのエリアの左上（start）コーナーに表示されます。位置を変更するには、カスタム要素の **Layout** セクションで配置を調整してください。
+  - **Hug の高さ**: カスタム要素の高さが **Hug** に設定されている場合、利用可能なスペースを埋めるように伸びるビュー（lazy list など）が折り畳まれたり、画面の高さいっぱいに引き伸ばされたりすることがあります。代わりにカスタム要素の高さを [**Fixed** に設定](flow-custom-elements#add-and-configure)してください。
+- **テーマ**: Views で構築された画面上で Composable をアプリの色やフォントで表示するには、Compose テーマでラップしてください。
+- **フローアクション**: ネイティブビューは、次の画面への遷移などのフローアクションを実行できません。[フロー変数に値を送信する](#send-values-to-the-flow)ことはでき、その値に対して画面の **On app value** トリガーでアクションを実行できます。ユーザーがどちらの場合でも使用するナビゲーション、購入、その他のボタンはカスタム要素の外に配置してください。
+- **選択可能な要素**: カスタム要素をプロダクトカードや他の[選択可能な要素](flow-selectable-elements)の外に配置してください。選択が変更されると、ネイティブビューの状態が失われることがあります。
+- **ナビゲーション処理**: ユーザーが次の画面に移動すると、SDK はネイティブビューを画面から削除します。カメラセッション、プレイヤー、位置情報のアップデートなど、ビューが開始したものを停止してください:
+  - **Composable**: `DisposableEffect` の `onDispose` ブロックを使用してください。非同期処理には `LaunchedEffect` を使用します。Composable がコンポジションから離れると Compose がキャンセルします。
   - **Android `View`**: `View` サブクラスで `onDetachedFromWindow` をオーバーライドするか、`View` に `View.OnAttachStateChangeListener` を追加してください。
 
   ユーザーが戻ったとき、または回転などの設定変更後に、SDKはリゾルバーを再度呼び出し、以前のビューの状態を持たない新しいネイティブビューを作成します。
@@ -327,6 +327,205 @@ AdaptyFlowView flowView = AdaptyUI.getFlowView(
 
 `AdaptyCustomElementsResolver.of` をリゾルバークラスの代わりに使用する場合は、アプリ全体のビューのマップとこのフロー用のマップをマージしてください：`AdaptyCustomElementsResolver.of(appWideViews + flowViews)`。結果をフロービューに渡します。両方のマップに同じ Type が存在する場合、このコードはフロー用のビューを優先します。
 
+## フローから値を読み取る \{#read-values-from-the-flow\}
+
+フローの作成者は、カスタム要素の設定で [**Payload** と **Variables**](flow-custom-elements#data) を設定します。ネイティブビューはこれらを `AdaptyCustomElementContext` を通じて受け取ります。
+
+- **Composable**: `AdaptyCustomElementContent.compose` のラムダはコンテキストを受け取ります。コンポーザブルが読み取った値が変更されると、Compose がそれを再コンポーズします。
+- **Android `View`**: `AdaptyCustomElementContent.view` の `factory` および `update` 関数はコンテキストを受け取ります。`update` が読み取った値が変更されると、SDK は `update` を再実行し、同じ `View` を保持します。
+
+| カスタム要素の設定 | コンテキストメンバー | 結果 |
+|---|---|---|
+| **Number** および **Boolean** のペイロードフィールド | `payloadMap` | 各フィールドの値を **Name** をキーとして格納したマップ。整数は `Long`、それ以外の数値は `Double` として扱われます。JSON を自分でパースする場合は `payloadString` を使用してください |
+| **Text** ペイロードフィールド | `textContent(id)`、`annotatedString(id)`、`text(id)`、または `textView(context, id)` | テキストを表示するコンポーザブル、`AnnotatedString` としてのテキスト、スパン付きの `CharSequence`、またはテキストを含む Android `View`。テキストはフローに選択されたロケールとフロー変数の現在の値を使用します。ロケールに値がない場合はデフォルト値を使用します |
+| **Image** ペイロードフィールド | `imageContent(id)`、`asset(id)`、または `imageView(context, id)` | 画像を表示するコンポーザブル、`AdaptyUiAsset` としての画像、または画像を含む Android `View`。画像は指定したサイズに合わせて表示され、読み込みが完了するまでプレビューを表示します |
+| フィールドを左に配置した **Variables** 行、または **Both ways** | `binding(key, type)` | 変数の現在の値を `Boolean`、`Int`、`Long`、`Float`、`Double`、または `String` に変換したもの |
+
+ルックアップが `null` を返す場合は、コンポーザブルまたは Android ビューにデフォルト値または独自のコンテンツを表示します。リゾルバーが受け取るのは Type と ID のみです。ビルダーのフォールバックを表示するには、リゾルバーが要素のコンテキストなしに判断できる場合に `null` を返します。
+
+`factory` 内で `textView` と `imageView` を呼び出します。各呼び出しで新しい `View` が作成されます。
+
+以下の `age_picker` Type のビューは、Numberフィールド `max`、Booleanフィールド `labels`、Textフィールド `title`、Imageフィールド `avatar`、および行 `goal = user_goal` を読み取ります。
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+
+@Composable
+fun AgePicker(context: AdaptyCustomElementContext) {
+    // Number and Boolean Payload fields, such as max = 10 and labels = true
+    val payload = context.payloadMap.orEmpty()
+    val maxAge = ((payload["max"] as? Number)?.toDouble()?.toInt() ?: 99).coerceAtLeast(1)
+    val showsLabels = payload["labels"] as? Boolean ?: false
+    // the row goal = user_goal: the current value of the user_goal variable
+    val goal = context.binding("goal", String::class.java)
+    var age by remember { mutableIntStateOf(1) }
+
+    Column {
+        context.imageContent("avatar")?.let { image -> image(Modifier.height(80.dp)) } // Image Payload field
+        context.textContent("title")?.let { title -> title(Modifier) } // Text Payload field
+        if (goal != null) {
+            Text("Your goal: $goal")
+        }
+        Row {
+            Button(onClick = { if (age > 1) age-- }) { Text("-") }
+            Text(if (showsLabels) "$age years" else "$age")
+            Button(onClick = { if (age < maxAge) age++ }) { Text("+") }
+        }
+    }
+}
+```
+
+リゾルバーで、コンポーザブルを返します。SDKがコンテキストをラムダに提供します：
+
+```kotlin showLineNumbers title="Kotlin"
+"age_picker" -> AdaptyCustomElementContent.compose { elementContext -> AgePicker(elementContext) }
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers title="Java"
+
+public class AgePickerLayout extends LinearLayout {
+    private final TextView goalView;
+
+    public AgePickerLayout(Context context, AdaptyCustomElementContext elementContext) {
+        super(context);
+        setOrientation(VERTICAL);
+
+        // Number and Boolean Payload fields, such as max = 10 and labels = true
+        Map<String, Object> payload = elementContext.getPayloadMap();
+        Object max = payload != null ? payload.get("max") : null;
+        int maxAge = Math.max(1, max instanceof Number ? (int) ((Number) max).doubleValue() : 99);
+        boolean showsLabels = payload != null && Boolean.TRUE.equals(payload.get("labels"));
+
+        // Image and Text Payload fields: create their views here, not in update
+        View avatar = elementContext.imageView(context, "avatar");
+        if (avatar != null) {
+            addView(avatar, new LayoutParams(LayoutParams.MATCH_PARENT, 240));
+        }
+        View title = elementContext.textView(context, "title");
+        if (title != null) {
+            addView(title);
+        }
+
+        goalView = new TextView(context);
+        addView(goalView);
+
+        NumberPicker picker = new NumberPicker(context);
+        picker.setMinValue(1);
+        picker.setMaxValue(maxAge);
+        picker.setValue(1);
+        if (showsLabels) {
+            picker.setFormatter(age -> age + " years");
+        }
+        addView(picker);
+    }
+
+    // the row goal = user_goal: update passes the current value of the user_goal variable
+    public void showGoal(String goal) {
+        goalView.setText(goal != null ? "Your goal: " + goal : "");
+    }
+}
+```
+
+リゾルバーで、`factory` にビューを作成し、`update` で行を読み取ります:
+
+```java showLineNumbers title="Java"
+if (type.equals("age_picker")) {
+    return AdaptyCustomElementContent.view(
+            (context, elementContext) -> new AgePickerLayout(context, elementContext),
+            (view, elementContext) -> {
+                ((AgePickerLayout) view).showGoal(elementContext.binding("goal", String.class));
+                return kotlin.Unit.INSTANCE;
+            }
+    );
+}
+```
+
+</TabItem>
+</Tabs>
+
+## フローへの値の送信 \{#send-values-to-the-flow\}
+
+ネイティブビューからフロー変数を変更するには、要素コンテキストの `send` を呼び出します。フィールド名と値のマップを渡してください。
+
+- **フィールド名**: **Variables** の行のフィールド名。左側に変数がある `user_age = age` のような行、または **Both ways** の行が対象です。
+- **値**: String 変数には `String`、Number 変数には数値、Boolean 変数には `Boolean` を指定します。Number 変数は `NaN` や無限大の値は受け付けません。
+
+ユーザーが選択した年齢を `user_age = age` の行に送信するには：
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+`AgePicker` の `Row` を次のコードに置き換えてください：
+
+```kotlin showLineNumbers title="Kotlin"
+fun changeAge(newAge: Int) {
+    age = newAge
+    context.send(mapOf("age" to newAge)) // the row user_age = age
+}
+
+Row {
+    Button(onClick = { if (age > 1) changeAge(age - 1) }) { Text("-") }
+    Text(if (showsLabels) "$age years" else "$age")
+    Button(onClick = { if (age < maxAge) changeAge(age + 1) }) { Text("+") }
+}
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+`AgePickerLayout`のコンストラクタ内で、ピッカーを作成した後にリスナーを追加します：
+
+```java showLineNumbers title="Java"
+picker.setOnValueChangedListener((numberPicker, oldAge, newAge) ->
+        elementContext.send(Collections.singletonMap("age", newAge)) // the row user_age = age
+);
+```
+
+</TabItem>
+</Tabs>
+
+フローは、受け入れた値をそれぞれの行の変数に書き込みます。変数を参照するテキスト、要素の表示/非表示、条件はすぐに更新されます。アプリが[カスタムタグ](flow-app-values#update-a-custom-tag-in-the-open-flow)をタグリゾルバー経由で提供している場合、テキストにはそのタグに対するリゾルバーの値が引き続き表示されます。
+
+[**On app value** トリガー](flow-custom-elements#react-to-a-value-from-the-native-view)を使用すると、次の画面への移動などのアクションを実行できます。カスタム要素が画面から外れた後は、SDKはメッセージを送信せず、警告をログに記録します。
+
+SDKのログは、[値を受け取るVariablesの行](flow-custom-elements#variables)を持つ要素に依存します。
+
+- **フロー内のどの要素も値を受け取る行を持っていない**。メッセージは効果がなく、SDKは何もログに記録しません。
+- **別の要素に値を受け取る行があるが、この画面のセンダーにはない**。メッセージは効果がなく、SDKは`no message rows`警告を1つログに記録します。
+- **この画面のセンダーに値を受け取る行がある**。フローは有効な値を書き込みます。キーを無視した場合、SDKはその名前と理由を（値は含まずに）警告として1つログに記録します。例：`customElementMsg <screen> age_picker/main: skipped "color" (unknown key)`。
+
+**Both ways**行では、ネイティブビューが送信した値が、次の再コンポーズまたは`update`時に`binding`を通じてビューに戻ってきます。ビューが送信した値と同じ値は変更なしとして扱い、再送信せず、アニメーションも再起動しないでください。次のスライダーは`zoom <-> map_zoom`行を読み取り、送信します。
+
+```kotlin showLineNumbers title="Kotlin"
+
+@Composable
+fun ZoomSlider(context: AdaptyCustomElementContext) {
+    // the row zoom <-> map_zoom: the current value of the map_zoom variable
+    val zoom = context.binding("zoom", Float::class.javaObjectType) ?: 5f
+
+    Slider(
+        value = zoom,
+        onValueChange = { newZoom ->
+            if (newZoom != zoom) { // the same value: send nothing
+                context.send(mapOf("zoom" to newZoom))
+            }
+        },
+        valueRange = 1f..20f,
+        steps = 18, // 18 intermediate stops between 1 and 20
+    )
+}
+```
+
+アプリがフロー変数を変更する方法は2つあります。どちらも **Set by the app** チェックボックスが付いた同じ変数を、同じ型ルールと **On app value** トリガーで変更します。1つのフローで両方を使うこともできます。
+
+- **要素コンテキストの `send`**: カスタム要素のネイティブビューが送信する値（例：ユーザーが選択した年齢）に使います。
+- **フロー設定の [`sendAppMessage`](flow-app-values#send-the-message)**: ネイティブビューの外にあるアプリコードが送信する値（例：サーバーから応答が返った後のコイン残高）に使います。
+
 ## デバイスでテストする \{#test-on-a-device\}
 
 フロー & ペイウォールビルダーはアプリのコードを実行できないため、キャンバスにはフォールバックのみが表示されます。ネイティブビューのエラーはアプリをクラッシュさせる可能性があります。アプリをリリースする前に、カスタム要素を含むすべての画面をデバイス上でテストしてください。
@@ -345,13 +544,18 @@ AdaptyFlowView flowView = AdaptyUI.getFlowView(
    - `custom element <type>:<id> is not served by a resolver`：カスタム要素にフォールバックコンテンツがなく、どのリゾルバーもビューを返していません。手順 4 の各項目を確認してください。
    - `content does not report its size`：コンポーザブル自体に高さがありません。カスタム要素に[**Fixed** の高さ](flow-custom-elements#add-and-configure)を設定してください。
 
-   SDKは、コンポーザブルに対してのみサイズ警告をログに記録します。Android `View`が警告なしで空のまま表示される場合は、カスタム要素に**Fixed**の高さも設定してください。
-6. フォールバックをプレビューするには、TypeにNULLを返し、画面を再度開いてください。
+   SDKはコンポーザブルのサイズ警告のみをログに記録します。Android の `View` が警告なしで空のまま表示される場合は、カスタム要素に**Fixed**の高さも設定してください。
+6. ネイティブビューが[値を送信する](#send-values-to-the-flow)場合は、各値を送信し、フローに正しく表示されるか確認してください。値が変数を変更しない場合は、カスタム要素に **Variables** 行があり、左側に変数が設定されているか **Both ways** になっているか、またフィールド名がコード内のキーと一致しているかを確認してください。フローにネイティブビューから値を受け取る行が1つ以上ある場合は、Logcat で `customElementMsg` 警告を確認してください。`no message rows` または無視された各キーの理由を確認します：
+   - `unknown key`：このカスタム要素の **Variables** 行に、このフィールド名が左側または **Both ways** で設定されているものがありません。フィールド名は大文字・小文字を区別します。
+   - `wrong type`：Number 型の変数に文字列 `"27"` を渡すなど、値の型が変数の型と一致していません。
+   - `no message rows`：この画面のカスタム要素には、左側または **Both ways** に変数が設定された行がありません。警告内の Type と ID を確認してください。
+7. フォールバックをプレビューするには、Type に `null` を返し、画面を再度開いてください。
 
-## 使用例 \{#examples\}
+## 例 \{#examples\}
 
-各レシピには、ビルダーでの設定内容とアプリのコードが含まれています：
+各レシピには、ビルダーでの設定とアプリのコードが含まれています：
 
-- [Lottie アニメーションでユーザーの進捗を表示する](android-custom-element-lottie-animation): ストリークが伸びるにつれてリングが塗りつぶされます。
-- [ペイウォールにインタラクティブな体重目標チャートを表示する](android-custom-element-interactive-chart): オンボーディングフローに続くペイウォールフロー内の体重目標チャートです。
-- [フロー内で近くの場所をマップに表示する](android-custom-element-map): 各ユーザーの近くにあるフィットネスセンターのマップです。
+- [Lottieアニメーションでユーザーの進捗を表示する](android-custom-element-lottie-animation): ストリークが伸びるにつれて満たされるリング。
+- [ペイウォールにインタラクティブな体重目標チャートを表示する](android-custom-element-interactive-chart): オンボーディングフローに続くペイウォールフロー内の体重目標チャート。
+- [フローで近くの場所をマップに表示する](android-custom-element-map): 各ユーザーの近くにあるフィットネスセンターのマップ。
+- [カスタム入力からフロー変数を更新する](android-custom-element-input): 開いているフローのカスタム変数を更新する週ごとのワークアウトスライダー。

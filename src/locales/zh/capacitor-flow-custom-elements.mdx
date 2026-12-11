@@ -123,14 +123,14 @@ fun LottieElement(animationFile: String) {
 ### 要求与最佳实践 \{#requirements-and-best-practices\}
 
 - **尺寸**：
-  - **内边距与对齐**：确保原生视图适配你在 Flow & Paywall Builder 中为其分配的容器（减去内边距）。如果视图未占满整个区域，默认会显示在该区域的起始角。如需调整位置，请在自定义元素的 **Layout** 部分修改对齐方式。
-  - **自适应高度**：如果自定义元素的高度设置为 **Hug**，会填满可用空间的视图（如地图或懒加载列表）可能会折叠，或拉伸至屏幕高度。请改为给自定义元素设置[**固定**高度](flow-custom-elements#add-and-configure)。
-- **主题**：原生视图不会继承 Web 应用的样式，颜色和字体需在原生代码中单独设置。
-- **流程操作**：原生视图无法执行流程操作，例如跳转到下一屏。元素上下文可以通过 iOS 的 `sendMessage` 和 Android 的 `send` 向流程发送消息，但这些功能目前保留给 Flow & Paywall Builder 的未来能力使用。请将导航按钮、购买按钮及其他带有流程操作的按钮放在自定义元素之外。
-- **可选择元素**：请将自定义元素放在产品卡片和其他[可选择元素](flow-selectable-elements)之外。选择状态变化时，原生视图可能会丢失其状态。
-- **导航处理**：当用户跳转到下一屏时，SDK 会将原生视图从屏幕上移除。请停止视图启动的所有任务，例如摄像头会话、播放器和位置更新：
-  - **SwiftUI 视图**：使用 `onDisappear` 操作。对于异步任务，使用 `.task`：视图消失时 SwiftUI 会自动取消它。
-  - **Composable**：在 `DisposableEffect` 的 `onDispose` 块中处理。对于异步任务，使用 `LaunchedEffect`：composable 离开组合时 Compose 会自动取消它。
+  - **内边距与对齐**：确保原生视图适配你在流程与付费墙编辑工具中为其分配的容器，并留出内边距。如果视图未占满整个区域，默认显示在该区域的起始角。如需移动位置，可在自定义元素的 **Layout** 部分修改对齐方式。
+  - **自适应高度**：如果自定义元素的高度设置为 **Hug**，会自动拉伸填满可用空间的视图（如地图或懒加载列表）将会折叠，或拉伸至屏幕高度。请改为为自定义元素设置[**Fixed** 固定高度](flow-custom-elements#add-and-configure)。
+- **主题**：原生视图不会继承 Web 应用的样式，请在原生代码中单独设置颜色和字体。
+- **流程操作**：原生视图无法执行流程操作，例如跳转到下一屏。它可以[向流程变量发送值](#exchange-values-with-the-flow)，屏幕的 **On app value** 触发器可以针对该值执行相应操作。请将用户在两种情况下都可能用到的导航、购买等按钮保留在自定义元素之外。
+- **可选择元素**：请将自定义元素放在产品卡片和其他[可选择元素](flow-selectable-elements)之外。当选择状态发生变化时，原生视图可能会丢失其状态。
+- **导航处理**：当用户跳转到下一屏时，SDK 会将原生视图从屏幕上移除。请停止视图启动的所有任务，如摄像头会话、播放器和位置更新：
+  - **SwiftUI 视图**：使用 `onDisappear` 操作。对于异步任务，使用 `.task`：SwiftUI 会在视图消失时自动取消它。
+  - **Composable**：使用 `DisposableEffect` 的 `onDispose` 块。对于异步任务，使用 `LaunchedEffect`：Compose 会在 Composable 离开组合时自动取消它。
   - **Android `View`**：在 `View` 子类中重写 `onDetachedFromWindow`，或为 `View` 添加 `View.OnAttachStateChangeListener`。
 
   当用户返回时，SDK 会再次调用 resolver，原生视图将以全新状态启动，不保留上次的状态。在 Android 上，旋转屏幕也会触发 SDK 再次调用 resolver。
@@ -317,6 +317,18 @@ AdaptyUI.setCustomElementsResolver(AdaptyCustomElementsResolver.of(appWideViews)
 :::
 
 您无法将解析器附加到单个流程。如需在流程中显示 JavaScript 代码中的数据，请在流程打开之前将数据发送到原生代码，然后在解析器中读取该数据。例如，付费墙显示[用户在上一个流程中输入的体重](capacitor-custom-element-interactive-chart)。
+
+## 与流程交换数据 \{#exchange-values-with-the-flow\}
+
+原生视图可以读取[Payload 字段和流程变量](flow-custom-elements#data)，并将值回传给流程。这两个操作都在应用的原生代码中通过元素上下文来完成：
+
+- **iOS**：解析器接收上下文。要读取值或通过 `sendMessage` 发送值，请参阅[从流程中读取值](ios-flow-custom-elements#read-values-from-the-flow)和[向流程发送值](ios-flow-custom-elements#send-values-to-the-flow)。
+- **Android**：可组合函数或视图回调接收上下文。要读取值或通过 `send` 发送值，请参阅[从流程中读取值](android-flow-custom-elements#read-values-from-the-flow)和[向流程发送值](android-flow-custom-elements#send-values-to-the-flow)。
+
+您的应用可以通过两种方式更改流程变量。这两种方式更改的是同一批变量——即勾选了 **Set by the app** 复选框的变量，遵循相同的类型规则，并使用相同的 **On app value** 触发器。一个流程可以同时使用这两种方式：
+
+- **原生代码中的元素上下文**：用于自定义元素的原生视图所发送的值，例如用户选择的年龄。请参阅[从自定义输入更新流程变量](capacitor-custom-element-input)。
+- **JavaScript 代码中的 [`sendAppMessage`](flow-app-values#send-the-message)**：用于 JavaScript 代码所发送的值，例如服务器响应后的金币余额。
 
 ## 在设备上测试 \{#test-on-a-device\}
 

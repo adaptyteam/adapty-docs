@@ -1,23 +1,23 @@
 ---
 title: "Cập nhật biến flow từ input tùy chỉnh"
-description: "Thêm input slider tùy chỉnh và gửi mỗi thay đổi đến một biến trong flow đang mở bằng sendAppMessage."
+description: "Thêm input slider tùy chỉnh và gửi mỗi thay đổi đến một biến trong flow đang mở từ native view."
 metadataTitle: "Cập nhật biến flow từ input tùy chỉnh | Capacitor SDK | Tài liệu Adapty"
 ---
 
-Làm theo hướng dẫn này để tạo một [phần tử input tùy chỉnh](flow-custom-elements) tự động cập nhật biến flow. Trong ví dụ này, bạn thêm một slider để người dùng chọn mục tiêu tập luyện hàng tuần. App của bạn hiển thị slider dưới dạng native view trên iOS hoặc Android, và gửi mỗi thay đổi đến code JavaScript, code này sẽ cập nhật biến flow bằng [`sendAppMessage`](flow-app-values). Các phần tử văn bản và điều kiện trên cùng màn hình sẽ cập nhật ngay lập tức, mà không cần đóng flow.
+Làm theo hướng dẫn này để tạo một [phần tử tùy chỉnh](flow-custom-elements) cập nhật biến trong flow. Trong ví dụ này, bạn thêm một slider để người dùng chọn mục tiêu tập luyện hàng tuần. Ứng dụng của bạn hiển thị slider dưới dạng view gốc trên iOS hoặc Android. Trong code gốc của ứng dụng, view gửi mỗi thay đổi đến flow thông qua context của phần tử tùy chỉnh: `sendMessage` trên iOS và `send` trên Android. Flow ghi giá trị vào một biến. Các phần tử văn bản và điều kiện trên cùng màn hình cập nhật ngay lập tức, mà không cần đóng flow.
 
 ## Trước khi bắt đầu \{#before-you-start\}
 
-- Cập nhật ứng dụng lên Adapty Capacitor SDK 4.4 trở lên. Các phiên bản SDK cũ hơn sẽ hiển thị [nội dung dự phòng](flow-custom-elements#set-fallback-content) cho mọi phần tử tùy chỉnh và bỏ qua `sendAppMessage`.
-- Thiết lập ứng dụng để [lấy](capacitor-get-pb-paywalls) và [hiển thị](capacitor-present-paywalls) flow.
-- Thiết lập code native trong ứng dụng cho các phần tử tùy chỉnh, theo [hướng dẫn Capacitor](capacitor-flow-custom-elements#before-you-start).
-- Trên Android, [thiết lập dự án Android](capacitor-flow-custom-elements#set-up-your-android-project), bao gồm Jetpack Compose với Material 3 (`androidx.compose.material3:material3`). Slider view trong recipe này là một composable.
+- Cập nhật ứng dụng của bạn lên Adapty Capacitor SDK 4.4 trở lên. Các phiên bản SDK cũ hơn sẽ hiển thị [nội dung dự phòng](flow-custom-elements#set-fallback-content) cho mọi custom element.
+- Thiết lập ứng dụng để [tải](capacitor-get-pb-paywalls) và [hiển thị](capacitor-present-paywalls) các flow.
+- Thiết lập native code trong ứng dụng cho các custom element, theo [hướng dẫn Capacitor](capacitor-flow-custom-elements#before-you-start).
+- Trên Android, [thiết lập dự án Android](capacitor-flow-custom-elements#set-up-your-android-project), bao gồm Jetpack Compose với Material 3 (`androidx.compose.material3:material3`). Slider view trong hướng dẫn này là một composable.
 
 <CustomElementInputBuilderSetup />
 
 ## 3. Tạo slider view \{#3-create-the-slider-view\}
 
-Tạo một native slider từ `1` đến `7` cho từng nền tảng, và gọi callback mỗi khi người dùng kéo hoặc chạm vào một giá trị mới:
+Tạo một native slider từ `1` đến `7` cho mỗi nền tảng. Mỗi khi người dùng kéo hoặc chạm vào một giá trị mới, view sẽ gửi giá trị đó với tên `workouts`:
 
 <Tabs groupId="platform" queryString>
 <TabItem value="ios" label="iOS (Swift)" default>
@@ -25,7 +25,7 @@ Tạo một native slider từ `1` đến `7` cho từng nền tảng, và gọi
 ```swift showLineNumbers title="Swift"
 
 struct WorkoutSliderView: View {
-    let onChange: @MainActor (Int) -> Void
+    let context: AdaptyUICustomElementContext
 
     @State private var workouts = 3.0
 
@@ -35,7 +35,8 @@ struct WorkoutSliderView: View {
                 get: { workouts },
                 set: { newValue in
                     workouts = newValue
-                    onChange(Int(newValue))
+                    // the row weekly_workouts = workouts writes this value
+                    context.sendMessage(["workouts": Int(newValue)])
                 }
             ),
             in: 1...7,
@@ -52,14 +53,15 @@ struct WorkoutSliderView: View {
 ```kotlin showLineNumbers title="Kotlin"
 
 @Composable
-fun WorkoutSlider(onChange: (Int) -> Unit) {
+fun WorkoutSlider(context: AdaptyCustomElementContext) {
     var workouts by remember { mutableFloatStateOf(3f) }
 
     Slider(
         value = workouts,
         onValueChange = { newValue ->
             workouts = newValue
-            onChange(newValue.roundToInt())
+            // the row weekly_workouts = workouts writes this value
+            context.send(mapOf("workouts" to newValue.roundToInt()))
         },
         valueRange = 1f..7f,
         steps = 5, // 5 intermediate stops between 1 and 7
@@ -73,20 +75,14 @@ fun WorkoutSlider(onChange: (Int) -> Unit) {
 </TabItem>
 </Tabs>
 
-## 4. Khớp slider với custom element \{#4-match-the-slider-to-the-custom-element\}
+## 4. Khớp slider với custom element \{#match-the-slider-to-the-custom-element\}
 
-Viết một [resolver](capacitor-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) cho từng nền tảng để trả về slider cho Type `workout_slider` và ID `weekly_workout_slider`, đồng thời chuyển tiếp mỗi thay đổi qua một Capacitor plugin cục bộ:
+Viết một [resolver](capacitor-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) cho từng nền tảng để trả về slider cho Type `workout_slider` và ID `weekly_workout_slider`, đồng thời truyền context của element vào slider:
 
 <Tabs groupId="platform" queryString>
 <TabItem value="ios" label="iOS (Swift)" default>
 
-Đăng một notification khi giá trị slider thay đổi, và đăng ký resolver trong `AppDelegate.swift`:
-
 ```swift showLineNumbers title="Swift"
-
-extension Notification.Name {
-    static let workoutSliderChanged = Notification.Name("WorkoutSliderChanged")
-}
 
 struct CustomElementsResolver: AdaptyUICustomElementsResolver {
     func view(
@@ -97,155 +93,54 @@ struct CustomElementsResolver: AdaptyUICustomElementsResolver {
         guard type == "workout_slider", id == "weekly_workout_slider" else {
             return nil // another custom element: show the fallback
         }
-        return AnyView(WorkoutSliderView { workouts in
-            NotificationCenter.default.post(
-                name: .workoutSliderChanged,
-                object: nil,
-                userInfo: ["workouts": workouts]
-            )
-        })
+        return AnyView(WorkoutSliderView(context: context))
     }
 }
 ```
 
-Trong `AppDelegate.swift`, thiết lập resolver khi khởi chạy:
+Trong `AppDelegate.swift`, import `AdaptyUI` và thiết lập resolver khi khởi chạy:
 
 ```swift showLineNumbers title="AppDelegate.swift"
 AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
 ```
 
-Tạo một Capacitor plugin cục bộ để lắng nghe thông báo và phát `workoutsChanged` tới JavaScript:
-
-```swift showLineNumbers title="WorkoutSliderPlugin.swift"
-
-@objc(WorkoutSliderPlugin)
-public class WorkoutSliderPlugin: CAPPlugin, CAPBridgedPlugin {
-    public let identifier = "WorkoutSliderPlugin"
-    public let jsName = "WorkoutSlider"
-    public let pluginMethods: [CAPPluginMethod] = []
-
-    override public func load() {
-        NotificationCenter.default.addObserver(
-            forName: .workoutSliderChanged,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            guard let workouts = notification.userInfo?["workouts"] as? Int else { return }
-            self?.notifyListeners("workoutsChanged", data: ["workouts": workouts])
-        }
-    }
-}
-```
-
-Đăng ký `WorkoutSliderPlugin()` trong subclass `CAPBridgeViewController` của bạn như hướng dẫn trong [Hiển thị tiến trình người dùng với Lottie animation](capacitor-custom-element-lottie-animation#5-send-the-streak-from-your-javascript-code).
-
 </TabItem>
 <TabItem value="android" label="Android (Kotlin)">
-
-Tạo resolver và giữ một callback mà plugin của bạn sẽ gọi:
 
 ```kotlin showLineNumbers title="Kotlin"
 
 class CustomElementsResolver : AdaptyCustomElementsResolver {
-    var onSelectWorkouts: ((Int) -> Unit)? = null
-
     override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
         if (type == "workout_slider" && id == "weekly_workout_slider") {
-            AdaptyCustomElementContent.compose {
-                WorkoutSlider { workouts -> onSelectWorkouts?.invoke(workouts) }
-            }
+            AdaptyCustomElementContent.compose { elementContext -> WorkoutSlider(elementContext) }
         } else {
             null // another custom element: show the fallback
         }
 }
 ```
 
-Trong `MainApplication.kt`, tạo resolver và thiết lập nó trong `onCreate`:
+Trong `MainApplication.kt`, import `com.adapty.ui.AdaptyUI` và thiết lập resolver trong `onCreate`:
 
 ```kotlin showLineNumbers title="MainApplication.kt"
-package com.example.app
-
-
-class MainApplication : Application() {
-    val customElementsResolver = CustomElementsResolver()
-
-    override fun onCreate() {
-        super.onCreate()
-        AdaptyUI.setCustomElementsResolver(customElementsResolver)
-    }
-}
-```
-
-Tạo plugin Capacitor cục bộ và đăng ký nó trong `MainActivity.java` trước `super.onCreate`:
-
-```kotlin showLineNumbers title="WorkoutSliderPlugin.kt"
-package com.example.app
-
-
-@CapacitorPlugin(name = "WorkoutSlider")
-class WorkoutSliderPlugin : Plugin() {
-    override fun load() {
-        val app = context.applicationContext as MainApplication
-        app.customElementsResolver.onSelectWorkouts = { workouts ->
-            notifyListeners("workoutsChanged", JSObject().put("workouts", workouts))
-        }
-    }
-}
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
 ```
 
 </TabItem>
 </Tabs>
 
-:::note
-Recipe này sử dụng [`sendAppMessage`](flow-app-values#send-the-message) từ JavaScript để cập nhật biến. Không sử dụng `sendMessage` trên iOS hoặc `send` trên Android trong ngữ cảnh custom element — chúng được dành riêng cho các tính năng Adapty trong tương lai.
-:::
+Nếu ứng dụng Android của bạn chưa có class `Application`, hãy [tạo nó và đăng ký trong manifest](capacitor-flow-custom-elements#pass-the-resolver-to-the-sdk). Truyền slider resolver bằng `CustomElementsResolver()`.
 
-## 5. Gửi giá trị đến flow đang mở từ JavaScript \{#5-send-values-to-the-open-flow-from-javascript\}
+Nếu ứng dụng của bạn đã có một resolver toàn cục, hãy thêm case `workout_slider` vào resolver đó thay vì tạo mới. Xem [Truyền resolver vào SDK](capacitor-flow-custom-elements#pass-the-resolver-to-the-sdk).
 
-Đăng ký plugin, lắng nghe `workoutsChanged`, và gọi `view.sendAppMessage` với giá trị mới:
+Slider gửi giá trị từ native code kèm theo context của phần tử, vì giá trị đến từ native view của custom element. Để gửi giá trị từ JavaScript code, chẳng hạn như số dư sau khi server phản hồi, hãy dùng [`sendAppMessage`](flow-app-values#send-the-message). Cả hai cách đều ghi vào biến có checkbox **Set by the app**, và một flow có thể dùng cả hai.
 
-```typescript showLineNumbers title="TypeScript"
+## 5. Kiểm tra trên thiết bị \{#5-test-on-a-device\}
 
-interface WorkoutSliderPlugin {
-  addListener(
-    eventName: 'workoutsChanged',
-    listenerFunc: (data: { workouts: number }) => void,
-  ): Promise<PluginListenerHandle>;
-}
+Flow & Paywall Builder không thể chạy code của ứng dụng, vì vậy canvas chỉ hiển thị phương án dự phòng. Để xem trước slider:
 
-const WorkoutSlider = registerPlugin<WorkoutSliderPlugin>('WorkoutSlider');
+1. [Xuất bản flow](builder-save-publish). Để xem phiên bản đã xuất bản mới nhất thay vì phiên bản được cache, hãy đăng ký thiết bị làm [thiết bị thử nghiệm](test-devices).
+2. Chạy bản build của ứng dụng có bao gồm resolver. Mở màn hình, kéo hoặc chạm vào slider đến `5`, và xác minh rằng văn bản trong flow thay đổi thành `Target: 5 workouts per week`.
 
-const view = await createFlowView(flow);
+Để kiểm tra fallback, hãy trả về `null` trên Android hoặc `nil` trên iOS cho `workout_slider` từ resolver. Chạy lại ứng dụng và mở flow. Nhấn **Set target to 5** và xác nhận rằng văn bản đã thay đổi thành `Target: 5 workouts per week`.
 
-const listener = await WorkoutSlider.addListener('workoutsChanged', async ({ workouts }) => {
-  await view.sendAppMessage({
-    type: 'set_variables',
-    values: {
-      weekly_workouts: workouts,
-    },
-  });
-});
-
-try {
-  await view.setEventHandlers({
-    onDisappeared: () => {
-      void listener.remove();
-    },
-  });
-  await view.present();
-} catch (error) {
-  await listener.remove();
-  throw error;
-}
-```
-
-## 6. Kiểm thử trên thiết bị \{#6-test-on-a-device\}
-
-Flow & Paywall Builder không thể chạy code ứng dụng của bạn, nên canvas chỉ hiển thị fallback. Để xem trước slider:
-
-1. [Xuất bản flow](builder-save-publish). Để xem phiên bản đã xuất bản mới nhất thay vì phiên bản được lưu trong cache, hãy đăng ký thiết bị làm [thiết bị test](test-devices).
-2. Chạy một bản build ứng dụng có chứa resolver. Mở màn hình, kéo hoặc nhấn slider đến `5`, và xác minh rằng văn bản trong flow thay đổi thành `Target: 5 workouts per week`.
-
-Để kiểm thử fallback, hãy cho `CustomElementsResolver` trả về `null` (hoặc `nil` trên iOS), rồi mở lại màn hình.
-
-Để tìm hiểu lý do tại sao paywall dự phòng hiển thị thay vì thanh trượt, hãy làm theo hướng dẫn trong phần [Kiểm tra trên thiết bị](capacitor-flow-custom-elements#test-on-a-device) của hướng dẫn Capacitor.
+Để tìm hiểu lý do tại sao paywall dự phòng xuất hiện thay vì slider, hãy làm theo hướng dẫn trong phần [Kiểm tra trên thiết bị](capacitor-flow-custom-elements#test-on-a-device) của hướng dẫn Capacitor. Để tìm hiểu lý do tại sao văn bản không thay đổi, hãy xác minh mapping và xem lại log SDK như được mô tả trong hướng dẫn [iOS](ios-flow-custom-elements#test-on-a-device) và [Android](android-flow-custom-elements#test-on-a-device).

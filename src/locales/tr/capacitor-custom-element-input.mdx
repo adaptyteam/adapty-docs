@@ -1,23 +1,23 @@
 ---
-title: "Özel bir girişten flow değişkeni güncelleme"
-description: "Özel bir kaydırıcı girişi ekleyin ve her değişikliği sendAppMessage ile açık flow'daki bir değişkene gönderin."
-metadataTitle: "Özel bir girişten flow değişkeni güncelleme | Capacitor SDK | Adapty Dokümanları"
+title: "Özel bir girişten flow değişkenini güncelleme"
+description: "Özel bir kaydırıcı girişi ekleyin ve her değişikliği açık flow'daki bir değişkene yerel görünümden gönderin."
+metadataTitle: "Özel bir girişten flow değişkenini güncelleme | Capacitor SDK | Adapty Dokümanları"
 ---
 
-Bu tarifi izleyerek bir flow değişkenini otomatik olarak güncelleyen bir [özel girdi öğesi](flow-custom-elements) oluşturun. Bu örnekte, kullanıcıların haftalık antrenman hedeflerini seçtiği bir kaydırıcı ekliyorsunuz. Uygulamanız kaydırıcıyı yerel bir iOS veya Android görünümü olarak render eder ve her değişikliği JavaScript kodunuza gönderir; bu kod da [`sendAppMessage`](flow-app-values) ile flow değişkenini günceller. Aynı ekrandaki metin ve koşullu öğeler, flow kapatılmadan anında güncellenir.
+Bu [özel giriş öğesi](flow-custom-elements) oluşturma tarifini takip ederek bir flow değişkenini güncelleyin. Bu örnekte, kullanıcıların haftalık antrenman hedeflerini seçtiği bir kaydırıcı ekliyorsunuz. Uygulamanız kaydırıcıyı yerel bir iOS veya Android görünümü olarak render eder. Uygulamanızın yerel kodunda, görünüm her değişikliği özel öğe bağlamıyla flow'a gönderir: iOS'ta `sendMessage`, Android'de `send`. Flow, değeri bir değişkene yazar. Aynı ekrandaki metin ve koşullu öğeler, flow kapatılmadan hemen güncellenir.
 
 ## Başlamadan önce \{#before-you-start\}
 
-- Uygulamanızı Adapty Capacitor SDK 4.4 veya sonraki bir sürüme güncelleyin. Önceki SDK sürümleri her custom element için [yedek içerik](flow-custom-elements#set-fallback-content) gösterir ve `sendAppMessage` mesajını yok sayar.
-- Uygulamanızı flow'ları [getirmek](capacitor-get-pb-paywalls) ve [görüntülemek](capacitor-present-paywalls) için yapılandırın.
-- Uygulamanızın yerel kodunu custom element'lar için [Capacitor rehberinde](capacitor-flow-custom-elements#before-you-start) açıklandığı şekilde ayarlayın.
-- Android'de, bu tarifte slider view bir composable olduğundan, Jetpack Compose with Material 3 (`androidx.compose.material3:material3`) dahil [Android projenizi ayarlayın](capacitor-flow-custom-elements#set-up-your-android-project).
+- Uygulamanızı Adapty Capacitor SDK 4.4 veya sonraki bir sürüme güncelleyin. Daha eski SDK sürümleri, her özel element için [yedek içeriği](flow-custom-elements#set-fallback-content) gösterir.
+- Uygulamanızı flow'ları [getirmek](capacitor-get-pb-paywalls) ve [görüntülemek](capacitor-present-paywalls) için ayarlayın.
+- Uygulamanızın native kodunu özel elementler için, [Capacitor kılavuzundaki](capacitor-flow-custom-elements#before-you-start) gibi yapılandırın.
+- Android'de, bu tarifte yer alan slider görünümü bir composable olduğundan, Jetpack Compose'u Material 3 (`androidx.compose.material3:material3`) ile birlikte içerecek şekilde [Android projenizi ayarlayın](capacitor-flow-custom-elements#set-up-your-android-project).
 
 <CustomElementInputBuilderSetup />
 
-## 3. Kaydırıcı görünümünü oluşturun \{#create-the-slider-view\}
+## 3. Slider görünümünü oluşturun \{#create-the-slider-view\}
 
-Her platform için `1`'den `7`'ye kadar yerel bir kaydırıcı oluşturun ve kullanıcı yeni bir değere sürüklediğinde veya dokunduğunda bir callback çağırın:
+Her platform için `1`'den `7`'ye kadar yerel bir slider oluşturun. Kullanıcı her yeni değere sürüklediğinde veya dokunduğunda, görünüm bu değeri `workouts` adıyla gönderir:
 
 <Tabs groupId="platform" queryString>
 <TabItem value="ios" label="iOS (Swift)" default>
@@ -25,7 +25,7 @@ Her platform için `1`'den `7`'ye kadar yerel bir kaydırıcı oluşturun ve kul
 ```swift showLineNumbers title="Swift"
 
 struct WorkoutSliderView: View {
-    let onChange: @MainActor (Int) -> Void
+    let context: AdaptyUICustomElementContext
 
     @State private var workouts = 3.0
 
@@ -35,7 +35,8 @@ struct WorkoutSliderView: View {
                 get: { workouts },
                 set: { newValue in
                     workouts = newValue
-                    onChange(Int(newValue))
+                    // the row weekly_workouts = workouts writes this value
+                    context.sendMessage(["workouts": Int(newValue)])
                 }
             ),
             in: 1...7,
@@ -52,14 +53,15 @@ struct WorkoutSliderView: View {
 ```kotlin showLineNumbers title="Kotlin"
 
 @Composable
-fun WorkoutSlider(onChange: (Int) -> Unit) {
+fun WorkoutSlider(context: AdaptyCustomElementContext) {
     var workouts by remember { mutableFloatStateOf(3f) }
 
     Slider(
         value = workouts,
         onValueChange = { newValue ->
             workouts = newValue
-            onChange(newValue.roundToInt())
+            // the row weekly_workouts = workouts writes this value
+            context.send(mapOf("workouts" to newValue.roundToInt()))
         },
         valueRange = 1f..7f,
         steps = 5, // 5 intermediate stops between 1 and 7
@@ -73,20 +75,14 @@ fun WorkoutSlider(onChange: (Int) -> Unit) {
 </TabItem>
 </Tabs>
 
-## 4. Kaydırıcıyı özel öğeyle eşleştirme \{#4-match-the-slider-to-the-custom-element\}
+## 4. Kaydırıcıyı özel öğeyle eşleştirin \{#match-the-slider-to-the-custom-element\}
 
-Her platform için `workout_slider` Type'ı ve `weekly_workout_slider` ID'siyle kaydırıcıyı döndüren ve her değişikliği yerel bir Capacitor eklentisi aracılığıyla ileten bir [çözümleyici](capacitor-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) yazın:
+Her platform için `workout_slider` Type'ı ve `weekly_workout_slider` ID'si için kaydırıcıyı döndüren ve öğe bağlamını kaydırıcıya aktaran bir [çözücü](capacitor-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) yazın:
 
 <Tabs groupId="platform" queryString>
 <TabItem value="ios" label="iOS (Swift)" default>
 
-Kaydırıcı değeri değiştiğinde bir bildirim gönderin ve çözümleyiciyi `AppDelegate.swift` dosyasına kaydedin:
-
 ```swift showLineNumbers title="Swift"
-
-extension Notification.Name {
-    static let workoutSliderChanged = Notification.Name("WorkoutSliderChanged")
-}
 
 struct CustomElementsResolver: AdaptyUICustomElementsResolver {
     func view(
@@ -97,155 +93,54 @@ struct CustomElementsResolver: AdaptyUICustomElementsResolver {
         guard type == "workout_slider", id == "weekly_workout_slider" else {
             return nil // another custom element: show the fallback
         }
-        return AnyView(WorkoutSliderView { workouts in
-            NotificationCenter.default.post(
-                name: .workoutSliderChanged,
-                object: nil,
-                userInfo: ["workouts": workouts]
-            )
-        })
+        return AnyView(WorkoutSliderView(context: context))
     }
 }
 ```
 
-`AppDelegate.swift` dosyasında, uygulama başlangıcında çözümleyiciyi ayarlayın:
+`AppDelegate.swift` dosyasında `AdaptyUI`'ı içe aktarın ve resolver'ı başlatma sırasında ayarlayın:
 
 ```swift showLineNumbers title="AppDelegate.swift"
 AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
 ```
 
-JavaScript'e `workoutsChanged` olayını göndermek için bildirimi dinleyen yerel bir Capacitor eklentisi oluşturun:
-
-```swift showLineNumbers title="WorkoutSliderPlugin.swift"
-
-@objc(WorkoutSliderPlugin)
-public class WorkoutSliderPlugin: CAPPlugin, CAPBridgedPlugin {
-    public let identifier = "WorkoutSliderPlugin"
-    public let jsName = "WorkoutSlider"
-    public let pluginMethods: [CAPPluginMethod] = []
-
-    override public func load() {
-        NotificationCenter.default.addObserver(
-            forName: .workoutSliderChanged,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            guard let workouts = notification.userInfo?["workouts"] as? Int else { return }
-            self?.notifyListeners("workoutsChanged", data: ["workouts": workouts])
-        }
-    }
-}
-```
-
-`WorkoutSliderPlugin()` eklentisini `CAPBridgeViewController` alt sınıfınıza [Lottie animasyonuyla kullanıcı ilerlemesini göster](capacitor-custom-element-lottie-animation#5-send-the-streak-from-your-javascript-code) bölümünde açıklandığı gibi kaydedin.
-
 </TabItem>
 <TabItem value="android" label="Android (Kotlin)">
-
-Çözümleyiciyi oluşturun ve eklentinizin ayarladığı bir callback tutun:
 
 ```kotlin showLineNumbers title="Kotlin"
 
 class CustomElementsResolver : AdaptyCustomElementsResolver {
-    var onSelectWorkouts: ((Int) -> Unit)? = null
-
     override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
         if (type == "workout_slider" && id == "weekly_workout_slider") {
-            AdaptyCustomElementContent.compose {
-                WorkoutSlider { workouts -> onSelectWorkouts?.invoke(workouts) }
-            }
+            AdaptyCustomElementContent.compose { elementContext -> WorkoutSlider(elementContext) }
         } else {
             null // another custom element: show the fallback
         }
 }
 ```
 
-`MainApplication.kt` dosyasında resolver'ı oluşturun ve `onCreate` içinde ayarlayın:
+`MainApplication.kt` dosyasında `com.adapty.ui.AdaptyUI` modülünü import edin ve `onCreate` içinde resolver'ı ayarlayın:
 
 ```kotlin showLineNumbers title="MainApplication.kt"
-package com.example.app
-
-
-class MainApplication : Application() {
-    val customElementsResolver = CustomElementsResolver()
-
-    override fun onCreate() {
-        super.onCreate()
-        AdaptyUI.setCustomElementsResolver(customElementsResolver)
-    }
-}
-```
-
-Yerel Capacitor plugin'ini oluşturun ve `MainActivity.java` dosyasında `super.onCreate` çağrısından önce kaydedin:
-
-```kotlin showLineNumbers title="WorkoutSliderPlugin.kt"
-package com.example.app
-
-
-@CapacitorPlugin(name = "WorkoutSlider")
-class WorkoutSliderPlugin : Plugin() {
-    override fun load() {
-        val app = context.applicationContext as MainApplication
-        app.customElementsResolver.onSelectWorkouts = { workouts ->
-            notifyListeners("workoutsChanged", JSObject().put("workouts", workouts))
-        }
-    }
-}
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
 ```
 
 </TabItem>
 </Tabs>
 
-:::note
-Bu tarif, değişkeni güncellemek için JavaScript'ten [`sendAppMessage`](flow-app-values#send-the-message) kullanır. Özel element bağlamında iOS'ta `sendMessage` veya Android'de `send` kullanmayın — bunlar gelecekteki Adapty özellikleri için ayrılmıştır.
-:::
+Android uygulamanızda `Application` sınıfı yoksa, [oluşturun ve manifest dosyasına kaydedin](capacitor-flow-custom-elements#pass-the-resolver-to-the-sdk). Slider resolver'ı `CustomElementsResolver()` ile geçirin.
 
-## 5. JavaScript'ten açık flow'a değer gönderme \{#5-send-values-to-the-open-flow-from-javascript\}
+Uygulamanız zaten uygulama genelinde bir resolver ayarlıyorsa, bunun yerine `workout_slider` durumunu ona ekleyin. Bkz. [Resolver'ı SDK'ya aktar](capacitor-flow-custom-elements#pass-the-resolver-to-the-sdk).
 
-Eklentiyi kaydedin, `workoutsChanged` olayını dinleyin ve yeni değerle birlikte `view.sendAppMessage` çağırın:
+Slider, değerlerini yerel koddan element bağlamıyla birlikte gönderir; çünkü değer, özel elementin yerel görünümünden gelir. JavaScript kodunuzdan bir değer göndermek için, örneğin sunucunuz yanıt verdikten sonra bir bakiye göndermek amacıyla [`sendAppMessage`](flow-app-values#send-the-message) kullanın. Her ikisi de **Set by the app** onay kutusu işaretli değişkenlere yazar ve tek bir flow ikisini birden kullanabilir.
 
-```typescript showLineNumbers title="TypeScript"
+## 5. Cihazda Test Edin \{#5-test-on-a-device\}
 
-interface WorkoutSliderPlugin {
-  addListener(
-    eventName: 'workoutsChanged',
-    listenerFunc: (data: { workouts: number }) => void,
-  ): Promise<PluginListenerHandle>;
-}
+Flow & Paywall Builder, uygulama kodunuzu çalıştıramaz; bu nedenle canvas yalnızca yedek içeriği gösterir. Slider önizlemesini görmek için:
 
-const WorkoutSlider = registerPlugin<WorkoutSliderPlugin>('WorkoutSlider');
+1. [Flow'u yayınlayın](builder-save-publish). En son yayınlanan sürümü önbelleğe alınmış bir sürüm yerine görmek için cihazı [test cihazı](test-devices) olarak kaydedin.
+2. Resolver'ı içeren bir uygulama derlemesi çalıştırın. Ekranı açın, slider'ı sürükleyerek veya dokunarak `5` değerine getirin ve flow'daki metnin `Target: 5 workouts per week` olarak değiştiğini doğrulayın.
 
-const view = await createFlowView(flow);
+Yedek davranışı test etmek için, Android'de `null`, iOS'ta ise `nil` döndürecek şekilde resolver'da `workout_slider` için değeri değiştirin. Uygulamayı yeniden çalıştırın ve flow'u açın. **Set target to 5** düğmesine dokunun ve metnin `Target: 5 workouts per week` olarak değiştiğini doğrulayın.
 
-const listener = await WorkoutSlider.addListener('workoutsChanged', async ({ workouts }) => {
-  await view.sendAppMessage({
-    type: 'set_variables',
-    values: {
-      weekly_workouts: workouts,
-    },
-  });
-});
-
-try {
-  await view.setEventHandlers({
-    onDisappeared: () => {
-      void listener.remove();
-    },
-  });
-  await view.present();
-} catch (error) {
-  await listener.remove();
-  throw error;
-}
-```
-
-## 6. Cihazda Test Edin \{#test-on-a-device\}
-
-Flow & Paywall Builder, uygulama kodunuzu çalıştıramaz; bu nedenle tuval yalnızca yedek içeriği gösterir. Kaydırıcıyı önizlemek için:
-
-1. [Flow'u yayınlayın](builder-save-publish). Önbelleğe alınmış bir sürüm yerine en son yayınlanan sürümü görmek için cihazı bir [test cihazı](test-devices) olarak kaydedin.
-2. Resolver'ı içeren bir uygulama derlemesi çalıştırın. Ekranı açın, kaydırıcıyı sürükleyerek veya dokunarak `5` değerine getirin ve flow'daki metnin `Target: 5 workouts per week` olarak değiştiğini doğrulayın.
-
-Yedeği test etmek için `CustomElementsResolver`'ın `null` (iOS'ta `nil`) döndürmesini sağlayın ve ekranı yeniden açın.
-
-Yedek yerine neden slider'ın göründüğünü öğrenmek için Capacitor kılavuzunun [Cihazda test etme](capacitor-flow-custom-elements#test-on-a-device) bölümündeki talimatları izleyin.
+Yedek yerine neden slider'ın göründüğünü bulmak için Capacitor kılavuzundaki [Cihazda test et](capacitor-flow-custom-elements#test-on-a-device) bölümündeki talimatları izleyin. Metnin neden değişmediğini bulmak için, [iOS](ios-flow-custom-elements#test-on-a-device) ve [Android](android-flow-custom-elements#test-on-a-device) kılavuzlarında açıklandığı şekilde mapping'i doğrulayın ve SDK günlüğünü inceleyin.

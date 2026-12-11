@@ -101,15 +101,15 @@ fun LottieElement(animationFile: String) {
 ### Exigences et bonnes pratiques \{#requirements-and-best-practices\}
 
 - **Dimensionnement** :
-  - **Padding et alignement** : Assurez-vous que la vue native s'adapte au conteneur que vous avez alloué dans le Flow & Paywall Builder, en tenant compte du padding. Si la vue n'occupe pas toute la zone, elle apparaît par défaut dans le coin supérieur gauche de cette zone. Pour la déplacer, modifiez l'alignement dans la section **Layout** de l'élément personnalisé.
-  - **Hauteur Hug** : Si la hauteur de l'élément personnalisé est définie sur **Hug**, une vue qui s'étire pour remplir l'espace disponible (comme une carte ou une liste paresseuse) va se réduire à zéro, ou s'étirer jusqu'à la hauteur de l'écran. Donnez plutôt à l'élément personnalisé une hauteur [**Fixed**](flow-custom-elements#add-and-configure).
+  - **Padding et alignement** : Assurez-vous que la vue native s'adapte au conteneur que vous avez alloué dans le Flow & Paywall Builder, padding compris. Si la vue n'occupe pas toute la zone, elle apparaît par défaut dans le coin supérieur gauche de cette zone. Pour la déplacer, changez l'alignement dans la section **Layout** de l'élément personnalisé.
+  - **Hauteur Hug** : Si la hauteur de l'élément personnalisé est définie sur **Hug**, une vue qui s'étire pour remplir l'espace disponible (comme une carte ou une liste paresseuse) va se réduire ou s'étendre à la hauteur de l'écran. Donnez plutôt à l'élément personnalisé une hauteur [**Fixed**](flow-custom-elements#add-and-configure).
 - **Thème** : Les vues natives n'héritent pas des couleurs et polices de votre thème Flutter. Définissez-les dans le code natif.
-- **Actions de flow** : La vue native ne peut pas exécuter des actions de flow, comme la transition vers l'écran suivant. Le contexte de l'élément peut envoyer des messages au flow, avec `sendMessage` sur iOS et `send` sur Android, mais ils sont réservés aux futures fonctionnalités du Flow & Paywall Builder. Gardez les boutons de navigation, les boutons d'achat et les autres boutons avec des actions de flow en dehors de l'élément personnalisé.
+- **Actions de flow** : La vue native ne peut pas exécuter des actions de flow, comme une transition vers l'écran suivant. Elle peut [envoyer des valeurs aux variables du flow](#exchange-values-with-the-flow), et un déclencheur **On app value** de l'écran peut exécuter une action pour cette valeur. Gardez la navigation, les achats et les autres boutons dont les utilisateurs ont besoin dans les deux cas en dehors de l'élément personnalisé.
 - **Éléments sélectionnables** : Gardez l'élément personnalisé en dehors des cartes produit et des autres [éléments sélectionnables](flow-selectable-elements). Lorsque la sélection change, la vue native peut perdre son état.
-- **Gestion de la navigation** : Lorsque l'utilisateur passe à l'écran suivant, le SDK supprime la vue native de l'écran. Arrêtez ce que la vue a démarré, comme les sessions caméra, les lecteurs et les mises à jour de localisation :
-  - **Vue SwiftUI** : Utilisez l'action `onDisappear`. Pour le travail asynchrone, utilisez `.task` : SwiftUI l'annule lorsque la vue disparaît.
-  - **Composable** : Utilisez le bloc `onDispose` d'un `DisposableEffect`. Pour le travail asynchrone, utilisez `LaunchedEffect` : Compose l'annule lorsque le composable quitte la composition.
-  - **`View` Android** : Remplacez `onDetachedFromWindow` dans votre sous-classe `View`, ou ajoutez un `View.OnAttachStateChangeListener` à la `View`.
+- **Gestion de la navigation** : Lorsque l'utilisateur passe à l'écran suivant, le SDK supprime la vue native de l'écran. Arrêtez ce que la vue a démarré, comme les sessions de caméra, les lecteurs et les mises à jour de localisation :
+  - **Vue SwiftUI** : Utilisez l'action `onDisappear`. Pour le travail asynchrone, utilisez `.task` : SwiftUI l'annule quand la vue disparaît.
+  - **Composable** : Utilisez le bloc `onDispose` d'un `DisposableEffect`. Pour le travail asynchrone, utilisez `LaunchedEffect` : Compose l'annule quand le composable quitte la composition.
+  - **`View` Android** : Surchargez `onDetachedFromWindow` dans votre sous-classe `View`, ou ajoutez un `View.OnAttachStateChangeListener` à la `View`.
 
   Quand l'utilisateur revient, le SDK rappelle le resolver et la vue native repart sans l'état de la précédente. Sur Android, dans un flow ouvert avec `present()`, une rotation pousse le SDK à rappeler le resolver. Dans un `AdaptyUIFlowPlatformView` embarqué, la vue native conserve son état après une rotation.
 - **Vues UIKit** : Sur iOS, encapsulez-les dans `UIViewRepresentable`.
@@ -285,6 +285,18 @@ AdaptyUI.setCustomElementsResolver(AdaptyCustomElementsResolver.of(appWideViews)
 :::
 
 Vous ne pouvez pas attacher un resolver à un seul flow. Pour afficher des données issues de votre code Dart, envoyez-les à votre code natif avant l'ouverture du flow. Lisez ensuite les données dans le resolver. Par exemple, un paywall affiche le [poids que l'utilisateur a saisi dans un flow précédent](flutter-custom-element-interactive-chart).
+
+## Échanger des valeurs avec le flow \{#exchange-values-with-the-flow\}
+
+La vue native peut lire les [champs Payload et les variables du flow](flow-custom-elements#data) et renvoyer des valeurs au flow. Tout se passe dans le code natif de votre application, via le contexte de l'élément :
+
+- **iOS** : le resolver reçoit le contexte. Pour lire des valeurs ou en envoyer avec `sendMessage`, consultez [Lire les valeurs du flow](ios-flow-custom-elements#read-values-from-the-flow) et [Envoyer des valeurs au flow](ios-flow-custom-elements#send-values-to-the-flow).
+- **Android** : les callbacks composable ou view reçoivent le contexte. Pour lire des valeurs ou en envoyer avec `send`, consultez [Lire les valeurs du flow](android-flow-custom-elements#read-values-from-the-flow) et [Envoyer des valeurs au flow](android-flow-custom-elements#send-values-to-the-flow).
+
+Votre application peut modifier une variable de flow de deux façons. Elles modifient les mêmes variables, celles avec la case **Set by the app** cochée, avec les mêmes règles de type et les mêmes déclencheurs **On app value**. Un même flow peut utiliser les deux :
+
+- **Le contexte de l'élément, dans le code natif** : pour une valeur envoyée par la vue native d'un élément personnalisé, comme l'âge choisi par l'utilisateur. Voir [Mettre à jour une variable de flow depuis une entrée personnalisée](flutter-custom-element-input).
+- **[`sendAppMessage`](flow-app-values#send-the-message), dans votre code Dart** : pour une valeur envoyée par votre code Dart, comme un solde de pièces après la réponse de votre serveur.
 
 ## Tester sur un appareil \{#test-on-a-device\}
 
