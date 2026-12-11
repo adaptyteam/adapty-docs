@@ -132,7 +132,7 @@ Delta from `scope.md` only.
 <!-- mill:auto:roster -->
 | id | role | audience | sections | sidebars |
 |---|---|---|---|---|
-| add-audience-paywall-ab-test | — | marketer | 0 | tutorial |
+| add-audience-paywall-ab-test | — | marketer | 1 | tutorial |
 | audience | entry | marketer | 0 | tutorial |
 | change-audience-priority | — | marketer | 0 | tutorial |
 | choose-meaningful-placements | — | marketer | 0 | tutorial |

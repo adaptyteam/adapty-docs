@@ -177,7 +177,7 @@ table in the roster as a *transcription* of an enum, never as the enum.
 | flutter-reference | entry | dev | 0 | flutter |
 | ios-reference | entry | dev | 0 | ios |
 | ios-sdk-error-handling | entry | dev | 5 | ios |
-| kmp-handle-errors | entry | dev | 10 | kmp |
+| kmp-handle-errors | entry | dev | 11 | kmp |
 | kmp-reference | entry | dev | 0 | kmp |
 | react-native-handle-errors | entry | dev | 6 | react-native |
 | react-native-reference | entry | dev | 0 | react-native |

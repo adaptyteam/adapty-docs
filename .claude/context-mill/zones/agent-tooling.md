@@ -185,7 +185,7 @@ on one side, a non-deterministic agent on the other.
 <!-- mill:auto:roster -->
 | id | role | audience | sections | sidebars |
 |---|---|---|---|---|
-| ab-tests-skill | how-to | dev | 9 | tutorial |
+| ab-tests-skill | how-to | dev | 8 | tutorial |
 | adapty-cursor | — | dev | 15 | ios |
 | adapty-cursor-android | — | dev | 15 | android |
 | adapty-cursor-capacitor | — | dev | 15 | capacitor |
@@ -203,19 +203,19 @@ on one side, a non-deterministic agent on the other.
 | adapty-sdk-integration-skill-unity | — | dev | 0 | unity |
 | developer-cli | entry | dev | 0 | api |
 | developer-cli-ab-tests | reference | dev | 25 | api |
-| developer-cli-ads-manager | entry | dev | 17 | api |
-| developer-cli-ads-manager-reference | — | dev | 61 | api |
+| developer-cli-ads-manager | entry | dev | 23 | api |
+| developer-cli-ads-manager-reference | — | dev | 86 | api |
 | developer-cli-ads-manager-skill | — | dev | 10 | api |
 | developer-cli-analytics | entry | dev | 17 | api |
-| developer-cli-apps | reference | dev | 11 | api |
+| developer-cli-apps | reference | dev | 12 | api |
 | developer-cli-authentication | — | dev | 9 | api |
 | developer-cli-cowork | how-to | dev | 6 | api |
 | developer-cli-fallbacks | reference | dev | 1 | api |
-| developer-cli-flows | reference | dev | 37 | api |
+| developer-cli-flows | reference | dev | 40 | api |
 | developer-cli-migrations | reference | dev | 11 | api |
-| developer-cli-paywalls | reference | dev | 11 | api |
-| developer-cli-placements | reference | dev | 14 | api |
-| developer-cli-products | reference | dev | 11 | api |
+| developer-cli-paywalls | reference | dev | 13 | api |
+| developer-cli-placements | reference | dev | 16 | api |
+| developer-cli-products | reference | dev | 14 | api |
 | developer-cli-quickstart | — | dev | 10 | api |
 | developer-cli-reference | — | dev | 5 | api |
 | developer-cli-refund-saver | reference | dev | 11 | api |
@@ -226,7 +226,7 @@ on one side, a non-deterministic agent on the other.
 | flow-audit-skill | — | dev | 7 | tutorial |
 | flow-generator-skill | — | dev | 18 | tutorial |
 | handle-webhooks-with-ai | — | dev | 7 | tutorial |
-| manage-adapty-with-ai | entry | dev | 20 | tutorial |
+| manage-adapty-with-ai | entry | dev | 21 | tutorial |
 | migrate-placements-skill | — | dev | 10 | tutorial |
 | refund-saver-skill | how-to | dev | 8 | tutorial |
 | server-side-api-with-ai | — | dev | 5 | tutorial |
