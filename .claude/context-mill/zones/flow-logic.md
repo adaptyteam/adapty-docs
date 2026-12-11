@@ -423,16 +423,23 @@ or developer can see and click.
 
 ## Ripple rules
 
-- **The custom element Data section (added 2026-12-09).** The builder settings of a custom element
-  (**Payload**, **Variables** rows, the **Include in Localizations** checkbox) are written once in
-  `flow-custom-elements#data`. The same behavior shows in: the read and send sections of
-  `ios-flow-custom-elements` and `android-flow-custom-elements` (code), the "Exchange values with the flow"
-  section of the five wrapper `*-flow-custom-elements` pages (links only), the two-ways table in
+- **Custom element data (added 2026-12-09, updated 2026-12-11).** The data settings of a custom element
+  are written once in `flow-custom-element-data`, a separate article since 2026-12-09 (review of
+  PR #1042): the read-only **Payload** items, the equations of the **Variables** section (read
+  `goal = user_goal`, save `user_age = age`, **Both ways** `zoom <-> map_zoom`), the **Include in
+  Localizations** checkbox, the publish limits, and renaming after an app release. Its terms: "Payload
+  item", "equation" (not "row"), "custom variable" (not "flow variable"), and "a variable from your
+  native view code" (not "field name"). Other pages link to its sections and don't repeat its builder
+  steps. `flow-custom-elements` owns adding a custom element, its fallback content, and the Type and ID.
+  The same behavior shows in: the read and send sections of `ios-flow-custom-elements` and
+  `android-flow-custom-elements` (the code; the wrapper pages and the recipes link to these two pages),
+  the "Pass data between the flow and the native view" section of the five wrapper
+  `*-flow-custom-elements` pages (links only), the comparison of the app message and the message from the native view in
   `flow-app-values#send-values-from-a-custom-element`, the On app value text of `onboarding-actions`, the
-  config shape in `developer-cli-flows#custom-element-data`, the shared intro snippet
+  config shape in `developer-cli-flows#custom-element-data-in-a-flow-config`, the shared intro snippet
   `FlowCustomElementsIntro.mdx`, and the recipe setup snippet `CustomElementInputBuilderSetup.mdx` with the
-  seven `*custom-element-input` recipes. A change of a field rule, a direction, or the send call moves all of
-  them.
+  seven `*custom-element-input` recipes. A change of a Payload or equation rule, an equation direction, or
+  the send call moves all of them.
 - **`flow-funnel` ↔ `flow-metrics` ↔ the seven `*-flow-screen-views` guides (added 2026-10-02).**
   `flow-metrics` points at the funnel twice (intro, and the "not a per-screen funnel" paragraph under
   Metrics controls), and every `<platform>-flow-screen-views` guide in `sdk-flows-display` opens with a tip
@@ -667,8 +674,8 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
 
 ## Gaps and misses
 
-- **Custom element data (2026-12-09).** The native view reads values from **Payload** and **Variables** and sends
-  values to flow variables. Read from public SDK source: AdaptySDK-iOS 4.4.0
+- **Custom element data (2026-12-09).** Native view code reads values from the **Payload** and **Variables** sections and sends
+  values to custom variables. Read from public SDK source: AdaptySDK-iOS 4.4.0
   `Sources.UIBuilder/UIBuilder/Public/AdaptyUICustomElementContext.swift` (`payloadDictionary`,
   `attributedString(_:)`, `textView(_:)`, `asset(_:)`, `imageView(_:)`, `variableValue(_:byKey:)` with Bool,
   Int32, UInt32, Double, String, and `sendMessage(_:)`), and AdaptySDK-Android 4.4.0 to 4.6.0
@@ -679,7 +686,7 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   log warning come from the product decisions of 2026-12-09, not from shipped code. Not verified on a
   device: the read and send samples of the iOS and Android pages and recipes, the log text of the
   warning, and the redraw of a SwiftUI view on a variable change. The wrapper pages link to the native
-  guides and claim no tested wrapper send; a Flutter device run is pending. The **Payload** and **Variables** lists are below **ID**. Their labels and the controls **Create field**,
+  guides and claim no tested wrapper send; a Flutter device run is pending. The **Payload** and **Variables** sections are below **ID**. Their labels and the controls **Create field**,
   **Value Type**, **Include in Localizations**, **One way**, **Both ways**, and **Missing** have yet to
   be checked against a released builder.
 - **App values (2026-12-03).** New article `flow-app-values` (developer side: message format, write rules,
