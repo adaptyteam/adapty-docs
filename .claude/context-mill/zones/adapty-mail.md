@@ -402,5 +402,7 @@ cannot. Try it before recording a backend question as unanswerable.
   labels (**Configure** under **Sign in with Apple for Email Communication**, **Email Sources**, the add
   button, **Next**, **Register**) and the SPF check result only from Apple's help page on the private
   email relay service, and the statement that Sign in with Apple offers **Hide My Email** only on an Apple
-  Account's first sign-in to an app from general knowledge of Sign in with Apple. Neither was seen in a
-  live Apple Developer account; the article has a screenshot placeholder for the console.
+  Account's first sign-in to an app from general knowledge of Sign in with Apple. On 2026-12-12 a live
+  Apple Developer account confirmed the **Configure Sign in with Apple for Email Communication** page,
+  the **Email Sources** list with its add button (+), and a per-domain **SPF** status (the article's
+  screenshot); the add dialog (**Next**, **Register**) and the first-sign-in rule remain unconfirmed.
