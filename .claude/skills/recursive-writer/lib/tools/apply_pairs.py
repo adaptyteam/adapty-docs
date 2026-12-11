@@ -2,7 +2,8 @@
 
 Usage: python3 apply_pairs.py pairs.json [--dry-run] [--stat [--lint]] [--approved]   (flags in any position)
 pairs.json: [{"file": "/abs/path.mdx", "old": "exact text", "new": "replacement"}, ...]
-Each "old" must occur exactly once in its file; otherwise nothing is written. A pair whose "new" already stands where
+Each "old" must occur exactly once in its file; otherwise nothing is written. A pair may add "occurrence": N (1-based)
+to replace only the Nth of several identical matches. A pair whose "new" already stands where
 its "old" is (an append, prepend or wrap applied before) is skipped and reported as already applied.
 --stat writes nothing and prints the change table: one row per file, the git diff line counts the
 pairs would produce, most changed first. Links are relative to the current directory (the VS Code
@@ -58,16 +59,20 @@ for i, p in enumerate(pairs):
     if inside and not free:  # the file already holds `new` where `old` stands: applied before
         done.append(i)
         continue
-    if len(free) != 1:
-        errors.append(f"pair {i}: 'old' occurs {len(free)} times in {p['file']}"
+    nth = p.get("occurrence")
+    if nth is not None and not (isinstance(nth, int) and 1 <= nth <= len(free)):
+        errors.append(f"pair {i + 1} ({p['old'][:60]!r}): 'occurrence' {nth} is out of range; 'old' occurs {len(free)} times in {p['file']}")
+        continue
+    if nth is None and len(free) != 1:
+        errors.append(f"pair {i + 1} ({p['old'][:60]!r}): 'old' occurs {len(free)} times in {p['file']}"
                       + (f" ({len(inside)} more inside its 'new', already applied)" if inside else ""))
         continue
-    at = free[0]
+    at = free[(nth or 1) - 1]
     texts[p["file"]] = t[:at] + p["new"] + t[at + len(p["old"]):]
 if errors:
     print("NOT APPLIED:\n" + "\n".join(errors)); sys.exit(1)
 for i in done:
-    print(f"pair {i}: already applied in {pairs[i]['file']}")
+    print(f"pair {i + 1} ({pairs[i]['old'][:60]!r}): already applied in {pairs[i]['file']}")
 
 
 def label(f):
@@ -111,6 +116,7 @@ if stat:
         side = knockon.flags(pairs, texts, os.getcwd(), label)
         if side:
             print("\nSide effects:\n" + "\n".join(side))
+    print("\n--stat: nothing applied.")
     sys.exit(0)
 
 if not dry:

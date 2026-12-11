@@ -21,6 +21,7 @@ const PATTERNS = [
   { kind: 'helpdesk link', re: /usepylon\.com|intercom\.(com|io)|zendesk\.com|atlassian\.net/gi },
   { kind: 'helpdesk ticket', re: /\b(pylon|intercom|zendesk)\s+#?\d+/gi },
   { kind: 'chat link', re: /slack\.com\/(archives|app_redirect)/gi },
+  { kind: 'private repo path', re: /\b(packages|domains)\/[A-Za-z]/g },
   { kind: 'internal host', re: /gitlab(-ssh)?\.adapty\.io|\/api\/v4\//gi },
   { kind: 'closed-source repo', re: /adapty-dashboard-(api|interface)|dashboard-(backend|interface)|noty-wave|unified-builder|adapty-agents|asa-analytics|figma-flow|adapty-swift-app|UniversalDevtool|revenue-cat-migrator/gi },
 ];

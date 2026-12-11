@@ -25,7 +25,7 @@
   rest of the section. A section with a single subsection needs text of its own before it, text that
   no subsection covers; otherwise merge them. Groups for different readers or paths go up a level
   instead: a separate section or article (L4). Evidence: the word and unit count, what links each
-  paragraph to the promise, the groups found, and the verdict. Cost 6.
+  paragraph to the promise, the groups found, and the verdict. Flagging a section as too long isn't a fix: split it, or offer options, before the hand-off. Cost 6.
 - Budget, for a section you write or review, or when a fix adds words to it: list the facts the reader
   acts on, and count the section's words. Text that carries none of those facts goes: mechanism the
   reader never sees, repetition, a restatement of what the UI shows. Count the options of one choice as one fact.

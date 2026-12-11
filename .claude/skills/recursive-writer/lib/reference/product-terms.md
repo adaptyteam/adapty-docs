@@ -31,3 +31,7 @@ Current names win; a date marks when a term changed, where known. Check the fron
 - Adapty Mail terms that shadow core Adapty terms get a qualifier: Adapty Mail's **Profiles** vs
   Adapty profiles; Adapty Mail flows vs flows.
 - SDK versions: no "current", "legacy", "deprecated", "new", or "modern" labels; name the version.
+- **Version markers**:
+  - When every SDK with that version number behaves the same way, write "On SDK 4.6 and later, apps …", with no platform name: "On iOS SDK 4.6" reads as the OS version. When the SDKs behave differently, give each platform its own sentence or tab, with the platform in the subject ("On SDK 4.6 and later, iOS apps …").
+  - Leave the version out where a tab or the guide already sets it.
+  - Describe an older version's behavior in the past tense ("Before SDK 4.6, your app passed …"). The present tense reads as current behavior.

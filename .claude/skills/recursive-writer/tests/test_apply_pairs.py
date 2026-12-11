@@ -93,6 +93,36 @@ class ApplyPairs(unittest.TestCase):
         self.assertIn("applied 0 pairs in 1 files, 1 already applied", r.stdout)
         self.assertEqual(open(f).read(), "Alpha. One. Delta.\n")
 
+    def test_errors_number_pairs_from_one_with_old_prefix(self):
+        f = self.file("a.mdx", "Save here. Save there.\n")
+        r = self.run_pairs([{"file": f, "old": "Save", "new": "Save it"}])
+        self.assertIn("pair 1 ('Save')", r.stdout)
+        old = "x" * 80
+        r = self.run_pairs([{"file": f, "old": old, "new": "y"}])
+        self.assertIn("pair 1 ('" + "x" * 60 + "')", r.stdout)
+        self.assertNotIn("x" * 61, r.stdout)
+
+    def test_occurrence_picks_one_duplicate(self):
+        f = self.file("a.mdx", "Save here. Save there. Save again.\n")
+        r = self.run_pairs([{"file": f, "old": "Save", "new": "Keep", "occurrence": 2}])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(open(f).read(), "Save here. Keep there. Save again.\n")
+
+    def test_occurrence_out_of_range_refused(self):
+        f = self.file("a.mdx", "Save here. Save there.\n")
+        for n in (0, 3):
+            r = self.run_pairs([{"file": f, "old": "Save", "new": "Keep", "occurrence": n}])
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("'occurrence'", r.stdout)
+        self.assertEqual(open(f).read(), "Save here. Save there.\n")
+
+    def test_stat_says_nothing_applied(self):
+        f = self.file("a.mdx", "Alpha.\n")
+        r = self.run_pairs([{"file": f, "old": "Alpha", "new": "Beta"}], "--stat")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(r.stdout.rstrip().splitlines()[-1], "--stat: nothing applied.")
+        self.assertEqual(open(f).read(), "Alpha.\n")
+
     def test_stat_counts_no_change_for_an_applied_pair(self):
         f = self.file("a.mdx", "| Swift | 6.2 |\n| Android | 35 |\n")
         r = self.run_pairs([{"file": f, "old": "| Swift | 6.2 |", "new": "| Swift | 6.2 |\n| Android | 35 |"}], "--stat")

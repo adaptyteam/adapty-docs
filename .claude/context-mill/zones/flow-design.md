@@ -120,6 +120,7 @@ article for platform X" as a gap — coverage review isn't in scope for this too
 
 ## Ripple rules
 
+- **Color styles.** A property that accepts a color style (a fill, a text color, colored words, a state override) ripples to `builder-reusable-styles#apply-a-color-style`, which lists where a color style applies.
 - **Screen/Layer/Layout/Elements core cluster.** `paywall-layout-and-products`,
   `manage-paywall-ui-elements`, `builder-elements`, and `builder-containers` co-change with each other
   2–3× each (`npm run mill:cochange flow-design`) and cross-link into each other's anchors
