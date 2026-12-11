@@ -1,0 +1,146 @@
+---
+title: "Guardar la entrada de un slider nativo en una variable personalizada"
+description: "Añade un slider personalizado y envía cada valor seleccionado desde su vista nativa a una variable en el flow abierto."
+metadataTitle: "Guardar la entrada de un slider nativo en una variable personalizada | SDK de React Native | Documentación de Adapty"
+---
+
+Sigue esta receta para incluir un slider en un flow. Los usuarios eligen su objetivo semanal de entrenamientos en el slider. El flow guarda el objetivo en una [variable personalizada](flow-custom-element-data#save-user-input-to-a-custom-variable). El texto en la misma pantalla muestra el objetivo al instante. Tu app renderiza el slider como una vista nativa de iOS o Android en un [elemento personalizado](flow-custom-elements).
+
+## Antes de empezar \{#before-you-start\}
+
+- Actualiza tu app al SDK 4.4 de Adapty React Native o posterior. Las versiones anteriores del SDK muestran el [contenido de respaldo](flow-custom-elements#set-fallback-content) para cada elemento personalizado.
+- Configura tu app para [obtener](react-native-get-pb-paywalls) y [mostrar](react-native-present-paywalls) flows.
+- Configura el código nativo de tu app para los elementos personalizados, tal como se indica en la [guía de React Native](react-native-flow-custom-elements#before-you-start).
+- En Android, [configura tu proyecto](react-native-flow-custom-elements#set-up-your-android-project), incluyendo Jetpack Compose con Material 3 (`androidx.compose.material3:material3`) en tu módulo de app. La vista del slider en esta receta es un composable.
+
+<CustomElementInputBuilderSetup />
+
+## 3. Crea la vista del slider \{#3-create-the-slider-view\}
+
+Para mostrar un slider nativo en lugar de los botones de respaldo, créalo para cada plataforma con valores del `1` al `7`. Cada vez que el usuario arrastre o pulse sobre un nuevo valor, el slider enviará ese valor al flow con el nombre `workouts`:
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+```swift showLineNumbers title="Swift"
+
+struct WorkoutSliderView: View {
+    let context: AdaptyUICustomElementContext
+
+    @State private var workouts = 3.0
+
+    var body: some View {
+        Slider(
+            value: Binding(
+                get: { workouts },
+                set: { newValue in
+                    workouts = newValue
+                    // the equation weekly_workouts = workouts writes this value
+                    context.sendMessage(["workouts": Int(newValue)])
+                }
+            ),
+            in: 1...7,
+            step: 1
+        )
+        .padding(.horizontal)
+    }
+}
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+```kotlin showLineNumbers title="Kotlin"
+
+@Composable
+fun WorkoutSlider(context: AdaptyCustomElementContext) {
+    var workouts by remember { mutableFloatStateOf(3f) }
+
+    Slider(
+        value = workouts,
+        onValueChange = { newValue ->
+            workouts = newValue
+            // the equation weekly_workouts = workouts writes this value
+            context.send(mapOf("workouts" to newValue.roundToInt()))
+        },
+        valueRange = 1f..7f,
+        steps = 5, // 5 intermediate stops between 1 and 7
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    )
+}
+```
+
+</TabItem>
+</Tabs>
+
+Para enviar un valor al flow desde tu código JavaScript, llama a [`sendAppMessage` en la vista del flow](flow-app-values#send-values-from-a-custom-element), en lugar de un método del contexto del elemento personalizado.
+
+## 4. Vincula el slider al elemento personalizado \{#match-the-slider-to-the-custom-element\}
+
+Si tu app ya tiene un [resolver a nivel de app](react-native-flow-custom-elements#pass-the-resolver-to-the-sdk), actualízalo para que devuelva el slider cuando el Type sea `workout_slider` y el ID sea `weekly_workout_slider`.
+
+En caso contrario, escribe un [resolver](react-native-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) para cada plataforma que devuelva el slider cuando el Type sea `workout_slider` y el ID sea `weekly_workout_slider`. El resolver también pasa el contexto del elemento personalizado al slider:
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+```swift showLineNumbers title="Swift"
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        guard type == "workout_slider", id == "weekly_workout_slider" else {
+            return nil // another custom element: show the fallback
+        }
+        return AnyView(WorkoutSliderView(context: context))
+    }
+}
+```
+
+En `AppDelegate.swift`, importa `AdaptyUI` y establece el resolver al iniciar:
+
+```swift showLineNumbers title="ios/YourApp/AppDelegate.swift"
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+Si tu app usa `AppDelegate.mm`, [establece el resolver en una clase Swift](react-native-flow-custom-elements#pass-the-resolver-to-the-sdk).
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+```kotlin showLineNumbers title="Kotlin"
+
+class CustomElementsResolver : AdaptyCustomElementsResolver {
+    override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
+        if (type == "workout_slider" && id == "weekly_workout_slider") {
+            AdaptyCustomElementContent.compose { elementContext -> WorkoutSlider(elementContext) }
+        } else {
+            null // another custom element: show the fallback
+        }
+}
+```
+
+En `MainApplication.kt`, importa `com.adapty.ui.AdaptyUI` y establece el resolver en el método `onCreate` existente:
+
+```kotlin showLineNumbers title="MainApplication.kt"
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+</TabItem>
+</Tabs>
+
+## 5. Prueba en un dispositivo \{#5-test-on-a-device\}
+
+El Flow & Paywall Builder no puede ejecutar el código de tu app, por lo que el lienzo solo muestra el valor de respaldo. Para previsualizar el slider:
+
+1. [Publica el flow](builder-save-publish). Para ver la última versión publicada en lugar de una caché, registra el dispositivo como [dispositivo de prueba](test-devices).
+2. Compila y ejecuta tu app con el resolver incluido. Abre la pantalla, arrastra o pulsa el slider hasta `5` y verifica que el elemento **Text** muestre `Target: 5 workouts per week`.
+
+Para probar el respaldo, cambia el resolver para que devuelva `null` en Android o `nil` en iOS cuando el tipo sea `workout_slider` y el ID sea `weekly_workout_slider`. Vuelve a ejecutar la app y abre el flow. Pulsa el botón **Set target to 5** y verifica que el elemento **Text** muestre `Target: 5 workouts per week`.
+
+Para averiguar por qué aparece el respaldo en lugar del slider, sigue las instrucciones de la sección [Probar en un dispositivo](react-native-flow-custom-elements#test-on-a-device) de la guía de React Native. Si el número en el elemento **Text** no cambia, verifica que la sección **Variables** de la configuración del elemento personalizado muestre la ecuación `weekly_workouts = workouts`. Si la ecuación está ahí, busca la causa en la consola de Xcode o en Logcat. Sigue las guías de [iOS](ios-flow-custom-elements#test-on-a-device) y [Android](android-flow-custom-elements#test-on-a-device).

@@ -80,8 +80,8 @@ Một flow hiển thị trên màn hình theo từng lớp. Preload bao gồm l�
 `createFlowView` tìm kiếm layout theo thứ tự sau:
 
 1. Bộ nhớ cache trên đĩa của SDK gốc, tồn tại qua các lần khởi động lại ứng dụng.
-2. [File dự phòng](flutter-use-fallback-paywalls) của bạn dành cho SDK 4.4 trở lên, nếu bạn đã tải xuống sau lần cuối cùng bạn xuất bản flow.
-3. Adapty, qua mạng. Điều này tốn một lượt kết nối, ngay cả sau khi tải trước. Lần đầu tiên ứng dụng hiển thị từng phiên bản đã xuất bản của flow, SDK gốc sẽ thực hiện yêu cầu này. Sau đó, nó lưu layout vào bộ nhớ cache trên đĩa.
+2. [File dự phòng](flutter-use-fallback-paywalls) của bạn dành cho SDK 4.4 trở lên, nếu bạn đã tải xuống sau lần cuối bạn xuất bản flow.
+3. Adapty, qua mạng. Điều này tốn một lần round trip, kể cả sau khi đã preload. SDK gốc thực hiện yêu cầu này lần đầu tiên ứng dụng hiển thị từng phiên bản đã xuất bản của flow và, trên SDK 4.6 trở lên, sau khi người dùng [chuyển sang ngôn ngữ khác](flutter-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk). Sau đó nó lưu layout vào cache trên đĩa.
 
 Khi `loadTimeout` của `createFlowView` kích hoạt, SDK không chuyển sang chế độ dự phòng: nó gửi lại yêu cầu layout đến Adapty API. `loadTimeout` không giới hạn yêu cầu thứ hai này.
 
@@ -99,9 +99,38 @@ Lệnh `getFlowForDefaultAudience` gọi sau sẽ đọc bản sao đó theo cá
 
 Một flow tải hình ảnh và video từ Adapty. Để hiển thị media của màn hình đầu tiên ngay lập tức, hãy phục vụ chúng từ app bundle thay thế. Đây là cách tốt để tái sử dụng media bạn đã có sẵn trong ứng dụng, chẳng hạn như hình ảnh của một onboarding native hiện có.
 
-1. Trong Flow & Paywall Builder, đặt [custom media ID](custom-media#custom-media-id) cho hình ảnh hoặc video. File bạn tải lên đó sẽ được dùng làm fallback.
-2. Thêm file vào assets Flutter và khai báo nó trong mục `assets` của `pubspec.yaml`.
+1. Trong Flow & Paywall Builder, đặt [custom media ID](custom-media#custom-media-id) cho ảnh hoặc video. File bạn tải lên đó sẽ được dùng làm fallback.
+2. Thêm file vào assets của Flutter và khai báo trong mục `assets` ở `pubspec.yaml`.
 3. Khi tạo flow view, truyền file đã đóng gói cho ID đó vào `customAssets`:
+
+<Tabs groupId="flutter-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```dart showLineNumbers
+// "welcome_video" is the custom media ID set in the Flow & Paywall Builder
+final bundledAssets = {
+  'welcome_video': AdaptyCustomAsset.localVideoAsset(
+    assetId: 'assets/videos/welcome.mp4',
+  ),
+};
+
+try {
+  final preferredLocales = WidgetsBinding.instance.platformDispatcher.locales
+      .map((locale) => locale.toLanguageTag())
+      .toList();
+
+  final view = await AdaptyUI().createFlowView(
+    flow: flow,
+    preferredLocales: preferredLocales,
+    customAssets: bundledAssets,
+  );
+} on AdaptyError catch (e) {
+  // handle the error
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```dart showLineNumbers
 // "welcome_video" is the custom media ID set in the Flow & Paywall Builder
@@ -121,13 +150,16 @@ try {
 }
 ```
 
-Các file được bundle sẽ tăng kích thước tải xuống của ứng dụng, vì vậy chỉ bundle những media mà người dùng nhìn thấy đầu tiên.
+</TabItem>
+</Tabs>
 
-Hình ảnh được bundle sẽ hiển thị ngay lập tức mà không cần chờ, nhưng SDK vẫn tải xuống hình ảnh đã upload ở chế độ nền.
+Các tệp được đóng gói sẽ làm tăng kích thước tải xuống của ứng dụng, vì vậy chỉ nên đóng gói những media mà người dùng nhìn thấy đầu tiên.
 
-Các media bạn không đóng gói sẵn vẫn hiển thị ngay lập tức: layout của flow đã bao gồm một bản sao độ phân giải thấp của từng hình ảnh, kể cả frame tĩnh của video, và hiển thị bản đó cho đến khi file đầy đủ tải xong.
+Hình ảnh được đóng gói sẵn hiển thị ngay lập tức mà không cần chờ, nhưng SDK vẫn tải xuống hình ảnh đã upload trong nền.
 
-Để tham khảo đầy đủ về `customAssets`, xem [Tùy chỉnh assets](flutter-get-pb-paywalls#customize-assets).
+Các media không được đóng gói vẫn hiển thị ngay: layout của flow bao gồm một bản sao độ phân giải thấp của mỗi hình ảnh, kể cả khung tĩnh của video, và hiển thị bản đó cho đến khi file đầy đủ được tải xong.
+
+Để xem tài liệu tham khảo đầy đủ về `customAssets`, hãy xem [Tùy chỉnh assets](flutter-get-pb-paywalls#customize-assets).
 
 ## Điều chỉnh cho kết nối kém \{#tune-for-poor-connectivity\}
 
@@ -135,6 +167,7 @@ Các media bạn không đóng gói sẵn vẫn hiển thị ngay lập tức: l
 
 - Đặt `fetchPolicy: AdaptyFlowFetchPolicy.returnCacheDataElseLoad` cho mọi lần fetch trừ lần đầu tiên.
 - Cấu hình [paywall dự phòng](fallback-paywalls) cho mọi placement trong Adapty Dashboard.
-- Cân bằng `loadTimeout` giữa tốc độ và targeting. Timeout ngắn hơn thì người dùng thấy fallback sớm hơn. Timeout dài hơn thì flow được nhắm mục tiêu có thêm thời gian để tải.
-- [Giữ flow nhẹ](flow-size), để layout tải xuống nhanh hơn.
-- Đừng chặn việc hiển thị flow ở `getProfile()`. Gọi `getFlow` độc lập để một profile tải chậm không làm chặn giao diện.
+- Cân bằng `loadTimeout` giữa tốc độ và targeting. Timeout ngắn hơn giúp người dùng thấy fallback sớm hơn. Timeout dài hơn cho flow được target nhiều thời gian tải hơn.
+- [Giữ flow nhẹ](flow-size), để layout tải về nhanh hơn.
+- Cập nhật lên SDK 4.6 trở lên. Với các flow từ Flow & Paywall Builder, SDK chỉ tải xuống layout ở ngôn ngữ mặc định và ngôn ngữ đầu tiên khớp với [`preferredLocales`](flutter-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk).
+- Đừng chặn việc hiển thị flow bởi `getProfile()`. Gọi `getFlow` độc lập để profile tải chậm không làm block UI.

@@ -1,0 +1,490 @@
+---
+title: "Açık bir flow'un içeriğini uygulama kodunuzdan değiştirme"
+description: "Açık bir flow'un içeriğini uygulama kodunuzdan değiştirme: sunucunuzu bekleyin, kullanıcıların ihtiyaç duymadığı ekranları atlayın veya bir paywall'ı kişiselleştirin. Kullanıcıların flow'a girdiği verileri alın."
+metadataTitle: "Açık bir flow'un içeriğini uygulama kodunuzdan değiştirme | Flow'lar ve paywall'lar | Adapty Dokümanları"
+---
+
+Bazı veriler işlenmesi veya alınması zaman alabilir; sunucu yanıtları, izin onayları ya da jeton bakiyeleri gibi. Bu verilerin flow yüklenmeden önce hazır olacağını garanti edemezsiniz. Çözüm, bu verileri flow açıkken yüklemektir. Flow, uygulama kodunuzdan gelen mesajları her zaman dinler. Bir mesaj aldığında bir değişkeni değiştirebilir, hatta kullanıcıyı başka bir ekrana yönlendirebilir. Örneğin:
+
+- **Sunucunuzu bekleyin**: Uygulamanız [kullanıcıyı sunucunuza kaydederken](#register-the-user-and-wait-for-the-result) flow bir yükleme ekranı gösterir. Uygulamanız sonucu gönderdiğinde flow bir sonraki ekranı açar; kayıt başarısız olursa hata ekranını gösterir.
+- **Kullanıcının ihtiyaç duymadığı ekranı atlayın**: Kullanıcılar bildirimlere zaten izin verdiyse flow [bildirim ekranını atlar](#skip-the-notification-screen).
+- **Bir paywallı kişiselleştirin**: Paywall, [kullanıcının hedefine ait bloğu gösterir](#show-the-block-for-the-users-goal) ve diğer blokları gizler.
+- **Değişen bir değeri gösterin**: Kullanıcılar jeton harcadığında veya kazandığında, flow içindeki metin [yeni bakiyeyi gösterir](#update-a-custom-tag-in-the-open-flow).
+
+Bir değişken değiştiğinde, kullanıcılar sonucu hemen görür; herhangi bir dokunuşa gerek kalmaz: metin yeni değeri gösterir, değişkene bağlı öğeler görünür ya da gizlenir.
+
+Uygulamanız aynı zamanda kullanıcıların flow içine girdiği verileri de alabilir. Örneğin, kullanıcılar bir e-posta ekranında **Continue** öğesine dokunduğunda, uygulamanız [girdikleri e-postayı alır](#send-flow-values-back-to-your-app) ve onları sunucunuzda kayıt edebilir.
+
+Uygulamanız ayrıca [özel etiketler](flow-custom-tags) aracılığıyla bir flow'a değer gönderebilir. Özel etiketler, bu makalede ele alınan uygulama değerlerinden farklıdır:
+
+| | Özel etiketler | Uygulama değerleri |
+|---|---|---|
+| Uygulamanızın değeri ne zaman geçirdiği | Flow yüklendiğinde, bir kez | Flow açıkken herhangi bir anda |
+| Uygulamanızın değeri nasıl geçirdiği | Etiket çözümleyici aracılığıyla | Bir uygulama mesajında |
+| Flow'un değeri nerede kullandığı | Metin | Metin, öğe görünürlüğü, koşullar ve **On app value** tetikleyicileri |
+| Değer türleri | String | String, Number ve Boolean |
+| Adapty SDK | Flow'ları gösteren her sürüm | 4.4.0 veya üzeri |
+
+Flow açıkken değişmeyen metinler için özel etiket kullanın. Bu yöntem, Adapty SDK 4.4.0'dan önceki sürümleri içeren tüm uygulama yapılarında çalışır. Flow açıkken özel etiketin değerini değiştirmek için [yeni değeri uygulamanızdan gönderin](#update-a-custom-tag-in-the-open-flow).
+
+Diğer özellikler ilgili durumları kapsar:
+
+- **Animasyon veya seçici gibi yerel bir görünüm**: [Özel öğe](flow-custom-elements) kullanın. Yerel görünüm kodunuz, [kullanıcıların seçtiği değerleri özel değişkenlere gönderebilir](#send-values-from-a-custom-element). Bir örnek için <InlineTooltip tooltip="özel giriş tarifi">[iOS](custom-element-input), [Android](android-custom-element-input), [React Native](react-native-custom-element-input), [Flutter](flutter-custom-element-input), [Capacitor](capacitor-custom-element-input), [Unity](unity-custom-element-input), [Kotlin Multiplatform](kmp-custom-element-input)</InlineTooltip> bağlantılarını inceleyin.
+- **Belirli bir kullanıcı grubu için farklı bir flow**: [Değeri özel attribute olarak ayarlayın](setting-user-attributes). Ardından bu attribute'tan oluşturulmuş bir [kitle](audience) için ayrı bir flow gösterin.
+
+## Başlamadan önce \{#supported-sdk-versions\}
+
+Uygulamanızın Adapty SDK 4.4.0 veya daha yeni bir sürümü kullanması gerekir.
+
+Adapty SDK'nın daha eski sürümlerinde flow, uygulama mesajlarını alamaz ve şu şekilde düşük kapasitede çalışır:
+
+- **Uygulama tarafından ayarlanan** değişkenler, Başlangıç değerlerini korur. Bir Dize değişkeni için metin, Başlangıç değeri yerine [tag resolver](flow-custom-tags)'ınızdaki bir değeri gösterebilir.
+- **Uygulama değerine göre** tetikleyiciler hiçbir zaman çalışmaz.
+- Uygulamanız özel bir eylemin Action ID'sini alır, ancak hiçbir argüman almaz.
+
+SDK'nın önceki sürümlerini kullanan kullanıcılara farklı bir ekran göstermek için flow'u [Adapty SDK sürümüne göre dallandırın](flow-sdk-version-branching#choose-the-version-to-enter); sürüm olarak `4.4` girin.
+
+Uygulama değerleri kullanıma sunulmadan önce yayımladığınız bir flow versiyonu, uygulamanızdan gelen mesajları yok sayar. Bu flow'da uygulama değerlerini kullanmak için yeniden yayımlamanız gerekir.
+
+## Değeri almak için flow'u hazırlama \{#prepare-the-flow-to-receive-the-value\}
+
+Siz veya ekibinizdeki bir flow yazarı, flow'u [Flow & Paywall Builder](adapty-flow-builder)'da ayarlarsınız:
+
+1. String, Number veya Boolean türünde özel bir değişken oluşturun ve [**Set by the app** onay kutusunu seçin](onboarding-variables#let-your-app-set-a-variable). **Initial value** alanına, uygulamanız bir değer gönderene kadar değişkenin tutacağı değeri girin.
+2. Değişkeni koşullarda, öğe görünürlüğünde, **Set Variable** eylemlerinde veya metinde kullanın. Bir String ya da Number değerini göstermek için değişkeni bir metin öğesine ekleyin. Boolean'a göre metin değiştirmek için [koşullu metin](onboarding-text#add-conditional-text) kullanın.
+3. Kullanıcıları bir değer geldiğinde ekrandan taşımak için, bu ekranın bir öğesine [**On app value** tetikleyicisi ekleyin](onboarding-actions#on-app-value). Değişkeni seçin. Ardından her değer için bir kural içeren bir **Conditional Action** ve her kurala bir **Navigate to Screen** eylemi ekleyin.
+
+Kodunuz her değişkenin tam adına ve türüne ihtiyaç duyar. Uygulamayı yayınladıktan sonra bu değişkenleri yeniden adlandırmayın, türlerini değiştirmeyin veya **Set by the app** onay kutusunun işaretini kaldırmayın. Yayınlanan uygulama derlemeleri eski adları ve türleri göndermeye devam eder, bu yüzden kullanıcılar Initial values değerlerini görür.
+
+## Flow'a değer gönderen kodu ekleyin \{#add-the-code-that-sends-values-to-the-flow\}
+
+Değerleri göndermek için, uygulamanızın flow'u göstermek için kullandığı nesne üzerinde Adapty SDK'nın `sendAppMessage` metodunu çağırın:
+
+- **iOS ve Android**: `AdaptyUI.FlowConfiguration`
+- **React Native ve Capacitor**: Flow görünümü
+- **Flutter ve Unity**: `AdaptyUIFlowView`
+
+Bu nesneye bir referans tutun; flow açık olduğu sürece istediğiniz herhangi bir anda, örneğin sunucunuz yanıt verdiğinde, değer gönderebilirsiniz. Kod örnekleri, [kayıt örneğinin](#register-the-user-and-wait-for-the-result) sonucu olan `registration_status` değerini göndermektedir.
+
+Bir değer geldiğinde kullanıcıları başka bir ekrana yönlendirmek için, değeri [**On app value** tetikleyicisinin çalışabileceği](#trigger-an-action-with-on-app-value) bir anda gönderin. Açık bir flow'daki özel etiketi değiştirmek için [etiket çözümleyicinizin o etiket için değer döndürmediğinden](#update-a-custom-tag-in-the-open-flow) emin olun.
+
+### Mesajı oluşturun \{#build-the-message\}
+
+Uygulamanız her mesaj için tek bir nesne gönderir:
+
+```json showLineNumbers title="JSON"
+{
+  "type": "set_variables",
+  "values": {
+    "registration_status": "created",
+    "push_granted": true,
+    "retries": 2
+  }
+}
+```
+
+- `type`: Her zaman `set_variables`. Flow, başka bir türe sahip mesajı yok sayar.
+- `values`: Bir nesne. Her anahtar, `user.goal` gibi grup adı dahil olmak üzere bir değişkenin tam adıdır. Adlar büyük/küçük harfe duyarlıdır: `USER_GOAL` ve `user_goal` iki farklı addır.
+
+Flow yalnızca kendi değişkeninin türüyle eşleşen bir değeri kabul eder:
+
+| Değişken türü | Flow'un kabul ettiği | Flow'un yoksaydığı |
+|---|---|---|
+| String | Boş string dahil her türlü string | Sayı veya `null` gibi diğer değerler |
+| Number | `0` veya `2.5` gibi herhangi bir sayısal türden sonlu bir sayı | `NaN`, `null` veya `"2"` string'i gibi diğer değerler |
+| Boolean | `true` veya `false` | `null` veya `"yes"` string'i gibi diğer değerler |
+
+Flow, **Set by the app** onay kutusu işaretli bir değişken adı bulunmayan bir anahtarı da yoksayar. Yoksayılan bir anahtar veya değer hiçbir şeyi değiştirmez; flow, mesajın diğer değerlerini kabul etmeye devam eder.
+
+Flow açıkken, bir değer uygulamanız veya bir **Set Variable** eylemi değiştirene kadar sabit kalır.
+
+### Mesaj Gönderme \{#send-the-message\}
+
+Kotlin Multiplatform uygulamasından mesaj göndermek için [Flow'a mesaj gönderme](kmp-present-paywalls#send-messages-to-a-flow) bölümüne bakın. Diğer platformlar için aşağıdaki kodu kullanın:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="swift" label="iOS">
+
+`AdaptyUI.FlowConfiguration` üzerinde `sendAppMessage` çağrısı yapın; bunu [flow'u göstermek](ios-present-paywalls) için kullandığınız yapılandırmada uygulayın. Bir mesaj, `getFlowConfiguration` döndükten sonra herhangi bir anda flow'a ulaşabilir. İlk karedeki bir değeri göstermek için mesajı flow görünmeden önce gönderin. Flow görününce mesaj göndermek için UIKit'te `flowControllerDidAppear(_:)` delegate metodunu ya da SwiftUI'da `didAppear:` closure'ını kullanın.
+
+```swift showLineNumbers title="Swift"
+flowConfiguration.sendAppMessage([
+    "type": "set_variables",
+    "values": [
+        "registration_status": "created",
+    ],
+])
+```
+
+</TabItem>
+<TabItem value="android" label="Android">
+
+`AdaptyUI.FlowConfiguration` üzerinde `sendAppMessage` metodunu çağırın; bu, [flow'u göstermek](android-present-paywalls) için kullandığınız yapılandırmadır. İlk mesajı, `AdaptyFlowEventListener`'ınızın `onFlowShown` callback'inde gönderin. SDK, uygulamanız flow'u göstermek istemeden önce gönderilen mesajları düşürür ve yalnızca loga bir uyarı yazar.
+
+```kotlin showLineNumbers title="Kotlin"
+flowConfiguration.sendAppMessage(
+    mapOf(
+        "type" to "set_variables",
+        "values" to mapOf(
+            "registration_status" to "created",
+        ),
+    )
+)
+```
+
+Mesajları sıralı tutmak için bunları tek bir thread'den gönderin.
+
+</TabItem>
+<TabItem value="react-native" label="React Native">
+
+[`createFlowView`](react-native-present-paywalls#modal-presentation) ile gösterdiğiniz bir flow için `onAppeared` handler'ında veya sonrasında view üzerinde `sendAppMessage` çağırın.
+
+```typescript showLineNumbers title="TypeScript"
+try {
+  await view.sendAppMessage({
+    type: 'set_variables',
+    values: {
+      registration_status: 'created',
+    },
+  });
+} catch (error) {
+  // handle the error
+}
+```
+
+[`AdaptyFlowView` bileşeni](react-native-present-paywalls#react-component) için, `onAppeared` işleyicisinde veya sonrasında ref üzerinden `sendAppMessage` çağrısı yapın. Native view hazır olmadan önce yapılan çağrı hata verir.
+
+</TabItem>
+<TabItem value="flutter" label="Flutter">
+
+[Sunulan bir flow](flutter-present-paywalls#present-as-standalone-screen) için, `flowViewDidAppear` geri çağrısında veya sonrasında `AdaptyUIFlowView` üzerinde `sendAppMessage` çağrısı yapın. [Gömülü bir flow](flutter-present-paywalls#embed-in-widget-hierarchy) için ise `AdaptyUIFlowPlatformView`, `AdaptyUIFlowView`'ı `onDidAppear` geri çağrınıza iletir. Mesajı bu geri çağrıdan veya sonrasından gönderin.
+
+```dart showLineNumbers title="Dart"
+try {
+  await view.sendAppMessage({
+    'type': 'set_variables',
+    'values': {
+      'registration_status': 'created',
+    },
+  });
+} on AdaptyError catch (adaptyError) {
+  // handle the error
+} catch (e) {
+  // handle the error
+}
+```
+
+</TabItem>
+<TabItem value="unity" label="Unity">
+
+[Sunduğunuz](unity-present-paywalls) `AdaptyUIFlowView` üzerinde `SendAppMessage` metodunu, `FlowViewDidAppear` callback'inde veya sonrasında çağırın.
+
+Android'de yalnızca `FlowViewDidAppear` gibi SDK callback'lerinden veya SDK çağrılarının completion handler'larından gönderin. Unity, bir flow ekrandayken oyuncu döngüsünü duraklatır. `Update`, coroutine'ler ve `await` devam işlemleri flow kapanana kadar bekler.
+
+```csharp showLineNumbers title="Unity"
+var message = new Dictionary<string, object> {
+    { "type", "set_variables" },
+    { "values", new Dictionary<string, object> {
+        { "registration_status", "created" },
+    } },
+};
+
+view.SendAppMessage(message, (error) => {
+    if (error != null) {
+        // handle the error
+    }
+});
+```
+
+</TabItem>
+<TabItem value="capacitor" label="Capacitor">
+
+Flow'u [göstermek için](capacitor-present-paywalls) kullandığınız view üzerinde `sendAppMessage` çağırın. İlk mesajı `onAppeared` işleyicisinde gönderin. Android'de SDK, `present()` çözümlendikten hemen sonra gönderilen bir mesajı düşürebilir.
+
+```typescript showLineNumbers title="TypeScript"
+try {
+  await view.sendAppMessage({
+    type: 'set_variables',
+    values: {
+      registration_status: 'created',
+    },
+  });
+} catch (error) {
+  // handle the error
+}
+```
+
+</TabItem>
+</Tabs>
+
+When you write the call to `sendAppMessage`, handle the following cases:
+
+- **Çağrı tamamlanır**: Flow yanlış bir anahtar veya tür için hata bildirmediğinden, değerleri yine de yok saymış olabilir. Android'de çağrı, mesaj flow'a ulaşmadan önce tamamlanır. Sonucu ekranda doğrulayın.
+- **Çağrı başarısız olur**: Mesaj flow'a ulaşamaz; örneğin flow görünümü artık mevcut değildir. Flow açıkken gönderin.
+- **Değerlerin sırası önemlidir**: Birlikte değişen değerleri tek bir mesajda gönderin. Birden fazla mesajı sırayla göndermek için her asenkron çağrının tamamlanmasını bekleyin, ardından sonraki mesajı gönderin.
+- **Cihaz iOS 15 çalıştırıyor**: Flow'lar iOS 16 veya sonrasını gerektirir. iOS 15'te Adapty SDK flow'u göstermez, dolayısıyla flow mesaj alamaz.
+
+#### On app value ile bir eylem tetikle \{#trigger-an-action-with-on-app-value\}
+
+Bir mesajın eylem tetiklemesi için, açık ekranın bir [**On app value** tetikleyicisine](#prepare-the-flow-to-receive-the-value) ihtiyacı vardır. Flow önce mesajın değerlerini kabul eder. Ardından **Layers** sırasına göre ekranın tetikleyicilerini kontrol eder. Her iki koşulu da karşılayan ilk tetikleyici çalışır, diğerleri çalışmaz:
+
+- Tetikleyicinin okuduğu değişken, mesajda kabul edilen bir değere sahiptir.
+- Tetikleyicinin bu değer için çalıştıracağı bir eylemi vardır. Eşleşen kuralı olmayan ve boş bir **ELSE** bölümü olan **Conditional Action** geçerli sayılmaz.
+
+Bir tetikleyici, değer aynı kalsa bile çalışır; dolayısıyla uygulamanız sıfırlama yapmadan aynı değeri tekrar gönderebilir.
+
+Mesajın ne zaman ulaştığı, tetikleyicinin çalışıp çalışmayacağını belirler:
+
+- **Tetikleyicinin bulunduğu ekran açıkken**: Flow, tetikleyicileri hemen kontrol eder.
+- **Özel action handler'ınız çalışırken veya bir ekran geçişi sırasında**: Flow, çalışan action'lar veya geçiş bitene kadar bekler. Ardından tetikleyicileri bir kez, kullanıcıların gördüğü ekranda kontrol eder.
+- **Daha önceki bir ekran açıkken başka bir anda**: Flow değeri kabul eder, ancak sonraki ekrandaki tetikleyici bu değer için çalışmaz. Değere göre işlem yapmak için, [bildirim örneğinde](#skip-the-notification-screen) olduğu gibi bir koşulda okuyun.
+
+Flow, bir mesajın tetikleyicilerini yalnızca bir kez, o anda sahip olduğu verilerle kontrol eder. Mağaza ürün verilerine ilişkin bir koşul, ürünler yüklenene kadar false olur ve SDK, ürünlerin ne zaman yüklendiğini uygulamanıza bildirmez. **On app value** tetikleyicisinin koşullarında mağaza ürün verilerini kullanmayın.
+
+:::warning
+Eğer bir ekrandan çıkmanın tek yolu **On app value** tetikleyicisiyse, kullanıcılar bu ekranda takılıp kalabilir: 4.4.0'dan önceki bir Adapty SDK içeren uygulama derlemelerinde, uygulamanız değeri göndermediğinde, daha önceki bir ekran açıkken gönderdiğinde ya da değer **Conditional Action**'ın hiçbir kuralıyla eşleşmediğinde ve **ELSE** bölümü boş olduğunda. Ekrana başka bir çıkış yolu ekleyin: bir buton, gecikmeli **Navigate to Screen** içeren bir **On Screen Appear** tetikleyicisi veya **On Timer End** tetikleyicili bir [Geri Sayım](flow-timer).
+:::
+
+#### Açık flow'daki özel bir etiketi güncelleme \{#update-a-custom-tag-in-the-open-flow\}
+
+Özel etiket, **Set by the app** onay kutusu işaretlenmiş bir String değişkenidir; bu nedenle builder'da ek bir kurulum gerektirmez. Kullanıcılar, uygulamanızın gönderdiği değeri görür; ancak aşağıdaki durumlarda bu değer farklılık gösterir:
+
+- **Metin öğesi bir ürün değişkeni gösteriyor**: `prod_*` veya `offer_*` [ürün değişkeni](onboarding-variables#product-variables) içeren bir metin öğesi (örneğin fiyat) gönderilen değeri hiçbir zaman göstermez. Yeni değeri bir fiyatın yanında göstermek için etiketi ayrı bir metin öğesine koyun.
+- **Uygulamanız flow yüklenirken etiket için bir değer geçiriyor**: Metinde, etiket çözücünüzden gelen değer gönderilen değerden önce gelir. Gönderilen değeri göstermek için çözücüden bu etiket için değer döndürmeyin: iOS'ta `nil`, Android'de `null`. React Native, Flutter, Unity ve Capacitor'da, geçirdiğiniz özel etiketlerin içinde bu etiketi eklemeyin. Boş bir dize de değer sayılır.
+
+Koşullar, öğe görünürlüğü ve **On app value** tetikleyicileri değeri asla resolver'ınızdan okumaz. Gönderilen değeri ya da uygulamanız bir değer gönderene kadar Başlangıç değerini okurlar.
+
+Flow JSON'ında, eski özel etiketlerde `appSet` yerine eski `external` alanı bulunabilir. Böyle bir etiket yine de uygulama tarafından ayarlanır. Yeni ve kaydedilmiş değişkenler `appSet` kullanır: builder, değişkeni kaydettiğinizde bunu yazar. Uygulama kodunuz değişmez.
+
+## Özel bir öğeden değer gönderme \{#send-values-from-a-custom-element\}
+
+Bir [özel öğe](flow-custom-elements) ile, yerel görünüm kodunuz özel değişkenleri de değiştirebilir. Uygulama kodunuz, yeni değeri flow'a iki mesajdan biriyle gönderir. Mesaj, değerin uygulama kodunuzun neresinden geldiğine bağlıdır:
+
+| | Uygulama mesajı | Native view'dan gelen mesaj |
+|---|---|---|
+| Kullanım amacı | Native view dışındaki uygulama kodundan gelen bir değer (örneğin sunucunuzdan gelen bir yanıt veya coin bakiyesi) | Bir özel öğenin native view'ından gelen değer (örneğin kullanıcıların native bir slider'da seçtiği antrenman sayısı) |
+| Uygulamanız nasıl gönderir | Flow'u gösteren nesne üzerinde `sendAppMessage` | Native view'ın SDK'dan aldığı bir nesne olan özel öğe context'i üzerinde `sendMessage` (iOS) veya `send` (Android) |
+| Cross-platform uygulamada | Paylaşılan Dart, JavaScript, C# veya Kotlin kodundan gönderin | Native iOS veya Android kodundan gönderin |
+| Mesaj anahtarları | `values` içindeki gruplarıyla birlikte değişken adları (örneğin `user.goal`) | Native view kodunuzdaki adlar (örneğin [denklemdeki](flow-custom-element-data#pass-data-from-a-custom-element-to-the-flow) `user_age = age` ifadesindeki `age`), en üst düzeyde: `{ "age": 27 }` |
+
+**Set by the app** onay kutusu işaretlenmemiş bir değişkeni hiçbir mesaj değiştiremez. Her iki mesaj için de flow, yalnızca [değişkeninin türüne](#build-the-message) uyan bir değer kabul eder. Her iki mesajdan biri bir değişkeni değiştirdiğinde, metin öğeleri yeni değeri gösterir. Değişken üzerinde görünürlük koşulu olan bir öğe, yeni değer koşulu karşıladığında görünür; karşılamadığında gizlenir. Her iki mesaj da bir [**On app value** tetikleyicisi](#trigger-an-action-with-on-app-value) çalıştırabilir. Aynı flow her iki mesajı da alabilir. Kod için platforma özgü kılavuzları izleyin: [iOS](ios-flow-custom-elements#send-values-to-the-flow) ve [Android](android-flow-custom-elements#send-values-to-the-flow).
+
+## Flow değerlerini uygulamanıza geri gönderin \{#send-flow-values-back-to-your-app\}
+
+Flow'dan uygulamanıza değer göndermek için bir [özel aksiyon](onboarding-actions#custom-actions) argümanlarını kullanın:
+
+1. Builder'da, her değer için özel aksiyona [bir argüman ekleyin](onboarding-actions#send-values-to-your-app) ve ona bir isim verin.
+2. Uygulamanızda, özel aksiyon işleyicinizde argümanları okuyun. Aksiyon ID'si ile uygulamanız her argümanı bir isim ve değer olarak alır:
+   - **İsim**: Builder'daki argüman adı, tam olarak yazıldığı gibi.
+   - **Değer**: Bir string, sayı veya Boolean. Boş bir metin girişi için uygulamanız boş bir string alır.
+
+   Bir argüman değeri olmayan bir değişkeni okuduğunda, uygulamanız bunu `null` olarak alır veya hiç almaz. Her iki durumu da aynı şekilde ele alın.
+
+Uygulamayı yayınladıktan sonra Action ID'yi veya argümanları yeniden adlandırmayın. Yayınlanmış uygulama sürümleri eski adları okumaya devam eder ve değerleri kaçırır.
+
+Hiçbir analytics olayı özel bir eylemin argümanlarını taşımaz. iOS'ta verbose loglar her özel eylemi argümanlarıyla birlikte gösterir.
+
+Argümanları bir Kotlin Multiplatform uygulamasında okumak için bkz. [Özel eylemleri yönetme](kmp-handle-paywall-actions#handle-custom-actions). Kod örnekleri, `register` eyleminin [kayıt örneğinde](#register-the-user-and-wait-for-the-result) gönderdiği `email` argümanını okur:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="swift" label="iOS">
+
+Aşağıdaki kodu UIKit'teki [`flowController(_:didPerform:)` delegate metoduna](ios-handling-events#user-actions) veya SwiftUI'daki `didPerformAction:` closure'ına ekleyin. Close ve Open URL dahil diğer aksiyonları da burada ele alın: metodunuz veya closure'ınız varsayılan işlemi devre dışı bırakır.
+
+```swift showLineNumbers title="Swift"
+if case let .custom(id, arguments) = action,
+   id == "register",
+   let email = arguments?["email"] as? String {
+    // Register the user with the email.
+}
+```
+
+`as? Double` ile sayıları okuyun: `as? Int` ile yapılan bir tür dönüşümü kesirli sayıları kaçırır.
+
+</TabItem>
+<TabItem value="android" label="Android">
+
+Aşağıdaki kodu [`onActionPerformed` callback'inize](android-handle-paywall-actions#handle-custom-actions) ekleyin. Close ve Open URL işlevlerinin çalışmaya devam etmesi için bunları da bu callback içinde ele alın.
+
+```kotlin showLineNumbers title="Kotlin"
+if (action is AdaptyUI.Action.Custom && action.customId == "register") {
+    val email = action.arguments?.get("email") as? String
+    if (email != null) {
+        // Register the user with the email.
+    }
+}
+```
+
+Uygulamanız `Long` olarak tam sayı, diğer sayıları ise `Double` olarak alır.
+
+</TabItem>
+<TabItem value="react-native" label="React Native">
+
+`createFlowView` ile oluşturulan bir flow için, [`onCustomAction` handler](react-native-handle-paywall-actions#handle-custom-actions)'ına `register` action'ı için bir case ekleyin. Diğer custom action ID'lerini zaten işliyorsanız, bu case'leri aynı handler içinde tutun.
+
+```typescript showLineNumbers title="TypeScript"
+const unsubscribe = view.setEventHandlers({
+  onCustomAction(actionId, args) {
+    if (actionId === 'register' && typeof args.email === 'string') {
+      const email = args.email;
+      // Register the user with the email.
+    }
+    return false;
+  },
+});
+```
+
+Flow'u açık tutmak için `false` döndürün: `true` ise kapatır. `AdaptyFlowView` bileşeni, `onCustomAction` prop'unu `actionId` ve `args` ile çağırır ve dönüş değerini yok sayar. Özel eylemin argümanı yoksa `args` boş bir nesnedir.
+
+</TabItem>
+<TabItem value="flutter" label="Flutter">
+
+Sunulan bir flow için, aşağıdaki kodu [`flowViewDidPerformAction` geri çağrısına](flutter-handle-paywall-actions#handle-custom-actions) ekleyin. `CloseAction` ve `OpenUrlAction` işlemlerini de burada ele alın: geri çağrınız varsayılan işlemenin yerini alır. Gömülü bir flow için, kodu `AdaptyUIFlowPlatformView`'ın `onDidPerformAction` geri çağrısına ekleyin.
+
+```dart showLineNumbers title="Dart"
+if (action is CustomAction && action.action == 'register') {
+  final email = action.arguments?['email'];
+  if (email is String) {
+    // Register the user with the email.
+  }
+}
+```
+
+Sayıları `num` olarak okuyun: uygulamanız tam sayıyı `double` olarak alabilir.
+
+</TabItem>
+<TabItem value="unity" label="Unity">
+
+Aşağıdaki kodu [`FlowViewDidPerformAction` callback](unity-handle-paywall-actions#handle-custom-actions)'inize ekleyin. Close ve Open URL için mevcut işlemeyi koruyun.
+
+```csharp showLineNumbers title="Unity"
+if (action.Type == AdaptyUIUserActionType.Custom && action.Value == "register") {
+    if (action.Arguments != null &&
+        action.Arguments.TryGetValue("email", out var value) &&
+        value is string email) {
+        // Register the user with the email.
+    }
+}
+```
+
+Uygulamanız sayıları `double` olarak alır.
+
+</TabItem>
+<TabItem value="capacitor" label="Capacitor">
+
+`register` eylemi için [`onCustomAction` işleyicisine](capacitor-handle-paywall-actions#handle-custom-actions) bir case ekleyin. Zaten başka özel eylem kimliklerini işliyorsanız, bunları aynı işleyicide tutun.
+
+```typescript showLineNumbers title="TypeScript"
+const unsubscribe = await view.setEventHandlers({
+  onCustomAction(actionId, args) {
+    if (actionId === 'register' && typeof args.email === 'string') {
+      const email = args.email;
+      // Kullanıcıyı e-posta ile kaydedin.
+    }
+    return false;
+  },
+});
+```
+
+Flow'u açık tutmak için `false` döndürün: `true` kapatır. Özel action'ın argümanı yoksa `args` boş bir nesnedir.
+
+</TabItem>
+</Tabs>
+
+## Örnekler \{#examples\}
+
+Her mesajı göndermek için [Mesajı gönder](#send-the-message) bölümündeki platforma özgü kodu kullanın.
+
+### Kullanıcıyı kaydet ve sonucu bekle \{#register-the-user-and-wait-for-the-result\}
+
+Kullanıcılar e-postalarını girer ve uygulamanız onları sunucunuza kaydederken bir yükleme ekranı görürler. Ardından flow, sonuç ekranını açar.
+
+Builder'da:
+
+1. E-posta ekranında, **Continue** düğmesine `register` Eylem Kimliğine sahip bir **Custom Action** ekleyin. Bu eylemde **Add argument** seçeneğine tıklayın ve adı `email` olarak girin. **Variable** türünü seçin ve değişken seçiciyi açın. **Elements** sekmesinde e-posta giriş alanının değerini seçin.
+2. Özel eylemden sonra, [yükleyici](builder-loaders-and-progress-bars#loaders) içeren bir ekranı açan bir **Navigate to Screen** eylemi ekleyin.
+3. **Set by the app** onay kutusu seçili ve Başlangıç değeri `none` olarak ayarlanmış şekilde `registration_status` adlı String değişkenini oluşturun.
+4. Yükleyiciye bir **On app value** tetikleyicisi ekleyin ve `registration_status` öğesini seçin. Aşağıdaki kurallarla bir **Conditional Action** ekleyin:
+   - `registration_status` **Equals** `created` ise: Bir sonraki onboarding ekranıyla **Navigate to Screen**.
+   - `registration_status` **Equals** `exists` ise: "Account exists, sign in" ekranıyla **Navigate to Screen**.
+   - `registration_status` **Equals** `error` ise: Hata ekranıyla **Navigate to Screen**.
+5. Sunucunuz yanıt vermediğinde hata ekranını göstermek için yükleyiciye bir **On Screen Appear** tetikleyicisi ekleyin. 5 saniyeye kadar [gecikmeyle hata ekranını açan](flow-screen-transitions#move-users-to-another-screen-automatically) bir **Navigate to Screen** eylemi ekleyin. Daha uzun bir bekleme süresi için, **On Timer End** tetikleyicisiyle birlikte [Countdown](flow-timer) öğesi kullanın.
+6. Hata ekranında, **Continue** düğmesiyle aynı eylemlere sahip bir **Retry** düğmesi ekleyin: `email` argümanıyla `register` özel eylemi ve yükleyici ekranıyla **Navigate to Screen**.
+
+Uygulamanızda `register` özel eylemini işleyin ve [`email` argümanını okuyun](#send-flow-values-back-to-your-app). Sunucunuzu çağırın ve [sonucu flow'a gönderin](#send-the-message):
+
+```json showLineNumbers title="JSON"
+{ "type": "set_variables", "values": { "registration_status": "created" } }
+```
+
+Android'de Unity uygulamasında, sonucu yalnızca SDK callback'lerinden veya SDK çağrılarının completion handler'larından gönderin.
+
+Uygulamanızın sonucu gönderdiği an, kullanıcıların ne göreceğini belirler:
+
+- **Yüklenme ekranı açıkken**: Tetikleyici, kullanıcıları sonuç ekranına yönlendirir.
+- **Yüklenme ekranı görünmeden önce, örneğin custom action handler'dan**: Kullanıcılar, yüklenme ekranı açılır açılmaz sonuç ekranına geçer.
+- **Hata ekranı açıldıktan sonra**: Flow değeri kabul eder, ancak kullanıcılar hata ekranında kalır; çünkü bu ekranda **On app value** tetikleyicisi yoktur.
+- **Kullanıcılar Yeniden Dene'ye dokunduktan sonra**: Tetikleyici, uygulamanızın gönderdiği ilk sonuç için çalışır; bu, önceki denemenin geç gelen bir sonucu bile olsa. Yalnızca yeni denemenin sonucunu gönderin.
+
+:::important
+4.4.0'dan önceki bir Adapty SDK ile oluşturulmuş uygulama derlemelerinde, uygulamanız `register` Action ID'sini alır ancak `email` argümanı gelmez. Uygulamanız sonucu geri gönderemez. Kullanıcılar, hata ekranı açılana kadar yükleme ekranında bekler. Bunun ardından **Retry** butonuna her dokunulduğunda kullanıcılar yeniden hata ekranına yönlendirilir. Bu derlemelerdeki kullanıcılara farklı bir ekran göstermek için [flow'u Adapty SDK sürümüne göre dallandırın](flow-sdk-version-branching#choose-the-version-to-enter), sürüm olarak `4.4` girin.
+:::
+
+### Bildirim ekranını atlama \{#skip-the-notification-screen\}
+
+Bildirim iznini zaten vermiş olan kullanıcılar, bildirim ekranını görmez. Yalnızca **Request permission** eylemiyle bu kullanıcılar [yine de bu ekranı görür](flow-permissions#requests-that-dont-trigger-a-system-dialog). Bir flow her zaman ilk ekranından açılır; bu nedenle bildirim ekranını başka bir ekranın arkasına koyun. Uygulamanızın, kullanıcılar o ekranda **Continue** düğmesine dokunmadan önce izin durumunu göndermesi gerekir.
+
+Builder'da:
+
+1. `push_granted` Boolean değişkenini **Set by the app** onay kutusu seçili ve Başlangıç değeri `false` olarak oluşturun.
+2. Bildirim ekranından önceki ekranda, **Continue** butonunun eylemini aşağıdaki kurallarla **Conditional Action** olarak değiştirin:
+   - `push_granted` **Equals** `true` ise: **Navigate to Screen** ile bildirim ekranından sonraki ekrana gidin.
+   - Aksi hâlde: **Navigate to Screen** ile bildirim ekranına gidin.
+
+Uygulamanızda, flow'u göstermeden önce izin durumunu okuyun ve flow göründüğünde gönderin:
+
+```json showLineNumbers title="JSON"
+{ "type": "set_variables", "values": { "push_granted": true } }
+```
+
+Uygulamanız izin durumunu flow göründükten sonra okuyorsa, uygulamanız durumu gönderene kadar **Continue** düğmesini gizleyin:
+
+1. `push_state_ready` Boolean değişkenini oluşturun; **Set by the app** onay kutusunu seçin ve başlangıç değerini `false` olarak ayarlayın.
+2. **Continue** düğmesi için, `push_state_ready` **Equals** `true` koşuluyla [element görünürlüğü](onboarding-element-visibility) ayarlayın.
+3. Adapty SDK 4.4.0'dan önceki sürümlere sahip uygulama derlemelerinde düğmeyi göstermek için [ikinci bir koşul ekleyin](flow-sdk-version-branching#show-an-element-by-adapty-sdk-version): `sdk.version` **Below this version** `4.4`. Ardından **all** seçeneğine tıklayarak **any** olarak değiştirin.
+4. Uygulamanızda, `push_state_ready` değişkenini `push_granted` ile aynı mesajda `true` değeriyle gönderin.
+
+Adapty SDK 4.4.0 veya sonraki sürümlerle oluşturulan uygulamalarda, uygulamanız `push_state_ready` göndermeden **Continue** düğmesi gizli kalır. Bu derlemelerden bazıları `push_state_ready` göndermiyorsa, kullanıcılarına ayrı bir flow göstermek için [kitle](audience) kullanın.
+
+**Conditional Action** bildirim ekranını atladığında, flow bu ekran için herhangi bir `flow_screen_showed` olayı göndermez.
+
+### Kullanıcının hedefi için bloğu gösterme \{#show-the-block-for-the-users-goal\}
+
+Uygulamanız kullanıcının hedefini gönderir ve bir paywall bu hedef için bloğu ya da bir yedek bloğu gösterir.
+
+Builder'da:
+
+1. `user_goal` String değişkenini, **Set by the app** onay kutusu seçili ve Başlangıç değeri `none` olacak şekilde oluşturun.
+2. Paywall ekranında, her hedefe ait bloğu ayrı bir [container](builder-containers#containers) içine koyun.
+3. Her container için, `user_goal` üzerinde bir koşulla [element visibility](onboarding-element-visibility) ayarlayın. Örneğin, `can_we_talk` bloğunu yalnızca `user_goal` **Equals** `can_we_talk` olduğunda gösterin.
+4. Diğer değerler için bir yedek blok göstermek amacıyla bir container daha ekleyin. Bu container için, her hedef için birer **Does not equal** koşuluyla element visibility ayarlayın. Varsayılanı koruyun: **Show if all conditions are true**. Uygulamanız hiçbir hedef göndermediğinde, bloğu olmayan bir hedef gönderdiğinde veya 4.4.0'dan eski bir Adapty SDK kullandığında kullanıcılar bu bloğu görür.
+
+Uygulamanızda kullanıcının hedefini gönderin:
+
+```json showLineNumbers title="JSON"
+{ "type": "set_variables", "values": { "user_goal": "can_we_talk" } }
+```
+
+Paywall, `can_we_talk` bloğunu gösterir ve diğer blokları gizler.
+
+iOS'ta ilk kareden itibaren doğru bloğu göstermek için, flow görünmeden önce hedefi gönderin. Android'de göndermek için en erken güvenli an flow'un görünmesidir; bu nedenle kullanıcılar yedek bloğu kısaca görebilir. Bunu önlemek için, paywallı başka bir ekranın arkasına koyun veya her hedef için bir [kitle](audience)'e ayrı bir flow gösterin.
+
+## Uygulamayı yayınlamadan önce kurulumu doğrulama \{#test-app-values-and-arguments\}
+
+Uygulamayı yayınlamadan önce kurulumu doğrulamak için her bir bölümü test edin:
+
+- **Metin ve görünürlük**: **Variables** panelinde, **Set by the app** içeren her değişken için [bir önizleme değeri girin](onboarding-variables#preview-a-value-from-your-app) ve canvas'ı inceleyin. [**Test on device**](paywall-device-compatibility-preview#preview-on-devices) ile önizleme değerlerini değil, başlangıç değerlerini görürsünüz.
+- **On app value tetikleyicileri**: Debug derlemesinde, kayıt örneğindeki `created`, `exists` ve `error` gibi her değer için sabit kodlanmış bir mesaj gönderin. Builder'dan test mesajı gönderemezsiniz. **On app value** tetikleyicisi, bir **Set Variable** eylemi değişkeni değiştirdiğinde çalışmaz.
+- **Özel elementten gelen değerler**: Özel element ayarlarının **Variables** bölümünün, `user_age = age` veya `zoom <-> map_zoom` gibi değerleri kaydeden bir denklem gösterdiğini doğrulayın. Denklemdeki `age` gibi isim, yerel görünüm kodunuzdaki isimle harf harf eşleşmelidir. Bir değerin neden değişkeni değiştirmediğini öğrenmek için platforma özgü kılavuzları izleyin: [iOS](ios-flow-custom-elements#test-on-a-device) ve [Android](android-flow-custom-elements#test-on-a-device).
+- **Argümanlar**: Özel eylem işleyicinizde argümanları kaydedin ve flow'da özel eylemi çalıştırın.
+- **Kabul edilen bir değer**: Uygulamanızın derlemesindeki ekrana bakın. Hiçbir analitik etkinliği kabul edilen bir değeri raporlamaz.

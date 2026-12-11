@@ -1,7 +1,7 @@
 ---
 title: "Comandos de flows"
-description: "Comandos de la CLI de Adapty que crean flows, leen y escriben sus configuraciones del builder, los validan y previsualizan, suben archivos multimedia y fuentes personalizadas, los publican, listan y restauran sus versiones, los duplican, los copian a otra app y leen sus métricas y embudo de pantallas."
-metadataTitle: "Comandos de flows de la CLI | Documentación de Adapty"
+description: "Comandos de la CLI de Adapty para crear, archivar y restaurar flows, leer y escribir sus configuraciones del builder, validarlos y previsualizarlos, subir medios y fuentes personalizadas, publicarlos, listar y restaurar sus versiones, duplicarlos, copiarlos a otra app, y leer sus métricas y embudo de pantallas."
+metadataTitle: "Comandos CLI de Flows | Documentación de Adapty"
 ---
 
 Los [flows](adapty-flow-builder) son los paywalls y onboardings que creas en el Flow & Paywall Builder. El CLI gestiona el registro del flow, su configuración del builder, la publicación y el [historial de versiones](flow-version-history). La configuración del builder es un documento JSON de gran tamaño que normalmente genera el Flow & Paywall Builder; el CLI no genera ninguna. Para crear o editar una configuración desde la terminal, usa el [skill flow-generator](flow-generator-skill), que ejecuta estos comandos por ti. Antes de publicar, el [skill flow-audit](flow-audit-skill) comprueba si el flow está listo para producción. Los comandos [`fonts`](#custom-fonts) suben y gestionan las fuentes personalizadas que usan los flows, y requieren la versión 0.33.0 o posterior del CLI. El comando [`flows duplicate --to-app`](#copy-a-flow-to-another-app) copia un flow a otra app de la misma cuenta y requiere la versión 0.36.0 o posterior del CLI. Los comandos `flows metrics` leen los datos de la página de [métricas de flows](flow-metrics) y requieren la versión 0.15.0 o posterior del CLI. Los comandos `flows funnel` leen el [funnel de flows](flow-funnel) y requieren la versión 0.19.0 o posterior del CLI. Los comandos se muestran aquí como referencia.
@@ -76,6 +76,59 @@ adapty flows update --app <app-id> <flow-id> --name "Onboarding v2"
 |---|---|---|
 | `--app` | Yes | ID de la app (UUID) |
 | `--name` | Yes | Nuevo nombre del flow |
+
+## adapty flows archive \{#adapty-flows-archive\}
+
+Archiva un flow que ya no utilizas. Esto corresponde a **Archive** en el dashboard (consulta [Archivar flows](archive-flows)). No puedes editar ni copiar un flow archivado. Para volver a trabajar con él, [restáuralo](#adapty-flows-restore).
+
+```bash
+adapty flows archive --app <app-id> <flow-id>
+```
+
+| Argumento | Descripción |
+|---|---|
+| `flow-id` | ID del flow (UUID) |
+
+| Flag | Requerido | Descripción |
+|---|---|---|
+| `--app` | Sí | ID de la app (UUID) |
+| `--yes`, `-y` | No | Archivar sin confirmación. Requerido con `--json`, en un pipe o sin terminal |
+
+:::warning
+No archives un flow activo. Primero retíralo de cada [placement](placements) con [`placements update`](developer-cli-placements#adapty-placements-update).
+:::
+
+Antes de enviar la solicitud a Adapty, el comando muestra qué hace el archivado y pregunta `Apply? [y/N]`. Si respondes `y` o `yes`, el comando archiva el flow. Con cualquier otra respuesta, el comando termina con el código 1 y no envía ninguna solicitud. Con `--json`, en un pipe o sin terminal, el comando no puede preguntar: sin `--yes`, termina con el código 6 (`confirm_required`) y no envía ninguna solicitud.
+
+El comando imprime `Archived flow "<flow-name>".` y el flow con el estado `archived`. El SDK puede mantener la respuesta anterior en su caché hasta 20 minutos después del archivado.
+
+Adapty rechaza el archivado y no cambia nada en estos casos. El comando imprime el mensaje de Adapty y termina con el código 4:
+
+| Mensaje | Qué hacer |
+|---|---|
+| `Flow can not be removed while it is in use.` | Una prueba A/B utiliza el flow: una prueba activa, en borrador o completada. El comando solo muestra este mensaje. Para encontrar estas pruebas, ejecuta el archivo de nuevo con `--json --yes`: las pruebas están en `error.data.ab_tests`, cada una con `ab_test_id` y `title`. O ejecuta `adapty ab-tests list --app <app-id> --type flow` y luego lee cada prueba con `adapty ab-tests get` para ver sus flows. [Archiva](developer-cli-ab-tests#archive-a-test) cada una de esas pruebas y después archiva el flow de nuevo. Para archivar una prueba activa, primero [detenla](developer-cli-ab-tests#stop-a-test). |
+
+Un archivo de un flow que ya está archivado se realiza correctamente y devuelve el flow. Para volver a usar el flow, restáuralo.
+
+## adapty flows restore
+
+Restaura un flow archivado. Corresponde a **Back to active** en el dashboard (consulta [Restaurar un flow](archive-flows#restore-a-flow)).
+
+```bash
+adapty flows restore --app <app-id> <flow-id>
+```
+
+| Argumento | Descripción |
+|---|---|
+| `flow-id` | ID del flow (UUID) |
+
+| Flag | Requerido | Descripción |
+|---|---|---|
+| `--app` | Sí | ID de la app (UUID) |
+
+El comando se ejecuta sin confirmación, ya que restaurar un flow simplemente lo devuelve al estado activo. No necesita `--yes`, ni con `--json` ni en una tubería.
+
+El flow recupera el estado que tenía antes de archivarse, y el comando devuelve el flow. Adapty no añade el flow restaurado a ningún placement. Restaurar un flow que no está archivado no cambia nada.
 
 ## adapty flows publish
 
@@ -247,6 +300,62 @@ adapty flows media upload-video --app <app-id> ./intro.mp4
 Formatos aceptados: MP4 y WebM. El vídeo debe durar como máximo 30 segundos, pesar como máximo 50 MB, y tanto su ancho como su alto deben ser de al menos 640 píxeles. No se admite GIF y el comando no convierte imágenes animadas a vídeo.
 
 La respuesta contiene la URL del vídeo (una lista de reproducción HLS), la URL de la imagen de vista previa y el `width` y `height` del vídeo. En la configuración, un elemento de vídeo los recibe como `videoUrl`, `previewUrl`, `width` y `height`.
+
+## Datos de elementos personalizados en una configuración de flow \{#custom-element-data-in-a-flow-config\}
+
+Dos props opcionales almacenan la configuración de [**Payload** y **Variables**](flow-custom-element-data) de un elemento `custom-element`:
+
+- `fixedValues`: Los [elementos de Payload](flow-custom-element-data#add-read-only-content-to-the-native-view) que lee el código de tu vista nativa, en el orden en que aparecen en la sección **Payload**.
+- `variableRows`: Las [ecuaciones](flow-custom-element-data#read-custom-variables-in-the-native-view) que vinculan las variables de tu código de vista nativa con las variables personalizadas, en el orden en que aparecen en la sección **Variables**.
+
+The following element leaves out every prop except `customType`, `customElementId`, `fixedValues`, and `variableRows`:
+
+```json showLineNumbers title="JSON"
+{
+  "id": "el_age_picker",
+  "type": "custom-element",
+  "props": {
+    "customType": "age_picker",
+    "customElementId": "main",
+    "fixedValues": [
+      { "id": "fv_title", "name": "title", "valueType": "text", "value": { "_lid": "lc_title" }, "includeInLocalizations": true },
+      { "id": "fv_avatar", "name": "avatar", "valueType": "image", "value": { "_lid": "lc_avatar" } },
+      { "id": "fv_max", "name": "max", "valueType": "number", "value": 10 },
+      { "id": "fv_labels", "name": "labels", "valueType": "boolean", "value": true }
+    ],
+    "variableRows": [
+      { "id": "vr_goal", "fieldName": "goal", "variableId": "var_user_goal", "direction": "toView" },
+      { "id": "vr_age", "fieldName": "age", "variableId": "var_user_age", "direction": "toVariable" },
+      { "id": "vr_zoom", "fieldName": "zoom", "variableId": "var_map_zoom", "direction": "both" }
+    ]
+  }
+}
+```
+
+Cada elemento de `fixedValues` tiene un `id` único en la lista, el `name` que lee el código de tu vista nativa, un `valueType` y un `value`. El `valueType` define el formato del `value`:
+
+| `valueType` | `value` |
+|---|---|
+| `number` | Un número |
+| `boolean` | `true` o `false` |
+| `text` | Una referencia a una entrada `rich-string` de `localization.content`, como `{ "_lid": "lc_title" }` |
+| `image` | Una referencia a una entrada `image` de `localization.content`, como `{ "_lid": "lc_avatar" }` |
+
+Cada elemento `text` o `image` necesita una entrada separada en `localization.content`: no reutilices la entrada de otro elemento. En los `values` de la entrada, usa los IDs de `localization.locales` como claves. Las claves deben incluir el ID en `localization.defaultLocale`. Por ejemplo, si los IDs de locale son `loc_en` y `loc_de`, y `localization.defaultLocale` es `loc_en`, añade esta entrada a `localization.content`:
+
+```json showLineNumbers title="JSON"
+"lc_title": { "kind": "rich-string", "values": { "loc_en": "Pick your age", "loc_de": "Wähle dein Alter" } }
+```
+
+Para asignar un valor diferente en cada idioma a la vista nativa, añade `"includeInLocalizations": true` a un elemento `text` o `image`. Esta propiedad almacena el estado de la casilla **Include in Localizations**. Sin esta propiedad, la casilla aparece desmarcada. La vista nativa recibirá entonces el valor del idioma predeterminado en todos los idiomas.
+
+Cada elemento de `variableRows` tiene un `id` único en la lista, el `fieldName` que tu código de vista nativa lee o envía, un `variableId` y una `direction`. El `variableId`, como `var_user_age`, es el `id` que la variable vinculada tiene en la lista `variables` del config. La `direction` toma uno de los siguientes valores:
+
+- `toView`: Tu código de vista nativa lee la variable. El builder muestra la ecuación como `name = variable`.
+- `toVariable`: Tu código de vista nativa envía valores a la variable. El builder muestra la ecuación como `variable = name`.
+- `both`: Tu código de vista nativa lee la variable y envía valores a ella. El builder muestra la ecuación como `name <-> variable`.
+
+Los límites del builder para los [elementos de Payload](flow-custom-element-data#add-read-only-content-to-the-native-view) y las [ecuaciones](flow-custom-element-data#read-custom-variables-in-the-native-view) también se aplican al JSON. Por ejemplo, dos elementos de Payload del mismo elemento personalizado no pueden tener el mismo nombre. Antes de publicar, ejecuta [`flows config validate`](#adapty-flows-config-validate): cada problema muestra la ruta del elemento de Payload o la ecuación.
 
 ## Fuentes personalizadas \{#custom-fonts\}
 
@@ -624,10 +733,10 @@ Adapty rechaza la restauración y no realiza ningún cambio en estos casos. El c
 |---|---|
 | `This flow version is already the current draft.` | Elige otra versión. |
 | `Flow version does not exist.` | El ID de versión no está en la lista de versiones de este flow. Obtén el ID con [`flows versions list`](#adapty-flows-versions-list). |
-| `Flow version is already being published.` | Espera a que finalice la publicación y vuelve a restaurar. |
-| `This flow version uses deleted products: …` | Elige una versión que no los utilice. |
-| `This flow configuration was already updated by …` | Un compañero modificó el borrador después de que lo consultaste. Vuelve a listar las versiones y reintenta. |
-| `Flow is deleted.` | El flow está archivado. Primero [restáuralo desde el archivo](archive-flows#restore-a-flow) en el dashboard. |
+| `Flow version is already being published.` | Espera a que termine la publicación y vuelve a restaurar. |
+| `This flow version uses deleted products: …` | Elige una versión que no los use. |
+| `This flow configuration was already updated by …` | Un compañero modificó el borrador después de que lo consultaste. Lista las versiones de nuevo e inténtalo otra vez. |
+| `Flow is deleted.` | El flow está archivado. Restáuralo primero con [`flows restore`](#adapty-flows-restore). |
 
 ## adapty flows duplicate \{#adapty-flows-duplicate\}
 

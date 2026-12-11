@@ -1,0 +1,171 @@
+---
+title: "将原生滑块输入保存到自定义变量"
+description: "添加自定义滑块输入，并将原生视图中每个选定的值发送到当前流程中的变量。"
+metadataTitle: "将原生滑块输入保存到自定义变量 | Android SDK | Adapty 文档"
+---
+
+按照以下步骤在流程中添加一个滑块。用户可以通过滑块设置每周的锻炼目标。流程将目标保存到[自定义变量](flow-custom-element-data#save-user-input-to-a-custom-variable)中。同屏文字会立即显示该目标。你的应用会在[自定义元素](flow-custom-elements)中以原生 Android 视图的方式渲染滑块。
+
+## 开始之前 \{#before-you-start\}
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+- 将您的应用更新至 Adapty Android SDK 4.4 或更高版本。较早的 SDK 版本会为每个自定义元素显示[备用内容](flow-custom-elements#set-fallback-content)。
+- 配置您的应用以[获取](android-get-pb-paywalls)和[展示](android-present-paywalls)流程。
+- 在您的应用模块中配置 Jetpack Compose 与 Material 3（`androidx.compose.material3:material3`）。本教程中的滑块视图是一个可组合项。
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+- 将您的应用更新至 Adapty Android SDK 4.4 或更高版本。较早的 SDK 版本会为每个自定义元素显示[备用内容](flow-custom-elements#set-fallback-content)。
+- 配置您的应用以[获取](android-get-pb-paywalls)和[展示](android-present-paywalls)流程。
+
+</TabItem>
+</Tabs>
+
+<CustomElementInputBuilderSetup />
+
+## 3. 创建滑块视图 \{#3-create-the-slider-view\}
+
+要显示原生滑块而非备用按钮，请在你的应用代码中创建它，值范围从 `1` 到 `7`。每当用户拖动或点击到新值时，滑块会将该值以 `workouts` 为名称发送给流程：
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+
+@Composable
+fun WorkoutSlider(context: AdaptyCustomElementContext) {
+    var workouts by remember { mutableFloatStateOf(3f) }
+
+    Slider(
+        value = workouts,
+        onValueChange = { newValue ->
+            workouts = newValue
+            // the equation weekly_workouts = workouts writes this value
+            context.send(mapOf("workouts" to newValue.roundToInt()))
+        },
+        valueRange = 1f..7f,
+        steps = 5, // 5 intermediate stops between 1 and 7
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    )
+}
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers title="Java"
+
+public class WorkoutSliderView extends SeekBar {
+    public WorkoutSliderView(Context context, AdaptyCustomElementContext elementContext) {
+        super(context);
+        setMax(6); // 0..6 maps to 1..7 workouts per week
+        setProgress(2); // initial value: 3
+
+        setOnSeekBarChangeListener(new OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (fromUser) {
+                    // the equation weekly_workouts = workouts writes this value
+                    elementContext.send(Collections.singletonMap("workouts", progress + 1));
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {}
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+如需从原生视图之外的应用代码发送值，请[在您的应用用于显示流程的 `AdaptyUI.FlowConfiguration` 上调用 `sendAppMessage`](flow-app-values#send-values-from-a-custom-element)，而不是使用 context 的 `send` 方法。
+
+## 4. 将滑块与自定义元素关联 \{#match-the-slider-to-the-custom-element\}
+
+如果你的应用已设置[全应用解析器](android-flow-custom-elements#display-views-in-every-flow)，请更新该解析器，使其在 Type 为 `workout_slider`、ID 为 `weekly_workout_slider` 时返回滑块。如果你已为[此流程传入解析器](android-flow-custom-elements#display-data-for-one-flow)，请以相同方式更新该解析器。
+
+否则，编写一个[解析器](android-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views)，当 Type 为 `workout_slider` 且 ID 为 `weekly_workout_slider` 时返回该滑块。解析器还会将自定义元素上下文传递给滑块：
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+
+class CustomElementsResolver : AdaptyCustomElementsResolver {
+    override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
+        if (type == "workout_slider" && id == "weekly_workout_slider") {
+            AdaptyCustomElementContent.compose { elementContext -> WorkoutSlider(elementContext) }
+        } else {
+            null // another custom element: show the fallback
+        }
+}
+```
+
+要在每个流程中使用该解析器，请在 `Application` 类的 `onCreate` 方法中进行设置：
+
+```kotlin showLineNumbers title="Kotlin"
+
+class App : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+    }
+}
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers title="Java"
+
+public class CustomElementsResolver implements AdaptyCustomElementsResolver {
+    @Override
+    public AdaptyCustomElementContent resolve(String type, String id) {
+        if (type.equals("workout_slider") && id.equals("weekly_workout_slider")) {
+            return AdaptyCustomElementContent.view(
+                    (context, elementContext) -> new WorkoutSliderView(context, elementContext)
+            );
+        }
+        return null; // another custom element: show the fallback
+    }
+}
+```
+
+要在每个流程中使用该解析器，请在 `Application` 类的 `onCreate` 方法中进行设置：
+
+```java showLineNumbers title="Java"
+
+public class App extends Application {
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        AdaptyUI.setCustomElementsResolver(new CustomElementsResolver());
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+如果你为此示例创建了 `Application` 类，请在 `AndroidManifest.xml` 的 `<application>` 元素中将 `android:name` 属性设置为该类。
+
+## 5. 在设备上测试 \{#5-test-on-a-device\}
+
+流程与付费墙编辑工具无法运行你的应用代码，因此其画布只会显示备用内容。要预览滑块效果：
+
+1. [发布流程](builder-save-publish)。若要查看最新发布的版本而非缓存版本，请将设备注册为[测试设备](test-devices)。
+2. 运行包含解析器的应用构建版本。打开对应界面，拖动或点击滑块至 `5`，验证 **Text** 元素是否显示 `Target: 5 workouts per week`。
+
+要测试备用方案，请将解析器修改为：当 Type 为 `workout_slider`、ID 为 `weekly_workout_slider` 时返回 `null`。再次运行应用并打开流程，点击 **Set target to 5** 按钮，确认 **Text** 元素显示 `Target: 5 workouts per week`。
+
+如需了解为什么出现备用方案而非滑块，或为什么 **Text** 元素未显示所选的训练次数，请参阅 Android 指南中的[在设备上测试](android-flow-custom-elements#test-on-a-device)部分。

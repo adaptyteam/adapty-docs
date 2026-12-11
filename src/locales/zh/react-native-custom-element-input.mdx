@@ -1,0 +1,146 @@
+---
+title: "将原生滑块的输入值保存到自定义变量"
+description: "添加自定义滑块输入，并将原生视图中每个选定的值发送到当前流程中的变量。"
+metadataTitle: "将原生滑块的输入值保存到自定义变量 | React Native SDK | Adapty 文档"
+---
+
+按照此方案在流程中加入滑块。用户通过滑块选择每周健身目标，流程将该目标保存到[自定义变量](flow-custom-element-data#save-user-input-to-a-custom-variable)中。同屏文字实时显示所选目标。你的应用会在[自定义元素](flow-custom-elements)中以原生 iOS 或 Android 视图渲染该滑块。
+
+## 开始之前 \{#before-you-start\}
+
+- 将您的应用更新至 Adapty React Native SDK 4.4 或更高版本。早期 SDK 版本会为每个自定义元素显示[备用内容](flow-custom-elements#set-fallback-content)。
+- 配置您的应用以[获取](react-native-get-pb-paywalls)和[展示](react-native-present-paywalls)流程。
+- 按照 [React Native 指南](react-native-flow-custom-elements#before-you-start)为应用的原生代码设置自定义元素。
+- 在 Android 上，[配置您的项目](react-native-flow-custom-elements#set-up-your-android-project)，包括在应用模块中添加 Jetpack Compose 与 Material 3（`androidx.compose.material3:material3`）。本示例中的滑块视图是一个 composable 组件。
+
+<CustomElementInputBuilderSetup />
+
+## 3. 创建滑块视图 \{#3-create-the-slider-view\}
+
+要显示原生滑块而非备用按钮，请为每个平台创建滑块，取值范围为 `1` 到 `7`。每次用户拖动或点击到新值时，滑块会将该值以 `workouts` 为名称发送到流程中：
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+```swift showLineNumbers title="Swift"
+
+struct WorkoutSliderView: View {
+    let context: AdaptyUICustomElementContext
+
+    @State private var workouts = 3.0
+
+    var body: some View {
+        Slider(
+            value: Binding(
+                get: { workouts },
+                set: { newValue in
+                    workouts = newValue
+                    // the equation weekly_workouts = workouts writes this value
+                    context.sendMessage(["workouts": Int(newValue)])
+                }
+            ),
+            in: 1...7,
+            step: 1
+        )
+        .padding(.horizontal)
+    }
+}
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+```kotlin showLineNumbers title="Kotlin"
+
+@Composable
+fun WorkoutSlider(context: AdaptyCustomElementContext) {
+    var workouts by remember { mutableFloatStateOf(3f) }
+
+    Slider(
+        value = workouts,
+        onValueChange = { newValue ->
+            workouts = newValue
+            // the equation weekly_workouts = workouts writes this value
+            context.send(mapOf("workouts" to newValue.roundToInt()))
+        },
+        valueRange = 1f..7f,
+        steps = 5, // 5 intermediate stops between 1 and 7
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    )
+}
+```
+
+</TabItem>
+</Tabs>
+
+要从您的 JavaScript 代码向流程发送值，请调用[流程视图上的 `sendAppMessage`](flow-app-values#send-values-from-a-custom-element)，而不是自定义元素上下文的方法。
+
+## 4. 将滑块与自定义元素关联 \{#match-the-slider-to-the-custom-element\}
+
+如果你的应用已设置[全局解析器](react-native-flow-custom-elements#pass-the-resolver-to-the-sdk)，请更新该解析器，使其在 Type 为 `workout_slider`、ID 为 `weekly_workout_slider` 时返回滑块。
+
+否则，请针对每个平台编写一个[解析器](react-native-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views)，使其在 Type 为 `workout_slider`、ID 为 `weekly_workout_slider` 时返回滑块。解析器还会将自定义元素上下文传递给滑块：
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+```swift showLineNumbers title="Swift"
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        guard type == "workout_slider", id == "weekly_workout_slider" else {
+            return nil // another custom element: show the fallback
+        }
+        return AnyView(WorkoutSliderView(context: context))
+    }
+}
+```
+
+在 `AppDelegate.swift` 中，导入 `AdaptyUI` 并在启动时设置解析器：
+
+```swift showLineNumbers title="ios/YourApp/AppDelegate.swift"
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+如果你的应用使用 `AppDelegate.mm`，请[在 Swift 类中设置解析器](react-native-flow-custom-elements#pass-the-resolver-to-the-sdk)。
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+```kotlin showLineNumbers title="Kotlin"
+
+class CustomElementsResolver : AdaptyCustomElementsResolver {
+    override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
+        if (type == "workout_slider" && id == "weekly_workout_slider") {
+            AdaptyCustomElementContent.compose { elementContext -> WorkoutSlider(elementContext) }
+        } else {
+            null // another custom element: show the fallback
+        }
+}
+```
+
+在 `MainApplication.kt` 中，导入 `com.adapty.ui.AdaptyUI` 并在现有的 `onCreate` 方法中设置解析器：
+
+```kotlin showLineNumbers title="MainApplication.kt"
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+</TabItem>
+</Tabs>
+
+## 5. 在设备上测试 \{#5-test-on-a-device\}
+
+流程与付费墙编辑工具无法运行您的应用代码，因此其画布仅显示备用内容。要预览滑块效果：
+
+1. [发布流程](builder-save-publish)。要查看最新发布版本而非缓存版本，请将设备注册为[测试设备](test-devices)。
+2. 运行包含解析器的应用构建版本。打开对应界面，拖动或点击滑块至 `5`，确认 **Text** 元素显示 `Target: 5 workouts per week`。
+
+要测试备用逻辑，请将 resolver 修改为：当 Type 为 `workout_slider`、ID 为 `weekly_workout_slider` 时，Android 返回 `null`，iOS 返回 `nil`。重新运行应用并打开流程，点击 **Set target to 5** 按钮，确认 **Text** 元素显示 `Target: 5 workouts per week`。
+
+若要排查为何显示备用付费墙而非滑块，请参阅 React Native 指南中[在设备上测试](react-native-flow-custom-elements#test-on-a-device)部分的说明。如果 **Text** 元素中的数字未发生变化，请确认自定义元素设置中的 **Variables** 部分是否显示了 `weekly_workouts = workouts` 这一表达式。如果该表达式已存在，请在 Xcode 控制台或 Logcat 中查找原因，并参阅 [iOS](ios-flow-custom-elements#test-on-a-device) 和 [Android](android-flow-custom-elements#test-on-a-device) 指南。

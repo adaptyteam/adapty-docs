@@ -1,0 +1,126 @@
+---
+title: "将 Adapty React Native SDK 迁移到 v4.6"
+description: "迁移到 Adapty React Native SDK v4.6：向 createFlowView 和 AdaptyFlowView 传入用户语言列表（而非单一语言环境），并以新方式检查用户所见内容。"
+metadataTitle: "迁移到 Adapty React Native SDK v4.6 | Adapty 文档"
+---
+
+要将应用从 Adapty React Native SDK 4.4 升级到 4.6，请将 `react-native-adapty` 包更新至 4.6.0，并按本指南完成所有必要改动。若当前版本为 4.3 或更早，请先参阅 [v4.4 的迁移说明](migration-to-react-native-sdk-44)。
+
+在 4.6 版本中，`createFlowView` 和 `AdaptyFlowView` 在 `preferredLocales` 中需要传入语言列表，而不是在 `locale` 中传入可选的语言代码。SDK 会[从此列表中选择流程的本地化版本](react-native-localizations-and-locale-codes)。
+
+:::warning
+如果不修改代码，应用将在运行时报错。SDK 4.6 要求在每次 `createFlowView` 调用和 `AdaptyFlowView` 组件中传入 [`preferredLocales`](#replace-locale-with-the-users-languages)。若缺少 `preferredLocales`，`createFlowView` 将以错误码 `2009`（`encodingFailed`）失败，`AdaptyFlowView` 在渲染时也会抛出错误。
+
+添加 `preferredLocales` 后，SDK 4.6 会将用户的语言与您流程中配置的语言区域进行更精确的匹配。因此，[现有用户看到的语言区域可能发生变化](#what-users-see-after-the-update)。
+:::
+
+## 快速参考 \{#quick-reference\}
+
+| 修改前 | 修改后 |
+|---|---|
+| `createFlowView(flow, { locale: 'fr' })` | `createFlowView(flow, { preferredLocales })`，`preferredLocales` 来自 `react-native-localize` 的 `getLocales()` |
+| `<AdaptyFlowView params={{ locale: 'fr' }} />` | `<AdaptyFlowView params={{ preferredLocales }} />` |
+| `locale`：可选 | `preferredLocales`：必填 |
+| 不传 `locale`：用户看到 `en`，即使流程的默认语言是其他语言。若流程中没有 `en`，用户会看到默认语言 | `preferredLocales: []`：所有用户都会看到流程的默认语言，无论设备语言是什么 |
+| 无 `localizationStrategy` 参数 | `localizationStrategy`，可选。默认值 `'auto'` 适用于大多数应用。 |
+| 在 iOS 上，当文件不在应用包中时，`setFallback` 和 `createFlowView` 以错误码 `0` 失败 | `setFallback` 以错误码 `2006` 失败，`createFlowView` 以错误码 `3001` 失败 |
+
+## 将 `locale` 替换为用户语言列表 \{#replace-locale-with-the-users-languages\}
+
+在 4.6 版本中，`createFlowView` 和 `AdaptyFlowView` 接受 `preferredLocales` 列表，而不再使用 `locale`。`preferredLocales` 参数为必填项。如果你的代码中缺少 `preferredLocales` 或传入了 `locale`，TypeScript 会报告以下错误之一：
+
+- `createFlowView(flow)`: `Expected 2 arguments, but got 1.`
+- `AdaptyFlowView` 缺少 `params`：`Property 'params' is missing in type …`
+- `params` 缺少 `preferredLocales`：`Property 'preferredLocales' is missing in type …`
+- `params` 包含 `locale`：`Object literal may only specify known properties, and 'locale' does not exist in type 'CreateFlowViewParamsInput'.`
+
+更新每个 `createFlowView` 调用和每个 `AdaptyFlowView` 组件。`getOnboarding` 的 `locale` 参数不变。
+
+Adapty SDK 本身不读取设备语言。如需按用户设置的顺序读取语言，请从 [`react-native-localize`](https://github.com/zoontek/react-native-localize) 中调用 `getLocales()`。
+
+<Tabs>
+<TabItem value="create-flow-view" label="createFlowView" default>
+
+```diff showLineNumbers
++ import { getLocales } from 'react-native-localize';
++
++ const preferredLocales = getLocales().map((locale) => locale.languageTag);
++
+- const view = await createFlowView(flow, { locale: 'fr' });
++ const view = await createFlowView(flow, { preferredLocales });
+```
+
+</TabItem>
+<TabItem value="flow-view" label="AdaptyFlowView">
+
+```diff showLineNumbers
++ import { getLocales } from 'react-native-localize';
++
+  const flowParams = useMemo(() => ({
+-   locale: 'fr',
++   preferredLocales: getLocales().map((locale) => locale.languageTag),
+  }), []);
+
+  return <AdaptyFlowView flow={flow} params={flowParams} />;
+```
+
+</TabItem>
+</Tabs>
+
+您在 4.4 中传入的内容决定了在 4.6 中需要传入什么：
+
+- 如果您的应用传入了设备值（例如 `getLocales()[0].languageTag`），请改为传入 `getLocales()` 返回的完整列表，并删除之前用于转换格式的代码：4.6 版本中大小写和分隔符已不再有影响。
+- 如果您的应用传入的是用户在应用内选择的语言，请将其放在首位：`[selectedLanguage]`，然后再跟上 `getLocales()` 返回的列表。当付费墙编辑工具中的流程不支持该语言时，SDK 会依次尝试设备语言。
+- 如果您的应用在创建流程视图时未传入 `locale`，请添加 `preferredLocales` 并将 `getLocales()` 返回的列表传入其中。
+
+要以应用 UI 的语言而非设备语言显示流程，请仅传入该语言。如需对比这两种列表的区别，请参阅[将用户语言传递给 SDK](react-native-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk)。
+
+要让所有用户都看到流程的默认语言版本，请传入空列表：`preferredLocales: []`。
+
+无需传递 `localizationStrategy`。不传时，SDK 默认使用 `'auto'` 策略，适用于流程与付费墙编辑工具中的流程以及旧版付费墙编辑工具中的付费墙。[其他策略](react-native-localizations-and-locale-codes#select-a-localization-strategy)可改变 SDK 匹配语言的方式。
+
+## 用户升级后看到的内容 \{#what-users-see-after-the-update\}
+
+下表对比了用户在 SDK 4.4 和 SDK 4.6 上（使用默认 `localizationStrategy`）所看到的语言区域：
+
+| 应用传入 | 流程包含 | 4.4 | 4.6 |
+|---|---|---|---|
+| 无语言：4.4 中无 `locale`，4.6 中为 `[]` | 任意语言 | `en`（如果流程包含该语言）；否则使用默认语言 | 默认语言 |
+| 大小写或分隔符不同的代码，例如 `pt_BR` | `pt-BR` | 默认语言 | `pt-BR` |
+| 带地区的代码，例如 `pt-BR` | 不带地区的语言，例如 `pt` | 默认语言 | `pt` |
+| 隐含文字的地区代码，例如 `zh-TW` | 对应文字，例如 `zh-hant` | 默认语言 | `zh-hant`；对于旧版付费墙编辑工具创建的付费墙，使用默认语言 |
+| 多种语言，例如先 `fr` 后 `de` | 包含 `de` 但不包含 `fr` | 默认语言 | `de`；对于旧版付费墙编辑工具创建的付费墙，使用默认语言 |
+
+使用 SDK 4.0–4.4 的应用版本会按照精确匹配的方式继续为用户匹配流程，直到用户更新应用。
+
+:::important
+无法通过 `legacy` 策略完全复现 SDK v4.4 的精确匹配行为。用户所看到的内容可能存在差异——新的匹配方式对大多数用户而言体验更佳。
+:::
+
+如需查看设备上显示的本地化语言，请读取 `view.locale`。如需了解测试方法，请参阅[测试用户看到的本地化语言](react-native-localizations-and-locale-codes#test-which-localization-a-user-sees)。
+
+## 检查流程的语言设置 \{#review-the-locales-of-your-flows\}
+
+SDK 4.6 会根据当前语言设置显示已发布的流程。要为用户以其阅读语言展示流程，请遵循以下三条规则：
+
+- 请完整翻译默认语言环境。当流程没有用户所使用的语言时，用户将看到默认语言环境的内容。要查看或更改默认语言环境，请参阅[设置默认语言环境](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale)。
+- 对于使用 Adapty SDK 4.0 至 4.4 的应用，请保留它们传入的每个语言环境代码。这些应用会进行精确匹配。
+- 若要在设置为繁体中文的设备上显示带有 `zh` 的流程，请添加 [`zh-hant`](react-native-localizations-and-locale-codes#select-codes-for-chinese-spanish-and-portuguese)。SDK 4.6 仅将 `zh` 匹配到简体中文。若未添加 `zh-hant`，这些设备上的用户将看到流程支持的其他首选语言，或默认语言环境。
+
+## 在 iOS 上展示和关闭视图 \{#present-and-close-views-on-ios\}
+
+在 SDK 4.6 及更高版本中，iOS 应用会将流程或用户引导视图视为已展示状态——即使其上方打开了应用内浏览器或对话框：
+
+- 对该视图调用 `present()` 会失败，并返回错误码为 `3001`（`wrongParam`）的 `AdaptyError`，与其他已展示视图的行为一致。
+- 调用 `dismiss()` 会同时关闭该视图以及其上方的浏览器或对话框。
+
+## 处理 iOS 上文件缺失的错误代码 \{#handle-the-error-codes-of-missing-files-on-ios\}
+
+在 SDK 4.6 及更高版本中，当应用指定的文件不在应用包中时，iOS 应用会收到特定的错误代码：
+
+| 调用 | 文件 | 4.4 中的代码 | 4.6 中的代码 |
+|---|---|---|---|
+| `adapty.setFallback` | iOS [备用付费墙文件](react-native-use-fallback-paywalls) | `0`（`unknown`） | `2006`（`decodingFailed`） |
+| `createFlowView` | [`customAssets`](react-native-get-pb-paywalls#customize-assets) 中的本地文件 | `0`（`unknown`） | `3001`（`wrongParam`） |
+
+如果您的代码将这些调用的错误码与 `0` 进行比较，请改为与 4.6 版本的错误码进行比较。

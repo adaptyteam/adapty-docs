@@ -101,14 +101,14 @@ fun LottieElement(animationFile: String) {
 ### Yêu cầu và các phương pháp tốt nhất \{#requirements-and-best-practices\}
 
 - **Kích thước**:
-  - **Padding và căn chỉnh**: Đảm bảo native view vừa khít với container bạn đã phân bổ trong Flow & Paywall Builder, trừ đi phần padding. Nếu view không chiếm toàn bộ khu vực, nó sẽ xuất hiện ở góc trên cùng bên trái của khu vực đó theo mặc định. Để di chuyển nó, hãy thay đổi căn chỉnh trong phần **Layout** của custom element.
-  - **Hug height**: Nếu chiều cao của custom element được đặt thành **Hug**, một view kéo dài để lấp đầy không gian có sẵn (như bản đồ hoặc lazy list) sẽ bị thu gọn hoặc kéo giãn đến chiều cao màn hình. Hãy đặt cho custom element một chiều cao [**Fixed**](flow-custom-elements#add-and-configure) thay thế.
+  - **Padding và căn chỉnh**: Đảm bảo native view vừa khít với container bạn đã phân bổ trong Flow & Paywall Builder, trừ padding. Nếu view không chiếm toàn bộ khu vực, nó sẽ xuất hiện ở góc trên bên trái của khu vực đó theo mặc định. Để di chuyển nó, thay đổi căn chỉnh trong phần **Layout** của custom element.
+  - **Hug height**: Nếu chiều cao của custom element được đặt thành **Hug**, một view kéo dài để lấp đầy không gian có sẵn (như bản đồ hoặc lazy list) sẽ bị thu gọn, hoặc kéo dài đến chiều cao của màn hình. Thay vào đó, hãy đặt chiều cao [**Fixed**](flow-custom-elements#add-and-configure) cho custom element.
 - **Theme**: Native view không kế thừa màu sắc và font chữ từ Flutter theme của bạn. Hãy thiết lập chúng trong native code.
-- **Flow actions**: Native view không thể chạy các flow action, chẳng hạn như chuyển sang màn hình tiếp theo. Element context có thể gửi tin nhắn đến flow, với `sendMessage` trên iOS và `send` trên Android, nhưng chúng được dành riêng cho các tính năng Flow & Paywall Builder trong tương lai. Hãy giữ các nút điều hướng, nút mua hàng và các nút khác có flow action bên ngoài custom element.
-- **Selectable elements**: Giữ custom element bên ngoài product card và các [selectable element](flow-selectable-elements) khác. Khi lựa chọn thay đổi, native view có thể mất trạng thái của nó.
-- **Xử lý điều hướng**: Khi người dùng chuyển sang màn hình tiếp theo, SDK sẽ xóa native view khỏi màn hình. Hãy dừng những gì view đã khởi động, chẳng hạn như camera session, player và location update:
+- **Flow actions**: Native view không thể chạy flow action, chẳng hạn như chuyển sang màn hình tiếp theo. Thay vào đó, nó có thể [gửi giá trị đến một biến tùy chỉnh](#pass-data-between-the-flow-and-the-native-view). Một trigger [**On app value**](onboarding-actions#on-app-value) cho biến đó có thể chạy quá trình chuyển màn hình hoặc một flow action khác. Để hiển thị các nút điều hướng, nút mua hàng và các nút khác cùng với native view, hãy đặt chúng bên ngoài custom element. Các nút bên trong custom element là một phần của fallback.
+- **Selectable elements**: Giữ custom element bên ngoài các thẻ sản phẩm và các [selectable element](flow-selectable-elements) khác. Khi lựa chọn thay đổi, native view có thể mất trạng thái của nó.
+- **Xử lý điều hướng**: Khi người dùng chuyển sang màn hình tiếp theo, SDK xóa native view khỏi màn hình. Hãy dừng những gì view đã khởi động, chẳng hạn như camera session, player và cập nhật vị trí:
   - **SwiftUI view**: Sử dụng action `onDisappear`. Đối với công việc bất đồng bộ, hãy dùng `.task`: SwiftUI hủy nó khi view biến mất.
-  - **Composable**: Sử dụng block `onDispose` của `DisposableEffect`. Đối với công việc bất đồng bộ, hãy dùng `LaunchedEffect`: Compose hủy nó khi composable rời khỏi composition.
+  - **Composable**: Sử dụng khối `onDispose` của `DisposableEffect`. Đối với công việc bất đồng bộ, hãy dùng `LaunchedEffect`: Compose hủy nó khi composable rời khỏi composition.
   - **Android `View`**: Override `onDetachedFromWindow` trong subclass `View` của bạn, hoặc thêm `View.OnAttachStateChangeListener` vào `View`.
 
   Khi người dùng quay lại, SDK gọi resolver một lần nữa và native view khởi động mà không có trạng thái của view trước. Trên Android, trong một flow mà bạn mở bằng `present()`, việc xoay màn hình khiến SDK gọi lại resolver. Trong `AdaptyUIFlowPlatformView` được nhúng vào, native view giữ nguyên trạng thái sau khi xoay màn hình.
@@ -286,6 +286,15 @@ AdaptyUI.setCustomElementsResolver(AdaptyCustomElementsResolver.of(appWideViews)
 
 Bạn không thể gắn một resolver vào một flow. Để hiển thị dữ liệu từ code Dart của bạn, hãy gửi dữ liệu đó sang code native trước khi flow mở. Sau đó đọc dữ liệu trong resolver. Ví dụ: một paywall hiển thị [cân nặng mà người dùng đã nhập trong một flow trước đó](flutter-custom-element-interactive-chart).
 
+## Truyền dữ liệu giữa flow và native view \{#pass-data-between-the-flow-and-the-native-view\}
+
+Code native view của bạn [trao đổi dữ liệu với flow](flow-custom-element-data) thông qua custom element context, một đối tượng từ Adapty SDK. Trong resolver, hãy truyền context này (`AdaptyUICustomElementContext` trên iOS, `AdaptyCustomElementContext` trên Android) vào native view. Xem code trong các phần sau:
+
+- **iOS**: [Đọc giá trị từ flow](ios-flow-custom-elements#read-values-from-the-flow) và [Gửi giá trị đến flow](ios-flow-custom-elements#send-values-to-the-flow).
+- **Android**: [Đọc giá trị từ flow](android-flow-custom-elements#read-values-from-the-flow) và [Gửi giá trị đến flow](android-flow-custom-elements#send-values-to-the-flow).
+
+Để xây dựng slider native gửi giá trị đến biến tùy chỉnh, hãy làm theo [hướng dẫn custom input](flutter-custom-element-input). Để gửi giá trị vào flow từ code Dart của bạn, hãy dùng [`sendAppMessage` thay vì custom element context](flow-app-values#send-values-from-a-custom-element).
+
 ## Kiểm tra trên thiết bị \{#test-on-a-device\}
 
 Flow & Paywall Builder không thể chạy code của ứng dụng, vì vậy canvas chỉ hiển thị fallback. Lỗi trong native view có thể làm crash ứng dụng. Trước khi phát hành ứng dụng, hãy kiểm tra mọi màn hình có custom element trên thiết bị iOS và thiết bị Android:
@@ -307,10 +316,11 @@ Flow & Paywall Builder không thể chạy code của ứng dụng, vì vậy ca
 
 ## Ví dụ \{#examples\}
 
-Mỗi công thức hiển thị cách thiết lập trong builder và code cho ứng dụng của bạn:
+Mỗi công thức đều trình bày cách thiết lập trong builder và mã code cho ứng dụng của bạn:
 
-- [Hiển thị tiến trình người dùng với hoạt ảnh Lottie](flutter-custom-element-lottie-animation): Một vòng tròn điền đầy khi chuỗi streak tăng lên.
-- [Hiển thị biểu đồ mục tiêu cân nặng tương tác trong paywall](flutter-custom-element-interactive-chart): Biểu đồ mục tiêu cân nặng, trong flow paywall tiếp theo sau onboarding flow.
-- [Hiển thị các địa điểm gần đây trên bản đồ trong một flow](flutter-custom-element-map): Bản đồ các trung tâm thể dục gần mỗi người dùng.
+- [Hiển thị tiến trình người dùng bằng hoạt ảnh Lottie](flutter-custom-element-lottie-animation): Một vòng tròn lấp đầy dần khi streak tăng lên.
+- [Hiển thị biểu đồ mục tiêu cân nặng tương tác trong paywall](flutter-custom-element-interactive-chart): Biểu đồ mục tiêu cân nặng, trong flow paywall tiếp nối sau flow onboarding.
+- [Hiển thị các địa điểm gần đó trên bản đồ trong một flow](flutter-custom-element-map): Bản đồ các trung tâm thể dục gần mỗi người dùng.
+- [Lưu dữ liệu nhập từ slider gốc vào biến tùy chỉnh](flutter-custom-element-input): Thanh trượt số buổi tập hàng tuần gửi số buổi đã chọn vào flow.
 
-Mỗi recipe hiển thị một resolver hoàn chỉnh, class `AppDelegate`, và class `App`. Để sử dụng nhiều hơn một recipe, chỉ giữ một trong mỗi loại: kết hợp các nhánh `case` của các resolver, và các store cùng channel của class `AppDelegate` và `App`.
+Các recipe Lottie, chart và map đều hiển thị một resolver hoàn chỉnh, class `AppDelegate` và class `App`. Để sử dụng nhiều hơn một recipe, chỉ cần giữ lại một bộ duy nhất: kết hợp các nhánh `case` của các resolver, cũng như các store và channel của class `AppDelegate` và `App`.

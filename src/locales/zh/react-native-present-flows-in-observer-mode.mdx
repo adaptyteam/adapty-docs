@@ -25,12 +25,51 @@ metadataTitle: "在观察者模式下展示流程 - React Native | Adapty 文档
 
 ## 设置观察者模式事件处理器 \{#set-the-observer-mode-event-handlers\}
 
-与其他平台不同，这里没有单独的解析器对象——处理器是常规[事件处理器](react-native-handling-events-1)的一部分，因此需要在每个展示的流程中进行设置。
+与其他平台不同，这里没有单独的 resolver 对象——处理器是常规[事件处理器](react-native-handling-events-1)的一部分，因此需要在每个展示的 flow 中进行设置。
 
 <Tabs groupId="presentation-method" queryString>
 <TabItem value="platform" label="React component" default>
 
 对于 React 组件，将处理器作为 props 传递给 `AdaptyFlowView`：
+
+<Tabs groupId="react-native-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```typescript showLineNumbers title="React Native (TSX)"
+
+function MyFlow({ flow }) {
+  const preferredLocales = getLocales().map((locale) => locale.languageTag);
+
+  const onObserverPurchaseInitiated = useCallback<
+    FlowEventHandlers['onObserverPurchaseInitiated']
+  >((product, onStartPurchase, onFinishPurchase) => {
+    onStartPurchase(); // the flow shows its loading indicator
+    myPurchaseApi(product.vendorProductId)
+      .then((transactionId) => adapty.reportTransaction(transactionId, product.variationId))
+      .finally(() => onFinishPurchase()); // the flow hides the loading indicator
+  }, []);
+
+  const onObserverRestoreInitiated = useCallback<
+    FlowEventHandlers['onObserverRestoreInitiated']
+  >((onStartRestore, onFinishRestore) => {
+    onStartRestore();
+    myRestoreApi().finally(() => onFinishRestore());
+  }, []);
+
+  return (
+    <AdaptyFlowView
+      flow={flow}
+      params={{ preferredLocales }}
+      onObserverPurchaseInitiated={onObserverPurchaseInitiated}
+      onObserverRestoreInitiated={onObserverRestoreInitiated}
+      // ... your other event handlers
+    />
+  );
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```typescript showLineNumbers title="React Native (TSX)"
 
@@ -62,14 +101,45 @@ function MyFlow({ flow }) {
 }
 ```
 
+</TabItem>
+</Tabs>
+
 :::note
-在嵌入式组件中，处理程序的返回值不会关闭流程。当购买或恢复购买成功后，请自行卸载该组件。
+在嵌入式组件中，处理程序的返回值不会关闭流程。请在购买或恢复购买成功后自行卸载该组件。
 :::
 
 </TabItem>
 <TabItem value="standalone" label="Modal presentation">
 
-对于模态展示，请在你创建的视图上设置处理程序：
+对于模态展示，请在您创建的视图上设置处理程序：
+
+<Tabs groupId="react-native-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```typescript showLineNumbers title="React Native (TSX)"
+
+const preferredLocales = getLocales().map((locale) => locale.languageTag);
+
+const view = await createFlowView(flow, { preferredLocales });
+
+const unsubscribe = view.setEventHandlers({
+  onObserverPurchaseInitiated(product, onStartPurchase, onFinishPurchase) {
+    onStartPurchase(); // the flow shows its loading indicator
+    myPurchaseApi(product.vendorProductId)
+      .then((transactionId) => adapty.reportTransaction(transactionId, product.variationId))
+      .finally(() => onFinishPurchase()); // the flow hides the loading indicator
+    return false; // keep the flow open; dismiss it yourself after success, or let the flow continue
+  },
+  onObserverRestoreInitiated(onStartRestore, onFinishRestore) {
+    onStartRestore();
+    myRestoreApi().finally(() => onFinishRestore());
+    return false;
+  },
+});
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```typescript showLineNumbers title="React Native (TSX)"
 
@@ -94,9 +164,12 @@ const unsubscribe = view.setEventHandlers({
 </TabItem>
 </Tabs>
 
-`onObserverPurchaseInitiated` 处理器会通知你用户已发起购买，`onObserverRestoreInitiated` 则通知用户已发起恢复。收到通知后，触发你自定义的购买或恢复流程。
+</TabItem>
+</Tabs>
 
-此外，请记得调用以下回调函数，以便将购买或恢复的进度通知给 AdaptyUI。这对于流程的正常运行（例如显示加载状态等）是必要的：
+`onObserverPurchaseInitiated` 处理器用于通知您用户已发起购买，`onObserverRestoreInitiated` 则通知您用户已发起恢复购买。请在收到通知后触发您自定义的购买或恢复流程。
+
+另外，请记得调用以下回调，以便将购买或恢复的处理进度通知给 AdaptyUI。这对于正确的流程行为（例如显示加载动画等）是必要的：
 
 | 回调                 | 描述                                              |
 | :----------------- | :------------------------------------------------------------------------------- |

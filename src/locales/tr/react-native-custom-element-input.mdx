@@ -1,0 +1,146 @@
+---
+title: "Yerel bir kaydırıcıdan girişi özel değişkene kaydetme"
+description: "Özel bir kaydırıcı girişi ekleyin ve yerel görünümünden seçilen her değeri açık flow'daki bir değişkene gönderin."
+metadataTitle: "Yerel bir kaydırıcıdan girişi özel değişkene kaydetme | React Native SDK | Adapty Dokümanları"
+---
+
+Bir flow'a kaydırıcı (slider) eklemek için bu tarifi izleyin. Kullanıcılar haftalık antrenman hedeflerini kaydırıcıdan seçer. Flow, hedefi bir [özel değişkene](flow-custom-element-data#save-user-input-to-a-custom-variable) kaydeder. Aynı ekrandaki metin hedefi anında gösterir. Uygulamanız kaydırıcıyı bir [özel öğe](flow-custom-elements) içinde yerel iOS veya Android görünümü olarak render eder.
+
+## Başlamadan önce \{#before-you-start\}
+
+- Adapty React Native SDK 4.4 veya sonraki bir sürüme güncelleyin. Daha eski SDK sürümleri, her özel element için [yedek içeriği](flow-custom-elements#set-fallback-content) gösterir.
+- Uygulamanızı flow'ları [getirmek](react-native-get-pb-paywalls) ve [görüntülemek](react-native-present-paywalls) için ayarlayın.
+- Uygulamanızın yerel kodunu özel elementler için [React Native kılavuzunda](react-native-flow-custom-elements#before-you-start) açıklandığı şekilde yapılandırın.
+- Android'de, bu tarifte slider görünümünün bir composable olduğunu göz önünde bulundurarak uygulama modülünüzde Material 3 ile Jetpack Compose (`androidx.compose.material3:material3`) dahil olmak üzere [projenizi ayarlayın](react-native-flow-custom-elements#set-up-your-android-project).
+
+<CustomElementInputBuilderSetup />
+
+## 3. Kaydırıcı görünümünü oluşturun \{#create-the-slider-view\}
+
+Yedek düğmeler yerine yerel bir kaydırıcı görüntülemek için her platform için `1`'den `7`'ye kadar değerlerle oluşturun. Kullanıcı her yeni bir değere sürüklediğinde veya dokunduğunda, kaydırıcı bu değeri `workouts` adıyla flow'a gönderir:
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+```swift showLineNumbers title="Swift"
+
+struct WorkoutSliderView: View {
+    let context: AdaptyUICustomElementContext
+
+    @State private var workouts = 3.0
+
+    var body: some View {
+        Slider(
+            value: Binding(
+                get: { workouts },
+                set: { newValue in
+                    workouts = newValue
+                    // the equation weekly_workouts = workouts writes this value
+                    context.sendMessage(["workouts": Int(newValue)])
+                }
+            ),
+            in: 1...7,
+            step: 1
+        )
+        .padding(.horizontal)
+    }
+}
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+```kotlin showLineNumbers title="Kotlin"
+
+@Composable
+fun WorkoutSlider(context: AdaptyCustomElementContext) {
+    var workouts by remember { mutableFloatStateOf(3f) }
+
+    Slider(
+        value = workouts,
+        onValueChange = { newValue ->
+            workouts = newValue
+            // the equation weekly_workouts = workouts writes this value
+            context.send(mapOf("workouts" to newValue.roundToInt()))
+        },
+        valueRange = 1f..7f,
+        steps = 5, // 5 intermediate stops between 1 and 7
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    )
+}
+```
+
+</TabItem>
+</Tabs>
+
+JavaScript kodunuzdan flow'a bir değer göndermek için, özel element bağlamının bir yöntemi yerine [flow view üzerinde `sendAppMessage`](flow-app-values#send-values-from-a-custom-element) çağrısı yapın.
+
+## 4. Slider'ı özel elemente bağlama \{#match-the-slider-to-the-custom-element\}
+
+Uygulamanızda zaten [uygulama genelinde bir resolver](react-native-flow-custom-elements#pass-the-resolver-to-the-sdk) varsa, bu resolver'ı Type `workout_slider` ve ID `weekly_workout_slider` olduğunda slider'ı döndürecek şekilde güncelleyin.
+
+Aksi takdirde, her platform için Type `workout_slider` ve ID `weekly_workout_slider` olduğunda slider'ı döndüren bir [resolver](react-native-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) yazın. Resolver aynı zamanda özel element bağlamını slider'a iletir:
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+```swift showLineNumbers title="Swift"
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        guard type == "workout_slider", id == "weekly_workout_slider" else {
+            return nil // another custom element: show the fallback
+        }
+        return AnyView(WorkoutSliderView(context: context))
+    }
+}
+```
+
+`AppDelegate.swift` dosyasında `AdaptyUI`'yi içe aktarın ve başlatma sırasında resolver'ı ayarlayın:
+
+```swift showLineNumbers title="ios/YourApp/AppDelegate.swift"
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+Uygulamanız `AppDelegate.mm` kullanıyorsa, [resolver'ı bir Swift sınıfında ayarlayın](react-native-flow-custom-elements#pass-the-resolver-to-the-sdk).
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+```kotlin showLineNumbers title="Kotlin"
+
+class CustomElementsResolver : AdaptyCustomElementsResolver {
+    override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
+        if (type == "workout_slider" && id == "weekly_workout_slider") {
+            AdaptyCustomElementContent.compose { elementContext -> WorkoutSlider(elementContext) }
+        } else {
+            null // another custom element: show the fallback
+        }
+}
+```
+
+`MainApplication.kt` dosyasında `com.adapty.ui.AdaptyUI`'yi içe aktarın ve mevcut `onCreate` metodunda resolver'ı ayarlayın:
+
+```kotlin showLineNumbers title="MainApplication.kt"
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+</TabItem>
+</Tabs>
+
+## 5. Cihazda Test Edin \{#5-test-on-a-device\}
+
+Flow & Paywall Builder, uygulama kodunuzu çalıştıramaz; bu nedenle tuval yalnızca yedek içeriği gösterir. Kaydırıcıyı önizlemek için:
+
+1. [Flow'u yayınlayın](builder-save-publish). Önbelleğe alınmış sürüm yerine en son yayınlanan sürümü görmek için cihazı bir [test cihazı](test-devices) olarak kaydedin.
+2. Uygulamanızın resolver'ı içeren bir derlemesini çalıştırın. Ekranı açın, kaydırıcıyı sürükleyerek veya tıklayarak `5` konumuna getirin ve **Text** öğesinin `Target: 5 workouts per week` ifadesini gösterdiğini doğrulayın.
+
+`workout_slider` Türü ve `weekly_workout_slider` ID'sine sahip olduğunda Android'de `null`, iOS'ta `nil` döndürmek için resolver'ı değiştirin. Uygulamayı tekrar çalıştırın ve flow'u açın. **Set target to 5** düğmesine dokunun ve **Text** öğesinin `Target: 5 workouts per week` gösterdiğini doğrulayın.
+
+Yedek yerine kaydırıcının neden göründüğünü öğrenmek için React Native kılavuzunun [Cihazda test et](react-native-flow-custom-elements#test-on-a-device) bölümündeki talimatları izleyin. **Text** öğesindeki sayı değişmiyorsa, özel öğe ayarlarının **Variables** bölümünde `weekly_workouts = workouts` denkleminin gösterildiğini doğrulayın. Denklem oradaysa, nedeni Xcode konsolunda veya Logcat'te bulun. [iOS](ios-flow-custom-elements#test-on-a-device) ve [Android](android-flow-custom-elements#test-on-a-device) kılavuzlarını takip edin.

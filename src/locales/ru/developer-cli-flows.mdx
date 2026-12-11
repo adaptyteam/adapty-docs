@@ -1,6 +1,6 @@
 ---
 title: "Команды flows"
-description: "Команды Adapty CLI для создания флоу, чтения и записи конфигов Paywall Builder, их валидации и предпросмотра, загрузки медиа и шрифтов, публикации, просмотра и восстановления версий, дублирования, копирования в другое приложение, а также чтения метрик и воронки экранов."
+description: "Команды Adapty CLI для создания, архивирования и восстановления флоу, чтения и записи конфигураций конструктора, их валидации и предпросмотра, загрузки медиафайлов и пользовательских шрифтов, публикации, просмотра и восстановления версий, дублирования, копирования в другое приложение, а также чтения метрик и воронки экранов."
 metadataTitle: "Команды CLI для флоу | Документация Adapty"
 ---
 
@@ -76,6 +76,59 @@ adapty flows update --app <app-id> <flow-id> --name "Onboarding v2"
 |---|---|---|
 | `--app` | Yes | App ID (UUID) |
 | `--name` | Yes | Новое имя флоу |
+
+## adapty flows archive
+
+Архивируйте флоу, которое больше не используется. Это кнопка **Archive** в дашборде (см. [Архивирование флоу](archive-flows)). Архивированный флоу нельзя редактировать или копировать. Чтобы снова работать с ним, [восстановите](#adapty-flows-restore) его.
+
+```bash
+adapty flows archive --app <app-id> <flow-id>
+```
+
+| Аргумент | Описание |
+|---|---|
+| `flow-id` | ID флоу (UUID) |
+
+| Флаг | Обязательный | Описание |
+|---|---|---|
+| `--app` | Да | ID приложения (UUID) |
+| `--yes`, `-y` | Нет | Архивировать без подтверждения. Требуется при использовании `--json`, в пайпе или без терминала |
+
+:::warning
+Не архивируйте активный флоу. Сначала удалите его из каждого [плейсмента](placements) с помощью [`placements update`](developer-cli-placements#adapty-placements-update).
+:::
+
+Перед отправкой запроса в Adapty команда выводит, что именно будет заархивировано, и спрашивает `Apply? [y/N]`. Если вы ответите `y` или `yes`, команда заархивирует флоу. При любом другом ответе команда завершится с кодом 1 и не отправит запрос. При использовании `--json`, в пайпе или без терминала команда не может задать вопрос: без `--yes` она завершится с кодом 6 (`confirm_required`) и не отправит запрос.
+
+Команда выводит `Archived flow "<flow-name>".` и флоу со статусом `archived`. SDK может хранить старый ответ в кэше до 20 минут после архивирования.
+
+Adapty отклоняет архивирование и ничего не изменяет в следующих случаях. Команда выводит сообщение Adapty и завершается с кодом 4:
+
+| Сообщение | Что делать |
+|---|---|
+| `Flow can not be removed while it is in use.` | Флоу используется в A/B-тесте: активном, черновом или завершённом. Команда выводит только это сообщение. Чтобы найти эти тесты, запустите архивирование снова с флагами `--json --yes`: тесты будут в `error.data.ab_tests`, каждый с полями `ab_test_id` и `title`. Или выполните `adapty ab-tests list --app <app-id> --type flow`, затем прочитайте каждый тест командой `adapty ab-tests get`, чтобы увидеть его флоу. [Заархивируйте](developer-cli-ab-tests#archive-a-test) каждый из этих тестов, а затем заархивируйте флоу снова. Чтобы заархивировать активный тест, сначала [остановите](developer-cli-ab-tests#stop-a-test) его. |
+
+Архивирование уже заархивированного флоу завершается успешно и возвращает флоу. Чтобы снова использовать флоу, восстановите его.
+
+## adapty flows restore
+
+Восстановить архивированный флоу. Это аналог кнопки **Back to active** в дашборде (см. [Восстановление флоу](archive-flows#restore-a-flow)).
+
+```bash
+adapty flows restore --app <app-id> <flow-id>
+```
+
+| Аргумент | Описание |
+|---|---|
+| `flow-id` | ID флоу (UUID) |
+
+| Флаг | Обязательный | Описание |
+|---|---|---|
+| `--app` | Да | ID приложения (UUID) |
+
+Команда выполняется без подтверждения, так как восстановление лишь возвращает флоу в активное состояние. Флаг `--yes` не нужен — ни при использовании `--json`, ни в пайпе.
+
+Флоу получает статус, который был у него до архивирования, а команда возвращает флоу. Adapty не добавляет восстановленный флоу ни в один плейсмент. Восстановление флоу, который не находится в архиве, ничего не меняет.
 
 ## adapty flows publish
 
@@ -247,6 +300,62 @@ adapty flows media upload-video --app <app-id> ./intro.mp4
 Допустимые форматы: MP4 и WebM. Видео должно быть не длиннее 30 секунд и не более 50 МБ, а ширина и высота — не менее 640 пикселей каждая. GIF не поддерживается; команда не конвертирует анимированные изображения в видео.
 
 Ответ содержит URL видео (HLS-плейлист), URL превью-изображения, а также `width` и `height` видео. В конфиге элемент видео принимает их как `videoUrl`, `previewUrl`, `width` и `height`.
+
+## Данные пользовательского элемента в конфиге флоу \{#custom-element-data-in-a-flow-config\}
+
+Два необязательных пропа хранят настройки [**Payload** и **Variables**](flow-custom-element-data) элемента `custom-element`:
+
+- `fixedValues`: [Элементы Payload](flow-custom-element-data#add-read-only-content-to-the-native-view), которые считывает код вашего нативного представления, в том порядке, в котором они отображаются в разделе **Payload**.
+- `variableRows`: [Уравнения](flow-custom-element-data#read-custom-variables-in-the-native-view), связывающие переменные из кода вашего нативного представления с кастомными переменными, в том порядке, в котором они отображаются в разделе **Variables**.
+
+The following element leaves out every prop except `customType`, `customElementId`, `fixedValues`, and `variableRows`:
+
+```json showLineNumbers title="JSON"
+{
+  "id": "el_age_picker",
+  "type": "custom-element",
+  "props": {
+    "customType": "age_picker",
+    "customElementId": "main",
+    "fixedValues": [
+      { "id": "fv_title", "name": "title", "valueType": "text", "value": { "_lid": "lc_title" }, "includeInLocalizations": true },
+      { "id": "fv_avatar", "name": "avatar", "valueType": "image", "value": { "_lid": "lc_avatar" } },
+      { "id": "fv_max", "name": "max", "valueType": "number", "value": 10 },
+      { "id": "fv_labels", "name": "labels", "valueType": "boolean", "value": true }
+    ],
+    "variableRows": [
+      { "id": "vr_goal", "fieldName": "goal", "variableId": "var_user_goal", "direction": "toView" },
+      { "id": "vr_age", "fieldName": "age", "variableId": "var_user_age", "direction": "toVariable" },
+      { "id": "vr_zoom", "fieldName": "zoom", "variableId": "var_map_zoom", "direction": "both" }
+    ]
+  }
+}
+```
+
+Каждый элемент `fixedValues` имеет `id`, уникальный в рамках списка, `name`, который считывает ваш нативный код представления, `valueType` и `value`. `valueType` задаёт формат `value`:
+
+| `valueType` | `value` |
+|---|---|
+| `number` | Число |
+| `boolean` | `true` или `false` |
+| `text` | Ссылка на запись `rich-string` из `localization.content`, например `{ "_lid": "lc_title" }` |
+| `image` | Ссылка на запись `image` из `localization.content`, например `{ "_lid": "lc_avatar" }` |
+
+Каждый элемент `text` или `image` требует отдельной записи в `localization.content`: не используйте запись другого элемента или элемента повторно. В `values` записи используйте идентификаторы из `localization.locales` в качестве ключей. Ключи должны включать идентификатор из `localization.defaultLocale`. Например, если идентификаторы локалей — `loc_en` и `loc_de`, а `localization.defaultLocale` — `loc_en`, добавьте эту запись в `localization.content`:
+
+```json showLineNumbers title="JSON"
+"lc_title": { "kind": "rich-string", "values": { "loc_en": "Pick your age", "loc_de": "Wähle dein Alter" } }
+```
+
+Чтобы нативный вид получал разное значение для каждой локали, добавьте `"includeInLocalizations": true` к элементу `text` или `image`. Этот параметр хранит состояние флажка **Include in Localizations**. Без него флажок снят, и нативный вид получает значение локали по умолчанию во всех локалях.
+
+Каждый элемент `variableRows` имеет `id`, уникальный в списке, `fieldName`, который читает или отправляет ваш нативный код представления, `variableId` и `direction`. `variableId`, например `var_user_age`, — это `id`, который связанная переменная имеет в списке `variables` конфига. `direction` принимает одно из следующих значений:
+
+- `toView`: Нативный код вашего представления читает переменную. В Paywall Builder уравнение отображается как `name = variable`.
+- `toVariable`: Нативный код вашего представления отправляет значения в переменную. В Paywall Builder уравнение отображается как `variable = name`.
+- `both`: Нативный код вашего представления и читает переменную, и отправляет значения в неё. В Paywall Builder уравнение отображается как `name <-> variable`.
+
+Ограничения конструктора для [элементов Payload](flow-custom-element-data#add-read-only-content-to-the-native-view) и [уравнений](flow-custom-element-data#read-custom-variables-in-the-native-view) распространяются и на JSON. Например, два элемента Payload одного кастомного элемента не могут иметь одинаковое имя. Перед публикацией запустите [`flows config validate`](#adapty-flows-config-validate): каждая ошибка показывает путь к элементу Payload или уравнению.
 
 ## Пользовательские шрифты \{#custom-fonts\}
 
@@ -623,11 +732,11 @@ Adapty отклоняет восстановление и не вносит ни
 | Сообщение | Что делать |
 |---|---|
 | `This flow version is already the current draft.` | Выберите другую версию. |
-| `Flow version does not exist.` | Такого ID версии нет в списке версий этого флоу. Возьмите ID из [`flows versions list`](#adapty-flows-versions-list). |
-| `Flow version is already being published.` | Дождитесь окончания публикации, затем попробуйте восстановить снова. |
-| `This flow version uses deleted products: …` | Выберите версию, которая не использует удалённые продукты. |
+| `Flow version does not exist.` | Идентификатор версии отсутствует в списке версий этого флоу. Возьмите ID из [`flows versions list`](#adapty-flows-versions-list). |
+| `Flow version is already being published.` | Дождитесь окончания публикации, затем повторите восстановление. |
+| `This flow version uses deleted products: …` | Выберите версию, в которой они не используются. |
 | `This flow configuration was already updated by …` | Коллега изменил черновик после того, как вы его прочитали. Обновите список версий и повторите попытку. |
-| `Flow is deleted.` | Флоу архивирован. Сначала [восстановите его из архива](archive-flows#restore-a-flow) в дашборде. |
+| `Flow is deleted.` | Флоу заархивировано. Сначала восстановите его с помощью [`flows restore`](#adapty-flows-restore). |
 
 ## adapty flows duplicate \{#adapty-flows-duplicate\}
 

@@ -1,0 +1,144 @@
+---
+title: "Yerel bir kaydırıcıdan girişi özel bir değişkene kaydet"
+description: "Özel bir kaydırıcı girişi ekleyin ve yerel görünümünden seçilen her değeri açık flow'daki bir değişkene gönderin."
+metadataTitle: "Yerel bir kaydırıcıdan girişi özel bir değişkene kaydet | Flutter SDK | Adapty Dokümanları"
+---
+
+Bu tarifi takip ederek bir flow'a kaydırıcı (slider) ekleyin. Kullanıcılar kaydırıcıda haftalık antrenman hedeflerini seçer. Flow, hedefi bir [özel değişkene](flow-custom-element-data#save-user-input-to-a-custom-variable) kaydeder. Aynı ekrandaki metin, hedefi anında gösterir. Uygulamanız, kaydırıcıyı bir [özel öğe](flow-custom-elements) içinde yerel iOS veya Android görünümü olarak render eder.
+
+## Başlamadan önce \{#before-you-start\}
+
+- Uygulamanızı Adapty Flutter SDK 4.4 veya sonraki bir sürüme güncelleyin. Önceki SDK sürümleri, her özel element için [yedek içeriği](flow-custom-elements#set-fallback-content) gösterir.
+- Uygulamanızı flow'ları [getirmek](flutter-get-pb-paywalls) ve [görüntülemek](flutter-present-paywalls) için ayarlayın.
+- Özel elementler için uygulamanızın yerel kodunu, [Flutter kılavuzunda](flutter-flow-custom-elements#before-you-start) açıklandığı gibi yapılandırın.
+- Android'de, uygulama modülünüzde Material 3 ile Jetpack Compose (`androidx.compose.material3:material3`) dahil olmak üzere [projenizi ayarlayın](flutter-flow-custom-elements#set-up-your-android-project). Bu tarifte yer alan kaydırıcı görünümü bir composable'dır.
+
+<CustomElementInputBuilderSetup />
+
+## 3. Kaydırıcı görünümü oluşturun \{#create-the-slider-view\}
+
+Yedek düğmeler yerine yerel bir kaydırıcı görüntülemek için, `1` ile `7` arasında değerlere sahip olacak şekilde her platform için oluşturun. Kullanıcı her yeni değere sürüklediğinde veya dokunduğunda, kaydırıcı bu değeri `workouts` adıyla flow'a gönderir:
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+```swift showLineNumbers title="Swift"
+
+struct WorkoutSliderView: View {
+    let context: AdaptyUICustomElementContext
+
+    @State private var workouts = 3.0
+
+    var body: some View {
+        Slider(
+            value: Binding(
+                get: { workouts },
+                set: { newValue in
+                    workouts = newValue
+                    // the equation weekly_workouts = workouts writes this value
+                    context.sendMessage(["workouts": Int(newValue)])
+                }
+            ),
+            in: 1...7,
+            step: 1
+        )
+        .padding(.horizontal)
+    }
+}
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+```kotlin showLineNumbers title="Kotlin"
+
+@Composable
+fun WorkoutSlider(context: AdaptyCustomElementContext) {
+    var workouts by remember { mutableFloatStateOf(3f) }
+
+    Slider(
+        value = workouts,
+        onValueChange = { newValue ->
+            workouts = newValue
+            // the equation weekly_workouts = workouts writes this value
+            context.send(mapOf("workouts" to newValue.roundToInt()))
+        },
+        valueRange = 1f..7f,
+        steps = 5, // 5 intermediate stops between 1 and 7
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    )
+}
+```
+
+</TabItem>
+</Tabs>
+
+Dart kodunuzdan flow'a bir değer göndermek için, özel element bağlamının bir yöntemini kullanmak yerine, [flow view üzerindeki `sendAppMessage` metodunu](flow-app-values#send-values-from-a-custom-element) çağırın.
+
+## 4. Slider'ı özel elemente bağlayın \{#match-the-slider-to-the-custom-element\}
+
+Uygulamanızda zaten [uygulama genelinde bir resolver](flutter-flow-custom-elements#pass-the-resolver-to-the-sdk) varsa, bu resolver'ı Type `workout_slider` ve ID `weekly_workout_slider` olduğunda slider'ı döndürecek şekilde güncelleyin.
+
+Aksi takdirde, her platform için Type `workout_slider` ve ID `weekly_workout_slider` olduğunda slider'ı döndüren bir [resolver](flutter-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) yazın. Resolver aynı zamanda özel element bağlamını slider'a iletir:
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+```swift showLineNumbers title="Swift"
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        guard type == "workout_slider", id == "weekly_workout_slider" else {
+            return nil // another custom element: show the fallback
+        }
+        return AnyView(WorkoutSliderView(context: context))
+    }
+}
+```
+
+`AppDelegate.swift` dosyasında `AdaptyUI`'yi içe aktarın ve `application(_:didFinishLaunchingWithOptions:)` içinde, `super.application`'ı çağırmadan önce resolver'ı ayarlayın:
+
+```swift showLineNumbers title="ios/Runner/AppDelegate.swift"
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+```kotlin showLineNumbers title="Kotlin"
+
+class CustomElementsResolver : AdaptyCustomElementsResolver {
+    override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
+        if (type == "workout_slider" && id == "weekly_workout_slider") {
+            AdaptyCustomElementContent.compose { elementContext -> WorkoutSlider(elementContext) }
+        } else {
+            null // another custom element: show the fallback
+        }
+}
+```
+
+Uygulamanızda `Application` alt sınıfı yoksa, [bir tane oluşturun ve manifest dosyasına kaydedin](flutter-flow-custom-elements#pass-the-resolver-to-the-sdk). `Application` alt sınıfınızda `com.adapty.ui.AdaptyUI`'yi içe aktarın ve `onCreate` içinde çözümleyiciyi ayarlayın:
+
+```kotlin showLineNumbers title="App.kt"
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+</TabItem>
+</Tabs>
+
+## 5. Cihazda Test Edin \{#test-on-a-device\}
+
+Flow & Paywall Builder, uygulama kodunuzu çalıştıramaz; bu nedenle tuval yalnızca yedek içeriği gösterir. Slider'ı önizlemek için:
+
+1. [Flow'u yayınlayın](builder-save-publish). Önbelleğe alınmış sürüm yerine en son yayınlanan sürümü görmek için cihazı bir [test cihazı](test-devices) olarak kaydedin.
+2. Resolver'ı içeren bir uygulama derlemesi çalıştırın. Ekranı açın, slider'ı sürükleyin veya dokunarak `5` değerine getirin ve **Text** öğesinin `Target: 5 workouts per week` ifadesini gösterdiğini doğrulayın.
+
+`workout_slider` Türü ve ID'si `weekly_workout_slider` olan durumda Android'de `null`, iOS'ta `nil` döndürecek şekilde resolver'ı değiştirerek fallback'i test edin. Uygulamayı yeniden çalıştırın ve flow'u açın. **Set target to 5** butonuna dokunun ve **Text** öğesinin `Target: 5 workouts per week` gösterdiğini doğrulayın.
+
+Yedek yerine neden slider göründüğünü anlamak için Flutter kılavuzunun [Cihazda Test Et](flutter-flow-custom-elements#test-on-a-device) bölümündeki talimatları izleyin. **Text** öğesindeki sayı değişmiyorsa, özel öğe ayarlarının **Variables** bölümünde `weekly_workouts = workouts` denkleminin göründüğünü doğrulayın. Denklem orada varsa nedeni Xcode konsolunda veya Logcat'te arayın. [iOS](ios-flow-custom-elements#test-on-a-device) ve [Android](android-flow-custom-elements#test-on-a-device) kılavuzlarını takip edin.

@@ -84,9 +84,9 @@ Un flow llega a la pantalla en capas. Una precarga cubre la primera, exactamente
 
 `createFlowView` busca el diseño en tres lugares, en este orden:
 
-1. La caché de disco del SDK nativo, que persiste entre reinicios de la app.
-2. Tu [archivo de respaldo](capacitor-use-fallback-paywalls) para SDK 4.4 o posterior, si lo descargaste después de publicar por última vez el flow.
-3. Adapty, a través de la red. Esto implica una petición de ida y vuelta, incluso tras una precarga. La primera vez que la app muestra cada versión publicada del flow, el SDK nativo realiza esta solicitud y luego guarda el layout en la caché de disco.
+1. La caché de disco del SDK nativo, que se conserva entre reinicios de la app.
+2. Tu [archivo de respaldo](capacitor-use-fallback-paywalls) para SDK 4.4 o posterior, si lo descargaste después de publicar el flow por última vez.
+3. Adapty, a través de la red. Esto implica un viaje de ida y vuelta, incluso después de una precarga. El SDK nativo hace esta solicitud la primera vez que la app muestra cada versión publicada del flow y, en SDK 4.6 y posterior, cuando el layout no está disponible localmente después de que el usuario [cambia a otro idioma](capacitor-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk). Luego guarda el layout en la caché de disco.
 
 Cuando se activa el `loadTimeoutMs` de `createFlowView`, el SDK nativo no recurre al respaldo: solicita el layout de nuevo a la API de Adapty. `loadTimeoutMs` no limita esa segunda solicitud.
 
@@ -104,9 +104,31 @@ Un `getFlowForDefaultAudience` posterior lee la copia de la misma forma en que `
 
 Un flow descarga sus imágenes y vídeos desde Adapty. Para mostrar al instante el contenido multimedia de la primera pantalla, sírvelo directamente desde el bundle de la app. Es una buena forma de reutilizar recursos que ya tienes incluidos, como los visuales de un onboarding nativo existente.
 
-1. En el Flow & Paywall Builder, establece un [ID de multimedia personalizado](custom-media#custom-media-id) en la imagen o el vídeo. El archivo que subas allí se usará como respaldo.
+1. En el Flow & Paywall Builder, establece un [ID de medio personalizado](custom-media#custom-media-id) en la imagen o el vídeo. El archivo que subas ahí se usará como respaldo.
 2. Añade el archivo a los proyectos nativos: el bundle de la app iOS y la carpeta `assets` de Android.
-3. Cuando crees la vista del flow, pasa el archivo empaquetado para ese ID en `customAssets`:
+3. Cuando crees la vista del flow, pasa el archivo incluido en el bundle para ese ID en `customAssets`:
+
+<Tabs groupId="capacitor-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 o posterior" default>
+
+```typescript showLineNumbers
+
+// "welcome_video" is the custom media ID set in the Flow & Paywall Builder
+const bundledAssets: Record<string, AdaptyCustomAsset> = {
+  'welcome_video': {
+    type: 'video',
+    fileLocation: {
+      ios: { fileName: 'welcome.mp4' },
+      android: { relativeAssetPath: 'videos/welcome.mp4' },
+    },
+  },
+};
+
+const view = await createFlowView(flow, { preferredLocales: [...navigator.languages], customAssets: bundledAssets });
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```typescript showLineNumbers
 
@@ -124,6 +146,9 @@ const bundledAssets: Record<string, AdaptyCustomAsset> = {
 const view = await createFlowView(flow, { customAssets: bundledAssets });
 ```
 
+</TabItem>
+</Tabs>
+
 Los archivos incluidos en el bundle aumentan el tamaño de descarga de tu app, así que incluye solo los archivos multimedia que el usuario ve primero.
 
 Una imagen incluida en el bundle aparece de inmediato, pero el SDK sigue descargando la imagen subida en segundo plano.
@@ -136,8 +161,9 @@ Para la referencia completa de `customAssets`, consulta [Personalizar assets](ca
 
 Para mercados con conectividad deficiente de forma constante (zonas rurales, transporte público, regiones con problemas de enrutamiento):
 
-- Establece `fetchPolicy: 'return_cache_data_else_load'` en cada petición excepto la primera.
-- Configura un [paywall de respaldo](fallback-paywalls) para cada placement en el Adapty Dashboard.
-- Equilibra `loadTimeoutMs` entre velocidad y segmentación. Con un timeout más corto, los usuarios ven el respaldo antes. Con un timeout más largo, el flow con segmentación tiene más tiempo para cargarse.
+- Establece `fetchPolicy: 'return_cache_data_else_load'` en cada fetch excepto el primero.
+- Configura un [paywall de respaldo](fallback-paywalls) para cada placement en el Adapty dashboard.
+- Equilibra `loadTimeoutMs` entre velocidad y targeting. Con un timeout más corto, los usuarios ven el respaldo antes. Con un timeout más largo, el flow con targeting tiene más tiempo para cargarse.
+- Actualiza al SDK 4.6 o posterior. En los flows que admiten descargas por idioma, solo descarga el layout en el idioma predeterminado y en el primero que coincida con [`preferredLocales`](capacitor-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk).
 - [Mantén el flow ligero](flow-size), para que su layout se descargue antes.
 - No condicionar la visualización del flow a `adapty.getProfile()`. Llama a `getFlow` de forma independiente para que un perfil lento no bloquee la interfaz.

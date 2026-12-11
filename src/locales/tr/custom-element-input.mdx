@@ -1,0 +1,85 @@
+---
+title: "Yerel slider'dan gelen girdiyi özel bir değişkene kaydet"
+description: "Özel bir slider girişi ekle ve yerel görünümünden seçilen her değeri açık flow'daki bir değişkene gönder."
+metadataTitle: "Yerel slider'dan gelen girdiyi özel bir değişkene kaydet | iOS SDK | Adapty Dokümanları"
+---
+
+Bu tarifi takip ederek bir flow'a kaydırıcı (slider) ekleyin. Kullanıcılar haftalık antrenman hedeflerini kaydırıcı üzerinden seçer. Flow, bu hedefi bir [özel değişkene](flow-custom-element-data#save-user-input-to-a-custom-variable) kaydeder. Aynı ekrandaki metin, hedefi anında gösterir. Uygulamanız kaydırıcıyı bir [özel öğe](flow-custom-elements) içinde yerel SwiftUI görünümü olarak render eder.
+
+## Başlamadan önce \{#before-you-start\}
+
+- Uygulamanızı Adapty iOS SDK 4.4 veya sonraki bir sürüme güncelleyin. Daha eski SDK sürümleri, her özel element için [yedek içeriği](flow-custom-elements#set-fallback-content) gösterir.
+- Uygulamanızı flow'ları [getirmek](get-pb-paywalls) ve [görüntülemek](ios-present-paywalls) için ayarlayın.
+
+<CustomElementInputBuilderSetup />
+
+## 3. Slider görünümü oluşturma \{#create-the-slider-view\}
+
+Yedek düğmeler yerine native bir slider görüntülemek için `1` ile `7` arasında bir slider içeren SwiftUI view'ı oluşturun. Kullanıcı her yeni bir değere sürüklediğinde veya dokunduğunda, bu view değeri `workouts` adıyla flow'a gönderir:
+
+```swift showLineNumbers title="Swift"
+
+struct WorkoutSliderView: View {
+    let context: AdaptyUICustomElementContext
+
+    @State private var workouts = 3.0
+
+    var body: some View {
+        Slider(
+            value: Binding(
+                get: { workouts },
+                set: { newValue in
+                    workouts = newValue
+                    // the equation weekly_workouts = workouts writes this value
+                    context.sendMessage(["workouts": Int(newValue)])
+                }
+            ),
+            in: 1...7,
+            step: 1
+        )
+        .padding(.horizontal)
+    }
+}
+```
+
+Yerel görünüm dışında uygulama kodundan bir değer göndermek için, context'in `sendMessage` yöntemi yerine [uygulamanızın flow'u göstermek için kullandığı `AdaptyUI.FlowConfiguration` üzerinde `sendAppMessage` çağırın](flow-app-values#send-values-from-a-custom-element).
+
+## 4. Kaydırıcıyı özel öğeyle eşleştirin \{#match-the-slider-to-the-custom-element\}
+
+Uygulamanız zaten [uygulama genelinde bir resolver](ios-flow-custom-elements#set-an-app-wide-resolver) ayarlıyorsa, Tür `workout_slider` ve ID `weekly_workout_slider` olduğunda `WorkoutSliderView` döndürmek için bu resolver'ı güncelleyin. Zaten [bu flow'a bir resolver](ios-flow-custom-elements#attach-a-resolver-to-one-flow) geçiriyorsanız, o resolver'ı da aynı şekilde güncelleyin.
+
+Aksi takdirde, Tür `workout_slider` ve ID `weekly_workout_slider` olduğunda `WorkoutSliderView` döndüren bir [resolver](ios-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) yazın. Resolver ayrıca özel eleman bağlamını view'a iletir:
+
+```swift showLineNumbers title="Swift"
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        guard type == "workout_slider", id == "weekly_workout_slider" else {
+            return nil // başka bir özel element: yedeği göster
+        }
+        return AnyView(WorkoutSliderView(context: context))
+    }
+}
+```
+
+Her flow'da resolver'ı kullanmak için, uygulama başlangıcında ayarlayın:
+
+```swift showLineNumbers title="Swift"
+
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+## 5. Cihazda Test Edin \{#5-test-on-a-device\}
+
+Flow & Paywall Builder, uygulama kodunuzu çalıştıramaz, bu nedenle tuval yalnızca yedek içeriği gösterir. Slider'ı önizlemek için:
+
+1. [Flow'u yayınlayın](builder-save-publish). Önbelleğe alınmış bir sürüm yerine en son yayınlanan sürümü görmek için cihazı bir [test cihazı](test-devices) olarak kaydedin.
+2. Resolver'ı içeren bir uygulama derlemesi çalıştırın. Ekranı açın, slider'ı sürükleyin veya dokunarak `5` değerine getirin ve **Text** öğesinin `Target: 5 workouts per week` yazdığını doğrulayın.
+
+Fallback'i test etmek için resolver'ı, Type `workout_slider` ve ID `weekly_workout_slider` olduğunda `nil` döndürecek şekilde değiştirin. Uygulamayı tekrar çalıştırın ve flow'u açın. **Set target to 5** butonuna dokunun ve **Text** elementinin `Target: 5 workouts per week` gösterdiğini doğrulayın.
+
+Slider yerine neden fallback göründüğünü veya **Text** elementinin neden seçilen antrenman sayısını göstermediğini anlamak için iOS kılavuzundaki [Cihazda test etme](ios-flow-custom-elements#test-on-a-device) bölümündeki talimatları izleyin.

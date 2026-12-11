@@ -1,0 +1,162 @@
+---
+title: "Save input from a native slider to a custom variable"
+description: "Add a custom slider input, and send each selected value from its native view to a variable in the open flow."
+metadataTitle: "Save input from a native slider to a custom variable | Flutter SDK | Adapty Docs"
+---
+
+Follow this recipe to include a slider in a flow. Users pick their weekly workout goal on the slider. The flow saves the goal to a [custom variable](flow-custom-element-data#save-user-input-to-a-custom-variable). Text on the same screen shows the goal right away. Your app renders the slider as a native iOS or Android view in a [custom element](flow-custom-elements).
+
+## Before you start
+
+- Update your app to Adapty Flutter SDK 4.4 or later. Earlier SDK versions show the [fallback content](flow-custom-elements#set-fallback-content) for every custom element.
+- Set up your app to [fetch](flutter-get-pb-paywalls) and [display](flutter-present-paywalls) flows.
+- Set up the native code of your app for custom elements, as in the [Flutter guide](flutter-flow-custom-elements#before-you-start).
+- On Android, [set up your project](flutter-flow-custom-elements#set-up-your-android-project), including Jetpack Compose with Material 3 (`androidx.compose.material3:material3`) in your app module. The slider view in this recipe is a composable.
+
+<CustomElementInputBuilderSetup />
+
+## 3. Create the slider view
+
+To display a native slider instead of the fallback buttons, create it for each platform, with values from `1` to `7`. Each time the user drags or taps to a new value, the slider sends the value to the flow, with the name `workouts`:
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+```swift showLineNumbers title="Swift"
+import AdaptyUIBuilder
+import SwiftUI
+
+struct WorkoutSliderView: View {
+    let context: AdaptyUICustomElementContext
+
+    @State private var workouts = 3.0
+
+    var body: some View {
+        Slider(
+            value: Binding(
+                get: { workouts },
+                set: { newValue in
+                    workouts = newValue
+                    // the equation weekly_workouts = workouts writes this value
+                    context.sendMessage(["workouts": Int(newValue)])
+                }
+            ),
+            in: 1...7,
+            step: 1
+        )
+        .padding(.horizontal)
+    }
+}
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+```kotlin showLineNumbers title="Kotlin"
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Slider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.adapty.ui.AdaptyCustomElementContext
+import kotlin.math.roundToInt
+
+@Composable
+fun WorkoutSlider(context: AdaptyCustomElementContext) {
+    var workouts by remember { mutableFloatStateOf(3f) }
+
+    Slider(
+        value = workouts,
+        onValueChange = { newValue ->
+            workouts = newValue
+            // the equation weekly_workouts = workouts writes this value
+            context.send(mapOf("workouts" to newValue.roundToInt()))
+        },
+        valueRange = 1f..7f,
+        steps = 5, // 5 intermediate stops between 1 and 7
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    )
+}
+```
+
+</TabItem>
+</Tabs>
+
+To send a value to the flow from your Dart code, call [`sendAppMessage` on the flow view](flow-app-values#send-values-from-a-custom-element), instead of a method of the custom element context.
+
+## 4. Match the slider to the custom element
+
+If your app already sets an [app-wide resolver](flutter-flow-custom-elements#pass-the-resolver-to-the-sdk), update that resolver to return the slider when the Type is `workout_slider` and the ID is `weekly_workout_slider`.
+
+Otherwise, for each platform, write a [resolver](flutter-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) that returns the slider when the Type is `workout_slider` and the ID is `weekly_workout_slider`. The resolver also passes the custom element context to the slider:
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+```swift showLineNumbers title="Swift"
+import AdaptyUIBuilder
+import SwiftUI
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        guard type == "workout_slider", id == "weekly_workout_slider" else {
+            return nil // another custom element: show the fallback
+        }
+        return AnyView(WorkoutSliderView(context: context))
+    }
+}
+```
+
+In `AppDelegate.swift`, import `AdaptyUI` and set the resolver in `application(_:didFinishLaunchingWithOptions:)`, before you call `super.application`:
+
+```swift showLineNumbers title="ios/Runner/AppDelegate.swift"
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+```kotlin showLineNumbers title="Kotlin"
+import com.adapty.ui.AdaptyCustomElementContent
+import com.adapty.ui.AdaptyCustomElementsResolver
+
+class CustomElementsResolver : AdaptyCustomElementsResolver {
+    override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
+        if (type == "workout_slider" && id == "weekly_workout_slider") {
+            AdaptyCustomElementContent.compose { elementContext -> WorkoutSlider(elementContext) }
+        } else {
+            null // another custom element: show the fallback
+        }
+}
+```
+
+If your app has no `Application` subclass, [create one and register it in the manifest](flutter-flow-custom-elements#pass-the-resolver-to-the-sdk). In your `Application` subclass, import `com.adapty.ui.AdaptyUI` and set the resolver in `onCreate`:
+
+```kotlin showLineNumbers title="App.kt"
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+</TabItem>
+</Tabs>
+
+## 5. Test on a device
+
+The Flow & Paywall Builder can't run your app code, so its canvas only shows the fallback. To preview the slider:
+
+1. [Publish the flow](builder-save-publish). To see the latest published version instead of a cached one, register the device as a [test device](test-devices).
+2. Run a build of your app that includes the resolver. Open the screen, drag or tap the slider to `5`, and verify that the **Text** element shows `Target: 5 workouts per week`.
+
+To test the fallback, change the resolver to return `null` on Android or `nil` on iOS when the Type is `workout_slider` and the ID is `weekly_workout_slider`. Run the app again and open the flow. Tap the **Set target to 5** button and verify that the **Text** element shows `Target: 5 workouts per week`.
+
+To find out why the fallback appears instead of the slider, follow the instructions in the [Test on a device](flutter-flow-custom-elements#test-on-a-device) section of the Flutter guide. If the number in the **Text** element doesn't change, verify that the **Variables** section of the custom element settings shows the equation `weekly_workouts = workouts`. If the equation is there, find the cause in the Xcode console or Logcat. Follow the [iOS](ios-flow-custom-elements#test-on-a-device) and [Android](android-flow-custom-elements#test-on-a-device) guides.

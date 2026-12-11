@@ -74,11 +74,11 @@ const flow = await adapty.getFlow('main_paywall', {
 | Изображения, включая стоп-кадр вместо видеоэлемента | `createFlowView`, в фоне | Нет |
 | Видеофайлы | Системный плеер, при рендеринге экрана | SDK не кэширует |
 
-`createFlowView` ищет макет в трёх местах по порядку:
+`createFlowView` ищет макет в трёх местах, в следующем порядке:
 
-1. Дисковый кеш нативного SDK, который сохраняется между перезапусками приложения.
-2. Ваш [резервный файл](react-native-use-fallback-paywalls) для SDK 4.4 и новее, если вы загрузили его после последней публикации флоу.
-3. Adapty через сеть. Это требует отдельного запроса, даже после предзагрузки. При первом показе каждой опубликованной версии флоу нативный SDK выполняет этот запрос и сохраняет макет в дисковый кеш.
+1. Дисковый кэш нативного SDK, который сохраняется между перезапусками приложения.
+2. Ваш [резервный файл](react-native-use-fallback-paywalls) для SDK 4.4 или новее, если вы скачали его после последней публикации флоу.
+3. Adapty через сеть. Это требует сетевого запроса, даже после предзагрузки. Нативный SDK делает такой запрос при первом показе каждой опубликованной версии флоу, а в SDK 4.6 и новее — также после того, как пользователь [переключается на другую локаль](react-native-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk). После этого разметка сохраняется в дисковый кэш.
 
 Когда срабатывает `loadTimeoutMs` у `createFlowView`, нативный SDK не переключается на резервный вариант: он повторно запрашивает макет у Adapty API. `loadTimeoutMs` не ограничивает этот повторный запрос.
 
@@ -94,9 +94,35 @@ await adapty.preloadFlowsForDefaultAudience(['main_paywall']);
 
 Флоу загружает изображения и видео из Adapty. Чтобы медиа первого экрана отображалось мгновенно, раздавайте его из бандла приложения. Это удобно, если нужные ресурсы уже есть в приложении — например, визуалы существующего нативного онбординга.
 
-1. В Flow & Paywall Builder задайте [пользовательский медиаидентификатор](custom-media#custom-media-id) для изображения или видео. Файл, загруженный туда, остаётся как запасной вариант.
-2. Добавьте файл в нативные проекты: в бандл iOS-приложения и в папку `assets` Android.
-3. При создании представления флоу передайте бандловый файл для этого идентификатора в `customAssets`:
+1. В Flow & Paywall Builder задайте [пользовательский медиа-ID](custom-media#custom-media-id) для изображения или видео. Загруженный там файл останется резервным.
+2. Добавьте файл в нативные проекты: в бандл iOS-приложения и в папку `assets` на Android.
+3. При создании представления флоу передайте бандловый файл для этого ID в `customAssets`:
+
+<Tabs groupId="react-native-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 или новее" default>
+
+```typescript showLineNumbers
+// "welcome_video" is the custom media ID set in the Flow & Paywall Builder
+const bundledAssets: Record<string, AdaptyCustomAsset> = {
+  'welcome_video': {
+    type: 'video',
+    fileLocation: {
+      ios: { fileName: 'welcome.mp4' },
+      android: { relativeAssetPath: 'videos/welcome.mp4' },
+    },
+  },
+};
+
+const preferredLocales = getLocales().map((locale) => locale.languageTag);
+
+const view = await createFlowView(flow, {
+  preferredLocales,
+  customAssets: bundledAssets,
+});
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.0–4.4">
 
 ```typescript showLineNumbers
 // "welcome_video" is the custom media ID set in the Flow & Paywall Builder
@@ -113,7 +139,10 @@ const bundledAssets: Record<string, AdaptyCustomAsset> = {
 const view = await createFlowView(flow, { customAssets: bundledAssets });
 ```
 
-Файлы, добавленные в бандл, увеличивают размер загрузки приложения, поэтому включайте в него только медиа, которое пользователь видит первым.
+</TabItem>
+</Tabs>
+
+Файлы в бандле увеличивают размер загрузки приложения, поэтому включайте туда только медиа, которое пользователь видит первым.
 
 Встроенное изображение отображается мгновенно, однако SDK в фоне всё равно загружает загруженный вариант.
 
@@ -127,6 +156,7 @@ const view = await createFlowView(flow, { customAssets: bundledAssets });
 
 - Установите `fetchPolicy: 'return_cache_data_else_load'` для каждого запроса, кроме самого первого.
 - Настройте [резервный пейвол](fallback-paywalls) для каждого плейсмента в дашборде Adapty.
-- Подберите баланс `loadTimeoutMs` между скоростью и таргетингом. Чем короче таймаут — тем быстрее пользователь увидит резервный вариант. Чем длиннее — тем больше времени у целевого флоу на загрузку.
-- [Делайте флоу лёгким](flow-size), чтобы его разметка загружалась быстрее.
-- Не блокируйте отображение флоу вызовом `getProfile()`. Вызывайте `getFlow` независимо, чтобы медленная загрузка профиля не мешала интерфейсу.
+- Подбирайте `loadTimeoutMs` так, чтобы найти баланс между скоростью и точностью таргетинга. Чем короче таймаут, тем быстрее пользователь увидит резервный пейвол. Чем длиннее — тем больше времени есть на загрузку целевого флоу.
+- [Держите флоу лёгким](flow-size), чтобы его разметка загружалась быстрее.
+- Обновитесь до SDK 4.6 или новее. Он загружает разметку только для локали по умолчанию и для первой локали, совпадающей с [`preferredLocales`](react-native-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk).
+- Не блокируйте отображение флоу вызовом `getProfile()`. Вызывайте `getFlow` независимо, чтобы медленная загрузка профиля не задерживала интерфейс.

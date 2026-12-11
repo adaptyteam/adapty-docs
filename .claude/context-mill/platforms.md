@@ -32,7 +32,10 @@ checked-out branch, which can be stale or task-specific.
 ## ios
 source: `ios-sdk`
 
-**Version:** GA v4, tag `4.0.2` (established: `git describe --tags --long origin/master` →
+**Version (2026-12-02):** latest release `4.6.0` (GitHub releases, published 2026-12-02); `origin/release/4.6.0`
+is the release branch. The paragraph below is the 2026-08 state, kept for its 4.1 notes.
+
+**Version (2026-08):** GA v4, tag `4.0.2` (established: `git describe --tags --long origin/master` →
 `4.0.2-1-g706d185b`, i.e. `origin/master` is 1 commit past the `4.0.2` tag). **In flight:** 4.1 —
 `origin/release/4.1.0` exists on the remote (confirmed via `git ls-remote --heads origin`). Per prior
 session notes this line is attribution opt-in + API renames + promoted purchases return, tracked as
@@ -85,6 +88,11 @@ remote.
 
 ## flutter
 source: `flutter-sdk`
+
+**Version (2026-12-03):** latest release `4.4.1`. **In flight:** `4.6.0` on `feat/sdk-4.6` (PR #234, base
+`dev`), built on the native 4.5.0 bridge; the release moves to the native 4.6.0 SDKs. There is no Flutter
+4.5.x: commit `4a03094` bumped `4.5.0-dev.1` to `4.6.0-dev.1`. Its docs mirror the native 4.5 guides
+(`migration-to-flutter-sdk-46`). The paragraph below is the 2026-08 state.
 
 **Version:** GA v4, tag `4.0.1` (established: `pubspec.yaml`'s `version:` line on the checked-out
 branch reads `4.0.1`, and `git describe --tags --long origin/master` independently confirms

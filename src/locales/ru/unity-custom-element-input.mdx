@@ -1,0 +1,77 @@
+---
+title: "Сохранение значения из нативного слайдера в пользовательскую переменную"
+description: "Добавьте пользовательский ввод через слайдер и передавайте каждое выбранное значение из нативного представления в переменную открытого флоу."
+metadataTitle: "Сохранение значения из нативного слайдера в пользовательскую переменную | Unity SDK | Документация Adapty"
+---
+
+Следуйте этому рецепту, чтобы добавить слайдер в флоу. Пользователи выбирают еженедельную цель по тренировкам на слайдере. Флоу сохраняет цель в [custom variable](flow-custom-element-data#save-user-input-to-a-custom-variable). Текст на том же экране сразу отображает выбранное значение. Ваше приложение отрисовывает слайдер как нативный iOS- или Android-элемент в [custom element](flow-custom-elements).
+
+Этот рецепт переиспользует настройку флоу и нативный код слайдера из [рецепта для iOS](custom-element-input) и [рецепта для Android](android-custom-element-input).
+
+## Прежде чем начать \{#before-you-start\}
+
+- Обновите приложение до Adapty Unity SDK 4.4 или более поздней версии. В более ранних версиях SDK для каждого кастомного элемента отображается [резервный контент](flow-custom-elements#set-fallback-content).
+- Настройте приложение для [получения](unity-get-pb-paywalls) и [отображения](unity-present-paywalls) флоу.
+- Настройте приложение для работы с кастомными элементами, как описано в разделе [Отображение кастомных элементов с помощью Unity SDK](unity-flow-custom-elements).
+
+<CustomElementInputBuilderSetup />
+
+## 3. Добавьте нативный слайдер и резолвер \{#3-add-the-native-slider-and-resolver\}
+
+Чтобы отображать нативный слайдер вместо резервных кнопок, добавьте его вью и резолвер для каждой платформы — как показано на вкладках ниже. Если резолвер в вашем приложении уже задан, скопируйте только `WorkoutSliderView`, без кода резолвера, и обновите резолвер так, чтобы он возвращал слайдер, когда Type равен `workout_slider`, а ID — `weekly_workout_slider`.
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+В [рецепте для iOS](custom-element-input#3-create-the-slider-view) скопируйте `WorkoutSliderView` из шага 3 и `CustomElementsResolver` из шага 4. Сохраните Swift-код в `Assets/Plugins/iOS`. Резолвер передаёт контекст пользовательского элемента слайдеру.
+
+В той же папке создайте `CustomElements.swift` и задайте в нём резолвер:
+
+```swift showLineNumbers title="Assets/Plugins/iOS/CustomElements.swift"
+
+// Called once from C# at launch, before any flow is created.
+@_cdecl("RegisterCustomElements")
+public func RegisterCustomElements() {
+    Task { @MainActor in
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+    }
+}
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Java)">
+
+В вкладках **Java** раздела [рецепта для Android](android-custom-element-input#3-create-the-slider-view), скопируйте `WorkoutSliderView` из шага 3 и `CustomElementsResolver` из шага 4. Сохраните каждый класс в отдельном файле в `Assets/Plugins/Android`. В начале каждого файла укажите `package com.example.app;`. Резолвер передаёт контекст пользовательского элемента в слайдер.
+
+В той же папке создайте `CustomElements.java` и установите в нём резолвер:
+
+```java showLineNumbers title="Assets/Plugins/Android/CustomElements.java"
+package com.example.app;
+
+
+public final class CustomElements {
+
+    // Called once from C# at launch, before any flow is created.
+    public static void register(Context context) {
+        AdaptyUI.setCustomElementsResolver(new CustomElementsResolver());
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+Чтобы вызвать `RegisterCustomElements` и `CustomElements.register` при запуске приложения, добавьте C#-класс из раздела [Передача резолвера в SDK](unity-flow-custom-elements#pass-the-resolver-to-the-sdk) руководства по Unity.
+
+Чтобы передать значение во флоу из вашего C#-кода, вызовите [`SendAppMessage` на представлении флоу](flow-app-values#send-values-from-a-custom-element) вместо метода контекста пользовательского элемента.
+
+## 4. Тестирование на устройстве \{#test-on-a-device\}
+
+Flow & Paywall Builder не может выполнить код вашего приложения, поэтому на канвасе отображается только резервное значение. Чтобы проверить слайдер:
+
+1. [Опубликуйте флоу](builder-save-publish). Чтобы увидеть последнюю опубликованную версию вместо кэшированной, зарегистрируйте устройство как [тестовое](test-devices).
+2. Запустите сборку приложения с подключённым резолвером. Откройте экран, перетащите слайдер или нажмите на него, установив значение `5`, и убедитесь, что элемент **Text** отображает `Target: 5 workouts per week`.
+
+Чтобы протестировать резервный вариант, измените резолвер так, чтобы он возвращал `null` на Android или `nil` на iOS, когда Type равен `workout_slider`, а ID — `weekly_workout_slider`. Запустите приложение снова и откройте флоу. Нажмите кнопку **Set target to 5** и убедитесь, что элемент **Text** показывает `Target: 5 workouts per week`.
+
+Чтобы выяснить, почему вместо слайдера отображается резервный пейвол, следуйте инструкциям из раздела [Тест на устройстве](unity-flow-custom-elements#test-on-a-device) гайда по Unity. Если число в элементе **Text** не меняется, убедитесь, что в разделе **Variables** настроек кастомного элемента указано уравнение `weekly_workouts = workouts`. Если уравнение на месте, найдите причину в консоли Xcode или Logcat. Воспользуйтесь гайдами для [iOS](ios-flow-custom-elements#test-on-a-device) и [Android](android-flow-custom-elements#test-on-a-device).

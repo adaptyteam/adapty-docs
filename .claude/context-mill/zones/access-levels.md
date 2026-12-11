@@ -87,3 +87,5 @@ deliberately not repeated here.
   Fixing it means deciding where the production-facing version of the caveat belongs — a content decision,
   not a brief edit.
 
+
+- **2026-12-07 — manual grants and analytics (backend code, 2026-12-07).** A dashboard or server-side API grant creates no persisted transaction and no subscription or trial event; only the profile's access level changes and an access-level-updated event is created. Analytics sync only purchase, refund, renewal-status, billing and expiry events, so a grant adds no revenue and isn't counted as a purchase. Now stated in `give-access-level-to-specific-customer` ("Manual grants in analytics"). Not verified: how segment filters and the Active subscriptions chart treat granted profiles — left out of the article.
