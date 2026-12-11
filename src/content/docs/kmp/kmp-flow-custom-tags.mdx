@@ -27,6 +27,38 @@ The SDK reads the values once, when it creates the view, so they don't change wh
 <Tabs>
 <TabItem value="standalone" label="With Compose Multiplatform" default>
 
+<Tabs groupId="kmp-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+import androidx.compose.ui.text.intl.LocaleList
+import com.adapty.kmp.AdaptyUI
+import com.adapty.kmp.models.onError
+import com.adapty.kmp.models.onSuccess
+import kotlinx.coroutines.launch
+
+viewModelScope.launch {
+    val customTags = mapOf(
+        "username" to "DragonSlayer42",
+        "coins" to "1,250",
+    )
+    val preferredLocales = LocaleList.current.localeList.map { it.toLanguageTag() }
+
+    AdaptyUI.createFlowView(
+        flow = flow,
+        preferredLocales = preferredLocales,
+        customTags = customTags,
+    ).onSuccess { view ->
+        view.present()
+    }.onError { error ->
+        // handle the error
+    }
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
+
 ```kotlin showLineNumbers title="Kotlin Multiplatform"
 import com.adapty.kmp.AdaptyUI
 import com.adapty.kmp.models.onError
@@ -50,10 +82,60 @@ viewModelScope.launch {
 }
 ```
 
-To embed the flow in a Compose layout, pass the same `customTags` parameter to the `AdaptyUIFlowPlatformView` composable. If you pass a different `customTags` map, the composable creates a new view, and users return to the flow's first screen.
+</TabItem>
+</Tabs>
+
+To embed the flow in a Compose layout, pass the same `customTags` parameter to the [`AdaptyUIFlowPlatformView`](kmp-present-paywalls#embed-in-a-compose-layout) composable. If you pass a different `customTags` map, the composable creates a new view, and users return to the flow's first screen.
 
 </TabItem>
 <TabItem value="native" label="Without Compose Multiplatform">
+
+<Tabs groupId="kmp-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```kotlin showLineNumbers title="Kotlin Multiplatform (Android)"
+import androidx.core.os.LocaleListCompat
+import com.adapty.kmp.AdaptyUI
+import com.adapty.kmp.createNativeFlowView
+
+val customTags = mapOf(
+    "username" to "DragonSlayer42",
+    "coins" to "1,250",
+)
+val preferredLocales = LocaleListCompat.getAdjustedDefault().toLanguageTags().split(",")
+
+val nativeView = AdaptyUI.createNativeFlowView(
+    context = context,
+    viewModelStoreOwner = activity,
+    flow = flow,
+    observer = myFlowObserver,
+    preferredLocales = preferredLocales,
+    customTags = customTags,
+)
+```
+
+```kotlin showLineNumbers title="Kotlin Multiplatform (iOS)"
+import com.adapty.kmp.AdaptyUI
+import com.adapty.kmp.createNativeFlowView
+import platform.Foundation.NSLocale
+import platform.Foundation.preferredLanguages
+
+val customTags = mapOf(
+    "username" to "DragonSlayer42",
+    "coins" to "1,250",
+)
+val preferredLocales = NSLocale.preferredLanguages.map { it as String }
+
+val nativeView = AdaptyUI.createNativeFlowView(
+    flow = flow,
+    observer = myFlowObserver,
+    preferredLocales = preferredLocales,
+    customTags = customTags,
+)
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```kotlin showLineNumbers title="Kotlin Multiplatform (Android)"
 import com.adapty.kmp.AdaptyUI
@@ -92,6 +174,9 @@ val nativeView = AdaptyUI.createNativeFlowView(
 </TabItem>
 </Tabs>
 
+</TabItem>
+</Tabs>
+
 To change a custom tag value while the flow is open, or to use it in conditions and transitions:
 
 1. [Update your app to Adapty Kotlin Multiplatform SDK 4.4](migration-to-kmp-sdk-44) or later.
@@ -121,6 +206,95 @@ If your app already sets custom tag values for old Paywall Builder paywalls, rev
 Collect the weight and the height from the onboarding flow's `flow_user_input` events, as in [Process data from flows](kmp-flow-input). To know that the user reached the last screen, watch for a `flow_screen_showed` event with `is_last_screen` set to `true`, as in [Track flow screen views](kmp-flow-screen-views). When the user closes the onboarding flow after that screen, calculate the BMI. Then create the paywall's view, and pass the BMI for the `bmi` custom tag.
 
 The `flowViewDidReceiveAnalyticEvent` method parses the event parameters with the `kotlinx.serialization.json` library. If your project doesn't have this library yet, add `org.jetbrains.kotlinx:kotlinx-serialization-json` to your app's dependencies. Then implement the following methods on the observer you register with `AdaptyUI.setFlowsEventsObserver`:
+
+<Tabs groupId="kmp-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+import androidx.compose.ui.text.intl.LocaleList
+import com.adapty.kmp.Adapty
+import com.adapty.kmp.AdaptyUI
+import com.adapty.kmp.AdaptyUIFlowsEventsObserver
+import com.adapty.kmp.models.AdaptyUIFlowView
+import com.adapty.kmp.models.onError
+import com.adapty.kmp.models.onSuccess
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+class MyFlowsEventsObserver(
+    private val scope: CoroutineScope,
+) : AdaptyUIFlowsEventsObserver {
+
+    private val bodyAnswers = mutableMapOf<String, String>()
+    private var reachedLastScreen = false
+
+    override fun flowViewDidReceiveAnalyticEvent(
+        view: AdaptyUIFlowView,
+        name: String,
+        paramsJsonString: String,
+    ) {
+        if (name != "flow_user_input" && name != "flow_screen_showed") return
+
+        val params = Json.parseToJsonElement(paramsJsonString).jsonObject
+        if (name == "flow_screen_showed") {
+            if (params["is_last_screen"]?.jsonPrimitive?.booleanOrNull == true) {
+                reachedLastScreen = true
+            }
+            return
+        }
+        val elementId = params["element_id"]?.jsonPrimitive?.content ?: return
+        val value = params["value"]?.jsonPrimitive?.contentOrNull ?: return
+
+        bodyAnswers[elementId] = value
+    }
+
+    override fun flowViewDidDisappear(view: AdaptyUIFlowView) {
+        // The observer receives events from every flow. Reset `bodyAnswers` and
+        // `reachedLastScreen` whenever a flow disappears, so that the paywall
+        // doesn't open again when the user closes it.
+        val answers = bodyAnswers.toMap()
+        val finished = reachedLastScreen
+        bodyAnswers.clear()
+        reachedLastScreen = false
+
+        // Number inputs send their values as strings.
+        if (!finished) return
+        val weight = answers["weight"]?.toDoubleOrNull() ?: return
+        val height = answers["height"]?.toDoubleOrNull()?.takeIf { it > 0 } ?: return
+
+        val heightInMeters = height / 100
+        val bmi = weight / (heightInMeters * heightInMeters)
+        val bmiText = ((bmi * 10).roundToInt() / 10.0).toString()
+
+        scope.launch { showBmiPaywall(bmiText) }
+    }
+}
+
+suspend fun showBmiPaywall(bmi: String) {
+    Adapty.getFlow(placementId = "bmi_paywall").onSuccess { flow ->
+        AdaptyUI.createFlowView(
+            flow = flow,
+            preferredLocales = LocaleList.current.localeList.map { it.toLanguageTag() },
+            customTags = mapOf("bmi" to bmi),
+        ).onSuccess { view ->
+            view.present()
+        }.onError { error ->
+            // handle the error
+        }
+    }.onError { error ->
+        // handle the error
+    }
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```kotlin showLineNumbers title="Kotlin Multiplatform"
 import com.adapty.kmp.Adapty
@@ -202,6 +376,9 @@ suspend fun showBmiPaywall(bmi: String) {
     }
 }
 ```
+
+</TabItem>
+</Tabs>
 
 `toString` always uses a period as the decimal separator: "22.7". To use the separator of the user's locale, format the BMI with a locale-aware formatter on each platform, such as `java.text.NumberFormat` on Android and `NSNumberFormatter` on iOS.
 
