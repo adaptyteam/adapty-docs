@@ -60,12 +60,20 @@ The currency has these fields:
 | `name`, `description` | The display name and the optional description. |
 | `products_count` | The number of products that grant the currency. |
 | `updated_at` | The time of the last change, in milliseconds. Send it in `--expected-updated-at`, as [Protection against lost changes](#protection-against-lost-changes) describes. |
-| `mappings` | Only in `get`: the products that grant the currency, with the credits of each product. |
+| `mappings` | Only in `get`: the products that grant the currency, with the grant rules of each product. |
 
-A mapping sets how many credits one product grants:
+A mapping sets how one product grants credits, with its `rules`. Each rule has an `id`, a `trigger`, and its amount and expiry:
 
-- **`one-time`**: `credit_per_purchase` credits for each purchase of the product.
-- **`subscription`**: `credit_per_cycle` credits for each paid period. `expiring: true` makes the credits of a period expire when the subscription renews or ends. `credit_on_trial_start` gives the credits of a trial start, or `null` for none.
+| `trigger` | Product type | Amount and expiry | `expires` types |
+|---|---|---|---|
+| `purchase` | `one-time` | `amount` credits for each purchase. | `duration` |
+| `purchase_or_renewal` | `subscription` | `amount` credits for each paid period. | `period_end` |
+| `free_period_start` | `subscription` | `amount` credits at the start of each free period. | `period_end` |
+| `schedule` | `subscription` | `credit_schedule`: `amount` credits every `interval`, `day`, `week`, or `month`, while the subscription is paid. `stopped: true` stops the later credits. | `intervals` |
+
+Without `expires`, the credits never expire. `{"type": "duration", "value": "P12M"}` expires the credits after an ISO 8601 duration. `{"type": "period_end"}` expires them at the end of the paid period. `{"type": "intervals", "value": 4}` expires them 4 intervals after their scheduled credit. Adapty refuses another `expires` type, and a `schedule` interval that is longer than the billing period of the product. For what each rule does, see [Create a virtual currency](create-virtual-currency#link-products).
+
+The fields `credit_per_purchase`, `credit_per_cycle`, `expiring`, and `credit_on_trial_start` are deprecated: use `rules`. A read gives them a value only when the rules fit them, and `null` in other cases, for example for a mapping with a `schedule` rule.
 
 A mapping grants credits from the next purchase or renewal of its product, in production and in sandbox. Current subscribers get them at their next renewal. To give credits to existing users now, [grant a balance](grant-initial-balance) through the server-side API. For what each setting does, see [Create a virtual currency](create-virtual-currency#link-products).
 
@@ -82,26 +90,30 @@ adapty virtual-currencies create --app <app-id> --code GEMS --name "Gems" \
 
 `--code` takes letters, digits, and `_`, up to 32 characters, and it must be unique in the app. The CLI keeps the letter case as you type it, unlike the dashboard, which makes codes uppercase: `gems` and `GEMS` are two different codes. To match the currencies you create in the dashboard, use uppercase. The server-side API and the transaction and analytics filters need the code in the same case. `--name` takes up to 64 characters, and `--description` up to 256. `--file` is optional: without it, the currency has no mappings.
 
-The mappings file is a JSON list. Each item is a full mapping:
+The mappings file is a JSON list. Each item is a full mapping with all its rules:
 
 ```json title="mappings.json"
 [
   {
     "product_id": "<one-time-product-id>",
     "product_type": "one-time",
-    "credit_per_purchase": 100
+    "rules": [
+      { "trigger": "purchase", "amount": 100, "expires": { "type": "duration", "value": "P12M" } }
+    ]
   },
   {
     "product_id": "<subscription-product-id>",
     "product_type": "subscription",
-    "credit_per_cycle": 500,
-    "expiring": true,
-    "credit_on_trial_start": 50
+    "rules": [
+      { "trigger": "purchase_or_renewal", "amount": 500, "expires": { "type": "period_end" } },
+      { "trigger": "schedule", "credit_schedule": { "interval": "week", "amount": 20 } },
+      { "trigger": "free_period_start", "amount": 50 }
+    ]
   }
 ]
 ```
 
-In `create`, you can leave out `credit_on_trial_start`: a trial then grants no credits. The CLI checks the file before it sends anything. If the file isn't a JSON list with at least one item, the CLI exits with code 2.
+A new rule has no `id`. To change a rule that Adapty saved, give its `id` from `get`. The CLI checks the file before it sends anything. If the file isn't a JSON list with at least one item, the CLI exits with code 2.
 
 Before it creates the currency, the CLI shows the code, the mapped products, and that you can't delete the currency or change its code. It then asks for approval, as described in [Confirmation in scripts and agents](#confirmation-in-scripts-and-agents).
 
@@ -121,7 +133,7 @@ Give at least one of `--name`, `--description`, and `--clear-description`. A val
 adapty virtual-currencies mappings upsert <currency-id> --app <app-id> --file mappings.json
 ```
 
-The file has the form of the [create file](#create-a-currency), with 1 to 200 items. A currency has at most 200 mappings in total. Each item replaces the mapping of its product, or adds a mapping for a product that has none. Give every field of each item, also `credit_on_trial_start` (`null` for none). Adapty doesn't merge an item with the current mapping: it refuses an item with a missing or unknown field with exit code 4, and nothing changes. A mapping that the file doesn't name stays as it is. `mappings upsert` never removes a mapping.
+The file has the form of the [create file](#create-a-currency), with 1 to 200 items. A currency has at most 200 mappings in total. Each item replaces the mapping of its product with all its rules, or adds a mapping for a product that has none. A saved rule that the item doesn't name is removed. To keep a rule, give it with its `id`. Adapty doesn't merge an item with the current mapping: it refuses an item with a missing or unknown field with exit code 4, and nothing changes. A mapping that the file doesn't name stays as it is. `mappings upsert` never removes a mapping.
 
 Before it sends the change, the CLI reads the currency and shows each product that changes:
 
@@ -146,6 +158,8 @@ adapty virtual-currencies transactions list --app <app-id> \
 ```
 
 The period is required, at most 366 days, both days included. The days are days of `--timezone`, an IANA time zone name, or of the app time zone without it. Filter the transactions with `--currency-code`, `--operation`, `--feature`, and `--sandbox` or `--no-sandbox`. For the operation values, see [Operation](virtual-currencies#operation).
+
+A transaction of a [scheduled credit](create-virtual-currency#scheduled-credit) has the type `scheduled_credit` and shows the number of its credit in the schedule of the subscription, from 0.
 
 To read the transactions of one user, name the user with the Adapty profile ID in `--profile` or your own user ID in `--customer-user-id`, not both:
 
@@ -274,6 +288,7 @@ With `--json`, the error gives the `error_code`:
 | `error_code` | Cause | What to do |
 |---|---|---|
 | `virtual_currency_conflict` | The currency changed after the read whose `updated_at` the write sent. Nothing changed. | Read the currency with `get`, and decide again. |
+| `mapping_rules_not_expressible` | The item has the deprecated fields, and the saved mapping has rules that these fields can't express, such as a `schedule` rule. Nothing changed. | Read the currency with `get`, and send the item with `rules`. |
 | `invalid_date_range` | The period of `transactions list` is longer than 366 days, or the period of a transaction list ends before it starts. | Use a shorter period, or give a `--date-from` that isn't after `--date-to`. |
 | `cursor_filters_mismatch` | The cursor belongs to a page with another period, other filters, or another time zone. | Run the next page with the same flags as the first page. |
 | `invalid_cursor` | The value of `--cursor` isn't a cursor from Adapty. | Copy the cursor from the `More rows:` line, or from `meta.pagination.next_cursor`. |

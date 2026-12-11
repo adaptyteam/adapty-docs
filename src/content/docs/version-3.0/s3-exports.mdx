@@ -372,6 +372,10 @@ The virtual currency export uses its own credentials. If its daily upload fails,
 
 The file has these columns, in this order. Adapty adds new columns only at the end of the file.
 
+:::note
+A loader that refuses columns it doesn't know fails when Adapty adds a column. Set your loader to accept extra columns at the end of the file, or add the new columns to your table.
+:::
+
 | Column | Description |
 | :----- | :---------- |
 | **vc_transaction_id** | Adapty ID of the virtual currency transaction. All rows of one transaction have the same ID. This is not the `Idempotency-Key` of your API request. |
@@ -379,12 +383,12 @@ The file has these columns, in this order. Adapty adds new columns only at the e
 | **profile_id** | Adapty profile ID. |
 | **customer_user_id** | Customer user ID of the profile at the time of the export. Empty if the profile has no customer user ID or no longer exists. |
 | **operation** | The [operation](virtual-currencies#operation) of the transaction: `top_up`, `refund`, `spend`, `spend_reversal`, `reward`, `reward_reversal`, `exchange`, `expiry`, `migration`, or `adjustment`. Empty for a server-side API transaction sent without `operation`. |
-| **transaction_type** | How Adapty recorded the transaction, for example `store_purchase`, `subscription_renewal`, `trial_start`, or `api_transaction`. `subscription_renewal` is used for each paid period of a subscription, the first one too. |
+| **transaction_type** | How Adapty recorded the transaction, for example `store_purchase`, `subscription_renewal`, `trial_start`, `scheduled_credit`, or `api_transaction`. `subscription_renewal` is used for each paid period of a subscription, the first one too. `scheduled_credit` is a credit of a [scheduled credit](create-virtual-currency#scheduled-credit) rule. |
 | **currency_code** | Code of the virtual currency. |
 | **amount** | Change of the balance, as an integer. Positive for a credit, negative for a debit. |
 | **balance_after** | Balance of this currency on the profile after this change, as an integer. Never below 0. |
 | **store** | Store of the transaction: `app_store`, `play_store`, `stripe`, `paddle`, `adapty`, or the name of a custom store. Empty if the transaction has no store. |
-| **store_transaction_id** | Store transaction ID of the purchase. The same as **transaction_id** in the events table for this purchase. Empty if the transaction is not linked to a store purchase. |
+| **store_transaction_id** | Store transaction ID of the purchase. The same as **transaction_id** in the events table for this purchase. On a `scheduled_credit` row, the store transaction of the payment that paid for the credit. Empty if the transaction is not linked to a store purchase. |
 | **store_original_transaction_id** | Original store transaction ID of the purchase. All renewals of a subscription have the same value. Filled on the rows of a store purchase, its refund, and its expiry. |
 | **product_id** | Store product ID of the purchase. Empty if the row has no store transaction, or if Adapty has no record of the purchase. |
 | **expires_at** | Time when the credited amount expires, in UTC, in `YYYY-MM-DD HH:MM:SS.ffffff+00:00` format, for example `2026-04-07 14:05:09.000000+00:00`. Filled only on credit rows that expire. |
@@ -393,6 +397,11 @@ The file has these columns, in this order. Adapty adds new columns only at the e
 | **customer_placement_id** | The `customer_placement_id` of the transaction. |
 | **is_sandbox** | `true` for a sandbox transaction, `false` for a production transaction. |
 | **metadata** | The `metadata` of the transaction, as one JSON value in one cell. Empty if the transaction has no metadata. |
+| **credit_source_class** | On a credit row, where the credits come from: `included` for the credits of a subscription and for grants through the server-side API or the dashboard, or `purchased` for the credits of a one-time product. Empty on other rows. For a credit recorded before this column was added, Adapty gives `purchased` when **transaction_type** is `store_purchase`, and `included` for other credits. |
+| **expiry_mode** | On a credit row, how the credits expire: `never`, `period_end` (at the end of the paid period), `duration` (after a duration), `date` (at a date), or `intervals` (after a number of scheduled credit intervals). Empty on other rows. For a credit recorded before this column was added, Adapty gives `period_end` when **expires_at** is filled, and `never` when it is empty. |
+| **is_top_up** | On a credit row, `true` for the [top-up](create-virtual-currency#product-changes) of a paid product change, and `false` for other credits. Empty on other rows. |
+| **slot_index** | On a `scheduled_credit` row, the number of the credit in the schedule of the subscription, from 0. Credit 0 comes with the first payment. Empty on other rows. |
+| **scheduled_at** | On a `scheduled_credit` row, the time when the credit was due, in UTC, in `YYYY-MM-DD HH:MM:SS.ffffff+00:00` format. **created_at** can be later, for example when the store reported the payment late. Empty on other rows. |
 
 ### Join with the events table
 
@@ -437,10 +446,12 @@ A credit row has no matching event if the events export is off, if the events ex
 
 One purchase can credit more than one currency. Each currency gets its own credit row, and all these rows join the same event. To sum revenue, count each **store_transaction_id** once.
 
+A `scheduled_credit` row has the **store_transaction_id** of the payment that paid for it, so it joins the purchase event of that payment too, and counts its revenue again. To leave scheduled credits out of the join, add a condition to the `WHERE` clause of the query: **transaction_type** isn't `scheduled_credit`.
+
 ### Limitations
 
 - **No prices or refund amounts**: The virtual currency file has no purchase price and no refund amount. To get the price, [join the credit row with the events table](#join-with-the-events-table).
-- **Don't add up credits from the two files**: The **virtual_currency_credits** column of the [events](#table-structure) file and the credit rows of the virtual currency file show the same purchase credits. To count credits, use one of them, not both. Their totals can differ: the events file has only the credits of purchases, and only for the events that its settings export, while the virtual currency file has every balance change, including grants through the API and manual adjustments in the dashboard.
+- **Don't add up credits from the two files**: The **virtual_currency_credits** column of the [events](#table-structure) file and the credit rows of the virtual currency file show the same purchase credits. To count credits, use one of them, not both. Their totals can differ: the events file has only the credits of purchases, and no scheduled credits, and only for the events that its settings export, while the virtual currency file has every balance change, including grants through the API and manual adjustments in the dashboard.
 - **No link between a spend and its credits**: The file doesn't show which credits a spend used, for example, purchased or granted credits.
 - **Refund rows show only the credits taken back**: A refund row shows the credits that Adapty took back from the balance. Its **amount** can be smaller than the credits that the purchase granted, for example, when the user spent part of them. If no credits were left, the file has no refund row.
 - **No refund row for a subscription upgrade**: A refund that comes from a subscription upgrade takes back no credits. The file has no refund row for it.
