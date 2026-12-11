@@ -197,12 +197,16 @@ right shape, not a reusable: a 50-row table inside a callout would be unreadable
    changes webhook or export behavior should check whether either agent guide needs a matching update,
    even though neither article is in this roster.
 6. **The "Virtual currency transactions" section of `s3-exports` and `google-cloud-storage` is a
-   maintained duplicate (added 2026-11-19).** Both pages carry the same setup steps, 19-column table,
+   maintained duplicate (added 2026-11-19).** Both pages carry the same setup steps, column table (19
+   columns; 24 from 2026-12-11, when the five scheduled credit columns were added at the end, product spec,
+   unconfirmed in backend code),
    example SQL join with the events table, and limitations, adapted only for the destination's name and
    credential fields. Edit both. The column order is a contract with customer loaders: product decision
    (2026-11-19) that a new column goes only at the end. `virtual-currencies` (zone
    `products-and-offers`) links to both sections by the anchor `#virtual-currency-transactions`, so a
-   heading rename there breaks that link.
+   heading rename there breaks that link. Since 2026-12-11 both pages also tell the reader to leave
+   `scheduled_credit` rows out of the join, in prose: a scheduled credit carries the store transaction of
+   the payment that paid for it. The example SQL is unchanged, because code samples are the developers' call.
 7. **`subscription_deferred` covers both stores since 2026-10-15** (backend code, checked 2026-11-10): a
    Google Play deferral, and an App Store renewal date extension made through the App Store Server API.
    The extension moves the subscription's expiration date and the access level with it. The event's
