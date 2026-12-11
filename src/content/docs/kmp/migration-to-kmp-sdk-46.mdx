@@ -1,0 +1,181 @@
+---
+title: "Migrate Adapty Kotlin Multiplatform SDK to v4.6"
+description: "Migrate to Adapty Kotlin Multiplatform SDK v4.6: pass the user's languages to createFlowView, createNativeFlowView, and AdaptyUIFlowPlatformView instead of one locale, and check what users see differently."
+metadataTitle: "Migrating to Adapty Kotlin Multiplatform SDK v4.6 | Adapty Docs"
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+To update your app from Adapty Kotlin Multiplatform SDK 4.4 to 4.6, set the `adapty-kmp` version to `4.6.0`, and apply every change in this guide. An app on 4.3 or earlier needs the [v4.4 changes](migration-to-kmp-sdk-44) first.
+
+In 4.6, `createFlowView`, `createNativeFlowView`, and `AdaptyUIFlowPlatformView` require a list of languages in `preferredLocales`, instead of an optional locale code in `locale`. The SDK [selects a localization of the flow from this list](kmp-localizations-and-locale-codes).
+
+:::warning
+The build fails until you pass [`preferredLocales`](#replace-locale-with-the-users-languages) to every `createFlowView` and `createNativeFlowView` call and `AdaptyUIFlowPlatformView` composable. After you fix the build, SDK 4.6 matches the user's languages to the locales of your flows more closely. As a result, [the locale that existing users see can change](#what-users-see-after-the-update).
+:::
+
+## Quick reference
+
+| Before | After |
+|---|---|
+| `AdaptyUI.createFlowView(flow = flow, locale = "fr")` | `AdaptyUI.createFlowView(flow = flow, preferredLocales = preferredLocales)`, with `preferredLocales` from `LocaleList.current` |
+| `AdaptyUIFlowPlatformView(flow = flow, locale = "fr")` | `AdaptyUIFlowPlatformView(flow = flow, preferredLocales = preferredLocales)` |
+| `AdaptyUI.createNativeFlowView(…, locale = "fr")` | `AdaptyUI.createNativeFlowView(…, preferredLocales = preferredLocales)` |
+| `locale`: optional | `preferredLocales`: required |
+| No `locale`: users see `en`, even when the default locale of the flow is another language. Without `en` in the flow, users see the default locale | `preferredLocales = emptyList()`: with the default strategy, all users see the flow in its default locale, whatever their device languages |
+| `AdaptyUIFlowView.locale`: the code that your app passed, or the default locale when the flow lacks this code | `AdaptyUIFlowView.locale`: the code of the localization that the SDK selected, such as `en` for `en-GB` |
+| No strategy parameter | `localizationStrategy`, optional. The default, `AdaptyUILocalizationStrategy.AUTO`, fits most apps. |
+| On iOS, `setFallback` and `createFlowView` fail with `AdaptyErrorCode.UNKNOWN` when a file isn't in the app bundle, and embedded views report `UNKNOWN` to `onDidReceiveError` or `flowViewDidReceiveError` | `setFallback` fails with `AdaptyErrorCode.DECODING_FAILED`. `createFlowView` fails with `AdaptyErrorCode.WRONG_PARAMETER`, and embedded views report `WRONG_PARAMETER` to `onDidReceiveError` or `flowViewDidReceiveError` |
+| On Android, an embedded view stays empty when its flow fails to load | Embedded views report the error to `onDidReceiveError` or `flowViewDidReceiveError`, as on iOS |
+
+## Update the SDK
+
+Update the version, and sync the project:
+
+```toml showLineNumbers title="libs.versions.toml"
+[versions]
+adapty-kmp = "4.6.0"
+```
+
+If your iOS app target has the AdaptySDK-iOS Swift package for [custom elements](kmp-flow-custom-elements#set-up-your-ios-project), change the version of the package to `4.6.1`.
+
+## Replace `locale` with the user's languages
+
+In 4.6, `createFlowView`, `createNativeFlowView`, and `AdaptyUIFlowPlatformView` take a `preferredLocales` list instead of `locale`. The `preferredLocales` parameter is required. For a Kotlin call with `locale` or without either parameter, the compiler reports:
+
+```text
+No value passed for parameter 'preferredLocales'.
+```
+
+For a call with `locale`, the compiler also reports `No parameter with name 'locale' found.` When a call passes the locale code by position, such as `createFlowView(flow, "fr")`, the compiler reports a type mismatch for that argument instead of both errors.
+
+Update every `createFlowView` and `createNativeFlowView` call and every `AdaptyUIFlowPlatformView` composable. The `locale` parameter of `getOnboarding` doesn't change.
+
+To read the device languages in the order that the user set, use `LocaleList.current` from Compose Multiplatform (`androidx.compose.ui.text.intl.LocaleList`). Without Compose Multiplatform, read the device languages on each platform, as shown in [Pass the user's languages to the SDK](kmp-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk).
+
+<Tabs>
+<TabItem value="create-flow-view" label="createFlowView" default>
+
+```diff showLineNumbers
++ val preferredLocales = LocaleList.current.localeList.map { it.toLanguageTag() }
++
+  AdaptyUI.createFlowView(
+      flow = flow,
+-     locale = "fr",
++     preferredLocales = preferredLocales,
+  )
+```
+
+</TabItem>
+<TabItem value="platform-view" label="AdaptyUIFlowPlatformView">
+
+```diff showLineNumbers
+  AdaptyUIFlowPlatformView(
+      flow = flow,
+-     locale = "fr",
++     preferredLocales = LocaleList.current.localeList.map { it.toLanguageTag() },
+  )
+```
+
+</TabItem>
+<TabItem value="native-android" label="createNativeFlowView (Android)">
+
+```diff showLineNumbers
+  val nativeView = AdaptyUI.createNativeFlowView(
+      context = context,
+      viewModelStoreOwner = activity,
+      flow = flow,
+      observer = myFlowObserver,
+-     locale = "fr",
++     preferredLocales = LocaleListCompat.getAdjustedDefault().toLanguageTags().split(","),
+  )
+```
+
+</TabItem>
+<TabItem value="native-ios" label="createNativeFlowView (iOS)">
+
+In Swift, the parameters of `createNativeFlowView` have no default values, so pass `localizationStrategy` too:
+
+```diff showLineNumbers
+  let nativeView = AdaptyUI.shared.createNativeFlowView(
+      flow: flow,
+      observer: MyFlowObserver(),
+-     locale: "fr",
++     preferredLocales: Locale.preferredLanguages,
++     localizationStrategy: AdaptyUILocalizationStrategy.companion.AUTO,
+      customLayoutId: nil,
+      customTags: nil,
+      customTimers: nil,
+      customAssets: nil,
+      productPurchaseParams: nil
+  )
+```
+
+</TabItem>
+</Tabs>
+
+What your app passed in 4.4 determines what to pass in 4.6:
+
+- If your app passed a device value, such as `Locale.getDefault().toLanguageTag()` or `NSLocale.currentLocale.localeIdentifier`, pass the list from `LocaleList.current` instead. Delete any code that converted the value: case and separators don't matter in 4.6.
+- If your app passed a language that the user selected in the app, put it first: `listOf(selectedLanguage)`, then the list from `LocaleList.current`. When a flow from the Flow & Paywall Builder lacks that language, the SDK tries the device's languages.
+- If your app passed a fixed code, such as `"fr"`, put it in a list: `preferredLocales = listOf("fr")`.
+- If your app created a flow view without `locale`, add `preferredLocales` with the list from `LocaleList.current`. To show `en` as in 4.4, pass `listOf("en")` instead.
+
+To show the flow in the language of the UI of your app instead of the device languages, pass only that language. To compare the two lists, read [Pass the user's languages to the SDK](kmp-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk).
+
+To show every user the flow in its default locale, use the default strategy and pass an empty list: `preferredLocales = emptyList()`.
+
+In Kotlin code, you don't need to pass `localizationStrategy`. Without it, the SDK uses `AdaptyUILocalizationStrategy.AUTO`, which is suitable for flows from the Flow & Paywall Builder and for paywalls from the old Paywall Builder. The [other strategies](kmp-localizations-and-locale-codes#select-a-localization-strategy) change how the SDK matches languages.
+
+## What users see after the update
+
+The following table compares the locale that users see on SDK 4.4 and on SDK 4.6, with the default `localizationStrategy`:
+
+| The app passes | The flow has | 4.4 | 4.6 |
+|---|---|---|---|
+| No languages: no `locale` in 4.4, `emptyList()` in 4.6 | Any locales | `en`, if the flow has it; otherwise, the default locale | The default locale |
+| A code with another case or separator, such as `pt_BR` | `pt-BR` | The default locale | `pt-BR` |
+| A regional code, such as `pt-BR` | The language without a region, such as `pt` | The default locale | `pt` |
+| A regional code that implies a script, such as `zh-TW` | The script, such as `zh-hant` | The default locale | `zh-hant`; on paywalls from the old Paywall Builder, the default locale |
+| Several languages, such as `fr`, then `de` | `de`, but not `fr` | The default locale | `de`; on paywalls from the old Paywall Builder, the default locale |
+
+App versions on SDK 4.1–4.4 keep exact matching against your flows until users update the app.
+
+:::important
+You cannot replicate the exact matching of SDK v4.4 with the `LEGACY` strategy. Expect differences in what users see — the new matches should offer a better experience for most users.
+:::
+
+To see which localization appears on a device, read `AdaptyUIFlowView.locale`. In 4.6, it contains the code of the localization that the SDK selected, such as `en` for `en-GB`. For a test procedure, read [Test which localization a user sees](kmp-localizations-and-locale-codes#test-which-localization-a-user-sees).
+
+## Review the locales of your flows
+
+SDK 4.6 displays your published flows with their current locales. To show users each flow in a language they read, follow three rules:
+
+- Translate the default locale fully. Users see it when the flow has none of their languages. To view or change the default, read [Set the default locale](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale).
+- For apps on any Adapty SDK from 4.0 to 4.4, keep every locale code that they pass. Those apps match the code exactly.
+- To show a flow with `zh` on devices set to Traditional Chinese, add [`zh-hant`](kmp-localizations-and-locale-codes#select-codes-for-chinese-spanish-and-portuguese). SDK 4.6 only matches `zh` to Simplified Chinese. Without `zh-hant`, users on these devices see their next preferred language that the flow has, or the default locale.
+
+## Present and close views on iOS
+
+In 4.6, the calls that present and close views change on iOS when the in-app browser, a dialog, or another screen is open over a flow or onboarding view:
+
+- `AdaptyUI.presentFlowView()`, `view.present()`, and `AdaptyUI.presentOnboardingView()` fail for that view with an `AdaptyError` with code `3001` (`AdaptyErrorCode.WRONG_PARAMETER`), as they do for any view that's already presented. In 4.4, these calls terminated the app.
+- `AdaptyUI.dismissFlowView()`, `view.dismiss()`, `AdaptyUI.dismissOnboardingView()`, `AdaptyUI.destroyFlowView()`, and `view.destroy()` close the view together with the screen over it. In 4.4, only that screen closed.
+
+## Handle the error codes of missing files on iOS
+
+In 4.6, iOS apps receive a new error code when a file that a call refers to isn't in the app bundle:
+
+| Call | File | Code in 4.4 | Code in 4.6 |
+|---|---|---|---|
+| `Adapty.setFallback` | The iOS [fallback file](kmp-use-fallback-paywalls) | `0` (`AdaptyErrorCode.UNKNOWN`) | `2006` (`AdaptyErrorCode.DECODING_FAILED`) |
+| `createFlowView`, `createNativeFlowView`, and `AdaptyUIFlowPlatformView` | An asset from `localImageResource` or `localVideoResource` in the [`customAssets`](kmp-get-pb-paywalls#customize-assets) parameter | `0` (`AdaptyErrorCode.UNKNOWN`) | `3001` (`AdaptyErrorCode.WRONG_PARAMETER`) |
+
+`AdaptyUIFlowPlatformView` reports code `3001` to `onDidReceiveError`, and a view from `createNativeFlowView` reports it to the `flowViewDidReceiveError` method of your observer. If your code compares the error code of these calls with `AdaptyErrorCode.UNKNOWN`, compare it with the 4.6 codes instead.
+
+## Handle load errors of embedded flows on Android
+
+In 4.6, Android apps receive an error when an embedded flow fails to load, as iOS apps do. [`AdaptyUIFlowPlatformView`](kmp-present-paywalls#embed-in-a-compose-layout) reports the error to `onDidReceiveError`, and a view from `createNativeFlowView` reports it to the `flowViewDidReceiveError` method of your observer. In 4.4, the embedded view stayed empty on Android, without an error.
+
+When your app receives this error, remove the view from your layout, and show your own content. For a view from `createNativeFlowView`, [call `dispose()`](kmp-present-paywalls#dispose-the-view) when you remove it. To keep the flow open on a script error, don't remove the view when the error code is `AdaptyErrorCode.JS_EXCEPTION`.
