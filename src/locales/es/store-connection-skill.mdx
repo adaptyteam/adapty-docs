@@ -1,0 +1,160 @@
+---
+title: "Skill de agente para la conexión con el store"
+description: "Instala el skill de conexión con el store para que tu herramienta de IA conecte una app de Adapty con App Store y Google Play: las claves del store, la URL de notificación, el tema Pub/Sub para Play Console y una notificación de prueba."
+metadataTitle: "Skill de Agente para la Conexión con el Store | Documentación de Adapty"
+---
+
+Adapty valida las compras y se entera de las renovaciones, reembolsos y cancelaciones solo cuando tu app está conectada a cada store en la que vende. Las claves del store deben estar en Adapty, y el store debe enviar sus notificaciones de servidor a Adapty. El skill de conexión de stores te guía por todo esto desde tu herramienta de IA, en orden, desde el estado de conexión hasta recibir una notificación de prueba. Tú creas las claves en App Store Connect, Google Cloud y Play Console. El agente escribe cada archivo de clave en Adapty mediante su ruta y te indica qué configurar en cada consola. El skill funciona a través de los [comandos CLI `adapty stores`](developer-cli-stores). Puedes conectar los stores con la CLI de Adapty o desde el dashboard: el [servidor Adapty MCP](adapty-mcp) no admite claves de store.
+
+:::note
+El skill indica al agente que nunca abra, imprima ni copie el contenido de un archivo de clave, y que nunca te pida que pegues una clave en el chat. Para impedir que las herramientas de archivos del agente lean los archivos de clave, [añade reglas de permisos para ellos](#keep-the-key-files-away-from-the-agent). El agente solo proporciona la ruta del archivo a la CLI de Adapty, que envía el archivo a Adapty. El agente puede buscar un archivo de clave por su nombre sin abrirlo y sugerir el ID de clave a partir del nombre de un archivo de clave de Apple, y tú confirmas la ruta y el ID de clave antes de la escritura. Cuando un comando `stores` rechaza una entrada, su error nunca muestra un valor que hayas introducido.
+:::
+
+## Qué puedes preguntar \{#what-you-can-ask\}
+
+Pregunta como lo harías con un compañero de trabajo. No hace falta que menciones el skill:
+
+```
+Connect my app to the App Store.
+
+Connect Google Play to Adapty.
+
+Here is my .p8 file. Write my In-App Purchase key to Adapty.
+
+What topic do I paste in Play Console?
+
+Send a test notification.
+
+Is my store connected?
+
+Adapty gets no renewals.
+
+Replace my In-App Purchase key.
+```
+
+<AgentChat title="store-connection" caption="Ejemplo de conversación con una app de muestra. Tu app y configuración pueden ser distintas.">
+<ChatTurn role="user">Conecta mi app al App Store. La clave de compra in-app está en ~/keys/SubscriptionKey_ABC123DEFG.p8.</ChatTurn>
+<ChatTurn role="tool" summary="Leer la conexión con el store">
+
+- `adapty stores status`
+
+</ChatTurn>
+<ChatTurn role="agent">
+
+El App Store tiene el bundle ID y el Apple App ID, pero aún no tiene la clave de compra in-app. Esa clave viene a continuación.
+
+**Antes de usar el archivo de clave**, puedes impedir que mis herramientas de archivo lean tus archivos de clave. Añade estas reglas a `permissions.deny` en `~/.claude/settings.json`:
+
+```json
+"Read(//**/*.p8)", "Read(//**/AuthKey_*)", "Read(//**/app-store-shared-secret*)"
+```
+
+El ID de clave es ABC123DEFG, tomado del nombre del archivo. También necesito el ID del emisor: está en App Store Connect, encima de la lista de claves, en **Users and Access** > **Integrations** > **In-App Purchase**.
+
+</ChatTurn>
+<ChatTurn role="user">Añadí las reglas. El issuer ID es 57246542-96fe-1a63-e053-0824d011072a.</ChatTurn>
+<ChatTurn role="confirm" summary="Escribir la clave de compras in-app">
+
+Escribe la clave de In-App Purchase en Adapty para tu app.
+
+- Archivo: SubscriptionKey_ABC123DEFG.p8 (te paso la ruta; no la abro)
+- Key ID ABC123DEFG, issuer ID 57246542-…
+- Dos ajustes en Adapty reciben esta clave: la clave de In-App Purchase y la clave de ofertas promocionales (es la misma clave, para que Adapty también pueda firmar ofertas promocionales).
+- A partir de ahora, Adapty validará las compras de App Store de la app con esta clave.
+
+¿Lo escribo?
+
+1. Yes
+2. No
+
+</ChatTurn>
+</AgentChat>
+
+## Antes de empezar \{#before-you-start\}
+
+- **Acceso a las consolas de la store**: Cada clave la generas tú directamente en App Store Connect, Google Cloud y Play Console.
+
+## Mantén los archivos de claves fuera del agente \{#keep-the-key-files-away-from-the-agent\}
+
+Antes del primer paso clave, el skill te muestra las reglas de permisos sugeridas para tu herramienta de IA. Con estas reglas, las herramientas de archivos del agente no pueden leer los archivos de claves del store. En Claude Code, añade las reglas a la lista `permissions.deny` en `~/.claude/settings.json`, para todos tus proyectos:
+
+- `Read(//**/*.p8)` para los archivos de clave de Apple
+- `Read(//**/AuthKey_*)` para los archivos de clave de la API de App Store Connect
+- La ruta completa de tu archivo JSON de cuenta de servicio de Google, por ejemplo `Read(~/Downloads/my-project-1a2b3c4d5e6f.json)`. Si aún no tienes el archivo, usa `Read(//**/*service-account*.json)` y guarda el archivo de clave con un nombre que coincida.
+- `Read(//**/app-store-shared-secret*)` para el secreto compartido de App Store. El skill te pide que guardes el secreto compartido en un archivo de texto llamado `app-store-shared-secret.txt`.
+
+En Claude Code, una regla como `Read(**/*.p8)` solo aplica en la carpeta donde se ejecuta el agente y sus subcarpetas. Los archivos clave suelen estar en la carpeta `Downloads`, por lo que las reglas de Apple y la regla del secreto compartido empiezan con `//**/`, que busca archivos en todas las carpetas. En otra herramienta de IA, añade las mismas reglas en su configuración de permisos, si las tiene.
+
+Tú decides si añadir las reglas. Una regla de denegación detiene las herramientas de archivo del agente y los comandos de shell que Claude Code reconoce, como `cat`. No detiene cada programa que el agente puede ejecutar en un shell, por lo que el skill solo proporciona la ruta de cada archivo a la CLI. Cuando el sandbox de Claude Code está activado, las reglas también impiden que el comando `adapty` en el sandbox lea el archivo de clave. Luego deja que el agente ejecute la escritura de la clave fuera del sandbox (según tu modo de permisos, Claude Code te lo pregunta primero), o ejecuta el comando en tu terminal.
+
+Después de que Adapty verifica y guarda una clave, el skill ofrece eliminar el archivo de clave o moverlo a un lugar seguro. El skill modifica el archivo solo después de que confirmas con un sí. Los archivos `.p8` de Apple y los archivos de clave de cuenta de servicio de Google solo se pueden descargar una vez. Si eliminas el archivo y necesitas la clave de nuevo, genera una nueva. Después de que Adapty guarda el secreto compartido, el skill hace la misma oferta para el archivo del secreto compartido. Adapty no verifica la clave de API de App Store Connect con Apple, por lo que el skill hace la oferta para su archivo justo después de guardarla. Si otra herramienta de tu equipo, como fastlane o un job de CI, usa el mismo archivo de clave, consérvalo o muévelo a un lugar seguro.
+
+## Instala el skill \{#install-the-skill\}
+
+El skill de conexión con la store forma parte del [plugin de Adapty](manage-adapty-with-ai).
+
+<AdaptySkillsInstall />
+
+## Cómo conecta el skill con el App Store \{#how-the-skill-connects-the-app-store\}
+
+1. **Lee el estado de la conexión**: El skill te indica qué hay configurado para cada store. El estado no marca ningún orden: el skill toma el siguiente paso pendiente según su propio orden, el orden de esta lista, y vuelve a leer el estado tras cada escritura.
+2. **Establece el bundle ID y el Apple App ID**: Los copias desde **General** > **App Information** de tu app en App Store Connect.
+3. **Escribe la clave de compra in-app**: El skill te da los pasos para generar la clave en App Store Connect, en **Users and Access** > **Integrations** > **In-App Purchase**. Tú proporcionas la ruta del archivo `.p8`, el ID de la clave y el ID del emisor. Adapty verifica la clave con Apple antes de guardarla. Adapty también guarda la clave como clave de ofertas promocionales en la misma escritura, de modo que un único archivo de clave cubre ambas configuraciones. Cuando reemplazas la clave de compra in-app, una clave de ofertas promocionales que tenía la clave de compra in-app anterior recibe la nueva clave también. Solo se mantiene una clave de ofertas promocionales independiente, con otro ID de clave: el skill te indica su ID de clave. Luego el skill te ofrece eliminar o mover el archivo de clave.
+4. **Escribe el secreto compartido**: El [secreto compartido específico de la app](app-store-connection-configuration#enter-the-app-specific-shared-secret) es obligatorio. Permite a Adapty validar los recibos de App Store y crear productos en App Store Connect. Lo generas o copias en App Store Connect, en **General** > **App Information** > **App-Specific Shared Secret**. Guárdalo solo en un archivo de texto llamado `app-store-shared-secret.txt` y proporciona al agente la ruta. Luego el skill te ofrece eliminar o mover el archivo.
+5. **Te da la URL de notificaciones**: En App Store Connect, estableces la URL como **Production Server URL** y **Sandbox Server URL** de las [App Store Server Notifications](enable-app-store-server-notifications), con notificaciones de **Version 2**. Ningún comando escribe en App Store Connect, así que solo tú puedes configurar esto. Si otro servidor ya recibe estas notificaciones, [configura el reenvío hacia él](enable-app-store-server-notifications#raw-events-forwarding) antes de reemplazar su URL.
+6. **Envía una notificación de prueba**: El skill lee el resultado hasta que Adapty recibe la notificación de prueba. Si la prueba no se recibe, el skill te indica la causa, por ejemplo una Production Server URL que no es la URL de Adapty.
+7. **Escribe la clave de App Store Connect API**: La [clave de App Store Connect API](app-store-connect-api-key) es el último paso. Adapty la guarda igual que el dashboard, sin verificación con Apple, por lo que una clave incorrecta solo se detecta cuando Adapty la usa. Compara el ID de la clave y el ID del emisor con App Store Connect antes de aprobar la escritura. Permite a Adapty enviar productos a App Store Connect, leer precios y mostrar los planes en Retention Messaging. Es una clave distinta a la clave de compra in-app.
+
+La clave de ofertas promocionales firma las ofertas promocionales. El paso 3 ya la rellena con la clave de compra in-app, por lo que el skill escribe una clave diferente ahí solo cuando se lo pides explícitamente.
+
+La notificación de prueba verifica únicamente la URL del servidor de producción. Para verificar la URL del servidor sandbox, consúltala en App Store Connect o realiza una compra sandbox y comprueba que llega a Adapty.
+
+## Cómo conecta el skill con Google Play
+
+1. **Establece el nombre del paquete**: Es el `applicationId` en el archivo Gradle de tu app, o el nombre que aparece en la app dentro de Play Console.
+2. **Te indica los pasos de Google Cloud**: Activa la **Google Play Android Developer API**, la **Google Play Developer Reporting API** y la **Cloud Pub/Sub API**. Crea una cuenta de servicio con el rol **Pub/Sub Admin** y genera su clave JSON. Adapty usa este rol para crear el topic para Play Console y su suscripción push en tu proyecto.
+3. **Te indica los pasos de Play Console**: Invita a la cuenta de servicio por su correo electrónico y asígnale los [permisos que Adapty necesita](grant-permissions-to-service-account) para la app. Google puede tardar hasta un día en aplicar los nuevos permisos, por lo que la validación de compras puede fallar durante ese tiempo tras la invitación. Para saltarte la espera, consulta [Activar la cuenta de inmediato](create-service-account-key-file#activate-the-account-immediately).
+4. **Escribe la clave**: Proporcionas la ruta del archivo de clave JSON. Adapty verifica la clave con Google y la guarda, luego crea un topic y su suscripción push en el proyecto de la clave, igual que hace el dashboard. El estado indica si el topic se ha creado. Después, el skill ofrece eliminar o mover el archivo de clave.
+5. **Te proporciona el topic**: En Play Console, pega el topic en **Real-time developer notifications** > **Topic name**, dentro de **Monetize with Play** > **Monetization setup**, y activa las notificaciones. Si Play Console ya tiene otro topic, el skill te indica que el topic de Adapty lo reemplazará allí y espera tu confirmación. Un servidor que lea tu topic dejaría de recibir notificaciones. Para conservar tu topic, [añade una suscripción para la app de Adapty a ese topic](enable-real-time-developer-notifications-rtdn#send-notifications-to-two-adapty-apps) en su lugar.
+6. **Envía una notificación de prueba**: El skill lee el resultado hasta que Adapty recibe el mensaje de prueba.
+
+Adapty envía el mensaje de prueba de Google Play, no Google Play. Por lo tanto, recibir la prueba confirma que los mensajes del topic llegan a Adapty, pero no la configuración del topic en Play Console. Para probar esa configuración, el skill te pide que hagas clic en **Send test notification** en **Real-time developer notifications** de Play Console.
+
+## Lo que el skill pregunta antes de cada cambio \{#what-the-skill-asks-before-each-change\}
+
+Solo tu respuesta a la pregunta del skill cuenta. Si dices que no, el skill no cambia nada. Las lecturas, verificaciones de claves y notificaciones de prueba no requieren aprobación.
+
+| Cambio | Qué te indica el skill |
+|---|---|
+| Escribir una clave | El store, la configuración, el nombre del archivo (nunca su contenido), el ID de la clave y el ID del emisor, y qué cambia la clave. Por ejemplo: a partir de ahora, Adapty valida las compras in-app del App Store de la aplicación con esta clave. |
+| Reemplazar una clave almacenada | Que la configuración ya está establecida, con el ID de la clave almacenada, y que la clave almacenada no se puede recuperar. Una clave nueva incorrecta detiene la validación de compras para todos los usuarios de la aplicación. Una clave de Google de otro proyecto de Google Cloud también asigna a la aplicación un nuevo topic, por lo que debes pegar el nuevo topic en Play Console. El reemplazo requiere su propia aprobación. |
+| Establecer el bundle ID o el Apple App ID | El valor actual y el nuevo valor |
+| Crear de nuevo el topic de Google | La aplicación y el proyecto de la clave de Google almacenada |
+| Eliminar o mover un archivo de clave | El nombre del archivo y, en caso de moverlo, la nueva ubicación. Sin tu confirmación, el archivo permanece sin cambios. |
+
+En una ejecución programada o en un script, sin nadie que responda, el skill solo lee. Para un cambio, reporta en qué consiste el cambio y el comando que debes ejecutar.
+
+## Cuando la conexión con la store no funciona
+
+- **Falta un bundle ID**: Adapty no puede verificar la clave de compras in-app ni la clave de Google sin el bundle ID de ese store. El skill configura primero el bundle ID.
+- **Apple o Google rechaza la clave**: Para una clave de Apple, el ID de clave o el ID del emisor es incorrecto, la clave está revocada o pertenece a otra cuenta. Compara los IDs con App Store Connect. Para una clave de Google, el archivo no es una clave JSON de una cuenta de servicio, o la clave o la cuenta de servicio está eliminada o desactivada en Google Cloud. Una clave nueva es un archivo nuevo.
+- **El archivo o un ID tiene el formato incorrecto**: El error indica el campo en cuestión.
+- **La cuenta de servicio no puede crear el tema**: Adapty guarda la clave y el estado muestra que el tema no se ha creado. Asigna el rol **Pub/Sub Admin** a la cuenta de servicio y activa la **Cloud Pub/Sub API**; después pide al skill que cree el tema de nuevo.
+- **Apple o Google no responde**: Adapty no guarda nada. El skill lo intenta una vez más más adelante.
+- **Un paso requiere un cambio de rol o de política**: Cuando una consola necesita un rol que no tienes, una política de organización bloquea un paso (por ejemplo, la creación de claves de cuenta de servicio) o una consola solicita un segundo factor, el skill se detiene. Indica quién puede realizar el paso y espera.
+- **Adapty rechaza todos los cambios**: Tu cuenta de Adapty puede ver la app pero no tiene derechos de edición en su empresa. Solicita derechos de edición a un propietario o administrador de la empresa.
+
+## Con otras skills
+
+- **Integrar el SDK de Adapty**: La [skill adapty-integration](adapty-sdk-integration-skill) configura los productos en los stores y el código del SDK.
+- **Probar una compra**: Cuando ambos stores están conectados, el siguiente paso es una compra en sandbox. La skill de prueba de compras te guía a través del proceso.
+- **Refund Saver y Retention Messaging**: Ambos necesitan la conexión con el store primero. Consulta [Skill de agente para Refund Saver](refund-saver-skill) y [Mantener suscriptores que cancelan](retention-messaging-skill).
+
+## Límites \{#limits\}
+
+- **Necesita un shell**: El skill escribe una clave solo a través de la [CLI de Adapty](developer-cli-stores), que lee la clave desde su ruta de archivo. En un chat donde el archivo llega al agente solo como adjunto, como claude.ai, el skill no pide un archivo de clave. Te da el comando `adapty stores` para ejecutar en tu terminal, o los pasos del dashboard.
+- **Sin cambios en la consola**: El skill nunca inicia sesión en App Store Connect, Google Cloud ni Play Console por ti, y nunca cambia un rol, un permiso ni una política de organización allí. Tú configuras la URL de notificación y el topic en las consolas por tu cuenta.
+- **Sin contenido de clave**: El skill nunca abre un archivo de clave, ni siquiera para comprobarlo.
+- **Sin MCP**: El skill no conecta los stores a través del servidor MCP de Adapty.
+
+Para ejecutar los comandos tú mismo, sin el skill, consulta [Comandos de conexión a stores](developer-cli-stores).

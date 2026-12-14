@@ -1,0 +1,324 @@
+---
+title: "应用商店连接命令"
+description: "Adapty CLI 命令，用于将应用连接到 App Store 和 Google Play：读取连接状态、从文件写入商店密钥、获取 App Store 通知 URL 和 Google Play 主题、验证已存储的密钥，以及发送测试通知。"
+metadataTitle: "应用商店连接 CLI 命令 | Adapty 文档"
+---
+
+通过终端将一个应用连接到 App Store 和 Google Play。`stores` 命令可以查看当前配置，从文件中写入 store 密钥，提供需要在 store 控制台中填写的 App Store 通知 URL 和 Google Play 主题，使用 Apple 或 Google 验证已存储的密钥，并发送测试通知。这些命令涵盖了看板中 **App settings** > **iOS SDK** 和 **Android SDK** 的 store 设置。你可以通过 CLI 或在看板中连接 store：Adapty MCP 服务器不接受 store 密钥。看板的配置步骤请参阅[配置 App Store 集成](app-store-connection-configuration)和[配置 Google Play Store 集成](google-play-store-connection-configuration)。
+
+如果您尚未配置 CLI，请参照[快速入门指南](developer-cli-quickstart)中的步骤 1 和 2 进行操作。运行 `adapty --version` 可查看当前版本。
+
+每条命令都需要传入 `--app` 参数，即通过 `adapty apps list` 获取的应用 ID（UUID），并可使用 `--json` 输出 API 返回结果。返回结果中不包含密钥：对于每个密钥，输出会显示其是否已设置及对应的 ID。
+
+## 连接新应用 \{#connect-a-new-app\}
+
+要将新应用连接到 App Store，请按以下顺序运行命令：
+
+1. 要查看当前配置状态，运行 `adapty stores status`。输出会显示哪些已配置、哪些尚未配置。不分顺序：从列表中第一个未完成的步骤开始。
+2. 要设置应用的 Apple bundle ID，运行 [`adapty apps update <app-id> --apple-bundle-id <bundle-id>`](developer-cli-apps)。此命令的第一个参数是应用 ID，而非 `--app`。
+3. 要填写 Apple App ID，运行 `adapty stores app-store set --apple-app-id`。Apple App ID 是 App Store Connect 中应用 **General** > **App Information** 页面里显示的数字 **Apple ID**。
+4. 要填写[应用内购买密钥](generate-in-app-purchase-key)，运行 `adapty stores app-store set`，并附上密钥文件、发行者 ID 和密钥 ID。若该应用尚无促销活动密钥，或已有密钥 ID 相同的密钥，Adapty 会同时将该密钥保存为促销活动密钥，因此一个密钥文件即可填充两项配置。
+5. 要填写共享密钥，运行 `adapty stores app-store set --shared-secret-file`。共享密钥为必填项。
+6. 要获取 App Store 服务器通知的 URL，运行 `adapty stores status`：URL 位于 `app_store.notifications.url`。在 App Store Connect 中，将其设置为 [App Store Server Notifications](enable-app-store-server-notifications) 的 **Production Server URL** 和 **Sandbox Server URL**，并选择 **Version 2** 通知。若已有其他服务器接收这些通知，请在替换其 URL 之前[为其配置转发](enable-app-store-server-notifications#raw-events-forwarding)。
+7. 要验证通知是否能正常到达 Adapty，依次运行 `adapty stores app-store test-notification` 和 `adapty stores app-store test-result`。
+8. 要填写 [App Store Connect API 密钥](app-store-connect-api-key)，运行 `adapty stores app-store set --app-store-connect-key-file`。
+
+将单独的促销活动密钥写入仅当您希望该密钥与应用内购买密钥不同时。
+
+要将新应用连接到 Google Play，请先在 Google Cloud 和 Play Console 中完成以下步骤：
+
+1. [开启 Google API](enabling-of-devepoler-api)，包括 **Cloud Pub/Sub API**。
+2. [创建服务账号](create-service-account)，并赋予 **Pub/Sub Admin** 角色。Adapty 将使用该账号的密钥创建主题及其推送订阅。
+3. 在 Play Console 中[为服务账号授予权限](grant-permissions-to-service-account)。
+4. [创建服务账号密钥文件](create-service-account-key-file)。新服务账号最长需要 24 小时才能激活。如需跳过等待，请参阅[立即激活账号](create-service-account-key-file#activate-the-account-immediately)。
+
+Then run the commands in this order:
+
+1. 要写入[服务账号密钥文件](create-service-account-key-file)，请运行 `adapty stores play-store set`。应用需要先设置 Google 包名（bundle ID）：运行 [`adapty apps update <app-id> --google-bundle-id <package-name>`](developer-cli-apps) 进行设置。Adapty 会通过 Google 验证密钥并保存。然后，Adapty 会在该密钥所属的 Google Cloud 项目中创建 Pub/Sub 主题和推送订阅，与看板操作方式相同。
+2. 要获取主题名称，请运行 `adapty stores status`。如果输出显示主题未创建，请为服务账号授予 **Pub/Sub Admin** 角色，开启 **Cloud Pub/Sub API**，然后运行 [`adapty stores play-store create-topic`](#adapty-stores-play-store-create-topic)。在 Play Console 中，将主题粘贴到[实时开发者通知](enable-real-time-developer-notifications-rtdn)配置处。如果你的服务器已从 Play Console 中某个主题读取通知，将 Adapty 主题替换到该位置会中断通知。若要保留原有主题，请改为[为 Adapty 应用添加订阅](enable-real-time-developer-notifications-rtdn#send-notifications-to-two-adapty-apps)，并将推送 URL `play_store.notifications.url` 作为其端点。
+3. 要确认主题中的消息能正常到达 Adapty，请运行 `adapty stores play-store test-notification`，然后运行 `adapty stores play-store test-result`。
+4. 要确认 Play Console 已将通知发送到该主题，请在 Play Console 的 **Real-time developer notifications** 下点击 **Send test notification**。第 3 步的测试无法验证此项设置。
+
+## adapty stores status
+
+显示应用的商店连接状态：已配置的项目和未配置的项目。
+
+```bash
+adapty stores status --app <app-id>
+```
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+
+对于每个商店，输出内容包括：Bundle ID、各密钥的 ID 及是否已设置、看板中保存的有效标记（共享密钥和 Google 密钥），以及看板中显示的通知状态。输出不提供下一步操作，也不规定配置顺序——配置顺序请参阅[连接新应用](#connect-a-new-app)。
+
+`notifications.url` 是各应用商店的通知 URL：`app_store.notifications.url` 是 App Store 服务器通知 URL，`play_store.notifications.url` 是 Google Play 推送 URL。在 App Store Connect 中，将 App Store URL 设置为 App Store Server Notifications 的 **Production Server URL** 和 **Sandbox Server URL**，并启用 **Version 2** 通知。
+
+收到的测试通知会显示为 App Store 的最后一条测试通知，或 Google Play 的最后一条通知。`adapty stores play-store test-notification` 的测试消息也会被计入。如需验证 Play Console 是否将通知发送到该主题，请使用 Play Console 中 **Real-time developer notifications** 的测试按钮。
+
+`play_store.notifications.topic` 是应用程序 Adapty 推送订阅的主题。请将此主题粘贴到 Play Console 中。`play_store.notifications.topic_created` 表示 Adapty 是否已创建该主题和推送订阅。若值为 `false`，请运行 [`adapty stores play-store create-topic`](#adapty-stores-play-store-create-topic)。当 Google 提供了缺失权限的链接时，`play_store.notifications.access_url` 会保存该 Google Cloud 链接。
+
+## adapty stores app-store set
+
+写入应用的 App Store 设置：Apple App ID、应用内购买密钥、共享密钥、促销活动密钥以及 App Store Connect API 密钥。该命令仅写入你传入的设置项，至少需要传入一项。
+
+```bash
+adapty stores app-store set --app <app-id> \
+  --in-app-purchase-key-file SubscriptionKey_ABC123DEFG.p8 \
+  --in-app-purchase-issuer-id <issuer-id> \
+  --in-app-purchase-key-id ABC123DEFG
+```
+
+| 参数 | 必填 | 说明 |
+|---|---|---|
+| `--app` | 是 | App ID（UUID） |
+| `--apple-app-id` | 否 | Apple App ID：App Store Connect 中应用的数字 ID |
+| `--in-app-purchase-key-file` | 否 | [App 内购买密钥](generate-in-app-purchase-key) 文件（`.p8`）的路径，或 `-` 表示从标准输入读取。需同时提供 `--in-app-purchase-issuer-id` 和 `--in-app-purchase-key-id`。 |
+| `--in-app-purchase-issuer-id` | 否 | App 内购买密钥的 Issuer ID。需同时提供密钥文件和密钥 ID。 |
+| `--in-app-purchase-key-id` | 否 | App 内购买密钥的密钥 ID。需同时提供密钥文件和 Issuer ID。 |
+| `--shared-secret-file` | 否 | 包含[应用专属共享密钥](app-store-connection-configuration#enter-the-app-specific-shared-secret)的文件路径，或 `-` 表示从标准输入读取 |
+| `--promotional-offers-key-file` | 否 | 促销活动密钥文件（`.p8`）的路径，或 `-` 表示从标准输入读取。需同时提供 `--promotional-offers-key-id`。 |
+| `--promotional-offers-key-id` | 否 | 促销活动密钥的密钥 ID。需同时提供密钥文件。 |
+| `--app-store-connect-key-file` | 否 | [App Store Connect API 密钥](app-store-connect-api-key) 文件（`.p8`）的路径，或 `-` 表示从标准输入读取。需同时提供 `--app-store-connect-issuer-id` 和 `--app-store-connect-key-id`。 |
+| `--app-store-connect-issuer-id` | 否 | App Store Connect API 密钥的 Issuer ID。需同时提供密钥文件和密钥 ID。 |
+| `--app-store-connect-key-id` | 否 | App Store Connect API 密钥的密钥 ID。需同时提供密钥文件和 Issuer ID。 |
+| `--replace` | 否 | 替换已设置的密钥。请参阅[确认与替换](#confirmation-and-replace)。 |
+| `--yes`, `-y` | 否 | 跳过写入前的确认提示。替换操作仍需单独确认：请参阅[确认与替换](#confirmation-and-replace)。 |
+
+一个 In-App Purchase 密钥文件同时用于两项设置。当你传入 `--in-app-purchase-key-file` 而不传 `--promotional-offers-key-file` 时，Adapty 会在同一次保存操作中，将相同的密钥和密钥 ID 也保存为促销活动密钥。如果应用已有独立的促销活动密钥，且其密钥 ID 与已存储或新传入的 In-App Purchase 密钥 ID 不同，Adapty 会保留该密钥，仅写入 In-App Purchase 密钥。若要写入不同的促销活动密钥，请传入 `--promotional-offers-key-file`：此时每个密钥将分别写入各自的设置项。
+
+Adapty 在保存 In-App Purchase 密钥之前，会先通过 Apple 进行验证。为此，Adapty 需要应用的 Apple bundle ID。对于共享密钥和促销活动密钥，Adapty 仅验证格式。App Store Connect API 密钥与看板的处理方式相同，直接保存，不与 Apple 进行核验。错误的 App Store Connect API 密钥只有在 Adapty 实际使用时才会暴露（例如推送产品时），因此在写入前请先与 App Store Connect 核对其 issuer ID 和 key ID。验证失败时，该命令的所有设置均不会保存。未传入的设置将保留原有值。
+
+To write the App Store Connect API key:
+
+```bash
+adapty stores app-store set --app <app-id> \
+  --app-store-connect-key-file AuthKey_XYZ987WVUT.p8 \
+  --app-store-connect-issuer-id <issuer-id> \
+  --app-store-connect-key-id XYZ987WVUT
+```
+
+Adapty 的响应中，`written` 列出了每项已保存或保留的设置名称。命令随后打印这些设置，以及与 `adapty stores status` 相同的店铺连接状态。对于没有单独促销活动密钥的应用，Adapty 将 In-App Purchase 密钥同时保存至两项设置中，使用相同的密钥 ID，并将促销活动密钥标记为与 In-App Purchase 密钥相同。对于有单独促销活动密钥的应用，Adapty 保存 In-App Purchase 密钥，并保留另一个促销活动密钥：`written` 中会列出该密钥及其密钥 ID。
+
+当您将应用内购买密钥替换为具有新密钥 ID 的密钥时，如果促销活动密钥持有旧的应用内购买密钥（相同的密钥 ID），Adapty 也会将促销活动密钥替换为新密钥：`written` 将两个设置均标记为已保存。只有单独设置的促销活动密钥会保留不变。
+
+使用 `--json` 时，输出为 API 响应：包含状态和 `written`，每个设置对应一条记录，包含 `setting`、`result`（`saved` 或 `kept`）、`key_id`，以及当促销活动密钥与应用内购买密钥相同时显示的 `same_key_as: "in_app_purchase_key"`。
+
+## adapty stores app-store check
+
+验证应用存储的 App Store 密钥是否有效（通过 Apple 验证）。该命令不会输出任何内容。
+
+```bash
+adapty stores app-store check --app <app-id>
+```
+
+| 参数 | 必填 | 说明 |
+|---|---|---|
+| `--app` | 是 | 应用 ID（UUID） |
+
+输出结果按以下顺序依次列出每个密钥的验证结果：应用内购买密钥、共享密钥，以及促销活动密钥。App Store Connect API 密钥无需验证，因此输出中不包含其结果。请参阅[检查结果](#check-results)。
+
+## adapty stores app-store test-notification
+
+请求 Apple 向指定应用发送一条测试 App Store 服务器通知。
+
+```bash
+adapty stores app-store test-notification --app <app-id>
+```
+
+| 标志 | 是否必填 | 描述 |
+|---|---|---|
+| `--app` | 是 | App ID（UUID） |
+
+该命令需要 Apple Bundle ID 和应用内购买密钥。通常返回结果为 `pending`，并包含 `test_notification_token` 和 `requested_at`。若未使用 `--json`，命令会打印出下一步需要运行的 `test-result` 命令。
+
+当 App Store Connect 未为该应用配置 **Production Server URL** 时，结果会立即返回 `not_received`，原因记录在 `cause` 中。
+
+## adapty stores app-store test-result
+
+读取 App Store 测试通知的结果。
+
+```bash
+adapty stores app-store test-result --app <app-id> --token <test-notification-token> --requested-at 2026-12-01T10:00:00Z
+```
+
+| 标志 | 必填 | 描述 |
+|---|---|---|
+| `--app` | 是 | App ID（UUID） |
+| `--token` | 是 | 来自 `adapty stores app-store test-notification` 的 `test_notification_token` |
+| `--requested-at` | 是 | 来自 `adapty stores app-store test-notification` 的 `requested_at`：带时区的 ISO 8601 时间 |
+
+`status` 的可能值如下：
+
+- `received`：Adapty 在请求后收到了 Apple 测试通知。App Store 通知可以正常到达 Adapty。
+- `pending`：Adapty 尚未收到测试通知。请一分钟后再次运行该命令。请求发出五分钟后，结果将变为 `not_received`。
+- `not_received`：`cause` 字段说明了需要修复的问题。如果 Apple 已发送测试通知但 Adapty 未收到，则 App Store Connect 中的 **Production Server URL** 与 `adapty stores status` 返回的 URL 不一致。
+
+Apple 仅将测试通知发送到 **Production Server URL**。若要验证 **Sandbox Server URL**，请进行沙盒购买，并确认通知已成功到达 Adapty。
+
+## adapty stores play-store set \{#adapty-stores-play-store-set\}
+
+写入应用的 [Google 服务账号密钥](create-service-account-key-file)。
+
+```bash
+adapty stores play-store set --app <app-id> --service-account-key-file service-account.json
+```
+
+| 参数 | 是否必填 | 说明 |
+|---|---|---|
+| `--app` | 是 | 应用 ID（UUID） |
+| `--service-account-key-file` | 是 | JSON 密钥文件的路径，或使用 `-` 从 stdin 读取 |
+| `--replace` | 否 | 替换已设置的密钥。详见[确认与替换](#confirmation-and-replace)。 |
+| `--yes`, `-y` | 否 | 跳过写入前的确认提示。替换操作仍需单独确认，详见[确认与替换](#confirmation-and-replace)。 |
+
+该写入操作需要应用的 Google Bundle ID（包名）。Adapty 在保存密钥之前会先通过 Google 验证该密钥。之后，Adapty 会在该密钥所属的 Google Cloud 项目中创建 Pub/Sub 主题以及应用的 Adapty 推送订阅，操作方式与看板相同。如果服务账号无法创建这些资源，密钥仍会保存，但 `play_store.notifications.topic_created` 的值为 `false`。请为服务账号授予 **Pub/Sub Admin** 角色，在其项目中开启 **Cloud Pub/Sub API**，然后运行 [`adapty stores play-store create-topic`](#adapty-stores-play-store-create-topic)。
+
+该命令输出商店连接状态。`play_store.notifications.topic` 是需要粘贴到 Play Console 的主题。
+
+:::warning
+使用来自其他 Google Cloud 项目的密钥会为应用生成新主题。Play Console 会保留旧主题，直到你粘贴新主题为止，在此之前 Google Play 的通知无法送达 Adapty。替换线上应用的密钥后，请立即将新主题粘贴到 Play Console。
+:::
+
+## adapty stores play-store create-topic
+
+在已存储的服务账号密钥所属的 Google Cloud 项目中，重新创建 Pub/Sub 主题以及 Adapty 推送订阅。这与在看板中重复创建的操作相同。当 `adapty stores status` 显示主题未创建时，可在修复服务账号的角色或 API 后使用此命令。
+
+```bash
+adapty stores play-store create-topic --app <app-id>
+```
+
+| 标志 | 是否必填 | 描述 |
+|---|---|---|
+| `--app` | 是 | App ID（UUID） |
+| `--yes`, `-y` | 否 | 跳过写入前的确认提示 |
+
+该命令需要服务账户密钥。成功后，命令会打印应用商店连接状态，显示 `play_store.notifications.topic_created`。如果创建再次失败，Adapty 会返回 `google_topic_create_failed` 并附带 Google 提供的失败原因，命令以退出码 4 退出。密钥不会更改。
+
+## adapty stores play-store check
+
+验证应用存储的 Google 服务账号密钥。该命令不产生任何输出。
+
+```bash
+adapty stores play-store check --app <app-id>
+```
+
+| 标志 | 是否必填 | 描述 |
+|---|---|---|
+| `--app` | 是 | 应用 ID（UUID） |
+
+输出包含一条结果，对应服务账号密钥。请参阅[检查结果](#check-results)。
+
+## adapty stores play-store test-notification
+
+向应用的 Adapty 推送订阅主题发布测试消息。
+
+```bash
+adapty stores play-store test-notification --app <app-id>
+```
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+
+返回结果为 `pending` 状态，包含 `requested_at`。若未使用 `--json`，命令会打印出下一步需要运行的 `test-result` 命令。
+
+## adapty stores play-store test-result
+
+读取 Google Play 测试通知的结果。
+
+```bash
+adapty stores play-store test-result --app <app-id> --requested-at 2026-12-01T10:00:00Z
+```
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+| `--requested-at` | Yes | 来自 `adapty stores play-store test-notification` 的 `requested_at`：带时区的 ISO 8601 时间 |
+
+`status` 的取值为 `received`、`pending` 或 `not_received`，与 App Store 相同。若测试消息未能从 topic 传达至 Adapty，则在请求发出五分钟后返回 `not_received`。
+
+:::note
+Adapty 发送的是测试消息，而非 Google Play。`received` 结果仅证明该主题的消息能够到达 Adapty，并不能验证 Play Console 中的主题设置。如需测试该设置，请在 Play Console 中使用 **Real-time developer notifications** 的测试按钮。
+:::
+
+## 查看结果 \{#check-results\}
+
+`adapty stores app-store check` 和 `adapty stores play-store check` 会对每个密钥给出结果。使用 `--json` 时，`keys` 中的每个条目包含 `setting`、`result` 和 `detail`：
+
+| `result` | 含义 |
+|---|---|
+| `valid` | Apple 或 Google 接受该密钥 |
+| `not_valid` | 该密钥无效。`detail` 会说明原因。当 Apple 或 Google 拒绝密钥时，请使用 `--replace` 创建新密钥。 |
+| `not_set` | 未存储任何密钥 |
+| `unavailable` | Apple 或 Google 未响应。请重新运行该命令。 |
+
+对于共享密钥和促销活动密钥，`app-store check` 仅验证格式，因此 `valid` 结果并不代表 Apple 接受该值。`adapty stores status` 中共享密钥的有效标记来自上次与 Apple 的收据验证结果。Adapty 不会像在看板中那样通过 Apple 验证 App Store Connect API 密钥。
+
+无论结果如何，检查、测试通知和测试结果的退出码均为 0。如需查看结果，请读取 `--json` 中的 `result` 或 `status`。
+
+## 密钥来自文件 \{#keys-come-from-files\}
+
+密钥只能来自其对应的文件或标准输入（`-`），不能直接作为标志值传入。在命令行中直接传入密钥会留存在 shell 历史记录和进程列表中。
+
+如需在 CI 任务中从密钥传入密钥，请使用 `-`：
+
+```bash
+printenv APP_STORE_CONNECT_KEY | adapty stores app-store set --app <app-id> --app-store-connect-key-file - --app-store-connect-issuer-id <issuer-id> --app-store-connect-key-id XYZ987WVUT --yes
+```
+
+- 以标志值形式传入的密钥（例如 `--shared-secret=...`）会在发出任何请求之前被拒绝，并以退出码 2 退出。
+- 以文件路径形式传入的密钥同样会被拒绝，退出码为 2。
+- 一个命令中只能有一个密钥来自 stdin。
+- 有关密钥输入的错误信息不会打印你提供的值或路径。
+- 拒绝输入的 `stores` 命令不会打印任何标志值或你输入的参数，包括标志之前的参数。例如，`adapty stores app-store set <value> --app <app-id>` 以退出码 2 退出，错误信息指明的是命令名称，而非 `<value>`。
+- Adapty 在验证密钥之前，会去除每个密钥开头和结尾的空格与换行符。
+
+当 AI 工具为你运行这些命令时，请将密钥文件与代理隔离：[为密钥文件添加权限规则](store-connection-skill#keep-the-key-files-away-from-the-agent)，并只向代理提供每个文件的路径。
+
+## 确认与替换 \{#confirmation-and-replace\}
+
+`app-store set`、`play-store set` 和 `play-store create-topic` 在执行写入操作前会显示变更内容并请求确认。如需跳过确认，请添加 `--yes`。替换已存储的密钥时需要单独确认。使用 `--json`、管道传输或从 stdin 读取密钥时，无法交互式回答确认问题。此时命令不会发送任何内容，并以退出码 6 退出，除非添加了 `--yes`。
+
+已替换的密钥无法恢复。因此，覆写已设置的密钥需要额外确认替换操作。若未使用 `--replace`，Adapty 会以 `store_key_already_set` 拒绝覆写已存储的密钥，且不做任何更改。拒绝信息会列出每个已存储密钥的详情：密钥 ID、Google 密钥的 `private_key_id`，或共享密钥的设置状态。
+
+- **当 CLI 可以询问时**（终端环境，未使用 `--json`，且密钥不来自标准输入）：拒绝后，CLI 会再次询问，并显示 Adapty 已存储的密钥名称。即使使用 `--yes` 时，CLI 也会询问此问题。确认后，CLI 将以替换方式重新发送写入请求。
+- **当无法获得回答时**（无终端、使用了 `--json`，或密钥来自标准输入）：命令退出，退出码为 6，使用 `--yes` 时同样如此。错误信息会指明已存储的密钥名称，且不会做任何更改。如需替换密钥，请在命令中加上 `--replace --yes` 后重新运行。
+
+使用 `--replace` 参数时，命令会直接替换已存储的密钥而不再二次确认；使用 `--replace --yes` 则会直接写入而不进行任何询问。
+
+## 错误 \{#errors\}
+
+当 Adapty 拒绝某个请求时，命令以退出码 4 结束，且 Adapty 不会保存任何被拒绝的写入内容。使用 `--json` 时，`error.code` 标识拒绝原因，`error.errors` 标识相关设置：
+
+| `error.code` | 操作建议 |
+|---|---|
+| `store_key_rejected` | Apple 或 Google 拒绝了密钥。对于 Apple 密钥，请确认密钥文件、发行者 ID 和密钥 ID 属于同一个密钥。对于 Google 密钥，请确认文件是服务账号的 JSON 密钥，且该密钥和服务账号未在 Google Cloud 中被删除或禁用。 |
+| `store_setting_format_invalid`、`store_setting_empty`、`store_key_parts_missing` | 值与设置项不匹配。例如，共享密钥不是 32 位十六进制字符，或密钥缺少发行者 ID 或密钥 ID。 |
+| `store_unavailable` | Apple 或 Google 未响应。请重新执行命令。 |
+| `store_key_already_set` | 已存储密钥，写入操作不会覆盖它。此次拒绝不会以退出码 4 结束：命令会再次询问，或以退出码 6 和 `error.code` `confirm_required` 退出，并在 `error.errors` 中返回已存储的密钥。请参阅[确认与替换](#confirmation-and-replace)。 |
+| `store_bundle_id_missing` | 请先通过 [`adapty apps update`](developer-cli-apps) 设置该商店的 Bundle ID。 |
+| `store_key_not_set` | 测试通知、Google Play 测试结果或 `play-store create-topic` 需要一个尚未存储的密钥。请先写入密钥。 |
+| `google_push_subscription_not_set` | 该应用没有用于 Google Play 测试通知的 Adapty 推送订阅。请运行 `play-store create-topic`。 |
+| `google_publish_forbidden` | 服务账号无法读取推送订阅或向主题发布测试消息。请在 Google Cloud 中为该密钥所在项目的服务账号授予 **Pub/Sub Admin** 角色。Adapty 每次保存时都会重置主题的角色，因此直接在主题上设置的角色不会持久生效。 |
+| `app_store_test_notification_token_invalid` | Apple 拒绝了 `app-store test-result` 的 `--token`。请提供来自 `app-store test-notification` 的 `test_notification_token`。Adapty 在请求发出后五分钟才会将 token 发送给 Apple，因此在此之前使用错误的 token 会返回 `pending`。 |
+| `google_topic_create_failed` | Google 拒绝再次创建主题或推送订阅。消息中包含 Google 给出的原因。请修复服务账号的角色或 API 配置，然后重新运行 `play-store create-topic`。 |
+
+## 编辑权限 \{#edit-rights\}
+
+`status` 命令只需查看权限。其他所有命令都需要对应用所属公司拥有编辑权限，包括 `app-store check`、`play-store check` 以及测试通知命令，因为它们会使用存储的密钥调用 Apple 或 Google 的接口。如果账户只有查看权限而没有修改权限，系统将返回 `edit_rights_required`，退出码为 3，且不会进行任何更改。请联系公司所有者或管理员授予编辑权限后再重试。访问其他公司的应用将返回 `permission_denied`，退出码同样为 3。
+
+## 退出代码 \{#exit-codes\}
+
+| 退出码 | 含义 |
+|---|---|
+| `0` | 成功。检查、测试通知和测试结果无论结果如何，退出码均为 `0`。 |
+| `1` | 你在某个问题上选择了否。未作任何更改。 |
+| `2` | 请求发出前输入无效：缺少标志、未知标志或参数、以密钥作为标志值、密钥文件缺失或为空，或从 stdin 传入了两个密钥。 |
+| `3` | 无令牌、令牌无法访问该应用，或没有编辑权限。 |
+| `4` | Adapty 拒绝了请求。在 `--json` 输出中，`error.code` 指明了原因。 |
+| `5` | CLI 无法连接到 Adapty，或响应未能送达。写入操作可能已完成：重试写入前，请先运行 `adapty stores status`。 |
+| `6` | 该命令需要一个无法提供的确认。未作任何更改。请加上 `--yes` 重新运行，或加上 `--replace --yes` 以替换密钥。 |
+| `130` | 你在某个问题处按下了 Ctrl+C 中止了命令。未作任何更改。 |
+
+如需让 AI 工具自动执行这些命令，请参阅[商店连接的 Agent 技能](store-connection-skill)。

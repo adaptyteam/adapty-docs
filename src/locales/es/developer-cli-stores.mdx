@@ -1,0 +1,324 @@
+---
+title: "Comandos de conexión a la store"
+description: "Comandos de la CLI de Adapty para conectar una app a la App Store y Google Play: leer el estado de la conexión, escribir las claves de la store desde archivos, obtener la URL de notificaciones de la App Store y el tema de Google Play, verificar las claves almacenadas y enviar una notificación de prueba."
+metadataTitle: "Comandos CLI de conexión a la store | Documentación de Adapty"
+---
+
+Conecta una app a la App Store y a Google Play desde el terminal. Los comandos `stores` muestran lo que está configurado, escriben las claves del store desde sus archivos, proporcionan la URL de notificaciones de la App Store y el topic de Google Play para introducir en las consolas de cada store, verifican las claves almacenadas con Apple o Google y envían una notificación de prueba. Cubren los ajustes de store de **App settings** > **iOS SDK** y **Android SDK** en el dashboard. Puedes conectar los stores con el CLI o en el dashboard: el servidor Adapty MCP no admite claves de store. Los pasos del dashboard están en [Configurar la integración con la App Store](app-store-connection-configuration) y [Configurar la integración con Google Play Store](google-play-store-connection-configuration).
+
+Si aún no has configurado la CLI, sigue los pasos 1 y 2 de la [guía de inicio rápido](developer-cli-quickstart). Para ver tu versión, ejecuta `adapty --version`.
+
+Cada comando requiere `--app`, el ID de la app (UUID) obtenido con `adapty apps list`, y muestra la respuesta de la API con `--json`. Ninguna respuesta contiene una clave: para cada clave, la salida indica si está definida y sus IDs.
+
+## Conectar una nueva app \{#connect-a-new-app\}
+
+Para conectar una nueva app al App Store, ejecuta los comandos en este orden:
+
+1. Para ver qué está configurado, ejecuta `adapty stores status`. La salida muestra qué está configurado y qué no. No indica un orden: empieza por el primer paso de esta lista que no esté hecho.
+2. Para definir el Apple bundle ID de la app, ejecuta [`adapty apps update <app-id> --apple-bundle-id <bundle-id>`](developer-cli-apps). Este comando toma el ID de la app como primer argumento, no como `--app`.
+3. Para escribir el Apple App ID, ejecuta `adapty stores app-store set --apple-app-id`. El Apple App ID es el **Apple ID** numérico que aparece en **General** > **App Information** de la app en App Store Connect.
+4. Para escribir la [clave de compra in-app](generate-in-app-purchase-key), ejecuta `adapty stores app-store set` con el archivo de clave, su issuer ID y su key ID. Si la app no tiene clave de ofertas promocionales, o tiene una con el mismo key ID, Adapty también guarda la clave como clave de ofertas promocionales, de modo que un solo archivo de clave completa ambos ajustes.
+5. Para escribir el shared secret, ejecuta `adapty stores app-store set --shared-secret-file`. El shared secret es obligatorio.
+6. Para obtener la URL de notificaciones del servidor de App Store, ejecuta `adapty stores status`: la URL es `app_store.notifications.url`. En App Store Connect, configúrala como la **Production Server URL** y la **Sandbox Server URL** de [App Store Server Notifications](enable-app-store-server-notifications), con notificaciones **Version 2**. Si otro servidor ya recibe estas notificaciones, [configura el reenvío hacia él](enable-app-store-server-notifications#raw-events-forwarding) antes de reemplazar su URL.
+7. Para asegurarte de que las notificaciones llegan a Adapty, ejecuta `adapty stores app-store test-notification` y luego `adapty stores app-store test-result`.
+8. Para escribir la [clave de App Store Connect API](app-store-connect-api-key), ejecuta `adapty stores app-store set --app-store-connect-key-file`.
+
+Write a separate promotional offers key only when you want a key there that isn't the In-App Purchase key.
+
+To connect a new app to Google Play, first do these steps in Google Cloud and Play Console:
+
+1. [Activa las APIs de Google](enabling-of-devepoler-api), incluida la **Cloud Pub/Sub API**.
+2. [Crea una cuenta de servicio](create-service-account) con el rol **Pub/Sub Admin**. Adapty crea el topic y su suscripción push con la clave de esta cuenta.
+3. [Concede permisos a la cuenta de servicio](grant-permissions-to-service-account) en Play Console.
+4. [Crea el archivo de clave de la cuenta de servicio](create-service-account-key-file). Una cuenta de servicio nueva puede tardar hasta 24 horas en activarse. Para saltarte la espera, consulta [Activa la cuenta de inmediato](create-service-account-key-file#activate-the-account-immediately).
+
+Then run the commands in this order:
+
+1. Para escribir el [archivo de clave de cuenta de servicio](create-service-account-key-file), ejecuta `adapty stores play-store set`. La app necesita su Google bundle ID (nombre del paquete) primero: para configurarlo, ejecuta [`adapty apps update <app-id> --google-bundle-id <package-name>`](developer-cli-apps). Adapty verifica la clave con Google y la guarda. Después, Adapty crea un topic de Pub/Sub y una suscripción push en el proyecto de Google Cloud de la clave, igual que hace el dashboard.
+2. Para obtener el nombre del topic, ejecuta `adapty stores status`. Si la salida muestra que el topic no está creado, asigna a la cuenta de servicio el rol **Pub/Sub Admin**, activa la **Cloud Pub/Sub API** y ejecuta [`adapty stores play-store create-topic`](#adapty-stores-play-store-create-topic). En Play Console, pega el topic en [Real-time developer notifications](enable-real-time-developer-notifications-rtdn). Si tu servidor ya lee las notificaciones de un topic en Play Console, el topic de Adapty en su lugar las interrumpe. Para conservar tu topic, [añade una suscripción para la app de Adapty en él](enable-real-time-developer-notifications-rtdn#send-notifications-to-two-adapty-apps), usando la URL push `play_store.notifications.url` como endpoint.
+3. Para asegurarte de que los mensajes del topic llegan a Adapty, ejecuta `adapty stores play-store test-notification` y luego `adapty stores play-store test-result`.
+4. Para asegurarte de que Play Console envía sus notificaciones al topic, en Play Console, haz clic en **Send test notification** bajo **Real-time developer notifications**. La prueba del paso 3 no verifica esta configuración.
+
+## estado de las stores en adapty \{#adapty-stores-status\}
+
+Muestra la conexión de las stores de una app: qué está configurado y qué no.
+
+```bash
+adapty stores status --app <app-id>
+```
+
+| Flag | Obligatorio | Descripción |
+|---|---|---|
+| `--app` | Sí | ID de la app (UUID) |
+
+Para cada store, la salida muestra el bundle ID, los IDs de cada clave e indica si la clave está establecida, la marca de validez donde el dashboard guarda una (el secreto compartido y la clave de Google), y el estado de las notificaciones, tal como los muestra el dashboard. La salida no incluye ningún paso siguiente ni ningún orden: el orden se encuentra en [Conectar una nueva app](#connect-a-new-app).
+
+`notifications.url` de cada store es la URL de notificaciones de la app: `app_store.notifications.url` es la URL de notificaciones del servidor de App Store, y `play_store.notifications.url` es la URL push de Google Play. En App Store Connect, establece la URL de App Store como la **Production Server URL** y la **Sandbox Server URL** de App Store Server Notifications, con notificaciones de **Version 2**.
+
+La notificación de prueba recibida aparece como la última notificación de prueba del App Store, o la última notificación de Google Play. El mensaje de prueba de `adapty stores play-store test-notification` también cuenta. Para verificar que Play Console envía sus notificaciones al topic, usa el botón de prueba de **Real-time developer notifications** en Play Console.
+
+`play_store.notifications.topic` es el tema de la suscripción push de Adapty para la app. Pega este tema en Play Console. `play_store.notifications.topic_created` indica si Adapty creó el tema y la suscripción push. Si su valor es `false`, ejecuta [`adapty stores play-store create-topic`](#adapty-stores-play-store-create-topic). Cuando Google proporciona un enlace para conceder el acceso que falta, `play_store.notifications.access_url` contiene ese enlace de Google Cloud.
+
+## adapty stores app-store set
+
+Escribe la configuración de la App Store de una aplicación: el Apple App ID, la clave de compra in-app, el secreto compartido, la clave de ofertas promocionales y la clave de la API de App Store Connect. El comando escribe solo los ajustes que indiques. Debes pasar al menos un ajuste.
+
+```bash
+adapty stores app-store set --app <app-id> \
+  --in-app-purchase-key-file SubscriptionKey_ABC123DEFG.p8 \
+  --in-app-purchase-issuer-id <issuer-id> \
+  --in-app-purchase-key-id ABC123DEFG
+```
+
+| Flag | Requerido | Descripción |
+|---|---|---|
+| `--app` | Sí | App ID (UUID) |
+| `--apple-app-id` | No | El Apple App ID: el ID numérico de la app en App Store Connect |
+| `--in-app-purchase-key-file` | No | La ruta del archivo de la [clave de compra in-app](generate-in-app-purchase-key) (`.p8`), o `-` para stdin. Requiere `--in-app-purchase-issuer-id` y `--in-app-purchase-key-id`. |
+| `--in-app-purchase-issuer-id` | No | Issuer ID de la clave de compra in-app. Requiere el archivo de clave y el key ID. |
+| `--in-app-purchase-key-id` | No | Key ID de la clave de compra in-app. Requiere el archivo de clave y el issuer ID. |
+| `--shared-secret-file` | No | La ruta de un archivo con el [secreto compartido específico de la app](app-store-connection-configuration#enter-the-app-specific-shared-secret), o `-` para stdin |
+| `--promotional-offers-key-file` | No | La ruta del archivo de clave de ofertas promocionales (`.p8`), o `-` para stdin. Requiere `--promotional-offers-key-id`. |
+| `--promotional-offers-key-id` | No | Key ID de la clave de ofertas promocionales. Requiere el archivo de clave. |
+| `--app-store-connect-key-file` | No | La ruta del archivo de la [clave de API de App Store Connect](app-store-connect-api-key) (`.p8`), o `-` para stdin. Requiere `--app-store-connect-issuer-id` y `--app-store-connect-key-id`. |
+| `--app-store-connect-issuer-id` | No | Issuer ID de la clave de API de App Store Connect. Requiere el archivo de clave y el key ID. |
+| `--app-store-connect-key-id` | No | Key ID de la clave de API de App Store Connect. Requiere el archivo de clave y el issuer ID. |
+| `--replace` | No | Reemplaza una clave que ya está configurada. Ver [Confirmación y reemplazo](#confirmation-and-replace). |
+| `--yes`, `-y` | No | Omite la pregunta antes de la escritura. Un reemplazo sigue requiriendo su propia confirmación: ver [Confirmación y reemplazo](#confirmation-and-replace). |
+
+Un solo archivo de clave de compras in-app sirve para ambas configuraciones. Cuando pasas `--in-app-purchase-key-file` sin `--promotional-offers-key-file`, Adapty también guarda la misma clave y el mismo ID de clave como clave de ofertas promocionales, en el mismo guardado. Si la app ya tiene una clave de ofertas promocionales separada con un ID de clave distinto al de la clave de compras in-app almacenada o la nueva, Adapty conserva esa clave y solo escribe la clave de compras in-app. Para escribir una clave de ofertas promocionales diferente, pasa `--promotional-offers-key-file`: así cada clave va a su propia configuración.
+
+Adapty verifica la clave de compra in-app con Apple antes de guardarla. Para ello, Adapty necesita el bundle ID de la app en Apple. Para el secreto compartido y la clave de ofertas promocionales, Adapty verifica solo el formato. Adapty guarda la clave de la API de App Store Connect tal como lo hace el dashboard, sin verificación con Apple. Una clave de API de App Store Connect incorrecta solo se detecta cuando Adapty la utiliza, por ejemplo en un push de producto, así que compara su issuer ID y key ID con App Store Connect antes de escribirla. Si una verificación falla, Adapty no guarda ninguna de las configuraciones del comando. Los ajustes que no se pasen conservan su valor actual.
+
+Para escribir la clave de la API de App Store Connect:
+
+```bash
+adapty stores app-store set --app <app-id> \
+  --app-store-connect-key-file AuthKey_XYZ987WVUT.p8 \
+  --app-store-connect-issuer-id <issuer-id> \
+  --app-store-connect-key-id XYZ987WVUT
+```
+
+La respuesta de Adapty indica en `written` cada configuración que guardó o mantuvo. El comando muestra esas configuraciones y, a continuación, el estado de la conexión con el store, igual que hace `adapty stores status`. Si una aplicación no tiene clave de ofertas promocionales, Adapty guarda la clave de compra in-app en ambas configuraciones con el mismo ID de clave, y marca la clave de ofertas promocionales como la misma clave que la de compra in-app. Si la aplicación tiene una clave de ofertas promocionales separada, Adapty guarda la clave de compra in-app y conserva la clave de ofertas promocionales: `written` indica esa clave y su ID.
+
+Cuando reemplazas la clave In-App Purchase con una clave que tiene un nuevo ID de clave, y la clave de ofertas promocionales contiene la clave In-App Purchase antigua (el mismo ID de clave), Adapty también reemplaza la clave de ofertas promocionales con la nueva clave: `written` muestra ambas configuraciones como guardadas. Solo una clave de ofertas promocionales independiente permanece sin cambios.
+
+Con `--json`, la salida es la respuesta de la API: el estado y `written`, un elemento por cada configuración, con `setting`, `result` (`saved` o `kept`), `key_id`, y `same_key_as: "in_app_purchase_key"` cuando la clave de ofertas promocionales es la clave In-App Purchase.
+
+## adapty stores app-store check
+
+Verifica con Apple las claves de App Store almacenadas de una app. El comando no escribe nada.
+
+```bash
+adapty stores app-store check --app <app-id>
+```
+
+| Flag | Obligatorio | Descripción |
+|---|---|---|
+| `--app` | Sí | ID de la app (UUID) |
+
+La salida incluye un resultado por cada clave, en este orden: la clave de Compras In-App, el secreto compartido y la clave de ofertas promocionales. La clave de la API de App Store Connect no tiene comprobación, por lo que no aparece en la salida. Consulta [Resultados de la comprobación](#check-results).
+
+## adapty stores app-store test-notification
+
+Solicita a Apple que envíe una notificación de prueba del servidor de App Store para una app.
+
+```bash
+adapty stores app-store test-notification --app <app-id>
+```
+
+| Flag | Obligatorio | Descripción |
+|---|---|---|
+| `--app` | Sí | ID de la app (UUID) |
+
+El comando necesita el bundle ID de Apple y la clave de compra in-app. Por lo general, el resultado es `pending`, con `test_notification_token` y `requested_at`. Sin `--json`, el comando imprime el comando `test-result` que se debe ejecutar a continuación.
+
+Cuando App Store Connect no tiene ninguna **Production Server URL** configurada para la app, el resultado es `not_received` de inmediato, con el motivo indicado en `cause`.
+
+## adapty stores app-store test-result
+
+Lee el resultado de una notificación de prueba del App Store.
+
+```bash
+adapty stores app-store test-result --app <app-id> --token <test-notification-token> --requested-at 2026-12-01T10:00:00Z
+```
+
+| Flag | Obligatorio | Descripción |
+|---|---|---|
+| `--app` | Sí | ID de la app (UUID) |
+| `--token` | Sí | `test_notification_token` obtenido de `adapty stores app-store test-notification` |
+| `--requested-at` | Sí | `requested_at` obtenido de `adapty stores app-store test-notification`: una fecha/hora ISO 8601 con zona horaria |
+
+`status` puede tener uno de estos valores:
+
+- `received`: Adapty recibió la notificación de prueba de Apple tras la solicitud. Las notificaciones de App Store llegan correctamente a Adapty.
+- `pending`: Adapty aún no recibió la notificación de prueba. Vuelve a ejecutar el comando en un minuto. Pasados cinco minutos desde la solicitud, el resultado cambia a `not_received`.
+- `not_received`: El campo `cause` indica qué hay que corregir. Si Apple envió la notificación de prueba pero Adapty no la recibió, la **Production Server URL** en App Store Connect no coincide con la URL que muestra `adapty stores status`.
+
+Apple envía la notificación de prueba únicamente a la **Production Server URL**. Para verificar la **Sandbox Server URL**, realiza una compra en sandbox y asegúrate de que llega a Adapty.
+
+## adapty stores play-store set \{#adapty-stores-play-store-set\}
+
+Escribe la [clave de cuenta de servicio de Google](create-service-account-key-file) de una aplicación.
+
+```bash
+adapty stores play-store set --app <app-id> --service-account-key-file service-account.json
+```
+
+| Indicador | Requerido | Descripción |
+|---|---|---|
+| `--app` | Sí | ID de la app (UUID) |
+| `--service-account-key-file` | Sí | La ruta del archivo de clave JSON, o `-` para stdin |
+| `--replace` | No | Reemplaza la clave configurada. Ver [Confirmación y reemplazo](#confirmation-and-replace). |
+| `--yes`, `-y` | No | Omite la pregunta antes de la escritura. Un reemplazo sigue necesitando su propio "yes": ver [Confirmación y reemplazo](#confirmation-and-replace). |
+
+The write needs the Google bundle ID (package name) of the app. Adapty verifies the key with Google before it saves the key. Then Adapty creates a Pub/Sub topic and the Adapty push subscription of the app in the Google Cloud project of the key, as the dashboard does. When the service account can't create them, the key stays saved, and `play_store.notifications.topic_created` is `false`. Give the service account the **Pub/Sub Admin** role, turn on the **Cloud Pub/Sub API** in its project, then run [`adapty stores play-store create-topic`](#adapty-stores-play-store-create-topic).
+
+El comando muestra el estado de la conexión con la store. `play_store.notifications.topic` es el topic que debes pegar en Play Console.
+
+:::warning
+Una clave de otro proyecto de Google Cloud le asigna a la app un nuevo topic. Play Console conserva el topic anterior hasta que pegues el nuevo, y mientras tanto ninguna notificación de Google Play llega a Adapty. Cuando reemplaces la clave de una app en producción, pega el nuevo topic en Play Console de inmediato.
+:::
+
+## adapty stores play-store create-topic
+
+Crea de nuevo el topic de Pub/Sub y la suscripción push de Adapty de una app en el proyecto de Google Cloud de la clave de cuenta de servicio almacenada. Es equivalente a repetir la creación desde el dashboard. Úsalo cuando `adapty stores status` indique que el topic no está creado, tras corregir el rol o la API de la cuenta de servicio.
+
+```bash
+adapty stores play-store create-topic --app <app-id>
+```
+
+| Flag | Requerido | Descripción |
+|---|---|---|
+| `--app` | Sí | ID de la app (UUID) |
+| `--yes`, `-y` | No | Omite la confirmación antes de la escritura |
+
+El comando necesita la clave de la cuenta de servicio. Si tiene éxito, el comando imprime el estado de conexión con la store, con `play_store.notifications.topic_created`. Si la creación vuelve a fallar, Adapty responde `google_topic_create_failed` con el motivo de Google, y el comando termina con el código 4. No se modifica ninguna clave.
+
+## adapty stores play-store check
+
+Verifica la clave de cuenta de servicio de Google almacenada de una app con Google. El comando no escribe nada.
+
+```bash
+adapty stores play-store check --app <app-id>
+```
+
+| Flag | Obligatorio | Descripción |
+|---|---|---|
+| `--app` | Sí | ID de la app (UUID) |
+
+La salida tiene un resultado, para la clave de cuenta de servicio. Consulta [Resultados de verificación](#check-results).
+
+## adapty stores play-store test-notification
+
+Publica un mensaje de prueba en el tema de la suscripción push de Adapty de una app.
+
+```bash
+adapty stores play-store test-notification --app <app-id>
+```
+
+| Flag | Obligatorio | Descripción |
+|---|---|---|
+| `--app` | Sí | ID de la app (UUID) |
+
+El resultado es `pending`, con `requested_at`. Sin `--json`, el comando muestra el comando `test-result` que se debe ejecutar a continuación.
+
+## adapty stores play-store test-result
+
+Lee el resultado de una notificación de prueba de Google Play.
+
+```bash
+adapty stores play-store test-result --app <app-id> --requested-at 2026-12-01T10:00:00Z
+```
+
+| Flag | Obligatorio | Descripción |
+|---|---|---|
+| `--app` | Sí | ID de la app (UUID) |
+| `--requested-at` | Sí | `requested_at` obtenido de `adapty stores play-store test-notification`: una hora en formato ISO 8601 con zona horaria |
+
+`status` puede ser `received`, `pending` o `not_received`, igual que en el App Store. `not_received` aparece cinco minutos después de la solicitud, cuando el mensaje de prueba no llegó a Adapty desde el topic.
+
+:::note
+Adapty envía el mensaje de prueba, no Google Play. Un resultado `received` confirma que los mensajes del tema llegan a Adapty. No verifica la configuración del tema en Play Console. Para probar esa configuración, usa el botón de prueba de **Real-time developer notifications** en Play Console.
+:::
+
+## Comprobar resultados \{#check-results\}
+
+`adapty stores app-store check` y `adapty stores play-store check` devuelven un resultado para cada clave. Con `--json`, cada elemento de `keys` tiene `setting`, `result` y `detail`:
+
+| `result` | Significado |
+|---|---|
+| `valid` | Apple o Google acepta la clave |
+| `not_valid` | La clave no funciona. `detail` indica el motivo. Si Apple o Google rechaza la clave, genera una nueva con `--replace`. |
+| `not_set` | No hay ninguna clave almacenada |
+| `unavailable` | Apple o Google no respondió. Vuelve a ejecutar el comando. |
+
+Para la clave secreta compartida y la clave de ofertas promocionales, `app-store check` solo verifica el formato, por lo que un resultado `valid` no garantiza que Apple acepte el valor. La marca de válido de la clave secreta compartida en `adapty stores status` proviene de la última validación de recibo con Apple. Adapty no verifica la clave de la API de App Store Connect con Apple, como ocurre en el dashboard.
+
+Una comprobación, una notificación de prueba y un resultado de prueba finalizan con el código 0 independientemente del resultado. Para conocer el resultado, lee `result` o `status` en `--json`.
+
+## Las claves provienen de archivos \{#keys-come-from-files\}
+
+Una clave solo puede provenir de su archivo o de stdin (`-`), nunca del valor de un flag. Una clave en la línea de comandos queda en el historial del shell y en la lista de procesos.
+
+Para pasar una clave desde un secret de un job de CI, usa `-`:
+
+```bash
+printenv APP_STORE_CONNECT_KEY | adapty stores app-store set --app <app-id> --app-store-connect-key-file - --app-store-connect-issuer-id <issuer-id> --app-store-connect-key-id XYZ987WVUT --yes
+```
+
+- Una clave proporcionada como valor de un flag, por ejemplo `--shared-secret=...`, se rechaza con código de salida 2 antes de realizar ninguna solicitud.
+- Una clave proporcionada en lugar de una ruta de archivo también se rechaza con código de salida 2.
+- Solo una clave de un comando puede provenir de stdin.
+- Un error relacionado con una clave de entrada nunca imprime el valor ni la ruta que proporcionaste.
+- Un comando `stores` que rechaza su entrada nunca imprime el valor de un flag ni un argumento que hayas escrito, tampoco un argumento anterior a los flags. Por ejemplo, `adapty stores app-store set <value> --app <app-id>` sale con código 2, y el error menciona el comando, no `<value>`.
+- Adapty elimina los espacios y saltos de línea al inicio y al final de cada clave antes de verificarla.
+
+Cuando una herramienta de IA ejecuta estos comandos por ti, mantén los archivos de claves fuera del alcance del agente: [añade reglas de permisos para los archivos de claves](store-connection-skill#keep-the-key-files-away-from-the-agent) y proporciona al agente únicamente la ruta de cada archivo.
+
+## Confirmación y reemplazo \{#confirmation-and-replace\}
+
+`app-store set`, `play-store set` y `play-store create-topic` muestran los cambios que van a realizar y piden confirmación antes de escribir. Para omitir esta pregunta, añade `--yes`. Reemplazar una clave almacenada requiere su propio yes. Con `--json`, una tubería o una clave de stdin, nadie puede responder la pregunta. En ese caso, el comando no envía nada y sale con el código 6, a menos que añadas `--yes`.
+
+Una clave reemplazada no se puede restaurar. Por eso, sobrescribir una clave ya configurada requiere una confirmación adicional. Sin `--replace`, Adapty rechaza la escritura sobre una clave almacenada con `store_key_already_set` y no modifica nada. El rechazo indica cada clave almacenada: su ID de clave, el `private_key_id` de una clave de Google, o que hay un secreto compartido configurado.
+
+- **Cuando la CLI puede preguntar** (hay terminal, sin `--json` y sin clave por stdin): Tras este rechazo, la CLI pregunta una segunda vez y muestra la clave almacenada que nombra Adapty. La CLI también hace esta pregunta con `--yes`. Si se responde que sí, la CLI envía de nuevo la escritura como reemplazo.
+- **Cuando nadie puede responder** (sin terminal, `--json` o clave por stdin): El comando sale con código 6, también con `--yes`. El mensaje nombra la clave almacenada y nada cambia. Para reemplazar la clave, ejecuta el comando de nuevo con `--replace --yes`.
+
+Con `--replace`, el comando reemplaza la clave almacenada sin hacer una segunda pregunta, y `--replace --yes` escribe sin ninguna pregunta.
+
+## Errores \{#errors\}
+
+Cuando Adapty rechaza una solicitud, el comando termina con el código 4 y Adapty no guarda nada de una escritura rechazada. Con `--json`, `error.code` indica el motivo y `error.errors` indica la configuración:
+
+| `error.code` | Qué hacer |
+|---|---|
+| `store_key_rejected` | Apple o Google rechaza la clave. Para una clave de Apple, asegúrate de que el archivo de clave, el ID de emisor y el ID de clave pertenecen a una misma clave. Para una clave de Google, asegúrate de que el archivo es una clave JSON de la cuenta de servicio, y que ni la clave ni la cuenta de servicio están eliminadas o desactivadas en Google Cloud. |
+| `store_setting_format_invalid`, `store_setting_empty`, `store_key_parts_missing` | El valor no encaja con su configuración. Por ejemplo, el secreto compartido no tiene 32 caracteres hexadecimales, o a una clave le falta el ID de emisor o el ID de clave. |
+| `store_unavailable` | Apple o Google no respondió. Vuelve a ejecutar el comando. |
+| `store_key_already_set` | Hay una clave almacenada y la escritura no la reemplaza. El comando no finaliza con el código 4 para este rechazo: solicita confirmación una segunda vez, o finaliza con el código 6 y `error.code` `confirm_required`, con las claves almacenadas en `error.errors`. Consulta [Confirmación y reemplazo](#confirmation-and-replace). |
+| `store_bundle_id_missing` | Establece primero el bundle ID de ese store con [`adapty apps update`](developer-cli-apps). |
+| `store_key_not_set` | Una notificación de prueba, un resultado de prueba de Google Play o `play-store create-topic` necesita una clave que no está almacenada. Escribe la clave primero. |
+| `google_push_subscription_not_set` | La app no tiene una suscripción push de Adapty para la notificación de prueba de Google Play. Ejecuta `play-store create-topic`. |
+| `google_publish_forbidden` | La cuenta de servicio no puede leer la suscripción push ni publicar el mensaje de prueba en el topic. En Google Cloud, asigna a la cuenta de servicio el rol **Pub/Sub Admin** en el proyecto de la clave. Adapty restablece los roles del topic en cada guardado, por lo que un rol asignado directamente al topic no persiste. |
+| `app_store_test_notification_token_invalid` | Apple rechazó el `--token` de `app-store test-result`. Proporciona el `test_notification_token` de `app-store test-notification`. Adapty envía el token a Apple solo cinco minutos después de la solicitud, por lo que hasta entonces un token incorrecto devuelve `pending`. |
+| `google_topic_create_failed` | Google rechazó crear el topic o la suscripción push de nuevo. El mensaje indica el motivo de Google. Corrige el rol o la API de la cuenta de servicio y vuelve a ejecutar `play-store create-topic`. |
+
+## Derechos de edición \{#edit-rights\}
+
+`status` requiere derechos de visualización. Todos los demás comandos requieren derechos de edición en la empresa propietaria de la app. Esto incluye `app-store check`, `play-store check` y las notificaciones de prueba, ya que llaman a Apple o Google con las claves almacenadas. Una cuenta que puede ver la app pero no modificarla recibe `edit_rights_required` con código de salida 3, y no se realiza ningún cambio. Pide a un propietario o administrador de la empresa que te conceda derechos de edición antes de volver a intentarlo. Una app de otra empresa devuelve `permission_denied`, también con código de salida 3.
+
+## Códigos de salida \{#exit-codes\}
+
+| Código de salida | Significado |
+|---|---|
+| `0` | Éxito. Una comprobación, una notificación de prueba y un resultado de prueba salen con `0` sea cual sea el resultado. |
+| `1` | Respondiste que no a una pregunta. No cambió nada. |
+| `2` | Entrada inválida antes de cualquier solicitud: un flag que falta, un flag o argumento desconocido, una clave indicada como valor de flag, un archivo de clave ausente o vacío, o dos claves desde stdin. |
+| `3` | Sin token, una app a la que el token no tiene acceso, o sin derechos de edición. |
+| `4` | Adapty rechazó la solicitud. `error.code` en `--json` indica el motivo. |
+| `5` | La CLI no pudo contactar con Adapty, o la respuesta no llegó. Es posible que se haya realizado una escritura: ejecuta `adapty stores status` antes de reintentar una escritura. |
+| `6` | El comando necesita una confirmación que nadie puede dar. No cambió nada. Ejecútalo de nuevo con `--yes`, o con `--replace --yes` para reemplazar una clave. |
+| `130` | Detuviste el comando en una pregunta con Ctrl+C. No cambió nada. |
+
+Para que una herramienta de IA ejecute estos comandos por ti, consulta [Skill de agente para la conexión con el store](store-connection-skill).
