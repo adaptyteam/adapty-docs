@@ -1,0 +1,132 @@
+---
+title: "Refund Saver in iOS SDK"
+description: "Report each user's data-sharing consent and refund preference to Adapty Refund Saver from your iOS app, and read the values that Adapty stored."
+metadataTitle: "Refund Saver | iOS SDK | Adapty Docs"
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+[Refund Saver](refund-saver) answers refund requests from the App Store and Google Play for you. Your iOS app can send Adapty two values for each user and read them back:
+
+- **Consent to share data**: Whether Adapty may send the user's purchase data to Apple. Without consent, Refund Saver doesn't answer the user's App Store refund requests.
+- **Refund preference**: What Adapty recommends to the store when the user requests a refund. When set, the user's preference replaces the store's refund preference from the Dashboard.
+
+Send these values from your app code when the user makes a choice in your app, such as an answer to a consent prompt. To set one default for all users, use the [Refund Saver](https://app.adapty.io/refund-saver) section in the Adapty Dashboard. For example, to refund only the unspent part of every [virtual currency](ios-virtual-currency-balance) pack, set the App Store default to **Grant prorated refund**. A per-user value isn't needed for that.
+
+## Before you start
+
+- [Turn on Refund Saver](refund-saver#turn-on-refund-saver) and complete the [App Store prerequisites](refund-saver#app-store).
+- Choose how you [obtain user consent](refund-saver#obtain-user-consent), and set the matching default consent policy in the Dashboard.
+- Use Adapty iOS SDK 3.4.1 or later to send consent and preferences. Adapty iOS SDK 4.8.0 or later is required to set **Grant prorated refund** for a user and to read the stored values.
+
+## Report a user's consent
+
+When the user answers your consent prompt, send the answer to Adapty. Adapty saves it to the user's profile, so send it once for each change:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="swift" label="Swift" default>
+
+```swift showLineNumbers
+do {
+    try await Adapty.updateCollectingRefundDataConsent(true) // false if the user denies or revokes consent
+} catch {
+    // handle the error
+}
+```
+</TabItem>
+<TabItem value="swift-callback" label="Swift-Callback">
+
+```swift showLineNumbers
+Adapty.updateCollectingRefundDataConsent(true) { error in // false if the user denies or revokes consent
+    if let error {
+        // handle the error
+    }
+}
+```
+</TabItem>
+</Tabs>
+
+For users with no recorded consent, Refund Saver follows the [default consent policy](refund-saver#set-the-default-consent-policy). Consent applies to the App Store only: Google Play refund reviews involve no personal data and require no consent.
+
+## Set a refund preference for a user
+
+To change what Adapty recommends for one user's refund requests, call `updateRefundPreference`:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="swift" label="Swift" default>
+
+```swift showLineNumbers
+do {
+    try await Adapty.updateRefundPreference(.grant)
+} catch {
+    // handle the error
+}
+```
+</TabItem>
+<TabItem value="swift-callback" label="Swift-Callback">
+
+```swift showLineNumbers
+Adapty.updateRefundPreference(.grant) { error in
+    if let error {
+        // handle the error
+    }
+}
+```
+</TabItem>
+</Tabs>
+
+The preference applies to the user's requests on both the App Store and Google Play. Each value matches an option of the **Refund request preference** setting on the user's [profile](refund-saver#set-refund-behavior-for-a-specific-user-in-the-dashboard):
+
+| Value | Dashboard option | Adapty's answer to the store |
+|:------|:-----------------|:-----------------------------|
+| `.grant` | Grant refund | Asks the store to grant the refund. |
+| `.decline` | Decline refund | Asks the store to decline the refund. |
+| `.grantProrated` | Grant prorated refund | Asks Apple to refund only the unconsumed part of the purchase. Requires Adapty iOS SDK 4.8.0 or later. Google Play has no prorated refunds, so on Google Play, Adapty sends no preference. |
+| `.noPreference` | No preference | Follows the store's refund preference from the Dashboard. To return a user to the store's preference, send this value. |
+
+:::note
+From Adapty iOS SDK 4.8.0, `AdaptyRefundPreference` is a struct, not an enum. This lets Adapty add values without an SDK update. If your code has a `switch` over `AdaptyRefundPreference`, add a `default` case to it. `AdaptyRefundPreference(rawValue:)` no longer returns an optional, so remove the `if let`, `guard let`, or `!` around it.
+:::
+
+## Read the stored values
+
+To read the consent and the refund preference that Adapty stored for the current user, call `getServerRefundSaverSettings`. For example, after a reinstall or on a new device, the app has no local record of the user's consent. To find out whether to show your consent prompt, read the stored value:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="swift" label="Swift" default>
+
+```swift showLineNumbers
+do {
+    let settings = try await Adapty.getServerRefundSaverSettings()
+    if settings.collectingRefundDataConsent == nil {
+        // no consent recorded for this user: show your consent prompt
+    }
+} catch {
+    // handle the error
+}
+```
+</TabItem>
+<TabItem value="swift-callback" label="Swift-Callback">
+
+```swift showLineNumbers
+Adapty.getServerRefundSaverSettings { result in
+    guard let settings = try? result.get() else { return }
+
+    if settings.collectingRefundDataConsent == nil {
+        // no consent recorded for this user: show your consent prompt
+    }
+}
+```
+</TabItem>
+</Tabs>
+
+The method returns an `AdaptyRefundSaverSettings` object:
+
+| Property | Type | Value |
+|:---------|:-----|:------|
+| `collectingRefundDataConsent` | `Bool?` | The user's consent: `true` if the user gave it, `false` if the user denied it, `nil` if no consent is recorded. |
+| `appDefaultCollectingRefundDataConsent` | `Bool` | The consent that Adapty assumes for a user with no recorded consent: `true` with the **Opt-out** default consent policy, `false` with **Opt-in**. |
+| `refundPreference` | `AdaptyRefundPreference` | The user's refund preference. `.noPreference` if it was never set. |
+
+Adapty stores each value that your app sends at least 15 minutes after the SDK sends it. Until then, `getServerRefundSaverSettings` returns the previous values. So right after the user changes their answer, use the value your app sent, not the stored one.
