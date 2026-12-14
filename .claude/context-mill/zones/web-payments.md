@@ -31,7 +31,7 @@ up a non-store purchase channel.
 | custom-store | — | dev | 1 | tutorial |
 | funnelfox | — | dev | 8 | tutorial |
 | paddle | — | dev | 12 | tutorial |
-| payment-integrations | entry | dev | 0 | tutorial |
+| payment-integrations | entry | dev | 4 | tutorial |
 | stripe | — | dev | 23 | tutorial |
 <!-- /mill:auto -->
 ## Reader jobs

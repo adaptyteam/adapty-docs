@@ -41,7 +41,7 @@ Naming and linking, both settled conventions:
 | api-guides | entry | dev | 0 | api |
 | getting-started-with-server-side-api | — | dev | 5 | api, tutorial |
 | grant-access-level | — | dev | 3 | api |
-| report-app2web-purchases | — | dev | 2 | api |
+| report-app2web-purchases | — | dev | 4 | api |
 | server-side-api-specs | — | dev | 2 | api |
 | ss-authorization | — | dev | 4 | api |
 | sync-purchases-from-custom-stores | — | dev | 4 | api |

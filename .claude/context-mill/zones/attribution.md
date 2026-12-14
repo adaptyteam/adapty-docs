@@ -197,7 +197,7 @@ attribution *integrations* — the ad-platform and cloud-storage connections tha
 | tiktok-create-campaign | — | marketer, analyst | 8 | tutorial |
 | ua-amazon-s3 | — | marketer, analyst | 5 | tutorial |
 | ua-analytics | entry | marketer, analyst | 11 | tutorial |
-| ua-attribution-data | — | marketer, analyst | 0 | tutorial |
+| ua-attribution-data | — | marketer, analyst | 1 | tutorial |
 | ua-custom-s3 | — | marketer, analyst | 3 | tutorial |
 | ua-deferred-data | — | marketer, analyst | 0 | tutorial |
 | ua-facebook | — | marketer, analyst | 12 | tutorial |
