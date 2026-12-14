@@ -1304,7 +1304,7 @@ paths:
       description: |
         Credits or debits one or more virtual currencies for a profile in a single atomic transaction. Use a positive `amount` to credit (grant) and a negative `amount` to debit (spend). All items are applied together — if any item fails, none are applied.
 
-        Each currency code may appear only once per request. A credit through this endpoint never expires, unless you send `expires`. With `expires`, the credits expire at a date or after a duration, and Adapty removes the unspent part at that time.
+        Each currency code may appear only once per request. A credit through this endpoint never expires, unless you send `expires` in its item. With `expires`, the credits expire at a date or after a duration, and Adapty removes the unspent part at that time.
 
         To make the transaction usable in virtual currency analytics, label it with `operation` and `feature`. All labeling fields are optional: a request with only `items` and `metadata` is saved with `operation: null`.
       operationId: createVirtualCurrencyTransaction
@@ -1366,22 +1366,22 @@ paths:
                   items:
                     - currency_code: "COINS"
                       amount: 100
+                      expires:
+                        type: "date"
+                        value: "2027-02-01T00:00:00Z"
                   operation: "reward"
                   feature: "daily_bonus"
-                  expires:
-                    type: "date"
-                    value: "2027-02-01T00:00:00Z"
               credit_with_duration:
                 summary: Grant (credit) one currency that expires after 30 days
                 value:
                   items:
                     - currency_code: "COINS"
                       amount: 100
+                      expires:
+                        type: "duration"
+                        value: "P30D"
                   operation: "reward"
                   feature: "daily_bonus"
-                  expires:
-                    type: "duration"
-                    value: "P30D"
               store_purchase_credit:
                 summary: Credit coins for a purchase your backend handles
                 value:
@@ -3302,20 +3302,18 @@ components:
           type: string
           description: |
             Store transaction ID of that purchase. Up to 50 characters. It is only a reference: Adapty does not check that it exists or is unique. Send together with `store`.
-        expires:
-          $ref: '#/components/schemas/VirtualCurrencyGrantExpires'
       required:
         - items
 
     VirtualCurrencyGrantExpires:
       type: object
       description: |
-        When the credits of this transaction expire. Without `expires`, the credits never expire. There is no minimum term.
+        When the credits of this item expire. Send it only on a credit (a positive `amount`). Without `expires`, the credits never expire. There is no minimum term. Each item of a transaction has its own `expires`.
 
         - `{"type": "date", "value": "<date-time>"}`: the credits expire at this moment. The value is an ISO 8601 date-time with a UTC offset or `Z`, for example `2026-12-11T23:59:59-08:00` or `2026-12-12T07:59:59Z`, and it must be in the future. A date-time without an offset and a date without a time are refused. Adapty stores and returns the moment in UTC.
         - `{"type": "duration", "value": "<duration>"}`: the credits expire after this ISO 8601 duration, counted from the time of the transaction, for example `P30D` or `P1M`. The duration must be greater than zero. When the target month has no such day, the credits expire on the last day of that month.
 
-        A past date, a duration of zero or less, another `type`, or a value in the wrong form is refused with `validation_error`, and no credits are written.
+        `expires` on a debit, a past date, a duration of zero or less, another `type`, or a value in the wrong form is refused with `validation_error`, and no credits are written.
       properties:
         type:
           type: string
@@ -3342,6 +3340,8 @@ components:
           format: int32
           description: |
             The amount to apply. A positive value credits (grants) the currency; a negative value debits (spends) it. Cannot be zero.
+        expires:
+          $ref: '#/components/schemas/VirtualCurrencyGrantExpires'
       required:
         - currency_code
         - amount
@@ -3492,10 +3492,11 @@ components:
           type: string
           enum: [included, purchased]
           description: |
-            Where these credits come from. `included`: credits of a subscription (at each payment, a scheduled credit, or a free period start), and credits granted through this API or in the Adapty Dashboard. `purchased`: credits of a one-time product. A spend takes `included` credits first, then `purchased` credits.
+            Where these credits come from. `included`: credits of a subscription (at each payment, a scheduled credit, or a free period start), and credits granted through this API or in the Adapty Dashboard. `purchased`: credits of a one-time product. A spend takes `included` credits first, then `purchased` credits. Credits of the two classes with the same expiry time are two separate entries.
       required:
         - amount
         - expires_at
+        - source_class
 
     VirtualCurrencyTransactionsHistoryResponse:
       type: object
