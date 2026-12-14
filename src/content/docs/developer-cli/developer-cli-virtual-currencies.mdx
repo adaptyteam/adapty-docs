@@ -71,7 +71,7 @@ A mapping sets how one product grants credits, with its `rules`. Each rule has a
 | `free_period_start` | `subscription` | `amount` credits at the start of each free period. | `period_end` |
 | `schedule` | `subscription` | `credit_schedule`: `amount` credits every `interval`, `day`, `week`, or `month`, while the subscription is paid. `stopped: true` stops the later credits. | `intervals` |
 
-Without `expires`, the credits never expire. `{"type": "duration", "value": "P12M"}` expires the credits after an ISO 8601 duration. `{"type": "period_end"}` expires them at the end of the paid period. `{"type": "intervals", "value": 4}` expires them 4 intervals after their scheduled credit. Adapty refuses another `expires` type, and a `schedule` interval that is longer than the billing period of the product. For what each rule does, see [Create a virtual currency](create-virtual-currency#link-products).
+Without `expires`, the credits never expire. `{"type": "duration", "value": "P12M"}` expires the credits after an ISO 8601 duration. `{"type": "period_end"}` expires them at the end of the paid period. `{"type": "intervals", "value": 4}` expires them 4 intervals after their scheduled credit. Adapty refuses another `expires` type, a number of `intervals` so large that the expiry is after the year 9999, and a `schedule` interval that is longer than the billing period of the product. For what each rule does, see [Create a virtual currency](create-virtual-currency#link-products).
 
 A mapping can have more than one rule with the same `trigger`. The credits of these rules add up. Rules of one `trigger`, other than `schedule`, must have the same `expires`: Adapty refuses a mapping with two `purchase_or_renewal` rules where one expires at `period_end` and one never expires. For credits that expire in a different way, add a `schedule` rule to a subscription, or grant them in another currency for a one-time product. A mapping has at most one `schedule` rule that isn't stopped for each `interval`.
 
@@ -305,7 +305,22 @@ With `--json`, the error gives the `error_code`:
 | `idempotency_key_invalid` | The value of `--idempotency-key` isn't a UUID v4. Nothing changed. | Give a UUID v4, or leave out the flag. |
 | `throttled` | More than 2 calls of the same transaction or balance read in one second for the same app. | Wait and run the command again. The CLI waits and tries a read up to 3 times. |
 
-Adapty refuses a rule that breaks the [mapping rules](#list-and-read-currencies) with HTTP status 400 and exit code 4, and nothing changes. The error names the field and the reason, for example, in `mappings upsert`, the field `upsert.0.subscription.rules.1.expires` names the `expires` of the second rule of the first item, a `subscription` product. In `create`, the field starts with `mappings`. Read the field and the message: the `error_code` of these errors doesn't name the reason.
+Adapty refuses a rule that breaks the [mapping rules](#list-and-read-currencies) with HTTP status 400 and exit code 4, and nothing changes. The error names the field and the reason, for example, in `mappings upsert`, the field `upsert.0.subscription.rules.1.expires` names the `expires` of the second rule of the first item, a `subscription` product. In `create`, the field starts with `mappings`. The `error_code` names the reason. With `--json`, read the `error_code`, and show the message of each field:
+
+| `error_code` | Cause | What to do |
+|---|---|---|
+| `mapping_requires_rules` | The item has `rules` with no rule in it. | Send at least one rule, or leave out the item. |
+| `trigger_not_allowed` | A rule has a `trigger` that the product type doesn't take, for example a `purchase` rule on a subscription, or a `schedule` rule on a one-time product. | Use `purchase` for a one-time product, and `purchase_or_renewal`, `free_period_start` or `schedule` for a subscription. |
+| `duplicate_rule_id` | Two rules of the item have the same `id`. | Give each rule its own `id`, or leave out the `id` of a new rule. |
+| `duplicate_schedule_interval` | Two `schedule` rules that aren't stopped have the same `interval`. | Keep one `schedule` rule for each `interval`, or stop one of them. |
+| `rule_expires_conflict` | Rules of one `trigger`, other than `schedule`, have different `expires`. | Give these rules the same `expires`. For credits that expire in another way, add a `schedule` rule to a subscription, or grant them in another currency for a one-time product. |
+| `invalid_mapping_shape` | The item has `rules` together with `credit_per_purchase`, `credit_per_cycle`, `expiring` or `credit_on_trial_start`, or it has neither `rules` nor the deprecated fields of its product type. | Send either `rules` or the deprecated fields, not both. |
+| `invalid_rule_shape` | A rule has the wrong fields for its `trigger`: a `schedule` rule with `amount` or `expires` outside `credit_schedule`, an event rule with no `amount` or with a `credit_schedule`, or `stopped` on a rule that isn't a `schedule` rule. | Use the fields of the `trigger` as in [the mappings file](#add-or-change-mappings). |
+| `expires_type_not_allowed` | The `expires` of a `purchase_or_renewal` rule has the type `duration`. | Use no `expires` or `{"type": "period_end"}`. |
+| `invalid_expires_value` | The `value` of `expires` doesn't fit its `type`, for example a duration of zero, a `value` of `intervals` below 1, or a number of `intervals` so large that the expiry is after the year 9999. | Give a value that the type takes. |
+| `reserved_key` | A rule has a key that Adapty keeps for itself: `amount_overrides`, or `ends` in `credit_schedule`. | Leave out the key. |
+
+If a file has more than one refused field, the error lists each field, and the `error_code` is the code of the first refusal. A refusal of another kind, such as a wrong type, an unknown key or `trigger`, or a missing key, has the `error_code` `base_error`. The rule codes `grant_rules_not_enabled` and `schedule_interval_longer_than_billing_period` are in the table above.
 
 Adapty also refuses a 21st currency in an app and a code that the app already uses, with exit code 4. In `profiles transactions create`, Adapty refuses an amount out of the range from 1 to 2147483647, and an operation that doesn't match the direction, with exit code 4. The error names the field.
 
