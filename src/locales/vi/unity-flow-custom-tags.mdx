@@ -24,6 +24,30 @@ Truyền giá trị từ ứng dụng của bạn vào phương thức `SetCusto
 
 SDK đọc các giá trị một lần duy nhất khi tạo view, vì vậy chúng sẽ không thay đổi trong khi flow đang mở.
 
+<Tabs groupId="unity-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```csharp showLineNumbers title="Unity"
+var parameters = new AdaptyUICreateFlowViewParameters()
+    .SetCustomTags(new Dictionary<string, string> {
+        { "username", "DragonSlayer42" },
+        { "coins", "1,250" }
+    });
+
+var preferredLocales = GetUserLanguages(); // your function, e.g. new[] { "pt-BR", "en" }
+AdaptyUI.CreateFlowView(flow, preferredLocales, parameters, (view, error) => {
+    if (error != null) {
+        // handle the error
+        return;
+    }
+
+    // present the view
+});
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
+
 ```csharp showLineNumbers title="Unity"
 var parameters = new AdaptyUICreateFlowViewParameters()
     .SetCustomTags(new Dictionary<string, string> {
@@ -41,7 +65,10 @@ AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
 });
 ```
 
-Để thay đổi giá trị custom tag trong khi flow đang mở, hoặc để sử dụng nó trong các điều kiện và chuyển tiếp:
+</TabItem>
+</Tabs>
+
+Để thay đổi giá trị custom tag khi flow đang mở, hoặc để sử dụng nó trong các điều kiện và chuyển tiếp:
 
 1. [Cập nhật ứng dụng lên Adapty Unity SDK 4.4.0](migration-to-unity-sdk-44) hoặc cao hơn.
 2. Nếu ứng dụng của bạn truyền giá trị cho tag khi tải flow, hãy bỏ tag đó ra khỏi dictionary mà bạn truyền vào `SetCustomTags`. Trong văn bản, giá trị từ dictionary này có độ ưu tiên cao hơn giá trị được gửi, và chuỗi rỗng cũng được tính là một giá trị.
@@ -69,7 +96,86 @@ Nếu ứng dụng của bạn đã thiết lập giá trị custom tag cho các
 
 Thu thập cân nặng và chiều cao từ các sự kiện `flow_user_input` của flow onboarding, như trong [Xử lý dữ liệu từ flow](unity-flow-input). Để biết người dùng đã đến màn hình cuối cùng, hãy theo dõi sự kiện `flow_screen_showed` với `is_last_screen` được đặt thành `true`, như trong [Theo dõi lượt xem màn hình flow](unity-flow-screen-views). Khi người dùng đóng flow onboarding sau màn hình đó, hãy tính chỉ số BMI. Sau đó tạo view của paywall và truyền BMI vào custom tag `bmi`.
 
-Triển khai các phương thức sau trên listener bạn đăng ký với `Adapty.SetFlowsEventsListener`. `FlowViewDidDisappear` chỉ kích hoạt sau khi ứng dụng của bạn đóng flow onboarding, vì vậy listener cũng phải xử lý hành động **Close flow**, như trong [Đóng flow và paywall](unity-handle-paywall-actions#close-flows-and-paywalls):
+Triển khai các phương thức sau trên listener mà bạn đăng ký với `Adapty.SetFlowsEventsListener`. `FlowViewDidDisappear` chỉ được kích hoạt sau khi ứng dụng của bạn đóng flow onboarding, vì vậy listener cũng phải xử lý hành động **Close flow**, như trong [Đóng flows và paywalls](unity-handle-paywall-actions#close-flows-and-paywalls):
+
+<Tabs groupId="unity-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 trở lên" default>
+
+```csharp showLineNumbers title="Unity"
+private readonly Dictionary<string, string> bodyAnswers = new Dictionary<string, string>();
+private bool reachedLastScreen;
+
+public void FlowViewDidReceiveAnalyticEvent(
+    AdaptyUIFlowView view,
+    string name,
+    IReadOnlyDictionary<string, object> parameters
+) {
+    if (name == "flow_screen_showed") {
+        if (parameters.TryGetValue("is_last_screen", out var lastScreen)
+            && lastScreen is bool isLast && isLast) {
+            reachedLastScreen = true;
+        }
+        return;
+    }
+    if (name != "flow_user_input") return;
+    if (!parameters.TryGetValue("value", out var raw) || !(raw is string value)) return;
+
+    if (!parameters.TryGetValue("element_id", out var idRaw) || !(idRaw is string elementId)) return;
+
+    bodyAnswers[elementId] = value;
+}
+
+public void FlowViewDidDisappear(AdaptyUIFlowView view) {
+    // The listener receives events from every flow. Reset `bodyAnswers` and
+    // `reachedLastScreen` whenever a flow disappears, so that the paywall
+    // doesn't open again when the user closes it.
+    var answers = new Dictionary<string, string>(bodyAnswers);
+    var finished = reachedLastScreen;
+    bodyAnswers.Clear();
+    reachedLastScreen = false;
+
+    // Number inputs send their values as strings.
+    if (!finished) return;
+    if (!answers.TryGetValue("weight", out var weightText)
+        || !double.TryParse(weightText, out var weight)) return;
+    if (!answers.TryGetValue("height", out var heightText)
+        || !double.TryParse(heightText, out var height)
+        || height <= 0) return;
+
+    var heightInMeters = height / 100;
+    var bmi = weight / (heightInMeters * heightInMeters);
+    ShowBmiPaywall(bmi.ToString("0.0"));
+}
+
+private void ShowBmiPaywall(string bmi) {
+    Adapty.GetFlow("bmi_paywall", (flow, flowError) => {
+        if (flowError != null) {
+            // handle the error
+            return;
+        }
+
+        var parameters = new AdaptyUICreateFlowViewParameters()
+            .SetCustomTags(new Dictionary<string, string> { { "bmi", bmi } });
+
+        var preferredLocales = GetUserLanguages(); // your function, e.g. new[] { "pt-BR", "en" }
+        AdaptyUI.CreateFlowView(flow, preferredLocales, parameters, (view, viewError) => {
+            if (viewError != null) {
+                // handle the error
+                return;
+            }
+
+            view.Present((presentError) => {
+                if (presentError != null) {
+                    // handle the error
+                }
+            });
+        });
+    });
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```csharp showLineNumbers title="Unity"
 private readonly Dictionary<string, string> bodyAnswers = new Dictionary<string, string>();
@@ -142,6 +248,9 @@ private void ShowBmiPaywall(string bmi) {
     });
 }
 ```
+
+</TabItem>
+</Tabs>
 
 `ToString("0.0")` sử dụng dấu phân cách thập phân theo ngôn ngữ hiện tại: "22.7" trong tiếng Anh, "22,7" trong tiếng Đức.
 

@@ -1,0 +1,324 @@
+---
+title: "ストア接続コマンド"
+description: "AdaptyCLIのコマンドでアプリをApp StoreおよびGoogle Playに接続します。接続ステータスの確認、ファイルからのストアキーの書き込み、App Store通知URLとGoogle Playトピックの取得、保存されたキーの検証、テスト通知の送信が可能です。"
+metadataTitle: "ストア接続CLIコマンド | Adapty ドキュメント"
+---
+
+1つのアプリをターミナルからApp StoreとGoogle Playに接続します。`stores` コマンドは現在の設定を表示し、ファイルからストアキーを書き込み、ストアコンソールに入力するApp Store通知URLとGoogle PlayトピックをApp Store、保存済みキーをAppleまたはGoogleで確認し、テスト通知を送信します。これらのコマンドは、ダッシュボードの **App settings** > **iOS SDK** および **Android SDK** のストア設定に対応します。ストアの接続はCLIまたはダッシュボードで行います。Adapty MCPサーバーはストアキーを受け取りません。ダッシュボードでの手順は、[App Store連携の設定](app-store-connection-configuration)および[Google Playストア連携の設定](google-play-store-connection-configuration)を参照してください。
+
+CLIを設定していない場合は、[クイックスタートガイド](developer-cli-quickstart)のステップ1と2を参照してください。バージョンを確認するには、`adapty --version` を実行してください。
+
+各コマンドは `--app`（`adapty apps list` で確認できるアプリID（UUID））を受け取り、`--json` でAPIの応答を表示します。応答にキーは含まれません。各キーについて、設定されているかどうかとそのIDが出力されます。
+
+## 新しいアプリを接続する \{#connect-a-new-app\}
+
+新しいアプリをApp Storeに接続するには、以下のコマンドを順番に実行してください。
+
+1. 設定済みの内容を確認するには、`adapty stores status` を実行します。出力には、設定済みの項目と未設定の項目が表示されます。順序は示されないため、このリストの中でまだ完了していない最初のステップから始めてください。
+2. アプリの Apple バンドル ID を設定するには、[`adapty apps update <app-id> --apple-bundle-id <bundle-id>`](developer-cli-apps) を実行します。このコマンドの最初の引数はアプリ ID であり、`--app` ではありません。
+3. Apple App ID を書き込むには、`adapty stores app-store set --apple-app-id` を実行します。Apple App ID は、App Store Connect のアプリの **General** > **App Information** に表示される数値の **Apple ID** です。
+4. [アプリ内購入キー](generate-in-app-purchase-key)を書き込むには、キーファイル、発行者 ID、キー ID を指定して `adapty stores app-store set` を実行します。アプリにプロモーションオファーキーがない場合、または同じキー ID のキーがない場合、Adapty はそのキーをプロモーションオファーキーとしても保存するため、1 つのキーファイルで両方の設定を入力できます。
+5. 共有シークレットを書き込むには、`adapty stores app-store set --shared-secret-file` を実行します。共有シークレットは必須です。
+6. App Store サーバー通知の URL を取得するには、`adapty stores status` を実行します。URL は `app_store.notifications.url` に表示されます。App Store Connect で、[App Store サーバー通知](enable-app-store-server-notifications)の **Production Server URL** および **Sandbox Server URL** として、**Version 2** 通知を使用して設定してください。別のサーバーがすでにこれらの通知を受け取っている場合は、URL を置き換える前に[そのサーバーへの転送を設定](enable-app-store-server-notifications#raw-events-forwarding)してください。
+7. 通知が Adapty に届いていることを確認するには、`adapty stores app-store test-notification` を実行し、次に `adapty stores app-store test-result` を実行します。
+8. [App Store Connect API キー](app-store-connect-api-key)を書き込むには、`adapty stores app-store set --app-store-connect-key-file` を実行します。
+
+Write a separate promotional offers key only when you want a key there that isn't the In-App Purchase key.
+
+To connect a new app to Google Play, first do these steps in Google Cloud and Play Console:
+
+1. [Google APIを有効にする](enabling-of-devepoler-api)（**Cloud Pub/Sub API** を含む）。
+2. **Pub/Sub Admin** ロールで[サービスアカウントを作成する](create-service-account)。Adaptyはこのアカウントのキーを使用してトピックとそのプッシュサブスクリプションを作成します。
+3. Play Consoleで[サービスアカウントに権限を付与する](grant-permissions-to-service-account)。
+4. [サービスアカウントキーファイルを作成する](create-service-account-key-file)。新しいサービスアカウントが有効になるまで最大24時間かかることがあります。待ち時間をスキップするには、[アカウントをすぐに有効化する](create-service-account-key-file#activate-the-account-immediately)を参照してください。
+
+Then run the commands in this order:
+
+1. [サービスアカウントキーファイル](create-service-account-key-file)を書き込むには、`adapty stores play-store set` を実行します。アプリには最初に Google バンドル ID（パッケージ名）が必要です。設定するには、[`adapty apps update <app-id> --google-bundle-id <package-name>`](developer-cli-apps) を実行してください。Adapty はキーを Google で検証して保存します。その後、ダッシュボードと同様に、Adapty はキーの Google Cloud プロジェクトに Pub/Sub トピックとプッシュサブスクリプションを作成します。
+2. トピック名を取得するには、`adapty stores status` を実行します。出力にトピックが作成されていないと表示された場合は、サービスアカウントに **Pub/Sub Admin** ロールを付与し、**Cloud Pub/Sub API** を有効にしてから、[`adapty stores play-store create-topic`](#adapty-stores-play-store-create-topic) を実行してください。Play Console で、そのトピックを[リアルタイム デベロッパー通知](enable-real-time-developer-notifications-rtdn)に貼り付けます。すでにサーバーが Play Console のトピックから通知を読み取っている場合、そこに Adapty トピックを置くと通知が届かなくなります。既存のトピックを維持するには、代わりに[そのトピックに Adapty アプリ用のサブスクリプションを追加](enable-real-time-developer-notifications-rtdn#send-notifications-to-two-adapty-apps)し、プッシュ URL `play_store.notifications.url` をエンドポイントとして設定してください。
+3. トピックからのメッセージが Adapty に届いていることを確認するには、`adapty stores play-store test-notification` を実行し、次に `adapty stores play-store test-result` を実行します。
+4. Play Console がトピックに通知を送信していることを確認するには、Play Console で **Real-time developer notifications** の下にある **Send test notification** をクリックします。ステップ 3 のテストではこの設定は確認できません。
+
+## adapty stores status
+
+アプリのストア接続状態（設定済みの項目と未設定の項目）を表示します。
+
+```bash
+adapty stores status --app <app-id>
+```
+
+| フラグ | 必須 | 説明 |
+|---|---|---|
+| `--app` | はい | アプリID（UUID） |
+
+各ストアについて、バンドルID、各キーのID・設定済みかどうか、ダッシュボードが保持する有効マーク（共有シークレットとGoogleキー）、および通知の状態がダッシュボードの表示通りに出力されます。次のステップや順序は出力に含まれません。順序については[新しいアプリを接続する](#connect-a-new-app)を参照してください。
+
+`notifications.url` の各ストアは、アプリの通知URLです。`app_store.notifications.url` は App Store サーバー通知URL、`play_store.notifications.url` は Google Play プッシュURLです。App Store Connect では、App Store の URL を App Store Server Notifications の **Production Server URL** および **Sandbox Server URL** として設定し、**Version 2** 通知を使用してください。
+
+テスト通知の受信確認は、App Store の最後のテスト通知、または Google Play の最後の通知として表示されます。`adapty stores play-store test-notification` のテストメッセージもカウントされます。Play Console がトピックに通知を送信していることを確認するには、Play Console の **Real-time developer notifications** のテストボタンを使用してください。
+
+`play_store.notifications.topic` は、アプリの Adapty プッシュサブスクリプションのトピックです。このトピックを Play Console に貼り付けてください。`play_store.notifications.topic_created` は、Adapty がトピックとプッシュサブスクリプションを作成したかどうかを示します。`false` の場合は、[`adapty stores play-store create-topic`](#adapty-stores-play-store-create-topic) を実行してください。Google から不足しているアクセス権へのリンクが提示された場合、`play_store.notifications.access_url` にその Google Cloud リンクが格納されています。
+
+## adapty stores app-store set
+
+アプリのApp Store設定（Apple App ID、アプリ内課金キー、共有シークレット、プロモーションオファーキー、App Store Connect APIキー）を書き込みます。このコマンドは渡された設定のみを書き込みます。少なくとも1つの設定を渡してください。
+
+```bash
+adapty stores app-store set --app <app-id> \
+  --in-app-purchase-key-file SubscriptionKey_ABC123DEFG.p8 \
+  --in-app-purchase-issuer-id <issuer-id> \
+  --in-app-purchase-key-id ABC123DEFG
+```
+
+| フラグ | 必須 | 説明 |
+|---|---|---|
+| `--app` | はい | アプリID（UUID） |
+| `--apple-app-id` | いいえ | Apple App ID：App Store Connect上のアプリの数値ID |
+| `--in-app-purchase-key-file` | いいえ | [アプリ内購入キー](generate-in-app-purchase-key)ファイル（`.p8`）のパス、またはstdinの場合は `-`。`--in-app-purchase-issuer-id` と `--in-app-purchase-key-id` が必要です。 |
+| `--in-app-purchase-issuer-id` | いいえ | アプリ内購入キーの発行者ID。キーファイルとキーIDが必要です。 |
+| `--in-app-purchase-key-id` | いいえ | アプリ内購入キーのキーID。キーファイルと発行者IDが必要です。 |
+| `--shared-secret-file` | いいえ | [アプリ固有の共有シークレット](app-store-connection-configuration#enter-the-app-specific-shared-secret)を含むファイルのパス、またはstdinの場合は `-` |
+| `--promotional-offers-key-file` | いいえ | プロモーションオファーキーファイル（`.p8`）のパス、またはstdinの場合は `-`。`--promotional-offers-key-id` が必要です。 |
+| `--promotional-offers-key-id` | いいえ | プロモーションオファーキーのキーID。キーファイルが必要です。 |
+| `--app-store-connect-key-file` | いいえ | [App Store Connect APIキー](app-store-connect-api-key)ファイル（`.p8`）のパス、またはstdinの場合は `-`。`--app-store-connect-issuer-id` と `--app-store-connect-key-id` が必要です。 |
+| `--app-store-connect-issuer-id` | いいえ | App Store Connect APIキーの発行者ID。キーファイルとキーIDが必要です。 |
+| `--app-store-connect-key-id` | いいえ | App Store Connect APIキーのキーID。キーファイルと発行者IDが必要です。 |
+| `--replace` | いいえ | 設定済みのキーを置き換えます。[確認と置き換え](#confirmation-and-replace)を参照してください。 |
+| `--yes`, `-y` | いいえ | 書き込み前の確認をスキップします。置き換えの場合は別途確認が必要です。[確認と置き換え](#confirmation-and-replace)を参照してください。 |
+
+1つのアプリ内課金キーファイルが両方の設定に使用されます。`--promotional-offers-key-file` を指定せずに `--in-app-purchase-key-file` を渡した場合、Adapty は同じキーとキー ID をプロモーションオファーキーとしても保存します（同じ保存処理で行われます）。アプリにすでに別のプロモーションオファーキーが設定されており、そのキー ID が保存済みまたは新しいアプリ内課金キーのものと異なる場合、Adapty はそのキーを保持し、アプリ内課金キーのみを書き込みます。別のプロモーションオファーキーを書き込むには、`--promotional-offers-key-file` を渡してください。その場合、各キーはそれぞれの設定に保存されます。
+
+Adapty はキーを保存する前に、Apple との間でアプリ内購入キーを検証します。そのため、Adapty にはアプリの Apple バンドル ID が必要です。共有シークレットとプロモーションオファーキーについては、Adapty はフォーマットのみを検証します。Adapty は App Store Connect API キーをダッシュボードと同様に保存し、Apple との照合は行いません。誤った App Store Connect API キーは、たとえばプロダクトプッシュなど Adapty が実際に使用するときに初めて検出されるため、書き込み前に発行者 ID とキー ID を App Store Connect と照合してください。検証に失敗した場合、Adapty はそのコマンドのどの設定も保存しません。渡さなかった設定は、現在の値が保持されます。
+
+App Store Connect APIキーを書き込むには:
+
+```bash
+adapty stores app-store set --app <app-id> \
+  --app-store-connect-key-file AuthKey_XYZ987WVUT.p8 \
+  --app-store-connect-issuer-id <issuer-id> \
+  --app-store-connect-key-id XYZ987WVUT
+```
+
+Adaptyの返答には、保存または保持された各設定が `written` に列挙されます。コマンドは、`adapty stores status` と同様に、これらの設定とストア接続ステータスを出力します。プロモーションオファーキーを持たないアプリの場合、AdaptyはIn-App Purchaseキーを両方の設定に同じキーIDで保存し、プロモーションオファーキーをIn-App Purchaseキーと同一のキーとしてマークします。プロモーションオファー専用のキーを持つアプリの場合、AdaptyはIn-App Purchaseキーを保存し、もう一方のプロモーションオファーキーは保持します。`written` にはそのキーとキーIDが記載されます。
+
+In-App Purchase キーを新しいキー ID を持つキーで置き換えたとき、プロモーションオファーキーに古い In-App Purchase キー（同じキー ID）が設定されている場合、Adapty はプロモーションオファーキーも新しいキーに置き換えます: `written` には両方の設定が保存済みとして表示されます。個別のプロモーションオファーキーのみそのまま残ります。
+
+`--json` を使用すると、出力は API レスポンスになります: ステータスと `written`（各設定に 1 項目ずつ）が含まれ、`setting`、`result`（`saved` または `kept`）、`key_id`、およびプロモーションオファーキーが In-App Purchase キーと同じ場合は `same_key_as: "in_app_purchase_key"` が含まれます。
+
+## adapty stores app-store check
+
+アプリに保存されているApp Storeキーを Apple で確認します。このコマンドは何も書き込みません。
+
+```bash
+adapty stores app-store check --app <app-id>
+```
+
+| フラグ | 必須 | 説明 |
+|---|---|---|
+| `--app` | はい | アプリID（UUID） |
+
+出力には各キーに対して1つの結果が表示されます（順番はIn-App PurchaseキーShared Secret、プロモーションオファーキーの順です）。App Store Connect APIキーには確認機能がないため、出力にその結果は含まれません。[確認結果](#check-results)を参照してください。
+
+## adapty stores app-store test-notification
+
+Appleにアプリのテスト用App Serverサーバー通知の送信をリクエストします。
+
+```bash
+adapty stores app-store test-notification --app <app-id>
+```
+
+| フラグ | 必須 | 説明 |
+|---|---|---|
+| `--app` | はい | アプリID（UUID） |
+
+このコマンドにはAppleのバンドルIDとアプリ内課金キーが必要です。通常、結果は`pending`となり、`test_notification_token`と`requested_at`が返されます。`--json`を指定しない場合、次に実行する`test-result`コマンドが表示されます。
+
+App Store Connectにアプリの**Production Server URL**が設定されていない場合、結果はすぐに`not_received`となり、原因が`cause`に記録されます。
+
+## adapty stores app-store test-result
+
+App Store テスト通知の結果を読み取ります。
+
+```bash
+adapty stores app-store test-result --app <app-id> --token <test-notification-token> --requested-at 2026-12-01T10:00:00Z
+```
+
+| フラグ | 必須 | 説明 |
+|---|---|---|
+| `--app` | はい | アプリ ID（UUID） |
+| `--token` | はい | `adapty stores app-store test-notification` から取得した `test_notification_token` |
+| `--requested-at` | はい | `adapty stores app-store test-notification` から取得した `requested_at`：タイムゾーン付きの ISO 8601 形式の日時 |
+
+`status` には以下のいずれかの値が入ります：
+
+- `received`: リクエスト後、AdaptyはAppleのテスト通知を受信しました。App Storeの通知がAdaptyに届いています。
+- `pending`: テスト通知はまだ届いていません。1分後に再度コマンドを実行してください。リクエストから5分後、結果は`not_received`に変わります。
+- `not_received`: `cause`に修正が必要な内容が表示されます。AppleがテストNotificationを送信したにもかかわらずAdaptyが受信していない場合、App Store Connectの**Production Server URL**が`adapty stores status`に表示されているURLと一致していません。
+
+Apple はテスト通知を **Production Server URL** にのみ送信します。**Sandbox Server URL** を確認するには、サンドボックス購入を行い、Adapty に届くことを確認してください。
+
+## adapty stores play-store set
+
+アプリの[Googleサービスアカウントキー](create-service-account-key-file)を書き込みます。
+
+```bash
+adapty stores play-store set --app <app-id> --service-account-key-file service-account.json
+```
+
+| フラグ | 必須 | 説明 |
+|---|---|---|
+| `--app` | はい | アプリID（UUID） |
+| `--service-account-key-file` | はい | JSONキーファイルのパス、またはstdinの場合は `-` |
+| `--replace` | いいえ | 設定済みのキーを置き換えます。[確認と置き換え](#confirmation-and-replace)を参照してください。 |
+| `--yes`, `-y` | いいえ | 書き込み前の確認をスキップします。置き換えの場合は別途確認が必要です。[確認と置き換え](#confirmation-and-replace)を参照してください。 |
+
+The write needs the Google bundle ID (package name) of the app. Adapty verifies the key with Google before it saves the key. Then Adapty creates a Pub/Sub topic and the Adapty push subscription of the app in the Google Cloud project of the key, as the dashboard does. When the service account can't create them, the key stays saved, and `play_store.notifications.topic_created` is `false`. Give the service account the **Pub/Sub Admin** role, turn on the **Cloud Pub/Sub API** in its project, then run [`adapty stores play-store create-topic`](#adapty-stores-play-store-create-topic).
+
+このコマンドはストアとの接続状態を表示します。`play_store.notifications.topic` は Play Console に貼り付けるトピックです。
+
+:::warning
+別の Google Cloud プロジェクトのキーを使用すると、アプリに新しいトピックが割り当てられます。Play Console は古いトピックを保持し続けるため、新しいトピックを貼り付けるまで Google Play の通知が Adapty に届きません。本番アプリのキーを差し替えた場合は、すぐに新しいトピックを Play Console に貼り付けてください。
+:::
+
+## adapty stores play-store create-topic
+
+サービスアカウントキーに紐付いた Google Cloud プロジェクト内に、Pub/Sub トピックと Adapty プッシュサブスクリプションを再作成します。これはダッシュボードでの再作成と同じ操作です。サービスアカウントのロールや API を修正した後、`adapty stores status` でトピックが作成されていないことが表示されている場合に使用してください。
+
+```bash
+adapty stores play-store create-topic --app <app-id>
+```
+
+| フラグ | 必須 | 説明 |
+|---|---|---|
+| `--app` | はい | アプリ ID（UUID） |
+| `--yes`, `-y` | いいえ | 書き込み前の確認をスキップする |
+
+このコマンドにはサービスアカウントキーが必要です。成功した場合、コマンドはストアの接続ステータスを出力し、`play_store.notifications.topic_created` が表示されます。再度作成に失敗した場合、Adapty は Google のエラー理由とともに `google_topic_create_failed` を返し、コマンドはコード 4 で終了します。キーに変更はありません。
+
+## adapty stores play-store check
+
+アプリのGoogle サービスアカウントキーをGoogleで検証します。このコマンドは何も出力しません。
+
+```bash
+adapty stores play-store check --app <app-id>
+```
+
+| フラグ | 必須 | 説明 |
+|---|---|---|
+| `--app` | はい | アプリID（UUID） |
+
+出力はサービスアカウントキーの結果を1件返します。[チェック結果](#check-results)を参照してください。
+
+## adapty stores play-store test-notification
+
+アプリのAdapty プッシュサブスクリプションのトピックにテストメッセージを送信します。
+
+```bash
+adapty stores play-store test-notification --app <app-id>
+```
+
+| フラグ | 必須 | 説明 |
+|---|---|---|
+| `--app` | はい | アプリID（UUID） |
+
+結果は `pending` となり、`requested_at` が含まれます。`--json` を指定しない場合、コマンドは次に実行する `test-result` コマンドを出力します。
+
+## adapty stores play-store test-result
+
+Google Play テスト通知の結果を読み取ります。
+
+```bash
+adapty stores play-store test-result --app <app-id> --requested-at 2026-12-01T10:00:00Z
+```
+
+| フラグ | 必須 | 説明 |
+|---|---|---|
+| `--app` | はい | アプリ ID（UUID） |
+| `--requested-at` | はい | `adapty stores play-store test-notification` から取得した `requested_at`：タイムゾーン付きの ISO 8601 形式の日時 |
+
+`status` は、App Store と同様に `received`、`pending`、または `not_received` のいずれかです。`not_received` は、テストメッセージがトピックから Adapty に届かなかった場合、リクエストから 5 分後に返されます。
+
+:::note
+Adapty がテストメッセージを送信します（Google Play ではありません）。`received` という結果は、そのトピックからのメッセージが Adapty に届いていることを証明します。Play Console のトピック設定が正しいかどうかの確認にはなりません。その設定をテストするには、Play Console で **Real-time developer notifications** のテストボタンを使用してください。
+:::
+
+## 確認結果 \{#check-results\}
+
+`adapty stores app-store check` と `adapty stores play-store check` は各キーの結果を返します。`--json` を使うと、`keys` の各アイテムに `setting`、`result`、`detail` が含まれます：
+
+| `result` | 意味 |
+|---|---|
+| `valid` | Apple または Google がキーを受け入れた |
+| `not_valid` | キーが機能しない。`detail` に理由が記載される。Apple または Google がキーを拒否した場合は、`--replace` で新しいキーを作成すること。 |
+| `not_set` | キーが保存されていない |
+| `unavailable` | Apple または Google が応答しなかった。コマンドを再実行すること。 |
+
+共有シークレットとプロモーションオファーキーについては、`app-store check` はフォーマットのみを検証するため、`valid` という結果が Apple に受け入れられることを保証するわけではありません。`adapty stores status` における共有シークレットの valid マークは、Apple との最後のレシート検証結果に基づいています。ダッシュボードと同様に、Adapty は App Store Connect API キーを Apple で検証しません。
+
+チェック、テスト通知、テスト結果は、結果にかかわらずコード 0 で終了します。結果を確認するには、`--json` の `result` または `status` を参照してください。
+
+## キーはファイルから取得する \{#keys-come-from-files\}
+
+キーはそのファイルまたは stdin（`-`）からのみ取得されます。フラグの値として渡すことはできません。コマンドラインにキーを記述すると、シェルの履歴やプロセスリストに残ってしまいます。
+
+CI ジョブのシークレットからキーを渡すには、`-` を使用します：
+
+```bash
+printenv APP_STORE_CONNECT_KEY | adapty stores app-store set --app <app-id> --app-store-connect-key-file - --app-store-connect-issuer-id <issuer-id> --app-store-connect-key-id XYZ987WVUT --yes
+```
+
+- フラグの値として指定されたキー（例: `--shared-secret=...`）は、リクエストの前に終了コード 2 で拒否されます。
+- ファイルパスの代わりに指定されたキーも、終了コード 2 で拒否されます。
+- 1 つのコマンドで stdin から受け取れるキーは 1 つだけです。
+- キー入力に関するエラーでは、指定した値やパスは表示されません。
+- 入力を拒否した `stores` コマンドは、フラグの値や入力した引数（フラグより前の引数を含む）を表示しません。たとえば、`adapty stores app-store set <value> --app <app-id>` は終了コード 2 で終了し、エラーには `<value>` ではなくコマンド名が表示されます。
+- Adapty は各キーの先頭と末尾のスペースおよび改行を除去してから、キーを検証します。
+
+AIツールがこれらのコマンドを実行する場合、エージェントからキーファイルを遠ざけておいてください：[キーファイルをエージェントから保護するためのパーミッションルールを追加する](store-connection-skill#keep-the-key-files-away-from-the-agent)、そして各ファイルのパスのみをエージェントに渡してください。
+
+## 確認と置き換え \{#confirmation-and-replace\}
+
+`app-store set`、`play-store set`、`play-store create-topic` は変更内容を表示し、書き込む前に確認を求めます。この確認をスキップするには `--yes` を追加してください。保存済みキーの置き換えには、別途 yes が必要です。`--json`、パイプ、または stdin からのキーを使用する場合、確認に答えることができません。その場合、`--yes` を追加しない限り、コマンドは何も送信せずにコード 6 で終了します。
+
+置き換えたキーは復元できません。そのため、設定済みのキーを上書きする場合は、置き換えに対する別途の確認が必要です。`--replace` を指定しない場合、Adapty は保存済みキーへの上書きを `store_key_already_set` で拒否し、何も変更しません。拒否メッセージには各保存済みキーの情報（キー ID、Google キーの `private_key_id`、または共有シークレットが設定済みである旨）が示されます。
+
+- **CLIが確認できる場合**（ターミナルあり、`--json`なし、stdinからのキーなし）: 拒否後、CLIはAdaptyが名前を付けた保存済みキーを表示しながら、もう一度確認を求めます。`--yes`指定時もこの確認は行われます。「はい」と答えると、CLIは置き換えとして再度書き込みを送信します。
+- **誰も回答できない場合**（ターミナルなし、`--json`使用、またはstdinからのキー）: コマンドはコード6で終了します（`--yes`指定時も同様）。メッセージには保存済みキーの名前が表示され、何も変更されません。キーを置き換えるには、`--replace --yes`を付けて再度コマンドを実行してください。
+
+`--replace` を使うと、確認なしで保存済みのキーが置き換えられます。`--replace --yes` を指定すると、確認なしで書き込みが行われます。
+
+## エラー \{#errors\}
+
+Adapty がリクエストを拒否した場合、コマンドは終了コード 4 で終了し、Adapty は拒否された書き込みを何も保存しません。`--json` を使用すると、`error.code` が理由を示し、`error.errors` が設定を示します。
+
+| `error.code` | 対処方法 |
+|---|---|
+| `store_key_rejected` | AppleまたはGoogleがキーを拒否しています。Appleキーの場合、キーファイル・発行者ID・キーIDが同一のキーに属していることを確認してください。Googleキーの場合、ファイルがサービスアカウントのJSONキーであること、またキーとサービスアカウントがGoogle Cloudで削除・無効化されていないことを確認してください。 |
+| `store_setting_format_invalid`, `store_setting_empty`, `store_key_parts_missing` | 値が設定の形式に合っていません。たとえば、共有シークレットが32桁の16進数でない、またはキーに発行者IDやキーIDが含まれていない場合などです。 |
+| `store_unavailable` | AppleまたはGoogleが応答しませんでした。もう一度コマンドを実行してください。 |
+| `store_key_already_set` | キーが保存済みであり、書き込みによって上書きされません。この拒否に対してコマンドはコード4で終了しません。代わりに再度確認を求めるか、コード6と`error.code` `confirm_required`で終了し、`error.errors`に保存済みキーが含まれます。[確認と置き換え](#confirmation-and-replace)を参照してください。 |
+| `store_bundle_id_missing` | 先に[`adapty apps update`](developer-cli-apps)でそのストアのバンドルIDを設定してください。 |
+| `store_key_not_set` | テスト通知、Google Playのテスト結果、または`play-store create-topic`には、まだ保存されていないキーが必要です。先にキーを書き込んでください。 |
+| `google_push_subscription_not_set` | Google Playのテスト通知に使用するAdaptyのプッシュサブスクリプションがアプリに設定されていません。`play-store create-topic`を実行してください。 |
+| `google_publish_forbidden` | サービスアカウントがプッシュサブスクリプションを読み取れないか、トピックへのテストメッセージの送信が拒否されています。Google Cloudで、キーのプロジェクトにおいてサービスアカウントに **Pub/Sub Admin** ロールを付与してください。Adaptyは保存のたびにトピックのロールをリセットするため、トピック自体に付与したロールは維持されません。 |
+| `app_store_test_notification_token_invalid` | Appleが`app-store test-result`の`--token`を拒否しました。`app-store test-notification`から取得した`test_notification_token`を指定してください。Adaptyはリクエストから5分後にトークンをAppleに送信するため、それまでは誤ったトークンを指定しても`pending`が返されます。 |
+| `google_topic_create_failed` | Googleがトピックまたはプッシュサブスクリプションの再作成を拒否しました。Googleからのエラー理由をメッセージで確認し、サービスアカウントのロールまたはAPIを修正したうえで、`play-store create-topic`を再実行してください。 |
+
+## 編集権限 \{#edit-rights\}
+
+`status` はビュー権限のみ必要です。それ以外のコマンドはすべて、アプリを所有する会社の編集権限が必要です。これには `app-store check`、`play-store check`、テスト通知も含まれます。これらは保存されているキーを使用して Apple または Google を呼び出すためです。アプリを閲覧できても変更できないアカウントは、終了コード 3 で `edit_rights_required` が返され、何も変更されません。再試行する前に、会社のオーナーまたは管理者に編集権限の付与を依頼してください。別の会社のアプリの場合は `permission_denied` が返され、こちらも終了コード 3 です。
+
+## 終了コード \{#exit-codes\}
+
+| 終了コード | 意味 |
+|---|---|
+| `0` | 成功。チェック、テスト通知、テスト結果はいずれも結果に関わらず `0` で終了します。 |
+| `1` | 質問に「いいえ」と回答しました。何も変更されていません。 |
+| `2` | リクエスト前の無効な入力: フラグの欠落、不明なフラグまたは引数、フラグ値として指定されたキー、欠落または空のキーファイル、または標準入力からの2つのキー。 |
+| `3` | トークンがない、トークンがアクセスできないアプリ、または編集権限がない。 |
+| `4` | Adapty がリクエストを拒否しました。`--json` の `error.code` に理由が示されています。 |
+| `5` | CLI が Adapty に接続できないか、応答が届きませんでした。書き込みが完了している可能性があります: 書き込みを再試行する前に `adapty stores status` を実行してください。 |
+| `6` | コマンドに確認が必要ですが、誰も確認できません。何も変更されていません。`--yes` を付けて再実行するか、キーを置き換えるには `--replace --yes` を付けて実行してください。 |
+| `130` | 質問中に Ctrl+C でコマンドを停止しました。何も変更されていません。 |
+
+AIツールにこれらのコマンドを実行させるには、[ストア接続のエージェントスキル](store-connection-skill)を参照してください。

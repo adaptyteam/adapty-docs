@@ -1,0 +1,160 @@
+---
+title: "商店连接的 Agent 技能"
+description: "安装商店连接技能，让 AI 工具将 Adapty 应用连接到 App Store 和 Google Play：商店密钥、通知 URL、Play Console 的 Pub/Sub 主题以及测试通知。"
+metadataTitle: "商店连接 Agent 技能 | Adapty 文档"
+---
+
+Adapty 只有在您的应用连接到每个销售渠道的商店后，才能验证购买并获悉续订、退款和取消信息。商店密钥必须已添加至 Adapty，且该商店必须将服务器通知发送到 Adapty。商店连接技能可让您通过 AI 工具完成整个流程，依次从连接状态到收到测试通知。您需要在 App Store Connect、Google Cloud 和 Play Console 中创建密钥，代理会按路径将每个密钥文件写入 Adapty，并告知您在各控制台中需要配置的内容。该技能通过 [`adapty stores` CLI 命令](developer-cli-stores) 运行。您可以使用 Adapty CLI 或在看板中连接商店：[Adapty MCP 服务器](adapty-mcp) 不支持商店密钥操作。
+
+:::note
+该技能会告知代理永远不要打开、打印或复制密钥文件的内容，也不要要求你将密钥粘贴到聊天中。若要阻止代理的文件工具读取密钥文件，请[为其添加权限规则](#keep-the-key-files-away-from-the-agent)。代理只会将文件路径传给 Adapty CLI，由 CLI 将文件发送给 Adapty。代理可以通过文件名查找密钥文件而无需打开它，并能从 Apple 密钥文件名中推断密钥 ID，你在写入前需确认路径和密钥 ID。当 `stores` 命令拒绝某个输入时，其错误信息不会打印你输入的值。
+:::
+
+## 你可以提问的内容 \{#what-you-can-ask\}
+
+像跟同事沟通一样直接说就好，不需要指明技能名称：
+
+```
+Connect my app to the App Store.
+
+Connect Google Play to Adapty.
+
+Here is my .p8 file. Write my In-App Purchase key to Adapty.
+
+What topic do I paste in Play Console?
+
+Send a test notification.
+
+Is my store connected?
+
+Adapty gets no renewals.
+
+Replace my In-App Purchase key.
+```
+
+<AgentChat title="store-connection" caption="示例对话，使用示例应用。您的应用和设置可能有所不同。">
+<ChatTurn role="user">将我的应用连接到 App Store。应用内购买密钥位于 ~/keys/SubscriptionKey_ABC123DEFG.p8。</ChatTurn>
+<ChatTurn role="tool" summary="读取 Store 连接状态">
+
+- `adapty stores status`
+
+</ChatTurn>
+<ChatTurn role="agent">
+
+App Store 已有 Bundle ID 和 Apple App ID，但尚未配置应用内购买密钥。接下来需要添加该密钥。
+
+**在我使用密钥文件之前**，您可以阻止我的文件工具读取您的密钥文件。将以下规则添加到 `~/.claude/settings.json` 中的 `permissions.deny`：
+
+```json
+"Read(//**/*.p8)", "Read(//**/AuthKey_*)", "Read(//**/app-store-shared-secret*)"
+```
+
+密钥 ID 为 ABC123DEFG，来自文件名。我还需要发行者 ID：它位于 App Store Connect 的 **Users and Access** > **Integrations** > **In-App Purchase** 中，显示在密钥列表上方。
+
+</ChatTurn>
+<ChatTurn role="user">我已添加规则。Issuer ID 为 57246542-96fe-1a63-e053-0824d011072a。</ChatTurn>
+<ChatTurn role="confirm" summary="将应用内购买密钥写入 Adapty">
+
+将应用内购买密钥写入 Adapty。
+
+- 文件：SubscriptionKey_ABC123DEFG.p8（我传入路径，不打开文件）
+- Key ID：ABC123DEFG，Issuer ID：57246542-…
+- Adapty 中有两处需要填写此密钥：应用内购买密钥，以及促销活动密钥（同一个密钥，供 Adapty 签署促销活动使用）。
+- 从现在起，Adapty 将使用此密钥验证该应用的 App Store 购买。
+
+确认写入？
+
+1. Yes
+2. No
+
+</ChatTurn>
+</AgentChat>
+
+## 开始之前 \{#before-you-start\}
+
+- **访问应用商店控制台**：每个密钥都需要你在 App Store Connect、Google Cloud 和 Play Console 中自行创建。
+
+## 将密钥文件与 Agent 隔离 \{#keep-the-key-files-away-from-the-agent\}
+
+在第一个关键步骤之前，技能会向你展示针对 AI 工具的建议权限规则。有了这些规则，agent 的文件工具将无法读取应用商店密钥文件。在 Claude Code 中，将这些规则添加到 `~/.claude/settings.json` 的 `permissions.deny` 列表中，使其对所有项目生效：
+
+- `Read(//**/*.p8)` 用于 Apple 密钥文件
+- `Read(//**/AuthKey_*)` 用于 App Store Connect API 密钥文件
+- Google 服务账号 JSON 文件的完整路径，例如 `Read(~/Downloads/my-project-1a2b3c4d5e6f.json)`。如果还没有该文件，可使用 `Read(//**/*service-account*.json)`，并将密钥文件保存为与之匹配的文件名。
+- `Read(//**/app-store-shared-secret*)` 用于 App Store 共享密钥。该技能会要求你将共享密钥保存在名为 `app-store-shared-secret.txt` 的文本文件中。
+
+在 Claude Code 中，`Read(**/*.p8)` 这样的规则只匹配代理运行目录及其子目录中的文件。关键文件通常位于 `Downloads` 文件夹中，因此 Apple 规则和共享密钥规则均以 `//**/` 开头，可匹配所有目录下的文件。如果你使用其他 AI 工具，请在其权限设置中添加相同的规则（如果该工具支持此功能）。
+
+您可以自行决定是否添加这些规则。拒绝规则会阻止 agent 使用文件工具，以及 Claude Code 能识别的 shell 命令（如 `cat`）。但它无法阻止 agent 在 shell 中运行的每个程序，因此该技能只会将每个文件的路径传给 CLI。当 Claude Code 沙盒开启时，这些规则还会阻止沙盒中的 `adapty` 命令读取密钥文件。此时，请让 agent 在沙盒外执行密钥写入操作（根据您的权限模式，Claude Code 可能会先询问您的确认），或者直接在您的终端中运行该命令。
+
+Adapty 验证并保存密钥后，该技能会提示你删除密钥文件或将其移至安全位置。只有在你确认后，技能才会对文件进行操作。`.p8` 文件只能从 Apple 下载一次，Google 服务账号密钥文件也只能下载一次。如果你删除了文件并且需要再次使用该密钥，需要重新创建一个新密钥。Adapty 保存共享密钥后，技能会对共享密钥文件给出同样的提示。Adapty 不会向 Apple 验证 App Store Connect API 密钥，因此技能会在保存后立即对其文件给出该提示。如果团队中有其他工具（例如 fastlane 或 CI 任务）使用同一密钥文件，请保留该文件或将其移至安全位置。
+
+## 安装技能 \{#install-the-skill\}
+
+store-connection 技能是 [Adapty 插件](manage-adapty-with-ai)的组成部分。
+
+<AdaptySkillsInstall />
+
+## 技能如何连接 App Store \{#how-the-skill-connects-the-app-store\}
+
+1. **读取连接状态**：技能会告诉你每个应用商店当前的配置状态。状态本身不决定顺序——技能按照自身的顺序（即本列表的顺序）确定下一个缺失的步骤，并在每次写入后重新读取状态。
+2. **设置 Bundle ID 和 Apple App ID**：从 App Store Connect 中你的应用的 **General** > **App Information** 页面复制这两项信息。
+3. **写入内购密钥**：技能会指导你在 App Store Connect 的 **Users and Access** > **Integrations** > **In-App Purchase** 下生成密钥。你需要提供 `.p8` 文件的路径、密钥 ID 和发行方 ID。Adapty 在保存密钥前会先与 Apple 验证。Adapty 在同一次写入中也会将该密钥保存为促销活动密钥，因此一个密钥文件可同时填充两项设置。写入完成后，技能会告诉你 Adapty 保存了哪些设置。替换内购密钥时，使用旧内购密钥的促销活动密钥也会更新为新密钥。只有使用其他密钥 ID 的独立促销活动密钥会保留不变——技能会告诉你该密钥的 ID。之后，技能会提示你删除或移动密钥文件。
+4. **写入共享密钥**：必须填写 [应用专属共享密钥](app-store-connection-configuration#enter-the-app-specific-shared-secret)。它让 Adapty 验证 App Store 收据并在 App Store Connect 中创建产品。在 App Store Connect 的 **General** > **App Information** > **App-Specific Shared Secret** 下生成或复制该密钥。将其单独保存在名为 `app-store-shared-secret.txt` 的文本文件中，并将路径提供给 agent。之后，技能会提示你删除或移动该文件。
+5. **获取通知 URL**：在 App Store Connect 中，将该 URL 设置为 [App Store 服务器通知](enable-app-store-server-notifications) 的 **Production Server URL** 和 **Sandbox Server URL**，并选择 **Version 2** 通知。由于没有命令可以写入 App Store Connect，这一步只能由你手动完成。如果已有其他服务器接收这些通知，请在替换其 URL 之前[配置转发](enable-app-store-server-notifications#raw-events-forwarding)。
+6. **发送测试通知**：技能会持续读取结果，直到 Adapty 收到测试通知为止。若未收到测试通知，技能会告知原因，例如 Production Server URL 不是 Adapty 的 URL。
+7. **写入 App Store Connect API 密钥**：[App Store Connect API 密钥](app-store-connect-api-key) 是最后一步。Adapty 的保存方式与看板相同，不会与 Apple 进行校验，因此错误的密钥只有在 Adapty 实际使用时才会显现。在确认写入前，请核对密钥 ID 和发行方 ID 与 App Store Connect 中的一致。该密钥可让 Adapty 将产品推送到 App Store Connect、读取价格，并在 Retention Messaging 中显示订阅方案。它与内购密钥是不同的密钥。
+
+促销活动密钥用于签名促销活动。第 3 步已用应用内购买密钥填充该字段，因此只有在你明确请求时，技能才会在此处写入不同的密钥。
+
+测试通知仅验证生产服务器 URL。如需验证沙盒服务器 URL，请在 App Store Connect 中查看，或进行一次沙盒购买并确认其到达 Adapty。
+
+## 技能如何连接 Google Play \{#how-the-skill-connects-google-play\}
+
+1. **设置包名**：即应用 Gradle 文件中的 `applicationId`，或 Play Console 中应用名称下方显示的名称。
+2. **提供 Google Cloud 操作步骤**：开启 **Google Play Android Developer API**、**Google Play Developer Reporting API** 和 **Cloud Pub/Sub API**。创建一个拥有 **Pub/Sub Admin** 角色的服务账号，并生成其 JSON 密钥。Adapty 使用该角色在您的项目中为 Play Console 创建主题及其推送订阅。
+3. **提供 Play Console 操作步骤**：通过邮箱邀请该服务账号，并为应用授予 [Adapty 所需的权限](grant-permissions-to-service-account)。Google 最多需要一天时间应用新权限，因此购买验证在邀请后最多可能失败一天。如需跳过等待，请参阅[立即激活账号](create-service-account-key-file#activate-the-account-immediately)。
+4. **写入密钥**：您提供 JSON 密钥文件的路径。Adapty 会通过 Google 验证该密钥并保存，然后在密钥所在项目中创建主题及其推送订阅，与看板操作相同。状态栏会显示主题是否创建成功。之后，技能会提示您删除或移动密钥文件。
+5. **提供主题信息**：在 Play Console 中，进入 **Monetize with Play** > **Monetization setup**，在 **Real-time developer notifications** > **Topic name** 处粘贴该主题，并开启通知。如果 Play Console 中已存在其他主题，技能会告知您 Adapty 主题将替换它，并等待您的确认。原主题对应的读取服务器将不再收到通知。如需保留原主题，请改为[为其添加 Adapty 应用的订阅](enable-real-time-developer-notifications-rtdn#send-notifications-to-two-adapty-apps)。
+6. **发送测试通知**：技能会持续读取结果，直到 Adapty 收到测试消息为止。
+
+Adapty 发送 Google Play 测试消息，而非 Google Play 本身。因此，收到测试消息只能证明来自该主题的消息能够到达 Adapty，但无法证明 Play Console 中的主题设置是否正确。要测试该设置，技能会要求您在 Play Console 的 **Real-time developer notifications** 下点击 **Send test notification**。
+
+## 技能在每次更改前的询问 \{#what-the-skill-asks-before-each-change\}
+
+只有你对技能问题的回答才算数。如果你说不，技能将不做任何更改。读取操作、关键验证和测试通知无需审批。
+
+| 变更 | 技能会告知您的内容 |
+|---|---|
+| 写入密钥 | 应用商店、设置项、文件名（从不包含文件内容）、密钥 ID 和颁发者 ID，以及该密钥的作用。例如：从现在起，Adapty 将使用此密钥验证应用的 App Store 购买。 |
+| 替换已存储的密钥 | 该设置已存在，并显示已存储密钥的 ID，同时说明已存储的密钥无法恢复。错误的新密钥会导致应用所有用户的购买验证失败。来自其他 Google Cloud 项目的 Google 密钥还会为应用分配新主题，因此需要将新主题粘贴到 Play Console 中。替换操作需要单独审批。 |
+| 设置 Bundle ID 或 Apple App ID | 当前值和新值 |
+| 重新创建 Google 主题 | 应用及已存储 Google 密钥所属的项目 |
+| 删除或移动密钥文件 | 文件名，移动时还包括新位置。未经您确认，文件将保持不变。 |
+
+在计划任务或脚本中运行时，无需人工响应，该技能仅执行读取操作。如需变更，它会说明变更内容并提供供你执行的命令。
+
+## 当应用商店连接无法正常工作 \{#when-the-store-connection-doesnt-work\}
+
+- **缺少 Bundle ID**：Adapty 无法在没有应用商店 Bundle ID 的情况下验证内购密钥或 Google 密钥。技能会先设置 Bundle ID。
+- **Apple 或 Google 拒绝了密钥**：对于 Apple 密钥，可能是密钥 ID 或发行者 ID 有误、密钥已被撤销，或密钥属于其他账号。请在 App Store Connect 中核对这些 ID。对于 Google 密钥，可能是该文件不是服务账号的 JSON 密钥，或者密钥、服务账号在 Google Cloud 中已被删除或禁用。新密钥对应新文件。
+- **文件或某个 ID 格式有误**：错误信息会指明具体字段。
+- **服务账号无法创建主题**：Adapty 已保存密钥，但状态显示主题未创建。请为服务账号授予 **Pub/Sub Admin** 角色并开启 **Cloud Pub/Sub API**，然后让技能重新创建主题。
+- **Apple 或 Google 无响应**：Adapty 未保存任何内容，技能稍后会再重试一次。
+- **某个步骤需要变更角色或策略**：当控制台要求您没有的角色、组织策略阻止了某个步骤（例如创建服务账号密钥），或控制台要求二次验证时，技能会停止运行。它会说明由谁来执行该步骤，并等待操作。
+- **Adapty 拒绝所有变更**：您的 Adapty 账号可以查看该应用，但在其所属公司中没有编辑权限。请联系公司所有者或管理员申请编辑权限。
+
+## 与其他技能配合使用 \{#with-other-skills\}
+
+- **集成 Adapty SDK**：[adapty-integration 技能](adapty-sdk-integration-skill) 负责在各应用商店配置产品并完成 SDK 代码接入。
+- **测试购买流程**：两个应用商店都连接完成后，下一步是进行沙盒购买。purchase-testing 技能将引导你完成整个流程。
+- **Refund Saver 与留存消息**：两者都需要先完成应用商店连接。请参阅 [Agent skill for Refund Saver](refund-saver-skill) 和 [Keep subscribers who cancel](retention-messaging-skill)。
+
+## 限制 \{#limits\}
+
+- **需要 Shell 环境**：该技能只能通过 [Adapty CLI](developer-cli-stores) 写入密钥，CLI 从文件路径读取密钥。在无法访问文件系统的聊天环境（如 claude.ai）中，附件只是附件，技能不会要求提供密钥文件，而是给出 `adapty stores` 命令供你在终端运行，或提示你在看板中操作。
+- **不修改控制台配置**：该技能不会替你登录 App Store Connect、Google Cloud 或 Play Console，也不会修改其中的角色、权限或组织策略。通知 URL 和主题需要你自己在相应控制台中设置。
+- **不读取密钥内容**：该技能不会打开密钥文件，即使是为了验证也不会。
+- **不使用 MCP**：该技能不通过 Adapty MCP 服务器连接应用商店。
+
+要自行运行命令（不使用技能），请参阅[商店连接命令](developer-cli-stores)。

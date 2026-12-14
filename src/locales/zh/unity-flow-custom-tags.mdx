@@ -24,6 +24,30 @@ metadataTitle: "向流程传递数据 | Unity SDK | Adapty 文档"
 
 SDK 在创建视图时读取一次这些值，因此在流程打开期间这些值不会发生变化。
 
+<Tabs groupId="unity-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```csharp showLineNumbers title="Unity"
+var parameters = new AdaptyUICreateFlowViewParameters()
+    .SetCustomTags(new Dictionary<string, string> {
+        { "username", "DragonSlayer42" },
+        { "coins", "1,250" }
+    });
+
+var preferredLocales = GetUserLanguages(); // your function, e.g. new[] { "pt-BR", "en" }
+AdaptyUI.CreateFlowView(flow, preferredLocales, parameters, (view, error) => {
+    if (error != null) {
+        // handle the error
+        return;
+    }
+
+    // present the view
+});
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
+
 ```csharp showLineNumbers title="Unity"
 var parameters = new AdaptyUICreateFlowViewParameters()
     .SetCustomTags(new Dictionary<string, string> {
@@ -41,7 +65,10 @@ AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
 });
 ```
 
-如需在流程打开后修改自定义标签的值，或在条件和跳转中使用它：
+</TabItem>
+</Tabs>
+
+如需在流程打开时更改自定义标签的值，或在条件与跳转中使用该标签：
 
 1. [将您的应用更新至 Adapty Unity SDK 4.4.0](migration-to-unity-sdk-44) 或更高版本。
 2. 如果您的应用在加载流程时为标签传递了值，请在传递给 `SetCustomTags` 的字典中省略该标签。在文本中，字典中的值优先于已发送的值，且空字符串也算作一个值。
@@ -69,7 +96,86 @@ AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
 
 从用户引导流程的 `flow_user_input` 事件中收集体重和身高数据，具体方法请参考[处理流程数据](unity-flow-input)。若要判断用户是否到达了最后一个屏幕，可以监听 `flow_screen_showed` 事件中 `is_last_screen` 为 `true` 的情况，详见[跟踪流程屏幕浏览](unity-flow-screen-views)。当用户关闭该屏幕后的用户引导流程时，计算 BMI，然后创建付费墙视图，并将 BMI 传入 `bmi` 自定义标签。
 
-在使用 `Adapty.SetFlowsEventsListener` 注册的监听器上实现以下方法。`FlowViewDidDisappear` 仅在你的应用关闭用户引导流程后触发，因此监听器还必须处理**关闭流程**操作，详见[关闭流程和付费墙](unity-handle-paywall-actions#close-flows-and-paywalls)：
+在通过 `Adapty.SetFlowsEventsListener` 注册的监听器上实现以下方法。`FlowViewDidDisappear` 仅在您的应用关闭用户引导流程后触发，因此监听器还必须处理 **Close flow** 操作，具体方式参见[关闭流程和付费墙](unity-handle-paywall-actions#close-flows-and-paywalls)：
+
+<Tabs groupId="unity-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```csharp showLineNumbers title="Unity"
+private readonly Dictionary<string, string> bodyAnswers = new Dictionary<string, string>();
+private bool reachedLastScreen;
+
+public void FlowViewDidReceiveAnalyticEvent(
+    AdaptyUIFlowView view,
+    string name,
+    IReadOnlyDictionary<string, object> parameters
+) {
+    if (name == "flow_screen_showed") {
+        if (parameters.TryGetValue("is_last_screen", out var lastScreen)
+            && lastScreen is bool isLast && isLast) {
+            reachedLastScreen = true;
+        }
+        return;
+    }
+    if (name != "flow_user_input") return;
+    if (!parameters.TryGetValue("value", out var raw) || !(raw is string value)) return;
+
+    if (!parameters.TryGetValue("element_id", out var idRaw) || !(idRaw is string elementId)) return;
+
+    bodyAnswers[elementId] = value;
+}
+
+public void FlowViewDidDisappear(AdaptyUIFlowView view) {
+    // The listener receives events from every flow. Reset `bodyAnswers` and
+    // `reachedLastScreen` whenever a flow disappears, so that the paywall
+    // doesn't open again when the user closes it.
+    var answers = new Dictionary<string, string>(bodyAnswers);
+    var finished = reachedLastScreen;
+    bodyAnswers.Clear();
+    reachedLastScreen = false;
+
+    // Number inputs send their values as strings.
+    if (!finished) return;
+    if (!answers.TryGetValue("weight", out var weightText)
+        || !double.TryParse(weightText, out var weight)) return;
+    if (!answers.TryGetValue("height", out var heightText)
+        || !double.TryParse(heightText, out var height)
+        || height <= 0) return;
+
+    var heightInMeters = height / 100;
+    var bmi = weight / (heightInMeters * heightInMeters);
+    ShowBmiPaywall(bmi.ToString("0.0"));
+}
+
+private void ShowBmiPaywall(string bmi) {
+    Adapty.GetFlow("bmi_paywall", (flow, flowError) => {
+        if (flowError != null) {
+            // handle the error
+            return;
+        }
+
+        var parameters = new AdaptyUICreateFlowViewParameters()
+            .SetCustomTags(new Dictionary<string, string> { { "bmi", bmi } });
+
+        var preferredLocales = GetUserLanguages(); // your function, e.g. new[] { "pt-BR", "en" }
+        AdaptyUI.CreateFlowView(flow, preferredLocales, parameters, (view, viewError) => {
+            if (viewError != null) {
+                // handle the error
+                return;
+            }
+
+            view.Present((presentError) => {
+                if (presentError != null) {
+                    // handle the error
+                }
+            });
+        });
+    });
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```csharp showLineNumbers title="Unity"
 private readonly Dictionary<string, string> bodyAnswers = new Dictionary<string, string>();
@@ -143,7 +249,10 @@ private void ShowBmiPaywall(string bmi) {
 }
 ```
 
-`ToString("0.0")` 使用当前区域设置的小数分隔符：英语环境下为 "22.7"，德语环境下为 "22,7"。
+</TabItem>
+</Tabs>
+
+`ToString("0.0")` 使用当前区域设置的小数分隔符：英语为 "22.7"，德语为 "22,7"。
 
 ### 将 BMI 保存到用户画像
 

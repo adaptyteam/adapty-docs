@@ -24,44 +24,43 @@ customSlug: /react-native-localizations-and-locale-codes
 
 Передайте языки пользователя в порядке предпочтения в обязательном параметре `preferredLocales` функции [`createFlowView`](react-native-get-pb-paywalls#fetch-the-view-configuration) или в `params` компонента [`AdaptyFlowView`](react-native-present-paywalls#react-component).
 
-SDK Adapty не считывает языки устройства самостоятельно. Чтобы получить их в том порядке, который задал пользователь, вызовите `getLocales()` из [`react-native-localize`](https://github.com/zoontek/react-native-localize).
+SDK Adapty не считывает языки устройства самостоятельно. Чтобы получить их в том порядке, который задал пользователь, напишите в своём приложении функцию, например `getDeviceLanguages`, как в примере ниже.
 
 ```typescript showLineNumbers
 
-const preferredLocales = getLocales().map((locale) => locale.languageTag);
+const preferredLocales = getDeviceLanguages(); // your function, e.g. ['pt-BR', 'en']
 
 const view = await createFlowView(flow, { preferredLocales });
 ```
 
 Чтобы выбрать локализацию, которую видит пользователь, SDK передаёт `preferredLocales` и локали флоу в основные библиотеки операционной системы. На iOS метод `Bundle.preferredLocalizations` выбирает локаль — так же, как iOS выбирает язык приложения. На Android 7 и выше систему ресурсов Android выбирает локаль — так же, как она выбирает переводы приложения. Оба механизма следуют одним и тем же правилам, однако их результаты могут различаться:
 
-- SDK перебирает языки пользователя по порядку и использует первый, который есть в флоу.
-- Язык с регионом также совпадает с языком без него или с его вариантом по письменности: `de-AT` совпадает с `de`, а `zh-TW` — с `zh-hant`. Китайский — исключение: `zh` совпадает только с упрощённым китайским, но не с `zh-TW` или `zh-HK`.
-- Регистр и разделители не имеют значения: `pt_BR`, `pt-BR` и `pt-br` указывают на одну и ту же локаль. Передавайте языковые теги в том виде, в каком их возвращает `getLocales()`.
-- При пустом списке или если ни один из языков не совпадает с локалями флоу, SDK использует локаль по умолчанию.
+- SDK перебирает языки пользователя по порядку и использует первый, который есть во флоу.
+- Язык с регионом также совпадает с языком без него или с его вариантом по письму: `de-AT` совпадает с `de`, а `zh-TW` — с `zh-hant`. Исключение — китайский: `zh` совпадает только с упрощённым китайским, но не с `zh-TW` и не с `zh-HK`.
+- Регистр и разделители не важны: `pt_BR`, `pt-BR` и `pt-br` совпадают с одной и той же локалью. Передавайте языковые теги в том виде, в котором их возвращает iOS или Android.
+- Если список пуст или ни один из языков в нём не совпадает с локалями флоу, SDK использует локаль по умолчанию.
 
-В двух случаях действуют другие правила:
+Два случая подчиняются другим правилам:
 
 - На Android 6 и более ранних версиях пользователи могут видеть локализацию для другого региона своего языка. Для `en-GB` SDK использует `en-GB`, если она есть во флоу. В противном случае SDK использует первую английскую локализацию флоу, например `en-US`.
 - На пейволах из старого Paywall Builder SDK пробует только первый язык в списке.
 
 Передайте один из трёх списков. Список задаёт порядок, в котором SDK перебирает языки, но не позволяет добавить язык, которого нет во флоу.
 
-| Значение | Флоу отображается на | Компромисс |
+| Value | The flow appears in | Trade-off |
 |---|---|---|
-| `getLocales()` | Первом языке устройства, который есть во флоу, даже если ваше приложение на него не переведено | Флоу может отображаться на другом языке, чем интерфейс приложения |
-| `findBestLanguageTag()` со списком языков вашего приложения | Языке интерфейса приложения | В списке один язык. Если флоу не поддерживает его, пользователи видят язык по умолчанию. |
-| `selectedLanguage`, затем `getLocales()` | Языке из переключателя языков в приложении, затем языках устройства | — |
+| The device languages | The first device language that the flow has, even one your app isn't translated into | The flow can appear in another language than your app's UI |
+| The language of your app's UI | The language of your app's UI | The list has one language. When the flow lacks it, users see the default locale. |
+| The language from the language picker in your app, then the device languages | The language that the user picked, then the other device languages | — |
 
-Чтобы передать список, преобразуйте его в коды локалей:
+Следующий код строит каждый список:
 
 ```typescript showLineNumbers
-
 // The device languages
-const deviceLocales = getLocales().map((locale) => locale.languageTag);
+const deviceLocales = getDeviceLanguages(); // your function, e.g. ['pt-BR', 'en']
 
-// The language of your app's UI: the best match among the languages of your app, or English
-const appLocales = [findBestLanguageTag(['en', 'fr', 'ko'])?.languageTag ?? 'en'];
+// The language of your app's UI
+const appLocales = [getAppLanguage()]; // your function, e.g. 'fr'
 
 // The language from the language picker in your app, then the device languages
 const pickerLocales = [selectedLanguage, ...deviceLocales];
@@ -69,11 +68,11 @@ const pickerLocales = [selectedLanguage, ...deviceLocales];
 
 Первые два списка дают разные результаты в двух случаях:
 
-- В вашем приложении только английский, а флоу поддерживает французский и английский. Пользователь с французским языком видит французский через `getLocales()` и английский через `findBestLanguageTag()`.
-- В вашем приложении есть корейский, а флоу — нет. Пользователь с корейским, затем испанским, видит испанский через `getLocales()` и локаль по умолчанию через `findBestLanguageTag()`.
+- В вашем приложении только английский язык, а во флоу — французский и английский. Пользователь с французским языком устройства увидит французский при использовании языков устройства и английский при использовании языка интерфейса приложения.
+- В вашем приложении есть корейский язык, а во флоу его нет. Пользователь с корейским, затем испанским увидит испанский при использовании языков устройства и локаль по умолчанию при использовании языка интерфейса приложения.
 
 :::tip
-Не передавайте только `getLocales()[0]`. Это один язык, и SDK не сможет попробовать другой.
+Не передавайте только первый язык устройства. При одном языке SDK не сможет попробовать другой вариант.
 :::
 
 По умолчанию основные библиотеки операционной системы выбирают локализацию флоу. Для пейволов из старого Paywall Builder SDK читает только первый язык в `preferredLocales`. Чтобы [изменить способ выбора локализации в SDK](#select-a-localization-strategy), передайте `localizationStrategy`.
@@ -103,7 +102,7 @@ const view = await createFlowView(flow, { locale: 'pt-BR' });
 :::warning
 Передавайте код локали точно в том виде, в каком он указан в опубликованном флоу: `pt-BR`, а не `pt-br` из поля **Select languages**. Для пейволов из старого Paywall Builder передавайте коды в нижнем регистре, например `pt-br`.
 
-Не передавайте идентификатор локали устройства как есть. На устройстве с языком English (United States) `getLocales()[0].languageTag` из [`react-native-localize`](https://github.com/zoontek/react-native-localize) возвращает `en-US`, и флоу с кодом `en` не найдётся. Перед передачей идентификатора локали приведите его к коду, который есть во флоу.
+Не передавайте идентификатор локали устройства как есть. На устройстве с английским языком (США) идентификатор локали может быть `en-US`, что не совпадёт с флоу, у которого указан только `en`. Перед передачей идентификатора локали устройства преобразуйте его в код, который есть во флоу.
 :::
 
 </TabItem>

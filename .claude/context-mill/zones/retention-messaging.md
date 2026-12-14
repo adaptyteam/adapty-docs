@@ -13,9 +13,11 @@ On a repeat visit, Apple may reuse its previous result. Adapty hosts the endpoin
 write, localize, and test messages in the dashboard without adding an SDK call or releasing a new app version.
 
 Each App Store subscription can have one enabled **default** message per environment. Adapty sends
-Apple the live default if it finds no eligible audience for the subscriber and product. A **promo** offers a discount or a plan switch. A
-**realtime text** message addresses one group of subscribers with a title and body only. Docs say
-"realtime text message", never "a realtime text": on its own, "a text" reads as an SMS. Both use the ordered audience list in their environment.
+Apple the live default if it finds no eligible audience for the subscriber and product. A **promo** offers a discount or a plan switch, with no image or bullet points.
+A **realtime text** message addresses selected subscribers without an offer. Like a default message,
+it can have an image and up to 5 bullet points. Docs say "realtime text message", never "a realtime text":
+on its own, "a text" reads as an SMS. Adapty selects promo and realtime text messages from the ordered
+audience list for their environment.
 Customers create and edit realtime text messages in the new dashboard. The legacy dashboard lists them and
 offers activation or deactivation according to their state. The Developer API and CLI exclude realtime text messages.
 Sandbox and production have separate messages, audience lists, and endpoint configuration in Apple.
@@ -51,19 +53,31 @@ Sandbox and production have separate messages, audience lists, and endpoint conf
   transparency", enforced pixel by pixel. The load-bearing one: the **title and body limits apply to
   every locale**, so an AI translation that runs long blocks **Send to review** on a cell the reader
   never typed in.
-- **The locale set is a fixed 48-entry list**, each Apple locale code mapped to a translation code.
-  English (U.S.) is the source language.
+- **Locales are App Store Connect locale codes, exact case** (backend, 2026-12-12): most are the
+  language code alone (`ru`, `ja`); a region or script is part of the code only where App Store
+  Connect lists it (`de-DE`, `zh-Hant`). [Apple's locale shortcode table](https://developer.apple.com/documentation/appstoreconnectapi/managing-metadata-in-your-app-by-using-locale-shortcodes) is the full list; the docs
+  link it and copy none of it. The backend holds the one list of 50 codes and refuses any other code on create and
+  update, in the dashboard, the Developer API, the CLI and MCP; the 400 on `localizations.<N>.locale`
+  names the code, adds `Use "<code>"` when one code has that language (`nb` and `nb-NO` get
+  `Use "no"`), and lists every code.
+  English (U.S.) is the source language: `en-US` is never a `localizations` entry, and its text also
+  serves `en-GB`, `en-AU` and `en-CA` until Apple approves the message's own entry for that code. The
+  dashboard **Add locale** list is its own copy, each code mapped to a translation code, without
+  those three variants. There is no locales endpoint, CLI command or MCP tool. Documented in
+  `developer-cli-retention-messaging` → *Locale codes*, with links from `retention-messaging-create`
+  and `retention-messaging-skill`.
 - **Which edits require review** (backend and dashboard, 2026-12-08). Renaming a message, changing
   products or offers, or removing a locale preserves the enabled setting and does not trigger Apple
   review. Apple reviews new or changed content per locale. The previous approved version stays
   available during review. An enabled message can serve once English (U.S.) and its required assets
   are approved. A locale with no approved translation falls back to English (U.S.).
-- **Title position** (dashboard, 2026-12-08). For a default with an image, authors can select
-  **Place the image below the title** during creation. The control is disabled on an existing message.
-  If the message had no image at creation, a later image appears above the title. Promo messages
-  and realtime text messages use no image.
-- **Bullet points** (dashboard code and release QA notes, 2026-11-09): Default messages only, with or without an
-  image; up to 5; each needs an icon (PNG, exactly 1024 × 1024 px, no transparency, 10 MB cap), text up to 66
+- **Title position** (dashboard, 2026-12-08; realtime text by product decision, 2026-12-10). For a default
+  or realtime text message with an image, authors can select **Place the image below the title** during
+  creation. The control is disabled on an existing message. If the message had no image at creation, a
+  later image appears above the title. Promo messages use no image.
+- **Bullet points** (dashboard code and release QA notes, 2026-11-09; realtime text by product decision,
+  2026-12-10): Default and realtime text messages, with or without an image; promo messages have none;
+  up to 5; each needs an icon (PNG, exactly 1024 × 1024 px, no transparency, 10 MB cap), text up to 66
   characters, optional alt text up to 150 (empty → a default is sent). Icons are shared across locales and only
   the text is translated; alt text is not localized. A locale with any text must fill every bullet point, and an
   over-long or empty bullet cell blocks **Send to review**. Bullet points can't be reordered. Not yet shipped:
