@@ -270,7 +270,7 @@ config ↔ custom JSON, access level ↔ entitlement) live in `aliases.md` and a
 | "purchase succeeded but access level didn't update", "user charged twice", "makePurchase fired multiple times", "Billing unavailable / response code 3", "sandbox purchase stuck" | `troubleshoot-purchases` (no Capacitor article exists — say so rather than guessing a target). |
 | "cantMakePayments", "makePurchase does nothing", "purchase silently refused" | `troubleshoot-purchases` for the symptom; `cantMakePayments` in `sdk-errors-events` for the error. **Observer mode is a genuine cause on iOS, alongside device restrictions** — `Sources/Adapty.swift` builds `purchaser` only `if !observerMode`, and `makePurchase` opens with `guard let purchaser = sdk.purchaser else { throw .cantMakePayments() }`, so observer mode plus `makePurchase` raises 1003 through a nil collaborator rather than a named observer-mode error. A "correction" on 2026-08-11 removed this claim after grepping only for `notAllowedInObserveMode`; that grep tests one mechanism, not the claim, and the claim was right. Android's enum has no `CANT_MAKE_PAYMENTS`, so don't carry the code across platforms. |
 | "keep our existing IAP code and just get Adapty analytics", "partial integration", "SDK won't finish/close transactions" | `implement-observer-mode` for the setup and the constraint; the mandatory follow-up call is `report-transactions-observer-mode`. A ticket that stops at the first article is usually the reason transactions later go missing. |
-| "observer-mode purchases missing from analytics", "purchase not attributed to the A/B variation" | `report-transactions-observer-mode`. Reporting is not optional, the paywall variation must be passed explicitly to get attribution, and older Android SDKs need an extra `restorePurchases` call. |
+| "observer-mode purchases missing from analytics", "purchase not attributed to the A/B variation" | `report-transactions-observer-mode`. Reporting is not optional, the paywall variation must be passed explicitly to get attribution, and older Android SDKs need an extra `restorePurchases` call. For a flow, pass the purchased product's `variationId`, not the flow's, and on Android use SDK 4.3.4 (native) or 4.4.0 (cross-platform) to link the purchase to the flow (`observer-vs-full-mode` *Purchases are missing from flow analytics* and the observer pages, 2026-12-13). Observer mode still renders flows, with audiences and A/B tests (`flows-with-your-own-payments`; `observer-vs-full-mode` used to say it drops paywalls for analytics only). |
 | "observer mode but we still want Adapty's UI" | Android only in this zone: `android-present-paywall-builder-paywalls-in-observer-mode`. Every other platform's version of this article sits in sdk-flows-display — check there before concluding it doesn't exist. |
 | "link a StoreKit transaction to our own user ID", "`appAccountToken`", "validate the receipt on our backend", "delay finishing the transaction" | `transaction-management` — iOS-only (`ios-transaction-management`); no sibling exists on the other platforms. |
 
@@ -312,6 +312,16 @@ during the `flows-with-your-own-payments` guide work. Each item names the comman
   (`Dependencies.injectInternal<Boolean>(OBSERVER_MODE)`). Both hold at once: the binding is
   consumed, and `makePurchase` is still ungated — the flag drives the flow view's hand-off, not the
   purchase API.
+- **Adapty's server acknowledges Google Play purchases, also in observer mode** (backend code,
+  2026-12-13). Adapty doesn't finish App Store purchases that the app's code makes, but its server
+  acknowledges each Google Play purchase it receives that isn't acknowledged yet, and consumes a
+  consumable instead unless support turns auto-consume off. `flows-with-your-own-payments` ("Your
+  code finishes its own transactions") said Adapty doesn't finish or acknowledge anything, and now
+  states this; its "Your code keeps" list now says "Finishing App Store transactions".
+  `android-making-purchases` L112 already matched for the default; the auto-consume exception lives only in
+  the own-payments article. The same article's step 5 now gives the
+  Android minimums for linking reported purchases to the flow: Android SDK 4.3.4, or 4.4.0 for the
+  cross-platform SDKs.
 
 ### Unverified, flagged rather than acted on — 2026-08-20
 
