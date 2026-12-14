@@ -16,14 +16,14 @@ metadataTitle: "迁移到 Adapty React Native SDK v4.6 | Adapty 文档"
 
 ## 快速参考 \{#quick-reference\}
 
-| 修改前 | 修改后 |
+| 之前 | 之后 |
 |---|---|
-| `createFlowView(flow, { locale: 'fr' })` | `createFlowView(flow, { preferredLocales })`，`preferredLocales` 来自 `react-native-localize` 的 `getLocales()` |
+| `createFlowView(flow, { locale: 'fr' })` | `createFlowView(flow, { preferredLocales })`，其中 `preferredLocales` 来自返回设备语言的函数 |
 | `<AdaptyFlowView params={{ locale: 'fr' }} />` | `<AdaptyFlowView params={{ preferredLocales }} />` |
 | `locale`：可选 | `preferredLocales`：必填 |
-| 不传 `locale`：用户看到 `en`，即使流程的默认语言是其他语言。若流程中没有 `en`，用户会看到默认语言 | `preferredLocales: []`：所有用户都会看到流程的默认语言，无论设备语言是什么 |
+| 不传 `locale`：用户看到 `en`，即使流程的默认语言是其他语言。若流程中没有 `en`，用户看到默认语言 | `preferredLocales: []`：所有用户以流程的默认语言查看，无论其设备语言如何 |
 | 无 `localizationStrategy` 参数 | `localizationStrategy`，可选。默认值 `'auto'` 适用于大多数应用。 |
-| 在 iOS 上，当文件不在应用包中时，`setFallback` 和 `createFlowView` 以错误码 `0` 失败 | `setFallback` 以错误码 `2006` 失败，`createFlowView` 以错误码 `3001` 失败 |
+| 在 iOS 上，当文件不在应用包中时，`setFallback` 和 `createFlowView` 以代码 `0` 失败 | `setFallback` 以代码 `2006` 失败，`createFlowView` 以代码 `3001` 失败 |
 
 ## 将 `locale` 替换为用户语言列表 \{#replace-locale-with-the-users-languages\}
 
@@ -36,15 +36,13 @@ metadataTitle: "迁移到 Adapty React Native SDK v4.6 | Adapty 文档"
 
 更新每个 `createFlowView` 调用和每个 `AdaptyFlowView` 组件。`getOnboarding` 的 `locale` 参数不变。
 
-Adapty SDK 本身不读取设备语言。如需按用户设置的顺序读取语言，请从 [`react-native-localize`](https://github.com/zoontek/react-native-localize) 中调用 `getLocales()`。
+Adapty SDK 本身不会读取设备语言。要按用户设定的顺序获取设备语言，请在你的应用中编写一个函数，例如以下示例中的 `getDeviceLanguages`。
 
 <Tabs>
 <TabItem value="create-flow-view" label="createFlowView" default>
 
 ```diff showLineNumbers
-+ import { getLocales } from 'react-native-localize';
-+
-+ const preferredLocales = getLocales().map((locale) => locale.languageTag);
++ const preferredLocales = getDeviceLanguages(); // your function, e.g. ['pt-BR', 'en']
 +
 - const view = await createFlowView(flow, { locale: 'fr' });
 + const view = await createFlowView(flow, { preferredLocales });
@@ -54,11 +52,9 @@ Adapty SDK 本身不读取设备语言。如需按用户设置的顺序读取语
 <TabItem value="flow-view" label="AdaptyFlowView">
 
 ```diff showLineNumbers
-+ import { getLocales } from 'react-native-localize';
-+
   const flowParams = useMemo(() => ({
 -   locale: 'fr',
-+   preferredLocales: getLocales().map((locale) => locale.languageTag),
++   preferredLocales: getDeviceLanguages(), // your function, e.g. ['pt-BR', 'en']
   }), []);
 
   return <AdaptyFlowView flow={flow} params={flowParams} />;
@@ -67,11 +63,11 @@ Adapty SDK 本身不读取设备语言。如需按用户设置的顺序读取语
 </TabItem>
 </Tabs>
 
-您在 4.4 中传入的内容决定了在 4.6 中需要传入什么：
+你在 4.4 中传入的内容决定了在 4.6 中该传入什么：
 
-- 如果您的应用传入了设备值（例如 `getLocales()[0].languageTag`），请改为传入 `getLocales()` 返回的完整列表，并删除之前用于转换格式的代码：4.6 版本中大小写和分隔符已不再有影响。
-- 如果您的应用传入的是用户在应用内选择的语言，请将其放在首位：`[selectedLanguage]`，然后再跟上 `getLocales()` 返回的列表。当付费墙编辑工具中的流程不支持该语言时，SDK 会依次尝试设备语言。
-- 如果您的应用在创建流程视图时未传入 `locale`，请添加 `preferredLocales` 并将 `getLocales()` 返回的列表传入其中。
+- 如果你的应用传入了设备值（例如设备的第一语言），请改为传入设备语言列表。删除任何转换该值的代码：在 4.6 中，大小写和分隔符均不影响结果。
+- 如果你的应用传入了用户在应用内选择的语言，将其放在首位：`[selectedLanguage, ...getDeviceLanguages()]`。当 Flow & Paywall Builder 中的流程不包含该语言时，SDK 会依次尝试设备语言。
+- 如果你的应用创建流程视图时未传入 `locale`，请添加 `preferredLocales` 并传入设备语言列表。
 
 要以应用 UI 的语言而非设备语言显示流程，请仅传入该语言。如需对比这两种列表的区别，请参阅[将用户语言传递给 SDK](react-native-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk)。
 
@@ -109,10 +105,10 @@ SDK 4.6 会根据当前语言设置显示已发布的流程。要为用户以其
 
 ## 在 iOS 上展示和关闭视图 \{#present-and-close-views-on-ios\}
 
-在 SDK 4.6 及更高版本中，iOS 应用会将流程或用户引导视图视为已展示状态——即使其上方打开了应用内浏览器或对话框：
+在使用 SDK 4.6 及更高版本的 iOS 应用中，当应用内浏览器或对话框覆盖在流程或用户引导视图上方时，以下两个调用的行为会发生变化：
 
-- 对该视图调用 `present()` 会失败，并返回错误码为 `3001`（`wrongParam`）的 `AdaptyError`，与其他已展示视图的行为一致。
-- 调用 `dismiss()` 会同时关闭该视图以及其上方的浏览器或对话框。
+- 对该视图调用 `present()` 会失败，并返回错误码为 `3001`（`wrongParam`）的 `AdaptyError`，与对任何已展示视图调用时的行为一致。
+- 调用 `dismiss()` 会同时关闭该视图以及浏览器或对话框。
 
 ## 处理 iOS 上文件缺失的错误代码 \{#handle-the-error-codes-of-missing-files-on-ios\}
 
