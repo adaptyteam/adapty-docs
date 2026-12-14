@@ -964,7 +964,7 @@ In `dry_run`, each decision ends with "(dry run: not sent to Apple)". `status` a
 
 ### adapty asa keyword-autopilot status
 
-Show whether the keyword autopilot is on, and its mode.
+Show whether the keyword autopilot is on, and the mode of each app.
 
 ```bash
 adapty asa keyword-autopilot status
@@ -974,35 +974,37 @@ The response includes the following properties:
 
 - `enabled`: `true` while the autopilot is on.
 - `live_available`: `true` when the company can switch to Live.
-- `dry_run`: `true` when the stored mode is `dry_run`, and `false` when it's `live`.
-- `mode`: The mode in effect, `dry_run` or `live`. It reads `dry_run` while the autopilot is off or `live_available` is `false`, whatever the stored mode.
+- `apps`: The mode of each app: `adam_id`, `mode` (`dry_run` or `live`), `updated_at`, and `updated_by`. `mode` is the mode in effect. While the autopilot is off or `live_available` is `false`, every app reads `dry_run`, also an app that you switched to `live`.
+- `dry_run` and `mode`: The mode of the company. `mode` reads `live` and `dry_run` reads `false` when any app is in `live`.
 - `settings_updated_at` and `settings_updated_by`: When the settings last changed, and who changed them.
 
 ### adapty asa keyword-autopilot update
 
-Turn the keyword autopilot on or off, or switch its mode.
+Turn the keyword autopilot on or off, or set the mode of one app or of every app.
 
 ```bash
-adapty asa keyword-autopilot update --mode live
+adapty asa keyword-autopilot update --mode live --adam-id 123456
 ```
 
 | Flag | Description |
 |---|---|
-| `--enable` | Turn the autopilot on, in the stored mode |
-| `--disable` | Turn the autopilot off. The stored mode doesn't change |
-| `--mode` | `dry_run` or `live`. This flag doesn't turn the autopilot on or off |
+| `--enable` | Turn the autopilot on. The mode of each app doesn't change |
+| `--disable` | Turn the autopilot off. The mode of each app doesn't change |
+| `--mode` | `dry_run` or `live`. Pass it with `--adam-id` or `--all-apps` |
+| `--adam-id` | Set the mode of this app only. Apple App Store ID of the app, from [`apps list`](#adapty-asa-apps-list) |
+| `--all-apps` | Set the mode of every app that the autopilot manages |
 
-Pass at least one flag. Without a flag, the command exits with code `2`. `--enable` and `--disable` are mutually exclusive.
+Pass `--enable`, `--disable`, or `--mode`. Without a flag, the command exits with code `2`. `--enable`, `--disable`, and `--mode` are mutually exclusive, and so are `--adam-id` and `--all-apps`. `--mode` without `--adam-id` or `--all-apps` exits with code `2`.
 
-To turn the autopilot on without changes in Apple Ads, pass `--enable --mode dry_run`. `--enable` alone keeps the stored mode. The stored mode can be `live` even while `mode` in [`status`](#adapty-asa-keyword-autopilot-status) reads `dry_run`. While the autopilot is off, `--mode` only changes the stored mode.
+Every app starts in `dry_run`, also an app that you add later. `--enable` keeps the mode of each app, so apps that you switched to `live` change bids again. While the autopilot is off, [`status`](#adapty-asa-keyword-autopilot-status) shows every app in `dry_run`, so it can't show which apps are in `live`. To turn the autopilot on with every app in `dry_run`, run `update --mode dry_run --all-apps`, and then `update --enable`. While the autopilot is off, `--mode live` only stores the mode of the app. The app starts changing bids when you turn the autopilot on.
 
 The command compares the result of your flags with the current state:
 
-- **The state is already as requested**: The command prints "Nothing to change" and exits with code `0`.
-- **The result is Live, and `live_available` is `false`**: The command exits with code `1` and changes nothing.
+- **The state is already as requested**: The command prints "Nothing to change" and exits with code `0`. `--mode dry_run` is always sent, because `status` can't show a stored `live` mode while the autopilot is off.
+- **`--mode live`, and `live_available` is `false`**: The command exits with code `1` and changes nothing.
 - **The result is Live**: The command warns on standard error that in Live, the autopilot changes keyword bids, can pause keywords, and never resumes a keyword it paused. Then the command asks for confirmation, like every command that changes your account.
 
-After you switch to Live, the next runs of the autopilot send their decisions to Apple Ads. Decisions from `dry_run` never reach Apple Ads. When you turn the autopilot off or switch back to `dry_run`, the autopilot stops changing bids, but doesn't undo its changes. Keywords that the autopilot paused stay paused.
+After you switch an app to Live, the next runs of the autopilot send the decisions for its keywords to Apple Ads. Decisions from `dry_run` never reach Apple Ads. When you turn the autopilot off or switch an app back to `dry_run`, the autopilot stops changing its bids, but doesn't undo its changes. Keywords that the autopilot paused stay paused.
 
 ### adapty asa keyword-autopilot list
 
@@ -1285,7 +1287,7 @@ Connect the company to the budget autopilot.
 adapty asa budget-autopilot enroll
 ```
 
-`enroll` turns the budget autopilot on in `dry_run`. The autopilot selects the campaigns to manage at the next weekly run. It changes nothing in Apple Ads until you switch it to `live` with [`update`](#adapty-asa-budget-autopilot-update). Like every command that changes your account, `enroll` asks for confirmation. Then it prints the state of the autopilot.
+`enroll` turns the budget autopilot on in `dry_run`. The autopilot selects the campaigns to manage at the next weekly run. It changes nothing in Apple Ads until you switch an app to `live` with [`update`](#adapty-asa-budget-autopilot-update). Like every command that changes your account, `enroll` asks for confirmation. Then it prints the state of the autopilot.
 
 When the company is already connected, the command says so and changes nothing, whatever the state of the autopilot.
 
@@ -1334,40 +1336,44 @@ The response includes the following properties:
 - `enrolled`: `true` when the company is connected to the budget autopilot. When it's `false`, the command prints "The company is not connected to the budget autopilot." To connect the company, run [`budget-autopilot enroll`](#adapty-asa-budget-autopilot-enroll).
 - `enabled`: `true` while the autopilot is on.
 - `live_available`: `true` when the company can switch to Live.
-- `dry_run`: `true` when the stored mode is `dry_run`, and `false` when it's `live`.
-- `mode`: The mode in effect, `dry_run` or `live`. It reads `dry_run` while the autopilot is off or `live_available` is `false`, whatever the stored mode.
+- `apps`: The mode of each app: `adam_id`, `mode` (`dry_run` or `live`), `updated_at`, and `updated_by`. `mode` is the mode in effect. While the autopilot is off or `live_available` is `false`, every app reads `dry_run`, also an app that you switched to `live`.
+- `dry_run` and `mode`: The mode of the company. `mode` reads `live` and `dry_run` reads `false` when any app is in `live`.
 - `next_run_at` and `next_guard_check_at`: The time of the next weekly run and of the next spend guard check.
 
 The response also shows the last weekly run, the managed campaigns, the open decisions, and the spend guard alerts of the last 7 days.
 
 ### adapty asa budget-autopilot update
 
-Turn the budget autopilot on or off, or switch its mode.
+Turn the budget autopilot on or off, or set the mode of one app or of every app.
 
 ```bash
-adapty asa budget-autopilot update --enable --mode dry_run
+adapty asa budget-autopilot update --mode live --adam-id 123456
 ```
 
 | Flag | Description |
 |---|---|
-| `--enable` | Turn the autopilot on, in the stored mode |
-| `--disable` | Turn the autopilot off. The stored mode doesn't change |
-| `--mode` | `dry_run` or `live`. This flag doesn't turn the autopilot on or off |
+| `--enable` | Turn the autopilot on. The mode of each app doesn't change |
+| `--disable` | Turn the autopilot off. The mode of each app doesn't change |
+| `--mode` | `dry_run` or `live`. Pass it with `--adam-id` or `--all-apps` |
+| `--adam-id` | Set the mode of this app only. Apple App Store ID of the app, from [`apps list`](#adapty-asa-apps-list) |
+| `--all-apps` | Set the mode of every app that the autopilot manages |
 
-Pass at least one flag. Without a flag, the command exits with code `2`. `--enable` and `--disable` are mutually exclusive.
+Pass `--enable`, `--disable`, or `--mode`. Without a flag, the command exits with code `2`. `--enable`, `--disable`, and `--mode` are mutually exclusive, and so are `--adam-id` and `--all-apps`. `--mode` without `--adam-id` or `--all-apps` exits with code `2`.
 
-To turn the autopilot on without changes in Apple Ads, pass `--enable --mode dry_run`. `--enable` alone keeps the stored mode. The stored mode can be `live` even while `mode` in [`status`](#adapty-asa-budget-autopilot-status) reads `dry_run`. While the autopilot is off, `--mode` only changes the stored mode.
+Every app starts in `dry_run`, also an app that you add later. `--enable` keeps the mode of each app, so apps that you switched to `live` change budgets again. While the autopilot is off, [`status`](#adapty-asa-budget-autopilot-status) shows every app in `dry_run`, so it can't show which apps are in `live`. To turn the autopilot on with every app in `dry_run`, run `update --mode dry_run --all-apps`, and then `update --enable`. While the autopilot is off, `--mode live` only stores the mode of the app. The app starts changing budgets when you turn the autopilot on.
+
+The budget autopilot moves budget only between campaigns of apps in the same mode. An app in `live` with one campaign gets no budget transfer.
 
 The command compares the result of your flags with the current state:
 
 - **The company isn't connected**: The command exits with code `1` and changes nothing. The error message tells you to run [`enroll`](#adapty-asa-budget-autopilot-enroll) first.
-- **The state is already as requested**: The command prints "Nothing to change" and exits with code `0`.
-- **The result is Live, and `live_available` is `false`**: The command exits with code `1` and changes nothing.
-- **The result is Live**: The command lists the campaigns that Live mode will change, up to 20, on standard error. Then it asks for confirmation, like every command that changes your account.
+- **The state is already as requested**: The command prints "Nothing to change" and exits with code `0`. `--mode dry_run` is always sent, because `status` can't show a stored `live` mode while the autopilot is off.
+- **`--mode live`, and `live_available` is `false`**: The command exits with code `1` and changes nothing.
+- **The result is Live**: The command lists the campaigns that Live mode will change, up to 20, on standard error. For `--adam-id`, the list has the campaigns of that app only. Then it asks for confirmation, like every command that changes your account.
 
 Under `--json`, the command returns the state of the budget autopilot in the shape of [`status`](#adapty-asa-budget-autopilot-status), also when there's nothing to change.
 
-In Live, budget changes start with the [next weekly run](ads-manager-autopilot-how-it-works#how-ads-autopilot-moves-campaign-budgets). The spend guard can pause campaigns from its next check, within 6 hours. When you turn the autopilot off or switch back to `dry_run`, the autopilot stops changing campaigns, but doesn't undo its changes. Campaigns that the spend guard paused stay paused.
+In Live, budget changes start with the [next weekly run](ads-manager-autopilot-how-it-works#how-ads-autopilot-moves-campaign-budgets). The spend guard can pause campaigns from its next check, within 6 hours. When you turn the autopilot off or switch an app back to `dry_run`, the autopilot stops changing its campaigns, but doesn't undo its changes. Campaigns that the spend guard paused stay paused.
 
 ### adapty asa budget-autopilot fronts
 
