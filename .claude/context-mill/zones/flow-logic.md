@@ -358,7 +358,7 @@ or developer can see and click.
 | fallback-flows | — | marketer, dev | 4 | tutorial |
 | filter-flows | — | marketer, dev | 6 | tutorial |
 | flow-ai-editor | — | marketer, dev | 15 | tutorial |
-| flow-answers | — | marketer, dev | 27 | tutorial |
+| flow-answers | — | marketer, dev | 29 | tutorial |
 | flow-builder-recipes | entry | marketer, dev | 0 | tutorial |
 | flow-common-issues | reference | marketer, dev | 16 | tutorial |
 | flow-funnel | — | marketer, dev | 20 | tutorial |
@@ -435,6 +435,13 @@ or developer can see and click.
   seven `*-flow-input` pages, the `isBackendEvent` row of `FlowInputParams`, and the privacy sections
   `apple-app-privacy#answers-to-flow-questions` and `google-play-data-safety#app-activity`. A change to which elements send
   answers (for example a slider) touches all of them.
+  **Updated 2026-12-14:** the list of which elements are questions lives in one place,
+  `flow-answers#which-elements-are-questions` (a table of elements, the conditions for a question to send answers,
+  and how to recognize a question in the builder by its **Send to analytics** switch). The intro of `flow-answers`,
+  `builder-number-picker`, `flow-selectable-elements`, `onboarding-quizzes`, `builder-inputs-and-forms` and
+  `builder-save-publish` link to it instead of listing the types. **Keep that anchor stable:** the Flow & Paywall
+  Builder's **Publish changes?** dialog banner ("Answers won't go to Adapty analytics") is planned to link to it once
+  the page is live. Renaming the heading breaks a link in the product, which no docs link checker sees.
 
 - **Custom element data (added 2026-12-09, updated 2026-12-11).** The data settings of a custom element
   are written once in `flow-custom-element-data`, a separate article since 2026-12-09 (review of
@@ -762,6 +769,15 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   steps and the Publish reminder), `builder-save-publish` (one paragraph pointing there). Ripple: the privacy
   pages, the seven kids-mode pages and the SDK install pages' privacy paragraph now say off by default and
   "update disclosures before you turn it on".
+- **Quiz answers analytics, revision 6 (documented 2026-12-14, before release; builder and transformer code).**
+  What a question is, read from the builder's question check and the transformer's answer catalog: a selectable
+  group of type Single choice, Multi choice or Toggle, or a Number picker. A Tabs element keeps its tabs in a
+  single-choice group, and that group is not a question; product groups are not questions. A question sends only
+  when it is on a screen: a group with no option on a screen sends nothing, although the builder already shows
+  its **Send to analytics** switch, so the author can set it up first. A group whose options are inside a reusable
+  component sends nothing; a Number picker inside one sends nothing and its **Analytics** section has no switch.
+  Owner: `flow-answers#which-elements-are-questions` (stable anchor, see Ripple rules). Product copy says
+  "answers" and "questions", never "quiz answers"; a quiz page may still say "answers to the quiz questions".
 - **Settled (review, 2026-12-06): quiz answers analytics is new-dashboard only.** The **Answers** tab, the
   funnel's answer filter (several since revision 2) and **Split by answer** exist only in the new dashboard (`new-app.adapty.io`); the
   current dashboard has none of them. `flow-answers` and `flow-funnel#filter-and-split-by-answer` say so in a
