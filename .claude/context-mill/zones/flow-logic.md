@@ -738,8 +738,8 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   answer**; flow order by default, sortable heads cycle highest → lowest → flow order. Cards have no chart: a
   table with **Users** (share bar), **CR purchases**, **CR trials**, **ARPU**, **Revenue**, the default option
   marked "· default" when some users kept it. A section toggles only by the arrow at the end of its header;
-  sections start collapsed above 8 questions; an icon button (tooltip **Expand all** / **Collapse all**) next to
-  the hide switch, shown with more than one section. **Few users** = fewer than 30 users (grey, never best, no
+  sections start collapsed above 8 questions; an icon button (tooltip **Expand all** / **Collapse all**) under
+  the summary table, shown with more than one section. **Few users** = fewer than 30 users (grey, never best, no
   **CR purchases** change, the `all:` share stays); a question reached by fewer than 30 users is marked in the
   summary too (no Response rate change, sorts after the others by a rate column); the same floor in the split
   funnel and in the "Only N users match these filters" note. A filtered question's selected answers show no
@@ -751,7 +751,7 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   drop-off". Split: the chart becomes **Funnel by answer · <question>**, one line per answer plus a dashed
   **All users** (**Filtered users** with filters) reference, up to 5 lines, answers under 30 users hidden, up to
   10 colour slots; the split table has CR purchases / CR trials / ARPU / Revenue with the **Answers** tab's
-  definitions, a total row, and **Compare conversion on Answers**. Its Revenue (every initial purchase of the
+  definitions, a total row, and **Compare on Answers**. Its Revenue (every initial purchase of the
   version, each refund netted against its purchase) can differ from the funnel's Revenue card (paywall screens
   only, a refund netted only when booked on its purchase's screen): `flow-funnel#revenue-in-the-split-table`
   owns that difference. Significance marks are not shipped; don't document them.
@@ -760,8 +760,8 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   existing flows included (a flow without the setting reads as off). Only a version published with **Collect
   answers for analytics** on sends answers; per question, **Send to analytics** still defaults on. The
   **Analytics** section shows when the flow has a question or while collection is on. The **Publish changes?**
-  dialog shows "Quiz answers won't go to Adapty analytics" on every publish while the flow has a question and
-  collection is off, with the same switch (turning it on there makes the version being published collect; it
+  dialog shows "Answers won't go to Adapty analytics" on every publish while the flow has a question with **Send
+  to analytics** on (a group with an option on a screen) and collection is off, with the same switch (turning it on there makes the version being published collect; it
   never blocks), and, once turned on, how many questions won't reach analytics. Issues warnings for untracked
   questions show only while collection is on. The **Answers** tab shows "Answer collection is off for this
   flow" with **Open builder** for a version published with collection off; such a version offers no questions
@@ -778,6 +778,12 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   component sends nothing; a Number picker inside one sends nothing and its **Analytics** section has no switch.
   Owner: `flow-answers#which-elements-are-questions` (stable anchor, see Ripple rules). Product copy says
   "answers" and "questions", never "quiz answers"; a quiz page may still say "answers to the quiz questions".
+- **Answers in flow analytics, revision 7 (2026-12-14, before release; new-dashboard strings and builder code).**
+  The funnel split's link is **Compare on Answers**. A **Not in vN** or **Not sent to analytics in vN** chip
+  opens no list: its reason (the value part, dotted) explains on hover or click; an **Answers not in vN** chip
+  keeps its list. In a sorted **Answers** summary, questions not sent to analytics go last; unsorted, they keep
+  the flow order. The Publish banner counts only questions with **Send to analytics** on, while Screen settings
+  › **Analytics** shows for any question.
 - **Settled (review, 2026-12-06): quiz answers analytics is new-dashboard only.** The **Answers** tab, the
   funnel's answer filter (several since revision 2) and **Split by answer** exist only in the new dashboard (`new-app.adapty.io`); the
   current dashboard has none of them. `flow-answers` and `flow-funnel#filter-and-split-by-answer` say so in a
