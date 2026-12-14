@@ -76,6 +76,29 @@ A/B test) and the one ID the app hardcodes.
   a placement does release its ID (never advise this — `delete-placement`'s danger note applies), and
   the uniqueness is on the ID, **not** on the title, which carries no uniqueness rule at all. Tickets
   that say "can't reuse the placement *name*" mean the ID.
+- **A new placement ID is limited to URL-safe characters and 255 characters; existing IDs are not**
+  (product decision, 2026-12-11; backend code under review, 2026-12-14). On **creation only**, the ID
+  must match `[A-Za-z0-9_.~-]+` (RFC 3986 unreserved), can't be `.` or `..`, and can't be longer than 255
+  characters. A refused create is HTTP 400, `error_code` `placement_developer_id_invalid`, with the
+  message on the `developer_id` field: `Placement ID can contain only A–Z, a–z, 0–9, and the characters
+  - _ . ~, can't be "." or "..", and can't be longer than 255 characters.` (en dashes). Docs say
+  "A–Z, a–z, 0–9", never "Latin letters": `é` is a Latin letter too. An update never checks the ID, so
+  older placements with spaces or other characters keep working and stay editable from every client.
+  Re-creating a deleted placement's out-of-rule ID is refused like any new ID — the advice is a new ID
+  plus an app release. Why the rule exists: the SDK puts the ID in a request URL path
+  (`.../variations/<placement_id>/...`, **ios-sdk** `FetchPlacementVariationsRequest.swift`), and a `/`
+  can never match the backend route. The new dashboard's **ID** field drops every character outside the
+  rule as it is typed or pasted — spaces anywhere, so a pasted `my id` becomes `myid` — refuses `.` /
+  `..` on create, and no longer trims. The field is monospaced, takes at most 255 characters (typing
+  stops there; a paste is filtered first, then cut to what fits in 255), and
+  its caption reads "Can’t be changed later. A–Z, a–z, 0–9, -, _, . and ~. Read docs", linking to
+  `create-placement` (dashboard code under review, 2026-12-14). The legacy dashboard sends the ID as typed, and the backend error shows on its
+  **Placement ID** field (form submit error, like "ID taken"), so a leading or trailing space also gets
+  the field error and nothing is created. **adapty-cli** 0.31.0 sends `--developer-id` untrimmed
+  (`dist/commands/placements/create.js`), prints `Error: developer_id: <message>` and
+  `Code: placement_developer_id_invalid`, and maps any 4xx except 403 to exit code 4
+  (`dist/cli/errors.js`). Rule documented in `create-placement`, `placements`,
+  `developer-cli-placements`, `developer-cli-quickstart`, and `migrate-to-flows`.
 - **Claim classes that must never be inferred from a neighbouring article in this zone:** which audience
   a user gets and why (confirm against backend behavior); what a segment filter can express
   (`subscribers-and-profiles`); how long a dashboard change takes to reach a device (two cache layers,
@@ -174,6 +197,7 @@ in v4, segment vocabulary) live in `aliases.md` and are not repeated here.
 | "where do I reorder audiences", "there's no Edit priority button" | `change-audience-priority` — the button only appears once a placement holds three audiences ("All users" plus two). With fewer, the order is fixed and the UI hides the control rather than showing a no-op. |
 | "attach a second paywall to an existing placement", "what is the Run flow button" | `add-audience-paywall-ab-test` (same steps are inlined in `create-placement`). Non-obvious part: "All users" is added to every placement automatically and still needs content assigned, and the button label tracks the placement type. |
 | "changed the flow in the dashboard, the app still shows the old one" | `edit-placement` — nothing ships until **Save and publish**; the second suspect is the SDK's cache-first fetch policy (`sdk-flows-manual`), not the placement. |
+| "placement returns 404 / `%20` in the URL", "the error `Placement ID can contain only A–Z, a–z, 0–9…`", "`placement_developer_id_invalid`", "can't re-create a deleted placement with its old ID" | `create-placement`, step 4: the ID rule (characters and 255-character limit) applies to new placements only, including ones that reuse a deleted placement's ID. Older out-of-rule IDs keep working; the fix for a new one is an ID that follows the rule plus an app release. For CLI users, `developer-cli-placements` (exit code 4). |
 | "rename the placement ID", "we shipped a typo in the placement ID" | `create-placement`. The ID is immutable by design; only the display name is editable. A wrong ID means a new placement plus an app release, so say that instead of hunting for an edit control. |
 | "one placement for the onboarding and its paywall", "can't add an onboarding here" | `create-placement`. Placements are typed (Flows / Paywalls / Onboardings tabs) and one placement cannot serve more than one type, because each type is measured with a different metric set. |
 | "retire an old paywall slot", "clean up unused placements" | `delete-placement`, and the danger note is the whole answer: deleting a placement a released app still calls pins those users to the local fallback permanently — those versions can never be pointed at a dynamic flow again. Almost always the right action is editing the placement, not deleting it. |
@@ -186,6 +210,13 @@ in v4, segment vocabulary) live in `aliases.md` and are not repeated here.
 | "onboarding completion rate", "ARPU for the onboarding" | `placement-metrics`, but scope it: ARPU, completions, unique completions and unique completion rate are defined for onboarding placements only. |
 
 ## Gaps and misses
+
+### Open, 2026-12-11 — placement ID field label
+
+The new dashboard's create dialog labels the fields **Name** and **ID** (dashboard code, 2026-12-11; placeholder
+`onboarding_main` and the caption above from 2026-12-14); `create-placement` still says
+**Placement name** / **Placement ID** and shows a legacy screenshot. Not changed with the ID-rule edit:
+relabel and re-shoot together, once the legacy dashboard is no longer what readers see.
 
 ### Settled 2026-08-12 — this zone's two long-standing open questions are answered
 
