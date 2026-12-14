@@ -67,7 +67,11 @@ source id is named.
 - **Virtual currencies have their own backend rules, and these are the checkable ones.** At most 20
   currencies per app (what `virtual-currencies` states) alongside a cap of 200 currency mappings no
   article mentions; grant triggers are exactly one-time purchase, subscription cycle, and trial start,
-  matching `create-virtual-currency`'s three credit settings; `insufficient_balance` is a ledger error
+  matching `create-virtual-currency`'s three credit settings (**superseded, unconfirmed in backend code,
+  2026-12-11:** the product spec of grant rules adds a fourth trigger, the scheduled credit, and makes each
+  link a list of rules with their own expiry; `create-virtual-currency` now describes the rules, the
+  `Scheduled credit` section, and a two-group spend order, included credits before purchased credits;
+  re-read the backend once it ships); `insufficient_balance` is a ledger error
   code, returned as HTTP 400, and the failed spend changes nothing. Branch on `error_code`, not on the
   message: the backend message ends with a period and the spec example doesn't (backend code,
   2026-11-17). The idempotency contract is a two-phase claim per app, profile, and key with a one-hour TTL,

@@ -60,12 +60,22 @@ The currency has these fields:
 | `name`, `description` | The display name and the optional description. |
 | `products_count` | The number of products that grant the currency. |
 | `updated_at` | The time of the last change, in milliseconds. Send it in `--expected-updated-at`, as [Protection against lost changes](#protection-against-lost-changes) describes. |
-| `mappings` | Only in `get`: the products that grant the currency, with the credits of each product. |
+| `mappings` | Only in `get`: the products that grant the currency, with the grant rules of each product. |
 
-A mapping sets how many credits one product grants:
+A mapping sets how one product grants credits, with its `rules`. Each rule has an `id`, a `trigger`, and its amount and expiry:
 
-- **`one-time`**: `credit_per_purchase` credits for each purchase of the product.
-- **`subscription`**: `credit_per_cycle` credits for each paid period. `expiring: true` makes the credits of a period expire when the subscription renews or ends. `credit_on_trial_start` gives the credits of a trial start, or `null` for none.
+| `trigger` | Product type | Amount and expiry | `expires` types |
+|---|---|---|---|
+| `purchase` | `one-time` | `amount` credits for each purchase. | `duration` |
+| `purchase_or_renewal` | `subscription` | `amount` credits for each paid period. | `period_end` |
+| `free_period_start` | `subscription` | `amount` credits at the start of each free period. | `period_end` |
+| `schedule` | `subscription` | `credit_schedule`: `amount` credits every `interval`, `day`, `week`, or `month`, while the subscription is paid. `stopped: true` stops the later credits. | `intervals` |
+
+Without `expires`, the credits never expire. `{"type": "duration", "value": "P12M"}` expires the credits after an ISO 8601 duration. `{"type": "period_end"}` expires them at the end of the paid period. `{"type": "intervals", "value": 4}` expires them 4 intervals after their scheduled credit. Adapty refuses another `expires` type, a number of `intervals` so large that the expiry is after the year 9999, and a `schedule` interval that is longer than the billing period of the product. For what each rule does, see [Create a virtual currency](create-virtual-currency#link-products).
+
+A mapping can have more than one rule with the same `trigger`. The credits of these rules add up. Rules of one `trigger`, other than `schedule`, must have the same `expires`: Adapty refuses a mapping with two `purchase_or_renewal` rules where one expires at `period_end` and one never expires. For credits that expire in a different way, add a `schedule` rule to a subscription, or grant them in another currency for a one-time product. A mapping has at most one `schedule` rule that isn't stopped for each `interval`.
+
+The fields `credit_per_purchase`, `credit_per_cycle`, `expiring`, and `credit_on_trial_start` are deprecated: use `rules`. A read gives them a value only when the rules fit them, and `null` in other cases, for example for a mapping with a `schedule` rule. An item gives either `rules` or the deprecated fields, not both. In `mappings upsert`, an item with the deprecated `subscription` fields gives `credit_on_trial_start` too, `null` for none.
 
 A mapping grants credits from the next purchase or renewal of its product, in production and in sandbox. Current subscribers get them at their next renewal. To give credits to existing users now, [grant a balance](grant-initial-balance) through the server-side API. For what each setting does, see [Create a virtual currency](create-virtual-currency#link-products).
 
@@ -82,26 +92,30 @@ adapty virtual-currencies create --app <app-id> --code GEMS --name "Gems" \
 
 `--code` takes letters, digits, and `_`, up to 32 characters, and it must be unique in the app. The CLI keeps the letter case as you type it, unlike the dashboard, which makes codes uppercase: `gems` and `GEMS` are two different codes. To match the currencies you create in the dashboard, use uppercase. The server-side API and the transaction and analytics filters need the code in the same case. `--name` takes up to 64 characters, and `--description` up to 256. `--file` is optional: without it, the currency has no mappings.
 
-The mappings file is a JSON list. Each item is a full mapping:
+The mappings file is a JSON list. Each item is a full mapping with all its rules:
 
 ```json title="mappings.json"
 [
   {
     "product_id": "<one-time-product-id>",
     "product_type": "one-time",
-    "credit_per_purchase": 100
+    "rules": [
+      { "trigger": "purchase", "amount": 100, "expires": { "type": "duration", "value": "P12M" } }
+    ]
   },
   {
     "product_id": "<subscription-product-id>",
     "product_type": "subscription",
-    "credit_per_cycle": 500,
-    "expiring": true,
-    "credit_on_trial_start": 50
+    "rules": [
+      { "trigger": "purchase_or_renewal", "amount": 500, "expires": { "type": "period_end" } },
+      { "trigger": "schedule", "credit_schedule": { "interval": "week", "amount": 20 } },
+      { "trigger": "free_period_start", "amount": 50 }
+    ]
   }
 ]
 ```
 
-In `create`, you can leave out `credit_on_trial_start`: a trial then grants no credits. The CLI checks the file before it sends anything. If the file isn't a JSON list with at least one item, the CLI exits with code 2.
+A new rule has no `id`. To change a rule that Adapty saved, give its `id` from `get`. The CLI checks the file before it sends anything. If the file isn't a JSON list with at least one item, the CLI exits with code 2.
 
 Before it creates the currency, the CLI shows the code, the mapped products, and that you can't delete the currency or change its code. It then asks for approval, as described in [Confirmation in scripts and agents](#confirmation-in-scripts-and-agents).
 
@@ -121,7 +135,7 @@ Give at least one of `--name`, `--description`, and `--clear-description`. A val
 adapty virtual-currencies mappings upsert <currency-id> --app <app-id> --file mappings.json
 ```
 
-The file has the form of the [create file](#create-a-currency), with 1 to 200 items. A currency has at most 200 mappings in total. Each item replaces the mapping of its product, or adds a mapping for a product that has none. Give every field of each item, also `credit_on_trial_start` (`null` for none). Adapty doesn't merge an item with the current mapping: it refuses an item with a missing or unknown field with exit code 4, and nothing changes. A mapping that the file doesn't name stays as it is. `mappings upsert` never removes a mapping.
+The file has the form of the [create file](#create-a-currency), with 1 to 200 items. A currency has at most 200 mappings in total. Each item replaces the mapping of its product with all its rules, or adds a mapping for a product that has none. A saved rule that the item doesn't name is removed. To keep a rule, give it with its `id`. Adapty doesn't merge an item with the current mapping: it refuses an item with a missing or unknown field with exit code 4, and nothing changes. A mapping that the file doesn't name stays as it is. `mappings upsert` never removes a mapping.
 
 Before it sends the change, the CLI reads the currency and shows each product that changes:
 
@@ -146,6 +160,8 @@ adapty virtual-currencies transactions list --app <app-id> \
 ```
 
 The period is required, at most 366 days, both days included. The days are days of `--timezone`, an IANA time zone name, or of the app time zone without it. Filter the transactions with `--currency-code`, `--operation`, `--feature`, and `--sandbox` or `--no-sandbox`. For the operation values, see [Operation](virtual-currencies#operation).
+
+A transaction of a [scheduled credit](create-virtual-currency#scheduled-credit) has the type `scheduled_credit` and shows the number of its credit in the schedule of the subscription, from 0.
 
 To read the transactions of one user, name the user with the Adapty profile ID in `--profile` or your own user ID in `--customer-user-id`, not both:
 
@@ -274,6 +290,9 @@ With `--json`, the error gives the `error_code`:
 | `error_code` | Cause | What to do |
 |---|---|---|
 | `virtual_currency_conflict` | The currency changed after the read whose `updated_at` the write sent. Nothing changed. | Read the currency with `get`, and decide again. |
+| `mapping_rules_not_expressible` | The item has the deprecated fields, and the saved mapping has rules that these fields can't express, such as a `schedule` rule. Nothing changed. | Read the currency with `get`, and send the item with `rules`. |
+| `grant_rules_not_enabled` | The rules of the item need grant rules, and grant rules aren't on for the app yet. Rules that the deprecated fields can express work, and so does a stop or a delete of a rule. Nothing changed. | Send only rules that the deprecated fields can express, or wait until grant rules are on for the app. |
+| `schedule_interval_longer_than_billing_period` | The `interval` of a `schedule` rule is longer than the billing period of the product, for example `month` for a weekly subscription. Nothing changed. | Use a shorter `interval`. |
 | `invalid_date_range` | The period of `transactions list` is longer than 366 days, or the period of a transaction list ends before it starts. | Use a shorter period, or give a `--date-from` that isn't after `--date-to`. |
 | `cursor_filters_mismatch` | The cursor belongs to a page with another period, other filters, or another time zone. | Run the next page with the same flags as the first page. |
 | `invalid_cursor` | The value of `--cursor` isn't a cursor from Adapty. | Copy the cursor from the `More rows:` line, or from `meta.pagination.next_cursor`. |
@@ -285,6 +304,23 @@ With `--json`, the error gives the `error_code`:
 | `idempotency_in_flight` | Adapty hasn't finished the first correction with the same idempotency key. This command changed nothing, but the first correction can still be saved. | Wait a few seconds, and run the same command again with the same `--idempotency-key`. If you get this error 3 times, read the user's transactions with `profiles transactions list` before you decide. |
 | `idempotency_key_invalid` | The value of `--idempotency-key` isn't a UUID v4. Nothing changed. | Give a UUID v4, or leave out the flag. |
 | `throttled` | More than 2 calls of the same transaction or balance read in one second for the same app. | Wait and run the command again. The CLI waits and tries a read up to 3 times. |
+
+Adapty refuses a rule that breaks the [mapping rules](#list-and-read-currencies) with HTTP status 400 and exit code 4, and nothing changes. The error names the field and the reason, for example, in `mappings upsert`, the field `upsert.0.subscription.rules.1.expires` names the `expires` of the second rule of the first item, a `subscription` product. In `create`, the field starts with `mappings`. The `error_code` names the reason. With `--json`, read the `error_code`, and show the message of each field:
+
+| `error_code` | Cause | What to do |
+|---|---|---|
+| `mapping_requires_rules` | The item has `rules` with no rule in it. | Send at least one rule, or leave out the item. |
+| `trigger_not_allowed` | A rule has a `trigger` that the product type doesn't take, for example a `purchase` rule on a subscription, or a `schedule` rule on a one-time product. | Use `purchase` for a one-time product, and `purchase_or_renewal`, `free_period_start` or `schedule` for a subscription. |
+| `duplicate_rule_id` | Two rules of the item have the same `id`. | Give each rule its own `id`, or leave out the `id` of a new rule. |
+| `duplicate_schedule_interval` | Two `schedule` rules that aren't stopped have the same `interval`. | Keep one `schedule` rule for each `interval`, or stop one of them. |
+| `rule_expires_conflict` | Rules of one `trigger`, other than `schedule`, have different `expires`. | Give these rules the same `expires`. For credits that expire in another way, add a `schedule` rule to a subscription, or grant them in another currency for a one-time product. |
+| `invalid_mapping_shape` | The item has `rules` together with `credit_per_purchase`, `credit_per_cycle`, `expiring` or `credit_on_trial_start`, or it has neither `rules` nor the deprecated fields of its product type. | Send either `rules` or the deprecated fields, not both. |
+| `invalid_rule_shape` | A rule has the wrong fields for its `trigger`: a `schedule` rule with `amount` or `expires` outside `credit_schedule`, an event rule with no `amount` or with a `credit_schedule`, or `stopped` on a rule that isn't a `schedule` rule. | Use the fields of the `trigger` as in [the mappings file](#add-or-change-mappings). |
+| `expires_type_not_allowed` | The `expires` of a `purchase_or_renewal` rule has the type `duration`. | Use no `expires` or `{"type": "period_end"}`. |
+| `invalid_expires_value` | The `value` of `expires` doesn't fit its `type`, for example a duration of zero, a `value` of `intervals` below 1, or a number of `intervals` so large that the expiry is after the year 9999. | Give a value that the type takes. |
+| `reserved_key` | A rule has a key that Adapty keeps for itself: `amount_overrides`, or `ends` in `credit_schedule`. | Leave out the key. |
+
+If a file has more than one refused field, the error lists each field, and the `error_code` is the code of the first refusal. A refusal of another kind, such as a wrong type, an unknown key or `trigger`, or a missing key, has the `error_code` `base_error`. The rule codes `grant_rules_not_enabled` and `schedule_interval_longer_than_billing_period` are in the table above.
 
 Adapty also refuses a 21st currency in an app and a code that the app already uses, with exit code 4. In `profiles transactions create`, Adapty refuses an amount out of the range from 1 to 2147483647, and an operation that doesn't match the direction, with exit code 4. The error names the field.
 
