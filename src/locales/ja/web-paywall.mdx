@@ -1,161 +1,208 @@
 ---
-title: "Webペイウォール"
-description: "Webペイウォールを設定して、App Storeの手数料や審査なしで収益を得ましょう。"
-metadataTitle: "米国のiOSアプリでWeb決済を受け付ける | Adapty ドキュメント"
-keywords: ['web', 'webペイウォール']
+title: "App2Web: ウェブペイウォールにユーザーを送る"
+description: "フローまたはカスタムペイウォールからウェブチェックアウトを開き、購入者にアプリ内でアクセスを付与します。"
+metadataTitle: "App2Web: ウェブペイウォールにユーザーを送る | Adapty ドキュメント"
+keywords: ['web', 'web paywalls']
 rank: 100
 ---
 
-:::important
-始める前に、必要なAdapty SDKバージョンがインストールされていることを確認してください：
-- **ペイウォールビルダーまたはカスタムペイウォール**: 3.6.1以降（iOS）、3.15以降（AndroidおよびクロスプラットフォームM）
-- **フロー＆ペイウォールビルダー**: 4.0以降（全プラットフォーム）
-:::
+[フロー](adapty-flow-builder)またはカスタムペイウォールから、ブラウザで開くチェックアウトページであるウェブペイウォールにユーザーを誘導できます。ウェブペイウォールは Adapty ダッシュボードから開くウェブペイウォールエディターで作成します。エディターがチェックアウトをホストし、購入・更新・キャンセル・返金を Adapty に報告します。
 
-Adaptyを使えば、ペイウォールや[フロー](adapty-flow-builder)にボタンを追加して、アプリユーザーをブラウザに誘導して決済できるようにすることができます。購入が完了してアプリに戻ると、サブスクリプションが有効化されます。
-米国のApp Storeストアフロントでは、これによりストアの手数料を回避しながら、Adaptyがユーザーの支払いを引き続き追跡できます。
+ユーザーはウェブで支払いを行い、アプリに戻ります。Adapty が購入を受け取ると、アクセスレベルが付与され、フローまたはペイウォールの指標として購入をカウントできます。米国の App Store ストアフロントでは、Apple はこれらの購入に手数料を課しません。それ以外の地域では、App Store と Google Play は[一部の地域で条件付きによりボタンを許可しています](#where-you-can-offer-app2web)。
+
+ユーザーがアプリを開く前にウェブで支払いを行う場合は、[Web2App](payment-integrations#web2app-pay-on-the-web-then-open-the-app) を参照してください。
 
 <ZoomImage id="web_paywall.gif" width="700px" alt="Web paywall demo" />
 
-:::tip
-App Storeでは、ウェブペイウォールは追加要件やAppleの手数料なしに米国ストアフロントのみで利用できます。その他の地域については、[その他のApp Store地域](#other-app-store-regions)をご覧ください。
-
-米国専用のペイウォールを使用するには、現在のペイウォールを複製してウェブペイウォールを設定してください。これにより、ほぼ同じペイウォールが2つ使用されることになります：1つは米国向け、もう1つはそれ以外の全地域向けです。
-:::
-
 ## 仕組み \{#how-it-works\}
 
-Webペイウォールは、アプリ内ペイウォールごとに生成される固有のURLです。決済のためにブラウザで開き、Stripe、Paddleなどさまざまな決済プロバイダーに対応しています。Apple Payボタンのみのシンプルなページから、追加オファーを含む複雑なフローまでサポートします。
+1. ウェブペイウォールを開くボタンを追加します。フローでは、**Web Payment** に設定した **Purchase** アクションを使用します。カスタムペイウォールでは、`openWebPaywall` を呼び出すか、ストアがURLを開く必要がある場合は `createWebPaywallUrl` でURLを構築します。
+2. ユーザーがウェブ購入ボタンをタップすると、一部のストアフロントではアプリが開示通知を表示する必要があります。この通知は、ユーザーがあなたの決済プロバイダーを通じてウェブ上で支払いを行うことを説明するものです。ユーザーはチェックアウトに進むか、キャンセルしてアプリに留まることができます。チェックアウトURLには、ユーザーのプロファイルIDとフローまたはペイウォールのバリエーションIDが含まれます。
+3. ユーザーがあなたの決済プロバイダーを通じて支払いを行うと、ウェブペイウォールが購入内容をAdaptyに報告します。
+4. Adaptyは、対応するプロダクトのアクセスレベルを付与します。ユーザーはアプリに戻ります。SDKがリンクを開いた場合、SDKが更新されたプロファイルを取得します。それ以外の場合は、アプリがプロファイルを取得します。プロファイルにアクセスレベルが表示されたら、アプリはフローまたはカスタムペイウォールを閉じます。
 
-<ZoomImage id="web-paywall-promo.png" width="700px" alt="Webペイウォールの概要" />
+SDKはユーザーのプロファイルIDをリンクに追加するため、購入はアプリがすでに使用しているプロファイルに届き、サインインは不要です。
 
-ウェブペイウォールは以下の手順で動作します。
-
-1. **ウェブペイウォールページの外観と動作を設定する** — ウェブペイウォールエディターで行います。
-2. **ウェブペイウォールをリンクする** — ペイウォールの設定で行います。
-3. アプリのペイウォールに、**ユーザーをブラウザへリダイレクトするボタンを追加する**。
-4. ユーザーがボタンをタップすると、Adapty SDK がユーザーの Adapty プロファイル ID を含む**一意の URL を生成する**。
-5. ユーザーが**ウェブペイウォールページにアクセスし**、外部決済方法を使ってサブスクリプションを**購入する**。
-6. アプリに戻ると、Adapty SDK がサブスクリプションの有効化を確認するために**プロファイルの更新をポーリングする**。
-7. Adapty が購入を記録し、更新やキャンセルなどのステータス変更についてサブスクリプションを監視する。
-
-プロファイル IDはURL内に含まれており、Web上での購入とアプリユーザーを紐付けます。購入はアプリがすでに使用しているプロファイルに反映されるため、Web購入者に対して `Adapty.identify()` を呼び出す必要はありません。
-
-## ステップ1：Webペイウォールを作成する \{#step-1-create-a-web-paywall\}
-
-1. 操作対象のペイウォールを用意します。
-   - 既存のペイウォールに外部決済を追加する場合は、[複製](duplicate-paywalls)してください。これにより、ターゲットセグメントにウェブペイウォールを表示し、それ以外のユーザーには元のペイウォールを表示できます。
-   - 最初から作成する場合は、新しいペイウォールを[作成](create-paywall)してください。
-2. ペイウォールページで **Web paywall** タブに切り替え、**Create web paywall** をクリックします。新しいページにリダイレクトされます。
-
-<ZoomImage id="web-paywall-1.png" width="700px" alt="Web paywall tab in paywall settings" />
-
-3. ウェブペイウォールを設定し、支払い方法を接続します。
-
-:::tip
-外部エディタのセットアップや決済プロバイダーの接続については、[クイックスタートガイド](web-paywall-configuration)を参照してください。
+:::warning
+ウェブ購入は、購入を行ったプロファイルに紐付けられます。ユーザーがアプリを再インストールしたり、デバイスを切り替えたり、別のプロファイルを持つアカウントにサインインしたりすると、アプリは別のプロファイルを読み込みます。購入の復元ではアクセスレベルは戻りません。復元の対象は App Store および Google Play の購入のみです。アプリにサインイン機能がある場合は、ウェブペイウォールを開く前に<InlineTooltip tooltip="ユーザーを識別する">[iOS](identifying-users)、[Android](android-identifying-users)、[React Native](react-native-identifying-users)、[Flutter](flutter-identifying-users)、[Unity](unity-identifying-users)、[Kotlin Multiplatform](kmp-identifying-users)、[Capacitor](capacitor-identifying-users)</InlineTooltip>でユーザーを識別してください。
 :::
 
-4. **Web paywall** ページに戻り、ペイウォールのリンクを貼り付けます。
+## App2Web を提供できる地域 \{#where-you-can-offer-app2web\}
 
-:::important
-ペイウォールを本番環境にリリースする際は、ウェブペイウォールを公開した後に生成された正しいリンクを使用していることを確認してください。リンクの形式は `paywalls-....fnlfx.com` です。
-:::
+App Store と Google Play は、アプリがウェブペイウォールにリンクできる地域を定めています。[手順4](#4-target-users-in-the-allowed-regions)では、この地域のユーザーにのみボタンを表示します。
 
-5. **Save** をクリックします。
+### App Store
 
-<ZoomImage id="web-paywall-4.png" width="700px" alt="Pasting the web paywall link and saving" />
+米国のストアフロントでは、Appleの許可証や追加の画面なしに、アプリからウェブペイウォールへリンクできます。ユーザーがウェブペイウォールで支払う場合、Appleは手数料を請求しません。
 
-## ステップ2. ペイウォールをトリガーする \{#step-2-trigger-the-paywall\}
+欧州連合、日本、ブラジルも、以下の条件のもとでウェブ上の購入へのリンクをアプリに許可しています。
 
-Webペイウォールを使用するには、それをトリガーする必要があります。方法はセットアップ内容によって異なります。
+- デベロッパーアカウントに、対象地域に関するAppleの権限が必要です。
+- ユーザーがウェブ購入ボタンをタップしたときは、[StoreKit](https://developer.apple.com/documentation/storekit/externalpurchasecustomlink)を使ってAppleの開示通知を表示してください。ユーザーが続行を選択した場合にのみ、ウェブチェックアウトを開いてください。StoreKit APIにはiOS 18.1以降と、アプリの`Info.plist`への`SKExternalPurchaseCustomLinkRegions`キーの追加が必要です。これは[フロー](#show-apples-disclosure-in-a-flow)または[カスタムペイウォール](#add-the-button-to-a-custom-paywall)で実装できます。
+- リンクタップから7日以内に行われた購入には、Appleが15%の手数料を課します。Small Business Programのメンバーや、サブスクリプションの初年度以降は10%の軽減税率が適用されます。
+- 日本およびブラジルでは、同じ画面でアプリ内課金も提供する必要があります。
 
-- Flow & ペイウォールビルダーを使用している場合は、[新しいボタンを追加する](#step-2a-add-a-web-purchase-button)だけです。このボタンが指定したリンクを使用して購入を追跡し、データをAdaptyに送り返します。
-- SDKを使用している場合は、Webペイウォールを処理するために[`openWebPaywall`](#step-2b-call-the-sdk-method)メソッドを設定する必要があります。
+完全なルールについては、Appleの[欧州連合](https://developer.apple.com/support/payment-options-on-the-app-store-in-the-eu)、[日本](https://developer.apple.com/support/app-distribution-in-japan/)、[ブラジル](https://developer.apple.com/support/app-distribution-in-brazil/)向けのページをご参照ください。
 
-### ステップ 2a. ウェブ購入ボタンを追加する \{#step-2a-add-a-web-purchase-button\}
+### Google Play
 
-**フロー & ペイウォールビルダー**を使用している場合は、ウェブペイウォールボタンを追加する必要があります。このボタンは、購入を追跡してデータを Adapty に送り返すために指定したリンクを使用します。
+Google Play アプリからウェブチェックアウトを開くには、ユーザーの地域に応じたプログラムに登録してください。
 
-1. フローを開き、ボタンを追加します。
+- **US（米国）**: [外部コンテンツリンクプログラム](https://support.google.com/googleplay/android-developer/answer/16470497)に登録してください。2026年10月1日以降、適格な購入をGoogleに報告し、適用されるサービス料を支払う必要があります。Googleの料金表は、ユーザーがリンクをタップしてから24時間以内に行った購入を対象としています。
+- **欧州経済領域（EEA）**: [外部オファープログラム](https://support.google.com/googleplay/android-developer/answer/14372887)に登録してください。チェックアウトURL、取引報告、サービス料に関する要件に従ってください。
+- **英国、オーストラリア、日本**: [課金選択プログラム](https://support.google.com/googleplay/android-developer/answer/17161464)に登録してください。Play ConsoleでウェブURLへの外部リンクを有効にし、Google Play Billingとウェブチェックアウトのどちらかをユーザーが選択できるようにしてください。Googleは[外部ウェブリンクのサービス料](https://support.google.com/googleplay/android-developer/answer/17161464#service_fees)を公開しています。
 
-   テンプレートまたは既存のペイウォールを使用している場合は、既存の購入ボタンの隣にウェブペイウォールボタンを追加してください。同じ方法で設定できます。
+プログラムの要件に従い、情報画面または選択画面を実装してください。Google Play がチェックアウトを開く必要がある場合は、[カスタムペイウォールの手順](#add-the-button-to-a-custom-paywall)を使用して `createWebPaywallUrl` で URL を作成し、Play Billing に渡してください。米国向けの実装については、[Google の外部コンテンツリンクガイド](https://developer.android.com/google/play/billing/externalcontentlinks/integration)を参照してください。バックエンドは Adapty とは別に Google にトランザクションを報告します。
 
-2. 右側の **Interactions** パネルで **Add trigger** をクリックし、このトリガーに **Purchase** アクションを割り当てます。
-   <ZoomImage id="on-tap-purchase.webp" width="500px" />
-3. アクション設定で **Web payment** タブに切り替えます。そこで、Web購入ボタンに関連付けるプロダクトと（任意で）オファーを選択します。
+## 始める前に \{#before-you-start\}
 
-4. **Web paywall URL** フィールドにWebペイウォールリンクを貼り付けます。
+以下の準備ができていることを確認してください:
 
-5. デフォルトでは、Webペイウォールはアプリ内ブラウザで開くため、ユーザーがアプリを離れる必要がありません。外部ブラウザで開きたい場合は、**Open in external browser** を選択してください。
+1. **Adapty SDK**:
+   - フローの場合：4.0 以降。フロー内でチェックアウト前に Apple の開示通知を表示するには、4.4 以降を使用してください。
+   - カスタムペイウォールの場合：iOS では 3.6.1 以降、Android およびクロスプラットフォーム SDK では 3.15 以降。
+2. **決済プロバイダーのアカウント**：Stripe、Paddle、PayPal、Solidgate、または FastSpring。Stripe、Paddle、または Solidgate で Apple Pay を提供するには、[ウェブペイウォールのドメインを確認](web-paywall-configuration#verify-domains-for-apple-pay)してください。
+3. **ウェブで提供する各プロダクトに対応する Adapty プロダクト**（購入者に付与するアクセスレベルを含む）。購入を Adapty プロダクトと照合するには、プロバイダーのプロダクトをそれに追加してください：
+   - **Stripe** および **Paddle**：[プロダクト ID と価格 ID](create-product#create-product-and-connect-existing-store-products)。
+   - **Solidgate** のサブスクリプション：**Store ID** フィールドに `solidgate` を含む[カスタムストア](custom-store)と、**Store Product ID** フィールドに Solidgate のプロダクト ID。
 
-<ZoomImage id="web-payment-action.webp" width="500px" />
+   Adapty は、PayPal、FastSpring、または Solidgate の単発購入を Adapty のプロダクトに紐付けることができません。これらの購入は常に `premium` アクセスレベルを付与し、アナリティクスでは未分類として表示されます。同様に、Adapty に登録されていないプロダクトの購入も同じ扱いになります。
+4. **米国App Store以外のストア権限**: 各地域向けの[Apple の権利付与または Google Play プログラムへの登録](#where-you-can-offer-app2web)。
+5. **プレースメントが配信するフローまたはカスタムペイウォール**。どちらもない場合は、[フローを作成](paywall-builder-templates)するか[カスタムペイウォールを作成](create-paywall)し、[プレースメントに追加](create-placement)してください。
 
-### ステップ2b：SDKメソッドを呼び出す \{#step-2b-call-the-sdk-method\}
+## セットアップ \{#setup\}
 
-自分で開発したペイウォールを使用している場合は、SDKメソッドを使ってWebペイウォールを処理する必要があります。各フレームワークのガイドを参照してください：
+### 1. 各プロダクトのウェブペイウォールを作成する \{#1-build-a-web-paywall-for-each-product\}
 
-- [iOS](ios-web-paywall)
-- [Android](android-web-paywall)
-- [React Native](react-native-web-paywall)
-- [Flutter](flutter-web-paywall)
-- [Unity](unity-web-paywalls)
-- [Kotlin Multiplatform](kmp-web-paywalls)
-- [Capacitor](capacitor-web-paywall)
-
-## ステップ 3. プレースメントを設定する \{#step-3-set-up-a-placement\}
-
-App Store は米国ストアフロントのみウェブペイウォールを追加要件なしで許可しているため、米国の iOS ユーザー向けに別のユーザーセグメントを作成し、プレースメントを設定して異なるセグメントに異なるペイウォールを表示できるようにします。Android ユーザーには地域制限がないため、国フィルターなしの Android セグメントを別途作成してください。
-
-1. 以下の属性を持つ[新しいセグメントを作成](segments)します：
-   - **Country from store account**: United States
-   - **Platform**: iOS and iPadOS
-   - **App version**: Adapty SDKを使用している最新バージョン
-<ZoomImage id="web-paywall-6.png" width="700px" alt="Segment attributes for web paywall targeting" />
-2. プレースメントを[作成](create-placement)するか、既存のものを[編集](edit-placement)します。ウェブペイウォールと作成したセグメントを使って[新しいオーディエンスを追加](add-audience-paywall-ab-test)します。
-<ZoomImage id="web-paywall-7.png" width="700px" alt="Placement with web paywall audience" />
-
-### その他のApp Storeリージョン \{#other-app-store-regions\}
-
-欧州連合、日本、ブラジルでも、アプリからウェブ上の購入へのリンクが許可されていますが、以下の条件があります。
-
-- デベロッパーアカウントに、各リージョン向けのAppleのエンタイトルメントが必要です。
-- アプリがリンクを開く前に、Appleのディスクロージャーシートを表示する必要があります。Adapty SDKはこのシートを表示しません。
-- Appleは、リンクのタップから7日以内に行われた購入に対して15%の手数料を請求します。Small Business Programのメンバーおよびサブスクリプションの初年度以降は、手数料が10%に軽減されます。
-- 日本とブラジルでは、同じ画面でアプリ内課金も提供する必要があります。
-
-完全なルールについては、Appleの[欧州連合](https://developer.apple.com/support/payment-options-on-the-app-store-in-the-eu)、[日本](https://developer.apple.com/support/app-distribution-in-japan/)、および[ブラジル](https://developer.apple.com/support/app-distribution-in-brazil/)のページをご覧ください。
-
-## キャンセルファネルを追加する \{#add-a-cancellation-funnel\}
-
-キャンセルファネルとは、サブスクリプションをキャンセルしようとしているユーザーが開くウェブページです。キャンセルが完了する前に、一時停止・割引プラン・無料期間などを提案することができます。ウェブペイウォールと同じエディタで作成し、アプリからURLで開く仕組みです。ファネルが決済プロバイダーとのサブスクリプションのキャンセル処理を担うため、アプリ側でキャンセル用のAPI呼び出しを行う必要はありません。
-
-キャンセルファネルを作成するには、ウェブペイウォールエディタで **Cancellation** タブを開きます。リテンションアクションはキャンセルファネルでのみ利用可能なため、ウェブペイウォールを提供するファネルには追加できません。ファネル自体については、[FunnelFox のキャンセルファネルガイド](https://funnelfox.com/docs/dashboard/funnels#cancellation-funnels)を参照してください。
-
-<ZoomImage id="cancellation-funnel.webp" width="700px" alt="ウェブペイウォールエディタのキャンセルタブ" />
-
-### 購読者の FunnelFox プロファイル ID を取得する \{#get-the-subscribers-funnelfox-profile-id\}
-
-キャンセルファネルは、FunnelFox プロファイル ID によって購読者を識別します。ウェブサブスクリプションの購入後、FunnelFox はその ID を `fnlfx_profile_id` カスタム属性として Adapty の[プロファイル](profiles-crm)に書き込みます。また同時に、`fnlfx_funnel_id`、`fnlfx_session_id`、`vendor_profile_id`、`vendor` も書き込まれます。
-
-FunnelFox がこれらの属性を書き込むのは、最初のウェブサブスクリプション購入時のみです。それ以降の購入では、既存の値はそのまま保持されます。消耗型アイテムの購入の場合、FunnelFox はチェックアウト要素にカスタムアクセスレベルが設定されているときのみ、これらの属性を書き込みます。
-
-アプリはユーザーのプロファイル上の `customAttributes` から `fnlfx_profile_id` を読み取ります。Adapty で同じ値を確認するには、**Profiles** を開いてユーザーのプロファイルを検索してください。
+[ウェブペイウォールの作成](web-paywall-configuration)の手順に従って、ウェブペイウォールエディタを開き、プロバイダーを接続し、各プロダクトのプレビューリンクをコピーします。[ステップ 2](#2-add-a-button-that-opens-the-web-paywall) では、そのリンクをフローまたはカスタムペイウォールに追加します。
 
 :::note
-Adapty はプロファイルごとに最大30個のカスタム属性を保存します。プロファイルが上限に達すると、Adapty は余分な属性をエラーなく破棄し、FunnelFox はそれらを再送しません。アプリ独自のカスタム属性を設定している場合は、FunnelFox の5つの属性分のスペースを確保しておいてください。
+代わりに自社でホストするチェックアウトページを使用する場合は、[自社の App2Web チェックアウトから購入を報告する](report-app2web-purchases)を参照してください。バックエンドがすべての購入とサブスクリプションの変更を Adapty に報告します。
 :::
 
-### アプリからファネルを開く \{#open-the-funnel-from-your-app\}
+### 2. ウェブペイウォールを開くボタンを追加する \{#2-add-a-button-that-opens-the-web-paywall\}
 
-キャンセルURLはアプリ自身で組み立てます。このURLは **Web paywall URL** フィールドには入力しません。そのフィールドはプロダクトを販売するペイウォール用であり、Adaptyが付加するのは`fpid`ではなく`adapty_profile_id`です。
+:::important
+ウェブペイウォールは、**Purchase** アクションを **Web Payment** に設定したもの、`openWebPaywall`、または `createWebPaywallUrl` から取得した URL で開いてください。これらはいずれもユーザーのプロファイル ID とバリエーション ID をリンクに付加します。**Open URL** アクションなど他の方法で開いたリンクにはどちらも含まれないため、購入がユーザーのプロファイルに反映されず、フローやペイウォールでもカウントされません。
+:::
 
-公開済みのキャンセルファネルURLと、サブスクライバーの`fnlfx_profile_id`を組み合わせてください：
+#### ボタンをフローに追加する \{#add-the-button-to-a-flow\}
+
+1. [フローをコピー](copy-flows)して、許可地域外のユーザーが元のフローを引き続き使用できるようにします。
+2. コピーしたフローで、各ウェブプロダクトを個別の画面に配置します。各画面は1つのウェブペイウォールURLのみを開きます。画面に複数のウェブ購入ボタンがある場合、すべてのボタンが最初のボタンのURLを開きます。プランピッカーの場合は、各プロダクトのチェックアウト画面へ移動するようボタンを設定します。
+3. プロダクトの画面にボタンを追加し、ボタンのテキストにウェブ価格を入力します。
+4. ボタンの **Interactions** タブで、**Purchase** アクションを実行するタイミングを選択します：
+   - ストアフロントが直接リンクを許可している場合、**On Tap** を追加して **Purchase** を割り当てます。
+   - チェックアウト前にAppleの開示通知を表示するには、[タップ用のカスタムアクションを設定し、ユーザーが続行した後に **Purchase** を実行します](#show-apples-disclosure-in-a-flow)。
+
+   <ZoomImage id="on-tap-purchase.webp" width="500px" alt="「Interactions」タブでトリガーに購入アクションが割り当てられている" />
+5. **Purchase** アクションで **Web Payment** タブに切り替えます。**Product** ドロップダウンからストアで利用可能なプロダクトを選択します。必要に応じて、**Offer** ドロップダウンからオファーを選択します。
+
+   ウェブペイウォールのチェックアウト画面に表示されるプロダクトとオファーが、ユーザーの支払い内容を決定します。Adapty は購入されたプロダクトに応じてアクセス権を付与します。
+6. **Web Paywall URL** フィールドに、手順1で取得したウェブペイウォールのリンクを貼り付けます。
+7. **Open in external browser** チェックボックスを選択します。チェックボックスをオフにすると、ウェブペイウォールがアプリ内ブラウザで開き、支払い後もSDKはそのブラウザを閉じません。
+
+<ZoomImage id="web-payment-action.webp" width="500px" alt="Purchase action on the Web Payment tab, with the Web Paywall URL field" />
+
+Webで提供するその他すべてのプロダクトについて、ステップ3〜7を繰り返してください。
+
+#### チェックアウト前にAppleの注意書きを表示する \{#show-apples-disclosure-in-a-flow\}
+
+ユーザーがボタンをタップすると、フローはAppleの注意書きを表示するようにアプリに依頼します。ユーザーが続行を選択すると、アプリはフローにメッセージを送り返し、フローはチェックアウトを開きます。
+
+1. **Variables** で、ボタン用の Boolean 変数（例：`checkout_approved`）を作成します。初期値を `false` に設定し、**Set by the app** を選択して、変数を `true` に設定するアプリメッセージをコピーします。
+2. ボタンの **Interactions** タブで、**On Tap** に **Custom Action** を割り当てます。アクションにID（例：`show_checkout_notice`）を付けます。
+3. 同じボタンに **On app value** を追加します。ボタンが再利用可能なコンポーネントに属している場合は、このトリガーをスクリーン上の要素に直接追加してください。Boolean 変数を選択し、[プロダクトのウェブ決済設定](#add-the-button-to-a-flow)を持つ **Purchase** を割り当てます。スクリーンごとにウェブ購入ボタンは1つに保ってください。アプリ内課金ボタンが同じスクリーンにある場合は、そのボタンに独自のアクションIDと変数を設定してください。
+4. アプリで[カスタムアクションを処理](ios-handling-events#user-actions)し、[StoreKit](https://developer.apple.com/documentation/storekit/externalpurchasecustomlink) を使って Apple の開示通知を表示します。`ExternalPurchaseCustomLink.isEligible` を確認し、`showNotice(type: .browser)` を呼び出してください。クロスプラットフォーム SDK はこの通知を表示しないため、ネイティブ iOS コードから StoreKit を呼び出してください。
+5. StoreKit が `.continued` を返した場合は、変数を `true` に設定する[アプリメッセージを送信](flow-app-values#send-the-message)してください。ユーザーがキャンセルしたか StoreKit がエラーを返した場合は、メッセージを送らないでください。**On app value** トリガーは `false` を含む任意の値で実行されます。
+
+購入ボタンが[ネイティブカスタム要素](ios-flow-custom-elements)の場合、タップハンドラーからAppleの開示通知を表示し、ユーザーが続行したときにフロー設定を通じて同じアプリメッセージを送信します。
+
+#### カスタムペイウォールにボタンを追加する \{#add-the-button-to-a-custom-paywall\}
+
+1. [カスタムペイウォールを複製する](duplicate-paywalls)と、元のペイウォールを他のユーザー向けに維持できます。アプリがフローのみを使用している場合は、提供したいプロダクトで[カスタムペイウォールを作成](create-paywall)してください。
+2. 新しいペイウォールの **Web Paywall** タブで、ステップ1のウェブペイウォールリンクを貼り付け、**Save** をクリックします。SDKはこのペイウォール上のすべてのプロダクトに対してこのリンクを開きます。
+
+   各カスタムペイウォールは1つのウェブペイウォールを開き、1つのプロダクトを販売します。ウェブで複数のプロダクトを販売するには、それぞれにカスタムペイウォールを用意するか、[独自のチェックアウトをホスト](report-app2web-purchases)して `adapty_product_id` でプロダクトを選択してください。
+
+   <ZoomImage id="web-paywall-4.png" width="700px" alt="Web paywall link pasted on the Web Paywall tab" />
+3. アプリ内に、ウェブペイウォールで販売するプロダクト用のウェブ購入ボタンを追加します。ユーザーがボタンをタップしたとき、[ストアフロントのルール](#where-you-can-offer-app2web)に従ってください：
+   - Apple の開示通知が必要なストアフロントの場合、`ExternalPurchaseCustomLink.isEligible` を確認し、`showNotice(type: .browser)` で通知を表示します。StoreKit が `.continued` を返した場合のみ、選択したプロダクトで `openWebPaywall` を呼び出します。
+   - Google Play でチェックアウトを開く場合は、選択したプロダクトを `createWebPaywallUrl` に渡し、その URL を Play Billing に提供します。
+   - ストアフロントが直接リンクを許可している場合は、選択したプロダクトで `openWebPaywall` を呼び出します。
+
+   プラットフォームに対応したコードについては、<InlineTooltip tooltip="お使いのプラットフォームのガイド">[iOS](ios-web-paywall)、[Android](android-web-paywall)、[React Native](react-native-web-paywall)、[Flutter](flutter-web-paywall)、[Unity](unity-web-paywalls)、[Kotlin Multiplatform](kmp-web-paywalls)、[Capacitor](capacitor-web-paywall)</InlineTooltip>を参照してください。
+
+   `openWebPaywall` はデフォルトで外部ブラウザを開きます。このデフォルト設定を維持してください。SDKは支払い後にアプリ内ブラウザを閉じません。
+
+### 3. 支払い後にアクセスを解放する \{#3-unlock-access-after-the-payment\}
+
+ユーザーはチェックアウトの完了画面にあるボタンを通じてアプリに戻ります。このボタンはアプリのURLスキームまたはユニバーサルリンクを開きます。プロファイルの更新でアクティブなアクセスレベルが確認されたら、有料機能のロックを解除してください：
+
+- `openWebPaywall` または **Purchase** アクションを **Web Payment** に設定した後、SDK は数秒ごとにプロファイルを更新し、アプリがその更新を受け取ります。
+- アプリまたは Google Play が `createWebPaywallUrl` から取得した URL を開いた場合、SDK はプロファイルを更新しません。ユーザーが戻ってきたときにプロファイルを取得してください。アクセスレベルがまだ有効でない場合は、最大1分間、数秒ごとに再取得してください。
+
+その後：
+
+1. ネイティブ iOS アプリがウェブペイウォールをアプリ内ブラウザで開く場合は、ディープリンクハンドラーで表示済みの `SFSafariViewController` を閉じてください。SDK はブラウザを閉じず、クロスプラットフォーム SDK にはブラウザを閉じるメソッドもありません。その他のアプリでは、ウェブペイウォールを外部ブラウザで開いてください（[ステップ 2](#2-add-a-button-that-opens-the-web-paywall)）。
+2. <InlineTooltip tooltip="プロファイルの更新">[iOS](ios-check-subscription-status)、[Android](android-check-subscription-status)、[React Native](react-native-check-subscription-status)、[Flutter](flutter-check-subscription-status)、[Unity](unity-check-subscription-status)、[Kotlin Multiplatform](kmp-check-subscription-status)、[Capacitor](capacitor-check-subscription-status)</InlineTooltip> でアクセスレベルが表示されたら、フローまたはカスタムペイウォールを閉じてください。SDK はウェブ決済後にフローを閉じません。SDK がアプリに送信する <InlineTooltip tooltip="ウェブ決済イベント">[iOS](ios-handling-events)、[Android](android-handling-events)、[React Native](react-native-handling-events-1)、[Flutter](flutter-handling-events)、[Unity](unity-handling-events)、[Kotlin Multiplatform](kmp-handling-events)、[Capacitor](capacitor-handling-events)</InlineTooltip> は、決済後ではなくブラウザが開いたときに送信されます。
+
+### 4. 対象ユーザーを許可されている地域に限定する \{#4-target-users-in-the-allowed-regions\}
+
+ストアフロントごとに異なるバージョンのフローを表示するには、同じフロープレースメント内でオーディエンスを使用します。一部のストアフロントにカスタムペイウォールを使用する場合は、そのための[ペイウォールプレースメントを作成し](create-placement)、該当するストアフロントではそのプレースメント ID をアプリからリクエストするようにしてください。
+
+1. チェックアウト経路ごとに、対象のストアフロントグループに対して[セグメントを作成](segments)します。
+   - **App Store**：**Platform** を iOS および iPadOS に設定します。米国のストアフロントの場合は、**Country from store account** を United States に設定します。Appleの開示通知が必要なストアフロントについては、権限を持つ国を対象に別のセグメントを作成し、**OS** を iOS 18.1 以降に設定します。
+   - **Google Play**：**Platform** を Android に設定します。**Country from store account** を、Google Play プログラムが対象とする国々に設定します。
+
+   各セグメントで、**App Version (current)** ≥ ユーザーが戻ったときにチェックアウトを開いてアクセスをアンロックできる最初のアプリバージョンを設定してください。Appleの開示通知を表示するフローでは、SDK 4.4以降を含み、カスタムアクションまたはネイティブボタンを処理するバージョンを選択してください。それより古いアプリバージョンは元の設定が維持されます。
+
+   <ZoomImage id="web-paywall-6.png" width="700px" alt="Segment attributes for web paywall targeting" />
+2. 各チェックアウトパスの[プレースメント](edit-placement)で、そのセグメントの[オーディエンスを追加](add-audience-paywall-ab-test)します。ウェブボタン付きのフローまたはカスタムペイウォールをそのオーディエンスに表示します。アプリ内課金バージョンは他のすべてのユーザー向けに維持します。収益を比較するには、同じプレースメント内でウェブバージョンとアプリ内課金バージョンの間で[A/B テストを実施](run_stop_ab_tests)してください。
+
+   <ZoomImage id="web-paywall-7.png" width="700px" alt="Placement with web paywall audience" />
+
+### 5. アプリ内でサブスクライバーがキャンセルできるようにする \{#add-a-cancellation-funnel\}
+
+買い切り購入のみを販売している場合は、[ステップ 6](#5-test-a-purchase) に進んでください。ウェブサブスクリプションの場合は、アプリ内にキャンセルボタンを追加してください。サブスクライバーは決済プロバイダーを通じてこれらの購入を管理します。
+
+- **Stripe、Paddle、または Solidgate**: キャンセルファネルを作成するには、ウェブペイウォールエディターで **Cancellation** タブを開きます。ファネルの準備が整ったら公開してください。ファネルでは、サブスクライバーがキャンセルする前に一時停止または別のプランを提案できます。アプリからファネルを開くには、サブスクライバーのウェブペイウォールプロファイル ID を使用します。
+- **PayPal または FastSpring**: ボタンをプロバイダーのサブスクリプション管理ページに接続します。
+
+#### サブスクライバーのウェブペイウォールプロファイル ID を取得する \{#get-the-subscribers-web-paywall-profile-id\}
+
+最初のウェブサブスクリプション購入後、ウェブペイウォールはサブスクライバーのプロファイルIDをAdaptyの[プロファイル](profiles-crm)に書き込みます。アプリ内では、プロファイルの`customAttributes`から`fnlfx_profile_id`を読み取ってください。
+
+:::note
+Adaptyはプロファイルごとに最大30個のカスタム属性を保存します。ウェブペイウォールの5つの属性（`fnlfx_profile_id`、`fnlfx_funnel_id`、`fnlfx_session_id`、`vendor_profile_id`、`vendor`）のために空きを確保しておいてください。これらはウェブペイウォールが一度だけ送信します。プロファイルが満杯の場合、Adaptyは余分な属性を破棄します。
+:::
+
+#### アプリからファンネルを開く \{#open-the-funnel-from-your-app\}
+
+現在のサブスクライバー向けにファネルを開くには、公開済みのキャンセルファネルURLに`fpid`クエリパラメータを追加してください。`customAttributes`に表示されている`fnlfx_profile_id`の値をそのまま渡します：
 
 ```
 https://<your-project>.fnlfx.com/cancel?fpid=<fnlfx_profile_id>
 ```
 
-属性値はプレフィックスなしで、保存されている値をそのまま渡してください。ユーザーがキャンセルボタンをタップしたときにこのURLを開きます。
+サブスクライバーがキャンセルボタンをタップしたときにこのURLを開いてください。購入ボタンにはチェックアウトURLをそのまま使用します。サブスクライバーが戻ってきたら、Adaptyのプロファイルを取得して、サブスクリプションが更新されるかどうかを確認してください。有料期間の終了時にキャンセルが有効になる場合、サブスクライバーはその時点までアクセスを維持できます。
 
-ユーザーはファネルのどの時点でも（サブスクリプションのキャンセル後も含め）ページを閉じることができます。ユーザーがアプリに戻ってきたことを確認とみなさないでください。プロファイルを取得して現在の状態を確認しましょう。キャンセルされたサブスクリプションは、有料期間が終了するまでアクセスレベルを維持します。
+### 6. 購入のテストと本番リリース \{#5-test-a-purchase\}
+
+手順3のコードを含むアプリバージョンをリリースする前に、テスト購入を行ってください。
+
+1. ウェブペイウォールエディターで **Integrations** に移動し、プロバイダーの[テストキー](web-paywall-configuration#connect-a-payment-provider)を追加します。Stripeの場合、Adaptyからライブキーがコピーされていても、テストキーを追加してください。
+2. セグメントに一致するテストデバイスで、ウェブ購入ボタンをタップします。Appleの通知が表示されたら、アプリ内にとどまることを選択します。チェックアウトが閉じたままであることを確認してください。もう一度ウェブ購入ボタンをタップし、続行を選択します。対象プロダクトのチェックアウトが開くことを確認します。テスト決済を行い、アプリに戻り、アプリがフローまたはカスタムペイウォールを閉じて有料機能が表示されることを確認してください。
+3. [**Profiles**](profiles-crm)でテストユーザーのプロファイルを開きます。アクセスレベルとトランザクションを確認してください。[**Event Feed**](event-feed)で、購入の **Environment** 列に **Sandbox** と表示されていることを確認します。テスト購入はアナリティクスやフロー・ペイウォールの指標には表示されません。
+4. サブスクリプションを販売している場合は、テストサブスクライバーとしてサインインし、キャンセルボタンをタップします。そのサブスクライバーのキャンセル画面が開くことを確認してください。キャンセルファネルにはプレビューモードを使用します。プロバイダー管理のキャンセルには、プロバイダーのテスト環境を使用してください。
+5. アプリのアップデートをリリースする前に、各ウェブペイウォールを公開し、プレビューリンクを[公開済みリンク](web-paywall-configuration#copy-the-web-paywall-link)（`https://paywalls-….fnlfx.com/…`）に置き換えてください。フロー内のURLを変更した場合は、[フローを再公開](builder-save-publish)してください。
+
+## Adapty でウェブ購入を確認する \{#find-web-purchases-in-adapty\}
+
+本番環境のウェブ購入は、以下の場所で確認できます。
+
+- [**Profiles**](profiles-crm) および [**Event Feed**](event-feed): 決済プロバイダーをストアとするトランザクションとアクセスレベルが表示されます。
+- [**Revenue** チャート](revenue): App Store および Google Play の売上と並んでウェブの売上が表示されます。
+- [**Flow metrics**](flow-metrics)、[**custom paywall metrics**](paywall-metrics)、および [**A/B test results**](results-and-metrics): ウェブ購入ボタンが設置されたフローまたはペイウォールの購入としてカウントされます。
+
+ウェブペイウォールは、同じプロファイルに対して更新、キャンセル、および返金を報告します。

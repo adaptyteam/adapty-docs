@@ -1,0 +1,242 @@
+---
+title: "Xuất dữ liệu Adapty Mail sang S3"
+description: "Xuất các sự kiện email của Adapty Mail, cùng với các sự kiện mua hàng và gói đăng ký được Adapty Mail gán cho email của bạn, sang Amazon S3, Cloudflare R2 hoặc bộ lưu trữ tương thích S3 khác dưới dạng file CSV hàng ngày."
+metadataTitle: "Xuất dữ liệu sang S3 | Adapty Mail | Tài liệu Adapty"
+---
+
+Adapty Mail có thể lưu dữ liệu dưới dạng file CSV vào bucket của bạn trên Amazon S3, Cloudflare R2 hoặc bộ lưu trữ tương thích S3 khác. Mỗi ngày lúc 04:00 UTC, Adapty Mail lưu các sự kiện nhận được trong ngày hôm trước vào một hoặc cả hai file sau:
+
+- **Transactions**: Các sự kiện mua hàng và gói đăng ký mà Adapty Mail đã gán cho email của bạn, chẳng hạn như bắt đầu gói đăng ký, gia hạn, hủy hoặc hoàn tiền. Mỗi dòng chứa ID của email được gán và chiến dịch tương ứng.
+- **Email events**: Mỗi email mà Adapty Mail đã gửi và những gì xảy ra tiếp theo: mở, nhấp, bounce, khiếu nại, hủy đăng ký và xác nhận [double opt-in](mail-double-opt-in).
+
+Sử dụng file giao dịch để phân tích doanh thu từ email của bạn trong công cụ BI hoặc kho dữ liệu của riêng bạn. Sử dụng file sự kiện email để phân tích mức độ tương tác với email, hoặc để cập nhật CRM khi email bị trả lại, khi người nhận báo cáo spam hoặc hủy đăng ký.
+
+## Trước khi bắt đầu \{#before-you-start\}
+
+Chuẩn bị những thứ sau:
+
+- **Một bucket**: Tạo bucket trong Amazon S3, Cloudflare R2, hoặc bộ nhớ khác có API tương thích S3. Các file chứa địa chỉ email của người nhận, vì vậy hãy giữ bucket ở chế độ riêng tư.
+- **Một access key**: Tạo access key ID và secret access key có quyền ghi object vào bucket. Adapty Mail chỉ ghi file vào bucket.
+    - **Amazon S3**: Một IAM policy cho phép `s3:PutObject` trên các object của bucket, `arn:aws:s3:::<bucket>/*`, là đủ. Để giới hạn key chỉ trong một thư mục của bucket, dùng `arn:aws:s3:::<bucket>/<folder>/*`. Để xem các bước thực hiện trên AWS, xem [Cách tạo thông tin xác thực Amazon S3](s3-exports#how-to-create-amazon-s3-credentials).
+
+## Thiết lập tính năng export \{#set-up-the-export\}
+
+1. Trong Adapty Mail, đi đến **Integrations** > **S3 storage**.
+2. Trong danh sách **Storage**, chọn storage của bạn. Sau đó chỉ định vị trí của bucket:
+    - **Amazon S3**: Trong danh sách **Bucket region**, chọn region mà bucket được tạo.
+    - **Cloudflare R2**: Trong trường **Cloudflare account ID**, nhập account ID của bạn. ID gồm 32 ký tự. Bạn có thể tìm thấy nó trên trang tổng quan R2.
+    - **Custom (S3-compatible)**: Trong trường **Endpoint URL**, nhập `https://` và tên host của storage, ví dụ `https://storage.example.com`. Không bao gồm tên bucket và bất kỳ đường dẫn nào. Storage phải:
+        - Chấp nhận các yêu cầu HTTPS từ internet.
+        - Chấp nhận các yêu cầu có tên bucket trong đường dẫn, chẳng hạn `https://storage.example.com/<bucket>/<file>`.
+        - Chấp nhận các yêu cầu được ký cho region `us-east-1`.
+3. Điền vào các trường **Access key ID**, **Secret access key** và **Bucket name**.
+4. Để lưu các tệp trong một thư mục, trong trường **Folder inside the bucket**, nhập đường dẫn của thư mục, chẳng hạn `adapty-mail` hoặc `exports/adapty-mail`.
+
+    Phần export chỉ bao gồm một dự án Adapty Mail. Để export nhiều dự án vào cùng một bucket, hãy tạo thư mục riêng cho mỗi dự án: vì tên file không chứa thông tin về dự án, nên các file của hai dự án trong cùng một thư mục sẽ ghi đè lên nhau.
+
+<ZoomImage id="mail-s3-export-settings.webp" width="500px" alt="Trang lưu trữ S3 với các trường storage, bucket region, access key, bucket name và folder đã được điền" />
+
+5. Trong phần **Files to export**, chọn thẻ của từng tệp cần xuất. Mỗi thẻ được chọn sẽ hiển thị các ô **Events in the file**: chọn các sự kiện cần đưa vào tệp đó. Để biết nội dung của từng tệp, xem [Các tệp được xuất](#the-exported-files).
+
+    <ZoomImage id="mail-s3-export-files.webp" width="500px" alt="The Files to export block with the Transactions and Email events cards and the events selected in each" />
+
+6. Nhấn **Save**.
+
+Mỗi khi bạn nhấn **Save**, Adapty Mail sẽ xác minh cài đặt: nó ghi một tệp kiểm tra có tên `adapty_mail_export_check.txt` vào thư mục ở bước 4, hoặc vào thư mục gốc của bucket. Tệp kiểm tra này sẽ được lưu lại trong bucket. Nếu storage từ chối tệp kiểm tra, Adapty Mail sẽ không lưu cài đặt, và trang **S3 storage** sẽ hiển thị lý do bên dưới trường liên quan. Để biết cách xử lý từng lý do, xem [Xem lịch sử export](#review-the-export-history).
+
+Mỗi lần xuất dữ liệu hàng ngày sẽ lưu các file của ngày hôm trước, vì vậy các file đầu tiên sẽ xuất hiện sau 04:00 UTC ngày hôm sau. Để kiểm tra ngay bây giờ, trong phần **Manual export**, nhấp vào **Export**. Theo mặc định, các trường **From** và **To** hiển thị ngày hôm qua. Các file sẽ xuất hiện trong **Export history** sau vài phút. Để nhận các file của những ngày trước đó, hãy [xuất thủ công](#export-past-days).
+
+## Xuất dữ liệu những ngày trước \{#export-past-days\}
+
+Tính năng xuất dữ liệu hàng ngày chỉ lưu các file của ngày hôm trước. Để nhận file của những ngày trước đó, hãy xuất thủ công, ví dụ:
+
+- Sau khi bạn thiết lập tính năng xuất, hoặc bật lại sau khi tạm dừng.
+- Sau khi Adapty Mail không lưu được file.
+- Sau khi bạn lưu thay đổi đối với các file hoặc sự kiện của chúng.
+
+Để xuất dữ liệu những ngày trước, vào mục **Manual export** trên trang **S3 storage**. Mục này xuất hiện sau khi bạn [thiết lập export](#set-up-the-export). Chọn ngày bắt đầu trong trường **From** và ngày kết thúc trong trường **To**. Sau đó nhấn **Export**. Các file sẽ xuất hiện trong lịch sử export sau vài phút.
+
+- **Phạm vi**: Tối đa 31 ngày mỗi lần export, từ bất kỳ ngày nào trong quá khứ đến hôm qua theo UTC. Để export thời gian dài hơn, hãy chạy nhiều lần export.
+- **Tệp**: Với mỗi ngày, Adapty Mail lưu mọi tệp được chọn trong **Files to export**, cùng với các sự kiện đã chọn. Lần export thủ công sử dụng các cài đặt đã lưu, vì vậy hãy nhấn **Save** trước khi nhấn **Export**.
+- **Tệp đã tồn tại**: Adapty Mail thay thế tệp đã có trong bucket cho cùng ngày đó.
+- **Export tạm dừng**: Export thủ công vẫn hoạt động trong khi export hàng ngày đang tạm dừng.
+
+## Xem lại lịch sử xuất dữ liệu \{#review-the-export-history\}
+
+Trên trang **S3 storage**, mục **Export history** liệt kê 60 file gần nhất mà Adapty Mail đã cố lưu, theo thứ tự mới nhất trước. Mỗi hàng tương ứng với một file của một ngày. Khi bạn xuất lại một ngày, các hàng mới sẽ xuất hiện ở trên cùng, còn các hàng cũ vẫn được giữ lại bên dưới. Nếu xuất 31 ngày với cả hai file thì sẽ có 62 hàng, nên lịch sử sẽ không hiển thị hết tất cả. Các hàng bao gồm những cột sau:
+
+- **Data for**: Ngày mà file chứa dữ liệu.
+- **File**: Tên file.
+- **Status**: **Saved** (đã lưu), hoặc **Failed** (thất bại) kèm lý do.
+- **Exported at**: Thời điểm Adapty Mail cố lưu file, theo múi giờ trình duyệt của bạn.
+
+<ZoomImage id="mail-s3-export-history.webp" width="700px" alt="The export history with saved files for two days and two failed files with the reason Access denied" />
+
+Adapty Mail không thử lưu lại file bị lỗi, và cũng không thông báo cho bạn khi có lỗi xảy ra. Để phát hiện lỗi, hãy kiểm tra xem các file của từng ngày có được gửi vào bucket của bạn không: ngay cả ngày không có sự kiện nào vẫn sẽ có file. Để khôi phục dữ liệu cho một ngày, hãy khắc phục nguyên nhân, sau đó [export thủ công ngày đó](#export-past-days).
+
+| Lý do | Phải làm gì |
+| --- | --- |
+| **The storage does not know this access key ID** | Nếu access key đã bị xóa, hãy tạo access key mới và nhập access key ID cùng secret access key của nó. Nếu không, hãy sửa lại trường **Access key ID**. |
+| **The storage did not accept the secret access key** | Nhập lại secret access key. |
+| **The bucket does not exist** | Sửa lại trường **Bucket name**. |
+| **Access denied: the keys may not write to this bucket** | Cấp quyền cho access key để ghi đối tượng vào bucket. |
+| **The bucket is in another region** | Với Amazon S3, trong danh sách **Bucket region**, chọn region của bucket. Với storage tùy chỉnh, hãy đảm bảo storage chấp nhận các yêu cầu được ký cho region `us-east-1`. |
+| **Could not reach the storage** | Đảm bảo storage có thể truy cập được từ internet. |
+| **Could not find this address** | Sửa lại trường **Cloudflare account ID** hoặc **Endpoint URL**. |
+| **The address must be reachable from the internet** | Nhập địa chỉ của một storage có thể truy cập được từ internet. Adapty Mail không kết nối đến các địa chỉ trong mạng nội bộ. |
+| **The storage did not accept the file**, kèm mã lỗi trong ngoặc đơn | Tra cứu mã lỗi đó trong tài liệu của storage bạn đang dùng. |
+| **Could not write to the bucket**, theo sau là thông tin chi tiết | Thông tin chi tiết cho biết nguyên nhân, ví dụ tên bucket không hợp lệ. Hãy sửa lại trường **Bucket name** hoặc địa chỉ của storage. |
+
+## Tạm dừng hoặc xóa lượt xuất \{#pause-or-delete-the-export\}
+
+- **Tạm dừng**: Để dừng export hàng ngày và giữ lại cài đặt, trên trang **S3 storage**, tắt công tắc ở trên cùng. Sau đó nhấn **Save**. Adapty Mail sẽ không export dữ liệu của những ngày bị tạm dừng. Để nhận các file của những ngày đó sau khi bật lại export, hãy [export thủ công](#export-past-days). Nếu storage từ chối [file kiểm tra](#set-up-the-export) khi bạn lưu trạng thái tạm dừng — ví dụ vì bạn đã xóa access key — hãy xóa export thay vì tạm dừng.
+- **Xóa**: Để dừng export hàng ngày và xóa toàn bộ key cùng cài đặt, trên trang **S3 storage**, nhấn vào biểu tượng thùng rác ở trên cùng. Sau đó nhấn **Delete integration**. Adapty Mail sẽ không xóa các file trong bucket của bạn. Adapty Mail vẫn lưu lịch sử export: trang sẽ hiển thị lại lịch sử sau khi bạn thiết lập export lần nữa.
+
+## Các file được xuất \{#the-exported-files\}
+
+Adapty Mail lưu cả hai file vào cùng một thư mục, cạnh file kiểm tra `adapty_mail_export_check.txt`. Mỗi file được đặt tên theo nội dung và ngày nó bao gồm. Để chỉ tải giao dịch hoặc chỉ tải sự kiện email, hãy chọn file theo tên:
+
+- `transactions_YYYY-MM-DD.csv`
+- `email_events_YYYY-MM-DD.csv`
+
+Các quy tắc sau áp dụng cho cả hai file:
+
+- **Ngày là ngày Adapty Mail nhận được sự kiện**: Một file chứa các sự kiện mà Adapty Mail nhận được từ 00:00:00 đến 23:59:59 UTC vào ngày ghi trong tên file. Adapty Mail có thể nhận sự kiện muộn hơn thời điểm sự kiện thực sự xảy ra, ví dụ khi cửa hàng báo cáo giao dịch mua trễ. Để đếm sự kiện theo ngày chúng xảy ra, hãy nhóm theo `event_datetime` và bao gồm cả các file của những ngày tiếp theo. Tùy chọn **Event date** trên trang [Analytics](mail-analytics#pick-a-time-range) đếm sự kiện theo cách tương tự.
+- **Dòng đầu tiên chứa tên cột**: Một ngày không có sự kiện nào vẫn có file, chỉ với dòng đó mà thôi.
+- **Thời gian theo UTC**: Được ghi theo định dạng ISO 8601, ví dụ `2026-12-02T14:17:00+00:00`. Thời gian cũng có thể có phần giây thập phân gồm sáu chữ số, ví dụ `2026-12-02T14:17:00.482913+00:00`. Một cột có thể chứa thời gian ở cả hai dạng.
+- **Cột mới được thêm vào cuối**: Adapty Mail có thể thêm cột mới sau cột cuối cùng. Các cột đã có giữ nguyên thứ tự. File bạn xuất lại sẽ có cột mới, còn các file cũ trong bucket của bạn thì không. Để đọc mọi file, hãy dùng tên cột ở dòng đầu tiên.
+- **Các file là CSV chuẩn**: Mã hóa UTF-8, dùng dấu phẩy giữa các giá trị và `\r\n` ở cuối mỗi dòng. Giá trị có chứa dấu phẩy, dấu ngoặc kép hoặc xuống dòng được đặt trong dấu ngoặc kép, và dấu ngoặc kép bên trong giá trị được nhân đôi. Ô trống có nghĩa là sự kiện không có giá trị cho cột đó.
+- **Xuất lại một ngày sẽ thay thế file của ngày đó**: File mới chứa dữ liệu tại thời điểm xuất. Ví dụ, `email` sẽ trống đối với hồ sơ người dùng đã bị xóa kể từ lần xuất trước, và file chỉ chứa các sự kiện được chọn lúc này. Các dòng không có ID riêng. Để tải lại dữ liệu một ngày, hãy xóa các dòng đã tải từ file cũ của ngày đó, rồi tải file mới vào.
+
+### Các cột có trong cả hai tệp
+
+| Cột | Mô tả |
+| --- | --- |
+| `event_type` | Sự kiện đã xảy ra. Các giá trị khác nhau tùy theo file: xem [Transactions](#transactions) và [Email events](#email-events). |
+| `event_datetime` | Thời điểm sự kiện xảy ra. |
+| `received_at` | Thời điểm Adapty Mail nhận được sự kiện. |
+| `profile_id` | ID của [hồ sơ người dùng](mail-profiles) trong Adapty Mail. Đây không phải là Adapty profile ID hay customer user ID của bạn. |
+| `email` | Địa chỉ email của hồ sơ người dùng tại thời điểm xuất dữ liệu. Để trống nếu hồ sơ người dùng đã bị xóa trước khi xuất. |
+| `purpose_id` | ID của [purpose](mail-purposes) của chiến dịch. |
+| `segment_id` | ID của [phân khúc](mail-segments) thuộc flow đã gửi email. Đối với phân khúc tích hợp sẵn [**All Users**](mail-segments#the-all-users-system-segment), ID là `00000000-0000-0000-0000-000000000000`. |
+| `ab_test_id` | ID của [A/B test](mail-ab-testing) mà email thuộc về. Không bao giờ để trống: một flow chỉ gửi một chiến dịch sẽ chạy chiến dịch đó dưới dạng A/B test với một biến thể. Trang **A/B Tests** không liệt kê các test như vậy. |
+| `ab_test_variation_id` | ID của biến thể trong A/B test đó. |
+| `campaign_id` | ID của chiến dịch. |
+| `campaign_email_id` | ID của email trong chiến dịch. Mọi người nhận của email này đều có cùng ID. |
+| `language` | Mã ngôn ngữ của email, ví dụ `en`, `fil` hoặc `pt-BR`. |
+| `email_order` | Vị trí của email trong chuỗi, bắt đầu từ 1. |
+| `scheduled_execute_at` | Thời điểm email dự kiến được gửi đi. Tùy chọn **Send date** trên trang [Analytics](mail-analytics#pick-a-time-range) tính các sự kiện theo thời gian này. |
+
+Các file đã có trong bucket của bạn vẫn lưu địa chỉ của một hồ sơ người dùng mà bạn xóa sau đó. Để xóa địa chỉ đó khỏi những file này — chẳng hạn khi có yêu cầu xóa dữ liệu — hãy [xuất lại dữ liệu của những ngày đó](#export-past-days). Trong các file mới, trường `email` của hồ sơ người dùng đã xóa sẽ để trống.
+
+### Kết hợp các file với dữ liệu của bạn \{#join-the-files-with-your-data\}
+
+Các file không chứa Adapty profile ID hoặc customer user ID của bạn. Để kết hợp các file với dữ liệu khác, hãy ghép theo các cột sau:
+
+- **Người dùng**: Khớp `email` với địa chỉ email trong dữ liệu của bạn. Adapty Mail không thể thay đổi địa chỉ email của một hồ sơ người dùng. `email` của hồ sơ người dùng đã bị xóa sẽ trống, vì vậy hãy lưu `profile_id` của mỗi người dùng ngay khi bạn khớp được lần đầu.
+- **Các ID khác của một hồ sơ người dùng**: Để xem Adapty profile ID và các external ID khác của một hồ sơ người dùng, hãy tìm kiếm `profile_id` của nó trong [Profiles](mail-profiles). Trang hồ sơ người dùng liệt kê chúng bên dưới **External Profile IDs**.
+- **Tên**: Các file chứa ID, không phải tên. ID của campaign, phân khúc, purpose hay A/B test nằm trong địa chỉ của trang tương ứng trong Adapty Mail, ví dụ `campaigns/<campaign_id>/edit`.
+- **Flow**: Các file không có flow ID. Một purpose có tối đa một flow cho mỗi phân khúc, vì vậy `purpose_id` và `segment_id` kết hợp lại sẽ xác định được flow đó.
+
+### Giao dịch \{#transactions\}
+
+File giao dịch có một dòng cho mỗi sự kiện gói đăng ký hoặc sự kiện mua hàng mà Adapty Mail [đã attribution cho một email](mail-analytics#revenue-attribution). Các sự kiện không được attribution cho email nào sẽ không xuất hiện trong file. Adapty Mail attribution lần gia hạn cho email của lần thanh toán trước đó, khi lần thanh toán đó thuộc cùng gói đăng ký và sản phẩm. File bao gồm tất cả các lần gia hạn của từng gói đăng ký mà một email đã khởi tạo, kể cả khi không có lượt click mới.
+
+File có mọi [cột chung](#columns-in-both-files) và các cột sau đây:
+
+| Cột | Mô tả |
+| --- | --- |
+| `store` | Cửa hàng phát sinh giao dịch, ví dụ `app_store`, `play_store`, hoặc `stripe`. |
+| `store_product_id` | ID của sản phẩm trong cửa hàng. |
+| `store_transaction_id` | ID của giao dịch trong cửa hàng. |
+| `store_original_transaction_id` | ID của giao dịch đầu tiên của gói đăng ký. Với sản phẩm mua một lần, đây là ID của chính giao dịch đó. |
+| `purchased_at` | Thời điểm giao dịch được thực hiện. |
+| `originally_purchased_at` | Thời điểm giao dịch đầu tiên của gói đăng ký được thực hiện. |
+| `price_usd` | Số tiền của giao dịch tính bằng đô la Mỹ. Hoàn tiền sẽ có giá trị âm. Để trống với các sự kiện không phải thanh toán hay hoàn tiền, chẳng hạn như `subscription_renewal_cancelled` hoặc `subscription_expired`. Cũng có thể để trống với các giao dịch thanh toán hoặc hoàn tiền không kèm theo thông tin số tiền. |
+
+`event_type` có một trong các giá trị sau:
+
+| Giá trị | Checkbox | Mô tả |
+| --- | --- | --- |
+| `subscription_started` | **Subscription started** | Người dùng bắt đầu một gói đăng ký. |
+| `subscription_renewed` | **Subscription renewed** | Gói đăng ký đã được gia hạn thêm một chu kỳ. |
+| `subscription_renewal_cancelled` | **Renewal cancelled** | Người dùng đã tắt tự động gia hạn. Quyền truy cập tiếp tục đến hết chu kỳ đã thanh toán, sau đó hết hạn. |
+| `subscription_renewal_reactivated` | **Renewal resumed** | Người dùng đã bật lại tự động gia hạn trước khi chu kỳ kết thúc. |
+| `billing_issue_detected` | **Billing issue** | Lần tính phí gia hạn thất bại. Cửa hàng sẽ thử lại. |
+| `entered_grace_period` | **Entered grace period** | Cửa hàng duy trì quyền truy cập trong vài ngày trong khi thử lại khoản thanh toán thất bại. |
+| `subscription_refunded` | **Subscription refunded** | Cửa hàng đã hoàn tiền cho gói đăng ký. |
+| `subscription_expired` | **Subscription expired** | Quyền truy cập vào gói đăng ký đã kết thúc. |
+| `non_subscription_purchase` | **One-time purchase** | Người dùng đã thực hiện một sản phẩm mua một lần. |
+| `non_subscription_purchase_refunded` | **One-time purchase refunded** | Cửa hàng đã hoàn tiền cho một sản phẩm mua một lần. |
+
+Tổng của `price_usd` trên tất cả các dòng là doanh thu trừ đi các khoản hoàn tiền. **Revenue** trên trang [Analytics](mail-analytics#whats-tracked) chỉ cộng các dòng `subscription_started`, `subscription_renewed` và `non_subscription_purchase`, nên các khoản hoàn tiền không làm giảm nó.
+
+Các cột xuất hiện theo thứ tự sau:
+
+```text
+event_type,event_datetime,received_at,store,store_product_id,store_transaction_id,store_original_transaction_id,purchased_at,originally_purchased_at,price_usd,profile_id,purpose_id,segment_id,ab_test_id,ab_test_variation_id,campaign_id,campaign_email_id,language,email_order,scheduled_execute_at,email
+```
+
+### Sự kiện email \{#email-events\}
+
+File sự kiện email có một dòng cho mỗi sự kiện của email mà Adapty Mail đã gửi. Các email bạn gửi bằng **Send test email** sẽ không có sự kiện nào trong file.
+
+File này có mọi [cột chung](#columns-in-both-files) và các cột sau:
+
+| Cột | Mô tả |
+| --- | --- |
+| `event_subtype` | Chi tiết của sự kiện: lý do email bị bounce, nội dung khiếu nại, hoặc liên kết nào được nhấp. Để trống đối với các sự kiện khác. `bounce`, `complaint`, hoặc `click` cũng có thể có giá trị rỗng, ví dụ khi sự kiện đến kèm lý do mà Adapty Mail không nhận ra. |
+| `scheduled_email_id` | ID của một email được gửi đến một hồ sơ người dùng. Mọi sự kiện của email này đều có cùng `scheduled_email_id`, vì vậy bạn có thể liên kết một sự kiện `send` với `open`, `click`, hoặc `bounce` tương ứng. |
+
+`event_type` có một trong các giá trị sau:
+
+| Giá trị | Checkbox | Mô tả |
+| --- | --- | --- |
+| `send` | **Send** | Amazon SES, dịch vụ gửi email của Adapty Mail, đã chấp nhận email để giao. |
+| `open` | **Open** | Người nhận đã mở email. [Apple Mail có thể làm tăng số lượt mở](mail-analytics#whats-tracked). |
+| `click` | **Click** | Người nhận đã nhấp vào nút CTA, ảnh hero hoặc logo. |
+| `bounce` | **Bounce** | Email không được giao thành công. |
+| `complaint` | **Complaint** | Nhà cung cấp hộp thư đã báo cáo khiếu nại về email, thường là báo cáo spam từ người nhận. |
+| `unsubscribe` | **Unsubscribe** | Người nhận đã hủy đăng ký. |
+| `confirmation` | **Confirmation** | Người nhận đã xác nhận địa chỉ email của họ từ email [double opt-in](mail-double-opt-in). |
+
+`event_subtype` có một trong các giá trị sau:
+
+| `event_type` | `event_subtype` | Description |
+| --- | --- | --- |
+| `bounce` | `bounce_hard` | Nhà cung cấp hộp thư phản hồi rằng hộp thư không tồn tại. |
+| `bounce` | `bounce_invalid_address` | Amazon SES từ chối địa chỉ sau khi tự kiểm tra xác thực. Không có gì đến được nhà cung cấp hộp thư. |
+| `bounce` | `bounce_blocked` | Địa chỉ nằm trong danh sách chặn của Amazon SES, nên Amazon SES không gửi email. |
+| `bounce` | `bounce_mailbox_full` | Hộp thư đầy trong suốt thời gian Amazon SES thử lại việc gửi. |
+| `bounce` | `bounce_deferred` | Lỗi tạm thời kéo dài trong suốt thời gian Amazon SES thử lại việc gửi. |
+| `bounce` | `bounce_content_rejected` | Nhà cung cấp hộp thư từ chối email này, ví dụ do kích thước quá lớn. |
+| `complaint` | `complaint_abuse` | Người nhận đánh dấu email là spam. |
+| `complaint` | `complaint_fraud` | Người nhận báo cáo email là gian lận hoặc lừa đảo. |
+| `complaint` | `complaint_not_spam` | Người nhận chuyển email ra khỏi thư mục spam. |
+| `complaint` | `complaint_auth_failure` | Nhà cung cấp hộp thư báo cáo rằng email không vượt qua xác thực. |
+| `complaint` | `complaint_virus` | Nhà cung cấp hộp thư phát hiện virus trong email. |
+| `complaint` | `complaint_other` | Nhà cung cấp hộp thư gửi khiếu nại không thuộc danh mục nào đã biết. |
+| `complaint` | `complaint_blocked` | Địa chỉ nằm trong danh sách chặn của Amazon SES, nên email không được gửi đi. Không có ai khiếu nại. |
+| `click` | `click_cta` | Người nhận nhấp vào nút CTA. |
+| `click` | `click_image` | Người nhận nhấp vào ảnh hero. |
+| `click` | `click_logo` | Người nhận nhấp vào logo. |
+
+Một email đã được gửi đến không có sự kiện riêng của nó. Để ước tính số email đã được giao, hãy đếm các email có sự kiện `send` nhưng không có sự kiện `bounce`. Cũng loại trừ những email có khiếu nại `complaint_blocked`: chúng đã không được gửi đi. Để khớp các sự kiện của một email, hãy dùng `scheduled_email_id`. Một `bounce` có thể xảy ra hàng giờ sau sự kiện `send`, vì vậy hãy đọc cả các file của những ngày tiếp theo. Kết quả có thể khác với **Delivered** trên trang [Analytics](mail-analytics#whats-tracked), vốn chỉ đếm những lần giao thành công mà Amazon SES đã xác nhận.
+
+Adapty Mail thêm một sự kiện `open` mỗi khi pixel theo dõi của email được tải, và một sự kiện `click` cho mỗi lần nhấp. Để đếm số email đã mở hoặc đã nhấp, hãy đếm các giá trị `scheduled_email_id` khác nhau của những sự kiện này. **Opened** và **Clicked** trên trang [Analytics](mail-analytics#whats-tracked) được tính theo cách tương tự.
+
+Sau sự kiện `bounce`, `complaint`, hoặc `unsubscribe`, Adapty Mail sẽ [chặn hồ sơ người dùng](mail-suppression#suppression-removal-from-mailing-list) khỏi danh sách gửi thư.
+
+File sự kiện email không liệt kê mọi hồ sơ người dùng bị chặn. Adapty Mail cũng chặn các hồ sơ người dùng sau mà không có sự kiện nào trong file:
+
+- Hồ sơ người dùng có địa chỉ [xác minh thất bại](mail-suppression#address-verification-failed) khi địa chỉ đó được Adapty Mail tiếp nhận.
+- Hồ sơ người dùng mà ai đó đã [hủy đăng ký trên trang của nó](mail-profiles#unsubscribe-a-profile) trong Adapty Mail.
+- Hồ sơ người dùng có email mà Amazon SES từ chối gửi.
+
+Để xem lý do tại sao một hồ sơ người dùng bị chặn, hãy tra cứu nó trong [Profiles](mail-profiles). Phần header trên trang của hồ sơ đó sẽ hiển thị lý do.
+
+Các cột được sắp xếp theo thứ tự sau:
+
+```text
+event_type,event_subtype,event_datetime,received_at,scheduled_email_id,profile_id,purpose_id,segment_id,ab_test_id,ab_test_variation_id,campaign_id,campaign_email_id,language,email_order,scheduled_execute_at,email
+```

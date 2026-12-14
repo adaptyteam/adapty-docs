@@ -1,10 +1,10 @@
 ---
 title: "Commandes pour les placements et les segments"
-description: "Commandes CLI Adapty qui créent et mettent à jour les placements et leurs audiences, lisent les métriques des placements de flows et de paywalls, et créent les segments ciblés par ces audiences."
-metadataTitle: "Commandes CLI pour les placements et les segments | Documentation Adapty"
+description: "Les commandes CLI d'Adapty permettent de créer, mettre à jour et supprimer des placements et leurs audiences, de lire les métriques des placements de flows et de paywalls, et de créer et supprimer les segments que ces audiences ciblent."
+metadataTitle: "Commandes CLI pour les placements et segments | Documentation Adapty"
 ---
 
-Ces commandes CLI Adapty gèrent les [placements](placements), les audiences qui leur sont associées, et les [segments](segments) ciblés par ces audiences.
+Ces commandes CLI d'Adapty gèrent les [placements](placements), les audiences qui leur sont associées, et les [segments](segments) que ces audiences ciblent.
 
 ## Placements \{#placements\}
 
@@ -156,6 +156,39 @@ Pour remplacer un paywall dans plusieurs placements sans perdre le routage par s
    ```bash
    adapty placements update --app <app-id> <placement-id> --title "<title>" --developer-id "<developer-id>" --audiences '<modified-payload>'
    ```
+
+### adapty placements delete
+
+Supprime un [placement](placements). Correspond au bouton **Delete** dans le tableau de bord (voir [Supprimer un placement](delete-placement)). Un placement supprimé ne peut pas être restauré.
+
+```bash
+adapty placements delete --app <app-id> <placement-id>
+```
+
+| Argument | Description |
+|---|---|
+| `placement-id` | ID du placement (UUID) |
+
+| Flag | Requis | Description |
+|---|---|---|
+| `--app` | Oui | ID de l'application (UUID) |
+| `--yes`, `-y` | Non | Supprime sans demander de confirmation. Requis avec `--json`, dans un pipe, ou sans terminal |
+
+:::danger
+Avant de supprimer un placement, assurez-vous qu'aucune version publiée de votre application ne le demande. Après la suppression, Adapty ne renvoie plus le placement au SDK. Une application qui demande le placement par son identifiant développeur reçoit une erreur, ou affiche son [paywall de secours](fallback-paywalls) si vous en avez configuré un. Le SDK peut conserver l'ancienne réponse dans son cache pendant jusqu'à 20 minutes après la suppression.
+:::
+
+Avant d'envoyer la requête à Adapty, la commande affiche ce que la suppression implique et demande `Apply? [y/N]`. Si vous répondez `y` ou `yes`, la commande supprime le placement. Pour toute autre réponse, la commande se termine avec le code 1 et n'envoie aucune requête. Avec `--json`, dans un pipe, ou sans terminal, la commande ne peut pas poser la question : sans `--yes`, elle se termine avec le code 6 (`confirm_required`) et n'envoie aucune requête.
+
+La commande affiche `Deleted placement <placement-id>.` Avec `--json`, elle retourne `{"id": "<placement-id>", "deleted": true}`.
+
+Adapty refuse la suppression et n'effectue aucune modification dans ces cas. La commande affiche le message d'Adapty et se termine avec le code 4 :
+
+| Message | Que faire |
+|---|---|
+| `Placement contains cross ab tests. Complete them before deleting the Placement.` | Un [test A/B croisé](ab-test-types) est en cours sur le placement. Arrêtez le test dans le tableau de bord, puis supprimez à nouveau le placement. |
+
+La suppression d'un placement déjà supprimé réussit à nouveau.
 
 ### liste des métriques de placements adapty \{#adapty-placements-metrics-list\}
 
@@ -315,12 +348,21 @@ adapty segments update --app <app-id> <segment-id> --title "US installs" --filte
 | `--description` | Non | Description du segment |
 
 :::warning
-`segments update` remplace l'intégralité du segment. Transmettez tous les filtres que vous souhaitez conserver, pas seulement celui que vous modifiez. Pour lire les filtres actuels, exécutez `adapty segments get --app <app-id> <segment-id> --json`.
+`segments update` remplace l'intégralité du segment. Passez tous les filtres que vous souhaitez conserver, pas seulement celui que vous modifiez. Pour lire les filtres actuels, exécutez `adapty segments get --app <app-id> <segment-id> --json`.
 :::
+
+Si une [audience de Retention Messaging](retention-messaging-audiences#segments-for-audiences) utilise le segment, vous ne pouvez pas ajouter les filtres suivants :
+
+- `subscription_product_id`
+- `subscription_expiration_date` ou `subscription_expiration_date_relative`
+- `paid_access_level`
+- Un solde de monnaie virtuelle
+
+Si vous incluez l'un de ces filtres, la CLI renvoie `segment_field_blocked_by_retention_audiences` et indique le nom des audiences. Pour réessayer, omettez le filtre ou retirez le segment de ces audiences.
 
 #### Syntaxe des filtres \{#filter-syntax\}
 
-Écrivez chaque `--filter` sous la forme `field:OPERATOR:value`. Pour correspondre à plusieurs valeurs, séparez-les par des virgules : `ip_country:IN:US,CA`.
+Chaque `--filter` s'écrit sous la forme `field:OPERATOR:value`. Pour correspondre à plusieurs valeurs, séparez-les par des virgules : `ip_country:IN:US,CA`.
 
 | Opérateur | Valeurs | Exemple |
 |---|---|---|
@@ -338,6 +380,41 @@ adapty segments create --app <app-id> --title "Adults" --filter '{"field_name":"
 ```
 
 Adapty valide les noms de champs, les opérateurs et les types de valeurs, et signale une erreur pour chaque filtre invalide. Pour voir les noms de champs et les formats de valeurs des filtres existants, exécutez `adapty segments get --app <app-id> <segment-id> --json` sur un segment créé dans le tableau de bord.
+
+### adapty segments delete
+
+Supprime un [segment](segments) et ses audiences. Correspond à **Delete** dans le tableau de bord (voir [Supprimer des segments](segments#delete-segments)).
+
+```bash
+adapty segments delete --app <app-id> <segment-id>
+```
+
+| Argument | Description |
+|---|---|
+| `segment-id` | ID du segment (UUID) |
+
+| Option | Obligatoire | Description |
+|---|---|---|
+| `--app` | Oui | ID de l'application (UUID) |
+| `--yes`, `-y` | Non | Supprime sans demander de confirmation. Obligatoire avec `--json`, dans un pipe, ou sans terminal |
+
+:::danger
+Adapty supprime définitivement les filtres du segment. Un segment supprimé ne peut pas être restauré. Pour réutiliser les mêmes filtres plus tard, lisez-les avec `adapty segments get --app <app-id> <segment-id> --json` avant la suppression.
+:::
+
+Avant d'envoyer la requête à Adapty, la commande affiche ce que la suppression implique et demande `Apply? [y/N]`. Si vous répondez `y` ou `yes`, la commande supprime le segment. Pour toute autre réponse, la commande se termine avec le code 1 et n'envoie aucune requête. Avec `--json`, dans un pipe, ou sans terminal, la commande ne peut pas demander : sans `--yes`, elle se termine avec le code 6 (`confirm_required`) et n'envoie aucune requête.
+
+La commande affiche `Deleted segment <segment-id>.` Avec `--json`, elle retourne `{"id": "<segment-id>", "deleted": true}`. Le SDK peut conserver l'ancienne réponse dans son cache jusqu'à 20 minutes après la suppression.
+
+Adapty refuse la suppression et ne change rien quand quelque chose utilise le segment. La commande affiche le message d'Adapty et quitte avec le code 4 :
+
+| Message | Que faire |
+|---|---|
+| `This segment is currently used on active placements: <placements>.` | Supprimez l'audience du segment de chaque placement mentionné dans le message, avec [`placements update`](#adapty-placements-update). |
+| `This segment is currently used on active ab tests: <tests>.` | [Archivez](developer-cli-ab-tests#archive-a-test) chaque test A/B mentionné dans le message. Pour archiver un test en cours, [arrêtez-le](developer-cli-ab-tests#stop-a-test) d'abord. |
+| `This segment is used by retention audiences: <audiences>.` | Supprimez le segment de chaque audience de [message de rétention](retention-messaging) mentionnée dans le message. |
+
+La suppression d'un segment déjà supprimé reçoit la même réponse qu'un identifiant inconnu : Adapty répond 404 et ne modifie rien. La commande affiche le message d'Adapty et se termine avec le code 4.
 
 ## Et ensuite \{#whats-next\}
 

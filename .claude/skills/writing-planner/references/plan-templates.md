@@ -169,6 +169,14 @@ When a single feature change requires updates across multiple articles, produce 
 - [Feature name as it should appear everywhere]
 ```
 
+## Ripple search (append to any of the four plan formats)
+
+Fill it in every plan. Write "none" when the search finds nothing.
+
+```
+**Ripple search:** [the plain-word searches you ran beyond the zone brief's Ripple rules, such as `rg -i "<words of the old limit>" src/content/docs`, and each article they found, with what changes there]
+```
+
 ## Affected skills (append to any of the four plan formats)
 
 Include this section whenever the Step 2 classification ran — with content when a class fired,

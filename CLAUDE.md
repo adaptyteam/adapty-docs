@@ -52,6 +52,8 @@ The four published OpenAPI specs are part of the zoned corpus. **For the server-
 
 **Before you draft, check open PRs.** If an open PR already changes the articles you plan to change, build on it: add commits to its branch for what it lacks, and leave a PR comment that says what you added. Don't open a second PR for the same feature. The `writing-planner` skill has the command.
 
+**Act on the branch check before you edit a branch.** A hook runs `npm run branch-check` when a session starts; run it again after you switch branches. Before you change lines that a code owner's commit touched, read that commit: its cuts and rewrites are decisions (section 0 of `.claude/skills/editor/references/review-comments.md`). When the branch is behind main or its base, bring it up to date before you plan or edit.
+
 ### Navigation and Placement
 
 Sidebars answer a different question than discovery: **where an article sits**, and what its neighbours are. The `src/data/sidebars/` folder stores JSON representations of the docs' structure, referencing articles by their filename-based `id`:

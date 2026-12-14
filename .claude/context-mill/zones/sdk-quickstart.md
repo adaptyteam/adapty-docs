@@ -176,11 +176,11 @@ The "Get started" category of each platform SDK's sidebar: installing the SDK, a
 | sdk-installation-capacitor | — | dev | 15 | capacitor |
 | sdk-installation-flutter | — | dev | 14 | flutter |
 | sdk-installation-ios | — | dev | 12 | ios |
-| sdk-installation-kotlin-multiplatform | — | dev | 14 | kmp |
+| sdk-installation-kotlin-multiplatform | — | dev | 15 | kmp |
 | sdk-installation-react-native-expo | — | dev | 15 | react-native |
 | sdk-installation-react-native-pure | — | dev | 15 | react-native |
 | sdk-installation-reactnative | entry | dev | 0 | react-native |
-| sdk-installation-unity | — | dev | 16 | unity |
+| sdk-installation-unity | — | dev | 17 | unity |
 | unity-check-subscription-status | — | dev | 5 | unity |
 | unity-quickstart-identify | — | dev | 7 | unity |
 | unity-quickstart-paywalls | — | dev | 6 | unity |

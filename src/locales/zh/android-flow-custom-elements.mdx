@@ -54,14 +54,14 @@ public class LottieViews {
 
 ### 要求与最佳实践 \{#requirements-and-best-practices\}
 
-- **尺寸**:
-  - **内边距与对齐**：确保原生视图适配你在 Flow & Paywall Builder 中为其分配的容器（减去内边距）。如果视图未占满整个区域，默认会显示在该区域的起始角。要调整位置，请在自定义元素的 **Layout** 部分修改对齐方式。
-  - **自适应高度**：如果自定义元素的高度设置为 **Hug**，会拉伸以填充可用空间的视图（如懒加载列表）可能会折叠，或拉伸至屏幕高度。请改为给自定义元素设置[**固定**高度](flow-custom-elements#add-and-configure)。
-- **主题**：要在使用 Views 构建的页面上以应用的颜色和字体显示 Composable，请将其包裹在你的 Compose 主题中。
-- **Flow 操作**：原生视图无法执行 Flow 操作，例如跳转到下一个页面。元素 context 的 `send` 方法保留供 Flow & Paywall Builder 未来的功能使用。请将导航按钮、购买按钮及其他带有 Flow 操作的按钮放在自定义元素之外。
-- **可选元素**：请将自定义元素放在产品卡片和其他[可选元素](flow-selectable-elements)之外。选择状态变化时，原生视图可能会丢失其状态。
-- **导航处理**：当用户跳转到下一个页面时，SDK 会将原生视图从页面中移除。请停止视图启动的所有任务，例如相机会话、播放器和位置更新：
-  - **Composable**：使用 `DisposableEffect` 的 `onDispose` 块。对于异步任务，请使用 `LaunchedEffect`：当 Composable 离开组合时，Compose 会自动取消它。
+- **尺寸**：
+  - **内边距与对齐**：确保原生视图适配你在 Flow 与付费墙编辑工具中为其分配的容器，并减去内边距。如果视图未占满整个区域，它默认显示在该区域的起始角落。要移动它，请在自定义元素的 **Layout** 区域中更改对齐方式。
+  - **自适应高度**：如果自定义元素的高度设置为 **Hug**，一个会拉伸以填充可用空间的视图（例如懒加载列表）会折叠，或拉伸至屏幕高度。请为自定义元素设置[**固定**高度](flow-custom-elements#add-and-configure)。
+- **主题**：要在使用 Views 构建的页面上以应用的颜色和字体显示 composable，请将其包裹在你的 Compose 主题中。
+- **Flow 动作**：原生视图无法执行 flow 动作，例如跳转到下一个页面。它可以[向自定义变量发送值](#send-values-to-the-flow)。针对该变量的[**On app value** 触发器](onboarding-actions#on-app-value)随后可执行跳转或其他 flow 动作。要将导航按钮、购买按钮及其他按钮与原生视图一起显示，请将它们放置在自定义元素外部。自定义元素内部的按钮属于备用内容。
+- **可选元素**：将自定义元素放置在产品卡片和其他[可选元素](flow-selectable-elements)之外。当选择状态改变时，原生视图可能会丢失其状态。
+- **导航处理**：当用户切换到下一个页面时，SDK 会将原生视图从页面中移除。请停止视图启动的操作，例如摄像头会话、播放器和位置更新：
+  - **Composable**：使用 `DisposableEffect` 的 `onDispose` 块。对于异步操作，使用 `LaunchedEffect`：当 composable 离开组合时，Compose 会自动取消它。
   - **Android `View`**：在你的 `View` 子类中重写 `onDetachedFromWindow`，或向 `View` 添加 `View.OnAttachStateChangeListener`。
 
   当用户返回，或发生配置更改（例如屏幕旋转）时，SDK 会再次调用解析器，并创建一个不保留之前状态的新原生视图。
@@ -327,6 +327,210 @@ AdaptyFlowView flowView = AdaptyUI.getFlowView(
 
 如果你使用 `AdaptyCustomElementsResolver.of` 而非 resolver 类，请将应用级视图的 map 与当前流程的视图 map 合并：`AdaptyCustomElementsResolver.of(appWideViews + flowViews)`。将合并结果传入 flow 视图。若两个 map 中存在相同的 Type，此代码将保留当前流程的视图。
 
+## 从 flow 中读取数据 \{#read-values-from-the-flow\}
+
+原生视图可以从 flow 中读取数据，以便在不同的 flow 和语言环境中显示不同的内容。你可以在[自定义元素设置](flow-custom-element-data)中，向原生视图开放两类 flow 数据：
+
+- **Payload 项**：你为每个 flow 中的自定义元素设置的字符串、数字、图片和布尔值。
+- **变量值**：自定义变量的当前值，例如用户在前面某个屏幕上选择的目标。
+
+原生视图通过 `AdaptyCustomElementContext` 接收这些值：
+
+- **Composable**：`AdaptyCustomElementContent.compose` 的 lambda 接收上下文。当上下文中的某个值发生变化时，Jetpack Compose 会重新绘制所有读取该值的可组合项。
+- **Android `View`**：`AdaptyCustomElementContent.view` 的 `factory` 和 `update` 函数接收上下文。当上下文中的某个值发生变化，且 `update` 函数读取了该值时，SDK 会在 `factory` 函数创建的 `View` 上再次运行 `update`。
+
+| 流程数据 | 上下文成员 | 结果 |
+|---|---|---|
+| **Number** 和 **Boolean** 类型的 Payload 数据项 | `payloadMap` | 一个从数据项名称到值的 `Map`，例如 `mapOf("max" to 10L, "labels" to true)`。整数以 `Long` 类型接收，其他数字以 `Double` 类型接收。如需自行解析这些值，可通过 `payloadString` 属性以 JSON 字符串形式读取 |
+| **Text** 类型的 Payload 数据项 | `textContent(id)`、`annotatedString(id)`、`text(id)` 或 `textView(context, id)` | 一个包含 Payload 数据项文本内容的可组合项，或该文本对应的 `AnnotatedString`、带 span 的 `CharSequence`，或包含该文本的 Android `View`。文本以流程所选语言环境显示。若流程没有该语言环境的翻译，则使用默认语言环境。如果在文本中插入了流程变量，文本将包含该变量的当前值 |
+| **Image** 类型的 Payload 数据项 | `imageContent(id)`、`asset(id)` 或 `imageView(context, id)` | 一个包含图片的可组合项、`AdaptyUiAsset` 格式的图片，或包含该图片的 Android `View`。可组合项或 `View` 会将图片拉伸至自身尺寸，因此需按照 Payload 数据项中图片的比例设置其大小。图片完整加载前会显示预览图 |
+| 一个[自定义变量](flow-custom-element-data#read-custom-variables-in-the-native-view)，由代码按名称读取，例如公式 `goal = user_goal` 中的 `goal`，或 **Both ways** 公式 `zoom <-> map_zoom` 中的 `zoom` | `binding(key, type)` | 变量的当前值，转换为传入的数据类型：`Boolean`、`Int`、`Long`、`Float`、`Double` 或 `String` |
+
+当代码传入的名称与任何 Payload 项或读取公式均不匹配时，context 成员返回 `null`。此时请在代码中使用默认值，例如当自定义元素没有 `max` 项时使用 `99`。缺失值无法显示备用内容：resolver 只接收 Type 和 ID，不包含 context。
+
+在 `factory` 函数中调用 `textView` 和 `imageView`，而不是在 `update` 函数中调用：每次调用它们都会创建一个新的 `View`。
+
+以下是 `age_picker` 类型视图的示例，它读取一个数字、一个布尔值、一个文本和一个图片 Payload 项，以及 `user_goal` 变量：
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+
+@Composable
+fun AgePicker(context: AdaptyCustomElementContext) {
+    // Number and Boolean Payload items, such as max = 10 and labels = true
+    val payload = context.payloadMap.orEmpty()
+    val maxAge = ((payload["max"] as? Number)?.toDouble()?.toInt() ?: 99).coerceAtLeast(1)
+    val showsLabels = payload["labels"] as? Boolean ?: false
+    // the equation goal = user_goal: the current value of the user_goal variable
+    val goal = context.binding("goal", String::class.java)
+    var age by remember { mutableIntStateOf(1) }
+
+    Column {
+        context.imageContent("avatar")?.let { image -> image(Modifier.height(80.dp)) } // Image Payload item
+        context.textContent("title")?.let { title -> title(Modifier) } // Text Payload item
+        if (goal != null) {
+            Text("Your goal: $goal")
+        }
+        Row {
+            Button(onClick = { if (age > 1) age-- }) { Text("-") }
+            Text(if (showsLabels) "$age years" else "$age")
+            Button(onClick = { if (age < maxAge) age++ }) { Text("+") }
+        }
+    }
+}
+```
+
+在 resolver 中返回可组合项。SDK 会将上下文传递给 lambda：
+
+```kotlin showLineNumbers title="Kotlin"
+"age_picker" -> AdaptyCustomElementContent.compose { elementContext -> AgePicker(elementContext) }
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers title="Java"
+
+public class AgePickerLayout extends LinearLayout {
+    private final TextView goalView;
+
+    public AgePickerLayout(Context context, AdaptyCustomElementContext elementContext) {
+        super(context);
+        setOrientation(VERTICAL);
+
+        // Number and Boolean Payload items, such as max = 10 and labels = true
+        Map<String, Object> payload = elementContext.getPayloadMap();
+        Object max = payload != null ? payload.get("max") : null;
+        int maxAge = Math.max(1, max instanceof Number ? (int) ((Number) max).doubleValue() : 99);
+        boolean showsLabels = payload != null && Boolean.TRUE.equals(payload.get("labels"));
+
+        // Image and Text Payload items: create their views here, not in update
+        View avatar = elementContext.imageView(context, "avatar");
+        if (avatar != null) {
+            addView(avatar, new LayoutParams(LayoutParams.MATCH_PARENT, 240));
+        }
+        View title = elementContext.textView(context, "title");
+        if (title != null) {
+            addView(title);
+        }
+
+        goalView = new TextView(context);
+        addView(goalView);
+
+        NumberPicker picker = new NumberPicker(context);
+        picker.setMinValue(1);
+        picker.setMaxValue(maxAge);
+        picker.setValue(1);
+        if (showsLabels) {
+            picker.setFormatter(age -> age + " years");
+        }
+        addView(picker);
+    }
+
+    // the equation goal = user_goal: update passes the current value of the user_goal variable
+    public void showGoal(String goal) {
+        goalView.setText(goal != null ? "Your goal: " + goal : "");
+    }
+}
+```
+
+在解析器中，在 `factory` 函数中创建视图，并在 `update` 函数中读取当前目标：
+
+```java showLineNumbers title="Java"
+if (type.equals("age_picker")) {
+    return AdaptyCustomElementContent.view(
+            (context, elementContext) -> new AgePickerLayout(context, elementContext),
+            (view, elementContext) -> {
+                ((AgePickerLayout) view).showGoal(elementContext.binding("goal", String.class));
+                return kotlin.Unit.INSTANCE;
+            }
+    );
+}
+```
+
+</TabItem>
+</Tabs>
+
+## 将用户输入的值发送到流程 \{#send-values-to-the-flow\}
+
+要将原生视图中的用户输入发送到流程，请在视图的 `AdaptyCustomElementContext` 上调用 `send` 方法。传入一个从名称到值的 `Map`：
+
+- **名称**：[保存值的公式](flow-custom-element-data#pass-data-from-a-custom-element-to-the-flow)中使用的名称，例如 `user_age = age` 中的 `age`，或 `zoom <-> map_zoom` 中的 `zoom`。
+- **值**：与变量数据类型相同的值：
+  - 对于 **String** 变量，传入 `String`。
+  - 对于 **Number** 变量，传入任意 `Number`，例如 `Int` 或 `Double`，但不能是 `Double.NaN`、`Double.POSITIVE_INFINITY` 或 `Double.NEGATIVE_INFINITY`。
+  - 对于 **Boolean** 变量，传入 `Boolean`。
+
+将所选年龄发送到 `user_age` 变量：
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+在 `AgePicker` 中，将 `Row` 可组合项替换为以下代码：
+
+```kotlin showLineNumbers title="Kotlin"
+fun changeAge(newAge: Int) {
+    age = newAge
+    context.send(mapOf("age" to newAge)) // the equation user_age = age
+}
+
+Row {
+    Button(onClick = { if (age > 1) changeAge(age - 1) }) { Text("-") }
+    Text(if (showsLabels) "$age years" else "$age")
+    Button(onClick = { if (age < maxAge) changeAge(age + 1) }) { Text("+") }
+}
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+在 `AgePickerLayout` 的构造函数中，创建选择器后，添加一个监听器：
+
+```java showLineNumbers title="Java"
+picker.setOnValueChangedListener((numberPicker, oldAge, newAge) ->
+        elementContext.send(Collections.singletonMap("age", newAge)) // the equation user_age = age
+);
+```
+
+</TabItem>
+</Tabs>
+
+如需从原生视图之外的应用代码发送值，请[在用于显示流程的 `AdaptyUI.FlowConfiguration` 上调用 `sendAppMessage`](flow-app-values#send-values-from-a-custom-element)，而非使用 context 的 `send` 方法。
+
+### 在流程中使用这些值 \{#use-the-values-in-the-flow\}
+
+当你的代码发送名为 `age` 的值时，流程会将其存储在 `user_age` 变量中。包含该变量的文本元素会立即显示新值。如果某个元素的可见性条件与该变量相关，则当新值满足条件时该元素显示，不满足时则隐藏。
+
+如需在用户确认选择后跳转到下一个屏幕或执行其他流程操作，请在该时刻发送一个值，然后为该变量添加 [**On app value** 触发器](flow-custom-element-data#use-the-saved-input-in-the-flow)。
+
+当自定义元素从屏幕上消失后，原生视图通过 `send` 发送的值将不再更新变量。对于每个此类值，SDK 会向 Logcat 写入一条警告。
+
+### 读取并发送同一变量 \{#read-and-send-the-same-variable\}
+
+要读取某个变量并向其发送新值，请[双向](flow-custom-element-data#link-a-custom-variable-both-ways-read-and-write)关联该变量。当 Jetpack Compose 重新绘制可组合项，或 SDK 再次执行 `update` 函数时，上下文的 `binding` 方法会返回视图发送的值。由于视图已经显示了该值，请勿再次发送，也不要对其执行动画。下面的滑块通过方程式 `zoom <-> map_zoom` 读取 `map_zoom` 变量并向其发送新值：
+
+```kotlin showLineNumbers title="Kotlin"
+
+@Composable
+fun ZoomSlider(context: AdaptyCustomElementContext) {
+    // the equation zoom <-> map_zoom: the current value of the map_zoom variable
+    val zoom = context.binding("zoom", Float::class.javaObjectType) ?: 5f
+
+    Slider(
+        value = zoom,
+        onValueChange = { newZoom ->
+            if (newZoom != zoom) { // the same value: send nothing
+                context.send(mapOf("zoom" to newZoom))
+            }
+        },
+        valueRange = 1f..20f,
+        steps = 18, // 18 intermediate stops between 1 and 20
+    )
+}
+```
+
 ## 在设备上测试 \{#test-on-a-device\}
 
 流程与付费墙编辑工具无法运行你的应用代码，因此其画布只会显示备用内容。原生视图中的错误可能导致应用崩溃。在发布应用前，请在设备上测试每个包含自定义元素的页面：
@@ -345,13 +549,20 @@ AdaptyFlowView flowView = AdaptyUI.getFlowView(
    - `custom element <type>:<id> is not served by a resolver`：自定义元素没有备用内容，且没有任何解析器为其返回视图。请逐一核查第 4 步中的每个条目。
    - `content does not report its size`：该 composable 本身没有高度。请为自定义元素设置一个[**固定**高度](flow-custom-elements#add-and-configure)。
 
-   The SDK only logs the size warning for composables. If an Android `View` stays empty with no warning, give the custom element a **Fixed** height too.
-6. To preview the fallback, return `null` for the Type, and open the screen again.
+   SDK 仅会为可组合项记录尺寸警告。如果 Android `View` 为空且无警告，请也为自定义元素设置**固定**高度。
+6. 如果原生视图[向流程发送值](#send-values-to-the-flow)，请与该视图交互，直到它为每个名称发送一个值。验证每个新值是否出现在流程中，例如出现在文本元素中。如果某个值未改变变量，请在 Logcat 中查找 `customElementMsg` 警告，例如 `customElementMsg <screen> age_picker/main: skipped "color" (unknown key)`。该警告会说明每个被跳过的名称的原因：
+   - `unknown key`：没有保存值的等式使用此名称。请将该名称与相关等式进行比对，例如 `user_age = age` 或 `zoom <-> map_zoom`。名称区分大小写。
+   - `wrong type`：该值的数据类型与变量不符，例如将字符串 `"27"` 赋给 Number 类型的变量。
+   - `no message rows`：警告中指出的自定义元素（例如 `age_picker/main`）没有保存值的等式。若要让流程存储这些值，请在该自定义元素的**变量**部分添加等式，例如 `user_age = age`。
+
+   如果 Logcat 显示了其他 SDK 警告，但没有出现 `customElementMsg` 警告，说明流程中没有任何自定义元素包含能保存值的方程式。若要让流程存储这些值，请为包含原生视图的自定义元素在 **Variables** 部分[添加方程式](flow-custom-element-data#save-user-input-to-a-custom-variable)。
+7. 如需预览备用付费墙，将 Type 返回 `null`，然后重新打开该页面。
 
 ## 示例 \{#examples\}
 
-每个示例都展示了在编辑工具中的配置方式以及应用中的代码实现：
+每个示例展示编辑工具中的配置方式以及对应的应用代码：
 
-- [使用 Lottie 动画展示用户进度](android-custom-element-lottie-animation)：随着连续打卡天数增加而填充的圆环。
-- [在付费墙中展示可交互的体重目标图表](android-custom-element-interactive-chart)：付费墙流程中的体重目标图表，位于用户引导流程之后。
+- [使用 Lottie 动画展示用户进度](android-custom-element-lottie-animation)：随着连续打卡天数增长而填充的环形进度条。
+- [在付费墙中展示可交互的体重目标图表](android-custom-element-interactive-chart)：在用户引导流程结束后的付费墙流程中展示体重目标图表。
 - [在流程中展示附近地点的地图](android-custom-element-map)：展示每位用户附近健身中心的地图。
+- [将原生滑块的输入保存到自定义变量](android-custom-element-input)：一个滑块，用于将用户选择的每周锻炼次数发送到流程中。

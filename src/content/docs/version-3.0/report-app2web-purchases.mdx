@@ -1,0 +1,66 @@
+---
+title: "Report purchases from your own App2Web checkout"
+description: "Read the IDs in an App2Web checkout link and report purchases, renewals, cancellations, and refunds to Adapty from your backend."
+metadataTitle: "Report App2Web purchases from your own checkout | Adapty Docs"
+displayed_sidebar: APISidebar
+---
+
+Use this guide if your app opens a web checkout that you host. The Adapty SDK adds the buyer's profile ID and the variation ID of the flow or paywall to the checkout link. Save both IDs with the checkout session so your backend can credit the right profile and attribute the sale to the flow or paywall.
+
+To set up the purchase button and unlock access when the buyer returns, follow [Send users to a web paywall](web-paywall) from Step 2. Web paywalls that you build in the web paywall editor report transactions to Adapty on their own and don't need this guide.
+
+## Prepare your checkout
+
+How purchases reach Adapty depends on your provider and on when your app identifies users:
+
+- **Stripe or Paddle, and your app identifies users before checkout**: Connect [Stripe](stripe) or [Paddle](paddle) to Adapty. Pass the customer user ID as `customer_user_id` and `adapty_variation_id` as `variation_id` in the Stripe metadata or the Paddle custom data. Adapty then records purchases, renewals, cancellations, and refunds from the provider's webhooks, so your backend doesn't call **Set transaction**.
+- **Anonymous users, or another provider**: Your backend reports each purchase and subscription change with **Set transaction**, as described in [Report purchases to Adapty](#report-purchases-to-adapty).
+
+In both cases, prepare your checkout:
+
+1. Map each product you sell to an Adapty product, so Adapty grants its access level:
+   - **Stripe** and **Paddle**: Add [the product ID and price ID](create-product#create-product-and-connect-existing-store-products) to the Adapty product.
+   - **Another provider**: [Add a custom store and map its products](sync-purchases-from-custom-stores#step-2-create-products-in-a-custom-store-in-adapty-dashboard).
+2. After the payment, show a return screen with a [deep link to your app](web-paywall#3-unlock-access-after-the-payment): a URL with your app's own URL scheme, or a universal link.
+3. To offer Apple Pay, verify your checkout domain with your payment provider.
+4. If your provider adds tax at payment, add a note such as "Applicable sales tax may apply" to the checkout page.
+
+## Read the link parameters
+
+Leave the following parameters out of the URL you configure in Adapty. The SDK adds them when it builds the checkout link.
+
+| Parameter | Value | When the SDK adds it |
+|---|---|---|
+| `adapty_profile_id` | The buyer's Adapty profile ID | Always |
+| `adapty_variation_id` | The variation ID of the flow or paywall | Always |
+| `adapty_product_id` | The Adapty product ID | The link opens for a selected product |
+| `adapty_chosen_product_idx` | The index of the selected product on the paywall | The link opens for a selected product |
+| `adapty_product_locale` | The locale for the product's price | The link opens for a selected product on iOS |
+| `adapty_offer_category`, `adapty_offer_type`, `adapty_offer_period_units`, `adapty_offer_number_of_units` | The offer's category, type, period unit, and number of units | The SDK has offer details for the selected product |
+
+To sell several products at the same URL, use `adapty_product_id` to select the product in your checkout. A **Purchase** action set to **Web Payment** in a flow and the `openWebPaywall` method with a product both open the link for the selected product.
+
+## Report purchases to Adapty
+
+When your payment provider confirms a purchase, call [Set transaction](api-adapty/operations/setTransaction) from your backend. Send the full request for the purchase type each time, including for subscription updates and refunds. Use these App2Web values to identify the profile, flow or paywall, and product:
+
+| Request field | Value |
+|---|---|
+| `adapty-profile-id` header | The session's `adapty_profile_id`. Adapty credits this profile with the purchase. |
+| `variation_id` in the body | The session's `adapty_variation_id`. Adapty uses it to attribute the purchase to the flow or paywall. |
+| `store` and `store_product_id` in the body | The store (`stripe`, `paddle`, or your custom store's **Store ID**) and the product. For Stripe and Paddle, join the product ID and the price ID with a colon, for example `prod_ABC:price_123`. For a custom store, use the **Store Product ID**. Adapty uses the [product mapping](#prepare-your-checkout) to grant access. |
+
+Keep the profile and variation IDs with the provider's transaction or subscription record. Use the same IDs when you call **Set transaction** for later events:
+
+- **Renewal**: Send a new `store_transaction_id` for the renewal and keep the same `store_original_transaction_id`.
+- **Cancellation**: Reuse the subscription's original transaction ID and its current transaction ID. Set `renew_status` to `false` and `renew_status_changed_at` to the time of cancellation.
+- **Refund**: Reuse the refunded transaction's IDs. Set `refunded_at` to the time of the refund and `cancellation_reason` to `refund`. Adapty rejects a request that sets only one of them.
+
+For web subscriptions, connect the cancel button in your app to your provider's subscription management page, or handle cancellation in your backend.
+
+## Test and go live
+
+1. Use your provider's test environment. When your backend reports a test transaction, set `environment` to `Sandbox`. The default is `Production`.
+2. Make a test purchase and verify the transaction and access level as described in [Step 6 of the App2Web setup](web-paywall#5-test-a-purchase).
+3. Test a refund. If you sell subscriptions, also test a renewal and a cancellation. Verify that your backend reports each update to the same Adapty profile.
+4. Before you ship the app update, switch to your live checkout URL and report live transactions with `environment` set to `Production`.

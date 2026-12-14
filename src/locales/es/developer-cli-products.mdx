@@ -1,10 +1,10 @@
 ---
 title: "Comandos de productos y ofertas de productos"
-description: "Comandos de la CLI de Adapty para listar, leer, crear y actualizar productos, asignarles IDs de App Store y Google Play, y vincular ofertas de la store."
-metadataTitle: "Comandos de Productos y Ofertas en la CLI | Documentación de Adapty"
+description: "Comandos de la CLI de Adapty para listar, leer, crear y actualizar productos, mapearlos a IDs de productos de App Store y Google Play, crear ofertas en los stores y vincular ofertas de los stores a productos."
+metadataTitle: "Comandos de CLI para productos y ofertas | Documentación de Adapty"
 ---
 
-Estos comandos de la CLI de Adapty gestionan [productos](product), los asignan a sus IDs de producto en App Store y Google Play, y vinculan ofertas de la store a ellos.
+Estos comandos de la CLI de Adapty gestionan [productos](product), los mapean a sus IDs de productos de App Store y Google Play, crean ofertas en los stores y vinculan ofertas de los stores a productos.
 
 ## Productos \{#products\}
 
@@ -94,18 +94,55 @@ adapty products update --app <app-id> <product-id> --title "Monthly" --access-le
 | `--title` | No | Título del producto |
 | `--access-level-id` | No | ID (UUID) del [nivel de acceso](access-level) que desbloquea este producto |
 
+### adapty products delete
+
+Elimina un [producto](product) en Adapty. Corresponde a **Delete** en el dashboard (consulta [Eliminar producto](delete-product)). No se puede restaurar un producto eliminado.
+
+```bash
+adapty products delete --app <app-id> <product-id>
+```
+
+| Argumento | Descripción |
+|---|---|
+| `product-id` | ID del producto (UUID) |
+
+| Flag | Obligatorio | Descripción |
+|---|---|---|
+| `--app` | Sí | ID de la app (UUID) |
+| `--yes`, `-y` | No | Eliminar sin confirmar. Obligatorio con `--json`, en un pipe o sin terminal |
+
+El comando elimina el producto solo en Adapty. El producto permanece en App Store Connect y Google Play Console. Para eliminarlo de allí, usa la consola del store.
+
+Antes de enviar la solicitud a Adapty, el comando muestra lo que hará la eliminación y pregunta `Apply? [y/N]`. Si respondes `y` o `yes`, el comando elimina el producto. Para cualquier otra respuesta, el comando sale con el código 1 y no envía ninguna solicitud. Con `--json`, en un pipe o sin terminal, el comando no puede preguntar: sin `--yes`, sale con el código 6 (`confirm_required`) y no envía ninguna solicitud.
+
+El comando imprime `Deleted product <product-id>.` Con `--json`, devuelve `{"id": "<product-id>", "deleted": true}`. El SDK puede mantener la respuesta antigua en su caché hasta 20 minutos después de la eliminación.
+
+Adapty rechaza la eliminación y no cambia nada cuando algo usa el producto. El comando imprime el mensaje de Adapty y termina con código 4:
+
+| Mensaje | Qué hacer |
+|---|---|
+| `You can't delete the product while it is in use. Remove it from the following paywalls and flows: <names> and try again.` | Elimina el producto de cada flow y paywall que mencione el mensaje. Los flows archivados también cuentan: sus nombres terminan en `(archived)`. No puedes modificar un flow archivado, así que primero [restáuralo](developer-cli-flows#adapty-flows-restore). En un flow, elimina el producto del borrador y [publica](developer-cli-flows#adapty-flows-publish) el flow, ya que la versión publicada también cuenta. Después archiva el flow de nuevo si no lo usas. |
+| `You can't delete the product that is mapped to a virtual currency. Remove the product from the following virtual currencies: <IDs> and try again.` | Elimina el producto de cada [moneda virtual](developer-cli-virtual-currencies) que mencione el mensaje. |
+
+La eliminación de un producto que ya está eliminado obtiene la misma respuesta que un ID desconocido: Adapty responde con 404 y no cambia nada. El comando imprime el mensaje de Adapty y termina con el código 4.
+
 ## Ofertas de producto \{#product-offers\}
 
-Vincula las ofertas que creaste en App Store Connect o Google Play Console con un producto de Adapty para que Adapty pueda aplicarlas. Para saber qué hace cada tipo de oferta y cómo crearla en el store, consulta [Añadir ofertas a Adapty](create-offer).
+Las ofertas promocionales y de recuperación de App Store y todas las ofertas de Google Play solo se aplican después de añadirlas a un producto de Adapty. Hay dos formas de hacerlo:
 
-Añade estas ofertas:
+- Crear una nueva oferta en el store y añadirla al producto con un solo comando: [`adapty product-offers push`](#adapty-product-offers-push).
+- Vincular una oferta que ya hayas creado en App Store Connect o Google Play Console: [`adapty product-offers create`](#adapty-product-offers-create).
+
+Para saber qué hace cada tipo de oferta y cómo crearla en el store, consulta [Añadir ofertas a Adapty](create-offer).
+
+Vincula estas ofertas de la store:
 
 - Ofertas promocionales y de recuperación de App Store.
-- Todas las ofertas de Google Play, incluidas las pruebas gratuitas. Google Play no tiene un tipo de oferta introductoria, por lo que una prueba es una oferta sobre un plan base y solo se aplica después de vincularla en Adapty.
+- Todas las ofertas de Google Play, incluidas las pruebas gratuitas. Google Play no tiene un tipo de oferta introductoria, por lo que una prueba es una oferta en un plan base y solo se aplica después de vincularla en Adapty.
 
-No añadas ofertas introductorias de App Store: se aplican automáticamente a los usuarios que cumplan los requisitos.
+No vincules las ofertas introductorias de App Store: se aplican automáticamente a los usuarios elegibles. Para crear una nueva oferta introductoria, usa [`adapty product-offers push`](#adapty-product-offers-push).
 
-Una oferta vinculada aún tiene que seleccionarse para el producto en un flow o un paywall antes de que los usuarios la vean. Para seleccionarla en un paywall, usa el Adapty Dashboard: consulta [Mostrar oferta](create-offer#2-display-offer).
+Antes de que los usuarios vean una oferta promocional, de recuperación o de Google Play, selecciónala para el producto en un flow o en un paywall. Para seleccionarla en un paywall, usa el Adapty Dashboard: consulta [Mostrar oferta](create-offer#2-display-offer).
 
 `adapty products list` y `adapty products get` muestran cuántas ofertas están vinculadas a cada producto en `offers_count`. El recuento incluye solo las ofertas vinculadas en Adapty, no las que existen en los stores.
 
@@ -139,6 +176,344 @@ adapty product-offers get --app <app-id> <offer-id>
 | Flag | Obligatorio | Descripción |
 |---|---|---|
 | `--app` | Sí | ID de la app (UUID) |
+
+### adapty product-offers push
+
+Crea una oferta en tu cuenta del store y añádela a un [producto](product) en Adapty con un solo comando. El comando crea estas ofertas:
+
+- Ofertas introductorias de App Store: prueba gratuita, pago por uso o pago por adelantado.
+- Ofertas promocionales y de recuperación de App Store.
+- Ofertas de Google Play en el plan base del producto, incluidas las pruebas gratuitas. Una oferta de Google Play tiene el tipo `promotional`.
+
+Una oferta de App Store es para el plan de pago por adelantado, o para el [plan de compromiso de 12 meses](#12-month-commitment-plan-offers) de una suscripción anual.
+
+El comando crea la oferta en un store. Para añadir una oferta promocional al otro store también, vuelve a ejecutar el comando con un archivo de solicitud para ese store. En ese archivo, establece `offer_id` con el ID de la oferta de Adapty que la primera ejecución devolvió en `offer`. La oferta de Adapty conserva su título. Las ofertas introductorias y de recuperación son exclusivas de App Store.
+
+Antes de publicar una oferta:
+
+- Conecta el store a Adapty. Para App Store, añade la [clave de API de App Store Connect](app-store-connection-configuration). Para Google Play, [sube el archivo de clave de cuenta de servicio](google-play-store-connection-configuration).
+- Asegúrate de que el producto de Adapty es una suscripción y tiene su ID de producto del store, y en Google Play su ID de plan base. En Google Play, el plan base debe ser de renovación automática.
+- Asegúrate de que la suscripción tiene un precio en cada país o región de la oferta. En Google Play, el plan base debe estar disponible en cada región de la oferta.
+- Para una oferta del [plan de compromiso de 12 meses](#12-month-commitment-plan-offers), configura primero el plan para la suscripción anual en App Store Connect.
+
+:::warning
+El comando crea la oferta en tu cuenta de la store en producción. Una oferta introductoria se aplica a los usuarios elegibles en cuanto la store la crea. Las ofertas de Google Play se activan en cuanto el comando las crea, y Google Play no puede eliminar una oferta activa, solo desactivarla. No puedes cambiar el ID de oferta de la store después del push. Ejecuta el comando con `--dry-run` primero.
+:::
+
+```bash
+adapty product-offers push --app <app-id> --product <product-id> --store app_store --file offer.json --dry-run
+```
+
+| Flag | Obligatorio | Descripción |
+|---|---|---|
+| `--app` | Sí | ID de la app (UUID) |
+| `--product` | Sí | ID del producto (UUID) |
+| `--store` | Sí | Store en la que crear la oferta: `app_store` o `play_store` |
+| `--file` | Sí | Ruta al archivo JSON de la solicitud, o `-` para leerlo desde stdin. El archivo contiene solo el cuerpo de la solicitud, con el tipo de oferta en `offer_type` |
+| `--dry-run` | No | Muestra la vista previa sin crear nada |
+| `--yes` | No | Crea la oferta sin solicitar confirmación |
+
+La app, el producto y el store provienen únicamente de los flags. El comando no tiene flag `--type`: el tipo de oferta es la clave `offer_type` del archivo. El comando envía el contenido del archivo a Adapty sin modificaciones.
+
+#### Archivo de solicitud \{#request-file\}
+
+Este archivo crea una oferta promocional de App Store para los primeros 3 meses: 4,99 USD al mes en EE. UU. y 4,99 EUR al mes en Alemania.
+
+```json
+{
+  "offer_type": "promotional",
+  "store_offer_id": "spring2027",
+  "reference_name": "Spring promo",
+  "title": "Spring",
+  "app_store": {
+    "offer_mode": "pay_as_you_go",
+    "duration": "one_month",
+    "number_of_periods": 3
+  },
+  "rows": [
+    { "region_code": "US", "app_store_currency": "USD", "app_store_price": 4.99 },
+    { "region_code": "DE", "app_store_currency": "EUR", "app_store_price": 4.99 }
+  ]
+}
+```
+
+El archivo de solicitud tiene las siguientes claves:
+
+| Clave | Descripción |
+|---|---|
+| `offer_type` | Obligatorio. `introductory`, `promotional` o `win_back`. Las ofertas introductorias y de recuperación son exclusivas de App Store. Para una oferta de Google Play, usa `promotional` |
+| `store_offer_id` | ID de la oferta en el store. Obligatorio para todas las ofertas excepto la oferta introductoria, que no tiene ID de oferta. No se puede cambiar después del push. Un ID de oferta de Google Play tiene letras minúsculas, números y guiones, empieza por una letra o un número, y tiene como máximo 63 caracteres |
+| `reference_name` | Nombre de la oferta en App Store Connect. Obligatorio para las ofertas promocionales y de recuperación de App Store. Una solicitud de Google Play con `reference_name` devuelve el error de vista previa `terms_of_the_other_store`, y una solicitud introductoria con él es un error de validación. Usa un nombre que ninguna otra oferta de la app use. Para una oferta promocional, tampoco uses el nombre de una oferta eliminada: App Store mantiene ese nombre reservado. La vista previa no encuentra el nombre de una oferta eliminada y la lista como una oferta con ese nombre en `existing_store_offers` sin error, por lo que App Store rechaza la oferta durante el push |
+| `title` | Obligatorio. Nombre de la oferta, que solo se muestra en el Adapty Dashboard. Si `offer_id` nombra una oferta de Adapty existente, esa oferta conserva su propio título |
+| `offer_id` | Opcional. ID de una oferta de Adapty existente de este producto al que añadir la oferta del store. No está permitido para una oferta introductoria |
+| `app_store` | Solo para App Store. Los términos de la oferta |
+| `play_store` | Solo para Google Play. Los términos de la oferta |
+| `rows` | Una fila por cada país o región de la oferta. Obligatorio para todas las ofertas excepto la prueba gratuita introductoria |
+
+Una clave que la solicitud no acepta, en ningún nivel del archivo, es un error de validación de la solicitud, y el comando termina con el código 4. Por ejemplo, `app_id`, `product_id` y `store` no van en el archivo, y una oferta introductoria no acepta `store_offer_id` ni `reference_name`.
+
+El objeto `app_store` tiene estas claves:
+
+| Clave | Descripción |
+|---|---|
+| `offer_mode` | `free_trial`, `pay_as_you_go`, o `pay_up_front` |
+| `duration` | Duración de un período: `three_days`, `one_week`, `two_weeks`, `one_month`, `two_months`, `three_months`, `six_months`, o `one_year`. Para `pay_up_front`, la duración de la oferta completa |
+| `number_of_periods` | Opcional, 1 por defecto. Solo `pay_as_you_go` admite más de 1 |
+| `win_back` | Las condiciones de la oferta de recuperación. Obligatorio para una oferta de recuperación y no permitido para otras ofertas. Ver [Ofertas de recuperación](#win-back-offers) |
+| `billing_plan_type` | Opcional. El plan de facturación de la oferta: `monthly` para el plan de compromiso de 12 meses. Omite la clave o establécela en `null` para el plan de pago por adelantado. Cualquier otro valor, como `upfront` o `MONTHLY`, es un error de validación de la solicitud y el comando termina con el código 4. Ver [Ofertas del plan de compromiso de 12 meses](#12-month-commitment-plan-offers) |
+
+La App Store no acepta todas las duraciones en todos los modos de oferta. La vista previa no detecta esto, por lo que la store rechaza dicha oferta durante el envío.
+
+El objeto `play_store` tiene estas claves:
+
+| Clave | Descripción |
+|---|---|
+| `phases` | Una o dos fases. Solo una fase puede ser de tipo `price` |
+| `eligibility` | `new_customer`, `upgrade` o `developer_determined`. `new_customer` y `upgrade` se aplican a esta suscripción. `developer_determined` no establece ninguna regla de elegibilidad en Google Play |
+| `tags` | Opcional. Una lista de etiquetas de oferta |
+
+Cada fase tiene estas claves:
+
+| Clave | Descripción |
+|---|---|
+| `type` | `free`, `price` o `relative_discount` |
+| `duration` | Duración de una repetición, como un período ISO 8601 con una sola unidad, por ejemplo `P1W` o `P1M` |
+| `recurrence_count` | Opcional, 1 por defecto. Número de veces que se repite la fase |
+| `relative_discount` | Obligatorio para una fase `relative_discount`, y no permitido en otras fases. La fracción del precio del plan base que se descuenta, mayor que 0 y menor que 1: `0.5` equivale a un 50% de descuento |
+
+Cada fila tiene estas claves:
+
+| Clave | Descripción |
+|---|---|
+| `region_code` | Código de dos letras del país o región, como `US` |
+| `app_store_price`, `app_store_currency` | El precio de una oferta de pago en App Store para ese país o región. La moneda es opcional. Si se indica, debe ser la moneda de App Store de ese país o región |
+| `play_store_price`, `play_store_currency` | El precio de la fase `price` de una oferta de Google Play en esa región. La moneda es opcional. Si se indica, debe ser la moneda del plan base de esa región |
+| `region_name` | Opcional. Nombre del país o región. El comando lo acepta pero no lo utiliza |
+
+Una oferta gratuita y una oferta de Google Play sin fase `price` solo tienen `region_code` en cada fila.
+
+Una fila solo contiene el precio y la moneda del store al que estás enviando. Puedes copiar las filas de `preview.data.rows` en la salida de `adapty product-prices set --dry-run --json`: primero elimina el precio y la moneda del otro store de cada fila. Las filas de `adapty product-prices list` tienen otras claves, como `app_store_requested_price`, por lo que no puedes copiarlas directamente. Una clave del otro store con el valor `null` se ignora. Con cualquier otro valor, la vista previa muestra `terms_of_the_other_store` para esa fila.
+
+El comando no convierte ni redondea precios. En el App Store, cada precio debe ser un punto de precio del App Store de ese país o región. Para encontrar los puntos de precio de un descuento o un precio objetivo, utiliza [`adapty product-offers price-points`](#adapty-product-offers-price-points): sus `rows` se incluyen en el archivo de solicitud tal como están. En ambas stores, el precio de la oferta debe ser inferior al precio de la suscripción para el mismo período de tiempo. Por ejemplo, una oferta de pago por adelantado de 3 meses debe costar menos que 3 meses de una suscripción mensual. En el caso de una oferta con plan de compromiso de 12 meses, el precio de la suscripción es el precio mensual del plan.
+
+Este archivo crea una oferta de Google Play: 50% de descuento durante los primeros 3 meses, para nuevos clientes de la suscripción en EE. UU. y Alemania.
+
+```json
+{
+  "offer_type": "promotional",
+  "store_offer_id": "spring-50",
+  "title": "Spring 50%",
+  "play_store": {
+    "phases": [
+      { "type": "relative_discount", "duration": "P1M", "recurrence_count": 3, "relative_discount": 0.5 }
+    ],
+    "eligibility": "new_customer",
+    "tags": ["spring"]
+  },
+  "rows": [
+    { "region_code": "US" },
+    { "region_code": "DE" }
+  ]
+}
+```
+
+#### Ofertas introductorias \{#introductory-offers\}
+
+Una solicitud de oferta introductoria solo tiene `offer_type`, `title`, `app_store` y `rows`. Este archivo crea una prueba gratuita de una semana en todos los países o regiones donde la suscripción tiene precio:
+
+```json
+{
+  "offer_type": "introductory",
+  "title": "One-week trial",
+  "app_store": {
+    "offer_mode": "free_trial",
+    "duration": "one_week",
+    "number_of_periods": 1
+  }
+}
+```
+
+- Solo una prueba gratuita puede no tener `rows`. Para limitar una prueba gratuita a ciertos países o regiones, añade una fila con `region_code` para cada uno.
+- Una oferta de pago por uso o de pago por adelantado necesita una fila con un precio para cada país o región.
+- Si el producto ya tiene una oferta introductoria en Adapty con el mismo modo de oferta, duración, número de períodos y plan de facturación, el comando añade la oferta de la store a esa oferta de Adapty y no crea una segunda. Esa oferta de Adapty puede provenir de una ejecución anterior de este comando o, en el caso de una prueba gratuita del plan de pago por adelantado, de un [product push](create-product#create-product-and-push-to-store) con una prueba gratuita de la misma duración.
+- La oferta comienza el día del push y no tiene fecha de finalización. Se aplica automáticamente a los usuarios elegibles, por lo que no es necesario seleccionarla en un flow ni en un paywall.
+- La App Store permite una oferta introductoria por país o región a la vez para cada plan de facturación. Si un país o región ya tiene una oferta introductoria con los mismos términos, el mismo plan de facturación y sin fecha de finalización, el comando omite ese país o región. Una oferta introductoria del otro plan de facturación no bloquea el push. Si el país o región tiene cualquier otra oferta introductoria del mismo plan de facturación que no haya finalizado, la vista previa muestra `introductory_offer_overlap`. Para solucionarlo, finaliza esa oferta en App Store Connect o indica únicamente los otros países y regiones en `rows`.
+
+#### Ofertas de recuperación \{#win-back-offers\}
+
+El objeto `win_back` tiene estas claves:
+
+| Clave | Descripción |
+|---|---|
+| `paid_subscription_duration_in_months` | El número mínimo de meses que el usuario pagó la suscripción |
+| `time_since_last_subscribed_in_months` | `minimum` y `maximum`: hace cuántos meses terminó la suscripción. `minimum` debe ser menor que `maximum`, y `maximum` debe estar entre 2 y 24. La vista previa no verifica este rango, por lo que el App Store rechaza otros valores durante el push con `create_win_back_offer_error` y no crea nada |
+| `wait_between_offers_in_months` | Opcional. Cuántos meses espera el usuario antes de la siguiente oferta de recuperación |
+| `priority` | `high` o `normal` |
+| `start_date` | Primer día de la oferta, en formato `YYYY-MM-DD` |
+| `end_date` | Opcional. Primer día en que la oferta deja de estar disponible, en formato `YYYY-MM-DD`. Para una oferta que termina el 31 de enero de 2027, indica `2027-02-01` |
+
+Apple lee ambas fechas como medianoche, hora del Pacífico. El comando envía las fechas a Apple tal como las introduces.
+
+#### Ofertas del plan de compromiso de 12 meses \{#12-month-commitment-plan-offers\}
+
+En el App Store, cada oferta pertenece a un plan de facturación de la suscripción: el plan de pago anticipado o el [plan de compromiso de 12 meses](app-store-12-month-commitment). Para crear una oferta introductoria, promocional o de recuperación para el plan de compromiso de 12 meses, establece `billing_plan_type` como `monthly` en `app_store`:
+
+```json
+{
+  "offer_type": "promotional",
+  "store_offer_id": "spring2027monthly",
+  "reference_name": "Spring promo monthly",
+  "title": "Spring monthly",
+  "app_store": {
+    "offer_mode": "pay_as_you_go",
+    "duration": "one_month",
+    "number_of_periods": 3,
+    "billing_plan_type": "monthly"
+  },
+  "rows": [
+    { "region_code": "DE", "app_store_currency": "EUR", "app_store_price": 2.99 }
+  ]
+}
+```
+
+Sin `billing_plan_type`, el comando crea la oferta para el plan de pago único. No es posible cambiar el plan de facturación de una oferta de store después del push.
+
+- Primero configura el plan de compromiso de 12 meses de la suscripción anual en App Store Connect: consulta [Configurar un plan de compromiso de 12 meses](set-up-12-month-commitment#1-app-store-connect-configuration). El comando no configura el plan ni sus precios.
+- El App Store vende el plan solo en los países y regiones donde lo hayas configurado, y nunca en Estados Unidos ni Singapur. En cada país o región donde el plan no esté disponible, la vista previa muestra `billing_plan_not_available`. Una prueba gratuita sin `rows` cubre cada país o región donde el plan se vende y tiene precio. Si el plan no se vende en ningún país o región, la vista previa muestra `billing_plan_not_available` una sola vez, sin `region_code`.
+- El precio de la oferta debe ser inferior al precio mensual del plan para el mismo período de tiempo.
+- En Adapty, la oferta obtiene el plan del App Store **Monthly with 12-month commitment**.
+- Los usuarios reciben la oferta solo donde un flow o un paywall vende el producto en su fila del plan de compromiso de 12 meses: en un flow, el producto anual etiquetado como **Monthly**; en un paywall personalizado, el producto anual con el plan de facturación **Monthly**. Selecciona una oferta promocional o de recuperación en esa fila. Consulta [Añadir a un flow o paywall personalizado](set-up-12-month-commitment#4-add-to-a-flow-or-custom-paywall).
+
+#### Qué hace el comando \{#what-the-command-does\}
+
+1. Muestra una vista previa de la oferta sin modificar nada en el store ni en Adapty. Para cada país o región, la vista previa muestra el precio del store y el precio de la suscripción, y en el App Store el punto de precio. También lista las ofertas del store que ya tienen este ID de oferta o, en el App Store, este nombre de referencia. Para una oferta introductoria, lista la oferta introductoria de cada país o región que aún no ha finalizado.
+2. Si la vista previa contiene errores, el comando muestra cada error con su código, su mensaje y su país o región, y termina con el código 4. No crea nada. Con `--json`, `error_code` contiene el primer código y `errors` lista todos ellos. Con `--dry-run`, el comando se detiene después de la vista previa.
+3. Solicita confirmación. En un terminal, responde `y` o `yes`. Cualquier otra respuesta cancela el comando con el código de salida 1. Con `--json`, con `--file -`, en una tubería, o sin terminal, añade `--yes`: sin él, el comando termina con el código 6 y no crea nada.
+4. Crea la oferta en el store y la oferta en Adapty. Si el store ya tiene una oferta activa con el mismo ID y los mismos términos, el comando no crea una segunda oferta en el store y solo añade la oferta en Adapty. En Google Play, el comando activa una oferta equivalente que aún está en borrador. Una oferta equivalente desactivada es un error de vista previa.
+
+El comando devuelve la oferta de Adapty en `offer` y el resultado del store en `store_result`. El resultado del store incluye los conteos `created`, `skipped` y `failed`, y una lista `failures`. Cada fallo tiene `region_code`, `error_code` y `message`. En el App Store, los conteos corresponden a países y regiones. En Google Play, la oferta cuenta como una.
+
+El store crea una oferta promocional, de recuperación o de Google Play de forma completa o no la crea en absoluto. Si el store la rechaza, `failed` cuenta cada país o región (en Google Play, 1), el error tiene `region_code` como `null`, `offer` es `null`, y Adapty no tiene la oferta. Una fila `deadline_exceeded` o `store_timeout` en `failures` no significa que el store haya rechazado la oferta: el store puede tener la oferta.
+
+La store crea una oferta introductoria de forma independiente en cada país o región, dentro de un límite de tiempo en el servidor. Si al menos un país o región se crea u omite, el comando añade la oferta en Adapty, incluso cuando otros países o regiones fallaron. Si ninguno lo hace, `offer` es `null`.
+
+Una oferta promocional, de recuperación o de Google Play que se haya enviado aún tiene que seleccionarse para el producto en un flow o un paywall antes de que los usuarios puedan verla.
+
+Vuelve a ejecutar el mismo comando, sin cambios en el archivo de solicitud, en estos casos:
+
+- Un push muestra `deadline_exceeded` o `store_timeout`. Esto puede ocurrir en cualquier push: introductorio, promocional, de recuperación o de Google Play. Aparece como una fila en `failures` (un país o región de una oferta introductoria, una activación de Google Play o una creación que se quedó sin tiempo), o como un error sin nada escrito (una lectura de Google Play que se quedó sin tiempo, también con `--dry-run`, o una escritura en el store que no pudo iniciarse a tiempo). Después de una fila en `failures`, el store puede tener la oferta aunque `offer` sea `null`. En ambos casos, mantén el mismo ID de oferta del store y el nombre de referencia. No uses nuevos. El comando omite una oferta igual que ya tenga el store, activa un borrador de Google Play y crea solo lo que falta.
+- Un push introductorio muestra `create_introductory_offer_error` con un mensaje sobre demasiadas solicitudes.
+- El comando falla con un error de lectura del store: `app_store_read_error`, `list_offers_error`, `list_price_points_error`, `list_offer_prices_error`, `list_subscriptions_for_group_error`, `get_subscription_prices_error`, `google_play_offer_list_error` o `google_play_subscription_get_error`. Adapty no pudo leer el store y no se creó nada. Si el mensaje de `app_store_read_error` indica que el precio de la primera fila no es un punto de precio de App Store, la misma solicitud fallará de la misma manera: comprueba primero el precio de la primera fila.
+- Un push de Google Play falla y un `--dry-run` de la misma solicitud muestra la oferta con el estado `DRAFT`. El store creó la oferta pero no pudo activarla. La nueva ejecución la activa y añade la oferta en Adapty.
+
+For other errors, fix the cause first.
+
+The preview, the refusals, and `failures` use these error codes:
+
+| Código de error | Causa y solución |
+|---|---|
+| `invalid_region_code` | El App Store no reconoce el `region_code`. |
+| `duplicate_region` | La solicitud tiene dos filas para el mismo país o región. |
+| `subscription_has_no_price_in_region` | La suscripción no tiene precio en el App Store para ese país o región. Establece un precio o elimina la fila. |
+| `billing_plan_not_available` | El App Store no vende el plan de compromiso de 12 meses de la suscripción en ese país o región. Configura el plan en App Store Connect o elimina la fila. Este plan nunca se vende en Estados Unidos ni en Singapur. Sin `region_code`, el plan no se vende en ningún país o región. |
+| `region_outside_base_plan` | El plan base no se vende en esa región de Google Play. Elimina la fila. |
+| `price_is_not_a_price_point` | El precio no es un precio de referencia del App Store en ese país o región. Obtén el precio de [`adapty product-offers price-points`](#adapty-product-offers-price-points). |
+| `currency_mismatch` | La moneda no es la moneda del store para ese país o región. Corrige o elimina la moneda. |
+| `price_given_for_a_free_offer` | Una oferta gratuita, o una oferta de Google Play sin fase de `price`, tiene un precio en una fila. Elimina el precio. |
+| `missing_offer_price` | Una oferta de pago no tiene precio para algún país o región, o una oferta introductoria de pago no tiene `rows`. |
+| `offer_price_not_below_subscription_price` | El precio de la oferta no es inferior al precio de la suscripción. |
+| `invalid_store_offer_id` | El ID de oferta de Google Play no tiene el formato que requiere Google Play. |
+| `store_offer_has_other_terms` | El store ya tiene una oferta con este ID y con otras condiciones. En el App Store, otro plan de facturación también cuenta como condiciones distintas. Usa otro ID de oferta. |
+| `store_offer_inactive` | Google Play tiene una oferta desactivada con este ID. Usa otro ID de oferta. |
+| `store_offer_already_exists_error` | El ID de oferta del store ya pertenece a otra oferta de Adapty de este producto. Elimina `offer_id` o usa otro ID de oferta. |
+| `store_offer_linked_under_other_billing_plan` | El ID de oferta del store ya pertenece a una oferta de Adapty con el otro plan de facturación. Usa otro ID de oferta. |
+| `store_offer_billing_plan_in_use` | Un flow o un paywall vende la oferta de Adapty indicada en `offer_id` con el otro plan de facturación. Para una oferta del plan de compromiso de 12 meses, un flow o un paywall que use la oferta de Adapty como oferta de respaldo también genera este error. Elimina `offer_id` para crear una nueva oferta de Adapty. |
+| `adapty_offer_cannot_take_store_offer` | La oferta de Adapty indicada en `offer_id` no puede asumir esta oferta del store: su tipo no coincide con el `offer_type` de la solicitud, o ya tiene otra oferta del store en este store. Una oferta de recuperación de Adapty no puede asumir una oferta de Google Play. |
+| `adapty_offer_does_not_exist` | El producto no tiene ninguna oferta de Adapty con el ID indicado en `offer_id`. |
+| `introductory_offer_overlap` | El país o región ya tiene otra oferta introductoria del mismo plan de facturación que no ha finalizado. |
+| `offer_id_not_allowed` | Una solicitud de oferta introductoria incluye `offer_id`. Elimínalo. |
+| `terms_of_the_other_store` | La solicitud contiene un valor para una clave del otro store: `play_store` en una solicitud del App Store, `app_store` o `reference_name` en una solicitud de Google Play, o el precio o la moneda del otro store en una fila. Para una fila, el `region_code` del error es el código de región de esa fila. Una clave con el valor `null` no provoca este error. |
+| `missing_store_credentials` | El store no está conectado a Adapty. |
+| `app_store_connect_unauthorized` | Apple rechazó la clave de la API de App Store Connect. [Reemplaza la clave](app-store-connect-api-key#replace-the-key) por una válida. |
+| `app_store_connect_forbidden` | App Store Connect denegó la solicitud a la clave de la API. Adapty necesita una clave de equipo con acceso **Admin**: [reemplaza la clave](app-store-connect-api-key#replace-the-key). |
+| `incompatible_offer_type` | El producto de Adapty no es una suscripción. |
+| `adapty_product_does_not_exist` | La app no tiene ningún producto de Adapty con el ID indicado en `--product` o `product_id`. |
+| `missing_product_subscription_id` | El producto del App Store asociado al producto de Adapty no tiene ID de grupo de suscripción. |
+| `missing_external_data` | El producto de Adapty no tiene un ID de producto o plan base para este store, el store no tiene ninguna suscripción o plan base con ese ID, o el plan base no se renueva automáticamente. Solo un plan base con renovación automática puede tener ofertas. Corrige los IDs de producto en Adapty o verifica la suscripción y el plan base en el store. |
+| `create_introductory_offer_error` | El App Store rechazó la oferta introductoria en ese país o región. El mensaje incluye el motivo indicado por Apple. |
+| `create_promotional_offer_error`, `create_win_back_offer_error` | El App Store rechazó la oferta. El mensaje incluye el motivo indicado por Apple. |
+| `deadline_exceeded`, `store_timeout` | El comando agotó el tiempo disponible. Esto puede ocurrir en cualquier envío: introductorio (para un país o región), promocional, de recuperación o de Google Play. Como fila en `failures`, el store puede tener la oferta aunque `offer` sea `null`. Como error, no se escribió nada: una lectura de Google Play agotó el tiempo, también con `--dry-run`, o una escritura en el store no pudo iniciarse a tiempo. En ambos casos, ejecuta el mismo comando de nuevo con el mismo ID de oferta del store y el mismo nombre de referencia. |
+| `app_store_read_error`, `list_offers_error`, `list_price_points_error`, `list_offer_prices_error`, `list_subscriptions_for_group_error`, `get_subscription_prices_error`, `google_play_offer_list_error`, `google_play_subscription_get_error` | Adapty no pudo leer el store. No se creó nada. Ejecuta el mismo comando de nuevo. Si el mensaje de `app_store_read_error` indica que el precio de la primera fila no es un precio de referencia del App Store en su país o región, Adapty agotó el tiempo mientras leía los precios de referencia de cada país o región, y la misma solicitud falla de la misma manera. Comprueba primero el precio de la primera fila. |
+
+Un rechazo de Google Play contiene el código de error y el mensaje de Google Play.
+
+#### Códigos de salida \{#exit-codes\}
+
+| Código de salida | Causa | Qué hacer |
+|---|---|---|
+| 0 | La oferta está en el store y en Adapty, o `--dry-run` mostró una vista previa sin errores. | — |
+| 1 | Respondiste algo distinto a `y` o `yes` en el prompt. No se creó nada. | Ejecuta el comando de nuevo si era tu intención. |
+| 2 | La CLI rechazó la entrada antes de enviar nada: falta el flag `--app`, `--product`, `--store` o `--file`, un archivo que no se puede leer o no es un objeto JSON, un ID no válido, un valor de `--store` no permitido, o un flag que el comando no admite, como `--type`. | Corrige el flag o el archivo que indica el mensaje. |
+| 3 | No has iniciado sesión, o Adapty denegó el acceso: por ejemplo, tu sesión puede leer la app pero no modificarla. Un `--dry-run` solo necesita acceso de lectura. | Inicia sesión con `adapty auth login`. Si `--dry-run` funciona y el push falla, pide al propietario de la cuenta acceso con permisos de escritura. |
+| 4 | Adapty rechazó la solicitud, la vista previa tiene errores, o el store rechazó la oferta en algunos o todos los países o regiones. Con `--json`, `error_code` contiene el código del primer error. | Para saber cuándo volver a ejecutar el mismo comando, consulta [Qué hace el comando](#what-the-command-does). Para otros errores, revisa la vista previa o `failures`, corrige el archivo de solicitud y vuelve a ejecutar el comando. |
+| 5 | La CLI no pudo conectarse con Adapty. | Asegúrate de tener conexión. Si esto ocurrió tras la confirmación, puede que la oferta se haya creado: ejecuta el mismo comando con `--dry-run`. La vista previa lista la oferta del store, y un nuevo push la omite. |
+| 6 | El comando se ejecutó sin `--yes` y sin nadie que respondiera. No se creó nada. | Revisa la vista previa y vuelve a ejecutar el comando con `--yes`. |
+
+### adapty product-offers price-points
+
+Encuentra los price points de la App Store para los precios de una oferta que crees con [`adapty product-offers push`](#adapty-product-offers-push). Una oferta de la App Store solo admite price points exactos para cada país o región, y Apple dispone de cientos de ellos en cada uno. Para cada país o región, el comando devuelve el price point más alto igual o inferior a un precio objetivo, o todos los price points dentro de un rango de precios. El comando lee la App Store y no modifica nada.
+
+```bash
+adapty product-offers price-points --app <app-id> --product <product-id> --relative-price 0.5
+```
+
+| Flag | Obligatorio | Descripción |
+|---|---|---|
+| `--app` | Sí | ID de la app (UUID) |
+| `--product` | Sí | ID del producto (UUID) |
+| `--region` | No | Código de dos letras de un país o región, como `DE`. Repite el flag para más países y regiones |
+| `--relative-price` | No | El precio objetivo como proporción del precio de suscripción actual en cada país o región, mayor que 0 y menor que 1. Por ejemplo, `0.5` es la mitad de precio y `0.7` es un 30% de descuento |
+| `--price` | No | El precio objetivo de cada `--region`, en la moneda de su App Store |
+| `--min-price`, `--max-price` | No | Un rango de precios. El comando devuelve cada punto de precio de cada `--region` en este rango, de menor a mayor. Usa ambos flags |
+| `--billing-plan` | No | `monthly` para tomar los precios de suscripción del [plan de compromiso de 12 meses](#12-month-commitment-plan-offers). Omítelo para el plan de pago por adelantado |
+| `--file` | No | Ruta a un archivo de solicitud JSON, o `-` para leerlo desde stdin. Úsalo en lugar del resto de flags |
+
+Proporciona `--relative-price`, `--price`, o bien `--min-price` y `--max-price`. Con `--relative-price` sin `--region`, el comando devuelve todos los países o regiones donde la suscripción tiene un precio. Con `--price`, `--min-price` o `--max-price`, proporciona `--region`. Una solicitud admite hasta 200 países y regiones.
+
+Un archivo de solicitud tiene estas claves:
+
+| Clave | Descripción |
+|---|---|
+| `rows` | Una fila por país o región: `region_code`, un `app_store_currency` opcional, y el `app_store_price` objetivo o bien `min_price` y `max_price`. Con `relative_price`, una fila solo tiene `region_code` y un `app_store_currency` opcional |
+| `relative_price` | El precio objetivo como proporción del precio de la suscripción. Úsalo en lugar de los precios de las filas |
+| `billing_plan_type` | `null` para el plan de pago por adelantado, o `monthly` para el plan de compromiso de 12 meses |
+
+This file asks for the price point at or below 4.99 in Germany and every price point from 500 to 900 in Japan:
+
+```json
+{
+  "rows": [
+    { "region_code": "DE", "app_store_price": 4.99 },
+    { "region_code": "JP", "min_price": 500, "max_price": 900 }
+  ]
+}
+```
+
+The command returns:
+
+- `rows`: para cada país o región con un precio objetivo, una fila con el punto de precio, con la forma de una fila de solicitud de `product-offers push`. Copia las filas en el campo `rows` del archivo de solicitud tal como están y luego ejecuta `adapty product-offers push --dry-run` una vez.
+- `regions`: para cada país o región, `territory` (el territorio de la App Store), `currency`, `subscription_price` (el precio actual de la suscripción en el plan de facturación), `target_price`, `price` (el punto de precio más alto igual o inferior al objetivo), `next_price` (el punto de precio más bajo por encima del objetivo) y, para un rango de precios, `prices`.
+- `errors`: los países y regiones que un push de oferta rechazaría, con los códigos de error de `product-offers push`: `invalid_region_code`, `duplicate_region`, `billing_plan_not_available`, `subscription_has_no_price_in_region` y `currency_mismatch`. `no_price_point_at_or_below` significa que el precio objetivo está por debajo del punto de precio más bajo de ese país o región. La región sigue mostrando el punto de precio más bajo en `next_price`. `price_range_too_wide` significa que el rango tiene más de 100 puntos de precio: hazlo más estrecho. Un país o región con un error no tiene fila. Un rango sin ningún punto de precio en él devuelve la región con una lista `prices` vacía.
+
+El comando no verifica que el precio de la oferta sea inferior al precio de la suscripción durante el período de la oferta: esto lo hace la vista previa de `product-offers push`.
+
+| Código de salida | Causa | Qué hacer |
+|---|---|---|
+| 0 | Todos los países o regiones tienen sus puntos de precio. | — |
+| 2 | La CLI rechazó la entrada antes de enviar nada: falta un flag, se usó `--file` con otro flag, o el archivo no se puede leer o no es un objeto JSON. | Corrige el flag o el archivo que indica el mensaje. |
+| 3 | No has iniciado sesión, o Adapty rechazó el acceso. El comando solo necesita acceso de lectura. | Inicia sesión con `adapty auth login`. |
+| 4 | Adapty rechazó la solicitud, o un país o región tiene un error. El comando muestra primero el resultado completo. Con `--json`, `error_code` contiene el código del primer error. Una solicitud que Adapty no puede leer, como un precio objetivo y un rango de precios en la misma fila, es un error de validación de la solicitud. `app_store_read_error` significa que Adapty no pudo leer la App Store a tiempo. No se realizó ningún cambio. | Excluye el país o región, o asígnale otro precio objetivo. Tras un `app_store_read_error`, vuelve a ejecutar el mismo comando. |
+| 5 | La CLI no pudo conectar con Adapty. | Asegúrate de tener conexión a internet y vuelve a ejecutar el comando. |
 
 ### adapty product-offers create
 

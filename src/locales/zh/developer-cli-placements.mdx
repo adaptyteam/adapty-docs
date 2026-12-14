@@ -1,6 +1,6 @@
 ---
 title: "版位与市场细分命令"
-description: "Adapty CLI 命令，用于创建和更新版位及其目标受众、读取流程和付费墙版位的数据图表，以及创建目标受众所针对的市场细分。"
+description: "Adapty CLI 命令，用于创建、更新和删除版位及其目标受众，读取流程和付费墙版位的数据图表，以及创建和删除目标受众所针对的市场细分。"
 metadataTitle: "版位与市场细分 CLI 命令 | Adapty 文档"
 ---
 
@@ -156,6 +156,39 @@ adapty placements create --app <app-id> --title "Onboarding" --developer-id "onb
    ```bash
    adapty placements update --app <app-id> <placement-id> --title "<title>" --developer-id "<developer-id>" --audiences '<modified-payload>'
    ```
+
+### adapty placements delete
+
+删除一个[版位](placements)。对应看板中的 **Delete** 操作（参见 [Delete placement](delete-placement)）。已删除的版位无法恢复。
+
+```bash
+adapty placements delete --app <app-id> <placement-id>
+```
+
+| 参数 | 说明 |
+|---|---|
+| `placement-id` | 版位 ID（UUID） |
+
+| 标志 | 是否必填 | 说明 |
+|---|---|---|
+| `--app` | 是 | 应用 ID（UUID） |
+| `--yes`, `-y` | 否 | 直接删除，不弹出确认提示。在使用 `--json`、管道或无终端环境时为必填项 |
+
+:::danger
+在删除版位之前，请确认你已发布的所有应用版本均未请求该版位。删除后，Adapty 将不再向 SDK 返回该版位。如果应用通过开发者 ID 请求该版位，将会收到错误，或者显示你预先设置的[备用付费墙](fallback-paywalls)。SDK 可能会在删除后最多 20 分钟内继续使用缓存中的旧数据。
+:::
+
+在命令向 Adapty 发送请求之前，它会打印此次删除操作的详情，并询问 `Apply? [y/N]`。如果您输入 `y` 或 `yes`，命令将删除该版位。输入其他任何内容，命令将以退出码 1 退出，且不发送请求。使用 `--json`、在管道中运行或没有终端时，命令无法进行询问：若未指定 `--yes`，它将以退出码 6（`confirm_required`）退出，且不发送请求。
+
+命令将打印 `Deleted placement <placement-id>.`。使用 `--json` 时，返回 `{"id": "<placement-id>", "deleted": true}`。
+
+Adapty 在以下情况下会拒绝删除操作，不做任何更改。命令会打印 Adapty 的错误信息并以代码 4 退出：
+
+| 信息 | 处理方式 |
+|---|---|
+| `Placement contains cross ab tests. Complete them before deleting the Placement.` | 该版位上正在运行[跨版位 A/B 测试](ab-test-types)。请先在看板中停止该测试，然后再次删除版位。 |
+
+对已删除版位执行删除操作会再次成功。
 
 ### adapty placements metrics list
 
@@ -315,12 +348,21 @@ adapty segments update --app <app-id> <segment-id> --title "US installs" --filte
 | `--description` | 否 | 市场细分描述 |
 
 :::warning
-`segments update` 会替换整个市场细分。请传入所有要保留的筛选条件，而不仅仅是要修改的那个。如需查看当前筛选条件，请运行 `adapty segments get --app <app-id> <segment-id> --json`。
+`segments update` 会替换整个市场细分。请传入所有你想保留的过滤条件，而不仅仅是你要修改的那一个。若要查看当前过滤条件，请运行 `adapty segments get --app <app-id> <segment-id> --json`。
 :::
 
-#### 筛选语法 \{#filter-syntax\}
+如果某个[留存消息目标受众](retention-messaging-audiences#segments-for-audiences)使用了该市场细分，则无法添加以下过滤条件：
 
-每个 `--filter` 的格式为 `field:OPERATOR:value`。若要匹配多个值，用逗号分隔：`ip_country:IN:US,CA`。
+- `subscription_product_id`
+- `subscription_expiration_date` 或 `subscription_expiration_date_relative`
+- `paid_access_level`
+- 虚拟货币余额
+
+如果包含这些过滤条件，CLI 将返回 `segment_field_blocked_by_retention_audiences` 并列出相关目标受众。如需重试，请省略该过滤条件，或将该市场细分从相应目标受众中移除。
+
+#### 过滤条件语法 \{#filter-syntax\}
+
+每个 `--filter` 的格式为 `field:OPERATOR:value`。若要匹配多个值，请用逗号分隔：`ip_country:IN:US,CA`。
 
 | 运算符 | 取值数量 | 示例 |
 |---|---|---|
@@ -338,6 +380,41 @@ adapty segments create --app <app-id> --title "Adults" --filter '{"field_name":"
 ```
 
 Adapty 会校验字段名、运算符和值类型，并对每个无效过滤条件单独报错。要查看现有过滤条件的字段名和值格式，可对看板中已创建的市场细分运行 `adapty segments get --app <app-id> <segment-id> --json`。
+
+### adapty segments delete
+
+删除[市场细分](segments)及其目标受众。对应看板中的 **Delete** 操作（参见[删除市场细分](segments#delete-segments)）。
+
+```bash
+adapty segments delete --app <app-id> <segment-id>
+```
+
+| 参数 | 描述 |
+|---|---|
+| `segment-id` | 市场细分 ID（UUID） |
+
+| 标志 | 是否必填 | 描述 |
+|---|---|---|
+| `--app` | 是 | 应用 ID（UUID） |
+| `--yes`, `-y` | 否 | 不询问直接删除。在使用 `--json`、管道传输或无终端环境时为必填项 |
+
+:::danger
+Adapty 会永久删除该市场细分的筛选条件。已删除的市场细分无法恢复。如需日后使用相同的筛选条件，请在删除前使用 `adapty segments get --app <app-id> <segment-id> --json` 读取相关内容。
+:::
+
+在命令向 Adapty 发送请求之前，它会打印删除操作的说明并询问 `Apply? [y/N]`。如果你输入 `y` 或 `yes`，命令将删除该市场细分。输入其他任何内容，命令将以退出码 1 退出，不发送任何请求。使用 `--json`、在管道中运行或无终端时，命令无法进行询问：若未指定 `--yes`，它将以退出码 6（`confirm_required`）退出，不发送任何请求。
+
+命令输出 `Deleted segment <segment-id>.`。使用 `--json` 时，返回 `{"id": "<segment-id>", "deleted": true}`。删除后，SDK 最多可在缓存中保留旧结果达 20 分钟。
+
+Adapty 拒绝删除操作，当某个资源正在使用该市场细分时，不会进行任何更改。命令会打印 Adapty 的消息并以退出码 4 退出：
+
+| 消息 | 处理方式 |
+|---|---|
+| `This segment is currently used on active placements: <placements>.` | 使用 [`placements update`](#adapty-placements-update) 从消息中提到的每个版位移除该市场细分的目标受众。 |
+| `This segment is currently used on active ab tests: <tests>.` | [归档](developer-cli-ab-tests#archive-a-test)消息中提到的每个 A/B 测试。如需归档正在运行的测试，请先[停止](developer-cli-ab-tests#stop-a-test)它。 |
+| `This segment is used by retention audiences: <audiences>.` | 从消息中提到的每个[留存消息](retention-messaging)目标受众中移除该市场细分。 |
+
+删除一个已被删除的市场细分，与删除一个未知 ID 的结果相同：Adapty 返回 404，不做任何更改。该命令会打印 Adapty 的消息并以退出码 4 退出。
 
 ## 下一步 \{#whats-next\}
 

@@ -1,0 +1,66 @@
+---
+title: "Kendi App2Web ödeme sayfanızdan satın alımları bildirin"
+description: "App2Web ödeme sayfası bağlantısındaki ID'leri okuyun ve satın alımları, yenilemeleri, iptalleri ve iadeleri backend'inizden Adapty'ye bildirin."
+metadataTitle: "Kendi ödeme sayfanızdan App2Web satın alımlarını bildirin | Adapty Dokümanları"
+displayed_sidebar: APISidebar
+---
+
+Uygulamanız kendi barındırdığınız bir web checkout açıyorsa bu kılavuzu kullanın. Adapty SDK, alıcının profil kimliğini ve flow ya da paywall'un varyant kimliğini checkout bağlantısına ekler. Arka ucunuzun doğru profile kredi verebilmesi ve satışı flow ya da paywall'a atfedebilmesi için her iki kimliği de checkout oturumuyla birlikte kaydedin.
+
+Satın alma düğmesini ayarlamak ve alıcı geri döndüğünde erişimi açmak için [Kullanıcıları bir web paywall'a yönlendirme](web-paywall) bölümünün 2. Adımından itibaren takip edin. Web paywall düzenleyicisinde oluşturduğunuz web paywall'lar işlemleri kendi kendine Adapty'ye bildirir ve bu kılavuza ihtiyaç duymaz.
+
+## Ödeme sürecinizi hazırlayın \{#prepare-your-checkout\}
+
+Satın alımların Adapty'e nasıl ulaştığı, sağlayıcınıza ve uygulamanızın kullanıcıları ne zaman tanımladığına bağlıdır:
+
+- **Stripe veya Paddle kullanıyor ve uygulamanız ödeme öncesinde kullanıcıları tanımlıyorsa**: [Stripe](stripe) veya [Paddle](paddle)'ı Adapty'e bağlayın. `customer_user_id` değerini `customer_user_id` olarak, `adapty_variation_id` değerini ise Stripe meta verilerinde veya Paddle özel verilerinde `variation_id` olarak iletin. Adapty, sağlayıcının webhook'larından satın almaları, yenilemeleri, iptalleri ve iadeleri kaydeder; böylece backend'iniz **Set transaction** çağrısı yapmak zorunda kalmaz.
+- **Anonim kullanıcılar veya başka bir sağlayıcı kullanıyorsanız**: Backend'iniz, [Adapty'e satın almaları bildirme](#report-purchases-to-adapty) bölümünde açıklandığı gibi her satın alma ve abonelik değişikliğini **Set transaction** ile bildirir.
+
+Her iki durumda da ödeme işleminizi hazırlayın:
+
+1. Sattığınız her ürünü bir Adapty ürünüyle eşleştirin, böylece Adapty ilgili access level'ı verir:
+   - **Stripe** ve **Paddle**: [Ürün ID'sini ve fiyat ID'sini](create-product#create-product-and-connect-existing-store-products) Adapty ürününe ekleyin.
+   - **Başka bir sağlayıcı**: [Özel bir mağaza ekleyin ve ürünlerini eşleştirin](sync-purchases-from-custom-stores#step-2-create-products-in-a-custom-store-in-adapty-dashboard).
+2. Ödeme sonrasında, [uygulamanıza derin bağlantı](web-paywall#3-unlock-access-after-the-payment) içeren bir dönüş ekranı gösterin: uygulamanızın kendi URL şemasına sahip bir URL ya da evrensel bağlantı.
+3. Apple Pay sunmak için ödeme sağlayıcınızla ödeme alan adınızı doğrulayın.
+4. Sağlayıcınız ödeme sırasında vergi ekliyorsa, ödeme sayfasına "Geçerli satış vergisi uygulanabilir" gibi bir not ekleyin.
+
+## Bağlantı parametrelerini okuma \{#read-the-link-parameters\}
+
+Adapty'de yapılandırdığınız URL'ye aşağıdaki parametreleri eklemeyin. SDK, ödeme bağlantısını oluştururken bu parametreleri otomatik olarak ekler.
+
+| Parametre | Değer | SDK'nın eklediği durum |
+|---|---|---|
+| `adapty_profile_id` | Alıcının Adapty profil ID'si | Her zaman |
+| `adapty_variation_id` | Flow veya paywallın varyasyon ID'si | Her zaman |
+| `adapty_product_id` | Adapty ürün ID'si | Bağlantı seçili bir ürün için açıldığında |
+| `adapty_chosen_product_idx` | Paywallda seçilen ürünün indeksi | Bağlantı seçili bir ürün için açıldığında |
+| `adapty_product_locale` | Ürün fiyatına ait yerel ayar | Bağlantı iOS'ta seçili bir ürün için açıldığında |
+| `adapty_offer_category`, `adapty_offer_type`, `adapty_offer_period_units`, `adapty_offer_number_of_units` | Teklifin kategorisi, türü, dönem birimi ve birim sayısı | SDK'nın seçili ürüne ait teklif ayrıntıları mevcut olduğunda |
+
+Aynı URL'de birden fazla ürün satmak için ödeme sayfanızda ürünü seçmek amacıyla `adapty_product_id` kullanın. Bir flow'daki **Web Payment** olarak ayarlanmış bir **Purchase** eylemi ve ürünle birlikte kullanılan `openWebPaywall` metodu, seçilen ürün için bağlantıyı açar.
+
+## Satın alımları Adapty'ye bildirme \{#report-purchases-to-adapty\}
+
+Ödeme sağlayıcınız bir satın alımı onayladığında, backend'inizden [Set transaction](api-adapty/operations/setTransaction) çağrısı yapın. Abonelik güncellemeleri ve iadeler dahil her seferinde satın alma türüne ait tam isteği gönderin. Profili, flow'u veya paywall'ı ve ürünü tanımlamak için şu App2Web değerlerini kullanın:
+
+| İstek alanı | Değer |
+|---|---|
+| `adapty-profile-id` başlığı | Oturumun `adapty_profile_id` değeri. Adapty, satın almayı bu profile atar. |
+| Gövdedeki `variation_id` | Oturumun `adapty_variation_id` değeri. Adapty, bunu satın almayı flow veya paywall ile ilişkilendirmek için kullanır. |
+| Gövdedeki `store` ve `store_product_id` | Mağaza (`stripe`, `paddle` veya özel mağazanızın **Store ID**'si) ve ürün. Stripe ve Paddle için ürün kimliğini ve fiyat kimliğini iki nokta üst üste ile birleştirin; örneğin `prod_ABC:price_123`. Özel bir mağaza için **Store Product ID** kullanın. Adapty, erişim izni vermek amacıyla [ürün eşlemesini](#prepare-your-checkout) kullanır. |
+
+Profil ve varyant ID'lerini, sağlayıcının işlem veya abonelik kaydıyla birlikte saklayın. Sonraki olaylar için **Set transaction**'ı çağırırken aynı ID'leri kullanın:
+
+- **Yenileme**: Yenileme için yeni bir `store_transaction_id` gönderin ve aynı `store_original_transaction_id`'yi koruyun.
+- **İptal**: Aboneliğin orijinal işlem ID'sini ve mevcut işlem ID'sini yeniden kullanın. `renew_status` değerini `false`, `renew_status_changed_at` değerini ise iptal zamanına ayarlayın.
+- **İade**: İade edilen işlemin ID'lerini yeniden kullanın. `refunded_at` değerini iadenin gerçekleştiği zamana, `cancellation_reason` değerini ise `refund` olarak ayarlayın. Adapty, yalnızca bunlardan birini ayarlayan istekleri reddeder.
+
+Web abonelikleri için, uygulamanızdaki iptal düğmesini sağlayıcınızın abonelik yönetim sayfasına bağlayın ya da iptal işlemini backend'inizde yönetin.
+
+## Test edin ve yayına geçin \{#test-and-go-live\}
+
+1. Sağlayıcınızın test ortamını kullanın. Backend'iniz bir test işlemi bildirdiğinde, `environment` değerini `Sandbox` olarak ayarlayın. Varsayılan değer `Production`'dır.
+2. Bir test satın alımı yapın ve işlemi ile access level'ı [App2Web kurulumunun 6. Adımı](web-paywall#5-test-a-purchase)'nda açıklandığı şekilde doğrulayın.
+3. Bir iade testi yapın. Abonelik satıyorsanız, yenileme ve iptal işlemlerini de test edin. Backend'inizin her güncellemeyi aynı Adapty profiline bildirdiğini doğrulayın.
+4. Uygulama güncellemesini yayınlamadan önce, canlı ödeme URL'nize geçin ve canlı işlemleri `environment` değerini `Production` olarak ayarlayarak bildirin.

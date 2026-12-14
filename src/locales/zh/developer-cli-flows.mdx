@@ -1,7 +1,7 @@
 ---
-title: "Flows 命令"
-description: "Adapty CLI 命令，用于创建流程、读写编辑器配置、验证与预览、上传媒体和自定义字体、发布流程、列出并恢复版本、复制以及将流程复制到其他应用，以及读取数据图表和页面漏斗。"
-metadataTitle: "Flows CLI 命令 | Adapty 文档"
+title: "流程命令"
+description: "Adapty CLI 命令，用于创建、归档和恢复流程，读写其编辑工具配置，验证和预览，上传媒体文件和自定义字体，发布流程，列出和恢复版本，复制流程，将其复制到其他应用，以及读取数据图表和页面漏斗。"
+metadataTitle: "流程 CLI 命令 | Adapty 文档"
 ---
 
 [流程](adapty-flow-builder)是您在 Flow & Paywall Builder 中构建的付费墙和用户引导。CLI 负责管理流程记录、构建器配置、发布以及[版本历史](flow-version-history)。构建器配置是一个大型 JSON 文档，通常由 Flow & Paywall Builder 生成，CLI 本身不会生成该文件。如需在终端中创建或编辑配置，请使用 [flow-generator 技能](flow-generator-skill)，它会为您驱动相关命令。在发布之前，[flow-audit 技能](flow-audit-skill)会检查流程是否已准备好上线。[`fonts` 命令](#custom-fonts)用于上传和管理流程所使用的自定义字体，需要 CLI 0.33.0 或更高版本。[`flows duplicate --to-app`](#copy-a-flow-to-another-app) 命令可将流程复制到同一账号下的另一个应用，需要 CLI 0.36.0 或更高版本。`flows metrics` 命令用于读取[流程数据图表](flow-metrics)页面的数据，需要 CLI 0.15.0 或更高版本。`flows funnel` 命令用于读取[流程漏斗](flow-funnel)数据，需要 CLI 0.19.0 或更高版本。以下是所有命令的参考列表。
@@ -76,6 +76,59 @@ adapty flows update --app <app-id> <flow-id> --name "Onboarding v2"
 |---|---|---|
 | `--app` | 是 | 应用 ID（UUID） |
 | `--name` | 是 | 新流程名称 |
+
+## adapty flows archive \{#adapty-flows-archive\}
+
+归档不再使用的流程。对应看板中的 **Archive** 操作（参见[归档流程](archive-flows)）。已归档的流程无法编辑或复制。如需重新使用，请[恢复](#adapty-flows-restore)它。
+
+```bash
+adapty flows archive --app <app-id> <flow-id>
+```
+
+| 参数 | 说明 |
+|---|---|
+| `flow-id` | 流程 ID（UUID） |
+
+| 标志 | 是否必填 | 说明 |
+|---|---|---|
+| `--app` | 是 | 应用 ID（UUID） |
+| `--yes`, `-y` | 否 | 不询问直接归档。在使用 `--json`、管道或无终端环境时必填 |
+
+:::warning
+归档前，请先从所有[版位](placements)中移除该流程，使用 [`placements update`](developer-cli-placements#adapty-placements-update)。切勿归档正在使用中的流程。
+:::
+
+在命令向 Adapty 发送请求之前，它会打印此次归档操作的说明，并询问 `Apply? [y/N]`。若输入 `y` 或 `yes`，命令将执行归档。输入其他内容则命令以退出码 1 退出，不发送任何请求。使用 `--json`、管道模式或无终端环境时，命令无法进行交互询问：若未指定 `--yes`，则以退出码 6（`confirm_required`）退出，不发送任何请求。
+
+命令执行后会打印 `Archived flow "<flow-name>".`，并将该流程状态标记为 `archived`。SDK 可能在归档后最多 20 分钟内仍从缓存中返回旧数据。
+
+Adapty 在以下情况下会拒绝归档操作，不做任何更改。命令会打印 Adapty 的错误信息并以退出码 4 退出：
+
+| 消息 | 处理方法 |
+|---|---|
+| `Flow can not be removed while it is in use.` | 有 A/B 测试正在使用该流程（包括进行中、草稿或已完成的测试）。命令仅打印此消息。要找到这些测试，请在归档时附加 `--json --yes` 参数重新运行：测试信息位于 `error.data.ab_tests` 中，每项包含 `ab_test_id` 和 `title`。或者运行 `adapty ab-tests list --app <app-id> --type flow`，再通过 `adapty ab-tests get` 逐一查看各测试的流程。[归档](developer-cli-ab-tests#archive-a-test)这些测试后，再次归档该流程。如需归档进行中的测试，请先[停止](developer-cli-ab-tests#stop-a-test)它。 |
+
+对已归档的流程再次执行归档操作会成功并返回该流程。若要重新使用该流程，请将其恢复。
+
+## adapty flows restore
+
+恢复已归档的流程。对应看板中的 **Back to active** 操作（参见[恢复流程](archive-flows#restore-a-flow)）。
+
+```bash
+adapty flows restore --app <app-id> <flow-id>
+```
+
+| 参数 | 描述 |
+|---|---|
+| `flow-id` | 流程 ID（UUID） |
+
+| 标志 | 是否必填 | 描述 |
+|---|---|---|
+| `--app` | 是 | 应用 ID（UUID） |
+
+该命令无需确认即可执行，因为恢复操作仅将流程重新激活。无需 `--yes`，使用 `--json` 或管道时同样如此。
+
+流程恢复为归档前的状态，该命令返回此流程。Adapty 不会将已恢复的流程添加到任何版位。对未归档的流程执行恢复操作不会有任何变化。
 
 ## adapty flows publish
 
@@ -247,6 +300,62 @@ adapty flows media upload-video --app <app-id> ./intro.mp4
 支持的格式：MP4 和 WebM。视频时长不得超过 30 秒，文件大小不得超过 50 MB，宽度和高度均不得小于 640 像素。不支持 GIF，该命令也不会将动图转换为视频。
 
 响应中包含视频 URL（HLS 播放列表）、预览图片 URL，以及视频的 `width` 和 `height`。在配置中，视频元素通过 `videoUrl`、`previewUrl`、`width` 和 `height` 来接收这些值。
+
+## 流程配置中的自定义元素数据 \{#custom-element-data-in-a-flow-config\}
+
+两个可选属性存储 `custom-element` 元素的 [**Payload** 和 **Variables**](flow-custom-element-data) 设置：
+
+- `fixedValues`：你的原生视图代码读取的 [Payload 条目](flow-custom-element-data#add-read-only-content-to-the-native-view)，顺序与 **Payload** 部分显示的一致。
+- `variableRows`：将原生视图代码中的变量与自定义变量关联的[等式](flow-custom-element-data#read-custom-variables-in-the-native-view)，顺序与 **Variables** 部分显示的一致。
+
+以下元素省略了除 `customType`、`customElementId`、`fixedValues` 和 `variableRows` 之外的所有属性：
+
+```json showLineNumbers title="JSON"
+{
+  "id": "el_age_picker",
+  "type": "custom-element",
+  "props": {
+    "customType": "age_picker",
+    "customElementId": "main",
+    "fixedValues": [
+      { "id": "fv_title", "name": "title", "valueType": "text", "value": { "_lid": "lc_title" }, "includeInLocalizations": true },
+      { "id": "fv_avatar", "name": "avatar", "valueType": "image", "value": { "_lid": "lc_avatar" } },
+      { "id": "fv_max", "name": "max", "valueType": "number", "value": 10 },
+      { "id": "fv_labels", "name": "labels", "valueType": "boolean", "value": true }
+    ],
+    "variableRows": [
+      { "id": "vr_goal", "fieldName": "goal", "variableId": "var_user_goal", "direction": "toView" },
+      { "id": "vr_age", "fieldName": "age", "variableId": "var_user_age", "direction": "toVariable" },
+      { "id": "vr_zoom", "fieldName": "zoom", "variableId": "var_map_zoom", "direction": "both" }
+    ]
+  }
+}
+```
+
+`fixedValues` 中的每个条目都有一个在列表中唯一的 `id`、供原生视图代码读取的 `name`、一个 `valueType` 以及一个 `value`。`valueType` 决定了 `value` 的格式：
+
+| `valueType` | `value` |
+|---|---|
+| `number` | 数字 |
+| `boolean` | `true` 或 `false` |
+| `text` | 对 `localization.content` 中某个 `rich-string` 条目的引用，例如 `{ "_lid": "lc_title" }` |
+| `image` | 对 `localization.content` 中某个 `image` 条目的引用，例如 `{ "_lid": "lc_avatar" }` |
+
+每个 `text` 或 `image` 条目都需要在 `localization.content` 中单独创建一个条目：不要复用其他条目或元素的条目。在条目的 `values` 中，使用 `localization.locales` 中的 ID 作为键。这些键必须包含 `localization.defaultLocale` 中的 ID。例如，如果 locale ID 为 `loc_en` 和 `loc_de`，且 `localization.defaultLocale` 为 `loc_en`，则在 `localization.content` 中添加以下条目：
+
+```json showLineNumbers title="JSON"
+"lc_title": { "kind": "rich-string", "values": { "loc_en": "Pick your age", "loc_de": "Wähle dein Alter" } }
+```
+
+要为原生视图在每个语言环境中提供不同的值，请在 `text` 或 `image` 项中添加 `"includeInLocalizations": true`。此属性存储 **Include in Localizations** 复选框的状态。若不设置此属性，复选框将保持未勾选状态，原生视图将在所有语言环境中使用默认语言环境的值。
+
+`variableRows` 中的每个条目都有一个在列表中唯一的 `id`、一个供原生视图代码读取或发送的 `fieldName`、一个 `variableId`，以及一个 `direction`。`variableId`（例如 `var_user_age`）是该关联变量在配置的 `variables` 列表中所对应的 `id`。`direction` 可取以下值：
+
+- `toView`: 您的原生视图代码读取该变量。编辑工具将等式显示为 `name = variable`。
+- `toVariable`: 您的原生视图代码向该变量发送值。编辑工具将等式显示为 `variable = name`。
+- `both`: 您的原生视图代码既读取该变量，也向其发送值。编辑工具将等式显示为 `name <-> variable`。
+
+[付费墙编辑工具](flow-custom-element-data#add-read-only-content-to-the-native-view)中对 [Payload items](flow-custom-element-data#add-read-only-content-to-the-native-view) 和[公式](flow-custom-element-data#read-custom-variables-in-the-native-view)的限制同样适用于 JSON。例如，同一个自定义元素的两个 Payload items 不能同名。发布前，请运行 [`flows config validate`](#adapty-flows-config-validate)：每个问题都会显示对应 Payload item 或公式的路径。
 
 ## 自定义字体 \{#custom-fonts\}
 
@@ -623,11 +732,11 @@ adapty flows versions restore --app <app-id> <flow-id> <version-id>
 | 消息 | 处理方式 |
 |---|---|
 | `This flow version is already the current draft.` | 请选择其他版本。 |
-| `Flow version does not exist.` | 该版本 ID 不在此流程的版本列表中。请从 [`flows versions list`](#adapty-flows-versions-list) 获取 ID。 |
-| `Flow version is already being published.` | 等待发布完成后再执行恢复操作。 |
-| `This flow version uses deleted products: …` | 请选择未使用已删除产品的版本。 |
+| `Flow version does not exist.` | 该版本 ID 不在此流程的版本列表中。请从 [`flows versions list`](#adapty-flows-versions-list) 中获取 ID。 |
+| `Flow version is already being published.` | 等待发布完成后再执行还原操作。 |
+| `This flow version uses deleted products: …` | 请选择不包含已删除产品的版本。 |
 | `This flow configuration was already updated by …` | 有团队成员在你读取草稿后对其进行了修改。请重新列出版本并重试。 |
-| `Flow is deleted.` | 该流程已归档。请先在看板中[从归档中恢复](archive-flows#restore-a-flow)。 |
+| `Flow is deleted.` | 该流程已归档。请先使用 [`flows restore`](#adapty-flows-restore) 恢复它。 |
 
 ## adapty flows duplicate \{#adapty-flows-duplicate\}
 

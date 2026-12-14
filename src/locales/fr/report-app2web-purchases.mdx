@@ -1,0 +1,66 @@
+---
+title: "Signaler les achats depuis votre propre checkout App2Web"
+description: "Lisez les identifiants dans un lien de checkout App2Web et signalez les achats, renouvellements, annulations et remboursements à Adapty depuis votre backend."
+metadataTitle: "Signaler les achats App2Web depuis votre propre checkout | Documentation Adapty"
+displayed_sidebar: APISidebar
+---
+
+Utilisez ce guide si votre application ouvre un checkout web que vous hébergez vous-même. Le SDK Adapty ajoute l'ID de profil de l'acheteur et l'ID de variante du flow ou du paywall au lien de checkout. Enregistrez ces deux ID avec la session de checkout afin que votre backend puisse créditer le bon profil et attribuer la vente au flow ou au paywall.
+
+Pour configurer le bouton d'achat et débloquer l'accès quand l'acheteur revient, suivez [Envoyer les utilisateurs vers un paywall web](web-paywall) à partir de l'étape 2. Les paywalls web que vous créez dans l'éditeur de paywall web signalent les transactions à Adapty de façon autonome et n'ont pas besoin de ce guide.
+
+## Préparez votre checkout \{#prepare-your-checkout\}
+
+La façon dont les achats parviennent à Adapty dépend de votre fournisseur et du moment où votre application identifie les utilisateurs :
+
+- **Stripe ou Paddle, et votre application identifie les utilisateurs avant le paiement** : Connectez [Stripe](stripe) ou [Paddle](paddle) à Adapty. Transmettez l'identifiant utilisateur client en tant que `customer_user_id` et `adapty_variation_id` en tant que `variation_id` dans les métadonnées Stripe ou les données personnalisées Paddle. Adapty enregistre alors les achats, renouvellements, annulations et remboursements à partir des webhooks du fournisseur, ce qui évite à votre backend d'appeler **Set transaction**.
+- **Utilisateurs anonymes, ou autre fournisseur** : Votre backend signale chaque achat et chaque changement d'abonnement via **Set transaction**, comme décrit dans [Signaler les achats à Adapty](#report-purchases-to-adapty).
+
+Dans les deux cas, préparez votre paiement :
+
+1. Associez chaque produit que vous vendez à un produit Adapty, afin qu'Adapty lui attribue son niveau d'accès :
+   - **Stripe** et **Paddle** : Ajoutez [l'ID du produit et l'ID du prix](create-product#create-product-and-connect-existing-store-products) au produit Adapty.
+   - **Un autre fournisseur** : [Ajoutez un store personnalisé et mappez ses produits](sync-purchases-from-custom-stores#step-2-create-products-in-a-custom-store-in-adapty-dashboard).
+2. Après le paiement, affichez un écran de retour avec un [deep link vers votre application](web-paywall#3-unlock-access-after-the-payment) : une URL avec le schéma d'URL de votre application, ou un lien universel.
+3. Pour proposer Apple Pay, vérifiez votre domaine de paiement auprès de votre fournisseur de paiement.
+4. Si votre fournisseur ajoute des taxes au moment du paiement, ajoutez une mention du type « Des taxes applicables peuvent s'appliquer » à la page de paiement.
+
+## Lire les paramètres du lien \{#read-the-link-parameters\}
+
+Laissez les paramètres suivants en dehors de l'URL que vous configurez dans Adapty. Le SDK les ajoute au moment où il construit le lien de paiement.
+
+| Paramètre | Valeur | Quand le SDK l'ajoute |
+|---|---|---|
+| `adapty_profile_id` | L'ID de profil Adapty de l'acheteur | Toujours |
+| `adapty_variation_id` | L'ID de variante du flow ou du paywall | Toujours |
+| `adapty_product_id` | L'ID de produit Adapty | Le lien s'ouvre pour un produit sélectionné |
+| `adapty_chosen_product_idx` | L'index du produit sélectionné sur le paywall | Le lien s'ouvre pour un produit sélectionné |
+| `adapty_product_locale` | La locale du prix du produit | Le lien s'ouvre pour un produit sélectionné sur iOS |
+| `adapty_offer_category`, `adapty_offer_type`, `adapty_offer_period_units`, `adapty_offer_number_of_units` | La catégorie, le type, l'unité de période et le nombre d'unités de l'offre | Le SDK dispose des détails de l'offre pour le produit sélectionné |
+
+Pour vendre plusieurs produits à la même URL, utilisez `adapty_product_id` pour sélectionner le produit dans votre page de paiement. Une action **Purchase** définie sur **Web Payment** dans un flow et la méthode `openWebPaywall` avec un produit ouvrent tous deux le lien pour le produit sélectionné.
+
+## Signaler les achats à Adapty \{#report-purchases-to-adapty\}
+
+Lorsque votre prestataire de paiement confirme un achat, appelez [Set transaction](api-adapty/operations/setTransaction) depuis votre backend. Envoyez la requête complète pour le type d'achat à chaque fois, y compris pour les mises à jour d'abonnement et les remboursements. Utilisez ces valeurs App2Web pour identifier le profil, le flow ou le paywall, et le produit :
+
+| Champ de la requête | Valeur |
+|---|---|
+| En-tête `adapty-profile-id` | L'`adapty_profile_id` de la session. Adapty crédite cet achat au profil correspondant. |
+| `variation_id` dans le corps | L'`adapty_variation_id` de la session. Adapty l'utilise pour attribuer l'achat au flow ou au paywall. |
+| `store` et `store_product_id` dans le corps | Le store (`stripe`, `paddle`, ou le **Store ID** de votre store personnalisé) et le produit. Pour Stripe et Paddle, associez l'ID produit et l'ID de prix avec un deux-points, par exemple `prod_ABC:price_123`. Pour un store personnalisé, utilisez le **Store Product ID**. Adapty utilise le [mapping produit](#prepare-your-checkout) pour accorder l'accès. |
+
+Conservez les ID de profil et de variante avec l'enregistrement de transaction ou d'abonnement du fournisseur. Utilisez les mêmes ID lorsque vous appelez **Set transaction** pour les événements ultérieurs :
+
+- **Renouvellement** : Envoyez un nouveau `store_transaction_id` pour le renouvellement et conservez le même `store_original_transaction_id`.
+- **Annulation** : Réutilisez l'ID de transaction original de l'abonnement et son ID de transaction actuel. Définissez `renew_status` sur `false` et `renew_status_changed_at` à l'heure de l'annulation.
+- **Remboursement** : Réutilisez les IDs de la transaction remboursée. Définissez `refunded_at` à l'heure du remboursement et `cancellation_reason` sur `refund`. Adapty rejette toute requête qui ne définit qu'un seul des deux.
+
+Pour les abonnements web, connectez le bouton d'annulation de votre application à la page de gestion des abonnements de votre fournisseur, ou gérez l'annulation dans votre backend.
+
+## Tester et mettre en production \{#test-and-go-live\}
+
+1. Utilisez l'environnement de test de votre fournisseur. Lorsque votre backend signale une transaction de test, définissez `environment` sur `Sandbox`. La valeur par défaut est `Production`.
+2. Effectuez un achat test et vérifiez la transaction et le niveau d'accès comme décrit dans [l'étape 6 de la configuration App2Web](web-paywall#5-test-a-purchase).
+3. Testez un remboursement. Si vous vendez des abonnements, testez également un renouvellement et une annulation. Vérifiez que votre backend signale chaque mise à jour au même profil Adapty.
+4. Avant de publier la mise à jour de l'application, passez à votre URL de paiement en production et signalez les transactions réelles avec `environment` défini sur `Production`.

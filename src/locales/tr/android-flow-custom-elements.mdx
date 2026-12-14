@@ -55,14 +55,14 @@ public class LottieViews {
 ### Gereksinimler ve en iyi uygulamalar
 
 - **Boyutlandırma**:
-  - **Dolgu ve hizalama**: Native view'ın, Flow & Paywall Builder'da ayrılan alana (dolgu çıkarılmış haliyle) sığdığından emin olun. View tüm alanı kaplamıyorsa, varsayılan olarak alanın sol üst köşesinde görünür. Konumunu değiştirmek için özel öğenin **Layout** bölümündeki hizalama ayarını kullanın.
-  - **Hug yüksekliği**: Özel öğenin yüksekliği **Hug** olarak ayarlanmışsa, kullanılabilir alanı doldurmak üzere genişleyen bir view (lazy list gibi) ya tamamen çöker ya da ekran yüksekliğine uzar. Bunun yerine özel öğeye [**Fixed** yüksekliği](flow-custom-elements#add-and-configure) verin.
-- **Tema**: Views ile oluşturulmuş bir ekranda bir composable'ı uygulamanızın renkleri ve fontlarıyla görüntülemek için onu Compose temanızla sarın.
-- **Flow aksiyonları**: Native view, bir sonraki ekrana geçiş gibi flow aksiyonlarını çalıştıramaz. Öğe context'inin `send` metodu, gelecekteki Flow & Paywall Builder özellikleri için ayrılmıştır. Gezinme düğmelerini, satın alma düğmelerini ve flow aksiyonu içeren diğer düğmeleri özel öğenin dışında tutun.
+  - **Dolgu ve hizalama**: Native view'ın, Flow & Paywall Builder'da ayırdığınız alana (dolgu hariç) uygun şekilde sığdığından emin olun. View tüm alanı kaplamıyorsa varsayılan olarak alanın sol üst köşesinde görünür. Konumunu değiştirmek için özel öğenin **Layout** bölümündeki hizalama ayarını kullanın.
+  - **Hug yüksekliği**: Özel öğenin yüksekliği **Hug** olarak ayarlanmışsa, mevcut alanı dolduracak şekilde uzayan bir view (lazy list gibi) ya çöker ya da ekran yüksekliğine uzar. Bunun yerine özel öğeye [**Fixed** yüksekliği](flow-custom-elements#add-and-configure) verin.
+- **Tema**: Views ile oluşturulmuş bir ekranda composable'ı uygulamanızın renkleri ve fontlarıyla görüntülemek için Compose temanızla sarın.
+- **Flow aksiyonları**: Native view, bir sonraki ekrana geçiş gibi flow aksiyonlarını çalıştıramaz. Bunun yerine [özel bir değişkene değer gönderebilir](#send-values-to-the-flow). O değişken için bir [**On app value** tetikleyicisi](onboarding-actions#on-app-value) geçişi veya başka bir flow aksiyonunu başlatabilir. Navigasyon butonlarını, satın alma butonlarını ve diğer butonları native view ile birlikte göstermek için bunları özel öğenin dışına yerleştirin. Özel öğenin içindeki butonlar yedek olarak kabul edilir.
 - **Seçilebilir öğeler**: Özel öğeyi ürün kartlarının ve diğer [seçilebilir öğelerin](flow-selectable-elements) dışında tutun. Seçim değiştiğinde native view durumunu kaybedebilir.
-- **Gezinme yönetimi**: Kullanıcı bir sonraki ekrana geçtiğinde SDK, native view'ı ekrandan kaldırır. View'ın başlattığı kamera oturumları, oynatıcılar ve konum güncellemeleri gibi işlemleri durdurun:
-  - **Composable**: `DisposableEffect`'in `onDispose` bloğunu kullanın. Async işlemler için `LaunchedEffect` kullanın: composable, composition'dan ayrıldığında Compose bunu iptal eder.
-  - **Android `View`**: `View` alt sınıfınızda `onDetachedFromWindow`'u override edin ya da `View`'a bir `View.OnAttachStateChangeListener` ekleyin.
+- **Navigasyon yönetimi**: Kullanıcı bir sonraki ekrana geçtiğinde SDK, native view'ı ekrandan kaldırır. View'ın başlattığı kamera oturumları, oynatıcılar ve konum güncellemeleri gibi işlemleri durdurun:
+  - **Composable**: Bir `DisposableEffect`'in `onDispose` bloğunu kullanın. Asenkron işler için `LaunchedEffect` kullanın: Composable kompozisyondan ayrıldığında Compose bunu iptal eder.
+  - **Android `View`**: `View` alt sınıfınızda `onDetachedFromWindow`'u geçersiz kılın ya da `View`'a bir `View.OnAttachStateChangeListener` ekleyin.
 
   Kullanıcı geri döndüğünde veya ekran döndürme gibi bir yapılandırma değişikliği sonrasında SDK, resolver'ı yeniden çağırır ve önceki görünümün durumunu taşımayan yeni bir native view oluşturur.
 - **Carousel'lar**: Bir [carousel](builder-containers#carousel)'da, tüm slaytlardaki native view'lar ekran açık olduğu sürece aktif kalır; yalnızca görünür slayttaki görünüm değil. Kamera önizlemelerini ve sesli oynatıcıları carousel'ların içinde kullanmayın.
@@ -327,6 +327,210 @@ AdaptyFlowView flowView = AdaptyUI.getFlowView(
 
 `AdaptyCustomElementsResolver.of` yerine resolver sınıfları kullanıyorsanız, uygulama genelindeki view'ların haritasını bu flow için oluşturulan haritayla birleştirin: `AdaptyCustomElementsResolver.of(appWideViews + flowViews)`. Sonucu flow view'ına geçirin. Her iki haritada da aynı Type varsa, bu kod o flow'a ait view'ı korur.
 
+## Flow'dan değerleri okuma \{#read-values-from-the-flow\}
+
+Native view, farklı flow'larda ve yerel ayarlarda farklı içerik göstermek için flow'dan veri okuyabilir. Native view'a iki tür flow verisi erişimi sağlarsınız; bu ayarları [özel element ayarlarında](flow-custom-element-data) yapabilirsiniz:
+
+- **Payload öğeleri**: Her flow için özel elemente ayarladığınız string, sayı, resim ve Boolean değerleri.
+- **Değişken değerleri**: Kullanıcının daha önceki bir ekranda seçtiği hedef gibi, özel bir değişkenin mevcut değeri.
+
+Native view bu değerleri bir `AdaptyCustomElementContext` aracılığıyla alır:
+
+- **Composable**: `AdaptyCustomElementContent.compose` lambda'sı context'i alır. Context'teki bir değer değiştiğinde, Jetpack Compose o değeri okuyan her composable'ı yeniden çizer.
+- **Android `View`**: `AdaptyCustomElementContent.view`'ın `factory` ve `update` fonksiyonları context'i alır. Context'teki bir değer değiştiğinde ve `update` fonksiyonu bu değeri okuduğunda, SDK `update`'i `factory` fonksiyonunun oluşturduğu `View` üzerinde yeniden çalıştırır.
+
+| Flow verisi | Context üyesi | Sonuç |
+|---|---|---|
+| **Number** ve **Boolean** Payload öğeleri | `payloadMap` | Öğe adlarından değerlere giden bir `Map`, örneğin `mapOf("max" to 10L, "labels" to true)`. Uygulamanız tam sayıyı `Long`, diğer sayıları ise `Double` olarak alır. Değerleri kendiniz ayrıştırmak için `payloadString` özelliğinden JSON dizesi olarak okuyun |
+| Bir **Text** Payload öğesi | `textContent(id)`, `annotatedString(id)`, `text(id)` ya da `textView(context, id)` | Payload öğesindeki metni içeren bir composable, bu metnin `AnnotatedString` veya span'li `CharSequence` hali ya da metni içeren bir Android `View`. Metin, flow için seçilen dilde gösterilir. Flow'un bu dil için çevirisi yoksa metin varsayılan dilde gösterilir. Metne bir flow değişkeni eklerseniz, metin değişkenin güncel değerini içerir |
+| Bir **Image** Payload öğesi | `imageContent(id)`, `asset(id)` ya da `imageView(context, id)` | Görüntüyü içeren bir composable, `AdaptyUiAsset` olarak görüntü ya da görüntüyü içeren bir Android `View`. Composable veya `View`, görüntüyü kendi boyutuna uzatır; bu nedenle Payload öğesindeki görüntünün oranlarını kullanın. Tam görüntü yüklenene kadar bir önizleme gösterilir |
+| Kodunuzun ada göre okuduğu bir [özel değişken](flow-custom-element-data#read-custom-variables-in-the-native-view); örneğin `goal = user_goal` denklemindeki `goal` ya da **Both ways** denklemindeki `zoom <-> map_zoom` içindeki `zoom` | `binding(key, type)` | Geçirdiğiniz veri türüne dönüştürülmüş değişkenin güncel değeri: `Boolean`, `Int`, `Long`, `Float`, `Double` veya `String` |
+
+Kodunuzun geçirdiği ad hiçbir Payload öğesiyle veya okuma denkleminde eşleşmediğinde, context üyesi `null` döndürür. Bu durumda kodunuzda bir varsayılan değer kullanın; örneğin özel öğenin `max` öğesi yoksa `99` gibi. Eksik bir değer için yedek gösteremezsiniz: resolver yalnızca Type ve ID alır, context'i almaz.
+
+`textView` ve `imageView` fonksiyonlarını `update` fonksiyonunda değil, `factory` fonksiyonunda çağırın: bu fonksiyonlar her çağrıldığında yeni bir `View` oluşturur.
+
+The following view of the `age_picker` Type reads a Number, a Boolean, a Text, and an Image Payload item, and the `user_goal` variable:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+
+@Composable
+fun AgePicker(context: AdaptyCustomElementContext) {
+    // Number and Boolean Payload items, such as max = 10 and labels = true
+    val payload = context.payloadMap.orEmpty()
+    val maxAge = ((payload["max"] as? Number)?.toDouble()?.toInt() ?: 99).coerceAtLeast(1)
+    val showsLabels = payload["labels"] as? Boolean ?: false
+    // the equation goal = user_goal: the current value of the user_goal variable
+    val goal = context.binding("goal", String::class.java)
+    var age by remember { mutableIntStateOf(1) }
+
+    Column {
+        context.imageContent("avatar")?.let { image -> image(Modifier.height(80.dp)) } // Image Payload item
+        context.textContent("title")?.let { title -> title(Modifier) } // Text Payload item
+        if (goal != null) {
+            Text("Your goal: $goal")
+        }
+        Row {
+            Button(onClick = { if (age > 1) age-- }) { Text("-") }
+            Text(if (showsLabels) "$age years" else "$age")
+            Button(onClick = { if (age < maxAge) age++ }) { Text("+") }
+        }
+    }
+}
+```
+
+Resolver'da composable'ı döndürün. SDK, lambda'ya context'i sağlar:
+
+```kotlin showLineNumbers title="Kotlin"
+"age_picker" -> AdaptyCustomElementContent.compose { elementContext -> AgePicker(elementContext) }
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers title="Java"
+
+public class AgePickerLayout extends LinearLayout {
+    private final TextView goalView;
+
+    public AgePickerLayout(Context context, AdaptyCustomElementContext elementContext) {
+        super(context);
+        setOrientation(VERTICAL);
+
+        // Number and Boolean Payload items, such as max = 10 and labels = true
+        Map<String, Object> payload = elementContext.getPayloadMap();
+        Object max = payload != null ? payload.get("max") : null;
+        int maxAge = Math.max(1, max instanceof Number ? (int) ((Number) max).doubleValue() : 99);
+        boolean showsLabels = payload != null && Boolean.TRUE.equals(payload.get("labels"));
+
+        // Image and Text Payload items: create their views here, not in update
+        View avatar = elementContext.imageView(context, "avatar");
+        if (avatar != null) {
+            addView(avatar, new LayoutParams(LayoutParams.MATCH_PARENT, 240));
+        }
+        View title = elementContext.textView(context, "title");
+        if (title != null) {
+            addView(title);
+        }
+
+        goalView = new TextView(context);
+        addView(goalView);
+
+        NumberPicker picker = new NumberPicker(context);
+        picker.setMinValue(1);
+        picker.setMaxValue(maxAge);
+        picker.setValue(1);
+        if (showsLabels) {
+            picker.setFormatter(age -> age + " years");
+        }
+        addView(picker);
+    }
+
+    // the equation goal = user_goal: update passes the current value of the user_goal variable
+    public void showGoal(String goal) {
+        goalView.setText(goal != null ? "Your goal: " + goal : "");
+    }
+}
+```
+
+Resolver'da görünümü `factory` fonksiyonunda oluşturun ve mevcut hedefi `update` fonksiyonunda okuyun:
+
+```java showLineNumbers title="Java"
+if (type.equals("age_picker")) {
+    return AdaptyCustomElementContent.view(
+            (context, elementContext) -> new AgePickerLayout(context, elementContext),
+            (view, elementContext) -> {
+                ((AgePickerLayout) view).showGoal(elementContext.binding("goal", String.class));
+                return kotlin.Unit.INSTANCE;
+            }
+    );
+}
+```
+
+</TabItem>
+</Tabs>
+
+## Flow'a değer gönderme \{#send-values-to-the-flow\}
+
+Flow'a native view'den kullanıcı girdisi göndermek için view'ün `AdaptyCustomElementContext` metodunda `send` metodunu çağırın. İsimlerden değerlere bir `Map` geçirin:
+
+- **İsimler**: [Değerleri kaydeden denklemlerdeki](flow-custom-element-data#pass-data-from-a-custom-element-to-the-flow) isimler, örneğin `user_age = age` ifadesindeki `age` veya `zoom <-> map_zoom` ifadesindeki `zoom`.
+- **Değerler**: Değişkenle aynı veri türünde bir değer:
+  - Bir **String** değişkeni için, bir `String`.
+  - Bir **Number** değişkeni için, `Double.NaN`, `Double.POSITIVE_INFINITY` ve `Double.NEGATIVE_INFINITY` hariç `Int` veya `Double` gibi herhangi bir `Number`.
+  - Bir **Boolean** değişkeni için, bir `Boolean`.
+
+Seçilen yaşı `user_age` değişkenine göndermek için:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+`AgePicker` içinde `Row` composable'ını aşağıdaki kodla değiştirin:
+
+```kotlin showLineNumbers title="Kotlin"
+fun changeAge(newAge: Int) {
+    age = newAge
+    context.send(mapOf("age" to newAge)) // the equation user_age = age
+}
+
+Row {
+    Button(onClick = { if (age > 1) changeAge(age - 1) }) { Text("-") }
+    Text(if (showsLabels) "$age years" else "$age")
+    Button(onClick = { if (age < maxAge) changeAge(age + 1) }) { Text("+") }
+}
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+`AgePickerLayout` yapıcısında, picker'ı oluşturduktan sonra bir dinleyici ekleyin:
+
+```java showLineNumbers title="Java"
+picker.setOnValueChangedListener((numberPicker, oldAge, newAge) ->
+        elementContext.send(Collections.singletonMap("age", newAge)) // the equation user_age = age
+);
+```
+
+</TabItem>
+</Tabs>
+
+Flow'u göstermek için kullandığınız `AdaptyUI.FlowConfiguration` üzerinde native view dışındaki uygulama kodundan bir değer göndermek için, context'in `send` yöntemi yerine [`AdaptyUI.FlowConfiguration` üzerinde `sendAppMessage` çağırın](flow-app-values#send-values-from-a-custom-element).
+
+### Flow'daki değerleri kullanma \{#use-the-values-in-the-flow\}
+
+Kodunuz `age` adıyla bir değer gönderdiğinde, flow bu değeri `user_age` değişkeninde saklar. Değişkeni içeren metin öğeleri hemen yeni değeri gösterir. Değişken üzerinde görünürlük koşulu olan bir öğe, yeni değer koşulu karşıladığında görünür; karşılamadığında gizlenir.
+
+Kullanıcılar seçimlerini onayladığında bir sonraki ekranı açmak veya başka bir flow eylemi çalıştırmak için o anda tek bir değer gönderin. Ardından değişken için bir [**On app value** tetikleyicisi](flow-custom-element-data#use-the-saved-input-in-the-flow) ekleyin.
+
+Özel öğe ekrandan kaybolduktan sonra, native view'ın `send` ile gönderdiği değerler artık değişkenleri güncellemez. SDK, bu değerlerin her biri için Logcat'e bir uyarı yazar.
+
+### Aynı değişkeni okuyun ve gönderin \{#read-and-send-the-same-variable\}
+
+Bir değişkeni okumak ve ona yeni değerler göndermek için değişkeni [her iki yönde de](flow-custom-element-data#link-a-custom-variable-both-ways-read-and-write) bağlayın. Jetpack Compose composable'ı yeniden çizdiğinde ya da SDK `update` fonksiyonunu tekrar çalıştırdığında, contextin `binding` metodu view'ın gönderdiği değeri döndürür. View bu değeri zaten göstermektedir, bu yüzden tekrar göndermeyin veya view'ı bu değere animasyonla taşımayın. Aşağıdaki kaydırıcı, `map_zoom` değişkenini okur ve `zoom <-> map_zoom` denklemi aracılığıyla ona yeni değerler gönderir:
+
+```kotlin showLineNumbers title="Kotlin"
+
+@Composable
+fun ZoomSlider(context: AdaptyCustomElementContext) {
+    // the equation zoom <-> map_zoom: the current value of the map_zoom variable
+    val zoom = context.binding("zoom", Float::class.javaObjectType) ?: 5f
+
+    Slider(
+        value = zoom,
+        onValueChange = { newZoom ->
+            if (newZoom != zoom) { // the same value: send nothing
+                context.send(mapOf("zoom" to newZoom))
+            }
+        },
+        valueRange = 1f..20f,
+        steps = 18, // 18 intermediate stops between 1 and 20
+    )
+}
+```
+
 ## Cihazda test etme \{#test-on-a-device\}
 
 Flow & Paywall Builder, uygulama kodunuzu çalıştıramaz; bu nedenle tuval yalnızca yedek içeriği gösterir. Native görünümdeki bir hata uygulamayı çökertebilir. Uygulamayı yayınlamadan önce, özel element içeren her ekranı bir cihazda test edin:
@@ -345,13 +549,20 @@ Flow & Paywall Builder, uygulama kodunuzu çalıştıramaz; bu nedenle tuval yal
    - `custom element <type>:<id> is not served by a resolver`: Özel elementin yedek içeriği yok ve hiçbir resolver bunun için bir görünüm döndürmüyor. 4. adımdaki her öğeyi doğrulayın.
    - `content does not report its size`: Composable'ın kendi yüksekliği yok. Özel elemente [**Fixed** yükseklik](flow-custom-elements#add-and-configure) verin.
 
-   SDK yalnızca composable'lar için boyut uyarısını kaydeder. Bir Android `View` uyarı olmadan boş kalıyorsa, özel öğeye de **Fixed** yüksekliği verin.
-6. Yedek paywall'ı önizlemek için Type değeri olarak `null` döndürün ve ekranı yeniden açın.
+   SDK, yalnızca composable'lar için boyut uyarısı kaydeder. Bir Android `View` uyarı vermeden boş kalıyorsa, özel elemana **Fixed** bir yükseklik de verin.
+6. Native view [değerleri flow'a gönderiyorsa](#send-values-to-the-flow), her isim için bir değer gönderene kadar view ile etkileşime girin. Her yeni değerin flow'da, örneğin bir metin öğesinde göründüğünü doğrulayın. Bir değer değişkeni değiştirmiyorsa, Logcat'te `customElementMsg <ekran> age_picker/main: skipped "color" (unknown key)` gibi bir `customElementMsg` uyarısı arayın. Uyarı, atlanan her isim için nedeni belirtir:
+   - `unknown key`: Değer kaydeden hiçbir denklemde bu isim bulunmuyor. İsmi, `user_age = age` veya `zoom <-> map_zoom` gibi denklemlerle karşılaştırın. İsimler büyük/küçük harfe duyarlıdır.
+   - `wrong type`: Değer, değişkenin veri türüyle eşleşmiyor; örneğin Number türündeki bir değişken için `"27"` dizesi gibi.
+   - `no message rows`: Uyarıdaki özel eleman, örneğin `age_picker/main`, değer kaydeden hiçbir denkleme sahip değil. Flow'un değerleri depolaması için bu özel elemanın **Variables** bölümüne `user_age = age` gibi bir denklem ekleyin.
+
+   Logcat'te başka SDK uyarıları görünüyor ancak `customElementMsg` uyarısı yoksa, flow içindeki hiçbir özel öğenin değerleri kaydeden bir denklemi yoktur. Flow'un değerleri depolaması için, yerel görünüme sahip özel öğenin **Variables** bölümüne [bir denklem ekleyin](flow-custom-element-data#save-user-input-to-a-custom-variable).
+7. Yedek görünümü önizlemek için Type için `null` döndürün ve ekranı yeniden açın.
 
 ## Örnekler \{#examples\}
 
 Her tarif, builder'daki kurulumu ve uygulamanız için gereken kodu gösterir:
 
-- [Lottie animasyonuyla kullanıcı ilerlemesini gösterme](android-custom-element-lottie-animation): Bir seri büyüdükçe dolup taşan bir halka.
-- [Paywall'da etkileşimli kilo hedefi grafiği gösterme](android-custom-element-interactive-chart): Onboarding flow'unu takip eden paywall flow'undaki bir kilo hedefi grafiği.
-- [Bir flow'da yakındaki yerleri haritada gösterme](android-custom-element-map): Her kullanıcının yakınındaki spor salonlarının haritası.
+- [Lottie animasyonuyla kullanıcı ilerlemesini göster](android-custom-element-lottie-animation): Seri uzadıkça dolup taşan bir halka.
+- [Paywall'da interaktif bir ağırlık hedefi grafiği göster](android-custom-element-interactive-chart): Onboarding flow'unun ardından gelen paywall flow'unda bir ağırlık hedefi grafiği.
+- [Flow'da yakın yerleri haritada göster](android-custom-element-map): Her kullanıcının yakınındaki spor salonlarının haritası.
+- [Native slider'dan gelen girişi özel bir değişkene kaydet](android-custom-element-input): Seçilen haftalık antrenman sayısını flow'a gönderen bir slider.

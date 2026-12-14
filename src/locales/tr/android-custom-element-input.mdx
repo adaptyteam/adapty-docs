@@ -1,0 +1,171 @@
+---
+title: "Yerel bir kaydırıcıdan girişi özel bir değişkene kaydetme"
+description: "Özel bir kaydırıcı girişi ekleyin ve yerel görünümünden seçilen her değeri açık flow'daki bir değişkene gönderin."
+metadataTitle: "Yerel bir kaydırıcıdan girişi özel bir değişkene kaydetme | Android SDK | Adapty Dokümanları"
+---
+
+Bir flow'a kaydırıcı eklemek için bu tarifi uygulayın. Kullanıcılar haftalık antrenman hedeflerini kaydırıcıyla seçer. Flow, hedefi bir [özel değişkene](flow-custom-element-data#save-user-input-to-a-custom-variable) kaydeder. Aynı ekrandaki metin, hedefi anında gösterir. Uygulamanız kaydırıcıyı [özel element](flow-custom-elements) olarak yerel bir Android görünümünde render eder.
+
+## Başlamadan önce \{#before-you-start\}
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+- Uygulamanızı Adapty Android SDK 4.4 veya sonraki bir sürüme güncelleyin. Daha eski SDK sürümleri, her özel öğe için [yedek içeriği](flow-custom-elements#set-fallback-content) gösterir.
+- Uygulamanızı flow'ları [getirmek](android-get-pb-paywalls) ve [görüntülemek](android-present-paywalls) için yapılandırın.
+- Uygulama modülünüzde Jetpack Compose ve Material 3'ü kurun (`androidx.compose.material3:material3`). Bu tarifte yer alan slider görünümü bir composable'dır.
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+- Uygulamanızı Adapty Android SDK 4.4 veya sonraki bir sürüme güncelleyin. Önceki SDK sürümleri, her özel öğe için [yedek içeriği](flow-custom-elements#set-fallback-content) gösterir.
+- Uygulamanızı flow'ları [getirmek](android-get-pb-paywalls) ve [görüntülemek](android-present-paywalls) için ayarlayın.
+
+</TabItem>
+</Tabs>
+
+<CustomElementInputBuilderSetup />
+
+## 3. Kaydırıcı görünümü oluşturun \{#create-the-slider-view\}
+
+Yedek düğmeler yerine yerel bir kaydırıcı görüntülemek için, `1` ile `7` arasında değerlere sahip olacak şekilde uygulama kodunuzda oluşturun. Kullanıcı her yeni bir değere sürüklediğinde veya dokunduğunda, kaydırıcı bu değeri `workouts` adıyla flow'a gönderir:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+
+@Composable
+fun WorkoutSlider(context: AdaptyCustomElementContext) {
+    var workouts by remember { mutableFloatStateOf(3f) }
+
+    Slider(
+        value = workouts,
+        onValueChange = { newValue ->
+            workouts = newValue
+            // the equation weekly_workouts = workouts writes this value
+            context.send(mapOf("workouts" to newValue.roundToInt()))
+        },
+        valueRange = 1f..7f,
+        steps = 5, // 5 intermediate stops between 1 and 7
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    )
+}
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers title="Java"
+
+public class WorkoutSliderView extends SeekBar {
+    public WorkoutSliderView(Context context, AdaptyCustomElementContext elementContext) {
+        super(context);
+        setMax(6); // 0..6 maps to 1..7 workouts per week
+        setProgress(2); // initial value: 3
+
+        setOnSeekBarChangeListener(new OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (fromUser) {
+                    // the equation weekly_workouts = workouts writes this value
+                    elementContext.send(Collections.singletonMap("workouts", progress + 1));
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {}
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+Native görünümün dışındaki uygulama kodundan bir değer göndermek için, context'in `send` metodunu kullanmak yerine [uygulamanızın flow'u göstermek için kullandığı `AdaptyUI.FlowConfiguration` üzerinde `sendAppMessage` çağırın](flow-app-values#send-values-from-a-custom-element).
+
+## 4. Kaydırıcıyı özel öğeyle eşleştirin \{#match-the-slider-to-the-custom-element\}
+
+Uygulamanız zaten bir [uygulama geneli çözümleyici](android-flow-custom-elements#display-views-in-every-flow) kullanıyorsa, Tür `workout_slider` ve ID `weekly_workout_slider` olduğunda kaydırıcıyı döndürecek şekilde o çözümleyiciyi güncelleyin. Zaten [bu flow'a bir çözümleyici](android-flow-custom-elements#display-data-for-one-flow) geçiriyorsanız, aynı şekilde o çözümleyiciyi güncelleyin.
+
+Aksi takdirde, Tür `workout_slider` ve ID `weekly_workout_slider` olduğunda slider'ı döndüren bir [resolver](android-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) yazın. Resolver ayrıca custom element context'ini slider'a iletir:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+
+class CustomElementsResolver : AdaptyCustomElementsResolver {
+    override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
+        if (type == "workout_slider" && id == "weekly_workout_slider") {
+            AdaptyCustomElementContent.compose { elementContext -> WorkoutSlider(elementContext) }
+        } else {
+            null // another custom element: show the fallback
+        }
+}
+```
+
+Resolver'ı her flow'da kullanmak için, `Application` sınıfınızın `onCreate` metodunda ayarlayın:
+
+```kotlin showLineNumbers title="Kotlin"
+
+class App : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+    }
+}
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers title="Java"
+
+public class CustomElementsResolver implements AdaptyCustomElementsResolver {
+    @Override
+    public AdaptyCustomElementContent resolve(String type, String id) {
+        if (type.equals("workout_slider") && id.equals("weekly_workout_slider")) {
+            return AdaptyCustomElementContent.view(
+                    (context, elementContext) -> new WorkoutSliderView(context, elementContext)
+            );
+        }
+        return null; // another custom element: show the fallback
+    }
+}
+```
+
+Çözücüyü her flow'da kullanmak için, `Application` sınıfınızın `onCreate` metodunda ayarlayın:
+
+```java showLineNumbers title="Java"
+
+public class App extends Application {
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        AdaptyUI.setCustomElementsResolver(new CustomElementsResolver());
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+Bu örnek için bir `Application` sınıfı oluşturursanız, `AndroidManifest.xml` dosyasındaki `<application>` öğesinin `android:name` özniteliğini bu sınıfa ayarlayın.
+
+## 5. Cihazda Test Edin \{#5-test-on-a-device\}
+
+Flow & Paywall Builder, uygulama kodunuzu çalıştıramaz; bu nedenle tuval yalnızca yedek içeriği gösterir. Kaydırıcıyı önizlemek için:
+
+1. [Flow'u yayınlayın](builder-save-publish). Önbelleğe alınmış bir sürüm yerine en son yayınlanan sürümü görmek için cihazı bir [test cihazı](test-devices) olarak kaydedin.
+2. Resolver'ı içeren bir uygulama derlemesi çalıştırın. Ekranı açın, kaydırıcıyı sürükleyerek veya dokunarak `5`'e getirin ve **Text** öğesinin `Target: 5 workouts per week` ifadesini gösterdiğini doğrulayın.
+
+`workout_slider` türü ve `weekly_workout_slider` ID'si için resolver'ın `null` döndürmesini sağlamak üzere resolver'ı değiştirin. Uygulamayı tekrar çalıştırın ve flow'u açın. **Set target to 5** butonuna dokunun ve **Text** öğesinin `Target: 5 workouts per week` gösterdiğini doğrulayın.
+
+Yedek öğenin neden slider yerine göründüğünü veya **Text** öğesinin neden seçilen antrenman sayısını göstermediğini anlamak için Android kılavuzunun [Test on a device](android-flow-custom-elements#test-on-a-device) bölümündeki talimatları izleyin.

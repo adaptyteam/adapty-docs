@@ -33,13 +33,13 @@ struct LottieElementView: View {
 
 ### 查看要求与最佳实践 \{#view-requirements-and-best-practices\}
 
-- **尺寸**：
-  - **内边距与对齐**：确保原生视图适配你在 Flow & Paywall Builder 中为其分配的容器（减去内边距）。如果视图未占满整个区域，默认情况下会显示在该区域的左上角。若要调整位置，请在自定义元素的 **Layout** 部分修改对齐方式。
-  - **自适应高度**：如果自定义元素的高度设置为 **Hug**，一个会拉伸以填满可用空间的视图（例如地图）将会收缩。请为自定义元素设置[**固定**高度](flow-custom-elements#add-and-configure)。
-- **流程动作**：原生视图无法执行流程动作，例如跳转到下一屏。元素上下文的 `sendMessage` 方法留作 Flow & Paywall Builder 未来功能使用。请将导航按钮、购买按钮以及其他含有流程动作的按钮放在自定义元素之外。
-- **可选择元素**：将自定义元素放在产品卡片和其他[可选择元素](flow-selectable-elements)之外。当选择状态发生变化时，原生视图可能会丢失其状态。
-- **导航处理**：当用户切换到下一屏时，SwiftUI 会触发原生视图的 `onDisappear` 动作。在此动作中，请停止视图启动的任务，例如摄像头会话、播放器和位置更新。对于异步任务，请使用 `.task`：视图消失时 SwiftUI 会自动取消它。当用户返回时，SDK 会再次调用解析器，SwiftUI 也会重置视图状态。
-- **UIKit 视图**：请将其包装在 `UIViewRepresentable` 中。
+- **尺寸设置**：
+  - **内边距与对齐**：确保原生视图能适配你在 Flow 与付费墙编辑工具中为其分配的容器，同时留出内边距。如果视图未占满整个区域，默认会显示在该区域的左上角。要调整位置，请在自定义元素的 **Layout** 部分修改对齐方式。
+  - **自适应高度**：如果自定义元素的高度设置为 **Hug**，那些会拉伸以填满可用空间的视图（例如地图）将会折叠。请改为给自定义元素设置[**固定**高度](flow-custom-elements#add-and-configure)。
+- **Flow 操作**：原生视图无法执行 flow 操作，例如跳转到下一屏。它可以[向自定义变量发送值](#send-values-to-the-flow)，再通过该变量的[**On app value** 触发器](onboarding-actions#on-app-value)来执行跳转或其他 flow 操作。若要将导航按钮、购买按钮及其他按钮与原生视图一同展示，请将它们放置在自定义元素之外。自定义元素内部的按钮属于备用内容的一部分。
+- **可选择元素**：请将自定义元素放置在产品卡片及其他[可选择元素](flow-selectable-elements)之外。当选中状态发生变化时，原生视图可能会丢失其状态。
+- **导航处理**：当用户跳转到下一屏时，SwiftUI 会触发原生视图的 `onDisappear` 动作。在此动作中，请停止视图启动的一切操作，例如摄像头会话、播放器和位置更新。对于异步任务，请使用 `.task`：视图消失时 SwiftUI 会自动取消它。当用户返回时，SDK 会再次调用 resolver，SwiftUI 也会重置视图的状态。
+- **UIKit 视图**：请将其包裹在 `UIViewRepresentable` 中。
 
 ## 编写解析器以匹配自定义元素和视图 \{#write-a-resolver-to-match-custom-elements-and-views\}
 
@@ -185,6 +185,126 @@ func showExportPaywall(flow: AdaptyFlow, document: Document) async {
 
 如果你使用字典而非解析器，请合并这两个字典，并将结果附加到流程中：`appWideViews.merging(flowViews) { _, flowView in flowView }`。对于同时存在于两个字典中的类型，此代码会保留当前流程的视图。
 
+## 从流程中读取数据 \{#read-values-from-the-flow\}
+
+原生视图可以从流程中读取数据，以便在不同的流程和语言环境中展示不同的内容。在[自定义元素设置](flow-custom-element-data)中，你可以让原生视图访问两类流程数据：
+
+- **Payload 项**：你在每个流程中为自定义元素设置的字符串、数字、图片和布尔值。
+- **变量值**：自定义变量的当前值，例如用户在前一屏幕上选择的目标。
+
+解析器通过 `context` 参数（类型为 `AdaptyUICustomElementContext`）接收这些值。将 context 传递给原生视图，并在视图的 `body` 中读取这些值。当流程变量发生变化时，SDK 会使用新的 context 再次调用解析器，SwiftUI 也会使用新值重新绘制视图。
+
+| 流程数据 | 上下文成员 | 结果 |
+|---|---|---|
+| **Number** 和 **Boolean** Payload 项 | `payloadDictionary` | 一个 `[String: Any]` 字典，包含项名称和值，例如 `["max": 10, "labels": true]`。如需将值转换为 `Decodable` 类型，请使用 `JSONDecoder` 解码 `payloadJsonData` 属性 |
+| **Text** Payload 项 | `textView(_:)` 或 `attributedString(_:)` | 包含 Payload 项中文本的视图，或以 `AttributedString` 形式返回该文本供代码自定义样式。文本使用为流程选定的语言。若流程没有该语言的翻译，则使用默认语言。如果在文本中插入了流程变量，文本将包含该变量的当前值 |
+| **Image** Payload 项 | `imageView(_:)` 或 `asset(_:)` | 包含图片的视图，或以 `AdaptyUIAsset` 形式返回该图片。在完整图片加载完成前，视图会显示预览图 |
+| [自定义变量](flow-custom-element-data#read-custom-variables-in-the-native-view)（代码通过名称读取，例如方程 `goal = user_goal` 中的 `goal`，或 **Both ways** 方程 `zoom <-> map_zoom` 中的 `zoom`） | `variableValue(_:byKey:)` | 变量的当前值，转换为你传入的数据类型：`String`、`Double`、`Int32`、`UInt32` 或 `Bool` |
+
+当代码传入的名称与任何 Payload 条目或读取方程均不匹配时，context 成员将返回 `nil`。此时，请在代码中使用默认值，例如当自定义元素没有 `max` 条目时使用 `99`。若要改为显示备用内容，则从 resolver 中返回 `nil`。
+
+以下是 `age_picker` Type 视图，它读取一个 Number、一个 Boolean、一个 Text 和一个 Image Payload 条目，以及 `user_goal` 变量：
+
+```swift showLineNumbers title="Swift"
+
+struct AgePickerView: View {
+    let context: AdaptyUICustomElementContext
+
+    @State private var age = 1
+
+    var body: some View {
+        // Number and Boolean Payload items, such as max = 10 and labels = true
+        let payload = context.payloadDictionary ?? [:]
+        let requestedMax = payload["max"] as? Double ?? 99
+        let maxAge = Int(min(max(requestedMax, 1), Double(Int32.max)))
+        let showsLabels = payload["labels"] as? Bool ?? false
+        // the equation goal = user_goal: the current value of the user_goal variable
+        let goal = context.variableValue(String.self, byKey: "goal")
+
+        VStack {
+            context.imageView("avatar")?.scaledToFit().frame(height: 80) // Image Payload item
+            context.textView("title") // Text Payload item, such as "Pick your age"
+            if let goal {
+                Text("Your goal: \(goal)")
+            }
+            Stepper(value: $age, in: 1...maxAge) {
+                Text(showsLabels ? "\(age) years" : "\(age)")
+            }
+        }
+    }
+}
+```
+
+在 resolver 中，将 context 传递给视图：
+
+```swift showLineNumbers title="Swift"
+case "age_picker":
+    return AnyView(AgePickerView(context: context))
+```
+
+## 将值发送到流程 \{#send-values-to-the-flow\}
+
+要将用户在原生视图中的输入发送到流程，请在视图的 `AdaptyUICustomElementContext` 上调用 `sendMessage(_:)` 方法。传入一个包含名称和值的字典：
+
+- **名称**：[保存值的公式](flow-custom-element-data#pass-data-from-a-custom-element-to-the-flow)中的名称，例如 `user_age = age` 中的 `age`，或 `zoom <-> map_zoom` 中的 `zoom`。
+- **值**：与变量数据类型相同的值：
+  - **String** 变量对应 `String`。
+  - **Number** 变量对应 `Int` 或 `Double`，但不包括 `Double.nan`、`Double.infinity` 和 `-Double.infinity`。
+  - **Boolean** 变量对应 `Bool`。
+
+要将所选年龄发送到 `user_age` 变量，请将 `AgePickerView` 中的 `Stepper` 视图替换为以下代码：
+
+```swift showLineNumbers title="Swift"
+Stepper(
+    value: Binding(
+        get: { age },
+        set: { newAge in
+            age = newAge
+            context.sendMessage(["age": newAge]) // the equation user_age = age
+        }
+    ),
+    in: 1...maxAge
+) {
+    Text(showsLabels ? "\(age) years" : "\(age)")
+}
+```
+
+如需从原生视图之外的应用代码发送值，请[在用于显示流程的 `AdaptyUI.FlowConfiguration` 上调用 `sendAppMessage`](flow-app-values#send-values-from-a-custom-element)，而不是使用 context 的 `sendMessage(_:)` 方法。
+
+### 在流程中使用这些值 \{#use-the-values-in-the-flow\}
+
+当你的代码发送名为 `age` 的值时，流程会将其存储在 `user_age` 变量中。包含该变量的文本元素会立即显示新值。如果某个元素设置了基于该变量的可见性条件，当新值满足条件时该元素显示，不满足时则隐藏。
+
+如需在用户确认选择后跳转到下一个屏幕或触发其他流程操作，请在该时刻发送一个值，然后为该变量添加 [**On app value** 触发器](flow-custom-element-data#use-the-saved-input-in-the-flow)。
+
+### 读取并发送同一变量 \{#read-and-send-the-same-variable\}
+
+要读取变量并向其发送新值，请[双向](flow-custom-element-data#link-a-custom-variable-both-ways-read-and-write)关联该变量。在视图下次重绘时，context 的 `variableValue(_:byKey:)` 方法会返回视图发送的值。由于视图已经显示了该值，无需再次发送，也无需为其添加动画。下面的滑块通过方程式 `zoom <-> map_zoom` 读取 `map_zoom` 变量并向其发送新值：
+
+```swift showLineNumbers title="Swift"
+
+struct ZoomSliderView: View {
+    let context: AdaptyUICustomElementContext
+
+    var body: some View {
+        // the equation zoom <-> map_zoom: the current value of the map_zoom variable
+        let zoom = context.variableValue(Double.self, byKey: "zoom") ?? 5
+
+        Slider(
+            value: Binding(
+                get: { zoom },
+                set: { newZoom in
+                    guard newZoom != zoom else { return } // the same value: send nothing
+                    context.sendMessage(["zoom": newZoom])
+                }
+            ),
+            in: 1...20,
+            step: 1
+        )
+    }
+}
+```
+
 ## 在设备上测试 \{#test-on-a-device\}
 
 流程与付费墙编辑工具无法运行你的应用代码，因此其画布只会显示备用内容。原生视图中的错误可能导致应用崩溃。在发布应用之前，请在设备上测试每一个包含自定义元素的页面：
@@ -197,14 +317,21 @@ func showExportPaywall(flow: AdaptyFlow, document: Document) async {
    - 应用在包含自定义元素的页面打开之前，已完成全局解析器的设置。
    - 若已为该流程[附加解析器](#attach-a-resolver-to-one-flow)，请确认其能针对对应的 Type 和 ID 返回视图。
 
-   如果警告未出现，请确认应用使用的是 Adapty iOS SDK 4.4 或更高版本，并且 [`Adapty.logLevel`](sdk-installation-ios#logging) 未设置为 `.error`。
-4. 若要预览备用付费墙，请将 Type 返回值设置为 `nil`，然后重新打开该页面。
+   如果警告未出现，请确认应用使用的是 Adapty iOS SDK 4.4 或更高版本，且 [`Adapty.logLevel`](sdk-installation-ios#logging) 未设置为 `.error`。
+4. 如果原生视图[发送了值](#send-values-to-the-flow)，请与该视图交互，直到它为每个名称都发送一个值。确认每个新值都出现在流程中，例如显示在文本元素里。如果某个值未能改变变量，请在 Xcode 控制台中查找 `customElementMsg` 警告，例如 `customElementMsg <screen> age_picker/main: skipped "color" (unknown key)`。该警告会说明每个被跳过的名称的原因：
+   - `unknown key`：没有任何保存值的公式使用了该名称。请对比这些公式，例如 `user_age = age` 或 `zoom <-> map_zoom`。名称区分大小写。
+   - `wrong type`：该值的数据类型与变量不匹配，例如将字符串 `"27"` 赋给 Number 类型的变量。
+   - `no message rows`：警告中提到的自定义元素（例如 `age_picker/main`）没有任何保存值的公式。若要让流程存储这些值，请在该自定义元素的 **Variables** 部分添加公式，例如 `user_age = age`。
+
+   如果 Xcode 控制台显示了其他 SDK 警告，但没有 `customElementMsg` 警告，说明流程中没有任何自定义元素包含能保存值的方程式。要让流程存储这些值，请在包含原生视图的自定义元素的 **Variables** 部分[添加方程式](flow-custom-element-data#save-user-input-to-a-custom-variable)。
+5. 若要预览备用付费墙，请为 Type 返回 `nil`，然后重新打开该页面。
 
 ## 示例 \{#examples\}
 
 每个示例展示了在编辑工具中的配置方式以及对应的应用代码：
 
-- [使用 Lottie 动画展示用户进度](custom-element-lottie-animation)：随着连续打卡天数增长而逐渐填充的环形进度条。
-- [在付费墙中展示可交互的体重目标图表](custom-element-interactive-chart)：在用户引导流程结束后的付费墙流程中展示体重目标图表。
+- [使用 Lottie 动画展示用户进度](custom-element-lottie-animation)：随着连续打卡天数增长而填充的环形进度条。
+- [在付费墙中展示可交互的体重目标图表](custom-element-interactive-chart)：付费墙流程中（位于用户引导流程之后）的体重目标图表。
 - [在流程中展示附近地点地图](custom-element-map)：展示每位用户附近健身中心的地图。
-- [在流程中消耗和出售虚拟货币](ios-virtual-currency-top-up)：钻石余额，以及玩家点击用钻石购买体力的按钮。
+- [将原生滑块的输入保存到自定义变量](custom-element-input)：一个滑块，用于将用户选择的每周锻炼次数发送到流程中。
+- [在流程中消耗和出售虚拟货币](ios-virtual-currency-top-up)：钻石余额，以及玩家用来消耗钻石换取能量的按钮。

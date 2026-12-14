@@ -1,0 +1,110 @@
+---
+title: "Migrate Adapty Capacitor SDK to v4.6"
+description: "Migrate to Adapty Capacitor SDK v4.6: pass the user's languages to createFlowView instead of one locale, and check what users see differently."
+metadataTitle: "Переход на Adapty Capacitor SDK v4.6 | Документация Adapty"
+---
+
+Чтобы обновить приложение с Adapty Capacitor SDK 4.4 до 4.6, обновите пакет `@adapty/capacitor` до версии 4.6.0 и примените все изменения из этого руководства. Если у вас версия 4.3 или более ранняя, сначала выполните [изменения для v4.4](migration-to-capacitor-sdk-44).
+
+В версии 4.6 метод `createFlowView` принимает список языков в параметре `preferredLocales` вместо необязательного кода языка в `locale`. SDK [выбирает локализацию флоу из этого списка](capacitor-localizations-and-locale-codes).
+
+:::warning
+Если не обновить код, приложение упадёт в рантайме. SDK 4.6 требует [`preferredLocales`](#replace-locale-with-the-users-languages) в каждом вызове `createFlowView`. Без `preferredLocales` метод завершается ошибкой с кодом `2009` (`encodingFailed`).
+
+После добавления `preferredLocales` SDK 4.6 точнее сопоставляет языки пользователя с локалями ваших флоу. В результате [локаль, которую видят существующие пользователи, может измениться](#what-users-see-after-the-update).
+:::
+
+## Краткий справочник \{#quick-reference\}
+
+| До | После |
+|---|---|
+| `createFlowView(flow, { locale: navigator.language })` | `createFlowView(flow, { preferredLocales })`, где `preferredLocales` из `navigator.languages` |
+| `locale`: необязательный | `preferredLocales`: обязательный |
+| Без `locale`: пользователи видят `en`, даже если язык флоу по умолчанию другой. Если `en` во флоу нет — пользователи видят локаль по умолчанию | `preferredLocales: []`: при стратегии по умолчанию все пользователи видят флоу на его локали по умолчанию |
+| Параметр стратегии отсутствует | `localizationStrategy`, необязательный. Значение по умолчанию `'auto'` подходит большинству приложений. |
+| На iOS `setFallback` и `createFlowView` завершаются ошибкой с кодом `0`, если файл отсутствует в бандле приложения | `setFallback` завершается ошибкой с кодом `2006`, а `createFlowView` — с кодом `3001` |
+
+## Обновите SDK \{#update-the-sdk\}
+
+```bash showLineNumbers
+npm install @adapty/capacitor@4.6.0
+npx cap sync
+```
+
+## Замените `locale` на языки пользователя \{#replace-locale-with-the-users-languages\}
+
+В версии 4.6 функция `createFlowView` принимает список `preferredLocales` вместо `locale`. Параметр `preferredLocales` обязателен. Если в вашем коде нет `preferredLocales` или передаётся `locale`, TypeScript выдаёт одну из следующих ошибок:
+
+- `createFlowView(flow)`: `Expected 2 arguments, but got 1.`
+- `params` без `preferredLocales`: `Property 'preferredLocales' is missing in type …`
+- `params` с `locale`: `Object literal may only specify known properties, and 'locale' does not exist in type 'CreateFlowViewParamsInput'.`
+
+Обновите каждый вызов `createFlowView`. Параметр `locale` у `getOnboarding` не меняется.
+
+SDK Adapty не считывает языки устройства самостоятельно. Чтобы получить языки в том порядке, который задал пользователь, используйте [`navigator.languages`](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/languages).
+
+```diff showLineNumbers
++ const preferredLocales = [...navigator.languages];
++
+- const view = await createFlowView(flow, { locale: navigator.language });
++ const view = await createFlowView(flow, { preferredLocales });
+```
+
+То, что ваше приложение передавало в версии 4.4, определяет, что передавать в версии 4.6:
+
+- Если ваше приложение передавало значение устройства, например `navigator.language`, передавайте вместо него список из `navigator.languages`. Удалите любой код, который преобразовывал это значение: регистр и разделители не имеют значения в версии 4.6.
+- Если ваше приложение передавало язык, выбранный пользователем в приложении, поставьте его первым: `[selectedLanguage, ...navigator.languages]`. Если флоу из Flow & Paywall Builder не поддерживает этот язык, SDK попробует языки из WebView.
+- Если ваше приложение передавало фиксированный код, например `'fr'`, поместите его в список: `preferredLocales: ['fr']`.
+- Если ваше приложение создавало вью флоу без `locale`, добавьте `preferredLocales` со списком из `navigator.languages`. Чтобы отображался `en`, как в версии 4.4, передайте `['en']` вместо этого.
+
+Чтобы показывать флоу на языке интерфейса вашего приложения, а не устройства, передавайте только этот язык. Для сравнения двух списков читайте [Передача языков пользователя в SDK](capacitor-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk).
+
+Чтобы всем пользователям показывался флоу с локалью по умолчанию, используйте стратегию по умолчанию и передайте пустой список: `preferredLocales: []`.
+
+Передавать `localizationStrategy` не обязательно. Без него SDK использует `'auto'`, что подходит для флоу из Flow & Paywall Builder и для пейволов из старого Paywall Builder. [Другие стратегии](capacitor-localizations-and-locale-codes#select-a-localization-strategy) меняют способ сопоставления языков в SDK.
+
+## Что видят пользователи после обновления \{#what-users-see-after-the-update\}
+
+В следующей таблице сравниваются локали, которые пользователи видят на SDK 4.4 и SDK 4.6, при значении `localizationStrategy` по умолчанию:
+
+| Приложение передаёт | Флоу содержит | 4.4 | 4.6 |
+|---|---|---|---|
+| Без языков: нет `locale` в 4.4, `[]` в 4.6 | Любые локали | `en`, если флоу его содержит; иначе — локаль по умолчанию | Локаль по умолчанию |
+| Код с другим регистром или разделителем, например `pt_BR` | `pt-BR` | Локаль по умолчанию | `pt-BR` |
+| Региональный код, например `pt-BR` | Язык без региона, например `pt` | Локаль по умолчанию | `pt` |
+| Региональный код, подразумевающий скрипт, например `zh-TW` | Скрипт, например `zh-hant` | Локаль по умолчанию | `zh-hant`; для пейволов из старого Paywall Builder — локаль по умолчанию |
+| `locale: 'fr'` в 4.4, `preferredLocales: ['fr', 'de']` в 4.6 | `de`, но не `fr` | Локаль по умолчанию | `de`; для пейволов из старого Paywall Builder — локаль по умолчанию |
+
+Версии приложения на SDK 4.1–4.4 сохраняют точное сопоставление с вашими флоу до тех пор, пока пользователи не обновят приложение.
+
+:::important
+Точное сопоставление SDK v4.4 нельзя воспроизвести с помощью стратегии `legacy`. Ожидайте расхождений в том, что видят пользователи — новые совпадения должны обеспечить лучший опыт для большинства из них.
+:::
+
+Чтобы узнать, какая локализация отображается на устройстве, читайте `view.locale`. О процедуре тестирования читайте в разделе [Тестирование локализации, которую видит пользователь](capacitor-localizations-and-locale-codes#test-which-localization-a-user-sees).
+
+## Проверьте локали ваших флоу \{#review-the-locales-of-your-flows\}
+
+SDK 4.6 отображает опубликованные флоу с текущими локалями. Чтобы показывать пользователям флоу на нужном языке, соблюдайте три правила:
+
+- Переведите локаль по умолчанию полностью. Пользователи видят её, если флоу не содержит их языка. Чтобы просмотреть или изменить локаль по умолчанию, читайте [Установить локаль по умолчанию](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale).
+- Для версий приложения на Capacitor SDK 4.1–4.4 сохраняйте все передаваемые ими коды локалей. Эти приложения сопоставляют код точно.
+- Чтобы показывать флоу с `zh` на устройствах с традиционным китайским, добавьте [`zh-hant`](capacitor-localizations-and-locale-codes#select-codes-for-chinese-spanish-and-portuguese). SDK 4.6 сопоставляет `zh` только с упрощённым китайским. Без подходящей локализации традиционного китайского пользователи на таких устройствах увидят следующий предпочитаемый ими язык, который есть во флоу, или локаль по умолчанию.
+
+## Отображение и закрытие представлений на iOS \{#present-and-close-views-on-ios\}
+
+Начиная с SDK 4.6, iOS-приложения считают представление флоу или онбординга активным, пока поверх него открыт встроенный браузер или диалоговое окно:
+
+- Вызов `present()` для такого представления завершается с ошибкой `AdaptyError` с кодом `3001` (`wrongParam`) — как и для любого уже показанного представления.
+- Вызов `dismiss()` закрывает представление вместе с браузером или диалоговым окном.
+
+## Обработка кодов ошибок для отсутствующих файлов на iOS \{#handle-the-error-codes-of-missing-files-on-ios\}
+
+Начиная с SDK 4.6, iOS-приложения получают специальный код ошибки, если файл, указанный в приложении, отсутствует в бандле:
+
+| Вызов | Файл | Код в 4.4 | Код в 4.6 |
+|---|---|---|---|
+| `adapty.setFallback` | iOS-файл [резервного пейвола](capacitor-use-fallback-paywalls) | `0` (`unknown`) | `2006` (`decodingFailed`) |
+| `createFlowView` | Локальный файл в [`customAssets`](capacitor-get-pb-paywalls#customize-assets) | `0` (`unknown`) | `3001` (`wrongParam`) |
+
+Если ваш код сравнивает код ошибки этих вызовов с `0`, сравнивайте его с кодами 4.6 вместо этого.

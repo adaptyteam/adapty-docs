@@ -1,0 +1,90 @@
+---
+title: "Save input from a native slider to a custom variable"
+description: "Add a custom slider input, and send each selected value from its native view to a variable in the open flow."
+metadataTitle: "Save input from a native slider to a custom variable | iOS SDK | Adapty Docs"
+---
+
+Follow this recipe to include a slider in a flow. Users pick their weekly workout goal on the slider. The flow saves the goal to a [custom variable](flow-custom-element-data#save-user-input-to-a-custom-variable). Text on the same screen shows the goal right away. Your app renders the slider as a native SwiftUI view in a [custom element](flow-custom-elements).
+
+## Before you start
+
+- Update your app to Adapty iOS SDK 4.4 or later. Earlier SDK versions show the [fallback content](flow-custom-elements#set-fallback-content) for every custom element.
+- Set up your app to [fetch](get-pb-paywalls) and [display](ios-present-paywalls) flows.
+
+<CustomElementInputBuilderSetup />
+
+## 3. Create the slider view
+
+To display a native slider instead of the fallback buttons, create a SwiftUI view with a slider from `1` to `7`. Each time the user drags or taps to a new value, the view sends the value to the flow, with the name `workouts`:
+
+```swift showLineNumbers title="Swift"
+import AdaptyUIBuilder
+import SwiftUI
+
+struct WorkoutSliderView: View {
+    let context: AdaptyUICustomElementContext
+
+    @State private var workouts = 3.0
+
+    var body: some View {
+        Slider(
+            value: Binding(
+                get: { workouts },
+                set: { newValue in
+                    workouts = newValue
+                    // the equation weekly_workouts = workouts writes this value
+                    context.sendMessage(["workouts": Int(newValue)])
+                }
+            ),
+            in: 1...7,
+            step: 1
+        )
+        .padding(.horizontal)
+    }
+}
+```
+
+To send a value from app code outside the native view, [call `sendAppMessage` on the `AdaptyUI.FlowConfiguration` that your app used to show the flow](flow-app-values#send-values-from-a-custom-element), instead of the `sendMessage` method of the context.
+
+## 4. Match the slider to the custom element
+
+If your app already sets an [app-wide resolver](ios-flow-custom-elements#set-an-app-wide-resolver), update that resolver to return `WorkoutSliderView` when the Type is `workout_slider` and the ID is `weekly_workout_slider`. If you already pass a [resolver to this flow](ios-flow-custom-elements#attach-a-resolver-to-one-flow), update that resolver in the same way.
+
+Otherwise, write a [resolver](ios-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) that returns `WorkoutSliderView` when the Type is `workout_slider` and the ID is `weekly_workout_slider`. The resolver also passes the custom element context to the view:
+
+```swift showLineNumbers title="Swift"
+import AdaptyUIBuilder
+import SwiftUI
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        guard type == "workout_slider", id == "weekly_workout_slider" else {
+            return nil // another custom element: show the fallback
+        }
+        return AnyView(WorkoutSliderView(context: context))
+    }
+}
+```
+
+To use the resolver in every flow, set it at app launch:
+
+```swift showLineNumbers title="Swift"
+import AdaptyUI
+
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+## 5. Test on a device
+
+The Flow & Paywall Builder can't run your app code, so its canvas only shows the fallback. To preview the slider:
+
+1. [Publish the flow](builder-save-publish). To see the latest published version instead of a cached one, register the device as a [test device](test-devices).
+2. Run a build of your app that includes the resolver. Open the screen, drag or tap the slider to `5`, and verify that the **Text** element shows `Target: 5 workouts per week`.
+
+To test the fallback, change the resolver to return `nil` when the Type is `workout_slider` and the ID is `weekly_workout_slider`. Run the app again and open the flow. Tap the **Set target to 5** button and verify that the **Text** element shows `Target: 5 workouts per week`.
+
+To find out why the fallback appears instead of the slider, or why the **Text** element doesn't show the selected number of workouts, follow the instructions in the [Test on a device](ios-flow-custom-elements#test-on-a-device) section of the iOS guide.

@@ -1,0 +1,171 @@
+---
+title: "Lưu dữ liệu nhập từ thanh trượt gốc vào biến tùy chỉnh"
+description: "Thêm đầu vào thanh trượt tùy chỉnh và gửi từng giá trị được chọn từ giao diện gốc của nó đến một biến trong flow đang mở."
+metadataTitle: "Lưu dữ liệu nhập từ thanh trượt gốc vào biến tùy chỉnh | Android SDK | Tài liệu Adapty"
+---
+
+Làm theo hướng dẫn này để thêm thanh trượt vào một flow. Người dùng chọn mục tiêu tập luyện hàng tuần trên thanh trượt. Flow lưu mục tiêu đó vào một [biến tùy chỉnh](flow-custom-element-data#save-user-input-to-a-custom-variable). Văn bản trên cùng màn hình hiển thị mục tiêu ngay lập tức. Ứng dụng của bạn render thanh trượt dưới dạng native Android view trong một [custom element](flow-custom-elements).
+
+## Trước khi bắt đầu \{#before-you-start\}
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+- Cập nhật ứng dụng lên Adapty Android SDK 4.4 trở lên. Các phiên bản SDK cũ hơn sẽ hiển thị [nội dung dự phòng](flow-custom-elements#set-fallback-content) cho mọi phần tử tùy chỉnh.
+- Thiết lập ứng dụng để [tải](android-get-pb-paywalls) và [hiển thị](android-present-paywalls) flow.
+- Thiết lập Jetpack Compose với Material 3 trong module ứng dụng của bạn (`androidx.compose.material3:material3`). Slider view trong hướng dẫn này là một composable.
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+- Cập nhật ứng dụng của bạn lên Adapty Android SDK 4.4 trở lên. Các phiên bản SDK cũ hơn sẽ hiển thị [nội dung dự phòng](flow-custom-elements#set-fallback-content) cho mọi phần tử tùy chỉnh.
+- Thiết lập ứng dụng của bạn để [lấy](android-get-pb-paywalls) và [hiển thị](android-present-paywalls) các flow.
+
+</TabItem>
+</Tabs>
+
+<CustomElementInputBuilderSetup />
+
+## 3. Tạo slider view \{#3-create-the-slider-view\}
+
+Để hiển thị slider native thay vì các nút dự phòng, hãy tạo slider đó trong code ứng dụng của bạn, với các giá trị từ `1` đến `7`. Mỗi khi người dùng kéo hoặc chạm vào một giá trị mới, slider sẽ gửi giá trị đó vào flow với tên `workouts`:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+
+@Composable
+fun WorkoutSlider(context: AdaptyCustomElementContext) {
+    var workouts by remember { mutableFloatStateOf(3f) }
+
+    Slider(
+        value = workouts,
+        onValueChange = { newValue ->
+            workouts = newValue
+            // the equation weekly_workouts = workouts writes this value
+            context.send(mapOf("workouts" to newValue.roundToInt()))
+        },
+        valueRange = 1f..7f,
+        steps = 5, // 5 intermediate stops between 1 and 7
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    )
+}
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers title="Java"
+
+public class WorkoutSliderView extends SeekBar {
+    public WorkoutSliderView(Context context, AdaptyCustomElementContext elementContext) {
+        super(context);
+        setMax(6); // 0..6 maps to 1..7 workouts per week
+        setProgress(2); // initial value: 3
+
+        setOnSeekBarChangeListener(new OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (fromUser) {
+                    // the equation weekly_workouts = workouts writes this value
+                    elementContext.send(Collections.singletonMap("workouts", progress + 1));
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {}
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+Để gửi giá trị từ code ứng dụng bên ngoài native view, [hãy gọi `sendAppMessage` trên `AdaptyUI.FlowConfiguration` mà ứng dụng của bạn đã dùng để hiển thị flow](flow-app-values#send-values-from-a-custom-element), thay vì dùng phương thức `send` của context.
+
+## 4. Khớp slider với custom element \{#4-match-the-slider-to-the-custom-element\}
+
+Nếu ứng dụng của bạn đã thiết lập một [resolver toàn app](android-flow-custom-elements#display-views-in-every-flow), hãy cập nhật resolver đó để trả về slider khi Type là `workout_slider` và ID là `weekly_workout_slider`. Nếu bạn đã truyền một [resolver cho flow này](android-flow-custom-elements#display-data-for-one-flow), hãy cập nhật resolver đó theo cách tương tự.
+
+Nếu không, hãy viết một [resolver](android-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) trả về slider khi Type là `workout_slider` và ID là `weekly_workout_slider`. Resolver cũng truyền context của phần tử tùy chỉnh vào slider:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+
+class CustomElementsResolver : AdaptyCustomElementsResolver {
+    override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
+        if (type == "workout_slider" && id == "weekly_workout_slider") {
+            AdaptyCustomElementContent.compose { elementContext -> WorkoutSlider(elementContext) }
+        } else {
+            null // another custom element: show the fallback
+        }
+}
+```
+
+Để sử dụng resolver trong mọi flow, hãy thiết lập nó trong phương thức `onCreate` của class `Application`:
+
+```kotlin showLineNumbers title="Kotlin"
+
+class App : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+    }
+}
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers title="Java"
+
+public class CustomElementsResolver implements AdaptyCustomElementsResolver {
+    @Override
+    public AdaptyCustomElementContent resolve(String type, String id) {
+        if (type.equals("workout_slider") && id.equals("weekly_workout_slider")) {
+            return AdaptyCustomElementContent.view(
+                    (context, elementContext) -> new WorkoutSliderView(context, elementContext)
+            );
+        }
+        return null; // another custom element: show the fallback
+    }
+}
+```
+
+Để sử dụng resolver trong mọi flow, hãy đặt nó trong phương thức `onCreate` của class `Application`:
+
+```java showLineNumbers title="Java"
+
+public class App extends Application {
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        AdaptyUI.setCustomElementsResolver(new CustomElementsResolver());
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+Nếu bạn tạo class `Application` cho ví dụ này, hãy đặt thuộc tính `android:name` của phần tử `<application>` trong `AndroidManifest.xml` thành class này.
+
+## 5. Kiểm tra trên thiết bị \{#5-test-on-a-device\}
+
+Flow & Paywall Builder không thể chạy code ứng dụng của bạn, vì vậy canvas chỉ hiển thị fallback. Để xem trước slider:
+
+1. [Publish flow](builder-save-publish). Để xem phiên bản đã publish mới nhất thay vì phiên bản được lưu trong bộ nhớ đệm, hãy đăng ký thiết bị làm [thiết bị test](test-devices).
+2. Chạy một bản build ứng dụng có bao gồm resolver. Mở màn hình, kéo hoặc nhấn slider đến `5`, và xác nhận rằng phần tử **Text** hiển thị `Target: 5 workouts per week`.
+
+Để kiểm tra fallback, hãy thay đổi resolver để trả về `null` khi Type là `workout_slider` và ID là `weekly_workout_slider`. Chạy lại ứng dụng và mở flow. Nhấn nút **Set target to 5** và xác nhận rằng phần tử **Text** hiển thị `Target: 5 workouts per week`.
+
+Để tìm hiểu tại sao fallback xuất hiện thay vì slider, hoặc tại sao phần tử **Text** không hiển thị số lượng buổi tập đã chọn, hãy làm theo hướng dẫn trong phần [Kiểm tra trên thiết bị](android-flow-custom-elements#test-on-a-device) của hướng dẫn Android.

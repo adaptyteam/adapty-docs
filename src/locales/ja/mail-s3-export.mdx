@@ -1,0 +1,242 @@
+---
+title: "Adapty Mail のデータを S3 にエクスポートする"
+description: "Adapty Mail のメールイベント、およびそのメールに起因する購入・サブスクリプションイベントを、Amazon S3、Cloudflare R2、またはその他の S3 互換ストレージへ日次 CSV ファイルとしてエクスポートします。"
+metadataTitle: "データを S3 にエクスポートする | Adapty Mail | Adapty ドキュメント"
+---
+
+Adapty Mail は、Amazon S3、Cloudflare R2、またはその他の S3 互換ストレージ内のお客様所有のバケットに CSV ファイルとしてデータを保存できます。毎日 UTC 04:00 に、Adapty Mail は前日に受信したイベントを以下のいずれかまたは両方のファイルに保存します。
+
+- **Transactions**: Adapty Mail がメールに帰属させた購入・サブスクリプションイベント（サブスクリプション開始、更新、キャンセル、返金など）。各行には帰属メールと、そのキャンペーンの ID が含まれます。
+- **Email events**: Adapty Mail が送信した各メールと、その後の動向（開封、クリック、バウンス、苦情、配信停止、[ダブルオプトイン](mail-double-opt-in)確認など）。
+
+トランザクションファイルを使用して、独自のBIツールやデータウェアハウスでメールの収益を分析できます。メールイベントファイルを使用して、メールのエンゲージメントを分析したり、メールがバウンスしたとき、受信者が苦情を申し立てたとき、または購読解除したときにCRMを更新したりできます。
+
+## 始める前に \{#before-you-start\}
+
+以下を準備してください：
+
+- **バケット**: Amazon S3、Cloudflare R2、またはS3互換APIを持つ別のストレージに作成します。ファイルには受信者のメールアドレスが含まれるため、バケットはプライベートに設定してください。
+- **アクセスキー**: バケットにオブジェクトを書き込めるアクセスキーIDとシークレットアクセスキーを作成します。Adapty Mailはバケットへのファイル書き込みのみを行います。
+    - **Amazon S3**: バケットのオブジェクト（`arn:aws:s3:::<bucket>/*`）に対して`s3:PutObject`を許可するIAMポリシーで十分です。キーをバケットの特定フォルダに制限するには、`arn:aws:s3:::<bucket>/<folder>/*`を使用します。AWSでの手順については、[Amazon S3認証情報の作成方法](s3-exports#how-to-create-amazon-s3-credentials)を参照してください。
+
+## エクスポートの設定 \{#set-up-the-export\}
+
+1. Adapty Mail で、**Integrations** > **S3 storage** に移動します。
+2. **Storage** リストでストレージを選択し、バケットの場所を指定します：
+    - **Amazon S3**：**Bucket region** リストで、バケットを作成したリージョンを選択します。
+    - **Cloudflare R2**：**Cloudflare account ID** フィールドに、アカウント ID を入力します。ID は32文字です。R2 の概要ページで確認できます。
+    - **Custom (S3-compatible)**：**Endpoint URL** フィールドに、`https://` とストレージのホスト名を入力します（例：`https://storage.example.com`）。バケット名やパスは含めないでください。ストレージは以下の条件を満たす必要があります：
+        - インターネットからの HTTPS リクエストを受け付けること。
+        - `https://storage.example.com/<bucket>/<file>` のように、パスにバケット名を含むリクエストを受け付けること。
+        - `us-east-1` リージョン向けに署名されたリクエストを受け付けること。
+3. **Access key ID**、**Secret access key**、**Bucket name** フィールドに入力します。
+4. ファイルをフォルダ内に保存する場合は、**Folder inside the bucket** フィールドに `adapty-mail` や `exports/adapty-mail` のようなフォルダのパスを入力します。
+
+    エクスポートは1つのAdapty Mailプロジェクトのみ対象です。複数のプロジェクトを同じバケットにエクスポートする場合は、プロジェクトごとに専用フォルダーを作成してください。ファイル名にはプロジェクト名が含まれないため、同じフォルダーに複数のプロジェクトのファイルを置くと、互いに上書きされます。
+
+<ZoomImage id="mail-s3-export-settings.webp" width="500px" alt="The S3 storage page with the storage, the bucket region, the access key, the bucket name, and the folder filled in" />
+
+5. **Files to export** で、エクスポートする各ファイルのカードを選択します。選択したカードには **Events in the file** チェックボックスが表示されます。各ファイルに含めるイベントを選択してください。各ファイルの内容については、[エクスポートされたファイル](#the-exported-files)を参照してください。
+
+    <ZoomImage id="mail-s3-export-files.webp" width="500px" alt="The Files to export block with the Transactions and Email events cards and the events selected in each" />
+
+6. **Save** をクリックします。
+
+**Save** をクリックするたびに、Adapty Mail は設定を検証します。具体的には、ステップ 4 で指定したフォルダー、またはバケットのルートに `adapty_mail_export_check.txt` というテストファイルを書き込みます。このテストファイルはバケット内に残り続けます。ストレージがテストファイルの書き込みを拒否した場合、Adapty Mail は設定を保存せず、**S3 storage** ページの該当フィールドの下にその理由が表示されます。各理由への対処方法については、[エクスポート履歴を確認する](#review-the-export-history)を参照してください。
+
+日次エクスポートは実行前日のファイルを保存するため、最初のファイルは翌日の04:00 UTC以降に表示されます。今すぐエクスポートを確認するには、**Manual export** の **Export** をクリックします。デフォルトでは、**From** と **To** フィールドに前日の日付が表示されます。ファイルは数分後に **Export history** に表示されます。過去の日付のファイルを取得するには、[手動でエクスポート](#export-past-days)してください。
+
+## 過去の日付のデータをエクスポートする \{#export-past-days\}
+
+日次エクスポートは前日のファイルのみを保存します。それより前の日付のファイルを受け取るには、手動でエクスポートしてください。たとえば次のような場合です：
+
+- エクスポートを設定した後、または一時停止から再開した後。
+- Adapty Mail がファイルの保存に失敗した後。
+- ファイルやそのイベントに変更を保存した後。
+
+過去のデータをエクスポートするには、**S3 storage** ページの **Manual export** セクションに移動します。このセクションは、[エクスポートを設定](#set-up-the-export)した後に表示されます。**From** フィールドに開始日、**To** フィールドに終了日を選択し、**Export** をクリックします。数分後にエクスポート履歴にファイルが表示されます。
+
+- **範囲**: 1回のエクスポートにつき最大31日間。UTC基準で過去のいずれかの日から昨日まで。より長い期間をエクスポートするには、複数回に分けて実行してください。
+- **ファイル**: 各日付について、**Files to export** で選択されたファイルが、選択されたイベントとともに保存されます。手動エクスポートは保存済みの設定を使用するため、**Export** をクリックする前に必ず **Save** をクリックしてください。
+- **既存ファイル**: 同じ日付のファイルがバケット内にすでに存在する場合、Adapty Mail はそのファイルを上書きします。
+- **エクスポートの一時停止中**: 日次エクスポートが一時停止されている間も、手動エクスポートは動作します。
+
+## エクスポート履歴を確認する \{#review-the-export-history\}
+
+**S3 storage** ページの **Export history** には、Adapty Mail が保存を試みた最新60件のファイルが新しい順に表示されます。各行は1日分の1ファイルに対応します。同じ日を再度エクスポートすると、新しい行が上部に追加され、古い行はその下に残ります。両方のファイルを含む31日分のエクスポートでは62行になるため、すべての履歴が表示されるわけではありません。各行には次の列があります:
+
+- **Data for**: ファイルが対象とする日付。
+- **File**: ファイル名。
+- **Status**: **Saved**（保存済み）、または **Failed**（失敗）と失敗の理由。
+- **Exported at**: Adapty Mail がファイルを保存しようとした日時（ブラウザのタイムゾーン）。
+
+<ZoomImage id="mail-s3-export-history.webp" width="700px" alt="2日分の保存済みファイルと「Access denied」を理由とする2件の失敗ファイルが表示されたエクスポート履歴" />
+
+Adapty Mail は、失敗したファイルの再送を試みず、失敗を通知することもありません。失敗を検知するには、毎日のファイルがバケットに届いているか確認してください。イベントがない日もファイルは存在します。ある日分のデータを復旧するには、原因を修正してから[その日分を手動でエクスポート](#export-past-days)してください。
+
+| 理由 | 対処方法 |
+| --- | --- |
+| **The storage does not know this access key ID** | アクセスキーが削除された場合は、新しいアクセスキーを作成し、そのアクセスキー ID とシークレットアクセスキーを入力してください。それ以外の場合は、**Access key ID** フィールドを修正してください。 |
+| **The storage did not accept the secret access key** | シークレットアクセスキーを再入力してください。 |
+| **The bucket does not exist** | **Bucket name** フィールドを修正してください。 |
+| **Access denied: the keys may not write to this bucket** | アクセスキーがバケットにオブジェクトを書き込めるよう許可してください。 |
+| **The bucket is in another region** | Amazon S3 の場合は、**Bucket region** リストでバケットのリージョンを選択してください。カスタムストレージの場合は、`us-east-1` リージョン向けに署名されたリクエストをストレージが受け付けることを確認してください。 |
+| **Could not reach the storage** | ストレージがインターネットから到達可能であることを確認してください。 |
+| **Could not find this address** | **Cloudflare account ID** または **Endpoint URL** フィールドを修正してください。 |
+| **The address must be reachable from the internet** | インターネットから到達可能なストレージのアドレスを入力してください。Adapty Mail はプライベートネットワーク内のアドレスには接続しません。 |
+| **The storage did not accept the file**（括弧内にコードあり） | お使いのストレージのドキュメントでそのコードを調べてください。 |
+| **Could not write to the bucket**（詳細情報が続く場合） | 詳細情報に原因が示されます（例：無効なバケット名）。**Bucket name** フィールドまたはストレージのアドレスを修正してください。 |
+
+## エクスポートを一時停止または削除する \{#pause-or-delete-the-export\}
+
+- **一時停止**: 毎日のエクスポートを停止しつつ設定を保持するには、**S3 storage** ページ上部のスイッチをオフにしてから **Save** をクリックします。一時停止中の日分はAdapty Mailによってエクスポートされません。エクスポートを再開した後にその日数分のファイルを受け取るには、[手動でエクスポート](#export-past-days)してください。一時停止を保存する際にストレージが[テストファイル](#set-up-the-export)を拒否した場合（たとえばアクセスキーを削除した場合）は、一時停止ではなくエクスポート自体を削除してください。
+- **削除**: 毎日のエクスポートを停止してキーと設定を消去するには、**S3 storage** ページ上部のゴミ箱アイコンをクリックし、**Delete integration** をクリックします。Adapty Mailはバケット内のファイルを削除しません。Adapty Mailはエクスポート履歴を保持しており、エクスポートを再設定すると履歴が再び表示されます。
+
+## エクスポートされるファイル \{#the-exported-files\}
+
+Adapty Mail は両方のファイルを、テストファイル `adapty_mail_export_check.txt` と同じフォルダに保存します。各ファイルは、その内容と対象日にちなんで命名されます。トランザクションのみ、またはメールイベントのみを読み込むには、ファイル名で選択してください：
+
+- `transactions_YYYY-MM-DD.csv`
+- `email_events_YYYY-MM-DD.csv`
+
+以下のルールは両方のファイルに適用されます：
+
+- **日付はAdapty Mailがイベントを受信した日**: ファイルには、ファイル名の日付の00:00:00〜23:59:59 UTC（協定世界時）にAdapty Mailが受信したイベントが含まれています。Adapty Mailがイベントの発生より遅れてイベントを受信する場合があります（例：ストアが購入を遅れて報告した場合）。イベントが発生した日ごとに集計するには、`event_datetime`でグループ化し、翌日以降のファイルも含めてください。[Analytics](mail-analytics#pick-a-time-range)ページの**Event date**オプションも同じ方法でイベントを集計します。
+- **1行目は列名**: イベントがない日でもファイルは作成され、その行だけが含まれます。
+- **時刻はUTC**: ISO 8601形式で記述されます（例：`2026-12-02T14:17:00+00:00`）。秒以下の小数（6桁）が含まれる場合もあります（例：`2026-12-02T14:17:00.482913+00:00`）。1つの列に両方の形式が混在することがあります。
+- **新しい列は末尾に追加**: Adapty Mailは既存の最後の列の後に新しい列を追加することがあります。既存の列の順序は変わりません。再度エクスポートしたファイルには新しい列が含まれますが、バケット内の古いファイルには含まれません。すべてのファイルを読み込むには、1行目の列名を使用してください。
+- **ファイルは標準的なCSV**: UTF-8エンコードで、値の区切りはカンマ、各行の末尾は`\r\n`です。カンマ、ダブルクォート、改行を含む値はダブルクォートで囲まれ、値内のダブルクォートは二重になります。空のセルは、そのイベントにその列の値がないことを意味します。
+- **同じ日の新しいエクスポートは既存のファイルを上書き**: 新しいファイルにはエクスポート時点のデータが含まれます。例えば、以前のエクスポート後に削除されたプロファイルの`email`は空になり、ファイルには現在選択されているイベントのみが含まれます。各行には独自のIDがありません。ある日のデータを再読み込みするには、その日の以前のファイルから読み込んだ行を削除してから、新しいファイルを読み込んでください。
+
+### 両方のファイルに共通の列 \{#columns-in-both-files\}
+
+| カラム | 説明 |
+| --- | --- |
+| `event_type` | 発生したイベント。値はファイルによって異なります。[トランザクション](#transactions)と[メールイベント](#email-events)を参照してください。 |
+| `event_datetime` | イベントが発生した日時。 |
+| `received_at` | Adapty Mail がイベントを受信した日時。 |
+| `profile_id` | Adapty Mail における[プロファイル](mail-profiles)の ID。Adapty のプロファイル ID やカスタマーユーザー ID とは異なります。 |
+| `email` | エクスポート時点でのプロファイルのメールアドレス。エクスポート前に削除されたプロファイルの場合は空になります。 |
+| `purpose_id` | キャンペーンの[目的](mail-purposes)の ID。 |
+| `segment_id` | メールを送信したフローの[セグメント](mail-segments)の ID。組み込みの[**All Users**](mail-segments#the-all-users-system-segment)セグメントの場合、ID は `00000000-0000-0000-0000-000000000000` になります。 |
+| `ab_test_id` | そのメールが属する [A/B テスト](mail-ab-testing)の ID。常に値が入ります。1 つのキャンペーンを送信するフローは、1 つのバリエーションを持つ A/B テストとしてキャンペーンを実行します。**A/B Tests** ページにはそのようなテストは表示されません。 |
+| `ab_test_variation_id` | その A/B テストのバリエーションの ID。 |
+| `campaign_id` | キャンペーンの ID。 |
+| `campaign_email_id` | キャンペーン内のメールの ID。このメールのすべての受信者は同じ ID を持ちます。 |
+| `language` | メールの言語コード（例：`en`、`fil`、`pt-BR`）。 |
+| `email_order` | シーケンス内でのメールの位置。1 から始まります。 |
+| `scheduled_execute_at` | メールが送信予定だった日時。[Analytics](mail-analytics#pick-a-time-range) ページの **Send date** オプションはこの時刻でイベントをカウントします。 |
+
+バケット内の既存のファイルには、後で削除したプロファイルのアドレスが残り続けます。たとえば削除リクエストに対応するためにそのアドレスも消したい場合は、[対象の日付を再エクスポートしてください](#export-past-days)。新しいファイルでは、削除されたプロファイルの `email` が空になります。
+
+### データファイルを結合する \{#join-the-files-with-your-data\}
+
+ファイルには Adapty プロファイル ID やカスタマーユーザー ID が含まれていません。他のデータとファイルを結合するには、次の列を照合してください。
+
+- **ユーザー**: `email` をデータ内のメールアドレスと照合します。Adapty Mail はプロファイルのメールアドレスを変更できません。削除されたプロファイルの `email` は空になるため、最初にユーザーを照合した時点でその `profile_id` を保存してください。
+- **プロファイルのその他の ID**: プロファイルの Adapty プロファイル ID やその他の外部 ID を確認するには、[Profiles](mail-profiles) でその `profile_id` を検索してください。プロファイルページの **External Profile IDs** にそれらが一覧表示されます。
+- **名前**: ファイルには名前ではなく ID が含まれています。キャンペーン、セグメント、目的、または A/B テストの ID は、Adapty Mail 上のそのページのアドレスに含まれています（例：`campaigns/<campaign_id>/edit`）。
+- **フロー**: ファイルにはフロー ID がありません。1 つの目的に対して各セグメントのフローは最大 1 つなので、`purpose_id` と `segment_id` の組み合わせでフローを特定できます。
+
+### トランザクション \{#transactions\}
+
+トランザクションファイルには、Adapty Mail が[メールにアトリビュートした](mail-analytics#revenue-attribution)サブスクリプションまたは購入イベントが1行ずつ記録されます。メールにアトリビュートされていないイベントはファイルに含まれません。Adapty Mail は、同じサブスクリプションおよびプロダクトに対する以前の支払いのメールアドレスに更新をアトリビュートします。メールが開始した各サブスクリプションの更新は、新たなクリックがなくてもファイルに含まれます。
+
+このファイルには、すべての[共通カラム](#columns-in-both-files)と以下のカラムが含まれます：
+
+| カラム | 説明 |
+| --- | --- |
+| `store` | トランザクションの送信元ストア（例：`app_store`、`play_store`、`stripe`）。 |
+| `store_product_id` | ストア内のプロダクトID。 |
+| `store_transaction_id` | ストア内のトランザクションID。 |
+| `store_original_transaction_id` | サブスクリプションの最初のトランザクションのID。買い切り購入の場合は、そのトランザクション自体のID。 |
+| `purchased_at` | トランザクションが実行された日時。 |
+| `originally_purchased_at` | サブスクリプションの最初のトランザクションが実行された日時。 |
+| `price_usd` | トランザクションの金額（米ドル）。返金の場合は負の値になります。`subscription_renewal_cancelled` や `subscription_expired` など、支払いや返金以外のイベントには値が入りません。また、金額なしで届いた支払いや返金の場合も空になることがあります。 |
+
+`event_type` には以下のいずれかの値が入ります:
+
+| 値 | チェックボックス | 説明 |
+| --- | --- | --- |
+| `subscription_started` | **Subscription started** | ユーザーがサブスクリプションを開始した。 |
+| `subscription_renewed` | **Subscription renewed** | サブスクリプションが次の期間に更新された。 |
+| `subscription_renewal_cancelled` | **Renewal cancelled** | ユーザーが自動更新をオフにした。有料期間の終了まではアクセスが継続され、その後失効する。 |
+| `subscription_renewal_reactivated` | **Renewal resumed** | 期間終了前にユーザーが自動更新を再度オンにした。 |
+| `billing_issue_detected` | **Billing issue** | 更新時の請求に失敗した。ストアが再度請求を試みる。 |
+| `entered_grace_period` | **Entered grace period** | 請求失敗後、ストアが再試行する数日間アクセスが継続される（グレース期間）。 |
+| `subscription_refunded` | **Subscription refunded** | ストアがサブスクリプションの料金を返金した。 |
+| `subscription_expired` | **Subscription expired** | サブスクリプションへのアクセスが終了した。 |
+| `non_subscription_purchase` | **One-time purchase** | ユーザーが買い切り購入を行った。 |
+| `non_subscription_purchase_refunded` | **One-time purchase refunded** | ストアが買い切り購入を返金した。 |
+
+`price_usd` のすべての行の合計が、収益から返金を差し引いた値になります。[Analytics](mail-analytics#whats-tracked) ページの **Revenue** は `subscription_started`、`subscription_renewed`、`non_subscription_purchase` の行のみを合算するため、返金によって値が下がることはありません。
+
+列は次の順序で並んでいます：
+
+```text
+event_type,event_datetime,received_at,store,store_product_id,store_transaction_id,store_original_transaction_id,purchased_at,originally_purchased_at,price_usd,profile_id,purpose_id,segment_id,ab_test_id,ab_test_variation_id,campaign_id,campaign_email_id,language,email_order,scheduled_execute_at,email
+```
+
+### メールイベント \{#email-events\}
+
+メールイベントファイルには、Adapty Mail が送信した各メールのイベントが1行ずつ記録されます。**Send test email** で送信したメールのイベントはファイルに含まれません。
+
+このファイルには、すべての[共通カラム](#columns-in-both-files)と以下のカラムが含まれます。
+
+| カラム | 説明 |
+| --- | --- |
+| `event_subtype` | イベントの詳細：メールがバウンスした理由、苦情の内容、またはクリックされたリンク。その他のイベントでは空になります。`bounce`、`complaint`、`click` の値も空になる場合があります（例：Adapty Mail が認識していない理由でイベントが発生した場合など）。 |
+| `scheduled_email_id` | 1つのプロファイルに送信された1通のメールのID。そのメールのすべてのイベントは同じ `scheduled_email_id` を持つため、`send` と `open`、`click`、`bounce` を紐づけることができます。 |
+
+`event_type` は以下のいずれかの値を持ちます：
+
+| 値 | チェックボックス | 説明 |
+| --- | --- | --- |
+| `send` | **Send** | Adapty Mail のメール送信を担うサービス Amazon SES が、メールを配信のために受け付けました。 |
+| `open` | **Open** | 受信者がメールを開封しました。[Apple Mail は開封数を実際より多く計上する場合があります](mail-analytics#whats-tracked)。 |
+| `click` | **Click** | 受信者が CTA ボタン、ヒーロー画像、またはロゴをクリックしました。 |
+| `bounce` | **Bounce** | メールが配信されませんでした。 |
+| `complaint` | **Complaint** | メールボックスプロバイダーがメールに対するクレームを報告しました。ほとんどの場合、受信者によるスパム報告です。 |
+| `unsubscribe` | **Unsubscribe** | 受信者が配信登録を解除しました。 |
+| `confirmation` | **Confirmation** | 受信者が[ダブルオプトイン](mail-double-opt-in)メールからメールアドレスを確認しました。 |
+
+`event_subtype`には以下のいずれかの値が入ります：
+
+| `event_type` | `event_subtype` | Description |
+| --- | --- | --- |
+| `bounce` | `bounce_hard` | メールボックスプロバイダーが、メールボックスが存在しないと返答しました。 |
+| `bounce` | `bounce_invalid_address` | Amazon SES が独自の検証チェックの後にアドレスを拒否しました。メールボックスプロバイダーには何も届いていません。 |
+| `bounce` | `bounce_blocked` | アドレスが Amazon SES のサプレッションリストに登録されているため、Amazon SES はメールを送信しませんでした。 |
+| `bounce` | `bounce_mailbox_full` | Amazon SES が配信を再試行していた間、メールボックスがずっと満杯でした。 |
+| `bounce` | `bounce_deferred` | Amazon SES が配信を再試行していた間、一時的な障害が継続しました。 |
+| `bounce` | `bounce_content_rejected` | メールボックスプロバイダーがこのメールを拒否しました（例：サイズの問題）。 |
+| `complaint` | `complaint_abuse` | 受信者がメールをスパムとして報告しました。 |
+| `complaint` | `complaint_fraud` | 受信者がメールを詐欺またはフィッシングとして報告しました。 |
+| `complaint` | `complaint_not_spam` | 受信者がメールをスパムフォルダーから移動しました。 |
+| `complaint` | `complaint_auth_failure` | メールボックスプロバイダーが、メールの認証に失敗したと報告しました。 |
+| `complaint` | `complaint_virus` | メールボックスプロバイダーがメール内のウイルスを報告しました。 |
+| `complaint` | `complaint_other` | メールボックスプロバイダーが既知のカテゴリのないクレームを送信しました。 |
+| `complaint` | `complaint_blocked` | アドレスが Amazon SES のサプレッションリストに登録されているため、メールは送信されませんでした。誰も苦情を申し立てていません。 |
+| `click` | `click_cta` | 受信者が CTA ボタンをクリックしました。 |
+| `click` | `click_image` | 受信者がヒーロー画像をクリックしました。 |
+| `click` | `click_logo` | 受信者がロゴをクリックしました。 |
+
+配信されたメールには固有のイベントがありません。配信数を推定するには、`send` イベントがあり、かつ `bounce` イベントがないメールをカウントします。また、`complaint_blocked` の苦情があるメールも除外してください。これらは実際には送信されていません。1つのメールのイベントを照合するには `scheduled_email_id` を使用します。`bounce` は `send` から数時間後に発生することがあるため、翌日以降のファイルも確認してください。この結果は、Amazon SES が確認した配信のみをカウントする [Analytics](mail-analytics#whats-tracked) ページの **Delivered** とは異なる場合があります。
+
+Adapty Mail はメールのトラッキングピクセルが読み込まれるたびに `open` イベントを追加し、クリックごとに `click` イベントを追加します。開封またはクリックされたメールの数を集計するには、これらのイベントの `scheduled_email_id` の値の種類を数えてください。[Analytics](mail-analytics#whats-tracked) ページの **Opened** と **Clicked** も同じ方法で集計されます。
+
+`bounce`、`complaint`、または `unsubscribe` が発生すると、Adapty Mail は[そのプロファイルを配信対象から除外します](mail-suppression#suppression-removal-from-mailing-list)。
+
+メールイベントファイルには、抑制されたすべてのプロファイルが記載されているわけではありません。Adapty Mail は以下のプロファイルも抑制しますが、これらに対応するイベントはファイルに存在しません。
+
+- アドレスが Adapty Mail に届いた際に[検証に失敗した](mail-suppression#address-verification-failed)プロファイル。
+- Adapty Mail の[プロファイルページで購読解除された](mail-profiles#unsubscribe-a-profile)プロファイル。
+- Amazon SES が送信を拒否したメールアドレスを持つプロファイル。
+
+プロファイルが抑制された理由を確認するには、[Profiles](mail-profiles) でそのプロファイルを検索してください。プロファイルページのヘッダーに理由が表示されます。
+
+列は次の順序で並んでいます。
+
+```text
+event_type,event_subtype,event_datetime,received_at,scheduled_email_id,profile_id,purpose_id,segment_id,ab_test_id,ab_test_variation_id,campaign_id,campaign_email_id,language,email_order,scheduled_execute_at,email
+```

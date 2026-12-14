@@ -1,0 +1,85 @@
+---
+title: "Сохранение значения нативного слайдера в пользовательскую переменную"
+description: "Добавьте пользовательский ввод через слайдер и передавайте каждое выбранное значение из нативного представления в переменную открытого флоу."
+metadataTitle: "Сохранение значения нативного слайдера в переменную | iOS SDK | Документация Adapty"
+---
+
+Следуйте этому рецепту, чтобы добавить слайдер во флоу. Пользователи выбирают еженедельную цель по тренировкам на слайдере. Флоу сохраняет цель в [пользовательскую переменную](flow-custom-element-data#save-user-input-to-a-custom-variable). Текст на том же экране сразу показывает выбранное значение. Приложение рендерит слайдер как нативный SwiftUI-вид в [кастомном элементе](flow-custom-elements).
+
+## Прежде чем начать \{#before-you-start\}
+
+- Обновите приложение до Adapty iOS SDK 4.4 или более поздней версии. Более ранние версии SDK отображают [резервный контент](flow-custom-elements#set-fallback-content) для каждого кастомного элемента.
+- Настройте приложение для [получения](get-pb-paywalls) и [отображения](ios-present-paywalls) флоу.
+
+<CustomElementInputBuilderSetup />
+
+## 3. Создайте вид слайдера \{#3-create-the-slider-view\}
+
+Чтобы отображать нативный слайдер вместо резервных кнопок, создайте SwiftUI-вид со слайдером от `1` до `7`. Каждый раз, когда пользователь перетаскивает его или касается нового значения, вид отправляет это значение во флоу под именем `workouts`:
+
+```swift showLineNumbers title="Swift"
+
+struct WorkoutSliderView: View {
+    let context: AdaptyUICustomElementContext
+
+    @State private var workouts = 3.0
+
+    var body: some View {
+        Slider(
+            value: Binding(
+                get: { workouts },
+                set: { newValue in
+                    workouts = newValue
+                    // the equation weekly_workouts = workouts writes this value
+                    context.sendMessage(["workouts": Int(newValue)])
+                }
+            ),
+            in: 1...7,
+            step: 1
+        )
+        .padding(.horizontal)
+    }
+}
+```
+
+Чтобы отправить значение из кода приложения за пределами нативного представления, [вызовите `sendAppMessage` на `AdaptyUI.FlowConfiguration`, которую ваше приложение использовало для отображения флоу](flow-app-values#send-values-from-a-custom-element), а не метод `sendMessage` контекста.
+
+## 4. Привяжите слайдер к кастомному элементу \{#match-the-slider-to-the-custom-element\}
+
+Если в вашем приложении уже задан [глобальный резолвер](ios-flow-custom-elements#set-an-app-wide-resolver), обновите его так, чтобы он возвращал `WorkoutSliderView`, когда Type равен `workout_slider`, а ID — `weekly_workout_slider`. Если вы уже передаёте [резолвер конкретному флоу](ios-flow-custom-elements#attach-a-resolver-to-one-flow), обновите его аналогичным образом.
+
+В противном случае напишите [резолвер](ios-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views), который возвращает `WorkoutSliderView`, когда Type равен `workout_slider`, а ID — `weekly_workout_slider`. Резолвер также передаёт контекст кастомного элемента в представление:
+
+```swift showLineNumbers title="Swift"
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        guard type == "workout_slider", id == "weekly_workout_slider" else {
+            return nil // another custom element: show the fallback
+        }
+        return AnyView(WorkoutSliderView(context: context))
+    }
+}
+```
+
+Чтобы использовать резолвер во всех флоу, установите его при запуске приложения:
+
+```swift showLineNumbers title="Swift"
+
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+## 5. Тестирование на устройстве \{#5-test-on-a-device\}
+
+Flow & Paywall Builder не может выполнять код вашего приложения, поэтому на холсте отображается только резервный вариант. Чтобы просмотреть слайдер:
+
+1. [Опубликуйте флоу](builder-save-publish). Чтобы увидеть последнюю опубликованную версию вместо кешированной, зарегистрируйте устройство как [тестовое](test-devices).
+2. Запустите сборку приложения, которая включает резолвер. Откройте экран, перетащите или нажмите на слайдер, установив значение `5`, и убедитесь, что элемент **Text** показывает `Target: 5 workouts per week`.
+
+Чтобы проверить резервный вариант, измените резолвер так, чтобы он возвращал `nil`, когда Type — `workout_slider`, а ID — `weekly_workout_slider`. Запустите приложение снова, откройте флоу. Нажмите кнопку **Set target to 5** и убедитесь, что элемент **Text** показывает `Target: 5 workouts per week`.
+
+Чтобы разобраться, почему отображается резервный вариант вместо слайдера или почему элемент **Text** не показывает выбранное количество тренировок, следуйте инструкциям в разделе [Тестирование на устройстве](ios-flow-custom-elements#test-on-a-device) руководства для iOS.

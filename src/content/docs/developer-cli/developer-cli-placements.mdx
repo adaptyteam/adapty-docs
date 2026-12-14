@@ -1,6 +1,6 @@
 ---
 title: "Placements and segments commands"
-description: "Adapty CLI commands that create and update placements and their audiences, read the metrics of flow and paywall placements, and create the segments those audiences target."
+description: "Adapty CLI commands that create, update, and delete placements and their audiences, read the metrics of flow and paywall placements, and create and delete the segments those audiences target."
 metadataTitle: "Placements and Segments CLI Commands | Adapty Docs"
 ---
 
@@ -156,6 +156,39 @@ To swap a paywall across multiple placements without losing segment-specific rou
    ```bash
    adapty placements update --app <app-id> <placement-id> --title "<title>" --developer-id "<developer-id>" --audiences '<modified-payload>'
    ```
+
+### adapty placements delete
+
+Delete a [placement](placements). This is **Delete** in the dashboard (see [Delete placement](delete-placement)). You can't restore a deleted placement.
+
+```bash
+adapty placements delete --app <app-id> <placement-id>
+```
+
+| Argument | Description |
+|---|---|
+| `placement-id` | Placement ID (UUID) |
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+| `--yes`, `-y` | No | Delete without asking. Required with `--json`, in a pipe, or with no terminal |
+
+:::danger
+Before you delete a placement, make sure that no released version of your app requests it. After the delete, Adapty no longer returns the placement to the SDK. An app that requests the placement by its developer ID gets an error, or shows its [fallback](fallback-paywalls) if you set one up. The SDK can keep the old answer in its cache for up to 20 minutes after the delete.
+:::
+
+Before the command sends the request to Adapty, it prints what the delete does and asks `Apply? [y/N]`. If you answer `y` or `yes`, the command deletes the placement. For any other answer, the command exits with code 1 and sends no request. With `--json`, in a pipe, or with no terminal, the command can't ask: without `--yes`, it exits with code 6 (`confirm_required`) and sends no request.
+
+The command prints `Deleted placement <placement-id>.` With `--json`, it returns `{"id": "<placement-id>", "deleted": true}`.
+
+Adapty refuses the delete and changes nothing in these cases. The command prints Adapty's message and exits with code 4:
+
+| Message | What to do |
+|---|---|
+| `Placement contains cross ab tests. Complete them before deleting the Placement.` | A [crossplacement A/B test](ab-test-types) runs on the placement. Stop the test in the dashboard, then delete the placement again. |
+
+A delete of a placement that is already deleted succeeds again.
 
 ### adapty placements metrics list
 
@@ -318,6 +351,15 @@ adapty segments update --app <app-id> <segment-id> --title "US installs" --filte
 `segments update` replaces the whole segment. Pass every filter you want to keep, not only the one you change. To read the current filters, run `adapty segments get --app <app-id> <segment-id> --json`.
 :::
 
+If a [Retention Messaging audience](retention-messaging-audiences#segments-for-audiences) uses the segment, you can't add the following filters:
+
+- `subscription_product_id`
+- `subscription_expiration_date` or `subscription_expiration_date_relative`
+- `paid_access_level`
+- A virtual currency balance
+
+If you include one of these filters, the CLI returns `segment_field_blocked_by_retention_audiences` and names the audiences. To retry, omit the filter or remove the segment from those audiences.
+
 #### Filter syntax
 
 Write each `--filter` as `field:OPERATOR:value`. To match any of several values, separate them with commas: `ip_country:IN:US,CA`.
@@ -338,6 +380,41 @@ adapty segments create --app <app-id> --title "Adults" --filter '{"field_name":"
 ```
 
 Adapty validates field names, operators, and value types, and reports one error for each invalid filter. To see the field names and value formats of existing filters, run `adapty segments get --app <app-id> <segment-id> --json` on a segment created in the dashboard.
+
+### adapty segments delete
+
+Delete a [segment](segments) and its audiences. This is **Delete** in the dashboard (see [Delete segments](segments#delete-segments)).
+
+```bash
+adapty segments delete --app <app-id> <segment-id>
+```
+
+| Argument | Description |
+|---|---|
+| `segment-id` | Segment ID (UUID) |
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+| `--yes`, `-y` | No | Delete without asking. Required with `--json`, in a pipe, or with no terminal |
+
+:::danger
+Adapty deletes the filters of the segment permanently. You can't restore a deleted segment. To use the same filters later, read them with `adapty segments get --app <app-id> <segment-id> --json` before the delete.
+:::
+
+Before the command sends the request to Adapty, it prints what the delete does and asks `Apply? [y/N]`. If you answer `y` or `yes`, the command deletes the segment. For any other answer, the command exits with code 1 and sends no request. With `--json`, in a pipe, or with no terminal, the command can't ask: without `--yes`, it exits with code 6 (`confirm_required`) and sends no request.
+
+The command prints `Deleted segment <segment-id>.` With `--json`, it returns `{"id": "<segment-id>", "deleted": true}`. The SDK can keep the old answer in its cache for up to 20 minutes after the delete.
+
+Adapty refuses the delete and changes nothing when something uses the segment. The command prints Adapty's message and exits with code 4:
+
+| Message | What to do |
+|---|---|
+| `This segment is currently used on active placements: <placements>.` | Remove the segment's audience from each placement that the message names, with [`placements update`](#adapty-placements-update). |
+| `This segment is currently used on active ab tests: <tests>.` | [Archive](developer-cli-ab-tests#archive-a-test) each A/B test that the message names. To archive a live test, [stop](developer-cli-ab-tests#stop-a-test) it first. |
+| `This segment is used by retention audiences: <audiences>.` | Remove the segment from each [retention message](retention-messaging) audience that the message names. |
+
+A delete of a segment that is already deleted gets the same answer as an unknown ID: Adapty answers 404 and changes nothing. The command prints Adapty's message and exits with code 4.
 
 ## What's next
 

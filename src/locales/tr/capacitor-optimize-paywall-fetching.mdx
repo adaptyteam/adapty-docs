@@ -84,9 +84,9 @@ Bir flow ekrana katmanlar halinde ulaşır. Preload, tıpkı `getFlow` gibi yaln
 
 `createFlowView`, düzeni üç yerde şu sırayla arar:
 
-1. Uygulama yeniden başlatmalarından sonra da korunan yerel SDK'nın disk önbelleği.
-2. Flow'u en son yayımladıktan sonra indirdiyseniz, SDK 4.4 veya sonrası için [yedek dosyanız](capacitor-use-fallback-paywalls).
-3. Ağ üzerinden Adapty. Bu, bir ön yükleme sonrasında bile gidiş-dönüş maliyeti oluşturur. Uygulama her yayımlanmış flow sürümünü ilk kez gösterdiğinde, yerel SDK bu isteği yapar. Ardından düzeni disk önbelleğine kaydeder.
+1. Yerel SDK'nın disk önbelleği; bu önbellek uygulama yeniden başlatmalarından sonra da korunur.
+2. Flow'u en son yayımladıktan sonra indirdiyseniz, SDK 4.4 veya üzeri için [yedek dosyanız](capacitor-use-fallback-paywalls).
+3. Ağ üzerinden Adapty. Bu, önceden yükleme yapılmış olsa bile bir gidiş-dönüş gerektirir. Yerel SDK bu isteği, uygulama her yayımlanmış flow sürümünü ilk gösterdiğinde ve SDK 4.6 ile sonrasında, kullanıcı [başka bir yerel ayara geçtiğinde](capacitor-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk) düzen yerel olarak mevcut değilse gönderir. Ardından düzeni disk önbelleğine kaydeder.
 
 `createFlowView` öğesinin `loadTimeoutMs` süresi dolduğunda, native SDK yedek kullanmaz: layout'u Adapty API'sinden tekrar ister. `loadTimeoutMs` bu ikinci isteği sınırlamaz.
 
@@ -104,9 +104,31 @@ Sonraki bir `getFlowForDefaultAudience` çağrısı, `getFlow`'un `preloadFlows`
 
 Bir flow, görsel ve videolarını Adapty'den indirir. İlk ekranın medyasını anında göstermek için bunları uygulama paketinden sunabilirsiniz. Bu yöntem, mevcut native onboarding görselleri gibi uygulamada zaten yer alan medyaları yeniden kullanmanın pratik bir yoludur.
 
-1. Flow & Paywall Builder'da görsele veya videoya bir [özel medya kimliği](custom-media#custom-media-id) ayarlayın. Oraya yüklediğiniz dosya yedek olarak kalır.
+1. Flow & Paywall Builder'da görsel veya videoya bir [özel medya ID'si](custom-media#custom-media-id) ayarlayın. Oraya yüklediğiniz dosya yedek olarak kalır.
 2. Dosyayı native projelere ekleyin: iOS uygulama bundle'ı ve Android `assets` klasörü.
-3. Flow görünümünü oluştururken, `customAssets` içinde o kimliğe ait paketlenmiş dosyayı aktarın:
+3. Flow görünümünü oluştururken, o ID için bundle'lanmış dosyayı `customAssets` içinde geçin:
+
+<Tabs groupId="capacitor-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 veya üzeri" default>
+
+```typescript showLineNumbers
+
+// "welcome_video" is the custom media ID set in the Flow & Paywall Builder
+const bundledAssets: Record<string, AdaptyCustomAsset> = {
+  'welcome_video': {
+    type: 'video',
+    fileLocation: {
+      ios: { fileName: 'welcome.mp4' },
+      android: { relativeAssetPath: 'videos/welcome.mp4' },
+    },
+  },
+};
+
+const view = await createFlowView(flow, { preferredLocales: [...navigator.languages], customAssets: bundledAssets });
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```typescript showLineNumbers
 
@@ -124,7 +146,10 @@ const bundledAssets: Record<string, AdaptyCustomAsset> = {
 const view = await createFlowView(flow, { customAssets: bundledAssets });
 ```
 
-Paketlenmiş dosyalar uygulamanızın indirme boyutunu artırır, bu nedenle yalnızca kullanıcıların ilk gördüğü medyayı paketleyin.
+</TabItem>
+</Tabs>
+
+Paketlenmiş dosyalar uygulamanızın indirme boyutunu artırır; bu nedenle yalnızca kullanıcıların ilk gördüğü medyaları paketleyin.
 
 Paketlenmiş bir görsel bekleme süresi olmadan görünür, ancak yerel SDK yüklenen görseli arka planda indirmeye devam eder.
 
@@ -136,8 +161,9 @@ Paketlemediğiniz medyalar da hemen görünür: flow'un düzeni her görselin k�
 
 Sürekli zayıf bağlantının yaşandığı pazarlar için (kırsal alanlar, toplu taşıma, yönlendirme sorunlarından etkilenen bölgeler):
 
-- İlk fetch dışındaki her fetch için `fetchPolicy: 'return_cache_data_else_load'` ayarlayın.
-- Adapty kontrol panelindeki her placement için bir [yedek paywall](fallback-paywalls) yapılandırın.
-- `loadTimeoutMs` değerini hız ve hedefleme arasında dengeleyin. Daha kısa bir timeout ile kullanıcılar yedek içeriği daha erken görür. Daha uzun bir timeout ile hedeflenen flow yüklenmek için daha fazla zaman bulur.
-- Flow'un daha hızlı yüklenmesi için [flow'u hafif tutun](flow-size).
-- Flow gösterimini `adapty.getProfile()` çağrısına bağlamayın. Yavaş bir profil UI'ı bloke etmesin diye `getFlow`'u bağımsız olarak çağırın.
+- Her fetch işleminde (ilk hariç) `fetchPolicy: 'return_cache_data_else_load'` ayarlayın.
+- Adapty kontrol panelinde her placement için bir [yedek paywall](fallback-paywalls) yapılandırın.
+- `loadTimeoutMs` değerini hız ve hedefleme arasında dengeleyin. Daha kısa bir zaman aşımı, kullanıcıların yedek içeriği daha erken görmesini sağlar. Daha uzun bir zaman aşımı ise hedeflenen flow'un yüklenmesi için daha fazla süre tanır.
+- SDK 4.6 veya sonraki bir sürüme güncelleyin. Locale'e özgü indirmeleri destekleyen flow'lar için yalnızca varsayılan locale'deki ve [`preferredLocales`](capacitor-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk) ile eşleşen ilk locale'deki düzen indirilir.
+- [Flow'u hafif tutun](flow-size); böylece düzeni daha hızlı indirilir.
+- Flow gösterimini `adapty.getProfile()` çağrısına bağlamayın. Yavaş bir profil UI'ı engellemesi, `getFlow` işlevini bağımsız olarak çağırın.

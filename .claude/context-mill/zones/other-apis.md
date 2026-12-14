@@ -39,7 +39,7 @@ Two facts that are easy to get wrong here:
 <!-- mill:auto:roster -->
 | id | role | audience | sections | sidebars |
 |---|---|---|---|---|
-| adapty-mail-api.yaml | reference | dev | 3 | — |
+| adapty-mail-api.yaml | reference | dev | 4 | — |
 | export-analytics-api | — | dev | 1 | api |
 | export-analytics-api-authorization | — | dev | 5 | api |
 | export-analytics-api-requests | — | dev | 2 | api |

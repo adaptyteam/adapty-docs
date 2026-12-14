@@ -6,6 +6,18 @@ A comment names the first instance of a problem, not the only one.
 
 Use this file whenever you address review comments, with or without `review-assistant` walking them.
 
+## 0. A reviewer's commits
+
+A docs reviewer, one of the code owners in `.github/CODEOWNERS`, can also fix the branch in commits of their own. Those commits are decisions, not a draft to rework. Before you edit lines that a reviewer's commit touched, read the commit: `npm run branch-check` lists them, and `git show <commit>` shows each one.
+
+- Restore a sentence the reviewer cut, or undo a rewrite, only when a source changed. Name the source in the commit message.
+- To change a fact the reviewer verified, first re-run the check against the newer source.
+- Keep the strings that readers search for, such as log lines and error codes, unless the code removed them.
+- Put a new fact in a sentence of its own, in the reviewer's terms.
+- When a product change seems to reverse a reviewed decision, ask the reviewer before you rewrite it.
+
+When you are the reviewer, this section doesn't apply: the author's commits are a draft, and you question every choice in them.
+
 ## 1. Read the comment
 
 - **Language.** Most comments are in Russian, often quoting English doc text. The quote (`> …`) is the

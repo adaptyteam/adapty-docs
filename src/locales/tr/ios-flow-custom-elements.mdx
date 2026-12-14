@@ -34,12 +34,12 @@ struct LottieElementView: View {
 ### Gereksinimleri ve En İyi Uygulamaları Görüntüleyin \{#view-requirements-and-best-practices\}
 
 - **Boyutlandırma**:
-  - **Dolgu ve hizalama**: Native view'in Flow & Paywall Builder'da ayırdığınız kapsayıcıya, dolgu çıkarılmış şekilde, tam olarak sığdığından emin olun. View tüm alanı kaplamıyorsa varsayılan olarak bu alanın sol üst köşesinde görünür. Konumunu değiştirmek için özel öğenin **Layout** bölümündeki hizalamayı düzenleyin.
-  - **Hug yüksekliği**: Özel öğenin yüksekliği **Hug** olarak ayarlanmışsa, kullanılabilir alanı dolduracak şekilde genişleyen bir view (harita gibi) daralır. Bunun yerine özel öğeye [**Fixed** yükseklik](flow-custom-elements#add-and-configure) verin.
-- **Flow aksiyonları**: Native view, bir sonraki ekrana geçiş gibi flow aksiyonlarını çalıştıramaz. Element context'inin `sendMessage` metodu, Flow & Paywall Builder'ın gelecekteki özellikleri için rezerve edilmiştir. Gezinme düğmelerini, satın alma düğmelerini ve flow aksiyonlu diğer düğmeleri özel öğenin dışında tutun.
-- **Seçilebilir öğeler**: Özel öğeyi ürün kartlarının ve diğer [seçilebilir öğelerin](flow-selectable-elements) dışında tutun. Seçim değiştiğinde native view durumunu kaybedebilir.
-- **Navigasyon yönetimi**: Kullanıcı bir sonraki ekrana geçtiğinde SwiftUI, native view'in `onDisappear` aksiyonunu çalıştırır. Bu aksiyonda, view'in başlattığı kamera oturumları, oynatıcılar ve konum güncellemeleri gibi işlemleri durdurun. Asenkron işler için `.task` kullanın: SwiftUI, view kaybolduğunda bunu iptal eder. Kullanıcı geri döndüğünde SDK, resolver'ı yeniden çağırır ve SwiftUI view'in durumunu sıfırlar.
-- **UIKit view'leri**: Bunları `UIViewRepresentable` içine sarın.
+  - **Dolgu ve hizalama**: Flow & Paywall Builder'da özel öğe için ayırdığınız alanın, dolgular çıkarıldıktan sonra kalan kısmına native view'ın tam olarak sığdığından emin olun. View tüm alanı kaplamıyorsa varsayılan olarak bu alanın sol üst köşesinde görünür. Konumunu değiştirmek için özel öğenin **Layout** bölümündeki hizalama ayarını değiştirin.
+  - **Hug yüksekliği**: Özel öğenin yüksekliği **Hug** olarak ayarlanmışsa, kullanılabilir alanı dolduracak şekilde uzayan bir view (harita gibi) daralır. Bunun yerine özel öğeye [**Fixed** yükseklik](flow-custom-elements#add-and-configure) verin.
+- **Flow aksiyonları**: Native view, bir sonraki ekrana geçiş gibi flow aksiyonlarını çalıştıramaz. Bunun yerine [özel bir değişkene değer gönderebilir](#send-values-to-the-flow). O değişken için tanımlanan bir [**On app value** tetikleyicisi](onboarding-actions#on-app-value), geçişi veya başka bir flow aksiyonunu çalıştırabilir. Navigasyon düğmelerini, satın alma düğmelerini ve diğer düğmeleri native view ile birlikte göstermek için bunları özel öğenin dışına yerleştirin. Özel öğenin içindeki düğmeler, yedek içeriğin parçasıdır.
+- **Seçilebilir öğeler**: Özel öğeyi ürün kartlarının ve diğer [seçilebilir öğelerin](flow-selectable-elements) dışında tutun. Seçim değiştiğinde native view kendi durumunu kaybedebilir.
+- **Navigasyon yönetimi**: Kullanıcı bir sonraki ekrana geçtiğinde SwiftUI, native view'ın `onDisappear` aksiyonunu çalıştırır. Bu aksiyonda kamera oturumları, oynatıcılar ve konum güncellemeleri gibi view'ın başlattığı işlemleri durdurun. Asenkron işler için `.task` kullanın: SwiftUI, view kaybolduğunda bunu otomatik olarak iptal eder. Kullanıcı geri döndüğünde SDK, resolver'ı yeniden çağırır ve SwiftUI view'ın durumunu sıfırlar.
+- **UIKit view'ları**: Bunları `UIViewRepresentable` içine sarın.
 
 ## Özel elementler ve görünümler için resolver yazın \{#write-a-resolver-to-match-custom-elements-and-views\}
 
@@ -185,6 +185,126 @@ func showExportPaywall(flow: AdaptyFlow, document: Document) async {
 
 Çözümleyiciler yerine sözlükler kullanıyorsanız, iki sözlüğü birleştirip sonucu flow'a ekleyin: `appWideViews.merging(flowViews) { _, flowView in flowView }`. Her iki sözlükte de bulunan bir Type için bu kod, söz konusu flow'a ait view'ı korur.
 
+## Flow'dan değerleri okuma \{#read-values-from-the-flow\}
+
+Native view, farklı flow'larda ve yerel ayarlarda farklı içerik gösterebilmek için flow'daki verileri okuyabilir. Native view'e iki tür flow verisine erişim izni verirsiniz; bunları [özel öğe ayarlarında](flow-custom-element-data) yapılandırırsınız:
+
+- **Payload öğeleri**: Her flow'da özel öğe için belirlediğiniz string, sayı, resim ve Boolean değerleri.
+- **Değişken değerleri**: Kullanıcının daha önceki bir ekranda seçtiği hedef gibi, özel bir değişkenin mevcut değeri.
+
+Çözümleyici bu değerleri, `context` parametresinde bir `AdaptyUICustomElementContext` olarak alır. Context'i native view'a aktarın ve değerleri view'ın `body`'sinde okuyun. Bir flow değişkeni değiştiğinde SDK, çözümleyiciyi yeni bir context ile yeniden çağırır ve SwiftUI view'ı yeni değerle yeniden çizer.
+
+| Flow verisi | Context üyesi | Sonuç |
+|---|---|---|
+| **Number** ve **Boolean** Payload öğeleri | `payloadDictionary` | Öğe adları ve değerlerinden oluşan `[String: Any]` türünde bir sözlük; örneğin `["max": 10, "labels": true]`. Değerleri `Decodable` bir türe dönüştürmek için `payloadJsonData` özelliğini `JSONDecoder` ile çözümleyin |
+| Bir **Text** Payload öğesi | `textView(_:)` veya `attributedString(_:)` | Payload öğesindeki metni içeren bir view ya da kodunuzda stillendirebileceğiniz `AttributedString` olarak bu metin. Metin, flow için seçilen yerel ayarda gösterilir. Flow'un bu yerel ayar için çevirisi yoksa metin varsayılan yerel ayarda gösterilir. Metne bir flow değişkeni eklediyseniz metin, değişkenin o anki değerini içerir |
+| Bir **Image** Payload öğesi | `imageView(_:)` veya `asset(_:)` | Görüntüyü içeren bir view ya da `AdaptyUIAsset` olarak görüntü. Tam görüntü yüklenene kadar view bir önizleme gösterir |
+| Kodunuzun ada göre okuduğu bir [özel değişken](flow-custom-element-data#read-custom-variables-in-the-native-view); örneğin `goal = user_goal` denklemindeki `goal` veya **Both ways** denklemindeki `zoom <-> map_zoom` ifadesindeki `zoom` | `variableValue(_:byKey:)` | Geçirdiğiniz veri türüne dönüştürülmüş değişkenin o anki değeri: `String`, `Double`, `Int32`, `UInt32` veya `Bool` |
+
+Kodunuzun geçirdiği ad hiçbir Payload öğesiyle veya okuma denklemine uymadığında, context üyesi `nil` döner. Bu durumda, özel öğenin `max` öğesi olmadığında `99` gibi kodunuzdan bir varsayılan değer kullanın. Bunun yerine yedek göstermek için resolver'dan `nil` döndürün.
+
+Aşağıdaki `age_picker` Type görünümü bir Number, bir Boolean, bir Text ve bir Image Payload öğesi ile `user_goal` değişkenini okur:
+
+```swift showLineNumbers title="Swift"
+
+struct AgePickerView: View {
+    let context: AdaptyUICustomElementContext
+
+    @State private var age = 1
+
+    var body: some View {
+        // Number and Boolean Payload items, such as max = 10 and labels = true
+        let payload = context.payloadDictionary ?? [:]
+        let requestedMax = payload["max"] as? Double ?? 99
+        let maxAge = Int(min(max(requestedMax, 1), Double(Int32.max)))
+        let showsLabels = payload["labels"] as? Bool ?? false
+        // the equation goal = user_goal: the current value of the user_goal variable
+        let goal = context.variableValue(String.self, byKey: "goal")
+
+        VStack {
+            context.imageView("avatar")?.scaledToFit().frame(height: 80) // Image Payload item
+            context.textView("title") // Text Payload item, such as "Pick your age"
+            if let goal {
+                Text("Your goal: \(goal)")
+            }
+            Stepper(value: $age, in: 1...maxAge) {
+                Text(showsLabels ? "\(age) years" : "\(age)")
+            }
+        }
+    }
+}
+```
+
+Resolver'da context'i view'a aktarın:
+
+```swift showLineNumbers title="Swift"
+case "age_picker":
+    return AnyView(AgePickerView(context: context))
+```
+
+## Flow'a değer gönderme \{#send-values-to-the-flow\}
+
+Kullanıcı girdisini native view'dan flow'a göndermek için view'ın `AdaptyUICustomElementContext` nesnesindeki `sendMessage(_:)` metodunu çağırın. İsim ve değerlerden oluşan bir sözlük geçirin:
+
+- **İsimler**: [Özel elementten flow'a veri aktaran](flow-custom-element-data#pass-data-from-a-custom-element-to-the-flow) denklemlerdeki isimler; örneğin `user_age = age` ifadesindeki `age` veya `zoom <-> map_zoom` ifadesindeki `zoom`.
+- **Değerler**: Değişkenle aynı veri tipinde bir değer:
+  - **String** değişken için bir `String`.
+  - **Number** değişken için `Double.nan`, `Double.infinity` ve `-Double.infinity` hariç bir `Int` veya `Double`.
+  - **Boolean** değişken için bir `Bool`.
+
+Seçilen yaşı `user_age` değişkenine göndermek için `AgePickerView` içindeki `Stepper` görünümünü aşağıdaki kodla değiştirin:
+
+```swift showLineNumbers title="Swift"
+Stepper(
+    value: Binding(
+        get: { age },
+        set: { newAge in
+            age = newAge
+            context.sendMessage(["age": newAge]) // the equation user_age = age
+        }
+    ),
+    in: 1...maxAge
+) {
+    Text(showsLabels ? "\(age) years" : "\(age)")
+}
+```
+
+Native view dışındaki uygulama kodundan bir değer göndermek için, context'in `sendMessage(_:)` metodunu kullanmak yerine [uygulamanızın flow'u göstermek için kullandığı `AdaptyUI.FlowConfiguration` üzerinde `sendAppMessage` çağırın](flow-app-values#send-values-from-a-custom-element).
+
+### Flow içindeki değerleri kullanma \{#use-the-values-in-the-flow\}
+
+Kodunuz `age` adıyla bir değer gönderdiğinde, flow bu değeri `user_age` değişkeninde saklar. Bu değişkeni içeren metin öğeleri hemen yeni değeri gösterir. Değişken üzerinde görünürlük koşulu olan bir öğe, yeni değer koşulu karşıladığında görünür, karşılamadığında gizlenir.
+
+Kullanıcılar seçimlerini onayladığında bir sonraki ekrana geçmek veya başka bir flow eylemi çalıştırmak için o anda tek bir değer gönderin. Ardından değişken için bir [**On app value** tetikleyicisi](flow-custom-element-data#use-the-saved-input-in-the-flow) ekleyin.
+
+### Aynı değişkeni okuma ve gönderme \{#read-and-send-the-same-variable\}
+
+Bir değişkeni okumak ve ona yeni değerler göndermek için değişkeni [her iki yönde](flow-custom-element-data#link-a-custom-variable-both-ways-read-and-write) bağlayın. View'ın bir sonraki yeniden çiziminde, context'in `variableValue(_:byKey:)` metodu, view'ın gönderdiği değeri döndürür. View bu değeri zaten göstermektedir, bu nedenle tekrar göndermeyin veya view'ı bu değere animasyonlu şekilde götürmeyin. Aşağıdaki slider, `map_zoom` değişkenini okur ve `zoom <-> map_zoom` denklemi aracılığıyla ona yeni değerler gönderir:
+
+```swift showLineNumbers title="Swift"
+
+struct ZoomSliderView: View {
+    let context: AdaptyUICustomElementContext
+
+    var body: some View {
+        // the equation zoom <-> map_zoom: the current value of the map_zoom variable
+        let zoom = context.variableValue(Double.self, byKey: "zoom") ?? 5
+
+        Slider(
+            value: Binding(
+                get: { zoom },
+                set: { newZoom in
+                    guard newZoom != zoom else { return } // the same value: send nothing
+                    context.sendMessage(["zoom": newZoom])
+                }
+            ),
+            in: 1...20,
+            step: 1
+        )
+    }
+}
+```
+
 ## Cihazda test etme \{#test-on-a-device\}
 
 Flow & Paywall Builder, uygulama kodunuzu çalıştıramaz; bu nedenle canvas yalnızca yedek içeriği gösterir. Native view'daki bir hata uygulamanın çökmesine neden olabilir. Uygulamayı yayınlamadan önce, özel eleman içeren her ekranı bir cihazda test edin:
@@ -197,14 +317,21 @@ Flow & Paywall Builder, uygulama kodunuzu çalıştıramaz; bu nedenle canvas ya
    - Uygulamanızın, özel öğe içeren ekran açılmadan önce uygulama genelindeki resolver'ı ayarladığını.
    - [Bu flow için bir resolver](#attach-a-resolver-to-one-flow) eklediyseniz, söz konusu resolver'ın Type ve ID için bir görünüm döndürdüğünü.
 
-   Se uyarı görünmüyorsa, uygulamanın Adapty iOS SDK 4.4 veya üzerini kullandığını ve [`Adapty.logLevel`](sdk-installation-ios#logging) değerinin `.error` olmadığını doğrulayın.
-4. Yedek paywalli önizlemek için Type değeri olarak `nil` döndürün ve ekranı yeniden açın.
+   Uyarı görünmüyorsa, uygulamanın Adapty iOS SDK 4.4 veya sonrasını kullandığını ve [`Adapty.logLevel`](sdk-installation-ios#logging) değerinin `.error` olmadığını doğrulayın.
+4. Native view [değer gönderiyorsa](#send-values-to-the-flow), her ad için bir değer gönderene kadar view ile etkileşime girin. Her yeni değerin flow içinde, örneğin bir metin öğesinde göründüğünü doğrulayın. Bir değer değişkeni değiştirmiyorsa, Xcode konsolunda `customElementMsg <screen> age_picker/main: skipped "color" (unknown key)` gibi bir `customElementMsg` uyarısı arayın. Uyarı, atlanan her ad için nedeni gösterir:
+   - `unknown key`: Değer kaydeden hiçbir denklemin bu adı yok. Adı, `user_age = age` veya `zoom <-> map_zoom` gibi denklemlerle karşılaştırın. Adlar büyük/küçük harfe duyarlıdır.
+   - `wrong type`: Değer, değişkenin veri türüne sahip değil; örneğin Number türündeki bir değişken için `"27"` dizesi.
+   - `no message rows`: Uyarıdaki özel öğenin (örneğin `age_picker/main`) değer kaydeden hiçbir denklemi yok. Flow değerleri depolaması için bu özel öğenin **Variables** bölümüne `user_age = age` gibi bir denklem ekleyin.
+
+   Xcode konsolunda başka SDK uyarıları görünüyor ancak `customElementMsg` uyarısı yoksa, flow'daki hiçbir özel öğenin değer kaydeden bir denklemi yoktur. Flow'un değerleri depolaması için, yerel görünüme sahip özel öğenin **Variables** bölümüne [bir denklem ekleyin](flow-custom-element-data#save-user-input-to-a-custom-variable).
+5. Yedeği önizlemek için Type için `nil` döndürün ve ekranı yeniden açın.
 
 ## Örnekler \{#examples\}
 
 Her tarif, builder'daki kurulumu ve uygulamanız için gereken kodu gösterir:
 
 - [Lottie animasyonuyla kullanıcı ilerlemesini gösterin](custom-element-lottie-animation): Bir seri büyüdükçe dolup taşan bir halka.
-- [Paywall'da etkileşimli kilo hedefi grafiği gösterin](custom-element-interactive-chart): Onboarding flow'unun ardından gelen paywall flow'unda bir kilo hedefi grafiği.
-- [Flow'da yakın yerleri haritada gösterin](custom-element-map): Her kullanıcının yakınındaki fitness merkezlerinin haritası.
-- [Flow'larda sanal para birimi harcayın ve satın](ios-virtual-currency-top-up): Bir elmas bakiyesi ve oyuncuların elmaslarını enerjiye harcamak için dokunduğu düğmeler.
+- [Paywall'da etkileşimli kilo hedefi grafiği gösterin](custom-element-interactive-chart): Onboarding flow'unu takip eden paywall flow'undaki bir kilo hedefi grafiği.
+- [Flow'da yakındaki yerleri haritada gösterin](custom-element-map): Her kullanıcının yakınındaki spor salonlarının haritası.
+- [Native kaydırıcıdan gelen girişi özel bir değişkene kaydedin](custom-element-input): Seçilen haftalık antrenman sayısını flow'a gönderen bir kaydırıcı.
+- [Flow'larda sanal para harcayın ve satın](ios-virtual-currency-top-up): Bir elmas bakiyesi ve oyuncuların elmas harcamak için dokunduğu düğmeler.

@@ -172,6 +172,7 @@ adapty asa campaigns create --org <campaign-group-id> --name "Winter push" --ada
 | `--bidding-strategy` | No | `MANUAL_CPT` or `MAX_CONVERSIONS`. Apple defaults to `MANUAL_CPT` |
 | `--ad-channel-type` | No | `SEARCH` or `DISPLAY`. Default: `SEARCH` |
 | `--billing-event` | No | `TAPS` or `IMPRESSIONS`. Default: `TAPS` |
+| `--campaign-type` | No | Campaign type: `Brand`, `Competitor`, `Custom`, `Discovery`, `Generic`, or `Max Conversions`. A label in Adapty that tells [Ads Autopilot](ads-manager-autopilot-campaigns#set-the-campaign-type-to-generic-or-competitor) the purpose of the campaign. Apple Ads never receives it, and it isn't the same as `--ad-channel-type` |
 | `--supply-source` | No | Supply source, repeatable. Default: `APPSTORE_SEARCH_RESULTS` |
 | `--status` | No | Initial status: `ENABLED` or `PAUSED` |
 | `--invoice-advertiser` | Line of credit | Invoicing Options: advertiser name |
@@ -205,6 +206,7 @@ adapty asa campaigns update <campaign-id> --daily-budget 80 --status PAUSED
 | `--budget` | New lifetime budget |
 | `--target-cpa` | New target cost per acquisition |
 | `--bidding-strategy` | `MANUAL_CPT` or `MAX_CONVERSIONS` |
+| `--campaign-type` | New campaign type: `Brand`, `Competitor`, `Custom`, `Discovery`, `Generic`, or `Max Conversions`. A label in Adapty that tells [Ads Autopilot](ads-manager-autopilot-campaigns#set-the-campaign-type-to-generic-or-competitor) the purpose of the campaign. Apple Ads never receives it, and it isn't the same as `--ad-channel-type` |
 | `--currency` | Currency code for the amounts in this call. Default: the currency of the campaign group. A different currency is rejected |
 | `--invoice-advertiser` | Invoicing Options: advertiser name |
 | `--invoice-order-number` | Invoicing Options: order number |
@@ -241,7 +243,7 @@ adapty asa campaigns bulk-create --from-file Campaign_And_Adgroup_Template.xlsx 
 | `--timeout` | `900` | Maximum seconds to wait for the operation to finish |
 | `--origin` | — | `keyword_suggester`: marks every keyword in the structure as taken from the [Keyword Suggester](#adapty-asa-keywords-recommend). Pass it only if each keyword is used as `keywords recommend` returned it. If the structure sets a different `origin`, the command fails |
 
-Exactly one of `--file` and `--from-file` is required.
+Pass `--file` or `--from-file`, not both.
 
 The structure names the campaign group at the top level and nests everything else:
 
@@ -271,7 +273,7 @@ The structure names the campaign group at the top level and nests everything els
 }
 ```
 
-`campaign_group_id` takes Apple's numeric organization ID; use `campaign_group_internal_id` to pass the UUID instead. A node with a `payload` is created. A node that names an existing entity by its `id` is an anchor — use one to add ad groups to an existing campaign, and add `update_payload` to change the entity in the same operation. Each campaign nests `ad_groups`, and each ad group nests `keywords`, `negative_keywords`, and `ads`. A campaign also takes `negative_keywords` directly for campaign-level ones.
+`campaign_group_id` takes Apple's numeric organization ID; use `campaign_group_internal_id` to pass the UUID instead. A node with a `payload` is created. A node that names an existing entity by its `id` is an anchor — use one to add ad groups to an existing campaign, and add `update_payload` to change the entity in the same operation. Each campaign nests `ad_groups`, and each ad group nests `keywords`, `negative_keywords`, and `ads`. A campaign also takes `negative_keywords` directly for campaign-level ones. To set the [campaign type](#adapty-asa-campaigns-create), add `campaign_type` to the `payload` of a new campaign or to the `update_payload` of an anchor campaign. A `--from-file` template can't carry the campaign type.
 
 The whole structure is validated before anything is created, and a rejection lists every invalid node. With `--from-file`, conversion issues are reported with their sheet, row, and column; conversion warnings do not stop the submission, but conversion errors abort it. Before sending, the command reports how many campaigns, ad groups, keywords, negative keywords, and ads the structure contains and asks for confirmation.
 
@@ -564,6 +566,47 @@ Besides its performance metrics, each search term row carries Apple's insights f
 | `search_popularity` | Search popularity from 1 to 5 |
 
 Each field is `null` when Apple has no data for the term. See [Insights](adapty-ads-manager-metrics#insights) for how Apple defines these values.
+
+This command shares an analytics pool with [`asa metrics`](#metrics). See [Errors](#errors).
+
+### adapty asa search-terms low-volume
+
+List the low volume search terms of one app: the terms that Apple hides in the regular search terms report. Each row shows the term's metrics and a mark that says whether the term is already a keyword, is blocked by negative keywords, or is new.
+
+```bash
+adapty asa search-terms low-volume --adam-id <adam-id> --targeting-status new --order-by local_spend
+```
+
+| Flag | Required | Default | Description |
+|---|---|---|---|
+| `--adam-id` | Yes | — | Apple App Store ID of the app. Get it from [`adapty asa apps list`](#adapty-asa-apps-list) |
+| `--date-from` | No | 27 days before today | Start of the period (`YYYY-MM-DD`, UTC). A period spans at most 28 days |
+| `--date-to` | No | Today | End of the period (`YYYY-MM-DD`, UTC) |
+| `--country` | No | All countries | Two-letter ISO country code, such as `US`. Repeat for several |
+| `--targeting-status` | No | All marks | `keyword`, `negative`, or `new`. Repeat for several |
+| `--search` | No | — | Case-insensitive substring of the search term |
+| `--min-impressions` | No | — | Keep only rows with at least this many impressions |
+| `--order-by` | No | `impressions` | `avg_cpt`, `impressions`, `local_spend`, `low_volume_impressions_pct`, `search_term`, `tap_install_cpi`, `tap_install_rate`, `tap_installs`, `taps`, `ttr`, or `weeks`. Rows with no value in this field go last |
+| `--order` | No | `desc` | `asc` or `desc` |
+
+Accepts [pagination flags](#global-flags). It takes none of the [list filters](#list-filters).
+
+Each row is one term in one country and one campaign group, summed over Apple's Sunday-to-Saturday weeks (UTC) inside the period:
+
+| Field | Value |
+|---|---|
+| `weeks`, `impressions`, `taps`, `tap_installs` | Counts for the period |
+| `local_spend`, `currency` | Spend in the ad account's currency |
+| `ttr`, `avg_cpt`, `tap_install_rate`, `tap_install_cpi` | Rates. `null` when the denominator is 0 |
+| `low_volume_impressions_pct` | Percentage of the term's impressions that Apple counts as low volume |
+| `targeting_status` | `keyword` when a live keyword of the app in that country has the same text, in any match type. `negative` when negative keywords block the term in every live ad group of the app there. `new` otherwise |
+| `matched_campaign_ids` | The campaigns behind a `keyword` or `negative` mark, as IDs that the other `asa` commands take |
+
+In `--json` output, numbers with decimals are strings.
+
+A row belongs to the app, not to an ad group. To bid on a `new` term or block it, choose the campaign or ad group yourself, then run [`asa keywords add`](#adapty-asa-keywords-add) or [`asa negative-keywords add`](#adapty-asa-negative-keywords-add). The marks are recalculated on every call, so a term you added shows its new mark on the next read. Apple's rows are cached for 6 hours.
+
+The first read of an app goes to Apple and takes a few seconds. A period over 28 days, a period that ends before it starts, or a period that starts more than 65 weeks ago is refused with `422`. A large app can get a `502` when Apple's pages shift between requests. Repeat the same call.
 
 This command shares an analytics pool with [`asa metrics`](#metrics). See [Errors](#errors).
 
@@ -876,7 +919,7 @@ The commands take two kinds of keyword ID:
 - **Autopilot keyword ID**: The `internal_id` that [`keyword-autopilot list`](#adapty-asa-keyword-autopilot-list) prints. It identifies the enrollment of the keyword in the keyword autopilot. `get`, `unenroll`, and `decisions --keyword` take it.
 - **Targeting keyword ID**: The `internal_id` that [`keywords list`](#adapty-asa-keywords-list) prints. It identifies the Apple Ads keyword. Only `enroll` and `eligibility` take it, as `--targeting-keyword`.
 
-A company can have up to 10000 keywords in the keyword autopilot. Unenrolled keywords don't count toward the limit. To raise the limit, contact Adapty support.
+A company can have up to 50000 keywords in the keyword autopilot. Unenrolled keywords don't count toward the limit. To raise the limit, contact Adapty support.
 
 ### Keyword statuses and pause codes \{#keyword-autopilot-statuses\}
 
@@ -921,7 +964,7 @@ In `dry_run`, each decision ends with "(dry run: not sent to Apple)". `status` a
 
 ### adapty asa keyword-autopilot status
 
-Show whether the keyword autopilot is on, and its mode.
+Show whether the keyword autopilot is on, and the mode of each app.
 
 ```bash
 adapty asa keyword-autopilot status
@@ -931,35 +974,37 @@ The response includes the following properties:
 
 - `enabled`: `true` while the autopilot is on.
 - `live_available`: `true` when the company can switch to Live.
-- `dry_run`: `true` when the stored mode is `dry_run`, and `false` when it's `live`.
-- `mode`: The mode in effect, `dry_run` or `live`. It reads `dry_run` while the autopilot is off or `live_available` is `false`, whatever the stored mode.
+- `apps`: The mode of each app: `adam_id`, `mode` (`dry_run` or `live`), `updated_at`, and `updated_by`. `mode` is the mode in effect. While the autopilot is off or `live_available` is `false`, every app reads `dry_run`, also an app that you switched to `live`.
+- `dry_run` and `mode`: The mode of the company. `mode` reads `live` and `dry_run` reads `false` when any app is in `live`.
 - `settings_updated_at` and `settings_updated_by`: When the settings last changed, and who changed them.
 
 ### adapty asa keyword-autopilot update
 
-Turn the keyword autopilot on or off, or switch its mode.
+Turn the keyword autopilot on or off, or set the mode of one app or of every app.
 
 ```bash
-adapty asa keyword-autopilot update --mode live
+adapty asa keyword-autopilot update --mode live --adam-id 123456
 ```
 
 | Flag | Description |
 |---|---|
-| `--enable` | Turn the autopilot on, in the stored mode |
-| `--disable` | Turn the autopilot off. The stored mode doesn't change |
-| `--mode` | `dry_run` or `live`. This flag doesn't turn the autopilot on or off |
+| `--enable` | Turn the autopilot on. The mode of each app doesn't change |
+| `--disable` | Turn the autopilot off. The mode of each app doesn't change |
+| `--mode` | `dry_run` or `live`. Pass it with `--adam-id` or `--all-apps` |
+| `--adam-id` | Set the mode of this app only. Apple App Store ID of the app, from [`apps list`](#adapty-asa-apps-list) |
+| `--all-apps` | Set the mode of every app that the autopilot manages |
 
-Pass at least one flag. Without a flag, the command exits with code `2`. `--enable` and `--disable` are mutually exclusive.
+Pass `--enable`, `--disable`, or `--mode`. Without a flag, the command exits with code `2`. `--enable`, `--disable`, and `--mode` are mutually exclusive, and so are `--adam-id` and `--all-apps`. `--mode` without `--adam-id` or `--all-apps` exits with code `2`.
 
-To turn the autopilot on without changes in Apple Ads, pass `--enable --mode dry_run`. `--enable` alone keeps the stored mode. The stored mode can be `live` even while `mode` in [`status`](#adapty-asa-keyword-autopilot-status) reads `dry_run`. While the autopilot is off, `--mode` only changes the stored mode.
+Every app starts in `dry_run`, also an app that you add later. `--enable` keeps the mode of each app, so apps that you switched to `live` change bids again. While the autopilot is off, [`status`](#adapty-asa-keyword-autopilot-status) shows every app in `dry_run`, so it can't show which apps are in `live`. To turn the autopilot on with every app in `dry_run`, run `update --mode dry_run --all-apps`, and then `update --enable`. While the autopilot is off, `--mode live` only stores the mode of the app. The app starts changing bids when you turn the autopilot on.
 
 The command compares the result of your flags with the current state:
 
-- **The state is already as requested**: The command prints "Nothing to change" and exits with code `0`.
-- **The result is Live, and `live_available` is `false`**: The command exits with code `1` and changes nothing.
+- **The state is already as requested**: The command prints "Nothing to change" and exits with code `0`. `--mode dry_run` is always sent, because `status` can't show a stored `live` mode while the autopilot is off.
+- **`--mode live`, and `live_available` is `false`**: The command exits with code `1` and changes nothing.
 - **The result is Live**: The command warns on standard error that in Live, the autopilot changes keyword bids, can pause keywords, and never resumes a keyword it paused. Then the command asks for confirmation, like every command that changes your account.
 
-After you switch to Live, the next runs of the autopilot send their decisions to Apple Ads. Decisions from `dry_run` never reach Apple Ads. When you turn the autopilot off or switch back to `dry_run`, the autopilot stops changing bids, but doesn't undo its changes. Keywords that the autopilot paused stay paused.
+After you switch an app to Live, the next runs of the autopilot send the decisions for its keywords to Apple Ads. Decisions from `dry_run` never reach Apple Ads. When you turn the autopilot off or switch an app back to `dry_run`, the autopilot stops changing its bids, but doesn't undo its changes. Keywords that the autopilot paused stay paused.
 
 ### adapty asa keyword-autopilot list
 
@@ -978,6 +1023,12 @@ adapty asa keyword-autopilot list --status paused --paused-code no_volume
 | `--page-size` | Keywords per page. Default: `50`, max: `200`. These limits are smaller than in the other `list` commands |
 
 Each row shows `status`, `tier`, `paused_code`, `apple_status`, `apple_bid` as of the last sync, and the last decision. The `internal_id` of the row is the autopilot keyword ID, and `targeting_keyword_internal_id` is its targeting keyword ID.
+
+Each row also shows the target of the keyword:
+
+- `target_cpp` and `cap`: The target cost per paying user and the bid cap in effect at the last check.
+- `final_target_cpp`: The target that the keyword moves toward. The target in effect moves by at most 15% per check.
+- `target_source`: Where `final_target_cpp` comes from. `client` is your own target for the app and country, from [`set-target`](#adapty-asa-budget-autopilot-set-target). `enrollment` is the `--target-cpp` that the keyword was enrolled with.
 
 ### adapty asa keyword-autopilot get
 
@@ -1039,6 +1090,8 @@ adapty asa keyword-autopilot enroll --targeting-keyword <targeting-keyword-id> -
 | `--country` | No | Two-letter country code. Required when the campaign of the keyword has no country |
 | `--cap` | No | Bid cap: the [max bid](ads-manager-autopilot-how-it-works#max-bid) of the keyword. Without `--cap`, the autopilot computes the cap itself |
 | `--aggressiveness` | No | Multiplier for the computed bid cap. Default: `1.0`. Has no effect with `--cap` |
+
+While you have your own target for the app and country, set with [`set-target`](#adapty-asa-budget-autopilot-set-target), the autopilot uses that target instead of `--target-cpp`.
 
 `--target-cpp` and `--cap` are amounts in the currency of your Apple Ads account, which is also the currency of the keyword bid. The CLI converts nothing. These two flags and `--aggressiveness` take a positive number with up to 6 decimal places, such as `12.50`.
 
@@ -1180,7 +1233,7 @@ The table output is a summary. Under `--json`, the command returns `company` and
 The server refuses the whole report with `422` in the following cases:
 
 - The keyword autopilot has more keywords than the [company limit](#keyword-autopilot). The limit counts the keywords enrolled now, so a shorter period doesn't help.
-- The period has more than 50000 decisions and routine checks. A shorter period helps. Near the company limit, request one day at a time.
+- The period has more than 50000 decisions and routine checks. A shorter period helps. With 10000 keywords in the keyword autopilot, one day has about 50000 of them, so request one day at a time. With many more keywords, even one day can go over the limit.
 
 ## Budget autopilot \{#budget-autopilot\}
 
@@ -1206,6 +1259,18 @@ Show the recommended target cost per paying user for each app and country, and t
 adapty asa budget-autopilot candidates
 ```
 
+To get the rows of one app and country only, without the campaign list, pass the filters:
+
+```bash
+adapty asa budget-autopilot candidates --adam-id 123456 --country US --no-campaigns
+```
+
+| Flag | Description |
+|---|---|
+| `--adam-id` | Show only this app. App Store app ID (`adam_id`). See [`apps list`](#adapty-asa-apps-list) |
+| `--country` | Show only this country. Two-letter country code, for example `US` |
+| `--no-campaigns` | Leave out the campaign list and return only the rows of apps and countries. For a company with hundreds of campaigns, the full response is large |
+
 For each app and country, the response includes the following properties:
 
 - `target_cpp`: The estimated target: the revenue that a paying user brings in over the first 180 days. The budget autopilot uses this value when you haven't set your own target. `null` when there's no estimate, with the reason in `target_cpp_reason`.
@@ -1230,13 +1295,13 @@ Connect the company to the budget autopilot.
 adapty asa budget-autopilot enroll
 ```
 
-`enroll` turns the budget autopilot on in `dry_run`. The autopilot selects the campaigns to manage at the next weekly run. It changes nothing in Apple Ads until you switch it to `live` with [`update`](#adapty-asa-budget-autopilot-update). Like every command that changes your account, `enroll` asks for confirmation. Then it prints the state of the autopilot.
+`enroll` turns the budget autopilot on in `dry_run`. The autopilot selects the campaigns to manage at the next weekly run. It changes nothing in Apple Ads until you switch an app to `live` with [`update`](#adapty-asa-budget-autopilot-update). Like every command that changes your account, `enroll` asks for confirmation. Then it prints the state of the autopilot.
 
 When the company is already connected, the command says so and changes nothing, whatever the state of the autopilot.
 
 ### adapty asa budget-autopilot set-target
 
-Set your own target cost per paying user for one app and country. Without it, the budget autopilot uses the estimated target: `target_cpp` in [`candidates`](#adapty-asa-budget-autopilot-candidates).
+Set your own target cost per paying user for one app and country. The target applies to the keyword bids and the campaign budgets of the app and country. Without it, the budget autopilot uses the estimated target: `target_cpp` in [`candidates`](#adapty-asa-budget-autopilot-candidates), and each keyword uses the target that it was enrolled with.
 
 ```bash
 adapty asa budget-autopilot set-target --adam-id 123456 --country US --target-cpp 40 --currency USD
@@ -1249,13 +1314,13 @@ adapty asa budget-autopilot set-target --adam-id 123456 --country US --target-cp
 | `--target-cpp` | Yes | Target cost per paying user, in the currency of your Apple Ads account |
 | `--currency` | Yes | Currency of the target. Pass the `currency` that `candidates` shows for the app and country. The server refuses any other currency |
 
-The new target applies from the next weekly review. `set-target` doesn't change any budget by itself. When the target changes by 15% or more, the campaigns of the app and country skip one review before the new target applies.
+Keyword bids move toward the new target from the next check of each keyword, by at most 15% per check. To see the target of each keyword, run [`keyword-autopilot list`](#adapty-asa-keyword-autopilot-list). Campaign budgets use the new target from the next weekly review. `set-target` doesn't change any budget by itself. When the target changes by 15% or more, the campaigns of the app and country skip one review before the new target applies.
 
 `set-target` returns `404` when the company isn't connected to the budget autopilot. To connect it, run [`enroll`](#adapty-asa-budget-autopilot-enroll).
 
 ### adapty asa budget-autopilot reset-target
 
-Return one app and country to the estimated target, from the next weekly review.
+Drop your own target for one app and country. Keyword bids return to the target that each keyword was enrolled with, from the next check of each keyword. Campaign budgets return to the estimated target from the next weekly review. Budgets that already changed stay as they are.
 
 ```bash
 adapty asa budget-autopilot reset-target --adam-id 123456 --country US
@@ -1279,40 +1344,44 @@ The response includes the following properties:
 - `enrolled`: `true` when the company is connected to the budget autopilot. When it's `false`, the command prints "The company is not connected to the budget autopilot." To connect the company, run [`budget-autopilot enroll`](#adapty-asa-budget-autopilot-enroll).
 - `enabled`: `true` while the autopilot is on.
 - `live_available`: `true` when the company can switch to Live.
-- `dry_run`: `true` when the stored mode is `dry_run`, and `false` when it's `live`.
-- `mode`: The mode in effect, `dry_run` or `live`. It reads `dry_run` while the autopilot is off or `live_available` is `false`, whatever the stored mode.
+- `apps`: The mode of each app: `adam_id`, `mode` (`dry_run` or `live`), `updated_at`, and `updated_by`. `mode` is the mode in effect. While the autopilot is off or `live_available` is `false`, every app reads `dry_run`, also an app that you switched to `live`.
+- `dry_run` and `mode`: The mode of the company. `mode` reads `live` and `dry_run` reads `false` when any app is in `live`.
 - `next_run_at` and `next_guard_check_at`: The time of the next weekly run and of the next spend guard check.
 
 The response also shows the last weekly run, the managed campaigns, the open decisions, and the spend guard alerts of the last 7 days.
 
 ### adapty asa budget-autopilot update
 
-Turn the budget autopilot on or off, or switch its mode.
+Turn the budget autopilot on or off, or set the mode of one app or of every app.
 
 ```bash
-adapty asa budget-autopilot update --enable --mode dry_run
+adapty asa budget-autopilot update --mode live --adam-id 123456
 ```
 
 | Flag | Description |
 |---|---|
-| `--enable` | Turn the autopilot on, in the stored mode |
-| `--disable` | Turn the autopilot off. The stored mode doesn't change |
-| `--mode` | `dry_run` or `live`. This flag doesn't turn the autopilot on or off |
+| `--enable` | Turn the autopilot on. The mode of each app doesn't change |
+| `--disable` | Turn the autopilot off. The mode of each app doesn't change |
+| `--mode` | `dry_run` or `live`. Pass it with `--adam-id` or `--all-apps` |
+| `--adam-id` | Set the mode of this app only. Apple App Store ID of the app, from [`apps list`](#adapty-asa-apps-list) |
+| `--all-apps` | Set the mode of every app that the autopilot manages |
 
-Pass at least one flag. Without a flag, the command exits with code `2`. `--enable` and `--disable` are mutually exclusive.
+Pass `--enable`, `--disable`, or `--mode`. Without a flag, the command exits with code `2`. `--enable`, `--disable`, and `--mode` are mutually exclusive, and so are `--adam-id` and `--all-apps`. `--mode` without `--adam-id` or `--all-apps` exits with code `2`.
 
-To turn the autopilot on without changes in Apple Ads, pass `--enable --mode dry_run`. `--enable` alone keeps the stored mode. The stored mode can be `live` even while `mode` in [`status`](#adapty-asa-budget-autopilot-status) reads `dry_run`. While the autopilot is off, `--mode` only changes the stored mode.
+Every app starts in `dry_run`, also an app that you add later. `--enable` keeps the mode of each app, so apps that you switched to `live` change budgets again. While the autopilot is off, [`status`](#adapty-asa-budget-autopilot-status) shows every app in `dry_run`, so it can't show which apps are in `live`. To turn the autopilot on with every app in `dry_run`, run `update --mode dry_run --all-apps`, and then `update --enable`. While the autopilot is off, `--mode live` only stores the mode of the app. The app starts changing budgets when you turn the autopilot on.
+
+The budget autopilot moves budget only between campaigns of apps in the same mode. An app in `live` with one campaign gets no budget transfer.
 
 The command compares the result of your flags with the current state:
 
 - **The company isn't connected**: The command exits with code `1` and changes nothing. The error message tells you to run [`enroll`](#adapty-asa-budget-autopilot-enroll) first.
-- **The state is already as requested**: The command prints "Nothing to change" and exits with code `0`.
-- **The result is Live, and `live_available` is `false`**: The command exits with code `1` and changes nothing.
-- **The result is Live**: The command lists the campaigns that Live mode will change, up to 20, on standard error. Then it asks for confirmation, like every command that changes your account.
+- **The state is already as requested**: The command prints "Nothing to change" and exits with code `0`. `--mode dry_run` is always sent, because `status` can't show a stored `live` mode while the autopilot is off.
+- **`--mode live`, and `live_available` is `false`**: The command exits with code `1` and changes nothing.
+- **The result is Live**: The command lists the campaigns that Live mode will change, up to 20, on standard error. For `--adam-id`, the list has the campaigns of that app only. Then it asks for confirmation, like every command that changes your account.
 
 Under `--json`, the command returns the state of the budget autopilot in the shape of [`status`](#adapty-asa-budget-autopilot-status), also when there's nothing to change.
 
-In Live, budget changes start with the [next weekly run](ads-manager-autopilot-how-it-works#how-ads-autopilot-moves-campaign-budgets). The spend guard can pause campaigns from its next check, within 6 hours. When you turn the autopilot off or switch back to `dry_run`, the autopilot stops changing campaigns, but doesn't undo its changes. Campaigns that the spend guard paused stay paused.
+In Live, budget changes start with the [next weekly run](ads-manager-autopilot-how-it-works#how-ads-autopilot-moves-campaign-budgets). The spend guard can pause campaigns from its next check, within 6 hours. When you turn the autopilot off or switch an app back to `dry_run`, the autopilot stops changing its campaigns, but doesn't undo its changes. Campaigns that the spend guard paused stay paused.
 
 ### adapty asa budget-autopilot fronts
 
@@ -1622,6 +1691,6 @@ The response lists each changed field with its `old_values` and `new_values`, pl
 | `503` | — | For [`budget-autopilot candidates`](#adapty-asa-budget-autopilot-candidates), Adapty couldn't calculate the recommended targets in time. Try again later |
 | `504` | `cli_read_timeout` | A `change-history` request, a `keyword-autopilot report`, or a `budget-autopilot candidates` call took longer than 50 seconds. Narrow the period or the filters, or try again later |
 
-Metrics and the search terms list share one analytics budget per company: 5 calls per minute, and at most 2 in any 10 seconds. `change-history` has its own budget: 30 calls per minute, at most 5 in any 10 seconds, and one request at a time per company. `keyword-autopilot report` and `budget-autopilot candidates` have a limit each: 6 calls per minute, and one call at a time per company. The autopilot commands that only read data, except these two, have one shared limit with most `list` and `get` commands: 120 calls per minute in total. `keywords list` and `change-history` have limits of their own. All commands that change your account, the autopilot ones included, have one shared limit: 20 calls per minute in total. A rejected request counts toward a cool-down only when the same command is refused again before the `Retry-After` of its previous refusal has run out, so a request sent after that wait doesn't count. 20 such rejections within 5 minutes start an escalating cool-down of 5 minutes, then 30 minutes, then 3 hours. Retrying during the pause does not extend it, but the fix is to correct the failing request rather than repeat it.
+Metrics and both search terms commands share one analytics budget per company: 5 calls per minute, and at most 2 in any 10 seconds. `change-history` has its own budget: 30 calls per minute, at most 5 in any 10 seconds, and one request at a time per company. `keyword-autopilot report` and `budget-autopilot candidates` have a limit each: 6 calls per minute, and one call at a time per company. The autopilot commands that only read data, except these two, have one shared limit with most `list` and `get` commands: 120 calls per minute in total. `keywords list` and `change-history` have limits of their own. All commands that change your account, the autopilot ones included, have one shared limit: 20 calls per minute in total. A rejected request counts toward a cool-down only when the same command is refused again before the `Retry-After` of its previous refusal has run out, so a request sent after that wait doesn't count. 20 such rejections within 5 minutes start an escalating cool-down of 5 minutes, then 30 minutes, then 3 hours. Retrying during the pause does not extend it, but the fix is to correct the failing request rather than repeat it.
 
 The CLI handles short waits for you. On a `429` that is not a cool-down, if `Retry-After` is 60 seconds or less, the command waits for that long and retries once, reporting the wait on standard error.

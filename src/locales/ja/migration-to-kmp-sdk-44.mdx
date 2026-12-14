@@ -1,60 +1,62 @@
 ---
-title: "Adapty Kotlin Multiplatform SDK を v4.4（ベータ版）に移行する"
-description: "Adapty Kotlin Multiplatform SDK v4.4（ベータ版）への移行: 両方のフォールバックファイルを置き換え、iOS および Android で新しいフローエラーを処理する。"
-metadataTitle: "Adapty Kotlin Multiplatform SDK v4.4（ベータ版）への移行 | Adapty ドキュメント"
+title: "Adapty Kotlin Multiplatform SDK を v4.4 に移行する"
+description: "4.1、4.3、または 4.4 ベータ版から Adapty Kotlin Multiplatform SDK v4.4 に移行します。フォールバックファイル、リモートコンフィグ、エラーハンドリングを確認してください。"
+metadataTitle: "Adapty Kotlin Multiplatform SDK v4.4 への移行 | Adapty ドキュメント"
 ---
 
-Adapty Kotlin Multiplatform SDK 4.4 はベータリリースです。フォールバックファイルの形式を変更し、フローに iOS 16 を要求し、より多くのフローエラーをアプリに通知するようになりました。アプリを 4.4 に更新するには、SDK バージョンを `4.4.0-beta.1` に設定し、同じビルドで両方のフォールバックファイルを置き換えてください。旧バージョンの SDK は新しいファイルを受け付けません。その後、このガイドで他の変更点を確認してください。
+Adapty Kotlin Multiplatform SDK 4.4 では、フォールバックファイルの形式が変更され、フローに iOS 16 が必要になり、より多くのフローエラーがアプリに報告されるようになりました。また、リモートコンフィグの配列内の値の読み取り方法も変更されています。
 
-まだ 4.1 をお使いの場合は、先に [Migrate to v4.3 (beta)](migration-to-kmp-sdk-43) を参照してから、このガイドに進んでください。
+- **4.1 または 4.3 から**: [4.4.0 をインストール](#installation)します。アプリにフォールバックファイルをバンドルしている場合は、同じビルドで[両方のファイルを置き換えて](#replace-the-fallback-files)ください。4.1 をお使いの場合は、[4.3 で導入された変更点](migration-to-kmp-sdk-43)も確認してください。4.4.0 に直接アップグレードできます。
+- **`4.4.0-beta.1` から**: [SDK バージョンを更新](#installation)し、現在のフォールバックファイルはそのまま使用してください。[リモートコンフィグ配列](#read-values-in-remote-config-arrays)、[外部アトリビューション](#send-external-attribution-data)、[ストアおよびログアウトエラーコード](#handle-new-store-and-logout-error-codes)の変更点を確認してください。
 
 :::warning
-フォールバックファイルのフォーマットは4.4で変更されました。コンパイラはSDK 4.1〜4.3のフォールバックファイルを検出できません。[新しいフォールバックファイル](#replace-the-fallback-files)がなければ、すべてのプレースメントでフォールバックが失われます。
+コンパイラはSDK 4.1〜4.3のフォールバックファイルを検出できません。SDK 4.4でこれらのファイルをアプリに含めている場合、そのプラットフォームのすべてのプレースメントでフォールバックが機能しなくなります。SDKを更新する際は[フォールバックファイルを差し替えてください](#replace-the-fallback-files)。
 :::
 
 ## クイックリファレンス \{#quick-reference\}
 
 | v4.3 | v4.4 |
 |---|---|
-| 4.1〜4.3 向けにダウンロードしたフォールバックファイル | 新しいフォールバックファイル形式。両ファイルを再ダウンロードしてください |
-| フローは iOS 15 で動作 | フローには iOS 16 が必要 |
-| iOS の埋め込みフロービューは、フローを読み込めない場合もエラーを報告しない | `flowViewDidReceiveError` にエラーを報告するようになった |
-| Android では、SDK はフロースクリプトエラーのみログに記録する | `AdaptyErrorCode.JS_EXCEPTION` として `flowViewDidReceiveError` に通知されるようになった |
-| SDK は AdaptyUI エラーを `AdaptyErrorCode.UNKNOWN` として報告する | `AdaptyErrorCode.PLATFORM_NOT_SUPPORTED` など、固有のコードで報告されるようになった |
+| バージョン 4.1〜4.3 向けにダウンロードされたフォールバックファイル | 新しいフォールバックファイル形式。両方のファイルを再度ダウンロードしてください |
+| フローは iOS 15 で動作する | フローには iOS 16 が必要 |
+| iOS の埋め込みフロービューは、フローを読み込めない場合にエラーを報告しない | `flowViewDidReceiveError` にエラーを報告する |
+| Android では、SDK はフロースクリプトエラーのみログに記録する | `AdaptyErrorCode.JS_EXCEPTION` として `flowViewDidReceiveError` に到達する |
+| SDK は AdaptyUI エラーを `AdaptyErrorCode.UNKNOWN` として報告する | `AdaptyErrorCode.PLATFORM_NOT_SUPPORTED` などの固有コードで報告する |
+| リモートコンフィグ配列内の数値とブール値は文字列として渡される | アプリがこれらの値を `String` にキャストすると失敗します。[数値は `Number`、ブール値は `Boolean` として読み取ってください](#read-values-in-remote-config-arrays)。 |
 
 ## インストール \{#installation\}
 
-バージョンを更新し、プロジェクトを同期してください：
+バージョンを更新し、プロジェクトを同期します：
 
 ```toml showLineNumbers title="libs.versions.toml"
 [versions]
-adapty-kmp = "4.4.0-beta.1"
+adapty-kmp = "4.4.0"
 ```
 
-4.4 はベータリリースのため、正確なバージョン `4.4.0-beta.1` を指定してください。
-
-動作要件に変更はありません：Xcode 16.2、iOS のデプロイメントターゲット **15.0**、Android の `compileSdk` 35。フローは例外です。詳しくは [フローには iOS 16 が必要](#flows-require-ios-16) を参照してください。フルセットアップ手順については [Adapty SDK のインストール](sdk-installation-kotlin-multiplatform) をご覧ください。
+iOS では Xcode 16.2 以降、iOS デプロイターゲットは **15.0** 以降を使用してください。[フローには iOS 16 が必要です](#flows-require-ios-16)。Android では、コア SDK に `compileSdk` を 35 以降、`io.adapty:adapty-kmp-ui` を使用する場合は 36 以降に設定してください。詳細なセットアップ手順については、[Adapty SDK のインストール](sdk-installation-kotlin-multiplatform)を参照してください。
 
 Androidでは、SDKがAdapty BOMをアプリのコンパイルクラスパスに追加するようになりました。依存関係をロックしている場合は、ロックファイルを更新してください。
 
-## フォールバックファイルの置き換え \{#replace-the-fallback-files\}
+## フォールバックファイルの差し替え \{#replace-the-fallback-files\}
 
-[フォールバックファイル](kmp-use-fallback-paywalls)を再度ダウンロードするには、**[Placements](https://app.adapty.io/placements)** で **Fallbacks** > **Download iOS Fallback** をクリックします。**Adapty SDK v4.4.0 and higher** の行で **Download** をクリックします。**Download Android Fallback** でも同様に繰り返します。
+アプリがすでに `4.4.0-beta.1` 用のフォールバックファイルを使用している場合は、そのままにしておいてください。安定版リリースでも同じファイルが使用されます。
 
-ダウンロードされるファイルは `ios_4_4_0_fallback.json` と `android_4_4_0_fallback.json` という名前です。SDK 4.1〜4.3 用のフォールバックファイルの代わりに、[フォールバックペイウォールの使用](kmp-use-fallback-paywalls)の手順に従って使用してください：
+[フォールバックファイル](kmp-use-fallback-paywalls)を再度ダウンロードするには、**[Placements](https://app.adapty.io/placements)** で **Fallbacks** > **Download iOS Fallback** をクリックしてください。**Adapty SDK v4.4.0 and higher** の行で **Download** をクリックします。続けて **Download Android Fallback** も同様に行ってください。
 
-- **iOS**: Xcodeプロジェクトにファイルを追加してください。
-- **Android**: Android向けフォールバックファイル（4.1〜4.3用）の`assets`フォルダにファイルを配置してください。
+ダウンロードしたファイルの名前は `ios_4_4_0_fallback.json` と `android_4_4_0_fallback.json` です。SDK 4.1〜4.3 のフォールバックファイルの代わりに、[フォールバックペイウォールを使用する](kmp-use-fallback-paywalls)の手順に従ってご利用ください：
 
-各ファイルには、アプリが`Adapty.setFallback`に渡す名前を付けるか、その呼び出し内の名前を更新してください。
+- **iOS**: ファイルを Xcode プロジェクトに追加します。
+- **Android**: ファイルを 4.1〜4.3 の Android フォールバックファイルの `assets` フォルダに配置します。
 
-SDK 4.1〜4.3向けのフォールバックファイルを使用している場合、`Adapty.setFallback`は`AdaptyError`を返します。新しいファイルを確認するには、iOSとAndroidでアプリを実行し、この呼び出しがエラーを返さないことを確認してください。
+各ファイルには、アプリが `Adapty.setFallback` に渡す名前を付けるか、その呼び出し内のファイル名を更新してください。
 
-## フローにはiOS 16が必要です \{#flows-require-ios-16\}
+新しいファイルを確認するには、iOS と Android でアプリを実行してください。両方のプラットフォームで `Adapty.setFallback` が `AdaptyResult.Success` を返すことを確認します。キャッシュが空でネットワークがオフの状態で、ファイルからプレースメントをリクエストし、SDK が期待するフローまたはペイウォールを返すことを確認してください。
 
-4.4以降、フローにはiOS 16以降が必要です。購入やカスタムペイウォールなど、その他のSDK機能はiOS 15でも引き続き動作します。
+## フローには iOS 16 が必要です \{#flows-require-ios-16\}
 
-iOS 15では、`createFlowView`は`AdaptyErrorCode.PLATFORM_NOT_SUPPORTED`コードを持つ`AdaptyError`を返します。アプリがこのエラーを受け取った場合は、フローの代わりに[カスタムペイウォール](kmp-implement-paywalls-manually)などの独自コンテンツを表示してください。
+4.4 以降、フローには iOS 16 以降が必要です。購入やカスタムペイウォールなど、その他の SDK 機能は引き続き iOS 15 で動作します。
+
+iOS 15 では、`createFlowView` は `AdaptyErrorCode.PLATFORM_NOT_SUPPORTED` エラーで失敗します。このエラーが発生した場合は、フローの代わりに[カスタムペイウォール](kmp-implement-paywalls-manually)などの独自のコンテンツを表示してください。
 
 ## フローエラーが `flowViewDidReceiveError` に届く \{#flow-errors-reach-flowviewdidreceiveerror\}
 
@@ -66,17 +68,32 @@ iOS 15では、`createFlowView`は`AdaptyErrorCode.PLATFORM_NOT_SUPPORTED`コー
   - SDK 4.3以前: ビューはエラーを報告せず、フローの代わりに何も表示しません。
 - **AndroidのフロースクリプトエラーSSS**: フロースクリプトは、SDKイベントを処理中に例外をスローすることがあります。この例外は、iOSと同様に`AdaptyErrorCode.JS_EXCEPTION`コードと共に`flowViewDidReceiveError`に到達します。4.4より前では、SDKはログに記録するだけでした。
 
-フローのエラー処理は、これらのケースでも実行されるようになりました。`flowViewDidReceiveError` をオーバーライドしない場合、デフォルトの実装はこれらのエラーでフローを閉じます。スクリプトエラー時にフローを開いたままにするには、`flowViewDidReceiveError` をオーバーライドし、`AdaptyErrorCode.JS_EXCEPTION` に対してビューを閉じないようにしてください。
+表示されたフローでは、`flowViewDidReceiveError` のデフォルト実装はフローを閉じます。スクリプトエラー発生時もフローを開いたままにするには、`flowViewDidReceiveError` をオーバーライドし、`AdaptyErrorCode.JS_EXCEPTION` の場合はビューを閉じないようにしてください。埋め込みネイティブビューがフローを表示できない場合は、レイアウトからビューを削除し、[`dispose()` を呼び出して](kmp-present-paywalls#dispose-the-view)、独自のコンテンツを表示してください。
 
-## AdaptyUI エラーに専用コードが追加されました \{#adaptyui-errors-have-their-own-codes\}
+## リモートコンフィグの配列内の値を読み取る \{#read-values-in-remote-config-arrays\}
 
-4.4 以前は、フローが開けない場合などの AdaptyUI エラーに専用コードがなく、`AdaptyErrorCode.UNKNOWN` として報告されていました。4.4 以降、これらのエラーには `PLATFORM_NOT_SUPPORTED`（4001）から `PLATFORM_VIEW`（4300）までの専用コードが割り当てられています。フローのエラーを処理するために `AdaptyErrorCode.UNKNOWN` をマッチしているコードがある場合は、新しいコードに変更してください。`else` ブランチのない `AdaptyErrorCode` に対する `when` 式はコンパイルエラーになります。新しいコードを追加するか、`else` ブランチを追加してください。
+アプリが[リモートコンフィグ](present-remote-config-paywalls-kmp)の配列要素を `String` にキャストしている場合は、JSON 内の型を確認してください。たとえば、配列に `[true]` が含まれている場合、最初の要素は `Boolean` として読み取る必要があります。4.4.0 では、`as String` を使用するとその要素で例外がスローされ、`as? String` は `null` を返します。
 
-完全な一覧については、[エラーの処理](kmp-handle-errors)を参照してください。
+SDK は数値を `Int`、`Long`、または `Double` として、ブール値を `Boolean` として、ネストされた配列をリストとして返します。JSON の `null` については、SDK は文字列の `"null"` の代わりに Kotlin の `null` を返すようになりました。JSON の文字列はそのまま文字列として返されます。
+
+`details.payload?.dataMap` から配列を読み取っている場合（`details` は `AdaptyInstallationDetails` オブジェクト）も、同様の変更が適用されます。
+
+## 外部アトリビューションデータの送信 \{#send-external-attribution-data\}
+
+`Adapty.updateExternalAttribution` にネストされたマップやリストを渡すと、SDK はそれらを JSON オブジェクトおよび配列として送信するようになりました。すべてのマップには文字列キーを使用し、カスタムオブジェクトは呼び出し前に JSON 値に変換してください。`NaN` や無限大など未対応の値が含まれている場合、またはマップキーが文字列でない場合は、`AdaptyErrorCode.WRONG_PARAMETER` エラーで呼び出しが失敗します。その際、SDK はアトリビューションデータを送信しません。
+
+## AdaptyUI エラーに独自のコードが追加されました \{#adaptyui-errors-have-their-own-codes\}
+
+4.4 以前は、フローを開けない場合などの AdaptyUI エラーにコードがなく、`AdaptyErrorCode.UNKNOWN` として報告されていました。4.4 以降、これらのエラーには `PLATFORM_NOT_SUPPORTED` (4001) から `PLATFORM_VIEW` (4300) までの独自のコードが割り当てられています。フローエラーを処理するために `AdaptyErrorCode.UNKNOWN` をマッチングしているコードがある場合は、新しいコードに変更してください。`else` ブランチのない `AdaptyErrorCode` に対する `when` 式はコンパイルエラーになります。新しいコードを追加するか、`else` ブランチを追加してください。
+
+## 新しいストアおよびログアウトエラーコードの処理 \{#handle-new-store-and-logout-error-codes\}
+
+4.4.0では、[ストアリクエストとログアウト用の5つのエラーコード](kmp-handle-errors#store-and-logout-error-codes)が追加されました。4.4ベータを含む以前のバージョンでは、これらのエラーは`AdaptyErrorCode.UNKNOWN`として報告されます。アプリでこれらのエラーを処理している場合は、新しいコードに合わせて更新してください。`AdaptyErrorCode`に対する`when`式に`else`ブランチがない場合は、コンパイルが通るよう5つの新しいケースを追加してください。
 
 ## 4.4 の新機能 \{#new-in-44\}
 
-これらの機能はオプトイン式です。既存のコードはそのまま動作します：
+これらの追加機能はオプトイン方式です。既存のコードはそのまま動作します:
 
-- **[カスタム要素](kmp-flow-custom-elements)**：フロー内に独自のネイティブビューを表示します。
-- **[フローへのメッセージ送信](kmp-present-paywalls#send-messages-to-a-flow)**：`view.sendAppMessage` を使って、アプリからフロースクリプトにデータを渡します。
+- **[カスタム要素](kmp-flow-custom-elements)**: フロー内に独自のネイティブビューを表示します。
+- **[フローへのメッセージ送信](kmp-present-paywalls#send-messages-to-a-flow)**: `view.sendAppMessage` を使って、フローが開いている間にアプリからフロー変数へ値を送信します。
+- **[カスタムアクションの引数](kmp-handle-paywall-actions#handle-custom-actions)**: ユーザーが入力したメールアドレスなど、フローからの値をカスタムアクションの引数としてアプリで受け取ることができます。

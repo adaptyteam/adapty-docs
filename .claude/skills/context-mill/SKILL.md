@@ -20,7 +20,7 @@ with shared judgment (who reads it, what's internal, what ripples) — rather th
 | `surfaces/<surface>.md` | human + agent | **Surface brief** — whether a docs change also changes something downstream that is not an article. Today: `surfaces/skills.md`, the seven shipped Adapty skills. Corpus-wide, like `scope.md`; a zone brief carries only its delta. |
 | `sources.md` | human | Catalog of ground-truth code/spec sources (repo path, remote, default ref, branch pattern). |
 | `sources.local.md` | each writer, gitignored | Per-machine `path:` overrides for `sources.md` entries — same `## <id>` heading and `path:` line. Absent when your clones match the shared layout; `missing-path` on every source means you need one. |
-| `rollouts/<slug>.md` | agent, reviewed by human | State of one feature rolling across platforms: canon decided on the first platform, a per-platform table, open questions. |
+| `rollouts/<slug>.md` | agent, reviewed by human | State of one feature rolling across platforms: the canon that the first platform's review approved (mark an entry *proposed* until then), a per-platform table, open questions. |
 | `.zone-state.json` | script | Snapshot of member hashes at the last `mill:reviewed <zone>`, used to compute drift. Never hand-edit. |
 
 **Routing rule:** anything the script can derive from the map, a human never writes. In a zone brief,
@@ -230,8 +230,9 @@ What varies is **how** a finding goes in, not **whether** it does:
 
 | Finding | How it goes into the brief |
 |---|---|
-| Command output settles it | Write it as a claim in the section it belongs to. Date it and name the evidence (`2026-09-28, AdaptySDK-iOS 4.2.0 Sources/…/Foo.swift`). |
+| Command output settles it | Write it as a claim in the section it belongs to. Date it and name the evidence (`2026-09-28, AdaptySDK-iOS 4.2.0 Sources/…/Foo.swift`). "Verified" covers only what the output showed, never a mapping you inferred from it. |
 | The brief says something the output contradicts | Correct it in place, with the date and the evidence. Don't leave the old claim beside the new one. |
+| A review changed a structure or a fact you logged | Reconcile in the same pull request: the rollout canon, every brief entry and Ticket-language row that names a removed article or anchor (grep the mill for each removed id), and `zones.json` (`npm run mill:assign` for each new article). |
 | You could not confirm a claim the brief makes | Keep the claim. Add a dated note: you could not confirm it, and which mechanism you looked for. |
 | An open question you could not settle | Add it to `Gaps and misses` as an open question, with how you checked. |
 
@@ -315,10 +316,15 @@ Whenever you write one, do all four — the last three are the steps that get fo
 - Register it on the platform hub page (`<platform>-sdk-migration-guides` — all seven exist).
 - Add the doc id to the platform sidebar JSON under *SDK migration guide*.
 
-Full house rules (the three guide forms, the known orphans) belong in the `sdk-migrations` zone brief.
-**That brief does not exist yet** — until it does, match the existing guides under
-`src/content/docs/*/migration-to-*`, and record what you learn in that zone's "Gaps and misses" once
-the brief is scaffolded.
+And two things a guide never gets, however the precedent release did it:
+
+- No entry in `whats-new.mdx`. The `update-whats-new` skill writes that page once a month, on demand.
+- No "stay on the previous Adapty SDK version" option, in the intro or as a step. Give the upgrade
+  path only.
+
+Full house rules (the three guide forms, the known orphans) live in `zones/sdk-migrations.md`. Read the
+whole brief, not its first screen: its Ripple rules and Boundaries sit below a long roster.
+An older guide is a model for form only. Where it contradicts the brief, the brief wins.
 
 ## Commands and maintenance
 

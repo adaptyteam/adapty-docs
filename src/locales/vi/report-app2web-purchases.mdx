@@ -1,0 +1,66 @@
+---
+title: "Báo cáo giao dịch mua từ checkout App2Web của bạn"
+description: "Đọc các ID trong liên kết checkout App2Web và báo cáo giao dịch mua, gia hạn, hủy và hoàn tiền lên Adapty từ backend của bạn."
+metadataTitle: "Báo cáo giao dịch mua App2Web từ checkout của bạn | Tài liệu Adapty"
+displayed_sidebar: APISidebar
+---
+
+Sử dụng hướng dẫn này nếu ứng dụng của bạn mở một trang thanh toán web do bạn tự host. Adapty SDK sẽ thêm profile ID của người mua và variation ID của flow hoặc paywall vào đường dẫn thanh toán. Lưu cả hai ID này cùng với phiên thanh toán để backend của bạn có thể ghi nhận đúng hồ sơ người dùng và gán giao dịch cho flow hoặc paywall tương ứng.
+
+Để thiết lập nút mua hàng và mở khóa quyền truy cập khi người mua quay lại, hãy làm theo [Gửi người dùng đến một web paywall](web-paywall) từ Bước 2. Các web paywall được xây dựng trong trình chỉnh sửa web paywall sẽ tự báo cáo giao dịch cho Adapty và không cần hướng dẫn này.
+
+## Chuẩn bị checkout của bạn \{#prepare-your-checkout\}
+
+Cách giao dịch mua hàng được gửi đến Adapty phụ thuộc vào nhà cung cấp của bạn và thời điểm ứng dụng xác định người dùng:
+
+- **Stripe hoặc Paddle, và ứng dụng của bạn xác định người dùng trước khi thanh toán**: Kết nối [Stripe](stripe) hoặc [Paddle](paddle) với Adapty. Truyền customer user ID dưới dạng `customer_user_id` và `adapty_variation_id` dưới dạng `variation_id` trong Stripe metadata hoặc Paddle custom data. Adapty sau đó sẽ ghi lại các giao dịch mua, gia hạn, hủy bỏ và hoàn tiền từ webhook của nhà cung cấp, nên backend của bạn không cần gọi **Set transaction**.
+- **Người dùng ẩn danh hoặc nhà cung cấp khác**: Backend của bạn báo cáo từng giao dịch mua và thay đổi gói đăng ký bằng **Set transaction**, như được mô tả trong [Báo cáo giao dịch mua cho Adapty](#report-purchases-to-adapty).
+
+Trong cả hai trường hợp, hãy chuẩn bị checkout của bạn:
+
+1. Ánh xạ từng sản phẩm bạn bán sang sản phẩm Adapty để Adapty cấp mức độ truy cập tương ứng:
+   - **Stripe** và **Paddle**: Thêm [product ID và price ID](create-product#create-product-and-connect-existing-store-products) vào sản phẩm Adapty.
+   - **Nhà cung cấp khác**: [Thêm cửa hàng tùy chỉnh và ánh xạ sản phẩm của nó](sync-purchases-from-custom-stores#step-2-create-products-in-a-custom-store-in-adapty-dashboard).
+2. Sau khi thanh toán, hiển thị màn hình trả về với [deep link đến ứng dụng của bạn](web-paywall#3-unlock-access-after-the-payment): một URL sử dụng URL scheme riêng của ứng dụng, hoặc một universal link.
+3. Để hỗ trợ Apple Pay, hãy xác minh domain checkout của bạn với nhà cung cấp thanh toán.
+4. Nếu nhà cung cấp của bạn áp dụng thuế tại thời điểm thanh toán, hãy thêm một ghi chú như "Thuế bán hàng có thể áp dụng" vào trang checkout.
+
+## Đọc các tham số liên kết \{#read-the-link-parameters\}
+
+Hãy bỏ qua các tham số sau đây khỏi URL bạn cấu hình trong Adapty. SDK sẽ tự động thêm chúng khi tạo link thanh toán.
+
+| Tham số | Giá trị | Khi nào SDK thêm vào |
+|---|---|---|
+| `adapty_profile_id` | ID hồ sơ người dùng Adapty của người mua | Luôn luôn |
+| `adapty_variation_id` | ID biến thể của flow hoặc paywall | Luôn luôn |
+| `adapty_product_id` | ID sản phẩm Adapty | Liên kết mở cho một sản phẩm được chọn |
+| `adapty_chosen_product_idx` | Chỉ số của sản phẩm được chọn trên paywall | Liên kết mở cho một sản phẩm được chọn |
+| `adapty_product_locale` | Ngôn ngữ cho giá của sản phẩm | Liên kết mở cho một sản phẩm được chọn trên iOS |
+| `adapty_offer_category`, `adapty_offer_type`, `adapty_offer_period_units`, `adapty_offer_number_of_units` | Danh mục, loại, đơn vị thời gian và số đơn vị của ưu đãi | SDK có thông tin chi tiết về ưu đãi cho sản phẩm được chọn |
+
+Để bán nhiều sản phẩm tại cùng một URL, hãy dùng `adapty_product_id` để chọn sản phẩm trong checkout của bạn. Hành động **Purchase** được đặt thành **Web Payment** trong một flow và phương thức `openWebPaywall` kèm sản phẩm đều mở liên kết cho sản phẩm đã chọn.
+
+## Báo cáo giao dịch mua cho Adapty \{#report-purchases-to-adapty\}
+
+Khi nhà cung cấp thanh toán của bạn xác nhận một giao dịch mua, hãy gọi [Set transaction](api-adapty/operations/setTransaction) từ backend của bạn. Gửi đầy đủ request cho từng loại giao dịch mua mỗi lần, bao gồm cả khi cập nhật gói đăng ký và hoàn tiền. Sử dụng các giá trị App2Web sau để xác định hồ sơ người dùng, flow hoặc paywall, và sản phẩm:
+
+| Trường yêu cầu | Giá trị |
+|---|---|
+| Header `adapty-profile-id` | `adapty_profile_id` của phiên. Adapty sẽ ghi nhận giao dịch mua vào hồ sơ người dùng này. |
+| `variation_id` trong body | `adapty_variation_id` của phiên. Adapty dùng giá trị này để gán giao dịch mua cho flow hoặc paywall tương ứng. |
+| `store` và `store_product_id` trong body | Cửa hàng (`stripe`, `paddle`, hoặc **Store ID** của cửa hàng tùy chỉnh của bạn) và sản phẩm. Với Stripe và Paddle, ghép product ID và price ID bằng dấu hai chấm, ví dụ `prod_ABC:price_123`. Với cửa hàng tùy chỉnh, dùng **Store Product ID**. Adapty sử dụng [ánh xạ sản phẩm](#prepare-your-checkout) để cấp quyền truy cập. |
+
+Giữ các ID hồ sơ người dùng và biến thể cùng với bản ghi giao dịch hoặc gói đăng ký của nhà cung cấp. Dùng lại các ID này khi bạn gọi **Set transaction** cho các sự kiện về sau:
+
+- **Gia hạn**: Gửi `store_transaction_id` mới cho lần gia hạn và giữ nguyên `store_original_transaction_id`.
+- **Hủy**: Dùng lại transaction ID gốc của gói đăng ký và transaction ID hiện tại. Đặt `renew_status` thành `false` và `renew_status_changed_at` là thời điểm hủy.
+- **Hoàn tiền**: Dùng lại các ID của transaction đã được hoàn tiền. Đặt `refunded_at` là thời điểm hoàn tiền và `cancellation_reason` thành `refund`. Adapty sẽ từ chối yêu cầu nếu chỉ đặt một trong hai giá trị đó.
+
+Đối với gói đăng ký trên web, hãy kết nối nút hủy trong ứng dụng của bạn với trang quản lý gói đăng ký của nhà cung cấp, hoặc xử lý việc hủy ở phía backend.
+
+## Kiểm tra và triển khai thực tế \{#test-and-go-live\}
+
+1. Sử dụng môi trường thử nghiệm của nhà cung cấp. Khi backend của bạn báo cáo một giao dịch thử nghiệm, hãy đặt `environment` thành `Sandbox`. Mặc định là `Production`.
+2. Thực hiện một giao dịch mua thử và xác minh giao dịch cũng như mức độ truy cập như mô tả trong [Bước 6 của thiết lập App2Web](web-paywall#5-test-a-purchase).
+3. Kiểm tra hoàn tiền. Nếu bạn bán gói đăng ký, hãy kiểm tra thêm cả gia hạn và hủy đăng ký. Xác minh rằng backend của bạn báo cáo từng cập nhật đến cùng một hồ sơ người dùng Adapty.
+4. Trước khi phát hành bản cập nhật ứng dụng, hãy chuyển sang URL thanh toán thực và báo cáo các giao dịch thực với `environment` được đặt thành `Production`.

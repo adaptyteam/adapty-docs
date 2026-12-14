@@ -38,7 +38,7 @@ struct LottieElementView: View {
 - **Sizing**:
   - **Padding and alignment**: Make sure the native view fits the container you allocated for it in the Flow & Paywall Builder, minus the padding. If the view doesn't take up the entire area, it appears in the top leading corner of that area by default. To move it, change the alignment in the **Layout** section of the custom element.
   - **Hug height**: If the height of the custom element is set to **Hug**, a view that stretches to fill the available space (like a map) will collapse. Give the custom element a [**Fixed** height](flow-custom-elements#add-and-configure) instead.
-- **Flow actions**: The native view can't run flow actions, such as a transition to the next screen. The `sendMessage` method of the element context is reserved for future Flow & Paywall Builder capabilities. Keep navigation buttons, purchase buttons, and other buttons with flow actions outside the custom element.
+- **Flow actions**: The native view can't run flow actions, such as a transition to the next screen. It can [send a value to a custom variable](#send-values-to-the-flow) instead. An [**On app value** trigger](onboarding-actions#on-app-value) for that variable can then run the transition or another flow action. To show navigation buttons, purchase buttons, and other buttons together with the native view, place them outside the custom element. Buttons inside the custom element are part of the fallback.
 - **Selectable elements**: Keep the custom element outside product cards and other [selectable elements](flow-selectable-elements). When the selection changes, the native view can lose its state.
 - **Navigation handling**: When the user moves to the next screen, SwiftUI runs the `onDisappear` action of the native view. In this action, stop what the view started, such as camera sessions, players, and location updates. For async work, use `.task`: SwiftUI cancels it when the view disappears. When the user comes back, the SDK calls the resolver again, and SwiftUI resets the state of the view.
 - **UIKit views**: Wrap them in `UIViewRepresentable`.
@@ -193,6 +193,130 @@ func showExportPaywall(flow: AdaptyFlow, document: Document) async {
 
 If you use dictionaries instead of resolvers, merge the two dictionaries, and attach the result to the flow: `appWideViews.merging(flowViews) { _, flowView in flowView }`. For a Type in both dictionaries, this code keeps the view for this flow.
 
+## Read values from the flow
+
+The native view can read data from the flow to show different content in different flows and locales. You give the native view access to two kinds of flow data, in the [custom element settings](flow-custom-element-data):
+
+- **Payload items**: Strings, numbers, images, and Boolean values that you set for the custom element in each flow.
+- **Variable values**: The current value of a custom variable, such as the goal that the user selected on an earlier screen.
+
+The resolver receives these values in its `context` parameter, an `AdaptyUICustomElementContext`. Pass the context to the native view, and read the values in the `body` of the view. When a flow variable changes, the SDK calls the resolver again with a new context, and SwiftUI redraws the view with the new value.
+
+| Flow data | Context member | Result |
+|---|---|---|
+| **Number** and **Boolean** Payload items | `payloadDictionary` | A `[String: Any]` dictionary of item names and values, such as `["max": 10, "labels": true]`. To convert the values into a `Decodable` type, decode the `payloadJsonData` property with `JSONDecoder` |
+| A **Text** Payload item | `textView(_:)` or `attributedString(_:)` | A view with the text from the Payload item, or this text as an `AttributedString` to style in your code. The text is in the locale selected for the flow. When the flow has no translation for this locale, the text is in the default locale. If you insert a flow variable into the text, the text contains the current value of the variable |
+| An **Image** Payload item | `imageView(_:)` or `asset(_:)` | A view with the image, or the image as an `AdaptyUIAsset`. The view shows a preview of the image until the full image loads |
+| A [custom variable](flow-custom-element-data#read-custom-variables-in-the-native-view) that your code reads by name, such as `goal` in the equation `goal = user_goal`, or `zoom` in the **Both ways** equation `zoom <-> map_zoom` | `variableValue(_:byKey:)` | The current value of the variable, converted to the data type that you pass: `String`, `Double`, `Int32`, `UInt32`, or `Bool` |
+
+When the name that your code passes matches no Payload item and no equation for reading, the context member returns `nil`. In this case, use a default value from your code, such as `99` when the custom element has no `max` item. To show the fallback instead, return `nil` from the resolver.
+
+The following view of the `age_picker` Type reads a Number, a Boolean, a Text, and an Image Payload item, and the `user_goal` variable:
+
+```swift showLineNumbers title="Swift"
+import AdaptyUIBuilder
+import SwiftUI
+
+struct AgePickerView: View {
+    let context: AdaptyUICustomElementContext
+
+    @State private var age = 1
+
+    var body: some View {
+        // Number and Boolean Payload items, such as max = 10 and labels = true
+        let payload = context.payloadDictionary ?? [:]
+        let requestedMax = payload["max"] as? Double ?? 99
+        let maxAge = Int(min(max(requestedMax, 1), Double(Int32.max)))
+        let showsLabels = payload["labels"] as? Bool ?? false
+        // the equation goal = user_goal: the current value of the user_goal variable
+        let goal = context.variableValue(String.self, byKey: "goal")
+
+        VStack {
+            context.imageView("avatar")?.scaledToFit().frame(height: 80) // Image Payload item
+            context.textView("title") // Text Payload item, such as "Pick your age"
+            if let goal {
+                Text("Your goal: \(goal)")
+            }
+            Stepper(value: $age, in: 1...maxAge) {
+                Text(showsLabels ? "\(age) years" : "\(age)")
+            }
+        }
+    }
+}
+```
+
+In the resolver, pass the context to the view:
+
+```swift showLineNumbers title="Swift"
+case "age_picker":
+    return AnyView(AgePickerView(context: context))
+```
+
+## Send values to the flow
+
+To send user input from the native view to the flow, call the `sendMessage(_:)` method on the `AdaptyUICustomElementContext` of the view. Pass a dictionary of names and values:
+
+- **Names**: The names in the [equations that save values](flow-custom-element-data#pass-data-from-a-custom-element-to-the-flow), such as `age` in `user_age = age` or `zoom` in `zoom <-> map_zoom`.
+- **Values**: A value of the same data type as the variable:
+  - For a **String** variable, a `String`.
+  - For a **Number** variable, an `Int` or a `Double`, except `Double.nan`, `Double.infinity`, and `-Double.infinity`.
+  - For a **Boolean** variable, a `Bool`.
+
+To send the selected age to the `user_age` variable, replace the `Stepper` view in `AgePickerView` with the following code:
+
+```swift showLineNumbers title="Swift"
+Stepper(
+    value: Binding(
+        get: { age },
+        set: { newAge in
+            age = newAge
+            context.sendMessage(["age": newAge]) // the equation user_age = age
+        }
+    ),
+    in: 1...maxAge
+) {
+    Text(showsLabels ? "\(age) years" : "\(age)")
+}
+```
+
+To send a value from app code outside the native view, [call `sendAppMessage` on the `AdaptyUI.FlowConfiguration` that your app used to show the flow](flow-app-values#send-values-from-a-custom-element), instead of the `sendMessage(_:)` method of the context.
+
+### Use the values in the flow
+
+When your code sends a value with the name `age`, the flow stores it in the `user_age` variable. Right away, text elements that include the variable show the new value. An element with a visibility condition on the variable appears when the new value meets the condition, and disappears when it doesn't.
+
+To open the next screen or run another flow action when users confirm their choice, send one value at that moment. Then add an [**On app value** trigger](flow-custom-element-data#use-the-saved-input-in-the-flow) for the variable.
+
+### Read and send the same variable
+
+To read a variable and send new values to it, link the variable [both ways](flow-custom-element-data#link-a-custom-variable-both-ways-read-and-write). At the next redraw of the view, the `variableValue(_:byKey:)` method of the context returns the value that the view sent. The view already displays this value, so don't send it again or animate the view to it. The following slider reads the `map_zoom` variable and sends new values to it through the equation `zoom <-> map_zoom`:
+
+```swift showLineNumbers title="Swift"
+import AdaptyUIBuilder
+import SwiftUI
+
+struct ZoomSliderView: View {
+    let context: AdaptyUICustomElementContext
+
+    var body: some View {
+        // the equation zoom <-> map_zoom: the current value of the map_zoom variable
+        let zoom = context.variableValue(Double.self, byKey: "zoom") ?? 5
+
+        Slider(
+            value: Binding(
+                get: { zoom },
+                set: { newZoom in
+                    guard newZoom != zoom else { return } // the same value: send nothing
+                    context.sendMessage(["zoom": newZoom])
+                }
+            ),
+            in: 1...20,
+            step: 1
+        )
+    }
+}
+```
+
 ## Test on a device
 
 The Flow & Paywall Builder can't run your app code, so its canvas only shows the fallback. An error in the native view can crash the app. Before you release the app, test every screen that has a custom element on a device:
@@ -206,7 +330,13 @@ The Flow & Paywall Builder can't run your app code, so its canvas only shows the
    - A [resolver for this flow](#attach-a-resolver-to-one-flow), if you attach one, returns a view for the Type and ID.
 
    If the warning doesn't appear, verify that the app uses Adapty iOS SDK 4.4 or later, and that [`Adapty.logLevel`](sdk-installation-ios#logging) isn't `.error`.
-4. To preview the fallback, return `nil` for the Type, and open the screen again.
+4. If the native view [sends values](#send-values-to-the-flow), interact with the view until it sends a value for each name. Verify that each new value appears in the flow, such as in a text element. If a value doesn't change the variable, find a `customElementMsg` warning in the Xcode console, such as `customElementMsg <screen> age_picker/main: skipped "color" (unknown key)`. The warning gives the reason for each skipped name:
+   - `unknown key`: No equation that saves values has this name. Compare the name with these equations, such as `user_age = age` or `zoom <-> map_zoom`. Names are case-sensitive.
+   - `wrong type`: The value doesn't have the data type of the variable, such as the string `"27"` for a variable of type Number.
+   - `no message rows`: The custom element in the warning, such as `age_picker/main`, has no equation that saves values. For the flow to store the values, add an equation such as `user_age = age` to the **Variables** section of this custom element.
+
+   If the Xcode console shows other SDK warnings but no `customElementMsg` warning, no custom element in the flow has an equation that saves values. For the flow to store the values, [add an equation](flow-custom-element-data#save-user-input-to-a-custom-variable) to the **Variables** section of the custom element with the native view.
+5. To preview the fallback, return `nil` for the Type, and open the screen again.
 
 ## Examples
 
@@ -215,4 +345,5 @@ Each recipe shows the setup in the builder and the code for your app:
 - [Show user progress with a Lottie animation](custom-element-lottie-animation): A ring that fills as a streak grows.
 - [Show an interactive weight goal chart in a paywall](custom-element-interactive-chart): A weight goal chart, in the paywall flow that follows the onboarding flow.
 - [Show nearby places on a map in a flow](custom-element-map): A map of fitness centers near each user.
+- [Save input from a native slider to a custom variable](custom-element-input): A slider that sends the selected number of workouts per week to the flow.
 - [Spend and sell virtual currency in flows](ios-virtual-currency-top-up): A diamond balance, and buttons that players tap to spend diamonds on energy.

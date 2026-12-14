@@ -1,0 +1,110 @@
+---
+title: "Adapty Capacitor SDK'yı v4.6'ya Geçirin"
+description: "Adapty Capacitor SDK v4.6'ya geçiş: tek bir yerel ayar yerine kullanıcının dillerini createFlowView'a iletin ve kullanıcıların ne gördüğünü farklı biçimde kontrol edin."
+metadataTitle: "Adapty Capacitor SDK v4.6'ya Geçiş | Adapty Dokümanları"
+---
+
+Uygulamanızı Adapty Capacitor SDK 4.4'ten 4.6'ya güncellemek için `@adapty/capacitor` paketini 4.6.0'a yükseltin ve bu kılavuzdaki her değişikliği uygulayın. 4.3 veya daha eski bir sürümde olan uygulamaların önce [v4.4 değişikliklerini](migration-to-capacitor-sdk-44) uygulaması gerekir.
+
+4.6 sürümünde `createFlowView`, isteğe bağlı bir `locale` kod parametresi yerine `preferredLocales` içinde bir dil listesi gerektirir. SDK [flow'un yerelleştirmesini bu listeden seçer](capacitor-localizations-and-locale-codes).
+
+:::warning
+Kodunuzu değiştirmezseniz uygulama çalışma zamanında hata verir. SDK 4.6, her `createFlowView` çağrısında [`preferredLocales`](#replace-locale-with-the-users-languages) gerektirmektedir. `preferredLocales` olmadan `createFlowView`, `2009` (`encodingFailed`) koduyla başarısız olur.
+
+`preferredLocales` ekledikten sonra, SDK 4.6 kullanıcının dillerini flow'larınızın locale'leriyle daha doğru şekilde eşleştirir. Bunun sonucunda [mevcut kullanıcıların gördüğü locale değişebilir](#what-users-see-after-the-update).
+:::
+
+## Hızlı başvuru \{#quick-reference\}
+
+| Önce | Sonra |
+|---|---|
+| `createFlowView(flow, { locale: navigator.language })` | `createFlowView(flow, { preferredLocales })`, `preferredLocales` değeri `navigator.languages` kaynağından alınır |
+| `locale`: isteğe bağlı | `preferredLocales`: zorunlu |
+| `locale` yok: kullanıcılar flow'un varsayılan dili başka bir dil olsa bile `en` görür. Flow'da `en` yoksa kullanıcılar varsayılan dili görür | `preferredLocales: []`: varsayılan stratejiyle tüm kullanıcılar flow'u varsayılan dilinde görür |
+| Strateji parametresi yok | `localizationStrategy`, isteğe bağlı. Varsayılan değer olan `'auto'` çoğu uygulama için uygundur. |
+| iOS'ta, bir dosya uygulama paketinde yoksa `setFallback` ve `createFlowView` kod `0` ile başarısız olur | `setFallback` kod `2006` ile, `createFlowView` ise kod `3001` ile başarısız olur |
+
+## SDK'yı Güncelleyin \{#update-the-sdk\}
+
+```bash showLineNumbers
+npm install @adapty/capacitor@4.6.0
+npx cap sync
+```
+
+## `locale`'yi kullanıcının dilleriyle değiştirin \{#replace-locale-with-the-users-languages\}
+
+4.6'da `createFlowView`, `locale` yerine bir `preferredLocales` listesi alır. `preferredLocales` parametresi zorunludur. Kodunuzda `preferredLocales` eksikse veya `locale` geçiriliyorsa TypeScript aşağıdaki hatalardan birini bildirir:
+
+- `createFlowView(flow)`: `Expected 2 arguments, but got 1.`
+- `preferredLocales` olmayan `params`: `Property 'preferredLocales' is missing in type …`
+- `locale` içeren `params`: `Object literal may only specify known properties, and 'locale' does not exist in type 'CreateFlowViewParamsInput'.`
+
+Her `createFlowView` çağrısını güncelleyin. `getOnboarding` metodunun `locale` parametresi değişmez.
+
+Adapty SDK, cihaz dillerini kendisi okumaz. Kullanıcının belirlediği sırayla dilleri okumak için [`navigator.languages`](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/languages) kullanın.
+
+```diff showLineNumbers
++ const preferredLocales = [...navigator.languages];
++
+- const view = await createFlowView(flow, { locale: navigator.language });
++ const view = await createFlowView(flow, { preferredLocales });
+```
+
+Uygulamanızın 4.4'te geçirdiği değer, 4.6'da ne geçireceğinizi belirler:
+
+- Uygulamanız `navigator.language` gibi bir cihaz değeri geçtiyse, bunun yerine `navigator.languages` listesini geçin. Değeri dönüştüren kodları silin: 4.6'da büyük/küçük harf ve ayraçlar önemli değildir.
+- Uygulamanız kullanıcının uygulama içinde seçtiği bir dil geçtiyse, onu listeye birinci sıraya koyun: `[selectedLanguage, ...navigator.languages]`. Flow & Paywall Builder'daki bir flow o dili desteklemediğinde SDK, WebView'dan gelen dilleri dener.
+- Uygulamanız `'fr'` gibi sabit bir kod geçtiyse, bunu bir listeye alın: `preferredLocales: ['fr']`.
+- Uygulamanız `locale` olmadan bir flow view oluşturduysa, `navigator.languages` listesiyle `preferredLocales` ekleyin. 4.4'teki gibi `en` göstermek için `['en']` geçin.
+
+Uygulamanızın kullanıcı arayüzü dilinde flow göstermek için yalnızca o dili iletin. İki listeyi karşılaştırmak için [Kullanıcının dillerini SDK'ya iletin](capacitor-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk) bölümünü okuyun.
+
+Her kullanıcıya flow'u varsayılan yerel ayarında göstermek için varsayılan stratejiyi kullanın ve boş bir liste geçin: `preferredLocales: []`.
+
+`localizationStrategy` parametresini geçmenize gerek yok. Bu parametre olmadan SDK, `'auto'` modunu kullanır; bu mod, Flow & Paywall Builder'daki flow'lar ve eski Paywall Builder'daki paywall'lar için uygundur. [Diğer stratejiler](capacitor-localizations-and-locale-codes#select-a-localization-strategy), SDK'nın dilleri nasıl eşleştirdiğini değiştirir.
+
+## Güncelleme sonrasında kullanıcıların gördükleri \{#what-users-see-after-the-update\}
+
+Aşağıdaki tablo, varsayılan `localizationStrategy` ile SDK 4.4 ve SDK 4.6'da kullanıcıların gördüğü dili karşılaştırmaktadır:
+
+| Uygulama geçiriyor | Flow'un sahip olduğu | 4.4 | 4.6 |
+|---|---|---|---|
+| Dil yok: 4.4'te `locale` yok, 4.6'da `[]` | Herhangi bir locale | Flow'da varsa `en`; yoksa varsayılan locale | Varsayılan locale |
+| Farklı büyük/küçük harf veya ayırıcıya sahip bir kod, örneğin `pt_BR` | `pt-BR` | Varsayılan locale | `pt-BR` |
+| `pt-BR` gibi bölgesel bir kod | `pt` gibi bölge içermeyen dil | Varsayılan locale | `pt` |
+| `zh-TW` gibi bir yazı sistemi içeren bölgesel kod | `zh-hant` gibi yazı sistemi | Varsayılan locale | `zh-hant`; eski Paywall Builder'dan gelen paywalllar için varsayılan locale |
+| 4.4'te `locale: 'fr'`, 4.6'da `preferredLocales: ['fr', 'de']` | `de`, ama `fr` değil | Varsayılan locale | `de`; eski Paywall Builder'dan gelen paywalllar için varsayılan locale |
+
+SDK 4.1–4.4 kullanan uygulama sürümleri, kullanıcılar uygulamayı güncelleyene kadar flow'larınız için tam eşleştirmeyi korur.
+
+:::important
+SDK v4.4'ün tam eşleştirmesini `legacy` stratejisiyle çoğaltamazsınız. Kullanıcıların gördüklerinde farklılıklar olmasını bekleyin — yeni eşleşmeler çoğu kullanıcı için daha iyi bir deneyim sunmalıdır.
+:::
+
+Bir cihazda hangi lokalizasyonun göründüğünü görmek için `view.locale` değerini okuyun. Test prosedürü için [Kullanıcının hangi lokalizasyonu gördüğünü test etme](capacitor-localizations-and-locale-codes#test-which-localization-a-user-sees) bölümünü inceleyin.
+
+## Flow'larınızın dillerini gözden geçirin \{#review-the-locales-of-your-flows\}
+
+SDK 4.6, yayımlanmış flow'larınızı mevcut dilleriyle gösterir. Kullanıcılara her flow'u kendi dillerinde göstermek için üç kurala uyun:
+
+- Varsayılan locale'i tam olarak çevirin. Kullanıcılar, flow'da kendi dillerinden hiçbiri bulunmadığında bunu görür. Varsayılanı görüntülemek veya değiştirmek için [Varsayılan locale'i ayarlama](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale) makalesini okuyun.
+- Capacitor SDK 4.1–4.4 kullanan uygulama sürümleri için, bu sürümlerin ilettiği tüm locale kodlarını olduğu gibi koruyun. Bu uygulamalar kodu tam olarak eşleştirir.
+- Geleneksel Çince'ye ayarlı cihazlarda `zh` ile bir flow göstermek için [`zh-hant`](capacitor-localizations-and-locale-codes#select-codes-for-chinese-spanish-and-portuguese) ekleyin. SDK 4.6, `zh` kodunu yalnızca Basitleştirilmiş Çince ile eşleştirir. Eşleşen bir Geleneksel Çince yerelleştirmesi yoksa, bu cihazlardaki kullanıcılar flow'un sahip olduğu bir sonraki tercih ettikleri dili veya varsayılan locale'i görür.
+
+## iOS'ta görünümleri açma ve kapatma \{#present-and-close-views-on-ios\}
+
+SDK 4.6 ve sonrasında iOS uygulamaları, üzerinde bir uygulama içi tarayıcı veya iletişim kutusu açık olduğunda flow veya onboarding görünümünü sunulmuş olarak kabul eder:
+
+- Bu görünümde `present()` çağrısı, sunulmuş herhangi bir görünümde olduğu gibi `3001` (`wrongParam`) koduyla bir `AdaptyError` ile başarısız olur.
+- `dismiss()` ise görünümü tarayıcı veya iletişim kutusuyla birlikte kapatır.
+
+## iOS'ta eksik dosyaların hata kodlarını yönetin \{#handle-the-error-codes-of-missing-files-on-ios\}
+
+SDK 4.6 ve sonrasında, uygulamanızın belirttiği bir dosya uygulama paketinde bulunmadığında iOS uygulamaları belirli bir hata kodu alır:
+
+| Çağrı | Dosya | 4.4'teki Kod | 4.6'daki Kod |
+|---|---|---|---|
+| `adapty.setFallback` | iOS [yedek dosyası](capacitor-use-fallback-paywalls) | `0` (`unknown`) | `2006` (`decodingFailed`) |
+| `createFlowView` | [`customAssets`](capacitor-get-pb-paywalls#customize-assets) içindeki yerel dosya | `0` (`unknown`) | `3001` (`wrongParam`) |
+
+Kodunuz bu çağrıların hata kodunu `0` ile karşılaştırıyorsa, bunun yerine 4.6 kodlarıyla karşılaştırın.

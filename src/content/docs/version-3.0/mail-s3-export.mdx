@@ -1,0 +1,242 @@
+---
+title: "Export Adapty Mail data to S3"
+description: "Export the email events of Adapty Mail, and the purchase and subscription events it attributed to your emails, to Amazon S3, Cloudflare R2, or another S3-compatible storage as daily CSV files."
+metadataTitle: "Export Data to S3 | Adapty Mail | Adapty Docs"
+---
+
+Adapty Mail can save its data as CSV files to a bucket you own, in Amazon S3, Cloudflare R2, or another S3-compatible storage. Every day at 04:00 UTC, Adapty Mail saves the events that it received the previous day, in one or both of the following files:
+
+- **Transactions**: The purchase and subscription events that Adapty Mail attributed to your emails, such as a subscription start, a renewal, a cancellation, or a refund. Each line has the IDs of the attributed email and its campaign.
+- **Email events**: Each email that Adapty Mail sent, and what happened to it next: opens, clicks, bounces, complaints, unsubscribes, and [double opt-in](mail-double-opt-in) confirmations.
+
+Use the transactions file to analyze the revenue of your emails in your own BI tool or data warehouse. Use the email events file to analyze the engagement of your emails, or to update your CRM when an email bounces, or when a recipient complains or unsubscribes.
+
+## Before you start
+
+Prepare the following:
+
+- **A bucket**: Create it in Amazon S3, Cloudflare R2, or another storage with an S3-compatible API. The files hold the email addresses of your recipients, so keep the bucket private.
+- **An access key**: Create an access key ID and a secret access key that can write objects to the bucket. Adapty Mail only writes files to the bucket.
+    - **Amazon S3**: An IAM policy that allows `s3:PutObject` on the objects of the bucket, `arn:aws:s3:::<bucket>/*`, is enough. To limit the key to one folder of the bucket, use `arn:aws:s3:::<bucket>/<folder>/*`. For the steps in AWS, see [How to create Amazon S3 credentials](s3-exports#how-to-create-amazon-s3-credentials).
+
+## Set up the export
+
+1. In Adapty Mail, go to **Integrations** > **S3 storage**.
+2. In the **Storage** list, select your storage. Then specify the location of the bucket:
+    - **Amazon S3**: In the **Bucket region** list, select the region the bucket was created in.
+    - **Cloudflare R2**: In the **Cloudflare account ID** field, enter your account ID. The ID has 32 characters. You can find it on the R2 overview page.
+    - **Custom (S3-compatible)**: In the **Endpoint URL** field, enter `https://` and the host name of the storage, such as `https://storage.example.com`. Leave out the bucket name and any path. The storage must:
+        - Accept HTTPS requests from the internet.
+        - Accept requests with the bucket name in the path, such as `https://storage.example.com/<bucket>/<file>`.
+        - Accept requests signed for the `us-east-1` region.
+3. Fill in the **Access key ID**, **Secret access key**, and **Bucket name** fields.
+4. To keep the files in a folder, in the **Folder inside the bucket** field, enter the path of the folder, such as `adapty-mail` or `exports/adapty-mail`.
+
+    The export covers one Adapty Mail project. To export several projects to one bucket, give each project its own folder: the file names don't include the project, so the files of two projects in one folder replace each other.
+
+    <ZoomImage id="mail-s3-export-settings.webp" width="500px" alt="The S3 storage page with the storage, the bucket region, the access key, the bucket name, and the folder filled in" />
+
+5. Under **Files to export**, select the card of each file to export. Each selected card shows the **Events in the file** checkboxes: select the events to include in that file. For the content of each file, see [The exported files](#the-exported-files).
+
+    <ZoomImage id="mail-s3-export-files.webp" width="500px" alt="The Files to export block with the Transactions and Email events cards and the events selected in each" />
+
+6. Click **Save**.
+
+Each time you click **Save**, Adapty Mail verifies the settings: it writes a test file named `adapty_mail_export_check.txt` to the folder from step 4, or to the root of the bucket. The test file stays in the bucket. If the storage refuses the test file, Adapty Mail doesn't save the settings, and the **S3 storage** page shows the reason under the field it concerns. For what to do about each reason, see [Review the export history](#review-the-export-history).
+
+Each daily export saves the files of the day before it runs, so the first files appear after the next 04:00 UTC. To verify the export now, under **Manual export**, click **Export**. By default, the **From** and **To** fields show yesterday. The files appear in **Export history** in a few minutes. To receive the files of earlier days, [export them manually](#export-past-days).
+
+## Export past days
+
+The daily export only saves the files of the previous day. To receive the files of earlier days, export them manually, for example:
+
+- After you set up the export, or turn it back on after a pause.
+- After Adapty Mail failed to save a file.
+- After you save a change to the files or their events.
+
+To export past days, go to the **Manual export** section of the **S3 storage** page. The section appears after you [set up the export](#set-up-the-export). Select the first day in the **From** field and the last day in the **To** field. Then click **Export**. The files appear in the export history in a few minutes.
+
+- **Range**: Up to 31 days per export, from any past day to yesterday in UTC. To export a longer period, run several exports.
+- **Files**: For each day, Adapty Mail saves every file that's selected under **Files to export**, with its selected events. The manual export uses the saved settings, so click **Save** before you click **Export**.
+- **Existing files**: Adapty Mail replaces a file that already exists in the bucket for the same day.
+- **Paused export**: The manual export works while the daily export is paused.
+
+## Review the export history
+
+On the **S3 storage** page, **Export history** lists the last 60 files that Adapty Mail tried to save, newest first. Each row is one file of one day. When you export a day again, its new rows appear on top, and the earlier rows stay below them. An export of 31 days with both files makes 62 rows, so the history doesn't show all of them. The rows have the following columns:
+
+- **Data for**: The day the file covers.
+- **File**: The name of the file.
+- **Status**: **Saved**, or **Failed** with the reason.
+- **Exported at**: When Adapty Mail tried to save the file, in the time zone of your browser.
+
+<ZoomImage id="mail-s3-export-history.webp" width="700px" alt="The export history with saved files for two days and two failed files with the reason Access denied" />
+
+Adapty Mail doesn't try to save a failed file again, and doesn't notify you of a failure. To catch a failure, verify that the files of each day arrive in your bucket: a day with no events still has a file. To recover a day, fix the cause, then [export the day manually](#export-past-days).
+
+| Reason | What to do |
+| --- | --- |
+| **The storage does not know this access key ID** | If the access key was deleted, create a new access key, and enter its access key ID and secret access key. Otherwise, correct the **Access key ID** field. |
+| **The storage did not accept the secret access key** | Type the secret access key again. |
+| **The bucket does not exist** | Correct the **Bucket name** field. |
+| **Access denied: the keys may not write to this bucket** | Allow the access key to write objects to the bucket. |
+| **The bucket is in another region** | For Amazon S3, in the **Bucket region** list, select the region of the bucket. For a custom storage, make sure that the storage accepts requests signed for the `us-east-1` region. |
+| **Could not reach the storage** | Make sure the storage is reachable from the internet. |
+| **Could not find this address** | Correct the **Cloudflare account ID** or the **Endpoint URL** field. |
+| **The address must be reachable from the internet** | Enter the address of a storage that's reachable from the internet. Adapty Mail doesn't connect to addresses in private networks. |
+| **The storage did not accept the file**, with a code in parentheses | Look up the code in the documentation of your storage. |
+| **Could not write to the bucket**, followed by details | The details give the cause, for example an invalid bucket name. Correct the **Bucket name** field or the address of the storage. |
+
+## Pause or delete the export
+
+- **Pause**: To stop the daily export and keep the settings, on the **S3 storage** page, turn off the switch at the top. Then click **Save**. Adapty Mail doesn't export the days of the pause later. To receive the files of those days after you turn the export back on, [export them manually](#export-past-days). If the storage refuses the [test file](#set-up-the-export) when you save the pause, for example because you deleted the access key, delete the export instead.
+- **Delete**: To stop the daily export and erase the keys and the settings, on the **S3 storage** page, click the trash icon at the top. Then click **Delete integration**. Adapty Mail doesn't delete the files in your bucket. Adapty Mail keeps the export history: the page shows the history again after you set up the export again.
+
+## The exported files
+
+Adapty Mail saves both files to the same folder, next to the test file `adapty_mail_export_check.txt`. Each file is named after its content and the day it covers. To load only the transactions or only the email events, select the files by name:
+
+- `transactions_YYYY-MM-DD.csv`
+- `email_events_YYYY-MM-DD.csv`
+
+The following rules apply to both files:
+
+- **The day is the day Adapty Mail received the event**: A file contains the events that Adapty Mail received from 00:00:00 to 23:59:59 UTC on the day in the file name. Adapty Mail can receive an event later than the event happened, for example when a store reports a purchase late. To count events by the day they happened, group them by `event_datetime`, and include the files of the following days. The **Event date** option on the [Analytics](mail-analytics#pick-a-time-range) page counts events the same way.
+- **The first line names the columns**: A day with no events still has a file, with that line alone.
+- **Times are in UTC**: They're written in the ISO 8601 format, for example `2026-12-02T14:17:00+00:00`. A time can also have a fraction of a second, in six digits, for example `2026-12-02T14:17:00.482913+00:00`. One column can hold times in both forms.
+- **New columns go last**: Adapty Mail can add a new column after the last one. The columns that already exist keep their order. A file that you export again has the new column, and the older files in your bucket don't. To read every file, use the column names in the first line.
+- **The files are standard CSV**: They're in UTF-8, with a comma between values and `\r\n` at the end of each line. A value with a comma, a double quote, or a line break is in double quotes, and a double quote inside the value is doubled. An empty cell means that the event has no value for the column.
+- **A new export of a day replaces its file**: The new file has the data as it is at the moment of the export. For example, `email` is empty for a profile deleted since the earlier export, and the file only has the events selected now. The lines have no ID of their own. To load a day again, delete the lines that you loaded from the earlier file of that day, then load the new file.
+
+### Columns in both files
+
+| Column | Description |
+| --- | --- |
+| `event_type` | What happened. The values differ by file: see [Transactions](#transactions) and [Email events](#email-events). |
+| `event_datetime` | When the event happened. |
+| `received_at` | When Adapty Mail received the event. |
+| `profile_id` | ID of the [profile](mail-profiles) in Adapty Mail. It isn't the Adapty profile ID or your customer user ID. |
+| `email` | Email address of the profile at the moment of the export. Empty for a profile deleted before the export. |
+| `purpose_id` | ID of the [purpose](mail-purposes) of the campaign. |
+| `segment_id` | ID of the [segment](mail-segments) of the flow that sent the email. For the built-in [**All Users**](mail-segments#the-all-users-system-segment) segment, the ID is `00000000-0000-0000-0000-000000000000`. |
+| `ab_test_id` | ID of the [A/B test](mail-ab-testing) the email belongs to. Never empty: a flow that sends one campaign runs the campaign as an A/B test with one variation. The **A/B Tests** page doesn't list such a test. |
+| `ab_test_variation_id` | ID of the variation of that A/B test. |
+| `campaign_id` | ID of the campaign. |
+| `campaign_email_id` | ID of the email in the campaign. Every recipient of this email has the same ID. |
+| `language` | Language code of the email, for example `en`, `fil`, or `pt-BR`. |
+| `email_order` | Position of the email in its sequence, starting from 1. |
+| `scheduled_execute_at` | When the email was due to go out. The **Send date** option on the [Analytics](mail-analytics#pick-a-time-range) page counts events by this time. |
+
+Files already in your bucket keep the address of a profile that you delete later. To erase the address from those files too, for example for an erasure request, [export their days again](#export-past-days). In the new files, the `email` of the deleted profile is empty.
+
+### Join the files with your data
+
+The files don't have the Adapty profile ID or your customer user ID. To combine the files with other data, match the following columns:
+
+- **A user**: Match `email` with the email addresses in your data. Adapty Mail can't change the email address of a profile. The `email` of a deleted profile is empty, so store the `profile_id` of each user when you first match the user.
+- **The other IDs of a profile**: To see the Adapty profile ID and the other external IDs of a profile, search for its `profile_id` in [Profiles](mail-profiles). The profile page lists them under **External Profile IDs**.
+- **A name**: The files have IDs, not names. The ID of a campaign, segment, purpose, or A/B test is in the address of its page in Adapty Mail, for example `campaigns/<campaign_id>/edit`.
+- **A flow**: The files have no flow ID. A purpose has at most one flow for each segment, so `purpose_id` and `segment_id` together identify the flow.
+
+### Transactions
+
+The transactions file has one line for each subscription or purchase event that Adapty Mail [attributed to an email](mail-analytics#revenue-attribution). An event with no attributed email isn't in the file. Adapty Mail attributes a renewal to the email of the earlier payment, when that payment is for the same subscription and product. The file has the renewals of each subscription that an email started, even with no new click.
+
+The file has every [common column](#columns-in-both-files) and the following ones:
+
+| Column | Description |
+| --- | --- |
+| `store` | Store the transaction came from, for example `app_store`, `play_store`, or `stripe`. |
+| `store_product_id` | ID of the product in the store. |
+| `store_transaction_id` | ID of the transaction in the store. |
+| `store_original_transaction_id` | ID of the first transaction of the subscription. For a one-time purchase, it's the ID of the transaction itself. |
+| `purchased_at` | When the transaction was made. |
+| `originally_purchased_at` | When the first transaction of the subscription was made. |
+| `price_usd` | Amount of the transaction in US dollars. A refund has a negative amount. Empty for an event that isn't a payment or a refund, such as `subscription_renewal_cancelled` or `subscription_expired`. It can also be empty for a payment or a refund that arrived without an amount. |
+
+`event_type` has one of the following values:
+
+| Value | Checkbox | Description |
+| --- | --- | --- |
+| `subscription_started` | **Subscription started** | The user started a subscription. |
+| `subscription_renewed` | **Subscription renewed** | The subscription renewed for another period. |
+| `subscription_renewal_cancelled` | **Renewal cancelled** | The user turned auto-renew off. Access continues to the end of the paid period, then expires. |
+| `subscription_renewal_reactivated` | **Renewal resumed** | The user turned auto-renew back on before the period ended. |
+| `billing_issue_detected` | **Billing issue** | A renewal charge failed. The store tries the charge again. |
+| `entered_grace_period` | **Entered grace period** | The store keeps access open for a few days while it tries a failed charge again. |
+| `subscription_refunded` | **Subscription refunded** | The store refunded a charge of the subscription. |
+| `subscription_expired` | **Subscription expired** | Access to the subscription ended. |
+| `non_subscription_purchase` | **One-time purchase** | The user made a one-time purchase. |
+| `non_subscription_purchase_refunded` | **One-time purchase refunded** | The store refunded a one-time purchase. |
+
+The sum of `price_usd` over all lines is the revenue minus the refunds. **Revenue** on the [Analytics](mail-analytics#whats-tracked) page only adds up the `subscription_started`, `subscription_renewed`, and `non_subscription_purchase` lines, so refunds don't lower it.
+
+The columns come in this order:
+
+```text
+event_type,event_datetime,received_at,store,store_product_id,store_transaction_id,store_original_transaction_id,purchased_at,originally_purchased_at,price_usd,profile_id,purpose_id,segment_id,ab_test_id,ab_test_variation_id,campaign_id,campaign_email_id,language,email_order,scheduled_execute_at,email
+```
+
+### Email events
+
+The email events file has one line for each event of an email that Adapty Mail sent. Emails that you send with **Send test email** have no events in the file.
+
+The file has every [common column](#columns-in-both-files) and the following ones:
+
+| Column | Description |
+| --- | --- |
+| `event_subtype` | Detail of the event: why the email bounced, what the complaint was, or which link was clicked. Empty for the other events. A `bounce`, a `complaint`, or a `click` can also have an empty value, for example when the event comes with a reason that Adapty Mail doesn't know. |
+| `scheduled_email_id` | ID of one email sent to one profile. Every event of this email has the same `scheduled_email_id`, so you can join a `send` with its `open`, `click`, or `bounce`. |
+
+`event_type` has one of the following values:
+
+| Value | Checkbox | Description |
+| --- | --- | --- |
+| `send` | **Send** | Amazon SES, the service that sends the emails of Adapty Mail, accepted the email for delivery. |
+| `open` | **Open** | The recipient opened the email. [Apple Mail can inflate the number of opens](mail-analytics#whats-tracked). |
+| `click` | **Click** | The recipient clicked the CTA button, the hero image, or the logo. |
+| `bounce` | **Bounce** | The email wasn't delivered. |
+| `complaint` | **Complaint** | The mailbox provider reported a complaint about the email, most often a spam report by the recipient. |
+| `unsubscribe` | **Unsubscribe** | The recipient unsubscribed. |
+| `confirmation` | **Confirmation** | The recipient confirmed their email address from a [double opt-in](mail-double-opt-in) email. |
+
+`event_subtype` has one of the following values:
+
+| `event_type` | `event_subtype` | Description |
+| --- | --- | --- |
+| `bounce` | `bounce_hard` | The mailbox provider replied that the mailbox doesn't exist. |
+| `bounce` | `bounce_invalid_address` | Amazon SES refused the address after its own validation checks. Nothing reached the mailbox provider. |
+| `bounce` | `bounce_blocked` | The address is on a suppression list of Amazon SES, so Amazon SES didn't send the email. |
+| `bounce` | `bounce_mailbox_full` | The mailbox was full for the whole time Amazon SES retried the delivery. |
+| `bounce` | `bounce_deferred` | A temporary failure lasted for the whole time Amazon SES retried the delivery. |
+| `bounce` | `bounce_content_rejected` | The mailbox provider refused this email, for example because of its size. |
+| `complaint` | `complaint_abuse` | The recipient marked the email as spam. |
+| `complaint` | `complaint_fraud` | The recipient reported the email as fraud or phishing. |
+| `complaint` | `complaint_not_spam` | The recipient moved the email out of the spam folder. |
+| `complaint` | `complaint_auth_failure` | The mailbox provider reported that the email failed authentication. |
+| `complaint` | `complaint_virus` | The mailbox provider reported a virus in the email. |
+| `complaint` | `complaint_other` | The mailbox provider sent a complaint with no known category. |
+| `complaint` | `complaint_blocked` | The address is on a suppression list of Amazon SES, so the email didn't go out. No one complained. |
+| `click` | `click_cta` | The recipient clicked the CTA button. |
+| `click` | `click_image` | The recipient clicked the hero image. |
+| `click` | `click_logo` | The recipient clicked the logo. |
+
+An email that was delivered has no event of its own. To estimate the delivered emails, count the emails that have a `send` event and no `bounce` event. Leave out the emails with a `complaint_blocked` complaint too: they didn't go out. To match the events of one email, use `scheduled_email_id`. A `bounce` can come hours after its `send`, so also read the files of the following days. The result can differ from **Delivered** on the [Analytics](mail-analytics#whats-tracked) page, which only counts the deliveries that Amazon SES confirmed.
+
+Adapty Mail adds an `open` event each time the tracking pixel of the email loads, and a `click` event for each click. To count the emails opened or clicked, count the different `scheduled_email_id` values of these events. **Opened** and **Clicked** on the [Analytics](mail-analytics#whats-tracked) page count the same way.
+
+After a `bounce`, a `complaint`, or an `unsubscribe`, Adapty Mail [suppresses the profile](mail-suppression#suppression-removal-from-mailing-list).
+
+The email events file doesn't list every suppressed profile. Adapty Mail also suppresses the following profiles, with no event in the file:
+
+- A profile with an address that [failed verification](mail-suppression#address-verification-failed) when the address reached Adapty Mail.
+- A profile that someone [unsubscribed on its page](mail-profiles#unsubscribe-a-profile) in Adapty Mail.
+- A profile with an email that Amazon SES refused to send.
+
+To see why a profile is suppressed, look it up in [Profiles](mail-profiles). The header of its page names the reason.
+
+The columns come in this order:
+
+```text
+event_type,event_subtype,event_datetime,received_at,scheduled_email_id,profile_id,purpose_id,segment_id,ab_test_id,ab_test_variation_id,campaign_id,campaign_email_id,language,email_order,scheduled_execute_at,email
+```

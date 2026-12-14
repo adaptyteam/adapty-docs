@@ -4,6 +4,8 @@ description: "Envoyez des profils utilisateurs, des achats, des changements d'ab
 metadataTitle: "Envoyer des données via l'API Adapty Mail | Documentation Adapty"
 ---
 
+<MailGlossary />
+
 Avec l'API Adapty Mail, vous pouvez envoyer des profils utilisateurs, des achats, des changements d'abonnement et des événements personnalisés à Adapty Mail directement depuis votre serveur. Utilisez l'API pour :
 
 - Ajoutez des abonnés quand vous n'avez pas encore de base dans Adapty Mail.
@@ -26,9 +28,9 @@ Vous pouvez également utiliser l'API en complément d'un autre point d'entrée,
 :::important
 Avant d'envoyer des données, créez un [flow](mail-create-flow) dans Adapty Mail. Un flow regroupe trois éléments :
 
-- Un [objectif](mail-purposes). Chaque projet en inclut huit par défaut, et vous pouvez en créer d'autres.
+- Un [objectif](mail-purposes). Un nouveau projet ne comporte que l'objectif **Double opt-in** ; [créez donc un objectif](mail-purposes#create-a-purpose) pour vos e-mails, par exemple à partir d'un modèle.
 - Une campagne associée à cet objectif, avec une [destination](mail-destinations) pour ses liens, comme un paywall web.
-- Un [segment](mail-segments). Chaque projet dispose du segment intégré **All Users**, et vous pouvez en créer d'autres.
+- Un [segment](mail-segments). Chaque projet inclut le segment intégré **All Users**, et vous pouvez en créer d'autres.
 
 Les profils envoyés avant la création du flow n'y entrent pas avant leur prochain [événement d'entrée](mail-purposes#entry-rules-events-and-conditions-that-activate-a-purpose), comme un achat, un changement d'abonnement ou une mise à jour de profil. Suivez d'abord le guide [Démarrer avec Adapty Mail](mail-get-started), puis revenez ici.
 :::
@@ -95,17 +97,21 @@ curl --request POST \
 
 Consultez la référence [Save profile](api-mail/operations/saveProfile) pour tous les champs disponibles.
 
-Lorsque vous enregistrez des modifications sur un profil existant, la mise à jour est comptabilisée comme un événement **Profile updated**. Par défaut, cet événement peut déclencher une séquence **Never purchased** pour un utilisateur sans achat. Ainsi, un utilisateur arrivé avant la création du flow **Never purchased** reçoit quand même la séquence. Pour éviter que les mises à jour de profil ne déclenchent ces séquences, supprimez **Profile updated** de la règle d'entrée de [l'objectif **Never purchased**](mail-purposes#default-rules-of-the-standard-purposes).
+Pour envoyer un message d'anniversaire, transmettez la date de naissance de l'utilisateur via `birthday`, par exemple `1990-05-21`. Sans `birthday`, l'utilisateur ne reçoit aucune séquence basée sur une finalité avec un [délai calculé depuis **Birthday**](mail-purposes#wait-start-a-sequence-later-than-the-entry-event), comme une finalité issue du modèle **Birthday**. Adapty Mail calcule la période d'attente à partir de 10h00 le jour de l'anniversaire, dans le fuseau horaire indiqué dans `device_info.timezone`. Transmettez le fuseau horaire sous forme de nom IANA, par exemple `America/New_York`. Sans fuseau horaire valide, Adapty Mail compte à partir de 10h00 UTC. Une fois la période d'attente écoulée, le premier e-mail est envoyé après son **Delay**.
+
+Pour que la période d'attente utilise le bon fuseau horaire, envoyez `birthday` et `device_info` dans la même requête. Adapty Mail démarre la période d'attente à la première réception du profil avec un `birthday`. Une modification ultérieure de l'un ou l'autre champ ne change pas la date de fin de la période d'attente.
+
+Lorsque vous enregistrez des modifications sur un profil existant, la mise à jour est comptabilisée comme un événement **Profile updated**. Pour un utilisateur sans achat, cet événement peut déclencher la séquence d'un objectif issu du modèle **Never purchased**. Ainsi, un utilisateur arrivé avant qu'un flow soit associé à l'objectif reçoit quand même la séquence. Selon les règles du modèle, un utilisateur qui n'a toujours pas effectué d'achat peut recevoir à nouveau la séquence lors d'une mise à jour de profil, au minimum 10 jours après la fin de la séquence précédente. Pour éviter que les mises à jour de profil ne déclenchent ces séquences, [modifiez l'objectif](mail-purposes#edit-and-delete-a-purpose) et supprimez **Profile updated** de sa règle d'entrée.
 
 ## Signaler les achats et les changements d'abonnement \{#report-purchases-and-subscription-changes\}
 
 :::note
-Parmi les huit [objectifs](mail-purposes) fournis par défaut avec chaque projet, **Never purchased** n'a besoin que d'un profil avec une adresse e-mail. Les autres objectifs marketing standard nécessitent de signaler les achats et les changements d'abonnement.
+Un objectif basé sur le modèle **Never purchased** [template](mail-purposes#rules-of-the-purpose-templates) démarre sur les profils que vous enregistrez. Un objectif basé sur le modèle **Birthday** également, et nécessite le champ `birthday` de chaque profil. Les objectifs issus des autres modèles démarrent sur les achats et les changements d'abonnement couverts dans cette section. Signalez-les même si vous n'utilisez qu'un objectif basé sur le modèle **Never purchased** : sans cela, chaque profil a l'état d'abonnement **Subscription state** Never purchased, ce qui signifie que les acheteurs remplissent également les conditions de cet objectif.
 :::
 
-Signalez les achats, les renouvellements, les annulations et autres changements d'abonnement au fur et à mesure que vous les traitez. Adapty Mail les utilise pour placer chaque profil dans le bon flow et pour attribuer les revenus.
+Signalez les achats, les renouvellements, les résiliations et autres modifications d'abonnement au fur et à mesure que vous les traitez. Adapty Mail les utilise pour placer chaque profil dans le bon flow et pour attribuer les revenus.
 
-Pour enregistrer un événement de transaction (un achat ou un changement d'abonnement), envoyez une requête POST à `/api/v1/profile/transaction-event/save/`. Utilisez le même `external_profile_id` que celui envoyé avec le profil afin qu'Adapty Mail associe l'événement au bon utilisateur.
+Pour enregistrer un événement de transaction (un achat ou une modification d'abonnement), envoyez une requête POST à `/api/v1/profile/transaction-event/save/`. Utilisez le même `external_profile_id` que celui envoyé avec le profil afin qu'Adapty Mail associe l'événement au bon utilisateur.
 
 ```bash
 curl --request POST \
@@ -123,32 +129,40 @@ curl --request POST \
     "store_original_transaction_id": "1000000123456789",
     "purchased_at": "2026-06-10T14:20:00Z",
     "originally_purchased_at": "2026-06-10T14:20:00Z",
-    "price_usd": "9.99"
+    "price_usd": "9.99",
+    "expires_at": "2026-07-10T14:20:00Z"
   }'
 ```
 
 Consultez la référence [Save transaction event](api-mail/operations/saveTransactionEvent) pour tous les champs disponibles.
 
-Vous pouvez envoyer un événement de transaction avant que le profil existe. Lorsque vous enregistrez ensuite un profil avec le même `external_profile_id`, Adapty Mail associe l'événement à ce profil.
+Chaque événement d'abonnement nécessite `expires_at` : il s'agit de la date de fin de la période d'abonnement rapportée par l'événement. L'API renvoie une erreur `400` pour un événement d'abonnement sans `expires_at`. Adapty Mail ignore ce champ sur les événements d'achat unique. Adapty Mail l'utilise pour une [attente](mail-purposes#wait-start-a-sequence-later-than-the-entry-event) comptée à partir de **Subscription expiry**, comme le paramètre **Wait** d'un objectif issu du modèle **Renewal reminder**. Les e-mails l'affichent comme la [date de prochain prélèvement](mail-email-data#purchase-placeholders).
 
-### Types d'événements et les objectifs qu'ils déclenchent par défaut \{#event-types-and-the-purposes-they-start-by-default\}
+Vous pouvez envoyer un événement de transaction avant que le profil n'existe. Lorsque vous enregistrez ensuite un profil avec le même `external_profile_id`, Adapty Mail associe l'événement à ce profil.
 
-Envoyez le `event_type` correspondant à ce qui s'est passé. Adapty Mail déduit l'état du profil à partir de son historique d'événements. Les segments et les conditions d'objectifs filtrent les profils selon cet état. Par défaut, chaque événement peut également déclencher les [objectifs](mail-purposes) listés dans le tableau, à moins que vous ne modifiiez leurs règles de déclenchement.
+### Types d'événements \{#event-types\}
 
-| `event_type` | Envoyer quand | Démarre par défaut |
+Envoyez l'`event_type` qui correspond à ce qui s'est passé. Adapty Mail déduit l'état du profil à partir de son historique d'événements. Les conditions de segments et d'objectifs filtrent les profils selon cet état. Chaque événement peut également démarrer les [objectifs](mail-purposes) qui l'incluent parmi leurs événements d'entrée. La dernière colonne indique les [templates](mail-purposes#rules-of-the-purpose-templates) dont la règle d'entrée contient l'événement.
+
+| `event_type` | L'envoyer quand | Événement déclencheur de ces modèles |
 | --- | --- | --- |
-| `subscription_started` | Un utilisateur démarre un nouvel abonnement. | App activation and Cancellation page |
-| `subscription_renewed` | Un abonnement se renouvelle automatiquement. | Nothing |
-| `subscription_renewal_reactivated` | Un utilisateur réactive le renouvellement automatique. | Nothing |
-| `non_subscription_purchase` | Un utilisateur effectue un achat unique. | App activation and Cancellation page |
+| `subscription_started` | Un utilisateur démarre un nouvel abonnement. | App activation, Receipt, Renewal reminder, Subscription management |
+| `subscription_renewed` | Un abonnement se renouvelle automatiquement. | Annual plan upgrade, Receipt, Renewal reminder |
+| `subscription_renewal_reactivated` | Un utilisateur réactive le renouvellement automatique. | Renewal reminder |
+| `non_subscription_purchase` | Un utilisateur effectue un achat unique. | App activation, Receipt |
 | `subscription_renewal_cancelled` | Un utilisateur désactive le renouvellement automatique (l'abonnement reste actif jusqu'à expiration). | Renewal cancelled |
-| `billing_issue_detected` | Le paiement d'un renouvellement échoue. | Billing issue |
-| `entered_grace_period` | Le paiement échoue mais l'utilisateur est toujours dans un délai de grâce. | Billing issue |
-| `subscription_expired` | Un abonnement expire et l'accès prend fin. | Expired |
-| `subscription_refunded` | Un achat d'abonnement est remboursé. | Refunded |
-| `non_subscription_purchase_refunded` | Un achat unique est remboursé. | Nothing |
+| `billing_issue_detected` | Le paiement de renouvellement échoue. | Billing issue |
+| `entered_grace_period` | Le paiement échoue mais l'utilisateur est encore dans son délai de grâce. | Billing issue |
+| `subscription_expired` | Un abonnement expire et l'accès prend fin. | Expired, Win back after a month |
+| `subscription_refunded` | Un achat d'abonnement est remboursé. | Refunded, Refund confirmed |
+| `non_subscription_purchase_refunded` | Un achat unique est remboursé. | Refund confirmed |
 
-Par défaut, `non_subscription_purchase` met également fin à une séquence **Never purchased**, **Renewal cancelled**, **Expired**, **Billing issue** ou **Refunded**. Pour modifier ce comportement, éditez les [règles de sortie](mail-purposes#exit-rules) de ces cinq objectifs.
+Selon les règles du template, `non_subscription_purchase` met également fin à une séquence lorsque son purpose est l'un des templates suivants :
+
+- **Never purchased** : l'utilisateur ne remplit plus la condition **One-time purchase state** = Never purchased.
+- **Renewal cancelled**, **Billing issue**, **Expired**, **Win back after a month** et **Refunded** : la règle de sortie de chaque purpose inclut **One-time purchase**.
+
+Pour éviter que `non_subscription_purchase` mette fin à une séquence, modifiez la [règle de sortie](mail-purposes#exit-rules) ou la [condition](mail-purposes#profile-conditions) de son purpose.
 
 ### Ajouter les informations de paiement pour les reçus \{#add-payment-details-for-receipts\}
 

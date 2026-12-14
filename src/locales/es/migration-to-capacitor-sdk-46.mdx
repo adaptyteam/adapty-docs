@@ -1,0 +1,110 @@
+---
+title: "Migrar el SDK de Adapty Capacitor a v4.6"
+description: "Migra al SDK de Adapty Capacitor v4.6: pasa los idiomas del usuario a createFlowView en lugar de una sola configuración regional, y comprueba de forma diferente lo que ven los usuarios."
+metadataTitle: "Migrar al SDK de Adapty Capacitor v4.6 | Documentación de Adapty"
+---
+
+Para actualizar tu app del SDK de Adapty Capacitor 4.4 a 4.6, actualiza el paquete `@adapty/capacitor` a la versión 4.6.0 y aplica todos los cambios de esta guía. Si tu app está en la versión 4.3 o anterior, primero debes aplicar los [cambios de v4.4](migration-to-capacitor-sdk-44).
+
+En la versión 4.6, `createFlowView` requiere una lista de idiomas en `preferredLocales`, en lugar de un código de idioma opcional en `locale`. El SDK [selecciona una localización del flow a partir de esta lista](capacitor-localizations-and-locale-codes).
+
+:::warning
+Si no modificas tu código, la app fallará en tiempo de ejecución. El SDK 4.6 requiere [`preferredLocales`](#replace-locale-with-the-users-languages) en cada llamada a `createFlowView`. Sin `preferredLocales`, `createFlowView` falla con el código `2009` (`encodingFailed`).
+
+Después de agregar `preferredLocales`, el SDK 4.6 ajusta con mayor precisión los idiomas del usuario a los locales de tus flows. Como resultado, [el locale que ven los usuarios existentes puede cambiar](#what-users-see-after-the-update).
+:::
+
+## Referencia rápida \{#quick-reference\}
+
+| Antes | Después |
+|---|---|
+| `createFlowView(flow, { locale: navigator.language })` | `createFlowView(flow, { preferredLocales })`, con `preferredLocales` de `navigator.languages` |
+| `locale`: opcional | `preferredLocales`: requerido |
+| Sin `locale`: los usuarios ven `en`, incluso cuando el idioma predeterminado del flow es otro. Sin `en` en el flow, los usuarios ven el idioma predeterminado | `preferredLocales: []`: con la estrategia predeterminada, todos los usuarios ven el flow en su idioma predeterminado |
+| Sin parámetro de estrategia | `localizationStrategy`, opcional. El valor predeterminado, `'auto'`, es adecuado para la mayoría de las apps. |
+| En iOS, `setFallback` y `createFlowView` fallan con código `0` cuando un archivo no está en el bundle de la app | `setFallback` falla con código `2006`, y `createFlowView` falla con código `3001` |
+
+## Actualizar el SDK \{#update-the-sdk\}
+
+```bash showLineNumbers
+npm install @adapty/capacitor@4.6.0
+npx cap sync
+```
+
+## Reemplaza `locale` con los idiomas del usuario \{#replace-locale-with-the-users-languages\}
+
+En la versión 4.6, `createFlowView` acepta una lista `preferredLocales` en lugar de `locale`. El parámetro `preferredLocales` es obligatorio. Si tu código no incluye `preferredLocales` o pasa `locale`, TypeScript mostrará uno de los siguientes errores:
+
+- `createFlowView(flow)`: `Expected 2 arguments, but got 1.`
+- `params` sin `preferredLocales`: `Property 'preferredLocales' is missing in type …`
+- `params` con `locale`: `Object literal may only specify known properties, and 'locale' does not exist in type 'CreateFlowViewParamsInput'.`
+
+Actualiza cada llamada a `createFlowView`. El parámetro `locale` de `getOnboarding` no cambia.
+
+El SDK de Adapty no lee los idiomas del dispositivo por sí mismo. Para leerlos en el orden que el usuario estableció, usa [`navigator.languages`](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/languages).
+
+```diff showLineNumbers
++ const preferredLocales = [...navigator.languages];
++
+- const view = await createFlowView(flow, { locale: navigator.language });
++ const view = await createFlowView(flow, { preferredLocales });
+```
+
+Lo que tu app pasó en 4.4 determina qué pasar en 4.6:
+
+- Si tu app pasaba un valor de dispositivo, como `navigator.language`, pasa en su lugar la lista de `navigator.languages`. Elimina cualquier código que convirtiera el valor: en la versión 4.6, las mayúsculas y los separadores no importan.
+- Si tu app pasaba un idioma seleccionado por el usuario en la app, ponlo primero: `[selectedLanguage, ...navigator.languages]`. Cuando un flow del Flow & Paywall Builder no tiene ese idioma, el SDK prueba los idiomas del WebView.
+- Si tu app pasaba un código fijo, como `'fr'`, ponlo en una lista: `preferredLocales: ['fr']`.
+- Si tu app creaba una vista de flow sin `locale`, añade `preferredLocales` con la lista de `navigator.languages`. Para mostrar `en` como en la versión 4.4, pasa `['en']` en su lugar.
+
+Para mostrar el flow en el idioma de la interfaz de tu app en lugar del idioma del dispositivo, pasa únicamente ese idioma. Para comparar las dos listas, consulta [Pasar los idiomas del usuario al SDK](capacitor-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk).
+
+Para mostrar el flow a todos los usuarios en su configuración regional predeterminada, usa la estrategia predeterminada y pasa una lista vacía: `preferredLocales: []`.
+
+No es necesario pasar `localizationStrategy`. Sin él, el SDK usa `'auto'`, que es adecuado para los flows del Flow & Paywall Builder y para los paywalls del antiguo Paywall Builder. Las [otras estrategias](capacitor-localizations-and-locale-codes#select-a-localization-strategy) cambian la forma en que el SDK hace coincidir los idiomas.
+
+## Qué ven los usuarios tras la actualización \{#what-users-see-after-the-update\}
+
+La siguiente tabla compara el idioma que los usuarios ven en SDK 4.4 y en SDK 4.6, con el `localizationStrategy` por defecto:
+
+| La app pasa | El flow tiene | 4.4 | 4.6 |
+|---|---|---|---|
+| Sin idiomas: sin `locale` en 4.4, `[]` en 4.6 | Cualquier idioma | `en`, si el flow lo tiene; si no, el idioma predeterminado | El idioma predeterminado |
+| Un código con distinto uso de mayúsculas o separador, como `pt_BR` | `pt-BR` | El idioma predeterminado | `pt-BR` |
+| Un código regional, como `pt-BR` | El idioma sin región, como `pt` | El idioma predeterminado | `pt` |
+| Un código regional que implica un script, como `zh-TW` | El script, como `zh-hant` | El idioma predeterminado | `zh-hant`; en paywalls del antiguo Paywall Builder, el idioma predeterminado |
+| `locale: 'fr'` en 4.4, `preferredLocales: ['fr', 'de']` en 4.6 | `de`, pero no `fr` | El idioma predeterminado | `de`; en paywalls del antiguo Paywall Builder, el idioma predeterminado |
+
+Las versiones de la app con SDK 4.1–4.4 mantienen la coincidencia exacta con tus flows hasta que los usuarios actualicen la app.
+
+:::important
+No puedes replicar la coincidencia exacta del SDK v4.4 con la estrategia `legacy`. Espera diferencias en lo que ven los usuarios: las nuevas coincidencias deberían ofrecer una mejor experiencia para la mayoría.
+:::
+
+Para ver qué localización aparece en un dispositivo, lee `view.locale`. Para conocer el procedimiento de prueba, consulta [Probar qué localización ve un usuario](capacitor-localizations-and-locale-codes#test-which-localization-a-user-sees).
+
+## Revisa los idiomas de tus flows \{#review-the-locales-of-your-flows\}
+
+El SDK 4.6 muestra tus flows publicados con sus idiomas actuales. Para mostrar a los usuarios cada flow en un idioma que entiendan, sigue estas tres reglas:
+
+- Traduce completamente el locale predeterminado. Los usuarios lo verán cuando el flow no tenga ninguno de sus idiomas. Para ver o cambiar el predeterminado, consulta [Establecer el locale predeterminado](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale).
+- Para versiones de la app con Capacitor SDK 4.1–4.4, conserva todos los códigos de locale que envíen. Esas apps hacen una coincidencia exacta del código.
+- Para mostrar un flow con `zh` en dispositivos configurados en chino tradicional, añade [`zh-hant`](capacitor-localizations-and-locale-codes#select-codes-for-chinese-spanish-and-portuguese). El SDK 4.6 solo hace coincidir `zh` con el chino simplificado. Sin una localización de chino tradicional coincidente, los usuarios en esos dispositivos verán su siguiente idioma preferido que tenga el flow, o el locale predeterminado.
+
+## Presentar y cerrar vistas en iOS \{#present-and-close-views-on-ios\}
+
+En SDK 4.6 y versiones posteriores, las apps de iOS tratan una vista de flow u onboarding como presentada mientras haya un navegador in-app o un diálogo abierto encima:
+
+- `present()` sobre esa vista falla con un `AdaptyError` con código `3001` (`wrongParam`), igual que con cualquier vista ya presentada.
+- `dismiss()` cierra la vista junto con el navegador o el diálogo.
+
+## Gestiona los códigos de error de archivos faltantes en iOS \{#handle-the-error-codes-of-missing-files-on-ios\}
+
+En el SDK 4.6 y versiones posteriores, las aplicaciones iOS reciben un código de error específico cuando un archivo indicado por tu app no está en el bundle de la aplicación:
+
+| Llamada | Archivo | Código en 4.4 | Código en 4.6 |
+|---|---|---|---|
+| `adapty.setFallback` | El [archivo de respaldo](capacitor-use-fallback-paywalls) de iOS | `0` (`unknown`) | `2006` (`decodingFailed`) |
+| `createFlowView` | Un archivo local en [`customAssets`](capacitor-get-pb-paywalls#customize-assets) | `0` (`unknown`) | `3001` (`wrongParam`) |
+
+Si tu código compara el código de error de estas llamadas con `0`, compáralo con los códigos de la versión 4.6 en su lugar.

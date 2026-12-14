@@ -35,7 +35,7 @@ outcomes.
 | id | role | audience | sections | sidebars |
 |---|---|---|---|---|
 | autopilot | entry | marketer | 7 | tutorial |
-| growth-advisor-recurring-checks | how-to | marketer | 6 | tutorial |
+| growth-advisor-recurring-checks | how-to | marketer | 5 | tutorial |
 | predicted-ltv-and-revenue | — | marketer | 9 | tutorial |
 | predictions-in-ab-tests | — | marketer | 5 | tutorial |
 <!-- /mill:auto -->

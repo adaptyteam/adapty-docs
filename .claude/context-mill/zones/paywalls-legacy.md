@@ -167,8 +167,8 @@ readers and links it already has, so we correct it and we do not grow it.**
 | paywall-metrics | — | marketer | 3 | tutorial |
 | paywalls | entry | marketer | 0 | tutorial |
 | restore-paywall | — | marketer | 0 | tutorial |
-| web-paywall | entry | marketer | 10 | tutorial |
-| web-paywall-configuration | — | marketer | 3 | tutorial |
+| web-paywall | entry | marketer | 13 | tutorial |
+| web-paywall-configuration | — | marketer | 5 | tutorial |
 <!-- /mill:auto -->
 ## Reader jobs
 

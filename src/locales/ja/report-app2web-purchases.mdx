@@ -1,0 +1,66 @@
+---
+title: "自社のApp2Webチェックアウトから購入を報告する"
+description: "App2WebチェックアウトリンクのIDを読み取り、バックエンドからAdaptyに購入・更新・キャンセル・返金を報告します。"
+metadataTitle: "自社のチェックアウトからApp2Webの購入を報告する | Adapty ドキュメント"
+displayed_sidebar: APISidebar
+---
+
+アプリが独自にホストするウェブチェックアウトを開く場合は、このガイドを使用してください。Adapty SDK は購入者のプロファイル ID と、フローまたはペイウォールのバリエーション ID をチェックアウトリンクに追加します。バックエンドが正しいプロファイルにクレジットを付与し、売上をフローまたはペイウォールに紐づけられるよう、この両方の ID をチェックアウトセッションに保存してください。
+
+購入ボタンの設定方法と、購入者が戻ったときにアクセスを解放する方法については、ステップ 2 以降の[ウェブペイウォールへのユーザー誘導](web-paywall)を参照してください。ウェブペイウォールエディターで作成したウェブペイウォールは、自動的に Adapty にトランザクションを報告するため、このガイドは不要です。
+
+## チェックアウトの準備 \{#prepare-your-checkout\}
+
+購入がAdaptyに到達する方法は、プロバイダーと、アプリがユーザーを識別するタイミングによって異なります。
+
+- **Stripe または Paddle を使用し、チェックアウト前にユーザーを識別する場合**: [Stripe](stripe) または [Paddle](paddle) を Adapty に接続します。Stripe のメタデータまたは Paddle のカスタムデータに、`customer_user_id` と `adapty_variation_id`（`variation_id` として）を渡してください。Adapty はプロバイダーのウェブフックから購入、更新、キャンセル、返金を記録するため、バックエンドから **Set transaction** を呼び出す必要はありません。
+- **匿名ユーザー、またはその他のプロバイダーを使用する場合**: [購入を Adapty に報告する](#report-purchases-to-adapty) で説明されているように、バックエンドから **Set transaction** を使って購入やサブスクリプションの変更をそれぞれ報告します。
+
+どちらの場合も、チェックアウトを準備してください：
+
+1. 販売する各プロダクトをAdaptyプロダクトにマッピングして、Adaptyがアクセスレベルを付与できるようにします：
+   - **Stripe** および **Paddle**：[プロダクトIDと価格ID](create-product#create-product-and-connect-existing-store-products)をAdaptyプロダクトに追加します。
+   - **別のプロバイダー**：[カスタムストアを追加してプロダクトをマッピングします](sync-purchases-from-custom-stores#step-2-create-products-in-a-custom-store-in-adapty-dashboard)。
+2. 支払い後、[アプリへのディープリンク](web-paywall#3-unlock-access-after-the-payment)を含むリターン画面を表示します：アプリ独自のURLスキーム、またはユニバーサルリンクを使用したURLです。
+3. Apple Payを提供する場合は、支払いプロバイダーでチェックアウトドメインを確認します。
+4. プロバイダーが支払い時に税金を追加する場合は、「適用される消費税が加算される場合があります」などの注記をチェックアウトページに追加します。
+
+## リンクパラメータの読み取り \{#read-the-link-parameters\}
+
+Adapty で設定する URL には、以下のパラメータを含めないでください。SDK がチェックアウトリンクを構築する際に自動的に追加します。
+
+| パラメーター | 値 | SDKが追加するタイミング |
+|---|---|---|
+| `adapty_profile_id` | 購入者のAdapty プロファイルID | 常に |
+| `adapty_variation_id` | フローまたはペイウォールのバリアントID | 常に |
+| `adapty_product_id` | AdaptyのプロダクトID | 選択されたプロダクトに対してリンクが開かれた場合 |
+| `adapty_chosen_product_idx` | ペイウォール上で選択されたプロダクトのインデックス | 選択されたプロダクトに対してリンクが開かれた場合 |
+| `adapty_product_locale` | プロダクトの価格のロケール | iOSで選択されたプロダクトに対してリンクが開かれた場合 |
+| `adapty_offer_category`, `adapty_offer_type`, `adapty_offer_period_units`, `adapty_offer_number_of_units` | オファーのカテゴリー、タイプ、期間単位、単位数 | 選択されたプロダクトのオファーの詳細がSDKに存在する場合 |
+
+同一URLで複数のプロダクトを販売するには、`adapty_product_id` を使用してチェックアウト時にプロダクトを選択します。フロー内の **Purchase** アクションを **Web Payment** に設定した場合と、プロダクトを指定した `openWebPaywall` メソッドの両方で、選択したプロダクトのリンクが開きます。
+
+## 購入をAdaptyに報告する \{#report-purchases-to-adapty\}
+
+決済プロバイダーが購入を確認したら、バックエンドから[Set transaction](api-adapty/operations/setTransaction)を呼び出してください。サブスクリプションの更新や返金の場合も含め、購入タイプに応じた完全なリクエストを毎回送信してください。プロファイル、フローまたはペイウォール、プロダクトを識別するために、以下のApp2Webの値を使用してください：
+
+| リクエストフィールド | 値 |
+|---|---|
+| `adapty-profile-id` ヘッダー | セッションの `adapty_profile_id`。Adapty はこのプロファイルに購入を紐付けます。 |
+| ボディの `variation_id` | セッションの `adapty_variation_id`。Adapty はこれを使用して、購入をフローまたはペイウォールにアトリビュートします。 |
+| ボディの `store` と `store_product_id` | ストア（`stripe`、`paddle`、またはカスタムストアの **Store ID**）とプロダクト。Stripe と Paddle の場合は、プロダクト ID と価格 ID をコロンで連結してください（例：`prod_ABC:price_123`）。カスタムストアの場合は **Store Product ID** を使用してください。Adapty は[プロダクトマッピング](#prepare-your-checkout)を使用してアクセスを付与します。 |
+
+プロファイルIDとバリエーションIDを、プロバイダーのトランザクションまたはサブスクリプションのレコードと一緒に保持してください。後続のイベントで **Set transaction** を呼び出す際は、同じIDを使用してください：
+
+- **更新**: 更新時は新しい `store_transaction_id` を送信し、`store_original_transaction_id` は同じ値を保持してください。
+- **キャンセル**: サブスクリプションの元のトランザクション ID と現在のトランザクション ID を再利用してください。`renew_status` を `false` に、`renew_status_changed_at` をキャンセル時刻に設定してください。
+- **返金**: 返金されたトランザクションの ID を再利用してください。`refunded_at` を返金時刻に、`cancellation_reason` を `refund` に設定してください。いずれか一方のみを設定したリクエストは Adapty によって拒否されます。
+
+Webサブスクリプションの場合、アプリのキャンセルボタンをプロバイダーのサブスクリプション管理ページに接続するか、バックエンドでキャンセル処理を行ってください。
+
+## テストと本番環境への移行 \{#test-and-go-live\}
+
+1. プロバイダーのテスト環境を使用してください。バックエンドがテストトランザクションを報告する場合、`environment` を `Sandbox` に設定してください。デフォルトは `Production` です。
+2. テスト購入を行い、[App2Web セットアップのステップ 6](web-paywall#5-test-a-purchase) に従ってトランザクションとアクセスレベルを確認してください。
+3. 返金をテストしてください。サブスクリプションを販売している場合は、更新とキャンセルもテストしてください。バックエンドが各更新を同じ Adapty プロファイルに報告しているかどうかを確認してください。
+4. アプリのアップデートをリリースする前に、本番用のチェックアウト URL に切り替え、`environment` を `Production` に設定して本番トランザクションを報告してください。

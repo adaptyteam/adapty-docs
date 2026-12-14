@@ -1,0 +1,110 @@
+---
+title: "Adapty Capacitor SDK を v4.6 へ移行する"
+description: "Adapty Capacitor SDK v4.6 への移行：createFlowView に1つのロケールではなくユーザーの言語リストを渡し、ユーザーの表示内容を確認する方法が変わります。"
+metadataTitle: "Adapty Capacitor SDK v4.6 への移行 | Adapty ドキュメント"
+---
+
+Adapty Capacitor SDK 4.4 から 4.6 にアップデートするには、`@adapty/capacitor` パッケージを 4.6.0 に更新し、このガイドのすべての変更を適用してください。4.3 以前のバージョンをお使いの場合は、先に [v4.4 の変更](migration-to-capacitor-sdk-44) を適用する必要があります。
+
+4.6 では、`createFlowView` は `locale` のオプションのロケールコードの代わりに、`preferredLocales` に言語のリストを必要とします。SDK は[このリストからフローのローカライゼーションを選択します](capacitor-localizations-and-locale-codes)。
+
+:::warning
+コードを変更しない場合、アプリは実行時に失敗します。SDK 4.6 では、すべての `createFlowView` 呼び出しで [`preferredLocales`](#replace-locale-with-the-users-languages) が必要です。`preferredLocales` がない場合、`createFlowView` はコード `2009`（`encodingFailed`）で失敗します。
+
+`preferredLocales` を追加すると、SDK 4.6 はユーザーの言語とフローのロケールをより正確に照合します。その結果、[既存ユーザーに表示されるロケールが変わる場合があります](#what-users-see-after-the-update)。
+:::
+
+## クイックリファレンス \{#quick-reference\}
+
+| 変更前 | 変更後 |
+|---|---|
+| `createFlowView(flow, { locale: navigator.language })` | `createFlowView(flow, { preferredLocales })`, `preferredLocales` は `navigator.languages` から取得 |
+| `locale`: 任意 | `preferredLocales`: 必須 |
+| `locale` なし: デフォルトロケールが別の言語でも、ユーザーには `en` が表示される。フローに `en` がない場合は、デフォルトロケールが表示される | `preferredLocales: []`: デフォルト戦略では、すべてのユーザーにフローのデフォルトロケールが表示される |
+| strategy パラメーターなし | `localizationStrategy`: 任意。デフォルトの `'auto'` はほとんどのアプリに適している |
+| iOS で、ファイルがアプリバンドルに含まれていない場合、`setFallback` と `createFlowView` はコード `0` で失敗する | `setFallback` はコード `2006` で失敗し、`createFlowView` はコード `3001` で失敗する |
+
+## SDKのアップデート \{#update-the-sdk\}
+
+```bash showLineNumbers
+npm install @adapty/capacitor@4.6.0
+npx cap sync
+```
+
+## `locale` をユーザーの言語設定に置き換える \{#replace-locale-with-the-users-languages\}
+
+4.6 では、`createFlowView` は `locale` の代わりに `preferredLocales` リストを受け取ります。`preferredLocales` パラメータは必須です。コードに `preferredLocales` がない場合、または `locale` を渡している場合、TypeScript は次のいずれかのエラーを報告します：
+
+- `createFlowView(flow)`: `Expected 2 arguments, but got 1.`
+- `preferredLocales` のない `params`: `Property 'preferredLocales' is missing in type …`
+- `locale` を含む `params`: `Object literal may only specify known properties, and 'locale' does not exist in type 'CreateFlowViewParamsInput'.`
+
+`createFlowView` のすべての呼び出しを更新してください。`getOnboarding` の `locale` パラメータは変更ありません。
+
+Adapty SDK はデバイスの言語を自動で読み取りません。ユーザーが設定した順番で言語を取得するには、[`navigator.languages`](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/languages) を使用してください。
+
+```diff showLineNumbers
++ const preferredLocales = [...navigator.languages];
++
+- const view = await createFlowView(flow, { locale: navigator.language });
++ const view = await createFlowView(flow, { preferredLocales });
+```
+
+4.4 でアプリが渡していた値に応じて、4.6 で渡すべき値が決まります。
+
+- アプリが `navigator.language` などのデバイス値を渡していた場合は、代わりに `navigator.languages` のリストを渡してください。値を変換するコードは削除して構いません。4.6 ではケースや区切り文字は関係ありません。
+- アプリ内でユーザーが選択した言語を渡していた場合は、それを先頭に置いてください: `[selectedLanguage, ...navigator.languages]`。フロー＆ペイウォールビルダーのフローにその言語がない場合、SDK は WebView の言語を試みます。
+- `'fr'` などの固定コードを渡していた場合は、リストに入れてください: `preferredLocales: ['fr']`。
+- `locale` なしでフロービューを作成していた場合は、`navigator.languages` のリストを指定した `preferredLocales` を追加してください。4.4 と同様に `en` を表示するには、代わりに `['en']` を渡してください。
+
+アプリのUI言語でフローを表示するには、その言語のみを渡してください。2つのリストの比較については、[ユーザーの言語をSDKに渡す](capacitor-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk)をご覧ください。
+
+すべてのユーザーにデフォルトロケールでフローを表示するには、デフォルトストラテジーを使用して空のリストを渡してください：`preferredLocales: []`。
+
+`localizationStrategy` を渡す必要はありません。指定しない場合、SDKは`'auto'`を使用します。これは、Flow & ペイウォールビルダーのフローと旧ペイウォールビルダーのペイウォールに適しています。[その他のストラテジー](capacitor-localizations-and-locale-codes#select-a-localization-strategy)は、SDKの言語マッチング方法を変更します。
+
+## アップデート後にユーザーが表示するロケール \{#what-users-see-after-the-update\}
+
+以下の表は、SDK 4.4 と SDK 4.6 でデフォルトの `localizationStrategy` を使用した場合に、ユーザーに表示されるロケールを比較したものです。
+
+| アプリが渡す値 | フローが持つロケール | 4.4 | 4.6 |
+|---|---|---|---|
+| 言語なし：4.4 では `locale` なし、4.6 では `[]` | 任意のロケール | フローに `en` があればそれ、なければデフォルトロケール | デフォルトロケール |
+| `pt_BR` のように大文字・小文字やセパレーターが異なるコード | `pt-BR` | デフォルトロケール | `pt-BR` |
+| `pt-BR` のような地域コード | `pt` のように地域なしの言語コード | デフォルトロケール | `pt` |
+| `zh-TW` のようにスクリプトを含意する地域コード | `zh-hant` のようなスクリプトコード | デフォルトロケール | `zh-hant`；旧ペイウォールビルダーのペイウォールではデフォルトロケール |
+| 4.4 では `locale: 'fr'`、4.6 では `preferredLocales: ['fr', 'de']` | `de` はあるが `fr` はない | デフォルトロケール | `de`；旧ペイウォールビルダーのペイウォールではデフォルトロケール |
+
+SDK 4.1〜4.4 を使用しているアプリのバージョンでは、ユーザーがアプリをアップデートするまで、フローに対して完全一致によるマッチングが維持されます。
+
+:::important
+`legacy` ストラテジーを使用して SDK v4.4 の完全一致を再現することはできません。ユーザーに表示されるコンテンツに差異が生じる可能性がありますが、新しいマッチングはほとんどのユーザーにとってより良いエクスペリエンスを提供するはずです。
+:::
+
+デバイスに表示されるローカライズを確認するには、`view.locale` を参照してください。テスト手順については、[ユーザーに表示されるローカライズのテスト](capacitor-localizations-and-locale-codes#test-which-localization-a-user-sees)をご覧ください。
+
+## フローのロケールを確認する \{#review-the-locales-of-your-flows\}
+
+SDK 4.6 は、公開済みのフローを現在のロケールで表示します。ユーザーに各フローを読める言語で表示するには、次の3つのルールに従ってください。
+
+- デフォルトロケールは必ず翻訳してください。フローにユーザーの言語がない場合、このロケールが表示されます。デフォルトの確認・変更方法については、[デフォルトロケールの設定](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale)を参照してください。
+- Capacitor SDK 4.1〜4.4 のアプリバージョンでは、渡されるすべてのロケールコードをそのまま維持してください。これらのアプリはコードを完全一致で照合します。
+- Traditional Chinese に設定されたデバイスで `zh` のフローを表示するには、[`zh-hant`](capacitor-localizations-and-locale-codes#select-codes-for-chinese-spanish-and-portuguese) を追加してください。SDK 4.6 は `zh` を Simplified Chinese にのみ一致させます。Traditional Chinese のローカライズが一致しない場合、該当デバイスのユーザーにはフローが持つ次の優先言語、またはデフォルトロケールが表示されます。
+
+## iOS でのビューの表示と閉じ方 \{#present-and-close-views-on-ios\}
+
+SDK 4.6 以降、iOS アプリではフローまたはオンボーディングのビュー上にアプリ内ブラウザやダイアログが開いている場合、そのビューは表示中として扱われます。
+
+- そのビューに対する `present()` は、表示中のビューと同様に、コード `3001`（`wrongParam`）の `AdaptyError` で失敗します。
+- `dismiss()` はブラウザまたはダイアログと一緒にビューを閉じます。
+
+## iOSでのファイル未検出エラーコードの処理 \{#handle-the-error-codes-of-missing-files-on-ios\}
+
+SDK 4.6以降、iOSアプリでは、指定したファイルがアプリバンドルに存在しない場合に特定のエラーコードが返されます。
+
+| 呼び出し | ファイル | 4.4でのコード | 4.6でのコード |
+|---|---|---|---|
+| `adapty.setFallback` | iOSの[フォールバックファイル](capacitor-use-fallback-paywalls) | `0` (`unknown`) | `2006` (`decodingFailed`) |
+| `createFlowView` | [`customAssets`](capacitor-get-pb-paywalls#customize-assets)内のローカルファイル | `0` (`unknown`) | `3001` (`wrongParam`) |
+
+コードでこれらの呼び出しのエラーコードを `0` と比較している場合は、代わりに 4.6 のコードと比較してください。

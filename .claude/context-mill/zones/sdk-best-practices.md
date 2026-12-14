@@ -162,7 +162,7 @@ recommendations become articles and which stay where the mechanism is documented
 | ios-sdk-call-order | — | dev | 4 | ios |
 | ios-show-aa-targeted-paywall | — | dev | 4 | ios |
 | kmp-best-practices | entry | dev | 0 | kmp |
-| kmp-optimize-paywall-fetching | — | dev | 3 | kmp |
+| kmp-optimize-paywall-fetching | — | dev | 6 | kmp |
 | kmp-sdk-call-order | — | dev | 2 | kmp |
 | kmp-show-aa-targeted-paywall | — | dev | 3 | kmp |
 | react-native-best-practices | entry | dev | 0 | react-native |
