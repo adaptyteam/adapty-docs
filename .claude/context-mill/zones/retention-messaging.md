@@ -51,8 +51,19 @@ Sandbox and production have separate messages, audience lists, and endpoint conf
   transparency", enforced pixel by pixel. The load-bearing one: the **title and body limits apply to
   every locale**, so an AI translation that runs long blocks **Send to review** on a cell the reader
   never typed in.
-- **The locale set is a fixed 48-entry list**, each Apple locale code mapped to a translation code.
-  English (U.S.) is the source language.
+- **Locales are App Store Connect locale codes, exact case** (backend, 2026-12-12): most are the
+  language code alone (`ru`, `ja`); a region or script is part of the code only where App Store
+  Connect lists it (`de-DE`, `zh-Hant`). [Apple's locale shortcode table](https://developer.apple.com/documentation/appstoreconnectapi/managing-metadata-in-your-app-by-using-locale-shortcodes) is the full list; the docs
+  link it and copy none of it. The backend holds the one list of 50 codes and refuses any other code on create and
+  update, in the dashboard, the Developer API, the CLI and MCP; the 400 on `localizations.<N>.locale`
+  names the code, adds `Use "<code>"` when one code has that language (`nb` and `nb-NO` get
+  `Use "no"`), and lists every code.
+  English (U.S.) is the source language: `en-US` is never a `localizations` entry, and its text also
+  serves `en-GB`, `en-AU` and `en-CA` until Apple approves the message's own entry for that code. The
+  dashboard **Add locale** list is its own copy, each code mapped to a translation code, without
+  those three variants. There is no locales endpoint, CLI command or MCP tool. Documented in
+  `developer-cli-retention-messaging` → *Locale codes*, with links from `retention-messaging-create`
+  and `retention-messaging-skill`.
 - **Which edits require review** (backend and dashboard, 2026-12-08). Renaming a message, changing
   products or offers, or removing a locale preserves the enabled setting and does not trigger Apple
   review. Apple reviews new or changed content per locale. The previous approved version stays
