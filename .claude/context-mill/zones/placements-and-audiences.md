@@ -95,10 +95,12 @@ A/B test) and the one ID the app hardcodes.
   `create-placement` (dashboard code under review, 2026-12-14). The legacy dashboard sends the ID as typed, and the backend error shows on its
   **Placement ID** field (form submit error, like "ID taken"), so a leading or trailing space also gets
   the field error and nothing is created. **adapty-cli** 0.31.0 sends `--developer-id` untrimmed
-  (`dist/commands/placements/create.js`), prints `Error: developer_id: <message>` and
-  `Code: placement_developer_id_invalid`, and maps any 4xx except 403 to exit code 4
-  (`dist/cli/errors.js`). Rule documented in `create-placement`, `placements`,
-  `developer-cli-placements`, `developer-cli-quickstart`, and `migrate-to-flows`.
+  (`dist/commands/placements/create.js`). The docs give only the refusal text and the `error_code`,
+  not the CLI's exit code or output prefix: in 0.36.0 `placements create` runs on oclif's bare
+  `Command`, skips the CLI's error mapping (`src/cli/errors.ts`), and exits 1 with
+  `ApiError: developer_id: <message>` plus `Code: placement_developer_id_invalid` (QA, 2026-12-14);
+  re-check once the CLI routes it through the mapping. Rule documented in `create-placement`,
+  `placements`, `developer-cli-placements`, `developer-cli-quickstart`, and `migrate-to-flows`.
 - **Claim classes that must never be inferred from a neighbouring article in this zone:** which audience
   a user gets and why (confirm against backend behavior); what a segment filter can express
   (`subscribers-and-profiles`); how long a dashboard change takes to reach a device (two cache layers,
@@ -197,7 +199,7 @@ in v4, segment vocabulary) live in `aliases.md` and are not repeated here.
 | "where do I reorder audiences", "there's no Edit priority button" | `change-audience-priority` — the button only appears once a placement holds three audiences ("All users" plus two). With fewer, the order is fixed and the UI hides the control rather than showing a no-op. |
 | "attach a second paywall to an existing placement", "what is the Run flow button" | `add-audience-paywall-ab-test` (same steps are inlined in `create-placement`). Non-obvious part: "All users" is added to every placement automatically and still needs content assigned, and the button label tracks the placement type. |
 | "changed the flow in the dashboard, the app still shows the old one" | `edit-placement` — nothing ships until **Save and publish**; the second suspect is the SDK's cache-first fetch policy (`sdk-flows-manual`), not the placement. |
-| "placement returns 404 / `%20` in the URL", "the error `Placement ID can contain only A–Z, a–z, 0–9…`", "`placement_developer_id_invalid`", "can't re-create a deleted placement with its old ID" | `create-placement`, step 4: the ID rule (characters and 255-character limit) applies to new placements only, including ones that reuse a deleted placement's ID. Older out-of-rule IDs keep working; the fix for a new one is an ID that follows the rule plus an app release. For CLI users, `developer-cli-placements` (exit code 4). |
+| "placement returns 404 / `%20` in the URL", "the error `Placement ID can contain only A–Z, a–z, 0–9…`", "`placement_developer_id_invalid`", "can't re-create a deleted placement with its old ID" | `create-placement`, step 4: the ID rule (characters and 255-character limit) applies to new placements only, including ones that reuse a deleted placement's ID. Older out-of-rule IDs keep working; the fix for a new one is an ID that follows the rule plus an app release. For CLI users, `developer-cli-placements` (`placement_developer_id_invalid`). |
 | "rename the placement ID", "we shipped a typo in the placement ID" | `create-placement`. The ID is immutable by design; only the display name is editable. A wrong ID means a new placement plus an app release, so say that instead of hunting for an edit control. |
 | "one placement for the onboarding and its paywall", "can't add an onboarding here" | `create-placement`. Placements are typed (Flows / Paywalls / Onboardings tabs) and one placement cannot serve more than one type, because each type is measured with a different metric set. |
 | "retire an old paywall slot", "clean up unused placements" | `delete-placement`, and the danger note is the whole answer: deleting a placement a released app still calls pins those users to the local fallback permanently — those versions can never be pointed at a dynamic flow again. Almost always the right action is editing the placement, not deleting it. |
