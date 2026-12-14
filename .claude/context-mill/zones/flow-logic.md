@@ -21,7 +21,7 @@ renders the finished flow in an app (that's `sdk-flows-display` for `getFlow`/re
 - **Adapty Dashboard → Flows page**: flow list, status column, **Create flow**, **Fallbacks** download,
   the Flow metrics view. A flow's page has two tabs, **Metrics** (`/flows/{id}/metrics/`) and **Funnel**
   (`/flows/{id}/funnel/`). The `flowFunnel` feature flag that hid the Funnel tab was removed before
-  release (2026-10-26), so the tab is open to everyone. Quiz answers analytics adds a third tab, **Answers**
+  release (2026-10-26), so the tab is open to everyone. Answers in flow analytics adds a third tab, **Answers**
   (`flow-answers`, written 2026-12-06 before release; new dashboard only at the time of writing).
 - **Flow & Paywall Builder editor**: top toolbar (save/publish, view-mode toggle), **Interactions** tab (triggers
   and actions, conditional-action if/then/else editor), **Variables** panel, the Remote Config JSON
@@ -425,7 +425,7 @@ or developer can see and click.
 
 ## Ripple rules
 
-- **Quiz answers analytics ripple (added 2026-12-06).** `flow-answers` owns what a flow sends to Adapty, the
+- **Answers in flow analytics ripple (added 2026-12-06).** `flow-answers` owns what a flow sends to Adapty, the
   builder switches, the Issues warnings, the **Answers** tab and the counting rules. Restated, and moving with
   it: `flow-funnel#filter-and-split-by-answer` (its subsections and its control bullet), the `flow-metrics` intro,
   `builder-number-picker#see-the-numbers-in-adapty-analytics`, the paragraph after the tip in
@@ -694,7 +694,7 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
 
 ## Gaps and misses
 
-- **Quiz answers analytics (documented 2026-12-06 ahead of release; source: the cross-team product
+- **Answers in flow analytics (documented 2026-12-06 ahead of release; source: the cross-team product
   contract, backend contract, dashboard code, builder code and transformer code of the feature branches,
   plus their screenshots).** Flows send answers to Adapty by default: single-choice, multi-choice and
   toggle selectable groups, and Number pickers. Never text, e-mail, phone, password or Number inputs, and
@@ -715,7 +715,7 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   after sign-in isn't linked to earlier answers; versions published before the release have no list of
   questions. Question label in reports (superseded, see revision 2): **Question title** → screen caption → question ID; option label:
   Element Title → default-locale text → Element ID; toggles read On/Off.
-- **Quiz answers analytics, revision 2 (documented 2026-12-07, before release; same sources).** Supersedes three
+- **Answers in flow analytics, revision 2 (documented 2026-12-07, before release; same sources).** Supersedes three
   points above. (1) Question label: **Question title**, else the question ID (**Group ID** / the picker's
   **Element ID**), never the screen name; the docs recommend a title for every tracked question. (2) The
   **Answers** tab is grouped by screen: a summary table on top (question with its screen, type, Reached,
@@ -731,7 +731,7 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   condition: the flow reports which such questions the user could see (IDs only, no answer content; stopped by
   the same switches). Accepted gap: an app closed on the screen loses the "seen" of a user who didn't answer.
   Store categories did not change with this revision (legal review of the round-1 proposals still open).
-- **Quiz answers analytics, revision 3 (documented 2026-12-08, before release; same sources, the en locale
+- **Answers in flow analytics, revision 3 (documented 2026-12-08, before release; same sources, the en locale
   strings of the new dashboard as the source of UI names).** Supersedes revision 2's summary columns and card
   layout. **Answers** tab: "N users entered the flow" on top; summary columns Reached ("x% of entered"),
   Response rate ("x% kept the default"), **Best converting answer**, **Best vs worst** (pp), **Most chosen
@@ -755,7 +755,7 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   version, each refund netted against its purchase) can differ from the funnel's Revenue card (paywall screens
   only, a refund netted only when booked on its purchase's screen): `flow-funnel#revenue-in-the-split-table`
   owns that difference. Significance marks are not shipped; don't document them.
-- **Quiz answers analytics, revision 5 (documented 2026-12-11, before release; product contract and builder
+- **Answers in flow analytics, revision 5 (documented 2026-12-11, before release; product contract and builder
   code).** Supersedes "by default" in the first entry: answer collection is **off by default** for every flow,
   existing flows included (a flow without the setting reads as off). Only a version published with **Collect
   answers for analytics** on sends answers; per question, **Send to analytics** still defaults on. The
@@ -769,7 +769,7 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   steps and the Publish reminder), `builder-save-publish` (one paragraph pointing there). Ripple: the privacy
   pages, the seven kids-mode pages and the SDK install pages' privacy paragraph now say off by default and
   "update disclosures before you turn it on".
-- **Quiz answers analytics, revision 6 (documented 2026-12-14, before release; builder and transformer code).**
+- **Answers in flow analytics, revision 6 (documented 2026-12-14, before release; builder and transformer code).**
   What a question is, read from the builder's question check and the transformer's answer catalog: a selectable
   group of type Single choice, Multi choice or Toggle, or a Number picker. A Tabs element keeps its tabs in a
   single-choice group, and that group is not a question; product groups are not questions. A question sends only
@@ -784,7 +784,7 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   keeps its list. In a sorted **Answers** summary, questions not sent to analytics go last; unsorted, they keep
   the flow order. The Publish banner counts only questions with **Send to analytics** on, while Screen settings
   › **Analytics** shows for any question.
-- **Settled (review, 2026-12-06): quiz answers analytics is new-dashboard only.** The **Answers** tab, the
+- **Settled (review, 2026-12-06): answers in flow analytics is new-dashboard only.** The **Answers** tab, the
   funnel's answer filter (several since revision 2) and **Split by answer** exist only in the new dashboard (`new-app.adapty.io`); the
   current dashboard has none of them. `flow-answers` and `flow-funnel#filter-and-split-by-answer` say so in a
   `:::note` and keep their new-dashboard screenshots inside those sections, while the rest of `flow-funnel` and
