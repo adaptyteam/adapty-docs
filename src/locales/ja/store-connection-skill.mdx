@@ -1,0 +1,160 @@
+---
+title: "ストア接続エージェントスキル"
+description: "ストア接続スキルをインストールして、AIツールがAdaptyアプリをApp StoreとGoogle Playに接続できるようにします：ストアキー、通知URL、Play ConsoleのPub/Subトピック、テスト通知の設定が含まれます。"
+metadataTitle: "ストア接続エージェントスキル | Adapty ドキュメント"
+---
+
+Adaptyは、アプリが販売している各ストアに接続されている場合にのみ、購入の検証やリニューアル、返金、キャンセルを把握できます。ストアのキーをAdaptyに登録し、各ストアがサーバー通知をAdaptyに送信する設定が必要です。ストア接続スキルは、AIツールからこの設定を順番にガイドします。接続ステータスの確認から、テスト通知の受信まで対応しています。キーはApp Store Connect、Google Cloud、Play Consoleで作成します。エージェントは各キーファイルをパスに従ってAdaptyに書き込み、各コンソールで設定する内容を案内します。このスキルは[`adapty stores` CLIコマンド](developer-cli-stores)を通じて機能します。ストアの接続はAdapty CLIまたはダッシュボードから行います。[Adapty MCPサーバー](adapty-mcp)はストアキーを必要としません。
+
+:::note
+スキルは、エージェントにキーファイルの内容を開いたり、印刷したり、コピーしたりしないよう指示しており、また、キーをチャットに貼り付けるよう求めることも禁止しています。エージェントのファイルツールがキーファイルを読み取れないようにするには、[それらのパーミッションルールを追加してください](#keep-the-key-files-away-from-the-agent)。エージェントはファイルのパスのみを Adapty CLI に渡し、CLI がそのファイルを Adapty に送信します。エージェントはキーファイルを開かずにファイル名から検索し、Apple キーファイル名からキー ID を提案できます。パスとキー ID はあなたが書き込み前に確認します。`stores` コマンドが入力を拒否した場合、エラーメッセージにあなたが入力した値が表示されることはありません。
+:::
+
+## 質問の仕方 \{#what-you-can-ask\}
+
+同僚に依頼するような感覚で聞いてください。スキル名を指定する必要はありません：
+
+```
+Connect my app to the App Store.
+
+Connect Google Play to Adapty.
+
+Here is my .p8 file. Write my In-App Purchase key to Adapty.
+
+What topic do I paste in Play Console?
+
+Send a test notification.
+
+Is my store connected?
+
+Adapty gets no renewals.
+
+Replace my In-App Purchase key.
+```
+
+<AgentChat title="store-connection" caption="会話の例（サンプルアプリ使用）。実際のアプリや設定は異なります。">
+<ChatTurn role="user">アプリを App Store に接続してください。In-App Purchase キーは ~/keys/SubscriptionKey_ABC123DEFG.p8 にあります。</ChatTurn>
+<ChatTurn role="tool“ summary=”ストア接続を読み取る">
+
+- `adapty stores status`
+
+</ChatTurn>
+<ChatTurn role="agent">
+
+App Store にはバンドル ID と Apple App ID が設定されていますが、In-App Purchase キーはまだ登録されていません。次はそのキーを追加します。
+
+**Before I use the key file**, you can stop my file tools from reading your key files. Add these rules to `permissions.deny` in `~/.claude/settings.json`:
+
+```json
+"Read(//**/*.p8)", "Read(//**/AuthKey_*)", "Read(//**/app-store-shared-secret*)"
+```
+
+The key ID is ABC123DEFG, from the file name. I also need the issuer ID: it's above the key list in App Store Connect, under **Users and Access** > **Integrations** > **In-App Purchase**.
+
+</ChatTurn>
+<ChatTurn role="user">I added the rules. The issuer ID is 57246542-96fe-1a63-e053-0824d011072a.</ChatTurn>
+<ChatTurn role="confirm" summary="Write the In-App Purchase key">
+
+Write the In-App Purchase key to Adapty for your app.
+
+- File: SubscriptionKey_ABC123DEFG.p8 (I pass the path; I don't open it)
+- Key ID ABC123DEFG, issuer ID 57246542-…
+- Two settings in Adapty get this key: the In-App Purchase key, and the promotional offers key (the same key, so Adapty can also sign promotional offers).
+- From now on, Adapty validates the app's App Store purchases with this key.
+
+Write it?
+
+1. Yes
+2. No
+
+</ChatTurn>
+</AgentChat>
+
+## 始める前に \{#before-you-start\}
+
+- **ストアコンソールへのアクセス**: 各キーは、App Store Connect、Google Cloud、Play Console でご自身で作成します。
+
+## エージェントから重要なファイルを遠ざける \{#keep-the-key-files-away-from-the-agent\}
+
+最初のキーステップの前に、スキルはAIツールへの権限ルールの候補を表示します。これらのルールにより、エージェントのファイルツールはストアのキーファイルを読み取れなくなります。Claude Codeでは、すべてのプロジェクトに対して`~/.claude/settings.json`の`permissions.deny`リストにルールを追加してください：
+
+- Appleキーファイル用の `Read(//**/*.p8)`
+- App Store Connect APIキーファイル用の `Read(//**/AuthKey_*)`
+- Googleサービスアカウントのフルパス（例：`Read(~/Downloads/my-project-1a2b3c4d5e6f.json)`）。ファイルがまだない場合は `Read(//**/*service-account*.json)` を使用し、このパターンに一致する名前でキーファイルを保存してください。
+- App Store共有シークレット用の `Read(//**/app-store-shared-secret*)`。このスキルでは、共有シークレットを `app-store-shared-secret.txt` というテキストファイルに保存するよう求められます。
+
+Claude Code では、`Read(**/*.p8)` のようなルールはエージェントが実行されるフォルダとそのサブフォルダにのみ適用されます。重要なファイルは `Downloads` フォルダに保存されていることが多いため、Apple ルールと共有シークレットルールは `//**/` で始まっており、すべてのフォルダのファイルにマッチします。別の AI ツールを使用している場合は、パーミッション設定があればそこに同じルールを追加してください。
+
+ルールを追加するかどうかはご自身で判断してください。拒否ルールはエージェントのファイルツールや、`cat` などの Claude Code が認識するシェルコマンドを停止させます。ただし、エージェントがシェル内で実行できる各プログラムまで停止するわけではないため、スキルは各ファイルのパスのみを CLI に渡します。Claude Code のサンドボックスが有効な場合、ルールはサンドボックス内の `adapty` コマンドがキーファイルを読み取ることも防ぎます。エージェントにサンドボックス外でキーの書き込みを実行させるか（お使いのパーミッションモードによっては、Claude Code がまず確認を求めます）、またはご自身のターミナルでコマンドを実行してください。
+
+Adaptyがキーを確認して保存した後、スキルはキーファイルを削除するか、安全な場所に移動するかを提案します。スキルはあなたの確認を受けてからファイルを変更します。`.p8`ファイルはAppleから一度しかダウンロードできず、サービスアカウントキーファイルもGoogleから一度しかダウンロードできません。ファイルを削除して再度キーが必要になった場合は、新しいキーを作成してください。Adaptyが共有シークレットを保存した後、スキルは共有シークレットファイルに対しても同じ提案をします。AdaptyはApp Store Connect APIキーをAppleで検証しないため、スキルはファイルの保存直後にそのファイルへの提案を行います。fastlaneやCIジョブなど、チームの別のツールが同じキーファイルを使用している場合は、ファイルを保持するか安全な場所に移動してください。
+
+## スキルをインストールする \{#install-the-skill\}
+
+ストア接続スキルは [Adapty プラグイン](manage-adapty-with-ai)の一部です。
+
+<AdaptySkillsInstall />
+
+## スキルがApp Storeと連携する仕組み \{#how-the-skill-connects-the-app-store\}
+
+1. **接続ステータスの読み取り**: スキルは各ストアに設定されている内容を確認します。ステータスに順序はありません。スキルは自身の順序（このリストの順序）から次の未完了ステップを取得し、書き込みのたびにステータスを再読み込みします。
+2. **バンドルIDとApple App IDの設定**: App Store Connectのアプリの **General** > **App Information** からコピーします。
+3. **アプリ内購入キーの書き込み**: スキルはApp Store Connectの **Users and Access** > **Integrations** > **In-App Purchase** でキーを生成する手順を案内します。`.p8`ファイルのパス、キーID、発行者IDを入力します。AdaptyはキーをAppleで検証してから保存します。また、同じ書き込みでプロモーションオファーキーとしても保存されるため、1つのキーファイルで両方の設定が完了します。書き込み後、スキルはAdaptyが保存した各設定を表示します。アプリ内購入キーを置き換えると、古いアプリ内購入キーを保持するプロモーションオファーキーにも新しいキーが適用されます。別のキーIDを持つ個別のプロモーションオファーキーのみそのまま残り、スキルがそのキーIDを表示します。その後、スキルはキーファイルの削除または移動を提案します。
+4. **共有シークレットの書き込み**: [アプリ固有の共有シークレット](app-store-connection-configuration#enter-the-app-specific-shared-secret)は必須です。これにより、AdaptyがApp Storeのレシートを検証し、App Store ConnectでプロダクトをあらかじめAdaptyに追加できます。App Store Connectの **General** > **App Information** > **App-Specific Shared Secret** で生成またはコピーします。`app-store-shared-secret.txt`というテキストファイルに単独で保存し、エージェントにパスを渡してください。その後、スキルはファイルの削除または移動を提案します。
+5. **通知URLの提供**: App Store Connectでは、このURLを[App Store サーバー通知](enable-app-store-server-notifications)の **Production Server URL** および **Sandbox Server URL** として、**Version 2** 通知で設定します。App Store Connectへの書き込みコマンドはないため、設定はご自身で行う必要があります。別のサーバーがすでにこれらの通知を受け取っている場合は、URLを置き換える前に[そのサーバーへの転送を設定](enable-app-store-server-notifications#raw-events-forwarding)してください。
+6. **テスト通知の送信**: スキルはAdaptyがテスト通知を受信するまで結果を読み取ります。テストが受信されない場合、スキルは原因を表示します（例：Production Server URLがAdaptyのURLと一致していないなど）。
+7. **App Store Connect APIキーの書き込み**: [App Store Connect APIキー](app-store-connect-api-key)が最後のステップです。Adaptyはダッシュボードと同様にAppleへの確認なしで保存するため、誤ったキーはAdaptyが使用した際にのみ判明します。書き込みを承認する前に、キーIDと発行者IDをApp Store Connectで確認してください。これにより、AdaptyはApp Store ConnectへのプロダクトのプッシュやApp Store Connectの価格の読み取り、Retention Messagingでのプランの表示が可能になります。アプリ内購入キーとは異なるキーです。
+
+プロモーションオファーキーはプロモーションオファーに署名します。ステップ3でアプリ内課金キーがすでに入力されているため、別のキーを指定した場合のみ、スキルはそこに別のキーを書き込みます。
+
+テスト通知はProduction Server URLのみを検証します。Sandbox Server URLを確認するには、App Store Connectで確認するか、サンドボックス購入を行ってAdaptyに届くことを確認してください。
+
+## スキルが Google Play に接続する方法 \{#how-the-skill-connects-google-play\}
+
+1. **パッケージ名を設定する**: アプリの Gradle ファイルの `applicationId`、またはPlay Consoleでアプリに表示される名前です。
+2. **Google Cloudの手順を案内する**: **Google Play Android Developer API**、**Google Play Developer Reporting API**、**Cloud Pub/Sub API** を有効にします。**Pub/Sub Admin** ロールを持つサービスアカウントを作成し、そのJSON キーを作成します。Adapty はこのロールを使用して、Play Console 用のトピックとプロジェクト内のプッシュサブスクリプションを作成します。
+3. **Play Consoleの手順を案内する**: サービスアカウントをメールアドレスで招待し、そのアプリに対して [Adapty が必要とする権限](grant-permissions-to-service-account) を付与します。Googleが新しい権限を適用するまで最大1日かかることがあるため、招待後最大1日は購入の検証が失敗する場合があります。待機をスキップするには、[アカウントをすぐにアクティベートする](create-service-account-key-file#activate-the-account-immediately) を参照してください。
+4. **キーを書き込む**: JSON キーファイルのパスを指定します。Adapty はGoogle でキーを検証して保存し、その後ダッシュボードと同様に、キーのプロジェクト内にトピックとプッシュサブスクリプションを作成します。ステータスにはトピックが作成されたかどうかが表示されます。その後、スキルはキーファイルを削除または移動するか提案します。
+5. **トピックを提示する**: Play Console で、**Monetize with Play** > **Monetization setup** の **Real-time developer notifications** > **Topic name** にトピックを貼り付け、通知を有効にします。Play Console にすでに別のトピックが設定されている場合、スキルはAdaptyのトピックがそれを置き換えることを通知し、選択を待ちます。トピックを読み取るサーバーには通知が届かなくなります。既存のトピックを維持するには、代わりに [そのトピックにAdaptyアプリ用のサブスクリプションを追加する](enable-real-time-developer-notifications-rtdn#send-notifications-to-two-adapty-apps) を検討してください。
+6. **テスト通知を送信する**: スキルはAdaptyがテストメッセージを受信するまで結果を読み取ります。
+
+Adapty はテストメッセージを Google Play ではなく Adapty 自身が送信します。そのため、テストメッセージを受信できた場合、トピックからのメッセージが Adapty に届いていることは確認できますが、Play Console のトピック設定が正しいかどうかは確認できません。その設定を検証するために、スキルは Play Console の **Real-time developer notifications** にある **Send test notification** をクリックするよう案内します。
+
+## スキルが各変更前に確認すること \{#what-the-skill-asks-before-each-change\}
+
+確認が必要なのは、スキルの質問に対するあなたの回答だけです。「いいえ」と答えた場合、スキルは何も変更しません。読み取り、キーの検証、テスト通知には承認は不要です。
+
+| 変更 | スキルが伝える内容 |
+|---|---|
+| キーの書き込み | ストア、設定項目、ファイル名（内容は除く）、キーIDとイシュアーID、およびキーによる変更内容。例：このキーから、AdaptyはアプリのApp Storeの購入検証にこのキーを使用します。 |
+| 保存済みキーの置き換え | 設定がすでに構成されていること、保存済みキーのID、および保存済みキーは復元できないこと。誤った新しいキーを設定すると、アプリのすべてのユーザーの購入検証が停止します。別のGoogle CloudプロジェクトのGoogleキーを使用すると、アプリに新しいトピックが割り当てられるため、新しいトピックをPlay Consoleに貼り付けてください。置き換えには別途承認が必要です。 |
+| バンドルIDまたはApple App IDの設定 | 現在の値と新しい値 |
+| Googleトピックの再作成 | 保存済みGoogleキーのアプリとプロジェクト |
+| キーファイルの削除または移動 | ファイル名、移動の場合は新しい保存先。承認なしではファイルは変更されません。 |
+
+スケジュール実行やスクリプトで誰も応答できない場合、スキルは読み取りのみを行います。変更が必要な場合は、その変更内容と実行すべきコマンドをレポートします。
+
+## ストアとの接続がうまくいかない場合 \{#when-the-store-connection-doesnt-work\}
+
+- **バンドルIDが未設定**: Adaptyは、そのストアのバンドルIDがないと、アプリ内課金キーやGoogleキーを検証できません。スキルは最初にバンドルIDを設定します。
+- **AppleまたはGoogleがキーを拒否**: Appleキーの場合、キーIDまたは発行者IDが間違っている、キーが失効している、または別のアカウントのキーです。App Store ConnectでIDを確認してください。Googleキーの場合、ファイルがサービスアカウントのJSONキーではない、またはGoogle Cloudでキーやサービスアカウントが削除または無効化されています。新しいキーは新しいファイルになります。
+- **ファイルまたはIDのフォーマットが不正**: エラーメッセージにフィールド名が表示されます。
+- **サービスアカウントがトピックを作成できない**: Adaptyはキーを保存しますが、ステータスにトピックが作成されていないと表示されます。サービスアカウントに **Pub/Sub Admin** ロールを付与し、**Cloud Pub/Sub API** を有効にしてから、スキルにトピックの再作成を依頼してください。
+- **AppleまたはGoogleが応答しない**: Adaptyは何も保存しません。スキルは後で1回再試行します。
+- **ステップにロールまたはポリシーの変更が必要**: コンソールで必要なロールがない、組織ポリシーがステップをブロックしている（例：サービスアカウントキーの作成）、またはコンソールが二要素認証を要求している場合、スキルは停止します。誰がそのステップを実行できるかを通知し、待機します。
+- **Adaptyがすべての変更を拒否**: お使いのAdaptyアカウントはアプリを閲覧できますが、そのカンパニーでの編集権限がありません。カンパニーのオーナーまたは管理者に編集権限を申請してください。
+
+## 他のスキルとの連携 \{#with-other-skills\}
+
+- **Adapty SDK の統合**: [adapty-integration スキル](adapty-sdk-integration-skill)では、ストアのプロダクト設定と SDK のコードをセットアップします。
+- **購入のテスト**: 両方のストアが接続されたら、次のステップはサンドボックス購入です。purchase-testing スキルがその手順を案内します。
+- **Refund Saver と Retention Messaging**: どちらもストアとの接続が先に必要です。[Refund Saver のエージェントスキル](refund-saver-skill)および[キャンセルしたサブスクライバーを維持する](retention-messaging-skill)を参照してください。
+
+## 制限 \{#limits\}
+
+- **シェルが必要**: このスキルは[Adapty CLI](developer-cli-stores)を通じてのみキーを書き込みます。CLIはファイルパスからキーを読み取ります。claude.aiのようにファイルが添付ファイルとしてのみエージェントに渡されるチャット環境では、スキルはキーファイルを要求しません。代わりに、ターミナルで実行する`adapty stores`コマンド、またはダッシュボードの手順を提示します。
+- **コンソールへの変更なし**: このスキルは、App Store Connect、Google Cloud、Play Consoleへの代理サインインは行いません。また、ロール、権限、組織ポリシーの変更も行いません。通知URLやトピックの設定はご自身でコンソールから行ってください。
+- **キーの内容は参照しない**: このスキルは、確認目的であってもキーファイルを開くことはありません。
+- **MCPは使用しない**: このスキルは、Adapty MCPサーバーを通じたストア接続を行いません。
+
+スキルを使わずにコマンドを自分で実行する場合は、[ストア接続コマンド](developer-cli-stores)を参照してください。

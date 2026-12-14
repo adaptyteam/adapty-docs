@@ -1,0 +1,160 @@
+---
+title: "Mağaza bağlantısı için agent skill"
+description: "AI aracınızın bir Adapty uygulamasını App Store ve Google Play'e bağlayabilmesi için mağaza bağlantısı skillini yükleyin: mağaza anahtarları, bildirim URL'si, Play Console için Pub/Sub konusu ve test bildirimi."
+metadataTitle: "Mağaza Bağlantısı Agent Skill | Adapty Dokümanları"
+---
+
+Adapty, satın almaları doğrular ve yenileme, iade ile iptal işlemlerini yalnızca uygulamanız sattığı her mağazaya bağlıyken öğrenir. Mağaza anahtarlarının Adapty'de bulunması ve mağazanın sunucu bildirimlerini Adapty'ye göndermesi gerekir. Mağaza bağlantısı skill'i, AI aracınız üzerinden bu süreci baştan sona; bağlantı durumundan alınan test bildirimine kadar sırayla gerçekleştirir. Anahtarları App Store Connect, Google Cloud ve Play Console'da oluşturursunuz. Agent her anahtar dosyasını kendi yoluyla Adapty'ye yazar ve her konsolda ne ayarlamanız gerektiğini söyler. Skill, [`adapty stores` CLI komutları](developer-cli-stores) üzerinden çalışır. Mağazaları Adapty CLI ile veya kontrol panelinde bağlarsınız: [Adapty MCP sunucusu](adapty-mcp) mağaza anahtarı almaz.
+
+:::note
+Skill, aracıya bir anahtar dosyasının içeriğini asla açmamasını, yazdırmamasını veya kopyalamamasını, ayrıca sizi sohbete anahtar yapıştırmaya asla yönlendirmemesini söyler. Aracının dosya araçlarının anahtar dosyaları okumasını engellemek için [onlara izin kuralları ekleyin](#keep-the-key-files-away-from-the-agent). Araç, dosya yolunu yalnızca Adapty CLI'ya verir; CLI dosyayı Adapty'ye gönderir. Araç, bir anahtar dosyasını içeriğini açmadan adına göre arayabilir ve Apple anahtar dosyası adından anahtar kimliğini önerebilir; siz ise onaylamadan önce yolu ve anahtar kimliğini doğrularsınız. Bir `stores` komutu girişi reddederse, hata mesajı yazdığınız hiçbir değeri ekrana yansıtmaz.
+:::
+
+## Neler sorabilirsiniz \{#what-you-can-ask\}
+
+Bir meslektaşınıza brifing verir gibi sorun. Skill'i adıyla belirtmenize gerek yok:
+
+```
+Connect my app to the App Store.
+
+Connect Google Play to Adapty.
+
+Here is my .p8 file. Write my In-App Purchase key to Adapty.
+
+What topic do I paste in Play Console?
+
+Send a test notification.
+
+Is my store connected?
+
+Adapty gets no renewals.
+
+Replace my In-App Purchase key.
+```
+
+<AgentChat title="store-connection" caption="Örnek bir uygulama ile örnek konuşma. Uygulamanız ve ayarlarınız farklı olacaktır.">
+<ChatTurn role="user">Uygulamamı App Store'a bağla. In-App Purchase anahtarı ~/keys/SubscriptionKey_ABC123DEFG.p8 konumunda.</ChatTurn>
+<ChatTurn role="tool" summary="Mağaza bağlantısını oku">
+
+- `adapty stores status`
+
+</ChatTurn>
+<ChatTurn role="agent">
+
+App Store'da bundle ID ve Apple App ID mevcut, ancak henüz In-App Purchase anahtarı yok. O anahtar sırada.
+
+**Anahtar dosyasını kullanmadan önce**, anahtar dosyalarımın okunmasını araç izinlerinden engelleyebilirsiniz. `~/.claude/settings.json` dosyasındaki `permissions.deny` bölümüne şu kuralları ekleyin:
+
+```json
+"Read(//**/*.p8)", "Read(//**/AuthKey_*)", "Read(//**/app-store-shared-secret*)"
+```
+
+Anahtar ID'si dosya adından alınan ABC123DEFG'dir. Ayrıca issuer ID'ye de ihtiyacım var: App Store Connect'te **Users and Access** > **Integrations** > **In-App Purchase** bölümünde, anahtar listesinin üstünde yer alır.
+
+</ChatTurn>
+<ChatTurn role="user">Bu kuralları ekledim. Veren kimliği 57246542-96fe-1a63-e053-0824d011072a.</ChatTurn>
+<ChatTurn role="confirm" summary="Uygulama İçi Satın Alma anahtarını yaz">
+
+Uygulamanız için Uygulama İçi Satın Alma anahtarını Adapty'ye yazın.
+
+- Dosya: SubscriptionKey_ABC123DEFG.p8 (Yolu geçiyorum; açmıyorum)
+- Anahtar Kimliği ABC123DEFG, veren kimliği 57246542-…
+- Adapty'de bu anahtarı iki ayar alır: Uygulama İçi Satın Alma anahtarı ve promosyon teklifi anahtarı (aynı anahtar, böylece Adapty promosyon tekliflerini de imzalayabilir).
+- Artık Adapty, uygulamanın App Store satın almalarını bu anahtarla doğrular.
+
+Yazılsın mı?
+
+1. Evet
+2. Hayır
+
+</ChatTurn>
+</AgentChat>
+
+## Başlamadan önce \{#before-you-start\}
+
+- **Mağaza konsollarına erişim**: Her anahtarı App Store Connect, Google Cloud ve Play Console'da kendiniz oluşturursunuz.
+
+## Anahtar dosyaları ajandan uzak tutun \{#keep-the-key-files-away-from-the-agent\}
+
+İlk kilit adımdan önce, skill size AI aracınız için önerilen izin kurallarını gösterir. Bu kurallarla, ajanın dosya araçları store anahtar dosyalarını okuyamaz. Claude Code'da, tüm projeleriniz için bu kuralları `~/.claude/settings.json` içindeki `permissions.deny` listesine ekleyin:
+
+- `Read(//**/*.p8)` Apple anahtar dosyaları için
+- `Read(//**/AuthKey_*)` App Store Connect API anahtar dosyaları için
+- Google servis hesabı JSON dosyanızın tam yolu, örneğin `Read(~/Downloads/my-project-1a2b3c4d5e6f.json)`. Dosyanız henüz yoksa `Read(//**/*service-account*.json)` kullanın ve anahtar dosyasını buna uygun bir adla kaydedin.
+- `Read(//**/app-store-shared-secret*)` App Store paylaşılan sırrı için. Skill, paylaşılan sırrı `app-store-shared-secret.txt` adlı bir metin dosyasına kaydetmenizi ister.
+
+Claude Code'da `Read(**/*.p8)` gibi bir kural yalnızca aracın çalıştığı klasörde ve alt klasörlerinde eşleşir. Temel dosyalar genellikle `Downloads` klasörünüzde bulunduğundan, Apple kuralları ve paylaşılan gizli anahtar kuralı `//**/` ile başlar; bu da tüm klasörlerdeki dosyalarla eşleşir. Başka bir yapay zeka aracında, izin ayarları varsa aynı kuralları oraya da ekleyin.
+
+Kurallar eklemeyi siz karar verirsiniz. Bir reddetme kuralı, aracının dosya araçlarını ve Claude Code'un tanıdığı `cat` gibi kabuk komutlarını durdurur. Aracının kabukta çalıştırabileceği her programı durdurmaz; bu nedenle skill her dosyanın yalnızca yolunu CLI'ya verir. Claude Code sandbox'ı açıksa, kurallar sandbox içindeki `adapty` komutunun da anahtar dosyasını okumasını engeller. Bu durumda anahtarı sandbox dışında yazmasına izin verin (izin modunuza bağlı olarak Claude Code önce sizden onay ister) ya da komutu kendi terminalinizde çalıştırın.
+
+Adapty bir anahtarı doğrulayıp kaydettikten sonra, skill anahtar dosyasını silmeyi veya güvenli bir yere taşımayı teklif eder. Skill, dosyayı yalnızca onayınızdan sonra değiştirir. Bir `.p8` dosyasını Apple'dan yalnızca bir kez, bir hizmet hesabı anahtar dosyasını ise Google'dan yalnızca bir kez indirebilirsiniz. Dosyayı silerseniz ve anahtara tekrar ihtiyaç duyarsanız yeni bir anahtar oluşturmanız gerekir. Adapty paylaşılan sırrı kaydettikten sonra skill, paylaşılan sır dosyası için de aynı teklifi sunar. Adapty, App Store Connect API anahtarını Apple ile doğrulamaz; bu nedenle skill, bu anahtara ait dosya için teklifi kaydetme işleminin hemen ardından sunar. Ekibinizin fastlane veya bir CI işi gibi başka bir aracı aynı anahtar dosyasını kullanıyorsa dosyayı saklayın veya güvenli bir yere taşıyın.
+
+## Skill'i yükleyin \{#install-the-skill\}
+
+Store-connection skill'i, [Adapty eklentisinin](manage-adapty-with-ai) bir parçasıdır.
+
+<AdaptySkillsInstall />
+
+## Skill, App Store'a nasıl bağlanır \{#how-the-skill-connects-the-app-store\}
+
+1. **Bağlantı durumunu okur**: Skill, her mağaza için nelerin ayarlı olduğunu söyler. Durum herhangi bir sıra vermez; skill kendi sıralamasından (bu listenin sırası) bir sonraki eksik adımı alır ve her yazma işleminden sonra durumu yeniden okur.
+2. **Bundle ID ve Apple App ID'yi ayarlar**: Bunları App Store Connect'teki uygulamanızın **General** > **App Information** bölümünden kopyalarsınız.
+3. **In-App Purchase anahtarını yazar**: Skill, App Store Connect'te **Users and Access** > **Integrations** > **In-App Purchase** altında anahtarı nasıl oluşturacağınızı adım adım anlatır. `.p8` dosyasının yolunu, anahtar ID'sini ve issuer ID'yi siz verirsiniz. Adapty, anahtarı kaydetmeden önce Apple ile doğrular. Adapty aynı zamanda bu anahtarı aynı yazma işleminde promosyon teklifi anahtarı olarak da kaydeder; böylece tek bir anahtar dosyası her iki ayarı da karşılar. Yazma işleminden sonra skill, Adapty'nin kaydettiği her ayarı size bildirir. In-App Purchase anahtarını değiştirdiğinizde, eski In-App Purchase anahtarını tutan promosyon teklifi anahtarı da yeni anahtarla güncellenir. Yalnızca farklı bir anahtar ID'sine sahip ayrı bir promosyon teklifi anahtarı değişmez; skill size onun anahtar ID'sini bildirir. Ardından skill, anahtar dosyasını silmeyi veya taşımayı teklif eder.
+4. **Shared secret'ı yazar**: [Uygulamaya özgü shared secret](app-store-connection-configuration#enter-the-app-specific-shared-secret) zorunludur. Adapty'nin App Store makbuzlarını doğrulamasına ve App Store Connect'te ürün oluşturmasına olanak tanır. App Store Connect'te **General** > **App Information** > **App-Specific Shared Secret** altından oluşturabilir veya kopyalayabilirsiniz. `app-store-shared-secret.txt` adlı bir metin dosyasına yalnızca bunu kaydedin ve aracıya dosya yolunu verin. Ardından skill, dosyayı silmeyi veya taşımayı teklif eder.
+5. **Bildirim URL'sini verir**: App Store Connect'te bu URL'yi [App Store Sunucu Bildirimleri](enable-app-store-server-notifications) için **Production Server URL** ve **Sandbox Server URL** olarak, **Version 2** bildirimleriyle birlikte ayarlarsınız. Hiçbir komut App Store Connect'e yazma yapmaz; bu adımı yalnızca siz gerçekleştirebilirsiniz. Başka bir sunucu zaten bu bildirimleri alıyorsa, URL'yi değiştirmeden önce [o sunucuya yönlendirme ayarlayın](enable-app-store-server-notifications#raw-events-forwarding).
+6. **Test bildirimi gönderir**: Skill, Adapty test bildirimini alana kadar sonucu okur. Test alınmadığında skill size nedenini söyler; örneğin Production Server URL'nin Adapty URL'si olmaması gibi.
+7. **App Store Connect API anahtarını yazar**: [App Store Connect API anahtarı](app-store-connect-api-key) son adımdır. Adapty bu anahtarı, Apple ile doğrulama yapmadan kontrol panelindeki gibi kaydeder; bu yüzden yanlış bir anahtar yalnızca Adapty onu kullanmaya çalıştığında ortaya çıkar. Yazmayı onaylamadan önce anahtar ID'sini ve issuer ID'yi App Store Connect ile karşılaştırın. Bu anahtar, Adapty'nin ürünleri App Store Connect'e göndermesine, fiyatları okumasına ve Retention Messaging'deki planları göstermesine olanak tanır. In-App Purchase anahtarından farklı bir anahtardır.
+
+Promosyon teklifi anahtarı, promosyon tekliflerini imzalar. 3. adım zaten bu alana In-App Purchase anahtarını yerleştirir; bu yüzden skill, farklı bir anahtar yazmasını açıkça istemeniz durumunda oraya farklı bir anahtar yazar.
+
+Test bildirimi yalnızca Production Server URL'sini doğrular. Sandbox Server URL'sini doğrulamak için App Store Connect'ten kontrol edebilir ya da bir sandbox satın alımı yaparak Adapty'ye ulaşıp ulaşmadığını görebilirsiniz.
+
+## Skill'in Google Play'e nasıl bağlandığı \{#how-the-skill-connects-google-play\}
+
+1. **Paket adını belirler**: Bu, uygulamanızın Gradle dosyasındaki `applicationId` değeri ya da Play Console'daki uygulama adıdır.
+2. **Google Cloud adımlarını verir**: **Google Play Android Developer API**, **Google Play Developer Reporting API** ve **Cloud Pub/Sub API**'yi etkinleştirin. **Pub/Sub Admin** rolüne sahip bir service account oluşturun ve JSON anahtarını alın. Adapty, Play Console için topic ve projenizdeki push aboneliğini oluşturmak üzere bu rolü kullanır.
+3. **Play Console adımlarını verir**: Service account'u e-posta adresiyle davet edin ve uygulama için [Adapty'nin ihtiyaç duyduğu izinleri](grant-permissions-to-service-account) verin. Google yeni izinleri uygulamak için bir güne kadar süre alabildiğinden, davetten sonra bir güne kadar satın alma doğrulaması başarısız olabilir. Beklemeyi atlamak için bkz. [Hesabı hemen etkinleştir](create-service-account-key-file#activate-the-account-immediately).
+4. **Anahtarı yazar**: JSON anahtar dosyasının yolunu verirsiniz. Adapty anahtarı Google ile doğrular ve kaydeder, ardından kontrol panelinin yaptığı gibi anahtarın projesinde bir topic ve push aboneliği oluşturur. Durum, topic'in oluşturulup oluşturulmadığını gösterir. Ardından skill, anahtar dosyasını silmeyi veya taşımayı önerir.
+5. **Topic'i verir**: Play Console'da, topic'i **Monetize with Play** > **Monetization setup** altındaki **Real-time developer notifications** > **Topic name** alanına yapıştırın ve bildirimleri açın. Play Console'da başka bir topic zaten mevcutsa skill, Adapty topic'inin oradaki topic'in yerini alacağını bildirir ve seçiminizi bekler. Topic'inizi okuyan bir sunucu artık bildirim alamaz. Topic'inizi korumak için bunun yerine [Adapty uygulaması için topic'e bir abonelik ekleyin](enable-real-time-developer-notifications-rtdn#send-notifications-to-two-adapty-apps).
+6. **Test bildirimi gönderir**: Skill, Adapty test mesajını alana kadar sonucu okur.
+
+Adapty, test mesajını Google Play'e değil Google Play'e gönderir. Yani alınan bir test mesajı, konu üzerinden gelen mesajların Adapty'ye ulaştığını kanıtlar; ancak Play Console'daki konu ayarının doğru olduğunu kanıtlamaz. Bu ayarı test etmek için skill, Play Console'da **Real-time developer notifications** altındaki **Send test notification** butonuna tıklamanızı ister.
+
+## Skill her değişiklikten önce ne sorar \{#what-the-skill-asks-before-each-change\}
+
+Yalnızca sizin cevabınız geçerlidir. Hayır derseniz skill hiçbir şeyi değiştirmez. Okumalar, anahtar doğrulamaları ve test bildirimleri onay gerektirmez.
+
+| Değişiklik | Skill size ne söyler |
+|---|---|
+| Bir anahtar yaz | Mağaza, ayar, dosya adı (içeriği asla), anahtar kimliği ve yayıncı kimliği ve anahtarın neyi değiştirdiği. Örneğin: artık Adapty, uygulamanın App Store satın almalarını bu anahtarla doğrular. |
+| Kayıtlı bir anahtarı değiştir | Ayarın zaten yapılmış olduğu, kayıtlı anahtarın kimliği ve kayıtlı anahtarın geri yüklenemeyeceği. Yanlış bir yeni anahtar, uygulamanın tüm kullanıcıları için satın alma doğrulamasını durdurur. Başka bir Google Cloud projesinden gelen bir Google anahtarı uygulamaya yeni bir topic de verir, bu yüzden yeni topic'i Play Console'a yapıştırırsınız. Değişiklik kendi onayını gerektirir. |
+| Bir bundle ID veya Apple App ID ayarla | Mevcut değer ve yeni değer |
+| Google topic'ini yeniden oluştur | Kayıtlı Google anahtarının uygulaması ve projesi |
+| Bir anahtar dosyasını sil veya taşı | Dosya adı ve taşıma durumunda yeni konum. Onayınız olmadan dosya değişmeden kalır. |
+
+Zamanlanmış bir çalıştırmada veya bir komut dosyasında, yanıt verecek kimse olmadığında skill yalnızca okuma yapar. Bir değişiklik için, değişikliğin ne yaptığını ve çalıştırmanız gereken komutu raporlar.
+
+## Mağaza bağlantısı çalışmadığında \{#when-the-store-connection-doesnt-work\}
+
+- **Bundle ID eksik**: Adapty, ilgili mağazanın bundle ID'si olmadan In-App Purchase anahtarını veya Google anahtarını doğrulayamaz. Skill önce bundle ID'yi ayarlar.
+- **Apple veya Google anahtarı reddediyor**: Apple anahtarı için anahtar ID'si veya yayıncı ID'si yanlış, anahtar iptal edilmiş ya da başka bir hesaba ait olabilir. ID'leri App Store Connect ile karşılaştırın. Google anahtarı için dosya bir service account JSON anahtarı değil ya da anahtar veya service account Google Cloud'da silinmiş ya da devre dışı bırakılmıştır. Yeni bir anahtar yeni bir dosya demektir.
+- **Dosya veya bir ID yanlış formatta**: Hata mesajı ilgili alanı belirtir.
+- **Service account topic oluşturamıyor**: Adapty anahtarı kaydeder ancak durum, topic'in oluşturulmadığını gösterir. Service account'a **Pub/Sub Admin** rolünü verin ve **Cloud Pub/Sub API**'yi etkinleştirin, ardından skill'den topic'i yeniden oluşturmasını isteyin.
+- **Apple veya Google yanıt vermiyor**: Adapty hiçbir şey kaydetmez. Skill daha sonra bir kez daha dener.
+- **Bir adım için rol veya politika değişikliği gerekiyor**: Bir konsolda sahip olmadığınız bir rol gerektiğinde, kuruluş politikası bir adımı engellediğinde (örneğin service account anahtarı oluşturma) ya da konsol iki faktörlü doğrulama istediğinde skill durur. Adımı kimin yapabileceğini belirtir ve bekler.
+- **Adapty her değişikliği reddediyor**: Adapty hesabınız uygulamayı görüntüleyebilir ancak şirket içinde düzenleme yetkiniz yoktur. Düzenleme yetkisi için bir şirket sahibinden veya yöneticisinden talepte bulunun.
+
+## Diğer skill'lerle birlikte \{#with-other-skills\}
+
+- **Adapty SDK'yı entegre edin**: [adapty-integration skill'i](adapty-sdk-integration-skill), mağazalardaki ürünleri ve SDK kodunu kurar.
+- **Bir satın almayı test edin**: Her iki mağaza da bağlandığında, bir sonraki adım sandbox satın almasıdır. purchase-testing skill'i bu süreçte size rehberlik eder.
+- **Refund Saver ve Retention Messaging**: Her ikisi de önce mağaza bağlantısına ihtiyaç duyar. Bkz. [Refund Saver için Agent skill'i](refund-saver-skill) ve [İptal eden aboneleri elinizde tutun](retention-messaging-skill).
+
+## Limitler \{#limits\}
+
+- **Shell gerektirir**: Skill, anahtarı yalnızca [Adapty CLI](developer-cli-stores) aracılığıyla yazar; CLI anahtarı dosya yolundan okur. claude.ai gibi dosyanın agent'a yalnızca ek olarak ulaştığı bir sohbette skill, anahtar dosyası istemez. Bunun yerine terminalinizde çalıştırmanız için `adapty stores` komutunu ya da kontrol paneli adımlarını verir.
+- **Konsol değişikliği yapmaz**: Skill, sizin adınıza App Store Connect, Google Cloud veya Play Console'da hiçbir zaman oturum açmaz; rol, izin veya organizasyon politikası değişikliği yapmaz. Bildirim URL'sini ve konuyu konsollarda siz kendiniz ayarlarsınız.
+- **Anahtar içeriğine bakmaz**: Skill, bir anahtar dosyasını hiçbir zaman açmaz; kontrol etmek için bile açmaz.
+- **MCP kullanmaz**: Skill, mağazaları Adapty MCP sunucusu üzerinden bağlamaz.
+
+Komutu skill olmadan kendiniz çalıştırmak için bkz. [Mağaza bağlantı komutları](developer-cli-stores).

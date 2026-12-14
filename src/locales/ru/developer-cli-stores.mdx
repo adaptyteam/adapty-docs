@@ -1,0 +1,324 @@
+---
+title: "Команды подключения к сторам"
+description: "Команды Adapty CLI для подключения приложения к App Store и Google Play: проверка статуса подключения, запись ключей из файлов, получение URL уведомлений App Store и топика Google Play, верификация ключей и отправка тестового уведомления."
+metadataTitle: "Команды CLI для подключения к сторам | Документация Adapty"
+---
+
+Подключите одно приложение к App Store и Google Play из терминала. Команды `stores` показывают текущие настройки, записывают ключи стора из файлов, выдают URL уведомлений App Store и топик Google Play для указания в консолях стора, проверяют сохранённые ключи через Apple или Google, а также отправляют тестовое уведомление. Они охватывают настройки стора в **App settings** > **iOS SDK** и **Android SDK** дашборда. Подключить сторы можно через CLI или в дашборде: MCP-сервер Adapty не принимает ключи стора. Шаги для дашборда описаны в статьях [Настройка интеграции с App Store](app-store-connection-configuration) и [Настройка интеграции с Google Play Store](google-play-store-connection-configuration).
+
+Если вы ещё не настроили CLI, выполните шаги 1 и 2 из [гайда по быстрому старту](developer-cli-quickstart). Чтобы проверить версию, запустите `adapty --version`.
+
+Каждая команда принимает `--app` — ID приложения (UUID) из `adapty apps list` — и выводит ответ API с флагом `--json`. Ответ не содержит ключей: для каждого ключа в выводе отображается, установлен ли он и его ID.
+
+## Подключите новое приложение \{#connect-a-new-app\}
+
+Чтобы подключить новое приложение к App Store, выполните команды в указанном порядке:
+
+1. Чтобы проверить, что настроено, выполните `adapty stores status`. Вывод показывает, что задано, а что нет. Порядок не важен: начните с первого незавершённого шага этого списка.
+2. Чтобы задать Apple bundle ID приложения, выполните [`adapty apps update <app-id> --apple-bundle-id <bundle-id>`](developer-cli-apps). Эта команда принимает ID приложения первым аргументом, а не через `--app`.
+3. Чтобы указать Apple App ID, выполните `adapty stores app-store set --apple-app-id`. Apple App ID — это числовой **Apple ID** в разделе **General** > **App Information** приложения в App Store Connect.
+4. Чтобы указать [ключ In-App Purchase](generate-in-app-purchase-key), выполните `adapty stores app-store set`, передав файл ключа, его issuer ID и key ID. Если у приложения нет ключа для promotional offers или ключ с таким же key ID отсутствует, Adapty также сохранит этот ключ как ключ для promotional offers, так что один файл ключа заполняет оба параметра.
+5. Чтобы указать shared secret, выполните `adapty stores app-store set --shared-secret-file`. Shared secret обязателен.
+6. Чтобы получить URL для серверных уведомлений App Store, выполните `adapty stores status`: URL находится в поле `app_store.notifications.url`. В App Store Connect укажите его как **Production Server URL** и **Sandbox Server URL** для [App Store Server Notifications](enable-app-store-server-notifications), выбрав уведомления **Version 2**. Если другой сервер уже получает эти уведомления, [настройте переадресацию на него](enable-app-store-server-notifications#raw-events-forwarding) до замены его URL.
+7. Чтобы убедиться, что уведомления доходят до Adapty, выполните `adapty stores app-store test-notification`, затем `adapty stores app-store test-result`.
+8. Чтобы указать [ключ App Store Connect API](app-store-connect-api-key), выполните `adapty stores app-store set --app-store-connect-key-file`.
+
+Напишите отдельный ключ для promotional offer только в том случае, если вам нужен ключ, который не совпадает с ключом In-App Purchase.
+
+Чтобы подключить новое приложение к Google Play, сначала выполните следующие шаги в Google Cloud и Play Console:
+
+1. [Включите Google API](enabling-of-devepoler-api), в том числе **Cloud Pub/Sub API**.
+2. [Создайте сервисный аккаунт](create-service-account) с ролью **Pub/Sub Admin**. Adapty создаёт топик и его push-подписку с ключом этого аккаунта.
+3. [Предоставьте разрешения сервисному аккаунту](grant-permissions-to-service-account) в Play Console.
+4. [Создайте файл ключа сервисного аккаунта](create-service-account-key-file). Активация нового сервисного аккаунта может занять до 24 часов. Чтобы не ждать, см. [Активация аккаунта немедленно](create-service-account-key-file#activate-the-account-immediately).
+
+Then run the commands in this order:
+
+1. Чтобы загрузить [файл ключа сервисного аккаунта](create-service-account-key-file), выполните `adapty stores play-store set`. Сначала приложению нужен Google bundle ID (имя пакета): чтобы задать его, выполните [`adapty apps update <app-id> --google-bundle-id <package-name>`](developer-cli-apps). Adapty проверит ключ через Google и сохранит его. Затем Adapty создаст тему Pub/Sub и push-подписку в проекте Google Cloud, которому принадлежит ключ — так же, как это делает дашборд.
+2. Чтобы узнать название темы, выполните `adapty stores status`. Если в выводе указано, что тема не создана, выдайте сервисному аккаунту роль **Pub/Sub Admin**, включите **Cloud Pub/Sub API** и выполните [`adapty stores play-store create-topic`](#adapty-stores-play-store-create-topic). В Play Console вставьте название темы в поле [Real-time developer notifications](enable-real-time-developer-notifications-rtdn). Если ваш сервер уже читает уведомления из темы в Play Console, замена темы на тему Adapty прекратит их поступление. Чтобы сохранить свою тему, [добавьте для приложения Adapty подписку на неё](enable-real-time-developer-notifications-rtdn#send-notifications-to-two-adapty-apps), указав в качестве эндпоинта push URL `play_store.notifications.url`.
+3. Чтобы убедиться, что сообщения из темы доходят до Adapty, выполните `adapty stores play-store test-notification`, а затем `adapty stores play-store test-result`.
+4. Чтобы убедиться, что Play Console отправляет уведомления в тему, нажмите **Send test notification** в разделе **Real-time developer notifications** в Play Console. Тест из шага 3 это не проверяет.
+
+## adapty stores status
+
+Показывает состояние подключённых сторов приложения: что настроено, а что нет.
+
+```bash
+adapty stores status --app <app-id>
+```
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+
+Для каждого стора вывод показывает bundle ID, идентификаторы каждого ключа и наличие его значения, отметку валидности там, где дашборд её хранит (shared secret и Google key), а также состояние уведомлений — так, как это отображается в дашборде. Вывод не содержит рекомендаций и не задаёт порядок действий: порядок описан в разделе [Подключить новое приложение](#connect-a-new-app).
+
+`notifications.url` каждого стора — это URL уведомлений приложения: `app_store.notifications.url` — это URL серверных уведомлений App Store, а `play_store.notifications.url` — это push-URL Google Play. В App Store Connect укажите URL App Store как **Production Server URL** и **Sandbox Server URL** в настройках App Store Server Notifications, используя уведомления **Version 2**.
+
+Полученное тестовое уведомление отображается как последнее тестовое уведомление App Store или последнее уведомление Google Play. Тестовое сообщение `adapty stores play-store test-notification` тоже учитывается. Чтобы убедиться, что Play Console отправляет уведомления в топик, используйте кнопку тестирования **Real-time developer notifications** в Play Console.
+
+`play_store.notifications.topic` — это топик push-подписки Adapty для приложения. Вставьте этот топик в Play Console. `play_store.notifications.topic_created` указывает, создал ли Adapty топик и push-подписку. Если значение равно `false`, выполните команду [`adapty stores play-store create-topic`](#adapty-stores-play-store-create-topic). Если Google предоставил ссылку на отсутствующий доступ, она будет находиться в `play_store.notifications.access_url`.
+
+## adapty stores app-store set
+
+Запишите настройки App Store для приложения: Apple App ID, ключ встроенных покупок, общий секрет, ключ promotional offers и ключ App Store Connect API. Команда записывает только те настройки, которые вы передаёте. Передайте хотя бы одну настройку.
+
+```bash
+adapty stores app-store set --app <app-id> \
+  --in-app-purchase-key-file SubscriptionKey_ABC123DEFG.p8 \
+  --in-app-purchase-issuer-id <issuer-id> \
+  --in-app-purchase-key-id ABC123DEFG
+```
+
+| Флаг | Обязателен | Описание |
+|---|---|---|
+| `--app` | Да | ID приложения (UUID) |
+| `--apple-app-id` | Нет | Apple App ID: числовой идентификатор приложения в App Store Connect |
+| `--in-app-purchase-key-file` | Нет | Путь к файлу [ключа встроенных покупок](generate-in-app-purchase-key) (`.p8`) или `-` для stdin. Требует `--in-app-purchase-issuer-id` и `--in-app-purchase-key-id`. |
+| `--in-app-purchase-issuer-id` | Нет | Issuer ID ключа встроенных покупок. Требует файл ключа и key ID. |
+| `--in-app-purchase-key-id` | Нет | Key ID ключа встроенных покупок. Требует файл ключа и issuer ID. |
+| `--shared-secret-file` | Нет | Путь к файлу с [общим секретом приложения](app-store-connection-configuration#enter-the-app-specific-shared-secret) или `-` для stdin |
+| `--promotional-offers-key-file` | Нет | Путь к файлу ключа promotional offers (`.p8`) или `-` для stdin. Требует `--promotional-offers-key-id`. |
+| `--promotional-offers-key-id` | Нет | Key ID ключа promotional offers. Требует файл ключа. |
+| `--app-store-connect-key-file` | Нет | Путь к файлу [ключа App Store Connect API](app-store-connect-api-key) (`.p8`) или `-` для stdin. Требует `--app-store-connect-issuer-id` и `--app-store-connect-key-id`. |
+| `--app-store-connect-issuer-id` | Нет | Issuer ID ключа App Store Connect API. Требует файл ключа и key ID. |
+| `--app-store-connect-key-id` | Нет | Key ID ключа App Store Connect API. Требует файл ключа и issuer ID. |
+| `--replace` | Нет | Заменить уже установленный ключ. См. [Подтверждение и замена](#confirmation-and-replace). |
+| `--yes`, `-y` | Нет | Пропустить подтверждение перед записью. Замена всё равно требует отдельного подтверждения: см. [Подтверждение и замена](#confirmation-and-replace). |
+
+Один файл ключа для встроенных покупок обслуживает оба параметра. Если вы передаёте `--in-app-purchase-key-file` без `--promotional-offers-key-file`, Adapty также сохраняет тот же ключ и его ID в качестве ключа для promotional offers в той же операции сохранения. Если в приложении уже есть отдельный ключ для promotional offers с ID, отличным от сохранённого или нового ключа для встроенных покупок, Adapty оставляет этот ключ и записывает только ключ для встроенных покупок. Чтобы записать другой ключ для promotional offers, передайте `--promotional-offers-key-file` — тогда каждый ключ попадёт в свой параметр.
+
+Adapty проверяет ключ встроенной покупки через Apple перед сохранением. Для этого Adapty требуется Apple bundle ID приложения. Для общего секрета и ключа promotional offers Adapty проверяет только формат. Ключ App Store Connect API Adapty сохраняет без проверки через Apple — как это делает дашборд. Неверный ключ App Store Connect API обнаруживается только при его использовании, например при product push, поэтому перед записью сверьте issuer ID и key ID с App Store Connect. Если проверка не пройдена, Adapty не сохраняет ни одну из настроек команды. Настройка, которую вы не передаёте, сохраняет своё значение.
+
+Чтобы записать API-ключ App Store Connect:
+
+```bash
+adapty stores app-store set --app <app-id> \
+  --app-store-connect-key-file AuthKey_XYZ987WVUT.p8 \
+  --app-store-connect-issuer-id <issuer-id> \
+  --app-store-connect-key-id XYZ987WVUT
+```
+
+Adapty в ответе перечисляет все сохранённые или оставленные настройки в поле `written`. Команда выводит эти настройки, а затем статус подключения к стору — так же, как это делает `adapty stores status`. Если у приложения нет отдельного ключа promotional offers, Adapty сохраняет ключ In-App Purchase в обоих параметрах с одинаковым ID ключа и помечает ключ promotional offers как тот же, что и ключ In-App Purchase. Если у приложения есть отдельный ключ promotional offers, Adapty сохраняет ключ In-App Purchase и оставляет ключ promotional offers без изменений: `written` содержит название этого ключа и его ID.
+
+Когда вы заменяете ключ In-App Purchase на ключ с новым идентификатором, а ключ promotional offers содержит старый ключ In-App Purchase (тот же идентификатор), Adapty также заменяет ключ promotional offers на новый: `written` указывает оба параметра как сохранённые. Отдельный ключ promotional offers остаётся без изменений.
+
+При использовании `--json` вывод представляет собой ответ API: статус и `written` — по одному элементу на каждый параметр — с полями `setting`, `result` (`saved` или `kept`), `key_id` и `same_key_as: "in_app_purchase_key"`, если ключ promotional offers совпадает с ключом In-App Purchase.
+
+## adapty stores app-store check
+
+Проверить сохранённые ключи App Store приложения через Apple. Команда ничего не выводит.
+
+```bash
+adapty stores app-store check --app <app-id>
+```
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+
+Результат содержит по одной записи для каждого ключа в следующем порядке: ключ встроенных покупок, общий секрет и ключ promotional offers. Для ключа App Store Connect API проверка не предусмотрена, поэтому в выводе он не отображается. См. [Результаты проверки](#check-results).
+
+## adapty stores app-store test-notification
+
+Запрашивает у Apple отправку тестового уведомления сервера App Store для приложения.
+
+```bash
+adapty stores app-store test-notification --app <app-id>
+```
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+
+Команде требуются bundle ID приложения Apple и ключ In-App Purchase. Как правило, результат — `pending` с `test_notification_token` и `requested_at`. Без флага `--json` команда выводит команду `test-result`, которую нужно запустить следующей.
+
+Когда в App Store Connect не задан **Production Server URL** для приложения, результат сразу возвращается как `not_received`, а причина указывается в `cause`.
+
+## adapty stores app-store test-result
+
+Считать результат тестового уведомления App Store.
+
+```bash
+adapty stores app-store test-result --app <app-id> --token <test-notification-token> --requested-at 2026-12-01T10:00:00Z
+```
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+| `--token` | Yes | `test_notification_token` из `adapty stores app-store test-notification` |
+| `--requested-at` | Yes | `requested_at` из `adapty stores app-store test-notification`: время в формате ISO 8601 с указанием часового пояса |
+
+`status` принимает одно из следующих значений:
+
+- `received`: Adapty получил тестовое уведомление от Apple после запроса. Уведомления App Store доходят до Adapty.
+- `pending`: Adapty ещё не получил тестовое уведомление. Повторите команду через минуту. Через пять минут после запроса статус изменится на `not_received`.
+- `not_received`: поле `cause` указывает, что нужно исправить. Если Apple отправила тестовое уведомление, но Adapty его не получил, значит **Production Server URL** в App Store Connect не совпадает с URL из `adapty stores status`.
+
+Apple отправляет тестовое уведомление только на **Production Server URL**. Чтобы проверить **Sandbox Server URL**, совершите покупку в песочнице и убедитесь, что она доходит до Adapty.
+
+## adapty stores play-store set \{#adapty-stores-play-store-set\}
+
+Запишите [ключ сервисного аккаунта Google](create-service-account-key-file) для приложения.
+
+```bash
+adapty stores play-store set --app <app-id> --service-account-key-file service-account.json
+```
+
+| Флаг | Обязательный | Описание |
+|---|---|---|
+| `--app` | Да | ID приложения (UUID) |
+| `--service-account-key-file` | Да | Путь к JSON-файлу ключа или `-` для stdin |
+| `--replace` | Нет | Заменить установленный ключ. См. [Подтверждение и замена](#confirmation-and-replace). |
+| `--yes`, `-y` | Нет | Пропустить вопрос перед записью. Замена всё равно требует отдельного подтверждения: см. [Подтверждение и замена](#confirmation-and-replace). |
+
+При записи требуется Google bundle ID (имя пакета) приложения. Adapty проверяет ключ с Google перед сохранением. Затем Adapty создаёт тему Pub/Sub и подписку Adapty push для приложения в проекте Google Cloud, связанном с ключом, — так же, как это делает дашборд. Если сервисный аккаунт не может их создать, ключ сохраняется, а `play_store.notifications.topic_created` принимает значение `false`. Выдайте сервисному аккаунту роль **Pub/Sub Admin**, включите **Cloud Pub/Sub API** в его проекте, затем выполните [`adapty stores play-store create-topic`](#adapty-stores-play-store-create-topic).
+
+Команда выводит статус подключения к стору. `play_store.notifications.topic` — это топик, который нужно вставить в Play Console.
+
+:::warning
+Ключ из другого проекта Google Cloud даёт приложению новый топик. Play Console сохраняет старый топик до тех пор, пока вы не вставите новый, и всё это время уведомления Google Play не поступают в Adapty. После замены ключа живого приложения сразу вставьте новый топик в Play Console.
+:::
+
+## adapty stores play-store create-topic
+
+Повторно создаёт Pub/Sub топик и push-подписку Adapty приложения в Google Cloud проекте сохранённого ключа сервисного аккаунта. Аналогично повторному созданию в дашборде. Используйте эту команду, когда `adapty stores status` показывает, что топик не создан, — после того как вы исправите роль или API сервисного аккаунта.
+
+```bash
+adapty stores play-store create-topic --app <app-id>
+```
+
+| Флаг | Обязательный | Описание |
+|---|---|---|
+| `--app` | Да | ID приложения (UUID) |
+| `--yes`, `-y` | Нет | Пропустить подтверждение перед записью |
+
+Команде нужен ключ сервисного аккаунта. При успешном выполнении команда выводит статус подключения к стору с `play_store.notifications.topic_created`. Если создание снова завершится ошибкой, Adapty вернёт `google_topic_create_failed` с причиной от Google, и команда завершится с кодом 4. Ключ не изменится.
+
+## adapty stores play-store check
+
+Проверяет сохранённый ключ сервисного аккаунта Google для приложения. Команда ничего не выводит.
+
+```bash
+adapty stores play-store check --app <app-id>
+```
+
+| Флаг | Обязателен | Описание |
+|---|---|---|
+| `--app` | Да | ID приложения (UUID) |
+
+Результат содержит одну запись — для ключа сервисного аккаунта. См. [Результаты проверки](#check-results).
+
+## adapty stores play-store test-notification
+
+Публикует тестовое сообщение в топик push-подписки Adapty для приложения.
+
+```bash
+adapty stores play-store test-notification --app <app-id>
+```
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+
+Результат — `pending` с `requested_at`. Без `--json` команда выводит команду `test-result`, которую нужно выполнить следующей.
+
+## adapty stores play-store test-result
+
+Прочитать результат тестового уведомления Google Play.
+
+```bash
+adapty stores play-store test-result --app <app-id> --requested-at 2026-12-01T10:00:00Z
+```
+
+| Флаг | Обязательный | Описание |
+|---|---|---|
+| `--app` | Да | ID приложения (UUID) |
+| `--requested-at` | Да | `requested_at` из `adapty stores play-store test-notification`: время в формате ISO 8601 с указанием часового пояса |
+
+`status` принимает значения `received`, `pending` или `not_received` — так же, как в App Store. `not_received` возвращается через пять минут после запроса, если тестовое сообщение не поступило в Adapty из топика.
+
+:::note
+Adapty отправляет тестовое сообщение, а не Google Play. Результат `received` подтверждает, что сообщения из топика доходят до Adapty. Это не подтверждает настройку топика в Play Console. Чтобы проверить эту настройку, воспользуйтесь кнопкой тестирования **Real-time developer notifications** в Play Console.
+:::
+
+## Результаты проверки \{#check-results\}
+
+`adapty stores app-store check` и `adapty stores play-store check` выдают результат для каждого ключа. При использовании `--json` каждый элемент `keys` содержит `setting`, `result` и `detail`:
+
+| `result` | Значение |
+|---|---|
+| `valid` | Apple или Google принимает ключ |
+| `not_valid` | Ключ не работает. `detail` объясняет причину. Если Apple или Google отклоняет ключ, создайте новый с помощью `--replace`. |
+| `not_set` | Ключ не задан |
+| `unavailable` | Apple или Google не ответил. Запустите команду ещё раз. |
+
+Для общего секрета и ключа promotional offers команда `app-store check` проверяет только формат, поэтому результат `valid` не означает, что Apple примет это значение. Отметка о валидности общего секрета в `adapty stores status` берётся из последней валидации чека с Apple. Adapty не проверяет ключ App Store Connect API с Apple — так же, как и в дашборде.
+
+Проверка, тестовое уведомление и результат теста завершаются с кодом 0 независимо от результата. Чтобы узнать итог, читайте поля `result` или `status` в `--json`.
+
+## Ключи берутся из файлов \{#keys-come-from-files\}
+
+Ключ может поступать только из файла или из stdin (`-`), но не из значения флага. Ключ, переданный в командной строке, остаётся в истории шелла и в списке процессов.
+
+Чтобы передать ключ из секрета CI-задачи, используйте `-`:
+
+```bash
+printenv APP_STORE_CONNECT_KEY | adapty stores app-store set --app <app-id> --app-store-connect-key-file - --app-store-connect-issuer-id <issuer-id> --app-store-connect-key-id XYZ987WVUT --yes
+```
+
+- Ключ, переданный как значение флага, например `--shared-secret=...`, отклоняется с кодом выхода 2 до отправки какого-либо запроса.
+- Ключ, переданный вместо пути к файлу, также отклоняется с кодом выхода 2.
+- Только один ключ команды может поступать из stdin.
+- Сообщение об ошибке ввода ключа никогда не выводит переданное значение или путь.
+- Команда `stores`, отклонившая ввод, никогда не выводит значение флага или аргумент, который вы ввели, в том числе аргумент перед флагами. Например, `adapty stores app-store set <value> --app <app-id>` завершается с кодом 2, и в сообщении об ошибке указывается команда, а не `<value>`.
+- Adapty удаляет пробелы и переносы строк в начале и конце каждого ключа перед его проверкой.
+
+Когда AI-инструмент выполняет эти команды за вас, храните ключевые файлы вне доступа агента: [добавьте правила разрешений для ключевых файлов](store-connection-skill#keep-the-key-files-away-from-the-agent) и передавайте агенту только путь к каждому файлу.
+
+## Подтверждение и замена \{#confirmation-and-replace\}
+
+`app-store set`, `play-store set` и `play-store create-topic` показывают, что именно изменится, и запрашивают подтверждение перед записью. Чтобы пропустить этот вопрос, добавьте `--yes`. Замена сохранённого ключа требует отдельного подтверждения. При использовании `--json`, пайпа или ключа из stdin ответить на вопрос невозможно. В этом случае команда ничего не отправляет и завершается с кодом 6, если не указан флаг `--yes`.
+
+Замена ключа необратима, поэтому перезапись уже сохранённого ключа требует отдельного подтверждения. Без флага `--replace` Adapty отклонит попытку перезаписи с ошибкой `store_key_already_set` и ничего не изменит. В сообщении об отказе указывается каждый из сохранённых ключей: его идентификатор, поле `private_key_id` ключа Google или факт того, что shared secret уже задан.
+
+- **Когда CLI может спросить** (есть терминал, нет `--json` и ключ не передаётся из stdin): После отказа CLI задаёт вопрос повторно и показывает название сохранённого ключа. Этот вопрос задаётся и при использовании `--yes`. При утвердительном ответе CLI повторно отправляет запись как замену.
+- **Когда ответить невозможно** (нет терминала, используется `--json` или ключ передаётся из stdin): Команда завершается с кодом 6, в том числе при использовании `--yes`. В сообщении указывается название сохранённого ключа, и ничего не меняется. Чтобы заменить ключ, выполните команду повторно с флагами `--replace --yes`.
+
+С флагом `--replace` команда заменяет сохранённый ключ без повторного запроса, а `--replace --yes` записывает без каких-либо вопросов.
+
+## Ошибки \{#errors\}
+
+Когда Adapty отклоняет запрос, команда завершается с кодом 4, и Adapty ничего не сохраняет при отклонённой записи. При использовании `--json` поле `error.code` содержит причину отказа, а `error.errors` — название настройки:
+
+| `error.code` | Что делать |
+|---|---|
+| `store_key_rejected` | Apple или Google отклонили ключ. Для ключа Apple убедитесь, что файл ключа, идентификатор издателя и идентификатор ключа принадлежат одному ключу. Для ключа Google убедитесь, что файл является JSON-ключом сервисного аккаунта, а сам ключ и сервисный аккаунт не удалены и не отключены в Google Cloud. |
+| `store_setting_format_invalid`, `store_setting_empty`, `store_key_parts_missing` | Значение не соответствует настройке. Например, общий секрет не является 32-символьной шестнадцатеричной строкой, или у ключа отсутствует идентификатор издателя или идентификатор ключа. |
+| `store_unavailable` | Apple или Google не ответили. Выполните команду ещё раз. |
+| `store_key_already_set` | Ключ уже сохранён, и запись не заменяет его. Команда не завершается с кодом 4 при таком отказе: она запрашивает подтверждение повторно или завершается с кодом 6 и `error.code` `confirm_required`, при этом сохранённые ключи передаются в `error.errors`. См. [Подтверждение и замена](#confirmation-and-replace). |
+| `store_bundle_id_missing` | Сначала задайте bundle ID этого стора с помощью [`adapty apps update`](developer-cli-apps). |
+| `store_key_not_set` | Тестовое уведомление, результат теста Google Play или `play-store create-topic` требуют ключ, который не сохранён. Сначала запишите ключ. |
+| `google_push_subscription_not_set` | У приложения нет push-подписки Adapty для тестового уведомления Google Play. Выполните `play-store create-topic`. |
+| `google_publish_forbidden` | Сервисный аккаунт не может читать push-подписку или публиковать тестовое сообщение в топик. В Google Cloud назначьте сервисному аккаунту роль **Pub/Sub Admin** в проекте ключа. Adapty сбрасывает роли топика при каждом сохранении, поэтому роль, назначенная непосредственно на топик, не сохраняется. |
+| `app_store_test_notification_token_invalid` | Apple отклонила `--token` команды `app-store test-result`. Передайте `test_notification_token` из `app-store test-notification`. Adapty отправляет токен в Apple только через пять минут после запроса, поэтому до этого момента неверный токен возвращает `pending`. |
+| `google_topic_create_failed` | Google отказал в создании топика или push-подписки повторно. В сообщении указана причина от Google. Исправьте роль или API сервисного аккаунта, затем снова выполните `play-store create-topic`. |
+
+## Права на редактирование \{#edit-rights\}
+
+`status` требует права на просмотр. Все остальные команды требуют права на редактирование в компании, которой принадлежит приложение. Это включает `app-store check`, `play-store check` и тестовые уведомления, так как они обращаются к Apple или Google с сохранёнными ключами. Аккаунт, который может просматривать приложение, но не может его изменять, получит `edit_rights_required` с кодом выхода 3, и никаких изменений не произойдёт. Попросите владельца или администратора компании предоставить права на редактирование перед повторной попыткой. Приложение другой компании возвращает `permission_denied`, также с кодом выхода 3.
+
+## Коды выхода \{#exit-codes\}
+
+| Код выхода | Значение |
+|---|---|
+| `0` | Успех. Проверка, тестовое уведомление и тест-результат завершаются с кодом `0` независимо от результата. |
+| `1` | Вы ответили «нет» на вопрос. Ничего не изменилось. |
+| `2` | Некорректный ввод до отправки запроса: отсутствует или неизвестен флаг или аргумент, ключ передан как значение флага, файл с ключом отсутствует или пустой, либо два ключа переданы через stdin. |
+| `3` | Нет токена, приложение недоступно для этого токена или нет прав на редактирование. |
+| `4` | Adapty отклонил запрос. `error.code` в `--json` указывает причину. |
+| `5` | CLI не смог подключиться к Adapty или ответ не получен. Запись могла выполниться: запустите `adapty stores status`, прежде чем повторять запрос на запись. |
+| `6` | Команда требует подтверждения, которое никто не может дать. Ничего не изменилось. Запустите команду снова с `--yes` или с `--replace --yes`, чтобы заменить ключ. |
+| `130` | Вы прервали команду на вопросе с помощью Ctrl+C. Ничего не изменилось. |
+
+Чтобы поручить выполнение этих команд AI-инструменту, см. [Скилл агента для подключения стора](store-connection-skill).

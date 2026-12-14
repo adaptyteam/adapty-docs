@@ -1,0 +1,324 @@
+---
+title: "Commandes de connexion au store"
+description: "Commandes CLI Adapty pour connecter une application à l'App Store et à Google Play : lire l'état de la connexion, écrire les clés du store depuis des fichiers, obtenir l'URL de notification de l'App Store et le topic Google Play, vérifier les clés stockées et envoyer une notification de test."
+metadataTitle: "Commandes CLI de connexion au store | Documentation Adapty"
+---
+
+Connectez une application à l'App Store et à Google Play depuis le terminal. Les commandes `stores` affichent ce qui est configuré, écrivent les clés de store depuis leurs fichiers, donnent l'URL de notification App Store et le topic Google Play à saisir dans les consoles des stores, vérifient les clés stockées auprès d'Apple ou Google, et envoient une notification de test. Elles couvrent les paramètres de store de **App settings** > **iOS SDK** et **Android SDK** dans le tableau de bord. Vous connectez les stores avec la CLI ou dans le tableau de bord : le serveur Adapty MCP ne prend pas de clé de store. Les étapes dans le tableau de bord sont décrites dans [Configurer l'intégration App Store](app-store-connection-configuration) et [Configurer l'intégration Google Play Store](google-play-store-connection-configuration).
+
+Si vous n'avez pas encore configuré le CLI, suivez les étapes 1 et 2 du [guide de démarrage rapide](developer-cli-quickstart). Pour vérifier votre version, exécutez `adapty --version`.
+
+Chaque commande prend `--app`, l'identifiant de l'application (UUID) obtenu via `adapty apps list`, et affiche la réponse de l'API avec `--json`. Aucune réponse ne contient de clé : pour chaque clé, la sortie indique si elle est définie et ses identifiants.
+
+## Connecter une nouvelle application \{#connect-a-new-app\}
+
+Pour connecter une nouvelle application à l'App Store, exécutez les commandes dans cet ordre :
+
+1. Pour voir ce qui est configuré, exécutez `adapty stores status`. La sortie indique ce qui est défini et ce qui ne l'est pas. Elle ne donne aucun ordre : commencez à la première étape de cette liste qui n'est pas faite.
+2. Pour définir l'Apple bundle ID de l'application, exécutez [`adapty apps update <app-id> --apple-bundle-id <bundle-id>`](developer-cli-apps). Cette commande prend l'ID d'application comme premier argument, et non via `--app`.
+3. Pour renseigner l'Apple App ID, exécutez `adapty stores app-store set --apple-app-id`. L'Apple App ID est le numéro **Apple ID** dans **General** > **App Information** de l'application dans App Store Connect.
+4. Pour renseigner la [clé d'achat intégré](generate-in-app-purchase-key), exécutez `adapty stores app-store set` avec le fichier de clé, son issuer ID et son key ID. Si l'application n'a pas de clé d'offres promotionnelles, ou en possède une avec le même key ID, Adapty enregistre également la clé comme clé d'offres promotionnelles, si bien qu'un seul fichier de clé remplit les deux paramètres.
+5. Pour renseigner le secret partagé, exécutez `adapty stores app-store set --shared-secret-file`. Le secret partagé est obligatoire.
+6. Pour obtenir l'URL des notifications serveur App Store, exécutez `adapty stores status` : l'URL est `app_store.notifications.url`. Dans App Store Connect, définissez-la comme **Production Server URL** et **Sandbox Server URL** des [notifications serveur App Store](enable-app-store-server-notifications), avec les notifications **Version 2**. Si un autre serveur reçoit déjà ces notifications, [configurez le transfert vers ce serveur](enable-app-store-server-notifications#raw-events-forwarding) avant de remplacer son URL.
+7. Pour vous assurer que les notifications parviennent à Adapty, exécutez `adapty stores app-store test-notification`, puis `adapty stores app-store test-result`.
+8. Pour renseigner la [clé API App Store Connect](app-store-connect-api-key), exécutez `adapty stores app-store set --app-store-connect-key-file`.
+
+Rédigez une clé d'offres promotionnelles distincte uniquement si vous souhaitez une clé différente de la clé d'achat intégré.
+
+Pour connecter une nouvelle application à Google Play, commencez par effectuer ces étapes dans Google Cloud et la Play Console :
+
+1. [Activez les API Google](enabling-of-devepoler-api), y compris la **Cloud Pub/Sub API**.
+2. [Créez un compte de service](create-service-account) avec le rôle **Pub/Sub Admin**. Adapty crée le topic et son abonnement push avec la clé de ce compte.
+3. [Accordez les permissions au compte de service](grant-permissions-to-service-account) dans Play Console.
+4. [Créez le fichier de clé du compte de service](create-service-account-key-file). Un nouveau compte de service peut prendre jusqu'à 24 heures pour être activé. Pour éviter cette attente, consultez [Activer le compte immédiatement](create-service-account-key-file#activate-the-account-immediately).
+
+Then run the commands in this order:
+
+1. Pour écrire le [fichier de clé de compte de service](create-service-account-key-file), exécutez `adapty stores play-store set`. L'application a d'abord besoin de son ID de bundle Google (nom du package) : pour le définir, exécutez [`adapty apps update <app-id> --google-bundle-id <package-name>`](developer-cli-apps). Adapty vérifie la clé auprès de Google et la sauvegarde. Adapty crée ensuite un topic Pub/Sub et un abonnement push dans le projet Google Cloud associé à la clé, comme le fait le tableau de bord.
+2. Pour obtenir le nom du topic, exécutez `adapty stores status`. Si la sortie indique que le topic n'est pas créé, accordez au compte de service le rôle **Pub/Sub Admin**, activez l'**API Cloud Pub/Sub**, puis exécutez [`adapty stores play-store create-topic`](#adapty-stores-play-store-create-topic). Dans la Play Console, collez le topic dans [les notifications de développeur en temps réel](enable-real-time-developer-notifications-rtdn). Si votre serveur lit déjà les notifications depuis un topic dans la Play Console, le topic Adapty à sa place les interrompra. Pour conserver votre topic, [ajoutez-y un abonnement pour l'application Adapty](enable-real-time-developer-notifications-rtdn#send-notifications-to-two-adapty-apps) avec l'URL push `play_store.notifications.url` comme endpoint.
+3. Pour vérifier que les messages du topic parviennent bien à Adapty, exécutez `adapty stores play-store test-notification`, puis `adapty stores play-store test-result`.
+4. Pour vérifier que la Play Console envoie bien ses notifications au topic, cliquez sur **Send test notification** sous **Real-time developer notifications** dans la Play Console. Le test de l'étape 3 ne prouve pas ce paramètre.
+
+## statut des stores adapty \{#adapty-stores-status\}
+
+Affiche la connexion aux stores d'une application : ce qui est configuré et ce qui ne l'est pas.
+
+```bash
+adapty stores status --app <app-id>
+```
+
+| Flag | Requis | Description |
+|---|---|---|
+| `--app` | Oui | ID de l'application (UUID) |
+
+Pour chaque store, la sortie affiche l'identifiant du bundle, les identifiants de chaque clé et si la clé est définie, la marque de validité là où le tableau de bord en conserve une (le secret partagé et la clé Google), ainsi que l'état des notifications, tels qu'ils apparaissent dans le tableau de bord. La sortie n'indique ni prochaine étape ni ordre : l'ordre est décrit dans [Connecter une nouvelle application](#connect-a-new-app).
+
+`notifications.url` de chaque store est l'URL de notification de l'application : `app_store.notifications.url` est l'URL de notification serveur de l'App Store, et `play_store.notifications.url` est l'URL push de Google Play. Dans App Store Connect, définissez l'URL de l'App Store comme **Production Server URL** et **Sandbox Server URL** des App Store Server Notifications, avec les notifications **Version 2**.
+
+Une notification test reçue apparaît comme la dernière notification test de l'App Store, ou la dernière notification de Google Play. Le message test de `adapty stores play-store test-notification` est également comptabilisé. Pour vérifier que Play Console envoie bien ses notifications vers le topic, utilisez le bouton de test de **Real-time developer notifications** dans Play Console.
+
+`play_store.notifications.topic` est le topic de l'abonnement push Adapty de l'application. Collez ce topic dans la Play Console. `play_store.notifications.topic_created` indique si Adapty a créé le topic et l'abonnement push. S'il vaut `false`, exécutez [`adapty stores play-store create-topic`](#adapty-stores-play-store-create-topic). Lorsque Google fournit un lien vers l'accès manquant, `play_store.notifications.access_url` contient ce lien Google Cloud.
+
+## adapty stores app-store set
+
+Écrit les paramètres App Store d'une application : l'Apple App ID, la clé d'achat intégré, le secret partagé, la clé des offres promotionnelles et la clé API App Store Connect. La commande n'écrit que les paramètres que vous transmettez. Transmettez au moins un paramètre.
+
+```bash
+adapty stores app-store set --app <app-id> \
+  --in-app-purchase-key-file SubscriptionKey_ABC123DEFG.p8 \
+  --in-app-purchase-issuer-id <issuer-id> \
+  --in-app-purchase-key-id ABC123DEFG
+```
+
+| Flag | Requis | Description |
+|---|---|---|
+| `--app` | Oui | ID de l'app (UUID) |
+| `--apple-app-id` | Non | L'Apple App ID : l'identifiant numérique de l'app dans App Store Connect |
+| `--in-app-purchase-key-file` | Non | Le chemin du fichier de [clé d'achat intégré](generate-in-app-purchase-key) (`.p8`), ou `-` pour stdin. Nécessite `--in-app-purchase-issuer-id` et `--in-app-purchase-key-id`. |
+| `--in-app-purchase-issuer-id` | Non | Issuer ID de la clé d'achat intégré. Nécessite le fichier de clé et l'ID de clé. |
+| `--in-app-purchase-key-id` | Non | ID de la clé d'achat intégré. Nécessite le fichier de clé et l'issuer ID. |
+| `--shared-secret-file` | Non | Le chemin d'un fichier contenant le [secret partagé propre à l'app](app-store-connection-configuration#enter-the-app-specific-shared-secret), ou `-` pour stdin |
+| `--promotional-offers-key-file` | Non | Le chemin du fichier de clé des offres promotionnelles (`.p8`), ou `-` pour stdin. Nécessite `--promotional-offers-key-id`. |
+| `--promotional-offers-key-id` | Non | ID de la clé des offres promotionnelles. Nécessite le fichier de clé. |
+| `--app-store-connect-key-file` | Non | Le chemin du fichier de [clé API App Store Connect](app-store-connect-api-key) (`.p8`), ou `-` pour stdin. Nécessite `--app-store-connect-issuer-id` et `--app-store-connect-key-id`. |
+| `--app-store-connect-issuer-id` | Non | Issuer ID de la clé API App Store Connect. Nécessite le fichier de clé et l'ID de clé. |
+| `--app-store-connect-key-id` | Non | ID de la clé API App Store Connect. Nécessite le fichier de clé et l'issuer ID. |
+| `--replace` | Non | Remplace une clé déjà définie. Voir [Confirmation et remplacement](#confirmation-and-replace). |
+| `--yes`, `-y` | Non | Passe la question avant l'écriture. Un remplacement nécessite tout de même sa propre confirmation : voir [Confirmation et remplacement](#confirmation-and-replace). |
+
+Un seul fichier de clé d'achat intégré suffit pour les deux paramètres. Lorsque vous passez `--in-app-purchase-key-file` sans `--promotional-offers-key-file`, Adapty enregistre également la même clé et le même ID de clé comme clé d'offres promotionnelles, dans la même sauvegarde. Si l'application possède déjà une clé d'offres promotionnelles distincte, avec un ID de clé différent de celui de la clé d'achat intégré stockée ou nouvelle, Adapty conserve cette clé et n'écrit que la clé d'achat intégré. Pour écrire une clé d'offres promotionnelles différente, passez `--promotional-offers-key-file` : chaque clé ira alors dans son propre paramètre.
+
+Adapty vérifie la clé d'achat intégré auprès d'Apple avant de l'enregistrer. Pour cela, Adapty a besoin du bundle ID Apple de l'application. Pour le secret partagé et la clé des offres promotionnelles, Adapty vérifie uniquement le format. Adapty enregistre la clé d'API App Store Connect telle quelle, sans vérification auprès d'Apple. Une clé d'API App Store Connect incorrecte n'apparaît qu'au moment où Adapty l'utilise, par exemple lors d'un push produit — vérifiez donc l'issuer ID et le key ID dans App Store Connect avant d'écrire. En cas d'échec de vérification, Adapty n'enregistre aucun des paramètres de la commande. Un paramètre que vous ne transmettez pas conserve sa valeur actuelle.
+
+Pour renseigner la clé API App Store Connect :
+
+```bash
+adapty stores app-store set --app <app-id> \
+  --app-store-connect-key-file AuthKey_XYZ987WVUT.p8 \
+  --app-store-connect-issuer-id <issuer-id> \
+  --app-store-connect-key-id XYZ987WVUT
+```
+
+La réponse d'Adapty liste chaque paramètre enregistré ou conservé, dans `written`. La commande affiche ensuite ces paramètres, puis le statut de la connexion au store, comme le fait `adapty stores status`. Pour une application sans clé d'offres promotionnelles distincte, Adapty enregistre la clé d'achat intégré dans les deux paramètres, avec le même identifiant de clé, et marque la clé d'offres promotionnelles comme étant identique à la clé d'achat intégré. Pour une application possédant une clé d'offres promotionnelles séparée, Adapty enregistre la clé d'achat intégré et conserve l'autre clé d'offres promotionnelles : `written` indique cette clé et son identifiant de clé.
+
+Lorsque vous remplacez la clé In-App Purchase par une clé ayant un nouvel ID, et que la clé des offres promotionnelles contient l'ancienne clé In-App Purchase (le même ID), Adapty remplace également la clé des offres promotionnelles par la nouvelle clé : `written` indique les deux paramètres comme sauvegardés. Seule une clé des offres promotionnelles distincte est conservée.
+
+Avec `--json`, la sortie correspond à la réponse de l'API : le statut et `written`, un élément par paramètre, avec `setting`, `result` (`saved` ou `kept`), `key_id`, et `same_key_as: "in_app_purchase_key"` lorsque la clé des offres promotionnelles est la clé In-App Purchase.
+
+## adapty stores app-store check
+
+Vérifie les clés App Store stockées d'une application auprès d'Apple. La commande ne produit aucune sortie.
+
+```bash
+adapty stores app-store check --app <app-id>
+```
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+
+La sortie contient un résultat pour chaque clé, dans cet ordre : la clé d'achat intégré, le secret partagé et la clé des offres promotionnelles. La clé API App Store Connect ne fait l'objet d'aucune vérification, donc la sortie ne contient pas de résultat pour elle. Voir [Résultats de vérification](#check-results).
+
+## adapty stores app-store test-notification
+
+Demande à Apple d'envoyer une notification de test du serveur App Store pour une application.
+
+```bash
+adapty stores app-store test-notification --app <app-id>
+```
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+
+La commande nécessite le bundle ID Apple et la clé d'achat intégré. En général, le résultat est `pending`, avec `test_notification_token` et `requested_at`. Sans `--json`, la commande affiche la commande `test-result` à exécuter ensuite.
+
+Lorsqu'App Store Connect ne dispose pas d'une **Production Server URL** pour l'application, le résultat est immédiatement `not_received`, avec la cause indiquée dans `cause`.
+
+## adapty stores app-store test-result
+
+Lire le résultat d'une notification de test App Store.
+
+```bash
+adapty stores app-store test-result --app <app-id> --token <test-notification-token> --requested-at 2026-12-01T10:00:00Z
+```
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+| `--token` | Yes | `test_notification_token` provenant de `adapty stores app-store test-notification` |
+| `--requested-at` | Yes | `requested_at` provenant de `adapty stores app-store test-notification` : une heure ISO 8601 avec fuseau horaire |
+
+`status` prend l'une de ces valeurs :
+
+- `received` : Adapty a reçu la notification de test Apple après la requête. Les notifications de l'App Store parviennent bien à Adapty.
+- `pending` : Adapty n'a pas encore reçu la notification de test. Relancez la commande dans une minute. Cinq minutes après la requête, le résultat passe à `not_received`.
+- `not_received` : `cause` indique ce qu'il faut corriger. Si Apple a bien envoyé la notification de test mais qu'Adapty ne l'a pas reçue, l'**Production Server URL** dans App Store Connect ne correspond pas à l'URL affichée par `adapty stores status`.
+
+Apple envoie la notification de test uniquement vers la **Production Server URL**. Pour vérifier la **Sandbox Server URL**, effectuez un achat en sandbox et assurez-vous qu'il parvient bien à Adapty.
+
+## adapty stores play-store set \{#adapty-stores-play-store-set\}
+
+Écrivez la [clé de compte de service Google](create-service-account-key-file) d'une application.
+
+```bash
+adapty stores play-store set --app <app-id> --service-account-key-file service-account.json
+```
+
+| Flag | Requis | Description |
+|---|---|---|
+| `--app` | Oui | ID de l'application (UUID) |
+| `--service-account-key-file` | Oui | Le chemin du fichier de clé JSON, ou `-` pour stdin |
+| `--replace` | Non | Remplace la clé définie. Voir [Confirmation et remplacement](#confirmation-and-replace). |
+| `--yes`, `-y` | Non | Passe la question avant l'écriture. Un remplacement nécessite tout de même sa propre confirmation : voir [Confirmation et remplacement](#confirmation-and-replace). |
+
+L'écriture nécessite l'identifiant de bundle Google (nom du package) de l'application. Adapty vérifie la clé auprès de Google avant de l'enregistrer. Ensuite, Adapty crée un topic Pub/Sub et l'abonnement push Adapty de l'application dans le projet Google Cloud associé à la clé, comme le fait le tableau de bord. Si le compte de service ne peut pas les créer, la clé reste enregistrée et `play_store.notifications.topic_created` est `false`. Accordez au compte de service le rôle **Pub/Sub Admin**, activez l'**API Cloud Pub/Sub** dans son projet, puis exécutez [`adapty stores play-store create-topic`](#adapty-stores-play-store-create-topic).
+
+La commande affiche le statut de connexion au store. `play_store.notifications.topic` est le topic à coller dans Play Console.
+
+:::warning
+Une clé provenant d'un autre projet Google Cloud attribue à l'application un nouveau topic. Play Console conserve l'ancien topic tant que vous ne collez pas le nouveau, et jusqu'à ce moment, aucune notification Google Play n'atteint Adapty. Après avoir remplacé la clé d'une application en production, collez immédiatement le nouveau topic dans Play Console.
+:::
+
+## adapty stores play-store create-topic
+
+Recrée le topic Pub/Sub et l'abonnement push Adapty d'une application dans le projet Google Cloud associé à la clé de compte de service stockée. C'est l'équivalent de la création répétée dans le tableau de bord. Utilisez cette commande lorsque `adapty stores status` indique que le topic n'est pas créé, après avoir corrigé le rôle ou l'API du compte de service.
+
+```bash
+adapty stores play-store create-topic --app <app-id>
+```
+
+| Flag | Requis | Description |
+|---|---|---|
+| `--app` | Oui | ID de l'application (UUID) |
+| `--yes`, `-y` | Non | Passe la confirmation avant l'écriture |
+
+La commande nécessite la clé du compte de service. En cas de succès, la commande affiche le statut de la connexion au store, avec `play_store.notifications.topic_created`. Si la création échoue à nouveau, Adapty répond `google_topic_create_failed` avec la raison fournie par Google, et la commande se termine avec le code 4. Aucune modification de clé.
+
+## adapty stores play-store check
+
+Vérifie la clé de compte de service Google stockée d'une application auprès de Google. La commande ne produit aucune sortie.
+
+```bash
+adapty stores play-store check --app <app-id>
+```
+
+| Flag | Requis | Description |
+|---|---|---|
+| `--app` | Oui | ID de l'application (UUID) |
+
+Le résultat contient une entrée, pour la clé de compte de service. Voir [Résultats de vérification](#check-results).
+
+## adapty stores play-store test-notification
+
+Publie un message de test sur le topic de l'abonnement push Adapty d'une application.
+
+```bash
+adapty stores play-store test-notification --app <app-id>
+```
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+
+Le résultat est `pending`, avec `requested_at`. Sans `--json`, la commande affiche la commande `test-result` à exécuter ensuite.
+
+## adapty stores play-store test-result
+
+Lire le résultat d'une notification de test Google Play.
+
+```bash
+adapty stores play-store test-result --app <app-id> --requested-at 2026-12-01T10:00:00Z
+```
+
+| Flag | Requis | Description |
+|---|---|---|
+| `--app` | Oui | ID de l'application (UUID) |
+| `--requested-at` | Oui | `requested_at` issu de `adapty stores play-store test-notification` : une heure ISO 8601 avec fuseau horaire |
+
+`status` vaut `received`, `pending` ou `not_received`, comme pour l'App Store. `not_received` apparaît cinq minutes après la requête, lorsque le message de test n'a pas atteint Adapty depuis le topic.
+
+:::note
+Adapty envoie le message de test, pas Google Play. Un résultat `received` prouve que les messages du topic parviennent à Adapty. Cela ne prouve pas le paramètre du topic dans Play Console. Pour tester ce paramètre, utilisez le bouton de test de **Real-time developer notifications** dans Play Console.
+:::
+
+## Vérifier les résultats \{#check-results\}
+
+`adapty stores app-store check` et `adapty stores play-store check` donnent un résultat pour chaque clé. Avec `--json`, chaque élément de `keys` contient `setting`, `result` et `detail` :
+
+| `result` | Signification |
+|---|---|
+| `valid` | Apple ou Google accepte la clé |
+| `not_valid` | La clé ne fonctionne pas. `detail` indique pourquoi. Si Apple ou Google refuse la clé, créez-en une nouvelle avec `--replace`. |
+| `not_set` | Aucune clé n'est enregistrée |
+| `unavailable` | Apple ou Google n'a pas répondu. Réexécutez la commande. |
+
+Pour le secret partagé et la clé des offres promotionnelles, `app-store check` vérifie uniquement le format, donc un résultat `valid` ne prouve pas qu'Apple accepte la valeur. La mention valid du secret partagé dans `adapty stores status` provient de la dernière validation de reçu effectuée auprès d'Apple. Adapty ne vérifie pas la clé de l'API App Store Connect auprès d'Apple, comme dans le tableau de bord.
+
+Une vérification, une notification de test et un résultat de test se terminent avec le code 0 quel que soit le résultat. Pour connaître le résultat, lisez `result` ou `status` dans `--json`.
+
+## Les clés proviennent de fichiers \{#keys-come-from-files\}
+
+Une clé ne peut provenir que de son fichier ou de stdin (`-`), jamais d'une valeur de flag. Une clé passée en ligne de commande reste dans l'historique du shell et dans la liste des processus.
+
+Pour passer une clé depuis un secret d'un job CI, utilisez `-` :
+
+```bash
+printenv APP_STORE_CONNECT_KEY | adapty stores app-store set --app <app-id> --app-store-connect-key-file - --app-store-connect-issuer-id <issuer-id> --app-store-connect-key-id XYZ987WVUT --yes
+```
+
+- Une clé fournie comme valeur d'un flag, par exemple `--shared-secret=...`, est refusée avec le code de sortie 2 avant toute requête.
+- Une clé fournie à la place d'un chemin de fichier est également refusée avec le code de sortie 2.
+- Une seule clé d'une commande peut provenir de stdin.
+- Une erreur concernant une entrée de clé n'affiche jamais la valeur ni le chemin que vous avez fourni.
+- Une commande `stores` qui refuse son entrée n'affiche jamais la valeur d'un flag ni un argument que vous avez saisi, y compris un argument placé avant les flags. Par exemple, `adapty stores app-store set <value> --app <app-id>` se termine avec le code 2, et l'erreur indique le nom de la commande, pas `<value>`.
+- Adapty supprime les espaces et les sauts de ligne en début et en fin de chaque clé avant de la vérifier.
+
+Lorsqu'un outil IA exécute ces commandes pour vous, gardez les fichiers de clés à l'écart de l'agent : [ajoutez des règles de permission pour les fichiers de clés](store-connection-skill#keep-the-key-files-away-from-the-agent), et donnez à l'agent uniquement le chemin de chaque fichier.
+
+## Confirmation et remplacement \{#confirmation-and-replace\}
+
+`app-store set`, `play-store set` et `play-store create-topic` affichent les modifications prévues et demandent confirmation avant l'écriture. Pour ignorer cette question, ajoutez `--yes`. Le remplacement d'une clé existante nécessite sa propre confirmation. Avec `--json`, un pipe ou une clé lue depuis stdin, personne ne peut répondre à la question. Dans ce cas, la commande n'envoie rien et se termine avec le code 6, sauf si vous ajoutez `--yes`.
+
+Une clé remplacée ne peut pas être restaurée. Ainsi, l'écrasement d'une clé déjà définie nécessite une confirmation distincte via `--replace`. Sans `--replace`, Adapty refuse l'écriture sur une clé stockée avec `store_key_already_set` et ne modifie rien. Le refus identifie chaque clé stockée : son ID de clé, le `private_key_id` d'une clé Google, ou l'indication qu'un secret partagé est défini.
+
+- **Lorsque la CLI peut demander** (un terminal, sans `--json`, ni clé depuis stdin) : Après ce refus, la CLI demande une seconde fois et affiche la clé enregistrée qu'Adapty nomme. La CLI pose cette question également avec `--yes`. En cas de confirmation, la CLI renvoie l'écriture en tant que remplacement.
+- **Lorsque personne ne peut répondre** (pas de terminal, `--json`, ou une clé depuis stdin) : La commande se termine avec le code 6, même avec `--yes`. Le message nomme la clé enregistrée, et rien ne change. Pour remplacer la clé, relancez la commande avec `--replace --yes`.
+
+Avec `--replace`, la commande remplace la clé stockée sans nouvelle question, et `--replace --yes` écrit sans aucune question.
+
+## Erreurs \{#errors\}
+
+Lorsqu'Adapty refuse une requête, la commande se termine avec le code 4, et Adapty n'enregistre rien d'un écrit refusé. Avec `--json`, `error.code` indique la raison, et `error.errors` indique le paramètre :
+
+| `error.code` | Que faire |
+|---|---|
+| `store_key_rejected` | Apple ou Google refuse la clé. Pour une clé Apple, vérifiez que le fichier de clé, l'ID d'émetteur et l'ID de clé appartiennent bien à la même clé. Pour une clé Google, vérifiez que le fichier est une clé JSON de compte de service, et que la clé et le compte de service ne sont pas supprimés ou désactivés dans Google Cloud. |
+| `store_setting_format_invalid`, `store_setting_empty`, `store_key_parts_missing` | La valeur ne correspond pas à son paramètre. Par exemple, le secret partagé ne contient pas 32 caractères hexadécimaux, ou il manque l'ID d'émetteur ou l'ID de clé. |
+| `store_unavailable` | Apple ou Google n'a pas répondu. Relancez la commande. |
+| `store_key_already_set` | Une clé est déjà enregistrée et l'écriture ne la remplace pas. La commande ne se termine pas avec le code 4 pour ce refus : elle demande une confirmation supplémentaire, ou se termine avec le code 6 et `error.code` `confirm_required`, avec les clés enregistrées dans `error.errors`. Voir [Confirmation et remplacement](#confirmation-and-replace). |
+| `store_bundle_id_missing` | Définissez d'abord le bundle ID de ce store avec [`adapty apps update`](developer-cli-apps). |
+| `store_key_not_set` | Une notification de test, un résultat de test Google Play, ou `play-store create-topic` nécessite une clé qui n'est pas enregistrée. Enregistrez la clé d'abord. |
+| `google_push_subscription_not_set` | L'application n'a pas d'abonnement push Adapty pour la notification de test Google Play. Exécutez `play-store create-topic`. |
+| `google_publish_forbidden` | Le compte de service ne peut pas lire l'abonnement push ni publier le message de test sur le topic. Dans Google Cloud, accordez au compte de service le rôle **Pub/Sub Admin** dans le projet de la clé. Adapty réinitialise les rôles du topic à chaque sauvegarde, donc un rôle défini directement sur le topic ne persiste pas. |
+| `app_store_test_notification_token_invalid` | Apple a refusé le `--token` de `app-store test-result`. Fournissez le `test_notification_token` obtenu via `app-store test-notification`. Adapty n'envoie le token à Apple que cinq minutes après la requête, donc jusqu'à ce délai un mauvais token renvoie `pending`. |
+| `google_topic_create_failed` | Google a refusé de créer le topic ou l'abonnement push à nouveau. Le message indique la raison fournie par Google. Corrigez le rôle ou l'API du compte de service, puis relancez `play-store create-topic`. |
+
+## Droits de modification \{#edit-rights\}
+
+`status` nécessite uniquement des droits de consultation. Toutes les autres commandes nécessitent des droits de modification sur la société propriétaire de l'application. Cela inclut `app-store check`, `play-store check` et les notifications de test, car elles appellent Apple ou Google avec les clés enregistrées. Un compte qui peut consulter l'application sans pouvoir la modifier reçoit `edit_rights_required` avec le code de sortie 3, et rien n'est modifié. Demandez à un propriétaire ou administrateur de la société de vous accorder des droits de modification avant de réessayer. Une application appartenant à une autre société renvoie `permission_denied`, également avec le code de sortie 3.
+
+## Codes de sortie \{#exit-codes\}
+
+| Code de sortie | Signification |
+|---|---|
+| `0` | Succès. Une vérification, une notification de test et un résultat de test sortent avec `0` quel que soit le résultat. |
+| `1` | Vous avez répondu non à une question. Rien n'a changé. |
+| `2` | Entrée invalide, avant toute requête : un flag manquant, un flag ou argument inconnu, une clé fournie comme valeur de flag, un fichier de clé manquant ou vide, ou deux clés depuis stdin |
+| `3` | Pas de token, une application inaccessible avec ce token, ou pas de droits de modification |
+| `4` | Adapty a refusé la requête. `error.code` dans `--json` indique la raison. |
+| `5` | Le CLI n'a pas pu joindre Adapty, ou la réponse n'est pas arrivée. Une écriture a pu être effectuée : exécutez `adapty stores status` avant de relancer une écriture. |
+| `6` | La commande nécessite une confirmation que personne ne peut donner. Rien n'a changé. Relancez-la avec `--yes`, ou avec `--replace --yes` pour remplacer une clé. |
+| `130` | Vous avez interrompu la commande à une question avec Ctrl+C. Rien n'a changé. |
+
+Pour qu'un outil IA exécute ces commandes à votre place, consultez [Skill agent pour la connexion au store](store-connection-skill).
