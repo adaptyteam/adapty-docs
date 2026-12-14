@@ -431,7 +431,8 @@ or developer can see and click.
   `builder-number-picker#see-the-numbers-in-adapty-analytics`, the paragraph after the tip in
   `builder-inputs-and-forms#use-input-values`, the `onboarding-quizzes` intro, the **Manage groups** list in
   `flow-selectable-elements`, two bullets in `flow-analytics-ids`, the **Won't block publishing** bullet in
-  `builder-save-publish`, `paywall-layout-and-products#analytics`, the `FlowAnswersInAdapty` snippet on the
+  `builder-save-publish`, the **Flow settings** bullet of `builder-ui`, the question-settings bullet of
+  `flow-layouts#edit-a-layout`, the `FlowAnswersInAdapty` snippet on the
   seven `*-flow-input` pages, the `isBackendEvent` row of `FlowInputParams`, and the privacy sections
   `apple-app-privacy#answers-to-flow-questions` and `google-play-data-safety#app-activity`. A change to which elements send
   answers (for example a slider) touches all of them.
@@ -703,8 +704,8 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   change; an untouched default is sent once on leaving the screen (counted as "kept the default"). No SDK
   update (any 4.x SDK forwards it); a flow sends answers only after it is republished. The app keeps getting
   `flow_user_input` unchanged; the new event is backend-only (`isCustomerEvent: false`), so the app never
-  receives it. Builder: **Screen settings › Analytics › Collect answers for analytics** (flow-wide, shown when
-  the flow has a question or collection is off), **Send to analytics** + **Question title** (up to 120
+  receives it. Builder: **Flow settings › Analytics › Collect answers for analytics** (flow-wide, shown when
+  the flow has a question or collection is on; in **Screen settings** until revision 8), **Send to analytics** + **Question title** (up to 120
   characters) in the **Edit group** dialog and in a Number picker's **Design › Analytics**; Issues warnings
   under **Won't block publishing** (no/duplicate/too-long/reserved `__all__`/`__no_answer__` IDs, more than 100
   options, several defaults in a single choice, options inside a component). Dashboard: the flow page gets a
@@ -782,8 +783,16 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   The funnel split's link is **Compare on Answers**. A **Not in vN** or **Not sent to analytics in vN** chip
   opens no list: its reason (the value part, dotted) explains on hover or click; an **Answers not in vN** chip
   keeps its list. In a sorted **Answers** summary, questions not sent to analytics go last; unsorted, they keep
-  the flow order. The Publish banner counts only questions with **Send to analytics** on, while Screen settings
+  the flow order. The Publish banner counts only questions with **Send to analytics** on, while Flow settings
   › **Analytics** shows for any question.
+- **Answers in flow analytics, revision 8 (2026-12-14, before release; builder code).** The flow-wide
+  **Collect answers for analytics** switch left **Screen settings** for **Flow settings** (the header button with
+  the sliders icon), as the **Analytics** section after **Breakpoints**, with the same label and description.
+  `paywall-layout-and-products` no longer has an **Analytics** section; `builder-ui` names it in the
+  **Flow settings** bullet. While collection is off, the per-question hint reads "This flow collects no answers.
+  Turn on collection in Flow settings." Question settings (**Send to analytics**, **Question title**) are
+  flow-wide across layouts: an edit in one layout writes the question in every layout, so `flow-layouts` lists
+  them among the shared parts. The **Publish changes?** banner and its switch didn't change.
 - **Settled (review, 2026-12-06): answers in flow analytics is new-dashboard only.** The **Answers** tab, the
   funnel's answer filter (several since revision 2) and **Split by answer** exist only in the new dashboard (`new-app.adapty.io`); the
   current dashboard has none of them. `flow-answers` and `flow-funnel#filter-and-split-by-answer` say so in a
