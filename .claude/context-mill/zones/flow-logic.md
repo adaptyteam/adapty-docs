@@ -870,7 +870,7 @@ needed in place.
   Time picker's `.value` in a text element shows as a date or time. In a **Show alert** title or message, an
   **Open URL** address, and a **Set Variable** value, it stays Unix milliseconds, and publishing shows no warning
   (the action check refuses only Date variables and formulas). Documented in `builder-inputs-and-forms` and
-  `flow-common-issues#a-picked-date-or-time-shows-as-a-number`.
+  `flow-common-issues#a-date-or-time-from-a-picker-shows-as-a-number`.
 - **Republish, per publication.** A flow last published before 2026-12-10 shows the number until it is published
   again; no SDK update (developer, 2026-12-10; the `date_time` converter is in AdaptySDK-iOS since tag 4.0.0
   (`Schema.AnyConverter.swift`; `Schema.Converter.swift` from 4.2.2); the Android SDK was not checked). **Publish to Live** is disabled after a
