@@ -919,7 +919,7 @@ Los comandos aceptan dos tipos de ID de palabra clave:
 - **ID de keyword de Autopilot**: El `internal_id` que imprime [`keyword-autopilot list`](#adapty-asa-keyword-autopilot-list). Identifica la inscripción del keyword en el keyword autopilot. Los comandos `get`, `unenroll` y `decisions --keyword` lo utilizan.
 - **ID de keyword de targeting**: El `internal_id` que imprime [`keywords list`](#adapty-asa-keywords-list). Identifica el keyword de Apple Ads. Solo `enroll` y `eligibility` lo utilizan, como `--targeting-keyword`.
 
-Una empresa puede tener hasta 10 000 palabras clave en el piloto automático de palabras clave. Las palabras clave no inscritas no cuentan para el límite. Para aumentar el límite, contacta con el soporte de Adapty.
+Una empresa puede tener hasta 50 000 palabras clave en el piloto automático de palabras clave. Las palabras clave no inscritas no cuentan para el límite. Para aumentar el límite, contacta con el soporte de Adapty.
 
 ### Estados de palabras clave y códigos de pausa \{#keyword-autopilot-statuses\}
 
@@ -964,7 +964,7 @@ En `dry_run`, cada decisión termina con "(dry run: not sent to Apple)". `status
 
 ### adapty asa keyword-autopilot status
 
-Muestra si el piloto automático de palabras clave está activado y su modo.
+Muestra si el piloto automático de palabras clave está activado y el modo de cada app.
 
 ```bash
 adapty asa keyword-autopilot status
@@ -972,37 +972,39 @@ adapty asa keyword-autopilot status
 
 La respuesta incluye las siguientes propiedades:
 
-- `enabled`: `true` mientras el autopilot está activado.
+- `enabled`: `true` mientras el piloto automático está activado.
 - `live_available`: `true` cuando la empresa puede cambiar a Live.
-- `dry_run`: `true` cuando el modo almacenado es `dry_run`, y `false` cuando es `live`.
-- `mode`: El modo en vigor, `dry_run` o `live`. Muestra `dry_run` mientras el autopilot está desactivado o `live_available` es `false`, independientemente del modo almacenado.
+- `apps`: El modo de cada app: `adam_id`, `mode` (`dry_run` o `live`), `updated_at` y `updated_by`. `mode` es el modo en vigor. Mientras el piloto automático está desactivado o `live_available` es `false`, todas las apps muestran `dry_run`, igual que una app que hayas cambiado a `live`.
+- `dry_run` y `mode`: El modo de la empresa. `mode` muestra `live` y `dry_run` muestra `false` cuando alguna app está en `live`.
 - `settings_updated_at` y `settings_updated_by`: Cuándo se modificaron por última vez los ajustes y quién los modificó.
 
 ### adapty asa keyword-autopilot update
 
-Activa o desactiva el autopiloto de palabras clave, o cambia su modo.
+Activa o desactiva el piloto automático de palabras clave, o establece el modo de una app o de todas las apps.
 
 ```bash
-adapty asa keyword-autopilot update --mode live
+adapty asa keyword-autopilot update --mode live --adam-id 123456
 ```
 
 | Flag | Descripción |
 |---|---|
-| `--enable` | Activa el autopiloto en el modo almacenado |
-| `--disable` | Desactiva el autopiloto. El modo almacenado no cambia |
-| `--mode` | `dry_run` o `live`. Este flag no activa ni desactiva el autopiloto |
+| `--enable` | Activa el autopilot. El modo de cada app no cambia |
+| `--disable` | Desactiva el autopilot. El modo de cada app no cambia |
+| `--mode` | `dry_run` o `live`. Pásalo junto con `--adam-id` o `--all-apps` |
+| `--adam-id` | Establece el modo solo para esta app. ID de la app en el App Store de Apple, obtenido desde [`apps list`](#adapty-asa-apps-list) |
+| `--all-apps` | Establece el modo para todas las apps que gestiona el autopilot |
 
-Pasa al menos un flag. Sin ningún flag, el comando termina con el código `2`. `--enable` y `--disable` son mutuamente excluyentes.
+Pasa `--enable`, `--disable`, o `--mode`. Sin ningún flag, el comando termina con código `2`. `--enable`, `--disable` y `--mode` son mutuamente excluyentes, al igual que `--adam-id` y `--all-apps`. `--mode` sin `--adam-id` ni `--all-apps` termina con código `2`.
 
-Para activar el piloto automático sin cambios en Apple Ads, pasa `--enable --mode dry_run`. `--enable` solo mantiene el modo almacenado. El modo almacenado puede ser `live` aunque `mode` en [`status`](#adapty-asa-keyword-autopilot-status) muestre `dry_run`. Mientras el piloto automático está desactivado, `--mode` solo cambia el modo almacenado.
+Cada app comienza en `dry_run`, incluidas las que añadas más tarde. `--enable` mantiene el modo de cada app, por lo que las apps que hayas cambiado a `live` volverán a modificar pujas. Mientras el autopilot está desactivado, [`status`](#adapty-asa-keyword-autopilot-status) muestra todas las apps en `dry_run`, por lo que no puede indicar cuáles están en `live`. Para activar el autopilot con todas las apps en `dry_run`, ejecuta `update --mode dry_run --all-apps` y luego `update --enable`. Mientras el autopilot está desactivado, `--mode live` solo almacena el modo de la app. La app empieza a cambiar pujas cuando activas el autopilot.
 
 El comando compara el resultado de tus flags con el estado actual:
 
-- **El estado ya es el solicitado**: El comando imprime "Nothing to change" y termina con código `0`.
-- **El resultado está en Live y `live_available` es `false`**: El comando termina con código `1` y no realiza ningún cambio.
-- **El resultado está en Live**: El comando advierte por la salida estándar de error que en Live, el autopilot modifica las pujas de palabras clave, puede pausar palabras clave y nunca reanuda una palabra clave que haya pausado. Luego solicita confirmación, como cualquier comando que modifique tu cuenta.
+- **El estado ya es el solicitado**: El comando imprime "Nothing to change" y sale con código `0`. `--mode dry_run` siempre se envía, porque `status` no puede mostrar un modo `live` almacenado mientras el autopiloto está desactivado.
+- **`--mode live`, y `live_available` es `false`**: El comando sale con código `1` y no realiza ningún cambio.
+- **El resultado es Live**: El comando advierte por la salida de error estándar que en Live, el autopiloto modifica las pujas de palabras clave, puede pausar palabras clave y nunca reanuda una palabra clave que haya pausado. Luego el comando solicita confirmación, como cualquier otro comando que modifique tu cuenta.
 
-Después de cambiar a Live, las siguientes ejecuciones del autopilot envían sus decisiones a Apple Ads. Las decisiones del `dry_run` nunca llegan a Apple Ads. Cuando desactivas el autopilot o vuelves a `dry_run`, el autopilot deja de cambiar las pujas, pero no deshace los cambios realizados. Las keywords que el autopilot pausó permanecen pausadas.
+Después de cambiar una app a Live, las siguientes ejecuciones del autopilot envían las decisiones sobre sus keywords a Apple Ads. Las decisiones de `dry_run` nunca llegan a Apple Ads. Cuando desactivas el autopilot o vuelves a cambiar una app a `dry_run`, el autopilot deja de modificar sus pujas, pero no revierte los cambios realizados. Las keywords que el autopilot pausó permanecen pausadas.
 
 ### adapty asa keyword-autopilot list
 
@@ -1020,7 +1022,13 @@ adapty asa keyword-autopilot list --status paused --paused-code no_volume
 | `--page` | Número de página. Por defecto: `1` |
 | `--page-size` | Palabras clave por página. Por defecto: `50`, máx.: `200`. Estos límites son menores que en los demás comandos `list` |
 
-Cada fila muestra `status`, `tier`, `paused_code`, `apple_status`, `apple_bid` según la última sincronización, y la última decisión. El `internal_id` de la fila es el ID de la palabra clave de autopilot, y `targeting_keyword_internal_id` es su ID de palabra clave de segmentación.
+Cada fila muestra `status`, `tier`, `paused_code`, `apple_status`, `apple_bid` a partir de la última sincronización, y la última decisión. El `internal_id` de la fila es el ID de palabra clave de autopilot, y `targeting_keyword_internal_id` es su ID de palabra clave objetivo.
+
+Cada fila también muestra el objetivo de la palabra clave:
+
+- `target_cpp` y `cap`: El coste objetivo por usuario de pago y el límite de puja vigente en la última comprobación.
+- `final_target_cpp`: El objetivo al que se aproxima la palabra clave. El objetivo vigente se mueve como máximo un 15% por comprobación.
+- `target_source`: De dónde proviene `final_target_cpp`. `client` es tu propio objetivo para la app y el país, configurado con [`set-target`](#adapty-asa-budget-autopilot-set-target). `enrollment` es el `--target-cpp` con el que se inscribió la palabra clave.
 
 ### adapty asa keyword-autopilot get
 
@@ -1083,15 +1091,17 @@ adapty asa keyword-autopilot enroll --targeting-keyword <targeting-keyword-id> -
 | `--cap` | No | Límite de puja: la [puja máxima](ads-manager-autopilot-how-it-works#max-bid) de la palabra clave. Sin `--cap`, el autopilot calcula el límite por sí mismo |
 | `--aggressiveness` | No | Multiplicador para el límite de puja calculado. Valor predeterminado: `1.0`. No tiene efecto si se usa `--cap` |
 
-`--target-cpp` y `--cap` son cantidades expresadas en la moneda de tu cuenta de Apple Ads, que es también la moneda de la puja por palabra clave. La CLI no realiza ninguna conversión. Estas dos opciones y `--aggressiveness` aceptan un número positivo con hasta 6 decimales, como `12.50`.
+Aunque tengas tu propio objetivo configurado para la app y el país con [`set-target`](#adapty-asa-budget-autopilot-set-target), el autopilot utiliza ese objetivo en lugar de `--target-cpp`.
 
-`--cap` solo limita las subidas de puja en los estados `ramp` y `learning`. El autopilot puede pujar por una palabra clave en estado `working` o `provisional` por encima del límite, hasta varias veces su valor. El autopilot no recorta una puja que ya esté por encima del límite en el momento de la inscripción.
+`--target-cpp` y `--cap` son cantidades en la divisa de tu cuenta de Apple Ads, que es también la divisa de la puja por palabra clave. El CLI no realiza ninguna conversión. Estas dos opciones y `--aggressiveness` aceptan un número positivo con hasta 6 decimales, como `12.50`.
 
-Para inscribir todos los keywords elegibles de un grupo de anuncios o campaña, ejecuta [`bulk-enroll`](#adapty-asa-keyword-autopilot-bulk-enroll).
+`--cap` solo limita las subidas de puja en `ramp` y `learning`. El autopilot puede pujar una palabra clave en estado `working` o `provisional` por encima del límite, hasta varias veces su valor. El autopilot no recorta una puja que esté por encima del límite en el momento de la inscripción.
 
-La respuesta muestra la nueva inscripción. Su `internal_id` es el ID del keyword en el autopilot.
+Para inscribir todas las palabras clave elegibles de un grupo de anuncios o campaña, ejecuta [`bulk-enroll`](#adapty-asa-keyword-autopilot-bulk-enroll).
 
-`enroll` no establece ninguna puja y no envía nada a Apple Ads. El autopilot actúa en su próxima ejecución programada y solo contabiliza resultados desde el momento de la inscripción.
+La respuesta muestra la nueva inscripción. Su `internal_id` es el ID de la palabra clave del autopilot.
+
+`enroll` no establece ninguna puja ni envía nada a Apple Ads. El autopilot actúa en su próxima ejecución programada y solo contabiliza resultados desde el momento de la inscripción.
 
 Puedes añadir una keyword en pausa o una keyword de una campaña en pausa. La keyword quedará en espera con `enabled: false` y `disabled_reason: awaiting_activation` hasta que tanto ella como su campaña estén activas en Apple Ads. Entonces el autopilot gestiona la keyword a partir de su siguiente ejecución diaria.
 
@@ -1222,8 +1232,8 @@ La salida en tabla es un resumen. Con `--json`, el comando devuelve `company` y 
 
 El servidor rechaza el informe completo con `422` en los siguientes casos:
 
-- La palabra clave autopilot tiene más palabras clave de lo que permite el [límite de la empresa](#keyword-autopilot). El límite cuenta las palabras clave inscritas actualmente, por lo que reducir el período no ayuda.
-- El período tiene más de 50 000 decisiones y comprobaciones rutinarias. Un período más corto ayuda. Cuando estés cerca del límite de la empresa, solicita un día a la vez.
+- La palabra clave autopilot tiene más keywords que el [límite de la empresa](#keyword-autopilot). El límite cuenta las keywords inscritas en ese momento, así que reducir el período no ayuda.
+- El período tiene más de 50.000 decisiones y comprobaciones rutinarias. Reducir el período sí ayuda. Con 10.000 keywords en el keyword autopilot, un día genera unas 50.000, así que solicita un día cada vez. Con muchas más keywords, incluso un día puede superar el límite.
 
 ## Piloto automático de presupuesto \{#budget-autopilot\}
 
@@ -1279,19 +1289,19 @@ El comando puede tardar hasta 45 segundos, así que ejecútalo una vez y espera 
 
 ### adapty asa budget-autopilot enroll
 
-Conecta la empresa al autopilot de presupuesto.
+Conecta la empresa al budget autopilot.
 
 ```bash
 adapty asa budget-autopilot enroll
 ```
 
-`enroll` activa el autopilot de presupuesto en modo `dry_run`. El autopilot selecciona las campañas a gestionar en la siguiente ejecución semanal. No cambia nada en Apple Ads hasta que lo cambies a `live` con [`update`](#adapty-asa-budget-autopilot-update). Como cualquier comando que modifica tu cuenta, `enroll` pide confirmación. Luego muestra el estado del autopilot.
+`enroll` activa el budget autopilot en modo `dry_run`. El autopilot selecciona las campañas que va a gestionar en la siguiente ejecución semanal. No modifica nada en Apple Ads hasta que cambies una app a `live` con [`update`](#adapty-asa-budget-autopilot-update). Como cualquier comando que modifica tu cuenta, `enroll` pide confirmación. Después muestra el estado del autopilot.
 
 Cuando la empresa ya está conectada, el comando lo indica y no cambia nada, independientemente del estado del autopilot.
 
 ### adapty asa budget-autopilot set-target
 
-Establece tu propio coste objetivo por usuario de pago para una app y un país. Sin él, el piloto automático de presupuesto usa el objetivo estimado: `target_cpp` en [`candidates`](#adapty-asa-budget-autopilot-candidates).
+Establece tu propio coste objetivo por usuario de pago para una app y un país. El objetivo se aplica a las pujas de palabras clave y a los presupuestos de campaña de la app y el país. Sin él, el piloto automático de presupuesto utiliza el objetivo estimado: `target_cpp` en [`candidates`](#adapty-asa-budget-autopilot-candidates), y cada palabra clave usa el objetivo con el que fue inscrita.
 
 ```bash
 adapty asa budget-autopilot set-target --adam-id 123456 --country US --target-cpp 40 --currency USD
@@ -1304,13 +1314,13 @@ adapty asa budget-autopilot set-target --adam-id 123456 --country US --target-cp
 | `--target-cpp` | Sí | Coste objetivo por usuario de pago, en la divisa de tu cuenta de Apple Ads |
 | `--currency` | Sí | Divisa del objetivo. Indica la `currency` que muestra `candidates` para la app y el país. El servidor rechaza cualquier otra divisa |
 
-El nuevo objetivo se aplica a partir de la próxima revisión semanal. `set-target` no modifica ningún presupuesto por sí solo. Cuando el objetivo cambia un 15 % o más, las campañas de la app y del país se saltan una revisión antes de que el nuevo objetivo entre en vigor.
+Las pujas de palabras clave se acercan al nuevo objetivo desde la siguiente comprobación de cada palabra clave, como máximo un 15% por comprobación. Para ver el objetivo de cada palabra clave, ejecuta [`keyword-autopilot list`](#adapty-asa-keyword-autopilot-list). Los presupuestos de campaña aplican el nuevo objetivo a partir de la siguiente revisión semanal. `set-target` no modifica ningún presupuesto por sí mismo. Cuando el objetivo cambia un 15% o más, las campañas de la app y del país omiten una revisión antes de que se aplique el nuevo objetivo.
 
-`set-target` devuelve `404` cuando la empresa no está conectada al piloto automático de presupuesto. Para conectarla, ejecuta [`enroll`](#adapty-asa-budget-autopilot-enroll).
+`set-target` devuelve `404` cuando la empresa no está conectada al autopiloto de presupuesto. Para conectarla, ejecuta [`enroll`](#adapty-asa-budget-autopilot-enroll).
 
 ### adapty asa budget-autopilot reset-target
 
-Devuelve una app y país al objetivo estimado, a partir de la próxima revisión semanal.
+Elimina tu propio objetivo para una app y un país. Las pujas de palabras clave vuelven al objetivo con el que se inscribió cada palabra clave, a partir de la próxima comprobación de cada una. Los presupuestos de campaña vuelven al objetivo estimado en la próxima revisión semanal. Los presupuestos que ya han cambiado permanecen tal como están.
 
 ```bash
 adapty asa budget-autopilot reset-target --adam-id 123456 --country US
@@ -1331,43 +1341,47 @@ adapty asa budget-autopilot status
 
 La respuesta incluye las siguientes propiedades:
 
-- `enrolled`: `true` cuando la empresa está conectada al autopilot de presupuesto. Si es `false`, el comando imprime "The company is not connected to the budget autopilot." Para conectar la empresa, ejecuta [`budget-autopilot enroll`](#adapty-asa-budget-autopilot-enroll).
-- `enabled`: `true` mientras el autopilot está activo.
-- `live_available`: `true` cuando la empresa puede cambiar a Live.
-- `dry_run`: `true` cuando el modo almacenado es `dry_run`, y `false` cuando es `live`.
-- `mode`: El modo en vigor, `dry_run` o `live`. Muestra `dry_run` mientras el autopilot está desactivado o `live_available` es `false`, independientemente del modo almacenado.
+- `enrolled`: `true` cuando la empresa está conectada al piloto automático de presupuesto. Cuando es `false`, el comando muestra "The company is not connected to the budget autopilot." Para conectar la empresa, ejecuta [`budget-autopilot enroll`](#adapty-asa-budget-autopilot-enroll).
+- `enabled`: `true` mientras el piloto automático está activo.
+- `live_available`: `true` cuando la empresa puede cambiar al modo Live.
+- `apps`: El modo de cada app: `adam_id`, `mode` (`dry_run` o `live`), `updated_at` y `updated_by`. `mode` es el modo en vigor. Mientras el piloto automático está desactivado o `live_available` es `false`, todas las apps muestran `dry_run`, también aquellas que hayas cambiado a `live`.
+- `dry_run` y `mode`: El modo de la empresa. `mode` muestra `live` y `dry_run` muestra `false` cuando alguna app está en `live`.
 - `next_run_at` y `next_guard_check_at`: La hora de la próxima ejecución semanal y de la próxima comprobación del guard de gasto.
 
 La respuesta también muestra la última ejecución semanal, las campañas gestionadas, las decisiones abiertas y las alertas de spend guard de los últimos 7 días.
 
 ### adapty asa budget-autopilot update
 
-Activa o desactiva el piloto automático de presupuesto, o cambia su modo.
+Activa o desactiva el piloto automático de presupuesto, o establece el modo de una app o de todas las apps.
 
 ```bash
-adapty asa budget-autopilot update --enable --mode dry_run
+adapty asa budget-autopilot update --mode live --adam-id 123456
 ```
 
-| Flag | Descripción |
+| Indicador | Descripción |
 |---|---|
-| `--enable` | Activa el piloto automático en el modo almacenado |
-| `--disable` | Desactiva el piloto automático. El modo almacenado no cambia |
-| `--mode` | `dry_run` o `live`. Este flag no activa ni desactiva el piloto automático |
+| `--enable` | Activa el autopiloto. El modo de cada app no cambia |
+| `--disable` | Desactiva el autopiloto. El modo de cada app no cambia |
+| `--mode` | `dry_run` o `live`. Úsalo junto con `--adam-id` o `--all-apps` |
+| `--adam-id` | Establece el modo solo para esta app. ID de Apple App Store de la app, obtenido de [`apps list`](#adapty-asa-apps-list) |
+| `--all-apps` | Establece el modo para todas las apps que gestiona el autopiloto |
 
-Pasa al menos un flag. Sin ningún flag, el comando termina con el código `2`. `--enable` y `--disable` son mutuamente excluyentes.
+Pasa `--enable`, `--disable` o `--mode`. Sin un flag, el comando termina con código `2`. `--enable`, `--disable` y `--mode` son mutuamente excluyentes, al igual que `--adam-id` y `--all-apps`. `--mode` sin `--adam-id` ni `--all-apps` termina con código `2`.
 
-Para activar el piloto automático sin cambios en Apple Ads, pasa `--enable --mode dry_run`. `--enable` solo mantiene el modo almacenado. El modo almacenado puede ser `live` aunque `mode` en [`status`](#adapty-asa-budget-autopilot-status) muestre `dry_run`. Mientras el piloto automático está desactivado, `--mode` solo cambia el modo almacenado.
+Cada app comienza en `dry_run`, incluidas las que añadas más adelante. `--enable` mantiene el modo de cada app, por lo que las apps que hayas cambiado a `live` volverán a modificar presupuestos. Mientras el autopilot está desactivado, [`status`](#adapty-asa-budget-autopilot-status) muestra todas las apps en `dry_run`, por lo que no puede indicar cuáles están en `live`. Para activar el autopilot con todas las apps en `dry_run`, ejecuta `update --mode dry_run --all-apps` y luego `update --enable`. Mientras el autopilot está desactivado, `--mode live` solo almacena el modo de la app. La app empieza a modificar presupuestos cuando activas el autopilot.
+
+El piloto automático de presupuesto solo mueve presupuesto entre campañas de apps en el mismo modo. Una app en `live` con una sola campaña no recibe ninguna transferencia de presupuesto.
 
 El comando compara el resultado de tus flags con el estado actual:
 
-- **La empresa no está conectada**: El comando termina con el código `1` y no cambia nada. El mensaje de error te indica que ejecutes [`enroll`](#adapty-asa-budget-autopilot-enroll) primero.
-- **El estado ya es el solicitado**: El comando imprime "Nothing to change" y termina con el código `0`.
-- **El resultado es Live y `live_available` es `false`**: El comando termina con el código `1` y no cambia nada.
-- **El resultado es Live**: El comando lista las campañas que el modo Live cambiará, hasta 20, en el error estándar. Luego pide confirmación, como cualquier comando que modifica tu cuenta.
+- **La empresa no está conectada**: El comando sale con código `1` y no cambia nada. El mensaje de error te indica que ejecutes [`enroll`](#adapty-asa-budget-autopilot-enroll) primero.
+- **El estado ya es el solicitado**: El comando imprime "Nothing to change" y sale con código `0`. `--mode dry_run` siempre se envía, porque `status` no puede mostrar un modo `live` almacenado mientras el piloto automático está desactivado.
+- **`--mode live`, y `live_available` es `false`**: El comando sale con código `1` y no cambia nada.
+- **El resultado es Live**: El comando lista las campañas que el modo Live cambiará, hasta 20, en el error estándar. Para `--adam-id`, la lista incluye únicamente las campañas de esa aplicación. Luego pide confirmación, como cualquier comando que modifique tu cuenta.
 
-Bajo `--json`, el comando devuelve el estado del autopiloto de presupuesto con la forma de [`status`](#adapty-asa-budget-autopilot-status), también cuando no hay nada que cambiar.
+Bajo `--json`, el comando devuelve el estado del piloto automático de presupuesto con la forma de [`status`](#adapty-asa-budget-autopilot-status), incluso cuando no hay nada que cambiar.
 
-En Live, los cambios de presupuesto comienzan con la [siguiente ejecución semanal](ads-manager-autopilot-how-it-works#how-ads-autopilot-moves-campaign-budgets). El guardián de gasto puede pausar campañas desde su próxima comprobación, en un plazo de 6 horas. Cuando desactivas el autopiloto o vuelves a `dry_run`, el autopiloto deja de modificar las campañas, pero no deshace sus cambios. Las campañas que el guardián de gasto pausó permanecen pausadas.
+En producción, los cambios de presupuesto comienzan con la [siguiente ejecución semanal](ads-manager-autopilot-how-it-works#how-ads-autopilot-moves-campaign-budgets). El guardián de gasto puede pausar campañas desde su próxima comprobación, en un plazo de 6 horas. Cuando desactivas el piloto automático o vuelves a poner una app en `dry_run`, el piloto deja de modificar sus campañas, pero no deshace los cambios realizados. Las campañas pausadas por el guardián de gasto permanecen pausadas.
 
 ### adapty asa budget-autopilot fronts
 
