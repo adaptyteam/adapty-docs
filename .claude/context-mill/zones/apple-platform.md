@@ -225,11 +225,28 @@ step. `troubleshoot-app-store-integration` is symptom-first and routes back into
   a value from one into the other. Adapty now answers consumption requests with Apple's **v2**
   consumption information, which is what makes prorated grants and the `consumptionPercentage` field
   available at all.
-- **The prorated preference has no SDK surface, as of 2026-08-14.** Grepped `AdaptyRefundPreference` /
-  `RefundPreference` on the default ref of all seven SDK repos plus `jscore`: every one still exposes
-  exactly `no_preference`, `grant`, `decline`. So a Refund Saver preference added on the backend reaches
-  users through the Dashboard and the server-side API spec only — the SDK snippets in `refund-saver` and
-  the enum list in `unity-sdk-models` stay untouched until an SDK ships the case.
+- **The prorated preference reaches the SDK in iOS 4.8.0 only (corrected 2026-12-14).** The 2026-08-14
+  entry said no SDK exposes it. AdaptySDK-iOS `release/4.8.0` (`b12dbb78`,
+  `Sources/Profile/Entities/AdaptyRefundSaverSettings.swift`) turns `AdaptyRefundPreference` from an enum
+  into a `RawRepresentable` struct with `.grantProrated`. The non-failable `init(rawValue:)` and the
+  exhaustive `switch` are the two compile breaks, and they're noted in `ios-refund-saver` instead of a
+  migration guide (product decision, 2026-12-14). `git grep grant_prorated|grantProrated` on the other six
+  SDK repos plus `jscore` still finds nothing (2026-12-14). Backend code, 2026-12-14: a prorated value sent
+  from the SDK is accepted, and goes to Google Play as no preference.
+- **Reading the stored settings from the iOS SDK (4.8.0, 2026-12-14).** `getServerRefundSaverSettings()`
+  returns the consent (`nil` = none recorded, through the SDK or the server-side API), the app default
+  (`true` = **Opt-out**), and the preference. Three behaviors the SDK docstring doesn't say, from backend
+  code read 2026-12-14:
+  - The delay is a **minimum**, not "up to": SDK consent and preference events are written only once they
+    are more than 15 minutes old, by a job that runs every 2 minutes. The SDK docstring and the backend
+    route description both say "up to about 15 minutes". `ios-refund-saver` and `refund-saver` say "at least 15
+    minutes" (docs owner, 2026-12-14).
+  - A stored **Grant prorated** reads back as `grant`: the backend maps it on purpose, because the SDK
+    contract had no prorated value. Not documented (it's a defect now that iOS 4.8 sends the value);
+    reported to the docs owner for the backend team. When it changes, `ios-refund-saver`'s table needs no
+    edit.
+  - The app-default value was inverted until a backend fix of 2026-12-11. The fix is on the backend's
+    main line and not yet on its development line (backend code, 2026-12-14).
 - **What Refund Saver sends Apple, field by field** (backend code, 2026-12-07; `refund-saver` "What Refund
   Saver sends to Apple"). The answer is the v2 consumption information only, five fields, nulls dropped:
   consent always `true` (no answer at all without consent), delivery status always `DELIVERED`, sample

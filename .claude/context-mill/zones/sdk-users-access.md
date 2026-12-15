@@ -154,10 +154,14 @@ Delta from `scope.md` only.
 | identifying-users | identifying-users | android-identifying-users | react-native-identifying-users | flutter-identifying-users | unity-identifying-users | kmp-identifying-users | capacitor-identifying-users |
 | kids-mode | kids-mode | kids-mode-android | kids-mode-react-native | kids-mode-flutter | kids-mode-unity | kids-mode-kmp | kids-mode-capacitor |
 | listen-subscription-changes |  | android-listen-subscription-changes | react-native-listen-subscription-changes | flutter-listen-subscription-changes | unity-listen-subscription-changes | kmp-listen-subscription-changes | capacitor-listen-subscription-changes |
+| refund-saver | ios-refund-saver |  |  |  |  |  |  |
 | setting-user-attributes | setting-user-attributes | android-setting-user-attributes | react-native-setting-user-attributes | flutter-setting-user-attributes | unity-setting-user-attributes | kmp-setting-user-attributes | capacitor-setting-user-attributes |
 | store-messages | ios-store-messages | android-store-messages | react-native-store-messages | flutter-store-messages | unity-store-messages |  | capacitor-store-messages |
 | subscription-status | subscription-status |  |  |  |  |  |  |
 | user | ios-user | android-user | react-native-user | flutter-user | unity-user | kmp-user | capacitor-user |
+| virtual-currencies | ios-virtual-currencies |  |  |  |  |  |  |
+| virtual-currency-balance | ios-virtual-currency-balance |  |  |  |  |  |  |
+| virtual-currency-top-up | ios-virtual-currency-top-up |  |  |  |  |  |  |
 
 | id | role | audience | sections | sidebars |
 |---|---|---|---|---|
@@ -180,8 +184,12 @@ Delta from `scope.md` only.
 | flutter-user | entry | dev | 0 | flutter |
 | identifying-users | — | dev | 5 | ios |
 | ios-deal-with-att | — | dev | 0 | ios |
+| ios-refund-saver | how-to | dev | 4 | ios |
 | ios-store-messages | how-to | dev | 6 | ios |
 | ios-user | entry | dev | 0 | ios |
+| ios-virtual-currencies | entry | dev | 0 | ios |
+| ios-virtual-currency-balance | how-to | dev | 5 | ios |
+| ios-virtual-currency-top-up | how-to | dev | 17 | ios |
 | kids-mode | — | dev | 8 | ios |
 | kids-mode-android | — | dev | 5 | android |
 | kids-mode-capacitor | — | dev | 6 | capacitor |
@@ -217,6 +225,21 @@ Delta from `scope.md` only.
   2026-11-26): after a flow's ATT request, the reference sends the reader here to pass the status to
   Adapty. Renaming or removing `ios-deal-with-att` breaks that link; the other SDKs reach their
   `deal-with-att` page through the platform switcher.
+- **The iOS Refund Saver calls live in two articles (2026-12-14).** `ios-refund-saver` (Users & access)
+  owns the iOS SDK side: consent, preference, `getServerRefundSaverSettings`. `refund-saver` (zone
+  `apple-platform`) keeps its multi-platform tabs for Flutter, React Native and Unity, and links to
+  `ios-refund-saver`. A change to an iOS signature or value list moves both. When another SDK ships a
+  Refund Saver page, it joins the `refund-saver` family here, and its tab in `refund-saver` becomes a
+  link.
+- **Virtual currencies is a top-level iOS category (2026-12-14, product decision).** The category holds
+  `ios-virtual-currencies` (index), `ios-virtual-currency-balance` and `ios-virtual-currency-top-up`.
+  The Dashboard articles `virtual-currencies`, `virtual-currency-balance` and
+  `virtual-currency-quickstart` (zone `products-and-offers`) link to `ios-virtual-currency-balance` and
+  name iOS as the only platform that reads balances in the SDK. When another SDK reads balances, those
+  three sentences change, and that SDK's sidebar gets the same category.
+- **`Adapty.profileUpdates` (iOS 4.8.0) is documented in `subscription-status` and
+  `ios-virtual-currency-balance`, not in the quickstart's `ios-check-subscription-status`**. The
+  quickstart keeps the delegate (2026-12-14).
 
 ## Boundaries
 

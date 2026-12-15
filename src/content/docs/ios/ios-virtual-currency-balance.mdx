@@ -1,0 +1,98 @@
+---
+title: "Read virtual currency balances in iOS SDK"
+description: "Read each user's virtual currency balance from the Adapty profile in your iOS app, and keep the balance on screen current after purchases and spends."
+metadataTitle: "Read virtual currency balances | iOS SDK | Adapty Docs"
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+If your app uses [virtual currencies](virtual-currencies), the Adapty profile of each user includes their balance in each currency. To show the balance in your app, for example, next to an action that costs credits, read it from the profile. The app needs no call to your backend for this.
+
+The SDK only reads balances. To grant or spend credits, your backend calls the server-side API.
+
+:::tip
+A user who bought a currency pack can ask Apple for a refund after spending part of the pack. To ask Apple to refund only the unspent part, set the App Store refund preference to **Grant prorated refund** in [Refund Saver](refund-saver#set-a-default-refund-preference).
+:::
+
+## Before you start
+
+- Update your app to Adapty iOS SDK 4.8.0 or later. Earlier versions of the SDK don't read balances.
+- [Create a virtual currency](create-virtual-currency) and link it to the products that grant credits.
+- [Identify users](identifying-users) who sign in. A balance belongs to one profile, so an anonymous user's balance stays on the installation where they earned it. See [Balances, profiles, and devices](virtual-currency-balance#balances-profiles-and-devices).
+
+## Read the balance
+
+`profile.virtualCurrencies` is a dictionary keyed by currency code. The `available` property of each value is the number of credits the user can spend:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="swift" label="Swift" default>
+
+```swift showLineNumbers
+do {
+    let profile = try await Adapty.getProfile()
+    if let tokens = profile.virtualCurrencies["TOKENS"]?.available {
+        // show the balance
+    } else {
+        // no balance in the profile yet: hide the balance or show a placeholder
+    }
+} catch {
+    // handle the error
+}
+```
+</TabItem>
+<TabItem value="swift-callback" label="Swift-Callback">
+
+```swift showLineNumbers
+Adapty.getProfile { result in
+    guard let profile = try? result.get() else { return }
+
+    if let tokens = profile.virtualCurrencies["TOKENS"]?.available {
+        // show the balance
+    } else {
+        // no balance in the profile yet: hide the balance or show a placeholder
+    }
+}
+```
+</TabItem>
+</Tabs>
+
+A profile that the SDK received from Adapty lists every currency in your app. A currency the user has no credits in has an `available` value of 0. Before the SDK receives the profile, for example, when the app starts offline, the dictionary can be empty. So treat a missing currency as an unknown balance, not as 0.
+
+Currency codes are case-sensitive. Pass each code exactly as it appears on the **Virtual currency** tab of the **Products** section, such as `TOKENS`.
+
+## Keep the balance current
+
+The balance in the profile changes at these moments:
+
+- **After a purchase**: The profile that a successful purchase returns includes the credits that the purchase granted. If Adapty can't validate the purchase right away, the credits arrive with a later profile.
+- **After any other change**: Renewals, refunds, expired credits, spends and grants from your backend, and manual adjustments in the Dashboard reach the app with the next profile. While the app is open, the SDK fetches the profile from Adapty about once a minute. To fetch it right away, for example, after your backend spends credits, call `getProfile`.
+
+To update the balance on screen with every profile that the SDK receives, iterate over `Adapty.profileUpdates`. The stream starts with the latest profile that the SDK has, and then delivers each new profile. A profile that `getProfile` fetches arrives in the stream too:
+
+```swift showLineNumbers title="Swift"
+struct TokenBalanceView: View {
+    @State private var tokens: UInt?
+
+    var body: some View {
+        Text(tokens.map { "\($0) tokens" } ?? "—")
+            .task {
+                for await profile in Adapty.profileUpdates {
+                    tokens = profile.virtualCurrencies["TOKENS"]?.available
+                }
+            }
+    }
+}
+```
+
+The loop runs until SwiftUI cancels the task, when the view disappears. `Adapty.profileUpdates` requires Adapty iOS SDK 4.8.0 or later.
+
+## Spend the balance
+
+To spend credits, call the server-side API from your backend, as shown in the [Virtual currency quickstart](virtual-currency-quickstart). Decide whether a spend succeeded from the server-side API response, not from the balance in the app. The balance in the app can be up to a minute old. The API response is current: when the user can't cover the spend, the API rejects it with the `insufficient_balance` error.
+
+To let users spend currency with buttons in a flow, and buy more in another flow when their balance is too low, follow the [Spend and sell virtual currency in flows](ios-virtual-currency-top-up) recipe. The recipe gets the balance from your backend's responses, so it works from Adapty iOS SDK 4.4.
+
+## Test the balance
+
+Test purchases of currency products in the [sandbox](test-purchases-in-sandbox). A purchase made with a StoreKit configuration file in Xcode grants no credits, so the balance doesn't change.

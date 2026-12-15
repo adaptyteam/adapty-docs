@@ -162,8 +162,9 @@ source id is named.
   and `add-product-to-paywall` are short procedures, not routers — the roster's `0` counts headings,
   not content.)
 - **For virtual currencies we document the dashboard configuration and the calls a reader cannot avoid
-  making, not the API reference.** Because there is no SDK method to read or spend a balance, a backend
-  call is part of the feature, so `virtual-currency-quickstart` carries working `curl` for exactly two
+  making, not the API reference.** No SDK can grant or spend a balance, so a backend call is part of the
+  feature (reading is different: iOS SDK 4.8.0 reads balances from the profile, see the 2026-12-14 entry in
+  Gaps and misses), so `virtual-currency-quickstart` carries working `curl` for exactly two
   operations and links the rest to `server-side-api-spec`. Balance and transaction *fields* stay in the
   spec. Checked 2026-11-18: no released SDK reads or spends a balance (AdaptySDK-iOS 4.4.0 has no
   virtual currency API; `git grep -i 'virtual|currenc|balance'` over `Sources*` finds only price
@@ -279,7 +280,8 @@ Corpus-wide synonyms live in `aliases.md` and aren't repeated here.
 | "regional pricing", "bulk price change", "who changed this price" | `edit-product`. The CSV upload pushes prices *to* both consoles (only differing rows change; applying to existing subscribers is an opt-in checkbox). The audit log answers who/when. |
 | "change the subscription period", "wrong access level on a product" | `edit-product`. Duration is immutable after creation — create a new product. An access-level change applies to new subscriptions and reaches existing subscribers only at their next renewal. Since 2026-12-13 `edit-product` also says a store product ID can't change after save: create a new product or contact support. |
 | "can't delete this product", "swap a product on a published paywall", "which product appears first", "product display order in the app" | Product-to-paywall coupling: `delete-product` refuses deletion while any paywall uses the product, and `add-product-to-paywall` both sets the display order (preserved SDK-side, not sorted in app code) and warns that post-publish product edits skew that paywall's metrics. For placement on the Flow & Paywall Builder canvas, see `flow-logic`. Since 2026-12-13 `delete-product` names flows first and no longer lists purchase groups, and a product that only a formula reads blocks the delete through the screen's **Products** panel: remove it from the formula and the panel, then publish. |
-| "tokens", "credits", "coins", "gems", "hearts", "charge per generation", "usage allowance", "pay per use" | All virtual currency, whatever the app calls it: `virtual-currencies` for the model and its hard limits — max 20 currencies per app, and **no SDK method** to read or spend a balance, so this feature requires a backend calling the server-side API. |
+| "tokens", "credits", "coins", "gems", "hearts", "charge per generation", "usage allowance", "pay per use" | All virtual currency, whatever the app calls it: `virtual-currencies` for the model and its hard limits — max 20 currencies per app, and **no SDK method** to grant or spend a balance, so this feature requires a backend calling the server-side API. Reading is different: from iOS SDK 4.8.0 the profile carries balances (`ios-virtual-currency-balance`; corrected 2026-12-14). |
+| "show the coin balance in the app", "balance in the SDK", "`virtualCurrencies` is empty", "the balance shows 0 after a spend" | `ios-virtual-currency-balance`, iOS only (SDK 4.8.0+). An empty map before the first server profile (offline start) is expected, so a missing code is unknown, not 0. A backend spend reaches the app with the next profile fetch, about once a minute while the app is active, or at once with `getProfile`. Codes are case-sensitive (2026-12-14, AdaptySDK-iOS `release/4.8.0`). |
 | "credits vanished", "balance reset", "lost credits after reinstall", "existing subscribers got nothing" | Three distinct causes. Expiry toggle on `create-virtual-currency` zeroes, at each renewal, only the unused credits that renewing subscription granted — credits from other subscriptions, one-time products and Server-side API grants stay (backend code, 2026-11-03); product links apply going forward only, so a current subscriber waits for their next renewal; and per `virtual-currency-balance` a balance belongs to exactly one profile, so an anonymous user loses it on reinstall or a second device. An App Store upgrade counts as a renewal of the same chain, so the lower tier's unspent expiring credits reset at the upgrade (backend code, 2026-11-17; stated in `create-virtual-currency` since 2026-11-18). A trial conversion works the same way: with expiry on, unused trial credits expire and the first paid **Credit per cycle** replaces them. Credit amounts are the same in every country, and the expiry checkbox is the only expiration setting. Custom store purchases grant no credits; the backend credits them with the custom store ID and transaction ID (`create-virtual-currency`, `virtual-currencies`, 2026-12-13). |
 | "`insufficient_balance`", "double-charged tokens on a retry", "convert gems to gold" | `virtual-currency-quickstart`. Balances can't go negative, a transaction is atomic and can debit one currency while crediting another, and `Idempotency-Key` is what makes a retry safe. A failed spend releases its key, so the same key can send the spend again and debits normally (backend code, 2026-11-17). The app-side pattern, a spend flow and a top-up flow on `insufficient_balance`, with the player tapping again after a purchase, is `ios-virtual-currency-top-up` (rebuilt 2026-11-19). |
 | "bought coins but the balance didn't change", "no credits when testing in Xcode", "the subscription's first purchase gave nothing", "the free trial gave no coins", "upgrade gave the full amount" | Five answers (2026-11-18; see Sources of truth). A StoreKit configuration file in Xcode adds no credits, because the SDK skips validation: test in the sandbox. That consequence is stated only in `ios-virtual-currency-top-up`; `local-sk-files` (zone `testing-and-release`) says only that local tests don't reach the dashboard. When validation fails, a subscription's credit arrives with the App Store notification, and a pack's credit arrives when the SDK sends the unfinished transaction again, such as at the next app launch (corrected 2026-11-19). A free trial credits only **Credit on trial start**, which can be empty. An upgrade credits the higher tier's full **Credit per cycle** by design. Before 2026-09-01, a first purchase lost its credit when the App Store notification arrived before the SDK's validation request tied the purchase to a profile; backend code read on 2026-11-17 replays the credit once the profile is attached, so a report from before that date is likely that defect (medium-high; not reproduced). |
@@ -331,10 +333,32 @@ Corpus-wide synonyms live in `aliases.md` and aren't repeated here.
   - *Open: Google Play.* Neither the upgrade path nor the synchronous credit on the purchase validation
     request was traced for Google Play; the Play handlers call the same transaction handler as the App
     Store ones (backend code, 2026-11-17), which makes the same behavior likely, not certain.
-  - *Open: the balance on the profile.* When the read-only iOS balance ships, three sentences change:
-    "no SDK method to read … a balance" in `virtual-currencies`, the same claim in this brief's
-    `What we document`, and the "tokens" row of `Ticket language`. Checked by branch listing and
-    `git grep` on AdaptySDK-iOS (2026-11-17); the release version is not fixed in code.
+  - *Settled 2026-12-14: the balance on the profile ships in AdaptySDK-iOS 4.8.0.* `release/4.8.0`
+    (`b12dbb78`) adds `AdaptyProfile.virtualCurrencies: [String: AdaptyVirtualCurrencyBalance]` with
+    `available: UInt`; the `AdaptyVirtualCurrency` key type of the feature branch was dropped before
+    release (commit `6f3be3a4`). The SDK-side article is `ios-virtual-currency-balance`, in a new
+    top-level **Virtual currencies** category of the iOS sidebar with `ios-virtual-currency-top-up` (zone
+    `sdk-users-access`). `virtual-currencies`, `virtual-currency-balance` and
+    `virtual-currency-quickstart` link to it. Facts behind the article, 2026-12-14:
+    - Every currency of the app is in the map with 0 for none, and the map is null (decoded `[:]`) with
+      no currencies (backend code). The map is also empty in the SDK's offline profile
+      (`Sources/Profile/OfflineProfileManager.swift`), so the article treats a missing currency as unknown,
+      not 0. A backend per-app flag also gates balances in the profile; it is on for every app in
+      production (confirmed by the docs owner, 2026-12-14), so the docs don't mention it.
+    - The SDK re-fetches the profile every 60 s while the app is active
+      (`Sources/LifecycleManager.swift` `scheduleProfileUpdate`), so a server-side change reaches the app
+      within about a minute; `getProfile` fetches at once and feeds `Adapty.profileUpdates` too.
+    - *Open:* a profile cached by an SDK before 4.8 has no balances, and the SDK keeps a cached profile
+      when the server answers "not modified" by response hash (`Sources/Profile/ProfileManager.swift`).
+      Whether the first 4.8 fetch can come back "not modified" and keep the map empty is a question for
+      the SDK team; no migration is in the 4.8 diff.
+    - The recipe `ios-virtual-currency-top-up` takes the balance from backend responses, which works from
+      SDK 4.4. The 4.8 profile read is one linked sentence in `VcTopUpFlowBalance`, not a section with code
+      (docs owner, 2026-12-14: a full option section didn't belong in the recipe). If anyone writes that
+      code later: with an `Adapty.profileUpdates` loop, the wallet can update before `didFinishPurchase`
+      runs, because the SDK sends each profile to the stream from its own task
+      (`Sources/Profile/ProfileManager.swift` `saveProfileAndStartNotifyTask`). The recipe's
+      before-and-after comparison would then see no change.
 
 - **2026-11-19 — reviewer feedback on the virtual currency recipe (autolog).** Checked against backend
   code (read 2026-11-19) and AdaptySDK-iOS 4.4.0.
