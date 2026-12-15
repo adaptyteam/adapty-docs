@@ -7,75 +7,303 @@ displayed_sidebar: sdkkmp
 
 <SDKv4>
 
-## Por qué esto es importante \{#why-this-is-important\}
+Para mostrar a cada usuario un flow en el idioma que lee, pasa sus idiomas al SDK de Adapty Kotlin Multiplatform 4.6 o posterior. Los usuarios ven el flow en su idioma preferido que el flow tenga disponible. Un flow que no tenga ninguno de esos idiomas se muestra en su configuración regional predeterminada.
 
-Los códigos de configuración regional entran en juego cuando Adapty selecciona la localización para un flow o un onboarding, y cuando lees un Remote Config para un paywall personalizado.
+Antes del SDK 4.6, tu app pasaba un único código de configuración regional a `createFlowView`, `createNativeFlowView` o `AdaptyUIFlowPlatformView`, y el SDK [lo comparaba de forma exacta](#pass-the-users-languages-to-the-sdk). Para actualizar tu código, consulta [Migrar el SDK de Adapty Kotlin Multiplatform a v4.6](migration-to-kmp-sdk-46).
 
-Los códigos de configuración regional son complejos y pueden variar de una plataforma a otra, por lo que Adapty se basa en un estándar interno común para todas las plataformas que admite. Entender ese estándar te ayuda a predecir qué localización recibirá cada usuario.
+En SDK 4.6 o posterior, hay tres casos que siguen otras reglas:
+
+- Las apps que seleccionan la localización de un flow en su propio código [usan un resolver personalizado](#pick-a-flows-localization-in-your-own-code).
+- Los paywalls del antiguo Paywall Builder [solo hacen coincidir el idioma del usuario con la máxima prioridad](#select-a-localization-strategy).
+- Los paywalls personalizados y los onboardings [funcionan como en SDK 4.4](#localize-custom-paywalls-and-onboardings).
+
+## Pasa los idiomas del usuario al SDK \{#pass-the-users-languages-to-the-sdk\}
+
+<Tabs groupId="kmp-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+[`createFlowView`](kmp-get-pb-paywalls#fetch-the-view-configuration), [`createNativeFlowView`](kmp-present-paywalls#without-compose-multiplatform), y el composable [`AdaptyUIFlowPlatformView`](kmp-present-paywalls#embed-in-a-compose-layout) requieren el parámetro `preferredLocales`. Pasa los idiomas del usuario en él, en orden de preferencia.
+
+El SDK de Adapty no lee los idiomas del dispositivo por sí solo. Para obtenerlos en el orden que el usuario estableció, escribe una función en tu app, como `getDeviceLanguages` en el siguiente ejemplo. Este ejemplo declara la función en el source set `commonMain` y lee los idiomas con la API de cada plataforma:
+
+```kotlin showLineNumbers
+// commonMain
+expect fun getDeviceLanguages(): List<String>
+
+// androidMain
+
+actual fun getDeviceLanguages(): List<String> =
+    LocaleListCompat.getAdjustedDefault().toLanguageTags().split(",")
+
+// iosMain
+
+actual fun getDeviceLanguages(): List<String> =
+    NSLocale.preferredLanguages.map { it as String }
+```
+
+Luego pasa los idiomas a `createFlowView`:
+
+```kotlin showLineNumbers
+
+val preferredLocales = getDeviceLanguages()
+
+AdaptyUI.createFlowView(
+    flow = flow,
+    preferredLocales = preferredLocales,
+).onSuccess { view ->
+    view.present()
+}.onError { error ->
+    // handle the error
+}
+```
+
+En el código Swift que llama a `createNativeFlowView`, pasa `Locale.preferredLanguages`.
+
+Para seleccionar la localización que ven los usuarios, el SDK pasa `preferredLocales` y las localizaciones del flow a las bibliotecas principales del sistema operativo. En iOS, el método `Bundle.preferredLocalizations` selecciona la localización, del mismo modo que iOS selecciona el idioma de una app. En Android, el sistema de recursos de Android selecciona la localización, del mismo modo que selecciona las traducciones de una app. Ambos siguen estas reglas, aunque sus resultados pueden diferir:
+
+- El SDK prueba los idiomas del usuario en orden y utiliza el primero que el flow tenga.
+- Un idioma con región también coincide con el idioma sin ella, o con su variante de escritura: `de-AT` coincide con `de`, y `zh-TW` coincide con `zh-hant`. El chino es la excepción: `zh` solo coincide con el chino simplificado, no con `zh-TW` ni `zh-HK`.
+- Las mayúsculas y los separadores no importan: `pt_BR`, `pt-BR` y `pt-br` coinciden con el mismo idioma. Pasa los valores tal como los devuelve el sistema operativo.
+- Con una lista vacía, o una lista que no coincide con ninguno de los idiomas del flow, el SDK utiliza el idioma predeterminado.
+
+En los paywalls del antiguo Paywall Builder, el SDK solo intenta el primer idioma de la lista.
+
+Pasa una de las tres listas. La lista establece el orden en que el SDK prueba los idiomas, pero no puede añadir un idioma que el flow no tenga.
+
+| Valor | El flow aparece en | Contrapartida |
+|---|---|---|
+| Los idiomas del dispositivo | El primer idioma del dispositivo que tenga el flow, aunque tu app no esté traducida a ese idioma | El flow puede aparecer en un idioma distinto al de la interfaz de tu app |
+| El idioma de la interfaz de tu app | El idioma de la interfaz de tu app | La lista tiene un solo idioma. Si el flow no lo tiene, los usuarios ven el idioma predeterminado. |
+| El idioma del selector de idioma de tu app, seguido de los idiomas del dispositivo | El idioma que eligió el usuario, seguido de los demás idiomas del dispositivo | — |
+
+No leas el idioma de la interfaz de tu app desde `Locale.current` de Compose Multiplatform, ya que devuelve el primer idioma del dispositivo, aunque tu app no esté traducida a ese idioma.
+
+El siguiente código construye cada lista:
+
+```kotlin showLineNumbers
+// The device languages
+val deviceLocales = getDeviceLanguages()
+
+// The language of your app's UI
+val appLocales = listOf(getAppLanguage()) // your function, e.g. "fr"
+
+// The language from the language picker in your app, then the device languages
+val pickerLocales = listOf(selectedLanguage) + deviceLocales
+```
+
+Las dos primeras listas producen resultados distintos en dos casos:
+
+- Tu app solo tiene inglés, y el flow tiene francés e inglés. Un hablante de francés ve francés cuando tu app pasa los idiomas del dispositivo, e inglés cuando pasa el idioma de la interfaz de tu app.
+- Tu app tiene coreano, y el flow tiene español pero no coreano. El dispositivo lista coreano y luego español. El usuario ve español cuando tu app pasa los idiomas del dispositivo, y el locale predeterminado cuando pasa el idioma de la interfaz de tu app.
+
+:::tip
+No uses `Locale.getDefault().toLanguageTag()` en Android ni `NSLocale.currentLocale.localeIdentifier` en iOS. Cada uno contiene un solo idioma, por lo que el SDK no tiene otro idioma al que recurrir.
+:::
+
+Por defecto, las bibliotecas principales del sistema operativo seleccionan la localización del flow. En el caso de paywalls del antiguo Paywall Builder, el SDK solo lee el primer idioma en `preferredLocales`. Para [cambiar cómo el SDK selecciona una localización](#select-a-localization-strategy), usa `localizationStrategy`.
+
+Para mostrar un flow incrustado en otro idioma después de que el usuario elija uno en tu app, pasa una nueva lista `preferredLocales` a `AdaptyUIFlowPlatformView`. El composable recrea la vista del flow y el flow comienza de nuevo desde su primera pantalla. Para una vista de `createNativeFlowView`, elimina la vista, [llama a `dispose()`](kmp-present-paywalls#dispose-the-view) y crea una nueva vista con la nueva lista.
+
+:::tip
+Para que los flows del Flow & Paywall Builder se abran más rápido, las apps con SDK 4.6 o posterior solo cargan el idioma predeterminado y el primer idioma que coincide con las preferencias del usuario. Cuando el usuario cambia a otro idioma, el SDK descarga ese idioma la próxima vez que tu app crea la vista del flow. Para descargarlo antes de que la app muestre el flow, llama a `createFlowView` justo después de que el usuario seleccione un idioma en tu app. Coloca el idioma que eligió el usuario al inicio de `preferredLocales`.
+:::
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
+
+Pasa un único código de idioma en el parámetro `locale` de [`createFlowView`](kmp-get-pb-paywalls#fetch-the-view-configuration), [`createNativeFlowView`](kmp-present-paywalls#without-compose-multiplatform) o `AdaptyUIFlowPlatformView`: el código del idioma del dispositivo o del idioma que el usuario haya seleccionado en tu app.
+
+```kotlin showLineNumbers
+AdaptyUI.createFlowView(
+    flow = flow,
+    locale = "pt-BR",
+)
+```
+
+La coincidencia es exacta. El SDK compara el código que pasas con los códigos de localización del flow carácter a carácter: no cambia las mayúsculas o minúsculas, no reemplaza guiones bajos (`_`) por guiones (`-`) y no recurre a la subtiqueta de idioma. Para un flow con localización `pt-BR`, solo `pt-BR` coincide: `pt-br`, `pt_BR` y `pt-PT` no lo hacen.
+
+Cuando el código no coincide con ninguna localización, el flow se renderiza silenciosamente en su [idioma predeterminado](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale): el SDK no devuelve un error ni registra una advertencia.
+
+Omitir el código de configuración regional no es lo mismo que solicitar la localización predeterminada del flow: el SDK sustituye un `en` fijo. Un flow cuya configuración regional predeterminada sea `de` seguirá renderizándose en `en` si tiene una localización `en`, y solo recurrirá a `de` cuando no la tenga.
+
+:::warning
+Escribe el código de configuración regional exactamente como aparece en el flow publicado: `pt-BR`, no `pt-br`, en el campo **Select languages**. Para los paywalls del Paywall Builder antiguo, escribe los códigos en minúsculas, como `pt-br`.
+
+No pases un identificador de configuración regional de la plataforma tal cual. En un dispositivo iOS configurado en Portugués (Brasil), `NSLocale.currentLocale.localeIdentifier` devuelve `pt_BR`, que no coincide con ninguna localización. En un dispositivo Android configurado en Inglés (Estados Unidos), `Locale.getDefault().toLanguageTag()` devuelve `en-US`, que no coincide con un flow que solo tiene `en`. Antes de pasar un identificador de configuración regional de la plataforma, conviértelo a un código que el flow tenga.
+:::
+
+</TabItem>
+</Tabs>
+
+## Prueba qué localización ve un usuario \{#test-which-localization-a-user-sees\}
+
+<Tabs groupId="kmp-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 o posterior" default>
+
+Para saber qué localización ve un usuario, prueba el flow en un dispositivo:
+
+1. En una compilación de depuración de tu app, imprime el `locale` de la vista del flow. Contiene el código de la localización mostrada:
+
+   ```kotlin showLineNumbers
+   AdaptyUI.createFlowView(
+       flow = flow,
+       preferredLocales = preferredLocales,
+   ).onSuccess { view ->
+       println("Flow locale: ${view.locale}")
+   }
+   ```
+
+   Para `AdaptyUIFlowPlatformView`, imprime `view.locale` en el callback `onDidAppear`. Para una vista creada con `createNativeFlowView`, imprime `view.locale` en el método `flowViewDidAppear` de tu observer.
+2. En los ajustes del dispositivo, mueve el idioma de prueba al principio de la lista de idiomas.
+3. Ejecuta la app desde tu IDE y abre el flow.
+4. En Logcat (Android) o en la consola del IDE (iOS), busca la línea que comienza con `Flow locale:`. El dashboard muestra el mismo código en minúsculas: `pt-br` para `pt-BR`.
+
+Para probar un idioma sin cambiar la configuración del dispositivo, pasa una lista fija de `preferredLocales`, como `listOf("pt-PT")`, en una compilación de depuración.
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
+
+Cuando el código que pasas no coincide con ninguna localización del flow, el SDK usa la localización predeterminada sin lanzar un error ni registrar una advertencia. Para saber qué localización ve un usuario, prueba el flow en un dispositivo:
+
+1. En una compilación de depuración de tu app, imprime el `locale` de la vista del flow. Contiene el código de la localización que se muestra:
+
+   ```kotlin showLineNumbers
+   AdaptyUI.createFlowView(
+       flow = flow,
+       locale = "pt-BR",
+   ).onSuccess { view ->
+       println("Flow locale: ${view.locale}")
+   }
+   ```
+
+   Para `AdaptyUIFlowPlatformView`, imprime `view.locale` en el callback `onDidAppear`. Para una vista de `createNativeFlowView`, imprime `view.locale` en el método `flowViewDidAppear` de tu observer.
+2. En los ajustes del dispositivo, selecciona el idioma y la región de prueba.
+3. Ejecuta la app desde tu IDE y abre el flow.
+4. En Logcat en Android, o en la consola del IDE en iOS, busca la línea que empieza por `Flow locale:`. Cuando el código difiere del que pasaste, el flow no tiene localización con ese código exacto.
+
+Para probar el código sin cambiar la configuración del dispositivo, pasa un `locale` fijo, como `"pt-BR"`, en una compilación de depuración.
+
+</TabItem>
+</Tabs>
+
+Cuando parte del flow sigue apareciendo en el idioma predeterminado, la localización mostrada no tiene traducción para esa parte. Para completar los huecos, [traduce las filas que faltan](add-paywall-locale-in-adapty-paywall-builder#manage-localizations-and-translations) en el Flow & Paywall Builder.
+
+## Selecciona los idiomas que añadirás a un flow \{#select-which-locales-to-add-to-a-flow\}
+
+Para llegar a la mayoría de los usuarios, no necesitas añadir todos los idiomas posibles. Cuando [añadas idiomas](add-paywall-locale-in-adapty-paywall-builder#add-and-set-up-a-locale) en el campo **Select languages**, sigue estas tres reglas:
+
+- Añade un idioma sin región. Por ejemplo, `de` cubre a los hablantes de alemán en Alemania, Austria y Suiza.
+- Solo añade una configuración regional para una segunda traducción de un idioma, como `fr-ca` además de `fr`.
+- Añade todos los idiomas que leen tus usuarios. El SDK no relaciona un idioma con otro, como el catalán con el español. Los hablantes de catalán ven el siguiente idioma preferido que tenga el flow, o el idioma predeterminado.
+
+:::important
+Estas reglas requieren el SDK de Kotlin Multiplatform 4.6 o posterior. Las aplicaciones con cualquier versión del SDK de Adapty entre 4.0 y 4.4 envían un único código de idioma. Sus usuarios pueden ver una localización diferente del mismo flow que los usuarios con SDK 4.6. Conserva todos los códigos que esas aplicaciones envíen, como un `zh` o `pt-br` ya existente.
+:::
+
+### Seleccionar códigos para chino, español y portugués \{#select-codes-for-chinese-spanish-and-portuguese\}
+
+El campo **Select languages** tiene más de un código para chino, español y portugués. Añade los códigos de la tabla:
+
+| Idioma | Añadir | Los usuarios ven |
+|---|---|---|
+| Chino | `zh-hans` y `zh-hant`, no un nuevo `zh`. Solo añade `zh-hk` para una traducción separada de Hong Kong. | `zh-hans` en China y Singapur, y `zh-hant` en Taiwán, Hong Kong y Macao. |
+| Cantonés | `yue`, siempre con `zh-hant` | `yue` en dispositivos configurados en cantonés, y `zh-hant` en dispositivos configurados en chino tradicional. Sin `zh-hant`, los usuarios de iOS con dispositivos en chino tradicional ven cantonés escrito. |
+| Español | `es` y `es-419`, no un nuevo `es-mx` | `es` en España, y `es-419` en Latinoamérica y Estados Unidos. |
+| Portugués | `pt-br` para el portugués de Brasil, y `pt` para el portugués europeo | `pt-br` en Brasil, y `pt` en Portugal. |
+
+Si tu flow está localizado en varias variantes regionales del mismo idioma, incluye también una variante menos específica a nivel regional para cubrir las variedades lingüísticas que no estés soportando explícitamente. Sin este respaldo, los usuarios de iOS de otras regiones ven una variante aleatoria del grupo de idiomas, sin que puedas controlar cuál. Por ejemplo, un usuario con `es-MX` puede ver `es-ar`, `es-co` o `es-es`. Para cubrir a esos usuarios, añade la variante sin región `es` o la variante panamericana `es-419`.
+
+### Comienza con un conjunto de idiomas recomendado \{#start-from-a-recommended-set-of-locales\}
+
+Para planificar las traducciones por etapas, comienza con uno de estos tres conjuntos. Cada conjunto incluye el anterior.
+
+| Conjunto | Idiomas | Total |
+|---|---|---|
+| Mínimo | `en`, `es`, `pt-br`, `fr`, `de`, `it`, `ru`, `ja`, `ko`, `zh-hans`, `zh-hant` | 11 |
+| Extendido | El conjunto mínimo y `tr`, `pl`, `nl`, `sv`, `da`, `no`, `fi`, `uk`, `ar`, `he`, `hi`, `id`, `th`, `vi`, `es-419`, `pt` | 27 |
+| Amplio | El conjunto extendido y `cs`, `sk`, `hu`, `ro`, `el`, `bg`, `hr`, `sl`, `lt`, `lv`, `et`, `ca`, `kk`, `ms`, `fil`, `fa`, `ur`, `bn`, `ta`, `te`, `mr`, `fr-ca` | 49 |
+
+En estos conjuntos, los usuarios ven los siguientes idiomas:
+
+- En el conjunto mínimo, `es` cubre a los hispanohablantes de todos los países, y `pt-br` cubre también a los hablantes de portugués en Portugal.
+- En el conjunto extendido, `es-419` y `pt` son traducciones secundarias. Con ellas, `es` sirve para España y `pt` para Portugal. Traduce `pt` al portugués europeo.
+- Los hablantes de catalán y malayo solo ven su idioma en su propio locale: `ca` o `ms`. El SDK no les muestra español ni indonesio en su lugar.
+
+### Selecciona el idioma predeterminado \{#select-the-default-locale\}
+
+Los usuarios ven el idioma predeterminado cuando el flow no tiene ninguno de sus idiomas. Un flow nuevo comienza con `en` como único idioma y como predeterminado. Para cambiarlo, [establece otro idioma como predeterminado](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale).
+
+Sigue estas tres reglas para el idioma predeterminado:
+
+- Para los usuarios sin un idioma coincidente, selecciona el idioma que la mayoría de ellos entienda. Por lo general, es el inglés, no el idioma de tu mercado principal.
+- Traduce el idioma predeterminado por completo. Los usuarios sin un idioma coincidente ven el flow completo en el idioma predeterminado. Los usuarios con un idioma coincidente ven el flow en su idioma. Cualquier parte sin traducir aparece en el idioma predeterminado.
+- No selecciones un idioma con dos sistemas de escritura, como el chino. Los usuarios del otro sistema puede que no lean el idioma predeterminado.
+
+## Selecciona una estrategia de localización \{#select-a-localization-strategy\}
+
+El parámetro `localizationStrategy` define cómo el SDK selecciona la localización de un flow. Con el valor predeterminado, `AdaptyUILocalizationStrategy.AUTO`, el SDK trata los flows de los dos builders de forma diferente:
+
+- En los flows del Flow & Paywall Builder, las bibliotecas principales del sistema operativo se encargan de seleccionar la localización.
+- En los paywalls del antiguo Paywall Builder, el SDK solo lee el primer idioma de `preferredLocales`.
+
+Para un paywall del antiguo Paywall Builder, el SDK busca una configuración regional con el código completo del primer idioma, luego con versiones más cortas de ese código (`pt-br`, después `pt`), y en caso contrario muestra la configuración regional predeterminada. El SDK ignora los demás idiomas en `preferredLocales`, incluso después de volver a publicar el paywall. Para que el SDK pruebe todos los idiomas en `preferredLocales`, [migra el paywall al Flow & Paywall Builder](convert-paywall-to-flow). Luego sirve el nuevo flow desde un placement de flow.
+
+Para cambiar cómo el SDK hace coincidir los idiomas del usuario con los locales del flow, pasa uno de los siguientes valores en el parámetro `localizationStrategy`:
+
+- `AdaptyUILocalizationStrategy.SYSTEM`: las bibliotecas principales del sistema operativo seleccionan la localización de cada flow y de los paywalls del antiguo Paywall Builder.
+- `AdaptyUILocalizationStrategy.LEGACY`: el SDK solo lee el primer idioma de cada flow. Este valor no recupera la coincidencia exacta del SDK 4.4. No uses `LEGACY` para flows del Flow & Paywall Builder: omite las localizaciones con región o script, como `pt-BR`.
+- `AdaptyUILocalizationStrategy.custom(resolver, fallbackResolver)`: [tu código elige la localización](#pick-a-flows-localization-in-your-own-code).
+
+### Selecciona la localización de un flow en tu propio código \{#pick-a-flows-localization-in-your-own-code\}
+
+:::important
+Un resolver de localización personalizado introduce un retraso durante la carga inicial del flow y crea un punto de fallo adicional. Úsalo con precaución.
+:::
+
+Algunos idiomas tienen varios sistemas de escritura. Por ejemplo, el azerbaiyano tiene una escritura latina y una cirílica. Un flow con `az` solo coincide con el azerbaiyano en su escritura principal, la latina. Cuando un dispositivo indica azerbaiyano en cirílico (`az-Cyrl`) pero no en latino, el flow aparece en su configuración regional predeterminada. Para mostrar `az` en su lugar, o para seleccionar la localización según otras reglas propias, implementa `AdaptyUICustomLocalizationResolver`. Luego pásalo a `AdaptyUILocalizationStrategy.custom` en el parámetro `localizationStrategy`.
+
+```kotlin showLineNumbers
+
+val resolveLocalization = AdaptyUICustomLocalizationResolver { preferredLocales, source ->
+    // Show `az` when the first language is Azerbaijani in Cyrillic script
+    if (preferredLocales.firstOrNull()?.lowercase()?.startsWith("az-cyrl") == true &&
+        "az" in source.locales
+    ) {
+        "az"
+    } else {
+        null // fallbackResolver selects the localization
+    }
+}
+
+AdaptyUI.createFlowView(
+    flow = flow,
+    preferredLocales = preferredLocales,
+    localizationStrategy = AdaptyUILocalizationStrategy.custom(resolveLocalization),
+)
+```
+
+iOS y Android aplican reglas distintas para hacer coincidir idiomas, por lo que el mismo usuario puede ver localizaciones diferentes de un flow en cada plataforma. El SDK invoca tu resolver personalizado en ambas plataformas, de modo que puedes aplicar las mismas reglas de coincidencia.
+
+Las siguientes reglas aplican al resolver:
+
+- El SDK no llama al resolver para un flow con una sola localización. El flow se muestra en esa localización.
+- El SDK llama al resolver con la lista que tu app ha pasado y un `AdaptyUILocalizationSource` con los `locales` del flow y el `defaultLocale` opcional. El SDK también llama al resolver para una lista vacía. Los `locales` no tienen un orden fijo.
+- Para mostrar una localización, devuelve un código de `locales` o `defaultLocale`, escrito exactamente igual, incluidas las mayúsculas: `ar`, no `AR`.
+- Si el resolver devuelve cualquier otro código o `null`, o lanza una excepción, el SDK utiliza el resolver en `fallbackResolver`. Sin `fallbackResolver`, el SDK usa `AdaptyUILocalizationResolver.AUTO`.
+- El SDK llama al resolver de forma síncrona, en el hilo principal.
+- Devuelve el código de inmediato, sin peticiones de red ni otras operaciones lentas: la interfaz de la app no responde hasta que el resolver retorne. Tras un breve timeout, el SDK usa `fallbackResolver` e ignora el código tardío.
 
 ## Estándar de códigos de idioma en Adapty \{#locale-code-standard-at-adapty\}
 
-Los códigos de idioma de Adapty siguen el [estándar BCP 47](https://en.wikipedia.org/wiki/IETF_language_tag): una subtiqueta de idioma y, opcionalmente, una subtiqueta de script o región, separadas por guiones. El uso de mayúsculas o minúsculas depende del contexto en que aparezca el código:
+Adapty utiliza los códigos de idioma según el [estándar BCP 47](https://en.wikipedia.org/wiki/IETF_language_tag): una subtiqueta de idioma y, opcionalmente, una subtiqueta de script o región, separadas por guiones. El campo **Select languages** muestra los códigos en minúsculas: `en` (inglés), `pt-br` (portugués, Brasil), `zh-hans` (chino simplificado) y `zh-hant` (chino tradicional).
 
-- El campo **Select languages** muestra todos los códigos en minúsculas: `pt-br`, `zh-hant`.
-- Los flows publicados desde el Flow & Paywall Builder usan códigos con la región en mayúsculas y el script con la primera letra en mayúscula: `pt-BR`, `zh-Hant`.
-- Los paywalls del antiguo Paywall Builder mantienen todos los códigos en minúsculas: `pt-br`, `zh-hant`.
+## Localizar paywalls y onboardings personalizados \{#localize-custom-paywalls-and-onboardings\}
 
-Los códigos como `en`, `pt` y `es-419` tienen el mismo aspecto en todas partes.
+SDK 4.6 solo modifica las reglas de localización para los flows. Los paywalls y onboardings personalizados funcionan igual que en SDK 4.4.
 
-## Coincidencia de códigos de configuración regional \{#locale-code-matching\}
+### Selecciona el Remote Config de un paywall personalizado por idioma \{#pick-a-custom-paywalls-remote-config-by-language\}
 
-En SDK v4, los flows y los onboardings hacen coincidir los códigos de configuración regional de forma diferente: los flows se localizan mediante el SDK en el dispositivo, mientras que los onboardings los localiza el servidor de Adapty.
-
-### Flows y paywalls
-
-Un paywall que Adapty renderiza se entrega como un flow en el SDK v4, por lo que la regla siguiente aplica a ambos.
-
-La coincidencia es exacta. El SDK compara el código que pasas con los códigos de localización del flow carácter por carácter: no cambia mayúsculas ni minúsculas, no reemplaza guiones bajos (`_`) por guiones (`-`) y no recurre a la subtiqueta de idioma. Para un flow con localización `pt-BR`, solo `pt-BR` coincide: `pt-br`, `pt_BR` y `pt-PT` no funcionan.
-
-Cuando el código no coincide con ninguna localización, el flow se renderiza en silencio en su [configuración regional predeterminada](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale) — el SDK no devuelve un error ni registra ninguna advertencia.
-
-Cuando el código coincide, Adapty fusiona la localización con la predeterminada: las cadenas y recursos que no estén definidos en la localización encontrada se toman de la localización predeterminada.
-
-Omitir el código de idioma no es lo mismo que solicitar la localización predeterminada del flow: el SDK sustituye un `en` fijo. Un flow cuyo idioma predeterminado es `de` seguirá renderizándose en `en` si tiene una localización `en`, y solo recurrirá a `de` cuando no la tenga.
-
-:::warning
-Pasa el código de idioma exactamente como aparece publicado en el flow: `pt-BR`, no `pt-br`, en el campo **Select languages**. Para los paywalls del antiguo Paywall Builder, usa códigos en minúsculas, como `pt-br`.
-
-No pases directamente un identificador de configuración regional de la plataforma. En un dispositivo iOS configurado en Portugués (Brasil), `NSLocale.currentLocale.localeIdentifier` devuelve `pt_BR`, que no coincide con ninguna localización. En un dispositivo Android configurado en Inglés (Estados Unidos), `Locale.getDefault().toLanguageTag()` devuelve `en-US`, que no encuentra un flow que solo tiene `en`. Antes de pasar un identificador de configuración regional de la plataforma, conviértelo a un código que el flow tenga.
-:::
-
-### Onboardings
-
-Los onboardings se localizan en el servidor, y las reglas del servidor admiten otros formatos. Cuando pasas un `locale` a [`getOnboarding`](kmp-get-onboardings):
-
-1. La cadena de configuración regional se convierte a minúsculas y todos los guiones bajos (`_`) se reemplazan con guiones (`-`)
-2. Adapty busca la localización con el código de configuración regional que coincida exactamente
-3. Si no se encuentra ninguna coincidencia, Adapty toma la subcadena antes del primer guión (`pt` para `pt-br`) y busca la localización correspondiente
-4. Si tampoco se encuentra ninguna coincidencia, Adapty devuelve el contenido para la configuración regional predeterminada del onboarding
-
-Esta forma, `pt_BR`, `pt-BR`, y `pt-br` se resuelven todas a la misma localización de onboarding.
-
-## Implementación de localizaciones \{#implementing-localizations\}
-
-En el SDK v4, no pasas un código de idioma al cargar un flow: el SDK carga todas sus localizaciones cuando se construye la vista del flow y aplica una de ellas.
-
-- **Flows y paywalls renderizados por Adapty**: Tu app decide qué código de idioma pasar, como el idioma del dispositivo o el seleccionado por el usuario en tu app. Pásalo como el parámetro `locale` de `createFlowView`. Es opcional — si lo omites, el flow se renderiza en `en`, o en su [idioma predeterminado](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale) cuando el flow no tiene localización en `en`.
-
-  ```kotlin showLineNumbers
-  import com.adapty.kmp.AdaptyUI
-
-  AdaptyUI.createFlowView(flow = flow, locale = "es")
-      .onSuccess { view ->
-          view.present()
-      }
-      .onError { error ->
-          // handle the error
-      }
-  ```
-
-  `createNativeFlowView` y el composable `AdaptyUIFlowPlatformView` aceptan el mismo parámetro opcional `locale`. `view.locale` indica la localización con la que se construyó la vista. Tanto el parámetro `locale` como `view.locale` requieren Kotlin Multiplatform SDK 4.0.1-beta.1 o posterior.
-- **Paywalls personalizados (Remote Config)**: `getFlow` devuelve todas las localizaciones configuradas en `flow.remoteConfigs`. Cada entrada es un `AdaptyRemoteConfig` con un código `locale` y un `dataMap`. Selecciona la entrada que corresponda al usuario con tu propia lógica de respaldo:
+`getFlow` no tiene parámetro `locale`. Para un paywall personalizado, `getFlow` devuelve todas las localizaciones configuradas en `flow.remoteConfigs`. Cada entrada tiene un código `locale` y el contenido del config (`dataJsonString`, o el `dataMap` ya procesado). Elige la entrada que corresponda al usuario, con tu propio mecanismo de respaldo:
 
 ```kotlin showLineNumbers
 
@@ -90,7 +318,20 @@ Adapty.getFlow("YOUR_PLACEMENT_ID")
     }
 ```
 
-Adapty almacena esos códigos `locale` en el formato descrito en [Estándar de código de idioma en Adapty](#locale-code-standard-at-adapty). El SDK no coteja los Remote Configs con un idioma, por lo que corresponde a tu app decidir qué entrada aplicar.
+Adapty almacena esos códigos de `locale` en el formato descrito en [Estándar de código de idioma en Adapty](#locale-code-standard-at-adapty). El SDK no compara los Remote Configs con un locale, por lo que tu app es la que decide qué entrada aplicar.
+
+### Pasa un idioma a un onboarding \{#pass-a-locale-to-an-onboarding\}
+
+<OnboardingDeprecation />
+
+`getOnboarding` mantiene su parámetro `locale` en el SDK 4.6. Cuando pasas un `locale` a [`getOnboarding`](kmp-get-onboardings), el servidor selecciona la localización:
+
+1. La cadena de configuración regional se convierte a minúsculas y todos los guiones bajos (`_`) se reemplazan con guiones (`-`)
+2. Adapty busca la localización con el código de configuración regional exactamente coincidente
+3. Si no se encuentra ninguna coincidencia, Adapty toma la subcadena antes del primer guión (`pt` para `pt-br`) y busca la localización correspondiente
+4. Si tampoco se encuentra ninguna coincidencia, Adapty devuelve el contenido para la configuración regional predeterminada del onboarding
+
+De este modo, `pt_BR`, `pt-BR` y `pt-br` se resuelven todos en la misma localización del onboarding.
 
 </SDKv4>
 
@@ -100,11 +341,11 @@ Adapty almacena esos códigos `locale` en el formato descrito en [Estándar de c
 
 Hay algunos escenarios en los que los códigos de idioma entran en juego — por ejemplo, cuando intentas obtener el paywall correcto para la localización actual de tu app.
 
-Como los códigos de idioma son complicados y pueden variar de una plataforma a otra, nos basamos en un estándar interno para todas las plataformas que soportamos. Sin embargo, precisamente por esa complejidad, es muy importante que entiendas exactamente qué le estás enviando a nuestro servidor para obtener la localización correcta y qué ocurre después — así siempre recibirás lo que esperas.
+Como los códigos de idioma son complejos y pueden variar de una plataforma a otra, nos apoyamos en un estándar interno para todas las plataformas que soportamos. Sin embargo, precisamente por esa complejidad, es muy importante que entiendas exactamente qué le estás enviando a nuestro servidor para obtener la localización correcta y qué ocurre a continuación — de modo que siempre recibas lo que esperas.
 
 ## Estándar de códigos de idioma en Adapty \{#locale-code-standard-at-adapty\}
 
-Para los códigos de idioma, Adapty utiliza una versión ligeramente modificada del [estándar BCP 47](https://en.wikipedia.org/wiki/IETF_language_tag): cada código está formado por subetiquetas en minúsculas separadas por guiones. Algunos ejemplos: `en` (inglés), `pt-br` (portugués de Brasil), `zh` (chino simplificado), `zh-hant` (chino tradicional).
+Para los códigos de idioma, Adapty utiliza una versión ligeramente modificada del [estándar BCP 47](https://en.wikipedia.org/wiki/IETF_language_tag): cada código consta de subetiquetas en minúsculas separadas por guiones. Algunos ejemplos: `en` (inglés), `pt-br` (portugués (Brasil)), `zh` (chino simplificado), `zh-hant` (chino tradicional).
 
 ## Correspondencia de códigos de idioma \{#locale-code-matching\}
 

@@ -27,6 +27,33 @@ El SDK lee los valores una sola vez, cuando crea la vista, por lo que no cambian
 <Tabs>
 <TabItem value="standalone" label="With Compose Multiplatform" default>
 
+<Tabs groupId="kmp-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 o posterior" default>
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+
+viewModelScope.launch {
+    val customTags = mapOf(
+        "username" to "DragonSlayer42",
+        "coins" to "1,250",
+    )
+    val preferredLocales = getDeviceLanguages() // your function, e.g. listOf("pt-BR", "en")
+
+    AdaptyUI.createFlowView(
+        flow = flow,
+        preferredLocales = preferredLocales,
+        customTags = customTags,
+    ).onSuccess { view ->
+        view.present()
+    }.onError { error ->
+        // handle the error
+    }
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
+
 ```kotlin showLineNumbers title="Kotlin Multiplatform"
 
 viewModelScope.launch {
@@ -46,10 +73,53 @@ viewModelScope.launch {
 }
 ```
 
-Para incrustar el flow en un layout de Compose, pasa el mismo parámetro `customTags` al composable `AdaptyUIFlowPlatformView`. Si pasas un mapa `customTags` diferente, el composable crea una nueva vista y los usuarios vuelven a la primera pantalla del flow.
+</TabItem>
+</Tabs>
+
+Para incrustar el flow en un layout de Compose, pasa el mismo parámetro `customTags` al composable [`AdaptyUIFlowPlatformView`](kmp-present-paywalls#embed-in-a-compose-layout). Si pasas un mapa `customTags` diferente, el composable crea una nueva vista y los usuarios vuelven a la primera pantalla del flow.
 
 </TabItem>
 <TabItem value="native" label="Without Compose Multiplatform">
+
+<Tabs groupId="kmp-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```kotlin showLineNumbers title="Kotlin Multiplatform (Android)"
+
+val customTags = mapOf(
+    "username" to "DragonSlayer42",
+    "coins" to "1,250",
+)
+val preferredLocales = LocaleListCompat.getAdjustedDefault().toLanguageTags().split(",")
+
+val nativeView = AdaptyUI.createNativeFlowView(
+    context = context,
+    viewModelStoreOwner = activity,
+    flow = flow,
+    observer = myFlowObserver,
+    preferredLocales = preferredLocales,
+    customTags = customTags,
+)
+```
+
+```kotlin showLineNumbers title="Kotlin Multiplatform (iOS)"
+
+val customTags = mapOf(
+    "username" to "DragonSlayer42",
+    "coins" to "1,250",
+)
+val preferredLocales = NSLocale.preferredLanguages.map { it as String }
+
+val nativeView = AdaptyUI.createNativeFlowView(
+    flow = flow,
+    observer = myFlowObserver,
+    preferredLocales = preferredLocales,
+    customTags = customTags,
+)
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```kotlin showLineNumbers title="Kotlin Multiplatform (Android)"
 
@@ -84,6 +154,9 @@ val nativeView = AdaptyUI.createNativeFlowView(
 </TabItem>
 </Tabs>
 
+</TabItem>
+</Tabs>
+
 Para cambiar el valor de una etiqueta personalizada mientras el flow está abierto, o para usarla en condiciones y transiciones:
 
 1. [Actualiza tu app al SDK de Adapty Kotlin Multiplatform 4.4](migration-to-kmp-sdk-44) o posterior.
@@ -112,7 +185,81 @@ Si tu app ya establece valores de etiquetas personalizadas para paywalls del ant
 
 Recoge el peso y la altura de los eventos `flow_user_input` del flow de onboarding, como se explica en [Procesar datos de flows](kmp-flow-input). Para saber que el usuario llegó a la última pantalla, observa un evento `flow_screen_showed` con `is_last_screen` en `true`, como se explica en [Rastrear vistas de pantalla del flow](kmp-flow-screen-views). Cuando el usuario cierre el flow de onboarding tras esa pantalla, calcula el IMC. Luego crea la vista del paywall y pasa el IMC para el tag personalizado `bmi`.
 
-El método `flowViewDidReceiveAnalyticEvent` analiza los parámetros del evento con la biblioteca `kotlinx.serialization.json`. Si tu proyecto aún no tiene esta biblioteca, añade `org.jetbrains.kotlinx:kotlinx-serialization-json` a las dependencias de tu app. A continuación, implementa los siguientes métodos en el observer que registres con `AdaptyUI.setFlowsEventsObserver`:
+El método `flowViewDidReceiveAnalyticEvent` analiza los parámetros del evento con la biblioteca `kotlinx.serialization.json`. Si tu proyecto aún no tiene esta biblioteca, añade `org.jetbrains.kotlinx:kotlinx-serialization-json` a las dependencias de tu app. Luego implementa los siguientes métodos en el observer que registras con `AdaptyUI.setFlowsEventsObserver`:
+
+<Tabs groupId="kmp-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+
+class MyFlowsEventsObserver(
+    private val scope: CoroutineScope,
+) : AdaptyUIFlowsEventsObserver {
+
+    private val bodyAnswers = mutableMapOf<String, String>()
+    private var reachedLastScreen = false
+
+    override fun flowViewDidReceiveAnalyticEvent(
+        view: AdaptyUIFlowView,
+        name: String,
+        paramsJsonString: String,
+    ) {
+        if (name != "flow_user_input" && name != "flow_screen_showed") return
+
+        val params = Json.parseToJsonElement(paramsJsonString).jsonObject
+        if (name == "flow_screen_showed") {
+            if (params["is_last_screen"]?.jsonPrimitive?.booleanOrNull == true) {
+                reachedLastScreen = true
+            }
+            return
+        }
+        val elementId = params["element_id"]?.jsonPrimitive?.content ?: return
+        val value = params["value"]?.jsonPrimitive?.contentOrNull ?: return
+
+        bodyAnswers[elementId] = value
+    }
+
+    override fun flowViewDidDisappear(view: AdaptyUIFlowView) {
+        // The observer receives events from every flow. Reset `bodyAnswers` and
+        // `reachedLastScreen` whenever a flow disappears, so that the paywall
+        // doesn't open again when the user closes it.
+        val answers = bodyAnswers.toMap()
+        val finished = reachedLastScreen
+        bodyAnswers.clear()
+        reachedLastScreen = false
+
+        // Number inputs send their values as strings.
+        if (!finished) return
+        val weight = answers["weight"]?.toDoubleOrNull() ?: return
+        val height = answers["height"]?.toDoubleOrNull()?.takeIf { it > 0 } ?: return
+
+        val heightInMeters = height / 100
+        val bmi = weight / (heightInMeters * heightInMeters)
+        val bmiText = ((bmi * 10).roundToInt() / 10.0).toString()
+
+        scope.launch { showBmiPaywall(bmiText) }
+    }
+}
+
+suspend fun showBmiPaywall(bmi: String) {
+    Adapty.getFlow(placementId = "bmi_paywall").onSuccess { flow ->
+        AdaptyUI.createFlowView(
+            flow = flow,
+            preferredLocales = getDeviceLanguages(), // your function, e.g. listOf("pt-BR", "en")
+            customTags = mapOf("bmi" to bmi),
+        ).onSuccess { view ->
+            view.present()
+        }.onError { error ->
+            // handle the error
+        }
+    }.onError { error ->
+        // handle the error
+    }
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```kotlin showLineNumbers title="Kotlin Multiplatform"
 
@@ -181,7 +328,10 @@ suspend fun showBmiPaywall(bmi: String) {
 }
 ```
 
-`toString` siempre usa un punto como separador decimal: "22.7". Para usar el separador de la configuración regional del usuario, formatea el IMC con un formateador adaptado a la configuración regional en cada plataforma, como `java.text.NumberFormat` en Android y `NSNumberFormatter` en iOS.
+</TabItem>
+</Tabs>
+
+`toString` siempre usa un punto como separador decimal: "22.7". Para usar el separador de la configuración regional del usuario, formatea el IMC con un formateador adaptado a cada plataforma, como `java.text.NumberFormat` en Android y `NSNumberFormatter` en iOS.
 
 ### Guardar el IMC en el perfil del usuario \{#save-the-bmi-to-the-users-profile\}
 

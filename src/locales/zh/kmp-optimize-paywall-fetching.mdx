@@ -86,11 +86,11 @@ Adapty.getFlow(
 
 `createFlowView` 按以下顺序在三个位置查找布局：
 
-1. 原生 SDK 的磁盘缓存，在应用重启后仍会保留。
-2. 适用于 SDK 4.4 或更高版本的[备用付费墙](kmp-use-fallback-paywalls)文件（前提是在最后一次发布流程之后下载过该文件）。
-3. 通过网络请求 Adapty。即使已预加载，这也需要一次完整的网络往返。每当应用首次展示某个已发布版本的流程时，原生 SDK 都会发起此请求，然后将布局保存到磁盘缓存。
+1. 原生 SDK 的磁盘缓存，该缓存在应用重启后仍会保留。
+2. 适用于 SDK 4.4 或更高版本的[备用付费墙](kmp-use-fallback-paywalls)文件，前提是该文件是在您上次发布流程之后下载的。
+3. 通过网络从 Adapty 获取。这会产生一次网络往返开销，即使已预加载也不例外。原生 SDK 会在应用首次展示每个已发布版本的流程时发起该请求，在 SDK 4.6 及更高版本中，当用户[切换到其他语言环境](kmp-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk)时也会触发。随后，SDK 会将布局保存到磁盘缓存中。
 
-当 `createFlowView` 的 `loadTimeout` 触发时，原生 SDK 不会回退到其他来源，而是再次向 Adapty API 请求布局。`loadTimeout` 不会限制第二次请求。
+当 `createFlowView` 的 `loadTimeout` 触发时，原生 SDK 不会回退：它会再次向 Adapty API 请求布局。`loadTimeout` 不会限制第二次请求的时长。
 
 ### 跳过目标受众分组 \{#skip-audience-segmentation\}
 
@@ -106,9 +106,36 @@ Adapty.preloadFlowsForDefaultAudience(placementIds = listOf("main_paywall"))
 
 流程会从 Adapty 下载图片和视频。若想首屏媒体即时显示，可改为从应用包中加载。如果你已有原生用户引导的素材，这是复用现有资源的好方法。
 
-1. 在 Flow & Paywall Builder 中，为图片或视频设置[自定义媒体 ID](custom-media#custom-media-id)。上传的文件将作为备用资源。
-2. 将文件添加到应用资源目录 `commonMain/composeResources/files/` 中。
-3. 创建 flow 视图时，在 `customAssets` 中为该 ID 传入已打包的文件：
+1. 在流程与付费墙编辑工具中，为图片或视频设置[自定义媒体 ID](custom-media#custom-media-id)。上传的文件将作为备用资源。
+2. 将文件添加到应用资源目录 `commonMain/composeResources/files/` 下。
+3. 创建流程视图时，在 `customAssets` 中为该 ID 传入已打包的文件：
+
+<Tabs groupId="kmp-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```kotlin showLineNumbers
+// "welcome_video" is the custom media ID set in the Flow & Paywall Builder
+val bundledAssets: Map<String, AdaptyCustomAsset> = mapOf(
+    "welcome_video" to AdaptyCustomAsset.localVideoResource(
+        path = Res.getUri("files/videos/welcome.mp4")
+    ),
+)
+
+val preferredLocales = getDeviceLanguages() // your function, e.g. listOf("pt-BR", "en")
+
+AdaptyUI.createFlowView(
+    flow = flow,
+    preferredLocales = preferredLocales,
+    customAssets = bundledAssets,
+).onSuccess { view ->
+    view.present()
+}.onError { error ->
+    // handle the error
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```kotlin showLineNumbers
 // "welcome_video" is the custom media ID set in the Flow & Paywall Builder
@@ -128,20 +155,24 @@ AdaptyUI.createFlowView(
 }
 ```
 
-内置文件会增加应用的下载体积，因此只打包用户首屏看到的媒体资源。
+</TabItem>
+</Tabs>
 
-捆绑的图片会立即显示，但 SDK 仍会在后台下载已上传的图片。
+打包的文件会增加应用的下载体积，因此只打包用户首屏看到的媒体资源。
 
-未捆绑的媒体文件同样会立刻显示：流程布局中包含每张图片（包括视频的静态帧）的低分辨率缩略图，并在完整文件加载完成前持续展示。
+打包的图片无需等待即可显示，但 SDK 仍会在后台下载已上传的图片。
 
-有关 `customAssets` 的完整参考，请参阅[自定义资源](kmp-get-pb-paywalls#customize-assets)。
+未打包的媒体资源同样可以立即显示：流程布局中为每张图片（包括视频的静帧）内置了一份低分辨率预览图，在完整文件加载完成前先行展示。
+
+完整的 `customAssets` 参数说明，请参阅[自定义资源](kmp-get-pb-paywalls#customize-assets)。
 
 ## 针对弱网环境进行优化 \{#tune-for-poor-connectivity\}
 
 对于网络连接持续较差的市场（农村地区、交通枢纽、受路由问题影响的地区）：
 
-- 在每次获取时（首次除外）设置 `fetchPolicy = AdaptyPaywallFetchPolicy.ReturnCacheDataElseLoad`。
+- 除首次请求外，每次获取时都设置 `fetchPolicy = AdaptyPaywallFetchPolicy.ReturnCacheDataElseLoad`。
 - 在 Adapty 看板中为每个版位配置[备用流程](fallback-flows)。
-- 在速度与精准定向之间合理权衡 `loadTimeout`。超时时间越短，用户越早看到备用内容，但备用内容仅面向 **All Users** 目标受众，不考虑市场细分。超时时间越长，定向流程就有更多时间完成加载。
-- [保持流程轻量化](flow-size)，以便布局能更快下载完成。
-- 不要将流程展示与 `Adapty.getProfile()` 绑定在一起。独立调用 `getFlow`，避免因用户画像加载缓慢而阻塞 UI。
+- 在速度与定向精准度之间合理权衡 `loadTimeout`。超时时间越短，用户越快看到备用流程，但备用流程仅面向 **All Users** 目标受众，不考虑市场细分。超时时间越长，定向流程就有更多时间加载。
+- [保持流程轻量](flow-size)，让布局下载更快。
+- 升级至 SDK 4.6 或更高版本。对于来自 Flow & Paywall Builder 的流程，SDK 只会下载默认语言环境以及与 [`preferredLocales`](kmp-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk) 匹配的第一个语言环境的布局。
+- 不要将流程展示与 `Adapty.getProfile()` 绑定。独立调用 `getFlow`，避免因用户画像加载缓慢而阻塞 UI。

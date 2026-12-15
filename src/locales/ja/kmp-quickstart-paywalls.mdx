@@ -57,11 +57,34 @@ Adapty Flow & Paywall Builder で作成したフローまたはペイウォー�
 
 1. `getFlow` メソッドを使用して、[プレースメント](placements) ID から `flow` オブジェクトを取得します。
 
-2. `createFlowView` メソッドを使ってフロービューを作成します。このビューには、表示に必要なUI要素とスタイルが含まれています。フローにビューが設定されていない場合、`createFlowView` はエラーを返します。エラーは `onError` で処理してください。
+2. `createFlowView` メソッドを使用してフロービューを作成します。ビューには、フローを表示するために必要なUI要素とスタイリングが含まれています。フローにビューが設定されていない場合、`createFlowView` はエラーを返します — `onError` で処理してください。
 
 :::important
-ビューを取得するには、[フローまたはペイウォールを公開](builder-save-publish)してください。未公開の編集があるフローまたはペイウォールのステータスは **Dirty** となり、そのプレースメントは最後に公開されたバージョンを引き続き使用します。
+ビューを取得するには、[フローまたはペイウォールを公開](builder-save-publish)してください。未公開の編集があるフローまたはペイウォールのステータスは **Dirty** になり、そのプレースメントは最後に公開されたバージョンを引き続き提供します。
 :::
+
+<Tabs groupId="kmp-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```kotlin showLineNumbers
+Adapty.getFlow("YOUR_PLACEMENT_ID")
+    .onSuccess { flow ->
+        val preferredLocales = getDeviceLanguages() // your function, e.g. listOf("pt-BR", "en")
+        AdaptyUI.createFlowView(flow, preferredLocales = preferredLocales)
+            .onSuccess { view ->
+                view.present()
+            }
+            .onError { error ->
+                // the flow has no view configured, or view creation failed
+            }
+    }
+    .onError { error ->
+        // handle the error
+    }
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```kotlin showLineNumbers
 Adapty.getFlow("YOUR_PLACEMENT_ID")
@@ -79,11 +102,33 @@ Adapty.getFlow("YOUR_PLACEMENT_ID")
     }
 ```
 
+</TabItem>
+</Tabs>
+
 ## 2. フローまたはペイウォールを表示する \{#2-display-the-flow-or-paywall\}
 
-フローを取得したら、あとは数行追加するだけで表示できます。
+フローを取得したら、あとは数行のコードを追加するだけで表示できます。
 
-デバイス画面にビジュアルフローを表示するには、まずビューを作成する必要があります。`AdaptyUI.createFlowView()` メソッドを呼び出してください:
+デバイス画面にビジュアルフローを表示するには、まずビューを作成する必要があります。そのためには、`AdaptyUI.createFlowView()` メソッドを呼び出してください。
+
+<Tabs groupId="kmp-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+ユーザーの言語でフローを表示するには、`preferredLocales` に[ユーザーの言語を渡して](kmp-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk)ください。
+
+```kotlin showLineNumbers
+val preferredLocales = getDeviceLanguages() // your function, e.g. listOf("pt-BR", "en")
+AdaptyUI.createFlowView(flow, preferredLocales = preferredLocales)
+    .onSuccess { view ->
+        view.present()
+    }
+    .onError { error ->
+        // handle the error
+    }
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```kotlin showLineNumbers
 AdaptyUI.createFlowView(flow)
@@ -94,6 +139,9 @@ AdaptyUI.createFlowView(flow)
         // handle the error
     }
 ```
+
+</TabItem>
+</Tabs>
 
 ビューが正常に作成されたら、デバイスの画面に表示できます。各ビューは一度しか使用できません。`dismiss()` を呼び出した後、フローを再度表示するには `createFlowView` を再度呼び出してください。
 
@@ -144,7 +192,51 @@ AdaptyUI.setFlowsEventsObserver(object : AdaptyUIFlowsEventsObserver {
 
 ## 完全な例 \{#full-example\}
 
-以下は、これらのステップをアプリにまとめて統合する方法です。
+以上のすべての手順をアプリに統合する方法を示します。
+
+<Tabs groupId="kmp-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 以降" default>
+
+```kotlin showLineNumbers
+// Set up the observer for handling flow events
+AdaptyUI.setFlowsEventsObserver(object : AdaptyUIFlowsEventsObserver {
+    override fun flowViewDidPerformAction(view: AdaptyUIFlowView, action: AdaptyUIAction) {
+        when (action) {
+            is AdaptyUIAction.CloseAction -> mainUiScope.launch { view.dismiss() }
+            else -> Unit
+        }
+    }
+
+    override fun flowViewDidFinishPurchase(
+        view: AdaptyUIFlowView,
+        product: AdaptyPaywallProduct,
+        purchaseResult: AdaptyPurchaseResult
+    ) {
+        if (purchaseResult !is AdaptyPurchaseResult.UserCanceled) {
+            mainUiScope.launch { view.dismiss() } // or do nothing to let the flow continue
+        }
+    }
+})
+
+// Get and display the flow
+Adapty.getFlow("YOUR_PLACEMENT_ID")
+    .onSuccess { flow ->
+        val preferredLocales = getDeviceLanguages() // your function, e.g. listOf("pt-BR", "en")
+        AdaptyUI.createFlowView(flow, preferredLocales = preferredLocales)
+            .onSuccess { view ->
+                view.present()
+            }
+            .onError { error ->
+                // the flow has no view configured — use custom logic
+            }
+    }
+    .onError { error ->
+        // handle the error
+    }
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```kotlin showLineNumbers
 // Set up the observer for handling flow events
@@ -182,3 +274,6 @@ Adapty.getFlow("YOUR_PLACEMENT_ID")
         // handle the error
     }
 ```
+
+</TabItem>
+</Tabs>
