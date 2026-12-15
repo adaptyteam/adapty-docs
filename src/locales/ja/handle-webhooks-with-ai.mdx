@@ -4,24 +4,29 @@ description: "ウェブフックを使ってサーバーでAdaptyのサブスク
 metadataTitle: "ウェブフックでAdaptyのサブスクリプションイベントを処理する | Adapty ドキュメント"
 keywords: ['adapty webhook', 'サブスクリプションイベント', 'ウェブフック連携', 'サブスクリプションイベントの処理', 'ウェブフックハンドラー', 'ai agent', 'llm']
 ---
+
 Webhookを使うと、サーバーがAdaptyのサブスクリプションイベント（購入、更新、キャンセル、請求エラー、返金）をリアルタイムで受信できます。アクセス権の付与、バックエンドとの同期、ワークフローのトリガーなどに活用できます。このガイドでは、エンドポイントの設定から検証済みの統合テストまでを1ページで説明し、AIコーディングエージェントを使ってハンドラーを自動生成する方法も紹介します。
 
 :::tip
 AIコーディングエージェントを使っていますか？タイトル下の **Copy for LLM** をクリックして、このページ全体をエージェントに貼り付けてください。セットアップ、ペイロード、ハンドラーロジックがすべて含まれています。
 :::
+
 ## Adapty ウェブフックの仕組み \{#how-adapty-webhooks-work\}
 
 - **一方向かつリアルタイム**: イベントが発生すると、Adapty がサーバーに HTTP `POST` を送信します。ポーリング不要です。
 - **2 種類のリクエスト**: インテグレーション保存時に送信される一回限りの確認リクエストと、継続的なサブスクリプションイベントの 2 種類があります。
 - **環境ごとに 1 つの URL**: 本番環境とサンドボックス環境それぞれに別々のエンドポイントを設定します。
 - **各リクエストへの応答が必要**: `2xx` ステータスをすばやく返してください。失敗した場合、Adapty はリトライします。
+
 ## エンドポイントを構築する \{#build-your-endpoint\}
 
 2種類のリクエストを処理する公開HTTPSエンドポイントを作成します。
 
 - **確認リクエスト**: インテグレーションを保存したときに1回送信されます。JSONボディは空（`{}`）です。`2xx` ステータスとJSONボディを返してください。
 - **サブスクリプションイベント**: イベントをボディに含む継続的な `POST` リクエストです。10秒以内に `200` を返し、重い処理は非同期で行ってください。
+
 シークレット文字列を選んで環境変数（例：`ADAPTY_WEBHOOK_SECRET`）として保存してください。リクエストのたびに `Authorization` ヘッダーがその値と一致するか検証し、一致しない場合はリクエストを拒否します。この同じシークレットを、次のステップでダッシュボードに入力します。
+
 ```javascript title="webhook.js"
 
 const app = express();
@@ -61,9 +66,11 @@ app.listen(3000);
 ```
 
 Adaptyはエンドポイントを保存した瞬間に検証リクエストを送信するため、インテグレーションを設定する前にエンドポイントをパブリックなHTTPS URLにデプロイしておいてください。
+
 ### 主なイベントとペイロード \{#key-events-and-the-payload\}
 
 すべてのイベントは同じエンベロープを共有しています。フィールドはイベントタイプ、ストア、有効にしたオプションによって異なります。以下は `subscription_started` イベントの簡略版です。
+
 ```json title="Example event"
 {
   "profile_id": "00000000-0000-0000-0000-000000000000",
@@ -84,7 +91,10 @@ Adaptyはエンドポイントを保存した瞬間に検証リクエストを�
 }
 ```
 
-最もよく扱うイベント:
+ユーザーとイベントを照合するために、各ユーザーの `profile_id` を保存してください。アプリが `identify()` を呼び出す前に Adapty が送信したイベントは、`customer_user_id` が空のままになります。後でユーザーを識別した場合でも、Adapty は customer user ID を含むイベントを再送信しません。
+
+最もよく扱うイベントは以下のとおりです：
+
 | イベントタイプ | 発火タイミング |
 | --- | --- |
 | `subscription_started` | ユーザーが有料サブスクリプションを開始したとき |
@@ -95,21 +105,26 @@ Adaptyはエンドポイントを保存した瞬間に検証リクエストを�
 | `trial_converted` | トライアルが有料サブスクリプションに転換したとき |
 | `billing_issue_detected` | 更新時の支払いが失敗したとき |
 | `subscription_refunded` | サブスクリプションの購入が返金されたとき |
-全イベントの一覧とフィールドの詳細については、[Webhookイベントのタイプとフィールド](https://adapty.io/docs/ja/webhook-event-types-and-fields.md)を参照してください。
+
+すべてのイベントの一覧とフィールドの詳細については、[Webhookイベントの種類とフィールド](https://adapty.io/docs/ja/webhook-event-types-and-fields.md)を参照してください。
 
 :::warning
-`event_datetime` でイベントを並べないでください。これはイベントのビジネス上の発生時刻であるため、イベントが順序どおりに届かなかったり、同じタイムスタンプを持つ場合があります。並べ替えには自分の受信時刻を使用し、`profile_event_id` またはトランザクションIDを使って重複を排除してください。
+1つのアクションから発生した複数のイベントは、任意の順序で届き、タイムスタンプが同じになる場合があります。そのため、`event_datetime` や受信時刻でイベントを並び替えないでください。重複排除には `profile_event_id` またはトランザクションIDを使用してください。
 :::
+
 ## Adapty でウェブフックを設定する \{#configure-the-webhook-in-adapty\}
+
 1. Adapty ダッシュボードで [Integrations → Webhook](https://app.adapty.io/integrations/customwebhook) を開きます。
 2. インテグレーションをオンにします。
 3. **Production endpoint URL** に、デプロイしたエンドポイントの HTTPS URL を入力します。
 4. **Authorization header value for production endpoint** に、エンドポイントが検証に使用するシークレットと同じ値を入力します。Adapty はすべてのリクエストの `Authorization` ヘッダーにこの値を付与して送信します。省略可能ですが、強く推奨されます。
 5. 先にサンドボックスでテストする場合は、**Sandbox endpoint URL** とその **Authorization header value** も入力します。
 6. **Save** をクリックします。Adapty はすぐにエンドポイントへ検証リクエストを送信し、エンドポイントが `2xx` を返すとセットアップが完了します。
+
 送信するイベントの選択、イベント名のマッピング、オプションフィールド（トライアル価格、過去のイベント、アトリビューション、ユーザー属性、Play Store トークン）の有効化については、[Webhook インテグレーションの設定](https://adapty.io/docs/ja/set-up-webhook-integration.md)をご参照ください。
 
 <ZoomImage id="handle-webhooks-dashboard-config.webp" width="700px" alt="Adapty Dashboard webhook integration settings with the production endpoint URL and Authorization header value fields" />
+
 ## AIコーディングエージェントで構築する \{#build-it-with-your-ai-coding-agent\}
 
 このガイドとリファレンスドキュメントをMarkdown形式（任意のページURLに`.md`を追加）でAIコーディングエージェントに渡し、使用しているスタックを伝えて、ハンドラーのひな形を生成させましょう。
@@ -118,6 +133,7 @@ Adaptyはエンドポイントを保存した瞬間に検証リクエストを�
 - [Webhook連携のセットアップ](https://adapty.io/docs/ja/set-up-webhook-integration.md)
 
 プロンプトの例：
+
 ```
 Read these Adapty webhook docs, then write a webhook handler for my Express app:
 verify the Authorization header against ADAPTY_WEBHOOK_SECRET, answer the
@@ -126,6 +142,7 @@ based on event_type.
 ```
 
 The agent writes the handler code, but it can't deploy your endpoint or configure the dashboard — host the endpoint yourself and set the URL and secret in **Integrations → Webhook**.
+
 ## Webhookをテストする \{#test-your-webhook\}
 
 本番環境に移行する前に、サンドボックスでテストしましょう：
@@ -135,7 +152,9 @@ The agent writes the handler code, but it can't deploy your endpoint or configur
 3. インテグレーションの **Last sent events** セクションを開きます。正常に配信されたイベントには **Success** ステータスが表示されます。
 
 **Sending failed** と表示されている場合、サーバーが200〜399の範囲外のステータスを返しています。ステータスにカーソルを合わせると詳細を確認できます。テストの詳細な手順については、[Webhookインテグレーションのテスト](https://adapty.io/docs/ja/test-webhook.md)をご覧ください。
+
 <ZoomImage id="handle-webhooks-test-result.webp" width="700px" alt="Webhookインテグレーションの最終送信イベント一覧。Successステータスの配信済みイベントが表示されています" />
+
 ## 制限事項 \{#limits\}
 
 - **10秒以内に応答すること**: 時間内にレスポンスが返らない場合、Adapty はその試みを失敗とみなして再試行します。

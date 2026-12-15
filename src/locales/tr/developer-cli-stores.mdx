@@ -1,0 +1,324 @@
+---
+title: "Mağaza bağlantı komutları"
+description: "Adapty CLI'ın bir uygulamayı App Store ve Google Play'e bağlayan komutları: bağlantı durumunu okuma, dosyalardan mağaza anahtarlarını yazma, App Store bildirim URL'sini ve Google Play topic'ini alma, depolanan anahtarları doğrulama ve test bildirimi gönderme."
+metadataTitle: "Mağaza Bağlantısı CLI Komutları | Adapty Dokümanları"
+---
+
+Bir uygulamayı terminalden App Store ve Google Play'e bağlayın. `stores` komutları mevcut ayarları gösterir, mağaza anahtarlarını dosyalarından yazar, App Store bildirim URL'sini ve mağaza konsollarına girmeniz gereken Google Play topic'ini verir, saklanan anahtarları Apple veya Google ile doğrular ve test bildirimi gönderir. Bu komutlar, kontrol panelindeki **App settings** > **iOS SDK** ve **Android SDK** mağaza ayarlarını kapsar. Mağazaları CLI aracılığıyla veya kontrol panelinden bağlayabilirsiniz: Adapty MCP sunucusu mağaza anahtarı almaz. Kontrol paneli adımları için [App Store entegrasyonunu yapılandırma](app-store-connection-configuration) ve [Google Play Store entegrasyonunu yapılandırma](google-play-store-connection-configuration) sayfalarına bakın.
+
+CLI'yi henüz kurmadıysanız, [hızlı başlangıç kılavuzunun](developer-cli-quickstart) 1. ve 2. adımlarını izleyin. Sürümünüzü görmek için `adapty --version` komutunu çalıştırın.
+
+Her komut, `adapty apps list` ile elde edilen uygulama ID'sini (UUID) `--app` olarak alır ve API yanıtını `--json` ile yazdırır. Hiçbir yanıt anahtar içermez: her anahtar için çıktı, anahtarın ayarlanıp ayarlanmadığını ve ID'lerini gösterir.
+
+## Yeni bir uygulama bağlama \{#connect-a-new-app\}
+
+App Store'a yeni bir uygulama bağlamak için aşağıdaki komutları sırasıyla çalıştırın:
+
+1. Ne ayarlandığını görmek için `adapty stores status` komutunu çalıştırın. Çıktı, neyin ayarlandığını ve neyin ayarlanmadığını gösterir. Sıra belirtmez: bu listede tamamlanmamış ilk adımdan başlayın.
+2. Uygulamanın Apple bundle ID'sini ayarlamak için [`adapty apps update <app-id> --apple-bundle-id <bundle-id>`](developer-cli-apps) komutunu çalıştırın. Bu komut, uygulama ID'sini `--app` olarak değil, ilk argüman olarak alır.
+3. Apple App ID'yi yazmak için `adapty stores app-store set --apple-app-id` komutunu çalıştırın. Apple App ID, App Store Connect'teki uygulamanın **General** > **App Information** bölümündeki sayısal **Apple ID**'dir.
+4. [Uygulama içi satın alma anahtarını](generate-in-app-purchase-key) yazmak için `adapty stores app-store set` komutunu anahtar dosyası, issuer ID ve key ID ile çalıştırın. Uygulamanın promosyon teklifi anahtarı yoksa ya da aynı key ID'ye sahip biri varsa, Adapty anahtarı promosyon teklifi anahtarı olarak da kaydeder; böylece tek bir anahtar dosyası her iki ayarı da doldurur.
+5. Paylaşılan sırrı yazmak için `adapty stores app-store set --shared-secret-file` komutunu çalıştırın. Paylaşılan sır zorunludur.
+6. App Store sunucu bildirimleri için URL'yi almak üzere `adapty stores status` komutunu çalıştırın: URL `app_store.notifications.url` alanındadır. App Store Connect'te bunu [App Store Server Notifications](enable-app-store-server-notifications) bölümünün **Production Server URL**'si ve **Sandbox Server URL**'si olarak **Version 2** bildirimleriyle ayarlayın. Başka bir sunucu zaten bu bildirimleri alıyorsa, URL'yi değiştirmeden önce [iletmeyi ayarlayın](enable-app-store-server-notifications#raw-events-forwarding).
+7. Bildirimlerin Adapty'ye ulaştığından emin olmak için `adapty stores app-store test-notification`, ardından `adapty stores app-store test-result` komutunu çalıştırın.
+8. [App Store Connect API anahtarını](app-store-connect-api-key) yazmak için `adapty stores app-store set --app-store-connect-key-file` komutunu çalıştırın.
+
+Yalnızca Uygulama İçi Satın Alma anahtarının olmadığı bir yere promosyon teklifi anahtarı eklemek istediğinizde ayrı bir anahtar oluşturun.
+
+Yeni bir uygulamayı Google Play'e bağlamak için önce Google Cloud ve Play Console'da şu adımları uygulayın:
+
+1. [Google API'lerini etkinleştirin](enabling-of-devepoler-api); **Cloud Pub/Sub API** de dahil olmak üzere.
+2. **Pub/Sub Admin** rolüyle bir [hizmet hesabı oluşturun](create-service-account). Adapty, bu hesabın anahtarını kullanarak topic ve push subscription'ı oluşturur.
+3. Play Console'da [hizmet hesabına izinler verin](grant-permissions-to-service-account).
+4. [Hizmet hesabı anahtar dosyasını oluşturun](create-service-account-key-file). Yeni bir hizmet hesabının etkinleşmesi 24 saate kadar sürebilir. Beklememek için [Hesabı hemen etkinleştir](create-service-account-key-file#activate-the-account-immediately) bölümüne bakın.
+
+Then run the commands in this order:
+
+1. [Hizmet hesabı anahtar dosyasını](create-service-account-key-file) yazmak için `adapty stores play-store set` komutunu çalıştırın. Uygulamanın önce Google bundle ID'sine (paket adı) ihtiyacı vardır: bunu ayarlamak için [`adapty apps update <app-id> --google-bundle-id <package-name>`](developer-cli-apps) komutunu çalıştırın. Adapty, anahtarı Google ile doğrular ve kaydeder. Ardından Adapty, kontrol panelinin yaptığı gibi anahtarın Google Cloud projesinde bir Pub/Sub konusu ve bir push aboneliği oluşturur.
+2. Konu adını öğrenmek için `adapty stores status` komutunu çalıştırın. Çıktı konunun oluşturulmadığını gösteriyorsa hizmet hesabına **Pub/Sub Admin** rolünü verin, **Cloud Pub/Sub API**'yi etkinleştirin ve [`adapty stores play-store create-topic`](#adapty-stores-play-store-create-topic) komutunu çalıştırın. Play Console'da konuyu [Gerçek zamanlı geliştirici bildirimleri](enable-real-time-developer-notifications-rtdn) alanına yapıştırın. Sunucunuz Play Console'daki bir konudan bildirimleri zaten okuyorsa, Adapty konusunu oraya koymak mevcut bildirimleri durdurur. Kendi konunuzu korumak için bunun yerine [Adapty uygulaması için o konuya bir abonelik ekleyin](enable-real-time-developer-notifications-rtdn#send-notifications-to-two-adapty-apps); endpoint olarak `play_store.notifications.url` push URL'sini kullanın.
+3. Konudan gelen mesajların Adapty'ye ulaştığından emin olmak için `adapty stores play-store test-notification` komutunu, ardından `adapty stores play-store test-result` komutunu çalıştırın.
+4. Play Console'un bildirimlerini konuya gönderdiğinden emin olmak için Play Console'da **Real-time developer notifications** altındaki **Send test notification** düğmesine tıklayın. 3. adımdaki test bu ayarı doğrulamaz.
+
+## adapty stores status
+
+Bir uygulamanın mağaza bağlantısını gösterir: nelerin ayarlandığını ve nelerin ayarlanmadığını.
+
+```bash
+adapty stores status --app <app-id>
+```
+
+| Flag | Gerekli | Açıklama |
+|---|---|---|
+| `--app` | Evet | Uygulama ID'si (UUID) |
+
+Her mağaza için çıktı; bundle ID'yi, her anahtarın ID'lerini ve anahtarın ayarlanıp ayarlanmadığını, kontrol panelinin birini sakladığı yerlerde (paylaşılan gizli anahtar ve Google anahtarı) geçerlilik işaretini ve kontrol panelinin gösterdiği şekilde bildirim durumunu gösterir. Çıktı, sonraki adım veya sıra bilgisi vermez: sıra [Yeni uygulama bağlama](#connect-a-new-app) bölümündedir.
+
+`notifications.url` her mağaza için uygulamanın bildirim URL'sidir: `app_store.notifications.url`, App Store sunucu bildirim URL'si; `play_store.notifications.url` ise Google Play push URL'sidir. App Store Connect'te App Store URL'sini, **Version 2** bildirimleri ile App Store Server Notifications'ın **Production Server URL** ve **Sandbox Server URL** alanlarına girin.
+
+A received test notification shows as the last test notification of the App Store, or the last notification of Google Play. The test message of `adapty stores play-store test-notification` counts too. To prove that Play Console sends its notifications to the topic, use the test button of **Real-time developer notifications** in Play Console.
+
+`play_store.notifications.topic`, uygulamanın Adapty push aboneliğinin topic'idir. Bu topic'i Play Console'a yapıştırın. `play_store.notifications.topic_created`, Adapty'nin topic'i ve push aboneliğini oluşturup oluşturmadığını belirtir. `false` olduğunda [`adapty stores play-store create-topic`](#adapty-stores-play-store-create-topic) komutunu çalıştırın. Google eksik erişim için bir bağlantı verdiyse, `play_store.notifications.access_url` bu Google Cloud bağlantısını içerir.
+
+## adapty stores app-store set
+
+Bir uygulamanın App Store ayarlarını yazar: Apple App ID, In-App Purchase anahtarı, paylaşılan gizli anahtar, promosyon teklifi anahtarı ve App Store Connect API anahtarı. Komut yalnızca ilettiğiniz ayarları yazar. En az bir ayar iletmeniz gerekir.
+
+```bash
+adapty stores app-store set --app <app-id> \
+  --in-app-purchase-key-file SubscriptionKey_ABC123DEFG.p8 \
+  --in-app-purchase-issuer-id <issuer-id> \
+  --in-app-purchase-key-id ABC123DEFG
+```
+
+| Bayrak | Zorunlu | Açıklama |
+|---|---|---|
+| `--app` | Evet | Uygulama ID'si (UUID) |
+| `--apple-app-id` | Hayır | Apple App ID: App Store Connect'teki uygulamanın sayısal ID'si |
+| `--in-app-purchase-key-file` | Hayır | [In-App Purchase anahtarı](generate-in-app-purchase-key) dosyasının (`.p8`) yolu veya stdin için `-`. `--in-app-purchase-issuer-id` ve `--in-app-purchase-key-id` gerektirir. |
+| `--in-app-purchase-issuer-id` | Hayır | In-App Purchase anahtarının Issuer ID'si. Anahtar dosyası ve anahtar ID'si gerektirir. |
+| `--in-app-purchase-key-id` | Hayır | In-App Purchase anahtarının Key ID'si. Anahtar dosyası ve issuer ID gerektirir. |
+| `--shared-secret-file` | Hayır | [Uygulamaya özel paylaşılan secret](app-store-connection-configuration#enter-the-app-specific-shared-secret) içeren dosyanın yolu veya stdin için `-` |
+| `--promotional-offers-key-file` | Hayır | Promosyon teklifi anahtar dosyasının (`.p8`) yolu veya stdin için `-`. `--promotional-offers-key-id` gerektirir. |
+| `--promotional-offers-key-id` | Hayır | Promosyon teklifi anahtarının Key ID'si. Anahtar dosyası gerektirir. |
+| `--app-store-connect-key-file` | Hayır | [App Store Connect API anahtarı](app-store-connect-api-key) dosyasının (`.p8`) yolu veya stdin için `-`. `--app-store-connect-issuer-id` ve `--app-store-connect-key-id` gerektirir. |
+| `--app-store-connect-issuer-id` | Hayır | App Store Connect API anahtarının Issuer ID'si. Anahtar dosyası ve anahtar ID'si gerektirir. |
+| `--app-store-connect-key-id` | Hayır | App Store Connect API anahtarının Key ID'si. Anahtar dosyası ve issuer ID gerektirir. |
+| `--replace` | Hayır | Ayarlanmış bir anahtarı değiştirir. Bkz. [Onay ve değiştirme](#confirmation-and-replace). |
+| `--yes`, `-y` | Hayır | Yazma işleminden önce sorulan soruyu atlar. Değiştirme işlemi yine de kendi onayını gerektirir: bkz. [Onay ve değiştirme](#confirmation-and-replace). |
+
+Bir In-App Purchase anahtar dosyası her iki ayar için de geçerlidir. `--in-app-purchase-key-file` parametresini `--promotional-offers-key-file` olmadan geçirdiğinizde, Adapty aynı anahtarı ve anahtar ID'sini promosyon teklifi anahtarı olarak da kaydeder; bu kayıt aynı işlemde gerçekleşir. Uygulamada halihazırda ayrı bir promosyon teklifi anahtarı varsa ve bu anahtarın anahtar ID'si, depolanan veya yeni In-App Purchase anahtarının ID'siyle eşleşmiyorsa, Adapty mevcut anahtarı korur ve yalnızca In-App Purchase anahtarını yazar. Farklı bir promosyon teklifi anahtarı yazmak için `--promotional-offers-key-file` parametresini geçirin; bu durumda her anahtar kendi ayarına ayrı olarak kaydedilir.
+
+Adapty, anahtarı kaydetmeden önce Apple ile In-App Purchase anahtarını doğrular. Bunun için Adapty'nin uygulamanın Apple bundle ID'sine ihtiyacı vardır. Paylaşılan gizli anahtar ve promosyon teklifi anahtarı için Adapty yalnızca formatı doğrular. Adapty, App Store Connect API anahtarını kontrol panelinin yaptığı gibi Apple ile doğrulama yapmadan kaydeder. Yanlış bir App Store Connect API anahtarı yalnızca Adapty onu kullandığında, örneğin bir ürün push'unda, ortaya çıkar; bu nedenle kaydetmeden önce issuer ID ve key ID'yi App Store Connect ile karşılaştırın. Bir doğrulama başarısız olduğunda Adapty, komutun hiçbir ayarını kaydetmez. Geçirmediğiniz bir ayar mevcut değerini korur.
+
+To write the App Store Connect API key:
+
+```bash
+adapty stores app-store set --app <app-id> \
+  --app-store-connect-key-file AuthKey_XYZ987WVUT.p8 \
+  --app-store-connect-issuer-id <issuer-id> \
+  --app-store-connect-key-id XYZ987WVUT
+```
+
+The answer of Adapty names each setting that the write saved or kept, in `written`. The command prints these settings, then the store connection status, as `adapty stores status` does. For an app with no promotional offers key, Adapty saves the In-App Purchase key in both settings, with the same key ID, and marks the promotional offers key as the same key as the In-App Purchase key. For an app that has a separate promotional offers key, Adapty saves the In-App Purchase key and keeps the other promotional offers key: `written` names that key and its key ID.
+
+In-App Purchase anahtarını yeni bir anahtar kimliğine sahip bir anahtarla değiştirdiğinizde ve promosyon teklifi anahtarı eski In-App Purchase anahtarını (aynı anahtar kimliği) tutuyorsa, Adapty promosyon teklifi anahtarını da yeni anahtarla değiştirir: `written` her iki ayarı da kaydedildi olarak gösterir. Yalnızca ayrı bir promosyon teklifi anahtarı olduğu gibi kalır.
+
+`--json` ile çıktı, API yanıtıdır: durum ve `written`, her ayar için bir öğe içerir; bu öğelerde `setting`, `result` (`saved` veya `kept`), `key_id` ve promosyon teklifi anahtarı In-App Purchase anahtarıyla aynıysa `same_key_as: "in_app_purchase_key"` bulunur.
+
+## adapty stores app-store check
+
+Apple ile bir uygulamanın kayıtlı App Store anahtarlarını doğrular. Komut herhangi bir şey yazmaz.
+
+```bash
+adapty stores app-store check --app <app-id>
+```
+
+| Flag | Gerekli | Açıklama |
+|---|---|---|
+| `--app` | Evet | Uygulama ID'si (UUID) |
+
+Çıktı, her anahtar için şu sırayla bir sonuç içerir: In-App Purchase anahtarı, paylaşılan gizli anahtar ve promosyon teklifi anahtarı. App Store Connect API anahtarının kontrolü yapılmadığından çıktıda bu anahtar için herhangi bir sonuç yer almaz. Bkz. [Kontrol sonuçları](#check-results).
+
+## adapty stores app-store test-notification
+
+Apple'dan bir uygulama için test App Store sunucu bildirimi göndermesini isteyin.
+
+```bash
+adapty stores app-store test-notification --app <app-id>
+```
+
+| Flag | Gerekli | Açıklama |
+|---|---|---|
+| `--app` | Evet | Uygulama ID'si (UUID) |
+
+Bu komut, Apple bundle ID'sini ve Uygulama İçi Satın Alma anahtarını gerektirir. Genellikle sonuç `pending` olup `test_notification_token` ve `requested_at` değerlerini içerir. `--json` kullanılmadan komut, bir sonraki adımda çalıştırılacak `test-result` komutunu yazdırır.
+
+App Store Connect'te uygulama için **Production Server URL** ayarlanmamışsa, sonuç hemen `not_received` olarak döner ve nedeni `cause` alanında belirtilir.
+
+## adapty stores app-store test-result
+
+App Store test bildirimi sonucunu okur.
+
+```bash
+adapty stores app-store test-result --app <app-id> --token <test-notification-token> --requested-at 2026-12-01T10:00:00Z
+```
+
+| Flag | Zorunlu | Açıklama |
+|---|---|---|
+| `--app` | Evet | Uygulama ID'si (UUID) |
+| `--token` | Evet | `adapty stores app-store test-notification` komutundan alınan `test_notification_token` |
+| `--requested-at` | Evet | `adapty stores app-store test-notification` komutundan alınan `requested_at`: saat dilimi içeren ISO 8601 biçimli zaman |
+
+`status` aşağıdaki değerlerden birini alır:
+
+- `received`: Adapty, istek sonrasında Apple test bildirimini aldı. App Store bildirimleri Adapty'ye ulaşıyor.
+- `pending`: Adapty test bildirimini henüz almadı. Komutu bir dakika sonra tekrar çalıştırın. İstekten beş dakika sonra sonuç `not_received` olarak değişir.
+- `not_received`: `cause` alanı neyi düzeltmeniz gerektiğini gösterir. Apple test bildirimini gönderdiyse ancak Adapty almadıysa, App Store Connect'teki **Production Server URL** değeri `adapty stores status` komutundan çıkan URL değildir.
+
+Apple, test bildirimini yalnızca **Production Server URL**'sine gönderir. **Sandbox Server URL**'sini doğrulamak için bir sandbox satın alma işlemi gerçekleştirin ve bunun Adapty'ye ulaştığından emin olun.
+
+## adapty stores play-store set
+
+Bir uygulamanın [Google hizmet hesabı anahtarını](create-service-account-key-file) yazın.
+
+```bash
+adapty stores play-store set --app <app-id> --service-account-key-file service-account.json
+```
+
+| Flag | Zorunlu | Açıklama |
+|---|---|---|
+| `--app` | Evet | Uygulama ID'si (UUID) |
+| `--service-account-key-file` | Evet | JSON anahtar dosyasının yolu veya stdin için `-` |
+| `--replace` | Hayır | Ayarlanmış anahtarı değiştirir. Bkz. [Onay ve değiştirme](#confirmation-and-replace). |
+| `--yes`, `-y` | Hayır | Yazma işleminden önce sorulan soruyu atlar. Değiştirme işlemi için ayrıca onay gerekir: bkz. [Onay ve değiştirme](#confirmation-and-replace). |
+
+Write işlemi, uygulamanın Google bundle ID'sine (paket adı) ihtiyaç duyar. Adapty, anahtarı kaydetmeden önce Google ile doğrular. Ardından Adapty, kontrol panelinde olduğu gibi anahtarın Google Cloud projesinde bir Pub/Sub topic'i ve uygulamanın Adapty push aboneliğini oluşturur. Servis hesabı bunları oluşturamadığında anahtar kaydedilir, ancak `play_store.notifications.topic_created` değeri `false` olur. Servis hesabına **Pub/Sub Admin** rolünü verin, projesinde **Cloud Pub/Sub API**'yi etkinleştirin ve ardından [`adapty stores play-store create-topic`](#adapty-stores-play-store-create-topic) komutunu çalıştırın.
+
+Bu komut, mağaza bağlantı durumunu yazdırır. `play_store.notifications.topic`, Play Console'a yapıştıracağınız konudur.
+
+:::warning
+Farklı bir Google Cloud projesinden alınan anahtar, uygulamaya yeni bir konu atar. Play Console, siz yeni konuyu yapıştırana kadar eski konuyu tutar; bu süre zarfında hiçbir Google Play bildirimi Adapty'ye ulaşmaz. Canlı bir uygulamanın anahtarını değiştirdikten sonra yeni konuyu hemen Play Console'a yapıştırın.
+:::
+
+## adapty stores play-store create-topic
+
+Saklanan servis hesabı anahtarının Google Cloud projesinde, bir uygulamanın Pub/Sub konusunu ve Adapty push aboneliğini yeniden oluşturur. Bu işlem, kontrol panelindeki tekrarlanan oluşturma işlemiyle aynıdır. `adapty stores status` komutunun konunun oluşturulmadığını gösterdiği durumlarda, servis hesabının rolünü veya API'sini düzelttikten sonra kullanın.
+
+```bash
+adapty stores play-store create-topic --app <app-id>
+```
+
+| Flag | Zorunlu | Açıklama |
+|---|---|---|
+| `--app` | Evet | Uygulama ID'si (UUID) |
+| `--yes`, `-y` | Hayır | Yazma işleminden önce gelen soruyu atla |
+
+Komut, hizmet hesabı anahtarına ihtiyaç duyar. Başarılı olması durumunda komut, `play_store.notifications.topic_created` ile mağaza bağlantı durumunu yazdırır. Oluşturma işlemi yeniden başarısız olursa Adapty, Google'ın nedeniyle birlikte `google_topic_create_failed` yanıtını verir ve komut 4 koduyla çıkar. Anahtar değişmez.
+
+## adapty stores play-store check
+
+Bir uygulamanın kayıtlı Google servis hesabı anahtarını Google ile doğrular. Komut herhangi bir şey yazmaz.
+
+```bash
+adapty stores play-store check --app <app-id>
+```
+
+| Bayrak | Zorunlu | Açıklama |
+|---|---|---|
+| `--app` | Evet | Uygulama ID'si (UUID) |
+
+Çıktı, servis hesabı anahtarı için bir sonuç içerir. Bkz. [Kontrol sonuçları](#check-results).
+
+## adapty stores play-store test-notification
+
+Bir uygulamanın Adapty push abonelik konusuna test mesajı yayınlar.
+
+```bash
+adapty stores play-store test-notification --app <app-id>
+```
+
+| Flag | Zorunlu | Açıklama |
+|---|---|---|
+| `--app` | Evet | Uygulama ID'si (UUID) |
+
+Sonuç, `requested_at` ile birlikte `pending` olarak döner. `--json` kullanılmazsa komut, bir sonraki adımda çalıştırılacak `test-result` komutunu yazdırır.
+
+## adapty stores play-store test-result
+
+Bir Google Play test bildiriminin sonucunu okuyun.
+
+```bash
+adapty stores play-store test-result --app <app-id> --requested-at 2026-12-01T10:00:00Z
+```
+
+| Flag | Zorunlu | Açıklama |
+|---|---|---|
+| `--app` | Evet | Uygulama ID'si (UUID) |
+| `--requested-at` | Evet | `adapty stores play-store test-notification` komutundan gelen `requested_at`: saat dilimi içeren ISO 8601 formatında bir zaman |
+
+`status` değeri, App Store'da olduğu gibi `received`, `pending` veya `not_received` olabilir. Test mesajı Adapty'ye konudan ulaşmadığında, istekten beş dakika sonra `not_received` döner.
+
+:::note
+Test mesajını Google Play değil, Adapty gönderir. `received` sonucu, konudaki mesajların Adapty'ye ulaştığını kanıtlar. Play Console'daki konu ayarını kanıtlamaz. Bu ayarı test etmek için Play Console'da **Real-time developer notifications** bölümündeki test düğmesini kullanın.
+:::
+
+## Sonuçları kontrol etme \{#check-results\}
+
+`adapty stores app-store check` ve `adapty stores play-store check` her anahtar için bir sonuç döner. `--json` ile, `keys` içindeki her öğe `setting`, `result` ve `detail` içerir:
+
+| `result` | Anlamı |
+|---|---|
+| `valid` | Apple veya Google anahtarı kabul etti |
+| `not_valid` | Anahtar çalışmıyor. `detail` nedenini açıklar. Apple veya Google anahtarı reddederse, `--replace` ile yeni bir anahtar yazın. |
+| `not_set` | Kayıtlı anahtar yok |
+| `unavailable` | Apple veya Google yanıt vermedi. Komutu tekrar çalıştırın. |
+
+Paylaşılan gizli anahtar ve promosyon teklifleri anahtarı için `app-store check`, yalnızca formatı doğrular; dolayısıyla `valid` sonucu, Apple'ın değeri kabul ettiğini kanıtlamaz. `adapty stores status` komutundaki paylaşılan gizli anahtarın valid işareti, Apple ile yapılan son makbuz doğrulamasından gelir. Adapty, App Store Connect API anahtarını kontrol panelindeki gibi Apple ile doğrulamaz.
+
+Bir kontrol, test bildirimi ve test sonucu, sonuç ne olursa olsun 0 koduyla çıkar. Sonucu öğrenmek için `--json` içindeki `result` veya `status` değerini okuyun.
+
+## Anahtarlar dosyalardan gelir \{#keys-come-from-files\}
+
+Bir anahtar yalnızca kendi dosyasından veya stdin'den (`-`) gelir; hiçbir zaman bir flag değerinden gelmez. Komut satırına yazılan bir anahtar, kabuk geçmişinde ve işlem listesinde kalır.
+
+Bir CI işinin secret'ından anahtar aktarmak için `-` kullanın:
+
+```bash
+printenv APP_STORE_CONNECT_KEY | adapty stores app-store set --app <app-id> --app-store-connect-key-file - --app-store-connect-issuer-id <issuer-id> --app-store-connect-key-id XYZ987WVUT --yes
+```
+
+- Bayrak değeri olarak verilen bir anahtar, örneğin `--shared-secret=...`, herhangi bir istek yapılmadan önce çıkış kodu 2 ile reddedilir.
+- Dosya yolu yerine verilen bir anahtar da çıkış kodu 2 ile reddedilir.
+- Bir komutun yalnızca bir anahtarı stdin'den gelebilir.
+- Anahtar girişiyle ilgili bir hata, verdiğiniz değeri veya yolu hiçbir zaman yazdırmaz.
+- Girişini reddeden bir `stores` komutu, bayrak değerini veya yazdığınız bir argümanı (bayraklardan önceki argüman dahil) hiçbir zaman yazdırmaz. Örneğin, `adapty stores app-store set <value> --app <app-id>` çıkış kodu 2 ile sonlanır ve hata `<value>` değerini değil, komutu belirtir.
+- Adapty, her anahtarın başındaki ve sonundaki boşlukları ve satır sonlarını, anahtarı doğrulamadan önce kaldırır.
+
+Bir AI aracı bu komutları sizin için çalıştırdığında, anahtar dosyaları ajanın erişiminden uzak tutun: [anahtar dosyalar için izin kuralları ekleyin](store-connection-skill#keep-the-key-files-away-from-the-agent) ve ajana yalnızca her dosyanın yolunu verin.
+
+## Onaylama ve değiştirme \{#confirmation-and-replace\}
+
+`app-store set`, `play-store set` ve `play-store create-topic` komutları yapılacak değişiklikleri gösterir ve yazmadan önce onay ister. Bu soruyu atlamak için `--yes` ekleyin. Kayıtlı bir anahtarın değiştirilmesi için ayrı bir onay gerekir. `--json` kullanıldığında, bir pipe üzerinden veya stdin'den anahtar geldiğinde soruya kimse cevap veremez. Bu durumda komut hiçbir şey göndermez ve kod 6 ile çıkar; `--yes` eklenmedikçe.
+
+Değiştirilen bir anahtar geri yüklenemez. Bu nedenle, zaten ayarlanmış bir anahtarın üzerine yazılması ayrı bir onay gerektirir. `--replace` belirtilmezse, Adapty kayıtlı bir anahtarın üzerine yazmayı `store_key_already_set` hatasıyla reddeder ve hiçbir şeyi değiştirmez. Reddetme mesajı, kayıtlı her anahtarı ayrıntılı olarak belirtir: anahtar ID'si, bir Google anahtarının `private_key_id` değeri veya paylaşılan bir secret'ın ayarlı olduğu bilgisi.
+
+- **CLI soru sorabiliyorsa** (bir terminal var, `--json` yok ve stdin'den anahtar gelmiyor): Bu reddin ardından CLI ikinci kez sorar ve Adapty'nin adlandırdığı saklı anahtarı gösterir. CLI bu soruyu `--yes` ile de sorar. Evet yanıtı verilirse CLI, yazmayı bir değiştirme olarak yeniden gönderir.
+- **Hiç kimse yanıt veremiyorsa** (terminal yok, `--json` var veya stdin'den anahtar geliyor): Komut, `--yes` ile de kod 6 ile çıkar. Mesajda saklı anahtarın adı belirtilir ve hiçbir şey değişmez. Anahtarı değiştirmek için komutu `--replace --yes` ile yeniden çalıştırın.
+
+`--replace` ile komut, ikinci bir soru sormadan kayıtlı anahtarın üzerine yazar; `--replace --yes` ise hiçbir soru sormadan yazar.
+
+## Hatalar \{#errors\}
+
+Adapty bir isteği reddettiğinde, komut 4 koduyla çıkar ve Adapty reddedilen yazma işleminden hiçbir şeyi kaydetmez. `--json` ile `error.code` nedeni, `error.errors` ise ayarı belirtir:
+
+| `error.code` | Ne yapmalı |
+|---|---|
+| `store_key_rejected` | Apple veya Google anahtarı reddetti. Apple anahtarı için anahtar dosyası, issuer ID ve anahtar ID'nin aynı anahtara ait olduğundan emin olun. Google anahtarı için dosyanın bir hizmet hesabının JSON anahtarı olduğundan ve anahtarın ile hizmet hesabının Google Cloud'da silinmediğinden veya devre dışı bırakılmadığından emin olun. |
+| `store_setting_format_invalid`, `store_setting_empty`, `store_key_parts_missing` | Değer, ilgili ayara uymuyor. Örneğin, paylaşılan sır 32 onaltılık karakter değil ya da bir anahtar issuer ID veya anahtar ID'den yoksun. |
+| `store_unavailable` | Apple veya Google yanıt vermedi. Komutu tekrar çalıştırın. |
+| `store_key_already_set` | Bir anahtar zaten kayıtlı ve bu yazma işlemi onu değiştirmiyor. Bu red için komut 4 koduyla çıkmaz: ikinci kez sorar ya da 6 koduyla ve `error.code` `confirm_required` ile çıkar; kayıtlı anahtarlar `error.errors` içindedir. Bkz. [Onay ve değiştirme](#confirmation-and-replace). |
+| `store_bundle_id_missing` | Önce ilgili mağazanın bundle ID'sini [`adapty apps update`](developer-cli-apps) ile ayarlayın. |
+| `store_key_not_set` | Test bildirimi, Google Play test sonucu veya `play-store create-topic` için kayıtlı olmayan bir anahtar gerekiyor. Önce anahtarı kaydedin. |
+| `google_push_subscription_not_set` | Uygulamanın Google Play test bildirimi için Adapty push aboneliği yok. `play-store create-topic` komutunu çalıştırın. |
+| `google_publish_forbidden` | Hizmet hesabı push aboneliğini okuyamıyor veya konuya test mesajı yayınlayamıyor. Google Cloud'da hizmet hesabına, anahtarın bulunduğu projede **Pub/Sub Admin** rolünü verin. Adapty her kayıtta konunun rollerini sıfırladığından, konunun kendisine verilen bir rol kalıcı olmaz. |
+| `app_store_test_notification_token_invalid` | Apple, `app-store test-result` komutunun `--token` değerini reddetti. `app-store test-notification` komutundan gelen `test_notification_token` değerini kullanın. Adapty, token'ı Apple'a yalnızca istekten beş dakika sonra gönderdiğinden, o ana kadar yanlış bir token `pending` döndürür. |
+| `google_topic_create_failed` | Google, konuyu veya push aboneliğini yeniden oluşturmayı reddetti. Mesajda Google'ın nedeni belirtilmiştir. Hizmet hesabının rolünü veya API'sini düzeltin, ardından `play-store create-topic` komutunu tekrar çalıştırın. |
+
+## Düzenleme Hakları \{#edit-rights\}
+
+`status` komutu yalnızca görüntüleme hakkı gerektirir. Diğer tüm komutlar, uygulamanın sahibi olan şirkette düzenleme hakkı gerektirir. Bu durum `app-store check`, `play-store check` ve test bildirimleri için de geçerlidir; çünkü bu komutlar kayıtlı anahtarları kullanarak Apple veya Google'ı çağırır. Uygulamayı görüntüleyebilen ancak değiştiremeyecek bir hesap, çıkış kodu 3 ile birlikte `edit_rights_required` hatası alır ve hiçbir şey değişmez. Yeniden denemeden önce bir şirket sahibinden veya yöneticisinden düzenleme hakları vermesini isteyin. Başka bir şirkete ait uygulama ise yine çıkış kodu 3 ile `permission_denied` hatası döndürür.
+
+## Çıkış kodları \{#exit-codes\}
+
+| Çıkış kodu | Anlamı |
+|---|---|
+| `0` | Başarılı. Bir kontrol, test bildirimi veya test sonucu, sonuç ne olursa olsun `0` ile çıkar. |
+| `1` | Bir soruya hayır dediniz. Hiçbir şey değişmedi. |
+| `2` | Herhangi bir istek yapılmadan önce geçersiz giriş: eksik bir bayrak, bilinmeyen bir bayrak ya da argüman, bayrak değeri olarak verilen bir anahtar, eksik veya boş anahtar dosyası ya da stdin'den iki anahtar |
+| `3` | Token yok, tokenın erişemediği bir uygulama veya düzenleme yetkisi yok |
+| `4` | Adapty isteği reddetti. `--json` çıktısındaki `error.code` nedeni belirtir. |
+| `5` | CLI, Adapty'ye ulaşamadı veya yanıt gelmedi. Yazma işlemi gerçekleşmiş olabilir: yazma işlemini yeniden denemeden önce `adapty stores status` komutunu çalıştırın. |
+| `6` | Komut, kimsenin veremeyeceği bir onay gerektiriyor. Hiçbir şey değişmedi. `--yes` ile ya da bir anahtarı değiştirmek için `--replace --yes` ile tekrar çalıştırın. |
+| `130` | Bir soru sırasında komutu Ctrl+C ile durdurdunuz. Hiçbir şey değişmedi. |
+
+Bir AI aracının bu komutları sizin için çalıştırmasını sağlamak için bkz. [Mağaza bağlantısı için agent skill](store-connection-skill).

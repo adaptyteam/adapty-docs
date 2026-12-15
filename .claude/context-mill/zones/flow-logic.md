@@ -112,6 +112,8 @@ renders the finished flow in an app (that's `sdk-flows-display` for `getFlow`/re
   "fallback" were rejected, because "fallback" means only a custom element's fallback content.
   - **Updated 2026-11-29 (builder behavior and device tests).** The four condition editors are
     conditional actions, visibility, conditional text, and element states (custom and Disabled).
+    **Updated 2026-12-13:** a fifth, the conditional screen background, takes `sdk.version` too;
+    `onboarding-variables` now says "five editors" and `paywall-head-picture` links the guide.
     The text and state articles link to the guide. Two comparisons: **This version and above** (≥) and **Below this
     version** (<); picking `sdk.version` presets ≥. The value is a list (4.4 marked **Latest**, down
     to 4.0; it grows only when a feature needs a newer SDK) or free entry `major.minor[.patch]`; a
@@ -206,8 +208,9 @@ renders the finished flow in an app (that's `sdk-flows-display` for `getFlow`/re
   Google Play offer with a free trial and then a paid phase. Empty / `false` when no paid phase exists:
   a trial-only offer, any iOS free trial (StoreKit offers have one phase), and a trial + intro Google
   Play offer on an Android SDK older than 4.4.2, which sends the first phase only. Guard the intro line
-  with `has_intro_price`. Which cross-platform SDK versions bundle native Android 4.4.2 is open as of
-  2026-11-27.
+  with `has_intro_price`. Settled 2026-12-13 (SDK fact check; `onboarding-variables` callout): the
+  trial + intro case needs native Android 4.4.2, React Native, Capacitor, Unity or Kotlin Multiplatform
+  4.4.0, or Flutter 4.4.1.
 - **There is no `Offer required` publish issue (2026-11-27, builder code).** An `offer_*` or `intro_*`
   variable on a product without an offer publishes; the SDK resolves eligibility and the value is empty
   when the user has no offer. The issue went away with the per-screen product registry (2026-09-17).
@@ -365,17 +368,17 @@ or developer can see and click.
 | flow-screen-transitions | — | marketer, dev | 3 | tutorial |
 | flow-sdk-version-branching | how-to | marketer, dev | 8 | tutorial |
 | flow-show-hide-animations | — | marketer, dev | 6 | tutorial |
-| flow-size | — | marketer, dev | 8 | tutorial |
+| flow-size | — | marketer, dev | 9 | tutorial |
 | flows-and-paywalls | entry | marketer, dev | 2 | tutorial |
 | import-from-figma | how-to | marketer, dev | 12 | tutorial |
 | migrate-to-flows | migration | marketer, dev | 8 | tutorial |
-| onboarding-actions | — | marketer, dev | 26 | tutorial |
+| onboarding-actions | — | marketer, dev | 28 | tutorial |
 | onboarding-element-visibility | — | marketer, dev | 6 | tutorial |
 | onboarding-flow-tutorial | — | marketer, dev | 10 | tutorial |
 | onboarding-navigation-branching | — | marketer, dev | 4 | tutorial |
-| onboarding-variables | — | marketer, dev | 11 | tutorial |
+| onboarding-variables | — | marketer, dev | 12 | tutorial |
 | paywall-builder-templates | — | marketer, dev | 7 | tutorial |
-| paywall-device-compatibility-preview | — | marketer, dev | 4 | tutorial |
+| paywall-device-compatibility-preview | — | marketer, dev | 5 | tutorial |
 | paywall-features-per-product | — | marketer, dev | 10 | tutorial |
 | paywall-onboarding-builder-deprecation | migration | marketer, dev | 5 | tutorial |
 | paywall-product-block | — | marketer, dev | 18 | tutorial |
@@ -423,16 +426,23 @@ or developer can see and click.
 
 ## Ripple rules
 
-- **The custom element Data section (added 2026-12-09).** The builder settings of a custom element
-  (**Payload**, **Variables** rows, the **Include in Localizations** checkbox) are written once in
-  `flow-custom-elements#data`. The same behavior shows in: the read and send sections of
-  `ios-flow-custom-elements` and `android-flow-custom-elements` (code), the "Exchange values with the flow"
-  section of the five wrapper `*-flow-custom-elements` pages (links only), the two-ways table in
+- **Custom element data (added 2026-12-09, updated 2026-12-11).** The data settings of a custom element
+  are written once in `flow-custom-element-data`, a separate article since 2026-12-09 (review of
+  PR #1042): the read-only **Payload** items, the equations of the **Variables** section (read
+  `goal = user_goal`, save `user_age = age`, **Both ways** `zoom <-> map_zoom`), the **Include in
+  Localizations** checkbox, the publish limits, and renaming after an app release. Its terms: "Payload
+  item", "equation" (not "row"), "custom variable" (not "flow variable"), and "a variable from your
+  native view code" (not "field name"). Other pages link to its sections and don't repeat its builder
+  steps. `flow-custom-elements` owns adding a custom element, its fallback content, and the Type and ID.
+  The same behavior shows in: the read and send sections of `ios-flow-custom-elements` and
+  `android-flow-custom-elements` (the code; the wrapper pages and the recipes link to these two pages),
+  the "Pass data between the flow and the native view" section of the five wrapper
+  `*-flow-custom-elements` pages (links only), the comparison of the app message and the message from the native view in
   `flow-app-values#send-values-from-a-custom-element`, the On app value text of `onboarding-actions`, the
-  config shape in `developer-cli-flows#custom-element-data`, the shared intro snippet
+  config shape in `developer-cli-flows#custom-element-data-in-a-flow-config`, the shared intro snippet
   `FlowCustomElementsIntro.mdx`, and the recipe setup snippet `CustomElementInputBuilderSetup.mdx` with the
-  seven `*custom-element-input` recipes. A change of a field rule, a direction, or the send call moves all of
-  them.
+  seven `*custom-element-input` recipes. A change of a Payload or equation rule, an equation direction, or
+  the send call moves all of them.
 - **`flow-funnel` ↔ `flow-metrics` ↔ the seven `*-flow-screen-views` guides (added 2026-10-02).**
   `flow-metrics` points at the funnel twice (intro, and the "not a per-screen funnel" paragraph under
   Metrics controls), and every `<platform>-flow-screen-views` guide in `sdk-flows-display` opens with a tip
@@ -646,11 +656,11 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
 | "explain why Continue is greyed out", "show a message when the button is disabled", "disable two buttons together", "condition on another element", "States tab", "is the field focused" | `element-states-in-conditions` (2026-11-16). Traps: **Selected** yields to **Disabled** (one state at a time; rule in `flow-design`'s `builder-element-states`), so "which option did users pick" is the group variable on the **Elements** tab, not the state; the canvas shows a state only after the user activates it in the element's **States** section; a condition written outside the builder as a bare comparison saves and validates, but its editor's **Add Condition** does nothing until visibility is switched away and back. **Disabled**, **Active**, and custom states have no variable: the **States** tab is the only route to them. |
 | "hide an element for some users", "show only if the user is on trial", "progress bar", "step indicator", "spinner while the answer is processed" | Element-shaped tickets that are really behaviour: a state-based rule is `onboarding-element-visibility` (which also settles precedence against a Show/Hide *action* in `onboarding-actions`); progress/loading elements are `builder-loaders-and-progress-bars` because they are driven by flow state. Neither is `flow-design`. **Corrected 2026-11-18:** "show only if the user is on trial" is not a visibility rule. A condition can't read what the user owns (a subscription, a tier, an access level, a trial), because conditions read only custom variables, product variables, and element states (`onboarding-actions`: a condition can't read a profile attribute; since 2026-12-04 it can read a custom tag through **Set by the app**, but only the value the app sends, never the tag resolver value). `is_free_trial` is the product's offer eligibility, not the user's state. Build a separate flow per group and show it to an audience on the placement. `onboarding-actions` carried the counter-example "If not Premium, is the user on a Trial?" until 2026-11-18. |
 | "the product name on the card is wrong", "the flow shows the App Store name, not ours", "show how many coins a pack gives" | `onboarding-variables`. On a device, `prod_title` is the store's localized product name (on iOS, StoreKit's `displayName`), never the Adapty product name. The flow gets `localizedTitle`, and the product data the SDK passes to the flow carries no Adapty product name (AdaptySDK-iOS `origin/master`, 2026-11-18: `Sources.UIBuilder/cue/jsBridge.SDKProducts.cue`, `Sources/StoreKit/Entities/AdaptyProduct.swift:35-37`). The `prod_title`-to-`localizedTitle` mapping itself is builder code, not read. The canvas differs: it resolves the catalog title (see the preview row below). No product variable carries a virtual currency amount (builder code, 2026-11-17). So "500 diamonds" is typed text, the store's display name through `prod_title`, or a custom tag, and nothing keeps any of them in sync with the amount in **Link Products**. |
-| "price renders empty", "trial price missing for some users", "localized price in body text", "variable name with dots" | `onboarding-variables`. The usual cause is not a typo: offer variables resolve to empty for users who aren't eligible for that offer, so the text needs a fallback. **Ask which surface the reporter is looking at first** — that is the runtime answer, and in the builder preview the three offer values never resolve at all (see the preview row below), so a ticket filed from the canvas has a different answer from one filed against a device. |
+| "price renders empty", "trial price missing for some users", "localized price in body text", "variable name with dots" | `onboarding-variables`. The usual cause is not a typo: offer variables resolve to empty for users who aren't eligible for that offer, so the text needs a fallback. **Ask which surface the reporter is looking at first** — that is the runtime answer, and in the builder preview the three offer values never resolve at all (see the preview row below), so a ticket filed from the canvas has a different answer from one filed against a device. Device-side price display (iOS formats `*_price_per_*` itself, so `zł` and `PLN` can share a screen; Android rounds per-period prices up, iOS to the nearest cent; prices stay empty until the store loads them; one product and offer per text element, or publishing is blocked) is `onboarding-variables#how-prices-appear-on-the-device` (2026-12-13). A variable inside text can take its own bold, italic, underline, strikethrough, color or font (same article; it used to say it couldn't). |
 | "monthly/yearly toggle", "segmented control", "highlight one plan and hide the rest", "slide-up plan picker", "features per tier", "crossed-out price", "percent-off badge" | The recipes, chosen by mechanic rather than by look: `paywall-with-tabs` (multiple product groups on one screen), `show-plans-bottom-sheet` (Show/Hide action), `paywall-features-per-product` (condition on the selected product), `strikethrough-price` (product-variable binding). `flow-builder-recipes` is the index if the ticket is vague, and every one of them assumes the base screen from `basic-paywall-screen` already exists. |
-| "push the change to users", "does saving make it live", "draft vs published", "flow status", "publish blocked/publish error", "swap a font without breaking older app builds" | `builder-save-publish` — saving is not publishing, and the "Flow status" table decodes the Flows-page column. **The canonical block list moved to `flow-common-issues` on 2026-08-13** (see Ripple rules); `builder-save-publish#troubleshooting` survives as a cross-link, so route a "publish blocked" ticket to `flow-common-issues` directly. Font/asset availability is an app-version compatibility constraint documented here and in `paywall-builder-templates`, not a typography question for `flow-design`: custom fonts do **not** ship with the flow, so changing one on a published flow means duplicating it and targeting the copy at app versions that bundle the file. |
-| "test on device", "QR code", "prices are wrong in the preview", "iPad view", "check it before publishing" | `paywall-device-compatibility-preview`. **The two preview surfaces resolve different things, and conflating them is how this row was wrong until 2026-08-24.** Test-on-device can't reach the stores, so its prices aren't real — expected, not a bug, and `migrate-to-flows` carries a near-duplicate of that caveat. The in-dashboard canvas is not the same: `prod_title`, `prod_price` and `prod_price_per_*` do resolve, from the Adapty catalog in USD, so "the preview shows the wrong price" there usually means "the canvas shows the catalog USD price, not the localized store price". What the canvas genuinely cannot resolve is the three offer values — `offer_price`, `offer_billing_period`, `offer_full_duration` render as `{{token}}`s by design — while `is_free_trial` / `is_pay_up_front` / `is_pay_as_you_go` do resolve from the card's bound offer and can be simulated per element with **Preview as**. All of this lives in `paywall-device-compatibility-preview#preview-products-and-offers`. |
-| "where users drop off", "which screen loses users", "screen funnel", "drop-off per screen", "funnel per flow version", "why is the funnel empty", "N routes / N variants" | `flow-funnel` (2026-10-02). Per-screen path funnel on the flow's **Funnel** tab, one published version at a time. Not the account-level `analytics-funnels` chart (installs → paywall → trial → paid), which tickets also call "the funnel". A branched flow shows screens of different branches as one step with an **N routes** / **N variants** badge; branches of unequal length put the same screen on two steps — a known v1 limit, not a bug to file. |
+| "push the change to users", "does saving make it live", "draft vs published", "flow status", "publish blocked/publish error", "swap a font without breaking older app builds" | `builder-save-publish` — saving is not publishing, and the "Flow status" table decodes the Flows-page column. **The canonical block list moved to `flow-common-issues` on 2026-08-13** (see Ripple rules); `builder-save-publish#troubleshooting` survives as a cross-link, so route a "publish blocked" ticket to `flow-common-issues` directly. Font/asset availability is an app-version compatibility constraint documented here and in `paywall-builder-templates`, not a typography question for `flow-design`: custom fonts do **not** ship with the flow, so changing one on a published flow means duplicating it and targeting the copy at app versions that bundle the file. Added 2026-12-13 in `builder-save-publish`: an app loads only published flows, so a TestFlight test needs a publish to a placement only the test build requests (or a published copy of a live flow); a publish ships every saved draft edit, and a builder fix from Adapty reaches users only after a republish; **Publishing** usually takes up to 20 minutes, and edits saved meanwhile (**A version is currently being published**) need another publish. `copy-flows`: no copy to an app of another Adapty account, and the target app's code must handle the same custom element Types and IDs and Timer IDs, which Import review doesn't list. |
+| "test on device", "QR code", "prices are wrong in the preview", "iPad view", "check it before publishing" | `paywall-device-compatibility-preview`. **The two preview surfaces resolve different things, and conflating them is how this row was wrong until 2026-08-24.** Test-on-device can't reach the stores, so its prices aren't real — expected, not a bug, and `migrate-to-flows` carries a near-duplicate of that caveat. The in-dashboard canvas is not the same: `prod_title`, `prod_price` and `prod_price_per_*` do resolve, from the Adapty catalog in USD, so "the preview shows the wrong price" there usually means "the canvas shows the catalog USD price, not the localized store price". The offer values (`offer_price`, `offer_billing_period`, `offer_full_duration`, `offer_price_per_*`, `intro_*`) show example values on the canvas, marked by a dotted underline and an **Example value** tooltip; a free trial is always `$0.00` for `1 week`, and braces appear only for a product with no price (`paywall-device-compatibility-preview` since docs PR #989, and `flow-common-issues#an-offer-price-shows-an-example-value-on-the-canvas` since 2026-12-13, which replaced the `#an-offer-price-is-empty-in-the-preview` anchor; this row used to say they render as `{{token}}`s by design). Meanwhile `is_free_trial` / `is_pay_up_front` / `is_pay_as_you_go` do resolve from the card's bound offer and can be simulated per element with **Preview as**. All of this lives in `paywall-device-compatibility-preview#preview-products-and-offers`. Test on device also doesn't read offer eligibility from the store and doesn't report `flow_user_input`, so offer text and input events need an app build, with an eligible sandbox account for offers (`paywall-device-compatibility-preview`, Test on device note, 2026-12-13). |
+| "where users drop off", "which screen loses users", "screen funnel", "drop-off per screen", "funnel per flow version", "why is the funnel empty", "N routes / N variants" | `flow-funnel` (2026-10-02). Per-screen path funnel on the flow's **Funnel** tab, one published version at a time. Not the account-level `analytics-funnels` chart (installs → paywall → trial → paid), which tickets also call "the funnel". A branched flow shows screens of different branches as one step with an **N routes** / **N variants** badge; branches of unequal length put the same screen on two steps — a known v1 limit, not a bug to file. Added 2026-12-13: the funnel covers one flow in every placement that shows it, so A/B-test flows are compared one at a time or with `adapty flows funnel get`; the **Type** column marks paywall screens with a purple icon; `flow-metrics` adds up all published versions, and its Completions count a visit to any last screen (a screen with nowhere further to go, several in a branched flow; each version keeps the last screens it was published with). |
 | "what counts as a flow view", "conversion looks wrong", "revenue vs proceeds", "ARPPU/ARPAS", "cohort by install date" | `flow-metrics` — definition questions, answered by the article's own prose (there is no registered metrics spec; see Sources of truth). Shares vocabulary with `paywall-metrics` (`paywalls-legacy`) and `placement-metrics` (`placements-and-audiences`), which is why a new revenue field lands in all of them at once. |
 | "change copy without an app release", "hard-paywall flag", "server-driven values", "per-locale JSON" | `customize-flow-with-remote-config` for authoring the JSON. Reading it at runtime (`remoteConfig` dictionary vs `jsonString`, `remoteConfigs` on the flow) is `sdk-flows-manual` — a different zone from the one that renders the flow. |
 | "flow won't load without internet", "offline flow", "fallback file was generated for another SDK version" | `fallback-flows` for downloading and scoping the file; wiring it into app code is `sdk-flows-display`'s fallback family. The SDK-version stamp on the file is the usual cause of "the fallback loads but looks wrong". |
@@ -667,8 +677,8 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
 
 ## Gaps and misses
 
-- **Custom element data (2026-12-09).** The native view reads values from **Payload** and **Variables** and sends
-  values to flow variables. Read from public SDK source: AdaptySDK-iOS 4.4.0
+- **Custom element data (2026-12-09).** Native view code reads values from the **Payload** and **Variables** sections and sends
+  values to custom variables. Read from public SDK source: AdaptySDK-iOS 4.4.0
   `Sources.UIBuilder/UIBuilder/Public/AdaptyUICustomElementContext.swift` (`payloadDictionary`,
   `attributedString(_:)`, `textView(_:)`, `asset(_:)`, `imageView(_:)`, `variableValue(_:byKey:)` with Bool,
   Int32, UInt32, Double, String, and `sendMessage(_:)`), and AdaptySDK-Android 4.4.0 to 4.6.0
@@ -679,7 +689,7 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   log warning come from the product decisions of 2026-12-09, not from shipped code. Not verified on a
   device: the read and send samples of the iOS and Android pages and recipes, the log text of the
   warning, and the redraw of a SwiftUI view on a variable change. The wrapper pages link to the native
-  guides and claim no tested wrapper send; a Flutter device run is pending. The **Payload** and **Variables** lists are below **ID**. Their labels and the controls **Create field**,
+  guides and claim no tested wrapper send; a Flutter device run is pending. The **Payload** and **Variables** sections are below **ID**. Their labels and the controls **Create field**,
   **Value Type**, **Include in Localizations**, **One way**, **Both ways**, and **Missing** have yet to
   be checked against a released builder.
 - **App values (2026-12-03).** New article `flow-app-values` (developer side: message format, write rules,
@@ -861,14 +871,18 @@ needed in place.
   **Ripple:** `builder-number-picker` now points the BMI calculation to `flow-formulas` (changed with the formulas
   page). `flow-custom-tags` (the BMI use case and the BMI example in the `<platform>-flow-custom-tags` guides) still
   calculates a BMI in app code and passes it through a custom tag; that stays valid, but a formula now does it in
-  the flow.
+  the flow. Applied 2026-12-13: `flow-custom-tags` and the `FlowCustomTagsBmiIntro` snippet (all seven
+  `<platform>-flow-custom-tags` pages) now say a result from answers in the same flow needs a formula, not app code.
+  `flow-formulas` says formulas and Date variables work on every Adapty SDK that displays flows (v4.0 and later).
 - **Formulas, second round (2026-11-25, builder and transformer code before release).** The **Expression** field
   is a code editor: references show as chips (**Weekly · prod_price** for a product), typing `{{` opens hints that
   fit the cursor, and **Insert variable** has four tabs: **Functions**, **Elements**, **Products**, **Custom**. A
   formula reads the price and `prod_price_per_day|week|month|year` of any catalog product, and the per-period prices
   of the selected product. The builder adds a read catalog product to the end of the list of products of each screen
   that reads the formula (texts and conditions, through other formulas, and on the host screens of a reusable
-  component), with no offer; it never removes the entry. A per-period price uses the text table (a month is 30 days,
+  component), with no offer; it never removes the entry. Since 2026-12-13 `flow-formulas` says that while the
+  entry stays, the product can't be deleted from the catalog (a current or published version that binds it,
+  archived flows included, blocks the delete; backend code), and `delete-product` gives the release steps. A per-period price uses the text table (a month is 30 days,
   30/7 weeks), the same as the price variables in `onboarding-variables`; the builder preview takes the period from
   the product's **Subscription duration**, so a product without one has no preview value. New functions
   `daysBetween`, `weeksBetween`, `monthsBetween`, `yearsBetween` give a Number (whole units, negative when `end` is
@@ -888,6 +902,25 @@ needed in place.
 - **Same-screen updates.** Texts and visibility that read a picker's `.value` re-evaluate when the wheel settles
   (code); not run on a device.
 - **On Changed** is dropped at publish for every input (see `flow-design` Gaps); `onboarding-actions` still lists it.
+
+**Verified 2026-12-10 while documenting picker answers in text elements (builder code and transformer code,
+2026-12-10; the developer's answers).** Labels and display rules are in `flow-design` Gaps.
+
+- **Only text elements format a picker answer.** Since the publish-side change of 2026-12-10, a Date, Time, or Date &
+  Time picker's `.value` in a text element shows as a date or time. In a **Show alert** title or message, an
+  **Open URL** address, and a **Set Variable** value, it stays Unix milliseconds, and publishing shows no warning
+  (the action check refuses only Date variables and formulas). Documented in `builder-inputs-and-forms` and
+  `flow-common-issues#a-date-or-time-from-a-picker-shows-as-a-number`.
+- **Republish, per publication.** A flow last published before 2026-12-10 shows the number until it is published
+  again; no SDK update (developer, 2026-12-10; the `date_time` converter is in AdaptySDK-iOS since tag 4.0.0
+  (`Schema.AnyConverter.swift`; `Schema.Converter.swift` from 4.2.2); the Android SDK was not checked). **Publish to Live** is disabled after a
+  publish until an edit; selecting a format in the text's menu writes to the text node, so it counts (developer,
+  2026-12-10). Other unpublished edits go live with it.
+- **Preview values.** On the Variables panel's **Elements** tab, a picker answer takes `DD.MM.YYYY`, `HH:mm`, or
+  `DD.MM.YYYY HH:mm`, the field's placeholder, with two digits in each part and a real date and time. Other text shows
+  on the canvas as typed; no value shows the `{{<id>.value}}` token. Canvas texts format Short, Medium, and Long
+  with the browser, so punctuation can differ from the device.
+- **App code unchanged.** The input callback still delivers Unix milliseconds; the `*-flow-input` articles stay.
 
 **Verified 2026-11-18 for the virtual currency top-up recipe** (AdaptySDK-iOS 4.4.0, AdaptySDK-Android
 4.4.0, builder code read 2026-11-17).

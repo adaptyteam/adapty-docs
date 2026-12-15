@@ -1,0 +1,118 @@
+---
+title: "Migrer le SDK Adapty Unity vers v4.6"
+description: "Migration vers le SDK Adapty Unity v4.6 : passez les langues de l'utilisateur à CreateFlowView au lieu d'une seule locale, et vérifiez différemment ce que voient les utilisateurs."
+metadataTitle: "Migration vers le SDK Adapty Unity v4.6 | Documentation Adapty"
+---
+
+Pour mettre à jour votre application depuis le SDK Adapty Unity 4.4 vers la version 4.6, installez le SDK 4.6.0 et appliquez chaque modification décrite dans ce guide. Une application en version 4.3 ou antérieure doit d'abord appliquer les [changements v4.4](migration-to-unity-sdk-44).
+
+Dans la version 4.6, `AdaptyUI.CreateFlowView` requiert une liste de langues dans son paramètre `preferredLocales`, au lieu d'un code de langue optionnel dans un appel `SetLocale`. Le SDK [sélectionne une localisation du flow à partir de cette liste](unity-localizations-and-locale-codes).
+
+:::warning
+Si vous ne modifiez pas votre code, l'application ne se compilera pas. Le SDK 4.6 requiert [`preferredLocales`](#replace-setlocale-with-the-users-languages) dans chaque appel `CreateFlowView`.
+
+Après avoir ajouté `preferredLocales`, le SDK 4.6 fait correspondre les langues de l'utilisateur aux locales de vos flows de manière plus précise. En conséquence, [la locale visible par les utilisateurs existants peut changer](#what-users-see-after-the-update).
+:::
+
+## Référence rapide \{#quick-reference\}
+
+| Avant | Après |
+|---|---|
+| `CreateFlowView(flow, parameters.SetLocale(locale), handler)` | `CreateFlowView(flow, preferredLocales, parameters, handler)` |
+| `SetLocale` : optionnel | `preferredLocales` : requis |
+| Sans `SetLocale` : les utilisateurs voient `en`, même si la locale par défaut du flow est une autre langue. Sans `en` dans le flow, les utilisateurs voient la locale par défaut | Une liste vide : avec la stratégie par défaut, tous les utilisateurs voient le flow dans sa locale par défaut |
+| Pas de paramètre de stratégie | `SetLocalizationStrategy`, optionnel. La valeur par défaut, `AdaptyUILocalizationStrategy.Auto`, convient à la plupart des applications. |
+| Sur iOS, `SetFallback` et `CreateFlowView` échouent avec le code `0` quand un fichier est absent du bundle de l'application | `SetFallback` échoue avec le code `2006`, et `CreateFlowView` échoue avec le code `3001` |
+
+## Mettre à jour le SDK \{#update-the-sdk\}
+
+Pour installer le SDK 4.6 via le Unity Package Manager, utilisez cette URL Git :
+
+```
+https://github.com/adaptyteam/AdaptySDK-Unity.git?path=/Packages/com.adapty.unity-sdk#4.6.0
+```
+
+Si vous installez le SDK depuis un package Unity, téléchargez `adapty-unity-plugin-4.6.0.unitypackage` depuis la [version 4.6.0](https://github.com/adaptyteam/AdaptySDK-Unity/releases/tag/4.6.0).
+
+Le SDK 4.6 a les mêmes prérequis que le SDK 4.4. Pour la configuration complète, consultez [Installer le SDK Adapty](sdk-installation-unity).
+
+## Remplacer `SetLocale` par les langues de l'utilisateur \{#replace-setlocale-with-the-users-languages\}
+
+Dans la version 4.6, `CreateFlowView` prend une liste `preferredLocales` comme second paramètre, à la place du code de langue dans un appel `SetLocale`. Le paramètre `preferredLocales` est obligatoire. Si votre code ne contient pas `preferredLocales` ou appelle `SetLocale`, le compilateur signale l'erreur `CS0619` avec ce message :
+
+```
+CreateFlowView now takes preferredLocales, in order of preference: pass the languages to show the flow in, or an empty array for the flow's default localization.
+```
+
+Mettez à jour chaque appel `CreateFlowView`, et supprimez chaque appel `SetLocale`. Le paramètre `Locale` de `GetOnboarding` ne change pas.
+
+Le SDK Adapty ne lit pas lui-même les langues de l'appareil, et Unity ne dispose d'aucune méthode qui les renvoie dans l'ordre. Pour obtenir les langues, écrivez une fonction dans votre application, comme `GetUserLanguages` dans l'exemple suivant. Pour décider quelles langues la fonction renvoie, consultez [Transmettre les langues de l'utilisateur au SDK](unity-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk).
+
+```diff showLineNumbers
+- var parameters = new AdaptyUICreateFlowViewParameters()
+-     .SetLocale("pt-BR");
++ var preferredLocales = GetUserLanguages(); // your function, e.g. new[] { "pt-BR", "en" }
++ var parameters = new AdaptyUICreateFlowViewParameters();
+
+- AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
++ AdaptyUI.CreateFlowView(flow, preferredLocales, parameters, (view, error) => {
+      // handle the view or the error
+  });
+```
+
+Ce que votre application passait en 4.4 détermine ce qu'il faut passer en 4.6 :
+
+- Si votre application transmettait une valeur de périphérique comme `CultureInfo.CurrentCulture.Name`, passez plutôt la liste des langues du périphérique. Supprimez tout code qui convertissait la valeur : la casse et les séparateurs n'ont pas d'importance dans la version 4.6.
+- Si votre application transmettait une langue sélectionnée par l'utilisateur dans l'application, placez-la en premier, avant les langues du périphérique. Si un flow du Flow & Paywall Builder ne prend pas en charge cette langue, le SDK essaie les langues du périphérique.
+- Si votre application transmettait un code fixe comme `"fr"`, mettez-le dans une liste : `new[] { "fr" }`.
+- Si votre application créait une vue de flow sans `SetLocale`, ajoutez `preferredLocales` avec la liste des langues de l'utilisateur. Pour afficher `en` comme dans la version 4.4, passez `new[] { "en" }` à la place.
+
+Pour afficher le flow dans sa langue par défaut pour tous les utilisateurs, utilisez la stratégie par défaut et passez une liste vide : `new string[0]`. Ne passez pas `null` : `CreateFlowView` échoue avec le code `3001` (`WrongParam`).
+
+Vous n'avez pas besoin d'appeler `SetLocalizationStrategy`. Sans cela, le SDK utilise `AdaptyUILocalizationStrategy.Auto`, qui convient aux flows du Flow & Paywall Builder ainsi qu'aux paywalls de l'ancien Paywall Builder. Les [autres stratégies](unity-localizations-and-locale-codes#select-a-localization-strategy) modifient la façon dont le SDK fait correspondre les langues.
+
+## Ce que les utilisateurs voient après la mise à jour \{#what-users-see-after-the-update\}
+
+Le tableau suivant compare la locale que les utilisateurs voient sur le SDK 4.4 et sur le SDK 4.6, avec la stratégie de localisation par défaut :
+
+| L'application passe | Le flow contient | 4.4 | 4.6 |
+|---|---|---|---|
+| Aucune langue : pas de `SetLocale` en 4.4, une liste vide en 4.6 | N'importe quelle locale | `en`, si le flow la possède ; sinon, la locale par défaut | La locale par défaut |
+| Un code avec une casse ou un séparateur différent, comme `pt_BR` | `pt-BR` | La locale par défaut | `pt-BR` |
+| Un code régional, comme `pt-BR` | La langue sans région, comme `pt` | La locale par défaut | `pt` |
+| Un code régional impliquant un script, comme `zh-TW` | Le script, comme `zh-hant` | La locale par défaut | `zh-hant` ; sur les paywalls de l'ancien Paywall Builder, la locale par défaut |
+| `SetLocale("fr")` en 4.4, `new[] { "fr", "de" }` en 4.6 | `de`, mais pas `fr` | La locale par défaut | `de` ; sur les paywalls de l'ancien Paywall Builder, la locale par défaut |
+
+Les versions d'application utilisant le SDK 4.1–4.4 conservent une correspondance exacte avec vos flows jusqu'à ce que les utilisateurs mettent à jour l'application.
+
+:::important
+Vous ne pouvez pas reproduire la correspondance exacte du SDK v4.4 avec la stratégie `Legacy`. Des différences sont à prévoir dans ce que voient les utilisateurs — les nouvelles correspondances devraient offrir une meilleure expérience pour la plupart d'entre eux.
+:::
+
+Pour voir quelle localisation s'affiche sur un appareil, lisez `view.Locale`. Pour une procédure de test, consultez [Tester quelle localisation un utilisateur voit](unity-localizations-and-locale-codes#test-which-localization-a-user-sees).
+
+## Vérifier les paramètres régionaux de vos flows \{#review-the-locales-of-your-flows\}
+
+Le SDK 4.6 affiche vos flows publiés avec leurs paramètres régionaux actuels. Pour montrer à chaque utilisateur son flow dans sa langue, suivez ces trois règles :
+
+- Traduisez entièrement la locale par défaut. Elle s'affiche quand le flow ne prend en charge aucune des langues de l'utilisateur. Pour la consulter ou la modifier, lisez [Définir la locale par défaut](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale).
+- Pour les versions d'application utilisant Unity SDK 4.1–4.4, conservez chaque code de locale tel quel. Ces applications effectuent une correspondance exacte sur le code.
+- Pour afficher un flow avec `zh` sur les appareils configurés en chinois traditionnel, ajoutez [`zh-hant`](unity-localizations-and-locale-codes#select-codes-for-chinese-spanish-and-portuguese). SDK 4.6 associe `zh` uniquement au chinois simplifié. Sans localisation en chinois traditionnel correspondante, les utilisateurs de ces appareils voient leur prochaine langue préférée disponible dans le flow, ou la locale par défaut.
+
+## Présenter et fermer des vues sur iOS \{#present-and-close-views-on-ios\}
+
+Dans les apps iOS avec le SDK 4.6 et versions ultérieures, deux appels changent de comportement lorsqu'un navigateur intégré ou une boîte de dialogue est ouvert par-dessus un flow ou un onboarding :
+
+- `Present()` sur cette vue échoue avec une `AdaptyError` avec le code `3001` (`WrongParam`), comme pour toute vue déjà affichée.
+- `Dismiss()` ferme la vue ainsi que le navigateur ou la boîte de dialogue.
+
+## Gérer les codes d'erreur des fichiers manquants sur iOS \{#handle-the-error-codes-of-missing-files-on-ios\}
+
+À partir du SDK 4.6, les applications iOS reçoivent un code d'erreur spécifique lorsqu'un fichier nommé dans votre application n'est pas présent dans le bundle de l'app :
+
+| Appel | Fichier | Code en 4.4 | Code en 4.6 |
+|---|---|---|---|
+| `Adapty.SetFallback` | Le [fichier de secours](unity-use-fallback-paywalls) iOS | `0` (`Unknown`) | `2006` (`DecodingFailed`) |
+| `CreateFlowView` | Un fichier local dans [`SetCustomAssets`](unity-get-pb-paywalls#customize-assets) | `0` (`Unknown`) | `3001` (`WrongParam`) |
+
+Si votre code compare le code d'erreur de ces appels avec `0`, comparez-le plutôt avec les codes 4.6.

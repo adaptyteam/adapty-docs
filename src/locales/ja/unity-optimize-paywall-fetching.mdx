@@ -12,11 +12,11 @@ Unityで信頼性の高いフローまたはペイウォールの取得には、
 
 ## ルールと注意点 \{#rules-and-pitfalls\}
 
-| これをやろう | やってはいけないこと | 理由 |
+| すること | しないこと | 理由 |
 |---|---|---|
-| 表示しようとしているプレースメントをフェッチするか、[`PreloadFlows`](#preload-placements)（SDK 4.3.0+）でキャッシュをウォームアップする。 | 起動時に独自の並列 `GetFlow` 呼び出しを一斉に行う。 | 自前のプリフェッチバーストはメインスレッドをブロックし、ブラックスクリーンを引き起こす。`PreloadFlows` はこの用途向けに設計されており、バッチをネイティブ SDK に一度の呼び出しで送信する。 |
-| アトリビューションが解決される機会を得てから `GetFlow` をフェッチする。たとえば `Activate` の 1〜2 秒後、または `OnLoadLatestProfile` が発火した後など。 | `Awake()` で `GetFlow` を呼び出す。 | アトリビューションがまだ到達していないため、フローはデフォルトのオーディエンスに対して解決され、セグメントや ASA パーソナライズが暗黙的にバイパスされる。 |
-| デフォルトの `loadTimeout`（5秒）をそのまま使うか別の値を設定し、すべてのプレースメントに[フォールバックペイウォール](fallback-paywalls)を設定する。 | `GetFlow` に非常に大きな `loadTimeout` を渡して実質的に発火しないようにする。 | タイムアウトが発火しない場合、接続状態の悪いユーザーはネットワークが解決するまで空白の画面を見続けることになり、アプリを閉じてしまう可能性がある。 |
+| 表示予定のプレースメントをフェッチするか、[`PreloadFlows`](#preload-placements)（SDK 4.3.0+）でキャッシュをウォームアップする。 | 起動時に独自の並行 `GetFlow` 呼び出しを多発させる。 | 自前のプリフェッチバーストはメインスレッドをブロックし、ブラックスクリーンを引き起こす。`PreloadFlows` はこの用途向けに設計されており、バッチをネイティブ SDK に一度の呼び出しで送信する。 |
+| `Activate` の 1〜2 秒後や `OnLoadLatestProfile` の発火後など、アトリビューションが解決する時間をおいてから `GetFlow` をフェッチする。 | `Awake()` 内で `GetFlow` を呼び出す。 | アトリビューションがまだ到達していない。フローはデフォルトのオーディエンスに対して解決され、セグメントや ASA パーソナライズが無効にサイレントにバイパスされる。 |
+| デフォルトの `loadTimeout`（5 秒）をそのまま使うか別の値を設定し、すべてのプレースメントに[フォールバックフロー](fallback-flows)を設定する。 | `GetFlow` に非常に大きな `loadTimeout` を渡して、タイムアウトが発生しないようにする。 | タイムアウトが発生しない場合、接続が不安定なユーザーはネットワークが解決するまで空白の画面を見続けるか、アプリを閉じてしまう。 |
 
 カスタムペイウォールとプロダクトの取得については、`fetchPolicy`と`loadTimeout`パラメーターのリファレンスは[カスタムペイウォールとプロダクトの取得](fetch-paywalls-and-products-unity)を、適切なプレースメントの選び方は[プレースメント](placements)を参照してください。
 
@@ -114,6 +114,28 @@ Adapty.PreloadFlowsForDefaultAudience(
 2. ファイルを Unity プロジェクトに追加します。
 3. フロービューを作成する際、`SetCustomAssets` を使って該当 ID のバンドルファイルを渡します。
 
+<Tabs groupId="unity-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```csharp showLineNumbers
+// "welcome_video" is the custom media ID set in the Flow & Paywall Builder
+var bundledAssets = new Dictionary<string, AdaptyCustomAsset>
+{
+    { "welcome_video", AdaptyCustomAsset.LocalVideoFile("custom_assets/videos/welcome.mp4") }
+};
+
+var parameters = new AdaptyUICreateFlowViewParameters()
+    .SetCustomAssets(bundledAssets);
+
+var preferredLocales = GetUserLanguages(); // your function, e.g. new[] { "pt-BR", "en" }
+AdaptyUI.CreateFlowView(flow, preferredLocales, parameters, (view, error) => {
+    // handle the result
+});
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
+
 ```csharp showLineNumbers
 // "welcome_video" is the custom media ID set in the Flow & Paywall Builder
 var bundledAssets = new Dictionary<string, AdaptyCustomAsset>
@@ -129,20 +151,23 @@ AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
 });
 ```
 
-バンドルされたファイルはアプリのダウンロードサイズを増加させるため、最初に表示されるメディアのみをバンドルしてください。
+</TabItem>
+</Tabs>
 
-バンドルされた画像は待ち時間なしに表示されますが、ネイティブSDKはアップロードされた画像を引き続きバックグラウンドでダウンロードします。
+バンドルされたファイルはアプリのダウンロードサイズを増加させるため、ユーザーが最初に目にするメディアのみをバンドルしてください。
 
-バンドルしていないメディアもすぐに表示されます。フローのレイアウトには、動画のスチルフレームを含む各画像の低解像度コピーが含まれており、フルファイルが読み込まれるまでその画像が表示されます。
+バンドルされた画像は待ち時間なしに表示されますが、ネイティブSDKはバックグラウンドでアップロードされた画像を引き続きダウンロードします。
 
-`customAssets`の完全なリファレンスについては、[アセットのカスタマイズ](unity-get-pb-paywalls#customize-assets)を参照してください。
+バンドルしていないメディアもすぐに表示されます。フローのレイアウトには各画像の低解像度のサムネイル（動画のスチルフレームを含む）が含まれており、フルファイルが読み込まれるまでその画像が表示されます。
+
+`customAssets` の完全なリファレンスについては、[アセットのカスタマイズ](unity-get-pb-paywalls#customize-assets)を参照してください。
 
 ## 接続状況が悪い環境向けのチューニング \{#tune-for-poor-connectivity\}
 
 接続状況が常に悪い市場（農村部、交通機関内、ルーティングの影響を受ける地域など）向けの設定：
 
-- `fetchPolicy` を `AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoad` に設定し、初回以外のすべてのフェッチで使用する。
-- Adapty ダッシュボードですべてのプレースメントに[フォールバックペイウォール](fallback-paywalls)を設定する。
-- `loadTimeout` をスピードとターゲティングのバランスを考慮して調整する。タイムアウトを短くするとフォールバックが早く表示され、長くするとターゲットされたフローの読み込み時間が増える。
-- [フローを軽量に保つ](flow-size)ことで、レイアウトのダウンロードを早める。
-- フローの表示を `GetProfile` に依存させない。`GetFlow` を独立して呼び出し、プロファイルの取得が遅くてもUIがブロックされないようにする。
+- `fetchPolicy` を `AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoad` に設定し、初回以外のすべてのフェッチで使用します。
+- Adapty ダッシュボードですべてのプレースメントに[フォールバックフロー](fallback-flows)を設定します。
+- `loadTimeout` をスピードとターゲティングのバランスを考慮して設定します。タイムアウトを短くすると、ユーザーに早くフォールバックが表示されます。フォールバックは **All Users** オーディエンスのみ対応しており、セグメントは無視されます。タイムアウトを長くすると、ターゲットされたフローの読み込み時間が増えます。
+- [フローを軽量に保つ](flow-size)ことで、レイアウトのダウンロードを早めます。
+- フロー表示を `GetProfile` に依存させないようにします。`GetFlow` を独立して呼び出し、プロファイルの取得が遅くても UI がブロックされないようにします。

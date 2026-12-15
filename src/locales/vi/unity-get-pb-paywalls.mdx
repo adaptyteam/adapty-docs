@@ -30,10 +30,10 @@ Bạn cần:
 
 Nếu bạn đã thiết kế một flow hoặc paywall trong builder, bạn không cần lo về việc render nó trong code ứng dụng di động để hiển thị cho người dùng. Flow hoặc paywall như vậy đã chứa sẵn cả nội dung cần hiển thị lẫn cách hiển thị. Tuy nhiên, bạn vẫn cần lấy ID của nó thông qua placement, cấu hình view, rồi mới hiển thị nó trong ứng dụng di động.
 
-Để đảm bảo hiệu suất tối ưu, bạn cần lấy flow hoặc paywall cùng [cấu hình view](unity-get-pb-paywalls#fetch-the-view-configuration) của nó càng sớm càng tốt, nhằm đảm bảo đủ thời gian tải hình ảnh trước khi hiển thị cho người dùng.
+Để đảm bảo hiệu suất tối ưu, bạn cần truy xuất flow hoặc paywall cùng [cấu hình view](unity-get-pb-paywalls#fetch-the-view-configuration) của nó càng sớm càng tốt, nhằm có đủ thời gian tải hình ảnh trước khi hiển thị cho người dùng.
 
 :::tip
-Để khởi động trước nhiều placement cùng lúc, hãy gọi [`Adapty.PreloadFlows`](unity-optimize-paywall-fetching#preload-placements) (Unity SDK 4.3.0+). Phương thức này chỉ cache JSON của placement, do đó `CreateFlowView` vẫn sẽ tải layout và hình ảnh.
+Để làm ấm nhiều placement cùng lúc, hãy gọi [`Adapty.PreloadFlows`](unity-optimize-paywall-fetching#preload-placements) (Unity SDK 4.3.0+). Phương thức này chỉ cache JSON của placement, vì vậy `CreateFlowView` vẫn cần tải cấu trúc màn hình và hình ảnh.
 :::
 
 Để lấy flow hoặc paywall, sử dụng phương thức `GetFlow`:
@@ -72,9 +72,35 @@ Tham số phản hồi:
 
 Sau khi tải flow hoặc paywall, hãy tải cấu hình view của nó và tạo view trong một bước duy nhất bằng phương thức `CreateFlowView`. Không có cờ riêng nào để kiểm tra: nếu placement được thiết kế trong **Flow & Paywall Builder** (một flow) hoặc **old Paywall Builder** (một paywall), `CreateFlowView` sẽ trả về view sẵn sàng để hiển thị. Nếu placement là một custom paywall không có Builder UI, `CreateFlowView` sẽ trả về lỗi — [tự render nó](present-remote-config-paywalls-unity).
 
+Nếu flow có nhiều [bố cục](flow-layouts), Adapty SDK 4.1 trở lên sẽ chọn một trong số đó khi ứng dụng của bạn gọi `CreateFlowView`. Việc chọn bố cục phụ thuộc vào loại thiết bị và chiều rộng, chiều cao của toàn bộ màn hình tại thời điểm đó. View sẽ giữ nguyên bố cục đó cho đến khi ứng dụng của bạn tạo một view mới, kể cả khi người dùng xoay thiết bị. Với các phiên bản ứng dụng sử dụng Adapty SDK cũ hơn 4.1, mọi thiết bị đều hiển thị [bố cục mặc định](flow-layouts#set-the-default-layout).
+
 :::important
-Đảm bảo bạn đã [xuất bản flow](builder-save-publish). Một flow có chỉnh sửa chưa được xuất bản sẽ có trạng thái **Dirty**, và placement của nó vẫn tiếp tục phục vụ phiên bản đã xuất bản lần cuối.
+Hãy nhớ [xuất bản flow](builder-save-publish). Một flow có chỉnh sửa chưa được xuất bản sẽ có trạng thái **Dirty**, và placement của nó vẫn tiếp tục hiển thị phiên bản đã xuất bản lần cuối.
 :::
+
+<Tabs groupId="unity-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+Để hiển thị flow theo ngôn ngữ của người dùng, hãy [truyền ngôn ngữ của họ](unity-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk) vào `preferredLocales`. `GetUserLanguages` là một hàm trong ứng dụng của bạn trả về các ngôn ngữ đó.
+
+```csharp showLineNumbers
+var parameters = new AdaptyUICreateFlowViewParameters()
+    .SetPreloadProducts(true)
+    .SetLoadTimeout(TimeSpan.FromSeconds(5));
+
+var preferredLocales = GetUserLanguages(); // your function, e.g. new[] { "pt-BR", "en" }
+AdaptyUI.CreateFlowView(flow, preferredLocales, parameters, (view, error) => {
+    if (error != null) {
+        // the flow has no view configured, or view creation failed
+        return;
+    }
+
+    // use view
+});
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```csharp showLineNumbers
 var parameters = new AdaptyUICreateFlowViewParameters()
@@ -91,16 +117,21 @@ AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
 });
 ```
 
-| Tham số                      | Bắt buộc       | Mô tả                                                        |
+</TabItem>
+</Tabs>
+
+| Tham số                    | Bắt buộc       | Mô tả                                                  |
 | :--------------------------- | :------------- | :----------------------------------------------------------- |
-| **flow**                     | bắt buộc       | Đối tượng `AdaptyFlow` lấy được thông qua `Adapty.GetFlow`. |
-| **Locale**                   | tùy chọn       | Mã định danh của [bản địa hóa Builder](add-paywall-locale-in-adapty-paywall-builder) dùng để hiển thị flow hoặc paywall, ví dụ `en` hoặc `pt-BR`. Khi bạn tạo view, SDK tải tất cả các bản địa hóa của flow, và `Locale` chọn bản nào sẽ hiển thị. Ứng dụng của bạn quyết định mã nào sẽ truyền vào, chẳng hạn như ngôn ngữ của thiết bị hoặc ngôn ngữ từ bộ chọn trong ứng dụng. Nếu bạn bỏ qua tham số này, flow sẽ hiển thị theo `en`, hoặc theo ngôn ngữ mặc định nếu flow không có bản địa hóa `en`. Mã phải khớp chính xác với mã bản địa hóa của flow. Xem [Sử dụng bản địa hóa và mã ngôn ngữ](unity-localizations-and-locale-codes). |
-| **LoadTimeout**              | tùy chọn       | Giá trị này giới hạn thời gian chờ cho phương thức này. Nếu hết thời gian chờ, dữ liệu được lưu trong cache hoặc fallback cục bộ sẽ được trả về. Lưu ý rằng trong một số trường hợp hiếm gặp, phương thức này có thể hết thời gian chờ muộn hơn một chút so với giá trị được chỉ định trong `LoadTimeout`, do hoạt động có thể bao gồm nhiều yêu cầu khác nhau bên dưới. |
-| **PreloadProducts**          | tùy chọn       | Đặt thành `true` để tải trước sản phẩm nhằm cải thiện hiệu suất. Khi được bật, các sản phẩm được tải trước, giảm thời gian cần thiết để hiển thị flow hoặc paywall. |
-| **CustomTags**               | tùy chọn       | Các giá trị trong ứng dụng của bạn cho [custom tags](flow-custom-tags) của flow, trong một dictionary với khóa là tên đầy đủ của từng tag. Truyền dictionary vào phương thức `SetCustomTags`. Để biết chi tiết, đọc [Truyền dữ liệu vào flow](unity-flow-custom-tags). |
-| **CustomTimers**             | tùy chọn       | Ngày kết thúc của các timer **Developer defined** trong flow, trong một dictionary ánh xạ Timer ID sang giá trị `DateTime`. Truyền dictionary vào phương thức `SetCustomTimers`. Để biết chi tiết, đọc [Thiết lập timer do developer định nghĩa](#set-up-developer-defined-timers). |
-| **ProductPurchaseParameters** | tùy chọn      | Chỉ dành cho Android (bị bỏ qua trên iOS). Một dictionary ánh xạ `AdaptyProductIdentifier` sang `AdaptyPurchaseParameters`. Dùng để cấu hình các tham số mua hàng cụ thể như ưu đãi cá nhân hóa hoặc tham số cập nhật gói đăng ký cho từng sản phẩm trong flow hoặc paywall. |
-| **EnableSafeAreaPaddings**   | tùy chọn       | Chỉ dành cho Android (bị bỏ qua trên iOS). Khi là `true`, flow view áp dụng padding vùng an toàn. Mặc định: `true`. Giá trị mặc định phù hợp với hầu hết các trường hợp. |
+| **flow**                     | bắt buộc       | Một đối tượng `AdaptyFlow` lấy từ `Adapty.GetFlow`. |
+| **preferredLocales**         | <p>bắt buộc</p><p>SDK 4.6+</p> | Các ngôn ngữ của người dùng, theo thứ tự ưu tiên, dưới dạng `IReadOnlyList<string>`, chẳng hạn như một mảng. Truyền tham số này làm tham số thứ hai của `CreateFlowView`. Đối với các flow từ Flow & Paywall Builder, chiến lược mặc định sẽ thử lần lượt các ngôn ngữ này và khớp với ngôn ngữ đầu tiên mà flow có. Nếu danh sách rỗng hoặc không tìm thấy ngôn ngữ phù hợp, người dùng sẽ thấy flow theo [ngôn ngữ mặc định](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale). Thay thế `Locale` từ SDK 4.1–4.4. Để biết nên truyền danh sách nào, hãy đọc [Truyền ngôn ngữ của người dùng vào SDK](unity-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk). |
+| **Locale**                   | <p>tùy chọn</p><p>SDK 4.1–4.4</p> | Mã định danh của [bản địa hóa trong Builder](add-paywall-locale-in-adapty-paywall-builder) để hiển thị flow hoặc paywall, ví dụ `en` hoặc `pt-BR`. Truyền tham số này vào phương thức `SetLocale`. Nếu bỏ qua tham số này, flow sẽ hiển thị bằng `en`, hoặc theo ngôn ngữ mặc định của flow khi flow không có bản địa hóa `en`. Mã phải khớp chính xác với mã bản địa hóa của flow. Xem [Sử dụng bản địa hóa và mã ngôn ngữ](unity-localizations-and-locale-codes?unity-sdk-version=4.4#pass-the-users-languages-to-the-sdk). |
+| **LocalizationStrategy**     | <p>tùy chọn</p><p>mặc định: `AdaptyUILocalizationStrategy.Auto`</p><p>SDK 4.6+</p> | Thiết lập cách SDK khớp ngôn ngữ của người dùng với các locale của flow. Truyền tham số này vào phương thức `SetLocalizationStrategy`. Giá trị mặc định phù hợp với hầu hết các ứng dụng. Để tìm hiểu về các giá trị khác, hãy đọc [Chọn chiến lược bản địa hóa](unity-localizations-and-locale-codes#select-a-localization-strategy). |
+| **LoadTimeout**              | tùy chọn       | Giá trị này giới hạn thời gian của yêu cầu mạng đầu tiên của phương thức này. Nếu cache hoặc [file dự phòng](unity-use-fallback-paywalls) của bạn đã có cấu hình hiển thị của flow này, SDK sẽ trả về ngay mà không cần gửi yêu cầu mạng. Ngược lại, sau khi hết thời gian chờ, SDK sẽ gửi lại yêu cầu đến một máy chủ Adapty khác. Yêu cầu thứ hai đó không có giới hạn thời gian, vì vậy phương thức có thể mất nhiều thời gian hơn `LoadTimeout`. |
+| **PreloadProducts**          | tùy chọn       | Đặt thành `true` để tải trước các sản phẩm nhằm cải thiện hiệu suất. Khi được bật, các sản phẩm sẽ được tải sẵn, giúp giảm thời gian hiển thị flow hoặc paywall. |
+| **CustomTags**               | tùy chọn       | Các giá trị của ứng dụng cho các [thẻ tùy chỉnh](flow-custom-tags) của flow, trong một dictionary với khóa là tên đầy đủ của từng thẻ. Truyền dictionary này vào phương thức `SetCustomTags`. Để biết thêm chi tiết, hãy đọc [Truyền dữ liệu vào flow](unity-flow-custom-tags). |
+| **CustomTimers**             | tùy chọn       | Ngày kết thúc của các bộ đếm thời gian **Developer defined** trong flow, trong một dictionary ánh xạ từ Timer ID sang giá trị `DateTime`. Truyền dictionary này vào phương thức `SetCustomTimers`. Để biết thêm chi tiết, hãy đọc [Thiết lập bộ đếm thời gian do nhà phát triển định nghĩa](#set-up-developer-defined-timers). |
+| **ProductPurchaseParameters** | tùy chọn      | Chỉ dành cho Android (bị bỏ qua trên iOS). Một dictionary ánh xạ từ `AdaptyProductIdentifier` sang `AdaptyPurchaseParameters`. Dùng để cấu hình các tham số mua hàng cụ thể như ưu đãi cá nhân hóa hoặc tham số cập nhật gói đăng ký cho từng sản phẩm trong flow hoặc paywall. |
+| **EnableSafeAreaPaddings**   | tùy chọn       | Chỉ dành cho Android (bị bỏ qua trên iOS). Khi là `true`, flow view sẽ áp dụng padding vùng an toàn. Mặc định: `true`. Giá trị mặc định phù hợp với hầu hết các trường hợp. |
 
 :::note
 Nếu bạn đang sử dụng nhiều ngôn ngữ, hãy tìm hiểu cách thêm [bản địa hóa Builder](add-paywall-locale-in-adapty-paywall-builder).
@@ -156,9 +187,32 @@ Ví dụ, bạn có thể:
 - Hiển thị hình ảnh hoặc video khác nhau cho một số người dùng.
 - Hiển thị ảnh xem trước cục bộ trong khi hình ảnh chính từ xa đang tải.
 - Hiển thị ảnh xem trước trước khi phát video.
-- Hiển thị nội dung media được đóng gói cùng ứng dụng để màn hình đầu tiên hiển thị mà không cần tải xuống. Xem [Hiển thị media màn hình đầu tiên từ app bundle](unity-optimize-paywall-fetching#show-first-screen-media-from-the-app-bundle).
+- Hiển thị media được đóng gói cùng ứng dụng, để màn hình đầu tiên hiển thị mà không cần tải xuống. Xem [Hiển thị media màn hình đầu tiên từ gói ứng dụng](unity-optimize-paywall-fetching#show-first-screen-media-from-the-app-bundle).
 
-Dưới đây là ví dụ về cách cung cấp các asset tùy chỉnh thông qua một dictionary đơn giản:
+Dưới đây là ví dụ về cách bạn có thể cung cấp custom assets thông qua một dictionary đơn giản:
+
+<Tabs groupId="unity-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```csharp showLineNumbers
+var customAssets = new Dictionary<string, AdaptyCustomAsset>
+{
+    { "custom_image", AdaptyCustomAsset.LocalImageFile("custom_assets/images/custom_image.png") },
+    { "hero_video", AdaptyCustomAsset.LocalVideoFile("custom_assets/videos/custom_video.mp4") }
+};
+
+var parameters = new AdaptyUICreateFlowViewParameters()
+    .SetCustomAssets(customAssets)
+    .SetLoadTimeout(TimeSpan.FromSeconds(3));
+
+var preferredLocales = GetUserLanguages(); // your function, e.g. new[] { "pt-BR", "en" }
+AdaptyUI.CreateFlowView(flow, preferredLocales, parameters, (view, error) => {
+    // handle the result
+});
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```csharp showLineNumbers
 var customAssets = new Dictionary<string, AdaptyCustomAsset>
@@ -176,6 +230,9 @@ AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
 });
 ```
 
+</TabItem>
+</Tabs>
+
 :::note
 Nếu một asset không tìm thấy hoặc tải thất bại, flow hoặc paywall sẽ quay lại giao diện mặc định đã được cấu hình trong Builder.
 :::
@@ -185,6 +242,33 @@ Nếu một asset không tìm thấy hoặc tải thất bại, flow hoặc payw
 Sử dụng phần này cho timer có hành vi **Developer defined** trong Flow & Paywall Builder. Trong builder, mỗi timer như vậy có một **Timer ID** (xem [Để app của bạn đặt ngày kết thúc](flow-timer#let-your-app-set-the-end-date)), và app của bạn sẽ đặt ngày kết thúc cho nó. Hãy sử dụng đúng Timer ID trong code như trong builder, từng ký tự một, bao gồm cả chữ hoa/thường và khoảng trắng. Nếu các ID khác nhau, timer sẽ không nhận được ngày kết thúc từ app của bạn.
 
 Để đặt ngày kết thúc, hãy truyền một dictionary gồm Timer ID và ngày kết thúc tương ứng vào phương thức `SetCustomTimers`. Một `DateTime` với `DateTimeKind.Utc` là giờ UTC; một `DateTime` không có kind sẽ được đọc theo giờ địa phương của người dùng. Dưới đây là ví dụ:
+
+<Tabs groupId="unity-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 trở lên" default>
+
+```csharp showLineNumbers
+var customTimers = new Dictionary<string, DateTime> {
+    { "CUSTOM_TIMER_6H", DateTime.Now.AddHours(6) },
+    { "CUSTOM_TIMER_NY", new DateTime(DateTime.Now.Year + 1, 1, 1) } // next New Year's Day, local time
+};
+
+var parameters = new AdaptyUICreateFlowViewParameters()
+    .SetCustomTimers(customTimers)
+    .SetLoadTimeout(TimeSpan.FromSeconds(3));
+
+var preferredLocales = GetUserLanguages(); // your function, e.g. new[] { "pt-BR", "en" }
+AdaptyUI.CreateFlowView(flow, preferredLocales, parameters, (view, error) => {
+    if (error != null) {
+        // handle the error
+        return;
+    }
+
+    // use view
+});
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```csharp showLineNumbers
 var customTimers = new Dictionary<string, DateTime> {
@@ -206,9 +290,12 @@ AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
 });
 ```
 
+</TabItem>
+</Tabs>
+
 Trong ví dụ này, `CUSTOM_TIMER_NY` và `CUSTOM_TIMER_6H` là Timer ID của hai bộ đếm thời gian **Developer defined** trong builder:
 
-- `CUSTOM_TIMER_NY`: Thời gian còn lại cho đến Năm Mới tiếp theo.
+- `CUSTOM_TIMER_NY`: Thời gian còn lại cho đến ngày Tết Dương lịch tiếp theo.
 - `CUSTOM_TIMER_6H`: Thời gian còn lại trong khoảng 6 giờ bắt đầu từ khi app của bạn tạo view.
 
 SDK đọc các custom timer một lần duy nhất khi tạo view, vì vậy một ngày được tính toán như `CUSTOM_TIMER_6H` sẽ bắt đầu đếm từ thời điểm đó, kể cả khi người dùng mở lại màn hình. Nếu ngày đó đã qua, bộ đếm hiển thị về không ngay lập tức và trigger **On timer end** sẽ kích hoạt. Nếu dictionary không có key nào cho Timer ID đó, bộ đếm sẽ đếm ngược một giờ kể từ khi mở màn hình.
@@ -296,13 +383,13 @@ AdaptyUI.CreatePaywallView(paywall, parameters, (view, error) => {
 
 Tham số:
 
-| Tham số           | Bắt buộc       | Mô tả                                                  |
+| Tham số             | Bắt buộc       | Mô tả                                                        |
 | :------------------ | :------------- | :----------------------------------------------------------- |
-| **paywall**         | bắt buộc       | Một đối tượng `AdaptyPaywall` để lấy controller cho paywall mong muốn. |
-| **loadTimeout**     | mặc định: 5 giây | Giá trị này giới hạn thời gian chờ cho phương thức này. Nếu hết thời gian chờ, dữ liệu đã cache hoặc fallback cục bộ sẽ được trả về. Lưu ý rằng trong một số trường hợp hiếm gặp, phương thức này có thể hết thời gian chờ muộn hơn một chút so với giá trị được chỉ định trong `loadTimeout`, vì thao tác có thể bao gồm các yêu cầu khác nhau bên dưới. |
-| **PreloadProducts** | tùy chọn       | Cung cấp một mảng `AdaptyPaywallProducts` để tối ưu hóa thời gian hiển thị sản phẩm trên màn hình. Nếu `nil` được truyền vào, AdaptyUI sẽ tự động lấy các sản phẩm cần thiết. |
-| **CustomTags**      | tùy chọn       | Định nghĩa một dictionary các custom tag và giá trị đã được xử lý của chúng. Custom tag đóng vai trò là placeholder trong nội dung paywall, được thay thế động bằng các chuỗi cụ thể cho nội dung được cá nhân hóa trong paywall. Tham khảo chủ đề Custom tags in paywall builder để biết thêm chi tiết. |
-| **CustomTimers**    | tùy chọn       | Định nghĩa một dictionary các custom timer và ngày kết thúc của chúng. Custom timer cho phép bạn hiển thị đồng hồ đếm ngược trong paywall của mình. |
+| **paywall**         | bắt buộc       | Đối tượng `AdaptyPaywall` để lấy controller cho paywall mong muốn. |
+| **loadTimeout**     | mặc định: 5 giây | Giá trị này giới hạn yêu cầu mạng đầu tiên của phương thức. Nếu cache hoặc [file dự phòng](unity-use-fallback-paywalls) của bạn đã có cấu hình view của paywall này, SDK sẽ trả về ngay mà không cần gửi yêu cầu mạng. Nếu không, sau khi hết thời gian chờ, SDK sẽ gửi lại yêu cầu đến một máy chủ Adapty khác. Yêu cầu thứ hai đó không có giới hạn thời gian, vì vậy phương thức có thể mất nhiều thời gian hơn `loadTimeout`. |
+| **PreloadProducts** | tùy chọn       | Cung cấp một mảng `AdaptyPaywallProducts` để tối ưu hóa thời gian hiển thị sản phẩm trên màn hình. Nếu truyền `nil`, AdaptyUI sẽ tự động lấy các sản phẩm cần thiết. |
+| **CustomTags**      | tùy chọn       | Định nghĩa một dictionary gồm các custom tag và giá trị tương ứng. Custom tag đóng vai trò là placeholder trong nội dung paywall, được thay thế động bằng các chuỗi cụ thể để cá nhân hóa nội dung trong paywall. Tham khảo chủ đề Custom tags in paywall builder để biết thêm chi tiết. |
+| **CustomTimers**    | tùy chọn       | Định nghĩa một dictionary gồm các custom timer và ngày kết thúc của chúng. Custom timer cho phép bạn hiển thị đồng hồ đếm ngược trong paywall. |
 
 :::note
 Nếu bạn hỗ trợ nhiều ngôn ngữ, hãy thêm bản địa hóa cho paywall của mình. Để biết các mã cần sử dụng, xem [Bản địa hóa và mã locale](localizations-and-locale-codes).

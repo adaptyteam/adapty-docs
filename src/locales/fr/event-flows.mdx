@@ -1,298 +1,380 @@
 ---
-title: "Flux d'événements"
-description: "Découvrez les schémas détaillés des flux d'événements d'abonnement dans Adapty. Apprenez comment les événements d'abonnement sont générés et envoyés aux intégrations, vous aidant à suivre les moments clés du parcours de vos clients."
-metadataTitle: "Comprendre les flux d'événements dans Adapty : schémas et scénarios | Documentation Adapty"
+title: "Calendriers des événements"
+description: "Découvrez quels événements d'abonnement Adapty envoie, et dans quel ordre, lorsqu'un client achète, renouvelle, annule ou modifie un abonnement."
+metadataTitle: "Calendriers des événements d'abonnement | Documentation Adapty"
 keywords: ['remboursement', 'essai', 'restauration', 'événements', 'événement']
 rank: 70
 ---
 
-Une action génère souvent plusieurs événements. Par exemple, un premier achat envoie à la fois **Subscription started** et **Access level updated**. Les diagrammes ci-dessous montrent ce qu'Adapty envoie lorsqu'un utilisateur s'abonne, annule ou réactive son abonnement, et dans quel ordre.
+Une seule action utilisateur génère souvent plusieurs événements Adapty. Par exemple, un nouvel abonnement déclenche [**Subscription started**](events#subscription_started) et [**Access level updated**](events#access_level_updated). Les diagrammes ci-dessous montrent quels événements Adapty envoie, et dans quel ordre, lorsqu'un client achète, renouvelle, annule ou modifie un abonnement. Pour voir quels événements vos utilisateurs déclenchent, ouvrez le [Event Feed](event-feed).
 
-## Comment lire les diagrammes \{#how-to-read-the-diagrams\}
+## Règles et limitations \{#rules-and-limitations\}
 
-- **Timing.** Apple facture un abonnement plusieurs heures avant qu'il commence ou se renouvelle. Afficher cet écart ajouterait une étape à chaque diagramme sans changer les événements que vous recevez, donc les diagrammes placent le prélèvement et le démarrage ensemble.
-- **Ordre.** Les événements d'une même action arrivent au même moment. Un diagramme doit les dessiner dans un certain ordre, mais votre [Event Feed](event-feed) peut les lister dans un ordre différent, et aucun des deux n'est plus correct que l'autre.
-- **Couverture.** Une notification du store déclenche chaque événement affiché. Les [événements synthétiques](events#synthetic-events) n'apparaissent pas : Adapty les envoie selon un minuteur, et le délai varie selon l'intégration, donc ils n'ont pas de place fixe dans une séquence.
+- **Timing.** L'App Store renouvelle un abonnement jusqu'à 24 heures avant la fin de la période de facturation, donc les événements [**Subscription renewed**](events#subscription_renewed) et [**Trial converted**](events#trial_converted) peuvent arriver en avance. Les diagrammes représentent le débit et le début de la période ensemble.
+- **Ordre.** Si une seule action déclenche plusieurs événements, ils peuvent arriver dans n'importe quel ordre. Les diagrammes les représentent dans un ordre donné, et votre [Event Feed](event-feed) peut les lister dans un autre.
+- **Couverture.** Adapty est informé d'un achat, d'un renouvellement ou d'une annulation via une notification du store, le SDK Adapty dans votre application, ou l'[API côté serveur](getting-started-with-server-side-api). Les diagrammes montrent les événements déclenchés par ces changements. Les [événements synthétiques](events#synthetic-events) n'y figurent pas : Adapty les envoie selon un minuteur, et le délai varie selon l'intégration, ils n'ont donc pas de place fixe dans une séquence.
+- **Accès à l'expiration.** Adapty envoie [**Access level updated**](events#access_level_updated) lorsqu'une transaction ou une notification du store modifie le niveau d'accès, pas lorsque la date d'expiration passe. Pour les abonnements App Store, la notification d'expiration d'Apple en produit généralement un. Pour les abonnements Google Play, le niveau d'accès ne change pas à l'expiration, donc aucun **Access level updated** ne suit [**Subscription expired (churned)**](events#subscription_expired) ou [**Trial expired**](events#trial_expired). Pour savoir quand l'accès se termine, lisez `expires_at`.
+- **Limitations des intégrations.** Toutes les intégrations ne reçoivent pas tous les événements.
+  - Pour transmettre un événement, [activez-le](events#event-list) dans les paramètres d'intégration.
+  - L'événement **Access level updated** n'est transmis qu'à vos [webhooks](webhook).
+  - Pour consulter tous les événements des deux dernières semaines, ouvrez l'[Event Feed](event-feed).
+  - Les événements [qui ne peuvent pas être associés à un utilisateur](how-profiles-work#transactions-without-profiles) n'apparaissent pas dans l'Event Feed et n'atteignent jamais les intégrations en temps réel, comme le webhook. Vous pouvez les inclure dans les exports [Google Cloud Storage](google-cloud-storage) et [Amazon S3](s3-exports) en activant **Include events without profile**.
 
 ## Cycle de vie d'un abonnement \{#subscription-lifecycle\}
 
-### Flow d'achat initial \{#initial-purchase-flow\}
+### Achat initial \{#initial-purchase\}
 
-Ce flow se produit lorsqu'un client souscrit un abonnement pour la première fois sans période d'essai. Dans ce cas, les événements suivants sont créés :
+Lorsqu'un client démarre un nouvel abonnement sans période d'essai, Adapty envoie :
 
-- **Subscription started**
-- **Access level updated** pour accorder l'accès à l'utilisateur
+- [**Subscription started**](events#subscription_started)
+- [**Access level updated**](events#access_level_updated) pour accorder l'accès
 
-Lorsque la date de renouvellement de l'abonnement arrive, l'abonnement est renouvelé. Dans ce cas, les événements suivants sont créés :
+Ce qui constitue un nouvel abonnement dépend du store :
 
-- **Subscription renewal** pour démarrer une nouvelle période d'abonnement
-- **Access level updated** pour mettre à jour la date d'expiration de l'abonnement, prolongeant l'accès pour une période supplémentaire
+- Pour les abonnements App Store, tous les achats d'un client dans un même groupe d'abonnements appartiennent au même abonnement, même après son expiration. Adapty n'envoie donc **Subscription started** que pour le premier achat du groupe.
+- Pour les achats Google Play et les achats web, chaque nouvel achat démarre un nouvel abonnement. Adapty envoie donc **Subscription started** pour chacun d'eux, y compris un rachat après expiration de l'ancien abonnement.
 
-Les situations où le paiement échoue ou où l'utilisateur annule le renouvellement sont décrites dans [Flux de résultat en cas de problème de facturation](event-flows#billing-issue-outcome-flow) et [Flux d'annulation d'abonnement](event-flows#subscription-cancellation-flow), respectivement.
+[Rachat après expiration](#repurchase-after-expiry) liste les événements associés à un rachat.
 
-<ZoomImage id="Initial_Purchase_Flow.webp" width="700px" alt="Diagramme du flux d'achat initial" />
+À chaque renouvellement, Adapty envoie :
 
-### Flux d'annulation d'abonnement \{#subscription-cancellation-flow\}
+- [**Subscription renewed**](events#subscription_renewed) pour démarrer une nouvelle période d'abonnement
+- **Access level updated** pour prolonger l'accès d'une autre période
 
-Lorsqu'un utilisateur annule son abonnement, les événements suivants sont créés :
+Si le paiement de renouvellement échoue, la [séquence de problèmes de facturation](#billing-issues) commence. Si l'utilisateur désactive le renouvellement automatique, la [séquence d'annulation](#subscription-cancellation) commence.
 
-- **Subscription renewal canceled** pour indiquer que l'abonnement reste actif jusqu'à la fin de la période en cours, après quoi l'utilisateur perdra l'accès
-- L'événement **Access level updated** est créé pour désactiver le renouvellement automatique pour le niveau d'accès
+<ZoomImage id="Initial_Purchase_Flow.webp" width="700px" alt="Événements pour un achat initial et un renouvellement" />
 
-Une fois l'abonnement terminé, l'événement **Subscription expired (churned)** est déclenché pour marquer la fin de l'abonnement.
+### Annulation d'abonnement \{#subscription-cancellation\}
 
-<ZoomImage id="Subscription_Cancellation_Flow.webp" width="700px" alt="Diagramme du flux d'annulation d'abonnement" />
+Lorsqu'un utilisateur désactive le renouvellement automatique, Adapty envoie :
 
-Si un remboursement est approuvé, l'événement suivant remplace **Subscription expired (churned)** :
+- [**Subscription renewal canceled**](events#subscription_renewal_cancelled) pour indiquer que l'abonnement ne sera pas renouvelé
+- [**Access level updated**](events#access_level_updated) pour indiquer que le niveau d'accès ne sera pas renouvelé
 
-- **Subscription refunded** pour mettre fin à l'abonnement et fournir les détails du remboursement
+L'utilisateur conserve l'accès jusqu'à la fin de la période en cours. À l'expiration de celle-ci, Adapty envoie [**Subscription expired (churned)**](events#subscription_expired). Si un remboursement est effectué avant cette date, Adapty envoie à la place les [événements de remboursement](#refunds).
 
-<ZoomImage id="Subscription_Cancellation_Flow_with_a_Refund.webp" width="700px" alt="Diagramme du flux d'annulation d'abonnement avec remboursement" />
+Pour un [engagement de 12 mois](app-store-12-month-commitment), désactiver le renouvellement automatique annule uniquement l'engagement suivant. L'abonné continue de payer mensuellement et conserve son accès jusqu'à la fin de l'engagement en cours :
 
-Pour Stripe, un abonnement peut être annulé immédiatement, sans attendre la fin de la période en cours. Dans ce cas, tous les événements sont créés simultanément :
+- Adapty envoie **Subscription renewal canceled** une seule fois, lorsque l'utilisateur désactive le renouvellement automatique.
+- Adapty envoie [**Subscription renewed**](events#subscription_renewed) pour chaque paiement mensuel restant.
+- Adapty envoie **Subscription expired (churned)** à la fin de l'engagement.
 
-- **Subscription renewal cancelled**
+[Les événements d'abonnement](app-store-12-month-commitment#subscription-events) dans l'article sur le plan d'engagement liste toutes les différences dans les événements.
+
+<ZoomImage id="Subscription_Cancellation_Flow.webp" width="700px" alt="Événements pour une annulation" />
+
+Pour les achats web, vous pouvez annuler l'abonnement immédiatement : l'utilisateur perd l'accès tout de suite, et non à la fin de la période payée. Dans ce cas, Adapty crée ces événements simultanément :
+
+- **Subscription renewal canceled**
 - **Subscription expired (churned)**
-- **Access Level updated** pour supprimer l'accès de l'utilisateur
+- **Access level updated** pour supprimer l'accès de l'utilisateur
 
-Si un remboursement est approuvé, un événement **Subscription refunded** est également déclenché au moment de son approbation.
+<ZoomImage id="Subscription_Immediate_Cancellation_Flow.webp" width="700px" alt="Événements pour une annulation immédiate d'un achat web" />
 
-<ZoomImage id="Subscription_Immediate_Cancellation_Flow.webp" width="700px" alt="Diagramme du flux d'annulation immédiate d'abonnement" />
+### Remboursements \{#refunds\}
 
-### Flux de réactivation d'un abonnement \{#subscription-reactivation-flow\}
+Lorsqu'un remboursement est émis, Adapty envoie :
 
-Si un utilisateur annule un abonnement, que celui-ci expire, et qu'il rachète ensuite le même abonnement, un événement **Subscription renewed** sera créé. Même s'il y a une interruption d'accès, Adapty considère cela comme une seule chaîne de transactions, liée par le `vendor_original_transaction_id`. Le rachat est donc traité comme un renouvellement.
+- [**Subscription refunded**](events#subscription_refunded). Ses [propriétés de revenu](webhook-event-types-and-fields#event-properties) contiennent le montant remboursé (négatif).
+- [**Access level updated**](events#access_level_updated) pour révoquer l'accès
 
-Les événements **Access level updated** seront créés à deux reprises :
+L'envoi ou non de l'événement [**Subscription expired (churned)**](events#subscription_expired) par Adapty dépend du moment où le remboursement intervient :
 
-- à l'expiration de l'abonnement, pour révoquer l'accès de l'utilisateur
-- lors du rachat de l'abonnement, pour accorder à nouveau l'accès
+- Avant l'expiration de l'abonnement : Adapty envoie **Subscription refunded** à la place de **Subscription expired (churned)**.
+- Après l'expiration de l'abonnement, par exemple après une annulation immédiate : Adapty envoie **Subscription refunded** en plus du **Subscription expired (churned)** envoyé précédemment.
 
-<ZoomImage id="Subscription_Rejoin_Flow.webp" width="700px" alt="Diagramme du flux de réabonnement" />
+<ZoomImage id="Subscription_Cancellation_Flow_with_a_Refund.webp" width="700px" alt="Événements pour un remboursement avant l'expiration de l'abonnement" />
 
-### Flux de pause d'abonnement (Android uniquement) \{#subscription-pause-flow-android-only\}
+Certains remboursements ne couvrent qu'une partie d'un paiement :
 
-Ce flux s'applique lorsqu'un utilisateur met en pause puis reprend un abonnement sur Android.
+- Lorsqu'un abonné App Store passe à une offre supérieure, Apple rembourse la partie inutilisée de l'ancien abonnement. [Changements de produit immédiats](#immediate-product-change) liste les événements.
+- Si vous remboursez un paiement Google Play pour une période de facturation déjà écoulée, Adapty n'enregistre pas le remboursement. Aucun événement n'est déclenché et le paiement conserve son montant intégral.
+- Si vous remboursez partiellement un paiement Stripe, Adapty [n'enregistre pas le remboursement](stripe#refunds). Aucun événement n'est déclenché et le paiement conserve son montant intégral dans les analyses Adapty.
+- Si vous remboursez partiellement un paiement Paddle, Adapty envoie un événement **Subscription refunded** pour chaque remboursement partiel. Les propriétés de revenus de l'événement contiennent le montant remboursé (négatif).
 
-La mise en pause d'un abonnement a des effets différés. Si un utilisateur met en pause un abonnement avant son renouvellement, l'abonnement reste actif et l'utilisateur conserve l'accès payant jusqu'à la fin de la période de facturation en cours.
+Après un remboursement partiel, l'accès de l'utilisateur dépend du store :
 
-1. Lorsque l'utilisateur met un abonnement en pause, l'événement **Subscription paused (Android only)** est déclenché.
-2. À la fin de la période d'abonnement, Adapty déclenche l'événement **Access level updated** pour révoquer l'accès de l'utilisateur.
-3. Lorsque l'utilisateur reprend l'abonnement, les événements suivants sont déclenchés :
+- Pour les abonnements App Store, vous ne pouvez pas effectuer de remboursement vous-même : les clients doivent en faire la demande auprès d'Apple. Si vous utilisez le [Refund Saver](refund-saver) d'Adapty, il peut suggérer à Apple de ne rembourser que la partie inutilisée de la période de facturation. Lorsqu'Apple accorde un remboursement, total ou au prorata, il révoque le paiement remboursé, ce qui fait perdre l'accès à l'utilisateur.
+- Pour les abonnements Google Play, si vous remboursez le paiement de la période de facturation en cours, Google [révoque l'abonnement](https://support.google.com/googleplay/android-developer/answer/2741495) et l'utilisateur perd l'accès immédiatement. Si vous remboursez un paiement pour une période de facturation déjà écoulée, le remboursement n'a aucun effet sur le statut actuel de l'abonnement.
+- Pour les achats web, un remboursement partiel ne fait que restituer l'argent. L'abonnement continue de fonctionner, l'utilisateur conserve donc son accès, et Adapty n'envoie aucun **Access level updated**. Adapty ne peut pas annuler l'abonnement à votre place : annulez-le manuellement depuis le tableau de bord [Stripe](https://docs.stripe.com/billing/subscriptions/cancel) ou [Paddle](https://developer.paddle.com/build/subscriptions/cancel-subscriptions), ou automatisez l'annulation via leurs API. Dans le Stripe Dashboard, vous pouvez annuler et rembourser en une seule étape.
 
-    - **Subscription renewed**
-    - **Access level updated** pour rétablir l'accès de l'utilisateur
+Si vous révoquez le niveau d'accès via l'[API server-side](api-adapty/operations/revokeAccessLevel), la facturation continue et le prochain renouvellement restaure l'accès.
 
-Ces abonnements appartiennent à la même chaîne de transactions, liés par le même **vendor_original_transaction_id**.
+### Réabonnement après expiration \{#repurchase-after-expiry\}
 
-<ZoomImage id="Subscription_Paused_Flow.webp" width="700px" alt="Diagramme du flux d'abonnement en pause" />
+Si un abonnement expire et que l'utilisateur se réabonne plus tard, l'événement dépend de ce qu'il achète :
 
-## Flows des essais \{#trial-flows\}
+- Un produit App Store appartenant au même groupe d'abonnements que celui auquel l'utilisateur avait souscrit auparavant : Adapty envoie [**Subscription renewed**](events#subscription_renewed), même si la durée diffère. L'achat conserve l'ancien `original_transaction_id`.
+- Un produit App Store appartenant à un autre groupe : Adapty envoie [**Subscription started**](events#subscription_started), même si le produit débloque le même niveau d'accès.
+- Tout achat Google Play ou web : Adapty envoie **Subscription started**.
 
-Si vous utilisez des essais dans votre application, vous recevrez des événements supplémentaires liés aux essais.
+Adapty envoie également [**Access level updated**](events#access_level_updated) pour rétablir l'accès.
 
-### Flow d'essai avec conversion réussie \{#trial-with-successful-conversion-flow\}
+<ZoomImage id="Subscription_Rejoin_Flow.webp" width="700px" alt="Événements pour un rachat après expiration : App Store" />
 
-Le flow le plus courant survient lorsqu'un utilisateur démarre un essai, fournit une carte bancaire et se convertit avec succès en abonnement standard à la fin de la période d'essai. Dans cette situation, les événements suivants sont créés au moment du démarrage de l'essai :
+<ZoomImage id="Subscription_Rejoin_Flow_Google_Play_and_Web.webp" width="700px" alt="Événements pour un rachat après expiration : Google Play et achats web" />
 
-- **Trial started** pour marquer le début de l'essai
-- **Access level updated** pour accorder l'accès
+### Mise en pause de l'abonnement (Google Play uniquement) \{#subscription-pause-google-play-only\}
 
-L'événement **Trial converted** est créé au démarrage de l'abonnement standard.
+Un abonné Google Play peut mettre son abonnement en pause. La pause débute à la fin de la période de facturation en cours, l'utilisateur conserve donc l'accès jusqu'à cette date.
 
-<ZoomImage id="Trial_Flow_with_Successful_Conversion.webp" width="700px" alt="Diagramme du flow d'essai avec conversion réussie" />
+1. Au début de la pause, Adapty envoie :
+   - [**Subscription paused (Android only)**](events#subscription_paused)
+   - [**Access level updated**](events#access_level_updated) pour révoquer l'accès
+2. À la reprise de l'abonnement, Adapty envoie :
+   - [**Subscription renewed**](events#subscription_renewed)
+   - **Access level updated** pour rétablir l'accès
 
-### Flow d'essai sans conversion réussie \{#trial-without-successful-conversion-flow\}
+Le renouvellement conserve l'`original_transaction_id` de l'abonnement.
 
-Si un utilisateur annule l'essai avant qu'il ne se convertisse en abonnement, les événements suivants sont créés au moment de l'annulation :
+<ZoomImage id="Subscription_Paused_Flow.webp" width="700px" alt="Événements pour une pause d'abonnement" />
 
-- **Trial renewal cancelled** pour désactiver la conversion automatique de l'essai en abonnement
-- **Access level updated** pour désactiver le renouvellement de l'accès
+## Essais \{#trials\}
 
-L'utilisateur conservera l'accès jusqu'à la fin de l'essai, moment auquel l'événement **Trial expired** est créé pour marquer la fin de l'essai.
+### Période d'essai qui aboutit à une conversion \{#trial-that-leads-to-conversion\}
 
-<ZoomImage id="Trial_Flow_without_Successful_Conversion.webp" width="700px" alt="Diagramme du flow d'essai sans conversion réussie" />
+Lorsqu'un utilisateur démarre une période d'essai, Adapty envoie :
 
-### Flow de réactivation d'abonnement après expiration d'un essai \{#subscription-reactivation-after-expired-trial-flow\}
+- [**Trial started**](events#trial_started)
+- [**Access level updated**](events#access_level_updated) pour accorder l'accès pendant la période d'essai
 
-Si un essai expire (suite à un problème de facturation ou à une annulation) et que l'utilisateur souscrit ensuite un abonnement, les événements suivants sont créés :
+Lorsque la période d'essai se termine et que le store débite l'utilisateur pour la première période, Adapty envoie :
 
-- **Access level updated** pour accorder l'accès à l'utilisateur
-- **Trial converted**
+- [**Trial converted**](events#trial_converted)
+- **Access level updated** pour prolonger l'accès pendant la période d'abonnement
 
-Même en cas d'interruption entre l'essai et l'abonnement, Adapty relie les deux via `vendor_original_transaction_id`. Cette conversion est traitée comme faisant partie d'une chaîne de transactions continue, débutant par un essai à prix zéro. C'est pourquoi l'événement **Trial converted** est créé plutôt que **Subscription started**.
+<ZoomImage id="Trial_Flow_with_Successful_Conversion.webp" width="700px" alt="Événements pour une période d'essai qui se convertit en abonnement" />
 
-<ZoomImage id="Subscription_Reactivation_Flow_after_Expired_Trial.webp" width="700px" alt="Diagramme du flux de réactivation d'abonnement après expiration d'un essai" />
+### Essai gratuit annulé avant conversion \{#trial-that-leads-to-a-cancellation\}
+
+Lorsqu'un utilisateur désactive le renouvellement automatique avant la fin de l'essai, Adapty envoie :
+
+- [**Trial renewal canceled**](events#trial_renewal_cancelled) pour indiquer que l'essai ne se convertira pas
+- [**Access level updated**](events#access_level_updated) pour indiquer que l'accès ne sera pas renouvelé
+
+L'utilisateur conserve l'accès jusqu'à la fin de l'essai. À l'expiration, Adapty envoie [**Trial expired**](events#trial_expired).
+
+<ZoomImage id="Trial_Flow_without_Successful_Conversion.webp" width="700px" alt="Événements pour un essai annulé" />
+
+### Achat après expiration d'un essai \{#purchase-after-an-expired-trial\}
+
+Si un essai expire et que l'utilisateur s'abonne ultérieurement, l'événement dépend de ce qu'il achète :
+
+- Un produit App Store du groupe d'abonnement de l'essai : Adapty envoie [**Trial converted**](events#trial_converted), même si la durée diffère. L'achat conserve l'`original_transaction_id` de l'essai.
+- Un produit App Store d'un autre groupe : Adapty envoie [**Subscription started**](events#subscription_started), même si le produit débloque le même niveau d'accès.
+- Tout achat Google Play ou web : Adapty envoie **Subscription started**.
+
+Adapty envoie également [**Access level updated**](events#access_level_updated) pour accorder à nouveau l'accès.
+
+<ZoomImage id="Subscription_Reactivation_Flow_after_Expired_Trial.webp" width="700px" alt="Événements pour un achat après un essai expiré : App Store" />
+
+<ZoomImage id="Subscription_Reactivation_Flow_after_Expired_Trial_Google_Play_and_Web.webp" width="700px" alt="Événements pour un achat après un essai expiré : Google Play et achats web" />
+
+### Offre de lancement payante \{#paid-introductory-offer\}
+
+Une offre de lancement payante (paiement progressif ou paiement initial) n'est pas un essai, elle ne génère donc aucun événement d'essai. Lorsque l'utilisateur souscrit un abonnement avec cette offre, Adapty envoie :
+
+- [**Subscription started**](events#subscription_started), avec `store_offer_category` défini sur `introductory`
+- [**Access level updated**](events#access_level_updated) pour accorder l'accès à l'utilisateur
+
+Chaque prélèvement ultérieur, au prix de l'offre ou au prix standard, génère un événement [**Subscription renewed**](events#subscription_renewed).
 
 ## Modifications de produit \{#product-changes\}
 
-Cette section couvre toutes les modifications apportées aux abonnements actifs, comme les mises à niveau, les rétrogradations ou les achats d'un produit appartenant à un autre groupe.
+Une modification de produit fait passer un abonnement actif à un autre produit : une montée en gamme, une rétrogradation ou un changement transversal au sein du même groupe d'abonnements. Pour les abonnements App Store, un achat dans un autre groupe démarre un deuxième abonnement distinct.
 
-### Flux de changement de produit immédiat \{#immediate-product-change-flow\}
+Lorsqu'une modification de produit prend effet, Adapty envoie un ou plusieurs événements [**Access level updated**](events#access_level_updated) :
 
-Après qu'un utilisateur change de produit, ce changement peut prendre effet immédiatement dans le système avant la fin de l'abonnement (principalement en cas de mise à niveau ou de remplacement d'un produit). Dans ce cas, au moment du changement de produit :
+- Si l'ancien et le nouveau produit débloquent le même niveau d'accès, Adapty envoie un seul événement : le niveau d'accès provient désormais du nouveau produit, avec une nouvelle date d'expiration.
+- Si les produits débloquent des niveaux d'accès différents, Adapty en envoie deux : un qui supprime l'ancien niveau d'accès, et un qui accorde le nouveau.
 
-- Le niveau d'accès est modifié, et deux événements **Access level updated** sont créés :
-  1. pour retirer l'accès au premier produit.
-  2. pour accorder l'accès au deuxième produit.
-- L'ancien abonnement se termine et un remboursement est effectué (l'événement **Subscription refunded** est créé avec `cancellation_reason` = `upgraded`). Notez qu'aucun événement **Subscription expired (churned)** n'est créé ; l'événement **Subscription refunded** le remplace.
-- Le nouvel abonnement commence (l'événement **Subscription started** est créé pour le nouveau produit).
+### Changement de produit immédiat \{#immediate-product-change\}
 
-<ZoomImage id="Immediate_Product_Change_Flow_Upgrade.webp" width="700px" alt="Immediate Product Change Flow Upgrade diagram" />
+Un changement de produit peut prendre effet immédiatement, avant la fin de la période en cours. C'est typiquement le cas pour les mises à niveau. Dans ce cas, les événements suivants se déclenchent au moment du changement :
 
-Si un utilisateur rétrograde son abonnement, le premier abonnement restera actif jusqu'à la fin de la période payée, puis sera remplacé par le nouvel abonnement de niveau inférieur. Dans ce cas, seul l'événement **Access level updated** désactivant le renouvellement automatique de l'accès sera créé immédiatement. Tous les autres événements seront créés au moment du remplacement effectif de l'abonnement :
+- Pour les abonnements App Store :
+  - Apple rembourse la partie inutilisée de l'ancien abonnement. L'ancien abonnement déclenche l'événement [**Subscription refunded**](events#subscription_refunded) avec `cancellation_reason` = `upgraded`. Les [propriétés de revenu](webhook-event-types-and-fields#event-properties) de l'événement contiennent le montant remboursé (négatif). Adapty n'envoie pas d'événement [**Subscription expired (churned)**](events#subscription_expired) pour l'ancien abonnement.
+  - Le nouveau produit **ne compte pas** comme un nouvel abonnement. Le premier paiement déclenche [**Subscription renewed**](events#subscription_renewed) à la place, ou [**Trial converted**](events#trial_converted) si l'ancien produit était en période d'essai.
+- Pour les abonnements Stripe, les événements dépendent du moment où Stripe facture le changement :
+  - Si Stripe facture le changement immédiatement, par exemple lorsque l'intervalle de facturation change, l'ancien abonnement déclenche **Subscription refunded** avec `cancellation_reason` = `upgraded` et un revenu de `0`. Le nouveau produit déclenche **Subscription renewed** au lieu de **Subscription started**, ou **Trial converted** si l'ancien produit était en période d'essai. Adapty n'envoie pas de **Subscription expired (churned)** pour l'ancien abonnement.
+  - Sinon, aucun événement ne se déclenche lors du changement. Au prochain renouvellement, le nouveau produit déclenche **Subscription renewed**.
+- Pour les abonnements Google Play :
+  - L'ancien achat déclenche l'événement [**Subscription renewal canceled**](events#subscription_renewal_cancelled).
+  - L'ancien achat déclenche l'événement **Subscription expired (churned)** avec `cancellation_reason` = `upgraded`. Adapty n'envoie pas d'événement **Subscription refunded**.
+  - Le nouveau produit déclenche un nouvel abonnement et, avec son premier paiement, un événement [**Subscription started**](events#subscription_started). Le [mode de remplacement](https://developer.android.com/google/play/billing/subscriptions#replacement-modes) actif détermine le revenu de l'événement.
 
-- Un autre événement **Access level updated** est créé pour accorder l'accès au second produit.
-- L'événement **Subscription expired (churned)** est créé pour mettre fin à l'abonnement du premier produit.
-- L'événement **Subscription started** est créé pour démarrer un nouvel abonnement pour le nouveau produit.
+Si un utilisateur App Store passe à un autre produit du même groupe d'abonnements pendant un essai gratuit, l'App Store met fin à l'essai. Pour l'essai, Adapty envoie **Subscription refunded** avec `cancellation_reason` = `upgraded`. Rien n'a été facturé pour l'essai, donc le montant remboursé est `0`. Si le nouveau produit débloque le même niveau d'accès, l'utilisateur conserve l'accès via ce produit — ne révoquez donc pas l'accès lorsque votre serveur reçoit cet événement.
 
-<ZoomImage id="Delayed_Product_Change_Downgrade.webp" width="700px" alt="Delayed Product Change Downgrade diagram" />
+<ZoomImage id="Immediate_Product_Change_Flow_Upgrade.webp" width="700px" alt="Événements pour un changement de produit immédiat : App Store" />
 
-### Flux de changement de produit différé \{#delayed-product-change-flow\}
+<ZoomImage id="Immediate_Product_Change_Flow_Upgrade_Stripe.webp" width="700px" alt="Événements pour un changement de produit immédiat : Stripe" />
 
-Il existe également un cas où un utilisateur change de produit au moment du renouvellement de l'abonnement. Ce cas est très similaire au précédent : un événement **Access level updated** sera créé immédiatement pour désactiver le renouvellement automatique du niveau d'accès de l'ancien produit. Tous les autres événements seront créés au moment où l'utilisateur change d'abonnement et que ce changement est pris en compte dans le système :
+<ZoomImage id="Immediate_Product_Change_Flow_Upgrade_Google_Play.webp" width="700px" alt="Événements pour un changement de produit immédiat : Google Play" />
 
-- Un autre événement **Access level updated** est créé pour accorder l'accès au second produit.
-- L'événement **Subscription expired (churned)** est créé pour mettre fin à l'abonnement du premier produit.
-- L'événement **Subscription started** est créé pour démarrer un nouvel abonnement pour le nouveau produit.
+### Changement de produit au prochain renouvellement \{#product-change-at-the-next-renewal\}
 
-<ZoomImage id="Product_Change_on_Renewal_Flow.webp" width="700px" alt="Product Change on Renewal Flow diagram" />
+Un changement de produit prend effet au prochain renouvellement dans les cas suivants :
 
-## Flux de résultat en cas de problème de facturation \{#billing-issue-outcome-flow\}
+- Pour les abonnements App Store : un déclassement, ou un changement vers un abonnement de même niveau avec une durée différente.
+- Pour les abonnements Google Play : un changement avec le [mode de remplacement](https://developer.android.com/google/play/billing/subscriptions#replacement-modes) `DEFERRED`.
 
-Si les tentatives de conversion d'un essai ou de renouvellement d'un abonnement échouent en raison d'un problème de facturation, la suite dépend de l'activation ou non d'un délai de grâce.
+Pour les abonnements App Store, planifier le changement ne déclenche aucun événement, pas même [**Access level updated**](events#access_level_updated) : le renouvellement automatique reste actif, et seul le produit du prochain renouvellement change. Le changement prend effet au moment du renouvellement. Adapty envoie alors **Access level updated** et [**Subscription renewed**](events#subscription_renewed) pour le premier paiement du nouveau produit. Aucun [**Subscription expired (churned)**](events#subscription_expired) n'est envoyé pour l'ancien produit.
 
-Avec un délai de grâce, si le paiement aboutit, l'essai est converti ou l'abonnement est renouvelé. En cas d'échec, le store continue de tenter de débiter l'utilisateur pour l'abonnement, et si cela échoue toujours, le store met fin à l'essai ou à l'abonnement.
+Les abonnements Stripe déclenchent les mêmes événements que les abonnements App Store, aussi bien pour une mise à niveau que pour un déclassement.
 
-Ainsi, au moment du problème de facturation, les événements suivants sont créés dans Adapty :
+<ZoomImage id="Delayed_Product_Change_Downgrade.webp" width="700px" alt="Événements pour un changement de produit au prochain renouvellement : App Store" />
 
-- **Billing issue detected**
-- **Entered grace period** (si le délai de grâce est activé)
-- **Access level updated** pour maintenir l'accès jusqu'à la fin du délai de grâce
+<ZoomImage id="Delayed_Product_Change_Stripe.webp" width="700px" alt="Événements pour un changement de produit au prochain renouvellement : Stripe" />
 
-Si le paiement aboutit par la suite, Adapty enregistre un événement **Trial converted** ou **Subscription renewed**, et l'utilisateur ne perd pas son accès.
+## Problèmes de facturation \{#billing-issues\}
 
-Si le paiement échoue définitivement et que le store annule l'abonnement, Adapty génère les événements suivants :
+Lorsqu'un renouvellement ou une conversion d'essai échoue, le store continue de réessayer le paiement. Les événements envoyés par Adapty dépendent de l'application ou non d'un délai de grâce.
 
-- **Trial expired** ou **Subscription expired (churned)** avec `cancellation_reason: billing_error`
-- **Access level updated** pour révoquer l'accès de l'utilisateur
+### Avec un délai de grâce
 
-<ZoomImage id="Billing_Issue_Outcome_Flow_with_Grace_Period.webp" width="700px" alt="Billing Issue Outcome Flow with Grace Period diagram" />
+Lorsque le paiement échoue, Adapty envoie :
 
-Sans délai de grâce, la période de nouvelle tentative de facturation (pendant laquelle le store tente à nouveau de débiter l'utilisateur) commence immédiatement.
+- [**Billing issue detected**](events#billing_issue_detected)
+- [**Entered grace period**](events#entered_grace_period)
+- [**Access level updated**](events#access_level_updated) pour prolonger l'accès jusqu'à la fin du délai de grâce
 
-Si le paiement n'aboutit jamais avant la fin du délai de grâce, le déroulement est identique : les mêmes événements sont créés lorsque le store met fin à l'abonnement automatiquement :
+Pour les abonnements App Store et Google Play, le store peut encore tenter de collecter le paiement jusqu'à 60 jours après l'échec. Le délai de grâce marque le début de cette fenêtre de récupération. Une fois le délai de grâce écoulé, l'utilisateur n'a plus accès jusqu'à ce que le paiement aboutisse.
 
-- Événement **Trial expired** ou **Subscription expired (churned)** avec un `cancellation_reason` égal à `billing_error`
+Le problème de facturation se résout de l'une des trois façons suivantes :
 
-- **Niveau d'accès mis à jour** pour révoquer l'accès de l'utilisateur
+- Le paiement réussit avant la fin du délai de grâce : Adapty envoie [**Subscription renewed**](events#subscription_renewed) ou [**Trial converted**](events#trial_converted), et **Access level updated** pour prolonger l'accès. L'utilisateur conserve son accès sans interruption.
+- Pour les abonnements App Store, le paiement réussit après la fin du délai de grâce, mais avant la fin de la fenêtre de récupération : Adapty envoie les mêmes événements et l'utilisateur retrouve son accès.
+- La fenêtre de récupération se termine sans paiement : Adapty envoie [**Subscription expired (churned)**](events#subscription_expired) ou [**Trial expired**](events#trial_expired) avec `cancellation_reason` = `billing_error`.
 
-<ZoomImage id="Billing_Issue_Outcome_Flow_without_Grace_Period.webp" width="700px" alt="Diagramme du flux de résultat en cas de problème de facturation sans délai de grâce" />
+<ZoomImage id="Billing_Issue_Outcome_Flow_with_Grace_Period.webp" width="700px" alt="Événements pour un problème de facturation avec un délai de grâce : App Store" />
 
-## Partage des achats entre les flux de comptes utilisateurs \{#sharing-purchases-across-user-accounts-flows\}
+<ZoomImage id="Billing_Issue_Outcome_Flow_with_Grace_Period_Google_Play.webp" width="700px" alt="Événements pour un problème de facturation avec un délai de grâce : Google Play" />
 
-Lorsqu'un <InlineTooltip tooltip="Customer User ID">[iOS](identifying-users#set-customer-user-id-on-configuration), [Android](android-identifying-users#setting-customer-user-id-on-configuration), [React Native](react-native-identifying-users#setting-customer-user-id-on-configuration), [Flutter](flutter-identifying-users#setting-customer-user-id-on-configuration), et [Unity](unity-identifying-users#setting-customer-user-id-on-configuration)</InlineTooltip> tente de restaurer ou de prolonger un abonnement déjà associé à un autre <InlineTooltip tooltip="Customer User ID">[iOS](identifying-users#set-customer-user-id-on-configuration), [Android](android-identifying-users#setting-customer-user-id-on-configuration), [React Native](react-native-identifying-users#setting-customer-user-id-on-configuration), [Flutter](flutter-identifying-users#setting-customer-user-id-on-configuration), et [Unity](unity-identifying-users#setting-customer-user-id-on-configuration)</InlineTooltip>, le paramètre **Sharing paid access between user accounts** d'Adapty contrôle la gestion des accès. Le déroulement variera selon l'option sélectionnée.
+### Sans délai de grâce \{#without-a-grace-period\}
+
+Quand le paiement échoue, l'utilisateur perd immédiatement son accès et Adapty envoie :
+
+- [**Billing issue detected**](events#billing_issue_detected)
+- [**Access level updated**](events#access_level_updated) pour révoquer l'accès
+
+Pour les abonnements App Store et Google Play, le store peut encore collecter le paiement pendant une fenêtre de récupération allant jusqu'à 60 jours après l'échec. Le problème de facturation se résout de l'une des deux façons suivantes :
+
+- Le paiement réussit avant la fin de la fenêtre de récupération : Adapty envoie [**Subscription renewed**](events#subscription_renewed) ou [**Trial converted**](events#trial_converted), ainsi que **Access level updated** pour rétablir l'accès.
+- La fenêtre de récupération se termine sans paiement : Adapty envoie [**Subscription expired (churned)**](events#subscription_expired) ou [**Trial expired**](events#trial_expired) avec `cancellation_reason` = `billing_error`.
+
+<ZoomImage id="Billing_Issue_Outcome_Flow_without_Grace_Period.webp" width="700px" alt="Événements pour un problème de facturation sans délai de grâce : App Store et Google Play" />
+
+## Partage de l'accès payant entre les profils \{#sharing-paid-access-between-profiles\}
+
+Lorsqu'un second profil revendique un achat effectué par un autre profil, le paramètre [Partage de l'accès payant entre les comptes utilisateurs](sharing-paid-access-between-user-accounts) détermine quels profils ont accès. Les événements envoyés par Adapty dépendent de ce paramètre.
 
 :::note
-Pour les transactions Apple Family Sharing (`in_app_ownership_type=FAMILY_SHARED`), seul l'événement **Access level updated** se déclenche — les événements d'abonnement par produit ci-dessous ne se déclenchent pas. Consultez [Apple Family Sharing](apple-family-sharing) pour la matrice complète des événements.
+Pour les transactions [Apple Family Sharing](events#apple-family-sharing), Adapty envoie uniquement [**Access level updated**](events#access_level_updated) aux membres de la famille.
 :::
 
 :::note
-Si un utilisateur appuie sur **Restore Purchases** mais dispose déjà d'un accès sur le même profil, la restauration n'a aucun effet et aucun événement webhook ne se déclenche. Les événements de cette section ne se déclenchent que lorsque l'accès est réellement transféré entre des profils.
+Si un utilisateur restaure ses achats sur un profil qui possède déjà le niveau d'accès, Adapty n'envoie aucun événement.
 :::
 
-Pour un aperçu rapide des événements déclenchés lorsqu'un second profil revendique un abonnement existant, utilisez cette matrice. Les sections suivantes présentent le payload JSON complet pour chaque flow.
+Ce tableau indique quels événements se déclenchent lorsqu'un second profil réclame un achat. Les sous-sections ci-dessous présentent les propriétés d'accès de chaque événement.
 
 | Événement | Activé (par défaut) | Transférer le niveau d'accès au nouvel utilisateur | Désactivé |
 | --- | --- | --- | --- |
 | Nouveau profil : **Access level updated** (`is_active=true`) | Se déclenche | Se déclenche | Ne se déclenche pas |
-| Ancien profil : **Access level updated** (`is_active=false`) | Ne se déclenche pas — les deux profils conservent le niveau d'accès | Se déclenche lorsque le nouvel appareil identifié propage la transaction | Ne se déclenche pas — le profil d'origine conserve le niveau d'accès |
-| Champ `profiles_sharing_access_level` sur le nouvel événement | Liste les autres profils qui partagent le niveau d'accès | `null` | Non applicable — aucun événement ne se déclenche |
+| Ancien profil : **Access level updated** (`is_active=false`) | Ne se déclenche pas — les deux profils conservent le niveau d'accès | Se déclenche quand le nouvel appareil identifié propage la transaction | Ne se déclenche pas — le profil d'origine conserve le niveau d'accès |
+| Propriété `profiles_sharing_access_level` sur le nouvel événement | Répertorie les autres profils qui partagent le niveau d'accès | `null` | Non applicable — aucun événement ne se déclenche |
 
-Les renouvellements, remboursements et expirations d'un abonnement transféré continuent de déclencher les événements `subscription_renewed`, `subscription_refunded` et `subscription_expired` sur le profil qui détient actuellement le niveau d'accès. Le transfert lui-même n'émet pas d'événement `subscription_started`, car aucune nouvelle transaction n'est enregistrée — seule l'attribution change.
+Dans tous les modes, les événements transactionnels, tels que [**Subscription renewed**](events#subscription_renewed) et [**Subscription refunded**](events#subscription_refunded), n'apparaissent que sur le [profil parent](how-profiles-work#parent-and-inheritor-profiles) : le premier profil ayant enregistré l'achat. Pour Stripe, ces événements suivent l'identifiant utilisateur client que Stripe transmet à Adapty. Adapty envoie **Access level updated** pour chaque profil dont le niveau d'accès a changé. Une réclamation n'enregistre aucune nouvelle transaction et ne déclenche donc aucun événement [**Subscription started**](events#subscription_started).
 
-Pour les détails contractuels par mode, voir [Référence pratique](sharing-paid-access-between-user-accounts#practical-reference).
+Pour comparer ce que chaque mode garantit, consultez la [référence pratique](sharing-paid-access-between-user-accounts#practical-reference).
 
-### Transférer le niveau d'accès vers le nouveau profil utilisateur \{#transfer-access-to-new-user-flow\}
+### Accès partagé entre profils (Activé) \{#shared-access-between-profiles-enabled\}
 
-L'option recommandée est de transférer le niveau d'accès vers le nouvel utilisateur. Cela préserve l'historique des transactions de l'utilisateur d'origine pour une analyse cohérente. Seuls 2 événements **Access level updated** seront créés :
+Avec le mode **Enabled (default)**, tous les profils utilisant le même compte store partagent le niveau d'accès. Lorsqu'un nouveau profil revendique l'achat, l'ancien profil conserve son accès, et Adapty envoie un seul événement : [**Access level updated**](events#access_level_updated), pour accorder l'accès au nouveau profil.
 
-1. pour supprimer le niveau d'accès du premier utilisateur
-2. pour accorder le niveau d'accès au second utilisateur
+<ZoomImage id="Share_Access_Between_Users_Flow.webp" width="700px" alt="Événements pour l'accès partagé" />
 
-<ZoomImage id="Transfer_Access_to_New_User_Flow.webp" width="700px" alt="Transfer Access to New User Flow diagram" />
+Les propriétés d'accès de cet événement se présentent ainsi :
 
-Voici un détail des champs liés à l'attribution et au transfert du niveau d'accès dans les événements générés dans ce scénario :
-
-- **Utilisateur A : Niveau d'accès mis à jour (envoyé lorsque l'utilisateur A achète un abonnement dans l'application)**
-
-  ```json showLineNumbers
-  {
-    "profile_id": "00000000-0000-0000-0000-000000000000",
-    "customer_user_id": UserA,
-    "event_properties": {
-      "profile_has_access_level": true,
-    },
-    "profiles_sharing_access_level": null
-  }
-  ```
-
-- **Utilisateur A : Niveau d'accès mis à jour (envoyé lorsque l'application est réinstallée et que l'utilisateur B se connecte, révoquant l'accès de l'utilisateur A)**
-
-```json showLineNumbers
-  {
-    "profile_id": "00000000-0000-0000-0000-000000000000",
-    "customer_user_id": UserA,
-    "event_properties": {
-      "profile_has_access_level": false,
-    },
-    "profiles_sharing_access_level": null
-  }
-  ```
-
-- **Utilisateur B : niveau d'accès mis à jour (envoyé lorsque l'utilisateur B se connecte et que l'accès est accordé)**
+- **User B : Access level updated**, envoyé lorsque l'utilisateur B se connecte et reçoit l'accès :
 
   ```json showLineNumbers
   {
     "profile_id": "00000000-0000-0000-0000-000000000001",
-    "customer_user_id": UserB,
+    "customer_user_id": "UserB",
     "event_properties": {
-      "profile_has_access_level": true,
-    },
-    "profiles_sharing_access_level": null
-  }
-  ```
-
-### Flux d'accès partagé entre utilisateurs \{#shared-access-between-users-flow\}
-
-Cette option permet à plusieurs utilisateurs de partager le même niveau d'accès si leur appareil est connecté au même identifiant Apple/Google. C'est utile lorsqu'un utilisateur réinstalle l'application et se connecte avec une adresse e-mail différente — il conserve quand même l'accès à son achat précédent. Avec cette option, plusieurs utilisateurs identifiés peuvent partager le même niveau d'accès. Pendant que le niveau d'accès est partagé, toutes les transactions sont enregistrées sous le <InlineTooltip tooltip="Customer User ID">[iOS](identifying-users#set-customer-user-id-on-configuration), [Android](android-identifying-users#setting-customer-user-id-on-configuration), [React Native](react-native-identifying-users#setting-customer-user-id-on-configuration), [Flutter](flutter-identifying-users#setting-customer-user-id-on-configuration), et [Unity](unity-identifying-users#setting-customer-user-id-on-configuration)</InlineTooltip> d'origine afin de conserver un historique complet des transactions et des analyses.
-
-Par conséquent, un seul événement sera créé : **Access level updated** pour accorder l'accès au deuxième utilisateur.
-
-<ZoomImage id="Share_Access_Between_Users_Flow.webp" width="700px" alt="Diagramme du flux de partage d'accès entre utilisateurs" />
-
-Voici un aperçu des champs liés à l'attribution et au partage du niveau d'accès dans les événements générés dans ce scénario :
-
-**Utilisateur B : Access level updated (envoyé lorsque l'utilisateur B se connecte et que l'accès est accordé)**
-
-  ```json showLineNumbers
-  {
-    "profile_id": "00000000-0000-0000-0000-000000000000",
-    "customer_user_id": UserA,
-    "event_properties": {
-      "profile_has_access_level": true,
+      "profile_has_access_level": true
     },
     "profiles_sharing_access_level": [
       {
-        "profile_id": "00000000-0000-0000-0000-000000000001,
-        "customer_user_id": UserB
+        "profile_id": "00000000-0000-0000-0000-000000000000",
+        "customer_user_id": "UserA"
       }
     ]
   }
   ```
 
-### Le niveau d'accès n'est pas partagé entre les utilisateurs dans le flow \{#access-not-shared-between-users-flow\}
+### L'accès est transféré au nouveau profil (Transférer l'accès au nouvel utilisateur) \{#access-moves-to-the-new-profile-transfer-access-to-new-user\}
 
-Avec cette option, seul le premier profil utilisateur à recevoir le niveau d'accès le conserve de façon permanente. C'est idéal si les achats doivent être associés à un seul <InlineTooltip tooltip="Customer User ID">[iOS](identifying-users#set-customer-user-id-on-configuration), [Android](android-identifying-users#setting-customer-user-id-on-configuration), [React Native](react-native-identifying-users#setting-customer-user-id-on-configuration), [Flutter](flutter-identifying-users#setting-customer-user-id-on-configuration) et [Unity](unity-identifying-users#setting-customer-user-id-on-configuration)</InlineTooltip>.
+Avec le mode **Transfer access to new user**, un seul profil à la fois dispose du niveau d'accès. Lorsqu'un nouveau profil revendique l'achat, Adapty envoie deux événements [**Access level updated**](events#access_level_updated) :
 
-<ZoomImage id="Share_Access_Between_Users_Disabled_Flow.webp" width="700px" alt="Diagramme de flux Share Access Between Users Disabled" />
+1. L'un qui révoque l'accès de l'ancien profil
+2. L'autre qui accorde l'accès au nouveau profil
+
+<ZoomImage id="Transfer_Access_to_New_User_Flow.webp" width="700px" alt="Événements pour un transfert d'accès" />
+
+Les propriétés d'accès de ces événements se présentent comme suit :
+
+- **User A : Niveau d'accès mis à jour**, envoyé lorsque User A souscrit un abonnement :
+
+  ```json showLineNumbers
+  {
+    "profile_id": "00000000-0000-0000-0000-000000000000",
+    "customer_user_id": "UserA",
+    "event_properties": {
+      "profile_has_access_level": true
+    },
+    "profiles_sharing_access_level": null
+  }
+  ```
+
+- **User A : Niveau d'accès mis à jour**, envoyé lorsque User B se connecte après la réinstallation de l'application et qu'Adapty révoque l'accès de User A :
+
+  ```json showLineNumbers
+  {
+    "profile_id": "00000000-0000-0000-0000-000000000000",
+    "customer_user_id": "UserA",
+    "event_properties": {
+      "profile_has_access_level": false,
+      "cancellation_reason": "adapty_revoked"
+    },
+    "profiles_sharing_access_level": [
+      {
+        "profile_id": "00000000-0000-0000-0000-000000000001",
+        "customer_user_id": "UserB"
+      }
+    ]
+  }
+  ```
+
+- **User B: Access level updated**, envoyé lorsque User B reçoit l'accès :
+
+  ```json showLineNumbers
+  {
+    "profile_id": "00000000-0000-0000-0000-000000000001",
+    "customer_user_id": "UserB",
+    "event_properties": {
+      "profile_has_access_level": true
+    },
+    "profiles_sharing_access_level": null
+  }
+  ```
+
+### L'accès reste lié à l'acheteur (Partage d'accès désactivé) \{#access-stays-with-the-purchaser-sharing-access-disabled\}
+
+Avec le mode **Disabled**, Adapty associe l'achat à l'identifiant utilisateur client (Customer User ID) actif au moment de l'achat. Si un autre profil revendique cet achat, il ne reçoit aucun accès et Adapty n'envoie aucun événement.
+
+Adapty n'associe un achat à un Customer User ID que lorsqu'il crédite cet achat à un profil disposant d'un Customer User ID. Si l'acheteur n'en avait pas, le nouveau profil qui revendique l'achat reçoit l'accès, et Adapty envoie [**Access level updated**](events#access_level_updated) pour ce profil.
+
+<ZoomImage id="Share_Access_Between_Users_Disabled_Flow.webp" width="700px" alt="Événements lorsque le partage de niveau d'accès est désactivé" />

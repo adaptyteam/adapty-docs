@@ -1,0 +1,324 @@
+---
+title: "Lệnh kết nối cửa hàng"
+description: "Các lệnh CLI của Adapty để kết nối ứng dụng với App Store và Google Play: đọc trạng thái kết nối, ghi khóa cửa hàng từ file, lấy URL thông báo App Store và topic Google Play, xác minh các khóa đã lưu, và gửi thông báo thử nghiệm."
+metadataTitle: "Lệnh CLI Kết Nối Cửa Hàng | Tài liệu Adapty"
+---
+
+Kết nối một ứng dụng với App Store và Google Play từ terminal. Các lệnh `stores` hiển thị những gì đã được thiết lập, ghi các store key từ file của chúng, cung cấp URL thông báo App Store và Google Play topic để nhập vào store console, xác minh các key đã lưu với Apple hoặc Google, và gửi thông báo thử nghiệm. Chúng bao gồm cài đặt cửa hàng trong **App settings** > **iOS SDK** và **Android SDK** trên dashboard. Bạn kết nối các cửa hàng bằng CLI hoặc trên dashboard: Adapty MCP server không nhận store key. Các bước thực hiện trên dashboard được hướng dẫn tại [Cấu hình tích hợp App Store](app-store-connection-configuration) và [Cấu hình tích hợp Google Play Store](google-play-store-connection-configuration).
+
+Nếu bạn chưa cài đặt CLI, hãy làm theo bước 1 và 2 trong [hướng dẫn quickstart](developer-cli-quickstart). Để xem phiên bản hiện tại, chạy lệnh `adapty --version`.
+
+Mỗi lệnh đều nhận tham số `--app` là ID ứng dụng (UUID) lấy từ `adapty apps list`, và in kết quả API ra với `--json`. Kết quả không chứa key: với mỗi key, đầu ra sẽ hiển thị xem key đó có được thiết lập hay không và các ID của nó.
+
+## Kết nối một ứng dụng mới \{#connect-a-new-app\}
+
+Để kết nối một ứng dụng mới với App Store, hãy chạy các lệnh theo thứ tự sau:
+
+1. Để xem những gì đã được thiết lập, hãy chạy `adapty stores status`. Kết quả đầu ra hiển thị những gì đã được thiết lập và những gì chưa. Không có thứ tự cố định: hãy bắt đầu từ bước đầu tiên trong danh sách này mà bạn chưa thực hiện.
+2. Để thiết lập Apple bundle ID của ứng dụng, hãy chạy [`adapty apps update <app-id> --apple-bundle-id <bundle-id>`](developer-cli-apps). Lệnh này nhận app ID làm tham số đầu tiên, không phải qua `--app`.
+3. Để nhập Apple App ID, hãy chạy `adapty stores app-store set --apple-app-id`. Apple App ID là con số **Apple ID** trong **General** > **App Information** của ứng dụng trên App Store Connect.
+4. Để nhập [In-App Purchase key](generate-in-app-purchase-key), hãy chạy `adapty stores app-store set` với file key, issuer ID và key ID tương ứng. Nếu ứng dụng chưa có promotional offers key, hoặc chưa có key nào với cùng key ID, Adapty sẽ tự động lưu key đó làm promotional offers key — vậy là một file key có thể điền cho cả hai thiết lập.
+5. Để nhập shared secret, hãy chạy `adapty stores app-store set --shared-secret-file`. Shared secret là bắt buộc.
+6. Để lấy URL cho App Store server notifications, hãy chạy `adapty stores status`: URL nằm ở `app_store.notifications.url`. Trong App Store Connect, hãy đặt URL đó làm **Production Server URL** và **Sandbox Server URL** của [App Store Server Notifications](enable-app-store-server-notifications), với thông báo **Version 2**. Nếu một server khác đang nhận những thông báo này, hãy [thiết lập chuyển tiếp đến server đó](enable-app-store-server-notifications#raw-events-forwarding) trước khi thay thế URL của nó.
+7. Để đảm bảo thông báo đến được Adapty, hãy chạy `adapty stores app-store test-notification`, sau đó chạy `adapty stores app-store test-result`.
+8. Để nhập [App Store Connect API key](app-store-connect-api-key), hãy chạy `adapty stores app-store set --app-store-connect-key-file`.
+
+Viết một khóa ưu đãi riêng chỉ khi bạn muốn có một khóa ở đó mà không phải là khóa In-App Purchase.
+
+Để kết nối một ứng dụng mới với Google Play, trước tiên hãy thực hiện các bước sau trong Google Cloud và Play Console:
+
+1. [Bật Google APIs](enabling-of-devepoler-api), bao gồm **Cloud Pub/Sub API**.
+2. [Tạo tài khoản dịch vụ](create-service-account) với vai trò **Pub/Sub Admin**. Adapty sẽ tạo topic và push subscription của nó bằng khóa của tài khoản này.
+3. [Cấp quyền cho tài khoản dịch vụ](grant-permissions-to-service-account) trong Play Console.
+4. [Tạo file khóa tài khoản dịch vụ](create-service-account-key-file). Tài khoản dịch vụ mới có thể mất đến 24 giờ để kích hoạt. Để bỏ qua thời gian chờ, xem [Kích hoạt tài khoản ngay lập tức](create-service-account-key-file#activate-the-account-immediately).
+
+Then run the commands in this order:
+
+1. Để ghi [tệp khóa tài khoản dịch vụ](create-service-account-key-file), chạy `adapty stores play-store set`. Ứng dụng cần có Google bundle ID (package name) trước: để đặt giá trị này, chạy [`adapty apps update <app-id> --google-bundle-id <package-name>`](developer-cli-apps). Adapty xác minh khóa với Google và lưu lại. Sau đó Adapty tạo một Pub/Sub topic và một push subscription trong dự án Google Cloud của khóa, giống như dashboard thực hiện.
+2. Để lấy tên topic, chạy `adapty stores status`. Nếu kết quả hiển thị topic chưa được tạo, hãy cấp cho tài khoản dịch vụ vai trò **Pub/Sub Admin**, bật **Cloud Pub/Sub API**, rồi chạy [`adapty stores play-store create-topic`](#adapty-stores-play-store-create-topic). Trong Play Console, dán topic vào [Real-time developer notifications](enable-real-time-developer-notifications-rtdn). Nếu máy chủ của bạn đã đọc thông báo từ một topic trong Play Console, topic của Adapty thay thế vào đó sẽ ngăn chúng. Để giữ topic của bạn, thay vào đó hãy [thêm subscription cho ứng dụng Adapty vào topic đó](enable-real-time-developer-notifications-rtdn#send-notifications-to-two-adapty-apps), với push URL `play_store.notifications.url` làm endpoint.
+3. Để đảm bảo rằng các thông báo từ topic đến được Adapty, chạy `adapty stores play-store test-notification`, rồi chạy `adapty stores play-store test-result`.
+4. Để đảm bảo rằng Play Console gửi thông báo đến topic, trong Play Console, nhấn **Send test notification** bên dưới **Real-time developer notifications**. Bài kiểm tra ở bước 3 không xác nhận được cài đặt này.
+
+## adapty stores status
+
+Hiển thị kết nối cửa hàng của một ứng dụng: những gì đã được thiết lập và những gì chưa.
+
+```bash
+adapty stores status --app <app-id>
+```
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+
+Với mỗi cửa hàng, kết quả đầu ra hiển thị bundle ID, ID của từng key và trạng thái đã được thiết lập hay chưa, dấu hợp lệ ở những nơi mà dashboard lưu giữ (shared secret và Google key), cùng trạng thái thông báo như dashboard hiển thị. Kết quả không cung cấp bước tiếp theo hay thứ tự thực hiện: thứ tự đó nằm trong [Kết nối một ứng dụng mới](#connect-a-new-app).
+
+`notifications.url` của mỗi cửa hàng là URL thông báo của ứng dụng: `app_store.notifications.url` là URL thông báo máy chủ App Store, và `play_store.notifications.url` là URL đẩy của Google Play. Trong App Store Connect, hãy đặt URL App Store làm **Production Server URL** và **Sandbox Server URL** của App Store Server Notifications, với thông báo **Version 2**.
+
+Thông báo kiểm tra nhận được sẽ hiển thị là thông báo kiểm tra cuối cùng của App Store, hoặc thông báo cuối cùng của Google Play. Tin nhắn kiểm tra của `adapty stores play-store test-notification` cũng được tính. Để xác nhận rằng Play Console gửi thông báo đến topic, hãy sử dụng nút kiểm tra của **Real-time developer notifications** trong Play Console.
+
+`play_store.notifications.topic` là topic của Adapty push subscription cho ứng dụng. Dán topic này vào Play Console. `play_store.notifications.topic_created` cho biết Adapty có tạo topic và push subscription hay không. Khi giá trị là `false`, hãy chạy [`adapty stores play-store create-topic`](#adapty-stores-play-store-create-topic). Khi Google cung cấp một liên kết đến quyền truy cập còn thiếu, `play_store.notifications.access_url` sẽ chứa liên kết Google Cloud đó.
+
+## adapty stores app-store set
+
+Ghi cài đặt App Store của một ứng dụng: Apple App ID, khóa In-App Purchase, shared secret, khóa ưu đãi và khóa App Store Connect API. Lệnh này chỉ ghi các cài đặt mà bạn truyền vào. Phải truyền ít nhất một cài đặt.
+
+```bash
+adapty stores app-store set --app <app-id> \
+  --in-app-purchase-key-file SubscriptionKey_ABC123DEFG.p8 \
+  --in-app-purchase-issuer-id <issuer-id> \
+  --in-app-purchase-key-id ABC123DEFG
+```
+
+| Flag | Bắt buộc | Mô tả |
+|---|---|---|
+| `--app` | Có | App ID (UUID) |
+| `--apple-app-id` | Không | Apple App ID: ID số của ứng dụng trong App Store Connect |
+| `--in-app-purchase-key-file` | Không | Đường dẫn đến file [khóa In-App Purchase](generate-in-app-purchase-key) (`.p8`), hoặc `-` cho stdin. Cần `--in-app-purchase-issuer-id` và `--in-app-purchase-key-id`. |
+| `--in-app-purchase-issuer-id` | Không | Issuer ID của khóa In-App Purchase. Cần file khóa và key ID. |
+| `--in-app-purchase-key-id` | Không | Key ID của khóa In-App Purchase. Cần file khóa và issuer ID. |
+| `--shared-secret-file` | Không | Đường dẫn đến file chứa [app-specific shared secret](app-store-connection-configuration#enter-the-app-specific-shared-secret), hoặc `-` cho stdin |
+| `--promotional-offers-key-file` | Không | Đường dẫn đến file khóa promotional offers (`.p8`), hoặc `-` cho stdin. Cần `--promotional-offers-key-id`. |
+| `--promotional-offers-key-id` | Không | Key ID của khóa promotional offers. Cần file khóa. |
+| `--app-store-connect-key-file` | Không | Đường dẫn đến file [khóa App Store Connect API](app-store-connect-api-key) (`.p8`), hoặc `-` cho stdin. Cần `--app-store-connect-issuer-id` và `--app-store-connect-key-id`. |
+| `--app-store-connect-issuer-id` | Không | Issuer ID của khóa App Store Connect API. Cần file khóa và key ID. |
+| `--app-store-connect-key-id` | Không | Key ID của khóa App Store Connect API. Cần file khóa và issuer ID. |
+| `--replace` | Không | Thay thế một khóa đã được thiết lập. Xem [Xác nhận và thay thế](#confirmation-and-replace). |
+| `--yes`, `-y` | Không | Bỏ qua câu hỏi xác nhận trước khi ghi. Việc thay thế vẫn cần xác nhận riêng: xem [Xác nhận và thay thế](#confirmation-and-replace). |
+
+Một file khóa In-App Purchase phục vụ cả hai cài đặt. Khi bạn truyền `--in-app-purchase-key-file` mà không có `--promotional-offers-key-file`, Adapty cũng lưu cùng khóa và key ID đó làm khóa ưu đãi, trong cùng một lần lưu. Nếu ứng dụng đã có một khóa ưu đãi riêng với key ID khác với key ID của khóa In-App Purchase đang lưu hoặc khóa mới, Adapty giữ nguyên khóa đó và chỉ ghi khóa In-App Purchase. Để ghi một khóa ưu đãi khác, hãy truyền `--promotional-offers-key-file`: khi đó mỗi khóa sẽ được lưu vào cài đặt riêng của nó.
+
+Adapty xác minh In-App Purchase key với Apple trước khi lưu key. Để làm điều này, Adapty cần Apple bundle ID của ứng dụng. Đối với shared secret và promotional offers key, Adapty chỉ xác minh định dạng. Adapty lưu App Store Connect API key như dashboard thực hiện, không kiểm tra với Apple. Một App Store Connect API key sai chỉ hiển thị khi Adapty sử dụng nó, ví dụ trong product push, vì vậy hãy so sánh issuer ID và key ID của nó với App Store Connect trước khi ghi. Khi xác minh thất bại, Adapty không lưu bất kỳ cài đặt nào của lệnh. Một cài đặt mà bạn không truyền vào sẽ giữ nguyên giá trị của nó.
+
+Để ghi khóa App Store Connect API:
+
+```bash
+adapty stores app-store set --app <app-id> \
+  --app-store-connect-key-file AuthKey_XYZ987WVUT.p8 \
+  --app-store-connect-issuer-id <issuer-id> \
+  --app-store-connect-key-id XYZ987WVUT
+```
+
+Câu trả lời của Adapty liệt kê từng cài đặt mà lệnh đã lưu hoặc giữ lại, trong `written`. Lệnh sau đó in các cài đặt này, cùng với trạng thái kết nối đến cửa hàng, giống như cách `adapty stores status` hoạt động. Đối với ứng dụng không có khóa promotional offers, Adapty lưu khóa In-App Purchase vào cả hai cài đặt với cùng một key ID, và đánh dấu khóa promotional offers là cùng khóa với khóa In-App Purchase. Đối với ứng dụng có khóa promotional offers riêng, Adapty lưu khóa In-App Purchase và giữ lại khóa promotional offers kia: `written` liệt kê tên khóa đó cùng với key ID của nó.
+
+Khi bạn thay thế khóa In-App Purchase bằng một khóa có key ID mới, và khóa promotional offers đang giữ khóa In-App Purchase cũ (cùng key ID), Adapty sẽ thay thế khóa promotional offers bằng khóa mới luôn: `written` liệt kê cả hai cài đặt là đã lưu. Chỉ có khóa promotional offers riêng biệt mới giữ nguyên.
+
+Với `--json`, đầu ra là phản hồi API: trạng thái và `written`, mỗi mục ứng với một cài đặt, bao gồm `setting`, `result` (`saved` hoặc `kept`), `key_id`, và `same_key_as: "in_app_purchase_key"` khi khóa promotional offers chính là khóa In-App Purchase.
+
+## adapty stores app-store check
+
+Xác minh các khóa App Store đã lưu của một ứng dụng với Apple. Lệnh này không ghi ra bất kỳ nội dung nào.
+
+```bash
+adapty stores app-store check --app <app-id>
+```
+
+| Flag | Bắt buộc | Mô tả |
+|---|---|---|
+| `--app` | Có | App ID (UUID) |
+
+Kết quả đầu ra có một kết quả cho mỗi khóa, theo thứ tự sau: khóa In-App Purchase, shared secret và khóa promotional offers. Khóa App Store Connect API không có lần kiểm tra nào, vì vậy kết quả đầu ra không có kết quả cho khóa đó. Xem [Kết quả kiểm tra](#check-results).
+
+## adapty stores app-store test-notification
+
+Yêu cầu Apple gửi thông báo kiểm tra App Store server notification cho một ứng dụng.
+
+```bash
+adapty stores app-store test-notification --app <app-id>
+```
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+
+Lệnh này cần có Apple bundle ID và khóa In-App Purchase. Thông thường, kết quả trả về là `pending`, kèm theo `test_notification_token` và `requested_at`. Nếu không dùng `--json`, lệnh sẽ in ra lệnh `test-result` để chạy tiếp theo.
+
+Khi App Store Connect không có **Production Server URL** cho ứng dụng, kết quả sẽ là `not_received` ngay lập tức, với nguyên nhân được ghi trong `cause`.
+
+## adapty stores app-store test-result
+
+Đọc kết quả của một thông báo kiểm tra App Store.
+
+```bash
+adapty stores app-store test-result --app <app-id> --token <test-notification-token> --requested-at 2026-12-01T10:00:00Z
+```
+
+| Flag | Bắt buộc | Mô tả |
+|---|---|---|
+| `--app` | Có | App ID (UUID) |
+| `--token` | Có | `test_notification_token` từ `adapty stores app-store test-notification` |
+| `--requested-at` | Có | `requested_at` từ `adapty stores app-store test-notification`: thời gian ISO 8601 có múi giờ |
+
+`status` có một trong các giá trị sau:
+
+- `received`: Adapty đã nhận được thông báo test của Apple sau yêu cầu. Thông báo từ App Store đã đến được Adapty.
+- `pending`: Adapty chưa nhận được thông báo test. Chạy lại lệnh sau một phút. Năm phút sau yêu cầu, kết quả sẽ chuyển thành `not_received`.
+- `not_received`: `cause` cho biết cần sửa gì. Khi Apple đã gửi thông báo test nhưng Adapty không nhận được, **Production Server URL** trong App Store Connect không khớp với URL từ `adapty stores status`.
+
+Apple chỉ gửi thông báo kiểm tra đến **Production Server URL**. Để xác minh **Sandbox Server URL**, hãy thực hiện một giao dịch mua sandbox và đảm bảo rằng nó được Adapty nhận.
+
+## adapty stores play-store set
+
+Ghi [khóa tài khoản dịch vụ Google](create-service-account-key-file) của một ứng dụng.
+
+```bash
+adapty stores play-store set --app <app-id> --service-account-key-file service-account.json
+```
+
+| Flag | Bắt buộc | Mô tả |
+|---|---|---|
+| `--app` | Có | App ID (UUID) |
+| `--service-account-key-file` | Có | Đường dẫn đến file JSON key, hoặc `-` để đọc từ stdin |
+| `--replace` | Không | Thay thế key đang được đặt. Xem [Xác nhận và thay thế](#confirmation-and-replace). |
+| `--yes`, `-y` | Không | Bỏ qua câu hỏi xác nhận trước khi ghi. Việc thay thế vẫn cần xác nhận riêng: xem [Xác nhận và thay thế](#confirmation-and-replace). |
+
+Lệnh write yêu cầu Google bundle ID (package name) của ứng dụng. Adapty xác minh key với Google trước khi lưu. Sau đó, Adapty tạo một Pub/Sub topic và Adapty push subscription của ứng dụng trong Google Cloud project của key, giống như dashboard thực hiện. Khi service account không thể tạo chúng, key vẫn được lưu và `play_store.notifications.topic_created` sẽ là `false`. Hãy cấp cho service account vai trò **Pub/Sub Admin**, bật **Cloud Pub/Sub API** trong project của nó, sau đó chạy [`adapty stores play-store create-topic`](#adapty-stores-play-store-create-topic).
+
+Lệnh này in ra trạng thái kết nối với cửa hàng. `play_store.notifications.topic` là topic cần dán vào Play Console.
+
+:::warning
+Một key từ dự án Google Cloud khác sẽ cấp cho ứng dụng một topic mới. Play Console vẫn giữ topic cũ cho đến khi bạn dán topic mới vào, và trong thời gian đó sẽ không có thông báo nào từ Google Play đến được Adapty. Sau khi thay key của ứng dụng đang hoạt động, hãy dán topic mới vào Play Console ngay lập tức.
+:::
+
+## adapty stores play-store create-topic
+
+Tạo lại Pub/Sub topic và Adapty push subscription của một ứng dụng trong Google Cloud project của service account key đã lưu. Thao tác này tương đương với repeat create trên dashboard. Dùng khi `adapty stores status` hiển thị topic chưa được tạo, sau khi bạn đã sửa role hoặc API của service account.
+
+```bash
+adapty stores play-store create-topic --app <app-id>
+```
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+| `--yes`, `-y` | No | Bỏ qua câu hỏi xác nhận trước khi ghi |
+
+Lệnh cần khóa tài khoản dịch vụ. Nếu thành công, lệnh sẽ in trạng thái kết nối cửa hàng với `play_store.notifications.topic_created`. Khi việc tạo thất bại lần nữa, Adapty trả về `google_topic_create_failed` kèm lý do từ Google, và lệnh thoát với mã 4. Không có thay đổi về khóa.
+
+## adapty stores play-store check
+
+Xác minh khóa tài khoản dịch vụ Google đã lưu trữ của một ứng dụng với Google. Lệnh này không ghi ra nội dung gì.
+
+```bash
+adapty stores play-store check --app <app-id>
+```
+
+| Cờ | Bắt buộc | Mô tả |
+|---|---|---|
+| `--app` | Có | App ID (UUID) |
+
+Kết quả đầu ra có một kết quả, dành cho khóa tài khoản dịch vụ. Xem [Kết quả kiểm tra](#check-results).
+
+## adapty stores play-store test-notification
+
+Xuất bản một tin nhắn thử nghiệm tới topic của push subscription Adapty của một ứng dụng.
+
+```bash
+adapty stores play-store test-notification --app <app-id>
+```
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+
+Kết quả trả về là `pending`, kèm theo `requested_at`. Nếu không dùng `--json`, lệnh sẽ in ra lệnh `test-result` để chạy tiếp theo.
+
+## adapty stores play-store test-result
+
+Đọc kết quả thông báo kiểm tra của Google Play.
+
+```bash
+adapty stores play-store test-result --app <app-id> --requested-at 2026-12-01T10:00:00Z
+```
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+| `--requested-at` | Yes | `requested_at` từ `adapty stores play-store test-notification`: thời gian ISO 8601 có múi giờ |
+
+`status` là `received`, `pending`, hoặc `not_received`, giống như App Store. `not_received` xuất hiện sau năm phút kể từ khi yêu cầu, khi tin nhắn kiểm tra không đến được Adapty từ topic.
+
+:::note
+Adapty gửi tin nhắn thử nghiệm, không phải Google Play. Kết quả `received` chứng minh rằng các tin nhắn từ topic đã đến được Adapty. Điều này không xác nhận cài đặt topic trong Play Console. Để kiểm tra cài đặt đó, hãy dùng nút thử nghiệm của **Real-time developer notifications** trong Play Console.
+:::
+
+## Kiểm tra kết quả \{#check-results\}
+
+`adapty stores app-store check` và `adapty stores play-store check` trả về kết quả cho từng key. Với `--json`, mỗi phần tử trong `keys` có `setting`, `result`, và `detail`:
+
+| `result` | Ý nghĩa |
+|---|---|
+| `valid` | Apple hoặc Google chấp nhận key |
+| `not_valid` | Key không hoạt động. `detail` cho biết lý do. Khi Apple hoặc Google từ chối key, hãy tạo key mới bằng `--replace`. |
+| `not_set` | Chưa có key nào được lưu |
+| `unavailable` | Apple hoặc Google không phản hồi. Hãy chạy lại lệnh. |
+
+Đối với shared secret và promotional offers key, `app-store check` chỉ xác minh định dạng, do đó kết quả `valid` không đảm bảo Apple chấp nhận giá trị đó. Dấu valid của shared secret trong `adapty stores status` đến từ lần xác thực receipt gần nhất với Apple. Adapty không xác minh App Store Connect API key với Apple, như trên dashboard.
+
+Một lệnh check, test notification và test result đều thoát với code 0 bất kể kết quả là gì. Để xem kết quả, hãy đọc `result` hoặc `status` trong `--json`.
+
+## Khóa phải đến từ file \{#keys-come-from-files\}
+
+Khóa chỉ được lấy từ file của nó hoặc từ stdin (`-`), không bao giờ từ giá trị flag. Một khóa trên dòng lệnh sẽ được lưu trong lịch sử shell và danh sách tiến trình.
+
+Để truyền khóa từ một secret của CI job, dùng `-`:
+
+```bash
+printenv APP_STORE_CONNECT_KEY | adapty stores app-store set --app <app-id> --app-store-connect-key-file - --app-store-connect-issuer-id <issuer-id> --app-store-connect-key-id XYZ987WVUT --yes
+```
+
+- Một key được truyền dưới dạng giá trị flag, ví dụ `--shared-secret=...`, sẽ bị từ chối với exit code 2 trước khi thực hiện bất kỳ request nào.
+- Một key được truyền thay cho đường dẫn file cũng bị từ chối với exit code 2.
+- Chỉ có một key của một lệnh có thể đến từ stdin.
+- Thông báo lỗi về key input không bao giờ in ra giá trị hoặc đường dẫn bạn đã nhập.
+- Một lệnh `stores` từ chối input sẽ không bao giờ in ra giá trị flag hoặc argument bạn đã nhập, kể cả argument đứng trước các flag. Ví dụ, `adapty stores app-store set <value> --app <app-id>` thoát với code 2, và thông báo lỗi nêu tên lệnh, không phải `<value>`.
+- Adapty xóa các khoảng trắng và ký tự xuống dòng ở đầu và cuối mỗi key trước khi xác minh key đó.
+
+Khi một công cụ AI chạy các lệnh này cho bạn, hãy giữ các file key tránh xa agent: [thêm quy tắc phân quyền cho các file key](store-connection-skill#keep-the-key-files-away-from-the-agent), và chỉ cung cấp cho agent đường dẫn của từng file.
+
+## Xác nhận và thay thế \{#confirmation-and-replace\}
+
+`app-store set`, `play-store set`, và `play-store create-topic` hiển thị những thay đổi sẽ thực hiện và hỏi trước khi ghi. Để bỏ qua câu hỏi này, thêm `--yes`. Việc thay thế một key đã lưu cũng cần xác nhận riêng. Khi dùng `--json`, pipe, hoặc key từ stdin, không ai có thể trả lời câu hỏi đó. Trong trường hợp này, lệnh sẽ không gửi gì và thoát với mã 6, trừ khi bạn thêm `--yes`.
+
+Khóa đã thay thế không thể khôi phục. Vì vậy, việc ghi đè lên một khóa đã được thiết lập cần có xác nhận riêng cho việc thay thế. Nếu không có `--replace`, Adapty sẽ từ chối ghi đè lên khóa đang được lưu trữ với lỗi `store_key_already_set` và không thay đổi gì. Thông báo từ chối sẽ nêu rõ từng khóa đang được lưu trữ: ID khóa của nó, `private_key_id` của khóa Google, hoặc thông báo rằng shared secret đã được thiết lập.
+
+- **Khi CLI có thể hỏi** (có terminal, không dùng `--json`, và không có key từ stdin): Sau khi từ chối, CLI hỏi lần thứ hai và hiển thị key đã lưu mà Adapty đặt tên. CLI cũng hỏi câu này khi dùng `--yes`. Nếu xác nhận yes, CLI gửi lại lệnh ghi dưới dạng thay thế.
+- **Khi không có ai có thể trả lời** (không có terminal, dùng `--json`, hoặc có key từ stdin): Lệnh thoát với mã 6, kể cả khi dùng `--yes`. Thông báo nêu tên key đã lưu và không có gì thay đổi. Để thay thế key, hãy chạy lại lệnh với `--replace --yes`.
+
+Với `--replace`, lệnh sẽ thay thế khóa đã lưu mà không hỏi thêm, còn `--replace --yes` ghi trực tiếp mà không hỏi gì.
+
+## Lỗi \{#errors\}
+
+Khi Adapty từ chối một yêu cầu, lệnh thoát với mã 4, và Adapty không lưu bất kỳ nội dung nào của lần ghi bị từ chối. Với `--json`, `error.code` cho biết lý do, và `error.errors` cho biết cài đặt:
+
+| `error.code` | Cách xử lý |
+|---|---|
+| `store_key_rejected` | Apple hoặc Google từ chối khóa. Với khóa Apple, hãy đảm bảo rằng file khóa, issuer ID và key ID thuộc về cùng một khóa. Với khóa Google, hãy đảm bảo rằng file là JSON key của service account, và khóa cũng như service account chưa bị xóa hoặc vô hiệu hóa trong Google Cloud. |
+| `store_setting_format_invalid`, `store_setting_empty`, `store_key_parts_missing` | Giá trị không phù hợp với cài đặt. Ví dụ: shared secret không phải 32 ký tự hexadecimal, hoặc một khóa thiếu issuer ID hay key ID. |
+| `store_unavailable` | Apple hoặc Google không phản hồi. Hãy chạy lại lệnh. |
+| `store_key_already_set` | Đã có khóa được lưu và lệnh ghi không ghi đè lên nó. Lệnh sẽ không thoát với mã 4 cho trường hợp từ chối này: nó sẽ hỏi lại lần thứ hai, hoặc thoát với mã 6 và `error.code` là `confirm_required`, kèm theo các khóa đã lưu trong `error.errors`. Xem [Xác nhận và thay thế](#confirmation-and-replace). |
+| `store_bundle_id_missing` | Hãy đặt bundle ID của cửa hàng đó trước, bằng lệnh [`adapty apps update`](developer-cli-apps). |
+| `store_key_not_set` | Một test notification, kết quả kiểm tra Google Play, hoặc `play-store create-topic` cần một khóa chưa được lưu. Hãy ghi khóa trước. |
+| `google_push_subscription_not_set` | Ứng dụng chưa có push subscription của Adapty cho test notification Google Play. Hãy chạy `play-store create-topic`. |
+| `google_publish_forbidden` | Service account không thể đọc push subscription hoặc publish test message lên topic. Trong Google Cloud, hãy cấp cho service account vai trò **Pub/Sub Admin** trong project của khóa. Adapty đặt lại các vai trò của topic sau mỗi lần lưu, do đó một vai trò trên chính topic đó sẽ không tồn tại lâu. |
+| `app_store_test_notification_token_invalid` | Apple từ chối `--token` của `app-store test-result`. Hãy cung cấp `test_notification_token` từ `app-store test-notification`. Adapty chỉ gửi token đến Apple sau năm phút kể từ khi yêu cầu, vì vậy cho đến lúc đó một token sai sẽ trả về `pending`. |
+| `google_topic_create_failed` | Google từ chối tạo lại topic hoặc push subscription. Thông báo lỗi sẽ cho biết lý do từ phía Google. Hãy sửa vai trò hoặc API của service account, sau đó chạy lại `play-store create-topic`. |
+
+## Quyền chỉnh sửa \{#edit-rights\}
+
+`status` chỉ cần quyền xem. Mọi lệnh khác đều cần quyền chỉnh sửa trong công ty sở hữu ứng dụng. Điều này bao gồm `app-store check`, `play-store check` và các thông báo kiểm tra, vì chúng gọi Apple hoặc Google bằng các khóa đã lưu. Tài khoản có thể xem ứng dụng nhưng không thể thay đổi sẽ nhận được `edit_rights_required` với mã thoát 3, và không có gì thay đổi. Hãy yêu cầu chủ sở hữu hoặc quản trị viên công ty cấp quyền chỉnh sửa trước khi thử lại. Ứng dụng thuộc công ty khác sẽ trả về `permission_denied`, cũng với mã thoát 3.
+
+## Mã thoát \{#exit-codes\}
+
+| Mã thoát | Ý nghĩa |
+|---|---|
+| `0` | Thành công. Lệnh kiểm tra, thông báo thử nghiệm và kết quả thử nghiệm đều thoát với `0` bất kể kết quả là gì. |
+| `1` | Bạn đã trả lời không cho một câu hỏi. Không có gì thay đổi. |
+| `2` | Đầu vào không hợp lệ, trước khi thực hiện bất kỳ yêu cầu nào: thiếu flag, flag hoặc đối số không xác định, khóa được truyền dưới dạng giá trị flag, tệp khóa bị thiếu hoặc rỗng, hoặc hai khóa từ stdin. |
+| `3` | Không có token, ứng dụng mà token không thể truy cập, hoặc không có quyền chỉnh sửa. |
+| `4` | Adapty từ chối yêu cầu. `error.code` trong `--json` cho biết lý do. |
+| `5` | CLI không thể kết nối đến Adapty, hoặc phản hồi không đến được. Có thể lệnh ghi đã được thực thi: hãy chạy `adapty stores status` trước khi thử lại lệnh ghi. |
+| `6` | Lệnh cần xác nhận nhưng không ai có thể cung cấp. Không có gì thay đổi. Chạy lại với `--yes`, hoặc với `--replace --yes` để thay thế khóa. |
+| `130` | Bạn đã dừng lệnh khi đang có câu hỏi bằng Ctrl+C. Không có gì thay đổi. |
+
+Để có công cụ AI chạy các lệnh này cho bạn, hãy xem [Skill kết nối cửa hàng dành cho agent](store-connection-skill).

@@ -30,13 +30,13 @@ rank: 80
 
 ビルダーでフローまたはペイウォールを設計した場合、それをユーザーに表示するためにモバイルアプリのコードでレンダリングを実装する必要はありません。そのようなフローまたはペイウォールには、表示する内容と表示方法の両方が含まれています。ただし、プレースメントを通じてそのIDを取得し、ビュー設定を取得した上で、モバイルアプリ内で表示する必要があります。
 
-最適なパフォーマンスを確保するには、フローまたはペイウォールとその[ビュー設定](unity-get-pb-paywalls#fetch-the-view-configuration)をできる限り早めに取得し、ユーザーに表示する前に画像のダウンロードが完了する十分な時間を確保することが重要です。
+最適なパフォーマンスを確保するために、フローまたはペイウォールとその[ビュー設定](unity-get-pb-paywalls#fetch-the-view-configuration)をできるだけ早く取得し、ユーザーに表示する前に画像をダウンロードする十分な時間を確保することが重要です。
 
 :::tip
-複数のプレースメントを一度にウォームアップするには、[`Adapty.PreloadFlows`](unity-optimize-paywall-fetching#preload-placements)（Unity SDK 4.3.0+）を呼び出してください。プレースメントの JSON のみをキャッシュするため、`CreateFlowView` ではレイアウトと画像の読み込みが引き続き行われます。
+複数のプレースメントを一度にウォームアップするには、[`Adapty.PreloadFlows`](unity-optimize-paywall-fetching#preload-placements)（Unity SDK 4.3.0+）を呼び出してください。プレースメントのJSONのみをキャッシュするため、`CreateFlowView`は引き続き画面構造と画像を読み込みます。
 :::
 
-フローまたはペイウォールを取得するには、`GetFlow` メソッドを使用します。
+フローまたはペイウォールを取得するには、`GetFlow`メソッドを使用します：
 
 ```csharp showLineNumbers
 Adapty.GetFlow(
@@ -72,9 +72,35 @@ Adapty.GetFlow(
 
 フローまたはペイウォールを取得したら、`CreateFlowView` メソッドを使って、ビュー設定の読み込みとビューの作成を一度に行います。個別に確認するフラグはありません。プレースメントが **Flow & Paywall Builder**（フロー）または **old Paywall Builder**（ペイウォール）で作成されている場合、`CreateFlowView` は表示可能なビューを返します。プレースメントがビルダーUIを持たないカスタムペイウォールの場合、`CreateFlowView` はエラーを返します — [自分でレンダリングしてください](present-remote-config-paywalls-unity)。
 
+フローに複数の[レイアウト](flow-layouts)がある場合、アプリが `CreateFlowView` を呼び出した時点で、Adapty SDK 4.1 以降がそのデバイスのタイプと画面全体の幅・高さに基づいていずれかのレイアウトを選択します。ビューはアプリが新しいビューを作成するまで選択されたレイアウトを保持し、ユーザーがデバイスを回転させても変わりません。Adapty SDK 4.1 より古いバージョンを使用しているアプリでは、すべてのデバイスで[デフォルトレイアウト](flow-layouts#set-the-default-layout)が表示されます。
+
 :::important
-[フローを公開](builder-save-publish)してください。未公開の編集があるフローは **Dirty** ステータスになり、そのプレースメントは最後に公開されたバージョンを配信し続けます。
+[フローを公開](builder-save-publish)してください。未公開の変更があるフローは **Dirty** ステータスとなり、プレースメントは最後に公開されたバージョンを引き続き配信します。
 :::
+
+<Tabs groupId="unity-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+フローをユーザーの言語で表示するには、`preferredLocales` に[ユーザーの言語を渡して](unity-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk)ください。`GetUserLanguages` はユーザーの言語を返すアプリ内の関数を表しています。
+
+```csharp showLineNumbers
+var parameters = new AdaptyUICreateFlowViewParameters()
+    .SetPreloadProducts(true)
+    .SetLoadTimeout(TimeSpan.FromSeconds(5));
+
+var preferredLocales = GetUserLanguages(); // your function, e.g. new[] { "pt-BR", "en" }
+AdaptyUI.CreateFlowView(flow, preferredLocales, parameters, (view, error) => {
+    if (error != null) {
+        // the flow has no view configured, or view creation failed
+        return;
+    }
+
+    // use view
+});
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```csharp showLineNumbers
 var parameters = new AdaptyUICreateFlowViewParameters()
@@ -91,16 +117,21 @@ AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
 });
 ```
 
-| パラメータ                    | 必須/任意       | 説明                                                  |
+</TabItem>
+</Tabs>
+
+| パラメーター                    | 必須/任意       | 説明                                                  |
 | :--------------------------- | :------------- | :----------------------------------------------------------- |
 | **flow**                     | 必須       | `Adapty.GetFlow` で取得した `AdaptyFlow` オブジェクト。 |
-| **Locale**                   | 任意       | フローまたはペイウォールのレンダリングに使用する [ビルダーのローカライゼーション](add-paywall-locale-in-adapty-paywall-builder) の識別子（例：`en` や `pt-BR`）。ビューを作成すると、SDK がフローのすべてのローカライゼーションを読み込み、`Locale` で表示するものを選択します。デバイスのロケールやアプリ内の言語ピッカーの値など、どのコードを渡すかはアプリ側で決定します。このパラメータを省略した場合、フローは `en` でレンダリングされます。`en` のローカライゼーションがない場合はデフォルトのロケールが使用されます。コードはフローのローカライゼーションコードと完全に一致する必要があります。詳細は [ローカライゼーションとロケールコードの使用](unity-localizations-and-locale-codes) を参照してください。 |
-| **LoadTimeout**              | 任意       | このメソッドのタイムアウト時間を制限します。タイムアウトに達した場合、キャッシュされたデータまたはローカルフォールバックが返されます。内部で複数のリクエストが発生する場合があるため、まれに `LoadTimeout` で指定した時間よりも若干遅れてタイムアウトすることがあります。 |
-| **PreloadProducts**          | 任意       | `true` に設定すると、パフォーマンス向上のためにプロダクトを事前に読み込みます。有効にすると、プロダクトが先行して読み込まれ、フローまたはペイウォールの表示にかかる時間を短縮できます。 |
-| **CustomTags**               | 任意       | フローの [カスタムタグ](flow-custom-tags) に対するアプリの値を、各タグのフルネームをキーとしたディクショナリで渡します。ディクショナリは `SetCustomTags` メソッドに渡してください。詳細は [フローへのデータの受け渡し](unity-flow-custom-tags) を参照してください。 |
-| **CustomTimers**             | 任意       | フローの **Developer defined** タイマーの終了日時を、タイマー ID から `DateTime` 値へのディクショナリで指定します。ディクショナリは `SetCustomTimers` メソッドに渡してください。詳細は [開発者定義タイマーの設定](#set-up-developer-defined-timers) を参照してください。 |
-| **ProductPurchaseParameters** | 任意      | Android のみ（iOS では無視されます）。`AdaptyProductIdentifier` から `AdaptyPurchaseParameters` へのディクショナリ。フローまたはペイウォール内の個別プロダクトに対して、パーソナライズされたオファーやサブスクリプション更新パラメータなど、購入固有のパラメータを設定するために使用します。 |
-| **EnableSafeAreaPaddings**   | 任意       | Android のみ（iOS では無視されます）。`true` の場合、フロービューにセーフエリアのパディングが適用されます。デフォルト値は `true` です。ほとんどのケースではデフォルト値のままで問題ありません。 |
+| **preferredLocales**         | <p>必須</p><p>SDK 4.6+</p> | ユーザーの言語を優先順に並べた `IReadOnlyList<string>`（配列など）。`CreateFlowView` の第2引数として渡します。Flow & Paywall Builder のフローでは、デフォルトのストラテジーがこれらの言語を順に試し、フローが持つ最初の一致言語を使用します。リストが空または一致なしの場合、ユーザーはフローの[デフォルトロケール](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale)で表示されます。SDK 4.1〜4.4 の `Locale` を置き換えます。渡すリストについては、[ユーザーの言語を SDK に渡す](unity-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk)をご覧ください。 |
+| **Locale**                   | <p>任意</p><p>SDK 4.1–4.4</p> | フローまたはペイウォールのレンダリングに使用する[ビルダーのローカライゼーション](add-paywall-locale-in-adapty-paywall-builder)識別子（例：`en` や `pt-BR`）。`SetLocale` メソッドに渡します。このパラメーターを省略すると、フローは `en` でレンダリングされます（`en` のローカライゼーションがない場合はデフォルトロケール）。コードはフローのローカライゼーションコードと完全に一致している必要があります。[ローカライゼーションとロケールコードの使用](unity-localizations-and-locale-codes?unity-sdk-version=4.4#pass-the-users-languages-to-the-sdk)を参照してください。 |
+| **LocalizationStrategy**     | <p>任意</p><p>デフォルト: `AdaptyUILocalizationStrategy.Auto`</p><p>SDK 4.6+</p> | ユーザーの言語とフローのロケールをどのように照合するかを設定します。`SetLocalizationStrategy` メソッドに渡します。デフォルトはほとんどのアプリに適しています。他の値については、[ローカライゼーションストラテジーの選択](unity-localizations-and-locale-codes#select-a-localization-strategy)をご覧ください。 |
+| **LoadTimeout**              | 任意       | このメソッドの最初のネットワークリクエストの制限時間です。キャッシュまたは[フォールバックファイル](unity-use-fallback-paywalls)にこのフローのビュー設定が既にある場合、SDK はネットワークリクエストなしで返します。それ以外の場合、タイムアウト後に SDK は別の Adapty サーバーへリクエストを再送します。この2回目のリクエストには時間制限がないため、メソッドが `LoadTimeout` より長くかかることがあります。 |
+| **PreloadProducts**          | 任意       | パフォーマンス向上のためにプロダクトをプリロードするには `true` に設定します。有効にすると、プロダクトが事前に読み込まれ、フローまたはペイウォールの表示にかかる時間が短縮されます。 |
+| **CustomTags**               | 任意       | フローの[カスタムタグ](flow-custom-tags)に対するアプリの値を、各タグのフル名をキーとしたディクショナリで指定します。`SetCustomTags` メソッドに渡します。詳細は[フローにデータを渡す](unity-flow-custom-tags)をご覧ください。 |
+| **CustomTimers**             | 任意       | フローの **Developer defined** タイマーの終了日時を、タイマー ID から `DateTime` 値へのディクショナリで指定します。`SetCustomTimers` メソッドに渡します。詳細は[開発者定義タイマーの設定](#set-up-developer-defined-timers)をご覧ください。 |
+| **ProductPurchaseParameters** | 任意      | Android のみ（iOS では無視されます）。`AdaptyProductIdentifier` から `AdaptyPurchaseParameters` へのディクショナリ。フローまたはペイウォール内の個々のプロダクトに対して、パーソナライズされたオファーやサブスクリプション更新パラメーターなど、購入固有のパラメーターを設定するために使用します。 |
+| **EnableSafeAreaPaddings**   | 任意       | Android のみ（iOS では無視されます）。`true` の場合、フロービューにセーフエリアのパディングが適用されます。デフォルト: `true`。ほとんどのケースではデフォルトのままで問題ありません。 |
 
 :::note
 複数の言語を使用している場合は、[ビルダーのローカライゼーションを追加する方法](add-paywall-locale-in-adapty-paywall-builder)をご確認ください。
@@ -154,11 +185,34 @@ Adapty.GetFlowForDefaultAudience(
 たとえば、次のようなことができます。
 
 - 一部のユーザーに異なる画像や動画を表示する。
-- リモートのメイン画像を読み込んでいる間、ローカルのプレビュー画像を表示する。
+- リモートのメイン画像を読み込む間、ローカルのプレビュー画像を表示する。
 - 動画を再生する前にプレビュー画像を表示する。
-- アプリにバンドルされたメディアを表示し、最初の画面をダウンロードなしでレンダリングする。[アプリバンドルから最初の画面のメディアを表示する](unity-optimize-paywall-fetching#show-first-screen-media-from-the-app-bundle)を参照してください。
+- アプリにバンドルされたメディアを表示し、最初の画面をダウンロードなしでレンダリングする。詳細は[アプリバンドルから最初の画面のメディアを表示する](unity-optimize-paywall-fetching#show-first-screen-media-from-the-app-bundle)を参照してください。
 
-カスタムアセットをシンプルなディクショナリで提供する方法の例を次に示します。
+カスタムアセットをシンプルなディクショナリで提供する方法の例を示します：
+
+<Tabs groupId="unity-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```csharp showLineNumbers
+var customAssets = new Dictionary<string, AdaptyCustomAsset>
+{
+    { "custom_image", AdaptyCustomAsset.LocalImageFile("custom_assets/images/custom_image.png") },
+    { "hero_video", AdaptyCustomAsset.LocalVideoFile("custom_assets/videos/custom_video.mp4") }
+};
+
+var parameters = new AdaptyUICreateFlowViewParameters()
+    .SetCustomAssets(customAssets)
+    .SetLoadTimeout(TimeSpan.FromSeconds(3));
+
+var preferredLocales = GetUserLanguages(); // your function, e.g. new[] { "pt-BR", "en" }
+AdaptyUI.CreateFlowView(flow, preferredLocales, parameters, (view, error) => {
+    // handle the result
+});
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```csharp showLineNumbers
 var customAssets = new Dictionary<string, AdaptyCustomAsset>
@@ -176,6 +230,9 @@ AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
 });
 ```
 
+</TabItem>
+</Tabs>
+
 :::note
 アセットが見つからない場合や読み込みに失敗した場合、フローまたはペイウォールはビルダーで設定されたデフォルトの外観にフォールバックします。
 :::
@@ -184,7 +241,34 @@ AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
 
 このセクションは、Flow & ペイウォールビルダーで**Developer defined**動作を設定したタイマーに使用します。ビルダーでは、各タイマーに**Timer ID**が設定されています（[アプリで終了日を設定する](flow-timer#let-your-app-set-the-end-date)を参照）。アプリ側でそのタイマーの終了日を設定します。コード内で使用する Timer ID は、ビルダーで設定したものと大文字・小文字やスペースを含め、一字一句同じにしてください。ID が異なる場合、タイマーはアプリから終了日を受け取れません。
 
-タイマーの終了日時を設定するには、タイマーIDと終了日時のディクショナリを `SetCustomTimers` メソッドに渡します。`DateTimeKind.Utc` を指定した `DateTime` はUTC時刻として扱われ、kind を指定しない `DateTime` はユーザーのローカル時刻として読み取られます。以下に例を示します。
+タイマーの終了日を設定するには、タイマー ID と終了日の辞書を `SetCustomTimers` メソッドに渡します。`DateTimeKind.Utc` を持つ `DateTime` は UTC 時刻として扱われ、kind を持たない `DateTime` はユーザーのローカル時刻として読み取られます。以下に例を示します：
+
+<Tabs groupId="unity-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```csharp showLineNumbers
+var customTimers = new Dictionary<string, DateTime> {
+    { "CUSTOM_TIMER_6H", DateTime.Now.AddHours(6) },
+    { "CUSTOM_TIMER_NY", new DateTime(DateTime.Now.Year + 1, 1, 1) } // next New Year's Day, local time
+};
+
+var parameters = new AdaptyUICreateFlowViewParameters()
+    .SetCustomTimers(customTimers)
+    .SetLoadTimeout(TimeSpan.FromSeconds(3));
+
+var preferredLocales = GetUserLanguages(); // your function, e.g. new[] { "pt-BR", "en" }
+AdaptyUI.CreateFlowView(flow, preferredLocales, parameters, (view, error) => {
+    if (error != null) {
+        // handle the error
+        return;
+    }
+
+    // use view
+});
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```csharp showLineNumbers
 var customTimers = new Dictionary<string, DateTime> {
@@ -206,10 +290,13 @@ AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
 });
 ```
 
-この例では、`CUSTOM_TIMER_NY` と `CUSTOM_TIMER_6H` は、ビルダーで設定された2つの**開発者定義**タイマーのタイマーIDです。
+</TabItem>
+</Tabs>
 
-- `CUSTOM_TIMER_NY`: 次の元日までの残り時間。
-- `CUSTOM_TIMER_6H`: アプリがビューを作成してから開始した6時間の残り時間。
+この例では、`CUSTOM_TIMER_NY` と `CUSTOM_TIMER_6H` は、ビルダーで設定した2つの **Developer defined** タイマーのタイマーIDです。
+
+- `CUSTOM_TIMER_NY`: 次の元旦までの残り時間。
+- `CUSTOM_TIMER_6H`: アプリがビューを作成した時点から始まる6時間のうち、残り時間。
 
 SDKは、ビューを作成する際にカスタムタイマーを一度だけ読み込みます。そのため、`CUSTOM_TIMER_6H` のような計算済みの日付は、その瞬間からカウントが始まり、ユーザーが再度画面を開いた場合も同様です。日付が過去の場合、タイマーは即座にゼロを表示し、**On timer end** トリガーが実行されます。タイマー ID に対応するキーがディクショナリに存在しない場合、タイマーは画面を開いた時点から1時間のカウントダウンを開始します。
 
@@ -296,13 +383,13 @@ AdaptyUI.CreatePaywallView(paywall, parameters, (view, error) => {
 
 パラメーター：
 
-| パラメーター | 必須/任意 | 説明 |
+| パラメータ          | 必須/任意      | 説明                                                         |
 | :------------------ | :------------- | :----------------------------------------------------------- |
-| **paywall** | 必須 | 対象のペイウォールのコントローラーを取得するための `AdaptyPaywall` オブジェクト。 |
-| **loadTimeout** | デフォルト: 5秒 | このメソッドのタイムアウトを制限する値です。タイムアウトに達した場合、キャッシュデータまたはローカルフォールバックが返されます。内部で複数のリクエストが発生する場合があるため、まれに `loadTimeout` で指定した時間より少し遅くタイムアウトすることがあります。 |
-| **PreloadProducts** | 任意 | `AdaptyPaywallProducts` の配列を提供して、画面上のプロダクト表示タイミングを最適化します。`nil` が渡された場合、AdaptyUI は必要なプロダクトを自動的に取得します。 |
-| **CustomTags** | 任意 | カスタムタグとその解決済みの値の辞書を定義します。カスタムタグはペイウォールコンテンツのプレースホルダーとして機能し、ペイウォール内のパーソナライズされたコンテンツのために特定の文字列に動的に置き換えられます。詳細はペイウォールビルダーのカスタムタグのトピックを参照してください。 |
-| **CustomTimers** | 任意 | カスタムタイマーとその終了日時の辞書を定義します。カスタムタイマーを使用すると、ペイウォールにカウントダウンタイマーを表示できます。 |
+| **paywall**         | 必須           | 目的のペイウォールのコントローラーを取得するための `AdaptyPaywall` オブジェクト。 |
+| **loadTimeout**     | デフォルト: 5秒 | このメソッドの最初のネットワークリクエストに対するタイムアウト値。キャッシュまたは[フォールバックファイル](unity-use-fallback-paywalls)にこのペイウォールのビュー設定が既にある場合、SDK はネットワークリクエストなしでそれを返します。それ以外の場合、タイムアウト後に SDK は別の Adapty サーバーへ再リクエストを送信します。この2回目のリクエストには時間制限がないため、メソッドの実行時間が `loadTimeout` より長くなる場合があります。 |
+| **PreloadProducts** | 任意           | 画面上のプロダクト表示タイミングを最適化するために `AdaptyPaywallProducts` の配列を指定します。`nil` を渡すと、AdaptyUI が必要なプロダクトを自動的に取得します。 |
+| **CustomTags**      | 任意           | カスタムタグとその解決済みの値の辞書を定義します。カスタムタグはペイウォールコンテンツ内のプレースホルダーとして機能し、ペイウォール内のパーソナライズされたコンテンツのために特定の文字列に動的に置き換えられます。詳細はペイウォールビルダーのカスタムタグに関するトピックを参照してください。 |
+| **CustomTimers**    | 任意           | カスタムタイマーとその終了日時の辞書を定義します。カスタムタイマーを使用すると、ペイウォールにカウントダウンタイマーを表示できます。 |
 
 :::note
 複数の言語をサポートする場合は、ペイウォールにローカライゼーションを追加してください。使用するコードについては、[ローカライゼーションとロケールコード](localizations-and-locale-codes)を参照してください。

@@ -1,6 +1,6 @@
 ---
 title: "Flowsコマンド"
-description: "フローの作成、ビルダー設定の読み書き、バリデーションとプレビュー、メディアとカスタムフォントのアップロード、公開、バージョンの一覧・復元、複製、別アプリへのコピー、指標とスクリーンファンネルの参照を行うAdapty CLIコマンド。"
+description: "フローの作成、アーカイブ、復元、ビルダー設定の読み書き、バリデーションとプレビュー、メディアとカスタムフォントのアップロード、公開、バージョンの一覧と復元、複製、別アプリへのコピー、指標とスクリーンファネルの読み取りを行うAdapty CLIコマンド。"
 metadataTitle: "Flows CLIコマンド | Adapty ドキュメント"
 ---
 
@@ -77,6 +77,59 @@ adapty flows update --app <app-id> <flow-id> --name "Onboarding v2"
 | `--app` | Yes | アプリ ID（UUID） |
 | `--name` | Yes | 新しいフロー名 |
 
+## adapty flows archive \{#adapty-flows-archive\}
+
+使用しなくなったフローをアーカイブします。これはダッシュボードの **Archive** に相当します（[フローのアーカイブ](archive-flows)を参照）。アーカイブされたフローは編集やコピーができません。再度使用するには、[復元](#adapty-flows-restore)してください。
+
+```bash
+adapty flows archive --app <app-id> <flow-id>
+```
+
+| 引数 | 説明 |
+|---|---|
+| `flow-id` | フロー ID（UUID） |
+
+| フラグ | 必須 | 説明 |
+|---|---|---|
+| `--app` | Yes | アプリ ID（UUID） |
+| `--yes`, `-y` | No | 確認なしでアーカイブします。`--json` と組み合わせる場合、パイプ経由の場合、またはターミナルがない場合に必要です |
+
+:::warning
+ライブのフローはアーカイブしないでください。先に [`placements update`](developer-cli-placements#adapty-placements-update) を使って、すべての[プレースメント](placements)から削除してください。
+:::
+
+コマンドがリクエストをAdaptyに送信する前に、アーカイブの内容を表示して `Apply? [y/N]` と確認を求めます。`y` または `yes` と答えると、コマンドはフローをアーカイブします。それ以外の回答の場合、コマンドはコード1で終了し、リクエストは送信されません。`--json` を使用している場合、パイプ経由の場合、またはターミナルがない場合は確認を求めることができません。`--yes` なしでは、コード6（`confirm_required`）で終了し、リクエストは送信されません。
+
+このコマンドは `Archived flow "<flow-name>".` と出力し、フローのステータスが `archived` になります。SDKはアーカイブ後、最大20分間古いレスポンスをキャッシュに保持することがあります。
+
+以下のケースでは、Adaptyはアーカイブを拒否して何も変更しません。コマンドはAdaptyのメッセージを出力し、コード4で終了します。
+
+| メッセージ | 対処方法 |
+|---|---|
+| `Flow can not be removed while it is in use.` | フローがA/B テストで使用されています（ライブ、ドラフト、または完了済みのテスト）。コマンドはこのメッセージのみを出力します。該当のテストを確認するには、`--json --yes` を付けて再度アーカイブコマンドを実行してください。テストの情報は `error.data.ab_tests` に含まれており、それぞれ `ab_test_id` と `title` が記載されています。または `adapty ab-tests list --app <app-id> --type flow` を実行し、`adapty ab-tests get` で各テストのフローを確認することもできます。該当するテストをそれぞれ[アーカイブ](developer-cli-ab-tests#archive-a-test)してから、フローを再度アーカイブしてください。ライブのテストをアーカイブするには、まず[停止](developer-cli-ab-tests#stop-a-test)する必要があります。 |
+
+すでにアーカイブされているフローのアーカイブ操作は成功し、そのフローを返します。フローを再び使用するには、復元してください。
+
+## adapty flows restore
+
+アーカイブされたフローを復元します。これはダッシュボードの **Back to active** に相当します（[フローを復元する](archive-flows#restore-a-flow)を参照）。
+
+```bash
+adapty flows restore --app <app-id> <flow-id>
+```
+
+| 引数 | 説明 |
+|---|---|
+| `flow-id` | フロー ID（UUID） |
+
+| フラグ | 必須 | 説明 |
+|---|---|---|
+| `--app` | はい | アプリ ID（UUID） |
+
+このコマンドは確認なしで実行されます。復元はフローを元に戻すだけであるため、`--yes` は不要です。`--json` やパイプでの使用時も同様です。
+
+フローはアーカイブ前の状態に戻り、コマンドはそのフローを返します。Adaptyは復元されたフローをどのプレースメントにも追加しません。アーカイブされていないフローを復元しても、何も変わりません。
+
 ## adapty flows publish \{#adapty-flows-publish\}
 
 フローの現在のバージョンをユーザーに公開します。
@@ -124,15 +177,17 @@ adapty flows config get --app <app-id> <flow-id>
 |---|---|---|
 | `--app` | はい | アプリ ID（UUID） |
 
-レスポンスには `config`、`remote_configs`、`status`、`updated_at` が含まれます。`updated_at` は最後にコンフィグが変更されたときのミリ秒タイムスタンプです。同時編集による上書きを防ぐために、これを [`flows config update`](#adapty-flows-config-update) の `--expected-updated-at` として渡してください。コンフィグが一度も書き込まれていないフローは 404 を返します。
+レスポンスには `config`、`remote_configs`、`status`、`updated_at` が含まれています。`updated_at` は最後に設定が変更されたときのミリ秒タイムスタンプです。同時編集による上書きを防ぐために、[`flows config update`](#adapty-flows-config-update) に `--expected-updated-at` として渡してください。設定が一度も書き込まれていないフローは 404 を返します。
 
-パブリッシュを試みた後、レスポンスにはその結果を示す 3 つのフィールドも含まれます。[`flows get`](#adapty-flows-get) が `publication_failed` を返した場合はこれらを確認してください：
+複数の[レイアウト](flow-layouts)を持つフローでは、`config` にはデフォルトレイアウトとすべてのレイアウトで共有されるコンテンツのみが含まれます。
+
+公開の試行後、レスポンスには処理結果を示す3つのフィールドも含まれます。[`flows get`](#adapty-flows-get) が `publication_failed` を返した場合はこれらを確認してください。
 
 | フィールド | 説明 |
 |---|---|
-| `publication_status` | このフローバージョンの公開がどの段階まで進んだか: `transforming`、`transformed`、`uploading`、`uploaded`、`published`、または `failed` |
-| `transform_error` | 変換失敗の生データ — 問題を列挙した JSON ペイロード、またはサマリー文字列 |
-| `publication_error` | 公開失敗時の読みやすいエラーメッセージ |
+| `publication_status` | このフローバージョンの公開がどの段階まで進んだか：`transforming`、`transformed`、`uploading`、`uploaded`、`published`、または `failed` |
+| `transform_error` | 変換の生エラー — 問題点を列挙した JSON ペイロード、またはサマリー文字列 |
+| `publication_error` | 公開失敗時の読みやすいメッセージ |
 
 ## adapty flows config update
 
@@ -164,7 +219,13 @@ adapty flows config update --app <app-id> <flow-id> --file flow.json
 adapty flows config update --app <app-id> <flow-id> --config-file config.json --remote-configs '[]'
 ```
 
-コンフィグを書き込んでも下書きとして保存されるだけで、公開はされません。公開済みフローに対して書き込みを行うと、新しいバージョンが作成され、フローのステータスが `dirty` になります。[`flows publish`](#adapty-flows-publish) を実行するまで、ユーザーには公開済みバージョンが表示され続けます。
+設定を書き込むと下書きが保存されますが、公開はされません。公開済みのフローに対して書き込みを行うと、新しいバージョンが作成されます。フローのステータスは `dirty` になり、[`flows publish`](#adapty-flows-publish) を実行するまで、ユーザーには引き続き公開済みバージョンが表示されます。
+
+複数の[レイアウト](flow-layouts)を持つフローでは、このコマンドはデフォルトのレイアウトとすべてのレイアウトで共有されるコンテンツのみを変更します。他のレイアウトを編集するには、フロー＆ペイウォールビルダーを使用してください。追加・名前変更・削除したスクリーンはすべてのレイアウトに反映され、スクリーンの並び順の変更も同様です。次のいずれかに該当する書き込みは、Adapty によって拒否されます。
+
+- 別のレイアウトが同じ画面で使用しているプロダクトを削除または置き換える。
+- 別のレイアウトのアクションが遷移先として指定している画面を削除する。
+- 別のレイアウトの数式が参照している変数を削除またはリネームする。
 
 ## adapty flows config validate
 
@@ -204,7 +265,7 @@ adapty flows config preview ./config.json --screen <screen-id> --device iphone-1
 | `--device` | `iphone-14` | レンダリングに使用するデバイスフレーム |
 | `--orientation` | `portrait` | `portrait` または `landscape` |
 
-ターミナルでこのコマンドを実行すると、ブラウザでプレビューが開きます。パイプや `--json` オプションを使うと、代わりに URL が出力されます。URL にはコンフィグ全体が含まれるため非常に長くなります。表示するのではなく、スクリーンショットツールにパイプして使用してください。コンフィグが約 32 KB を超えると、レンダリングが遅くなります。
+ターミナルでこのコマンドを実行すると、ブラウザでプレビューが開きます。パイプや `--json` を使用した場合は、代わりにURLが出力されます。URLにはすべての設定が含まれているため非常に長くなります。表示する代わりに、スクリーンショットツールにパイプしてください。32 KB 程度を超える設定はレンダリングが遅くなります。`flows config get` から取得した設定は、フローのデフォルトレイアウトをレンダリングします。
 
 ## adapty flows media upload
 
@@ -222,7 +283,7 @@ adapty flows media upload --app <app-id> ./hero.png
 |---|---|---|
 | `--app` | Yes | アプリID（UUID） |
 
-対応フォーマットはPNG、JPEG、WebP、SVGです。20 MiBを超えるファイルはサーバーが`media_file_too_large`エラーを返し、"File size must not exceed 20 MiB."というメッセージが表示されます。レスポンスには画像の`id`、`name`、コンフィグから参照するためのCDN `url`が含まれます。また、送信したファイルのサイズ（バイト単位）を示す`size`と、`warnings`リストも含まれます。動画をアップロードするには、[`flows media upload-video`](#adapty-flows-media-upload-video)を使用してください。
+PNG、JPEG、またはWebPをアップロードしてください。SVGはアップロードしないでください。アプリで表示されません。20 MiBを超えるファイルはサーバーが`media_file_too_large`エラーと「File size must not exceed 20 MiB.」というメッセージで拒否します。レスポンスには画像の`id`、`name`、コンフィグから参照するためのCDN `url`が含まれます。またレスポンスには送信したファイルのバイト数を示す`size`と`warnings`リストも含まれます。動画をアップロードするには[`flows media upload-video`](#adapty-flows-media-upload-video)を使用してください。
 
 1 MB を超える画像をアップロードすると、レスポンスに警告が含まれます。警告のタイトルは `Large image — <size>`、メッセージは "Large images slow the first load. Upload a smaller file." です。画像データの後に `Size: 1.5 MB` のようなサイズが表示され、その後に警告が出力されます。コマンドは成功で終了します。`--json` を使用すると、`size` や `warnings` を含む完全なレスポンスが出力されます。
 
@@ -248,14 +309,14 @@ adapty flows media upload-video --app <app-id> ./intro.mp4
 
 レスポンスには、動画のURL（HLSプレイリスト）、プレビュー画像のURL、動画の`width`と`height`が含まれています。コンフィグでは、動画要素がこれらを`videoUrl`、`previewUrl`、`width`、`height`として受け取ります。
 
-## フローコンフィグにおけるカスタム要素データ \{#custom-element-data\}
+## フロー設定におけるカスタム要素データ \{#custom-element-data-in-a-flow-config\}
 
-2つのオプションプロパティが、`custom-element` 要素の [**Payload** と **Variables**](flow-custom-elements#data) の設定を保持します：
+2つのオプションプロパティが、`custom-element` 要素の [**Payload** と **Variables**](flow-custom-element-data) 設定を格納します：
 
-- `fixedValues`: ネイティブビューが読み取る [**Payload** フィールド](flow-custom-elements#payload)（リストの順番通り）。
-- `variableRows`: ネイティブビューのフィールドとフロー変数を紐付ける [**Variables** 行](flow-custom-elements#variables)（リストの順番通り）。
+- `fixedValues`：ネイティブビューコードが読み取る [Payload アイテム](flow-custom-element-data#add-read-only-content-to-the-native-view)。**Payload** セクションに表示される順序で格納されます。
+- `variableRows`：ネイティブビューコードの変数をカスタム変数に結びつける [数式](flow-custom-element-data#read-custom-variables-in-the-native-view)。**Variables** セクションに表示される順序で格納されます。
 
-次の要素では、他のプロパティは省略されています。行の `variableId` は、`var_user_age` のように、設定の `variables` リスト内にある変数の `id` です。
+The following element leaves out every prop except `customType`, `customElementId`, `fixedValues`, and `variableRows`:
 
 ```json showLineNumbers title="JSON"
 {
@@ -279,28 +340,30 @@ adapty flows media upload-video --app <app-id> ./intro.mp4
 }
 ```
 
-`fixedValues` の各アイテムには、リスト内で一意の `id`、ネイティブビューが読み取る `name`、`valueType`、および `value` があります：
+`fixedValues` の各アイテムには、リスト内で一意の `id`、ネイティブビューのコードが読み取る `name`、`valueType`、および `value` があります。`valueType` は `value` のフォーマットを設定します：
 
 | `valueType` | `value` |
 |---|---|
-| `number` | 有限の数値 |
+| `number` | 数値 |
 | `boolean` | `true` または `false` |
 | `text` | `localization.content` の `rich-string` エントリへの参照（例：`{ "_lid": "lc_title" }`） |
 | `image` | `localization.content` の `image` エントリへの参照（例：`{ "_lid": "lc_avatar" }`） |
 
-`text` または `image` アイテムには `includeInLocalizations`（**Include in Localizations** チェックボックス）を設定することもできます。指定しない場合、チェックボックスはオフになります。各アイテムは `localization.content` に独自のエントリを持ちます。他のアイテムやエレメントのエントリを再利用しないでください。`values` では、`localization.locales` の ID をキーとして使用します。`localization.defaultLocale` の ID の値も含めてください。たとえば、ロケール ID が `loc_en` と `loc_de` で、`localization.defaultLocale` が `loc_en` の場合、`localization.content` に次のエントリを追加します：
+各 `text` または `image` アイテムには、`localization.content` に個別のエントリが必要です。別のアイテムや要素のエントリを再利用しないでください。エントリの `values` では、`localization.locales` の ID をキーとして使用してください。キーには `localization.defaultLocale` の ID を含める必要があります。たとえば、ロケール ID が `loc_en` と `loc_de` で、`localization.defaultLocale` が `loc_en` の場合、`localization.content` に次のエントリを追加します。
 
 ```json showLineNumbers title="JSON"
 "lc_title": { "kind": "rich-string", "values": { "loc_en": "Pick your age", "loc_de": "Wähle dein Alter" } }
 ```
 
-`variableRows` の各アイテムには、リスト内で一意の `id`、`fieldName`、`variableId`、および `direction` があります：
+ネイティブビューで各ロケールに異なる値を設定するには、`text` または `image` アイテムに `"includeInLocalizations": true` を追加します。このプロパティは **Include in Localizations** チェックボックスの状態を保持します。このプロパティがない場合、チェックボックスはオフになります。その結果、ネイティブビューはすべてのロケールでデフォルトロケールの値を受け取ります。
 
-- `toView`: `field = variable` 行。ネイティブビューが変数を読み取ります。
-- `toVariable`: `variable = field` 行。ネイティブビューが変数に値を送信します。
-- `both`: **Both ways** 行。
+`variableRows` の各アイテムには、リスト内で一意の `id`、ネイティブビューのコードが読み取りまたは送信する `fieldName`、`variableId`、および `direction` が含まれます。`var_user_age` のような `variableId` は、コンフィグの `variables` リスト内でリンクされた変数が持つ `id` です。`direction` は以下のいずれかの値を取ります：
 
-[Payload](flow-custom-elements#payload)と[Variables](flow-custom-elements#variables)のルールはJSONにも適用されます。公開する前に[`flows config validate`](#adapty-flows-config-validate)を実行してください：各問題には該当アイテムまたは行のパスが表示されます。
+- `toView`: ネイティブビューのコードが変数を読み取ります。ビルダーでは等式が `name = variable` と表示されます。
+- `toVariable`: ネイティブビューのコードが変数に値を送信します。ビルダーでは等式が `variable = name` と表示されます。
+- `both`: ネイティブビューのコードが変数を読み取り、変数に値を送信します。ビルダーでは等式が `name <-> variable` と表示されます。
+
+[Payload items](flow-custom-element-data#add-read-only-content-to-the-native-view)（ペイロードアイテム）と[equations](flow-custom-element-data#read-custom-variables-in-the-native-view)（数式）に関するビルダーの制限は、JSONにも適用されます。たとえば、1つのカスタム要素に属する2つのペイロードアイテムは同じ名前を持つことができません。公開する前に[`flows config validate`](#adapty-flows-config-validate)を実行してください。各問題にはペイロードアイテムまたは数式のパスが表示されます。
 
 ## カスタムフォント \{#custom-fonts\}
 
@@ -677,11 +740,11 @@ adapty flows versions restore --app <app-id> <flow-id> <version-id>
 | メッセージ | 対処方法 |
 |---|---|
 | `This flow version is already the current draft.` | 別のバージョンを選択してください。 |
-| `Flow version does not exist.` | バージョン ID がこのフローのバージョン一覧に存在しません。[`flows versions list`](#adapty-flows-versions-list) から ID を取得してください。 |
+| `Flow version does not exist.` | バージョン ID がこのフローのバージョン一覧に存在しません。ID は [`flows versions list`](#adapty-flows-versions-list) から取得してください。 |
 | `Flow version is already being published.` | 公開が完了するまで待ってから、再度リストアしてください。 |
-| `This flow version uses deleted products: …` | 削除済みプロダクトを使用していないバージョンを選択してください。 |
+| `This flow version uses deleted products: …` | 削除済みのプロダクトを使用していないバージョンを選択してください。 |
 | `This flow configuration was already updated by …` | チームメンバーがドラフトを読み取った後に変更しています。バージョン一覧を再取得してから再試行してください。 |
-| `Flow is deleted.` | フローはアーカイブされています。先にダッシュボードの[アーカイブからリストア](archive-flows#restore-a-flow)してください。 |
+| `Flow is deleted.` | フローがアーカイブされています。先に [`flows restore`](#adapty-flows-restore) でリストアしてください。 |
 
 ## adapty flows duplicate \{#adapty-flows-duplicate\}
 

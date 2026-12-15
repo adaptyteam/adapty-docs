@@ -1,23 +1,23 @@
 ---
-title: "カスタム入力からフロー変数を更新する"
-description: "カスタムスライダー入力を追加し、変更のたびにネイティブビューから開いているフローの変数に送信します。"
-metadataTitle: "カスタム入力からフロー変数を更新する | Flutter SDK | Adapty ドキュメント"
+title: "ネイティブスライダーの入力をカスタム変数に保存する"
+description: "カスタムスライダー入力を追加し、ネイティブビューで選択された値をオープンフローの変数に送信します。"
+metadataTitle: "ネイティブスライダーの入力をカスタム変数に保存する | Flutter SDK | Adapty ドキュメント"
 ---
 
-[カスタム入力要素](flow-custom-elements)を作成してフロー変数を更新するには、以下の手順に従ってください。この例では、ユーザーが週ごとのワークアウト目標を選択するスライダーを追加します。アプリはスライダーをネイティブの iOS または Android ビューとしてレンダリングします。アプリのネイティブコードでは、ビューがカスタム要素コンテキストを使用して各変更をフローに送信します（iOS では `sendMessage`、Android では `send`）。フローはその値を変数に書き込みます。同じ画面上のテキスト要素や条件付き要素は、フローを閉じることなくすぐに更新されます。
+このレシピに従って、フローにスライダーを追加しましょう。ユーザーはスライダーで週ごとのワークアウト目標を設定できます。フローはその目標を[カスタム変数](flow-custom-element-data#save-user-input-to-a-custom-variable)に保存します。同じ画面のテキストは目標をすぐに表示します。アプリは[カスタム要素](flow-custom-elements)としてスライダーをネイティブの iOS または Android ビューにレンダリングします。
 
 ## 始める前に \{#before-you-start\}
 
-- アプリを Adapty Flutter SDK 4.4 以降にアップデートしてください。それより前の SDK バージョンでは、すべてのカスタム要素に[フォールバックコンテンツ](flow-custom-elements#set-fallback-content)が表示されます。
-- アプリにフローを[取得](flutter-get-pb-paywalls)して[表示](flutter-present-paywalls)するための設定を行ってください。
-- [Flutter ガイド](flutter-flow-custom-elements#before-you-start)に従って、カスタム要素用のネイティブコードをアプリに設定してください。
-- Android では、アプリモジュールに Material 3（`androidx.compose.material3:material3`）を使用した [Jetpack Compose を設定](flutter-flow-custom-elements#set-up-jetpack-compose)してください。このレシピのスライダービューはコンポーザブルです。
+- Adapty Flutter SDK 4.4 以降にアップデートしてください。それより古いバージョンでは、すべてのカスタム要素に[フォールバックコンテンツ](flow-custom-elements#set-fallback-content)が表示されます。
+- アプリでフローを[取得](flutter-get-pb-paywalls)および[表示](flutter-present-paywalls)できるよう設定してください。
+- [Flutter ガイド](flutter-flow-custom-elements#before-you-start)に従って、カスタム要素用のネイティブコードを設定してください。
+- Android では、アプリモジュールに Jetpack Compose と Material 3（`androidx.compose.material3:material3`）を含む[プロジェクトの設定](flutter-flow-custom-elements#set-up-your-android-project)を行ってください。このレシピのスライダービューはコンポーザブルです。
 
 <CustomElementInputBuilderSetup />
 
 ## 3. スライダービューを作成する \{#3-create-the-slider-view\}
 
-各プラットフォームで `1` から `7` までのネイティブスライダーを作成します。ユーザーがドラッグまたはタップして新しい値を選択するたびに、ビューは `workouts` という名前でその値を送信します。
+フォールバックボタンの代わりにネイティブのスライダーを表示するには、`1` から `7` の値を持つスライダーを各プラットフォーム向けに作成します。ユーザーがドラッグまたはタップして新しい値に移動するたびに、スライダーは `workouts` という名前でフローに値を送信します：
 
 <Tabs groupId="platform" queryString>
 <TabItem value="ios" label="iOS (Swift)" default>
@@ -35,7 +35,7 @@ struct WorkoutSliderView: View {
                 get: { workouts },
                 set: { newValue in
                     workouts = newValue
-                    // the row weekly_workouts = workouts writes this value
+                    // the equation weekly_workouts = workouts writes this value
                     context.sendMessage(["workouts": Int(newValue)])
                 }
             ),
@@ -60,7 +60,7 @@ fun WorkoutSlider(context: AdaptyCustomElementContext) {
         value = workouts,
         onValueChange = { newValue ->
             workouts = newValue
-            // the row weekly_workouts = workouts writes this value
+            // the equation weekly_workouts = workouts writes this value
             context.send(mapOf("workouts" to newValue.roundToInt()))
         },
         valueRange = 1f..7f,
@@ -75,9 +75,13 @@ fun WorkoutSlider(context: AdaptyCustomElementContext) {
 </TabItem>
 </Tabs>
 
-## 4. スライダーをカスタム要素に対応させる \{#4-match-the-slider-to-the-custom-element\}
+Dart コードからフローに値を送信するには、カスタム要素のコンテキストのメソッドではなく、[フロービューの `sendAppMessage`](flow-app-values#send-values-from-a-custom-element) を呼び出してください。
 
-各プラットフォーム用の[リゾルバ](flutter-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views)を作成し、`workout_slider` タイプおよび `weekly_workout_slider` ID に対してスライダーを返し、要素コンテキストをスライダーに渡します：
+## 4. スライダーをカスタム要素に対応させる \{#match-the-slider-to-the-custom-element\}
+
+アプリにすでに[アプリ全体のリゾルバー](flutter-flow-custom-elements#pass-the-resolver-to-the-sdk)が設定されている場合は、TypeがA`workout_slider`でIDが`weekly_workout_slider`のときにスライダーを返すよう、そのリゾルバーを更新してください。
+
+設定されていない場合は、各プラットフォームで、TypeがA`workout_slider`でIDが`weekly_workout_slider`のときにスライダーを返す[リゾルバー](flutter-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views)を記述してください。リゾルバーはカスタム要素のコンテキストもスライダーに渡します：
 
 <Tabs groupId="platform" queryString>
 <TabItem value="ios" label="iOS (Swift)" default>
@@ -98,7 +102,7 @@ struct CustomElementsResolver: AdaptyUICustomElementsResolver {
 }
 ```
 
-`AppDelegate.swift`に`AdaptyUI`をインポートし、`super`を呼び出す前に`application(_:didFinishLaunchingWithOptions:)`でリゾルバーを設定します。
+`AppDelegate.swift`で`AdaptyUI`をインポートし、`super.application`を呼び出す前に`application(_:didFinishLaunchingWithOptions:)`でリゾルバーを設定します：
 
 ```swift showLineNumbers title="ios/Runner/AppDelegate.swift"
 AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
@@ -119,7 +123,7 @@ class CustomElementsResolver : AdaptyCustomElementsResolver {
 }
 ```
 
-`Application` クラスで `com.adapty.ui.AdaptyUI` をインポートし、`onCreate` でリゾルバーを設定します：
+アプリに `Application` サブクラスがない場合は、[サブクラスを作成してマニフェストに登録してください](flutter-flow-custom-elements#pass-the-resolver-to-the-sdk)。`Application` サブクラスで `com.adapty.ui.AdaptyUI` をインポートし、`onCreate` でリゾルバーを設定します：
 
 ```kotlin showLineNumbers title="App.kt"
 AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
@@ -128,19 +132,13 @@ AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
 </TabItem>
 </Tabs>
 
-Android アプリに `Application` クラスがない場合は、[作成してマニフェストに登録してください](flutter-flow-custom-elements#pass-the-resolver-to-the-sdk)。`CustomElementsResolver()` を使用してスライダーリゾルバーを渡します。
-
-アプリ全体のリゾルバーがすでに設定されている場合は、代わりに `workout_slider` ケースをそのリゾルバーに追加してください。[リゾルバーをSDKに渡す](flutter-flow-custom-elements#pass-the-resolver-to-the-sdk)を参照してください。
-
-スライダーは、カスタム要素のネイティブビューから値が渡されるため、ネイティブコードから要素コンテキストを通じて値を送信します。サーバーからのレスポンスを受け取った後の残高など、Dartコードから値を送信する場合は、[`sendAppMessage`](flow-app-values#send-the-message)を使用してください。どちらも **Set by the app** チェックボックスが付いた変数に書き込まれるため、1つのフローで両方を使用できます。
-
 ## 5. デバイスでテストする \{#5-test-on-a-device\}
 
 フロービルダーとペイウォールビルダーはアプリのコードを実行できないため、キャンバスにはフォールバックのみが表示されます。スライダーをプレビューするには:
 
 1. [フローを公開します](builder-save-publish)。キャッシュされたバージョンではなく最新の公開バージョンを確認するには、デバイスを[テストデバイス](test-devices)として登録してください。
-2. リゾルバーを含むアプリのビルドを実行します。画面を開いて、スライダーをドラッグまたはタップして `5` に設定し、フロー内のテキストが `Target: 5 workouts per week` に変わることを確認します。
+2. リゾルバーを含むアプリのビルドを実行します。画面を開き、スライダーをドラッグまたはタップして `5` にし、**Text** 要素に `Target: 5 workouts per week` と表示されることを確認してください。
 
-フォールバックをテストするには、リゾルバーで `workout_slider` に対して Android では `null`、iOS では `nil` を返します。アプリを再起動してフローを開き、**Set target to 5** をタップして、テキストが `Target: 5 workouts per week` に変わることを確認します。
+フォールバックをテストするには、Type が `workout_slider`、ID が `weekly_workout_slider` の場合に Android では `null`、iOS では `nil` を返すようリゾルバーを変更します。アプリを再度実行してフローを開き、**Set target to 5** ボタンをタップして、**Text** 要素に `Target: 5 workouts per week` と表示されることを確認します。
 
-フォールバックがスライダーの代わりに表示される原因を調べるには、Flutterガイドの[デバイスでテストする](flutter-flow-custom-elements#test-on-a-device)セクションの手順に従ってください。テキストが変わらない原因を調べるには、[iOS](ios-flow-custom-elements#test-on-a-device)および[Android](android-flow-custom-elements#test-on-a-device)ガイドに記載されているマッピングの確認とSDKログの確認を行ってください。
+スライダーの代わりにフォールバックが表示される原因を調べるには、Flutterガイドの「[デバイスでテストする](flutter-flow-custom-elements#test-on-a-device)」セクションの手順に従ってください。**Text** 要素の数値が変わらない場合は、カスタム要素の設定にある **Variables** セクションに `weekly_workouts = workouts` という式が表示されているかどうかを確認してください。式が存在する場合は、Xcodeコンソールまたは Logcat で原因を特定してください。[iOS](ios-flow-custom-elements#test-on-a-device) および [Android](android-flow-custom-elements#test-on-a-device) のガイドを参照してください。

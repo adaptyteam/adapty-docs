@@ -14,9 +14,9 @@ Las reglas asumen que `Adapty.Activate()` y `Adapty.Identify()` ya se han resuel
 
 | Haz esto | No hagas esto | Por qué |
 |---|---|---|
-| Obtén el placement que vas a mostrar o precarga la caché con [`PreloadFlows`](#preload-placements) (SDK 4.3.0+). | Lances tus propias llamadas concurrentes a `GetFlow` al iniciar. | Una ráfaga de prefetch manual bloquea el hilo principal y produce una pantalla en negro. `PreloadFlows` está diseñado para esto y envía el lote al SDK nativo en una sola llamada. |
+| Obtén el placement que vas a mostrar, o calienta la caché con [`PreloadFlows`](#preload-placements) (SDK 4.3.0+). | Lanza tus propias llamadas concurrentes a `GetFlow` al arrancar. | Un prefetch hecho a mano bloquea el hilo principal y produce una pantalla en negro. `PreloadFlows` está diseñado para esto y envía el lote al SDK nativo en una sola llamada. |
 | Llama a `GetFlow` después de que la atribución haya tenido tiempo de resolverse — por ejemplo, 1–2 segundos después de `Activate` o tras dispararse `OnLoadLatestProfile`. | Llamar a `GetFlow` en `Awake()`. | La atribución aún no ha llegado. El flow se resuelve contra la audiencia predeterminada y omite silenciosamente los segmentos y la personalización de ASA. |
-| Mantén el `loadTimeout` predeterminado de 5 segundos o establece otro valor, y configura un [paywall de respaldo](fallback-paywalls) para cada placement. | Pasar a `GetFlow` un `loadTimeout` tan grande que nunca se dispare. | Si el timeout nunca se activa, los usuarios con mala conectividad ven una pantalla en blanco hasta que la red responde, o cierran la app. |
+| Mantén el `loadTimeout` predeterminado de 5 segundos o establece otro valor, y configura un [flow de respaldo](fallback-flows) para cada placement. | Pasar a `GetFlow` un `loadTimeout` tan grande que nunca se dispare. | Si el timeout nunca se activa, los usuarios con mala conectividad ven una pantalla en blanco hasta que la red responde, o cierran la app. |
 
 Consulta [Obtener paywalls y productos personalizados](fetch-paywalls-and-products-unity) como referencia para los parámetros `fetchPolicy` y `loadTimeout`, y [Placements](placements) para elegir el placement adecuado.
 
@@ -114,6 +114,28 @@ Un flow descarga sus imágenes y vídeos desde Adapty. Para mostrar el contenido
 2. Añade el archivo a tu proyecto de Unity.
 3. Al crear la vista del flow, pasa el archivo del bundle para ese ID con `SetCustomAssets`:
 
+<Tabs groupId="unity-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```csharp showLineNumbers
+// "welcome_video" is the custom media ID set in the Flow & Paywall Builder
+var bundledAssets = new Dictionary<string, AdaptyCustomAsset>
+{
+    { "welcome_video", AdaptyCustomAsset.LocalVideoFile("custom_assets/videos/welcome.mp4") }
+};
+
+var parameters = new AdaptyUICreateFlowViewParameters()
+    .SetCustomAssets(bundledAssets);
+
+var preferredLocales = GetUserLanguages(); // your function, e.g. new[] { "pt-BR", "en" }
+AdaptyUI.CreateFlowView(flow, preferredLocales, parameters, (view, error) => {
+    // handle the result
+});
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
+
 ```csharp showLineNumbers
 // "welcome_video" is the custom media ID set in the Flow & Paywall Builder
 var bundledAssets = new Dictionary<string, AdaptyCustomAsset>
@@ -129,11 +151,14 @@ AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
 });
 ```
 
-Los archivos incluidos aumentan el tamaño de descarga de tu app, así que incluye solo los recursos multimedia que los usuarios ven primero.
+</TabItem>
+</Tabs>
 
-Una imagen incluida en el bundle aparece de inmediato sin espera, pero el SDK sigue descargando en segundo plano la imagen subida.
+Los archivos incluidos en el bundle aumentan el tamaño de descarga de tu app, así que incluye solo los medios que los usuarios ven primero.
 
-Los medios que no incluyes en el bundle también aparecen enseguida: el layout del flow incluye una copia en baja resolución de cada imagen, incluido el fotograma estático de un vídeo, y la muestra hasta que se carga el archivo completo.
+Una imagen incluida en el bundle aparece sin espera, pero el SDK igualmente descarga en segundo plano la imagen subida.
+
+Los medios que no incluyas en el bundle también aparecen de inmediato: el layout del flow incluye una copia pequeña de baja resolución de cada imagen, incluido el fotograma estático de un vídeo, y la muestra hasta que carga el archivo completo.
 
 Para la referencia completa de `customAssets`, consulta [Personalizar assets](unity-get-pb-paywalls#customize-assets).
 
@@ -142,7 +167,7 @@ Para la referencia completa de `customAssets`, consulta [Personalizar assets](un
 Para mercados con conectividad consistentemente deficiente (zonas rurales, transporte, regiones con problemas de enrutamiento):
 
 - Establece `fetchPolicy` en `AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoad` en cada fetch excepto el primero.
-- Configura un [paywall de respaldo](fallback-paywalls) para cada placement en el Adapty Dashboard.
-- Equilibra `loadTimeout` entre velocidad y segmentación. Con un tiempo de espera más corto, los usuarios ven el respaldo antes. Con uno más largo, el flow segmentado tiene más tiempo para cargar.
+- Configura un [flow de respaldo](fallback-flows) para cada placement en el Adapty Dashboard.
+- Equilibra `loadTimeout` entre velocidad y segmentación. Con un timeout más corto, los usuarios ven el respaldo antes. El respaldo solo sirve a la audiencia **All Users** e ignora los segmentos. Con un timeout más largo, el flow segmentado tiene más tiempo para cargarse.
 - [Mantén el flow ligero](flow-size), para que su layout se descargue antes.
-- No condicionar la visualización del flow a `GetProfile`. Llama a `GetFlow` de forma independiente para que un perfil lento no bloquee la UI.
+- No condicionar la visualización del flow a `GetProfile`. Llama a `GetFlow` de forma independiente para que un perfil lento no bloquee la interfaz.

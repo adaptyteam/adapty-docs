@@ -8,9 +8,9 @@ keywords: ['flows unity', 'flow builder', 'GetFlow', 'paywall', 'paywall builder
 rank: 60
 ---
 
-Bu kılavuz, Adapty Unity SDK v4 (beta) API'lerini kullanmaktadır. v3 kullanıyorsanız, karşılık gelen metot adları için [geçiş kılavuzuna](migration-to-unity-sdk-v4) bakın.
+Bu kılavuz, Adapty Unity SDK v4 API'lerini kullanır. v3 kullanıyorsanız, ilgili metot adları için [taşıma kılavuzuna](migration-to-unity-sdk-v4) bakın.
 
-Uygulama içi satın alımları etkinleştirmek için üç temel kavramı anlamanız gerekir:
+Uygulama içi satın almaları etkinleştirmek için üç temel kavramı anlamanız gerekir:
 
 - [**Ürünler**](product) – kullanıcıların satın alabileceği her şey (abonelikler, consumable'lar, süresiz erişim)
 - [**Flow'lar ve paywall'lar**](adapty-flow-builder) – ürünleri kullanıcılara sunan ekranlar; no-code Flow & Paywall Builder ile oluşturulur. SDK bunları `GetFlow` aracılığıyla getirir. Kullanıcı arayüzünü kendi kodunuzla oluşturmayı tercih ederseniz bkz. [Özel paywall uygulama](unity-quickstart-manual).
@@ -60,11 +60,39 @@ Adapty Flow & Paywall Builder'da oluşturulmuş bir flow veya paywall almak içi
 
 1. `GetFlow` metodunu kullanarak [placement](placements) ID'sine göre `flow` nesnesini alın.
 
-2. Flow görünümünü `CreateFlowView` metoduyla oluşturun. Görünüm, akışı görüntülemek için gereken UI öğelerini ve stillerini içerir. Akışa ait herhangi bir görünüm yapılandırılmamışsa `CreateFlowView` hata döndürür — bunu callback içinde ele alın.
+2. `CreateFlowView` metodunu kullanarak flow görünümünü oluşturun. Görünüm, bunu görüntülemek için gereken UI elementlerini ve stilini içerir. Flow'da yapılandırılmış bir görünüm yoksa `CreateFlowView` bir hata döndürür — bunu callback'te ele alın.
 
 :::important
-Görünümü almak için [flow veya paywall'ı yayınlayın](builder-save-publish). Yayınlanmamış değişiklikler içeren bir flow veya paywall **Dirty** statüsüne sahip olur ve placement'ı son yayınlanan versiyonu sunmaya devam eder.
+Görünümü almak için [flow veya paywall'ı yayınlayın](builder-save-publish). Yayınlanmamış düzenlemeleri olan bir flow veya paywall **Dirty** durumundadır ve placement'ı son yayınlanan sürümü sunmaya devam eder.
 :::
+
+<Tabs groupId="unity-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+Kullanıcının dilinde flow göstermek için `preferredLocales` parametresine [dillerini aktarın](unity-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk). `GetUserLanguages`, uygulamanızda kullanıcının dillerini döndüren bir fonksiyonu temsil eder.
+
+```csharp showLineNumbers
+Adapty.GetFlow("YOUR_PLACEMENT_ID", (flow, error) => {
+    if (error != null) {
+        // handle the error
+        return;
+    }
+
+    // Create the flow view
+    var preferredLocales = GetUserLanguages(); // your function, e.g. new[] { "pt-BR", "en" }
+    AdaptyUI.CreateFlowView(flow, preferredLocales, (view, error) => {
+        if (error != null) {
+            // the flow has no view configured, or view creation failed
+            return;
+        }
+
+        // view - the flow view ready to be presented
+    });
+});
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```csharp showLineNumbers
 Adapty.GetFlow("YOUR_PLACEMENT_ID", (flow, error) => {
@@ -84,6 +112,9 @@ Adapty.GetFlow("YOUR_PLACEMENT_ID", (flow, error) => {
     });
 });
 ```
+
+</TabItem>
+</Tabs>
 
 :::info
 Bu hızlı başlangıç kılavuzu, bir flow veya paywall görüntülemek için gereken minimum yapılandırmayı sağlar. Gelişmiş yapılandırma ayrıntıları için [flow ve paywall alma kılavuzumuza](unity-get-pb-paywalls) bakın.
@@ -166,7 +197,112 @@ Flow'unuz veya paywallınız uygulamada görüntülenmeye hazır. Akıştan bir 
 
 ## Tam örnek \{#full-example\}
 
-Tüm bu adımların uygulamanızda birlikte nasıl entegre edilebileceğini aşağıda görebilirsiniz.
+İşte tüm bu adımların uygulamanızda bir arada nasıl entegre edileceği.
+
+<Tabs groupId="unity-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```csharp showLineNumbers
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using AdaptySDK;
+
+public class FlowManager : MonoBehaviour, IAdaptyFlowsEventsListener
+{
+    [SerializeField] private string placementId = "YOUR_PLACEMENT_ID";
+
+    void Start()
+    {
+        // Register for flow events
+        Adapty.SetFlowsEventsListener(this);
+        GetAndDisplayFlow();
+    }
+
+    private void GetAndDisplayFlow()
+    {
+        Adapty.GetFlow(placementId, (flow, error) => {
+            if (error != null) {
+                Debug.LogError("Error getting flow: " + error.Message);
+                return;
+            }
+
+            CreateAndPresentFlowView(flow);
+        });
+    }
+
+    private void CreateAndPresentFlowView(AdaptyFlow flow)
+    {
+        var preferredLocales = GetUserLanguages(); // your function, e.g. new[] { "pt-BR", "en" }
+        AdaptyUI.CreateFlowView(flow, preferredLocales, (view, error) => {
+            if (error != null) {
+                // the flow has no view configured — use custom logic
+                Debug.LogError("Error creating flow view: " + error.Message);
+                return;
+            }
+
+            view.Present((presentError) => {
+                if (presentError != null) {
+                    Debug.LogError("Error presenting flow: " + presentError.Message);
+                    return;
+                }
+
+                Debug.Log("Flow presented successfully");
+            });
+        });
+    }
+
+    // IAdaptyFlowsEventsListener implementation
+    public void FlowViewDidPerformAction(
+        AdaptyUIFlowView view,
+        AdaptyUIUserAction action
+    ) {
+        switch (action.Type) {
+            case AdaptyUIUserActionType.Close:
+                Debug.Log("Close button pressed");
+                view.Dismiss(null);
+                break;
+            case AdaptyUIUserActionType.OpenUrl:
+                AdaptyUI.OpenUrl(action.Value, AdaptyWebPresentation.ExternalBrowser, null);
+                break;
+            default:
+                break;
+        }
+    }
+
+    public void FlowViewDidFinishPurchase(
+        AdaptyUIFlowView view,
+        AdaptyPaywallProduct product,
+        AdaptyPurchaseResult purchasedResult
+    ) {
+        if (purchasedResult.Type != AdaptyPurchaseResultType.UserCancelled) {
+            view.Dismiss(null); // or do nothing to let the flow continue
+        }
+    }
+
+    // Required interface methods (implement as needed)
+    public void FlowViewDidAppear(AdaptyUIFlowView view) { }
+    public void FlowViewDidDisappear(AdaptyUIFlowView view) { }
+    public void FlowViewDidSelectProduct(AdaptyUIFlowView view, string productId) { }
+    public void FlowViewDidStartPurchase(AdaptyUIFlowView view, AdaptyPaywallProduct product) { }
+    public void FlowViewDidFailPurchase(AdaptyUIFlowView view, AdaptyPaywallProduct product, AdaptyError error) { }
+    public void FlowViewDidStartRestore(AdaptyUIFlowView view) { }
+    public void FlowViewDidFinishRestore(AdaptyUIFlowView view, AdaptyProfile profile) { }
+    public void FlowViewDidFailRestore(AdaptyUIFlowView view, AdaptyError error) { }
+    public void FlowViewDidReceiveError(AdaptyUIFlowView view, AdaptyError error) { }
+    public void FlowViewDidFailLoadingProducts(AdaptyUIFlowView view, AdaptyError error) { }
+    public void FlowViewDidFinishWebPaymentNavigation(AdaptyUIFlowView view, AdaptyPaywallProduct product, AdaptyError error) { }
+    public void FlowViewDidReceiveAnalyticEvent(AdaptyUIFlowView view, string name, IDictionary<string, object> @params) { }
+
+    public void ShowFlow()
+    {
+        GetAndDisplayFlow();
+    }
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```csharp showLineNumbers
 using System;
@@ -265,3 +401,6 @@ public class FlowManager : MonoBehaviour, IAdaptyFlowsEventsListener
     }
 }
 ```
+
+</TabItem>
+</Tabs>

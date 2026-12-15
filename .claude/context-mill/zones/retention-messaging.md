@@ -13,9 +13,11 @@ On a repeat visit, Apple may reuse its previous result. Adapty hosts the endpoin
 write, localize, and test messages in the dashboard without adding an SDK call or releasing a new app version.
 
 Each App Store subscription can have one enabled **default** message per environment. Adapty sends
-Apple the live default if it finds no eligible audience for the subscriber and product. A **promo** offers a discount or a plan switch. A
-**realtime text** message addresses one group of subscribers with a title and body only. Docs say
-"realtime text message", never "a realtime text": on its own, "a text" reads as an SMS. Both use the ordered audience list in their environment.
+Apple the live default if it finds no eligible audience for the subscriber and product. A **promo** offers a discount or a plan switch, with no image or bullet points.
+A **realtime text** message addresses selected subscribers without an offer. Like a default message,
+it can have an image and up to 5 bullet points. Docs say "realtime text message", never "a realtime text":
+on its own, "a text" reads as an SMS. Adapty selects promo and realtime text messages from the ordered
+audience list for their environment.
 Customers create and edit realtime text messages in the new dashboard. The legacy dashboard lists them and
 offers activation or deactivation according to their state. The Developer API and CLI exclude realtime text messages.
 Sandbox and production have separate messages, audience lists, and endpoint configuration in Apple.
@@ -27,6 +29,8 @@ Sandbox and production have separate messages, audience lists, and endpoint conf
   [Apple's request lifecycle](https://developer.apple.com/documentation/retentionmessaging/responding-to-realtime-retention-messaging-requests)
   distinguishes requesting a message from displaying it. Apple's [API changelog](https://developer.apple.com/documentation/retentionmessaging/retention-messaging-changelog)
   gives the fallback order when no usable response arrives: App Store Connect, then the API-configured default.
+  Activating a default in Adapty configures it through Apple's Retention Messaging API for each product and
+  locale, so it replaces any default the app set through that API directly (`retention-messaging`, 2026-12-13).
 - **Message states** (dashboard, Developer API, and backend, 2026-12-08). The CLI accepts four
   `--state` values: `live`, `in_review`, `rejected`, and `inactive`. The dashboard distinguishes
   **Needs attention** and **Send failed** as well. A new message stays in the browser until submission.
@@ -49,19 +53,31 @@ Sandbox and production have separate messages, audience lists, and endpoint conf
   transparency", enforced pixel by pixel. The load-bearing one: the **title and body limits apply to
   every locale**, so an AI translation that runs long blocks **Send to review** on a cell the reader
   never typed in.
-- **The locale set is a fixed 48-entry list**, each Apple locale code mapped to a translation code.
-  English (U.S.) is the source language.
+- **Locales are App Store Connect locale codes, exact case** (backend, 2026-12-12): most are the
+  language code alone (`ru`, `ja`); a region or script is part of the code only where App Store
+  Connect lists it (`de-DE`, `zh-Hant`). [Apple's locale shortcode table](https://developer.apple.com/documentation/appstoreconnectapi/managing-metadata-in-your-app-by-using-locale-shortcodes) is the full list; the docs
+  link it and copy none of it. The backend holds the one list of 50 codes and refuses any other code on create and
+  update, in the dashboard, the Developer API, the CLI and MCP; the 400 on `localizations.<N>.locale`
+  names the code, adds `Use "<code>"` when one code has that language (`nb` and `nb-NO` get
+  `Use "no"`), and lists every code.
+  English (U.S.) is the source language: `en-US` is never a `localizations` entry, and its text also
+  serves `en-GB`, `en-AU` and `en-CA` until Apple approves the message's own entry for that code. The
+  dashboard **Add locale** list is its own copy, each code mapped to a translation code, without
+  those three variants. There is no locales endpoint, CLI command or MCP tool. Documented in
+  `developer-cli-retention-messaging` → *Locale codes*, with links from `retention-messaging-create`
+  and `retention-messaging-skill`.
 - **Which edits require review** (backend and dashboard, 2026-12-08). Renaming a message, changing
   products or offers, or removing a locale preserves the enabled setting and does not trigger Apple
   review. Apple reviews new or changed content per locale. The previous approved version stays
   available during review. An enabled message can serve once English (U.S.) and its required assets
   are approved. A locale with no approved translation falls back to English (U.S.).
-- **Title position** (dashboard, 2026-12-08). For a default with an image, authors can select
-  **Place the image below the title** during creation. The control is disabled on an existing message.
-  If the message had no image at creation, a later image appears above the title. Promo messages
-  and realtime text messages use no image.
-- **Bullet points** (dashboard code and release QA notes, 2026-11-09): Default messages only, with or without an
-  image; up to 5; each needs an icon (PNG, exactly 1024 × 1024 px, no transparency, 10 MB cap), text up to 66
+- **Title position** (dashboard, 2026-12-08; realtime text by product decision, 2026-12-10). For a default
+  or realtime text message with an image, authors can select **Place the image below the title** during
+  creation. The control is disabled on an existing message. If the message had no image at creation, a
+  later image appears above the title. Promo messages use no image.
+- **Bullet points** (dashboard code and release QA notes, 2026-11-09; realtime text by product decision,
+  2026-12-10): Default and realtime text messages, with or without an image; promo messages have none;
+  up to 5; each needs an icon (PNG, exactly 1024 × 1024 px, no transparency, 10 MB cap), text up to 66
   characters, optional alt text up to 150 (empty → a default is sent). Icons are shared across locales and only
   the text is translated; alt text is not localized. A locale with any text must fill every bullet point, and an
   over-long or empty bullet cell blocks **Send to review**. Bullet points can't be reordered. Not yet shipped:
@@ -155,7 +171,7 @@ Delta from `scope.md` only.
 | retention-messaging | entry | — | 2 | tutorial |
 | retention-messaging-analytics | — | — | 6 | tutorial |
 | retention-messaging-audiences | — | — | 8 | tutorial |
-| retention-messaging-create | — | — | 10 | tutorial |
+| retention-messaging-create | — | — | 11 | tutorial |
 | retention-messaging-setup | — | — | 7 | tutorial |
 <!-- /mill:auto -->
 ## Boundaries
@@ -197,11 +213,11 @@ aggregated support handoffs; the third stage has no ticket evidence yet.
 
 | How a ticket says it | Where it actually lives |
 |---|---|
-| "Apple is asking for an endpoint URL", "what URL do I give Apple", "do we have to build the endpoint", "how do we get approved" | `retention-messaging-setup` → *Request access from Apple*. The URL is Adapty's and self-serve: **App settings → iOS SDK** → **Apple Retention Messaging API**, or the 3-step guide on the Retention Messaging page while the app is unregistered. Same URL for sandbox and production. Adapty runs the endpoint, so there is nothing to build. Apple's review takes up to a month and is Apple's alone. |
+| "Apple is asking for an endpoint URL", "what URL do I give Apple", "do we have to build the endpoint", "how do we get approved" | `retention-messaging-setup` → *Request access from Apple*. The URL is Adapty's and self-serve: **App settings → iOS SDK** → **Apple Retention Messaging API**, or the 3-step guide on the Retention Messaging page while the app is unregistered. Same URL for sandbox and production. Adapty runs the endpoint, so there is nothing to build. Apple's review takes up to a month and is Apple's alone. Only the Account Holder of the Apple Developer account can submit Apple's form (`retention-messaging-setup` step 2, 2026-12-13). |
 | "the performance test failed", "test failed again", "what am I supposed to purchase" | `retention-messaging-setup` → *Pass the performance test*. The purchase is the developer's, it must be a **sandbox or TestFlight** purchase of a normal App Store Connect product (there is no sandbox-only product), and it must stay **active** for the whole run. Use the **longest-duration** product: sandbox subscriptions renew on the accelerated schedule in `test-purchases-in-sandbox` and stop after a set number of renewals, so a monthly one can lapse inside the window. The product shows one generic error either way — read Gaps before promising a cause. |
 | "how long does the test take", "it's been 20 minutes" | `retention-messaging-setup`. **Up to an hour**, not minutes — the docs said "a few minutes" until 2026-08-20, which is what set the wrong expectation. |
 | "can't turn off Sandbox mode", "the production option is greyed out" | `retention-messaging-setup` → *Switch to production*, and `retention-messaging-create` for the create dialog. Production needs the sandbox performance test **passed** and the production URL configured; the toggle is disabled until the first of those, so this is a real block, not a UI glitch. |
-| "one locale is still in review" | `retention-messaging-create` > *Message states*. An enabled message can serve once its English (U.S.) version is ready. An approved translation stays available during review of an edit. Other pending locales use English (U.S.). |
+| "one locale is still in review" | `retention-messaging-create` > *Message states*. An enabled message can serve once its English (U.S.) version is ready. An approved translation stays available during review of an edit. Other pending locales use English (U.S.). A rejected translation in another locale doesn't stop the message: that locale keeps its previous approved version, or English (U.S.). Apple gives no rejection reason (`retention-messaging-create`, 2026-12-13). |
 | "do I have to resubmit after deactivating?" | `retention-messaging-create` > *Deactivate and reactivate*. Activation reuses approved content. The product and audience rules still apply. |
 | "can't submit, a translation is too long", "the AI translation broke my message" | `retention-messaging-create` → *Localization*. Every locale must fit the English limits (66 title / 144 body); an over-long translated cell blocks **Send to review** until it is shortened. |
 | "Retained is lower than Shown" | `retention-messaging-analytics`. Shown counts the message Adapty sent to Apple, once per subscription per UTC day. Subscription events determine the outcome. Adapty cannot observe whether Apple displayed the message. |

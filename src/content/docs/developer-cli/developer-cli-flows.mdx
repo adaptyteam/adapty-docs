@@ -1,6 +1,6 @@
 ---
 title: "Flows commands"
-description: "Adapty CLI commands that create flows, read and write their builder configs, validate and preview them, upload media and custom fonts, publish them, list and restore their versions, duplicate them, copy them to another app, and read their metrics and screen funnel."
+description: "Adapty CLI commands that create, archive, and restore flows, read and write their builder configs, validate and preview them, upload media and custom fonts, publish them, list and restore their versions, duplicate them, copy them to another app, and read their metrics and screen funnel."
 metadataTitle: "Flows CLI Commands | Adapty Docs"
 ---
 
@@ -77,6 +77,59 @@ adapty flows update --app <app-id> <flow-id> --name "Onboarding v2"
 | `--app` | Yes | App ID (UUID) |
 | `--name` | Yes | New flow name |
 
+## adapty flows archive
+
+Archive a flow that you no longer use. This is **Archive** in the dashboard (see [Archive flows](archive-flows)). You can't edit or copy an archived flow. To work with it again, [restore](#adapty-flows-restore) it.
+
+```bash
+adapty flows archive --app <app-id> <flow-id>
+```
+
+| Argument | Description |
+|---|---|
+| `flow-id` | Flow ID (UUID) |
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+| `--yes`, `-y` | No | Archive without asking. Required with `--json`, in a pipe, or with no terminal |
+
+:::warning
+Don't archive a live flow. Remove it from every [placement](placements) first, with [`placements update`](developer-cli-placements#adapty-placements-update).
+:::
+
+Before the command sends the request to Adapty, it prints what the archive does and asks `Apply? [y/N]`. If you answer `y` or `yes`, the command archives the flow. For any other answer, the command exits with code 1 and sends no request. With `--json`, in a pipe, or with no terminal, the command can't ask: without `--yes`, it exits with code 6 (`confirm_required`) and sends no request.
+
+The command prints `Archived flow "<flow-name>".` and the flow with the status `archived`. The SDK can keep the old answer in its cache for up to 20 minutes after the archive.
+
+Adapty refuses the archive and changes nothing in these cases. The command prints Adapty's message and exits with code 4:
+
+| Message | What to do |
+|---|---|
+| `Flow can not be removed while it is in use.` | An A/B test uses the flow: a live, draft, or completed test. The command prints only this message. To find these tests, run the archive again with `--json --yes`: the tests are in `error.data.ab_tests`, each with `ab_test_id` and `title`. Or run `adapty ab-tests list --app <app-id> --type flow`, then read each test with `adapty ab-tests get` to see its flows. [Archive](developer-cli-ab-tests#archive-a-test) each of these tests, then archive the flow again. To archive a live test, [stop](developer-cli-ab-tests#stop-a-test) it first. |
+
+An archive of a flow that is already archived succeeds again and returns the flow. To use the flow again, restore it.
+
+## adapty flows restore
+
+Restore an archived flow. This is **Back to active** in the dashboard (see [Restore a flow](archive-flows#restore-a-flow)).
+
+```bash
+adapty flows restore --app <app-id> <flow-id>
+```
+
+| Argument | Description |
+|---|---|
+| `flow-id` | Flow ID (UUID) |
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+
+The command runs without confirmation, because a restore only brings the flow back. It needs no `--yes`, also with `--json` or in a pipe.
+
+The flow gets back the status it had before the archive, and the command returns the flow. Adapty doesn't add the restored flow to any placement. A restore of a flow that isn't archived changes nothing.
+
 ## adapty flows publish
 
 Publish the current version of a flow to your users.
@@ -126,6 +179,8 @@ adapty flows config get --app <app-id> <flow-id>
 
 The response contains `config`, `remote_configs`, `status`, and `updated_at`. `updated_at` is a millisecond timestamp of the last config change. Pass it to [`flows config update`](#adapty-flows-config-update) as `--expected-updated-at` to avoid overwriting a concurrent edit. A flow whose config has never been written returns 404.
 
+On a flow with several [layouts](flow-layouts), `config` contains only the default layout and the content that all layouts share.
+
 After a publication attempt, the response also carries three fields describing how it went. Read them when [`flows get`](#adapty-flows-get) reports `publication_failed`:
 
 | Field | Description |
@@ -166,6 +221,12 @@ adapty flows config update --app <app-id> <flow-id> --config-file config.json --
 
 Writing the config saves a draft and doesn't publish it. On a published flow, the write creates a new version: the flow's status becomes `dirty`, and users keep seeing the published version until you run [`flows publish`](#adapty-flows-publish).
 
+On a flow with several [layouts](flow-layouts), the command changes only the default layout and the content that all layouts share. To edit the other layouts, use the Flow & Paywall Builder. A screen that you add, rename, or delete changes in every layout, and so does a new screen order. Adapty refuses a write that does one of the following:
+
+- Removes or replaces a product on a screen while another layout uses that product on the same screen.
+- Deletes a screen that an action in another layout leads to.
+- Deletes or renames a variable that a formula in another layout reads.
+
 ## adapty flows config validate
 
 Check whether a builder config is publishable, without saving it.
@@ -204,7 +265,7 @@ adapty flows config preview ./config.json --screen <screen-id> --device iphone-1
 | `--device` | `iphone-14` | Device frame to render in |
 | `--orientation` | `portrait` | `portrait` or `landscape` |
 
-In a terminal, the command opens the preview in your browser. When piped or with `--json`, it prints the URL instead. The URL contains the whole config and is long: pipe it into a screenshot tool rather than printing it. Configs over roughly 32 KB render slowly.
+In a terminal, the command opens the preview in your browser. When piped or with `--json`, it prints the URL instead. The URL contains the whole config and is long: pipe it into a screenshot tool rather than printing it. Configs over roughly 32 KB render slowly. A config from `flows config get` renders the default layout of the flow.
 
 ## adapty flows media upload
 
@@ -222,7 +283,7 @@ adapty flows media upload --app <app-id> ./hero.png
 |---|---|---|
 | `--app` | Yes | App ID (UUID) |
 
-Accepted formats: PNG, JPEG, WebP, and SVG. The server refuses a file over 20 MiB with the `media_file_too_large` error and the message "File size must not exceed 20 MiB." The response contains the image `id`, `name`, and the CDN `url` to reference from the config. The response also contains `size`, the weight of the file you sent in bytes, and a `warnings` list. To upload a video, use [`flows media upload-video`](#adapty-flows-media-upload-video).
+Upload PNG, JPEG, or WebP. Don't upload SVG: the app doesn't display it. The server refuses a file over 20 MiB with the `media_file_too_large` error and the message "File size must not exceed 20 MiB." The response contains the image `id`, `name`, and the CDN `url` to reference from the config. The response also contains `size`, the weight of the file you sent in bytes, and a `warnings` list. To upload a video, use [`flows media upload-video`](#adapty-flows-media-upload-video).
 
 An image over 1 MB uploads with a warning in the response. The warning has the title `Large image — <size>` and the message "Large images slow the first load. Upload a smaller file." After the image data, the command prints the image size, for example `Size: 1.5 MB`, and then any warning. The command exits with success. With `--json`, the command prints the full response, `size` and `warnings` included.
 
@@ -248,14 +309,14 @@ Accepted formats: MP4 and WebM. The video must be at most 30 seconds long and at
 
 The response contains the video URL (an HLS playlist), the preview image URL, and the video `width` and `height`. In the config, a video element takes them as `videoUrl`, `previewUrl`, `width`, and `height`.
 
-## Custom element data in a flow config \{#custom-element-data\}
+## Custom element data in a flow config
 
-Two optional props store the [**Payload** and **Variables**](flow-custom-elements#data) settings of a `custom-element` element:
+Two optional props store the [**Payload** and **Variables**](flow-custom-element-data) settings of a `custom-element` element:
 
-- `fixedValues`: The [**Payload** fields](flow-custom-elements#payload) that the native view reads, in the order of the list.
-- `variableRows`: The [**Variables** rows](flow-custom-elements#variables) that link fields of the native view to flow variables, in the order of the list.
+- `fixedValues`: The [Payload items](flow-custom-element-data#add-read-only-content-to-the-native-view) that your native view code reads, in the order that the **Payload** section shows them.
+- `variableRows`: The [equations](flow-custom-element-data#read-custom-variables-in-the-native-view) that link variables from your native view code to custom variables, in the order that the **Variables** section shows them.
 
-In the following element, the other props are left out. The `variableId` of a row is the `id` of a variable in the `variables` list of the config, such as `var_user_age`:
+The following element leaves out every prop except `customType`, `customElementId`, `fixedValues`, and `variableRows`:
 
 ```json showLineNumbers title="JSON"
 {
@@ -279,28 +340,30 @@ In the following element, the other props are left out. The `variableId` of a ro
 }
 ```
 
-Each item of `fixedValues` has an `id` that is unique in the list, the `name` that the native view reads, a `valueType`, and a `value`:
+Each item of `fixedValues` has an `id` that is unique in the list, the `name` that your native view code reads, a `valueType`, and a `value`. The `valueType` sets the format of the `value`:
 
 | `valueType` | `value` |
 |---|---|
-| `number` | A finite number |
+| `number` | A number |
 | `boolean` | `true` or `false` |
 | `text` | A reference to a `rich-string` entry of `localization.content`, such as `{ "_lid": "lc_title" }` |
 | `image` | A reference to an `image` entry of `localization.content`, such as `{ "_lid": "lc_avatar" }` |
 
-A `text` or an `image` item can also have `includeInLocalizations`, the **Include in Localizations** checkbox. Without it, the checkbox is clear. Each item owns its own entry of `localization.content`: don't reuse an entry of another item or element. In `values`, use the IDs from `localization.locales` as keys. Include a value for the ID in `localization.defaultLocale`. For example, if the locale IDs are `loc_en` and `loc_de`, and `localization.defaultLocale` is `loc_en`, add this entry to `localization.content`:
+Each `text` or `image` item needs a separate entry in `localization.content`: don't reuse the entry of another item or element. In the `values` of the entry, use the IDs from `localization.locales` as keys. The keys must include the ID in `localization.defaultLocale`. For example, if the locale IDs are `loc_en` and `loc_de`, and `localization.defaultLocale` is `loc_en`, add this entry to `localization.content`:
 
 ```json showLineNumbers title="JSON"
 "lc_title": { "kind": "rich-string", "values": { "loc_en": "Pick your age", "loc_de": "Wähle dein Alter" } }
 ```
 
-Each item of `variableRows` has an `id` that is unique in the list, a `fieldName`, a `variableId`, and a `direction`:
+To give the native view a different value in each locale, add `"includeInLocalizations": true` to a `text` or an `image` item. This prop stores the state of the **Include in Localizations** checkbox. Without this prop, the checkbox is cleared. The native view then receives the value of the default locale in every locale.
 
-- `toView`: The `field = variable` row. The native view reads the variable.
-- `toVariable`: The `variable = field` row. The native view sends values to the variable.
-- `both`: The **Both ways** row.
+Each item of `variableRows` has an `id` that is unique in the list, the `fieldName` that your native view code reads or sends, a `variableId`, and a `direction`. The `variableId`, such as `var_user_age`, is the `id` that the linked variable has in the `variables` list of the config. The `direction` takes one of the following values:
 
-The rules of the [Payload](flow-custom-elements#payload) and [Variables](flow-custom-elements#variables) parts apply to the JSON too. Before you publish, run [`flows config validate`](#adapty-flows-config-validate): each issue names the path of the item or row.
+- `toView`: Your native view code reads the variable. The builder shows the equation as `name = variable`.
+- `toVariable`: Your native view code sends values to the variable. The builder shows the equation as `variable = name`.
+- `both`: Your native view code reads the variable and sends values to it. The builder shows the equation as `name <-> variable`.
+
+The limits of the builder for [Payload items](flow-custom-element-data#add-read-only-content-to-the-native-view) and [equations](flow-custom-element-data#read-custom-variables-in-the-native-view) apply to the JSON too. For example, two Payload items of one custom element can't have the same name. Before you publish, run [`flows config validate`](#adapty-flows-config-validate): each issue shows the path of the Payload item or the equation.
 
 ## Custom fonts
 
@@ -681,7 +744,7 @@ Adapty refuses the restore and changes nothing in these cases. The command print
 | `Flow version is already being published.` | Wait until the publish ends, then restore again. |
 | `This flow version uses deleted products: …` | Pick a version that doesn't use them. |
 | `This flow configuration was already updated by …` | A teammate changed the draft after you read it. List the versions again and retry. |
-| `Flow is deleted.` | The flow is archived. [Restore it from the archive](archive-flows#restore-a-flow) in the dashboard first. |
+| `Flow is deleted.` | The flow is archived. Restore it with [`flows restore`](#adapty-flows-restore) first. |
 
 ## adapty flows duplicate
 

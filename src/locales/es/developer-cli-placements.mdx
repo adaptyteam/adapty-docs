@@ -1,10 +1,10 @@
 ---
 title: "Comandos de placements y segmentos"
-description: "Comandos de la CLI de Adapty que crean y actualizan placements y sus audiencias, leen las métricas de los placements de flows y paywalls, y crean los segmentos a los que apuntan esas audiencias."
+description: "Comandos de la CLI de Adapty que crean, actualizan y eliminan placements y sus audiencias, leen las métricas de los placements de flows y paywalls, y crean y eliminan los segmentos a los que se dirigen esas audiencias."
 metadataTitle: "Comandos CLI de Placements y Segmentos | Documentación de Adapty"
 ---
 
-Estos comandos de la CLI de Adapty gestionan los [placements](placements), las audiencias de los mismos y los [segmentos](segments) a los que apuntan esas audiencias.
+Estos comandos de la CLI de Adapty gestionan los [placements](placements), las audiencias que contienen y los [segmentos](segments) a los que se dirigen esas audiencias.
 
 ## Placements \{#placements\}
 
@@ -156,6 +156,39 @@ Para intercambiar un paywall en varios placements sin perder el enrutamiento esp
    ```bash
    adapty placements update --app <app-id> <placement-id> --title "<title>" --developer-id "<developer-id>" --audiences '<modified-payload>'
    ```
+
+### adapty placements delete
+
+Elimina un [placement](placements). Equivale a **Delete** en el dashboard (ver [Eliminar placement](delete-placement)). No es posible restaurar un placement eliminado.
+
+```bash
+adapty placements delete --app <app-id> <placement-id>
+```
+
+| Argumento | Descripción |
+|---|---|
+| `placement-id` | ID del placement (UUID) |
+
+| Flag | Requerido | Descripción |
+|---|---|---|
+| `--app` | Sí | ID de la app (UUID) |
+| `--yes`, `-y` | No | Elimina sin pedir confirmación. Requerido con `--json`, en un pipe o sin terminal |
+
+:::danger
+Antes de eliminar un placement, asegúrate de que ninguna versión publicada de tu app lo solicite. Una vez eliminado, Adapty deja de devolver ese placement al SDK. Una app que solicite el placement por su ID de desarrollador recibirá un error, o mostrará su [respaldo](fallback-paywalls) si configuraste uno. El SDK puede conservar la respuesta anterior en su caché hasta 20 minutos después de la eliminación.
+:::
+
+Antes de enviar la solicitud a Adapty, el comando muestra lo que hará el borrado y pregunta `Apply? [y/N]`. Si respondes `y` o `yes`, el comando elimina el placement. Para cualquier otra respuesta, el comando termina con el código 1 y no envía ninguna solicitud. Con `--json`, en una tubería o sin terminal, el comando no puede preguntar: sin `--yes`, termina con el código 6 (`confirm_required`) y no envía ninguna solicitud.
+
+El comando imprime `Deleted placement <placement-id>.` Con `--json`, devuelve `{"id": "<placement-id>", "deleted": true}`.
+
+Adapty rechaza la eliminación y no modifica nada en estos casos. El comando muestra el mensaje de Adapty y termina con el código 4:
+
+| Mensaje | Qué hacer |
+|---|---|
+| `Placement contains cross ab tests. Complete them before deleting the Placement.` | Hay una [prueba A/B entre placements](ab-test-types) en ejecución sobre el placement. Detén la prueba en el dashboard y vuelve a intentar eliminar el placement. |
+
+Eliminar un placement que ya ha sido eliminado vuelve a tener éxito.
 
 ### Lista de métricas de placements de Adapty
 
@@ -347,6 +380,41 @@ adapty segments create --app <app-id> --title "Adults" --filter '{"field_name":"
 ```
 
 Adapty valida los nombres de campo, los operadores y los tipos de valor, y reporta un error por cada filtro inválido. Para ver los nombres de campo y los formatos de valor de los filtros existentes, ejecuta `adapty segments get --app <app-id> <segment-id> --json` en un segmento creado en el dashboard.
+
+### adapty segments delete
+
+Elimina un [segmento](segments) y sus audiencias. Corresponde a **Delete** en el dashboard (ver [Eliminar segmentos](segments#delete-segments)).
+
+```bash
+adapty segments delete --app <app-id> <segment-id>
+```
+
+| Argumento | Descripción |
+|---|---|
+| `segment-id` | ID del segmento (UUID) |
+
+| Flag | Obligatorio | Descripción |
+|---|---|---|
+| `--app` | Sí | ID de la app (UUID) |
+| `--yes`, `-y` | No | Elimina sin pedir confirmación. Obligatorio con `--json`, en un pipe o sin terminal |
+
+:::danger
+Adapty elimina los filtros del segmento de forma permanente. No es posible restaurar un segmento eliminado. Si quieres usar los mismos filtros más adelante, consúltalos con `adapty segments get --app <app-id> <segment-id> --json` antes de eliminar.
+:::
+
+Antes de enviar la solicitud a Adapty, el comando muestra qué elimina y pregunta `Apply? [y/N]`. Si respondes `y` o `yes`, el comando elimina el segmento. Para cualquier otra respuesta, el comando termina con el código 1 y no envía ninguna solicitud. Con `--json`, en una tubería o sin terminal, el comando no puede preguntar: sin `--yes`, termina con el código 6 (`confirm_required`) y no envía ninguna solicitud.
+
+El comando muestra `Deleted segment <segment-id>.` Con `--json`, devuelve `{"id": "<segment-id>", "deleted": true}`. El SDK puede conservar la respuesta anterior en su caché hasta 20 minutos después de la eliminación.
+
+Adapty rechaza la eliminación y no cambia nada cuando algo utiliza el segmento. El comando muestra el mensaje de Adapty y termina con el código 4:
+
+| Mensaje | Qué hacer |
+|---|---|
+| `This segment is currently used on active placements: <placements>.` | Elimina la audiencia del segmento de cada placement que indique el mensaje, con [`placements update`](#adapty-placements-update). |
+| `This segment is currently used on active ab tests: <tests>.` | [Archiva](developer-cli-ab-tests#archive-a-test) cada prueba A/B que indique el mensaje. Para archivar una prueba activa, primero [detenla](developer-cli-ab-tests#stop-a-test). |
+| `This segment is used by retention audiences: <audiences>.` | Elimina el segmento de cada audiencia de [mensajes de retención](retention-messaging) que indique el mensaje. |
+
+La eliminación de un segmento que ya ha sido eliminado obtiene la misma respuesta que un ID desconocido: Adapty responde 404 y no cambia nada. El comando imprime el mensaje de Adapty y sale con código 4.
 
 ## ¿Qué sigue? \{#whats-next\}
 

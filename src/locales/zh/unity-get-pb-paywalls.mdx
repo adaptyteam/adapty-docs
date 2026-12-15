@@ -30,10 +30,10 @@ rank: 80
 
 如果你已经在编辑工具中设计好了流程或付费墙，就不需要在移动端代码中手动处理其渲染逻辑来向用户展示它。这类流程或付费墙已经包含了展示内容和展示方式的完整配置。不过，你仍需要通过版位获取其 ID 和视图配置，然后在移动应用中将其呈现给用户。
 
-为确保最佳性能，请尽早获取流程或付费墙及其[视图配置](unity-get-pb-paywalls#fetch-the-view-configuration)，以便在向用户展示之前有足够的时间下载图片。
+为了确保最佳性能，请尽早获取流程或付费墙及其[视图配置](unity-get-pb-paywalls#fetch-the-view-configuration)，以便在向用户展示之前有足够的时间下载图片。
 
 :::tip
-如需同时预热多个版位，请调用 [`Adapty.PreloadFlows`](unity-optimize-paywall-fetching#preload-placements)（Unity SDK 4.3.0+）。该方法仅缓存版位 JSON，因此 `CreateFlowView` 仍需加载布局和图片。
+如需同时预热多个版位，请调用 [`Adapty.PreloadFlows`](unity-optimize-paywall-fetching#preload-placements)（Unity SDK 4.3.0+）。该方法仅缓存版位 JSON，因此 `CreateFlowView` 仍需加载页面结构和图片。
 :::
 
 使用 `GetFlow` 方法获取流程或付费墙：
@@ -72,9 +72,35 @@ Adapty.GetFlow(
 
 获取流程或付费墙后，使用 `CreateFlowView` 方法一步完成视图配置的加载和视图的创建。无需单独检查任何标志：如果版位是在 **Flow & Paywall Builder**（流程）或**旧版付费墙编辑工具**（付费墙）中设计的，`CreateFlowView` 会返回准备好展示的视图。如果版位是没有编辑工具界面的自定义付费墙，`CreateFlowView` 会返回错误——此时需要[自行渲染](present-remote-config-paywalls-unity)。
 
+如果流程包含多个[布局](flow-layouts)，Adapty SDK 4.1 及更高版本会在应用调用 `CreateFlowView` 时自动选择其中一个布局。选择依据是当时的设备类型以及屏幕的宽度和高度。即使用户旋转设备，该视图也会保持所选布局，直到应用创建新视图为止。对于使用 Adapty SDK 4.1 以下版本的应用，所有设备均显示[默认布局](flow-layouts#set-the-default-layout)。
+
 :::important
-请确保[发布流程](builder-save-publish)。含有未发布修改的流程状态显示为 **Dirty**，其版位将继续使用最后一次发布的版本。
+请确保[发布流程](builder-save-publish)。有未发布编辑的流程状态为 **Dirty**，其版位将继续显示上次发布的版本。
 :::
+
+<Tabs groupId="unity-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+要以用户的语言显示流程，请在 `preferredLocales` 中[传入用户的语言](unity-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk)。`GetUserLanguages` 代表您应用中返回用户语言的函数。
+
+```csharp showLineNumbers
+var parameters = new AdaptyUICreateFlowViewParameters()
+    .SetPreloadProducts(true)
+    .SetLoadTimeout(TimeSpan.FromSeconds(5));
+
+var preferredLocales = GetUserLanguages(); // your function, e.g. new[] { "pt-BR", "en" }
+AdaptyUI.CreateFlowView(flow, preferredLocales, parameters, (view, error) => {
+    if (error != null) {
+        // the flow has no view configured, or view creation failed
+        return;
+    }
+
+    // use view
+});
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```csharp showLineNumbers
 var parameters = new AdaptyUICreateFlowViewParameters()
@@ -91,16 +117,21 @@ AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
 });
 ```
 
-| 参数                           | 是否必填       | 描述                                                         |
+</TabItem>
+</Tabs>
+
+| 参数 | 是否必填 | 描述 |
 | :--------------------------- | :------------- | :----------------------------------------------------------- |
-| **flow**                     | 必填           | 通过 `Adapty.GetFlow` 获取的 `AdaptyFlow` 对象。 |
-| **Locale**                   | 可选           | 用于渲染流程或付费墙的[编辑工具本地化](add-paywall-locale-in-adapty-paywall-builder)标识符，例如 `en` 或 `pt-BR`。创建视图时，SDK 会加载流程的所有本地化版本，`Locale` 用于指定显示哪一种。你的应用自行决定传入哪个语言代码，例如设备语言或应用内语言选择器中的语言。省略此参数时，流程将以 `en` 渲染；若流程没有 `en` 本地化，则使用其默认语言。传入的代码必须与流程的本地化代码完全一致。详见[使用本地化与语言代码](unity-localizations-and-locale-codes)。 |
-| **LoadTimeout**              | 可选           | 该值限制此方法的超时时间。超时后将返回缓存数据或本地备用数据。请注意，在极少数情况下，该方法的实际超时时间可能略晚于 `LoadTimeout` 中指定的值，因为底层操作可能包含多个请求。 |
-| **PreloadProducts**          | 可选           | 设为 `true` 可预加载产品以提升性能。启用后，产品将提前加载，从而缩短显示流程或付费墙所需的时间。 |
-| **CustomTags**               | 可选           | 应用为流程[自定义标签](flow-custom-tags)提供的值，以字典形式存储，键为每个标签的完整名称。将该字典传入 `SetCustomTags` 方法。详情请参阅[向流程传递数据](unity-flow-custom-tags)。 |
-| **CustomTimers**             | 可选           | 流程中**开发者定义**计时器的结束日期，以计时器 ID 到 `DateTime` 值的字典形式提供。将该字典传入 `SetCustomTimers` 方法。详情请参阅[设置开发者定义的计时器](#set-up-developer-defined-timers)。 |
-| **ProductPurchaseParameters** | 可选          | 仅限 Android（iOS 上忽略）。`AdaptyProductIdentifier` 到 `AdaptyPurchaseParameters` 的字典。用于为流程或付费墙中的各个产品配置购买专属参数，例如个性化优惠或订阅更新参数。 |
-| **EnableSafeAreaPaddings**   | 可选           | 仅限 Android（iOS 上忽略）。设为 `true` 时，流程视图将应用安全区域内边距。默认值：`true`，适用于大多数场景。 |
+| **flow** | 必填 | 通过 `Adapty.GetFlow` 获取的 `AdaptyFlow` 对象。 |
+| **preferredLocales** | <p>必填</p><p>SDK 4.6+</p> | 用户的语言偏好列表，按优先级排序，类型为 `IReadOnlyList<string>`（如数组）。将其作为 `CreateFlowView` 的第二个参数传入。对于使用流程与付费墙编辑工具构建的流程，默认策略会按顺序尝试这些语言，并匹配流程中第一个支持的语言。若列表为空或无匹配，用户将看到流程的[默认语言](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale)版本。替代 SDK 4.1–4.4 中的 `Locale`。关于传入何种列表，请参阅[向 SDK 传递用户语言](unity-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk)。 |
+| **Locale** | <p>可选</p><p>SDK 4.1–4.4</p> | 用于渲染流程或付费墙的[编辑工具本地化](add-paywall-locale-in-adapty-paywall-builder)标识符，例如 `en` 或 `pt-BR`。将其传入 `SetLocale` 方法。若省略此参数，流程将以 `en` 渲染；若流程没有 `en` 本地化，则以其默认语言渲染。该代码必须与流程的某个本地化代码完全匹配。请参阅[使用本地化和语言代码](unity-localizations-and-locale-codes?unity-sdk-version=4.4#pass-the-users-languages-to-the-sdk)。 |
+| **LocalizationStrategy** | <p>可选</p><p>默认值：`AdaptyUILocalizationStrategy.Auto`</p><p>SDK 4.6+</p> | 设置 SDK 将用户语言与流程本地化进行匹配的方式。将其传入 `SetLocalizationStrategy` 方法。默认值适用于大多数应用。其他可选值请参阅[选择本地化策略](unity-localizations-and-locale-codes#select-a-localization-strategy)。 |
+| **LoadTimeout** | 可选 | 该值限制此方法首次发起网络请求的超时时间。若缓存或[备用文件](unity-use-fallback-paywalls)中已有该流程的视图配置，SDK 将直接返回而不发起网络请求。否则，超时后 SDK 会向另一台 Adapty 服务器重新发送请求。第二次请求没有时间限制，因此该方法的耗时可能超过 `LoadTimeout`。 |
+| **PreloadProducts** | 可选 | 设为 `true` 可预加载产品以提升性能。启用后，产品将提前加载，从而减少显示流程或付费墙所需的时间。 |
+| **CustomTags** | 可选 | 应用中用于流程[自定义标签](flow-custom-tags)的值，以每个标签的完整名称为键的字典。将该字典传入 `SetCustomTags` 方法。详情请参阅[向流程传递数据](unity-flow-custom-tags)。 |
+| **CustomTimers** | 可选 | 流程中**开发者自定义**计时器的结束时间，以 Timer ID 为键、`DateTime` 为值的字典。将该字典传入 `SetCustomTimers` 方法。详情请参阅[设置开发者自定义计时器](#set-up-developer-defined-timers)。 |
+| **ProductPurchaseParameters** | 可选 | 仅限 Android（iOS 上忽略）。`AdaptyProductIdentifier` 到 `AdaptyPurchaseParameters` 的字典。用于为流程或付费墙中的各个产品配置购买专属参数，例如个性化优惠或订阅更新参数。 |
+| **EnableSafeAreaPaddings** | 可选 | 仅限 Android（iOS 上忽略）。设为 `true` 时，流程视图将应用安全区域内边距。默认值：`true`。该默认值适用于大多数情况。 |
 
 :::note
 如果您使用多种语言，请了解如何添加[付费墙编辑工具本地化](add-paywall-locale-in-adapty-paywall-builder)。
@@ -154,11 +185,34 @@ Adapty.GetFlowForDefaultAudience(
 例如，你可以：
 
 - 向部分用户展示不同的图片或视频。
-- 在远程主图片加载时显示本地预览图。
-- 在视频播放前显示预览图。
-- 展示随应用捆绑的媒体资源，让首屏无需下载即可渲染。请参阅[从应用包中展示首屏媒体资源](unity-optimize-paywall-fetching#show-first-screen-media-from-the-app-bundle)。
+- 在远程主图加载时显示本地预览图。
+- 在播放视频前显示预览图。
+- 显示与应用一起打包的媒体资源，让首屏无需下载即可渲染。请参阅[从应用包中展示首屏媒体资源](unity-optimize-paywall-fetching#show-first-screen-media-from-the-app-bundle)。
 
-下面是一个通过简单字典提供自定义资源的示例：
+以下示例演示了如何通过简单的字典提供自定义资源：
+
+<Tabs groupId="unity-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```csharp showLineNumbers
+var customAssets = new Dictionary<string, AdaptyCustomAsset>
+{
+    { "custom_image", AdaptyCustomAsset.LocalImageFile("custom_assets/images/custom_image.png") },
+    { "hero_video", AdaptyCustomAsset.LocalVideoFile("custom_assets/videos/custom_video.mp4") }
+};
+
+var parameters = new AdaptyUICreateFlowViewParameters()
+    .SetCustomAssets(customAssets)
+    .SetLoadTimeout(TimeSpan.FromSeconds(3));
+
+var preferredLocales = GetUserLanguages(); // your function, e.g. new[] { "pt-BR", "en" }
+AdaptyUI.CreateFlowView(flow, preferredLocales, parameters, (view, error) => {
+    // handle the result
+});
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```csharp showLineNumbers
 var customAssets = new Dictionary<string, AdaptyCustomAsset>
@@ -176,6 +230,9 @@ AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
 });
 ```
 
+</TabItem>
+</Tabs>
+
 :::note
 如果某个资源未找到或加载失败，流程或付费墙将回退到在编辑工具中配置的默认外观。
 :::
@@ -184,7 +241,34 @@ AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
 
 本节适用于在 Flow & Paywall Builder 中行为设置为 **Developer defined** 的计时器。在编辑工具中，每个此类计时器都有一个 **Timer ID**（参见[由应用设置结束时间](flow-timer#let-your-app-set-the-end-date)），你的应用需要为其设置结束时间。代码中使用的 Timer ID 必须与编辑工具中完全一致，包括大小写和空格。如果 ID 不匹配，计时器将无法从应用获取结束时间。
 
-要设置结束日期，请将 Timer ID 与其结束日期组成的字典传入 `SetCustomTimers` 方法。`DateTimeKind.Utc` 类型的 `DateTime` 表示 UTC 时间；不指定类型的 `DateTime` 则按用户本地时间处理。示例如下：
+要设置结束日期，请将计时器 ID 及其结束日期的字典传递给 `SetCustomTimers` 方法。`DateTimeKind.Utc` 类型的 `DateTime` 表示 UTC 时间；没有指定类型的 `DateTime` 则按用户本地时间处理。示例如下：
+
+<Tabs groupId="unity-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```csharp showLineNumbers
+var customTimers = new Dictionary<string, DateTime> {
+    { "CUSTOM_TIMER_6H", DateTime.Now.AddHours(6) },
+    { "CUSTOM_TIMER_NY", new DateTime(DateTime.Now.Year + 1, 1, 1) } // next New Year's Day, local time
+};
+
+var parameters = new AdaptyUICreateFlowViewParameters()
+    .SetCustomTimers(customTimers)
+    .SetLoadTimeout(TimeSpan.FromSeconds(3));
+
+var preferredLocales = GetUserLanguages(); // your function, e.g. new[] { "pt-BR", "en" }
+AdaptyUI.CreateFlowView(flow, preferredLocales, parameters, (view, error) => {
+    if (error != null) {
+        // handle the error
+        return;
+    }
+
+    // use view
+});
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```csharp showLineNumbers
 var customTimers = new Dictionary<string, DateTime> {
@@ -206,10 +290,13 @@ AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
 });
 ```
 
-在此示例中，`CUSTOM_TIMER_NY` 和 `CUSTOM_TIMER_6H` 是编辑工具中两个**开发者定义**计时器的 Timer ID：
+</TabItem>
+</Tabs>
 
-- `CUSTOM_TIMER_NY`：距离下一个元旦的剩余时间。
-- `CUSTOM_TIMER_6H`：从应用创建视图时开始计算的 6 小时倒计时剩余时间。
+在此示例中，`CUSTOM_TIMER_NY` 和 `CUSTOM_TIMER_6H` 是编辑工具中两个**开发者自定义**计时器的 Timer ID：
+
+- `CUSTOM_TIMER_NY`：距下一个元旦还剩的时间。
+- `CUSTOM_TIMER_6H`：从应用创建视图时起，6 小时倒计时剩余的时间。
 
 SDK 在创建视图时读取一次自定义计时器，因此 `CUSTOM_TIMER_6H` 等计算出的日期从该时刻开始计算，即使用户再次打开此页面也是如此。如果日期已过，计时器立即显示零并触发其 **On timer end** 事件。如果字典中没有对应 Timer ID 的键，计时器将从页面打开时开始倒计时一小时。
 
@@ -296,13 +383,13 @@ AdaptyUI.CreatePaywallView(paywall, parameters, (view, error) => {
 
 参数：
 
-| 参数                | 是否必填           | 描述                                                         |
-| :------------------ | :----------------- | :----------------------------------------------------------- |
-| **paywall**         | 必填               | 一个 `AdaptyPaywall` 对象，用于获取目标付费墙的控制器。       |
-| **loadTimeout**     | 默认值：5 秒       | 该值限制此方法的超时时间。若超时，将返回缓存数据或本地备用数据。请注意，在极少数情况下，此方法的实际超时时间可能略晚于 `loadTimeout` 中指定的值，因为该操作在底层可能包含多个请求。 |
-| **PreloadProducts** | 可选               | 提供一个 `AdaptyPaywallProducts` 数组，以优化产品在屏幕上的显示时机。若传入 `nil`，AdaptyUI 将自动获取所需产品。 |
-| **CustomTags**      | 可选               | 定义一个自定义标签及其解析值的字典。自定义标签在付费墙内容中充当占位符，会被动态替换为特定字符串，从而在付费墙中实现个性化内容。详情请参阅付费墙编辑工具中的自定义标签相关说明。 |
-| **CustomTimers**    | 可选               | 定义一个自定义计时器及其结束日期的字典。自定义计时器允许您在付费墙中展示倒计时。 |
+| 参数                | 是否必填       | 描述                                                  |
+| :------------------ | :------------- | :----------------------------------------------------------- |
+| **paywall**         | 必填       | 一个 `AdaptyPaywall` 对象，用于获取所需付费墙的控制器。 |
+| **loadTimeout**     | 默认：5 秒 | 该值限制此方法的第一次网络请求时间。如果缓存或你的[备用文件](unity-use-fallback-paywalls)中已有该付费墙的视图配置，SDK 将直接返回，无需发起网络请求。否则，超时后 SDK 会向另一台 Adapty 服务器重新发送请求。第二次请求没有时间限制，因此该方法的耗时可能超过 `loadTimeout`。 |
+| **PreloadProducts** | 可选       | 提供一个 `AdaptyPaywallProducts` 数组，以优化产品在屏幕上的显示时机。若传入 `nil`，AdaptyUI 将自动获取所需产品。 |
+| **CustomTags**      | 可选       | 定义自定义标签及其解析值的字典。自定义标签作为付费墙内容中的占位符，可动态替换为特定字符串，实现付费墙内容的个性化。详情请参阅付费墙编辑工具中自定义标签相关主题。 |
+| **CustomTimers**    | 可选       | 定义自定义计时器及其结束日期的字典。自定义计时器可让你在付费墙中展示倒计时。 |
 
 :::note
 如果您支持多种语言，请为您的付费墙添加本地化。有关可用的代码，请参阅[本地化与语言代码](localizations-and-locale-codes)。

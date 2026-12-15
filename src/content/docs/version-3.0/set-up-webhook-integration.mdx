@@ -44,13 +44,15 @@ After you enable webhook integration in the Adapty Dashboard, Adapty will send a
 
 Set up your endpoint to have the **Content-Type header** as `application/json`, i.e. your server's endpoint should expect the incoming webhook request to have its payload formatted as JSON.
 
-Your server must reply with a 2xx status code and send any valid JSON response, for example:
+Your server must reply with a 2xx status code, a `Content-Type: application/json` header, and a JSON object in the body, for example:
 
 ```json title="Json"
 {}
 ```
 
 Once Adapty receives the verification response in the correct format and with a 2xx status code, your Adapty webhook integration is fully configured.
+
+If a firewall or bot protection guards your endpoint, let the verification request through. A challenge page or a `403` response fails the verification, and Adapty doesn't save the integration.
 
 ### Subscription events
 
@@ -88,7 +90,7 @@ To set up the webhook integration:
 
     | Field                                                  | Description                                                  |
     | ------------------------------------------------------ | ------------------------------------------------------------ |
-    | **Production endpoint URL**                            | The URL Adapty uses to send HTTP POST requests for events in production. |
+    | **Production endpoint URL**                            | Required. The URL Adapty uses to send HTTP POST requests for events in production. To receive only sandbox events, enter the URL of an endpoint that answers every request with a `2xx` status, a `Content-Type: application/json` header, and a JSON object. |
     | **Authorization header value for production endpoint** | <p>The header that your server will use to authenticate requests from Adapty in production. Note that we'll use the value specified in this field as the `Authorization` header exactly as provided, without any changes or additions.</p><p></p><p>Although not mandatory, it's strongly recommended for enhanced security.</p> |
 
     Additionally, for your testing needs in the sandbox environment, two other fields are available:
@@ -98,7 +100,7 @@ To set up the webhook integration:
     | **Sandbox endpoint URL**                            | The URL Adapty uses to send HTTP POST requests for events in the sandbox environment. |
     | **Authorization header value for sandbox endpoint** | <p>The header that your server will use to authenticate requests from Adapty during testing in the sandbox environment. Note that we'll use the value specified in this field as the `Authorization` header exactly as provided, without any changes or additions.</p><p></p><p>Although not mandatory, it's strongly recommended for enhanced security.</p> |
 
-4. (optional) Pick the events you want to receive and map their names. Check out our [Event flows](event-flows) to see which events are triggered in different situations.
+4. (optional) Pick the events you want to receive and map their names. Check out our [Event timelines](event-flows) to see which events are triggered in different situations.
 
    If your event IDs differ from those used in Adapty, keep the IDs in your system as is and replace the default Adapty event IDs with yours in the **Events names** section of the [Integrations ->  Webhooks](https://app.adapty.io/integrations/customwebhook) page.
 
@@ -120,10 +122,11 @@ To set up the webhook integration:
     | Setting                            | Description                                                  |
     | :--------------------------------- | :----------------------------------------------------------- |
     | **Send trial price**               | When enabled, Adapty fills the price, revenue, and tax fields and `currency` of the **Trial Started** event from the subscription price. Use **Trial price percentage** to send a share of that price. When disabled, these fields are `null`. See [Additional tax and revenue event properties](webhook-event-types-and-fields#additional-tax-and-revenue-event-properties). |
-    | **Exclude Historical Events**      | Opt to exclude events that occurred before the user installed the app with Adapty SDK. This prevents duplication of events and ensures accurate reporting. For instance, if a user activated a monthly subscription on January 10th and updated the app with Adapty SDK on March 6th, Adapty will omit events before March 6th and retain subsequent events. |
+    | **Exclude Historical Events**      | Opt to exclude events dated before Adapty created the user's profile. Adapty usually creates the profile when the user first opens an app version with the Adapty SDK. This prevents duplication of events and ensures accurate reporting. For instance, if a user activated a monthly subscription on January 10th and updated the app with Adapty SDK on March 6th, Adapty will omit events before March 6th and retain subsequent events. Excluded events show as [expired](handle-integration-errors#the-event-has-expired) in the Event Feed. |
     | **Send user attributes**           | Enable this option to send user-specific attributes, such as language preferences. These attributes will appear in the `user_attributes` field. See [Event fields](webhook-event-types-and-fields#event-fields) for more information. |
     | **Send attribution**               | Turn on this option to include attribution information (e.g., AppsFlyer data) in the `attributions` field. Refer to the [Attribution data](webhook-event-types-and-fields#attributions) section for details. |
     | **Send Play Store purchase token** | Turn on this option to receive the Play Store token required for purchase revalidation, if needed. Enabling it will add the `play_store_purchase_token` parameter to the event. For details on its content, refer to the [Play Store purchase token](webhook-event-types-and-fields#play-store-purchase-token) section. |
+    | **Delay events with a future datetime** | Apple reports renewals and trial conversions before they happen, so these events carry a future `event_datetime`. Turn this on to receive each such event at that time, not when Apple reports it. Off by default. |
 
 6. Remember to click the **Save** button to confirm the changes.
 
@@ -150,7 +153,14 @@ The event name can be any string. You cannot leave the fields empty for enabled 
 
 Webhooks are typically delivered within 5 to 60 seconds after the event occurs. Cancellation events, however, may take up to 2 hours to be delivered after a user cancels their subscription.
 
-Adapty's webhook delivery is at-least-once: every event gets at least one delivery attempt, and Adapty retries on failure rather than dropping it. If your server's response status code is outside the 200-404 range, Adapty retries delivery with exponential backoff. The first retry happens approximately **1 minute** after the initial failure, doubling on each subsequent attempt — up to 9 retries spread over 24 hours. We suggest you set up your webhook to do only basic validation of the event body from Adapty before responding. If your server can't process the event and you don't want Adapty to retry, use a status code within the 200-404 range. Also, handle any time-consuming tasks asynchronously and respond to Adapty quickly. If Adapty doesn't receive a response within 10 seconds, it will consider the attempt a failure and will retry.
+Adapty delivers every event at least once. When a delivery fails, Adapty retries it instead of dropping the event:
+
+1. Adapty sends the event to your server and waits up to 10 seconds for a response.
+2. If your server returns a status from 200 to 404, Adapty doesn't retry. Adapty only counts a status from 200 to 399 as delivered: after a status from 400 to 404, the event shows the **Sending failed** status.
+3. If the status is outside the 200–404 range, or your server doesn't respond within 10 seconds, Adapty retries about **1 minute** after the failed attempt.
+4. Each later retry waits twice as long as the previous retry (exponential backoff). Adapty makes up to 9 retries over 24 hours.
+
+To respond within 10 seconds, only validate the event body before you respond, and handle time-consuming tasks asynchronously. If your server can't process an event and you don't want Adapty to retry it, return a status from 200 to 404.
 
 Events are not guaranteed to arrive in order — see [Event fields](webhook-event-types-and-fields#event-fields) for how to order and deduplicate them yourself.
 
