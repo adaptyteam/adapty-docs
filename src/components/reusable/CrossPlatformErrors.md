@@ -63,10 +63,10 @@
 | badRequest           | 2003 | Bad request.                                                 |
 | serverError          | 2004 | Server error.                                                |
 | networkFailed        | 2005 | The network request failed.                                  |
-| decodingFailed       | 2006 | This error indicates that response decoding failed.          |
-| encodingFailed       | 2009 | This error indicates that request encoding failed.           |
+| decodingFailed       | 2006 | This error indicates that response decoding failed. <br/> On SDK 4.6 and later, `adapty.setFallback` also fails with this code when the iOS [fallback file](capacitor-use-fallback-paywalls) isn't in the app bundle. |
+| encodingFailed       | 2009 | This error indicates that request encoding failed. <br/> On SDK 4.6 and later, `createFlowView` also fails with this code when [`preferredLocales`](capacitor-get-pb-paywalls#fetch-the-view-configuration) is missing or isn't an array of strings. |
 | analyticsDisabled    | 3000 | We can't handle analytics events, since you've opted it out. Refer to the [Analytics integration](analytics-integration) topic for details. |
-| wrongParam           | 3001 | This error indicates that some of your parameters are not correct: blank when it cannot be blank or wrong type, etc. |
+| wrongParam           | 3001 | This error indicates that some of your parameters are not correct: blank when it cannot be blank or wrong type, etc. <br/> On SDK 4.6 and later, `createFlowView` also fails with this code on iOS when a local file in [`customAssets`](capacitor-get-pb-paywalls#customize-assets) isn't in the app bundle. |
 | activateOnceError    | 3005 | It is not possible to call `.activate` method more than once. |
 | profileWasChanged    | 3006 | The user profile was changed during the operation.           |
 | unsupportedData      | 3007 | This error indicates that the data format is not supported by the SDK. |

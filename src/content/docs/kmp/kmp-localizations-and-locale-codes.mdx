@@ -27,15 +27,34 @@ On SDK 4.6 or later, three cases follow other rules:
 
 [`createFlowView`](kmp-get-pb-paywalls#fetch-the-view-configuration), [`createNativeFlowView`](kmp-present-paywalls#without-compose-multiplatform), and the [`AdaptyUIFlowPlatformView`](kmp-present-paywalls#embed-in-a-compose-layout) composable require the `preferredLocales` parameter. Pass the user's languages in it, in order of preference.
 
-To read the device languages in the order that the user set, use `LocaleList.current` from Compose Multiplatform.
+The Adapty SDK doesn't read the device languages itself. To get them in the order that the user set, write a function in your app, such as `getDeviceLanguages` in the following example. This example declares the function in the `commonMain` source set, and reads the languages with the API of each platform:
 
 ```kotlin showLineNumbers
-import androidx.compose.ui.text.intl.LocaleList
+// commonMain
+expect fun getDeviceLanguages(): List<String>
+
+// androidMain
+import androidx.core.os.LocaleListCompat
+
+actual fun getDeviceLanguages(): List<String> =
+    LocaleListCompat.getAdjustedDefault().toLanguageTags().split(",")
+
+// iosMain
+import platform.Foundation.NSLocale
+import platform.Foundation.preferredLanguages
+
+actual fun getDeviceLanguages(): List<String> =
+    NSLocale.preferredLanguages.map { it as String }
+```
+
+Then pass the languages to `createFlowView`:
+
+```kotlin showLineNumbers
 import com.adapty.kmp.AdaptyUI
 import com.adapty.kmp.models.onError
 import com.adapty.kmp.models.onSuccess
 
-val preferredLocales = LocaleList.current.localeList.map { it.toLanguageTag() }
+val preferredLocales = getDeviceLanguages()
 
 AdaptyUI.createFlowView(
     flow = flow,
@@ -45,26 +64,6 @@ AdaptyUI.createFlowView(
 }.onError { error ->
     // handle the error
 }
-```
-
-In Compose Multiplatform 1.12 and later, `LocaleList.current` is deprecated: in composable code, read `LocalLocaleList.current` instead. On iOS, Compose Multiplatform 1.11 drops the script from the codes, such as `zh-TW` for `zh-Hant-TW`. To keep the script, or without Compose Multiplatform, read the device languages on each platform.
-
-```kotlin showLineNumbers
-// commonMain
-expect fun deviceLocales(): List<String>
-
-// androidMain
-import androidx.core.os.LocaleListCompat
-
-actual fun deviceLocales(): List<String> =
-    LocaleListCompat.getAdjustedDefault().toLanguageTags().split(",")
-
-// iosMain
-import platform.Foundation.NSLocale
-import platform.Foundation.preferredLanguages
-
-actual fun deviceLocales(): List<String> =
-    NSLocale.preferredLanguages.map { it as String }
 ```
 
 In Swift code that calls `createNativeFlowView`, pass `Locale.preferredLanguages`.
@@ -82,22 +81,20 @@ Pass one of three lists. The list sets the order in which the SDK tries language
 
 | Value | The flow appears in | Trade-off |
 |---|---|---|
-| `LocaleList.current` | The first device language that the flow has, even one your app isn't translated into | The flow can appear in another language than your app's UI |
-| `listOf(appLanguage)` | The language of your app's UI | The list has one language. When the flow lacks it, users see the default locale. |
-| `selectedLanguage`, then `LocaleList.current` | The language from the language picker in your app, then the device languages | — |
+| The device languages | The first device language that the flow has, even one your app isn't translated into | The flow can appear in another language than your app's UI |
+| The language of your app's UI | The language of your app's UI | The list has one language. When the flow lacks it, users see the default locale. |
+| The language from the language picker in your app, then the device languages | The language that the user picked, then the other device languages | — |
 
-In the table, `appLanguage` is the locale code of your app's UI. Don't read this code from `Locale.current`, which returns the first device language, even one your app isn't translated into.
+Don't read the language of your app's UI from `Locale.current` of Compose Multiplatform, which returns the first device language, even one your app isn't translated into.
 
-To pass a list, convert it to locale codes:
+The following code builds each list:
 
 ```kotlin showLineNumbers
-import androidx.compose.ui.text.intl.LocaleList
-
 // The device languages
-val deviceLocales = LocaleList.current.localeList.map { it.toLanguageTag() }
+val deviceLocales = getDeviceLanguages()
 
 // The language of your app's UI
-val appLocales = listOf(appLanguage)
+val appLocales = listOf(getAppLanguage()) // your function, e.g. "fr"
 
 // The language from the language picker in your app, then the device languages
 val pickerLocales = listOf(selectedLanguage) + deviceLocales
@@ -105,11 +102,11 @@ val pickerLocales = listOf(selectedLanguage) + deviceLocales
 
 The first two lists give different results in two cases:
 
-- Your app has only English, and the flow has French and English. A French speaker sees French with `LocaleList.current`, and English with `listOf(appLanguage)`.
-- Your app has Korean, and the flow doesn't. A user with Korean, then Spanish, sees Spanish with `LocaleList.current`, and the default locale with `listOf(appLanguage)`.
+- Your app has only English, and the flow has French and English. A French speaker sees French when your app passes the device languages, and English when it passes the language of your app's UI.
+- Your app has Korean, and the flow has Spanish but not Korean. The device lists Korean, then Spanish. The user sees Spanish when your app passes the device languages, and the default locale when it passes the language of your app's UI.
 
 :::tip
-Don't pass `Locale.current.toLanguageTag()`, `Locale.getDefault().toLanguageTag()` on Android, or `NSLocale.currentLocale.localeIdentifier` on iOS. Each contains one language, so the SDK has no other language to try.
+Don't pass `Locale.getDefault().toLanguageTag()` on Android or `NSLocale.currentLocale.localeIdentifier` on iOS. Each contains one language, so the SDK has no other language to try.
 :::
 
 By default, the core libraries of the operating system select the localization of the flow. For paywalls from the old Paywall Builder, the SDK only reads the first language in `preferredLocales`. To [change how the SDK selects a localization](#select-a-localization-strategy), pass `localizationStrategy`.
