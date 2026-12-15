@@ -186,18 +186,38 @@ adapty retention-messaging messages create --app <app-id> --mode sandbox \
 The file takes these keys:
 
 - **`name`, `type`, `title`, `body`**: Obligatorios. Escribe el título y el cuerpo en `en-US`. El título puede tener hasta 66 caracteres y el cuerpo hasta 144.
-- **`type`**: El tipo de mensaje, `default` o `promo`. No se puede cambiar el tipo después.
+- **`type`**: El tipo de mensaje, `default` o `promo`. No puedes cambiar el tipo después.
 - **`alt_text`**: La descripción de la imagen para lectores de pantalla, hasta 150 caracteres.
-- **`header_position`**: La posición del título en un mensaje predeterminado con imagen. `above_image` muestra el título encima de la imagen. `above_body` lo muestra debajo de la imagen, encima del cuerpo. No se puede cambiar después.
+- **`header_position`**: La posición del título en un mensaje predeterminado con imagen. `above_image` muestra el título encima de la imagen. `above_body` lo muestra debajo de la imagen, encima del cuerpo. No puedes cambiarlo después.
 - **`products`**: Las suscripciones de App Store que cubre el mensaje, identificadas por su ID de producto de App Store en `store_id`. Un mensaje predeterminado no tiene `association`. Un mensaje promo necesita al menos un producto, y cada producto necesita un incentivo en `association`: `{"type": "promo_offer", "store_id": "<offer-id>"}` o `{"type": "plan_switch", "store_id": "<product-id>"}`. Todos los productos de un mensaje promo usan el mismo tipo de incentivo: todos `promo_offer` o todos `plan_switch`.
-- **`bullet_points`**: Hasta cinco, solo para un mensaje predeterminado. Cada uno tiene `text` (1–66 caracteres), un `alt_text` opcional y `image_path`: la ruta a su icono PNG, relativa a la carpeta del archivo JSON. La CLI rechaza `image_index`.
-- **`localizations`**: Una entrada por cada idioma distinto de `en-US`, con `locale`, `title`, `body` y un texto de `bullet_points` por cada punto del mensaje, en el mismo orden.
+- **`bullet_points`**: Hasta cinco, solo para un mensaje predeterminado. Cada uno tiene `text` (1–66 caracteres), un `alt_text` opcional, y `image_path`: la ruta a su icono PNG, relativa a la carpeta del archivo JSON. La CLI rechaza `image_index`.
+- **`localizations`**: Una entrada por cada idioma que no sea `en-US`, con `locale`, `title`, `body` y un texto de `bullet_points` por cada punto del mensaje, en el mismo orden. En `locale`, usa un [código de idioma](#locale-codes) de App Store Connect.
 
 `--image` añade la imagen de un mensaje predeterminado. Un mensaje promocional no tiene imagen ni puntos.
 
 La CLI valida cada imagen antes de [pedir aprobación](#confirmation-in-scripts-and-agents). Una vez aprobado, Adapty envía el texto y las imágenes a Apple para su revisión. La CLI lista el nuevo mensaje como `in_review`.
 
 Si la CLI reporta un error de red o de servidor, [busca el nuevo mensaje antes de reintentar](#if-a-create-or-a-change-gets-no-answer).
+
+### Códigos de idioma \{#locale-codes\}
+
+Apple solo acepta traducciones de mensajes de retención bajo un código de idioma de App Store Connect. Adapty acepta los mismos códigos, con el mismo uso de mayúsculas y minúsculas. Para ver la lista completa de códigos, consulta [Managing metadata in your app by using locale shortcodes](https://developer.apple.com/documentation/appstoreconnectapi/managing-metadata-in-your-app-by-using-locale-shortcodes) en la documentación de Apple.
+
+- **Idioma**: La mayoría de los idiomas utilizan solo el código de idioma. Por ejemplo, `ru`, `ja`, `it`, `ko`, `pl` o `sv`.
+- **Idioma y región**: Un código incluye una región solo cuando App Store Connect muestra ese código. Por ejemplo, `de-DE`, `pt-BR` o `en-GB`.
+- **Idioma y escritura**: Un código incluye una escritura solo cuando App Store Connect muestra ese código. Por ejemplo, `zh-Hans` o `zh-Hant`.
+
+`en-US` es el locale de origen. El `title`, el `body` y el `text` de los puntos de las notificaciones contienen el texto, por lo que `localizations` no puede incluir `en-US`. Los suscriptores en `en-GB`, `en-AU` o `en-CA` ven el texto de `en-US` hasta que Apple aprueba una traducción con su propio código. Para mostrarles un texto diferente, añade una entrada con su código en `localizations`.
+
+Si `localizations` contiene cualquier otro código, Adapty rechaza la creación o la actualización y no guarda ningún cambio. El CLI termina con el código 4 y muestra el error de Adapty. El error indica el código rechazado. Si algún código compatible tiene el mismo idioma, el error indica ese código a usar. Para `nb` y `nb-NO`, el error indica `no`. El error también lista todos los códigos compatibles. Por ejemplo, para `ru-RU`:
+
+```text
+localizations.0.locale: Unsupported Retention Messaging locale "ru-RU". Use "ru". Supported App Store Connect locale codes: ar-SA, bn-BD, ca, zh-Hans, zh-Hant, …
+```
+
+Para corregir la solicitud, utiliza el código del idioma de la traducción. Este es el código de `Use`. Si el error no tiene `Use`, selecciona el código para ese idioma de la lista. No selecciones `en-US` ni el código de otro idioma. Si la lista no tiene código para ese idioma, Apple no admite ese idioma. Elimina esa entrada de `localizations`.
+
+Antes de volver a enviar la actualización con el nuevo código, ejecuta `messages get` y busca una traducción con ese código. Si el mensaje tiene una, la actualización reemplaza su texto con el tuyo. Para conservar la traducción guardada, elimina tu entrada de `localizations`.
 
 ### Requisitos de imagen
 
@@ -237,10 +257,10 @@ Para cambiar el nombre, título, cuerpo, texto alternativo o imagen, usa `--name
 }
 ```
 
-- **Locales**: Para editar una traducción, especifica su código en `locale` y los campos a modificar. En `bullet_texts`, usa el `bullet_id` de cada punto que traduzcas. Para añadir un locale, incluye `title`, `body` y una traducción para cada punto.
-- **Bullet points**: Para editar un punto, usa su `bullet_id` de `messages get` e indica `text`, `alt_text` o `image_path` para reemplazar el icono. Para añadir un punto, omite `bullet_id`. Incluye la ruta del icono en `image_path`, el texto fuente en `text` (`en-US`) y una traducción para cada locale adicional en `texts`.
-- **Products**: Para añadir o actualizar un producto, especifica su ID de producto de App Store en `store_id`. Al añadir un producto a un promo message o cambiar su incentivo, incluye la oferta o el plan en `association`. Para dejar de ofrecer el incentivo de ese producto, elimínalo del mensaje con `remove_products`.
-- **Eliminaciones**: Usa los campos de eliminación: `remove_localizations` (códigos de locale), `remove_bullet_points` (IDs de bullet), `remove_products` (IDs de producto de App Store) y `remove_image: true` o `--remove-image`. Un bullet point eliminado desaparece de todos los locales.
+- **Locales**: Para editar una traducción, especifica su código en `locale` y los campos a modificar. En `bullet_texts`, usa el `bullet_id` de cada punto que traduzcas. Para añadir un locale, incluye `title`, `body` y una traducción para cada punto. Para los códigos que acepta Adapty, consulta [Códigos de locale](#locale-codes).
+- **Puntos de lista**: Para editar un punto, usa su `bullet_id` de `messages get` y especifica `text`, `alt_text` o `image_path` para reemplazar el icono. Para añadir un punto, omite `bullet_id`. Incluye la ruta del icono en `image_path`, el texto fuente en `text` (`en-US`) y una traducción para cada locale adicional en `texts`.
+- **Productos**: Para añadir o actualizar un producto, especifica su ID de producto de App Store en `store_id`. Al añadir un producto a un promo message o cambiar su incentivo, incluye la oferta o plan en `association`. Para dejar de ofrecer el incentivo para ese producto, elimínalo del mensaje con `remove_products`.
+- **Eliminaciones**: Usa los campos de eliminación: `remove_localizations` (códigos de locale), `remove_bullet_points` (IDs de puntos), `remove_products` (IDs de producto de App Store), y `remove_image: true` o `--remove-image`. Un punto de lista eliminado desaparece de todos los locales.
 
 Para usar un tipo de mensaje diferente, una posición de título distinta (`header_position`) u otro tipo de incentivo promocional (`promo_offer` o `plan_switch`), crea un nuevo mensaje.
 
@@ -461,8 +481,9 @@ Toma el ID de producto devuelto por `products suggest` como argumento.
 
 El [servidor MCP de Adapty](adapty-mcp) ofrece las mismas acciones que las herramientas `retention_messaging_*`, por ejemplo `retention_messaging_messages_list` para `messages list`. Las herramientas usan `message_type` en lugar de `--type`.
 
-- **Aprobación**: El asistente pregunta antes de configurar la URL en tiempo real, crear o modificar un mensaje, o cambiar su estado, tanto en `sandbox` como en `production`. Antes de reemplazar la URL en tiempo real de otro servidor, hace una pregunta aparte. También pregunta una vez por conversación antes de la primera lectura del estado de configuración, y una vez antes de la primera lectura de mensajes, porque [estas lecturas pueden actualizar Adapty](#read-the-setup-status).
-- **Imágenes y viñetas**: Las herramientas MCP no pueden añadir una imagen, un icono de viñeta ni una viñeta nueva. `retention_messaging_messages_create` crea un mensaje sin imagen ni viñetas. Para añadirlos, ejecuta `messages update` desde la CLI o usa el dashboard.
+- **Aprobación**: El asistente pide confirmación antes de configurar la URL en tiempo real, crear o modificar un mensaje, o cambiar su estado, tanto en `sandbox` como en `production`. Antes de reemplazar la URL en tiempo real de otro servidor, hace una pregunta adicional. También pide confirmación una vez por conversación antes de la primera lectura del estado de configuración y una vez antes de la primera lectura de mensajes, porque [estas lecturas pueden actualizar Adapty](#read-the-setup-status).
+- **Locales**: Las herramientas MCP aceptan los mismos [códigos de locale](#locale-codes) que la CLI. Para cualquier otro código, la herramienta devuelve el mismo error de Adapty.
+- **Imágenes y puntos de lista**: Las herramientas MCP no pueden añadir una imagen, un icono de punto de lista ni un nuevo punto de lista. `retention_messaging_messages_create` crea un mensaje sin imagen ni puntos de lista. Para añadirlos, ejecuta `messages update` desde la CLI o utiliza el dashboard.
 
 ## ¿Qué sigue? \{#whats-next\}
 

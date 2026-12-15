@@ -21,21 +21,23 @@ Adapty 会在用户首次打开应用时自动创建用户画像。
 
 **设置了 Customer User ID 时**，用户画像可在重装和多设备间持久保留。使用 Customer User ID 可以让你：
 
-1. 跨应用重装和多设备追踪用户。
-2. 在 [**Profiles**](profiles-crm) 页面通过 customer user ID 查找用户。
-3. 在[服务端 API](getting-started-with-server-side-api) 中使用 customer user ID。
-4. Adapty 会将 customer user ID 发送给所有集成渠道。
+1. 在应用重新安装和多设备场景下追踪同一用户。
+2. 在 [**Profiles**](profiles-crm) 部分通过客户用户 ID 查找用户。
+3. 在[服务端 API](getting-started-with-server-side-api) 中使用客户用户 ID。
+4. Adapty 会将客户用户 ID 发送至所有集成。
 
-设置 customer user ID 的时机不同，用户画像的行为也会有所差异：
+当一个客户用户 ID 在多台设备上登录时，用户画像会为每个平台保留一条设备记录。iOS、iPadOS 和 Android 各自计为独立平台。同一平台上最新的设备会覆盖该平台记录中的设备信息、操作系统和语言区域。对于拥有多个平台的用户画像，看板中的用户画像卡片显示的是 Adapty 最先注册的平台。
+
+用户画像在设置客户用户 ID 时的行为取决于设置时机：
 
 - **在 SDK 激活时**：Adapty 会使用该 customer user ID 对应的现有用户画像（针对已有用户），或创建新的用户画像（针对首次使用的用户）。
 - **在 SDK 激活后**：Adapty 在激活时创建一个匿名用户画像。当你稍后识别用户身份时，Adapty 会将 customer user ID 关联到该匿名用户画像（针对首次使用的用户），或切换到已有该 ID 的用户画像（针对已有用户）。
 
 **如何选择：**
 
-- **应用启动时即可获取 Customer user ID**（例如从上次会话中已保存）——在初始化 SDK 时将其传入 `activate()`。
-- **用户在应用启动后登录**——在身份验证完成后调用 `identify()`。若该 ID 是新 ID，Adapty 会将其关联到当前用户画像；若该 ID 已存在，则切换到对应的已有用户画像。
-- **用户可在登录前购买**——在登录完成后调用 `identify()`。若该 Customer user ID 在 Adapty 中已存在，请在调用后重新获取用户画像，以同步当前的访问等级。
+- **应用启动时已有 Customer User ID**（例如，从上一次会话中保存的）——在初始化 SDK 时将其传入 `activate()`。
+- **用户在应用启动后才登录**——在完成身份验证后调用 `identify()`。如果该 ID 是新的，Adapty 会将其关联到当前用户画像；如果该 ID 已存在，则切换到已有的用户画像。
+- **用户可以在登录前购买**——在登录后调用 `identify()`。如果该 Customer User ID 在 Adapty 中已存在，请在之后获取用户画像以同步当前访问等级。在 `identify()` 调用之前，Adapty 发送的事件中 [`customer_user_id`](webhook-event-types-and-fields#event-fields) 字段为空。如果稍后才识别用户身份，Adapty 不会补发包含 Customer User ID 的事件。为了将这些事件与用户关联，请保存 `profile_id`。
 
 有关实现细节，请参阅 [用户识别](identifying-users) SDK 指南。
 
@@ -77,13 +79,15 @@ Adapty 会在用户首次打开应用时自动创建用户画像。
 | `profiles_sharing_access_level`（webhook 字段） | 启用共享时，当前享有该订阅访问等级的所有用户画像。 |
 | `profile_id` | **不**适合跨用户画像追踪——每个继承者都有自己的 `profile_id`。 |
 
-## 没有用户画像的交易 \{#transactions-without-profiles\}
+## 无用户画像的交易记录 \{#transactions-without-profiles\}
 
-Adapty 中有些交易未关联任何用户画像——它们会出现在数据分析中，但不会显示在用户画像列表里。这类情况发生在**服务器到服务器（S2S）商店通知**中，即通知所对应的用户从未通过 Adapty SDK 连接到您的应用。已知来源包括：
+Adapty 中有些交易记录未关联任何用户画像——它们会出现在分析数据中，但不会显示在用户画像列表里。这种情况发生在**服务端对服务端（S2S）商店通知**中，即通知所对应的用户从未通过 Adapty SDK 连接到你的应用。已知来源包括：
 
-- App Store S2S 通知（含退款事件）
+- App Store S2S 通知（包括退款事件）
 - Google Play S2S 通知
 - Stripe 和 Paddle Webhook 事件
+
+[删除用户画像](profiles-crm#delete-a-profile)不会取消用户在商店中的订阅，因此商店会继续续订并持续通知 Adapty。Adapty 会保存这些没有关联用户画像的 App Store 和 Google Play 续订记录。当某个用户画像再次认领该订阅时（例如用户在应用内恢复购买），Adapty 会将这些交易附加到该用户画像，并将相应事件发送至各集成渠道。
 
 这些交易：
 
@@ -107,17 +111,9 @@ Adapty 中有些交易未关联任何用户画像——它们会出现在数据�
 
 <Sharingaccesslevel />
 
-## 事件时间戳显示为未来日期（Apple/iOS）\{#event-timestamps-with-future-dates-appleios\}
+## 事件时间戳显示未来日期（Apple/iOS）\{#event-timestamps-with-future-dates-appleios\}
 
-此行为仅在 Apple App Store 中存在，Google Play 的通知系统不会提前发送事件。
-
-用户画像和集成中的事件时间戳可能显示为未来日期，这是因为 Apple 会提前发送续订事件。
-
-- **发生原因**：Apple 这样做是为了确保订阅在到期前自动续订，防止用户服务中断。更多详情请参阅 Apple 开发者论坛：[Server Notifications for Subscriptions](https://developer.apple.com/forums/tags/app-store-server-notifications)。
-- **受影响的事件类型**：通常，此情况适用于订阅续订和试用转付费转化。这些事件可能带有未来时间戳，因为 Apple 会提前通知系统。
-- **其他事件类型**：额外的应用内购买和订阅计划变更会以实际时间戳记录，因为这些事件无法提前预测。
-- **对分析和事件流的影响**：这些事件只有在其时间戳过后才会出现在 **Analytics** 和 **Event Feed** 中。带有未来时间戳的事件不会显示在这两个板块中。
-- **对集成的影响**：Adapty 会在收到事件后立即将其发送至集成。如果事件带有未来时间戳，Adapty 会将该事件连同未来时间戳原样发送至您的集成。
+事件时间戳在用户画像和集成中可能显示[未来日期](events#event-timestamps-with-future-dates-appleios)，这是因为 Apple 会提前发送续订事件。
 
 ## 后续步骤 \{#next-steps\}
 

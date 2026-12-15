@@ -14,9 +14,9 @@ Bu kurallar, `Adapty.Activate()` ve `Adapty.Identify()` fonksiyonlarının zaten
 
 | Bunu yapın | Bunu yapmayın | Neden |
 |---|---|---|
-| Göstermek üzere olduğunuz placement'ı getirin ya da [`PreloadFlows`](#preload-placements) ile önbelleği ısıtın (SDK 4.3.0+). | Başlatma sırasında kendi eşzamanlı `GetFlow` çağrılarınızı yayın. | El yapımı bir önceden getirme patlaması ana iş parçacığını bloke eder ve siyah ekrana yol açar. `PreloadFlows` bunun için tasarlanmıştır ve grubu tek bir çağrıda yerel SDK'ya gönderir. |
-| `Activate`'ten 1–2 saniye sonra veya `OnLoadLatestProfile` tetiklendikten sonra gibi attribution'ın çözümlenme fırsatı bulduktan sonra `GetFlow`'u çağırın. | `GetFlow`'u `Awake()` içinde çağırın. | Attribution henüz gelmemiştir. Flow varsayılan kitleye göre çözümlenir ve segmentleri ile ASA kişiselleştirmesini sessizce atlar. |
-| Varsayılan 5 saniyelik `loadTimeout` değerini koruyun veya başka bir değer ayarlayın ve her placement için bir [yedek paywall](fallback-paywalls) yapılandırın. | `GetFlow`'a hiçbir zaman tetiklenmeyecek kadar büyük bir `loadTimeout` değeri geçirin. | Zaman aşımı hiç tetiklenmezse zayıf bağlantıdaki kullanıcılar ağ çözümlenene kadar boş bir ekran görür ya da uygulamayı kapatır. |
+| Göstermek üzere olduğunuz placement'ı getirin ya da [`PreloadFlows`](#preload-placements) ile önbelleği ısıtın (SDK 4.3.0+). | Başlangıçta kendi eşzamanlı `GetFlow` çağrılarınızı yığın. | El yapımı bir prefetch patlaması ana thread'i bloke eder ve siyah ekrana yol açar. `PreloadFlows` bunun için tasarlanmıştır ve toplu isteği tek bir çağrıyla native SDK'ya gönderir. |
+| Attribution'ın çözümlenmesine fırsat tanıdıktan sonra `GetFlow`'u getirin — örneğin `Activate`'ten 1–2 saniye sonra ya da `OnLoadLatestProfile` tetiklendikten sonra. | `GetFlow`'u `Awake()` içinde çağırın. | Attribution henüz gelmemiştir. Flow varsayılan kitle'ye karşı çözümlenir ve segmentleri ile ASA kişiselleştirmesini sessizce atlar. |
+| Varsayılan `loadTimeout` değeri olan 5 saniyeyi koruyun ya da başka bir değer ayarlayın ve her placement için bir [yedek flow](fallback-flows) yapılandırın. | `GetFlow`'a hiçbir zaman tetiklenmeyecek kadar büyük bir `loadTimeout` verin. | Zaman aşımı hiç tetiklenmezse, zayıf bağlantıya sahip kullanıcılar ağ çözümlenene kadar boş ekran görür — ya da uygulamayı kapatır. |
 
 Özel paywall'lar ve ürünler hakkında `fetchPolicy` ve `loadTimeout` parametre referansı için bkz. [Özel paywall'lar ve ürünleri getirme](fetch-paywalls-and-products-unity), doğru placement'ı seçmek için ise bkz. [Placement'lar](placements).
 
@@ -114,8 +114,30 @@ Bir flow, görsellerini ve videolarını Adapty'den indirir. İlk ekranın medya
 2. Dosyayı Unity projenize ekleyin.
 3. Flow görünümünü oluştururken `SetCustomAssets` ile ilgili ID için paketlenmiş dosyayı aktarın:
 
+<Tabs groupId="unity-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
 ```csharp showLineNumbers
-// "welcome_video", Flow & Paywall Builder'da ayarlanan özel medya kimliğidir
+// "welcome_video" is the custom media ID set in the Flow & Paywall Builder
+var bundledAssets = new Dictionary<string, AdaptyCustomAsset>
+{
+    { "welcome_video", AdaptyCustomAsset.LocalVideoFile("custom_assets/videos/welcome.mp4") }
+};
+
+var parameters = new AdaptyUICreateFlowViewParameters()
+    .SetCustomAssets(bundledAssets);
+
+var preferredLocales = GetUserLanguages(); // your function, e.g. new[] { "pt-BR", "en" }
+AdaptyUI.CreateFlowView(flow, preferredLocales, parameters, (view, error) => {
+    // handle the result
+});
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
+
+```csharp showLineNumbers
+// "welcome_video" is the custom media ID set in the Flow & Paywall Builder
 var bundledAssets = new Dictionary<string, AdaptyCustomAsset>
 {
     { "welcome_video", AdaptyCustomAsset.LocalVideoFile("custom_assets/videos/welcome.mp4") }
@@ -125,24 +147,27 @@ var parameters = new AdaptyUICreateFlowViewParameters()
     .SetCustomAssets(bundledAssets);
 
 AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
-    // sonucu işle
+    // handle the result
 });
 ```
 
-Paketlenmiş dosyalar uygulamanızın indirme boyutunu artırır; bu nedenle yalnızca kullanıcıların ilk gördüğü medyayı paketleyin.
+</TabItem>
+</Tabs>
 
-Paketlenmiş bir görsel bekleme süresi olmadan görünür, ancak yerel SDK yüklenen görseli arka planda indirmeye devam eder.
+Paketlenmiş dosyalar uygulamanızın indirme boyutunu artırdığından, yalnızca kullanıcıların ilk gördüğü medyayı paketleyin.
 
-Paketlemediğiniz medyalar da hemen görünür: flow'un düzeni, video duraklama kareleri dahil her görselin küçük, düşük çözünürlüklü bir kopyasını içerir ve tam dosya yüklenene kadar bunu gösterir.
+Paketlenmiş bir görsel bekleme olmadan görünür, ancak yerel SDK yüklenen görseli arka planda indirmeye devam eder.
 
-`customAssets` referansının tamamı için bkz. [Varlıkları özelleştir](unity-get-pb-paywalls#customize-assets).
+Paketlemediğiniz medya da hemen görünür: flow'un düzeni, video'nun sabit karesi de dahil olmak üzere her görselin küçük düşük çözünürlüklü bir kopyasını içerir ve dosya tam olarak yüklenene kadar bunu gösterir.
+
+`customAssets` referansının tamamı için bkz. [Varlıkları özelleştirme](unity-get-pb-paywalls#customize-assets).
 
 ## Zayıf bağlantı için ayarlama \{#tune-for-poor-connectivity\}
 
 Sürekli zayıf bağlantının yaşandığı pazarlar için (kırsal alanlar, toplu taşıma, yönlendirme sorunlarından etkilenen bölgeler):
 
 - Her fetch işleminde (ilk hariç) `fetchPolicy` değerini `AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoad` olarak ayarlayın.
-- Adapty Kontrol Paneli'nde her placement için bir [yedek paywall](fallback-paywalls) yapılandırın.
-- `loadTimeout` değerini hız ve hedefleme arasında dengeli tutun. Daha kısa bir timeout, kullanıcıların yedek içeriği daha erken görmesini sağlar. Daha uzun bir timeout ise hedeflenen flow'un yüklenmesi için daha fazla zaman tanır.
-- [Flow'u hafif tutun](flow-size); böylece düzeni daha hızlı indirilir.
-- Flow gösterimini `GetProfile`'a bağlamayın. `GetFlow`'u bağımsız olarak çağırın; böylece yavaş bir profil yüklemesi arayüzü engellemez.
+- Adapty kontrol panelinde her placement için bir [yedek flow](fallback-flows) yapılandırın.
+- `loadTimeout` değerini hız ve hedefleme arasında dengeleyin. Daha kısa bir timeout ile kullanıcılar yedeği daha hızlı görür. Yedek yalnızca **All Users** kitlesine hizmet eder ve segmentleri yok sayar. Daha uzun bir timeout ile hedeflenen flow'un yüklenmesi için daha fazla zaman olur.
+- Flow'un düzeninin daha hızlı indirilmesi için [flow'u hafif tutun](flow-size).
+- Flow görüntülemeyi `GetProfile`'a bağlamayın. Yavaş bir profilin kullanıcı arayüzünü engellemesini önlemek için `GetFlow`'u bağımsız olarak çağırın.

@@ -1,7 +1,9 @@
 openapi: 3.1.0
 info:
-  title: API del servidor de Adapty
+  title: API server de Adapty
   version: 1.0.0
+  description: |
+    **Límite de solicitudes.** Adapty acepta hasta 5.000 solicitudes por minuto desde una misma dirección IP, contabilizadas de forma independiente en cada centro de datos de Cloudflare. Si se supera ese límite, Cloudflare bloquea la dirección IP durante 60 segundos y responde con el error 1015, no con un estado `429`. Adapty no puede añadir direcciones IP a una lista de permitidos. Para mantenerse dentro del límite, distribuya las tareas masivas a lo largo del tiempo y reintente una solicitud bloqueada tras un minuto. Las transacciones de moneda virtual tienen un límite independiente que devuelve `429`.
 servers:
   - url: https://api.adapty.io
     description: Servidor de producción
@@ -274,14 +276,18 @@ paths:
         Adapty borra los siguientes datos personales del perfil:
 
         - ID de usuario del cliente, nombre, apellido, género, correo electrónico, número de teléfono y fecha de nacimiento
-        - Dirección IP e `ip_country`, tanto si Adapty detectó el país como si tú lo estableciste
+        - Dirección IP e `ip_country`, tanto si Adapty detectó el país como si lo estableciste tú
         - IDFA, IDFV e ID de publicidad, en el perfil y en cada instalación de la aplicación
 
         Adapty elimina los atributos personalizados del perfil, los identificadores de integración, las suscripciones, las compras únicas y los niveles de acceso. También elimina los eventos de integración del perfil y sus resultados de entrega.
 
-        Adapty conserva las transacciones y eventos del perfil, pero los desvincula del perfil.
+        Adapty conserva las transacciones y los eventos del perfil, pero los desvincula del perfil.
 
-        El ID de usuario del cliente se borra, por lo que las solicitudes que lo utilicen ya no encontrarán el perfil eliminado. La eliminación no suprime los datos que las integraciones ya hayan recibido.
+        Eliminar un perfil no cancela la suscripción del usuario en el store. Las renovaciones posteriores de esa suscripción en App Store y Google Play llegan a Adapty como [transacciones sin perfil](/docs/how-profiles-work#transactions-without-profiles). Hasta que un perfil reclame de nuevo la suscripción, Adapty no las enviará al webhook ni a otras integraciones.
+
+        El ID de usuario del cliente se borra, por lo que las solicitudes que lo utilicen ya no encontrarán el perfil eliminado. La eliminación no suprime los datos que las integraciones ya han recibido.
+
+        Una solicitud posterior que escriba en el perfil con el mismo ID de perfil vuelve a activarlo. Esto incluye que el SDK lo active o lo identifique con ese ID de perfil, `updateProfile`, una compra y una actualización de perfil a través de la API del lado del servidor. El perfil vuelve vacío: los datos personales eliminados, los atributos, las compras y los niveles de acceso no se restauran. Para mantener el perfil eliminado, haz que tu aplicación deje de utilizar su ID de perfil antes de eliminarlo.
       operationId: deleteProfile
       tags:
         - Profile
@@ -497,7 +503,7 @@ paths:
   /api/v2/server-side-api/purchase/profile/revoke/access-level/:
     post:
       summary: Revocar nivel de acceso
-      description: Elimina un nivel de acceso de un usuario final de tu aplicación en Adapty.
+      description: 'Elimina un nivel de acceso de un usuario final de tu aplicación en Adapty. Esto no cancela la suscripción en el store: el store sigue cobrando al usuario y la próxima renovación restaurará el nivel de acceso.'
       operationId: revokeAccessLevel
       tags:
         - Purchase
@@ -551,11 +557,11 @@ paths:
               $ref: '#/components/schemas/RevokeAccessRequest'
             examples:
               immediate_revoke:
-                summary: Revocar acceso de forma inmediata
+                summary: Revocar el acceso de inmediato
                 value:
                   access_level_id: premium
               scheduled_revoke:
-                summary: Programar la revocación de acceso
+                summary: Programar la revocación del acceso
                 value:
                   access_level_id: premium
                   revoke_at: '2024-12-31T23:59:59Z'
@@ -3307,15 +3313,15 @@ components:
             El significado de la transacción. La mayoría de las integraciones necesitan cuatro valores: `spend`, `spend_reversal`, `reward`, `reward_reversal`. Si se omite, la transacción se guarda y se devuelve con `operation: null`.
 
 
-            Valores: `top_up` — monedas acreditadas por una compra, una suscripción o una prueba; `refund` — monedas retiradas porque el dinero fue reembolsado; `spend` — monedas gastadas en una función o contenido; `spend_reversal` — monedas devueltas por una acción fallida, como una generación fallida; `reward` — un bono, una recompensa o una compensación de soporte; `reward_reversal` — una recompensa retirada; `exchange` — una conversión entre monedas en una sola transacción, con elementos de signos opuestos; `expiry` — monedas vencidas; `migration` — saldos transferidos desde su propio sistema; `adjustment` — una corrección técnica de saldo fuera de la economía in-app.
+            Valores: `top_up` — monedas acreditadas por una compra, una suscripción o una prueba; `refund` — monedas retiradas porque el dinero fue reembolsado; `spend` — monedas gastadas en una función o contenido; `spend_reversal` — monedas devueltas por una acción fallida, como una generación fallida; `reward` — un bono, una recompensa o una compensación de soporte; `reward_reversal` — una recompensa retirada; `exchange` — una conversión entre monedas en una sola transacción, con elementos de signos opuestos; `expiry` — monedas expiradas; `migration` — saldos migrados desde su propio sistema; `adjustment` — una corrección técnica de saldo fuera de la economía in-app.
         feature:
           type: string
           description: |
-            En qué se gastaron las monedas o para qué se otorgaron. Una palabra, opcionalmente con un subtipo separado por punto: debe coincidir con `^[a-zA-Z0-9_]{1,32}(\.[a-zA-Z0-9_]{1,32})?$`. Se almacena tal como se envía, distinguiendo mayúsculas de minúsculas. No codifique precio, nivel, versión o variante. Ejemplo: `power_up.extra_life`.
+            En qué se gastaron o por qué se otorgaron las monedas. Una palabra, opcionalmente con un subtipo separado por punto: debe coincidir con `^[a-zA-Z0-9_]{1,32}(\.[a-zA-Z0-9_]{1,32})?$`. Se almacena tal como se envía, distinguiendo mayúsculas de minúsculas. No codifique precio, nivel, versión ni variante. Ejemplo: `power_up.extra_life`.
         customer_placement_id:
           type: string
           description: |
-            ID de la pantalla o placement en su aplicación donde ocurrió la operación. Este es su propio ID, no un ID de placement de Adapty. Debe coincidir con `^[a-zA-Z0-9_.-]{1,128}$`. Se almacena tal como se envía. Ejemplo: `onboarding-step-3`.
+            ID de la pantalla o placement en su aplicación donde ocurrió la operación. Es su propio ID, no un ID de placement de Adapty. Debe coincidir con `^[a-zA-Z0-9_.-]{1,128}$`. Se almacena tal como se envía. Ejemplo: `onboarding-step-3`.
         reference_id:
           type: string
           description: |
@@ -3323,15 +3329,15 @@ components:
         is_sandbox:
           type: boolean
           default: false
-          description: Establezca en `true` para las monedas que otorgue durante las pruebas.
+          description: Establezca en `true` para las monedas que otorga durante las pruebas.
         store:
           type: string
           description: |
-            Store de la compra a la que hace referencia esta transacción: `app_store`, `play_store`, `stripe`, `paddle`, o el ID de un store personalizado configurado en la aplicación. Hasta 30 caracteres. Si la compra es reembolsada en el store, las monedas acreditadas con esta referencia serán recuperadas. Envíe junto con `store_transaction_id`.
+            Store de la compra a la que se refiere esta transacción: `app_store`, `play_store`, `stripe`, `paddle` o el ID de un store personalizado configurado en la aplicación. Hasta 30 caracteres. Si la compra se reembolsa en App Store, Google Play, Stripe o Paddle, Adapty retira las monedas acreditadas con esta referencia. Un reembolso en un store personalizado no las retira. Envíe junto con `store_transaction_id`.
         store_transaction_id:
           type: string
           description: |
-            ID de transacción del store de esa compra. Hasta 50 caracteres. Es solo una referencia: Adapty no verifica que exista ni que sea única. Envíe junto con `store`.
+            ID de transacción del store de esa compra. Hasta 50 caracteres. Es solo una referencia: Adapty no verifica que exista ni que sea único. Envíe junto con `store`.
       required:
         - items
     VirtualCurrencyBalanceAdjustment:

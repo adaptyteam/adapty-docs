@@ -24,6 +24,30 @@ metadataTitle: "Передача данных во флоу | Unity SDK | Док
 
 SDK считывает значения один раз — при создании представления, поэтому они не изменяются, пока флоу открыт.
 
+<Tabs groupId="unity-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 или новее" default>
+
+```csharp showLineNumbers title="Unity"
+var parameters = new AdaptyUICreateFlowViewParameters()
+    .SetCustomTags(new Dictionary<string, string> {
+        { "username", "DragonSlayer42" },
+        { "coins", "1,250" }
+    });
+
+var preferredLocales = GetUserLanguages(); // your function, e.g. new[] { "pt-BR", "en" }
+AdaptyUI.CreateFlowView(flow, preferredLocales, parameters, (view, error) => {
+    if (error != null) {
+        // handle the error
+        return;
+    }
+
+    // present the view
+});
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
+
 ```csharp showLineNumbers title="Unity"
 var parameters = new AdaptyUICreateFlowViewParameters()
     .SetCustomTags(new Dictionary<string, string> {
@@ -40,6 +64,9 @@ AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
     // present the view
 });
 ```
+
+</TabItem>
+</Tabs>
 
 Чтобы изменить значение кастомного тега, пока флоу открыт, или использовать его в условиях и переходах:
 
@@ -69,7 +96,86 @@ AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
 
 Соберите вес и рост из событий `flow_user_input` флоу онбординга, как описано в [Обработка данных из флоу](unity-flow-input). Чтобы узнать, что пользователь дошёл до последнего экрана, отслеживайте событие `flow_screen_showed` с `is_last_screen` равным `true`, как описано в [Отслеживание просмотров экранов флоу](unity-flow-screen-views). Когда пользователь закроет флоу онбординга после этого экрана, вычислите BMI. Затем создайте представление пейвола и передайте BMI для кастомного тега `bmi`.
 
-Реализуйте следующие методы в листенере, который вы регистрируете через `Adapty.SetFlowsEventsListener`. Метод `FlowViewDidDisappear` срабатывает только после того, как ваше приложение закрывает флоу онбординга, поэтому листенер также должен обрабатывать действие **Close flow**, как описано в [Закрытие флоу и пейволов](unity-handle-paywall-actions#close-flows-and-paywalls):
+Реализуйте следующие методы на слушателе, который вы регистрируете с помощью `Adapty.SetFlowsEventsListener`. `FlowViewDidDisappear` срабатывает только после того, как ваше приложение закрывает флоу онбординга, поэтому слушатель также должен обрабатывать действие **Close flow**, как описано в [Закрытие флоу и пейволов](unity-handle-paywall-actions#close-flows-and-paywalls):
+
+<Tabs groupId="unity-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 или новее" default>
+
+```csharp showLineNumbers title="Unity"
+private readonly Dictionary<string, string> bodyAnswers = new Dictionary<string, string>();
+private bool reachedLastScreen;
+
+public void FlowViewDidReceiveAnalyticEvent(
+    AdaptyUIFlowView view,
+    string name,
+    IReadOnlyDictionary<string, object> parameters
+) {
+    if (name == "flow_screen_showed") {
+        if (parameters.TryGetValue("is_last_screen", out var lastScreen)
+            && lastScreen is bool isLast && isLast) {
+            reachedLastScreen = true;
+        }
+        return;
+    }
+    if (name != "flow_user_input") return;
+    if (!parameters.TryGetValue("value", out var raw) || !(raw is string value)) return;
+
+    if (!parameters.TryGetValue("element_id", out var idRaw) || !(idRaw is string elementId)) return;
+
+    bodyAnswers[elementId] = value;
+}
+
+public void FlowViewDidDisappear(AdaptyUIFlowView view) {
+    // The listener receives events from every flow. Reset `bodyAnswers` and
+    // `reachedLastScreen` whenever a flow disappears, so that the paywall
+    // doesn't open again when the user closes it.
+    var answers = new Dictionary<string, string>(bodyAnswers);
+    var finished = reachedLastScreen;
+    bodyAnswers.Clear();
+    reachedLastScreen = false;
+
+    // Number inputs send their values as strings.
+    if (!finished) return;
+    if (!answers.TryGetValue("weight", out var weightText)
+        || !double.TryParse(weightText, out var weight)) return;
+    if (!answers.TryGetValue("height", out var heightText)
+        || !double.TryParse(heightText, out var height)
+        || height <= 0) return;
+
+    var heightInMeters = height / 100;
+    var bmi = weight / (heightInMeters * heightInMeters);
+    ShowBmiPaywall(bmi.ToString("0.0"));
+}
+
+private void ShowBmiPaywall(string bmi) {
+    Adapty.GetFlow("bmi_paywall", (flow, flowError) => {
+        if (flowError != null) {
+            // handle the error
+            return;
+        }
+
+        var parameters = new AdaptyUICreateFlowViewParameters()
+            .SetCustomTags(new Dictionary<string, string> { { "bmi", bmi } });
+
+        var preferredLocales = GetUserLanguages(); // your function, e.g. new[] { "pt-BR", "en" }
+        AdaptyUI.CreateFlowView(flow, preferredLocales, parameters, (view, viewError) => {
+            if (viewError != null) {
+                // handle the error
+                return;
+            }
+
+            view.Present((presentError) => {
+                if (presentError != null) {
+                    // handle the error
+                }
+            });
+        });
+    });
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```csharp showLineNumbers title="Unity"
 private readonly Dictionary<string, string> bodyAnswers = new Dictionary<string, string>();
@@ -143,7 +249,10 @@ private void ShowBmiPaywall(string bmi) {
 }
 ```
 
-`ToString("0.0")` использует разделитель дробной части текущей культуры: "22.7" для английской и "22,7" для немецкой.
+</TabItem>
+</Tabs>
+
+`ToString("0.0")` использует десятичный разделитель текущей культуры: "22.7" в английской, "22,7" в немецкой.
 
 ### Сохранение ИМТ в профиль пользователя \{#save-the-bmi-to-the-users-profile\}
 

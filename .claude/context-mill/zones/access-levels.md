@@ -31,7 +31,7 @@ cost.
 | access-level | entry | dev, marketer | 0 | tutorial |
 | assigning-access-level-to-a-product | — | dev, marketer | 0 | tutorial |
 | create-access-level | — | dev, marketer | 0 | tutorial |
-| give-access-level-to-specific-customer | — | dev, marketer | 3 | tutorial |
+| give-access-level-to-specific-customer | — | dev, marketer | 4 | tutorial |
 | local-access-levels | — | dev, marketer | 0 | tutorial |
 <!-- /mill:auto -->
 ## Reader jobs
@@ -59,11 +59,11 @@ deliberately not repeated here.
 
 | How a ticket says it | Where it actually lives |
 |---|---|
-| "tiers for different topics", "separate subscription for live coaching", "one access level per language", "can we have more than one" | `access-level` for the concept and the worked examples, `create-access-level` for the mechanics. Multiple access levels per app are supported; `premium` is auto-created with the app and cannot be deleted. |
+| "tiers for different topics", "separate subscription for live coaching", "one access level per language", "can we have more than one" | `access-level` for the concept and the worked examples, `create-access-level` for the mechanics. Multiple access levels per app are supported; `premium` is auto-created with the app and cannot be deleted. Any other access level can be deleted since 2026-12-13 in `access-level`: row menu > **Delete access level**, type its **Access level ID**, **Delete forever**; one that a product grants can't be, and a new one with the same ID brings it back. |
 | "we check for `premium` and it fails", "hardcoded premium doesn't unlock anything" | `assigning-access-level-to-a-product`. `premium` is only the **default auto-created ID**, not a keyword — the app must check whatever ID sits in the product's **Access Level ID** field, so a product wired to a custom level never satisfies a `premium` check. The check itself is `sdk-users-access`. |
 | "user paid but nothing unlocked" | Split by cause: the product has no access level assigned, or the wrong one (`assigning-access-level-to-a-product` — every product requires one); the app checks the wrong ID (row above); or Adapty's servers were unreachable (`local-access-levels`). |
 | "expiration date is wrong", "lifetime purchase expired", "where do I set the duration" | `assigning-access-level-to-a-product`. The duration is never set on the access level — Adapty derives the expiry from the product's subscription duration, and a lifetime product yields no expiration at all. |
-| "comp a customer", "extend premium as a thank-you for a review", "support needs to grant free access", "dashboard override" | `give-access-level-to-specific-customer`, dashboard half — grant per profile with an explicit expiry date. |
+| "comp a customer", "extend premium as a thank-you for a review", "support needs to grant free access", "dashboard override" | `give-access-level-to-specific-customer`, dashboard half — grant per profile with an explicit expiry date. The steps now use the current labels: **Profiles & Segments**, the **Access level** card, **Add access level** or the pencil icon, **Expires at** / **Lifetime** (`give-access-level-to-specific-customer`, 2026-12-13). |
 | "grant premium from our backend", "referral bonus unlocks access", "do it programmatically" | `give-access-level-to-specific-customer` names this and points at the `grantAccessLevel` endpoint, but the call, auth, and payload live in `server-side-api`. Route dashboard-vs-server explicitly; the ticket rarely says which it wants. |
 | "revoke access", "take premium away", "we backdated the expiry and it came back" | **No article in this zone documents revoke or backdating** — the dashboard flow only grants and sets an expiry. Programmatic revoke is `server-side-api`. Whether a revoke or backdate survives the next store transaction on the same subscription chain is undocumented anywhere here; verify against the backend before answering, and treat it as a content gap. |
 | "Adapty was down and users lost access", "offline purchase verification", "no response from your server" | `local-access-levels`. Nothing to build: the SDK falls back to verifying with the store itself. Two constraints do the routing work — SDK 3.12+, and on **Android it is off by default** and must be turned on at activation (that flag is documented in `sdk-quickstart`, not here). |
