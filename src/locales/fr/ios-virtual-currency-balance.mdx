@@ -1,0 +1,95 @@
+---
+title: "Lire les soldes de monnaie virtuelle dans le SDK iOS"
+description: "Lisez le solde de monnaie virtuelle de chaque utilisateur depuis le profil Adapty dans votre application iOS, et maintenez le solde affiché à jour après les achats et dépenses."
+metadataTitle: "Lire les soldes de monnaie virtuelle | SDK iOS | Documentation Adapty"
+---
+
+Si votre application utilise des [monnaies virtuelles](virtual-currencies), le profil Adapty de chaque utilisateur inclut son solde dans chaque devise. Pour afficher le solde dans votre application, par exemple à côté d'une action dont le coût est en crédits, lisez-le depuis le profil. L'application n'a pas besoin d'appeler votre backend pour cela.
+
+Le SDK lit uniquement les soldes. Pour accorder ou dépenser des crédits, votre backend appelle l'API côté serveur.
+
+:::tip
+Un utilisateur ayant acheté un pack de monnaie peut demander un remboursement à Apple après en avoir dépensé une partie. Pour demander à Apple de ne rembourser que la partie non dépensée, définissez la préférence de remboursement App Store sur **Grant prorated refund** dans [Refund Saver](refund-saver#set-a-default-refund-preference).
+:::
+
+## Avant de commencer \{#before-you-start\}
+
+- Mettez à jour votre application avec Adapty iOS SDK 4.8.0 ou version ultérieure. Les versions antérieures du SDK ne lisent pas les soldes.
+- [Créez une devise virtuelle](create-virtual-currency) et associez-la aux produits qui accordent des crédits.
+- [Identifiez les utilisateurs](identifying-users) qui se connectent. Un solde appartient à un profil, donc le solde d'un utilisateur anonyme reste sur l'installation où il l'a gagné. Consultez [Soldes, profils et appareils](virtual-currency-balance#balances-profiles-and-devices).
+
+## Lire le solde \{#read-the-balance\}
+
+`profile.virtualCurrencies` est un dictionnaire indexé par code de devise. La propriété `available` de chaque valeur indique le nombre de crédits que l'utilisateur peut dépenser :
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="swift" label="Swift" default>
+
+```swift showLineNumbers
+do {
+    let profile = try await Adapty.getProfile()
+    if let tokens = profile.virtualCurrencies["TOKENS"]?.available {
+        // show the balance
+    } else {
+        // no balance in the profile yet: hide the balance or show a placeholder
+    }
+} catch {
+    // handle the error
+}
+```
+</TabItem>
+<TabItem value="swift-callback" label="Swift-Callback">
+
+```swift showLineNumbers
+Adapty.getProfile { result in
+    guard let profile = try? result.get() else { return }
+
+    if let tokens = profile.virtualCurrencies["TOKENS"]?.available {
+        // show the balance
+    } else {
+        // no balance in the profile yet: hide the balance or show a placeholder
+    }
+}
+```
+</TabItem>
+</Tabs>
+
+Un profil reçu par le SDK depuis Adapty liste toutes les devises de votre application. Une devise pour laquelle l'utilisateur ne possède aucun crédit a une valeur `available` égale à 0. Avant que le SDK reçoive le profil — par exemple, au démarrage de l'application hors ligne — le dictionnaire peut être vide. Traitez donc une devise absente comme un solde inconnu, et non comme 0.
+
+Les codes de devise sont sensibles à la casse. Transmettez chaque code exactement tel qu'il apparaît dans l'onglet **Virtual currency** de la section **Products**, par exemple `TOKENS`.
+
+## Maintenir le solde à jour \{#keep-the-balance-current\}
+
+Le solde dans le profil change à ces moments :
+
+- **Après un achat** : Le profil retourné par un achat réussi inclut les crédits accordés par cet achat. Si Adapty ne peut pas valider l'achat immédiatement, les crédits arrivent avec un profil ultérieur.
+- **Après tout autre changement** : Les renouvellements, remboursements, crédits expirés, dépenses et attributions depuis votre backend, ainsi que les ajustements manuels dans le Dashboard parviennent à l'application avec le profil suivant. Lorsque l'application est ouverte, le SDK récupère le profil depuis Adapty environ une fois par minute. Pour le récupérer immédiatement, par exemple après que votre backend a dépensé des crédits, appelez `getProfile`.
+
+Pour mettre à jour le solde à l'écran à chaque profil reçu par le SDK, parcourez `Adapty.profileUpdates`. Le flux commence par le dernier profil disponible dans le SDK, puis transmet chaque nouveau profil. Les profils récupérés par `getProfile` arrivent également dans ce flux :
+
+```swift showLineNumbers title="Swift"
+struct TokenBalanceView: View {
+    @State private var tokens: UInt?
+
+    var body: some View {
+        Text(tokens.map { "\($0) tokens" } ?? "—")
+            .task {
+                for await profile in Adapty.profileUpdates {
+                    tokens = profile.virtualCurrencies["TOKENS"]?.available
+                }
+            }
+    }
+}
+```
+
+La boucle s'exécute jusqu'à ce que SwiftUI annule la tâche, lorsque la vue disparaît. `Adapty.profileUpdates` nécessite le SDK Adapty iOS 4.8.0 ou version ultérieure.
+
+## Dépenser le solde \{#spend-the-balance\}
+
+Pour dépenser des crédits, appelez l'API server-side depuis votre backend, comme indiqué dans le [démarrage rapide Monnaie virtuelle](virtual-currency-quickstart). Déterminez si une dépense a réussi à partir de la réponse de l'API server-side, et non à partir du solde dans l'application. Le solde dans l'application peut avoir jusqu'à une minute de retard. La réponse de l'API est à jour : lorsque l'utilisateur ne peut pas couvrir la dépense, l'API la rejette avec l'erreur `insufficient_balance`.
+
+Pour permettre aux utilisateurs de dépenser de la monnaie virtuelle via des boutons dans un flow, et d'en acheter davantage dans un autre flow lorsque leur solde est insuffisant, suivez la recette [Dépenser et vendre de la monnaie virtuelle dans les flows](ios-virtual-currency-top-up). La recette récupère le solde depuis les réponses de votre backend, et fonctionne à partir du SDK Adapty iOS 4.4.
+
+## Tester le solde \{#test-the-balance\}
+
+Testez les achats de produits en devise dans le [sandbox](test-purchases-in-sandbox). Un achat effectué avec un fichier de configuration StoreKit dans Xcode n'accorde aucun crédit, donc le solde ne change pas.

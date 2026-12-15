@@ -1,0 +1,95 @@
+---
+title: "iOS SDK'da sanal para birimi bakiyelerini okuma"
+description: "iOS uygulamanızda Adapty profilinden her kullanıcının sanal para birimi bakiyesini okuyun ve satın alma ile harcamaların ardından ekrandaki bakiyeyi güncel tutun."
+metadataTitle: "Sanal para birimi bakiyelerini okuma | iOS SDK | Adapty Dokümanları"
+---
+
+Uygulamanız [sanal para birimleri](virtual-currencies) kullanıyorsa, her kullanıcının Adapty profili her para birimindeki bakiyesini içerir. Bakiyeyi uygulamanızda göstermek için — örneğin kredi gerektiren bir işlemin yanında — profil üzerinden okuyabilirsiniz. Bunun için backend'inize herhangi bir çağrı yapmanız gerekmez.
+
+SDK yalnızca bakiyeleri okur. Kredi vermek veya harcamak için backend'iniz sunucu tarafı API'sini çağırmalıdır.
+
+:::tip
+Para paketi satın alan bir kullanıcı, paketin bir kısmını harcadıktan sonra Apple'dan para iadesi talep edebilir. Apple'dan yalnızca harcanmayan kısım için iade talep etmek amacıyla, [Refund Saver](refund-saver#set-a-default-refund-preference) içinde App Store iade tercihini **Grant prorated refund** olarak ayarlayın.
+:::
+
+## Başlamadan önce \{#before-you-start\}
+
+- Uygulamanızı Adapty iOS SDK 4.8.0 veya sonraki bir sürüme güncelleyin. SDK'nın önceki sürümleri bakiyeleri okumaz.
+- [Sanal para birimi oluşturun](create-virtual-currency) ve bunu kredi veren ürünlere bağlayın.
+- Giriş yapan kullanıcıları [tanımlayın](identifying-users). Bir bakiye tek bir profile ait olduğundan, anonim bir kullanıcının bakiyesi yalnızca kazandıkları cihazda kalır. Bkz. [Bakiyeler, profiller ve cihazlar](virtual-currency-balance#balances-profiles-and-devices).
+
+## Bakiyeyi okuma \{#read-the-balance\}
+
+`profile.virtualCurrencies`, para birimi koduna göre anahtarlanmış bir sözlüktür. Her değerin `available` özelliği, kullanıcının harcayabileceği kredi sayısını belirtir:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="swift" label="Swift" default>
+
+```swift showLineNumbers
+do {
+    let profile = try await Adapty.getProfile()
+    if let tokens = profile.virtualCurrencies["TOKENS"]?.available {
+        // bakiyeyi göster
+    } else {
+        // profilde henüz bakiye yok: bakiyeyi gizle veya yer tutucu göster
+    }
+} catch {
+    // hatayı işle
+}
+```
+</TabItem>
+<TabItem value="swift-callback" label="Swift-Callback">
+
+```swift showLineNumbers
+Adapty.getProfile { result in
+    guard let profile = try? result.get() else { return }
+
+    if let tokens = profile.virtualCurrencies["TOKENS"]?.available {
+        // show the balance
+    } else {
+        // no balance in the profile yet: hide the balance or show a placeholder
+    }
+}
+```
+</TabItem>
+</Tabs>
+
+SDK'nın Adapty'den aldığı bir profil, uygulamanızdaki her para birimini listeler. Kullanıcının hiç kredisi olmadığı bir para biriminin `available` değeri 0'dır. SDK profili almadan önce, örneğin uygulama çevrimdışı başladığında, sözlük boş olabilir. Bu nedenle eksik bir para birimini 0 olarak değil, bilinmeyen bir bakiye olarak değerlendirin.
+
+Para birimi kodları büyük/küçük harfe duyarlıdır. Her kodu, `TOKENS` gibi, **Products** bölümünün **Virtual currency** sekmesinde göründüğü şekliyle aktarın.
+
+## Bakiyeyi güncel tutun \{#keep-the-balance-current\}
+
+Profildeki bakiye şu anlarda değişir:
+
+- **Satın alma sonrasında**: Başarılı bir satın almanın döndürdüğü profil, satın almanın sağladığı kredileri içerir. Adapty satın almayı hemen doğrulayamazsa, krediler sonraki bir profille gelir.
+- **Diğer değişikliklerden sonra**: Yenilemeler, iadeler, süresi dolmuş krediler, backend'inizden gelen harcamalar ve hibeler ile Kontrol Paneli'nde yapılan manuel düzenlemeler uygulamaya bir sonraki profille ulaşır. Uygulama açıkken SDK, profili Adapty'den yaklaşık dakikada bir kez çeker. Profili hemen çekmek için — örneğin backend'iniz kredi harcadıktan sonra — `getProfile` çağrısını kullanın.
+
+Ekrandaki bakiyeyi SDK'nın aldığı her profille güncellemek için `Adapty.profileUpdates` üzerinde iterasyon yapın. Akış, SDK'nın sahip olduğu en son profille başlar ve ardından her yeni profili iletir. `getProfile` ile çekilen profil de bu akışa gelir:
+
+```swift showLineNumbers title="Swift"
+struct TokenBalanceView: View {
+    @State private var tokens: UInt?
+
+    var body: some View {
+        Text(tokens.map { "\($0) tokens" } ?? "—")
+            .task {
+                for await profile in Adapty.profileUpdates {
+                    tokens = profile.virtualCurrencies["TOKENS"]?.available
+                }
+            }
+    }
+}
+```
+
+Döngü, görünüm kaybolduğunda SwiftUI görevi iptal edene kadar çalışmaya devam eder. `Adapty.profileUpdates`, Adapty iOS SDK 4.8.0 veya sonraki bir sürümünü gerektirir.
+
+## Bakiyeyi harcama \{#spend-the-balance\}
+
+Kredi harcamak için, [Sanal para birimi hızlı başlangıç kılavuzu](virtual-currency-quickstart) bölümünde gösterildiği gibi backend'inizden sunucu taraflı API'yi çağırın. Bir harcamanın başarılı olup olmadığına uygulama içindeki bakiyeye göre değil, sunucu taraflı API yanıtına göre karar verin. Uygulamadaki bakiye bir dakikaya kadar eski olabilir. API yanıtı günceldir: kullanıcı harcamayı karşılayamazsa API, `insufficient_balance` hatasıyla isteği reddeder.
+
+Kullanıcıların bir flow içindeki düğmelerle sanal para harcamasına ve bakiyeleri yetersiz olduğunda başka bir flow'da daha fazla satın almasına izin vermek için [Flow'larda sanal para harcama ve satma](ios-virtual-currency-top-up) tarifine bakın. Bu tarif, bakiyeyi arka ucunuzun yanıtlarından aldığı için Adapty iOS SDK 4.4 sürümünden itibaren çalışır.
+
+## Bakiyeyi test edin \{#test-the-balance\}
+
+Para birimi ürünlerinin satın alımlarını [sandbox](test-purchases-in-sandbox) ortamında test edin. Xcode'da StoreKit yapılandırma dosyası kullanılarak yapılan bir satın alma işlemi herhangi bir kredi kazandırmaz, dolayısıyla bakiye değişmez.
