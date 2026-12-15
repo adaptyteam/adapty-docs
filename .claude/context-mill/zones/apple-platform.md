@@ -242,9 +242,10 @@ step. `troubleshoot-app-store-integration` is symptom-first and routes back into
     route description both say "up to about 15 minutes". `ios-refund-saver` and `refund-saver` say "at least 15
     minutes" (docs owner, 2026-12-14).
   - A stored **Grant prorated** reads back as `grant`: the backend maps it on purpose, because the SDK
-    contract had no prorated value. Not documented (it's a defect now that iOS 4.8 sends the value);
-    reported to the docs owner for the backend team. When it changes, `ios-refund-saver`'s table needs no
-    edit.
+    contract had no prorated value. The backend team confirmed it on 2026-12-15: the server accepts and
+    stores `grant_prorated`, and returns it to the SDK as `grant`. Since 2026-12-15 the `refundPreference`
+    row of `ios-refund-saver`'s table says so and tells the app to keep its own record of the value it
+    sent. When the backend starts returning the prorated value, drop that sentence.
   - The app-default value was inverted until a backend fix of 2026-12-11. The fix is on the backend's
     main line and not yet on its development line (backend code, 2026-12-14).
 - **What Refund Saver sends Apple, field by field** (backend code, 2026-12-07; `refund-saver` "What Refund

@@ -346,8 +346,10 @@ Corpus-wide synonyms live in `aliases.md` and aren't repeated here.
       not 0. A backend per-app flag also gates balances in the profile; it is on for every app in
       production (confirmed by the docs owner, 2026-12-14), so the docs don't mention it.
     - The SDK re-fetches the profile every 60 s while the app is active
-      (`Sources/LifecycleManager.swift` `scheduleProfileUpdate`), so a server-side change reaches the app
-      within about a minute; `getProfile` fetches at once and feeds `Adapty.profileUpdates` too.
+      (`Sources/LifecycleManager.swift` `scheduleProfileUpdate`), so a server-side change reaches an active,
+      online app within about a minute. A backgrounded or offline app keeps its last profile, so its
+      balance can be older; the article says "can be behind", not "up to a minute old" (docs owner,
+      2026-12-15). `getProfile` fetches at once and feeds `Adapty.profileUpdates` too.
     - *Open:* a profile cached by an SDK before 4.8 has no balances, and the SDK keeps a cached profile
       when the server answers "not modified" by response hash (`Sources/Profile/ProfileManager.swift`).
       Whether the first 4.8 fetch can come back "not modified" and keep the map empty is a question for
