@@ -26,10 +26,10 @@ Adapty flow'ları ve paywallları kullanıyorsanız, bir işlem bildirirken `var
 
 ```dart showLineNumbers
 try {
-    // transaction.finish() her çağrıldığında
+    // her transaction.finish() çağrısında
     await Adapty().reportTransaction(
         transactionId: "YOUR_TRANSACTION_ID",
-        variationId: "PAYWALL_VARIATION_ID", // isteğe bağlı
+        variationId: "PAYWALL_VARIATION_ID", // opsiyonel
     );
 } on AdaptyError catch (adaptyError) {
     // hatayı işle
@@ -46,7 +46,7 @@ Parametreler:
 | variationId   | isteğe bağlı | Varyasyonun string tanımlayıcısı. Kullanıcının satın aldığı `AdaptyPaywallProduct`'ın `paywallVariationId` değerini iletin. Bu, söz konusu ürünü içeren [AdaptyFlowPaywall](https://pub.dev/documentation/adapty_flutter/latest/adapty_flutter/AdaptyFlowPaywall-class.html) nesnesinin `variationId` değeriyle aynıdır. |
 | appleJwsTransaction | isteğe bağlı | Yalnızca iOS, SDK 4.3.0 ve sonrası. İmzalı StoreKit 2 işlemi: `transactionId` ile aynı işlem için doğrulama sonucunun `jwsRepresentation` değeri. SDK bunu Adapty'e olduğu gibi gönderir. Android bu parametreyi yoksayar. |
 
-iOS'ta, satın alma sisteminiz size StoreKit 2 transaction'ını veriyorsa, JWS temsilini `appleJwsTransaction` içinde geçirin:
+iOS'ta satın alma sisteminiz size StoreKit 2 transaction'ını veriyorsa, JWS temsilini `appleJwsTransaction` içinde geçirin:
 
 ```dart showLineNumbers
 await Adapty().reportTransaction(
@@ -56,6 +56,12 @@ await Adapty().reportTransaction(
 );
 ```
 
+## İlk etkinlikte eksik flow alanları \{#flow-fields-missing-from-the-first-event\}
+
+Adapty, `reportTransaction` çağrınız gelmeden önce mağazadan bir işlem alabilir; örneğin satın alma işlemi uygulamanız çalışmıyorken tamamlandığında bu durum yaşanabilir. Çağrı geldiğinde Adapty, varyantı işlemle ilişkilendirir. Ancak Adapty her olayı entegrasyonlara yalnızca bir kez, olayı oluşturduğu anda gönderir. Dolayısıyla işlemin ilk olayında (örneğin **Subscription started**) entegrasyonlarınızda ve [Event Feed](event-feed)'de `flow_id`, `variation_id` ya da diğer [flow ve A/B testi alanları](webhook-event-types-and-fields#flow-and-ab-test-fields) bulunmaz. İşlemin sonraki olayları ise bu alanları içerir.
+
+Arka ucunuzun ilk olayın flow'una ihtiyacı varsa, `reportTransaction` çağrısı yaptığınızda uygulama kodunuzdan arka ucunuza varyasyon ID'sini gönderin.
+
 </SDKv4>
 
 <SDKv3>
@@ -63,20 +69,67 @@ await Adapty().reportTransaction(
 <Tabs groupId="sdk-version" queryString> 
 
 <TabItem value="current" label="Adapty SDK 3.4+" default> 
-Observer modunda, Adapty SDK mevcut satın alma sisteminiz aracılığıyla yapılan satın almaları kendi başına takip edemez. Uygulama mağazasından yapılan işlemleri kendiniz bildirmeniz gerekir. Analizlerde hata oluşmaması için bunu uygulamanızı yayına almadan **önce** yapılandırmanız kritik önem taşır.
+Observer modunda Adapty SDK, mevcut satın alma sisteminiz üzerinden gerçekleştirilen satın almaları kendi başına takip edemez. App store'dan gelen işlemleri manuel olarak bildirmeniz gerekir. Analizlerde hata oluşmaması için bunu uygulamanızı yayınlamadan **önce** ayarlamanız kritik önem taşır.
 
-Her işlemi Adapty'nin tanıyabilmesi için `reportTransaction` kullanarak açıkça bildirin.
+Her işlemi Adapty'nin tanıması için `reportTransaction` kullanarak açıkça bildirin.
 
 :::warning
 
 **İşlem bildirmeyi atlama!**
-`reportTransaction` çağrısı yapmazsanız Adapty işlemi tanımaz, bu işlem analizlerde görünmez ve entegrasyonlara gönderilmez.
+`reportTransaction` çağırmazsanız, Adapty işlemi tanımaz, işlem analizlerde görünmez ve entegrasyonlara gönderilmez.
 
 :::
 
-Adapty flow ve paywall'larını kullanıyorsanız, bir işlemi raporlarken `variationId` değerini de ekleyin. Bu, satın almayı tetikleyen flow veya paywall'a bağlayarak analizlerin doğru çalışmasını sağlar.
+Adapty flow'ları ve paywall'ları kullanıyorsanız, bir işlemi bildirirken `variationId`'yi ekleyin. Bu, satın almayı tetikleyen flow veya paywall ile ilişkilendirir ve doğru analiz sağlar.
 
 ```dart showLineNumbers
+try {
+    // her transaction.finish() çağrıldığında
+    await Adapty().reportTransaction(
+        transactionId: "YOUR_TRANSACTION_ID",
+        variationId: "PAYWALL_VARIATION_ID", // isteğe bağlı
+    );
+} on AdaptyError catch (adaptyError) {
+    // hatayı işle
+} catch (e) {
+    // hatayı işle
+}
+```
+
+Parametreler:
+
+| Parametre     | Zorunluluk | Açıklama                                                  |
+| ------------- | -------- | ------------------------------------------------------------ |
+| transactionId | zorunlu | <ul><li> iOS için: İşlemin tanımlayıcısı.</li><li> Android için: Satın almanın `purchase.getOrderId` dize tanımlayıcısı; burada satın alma, billing kütüphanesinin [Purchase](https://developer.android.com/reference/com/android/billingclient/api/Purchase) sınıfının bir örneğidir.</li></ul> |
+| variationId   | isteğe bağlı | Varyantın dize tanımlayıcısı. Bunu [AdaptyPaywall](https://pub.dev/documentation/adapty_flutter/3.17.2/adapty_flutter/AdaptyPaywall-class.html) nesnesinin `variationId` özelliğini kullanarak alabilirsiniz. |
+
+</TabItem>
+<TabItem value="old" label="Adapty SDK 3.3.x (legacy)" default> 
+
+Gözlemci modunda, Adapty SDK kendi başına mevcut satın alma sisteminiz aracılığıyla yapılan satın almaları takip edemez. Uygulama mağazanızdaki işlemleri bildirmeniz veya geri yüklemeniz gerekir. Analizlerdeki hataları önlemek için bunu uygulamanızı yayınlamadan **önce** ayarlamanız kritik öneme sahiptir.
+
+Her işlemi açıkça bildirmek için her iki platformda da `reportTransaction` kullanın ve Adapty'nin bunu tanıdığından emin olmak için Android'de ek bir adım olarak `restorePurchases` kullanın.
+
+:::warning
+
+**İşlem raporlamayı ve satın alma geri yüklemeyi atlamayın!**
+Eğer bu yöntemleri çağırmazsanız, Adapty işlemi tanımaz; işlem analitikte görünmez ve integrasyonlara gönderilmez.
+
+:::
+
+Adapty flow'ları ve paywall'ları kullanıyorsanız, bir işlem raporlarken `variationId` değerini de ekleyin. Bu, satın almayı tetikleyen flow veya paywall ile ilişkilendirir ve doğru analitik verileri sağlar.
+
+```dart showLineNumbers
+// every time when calling transaction.finish()
+if (Platform.isAndroid) {
+    try {
+        await Adapty().restorePurchases();
+    } on AdaptyError catch (adaptyError) {
+        // handle the error
+    } catch (e) {
+    }
+}
+
 try {
     // every time when calling transaction.finish()
     await Adapty().reportTransaction(
@@ -94,55 +147,8 @@ Parametreler:
 
 | Parametre     | Zorunluluk | Açıklama                                                  |
 | ------------- | -------- | ------------------------------------------------------------ |
-| transactionId | zorunlu | <ul><li> iOS için: İşlemin tanımlayıcısı.</li><li> Android için: Satın almanın `purchase.getOrderId` string tanımlayıcısı; burada purchase, billing library [Purchase](https://developer.android.com/reference/com/android/billingclient/api/Purchase) sınıfının bir örneğidir.</li></ul> |
-| variationId   | isteğe bağlı | Varyasyonun string tanımlayıcısı. Bunu [AdaptyPaywall](https://pub.dev/documentation/adapty_flutter/3.17.2/adapty_flutter/AdaptyPaywall-class.html) nesnesinin `variationId` özelliğini kullanarak alabilirsiniz. |
-
-</TabItem>
-<TabItem value="old" label="Adapty SDK 3.3.x (legacy)" default> 
-
-Observer modunda, Adapty SDK kendi başına mevcut satın alma sisteminiz üzerinden gerçekleştirilen satın almaları takip edemez. Uygulama mağazanızdaki işlemleri bildirmeniz ya da geri yüklemeniz gerekir. Analizlerde hata oluşmaması için bunu uygulamanızı yayına almadan **önce** yapılandırmanız kritik önem taşır.
-
-Her işlemi açıkça bildirmek için her iki platformda da `reportTransaction` kullanın; Adapty'nin bunu tanıması için Android'de ek bir adım olarak `restorePurchases` kullanın.
-
-:::warning
-
-**İşlem raporlama ve satın alma geri yüklemeyi atlamayın!**
-Eğer bu yöntemleri çağırmazsanız, Adapty işlemi tanımaz, analitiklerde görünmez ve entegrasyonlara gönderilmez.
-
-:::
-
-Adapty flow'ları ve paywalllarını kullanıyorsanız, bir işlemi raporlarken `variationId` değerini de ekleyin. Bu, satın almayı tetikleyen flow veya paywall ile ilişkilendirerek doğru analitik verisi elde etmenizi sağlar.
-
-```dart showLineNumbers
-// transaction.finish() her çağrıldığında
-if (Platform.isAndroid) {
-    try {
-        await Adapty().restorePurchases();
-    } on AdaptyError catch (adaptyError) {
-        // hatayı işle
-    } catch (e) {
-    }
-}
-
-try {
-    // transaction.finish() her çağrıldığında
-    await Adapty().reportTransaction(
-        transactionId: "YOUR_TRANSACTION_ID",
-        variationId: "PAYWALL_VARIATION_ID", // isteğe bağlı
-    );
-} on AdaptyError catch (adaptyError) {
-    // hatayı işle
-} catch (e) {
-    // hatayı işle
-}
-```
-
-Parametreler:
-
-| Parametre     | Zorunluluk | Açıklama                                                  |
-| ------------- | -------- | ------------------------------------------------------------ |
-| transactionId | zorunlu | <ul><li> iOS, StoreKit 1 için: bir [SKPaymentTransaction](https://developer.apple.com/documentation/storekit/skpaymenttransaction) nesnesi.</li><li> iOS, StoreKit 2 için: [Transaction](https://developer.apple.com/documentation/storekit/transaction) nesnesi.</li><li> Android için: String tanımlayıcı (satın almanın purchase.getOrderId değeri; burada purchase, billing library [Purchase](https://developer.android.com/reference/com/android/billingclient/api/Purchase) sınıfının bir örneğidir).</li></ul> |
-| variationId   | isteğe bağlı | Varyasyonun string tanımlayıcısı. Bunu [AdaptyPaywall](https://pub.dev/documentation/adapty_flutter/3.17.2/adapty_flutter/AdaptyPaywall-class.html) nesnesinin `variationId` özelliğini kullanarak alabilirsiniz. |
+| transactionId | zorunlu | <ul><li> iOS, StoreKit 1 için: bir [SKPaymentTransaction](https://developer.apple.com/documentation/storekit/skpaymenttransaction) nesnesi.</li><li> iOS, StoreKit 2 için: [Transaction](https://developer.apple.com/documentation/storekit/transaction) nesnesi.</li><li> Android için: String tanımlayıcı (satın almanın purchase.getOrderId'si; burada purchase, billing kütüphanesinin [Purchase](https://developer.android.com/reference/com/android/billingclient/api/Purchase) sınıfının bir örneğidir).</li></ul> |
+| variationId   | isteğe bağlı | Varyantın string tanımlayıcısı. Bunu [AdaptyPaywall](https://pub.dev/documentation/adapty_flutter/3.17.2/adapty_flutter/AdaptyPaywall-class.html) nesnesinin `variationId` özelliğini kullanarak alabilirsiniz. |
 
 </TabItem>
 <TabItem value="old2" label="Adapty SDK up to 3.2.x (legacy)" default> 
@@ -152,19 +158,19 @@ Parametreler:
 
 **İşlemleri raporlama**
 
-- 3.1.x'e kadar olan sürümler App Store'daki işlemleri otomatik olarak dinler, dolayısıyla manuel raporlama gerekmez.
-- 3.2 sürümü Observer Mode'u desteklemez.
+- 3.1.x sürümüne kadar olan sürümler, App Store'daki işlemleri otomatik olarak dinler; bu nedenle manuel raporlama gerekmez.
+- Sürüm 3.2, Observer Mode'u desteklememektedir.
 
 </TabItem> 
 <TabItem value="kotlin" label="Android and Android-based cross-platforms" default> 
 
 **İşlemleri raporlama**
 
-[Mobil Kodda Satın Almaları Geri Yükle](flutter-restore-purchase) sayfasında açıklandığı gibi, Observer Mode'da bir işlemi Adapty'e bildirmek için `restorePurchases` kullanın.
+[Mobil Kodda Satın Almaları Geri Yükle](flutter-restore-purchase) sayfasında açıklandığı gibi, Observer Modu'nda Adapty'ye bir işlem bildirmek için `restorePurchases` kullanın.
 
 :::warning
 **İşlem bildirmeyi atlama!**
-`restorePurchases` çağırmazsanız, Adapty işlemi tanımaz, işlem analizlerde görünmez ve integrasyonlara gönderilmez.
+`restorePurchases` çağrısı yapmazsanız, Adapty işlemi tanımaz, işlem analizlerde görünmez ve entegrasyonlara gönderilmez.
 :::
 
 </TabItem>
@@ -172,7 +178,7 @@ Parametreler:
 
 **Flow'ları ve paywallları işlemlerle ilişkilendirme**
 
-Adapty SDK, satın almaların kaynağını belirleyemez; çünkü bunları işleyen sizsiniz. Bu nedenle, Observer modunda flow'lar, paywall'lar ve/veya A/B testleri kullanmayı planlıyorsanız, uygulama mağazanızdan gelen işlemi (transaction) mobil uygulama kodunuzda ilgili flow veya paywall ile ilişkilendirmeniz gerekir. Uygulamanızı yayınlamadan önce bunu doğru şekilde yapmanız önemlidir; aksi takdirde analizlerde hatalara yol açar.
+Adapty SDK, satın almaların kaynağını belirleyemez çünkü bunları siz işliyorsunuz. Bu nedenle, Observer modunda flow'lar, paywall'lar ve/veya A/B testleri kullanmayı planlıyorsanız, uygulama mağazanızdan gelen işlemi, mobil uygulama kodunuzda ilgili flow veya paywall ile ilişkilendirmeniz gerekir. Bu adımı uygulamanızı yayınlamadan önce doğru şekilde yapmanız önemlidir; aksi takdirde analizlerde hatalar oluşacaktır.
 
 ```dart
 final transactionId = transaction.transactionIdentifier
