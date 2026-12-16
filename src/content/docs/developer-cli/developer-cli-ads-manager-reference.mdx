@@ -1,6 +1,6 @@
 ---
 title: "Ads Manager commands for the Adapty Developer CLI"
-description: "Reference for every adapty asa command — campaigns, ad groups, keywords, ads, segments, automations, Ads Autopilot, metrics, and change history."
+description: "Reference for every adapty asa command — campaigns, ad groups, keywords, ads, segments, automations, Ads Autopilot, the budget advisor, metrics, and change history."
 metadataTitle: "Ads Manager CLI Commands | Adapty Docs"
 ---
 
@@ -1496,6 +1496,136 @@ adapty asa budget-autopilot include <campaign-id>
 The command removes the exclusion, whatever its reason, and succeeds even when the campaign wasn't excluded. At the next weekly run, the autopilot decides whether to manage the campaign again, with its current budget as the starting point.
 
 Under `--json`, the command returns `{"campaign_id": "<campaign-id>", "included": true}`.
+
+## Budget advisor \{#budget-advisor\}
+
+The budget advisor reviews the running campaigns of a company once a day, at 09:20 UTC, and gives advice on their daily budgets. It changes nothing in Apple Ads until you apply a piece of advice. The [budget autopilot](#budget-autopilot) is a separate feature: the autopilot moves budgets by itself every week, and the advisor only gives advice. The advisor can't apply advice to a campaign that the budget autopilot manages.
+
+Adapty turns on the budget advisor for each company. Until then, every `budget-advisor` command returns `404` with `budget_advisor_not_enabled_error`. Before the first daily review, `summary` returns `404` with `budget_advisor_screen_not_found_error`.
+
+Each recommendation has one of the following kinds:
+
+| Kind | Advice |
+|---|---|
+| `add` | Raise the daily budget of the campaign. Offers two variants: `step_20` (+20%) and `step_40` (+40%) |
+| `move` | Move part of the spend of a weak campaign to a strong campaign of the same app. The campaign that gives goes down to 80% of its 7-day average daily spend. Offers one variant: `move` |
+| `check` | Review the keywords and bids of a weak campaign that has no campaign to move budget to. Advice only |
+| `early` | Wait, because the campaign is too new to judge. Advice only |
+
+Daily budgets and variants are in the currency of the campaign. The amounts in [`summary`](#adapty-asa-budget-advisor-summary) are in USD. A move between campaigns in different currencies can't be applied from the CLI. Change both budgets in Apple Ads instead.
+
+A recommendation lasts one day. The next daily review gives it again under the same ID if the advice still applies, and closes it if it doesn't. A recommendation that isn't given again for 48 hours can't be applied. Apply or dismiss a recommendation on the day that you see it.
+
+### adapty asa budget-advisor summary
+
+Show the latest daily summary of the budget advisor for the company.
+
+```bash
+adapty asa budget-advisor summary
+```
+
+The response includes the following properties:
+
+- `period`: The 30 full days that end yesterday, in UTC.
+- `state`: `ready`, `no_recommendations`, `not_enough_data`, or `no_adapty_revenue`.
+- `headline`: The monthly revenue that the advisor expects from its advice, in USD, as a low, middle, and high estimate.
+- `counts`: The live recommendations by kind and status.
+- `company.apps`: The counts for each app, and one row for each running campaign.
+- `targets`: Your targets for the advisor: cost per install (`cpa`), cost per paying user (`cpp`), or ROAS (`roas`). You set them in the Adapty Dashboard.
+
+### adapty asa budget-advisor list
+
+List the live recommendations of the company, in this order: `add`, `move`, `check`, `early`. The list isn't paginated.
+
+```bash
+adapty asa budget-advisor list --kind add --kind move --confidence high
+```
+
+| Flag | Description |
+|---|---|
+| `--kind` | `add`, `move`, `check`, or `early`. Repeatable |
+| `--status` | `open`, `applying`, or `partial`. Repeatable. Default: all three. Closed recommendations are in the [journal](#adapty-asa-budget-advisor-journal) |
+| `--confidence` | `high`, `medium`, or `low`. Repeatable. Only `add` recommendations have a confidence |
+| `--campaign-group` | Organization ID (UUID) from [`orgs list`](#adapty-asa-orgs-list) |
+| `--adam-id` | Apple App Store ID of the app, from [`apps list`](#adapty-asa-apps-list) |
+
+Each recommendation has a `recommendation_id`, its `kind` and `status`, the current daily budget, the variants with their new budgets and expected revenue, and `is_applicable`.
+
+### adapty asa budget-advisor get
+
+Show one recommendation: what it changes and why, the expected result of each variant, what else manages the budget, its last apply or dismissal, and the results on day 3 and day 7.
+
+```bash
+adapty asa budget-advisor get <recommendation-id>
+```
+
+For a live recommendation, the output ends with the `apply` and `dismiss` commands for it, with `--refreshed-at`. `refreshed_at` is the version of the recommendation that you see. `managed_by` lists what else changes the budget of the campaign, such as the budget autopilot or a budget rule. While `managed_by` isn't empty, the advisor can't apply the recommendation.
+
+### adapty asa budget-advisor apply
+
+Apply an `add` or `move` recommendation. The command writes the new daily budget to Apple Ads at once.
+
+```bash
+adapty asa budget-advisor apply <recommendation-id> --variant step_40 --insurance
+```
+
+| Flag | Description |
+|---|---|
+| `--variant` | A variant that the recommendation offers: `step_20` or `step_40` for `add`, `move` for `move`. Default: the recommended variant |
+| `--daily-budget` | Your own new daily budget, in the currency of the campaign, with up to two decimals. For a move, the new budget of the campaign that gives. A raise must stay above the current budget and can at most double it. A campaign that gives must keep at least half of its budget. Can't be combined with `--variant` |
+| `--insurance` | With `add` only. Also creates rules that set the budget back on day 7 if the campaign pays back poorly, and raise the budget step by step while the campaign keeps spending it. Can't be combined with `--season-return` |
+| `--season-return` | With `add` given in a season window only. Also creates a rule that sets the budget back on the last day of the window |
+| `--refreshed-at` | The version of the recommendation that you confirm, as `get` and the preview print it. Required with `--yes` |
+| `--resume` | The `action_id` of an unfinished apply to finish, as the preview prints it |
+
+Before it changes anything, the command shows a preview: the budget of each campaign before and after, and the rules that the apply creates. Then it asks for confirmation. With `--yes`, the command applies the change only if it names the whole change: `--refreshed-at`, the amount (`--variant` or `--daily-budget`), and `--resume` if an apply is unfinished. Without these flags, under `--json`, or in a pipe, the command prints the preview and exits with code `2`. The preview ends with the command that confirms the change.
+
+The command sends nothing and exits with code `4` in the following cases:
+
+- The advisor gave the recommendation again after the version in `--refreshed-at`. The command shows what an apply would do now.
+- The recommendation is closed, advice only, or between campaigns in different currencies.
+- The variant isn't offered, or something else manages the budget.
+- An earlier apply is unfinished, and the command doesn't name it with `--resume`.
+
+A move can end half done: the campaign that gives has its new budget, and the campaign that receives doesn't. The command prints a warning with the `apply --resume` command that finishes the move. Nothing is reverted automatically.
+
+The command prints its idempotency key and the command that repeats the request to standard error. If the answer is lost (exit code `5`), run that command within ten minutes. The server returns the result of the first call and changes nothing again.
+
+### adapty asa budget-advisor dismiss
+
+Dismiss a recommendation with a reason. The command changes no budget, and the advisor doesn't give the same advice again for 14 days.
+
+```bash
+adapty asa budget-advisor dismiss <recommendation-id> --reason no_budget
+```
+
+| Flag | Description |
+|---|---|
+| `--reason` | Required. `disagree` (the advice is wrong), `no_budget` (no money for it), `handled_elsewhere` (done another way), or `other` |
+| `--comment` | Free text saved with the dismissal, up to 500 characters |
+| `--refreshed-at` | The version of the recommendation that you confirm. Required with `--yes` |
+| `--abandon` | The `action_id` of the unfinished apply that the dismissal ends. Required with `--yes` for a half-done move |
+
+You can dismiss an `open` recommendation and a half-done move (`partial`). A dismissed half-done move keeps the budget cut that was already made, and you can't finish its apply anymore. While an apply is in progress (`applying`), the command exits with code `4` and sends nothing.
+
+### adapty asa budget-advisor journal
+
+Show the applies and dismissals, newest first.
+
+```bash
+adapty asa budget-advisor journal --followups --date-from 2026-12-01
+```
+
+| Flag | Description |
+|---|---|
+| `--date-from`, `--date-to` | First and last day, in UTC, in the `YYYY-MM-DD` format |
+| `--campaign` | Campaign ID (UUID) from [`campaigns list`](#adapty-asa-campaigns-list), as the campaign that gives or the campaign that receives |
+| `--action-type` | `apply`, `dismiss`, `human_takeover`, or `rules_closed`. Repeatable |
+| `--followups` | Add the results of each raise and move on day 3 and day 7. Reads one more time for each recommendation on the page |
+| `--page` | Page number. Default: `1` |
+| `--page-size` | Rows per page. Default: `50`, max: `200` |
+
+Each row shows who made the change and from where (`cli`, `dashboard`, or `system`), the variant, and the budget of each campaign before and after. `human_takeover` means that someone changed the budget after an apply, so the advisor turned off its rules. `rules_closed` means that the rules of an apply ended.
 
 ## Metrics \{#metrics\}
 
