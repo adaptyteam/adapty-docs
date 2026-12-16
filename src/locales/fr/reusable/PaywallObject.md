@@ -1,5 +1,5 @@
 
-L'objet qui contient les informations sur un paywall.
+L'objet contenant les informations sur un paywall.
 
 #### Propriétés
 
@@ -33,7 +33,7 @@ L'objet qui contient les informations sur un paywall.
       "base_plan_id": "B1",
       "offer": {
         "category": "promotional",
-        "type": "pay_up_front",
+        "type": "unknown",
         "id": "StoreOfferId"
       }
     }

@@ -1,16 +1,17 @@
+
 Đối tượng chứa thông tin về một paywall.
 
 #### Thuộc tính
 
 | Tên           | Kiểu             | Bắt buộc           | Mô tả                                                        |
 | ------------- | ---------------- | ------------------ | ------------------------------------------------------------ |
-| placement_id  | String           | :heavy_plus_sign:  | ID của [Placement](placements) nơi paywall này được hiển thị. Giá trị này được đặt khi tạo placement trong Adapty Dashboard của bạn. |
+| placement_id  | String           | :heavy_plus_sign:  | ID của [Placement](placements) nơi paywall này được hiển thị. Giá trị này được đặt khi tạo placement trong Adapty Dashboard. |
 | variation_id  | String(uuid)     | :heavy_plus_sign:  | ID biến thể dùng để theo dõi các giao dịch mua liên kết với paywall cụ thể này. |
 | paywall_id    | String(uuid)     | :heavy_plus_sign:  | Mã định danh duy nhất của paywall.                           |
 | ab_test_name  | String           | :heavy_minus_sign: | Tên của A/B test cha.                                        |
-| paywall_name  | String           | :heavy_plus_sign:  | Tên của paywall, như đã được định nghĩa trong Adapty Dashboard của bạn. |
+| paywall_name  | String           | :heavy_plus_sign:  | Tên của paywall, như đã được định nghĩa trong Adapty Dashboard. |
 | products      | Array of objects | :heavy_plus_sign:  | Mảng các đối tượng [Products](server-side-api-objects#product) chứa thông tin sản phẩm cho paywall. |
-| remote_config | JSON             | :heavy_minus_sign: | Đối tượng [RemoteConfig](web-api-objects#remoteconfig-object) ở định dạng JSON chứa toàn bộ [remote config](customize-paywall-with-remote-config) của paywall. |
+| remote_config | JSON             | :heavy_minus_sign: | Đối tượng [RemoteConfig](web-api-objects#remoteconfig-object) ở định dạng JSON chứa toàn bộ [Remote Config](customize-paywall-with-remote-config) của paywall. |
 
 #### Ví dụ
 
@@ -32,7 +33,7 @@
       "base_plan_id": "B1",
       "offer": {
         "category": "promotional",
-        "type": "pay_up_front",
+        "type": "unknown",
         "id": "StoreOfferId"
       }
     }
