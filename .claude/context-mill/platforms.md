@@ -58,7 +58,14 @@ treat the scope as carried-over context, not freshly confirmed.
 ## android
 source: `android-sdk`
 
-**Version:** GA v4, tag `4.0.1` (established: `git describe --tags --long origin/master` →
+**Version (2026-12-16):** latest release `4.6.0` (2026-12-03). Android 4.8.0 is not on the public repo yet;
+the docs were drafted from its unreleased release branch, which adds `AdaptyProfile.virtualCurrencies`
+(`ImmutableMap<String, AdaptyVirtualCurrencyBalance>`, `available: Long`, empty when the profile carries
+no balances), the flow `startPayload` and `VC_<CODE>` flow tags (both not documented, same decision as
+iOS). Android has no Refund Saver SDK methods, so no Refund Saver page. Verify the API names against the
+public repo once 4.8.0 is published.
+
+**Version (2026-08):** GA v4, tag `4.0.1` (established: `git describe --tags --long origin/master` →
 `4.0.1-0-g30ef638`, i.e. `origin/master` tip *is* the `4.0.1` tag). **In flight:** nothing — no
 `release/4.1.*` branch, and no branch matching `4.1` or `attribution` exists on the remote as of
 2026-08-06 (checked with `git ls-remote --heads origin`). Android is behind iOS in starting the 4.1
