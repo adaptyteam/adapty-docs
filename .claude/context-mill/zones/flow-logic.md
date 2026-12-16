@@ -437,7 +437,8 @@ or developer can see and click.
   `builder-save-publish`, the **Flow settings** bullet of `builder-ui`, the question-settings bullet of
   `flow-layouts#edit-a-layout`, the `FlowAnswersInAdapty` snippet on the
   seven `*-flow-input` pages, the `isBackendEvent` row of `FlowInputParams`, and the privacy sections
-  `apple-app-privacy#answers-to-flow-questions` and `google-play-data-safety#app-activity`. A change to which elements send
+  `apple-app-privacy#answers-to-flow-questions` and `google-play-data-safety#app-activity`. What happens to the answers
+  of a deleted profile is also restated in `profiles-crm#delete-a-profile`. A change to which elements send
   answers (for example a slider) touches all of them.
   **Updated 2026-12-14:** the list of which elements are questions lives in one place,
   `flow-answers#which-elements-are-questions` (a table of elements, the conditions for a question to send answers,

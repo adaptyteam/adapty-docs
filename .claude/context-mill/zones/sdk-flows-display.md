@@ -589,11 +589,6 @@ and are deliberately not repeated here.
 
 Verified during the `flows-with-your-own-payments` guide work; refs named per item.
 
-
-### Observer-mode presentation across platforms — 2026-08-20
-
-Verified during the `flows-with-your-own-payments` guide work; refs named per item.
-
 - **Unity's observer-mode API breaks the family naming pattern.** Verified in `AdaptySDK-Unity`
   `origin/release/4.0.0`, `Packages/com.adapty.unity-sdk/Runtime/IAdaptyEventListener.cs`: the
   interface is `IAdaptyUIObserverModeResolver` (`:224`) and its methods are
