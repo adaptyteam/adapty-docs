@@ -41,7 +41,7 @@ Naming and linking, both settled conventions:
 | api-guides | entry | dev | 0 | api |
 | getting-started-with-server-side-api | — | dev | 5 | api, tutorial |
 | grant-access-level | — | dev | 3 | api |
-| report-app2web-purchases | — | dev | 2 | api |
+| report-app2web-purchases | — | dev | 4 | api |
 | server-side-api-specs | — | dev | 2 | api |
 | ss-authorization | — | dev | 4 | api |
 | sync-purchases-from-custom-stores | — | dev | 4 | api |
@@ -76,7 +76,7 @@ profile) live in `aliases.md` and are not repeated here.
 | "attribute the web purchase to a paywall", "web revenue not counted in the A/B test", "trial/intro price on a synced transaction" | `report-app2web-purchases` maps the SDK's checkout URL parameters to the profile header and the transaction's variation ID. The Set transaction operation in `adapty-api.yaml` also documents the offer object for trial and introductory purchases. |
 | "which key do I use", "public vs secret key", "Api-Key header format", "key works in one app but not the other", "rotate the secret key without downtime" | `ss-authorization` — keys are app-specific, the header value is `Api-Key secret_live_…`, and rotation is generate-then-delete plus a client update. Note the spec's auth scheme documents the **secret** key only; the public key is the Web API's key (**other-apis**), which is what the "either key" line here tends to be read as. |
 | "which header identifies the user", "profile ID vs customer user ID", "404 profile not found for a user we know exists" | `ss-authorization`. Either header works and one is required, but `adapty-customer-user-id` only resolves if the app actually called `identify` (SDK side = **sdk-users-access**); use `adapty-profile-id` for anonymous profiles. |
-| "getting throttled", "429", "too many requests" | `ss-authorization` — the documented ceiling is 40,000 requests per minute per app. |
+| "getting throttled", "429", "too many requests" | `ss-authorization` — the documented ceiling is 40,000 requests per minute per app. Separately, the API reference landing page (`adapty-api.yaml` `info.description`, 2026-12-13) gives an edge limit of 5,000 requests a minute per IP per Cloudflare data center, which blocks for 60 s with error 1015, not 429; virtual currency transactions have their own 429 limit. |
 | "test API calls without writing code", "import the requests into Postman", "where's the secret key variable" | `server-side-api-specs`. The shipped environment is shared across the Server-side API, Web API, and Analytics Export API, so variables a reader can't place may belong to **other-apis**. |
 | "change paywall copy without an app release", "update remote config from our backend/CMS" | `adapty-api.yaml` (`listPaywalls`, `getPaywall`, `updatePaywall`). No guide covers these; `remote_configs` are per locale and `data` is a JSON **string**, not an object. |
 | "grant coins from our backend", "spend/convert virtual currency server-side", "retry credited the balance twice" | `adapty-api.yaml` (`createVirtualCurrencyTransaction`) — positive amount credits, negative debits, all items apply atomically, each currency code once per request, and `Idempotency-Key` (UUID v4) is what makes a retry safe. Defining the currencies is **products-and-offers**. |
@@ -104,7 +104,9 @@ profile) live in `aliases.md` and are not repeated here.
   2026-12-07). The split follows the product's **Subscription duration** in Adapty: **Lifetime** joins
   the subscriptions with `expires_at: null` (or `expires_at` equal to `purchased_at` after a refund);
   **Non-Subscriptions** and **Consumables** go to `non_subscriptions`. Readers look for a non-consumable
-  in `non_subscriptions` first. Now stated in the `Profile` schema of `adapty-api.yaml`.
+  in `non_subscriptions` first. Now stated in the `Profile` schema of `adapty-api.yaml`, and since 2026-12-13
+  in `ProfileObject.md` and the `subscriptions` / `nonSubscriptions` rows of the seven SDK model pages (both
+  collections empty, not null, except React Native, which keeps "Can be null").
 - **`deleteProfile` erases personal data, deletes purchase records, and keeps transactions** (backend
   code, 2026-12-07). Erased from the profile: customer user ID, name, gender, email, phone, birthday, IP
   address, `ip_country`, and the advertising IDs (also on each installation). Deleted: custom attributes,
@@ -112,4 +114,6 @@ profile) live in `aliases.md` and are not repeated here.
   events with their delivery results. Kept: transactions and events, unlinked from the profile. Installation
   data other than the advertising IDs is not deleted, whatever a support answer says. A later SDK or API
   update that names the same profile ID makes the profile active again, so don't document "a returning
-  user gets a new profile". Now stated in the operation description in `adapty-api.yaml`.
+  user gets a new profile". Now stated in the operation description in `adapty-api.yaml`, which since
+  2026-12-13 also says the profile comes back empty and to stop using the ID first; `profiles-crm` has the
+  dashboard route (*Delete a profile*).

@@ -12,11 +12,11 @@ Kotlin Multiplatformで確実にフローやペイウォールを取得するに
 
 ## ルールと注意点 \{#rules-and-pitfalls\}
 
-| これをする | これをしない | 理由 |
+| 実行すること | 避けること | 理由 |
 |---|---|---|
-| 表示するプレースメントをフェッチするか、[`preloadFlows`](#preload-placements) でキャッシュをウォームアップする（SDK 4.3.0-beta.1+）。 | 起動時に独自の並列 `getFlow` 呼び出しを一斉に行う。 | 手動でのプリフェッチバーストはメインスレッドをブロックしてブラックスクリーンを引き起こす。`preloadFlows` はこの用途に設計されており、バッチをネイティブ SDK に一度の呼び出しで送信する。 |
-| アトリビューションが解決される機会を待ってから `getFlow` をフェッチする — 例えば、`activate` から 1〜2 秒後、または `setOnProfileUpdatedListener` が発火した後。 | アプリ起動時に `getFlow` を呼び出す。 | アトリビューションがまだ到達していない。フローはデフォルトのオーディエンスに対して解決され、セグメントや ASA パーソナライズが暗黙的にスキップされる。 |
-| デフォルトの `loadTimeout`（5 秒）をそのまま使うか別の値を設定し、すべてのプレースメントに[フォールバックペイウォール](fallback-paywalls)を設定する。 | タイムアウトが発火しないほど大きな値を `loadTimeout` として `getFlow` に渡す。 | タイムアウトが発火しない場合、接続状態の悪いユーザーはネットワークが解決するまで空白の画面を見続けるか、アプリを閉じてしまう。 |
+| 表示しようとしているプレースメントをフェッチするか、[`preloadFlows`](#preload-placements) でキャッシュをウォームアップする（SDK 4.3.0-beta.1+）。 | 起動時に独自の並行 `getFlow` 呼び出しをまとめて実行する。 | 自前のプリフェッチバーストはメインスレッドをブロックし、黒い画面が表示される。`preloadFlows` はこの用途に設計されており、バッチをネイティブ SDK に一度の呼び出しで送信する。 |
+| アトリビューションが解決される機会を与えてから `getFlow` をフェッチする — たとえば `activate` から 1〜2 秒後、または `setOnProfileUpdatedListener` が発火した後。 | アプリ起動時に `getFlow` を呼び出す。 | アトリビューションがまだ到達していない。フローはデフォルトのオーディエンスに対して解決され、セグメントや ASA パーソナライゼーションが暗黙的にスキップされる。 |
+| デフォルトの `loadTimeout`（5 秒）を維持するか別の値を設定し、すべてのプレースメントに[フォールバックフロー](fallback-flows)を設定する。 | `getFlow` に非常に大きな `loadTimeout` を渡して、タイムアウトが発火しないようにする。 | タイムアウトが発火しない場合、接続状態の悪いユーザーはネットワークが解決するまで空白の画面を見続けるか、アプリを閉じてしまう。 |
 
 カスタムペイウォールとプロダクトの取得方法については、[カスタムペイウォールとプロダクトの取得](fetch-paywalls-and-products-kmp)で `fetchPolicy` および `loadTimeout` パラメータのリファレンスを、[プレースメント](placements)で適切なプレースメントの選び方をご確認ください。
 
@@ -86,11 +86,11 @@ Adapty.getFlow(
 
 `createFlowView` は以下の順序で 3 か所からレイアウトを検索します：
 
-1. ネイティブ SDK のディスクキャッシュ（アプリの再起動後も保持されます）。
-2. SDK 4.4 以降の[フォールバックファイル](kmp-use-fallback-paywalls)（フローを最後に公開した後にダウンロードした場合）。
-3. ネットワーク経由の Adapty。プリロード後であってもラウンドトリップが発生します。アプリがフローの公開済みバージョンを初めて表示する際、ネイティブ SDK はこのリクエストを行い、その後レイアウトをディスクキャッシュに保存します。
+1. ネイティブSDKのディスクキャッシュ（アプリの再起動後も保持されます）。
+2. フローを最後に公開した後にダウンロードした場合、SDK 4.4以降向けの[フォールバックファイル](kmp-use-fallback-paywalls)。
+3. ネットワーク経由のAdapty。これはプリロード後でも往復通信が発生します。ネイティブSDKは、アプリがフローの公開済みバージョンを初めて表示するとき、およびSDK 4.6以降ではユーザーが[別のロケールに切り替えた](kmp-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk)ときにこのリクエストを行い、その後レイアウトをディスクキャッシュに保存します。
 
-`createFlowView` の `loadTimeout` が発火した場合、ネイティブ SDK はフォールバックせず、Adapty API に再度レイアウトをリクエストします。`loadTimeout` はその2回目のリクエストを制限しません。
+`createFlowView` の `loadTimeout` が発火した場合、ネイティブ SDK はフォールバックを行いません。Adapty API に対して再度レイアウトをリクエストします。`loadTimeout` は2回目のリクエストには適用されません。
 
 ### オーディエンスのセグメンテーションをスキップする \{#skip-audience-segmentation\}
 
@@ -106,9 +106,36 @@ Adapty.preloadFlowsForDefaultAudience(placementIds = listOf("main_paywall"))
 
 フローは画像や動画を Adapty からダウンロードします。最初の画面のメディアを即座に表示するには、アプリバンドルから提供してください。これは、既存のネイティブオンボーディングのビジュアルなど、すでにアプリに同梱しているメディアを再利用するのに最適な方法です。
 
-1. フロービルダーまたはペイウォールビルダーで、画像または動画に[カスタムメディアID](custom-media#custom-media-id)を設定します。そこでアップロードしたファイルはフォールバックとして使用されます。
-2. アプリのリソースに`commonMain/composeResources/files/`というパスでファイルを追加します。
-3. フロービューを作成する際、`customAssets`でそのIDにバンドルされたファイルを渡します。
+1. フロー＆ペイウォールビルダーで、画像または動画に[カスタムメディアID](custom-media#custom-media-id)を設定します。そこにアップロードしたファイルはフォールバックとして使われます。
+2. アプリのリソースに `commonMain/composeResources/files/` へファイルを追加します。
+3. フロービューを作成する際、`customAssets` にそのIDに対応するバンドルファイルを渡します。
+
+<Tabs groupId="kmp-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```kotlin showLineNumbers
+// "welcome_video" is the custom media ID set in the Flow & Paywall Builder
+val bundledAssets: Map<String, AdaptyCustomAsset> = mapOf(
+    "welcome_video" to AdaptyCustomAsset.localVideoResource(
+        path = Res.getUri("files/videos/welcome.mp4")
+    ),
+)
+
+val preferredLocales = getDeviceLanguages() // your function, e.g. listOf("pt-BR", "en")
+
+AdaptyUI.createFlowView(
+    flow = flow,
+    preferredLocales = preferredLocales,
+    customAssets = bundledAssets,
+).onSuccess { view ->
+    view.present()
+}.onError { error ->
+    // handle the error
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```kotlin showLineNumbers
 // "welcome_video" is the custom media ID set in the Flow & Paywall Builder
@@ -128,11 +155,14 @@ AdaptyUI.createFlowView(
 }
 ```
 
-バンドルされたファイルはアプリのダウンロードサイズに影響するため、最初に表示されるメディアのみをバンドルしてください。
+</TabItem>
+</Tabs>
 
-バンドルされた画像は待ち時間なしで表示されますが、SDKはアップロードされた画像を引き続きバックグラウンドでダウンロードします。
+バンドルされたファイルはアプリのダウンロードサイズを増加させるため、ユーザーが最初に目にするメディアのみをバンドルしてください。
 
-バンドルされていないメディアもすぐに表示されます。フローのレイアウトには各画像の低解像度のコピー（動画のスチルフレームを含む）が含まれており、フルファイルが読み込まれるまでその低解像度版が表示されます。
+バンドルされた画像は待ち時間なく表示されますが、SDKはバックグラウンドでアップロードされた画像を引き続きダウンロードします。
+
+バンドルしていないメディアもすぐに表示されます。フローのレイアウトには各画像（動画のスチルフレームを含む）の低解像度のコピーが含まれており、フルファイルが読み込まれるまでその低解像度版が表示されます。
 
 `customAssets` の完全なリファレンスについては、[アセットのカスタマイズ](kmp-get-pb-paywalls#customize-assets) を参照してください。
 
@@ -140,8 +170,9 @@ AdaptyUI.createFlowView(
 
 接続状況が常に悪い市場（農村部、交通機関内、ルーティングの問題が生じている地域など）向けの対応：
 
-- 最初のフェッチを除き、すべてのフェッチで `fetchPolicy = AdaptyPaywallFetchPolicy.ReturnCacheDataElseLoad` を設定する。
-- Adapty ダッシュボードのすべてのプレースメントに[フォールバックペイウォール](fallback-paywalls)を設定する。
-- 速度とターゲティングのバランスを考慮して `loadTimeout` を調整する。タイムアウトを短くすると、ユーザーはフォールバックをより早く目にする。長くすると、ターゲット指定されたフローの読み込み時間が増える。
-- [フローを軽量に保つ](flow-size)ことで、レイアウトのダウンロードを高速化する。
-- `Adapty.getProfile()` の完了をフロー表示の条件にしない。`getFlow` を独立して呼び出し、プロファイルの取得が遅くても UI がブロックされないようにする。
+- `fetchPolicy = AdaptyPaywallFetchPolicy.ReturnCacheDataElseLoad` を、最初のフェッチ以外すべてに設定する。
+- Adapty ダッシュボードのすべてのプレースメントに[フォールバックフロー](fallback-flows)を設定する。
+- `loadTimeout` を速度とターゲティングのバランスを考慮して設定する。タイムアウトを短くすると、ユーザーにフォールバックが早く表示される。フォールバックは **All Users** オーディエンスのみ対象で、セグメントは無視される。タイムアウトを長くすると、ターゲット指定されたフローの読み込み時間が増える。
+- [フローを軽量に保つ](flow-size)ことで、レイアウトのダウンロードを早める。
+- SDK 4.6 以降にアップデートする。Flow & Paywall Builder のフローでは、デフォルトロケールと [`preferredLocales`](kmp-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk) に最初に一致するロケールのレイアウトのみダウンロードされる。
+- `Adapty.getProfile()` の完了を待ってからフローを表示するのは避ける。`getFlow` は独立して呼び出し、プロファイルの取得が遅くても UI がブロックされないようにする。

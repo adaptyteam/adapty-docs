@@ -1,0 +1,129 @@
+---
+title: "Refund Saver dans le SDK iOS"
+description: "Signalez le consentement au partage de données et la préférence de remboursement de chaque utilisateur à Adapty Refund Saver depuis votre application iOS, et lisez les valeurs stockées par Adapty."
+metadataTitle: "Refund Saver | SDK iOS | Documentation Adapty"
+---
+
+[Refund Saver](refund-saver) répond à votre place aux demandes de remboursement de l'App Store et de Google Play. Votre application iOS peut envoyer à Adapty deux valeurs pour chaque utilisateur et les lire en retour :
+
+- **Consent to share data** : Indique si Adapty peut envoyer les données d'achat de l'utilisateur à Apple. Sans ce consentement, Refund Saver ne répond pas aux demandes de remboursement de l'utilisateur sur l'App Store.
+- **Refund preference** : Ce qu'Adapty recommande au store lorsque l'utilisateur demande un remboursement. Lorsqu'elle est définie, la préférence de l'utilisateur remplace la préférence de remboursement du store configurée dans le Dashboard.
+
+Envoyez ces valeurs depuis le code de votre application lorsque l'utilisateur fait un choix, par exemple une réponse à une invite de consentement. Pour définir une valeur par défaut pour tous les utilisateurs, utilisez la section [Refund Saver](https://app.adapty.io/refund-saver) dans l'Adapty Dashboard. Par exemple, pour ne rembourser que la partie non utilisée de chaque pack de [monnaie virtuelle](ios-virtual-currency-balance), définissez la valeur par défaut App Store sur **Grant prorated refund**. Une valeur par utilisateur n'est pas nécessaire dans ce cas.
+
+## Avant de commencer \{#before-you-start\}
+
+- [Activez Refund Saver](refund-saver#turn-on-refund-saver) et complétez les [prérequis App Store](refund-saver#app-store).
+- Choisissez comment vous [obtenez le consentement de l'utilisateur](refund-saver#obtain-user-consent), puis définissez la politique de consentement par défaut correspondante dans le Dashboard.
+- Utilisez le SDK Adapty iOS 3.4.1 ou version ultérieure pour envoyer le consentement et les préférences. Le SDK Adapty iOS 4.8.0 ou version ultérieure est requis pour définir **Grant prorated refund** pour un utilisateur et pour lire les valeurs enregistrées.
+
+## Signaler le consentement d'un utilisateur \{#report-a-users-consent\}
+
+Lorsque l'utilisateur répond à votre invite de consentement, envoyez la réponse à Adapty. Adapty l'enregistre dans le profil de l'utilisateur, donc envoyez-la une seule fois à chaque changement :
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="swift" label="Swift" default>
+
+```swift showLineNumbers
+do {
+    try await Adapty.updateCollectingRefundDataConsent(true) // false if the user denies or revokes consent
+} catch {
+    // handle the error
+}
+```
+</TabItem>
+<TabItem value="swift-callback" label="Swift-Callback">
+
+```swift showLineNumbers
+Adapty.updateCollectingRefundDataConsent(true) { error in // false if the user denies or revokes consent
+    if let error {
+        // handle the error
+    }
+}
+```
+</TabItem>
+</Tabs>
+
+Pour les utilisateurs sans consentement enregistré, Refund Saver suit la [politique de consentement par défaut](refund-saver#set-the-default-consent-policy). Le consentement s'applique uniquement à l'App Store : les examens de remboursement Google Play n'impliquent aucune donnée personnelle et ne nécessitent aucun consentement.
+
+## Définir une préférence de remboursement pour un utilisateur \{#set-a-refund-preference-for-a-user\}
+
+Pour modifier ce qu'Adapty recommande pour les demandes de remboursement d'un utilisateur, appelez `updateRefundPreference` :
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="swift" label="Swift" default>
+
+```swift showLineNumbers
+do {
+    try await Adapty.updateRefundPreference(.grant)
+} catch {
+    // handle the error
+}
+```
+</TabItem>
+<TabItem value="swift-callback" label="Swift-Callback">
+
+```swift showLineNumbers
+Adapty.updateRefundPreference(.grant) { error in
+    if let error {
+        // handle the error
+    }
+}
+```
+</TabItem>
+</Tabs>
+
+La préférence s'applique aux demandes de l'utilisateur sur l'App Store et Google Play. Chaque valeur correspond à une option du paramètre **Refund request preference** dans le [profil](refund-saver#set-refund-behavior-for-a-specific-user-in-the-dashboard) de l'utilisateur :
+
+| Valeur | Option du tableau de bord | Réponse d'Adapty au store |
+|:------|:-----------------|:-----------------------------|
+| `.grant` | Grant refund | Demande au store d'accorder le remboursement. |
+| `.decline` | Decline refund | Demande au store de refuser le remboursement. |
+| `.grantProrated` | Grant prorated refund | Demande à Apple de rembourser uniquement la partie non consommée de l'achat. Nécessite le SDK Adapty iOS 4.8.0 ou version ultérieure. Google Play ne propose pas de remboursements au prorata, donc sur Google Play, Adapty n'envoie aucune préférence. |
+| `.noPreference` | No preference | Suit la préférence de remboursement du store définie dans le Dashboard. Pour rétablir la préférence du store pour un utilisateur, envoyez cette valeur. |
+
+:::note
+À partir du SDK Adapty iOS 4.8.0, `AdaptyRefundPreference` est une struct et non plus une enum. Cela permet à Adapty d'ajouter des valeurs sans mise à jour du SDK. Si votre code utilise un `switch` sur `AdaptyRefundPreference`, ajoutez-y un cas `default`. `AdaptyRefundPreference(rawValue:)` ne retourne plus un optionnel, donc supprimez le `if let`, `guard let` ou `!` autour de celui-ci.
+:::
+
+## Lire les valeurs stockées \{#read-the-stored-values\}
+
+Pour lire le consentement et la préférence de remboursement qu'Adapty a stockés pour l'utilisateur actuel, appelez `getServerRefundSaverSettings`. Par exemple, après une réinstallation ou sur un nouvel appareil, l'application ne dispose d'aucun enregistrement local du consentement de l'utilisateur. Pour savoir si vous devez afficher votre invite de consentement, lisez la valeur stockée :
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="swift" label="Swift" default>
+
+```swift showLineNumbers
+do {
+    let settings = try await Adapty.getServerRefundSaverSettings()
+    if settings.collectingRefundDataConsent == nil {
+        // aucun consentement enregistré pour cet utilisateur : affichez votre invite de consentement
+    }
+} catch {
+    // gérer l'erreur
+}
+```
+</TabItem>
+<TabItem value="swift-callback" label="Swift-Callback">
+
+```swift showLineNumbers
+Adapty.getServerRefundSaverSettings { result in
+    guard let settings = try? result.get() else { return }
+
+    if settings.collectingRefundDataConsent == nil {
+        // aucun consentement enregistré pour cet utilisateur : affichez votre invite de consentement
+    }
+}
+```
+</TabItem>
+</Tabs>
+
+La méthode renvoie un objet `AdaptyRefundSaverSettings` :
+
+| Propriété | Type | Valeur |
+|:---------|:-----|:------|
+| `collectingRefundDataConsent` | `Bool?` | Le consentement de l'utilisateur : `true` si l'utilisateur l'a accordé, `false` s'il l'a refusé, `nil` si aucun consentement n'est enregistré. |
+| `appDefaultCollectingRefundDataConsent` | `Bool` | Le consentement qu'Adapty suppose pour un utilisateur sans consentement enregistré : `true` avec la politique de consentement par défaut **Opt-out**, `false` avec **Opt-in**. |
+| `refundPreference` | `AdaptyRefundPreference` | La préférence de remboursement de l'utilisateur. `.noPreference` si elle n'a jamais été définie. Un **Grant prorated refund** enregistré est renvoyé sous la forme `.grant` ; pour distinguer les deux, conservez votre propre trace de la valeur envoyée par votre application. |
+
+Adapty stocke chaque valeur que votre application envoie au moins 15 minutes après l'envoi par le SDK. Jusqu'à ce moment, `getServerRefundSaverSettings` renvoie les valeurs précédentes. Donc juste après que l'utilisateur ait modifié sa réponse, utilisez la valeur envoyée par votre application, et non celle stockée.

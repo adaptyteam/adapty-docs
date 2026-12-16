@@ -177,15 +177,17 @@ adapty flows config get --app <app-id> <flow-id>
 |---|---|---|
 | `--app` | はい | アプリ ID（UUID） |
 
-レスポンスには `config`、`remote_configs`、`status`、`updated_at` が含まれます。`updated_at` は最後にコンフィグが変更されたときのミリ秒タイムスタンプです。同時編集による上書きを防ぐために、これを [`flows config update`](#adapty-flows-config-update) の `--expected-updated-at` として渡してください。コンフィグが一度も書き込まれていないフローは 404 を返します。
+レスポンスには `config`、`remote_configs`、`status`、`updated_at` が含まれています。`updated_at` は最後に設定が変更されたときのミリ秒タイムスタンプです。同時編集による上書きを防ぐために、[`flows config update`](#adapty-flows-config-update) に `--expected-updated-at` として渡してください。設定が一度も書き込まれていないフローは 404 を返します。
 
-パブリッシュを試みた後、レスポンスにはその結果を示す 3 つのフィールドも含まれます。[`flows get`](#adapty-flows-get) が `publication_failed` を返した場合はこれらを確認してください：
+複数の[レイアウト](flow-layouts)を持つフローでは、`config` にはデフォルトレイアウトとすべてのレイアウトで共有されるコンテンツのみが含まれます。
+
+公開の試行後、レスポンスには処理結果を示す3つのフィールドも含まれます。[`flows get`](#adapty-flows-get) が `publication_failed` を返した場合はこれらを確認してください。
 
 | フィールド | 説明 |
 |---|---|
-| `publication_status` | このフローバージョンの公開がどの段階まで進んだか: `transforming`、`transformed`、`uploading`、`uploaded`、`published`、または `failed` |
-| `transform_error` | 変換失敗の生データ — 問題を列挙した JSON ペイロード、またはサマリー文字列 |
-| `publication_error` | 公開失敗時の読みやすいエラーメッセージ |
+| `publication_status` | このフローバージョンの公開がどの段階まで進んだか：`transforming`、`transformed`、`uploading`、`uploaded`、`published`、または `failed` |
+| `transform_error` | 変換の生エラー — 問題点を列挙した JSON ペイロード、またはサマリー文字列 |
+| `publication_error` | 公開失敗時の読みやすいメッセージ |
 
 ## adapty flows config update
 
@@ -217,7 +219,13 @@ adapty flows config update --app <app-id> <flow-id> --file flow.json
 adapty flows config update --app <app-id> <flow-id> --config-file config.json --remote-configs '[]'
 ```
 
-コンフィグを書き込んでも下書きとして保存されるだけで、公開はされません。公開済みフローに対して書き込みを行うと、新しいバージョンが作成され、フローのステータスが `dirty` になります。[`flows publish`](#adapty-flows-publish) を実行するまで、ユーザーには公開済みバージョンが表示され続けます。
+設定を書き込むと下書きが保存されますが、公開はされません。公開済みのフローに対して書き込みを行うと、新しいバージョンが作成されます。フローのステータスは `dirty` になり、[`flows publish`](#adapty-flows-publish) を実行するまで、ユーザーには引き続き公開済みバージョンが表示されます。
+
+複数の[レイアウト](flow-layouts)を持つフローでは、このコマンドはデフォルトのレイアウトとすべてのレイアウトで共有されるコンテンツのみを変更します。他のレイアウトを編集するには、フロー＆ペイウォールビルダーを使用してください。追加・名前変更・削除したスクリーンはすべてのレイアウトに反映され、スクリーンの並び順の変更も同様です。次のいずれかに該当する書き込みは、Adapty によって拒否されます。
+
+- 別のレイアウトが同じ画面で使用しているプロダクトを削除または置き換える。
+- 別のレイアウトのアクションが遷移先として指定している画面を削除する。
+- 別のレイアウトの数式が参照している変数を削除またはリネームする。
 
 ## adapty flows config validate
 
@@ -257,7 +265,7 @@ adapty flows config preview ./config.json --screen <screen-id> --device iphone-1
 | `--device` | `iphone-14` | レンダリングに使用するデバイスフレーム |
 | `--orientation` | `portrait` | `portrait` または `landscape` |
 
-ターミナルでこのコマンドを実行すると、ブラウザでプレビューが開きます。パイプや `--json` オプションを使うと、代わりに URL が出力されます。URL にはコンフィグ全体が含まれるため非常に長くなります。表示するのではなく、スクリーンショットツールにパイプして使用してください。コンフィグが約 32 KB を超えると、レンダリングが遅くなります。
+ターミナルでこのコマンドを実行すると、ブラウザでプレビューが開きます。パイプや `--json` を使用した場合は、代わりにURLが出力されます。URLにはすべての設定が含まれているため非常に長くなります。表示する代わりに、スクリーンショットツールにパイプしてください。32 KB 程度を超える設定はレンダリングが遅くなります。`flows config get` から取得した設定は、フローのデフォルトレイアウトをレンダリングします。
 
 ## adapty flows media upload
 
@@ -275,7 +283,7 @@ adapty flows media upload --app <app-id> ./hero.png
 |---|---|---|
 | `--app` | Yes | アプリID（UUID） |
 
-対応フォーマットはPNG、JPEG、WebP、SVGです。20 MiBを超えるファイルはサーバーが`media_file_too_large`エラーを返し、"File size must not exceed 20 MiB."というメッセージが表示されます。レスポンスには画像の`id`、`name`、コンフィグから参照するためのCDN `url`が含まれます。また、送信したファイルのサイズ（バイト単位）を示す`size`と、`warnings`リストも含まれます。動画をアップロードするには、[`flows media upload-video`](#adapty-flows-media-upload-video)を使用してください。
+PNG、JPEG、またはWebPをアップロードしてください。SVGはアップロードしないでください。アプリで表示されません。20 MiBを超えるファイルはサーバーが`media_file_too_large`エラーと「File size must not exceed 20 MiB.」というメッセージで拒否します。レスポンスには画像の`id`、`name`、コンフィグから参照するためのCDN `url`が含まれます。またレスポンスには送信したファイルのバイト数を示す`size`と`warnings`リストも含まれます。動画をアップロードするには[`flows media upload-video`](#adapty-flows-media-upload-video)を使用してください。
 
 1 MB を超える画像をアップロードすると、レスポンスに警告が含まれます。警告のタイトルは `Large image — <size>`、メッセージは "Large images slow the first load. Upload a smaller file." です。画像データの後に `Size: 1.5 MB` のようなサイズが表示され、その後に警告が出力されます。コマンドは成功で終了します。`--json` を使用すると、`size` や `warnings` を含む完全なレスポンスが出力されます。
 

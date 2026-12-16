@@ -1,298 +1,380 @@
 ---
-title: "Флоу событий"
-description: "Изучите подробные схемы флоу событий подписок в Adapty. Узнайте, как генерируются и отправляются события подписок в интеграции, помогая отслеживать ключевые моменты в пути ваших клиентов."
-metadataTitle: "Флоу событий в Adapty: схемы и сценарии | Документация Adapty"
-keywords: ['возврат', 'триал', 'восстановление', 'события', 'событие']
+title: "Временные шкалы событий"
+description: "Посмотрите, какие события подписки отправляет Adapty и в каком порядке, когда покупатель оформляет, продлевает, отменяет или меняет подписку."
+metadataTitle: "Временные шкалы событий подписки | Документация Adapty"
+keywords: ['возврат', 'пробный период', 'восстановление', 'события', 'событие']
 rank: 70
 ---
 
-Одно действие нередко порождает сразу несколько событий. Например, первая покупка отправляет и **Subscription started**, и **Access level updated**. Диаграммы ниже показывают, какие события и в каком порядке Adapty отправляет при оформлении подписки, отмене или повторной активации.
+Одно действие пользователя нередко порождает сразу несколько событий Adapty. Например, новая подписка вызывает [**Subscription started**](events#subscription_started) и [**Access level updated**](events#access_level_updated). Диаграммы ниже показывают, какие события Adapty отправляет и в каком порядке, когда пользователь оформляет, продлевает, отменяет или меняет подписку. Чтобы посмотреть, какие события генерируют ваши пользователи, откройте [Event Feed](event-feed).
 
-## Как читать диаграммы \{#how-to-read-the-diagrams\}
+## Правила и ограничения \{#rules-and-limitations\}
 
-- **Тайминг.** Apple списывает деньги за подписку за несколько часов до её начала или продления. Отображать этот разрыв — значит добавлять шаг к каждой диаграмме, не меняя при этом набор получаемых событий, поэтому на диаграммах списание и начало совмещены.
-- **Порядок.** События от одного действия приходят одновременно. Диаграмма вынуждена отображать их в каком-то порядке, но ваш [Event Feed](event-feed) может показывать их иначе — и оба варианта одинаково корректны.
-- **Охват.** Каждое показанное событие инициируется уведомлением стора. [Синтетические события](events#synthetic-events) не отображаются: Adapty отправляет их по таймеру, и задержка варьируется в зависимости от интеграции, поэтому у них нет фиксированного места в последовательности.
+- **Время.** App Store обновляет подписку за 24 часа до окончания расчётного периода, поэтому события [**Subscription renewed**](events#subscription_renewed) и [**Trial converted**](events#trial_converted) могут приходить раньше. На диаграммах списание и начало периода показаны одновременно.
+- **Порядок.** Если одно действие вызывает несколько событий, они могут прийти в любом порядке. На диаграммах показан один из возможных порядков, а в вашем [Event Feed](event-feed) они могут быть перечислены иначе.
+- **Охват.** Adapty узнаёт о покупке, продлении или отмене из уведомлений стора, SDK в вашем приложении или [Server-side API](getting-started-with-server-side-api). На диаграммах показаны события, которые вызывают эти изменения. [Синтетические события](events#synthetic-events) не отображаются: Adapty отправляет их по таймеру, и задержка варьируется в зависимости от интеграции, поэтому они не имеют фиксированного места в последовательности.
+- **Доступ при истечении.** Adapty отправляет [**Access level updated**](events#access_level_updated), когда транзакция или уведомление стора изменяет уровень доступа, а не когда истекает срок действия. Для подписок App Store уведомление об истечении от Apple обычно вызывает это событие. Для подписок Google Play уровень доступа не меняется при истечении, поэтому событие **Access level updated** не следует за [**Subscription expired (churned)**](events#subscription_expired) или [**Trial expired**](events#trial_expired). Чтобы узнать, когда заканчивается доступ, используйте `expires_at`.
+- **Ограничения интеграций.** Не все интеграции получают все события.
+  - Чтобы передавать событие, [включите его](events#event-list) в настройках интеграции.
+  - Событие **Access level updated** поступает только в ваши [вебхуки](webhook).
+  - Чтобы просмотреть все события за последние две недели, откройте [Event Feed](event-feed).
+  - События, которые [невозможно связать с каким-либо пользователем](how-profiles-work#transactions-without-profiles), не отображаются в Event Feed и никогда не поступают в интеграции реального времени, такие как вебхук. Вы можете включить их в экспорты [Google Cloud Storage](google-cloud-storage) и [Amazon S3](s3-exports), включив параметр **Include events without profile**.
 
 ## Жизненный цикл подписки \{#subscription-lifecycle\}
 
-### Процесс первой покупки \{#initial-purchase-flow\}
+### Первая покупка \{#initial-purchase\}
 
-Этот процесс происходит, когда пользователь впервые оформляет подписку без пробного периода. В этом случае создаются следующие события:
+Когда покупатель оформляет новую подписку без пробного периода, Adapty отправляет:
 
-- **Subscription started**
-- **Access level updated** — для предоставления доступа пользователю
+- [**Subscription started**](events#subscription_started)
+- [**Access level updated**](events#access_level_updated) для предоставления доступа
 
-Когда наступает дата продления подписки, подписка обновляется. При этом создаются следующие события:
+Что считается новой подпиской, зависит от стора:
 
-- **Subscription renewal** — для начала нового периода подписки
-- **Access level updated** — для обновления даты истечения подписки и продления доступа ещё на один период
+- Для подписок App Store все покупки пользователя в одной группе подписок относятся к одной подписке, даже после её истечения. Поэтому Adapty отправляет **Subscription started** только для первой покупки в группе.
+- Для покупок Google Play и веб-покупок каждая новая покупка начинает новую подписку. Поэтому Adapty отправляет **Subscription started** для каждой из них, включая повторную покупку после истечения старой подписки.
 
-Ситуации, когда оплата не прошла или пользователь отменил продление, описаны в разделах [Флоу при проблеме с оплатой](event-flows#billing-issue-outcome-flow) и [Флоу при отмене подписки](event-flows#subscription-cancellation-flow) соответственно.
+[Повторная покупка после истечения](#repurchase-after-expiry) содержит список событий для повторной покупки.
 
-<ZoomImage id="Initial_Purchase_Flow.webp" width="700px" alt="Диаграмма флоу первоначальной покупки" />
+При каждом продлении Adapty отправляет:
 
-### Флоу отмены подписки \{#subscription-cancellation-flow\}
+- [**Subscription renewed**](events#subscription_renewed) для начала нового периода подписки
+- **Access level updated** для продления доступа на ещё один период
 
-Когда пользователь отменяет подписку, создаются следующие события:
+Если платёж за продление не проходит, начинается [последовательность событий при проблемах с оплатой](#billing-issues). Если пользователь отключает автопродление, начинается [последовательность событий при отмене подписки](#subscription-cancellation).
 
-- **Subscription renewal canceled** — указывает, что подписка остаётся активной до конца текущего периода, после чего пользователь потеряет доступ
-- **Access level updated** — создаётся для отключения автопродления доступа
+<ZoomImage id="Initial_Purchase_Flow.webp" width="700px" alt="События при первоначальной покупке и продлении" />
 
-После окончания подписки срабатывает событие **Subscription expired (churned)**, которое фиксирует завершение подписки.
+### Отмена подписки \{#subscription-cancellation\}
 
-<ZoomImage id="Subscription_Cancellation_Flow.webp" width="700px" alt="Subscription Cancellation Flow diagram" />
+Когда пользователь отключает автопродление, Adapty отправляет:
 
-Если возврат одобрен, следующее событие заменяет **Subscription expired (churned)**:
+- [**Subscription renewal canceled**](events#subscription_renewal_cancelled) — чтобы отметить, что подписка не будет продлена
+- [**Access level updated**](events#access_level_updated) — чтобы отметить, что уровень доступа не будет продлён
 
-- **Subscription refunded** — завершает подписку и предоставляет детали возврата
+Пользователь сохраняет доступ до конца текущего периода. Когда он заканчивается, Adapty отправляет [**Subscription expired (churned)**](events#subscription_expired). Если до этого момента был оформлен возврат средств, Adapty вместо этого отправляет [события возврата](#refunds).
 
-<ZoomImage id="Subscription_Cancellation_Flow_with_a_Refund.webp" width="700px" alt="Subscription Cancellation Flow with a Refund diagram" />
+Для [12-месячного плана с обязательным сроком](app-store-12-month-commitment) отключение автопродления отменяет только следующий цикл обязательств. Подписчик продолжает платить ежемесячно и сохраняет доступ до окончания текущего периода обязательств:
 
-В Stripe подписка может быть отменена немедленно, без сохранения оставшегося периода. В этом случае все события создаются одновременно:
+- Adapty отправляет **Subscription renewal canceled** один раз — когда пользователь отключает автопродление.
+- Adapty отправляет [**Subscription renewed**](events#subscription_renewed) за каждый последующий ежемесячный платёж.
+- Adapty отправляет **Subscription expired (churned)** по окончании периода обязательств.
 
-- **Subscription renewal cancelled**
+[Subscription events](app-store-12-month-commitment#subscription-events) в статье о тарифном плане с обязательствами описывает все различия в событиях.
+
+<ZoomImage id="Subscription_Cancellation_Flow.webp" width="700px" alt="Events for a cancellation" />
+
+Для веб-покупок подписку можно отменить немедленно: пользователь теряет доступ сразу, а не по окончании оплаченного периода. В этом случае Adapty создаёт следующие события одновременно:
+
+- **Subscription renewal canceled**
 - **Subscription expired (churned)**
-- **Access Level updated** — снимает доступ пользователя
+- **Access level updated** — для отзыва доступа у пользователя
 
-Если возврат одобрен, при его подтверждении также срабатывает событие **Subscription refunded**.
+<ZoomImage id="Subscription_Immediate_Cancellation_Flow.webp" width="700px" alt="События при немедленной отмене веб-покупки" />
 
-<ZoomImage id="Subscription_Immediate_Cancellation_Flow.webp" width="700px" alt="Схема флоу немедленной отмены подписки" />
+### Возвраты \{#refunds\}
 
-### Процесс реактивации подписки \{#subscription-reactivation-flow\}
+Когда выполняется возврат, Adapty отправляет:
 
-Если пользователь отменяет подписку, она истекает, а затем он снова покупает ту же подписку, будет создано событие **Subscription renewed**. Даже если в доступе был перерыв, Adapty рассматривает это как единую цепочку транзакций, связанных через `vendor_original_transaction_id`. Поэтому повторная покупка считается продлением.
+- [**Subscription refunded**](events#subscription_refunded). Его [свойства revenue](webhook-event-types-and-fields#event-properties) содержат сумму возврата (отрицательную).
+- [**Access level updated**](events#access_level_updated) — для отзыва доступа
 
-Событие **Access level updated** будет создано дважды:
+Отправляет ли Adapty событие [**Subscription expired (churned)**](events#subscription_expired), зависит от того, когда поступает запрос на возврат:
 
-- в момент окончания подписки — чтобы отозвать доступ у пользователя
-- в момент повторной покупки подписки — чтобы предоставить доступ
+- До истечения подписки: Adapty отправляет **Subscription refunded** вместо **Subscription expired (churned)**.
+- После истечения подписки, например при немедленной отмене: Adapty отправляет **Subscription refunded** в дополнение к ранее отправленному **Subscription expired (churned)**.
 
-<ZoomImage id="Subscription_Rejoin_Flow.webp" width="700px" alt="Диаграмма флоу повторного присоединения к подписке" />
+<ZoomImage id="Subscription_Cancellation_Flow_with_a_Refund.webp" width="700px" alt="Events for a refund before the subscription expires" />
 
-### Поток паузы подписки (только Android) \{#subscription-pause-flow-android-only\}
+Некоторые возвраты покрывают только часть платежа:
 
-Этот поток применяется, когда пользователь ставит подписку на паузу, а затем возобновляет её на Android.
+- Когда подписчик App Store переходит на более высокий тариф, Apple возвращает неиспользованную часть старой подписки. В разделе [Немедленное изменение продукта](#immediate-product-change) перечислены соответствующие события.
+- Если вы вернёте оплату за уже завершённый расчётный период в Google Play, Adapty не зафиксирует этот возврат. Событие не создаётся, и платёж сохраняет полную сумму.
+- Если вы частично вернёте оплату по Stripe, Adapty [не фиксирует этот возврат](stripe#refunds). Событие не создаётся, и платёж сохраняет полную сумму в аналитике Adapty.
+- Если вы частично вернёте оплату по Paddle, Adapty отправляет событие **Subscription refunded** для каждого частичного возврата. Свойства дохода в этом событии содержат возвращённую сумму (отрицательное значение).
 
-Пауза подписки имеет отложенный эффект. Если пользователь ставит подписку на паузу до момента её продления, подписка остаётся активной, и пользователь сохраняет оплаченный доступ до конца расчётного периода.
+После частичного возврата средств доступ пользователя зависит от стора:
 
-1. Когда пользователь ставит подписку на паузу, срабатывает событие **Subscription paused (Android only)**.
-2. По окончании периода подписки Adapty инициирует событие **Access level updated**, отзывая доступ пользователя.
-3. Когда пользователь возобновляет подписку, срабатывают следующие события:
+- Для подписок App Store вы не можете самостоятельно оформить возврат: покупатели запрашивают его у Apple. Если вы используете [Refund Saver](refund-saver) от Adapty, он может предложить Apple вернуть только неиспользованную часть расчётного периода. Когда Apple одобряет возврат — полный или пропорциональный — она аннулирует платёж, и пользователь теряет доступ.
+- Для подписок Google Play, если вы возвращаете платёж за текущий расчётный период, Google [отзывает подписку](https://support.google.com/googleplay/android-developer/answer/2741495), и пользователь немедленно теряет доступ. Если вы возвращаете платёж за уже завершившийся расчётный период, это не влияет на текущий статус подписки.
+- Для веб-покупок частичный возврат только возвращает деньги. Подписка продолжает работать, пользователь сохраняет доступ, и Adapty не отправляет **Access level updated**. Adapty не может отменить подписку за вас: отмените её вручную в дашборде [Stripe](https://docs.stripe.com/billing/subscriptions/cancel) или [Paddle](https://developer.paddle.com/build/subscriptions/cancel-subscriptions), либо автоматизируйте отмену через их API. В Stripe Dashboard можно отменить и вернуть средства за один шаг.
 
-    - **Subscription renewed**
-    - **Access level updated** — для восстановления доступа пользователя
+Если вы отзываете уровень доступа через [Server-side API](api-adapty/operations/revokeAccessLevel), биллинг продолжается, и следующее продление восстанавливает доступ.
 
-Эти подписки относятся к одной цепочке транзакций, связанных одним **vendor_original_transaction_id**.
+### Повторная покупка после истечения подписки \{#repurchase-after-expiry\}
 
-<ZoomImage id="Subscription_Paused_Flow.webp" width="700px" alt="Диаграмма флоу приостановленной подписки" />
+Если подписка истекает и пользователь позже оформляет новую, тип события зависит от того, что именно он покупает:
 
-## Триальные сценарии \{#trial-flows\}
+- Продукт App Store из группы подписок, на которую пользователь уже был подписан ранее: Adapty отправляет [**Subscription renewed**](events#subscription_renewed), даже если длительность отличается. Покупка сохраняет прежний `original_transaction_id`.
+- Продукт App Store из другой группы: Adapty отправляет [**Subscription started**](events#subscription_started), даже если продукт открывает тот же уровень доступа.
+- Любая покупка Google Play или веб-покупка: Adapty отправляет **Subscription started**.
 
-Если вы используете триальный период в приложении, вы будете получать дополнительные события, связанные с триалом.
+Adapty также отправляет [**Access level updated**](events#access_level_updated), чтобы снова предоставить доступ.
 
-### Флоу пробного периода с успешной конверсией \{#trial-with-successful-conversion-flow\}
+<ZoomImage id="Subscription_Rejoin_Flow.webp" width="700px" alt="События при повторной покупке после истечения срока: App Store" />
 
-Самый распространённый сценарий: пользователь начинает пробный период, привязывает карту и по его окончании успешно переходит на стандартную подписку. В момент начала пробного периода создаются следующие события:
+<ZoomImage id="Subscription_Rejoin_Flow_Google_Play_and_Web.webp" width="700px" alt="События при повторной покупке после истечения срока: Google Play и веб-покупки" />
 
-- **Trial started** — фиксирует начало пробного периода
-- **Access level updated** — предоставляет доступ
+### Приостановка подписки (только Google Play) \{#subscription-pause-google-play-only\}
 
-Событие **Trial converted** создаётся в момент активации стандартной подписки.
+Подписчик Google Play может приостановить подписку. Пауза начинается после окончания текущего расчётного периода, поэтому до этого момента пользователь сохраняет доступ.
 
-<ZoomImage id="Trial_Flow_with_Successful_Conversion.webp" width="700px" alt="Диаграмма флоу пробного периода с успешной конверсией" />
+1. Когда пауза начинается, Adapty отправляет:
+   - [**Subscription paused (Android only)**](events#subscription_paused)
+   - [**Access level updated**](events#access_level_updated) для отзыва доступа
+2. Когда подписка возобновляется, Adapty отправляет:
+   - [**Subscription renewed**](events#subscription_renewed)
+   - **Access level updated** для восстановления доступа
 
-### Флоу пробного периода без успешной конвертации \{#trial-without-successful-conversion-flow\}
+Продление сохраняет `original_transaction_id` подписки.
 
-Если пользователь отменяет пробный период до его конвертации в подписку, в момент отмены создаются следующие события:
+<ZoomImage id="Subscription_Paused_Flow.webp" width="700px" alt="События при паузе подписки" />
 
-- **Trial renewal cancelled** — отключает автоматическую конвертацию пробного периода в подписку
-- **Access level updated** — отключает возобновление доступа
+## Триалы \{#trials\}
 
-Пользователь сохраняет доступ до окончания пробного периода, после чего создаётся событие **Trial expired**, фиксирующее его завершение.
+### Пробный период, завершившийся конверсией \{#trial-that-leads-to-conversion\}
 
-<ZoomImage id="Trial_Flow_without_Successful_Conversion.webp" width="700px" alt="Диаграмма флоу пробного периода без успешной конвертации" />
+Когда пользователь начинает пробный период, Adapty отправляет:
 
-### Повторная активация подписки после истёкшего триала \{#subscription-reactivation-after-expired-trial-flow\}
+- [**Trial started**](events#trial_started)
+- [**Access level updated**](events#access_level_updated) — чтобы предоставить доступ на время пробного периода
 
-Если триал истёк (из-за проблем с оплатой или отмены) и пользователь позже оформляет подписку, создаются следующие события:
+Когда пробный период заканчивается и стор списывает деньги за первый период подписки, Adapty отправляет:
 
-- **Access level updated** — открывает пользователю доступ
-- **Trial converted**
+- [**Trial converted**](events#trial_converted)
+- **Access level updated** — чтобы продлить доступ на период подписки
 
-Даже при наличии разрыва между триалом и подпиской Adapty связывает их через `vendor_original_transaction_id`. Такая конвертация считается частью непрерывной цепочки транзакций, начатой с триала с нулевой ценой. Именно поэтому создаётся событие **Trial converted**, а не **Subscription started**.
+<ZoomImage id="Trial_Flow_with_Successful_Conversion.webp" width="700px" alt="События для пробного периода, завершившегося конверсией в подписку" />
 
-<ZoomImage id="Subscription_Reactivation_Flow_after_Expired Trial.webp" width="700px" alt="Схема флоу повторной активации подписки после истечения пробного периода" />
+### Пробный период, завершившийся отменой \{#trial-that-leads-to-a-cancellation\}
 
-## Изменения продукта \{#product-changes\}
+Когда пользователь отключает авторебновление до окончания пробного периода, Adapty отправляет:
 
-Этот раздел охватывает любые изменения активных подписок: апгрейды, даунгрейды или покупку продукта из другой группы.
+- [**Trial renewal canceled**](events#trial_renewal_cancelled) — чтобы отметить, что пробный период не конвертируется
+- [**Access level updated**](events#access_level_updated) — чтобы отметить, что доступ не будет продлён
 
-### Немедленная смена продукта \{#immediate-product-change-flow\}
+Пользователь сохраняет доступ до окончания пробного периода. Когда он заканчивается, Adapty отправляет [**Trial expired**](events#trial_expired).
 
-После того как пользователь меняет продукт, изменение может вступить в силу сразу, не дожидаясь окончания подписки (как правило, при апгрейде или замене продукта). В момент смены продукта происходит следующее:
+<ZoomImage id="Trial_Flow_without_Successful_Conversion.webp" width="700px" alt="События для отменённого пробного периода" />
 
-- Уровень доступа изменяется, и создаются два события **Access level updated**:
-  1. для отзыва доступа к первому продукту.
-  2. для предоставления доступа ко второму продукту.
-- Старая подписка завершается, и выплачивается возврат средств (создаётся событие **Subscription refunded** с `cancellation_reason` = `upgraded`). Обратите внимание, что событие **Subscription expired (churned)** не создаётся — его заменяет событие **Subscription refunded**.
-- Новая подписка запускается (для нового продукта создаётся событие **Subscription started**).
+### Покупка после истёкшего триала \{#purchase-after-an-expired-trial\}
 
-<ZoomImage id="Immediate_Product_Change_Flow_Upgrade.webp" width="700px" alt="Immediate Product Change Flow Upgrade diagram" />
+Если триал истёк, а пользователь позже оформил подписку, тип события зависит от того, что именно он купил:
 
-Если пользователь переходит на более низкий тариф, первая подписка будет действовать до конца оплаченного периода, после чего заменится новой подпиской более низкого уровня. В этом случае сразу создаётся только событие **Access level updated** — для отключения автопродления доступа. Все остальные события создаются в момент фактической замены подписки:
+- Продукт App Store из той же группы подписок, что и триал: Adapty отправляет [**Trial converted**](events#trial_converted), даже если длительность отличается. Покупка сохраняет `original_transaction_id` триала.
+- Продукт App Store из другой группы: Adapty отправляет [**Subscription started**](events#subscription_started), даже если продукт открывает тот же уровень доступа.
+- Любая покупка через Google Play или веб: Adapty отправляет **Subscription started**.
 
-- Создаётся ещё одно событие **Access level updated**, предоставляющее доступ ко второму продукту.
-- Создаётся событие **Subscription expired (churned)**, завершающее подписку на первый продукт.
-- Создаётся событие **Subscription started**, запускающее новую подписку на новый продукт.
+Adapty также отправляет [**Access level updated**](events#access_level_updated) для повторного предоставления доступа.
 
-<ZoomImage id="Delayed_Product_Change_Downgrade.webp" width="700px" alt="Delayed Product Change Downgrade diagram" />
+<ZoomImage id="Subscription_Reactivation_Flow_after_Expired_Trial.webp" width="700px" alt="События для покупки после истёкшего триала: App Store" />
 
-### Отложенное изменение продукта \{#delayed-product-change-flow\}
+<ZoomImage id="Subscription_Reactivation_Flow_after_Expired_Trial_Google_Play_and_Web.webp" width="700px" alt="События для покупки после истёкшего триала: Google Play и веб-покупки" />
 
-Существует также вариант, когда пользователь меняет продукт в момент обновления подписки. Этот вариант очень похож на предыдущий: одно событие **Access level updated** создаётся сразу, чтобы отключить автообновление для старого продукта. Все остальные события создаются в тот момент, когда пользователь меняет подписку и это изменение фиксируется в системе:
+### Платная introductory offer
 
-- Создаётся ещё одно событие **Access level updated**, чтобы предоставить доступ ко второму продукту.
-- Создаётся событие **Subscription expired (churned)**, чтобы завершить подписку на первый продукт.
-- Создаётся событие **Subscription started**, чтобы начать новую подписку на новый продукт.
+Платная introductory offer (pay as you go или pay up front) — это не пробный период, поэтому trial-события не создаются. Когда пользователь покупает подписку с этим предложением, Adapty отправляет:
 
-<ZoomImage id="Product_Change_on_Renewal_Flow.webp" width="700px" alt="Product Change on Renewal Flow diagram" />
+- [**Subscription started**](events#subscription_started), где `store_offer_category` имеет значение `introductory`
+- [**Access level updated**](events#access_level_updated), чтобы предоставить пользователю уровень доступа
 
-## Поведение системы при проблемах с оплатой \{#billing-issue-outcome-flow\}
+Каждое последующее списание — по цене предложения или по полной цене — создаёт событие [**Subscription renewed**](events#subscription_renewed).
 
-Если попытка конвертировать пробный период или продлить подписку завершается неудачей из-за проблем с оплатой, дальнейшее поведение системы зависит от того, включён ли льготный период.
+## Изменение продукта \{#product-changes\}
 
-При наличии льготного периода: если платёж проходит успешно, пробный период конвертируется или подписка продлевается. Если платёж не проходит, стор продолжает попытки списать средства, и если они по-прежнему не удаются — стор самостоятельно завершает пробный период или подписку.
+Изменение продукта переключает активную подписку на другой продукт: апгрейд, даунгрейд или кроссгрейд в рамках одной группы подписок. Для подписок в App Store покупка из другой группы создаёт вторую самостоятельную подписку.
 
-Таким образом, в момент возникновения проблемы с оплатой в Adapty создаются следующие события:
+Когда изменение продукта вступает в силу, Adapty отправляет одно или несколько событий [**Access level updated**](events#access_level_updated):
 
-- **Billing issue detected**
-- **Entered grace period** (если льготный период включён)
-- **Access level updated** для предоставления доступа до конца льготного периода
+- Если старый и новый продукт открывают один и тот же уровень доступа, Adapty отправляет одно событие: уровень доступа теперь связан с новым продуктом и имеет новую дату истечения.
+- Если продукты открывают разные уровни доступа, Adapty отправляет два события: одно — для снятия старого уровня доступа, другое — для предоставления нового.
 
-Если оплата в итоге проходит, Adapty фиксирует событие **Trial converted** или **Subscription renewed**, и пользователь не теряет доступ.
+### Немедленное изменение продукта \{#immediate-product-change\}
 
-Если оплата так и не проходит и стор отменяет подписку, Adapty генерирует следующие события:
+Изменение продукта может вступить в силу немедленно, до окончания текущего периода. Это типично для апгрейдов. В этом случае в момент изменения происходят следующие события:
 
-- **Trial expired** или **Subscription expired (churned)** с `cancellation_reason: billing_error`
-- **Access level updated** для отзыва доступа пользователя
+- Для подписок App Store:
+  - Apple возвращает неиспользованную часть старой подписки. Для старой подписки срабатывает событие [**Subscription refunded**](events#subscription_refunded) с `cancellation_reason` = `upgraded`. [Свойства дохода](webhook-event-types-and-fields#event-properties) события содержат возвращённую сумму (отрицательное значение). Adapty не отправляет событие [**Subscription expired (churned)**](events#subscription_expired) для старой подписки.
+  - Новый продукт **не считается** новой подпиской. Первый платёж вызывает событие [**Subscription renewed**](events#subscription_renewed), а если старый продукт был в триале — [**Trial converted**](events#trial_converted).
+- Для подписок Stripe события зависят от того, когда Stripe выставляет счёт за изменение:
+  - Если Stripe выставляет счёт немедленно (например, при смене интервала биллинга), для старой подписки срабатывает **Subscription refunded** с `cancellation_reason` = `upgraded` и доходом `0`. Новый продукт вызывает **Subscription renewed** вместо **Subscription started**, или **Trial converted**, если старый продукт был в триале. Adapty не отправляет **Subscription expired (churned)** для старой подписки.
+  - В противном случае при изменении никакие события не срабатывают. При следующем продлении новый продукт вызывает **Subscription renewed**.
+- Для подписок Google Play:
+  - Для старой покупки срабатывает событие [**Subscription renewal canceled**](events#subscription_renewal_cancelled).
+  - Для старой покупки срабатывает событие **Subscription expired (churned)** с `cancellation_reason` = `upgraded`. Adapty не отправляет событие **Subscription refunded**.
+  - Новый продукт запускает новую подписку, и при первом платеже срабатывает событие [**Subscription started**](events#subscription_started). Доход в событии определяется активным [режимом замены](https://developer.android.com/google/play/billing/subscriptions#replacement-modes).
 
-<ZoomImage id="Billing_Issue_Outcome_Flow_with_Grace_Period.webp" width="700px" alt="Billing Issue Outcome Flow with Grace Period diagram" />
+Если пользователь App Store переходит на другой продукт в той же группе подписок во время бесплатного пробного периода, App Store завершает этот период. По пробному периоду Adapty отправляет **Subscription refunded** с `cancellation_reason` = `upgraded`. Поскольку за пробный период ничего не списывалось, сумма возврата равна `0`. Если новый продукт открывает тот же уровень доступа, пользователь сохраняет его через новую подписку — не следует отзывать доступ при получении этого события на вашем сервере.
 
-Без льготного периода Период повторных попыток оплаты (период, в течение которого стор продолжает пытаться списать средства с пользователя) начинается немедленно.
+<ZoomImage id="Immediate_Product_Change_Flow_Upgrade.webp" width="700px" alt="Events for an immediate product change: App Store" />
 
-Если платёж так и не прошёл до конца льготного периода, флоу остаётся прежним: те же события создаются, когда стор автоматически завершает подписку:
+<ZoomImage id="Immediate_Product_Change_Flow_Upgrade_Stripe.webp" width="700px" alt="События при немедленной смене продукта: Stripe" />
 
-- Событие **Trial expired** или **Subscription expired (churned)** с `cancellation_reason` равным `billing_error`
+<ZoomImage id="Immediate_Product_Change_Flow_Upgrade_Google_Play.webp" width="700px" alt="События при немедленной смене продукта: Google Play" />
 
-- **Уровень доступа обновлён** для отзыва доступа пользователя
+### Изменение продукта при следующем продлении \{#product-change-at-the-next-renewal\}
 
-<ZoomImage id="Billing_Issue_Outcome_Flow_without_Grace_Period.webp" width="700px" alt="Диаграмма результата проблемы с оплатой без льготного периода" />
+Изменение продукта вступает в силу при следующем продлении в этих случаях:
 
-## Передача покупок между аккаунтами пользователей \{#sharing-purchases-across-user-accounts-flows\}
+- Для подписок App Store: понижение уровня (downgrade) или переход на подписку того же уровня с другой длительностью (crossgrade).
+- Для подписок Google Play: изменение с [режимом замены](https://developer.android.com/google/play/billing/subscriptions#replacement-modes) `DEFERRED`.
 
-Когда <InlineTooltip tooltip="Customer User ID">[iOS](identifying-users#set-customer-user-id-on-configuration), [Android](android-identifying-users#setting-customer-user-id-on-configuration), [React Native](react-native-identifying-users#setting-customer-user-id-on-configuration), [Flutter](flutter-identifying-users#setting-customer-user-id-on-configuration) и [Unity](unity-identifying-users#setting-customer-user-id-on-configuration)</InlineTooltip> пытается восстановить или продлить подписку, уже привязанную к другому <InlineTooltip tooltip="Customer User ID">[iOS](identifying-users#set-customer-user-id-on-configuration), [Android](android-identifying-users#setting-customer-user-id-on-configuration), [React Native](react-native-identifying-users#setting-customer-user-id-on-configuration), [Flutter](flutter-identifying-users#setting-customer-user-id-on-configuration) и [Unity](unity-identifying-users#setting-customer-user-id-on-configuration)</InlineTooltip>, настройка **Sharing paid access between user accounts** в Adapty определяет, как управляется доступ. Поведение будет различаться в зависимости от выбранного параметра.
+Для подписок App Store планирование изменения не вызывает никаких событий, даже [**Access level updated**](events#access_level_updated): авторебновление остаётся включённым, и меняется только продукт следующего продления. Изменение вступает в силу при продлении. Тогда Adapty отправляет **Access level updated** и [**Subscription renewed**](events#subscription_renewed) для первого платежа нового продукта. [**Subscription expired (churned)**](events#subscription_expired) для старого продукта не отправляется.
+
+Подписки Stripe вызывают те же события, что и подписки App Store, — как при апгрейде, так и при даунгрейде.
+
+<ZoomImage id="Delayed_Product_Change_Downgrade.webp" width="700px" alt="События при изменении продукта на следующем обновлении: App Store" />
+
+<ZoomImage id="Delayed_Product_Change_Stripe.webp" width="700px" alt="События при изменении продукта на следующем обновлении: Stripe" />
+
+## Проблемы с оплатой \{#billing-issues\}
+
+Когда платёж при продлении или конвертации пробного периода не проходит, стор продолжает повторять попытки. События, которые отправляет Adapty, зависят от того, применяется ли льготный период.
+
+### С льготным периодом \{#with-a-grace-period\}
+
+Когда платёж не проходит, Adapty отправляет:
+
+- [**Billing issue detected**](events#billing_issue_detected)
+- [**Entered grace period**](events#entered_grace_period)
+- [**Access level updated**](events#access_level_updated) — чтобы продлить доступ до окончания льготного периода
+
+Для подписок App Store и Google Play стор может повторно списать оплату в течение 60 дней после неудачной попытки. Льготный период — это начало этого окна восстановления. После его окончания у пользователя нет доступа до тех пор, пока платёж не пройдёт успешно.
+
+Проблема с оплатой разрешается одним из трёх способов:
+
+- Оплата проходит до окончания льготного периода: Adapty отправляет [**Subscription renewed**](events#subscription_renewed) или [**Trial converted**](events#trial_converted), а также **Access level updated** для продления доступа. Пользователь сохраняет доступ без перерыва.
+- Для подписок App Store — оплата проходит после окончания льготного периода, но до конца окна восстановления: Adapty отправляет те же события, и пользователь восстанавливает доступ.
+- Окно восстановления закрывается без оплаты: Adapty отправляет [**Subscription expired (churned)**](events#subscription_expired) или [**Trial expired**](events#trial_expired) с `cancellation_reason` = `billing_error`.
+
+<ZoomImage id="Billing_Issue_Outcome_Flow_with_Grace_Period.webp" width="700px" alt="События при проблеме с оплатой с льготным периодом: App Store" />
+
+<ZoomImage id="Billing_Issue_Outcome_Flow_with_Grace_Period_Google_Play.webp" width="700px" alt="События при проблеме с оплатой с льготным периодом: Google Play" />
+
+### Без льготного периода \{#without-a-grace-period\}
+
+Если платёж не прошёл, пользователь сразу теряет доступ, а Adapty отправляет:
+
+- [**Billing issue detected**](events#billing_issue_detected)
+- [**Access level updated**](events#access_level_updated) для отзыва доступа
+
+Для подписок App Store и Google Play стор может продолжать попытки списания в течение до 60 дней после неудачного платежа. Проблема с оплатой завершается одним из двух способов:
+
+- Оплата прошла до окончания окна восстановления: Adapty отправляет [**Subscription renewed**](events#subscription_renewed) или [**Trial converted**](events#trial_converted), а также **Access level updated** для восстановления доступа.
+- Окно восстановления закрылось без оплаты: Adapty отправляет [**Subscription expired (churned)**](events#subscription_expired) или [**Trial expired**](events#trial_expired) с `cancellation_reason` = `billing_error`.
+
+<ZoomImage id="Billing_Issue_Outcome_Flow_without_Grace_Period.webp" width="700px" alt="События при проблеме с оплатой без льготного периода: App Store и Google Play" />
+
+## Общий доступ между профилями \{#sharing-paid-access-between-profiles\}
+
+Когда второй профиль заявляет покупку, совершённую другим профилем, настройка [Общий доступ между учётными записями](sharing-paid-access-between-user-accounts) определяет, у каких профилей будет доступ. События, которые отправляет Adapty, зависят от этой настройки.
 
 :::note
-Для транзакций Apple Family Sharing (`in_app_ownership_type=FAMILY_SHARED`) срабатывает только событие **Access level updated** — остальные события подписки, перечисленные ниже, не срабатывают. Подробную матрицу событий см. в разделе [Apple Family Sharing](apple-family-sharing).
+Для транзакций [Apple Family Sharing](events#apple-family-sharing) Adapty отправляет членам семьи только событие [**Access level updated**](events#access_level_updated).
 :::
 
 :::note
-Если пользователь нажимает **Restore Purchases**, но уже имеет доступ в том же профиле, восстановление не выполняется и вебхуки не отправляются. События из этого раздела срабатывают только тогда, когда доступ фактически переходит между профилями.
+Если пользователь восстанавливает покупки на профиле, у которого уже есть уровень доступа, Adapty не отправляет никаких событий.
 :::
 
-Чтобы быстро понять, какие события срабатывают, когда второй профиль подключает существующую подписку, воспользуйтесь этой таблицей. В следующих разделах приведены полные JSON-пейлоады для каждого сценария.
+В этой таблице показано, какие события срабатывают, когда второй профиль запрашивает покупку. В подразделах ниже приведены свойства доступа для каждого события.
 
-| Событие | Включено (по умолчанию) | Перенести уровень доступа на нового пользователя | Отключено |
+| Событие | Включено (по умолчанию) | Передача доступа новому пользователю | Отключено |
 | --- | --- | --- | --- |
 | Новый профиль: **Access level updated** (`is_active=true`) | Срабатывает | Срабатывает | Не срабатывает |
-| Старый профиль: **Access level updated** (`is_active=false`) | Не срабатывает — оба профиля сохраняют доступ | Срабатывает, когда новое идентифицированное устройство передаёт транзакцию | Не срабатывает — исходный профиль сохраняет доступ |
-| Поле `profiles_sharing_access_level` в новом событии | Перечисляет другие профили, которые совместно используют уровень доступа | `null` | Не применимо — событие не срабатывает |
+| Старый профиль: **Access level updated** (`is_active=false`) | Не срабатывает — оба профиля сохраняют доступ | Срабатывает, когда новое идентифицированное устройство распространяет транзакцию | Не срабатывает — исходный профиль сохраняет доступ |
+| Свойство `profiles_sharing_access_level` в новом событии | Перечисляет другие профили, совместно использующие уровень доступа | `null` | Не применимо — событие не срабатывает |
 
-Продления, возвраты и истечения срока действия переданной подписки продолжают генерировать события `subscription_renewed`, `subscription_refunded` и `subscription_expired` для того профиля, который в данный момент владеет уровнем доступа. Само событие передачи не генерирует событие `subscription_started`, поскольку новая транзакция не записывается — изменяется только атрибуция.
+В каждом режиме транзакционные события, такие как [**Subscription renewed**](events#subscription_renewed) и [**Subscription refunded**](events#subscription_refunded), отображаются только в [родительском профиле](how-profiles-work#parent-and-inheritor-profiles): первом профиле, в котором была зафиксирована покупка. Для Stripe эти события привязаны к идентификатору пользователя (customer user ID), который Stripe передаёт в Adapty. Adapty отправляет **Access level updated** для каждого профиля, у которого изменился уровень доступа. Поскольку передача прав не создаёт новой транзакции, событие [**Subscription started**](events#subscription_started) при этом не срабатывает.
 
-Подробнее о контрактах для каждого режима см. в разделе [Практический справочник](sharing-paid-access-between-user-accounts#practical-reference).
+Чтобы сравнить гарантии каждого режима, прочитайте [практический справочник](sharing-paid-access-between-user-accounts#practical-reference).
 
-### Перенос уровня доступа новому пользователю \{#transfer-access-to-new-user-flow\}
+### Общий доступ между профилями (включён) \{#shared-access-between-profiles-enabled\}
 
-Рекомендуемый вариант — перенести уровень доступа на нового пользователя. Это сохраняет историю транзакций исходного пользователя для корректной аналитики. Будет создано всего 2 события **Access level updated**:
+В режиме **Enabled (default)** все профили, использующие одну учётную запись стора, делят уровень доступа. Когда новый профиль забирает покупку, старый профиль сохраняет доступ, а Adapty отправляет одно событие: [**Access level updated**](events#access_level_updated) — для предоставления доступа новому профилю.
 
-1. для отзыва доступа у первого пользователя
-2. для предоставления доступа второму пользователю
+<ZoomImage id="Share_Access_Between_Users_Flow.webp" width="700px" alt="События для общего доступа" />
 
-<ZoomImage id="Transfer_Access_to_New_User_Flow.webp" width="700px" alt="Transfer Access to New User Flow diagram" />
+Свойства доступа этого события выглядят так:
 
-Ниже описаны поля, связанные с назначением и переносом уровня доступа в событиях, генерируемых в этом сценарии:
-
-- **User A: Уровень доступа обновлён (отправляется, когда User A приобретает подписку в приложении)**
-
-  ```json showLineNumbers
-  {
-    "profile_id": "00000000-0000-0000-0000-000000000000",
-    "customer_user_id": UserA,
-    "event_properties": {
-      "profile_has_access_level": true,
-    },
-    "profiles_sharing_access_level": null
-  }
-  ```
-
-- **User A: Уровень доступа обновлён (отправляется при переустановке приложения и входе User B, что отзывает доступ у User A)**
-
-```json showLineNumbers
-  {
-    "profile_id": "00000000-0000-0000-0000-000000000000",
-    "customer_user_id": UserA,
-    "event_properties": {
-      "profile_has_access_level": false,
-    },
-    "profiles_sharing_access_level": null
-  }
-  ```
-
-- **Пользователь B: уровень доступа обновлён (отправляется при входе пользователя B и предоставлении доступа)**
+- **User B: Access level updated** — отправляется, когда User B входит в систему и получает доступ:
 
   ```json showLineNumbers
   {
     "profile_id": "00000000-0000-0000-0000-000000000001",
-    "customer_user_id": UserB,
+    "customer_user_id": "UserB",
     "event_properties": {
-      "profile_has_access_level": true,
-    },
-    "profiles_sharing_access_level": null
-  }
-  ```
-
-### Совместный доступ нескольких пользователей \{#shared-access-between-users-flow\}
-
-Этот вариант позволяет нескольким пользователям совместно использовать один уровень доступа, если их устройство привязано к одному Apple/Google ID. Это удобно, когда пользователь переустанавливает приложение и входит с другим email — он всё равно сохраняет доступ к предыдущей покупке. При этом несколько идентифицированных пользователей могут совместно использовать один уровень доступа. Пока уровень доступа является общим, все транзакции записываются под исходным <InlineTooltip tooltip="Customer User ID">[iOS](identifying-users#set-customer-user-id-on-configuration), [Android](android-identifying-users#setting-customer-user-id-on-configuration), [React Native](react-native-identifying-users#setting-customer-user-id-on-configuration), [Flutter](flutter-identifying-users#setting-customer-user-id-on-configuration) и [Unity](unity-identifying-users#setting-customer-user-id-on-configuration)</InlineTooltip>, чтобы сохранить полную историю транзакций и аналитику.
-
-Поэтому будет создано только 1 событие: **Access level updated** для предоставления доступа второму пользователю.
-
-<ZoomImage id="Share_Access_Between_Users_Flow.webp" width="700px" alt="Share Access Between Users Flow diagram" />
-
-Вот разбивка полей, связанных с назначением и передачей уровня доступа в событиях, генерируемых в этом сценарии:
-
-**Пользователь B: Access level updated (отправляется при входе пользователя B и предоставлении доступа)**
-
-  ```json showLineNumbers
-  {
-    "profile_id": "00000000-0000-0000-0000-000000000000",
-    "customer_user_id": UserA,
-    "event_properties": {
-      "profile_has_access_level": true,
+      "profile_has_access_level": true
     },
     "profiles_sharing_access_level": [
       {
-        "profile_id": "00000000-0000-0000-0000-000000000001,
-        "customer_user_id": UserB
+        "profile_id": "00000000-0000-0000-0000-000000000000",
+        "customer_user_id": "UserA"
       }
     ]
   }
   ```
 
-### Поток «Доступ не передаётся между пользователями» \{#access-not-shared-between-users-flow\}
+### Доступ переходит к новому профилю (Transfer access to new user) \{#access-moves-to-the-new-profile-transfer-access-to-new-user\}
 
-При этом варианте уровень доступа навсегда закрепляется только за первым профилем пользователя, который его получил. Это идеальное решение, если покупки нужно привязать к одному <InlineTooltip tooltip="Customer User ID">[iOS](identifying-users#set-customer-user-id-on-configuration), [Android](android-identifying-users#setting-customer-user-id-on-configuration), [React Native](react-native-identifying-users#setting-customer-user-id-on-configuration), [Flutter](flutter-identifying-users#setting-customer-user-id-on-configuration) и [Unity](unity-identifying-users#setting-customer-user-id-on-configuration)</InlineTooltip>.
+В режиме **Transfer access to new user** уровень доступа в каждый момент времени есть только у одного профиля. Когда новый профиль претендует на покупку, Adapty отправляет два события [**Access level updated**](events#access_level_updated):
 
-<ZoomImage id="Share_Access_Between_Users_Disabled_Flow.webp" width="700px" alt="Share Access Between Users Disabled Flow diagram" />
+1. Одно — для отзыва доступа у старого профиля
+2. Одно — для предоставления доступа новому профилю
+
+<ZoomImage id="Transfer_Access_to_New_User_Flow.webp" width="700px" alt="События при передаче доступа" />
+
+Свойства доступа в этих событиях выглядят следующим образом:
+
+- **User A: уровень доступа обновлён**, отправляется, когда User A оформляет подписку:
+
+  ```json showLineNumbers
+  {
+    "profile_id": "00000000-0000-0000-0000-000000000000",
+    "customer_user_id": "UserA",
+    "event_properties": {
+      "profile_has_access_level": true
+    },
+    "profiles_sharing_access_level": null
+  }
+  ```
+
+- **User A: уровень доступа обновлён**, отправляется, когда User B входит после переустановки приложения, и Adapty отзывает доступ у User A:
+
+  ```json showLineNumbers
+  {
+    "profile_id": "00000000-0000-0000-0000-000000000000",
+    "customer_user_id": "UserA",
+    "event_properties": {
+      "profile_has_access_level": false,
+      "cancellation_reason": "adapty_revoked"
+    },
+    "profiles_sharing_access_level": [
+      {
+        "profile_id": "00000000-0000-0000-0000-000000000001",
+        "customer_user_id": "UserB"
+      }
+    ]
+  }
+  ```
+
+- **User B: Access level updated**, отправляется, когда User B получает доступ:
+
+  ```json showLineNumbers
+  {
+    "profile_id": "00000000-0000-0000-0000-000000000001",
+    "customer_user_id": "UserB",
+    "event_properties": {
+      "profile_has_access_level": true
+    },
+    "profiles_sharing_access_level": null
+  }
+  ```
+
+### Доступ остаётся у покупателя (передача доступа отключена) \{#access-stays-with-the-purchaser-sharing-access-disabled\}
+
+В режиме **Disabled** Adapty привязывает покупку к Customer User ID, который был активен в момент покупки. Когда другой профиль претендует на эту покупку, он не получает доступа, и Adapty не отправляет никаких событий.
+
+Adapty привязывает покупку к Customer User ID только в том случае, если засчитывает её профилю с Customer User ID. Если у покупателя не было Customer User ID, новый профиль, который претендует на эту покупку, получает доступ, и Adapty отправляет для него событие [**Access level updated**](events#access_level_updated).
+
+<ZoomImage id="Share_Access_Between_Users_Disabled_Flow.webp" width="700px" alt="События при отключённом общем доступе" />

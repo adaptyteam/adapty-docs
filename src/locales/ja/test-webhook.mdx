@@ -1,14 +1,14 @@
 ---
-title: "Webhookインテグレーションのテスト"
-description: "AdaptyでWebhookインテグレーションをテストし、サブスクリプションイベントの追跡を自動化します。"
-metadataTitle: "WebhookインテグレーションのテストWEBHOOK | Adapty ドキュメント"
+title: "Webhook連携のテスト"
+description: "Adaptyでwebhook連携をテストして、サブスクリプションイベントのトラッキングを自動化しましょう。"
+metadataTitle: "Webhook連携のテスト | Adapty ドキュメント"
 ---
 
-インテグレーションを設定したら、次はテストを行いましょう。サンドボックスと本番のどちらのインテグレーションもテストできます。まずサンドボックスから始めて、以下の項目を十分に検証することをおすすめします：
+連携の設定が完了したら、次はテストを行いましょう。サンドボックスと本番環境の両方でテストできます。まずサンドボックスから始めて、できる限り多くのケースを検証することをおすすめします：
 
-- イベントが送信され、正常に配信されること。
-- 過去のイベント、**Trial started** イベントのサブスクリプション価格、アトリビューション、ユーザー属性、Google Play ストアの購入トークンについて、送信・非送信のオプションが正しく設定されていること。
-- イベント名が正しくマッピングされており、サーバーで処理できること。
+- イベントが送信され、正常に配信されている。
+- **Trial started** イベントの過去のイベント、サブスクリプション価格、アトリビューション、ユーザー属性、Google Play Store 購入トークンについて、送信するかどうかのオプションを正しく設定している。
+- イベント名を正しくマッピングしており、サーバーがそれらを処理できる。
 
 ## テスト方法 \{#how-to-test\}
 
@@ -17,6 +17,32 @@ metadataTitle: "WebhookインテグレーションのテストWEBHOOK | Adapty �
 1. [Webhookインテグレーションの設定](set-up-webhook-integration)のトピックに従ってWebhookインテグレーションを設定済みであること。
 2. [Apple App StoreでのIn-App Purchaseのテスト](test-purchases-in-sandbox)および[Google Play StoreでのIn-App Purchaseのテスト](testing-on-android)のトピックに従って環境を設定済みであること。テストアプリが本番環境ではなくサンドボックス環境でビルドされていることを確認してください。
 3. Webhookに送信するよう選択したイベントを発生させる購入・トライアル開始・返金などを実行済みであること。例えば、**Subscription started** イベントを取得するには、新しいサブスクリプションを購入します。
+
+## ストアアカウントなしでテストする \{#test-without-store-accounts\}
+
+App Store Connect や Google Play Console へのアクセス権がない状態でウェブフックをテストするには、サーバーサイド API の [Set transaction](api-adapty/operations/setTransaction) リクエストを使ってテストトランザクションを作成します。Adapty はこれらのトランザクションからストアのトランザクションと同じ方法でイベントを生成し、ウェブフックに送信します。[Expo Go のモックモード](sdk-installation-react-native-expo#set-up-mock-mode-for-expo-go--expo-web)や[ローカルの StoreKit 設定ファイル](local-sk-files)を使った購入は Adapty に到達しないため、ウェブフックイベントは発生しません。
+
+テスト用のトランザクションが本番環境のアナリティクスに表示されないよう、Adapty でテスト用アプリを別途作成することをお勧めします。
+
+1. Webhook インテグレーション設定で、**Sandbox endpoint URL** フィールドにテストサーバーを入力し、テストしたいイベントを有効にします。
+2. 最初の **Set transaction** リクエストを送信します：
+   - Adapty がサンドボックスエンドポイント URL にイベントを送信するよう、`environment` を `Sandbox` に設定します。
+   - `store_product_id` には、アクセスレベルが設定された Adapty のプロダクトのストアプロダクト ID を使用します。
+   - `store_transaction_id` と `store_original_transaction_id` には同じ値を使用します。
+
+   ウェブフックは `subscription_started` を受信します。`offer.type` が `free_trial` の場合は `trial_started` を受信します。
+3. 他のイベントをトリガーするには、同じ `store_original_transaction_id` で再度リクエスト全体を送信し、テーブル内のフィールドを変更します。更新の場合を除き、現在の `store_transaction_id` を維持してください。
+
+| このイベントを取得するには | リクエストの変更内容 |
+|---|---|
+| `subscription_renewed`、またはトライアル後の `trial_converted` | 新しい `store_transaction_id`、および新しい `purchased_at` と `expires_at` の日付 |
+| `subscription_renewal_cancelled` | `renew_status`: `false` |
+| `subscription_renewal_reactivated` | `false` だった後に `renew_status`: `true`、および新しい `renew_status_changed_at` |
+| `subscription_refunded` | `refunded_at`、および `cancellation_reason`: `refund` |
+| `billing_issue_detected` | `billing_issue_detected_at` |
+| `entered_grace_period` | `expires_at` より後の `grace_period_expires_at`。リクエストには `billing_issue_detected_at` も必要です。 |
+| `subscription_deferred` | サブスクリプションがアクティブな状態での、より遅い `expires_at` |
+| `subscription_expired` | `expires_at` の日付が過ぎた後に送信される `renew_status`: `false` |
 
 ## 結果の検証 \{#validation-of-the-result\}
 

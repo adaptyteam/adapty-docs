@@ -1,298 +1,380 @@
 ---
-title: "Event flow'ları"
-description: "Adapty'de abonelik event flow'larının ayrıntılı şemalarını keşfedin. Abonelik olaylarının nasıl oluşturulduğunu ve entegrasyonlara nasıl gönderildiğini öğrenin; müşterilerinizin yolculuklarındaki önemli anları takip edin."
-metadataTitle: "Adapty'de Event Flow'larını Anlamak: Şemalar ve Senaryolar | Adapty Dokümanları"
+title: "Etkinlik zaman çizelgeleri"
+description: "Bir müşteri abonelik satın aldığında, yenilediğinde, iptal ettiğinde veya değiştirdiğinde Adapty'nin hangi abonelik etkinliklerini ve hangi sırayla gönderdiğini görün."
+metadataTitle: "Abonelik etkinlik zaman çizelgeleri | Adapty Dokümanları"
 keywords: ['refund', 'trial', 'restore', 'events', 'event']
 rank: 70
 ---
 
-Tek bir işlem çoğunlukla birden fazla olay üretir. Örneğin, ilk satın alma hem **Subscription started** hem de **Access level updated** olaylarını gönderir. Aşağıdaki diyagramlar, bir kullanıcı abone olduğunda, iptal ettiğinde veya yeniden aktifleştirdiğinde Adapty'nin ne gönderdiğini ve hangi sırayla gönderdiğini göstermektedir.
+Tek bir kullanıcı eylemi genellikle birçok Adapty olayı üretir. Örneğin, yeni bir abonelik hem [**Subscription started**](events#subscription_started) hem de [**Access level updated**](events#access_level_updated) olaylarını tetikler. Aşağıdaki diyagramlar, bir müşteri abonelik satın aldığında, yenilediğinde, iptal ettiğinde veya değiştirdiğinde Adapty'nin hangi olayları ve hangi sırayla gönderdiğini göstermektedir. Kullanıcılarınızın hangi olayları tetiklediğini görmek için [Event Feed](event-feed) sayfasını açın.
 
-## Diyagramlar nasıl okunur \{#how-to-read-the-diagrams\}
+## Kurallar ve sınırlamalar \{#rules-and-limitations\}
 
-- **Zamanlama.** Apple, bir abonelik için başlamadan veya yenilenmeden birkaç saat önce ücret tahsil eder. Bu boşluğu göstermek, hangi olayları aldığınızı değiştirmeksizin her diyagrama bir adım eklerdi; bu nedenle diyagramlar ödeme ve başlangıcı bir arada gösterir.
-- **Sıra.** Tek bir işlemden gelen olaylar aynı anda ulaşır. Bir diyagramın bunları belirli bir sıraya koyması gerekir; ancak [Event Feed](event-feed) sayfanız bunları farklı bir sırayla listeleyebilir ve her ikisi de eşit ölçüde doğrudur.
-- **Kapsam.** Bir mağaza bildirimi, gösterilen her olayı tetikler. [Sentetik olaylar](events#synthetic-events) görünmez: Adapty bunları zamanlayıcıyla gönderir ve gecikme süresi entegrasyona göre değiştiğinden bir dizide sabit bir yerleri yoktur.
+- **Zamanlama.** App Store bir aboneliği faturalandırma dönemi sona ermeden 24 saat öncesine kadar yenileyebilir; bu nedenle [**Subscription renewed**](events#subscription_renewed) ve [**Trial converted**](events#trial_converted) erken gelebilir. Diyagramlar ödemeyi ve dönemin başlangıcını birlikte gösterir.
+- **Sıralama.** Tek bir işlem birden fazla event tetiklerse bunlar herhangi bir sırayla gelebilir. Diyagramlar bunları belirli bir sırayla gösterir; [Event Feed](event-feed)'inizde farklı bir sırada listelenebilirler.
+- **Kapsam.** Adapty bir satın alma, yenileme veya iptal hakkında store bildiriminden, uygulamanızdaki Adapty SDK'sından ya da [Server-side API](getting-started-with-server-side-api)'dan bilgi alır. Diyagramlar bu değişikliklerin tetiklediği eventleri gösterir. [Sentetik eventler](events#synthetic-events) yer almaz: Adapty bunları bir zamanlayıcıyla gönderir ve gecikme her entegrasyona göre farklılık gösterdiğinden bir dizide sabit bir yerleri yoktur.
+- **Süre sonu erişimi.** Adapty, [**Access level updated**](events#access_level_updated) eventini bir işlem veya store bildirimi access level'ı değiştirdiğinde gönderir; süre sonu tarihi geçtiğinde değil. App Store abonelikleri için Apple'ın süre sonu bildirimi genellikle bir tane üretir. Google Play abonelikleri için süre sonunda access level değişmediğinden, [**Subscription expired (churned)**](events#subscription_expired) veya [**Trial expired**](events#trial_expired) sonrasında **Access level updated** gelmez. Erişimin ne zaman sona ereceğini öğrenmek için `expires_at` değerini okuyun.
+- **Entegrasyon kısıtlamaları.** Her entegrasyon tüm eventleri almaz.
+  - Bir event iletmek için entegrasyon ayarlarından [etkinleştirin](events#event-list).
+  - **Access level updated** eventi yalnızca [webhook](webhook)'larınıza ulaşır.
+  - Son iki haftaya ait tüm eventleri görüntülemek için [Event Feed](event-feed)'i açın.
+  - [Hiçbir kullanıcıyla ilişkilendirilemeyen](how-profiles-work#transactions-without-profiles) eventler Event Feed'de görünmez ve webhook gibi gerçek zamanlı entegrasyonlara hiçbir zaman ulaşmaz. **Include events without profile** seçeneğini etkinleştirerek bunları [Google Cloud Storage](google-cloud-storage) ve [Amazon S3](s3-exports) dışa aktarmalarına dahil edebilirsiniz.
 
-## Abonelik Yaşam Döngüsü \{#subscription-lifecycle\}
+## Abonelik yaşam döngüsü \{#subscription-lifecycle\}
 
-### İlk Satın Alma Akışı \{#initial-purchase-flow\}
+### İlk Satın Alma \{#initial-purchase\}
 
-Bu akış, bir müşteri deneme süresi olmadan ilk kez abonelik satın aldığında gerçekleşir. Bu durumda aşağıdaki olaylar oluşturulur:
+Bir müşteri deneme süresi olmadan yeni bir abonelik başlattığında, Adapty şunları gönderir:
 
-- **Subscription started**
-- **Access level updated**: kullanıcıya erişim izni vermek için
+- [**Subscription started**](events#subscription_started)
+- [**Access level updated**](events#access_level_updated) erişim sağlamak için
 
-Abonelik yenileme tarihi geldiğinde abonelik yenilenir. Bu durumda aşağıdaki olaylar oluşturulur:
+Yeni abonelik sayılma koşulları mağazaya göre değişir:
 
-- **Subscription renewal**: aboneliğin yeni bir dönemini başlatmak için
-- **Access level updated**: aboneliğin son kullanma tarihini güncelleyerek erişimi bir dönem daha uzatmak için
+- App Store abonelikleri için, bir müşterinin tek bir abonelik grubundaki tüm satın almaları, süresi dolduktan sonra bile aynı aboneliğe aittir. Bu nedenle Adapty, **Subscription started** olayını yalnızca gruptaki ilk satın alma için gönderir.
+- Google Play ve web satın almaları için, her yeni satın alma yeni bir abonelik başlatır. Bu nedenle Adapty, eski aboneliğin süresi dolduktan sonra yapılan yeniden satın alımlar dahil her biri için **Subscription started** gönderir.
 
-Ödemenin başarısız olduğu veya kullanıcının yenilemeyi iptal ettiği durumlar sırasıyla [Ödeme Sorunu Sonuç Akışı](event-flows#billing-issue-outcome-flow) ve [Abonelik İptal Akışı](event-flows#subscription-cancellation-flow) bölümlerinde açıklanmaktadır.
+[Süresi dolduktan sonra yeniden satın alma](#repurchase-after-expiry) bölümünde, yeniden satın alma olayları listelenmektedir.
 
-<ZoomImage id="Initial_Purchase_Flow.webp" width="700px" alt="Initial Purchase Flow diagram" />
+Her yenilemede Adapty şunları gönderir:
 
-### Abonelik İptal Flow'u \{#subscription-cancellation-flow\}
+- [**Subscription renewed**](events#subscription_renewed) ile yeni bir abonelik dönemi başlatılır
+- **Access level updated** ile bir dönem daha erişim uzatılır
 
-Bir kullanıcı aboneliğini iptal ettiğinde, aşağıdaki olaylar oluşturulur:
+Yenileme ödemesi başarısız olursa [fatura sorunu sırası](#billing-issues) başlar. Kullanıcı otomatik yenilemeyi kapatırsa [iptal sırası](#subscription-cancellation) başlar.
 
-- **Subscription renewal canceled**: Aboneliğin mevcut dönemin sonuna kadar aktif kalacağını, ardından kullanıcının erişimini kaybedeceğini belirtir
-- **Access level updated** olayı, erişim için otomatik yenilemeyi devre dışı bırakmak amacıyla oluşturulur
+<ZoomImage id="Initial_Purchase_Flow.webp" width="700px" alt="İlk satın alma ve yenileme için olaylar" />
 
-Abonelik sona erdiğinde, aboneliğin bitişini işaretlemek için **Subscription expired (churned)** olayı tetiklenir.
+### Abonelik iptali \{#subscription-cancellation\}
 
-<ZoomImage id="Subscription_Cancellation_Flow.webp" width="700px" alt="Subscription Cancellation Flow diagram" />
+Bir kullanıcı otomatik yenilemeyi kapattığında Adapty şunları gönderir:
 
-Bir iade onaylanırsa, aşağıdaki olay **Subscription expired (churned)** yerine geçer:
+- Aboneliğin yenilenmeyeceğini belirtmek için [**Subscription renewal canceled**](events#subscription_renewal_cancelled)
+- Erişimin yenilenmeyeceğini belirtmek için [**Access level updated**](events#access_level_updated)
 
-- **Subscription refunded**: aboneliği sonlandırır ve iade ayrıntılarını sağlar
+Kullanıcı, mevcut dönemin sonuna kadar erişimini korur. Dönem sona erdiğinde Adapty, [**Subscription expired (churned)**](events#subscription_expired) gönderir. Bu dönem bitmeden önce bir iade gerçekleşirse Adapty bunun yerine [iade eventlarını](#refunds) gönderir.
 
-<ZoomImage id="Subscription_Cancellation_Flow_with_a_Refund.webp" width="700px" alt="Subscription Cancellation Flow with a Refund diagram" />
+[12 aylık taahhüt planı](app-store-12-month-commitment) için otomatik yenilemeyi kapatmak yalnızca bir sonraki taahhüdü iptal eder. Abone, mevcut taahhüt sona erene kadar aylık ödeme yapmaya ve erişimini sürdürmeye devam eder:
 
-Stripe'ta bir abonelik kalan süre atlanarak anında iptal edilebilir. Bu durumda tüm olaylar eş zamanlı olarak oluşturulur:
+- Adapty, kullanıcı otomatik yenilemeyi kapattığında bir kez **Subscription renewal canceled** gönderir.
+- Adapty, kalan her aylık ödeme için [**Subscription renewed**](events#subscription_renewed) gönderir.
+- Adapty, taahhüt sona erdiğinde **Subscription expired (churned)** gönderir.
 
-- **Subscription renewal cancelled**
+[Taahhüt planı makalesindeki Abonelik etkinlikleri](app-store-12-month-commitment#subscription-events), tüm etkinlik farklılıklarını listeler.
+
+<ZoomImage id="Subscription_Cancellation_Flow.webp" width="700px" alt="İptal için etkinlikler" />
+
+Web satın alımlarında aboneliği anında iptal edebilirsiniz: kullanıcı, ödenen dönemin sonunu beklemeden erişimini hemen kaybeder. Bu durumda Adapty aynı anda şu etkinlikleri oluşturur:
+
+- **Subscription renewal canceled**
 - **Subscription expired (churned)**
-- **Access Level updated**: kullanıcının erişimini kaldırır
+- **Access level updated** — kullanıcının erişimini kaldırmak için
 
-Eğer bir iade onaylanırsa, onaylandığında **Subscription refunded** eventi de tetiklenir.
+<ZoomImage id="Subscription_Immediate_Cancellation_Flow.webp" width="700px" alt="Bir web satın alımının anında iptaline ilişkin olaylar" />
 
-<ZoomImage id="Subscription_Immediate_Cancellation_Flow.webp" width="700px" alt="Subscription Immediate Cancellation Flow diagram" />
+### Geri Ödemeler \{#refunds\}
 
-### Abonelik Yeniden Etkinleştirme Akışı \{#subscription-reactivation-flow\}
+Bir geri ödeme yapıldığında Adapty şunları gönderir:
 
-Bir kullanıcı aboneliğini iptal ederse, abonelik sona erer ve kullanıcı daha sonra aynı aboneliği yeniden satın alırsa, bir **Subscription renewed** olayı oluşturulur. Erişimde bir kesinti olsa bile Adapty, bunu `vendor_original_transaction_id` ile bağlantılı tek bir işlem zinciri olarak değerlendirir. Dolayısıyla yeniden satın alma, bir yenileme olarak kabul edilir.
+- [**Subscription refunded**](events#subscription_refunded). [Gelir özellikleri](webhook-event-types-and-fields#event-properties) geri ödenen tutarı (negatif olarak) içerir.
+- Erişimi iptal etmek için [**Access level updated**](events#access_level_updated)
 
-**Access level updated** olayları iki kez oluşturulur:
+Adapty'nin [**Subscription expired (churned)**](events#subscription_expired) gönderip göndermeyeceği geri ödemenin ne zaman gerçekleştiğine bağlıdır:
 
-- abonelik sona erdiğinde kullanıcının erişimini iptal etmek için
-- abonelik yeniden satın alındığında erişim vermek için
+- Abonelik sona ermeden önce: Adapty, **Subscription expired (churned)** yerine **Subscription refunded** gönderir.
+- Abonelik sona erdikten sonra, örneğin anında iptal durumunda: Adapty, daha önce gönderilen **Subscription expired (churned)**'e ek olarak **Subscription refunded** gönderir.
 
-<ZoomImage id="Subscription_Rejoin_Flow.webp" width="700px" alt="Abonelik Yeniden Katılma Akışı diyagramı" />
+<ZoomImage id="Subscription_Cancellation_Flow_with_a_Refund.webp" width="700px" alt="Abonelik sona ermeden önce yapılan iade için olaylar" />
 
-### Abonelik Duraklatma Akışı (Yalnızca Android) \{#subscription-pause-flow-android-only\}
+Bazı iadeler yalnızca ödemenin bir bölümünü kapsar:
 
-Bu akış, bir kullanıcının Android'de aboneliğini duraklatıp daha sonra devam ettirmesi durumunda geçerlidir.
+- App Store'da bir abone yükseltme yaptığında, Apple eski aboneliğin kullanılmamış kısmını iade eder. [Anlık ürün değişiklikleri](#immediate-product-change) olayları listeler.
+- Google Play'de dönemi sona ermiş bir ödeme için iade yaparsanız, Adapty iade işlemini kaydetmez. Herhangi bir olay oluşmaz ve ödeme tam tutarını korur.
+- Stripe ödemesini kısmen iade ederseniz, Adapty [iade işlemini kaydetmez](stripe#refunds). Herhangi bir olay oluşmaz ve ödeme Adapty analizlerinde tam tutarını korur.
+- Paddle ödemesini kısmen iade ederseniz, Adapty her kısmi iade için bir **Subscription refunded** olayı gönderir. Olayın gelir özellikleri iade edilen tutarı (negatif olarak) içerir.
 
-Aboneliği duraklatmanın etkileri hemen gerçekleşmez. Kullanıcı bir aboneliği yenilenmeden önce duraklatırsa, abonelik aktif kalmaya devam eder ve kullanıcı mevcut fatura döneminin sonuna kadar ücretli erişimini korur.
+Kısmi bir iade sonrasında, kullanıcının erişimi mağazaya göre değişir:
 
-1. Kullanıcı bir aboneliği duraklatığında **Subscription paused (Android only)** etkinliği tetiklenir.
-2. Abonelik döneminin sonunda Adapty, kullanıcının erişimini iptal etmek için **Access level updated** etkinliğini tetikler.
-3. Kullanıcı aboneliği yeniden başlattığında şu etkinlikler tetiklenir:
+- App Store abonelikleri için ödemeyi kendiniz iade edemezsiniz: müşteriler Apple'dan iade talep eder. Adapty'nin [Refund Saver](refund-saver) özelliğini kullanıyorsanız, bu özellik Apple'ın yalnızca faturalandırma döneminin kullanılmayan kısmını iade etmesini önerebilir. Apple tam veya orantılı bir iade onayladığında, iade edilen ödemeyi iptal eder ve kullanıcı erişimini kaybeder.
+- Google Play abonelikleri için devam eden faturalandırma dönemine ait ödemeyi iade ederseniz, Google [aboneliği iptal eder](https://support.google.com/googleplay/android-developer/answer/2741495) ve kullanıcı erişimini hemen kaybeder. Zaten sona ermiş bir faturalandırma dönemine ait ödemeyi iade ederseniz bu işlem mevcut abonelik durumunu etkilemez.
+- Web satın alımları için kısmi iade yalnızca parayı geri öder. Abonelik çalışmaya devam eder, kullanıcı erişimini korur ve Adapty **Access level updated** göndermez. Adapty aboneliği sizin adınıza iptal edemez: [Stripe](https://docs.stripe.com/billing/subscriptions/cancel) veya [Paddle](https://developer.paddle.com/build/subscriptions/cancel-subscriptions) kontrol panelinden manuel olarak iptal edin ya da API'leri aracılığıyla iptal işlemini otomatikleştirin. Stripe Dashboard'da iptal ve iade işlemini tek adımda yapabilirsiniz.
 
-    - **Subscription renewed**
-    - Kullanıcının erişimini geri yüklemek için **Access level updated**
+[Sunucu Tarafı API](api-adapty/operations/revokeAccessLevel) aracılığıyla access level'ı iptal ederseniz, faturalama devam eder ve bir sonraki yenileme erişimi geri yükler.
 
-Bu abonelikler, aynı **vendor_original_transaction_id** ile bağlantılı olarak aynı işlem zincirinde yer alır.
+### Süresi Dolduktan Sonra Yeniden Satın Alma \{#repurchase-after-expiry\}
 
-<ZoomImage id="Subscription_Paused_Flow.webp" width="700px" alt="Abonelik Duraklatma Akışı diyagramı" />
+Bir abonelik sona erer ve kullanıcı daha sonra tekrar abone olursa, tetiklenecek event satın alınan ürüne göre değişir:
 
-## Trial Akışları \{#trial-flows\}
+- Kullanıcının daha önce abone olduğu bir abonelik grubundaki App Store ürünü: Adapty, süre farklı olsa bile [**Subscription renewed**](events#subscription_renewed) gönderir. Satın alma işlemi eski `original_transaction_id`'yi korur.
+- Başka bir gruptaki App Store ürünü: Adapty, ürün aynı access level'ı açılıyor olsa bile [**Subscription started**](events#subscription_started) gönderir.
+- Herhangi bir Google Play veya web satın alımı: Adapty **Subscription started** gönderir.
 
-Uygulamanızda deneme süresi kullanıyorsanız, deneme süresine ilişkin ek etkinlikler alırsınız.
+Adapty ayrıca erişimi yeniden vermek için [**Access level updated**](events#access_level_updated) gönderir.
 
-### Başarılı Dönüşümle Biten Deneme Süresi Flow'u \{#trial-with-successful-conversion-flow\}
+<ZoomImage id="Subscription_Rejoin_Flow.webp" width="700px" alt="Süresi dolduktan sonra yeniden satın alma için olaylar: App Store" />
 
-En yaygın flow, kullanıcının deneme süresi başlatması, kredi kartı bilgilerini girmesi ve deneme süresi sonunda standart aboneliğe başarıyla geçmesiyle gerçekleşir. Bu durumda, deneme süresi başlangıcında aşağıdaki eventler oluşturulur:
+<ZoomImage id="Subscription_Rejoin_Flow_Google_Play_and_Web.webp" width="700px" alt="Süresi dolduktan sonra yeniden satın alma için olaylar: Google Play ve web satın almaları" />
 
-- **Trial started** — deneme süresinin başladığını işaretler
-- **Access level updated** — erişim izni verir
+### Abonelik duraklatma (yalnızca Google Play) \{#subscription-pause-google-play-only\}
 
-**Trial converted** eventi ise standart abonelik başladığında oluşturulur.
+Bir Google Play abonesi, aboneliğini duraklatabilir. Duraklatma, mevcut faturalama dönemi sona erdiğinde başlar; bu nedenle kullanıcı o tarihe kadar erişimini korur.
 
-<ZoomImage id="Trial_Flow_with_Successful_Conversion.webp" width="700px" alt="Başarılı Dönüşümle Biten Deneme Süresi akış diyagramı" />
+1. Duraklatma başladığında Adapty şunları gönderir:
+   - [**Abonelik duraklatıldı (yalnızca Android)**](events#subscription_paused)
+   - [**Access level updated**](events#access_level_updated) — erişimi iptal etmek için
+2. Abonelik devam ettiğinde Adapty şunları gönderir:
+   - [**Subscription renewed**](events#subscription_renewed)
+   - **Access level updated** — erişimi geri yüklemek için
 
-### Başarılı Dönüşüm Olmadan Deneme Süresi Flow'u \{#trial-without-successful-conversion-flow\}
+Yenileme işlemi, aboneliğin `original_transaction_id` değerini korur.
 
-Bir kullanıcı deneme süresi aboneliğe dönüşmeden önce iptal ederse, iptal anında aşağıdaki olaylar oluşturulur:
+<ZoomImage id="Subscription_Paused_Flow.webp" width="700px" alt="Abonelik duraklatma olayları" />
 
-- **Trial renewal cancelled**: deneme süresinin aboneliğe otomatik dönüşümünü devre dışı bırakmak için
-- **Access level updated**: erişim yenilemeyi devre dışı bırakmak için
+## Denemeler \{#trials\}
 
-Kullanıcı, deneme süresinin sonuna kadar erişime sahip olur; bu noktada deneme süresinin bitişini işaretlemek için **Trial expired** olayı oluşturulur.
+### Dönüşümle sonuçlanan deneme süresi \{#trial-that-leads-to-conversion\}
 
-<ZoomImage id="Trial_Flow_without_Successful_Conversion.webp" width="700px" alt="Başarılı Dönüşüm Olmadan Deneme Süresi Flow'u diyagramı" />
+Bir kullanıcı deneme süresini başlattığında Adapty şunları gönderir:
 
-### Süresi Dolmuş Deneme Sonrası Abonelik Yeniden Etkinleştirme Akışı \{#subscription-reactivation-after-expired-trial-flow\}
+- [**Trial started**](events#trial_started)
+- [**Access level updated**](events#access_level_updated) — deneme süresi boyunca erişim sağlamak için
 
-Bir deneme süresi (faturalandırma sorunu veya iptal nedeniyle) sona ererse ve kullanıcı daha sonra bir abonelik satın alırsa, şu olaylar oluşturulur:
+Deneme süresi sona erdiğinde ve mağaza kullanıcıdan ilk dönem için ücret aldığında Adapty şunları gönderir:
 
-- Kullanıcıya erişim vermek için **Access level updated**
-- **Trial converted**
+- [**Trial converted**](events#trial_converted)
+- **Access level updated** — erişimi abonelik süresi için uzatmak amacıyla
 
-Deneme ile abonelik arasında bir boşluk olsa bile Adapty, `vendor_original_transaction_id` kullanarak ikisini birbirine bağlar. Bu dönüşüm, sıfır fiyatlı bir denemeyle başlayan kesintisiz bir işlem zincirinin parçası olarak değerlendirilir. Bu nedenle **Subscription started** yerine **Trial converted** olayı oluşturulur.
+<ZoomImage id="Trial_Flow_with_Successful_Conversion.webp" width="700px" alt="Aboneliğe dönüşen bir deneme süresine ait etkinlikler" />
 
-<ZoomImage id="Subscription_Reactivation_Flow_after_Expired_Trial.webp" width="700px" alt="Süresi Dolmuş Deneme Sonrası Abonelik Yeniden Etkinleştirme Akışı diyagramı" />
+### İptalyle Sonuçlanan Deneme \{#trial-that-leads-to-a-cancellation\}
 
-## Ürün Değişiklikleri \{#product-changes\}
+Kullanıcı deneme süresi bitmeden otomatik yenilemeyi kapatırsa Adapty şunları gönderir:
 
-Bu bölüm, aktif aboneliklerde yapılan değişiklikleri kapsar; yükseltmeler, düşürmeler veya başka bir gruptan ürün satın alımları gibi.
+- [**Trial renewal canceled**](events#trial_renewal_cancelled) — denemenin dönüşüm sağlamayacağını belirtmek için
+- [**Access level updated**](events#access_level_updated) — erişimin yenilenmeyeceğini belirtmek için
 
-### Anlık Ürün Değişikliği Akışı \{#immediate-product-change-flow\}
+Kullanıcı, deneme süresi bitene kadar erişimini korur. Süre bittiğinde Adapty [**Trial expired**](events#trial_expired) gönderir.
 
-Bir kullanıcı ürün değiştirdiğinde, abonelik sona ermeden önce bu değişiklik sistemde anlık olarak uygulanabilir (çoğunlukla bir ürünün yükseltilmesi veya değiştirilmesi durumunda). Bu durumda, ürün değişikliği anında:
+<ZoomImage id="Trial_Flow_without_Successful_Conversion.webp" width="700px" alt="Events for a canceled trial" />
 
-- Access level değişir ve iki **Access level updated** olayı oluşturulur:
-  1. Birinci ürüne erişimi kaldırmak için.
-  2. İkinci ürüne erişim vermek için.
-- Eski abonelik sona erer ve iade yapılır (**Subscription refunded** olayı `cancellation_reason` = `upgraded` ile oluşturulur). Dikkat: **Subscription expired (churned)** olayı oluşturulmaz; bunun yerine **Subscription refunded** olayı kullanılır.
-- Yeni abonelik başlar (yeni ürün için **Subscription started** olayı oluşturulur).
+### Süresi Dolmuş Deneme Sonrası Satın Alma \{#purchase-after-an-expired-trial\}
 
-<ZoomImage id="Immediate_Product_Change_Flow_Upgrade.webp" width="700px" alt="Immediate Product Change Flow Upgrade diagram" />
+Deneme süresi dolarsa ve kullanıcı daha sonra abone olursa, gönderilen event satın alınan ürüne göre değişir:
 
-Kullanıcı aboneliği düşürürse, ilk abonelik ödenen dönemin sonuna kadar devam eder ve abonelik sona erdiğinde daha düşük kademeli yeni bir abonelikle değiştirilir. Bu durumda, yalnızca erişimin otomatik yenilenmesini devre dışı bırakmak için **Access level updated** eventi anında oluşturulur. Diğer tüm eventler, aboneliğin fiilen değiştirildiği anda oluşturulur:
+- Denemenin abonelik grubundan bir App Store ürünü: Adapty, süre farklı olsa bile [**Trial converted**](events#trial_converted) event'ini gönderir. Satın alma, denemenin `original_transaction_id` değerini korur.
+- Başka bir gruptan bir App Store ürünü: Ürün aynı access level'ı açsa bile Adapty, [**Subscription started**](events#subscription_started) event'ini gönderir.
+- Herhangi bir Google Play veya web satın alımı: Adapty **Subscription started** event'ini gönderir.
 
-- İkinci ürüne erişim vermek için başka bir **Access level updated** olayı oluşturulur.
-- Birinci ürünün aboneliğini sonlandırmak için **Subscription expired (churned)** olayı oluşturulur.
-- Yeni ürün için yeni bir abonelik başlatmak amacıyla **Subscription started** olayı oluşturulur.
+Adapty ayrıca erişimi yeniden vermek için [**Access level updated**](events#access_level_updated) gönderir.
 
-<ZoomImage id="Delayed_Product_Change_Downgrade.webp" width="700px" alt="Delayed Product Change Downgrade diagram" />
+<ZoomImage id="Subscription_Reactivation_Flow_after_Expired_Trial.webp" width="700px" alt="Süresi dolmuş deneme sonrası satın alma olayları: App Store" />
 
-### Gecikmeli Ürün Değişim Akışı \{#delayed-product-change-flow\}
+<ZoomImage id="Subscription_Reactivation_Flow_after_Expired_Trial_Google_Play_and_Web.webp" width="700px" alt="Süresi dolmuş deneme sonrası satın alma olayları: Google Play ve web satın alımları" />
 
-Kullanıcının ürünü abonelik yenileme anında değiştirdiği bir varyant da mevcuttur. Bu varyant bir öncekine çok benzer: eski ürün için otomatik yenilemeyi devre dışı bırakmak amacıyla tek bir **Access level updated** eventi hemen oluşturulur. Diğer tüm eventler, kullanıcının aboneliği değiştirdiği ve bu değişikliğin sistemde yansıtıldığı anda oluşturulur:
+### Ücretli başlangıç teklifi \{#paid-introductory-offer\}
 
-- İkinci ürüne erişim vermek için yeni bir **Access level updated** olayı oluşturulur.
-- İlk ürünün aboneliğini sonlandırmak için **Subscription expired (churned)** olayı oluşturulur.
-- Yeni ürün için yeni bir abonelik başlatmak üzere **Subscription started** olayı oluşturulur.
+Ücretli bir başlangıç teklifi (kullandıkça öde veya peşin öde) deneme süresi olmadığından herhangi bir deneme etkinliği oluşturmaz. Kullanıcı teklif içeren bir abonelik satın aldığında Adapty şunları gönderir:
 
-<ZoomImage id="Product_Change_on_Renewal_Flow.webp" width="700px" alt="Yenileme Akışında Ürün Değişikliği diyagramı" />
+- [**Subscription started**](events#subscription_started): `store_offer_category` değeri `introductory` olarak ayarlanmış şekilde
+- [**Access level updated**](events#access_level_updated): kullanıcıya erişim sağlamak için
 
-## Ödeme Sorunu Sonuç Akışı \{#billing-issue-outcome-flow\}
+Teklifin fiyatı veya tam fiyattan yapılan sonraki her ödeme, bir [**Subscription renewed**](events#subscription_renewed) etkinliği oluşturur.
 
-Deneme süresini dönüştürme veya aboneliği yenileme girişimleri bir ödeme sorunu nedeniyle başarısız olursa, bundan sonra ne olacağı ek sürenin etkin olup olmadığına bağlıdır.
+## Ürün değişiklikleri \{#product-changes\}
 
-Ek süre etkinken ödeme başarılı olursa deneme süresi dönüşür ya da abonelik yenilenir. Başarısız olursa uygulama mağazası kullanıcıyı abonelik için ücretlendirmeye çalışmaya devam eder; yine başarısız olursa uygulama mağazası deneme süresini veya aboneliği kendisi sonlandırır.
+Bir ürün değişikliği, aktif bir aboneliği başka bir ürüne geçirir: aynı abonelik grubu içinde yükseltme, düşürme veya yan geçiş. App Store abonelikleri için başka bir gruptan yapılan satın alma, ikinci ve ayrı bir abonelik başlatır.
 
-Bu nedenle, ödeme sorununun yaşandığı anda Adapty'de aşağıdaki olaylar oluşturulur:
+Bir ürün değişikliği yürürlüğe girdiğinde Adapty, bir veya daha fazla [**Access level updated**](events#access_level_updated) olayı gönderir:
 
-- **Billing issue detected**
-- **Entered grace period** (ek süre etkinleştirilmişse)
-- **Access level updated** (ek süre sonuna kadar erişim sağlamak için)
+- Eski ve yeni ürün aynı access level'ı açıyorsa, Adapty tek bir olay gönderir: access level artık yeni üründen gelir ve yeni bir son kullanma tarihi içerir.
+- Ürünler farklı access level'ları açıyorsa, Adapty iki olay gönderir: biri eski access level'ı kaldıran, diğeri yeni olanı veren.
 
-Ödeme daha sonra başarılı olursa, Adapty bir **Trial converted** veya **Subscription renewed** olayı kaydeder ve kullanıcı erişimini kaybetmez.
+### Anlık ürün değişikliği \{#immediate-product-change\}
 
-Ödeme sonunda başarısız olur ve uygulama mağazası aboneliği iptal ederse, Adapty şu olayları oluşturur:
+Bir ürün değişikliği, mevcut dönem sona ermeden hemen geçerli olabilir. Bu durum genellikle yükseltmelerde yaşanır. Bu durumda, değişiklik anında şu olaylar tetiklenir:
 
-- **Trial expired** veya **Subscription expired (churned)** — `cancellation_reason: billing_error` ile
-- **Access level updated** (kullanıcının erişimini iptal etmek için)
+- App Store abonelikleri için:
+  - Apple, eski aboneliğin kullanılmayan kısmını iade eder. Eski abonelik, `cancellation_reason` = `upgraded` ile [**Subscription refunded**](events#subscription_refunded) olayını tetikler. Olayın [gelir özellikleri](webhook-event-types-and-fields#event-properties) iade edilen tutarı (negatif) içerir. Adapty, eski abonelik için [**Subscription expired (churned)**](events#subscription_expired) olayı göndermez.
+  - Yeni ürün, yeni bir abonelik olarak **sayılmaz**. İlk ödeme, [**Subscription renewed**](events#subscription_renewed) olayını tetikler; eski ürün deneme süresindeyse [**Trial converted**](events#trial_converted) olayını tetikler.
+- Stripe abonelikleri için olaylar, Stripe'ın değişikliği ne zaman faturaladığına bağlıdır:
+  - Stripe değişikliği hemen faturalandırırsa (örneğin faturalama aralığı değiştiğinde), eski abonelik `cancellation_reason` = `upgraded` ve `0` gelir ile **Subscription refunded** olayını tetikler. Yeni ürün, **Subscription started** yerine **Subscription renewed** olayını tetikler; eski ürün deneme süresindeyse **Trial converted** olayını tetikler. Adapty, eski abonelik için **Subscription expired (churned)** olayı göndermez.
+  - Aksi takdirde, değişiklik anında hiçbir olay tetiklenmez. Bir sonraki yenilemede yeni ürün **Subscription renewed** olayını tetikler.
+- Google Play abonelikleri için:
+  - Eski satın alma, [**Subscription renewal canceled**](events#subscription_renewal_cancelled) olayını tetikler.
+  - Eski satın alma, `cancellation_reason` = `upgraded` ile **Subscription expired (churned)** olayını tetikler. Adapty, **Subscription refunded** olayı göndermez.
+  - Yeni ürün yeni bir abonelik başlatır ve ilk ödemeyle birlikte [**Subscription started**](events#subscription_started) olayını tetikler. Aktif [değiştirme modu](https://developer.android.com/google/play/billing/subscriptions#replacement-modes), olayın gelirini belirler.
 
-<ZoomImage id="Billing_Issue_Outcome_Flow_with_Grace_Period.webp" width="700px" alt="Billing Issue Outcome Flow with Grace Period diagram" />
+Bir App Store kullanıcısı ücretsiz deneme süresi sırasında aynı abonelik grubundaki başka bir ürüne geçiş yaparsa, App Store denemeyi sona erdirir. Deneme için Adapty, `cancellation_reason` = `upgraded` ile **Subscription refunded** gönderir. Deneme için herhangi bir ücret alınmadığından, iade edilen tutar `0`'dır. Yeni ürün aynı access level'ı açıyorsa, kullanıcı bu ürün üzerinden erişimini sürdürür; bu nedenle sunucunuz bu etkinliği aldığında erişimi iptal etmeyin.
 
-Ek süre olmadan, Ödeme Yeniden Deneme Süresi (uygulama mağazasının kullanıcıdan ücret almaya devam ettiği süre) hemen başlar.
+<ZoomImage id="Immediate_Product_Change_Flow_Upgrade.webp" width="700px" alt="Events for an immediate product change: App Store" />
 
-Ödeme, ek sürenin sonuna kadar hiçbir zaman başarılı olmazsa akış aynıdır: uygulama mağazası aboneliği otomatik olarak sonlandırdığında aynı olaylar oluşturulur:
+<ZoomImage id="Immediate_Product_Change_Flow_Upgrade_Stripe.webp" width="700px" alt="Anlık ürün değişikliği için olaylar: Stripe" />
 
-- `cancellation_reason` değeri `billing_error` olan **Trial expired** veya **Subscription expired (churned)** olayı
+<ZoomImage id="Immediate_Product_Change_Flow_Upgrade_Google_Play.webp" width="700px" alt="Anlık ürün değişikliği için olaylar: Google Play" />
 
-- Kullanıcının erişimini iptal etmek için **Access level** güncellendi
+### Bir sonraki yenilemede ürün değişikliği \{#product-change-at-the-next-renewal\}
 
-<ZoomImage id="Billing_Issue_Outcome_Flow_without_Grace_Period.webp" width="700px" alt="Ek süre olmadan Fatura Sorunu Sonuç Akışı diyagramı" />
+Aşağıdaki durumlarda ürün değişikliği bir sonraki yenilemede geçerli olur:
 
-## Kullanıcı Hesapları Arasında Satın Almaları Paylaşma Akışları \{#sharing-purchases-across-user-accounts-flows\}
+- App Store abonelikleri için: düşürme (downgrade) veya aynı seviyedeki farklı süreli bir aboneliğe geçiş (crossgrade).
+- Google Play abonelikleri için: `DEFERRED` [değiştirme moduyla](https://developer.android.com/google/play/billing/subscriptions#replacement-modes) yapılan değişiklik.
 
-Bir <InlineTooltip tooltip="Customer User ID">[iOS](identifying-users#set-customer-user-id-on-configuration), [Android](android-identifying-users#setting-customer-user-id-on-configuration), [React Native](react-native-identifying-users#setting-customer-user-id-on-configuration), [Flutter](flutter-identifying-users#setting-customer-user-id-on-configuration) ve [Unity](unity-identifying-users#setting-customer-user-id-on-configuration)</InlineTooltip>, zaten farklı bir <InlineTooltip tooltip="Customer User ID">[iOS](identifying-users#set-customer-user-id-on-configuration), [Android](android-identifying-users#setting-customer-user-id-on-configuration), [React Native](react-native-identifying-users#setting-customer-user-id-on-configuration), [Flutter](flutter-identifying-users#setting-customer-user-id-on-configuration) ve [Unity](unity-identifying-users#setting-customer-user-id-on-configuration)</InlineTooltip>'ye bağlı bir aboneliği geri yüklemeye veya uzatmaya çalıştığında, Adapty'nin **Sharing paid access between user accounts** ayarı erişimin nasıl yönetileceğini belirler. Akış, seçilen seçeneğe göre değişir.
+App Store abonelikleri için değişiklik zamanlandığında, [**Access level updated**](events#access_level_updated) dahil hiçbir event gönderilmez: otomatik yenileme açık kalır ve yalnızca bir sonraki yenilemedeki ürün değişir. Değişiklik yenileme anında geçerli olur. Ardından Adapty, **Access level updated** ve yeni ürünün ilk ödemesi için [**Subscription renewed**](events#subscription_renewed) eventlerini gönderir. Eski ürün için [**Subscription expired (churned)**](events#subscription_expired) göndermez.
+
+Stripe abonelikleri, yükseltme ve düşürme işlemlerinde App Store abonelikleriyle aynı eventleri tetikler.
+
+<ZoomImage id="Delayed_Product_Change_Downgrade.webp" width="700px" alt="Bir sonraki yenilemede ürün değişikliği için olaylar: App Store" />
+
+<ZoomImage id="Delayed_Product_Change_Stripe.webp" width="700px" alt="Bir sonraki yenilemede ürün değişikliği için olaylar: Stripe" />
+
+## Fatura sorunları \{#billing-issues\}
+
+Yenileme veya deneme sürümü dönüşüm ödemesi başarısız olduğunda, uygulama mağazası ödemeyi yeniden denemeye devam eder. Adapty'nin gönderdiği etkinlikler, ek sürenin geçerli olup olmadığına bağlıdır.
+
+### Ek süreyle birlikte \{#with-a-grace-period\}
+
+Ödeme başarısız olduğunda Adapty şunları gönderir:
+
+- [**Billing issue detected**](events#billing_issue_detected)
+- [**Entered grace period**](events#entered_grace_period)
+- [**Access level updated**](events#access_level_updated) — ek süre bitene kadar erişimi uzatmak için
+
+App Store ve Google Play aboneliklerinde mağaza, ödeme başarısız olduktan sonra 60 güne kadar ödemeyi tahsil etmeye devam edebilir. Ek süre, bu kurtarma penceresinin başlangıcıdır. Ek süre sona erdikten sonra, ödeme başarılı olana kadar kullanıcının erişimi olmaz.
+
+Ödeme sorunu üç şekilde sonuçlanabilir:
+
+- Ek süre bitmeden ödeme gerçekleşirse: Adapty, erişimi uzatmak için [**Subscription renewed**](events#subscription_renewed) veya [**Trial converted**](events#trial_converted) ve **Access level updated** olaylarını gönderir. Kullanıcı erişimini kesintisiz sürdürür.
+- App Store abonelikleri için, ek süre bittikten sonra ancak kurtarma penceresi kapanmadan ödeme gerçekleşirse: Adapty aynı olayları gönderir ve kullanıcı erişimini yeniden kazanır.
+- Kurtarma penceresi ödeme alınmadan kapanırsa: Adapty, `cancellation_reason` = `billing_error` ile birlikte [**Subscription expired (churned)**](events#subscription_expired) veya [**Trial expired**](events#trial_expired) olayını gönderir.
+
+<ZoomImage id="Billing_Issue_Outcome_Flow_with_Grace_Period.webp" width="700px" alt="Ek süre ile fatura sorunu olayları: App Store" />
+
+<ZoomImage id="Billing_Issue_Outcome_Flow_with_Grace_Period_Google_Play.webp" width="700px" alt="Ek süre ile fatura sorunu olayları: Google Play" />
+
+### Ek süre olmadan \{#without-a-grace-period\}
+
+Ödeme başarısız olduğunda kullanıcı erişimini hemen kaybeder ve Adapty şunları gönderir:
+
+- [**Billing issue detected**](events#billing_issue_detected)
+- [**Access level updated**](events#access_level_updated) (erişimi iptal etmek için)
+
+App Store ve Google Play aboneliklerinde, mağaza ödemenin başarısız olmasından sonra 60 güne kadar süren bir kurtarma penceresi boyunca ödemeyi hâlâ tahsil edebilir. Ödeme sorunu iki şekilde sona erer:
+
+- Ödeme, kurtarma penceresi sona ermeden başarılı olursa: Adapty, erişimi geri yüklemek için [**Subscription renewed**](events#subscription_renewed) veya [**Trial converted**](events#trial_converted) ve **Access level updated** gönderir.
+- Kurtarma penceresi ödeme yapılmadan sona ererse: Adapty, `cancellation_reason` = `billing_error` ile [**Subscription expired (churned)**](events#subscription_expired) veya [**Trial expired**](events#trial_expired) gönderir.
+
+<ZoomImage id="Billing_Issue_Outcome_Flow_without_Grace_Period.webp" width="700px" alt="Ek süre olmadan faturalama sorunu olayları: App Store ve Google Play" />
+
+## Profiller arasında ücretli erişim paylaşımı \{#sharing-paid-access-between-profiles\}
+
+İkinci bir profil, başka bir profilin yaptığı satın almayı talep ettiğinde, hangi profillerin erişime sahip olacağını [Kullanıcı hesapları arasında ücretli erişim paylaşımı](sharing-paid-access-between-user-accounts) ayarı belirler. Adapty'nin gönderdiği event'ler bu ayara göre değişir.
 
 :::note
-Apple Family Sharing işlemleri (`in_app_ownership_type=FAMILY_SHARED`) için yalnızca **Access level updated** eventi tetiklenir — aşağıdaki ürün bazlı abonelik eventleri tetiklenmez. Tam event matriksi için [Apple Family Sharing](apple-family-sharing) sayfasına bakın.
+[Apple Family Sharing](events#apple-family-sharing) işlemleri için Adapty, aile üyelerine yalnızca [**Access level updated**](events#access_level_updated) event'ini gönderir.
 :::
 
 :::note
-Bir kullanıcı **Restore Purchases** butonuna dokunduğunda zaten aynı profilde erişimi varsa, geri yükleme işlemi hiçbir şey yapmaz ve hiçbir webhook eventi tetiklenmez. Bu bölümdeki eventler yalnızca erişim gerçekten profiller arasında aktarıldığında tetiklenir.
+Bir kullanıcı, zaten access level'a sahip olan bir profilde satın almaları geri yüklerse Adapty herhangi bir event göndermez.
 :::
 
-İkinci bir profilin mevcut bir aboneliği talep ettiğinde hangi olayların tetiklendiğini bir bakışta görmek için bu matrisi kullanın. Aşağıdaki bölümler her akış için tam JSON yükünü göstermektedir.
+Bu tablo, ikinci bir profil bir satın almayı talep ettiğinde hangi olayların tetiklendiğini gösterir. Aşağıdaki alt bölümler, her olayın erişim özelliklerini gösterir.
 
 | Olay | Etkin (varsayılan) | Erişimi yeni kullanıcıya aktar | Devre dışı |
 | --- | --- | --- | --- |
 | Yeni profil: **Access level updated** (`is_active=true`) | Tetiklenir | Tetiklenir | Tetiklenmez |
-| Eski profil: **Access level updated** (`is_active=false`) | Tetiklenmez — her iki profil de erişimi korur | Yeni tanımlanan cihaz işlemi yaydığında tetiklenir | Tetiklenmez — orijinal profil erişimi korur |
-| Yeni olayın `profiles_sharing_access_level` alanı | Access level'ı paylaşan diğer profilleri listeler | `null` | Uygulanamaz — olay tetiklenmez |
+| Eski profil: **Access level updated** (`is_active=false`) | Tetiklenmez — her iki profil de erişimi korur | Yeni tanımlanan cihaz işlemi yayınladığında tetiklenir | Tetiklenmez — orijinal profil erişimi korur |
+| Yeni olayda `profiles_sharing_access_level` özelliği | Access level'ı paylaşan diğer profilleri listeler | `null` | Geçerli değil — hiçbir olay tetiklenmez |
 
-Aktarılan bir abonelikte yenilemeler, iadeler ve süresi dolmalar; access level'ı o an elinde bulunduran profil üzerinde `subscription_renewed`, `subscription_refunded` ve `subscription_expired` olaylarını tetiklemeye devam eder. Aktarım olayının kendisi `subscription_started` olayı göndermez; çünkü yeni bir işlem kaydedilmez — yalnızca attribution değişir.
+Her modda, [**Subscription renewed**](events#subscription_renewed) ve [**Subscription refunded**](events#subscription_refunded) gibi işlemsel olaylar yalnızca [üst profilde](how-profiles-work#parent-and-inheritor-profiles) görünür: satın alımı ilk kaydeden profil. Stripe için bu olaylar, Stripe'ın Adapty'ye ilettiği müşteri kullanıcı kimliğini takip eder. Adapty, access level değişikliği olan her profil için **Access level updated** gönderir. Bir talep kaydı yeni bir işlem oluşturmaz, dolayısıyla [**Subscription started**](events#subscription_started) olayını tetiklemez.
 
-Her mod için sözleşme ayrıntılarına bakmak isterseniz [Pratik referans](sharing-paid-access-between-user-accounts#practical-reference) bölümüne göz atın.
+Hangi modun ne garantilediğini karşılaştırmak için [pratik referansa](sharing-paid-access-between-user-accounts#practical-reference) bakın.
 
-### Erişimi Yeni Kullanıcıya Aktarma Flow'u \{#transfer-access-to-new-user-flow\}
+### Profiller arasında paylaşılan erişim (Etkin) \{#shared-access-between-profiles-enabled\}
 
-Önerilen seçenek, access level'ı yeni kullanıcıya aktarmaktır. Bu, tutarlı analitik için orijinal kullanıcının işlem geçmişini korur. Yalnızca 2 **Access level updated** olayı oluşturulur:
+**Enabled (default)** moduyla, aynı mağaza hesabını kullanan tüm profiller access level'ı paylaşır. Yeni bir profil satın alımı talep ettiğinde, eski profil erişimini korur ve Adapty yeni profile erişim vermek için tek bir olay gönderir: [**Access level updated**](events#access_level_updated).
 
-1. ilk kullanıcının erişimini kaldırmak için
-2. ikinci kullanıcıya erişim vermek için
+<ZoomImage id="Share_Access_Between_Users_Flow.webp" width="700px" alt="Paylaşılan erişim için olaylar" />
 
-<ZoomImage id="Transfer_Access_to_New_User_Flow.webp" width="700px" alt="Transfer Access to New User Flow diagram" />
+Bu olayın erişim özellikleri şu şekildedir:
 
-Bu senaryoda oluşturulan olaylarda access level atama ve aktarmayla ilgili alanların ayrıntılı açıklaması aşağıda verilmiştir:
-
-- **Kullanıcı A: Access level güncellendi (Kullanıcı A uygulamada bir abonelik satın aldığında gönderilir)**
-
-  ```json showLineNumbers
-  {
-    "profile_id": "00000000-0000-0000-0000-000000000000",
-    "customer_user_id": UserA,
-    "event_properties": {
-      "profile_has_access_level": true,
-    },
-    "profiles_sharing_access_level": null
-  }
-  ```
-
-- **Kullanıcı A: Access level güncellendi (uygulama yeniden yüklendiğinde ve Kullanıcı B giriş yaparak Kullanıcı A'nın erişimini iptal ettiğinde gönderilir)**
-
-```json showLineNumbers
-  {
-    "profile_id": "00000000-0000-0000-0000-000000000000",
-    "customer_user_id": UserA,
-    "event_properties": {
-      "profile_has_access_level": false,
-    },
-    "profiles_sharing_access_level": null
-  }
-  ```
-
-- **Kullanıcı B: Access level güncellendi (Kullanıcı B giriş yaptığında ve erişim verildiğinde gönderilir)**
+- **Kullanıcı B: Access level updated**, Kullanıcı B giriş yaptığında ve erişim aldığında gönderilir:
 
   ```json showLineNumbers
   {
     "profile_id": "00000000-0000-0000-0000-000000000001",
-    "customer_user_id": UserB,
+    "customer_user_id": "UserB",
     "event_properties": {
-      "profile_has_access_level": true,
-    },
-    "profiles_sharing_access_level": null
-  }
-  ```
-
-### Kullanıcılar Arasında Paylaşılan Erişim Akışı \{#shared-access-between-users-flow\}
-
-Bu seçenek, aynı Apple/Google kimliğiyle oturum açılmış cihazlardaki birden fazla kullanıcının aynı access level'ı paylaşmasına olanak tanır. Bu özellik, kullanıcının uygulamayı yeniden yükleyip farklı bir e-posta ile giriş yaptığında önceki satın alımına erişimini kaybetmemesi için kullanışlıdır. Bu seçenek sayesinde, birden fazla tanımlı kullanıcı aynı access level'ı paylaşabilir. Access level paylaşılırken tüm işlemler, eksiksiz işlem geçmişi ve analitik verilerinin korunması amacıyla orijinal <InlineTooltip tooltip="Müşteri Kullanıcı Kimliği">[iOS](identifying-users#set-customer-user-id-on-configuration), [Android](android-identifying-users#setting-customer-user-id-on-configuration), [React Native](react-native-identifying-users#setting-customer-user-id-on-configuration), [Flutter](flutter-identifying-users#setting-customer-user-id-on-configuration) ve [Unity](unity-identifying-users#setting-customer-user-id-on-configuration)</InlineTooltip> altında kaydedilir.
-
-Bu nedenle yalnızca 1 olay oluşturulacaktır: İkinci kullanıcıya erişim sağlamak için **Access level updated**.
-
-<ZoomImage id="Share_Access_Between_Users_Flow.webp" width="700px" alt="Kullanıcılar Arasında Erişim Paylaşımı Flow Diyagramı" />
-
-Bu senaryoda oluşturulan olaylarda access level atama ve paylaşımıyla ilgili alanların dökümü aşağıda verilmiştir:
-
-**Kullanıcı B: Access level updated (Kullanıcı B giriş yaptığında ve erişim verildiğinde gönderilir)**
-
-  ```json showLineNumbers
-  {
-    "profile_id": "00000000-0000-0000-0000-000000000000",
-    "customer_user_id": UserA,
-    "event_properties": {
-      "profile_has_access_level": true,
+      "profile_has_access_level": true
     },
     "profiles_sharing_access_level": [
       {
-        "profile_id": "00000000-0000-0000-0000-000000000001,
-        "customer_user_id": UserB
+        "profile_id": "00000000-0000-0000-0000-000000000000",
+        "customer_user_id": "UserA"
       }
     ]
   }
   ```
 
-### Erişimin Kullanıcılar Arasında Paylaşılmadığı Akış \{#access-not-shared-between-users-flow\}
+### Erişim yeni profile taşınır (Erişimi yeni kullanıcıya aktar) \{#access-moves-to-the-new-profile-transfer-access-to-new-user\}
 
-Bu seçenekte, access level'ı ilk alan kullanıcı profili bunu kalıcı olarak korur. Satın almaların tek bir <InlineTooltip tooltip="Customer User ID">[iOS](identifying-users#set-customer-user-id-on-configuration), [Android](android-identifying-users#setting-customer-user-id-on-configuration), [React Native](react-native-identifying-users#setting-customer-user-id-on-configuration), [Flutter](flutter-identifying-users#setting-customer-user-id-on-configuration) ve [Unity](unity-identifying-users#setting-customer-user-id-on-configuration)</InlineTooltip>'a bağlı olması gerektiğinde bu seçenek idealdir.
+**Transfer access to new user** moduyla, aynı anda yalnızca bir profil access level'a sahip olur. Yeni bir profil satın alımı talep ettiğinde, Adapty iki [**Access level updated**](events#access_level_updated) olayı gönderir:
 
-<ZoomImage id="Share_Access_Between_Users_Disabled_Flow.webp" width="700px" alt="Kullanıcılar Arasında Erişim Paylaşımı Devre Dışı Flow Diyagramı" />
+1. Eski profilin erişimini iptal eden olay
+2. Yeni profile erişim veren olay
+
+<ZoomImage id="Transfer_Access_to_New_User_Flow.webp" width="700px" alt="Erişim transferi için olaylar" />
+
+Bu olayların erişim özellikleri şu şekilde görünür:
+
+- **User A: Access level updated**, Kullanıcı A bir abonelik satın aldığında gönderilir:
+
+  ```json showLineNumbers
+  {
+    "profile_id": "00000000-0000-0000-0000-000000000000",
+    "customer_user_id": "UserA",
+    "event_properties": {
+      "profile_has_access_level": true
+    },
+    "profiles_sharing_access_level": null
+  }
+  ```
+
+- **User A: Access level updated**, uygulama yeniden yüklenip Kullanıcı B giriş yaptıktan sonra Adapty, Kullanıcı A'nın erişimini iptal ettiğinde gönderilir:
+
+  ```json showLineNumbers
+  {
+    "profile_id": "00000000-0000-0000-0000-000000000000",
+    "customer_user_id": "UserA",
+    "event_properties": {
+      "profile_has_access_level": false,
+      "cancellation_reason": "adapty_revoked"
+    },
+    "profiles_sharing_access_level": [
+      {
+        "profile_id": "00000000-0000-0000-0000-000000000001",
+        "customer_user_id": "UserB"
+      }
+    ]
+  }
+  ```
+
+- **User B: Access level updated**, User B erişim aldığında gönderilir:
+
+  ```json showLineNumbers
+  {
+    "profile_id": "00000000-0000-0000-0000-000000000001",
+    "customer_user_id": "UserB",
+    "event_properties": {
+      "profile_has_access_level": true
+    },
+    "profiles_sharing_access_level": null
+  }
+  ```
+
+### Erişim satın alanla kalır (Paylaşımlı erişim devre dışı) \{#access-stays-with-the-purchaser-sharing-access-disabled\}
+
+**Disabled** modunda, Adapty satın almayı kullanıcının satın aldığı sırada aktif olan Customer User ID ile ilişkilendirir. Başka bir profil bu satın almayı talep ettiğinde, o profil erişim alamaz ve Adapty herhangi bir event göndermez.
+
+Adapty bir satın almayı yalnızca, satın almayı Customer User ID'ye sahip bir profile atadığında o Customer User ID ile ilişkilendirir. Satın alanın Customer User ID'si yoksa, satın almayı talep eden yeni profil erişim kazanır ve Adapty bu profil için [**Access level updated**](events#access_level_updated) event'ini gönderir.
+
+<ZoomImage id="Share_Access_Between_Users_Disabled_Flow.webp" width="700px" alt="Access level paylaşımı devre dışıyken olaylar" />

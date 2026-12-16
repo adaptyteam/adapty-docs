@@ -14,9 +14,9 @@ Se asume que `Adapty.activate()` y `Adapty.identify()` ya se han completado. Con
 
 | Haz esto | No hagas esto | Por qué |
 |---|---|---|
-| Obtén el placement que vas a mostrar, o carga la caché con [`preloadFlows`](#preload-placements) (SDK 4.3.0-beta.1+). | Lanza tus propias llamadas `getFlow` concurrentes al iniciar. | Un prefetch manual bloquea el hilo principal y provoca una pantalla en negro. `preloadFlows` está diseñado para esto y envía el lote al SDK nativo en una sola llamada. |
-| Llama a `getFlow` después de que la atribución haya tenido oportunidad de resolverse — por ejemplo, 1–2 segundos después de `activate` o tras que se dispare `setOnProfileUpdatedListener`. | Llama a `getFlow` al arrancar la app. | La atribución aún no ha llegado. El flow se resuelve contra la audiencia por defecto y silenciosamente omite los segmentos y la personalización de ASA. |
-| Mantén el `loadTimeout` predeterminado de 5 segundos o establece otro valor, y configura un [paywall de respaldo](fallback-paywalls) para cada placement. | Pases a `getFlow` un `loadTimeout` tan grande que nunca se active. | Si el timeout nunca se activa, los usuarios con mala conexión ven una pantalla en blanco hasta que la red responde, o cierran la app. |
+| Obtén el placement que vas a mostrar, o precarga la caché con [`preloadFlows`](#preload-placements) (SDK 4.3.0-beta.1+). | Lanza tus propias llamadas concurrentes a `getFlow` al iniciar. | Una ráfaga de precarga manual bloquea el hilo principal y produce una pantalla en negro. `preloadFlows` está diseñado para esto y envía el lote al SDK nativo en una sola llamada. |
+| Llama a `getFlow` después de que la atribución haya tenido tiempo de resolverse — por ejemplo, 1–2 segundos después de `activate` o tras que se dispare `setOnProfileUpdatedListener`. | Llama a `getFlow` al iniciar la app. | La atribución aún no ha llegado. El flow se resuelve con la audiencia por defecto y omite silenciosamente los segmentos y la personalización de ASA. |
+| Mantén el `loadTimeout` por defecto de 5 segundos o establece otro valor, y configura un [flow de respaldo](fallback-flows) para cada placement. | Pases a `getFlow` un `loadTimeout` tan grande que nunca se dispare. | Si el timeout nunca se activa, los usuarios con mala conectividad ven una pantalla en blanco hasta que la red responde — o cierran la app. |
 
 Consulta [Obtener paywalls personalizados y productos](fetch-paywalls-and-products-kmp) para la referencia de los parámetros `fetchPolicy` y `loadTimeout`, y [Placements](placements) para elegir el placement adecuado.
 
@@ -86,11 +86,11 @@ Un flow llega a la pantalla en capas. Una precarga cubre la primera, exactamente
 
 `createFlowView` busca el diseño en tres lugares, en este orden:
 
-1. La caché de disco del SDK nativo, que persiste entre reinicios de la app.
+1. La caché en disco del SDK nativo, que persiste entre reinicios de la app.
 2. Tu [paywall de respaldo](kmp-use-fallback-paywalls) para SDK 4.4 o posterior, si lo descargaste después de publicar el flow por última vez.
-3. Adapty, a través de la red. Esto implica un viaje de ida y vuelta, incluso después de una precarga. La primera vez que la app muestra cada versión publicada del flow, el SDK nativo realiza esta solicitud. Luego guarda el layout en la caché de disco.
+3. Adapty, a través de la red. Esto implica un viaje de ida y vuelta, incluso después de una precarga. El SDK nativo realiza esta solicitud la primera vez que la app muestra cada versión publicada del flow y, en SDK 4.6 y posterior, cuando el usuario [cambia a otro idioma](kmp-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk). Después guarda el diseño en la caché en disco.
 
-Cuando se activa el `loadTimeout` de `createFlowView`, el SDK nativo no recurre al respaldo: solicita el layout de nuevo a la API de Adapty. `loadTimeout` no limita esa segunda solicitud.
+Cuando se activa el `loadTimeout` de `createFlowView`, el SDK nativo no recurre a un respaldo: vuelve a solicitar el diseño a la API de Adapty. El `loadTimeout` no limita esa segunda solicitud.
 
 ### Omitir la segmentación de audiencia \{#skip-audience-segmentation\}
 
@@ -106,9 +106,36 @@ Un `getFlowForDefaultAudience` posterior lee la copia de la misma forma que `get
 
 Un flow descarga sus imágenes y vídeos desde Adapty. Para mostrar el contenido multimedia de la primera pantalla de forma inmediata, sírvelo desde el bundle de la app. Es una buena forma de reutilizar recursos que ya incluyes en la app, como los visuales de un onboarding nativo existente.
 
-1. En el Flow & Paywall Builder, establece un [ID de medio personalizado](custom-media#custom-media-id) en la imagen o el vídeo. El archivo que subas ahí será el de respaldo.
+1. En el Flow & Paywall Builder, establece un [ID de medio personalizado](custom-media#custom-media-id) en la imagen o el vídeo. El archivo que subas allí se utilizará como respaldo.
 2. Añade el archivo a los recursos de tu app, en `commonMain/composeResources/files/`.
-3. Al crear la vista del flow, pasa el archivo incluido en el bundle para ese ID en `customAssets`:
+3. Cuando crees la vista del flow, pasa el archivo incluido para ese ID en `customAssets`:
+
+<Tabs groupId="kmp-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 o posterior" default>
+
+```kotlin showLineNumbers
+// "welcome_video" is the custom media ID set in the Flow & Paywall Builder
+val bundledAssets: Map<String, AdaptyCustomAsset> = mapOf(
+    "welcome_video" to AdaptyCustomAsset.localVideoResource(
+        path = Res.getUri("files/videos/welcome.mp4")
+    ),
+)
+
+val preferredLocales = getDeviceLanguages() // your function, e.g. listOf("pt-BR", "en")
+
+AdaptyUI.createFlowView(
+    flow = flow,
+    preferredLocales = preferredLocales,
+    customAssets = bundledAssets,
+).onSuccess { view ->
+    view.present()
+}.onError { error ->
+    // handle the error
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```kotlin showLineNumbers
 // "welcome_video" is the custom media ID set in the Flow & Paywall Builder
@@ -128,11 +155,14 @@ AdaptyUI.createFlowView(
 }
 ```
 
-Los archivos incluidos aumentan el tamaño de descarga de tu app, así que incluye solo los recursos multimedia que el usuario ve primero.
+</TabItem>
+</Tabs>
 
-Una imagen incluida en el bundle aparece de inmediato sin espera, pero el SDK igualmente descarga la imagen subida en segundo plano.
+Los archivos incluidos aumentan el tamaño de descarga de tu app, así que incluye solo los archivos multimedia que los usuarios ven en primer lugar.
 
-Los archivos multimedia que no incluyas en el bundle también aparecen de inmediato: el layout del flow incluye una copia en baja resolución de cada imagen, incluido el fotograma estático de un vídeo, y la muestra hasta que se cargue el archivo completo.
+Una imagen incluida aparece sin espera, pero el SDK igualmente descarga la imagen subida en segundo plano.
+
+Los archivos multimedia que no incluyas aparecerán igualmente de inmediato: el layout del flow incluye una pequeña copia de baja resolución de cada imagen, incluido el fotograma fijo de un vídeo, y la muestra hasta que se cargue el archivo completo.
 
 Para la referencia completa de `customAssets`, consulta [Personalizar assets](kmp-get-pb-paywalls#customize-assets).
 
@@ -140,8 +170,9 @@ Para la referencia completa de `customAssets`, consulta [Personalizar assets](km
 
 Para mercados con conectividad habitualmente deficiente (zonas rurales, transporte público, regiones con problemas de enrutamiento):
 
-- Establece `fetchPolicy = AdaptyPaywallFetchPolicy.ReturnCacheDataElseLoad` en cada solicitud excepto la primera.
-- Configura un [paywall de respaldo](fallback-paywalls) para cada placement en el Adapty Dashboard.
-- Ajusta `loadTimeout` según tus prioridades entre velocidad y segmentación. Con un timeout más corto, los usuarios ven el respaldo antes. Con uno más largo, el flow segmentado tiene más tiempo para cargarse.
-- [Mantén el flow ligero](flow-size) para que su diseño se descargue antes.
-- No condicionar la visualización del flow a `Adapty.getProfile()`. Llama a `getFlow` de forma independiente para que un perfil lento no bloquee la interfaz.
+- Establece `fetchPolicy = AdaptyPaywallFetchPolicy.ReturnCacheDataElseLoad` en cada petición salvo la primera.
+- Configura un [flow de respaldo](fallback-flows) para cada placement en el Adapty Dashboard.
+- Ajusta `loadTimeout` entre velocidad y segmentación. Con un tiempo de espera más corto, los usuarios ven el respaldo antes. El respaldo sirve únicamente a la audiencia **All Users** e ignora los segmentos. Con un tiempo de espera más largo, el flow segmentado tiene más tiempo para cargarse.
+- [Mantén el flow ligero](flow-size), para que su diseño se descargue antes.
+- Actualiza al SDK 4.6 o posterior. Para flows del Flow & Paywall Builder, solo descarga el diseño en el idioma predeterminado y en el primer idioma que coincida con [`preferredLocales`](kmp-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk).
+- No supedites la visualización del flow a `Adapty.getProfile()`. Llama a `getFlow` de forma independiente para que un perfil lento no bloquee la interfaz.
