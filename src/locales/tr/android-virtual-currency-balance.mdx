@@ -1,0 +1,110 @@
+---
+title: "Android SDK'da sanal para birimi bakiyelerini okuma"
+description: "Android uygulamanızda Adapty profilinden her kullanıcının sanal para birimi bakiyesini okuyun ve satın alma ile harcamalardan sonra ekrandaki bakiyeyi güncel tutun."
+metadataTitle: "Sanal para birimi bakiyelerini okuma | Android SDK | Adapty Dokümanları"
+---
+
+Uygulamanız [sanal para birimlerini](virtual-currencies) kullanıyorsa, her kullanıcının Adapty profili her para birimindeki bakiyesini içerir. Bakiyeyi uygulamanızda göstermek için — örneğin kredi gerektiren bir işlemin yanında — bunu profilden okuyun. Bunun için arka ucunuza herhangi bir çağrı yapmanız gerekmez.
+
+SDK yalnızca bakiyeleri okur. Kredi vermek veya harcamak için arka ucunuz sunucu taraflı API'yi çağırır.
+
+## Başlamadan Önce \{#before-you-start\}
+
+- Uygulamanızı Adapty Android SDK 4.8.0 veya sonraki bir sürüme güncelleyin. SDK'nın önceki sürümleri bakiyeleri okuyamaz.
+- [Sanal para birimi oluşturun](create-virtual-currency) ve bunu kredi veren ürünlere bağlayın.
+- Giriş yapan kullanıcıları [tanımlayın](android-identifying-users). Bir bakiye tek bir profile aittir, bu nedenle anonim bir kullanıcının bakiyesi kazandıkları kurulumda kalır. Bkz. [Bakiyeler, profiller ve cihazlar](virtual-currency-balance#balances-profiles-and-devices).
+
+## Bakiyeyi okuma \{#read-the-balance\}
+
+`profile.virtualCurrencies`, para birimi koduna göre anahtarlanmış bir map'tir. Her değerin `available` özelliği, kullanıcının harcayabileceği kredi sayısıdır:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers
+Adapty.getProfile { result ->
+    when (result) {
+        is AdaptyResult.Success -> {
+            val tokens = result.value.virtualCurrencies["TOKENS"]?.available
+
+            if (tokens != null) {
+                // bakiyeyi göster
+            } else {
+                // profilde henüz bakiye yok: bakiyeyi gizle veya yer tutucu göster
+            }
+        }
+        is AdaptyResult.Error -> {
+            // hatayı işle
+        }
+    }
+}
+```
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers
+Adapty.getProfile(result -> {
+    if (result instanceof AdaptyResult.Success) {
+        AdaptyProfile profile = ((AdaptyResult.Success<AdaptyProfile>) result).getValue();
+        AdaptyVirtualCurrencyBalance tokens = profile.getVirtualCurrencies().get("TOKENS");
+
+        if (tokens != null) {
+            // tokens.getAvailable() değerini göster
+        } else {
+            // profilde henüz bakiye yok: bakiyeyi gizle veya yer tutucu göster
+        }
+    } else if (result instanceof AdaptyResult.Error) {
+        // hatayı işle
+    }
+});
+```
+</TabItem>
+</Tabs>
+
+SDK'nın Adapty'den aldığı bir profil, uygulamanızdaki tüm para birimlerini listeler. Kullanıcının kredi bulundurmadığı bir para birimi için `available` değeri 0 olur. SDK profili almadan önce, örneğin uygulama çevrimdışı başladığında, harita boş olabilir. Bu nedenle eksik bir para birimini 0 olarak değil, bilinmeyen bakiye olarak değerlendirin.
+
+Para birimi kodları büyük/küçük harf duyarlıdır. Her kodu, `TOKENS` gibi, **Products** bölümündeki **Virtual currency** sekmesinde göründüğü şekliyle aktarın.
+
+## Bakiyeyi güncel tutun \{#keep-the-balance-current\}
+
+Profildeki bakiye şu anlarda değişir:
+
+- **Satın alma sonrası**: Başarılı bir satın almanın döndürdüğü profil, satın almanın kazandırdığı kredileri içerir. Adapty satın almayı hemen doğrulayamazsa, krediler sonraki bir profille gelir.
+- **Diğer değişikliklerden sonra**: Yenilemeler, iadeler, süresi dolmuş krediler, backend'inizden gelen harcama ve tanımlamalar ile Kontrol Paneli'ndeki manuel düzenlemeler uygulamaya bir sonraki profille ulaşır. Uygulama ön plandayken SDK, profili Adapty'den yaklaşık dakikada bir çeker. Profili hemen çekmek için — örneğin backend'iniz kredi harcadıktan sonra — `getProfile` çağrısını kullanın.
+
+Ekrandaki bakiyeyi SDK'nın her aldığı profille güncellemek için bir profil dinleyicisi ayarlayın. `getProfile` ile çekilen bir profil de dinleyiciye ulaşır. Dinleyici, siz onu ayarladığınızda mevcut profili almaz; bu yüzden ilk değeri göstermek için `getProfile`'ı bir kez çağırın:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers
+Adapty.setOnProfileUpdatedListener { profile ->
+    // update the access levels, as before
+
+    val tokens = profile.virtualCurrencies["TOKENS"]?.available
+    // show the balance, or a placeholder when tokens is null
+}
+```
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers
+Adapty.setOnProfileUpdatedListener(profile -> {
+    // update the access levels, as before
+
+    AdaptyVirtualCurrencyBalance tokens = profile.getVirtualCurrencies().get("TOKENS");
+    // show the balance, or a placeholder when tokens is null
+});
+```
+</TabItem>
+</Tabs>
+
+Profil dinleyicisini bir kez ayarlayın. `setOnProfileUpdatedListener` her çağrısı bir dinleyici ekler ve önceki dinleyiciler, `null` ile yapılan bir çağrının ardından bile profil almaya devam eder. Uygulamanız zaten [abonelik durumu güncellemelerini dinliyorsa](android-listen-subscription-changes), bakiyeyi o dinleyicide okuyun. SDK, dinleyiciyi ana iş parçacığında çağırır.
+
+## Bakiyeyi harcama \{#spend-the-balance\}
+
+Krediyi harcamak için, [Sanal para birimi hızlı başlangıç](virtual-currency-quickstart) bölümünde gösterildiği gibi backend'inizden sunucu tarafı API'sini çağırın. Bir harcamanın başarılı olup olmadığını uygulamadaki bakiyeden değil, sunucu tarafı API yanıtından belirleyin. Uygulamadaki bakiye, SDK'nın aldığı son profil bilgisinden gelir; dolayısıyla uygulama çevrimdışı olduğunda veya arka planda çalışırken Adapty'deki bakiyenin gerisinde kalabilir. API yanıtı her zaman günceldir: kullanıcı harcamayı karşılayamadığında, API isteği `insufficient_balance` hatasıyla reddeder.
+
+## Bakiyeyi test etme \{#test-the-balance\}
+
+Para birimi ürünlerinin satın almalarını [Google Play test hesapları](testing-on-android) ile test edin.

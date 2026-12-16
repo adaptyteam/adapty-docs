@@ -1,0 +1,110 @@
+---
+title: "Android SDKで仮想通貨残高を読み取る"
+description: "AndroidアプリのAdaptyプロファイルから各ユーザーの仮想通貨残高を読み取り、購入や消費後も画面上の残高を最新の状態に保ちます。"
+metadataTitle: "仮想通貨残高の読み取り | Android SDK | Adapty ドキュメント"
+---
+
+アプリが[仮想通貨](virtual-currencies)を使用している場合、各ユーザーの Adapty プロファイルにはそれぞれの通貨の残高が含まれています。たとえばクレジットが必要なアクションの横に残高を表示するには、プロファイルから残高を読み取ります。バックエンドへの呼び出しは不要です。
+
+SDK は残高の読み取りのみを行います。クレジットの付与や消費はバックエンドからサーバーサイド API を呼び出して行います。
+
+## 始める前に \{#before-you-start\}
+
+- アプリを Adapty Android SDK 4.8.0 以降にアップデートしてください。それより古いバージョンの SDK はバランスを読み取れません。
+- [バーチャル通貨を作成](create-virtual-currency)し、クレジットを付与するプロダクトに紐付けてください。
+- サインインするユーザーを[識別](android-identifying-users)してください。バランスは1つのプロファイルに紐付くため、匿名ユーザーのバランスはクレジットを獲得したインストール環境にのみ残ります。詳しくは[バランス、プロファイル、デバイス](virtual-currency-balance#balances-profiles-and-devices)をご覧ください。
+
+## 残高を読み取る \{#read-the-balance\}
+
+`profile.virtualCurrencies` は通貨コードをキーとするマップです。各値の `available` プロパティは、ユーザーが使用できるクレジット数を表します：
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers
+Adapty.getProfile { result ->
+    when (result) {
+        is AdaptyResult.Success -> {
+            val tokens = result.value.virtualCurrencies["TOKENS"]?.available
+
+            if (tokens != null) {
+                // show the balance
+            } else {
+                // no balance in the profile yet: hide the balance or show a placeholder
+            }
+        }
+        is AdaptyResult.Error -> {
+            // handle the error
+        }
+    }
+}
+```
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers
+Adapty.getProfile(result -> {
+    if (result instanceof AdaptyResult.Success) {
+        AdaptyProfile profile = ((AdaptyResult.Success<AdaptyProfile>) result).getValue();
+        AdaptyVirtualCurrencyBalance tokens = profile.getVirtualCurrencies().get("TOKENS");
+
+        if (tokens != null) {
+            // show tokens.getAvailable()
+        } else {
+            // プロファイルにまだ残高がありません: 残高を非表示にするかプレースホルダーを表示する
+        }
+    } else if (result instanceof AdaptyResult.Error) {
+        // エラーを処理する
+    }
+});
+```
+</TabItem>
+</Tabs>
+
+SDKがAdaptyから受信したプロファイルには、アプリ内のすべての通貨が含まれています。ユーザーがクレジットを持っていない通貨の`available`値は0です。SDKがプロファイルを受信する前、たとえばアプリがオフラインで起動した場合、マップが空になることがあります。そのため、通貨が見つからない場合は0ではなく残高不明として扱ってください。
+
+通貨コードは大文字・小文字を区別します。**Products**セクションの**Virtual currency**タブに表示されているコードをそのまま使用してください（例：`TOKENS`）。
+
+## 残高を最新に保つ \{#keep-the-balance-current\}
+
+プロファイルの残高は、次のタイミングで変化します：
+
+- **購入後**: 購入が成功した場合、返されるプロファイルにはその購入で付与されたクレジットが含まれます。購入をすぐに検証できない場合、クレジットは後続のプロファイル更新時に反映されます。
+- **その他の変更後**: 更新、返金、期限切れクレジット、バックエンドからの消費・付与、ダッシュボードでの手動調整は、次回のプロファイル取得時にアプリに反映されます。アプリがフォアグラウンドにある間、SDKは約1分ごとにAdaptyからプロファイルを取得します。たとえばバックエンドでクレジットを消費した後など、すぐに取得したい場合は `getProfile` を呼び出してください。
+
+画面上の残高をSDKが受信するプロファイルごとに更新するには、プロファイルリスナーを設定します。`getProfile` で取得したプロファイルもリスナーに届きます。リスナーを設定した時点では現在のプロファイルは受信されないため、最初の値を表示するには `getProfile` を一度呼び出してください：
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers
+Adapty.setOnProfileUpdatedListener { profile ->
+    // update the access levels, as before
+
+    val tokens = profile.virtualCurrencies["TOKENS"]?.available
+    // show the balance, or a placeholder when tokens is null
+}
+```
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers
+Adapty.setOnProfileUpdatedListener(profile -> {
+    // update the access levels, as before
+
+    AdaptyVirtualCurrencyBalance tokens = profile.getVirtualCurrencies().get("TOKENS");
+    // show the balance, or a placeholder when tokens is null
+});
+```
+</TabItem>
+</Tabs>
+
+プロファイルリスナーは一度だけ設定してください。`setOnProfileUpdatedListener` を呼び出すたびに新しいリスナーが追加され、`null` を渡して呼び出した後でも、以前のリスナーはプロファイルを受信し続けます。すでにアプリで[サブスクリプションステータスの更新をリッスン](android-listen-subscription-changes)している場合は、そのリスナー内でバランスを読み取ってください。SDK はメインスレッドでリスナーを呼び出します。
+
+## 残高を使う \{#spend-the-balance\}
+
+クレジットを使うには、[仮想通貨クイックスタート](virtual-currency-quickstart)に示すように、バックエンドからサーバーサイド API を呼び出してください。支払いが成功したかどうかは、アプリ内の残高ではなく、サーバーサイド API のレスポンスで判断してください。アプリ内の残高は SDK が最後に受信したプロファイルに基づくため、たとえばアプリがオフラインまたはバックグラウンド状態のときなど、Adapty の残高より古い情報になることがあります。API のレスポンスは最新の状態を反映しており、ユーザーが支払いに必要な残高を持っていない場合、API は `insufficient_balance` エラーを返して拒否します。
+
+## 残高をテストする \{#test-the-balance\}
+
+通貨プロダクトの購入は、[Google Play テストアカウント](testing-on-android)を使ってテストしてください。
