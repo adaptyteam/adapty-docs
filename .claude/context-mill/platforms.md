@@ -78,7 +78,13 @@ version facts off this working tree, use `origin/master`.
 source: `rn-sdk` for the wrapper/bridge layer; **`jscore` for the public API** — this is the platform
 the mill's `jscore` rule exists for.
 
-**Version:** GA v4, tag `v4.0.1` on `origin/master` (established: `git describe --tags --long
+**Version (2026-12-16):** latest release `v4.6.0`; in flight `origin/release/4.8.0` (tip `dcbcb30`, pins
+`@adapty/core` `4.8.0-dev.24889eb`, native iOS `4.8.0`, but native Android BOM still `4.6.0`). No 4.7. 4.8 adds
+`profile.virtualCurrencies`, `getServerRefundSaverSettings()` (iOS only; `null` on Android),
+`RefundPreference.GrantProrated` with an open string type, and the flow `startPayload` (not documented, same
+decision as iOS). No migration guide. Rollout: `sdk-48-vc-balances-refund-saver`.
+
+**Version (2026-08):** GA v4, tag `v4.0.1` on `origin/master` (established: `git describe --tags --long
 origin/master` → `v4.0.1-0-g616c7db`). **In flight:** nothing — no `release/4.1.*` branch found on the
 remote.
 
