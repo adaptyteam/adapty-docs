@@ -262,7 +262,7 @@ A dry run evaluates the conditions and logs what the rule would do without touch
 
 ## Add keywords to the keyword autopilot
 
-Add keywords to [Ads Autopilot](ads-manager-autopilot) with a target cost per paying user. Ads Autopilot then keeps the bid of each keyword at the level where the cost per paying user meets the target. To add one keyword, run `enroll`. To add every supported keyword of an ad group or campaign at once, run `bulk-enroll`. To set up keyword bids and campaign budgets step by step, follow [Set up Ads Autopilot with your AI agent or the CLI](ads-manager-autopilot-agent-setup).
+Add keywords to [Ads Autopilot](ads-manager-autopilot) with a target cost per paying user. Ads Autopilot then keeps the bid of each keyword at the level where the cost per paying user meets the target. To add one keyword, run `enroll`. To add every supported keyword of an ad group or campaign, or a list of keywords, at once, run `bulk-enroll`. To set up keyword bids and campaign budgets step by step, follow [Set up Ads Autopilot with your AI agent or the CLI](ads-manager-autopilot-agent-setup).
 
 [Keyword autopilot](developer-cli-ads-manager-reference#keyword-autopilot) in the CLI reference lists every flag of the `keyword-autopilot` commands.
 
@@ -282,10 +282,18 @@ adapty asa keyword-autopilot eligibility --targeting-keyword <targeting-keyword-
 
 `eligibility` refuses the keywords of a campaign that targets several countries, uses Maximize Conversions, or shows ads outside App Store search results.
 
+When the country of the keyword has too little data, but the app has enough over all countries, `eligibility` still accepts the keyword. Its `economics_source` is then `app_average`, and `default_cap` is the max bid that Ads Autopilot recommends. Read [Countries with too little data](ads-manager-autopilot-how-it-works#countries-with-too-little-data) for what this means.
+
 Then add the keyword with `enroll`. In `--target-cpp`, pass your target cost per paying user, in the currency of your Apple Ads account:
 
 ```bash
 adapty asa keyword-autopilot enroll --targeting-keyword <targeting-keyword-id> --target-cpp 12.50
+```
+
+For a keyword that doesn't use the data of its own country, `enroll` requires `--cap`. Pass the `default_cap` from `eligibility`, or your own max bid. To base the keyword on your own conversion rates instead, add `--cr2-prior` and `--cr3-country`: the share of installs that start a trial, and the share of trials that become paid, each a decimal above 0 and up to 1. With your rates, `enroll` works even where `eligibility` refuses the keyword.
+
+```bash
+adapty asa keyword-autopilot enroll --targeting-keyword <targeting-keyword-id> --target-cpp 12.50 --cap 0.40 --cr2-prior 0.15 --cr3-country 0.30
 ```
 
 When a script runs `enroll` for a keyword that Ads Autopilot already manages, the command returns `409`. The keyword keeps its target and status, so the script can skip it.
@@ -302,7 +310,26 @@ adapty asa keyword-autopilot bulk-enroll --ad-group <ad-group-id> --target-cpp 1
 
 When `bulk-enroll` finishes, it prints how many keywords it added and skipped, with the reason for each skip. To read this result again later, run `bulk-status` with the operation ID of `bulk-enroll`.
 
+An ad group or a campaign carries no max bids. Its keywords in countries with too little data are skipped, with the reason `cap_required`. To add them, use a list of keywords.
+
 Your company can add a limited number of keywords to Ads Autopilot. When an ad group has more supported keywords than the limit allows, Ads Autopilot adds the keywords that cost you the most over the last 28 days.
+
+### Add a list of keywords
+
+To add chosen keywords, each with its own max bid or target, pass `--keywords-file` instead of `--ad-group` or `--campaign`. The file holds a JSON array of 1 to 200 keywords. Each item takes the targeting keyword ID, and optionally `cap` and `target_cpp`:
+
+```json
+[
+  {"targeting_keyword_internal_id": "<targeting-keyword-id>", "cap": 0.40},
+  {"targeting_keyword_internal_id": "<targeting-keyword-id>", "target_cpp": 8.00}
+]
+```
+
+```bash
+adapty asa keyword-autopilot bulk-enroll --keywords-file keywords.json --target-cpp 12.50
+```
+
+To read the file from standard input, pass `-`. A keyword without `target_cpp` gets the `--target-cpp` of the command. A keyword with a `cap` uses it as its max bid. A keyword without a `cap` gets the max bid that Ads Autopilot calculates, unless it is in a country with too little data: Ads Autopilot then skips it, with the reason `cap_required`. To base every keyword of the list on your own conversion rates, add `--cr2-prior` and `--cr3-country`. Each keyword then needs its own `cap`.
 
 ### See the status and decisions of a keyword
 
@@ -316,7 +343,7 @@ In this list, the `status` of a new keyword is `ramp`: Ads Autopilot raises the 
 
 Each row has two IDs:
 
-- **Targeting keyword ID** (`targeting_keyword_internal_id`): Identifies the keyword in Apple Ads. Only `eligibility` and `enroll` take it.
+- **Targeting keyword ID** (`targeting_keyword_internal_id`): Identifies the keyword in Apple Ads. Only `eligibility`, `enroll`, and the keyword list of `bulk-enroll` take it.
 - **Autopilot keyword ID** (`internal_id`): Identifies the keyword in Ads Autopilot. `get`, `decisions`, and `unenroll` take it.
 
 To see the settings and recent results of the keyword, pass its autopilot keyword ID to `get`. To see what the autopilot changed and why, pass the same ID to `decisions`:

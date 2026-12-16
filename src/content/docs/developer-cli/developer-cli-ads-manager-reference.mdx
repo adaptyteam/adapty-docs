@@ -904,7 +904,7 @@ Enroll a keyword in the [keyword autopilot](ads-manager-autopilot). The autopilo
 
 - Turn the keyword autopilot on or off, and switch its mode.
 - Show which keywords you can enroll.
-- Enroll one keyword, or every eligible keyword of an ad group or campaign, and unenroll keywords.
+- Enroll one keyword, a list of keywords, or every eligible keyword of an ad group or campaign, and unenroll keywords.
 - Read the state of the autopilot and the enrolled keywords, and its decisions.
 
 The keyword autopilot has three modes for each app:
@@ -918,7 +918,7 @@ A company starts with the keyword autopilot on, in `dry_run`. You set the modes 
 The commands take two kinds of keyword ID:
 
 - **Autopilot keyword ID**: The `internal_id` that [`keyword-autopilot list`](#adapty-asa-keyword-autopilot-list) prints. It identifies the enrollment of the keyword in the keyword autopilot. `get`, `unenroll`, and `decisions --keyword` take it.
-- **Targeting keyword ID**: The `internal_id` that [`keywords list`](#adapty-asa-keywords-list) prints. It identifies the Apple Ads keyword. Only `enroll` and `eligibility` take it, as `--targeting-keyword`.
+- **Targeting keyword ID**: The `internal_id` that [`keywords list`](#adapty-asa-keywords-list) prints. It identifies the Apple Ads keyword. Only `enroll` and `eligibility` take it, as `--targeting-keyword`, and `bulk-enroll` takes it in each item of `--keywords-file`.
 
 A company can have up to 50000 keywords in the keyword autopilot. Unenrolled keywords don't count toward the limit. To raise the limit, contact Adapty support.
 
@@ -1029,6 +1029,7 @@ Each row also shows the target of the keyword:
 
 - `target_cpp` and `cap`: The target cost per paying user and the bid cap in effect at the last check.
 - `final_target_cpp`: The target that the keyword moves toward. The target in effect moves by at most 15% per check.
+- `economics_source`: Where the conversion rates of the keyword come from: `client` for the rates that you stated at enrollment, `country` for the data of the country, or `app_average` for the app's average over all countries. It is `null` for a keyword enrolled before this field existed.
 - `target_source`: Where `final_target_cpp` comes from. `client` is your own target for the app and country, from [`set-target`](#adapty-asa-budget-autopilot-set-target). `enrollment` is the `--target-cpp` that the keyword was enrolled with.
 
 ### adapty asa keyword-autopilot get
@@ -1059,6 +1060,8 @@ adapty asa keyword-autopilot eligibility --targeting-keyword <targeting-keyword-
 
 The command prints one line per keyword: `eligible`, or `not eligible` with the reason. `--target-cpp`, `default_cap`, and `suggested_start_bid` are in the currency of your Apple Ads account, as in `enroll`. `suggested_start_bid` is only a hint: `enroll` doesn't set it as the bid.
 
+Each eligible keyword also shows `economics_source`: `country`, or `app_average` when the country has too little data and the app has enough over all countries. For `app_average`, `default_cap` is the bid cap that Adapty recommends, and `enroll` requires `--cap`. A refused keyword shows `null`.
+
 `reason` takes the following values:
 
 | `reason` | Dashboard label | Meaning |
@@ -1068,7 +1071,7 @@ The command prints one line per keyword: `eligible`, or `not eligible` with the 
 | `autopilot_disabled` | **Autopilot is off for your company** | The keyword autopilot is off. To turn it on, run [`keyword-autopilot update --enable`](#adapty-asa-keyword-autopilot-update) |
 | `company_limit_reached` | — | The company has as many keywords in the keyword autopilot as its limit allows. The line also prints `company_limit` and `company_connected` |
 | `country_required` | **Needs a single-country campaign** | The campaign of the keyword has no country, and `--country` is missing |
-| `economics_unavailable` | **No break-even target for this country yet** | Adapty has no break-even target for the country of the keyword yet |
+| `economics_unavailable` | **No break-even target for this country yet** | Neither the country of the keyword nor the app over all countries has enough data for a break-even target. `enroll` accepts the keyword with your own conversion rates |
 | `maximize_conversions` | — | The campaign uses Maximize Conversions. The keyword autopilot needs keyword bids that you set |
 | `multi_country` | — | The campaign targets several countries. `--country` doesn't change this |
 | `not_found` | **Keyword not found** | The targeting keyword ID matches no keyword of your company |
@@ -1089,7 +1092,9 @@ adapty asa keyword-autopilot enroll --targeting-keyword <targeting-keyword-id> -
 | `--targeting-keyword` | Yes | Targeting keyword ID (UUID) from [`keywords list`](#adapty-asa-keywords-list), not the autopilot keyword ID |
 | `--target-cpp` | Yes | Target cost per paying user, not a custom product page |
 | `--country` | No | Two-letter country code. Required when the campaign of the keyword has no country |
-| `--cap` | No | Bid cap: the [max bid](ads-manager-autopilot-how-it-works#max-bid) of the keyword. Without `--cap`, the autopilot computes the cap itself |
+| `--cap` | No | Bid cap: the [max bid](ads-manager-autopilot-how-it-works#max-bid) of the keyword. Without `--cap`, the autopilot computes the cap itself. Required when the keyword doesn't use the data of its own country |
+| `--cr2-prior` | No | Your share of installs that start a trial, a decimal above 0 and up to 1. Pass it together with `--cr3-country` |
+| `--cr3-country` | No | Your share of trials that become paid, a decimal above 0 and up to 1. Pass it together with `--cr2-prior` |
 | `--aggressiveness` | No | Multiplier for the computed bid cap. Default: `1.0`. Has no effect with `--cap` |
 
 While you have your own target for the app and country, set with [`set-target`](#adapty-asa-budget-autopilot-set-target), the autopilot uses that target instead of `--target-cpp`.
@@ -1098,9 +1103,11 @@ While you have your own target for the app and country, set with [`set-target`](
 
 `--cap` only limits bid raises in `ramp` and `learning`. The autopilot can bid a `working` or `provisional` keyword above the cap, up to several times its value. The autopilot doesn't cut a bid that is above the cap at enrollment.
 
-To enroll every eligible keyword of an ad group or campaign, run [`bulk-enroll`](#adapty-asa-keyword-autopilot-bulk-enroll).
+With `--cr2-prior` and `--cr3-country`, the keyword uses your rates, even where its country has data. The two flags work together or not at all.
 
-The response shows the new enrollment. Its `internal_id` is the autopilot keyword ID.
+To enroll every eligible keyword of an ad group or campaign, or a list of keywords, run [`bulk-enroll`](#adapty-asa-keyword-autopilot-bulk-enroll).
+
+The response shows the new enrollment, and its `economics_source`. Its `internal_id` is the autopilot keyword ID.
 
 `enroll` sets no bid and sends nothing to Apple Ads. The autopilot acts at its next scheduled run, and only counts results from the moment of enrollment.
 
@@ -1115,12 +1122,13 @@ You can enroll a paused keyword, or a keyword in a paused campaign. The keyword 
 - The campaign uses Maximize Conversions.
 - The campaign doesn't show ads in App Store search results.
 - The app has no Adapty data.
-- The country has too little funnel data for the autopilot.
+- The keyword doesn't use the data of its own country, and `--cap` is missing.
+- Neither the country nor the app has enough data, and `--cr2-prior` and `--cr3-country` are missing.
 - The company has reached its keyword limit.
 
 ### adapty asa keyword-autopilot bulk-enroll
 
-Enroll every eligible keyword of one ad group or one campaign in the keyword autopilot.
+Enroll every eligible keyword of one ad group or one campaign, or a list of keywords, in the keyword autopilot.
 
 ```bash
 adapty asa keyword-autopilot bulk-enroll --ad-group <ad-group-id> --target-cpp 12.50
@@ -1128,17 +1136,19 @@ adapty asa keyword-autopilot bulk-enroll --ad-group <ad-group-id> --target-cpp 1
 
 | Flag | Required | Description |
 |---|---|---|
-| `--ad-group` | One of the two | Ad group ID (UUID) from [`ad-groups list`](#adapty-asa-ad-groups-list) |
-| `--campaign` | One of the two | Campaign ID (UUID) from [`campaigns list`](#adapty-asa-campaigns-list) |
-| `--target-cpp` | Yes | Target cost per paying user, for every keyword, in the currency of your Apple Ads account |
+| `--ad-group` | One of the three | Ad group ID (UUID) from [`ad-groups list`](#adapty-asa-ad-groups-list) |
+| `--campaign` | One of the three | Campaign ID (UUID) from [`campaigns list`](#adapty-asa-campaigns-list) |
+| `--keywords-file` | One of the three | Path to a JSON file, or `-` for standard input, with a list of 1 to 200 keywords. Each item is `{"targeting_keyword_internal_id": UUID, "cap"?: amount, "target_cpp"?: amount}`. `cap` is the bid cap of the keyword, as in [`enroll`](#adapty-asa-keyword-autopilot-enroll). A keyword without `target_cpp` gets `--target-cpp` |
+| `--target-cpp` | Yes | Target cost per paying user, for every keyword without a `target_cpp` of its own, in the currency of your Apple Ads account |
+| `--cr2-prior`, `--cr3-country` | No | Your conversion rates, as in `enroll`. Only with `--keywords-file`, and both or neither. Every keyword of the list then uses your rates |
 | `--country` | No | Two-letter country code, for every keyword, as in [`enroll`](#adapty-asa-keyword-autopilot-enroll) |
 | `--aggressiveness` | No | Multiplier for the computed bid cap, as in `enroll` |
 | `--no-wait` | No | Print the operation ID, and don't wait for the result |
 | `--timeout` | No | How long to wait for the result, in seconds. Default: `900` |
 
-`bulk-enroll` takes no `--cap`: the autopilot computes the cap of each keyword. Before it starts, the command asks for confirmation. The operation can't be canceled.
+An ad group or a campaign carries no caps: the autopilot computes the cap of each keyword, and skips a keyword that needs a cap from you, with the reason `cap_required`. A keyword in a list takes its own `cap`. Without one, the autopilot computes the cap for a keyword that uses the data of its own country, and skips any other keyword with `cap_required`. Before it starts, the command asks for confirmation. The operation can't be canceled.
 
-The company keyword limit applies. When the ad group or campaign has more eligible keywords than the free places, the keywords with the highest spend over the last 28 days take them. `bulk-enroll` skips keywords that are paused in Apple Ads, and keywords that [`eligibility`](#adapty-asa-keyword-autopilot-eligibility) refuses.
+The company keyword limit applies. When the ad group or campaign has more eligible keywords than the free places, the keywords with the highest spend over the last 28 days take them. `bulk-enroll` skips keywords that are paused in Apple Ads, and keywords that [`eligibility`](#adapty-asa-keyword-autopilot-eligibility) refuses. It also skips a keyword that uses your rates or the app's average, and has no `cap` of its own.
 
 The command waits for the operation and prints the summary of [`bulk-status`](#adapty-asa-keyword-autopilot-bulk-status). After `--timeout`, the command prints the operation ID and exits with code `0`, and the operation goes on. An operation that hasn't finished 90 minutes after it started reads as `failed`. To find out whether it enrolled the keywords, run `bulk-status`. A `failed` operation makes the command exit with code `1`.
 
@@ -1158,7 +1168,7 @@ The response includes the following properties:
 - `enrolled`: The keywords that the operation enrolled.
 - `ranked_without_spend`: The keywords without spend data. The operation ranked them as having zero spend.
 - `company_limit` and `connected_total`: The keyword limit of the company, and the keywords in the keyword autopilot after the operation.
-- `skipped`: The number of skipped keywords for each reason. The reasons are those of [`eligibility`](#adapty-asa-keyword-autopilot-eligibility), and `paused_in_apple` for a keyword that is paused in Apple Ads.
+- `skipped`: The number of skipped keywords for each reason. The reasons are those of [`eligibility`](#adapty-asa-keyword-autopilot-eligibility), `paused_in_apple` for a keyword that is paused in Apple Ads, and `cap_required` for a keyword that needs a `cap` and has none.
 
 ### adapty asa keyword-autopilot unenroll
 
