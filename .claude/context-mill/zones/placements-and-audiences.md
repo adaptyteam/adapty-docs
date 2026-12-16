@@ -103,7 +103,11 @@ A/B test) and the one ID the app hardcodes.
   `Command`, skips the CLI's error mapping (`src/cli/errors.ts`), and exits 1 with
   `ApiError: developer_id: <message>` plus `Code: placement_developer_id_invalid` (QA, 2026-12-14);
   re-check once the CLI routes it through the mapping. Rule documented in `create-placement`,
-  `placements`, `developer-cli-placements`, `developer-cli-quickstart`, and `migrate-to-flows`.
+  `placements`, `developer-cli-placements`, `developer-cli-quickstart`, `migrate-to-flows`, and
+  `migrate-placements-skill`. The last one tells the reader to check the proposed IDs, because the skill
+  adds `-flow` to the old ID and checks only that the result is unique (**adapty-skills**
+  `migrate-placements/references/migrate.py`, `propose_developer_id`, 2026-12-16); re-check when the
+  skill changes.
 - **Claim classes that must never be inferred from a neighbouring article in this zone:** which audience
   a user gets and why (confirm against backend behavior); what a segment filter can express
   (`subscribers-and-profiles`); how long a dashboard change takes to reach a device (two cache layers,
