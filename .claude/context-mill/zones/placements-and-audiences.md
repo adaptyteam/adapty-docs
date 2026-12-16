@@ -72,9 +72,12 @@ A/B test) and the one ID the app hardcodes.
   no type in it — and creation is refused when a live placement in the app already has that ID. So a
   new flow placement cannot take the ID of a live paywall or onboarding placement, and the backend also
   refuses to change a placement's type or its ID, closing the two workarounds a reader reaches for next.
-  Two nuances the articles deliberately don't state: uniqueness ignores deleted placements, so deleting
-  a placement does release its ID (never advise this — `delete-placement`'s danger note applies), and
-  the uniqueness is on the ID, **not** on the title, which carries no uniqueness rule at all. Tickets
+  Two nuances: uniqueness ignores deleted placements, so deleting a placement does release its ID. Since
+  2026-12-13 `migrate-to-flows` states this, with the caveat that the new placement is separate in analytics
+  and starts with no history; never advise the deletion (`delete-placement`'s danger note applies). The
+  placement-ID sentences in `adapty-flow-builder`, `convert-paywall-to-flow` and
+  `paywall-onboarding-builder-deprecation` now say "an existing placement" instead of "the Dashboard rejects it".
+  And the uniqueness is on the ID, **not** on the title, which carries no uniqueness rule at all. Tickets
   that say "can't reuse the placement *name*" mean the ID.
 - **A new placement ID is limited to URL-safe characters and 255 characters; existing IDs are not**
   (product decision, 2026-12-11; backend code under review, 2026-12-14). On **creation only**, the ID
@@ -157,7 +160,7 @@ Delta from `scope.md` only.
 <!-- mill:auto:roster -->
 | id | role | audience | sections | sidebars |
 |---|---|---|---|---|
-| add-audience-paywall-ab-test | — | marketer | 0 | tutorial |
+| add-audience-paywall-ab-test | — | marketer | 1 | tutorial |
 | audience | entry | marketer | 0 | tutorial |
 | change-audience-priority | — | marketer | 0 | tutorial |
 | choose-meaningful-placements | — | marketer | 0 | tutorial |
@@ -198,7 +201,7 @@ in v4, segment vocabulary) live in `aliases.md` and are not repeated here.
 | "show a discount only to churned users", "target by country / app version / custom attribute" | `audience` for the wiring and the order of operations — the segment must exist before it can be added to a placement. The filters themselves, and the silent-mismatch traps in them, are not in this zone: that's `segments` in `subscribers-and-profiles`. When an audience matches nobody, the definition is the suspect, not the placement. |
 | "where do I reorder audiences", "there's no Edit priority button" | `change-audience-priority` — the button only appears once a placement holds three audiences ("All users" plus two). With fewer, the order is fixed and the UI hides the control rather than showing a no-op. |
 | "attach a second paywall to an existing placement", "what is the Run flow button" | `add-audience-paywall-ab-test` (same steps are inlined in `create-placement`). Non-obvious part: "All users" is added to every placement automatically and still needs content assigned, and the button label tracks the placement type. |
-| "changed the flow in the dashboard, the app still shows the old one" | `edit-placement` — nothing ships until **Save and publish**; the second suspect is the SDK's cache-first fetch policy (`sdk-flows-manual`), not the placement. |
+| "changed the flow in the dashboard, the app still shows the old one" | `edit-placement` — nothing ships until **Save & publish**; the second suspect is the SDK's cache-first fetch policy (`sdk-flows-manual`), not the placement. |
 | "placement returns 404 / `%20` in the URL", "the error `Placement ID can contain only A–Z, a–z, 0–9…`", "`placement_developer_id_invalid`", "can't re-create a deleted placement with its old ID" | `create-placement`, step 4: the ID rule (characters and 255-character limit) applies to new placements only, including ones that reuse a deleted placement's ID. Older out-of-rule IDs keep working; the fix for a new one is an ID that follows the rule plus an app release. For CLI users, `developer-cli-placements` (`placement_developer_id_invalid`). |
 | "rename the placement ID", "we shipped a typo in the placement ID" | `create-placement`. The ID is immutable by design; only the display name is editable. A wrong ID means a new placement plus an app release, so say that instead of hunting for an edit control. |
 | "one placement for the onboarding and its paywall", "can't add an onboarding here" | `create-placement`. Placements are typed (Flows / Paywalls / Onboardings tabs) and one placement cannot serve more than one type, because each type is measured with a different metric set. |
@@ -232,6 +235,11 @@ stale snapshot; the logic is identical on both, so the answer holds).
   it does not select anything.
   So an attribute change takes effect on the next fetch, and the lag readers report is **two cache
   layers** — a CDN entry at `max-age=1200` (20 minutes) plus the SDK's own cache — not stickiness.
+  **Corrected 2026-12-13 (backend code):** saving a placement purges its CDN copies, so a dashboard save
+  doesn't wait out the 20 minutes; segment rules are cached for 5 minutes per app and the cache is dropped
+  when a segment changes. `add-audience-paywall-ab-test` now says testers get the new content at the app's
+  next placement fetch, and a relaunch shows it at once. How each SDK caches a fetched flow between fetches
+  is still unchecked.
 - **What happens to users already in an audience? At the audience level, nothing is retained.** A
   priority or segment change simply changes which audience wins on the next fetch.
   Stickiness lives one level down and is client-side: the variant is a deterministic draw over
@@ -252,6 +260,6 @@ it belongs — the caching half arguably belongs with the SDK fetch docs.
   (free-text key and value), a segment on it, then **Add audience**, which inserts the new audience
   ahead of the default one. Launch is **Change Flow** / **Change Paywall** in the **All users** row
   (the label is capitalized per placement type), and **Delete audience** is offered for non-default
-  audiences only. The placement save button reads **Save & publish**; older articles here still say
-  "Save and publish". The usual follow-up failure is the attribute set on a stale profile, not the
+  audiences only. The placement save button reads **Save & publish**; since 2026-12-13 the `AddAudience` snippet and
+  `edit-placement` say so too. The usual follow-up failure is the attribute set on a stale profile, not the
   tester's current install.

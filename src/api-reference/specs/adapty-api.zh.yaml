@@ -2,6 +2,8 @@ openapi: 3.1.0
 info:
   title: Adapty 服务端 API
   version: 1.0.0
+  description: |
+    **速率限制。** Adapty 每分钟最多接受来自同一 IP 地址的 5,000 个请求，每个 Cloudflare 数据中心单独计数。超出此限制后，Cloudflare 将封锁该 IP 地址 60 秒：请求将以 `429` 状态码及 Cloudflare 错误 1015 失败，且不会到达 Adapty。为避免超出限制，请将批量任务分散到不同时间段执行，并在至少 60 秒后重试被封锁的请求。虚拟货币交易有独立的速率限制，超出后同样返回 `429`。
 servers:
   - url: https://api.adapty.io
     description: 生产服务器
@@ -9,7 +11,7 @@ paths:
   /api/v2/server-side-api/profile/:
     post:
       summary: 创建用户画像
-      description: 在 Adapty 中创建应用的新终端用户。
+      description: 在 Adapty 中创建一个新的应用终端用户。
       operationId: createProfile
       tags:
         - Profile
@@ -27,7 +29,7 @@ paths:
           required: false
           schema:
             type: string
-          description: 您系统中用户画像的唯一 ID。如果您正在处理匿名用户画像，这是最佳选择。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
+          description: 您系统中用户画像的唯一 ID。如果您使用的是匿名用户画像，建议优先使用此字段。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
         - name: adapty-platform
           in: header
           required: false
@@ -105,7 +107,7 @@ paths:
                 android_app_set_id: ''
     get:
       summary: 获取用户画像
-      description: 获取应用中现有终端用户的详细信息。
+      description: 获取应用中某个现有终端用户的详细信息。
       operationId: getProfile
       tags:
         - Profile
@@ -123,7 +125,7 @@ paths:
           required: false
           schema:
             type: string
-          description: 您系统中用户画像的唯一 ID。如果您正在处理匿名用户画像，这是最佳选择。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
+          description: 您系统中用户画像的唯一 ID。如果您使用的是匿名用户画像，建议优先使用此字段。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
       responses:
         '200':
           description: 用户画像获取成功
@@ -232,7 +234,7 @@ paths:
           required: false
           schema:
             type: string
-          description: 您系统中用户画像的唯一 ID。如果您正在处理匿名用户画像，这是最佳选择。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
+          description: 您系统中用户画像的唯一 ID。如果您使用的是匿名用户画像，建议优先使用此字段。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
       responses:
         '200':
           description: 用户画像更新成功
@@ -274,14 +276,18 @@ paths:
         Adapty 将从用户画像中清除以下个人数据：
 
         - 客户用户 ID、名字、姓氏、性别、电子邮件、电话号码和生日
-        - IP 地址及 `ip_country`，无论该国家是由 Adapty 检测到还是由您设置
-        - IDFA、IDFV 和广告 ID，包括用户画像及应用的每个安装记录
+        - IP 地址及 `ip_country`，无论该国家是由 Adapty 自动检测还是由您手动设置
+        - IDFA、IDFV 和广告 ID（包括用户画像本身及应用的每次安装记录）
 
-        Adapty 将删除用户画像的自定义属性、集成标识符、订阅、非订阅购买记录和访问等级，同时删除用户画像的集成事件及其投递结果。
+        Adapty 将删除用户画像的自定义属性、集成标识符、订阅、一次性购买记录及访问等级，同时删除该用户画像的集成事件及其投递结果。
 
-        Adapty 保留用户画像的交易记录和事件，但会将其与用户画像解除关联。
+        Adapty 保留用户画像的交易记录和事件，但会解除其与用户画像的关联。
 
-        客户用户 ID 被清除后，传入该 ID 的请求将无法再找到已删除的用户画像。删除操作不会移除集成已经接收到的数据。
+        删除用户画像不会取消用户在应用商店中的订阅。该订阅后续在 App Store 或 Google Play 的续订记录将以[无用户画像的交易](/docs/how-profiles-work#transactions-without-profiles)形式到达 Adapty。在某个用户画像重新认领该订阅之前，Adapty 不会将其发送至 Webhook 或其他集成渠道。
+
+        客户用户 ID 已被清除，因此通过该 ID 发起的请求将无法再找到已删除的用户画像。删除操作不会移除集成渠道已接收的数据。
+
+        如果后续有请求使用相同的用户画像 ID 对该用户画像执行写操作，该用户画像将重新变为活跃状态。这包括 SDK 激活或通过该用户画像 ID 进行身份识别、`updateProfile`、购买行为以及服务端 API 用户画像更新。用户画像将以空白状态恢复：已删除的个人数据、属性、购买记录和访问等级不会复原。若要保持用户画像的删除状态，请在删除之前让您的应用停止使用该用户画像 ID。
       operationId: deleteProfile
       tags:
         - Profile
@@ -299,7 +305,7 @@ paths:
           required: false
           schema:
             type: string
-          description: 您系统中用户画像的唯一 ID。如果您正在处理匿名用户画像，这是最佳选择。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
+          description: 您系统中用户画像的唯一 ID。如果您使用的是匿名用户画像，建议优先使用此字段。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
       responses:
         '204':
           description: 用户画像删除成功
@@ -497,7 +503,7 @@ paths:
   /api/v2/server-side-api/purchase/profile/revoke/access-level/:
     post:
       summary: 撤销访问等级
-      description: 从 Adapty 中移除应用终端用户的访问等级。
+      description: 从 Adapty 中移除应用终端用户的访问等级。此操作不会取消应用商店中的订阅：应用商店将继续向用户收费，下次续订时将恢复访问等级。
       operationId: revokeAccessLevel
       tags:
         - Purchase
@@ -509,13 +515,13 @@ paths:
           required: false
           schema:
             type: string
-          description: 您系统中客户的唯一 ID。`adapty-customer-user-id` 或 `adapty-profile-id` 必须提供其中之一。
+          description: 您系统中客户的唯一 ID。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
         - name: adapty-profile-id
           in: header
           required: false
           schema:
             type: string
-          description: 您系统中用户画像的唯一 ID。如果您使用的是匿名用户画像，建议优先使用此参数。`adapty-customer-user-id` 或 `adapty-profile-id` 必须提供其中之一。
+          description: 您系统中用户画像的唯一 ID。如果您使用匿名用户画像，建议优先使用此字段。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
       responses:
         '200':
           description: 访问等级已成功撤销
@@ -551,11 +557,11 @@ paths:
               $ref: '#/components/schemas/RevokeAccessRequest'
             examples:
               immediate_revoke:
-                summary: 立即撤销访问等级
+                summary: 立即撤销访问权限
                 value:
                   access_level_id: premium
               scheduled_revoke:
-                summary: 定时撤销访问等级
+                summary: 计划撤销访问权限
                 value:
                   access_level_id: premium
                   revoke_at: '2024-12-31T23:59:59Z'
@@ -3278,7 +3284,7 @@ components:
           type: array
           minItems: 1
           maxItems: 20
-          description: 以原子方式应用的余额调整。每个货币代码只能出现一次。
+          description: 以原子方式应用的余额调整。每种货币代码只能出现一次。
           items:
             $ref: '#/components/schemas/VirtualCurrencyBalanceAdjustment'
         metadata:
@@ -3287,7 +3293,7 @@ components:
           additionalProperties:
             type: string
           description: |
-            随交易一起存储的可选键值对。最多 5 个键。每个键需匹配 `^[a-z0-9_]{1,30}$`，每个值最多 200 个字符。
+            与交易一同存储的可选键值对。最多 5 个键。每个键须匹配 `^[a-z0-9_]{1,30}$`，每个值最多 200 个字符。
         operation:
           type: string
           enum:
@@ -3302,30 +3308,30 @@ components:
             - migration
             - adjustment
           description: |
-            交易的类型。大多数集成只需要四个值：`spend`、`spend_reversal`、`reward`、`reward_reversal`。如果省略，交易将被保存并以 `operation: null` 返回。
+            交易的操作类型。大多数集成只需用到四个值：`spend`、`spend_reversal`、`reward`、`reward_reversal`。若省略，交易将被保存并以 `operation: null` 返回。
 
 
-            各值含义：`top_up` — 因购买、订阅或试用而充入的货币；`refund` — 因退款而扣回的货币；`spend` — 用于功能或内容消耗的货币；`spend_reversal` — 因操作失败（如生成失败）而退回的货币；`reward` — 奖励、赠送或客服补偿；`reward_reversal` — 被收回的奖励；`exchange` — 在一笔交易中进行的货币兑换，items 中含有符号相反的条目；`expiry` — 已过期的货币；`migration` — 从您自有系统迁移的余额；`adjustment` — 应用内经济体系之外的技术性余额修正。
+            各值含义：`top_up` — 因购买、订阅或试用而充值的虚拟货币；`refund` — 因退款而收回的虚拟货币；`spend` — 用于某项功能或内容的消耗；`spend_reversal` — 因操作失败（如生成失败）而返还的虚拟货币；`reward` — 奖励、赠品或客服补偿；`reward_reversal` — 收回已发放的奖励；`exchange` — 在同一交易中进行货币间兑换，items 中各项符号相反；`expiry` — 虚拟货币到期作废；`migration` — 从您自有系统迁移余额；`adjustment` — 应用内经济体系之外的技术性余额修正。
         feature:
           type: string
           description: |
-            货币被消耗或发放的用途。一个单词，可选带一个点分子类型，必须匹配 `^[a-zA-Z0-9_]{1,32}(\.[a-zA-Z0-9_]{1,32})?$`。按原样存储，区分大小写。请勿编码价格、等级、版本或实验变体。示例：`power_up.extra_life`。
+            虚拟货币的消耗用途或发放原因。一个单词，可选带一个以点分隔的子类型，须匹配 `^[a-zA-Z0-9_]{1,32}(\.[a-zA-Z0-9_]{1,32})?$`。按原样存储，区分大小写。请勿在此编码价格、等级、版本或实验变体。示例：`power_up.extra_life`。
         customer_placement_id:
           type: string
           description: |
-            应用中发生该操作的页面或版位的 ID。这是您自己的 ID，而非 Adapty 版位 ID。必须匹配 `^[a-zA-Z0-9_.-]{1,128}$`。按原样存储。示例：`onboarding-step-3`。
+            应用中发生该操作的页面或版位的 ID。此为您自己的 ID，非 Adapty 版位 ID。须匹配 `^[a-zA-Z0-9_.-]{1,128}$`。按原样存储。示例：`onboarding-step-3`。
         reference_id:
           type: string
           description: |
-            您系统中关联对象的 ID，例如某次生成、奖励或支持工单。1–128 个字符；包含控制字符、BIDI 字符或零宽字符将被拒绝。请勿在此存储个人数据。示例：`ticket_48213`。
+            您系统中关联对象的 ID，例如某次生成、奖励或支持工单。1–128 个字符；包含控制字符、BIDI 字符或零宽字符的值将被拒绝。请勿在此存放个人数据。示例：`ticket_48213`。
         is_sandbox:
           type: boolean
           default: false
-          description: 在测试时发放货币时设置为 `true`。
+          description: 测试期间发放的虚拟货币请设为 `true`。
         store:
           type: string
           description: |
-            该交易所关联购买的商店：`app_store`、`play_store`、`stripe`、`paddle`，或在应用中配置的自定义商店 ID。最多 30 个字符。如果该购买在商店中发生退款，通过此引用充入的货币将被扣回。请与 `store_transaction_id` 一同发送。
+            该交易所关联购买的商店：`app_store`、`play_store`、`stripe`、`paddle`，或在应用中配置的自定义商店 ID。最多 30 个字符。若相关购买在 App Store、Google Play、Stripe 或 Paddle 发生退款，Adapty 将收回随该引用发放的虚拟货币。自定义商店的退款不会触发收回。请与 `store_transaction_id` 一同发送。
         store_transaction_id:
           type: string
           description: |

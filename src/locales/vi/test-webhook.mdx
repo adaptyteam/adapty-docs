@@ -1,14 +1,14 @@
 ---
 title: "Kiểm tra tích hợp webhook"
-description: "Kiểm tra tích hợp webhook trong Adapty để tự động theo dõi sự kiện gói đăng ký."
+description: "Kiểm tra tích hợp webhook trong Adapty để tự động hóa việc theo dõi sự kiện gói đăng ký."
 metadataTitle: "Kiểm tra tích hợp Webhook | Tài liệu Adapty"
 ---
 
-Sau khi thiết lập xong tích hợp, đã đến lúc kiểm tra. Bạn có thể kiểm tra cả tích hợp sandbox lẫn production. Chúng tôi khuyến nghị bắt đầu với môi trường sandbox và xác thực tối đa trên đó:
+Sau khi thiết lập tích hợp, đã đến lúc kiểm tra. Bạn có thể kiểm tra cả tích hợp sandbox lẫn production. Chúng tôi khuyên bạn nên bắt đầu với sandbox và xác thực tối đa trên đó:
 
-- Các sự kiện được gửi đi và chuyển phát thành công.
-- Bạn đã thiết lập đúng các tùy chọn cho sự kiện lịch sử, giá gói đăng ký cho sự kiện **Trial started**, attribution, thuộc tính người dùng, và token mua hàng Google Play Store để gửi hoặc không gửi kèm theo sự kiện.
-- Bạn đã ánh xạ tên sự kiện đúng và server của bạn có thể xử lý chúng.
+- Các sự kiện được gửi đi và nhận thành công.
+- Bạn đã thiết lập đúng các tùy chọn cho sự kiện lịch sử, giá gói đăng ký cho sự kiện **Trial started**, attribution, thuộc tính người dùng và Google Play Store purchase token để gửi hoặc không gửi kèm theo sự kiện.
+- Bạn đã ánh xạ tên sự kiện đúng cách và máy chủ của bạn có thể xử lý chúng.
 
 ## Cách kiểm tra \{#how-to-test\}
 
@@ -17,6 +17,32 @@ Trước khi bắt đầu kiểm tra tích hợp, hãy đảm bảo bạn đã:
 1. Thiết lập tích hợp webhook như mô tả trong phần [Thiết lập tích hợp webhook](set-up-webhook-integration).
 2. Thiết lập môi trường như mô tả trong các phần [Kiểm tra in-app purchase trên Apple App Store](test-purchases-in-sandbox) và [Kiểm tra in-app purchase trên Google Play Store](testing-on-android). Đảm bảo bạn đã build ứng dụng thử nghiệm trong môi trường sandbox chứ không phải production.
 3. Thực hiện mua hàng/bắt đầu dùng thử/hoàn tiền để tạo ra sự kiện bạn đã chọn gửi đến webhook. Ví dụ, để nhận sự kiện **Subscription started**, hãy mua một gói đăng ký mới.
+
+## Kiểm thử không cần tài khoản cửa hàng \{#test-without-store-accounts\}
+
+Để kiểm thử webhook trước khi có quyền truy cập vào App Store Connect hoặc Google Play Console, hãy tạo giao dịch thử nghiệm bằng yêu cầu [Set transaction](api-adapty/operations/setTransaction) của API phía server. Adapty tạo event từ các giao dịch này theo cách tương tự như với giao dịch từ cửa hàng, rồi gửi event đến webhook của bạn. Các giao dịch mua trong [chế độ mock cho Expo Go](sdk-installation-react-native-expo#set-up-mock-mode-for-expo-go--expo-web) và với [file cấu hình StoreKit cục bộ](local-sk-files) không được gửi đến Adapty, nên chúng không tạo ra bất kỳ webhook event nào.
+
+Chúng tôi khuyến nghị sử dụng một ứng dụng test riêng trong Adapty để các giao dịch test không xuất hiện trong analytics production của bạn.
+
+1. Trong cài đặt tích hợp webhook, nhập server test của bạn vào trường **Sandbox endpoint URL** và bật các sự kiện cần test.
+2. Gửi request **Set transaction** đầu tiên:
+   - Đặt `environment` thành `Sandbox` để Adapty gửi các sự kiện đến sandbox endpoint URL.
+   - Với `store_product_id`, sử dụng store product ID của một sản phẩm trong Adapty có mức độ truy cập.
+   - Dùng cùng một giá trị cho `store_transaction_id` và `store_original_transaction_id`.
+
+   The webhook receives `subscription_started`, or `trial_started` if `offer.type` is `free_trial`.
+3. Để kích hoạt các sự kiện khác, hãy gửi lại toàn bộ request với cùng `store_original_transaction_id`, và thay đổi các trường trong bảng. Ngoại trừ trường hợp gia hạn, hãy giữ nguyên `store_transaction_id` hiện tại.
+
+| Để nhận sự kiện này | Thay đổi trong request |
+|---|---|
+| `subscription_renewed`, hoặc `trial_converted` sau bản dùng thử | Một `store_transaction_id` mới, với ngày `purchased_at` và `expires_at` mới |
+| `subscription_renewal_cancelled` | `renew_status`: `false` |
+| `subscription_renewal_reactivated` | `renew_status`: `true` sau khi đã là `false`, với một `renew_status_changed_at` mới |
+| `subscription_refunded` | `refunded_at`, và `cancellation_reason`: `refund` |
+| `billing_issue_detected` | `billing_issue_detected_at` |
+| `entered_grace_period` | `grace_period_expires_at`, muộn hơn `expires_at`. Request cũng phải có `billing_issue_detected_at`. |
+| `subscription_deferred` | Một `expires_at` muộn hơn, trong khi gói đăng ký vẫn còn hiệu lực |
+| `subscription_expired` | `renew_status`: `false`, được gửi sau khi ngày `expires_at` đã qua |
 
 ## Xác thực kết quả \{#validation-of-the-result\}
 

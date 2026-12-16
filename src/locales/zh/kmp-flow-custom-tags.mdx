@@ -27,6 +27,33 @@ SDK 在创建视图时读取一次这些值，因此在流程打开期间不会�
 <Tabs>
 <TabItem value="standalone" label="With Compose Multiplatform" default>
 
+<Tabs groupId="kmp-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 或更高版本" default>
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+
+viewModelScope.launch {
+    val customTags = mapOf(
+        "username" to "DragonSlayer42",
+        "coins" to "1,250",
+    )
+    val preferredLocales = getDeviceLanguages() // your function, e.g. listOf("pt-BR", "en")
+
+    AdaptyUI.createFlowView(
+        flow = flow,
+        preferredLocales = preferredLocales,
+        customTags = customTags,
+    ).onSuccess { view ->
+        view.present()
+    }.onError { error ->
+        // handle the error
+    }
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
+
 ```kotlin showLineNumbers title="Kotlin Multiplatform"
 
 viewModelScope.launch {
@@ -46,10 +73,53 @@ viewModelScope.launch {
 }
 ```
 
-要在 Compose 布局中嵌入流程，请将相同的 `customTags` 参数传递给 `AdaptyUIFlowPlatformView` 可组合项。如果传入不同的 `customTags` 映射，可组合项将创建一个新视图，用户将返回流程的第一屏。
+</TabItem>
+</Tabs>
+
+要将流程嵌入 Compose 布局，请将相同的 `customTags` 参数传递给 [`AdaptyUIFlowPlatformView`](kmp-present-paywalls#embed-in-a-compose-layout) 可组合函数。如果传入不同的 `customTags` 映射，可组合函数将创建新视图，用户将返回流程的第一个屏幕。
 
 </TabItem>
 <TabItem value="native" label="Without Compose Multiplatform">
+
+<Tabs groupId="kmp-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```kotlin showLineNumbers title="Kotlin Multiplatform (Android)"
+
+val customTags = mapOf(
+    "username" to "DragonSlayer42",
+    "coins" to "1,250",
+)
+val preferredLocales = LocaleListCompat.getAdjustedDefault().toLanguageTags().split(",")
+
+val nativeView = AdaptyUI.createNativeFlowView(
+    context = context,
+    viewModelStoreOwner = activity,
+    flow = flow,
+    observer = myFlowObserver,
+    preferredLocales = preferredLocales,
+    customTags = customTags,
+)
+```
+
+```kotlin showLineNumbers title="Kotlin Multiplatform (iOS)"
+
+val customTags = mapOf(
+    "username" to "DragonSlayer42",
+    "coins" to "1,250",
+)
+val preferredLocales = NSLocale.preferredLanguages.map { it as String }
+
+val nativeView = AdaptyUI.createNativeFlowView(
+    flow = flow,
+    observer = myFlowObserver,
+    preferredLocales = preferredLocales,
+    customTags = customTags,
+)
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```kotlin showLineNumbers title="Kotlin Multiplatform (Android)"
 
@@ -84,6 +154,9 @@ val nativeView = AdaptyUI.createNativeFlowView(
 </TabItem>
 </Tabs>
 
+</TabItem>
+</Tabs>
+
 如需在流程打开后更改自定义标签的值，或在条件和跳转中使用它：
 
 1. [将您的应用更新至 Adapty Kotlin Multiplatform SDK 4.4](migration-to-kmp-sdk-44) 或更高版本。
@@ -112,7 +185,81 @@ val nativeView = AdaptyUI.createNativeFlowView(
 
 从用户引导流程的 `flow_user_input` 事件中收集体重和身高数据，具体方法参见[处理流程中的数据](kmp-flow-input)。要判断用户是否到达最后一个屏幕，可监听 `flow_screen_showed` 事件中 `is_last_screen` 为 `true` 的情况，具体方法参见[追踪流程屏幕浏览](kmp-flow-screen-views)。当用户在该屏幕后关闭用户引导流程时，计算 BMI，然后创建付费墙视图，并将 BMI 传入 `bmi` 自定义标签。
 
-`flowViewDidReceiveAnalyticEvent` 方法使用 `kotlinx.serialization.json` 库解析事件参数。如果你的项目中还没有该库，请将 `org.jetbrains.kotlinx:kotlinx-serialization-json` 添加到应用的依赖项中。然后在通过 `AdaptyUI.setFlowsEventsObserver` 注册的观察者上实现以下方法：
+`flowViewDidReceiveAnalyticEvent` 方法使用 `kotlinx.serialization.json` 库解析事件参数。如果你的项目中还没有这个库，请在应用的依赖项中添加 `org.jetbrains.kotlinx:kotlinx-serialization-json`。然后在你通过 `AdaptyUI.setFlowsEventsObserver` 注册的观察者上实现以下方法：
+
+<Tabs groupId="kmp-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+
+class MyFlowsEventsObserver(
+    private val scope: CoroutineScope,
+) : AdaptyUIFlowsEventsObserver {
+
+    private val bodyAnswers = mutableMapOf<String, String>()
+    private var reachedLastScreen = false
+
+    override fun flowViewDidReceiveAnalyticEvent(
+        view: AdaptyUIFlowView,
+        name: String,
+        paramsJsonString: String,
+    ) {
+        if (name != "flow_user_input" && name != "flow_screen_showed") return
+
+        val params = Json.parseToJsonElement(paramsJsonString).jsonObject
+        if (name == "flow_screen_showed") {
+            if (params["is_last_screen"]?.jsonPrimitive?.booleanOrNull == true) {
+                reachedLastScreen = true
+            }
+            return
+        }
+        val elementId = params["element_id"]?.jsonPrimitive?.content ?: return
+        val value = params["value"]?.jsonPrimitive?.contentOrNull ?: return
+
+        bodyAnswers[elementId] = value
+    }
+
+    override fun flowViewDidDisappear(view: AdaptyUIFlowView) {
+        // The observer receives events from every flow. Reset `bodyAnswers` and
+        // `reachedLastScreen` whenever a flow disappears, so that the paywall
+        // doesn't open again when the user closes it.
+        val answers = bodyAnswers.toMap()
+        val finished = reachedLastScreen
+        bodyAnswers.clear()
+        reachedLastScreen = false
+
+        // Number inputs send their values as strings.
+        if (!finished) return
+        val weight = answers["weight"]?.toDoubleOrNull() ?: return
+        val height = answers["height"]?.toDoubleOrNull()?.takeIf { it > 0 } ?: return
+
+        val heightInMeters = height / 100
+        val bmi = weight / (heightInMeters * heightInMeters)
+        val bmiText = ((bmi * 10).roundToInt() / 10.0).toString()
+
+        scope.launch { showBmiPaywall(bmiText) }
+    }
+}
+
+suspend fun showBmiPaywall(bmi: String) {
+    Adapty.getFlow(placementId = "bmi_paywall").onSuccess { flow ->
+        AdaptyUI.createFlowView(
+            flow = flow,
+            preferredLocales = getDeviceLanguages(), // your function, e.g. listOf("pt-BR", "en")
+            customTags = mapOf("bmi" to bmi),
+        ).onSuccess { view ->
+            view.present()
+        }.onError { error ->
+            // handle the error
+        }
+    }.onError { error ->
+        // handle the error
+    }
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```kotlin showLineNumbers title="Kotlin Multiplatform"
 
@@ -181,7 +328,10 @@ suspend fun showBmiPaywall(bmi: String) {
 }
 ```
 
-`toString` 始终使用句点作为小数分隔符，例如 "22.7"。若要使用用户所在语言区域的分隔符，请在各平台上使用支持本地化的格式化工具对 BMI 进行格式化，例如 Android 上的 `java.text.NumberFormat` 和 iOS 上的 `NSNumberFormatter`。
+</TabItem>
+</Tabs>
+
+`toString` 始终使用小数点作为小数分隔符，例如 "22.7"。若要使用用户所在地区的分隔符，请在各平台上使用支持本地化的格式化工具对 BMI 进行格式化，例如 Android 上的 `java.text.NumberFormat` 和 iOS 上的 `NSNumberFormatter`。
 
 ### 将 BMI 保存到用户画像
 

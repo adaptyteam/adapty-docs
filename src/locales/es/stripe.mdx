@@ -1,12 +1,12 @@
 ---
 title: "Integración inicial con Stripe"
-description: "Integra Stripe con Adapty para procesar pagos de suscripciones sin fricciones."
+description: "Integra Stripe con Adapty para gestionar pagos de suscripción sin fricciones."
 metadataTitle: "Guía de integración con Stripe | Documentación de Adapty"
-keywords: ['stripe', 'integración con stripe']
+keywords: ['stripe', 'integración stripe']
 rank: 50
 ---
 
-Adapty admite flows de web2app rastreando los pagos y suscripciones realizados a través de [Stripe](https://stripe.com/).
+Adapty admite flows de web2app haciendo seguimiento de pagos web y suscripciones realizados a través de [Stripe](https://stripe.com/).
 
 Esta integración cubre las compras iniciadas desde la web (Stripe Checkout, páginas de pago alojadas, Payment Links o flujos web personalizados) y las sincroniza con el acceso en la app móvil y los análisis.
 
@@ -15,12 +15,12 @@ Es útil en los siguientes escenarios:
 - Proporcionar automáticamente acceso a las funciones de pago a usuarios que compraron en la web pero que posteriormente instalaron la app e iniciaron sesión en su cuenta
 - Tener todos los análisis de suscripciones en un único Adapty Dashboard (incluidas cohortes, predicciones y el resto de nuestras herramientas de análisis)
 
-App Store y Google Play solo permiten que las apps enlacen a compras web en [algunas regiones, bajo ciertas condiciones](web-paywall#where-you-can-offer-app2web). En otras regiones, no promociones tus suscripciones web dentro de tu app. De lo contrario, la store puede rechazar o eliminar tu app.
+Tu app solo puede enlazar a un checkout web en [regiones donde tu store lo permita](web-paywall#where-you-can-offer-app2web). En otras regiones, no promociones tus suscripciones web dentro de tu app. De lo contrario, el store puede rechazar o eliminar tu app.
 
-Los pasos a continuación describen cómo configurar la integración con Stripe.
+Los pasos siguientes explican cómo configurar la integración con Stripe.
 
 :::important
-Esta integración se centra en el seguimiento y la sincronización de compras web a través de Stripe. Para enviar usuarios desde tu app a un checkout web, configura [App2Web](web-paywall).
+Esta integración se centra en el seguimiento y la sincronización de compras web realizadas a través de Stripe. Para enviar usuarios desde tu app a pagar en la web, configura un [checkout App2Web](web-paywall).
 :::
 
 ## 1\. Conecta Stripe a Adapty \{#1-connect-stripe-to-adapty\}
@@ -189,7 +189,7 @@ Por el momento, Adapty solo admite precios de **Tarifa plana** ($9,99/mes) o **P
 Tratamos Stripe igual que el App Store y Google Play: es simplemente otra store donde vendes tus productos digitales. Por eso se configura de forma similar: simplemente añade productos de Stripe (concretamente su `product_id` y `price_id`) a la sección de Productos de Adapty:
 
 :::warning
-Adapty relaciona los eventos entrantes de Stripe mediante el par exacto `product_id` + `price_id`. Cambiar un precio en Stripe crea un nuevo `price_id`, y los eventos de compras con el nuevo precio dejan de coincidir silenciosamente: Stripe muestra el webhook como entregado, pero Adapty no registra las transacciones. Después de cualquier cambio de precio, asegúrate de que cada `price_id` que vendas esté añadido a un producto en Adapty.
+Adapty asocia los eventos entrantes de Stripe mediante el par exacto `product_id` + `price_id`. Si cambias un precio en Stripe, se crea un nuevo `price_id`, y los eventos de compras con el nuevo precio dejan de coincidir silenciosamente: Stripe muestra el webhook como entregado, pero Adapty no registra las transacciones. Después de cualquier cambio de precio, asegúrate de que cada `price_id` que vendas esté añadido a un producto en Adapty. Para registrar las suscripciones que comenzaron antes de añadir un precio, consulta [Faltan suscripciones de un precio que no habías añadido a Adapty](#subscriptions-on-a-price-you-hadnt-added-to-adapty-are-missing).
 :::
 
 <Zoom>
@@ -296,6 +296,13 @@ Adapty solo captura un secreto de firma de webhook cuando crea el endpoint por s
 
 Para solucionarlo, en [Developers → Webhooks](https://dashboard.stripe.com/webhooks) elimina el endpoint que apunta a tu URL de webhook de Adapty y, a continuación, vuelve a conectar la integración de Stripe desde [App Settings → Stripe](https://app.adapty.io/settings/stripe) para que Adapty pueda crear uno nuevo y capturar su secreto.
 
+### Faltan suscripciones con un precio que no habías añadido a Adapty \{#subscriptions-on-a-price-you-hadnt-added-to-adapty-are-missing\}
+
+Adapty no registra una suscripción de Stripe cuando ningún producto de Adapty tiene su `price_id`. Para registrar las suscripciones que comenzaron antes de añadir el precio:
+
+1. En la sección **Products** de Adapty, crea un producto con el **Stripe Product ID** y el **Stripe Price ID** de ese precio. Un producto de Adapty tiene un único **Stripe Price ID**, por lo que cada precio que vendas necesita su propio producto.
+2. En Stripe, reenvía un evento de cada suscripción afectada a tu endpoint webhook de Adapty. Con cualquier evento de una suscripción, Adapty lee la suscripción completa y sus facturas desde Stripe, por lo que basta con un evento por suscripción. El Stripe Dashboard puede reenviar eventos de hasta 15 días de antigüedad, y el Stripe CLI de hasta 30 días. Consulta la [guía de Stripe para reenviar eventos](https://docs.stripe.com/webhooks/process-undelivered-events).
+
 ## Comportamiento de creación de perfiles \{#profile-creation-behavior\}
 
 Adapty debe vincular una compra a un [perfil de cliente](profiles-crm) para que esté disponible en el móvil; por eso, de forma predeterminada, crea perfiles al recibir webhooks de Stripe. Puedes elegir qué usar como ID de usuario del cliente en Adapty:
@@ -316,18 +323,14 @@ También tienes una cuarta opción para no crear perfiles en absoluto, pero no s
 
 ## Limitaciones actuales \{#current-limitations\}
 
-### Actualizaciones, degradaciones y prorrateo \{#upgrading-downgrading-and-proration\}
+### Cancelaciones
 
-Los cambios de suscripción, como actualizaciones o degradaciones, pueden dar lugar a cargos prorrateados. Adapty no tendrá en cuenta estos cargos en los cálculos de ingresos. Lo mejor es deshabilitar estas opciones manualmente desde el dashboard de Stripe. También puedes desactivarlas estableciendo el valor del atributo `proration_behaviour` en `none` a través de la API de Stripe.
+Stripe ofrece dos opciones para cancelar una suscripción:
 
-### Cancelaciones \{#cancellations\}
+1. Cancelación inmediata: la suscripción se cancela de inmediato, con o sin prorrateo.
+2. Cancelación al final del período: la suscripción se cancela al final del período de facturación actual (similar a las suscripciones in-app en los stores).
 
-Stripe tiene dos opciones de cancelación de suscripción:
-
-1. Cancelación inmediata: La suscripción se cancela de inmediato con o sin opciones de prorrateo
-2. Cancelación al final del período: La suscripción se cancela al final del período de facturación actual (similar a las suscripciones in-app en las tiendas de apps).
-
-Adapty admite ambas opciones, pero el cálculo de ingresos para la cancelación inmediata no tendrá en cuenta la opción de prorrateo.
+Adapty admite ambas opciones. Si cancelas una suscripción de forma inmediata, Adapty revoca el acceso en el momento de la cancelación. Adapty conserva el último pago completo como ingreso, incluso si reembolsas una parte del mismo o si Stripe aplica el tiempo no utilizado a futuras facturas del cliente.
 
 ### Problemas de facturación y período de gracia \{#billing-issues-and-grace-period\}
 
@@ -335,7 +338,7 @@ Cuando un cliente tiene un problema con su pago, Adapty generará un evento de p
 
 ### Reembolsos \{#refunds\}
 
-Adapty solo realiza el seguimiento de reembolsos totales. Los reembolsos prorrateados o parciales no están disponibles actualmente.
+Adapty solo registra reembolsos totales de Stripe. Si realizas un reembolso parcial, no se genera ningún evento, y los análisis e integraciones de Adapty conservan el importe total del pago.
 
 ### Ingresos netos e impuestos \{#net-revenue-and-tax\}
 
@@ -343,6 +346,10 @@ Los ingresos y los ingresos netos de una transacción de Stripe pueden diferir e
 
 - **Gráficos**: Para suscripciones, Adapty deduce la comisión de Stripe y los impuestos que Stripe reporta. Para compras únicas, Adapty deduce un 4,5% fijo del precio como comisión de Stripe. Los datos de pago de Stripe para estas compras no incluyen el importe del impuesto, por lo que Adapty no lo deduce.
 - **Eventos de integración** (enviados a webhooks, Amazon S3, Google Cloud Storage y otras integraciones): Adapty deduce un 4,5% fijo del precio como comisión de Stripe. No deduce ningún impuesto, por lo que `tax_amount_usd` y `tax_amount_local` siempre son `0`.
+
+### País de una prueba gratuita \{#country-of-a-free-trial\}
+
+Adapty obtiene el país de una transacción de Stripe a partir de la dirección de facturación y, si no existe, del país del método de pago. Si una prueba gratuita no tiene ninguno de los dos, Adapty infiere el país a partir de la moneda. El período de pago que le sigue tiene el país de su propio pago. Como resultado, la conversión de prueba a pago para un mismo país puede superar el 100%.
 
 ### Cupones y códigos promocionales
 
@@ -392,6 +399,13 @@ Los reembolsos para estas compras aún no se aplican: Stripe entrega `charge.ref
 El endpoint de webhook que recibe un evento determina qué aplicación de Adapty lo procesa — cada aplicación de Adapty tiene su propia URL de endpoint —, no la clave API restringida. Cada endpoint que registres en Stripe recibe todos los eventos, y cada aplicación procesa su copia de forma independiente. Una aplicación ignora los eventos de productos que no están añadidos a ella, por lo que las aplicaciones con conjuntos de productos separados coexisten sin problemas. Sin embargo, si el mismo producto y precio de Stripe se añaden a más de una aplicación, cada una de esas aplicaciones registrará la transacción.
 
 En [Developers → Webhooks](https://dashboard.stripe.com/webhooks), la ruta de cada URL de endpoint de Adapty termina en `/<Adapty app ID>/production/` para el modo en vivo o `/<Adapty app ID>/sandbox/` para el modo de prueba. Al guardar una clave restringida para una app, Adapty reutiliza el endpoint con la URL de esa app para ese modo y solo crea uno nuevo si no existe, por lo que los endpoints de otras apps no cambian.
+
+### Varias cuentas de Stripe conectadas a una app de Adapty \{#several-stripe-accounts-connected-to-one-adapty-app\}
+
+Una app de Adapty se conecta a una sola cuenta de Stripe: la configuración de Stripe de la app admite una clave API de producción y una clave API de sandbox. Para registrar las compras de una segunda cuenta de Stripe, usa una de las siguientes opciones:
+
+- Envía las compras de la segunda cuenta a Adapty a través de la [API server-side](getting-started-with-server-side-api).
+- Conecta la segunda cuenta a una app de Adapty independiente.
 
 ## Aprovecha al máximo tus datos de Stripe \{#get-more-from-your-stripe-data\}
 Una vez que te integres con Stripe, Adapty está listo para proporcionar insights de inmediato. Para sacar el máximo partido a tus datos de Stripe, puedes configurar integraciones adicionales de Adapty para reenviar eventos de Stripe, reuniendo toda la analítica de suscripciones en un único Adapty Dashboard.

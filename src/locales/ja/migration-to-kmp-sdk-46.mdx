@@ -1,0 +1,178 @@
+---
+title: "Adapty Kotlin Multiplatform SDK を v4.6 に移行する"
+description: "Adapty Kotlin Multiplatform SDK v4.6 への移行: createFlowView、createNativeFlowView、AdaptyUIFlowPlatformView に1つのロケールではなくユーザーの言語リストを渡し、ユーザーの表示内容を確認する方法も変わりました。"
+metadataTitle: "Adapty Kotlin Multiplatform SDK v4.6 への移行 | Adapty ドキュメント"
+---
+
+Adapty Kotlin Multiplatform SDK 4.4 から 4.6 へアップデートするには、`adapty-kmp` のバージョンを `4.6.0` に設定し、このガイドのすべての変更を適用してください。4.3 以前のバージョンをお使いの場合は、先に [v4.4 の変更](migration-to-kmp-sdk-44) を適用してください。
+
+4.6 では、`createFlowView`、`createNativeFlowView`、および `AdaptyUIFlowPlatformView` において、オプションのロケールコード `locale` の代わりに、`preferredLocales` に言語のリストを指定する必要があります。SDK は[このリストからフローのローカライズを選択します](kmp-localizations-and-locale-codes)。
+
+:::warning
+[`preferredLocales`](#replace-locale-with-the-users-languages) をすべての `createFlowView`、`createNativeFlowView` の呼び出し、および `AdaptyUIFlowPlatformView` コンポーザブルに渡すまで、ビルドは失敗します。ビルドを修正した後、SDK 4.6 はユーザーの言語をフローのロケールにより正確に照合します。その結果、[既存のユーザーが表示するロケールが変わる場合があります](#what-users-see-after-the-update)。
+:::
+
+## クイックリファレンス \{#quick-reference\}
+
+| 変更前 | 変更後 |
+|---|---|
+| `AdaptyUI.createFlowView(flow = flow, locale = "fr")` | `AdaptyUI.createFlowView(flow = flow, preferredLocales = preferredLocales)`、`preferredLocales` はデバイスの言語を返す関数から取得 |
+| `AdaptyUIFlowPlatformView(flow = flow, locale = "fr")` | `AdaptyUIFlowPlatformView(flow = flow, preferredLocales = preferredLocales)` |
+| `AdaptyUI.createNativeFlowView(…, locale = "fr")` | `AdaptyUI.createNativeFlowView(…, preferredLocales = preferredLocales)` |
+| `locale`: 任意 | `preferredLocales`: 必須 |
+| `locale` なし: フローのデフォルトロケールが別の言語でも、ユーザーには `en` が表示される。フローに `en` がない場合はデフォルトロケールが表示される | `preferredLocales = emptyList()`: デフォルト戦略では、デバイスの言語設定に関わらず、すべてのユーザーにフローのデフォルトロケールで表示される |
+| `AdaptyUIFlowView.locale`: アプリが渡したコード、またはフローにそのコードがない場合はデフォルトロケール | `AdaptyUIFlowView.locale`: SDK が選択したローカライズのコード（例：`en-GB` に対して `en`） |
+| strategy パラメーターなし | `localizationStrategy`（任意）。デフォルトの `AdaptyUILocalizationStrategy.AUTO` はほとんどのアプリに適している |
+| iOS では、ファイルがアプリバンドル内にない場合、`setFallback` と `createFlowView` が `AdaptyErrorCode.UNKNOWN` で失敗し、埋め込みビューは `onDidReceiveError` または `flowViewDidReceiveError` に `UNKNOWN` を報告する | `setFallback` は `AdaptyErrorCode.DECODING_FAILED` で失敗する。`createFlowView` は `AdaptyErrorCode.WRONG_PARAMETER` で失敗し、埋め込みビューは `onDidReceiveError` または `flowViewDidReceiveError` に `WRONG_PARAMETER` を報告する |
+| Android では、フローの読み込みに失敗した場合、埋め込みビューが空のまま表示される | iOS と同様に、埋め込みビューはエラーを `onDidReceiveError` または `flowViewDidReceiveError` に報告する |
+
+## SDKのアップデート \{#update-the-sdk\}
+
+バージョンを更新し、プロジェクトを同期します：
+
+```toml showLineNumbers title="libs.versions.toml"
+[versions]
+adapty-kmp = "4.6.0"
+```
+
+iOSアプリターゲットに[カスタム要素](kmp-flow-custom-elements#set-up-your-ios-project)用のAdaptySDK-iOS Swiftパッケージを使用している場合は、パッケージのバージョンを`4.6.1`に変更してください。
+
+## `locale` をユーザーの言語設定に置き換える \{#replace-locale-with-the-users-languages\}
+
+4.6 では、`createFlowView`、`createNativeFlowView`、`AdaptyUIFlowPlatformView` は `locale` の代わりに `preferredLocales` リストを受け取ります。`preferredLocales` パラメータは必須です。`locale` を使用した、またはどちらのパラメータも指定しない Kotlin の呼び出しに対して、コンパイラーは次のエラーを報告します：
+
+```text
+No value passed for parameter 'preferredLocales'.
+```
+
+`locale` を使った呼び出しでは、コンパイラーが `No parameter with name 'locale' found.` というエラーも報告します。ロケールコードを位置引数として渡す場合（`createFlowView(flow, "fr")` など）、コンパイラーは両方のエラーではなく、その引数の型不一致のみを報告します。
+
+`createFlowView`、`createNativeFlowView` のすべての呼び出し、および `AdaptyUIFlowPlatformView` コンポーザブルを更新してください。`getOnboarding` の `locale` パラメーターは変更しません。
+
+Adapty SDK はデバイスの言語を自分では読み取りません。ユーザーが設定した順序で言語を取得するには、以下の例にある `getDeviceLanguages` のような関数をアプリ内に記述してください。Android と iOS で言語を読み取る関数については、[ユーザーの言語を SDK に渡す](kmp-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk)を参照してください。
+
+<Tabs>
+<TabItem value="create-flow-view" label="createFlowView" default>
+
+```diff showLineNumbers
++ val preferredLocales = getDeviceLanguages() // your function, e.g. listOf("pt-BR", "en")
++
+  AdaptyUI.createFlowView(
+      flow = flow,
+-     locale = "fr",
++     preferredLocales = preferredLocales,
+  )
+```
+
+</TabItem>
+<TabItem value="platform-view" label="AdaptyUIFlowPlatformView">
+
+```diff showLineNumbers
+  AdaptyUIFlowPlatformView(
+      flow = flow,
+-     locale = "fr",
++     preferredLocales = getDeviceLanguages(), // your function, e.g. listOf("pt-BR", "en")
+  )
+```
+
+</TabItem>
+<TabItem value="native-android" label="createNativeFlowView (Android)">
+
+```diff showLineNumbers
+  val nativeView = AdaptyUI.createNativeFlowView(
+      context = context,
+      viewModelStoreOwner = activity,
+      flow = flow,
+      observer = myFlowObserver,
+-     locale = "fr",
++     preferredLocales = LocaleListCompat.getAdjustedDefault().toLanguageTags().split(","),
+  )
+```
+
+</TabItem>
+<TabItem value="native-ios" label="createNativeFlowView (iOS)">
+
+Swift では、`createNativeFlowView` のパラメーターにデフォルト値がないため、`localizationStrategy` も渡す必要があります：
+
+```diff showLineNumbers
+  let nativeView = AdaptyUI.shared.createNativeFlowView(
+      flow: flow,
+      observer: MyFlowObserver(),
+-     locale: "fr",
++     preferredLocales: Locale.preferredLanguages,
++     localizationStrategy: AdaptyUILocalizationStrategy.companion.AUTO,
+      customLayoutId: nil,
+      customTags: nil,
+      customTimers: nil,
+      customAssets: nil,
+      productPurchaseParams: nil
+  )
+```
+
+</TabItem>
+</Tabs>
+
+4.4 でアプリが渡していた値に応じて、4.6 で渡す内容が決まります：
+
+- アプリが `Locale.getDefault().toLanguageTag()` や `NSLocale.currentLocale.localeIdentifier` のようなデバイスの値を渡していた場合は、代わりにデバイスの言語リストを渡してください。変換処理のコードは削除できます。4.6 では大文字・小文字やセパレーターは問われません。
+- アプリ内でユーザーが選択した言語を渡していた場合は、それをリストの先頭に置いてください: `listOf(selectedLanguage) + getDeviceLanguages()`。フロー & ペイウォールビルダーのフローにその言語がない場合、SDK はデバイスの言語を順に試みます。
+- `"fr"` のような固定コードを渡していた場合は、リストに入れてください: `preferredLocales = listOf("fr")`。
+- `locale` なしでフロービューを作成していた場合は、デバイスの言語リストを `preferredLocales` に追加してください。4.4 と同様に `en` を表示するには、代わりに `listOf("en")` を渡してください。
+
+SDKのUIの言語でフローを表示するには、その言語のみを渡してください。2つのリストを比較するには、[ユーザーの言語をSDKに渡す](kmp-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk)をお読みください。
+
+すべてのユーザーにデフォルトロケールでフローを表示するには、デフォルトストラテジーを使用して空のリストを渡してください：`preferredLocales = emptyList()`。
+
+Kotlinのコードでは、`localizationStrategy`を渡す必要はありません。指定しない場合、SDKは`AdaptyUILocalizationStrategy.AUTO`を使用します。これはFlow & ペイウォールビルダーのフローや旧ペイウォールビルダーのペイウォールに適しています。[その他のストラテジー](kmp-localizations-and-locale-codes#select-a-localization-strategy)は、SDKの言語マッチング方法を変更します。
+
+## アップデート後にユーザーに表示される内容 \{#what-users-see-after-the-update\}
+
+以下の表は、デフォルトの `localizationStrategy` を使用した場合に、SDK 4.4 と SDK 4.6 でユーザーに表示されるロケールを比較したものです。
+
+| アプリが渡す値 | フローが持つロケール | 4.4 | 4.6 |
+|---|---|---|---|
+| 言語なし: 4.4では`locale`なし、4.6では`emptyList()` | 任意のロケール | フローに`en`があればそれを使用、なければデフォルトロケール | デフォルトロケール |
+| 別のケースやセパレーターを使ったコード（例: `pt_BR`） | `pt-BR` | デフォルトロケール | `pt-BR` |
+| 地域コード（例: `pt-BR`） | 地域なしの言語コード（例: `pt`） | デフォルトロケール | `pt` |
+| スクリプトを含む地域コード（例: `zh-TW`） | スクリプトコード（例: `zh-hant`） | デフォルトロケール | `zh-hant`（旧ペイウォールビルダーのペイウォールではデフォルトロケール） |
+| 複数の言語（例: `fr`、次に`de`） | `de`のみ（`fr`なし） | デフォルトロケール | `de`（旧ペイウォールビルダーのペイウォールではデフォルトロケール） |
+
+SDKバージョン4.1〜4.4では、ユーザーがアプリを更新するまで、フローに対して完全一致マッチングが維持されます。
+
+:::important
+`LEGACY`ストラテジーを使用して、SDK v4.4の完全一致マッチングを再現することはできません。ユーザーに表示される内容に差異が生じる可能性がありますが、新しいマッチングはほとんどのユーザーにとってより良いエクスペリエンスを提供するはずです。
+:::
+
+デバイスに表示されるローカライゼーションを確認するには、`AdaptyUIFlowView.locale` を参照してください。4.6では、SDKが選択したローカライゼーションのコード（例：`en-GB` に対して `en`）が含まれています。テスト手順については、[ユーザーに表示されるローカライゼーションのテスト](kmp-localizations-and-locale-codes#test-which-localization-a-user-sees)を参照してください。
+
+## フローのロケールを確認する \{#review-the-locales-of-your-flows\}
+
+SDK 4.6 は、公開済みのフローを現在のロケールで表示します。ユーザーに各フローを読める言語で表示するには、次の3つのルールに従ってください。
+
+- デフォルトロケールは必ず翻訳してください。フローにユーザーの言語が含まれていない場合、このロケールが表示されます。デフォルトの確認・変更方法については、[デフォルトロケールの設定](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale)をご参照ください。
+- Adapty SDK 4.0〜4.4 を使用しているアプリでは、渡されるすべてのロケールコードをそのまま維持してください。これらのアプリはコードを完全一致で照合します。
+- 繁体字中国語のデバイスで `zh` を含むフローを表示するには、[`zh-hant`](kmp-localizations-and-locale-codes#select-codes-for-chinese-spanish-and-portuguese)を追加してください。SDK 4.6 では `zh` は簡体字中国語にのみ一致します。`zh-hant` がない場合、これらのデバイスのユーザーには、フローに含まれる次の優先言語またはデフォルトロケールが表示されます。
+
+## iOSでのビューの表示と閉鎖 \{#present-and-close-views-on-ios\}
+
+4.6では、フローまたはオンボーディングビューの上にアプリ内ブラウザ、ダイアログ、または別の画面が開いているときに、iOSでビューを表示・閉鎖するための呼び出しが変更されます。
+
+- `AdaptyUI.presentFlowView()`、`view.present()`、`AdaptyUI.presentOnboardingView()` は、すでに表示されているビューと同様に、そのビューに対してコード `3001`（`AdaptyErrorCode.WRONG_PARAMETER`）の `AdaptyError` で失敗します。4.4 ではこれらの呼び出しによりアプリが終了していました。
+- `AdaptyUI.dismissFlowView()`、`view.dismiss()`、`AdaptyUI.dismissOnboardingView()`、`AdaptyUI.destroyFlowView()`、`view.destroy()` は、その上に表示されている画面とともにビューを閉じます。4.4 では、その画面のみが閉じられていました。
+
+## iOSでの見つからないファイルのエラーコード処理 \{#handle-the-error-codes-of-missing-files-on-ios\}
+
+4.6では、呼び出しで参照されているファイルがアプリバンドルに存在しない場合、iOSアプリが新しいエラーコードを受け取るようになりました：
+
+| 呼び出し | ファイル | 4.4 でのコード | 4.6 でのコード |
+|---|---|---|---|
+| `Adapty.setFallback` | iOS [フォールバックファイル](kmp-use-fallback-paywalls) | `0` (`AdaptyErrorCode.UNKNOWN`) | `2006` (`AdaptyErrorCode.DECODING_FAILED`) |
+| `createFlowView`、`createNativeFlowView`、および `AdaptyUIFlowPlatformView` | [`customAssets`](kmp-get-pb-paywalls#customize-assets) パラメーターの `localImageResource` または `localVideoResource` のアセット | `0` (`AdaptyErrorCode.UNKNOWN`) | `3001` (`AdaptyErrorCode.WRONG_PARAMETER`) |
+
+`AdaptyUIFlowPlatformView` はコード `3001` を `onDidReceiveError` にレポートし、`createNativeFlowView` から生成されたビューはオブザーバーの `flowViewDidReceiveError` メソッドにレポートします。これらのコールのエラーコードを `AdaptyErrorCode.UNKNOWN` と比較している場合は、代わりに 4.6 のコードと比較するようにしてください。
+
+## 埋め込みフローの読み込みエラーをAndroidで処理する \{#handle-load-errors-of-embedded-flows-on-android\}
+
+4.6では、iOSと同様に、埋め込みフローの読み込みに失敗した場合にAndroidアプリがエラーを受け取るようになりました。[`AdaptyUIFlowPlatformView`](kmp-present-paywalls#embed-in-a-compose-layout) はエラーを `onDidReceiveError` に通知し、`createNativeFlowView` で作成したビューはオブザーバーの `flowViewDidReceiveError` メソッドにエラーを通知します。4.4では、Androidの埋め込みビューはエラーなしで空のまま表示されていました。
+
+アプリがこのエラーを受け取ったら、レイアウトからビューを削除し、独自のコンテンツを表示してください。`createNativeFlowView` で作成したビューの場合は、削除する際に [`dispose()` を呼び出して](kmp-present-paywalls#dispose-the-view)ください。スクリプトエラーが発生してもフローを開いたままにしたい場合は、エラーコードが `AdaptyErrorCode.JS_EXCEPTION` のときはビューを削除しないでください。

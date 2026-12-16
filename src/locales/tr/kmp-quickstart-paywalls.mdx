@@ -57,11 +57,34 @@ Adapty Flow & Paywall Builder'da oluşturulan bir flow veya paywall'ı almak iç
 
 1. `getFlow` metodunu kullanarak [placement](placements) ID'sine göre `flow` nesnesini alın.
 
-2. `createFlowView` metodunu kullanarak flow görünümünü oluşturun. Görünüm, gösterim için gerekli UI öğelerini ve stilini içerir. Flow'un yapılandırılmış bir görünümü yoksa `createFlowView` hata döndürür — bunu `onError` içinde ele alın.
+2. `createFlowView` metodunu kullanarak flow görünümünü oluşturun. Görünüm, göstermek için gereken UI öğelerini ve stillendirmeyi içerir. Flow'un yapılandırılmış bir görünümü yoksa `createFlowView` bir hata döndürür — bunu `onError` içinde ele alın.
 
 :::important
-Görünümü almak için [flow veya paywall'ı yayınlayın](builder-save-publish). Yayınlanmamış düzenlemeleri olan bir flow veya paywall **Dirty** durumundadır ve bu placement en son yayınlanan sürümü sunmaya devam eder.
+Görünümü elde etmek için [flow veya paywall'u yayımlayın](builder-save-publish). Yayımlanmamış düzenlemelere sahip bir flow veya paywall **Dirty** durumundadır ve placement'ı son yayımlanan sürümü sunmaya devam eder.
 :::
+
+<Tabs groupId="kmp-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```kotlin showLineNumbers
+Adapty.getFlow("YOUR_PLACEMENT_ID")
+    .onSuccess { flow ->
+        val preferredLocales = getDeviceLanguages() // kendi fonksiyonunuz, örn. listOf("pt-BR", "en")
+        AdaptyUI.createFlowView(flow, preferredLocales = preferredLocales)
+            .onSuccess { view ->
+                view.present()
+            }
+            .onError { error ->
+                // flow için görünüm yapılandırılmamış veya görünüm oluşturma başarısız oldu
+            }
+    }
+    .onError { error ->
+        // hatayı işleyin
+    }
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```kotlin showLineNumbers
 Adapty.getFlow("YOUR_PLACEMENT_ID")
@@ -79,11 +102,33 @@ Adapty.getFlow("YOUR_PLACEMENT_ID")
     }
 ```
 
-## 2. Flow veya paywallı göster \{#2-display-the-flow-or-paywall\}
+</TabItem>
+</Tabs>
 
-Artık flow'a sahip olduğunuzda, onu görüntülemek için birkaç satır kod eklemeniz yeterli.
+## 2. Flow veya paywall'u görüntüleyin \{#display-the-flow-or-paywall\}
 
-Flow'u cihaz ekranında görüntüleyebilmek için önce view'ı oluşturmanız gerekir. Bunun için `AdaptyUI.createFlowView()` metodunu çağırın:
+Artık flow'a sahipsiniz; onu görüntülemek için birkaç satır kod eklemeniz yeterli.
+
+Görsel flow'u cihaz ekranında göstermek için önce view'ı oluşturmanız gerekir. Bunun için `AdaptyUI.createFlowView()` metodunu çağırın.
+
+<Tabs groupId="kmp-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 veya sonrası" default>
+
+Flow'u kullanıcının dilinde göstermek için `preferredLocales` parametresine [kullanıcının dillerini geçirin](kmp-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk).
+
+```kotlin showLineNumbers
+val preferredLocales = getDeviceLanguages() // your function, e.g. listOf("pt-BR", "en")
+AdaptyUI.createFlowView(flow, preferredLocales = preferredLocales)
+    .onSuccess { view ->
+        view.present()
+    }
+    .onError { error ->
+        // handle the error
+    }
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```kotlin showLineNumbers
 AdaptyUI.createFlowView(flow)
@@ -94,6 +139,9 @@ AdaptyUI.createFlowView(flow)
         // handle the error
     }
 ```
+
+</TabItem>
+</Tabs>
 
 Görünüm başarıyla oluşturulduktan sonra cihaz ekranında gösterebilirsiniz. Her görünüm yalnızca bir kez kullanılabilir: `dismiss()` çağrısından sonra flow'u bir kez daha göstermek için `createFlowView` işlevini tekrar çağırmanız gerekir.
 
@@ -144,7 +192,51 @@ Flow'unuz veya paywallınız uygulamada gösterilmeye hazır. Bir test satın al
 
 ## Tam örnek \{#full-example\}
 
-Tüm bu adımların uygulamanızda birlikte nasıl entegre edilebileceği aşağıda gösterilmektedir.
+Tüm bu adımların uygulamanızda nasıl bir arada kullanılabileceği aşağıda gösterilmiştir.
+
+<Tabs groupId="kmp-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 veya üzeri" default>
+
+```kotlin showLineNumbers
+// Set up the observer for handling flow events
+AdaptyUI.setFlowsEventsObserver(object : AdaptyUIFlowsEventsObserver {
+    override fun flowViewDidPerformAction(view: AdaptyUIFlowView, action: AdaptyUIAction) {
+        when (action) {
+            is AdaptyUIAction.CloseAction -> mainUiScope.launch { view.dismiss() }
+            else -> Unit
+        }
+    }
+
+    override fun flowViewDidFinishPurchase(
+        view: AdaptyUIFlowView,
+        product: AdaptyPaywallProduct,
+        purchaseResult: AdaptyPurchaseResult
+    ) {
+        if (purchaseResult !is AdaptyPurchaseResult.UserCanceled) {
+            mainUiScope.launch { view.dismiss() } // or do nothing to let the flow continue
+        }
+    }
+})
+
+// Get and display the flow
+Adapty.getFlow("YOUR_PLACEMENT_ID")
+    .onSuccess { flow ->
+        val preferredLocales = getDeviceLanguages() // your function, e.g. listOf("pt-BR", "en")
+        AdaptyUI.createFlowView(flow, preferredLocales = preferredLocales)
+            .onSuccess { view ->
+                view.present()
+            }
+            .onError { error ->
+                // the flow has no view configured — use custom logic
+            }
+    }
+    .onError { error ->
+        // handle the error
+    }
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```kotlin showLineNumbers
 // Set up the observer for handling flow events
@@ -182,3 +274,6 @@ Adapty.getFlow("YOUR_PLACEMENT_ID")
         // handle the error
     }
 ```
+
+</TabItem>
+</Tabs>

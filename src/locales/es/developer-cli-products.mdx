@@ -1,10 +1,10 @@
 ---
 title: "Comandos de productos y ofertas de productos"
-description: "Comandos de la CLI de Adapty para listar, leer, crear y actualizar productos, mapearlos a IDs de productos de App Store y Google Play, crear ofertas en los stores y vincular ofertas de los stores a productos."
-metadataTitle: "Comandos de CLI para productos y ofertas | Documentación de Adapty"
+description: "Comandos de Adapty CLI para listar, leer, crear y actualizar productos, mapearlos a IDs de producto de App Store y Google Play, crear ofertas en los stores y vincular ofertas de store a productos."
+metadataTitle: "Comandos de CLI de productos y ofertas | Documentación de Adapty"
 ---
 
-Estos comandos de la CLI de Adapty gestionan [productos](product), los mapean a sus IDs de productos de App Store y Google Play, crean ofertas en los stores y vinculan ofertas de los stores a productos.
+Estos comandos de Adapty CLI gestionan [productos](product), los mapean a sus IDs de producto en App Store y Google Play, los publican en los stores y establecen sus precios por país. Los comandos de ofertas de producto crean ofertas en los stores y vinculan ofertas de store a productos.
 
 ## Productos \{#products\}
 
@@ -50,29 +50,30 @@ Los IDs de producto de la store y los IDs de precio no se pueden cambiar despué
 adapty products create --app <app-id> --title "Monthly" --access-level-id <access-level-id> --period monthly --ios-product-id com.example.monthly
 ```
 
-| Flag | Requerido | Descripción |
+| Flag | Obligatorio | Descripción |
 |---|---|---|
 | `--app` | Sí | ID de la app (UUID) |
 | `--title` | Sí | Título del producto |
 | `--access-level-id` | Sí | ID (UUID) del [nivel de acceso](access-level) que desbloquea este producto |
 | `--period` | Sí | Período de suscripción: `weekly`, `monthly`, `two_months`, `trimonthly`, `semiannual`, `annual`, `lifetime` |
-| `--ios-product-id` | Al menos un store requerido | ID del producto en App Store Connect |
-| `--android-product-id` | Al menos un store requerido | ID del producto en Google Play Console |
-| `--android-base-plan-id` | Requerido con `--android-product-id` salvo que se use `--period lifetime` | ID del plan base en Google Play Console |
-| `--stripe-product-id` | Al menos un store requerido | ID del producto en Stripe |
-| `--stripe-price-id` | Requerido con `--stripe-product-id` | ID del precio en Stripe |
-| `--paddle-product-id` | Al menos un store requerido | ID del producto en Paddle |
-| `--paddle-price-id` | Requerido con `--paddle-product-id` | ID del precio en Paddle |
+| `--price-usd` | No | Precio en USD. Necesario para [enviar a las stores](#adapty-products-push) |
+| `--ios-product-id` | No | ID del producto en App Store Connect |
+| `--android-product-id` | No | ID del producto en Google Play Console |
+| `--android-base-plan-id` | Obligatorio con `--android-product-id` salvo que se use `--period lifetime` | ID del plan base en Google Play Console |
+| `--stripe-product-id` | No | ID del producto en Stripe |
+| `--stripe-price-id` | Obligatorio con `--stripe-product-id` | ID del precio en Stripe |
+| `--paddle-product-id` | No | ID del producto en Paddle |
+| `--paddle-price-id` | Obligatorio con `--paddle-product-id` | ID del precio en Paddle |
 
-Cada producto necesita al menos un store: `--ios-product-id`, `--android-product-id`, `--stripe-product-id`, o `--paddle-product-id`. Un mismo producto puede llevar IDs de varios stores a la vez.
+Pasa el ID del producto de la store solo para un producto que ya exista en esa store. Un mismo producto puede tener IDs de varias stores a la vez. Para crear el producto de App Store o Google Play desde Adapty, pasa `--price-usd` sin los IDs de esa store y luego [envía el producto](#adapty-products-push) a la store. Hasta que lo envíes o pases un ID de store, el producto existe únicamente en Adapty.
 
-Para vender un producto en la web a través de Stripe o Paddle, primero conecta el proveedor de pago con Adapty: consulta [Stripe](stripe) y [Paddle](paddle). Para cada uno de estos stores, pasa el ID del producto y el ID del precio juntos. El comando falla si solo pasas uno de los dos.
+Para vender un producto en la web a través de Stripe o Paddle, primero conecta el proveedor de pagos a Adapty: consulta [Stripe](stripe) y [Paddle](paddle). Para cada uno de estos stores, debes pasar el ID del producto y el ID del precio juntos. El comando falla si solo pasas uno de los dos.
 
 ```bash
 adapty products create --app <app-id> --title "Monthly" --access-level-id <access-level-id> --period monthly --stripe-product-id prod_xxx --stripe-price-id price_xxx
 ```
 
-Un producto solo para web es válido: puedes crear un producto con IDs de Stripe o Paddle sin IDs de App Store o Google Play.
+Un producto exclusivo para web es válido: puedes crear un producto con IDs de Stripe o Paddle sin incluir IDs de App Store o Google Play.
 
 ### adapty products update
 
@@ -93,6 +94,9 @@ adapty products update --app <app-id> <product-id> --title "Monthly" --access-le
 | `--app` | Sí | ID de la app (UUID) |
 | `--title` | No | Título del producto |
 | `--access-level-id` | No | ID (UUID) del [nivel de acceso](access-level) que desbloquea este producto |
+| `--price-usd` | No | Precio en USD. Un [envío a los stores](#adapty-products-push) lo requiere. Solo se puede establecer para un producto que no tenga precio en USD |
+
+El comando solo modifica los campos que se indican. Si el producto ya tiene un precio en USD, el comando guarda los demás indicadores, conserva el precio anterior y termina con el código 4 (`price_usd_not_applied`).
 
 ### adapty products delete
 
@@ -125,6 +129,134 @@ Adapty rechaza la eliminación y no cambia nada cuando algo usa el producto. El 
 | `You can't delete the product that is mapped to a virtual currency. Remove the product from the following virtual currencies: <IDs> and try again.` | Elimina el producto de cada [moneda virtual](developer-cli-virtual-currencies) que mencione el mensaje. |
 
 La eliminación de un producto que ya está eliminado obtiene la misma respuesta que un ID desconocido: Adapty responde con 404 y no cambia nada. El comando imprime el mensaje de Adapty y termina con el código 4.
+
+### adapty products push
+
+Crea el producto del store de un producto de Adapty en App Store Connect o Google Play. Esto es el push en [Crear producto y hacer push al store](create-product#create-product-and-push-to-store) en el dashboard.
+
+```bash
+adapty products push --app <app-id> <product-id> --store app_store --store-product-id premium_monthly --group-id <group-id> --screenshot review.png
+```
+
+| Argumento | Descripción |
+|---|---|
+| `product-id` | ID del producto (UUID) |
+
+| Flag | Obligatorio | Descripción |
+|---|---|---|
+| `--app` | Sí | ID de la app (UUID) |
+| `--store` | Sí | Store donde crear el producto: `app_store` o `play_store` |
+| `--store-product-id` | Sí | ID del producto en el store. Ningún otro producto de la app puede usarlo en este store. En Google Play, esta regla se aplica al par formado por el ID del producto y el plan base |
+| `--screenshot` | Para el App Store | Archivo de captura de pantalla de revisión para el App Store |
+| `--group-id` | No | Solo para suscripciones de App Store: ID del grupo de suscripción, obtenido con [`adapty product-groups list`](#adapty-product-groups-list) |
+| `--family-sharable` | No | Solo para App Store: activa Family Sharing. Apple no permite desactivarlo después. No disponible para consumibles |
+| `--android-base-plan-id` | No | Solo para suscripciones de Google Play: ID del plan base |
+| `--yes`, `-y` | No | Envía sin pedir confirmación. Obligatorio con `--json`, en un pipe o sin terminal |
+
+Antes de publicar un producto:
+
+- Establece su precio en USD con `--price-usd` en [`adapty products create`](#adapty-products-create) o [`adapty products update`](#adapty-products-update).
+- Conecta el store a Adapty: el [App Store](initial_ios) con la [clave de API de App Store Connect](app-store-connect-api-key), o [Google Play](initial-android).
+- Para el App Store, prepara la captura de pantalla de revisión: un archivo PNG o JPEG sin transparencia, en un tamaño que Apple indique en sus [especificaciones de capturas de pantalla](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/). Adapty rechazará cualquier otro archivo con `review_screenshot_validation_error` y no publicará nada.
+
+El comando crea el producto en tu cuenta de store en producción. En el App Store, el uso compartido familiar está desactivado a menos que pases `--family-sharable`. Antes de enviar la solicitud a Adapty, el comando muestra lo que hará el push y pregunta `Apply? [y/N]`. Si respondes `y` o `yes`, el comando envía el producto. Para cualquier otra respuesta, el comando termina con el código 1 y no envía ninguna solicitud. Con `--json`, en una tubería o sin terminal, el comando no puede preguntar: sin `--yes`, termina con el código 6 (`confirm_required`) y no envía ninguna solicitud.
+
+Tras el push, el comando muestra el estado del producto en el store. Si es el primer producto de la app en el App Store, envíalo tú mismo a revisión en App Store Connect, igual que harías tras un push desde el dashboard.
+
+El comando no reintenta un push fallido. Tras un error de red o un error 5xx, ejecuta [`adapty products get`](#adapty-products-get) antes de volver a hacer push. Si `vendor_products` contiene el ID del producto de la store para esa store, el push se completó correctamente. Vuelve a hacer push solo si el ID no aparece. El comando no informa de errores de App Store que ocurran después de que Apple cree el producto. Para detectar ese tipo de errores, consulta el campo `store_status` del producto en `adapty products get`.
+
+Cuando Adapty rechaza el push, el comando muestra el mensaje de Adapty y termina con el código 4:
+
+| Código de error | Qué hacer |
+|---|---|
+| `missing_product_price` | Establece el precio en USD del producto con [`adapty products update`](#adapty-products-update) `--price-usd`. |
+| `missing_store_credentials`, `app_store_connect_unauthorized` | Conecta el store a Adapty o verifica la [clave de API de App Store Connect](app-store-connect-api-key). |
+| `review_screenshot_validation_error` | Usa un archivo PNG o JPEG sin transparencia, con un tamaño que Apple indique en sus especificaciones de capturas de pantalla. |
+| `product_already_exists` | El store ya tiene un producto con este ID. Usa otro ID de producto del store. |
+| `duplicate_vendor_product_store` | El producto ya tiene un producto del store en este store. No puedes enviarlo al mismo store de nuevo. |
+| `<step>_error` | El store rechazó un paso del envío. Lee el mensaje y luego ejecuta `adapty products get` antes de volver a enviar. |
+
+### adapty product-groups list
+
+Muestra los grupos de suscripción de App Store o las suscripciones de Google Play de una app. Usa el ID de un grupo de suscripción en `--group-id` de [`adapty products push`](#adapty-products-push).
+
+```bash
+adapty product-groups list --app <app-id> --store app_store
+```
+
+| Flag | Requerido | Descripción |
+|---|---|---|
+| `--app` | Sí | ID de la app (UUID) |
+| `--store` | Sí | `app_store` o `play_store` |
+
+Acepta [flags de paginación](developer-cli-reference#global-flags).
+
+### adapty product-groups create
+
+Crea un grupo de suscripción de App Store. Adapty rechaza las solicitudes de Google Play.
+
+```bash
+adapty product-groups create --app <app-id> --store app_store --name "Premium"
+```
+
+| Flag | Obligatorio | Descripción |
+|---|---|---|
+| `--app` | Sí | ID de la app (UUID) |
+| `--store` | Sí | `app_store` |
+| `--name` | Sí | Nombre del grupo, hasta 64 caracteres. Adapty rechaza un nombre que la app ya tenga en la lista |
+
+El comando muestra el nombre del nuevo grupo. Para ver su ID, ejecuta [`adapty product-groups list`](#adapty-product-groups-list).
+
+## Precios de productos \{#product-prices\}
+
+Estos comandos leen y establecen los precios de un producto por país, igual que [Definir precios por país](edit-product#set-country-specific-prices) en el dashboard.
+
+### adapty product-prices list
+
+Lista los precios de un producto por país, con el estado de la sincronización con el store.
+
+```bash
+adapty product-prices list --app <app-id> --product <product-id> --csv > prices.csv
+```
+
+| Flag | Obligatorio | Descripción |
+|---|---|---|
+| `--app` | Sí | ID de la app (UUID) |
+| `--product` | Sí | ID del producto (UUID) |
+| `--csv` | No | Imprime un CSV con las columnas de la descarga de precios del dashboard. No se puede combinar con `--json` |
+
+El comando devuelve todos los países en una sola página. Para cambiar los precios, edita el CSV y pásalo a [`adapty product-prices set`](#adapty-product-prices-set) `--file`.
+
+### adapty product-prices set
+
+Establece los precios de un producto para un país o para todos los países en un archivo CSV.
+
+```bash
+adapty product-prices set --app <app-id> --product <product-id> --country DE --app-store-price 9.99 --dry-run
+adapty product-prices set --app <app-id> --product <product-id> --file prices.csv --yes --wait
+```
+
+| Indicador | Requerido | Descripción |
+|---|---|---|
+| `--app` | Sí | ID de la app (UUID) |
+| `--product` | Sí | ID del producto (UUID) |
+| `--country` | `--country` o `--file` | Código de país, por ejemplo `DE` |
+| `--app-store-price`, `--play-store-price` | No | Precio en el store para `--country`. El store lo redondea |
+| `--app-store-currency`, `--play-store-currency` | No | Código de moneda para `--country`, por ejemplo `EUR`. Sin él, el comando usa la moneda predeterminada del store en ese país. Requerido cuando el store no tiene moneda predeterminada para el país |
+| `--file` | `--country` o `--file` | Archivo CSV con las columnas de `adapty product-prices list --csv`. Ver [formato de archivo CSV](edit-product#csv-file-format) |
+| `--apply-to-existing-subscribers` | No | Aplica los nuevos precios también a los suscriptores actuales. Desactivado por defecto |
+| `--dry-run` | No | Muestra la vista previa sin guardar nada |
+| `--wait` | No | Tras guardar, espera a que el store sincronice |
+| `--timeout` | No | Con `--wait`: cuánto tiempo esperar, de 1 a 600 segundos, por ejemplo `300s` o `5m`. Por defecto: 120 segundos |
+| `--yes`, `-y` | No | Guarda sin pedir confirmación. Requerido con `--json`, en una tubería o sin terminal |
+
+El comando siempre muestra primero una vista previa de los precios, con el redondeo de cada store: un precio de App Store se ajusta al punto de precio más cercano. Guarda los precios redondeados de la vista previa, tal como hace el dashboard:
+
+- Si la vista previa tiene errores, el comando no guarda nada y termina con el código 4.
+- Si ningún precio difiere del actual, el comando imprime `No price changes detected. All prices match the current values.`, no guarda nada y termina con el código 0.
+- En caso contrario, el comando muestra la vista previa y pide confirmación antes de guardar, igual que [`adapty products push`](#adapty-products-push).
+
+Adapty envía los precios guardados a los stores aproximadamente un minuto después de guardar. Con `--wait`, el comando termina con código 0 cuando los stores han sincronizado todos los precios, y con código 4 cuando una sincronización falla o el comando no puede confirmarlo. Cuando el tiempo de espera expira, el comando muestra las filas que siguen pendientes y termina con código 0. Para ver el estado de sincronización más adelante, ejecuta `adapty product-prices list`. Con `--json`, cada fallo tras el guardado tiene `saved: true`.
 
 ## Ofertas de producto \{#product-offers\}
 

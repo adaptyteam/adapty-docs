@@ -177,15 +177,17 @@ adapty flows config get --app <app-id> <flow-id>
 |---|---|---|
 | `--app` | 是 | 应用 ID（UUID） |
 
-响应包含 `config`、`remote_configs`、`status` 和 `updated_at`。`updated_at` 是最后一次配置变更的毫秒级时间戳。将其作为 `--expected-updated-at` 传入 [`flows config update`](#adapty-flows-config-update)，可避免覆盖并发编辑。如果某个流程的配置从未写入，则返回 404。
+响应包含 `config`、`remote_configs`、`status` 和 `updated_at`。`updated_at` 是最后一次配置变更的毫秒级时间戳。将其作为 `--expected-updated-at` 传递给 [`flows config update`](#adapty-flows-config-update)，可防止覆盖并发编辑。如果某个流程的配置从未写入，则返回 404。
 
-发布尝试完成后，响应还会包含三个描述发布结果的字段。当 [`flows get`](#adapty-flows-get) 报告 `publication_failed` 时，请读取这些字段：
+对于包含多个[布局](flow-layouts)的流程，`config` 仅包含默认布局以及所有布局共享的内容。
+
+发布尝试结束后，响应中还会包含三个字段，用于说明发布结果。当 [`flows get`](#adapty-flows-get) 返回 `publication_failed` 时，请查阅这些字段：
 
 | 字段 | 描述 |
 |---|---|
 | `publication_status` | 当前流程版本的发布进度：`transforming`、`transformed`、`uploading`、`uploaded`、`published` 或 `failed` |
-| `transform_error` | 原始转换失败信息——可以是列出问题的 JSON 负载，也可以是摘要字符串 |
-| `publication_error` | 发布失败时的可读错误消息 |
+| `transform_error` | 原始转换失败信息——可以是列出问题的 JSON 载荷，也可以是摘要字符串 |
+| `publication_error` | 发布失败时的可读错误信息 |
 
 ## adapty flows config update
 
@@ -217,7 +219,13 @@ adapty flows config update --app <app-id> <flow-id> --file flow.json
 adapty flows config update --app <app-id> <flow-id> --config-file config.json --remote-configs '[]'
 ```
 
-保存配置会创建草稿，而不会直接发布。对于已发布的流程，写入操作会创建新版本：流程状态变为 `dirty`，在你执行 [`flows publish`](#adapty-flows-publish) 之前，用户看到的仍是已发布的版本。
+写入配置会保存草稿，但不会发布。对于已发布的流程，写入操作会创建一个新版本：该流程的状态变为 `dirty`，用户看到的仍然是已发布的版本，直到你运行 [`flows publish`](#adapty-flows-publish)。
+
+对于包含多个[布局](flow-layouts)的流程，该命令只会修改默认布局以及所有布局共享的内容。如需编辑其他布局，请使用 Flow & Paywall Builder。你添加、重命名或删除的页面会在所有布局中同步变更，新的页面顺序也是如此。如果写入操作包含以下任一情况，Adapty 将拒绝执行：
+
+- 在某个布局中移除或替换了一个产品，而另一个布局在同一屏幕上使用了该产品。
+- 删除了一个屏幕，而另一个布局中的某个操作会跳转到该屏幕。
+- 删除或重命名了一个变量，而另一个布局中的公式会读取该变量。
 
 ## adapty flows config validate
 
@@ -257,7 +265,7 @@ adapty flows config preview ./config.json --screen <screen-id> --device iphone-1
 | `--device` | `iphone-14` | 渲染所用的设备框架 |
 | `--orientation` | `portrait` | `portrait` 或 `landscape` |
 
-在终端中，该命令会在浏览器中打开预览。当通过管道传输或使用 `--json` 时，它会打印 URL 而非打开浏览器。该 URL 包含完整配置，因此较长：建议将其传入截图工具，而非直接打印。超过约 32 KB 的配置渲染速度会较慢。
+在终端中，该命令会在浏览器中打开预览。当通过管道传输或使用 `--json` 时，它会打印 URL。URL 包含完整配置，内容较长：建议通过管道传入截图工具，而非直接打印。超过约 32 KB 的配置渲染速度较慢。来自 `flows config get` 的配置会渲染流程的默认布局。
 
 ## adapty flows media upload \{#adapty-flows-media-upload\}
 
@@ -275,7 +283,7 @@ adapty flows media upload --app <app-id> ./hero.png
 |---|---|---|
 | `--app` | 是 | 应用 ID（UUID） |
 
-支持的格式：PNG、JPEG、WebP 和 SVG。若文件超过 20 MiB，服务器将返回 `media_file_too_large` 错误，提示信息为"File size must not exceed 20 MiB."。响应中包含图片的 `id`、`name` 以及可在配置中引用的 CDN `url`，还包含 `size`（所上传文件的字节大小）和 `warnings` 列表。如需上传视频，请使用 [`flows media upload-video`](#adapty-flows-media-upload-video)。
+上传 PNG、JPEG 或 WebP 格式的文件。请勿上传 SVG：应用不支持显示 SVG 文件。若文件超过 20 MiB，服务器将返回 `media_file_too_large` 错误，提示信息为 "File size must not exceed 20 MiB."。响应中包含图片的 `id`、`name` 以及可在配置中引用的 CDN `url`，同时还包含 `size`（所上传文件的字节大小）和 `warnings` 列表。如需上传视频，请使用 [`flows media upload-video`](#adapty-flows-media-upload-video)。
 
 超过 1 MB 的图片上传后，响应中会包含警告。警告的标题为 `Large image — <size>`，消息内容为"Large images slow the first load. Upload a smaller file."图片数据输出完毕后，命令会打印图片大小，例如 `Size: 1.5 MB`，然后输出所有警告。命令以成功状态退出。使用 `--json` 时，命令会打印完整响应，包括 `size` 和 `warnings` 字段。
 

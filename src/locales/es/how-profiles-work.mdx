@@ -21,21 +21,23 @@ Las compras están vinculadas a la instalación de la app, no a una identidad de
 
 **Con un Customer User ID**, el perfil persiste entre reinstalaciones y dispositivos. Usar un Customer User ID te permite:
 
-1. Rastrea a un usuario en reinstalaciones y múltiples dispositivos.
-2. Busca usuarios por su customer user ID en la sección [**Profiles**](profiles-crm).
-3. Usa el customer user ID en la [API server-side](getting-started-with-server-side-api).
+1. Rastrea a un usuario a través de reinstalaciones de la app y múltiples dispositivos.
+2. Encuentra usuarios por su customer user ID en la sección [**Profiles**](profiles-crm).
+3. Usa el customer user ID en la [API del servidor](getting-started-with-server-side-api).
 4. Adapty envía el customer user ID a todas las integraciones.
 
-El comportamiento del perfil con un customer user ID depende de cuándo lo configures:
+Cuando un mismo ID de usuario inicia sesión en varios dispositivos, el perfil mantiene un registro de dispositivo por plataforma. iOS, iPadOS y Android cuentan cada uno como una plataforma separada. El dispositivo más reciente de una plataforma sobreescribe el dispositivo, el sistema operativo y el idioma en el registro de esa plataforma. En un perfil con varias plataformas, la tarjeta de perfil en el dashboard muestra la plataforma que Adapty registró primero.
+
+El comportamiento del perfil con un ID de usuario depende de cuándo lo configures:
 
 - **Al activar el SDK**: Adapty usa el perfil existente con ese customer user ID (para usuarios que regresan) o crea un nuevo perfil (para usuarios nuevos).
 - **Después de activar el SDK**: Adapty crea un perfil anónimo al activarse. Cuando identificas al usuario más adelante, Adapty vincula el customer user ID al perfil anónimo (para usuarios nuevos) o cambia al perfil existente con ese ID (para usuarios que regresan).
 
 **Qué enfoque usar:**
 
-- **ID de usuario disponible al iniciar la app** (por ejemplo, guardado de una sesión anterior): pásalo a `activate()` al inicializar el SDK.
-- **Los usuarios inician sesión después de abrir la app**: llama a `identify()` tras la autenticación. Adapty vincula el ID al perfil actual (si el ID es nuevo) o cambia al perfil existente (si el ID ya existe).
-- **Los usuarios pueden comprar antes de iniciar sesión**: llama a `identify()` después del login. Si el customer user ID ya existe en Adapty, recupera el perfil a continuación para sincronizar el nivel de acceso actual.
+- **El customer user ID está disponible al iniciar la app** (por ejemplo, almacenado desde una sesión anterior) — pásalo a `activate()` al inicializar el SDK.
+- **Los usuarios inician sesión después de que la app se lanza** — llama a `identify()` tras la autenticación. Adapty vincula el ID al perfil actual (si el ID es nuevo) o cambia al perfil existente (si el ID ya existe).
+- **Los usuarios pueden comprar antes de iniciar sesión** — llama a `identify()` después del login. Si el customer user ID ya existe en Adapty, recupera el perfil a continuación para sincronizar el nivel de acceso actual. Los eventos que Adapty envió antes de `identify()` mantienen [`customer_user_id`](webhook-event-types-and-fields#event-fields) vacío. Si identificas al usuario más tarde, Adapty no envía un evento con el customer user ID. Para asociar esos eventos al usuario, guarda el `profile_id`.
 
 Para más detalles de implementación, consulta la guía del SDK sobre [identificación de usuarios](identifying-users).
 
@@ -79,11 +81,13 @@ Cada perfil heredero tiene su propio `profile_id`, por lo que `profile_id` no es
 
 ## Transacciones sin perfiles \{#transactions-without-profiles\}
 
-Algunas transacciones en Adapty no están vinculadas a ningún perfil: aparecen en los análisis pero no en la lista de perfiles. Esto ocurre con las **notificaciones S2S (servidor a servidor) del store** entregadas para usuarios cuyas cuentas nunca se conectaron a tu app a través del SDK de Adapty. Las fuentes conocidas son:
+Algunas transacciones en Adapty no están asociadas a ningún perfil: aparecen en los análisis pero no en la lista de Profiles. Esto ocurre con las **notificaciones S2S (servidor a servidor) del store** entregadas para usuarios cuyas cuentas nunca se conectaron a tu app a través del SDK de Adapty. Las fuentes conocidas son:
 
 - Notificaciones S2S de App Store (incluidos los eventos de reembolso)
 - Notificaciones S2S de Google Play
 - Eventos de webhook de Stripe y Paddle
+
+[Eliminar un perfil](profiles-crm#delete-a-profile) no cancela la suscripción del usuario en el store, por lo que el store sigue renovándola y notificando a Adapty. Adapty guarda esas renovaciones de App Store y Google Play sin un perfil asociado. Cuando un perfil vuelve a reclamar la suscripción, por ejemplo después de que el usuario restaure las compras en tu app, Adapty asocia estas transacciones a ese perfil y envía sus eventos a las integraciones.
 
 Estas transacciones:
 
@@ -109,15 +113,7 @@ Para configurar tu política de compartición de nivel de acceso, en la página 
 
 ## Marcas de tiempo de eventos con fechas futuras (Apple/iOS) \{#event-timestamps-with-future-dates-appleios\}
 
-Este comportamiento es exclusivo de la App Store de Apple. El sistema de notificaciones de Google Play no envía eventos con antelación.
-
-Las marcas de tiempo de eventos en los perfiles e integraciones pueden mostrar fechas futuras porque Apple envía los eventos de renovación por adelantado.
-
-- **Por qué ocurre**: Apple hace esto para garantizar que las suscripciones se renueven automáticamente antes de que expiren, evitando interrupciones en el servicio del usuario. Para más detalles, consulta el Apple Developer Forum: [Server Notifications for Subscriptions](https://developer.apple.com/forums/tags/app-store-server-notifications).
-- **Tipos de eventos afectados**: Por lo general, esto aplica a las renovaciones de suscripción y las conversiones de prueba a pago. Estos eventos pueden tener marcas de tiempo futuras porque Apple notifica a los sistemas con antelación.
-- **Otros tipos de eventos**: Las compras in-app adicionales y los cambios de plan de suscripción se registran con sus marcas de tiempo reales, ya que estos eventos no se pueden predecir con antelación.
-- **Impacto en Analytics y el Event Feed**: Estos eventos solo aparecerán en **Analytics** y el **Event Feed** una vez que sus marcas de tiempo hayan pasado. Los eventos con marcas de tiempo futuras no se muestran en ninguna de las dos secciones.
-- **Impacto en las integraciones**: Adapty envía los eventos a las integraciones en cuanto los recibe. Si un evento tiene una marca de tiempo futura, Adapty lo envía a tu integración con esa marca de tiempo futura sin modificar.
+Las marcas de tiempo de eventos en perfiles e integraciones pueden mostrar [fechas futuras](events#event-timestamps-with-future-dates-appleios) porque Apple envía los eventos de renovación con antelación.
 
 ## Pasos siguientes \{#next-steps\}
 

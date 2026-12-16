@@ -32,6 +32,13 @@ checked-out branch, which can be stale or task-specific.
 ## ios
 source: `ios-sdk`
 
+**Version (2026-12-14):** latest tag `4.6.1`; in flight `origin/release/4.8.0` (tip `b12dbb78`). There is no
+4.7 on iOS: the version goes from `4.7.0-SNAPSHOT` straight to `4.8.0`. 4.8 adds virtual currency balances on
+the profile, `Adapty.profileUpdates`, `getServerRefundSaverSettings()`, the `AdaptyRefundPreference` struct with
+`.grantProrated`, and a flow `startPayload` (not documented: customers can't write flow scripts yet). It also
+adds `VC_<CODE>` balance tags in flows (not documented: the builder can't insert them yet). Both decisions are
+the docs owner's, 2026-12-14. No migration guide: the struct change is noted in `ios-refund-saver`.
+
 **Version (2026-12-02):** latest release `4.6.0` (GitHub releases, published 2026-12-02); `origin/release/4.6.0`
 is the release branch. The paragraph below is the 2026-08 state, kept for its 4.1 notes.
 

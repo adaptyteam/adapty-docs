@@ -150,7 +150,7 @@ The delta from `scope.md` here is almost entirely one exception and two boundari
 | enable-app-store-server-notifications | — | dev | 4 | tutorial |
 | generate-in-app-purchase-key | — | dev | 3 | tutorial |
 | initial_ios | entry | dev | 1 | tutorial |
-| refund-saver | — | dev | 16 | tutorial |
+| refund-saver | — | dev | 17 | tutorial |
 | set-up-app-store-connect | — | dev | 8 | tutorial |
 | troubleshoot-app-store-integration | — | dev | 6 | tutorial |
 <!-- /mill:auto -->
@@ -200,10 +200,10 @@ step. `troubleshoot-app-store-integration` is symptom-first and routes back into
 | "price in Adapty doesn't match the App Store" | `troubleshoot-app-store-integration`. For a product imported from the store the dashboard price is only a placeholder — analytics, integrations, and the SDK all use the real fetched price, and store price changes never sync back. |
 | "revenue shows 30% commission, we're at 15%", "proceeds are wrong since we joined the small business program" | `app-store-small-business-program`. Adapty never learns the status from Apple: you add an explicit membership **period** per app, and you must set the exit date too or the reduced rate keeps applying. Do it the day approval lands — webhook events already delivered can't be rewritten. Apple's own reduced rate starts the 15th of its next fiscal period, so earlier transactions stay at 30%. |
 | "family member's subscription isn't in revenue", "family sharing users missing from analytics" | `apple-family-sharing` — by design. Only `in_app_ownership_type: PURCHASED` counts toward revenue; a `FAMILY_SHARED` transaction fires **Access level updated** and nothing else, so downstream analytics keyed on Subscription started will never see family members. Two more constraints worth stating up front: enabling Family Sharing on a product is irreversible, and it does not work in sandbox. |
-| "automatically fight refunds", "reduce refund rate", "respond to Apple's consumption requests" | `refund-saver`. On the App Store, three prerequisites carry the whole feature: App Store Server Notifications **V2** (V1 is incompatible — this is the usual blocker), a privacy-policy disclosure of consumption-data use, and user consent for sharing it. Corrected 2026-11-25 (`refund-saver.mdx` "How the stores differ", dashboard code): Google Play is covered too, but only chargeback reviews announced through RTDN; Google decides ordinary refund requests alone. Agent route: `refund-saver-skill`; commands: `developer-cli-refund-saver`. |
+| "automatically fight refunds", "reduce refund rate", "respond to Apple's consumption requests" | `refund-saver`. On the App Store, three prerequisites carry the whole feature: App Store Server Notifications **V2** (V1 is incompatible — this is the usual blocker), a privacy-policy disclosure of consumption-data use, and user consent for sharing it. Corrected 2026-11-25 (`refund-saver.mdx` "How the stores differ", dashboard code): Google Play is covered too, but only chargeback reviews announced through RTDN; Google decides ordinary refund requests alone. Agent route: `refund-saver-skill`; commands: `developer-cli-refund-saver`. Added 2026-12-13 (`refund-saver`): with Opt-in, Refund Saver doesn't answer the requests of users without recorded consent; with Transfer access it reads the consent and preference of the purchasing profile; the two policy options map to `refundPreference` values per request; for some apps Apple approves every refund from the China mainland storefront whatever Refund Saver answers. |
 | "a user's refund preference doesn't override", "reset one user to the app default" | `refund-saver` → "Set refund behavior for a specific user". Backend code, 2026-11-25: a user's **Grant**, **Decline** and **Grant prorated** override the store preference; **No preference** falls back to it (it is the only way back, since a null write clears nothing). **Grant prorated** goes to Google Play as no preference. A user's consent set to false blocks App Store data under either consent policy. |
 | "Refund Saver won't turn on" | `refund-saver-skill` → troubleshooting. Backend code, 2026-11-25: the three 409 codes come from the billing add-on state, not from the app's keys (`refund_saver_apple_credentials_invalid` is billing's reason for switching the add-on off); with no add-on record in billing, `on` goes through. The tab is **Subscription & Billing**. |
-| "App Store privacy questionnaire", "what do we declare for Adapty", "IDFA disclosure", "`PrivacyInfo.xcprivacy`" | `apple-app-privacy`. Adapty requires Purchases plus Identifiers — Device ID because Adapty collects IDFA, User ID only if you identify users with `customerUserId`. Adapty is not on Apple's required-signature list but ships its own privacy manifest from SDK 2.10.2+, so the fix is often just an SDK update. |
+| "App Store privacy questionnaire", "what do we declare for Adapty", "IDFA disclosure", "`PrivacyInfo.xcprivacy`" | `apple-app-privacy`. Adapty requires Purchases plus Identifiers — Device ID because Adapty collects IDFA, User ID only if you identify users with `customerUserId`. Adapty is not on Apple's required-signature list but ships its own privacy manifest from SDK 2.10.2+, so the fix is often just an SDK update. Added 2026-12-13 (SDK fact check): the SDK manifests declare UserDefaults `CA92.1` and FileTimestamp `C617.1`, and a core-only install ships both because `Adapty` depends on `AdaptyUIBuilder`; the SDK sends the Apple Ads (AdServices) attribution token once per profile, and turning off IDFA collection doesn't stop it. |
 | "create a subscription in App Store Connect", "subscription group", "regional pricing for a product" | `app-store-products` — the Apple-console walkthrough. The Adapty-side product record is `products-and-offers`, not here. Two traps: a subscription cannot exist outside a subscription group, and confirming prices does not save the subscription — you must Save it separately or lose the whole entry. |
 | "how long does iOS setup take", "onboarding checklist for a new account" | `initial_ios`. `apple-platform-resources` is only an index of the Apple-side pages — never the answer to a task, just a landing spot. |
 
@@ -225,11 +225,29 @@ step. `troubleshoot-app-store-integration` is symptom-first and routes back into
   a value from one into the other. Adapty now answers consumption requests with Apple's **v2**
   consumption information, which is what makes prorated grants and the `consumptionPercentage` field
   available at all.
-- **The prorated preference has no SDK surface, as of 2026-08-14.** Grepped `AdaptyRefundPreference` /
-  `RefundPreference` on the default ref of all seven SDK repos plus `jscore`: every one still exposes
-  exactly `no_preference`, `grant`, `decline`. So a Refund Saver preference added on the backend reaches
-  users through the Dashboard and the server-side API spec only — the SDK snippets in `refund-saver` and
-  the enum list in `unity-sdk-models` stay untouched until an SDK ships the case.
+- **The prorated preference reaches the SDK in iOS 4.8.0 only (corrected 2026-12-14).** The 2026-08-14
+  entry said no SDK exposes it. AdaptySDK-iOS `release/4.8.0` (`b12dbb78`,
+  `Sources/Profile/Entities/AdaptyRefundSaverSettings.swift`) turns `AdaptyRefundPreference` from an enum
+  into a `RawRepresentable` struct with `.grantProrated`. The non-failable `init(rawValue:)` and the
+  exhaustive `switch` are the two compile breaks, and they're noted in `ios-refund-saver` instead of a
+  migration guide (product decision, 2026-12-14). `git grep grant_prorated|grantProrated` on the other six
+  SDK repos plus `jscore` still finds nothing (2026-12-14). Backend code, 2026-12-14: a prorated value sent
+  from the SDK is accepted, and goes to Google Play as no preference.
+- **Reading the stored settings from the iOS SDK (4.8.0, 2026-12-14).** `getServerRefundSaverSettings()`
+  returns the consent (`nil` = none recorded, through the SDK or the server-side API), the app default
+  (`true` = **Opt-out**), and the preference. Three behaviors the SDK docstring doesn't say, from backend
+  code read 2026-12-14:
+  - The delay is a **minimum**, not "up to": SDK consent and preference events are written only once they
+    are more than 15 minutes old, by a job that runs every 2 minutes. The SDK docstring and the backend
+    route description both say "up to about 15 minutes". `ios-refund-saver` and `refund-saver` say "at least 15
+    minutes" (docs owner, 2026-12-14).
+  - A stored **Grant prorated** reads back as `grant`: the backend maps it on purpose, because the SDK
+    contract had no prorated value. The backend team confirmed it on 2026-12-15: the server accepts and
+    stores `grant_prorated`, and returns it to the SDK as `grant`. Since 2026-12-15 the `refundPreference`
+    row of `ios-refund-saver`'s table says so and tells the app to keep its own record of the value it
+    sent. When the backend starts returning the prorated value, drop that sentence.
+  - The app-default value was inverted until a backend fix of 2026-12-11. The fix is on the backend's
+    main line and not yet on its development line (backend code, 2026-12-14).
 - **What Refund Saver sends Apple, field by field** (backend code, 2026-12-07; `refund-saver` "What Refund
   Saver sends to Apple"). The answer is the v2 consumption information only, five fields, nulls dropped:
   consent always `true` (no answer at all without consent), delivery status always `DELIVERED`, sample

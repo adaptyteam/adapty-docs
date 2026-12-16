@@ -154,10 +154,14 @@ Delta from `scope.md` only.
 | identifying-users | identifying-users | android-identifying-users | react-native-identifying-users | flutter-identifying-users | unity-identifying-users | kmp-identifying-users | capacitor-identifying-users |
 | kids-mode | kids-mode | kids-mode-android | kids-mode-react-native | kids-mode-flutter | kids-mode-unity | kids-mode-kmp | kids-mode-capacitor |
 | listen-subscription-changes |  | android-listen-subscription-changes | react-native-listen-subscription-changes | flutter-listen-subscription-changes | unity-listen-subscription-changes | kmp-listen-subscription-changes | capacitor-listen-subscription-changes |
+| refund-saver | ios-refund-saver |  |  |  |  |  |  |
 | setting-user-attributes | setting-user-attributes | android-setting-user-attributes | react-native-setting-user-attributes | flutter-setting-user-attributes | unity-setting-user-attributes | kmp-setting-user-attributes | capacitor-setting-user-attributes |
 | store-messages | ios-store-messages | android-store-messages | react-native-store-messages | flutter-store-messages | unity-store-messages |  | capacitor-store-messages |
 | subscription-status | subscription-status |  |  |  |  |  |  |
 | user | ios-user | android-user | react-native-user | flutter-user | unity-user | kmp-user | capacitor-user |
+| virtual-currencies | ios-virtual-currencies |  |  |  |  |  |  |
+| virtual-currency-balance | ios-virtual-currency-balance |  |  |  |  |  |  |
+| virtual-currency-top-up | ios-virtual-currency-top-up |  |  |  |  |  |  |
 
 | id | role | audience | sections | sidebars |
 |---|---|---|---|---|
@@ -180,8 +184,12 @@ Delta from `scope.md` only.
 | flutter-user | entry | dev | 0 | flutter |
 | identifying-users | — | dev | 5 | ios |
 | ios-deal-with-att | — | dev | 0 | ios |
+| ios-refund-saver | how-to | dev | 4 | ios |
 | ios-store-messages | how-to | dev | 6 | ios |
 | ios-user | entry | dev | 0 | ios |
+| ios-virtual-currencies | entry | dev | 0 | ios |
+| ios-virtual-currency-balance | how-to | dev | 5 | ios |
+| ios-virtual-currency-top-up | how-to | dev | 17 | ios |
 | kids-mode | — | dev | 8 | ios |
 | kids-mode-android | — | dev | 5 | android |
 | kids-mode-capacitor | — | dev | 6 | capacitor |
@@ -217,6 +225,21 @@ Delta from `scope.md` only.
   2026-11-26): after a flow's ATT request, the reference sends the reader here to pass the status to
   Adapty. Renaming or removing `ios-deal-with-att` breaks that link; the other SDKs reach their
   `deal-with-att` page through the platform switcher.
+- **The iOS Refund Saver calls live in two articles (2026-12-14).** `ios-refund-saver` (Users & access)
+  owns the iOS SDK side: consent, preference, `getServerRefundSaverSettings`. `refund-saver` (zone
+  `apple-platform`) keeps its multi-platform tabs for Flutter, React Native and Unity, and links to
+  `ios-refund-saver`. A change to an iOS signature or value list moves both. When another SDK ships a
+  Refund Saver page, it joins the `refund-saver` family here, and its tab in `refund-saver` becomes a
+  link.
+- **Virtual currencies is a top-level iOS category (2026-12-14, product decision).** The category holds
+  `ios-virtual-currencies` (index), `ios-virtual-currency-balance` and `ios-virtual-currency-top-up`.
+  The Dashboard articles `virtual-currencies`, `virtual-currency-balance` and
+  `virtual-currency-quickstart` (zone `products-and-offers`) link to `ios-virtual-currency-balance` and
+  name iOS as the only platform that reads balances in the SDK. When another SDK reads balances, those
+  three sentences change, and that SDK's sidebar gets the same category.
+- **`Adapty.profileUpdates` (iOS 4.8.0) is documented in `subscription-status` and
+  `ios-virtual-currency-balance`, not in the quickstart's `ios-check-subscription-status`**. The
+  quickstart keeps the delegate (2026-12-14).
 
 ## Boundaries
 
@@ -236,7 +259,7 @@ profile) live in `aliases.md` and are deliberately not repeated here.
 | "is the user premium", "unlock paid features", "check access on app launch", "does the user still have a subscription" | iOS: `subscription-status`. Every other platform: `listen-subscription-changes`. The family name differs only on iOS — an iOS ticket searched as "listen subscription changes" finds nothing. |
 | "status is stale", "cached profile out of date", "how often does it sync", "poll or push" | Same pair of articles, cache section. The SDK polls the server about once a minute and the cache can't be read directly, so the answer is always "subscribe to profile updates", not "call `getProfile` in a loop". |
 | "renewal/cancellation never arrives", "access didn't change after the store event" | Same pair — but the actual prerequisite is store-side server notifications (App Store Server Notifications on iOS, RTDN on Android), set up outside the SDK. Both articles state it as a "before you start" step; a ticket that stops at SDK code will keep failing. |
-| "link purchases to my own user ID", "tie a StoreKit/Play transaction to an internal account", "custom auth integration" | `identifying-users`. Covers both shapes: passing the customer user ID at `activate` and calling `identify` later. |
+| "link purchases to my own user ID", "tie a StoreKit/Play transaction to an internal account", "custom auth integration" | `identifying-users`. Covers both shapes: passing the customer user ID at `activate` and calling `identify` later. Added 2026-12-13: the seven `identifying-users` pages say the server-side API can't change the customer user ID of an existing profile, and the seven `*-quickstart-identify` bullets name the condition (a profile with this customer user ID exists if the app identified it before or the server created it through the server-side API). |
 | "user logged in and lost premium", "wrong user's subscription after sign-in", "log a user out" | `identifying-users`. Logout drops to a fresh anonymous profile, and after `identify` the anonymous profile's custom attributes and attribution do **not** migrate — you must resubmit them and re-request paywalls and products. That resubmission requirement is the usual root cause. |
 | "same user on a new device", "subscription didn't carry over", "`subscription_started` missing", "returning users undercounted" | `identifying-users`, cross-device section. Access syncs automatically on `activate`, but a device-derived customer user ID creates a *second* profile that inherits the purchase — it fires **Access level updated**, never `subscription_started`. |
 | "do I need to call restore on launch", "restore on a fresh install" | Also `identifying-users` (cross-device section): no, `activate` already syncs entitlements; the user-facing Restore button is required by App Review. The `restorePurchases` API itself is sdk-flows-manual. |
