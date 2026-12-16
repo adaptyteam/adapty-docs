@@ -159,8 +159,8 @@ Delta from `scope.md` only.
 | store-messages | ios-store-messages | android-store-messages | react-native-store-messages | flutter-store-messages | unity-store-messages |  | capacitor-store-messages |
 | subscription-status | subscription-status |  |  |  |  |  |  |
 | user | ios-user | android-user | react-native-user | flutter-user | unity-user | kmp-user | capacitor-user |
-| virtual-currencies | ios-virtual-currencies |  |  |  |  |  |  |
-| virtual-currency-balance | ios-virtual-currency-balance |  |  |  |  |  |  |
+| virtual-currencies | ios-virtual-currencies | android-virtual-currencies |  |  |  |  |  |
+| virtual-currency-balance | ios-virtual-currency-balance | android-virtual-currency-balance |  |  |  |  |  |
 | virtual-currency-top-up | ios-virtual-currency-top-up |  |  |  |  |  |  |
 
 | id | role | audience | sections | sidebars |
@@ -170,6 +170,8 @@ Delta from `scope.md` only.
 | android-setting-user-attributes | — | dev | 4 | android |
 | android-store-messages | how-to | dev | 3 | android |
 | android-user | entry | dev | 0 | android |
+| android-virtual-currencies | entry | dev | 0 | android |
+| android-virtual-currency-balance | how-to | dev | 5 | android |
 | capacitor-deal-with-att | — | dev | 0 | capacitor |
 | capacitor-identifying-users | — | dev | 6 | capacitor |
 | capacitor-listen-subscription-changes | — | dev | 4 | capacitor |
@@ -237,6 +239,15 @@ Delta from `scope.md` only.
   `virtual-currency-quickstart` (zone `products-and-offers`) link to `ios-virtual-currency-balance` and
   name iOS as the only platform that reads balances in the SDK. When another SDK reads balances, those
   three sentences change, and that SDK's sidebar gets the same category.
+- **Android reads balances from SDK 4.8.0 (2026-12-16).** `android-virtual-currencies` (index) and
+  `android-virtual-currency-balance` form a top-level **Virtual currencies** category with one page (no
+  top-up recipe, no Refund Saver page: Android has no Refund Saver SDK methods). The Dashboard
+  articles' link list names Android. The example reads the balance in `setOnProfileUpdatedListener`,
+  which holds one listener (a new call replaces the old one, so the balance and the access levels share
+  it), runs on the main thread, and doesn't replay the latest profile when set, so the article calls
+  `getProfile` once. The SDK fetches the profile every 60 s while the app is in the foreground and at
+  once on return to the foreground; `getProfile` emits to the listener too (Android 4.8 release branch,
+  `LifecycleAwareRequestRunner`, `CacheRepository.saveProfile`, 2026-12-16).
 - **`Adapty.profileUpdates` (iOS 4.8.0) is documented in `subscription-status` and
   `ios-virtual-currency-balance`, not in the quickstart's `ios-check-subscription-status`**. The
   quickstart keeps the delegate (2026-12-14).
