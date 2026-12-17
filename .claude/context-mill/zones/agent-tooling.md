@@ -313,6 +313,17 @@ Corpus-wide synonyms live in `aliases.md` and are not repeated here.
 
 ## Gaps and misses
 
+- **2026-12-16, `adapty retention-messaging report` in `developer-cli-retention-messaging` (autolog):** written from the
+  accepted feature spec and the adapty-cli feature branch before merge (`src/cli/commands/retention-messaging/report.ts`),
+  so verify the flags, the CSV columns, and the error codes against the released command. The page names CLI version
+  0.50.0, the next one after the latest tag (v0.49.0): a guess to confirm before the page goes live. The MCP tool is
+  `retention_messaging_report`: a read with no approval, refused over 7 MB, and callable from `analytics_execute`. The
+  CLI repeats a busy or rate-limited report (three attempts in total); the MCP tool repeats only a busy one. Ripple:
+  `adapty-mcp` (Retention Messaging row) and `retention-messaging-skill`, which now reports the last 30 days by default
+  and reads the message list only for the 12-month total.
+- **2026-12-16, open gap in the same page:** adapty-cli PR #172 adds `messages retry`, `messages resubmit`,
+  `messages discard-locale`, `messages discard-images`, and the `messages list` flags `--status`, `--active`, and
+  `--inactive`. `grep -rnE 'messages (retry|resubmit|discard)' src/content/docs` returns nothing on this date.
 - **2026-12-07, `probe_error` in the `developer-cli-retention-messaging` setup-status table (autolog):** written from the
   accepted feature spec and backend code before the backend release, so verify the field against the live Developer API
   setup-status answer before the page goes live. What the page carries: `sandbox.probe_error` and `production.probe_error`
