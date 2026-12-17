@@ -1,10 +1,10 @@
 ---
 title: "Flows commands"
-description: "Adapty CLI commands that create, archive, and restore flows, read and write their builder configs, validate and preview them, upload media and custom fonts, publish them, list and restore their versions, duplicate them, copy them to another app, and read their metrics and screen funnel."
+description: "Adapty CLI commands that create, archive, and restore flows, read and write their builder configs and every layout of their drafts, validate and preview them, upload media and custom fonts, publish them, list and restore their versions, duplicate them, copy them to another app, and read their metrics and screen funnel."
 metadataTitle: "Flows CLI Commands | Adapty Docs"
 ---
 
-[Flows](adapty-flow-builder) are the paywalls and onboardings you build in the Flow & Paywall Builder. The CLI manages the flow record, its builder config, publication, and the [version history](flow-version-history). A builder config is a large JSON document that the Flow & Paywall Builder normally produces, and the CLI doesn't generate one. To author or edit a config from the terminal, use the [flow-generator skill](flow-generator-skill), which drives these commands for you. Before publishing, the [flow-audit skill](flow-audit-skill) checks whether the flow is ready for production. The [`fonts` commands](#custom-fonts) upload and manage the custom fonts that flows use, and need CLI version 0.33.0 or later. The [`flows duplicate --to-app`](#copy-a-flow-to-another-app) command copies a flow to another app of the same account and needs CLI version 0.36.0 or later. The `flows metrics` commands read the numbers of the [flow metrics](flow-metrics) page and need CLI version 0.15.0 or later. The `flows funnel` commands read the [flow funnel](flow-funnel) and need CLI version 0.19.0 or later. The commands are listed here as a reference.
+[Flows](adapty-flow-builder) are the paywalls and onboardings you build in the Flow & Paywall Builder. The CLI manages the flow record, its builder config, publication, and the [version history](flow-version-history). A builder config is a large JSON document that the Flow & Paywall Builder normally produces, and the CLI doesn't generate one. To author or edit a config from the terminal, use the [flow-generator skill](flow-generator-skill), which drives these commands for you. Before publishing, the [flow-audit skill](flow-audit-skill) checks whether the flow is ready for production. The [`fonts` commands](#custom-fonts) upload and manage the custom fonts that flows use, and need CLI version 0.33.0 or later. The [`flows duplicate --to-app`](#copy-a-flow-to-another-app) command copies a flow to another app of the same account and needs CLI version 0.36.0 or later. The `flows metrics` commands read the numbers of the [flow metrics](flow-metrics) page and need CLI version 0.15.0 or later. The `flows funnel` commands read the [flow funnel](flow-funnel) and need CLI version 0.19.0 or later. The [`flows draft` and `flows layouts` commands](#edit-every-layout-of-a-flow) read and write every [layout](flow-layouts) of a flow and need CLI version 0.50.0 or later. The commands are listed here as a reference.
 
 ## adapty flows list
 
@@ -161,6 +161,8 @@ Publication is asynchronous: the response reports `status: publishing`, and the 
 
 Publishing fails with HTTP 400 when the flow has no config, when the config isn't publishable, or when the current version is already live. To verify a config before publishing, use [`flows config validate`](#adapty-flows-config-validate). If the flow doesn't exist, the command exits with code 4. Before CLI version 0.33.0, it exited with code 1.
 
+When a screen of any layout displays a product that doesn't exist, the publication fails with `screen_product_does_not_exist`, and `transform_error` names the screen and the product. The CLI has no command that reports such products before you publish. The [draft check](#check-a-draft) of the Developer API reports them. The MCP tool `flows_draft_edit` reports them only when its program changes the draft: a program that changes nothing writes nothing and runs no check.
+
 ## adapty flows config get
 
 Read the builder config of a flow.
@@ -177,9 +179,9 @@ adapty flows config get --app <app-id> <flow-id>
 |---|---|---|
 | `--app` | Yes | App ID (UUID) |
 
-The response contains `config`, `remote_configs`, `status`, and `updated_at`. `updated_at` is a millisecond timestamp of the last config change. Pass it to [`flows config update`](#adapty-flows-config-update) as `--expected-updated-at` to avoid overwriting a concurrent edit. A flow whose config has never been written returns 404.
+The response contains `config`, `remote_configs`, `status`, `updated_at`, and `layouts_count`. `updated_at` is a millisecond timestamp of the last content change of the current version, in any layout. It is the [token](#concurrent-changes) of the current state of the flow. Pass it to [`flows config update`](#adapty-flows-config-update) as `--expected-updated-at` to avoid overwriting a concurrent edit. A flow whose config has never been written returns 404.
 
-On a flow with several [layouts](flow-layouts), `config` contains only the default layout and the content that all layouts share.
+`config` is the content that all layouts share, together with the default layout. `layouts_count` is the number of [layouts](flow-layouts) of the flow. When it is more than 1, the flow has other layouts, such as **Tablet**, that `config` doesn't show. To read them, use [`flows draft get`](#adapty-flows-draft-get).
 
 After a publication attempt, the response also carries three fields describing how it went. Read them when [`flows get`](#adapty-flows-get) reports `publication_failed`:
 
@@ -209,7 +211,7 @@ adapty flows config update --app <app-id> <flow-id> --file flow.json
 | `--config` | Without `--file`: one of `--config` and `--config-file` | Builder config as a JSON string |
 | `--config-file` | Without `--file`: one of `--config` and `--config-file` | Path to a JSON file with the builder config, or `-` to read from stdin |
 | `--remote-configs` | Without `--file` | JSON array of `{locale, data}` entries, where `data` is the remote config as a string. `[]` deletes all remote configs |
-| `--expected-updated-at` | No | The `updated_at` value from a prior `flows config get`. If the config changed after that read, the command fails instead of overwriting the change. Omit it to overwrite unconditionally |
+| `--expected-updated-at` | No | The `updated_at` value from a prior `flows config get`, or from another read of the [token](#concurrent-changes). If the flow changed after that read, the command fails instead of overwriting the change. Omit it to overwrite unconditionally |
 
 A write replaces the config and the whole list of remote configs. To keep the remote configs, send the `remote_configs` from `flows config get --json`. Without `--file`, the command needs both the config and `--remote-configs`: when one is missing, it exits with code 2 and sends no request. The `--file` flag and the required `--remote-configs` need CLI version 0.20.0 or later.
 
@@ -221,7 +223,7 @@ adapty flows config update --app <app-id> <flow-id> --config-file config.json --
 
 Writing the config saves a draft and doesn't publish it. On a published flow, the write creates a new version: the flow's status becomes `dirty`, and users keep seeing the published version until you run [`flows publish`](#adapty-flows-publish).
 
-On a flow with several [layouts](flow-layouts), the command changes only the default layout and the content that all layouts share. To edit the other layouts, use the Flow & Paywall Builder. A screen that you add, rename, or delete changes in every layout, and so does a new screen order. Adapty refuses a write that does one of the following:
+On a flow with several [layouts](flow-layouts), the command changes only the default layout and the content that all layouts share. The other layouts keep their content. To edit them, use [`flows draft update`](#adapty-flows-draft-update) or the Flow & Paywall Builder. A screen that you add, rename, or delete changes in every layout, and so does a new screen order. Adapty refuses a write that does one of the following:
 
 - Removes or replaces a product on a screen while another layout uses that product on the same screen.
 - Deletes a screen that an action in another layout leads to.
@@ -274,6 +276,243 @@ adapty flows config preview ./config.json --screen <screen-id> --device iphone-1
 | `--orientation` | `portrait` | `portrait` or `landscape` |
 
 In a terminal, the command opens the preview in your browser. When piped or with `--json`, it prints the URL instead. The URL contains the whole config and is long: pipe it into a screenshot tool rather than printing it. Configs over roughly 32 KB render slowly. A config from `flows config get` renders the default layout of the flow.
+
+## Edit every layout of a flow
+
+A flow can have several [layouts](flow-layouts): Phone, Tablet, custom sizes, and separate layouts for iOS and Android. The `flows config` commands read and write only the default layout and the content that all layouts share. To read and change every layout, use the commands of this section. They work on the draft of the flow: the shared content, every layout with its metadata and its screens, and the remote configs. The `flows draft` and `flows layouts` commands need CLI version 0.50.0 or later. To see your version, run `adapty --version`.
+
+| To | Command |
+|---|---|
+| See the layouts of a flow | [`flows layouts list`](#adapty-flows-layouts-list) |
+| Read the whole draft as JSON | [`flows draft get --json`](#adapty-flows-draft-get) |
+| Change screens, metadata, or several layouts in one write | [`flows draft update --file`](#adapty-flows-draft-update) |
+| Add a layout as a copy of another layout | [`flows layouts add`](#adapty-flows-layouts-add) |
+| Delete a layout | [`flows layouts delete`](#adapty-flows-layouts-delete) |
+
+Each write saves the whole draft in one step and keeps the rules of the Flow & Paywall Builder. If Adapty refuses the write, nothing changes. A write saves a draft and doesn't publish it: to show the change to your users, run [`flows publish`](#adapty-flows-publish).
+
+On a published flow with no draft, the first write makes a draft from the live version, and every layout of the draft gets a new ID. The command prints each old ID with its new ID, and `--json` gives them in `layout_id_map`. Use the new IDs from then on.
+
+A flow that has no config yet answers 404 with `flow_has_no_version`. Write its first config with [`flows config update`](#adapty-flows-config-update) first.
+
+## adapty flows draft get
+
+Read the draft of a flow with every layout.
+
+```bash
+adapty flows draft get --app <app-id> <flow-id>
+```
+
+| Argument | Description |
+|---|---|
+| `flow-id` | Flow ID (UUID) |
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+
+The command prints the version number, the version ID, and the `updated_at` of the draft. Then it prints a table with one row for each layout, the default layout first, with the columns `Name`, `Platform`, `Device`, `Min width`, `Size`, `Default`, and `Layout ID`. When the flow has no draft, the command reads the live version. A flow whose only layout has no metadata shows `(no metadata)` in the `Name` column. Reading the draft changes nothing.
+
+With `--json`, the command prints the whole draft. This output is the file that [`flows draft update`](#adapty-flows-draft-update) takes:
+
+| Field | Description |
+|---|---|
+| `flow_version_id` | ID of the version that the command read |
+| `version` | Number of the version |
+| `state` | `draft`, or `live` when the flow has no draft |
+| `updated_at` | The [token](#concurrent-changes) of the current state of the flow |
+| `shared_config` | The part of the builder config that all layouts share, such as `theme`, `components`, `localization`, `locales`, and `variables`. Each key is present, with `null` when it has no value |
+| `layouts` | Every layout, the default layout first. Each layout has `flow_version_layout_id`, `is_default`, `breakpoint`, `config`, and its own read-only `updated_at` |
+| `remote_configs` | A list of `{locale, data}` entries |
+
+`config` of a layout holds its `screens` and their `_meta`. `breakpoint` is the metadata of the layout, and is `null` on a flow whose only layout has no metadata:
+
+| Key | Description |
+|---|---|
+| `name` | Name of the layout in the Flow & Paywall Builder |
+| `platform` | `universal`, `ios`, or `android` |
+| `device` | `phone`, `tablet`, or `custom` |
+| `minWidth` | The min width of a `custom` layout, in pt on iOS and in dp on Android. Only a `custom` layout has it |
+| `size` | `small`, `large`, or `null`, for a [size category](flow-layouts#size-categories): `device: phone` with `size: small` is **Phone Small**, and with `size: null` it's **Phone**. A `custom` layout has no size |
+
+`breakpoint` can hold other keys. Every write keeps them, also a save in the Flow & Paywall Builder. The one exception is a [draft file](#make-a-draft-file): it sends the `breakpoint` of a layout as a whole, so a key that the file leaves out is deleted. To remove a key, leave it out of the file. A layout without `breakpoint` in the file keeps its stored `breakpoint`. The other keys of one layout take at most 4 KiB as JSON. Otherwise, Adapty refuses the write with `flow_layout_breakpoint_unknown_keys_too_large`. Adapty's own `breakpoint` keys never start with `x_`. Name your own keys with the `x_` prefix, such as `x_source`: a key without the prefix can get a meaning from Adapty later.
+
+## adapty flows draft update
+
+Write the whole draft of a flow from a file: the shared content, every layout, and the remote configs.
+
+```bash
+adapty flows draft get --app <app-id> <flow-id> --json > draft.json
+adapty flows draft update --app <app-id> <flow-id> --file draft.json
+```
+
+| Argument | Description |
+|---|---|
+| `flow-id` | Flow ID (UUID) |
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+| `--file` | Yes | Path to the draft file, or `-` to read from stdin. Use the output of `flows draft get --json` with your edits |
+| `--yes`, `-y` | No | Write without asking for confirmation. Required with `--json` or in a pipe |
+
+The command prints what the write does: the number of layouts and remote configs in the file, and the layouts that it deletes. Then it asks for confirmation. Any answer other than `y` cancels the command with exit code 1. With `--json`, in a pipe, or without a terminal, the command can't ask: without `--yes`, it exits with code 6 (`confirm_required`) and sends nothing.
+
+After the write, the command prints the version and the new `updated_at` of the draft, and the table of layouts. With `--json`, it prints the saved draft in the format of `flows draft get --json`, with `layout_id_map` added.
+
+The command sends the write once. If the connection fails during the write, the write may have gone through: read the draft with [`flows draft get`](#adapty-flows-draft-get) before you run the command again.
+
+### Make a draft file
+
+Start from the output of `flows draft get --json` and edit it. The CLI makes the body of the write from the file:
+
+- It sends the `updated_at` of the file as `expected_updated_at`, the [token](#concurrent-changes) of the write.
+- It leaves out the keys that the write doesn't take: `flow_version_id`, `version`, `state`, `layout_id_map`, and the `updated_at` of each layout.
+- It sends the `deleted_layout_ids` list of the file, or an empty list when the file has none.
+
+The file must follow these rules. Otherwise, Adapty refuses the write and changes nothing:
+
+- **Every layout**: Each layout of the draft is in `layouts`, by its `flow_version_layout_id`, or its ID is in `deleted_layout_ids`. A layout that is in neither list isn't deleted: Adapty refuses the write and names the layout. To delete a layout, remove it from `layouts` and add its ID to `deleted_layout_ids`.
+- **Each layout**: Each layout has `is_default`, and exactly one layout has `is_default: true`. Each layout has a `config` with `screens` and `_meta`. Send the `_meta` that the read gives. `breakpoint` is a key of the layout, not of its `config`. A layout without `breakpoint` keeps its metadata.
+- **New layout**: A new layout has no `flow_version_layout_id`. It has `is_default`, a `breakpoint`, and either a `config` or `copy_of`. A `config` of a new layout needs `screens` and `_meta`: when the screens have no meta, send `"_meta": {"screens": {}}`. `copy_of` is the ID of another layout in the same file: the new layout gets the screens of that layout, with the edits of this file. Only a new layout can have `copy_of`, and it has no `config` then.
+- **Rename**: To rename a layout, change only `breakpoint.name`. The screens of the layout stay.
+- **Shared content**: The `shared_config` object has every key of the read, and no other key. To clear `theme`, `components`, `_meta`, `schemaVersion`, `localization`, or `previewValues`, set it to `null`. `locales`, `variables`, and `breakpoints` take a list, and `defaultLocale` takes a string.
+- **Schema versions**: The `shared_config` object and each layout can have different `schemaVersion` values, as the read gives them. A `schemaVersion` older than the stored one is accepted.
+- **Remote configs**: The `remote_configs` list replaces the stored list. A remote config that the file leaves out is deleted. Each locale is in the list once, and a list that isn't empty needs the `en` locale. The list has at most 1000 remote configs.
+- **Layout rules**: The rules of the [Flow & Paywall Builder](flow-layouts#add-a-layout) apply. A flow has at most 10 layouts. Either every layout has metadata or none has. A platform has one layout for each device and size, and one custom-size layout for each min width. Every layout with metadata has the same screen IDs, and each layout keeps its own content of each screen. When a layout with metadata joins a default layout that has no metadata, the default layout becomes the Universal Phone layout, as in the builder.
+- **Size**: The body of the write is at most 20 MiB. The draft that the write makes, with each `copy_of` layout copied in full, is at most 20 MiB too. This limit applies to the draft write and the draft check only: `flows config update` has no such limit.
+
+### Concurrent changes
+
+The `updated_at` of [`flows config get`](#adapty-flows-config-get), the `updated_at` of `flows draft get --json`, and the `updated_at` of the current version in [`flows versions list --json`](#adapty-flows-versions-list) are one token for the current state of the flow. These reads give the same value. The token changes after each change of the draft: in the Flow & Paywall Builder, through `flows config update`, a draft write, a layout that someone adds, edits, or deletes, or a restore of a version. Compare it only for equality. `flows draft update`, [`flows config update`](#adapty-flows-config-update), and [`flows versions restore`](#adapty-flows-versions-restore) take the token of any of these reads.
+
+A draft write sends the token of its read. If the draft changed after that read, Adapty refuses the write with `flow_config_conflict` (HTTP 409, exit code 4) and writes nothing. A layout that someone deleted after your read gives this refusal too, because the delete changes the token. To write your change, read the draft again, make the change in the new output, and run the write again. The CLI doesn't send a write again on its own. [`flows layouts add`](#adapty-flows-layouts-add) and [`flows layouts delete`](#adapty-flows-layouts-delete) read the draft again each time you run them.
+
+If a write with the current token names a layout ID that the draft doesn't have, in `layouts` or in `deleted_layout_ids`, the ID is wrong. Adapty refuses the write with `flow_draft_layout_unknown` (HTTP 400, exit code 4) and writes nothing. The message names the place of the ID. Read the draft again and use its layout IDs. After the first write to a published flow, use the new IDs of `layout_id_map`.
+
+### Draft errors
+
+When Adapty refuses a write, the command prints Adapty's message and a `Code:` line, and exits with code 4. With `--json`, the code is in `error_code`, and `errors` holds the messages by their place in the body of the write. A message about a layout names it as `Layout <index> "<name>" (<id>)`, where `<index>` is its place in `layouts`, starting from 0. A new layout has no ID yet, so the message names it by its place and name.
+
+| Code | Place in `errors` | Reason |
+|---|---|---|
+| `flow_config_conflict` (409) | — | The draft changed after the read, also when someone deleted a layout. Read the draft again. See [Concurrent changes](#concurrent-changes) |
+| `flow_draft_too_large` (413) | — | The body, or the draft with each `copy_of` copied in full, is over 20 MiB |
+| `flow_has_no_version` (404) | — | The flow has no config yet. Write the first one with `flows config update` |
+| `flow_not_found` (404) | — | The app has no flow with this ID |
+| `flow_archived` | — | The flow is archived. Restore it with [`flows restore`](#adapty-flows-restore) first |
+| `flow_publishing` | — | The flow is being published. Wait until the publication ends |
+| `expected_updated_at_required` | `expected_updated_at` | The body has no token |
+| `validation_error` | The key | A value of the wrong type, a key that the write doesn't take, or more than 1000 remote configs in `remote_configs` |
+| `flow_draft_shared_config_keys_required` | `shared_config` | A key of the read is missing. The message lists the missing keys |
+| `flow_draft_shared_config_key_unknown` | `shared_config.<key>` | `shared_config` has a key that the read doesn't have |
+| `flow_remote_configs_locale_repeated` | `remote_configs.<index>` | Two remote configs have the same locale |
+| `flow_remote_configs_default_locale_missing` | `remote_configs` | The list of remote configs isn't empty and has no `en` locale |
+| `flow_draft_layouts_missing` | `layouts` | A layout of the draft is in neither `layouts` nor `deleted_layout_ids`. The message names each such layout |
+| `flow_draft_layout_id_repeated` | `layouts.<index>` or `deleted_layout_ids.<index>` | A layout ID is twice in one list |
+| `flow_draft_layout_kept_and_deleted` | `deleted_layout_ids.<index>` | A layout ID is in `layouts` and in `deleted_layout_ids` |
+| `flow_draft_layout_unknown` | `layouts.<index>` or `deleted_layout_ids.<index>` | The draft has no layout with this ID. Read the draft again and use its layout IDs. See [Concurrent changes](#concurrent-changes) |
+| `flow_draft_layout_is_default_required` | `layouts.<index>` | The layout has no `is_default` |
+| `flow_draft_layout_screens_required` | `layouts.<index>` | `config` has no `screens`, or the layout has neither `config` nor `copy_of` |
+| `flow_draft_layout_meta_required` | `layouts.<index>` | `config` has no `_meta` |
+| `flow_draft_layout_breakpoint_in_config` | `layouts.<index>` | `breakpoint` is inside `config` |
+| `flow_draft_layout_copy_of_not_allowed` | `layouts.<index>` | A layout with an ID has `copy_of`, or a layout has both `copy_of` and `config` |
+| `flow_layout_copy_source_invalid` | `layouts.<index>` | `copy_of` names no layout of the same write |
+| `flow_layout_name_blank` | `layouts.<index>` | The name of the layout is blank |
+| `flow_layouts_limit_exceeded` | `layouts` or `deleted_layout_ids` | The list names more than 10 layouts. A flow has at most 10 layouts |
+| `flow_default_layout_count` | `layouts.<index>` | Not exactly one layout has `is_default: true` |
+| `flow_layout_breakpoint_missing` | `layouts.<index>` | Some layouts have `breakpoint` and others don't |
+| `flow_layout_category_not_unique` | `layouts.<index>` | Two layouts have the same platform, device, and size |
+| `flow_layout_min_width_not_unique` | `layouts.<index>` | Two custom-size layouts of one platform have the same min width |
+| `flow_layout_breakpoint_min_width_error` | `layouts.<index>` | A `custom` layout has no `minWidth`, or a phone or tablet layout has one |
+| `flow_layout_breakpoint_size_error` | `layouts.<index>` | A `custom` layout has a `size` |
+| `flow_layout_breakpoint_unknown_keys_too_large` | `layouts.<index>` | The keys of `breakpoint` other than `name`, `platform`, `device`, `minWidth`, and `size` take more than 4 KiB as JSON |
+| `flow_layout_screen_sets_differ` | `layouts.<index>` | The layout has other screen IDs than the other layouts |
+| `flow_layout_referenced_by_grid` | `deleted_layout_ids.<index>` | On a flow whose layouts have no metadata, a grid still uses the deleted layout |
+| `flow_product_id_not_unique` | `layouts.<index>` | Two product slots of the layout have the same `flowProductId`. The message names the value and the screens |
+
+### Check a draft
+
+The Adapty Developer API has three actions for the draft of a flow, at `apps/<app-id>/flows/<flow-id>/`: `GET draft/` reads the draft, `PUT draft/` writes it, and `POST draft/validate/` checks it. The CLI uses the read and the write, and has no command for the check. The [MCP server](adapty-mcp) uses all three: the MCP tool `flows_draft_edit` runs the check before each write.
+
+The check takes the body of a write, without `expected_updated_at`, and stores nothing, also on a published flow. The check is a read: it doesn't need the `adapty:write` scope or a role that can make changes. The check answers with `valid`, `issues`, and `warnings`:
+
+- `valid` is `true` only when `issues` is empty: the content of the write would be accepted, and the draft would publish.
+- Each issue has `code`, `message`, `path`, and `layout`. `layout` is `{index, id, name}` of the layout, or `null` for a problem of the whole draft. `path` gives the place in the body of a problem outside a layout, such as `remote_configs.1`.
+- `issues` lists the refusals of the write for all layouts at once. Then it lists the problems that a publication finds: `flow_product_id_binding_conflict` and `flow_web_paywall_url_differs_between_layouts`, where a layout differs from the default layout, and the problems of the grids. Then it lists the products that block a publication: a deleted product, an offer or a billing plan that the product doesn't have, and a product that doesn't exist, with `screen_product_does_not_exist`. Only when there is no such problem, the check runs the checks of [`flows config validate`](#adapty-flows-config-validate) on each layout.
+- `warnings` lists what the publication changes in a layout. Warnings don't change `valid`.
+
+The check doesn't compare the [token](#concurrent-changes) and doesn't reserve the draft. If the draft changed after your read, before or after the check, the write fails with `flow_config_conflict`, also when `valid` is `true`. A layout that someone deleted after your read gives the issue `flow_draft_layout_unknown` in the check, as a wrong layout ID does. A layout that someone added after your read gives the issue `flow_draft_layouts_missing`. Then read the draft again and make your change on the new read. Don't add the new layout to `deleted_layout_ids`: that deletes the layout of the other person.
+
+## adapty flows layouts list
+
+List the layouts of a flow, the default layout first.
+
+```bash
+adapty flows layouts list --app <app-id> <flow-id>
+```
+
+| Argument | Description |
+|---|---|
+| `flow-id` | Flow ID (UUID) |
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+
+The command prints the table of [`flows draft get`](#adapty-flows-draft-get): the name, platform, device, min width, size, and default mark of each layout, and its ID. When the flow has no draft, the command lists the layouts of the live version. With `--json`, the command prints the `layouts` list of `flows draft get --json`.
+
+## adapty flows layouts add
+
+Add a layout to a flow as a copy of another layout.
+
+```bash
+adapty flows layouts add --app <app-id> <flow-id> --device tablet
+```
+
+| Argument | Description |
+|---|---|
+| `flow-id` | Flow ID (UUID) |
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+| `--device` | Yes | `phone`, `tablet`, or `custom` |
+| `--platform` | No | `universal` (default), `ios`, or `android` |
+| `--size` | No | `small` or `large`, for a phone or tablet layout of a [size category](flow-layouts#size-categories). Without it, the layout is **Phone** or **Tablet** |
+| `--min-width` | With `--device custom` | The min width of a custom-size layout, in pt on iOS and in dp on Android. Only a custom-size layout takes it |
+| `--name` | No | Name of the layout. Without it, the layout gets the name that the Flow & Paywall Builder gives, such as `Tablet`, `iOS Tablet`, or `Phone Large`. A custom-size layout gets `Custom` and its min width, after the platform, such as `Custom 600` or `iOS Custom 600` |
+| `--copy-of` | No | ID of the layout whose screens the new layout gets, from [`flows layouts list`](#adapty-flows-layouts-list). Default: the default layout |
+
+The command reads the draft and writes it back with the new layout, in one write. The new layout gets the screens of the default layout, or of `--copy-of`, as the builder does. On a flow whose only layout has no metadata, that layout becomes the Universal Phone layout. The command asks nothing and prints the new layout and the table of layouts. If the draft changed between the read and the write, the command fails with `flow_config_conflict`: run it again, and it reads the draft again.
+
+To add a custom-size layout for iOS devices from 600 pt wide:
+
+```bash
+adapty flows layouts add --app <app-id> <flow-id> --device custom --min-width 600 --platform ios --name "iPad mini"
+```
+
+## adapty flows layouts delete
+
+Delete a layout and its screens from the draft of a flow.
+
+```bash
+adapty flows layouts delete --app <app-id> <flow-id> <layout-id>
+```
+
+| Argument | Description |
+|---|---|
+| `flow-id` | Flow ID (UUID) |
+| `layout-id` | Layout ID (UUID), from [`flows layouts list`](#adapty-flows-layouts-list) |
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+| `--yes`, `-y` | No | Delete without asking for confirmation. Required with `--json` or in a pipe |
+
+The command reads the draft, names the layout, and asks for confirmation. Any answer other than `y` cancels the command with exit code 1. With `--json`, in a pipe, or without a terminal, the command can't ask: without `--yes`, it exits with code 6 (`confirm_required`) and sends nothing. Then the command writes the draft back without the layout, in one write that keeps every other layout. A layout ID that the draft doesn't have stops the command with exit code 2 before any write.
+
+To delete the default layout, first make another layout the default in the Flow & Paywall Builder or with [`flows draft update`](#adapty-flows-draft-update). Devices keep showing the deleted layout until you [publish](#adapty-flows-publish) the flow.
 
 ## adapty flows media upload
 
@@ -649,7 +888,7 @@ For a flow that has never been published, the command prints `History will appea
 
 The command always lists all versions and takes no pagination flags.
 
-With `--json`, the command prints `{data, meta}` from Adapty unchanged, with the rows in `data`. Each row has `flow_version_id`, `version`, `name`, `title`, `state`, `is_current`, `publication_status`, `published_at`, `created_at`, `updated_at`, and `last_edited_by`. `updated_at` is a millisecond timestamp of the last content change of the version: pass the `updated_at` of the draft to [`flows versions restore`](#adapty-flows-versions-restore) as `--expected-updated-at`. `last_edited_by` names the user who last changed the version, or is `null` when Adapty doesn't know the user.
+With `--json`, the command prints `{data, meta}` from Adapty unchanged, with the rows in `data`. Each row has `flow_version_id`, `version`, `name`, `title`, `state`, `is_current`, `publication_status`, `published_at`, `created_at`, `updated_at`, and `last_edited_by`. `updated_at` is a millisecond timestamp of the last content change of the version. On the current version, which is the draft or, when the flow has no draft, the live version, `updated_at` is the [token](#concurrent-changes) of the current state of the flow: the same value as the `updated_at` of `flows draft get --json` and of `flows config get`. A change of any layout changes it too. Pass it to [`flows versions restore`](#adapty-flows-versions-restore) as `--expected-updated-at`. `last_edited_by` names the user who last changed the version, or is `null` when Adapty doesn't know the user.
 
 ## adapty flows versions get
 
@@ -731,7 +970,7 @@ adapty flows versions restore --app <app-id> <flow-id> <version-id>
 | Flag | Required | Description |
 |---|---|---|
 | `--app` | Yes | App ID (UUID) |
-| `--expected-updated-at` | With `--yes`, when the flow has a draft | The `updated_at` of the draft, from [`flows versions list --json`](#adapty-flows-versions-list). If the draft changed after that read, the command fails instead of replacing the change |
+| `--expected-updated-at` | With `--yes`, when the flow has a draft | The `updated_at` of your last read of the flow: [`flows versions list --json`](#adapty-flows-versions-list), `flows draft get --json`, or `flows config get`. These reads give the same [token](#concurrent-changes). If the flow changed after that read, the command fails instead of replacing the change |
 | `--yes`, `-y` | No | Replace the draft without asking. Required with `--json` or in a pipe when the flow has a draft |
 
 The command reads the versions of the flow first:
@@ -739,7 +978,7 @@ The command reads the versions of the flow first:
 - **The flow has no draft**: The command asks nothing. Adapty creates a new draft with the next version number, no name, and all the content of the version. The live version and the version you restore stay as they are.
 - **The flow has a draft**: The command asks `Replace the draft '<draft>' (last change <time> by <user>) with '<version>'? To keep the draft, duplicate it to a new flow first.`, then `Apply? [y/N]`. If you answer `y`, the draft keeps its ID, number, and name, and gets the content of the version. No version is added. Any other answer exits with code 1 and sends nothing.
 
-With `--json`, in a pipe, or with no terminal, the command can't ask. When the flow has a draft, it sends nothing and exits with code 6 unless you pass `--yes`. Its message asks the question and adds `To replace it, re-run with --yes --expected-updated-at <ms> (the draft's updated_at).`, with the `updated_at` of the draft in place of `<ms>`. With `--yes`, also pass `--expected-updated-at`: without it, the command exits with code 6 and sends nothing. In a terminal without `--expected-updated-at`, the command takes the `updated_at` of the draft it shows you in the question.
+With `--json`, in a pipe, or with no terminal, the command can't ask. When the flow has a draft, it sends nothing and exits with code 6 unless you pass `--yes`. Its message asks the question and adds `To replace it, re-run with --yes --expected-updated-at <ms>.`, with the `updated_at` of the draft in place of `<ms>`. With `--yes`, also pass `--expected-updated-at`: without it, the command exits with code 6 and sends nothing. In a terminal without `--expected-updated-at`, the command takes the `updated_at` of the draft it shows you in the question.
 
 After a restore, the command prints `Restored '<version>' as the draft '<draft>' (<draft-id>). Nothing is published.`
 
@@ -751,7 +990,7 @@ Adapty refuses the restore and changes nothing in these cases. The command print
 | `Flow version does not exist.` | The version ID isn't in the list of versions of this flow. Take the ID from [`flows versions list`](#adapty-flows-versions-list). |
 | `Flow version is already being published.` | Wait until the publish ends, then restore again. |
 | `This flow version uses deleted products: …` | Pick a version that doesn't use them. |
-| `This flow configuration was already updated by …` | A teammate changed the draft after you read it. List the versions again and retry. |
+| `This flow configuration was already updated by …` | A teammate changed the flow after your read, and nothing was written. Read the flow again and retry with the `updated_at` of that read. |
 | `Flow is deleted.` | The flow is archived. Restore it with [`flows restore`](#adapty-flows-restore) first. |
 
 ## adapty flows duplicate
