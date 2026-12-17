@@ -22,7 +22,7 @@ renders the finished flow in an app (that's `sdk-flows-display` for `getFlow`/re
   the Flow metrics view. A flow's page has two tabs, **Metrics** (`/flows/{id}/metrics/`) and **Funnel**
   (`/flows/{id}/funnel/`). The `flowFunnel` feature flag that hid the Funnel tab was removed before
   release (2026-10-26), so the tab is open to everyone. Answers in flow analytics adds a third tab, **Answers**
-  (`flow-answers`, written 2026-12-06 before release; new dashboard only at the time of writing).
+  (`flow-answers`, written 2026-12-06 before release).
 - **Flow & Paywall Builder editor**: top toolbar (save/publish, view-mode toggle), **Interactions** tab (triggers
   and actions, conditional-action if/then/else editor), **Variables** panel, the Remote Config JSON
   view, the bottom-toolbar preview controls, **Test on device** (QR to the Adapty mobile app).
@@ -799,13 +799,13 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   Turn on collection in Flow settings." Question settings (**Send to analytics**, **Question title**) are
   flow-wide across layouts: an edit in one layout writes the question in every layout, so `flow-layouts` lists
   them among the shared parts. The **Publish changes?** banner and its switch didn't change.
-- **Settled (review, 2026-12-06): answers in flow analytics is new-dashboard only.** The **Answers** tab, the
-  funnel's answer filter (several since revision 2) and **Split by answer** exist only in the new dashboard (`new-app.adapty.io`); the
-  current dashboard has none of them. `flow-answers` names the new dashboard inline wherever it points to the tab, and
-  `flow-funnel#filter-and-split-by-answer` says so in a `:::note`, and keep their new-dashboard screenshots inside those sections, while the rest of `flow-funnel` and
-  `flow-metrics` still shows the current dashboard (two tabs, **Add filter**, **Filter metrics by install
-  date** checkbox). Answers are complete in the report about 15–20 minutes after users give them (screen
-  events arrive about 15 minutes late); the docs say "about 20 minutes".
+- **Settled (2026-12-17): the Adapty Dashboard at `app.adapty.io` has answers in flow analytics.** Since that date
+  `app.adapty.io` serves the dashboard that has the **Answers** tab, the funnel's answer filters and **Split by
+  answer**. This supersedes the review decision of 2026-12-06 to name a separate dashboard for them: `flow-answers`
+  links to the Adapty Dashboard, and `flow-funnel` no longer says where the controls are. The other screenshots of
+  `flow-funnel` and `flow-metrics` predate the change and still show the previous dashboard (two tabs, **Add
+  filter**, **Filter metrics by install date** checkbox). Answers are complete in the report about 15–20 minutes
+  after users give them (screen events arrive about 15 minutes late); the docs say "about 20 minutes".
 - **Custom element data (2026-12-09).** Native view code reads values from the **Payload** and **Variables** sections and sends
   values to custom variables. Read from public SDK source: AdaptySDK-iOS 4.4.0
   `Sources.UIBuilder/UIBuilder/Public/AdaptyUICustomElementContext.swift` (`payloadDictionary`,
