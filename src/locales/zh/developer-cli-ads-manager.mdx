@@ -262,49 +262,95 @@ adapty asa automations run <automation-id> --dry-run
 
 ## 向关键词自动驾驶添加关键词 \{#add-keywords-to-the-keyword-autopilot\}
 
-通过设置目标每付费用户成本，将关键词添加到 [Ads Autopilot](ads-manager-autopilot)。Ads Autopilot 会将每个关键词的出价保持在目标每付费用户成本对应的水平。要添加单个关键词，请运行 `enroll`。要一次性添加某个广告组或广告系列的所有支持关键词，请运行 `bulk-enroll`。要逐步设置关键词出价和广告系列预算，请参阅[使用 AI 智能体或 CLI 设置 Ads Autopilot](ads-manager-autopilot-agent-setup)。
+通过 [Ads Autopilot](ads-manager-autopilot) 添加关键词并设置目标每付费用户成本。Ads Autopilot 会自动调高或调低每个关键词的出价，使每付费用户成本保持在目标值附近。如需添加单个关键词，请运行 `enroll` 命令；如需从广告组、广告系列或列表中批量添加关键词，请运行 `bulk-enroll` 命令。
+
+如需逐步设置关键词出价和广告系列预算，请参阅[使用 AI 助手或 CLI 设置 Ads Autopilot](ads-manager-autopilot-agent-setup)。
 
 [CLI 参考中的关键词自动驾驶](developer-cli-ads-manager-reference#keyword-autopilot)列出了 `keyword-autopilot` 命令的所有参数。
 
 ### 添加单个关键词 \{#add-one-keyword\}
 
-首先，在其广告组中找到该关键词。关键词的 `internal_id` 是 `enroll` 所需的定向关键词 ID：
+首先，在广告组中找到该关键词。关键词的 `internal_id` 属性即为 `enroll` 命令所需的定向关键词 ID：
 
 ```bash
 adapty asa keywords list --ad-group <ad-group-id> --search "photo editor"
 ```
 
-要查看 Ads Autopilot 是否支持该关键词，请使用其定向关键词 ID 运行 `eligibility`。加上 `--target-cpp` 参数后，该命令还会输出 Ads Autopilot 为该关键词计算的[最高出价](ads-manager-autopilot-how-it-works#max-bid)：
+要查看 Ads Autopilot 是否支持该关键词，请使用其定向关键词 ID 运行 `eligibility` 命令。添加 `--target-cpp` 标志后，该命令还会输出 Ads Autopilot 为该关键词计算的[最高出价](ads-manager-autopilot-how-it-works#max-bid)：
 
 ```bash
 adapty asa keyword-autopilot eligibility --targeting-keyword <targeting-keyword-id> --target-cpp 12.50
 ```
 
-`eligibility` 会拒绝以下情况的广告活动关键词：投放多个国家、使用"最大化转化"策略，或在 App Store 搜索结果以外展示广告。
+`eligibility` 命令会拒绝以下活动中的关键词：定向多个国家的活动、使用"最大化转化"的活动，或在 App Store 搜索结果以外展示广告的活动。
 
-然后使用 `enroll` 添加关键词。在 `--target-cpp` 中，传入你的目标每付费用户成本，以你的 Apple Ads 账户货币为单位：
+对于符合条件的关键词，`economics_source` 属性会显示 Ads Autopilot 从哪里获取该关键词的[转化率](ads-manager-autopilot-how-it-works#countries-with-too-little-data)：
+
+- `country`：费率来源于该关键词所在国家的应用数据。Ads Autopilot 会自动计算最高出价。
+- `app_average`：该国家数据不足。费率取自你的应用在所有国家的平均值，并按安全系数下调。最高出价需在 `enroll` 命令的 `--cap` 标志中自行设置。如需使用 Ads Autopilot 推荐的最高出价，请从输出结果中复制 `default_cap` 的值。
+
+要将关键词添加到数据充足的国家/地区，请运行 `enroll` 命令。在 `--target-cpp` 参数中，以您的 Apple Ads 账户货币传入目标每付费用户成本：
 
 ```bash
 adapty asa keyword-autopilot enroll --targeting-keyword <targeting-keyword-id> --target-cpp 12.50
 ```
 
-当脚本对 Ads Autopilot 已管理的关键词执行 `enroll` 时，命令会返回 `409`。该关键词保持原有目标和状态不变，脚本可以跳过它。
+如果 `eligibility` 命令返回 `economics_unavailable` 原因，说明该国家/地区或您的整个应用均没有足够的数据。此时，您仍然可以通过以下参数传入自己的转化率和最高出价，使 `enroll` 命令完成关键词添加：
 
-Ads Autopilot 不会在你添加关键词后立即修改出价。Ads Autopilot 会在下次关键词检查时（通常在几小时内）设置首次出价。若关键词处于暂停状态，或关键词所属广告系列处于暂停状态，Ads Autopilot 不会设置其出价，直到该关键词及其广告系列在 Apple Ads 中均处于活跃状态。在此之前，该关键词的状态为 `enabled: false`，原因为 `disabled_reason: awaiting_activation`。
+- `--cr2-prior`：开始试用的安装占比。
+- `--cr3-country`：试用转为付费订阅的占比。
+- `--cap`：您对该关键词的最高出价。
+
+每项比率均为大于 0 且不大于 1 的小数。以下示例使用 15% 的安装转试用率、30% 的试用转付费率，以及 `0.40` 的最高出价。
+
+```bash
+adapty asa keyword-autopilot enroll --targeting-keyword <targeting-keyword-id> --target-cpp 12.50 --cap 0.40 --cr2-prior 0.15 --cr3-country 0.30
+```
+
+当脚本对 Ads Autopilot 已管理的关键词运行 `enroll` 命令时，该命令会返回 `409` 错误。关键词的目标和状态保持不变，脚本可以直接跳过。
+
+Ads Autopilot 不会在你添加关键词后立即修改出价。Ads Autopilot 会在下次关键词检查时设置首次出价，通常在几小时内完成。如果关键词处于暂停状态，或其所属广告系列已暂停，Ads Autopilot 不会设置出价，直到该关键词及其广告系列在 Apple Ads 中均处于活跃状态为止。在此之前，该关键词的状态为 `enabled: false`，`disabled_reason: awaiting_activation`。
 
 ### 添加广告组的所有关键词 \{#add-every-keyword-of-an-ad-group\}
 
-要添加广告组支持的所有关键词，请使用广告组 ID 运行 `bulk-enroll`。如需添加某个广告系列支持的所有关键词，请使用 `--campaign` 替代 `--ad-group`：
+要添加广告组支持的所有关键词，请使用广告组 ID 运行 `bulk-enroll` 命令。若要添加某个广告系列支持的所有关键词，请使用 `--campaign` 标志代替 `--ad-group` 标志：
 
 ```bash
 adapty asa keyword-autopilot bulk-enroll --ad-group <ad-group-id> --target-cpp 12.50
 ```
 
-`bulk-enroll` 执行完毕后，会打印出已添加和已跳过的关键词数量，以及每条跳过原因。若需再次查看该结果，请使用 `bulk-enroll` 的操作 ID 运行 `bulk-status`。
+`bulk-enroll` 命令执行完毕后，会打印出已添加和已跳过的关键词数量，以及每个跳过项的原因。如需稍后再次查看此结果，请使用 `bulk-enroll` 命令打印的操作 ID 运行 `bulk-status` 命令。
 
-您的公司可以向 Ads Autopilot 添加数量有限的关键词。当一个广告组支持的关键词数量超过限制时，Ads Autopilot 会优先添加过去 28 天内花费最多的关键词。
+使用 `--ad-group` 或 `--campaign` 标志时，您无法为每个关键词设置最高出价。Ads Autopilot 会跳过需要您设置最高出价的关键词，并标注 `cap_required` 原因。如需添加这些关键词，请[将其作为列表添加](#add-a-list-of-keywords)，并为每个关键词设置 `cap` 属性。
 
-### 查看关键词的状态和决策 \{#see-the-status-and-decisions-of-a-keyword\}
+您的公司可添加到 Ads Autopilot 的关键词数量有限。当一个广告组中支持的关键词数量超出限制时，Ads Autopilot 会优先添加过去 28 天内花费最高的关键词。
+
+### 添加关键词列表 \{#add-a-list-of-keywords\}
+
+要为每个关键词单独设置最高出价或目标值，请使用 `--keywords-file` 标志，而不是 `--ad-group` 或 `--campaign` 标志。
+
+在 `keywords.json` 中，保存一个包含 1 到 200 个关键词的 JSON 数组，每个关键词只出现一次。对于每个关键词，将 `targeting_keyword_internal_id` 属性设置为 [`keywords list`](developer-cli-ads-manager-reference#adapty-asa-keywords-list) 命令中该关键词的 `internal_id`。`cap` 和 `target_cpp` 属性为可选项。`cap` 值至少为 `0.01`，Adapty 会将其四舍五入到分。
+
+```json
+[
+  {"targeting_keyword_internal_id": "<targeting-keyword-id-1>", "cap": "0.40"},
+  {"targeting_keyword_internal_id": "<targeting-keyword-id-2>", "target_cpp": "8.00"}
+]
+```
+
+```bash
+adapty asa keyword-autopilot bulk-enroll --keywords-file keywords.json --target-cpp 12.50
+```
+
+在此示例中，Ads Autopilot 在学习阶段对第一个关键词的出价最高为 `0.40`。第一个关键词使用 `--target-cpp` 标志中的目标每付费用户成本 `12.50`。第二个关键词使用其自身的目标成本 `8.00`。如果您[为应用和国家/地区设置目标](developer-cli-ads-manager-reference#adapty-asa-budget-autopilot-set-target)，Ads Autopilot 将为两个关键词统一使用该目标。
+
+文件中的第二个关键词没有最高出价。当该关键词所在国家的数据充足时，Ads Autopilot 会自动计算最高出价。当该国家的数据不足时，Ads Autopilot 会以 `cap_required` 为原因跳过该关键词。如需在此情况下添加该关键词，请为其设置 `cap` 属性。
+
+要为列表中的每个关键词指定自定义转化率，请通过 `--cr2-prior` 标志传入安装到试用的转化率，通过 `--cr3-country` 标志传入试用到付费的转化率。Ads Autopilot 会将您的转化率应用于所有关键词，即使某些国家/地区已有足够数据也不例外。使用自定义转化率时，每个关键词的最高出价需由您手动设置，因此请为每个关键词添加 `cap` 属性。
+
+要通过标准输入传入列表，请使用 `--keywords-file - --yes`。`--yes` 标志会跳过确认提示，因此请提前检查列表内容。
+
+### 查看关键词状态和决策 \{#see-the-status-and-decisions-of-a-keyword\}
 
 要查看关键词状态，请列出 Ads Autopilot 管理的关键词：
 
@@ -312,14 +358,14 @@ adapty asa keyword-autopilot bulk-enroll --ad-group <ad-group-id> --target-cpp 1
 adapty asa keyword-autopilot list
 ```
 
-在此列表中，新关键词的 `status` 为 `ramp`：Ads Autopilot 会逐步提高出价，直到该关键词获得展示量。[状态表](developer-cli-ads-manager-reference#keyword-autopilot-statuses)列出了其他可用值。
+在此列表中，新关键词的 `status` 属性为 `ramp`：Ads Autopilot 会逐步提高出价，直到该关键词获得展示量。[状态表](developer-cli-ads-manager-reference#keyword-autopilot-statuses)列出了其他可用值。
 
-每行包含两个 ID：
+每一行包含两个 ID：
 
-- **定向关键词 ID** (`targeting_keyword_internal_id`)：在 Apple Ads 中标识关键词。仅 `eligibility` 和 `enroll` 使用该参数。
-- **Autopilot 关键词 ID** (`internal_id`)：在 Ads Autopilot 中标识关键词。`get`、`decisions` 和 `unenroll` 使用该参数。
+- **定向关键词 ID**（`targeting_keyword_internal_id`）：用于在 Apple Ads 中识别关键词。对于 `eligibility` 和 `enroll` 命令，通过 `--targeting-keyword` 标志传入该 ID。对于 `bulk-enroll` 命令，将该 ID 写入 JSON 文件。
+- **Autopilot 关键词 ID**（`internal_id`）：用于在 Ads Autopilot 中识别关键词。`get`、`decisions` 和 `unenroll` 命令均使用此 ID。
 
-要查看关键词的设置和近期结果，请将其 Autopilot 关键词 ID 传入 `get`。要查看 Autopilot 做了哪些调整及原因，请将同一 ID 传入 `decisions`：
+如需查看关键词的设置和近期结果，请将其 Autopilot 关键词 ID 传入 `get` 命令。如需查看 Autopilot 的调整内容及原因，请将相同的 ID 传入 `decisions` 命令：
 
 ```bash
 adapty asa keyword-autopilot decisions --keyword <autopilot-keyword-id>
@@ -327,7 +373,7 @@ adapty asa keyword-autopilot decisions --keyword <autopilot-keyword-id>
 
 ### 停止关键词的 Ads Autopilot \{#stop-ads-autopilot-for-a-keyword\}
 
-要停止某个关键词的 Ads Autopilot，请使用其 autopilot 关键词 ID 运行 `keyword-autopilot unenroll`。关键词 autopilot 将停止对该关键词的调整，但不会撤销已提交到 Apple Ads 的更改。
+要停止某个关键词的 Ads Autopilot，请使用该关键词的 autopilot ID 运行 `keyword-autopilot unenroll` 命令。关键词 autopilot 将停止对该关键词的更改，但不会撤销已提交到 Apple Ads 的更改。
 
 ### 在预览模式和实时模式之间切换 \{#switch-between-preview-and-live-mode\}
 
@@ -336,7 +382,7 @@ adapty asa keyword-autopilot decisions --keyword <autopilot-keyword-id>
 - **预览**（`dry_run`）：Ads Autopilot 会建议新的出价和预算，但不会对 Apple Ads 进行任何更改。
 - **实时**（`live`）：Ads Autopilot 会在 Apple Ads 中应用新的出价和预算，并暂停关键词和广告系列。
 
-关键词出价和广告系列预算默认以 **Preview** 模式启动。要开启广告系列预算，请运行 [`budget-autopilot enroll`](developer-cli-ads-manager-reference#adapty-asa-budget-autopilot-enroll)。要通过 CLI 切换单个应用的模式，请使用 `--mode` 和 `--adam-id` 参数运行 [`keyword-autopilot update`](developer-cli-ads-manager-reference#adapty-asa-keyword-autopilot-update) 或 [`budget-autopilot update`](developer-cli-ads-manager-reference#adapty-asa-budget-autopilot-update)。若要切换所有应用，请改用 `--all-apps` 替代 `--adam-id`。
+关键词出价和广告系列预算默认以 **Preview** 模式启动。要开启广告系列预算，请运行 [`budget-autopilot enroll`](developer-cli-ads-manager-reference#adapty-asa-budget-autopilot-enroll) 命令。若要通过 CLI 切换单个应用的模式，请使用 `--mode` 和 `--adam-id` 标志运行 [`keyword-autopilot update`](developer-cli-ads-manager-reference#adapty-asa-keyword-autopilot-update) 或 [`budget-autopilot update`](developer-cli-ads-manager-reference#adapty-asa-budget-autopilot-update) 命令。若要切换所有应用，请改用 `--all-apps` 标志替代 `--adam-id`。
 
 ## 安全地重复运行脚本 \{#re-run-scripts-safely\}
 
