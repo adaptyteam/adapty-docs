@@ -167,7 +167,16 @@ checked-out branch.
 source: `capacitor-sdk` for the wrapper/bridge layer; **`jscore` for the public API**, same rule as
 `react-native`.
 
-**Version:** v3 GA (tag `v3.17.1`) on `origin/master`. v4 is **unreleased** — no v4 tag exists in this
+**Version (2026-12-17):** latest release `v4.7.0` (pins `@adapty/core` `4.6.0`); in flight `origin/release/4.8.0`
+(tip `42b3de82`, unreleased; pins `@adapty/core` `4.8.0`, native iOS `4.8.0` via SPM, Android BOM `4.8.1`).
+4.8 adds the same public API as React Native 4.8, because both come from `jscore`: `profile.virtualCurrencies`,
+`getServerRefundSaverSettings()` (iOS only; `null` on Android), and `RefundPreference.GrantProrated` with an open
+string type. Arguments are options objects (`updateRefundPreference({ refundPreference })`), and `addListener`
+returns a promise of a handle and passes `{ profile }`. The native iOS bridge sends events with
+`retainUntilConsumed: true`; Android doesn't retain them. No migration guide. Rollout:
+`sdk-48-vc-balances-refund-saver`.
+
+**Version (2026-08):** v3 GA (tag `v3.17.1`) on `origin/master`. v4 is **unreleased** — no v4 tag exists in this
 repo at all (checked the full tag list, not just the recent ones). In flight on `origin/release/4.0.0`
 and a newer `origin/release/4.0.1-beta.1`.
 
