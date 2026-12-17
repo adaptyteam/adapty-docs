@@ -1,0 +1,85 @@
+---
+title: "在 React Native SDK 中读取虚拟货币余额"
+description: "从 Adapty 用户画像中读取 React Native 应用中每位用户的虚拟货币余额，并在购买和消费后保持屏幕上的余额实时更新。"
+metadataTitle: "读取虚拟货币余额 | React Native SDK | Adapty 文档"
+---
+
+如果你的应用使用[虚拟货币](virtual-currencies)，每位用户的 Adapty 用户画像中都会包含其各币种的余额。如需在应用中展示余额（例如在某个需要消耗积分的操作旁显示），直接从用户画像中读取即可，无需调用后端接口。
+
+SDK 仅用于读取余额。如需发放或消耗积分，请由后端调用服务端 API。
+
+:::tip
+购买了货币包的 iOS 用户，在消费部分后可以向 Apple 申请退款。如果希望 Apple 仅退还未消费的部分，请在 [Refund Saver](refund-saver#set-a-default-refund-preference) 中将 App Store 退款偏好设置为 **Grant prorated refund**。
+:::
+
+## 开始之前 \{#before-you-start\}
+
+- 将您的应用更新至 Adapty React Native SDK 4.8.0 或更高版本。旧版 SDK 无法读取余额。
+- [创建虚拟货币](create-virtual-currency)并将其关联到授予积分的产品。
+- [识别已登录用户](react-native-identifying-users)。余额归属于某一用户画像，因此匿名用户的余额仅保留在其获得余额的设备上。详见[余额、用户画像与设备](virtual-currency-balance#balances-profiles-and-devices)。
+
+## 读取余额 \{#read-the-balance\}
+
+`profile.virtualCurrencies` 是一个以货币代码为键的对象。每个值的 `available` 属性表示用户可使用的积分数量：
+
+```typescript showLineNumbers
+try {
+  const profile = await adapty.getProfile();
+  const tokens = profile.virtualCurrencies?.['TOKENS']?.available;
+
+  if (tokens !== undefined) {
+    // show the balance
+  } else {
+    // no balance in the profile yet: hide the balance or show a placeholder
+  }
+} catch (error) {
+  // handle the error
+}
+```
+
+从 Adapty 收到的用户画像中列出了应用内的所有货币。若用户某种货币的余额为零，其 `available` 值为 0。在 SDK 收到用户画像之前（例如应用离线启动时），`virtualCurrencies` 可能为 `undefined` 或为空。因此，货币缺失应视为余额未知，而非余额为 0。
+
+货币代码区分大小写。请严格按照 **Products** 页面 **Virtual currency** 标签中显示的格式传入，例如 `TOKENS`。
+
+## 保持余额最新 \{#keep-the-balance-current\}
+
+用户画像中的余额会在以下时刻发生变化：
+
+- **购买完成后**：成功购买所返回的用户画像中已包含此次购买授予的积分。若 Adapty 暂时无法验证购买，积分会随后续的用户画像更新到达。
+- **其他任何变更后**：续订、退款、已过期的积分、来自后端的消费与授予，以及在看板中手动调整的内容，均会在下一次获取用户画像时同步到应用。应用处于打开状态时，SDK 大约每分钟从 Adapty 拉取一次用户画像。如需立即获取——例如在后端消费积分之后——请调用 `getProfile`。
+
+要在每次 SDK 收到用户画像时更新屏幕上的余额，请监听 `onLatestProfileLoad` 事件。通过 `getProfile` 获取的用户画像同样会触发该事件。添加监听器时，该事件不会立即传递当前用户画像，因此需要先调用一次 `getProfile` 来显示初始值：
+
+```tsx showLineNumbers
+
+function TokenBalance() {
+  const [tokens, setTokens] = useState<number | undefined>();
+
+  useEffect(() => {
+    const subscription = adapty.addEventListener('onLatestProfileLoad', profile => {
+      setTokens(profile.virtualCurrencies?.['TOKENS']?.available);
+    });
+
+    adapty
+      .getProfile()
+      .then(profile => setTokens(profile.virtualCurrencies?.['TOKENS']?.available))
+      .catch(() => {
+        // handle the error
+      });
+
+    return () => subscription.remove();
+  }, []);
+
+  return <Text>{tokens !== undefined ? `${tokens} tokens` : '—'}</Text>;
+}
+```
+
+监听器会保持激活状态，直到你在订阅上调用 `remove`，即组件卸载时。
+
+## 消耗余额 \{#spend-the-balance\}
+
+要消耗积分，请从后端调用服务端 API，具体方式请参阅[虚拟货币快速入门](virtual-currency-quickstart)。是否扣款成功应以服务端 API 的响应为准，而非以应用内的余额为准。应用内显示的余额来自 SDK 最后一次接收到的用户画像，因此可能落后于 Adapty 中的实际余额——例如应用处于离线或后台状态时。API 响应始终是最新的：当用户余额不足时，API 会以 `insufficient_balance` 错误拒绝该请求。
+
+## 测试余额 \{#test-the-balance\}
+
+在 [App Store 沙盒](test-purchases-in-sandbox)或 [Google Play 测试账号](testing-on-android)中测试货币商品的购买。在 iOS 上，使用 Xcode 中的 StoreKit 配置文件进行的购买不会授予任何积分，因此余额不会发生变化。

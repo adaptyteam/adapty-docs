@@ -1,0 +1,85 @@
+---
+title: "React Native SDKで仮想通貨残高を読み取る"
+description: "React NativeアプリのAdaptyプロファイルから各ユーザーの仮想通貨残高を読み取り、購入や消費後も画面上の残高を最新の状態に保ちます。"
+metadataTitle: "仮想通貨残高の読み取り | React Native SDK | Adapty ドキュメント"
+---
+
+アプリが[バーチャル通貨](virtual-currencies)を使用している場合、各ユーザーのAdaptyプロファイルには各通貨の残高が含まれています。たとえばクレジットが必要なアクションの横に残高を表示するには、プロファイルから残高を読み取ります。バックエンドへの呼び出しは不要です。
+
+SDKは残高の読み取りのみを行います。クレジットの付与や消費には、バックエンドからサーバーサイドAPIを呼び出します。
+
+:::tip
+iOSで通貨パックを購入したユーザーが、パックの一部を使用した後にAppleに返金を申請する場合があります。未使用分のみを返金するようAppleに依頼するには、[Refund Saver](refund-saver#set-a-default-refund-preference)で App Store の返金設定を **Grant prorated refund** に設定してください。
+:::
+
+## 始める前に \{#before-you-start\}
+
+- アプリを Adapty React Native SDK 4.8.0 以降に更新してください。それより古いバージョンの SDK はバランスを読み取れません。
+- [バーチャル通貨を作成](create-virtual-currency)し、クレジットを付与するプロダクトに紐付けてください。
+- サインインするユーザーを[識別](react-native-identifying-users)してください。バランスは1つのプロファイルに属するため、匿名ユーザーのバランスは獲得したインストール環境にのみ保持されます。詳細は[バランス、プロファイル、デバイス](virtual-currency-balance#balances-profiles-and-devices)を参照してください。
+
+## 残高を読み取る \{#read-the-balance\}
+
+`profile.virtualCurrencies` は通貨コードをキーとするオブジェクトです。各値の `available` プロパティは、ユーザーが使用できるクレジット数を表します：
+
+```typescript showLineNumbers
+try {
+  const profile = await adapty.getProfile();
+  const tokens = profile.virtualCurrencies?.['TOKENS']?.available;
+
+  if (tokens !== undefined) {
+    // show the balance
+  } else {
+    // no balance in the profile yet: hide the balance or show a placeholder
+  }
+} catch (error) {
+  // handle the error
+}
+```
+
+Adapty からSDKが受信したプロファイルには、アプリ内のすべての通貨が一覧表示されます。ユーザーがクレジットを持っていない通貨は、`available` の値が 0 になります。SDKがプロファイルを受信する前、たとえばアプリがオフラインで起動した場合などは、`virtualCurrencies` が `undefined` または空になることがあります。そのため、通貨が存在しない場合は残高が 0 ではなく不明として扱ってください。
+
+通貨コードは大文字・小文字を区別します。**Products** セクションの **Virtual currency** タブに表示されているコード（例：`TOKENS`）をそのまま使用してください。
+
+## 残高を最新の状態に保つ \{#keep-the-balance-current\}
+
+プロファイルの残高は、以下のタイミングで変化します：
+
+- **購入後**: 購入が成功すると返されるプロファイルには、その購入で付与されたクレジットが含まれています。Adapty がすぐに購入を検証できない場合、クレジットは後続のプロファイル更新時に反映されます。
+- **その他の変更後**: 更新、返金、期限切れのクレジット、バックエンドからの消費・付与、およびダッシュボードでの手動調整は、次回のプロファイル取得時にアプリに反映されます。アプリが開いている間、SDK は約1分ごとに Adapty からプロファイルを取得します。たとえばバックエンドがクレジットを消費した後など、すぐに取得するには `getProfile` を呼び出してください。
+
+画面上の残高をSDKが受信するプロファイルごとに更新するには、`onLatestProfileLoad` イベントを購読してください。`getProfile` で取得したプロファイルもこのイベントを発火します。リスナーを追加した時点では現在のプロファイルは届かないため、最初の値を表示するために `getProfile` を一度呼び出してください：
+
+```tsx showLineNumbers
+
+function TokenBalance() {
+  const [tokens, setTokens] = useState<number | undefined>();
+
+  useEffect(() => {
+    const subscription = adapty.addEventListener('onLatestProfileLoad', profile => {
+      setTokens(profile.virtualCurrencies?.['TOKENS']?.available);
+    });
+
+    adapty
+      .getProfile()
+      .then(profile => setTokens(profile.virtualCurrencies?.['TOKENS']?.available))
+      .catch(() => {
+        // handle the error
+      });
+
+    return () => subscription.remove();
+  }, []);
+
+  return <Text>{tokens !== undefined ? `${tokens} tokens` : '—'}</Text>;
+}
+```
+
+リスナーはコンポーネントのアンマウント時など、サブスクリプションの `remove` を呼び出すまでアクティブのままです。
+
+## 残高を消費する \{#spend-the-balance\}
+
+クレジットを消費するには、[バーチャルカレンシークイックスタート](virtual-currency-quickstart)に示すように、バックエンドからサーバーサイド API を呼び出してください。消費が成功したかどうかは、アプリ内の残高ではなく、サーバーサイド API のレスポンスで判断してください。アプリ内の残高は SDK が最後に受信したプロファイルのものであるため、たとえばアプリがオフラインまたはバックグラウンド状態のときに Adapty の残高より古い情報が表示される場合があります。API のレスポンスは常に最新の状態を反映しており、ユーザーの残高が不足している場合、API は `insufficient_balance` エラーでリクエストを拒否します。
+
+## 残高のテスト \{#test-the-balance\}
+
+通貨プロダクトの購入を [App Store サンドボックス](test-purchases-in-sandbox) または [Google Play テストアカウント](testing-on-android) でテストしてください。iOS では、Xcode の StoreKit 設定ファイルを使った購入ではクレジットが付与されないため、残高は変わりません。

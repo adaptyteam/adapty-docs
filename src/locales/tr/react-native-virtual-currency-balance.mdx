@@ -1,0 +1,85 @@
+---
+title: "React Native SDK'da sanal para birimi bakiyelerini okuma"
+description: "React Native uygulamanızda Adapty profilinden her kullanıcının sanal para birimi bakiyesini okuyun ve satın alma ve harcamaların ardından ekrandaki bakiyeyi güncel tutun."
+metadataTitle: "Sanal para birimi bakiyelerini okuma | React Native SDK | Adapty Dokümanları"
+---
+
+Uygulamanız [sanal para birimlerini](virtual-currencies) kullanıyorsa, her kullanıcının Adapty profili her para birimindeki bakiyesini içerir. Bakiyeyi uygulamanızda göstermek için, örneğin kredi gerektiren bir işlemin yanında, profili okuyun. Bunun için backend'inize herhangi bir istek yapmanıza gerek yoktur.
+
+SDK yalnızca bakiyeleri okur. Kredi vermek veya harcamak için backend'iniz sunucu tarafı API'sini çağırır.
+
+:::tip
+iOS'ta bir para paketi satın alan kullanıcı, paketin bir kısmını harcadıktan sonra Apple'dan para iadesi talep edebilir. Apple'dan yalnızca harcanmamış kısım için iade talep etmek amacıyla, [Refund Saver](refund-saver#set-a-default-refund-preference) uygulamasında App Store iade tercihini **Grant prorated refund** olarak ayarlayın.
+:::
+
+## Başlamadan önce \{#before-you-start\}
+
+- Uygulamanızı Adapty React Native SDK 4.8.0 veya sonraki bir sürüme güncelleyin. SDK'nın daha eski sürümleri bakiyeleri okuyamaz.
+- [Sanal para birimi oluşturun](create-virtual-currency) ve bunu kredi veren ürünlere bağlayın.
+- Giriş yapan kullanıcıları [tanımlayın](react-native-identifying-users). Bir bakiye tek bir profile aittir; bu nedenle anonim bir kullanıcının bakiyesi, kazanıldığı kurulumda kalır. Daha fazla bilgi için [Bakiyeler, profiller ve cihazlar](virtual-currency-balance#balances-profiles-and-devices) bölümüne bakın.
+
+## Bakiyeyi okuma \{#read-the-balance\}
+
+`profile.virtualCurrencies`, para birimi kodunu anahtar olarak kullanan bir nesnedir. Her değerin `available` özelliği, kullanıcının harcayabileceği kredi sayısını gösterir:
+
+```typescript showLineNumbers
+try {
+  const profile = await adapty.getProfile();
+  const tokens = profile.virtualCurrencies?.['TOKENS']?.available;
+
+  if (tokens !== undefined) {
+    // show the balance
+  } else {
+    // no balance in the profile yet: hide the balance or show a placeholder
+  }
+} catch (error) {
+  // handle the error
+}
+```
+
+Adapty'den SDK'nın aldığı bir profil, uygulamanızdaki tüm para birimlerini listeler. Kullanıcının kredi bulundurmadığı bir para biriminin `available` değeri 0 olur. SDK profili almadan önce, örneğin uygulama çevrimdışı başladığında, `virtualCurrencies` değeri `undefined` veya boş olabilir. Bu nedenle eksik bir para birimini 0 bakiye olarak değil, bilinmeyen bakiye olarak ele alın.
+
+Para birimi kodları büyük/küçük harfe duyarlıdır. Her kodu tam olarak **Products** bölümünün **Virtual currency** sekmesinde göründüğü şekilde, örneğin `TOKENS` olarak iletin.
+
+## Bakiyeyi güncel tutun \{#keep-the-balance-current\}
+
+Profildeki bakiye şu anlarda değişir:
+
+- **Satın alma sonrası**: Başarılı bir satın almanın döndürdüğü profil, satın almanın sağladığı kredileri içerir. Adapty satın almayı hemen doğrulayamazsa, krediler sonraki profille birlikte gelir.
+- **Diğer değişikliklerden sonra**: Yenilemeler, iade işlemleri, süresi dolan krediler, backend'inizden gelen harcama ve tanımlamalar ile Kontrol Paneli'ndeki manuel düzenlemeler uygulamaya bir sonraki profille ulaşır. Uygulama açıkken SDK, profili Adapty'den yaklaşık dakikada bir kez getirir. Profili hemen getirmek için (örneğin backend'iniz kredi harcadıktan sonra) `getProfile` metodunu çağırın.
+
+SDK'nın aldığı her profil ile ekrandaki bakiyeyi güncellemek için `onLatestProfileLoad` olayını dinleyin. `getProfile` ile alınan bir profil de bu olayı tetikler. Dinleyiciyi eklediğinizde olay mevcut profili iletmez, bu nedenle ilk değeri göstermek için `getProfile`'ı bir kez çağırın:
+
+```tsx showLineNumbers
+
+function TokenBalance() {
+  const [tokens, setTokens] = useState<number | undefined>();
+
+  useEffect(() => {
+    const subscription = adapty.addEventListener('onLatestProfileLoad', profile => {
+      setTokens(profile.virtualCurrencies?.['TOKENS']?.available);
+    });
+
+    adapty
+      .getProfile()
+      .then(profile => setTokens(profile.virtualCurrencies?.['TOKENS']?.available))
+      .catch(() => {
+        // handle the error
+      });
+
+    return () => subscription.remove();
+  }, []);
+
+  return <Text>{tokens !== undefined ? `${tokens} tokens` : '—'}</Text>;
+}
+```
+
+`remove` fonksiyonu çağrılana kadar dinleyici aktif kalır; burada bu işlem bileşen kaldırıldığında gerçekleşir.
+
+## Bakiyeyi harcamak \{#spend-the-balance\}
+
+Kredi harcamak için, [Sanal para birimi hızlı başlangıç](virtual-currency-quickstart) bölümünde gösterildiği gibi backend'inizden sunucu tarafı API'sini çağırın. Bir harcamanın başarılı olup olmadığına uygulama içindeki bakiyeye göre değil, sunucu tarafı API yanıtına göre karar verin. Uygulamadaki bakiye, SDK'nın aldığı en son profilden gelir; bu nedenle uygulama çevrimdışıyken veya arka plandayken Adapty'deki bakiyenin gerisinde kalabilir. API yanıtı her zaman günceldir: kullanıcı harcamayı karşılayamazsa, API isteği `insufficient_balance` hatasıyla reddeder.
+
+## Bakiyeyi test edin \{#test-the-balance\}
+
+Para birimi ürünlerinin satın alımlarını [App Store sandbox](test-purchases-in-sandbox) ortamında veya [Google Play test hesaplarıyla](testing-on-android) test edin. iOS'ta, Xcode'daki bir StoreKit yapılandırma dosyasıyla yapılan satın alımlar hiç kredi sağlamaz; bu nedenle bakiye değişmez.

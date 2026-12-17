@@ -1,0 +1,85 @@
+---
+title: "Đọc số dư tiền tệ ảo trong React Native SDK"
+description: "Đọc số dư tiền tệ ảo của từng người dùng từ hồ sơ Adapty trong ứng dụng React Native, và cập nhật số dư hiển thị trên màn hình sau mỗi lần mua hoặc tiêu dùng."
+metadataTitle: "Đọc số dư tiền tệ ảo | React Native SDK | Tài liệu Adapty"
+---
+
+Nếu ứng dụng của bạn sử dụng [tiền ảo](virtual-currencies), hồ sơ người dùng Adapty của mỗi người dùng sẽ bao gồm số dư của họ trong từng loại tiền tệ. Để hiển thị số dư trong ứng dụng — ví dụ, bên cạnh một hành động tốn credits — hãy đọc nó từ hồ sơ người dùng. Ứng dụng không cần gọi đến backend của bạn để làm điều này.
+
+SDK chỉ đọc số dư. Để cấp hoặc tiêu credits, backend của bạn gọi server-side API.
+
+:::tip
+Người dùng đã mua gói tiền tệ trên iOS có thể yêu cầu Apple hoàn tiền sau khi đã dùng một phần của gói. Để yêu cầu Apple chỉ hoàn tiền cho phần chưa sử dụng, hãy đặt tùy chọn hoàn tiền App Store thành **Grant prorated refund** trong [Refund Saver](refund-saver#set-a-default-refund-preference).
+:::
+
+## Trước khi bắt đầu \{#before-you-start\}
+
+- Cập nhật ứng dụng lên Adapty React Native SDK 4.8.0 trở lên. Các phiên bản SDK cũ hơn không đọc được số dư.
+- [Tạo tiền tệ ảo](create-virtual-currency) và liên kết với các sản phẩm trao tín dụng.
+- [Xác định người dùng](react-native-identifying-users) khi họ đăng nhập. Số dư thuộc về một hồ sơ người dùng, vì vậy số dư của người dùng ẩn danh sẽ chỉ tồn tại trên thiết bị họ kiếm được. Xem [Số dư, hồ sơ người dùng và thiết bị](virtual-currency-balance#balances-profiles-and-devices).
+
+## Đọc số dư \{#read-the-balance\}
+
+`profile.virtualCurrencies` là một đối tượng được lập chỉ mục theo mã tiền tệ. Thuộc tính `available` của mỗi giá trị là số credit mà người dùng có thể sử dụng:
+
+```typescript showLineNumbers
+try {
+  const profile = await adapty.getProfile();
+  const tokens = profile.virtualCurrencies?.['TOKENS']?.available;
+
+  if (tokens !== undefined) {
+    // show the balance
+  } else {
+    // no balance in the profile yet: hide the balance or show a placeholder
+  }
+} catch (error) {
+  // handle the error
+}
+```
+
+Hồ sơ người dùng mà SDK nhận được từ Adapty liệt kê tất cả các loại tiền tệ trong ứng dụng của bạn. Loại tiền tệ mà người dùng không có số dư sẽ có giá trị `available` bằng 0. Trước khi SDK nhận được hồ sơ người dùng, chẳng hạn như khi ứng dụng khởi động ở chế độ ngoại tuyến, `virtualCurrencies` có thể là `undefined` hoặc rỗng. Vì vậy, hãy coi loại tiền tệ bị thiếu là số dư chưa xác định, không phải là 0.
+
+Mã tiền tệ có phân biệt chữ hoa chữ thường. Hãy truyền từng mã chính xác như cách nó hiển thị trong tab **Virtual currency** của mục **Products**, ví dụ như `TOKENS`.
+
+## Giữ số dư luôn được cập nhật \{#keep-the-balance-current\}
+
+Số dư trong hồ sơ người dùng thay đổi tại những thời điểm sau:
+
+- **Sau khi mua hàng**: Hồ sơ người dùng mà một giao dịch mua thành công trả về sẽ bao gồm các credits mà giao dịch đó cấp. Nếu Adapty không thể xác thực giao dịch mua ngay lập tức, các credits sẽ được cập nhật trong lần lấy hồ sơ người dùng tiếp theo.
+- **Sau bất kỳ thay đổi nào khác**: Các lần gia hạn, hoàn tiền, credits hết hạn, khoản chi và cấp từ backend của bạn, cũng như các điều chỉnh thủ công trong Dashboard sẽ được cập nhật vào lần lấy hồ sơ người dùng tiếp theo. Khi ứng dụng đang mở, SDK sẽ lấy hồ sơ người dùng từ Adapty khoảng một phút một lần. Để lấy ngay lập tức, ví dụ sau khi backend của bạn chi tiêu credits, hãy gọi `getProfile`.
+
+Để cập nhật số dư trên màn hình với mỗi hồ sơ người dùng mà SDK nhận được, hãy lắng nghe sự kiện `onLatestProfileLoad`. Hồ sơ người dùng mà `getProfile` tải về cũng kích hoạt sự kiện này. Sự kiện không trả về hồ sơ người dùng hiện tại ngay khi bạn thêm listener, vì vậy hãy gọi `getProfile` một lần để hiển thị giá trị đầu tiên:
+
+```tsx showLineNumbers
+
+function TokenBalance() {
+  const [tokens, setTokens] = useState<number | undefined>();
+
+  useEffect(() => {
+    const subscription = adapty.addEventListener('onLatestProfileLoad', profile => {
+      setTokens(profile.virtualCurrencies?.['TOKENS']?.available);
+    });
+
+    adapty
+      .getProfile()
+      .then(profile => setTokens(profile.virtualCurrencies?.['TOKENS']?.available))
+      .catch(() => {
+        // handle the error
+      });
+
+    return () => subscription.remove();
+  }, []);
+
+  return <Text>{tokens !== undefined ? `${tokens} tokens` : '—'}</Text>;
+}
+```
+
+Listener vẫn hoạt động cho đến khi bạn gọi `remove` trên subscription, ở đây là khi component bị unmount.
+
+## Chi tiêu số dư \{#spend-the-balance\}
+
+Để chi tiêu credits, hãy gọi server-side API từ backend của bạn, như được hướng dẫn trong [Virtual currency quickstart](virtual-currency-quickstart). Hãy xác định xem giao dịch chi tiêu có thành công hay không dựa vào phản hồi từ server-side API, không phải từ số dư trong app. Số dư trong app lấy từ hồ sơ người dùng mà SDK nhận được lần cuối, nên có thể bị trễ so với số dư thực tế trong Adapty — ví dụ khi app đang offline hoặc chạy nền. Phản hồi từ API luôn là dữ liệu mới nhất: khi người dùng không đủ số dư, API sẽ từ chối yêu cầu với lỗi `insufficient_balance`.
+
+## Kiểm tra số dư \{#test-the-balance\}
+
+Kiểm tra các giao dịch mua sản phẩm tiền tệ trong [sandbox của App Store](test-purchases-in-sandbox) hoặc với [tài khoản thử nghiệm của Google Play](testing-on-android). Trên iOS, giao dịch mua được thực hiện bằng file cấu hình StoreKit trong Xcode sẽ không cộng thêm credit nào, do đó số dư sẽ không thay đổi.
