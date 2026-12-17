@@ -21,7 +21,8 @@ renders the finished flow in an app (that's `sdk-flows-display` for `getFlow`/re
 - **Adapty Dashboard → Flows page**: flow list, status column, **Create flow**, **Fallbacks** download,
   the Flow metrics view. A flow's page has two tabs, **Metrics** (`/flows/{id}/metrics/`) and **Funnel**
   (`/flows/{id}/funnel/`). The `flowFunnel` feature flag that hid the Funnel tab was removed before
-  release (2026-10-26), so the tab is open to everyone.
+  release (2026-10-26), so the tab is open to everyone. Answers in flow analytics adds a third tab, **Answers**
+  (`flow-answers`, written 2026-12-06 before release).
 - **Flow & Paywall Builder editor**: top toolbar (save/publish, view-mode toggle), **Interactions** tab (triggers
   and actions, conditional-action if/then/else editor), **Variables** panel, the Remote Config JSON
   view, the bottom-toolbar preview controls, **Test on device** (QR to the Adapty mobile app).
@@ -360,9 +361,10 @@ or developer can see and click.
 | fallback-flows | — | marketer, dev | 4 | tutorial |
 | filter-flows | — | marketer, dev | 6 | tutorial |
 | flow-ai-editor | — | marketer, dev | 15 | tutorial |
+| flow-answers | — | marketer, dev | 24 | tutorial |
 | flow-builder-recipes | entry | marketer, dev | 0 | tutorial |
-| flow-common-issues | reference | marketer, dev | 16 | tutorial |
-| flow-funnel | — | marketer, dev | 14 | tutorial |
+| flow-common-issues | reference | marketer, dev | 20 | tutorial |
+| flow-funnel | — | marketer, dev | 20 | tutorial |
 | flow-metrics | — | marketer, dev | 25 | tutorial |
 | flow-permissions | — | dev, marketer | 10 | tutorial |
 | flow-screen-transitions | — | marketer, dev | 3 | tutorial |
@@ -376,7 +378,7 @@ or developer can see and click.
 | onboarding-element-visibility | — | marketer, dev | 6 | tutorial |
 | onboarding-flow-tutorial | — | marketer, dev | 10 | tutorial |
 | onboarding-navigation-branching | — | marketer, dev | 4 | tutorial |
-| onboarding-variables | — | marketer, dev | 12 | tutorial |
+| onboarding-variables | — | marketer, dev | 13 | tutorial |
 | paywall-builder-templates | — | marketer, dev | 7 | tutorial |
 | paywall-device-compatibility-preview | — | marketer, dev | 5 | tutorial |
 | paywall-features-per-product | — | marketer, dev | 10 | tutorial |
@@ -425,6 +427,28 @@ or developer can see and click.
   on.
 
 ## Ripple rules
+
+- **Answers in flow analytics ripple (added 2026-12-06).** `flow-answers` owns what a flow sends to Adapty, the
+  builder switches, the Issues warnings, the **Answers** tab and the counting rules. Restated, and moving with
+  it: `flow-funnel#filter-and-split-by-answer` (its subsections and its control bullet), the `flow-metrics` intro,
+  `builder-number-picker#see-the-numbers-in-adapty-analytics`, the paragraph after the tip in
+  `builder-inputs-and-forms#use-input-values`, the `onboarding-quizzes` intro, the **Manage groups** list in
+  `flow-selectable-elements`, two bullets in `flow-analytics-ids`, the **Won't block publishing** bullet in
+  `builder-save-publish`, the **Flow settings** bullet of `builder-ui`, the question-settings bullet of
+  `flow-layouts#edit-a-layout`, the `FlowAnswersInAdapty` snippet on the
+  seven `*-flow-input` pages, the `isBackendEvent` row of `FlowInputParams`, and the privacy sections
+  `apple-app-privacy#answers-to-flow-questions` and `google-play-data-safety#app-activity`. What happens to the answers
+  of a deleted profile is also restated in `profiles-crm#delete-a-profile` and in the `deleteProfile` description
+  of `adapty-api.yaml`. A change to which elements send
+  answers (for example a slider) touches all of them.
+  **Updated 2026-12-14:** the list of which elements are questions lives in one place,
+  `flow-answers#which-elements-are-questions` (since 2026-12-17 the heading reads "Which flow elements send
+  answers" and keeps the old anchor as a custom ID: a list of element types and what each sends, plus how to tell a
+  question by its **Send to analytics** switch). The intro of `flow-answers`,
+  `builder-number-picker`, `flow-selectable-elements`, `onboarding-quizzes`, `builder-inputs-and-forms` and
+  `builder-save-publish` link to it instead of listing the types. **Keep that anchor stable:** the Flow & Paywall
+  Builder's **Publish changes?** dialog banner ("Answers won't go to Adapty analytics") is planned to link to it once
+  the page is live. Renaming the heading breaks a link in the product, which no docs link checker sees.
 
 - **Custom element data (added 2026-12-09, updated 2026-12-11).** The data settings of a custom element
   are written once in `flow-custom-element-data`, a separate article since 2026-12-09 (review of
@@ -677,6 +701,111 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
 
 ## Gaps and misses
 
+- **Answers in flow analytics (documented 2026-12-06 ahead of release; source: the cross-team product
+  contract, backend contract, dashboard code, builder code and transformer code of the feature branches,
+  plus their screenshots).** Flows send answers to Adapty by default: single-choice, multi-choice and
+  toggle selectable groups, and Number pickers. Never text, e-mail, phone, password or Number inputs, and
+  never date/time pickers. Product groups, tabs, and questions inside shared header/footer components are
+  not questions. An answer carries option Element IDs (toggle `true`/`false`, picker number), sent on each
+  change; an untouched default is sent once on leaving the screen (counted as "kept the default"). No SDK
+  update (any 4.x SDK forwards it); a flow sends answers only after it is republished. The app keeps getting
+  `flow_user_input` unchanged; the new event is backend-only (`isCustomerEvent: false`), so the app never
+  receives it. Builder: **Flow settings › Analytics › Collect answers for analytics** (flow-wide, shown when
+  the flow has a question or collection is on; in **Screen settings** until revision 8), **Send to analytics** + **Question title** (up to 120
+  characters) in the **Edit group** dialog and in a Number picker's **Design › Analytics**; Issues warnings
+  under **Won't block publishing** (no/duplicate/too-long/reserved `__all__`/`__no_answer__` IDs, more than 100
+  options, several defaults in a single choice, options inside a component). Dashboard: the flow page gets a
+  third tab, **Answers**, and the funnel gets an answer filter (superseded, see revision 2) and **Split by answer** (choice and toggle
+  questions only, never Number pickers; CSV stays the whole funnel). Counting: latest answer per user per
+  question per flow version, any time (no window); a default never replaces a real answer; multi-choice
+  shares can exceed 100%; a user who signs in to an existing account mid-flow is two users and a purchase
+  after sign-in isn't linked to earlier answers; versions published before the release have no list of
+  questions. Question label in reports (superseded, see revision 2): **Question title** → screen caption → question ID; option label:
+  Element Title → default-locale text → Element ID; toggles read On/Off.
+- **Answers in flow analytics, revision 2 (documented 2026-12-07, before release; same sources).** Supersedes three
+  points above. (1) Question label: **Question title**, else the question ID (**Group ID** / the picker's
+  **Element ID**), never the screen name; the docs recommend a title for every tracked question. (2) The
+  **Answers** tab is grouped by screen: a summary table on top (question with its screen, type, Reached,
+  Response rate, Most chosen answer, Purchase conversion; a row click jumps to the card), a **Hide questions not
+  sent to analytics** switch, then one collapsible section per screen (name, a **Step N** badge only when the
+  screen sits on exactly one funnel step, "Saw the screen N"), cards in on-screen order. (3) Answer filters: the
+  **Filter** menu's **Answers** entry → questions under screen titles (search from 8 questions) → values; one
+  chip per question; AND across questions, OR within one; up to 10 questions; the same filters narrow the whole
+  **Answers** tab (a filtered multi-choice card still shows those users' other options) and survive the switch
+  from Funnel to Answers, while the split stays on the Funnel tab. A funnel row whose screen has tracked
+  questions shows "N questions", which opens that screen's section on the **Answers** tab. Reached is "Saw the
+  screen" for most questions and "Saw the question" for a question inside a sheet or under a visibility
+  condition: the flow reports which such questions the user could see (IDs only, no answer content; stopped by
+  the same switches). Accepted gap: an app closed on the screen loses the "seen" of a user who didn't answer.
+  Store categories did not change with this revision (legal review of the round-1 proposals still open).
+- **Answers in flow analytics, revision 3 (documented 2026-12-08, before release; same sources, the en locale
+  strings of the new dashboard as the source of UI names).** Supersedes revision 2's summary columns and card
+  layout. **Answers** tab: "N users entered the flow" on top; summary columns Reached ("x% of entered"),
+  Response rate ("x% kept the default"), **Best converting answer**, **Best vs worst** (pp), **Most chosen
+  answer**; flow order by default, sortable heads cycle highest → lowest → flow order. Cards have no chart: a
+  table with **Users** (share bar), **CR purchases**, **CR trials**, **ARPU**, **Revenue**, the default option
+  marked "· default" when some users kept it. A section toggles only by the arrow at the end of its header;
+  sections start collapsed above 8 questions; an icon button (tooltip **Expand all** / **Collapse all**) under
+  the summary table, shown with more than one section. **Few users** = fewer than 30 users (grey, never best, no
+  **CR purchases** change, the `all:` share stays); a question reached by fewer than 30 users is marked in the
+  summary too (no Response rate change, sorts after the others by a rate column); the same floor in the split
+  funnel and in the "Only N users match these filters" note. A filtered question's selected answers show no
+  `all:` share, and no CR purchases change when it is the only answer filter. With answer filters on: a lighter "all:" bar in
+  **Users**, "x pp vs all users" under **CR purchases**, deltas in the summary, "Filtered:" on the filtered
+  question's row. Funnel: answer filters and the split survive a version switch as grey dashed chips (**Not in
+  vN**, also for a version with no list of questions, **Not sent to analytics in vN**, **Answers not in vN**, "+N not in vN" for some values), still counting
+  toward the 10; one note lists few users, filters that don't apply, and "steps before step N show no
+  drop-off". Split: the chart becomes **Funnel by answer · <question>**, one line per answer plus a dashed
+  **All users** (**Filtered users** with filters) reference, up to 5 lines, answers under 30 users hidden, up to
+  10 colour slots; the split table has CR purchases / CR trials / ARPU / Revenue with the **Answers** tab's
+  definitions, a total row, and **Compare on Answers**. Its Revenue (every initial purchase of the
+  version, each refund netted against its purchase) can differ from the funnel's Revenue card (paywall screens
+  only, a refund netted only when booked on its purchase's screen): `flow-funnel#revenue-in-the-split-table`
+  owns that difference. Significance marks are not shipped; don't document them.
+- **Answers in flow analytics, revision 5 (documented 2026-12-11, before release; product contract and builder
+  code).** Supersedes "by default" in the first entry: answer collection is **off by default** for every flow,
+  existing flows included (a flow without the setting reads as off). Only a version published with **Collect
+  answers for analytics** on sends answers; per question, **Send to analytics** still defaults on. The
+  **Analytics** section shows when the flow has a question or while collection is on. The **Publish changes?**
+  dialog shows "Answers won't go to Adapty analytics" on every publish while the flow has a question with **Send
+  to analytics** on (a group with an option on a screen) and collection is off, with the same switch (turning it on there makes the version being published collect; it
+  never blocks), and, once turned on, how many questions won't reach analytics. Issues warnings for untracked
+  questions show only while collection is on. The **Answers** tab shows "Answer collection is off for this
+  flow" with **Open builder** for a version published with collection off; such a version offers no questions
+  to the funnel's answer filters or split. Owners: `flow-answers#set-up-answer-collection`, with `#turn-on-answer-collection` (the switch
+  steps and the Publish reminder) and `#turn-off-answer-collection`, `builder-save-publish` (one paragraph pointing there). Ripple: the privacy
+  pages, the seven kids-mode pages and the SDK install pages' privacy paragraph now say off by default and
+  "update disclosures before you turn it on".
+- **Answers in flow analytics, revision 6 (documented 2026-12-14, before release; builder and transformer code).**
+  What a question is, read from the builder's question check and the transformer's answer catalog: a selectable
+  group of type Single choice, Multi choice or Toggle, or a Number picker. A Tabs element keeps its tabs in a
+  single-choice group, and that group is not a question; product groups are not questions. A question sends only
+  when it is on a screen: a group with no option on a screen sends nothing, although the builder already shows
+  its **Send to analytics** switch, so the author can set it up first. A group whose options are inside a reusable
+  component sends nothing; a Number picker inside one sends nothing and its **Analytics** section has no switch.
+  Owner: `flow-answers#which-elements-are-questions` (stable anchor, see Ripple rules). Product copy says
+  "answers" and "questions", never "quiz answers"; a quiz page may still say "answers to the quiz questions".
+- **Answers in flow analytics, revision 7 (2026-12-14, before release; new-dashboard strings and builder code).**
+  The funnel split's link is **Compare on Answers**. A **Not in vN** or **Not sent to analytics in vN** chip
+  opens no list: its reason (the value part, dotted) explains on hover or click; an **Answers not in vN** chip
+  keeps its list. In a sorted **Answers** summary, questions not sent to analytics go last; unsorted, they keep
+  the flow order. The Publish banner counts only questions with **Send to analytics** on, while Flow settings
+  › **Analytics** shows for any question.
+- **Answers in flow analytics, revision 8 (2026-12-14, before release; builder code).** The flow-wide
+  **Collect answers for analytics** switch left **Screen settings** for **Flow settings** (the header button with
+  the sliders icon), as the **Analytics** section after **Breakpoints**, with the same label and description.
+  `paywall-layout-and-products` no longer has an **Analytics** section; `builder-ui` names it in the
+  **Flow settings** bullet. While collection is off, the per-question hint reads "This flow collects no answers.
+  Turn on collection in Flow settings." Question settings (**Send to analytics**, **Question title**) are
+  flow-wide across layouts: an edit in one layout writes the question in every layout, so `flow-layouts` lists
+  them among the shared parts. The **Publish changes?** banner and its switch didn't change.
+- **Settled (2026-12-17): the Adapty Dashboard at `app.adapty.io` has answers in flow analytics.** Since that date
+  `app.adapty.io` serves the dashboard that has the **Answers** tab, the funnel's answer filters and **Split by
+  answer**. This supersedes the review decision of 2026-12-06 to name a separate dashboard for them: `flow-answers`
+  links to the Adapty Dashboard, and `flow-funnel` no longer says where the controls are. The other screenshots of
+  `flow-funnel` and `flow-metrics` predate the change and still show the previous dashboard (two tabs, **Add
+  filter**, **Filter metrics by install date** checkbox). Answers are complete in the report about 15–20 minutes
+  after users give them (screen events arrive about 15 minutes late); the docs say "about 20 minutes".
 - **Custom element data (2026-12-09).** Native view code reads values from the **Payload** and **Variables** sections and sends
   values to custom variables. Read from public SDK source: AdaptySDK-iOS 4.4.0
   `Sources.UIBuilder/UIBuilder/Public/AdaptyUICustomElementContext.swift` (`payloadDictionary`,

@@ -28,7 +28,7 @@ The Adapty dashboard's own account and app configuration screens: app details (n
 | android-settings | entry | dev | 0 | tutorial |
 | general | — | dev | 10 | tutorial |
 | ios-settings | — | dev | 0 | tutorial |
-| members-settings | — | dev | 3 | tutorial |
+| members-settings | — | dev | 4 | tutorial |
 | transfer-apps | — | dev | 5 | tutorial |
 <!-- /mill:auto -->
 ## Reader jobs

@@ -32,7 +32,7 @@ up a non-store purchase channel.
 | funnelfox | — | dev | 8 | tutorial |
 | paddle | — | dev | 12 | tutorial |
 | payment-integrations | entry | dev | 4 | tutorial |
-| stripe | — | dev | 23 | tutorial |
+| stripe | — | dev | 25 | tutorial |
 <!-- /mill:auto -->
 ## Reader jobs
 

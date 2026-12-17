@@ -337,7 +337,7 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | android-flow-input | — | dev | 10 | android |
 | android-flow-screen-views | — | dev | 4 | android |
 | android-get-pb-paywalls | — | dev | 9 | android |
-| android-handle-paywall-actions | — | dev | 8 | android |
+| android-handle-paywall-actions | — | dev | 9 | android |
 | android-handle-permissions | — | dev | 16 | android |
 | android-handling-events | — | dev | 9 | android |
 | android-localizations-and-locale-codes | — | dev | 17 | android |
@@ -394,10 +394,10 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | kmp-handle-paywall-actions | — | dev | 12 | kmp |
 | kmp-handle-permissions | — | dev | 17 | kmp |
 | kmp-handling-events | — | dev | 16 | kmp |
-| kmp-localizations-and-locale-codes | — | dev | 11 | kmp |
+| kmp-localizations-and-locale-codes | — | dev | 17 | kmp |
 | kmp-paywalls | entry | dev | 4 | kmp |
 | kmp-present-flows-in-observer-mode | — | dev | 2 | kmp |
-| kmp-present-paywalls | — | dev | 16 | kmp |
+| kmp-present-paywalls | — | dev | 17 | kmp |
 | kmp-troubleshoot-paywall-builder | — | dev | 2 | kmp |
 | kmp-use-fallback-paywalls | — | dev | 1 | kmp |
 | kmp-web-paywalls | — | dev | 3 | kmp |
@@ -424,7 +424,7 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | unity-handle-paywall-actions | — | dev | 11 | unity |
 | unity-handle-permissions | — | dev | 18 | unity |
 | unity-handling-events | — | dev | 8 | unity |
-| unity-localizations-and-locale-codes | — | dev | 12 | unity |
+| unity-localizations-and-locale-codes | — | dev | 17 | unity |
 | unity-paywalls | entry | dev | 4 | unity |
 | unity-present-flows-in-observer-mode | — | dev | 2 | unity |
 | unity-present-paywalls | — | dev | 6 | unity |
@@ -577,6 +577,13 @@ and are deliberately not repeated here.
 | "date picker value is 6.45E11", "picker gives a Double on Android" | `flow-input`, the Android / Flutter / KMP code comments. Not a doc bug: the Android listener receives JSON numbers as `Double` before SDK 4.3.0, and whole numbers as `Long` from 4.3.0. The Android article states both. |
 
 ## Gaps and misses
+
+- **`isBackendEvent: false` no longer means "Adapty never sees the answer" (2026-12-06, ahead of release).**
+  The `FlowInputParams` row said what users enter reaches the app and nowhere else. When answer collection is on (off by
+  default in every flow), flows also send choice, toggle and Number picker answers to Adapty in a separate backend-only
+  event that the SDK doesn't deliver to the app; `flow_user_input` itself is unchanged. The row now says so,
+  and the seven `*-flow-input` pages render `FlowAnswersInAdapty` after the intro list. The two
+  customer-facing events above stay the only ones the app receives. Owner: `flow-answers`.
 
 ### Observer-mode presentation across platforms — 2026-08-20
 

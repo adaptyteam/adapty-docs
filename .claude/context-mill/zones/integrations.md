@@ -77,7 +77,7 @@ and error troubleshooting). In the sidebar this is the "Third-party integrations
 | airbridge | — | dev, analyst | 7 | tutorial |
 | amplitude | — | dev, analyst | 6 | tutorial |
 | analytics-integration | entry | dev, analyst | 4 | tutorial |
-| apple-search-ads | — | dev, analyst | 7 | tutorial |
+| apple-search-ads | — | dev, analyst | 12 | tutorial |
 | appmetrica | — | dev, analyst | 10 | tutorial |
 | appsflyer | entry | dev, analyst | 11 | tutorial |
 | asapty | — | dev, analyst | 8 | tutorial |
@@ -85,9 +85,9 @@ and error troubleshooting). In the sidebar this is the "Third-party integrations
 | branch | — | dev, analyst | 7 | tutorial |
 | braze | — | dev, analyst | 5 | tutorial |
 | configuration | — | dev, analyst | 3 | tutorial |
-| event-flows | — | dev, analyst | 18 | tutorial |
+| event-flows | — | dev, analyst | 22 | tutorial |
 | event-statuses | — | dev, analyst | 0 | tutorial |
-| events | — | dev, analyst | 7 | tutorial |
+| events | — | dev, analyst | 9 | tutorial |
 | facebook-ads | — | dev, analyst | 7 | tutorial |
 | firebase-and-google-analytics | — | dev, analyst | 19 | tutorial |
 | firebase-apps | — | dev, analyst | 1 | tutorial |
@@ -105,7 +105,7 @@ and error troubleshooting). In the sidebar this is the "Third-party integrations
 | splitmetrics | — | dev, analyst | 7 | tutorial |
 | switch-from-appsflyer-s2s-api-2-to-3 | — | dev, analyst | 0 | tutorial |
 | tenjin | — | dev, analyst | 7 | tutorial |
-| test-webhook | — | dev, analyst | 4 | tutorial |
+| test-webhook | — | dev, analyst | 5 | tutorial |
 | webhook | entry | dev, analyst | 1 | tutorial |
 | webhook-and-etl | entry | dev, analyst | 0 | tutorial |
 | webhook-event-types-and-fields | — | dev, analyst | 7 | tutorial |
