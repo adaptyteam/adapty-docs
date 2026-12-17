@@ -1314,11 +1314,13 @@ paths:
     post:
       summary: 仮想通貨トランザクションを作成する
       description: |
-        1回のアトミックなトランザクションで、プロファイルに対して1つ以上の仮想通貨をクレジットまたはデビットします。クレジット（付与）には正の `amount` を、デビット（消費）には負の `amount` を使用してください。すべてのアイテムは一括で適用されます。いずれかのアイテムが失敗した場合、何も適用されません。
+        1回のアトミックなトランザクションで、プロファイルに対して1つ以上の仮想通貨をクレジットまたはデビットします。クレジット（付与）には正の `amount` を、デビット（消費）には負の `amount` を使用してください。すべてのアイテムは一括で適用されます — いずれかのアイテムが失敗した場合、何も適用されません。
 
-        1リクエストにつき、各通貨コードは1回のみ指定できます。このエンドポイントを通じたクレジットは、常に有効期限なしの残高として作成されます。
+        残高は0から2147483647（符号付き32ビット整数の最大値）の範囲で設定できます。残高が2147483647を超えるクレジットは `balance_overflow` で失敗します。
 
-        仮想通貨アナリティクスでトランザクションを活用するには、`operation` と `feature` でラベルを付けてください。すべてのラベルフィールドは任意です。`items` と `metadata` のみのリクエストは `operation: null` として保存されます。
+        各通貨コードはリクエストごとに1回のみ使用できます。このエンドポイントを通じたクレジットは常に有効期限なしの残高を作成します。
+
+        仮想通貨アナリティクスでトランザクションを使用可能にするには、`operation` と `feature` でラベルを付けてください。すべてのラベリングフィールドはオプションです。`items` と `metadata` のみのリクエストは `operation: null` で保存されます。
       operationId: createVirtualCurrencyTransaction
       tags:
         - Virtual Currency
@@ -1336,7 +1338,7 @@ paths:
           required: false
           schema:
             type: string
-          description: お客様のシステムにおけるプロファイルの一意のID。匿名プロファイルを扱う場合に最適な選択肢です。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
+          description: お客様のシステムにおけるプロファイルの一意のID。匿名プロファイルを扱う場合に最適です。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
         - name: Idempotency-Key
           in: header
           required: false
@@ -1344,9 +1346,9 @@ paths:
             type: string
             format: uuid
           description: |
-            リクエストをべき等にするUUID v4。同じキーでリクエストを再試行した場合、Adaptyは残高を再度変更せず、元のトランザクションの結果を返します。有効なUUID v4である必要があります。
+            リクエストをべき等にするUUID v4。同じキーでリクエストを再試行すると、Adaptyは残高を再度変更せずに元のトランザクションの結果を返します。有効なUUID v4である必要があります。
 
-            キーは最大1時間、単一のプロファイルのスコープで記憶されます。その時間が経過すると、同じキーでのリクエストは新しいトランザクションとして適用されます。そのため、このキーは長期的な付与の重複排除ではなく、コールの安全な再試行のためにのみ使用してください。
+            キーは最大1時間記憶され、単一のプロファイルにスコープされます。その時間が経過すると、同じキーのリクエストは新しいトランザクションとして適用されます。そのため、このキーは長期的な付与の重複排除ではなく、安全な呼び出しの再試行に使用してください。
       requestBody:
         required: true
         content:
@@ -1355,7 +1357,7 @@ paths:
               $ref: '#/components/schemas/VirtualCurrencyTransactionRequest'
             examples:
               debit:
-                summary: 1つの通貨をフィーチャーで消費（デビット）する
+                summary: 機能で1つの通貨を消費（デビット）する
                 value:
                   items:
                     - currency_code: COINS
@@ -1365,7 +1367,7 @@ paths:
                   customer_placement_id: level-complete
                   reference_id: session_7781
               credit:
-                summary: 1つの通貨をボーナスとして付与（クレジット）する
+                summary: ボーナスとして1つの通貨を付与（クレジット）する
                 value:
                   items:
                     - currency_code: COINS
@@ -1373,7 +1375,7 @@ paths:
                   operation: reward
                   feature: welcome
               store_purchase_credit:
-                summary: バックエンドで処理する購入に対してコインをクレジットする
+                summary: バックエンドが処理する購入に対してコインをクレジットする
                 value:
                   items:
                     - currency_code: COINS
@@ -1400,7 +1402,7 @@ paths:
                   operation: exchange
       responses:
         '201':
-          description: トランザクションが作成されました。ボディは作成されたトランザクションで、トランザクション履歴の1アイテムと同じ形式に加え、トランザクション後の残高が含まれます。
+          description: トランザクションが作成されました。ボディは作成されたトランザクションで、トランザクション履歴のアイテムと同じ形式に加え、トランザクション後の残高が含まれます。
           content:
             application/json:
               schema:
@@ -1430,22 +1432,22 @@ paths:
                     available: 90
         '400':
           description: |
-            不正なリクエスト。`error_code` フィールドで原因を特定できます:
+            不正なリクエスト。`error_code` フィールドが原因を示します:
 
-            - `validation_error` — ボディまたはヘッダーが無効です。例えば、ラベルフィールドのフォーマットが不正、`items` が空または20件を超えている、`amount` が0またはint32の範囲外、通貨コードが重複している、`metadata` の制約違反、`adapty-profile-id` および `adapty-customer-user-id` のいずれも送信されていないなどが該当します。`errors[].source` にフィールド名が示されます。`store` を `store_transaction_id` なしで送信した場合など、複数フィールドにまたがるチェックでは `source` は空文字列になります。
+            - `validation_error` — ボディまたはヘッダーが無効です。例えば、ラベリングフィールドのフォーマットが不正、`items` が空または20件を超えている、`amount` が0またはint32の範囲外、通貨コードが重複している、`metadata` が制約に違反している、`adapty-profile-id` も `adapty-customer-user-id` も送信されていないなど。`errors[].source` にフィールド名が示されます。`store` を `store_transaction_id` なしで送信した場合など、複数のフィールドにまたがるチェックでは、`source` は空文字列になります。
             - `parse_error` — ボディが有効なJSONではありません。
             - `idempotency_key_invalid` — `Idempotency-Key` がUUID v4ではありません。
-            - `unknown_currency` — 通貨がアプリに設定されていません。
+            - `unknown_currency` — アプリに設定されていない通貨です。
             - `unknown_store` — `store` がアプリに設定されていないカスタムストアです。
-            - `insufficient_balance` — デビット額が利用可能残高を超えています。
-            - `balance_overflow` — クレジットにより残高がint32の範囲を超えます。
+            - `insufficient_balance` — デビットが利用可能残高を超えています。
+            - `balance_overflow` — クレジットにより残高が2147483647を超えます。
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
               examples:
                 validation_error:
-                  summary: featureのフォーマットが無効
+                  summary: featureフォーマットが無効
                   value:
                     errors:
                       - source: feature
@@ -1472,7 +1474,7 @@ paths:
                     error_code: insufficient_balance
                     status_code: 400
         '401':
-          description: 認証エラー。APIキーが欠落しているか無効です（`error_code` は `not_authenticated`）。
+          description: 認証されていません。APIキーが欠落しているか無効です（`error_code` は `not_authenticated`）。
           content:
             application/json:
               schema:
@@ -1485,7 +1487,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: |
-            競合。同じ `Idempotency-Key` を持つリクエストがまだ処理中です（`error_code` は `idempotency_in_flight`）。`Retry-After` レスポンスヘッダーの間隔後に再試行してください。
+            競合。同じ `Idempotency-Key` のリクエストがまだ処理中です（`error_code` は `idempotency_in_flight`）。`Retry-After` レスポンスヘッダーの間隔後に再試行してください。
           content:
             application/json:
               schema:
@@ -1499,7 +1501,7 @@ paths:
                 status_code: 409
         '429':
           description: |
-            リクエストが多すぎます。アプリごとまたはグローバルのレート制限を超えました（`error_code` は `rate_limited`）。デフォルトの制限は、アプリごとに毎分600リクエスト、グローバルで毎分6000リクエストです。
+            リクエストが多すぎます。アプリごとまたはグローバルのレート制限を超えました（`error_code` は `rate_limited`）。デフォルトの制限はアプリごとに毎分600リクエスト、グローバルで毎分6000リクエストです。
           content:
             application/json:
               schema:
@@ -1509,7 +1511,7 @@ paths:
     get:
       summary: 仮想通貨トランザクション一覧を取得する
       description: |
-        プロファイルの仮想通貨トランザクション履歴を新しい順で返します。結果はカーソルページネーションを使用します。レスポンスに `pagination.next_cursor` がnull以外で含まれている場合、それを `cursor` クエリパラメータとして渡すことで次のページを取得できます。
+        プロファイルの仮想通貨トランザクション履歴を新しい順で返します。結果はカーソルページネーションを使用します。レスポンスに非nullの `pagination.next_cursor` が含まれる場合、それを `cursor` クエリパラメーターとして渡して次のページを取得してください。
       operationId: listVirtualCurrencyTransactions
       tags:
         - Virtual Currency
@@ -1527,7 +1529,7 @@ paths:
           required: false
           schema:
             type: string
-          description: お客様のシステムにおけるプロファイルの一意のID。匿名プロファイルを扱う場合に最適な選択肢です。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
+          description: お客様のシステムにおけるプロファイルの一意のID。匿名プロファイルを扱う場合に最適です。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
         - name: currency_code
           in: query
           required: false
@@ -1607,16 +1609,16 @@ paths:
                   next_cursor: MjAyNi0wNS0yMFQwOTowMDowMFowMTkwZTVjMC0zZjE4LTdiOWEtOWU2ZC00NGExYzhiMjdlMDM=
         '400':
           description: |
-            不正なリクエスト。`error_code` フィールドで原因を特定できます:
+            不正なリクエスト。`error_code` フィールドが原因を示します:
 
-            - `validation_error` — `limit` が1〜100の範囲外、または `adapty-profile-id` および `adapty-customer-user-id` のいずれも送信されていません。
+            - `validation_error` — `limit` が1〜100の範囲外、または `adapty-profile-id` も `adapty-customer-user-id` も送信されていません。
             - `invalid_cursor` — `cursor` の値を解析できません。
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
-          description: 認証エラー。APIキーが欠落しているか無効です（`error_code` は `not_authenticated`）。
+          description: 認証されていません。APIキーが欠落しているか無効です（`error_code` は `not_authenticated`）。
           content:
             application/json:
               schema:
@@ -3375,24 +3377,25 @@ components:
       properties:
         code:
           type: string
-          description: バーチャル通貨コード。
+          description: 仮想通貨コード。
         name:
           type: string
-          description: バーチャル通貨の表示名。
+          description: 仮想通貨の表示名。
         balance:
           type: integer
           format: int32
           minimum: 0
-          description: 現在保留中の金額を含む合計残高。
+          maximum: 2147483647
+          description: 現在保留中の金額を含む合計残高。0 から 2147483647 まで。
         held:
           type: integer
           format: int32
           minimum: 0
-          description: すべてのアクティブな保留（予約済み金額）の合計。現在は常に 0。
+          description: すべてのアクティブな保留の合計（予約済み金額）。現在は常に 0。
         available:
           type: integer
           format: int32
-          description: 利用可能な残高。`balance` から `held` と Adapty がまだ削除していない期限切れのクレジットを差し引いた値として計算されます。
+          description: 使用可能な残高。`balance` から `held` および Adapty がまだ削除していない期限切れのクレジットを差し引いた値。
       required:
         - code
         - name
@@ -3427,7 +3430,8 @@ components:
           type: integer
           format: int32
           minimum: 0
-          description: 現在保留中の金額を含む合計残高。
+          maximum: 2147483647
+          description: 現在保留中の金額を含む合計残高。0から2147483647の範囲。
         held:
           type: integer
           format: int32
@@ -3597,7 +3601,8 @@ components:
           type: integer
           format: int32
           minimum: 0
-          description: このトランザクション適用後の通貨残高。
+          maximum: 2147483647
+          description: このトランザクション適用後の通貨残高。0 から 2147483647 の範囲。
       required:
         - currency_code
         - amount

@@ -1316,6 +1316,8 @@ paths:
       description: |
         Acredita o debita una o más monedas virtuales para un perfil en una única transacción atómica. Usa un `amount` positivo para acreditar (otorgar) y un `amount` negativo para debitar (gastar). Todos los elementos se aplican juntos — si algún elemento falla, ninguno se aplica.
 
+        Un saldo puede estar entre 0 y 2147483647, el mayor entero con signo de 32 bits. Un crédito que llevaría el saldo por encima de 2147483647 falla con `balance_overflow`.
+
         Cada código de moneda puede aparecer solo una vez por solicitud. Un crédito a través de este endpoint siempre crea un saldo sin expiración.
 
         Para que la transacción sea utilizable en los análisis de moneda virtual, etiquétala con `operation` y `feature`. Todos los campos de etiquetado son opcionales: una solicitud con solo `items` y `metadata` se guarda con `operation: null`.
@@ -1346,7 +1348,7 @@ paths:
           description: |
             Un UUID v4 que hace la solicitud idempotente. Si reintenta una solicitud con la misma clave, Adapty devuelve el resultado de la transacción original sin modificar los saldos de nuevo. Debe ser un UUID v4 válido.
 
-            Las claves se recuerdan durante hasta una hora, con alcance a un único perfil. Pasado ese período, una solicitud con la misma clave se aplica como una nueva transacción — por lo tanto, usa la clave para reintentar una llamada de forma segura, no para deduplicar una concesión a largo plazo.
+            Las claves se recuerdan durante hasta una hora, con alcance a un único perfil. Pasada esa ventana, una solicitud con la misma clave se aplica como una nueva transacción — así que usa la clave para reintentar una llamada de forma segura, no para deduplicar una concesión a largo plazo.
       requestBody:
         required: true
         content:
@@ -1373,7 +1375,7 @@ paths:
                   operation: reward
                   feature: welcome
               store_purchase_credit:
-                summary: Acreditar monedas por una compra que gestiona tu backend
+                summary: Acreditar monedas por una compra que tu backend gestiona
                 value:
                   items:
                     - currency_code: COINS
@@ -1432,13 +1434,13 @@ paths:
           description: |
             Solicitud incorrecta. El campo `error_code` identifica la causa:
 
-            - `validation_error` — el cuerpo o los encabezados no son válidos. Por ejemplo, un campo de etiquetado no cumple su formato, `items` está vacío o tiene más de 20 entradas, un `amount` es 0 o está fuera del rango int32, un código de moneda se repite, `metadata` no cumple sus restricciones, o no se envía ni `adapty-profile-id` ni `adapty-customer-user-id`. `errors[].source` indica el campo. Para una validación que abarca varios campos, como `store` enviado sin `store_transaction_id`, `source` es una cadena vacía.
+            - `validation_error` — el cuerpo o los encabezados son inválidos. Por ejemplo, un campo de etiquetado no cumple su formato, `items` está vacío o tiene más de 20 entradas, un `amount` es 0 o está fuera del rango int32, un código de moneda se repite, `metadata` no cumple sus restricciones, o no se envía ni `adapty-profile-id` ni `adapty-customer-user-id`. `errors[].source` indica el campo. Para una verificación que abarca varios campos, como `store` enviado sin `store_transaction_id`, `source` es una cadena vacía.
             - `parse_error` — el cuerpo no es JSON válido.
             - `idempotency_key_invalid` — `Idempotency-Key` no es un UUID v4.
             - `unknown_currency` — la moneda no está configurada en la aplicación.
             - `unknown_store` — `store` es un store personalizado que no está configurado en la aplicación.
             - `insufficient_balance` — un débito supera el saldo disponible.
-            - `balance_overflow` — un crédito llevaría el saldo más allá del rango int32.
+            - `balance_overflow` — un crédito llevaría el saldo por encima de 2147483647.
           content:
             application/json:
               schema:
@@ -1472,7 +1474,7 @@ paths:
                     error_code: insufficient_balance
                     status_code: 400
         '401':
-          description: No autorizado. La clave de API falta o no es válida (`error_code` es `not_authenticated`).
+          description: No autorizado. La clave de API falta o es inválida (`error_code` es `not_authenticated`).
           content:
             application/json:
               schema:
@@ -1485,7 +1487,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: |
-            Conflicto. Una solicitud con el mismo `Idempotency-Key` todavía está siendo procesada (`error_code` es `idempotency_in_flight`). Reintenta después del intervalo indicado en el encabezado de respuesta `Retry-After`.
+            Conflicto. Una solicitud con el mismo `Idempotency-Key` está siendo procesada actualmente (`error_code` es `idempotency_in_flight`). Reintenta después del intervalo indicado en el encabezado de respuesta `Retry-After`.
           content:
             application/json:
               schema:
@@ -1499,7 +1501,7 @@ paths:
                 status_code: 409
         '429':
           description: |
-            Demasiadas solicitudes. Se superó el límite de tasa por aplicación o global (`error_code` es `rate_limited`). Los límites predeterminados son 600 solicitudes por minuto por aplicación y 6000 solicitudes por minuto a nivel global.
+            Demasiadas solicitudes. Se superó el límite de tasa por aplicación o global (`error_code` es `rate_limited`). Los límites predeterminados son 600 solicitudes por minuto por aplicación y 6000 solicitudes por minuto de forma global.
           content:
             application/json:
               schema:
@@ -1509,7 +1511,7 @@ paths:
     get:
       summary: Listar transacciones de moneda virtual
       description: |
-        Devuelve el historial de transacciones de moneda virtual de un perfil, del más reciente al más antiguo. Los resultados usan paginación por cursor: cuando la respuesta incluye un `pagination.next_cursor` no nulo, pásalo como parámetro de consulta `cursor` para obtener la siguiente página.
+        Devuelve el historial de transacciones de moneda virtual para un perfil, de más reciente a más antigua. Los resultados utilizan paginación por cursor: cuando la respuesta incluye un `pagination.next_cursor` no nulo, pásalo como parámetro de consulta `cursor` para obtener la siguiente página.
       operationId: listVirtualCurrencyTransactions
       tags:
         - Virtual Currency
@@ -1610,13 +1612,13 @@ paths:
             Solicitud incorrecta. El campo `error_code` identifica la causa:
 
             - `validation_error` — `limit` está fuera del rango 1–100, o no se envía ni `adapty-profile-id` ni `adapty-customer-user-id`.
-            - `invalid_cursor` — el valor de `cursor` no se puede analizar.
+            - `invalid_cursor` — el valor de `cursor` no puede ser procesado.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
-          description: No autorizado. La clave de API falta o no es válida (`error_code` es `not_authenticated`).
+          description: No autorizado. La clave de API falta o es inválida (`error_code` es `not_authenticated`).
           content:
             application/json:
               schema:
@@ -3379,7 +3381,7 @@ components:
       properties:
         code:
           type: string
-          description: Código de la moneda virtual.
+          description: Código de moneda virtual.
         name:
           type: string
           description: Nombre de visualización de la moneda virtual.
@@ -3387,16 +3389,17 @@ components:
           type: integer
           format: int32
           minimum: 0
-          description: Saldo total, incluyendo los importes retenidos en este momento.
+          maximum: 2147483647
+          description: Saldo total, incluidas las cantidades retenidas actualmente. De 0 a 2147483647.
         held:
           type: integer
           format: int32
           minimum: 0
-          description: Suma de todas las retenciones activas (importes reservados). Actualmente siempre es 0.
+          description: Suma de todas las retenciones activas (cantidades reservadas). Actualmente siempre es 0.
         available:
           type: integer
           format: int32
-          description: Saldo disponible para gastar, calculado como `balance` menos `held` menos los créditos expirados que Adapty aún no ha eliminado.
+          description: Saldo disponible para gastar, calculado como `balance` menos `held` menos los créditos vencidos que Adapty aún no ha eliminado.
       required:
         - code
         - name
@@ -3423,7 +3426,7 @@ components:
       properties:
         code:
           type: string
-          description: Código único de moneda virtual dentro de la app. Letras ASCII, dígitos y guión bajo.
+          description: Código único de moneda virtual dentro de la aplicación. Letras ASCII, dígitos y guión bajo.
         name:
           type: string
           description: Nombre de visualización de la moneda virtual.
@@ -3431,7 +3434,8 @@ components:
           type: integer
           format: int32
           minimum: 0
-          description: Saldo total, incluidas las cantidades retenidas actualmente.
+          maximum: 2147483647
+          description: Saldo total, incluidas las cantidades retenidas actualmente. De 0 a 2147483647.
         held:
           type: integer
           format: int32
@@ -3592,7 +3596,7 @@ components:
       properties:
         currency_code:
           type: string
-          description: El código de la moneda virtual.
+          description: El código de moneda virtual.
         amount:
           type: integer
           format: int32
@@ -3601,7 +3605,8 @@ components:
           type: integer
           format: int32
           minimum: 0
-          description: El saldo de la moneda después de aplicar esta transacción.
+          maximum: 2147483647
+          description: El saldo de la moneda tras aplicar esta transacción. De 0 a 2147483647.
       required:
         - currency_code
         - amount
