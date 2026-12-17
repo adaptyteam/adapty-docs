@@ -1,10 +1,10 @@
 ---
-title: "流程命令"
-description: "Adapty CLI 命令，用于创建、归档和恢复流程，读写其编辑工具配置，验证和预览，上传媒体文件和自定义字体，发布流程，列出和恢复版本，复制流程，将其复制到其他应用，以及读取数据图表和页面漏斗。"
-metadataTitle: "流程 CLI 命令 | Adapty 文档"
+title: "Flows 命令"
+description: "Adapty CLI 命令，用于创建、归档和恢复流程，读写其构建器配置和草稿的每个布局，验证和预览，上传媒体和自定义字体，发布，列出和恢复版本，复制，将其复制到另一个应用，以及读取其数据图表和屏幕漏斗。"
+metadataTitle: "Flows CLI 命令 | Adapty 文档"
 ---
 
-[流程](adapty-flow-builder)是您在 Flow & Paywall Builder 中构建的付费墙和用户引导。CLI 负责管理流程记录、构建器配置、发布以及[版本历史](flow-version-history)。构建器配置是一个大型 JSON 文档，通常由 Flow & Paywall Builder 生成，CLI 本身不会生成该文件。如需在终端中创建或编辑配置，请使用 [flow-generator 技能](flow-generator-skill)，它会为您驱动相关命令。在发布之前，[flow-audit 技能](flow-audit-skill)会检查流程是否已准备好上线。[`fonts` 命令](#custom-fonts)用于上传和管理流程所使用的自定义字体，需要 CLI 0.33.0 或更高版本。[`flows duplicate --to-app`](#copy-a-flow-to-another-app) 命令可将流程复制到同一账号下的另一个应用，需要 CLI 0.36.0 或更高版本。`flows metrics` 命令用于读取[流程数据图表](flow-metrics)页面的数据，需要 CLI 0.15.0 或更高版本。`flows funnel` 命令用于读取[流程漏斗](flow-funnel)数据，需要 CLI 0.19.0 或更高版本。以下是所有命令的参考列表。
+[流程](adapty-flow-builder)是您在 Flow & Paywall Builder 中构建的付费墙和用户引导。CLI 负责管理流程记录、构建器配置、发布以及[版本历史](flow-version-history)。构建器配置是一个大型 JSON 文档，通常由 Flow & Paywall Builder 生成，CLI 本身不会自动生成。如需在终端中编写或编辑配置，请使用 [flow-generator 技能](flow-generator-skill)，它会为您驱动这些命令。发布前，[flow-audit 技能](flow-audit-skill)会检查流程是否已做好生产环境部署的准备。[`fonts` 命令](#custom-fonts)用于上传和管理流程所使用的自定义字体，需要 CLI 0.33.0 或更高版本。[`flows duplicate --to-app`](#copy-a-flow-to-another-app) 命令可将流程复制到同一账户下的另一个应用，需要 CLI 0.36.0 或更高版本。`flows metrics` 命令用于读取[流程指标](flow-metrics)页面的数据，需要 CLI 0.15.0 或更高版本。`flows funnel` 命令用于读取[流程漏斗](flow-funnel)数据，需要 CLI 0.19.0 或更高版本。[`flows draft` 和 `flows layouts` 命令](#edit-every-layout-of-a-flow)用于读写流程的每个[布局](flow-layouts)，需要 CLI 0.50.0 或更高版本。以下是所有命令的参考列表。
 
 ## adapty flows list \{#adapty-flows-list\}
 
@@ -161,6 +161,8 @@ adapty flows publish --app <app-id> <flow-id>
 
 当流程没有配置、配置不可发布，或当前版本已是线上版本时，发布操作将因 HTTP 400 错误而失败。如需在发布前验证配置，请使用 [`flows config validate`](#adapty-flows-config-validate)。如果流程不存在，命令将以退出码 4 退出。在 CLI 0.33.0 版本之前，退出码为 1。
 
+当任意布局的屏幕显示了不存在的产品时，发布将失败并返回 `screen_product_does_not_exist`，`transform_error` 会指明对应的屏幕和产品。CLI 没有命令可以在发布前检查此类产品。Developer API 的[草稿检查](#check-a-draft)会报告这些问题。MCP 工具 `flows_draft_edit` 仅在程序实际修改草稿时才会报告：如果程序没有做任何更改，则不会写入任何内容，也不会执行检查。
+
 ## adapty flows config get
 
 读取流程的编辑器配置。
@@ -177,17 +179,17 @@ adapty flows config get --app <app-id> <flow-id>
 |---|---|---|
 | `--app` | 是 | 应用 ID（UUID） |
 
-响应包含 `config`、`remote_configs`、`status` 和 `updated_at`。`updated_at` 是最后一次配置变更的毫秒级时间戳。将其作为 `--expected-updated-at` 传递给 [`flows config update`](#adapty-flows-config-update)，可防止覆盖并发编辑。如果某个流程的配置从未写入，则返回 404。
+响应包含 `config`、`remote_configs`、`status`、`updated_at` 和 `layouts_count`。`updated_at` 是当前版本任意布局最后一次内容变更的毫秒级时间戳，即该流程当前状态的[令牌](#concurrent-changes)。将其作为 `--expected-updated-at` 传入 [`flows config update`](#adapty-flows-config-update)，可避免覆盖并发编辑。若某个流程的配置从未写入，则返回 404。
 
-对于包含多个[布局](flow-layouts)的流程，`config` 仅包含默认布局以及所有布局共享的内容。
+`config` 是所有布局共享的内容，以及默认布局。`layouts_count` 是流程的[布局](flow-layouts)数量。当该值大于 1 时，说明流程还有其他布局（例如 **Tablet**），这些布局不会在 `config` 中显示。如需读取这些布局，请使用 [`flows draft get`](#adapty-flows-draft-get)。
 
-发布尝试结束后，响应中还会包含三个字段，用于说明发布结果。当 [`flows get`](#adapty-flows-get) 返回 `publication_failed` 时，请查阅这些字段：
+发布尝试完成后，响应还会附带三个字段来描述发布结果。当 [`flows get`](#adapty-flows-get) 返回 `publication_failed` 时，请读取这些字段：
 
 | 字段 | 描述 |
 |---|---|
-| `publication_status` | 当前流程版本的发布进度：`transforming`、`transformed`、`uploading`、`uploaded`、`published` 或 `failed` |
-| `transform_error` | 原始转换失败信息——可以是列出问题的 JSON 载荷，也可以是摘要字符串 |
-| `publication_error` | 发布失败时的可读错误信息 |
+| `publication_status` | 此流程版本的发布进度：`transforming`、`transformed`、`uploading`、`uploaded`、`published` 或 `failed` |
+| `transform_error` | 原始转换失败信息——可以是列出问题的 JSON 内容，也可以是摘要字符串 |
+| `publication_error` | 发布失败时的可读错误消息 |
 
 ## adapty flows config update
 
@@ -202,14 +204,14 @@ adapty flows config update --app <app-id> <flow-id> --file flow.json
 |---|---|
 | `flow-id` | 流程 ID（UUID） |
 
-| 参数 | 是否必填 | 描述 |
+| 参数 | 是否必填 | 说明 |
 |---|---|---|
 | `--app` | 是 | 应用 ID（UUID） |
-| `--file` | 代替 `--config`、`--config-file` 和 `--remote-configs` | 包含 `config` 和 `remote_configs` 的 JSON 文件路径，或 `-` 表示从 stdin 读取。`flows config get --json` 的输出可直接使用，其他键将被忽略 |
-| `--config` | 不使用 `--file` 时：`--config` 和 `--config-file` 二选一 | 以 JSON 字符串形式提供的编辑工具配置 |
-| `--config-file` | 不使用 `--file` 时：`--config` 和 `--config-file` 二选一 | 包含编辑工具配置的 JSON 文件路径，或 `-` 表示从 stdin 读取 |
-| `--remote-configs` | 不使用 `--file` 时 | 由 `{locale, data}` 条目组成的 JSON 数组，其中 `data` 为字符串形式的远程配置。传入 `[]` 将删除所有远程配置 |
-| `--expected-updated-at` | 否 | 先前执行 `flows config get` 时获取的 `updated_at` 值。若在该次读取之后配置已发生变更，命令将报错而非覆盖变更。省略此参数则无条件覆盖 |
+| `--file` | 代替 `--config`、`--config-file` 和 `--remote-configs` | JSON 文件路径，包含 `config` 和 `remote_configs`，或使用 `-` 从 stdin 读取。`flows config get --json` 的输出可直接使用，其他键将被忽略 |
+| `--config` | 不使用 `--file` 时：`--config` 和 `--config-file` 二选一 | 以 JSON 字符串形式提供的编辑器配置 |
+| `--config-file` | 不使用 `--file` 时：`--config` 和 `--config-file` 二选一 | 包含编辑器配置的 JSON 文件路径，或使用 `-` 从 stdin 读取 |
+| `--remote-configs` | 不使用 `--file` 时 | `{locale, data}` 条目的 JSON 数组，其中 `data` 为字符串形式的远程配置。`[]` 将删除所有远程配置 |
+| `--expected-updated-at` | 否 | 来自之前 `flows config get` 的 `updated_at` 值，或来自对[令牌](#concurrent-changes)的另一次读取。如果流程在该次读取之后发生了变更，命令将失败而不会覆盖更改。省略此参数则强制覆盖 |
 
 写入操作会替换配置及全部远程配置列表。若要保留现有远程配置，请从 `flows config get --json` 的输出中取出 `remote_configs` 字段一并传入。不使用 `--file` 时，命令需要同时提供 config 和 `--remote-configs`：缺少其中任一项，命令将以退出码 2 终止，且不会发送任何请求。`--file` 标志及必填的 `--remote-configs` 需要 CLI 0.20.0 或更高版本。
 
@@ -219,9 +221,9 @@ adapty flows config update --app <app-id> <flow-id> --file flow.json
 adapty flows config update --app <app-id> <flow-id> --config-file config.json --remote-configs '[]'
 ```
 
-写入配置会保存草稿，但不会发布。对于已发布的流程，写入操作会创建一个新版本：该流程的状态变为 `dirty`，用户看到的仍然是已发布的版本，直到你运行 [`flows publish`](#adapty-flows-publish)。
+保存配置只会创建草稿，不会发布。对于已发布的流程，写入操作会创建新版本：流程状态变为 `dirty`，用户将继续看到已发布的版本，直到你运行 [`flows publish`](#adapty-flows-publish)。
 
-对于包含多个[布局](flow-layouts)的流程，该命令只会修改默认布局以及所有布局共享的内容。如需编辑其他布局，请使用 Flow & Paywall Builder。你添加、重命名或删除的页面会在所有布局中同步变更，新的页面顺序也是如此。如果写入操作包含以下任一情况，Adapty 将拒绝执行：
+在包含多个[版式](flow-layouts)的流程中，该命令只会修改默认版式以及所有版式共享的内容，其他版式的内容保持不变。如需编辑其他版式，请使用 [`flows draft update`](#adapty-flows-draft-update) 或 Flow & Paywall Builder。添加、重命名或删除某个屏幕后，该变更会在所有版式中同步生效，屏幕排序也是如此。如果写入操作包含以下任一情况，Adapty 将拒绝执行：
 
 - 在某个布局中移除或替换了一个产品，而另一个布局在同一屏幕上使用了该产品。
 - 删除了一个屏幕，而另一个布局中的某个操作会跳转到该屏幕。
@@ -274,6 +276,243 @@ adapty flows config preview ./config.json --screen <screen-id> --device iphone-1
 | `--orientation` | `portrait` | `portrait` 或 `landscape` |
 
 在终端中，该命令会在浏览器中打开预览。当通过管道传输或使用 `--json` 时，它会打印 URL。URL 包含完整配置，内容较长：建议通过管道传入截图工具，而非直接打印。超过约 32 KB 的配置渲染速度较慢。来自 `flows config get` 的配置会渲染流程的默认布局。
+
+## 编辑流程的所有布局 \{#edit-every-layout-of-a-flow\}
+
+一个流程可以包含多个[布局](flow-layouts)：手机、平板、自定义尺寸，以及分别针对 iOS 和 Android 的独立布局。`flows config` 命令只读写默认布局以及所有布局共享的内容。要读取和修改所有布局，请使用本节介绍的命令。这些命令作用于流程的草稿：包括共享内容、每个布局及其元数据和屏幕，以及远程配置。`flows draft` 和 `flows layouts` 命令需要 CLI 0.50.0 或更高版本。如需查看当前版本，请运行 `adapty --version`。
+
+| 功能 | 命令 |
+|---|---|
+| 查看流程的布局列表 | [`flows layouts list`](#adapty-flows-layouts-list) |
+| 以 JSON 格式读取完整草稿 | [`flows draft get --json`](#adapty-flows-draft-get) |
+| 一次性修改屏幕、元数据或多个布局 | [`flows draft update --file`](#adapty-flows-draft-update) |
+| 复制某个布局并添加为新布局 | [`flows layouts add`](#adapty-flows-layouts-add) |
+| 删除布局 | [`flows layouts delete`](#adapty-flows-layouts-delete) |
+
+每次写入都会一步保存整个草稿，并遵循流程与付费墙编辑工具的规则。如果 Adapty 拒绝写入，则不会有任何更改。写入会保存草稿但不会发布：若要将更改展示给用户，请运行 [`flows publish`](#adapty-flows-publish)。
+
+对于已发布且没有草稿的流程，第一次写入会基于线上版本创建草稿，草稿的每个布局都会获得新的 ID。命令会打印每个旧 ID 及其对应的新 ID，使用 `--json` 参数时会以 `layout_id_map` 格式输出。此后请使用新的 ID。
+
+尚未配置的流程会返回 404 错误，错误码为 `flow_has_no_version`。请先使用 [`flows config update`](#adapty-flows-config-update) 写入首个配置。
+
+## adapty flows draft get
+
+读取某个流程的草稿及其所有布局。
+
+```bash
+adapty flows draft get --app <app-id> <flow-id>
+```
+
+| 参数 | 描述 |
+|---|---|
+| `flow-id` | 流程 ID（UUID） |
+
+| 标志 | 是否必填 | 描述 |
+|---|---|---|
+| `--app` | 是 | 应用 ID（UUID） |
+
+该命令会打印草稿的版本号、版本 ID 和 `updated_at`。然后打印一张表格，每行对应一个布局，默认布局排在最前面，列名为 `Name`、`Platform`、`Device`、`Min width`、`Size`、`Default` 和 `Layout ID`。若流程没有草稿，则命令读取线上版本。如果某个流程的唯一布局没有元数据，`Name` 列会显示 `(no metadata)`。读取草稿不会改变任何内容。
+
+使用 `--json` 时，命令会打印完整的草稿内容。该输出即为 [`flows draft update`](#adapty-flows-draft-update) 所需的文件：
+
+| 字段 | 说明 |
+|---|---|
+| `flow_version_id` | 命令读取的版本 ID |
+| `version` | 版本号 |
+| `state` | `draft`，或当流程没有草稿时为 `live` |
+| `updated_at` | 流程当前状态的[令牌](#concurrent-changes) |
+| `shared_config` | 编辑器配置中所有布局共享的部分，例如 `theme`、`components`、`localization`、`locales` 和 `variables`。每个键均存在，无值时为 `null` |
+| `layouts` | 所有布局，默认布局排在最前。每个布局包含 `flow_version_layout_id`、`is_default`、`breakpoint`、`config` 以及各自的只读 `updated_at` |
+| `remote_configs` | `{locale, data}` 条目列表 |
+
+`config` 中存放布局的 `screens` 及其 `_meta`。`breakpoint` 是布局的元数据，如果某个流程只有一个布局且该布局没有元数据，则 `breakpoint` 为 `null`：
+
+| 键 | 描述 |
+|---|---|
+| `name` | 流程与付费墙编辑工具中的布局名称 |
+| `platform` | `universal`、`ios` 或 `android` |
+| `device` | `phone`、`tablet` 或 `custom` |
+| `minWidth` | `custom` 布局的最小宽度，iOS 上单位为 pt，Android 上单位为 dp。仅 `custom` 布局具有此属性 |
+| `size` | `small`、`large` 或 `null`，对应[尺寸类别](flow-layouts#size-categories)：`device: phone` 且 `size: small` 为 **Phone Small**，`size: null` 则为 **Phone**。`custom` 布局无尺寸属性 |
+
+`breakpoint` 可以包含其他键。每次写入都会保留这些键，在流程与付费墙编辑工具中保存时也是如此。唯一的例外是[草稿文件](#make-a-draft-file)：它会整体发送某个布局的 `breakpoint`，因此文件中未包含的键会被删除。要删除某个键，在文件中将其省略即可。如果文件中某个布局没有 `breakpoint`，则会保留已存储的 `breakpoint`。同一布局的其他键以 JSON 形式最多占用 4 KiB。超出限制时，Adapty 将拒绝写入并返回 `flow_layout_breakpoint_unknown_keys_too_large`。Adapty 自身的 `breakpoint` 键从不以 `x_` 开头。请使用 `x_` 前缀命名自定义键，例如 `x_source`：没有该前缀的键未来可能被 Adapty 赋予特定含义。
+
+## 更新流程草稿 \{#adapty-flows-draft-update\}
+
+从文件写入流程的完整草稿内容：共享内容、所有布局以及远程配置。
+
+```bash
+adapty flows draft get --app <app-id> <flow-id> --json > draft.json
+adapty flows draft update --app <app-id> <flow-id> --file draft.json
+```
+
+| 参数 | 描述 |
+|---|---|
+| `flow-id` | 流程 ID（UUID） |
+
+| 参数 | 是否必填 | 说明 |
+|---|---|---|
+| `--app` | 是 | App ID（UUID） |
+| `--file` | 是 | 草稿文件路径，或使用 `-` 从 stdin 读取。使用 `flows draft get --json` 的输出内容并进行编辑 |
+| `--yes`, `-y` | 否 | 写入时不询问确认。与 `--json` 一起使用或在管道中使用时必填 |
+
+该命令会打印写入操作的具体内容：文件中的布局数量和远程配置数量，以及将被删除的布局。然后会请求确认。输入 `y` 以外的任何内容都会以退出码 1 取消命令。使用 `--json`、在管道中或无终端时，命令无法请求确认：若未指定 `--yes`，则以退出码 6（`confirm_required`）退出，且不发送任何内容。
+
+写入完成后，命令会打印草稿的版本号和新的 `updated_at` 时间戳，以及布局表格。使用 `--json` 时，会以 `flows draft get --json` 的格式打印已保存的草稿，并附加 `layout_id_map`。
+
+该命令只发送一次写入请求。如果写入过程中连接失败，写入操作可能已经成功执行：在再次运行该命令之前，请先使用 [`flows draft get`](#adapty-flows-draft-get) 读取草稿。
+
+### 创建草稿文件 \{#make-a-draft-file\}
+
+从 `flows draft get --json` 的输出开始，对其进行编辑。CLI 会根据文件内容构建写入请求的 body：
+
+- 它将文件中的 `updated_at` 作为 `expected_updated_at` 发送，即写入操作的[令牌](#concurrent-changes)。
+- 它会忽略写入请求不需要的字段：`flow_version_id`、`version`、`state`、`layout_id_map`，以及每个布局中的 `updated_at`。
+- 它发送文件中的 `deleted_layout_ids` 列表，若文件中没有该列表，则发送空列表。
+
+文件必须遵循以下规则，否则 Adapty 会拒绝写入，不做任何更改：
+
+- **每个布局**：草稿的每个布局都在 `layouts` 中，以其 `flow_version_layout_id` 为键，或其 ID 在 `deleted_layout_ids` 中。既不在列表中也未被删除的布局：Adapty 会拒绝写入并指出该布局名称。要删除布局，请将其从 `layouts` 中移除并将其 ID 添加到 `deleted_layout_ids`。
+- **每个布局**：每个布局都有 `is_default`，且恰好有一个布局的 `is_default: true`。每个布局都有一个包含 `screens` 和 `_meta` 的 `config`。请发送读取时获得的 `_meta`。`breakpoint` 是布局的键，而非 `config` 的键。没有 `breakpoint` 的布局保留其元数据。
+- **新布局**：新布局没有 `flow_version_layout_id`。它有 `is_default`、`breakpoint`，以及 `config` 或 `copy_of` 之一。新布局的 `config` 需要 `screens` 和 `_meta`：若 screens 没有 meta，请发送 `"_meta": {"screens": {}}`。`copy_of` 是同一文件中另一个布局的 ID：新布局将获取该布局的 screens，并应用当前文件的编辑。只有新布局可以有 `copy_of`，且此时不含 `config`。
+- **重命名**：要重命名布局，只需更改 `breakpoint.name`，布局的 screens 保持不变。
+- **共享内容**：`shared_config` 对象包含读取时的所有键，且不含其他键。要清除 `theme`、`components`、`_meta`、`schemaVersion`、`localization` 或 `previewValues`，请将其设为 `null`。`locales`、`variables` 和 `breakpoints` 接受列表，`defaultLocale` 接受字符串。
+- **Schema 版本**：`shared_config` 对象与每个布局可以有不同的 `schemaVersion` 值，以读取时的值为准。比已存储版本更旧的 `schemaVersion` 也会被接受。
+- **远程配置**：`remote_configs` 列表将替换已存储的列表。文件中未包含的远程配置将被删除。每个语言区域在列表中只出现一次，非空列表必须包含 `en` 语言区域。列表最多包含 1000 条远程配置。
+- **布局规则**：[Flow & Paywall Builder](flow-layouts#add-a-layout) 的规则适用。一个 flow 最多有 10 个布局。要么所有布局都有元数据，要么都没有。一个平台中，每种设备和尺寸对应一个布局，每个最小宽度对应一个自定义尺寸布局。所有带元数据的布局具有相同的 screen ID，且每个布局保留各自 screen 的内容。当一个带元数据的布局加入一个没有元数据的默认布局时，该默认布局会变为通用手机布局，与编辑工具中的行为一致。
+- **大小**：写入请求体最大为 20 MiB。写入生成的草稿（包含每个 `copy_of` 布局的完整副本）最大也为 20 MiB。此限制仅适用于草稿写入和草稿检查：`flows config update` 无此限制。
+
+### 并发更改 \{#concurrent-changes\}
+
+[`flows config get`](#adapty-flows-config-get) 的 `updated_at`、`flows draft get --json` 的 `updated_at`，以及 [`flows versions list --json`](#adapty-flows-versions-list) 中当前版本的 `updated_at`，共同构成了该流程当前状态的一个令牌。这三个读取操作返回的值相同。每次修改草稿后，该令牌都会更新：包括在 Flow & Paywall Builder 中操作、通过 `flows config update` 修改、写入草稿、添加/编辑/删除某个布局，以及恢复某个版本。该令牌仅用于相等性比较。`flows draft update`、[`flows config update`](#adapty-flows-config-update) 和 [`flows versions restore`](#adapty-flows-versions-restore) 均接受上述任意读取操作所返回的令牌。
+
+草稿写入操作会携带读取时获得的令牌。如果草稿在读取之后发生了更改，Adapty 将拒绝写入并返回 `flow_config_conflict`（HTTP 409，退出码 4），且不会写入任何内容。如果某个布局在读取之后被删除，同样会触发此拒绝，因为删除操作会更改令牌。如需提交更改，请重新读取草稿，在新输出中进行修改，然后再次运行写入命令。CLI 不会自动重试写入操作。[`flows layouts add`](#adapty-flows-layouts-add) 和 [`flows layouts delete`](#adapty-flows-layouts-delete) 每次运行时都会重新读取草稿。
+
+如果当前 token 写入的布局 ID 在草稿中不存在（无论是 `layouts` 还是 `deleted_layout_ids` 里都找不到），说明该 ID 有误。Adapty 会拒绝写入，返回 `flow_draft_layout_unknown`（HTTP 400，退出码 4），且不写入任何内容。错误信息会指出该 ID 所在的位置。请重新读取草稿，使用草稿中实际存在的布局 ID。首次向已发布的流程写入后，请使用 `layout_id_map` 中的新 ID。
+
+### 草稿错误 \{#draft-errors\}
+
+当 Adapty 拒绝写入操作时，命令会打印 Adapty 的错误信息和一行 `Code:`，并以退出码 4 退出。使用 `--json` 时，错误码位于 `error_code` 字段，`errors` 字段按写入内容中的位置存放各条错误信息。关于某个布局的错误信息格式为 `Layout <index> "<name>" (<id>)`，其中 `<index>` 是该布局在 `layouts` 中的位置（从 0 开始）。新建的布局尚无 ID，因此错误信息仅通过位置和名称来标识它。
+
+| 代码 | `errors` 中的位置 | 原因 |
+|---|---|---|
+| `flow_config_conflict` (409) | — | 读取后草稿发生了更改，或有人删除了布局。请重新读取草稿。参见[并发更改](#concurrent-changes) |
+| `flow_draft_too_large` (413) | — | 请求体，或将每个 `copy_of` 完整复制后的草稿，超过 20 MiB |
+| `flow_has_no_version` (404) | — | 该流程尚无配置。请使用 `flows config update` 写入第一个配置 |
+| `flow_not_found` (404) | — | 应用中不存在此 ID 对应的流程 |
+| `flow_archived` | — | 该流程已归档。请先使用 [`flows restore`](#adapty-flows-restore) 恢复 |
+| `flow_publishing` | — | 该流程正在发布中。请等待发布完成 |
+| `expected_updated_at_required` | `expected_updated_at` | 请求体中缺少令牌 |
+| `validation_error` | 对应键名 | 类型错误的值、写入操作不支持的键，或 `remote_configs` 中超过 1000 条远程配置 |
+| `flow_draft_shared_config_keys_required` | `shared_config` | 读取中的某个键缺失。消息中会列出缺失的键 |
+| `flow_draft_shared_config_key_unknown` | `shared_config.<key>` | `shared_config` 中存在读取结果中没有的键 |
+| `flow_remote_configs_locale_repeated` | `remote_configs.<index>` | 两条远程配置使用了相同的语言区域 |
+| `flow_remote_configs_default_locale_missing` | `remote_configs` | 远程配置列表不为空，但缺少 `en` 语言区域 |
+| `flow_draft_layouts_missing` | `layouts` | 草稿中某个布局既不在 `layouts` 中，也不在 `deleted_layout_ids` 中。消息中会列出每个此类布局 |
+| `flow_draft_layout_id_repeated` | `layouts.<index>` 或 `deleted_layout_ids.<index>` | 同一列表中某个布局 ID 出现了两次 |
+| `flow_draft_layout_kept_and_deleted` | `deleted_layout_ids.<index>` | 某个布局 ID 同时出现在 `layouts` 和 `deleted_layout_ids` 中 |
+| `flow_draft_layout_unknown` | `layouts.<index>` 或 `deleted_layout_ids.<index>` | 草稿中不存在此 ID 对应的布局。请重新读取草稿并使用其布局 ID。参见[并发更改](#concurrent-changes) |
+| `flow_draft_layout_is_default_required` | `layouts.<index>` | 该布局缺少 `is_default` |
+| `flow_draft_layout_screens_required` | `layouts.<index>` | `config` 中缺少 `screens`，或该布局既没有 `config` 也没有 `copy_of` |
+| `flow_draft_layout_meta_required` | `layouts.<index>` | `config` 中缺少 `_meta` |
+| `flow_draft_layout_breakpoint_in_config` | `layouts.<index>` | `breakpoint` 位于 `config` 内部 |
+| `flow_draft_layout_copy_of_not_allowed` | `layouts.<index>` | 带有 ID 的布局包含 `copy_of`，或某个布局同时包含 `copy_of` 和 `config` |
+| `flow_layout_copy_source_invalid` | `layouts.<index>` | `copy_of` 指向的布局不在同一次写入中 |
+| `flow_layout_name_blank` | `layouts.<index>` | 布局名称为空 |
+| `flow_layouts_limit_exceeded` | `layouts` 或 `deleted_layout_ids` | 列表中布局数量超过 10 个。每个流程最多包含 10 个布局 |
+| `flow_default_layout_count` | `layouts.<index>` | `is_default: true` 的布局数量不等于 1 |
+| `flow_layout_breakpoint_missing` | `layouts.<index>` | 部分布局有 `breakpoint`，而其他布局没有 |
+| `flow_layout_category_not_unique` | `layouts.<index>` | 两个布局的平台、设备和尺寸完全相同 |
+| `flow_layout_min_width_not_unique` | `layouts.<index>` | 同一平台下两个自定义尺寸布局的最小宽度相同 |
+| `flow_layout_breakpoint_min_width_error` | `layouts.<index>` | `custom` 布局缺少 `minWidth`，或手机/平板布局包含 `minWidth` |
+| `flow_layout_breakpoint_size_error` | `layouts.<index>` | `custom` 布局包含 `size` |
+| `flow_layout_breakpoint_unknown_keys_too_large` | `layouts.<index>` | `breakpoint` 中除 `name`、`platform`、`device`、`minWidth` 和 `size` 之外的键，以 JSON 格式序列化后超过 4 KiB |
+| `flow_layout_screen_sets_differ` | `layouts.<index>` | 该布局的屏幕 ID 与其他布局不一致 |
+| `flow_layout_referenced_by_grid` | `deleted_layout_ids.<index>` | 对于布局不含元数据的流程，某个网格仍在引用已删除的布局 |
+| `flow_product_id_not_unique` | `layouts.<index>` | 该布局中两个产品插槽具有相同的 `flowProductId`。消息中会列出该值及对应的屏幕 |
+
+### 检查草稿 \{#check-a-draft\}
+
+Adapty 开发者 API 针对 `apps/<app-id>/flows/<flow-id>/` 路径下的流程草稿提供三个操作：`GET draft/` 读取草稿，`PUT draft/` 写入草稿，`POST draft/validate/` 检查草稿。CLI 使用读取和写入操作，没有专门的检查命令。[MCP 服务器](adapty-mcp) 支持全部三个操作：MCP 工具 `flows_draft_edit` 在每次写入前都会先执行检查。
+
+检查操作接受写入请求的请求体（不含 `expected_updated_at`），但不会存储任何数据，对已发布的流程同样适用。检查操作属于读取操作：不需要 `adapty:write` 权限范围，也不需要具有修改权限的角色。检查操作返回 `valid`、`issues` 和 `warnings`：
+
+- `valid` 仅在 `issues` 为空时为 `true`：写入内容将被接受，草稿将发布。
+- 每个问题包含 `code`、`message`、`path` 和 `layout` 字段。`layout` 是布局的 `{index, id, name}`，如果是整个草稿的问题则为 `null`。`path` 给出布局外正文中问题的位置，例如 `remote_configs.1`。
+- `issues` 一次列出所有布局写入被拒绝的原因，接着列出发布时发现的问题：`flow_product_id_binding_conflict` 和 `flow_web_paywall_url_differs_between_layouts`（某布局与默认布局不同的情况），以及网格的问题。然后列出阻止发布的产品：已删除的产品、产品不支持的优惠或计费方案，以及通过 `screen_product_does_not_exist` 标识的不存在的产品。只有在没有此类问题时，才会对每个布局运行 [`flows config validate`](#adapty-flows-config-validate) 的检查。
+- `warnings` 列出发布时对布局所做的更改。警告不影响 `valid` 的值。
+
+该检查不会比较 [token](#concurrent-changes)，也不会锁定草稿。如果草稿在你读取之后、检查之前或之后发生了变更，写入操作将失败并返回 `flow_config_conflict`，即使 `valid` 为 `true` 也是如此。如果某个布局在你读取之后被他人删除，检查结果中会出现 `flow_draft_layout_unknown` 问题，传入错误的布局 ID 也会触发同样的问题。如果某个布局在你读取之后被他人添加，则会出现 `flow_draft_layouts_missing` 问题。此时请重新读取草稿，并基于新读取的结果进行修改。不要将新布局添加到 `deleted_layout_ids` 中——那样会删除他人的布局。
+
+## adapty flows layouts list
+
+列出流程的所有版式，默认版式排在最前面。
+
+```bash
+adapty flows layouts list --app <app-id> <flow-id>
+```
+
+| 参数 | 描述 |
+|---|---|
+| `flow-id` | 流程 ID（UUID） |
+
+| 标志 | 是否必填 | 描述 |
+|---|---|---|
+| `--app` | 是 | 应用 ID（UUID） |
+
+该命令会打印 [`flows draft get`](#adapty-flows-draft-get) 的布局表格：每个布局的名称、平台、设备、最小宽度、尺寸、默认标记及其 ID。如果流程没有草稿，该命令将列出正式版本的布局。使用 `--json` 时，该命令会打印 `flows draft get --json` 的 `layouts` 列表。
+
+## adapty flows layouts add
+
+将其他布局的副本作为新布局添加到流程中。
+
+```bash
+adapty flows layouts add --app <app-id> <flow-id> --device tablet
+```
+
+| Argument | Description |
+|---|---|
+| `flow-id` | 流程 ID（UUID） |
+
+| 参数 | 是否必填 | 说明 |
+|---|---|---|
+| `--app` | 是 | App ID（UUID） |
+| `--device` | 是 | `phone`、`tablet` 或 `custom` |
+| `--platform` | 否 | `universal`（默认值）、`ios` 或 `android` |
+| `--size` | 否 | `small` 或 `large`，用于手机或平板布局的[尺寸类别](flow-layouts#size-categories)。不填时，布局为 **Phone** 或 **Tablet** |
+| `--min-width` | 使用 `--device custom` 时必填 | 自定义尺寸布局的最小宽度，iOS 单位为 pt，Android 单位为 dp。仅自定义尺寸布局使用此参数 |
+| `--name` | 否 | 布局名称。不填时，布局使用流程与付费墙编辑工具自动生成的名称，例如 `Tablet`、`iOS Tablet` 或 `Phone Large`。自定义尺寸布局的名称为 `Custom` 加上最小宽度，放在平台名称之后，例如 `Custom 600` 或 `iOS Custom 600` |
+| `--copy-of` | 否 | 新布局所复制的来源布局 ID，可从 [`flows layouts list`](#adapty-flows-layouts-list) 获取。默认值：默认布局 |
+
+该命令读取草稿并以新布局一次性写回。新布局获取默认布局或 `--copy-of` 指定布局的页面，与编辑工具的操作方式一致。对于只有一个布局且该布局没有元数据的流程，该布局将变为通用手机布局。该命令不会询问任何问题，直接输出新布局及布局列表。如果草稿在读取和写入之间发生了变化，命令将以 `flow_config_conflict` 失败：重新运行即可，届时会重新读取草稿。
+
+如需为宽度从 600 pt 起的 iOS 设备添加自定义尺寸布局：
+
+```bash
+adapty flows layouts add --app <app-id> <flow-id> --device custom --min-width 600 --platform ios --name "iPad mini"
+```
+
+## adapty flows layouts delete \{#adapty-flows-layouts-delete\}
+
+从流程草稿中删除一个布局及其所有屏幕。
+
+```bash
+adapty flows layouts delete --app <app-id> <flow-id> <layout-id>
+```
+
+| 参数 | 说明 |
+|---|---|
+| `flow-id` | 流程 ID（UUID） |
+| `layout-id` | 布局 ID（UUID），来自 [`flows layouts list`](#adapty-flows-layouts-list) |
+
+| 标志 | 是否必填 | 说明 |
+|---|---|---|
+| `--app` | 是 | 应用 ID（UUID） |
+| `--yes`, `-y` | 否 | 跳过确认直接删除。在使用 `--json` 或管道时必须指定 |
+
+该命令读取草稿，显示布局名称，并请求确认。任何非 `y` 的回答都会以退出码 1 取消命令。使用 `--json`、管道或无终端时，命令无法交互询问：若未指定 `--yes`，则以退出码 6（`confirm_required`）退出，不发送任何内容。之后，命令在单次写入中将草稿写回，去除该布局，同时保留所有其他布局。若草稿中不存在指定的布局 ID，命令将在任何写入操作之前以退出码 2 停止。
+
+要删除默认布局，请先在付费墙编辑工具中或通过 [`flows draft update`](#adapty-flows-draft-update) 将另一个布局设为默认。设备将继续显示已删除的布局，直到你[发布](#adapty-flows-publish)该流程。
 
 ## adapty flows media upload \{#adapty-flows-media-upload\}
 
@@ -649,7 +888,7 @@ adapty flows versions list --app <app-id> <flow-id>
 
 该命令始终列出所有版本，不支持分页参数。
 
-使用 `--json` 时，命令将原样输出 Adapty 返回的 `{data, meta}`，其中 `data` 包含各行数据。每行包含以下字段：`flow_version_id`、`version`、`name`、`title`、`state`、`is_current`、`publication_status`、`published_at`、`created_at`、`updated_at` 和 `last_edited_by`。`updated_at` 是该版本最后一次内容变更的毫秒级时间戳：将草稿的 `updated_at` 值作为 `--expected-updated-at` 参数传入 [`flows versions restore`](#adapty-flows-versions-restore)。`last_edited_by` 表示最后修改该版本的用户名，若 Adapty 无法识别该用户，则值为 `null`。
+使用 `--json` 时，该命令会原样输出 Adapty 返回的 `{data, meta}`，其中 `data` 包含各行数据。每行包含以下字段：`flow_version_id`、`version`、`name`、`title`、`state`、`is_current`、`publication_status`、`published_at`、`created_at`、`updated_at` 和 `last_edited_by`。`updated_at` 是该版本最后一次内容变更的毫秒级时间戳。对于当前版本（即草稿版本，若流程无草稿则为线上版本），`updated_at` 是流程当前状态的[令牌](#concurrent-changes)：其值与 `flows draft get --json` 及 `flows config get` 返回的 `updated_at` 相同。任何布局变更都会更新该值。将其通过 `--expected-updated-at` 参数传递给 [`flows versions restore`](#adapty-flows-versions-restore)。`last_edited_by` 显示最后修改该版本的用户名，若 Adapty 无法识别该用户则为 `null`。
 
 ## adapty flows versions get
 
@@ -728,18 +967,18 @@ adapty flows versions restore --app <app-id> <flow-id> <version-id>
 | `flow-id` | 流程 ID（UUID） |
 | `version-id` | `live` 或 `previous` 版本的版本 ID（UUID） |
 
-| 标志 | 是否必填 | 描述 |
+| 参数 | 是否必填 | 描述 |
 |---|---|---|
 | `--app` | 是 | 应用 ID（UUID） |
-| `--expected-updated-at` | 使用 `--yes` 且流程存在草稿时 | 草稿的 `updated_at` 值，来自 [`flows versions list --json`](#adapty-flows-versions-list)。若在读取之后草稿发生了变更，命令将报错而非覆盖该变更 |
-| `--yes`, `-y` | 否 | 直接替换草稿，不询问确认。在流程存在草稿时，使用 `--json` 或通过管道运行时为必填 |
+| `--expected-updated-at` | 使用 `--yes` 且流程存在草稿时必填 | 你上次读取流程时的 `updated_at` 值，可通过以下命令获取：[`flows versions list --json`](#adapty-flows-versions-list)、`flows draft get --json` 或 `flows config get`。这些读取操作会返回相同的 [token](#concurrent-changes)。若在你读取之后流程发生了变更，命令将报错而不会覆盖该变更 |
+| `--yes`, `-y` | 否 | 直接替换草稿而不询问确认。在使用 `--json` 或通过管道传输且流程存在草稿时必须指定 |
 
 该命令首先读取流程的版本：
 
 - **流程没有草稿**：该命令不会询问任何内容。Adapty 会使用下一个版本号创建一个新草稿，不含名称，内容与该版本完全相同。正式版本和您要恢复的版本保持不变。
 - **流程已有草稿**：该命令会提示 `Replace the draft '<draft>' (last change <time> by <user>) with '<version>'? To keep the draft, duplicate it to a new flow first.`，然后提示 `Apply? [y/N]`。如果您输入 `y`，草稿将保留其 ID、编号和名称，并获取该版本的内容。不会新增任何版本。输入其他任何内容则以退出码 1 退出，不发送任何内容。
 
-使用 `--json`、在管道中运行或无终端时，命令无法交互询问。当流程存在草稿时，除非传入 `--yes`，否则命令不发送任何内容并以退出码 6 退出。其提示信息会抛出问题，并附上 `To replace it, re-run with --yes --expected-updated-at <ms> (the draft's updated_at).`，其中 `<ms>` 替换为该草稿的 `updated_at` 值。使用 `--yes` 时，还需同时传入 `--expected-updated-at`：若未传入，命令将以退出码 6 退出且不发送任何内容。在终端中若未传入 `--expected-updated-at`，命令会从它在问题中展示给你的草稿中自动取用 `updated_at` 值。
+使用 `--json`、在管道中运行或没有终端时，命令无法交互询问。如果流程存在草稿，命令将不发送任何内容并以代码 6 退出，除非你传入 `--yes`。其提示信息会包含该问题，并附上 `To replace it, re-run with --yes --expected-updated-at <ms>.`，其中 `<ms>` 替换为该草稿的 `updated_at` 值。使用 `--yes` 时，还需同时传入 `--expected-updated-at`：若未传入，命令将以代码 6 退出且不发送任何内容。在有终端且未传入 `--expected-updated-at` 的情况下，命令会自动从问题中展示的草稿里获取 `updated_at` 值。
 
 恢复操作完成后，命令会打印 `Restored '<version>' as the draft '<draft>' (<draft-id>). Nothing is published.`
 
@@ -748,11 +987,11 @@ adapty flows versions restore --app <app-id> <flow-id> <version-id>
 | 消息 | 处理方式 |
 |---|---|
 | `This flow version is already the current draft.` | 请选择其他版本。 |
-| `Flow version does not exist.` | 该版本 ID 不在此流程的版本列表中。请从 [`flows versions list`](#adapty-flows-versions-list) 中获取 ID。 |
-| `Flow version is already being published.` | 等待发布完成后再执行还原操作。 |
-| `This flow version uses deleted products: …` | 请选择不包含已删除产品的版本。 |
-| `This flow configuration was already updated by …` | 有团队成员在你读取草稿后对其进行了修改。请重新列出版本并重试。 |
-| `Flow is deleted.` | 该流程已归档。请先使用 [`flows restore`](#adapty-flows-restore) 恢复它。 |
+| `Flow version does not exist.` | 该版本 ID 不在此流程的版本列表中。请从 [`flows versions list`](#adapty-flows-versions-list) 获取 ID。 |
+| `Flow version is already being published.` | 等待发布完成后再重试还原。 |
+| `This flow version uses deleted products: …` | 请选择不包含这些已删除产品的版本。 |
+| `This flow configuration was already updated by …` | 有团队成员在你读取后修改了该流程，本次写入未生效。请重新读取流程，并使用该次读取的 `updated_at` 重试。 |
+| `Flow is deleted.` | 该流程已归档。请先通过 [`flows restore`](#adapty-flows-restore) 恢复它。 |
 
 ## adapty flows duplicate \{#adapty-flows-duplicate\}
 
