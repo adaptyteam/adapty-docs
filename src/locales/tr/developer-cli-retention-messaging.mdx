@@ -281,9 +281,33 @@ adapty retention-messaging messages set-status <message-id> --app <app-id> --act
 
 Aynı durum eylemini tekrarlamak, mesajı mevcut durumunda bırakır. CLI'ın bir mesajı silme komutu yoktur.
 
-Aynı ortamda aynı ürünü paylaşan iki varsayılan mesaj varsa, diğerini etkinleştirmeden önce etkin olan varsayılanı devre dışı bırakın.
+Aynı ortamda iki varsayılan mesaj aynı ürünü paylaşıyorsa, diğerini etkinleştirmeden önce etkin olan varsayılanı devre dışı bırakın.
 
-Kitleli uygulamalar için Adapty, bir promoyu yeniden etkinleştirdiğinizde kitle atamalarını korur. Promoya atanmış bir kitle yoksa Adapty, **Fallback** satırından önce listenin en altına bir **Everyone** kitlesı oluşturur. Duraklatılmış bir kitle de atama olarak sayılır.
+## Başarısız gönderim veya reddi düzeltme \{#fix-a-failed-send-or-a-rejection\}
+
+Herhangi bir dil veya görselde gönderimi başarısız olan ya da reddedilen mesajları listelemek için şunu çalıştırın:
+
+```bash
+adapty retention-messaging messages list --app <app-id> --mode production --status needs_action
+```
+
+`needs_action` aynı zamanda hazır ve etkin olmayan mesajları da döndürür. Yalnızca etkin mesajlar için `--active`, yalnızca devre dışı mesajlar için `--inactive` ekleyin.
+
+Bir mesajı düzeltmeden önce `messages get` ile okuyun. Ardından yapılacak işlemi seçin:
+
+| Sorun | Komut | Sonuç |
+|---|---|---|
+| Gönderme başarısız oldu (`send_failed`) | `messages retry <message-id>` | Başarısız olan metinleri, görselleri ve varsayılan mesaj ürün atamalarını yeniden gönderir. İçerik aynı kalır. `send_failed_reason` değeri `apple_limit` ise, Apple'ın kapasitesi olana kadar gönderme tekrar başarısız olabilir. |
+| Apple bir metin veya görseli reddetti ve içerik doğru | `messages resubmit <message-id>` | Reddedilen tüm metinleri ve görselleri ile reddedilen bir görseli bekleyen tüm metinleri yeniden gönderir. Apple aynı içeriği tekrar reddedebilir. |
+| Apple bir metin veya görseli reddetti ve içeriğin değiştirilmesi gerekiyor | `messages update <message-id>` | Düzeltilmiş içeriği gönderir. Bkz. [Mesajı değiştirme](#change-a-message). |
+| Bir dilin canlı metnini koru | `messages discard-locale <message-id> <locale>` | O dilin bekleyen düzenlemesini atar. Canlı sürümü olmayan bir dil mesajdan kaldırılır. Canlı sürümü yoksa `en-US` atılamaz. |
+| Canlı görselleri koru | `messages discard-images <message-id>` | Tüm dillerdeki canlı başlık görselini ve madde işareti ikonlarını geri yükler. Metin düzenlemeleri korunur. |
+
+Bir atma işlemi geri alınamaz. Bir dil reddedilen bir görsel nedeniyle bekliyorsa (`blocked_by_image`), metni değil görseli düzeltin.
+
+Bir eylem, aktif olmayan bir mesajı aktif olmayan olarak bırakır. Mesajda düzeltilecek bir şey yoksa eylem hiçbir şeyi değiştirmez ve hata döndürmez. Sonucu doğrulamak için mesajı `messages get` ile yeniden okuyun ve durumları karşılaştırın. Bir sonraki eylemi çalıştırmadan önce mesajı tekrar okuyun.
+
+Kitleler içeren uygulamalar için Adapty, bir promoyu yeniden etkinleştirdiğinizde kitle atamalarını korur. Promoya atanmış bir kitle yoksa, Adapty listenin en altında, **Fallback** satırından önce bir **Everyone** kitlesi oluşturur. Duraklatılmış bir kitle de bir atama olarak sayılır.
 
 ## Ürünleri ve teklifleri bulun \{#find-products-and-offers\}
 
@@ -316,16 +340,20 @@ adapty retention-messaging plan-switches suggest <product-id> --app <app-id>
 
 `plan-switches suggest`, uygulama ayarlarındaki [App Store Connect API anahtarına](app-store-connect-api-key) ihtiyaç duyar. Teklifin veya planın `store_id` değerini ürünün `association` alanına ekleyin.
 
-## Betikler ve aracılarda onay \{#confirmation-in-scripts-and-agents\}
+## Script ve ajanlarda onay \{#confirmation-in-scripts-and-agents\}
 
-Bu komutlar, Apple'ın mesaj istediği yeri veya Adapty'nin hangi mesajları döndürebileceğini değiştirir. Aynı onay kuralları `sandbox` ve `production` ortamlarında geçerlidir:
+Bu komutlar, Apple'ın mesaj istediği yeri ya da Adapty'nin döndürebileceği mesajları değiştirir. Aynı onay kuralları `sandbox` ve `production` ortamlarında geçerlidir:
 
 - `realtime-url configure`
 - `messages create`
 - `messages update`
 - `messages set-status`
+- `messages retry`
+- `messages resubmit`
+- `messages discard-locale`
+- `messages discard-images`
 
-CLI aşağıdaki kuralları kullanır:
+CLI aşağıdaki kuralları uygular:
 
 | Komutun çalışma şekli | Ne olur |
 |---|---|
@@ -376,8 +404,9 @@ Bir script veya agent'taki değişikliği önizlemek için komutu `--yes` olmada
 
 Bir ağ hatasının ardından (çıkış kodu 5) veya sunucu hatasından sonra (HTTP 5xx, çıkış kodu 4), Adapty mesajı zaten kaydetmiş olabilir. CLI otomatik olarak yeniden denemez. İsteği tekrarlamadan önce sonucu aynı uygulamada doğrulayın:
 
-- **`messages create` sonrasında**: Orijinal ortamda `--search "<name>" --page-size 100` parametreleriyle `messages list` komutunu çalıştırın. `--json` çıktısındaki `message_name` alanından aldığınız tam mesaj adını kullanın. `meta.pagination.pages` değerine ulaşana kadar tüm sayfaları okuyun ve sonuçları `messages get` ile inceleyin. Adapty mesajı zaten oluşturmuşsa ikinci bir istek yinelenen kayıt oluşturabilir ve bunu Apple'ın incelemesine gönderebilir. Sonuçların hiçbiri oluşturmaya çalıştığınız mesaj değilse yeniden deneyin.
+- **`messages create` sonrasında**: Orijinal ortamda, `--search "<name>" --page-size 100` parametreleriyle `messages list` komutunu çalıştırın. `--json` çıktısındaki `message_name` alanından aldığınız tam mesaj adını kullanın. `meta.pagination.pages` değerine ulaşana kadar her sayfayı okuyun ve sonuçları `messages get` ile inceleyin. Adapty mesajı zaten oluşturmuşsa, ikinci bir istek kopya oluşturabilir ve bunu Apple'ın incelemesine gönderebilir. Sonuçların hiçbiri oluşturmaya çalıştığınız mesaj değilse yeniden deneyin.
 - **`messages update` sonrasında**: Orijinal mesaj ID'siyle `messages get` komutunu çalıştırın. Mevcut durum ve içeriği yapmak istediğiniz değişikliklerle karşılaştırın.
+- **`messages retry`, `messages resubmit`, `messages discard-locale` veya `messages discard-images` sonrasında**: Orijinal mesaj ID'siyle `messages get` komutunu çalıştırın ve durumları doğrulayın. İşlemi tekrarlamayın.
 
 ## Komut referansı \{#command-reference\}
 
@@ -405,12 +434,15 @@ Apple'ın performans testini `sandbox` ortamında başlatır. Başka bayrak alma
 
 ### `retention-messaging messages list`
 
-| Flag | Zorunlu | Açıklama |
+| Bayrak | Zorunlu | Açıklama |
 |---|---|---|
 | `--mode` | Evet | `sandbox` veya `production`. |
-| `--search` | Hayır | Adın bir kısmı (büyük/küçük harf fark etmez) veya tam mesaj ID'si. |
+| `--search` | Hayır | İsmin bir kısmı (büyük/küçük harf fark etmez) veya tam mesaj ID'si. |
 | `--type` | Hayır | `default` veya `promo`. |
 | `--state` | Hayır | `in_review`, `live`, `rejected` veya `inactive`. |
+| `--status` | Hayır | `ready`, `awaiting_review`, `source_rejected`, `send_failed` veya `needs_action`. `needs_action`, herhangi bir dilde veya görselde gönderim hatası ya da ret olan mesajları döndürür. Diğer değerler yalnızca İngilizce (ABD) metni ve görselleri için geçerlidir. |
+| `--active` | Hayır | Yalnızca etkin mesajlar; incelemede olan veya reddedilen mesajlar dahil. `--inactive` ile birlikte kullanılamaz. |
+| `--inactive` | Hayır | Yalnızca devre dışı mesajlar. `--active` ile birlikte kullanılamaz. |
 | `--ordering` | Hayır | `name`, `type`, `state`, `products_count` veya `started_at`. Ters sıralama için alanın önüne `-` ekleyin. Varsayılan: `-started_at`. |
 | `--page` | Hayır | Sayfa numarası. Varsayılan: 1. |
 | `--page-size` | Hayır | Sayfa başına mesaj sayısı, en fazla 100. Varsayılan: 20. |
@@ -448,6 +480,22 @@ Mesaj ID'sini argüman olarak alır.
 |---|---|---|
 | `--action` | Evet | `activate` veya `deactivate`. |
 | `--yes`, `-y` | Hayır | Onay sormadan durumu değiştirir. `--json` ile veya bir pipe içinde kullanılırken zorunludur. |
+
+### `retention-messaging messages retry`
+
+Mesaj ID'sini argüman olarak alır. Gönderilemeyen her şeyi yeniden gönderir. `--yes` (`-y`) alır: sormadan çalıştırır, `--json` ile veya bir pipe içinde gereklidir.
+
+### `retention-messaging messages resubmit`
+
+Mesaj ID'sini argüman olarak alır. Apple'ın reddettiği her şeyi yeniden gönderir. `--yes` (`-y`) parametresini destekler.
+
+### `retention-messaging messages discard-locale`
+
+Mesaj kimliğini ve `de-DE` gibi bir yerel ayar kodunu bağımsız değişken olarak alır. O dile ait bekleyen metin düzenlemesini atar. `--yes` (`-y`) seçeneğini destekler.
+
+### `retention-messaging messages discard-images`
+
+Mesaj ID'sini argüman olarak alır. Tüm dillerdeki canlı görüntüleri geri yükler. `--yes` (`-y`) parametresini destekler.
 
 ### `retention-messaging products suggest`
 
