@@ -192,7 +192,7 @@ attribution *integrations* — the ad-platform and cloud-storage connections tha
 <!-- mill:auto:roster -->
 | id | role | audience | sections | sidebars |
 |---|---|---|---|---|
-| adapty-user-acquisition | entry | marketer, analyst | 3 | tutorial |
+| adapty-user-acquisition | entry | marketer, analyst | 4 | tutorial |
 | meta-create-campaign | — | marketer, analyst | 7 | tutorial |
 | tiktok-create-campaign | — | marketer, analyst | 8 | tutorial |
 | ua-amazon-s3 | — | marketer, analyst | 5 | tutorial |
@@ -213,7 +213,7 @@ attribution *integrations* — the ad-platform and cloud-storage connections tha
 | ua-tiktok | — | marketer, analyst | 11 | tutorial |
 | ua-tracking-links | — | marketer, analyst | 2 | tutorial |
 | ua-web-pixel | — | marketer, analyst | 5 | tutorial |
-| user-acquisition | — | marketer, analyst | 7 | tutorial |
+| user-acquisition | — | marketer, analyst | 8 | tutorial |
 <!-- /mill:auto -->
 ## Reader jobs
 

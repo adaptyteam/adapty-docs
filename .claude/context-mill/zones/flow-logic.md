@@ -361,9 +361,9 @@ or developer can see and click.
 | fallback-flows | — | marketer, dev | 4 | tutorial |
 | filter-flows | — | marketer, dev | 6 | tutorial |
 | flow-ai-editor | — | marketer, dev | 15 | tutorial |
-| flow-answers | — | marketer, dev | 29 | tutorial |
+| flow-answers | — | marketer, dev | 24 | tutorial |
 | flow-builder-recipes | entry | marketer, dev | 0 | tutorial |
-| flow-common-issues | reference | marketer, dev | 16 | tutorial |
+| flow-common-issues | reference | marketer, dev | 20 | tutorial |
 | flow-funnel | — | marketer, dev | 20 | tutorial |
 | flow-metrics | — | marketer, dev | 25 | tutorial |
 | flow-permissions | — | dev, marketer | 10 | tutorial |
@@ -378,7 +378,7 @@ or developer can see and click.
 | onboarding-element-visibility | — | marketer, dev | 6 | tutorial |
 | onboarding-flow-tutorial | — | marketer, dev | 10 | tutorial |
 | onboarding-navigation-branching | — | marketer, dev | 4 | tutorial |
-| onboarding-variables | — | marketer, dev | 12 | tutorial |
+| onboarding-variables | — | marketer, dev | 13 | tutorial |
 | paywall-builder-templates | — | marketer, dev | 7 | tutorial |
 | paywall-device-compatibility-preview | — | marketer, dev | 5 | tutorial |
 | paywall-features-per-product | — | marketer, dev | 10 | tutorial |
@@ -442,8 +442,9 @@ or developer can see and click.
   of `adapty-api.yaml`. A change to which elements send
   answers (for example a slider) touches all of them.
   **Updated 2026-12-14:** the list of which elements are questions lives in one place,
-  `flow-answers#which-elements-are-questions` (a table of elements, the conditions for a question to send answers,
-  and how to recognize a question in the builder by its **Send to analytics** switch). The intro of `flow-answers`,
+  `flow-answers#which-elements-are-questions` (since 2026-12-17 the heading reads "Which flow elements send
+  answers" and keeps the old anchor as a custom ID: a list of element types and what each sends, plus how to tell a
+  question by its **Send to analytics** switch). The intro of `flow-answers`,
   `builder-number-picker`, `flow-selectable-elements`, `onboarding-quizzes`, `builder-inputs-and-forms` and
   `builder-save-publish` link to it instead of listing the types. **Keep that anchor stable:** the Flow & Paywall
   Builder's **Publish changes?** dialog banner ("Answers won't go to Adapty analytics") is planned to link to it once
@@ -771,8 +772,8 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   never blocks), and, once turned on, how many questions won't reach analytics. Issues warnings for untracked
   questions show only while collection is on. The **Answers** tab shows "Answer collection is off for this
   flow" with **Open builder** for a version published with collection off; such a version offers no questions
-  to the funnel's answer filters or split. Owners: `flow-answers#turn-answer-collection-on-or-off` (the switch
-  steps and the Publish reminder), `builder-save-publish` (one paragraph pointing there). Ripple: the privacy
+  to the funnel's answer filters or split. Owners: `flow-answers#set-up-answer-collection`, with `#turn-on-answer-collection` (the switch
+  steps and the Publish reminder) and `#turn-off-answer-collection`, `builder-save-publish` (one paragraph pointing there). Ripple: the privacy
   pages, the seven kids-mode pages and the SDK install pages' privacy paragraph now say off by default and
   "update disclosures before you turn it on".
 - **Answers in flow analytics, revision 6 (documented 2026-12-14, before release; builder and transformer code).**
@@ -800,8 +801,8 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   them among the shared parts. The **Publish changes?** banner and its switch didn't change.
 - **Settled (review, 2026-12-06): answers in flow analytics is new-dashboard only.** The **Answers** tab, the
   funnel's answer filter (several since revision 2) and **Split by answer** exist only in the new dashboard (`new-app.adapty.io`); the
-  current dashboard has none of them. `flow-answers` and `flow-funnel#filter-and-split-by-answer` say so in a
-  `:::note` and keep their new-dashboard screenshots inside those sections, while the rest of `flow-funnel` and
+  current dashboard has none of them. `flow-answers` names the new dashboard inline wherever it points to the tab, and
+  `flow-funnel#filter-and-split-by-answer` says so in a `:::note`, and keep their new-dashboard screenshots inside those sections, while the rest of `flow-funnel` and
   `flow-metrics` still shows the current dashboard (two tabs, **Add filter**, **Filter metrics by install
   date** checkbox). Answers are complete in the report about 15–20 minutes after users give them (screen
   events arrive about 15 minutes late); the docs say "about 20 minutes".

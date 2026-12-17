@@ -282,7 +282,7 @@ core in-app paywall/subscription product.
 | mail-profiles | — | marketer | 14 | tutorial |
 | mail-segments | — | marketer | 7 | tutorial |
 | mail-send-data-via-api | — | marketer | 7 | tutorial |
-| mail-sending-domain | — | marketer | 20 | tutorial |
+| mail-sending-domain | — | marketer | 19 | tutorial |
 | mail-skill | — | — | 4 | tutorial |
 | mail-suppression | — | marketer | 13 | tutorial |
 | mail-testing | — | marketer | 6 | tutorial |

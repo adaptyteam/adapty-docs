@@ -152,7 +152,7 @@ The delta from `scope.md` here is almost entirely one exception and two boundari
 | initial_ios | entry | dev | 1 | tutorial |
 | refund-saver | — | dev | 17 | tutorial |
 | set-up-app-store-connect | — | dev | 8 | tutorial |
-| troubleshoot-app-store-integration | — | dev | 6 | tutorial |
+| troubleshoot-app-store-integration | — | dev | 7 | tutorial |
 <!-- /mill:auto -->
 ## Reader jobs
 
@@ -211,7 +211,7 @@ step. `troubleshoot-app-store-integration` is symptom-first and routes back into
 
 - **Quiz answers privacy wording is pending legal/product approval (2026-12-06).** With quiz answers
   analytics on by default (superseded 2026-12-11: answer collection is now off by default, and the page says
-  to update the disclosures before turning it on in a flow or in the Publish dialog), `apple-app-privacy` no longer says Adapty collects no user content: it proposes **User Content › Other User Content** (and `NSPrivacyCollectedDataTypeOtherUserContent` in the manifest), linked only with `customerUserId`, purpose
+  to update the disclosures before turning it on in a flow or in the Publish dialog), `apple-app-privacy` no longer says Adapty collects no user content: it proposes **User Content › Other User Content** (and `NSPrivacyCollectedDataTypeOtherUserContent` in the manifest), with linking decided by Apple's definition of data linked to the user (no longer tied to `customerUserId`), purpose
   Analytics, plus health/fitness or another listed type when a question asks for it, and points to the
   builder switch. The category choice and the "required" answer are proposals; confirm them
   before release.

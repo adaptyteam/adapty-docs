@@ -40,7 +40,7 @@ integration.
 | migrate-to-adapty-from-another-solutions | entry | dev | 3 | tutorial |
 | migration-from-revenuecat | migration | dev | 23 | tutorial |
 | migration-from-superwall | migration | dev | 17 | tutorial |
-| observer-vs-full-mode | — | dev | 3 | tutorial |
+| observer-vs-full-mode | — | dev | 4 | tutorial |
 <!-- /mill:auto -->
 ## Reader jobs
 

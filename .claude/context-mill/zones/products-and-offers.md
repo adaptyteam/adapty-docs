@@ -194,7 +194,7 @@ source id is named.
 | create-virtual-currency | — | marketer | 4 | tutorial |
 | delete-product | — | marketer | 0 | tutorial |
 | edit-product | — | marketer | 5 | tutorial |
-| google-play-offers | — | marketer | 1 | tutorial |
+| google-play-offers | — | marketer | 2 | tutorial |
 | grant-initial-balance | — | marketer | 4 | tutorial |
 | offers | entry | marketer | 1 | tutorial |
 | offers-in-stores | entry | marketer | 0 | tutorial |

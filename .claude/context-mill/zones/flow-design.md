@@ -57,16 +57,16 @@ article for platform X" as a gap — coverage review isn't in scope for this too
 | add-flow-remote-config-locale | — | marketer | 4 | tutorial |
 | add-paywall-locale-in-adapty-paywall-builder | — | marketer | 21 | tutorial |
 | builder-containers | — | marketer | 15 | tutorial |
-| builder-element-states | — | marketer | 12 | tutorial |
+| builder-element-states | — | marketer | 13 | tutorial |
 | builder-elements | entry | marketer | 20 | tutorial |
 | builder-inputs-and-forms | — | marketer | 8 | tutorial |
 | builder-number-picker | how-to | marketer, dev | 8 | tutorial |
 | builder-reusable-styles | — | — | 8 | tutorial |
 | builder-reviews-and-testimonials | — | marketer | 5 | tutorial |
 | builder-styling | — | marketer | 22 | tutorial |
-| builder-tabs | — | marketer | 5 | tutorial |
+| builder-tabs | — | marketer | 6 | tutorial |
 | builder-toggles | — | marketer | 4 | tutorial |
-| custom-media | — | marketer | 9 | tutorial |
+| custom-media | — | marketer | 10 | tutorial |
 | flow-analytics-ids | — | — | 6 | tutorial |
 | flow-layouts | — | marketer, dev | 18 | tutorial |
 | flow-selectable-elements | entry | marketer | 6 | tutorial |
@@ -76,7 +76,7 @@ article for platform X" as a gap — coverage review isn't in scope for this too
 | onboarding-text | entry | marketer | 10 | tutorial |
 | paywall-buttons | — | marketer | 6 | tutorial |
 | paywall-dark-mode | — | marketer | 8 | tutorial |
-| paywall-head-picture | — | marketer | 13 | tutorial |
+| paywall-head-picture | — | marketer | 11 | tutorial |
 | paywall-layout-and-products | — | marketer | 13 | tutorial |
 | paywall-localization | entry | marketer | 0 | tutorial |
 | reuse-flow-elements | — | marketer | 8 | tutorial |
@@ -292,7 +292,8 @@ articles in this zone are plausible and one is right.
 
 - **Published claims made wrong by quiz answers analytics (corrected 2026-12-06, ahead of release).**
   `builder-number-picker` said "The flow doesn't send the number to Adapty"; Number pickers now send it to
-  Adapty analytics by default (section **See the numbers in Adapty analytics**). `flow-analytics-ids` said
+  Adapty analytics once answer collection is on for the flow and a new version is published (off by default;
+  section **See the numbers in Adapty analytics**). `flow-analytics-ids` said
   nothing in the builder flags a group with missing or duplicate option IDs; the **Issues** panel now does,
   but only while answer collection is on and the question sends answers. The Number picker's restated facts
   (see Ripple rules) gain one more: it sends its number to Adapty analytics. Owner of the feature: `flow-answers`
