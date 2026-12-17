@@ -262,47 +262,93 @@ A dry run evaluates the conditions and logs what the rule would do without touch
 
 ## Add keywords to the keyword autopilot
 
-Add keywords to [Ads Autopilot](ads-manager-autopilot) with a target cost per paying user. Ads Autopilot then keeps the bid of each keyword at the level where the cost per paying user meets the target. To add one keyword, run `enroll`. To add every supported keyword of an ad group or campaign at once, run `bulk-enroll`. To set up keyword bids and campaign budgets step by step, follow [Set up Ads Autopilot with your AI agent or the CLI](ads-manager-autopilot-agent-setup).
+Add keywords to [Ads Autopilot](ads-manager-autopilot) with a target cost per paying user. Ads Autopilot then raises or lowers the bid of each keyword to keep the cost per paying user near the target. To add one keyword, run the `enroll` command. To add keywords from an ad group, a campaign, or a list, run the `bulk-enroll` command.
+
+To set up keyword bids and campaign budgets step by step, follow [Set up Ads Autopilot with your AI agent or the CLI](ads-manager-autopilot-agent-setup).
 
 [Keyword autopilot](developer-cli-ads-manager-reference#keyword-autopilot) in the CLI reference lists every flag of the `keyword-autopilot` commands.
 
 ### Add one keyword
 
-First, find the keyword in its ad group. The `internal_id` of the keyword is the targeting keyword ID that `enroll` takes:
+First, find the keyword in its ad group. The `internal_id` property of the keyword is the targeting keyword ID that the `enroll` command takes:
 
 ```bash
 adapty asa keywords list --ad-group <ad-group-id> --search "photo editor"
 ```
 
-To find out whether Ads Autopilot supports the keyword, run `eligibility` with its targeting keyword ID. With `--target-cpp`, the command also prints the [max bid](ads-manager-autopilot-how-it-works#max-bid) that Ads Autopilot would calculate for the keyword:
+To find out whether Ads Autopilot supports the keyword, run the `eligibility` command with its targeting keyword ID. With the `--target-cpp` flag, the command also prints the [max bid](ads-manager-autopilot-how-it-works#max-bid) that Ads Autopilot would calculate for the keyword:
 
 ```bash
 adapty asa keyword-autopilot eligibility --targeting-keyword <targeting-keyword-id> --target-cpp 12.50
 ```
 
-`eligibility` refuses the keywords of a campaign that targets several countries, uses Maximize Conversions, or shows ads outside App Store search results.
+The `eligibility` command refuses the keywords of a campaign that targets several countries, uses Maximize Conversions, or shows ads outside App Store search results.
 
-Then add the keyword with `enroll`. In `--target-cpp`, pass your target cost per paying user, in the currency of your Apple Ads account:
+For an eligible keyword, the `economics_source` property shows where Ads Autopilot takes the [conversion rates](ads-manager-autopilot-how-it-works#countries-with-too-little-data) of the keyword from:
+
+- `country`: The rates come from the data of your app in the country of the keyword. Ads Autopilot calculates the max bid itself.
+- `app_average`: The country has too little data. The rates are the averages of your app across all countries, lowered by a safety factor. You set the max bid yourself, in the `--cap` flag of the `enroll` command. To use the max bid that Ads Autopilot recommends, copy the `default_cap` value from the output.
+
+To add a keyword in a country with enough data, run the `enroll` command. In the `--target-cpp` flag, pass your target cost per paying user, in the currency of your Apple Ads account:
 
 ```bash
 adapty asa keyword-autopilot enroll --targeting-keyword <targeting-keyword-id> --target-cpp 12.50
 ```
 
-When a script runs `enroll` for a keyword that Ads Autopilot already manages, the command returns `409`. The keyword keeps its target and status, so the script can skip it.
+If the `eligibility` command returns the `economics_unavailable` reason, neither the country nor your app as a whole has enough data. The `enroll` command still adds such a keyword when you pass your own conversion rates and a max bid in the following flags:
+
+- `--cr2-prior`: The share of installs that start a trial.
+- `--cr3-country`: The share of trials that convert to paid subscriptions.
+- `--cap`: Your max bid for the keyword.
+
+Enter each rate as a decimal greater than 0 and no greater than 1. This example uses a 15% install-to-trial rate, a 30% trial-to-paid rate, and a max bid of `0.40`.
+
+```bash
+adapty asa keyword-autopilot enroll --targeting-keyword <targeting-keyword-id> --target-cpp 12.50 --cap 0.40 --cr2-prior 0.15 --cr3-country 0.30
+```
+
+When a script runs the `enroll` command for a keyword that Ads Autopilot already manages, the command returns the `409` error. The keyword keeps its target and status, so the script can skip it.
 
 Ads Autopilot doesn't change the bid right after you add the keyword. Ads Autopilot sets the first bid at the next keyword check, within a few hours. Ads Autopilot doesn't set the bid of a paused keyword, or of a keyword in a paused campaign, until the keyword and its campaign are both active in Apple Ads. Until then, the keyword has `enabled: false` and `disabled_reason: awaiting_activation`.
 
 ### Add every keyword of an ad group
 
-To add every supported keyword of an ad group, run `bulk-enroll` with the ad group ID. To add every supported keyword of a campaign, pass `--campaign` instead of `--ad-group`:
+To add every supported keyword of an ad group, run the `bulk-enroll` command with the ad group ID. To add every supported keyword of a campaign, pass the `--campaign` flag instead of the `--ad-group` flag:
 
 ```bash
 adapty asa keyword-autopilot bulk-enroll --ad-group <ad-group-id> --target-cpp 12.50
 ```
 
-When `bulk-enroll` finishes, it prints how many keywords it added and skipped, with the reason for each skip. To read this result again later, run `bulk-status` with the operation ID of `bulk-enroll`.
+When the `bulk-enroll` command finishes, it prints how many keywords it added and skipped, with the reason for each skip. To read this result again later, run the `bulk-status` command with the operation ID that the `bulk-enroll` command printed.
+
+With the `--ad-group` or `--campaign` flag, you can't set a max bid for each keyword. Ads Autopilot skips the keywords that need a max bid from you, with the `cap_required` reason. To add these keywords, [add them as a list](#add-a-list-of-keywords), with a `cap` property for each keyword.
 
 Your company can add a limited number of keywords to Ads Autopilot. When an ad group has more supported keywords than the limit allows, Ads Autopilot adds the keywords that cost you the most over the last 28 days.
+
+### Add a list of keywords
+
+To set a max bid or target for each keyword separately, use the `--keywords-file` flag instead of the `--ad-group` or `--campaign` flag.
+
+In `keywords.json`, save a JSON array of 1 to 200 keywords, each keyword once. For each keyword, set the `targeting_keyword_internal_id` property to the `internal_id` of the keyword from the [`keywords list`](developer-cli-ads-manager-reference#adapty-asa-keywords-list) command. The `cap` and `target_cpp` properties are optional. A `cap` value must be at least `0.01`, and Adapty rounds it to cents.
+
+```json
+[
+  {"targeting_keyword_internal_id": "<targeting-keyword-id-1>", "cap": "0.40"},
+  {"targeting_keyword_internal_id": "<targeting-keyword-id-2>", "target_cpp": "8.00"}
+]
+```
+
+```bash
+adapty asa keyword-autopilot bulk-enroll --keywords-file keywords.json --target-cpp 12.50
+```
+
+In this example, Ads Autopilot bids at most `0.40` on the first keyword during the learning phase. The first keyword uses the target cost per paying user from the `--target-cpp` flag, `12.50`. The second keyword uses its own target cost, `8.00`. If you [set a target for the app and country](developer-cli-ads-manager-reference#adapty-asa-budget-autopilot-set-target), Ads Autopilot uses that target for both keywords instead.
+
+The second keyword has no max bid in the file. When the country of this keyword has enough data, Ads Autopilot calculates the max bid. When the country has too little data, Ads Autopilot skips the keyword with the `cap_required` reason. To add the keyword in this case, give it a `cap` property.
+
+To give your own conversion rates to every keyword in the list, pass the install-to-trial rate in the `--cr2-prior` flag and the trial-to-paid rate in the `--cr3-country` flag. Ads Autopilot then uses your rates for every keyword, even in countries with enough data. With your rates, you set each max bid yourself, so give every keyword a `cap` property.
+
+To pass the list through standard input, use `--keywords-file - --yes`. The `--yes` flag skips the confirmation prompt, so review the list first.
 
 ### See the status and decisions of a keyword
 
@@ -312,14 +358,14 @@ To see the status of the keyword, list the keywords that Ads Autopilot manages:
 adapty asa keyword-autopilot list
 ```
 
-In this list, the `status` of a new keyword is `ramp`: Ads Autopilot raises the bid step by step until the keyword receives impressions. The [status table](developer-cli-ads-manager-reference#keyword-autopilot-statuses) lists the other values.
+In this list, the `status` property of a new keyword is `ramp`: Ads Autopilot raises the bid step by step until the keyword receives impressions. The [status table](developer-cli-ads-manager-reference#keyword-autopilot-statuses) lists the other values.
 
 Each row has two IDs:
 
-- **Targeting keyword ID** (`targeting_keyword_internal_id`): Identifies the keyword in Apple Ads. Only `eligibility` and `enroll` take it.
-- **Autopilot keyword ID** (`internal_id`): Identifies the keyword in Ads Autopilot. `get`, `decisions`, and `unenroll` take it.
+- **Targeting keyword ID** (`targeting_keyword_internal_id`): Identifies the keyword in Apple Ads. For the `eligibility` and `enroll` commands, pass the ID in the `--targeting-keyword` flag. For the `bulk-enroll` command, put the ID in the JSON file.
+- **Autopilot keyword ID** (`internal_id`): Identifies the keyword in Ads Autopilot. The `get`, `decisions`, and `unenroll` commands take it.
 
-To see the settings and recent results of the keyword, pass its autopilot keyword ID to `get`. To see what the autopilot changed and why, pass the same ID to `decisions`:
+To see the settings and recent results of the keyword, pass its autopilot keyword ID to the `get` command. To see what the autopilot changed and why, pass the same ID to the `decisions` command:
 
 ```bash
 adapty asa keyword-autopilot decisions --keyword <autopilot-keyword-id>
@@ -327,7 +373,7 @@ adapty asa keyword-autopilot decisions --keyword <autopilot-keyword-id>
 
 ### Stop Ads Autopilot for a keyword
 
-To stop Ads Autopilot for the keyword, run `keyword-autopilot unenroll` with its autopilot keyword ID. The keyword autopilot then stops changing the keyword, but doesn't undo the changes that already reached Apple Ads.
+To stop Ads Autopilot for the keyword, run the `keyword-autopilot unenroll` command with its autopilot keyword ID. The keyword autopilot then stops changing the keyword, but doesn't undo the changes that already reached Apple Ads.
 
 ### Switch between Preview and Live mode
 
@@ -336,7 +382,7 @@ Keyword bids and campaign budgets each have two modes, set for each app:
 - **Preview** (`dry_run`): Ads Autopilot suggests new bids and budgets, but changes nothing in Apple Ads.
 - **Live** (`live`): Ads Autopilot applies new bids and budgets in Apple Ads, and pauses keywords and campaigns.
 
-Keyword bids and campaign budgets start in **Preview** mode. To turn on campaign budgets, run [`budget-autopilot enroll`](developer-cli-ads-manager-reference#adapty-asa-budget-autopilot-enroll). To switch the mode of one app from the CLI, run [`keyword-autopilot update`](developer-cli-ads-manager-reference#adapty-asa-keyword-autopilot-update) or [`budget-autopilot update`](developer-cli-ads-manager-reference#adapty-asa-budget-autopilot-update) with `--mode` and `--adam-id`. To switch every app, pass `--all-apps` instead of `--adam-id`.
+Keyword bids and campaign budgets start in **Preview** mode. To turn on campaign budgets, run the [`budget-autopilot enroll`](developer-cli-ads-manager-reference#adapty-asa-budget-autopilot-enroll) command. To switch the mode of one app from the CLI, run the [`keyword-autopilot update`](developer-cli-ads-manager-reference#adapty-asa-keyword-autopilot-update) or [`budget-autopilot update`](developer-cli-ads-manager-reference#adapty-asa-budget-autopilot-update) command with the `--mode` and `--adam-id` flags. To switch every app, pass the `--all-apps` flag instead of `--adam-id`.
 
 ## Re-run scripts safely
 
