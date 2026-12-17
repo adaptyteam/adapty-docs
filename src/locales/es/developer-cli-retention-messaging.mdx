@@ -283,7 +283,31 @@ Repetir la misma acción de estado deja el mensaje en su estado actual. La CLI n
 
 Si dos mensajes predeterminados comparten un producto en el mismo entorno, desactiva el predeterminado habilitado antes de activar el otro.
 
-En apps con audiencias, Adapty mantiene las asignaciones de audiencia al reactivar una promo. Si la promo no tiene ninguna audiencia asignada, Adapty crea una audiencia **Everyone** al final de la lista, antes de la fila **Fallback**. Una audiencia pausada cuenta como una asignación.
+## Corregir un envío fallido o un rechazo \{#fix-a-failed-send-or-a-rejection\}
+
+Para listar los mensajes con un envío fallido o un rechazo en cualquier idioma o imagen, ejecuta:
+
+```bash
+adapty retention-messaging messages list --app <app-id> --mode production --status needs_action
+```
+
+`needs_action` también devuelve mensajes listos e inactivos. Añade `--active` solo para mensajes habilitados, o `--inactive` solo para mensajes deshabilitados.
+
+Antes de corregir un mensaje, léelo con `messages get`. Luego elige la acción:
+
+| Problema | Comando | Resultado |
+|---|---|---|
+| Un envío falló (`send_failed`) | `messages retry <message-id>` | Reenvía los textos, imágenes y asignaciones de productos de mensaje predeterminado que fallaron. El contenido no cambia. Si `send_failed_reason` es `apple_limit`, el envío puede volver a fallar hasta que Apple tenga capacidad para el mensaje. |
+| Apple rechazó un texto o una imagen, y el contenido es correcto | `messages resubmit <message-id>` | Reenvía todos los textos e imágenes rechazados, y todos los textos que esperan una imagen rechazada. Apple puede rechazar el mismo contenido de nuevo. |
+| Apple rechazó un texto o una imagen, y el contenido necesita un cambio | `messages update <message-id>` | Envía el contenido corregido. Consulta [Cambiar un mensaje](#change-a-message). |
+| Conservar el texto publicado de un idioma | `messages discard-locale <message-id> <locale>` | Descarta la edición pendiente de ese idioma. Un idioma sin versión publicada se elimina del mensaje. No puedes descartar `en-US` si no tiene versión publicada. |
+| Conservar las imágenes publicadas | `messages discard-images <message-id>` | Restaura la imagen de cabecera y los iconos de viñeta publicados en todos los idiomas. Las ediciones de texto se mantienen. |
+
+No se puede deshacer un descarte. Si un idioma está esperando una imagen rechazada (`blocked_by_image`), corrige la imagen, no el texto.
+
+Una acción deja un mensaje inactivo tal como está. Si el mensaje no tiene nada que corregir, la acción no cambia nada y no devuelve ningún error. Para verificar el resultado, vuelve a leer el mensaje con `messages get` y compara los estados. Lee el mensaje de nuevo antes de ejecutar la siguiente acción.
+
+Para aplicaciones con audiencias, Adapty conserva las asignaciones de audiencia cuando reactivas una promo. Si la promo no tiene ninguna audiencia asignada, Adapty crea una audiencia **Everyone** al final de la lista, antes de la fila **Fallback**. Una audiencia pausada cuenta como una asignación.
 
 ## Encontrar productos y ofertas \{#find-products-and-offers\}
 
@@ -318,14 +342,18 @@ adapty retention-messaging plan-switches suggest <product-id> --app <app-id>
 
 ## Confirmación en scripts y agentes \{#confirmation-in-scripts-and-agents\}
 
-Estos comandos cambian a dónde Apple envía los mensajes de solicitud o qué mensajes puede devolver Adapty. Las mismas reglas de aprobación se aplican en `sandbox` y `production`:
+Estos comandos modifican el destino al que Apple envía mensajes o los mensajes que Adapty puede devolver. Las mismas reglas de aprobación se aplican en `sandbox` y `production`:
 
 - `realtime-url configure`
 - `messages create`
 - `messages update`
 - `messages set-status`
+- `messages retry`
+- `messages resubmit`
+- `messages discard-locale`
+- `messages discard-images`
 
-La CLI utiliza las siguientes reglas:
+El CLI utiliza las siguientes reglas:
 
 | Cómo se ejecuta el comando | Qué ocurre |
 |---|---|
@@ -376,8 +404,9 @@ Con `--json`, el error devuelve el `error_code`:
 
 Tras un error de red (código de salida 5) o un error de servidor (HTTP 5xx, código de salida 4), es posible que Adapty ya haya guardado el mensaje. La CLI no reintenta automáticamente. Antes de repetir la solicitud, verifica el resultado en la misma app:
 
-- **Después de `messages create`**: En el entorno original, ejecuta `messages list` con `--search "<name>" --page-size 100`. Usa el nombre exacto del mensaje del error (`message_name` en `--json`). Lee todas las páginas hasta `meta.pagination.pages` e inspecciona los resultados con `messages get`. Si Adapty ya creó el mensaje, una segunda solicitud puede crear un duplicado y enviarlo a Apple para revisión. Reintenta solo si ninguno de los resultados es el mensaje que intentaste crear.
-- **Después de `messages update`**: Ejecuta `messages get` con el ID del mensaje original. Compara el estado y contenido actuales con los cambios que pretendías realizar.
+- **Después de `messages create`**: En el entorno original, ejecuta `messages list` con `--search "<name>" --page-size 100`. Usa el nombre exacto del mensaje del error (`message_name` en `--json`). Lee cada página hasta `meta.pagination.pages` e inspecciona los resultados con `messages get`. Si Adapty ya creó el mensaje, una segunda solicitud puede crear un duplicado y enviarlo a Apple para revisión. Reintenta solo si ninguno de los resultados es el mensaje que intentaste crear.
+- **Después de `messages update`**: Ejecuta `messages get` con el ID del mensaje original. Compara el estado actual y el contenido con los cambios que pretendías hacer.
+- **Después de `messages retry`, `messages resubmit`, `messages discard-locale` o `messages discard-images`**: Ejecuta `messages get` con el ID del mensaje original y verifica sus estados. No repitas la acción.
 
 ## Referencia de comandos \{#command-reference\}
 
@@ -410,8 +439,11 @@ Inicia la prueba de rendimiento de Apple en `sandbox`. No acepta otras opciones.
 | `--mode` | Sí | `sandbox` o `production`. |
 | `--search` | No | Parte del nombre, en cualquier formato, o el ID exacto del mensaje. |
 | `--type` | No | `default` o `promo`. |
-| `--state` | No | `in_review`, `live`, `rejected`, o `inactive`. |
-| `--ordering` | No | `name`, `type`, `state`, `products_count`, o `started_at`. Añade `-` antes del campo para invertir el orden. Por defecto: `-started_at`. |
+| `--state` | No | `in_review`, `live`, `rejected` o `inactive`. |
+| `--status` | No | `ready`, `awaiting_review`, `source_rejected`, `send_failed` o `needs_action`. `needs_action` devuelve mensajes con un envío fallido o un rechazo en cualquier idioma o imagen. Los demás valores se aplican solo al inglés (EE. UU.), su texto y sus imágenes. |
+| `--active` | No | Solo mensajes habilitados, incluidos los que están en revisión o rechazados. No se puede combinar con `--inactive`. |
+| `--inactive` | No | Solo mensajes deshabilitados. No se puede combinar con `--active`. |
+| `--ordering` | No | `name`, `type`, `state`, `products_count` o `started_at`. Añade `-` antes del campo para invertir el orden. Por defecto: `-started_at`. |
 | `--page` | No | Número de página. Por defecto: 1. |
 | `--page-size` | No | Mensajes por página, hasta 100. Por defecto: 20. |
 
@@ -448,6 +480,22 @@ Toma el ID del mensaje como argumento.
 |---|---|---|
 | `--action` | Sí | `activate` o `deactivate`. |
 | `--yes`, `-y` | No | Cambia el estado sin preguntar. Requerido con `--json` o en un pipe. |
+
+### `retention-messaging messages retry`
+
+Toma el ID del mensaje como argumento. Reenvía todo lo que no se pudo enviar. Acepta `--yes` (`-y`): ejecuta sin preguntar, requerido con `--json` o en un pipe.
+
+### `retention-messaging messages resubmit`
+
+Toma el ID del mensaje como argumento. Reenvía todo lo que Apple rechazó. Acepta `--yes` (`-y`).
+
+### `retention-messaging messages discard-locale`
+
+Toma como argumentos el ID del mensaje y la configuración regional, por ejemplo `de-DE`. Descarta la edición de texto pendiente de ese idioma. Acepta `--yes` (`-y`).
+
+### `retention-messaging messages discard-images`
+
+Acepta el ID del mensaje como argumento. Restaura las imágenes en vivo en todos los idiomas. Acepta `--yes` (`-y`).
 
 ### `retention-messaging products suggest`
 

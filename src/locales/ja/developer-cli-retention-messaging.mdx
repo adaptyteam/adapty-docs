@@ -279,11 +279,35 @@ adapty retention-messaging messages set-status <message-id> --app <app-id> --act
 - **`activate`**: メッセージを有効にします。Apple がすでに英語（U.S.）バージョンを承認済みの場合、Adapty はすぐにメッセージを `live` に設定できます。ライブメッセージは、リクエスト内のサブスクリプションの条件を満たす必要があります。[Adapty が Apple 向けにメッセージを選択する方法](retention-messaging-audiences#how-adapty-selects-a-message)を参照してください。
 - **`deactivate`**: Adapty が Apple にメッセージを返すのを停止します。Apple がレビュー中でもメッセージを無効化できます。無効化前の結果は Adapty に保持されます。
 
-同じステータスアクションを繰り返しても、メッセージは現在の状態のままです。CLI にはメッセージを削除するコマンドはありません。
+同じステータスアクションを繰り返しても、メッセージは現在の状態のままです。CLIにはメッセージを削除するコマンドはありません。
 
-同じ環境内の 2 つのデフォルトメッセージが同じプロダクトを共有している場合、もう一方を有効化する前に、有効になっているデフォルトを無効化してください。
+同じ環境内で2つのデフォルトメッセージが同じプロダクトを共有している場合は、もう一方をアクティブにする前に、有効になっているデフォルトを無効化してください。
 
-オーディエンスが設定されたアプリでは、プロモーションを再アクティブ化してもオーディエンスの割り当ては保持されます。プロモーションにオーディエンスが割り当てられていない場合、Adapty は **Fallback** 行の直前のリストの末尾に **Everyone** オーディエンスを作成します。一時停止中のオーディエンスも割り当てとして扱われます。
+## 送信失敗または却下を修正する \{#fix-a-failed-send-or-a-rejection\}
+
+言語または画像の送信失敗や却下があるメッセージを一覧表示するには、次のコマンドを実行します：
+
+```bash
+adapty retention-messaging messages list --app <app-id> --mode production --status needs_action
+```
+
+`needs_action` は、準備完了および非アクティブなメッセージも返します。有効なメッセージのみを表示するには `--active` を、無効なメッセージのみを表示するには `--inactive` を追加してください。
+
+メッセージを修正する前に、`messages get` で内容を確認してください。その後、実行するアクションを選択します：
+
+| 問題 | コマンド | 結果 |
+|---|---|---|
+| 送信失敗（`send_failed`）が発生した | `messages retry <message-id>` | 失敗したテキスト、画像、デフォルトメッセージのプロダクト割り当てを再送信します。内容は変わりません。`send_failed_reason` が `apple_limit` の場合、Apple に処理の余裕ができるまで再度失敗することがあります。 |
+| Apple がテキストまたは画像を拒否したが、内容は正しい | `messages resubmit <message-id>` | 拒否されたすべてのテキストと画像、および拒否された画像を待っているテキストを再送信します。Apple が同じ内容を再度拒否する場合があります。 |
+| Apple がテキストまたは画像を拒否し、内容を修正する必要がある | `messages update <message-id>` | 修正した内容を送信します。[メッセージの変更](#change-a-message)を参照してください。 |
+| 特定言語のライブテキストをそのまま保持する | `messages discard-locale <message-id> <locale>` | その言語の保留中の編集を破棄します。ライブバージョンのない言語はメッセージから削除されます。ライブバージョンがない場合、`en-US` を破棄することはできません。 |
+| ライブ画像をそのまま保持する | `messages discard-images <message-id>` | すべての言語のライブヘッダー画像とbulletアイコンを復元します。テキストの編集内容は保持されます。 |
+
+破棄は取り消せません。言語が拒否された画像（`blocked_by_image`）を待っている場合は、テキストではなく画像を修正してください。
+
+アクションは非アクティブなメッセージを非アクティブのままにします。メッセージに修正すべき点がない場合、アクションは何も変更せずエラーも返しません。結果を確認するには、`messages get` でメッセージを再度読み取り、ステータスを比較してください。次のアクションを実行する前に、メッセージを再度読み取ってください。
+
+オーディエンスが設定されたアプリでは、プロモを再アクティブ化した際に、Adaptyはオーディエンスの割り当てを維持します。プロモにオーディエンスが割り当てられていない場合、Adaptyは**Fallback**行の前のリスト下部に**Everyone**オーディエンスを作成します。一時停止中のオーディエンスも割り当てとしてカウントされます。
 
 ## プロダクトとオファーを探す \{#find-products-and-offers\}
 
@@ -316,16 +340,20 @@ adapty retention-messaging plan-switches suggest <product-id> --app <app-id>
 
 `plan-switches suggest` を使用するには、アプリ設定に [App Store Connect APIキー](app-store-connect-api-key) が必要です。オファーまたはプランの `store_id` をプロダクトの `association` に設定してください。
 
-## スクリプトやエージェントでの確認 \{#confirmation-in-scripts-and-agents\}
+## スクリプトとエージェントでの確認 \{#confirmation-in-scripts-and-agents\}
 
-これらのコマンドは、Apple がメッセージをリクエストする場所や、Adapty が返せるメッセージを変更します。同じ承認ルールが `sandbox` と `production` の両方に適用されます：
+これらのコマンドは、Appleがメッセージをリクエストする場所や、Adaptyが返せるメッセージを変更します。同じ承認ルールが `sandbox` と `production` の両方に適用されます：
 
 - `realtime-url configure`
 - `messages create`
 - `messages update`
 - `messages set-status`
+- `messages retry`
+- `messages resubmit`
+- `messages discard-locale`
+- `messages discard-images`
 
-CLI は以下のルールを使用します：
+CLIは以下のルールを使用します：
 
 | コマンドの実行方法 | 動作内容 |
 |---|---|
@@ -376,8 +404,9 @@ CLI は以下のルールを使用します：
 
 ネットワークエラー（終了コード 5）またはサーバーエラー（HTTP 5xx、終了コード 4）が発生した場合、Adapty はすでにメッセージを保存している可能性があります。CLI は自動的に再試行しません。リクエストを再度実行する前に、同じアプリで結果を確認してください：
 
-- **`messages create` 実行後**: 元の環境で `messages list` を `--search "<name>" --page-size 100` オプションを付けて実行します。エラーに含まれる正確なメッセージ名（`--json` の `message_name`）を使用してください。`meta.pagination.pages` までの全ページを読み、`messages get` で結果を確認します。Adapty がすでにメッセージを作成していた場合、2回目のリクエストで重複が作成され、Apple のレビューに送信される可能性があります。作成しようとしたメッセージが結果に存在しない場合のみ再試行してください。
-- **`messages update` 実行後**: 元のメッセージ ID を使って `messages get` を実行します。現在の状態と内容を、意図した変更内容と比較してください。
+- **`messages create` の後**: 元の環境で `--search "<name>" --page-size 100` を付けて `messages list` を実行します。エラーに含まれるメッセージ名（`--json` の `message_name`）を正確に使用してください。`meta.pagination.pages` までの全ページを読み込み、`messages get` で結果を確認します。Adapty がすでにメッセージを作成していた場合、2 回目のリクエストで重複が作成され、Apple のレビューに送信される可能性があります。作成しようとしたメッセージが結果に存在しない場合のみ、リトライしてください。
+- **`messages update` の後**: 元のメッセージ ID を使って `messages get` を実行します。現在の状態と内容を、意図した変更と比較してください。
+- **`messages retry`、`messages resubmit`、`messages discard-locale`、または `messages discard-images` の後**: 元のメッセージ ID を使って `messages get` を実行し、ステータスを確認します。操作を繰り返さないでください。
 
 ## コマンドリファレンス \{#command-reference\}
 
@@ -411,6 +440,9 @@ Apple のパフォーマンステストを`sandbox`で開始します。他の�
 | `--search` | いいえ | 名前の一部（大文字・小文字不問）、またはメッセージIDの完全一致。 |
 | `--type` | いいえ | `default` または `promo`。 |
 | `--state` | いいえ | `in_review`、`live`、`rejected`、または `inactive`。 |
+| `--status` | いいえ | `ready`、`awaiting_review`、`source_rejected`、`send_failed`、または `needs_action`。`needs_action` は、いずれかの言語または画像で送信失敗または拒否があるメッセージを返します。その他の値は英語（米国）のテキストおよび画像にのみ適用されます。 |
+| `--active` | いいえ | 審査中または拒否されたメッセージを含む、有効なメッセージのみ。`--inactive` と組み合わせることはできません。 |
+| `--inactive` | いいえ | 無効なメッセージのみ。`--active` と組み合わせることはできません。 |
 | `--ordering` | いいえ | `name`、`type`、`state`、`products_count`、または `started_at`。逆順にするにはフィールド名の前に `-` を付けます。デフォルト: `-started_at`。 |
 | `--page` | いいえ | ページ番号。デフォルト: 1。 |
 | `--page-size` | いいえ | 1ページあたりのメッセージ数（最大100）。デフォルト: 20。 |
@@ -448,6 +480,22 @@ Apple のパフォーマンステストを`sandbox`で開始します。他の�
 |---|---|---|
 | `--action` | はい | `activate` または `deactivate`。 |
 | `--yes`, `-y` | いいえ | 確認なしでステータスを変更します。`--json` 使用時またはパイプ経由の場合は必須です。 |
+
+### `retention-messaging messages retry`
+
+メッセージIDを引数として受け取ります。送信に失敗したすべてのメッセージを再送信します。`--yes`（`-y`）オプションを指定すると確認なしで実行されます。`--json`使用時またはパイプ経由の場合は必須です。
+
+### `retention-messaging messages resubmit`
+
+メッセージIDを引数として受け取ります。Appleが拒否したすべてのメッセージを再送信します。`--yes`（`-y`）オプションを使用できます。
+
+### `retention-messaging messages discard-locale`
+
+メッセージIDとロケール（例：`de-DE`）を引数として受け取ります。そのロケールの未確定テキスト編集を破棄します。`--yes`（`-y`）を指定できます。
+
+### `retention-messaging messages discard-images`
+
+メッセージIDを引数として受け取ります。すべての言語のライブ画像を復元します。`--yes`（`-y`）オプションを使用できます。
 
 ### `retention-messaging products suggest`
 

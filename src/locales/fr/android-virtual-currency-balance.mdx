@@ -1,0 +1,110 @@
+---
+title: "Lire les soldes de monnaie virtuelle dans le SDK Android"
+description: "Lisez le solde de monnaie virtuelle de chaque utilisateur depuis le profil Adapty dans votre application Android, et gardez le solde affiché à jour après les achats et dépenses."
+metadataTitle: "Lire les soldes de monnaie virtuelle | SDK Android | Documentation Adapty"
+---
+
+Si votre application utilise des [monnaies virtuelles](virtual-currencies), le profil Adapty de chaque utilisateur inclut son solde dans chaque devise. Pour afficher le solde dans votre application, par exemple à côté d'une action dont le coût est en crédits, lisez-le depuis le profil. L'application n'a pas besoin d'appeler votre backend pour cela.
+
+Le SDK lit uniquement les soldes. Pour octroyer ou dépenser des crédits, votre backend appelle l'API côté serveur.
+
+## Avant de commencer \{#before-you-start\}
+
+- Mettez à jour votre application vers Adapty Android SDK 4.8.0 ou version ultérieure. Les versions antérieures du SDK ne lisent pas les soldes.
+- [Créez une devise virtuelle](create-virtual-currency) et associez-la aux produits qui accordent des crédits.
+- [Identifiez les utilisateurs](android-identifying-users) qui se connectent. Un solde appartient à un profil, donc le solde d'un utilisateur anonyme reste sur l'installation où il l'a obtenu. Voir [Soldes, profils et appareils](virtual-currency-balance#balances-profiles-and-devices).
+
+## Lire le solde \{#read-the-balance\}
+
+`profile.virtualCurrencies` est une map indexée par code de devise. La propriété `available` de chaque valeur indique le nombre de crédits que l'utilisateur peut dépenser :
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers
+Adapty.getProfile { result ->
+    when (result) {
+        is AdaptyResult.Success -> {
+            val tokens = result.value.virtualCurrencies["TOKENS"]?.available
+
+            if (tokens != null) {
+                // afficher le solde
+            } else {
+                // pas de solde dans le profil : masquer le solde ou afficher un espace réservé
+            }
+        }
+        is AdaptyResult.Error -> {
+            // gérer l'erreur
+        }
+    }
+}
+```
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers
+Adapty.getProfile(result -> {
+    if (result instanceof AdaptyResult.Success) {
+        AdaptyProfile profile = ((AdaptyResult.Success<AdaptyProfile>) result).getValue();
+        AdaptyVirtualCurrencyBalance tokens = profile.getVirtualCurrencies().get("TOKENS");
+
+        if (tokens != null) {
+            // afficher tokens.getAvailable()
+        } else {
+            // pas encore de solde dans le profil : masquer le solde ou afficher un placeholder
+        }
+    } else if (result instanceof AdaptyResult.Error) {
+        // gérer l'erreur
+    }
+});
+```
+</TabItem>
+</Tabs>
+
+Un profil reçu par le SDK depuis Adapty liste toutes les devises de votre application. Une devise pour laquelle l'utilisateur n'a pas de crédits affiche une valeur `available` de 0. Avant que le SDK ne reçoive le profil — par exemple, au démarrage de l'application hors ligne — la map peut être vide. Traitez donc une devise manquante comme un solde inconnu, et non comme 0.
+
+Les codes de devise sont sensibles à la casse. Passez chaque code exactement tel qu'il apparaît dans l'onglet **Virtual currency** de la section **Products**, par exemple `TOKENS`.
+
+## Maintenir le solde à jour \{#keep-the-balance-current\}
+
+Le solde dans le profil change à ces moments :
+
+- **Après un achat** : le profil renvoyé par un achat réussi inclut les crédits accordés par cet achat. Si Adapty ne peut pas valider l'achat immédiatement, les crédits arrivent avec un profil ultérieur.
+- **Après tout autre changement** : les renouvellements, remboursements, crédits expirés, dépenses et attributions depuis votre backend, ainsi que les ajustements manuels dans le Dashboard, arrivent dans l'application avec le profil suivant. Lorsque l'application est au premier plan, le SDK récupère le profil depuis Adapty environ une fois par minute. Pour le récupérer immédiatement — par exemple, après que votre backend a dépensé des crédits — appelez `getProfile`.
+
+Pour mettre à jour le solde à l'écran à chaque profil reçu par le SDK, définissez un écouteur de profil. Un profil récupéré via `getProfile` passe également par l'écouteur. L'écouteur ne reçoit pas le profil actuel au moment où vous le définissez, donc appelez `getProfile` une fois pour afficher la première valeur :
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers
+Adapty.setOnProfileUpdatedListener { profile ->
+    // update the access levels, as before
+
+    val tokens = profile.virtualCurrencies["TOKENS"]?.available
+    // show the balance, or a placeholder when tokens is null
+}
+```
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers
+Adapty.setOnProfileUpdatedListener(profile -> {
+    // update the access levels, as before
+
+    AdaptyVirtualCurrencyBalance tokens = profile.getVirtualCurrencies().get("TOKENS");
+    // show the balance, or a placeholder when tokens is null
+});
+```
+</TabItem>
+</Tabs>
+
+Configurez le listener de profil une seule fois. Chaque appel à `setOnProfileUpdatedListener` ajoute un listener, et les listeners précédents continuent de recevoir des profils, même après un appel avec `null`. Si votre application [écoute déjà les mises à jour du statut d'abonnement](android-listen-subscription-changes), lisez le solde dans ce listener. Le SDK appelle le listener sur le thread principal.
+
+## Dépenser le solde \{#spend-the-balance\}
+
+Pour dépenser des crédits, appelez l'API côté serveur depuis votre backend, comme indiqué dans le [guide de démarrage rapide pour la monnaie virtuelle](virtual-currency-quickstart). Déterminez si une dépense a réussi à partir de la réponse de l'API côté serveur, et non du solde dans l'application. Le solde dans l'application provient du dernier profil reçu par le SDK, il peut donc être en retard par rapport au solde dans Adapty — par exemple lorsque l'application est hors ligne ou en arrière-plan. La réponse de l'API est à jour : si l'utilisateur ne peut pas couvrir la dépense, l'API la rejette avec l'erreur `insufficient_balance`.
+
+## Tester le solde \{#test-the-balance\}
+
+Testez les achats de produits de devises avec des [comptes de test Google Play](testing-on-android).

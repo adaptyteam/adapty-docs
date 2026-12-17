@@ -260,66 +260,112 @@ adapty asa automations run <automation-id> --dry-run
 
 ドライランは条件を評価し、Apple Ads を実際には変更せずにルールが何を行うかをログに記録します。実行はすぐには行われずキューに入れられるため、コマンドは実行 ID を表示し、結果は `adapty asa automations runs` に表示されます。
 
-## キーワードをキーワードオートパイロットに追加する \{#add-keywords-to-the-keyword-autopilot\}
+## キーワードオートパイロットにキーワードを追加する \{#add-keywords-to-the-keyword-autopilot\}
 
-[Ads Autopilot](ads-manager-autopilot) に、課金ユーザー1人あたりの目標コストを設定してキーワードを追加します。Ads Autopilot は、課金ユーザー1人あたりのコストが目標値を満たすよう、各キーワードの入札額を自動的に調整します。キーワードを1つ追加するには `enroll` を実行してください。広告グループやキャンペーンのサポートされているキーワードをすべて一括追加するには `bulk-enroll` を実行してください。キーワードの入札額とキャンペーン予算をステップごとに設定するには、[AIエージェントまたはCLIを使ったAds Autopilotのセットアップ](ads-manager-autopilot-agent-setup)を参照してください。
+[Ads Autopilot](ads-manager-autopilot) に、課金ユーザー1人あたりの目標コストを設定してキーワードを追加します。Ads Autopilot は、課金ユーザー1人あたりのコストが目標値に近づくよう、各キーワードの入札額を自動的に調整します。キーワードを1件追加するには `enroll` コマンドを実行します。広告グループ、キャンペーン、またはリストからキーワードをまとめて追加するには `bulk-enroll` コマンドを実行します。
+
+キーワードの入札額とキャンペーン予算をステップごとに設定するには、[AIエージェントまたはCLIでAds Autopilotをセットアップする](ads-manager-autopilot-agent-setup)を参照してください。
 
 [CLIリファレンスのキーワードオートパイロット](developer-cli-ads-manager-reference#keyword-autopilot)には、`keyword-autopilot`コマンドのすべてのフラグが一覧表示されています。
 
 ### キーワードを1つ追加する \{#add-one-keyword\}
 
-まず、広告グループ内でキーワードを検索します。キーワードの `internal_id` は `enroll` が受け取るターゲティングキーワード IDです：
+まず、広告グループ内でキーワードを検索します。キーワードの `internal_id` プロパティが、`enroll` コマンドで使用するターゲティングキーワードIDです：
 
 ```bash
 adapty asa keywords list --ad-group <ad-group-id> --search "photo editor"
 ```
 
-Ads Autopilot がそのキーワードをサポートしているかどうかを確認するには、ターゲティングキーワード ID を指定して `eligibility` を実行します。`--target-cpp` を付けると、Ads Autopilot がそのキーワードに対して計算する[最大入札額](ads-manager-autopilot-how-it-works#max-bid)も表示されます：
+Ads Autopilot がそのキーワードに対応しているかどうかを確認するには、ターゲティングキーワードIDを指定して `eligibility` コマンドを実行します。`--target-cpp` フラグを付けると、Ads Autopilot がそのキーワードに対して算出する[最大入札額](ads-manager-autopilot-how-it-works#max-bid)も表示されます：
 
 ```bash
 adapty asa keyword-autopilot eligibility --targeting-keyword <targeting-keyword-id> --target-cpp 12.50
 ```
 
-`eligibility` は、複数の国をターゲットにしているキャンペーン、Maximize Conversions を使用しているキャンペーン、または App Store 検索結果以外に広告を表示しているキャンペーンのキーワードを拒否します。
+`eligibility` コマンドは、複数の国を対象とするキャンペーン、コンバージョン数の最大化を使用するキャンペーン、または App Store 検索結果以外に広告を表示するキャンペーンのキーワードを拒否します。
 
-次に、`enroll` でキーワードを追加します。`--target-cpp` には、Apple Ads アカウントの通貨で、目標とするユーザー1人あたりの費用を指定します：
+対象となるキーワードの場合、`economics_source` プロパティは、Ads Autopilot がそのキーワードの[コンバージョン率](ads-manager-autopilot-how-it-works#countries-with-too-little-data)をどこから取得するかを示します：
+
+- `country`: このレートは、キーワードが属する国のアプリデータから算出されます。Ads Autopilot が最大入札額を自動的に計算します。
+- `app_average`: その国のデータが不足しています。レートはすべての国にわたるアプリの平均値を安全係数で低下させたものです。最大入札額は `enroll` コマンドの `--cap` フラグで自分で設定します。Ads Autopilot が推奨する最大入札額を使用するには、出力から `default_cap` の値をコピーしてください。
+
+十分なデータがある国にキーワードを追加するには、`enroll` コマンドを実行します。`--target-cpp` フラグには、Apple Ads アカウントの通貨で目標課金ユーザー単価を指定します：
 
 ```bash
 adapty asa keyword-autopilot enroll --targeting-keyword <targeting-keyword-id> --target-cpp 12.50
 ```
 
-Ads Autopilot がすでに管理しているキーワードに対してスクリプトが `enroll` を実行すると、コマンドは `409` を返します。キーワードのターゲットとステータスはそのまま維持されるため、スクリプトはそのキーワードをスキップできます。
+`eligibility` コマンドが `economics_unavailable` を返す場合、その国とアプリ全体のいずれにもデータが不足しています。以下のフラグに独自のコンバージョン率と最大入札額を指定することで、`enroll` コマンドはそのようなキーワードも追加できます：
 
-Ads Autopilot は、キーワードを追加した直後に入札単価を変更しません。Ads Autopilot は、数時間以内に行われる次回のキーワードチェック時に初めて入札単価を設定します。一時停止中のキーワード、または一時停止中のキャンペーン内のキーワードに対しては、キーワードとそのキャンペーンの両方が Apple Ads でアクティブになるまで、Ads Autopilot は入札単価を設定しません。それまでの間、キーワードは `enabled: false` かつ `disabled_reason: awaiting_activation` の状態になります。
+- `--cr2-prior`: インストールからトライアルを開始する割合。
+- `--cr3-country`: トライアルから有料サブスクリプションに転換する割合。
+- `--cap`: キーワードの最大入札額。
+
+各レートは0より大きく1以下の小数で入力してください。この例では、インストールからトライアルへの転換率15%、トライアルから有料への転換率30%、最大入札額`0.40`を使用しています。
+
+```bash
+adapty asa keyword-autopilot enroll --targeting-keyword <targeting-keyword-id> --target-cpp 12.50 --cap 0.40 --cr2-prior 0.15 --cr3-country 0.30
+```
+
+Ads Autopilot がすでに管理しているキーワードに対してスクリプトが `enroll` コマンドを実行すると、コマンドは `409` エラーを返します。キーワードはターゲットとステータスを維持するため、スクリプトはそれをスキップできます。
+
+Ads Autopilot はキーワードを追加した直後に入札額を変更しません。Ads Autopilot は次回のキーワードチェック時（数時間以内）に最初の入札額を設定します。Ads Autopilot は、一時停止中のキーワードや一時停止中のキャンペーン内のキーワードの入札額は、そのキーワードとキャンペーンの両方が Apple Ads でアクティブになるまで設定しません。それまでの間、キーワードは `enabled: false` および `disabled_reason: awaiting_activation` の状態になります。
 
 ### 広告グループのすべてのキーワードを追加する \{#add-every-keyword-of-an-ad-group\}
 
-広告グループのサポートされているすべてのキーワードを追加するには、広告グループIDを指定して `bulk-enroll` を実行します。キャンペーンのサポートされているすべてのキーワードを追加するには、`--ad-group` の代わりに `--campaign` を指定します：
+広告グループのサポートされているすべてのキーワードを追加するには、広告グループ ID を指定して `bulk-enroll` コマンドを実行します。キャンペーンのサポートされているすべてのキーワードを追加するには、`--ad-group` フラグの代わりに `--campaign` フラグを渡します。
 
 ```bash
 adapty asa keyword-autopilot bulk-enroll --ad-group <ad-group-id> --target-cpp 12.50
 ```
 
-`bulk-enroll` が完了すると、追加したキーワードの数とスキップしたキーワードの数、およびスキップの理由が表示されます。この結果を後から確認するには、`bulk-enroll` のオペレーションIDを指定して `bulk-status` を実行します。
+`bulk-enroll` コマンドが完了すると、追加したキーワードの数とスキップしたキーワードの数、およびスキップの理由が表示されます。後でこの結果を再度確認するには、`bulk-enroll` コマンドが表示したオペレーション ID を指定して `bulk-status` コマンドを実行します。
 
-あなたの会社がAds Autopilotに追加できるキーワード数には上限があります。広告グループに上限を超えるキーワードが含まれている場合、Ads Autopilotは過去28日間で最もコストがかかったキーワードを追加します。
+`--ad-group` または `--campaign` フラグを使用する場合、キーワードごとに最大入札額を設定することはできません。最大入札額の指定が必要なキーワードは、`cap_required` という理由で Ads Autopilot にスキップされます。これらのキーワードを追加するには、各キーワードに `cap` プロパティを指定して[リストとして追加](#add-a-list-of-keywords)してください。
 
-### キーワードのステータスと判定を確認する \{#see-the-status-and-decisions-of-a-keyword\}
+会社が Ads Autopilot に追加できるキーワードの数には上限があります。広告グループのサポート対象キーワード数が上限を超える場合、Ads Autopilot は過去 28 日間で最もコストがかかったキーワードを優先して追加します。
 
-Ads Autopilot が管理するキーワードを一覧表示して、ステータスを確認します：
+### キーワードリストの追加 \{#add-a-list-of-keywords\}
+
+各キーワードに対して個別に最大入札額またはターゲットを設定するには、`--ad-group` フラグや `--campaign` フラグの代わりに `--keywords-file` フラグを使用します。
+
+`keywords.json` に、1〜200 件のキーワードを含む JSON 配列を保存します（各キーワードは 1 回のみ）。各キーワードには、[`keywords list`](developer-cli-ads-manager-reference#adapty-asa-keywords-list) コマンドで取得したキーワードの `internal_id` を `targeting_keyword_internal_id` プロパティに設定します。`cap` および `target_cpp` プロパティは省略可能です。`cap` の値は `0.01` 以上である必要があり、Adapty はセント単位に丸めます。
+
+```json
+[
+  {"targeting_keyword_internal_id": "<targeting-keyword-id-1>", "cap": "0.40"},
+  {"targeting_keyword_internal_id": "<targeting-keyword-id-2>", "target_cpp": "8.00"}
+]
+```
+
+```bash
+adapty asa keyword-autopilot bulk-enroll --keywords-file keywords.json --target-cpp 12.50
+```
+
+この例では、Ads Autopilot はラーニングフェーズ中、最初のキーワードに対して最大 `0.40` で入札します。最初のキーワードは `--target-cpp` フラグで指定したターゲットのユーザー獲得単価 `12.50` を使用します。2番目のキーワードは独自のターゲットコスト `8.00` を使用します。[アプリと国のターゲットを設定](developer-cli-ads-manager-reference#adapty-asa-budget-autopilot-set-target)すると、Ads Autopilot は両方のキーワードにそのターゲットを使用します。
+
+2つ目のキーワードにはファイル内に最大入札額が設定されていません。このキーワードの国に十分なデータがある場合、Ads Autopilot が最大入札額を計算します。データが少なすぎる場合、Ads Autopilot は `cap_required` という理由でそのキーワードをスキップします。この場合にキーワードを追加するには、`cap` プロパティを指定してください。
+
+リスト内のすべてのキーワードに独自のコンバージョン率を設定するには、インストール→トライアルの率を `--cr2-prior` フラグに、トライアル→有料の率を `--cr3-country` フラグに渡します。これにより、十分なデータがある国であっても、Ads Autopilot はすべてのキーワードに指定した率を使用します。独自の率を使用する場合は最大入札額を自分で設定する必要があるため、すべてのキーワードに `cap` プロパティを指定してください。
+
+標準入力からリストを渡すには、`--keywords-file - --yes` を使用します。`--yes` フラグは確認プロンプトをスキップするため、事前にリストを確認しておいてください。
+
+### キーワードのステータスと決定内容を確認する \{#see-the-status-and-decisions-of-a-keyword\}
+
+キーワードのステータスを確認するには、Ads Autopilot が管理しているキーワードの一覧を表示します：
 
 ```bash
 adapty asa keyword-autopilot list
 ```
 
-この一覧で、新しいキーワードの `status` は `ramp` になっています。Ads Autopilot は、キーワードにインプレッションが発生するまで入札額を段階的に引き上げます。その他の値については[ステータス一覧表](developer-cli-ads-manager-reference#keyword-autopilot-statuses)を参照してください。
+この一覧では、新しく追加されたキーワードの `status` プロパティは `ramp` になっています。これは、Ads Autopilot がインプレッションを獲得できるまで入札額を段階的に引き上げていることを意味します。その他の値については[ステータス一覧](developer-cli-ads-manager-reference#keyword-autopilot-statuses)を参照してください。
 
-各行には 2 つの ID があります：
+各行には2つのIDがあります：
 
-- **ターゲティングキーワードID** (`targeting_keyword_internal_id`): Apple Ads でキーワードを識別します。`eligibility` と `enroll` のみが使用します。
-- **Autopilot キーワードID** (`internal_id`): Ads Autopilot でキーワードを識別します。`get`、`decisions`、`unenroll` が使用します。
+- **ターゲティングキーワード ID** (`targeting_keyword_internal_id`): Apple Ads でのキーワードを識別します。`eligibility` コマンドと `enroll` コマンドでは `--targeting-keyword` フラグにこの ID を渡します。`bulk-enroll` コマンドでは JSON ファイルに記載します。
+- **Autopilot キーワード ID** (`internal_id`): Ads Autopilot でのキーワードを識別します。`get`、`decisions`、`unenroll` コマンドで使用します。
 
-キーワードの設定と最近の結果を確認するには、autopilot キーワードIDを `get` に渡します。autopilot が何を変更したかとその理由を確認するには、同じIDを `decisions` に渡します。
+キーワードの設定と最近の結果を確認するには、`get` コマンドに Autopilot キーワード ID を渡します。Autopilot が何を変更したか、その理由を確認するには、同じ ID を `decisions` コマンドに渡します：
 
 ```bash
 adapty asa keyword-autopilot decisions --keyword <autopilot-keyword-id>
@@ -327,7 +373,7 @@ adapty asa keyword-autopilot decisions --keyword <autopilot-keyword-id>
 
 ### キーワードのAds Autopilotを停止する \{#stop-ads-autopilot-for-a-keyword\}
 
-キーワードのAds Autopilotを停止するには、オートパイロットのキーワードIDを指定して `keyword-autopilot unenroll` を実行します。キーワードのオートパイロットはその後、キーワードへの変更を停止しますが、すでにApple Adsに反映された変更は元に戻りません。
+キーワードのAds Autopilotを停止するには、オートパイロットキーワードIDを指定して`keyword-autopilot unenroll`コマンドを実行します。これにより、キーワードのオートパイロットはそのキーワードへの変更を停止しますが、すでにApple Adsに反映された変更は元に戻りません。
 
 ### プレビューモードとライブモードの切り替え \{#switch-between-preview-and-live-mode\}
 
@@ -336,7 +382,7 @@ adapty asa keyword-autopilot decisions --keyword <autopilot-keyword-id>
 - **プレビュー** (`dry_run`)：Ads Autopilotが新しい入札額と予算を提案しますが、Apple Adsには何も変更を加えません。
 - **ライブ** (`live`)：Ads Autopilotが新しい入札額と予算をApple Adsに適用し、キーワードとキャンペーンを一時停止します。
 
-キーワード入札額とキャンペーン予算は **Preview** モードで開始されます。キャンペーン予算を有効にするには、[`budget-autopilot enroll`](developer-cli-ads-manager-reference#adapty-asa-budget-autopilot-enroll) を実行してください。CLI から特定のアプリのモードを切り替えるには、`--mode` と `--adam-id` を指定して [`keyword-autopilot update`](developer-cli-ads-manager-reference#adapty-asa-keyword-autopilot-update) または [`budget-autopilot update`](developer-cli-ads-manager-reference#adapty-asa-budget-autopilot-update) を実行します。すべてのアプリを一括で切り替えるには、`--adam-id` の代わりに `--all-apps` を渡してください。
+キーワード入札額とキャンペーン予算は **Preview** モードで開始されます。キャンペーン予算を有効にするには、[`budget-autopilot enroll`](developer-cli-ads-manager-reference#adapty-asa-budget-autopilot-enroll) コマンドを実行してください。CLI で特定のアプリのモードを切り替えるには、`--mode` フラグと `--adam-id` フラグを指定して [`keyword-autopilot update`](developer-cli-ads-manager-reference#adapty-asa-keyword-autopilot-update) または [`budget-autopilot update`](developer-cli-ads-manager-reference#adapty-asa-budget-autopilot-update) コマンドを実行します。すべてのアプリを切り替えるには、`--adam-id` の代わりに `--all-apps` フラグを使用してください。
 
 ## スクリプトを安全に再実行する \{#re-run-scripts-safely\}
 

@@ -1,0 +1,110 @@
+---
+title: "Đọc số dư tiền tệ ảo trong Android SDK"
+description: "Đọc số dư tiền tệ ảo của từng người dùng từ hồ sơ người dùng Adapty trong ứng dụng Android của bạn, và giữ cho số dư hiển thị trên màn hình luôn cập nhật sau các giao dịch mua và tiêu dùng."
+metadataTitle: "Đọc số dư tiền tệ ảo | Android SDK | Tài liệu Adapty"
+---
+
+Nếu ứng dụng của bạn sử dụng [tiền tệ ảo](virtual-currencies), hồ sơ người dùng Adapty của mỗi người dùng sẽ bao gồm số dư của họ trong từng loại tiền tệ. Để hiển thị số dư trong ứng dụng, chẳng hạn như bên cạnh một hành động tốn credits, hãy đọc số dư từ hồ sơ người dùng. Ứng dụng không cần gọi đến backend của bạn để làm điều này.
+
+SDK chỉ đọc số dư. Để cấp hoặc tiêu credits, backend của bạn cần gọi server-side API.
+
+## Trước khi bắt đầu \{#before-you-start\}
+
+- Cập nhật ứng dụng lên Adapty Android SDK 4.8.0 trở lên. Các phiên bản SDK cũ hơn không đọc được số dư.
+- [Tạo tiền tệ ảo](create-virtual-currency) và liên kết với các sản phẩm cấp credits.
+- [Xác định người dùng](android-identifying-users) đã đăng nhập. Số dư thuộc về một hồ sơ người dùng, vì vậy số dư của người dùng ẩn danh sẽ ở lại trên thiết bị mà họ đã tích lũy. Xem [Số dư, hồ sơ người dùng và thiết bị](virtual-currency-balance#balances-profiles-and-devices).
+
+## Đọc số dư \{#read-the-balance\}
+
+`profile.virtualCurrencies` là một map được khóa theo mã tiền tệ. Thuộc tính `available` của mỗi giá trị là số tín dụng mà người dùng có thể sử dụng:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers
+Adapty.getProfile { result ->
+    when (result) {
+        is AdaptyResult.Success -> {
+            val tokens = result.value.virtualCurrencies["TOKENS"]?.available
+
+            if (tokens != null) {
+                // hiển thị số dư
+            } else {
+                // chưa có số dư trong hồ sơ: ẩn số dư hoặc hiển thị placeholder
+            }
+        }
+        is AdaptyResult.Error -> {
+            // xử lý lỗi
+        }
+    }
+}
+```
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers
+Adapty.getProfile(result -> {
+    if (result instanceof AdaptyResult.Success) {
+        AdaptyProfile profile = ((AdaptyResult.Success<AdaptyProfile>) result).getValue();
+        AdaptyVirtualCurrencyBalance tokens = profile.getVirtualCurrencies().get("TOKENS");
+
+        if (tokens != null) {
+            // hiển thị tokens.getAvailable()
+        } else {
+            // chưa có số dư trong hồ sơ người dùng: ẩn số dư hoặc hiển thị placeholder
+        }
+    } else if (result instanceof AdaptyResult.Error) {
+        // xử lý lỗi
+    }
+});
+```
+</TabItem>
+</Tabs>
+
+Hồ sơ người dùng mà SDK nhận được từ Adapty liệt kê tất cả các loại tiền tệ trong ứng dụng của bạn. Loại tiền tệ mà người dùng chưa có số dư sẽ có giá trị `available` bằng 0. Trước khi SDK nhận được hồ sơ người dùng, chẳng hạn như khi ứng dụng khởi động trong trạng thái offline, map có thể rỗng. Do đó, hãy coi loại tiền tệ bị thiếu là số dư chưa xác định, không phải là 0.
+
+Mã tiền tệ có phân biệt chữ hoa chữ thường. Hãy truyền từng mã đúng như cách nó xuất hiện trên tab **Virtual currency** của mục **Products**, ví dụ: `TOKENS`.
+
+## Giữ số dư luôn cập nhật \{#keep-the-balance-current\}
+
+Số dư trong hồ sơ người dùng thay đổi vào những thời điểm sau:
+
+- **Sau khi mua hàng**: Hồ sơ người dùng trả về sau khi mua thành công sẽ bao gồm số credits mà giao dịch đó cấp. Nếu Adapty không thể xác thực giao dịch ngay lập tức, credits sẽ được cập nhật trong lần lấy hồ sơ người dùng tiếp theo.
+- **Sau bất kỳ thay đổi nào khác**: Các lần gia hạn, hoàn tiền, credits hết hạn, số credits được trừ hoặc cộng từ backend của bạn, và các điều chỉnh thủ công trên Dashboard sẽ được cập nhật vào lần lấy hồ sơ người dùng tiếp theo. Khi ứng dụng đang ở foreground, SDK sẽ tự động lấy hồ sơ người dùng từ Adapty khoảng một phút một lần. Để lấy ngay lập tức — ví dụ sau khi backend của bạn trừ credits — hãy gọi `getProfile`.
+
+Để cập nhật số dư trên màn hình với mỗi hồ sơ người dùng mà SDK nhận được, hãy thiết lập một profile listener. Hồ sơ người dùng mà `getProfile` tải về cũng sẽ đến listener. Listener không nhận hồ sơ người dùng hiện tại khi bạn thiết lập nó, vì vậy hãy gọi `getProfile` một lần để hiển thị giá trị đầu tiên:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers
+Adapty.setOnProfileUpdatedListener { profile ->
+    // update the access levels, as before
+
+    val tokens = profile.virtualCurrencies["TOKENS"]?.available
+    // show the balance, or a placeholder when tokens is null
+}
+```
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers
+Adapty.setOnProfileUpdatedListener(profile -> {
+    // update the access levels, as before
+
+    AdaptyVirtualCurrencyBalance tokens = profile.getVirtualCurrencies().get("TOKENS");
+    // show the balance, or a placeholder when tokens is null
+});
+```
+</TabItem>
+</Tabs>
+
+Chỉ thiết lập profile listener một lần. Mỗi lần gọi `setOnProfileUpdatedListener` sẽ thêm một listener mới, và các listener trước đó vẫn tiếp tục nhận profile ngay cả sau khi gọi với `null`. Nếu ứng dụng của bạn đã [lắng nghe các cập nhật trạng thái gói đăng ký](android-listen-subscription-changes), hãy đọc số dư trong listener đó. SDK gọi listener trên main thread.
+
+## Tiêu dùng số dư \{#spend-the-balance\}
+
+Để tiêu dùng credits, hãy gọi API phía server từ backend của bạn, như được hướng dẫn trong [Virtual currency quickstart](virtual-currency-quickstart). Hãy xác định giao dịch tiêu dùng có thành công hay không dựa trên phản hồi từ API phía server, không phải dựa vào số dư hiển thị trong ứng dụng. Số dư trong ứng dụng lấy từ hồ sơ người dùng mà SDK nhận được lần cuối, nên có thể bị lệch so với số dư thực tế trong Adapty — ví dụ khi ứng dụng đang offline hoặc chạy nền. Phản hồi từ API luôn là dữ liệu mới nhất: khi người dùng không đủ số dư, API sẽ từ chối yêu cầu với lỗi `insufficient_balance`.
+
+## Kiểm tra số dư \{#test-the-balance\}
+
+Kiểm tra giao dịch mua sản phẩm tiền tệ bằng [tài khoản thử nghiệm Google Play](testing-on-android).

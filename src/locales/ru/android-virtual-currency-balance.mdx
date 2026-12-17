@@ -1,0 +1,110 @@
+---
+title: "Чтение балансов виртуальной валюты в Android SDK"
+description: "Считывайте баланс виртуальной валюты каждого пользователя из профиля Adapty в вашем Android-приложении и обновляйте отображаемый баланс на экране после покупок и трат."
+metadataTitle: "Чтение балансов виртуальной валюты | Android SDK | Документация Adapty"
+---
+
+Если ваше приложение использует [виртуальные валюты](virtual-currencies), профиль каждого пользователя в Adapty включает баланс по каждой из них. Чтобы отобразить баланс в приложении — например, рядом с действием, которое стоит кредитов, — считайте его из профиля. Запрос к вашему бэкенду для этого не нужен.
+
+SDK только читает балансы. Для начисления или списания кредитов ваш бэкенд обращается к серверному API.
+
+## Перед началом работы \{#before-you-start\}
+
+- Обновите приложение до Adapty Android SDK 4.8.0 или выше. Более ранние версии SDK не читают балансы.
+- [Создайте виртуальную валюту](create-virtual-currency) и привяжите её к продуктам, которые начисляют кредиты.
+- [Идентифицируйте пользователей](android-identifying-users), которые входят в систему. Баланс принадлежит одному профилю, поэтому баланс анонимного пользователя остаётся на том устройстве, где он был заработан. См. [Балансы, профили и устройства](virtual-currency-balance#balances-profiles-and-devices).
+
+## Считываем баланс \{#read-the-balance\}
+
+`profile.virtualCurrencies` — это map с ключами в виде кодов валюты. Свойство `available` каждого значения содержит количество кредитов, которые пользователь может потратить:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers
+Adapty.getProfile { result ->
+    when (result) {
+        is AdaptyResult.Success -> {
+            val tokens = result.value.virtualCurrencies["TOKENS"]?.available
+
+            if (tokens != null) {
+                // показать баланс
+            } else {
+                // баланса в профиле ещё нет: скрыть блок или показать заглушку
+            }
+        }
+        is AdaptyResult.Error -> {
+            // обработать ошибку
+        }
+    }
+}
+```
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers
+Adapty.getProfile(result -> {
+    if (result instanceof AdaptyResult.Success) {
+        AdaptyProfile profile = ((AdaptyResult.Success<AdaptyProfile>) result).getValue();
+        AdaptyVirtualCurrencyBalance tokens = profile.getVirtualCurrencies().get("TOKENS");
+
+        if (tokens != null) {
+            // show tokens.getAvailable()
+        } else {
+            // no balance in the profile yet: hide the balance or show a placeholder
+        }
+    } else if (result instanceof AdaptyResult.Error) {
+        // handle the error
+    }
+});
+```
+</TabItem>
+</Tabs>
+
+Профиль, который SDK получил от Adapty, содержит все валюты вашего приложения. Если у пользователя нет кредитов в какой-либо валюте, значение `available` для неё равно 0. До получения профиля SDK — например, при запуске приложения в офлайн-режиме — карта может быть пустой. Поэтому отсутствующую валюту следует воспринимать как неизвестный баланс, а не как 0.
+
+Коды валют чувствительны к регистру. Передавайте каждый код в точности так, как он указан на вкладке **Virtual currency** раздела **Products**, например `TOKENS`.
+
+## Обновляйте баланс актуальным \{#keep-the-balance-current\}
+
+Баланс в профиле изменяется в следующие моменты:
+
+- **После покупки**: профиль, который возвращается после успешной покупки, уже содержит начисленные кредиты. Если Adapty не может сразу валидировать покупку, кредиты придут со следующим обновлением профиля.
+- **После любых других изменений**: продления, возвраты, истёкшие кредиты, списания и начисления с вашего бэкенда, а также ручные корректировки в дашборде поступают в приложение вместе со следующим профилем. Пока приложение работает в фоновом режиме, SDK запрашивает профиль из Adapty примерно раз в минуту. Чтобы получить его немедленно — например, после того как бэкенд списал кредиты, — вызовите `getProfile`.
+
+Чтобы обновлять баланс на экране при каждом получении профиля SDK, установите слушатель профиля. Профиль, полученный через `getProfile`, тоже поступает в слушатель. При установке слушатель не получает текущий профиль, поэтому вызовите `getProfile` один раз, чтобы отобразить первое значение:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers
+Adapty.setOnProfileUpdatedListener { profile ->
+    // update the access levels, as before
+
+    val tokens = profile.virtualCurrencies["TOKENS"]?.available
+    // show the balance, or a placeholder when tokens is null
+}
+```
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers
+Adapty.setOnProfileUpdatedListener(profile -> {
+    // update the access levels, as before
+
+    AdaptyVirtualCurrencyBalance tokens = profile.getVirtualCurrencies().get("TOKENS");
+    // show the balance, or a placeholder when tokens is null
+});
+```
+</TabItem>
+</Tabs>
+
+Устанавливайте обработчик профиля только один раз. Каждый вызов `setOnProfileUpdatedListener` добавляет новый обработчик, и предыдущие продолжают получать профили даже после вызова с `null`. Если ваше приложение уже [отслеживает изменения статуса подписки](android-listen-subscription-changes), считывайте баланс в этом же обработчике. SDK вызывает обработчик в главном потоке.
+
+## Списание баланса \{#spend-the-balance\}
+
+Чтобы списать кредиты, вызовите серверный API из вашего бэкенда, как показано в [быстром старте по виртуальной валюте](virtual-currency-quickstart). Успешность списания определяйте по ответу серверного API, а не по балансу в приложении. Баланс в приложении берётся из последнего профиля, полученного SDK, поэтому он может отставать от баланса в Adapty — например, пока приложение работает офлайн или в фоновом режиме. Ответ API всегда актуален: если у пользователя недостаточно средств, API отклонит запрос с ошибкой `insufficient_balance`.
+
+## Проверьте баланс \{#test-the-balance\}
+
+Тестируйте покупки валютных продуктов с помощью [тестовых аккаунтов Google Play](testing-on-android).

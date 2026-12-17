@@ -260,66 +260,112 @@ adapty asa automations run <automation-id> --dry-run
 
 Una dry run evalúa las condiciones y registra lo que haría la regla sin tocar Apple Ads. Las ejecuciones se ponen en cola en lugar de realizarse de inmediato, por lo que el comando muestra un ID de ejecución y el resultado aparece en `adapty asa automations runs`.
 
-## Añadir palabras clave al autopiloto de palabras clave \{#add-keywords-to-the-keyword-autopilot\}
+## Añade palabras clave al autopiloto de palabras clave \{#add-keywords-to-the-keyword-autopilot\}
 
-Añade palabras clave a [Ads Autopilot](ads-manager-autopilot) con un coste objetivo por usuario de pago. Ads Autopilot mantiene la puja de cada palabra clave en el nivel donde el coste por usuario de pago se ajusta al objetivo. Para añadir una sola palabra clave, ejecuta `enroll`. Para añadir todas las palabras clave compatibles de un grupo de anuncios o campaña de una vez, ejecuta `bulk-enroll`. Para configurar pujas de palabras clave y presupuestos de campaña paso a paso, sigue [Configurar Ads Autopilot con tu agente de IA o la CLI](ads-manager-autopilot-agent-setup).
+Añade palabras clave a [Ads Autopilot](ads-manager-autopilot) con un coste objetivo por usuario de pago. Ads Autopilot sube o baja la puja de cada palabra clave para mantener el coste por usuario de pago cerca del objetivo. Para añadir una sola palabra clave, usa el comando `enroll`. Para añadir palabras clave de un grupo de anuncios, una campaña o una lista, usa el comando `bulk-enroll`.
+
+Para configurar las pujas de palabras clave y los presupuestos de campaña paso a paso, consulta [Configurar Ads Autopilot con tu agente de IA o la CLI](ads-manager-autopilot-agent-setup).
 
 [Keyword autopilot](developer-cli-ads-manager-reference#keyword-autopilot) en la referencia del CLI lista todos los flags de los comandos `keyword-autopilot`.
 
-### Agregar una palabra clave \{#add-one-keyword\}
+### Añadir una keyword
 
-Primero, busca la palabra clave en su grupo de anuncios. El `internal_id` de la palabra clave es el ID de palabra clave objetivo que `enroll` utiliza:
+Primero, busca la keyword en su grupo de anuncios. La propiedad `internal_id` de la keyword es el ID de targeting keyword que usa el comando `enroll`:
 
 ```bash
 adapty asa keywords list --ad-group <ad-group-id> --search "photo editor"
 ```
 
-Para saber si Ads Autopilot admite la palabra clave, ejecuta `eligibility` con su ID de palabra clave objetivo. Con `--target-cpp`, el comando también muestra la [puja máxima](ads-manager-autopilot-how-it-works#max-bid) que Ads Autopilot calcularía para la palabra clave:
+Para saber si Ads Autopilot es compatible con la keyword, ejecuta el comando `eligibility` con su targeting keyword ID. Con el flag `--target-cpp`, el comando también muestra el [bid máximo](ads-manager-autopilot-how-it-works#max-bid) que Ads Autopilot calcularía para la keyword:
 
 ```bash
 adapty asa keyword-autopilot eligibility --targeting-keyword <targeting-keyword-id> --target-cpp 12.50
 ```
 
-`eligibility` rechaza las palabras clave de una campaña que tiene como objetivo varios países, usa Maximizar Conversiones o muestra anuncios fuera de los resultados de búsqueda de App Store.
+El comando `eligibility` rechaza las palabras clave de una campaña que tiene como objetivo varios países, usa Maximizar Conversiones o muestra anuncios fuera de los resultados de búsqueda de App Store.
 
-Luego añade la palabra clave con `enroll`. En `--target-cpp`, indica tu coste objetivo por usuario de pago, en la moneda de tu cuenta de Apple Ads:
+Para una palabra clave elegible, la propiedad `economics_source` indica de dónde obtiene Ads Autopilot las [tasas de conversión](ads-manager-autopilot-how-it-works#countries-with-too-little-data) de la palabra clave:
+
+- `country`: Las tasas provienen de los datos de tu app en el país de la palabra clave. Ads Autopilot calcula la puja máxima por sí solo.
+- `app_average`: El país tiene muy pocos datos. Las tasas son los promedios de tu app en todos los países, reducidos por un factor de seguridad. Tú estableces la puja máxima en el flag `--cap` del comando `enroll`. Para usar la puja máxima que recomienda Ads Autopilot, copia el valor `default_cap` de la salida.
+
+Para añadir una palabra clave en un país con datos suficientes, ejecuta el comando `enroll`. En el flag `--target-cpp`, indica tu coste objetivo por usuario de pago, en la divisa de tu cuenta de Apple Ads:
 
 ```bash
 adapty asa keyword-autopilot enroll --targeting-keyword <targeting-keyword-id> --target-cpp 12.50
 ```
 
-Cuando un script ejecuta `enroll` para una palabra clave que Ads Autopilot ya gestiona, el comando devuelve `409`. La palabra clave conserva su objetivo y estado, por lo que el script puede ignorarla.
+Si el comando `eligibility` devuelve el motivo `economics_unavailable`, ni el país ni tu app en general tienen datos suficientes. El comando `enroll` igualmente añade esa palabra clave si indicas tus propias tasas de conversión y una puja máxima en los siguientes flags:
 
-Ads Autopilot no cambia la puja justo después de añadir la palabra clave. Ads Autopilot establece la primera puja en la siguiente comprobación de palabras clave, en pocas horas. Ads Autopilot no establece la puja de una palabra clave pausada, ni de una palabra clave en una campaña pausada, hasta que tanto la palabra clave como su campaña estén activas en Apple Ads. Hasta entonces, la palabra clave tiene `enabled: false` y `disabled_reason: awaiting_activation`.
+- `--cr2-prior`: La proporción de instalaciones que inician una prueba.
+- `--cr3-country`: La proporción de pruebas que se convierten en suscripciones de pago.
+- `--cap`: Tu puja máxima para la palabra clave.
+
+Introduce cada tasa como un decimal mayor que 0 y no mayor que 1. Este ejemplo usa una tasa de instalación a prueba del 15%, una tasa de prueba a pago del 30% y una puja máxima de `0.40`.
+
+```bash
+adapty asa keyword-autopilot enroll --targeting-keyword <targeting-keyword-id> --target-cpp 12.50 --cap 0.40 --cr2-prior 0.15 --cr3-country 0.30
+```
+
+Cuando un script ejecuta el comando `enroll` para una keyword que Ads Autopilot ya gestiona, el comando devuelve el error `409`. La keyword conserva su objetivo y estado, por lo que el script puede ignorarla.
+
+Ads Autopilot no cambia la puja justo después de añadir la keyword. Ads Autopilot establece la primera puja en la siguiente comprobación de keywords, en pocas horas. Ads Autopilot no establece la puja de una keyword pausada, ni de una keyword en una campaña pausada, hasta que tanto la keyword como su campaña estén activas en Apple Ads. Hasta entonces, la keyword tiene `enabled: false` y `disabled_reason: awaiting_activation`.
 
 ### Añadir todas las palabras clave de un grupo de anuncios \{#add-every-keyword-of-an-ad-group\}
 
-Para añadir todas las palabras clave compatibles de un grupo de anuncios, ejecuta `bulk-enroll` con el ID del grupo de anuncios. Para añadir todas las palabras clave compatibles de una campaña, pasa `--campaign` en lugar de `--ad-group`:
+Para añadir todas las palabras clave compatibles de un grupo de anuncios, ejecuta el comando `bulk-enroll` con el ID del grupo de anuncios. Para añadir todas las palabras clave compatibles de una campaña, pasa el flag `--campaign` en lugar del flag `--ad-group`:
 
 ```bash
 adapty asa keyword-autopilot bulk-enroll --ad-group <ad-group-id> --target-cpp 12.50
 ```
 
-Cuando `bulk-enroll` termina, imprime cuántas palabras clave añadió y omitió, con el motivo de cada omisión. Para consultar este resultado más adelante, ejecuta `bulk-status` con el ID de operación de `bulk-enroll`.
+Cuando el comando `bulk-enroll` finaliza, imprime cuántas palabras clave añadió y omitió, con el motivo de cada omisión. Para consultar este resultado más adelante, ejecuta el comando `bulk-status` con el ID de operación que imprimió el comando `bulk-enroll`.
 
-Tu empresa puede añadir un número limitado de palabras clave a Ads Autopilot. Cuando un grupo de anuncios tiene más palabras clave compatibles de las que permite el límite, Ads Autopilot añade las que más te han costado en los últimos 28 días.
+Con el flag `--ad-group` o `--campaign`, no puedes establecer una puja máxima para cada keyword. Ads Autopilot omite las keywords que requieren una puja máxima de tu parte, con el motivo `cap_required`. Para añadir estas keywords, [añádelas como una lista](#add-a-list-of-keywords), con una propiedad `cap` para cada keyword.
 
-### Ver el estado y las decisiones de una keyword
+Tu empresa puede añadir un número limitado de keywords a Ads Autopilot. Cuando un grupo de anuncios tiene más keywords compatibles de las que permite el límite, Ads Autopilot añade las keywords que más te han costado en los últimos 28 días.
 
-Para ver el estado de una keyword, lista las keywords que gestiona Ads Autopilot:
+### Añadir una lista de palabras clave \{#add-a-list-of-keywords\}
+
+Para establecer una puja máxima o un objetivo para cada palabra clave por separado, usa el indicador `--keywords-file` en lugar del indicador `--ad-group` o `--campaign`.
+
+En `keywords.json`, guarda un array JSON de 1 a 200 palabras clave, cada una una sola vez. Para cada palabra clave, establece la propiedad `targeting_keyword_internal_id` con el valor `internal_id` de la palabra clave del comando [`keywords list`](developer-cli-ads-manager-reference#adapty-asa-keywords-list). Las propiedades `cap` y `target_cpp` son opcionales. El valor de `cap` debe ser al menos `0.01`, y Adapty lo redondea a céntimos.
+
+```json
+[
+  {"targeting_keyword_internal_id": "<targeting-keyword-id-1>", "cap": "0.40"},
+  {"targeting_keyword_internal_id": "<targeting-keyword-id-2>", "target_cpp": "8.00"}
+]
+```
+
+```bash
+adapty asa keyword-autopilot bulk-enroll --keywords-file keywords.json --target-cpp 12.50
+```
+
+En este ejemplo, Ads Autopilot puja como máximo `0.40` en la primera keyword durante la fase de aprendizaje. La primera keyword utiliza el coste objetivo por usuario de pago del flag `--target-cpp`, `12.50`. La segunda keyword utiliza su propio coste objetivo, `8.00`. Si [estableces un objetivo para la app y el país](developer-cli-ads-manager-reference#adapty-asa-budget-autopilot-set-target), Ads Autopilot utiliza ese objetivo para ambas keywords en su lugar.
+
+La segunda palabra clave no tiene oferta máxima en el archivo. Cuando el país de esta palabra clave tiene suficientes datos, Ads Autopilot calcula la oferta máxima. Cuando el país tiene muy pocos datos, Ads Autopilot omite la palabra clave con el motivo `cap_required`. Para añadir la palabra clave en este caso, asígnale una propiedad `cap`.
+
+Para asignar tus propias tasas de conversión a cada keyword de la lista, pasa la tasa de instalación a prueba en el flag `--cr2-prior` y la tasa de prueba a pago en el flag `--cr3-country`. Ads Autopilot usará tus tasas para cada keyword, incluso en países con datos suficientes. Con tus tasas, estableces tú mismo el bid máximo para cada keyword, así que añade la propiedad `cap` a cada una.
+
+Para pasar la lista por entrada estándar, usa `--keywords-file - --yes`. El flag `--yes` omite la confirmación, así que revisa la lista antes.
+
+### Ver el estado y las decisiones de una palabra clave \{#see-the-status-and-decisions-of-a-keyword\}
+
+Para ver el estado de una palabra clave, lista las palabras clave que gestiona Ads Autopilot:
 
 ```bash
 adapty asa keyword-autopilot list
 ```
 
-En esta lista, el `status` de una keyword nueva es `ramp`: Ads Autopilot sube la puja paso a paso hasta que la keyword recibe impresiones. La [tabla de estados](developer-cli-ads-manager-reference#keyword-autopilot-statuses) muestra los demás valores.
+En esta lista, la propiedad `status` de una nueva palabra clave es `ramp`: Ads Autopilot sube la puja paso a paso hasta que la palabra clave recibe impresiones. La [tabla de estados](developer-cli-ads-manager-reference#keyword-autopilot-statuses) muestra los demás valores.
 
 Cada fila tiene dos IDs:
 
-- **ID de keyword de targeting** (`targeting_keyword_internal_id`): Identifica la keyword en Apple Ads. Solo `eligibility` y `enroll` lo aceptan.
-- **ID de keyword de Autopilot** (`internal_id`): Identifica la keyword en Ads Autopilot. `get`, `decisions` y `unenroll` lo aceptan.
+- **ID de keyword de targeting** (`targeting_keyword_internal_id`): Identifica la keyword en Apple Ads. Para los comandos `eligibility` y `enroll`, pasa el ID en el flag `--targeting-keyword`. Para el comando `bulk-enroll`, ponlo en el archivo JSON.
+- **ID de keyword de Autopilot** (`internal_id`): Identifica la keyword en Ads Autopilot. Los comandos `get`, `decisions` y `unenroll` lo utilizan.
 
-Para ver la configuración y los resultados recientes de la keyword, pasa su ID de keyword de Autopilot a `get`. Para ver qué cambió el Autopilot y por qué, pasa el mismo ID a `decisions`:
+Para ver la configuración y los resultados recientes de la keyword, pasa su ID de keyword de Autopilot al comando `get`. Para ver qué cambió el autopilot y por qué, pasa el mismo ID al comando `decisions`:
 
 ```bash
 adapty asa keyword-autopilot decisions --keyword <autopilot-keyword-id>
@@ -327,7 +373,7 @@ adapty asa keyword-autopilot decisions --keyword <autopilot-keyword-id>
 
 ### Detener Ads Autopilot para una palabra clave \{#stop-ads-autopilot-for-a-keyword\}
 
-Para detener Ads Autopilot para la palabra clave, ejecuta `keyword-autopilot unenroll` con su ID de autopilot de palabra clave. El autopilot de palabra clave deja de modificar la palabra clave, pero no deshace los cambios que ya llegaron a Apple Ads.
+Para detener Ads Autopilot para la palabra clave, ejecuta el comando `keyword-autopilot unenroll` con su ID de palabra clave de autopilot. El autopilot de palabras clave deja entonces de modificar la palabra clave, pero no deshace los cambios que ya llegaron a Apple Ads.
 
 ### Cambiar entre los modos Preview y Live \{#switch-between-preview-and-live-mode\}
 
@@ -336,7 +382,7 @@ Las pujas por palabras clave y los presupuestos de campaña tienen dos modos, qu
 - **Preview** (`dry_run`): Ads Autopilot sugiere nuevas pujas y presupuestos, pero no realiza ningún cambio en Apple Ads.
 - **Live** (`live`): Ads Autopilot aplica las nuevas pujas y presupuestos en Apple Ads, y pausa las palabras clave y las campañas.
 
-Las pujas de palabras clave y los presupuestos de campaña comienzan en modo **Preview**. Para activar los presupuestos de campaña, ejecuta [`budget-autopilot enroll`](developer-cli-ads-manager-reference#adapty-asa-budget-autopilot-enroll). Para cambiar el modo de una app desde el CLI, ejecuta [`keyword-autopilot update`](developer-cli-ads-manager-reference#adapty-asa-keyword-autopilot-update) o [`budget-autopilot update`](developer-cli-ads-manager-reference#adapty-asa-budget-autopilot-update) con `--mode` y `--adam-id`. Para cambiar todas las apps a la vez, usa `--all-apps` en lugar de `--adam-id`.
+Las pujas de palabras clave y los presupuestos de campaña comienzan en modo **Preview**. Para activar los presupuestos de campaña, ejecuta el comando [`budget-autopilot enroll`](developer-cli-ads-manager-reference#adapty-asa-budget-autopilot-enroll). Para cambiar el modo de una app desde la CLI, ejecuta el comando [`keyword-autopilot update`](developer-cli-ads-manager-reference#adapty-asa-keyword-autopilot-update) o [`budget-autopilot update`](developer-cli-ads-manager-reference#adapty-asa-budget-autopilot-update) con los flags `--mode` y `--adam-id`. Para cambiar todas las apps a la vez, pasa el flag `--all-apps` en lugar de `--adam-id`.
 
 ## Volver a ejecutar scripts de forma segura \{#re-run-scripts-safely\}
 

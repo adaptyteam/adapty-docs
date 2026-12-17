@@ -279,11 +279,35 @@ adapty retention-messaging messages set-status <message-id> --app <app-id> --act
 - **`activate`** : Active le message. Si Apple a déjà approuvé la version en anglais (États-Unis), Adapty peut immédiatement définir le message sur `live`. Un message en live doit toujours correspondre à l'abonnement dans la requête. Voir [comment Adapty sélectionne un message pour Apple](retention-messaging-audiences#how-adapty-selects-a-message).
 - **`deactivate`** : Empêche Adapty de renvoyer le message à Apple. Vous pouvez désactiver un message pendant qu'Apple l'examine. Adapty conserve les résultats antérieurs à la désactivation.
 
-Répéter la même action de statut laisse le message dans son état actuel. Le CLI ne dispose d'aucune commande pour supprimer un message.
+Répéter la même action de statut laisse le message dans son état actuel. La CLI ne dispose pas de commande pour supprimer un message.
 
 Si deux messages par défaut partagent un produit dans le même environnement, désactivez le message par défaut activé avant d'en activer un autre.
 
-Pour les apps avec des audiences, Adapty conserve les assignations d'audience lorsque vous réactivez une promo. Si la promo n'a pas d'audience assignée, Adapty crée une audience **Everyone** en bas de la liste, avant la ligne **Fallback**. Une audience en pause compte comme une assignation.
+## Corriger un envoi échoué ou un rejet \{#fix-a-failed-send-or-a-rejection\}
+
+Pour lister les messages dont l'envoi a échoué ou qui ont été rejetés dans une langue ou une image, exécutez :
+
+```bash
+adapty retention-messaging messages list --app <app-id> --mode production --status needs_action
+```
+
+`needs_action` retourne également les messages actifs et inactifs. Ajoutez `--active` pour les messages activés uniquement, ou `--inactive` pour les messages désactivés uniquement.
+
+Avant de corriger un message, lisez-le avec `messages get`. Choisissez ensuite l'action :
+
+| Problème | Commande | Résultat |
+|---|---|---|
+| Un envoi a échoué (`send_failed`) | `messages retry <message-id>` | Resoumet les textes, images et affectations de produits au message par défaut ayant échoué. Le contenu reste identique. Si `send_failed_reason` est `apple_limit`, l'envoi peut échouer à nouveau tant qu'Apple n'a pas la capacité nécessaire pour le message. |
+| Apple a rejeté un texte ou une image, et le contenu est correct | `messages resubmit <message-id>` | Resoumet tous les textes et images rejetés, ainsi que tous les textes en attente d'une image rejetée. Apple peut rejeter à nouveau le même contenu. |
+| Apple a rejeté un texte ou une image, et le contenu doit être modifié | `messages update <message-id>` | Soumet le contenu corrigé. Voir [Modifier un message](#change-a-message). |
+| Conserver le texte actif d'une langue | `messages discard-locale <message-id> <locale>` | Supprime la modification en attente pour cette langue. Une langue sans version active est retirée du message. Vous ne pouvez pas supprimer `en-US` si elle n'a pas de version active. |
+| Conserver les images actives | `messages discard-images <message-id>` | Restaure l'image d'en-tête et les icônes de puces actives dans toutes les langues. Les modifications de texte sont conservées. |
+
+Vous ne pouvez pas annuler un rejet. Si une langue est en attente d'une image refusée (`blocked_by_image`), corrigez l'image, pas le texte.
+
+Une action laisse un message inactif à l'état inactif. Si le message n'a rien à corriger, l'action ne change rien et ne renvoie aucune erreur. Pour vérifier le résultat, relisez le message avec `messages get` et comparez les statuts. Relisez le message avant de lancer l'action suivante.
+
+Pour les applications avec des audiences, Adapty conserve les affectations d'audiences lorsque vous réactivez une promo. Si la promo n'a aucune audience assignée, Adapty crée une audience **Everyone** en bas de la liste, avant la ligne **Fallback**. Une audience en pause est comptabilisée comme une affectation.
 
 ## Trouver des produits et des offres \{#find-products-and-offers\}
 
@@ -316,14 +340,18 @@ adapty retention-messaging plan-switches suggest <product-id> --app <app-id>
 
 `plan-switches suggest` nécessite la [clé API App Store Connect](app-store-connect-api-key) dans les paramètres de l'application. Placez le `store_id` de l'offre ou du plan dans l'`association` du produit.
 
-## Confirmation dans les scripts et les agents \{#confirmation-in-scripts-and-agents\}
+## Confirmation dans les scripts et agents \{#confirmation-in-scripts-and-agents\}
 
-Ces commandes modifient l'URL vers laquelle Apple envoie les messages ou les messages qu'Adapty peut retourner. Les mêmes règles d'approbation s'appliquent en `sandbox` et en `production` :
+Ces commandes modifient l'adresse à laquelle Apple envoie les messages ou les messages qu'Adapty peut renvoyer. Les mêmes règles d'approbation s'appliquent en `sandbox` et en `production` :
 
 - `realtime-url configure`
 - `messages create`
 - `messages update`
 - `messages set-status`
+- `messages retry`
+- `messages resubmit`
+- `messages discard-locale`
+- `messages discard-images`
 
 Le CLI applique les règles suivantes :
 
@@ -376,8 +404,9 @@ Avec `--json`, l'erreur renvoie l'`error_code` :
 
 Après une erreur réseau (code de sortie 5) ou une erreur serveur (HTTP 5xx, code de sortie 4), Adapty a peut-être déjà enregistré le message. Le CLI ne relance pas automatiquement la requête. Avant de répéter l'opération, vérifiez le résultat dans la même application :
 
-- **Après `messages create`** : Dans l'environnement d'origine, exécutez `messages list` avec `--search "<name>" --page-size 100`. Utilisez le nom exact du message indiqué dans l'erreur (`message_name` dans `--json`). Parcourez toutes les pages jusqu'à `meta.pagination.pages` et inspectez les résultats avec `messages get`. Si Adapty a déjà créé le message, une deuxième requête peut créer un doublon et le soumettre à Apple pour révision. Ne relancez la requête que si aucun des résultats ne correspond au message que vous avez tenté de créer.
-- **Après `messages update`** : Exécutez `messages get` avec l'ID du message d'origine. Comparez l'état actuel et le contenu avec les modifications que vous souhaitiez apporter.
+- **Après `messages create`** : Dans l'environnement d'origine, exécutez `messages list` avec `--search "<name>" --page-size 100`. Utilisez le nom exact du message indiqué dans l'erreur (`message_name` dans `--json`). Parcourez toutes les pages jusqu'à `meta.pagination.pages` et inspectez les résultats avec `messages get`. Si Adapty a déjà créé le message, une deuxième requête peut créer un doublon et le soumettre à Apple pour révision. Ne relancez que si aucun résultat ne correspond au message que vous avez tenté de créer.
+- **Après `messages update`** : Exécutez `messages get` avec l'ID du message d'origine. Comparez l'état actuel et le contenu avec les modifications souhaitées.
+- **Après `messages retry`, `messages resubmit`, `messages discard-locale` ou `messages discard-images`** : Exécutez `messages get` avec l'ID du message d'origine et vérifiez ses statuts. Ne répétez pas l'action.
 
 ## Référence des commandes \{#command-reference\}
 
@@ -405,15 +434,18 @@ Lance le test de performance d'Apple en `sandbox`. Ne prend aucun autre paramèt
 
 ### `retention-messaging messages list`
 
-| Flag | Required | Description |
+| Flag | Requis | Description |
 |---|---|---|
 | `--mode` | Oui | `sandbox` ou `production`. |
-| `--search` | Non | Une partie du nom, quelle que soit la casse, ou l'ID exact du message. |
+| `--search` | Non | Partie du nom, toute casse, ou l'ID exact du message. |
 | `--type` | Non | `default` ou `promo`. |
-| `--state` | Non | `in_review`, `live`, `rejected` ou `inactive`. |
-| `--ordering` | Non | `name`, `type`, `state`, `products_count` ou `started_at`. Ajoutez `-` avant le champ pour l'ordre inverse. Valeur par défaut : `-started_at`. |
-| `--page` | Non | Numéro de page. Valeur par défaut : 1. |
-| `--page-size` | Non | Messages par page, jusqu'à 100. Valeur par défaut : 20. |
+| `--state` | Non | `in_review`, `live`, `rejected`, ou `inactive`. |
+| `--status` | Non | `ready`, `awaiting_review`, `source_rejected`, `send_failed`, ou `needs_action`. `needs_action` retourne les messages avec un envoi échoué ou un rejet dans n'importe quelle langue ou image. Les autres valeurs s'appliquent uniquement à l'anglais (États-Unis), à son texte et à ses images. |
+| `--active` | Non | Uniquement les messages activés, y compris les messages en cours de révision ou rejetés. Ne peut pas être combiné avec `--inactive`. |
+| `--inactive` | Non | Uniquement les messages désactivés. Ne peut pas être combiné avec `--active`. |
+| `--ordering` | Non | `name`, `type`, `state`, `products_count`, ou `started_at`. Ajoutez `-` avant le champ pour l'ordre inverse. Par défaut : `-started_at`. |
+| `--page` | Non | Numéro de page. Par défaut : 1. |
+| `--page-size` | Non | Messages par page, jusqu'à 100. Par défaut : 20. |
 
 ### `retention-messaging messages get`
 
@@ -448,6 +480,22 @@ Prend l'ID du message comme argument.
 |---|---|---|
 | `--action` | Oui | `activate` ou `deactivate`. |
 | `--yes`, `-y` | Non | Change le statut sans demander de confirmation. Requis avec `--json` ou dans un pipe. |
+
+### `retention-messaging messages retry`
+
+Prend l'ID du message comme argument. Resoumet tout ce qui n'a pas pu être envoyé. Accepte `--yes` (`-y`) : s'exécute sans confirmation, requis avec `--json` ou dans un pipe.
+
+### `retention-messaging messages resubmit`
+
+Prend l'ID du message en argument. Resoumet tout ce qu'Apple a rejeté. Accepte `--yes` (`-y`).
+
+### `retention-messaging messages discard-locale`
+
+Prend l'ID du message et le paramètre régional, par exemple `de-DE`, comme arguments. Supprime la modification de texte en attente pour cette langue. Accepte `--yes` (`-y`).
+
+### `retention-messaging messages discard-images`
+
+Prend l'identifiant du message en argument. Restaure les images en direct dans toutes les langues. Accepte `--yes` (`-y`).
 
 ### `retention-messaging products suggest`
 

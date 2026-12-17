@@ -25,16 +25,16 @@ metadataTitle: "在 React Native SDK 观察者模式下上报交易 | Adapty 文
 :::
 
 ```typescript showLineNumbers
-const variationId = product.variationId; // 用户购买的 AdaptyPaywallProduct
+const variationId = product.variationId; // the AdaptyPaywallProduct the user bought
 
 try {
     await adapty.reportTransaction(transactionId, variationId);
 } catch (error) {
-    // 处理 `AdaptyError`
+    // handle the `AdaptyError`
 }
 ```
 
-Parameters:
+参数：
 
 | Parameter     | Presence | Description                                                  |
 | ------------- | -------- | ------------------------------------------------------------ |
@@ -42,13 +42,19 @@ Parameters:
 | variationId   | optional | 实验变体的字符串标识符。传入用户购买的 `AdaptyPaywallProduct` 的 `variationId`，其值与包含该产品的 `AdaptyFlowPaywall` 的 `variationId` 相同。 |
 | ios.jwsTransaction | optional | 仅限 iOS，SDK 4.3.0 及更高版本。已签名的 StoreKit 2 交易：即其验证结果的 `jwsRepresentation`。SDK 会原样将其发送至 Adapty。Android 忽略此参数。 |
 
-在 iOS 上，如果你的购买系统提供了 StoreKit 2 transaction，请在第三个参数中传入其 JWS 表示：
+在 iOS 上，如果你的购买系统提供了 StoreKit 2 交易，请在第三个参数中传入其 JWS 表示：
 
 ```typescript showLineNumbers
 await adapty.reportTransaction(transactionId, variationId, {
   ios: { jwsTransaction },
 });
 ```
+
+## 首次事件中缺少流程字段 \{#flow-fields-missing-from-the-first-event\}
+
+在某些情况下，例如应用未运行时用户完成了购买，Adapty 可能会先从商店收到交易，之后才收到你的 `reportTransaction` 调用。当调用到达时，Adapty 仍会将实验变体关联到该交易。但 Adapty 向各集成发送每个事件时只发送一次，即事件创建时。因此，该交易的第一个事件（例如 **Subscription started**）在你的集成和[事件流](event-feed)中不包含 `flow_id`、`variation_id` 或其他[流程与 A/B 测试字段](webhook-event-types-and-fields#flow-and-ab-test-fields)。该交易的后续事件则会包含这些字段。
+
+如果您的后端需要第一个事件的流程，请在调用 `reportTransaction` 时，从您的应用代码中将 variation ID 发送到您的后端。
 
 </SDKv4>
 
@@ -57,18 +63,18 @@ await adapty.reportTransaction(transactionId, variationId, {
 <Tabs groupId="sdk-version" queryString> 
 
 <TabItem value="current" label="Adapty SDK 3.4+" default> 
-在观察者模式下，Adapty SDK 无法自动追踪通过您现有购买系统完成的交易，您需要手动上报应用商店的交易记录。请务必在发布应用**之前**完成此配置，以避免分析数据出现错误。
+在 Observer 模式下，Adapty SDK 无法自动追踪通过现有购买系统完成的购买。您需要手动上报来自应用商店的交易记录。在发布应用之前，务必完成此配置，以避免分析数据出错。
 
-使用 `reportTransaction` 明确上报每笔交易，以便 Adapty 识别。
+使用 `reportTransaction` 明确向 Adapty 报告每笔交易。
 
 :::warning
 
-**不要跳过交易上报！**
-如果不调用 `reportTransaction`，Adapty 将无法识别该交易，它不会出现在分析数据中，也不会被发送到集成系统。
+**不要跳过交易报告！**
+如果不调用 `reportTransaction`，Adapty 将无法识别该交易，它不会出现在分析数据中，也不会发送到任何集成。
 
 :::
 
-如果您使用 Adapty 的流程和付费墙，请在上报交易时附带 `variationId`。这样可以将购买行为与触发它的流程或付费墙关联起来，确保分析数据的准确性。
+如果你使用 Adapty 流程和付费墙，在报告交易时请附带 `variationId`。这样可以将购买行为关联到触发它的流程或付费墙，从而确保分析数据的准确性。
 
 ```typescript showLineNumbers
 const variationId = paywall.variationId;
@@ -84,15 +90,15 @@ try {
 
 | 参数          | 是否必填 | 描述                                                         |
 | ------------- | -------- | ------------------------------------------------------------ |
-| transactionId | 必填     | <ul><li>iOS：交易的标识符。</li><li>Android：购买的字符串标识符（`purchase.getOrderId`），其中 purchase 是计费库 [Purchase](https://developer.android.com/reference/com/android/billingclient/api/Purchase) 类的实例。</li></ul> |
+| transactionId | 必填     | <ul><li> iOS：交易的标识符。</li><li> Android：购买的字符串标识符（`purchase.getOrderId`），其中 purchase 是计费库 [Purchase](https://developer.android.com/reference/com/android/billingclient/api/Purchase) 类的实例。</li></ul> |
 | variationId   | 选填     | 实验变体的字符串标识符。可通过 `AdaptyPaywall` 对象的 `variationId` 属性获取。 |
 
 </TabItem>
 <TabItem value="old" label="Adapty SDK 3.3.x (legacy)" default> 
 
-在观察者模式下，Adapty SDK 无法自动追踪通过现有购买系统完成的交易。您需要从应用商店上报交易记录，或手动恢复购买。为避免分析数据出现错误，请务必在发布应用**之前**完成此配置。
+在观察者模式下，Adapty SDK 无法自动跟踪通过现有购买系统完成的购买。你需要从应用商店上报交易记录，或者通过恢复购买的方式来完成上报。务必在发布应用**之前**完成此配置，以避免分析数据出错。
 
-在两个平台上均使用 `reportTransaction` 明确上报每笔交易，并在 Android 上额外使用 `restorePurchases`，以确保 Adapty 能够识别这些交易。
+在两个平台上都使用 `reportTransaction` 来明确上报每笔交易，并在 Android 上额外使用 `restorePurchases`，确保 Adapty 能够识别这些交易。
 
 :::warning
 
@@ -101,7 +107,7 @@ try {
 
 :::
 
-如果你使用 Adapty 的流程和付费墙，请在上报交易时包含 `variationId`。这样可以将购买行为关联到触发它的流程或付费墙，确保分析数据的准确性。
+如果你使用 Adapty 流程和付费墙，在上报交易时请包含 `variationId`。这会将购买行为与触发它的流程或付费墙关联起来，从而确保分析数据的准确性。
 
 ```typescript showLineNumbers
 if (Platform.OS === 'android') {
@@ -127,11 +133,11 @@ try {
 
 | 参数          | 是否必填 | 描述                                                         |
 | ------------- | -------- | ------------------------------------------------------------ |
-| transactionId | 必填     | <ul><li>iOS，StoreKit 1：[SKPaymentTransaction](https://developer.apple.com/documentation/storekit/skpaymenttransaction) 对象。</li><li>iOS，StoreKit 2：[Transaction](https://developer.apple.com/documentation/storekit/transaction) 对象。</li><li>Android：购买记录的字符串标识符（`purchase.getOrderId`），其中 purchase 是 billing library [Purchase](https://developer.android.com/reference/com/android/billingclient/api/Purchase) 类的实例。</li></ul> |
-| variationId   | 可选     | 实验变体的字符串标识符。可通过 `AdaptyPaywall` 对象的 `variationId` 属性获取。 |
+| transactionId | 必填     | <ul><li> iOS，StoreKit 1：[SKPaymentTransaction](https://developer.apple.com/documentation/storekit/skpaymenttransaction) 对象。</li><li> iOS，StoreKit 2：[Transaction](https://developer.apple.com/documentation/storekit/transaction) 对象。</li><li> Android：购买的字符串标识符（`purchase.getOrderId`），其中 purchase 是计费库 [Purchase](https://developer.android.com/reference/com/android/billingclient/api/Purchase) 类的实例。</li></ul> |
+| variationId   | 选填     | 实验变体的字符串标识符。可通过 `AdaptyPaywall` 对象的 `variationId` 属性获取。 |
 
 </TabItem>
-<TabItem value="old2" label="Adapty SDK 3.2.x 及以下（旧版）" default> 
+<TabItem value="old2" label="Adapty SDK up to 3.2.x (legacy)" default> 
 
 <Tabs groupId="current-os" queryString> 
 <TabItem value="swift" label="iOS" default> 
@@ -139,26 +145,26 @@ try {
 **上报交易**
 
 - 3.1.x 及以下版本会自动监听 App Store 中的交易，无需手动上报。
-- 3.2 版本不支持 Observer 模式。
+- 3.2 版本不支持观察者模式。
 
 </TabItem> 
-<TabItem value="kotlin" label="Android 及基于 Android 的跨平台" default> 
+<TabItem value="kotlin" label="Android and Android-based cross-platforms" default> 
 
 **上报交易**
 
-在 Observer Mode 下，使用 `restorePurchases` 向 Adapty 报告交易，详情请参阅[在移动端代码中恢复购买](react-native-restore-purchase)页面。
+在 Observer 模式下，使用 `restorePurchases` 向 Adapty 报告交易，详见[在移动端代码中恢复购买](react-native-restore-purchase)页面。
 
 :::warning
 **不要跳过交易报告！**
-如果不调用 `restorePurchases`，Adapty 将无法识别该交易，它不会出现在分析数据中，也不会被发送到集成系统。
+如果不调用 `restorePurchases`，Adapty 将无法识别该交易，它不会出现在分析报告中，也不会被发送到集成服务。
 :::
 
 </TabItem>
 </Tabs>
 
-**将流程和付费墙关联到交易**
+**将流程与付费墙关联到交易**
 
-Adapty SDK 无法确定购买来源，因为购买由您自行处理。因此，如果您打算在 Observer 模式下使用流程、付费墙和/或 A/B 测试，您需要在移动应用代码中将来自应用商店的交易与对应的流程或付费墙关联起来。在发布应用之前务必正确完成此操作，否则将导致分析数据出现错误。
+Adapty SDK 无法判断购买的来源，因为这部分逻辑由您自行处理。因此，如果您打算在 Observer 模式下使用流程、付费墙和/或 A/B 测试，则需要在移动应用代码中将来自应用商店的交易与对应的流程或付费墙关联起来。在发布应用前请务必正确完成此操作，否则会导致分析数据出现错误。
 
 ```typescript 
 const variationId = paywall.variationId;
@@ -174,10 +180,10 @@ Request parameters:
 
 | 参数          | 是否必填 | 描述                                                         |
 | ------------- | -------- | ------------------------------------------------------------ |
-| transactionId | 必填     | <p>iOS，StoreKit 1：[SKPaymentTransaction](https://developer.apple.com/documentation/storekit/skpaymenttransaction) 对象。</p><p>iOS，StoreKit 2：[Transaction](https://developer.apple.com/documentation/storekit/transaction) 对象。</p><p>Android：字符串标识符（purchase.getOrderId，其中 purchase 是计费库 [Purchase](https://developer.android.com/reference/com/android/billingclient/api/Purchase) 类的实例）。</p> |
+| transactionId | 必填     | <p>iOS，StoreKit 1：[SKPaymentTransaction](https://developer.apple.com/documentation/storekit/skpaymenttransaction) 对象。</p><p>iOS，StoreKit 2：[Transaction](https://developer.apple.com/documentation/storekit/transaction) 对象。</p><p>Android：字符串标识符（purchase.getOrderId，其中 purchase 是 billing library [Purchase](https://developer.android.com/reference/com/android/billingclient/api/Purchase) 类的实例）。</p> |
 | variationId   | 必填     | 实验变体的字符串标识符。可通过 `AdaptyPaywall` 对象的 `variationId` 属性获取。 |
 
-</TabItem>
-</Tabs>
+</TabItem> 
+</Tabs> 
 
 </SDKv3>

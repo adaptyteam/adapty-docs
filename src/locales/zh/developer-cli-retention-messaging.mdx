@@ -279,11 +279,35 @@ adapty retention-messaging messages set-status <message-id> --app <app-id> --act
 - **`activate`**：启用该消息。如果 Apple 已批准英语（美国）版本，Adapty 可立即将消息状态设为 `live`。处于 live 状态的消息仍须满足请求中的订阅资格要求。请参阅 [Adapty 如何为 Apple 选择消息](retention-messaging-audiences#how-adapty-selects-a-message)。
 - **`deactivate`**：停止 Adapty 向 Apple 返回该消息。您可以在 Apple 审核期间将消息停用。停用前的统计结果将被保留。
 
-对同一状态重复执行操作，消息将保持当前状态不变。CLI 没有删除消息的命令。
+重复执行相同的状态操作不会改变消息的当前状态。CLI 没有提供删除消息的命令。
 
-如果两条默认消息在同一环境中共享同一个产品，请先停用已启用的默认消息，再激活另一条。
+如果两条默认消息在同一环境中共用同一个产品，请先停用已启用的默认消息，再激活另一条。
 
-对于有目标受众的应用，重新激活促销活动时，Adapty 会保留目标受众的分配关系。如果该促销活动未分配目标受众，Adapty 会在列表底部、**Fallback** 行之前创建一个 **Everyone** 目标受众。已暂停的目标受众也算作已分配。
+## 修复发送失败或被拒绝的消息 \{#fix-a-failed-send-or-a-rejection\}
+
+要列出任何语言或图片中发送失败或被拒绝的消息，运行：
+
+```bash
+adapty retention-messaging messages list --app <app-id> --mode production --status needs_action
+```
+
+`needs_action` 同时返回就绪和未激活的消息。添加 `--active` 仅返回已启用的消息，或添加 `--inactive` 仅返回已禁用的消息。
+
+在修复消息之前，使用 `messages get` 读取它，然后选择操作：
+
+| 问题 | 命令 | 结果 |
+|---|---|---|
+| 发送失败（`send_failed`） | `messages retry <message-id>` | 重新提交失败的文本、图片以及默认消息产品分配。内容保持不变。如果 `send_failed_reason` 为 `apple_limit`，在 Apple 有足够容量之前，发送可能再次失败。 |
+| Apple 拒绝了某个文本或图片，但内容是正确的 | `messages resubmit <message-id>` | 重新提交所有被拒绝的文本和图片，以及所有因图片被拒绝而处于等待状态的文本。Apple 可能再次拒绝相同内容。 |
+| Apple 拒绝了某个文本或图片，且内容需要修改 | `messages update <message-id>` | 提交修正后的内容。请参阅[修改消息](#change-a-message)。 |
+| 保留某种语言的线上文本 | `messages discard-locale <message-id> <locale>` | 丢弃该语言的待定编辑。若某语言没有线上版本，则将其从消息中移除。如果 `en-US` 没有线上版本，则无法丢弃。 |
+| 保留线上图片 | `messages discard-images <message-id>` | 恢复所有语言的线上顶部图片和要点图标。文本编辑保持不变。 |
+
+您无法撤销丢弃操作。如果某个语言因图片被拒绝而处于等待状态（`blocked_by_image`），请修复图片，而非文本。
+
+操作不会改变非活跃消息的状态。如果消息没有需要修复的内容，操作不会产生任何变化，也不会返回错误。要验证结果，请使用 `messages get` 重新读取消息并对比状态。在执行下一个操作之前，请先重新读取该消息。
+
+对于设置了目标受众的应用，当你重新激活促销活动时，Adapty 会保留原有的目标受众分配。如果该促销活动未分配目标受众，Adapty 会在列表底部、**Fallback** 行上方创建一个 **Everyone** 目标受众。已暂停的目标受众也算作已分配状态。
 
 ## 查找产品和优惠 \{#find-products-and-offers\}
 
@@ -318,12 +342,16 @@ adapty retention-messaging plan-switches suggest <product-id> --app <app-id>
 
 ## 在脚本和代理中确认 \{#confirmation-in-scripts-and-agents\}
 
-以下命令会更改 Apple 请求消息的位置，或更改 Adapty 可以返回的消息。相同的审批规则适用于 `sandbox` 和 `production`：
+以下命令会更改 Apple 请求消息的目标地址，或更改 Adapty 可返回的消息。在 `sandbox` 和 `production` 中，相同的审批规则均适用：
 
 - `realtime-url configure`
 - `messages create`
 - `messages update`
 - `messages set-status`
+- `messages retry`
+- `messages resubmit`
+- `messages discard-locale`
+- `messages discard-images`
 
 CLI 使用以下规则：
 
@@ -376,8 +404,9 @@ CLI 使用以下规则：
 
 发生网络错误（退出码 5）或服务器错误（HTTP 5xx，退出码 4）后，Adapty 可能已经保存了该消息。CLI 不会自动重试。在重新发起请求之前，请在同一应用中验证结果：
 
-- **`messages create` 之后**：在原始环境中，使用 `--search "<name>" --page-size 100` 运行 `messages list`。使用错误中的确切消息名称（`--json` 中的 `message_name`）。读取每一页，直到 `meta.pagination.pages`，并使用 `messages get` 检查结果。如果 Adapty 已经创建了该消息，第二次请求可能会创建重复项并将其提交给 Apple 审核。仅当结果中没有你尝试创建的消息时，才进行重试。
-- **`messages update` 之后**：使用原始消息 ID 运行 `messages get`。将当前状态和内容与你预期的更改进行比较。
+- **执行 `messages create` 之后**：在原始环境中，使用 `--search "<name>" --page-size 100` 运行 `messages list`。使用错误中的确切消息名称（`--json` 中的 `message_name`）。逐页读取，直到 `meta.pagination.pages`，并用 `messages get` 检查结果。如果 Adapty 已经创建了该消息，重复请求可能会创建副本并将其提交至 Apple 审核。仅当没有任何结果与你尝试创建的消息匹配时，才重试。
+- **执行 `messages update` 之后**：使用原始消息 ID 运行 `messages get`，将当前状态与内容和你计划的修改进行对比。
+- **执行 `messages retry`、`messages resubmit`、`messages discard-locale` 或 `messages discard-images` 之后**：使用原始消息 ID 运行 `messages get`，验证其状态。不要重复执行该操作。
 
 ## 命令参考 \{#command-reference\}
 
@@ -405,15 +434,18 @@ CLI 使用以下规则：
 
 ### `retention-messaging messages list`
 
-| Flag | 是否必填 | 描述 |
+| 参数 | 是否必填 | 说明 |
 |---|---|---|
 | `--mode` | 是 | `sandbox` 或 `production`。 |
 | `--search` | 否 | 名称的一部分（不区分大小写）或精确的消息 ID。 |
 | `--type` | 否 | `default` 或 `promo`。 |
 | `--state` | 否 | `in_review`、`live`、`rejected` 或 `inactive`。 |
-| `--ordering` | 否 | `name`、`type`、`state`、`products_count` 或 `started_at`。在字段前加 `-` 可反向排序。默认值：`-started_at`。 |
+| `--status` | 否 | `ready`、`awaiting_review`、`source_rejected`、`send_failed` 或 `needs_action`。`needs_action` 返回发送失败或任意语言/图片被拒的消息，其他值仅适用于英语（美国）的文本和图片。 |
+| `--active` | 否 | 仅显示已启用的消息，包括审核中或被拒的消息。不可与 `--inactive` 同时使用。 |
+| `--inactive` | 否 | 仅显示已禁用的消息。不可与 `--active` 同时使用。 |
+| `--ordering` | 否 | `name`、`type`、`state`、`products_count` 或 `started_at`。在字段前加 `-` 可倒序排列。默认值：`-started_at`。 |
 | `--page` | 否 | 页码。默认值：1。 |
-| `--page-size` | 否 | 每页显示的消息数，最多 100 条。默认值：20。 |
+| `--page-size` | 否 | 每页消息数，最多 100 条。默认值：20。 |
 
 ### `retention-messaging messages get`
 
@@ -448,6 +480,22 @@ CLI 使用以下规则：
 |---|---|---|
 | `--action` | 是 | `activate` 或 `deactivate`。 |
 | `--yes`, `-y` | 否 | 直接更改状态，无需确认。使用 `--json` 或在管道中运行时必填。 |
+
+### `retention-messaging messages retry`
+
+以消息 ID 作为参数。重新提交所有发送失败的消息。支持 `--yes`（`-y`）：无需确认直接运行，在使用 `--json` 或管道时为必填项。
+
+### `retention-messaging messages resubmit`
+
+接受消息 ID 作为参数。重新提交所有被 Apple 拒绝的内容。支持 `--yes`（`-y`）。
+
+### `retention-messaging messages discard-locale`
+
+接受消息 ID 和语言区域（例如 `de-DE`）作为参数。丢弃该语言的待处理文本编辑。支持 `--yes`（`-y`）。
+
+### `retention-messaging messages discard-images`
+
+以消息 ID 为参数。恢复所有语言的实时图片。支持 `--yes`（`-y`）。
 
 ### `retention-messaging products suggest`
 

@@ -1,0 +1,299 @@
+---
+title: "Hypotheses komutları"
+description: "AI Growth Advisor hipotezleri için Adapty CLI komutları: hipotez oluşturma, kabul etme, reddetme ve geri yükleme; bunları A/B testlerine bağlama ve kazandı, kaybetti veya sonuçsuz olarak işaretleme."
+metadataTitle: "Hipotez CLI Komutları | Adapty Dokümanları"
+---
+
+[AI Growth Advisor](autopilot), uygulamanızın büyüme hipotezlerini fikirden A/B testi sonucuna kadar tek bir listede tutar. [growth-advisor skill](export-analytics-with-ai), Adapty CLI'ın `adapty hypotheses` komutlarıyla bu listeyi sizin yerinize doldurur ve günceller. Aynı adımları kendiniz betik olarak çalıştırmak veya bir ajan olmadan hipotezi değiştirmek istiyorsanız, komutları doğrudan siz çalıştırabilirsiniz. Aynı liste, Adapty Kontrol Paneli'ndeki **AI Growth Advisor** sayfasında da görünür.
+
+Bir hipotez, bir placement'ta test etmek istediğiniz tek bir değişikliktir; örneğin yeni bir flow tasarımı veya yeni bir kitle. Bir hipotez şu adımlardan geçer:
+
+1. Siz veya ajan hipotezi oluşturur. Başlangıç durumu `proposed` olur.
+2. Test etmeye değer hipotezleri kabul eder, gerisini reddedersiniz.
+3. Kabul edilen flow hipotezini, onu test eden A/B testine bağlarsınız.
+4. Test bir kazananla sona erdiğinde, Adapty hipotezi `won` veya `lost` olarak işaretler. Sonucu kendiniz de belirleyebilirsiniz.
+
+## Başlamadan önce \{#before-you-start\}
+
+`hypotheses` konusu, CLI'ın geri kalanıyla aynı kurulum ve giriş adımlarını kullanır. Bunu henüz yapmadıysanız [hızlı başlangıç kılavuzu](developer-cli-quickstart)'nun 1. ve 2. adımlarını takip edin. Bu konu için CLI sürüm 0.24.0 veya daha yenisi gereklidir. Sürümünüzü görmek için şunu çalıştırın: `adapty --version`.
+
+Her komut, `--app` parametresiyle uygulamanın UUID'sini alır. Bunu bulmak için şunu çalıştırın:
+
+```bash
+adapty apps list
+```
+
+## Hipotezleri listeleme ve okuma \{#list-and-read-hypotheses\}
+
+Bir uygulamanın hipotezlerini, her hipotezin şu anda izin verdiği eylemlerle birlikte listelemek için şunu çalıştırın:
+
+```bash
+adapty hypotheses list --app <app-id>
+```
+
+Listeyi daraltmak için `--placement` ve `--state` gibi filtreler ekleyin. Birden fazla değere göre filtrelemek için filtreyi tekrarlayın. Liste, değerlerden herhangi biriyle eşleşen hipotezleri gösterir:
+
+```bash
+adapty hypotheses list --app <app-id> --placement <placement-id> --state proposed --state accepted
+```
+
+Bir hipotez aşağıdaki durumlardan birindedir:
+
+- `proposed`: Biriktirme listenizde, kabul etmenizi veya reddetmenizi bekliyor.
+- `accepted`: Biriktirme listenizde, test etmek veya yayına almak için seçildi.
+- `dismissed`: Biriktirme listenizden kaldırıldı.
+- `won`, `lost` veya `inconclusive`: Bir A/B testi veya sizin tarafınızdan belirlenen sonuç.
+
+Kabul edilmiş bir hipotezin aynı zamanda bir aşaması vardır. Hipotezi bir A/B testine bağlamadan önce aşama `accepted` olur. Bundan sonra aşama, testin durumuna göre değişir: `test_draft`, `testing` veya `ended`. Bir test yapılmadan yayına alınan değişikliğin aşaması `applied` olur.
+
+Her placement'ın aşamalara göre önerilen ve kabul edilen hipotez sayısını görmek için şunu çalıştırın:
+
+```bash
+adapty hypotheses summary --app <app-id>
+```
+
+Özet, placement'ları ID'ye göre gösterir. İsimlerini görmek için `adapty placements list --app <app-id>` komutunu çalıştırın. Her sütun için [komut referansına](#hypotheses-summary) bakın.
+
+Bir hipotezi, ne önerdiğini, durumunu ve şu anda izin verdiği işlemleri okumak için şunu çalıştırın:
+
+```bash
+adapty hypotheses get --app <app-id> <hypothesis-id>
+```
+
+Bir A/B testiyle bağlantılı hipotezleri bulmak için şunu çalıştırın:
+
+```bash
+adapty hypotheses by-ab-test --app <app-id> <ab-test-id>
+```
+
+## Hipotez oluşturma \{#create-hypotheses\}
+
+1. **Bir JSON dosyası yazın** ve hipotezi içine ekleyin. Her hipotez için şu alanlar gereklidir:
+
+   | Alan | Açıklama |
+   |---|---|
+   | `placement_id` | Hipotezin değiştirdiği placement |
+   | `subject` | Hipotezin neyi değiştirdiği: bir flow, bir flow ekranı veya bir kitle |
+   | `type` | `namespace:name` biçiminde hipotez türü, örneğin `adapty:flow_design` |
+   | `title` | Hipotezin başlığı |
+
+   Örnek:
+
+   ```json title="hypothesis.json"
+   {
+     "placement_id": "<placement-id>",
+     "subject": {"type": "flow", "flow_id": "<flow-id>"},
+     "type": "adapty:flow_design",
+     "title": "Show the annual plan first"
+   }
+   ```
+
+   `subject` aşağıdaki biçimlerden birini alır:
+
+   - Bir flow: `{"type": "flow", "flow_id": "<flow-id>"}`
+   - Bir flow'un tek ekranı: `{"type": "flow_screen", "flow_id": "<flow-id>", "flow_screen_id": "<screen-id>"}`
+   - Bir kitle: `{"type": "audience", "segment_id": "<segment-id>"}`
+
+   Adapty, bilinmeyen bir alan içeren dosyayı reddeder. Aynı anda birden fazla hipotez oluşturmak için bunları bir diziye veya `{"hypotheses": [...]}` şeklinde yerleştirin. Tümü aynı placement üzerinde olmalıdır.
+
+2. **Hipotezleri oluşturun**:
+
+   ```bash
+   adapty hypotheses create --app <app-id> --file hypothesis.json
+   ```
+
+   JSON'ı standart girdiden okumak için `--file -` parametresini geçin. Adapty, dosyadaki tüm hipotezleri oluşturur ya da hiçbirini oluşturmaz.
+
+Bir hipotezi oluşturduktan sonra düzenleyemezsiniz. Bunun yerine hipotezi iptal edip yenisini oluşturun.
+
+Adapty, önerilen veya kabul edilmiş bir hipotez aynı placement, konu ve türe sahip olduğunda hipotezi reddeder. Yeni hipotezi yine de oluşturmak için `--force` parametresini geçin.
+
+CLI, Adapty'den yanıt almazsa aynı dosyayı tekrar gönderebilirsiniz; bu işlem yinelenen hipotez oluşturmaz. İstek göndermeden önce CLI, her yeni hipoteze bir ID atar ve bunu standart hataya yazdırır. Bu ID'yi hipoteze `hypothesis_id` olarak ekleyip komutu tekrar çalıştırın. Adapty ardından hipotezi döndürür ve ikinci bir hipotez oluşturmaz. `--force` kullanıldığında, `hypothesis_id` eklemediğiniz sürece her çalıştırma hipotezi yeniden oluşturur.
+
+## Bir hipotezi kabul etme \{#accept-a-hypothesis\}
+
+Önerilen bir hipotezi test etmek veya yayına almak için kabul edin:
+
+```bash
+adapty hypotheses accept --app <app-id> <hypothesis-id>
+```
+
+Hipoteze bağlı olarak `accept`, başka bayraklar gerektirir veya kullanır:
+
+- **Bir flow hipotezi** (bir flow veya ekranlarından biri hakkında): Test edilecek flow'u mevcut olanla karşılaştırmak için `--variant-flow <flow-id>` parametresini kullanın. Varyant flow yayınlanmış olmalıdır. Bu parametre kullanılmazsa Adapty, daha sonra bağlayacağınız A/B testinden varyant flow'u alır.
+- **Zaten canlıda olan ve testi olmayan bir flow hipotezi**: `--variant-flow` parametresine canlıdaki flow'u, `--placement-audience` parametresine de o flow'u gösteren placement kitlesini girin. Hipotez `applied` aşamasına geçer ve bir A/B testine bağlayamazsınız.
+- **Bir kitle hipotezi**: `--placement-audience` parametresine değişikliği zaten gösteren placement kitlesini girin. Kitle hipotezi için A/B testi gerekmez.
+- **Ürün satırları içeren bir hipotez**: Bazı hipotezler ihtiyaç duydukları ürünleri listeler; her ürün için ayrı bir satır bulunur. Her satır için uygulamanızdan bir ürün gerekir. Boş bir satırı doldurmak için `--product <hypothesis-product-id>=<product-id>` parametresini kullanın. Ürün satırlarını görmek için `adapty hypotheses get` komutunu çalıştırın.
+
+Bir placement kitlesinin ID'sini bulmak için `adapty placements get` komutunu çalıştırın ve **Placement Audience ID** değerini (`--json` modunda `placement_audience_id`) okuyun.
+
+Kabul edilmiş bir hipotezi `proposed` durumuna geri almak için `unaccept` komutunu çalıştırın:
+
+```bash
+adapty hypotheses unaccept --app <app-id> <hypothesis-id>
+```
+
+Hipotez, varyant flow'unu ve A/B testine olan bağlantısını kaybeder.
+
+Varyant flow'unu değiştirmek için hipotezi önce unaccept edin, ardından tekrar kabul edin.
+
+## Bir hipotezi A/B testine bağlama \{#link-a-hypothesis-to-an-ab-test\}
+
+Kabul edilen bir flow hipotezinin sonucunu A/B testi ile belirlemek için hipotezi teste bağlayın:
+
+```bash
+adapty hypotheses link --app <app-id> <hypothesis-id> --ab-test <ab-test-id>
+```
+
+Testin, hipotezin placement'ı üzerinde çalışması ve iki varyant içermesi gerekir: mevcut flow ve varyant flow. Placement'larından biri hipotezin placement'ı olan bir çapraz-placement testi de geçerlidir. Testi oluşturmak için bkz. [CLI'dan A/B testi çalıştırma](developer-cli-ab-tests).
+
+Test bir kazananla sona erdiğinde, Adapty hipotezi `won` veya `lost` olarak işaretler. Test kazanansız sona ererse, hipotez `ended` aşamasına geçer. Hipotezi bağlamadan önce test bir kazananla sona erdiyse, Adapty yalnızca bir sonuç önerir. Son iki durumda, [hipotezi kendiniz işaretleyin](#mark-a-hypothesis-as-won-lost-or-inconclusive).
+
+Test başlamadan önce bağlantıyı kaldırmak için `unlink` komutunu çalıştırın:
+
+```bash
+adapty hypotheses unlink --app <app-id> <hypothesis-id>
+```
+
+Hipotez, varyant flow'unu korur.
+
+## Bir hipotezi kazandı, kaybetti veya sonuçsuz olarak işaretle \{#mark-a-hypothesis-as-won-lost-or-inconclusive\}
+
+Sonucu `accepted`, `ended` veya `applied` aşamasında kendiniz belirlemek için `resolve` komutunu çalıştırın:
+
+```bash
+adapty hypotheses resolve --app <app-id> <hypothesis-id> --result won
+```
+
+A/B testinin belirlediği sonucu değiştirmek için `reresolve` komutunu çalıştırın:
+
+```bash
+adapty hypotheses reresolve --app <app-id> <hypothesis-id> --result inconclusive
+```
+
+Kendiniz belirlediğiniz bir sonuç kesindir: `reresolve` bile bunu değiştiremez. Her iki komut da etkilerini gösterir ve göndermeden önce onaylamanızı ister. Bunları bir betikten veya bir aracıdan çalıştırmak için bkz. [Betiklerde ve araçlarda onay](#confirmation-in-scripts-and-agents).
+
+## Bir hipotezi reddetme veya geri yükleme \{#dismiss-or-restore-a-hypothesis\}
+
+Bir hipotezi biriktirme listenizden kaldırmak için onu reddedin. Reddetme nedeninizi kaydetmek için `--reason` ekleyin:
+
+```bash
+adapty hypotheses dismiss --app <app-id> <hypothesis-id> --reason "Shipped with the new pricing instead"
+```
+
+Adapty Kontrol Paneli'nde reddedilen hipotezler, **AI Growth Advisor** sayfasının **Archived** sekmesinde görünür. Hipotezi henüz başlamamış bir A/B testine bağladıysanız Adapty bu bağlantıyı kaldırır. A/B testinin kendisi değişmez.
+
+Reddedilmiş bir hipotezi geri getirmek için onu geri yükleyin:
+
+```bash
+adapty hypotheses restore --app <app-id> <hypothesis-id>
+```
+
+Hipotez, `proposed` olarak, placement'ının biriktirme listesinin en üstüne geri döner. Varyant flow'u ve A/B testi bağlantısı olmadan geri döner; bu nedenle test etmek için tekrar kabul edin. Reddetme nedenini değiştirmek için hipotezi geri yükleyin ve tekrar reddedin.
+
+Flow'lardan önce, bir paywall hakkındaki hipotezler eski hipotezlerdir. Bunları yalnızca reddedebilir veya geri yükleyebilirsiniz.
+
+## Betik ve aracılarda onay \{#confirmation-in-scripts-and-agents\}
+
+`resolve` ve `reresolve` geri alınamaz, bu yüzden her biri bir şey göndermeden önce etkisini gösterir. Nasıl sorduğu ise komutun nasıl çalıştığına bağlıdır:
+
+| Komutun çalışma şekli | Ne olur |
+|---|---|
+| Bir terminalde | CLI etkiyi yazdırır ve `Apply? [y/N]` diye sorar. `y` veya `yes` yanıtı verirseniz CLI isteği gönderir. Başka bir yanıt için CLI, kod 1 ile çıkar ve hiçbir şey göndermez. |
+| `--yes` ile | CLI sormadan isteği gönderir. |
+| `--json` ile, bir pipe içinde veya terminal yokken | CLI hiçbir şey göndermez ve kod 6 ile çıkar. Hata mesajı etkiyi açıklar. |
+
+Bir script veya agent, önce `--yes` olmadan komutu çalıştırarak etkisini okuyabilir, mesajı inceleyebilir ve yalnızca biri o etkiyi onayladıktan sonra `--yes` ile tekrar çalıştırabilir.
+
+## Komut referansı \{#command-reference\}
+
+Her komut, `adapty apps list` komutundan elde edilen uygulama UUID'sini belirten `--app` parametresini alır. `list`, `summary`, `by-ab-test` ve `create` dışındaki her komut, hipotez ID'sini argüman olarak alır. ID'yi bulmak için `adapty hypotheses list` komutunu çalıştırın.
+
+### `hypotheses list`
+
+`--order-by`, `--page` ve `--page-size` dışındaki her bayrağı tekrarlayabilirsiniz. Liste, bir filtrenin herhangi bir değeriyle eşleşen hipotezleri gösterir.
+
+| Bayrak | Zorunlu | Açıklama |
+|---|---|---|
+| `--placement` | Hayır | Bu placement'ın hipotezleri (ID). Liste, bu placement'ın gösterdiği bir flow hakkındaki diğer placement hipotezlerini de içerir. |
+| `--state` | Hayır | `proposed`, `accepted`, `dismissed`, `won`, `lost` veya `inconclusive`. |
+| `--phase` | Hayır | Bir durum ya da kabul edilmiş bir hipotez için: `test_draft`, `testing`, `ended` veya `applied`. |
+| `--type` | Hayır | Hipotez türü, `namespace:name` formatında, örneğin `adapty:flow_design`. |
+| `--flow` | Hayır | Yalnızca bu flow hakkındaki hipotezler (ID). |
+| `--variant-flow` | Hayır | Yalnızca bu flow'u varyant olarak test eden hipotezler (ID). |
+| `--segment` | Hayır | Yalnızca bu segment hakkındaki hipotezler (ID). |
+| `--parent` | Hayır | Yalnızca bu hipotez üzerine inşa edilen hipotezler (ID): takip hipotezleri. |
+| `--order-by` | Hayır | `position` (varsayılan): önce ilgilenilmesi gereken hipotezler, ardından backlog sırası. Diğer değerler: `created_at`, `-created_at` veya `-resolved_at`. |
+| `--page` | Hayır | Sayfa numarası. Varsayılan: 1. |
+| `--page-size` | Hayır | Sayfa başına hipotez sayısı, en fazla 100. Varsayılan: 20. |
+
+### `hypotheses summary` \{#hypotheses-summary\}
+
+Başka flag almaz. Özette aşağıdaki sütunlar yer alır:
+
+| Sütun | Açıklama |
+|---|---|
+| Proposed | Kabul etmenizi veya reddetmenizi bekleyen hipotezler. |
+| Accepted | Henüz A/B testi oluşturulmamış, kabul edilmiş hipotezler. |
+| Test draft, Testing, Ended | A/B testlerinin durumuna göre kabul edilmiş hipotezler. Test yapılmadan canlıya alınan bir değişikliğin sütunu yoktur. |
+| Need attention | A/B testi hâlâ taslak aşamasında olan, mağazanın reddettiği ya da mağazada başka işlem gerektiren bir ürünü olan veya onaylanması gereken önerilen bir sonucu bulunan hipotezler. |
+| Legacy | Flow'lardan önce, bir paywall hakkında oluşturulan hipotezler. |
+| Projected | Diğer placement'lara ait hipotezler; bu placement'ın gösterdiği bir flow ile ilgili oldukları için burada sayılırlar. |
+
+### `hypotheses get`
+
+Mevcut olarak izin verilen eylemlerle birlikte hipotezi döndürür. Başka flag almaz.
+
+### `hypotheses by-ab-test`
+
+A/B testi ID'sini argüman olarak alır; bu ID `adapty ab-tests list` komutundan elde edilir. Bağlı hipotez bulunmayan bir test için boş liste döndürür; bilinmeyen bir test için ise `ab_test_not_found` hatası döndürür.
+
+### `hypotheses create`
+
+| Flag | Gerekli | Açıklama |
+|---|---|---|
+| `--file` | Evet | JSON dosyasının yolu veya standart girdi için `-`. |
+| `--force` | Hayır | Önerilen veya kabul edilmiş bir hipotez aynı placement, konu ve türe sahip olsa bile hipotezi oluşturur. |
+
+### `hypotheses accept`
+
+| Bayrak | Gerekli | Açıklama |
+|---|---|---|
+| `--variant-flow` | Hayır | Bir flow hipotezi için: mevcut flow'a karşı test edilecek yayınlanmış flow (ID). |
+| `--placement-audience` | Kitle hipotezi için | Değişikliği zaten gösteren placement kitlesi (ID). Zaten yayında olan bir flow değişikliği için `--variant-flow` ile birlikte iletin. |
+| `--product` | Ürünsüz her ürün satırı için | `<hypothesis-product-id>=<product-id>`. Birden fazla satır için bayrağı tekrarlayın. |
+
+### `hypotheses unaccept`
+
+Başka bayrak almaz.
+
+### `hypotheses dismiss`
+
+| Bayrak | Gerekli | Açıklama |
+|---|---|---|
+| `--reason` | Hayır | Hipotezi neden reddettiğiniz. Nedeni daha sonra değiştirmek için hipotezi geri yükleyin ve tekrar reddedin. |
+
+### `hypotheses restore`
+
+Başka flag almaz.
+
+### `hypotheses link`
+
+| Bayrak | Zorunlu | Açıklama |
+|---|---|---|
+| `--ab-test` | Evet | A/B testi (ID): hypothesis'in placement'ındaki bir flow testi ya da o placement'ı içeren bir crossplacement testi. Varyantları mevcut flow ve varyant flow olmalıdır. |
+
+### `hypotheses unlink`
+
+Başka bayrak almaz. Yalnızca bağlantılı A/B testi başlamadan önce çalışır.
+
+### `hypotheses resolve`
+
+| Bayrak | Gerekli | Açıklama |
+|---|---|---|
+| `--result` | Evet | `won`, `lost` veya `inconclusive`. |
+| `-y`, `--yes` | Hayır | Onay sormadan sonucu ayarlar. `--json` ile veya çıktı başka bir komuta yönlendirildiğinde gereklidir. |
+
+### `hypotheses reresolve`
+
+Aynı bayrakları `resolve` ile paylaşır.

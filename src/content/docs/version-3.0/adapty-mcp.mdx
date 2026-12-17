@@ -56,7 +56,7 @@ The server's tools follow the Adapty Dashboard and the [Adapty Developer CLI](de
 | Apps and access levels | List, create, and update apps and access levels, and delete access levels | "Create an access level `premium` in Fitness Pro." |
 | Products and offers | Create products with their store product IDs, delete products in Adapty, push them to App Store Connect and Google Play, create offers in the stores, find the App Store price points for offer prices, and link store offers to products | "Which of my products have no Google Play product ID?" |
 | Paywalls | Create, update, archive, and restore paywalls, and find the placements that show each one | "Which placements show the paywall Annual sale?" |
-| Flows | Create, archive, and restore flows, read and write their builder configs (the default [layout](flow-layouts) and the content that all layouts share), validate, preview, publish, and read flow metrics. List, view, rename, and restore earlier versions, and duplicate a flow or a version to a new flow | "Publish the flow Onboarding v2 and tell me which placements show it." |
+| Flows | Create, archive, and restore flows, read and write their builder configs (the default [layout](flow-layouts) and the content that all layouts share) and the drafts of every layout, validate, preview, publish, and read flow metrics. List, view, rename, and restore earlier versions, and duplicate a flow or a version to a new flow | "Publish the flow Onboarding v2 and tell me which placements show it." |
 | Placements and audiences | Create and delete placements, change who sees what, and read the metrics of flow placements | "Who sees what on the `onboarding` placement?" |
 | Segments | Read segments and their filters, and delete segments | "List my segments and what each one filters on." |
 | A/B tests | Create, start, stop, replace, and archive paywall and flow A/B tests | "Start the draft test Weekly vs annual for users in Germany." |
@@ -72,6 +72,24 @@ The server's tools follow the Adapty Dashboard and the [Adapty Developer CLI](de
 To delete or archive, the assistant uses `access_levels_delete`, `products_delete`, `flows_archive`, `paywalls_archive`, `placements_delete`, and `segments_delete`. Before each of these calls, the assistant tells you the exact effect and waits for your yes. For example, after a placement is deleted, an app that requests the placement gets an error or its fallback. A deleted product stays in App Store Connect and Google Play. To bring back an archived flow or paywall, the assistant uses `flows_restore` or `paywalls_restore`. A restore only brings the flow or paywall back, so the assistant can run it without a question. You can't restore a deleted placement, product, or segment. To bring back a deleted access level, the assistant creates an access level with the same SDK ID. For what each delete does, see the [CLI commands](developer-cli-reference) of the same name.
 
 Adapty Mail has its own MCP server. To connect an assistant to your Adapty Mail project, see [Manage Adapty Mail with AI assistants](mail-mcp).
+
+### Edit every layout of a flow
+
+A flow can have several [layouts](flow-layouts), such as Phone and Tablet. The flow config tools, `flows_config_query` and `flows_config_edit`, see only the default layout and the content that all layouts share. To read and change every layout, the assistant uses `flows_draft_query` and `flows_draft_edit`. Each tool runs a short program over the draft of the flow: the shared content, every layout with its metadata and its screens, and the remote configs. To fit a large draft into the program, the assistant can load the full content of only some layouts.
+
+`flows_draft_edit` checks the new draft as a publication would, and writes it only when it is valid. It writes all layouts in one write and doesn't publish them. Its rules are those of [`adapty flows draft update`](developer-cli-flows#make-a-draft-file):
+
+- A layout that the program leaves out isn't deleted: the write fails and names the layout. To delete a layout, the program removes it from `layouts` and names it in `deleted_layout_ids`.
+- The remote configs that the program returns replace the stored list. A remote config that the program leaves out is deleted.
+- A `breakpoint` that the program sets is sent as a whole. If the program replaces the `breakpoint` of a layout with a new object, the [other keys](developer-cli-flows#adapty-flows-draft-get) that the new object leaves out are deleted, such as `x_source`. To keep them, the program changes the fields of the stored `breakpoint` one by one, such as `layout['breakpoint']['name']`.
+
+With these rules, `flows_draft_edit` is a delete tool too: one write can delete layouts, remote configs, and `breakpoint` keys.
+
+If someone changes the draft after the read, such as in the Flow & Paywall Builder, Adapty refuses the write with `flow_config_conflict`. Then `flows_draft_edit` writes nothing and doesn't run the program again. It answers with `written: false`, the reason, and advice: read the draft again with `flows_draft_query`, find each layout and each screen by its ID, not by its place, verify the values that the program starts from, and review the program before the next edit.
+
+If the program names a layout ID that the draft doesn't have, `flows_draft_edit` reports it with `flow_draft_layout_unknown` and writes nothing. The ID is wrong, or someone deleted the layout before `flows_draft_edit` read the draft. A delete after that read is a change after the read: `flows_draft_edit` answers with `written: false`, the reason, and the advice. The assistant reads the draft again and uses its layout IDs.
+
+If someone adds a layout after the read, `flows_draft_edit` writes nothing. It answers as for any change after the read: `written: false`, the reason that the draft changed after the read, and the advice to read the draft again. The assistant reads the draft again and makes the edit on the new read. It doesn't add the new layout to `deleted_layout_ids`: that deletes the layout of the other person.
 
 ## Choose the MCP server or the CLI
 

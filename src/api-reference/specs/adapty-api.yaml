@@ -3,7 +3,7 @@ info:
   title: Adapty server-side API
   version: 1.0.0
   description: |
-    **Rate limit.** Adapty accepts up to 5,000 requests per minute from one IP address, counted separately in each Cloudflare data center. Above that, Cloudflare blocks the IP address for 60 seconds and answers with error 1015, not with a `429` status. Adapty can't add IP addresses to an allowlist. To stay under the limit, spread bulk jobs over time, and retry a blocked request after a minute. Virtual currency transactions have a separate limit that returns `429`.
+    **Rate limit.** Adapty accepts up to 5,000 requests per minute from one IP address, counted separately in each Cloudflare data center. Over this limit, Cloudflare blocks the IP address for 60 seconds: requests fail with a `429` status and Cloudflare error 1015, and don't reach Adapty. To stay under the limit, spread bulk jobs over time, and retry a blocked request after at least 60 seconds. Virtual currency transactions have a separate limit that returns `429`.
 servers:
   - url: https://api.adapty.io
     description: Production server
@@ -1310,6 +1310,8 @@ paths:
       description: |
         Credits or debits one or more virtual currencies for a profile in a single atomic transaction. Use a positive `amount` to credit (grant) and a negative `amount` to debit (spend). All items are applied together — if any item fails, none are applied.
 
+        A balance can be from 0 to 2147483647, the largest signed 32-bit integer. A credit that would take a balance above 2147483647 fails with `balance_overflow`.
+
         Each currency code may appear only once per request. A credit through this endpoint always creates a non-expiring balance.
 
         To make the transaction usable in virtual currency analytics, label it with `operation` and `feature`. All labeling fields are optional: a request with only `items` and `metadata` is saved with `operation: null`.
@@ -1432,7 +1434,7 @@ paths:
             - `unknown_currency` — the currency is not set up in the app.
             - `unknown_store` — `store` is a custom store that is not set up in the app.
             - `insufficient_balance` — a debit exceeds the available balance.
-            - `balance_overflow` — a credit would take the balance beyond the int32 range.
+            - `balance_overflow` — a credit would take the balance above 2147483647.
           content:
             application/json:
               schema:
@@ -2376,8 +2378,8 @@ components:
       properties:
         category:
           type: string
-          enum: [introductory, promotional, offer_code, win_back]
-          description: Offer category
+          enum: [introductory, promotional, offer_code, win_back, retention]
+          description: Offer category. Responses return only `introductory` or `promotional`, and an offer of another category with an ID comes back as `promotional`.
         type:
           type: string
           enum: [free_trial, pay_as_you_go, pay_up_front]
@@ -2385,7 +2387,7 @@ components:
         id:
           type: string
           nullable: true
-          description: Offer ID
+          description: Offer ID. Required for every category except `introductory`.
       required:
         - category
         - type
@@ -3318,7 +3320,8 @@ components:
           type: integer
           format: int32
           minimum: 0
-          description: Total balance, including amounts currently held.
+          maximum: 2147483647
+          description: Total balance, including amounts currently held. From 0 to 2147483647.
         held:
           type: integer
           format: int32
@@ -3364,7 +3367,8 @@ components:
           type: integer
           format: int32
           minimum: 0
-          description: Total balance, including amounts currently held.
+          maximum: 2147483647
+          description: Total balance, including amounts currently held. From 0 to 2147483647.
         held:
           type: integer
           format: int32
@@ -3529,7 +3533,8 @@ components:
           type: integer
           format: int32
           minimum: 0
-          description: The currency balance after this transaction was applied.
+          maximum: 2147483647
+          description: The currency balance after this transaction was applied. From 0 to 2147483647.
       required:
         - currency_code
         - amount

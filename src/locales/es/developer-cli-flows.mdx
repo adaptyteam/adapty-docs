@@ -1,10 +1,10 @@
 ---
 title: "Comandos de flows"
-description: "Comandos de la CLI de Adapty para crear, archivar y restaurar flows, leer y escribir sus configuraciones del builder, validarlos y previsualizarlos, subir medios y fuentes personalizadas, publicarlos, listar y restaurar sus versiones, duplicarlos, copiarlos a otra app, y leer sus métricas y embudo de pantallas."
+description: "Comandos de la CLI de Adapty que crean, archivan y restauran flows, leen y escriben sus configuraciones del builder y cada layout de sus borradores, los validan y previsualizan, suben medios y fuentes personalizadas, los publican, listan y restauran sus versiones, los duplican, los copian a otra app y leen sus métricas y el funnel de pantallas."
 metadataTitle: "Comandos CLI de Flows | Documentación de Adapty"
 ---
 
-Los [flows](adapty-flow-builder) son los paywalls y onboardings que creas en el Flow & Paywall Builder. El CLI gestiona el registro del flow, su configuración del builder, la publicación y el [historial de versiones](flow-version-history). La configuración del builder es un documento JSON de gran tamaño que normalmente genera el Flow & Paywall Builder; el CLI no genera ninguna. Para crear o editar una configuración desde la terminal, usa el [skill flow-generator](flow-generator-skill), que ejecuta estos comandos por ti. Antes de publicar, el [skill flow-audit](flow-audit-skill) comprueba si el flow está listo para producción. Los comandos [`fonts`](#custom-fonts) suben y gestionan las fuentes personalizadas que usan los flows, y requieren la versión 0.33.0 o posterior del CLI. El comando [`flows duplicate --to-app`](#copy-a-flow-to-another-app) copia un flow a otra app de la misma cuenta y requiere la versión 0.36.0 o posterior del CLI. Los comandos `flows metrics` leen los datos de la página de [métricas de flows](flow-metrics) y requieren la versión 0.15.0 o posterior del CLI. Los comandos `flows funnel` leen el [funnel de flows](flow-funnel) y requieren la versión 0.19.0 o posterior del CLI. Los comandos se muestran aquí como referencia.
+Los [flows](adapty-flow-builder) son los paywalls y onboardings que creas en el Flow & Paywall Builder. La CLI gestiona el registro del flow, su configuración del builder, la publicación y el [historial de versiones](flow-version-history). Una configuración del builder es un documento JSON de gran tamaño que normalmente produce el Flow & Paywall Builder, y la CLI no genera ninguna. Para crear o editar una configuración desde el terminal, usa el [skill flow-generator](flow-generator-skill), que ejecuta estos comandos por ti. Antes de publicar, el [skill flow-audit](flow-audit-skill) comprueba si el flow está listo para producción. Los [comandos `fonts`](#custom-fonts) suben y gestionan las fuentes personalizadas que usan los flows, y requieren la versión 0.33.0 o posterior de la CLI. El comando [`flows duplicate --to-app`](#copy-a-flow-to-another-app) copia un flow a otra app de la misma cuenta y requiere la versión 0.36.0 o posterior de la CLI. Los comandos `flows metrics` leen los datos de la página de [métricas de flow](flow-metrics) y requieren la versión 0.15.0 o posterior de la CLI. Los comandos `flows funnel` leen el [funnel de flow](flow-funnel) y requieren la versión 0.19.0 o posterior de la CLI. Los [comandos `flows draft` y `flows layouts`](#edit-every-layout-of-a-flow) leen y escriben cada [layout](flow-layouts) de un flow y requieren la versión 0.50.0 o posterior de la CLI. Los comandos se listan aquí como referencia.
 
 ## adapty flows list \{#adapty-flows-list\}
 
@@ -161,6 +161,8 @@ La publicación es asíncrona: la respuesta devuelve `status: publishing` y el f
 
 La publicación falla con HTTP 400 cuando el flow no tiene configuración, cuando la configuración no es publicable o cuando la versión actual ya está publicada. Para verificar una configuración antes de publicarla, usa [`flows config validate`](#adapty-flows-config-validate). Si el flow no existe, el comando sale con el código 4. En versiones anteriores a la CLI 0.33.0, salía con el código 1.
 
+Cuando una pantalla de cualquier diseño muestra un producto que no existe, la publicación falla con `screen_product_does_not_exist`, y `transform_error` indica el nombre de la pantalla y el producto. La CLI no tiene ningún comando que informe sobre esos productos antes de publicar. La [comprobación de borrador](#check-a-draft) de la API de desarrollador sí los detecta. La herramienta MCP `flows_draft_edit` solo los notifica cuando el programa modifica el borrador: un programa que no cambia nada no escribe nada y no ejecuta ninguna comprobación.
+
 ## adapty flows config get
 
 Lee la configuración del builder de un flow.
@@ -177,17 +179,17 @@ adapty flows config get --app <app-id> <flow-id>
 |---|---|---|
 | `--app` | Yes | App ID (UUID) |
 
-La respuesta contiene `config`, `remote_configs`, `status` y `updated_at`. `updated_at` es una marca de tiempo en milisegundos del último cambio de configuración. Pásala a [`flows config update`](#adapty-flows-config-update) como `--expected-updated-at` para evitar sobrescribir una edición simultánea. Un flow cuya configuración nunca se ha escrito devuelve 404.
+La respuesta contiene `config`, `remote_configs`, `status`, `updated_at` y `layouts_count`. `updated_at` es un timestamp en milisegundos del último cambio de contenido de la versión actual, en cualquier layout. Es el [token](#concurrent-changes) del estado actual del flow. Pásalo a [`flows config update`](#adapty-flows-config-update) como `--expected-updated-at` para evitar sobrescribir una edición concurrente. Un flow cuya configuración nunca ha sido escrita devuelve 404.
 
-En un flow con varios [layouts](flow-layouts), `config` contiene únicamente el layout predeterminado y el contenido compartido por todos los layouts.
+`config` es el contenido que comparten todos los layouts, junto con el layout predeterminado. `layouts_count` es el número de [layouts](flow-layouts) del flow. Cuando es mayor que 1, el flow tiene otros layouts, como **Tablet**, que `config` no muestra. Para leerlos, usa [`flows draft get`](#adapty-flows-draft-get).
 
-Tras un intento de publicación, la respuesta también incluye tres campos que describen el resultado. Consúltalos cuando [`flows get`](#adapty-flows-get) indique `publication_failed`:
+Tras un intento de publicación, la respuesta también incluye tres campos que describen cómo fue. Consúltalos cuando [`flows get`](#adapty-flows-get) indique `publication_failed`:
 
 | Campo | Descripción |
 |---|---|
-| `publication_status` | Hasta qué punto llegó la publicación de esta versión del flow: `transforming`, `transformed`, `uploading`, `uploaded`, `published` o `failed` |
+| `publication_status` | Hasta dónde llegó la publicación de esta versión del flow: `transforming`, `transformed`, `uploading`, `uploaded`, `published` o `failed` |
 | `transform_error` | El error de transformación sin procesar: un payload JSON con los problemas o una cadena de resumen |
-| `publication_error` | Un mensaje legible para una publicación fallida |
+| `publication_error` | Un mensaje legible sobre una publicación fallida |
 
 ## adapty flows config update
 
@@ -202,14 +204,14 @@ adapty flows config update --app <app-id> <flow-id> --file flow.json
 |---|---|
 | `flow-id` | ID del flow (UUID) |
 
-| Indicador | Requerido | Descripción |
+| Indicador | Obligatorio | Descripción |
 |---|---|---|
 | `--app` | Sí | ID de la app (UUID) |
 | `--file` | En lugar de `--config`, `--config-file` y `--remote-configs` | Ruta a un archivo JSON con `config` y `remote_configs`, o `-` para leer desde stdin. La salida de `flows config get --json` funciona tal cual. Las demás claves se ignoran |
 | `--config` | Sin `--file`: uno de `--config` y `--config-file` | Configuración del builder como cadena JSON |
 | `--config-file` | Sin `--file`: uno de `--config` y `--config-file` | Ruta a un archivo JSON con la configuración del builder, o `-` para leer desde stdin |
 | `--remote-configs` | Sin `--file` | Array JSON de entradas `{locale, data}`, donde `data` es el Remote Config como cadena. `[]` elimina todos los Remote Configs |
-| `--expected-updated-at` | No | El valor `updated_at` obtenido de un `flows config get` anterior. Si la configuración cambió después de esa lectura, el comando falla en lugar de sobrescribir el cambio. Omítelo para sobrescribir incondicionalmente |
+| `--expected-updated-at` | No | El valor `updated_at` obtenido de un `flows config get` anterior, o de otra lectura del [token](#concurrent-changes). Si el flow cambió después de esa lectura, el comando falla en lugar de sobreescribir el cambio. Omítelo para sobreescribir incondicionalmente |
 
 Una escritura reemplaza la configuración y toda la lista de Remote Configs. Para conservar los Remote Configs, envía el `remote_configs` de `flows config get --json`. Sin `--file`, el comando necesita tanto la configuración como `--remote-configs`: si falta alguno, sale con el código 2 y no envía ninguna solicitud. El flag `--file` y el `--remote-configs` requerido necesitan la versión 0.20.0 o posterior de la CLI.
 
@@ -219,9 +221,9 @@ Para escribir la primera configuración de un flow nuevo, pasa una lista vacía 
 adapty flows config update --app <app-id> <flow-id> --config-file config.json --remote-configs '[]'
 ```
 
-Escribir la configuración guarda un borrador y no lo publica. En un flow publicado, la escritura crea una nueva versión: el estado del flow pasa a ser `dirty`, y los usuarios siguen viendo la versión publicada hasta que ejecutes [`flows publish`](#adapty-flows-publish).
+Escribir la configuración guarda un borrador y no la publica. En un flow publicado, la escritura crea una nueva versión: el estado del flow pasa a `dirty`, y los usuarios siguen viendo la versión publicada hasta que ejecutes [`flows publish`](#adapty-flows-publish).
 
-En un flow con varios [layouts](flow-layouts), el comando solo modifica el layout predeterminado y el contenido compartido por todos los layouts. Para editar los demás layouts, usa el Flow & Paywall Builder. Una pantalla que añadas, renombres o elimines cambia en todos los layouts, y lo mismo ocurre con un nuevo orden de pantallas. Adapty rechaza una escritura que haga alguna de las siguientes cosas:
+En un flow con varios [layouts](flow-layouts), el comando solo cambia el layout predeterminado y el contenido que todos los layouts comparten. Los demás layouts conservan su contenido. Para editarlos, usa [`flows draft update`](#adapty-flows-draft-update) o el Flow & Paywall Builder. Una pantalla que añades, renombras o eliminas cambia en todos los layouts, y lo mismo ocurre con el nuevo orden de pantallas. Adapty rechaza una escritura que haga alguna de las siguientes cosas:
 
 - Elimina o reemplaza un producto en una pantalla mientras otro layout usa ese producto en la misma pantalla.
 - Elimina una pantalla a la que lleva una acción en otro layout.
@@ -242,10 +244,18 @@ adapty flows config validate --app <app-id> <flow-id> --config-file config.json
 | Flag | Requerido | Descripción |
 |---|---|---|
 | `--app` | Sí | ID de la app (UUID) |
-| `--config` | Una de las dos | Configuración del builder como cadena JSON |
-| `--config-file` | Una de las dos | Ruta a un archivo JSON con la configuración del builder, o `-` para leer desde stdin |
+| `--config` | Uno de los dos | Configuración del builder como cadena JSON |
+| `--config-file` | Uno de los dos | Ruta a un archivo JSON con la configuración del builder, o `-` para leer desde stdin |
 
-La respuesta contiene `valid` y una lista de `issues`. Cuando la configuración no es publicable, el comando termina con el código 1, por lo que los scripts pueden usarlo como condición de bloqueo.
+La respuesta contiene los siguientes campos:
+
+| Campo | Descripción |
+|---|---|
+| `valid` | `true` si el config es publicable |
+| `issues` | Los motivos por los que el config no se puede publicar |
+| `warnings` | Configuraciones que Adapty modifica o elimina al publicar, como un [rango del selector numérico](builder-number-picker#add-a-number-picker) redondeado o acortado. Un config con advertencias sigue siendo publicable. |
+
+Cuando el config no es publicable, el comando termina con el código 1, de modo que los scripts pueden condicionarse a ello.
 
 ## adapty flows config preview
 
@@ -266,6 +276,243 @@ adapty flows config preview ./config.json --screen <screen-id> --device iphone-1
 | `--orientation` | `portrait` | `portrait` o `landscape` |
 
 En la terminal, el comando abre la vista previa en el navegador. Con `--json` o cuando se usa con una tubería, imprime la URL en su lugar. La URL contiene toda la configuración y puede ser muy larga: pásala por una tubería a una herramienta de captura de pantalla en vez de imprimirla. Las configuraciones de más de aproximadamente 32 KB se renderizan lentamente. Una configuración obtenida con `flows config get` muestra el diseño predeterminado del flow.
+
+## Editar todos los layouts de un flow \{#edit-every-layout-of-a-flow\}
+
+Un flow puede tener varios [layouts](flow-layouts): Phone, Tablet, tamaños personalizados y layouts independientes para iOS y Android. Los comandos `flows config` solo leen y escriben el layout predeterminado y el contenido compartido por todos los layouts. Para leer y modificar todos los layouts, usa los comandos de esta sección. Estos trabajan sobre el borrador del flow: el contenido compartido, cada layout con sus metadatos y sus pantallas, y los Remote Configs. Los comandos `flows draft` y `flows layouts` requieren la versión 0.50.0 o posterior de la CLI. Para consultar tu versión, ejecuta `adapty --version`.
+
+| Para | Comando |
+|---|---|
+| Ver los layouts de un flow | [`flows layouts list`](#adapty-flows-layouts-list) |
+| Leer el borrador completo como JSON | [`flows draft get --json`](#adapty-flows-draft-get) |
+| Cambiar pantallas, metadatos o varios layouts en una sola escritura | [`flows draft update --file`](#adapty-flows-draft-update) |
+| Añadir un layout como copia de otro layout | [`flows layouts add`](#adapty-flows-layouts-add) |
+| Eliminar un layout | [`flows layouts delete`](#adapty-flows-layouts-delete) |
+
+Cada escritura guarda todo el borrador en un solo paso y respeta las reglas del Flow & Paywall Builder. Si Adapty rechaza la escritura, nada cambia. Una escritura guarda un borrador y no lo publica: para mostrar el cambio a tus usuarios, ejecuta [`flows publish`](#adapty-flows-publish).
+
+En un flow publicado sin borrador, la primera escritura crea un borrador a partir de la versión en vivo, y cada layout del borrador recibe un nuevo ID. El comando imprime cada ID antiguo junto con su nuevo ID, y `--json` los devuelve en `layout_id_map`. A partir de ese momento, usa los nuevos IDs.
+
+Un flow que aún no tiene configuración responde 404 con `flow_has_no_version`. Escribe primero su configuración inicial con [`flows config update`](#adapty-flows-config-update).
+
+## adapty flows draft get
+
+Lee el borrador de un flow con todos sus layouts.
+
+```bash
+adapty flows draft get --app <app-id> <flow-id>
+```
+
+| Argument | Description |
+|---|---|
+| `flow-id` | Flow ID (UUID) |
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+
+El comando imprime el número de versión, el ID de versión y el `updated_at` del borrador. Luego imprime una tabla con una fila por cada layout, el layout predeterminado primero, con las columnas `Name`, `Platform`, `Device`, `Min width`, `Size`, `Default` y `Layout ID`. Cuando el flow no tiene borrador, el comando lee la versión publicada. Un flow cuyo único layout no tiene metadatos muestra `(no metadata)` en la columna `Name`. Leer el borrador no cambia nada.
+
+Con `--json`, el comando imprime el borrador completo. Esta salida es el archivo que toma [`flows draft update`](#adapty-flows-draft-update):
+
+| Campo | Descripción |
+|---|---|
+| `flow_version_id` | ID de la versión que leyó el comando |
+| `version` | Número de la versión |
+| `state` | `draft`, o `live` cuando el flow no tiene borrador |
+| `updated_at` | El [token](#concurrent-changes) del estado actual del flow |
+| `shared_config` | La parte de la configuración del builder que comparten todos los layouts, como `theme`, `components`, `localization`, `locales` y `variables`. Cada clave está presente, con `null` cuando no tiene valor |
+| `layouts` | Todos los layouts, con el layout predeterminado primero. Cada layout tiene `flow_version_layout_id`, `is_default`, `breakpoint`, `config` y su propio `updated_at` de solo lectura |
+| `remote_configs` | Una lista de entradas `{locale, data}` |
+
+`config` de un layout contiene sus `screens` y sus `_meta`. `breakpoint` es el metadato del layout, y es `null` en un flow cuyo único layout no tiene metadatos:
+
+| Key | Descripción |
+|---|---|
+| `name` | Nombre del layout en el Flow & Paywall Builder |
+| `platform` | `universal`, `ios`, o `android` |
+| `device` | `phone`, `tablet`, o `custom` |
+| `minWidth` | El ancho mínimo de un layout `custom`, en pt en iOS y en dp en Android. Solo un layout `custom` lo tiene |
+| `size` | `small`, `large`, o `null`, para una [categoría de tamaño](flow-layouts#size-categories): `device: phone` con `size: small` es **Phone Small**, y con `size: null` es **Phone**. Un layout `custom` no tiene tamaño |
+
+`breakpoint` puede contener otras claves. Cada escritura las conserva, igual que al guardar en el Flow & Paywall Builder. La única excepción es un [archivo de borrador](#make-a-draft-file): envía el `breakpoint` de un layout completo, por lo que una clave que el archivo omita se elimina. Para eliminar una clave, omítela del archivo. Un layout sin `breakpoint` en el archivo conserva su `breakpoint` almacenado. Las demás claves de un layout ocupan como máximo 4 KiB en JSON. De lo contrario, Adapty rechaza la escritura con `flow_layout_breakpoint_unknown_keys_too_large`. Las claves propias de Adapty en `breakpoint` nunca empiezan por `x_`. Nombra tus propias claves con el prefijo `x_`, como `x_source`: una clave sin el prefijo puede adquirir un significado en Adapty más adelante.
+
+## Actualización del borrador del flow \{#adapty-flows-draft-update\}
+
+Escribe el borrador completo de un flow desde un archivo: el contenido compartido, todos los layouts y los Remote Configs.
+
+```bash
+adapty flows draft get --app <app-id> <flow-id> --json > draft.json
+adapty flows draft update --app <app-id> <flow-id> --file draft.json
+```
+
+| Argument | Description |
+|---|---|
+| `flow-id` | Flow ID (UUID) |
+
+| Flag | Obligatorio | Descripción |
+|---|---|---|
+| `--app` | Sí | ID de la app (UUID) |
+| `--file` | Sí | Ruta al archivo de borrador, o `-` para leer desde stdin. Usa la salida de `flows draft get --json` con tus ediciones |
+| `--yes`, `-y` | No | Escribe sin pedir confirmación. Obligatorio con `--json` o en un pipe |
+
+El comando imprime lo que hará la escritura: el número de layouts y Remote Configs en el archivo, y los layouts que eliminará. Luego pide confirmación. Cualquier respuesta distinta de `y` cancela el comando con el código de salida 1. Con `--json`, en una tubería o sin terminal, el comando no puede preguntar: sin `--yes`, termina con el código 6 (`confirm_required`) y no envía nada.
+
+Tras la escritura, el comando imprime la versión y el nuevo `updated_at` del borrador, además de la tabla de layouts. Con `--json`, imprime el borrador guardado en el formato de `flows draft get --json`, con `layout_id_map` añadido.
+
+El comando envía la escritura una sola vez. Si la conexión falla durante la escritura, es posible que la operación se haya completado: lee el borrador con [`flows draft get`](#adapty-flows-draft-get) antes de volver a ejecutar el comando.
+
+### Crear un archivo borrador \{#make-a-draft-file\}
+
+Parte del resultado de `flows draft get --json` y edítalo. El CLI construye el cuerpo de la escritura a partir del archivo:
+
+- Envía el `updated_at` del archivo como `expected_updated_at`, el [token](#concurrent-changes) de la escritura.
+- Omite las claves que la escritura no utiliza: `flow_version_id`, `version`, `state`, `layout_id_map` y el `updated_at` de cada layout.
+- Envía la lista `deleted_layout_ids` del archivo, o una lista vacía si no hay ninguna.
+
+El archivo debe seguir estas reglas. De lo contrario, Adapty rechaza la escritura y no cambia nada:
+
+- **Cada layout**: Cada layout del borrador está en `layouts`, identificado por su `flow_version_layout_id`, o su ID aparece en `deleted_layout_ids`. Un layout que no esté en ninguna de las dos listas no está eliminado: Adapty rechaza la escritura e indica el nombre del layout. Para eliminar un layout, retíralo de `layouts` y añade su ID a `deleted_layout_ids`.
+- **Cada layout**: Cada layout tiene `is_default`, y exactamente uno tiene `is_default: true`. Cada layout tiene un `config` con `screens` y `_meta`. Envía el `_meta` que devuelve la lectura. `breakpoint` es una clave del layout, no de su `config`. Un layout sin `breakpoint` conserva sus metadatos.
+- **Nuevo layout**: Un nuevo layout no tiene `flow_version_layout_id`. Tiene `is_default`, un `breakpoint` y, o bien un `config`, o bien un `copy_of`. El `config` de un nuevo layout necesita `screens` y `_meta`: si las pantallas no tienen meta, envía `"_meta": {"screens": {}}`. `copy_of` es el ID de otro layout del mismo archivo: el nuevo layout adopta las pantallas de ese layout, con las ediciones de este archivo. Solo un nuevo layout puede tener `copy_of`, y en ese caso no tiene `config`.
+- **Renombrar**: Para renombrar un layout, cambia únicamente `breakpoint.name`. Las pantallas del layout no se modifican.
+- **Contenido compartido**: El objeto `shared_config` contiene todas las claves que devuelve la lectura, y ninguna más. Para limpiar `theme`, `components`, `_meta`, `schemaVersion`, `localization` o `previewValues`, establécelos en `null`. `locales`, `variables` y `breakpoints` aceptan una lista, y `defaultLocale` acepta una cadena.
+- **Versiones de esquema**: El objeto `shared_config` y cada layout pueden tener valores de `schemaVersion` distintos, tal como los devuelve la lectura. Se acepta un `schemaVersion` más antiguo que el almacenado.
+- **Remote configs**: La lista `remote_configs` reemplaza la lista almacenada. Un Remote Config que no aparezca en el archivo se elimina. Cada locale aparece una sola vez en la lista, y si la lista no está vacía, debe incluir el locale `en`. La lista tiene como máximo 1000 Remote Configs.
+- **Reglas de layouts**: Se aplican las reglas del [Flow & Paywall Builder](flow-layouts#add-a-layout). Un flow tiene como máximo 10 layouts. O todos los layouts tienen metadatos, o ninguno los tiene. Una plataforma tiene un layout por cada dispositivo y tamaño, y un layout de tamaño personalizado por cada ancho mínimo. Todos los layouts con metadatos comparten los mismos IDs de pantalla, y cada layout conserva su propio contenido en cada pantalla. Cuando un layout con metadatos se une a un layout predeterminado sin metadatos, el layout predeterminado pasa a ser el layout Universal Phone, como ocurre en el builder.
+- **Tamaño**: El cuerpo de la escritura tiene un máximo de 20 MiB. El borrador que genera la escritura, con cada layout de `copy_of` copiado íntegramente, también tiene un máximo de 20 MiB. Este límite aplica únicamente a la escritura y la verificación del borrador: `flows config update` no tiene dicho límite.
+
+### Cambios concurrentes \{#concurrent-changes\}
+
+El `updated_at` de [`flows config get`](#adapty-flows-config-get), el `updated_at` de `flows draft get --json` y el `updated_at` de la versión actual en [`flows versions list --json`](#adapty-flows-versions-list) constituyen un único token que representa el estado actual del flow. Estas lecturas devuelven el mismo valor. El token cambia tras cada modificación del borrador: en el Flow & Paywall Builder, mediante `flows config update`, una escritura de borrador, o cuando alguien añade, edita o elimina un layout, o restaura una versión. Compáralo únicamente por igualdad. `flows draft update`, [`flows config update`](#adapty-flows-config-update) y [`flows versions restore`](#adapty-flows-versions-restore) aceptan el token de cualquiera de estas lecturas.
+
+Un write de borrador envía el token de su read. Si el borrador cambió después de ese read, Adapty rechaza el write con `flow_config_conflict` (HTTP 409, código de salida 4) y no escribe nada. Un layout que alguien eliminó después de tu read también produce este rechazo, porque la eliminación cambia el token. Para escribir tu cambio, lee el borrador de nuevo, aplica el cambio en la nueva salida y vuelve a ejecutar el write. La CLI no reintenta el write por sí sola. [`flows layouts add`](#adapty-flows-layouts-add) y [`flows layouts delete`](#adapty-flows-layouts-delete) leen el borrador de nuevo cada vez que los ejecutas.
+
+Si al escribir se indica con los nombres de token actuales un ID de layout que el borrador no tiene (ni en `layouts` ni en `deleted_layout_ids`), el ID es incorrecto. Adapty rechaza la escritura con `flow_draft_layout_unknown` (HTTP 400, código de salida 4) y no escribe nada. El mensaje indica dónde está el ID. Vuelve a leer el borrador y usa sus IDs de layout. Tras la primera escritura en un flow publicado, utiliza los nuevos IDs de `layout_id_map`.
+
+### Errores de borrador
+
+Cuando Adapty rechaza una escritura, el comando imprime el mensaje de Adapty y una línea `Code:`, y termina con el código 4. Con `--json`, el código aparece en `error_code`, y `errors` contiene los mensajes según su posición en el cuerpo de la escritura. Un mensaje sobre un layout lo identifica como `Layout <index> "<name>" (<id>)`, donde `<index>` es su posición en `layouts`, empezando por 0. Un layout nuevo aún no tiene ID, por lo que el mensaje lo identifica por su posición y nombre.
+
+| Código | Lugar en `errors` | Motivo |
+|---|---|---|
+| `flow_config_conflict` (409) | — | El borrador cambió después de la lectura, o alguien eliminó un diseño. Vuelve a leer el borrador. Consulta [Cambios concurrentes](#concurrent-changes) |
+| `flow_draft_too_large` (413) | — | El cuerpo, o el borrador con cada `copy_of` copiado completo, supera 20 MiB |
+| `flow_has_no_version` (404) | — | El flow aún no tiene configuración. Escribe la primera con `flows config update` |
+| `flow_not_found` (404) | — | La aplicación no tiene ningún flow con este ID |
+| `flow_archived` | — | El flow está archivado. Recupéralo primero con [`flows restore`](#adapty-flows-restore) |
+| `flow_publishing` | — | El flow se está publicando. Espera a que finalice la publicación |
+| `expected_updated_at_required` | `expected_updated_at` | El cuerpo no tiene token |
+| `validation_error` | La clave | Un valor del tipo incorrecto, una clave que la escritura no acepta, o más de 1000 Remote Configs en `remote_configs` |
+| `flow_draft_shared_config_keys_required` | `shared_config` | Falta una clave de la lectura. El mensaje indica las claves que faltan |
+| `flow_draft_shared_config_key_unknown` | `shared_config.<key>` | `shared_config` tiene una clave que la lectura no tiene |
+| `flow_remote_configs_locale_repeated` | `remote_configs.<index>` | Dos Remote Configs tienen el mismo idioma |
+| `flow_remote_configs_default_locale_missing` | `remote_configs` | La lista de Remote Configs no está vacía y no tiene el idioma `en` |
+| `flow_draft_layouts_missing` | `layouts` | Un diseño del borrador no está en `layouts` ni en `deleted_layout_ids`. El mensaje indica cada diseño en esa situación |
+| `flow_draft_layout_id_repeated` | `layouts.<index>` o `deleted_layout_ids.<index>` | Un ID de diseño aparece dos veces en una misma lista |
+| `flow_draft_layout_kept_and_deleted` | `deleted_layout_ids.<index>` | Un ID de diseño está en `layouts` y también en `deleted_layout_ids` |
+| `flow_draft_layout_unknown` | `layouts.<index>` o `deleted_layout_ids.<index>` | El borrador no tiene ningún diseño con este ID. Vuelve a leer el borrador y usa sus IDs de diseño. Consulta [Cambios concurrentes](#concurrent-changes) |
+| `flow_draft_layout_is_default_required` | `layouts.<index>` | El diseño no tiene `is_default` |
+| `flow_draft_layout_screens_required` | `layouts.<index>` | `config` no tiene `screens`, o el diseño no tiene ni `config` ni `copy_of` |
+| `flow_draft_layout_meta_required` | `layouts.<index>` | `config` no tiene `_meta` |
+| `flow_draft_layout_breakpoint_in_config` | `layouts.<index>` | `breakpoint` está dentro de `config` |
+| `flow_draft_layout_copy_of_not_allowed` | `layouts.<index>` | Un diseño con ID tiene `copy_of`, o un diseño tiene tanto `copy_of` como `config` |
+| `flow_layout_copy_source_invalid` | `layouts.<index>` | `copy_of` no nombra ningún diseño de la misma escritura |
+| `flow_layout_name_blank` | `layouts.<index>` | El nombre del diseño está en blanco |
+| `flow_layouts_limit_exceeded` | `layouts` o `deleted_layout_ids` | La lista nombra más de 10 diseños. Un flow tiene como máximo 10 diseños |
+| `flow_default_layout_count` | `layouts.<index>` | No hay exactamente un diseño con `is_default: true` |
+| `flow_layout_breakpoint_missing` | `layouts.<index>` | Algunos diseños tienen `breakpoint` y otros no |
+| `flow_layout_category_not_unique` | `layouts.<index>` | Dos diseños tienen la misma plataforma, dispositivo y tamaño |
+| `flow_layout_min_width_not_unique` | `layouts.<index>` | Dos diseños de tamaño personalizado de una misma plataforma tienen el mismo ancho mínimo |
+| `flow_layout_breakpoint_min_width_error` | `layouts.<index>` | Un diseño `custom` no tiene `minWidth`, o un diseño de teléfono o tablet sí lo tiene |
+| `flow_layout_breakpoint_size_error` | `layouts.<index>` | Un diseño `custom` tiene un `size` |
+| `flow_layout_breakpoint_unknown_keys_too_large` | `layouts.<index>` | Las claves de `breakpoint` distintas de `name`, `platform`, `device`, `minWidth` y `size` ocupan más de 4 KiB como JSON |
+| `flow_layout_screen_sets_differ` | `layouts.<index>` | El diseño tiene IDs de pantalla distintos a los de los demás diseños |
+| `flow_layout_referenced_by_grid` | `deleted_layout_ids.<index>` | En un flow cuyos diseños no tienen metadatos, una cuadrícula sigue usando el diseño eliminado |
+| `flow_product_id_not_unique` | `layouts.<index>` | Dos slots de producto del diseño tienen el mismo `flowProductId`. El mensaje indica el valor y las pantallas |
+
+### Verificar un borrador \{#check-a-draft\}
+
+La API para desarrolladores de Adapty cuenta con tres acciones para el borrador de un flow, en `apps/<app-id>/flows/<flow-id>/`: `GET draft/` lee el borrador, `PUT draft/` lo escribe y `POST draft/validate/` lo verifica. La CLI utiliza la lectura y la escritura, y no tiene ningún comando para la verificación. El [servidor MCP](adapty-mcp) usa las tres: la herramienta MCP `flows_draft_edit` ejecuta la verificación antes de cada escritura.
+
+La comprobación toma el cuerpo de una escritura, sin `expected_updated_at`, y no almacena nada, incluso en un flow publicado. La comprobación es una lectura: no necesita el scope `adapty:write` ni un rol con permisos de escritura. La comprobación responde con `valid`, `issues` y `warnings`:
+
+- `valid` es `true` solo cuando `issues` está vacío: el contenido de la escritura sería aceptado y el borrador se publicaría.
+- Cada issue tiene `code`, `message`, `path` y `layout`. `layout` es `{index, id, name}` del layout, o `null` si el problema afecta al borrador completo. `path` indica el lugar en el cuerpo de un problema fuera de un layout, como `remote_configs.1`.
+- `issues` lista los rechazos de la escritura para todos los layouts a la vez. Luego lista los problemas que encuentra una publicación: `flow_product_id_binding_conflict` y `flow_web_paywall_url_differs_between_layouts`, donde un layout difiere del layout predeterminado, y los problemas de los grids. Después lista los productos que bloquean una publicación: un producto eliminado, una oferta o un plan de facturación que el producto no tiene, y un producto que no existe, con `screen_product_does_not_exist`. Solo cuando no hay ningún problema de este tipo, la verificación ejecuta los controles de [`flows config validate`](#adapty-flows-config-validate) en cada layout.
+- `warnings` lista los cambios que la publicación realiza en un layout. Los warnings no modifican `valid`.
+
+La verificación no compara el [token](#concurrent-changes) ni reserva el borrador. Si el borrador cambió después de tu lectura, antes o después de la verificación, la escritura falla con `flow_config_conflict`, incluso cuando `valid` es `true`. Un layout que alguien eliminó después de tu lectura genera el problema `flow_draft_layout_unknown` en la verificación, igual que un ID de layout incorrecto. Un layout que alguien añadió después de tu lectura genera el problema `flow_draft_layouts_missing`. En ese caso, vuelve a leer el borrador y realiza el cambio sobre la nueva lectura. No añadas el nuevo layout a `deleted_layout_ids`: eso eliminaría el layout de la otra persona.
+
+## Lista de layouts de flows de Adapty \{#adapty-flows-layouts-list\}
+
+Lista los layouts de un flow, comenzando por el layout predeterminado.
+
+```bash
+adapty flows layouts list --app <app-id> <flow-id>
+```
+
+| Argumento | Descripción |
+|---|---|
+| `flow-id` | ID del flow (UUID) |
+
+| Flag | Requerido | Descripción |
+|---|---|---|
+| `--app` | Sí | ID de la app (UUID) |
+
+El comando muestra la tabla de [`flows draft get`](#adapty-flows-draft-get): el nombre, plataforma, dispositivo, ancho mínimo, tamaño y marca predeterminada de cada layout, junto con su ID. Si el flow no tiene borrador, el comando lista los layouts de la versión en producción. Con `--json`, el comando muestra la lista `layouts` de `flows draft get --json`.
+
+## adapty flows layouts add \{#adapty-flows-layouts-add\}
+
+Añade un layout a un flow como copia de otro layout.
+
+```bash
+adapty flows layouts add --app <app-id> <flow-id> --device tablet
+```
+
+| Argument | Description |
+|---|---|
+| `flow-id` | Flow ID (UUID) |
+
+| Indicador | Obligatorio | Descripción |
+|---|---|---|
+| `--app` | Sí | ID de la app (UUID) |
+| `--device` | Sí | `phone`, `tablet`, o `custom` |
+| `--platform` | No | `universal` (valor por defecto), `ios`, o `android` |
+| `--size` | No | `small` o `large`, para un diseño de teléfono o tablet de una [categoría de tamaño](flow-layouts#size-categories). Sin este parámetro, el diseño es **Phone** o **Tablet** |
+| `--min-width` | Con `--device custom` | El ancho mínimo de un diseño de tamaño personalizado, en pt en iOS y en dp en Android. Solo los diseños de tamaño personalizado lo admiten |
+| `--name` | No | Nombre del diseño. Sin este parámetro, el diseño recibe el nombre que le asigna el Flow & Paywall Builder, como `Tablet`, `iOS Tablet` o `Phone Large`. Un diseño de tamaño personalizado recibe `Custom` y su ancho mínimo, después de la plataforma, como `Custom 600` o `iOS Custom 600` |
+| `--copy-of` | No | ID del diseño cuyos screens hereda el nuevo diseño, obtenido desde [`flows layouts list`](#adapty-flows-layouts-list). Valor por defecto: el diseño predeterminado |
+
+El comando lee el borrador y lo vuelve a escribir con el nuevo layout, en una sola escritura. El nuevo layout obtiene las pantallas del layout predeterminado, o del `--copy-of`, igual que hace el builder. En un flow cuyo único layout no tiene metadatos, ese layout se convierte en el layout Universal Phone. El comando no pregunta nada e imprime el nuevo layout y la tabla de layouts. Si el borrador cambió entre la lectura y la escritura, el comando falla con `flow_config_conflict`: ejecútalo de nuevo para que lea el borrador otra vez.
+
+Para añadir un layout de tamaño personalizado para dispositivos iOS a partir de 600 pt de ancho:
+
+```bash
+adapty flows layouts add --app <app-id> <flow-id> --device custom --min-width 600 --platform ios --name "iPad mini"
+```
+
+## adapty flows layouts delete \{#adapty-flows-layouts-delete\}
+
+Elimina un layout y sus pantallas del borrador de un flow.
+
+```bash
+adapty flows layouts delete --app <app-id> <flow-id> <layout-id>
+```
+
+| Argumento | Descripción |
+|---|---|
+| `flow-id` | ID del flow (UUID) |
+| `layout-id` | ID del layout (UUID), de [`flows layouts list`](#adapty-flows-layouts-list) |
+
+| Flag | Obligatorio | Descripción |
+|---|---|---|
+| `--app` | Sí | ID de la app (UUID) |
+| `--yes`, `-y` | No | Elimina sin pedir confirmación. Obligatorio con `--json` o en un pipe |
+
+El comando lee el borrador, muestra el nombre del layout y pide confirmación. Cualquier respuesta distinta de `y` cancela el comando con código de salida 1. Con `--json`, en una tubería o sin terminal, el comando no puede preguntar: sin `--yes`, termina con código 6 (`confirm_required`) y no envía nada. Luego el comando escribe el borrador de vuelta sin el layout, en una sola escritura que conserva todos los demás layouts. Un ID de layout que el borrador no tiene detiene el comando con código de salida 2 antes de cualquier escritura.
+
+Para eliminar el layout predeterminado, primero establece otro layout como predeterminado en el Flow & Paywall Builder o con [`flows draft update`](#adapty-flows-draft-update). Los dispositivos seguirán mostrando el layout eliminado hasta que [publiques](#adapty-flows-publish) el flow.
 
 ## adapty flows media upload \{#adapty-flows-media-upload\}
 
@@ -641,7 +888,7 @@ Para un flow que nunca se ha publicado, el comando imprime `History will appear 
 
 El comando siempre lista todas las versiones y no acepta flags de paginación.
 
-Con `--json`, el comando imprime `{data, meta}` de Adapty sin modificaciones, con las filas en `data`. Cada fila contiene `flow_version_id`, `version`, `name`, `title`, `state`, `is_current`, `publication_status`, `published_at`, `created_at`, `updated_at` y `last_edited_by`. `updated_at` es un timestamp en milisegundos del último cambio de contenido de la versión: pasa el `updated_at` del borrador a [`flows versions restore`](#adapty-flows-versions-restore) como `--expected-updated-at`. `last_edited_by` indica el usuario que realizó el último cambio en la versión, o es `null` cuando Adapty no conoce al usuario.
+Con `--json`, el comando imprime `{data, meta}` de Adapty sin cambios, con las filas en `data`. Cada fila tiene `flow_version_id`, `version`, `name`, `title`, `state`, `is_current`, `publication_status`, `published_at`, `created_at`, `updated_at` y `last_edited_by`. `updated_at` es un timestamp en milisegundos del último cambio de contenido de la versión. En la versión actual, que es el borrador o, cuando el flow no tiene borrador, la versión en vivo, `updated_at` es el [token](#concurrent-changes) del estado actual del flow: el mismo valor que el `updated_at` de `flows draft get --json` y de `flows config get`. Un cambio en cualquier layout también lo modifica. Pásalo a [`flows versions restore`](#adapty-flows-versions-restore) como `--expected-updated-at`. `last_edited_by` indica el usuario que realizó el último cambio en la versión, o es `null` cuando Adapty no conoce al usuario.
 
 ## adapty flows versions get
 
@@ -723,7 +970,7 @@ adapty flows versions restore --app <app-id> <flow-id> <version-id>
 | Flag | Obligatorio | Descripción |
 |---|---|---|
 | `--app` | Sí | ID de la app (UUID) |
-| `--expected-updated-at` | Con `--yes`, cuando el flow tiene un borrador | El `updated_at` del borrador, obtenido de [`flows versions list --json`](#adapty-flows-versions-list). Si el borrador cambió después de esa lectura, el comando falla en lugar de reemplazar el cambio |
+| `--expected-updated-at` | Con `--yes`, cuando el flow tiene un borrador | El `updated_at` de tu última lectura del flow: [`flows versions list --json`](#adapty-flows-versions-list), `flows draft get --json` o `flows config get`. Estas lecturas devuelven el mismo [token](#concurrent-changes). Si el flow cambió después de esa lectura, el comando falla en lugar de sobrescribir el cambio |
 | `--yes`, `-y` | No | Reemplaza el borrador sin confirmación. Obligatorio con `--json` o en un pipe cuando el flow tiene un borrador |
 
 La instrucción primero lee las versiones del flow:
@@ -731,7 +978,7 @@ La instrucción primero lee las versiones del flow:
 - **El flow no tiene borrador**: El comando no solicita nada. Adapty crea un nuevo borrador con el siguiente número de versión, sin nombre y con todo el contenido de la versión. La versión publicada y la versión que restauras permanecen tal como están.
 - **El flow tiene un borrador**: El comando solicita `Replace the draft '<draft>' (last change <time> by <user>) with '<version>'? To keep the draft, duplicate it to a new flow first.`, luego `Apply? [y/N]`. Si respondes `y`, el borrador conserva su ID, número y nombre, y recibe el contenido de la versión. No se añade ninguna versión. Cualquier otra respuesta sale con el código 1 y no envía nada.
 
-Con `--json`, en una tubería o sin terminal, el comando no puede hacer preguntas. Si el flow tiene un borrador, no envía nada y termina con código 6 a menos que pases `--yes`. Su mensaje plantea la pregunta y añade `To replace it, re-run with --yes --expected-updated-at <ms> (the draft's updated_at).`, con el `updated_at` del borrador en lugar de `<ms>`. Con `--yes`, pasa también `--expected-updated-at`: sin él, el comando termina con código 6 y no envía nada. En una terminal sin `--expected-updated-at`, el comando toma el `updated_at` del borrador que te muestra en la pregunta.
+Con `--json`, en un pipe, o sin terminal, el comando no puede preguntar. Cuando el flow tiene un borrador, no envía nada y sale con el código 6 a menos que pases `--yes`. Su mensaje hace la pregunta y añade `To replace it, re-run with --yes --expected-updated-at <ms>.`, con el `updated_at` del borrador en lugar de `<ms>`. Con `--yes`, pasa también `--expected-updated-at`: sin él, el comando sale con el código 6 y no envía nada. En un terminal sin `--expected-updated-at`, el comando toma el `updated_at` del borrador que te muestra en la pregunta.
 
 Después de una restauración, el comando muestra `Restored '<version>' as the draft '<draft>' (<draft-id>). Nothing is published.`
 
@@ -741,10 +988,10 @@ Adapty rechaza la restauración y no realiza ningún cambio en estos casos. El c
 |---|---|
 | `This flow version is already the current draft.` | Elige otra versión. |
 | `Flow version does not exist.` | El ID de versión no está en la lista de versiones de este flow. Obtén el ID con [`flows versions list`](#adapty-flows-versions-list). |
-| `Flow version is already being published.` | Espera a que termine la publicación y vuelve a restaurar. |
+| `Flow version is already being published.` | Espera a que termine la publicación y luego restaura de nuevo. |
 | `This flow version uses deleted products: …` | Elige una versión que no los use. |
-| `This flow configuration was already updated by …` | Un compañero modificó el borrador después de que lo consultaste. Lista las versiones de nuevo e inténtalo otra vez. |
-| `Flow is deleted.` | El flow está archivado. Restáuralo primero con [`flows restore`](#adapty-flows-restore). |
+| `This flow configuration was already updated by …` | Un compañero modificó el flow después de tu lectura y no se escribió nada. Lee el flow de nuevo y reintenta con el `updated_at` de esa lectura. |
+| `Flow is deleted.` | El flow está archivado. Recupéralo primero con [`flows restore`](#adapty-flows-restore). |
 
 ## adapty flows duplicate \{#adapty-flows-duplicate\}
 

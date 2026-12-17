@@ -281,9 +281,33 @@ adapty retention-messaging messages set-status <message-id> --app <app-id> --act
 
 Lặp lại cùng một hành động trạng thái sẽ giữ nguyên trạng thái hiện tại của tin nhắn. CLI không có lệnh để xóa tin nhắn.
 
-Nếu hai tin nhắn mặc định dùng chung một sản phẩm trong cùng một môi trường, hãy hủy kích hoạt tin nhắn mặc định đang bật trước khi kích hoạt tin nhắn còn lại.
+Nếu hai tin nhắn mặc định dùng chung một sản phẩm trong cùng một môi trường, hãy hủy kích hoạt tin nhắn mặc định đang được bật trước khi kích hoạt tin nhắn còn lại.
 
-Đối với các ứng dụng có đối tượng, Adapty giữ nguyên các phân công đối tượng khi bạn kích hoạt lại một promo. Nếu promo chưa có đối tượng được phân công, Adapty sẽ tạo một đối tượng **Everyone** ở cuối danh sách, trước hàng **Fallback**. Một đối tượng đang tạm dừng vẫn được tính là một phân công.
+## Khắc phục lỗi gửi hoặc bị từ chối \{#fix-a-failed-send-or-a-rejection\}
+
+Để liệt kê các tin nhắn bị lỗi gửi hoặc bị từ chối ở bất kỳ ngôn ngữ hay hình ảnh nào, hãy chạy:
+
+```bash
+adapty retention-messaging messages list --app <app-id> --mode production --status needs_action
+```
+
+`needs_action` cũng trả về các tin nhắn ở trạng thái ready và inactive. Thêm `--active` để chỉ lấy các tin nhắn đang bật, hoặc `--inactive` để chỉ lấy các tin nhắn đang tắt.
+
+Trước khi sửa một tin nhắn, hãy đọc nó bằng `messages get`. Sau đó chọn hành động:
+
+| Vấn đề | Lệnh | Kết quả |
+|---|---|---|
+| Gửi thất bại (`send_failed`) | `messages retry <message-id>` | Gửi lại các văn bản, hình ảnh và sản phẩm được gán làm tin nhắn mặc định đã thất bại. Nội dung không thay đổi. Nếu `send_failed_reason` là `apple_limit`, lần gửi có thể thất bại lại cho đến khi Apple có đủ dung lượng cho tin nhắn. |
+| Apple từ chối văn bản hoặc hình ảnh, nhưng nội dung là đúng | `messages resubmit <message-id>` | Gửi lại tất cả văn bản và hình ảnh bị từ chối, cũng như mọi văn bản đang chờ hình ảnh bị từ chối. Apple có thể từ chối cùng một nội dung lần nữa. |
+| Apple từ chối văn bản hoặc hình ảnh, và nội dung cần chỉnh sửa | `messages update <message-id>` | Gửi nội dung đã được sửa. Xem [Thay đổi tin nhắn](#change-a-message). |
+| Giữ nguyên văn bản hiện tại của một ngôn ngữ | `messages discard-locale <message-id> <locale>` | Hủy bỏ bản chỉnh sửa đang chờ của ngôn ngữ đó. Ngôn ngữ chưa có phiên bản trực tiếp sẽ bị xóa khỏi tin nhắn. Bạn không thể hủy `en-US` nếu nó chưa có phiên bản trực tiếp. |
+| Giữ nguyên hình ảnh hiện tại | `messages discard-images <message-id>` | Khôi phục hình ảnh tiêu đề và biểu tượng dấu đầu dòng hiện tại trong tất cả các ngôn ngữ. Các chỉnh sửa văn bản vẫn được giữ lại. |
+
+Bạn không thể hoàn tác thao tác loại bỏ. Nếu một ngôn ngữ đang chờ một ảnh bị từ chối (`blocked_by_image`), hãy sửa ảnh đó, không phải văn bản.
+
+Một hành động để lại tin nhắn không hoạt động thì tin nhắn đó vẫn không hoạt động. Nếu tin nhắn không có gì để sửa, hành động đó sẽ không thay đổi gì và không trả về lỗi. Để xác nhận kết quả, hãy đọc lại tin nhắn bằng `messages get` và so sánh các trạng thái. Đọc lại tin nhắn trước khi bạn chạy hành động tiếp theo.
+
+Đối với các app có đối tượng được chỉ định, Adapty sẽ giữ nguyên các gán đối tượng khi bạn kích hoạt lại một promo. Nếu promo chưa có đối tượng nào được gán, Adapty sẽ tạo một đối tượng **Everyone** ở cuối danh sách, trước dòng **Fallback**. Đối tượng đang tạm dừng vẫn được tính là một gán đối tượng.
 
 ## Tìm sản phẩm và ưu đãi \{#find-products-and-offers\}
 
@@ -318,12 +342,16 @@ adapty retention-messaging plan-switches suggest <product-id> --app <app-id>
 
 ## Xác nhận trong scripts và agents \{#confirmation-in-scripts-and-agents\}
 
-Các lệnh này thay đổi nơi Apple gửi yêu cầu tin nhắn hoặc những tin nhắn mà Adapty có thể trả về. Các quy tắc phê duyệt tương tự áp dụng cho cả `sandbox` và `production`:
+Các lệnh này thay đổi nơi Apple gửi yêu cầu tin nhắn hoặc những tin nhắn nào Adapty có thể trả về. Quy tắc phê duyệt tương tự áp dụng trong `sandbox` và `production`:
 
 - `realtime-url configure`
 - `messages create`
 - `messages update`
 - `messages set-status`
+- `messages retry`
+- `messages resubmit`
+- `messages discard-locale`
+- `messages discard-images`
 
 CLI sử dụng các quy tắc sau:
 
@@ -376,8 +404,9 @@ Với `--json`, lỗi trả về `error_code`:
 
 Sau khi gặp lỗi mạng (exit code 5) hoặc lỗi máy chủ (HTTP 5xx, exit code 4), Adapty có thể đã lưu thông điệp đó rồi. CLI không tự động thử lại. Trước khi gửi lại yêu cầu, hãy kiểm tra kết quả trong cùng một ứng dụng:
 
-- **Sau `messages create`**: Trong môi trường gốc, chạy `messages list` với `--search "<name>" --page-size 100`. Dùng đúng tên tin nhắn từ lỗi (`message_name` trong `--json`). Đọc từng trang cho đến `meta.pagination.pages` và kiểm tra kết quả bằng `messages get`. Nếu Adapty đã tạo tin nhắn, một yêu cầu thứ hai có thể tạo bản trùng lặp và gửi lên Apple để review. Chỉ thử lại nếu không có kết quả nào là tin nhắn bạn đã cố tạo.
-- **Sau `messages update`**: Chạy `messages get` với ID tin nhắn gốc. So sánh trạng thái và nội dung hiện tại với những thay đổi bạn định thực hiện.
+- **Sau `messages create`**: Trong môi trường gốc, chạy `messages list` với `--search "<name>" --page-size 100`. Dùng đúng tên message từ lỗi (`message_name` trong `--json`). Đọc từng trang cho đến `meta.pagination.pages` và kiểm tra kết quả với `messages get`. Nếu Adapty đã tạo message rồi, một yêu cầu thứ hai có thể tạo bản trùng lặp và gửi lên Apple để review. Chỉ thử lại nếu không có kết quả nào là message bạn vừa cố tạo.
+- **Sau `messages update`**: Chạy `messages get` với ID message gốc. So sánh trạng thái và nội dung hiện tại với những thay đổi bạn định thực hiện.
+- **Sau `messages retry`, `messages resubmit`, `messages discard-locale`, hoặc `messages discard-images`**: Chạy `messages get` với ID message gốc và xác minh các trạng thái của nó. Không lặp lại hành động.
 
 ## Tham chiếu lệnh \{#command-reference\}
 
@@ -405,12 +434,15 @@ Khởi động bài kiểm tra hiệu suất của Apple trong `sandbox`. Không
 
 ### `retention-messaging messages list`
 
-| Flag | Bắt buộc | Mô tả |
+| Cờ | Bắt buộc | Mô tả |
 |---|---|---|
 | `--mode` | Có | `sandbox` hoặc `production`. |
 | `--search` | Không | Một phần tên (không phân biệt hoa thường) hoặc ID tin nhắn chính xác. |
 | `--type` | Không | `default` hoặc `promo`. |
 | `--state` | Không | `in_review`, `live`, `rejected`, hoặc `inactive`. |
+| `--status` | Không | `ready`, `awaiting_review`, `source_rejected`, `send_failed`, hoặc `needs_action`. `needs_action` trả về các tin nhắn có lần gửi thất bại hoặc bị từ chối ở bất kỳ ngôn ngữ hoặc hình ảnh nào. Các giá trị còn lại chỉ áp dụng cho tiếng Anh (Mỹ), văn bản và hình ảnh của nó. |
+| `--active` | Không | Chỉ các tin nhắn đang được bật, bao gồm cả tin nhắn đang xét duyệt hoặc bị từ chối. Không thể dùng kết hợp với `--inactive`. |
+| `--inactive` | Không | Chỉ các tin nhắn đang bị tắt. Không thể dùng kết hợp với `--active`. |
 | `--ordering` | Không | `name`, `type`, `state`, `products_count`, hoặc `started_at`. Thêm `-` trước tên trường để đảo ngược thứ tự. Mặc định: `-started_at`. |
 | `--page` | Không | Số trang. Mặc định: 1. |
 | `--page-size` | Không | Số tin nhắn mỗi trang, tối đa 100. Mặc định: 20. |
@@ -448,6 +480,22 @@ Nhận ID tin nhắn làm đối số.
 |---|---|---|
 | `--action` | Có | `activate` hoặc `deactivate`. |
 | `--yes`, `-y` | Không | Thay đổi trạng thái mà không cần xác nhận. Bắt buộc khi dùng với `--json` hoặc trong pipe. |
+
+### `retention-messaging messages retry`
+
+Nhận ID tin nhắn làm đối số. Gửi lại tất cả những gì đã gửi thất bại. Hỗ trợ `--yes` (`-y`): chạy mà không cần xác nhận, bắt buộc khi dùng `--json` hoặc trong pipe.
+
+### `retention-messaging messages resubmit`
+
+Nhận ID tin nhắn làm đối số. Gửi lại tất cả những gì Apple đã từ chối. Nhận `--yes` (`-y`).
+
+### `retention-messaging messages discard-locale`
+
+Nhận ID tin nhắn và ngôn ngữ, ví dụ `de-DE`, làm đối số. Hủy bỏ lần chỉnh sửa văn bản đang chờ của ngôn ngữ đó. Hỗ trợ `--yes` (`-y`).
+
+### `retention-messaging messages discard-images`
+
+Nhận ID tin nhắn làm tham số. Khôi phục hình ảnh trực tiếp trong tất cả các ngôn ngữ. Hỗ trợ `--yes` (`-y`).
 
 ### `retention-messaging products suggest`
 

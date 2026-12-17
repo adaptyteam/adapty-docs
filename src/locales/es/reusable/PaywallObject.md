@@ -1,15 +1,16 @@
+
 El objeto que contiene información sobre un paywall.
 
 #### Propiedades
 
 | Nombre        | Tipo             | Requerido          | Descripción                                                  |
 | ------------- | ---------------- | ------------------ | ------------------------------------------------------------ |
-| placement_id  | String           | :heavy_plus_sign:  | El ID del [Placement](placements) donde se muestra este paywall. Este valor se define al crear un placement en tu Adapty Dashboard. |
-| variation_id  | String(uuid)     | :heavy_plus_sign:  | El ID de variante usado para rastrear las compras vinculadas a este paywall específico. |
-| paywall_id    | String(uuid)     | :heavy_plus_sign:  | El identificador único del paywall.                          |
-| ab_test_name  | String           | :heavy_minus_sign: | El nombre de la prueba A/B principal.                        |
+| placement_id  | String           | :heavy_plus_sign:  | El ID del [Placement](placements) donde se muestra este paywall. Este valor se establece al crear un placement en tu Adapty Dashboard. |
+| variation_id  | String(uuid)     | :heavy_plus_sign:  | El ID de variante utilizado para rastrear las compras vinculadas a este paywall específico. |
+| paywall_id    | String(uuid)     | :heavy_plus_sign:  | El identificador único del paywall.                        |
+| ab_test_name  | String           | :heavy_minus_sign: | El nombre de la prueba A/B padre.                             |
 | paywall_name  | String           | :heavy_plus_sign:  | El nombre del paywall, tal como se define en tu Adapty Dashboard. |
-| products      | Array of objects | :heavy_plus_sign:  | Array de objetos [Products](server-side-api-objects#product) con la información de los productos del paywall. |
+| products      | Array of objects | :heavy_plus_sign:  | Array de objetos [Products](server-side-api-objects#product) que contienen información de productos para el paywall. |
 | remote_config | JSON             | :heavy_minus_sign: | Un objeto [RemoteConfig](web-api-objects#remoteconfig-object) en formato JSON que contiene el [Remote Config](customize-paywall-with-remote-config) completo del paywall. |
 
 #### Ejemplo
@@ -32,7 +33,7 @@ El objeto que contiene información sobre un paywall.
       "base_plan_id": "B1",
       "offer": {
         "category": "promotional",
-        "type": "pay_up_front",
+        "type": "unknown",
         "id": "StoreOfferId"
       }
     }

@@ -4,23 +4,49 @@ description: "Testez les intégrations webhook dans Adapty pour automatiser le s
 metadataTitle: "Tester les intégrations webhook | Documentation Adapty"
 ---
 
-Une fois votre intégration configurée, il est temps de la tester. Vous pouvez tester aussi bien votre intégration sandbox que votre intégration de production. Nous recommandons de commencer par le sandbox et d'y valider le maximum de cas :
+Une fois votre intégration configurée, il est temps de la tester. Vous pouvez tester à la fois votre intégration sandbox et votre intégration de production. Nous vous recommandons de commencer par la sandbox et d'y valider un maximum de cas :
 
-- Les événements sont bien envoyés et correctement reçus.
-- Les options sont correctement configurées pour les événements historiques, le prix de l'abonnement pour l'événement **Trial started**, l'attribution, les attributs utilisateur, et le token d'achat Google Play Store — envoyés ou non avec un événement.
-- Les noms d'événements sont correctement mappés et votre serveur peut les traiter.
+- Les événements sont envoyés et correctement reçus.
+- Vous avez correctement configuré les options pour les événements historiques, le prix de l'abonnement pour l'événement **Trial started**, l'attribution, les attributs utilisateur et le token d'achat Google Play Store, afin qu'ils soient envoyés ou non avec un événement.
+- Vous avez correctement mappé les noms d'événements et votre serveur peut les traiter.
 
 ## Comment tester \{#how-to-test\}
 
-Avant de commencer à tester une intégration, assurez-vous d'avoir :
+Avant de commencer à tester une intégration, assurez-vous d'avoir déjà :
 
-1. Configuré l'intégration webhook comme décrit dans la rubrique [Configurer l'intégration webhook](set-up-webhook-integration).
-2. Configuré l'environnement comme décrit dans les rubriques [Tester les achats intégrés dans l'App Store Apple](test-purchases-in-sandbox) et [Tester les achats intégrés dans Google Play Store](testing-on-android). Vérifiez que votre application de test a bien été compilée en environnement sandbox et non en production.
-3. Effectué un achat / démarré un essai / effectué un remboursement qui déclenchera un événement que vous avez choisi d'envoyer au webhook. Par exemple, pour obtenir l'événement **Subscription started**, souscrivez un nouvel abonnement.
+1. Configurez l'intégration webhook comme décrit dans la rubrique [Configurer l'intégration webhook](set-up-webhook-integration).
+2. Configurez l'environnement comme décrit dans les rubriques [Tester les achats intégrés dans l'Apple App Store](test-purchases-in-sandbox) et [Tester les achats intégrés dans le Google Play Store](testing-on-android). Assurez-vous que votre application de test est compilée dans l'environnement sandbox et non en production.
+3. Effectuez un achat / démarrez un essai / effectuez un remboursement qui déclenchera un événement que vous avez choisi d'envoyer au webhook. Par exemple, pour obtenir l'événement **Subscription started**, achetez un nouvel abonnement.
+
+## Tester sans comptes de store \{#test-without-store-accounts\}
+
+Pour tester votre webhook avant d'avoir accès à App Store Connect ou à Google Play Console, créez des transactions de test avec la requête [Set transaction](api-adapty/operations/setTransaction) de l'API server-side. Adapty crée des événements à partir de ces transactions de la même façon qu'avec les transactions du store, et envoie ces événements à votre webhook. Les achats en [mode mock pour Expo Go](sdk-installation-react-native-expo#set-up-mock-mode-for-expo-go--expo-web) et avec un [fichier de configuration StoreKit local](local-sk-files) n'atteignent pas Adapty, ils ne génèrent donc aucun événement webhook.
+
+Nous recommandons d'utiliser une application de test distincte dans Adapty, afin que les transactions de test n'apparaissent pas dans vos analyses de production.
+
+1. Dans les paramètres d'intégration du webhook, entrez votre serveur de test dans le champ **Sandbox endpoint URL**, et activez les événements à tester.
+2. Envoyez la première requête **Set transaction** :
+   - Définissez `environment` sur `Sandbox`, afin qu'Adapty envoie les événements à l'URL du endpoint sandbox.
+   - Pour `store_product_id`, utilisez l'identifiant produit du store d'un produit dans Adapty qui possède un niveau d'accès.
+   - Utilisez la même valeur pour `store_transaction_id` et `store_original_transaction_id`.
+
+   3. Le webhook reçoit `subscription_started`, ou `trial_started` si `offer.type` est `free_trial`.
+3. Pour déclencher d'autres événements, envoyez à nouveau la requête complète avec le même `store_original_transaction_id`, et modifiez les champs indiqués dans le tableau. Sauf pour un renouvellement, conservez le `store_transaction_id` actuel.
+
+| Pour obtenir cet événement | Modification dans la requête |
+|---|---|
+| `subscription_renewed`, ou `trial_converted` après un essai | Un nouveau `store_transaction_id`, avec de nouvelles dates `purchased_at` et `expires_at` |
+| `subscription_renewal_cancelled` | `renew_status`: `false` |
+| `subscription_renewal_reactivated` | `renew_status`: `true` après qu'il était `false`, avec un nouveau `renew_status_changed_at` |
+| `subscription_refunded` | `refunded_at`, et `cancellation_reason`: `refund` |
+| `billing_issue_detected` | `billing_issue_detected_at` |
+| `entered_grace_period` | `grace_period_expires_at`, postérieur à `expires_at`. La requête doit également contenir `billing_issue_detected_at`. |
+| `subscription_deferred` | Un `expires_at` ultérieur, pendant que l'abonnement est actif |
+| `subscription_expired` | `renew_status`: `false`, envoyé après que la date `expires_at` est passée |
 
 ## Validation du résultat \{#validation-of-the-result\}
 
-### Résultat d'envoi d'événements réussi \{#successful-sending-events-result\}
+### Résultat de l'envoi d'événements réussi \{#successful-sending-events-result\}
 
 En cas d'intégration réussie, un événement apparaîtra dans la section **Last sent events** de l'intégration et aura le statut **Success**.
 
@@ -39,8 +65,8 @@ En cas d'intégration réussie, un événement apparaîtra dans la section **Las
 
 | Problème | Solution |
 |-----|--------|
-| L'événement n'est pas apparu | Votre achat n'a pas eu lieu et l'événement n'a donc pas été créé. Consultez la rubrique [Résoudre les problèmes d'achats de test](troubleshooting-test-purchases) pour trouver une solution. |
-| L'événement est apparu avec le statut **Sending failed** | <p>Nous déterminons la délivrabilité en fonction du statut HTTP et considérons tout ce qui est **en dehors de la plage 200-399** comme un échec.</p><p>Pour en savoir plus sur le problème, survolez le statut **Sending failed** de votre événement en échec comme indiqué ci-dessous.</p> |
+| L'événement n'est pas apparu | Votre achat n'a pas eu lieu et l'événement n'a donc pas été créé. Consultez la rubrique [Résolution des problèmes d'achats test](troubleshooting-test-purchases) pour trouver une solution. |
+| L'événement est apparu avec le statut **Sending failed** | <p>Nous déterminons la délivrabilité en fonction du statut HTTP et considérons tout ce qui se trouve **en dehors de la plage 200-399** comme un échec.</p><p>Pour en savoir plus sur le problème, survolez le statut **Sending failed** de votre événement échoué comme indiqué ci-dessous.</p> |
 
 <Zoom>
   <img src="/assets/shared/img/12ff189-hover_sending_failed.webp"
@@ -52,4 +78,3 @@ En cas d'intégration réussie, un événement apparaîtra dans la section **Las
   }}
 />
 </Zoom>
-

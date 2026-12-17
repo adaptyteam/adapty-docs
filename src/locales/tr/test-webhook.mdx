@@ -4,11 +4,11 @@ description: "Abonelik etkinliği takibini otomatikleştirmek için Adapty'de we
 metadataTitle: "Webhook Entegrasyonlarını Test Etme | Adapty Dokümanları"
 ---
 
-Entegrasyonunuzu kurduktan sonra test etme zamanı gelmiş demektir. Hem sandbox hem de production entegrasyonunuzu test edebilirsiniz. Sandbox ile başlamanızı ve üzerinde maksimum doğrulama yapmanızı öneririz:
+Entegrasyonunuzu kurduktan sonra test etme zamanı geldi. Hem sandbox hem de production entegrasyonunuzu test edebilirsiniz. Sandbox ile başlamanızı ve üzerinde mümkün olduğunca kapsamlı doğrulama yapmanızı öneririz:
 
-- Etkinlikler gönderiliyor ve başarıyla iletiliyor.
-- Geçmiş etkinlikler, **Trial started** etkinliği için abonelik fiyatı, attribution, kullanıcı öznitelikleri ve Google Play Store satın alma token'ının bir etkinlikle birlikte gönderilip gönderilmeyeceğine ilişkin seçenekleri doğru yapılandırdınız.
-- Etkinlik adlarını doğru eşleştirdiniz ve sunucunuz bunları işleyebiliyor.
+- Olaylar gönderildi ve başarıyla iletildi.
+- **Trial started** olayı için geçmiş olaylar, abonelik fiyatı, attribution, kullanıcı öznitelikleri ve Google Play Store satın alma token'ının bir olayla birlikte gönderilip gönderilmeyeceğine ilişkin seçenekleri doğru şekilde ayarladınız.
+- Olay adlarını doğru şekilde eşleştirdiniz ve sunucunuz bunları işleyebiliyor.
 
 ## Nasıl test edilir \{#how-to-test\}
 
@@ -17,6 +17,32 @@ Bir entegrasyonu test etmeye başlamadan önce aşağıdakileri tamamladığın�
 1. Webhook entegrasyonunu [Webhook entegrasyonunu kurma](set-up-webhook-integration) konusunda anlatıldığı şekilde yapılandırın.
 2. [Apple App Store'da uygulama içi satın almaları test etme](test-purchases-in-sandbox) ve [Google Play Store'da uygulama içi satın almaları test etme](testing-on-android) konularında anlatıldığı şekilde ortamı kurun. Test uygulamanızı production ortamında değil, sandbox ortamında derlediğinizden emin olun.
 3. Webhook'a göndermeyi seçtiğiniz bir etkinliği tetikleyecek bir satın alma yapın / deneme başlatın / iade isteyin. Örneğin **Subscription started** etkinliğini almak için yeni bir abonelik satın alın.
+
+## Mağaza hesabı olmadan test etme \{#test-without-store-accounts\}
+
+Webhookunuzu App Store Connect veya Google Play Console erişiminiz olmadan test etmek için, sunucu tarafı API'sinin [Set transaction](api-adapty/operations/setTransaction) isteğiyle test işlemleri oluşturun. Adapty, bu işlemlerden mağaza işlemlerinde olduğu gibi aynı şekilde olaylar oluşturur ve bu olayları webhookunuza gönderir. [Expo Go için mock modundaki](sdk-installation-react-native-expo#set-up-mock-mode-for-expo-go--expo-web) satın almalar ve [yerel StoreKit yapılandırma dosyasıyla](local-sk-files) yapılan satın almalar Adapty'ye ulaşmaz, dolayısıyla webhook olayı üretmez.
+
+Test işlemlerinin üretim analizlerinizde görünmemesi için Adapty'de ayrı bir test uygulaması kullanmanızı öneririz.
+
+1. Webhook entegrasyon ayarlarında, **Sandbox endpoint URL** alanına test sunucunuzu girin ve test etmek istediğiniz event'leri açın.
+2. İlk **Set transaction** isteğini gönderin:
+   - Adapty'nin event'leri sandbox endpoint URL'sine göndermesi için `environment` değerini `Sandbox` olarak ayarlayın.
+   - `store_product_id` için, Adapty'de bir access level'a sahip ürünün mağaza ürün kimliğini kullanın.
+   - `store_transaction_id` ve `store_original_transaction_id` için aynı değeri kullanın.
+
+   Webhook, `offer.type` değeri `free_trial` ise `subscription_started` veya `trial_started` alır.
+3. Diğer olayları tetiklemek için aynı `store_original_transaction_id` ile tam isteği tekrar gönderin ve tablodaki alanları değiştirin. Yenileme dışında mevcut `store_transaction_id`'yi koruyun.
+
+| Bu olayı almak için | İstekteki değişiklik |
+|---|---|
+| `subscription_renewed` veya deneme sonrası `trial_converted` | Yeni `purchased_at` ve `expires_at` tarihleriyle birlikte yeni bir `store_transaction_id` |
+| `subscription_renewal_cancelled` | `renew_status`: `false` |
+| `subscription_renewal_reactivated` | `false` iken `renew_status`: `true` ve yeni bir `renew_status_changed_at` |
+| `subscription_refunded` | `refunded_at` ve `cancellation_reason`: `refund` |
+| `billing_issue_detected` | `billing_issue_detected_at` |
+| `entered_grace_period` | `expires_at` tarihinden sonraki bir `grace_period_expires_at`. İstekte ayrıca `billing_issue_detected_at` bulunmalıdır. |
+| `subscription_deferred` | Abonelik etkinken daha ileri bir `expires_at` tarihi |
+| `subscription_expired` | `expires_at` tarihi geçtikten sonra gönderilen `renew_status`: `false` |
 
 ## Sonucun doğrulanması \{#validation-of-the-result\}
 

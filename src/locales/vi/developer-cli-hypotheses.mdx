@@ -1,0 +1,299 @@
+---
+title: "Lệnh Hypotheses"
+description: "Các lệnh CLI Adapty dành cho AI Growth Advisor hypotheses: tạo, chấp nhận, bác bỏ và khôi phục hypotheses, liên kết chúng với A/B test, đồng thời đánh dấu chúng là won, lost hoặc inconclusive."
+metadataTitle: "Lệnh CLI Hypotheses | Tài liệu Adapty"
+---
+
+[AI Growth Advisor](autopilot) giữ danh sách các giả thuyết tăng trưởng của ứng dụng bạn, từ ý tưởng cho đến kết quả A/B test. [Skill growth-advisor](export-analytics-with-ai) tự động điền và cập nhật danh sách đó cho bạn bằng các lệnh `adapty hypotheses` của Adapty CLI. Để tự động hóa các bước này hoặc chỉnh sửa một giả thuyết mà không cần agent, bạn có thể tự chạy các lệnh. Danh sách tương tự cũng hiển thị trên trang **AI Growth Advisor** trong Adapty Dashboard.
+
+Một giả thuyết là một thay đổi đối với một placement mà bạn muốn kiểm tra, chẳng hạn như thiết kế flow mới hoặc đối tượng mới. Một giả thuyết trải qua các bước sau:
+
+1. Bạn hoặc agent tạo giả thuyết. Giả thuyết bắt đầu với trạng thái `proposed`.
+2. Bạn chấp nhận những giả thuyết đáng kiểm tra và bác bỏ những cái còn lại.
+3. Bạn liên kết một giả thuyết flow đã được chấp nhận với A/B test để kiểm tra nó.
+4. Khi test kết thúc với người thắng, Adapty đánh dấu giả thuyết là `won` hoặc `lost`. Bạn cũng có thể tự đặt kết quả.
+
+## Trước khi bắt đầu \{#before-you-start\}
+
+Chủ đề `hypotheses` dùng chung cài đặt và đăng nhập với phần còn lại của CLI. Nếu bạn chưa thiết lập, hãy làm theo bước 1 và 2 trong [hướng dẫn quickstart](developer-cli-quickstart). Chủ đề này yêu cầu CLI phiên bản 0.24.0 trở lên. Để xem phiên bản của bạn, chạy lệnh `adapty --version`.
+
+Mỗi lệnh đều nhận UUID của ứng dụng qua tham số `--app`. Để tìm UUID đó, chạy:
+
+```bash
+adapty apps list
+```
+
+## Liệt kê và đọc hypothesis \{#list-and-read-hypotheses\}
+
+Để liệt kê các hypothesis của một ứng dụng cùng với các hành động mà mỗi hypothesis cho phép hiện tại, chạy lệnh:
+
+```bash
+adapty hypotheses list --app <app-id>
+```
+
+Để thu hẹp danh sách, thêm các bộ lọc như `--placement` và `--state`. Để lọc theo nhiều giá trị, lặp lại bộ lọc đó. Danh sách sẽ hiển thị các hypothesis khớp với bất kỳ giá trị nào trong số đó:
+
+```bash
+adapty hypotheses list --app <app-id> --placement <placement-id> --state proposed --state accepted
+```
+
+Một hypothesis sẽ ở một trong các trạng thái sau:
+
+- `proposed`: Trong danh sách chờ của bạn, đợi bạn chấp nhận hoặc bỏ qua.
+- `accepted`: Trong danh sách chờ của bạn, đã được chọn để test hoặc triển khai.
+- `dismissed`: Đã bị xóa khỏi danh sách chờ của bạn.
+- `won`, `lost`, hoặc `inconclusive`: Kết quả, được xác định bởi A/B test hoặc do bạn tự đặt.
+
+Một hypothesis đã được chấp nhận cũng có một giai đoạn. Trước khi bạn liên kết hypothesis với A/B test, giai đoạn là `accepted`. Sau đó, giai đoạn phụ thuộc vào trạng thái của test: `test_draft`, `testing`, hoặc `ended`. Một thay đổi mà bạn triển khai trực tiếp mà không cần test sẽ có giai đoạn `applied`.
+
+Để đếm số lượng hypothesis được đề xuất và chấp nhận của mỗi placement theo từng giai đoạn, chạy:
+
+```bash
+adapty hypotheses summary --app <app-id>
+```
+
+Kết quả tóm tắt hiển thị các placement theo ID. Để xem tên của chúng, chạy `adapty placements list --app <app-id>`. [Tài liệu tham khảo lệnh](#hypotheses-summary) mô tả từng cột.
+
+Để đọc một hypothesis, bao gồm nội dung đề xuất, trạng thái và các hành động có thể thực hiện hiện tại, chạy:
+
+```bash
+adapty hypotheses get --app <app-id> <hypothesis-id>
+```
+
+Để tìm các hypothesis liên kết với một A/B test, chạy:
+
+```bash
+adapty hypotheses by-ab-test --app <app-id> <ab-test-id>
+```
+
+## Tạo giả thuyết \{#create-hypotheses\}
+
+1. **Viết một file JSON** chứa giả thuyết. Mỗi giả thuyết cần có các trường sau:
+
+   | Trường | Mô tả |
+   |---|---|
+   | `placement_id` | Placement mà giả thuyết thay đổi |
+   | `subject` | Nội dung giả thuyết thay đổi: một flow, một màn hình của flow, hoặc một đối tượng |
+   | `type` | Loại giả thuyết, theo định dạng `namespace:name`, ví dụ `adapty:flow_design` |
+   | `title` | Tiêu đề giả thuyết |
+
+   Ví dụ:
+
+   ```json title="hypothesis.json"
+   {
+     "placement_id": "<placement-id>",
+     "subject": {"type": "flow", "flow_id": "<flow-id>"},
+     "type": "adapty:flow_design",
+     "title": "Show the annual plan first"
+   }
+   ```
+
+   `subject` nhận một trong các dạng sau:
+
+   - Một flow: `{"type": "flow", "flow_id": "<flow-id>"}`
+   - Một màn hình của flow: `{"type": "flow_screen", "flow_id": "<flow-id>", "flow_screen_id": "<screen-id>"}`
+   - Một đối tượng: `{"type": "audience", "segment_id": "<segment-id>"}`
+
+   Adapty từ chối file nếu có trường không xác định. Để tạo nhiều hypothesis cùng một lúc, hãy đặt chúng vào một mảng, hoặc trong `{"hypotheses": [...]}`. Tất cả phải thuộc cùng một placement.
+
+2. **Tạo các hypothesis**:
+
+   ```bash
+   adapty hypotheses create --app <app-id> --file hypothesis.json
+   ```
+
+   Để đọc JSON từ standard input, truyền `--file -`. Adapty tạo tất cả hypothesis từ file, hoặc không tạo cái nào.
+
+Bạn không thể chỉnh sửa hypothesis sau khi đã tạo. Thay vào đó, hãy huỷ nó và tạo hypothesis mới.
+
+Adapty từ chối một hypothesis khi một hypothesis đã được đề xuất hoặc chấp nhận có cùng placement, subject và type. Để tạo hypothesis mới dù vậy, hãy truyền `--force`.
+
+Nếu CLI không nhận được phản hồi từ Adapty, bạn có thể gửi lại cùng file đó mà không lo tạo ra các hypothesis trùng lặp. Trước khi gửi yêu cầu, CLI sẽ gán cho mỗi hypothesis mới một ID và in ra standard error. Thêm ID đó vào hypothesis dưới dạng `hypothesis_id`, rồi chạy lại lệnh. Adapty sẽ trả về hypothesis đó mà không tạo thêm bản thứ hai. Với `--force`, mỗi lần chạy sẽ tạo lại hypothesis trừ khi bạn thêm `hypothesis_id` của nó.
+
+## Chấp nhận một giả thuyết \{#accept-a-hypothesis\}
+
+Để chọn một giả thuyết đề xuất để kiểm tra hoặc đưa vào hoạt động, hãy chấp nhận nó:
+
+```bash
+adapty hypotheses accept --app <app-id> <hypothesis-id>
+```
+
+Tùy thuộc vào giả thuyết, `accept` yêu cầu hoặc sử dụng các flag khác:
+
+- **Giả thuyết về flow** (về một flow hoặc một trong các màn hình của nó): Để đặt flow cần kiểm thử so với flow hiện tại, truyền `--variant-flow <flow-id>`. Flow biến thể phải được publish. Nếu không có flag này, Adapty sẽ lấy flow biến thể từ A/B test mà bạn liên kết sau.
+- **Giả thuyết về flow đang chạy mà không có test**: Truyền `--variant-flow` với flow đang chạy, và `--placement-audience` với placement audience đang hiển thị flow đó. Giả thuyết sẽ chuyển sang trạng thái `applied`, và bạn không thể liên kết nó với A/B test.
+- **Giả thuyết về đối tượng**: Truyền `--placement-audience` với placement audience đang hiển thị thay đổi đó. Giả thuyết về đối tượng không cần A/B test.
+- **Giả thuyết có các hàng sản phẩm**: Một số giả thuyết liệt kê các sản phẩm cần thiết, mỗi sản phẩm một hàng. Mỗi hàng cần một sản phẩm trong ứng dụng của bạn. Để điền vào hàng trống, truyền `--product <hypothesis-product-id>=<product-id>`. Để xem các hàng sản phẩm, chạy `adapty hypotheses get`.
+
+Để tìm ID của một placement audience, chạy `adapty placements get` và đọc **Placement Audience ID** (`placement_audience_id` trong `--json`).
+
+Để chuyển một hypothesis đã được chấp nhận về trạng thái `proposed`, chạy `unaccept`:
+
+```bash
+adapty hypotheses unaccept --app <app-id> <hypothesis-id>
+```
+
+Hypothesis sẽ mất biến thể flow và liên kết với A/B test.
+
+Để thay đổi biến thể flow, hãy unaccept hypothesis rồi accept lại.
+
+## Liên kết giả thuyết với A/B test \{#link-a-hypothesis-to-an-ab-test\}
+
+Để cho phép một A/B test xác định kết quả của một giả thuyết flow đã được chấp nhận, hãy liên kết giả thuyết đó với test:
+
+```bash
+adapty hypotheses link --app <app-id> <hypothesis-id> --ab-test <ab-test-id>
+```
+
+Test phải chạy trên placement của giả thuyết, với hai biến thể: flow hiện tại và flow biến thể. Test cross-placement cũng hoạt động được, miễn là một trong các placement của nó là placement của giả thuyết. Để tạo test, xem [Chạy A/B test từ CLI](developer-cli-ab-tests).
+
+Khi test kết thúc với một người thắng, Adapty đánh dấu giả thuyết là `won` hoặc `lost`. Nếu test kết thúc mà không có người thắng, giả thuyết chuyển sang trạng thái `ended`. Nếu test đã kết thúc với người thắng trước khi bạn liên kết giả thuyết, Adapty chỉ gợi ý kết quả. Trong hai trường hợp cuối, hãy tự [đánh dấu giả thuyết](#mark-a-hypothesis-as-won-lost-or-inconclusive).
+
+Để xóa liên kết trước khi test bắt đầu, chạy lệnh `unlink`:
+
+```bash
+adapty hypotheses unlink --app <app-id> <hypothesis-id>
+```
+
+Giả thuyết vẫn giữ nguyên flow biến thể của nó.
+
+## Đánh dấu giả thuyết là thắng, thua hoặc không xác định \{#mark-a-hypothesis-as-won-lost-or-inconclusive\}
+
+Để tự đặt kết quả trong giai đoạn `accepted`, `ended` hoặc `applied`, chạy lệnh `resolve`:
+
+```bash
+adapty hypotheses resolve --app <app-id> <hypothesis-id> --result won
+```
+
+Để thay thế kết quả mà A/B test đã đặt, chạy lệnh `reresolve`:
+
+```bash
+adapty hypotheses reresolve --app <app-id> <hypothesis-id> --result inconclusive
+```
+
+Kết quả mà bạn tự thiết lập là cuối cùng: ngay cả `reresolve` cũng không thể thay đổi nó. Cả hai lệnh đều hiển thị hiệu ứng của chúng và yêu cầu bạn xác nhận trước khi gửi bất cứ điều gì. Để chạy chúng từ một script hoặc agent, xem [Xác nhận trong scripts và agents](#confirmation-in-scripts-and-agents).
+
+## Xóa hoặc khôi phục một giả thuyết \{#dismiss-or-restore-a-hypothesis\}
+
+Để xóa một giả thuyết khỏi backlog, hãy dismiss nó. Để ghi lại lý do dismiss, thêm `--reason`:
+
+```bash
+adapty hypotheses dismiss --app <app-id> <hypothesis-id> --reason "Shipped with the new pricing instead"
+```
+
+Trong Adapty Dashboard, các giả thuyết đã bị dismiss sẽ hiển thị trên tab **Archived** của trang **AI Growth Advisor**. Nếu bạn đã liên kết giả thuyết với một A/B test chưa bắt đầu, Adapty sẽ xóa liên kết đó. Bản thân A/B test không thay đổi.
+
+Để khôi phục một giả thuyết đã bị dismiss, hãy restore nó:
+
+```bash
+adapty hypotheses restore --app <app-id> <hypothesis-id>
+```
+
+Hypothesis sẽ trở về trạng thái `proposed`, ở đầu danh sách backlog của placement tương ứng. Hypothesis trở về mà không có flow biến thể và liên kết đến A/B test, vì vậy để kiểm thử nó, hãy chấp nhận lại. Để thay đổi lý do từ chối, hãy khôi phục hypothesis và từ chối lại.
+
+Những hypothesis về paywall từ trước khi có flow là legacy hypothesis. Bạn chỉ có thể từ chối hoặc khôi phục chúng.
+
+## Xác nhận trong scripts và agents \{#confirmation-in-scripts-and-agents\}
+
+`resolve` và `reresolve` không thể hoàn tác, vì vậy mỗi lệnh sẽ hiển thị hiệu ứng của nó trước khi gửi bất cứ điều gì. Cách hỏi xác nhận phụ thuộc vào cách lệnh được chạy:
+
+| Cách lệnh chạy | Điều gì xảy ra |
+|---|---|
+| Trong terminal | CLI in ra kết quả và hỏi `Apply? [y/N]`. Nếu bạn trả lời `y` hoặc `yes`, CLI gửi yêu cầu. Với bất kỳ câu trả lời nào khác, CLI thoát với mã 1 và không gửi gì. |
+| Với `--yes` | CLI gửi yêu cầu mà không hỏi. |
+| Với `--json`, trong pipe, hoặc không có terminal | CLI không gửi gì và thoát với mã 6. Thông báo lỗi mô tả kết quả. |
+
+Một script hoặc agent có thể đọc hiệu ứng của lệnh trước: chạy lệnh không có `--yes`, đọc thông báo, và chạy lại với `--yes` chỉ sau khi ai đó đã phê duyệt hiệu ứng đó.
+
+## Tham chiếu lệnh \{#command-reference\}
+
+Mỗi lệnh đều nhận `--app`, UUID của ứng dụng từ `adapty apps list`. Mọi lệnh ngoại trừ `list`, `summary`, `by-ab-test` và `create` đều nhận ID giả thuyết làm đối số. Để tìm ID, hãy chạy `adapty hypotheses list`.
+
+### `hypotheses list`
+
+Bạn có thể lặp lại mọi flag ngoại trừ `--order-by`, `--page` và `--page-size`. Danh sách hiển thị các hypothesis khớp với bất kỳ giá trị nào của bộ lọc.
+
+| Flag | Required | Mô tả |
+|---|---|---|
+| `--placement` | No | Các giả thuyết của placement này (ID). Danh sách cũng bao gồm các giả thuyết của các placement khác nếu chúng liên quan đến một flow mà placement này hiển thị. |
+| `--state` | No | `proposed`, `accepted`, `dismissed`, `won`, `lost`, hoặc `inconclusive`. |
+| `--phase` | No | Một trạng thái, hoặc đối với giả thuyết đã được chấp nhận: `test_draft`, `testing`, `ended`, hoặc `applied`. |
+| `--type` | No | Loại giả thuyết, theo dạng `namespace:name`, ví dụ `adapty:flow_design`. |
+| `--flow` | No | Chỉ các giả thuyết liên quan đến flow này (ID). |
+| `--variant-flow` | No | Chỉ các giả thuyết kiểm thử flow này như là biến thể (ID). |
+| `--segment` | No | Chỉ các giả thuyết liên quan đến phân khúc này (ID). |
+| `--parent` | No | Chỉ các giả thuyết được xây dựng dựa trên giả thuyết này (ID): các giả thuyết tiếp nối của nó. |
+| `--order-by` | No | `position` (mặc định): các giả thuyết cần chú ý trước, sau đó theo thứ tự backlog. Các giá trị khác: `created_at`, `-created_at`, hoặc `-resolved_at`. |
+| `--page` | No | Số trang. Mặc định: 1. |
+| `--page-size` | No | Số giả thuyết mỗi trang, tối đa 100. Mặc định: 20. |
+
+### `hypotheses summary` \{#hypotheses-summary\}
+
+Không có cờ nào khác. Bảng tóm tắt gồm các cột sau:
+
+| Cột | Mô tả |
+|---|---|
+| Proposed | Các giả thuyết đang chờ bạn chấp nhận hoặc bỏ qua. |
+| Accepted | Các giả thuyết đã được chấp nhận nhưng chưa có A/B test. |
+| Test draft, Testing, Ended | Các giả thuyết đã được chấp nhận, phân loại theo trạng thái của A/B test. Thay đổi được áp dụng trực tiếp mà không qua test sẽ không có cột. |
+| Need attention | Các giả thuyết có A/B test vẫn đang ở trạng thái draft, sản phẩm bị cửa hàng từ chối hoặc cần thao tác khác trong cửa hàng, hoặc có kết quả đề xuất cần xác nhận. |
+| Legacy | Các giả thuyết về một paywall, từ trước khi có flow. |
+| Projected | Các giả thuyết từ các placement khác, được tính ở đây vì chúng liên quan đến một flow mà placement này đang hiển thị. |
+
+### `hypotheses get`
+
+Trả về hypothesis cùng với các hành động mà nó cho phép thực hiện ngay lúc này. Không nhận thêm cờ nào khác.
+
+### `hypotheses by-ab-test`
+
+Nhận ID A/B test làm đối số, lấy từ `adapty ab-tests list`. Trả về danh sách rỗng nếu test không có hypothesis nào được liên kết, và `ab_test_not_found` nếu test không tồn tại.
+
+### `hypotheses create`
+
+| Flag | Required | Description |
+|---|---|---|
+| `--file` | Yes | Đường dẫn đến file JSON, hoặc `-` cho standard input. |
+| `--force` | No | Tạo hypothesis ngay cả khi đã có hypothesis đang đề xuất hoặc được chấp nhận với cùng placement, chủ đề và loại. |
+
+### `hypotheses accept`
+
+| Cờ | Bắt buộc | Mô tả |
+|---|---|---|
+| `--variant-flow` | Không | Dành cho hypothesis về flow: flow đã được xuất bản để kiểm tra so với flow hiện tại (ID). |
+| `--placement-audience` | Dành cho hypothesis về đối tượng | Placement audience đang hiển thị thay đổi (ID). Đối với thay đổi flow đã được áp dụng, hãy truyền cùng với `--variant-flow`. |
+| `--product` | Dành cho mỗi hàng sản phẩm chưa có sản phẩm | `<hypothesis-product-id>=<product-id>`. Lặp lại cờ cho nhiều hàng. |
+
+### `hypotheses unaccept`
+
+Không có cờ nào khác.
+
+### `hypotheses dismiss`
+
+| Cờ | Bắt buộc | Mô tả |
+|---|---|---|
+| `--reason` | Không | Lý do bạn bác bỏ giả thuyết. Để thay đổi lý do sau, hãy khôi phục giả thuyết và bác bỏ lại. |
+
+### `hypotheses restore`
+
+Không nhận thêm cờ nào khác.
+
+### `hypotheses link` \{#hypotheses-link\}
+
+| Flag | Bắt buộc | Mô tả |
+|---|---|---|
+| `--ab-test` | Có | A/B test (ID): một flow test trên placement của hypothesis, hoặc một crossplacement test có chứa placement đó. Các biến thể của nó phải là flow hiện tại và flow biến thể. |
+
+### `hypotheses unlink`
+
+Không có cờ nào khác. Chỉ hoạt động trước khi A/B test được liên kết bắt đầu.
+
+### `hypotheses resolve`
+
+| Flag | Bắt buộc | Mô tả |
+|---|---|---|
+| `--result` | Có | `won`, `lost`, hoặc `inconclusive`. |
+| `-y`, `--yes` | Không | Đặt kết quả mà không hỏi xác nhận. Bắt buộc khi dùng với `--json` hoặc khi output được pipe. |
+
+### `hypotheses reresolve`
+
+Nhận các cờ tương tự như `resolve`.

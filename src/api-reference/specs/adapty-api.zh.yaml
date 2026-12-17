@@ -3,7 +3,7 @@ info:
   title: Adapty 服务端 API
   version: 1.0.0
   description: |
-    **速率限制。** Adapty 每分钟最多接受来自同一 IP 地址的 5,000 次请求，该计数在每个 Cloudflare 数据中心中独立统计。超出限制后，Cloudflare 会将该 IP 地址封锁 60 秒，并返回错误 1015，而非 `429` 状态码。Adapty 无法将 IP 地址添加到白名单。为避免超出限制，请将批量任务分散执行，并在封锁解除一分钟后重试被拦截的请求。虚拟货币交易有单独的限制，超出时将返回 `429`。
+    **速率限制。** Adapty 每分钟最多接受来自同一 IP 地址的 5,000 个请求，每个 Cloudflare 数据中心单独计数。超出此限制后，Cloudflare 将封锁该 IP 地址 60 秒：请求将以 `429` 状态码及 Cloudflare 错误 1015 失败，且不会到达 Adapty。为避免超出限制，请将批量任务分散到不同时间段执行，并在至少 60 秒后重试被封锁的请求。虚拟货币交易有独立的速率限制，超出后同样返回 `429`。
 servers:
   - url: https://api.adapty.io
     description: 生产服务器
@@ -1314,11 +1314,13 @@ paths:
     post:
       summary: 创建虚拟货币交易
       description: |
-        在单个原子事务中为用户画像的一种或多种虚拟货币进行增减操作。使用正数 `amount` 表示增加（授予），负数 `amount` 表示减少（消耗）。所有条目同时生效——若任一条目失败，则全部不生效。
+        在单个原子事务中为用户画像的一种或多种虚拟货币进行充值或扣减。使用正数 `amount` 表示充值（授予），使用负数 `amount` 表示扣减（消费）。所有条目同时生效——若任意一条失败，则全部不生效。
 
-        每种货币代码在单次请求中只能出现一次。通过此端点增加的余额始终为永久有效余额。
+        余额范围为 0 到 2147483647（最大有符号 32 位整数）。若充值后余额超过 2147483647，则返回 `balance_overflow` 错误。
 
-        若要在虚拟货币数据分析中使用该交易，请使用 `operation` 和 `feature` 对其进行标记。所有标记字段均为可选项：仅包含 `items` 和 `metadata` 的请求将以 `operation: null` 保存。
+        每个货币代码在单次请求中只能出现一次。通过此接口充值的余额始终为永不过期的余额。
+
+        要使交易可用于虚拟货币数据分析，请通过 `operation` 和 `feature` 字段为其添加标签。所有标签字段均为可选项：仅包含 `items` 和 `metadata` 的请求将以 `operation: null` 保存。
       operationId: createVirtualCurrencyTransaction
       tags:
         - Virtual Currency
@@ -1336,7 +1338,7 @@ paths:
           required: false
           schema:
             type: string
-          description: 您系统中用户画像的唯一 ID。如果您使用的是匿名用户画像，建议优先使用此字段。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
+          description: 您系统中用户画像的唯一 ID。如果您正在使用匿名用户画像，这是您的最佳选择。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
         - name: Idempotency-Key
           in: header
           required: false
@@ -1344,9 +1346,9 @@ paths:
             type: string
             format: uuid
           description: |
-            使请求具有幂等性的 UUID v4。如果您使用相同的密钥重试请求，Adapty 将返回原始交易的结果，而不会再次更改余额。必须是有效的 UUID v4。
+            使请求具有幂等性的 UUID v4。如果您使用相同的 key 重试请求，Adapty 将返回原始交易的结果，而不会再次更改余额。必须是有效的 UUID v4。
 
-            密钥的记忆时间最长为一小时，且仅限于单个用户画像。超过该时间窗口后，使用相同密钥的请求将被视为新交易——因此请使用该密钥安全地重试调用，而非用于长期去重授予操作。
+            Key 的有效期最长为一小时，且仅限于单个用户画像范围内。超过该时间窗口后，使用相同 key 的请求将作为新交易处理——因此请使用该 key 安全地重试调用，而不要用于长期去重授予操作。
       requestBody:
         required: true
         content:
@@ -1355,7 +1357,7 @@ paths:
               $ref: '#/components/schemas/VirtualCurrencyTransactionRequest'
             examples:
               debit:
-                summary: 在某个功能上消耗（扣除）一种货币
+                summary: 在某功能上消费（扣减）一种货币
                 value:
                   items:
                     - currency_code: COINS
@@ -1365,7 +1367,7 @@ paths:
                   customer_placement_id: level-complete
                   reference_id: session_7781
               credit:
-                summary: 作为奖励授予（增加）一种货币
+                summary: 作为奖励授予（充值）一种货币
                 value:
                   items:
                     - currency_code: COINS
@@ -1373,7 +1375,7 @@ paths:
                   operation: reward
                   feature: welcome
               store_purchase_credit:
-                summary: 为后端处理的购买充值金币
+                summary: 为您后端处理的购买充值金币
                 value:
                   items:
                     - currency_code: COINS
@@ -1382,7 +1384,7 @@ paths:
                   store: app_store
                   store_transaction_id: '2000001218103228'
               multi_currency:
-                summary: 同时扣除两种货币
+                summary: 同时扣减两种货币
                 value:
                   items:
                     - currency_code: GOLD
@@ -1390,7 +1392,7 @@ paths:
                     - currency_code: SILVER
                       amount: -200
               conversion:
-                summary: 将一种货币兑换为另一种货币
+                summary: 将一种货币兑换成另一种货币
                 value:
                   items:
                     - currency_code: SILVER
@@ -1430,15 +1432,15 @@ paths:
                     available: 90
         '400':
           description: |
-            请求无效。`error_code` 字段标识原因：
+            请求错误。`error_code` 字段标识原因：
 
-            - `validation_error` — 请求体或请求头无效。例如，标记字段格式错误、`items` 为空或超过 20 个条目、`amount` 为 0 或超出 int32 范围、货币代码重复、`metadata` 不符合约束条件，或未发送 `adapty-profile-id` 也未发送 `adapty-customer-user-id`。`errors[].source` 指明了出错字段。对于跨多个字段的检查（例如发送了 `store` 但未发送 `store_transaction_id`），`source` 为空字符串。
+            - `validation_error` — 请求体或请求头无效。例如，标签字段格式错误、`items` 为空或超过 20 条、`amount` 为 0 或超出 int32 范围、货币代码重复、`metadata` 不符合约束条件，或未发送 `adapty-profile-id` 也未发送 `adapty-customer-user-id`。`errors[].source` 指明了出错字段。对于跨多个字段的检查（例如发送了 `store` 但未发送 `store_transaction_id`），`source` 为空字符串。
             - `parse_error` — 请求体不是有效的 JSON。
             - `idempotency_key_invalid` — `Idempotency-Key` 不是 UUID v4。
             - `unknown_currency` — 该货币未在应用中配置。
             - `unknown_store` — `store` 是一个未在应用中配置的自定义商店。
-            - `insufficient_balance` — 扣除金额超过可用余额。
-            - `balance_overflow` — 增加金额将导致余额超出 int32 范围。
+            - `insufficient_balance` — 扣减金额超过可用余额。
+            - `balance_overflow` — 充值后余额将超过 2147483647。
           content:
             application/json:
               schema:
@@ -1472,13 +1474,13 @@ paths:
                     error_code: insufficient_balance
                     status_code: 400
         '401':
-          description: 未授权。API 密钥缺失或无效（`error_code` 为 `not_authenticated`）。
+          description: 未授权。API key 缺失或无效（`error_code` 为 `not_authenticated`）。
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
-          description: 未找到用户画像（`error_code` 为 `profile_does_not_exist`）。
+          description: 用户画像未找到（`error_code` 为 `profile_does_not_exist`）。
           content:
             application/json:
               schema:
@@ -1499,7 +1501,7 @@ paths:
                 status_code: 409
         '429':
           description: |
-            请求过于频繁。超出了每个应用或全局的速率限制（`error_code` 为 `rate_limited`）。默认限制为每个应用每分钟 600 次请求，全局每分钟 6000 次请求。
+            请求过多。超出了单个应用或全局速率限制（`error_code` 为 `rate_limited`）。默认限制为每个应用每分钟 600 次请求，全局每分钟 6000 次请求。
           content:
             application/json:
               schema:
@@ -1509,7 +1511,7 @@ paths:
     get:
       summary: 列出虚拟货币交易记录
       description: |
-        返回用户画像的虚拟货币交易历史记录，按最新优先排序。结果使用游标分页：当响应中包含非空的 `pagination.next_cursor` 时，将其作为 `cursor` 查询参数传回以获取下一页。
+        返回用户画像的虚拟货币交易历史记录，按最新记录优先排序。结果使用游标分页：当响应中包含非空的 `pagination.next_cursor` 时，将其作为 `cursor` 查询参数传回以获取下一页。
       operationId: listVirtualCurrencyTransactions
       tags:
         - Virtual Currency
@@ -1527,7 +1529,7 @@ paths:
           required: false
           schema:
             type: string
-          description: 您系统中用户画像的唯一 ID。如果您使用的是匿名用户画像，建议优先使用此字段。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
+          description: 您系统中用户画像的唯一 ID。如果您正在使用匿名用户画像，这是您的最佳选择。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
         - name: currency_code
           in: query
           required: false
@@ -1539,7 +1541,7 @@ paths:
           required: false
           schema:
             type: string
-          description: 在上一次响应中作为 `pagination.next_cursor` 返回的不透明分页游标。省略此参数以获取第一页。
+          description: 在上一个响应中以 `pagination.next_cursor` 形式返回的不透明分页游标。省略则获取第一页。
         - name: limit
           in: query
           required: false
@@ -1548,10 +1550,10 @@ paths:
             default: 50
             minimum: 1
             maximum: 100
-          description: 每页返回的最大交易数量。默认为 50。
+          description: 每页返回的最大交易数。默认为 50。
       responses:
         '200':
-          description: 交易历史记录返回成功
+          description: 交易历史记录成功返回
           content:
             application/json:
               schema:
@@ -1607,7 +1609,7 @@ paths:
                   next_cursor: MjAyNi0wNS0yMFQwOTowMDowMFowMTkwZTVjMC0zZjE4LTdiOWEtOWU2ZC00NGExYzhiMjdlMDM=
         '400':
           description: |
-            请求无效。`error_code` 字段标识原因：
+            请求错误。`error_code` 字段标识原因：
 
             - `validation_error` — `limit` 超出 1–100 范围，或未发送 `adapty-profile-id` 也未发送 `adapty-customer-user-id`。
             - `invalid_cursor` — `cursor` 值无法解析。
@@ -1616,13 +1618,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
-          description: 未授权。API 密钥缺失或无效（`error_code` 为 `not_authenticated`）。
+          description: 未授权。API key 缺失或无效（`error_code` 为 `not_authenticated`）。
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
-          description: 未找到用户画像（`error_code` 为 `profile_does_not_exist`）。
+          description: 用户画像未找到（`error_code` 为 `profile_does_not_exist`）。
           content:
             application/json:
               schema:
@@ -2418,7 +2420,8 @@ components:
             - promotional
             - offer_code
             - win_back
-          description: 优惠类别
+            - retention
+          description: 优惠类别。响应仅返回 `introductory` 或 `promotional`，其他类别带有 ID 的优惠将作为 `promotional` 返回。
         type:
           type: string
           enum:
@@ -2429,7 +2432,7 @@ components:
         id:
           type: string
           nullable: true
-          description: 优惠 ID
+          description: 优惠 ID。除 `introductory` 类别外，所有类别均必填。
       required:
         - category
         - type
@@ -3384,12 +3387,13 @@ components:
           type: integer
           format: int32
           minimum: 0
-          description: 总余额，包含当前处于冻结状态的金额。
+          maximum: 2147483647
+          description: 总余额，包含当前持有的金额。范围为 0 至 2147483647。
         held:
           type: integer
           format: int32
           minimum: 0
-          description: 所有有效冻结金额的总和（即已预留金额）。目前始终为 0。
+          description: 所有有效持有金额的总和（已预留金额）。当前始终为 0。
         available:
           type: integer
           format: int32
@@ -3428,17 +3432,18 @@ components:
           type: integer
           format: int32
           minimum: 0
-          description: 总余额，包含当前持有中的金额。
+          maximum: 2147483647
+          description: 总余额，包含当前持有的金额。范围为 0 至 2147483647。
         held:
           type: integer
           format: int32
           minimum: 0
-          description: 所有有效持有的总和（预留金额）。当前始终为 0。
+          description: 所有有效持有（已预留金额）的总和。当前始终为 0。
         available:
           type: integer
           format: int32
           minimum: 0
-          description: 可用于消费的余额，计算方式为 `balance` 减去 `held` 再减去 `expiry.expired`。
+          description: 可用余额，计算方式为 `balance` 减去 `held` 再减去 `expiry.expired`。
         expiry:
           $ref: '#/components/schemas/VirtualCurrencyBalanceExpiry'
       required:
@@ -3593,12 +3598,13 @@ components:
         amount:
           type: integer
           format: int32
-          description: 应用于余额的带符号变动量。正值为充值，负值为扣除。
+          description: 应用于余额的有符号变动量。正值为入账，负值为出账。
         balance_after:
           type: integer
           format: int32
           minimum: 0
-          description: 本次交易应用后的货币余额。
+          maximum: 2147483647
+          description: 本次交易应用后的货币余额。范围为 0 至 2147483647。
       required:
         - currency_code
         - amount

@@ -824,8 +824,8 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   option". Not verified: what a device does with a variable reference that no longer resolves
   (looked for a transformer diagnostic, found none).
 - **Not verified on a device (2026-11-10).** Auto-advance with an animated type at **Duration** 0 rests on
-  compiled behavior only. The Countdown route in `flow-timer` (visible, transparent, digits kept) comes
-  from open docs PR #717, whose own text flags on-device firing as an assumption.
+  compiled behavior only. The Countdown route in `flow-timer` (visible, transparent, digits kept) rests
+  on builder code only: nobody has confirmed on a device that its **On timer end** fires.
 - **Behavior deliberately left out of `flow-show-hide-animations`** (builder code, 2026-11-10): a delayed
   Show under **On Screen Appear** keeps its first deadline for the flow run (leave early and come back:
   it waits the rest; later visits: shown at once, no animation); a newer Show/Hide of the same element
