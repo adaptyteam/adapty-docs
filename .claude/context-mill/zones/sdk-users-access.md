@@ -154,13 +154,13 @@ Delta from `scope.md` only.
 | identifying-users | identifying-users | android-identifying-users | react-native-identifying-users | flutter-identifying-users | unity-identifying-users | kmp-identifying-users | capacitor-identifying-users |
 | kids-mode | kids-mode | kids-mode-android | kids-mode-react-native | kids-mode-flutter | kids-mode-unity | kids-mode-kmp | kids-mode-capacitor |
 | listen-subscription-changes |  | android-listen-subscription-changes | react-native-listen-subscription-changes | flutter-listen-subscription-changes | unity-listen-subscription-changes | kmp-listen-subscription-changes | capacitor-listen-subscription-changes |
-| refund-saver | ios-refund-saver |  |  |  |  |  |  |
+| refund-saver | ios-refund-saver |  | react-native-refund-saver |  |  |  |  |
 | setting-user-attributes | setting-user-attributes | android-setting-user-attributes | react-native-setting-user-attributes | flutter-setting-user-attributes | unity-setting-user-attributes | kmp-setting-user-attributes | capacitor-setting-user-attributes |
 | store-messages | ios-store-messages | android-store-messages | react-native-store-messages | flutter-store-messages | unity-store-messages |  | capacitor-store-messages |
 | subscription-status | subscription-status |  |  |  |  |  |  |
 | user | ios-user | android-user | react-native-user | flutter-user | unity-user | kmp-user | capacitor-user |
-| virtual-currencies | ios-virtual-currencies | android-virtual-currencies |  |  |  |  |  |
-| virtual-currency-balance | ios-virtual-currency-balance | android-virtual-currency-balance |  |  |  |  |  |
+| virtual-currencies | ios-virtual-currencies | android-virtual-currencies | react-native-virtual-currencies |  |  |  |  |
+| virtual-currency-balance | ios-virtual-currency-balance | android-virtual-currency-balance | react-native-virtual-currency-balance |  |  |  |  |
 | virtual-currency-top-up | ios-virtual-currency-top-up |  |  |  |  |  |  |
 
 | id | role | audience | sections | sidebars |
@@ -207,9 +207,12 @@ Delta from `scope.md` only.
 | react-native-deal-with-att | — | dev | 0 | react-native |
 | react-native-identifying-users | — | dev | 6 | react-native |
 | react-native-listen-subscription-changes | — | dev | 4 | react-native |
+| react-native-refund-saver | how-to | dev | 4 | react-native |
 | react-native-setting-user-attributes | — | dev | 4 | react-native |
 | react-native-store-messages | how-to | dev | 6 | react-native |
 | react-native-user | entry | dev | 0 | react-native |
+| react-native-virtual-currencies | entry | dev | 0 | react-native |
+| react-native-virtual-currency-balance | how-to | dev | 5 | react-native |
 | setting-user-attributes | — | dev | 4 | ios |
 | subscription-status | — | dev | 4 | ios |
 | unity-deal-with-att | — | dev | 0 | unity |
@@ -232,13 +235,19 @@ Delta from `scope.md` only.
   `apple-platform`) keeps its multi-platform tabs for Flutter, React Native and Unity, and links to
   `ios-refund-saver`. A change to an iOS signature or value list moves both. When another SDK ships a
   Refund Saver page, it joins the `refund-saver` family here, and its tab in `refund-saver` becomes a
-  link.
+  link. React Native joined on 2026-12-16 with `react-native-refund-saver` (React Native 4.8.0): its
+  methods work on iOS only, and on Android they resolve without a native call (`getServerRefundSaverSettings`
+  resolves `null`). The `refund-saver` sentences that named iOS alone now name iOS and React Native. See
+  `rollouts/sdk-48-vc-balances-refund-saver.md`.
 - **Virtual currencies is a top-level iOS category (2026-12-14, product decision).** The category holds
   `ios-virtual-currencies` (index), `ios-virtual-currency-balance` and `ios-virtual-currency-top-up`.
   The Dashboard articles `virtual-currencies`, `virtual-currency-balance` and
   `virtual-currency-quickstart` (zone `products-and-offers`) link to `ios-virtual-currency-balance` and
-  name iOS as the only platform that reads balances in the SDK. When another SDK reads balances, those
-  three sentences change, and that SDK's sidebar gets the same category.
+  name the platforms that read balances in the SDK, as one parenthetical list of links. When another SDK
+  reads balances, it joins that list in all three articles, and that SDK's sidebar gets the same category.
+  React Native joined on 2026-12-16 (`react-native-virtual-currencies`, `react-native-virtual-currency-balance`;
+  no top-up recipe, so the category has one page). The React Native example listens to `onLatestProfileLoad`
+  and calls `getProfile` once, because the event doesn't replay the latest profile to a new listener.
 - **Android reads balances from SDK 4.8.0 (2026-12-16).** `android-virtual-currencies` (index) and
   `android-virtual-currency-balance` form a top-level **Virtual currencies** category with one page (no
   top-up recipe, no Refund Saver page: Android has no Refund Saver SDK methods). The Dashboard

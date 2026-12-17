@@ -1,0 +1,38 @@
+---
+rollout: sdk-48-vc-balances-refund-saver
+status: in-progress
+zones: [sdk-users-access, products-and-offers, apple-platform]
+unattended: false
+---
+
+## What changes
+
+SDK 4.8 adds two things the docs cover: virtual currency balances on the profile (read-only; spending stays on the server-side API), and, on iOS and the wrappers over it, Refund Saver reads, `getServerRefundSaverSettings()` and the `grant_prorated` refund preference. Two other 4.8 additions are deliberately not documented yet (docs owner, 2026-12-14): the flow `startPayload` (customers can't write flow scripts yet) and `VC_<CODE>` balance tags in flows (the builder can't insert them yet).
+
+## Canon — decisions made on the first platform
+
+- A top-level **Virtual currencies** sidebar category with an index page (`<platform>-virtual-currencies`, only `<CustomDocCardList />`) and a `<platform>-virtual-currency-balance` how-to. iOS also files the flow recipe `ios-virtual-currency-top-up` there; no other platform has that recipe.
+- Refund Saver is one page in **Users & access** (`<platform>-refund-saver`), right after the store messages page, not a category.
+- No migration guide. The only compile break (iOS: `AdaptyRefundPreference` became a struct) is a `:::note` in the Refund Saver page.
+- A missing currency is an unknown balance, not 0: a profile from the server lists every currency with 0 for none, but an offline start can have none.
+- The balance can be behind the balance in Adapty (offline, in the background): never "up to a minute old" (docs owner, 2026-12-15).
+- A stored **Grant prorated refund** reads back as **Grant**: the server stores the prorated value but returns `grant` to every SDK (backend team, 2026-12-15). The read-back table says so and tells the app to keep its own record.
+- The Refund Saver delay is "at least 15 minutes", not the SDK docstrings' "up to about 15 minutes".
+- The Dashboard articles `virtual-currencies`, `virtual-currency-balance`, `virtual-currency-quickstart` and `refund-saver` link each platform's SDK page in one parenthetical list: `([iOS](…), [React Native](…))`.
+
+## Platform state
+| platform | code branch | code | docs | articles written | docs commit | docs PR |
+|---|---|---|---|---|---|---|
+| ios | tag 4.8.0 | shipped (4.8.0, 2026-12-15) | shipped | ios-virtual-currencies, ios-virtual-currency-balance, ios-refund-saver, subscription-status | a7c37f105 + 0e79e4a15 | #1081, #1089 |
+| android | — (not on the public repo yet) | release branch (4.8.0, unreleased on 2026-12-16) | in progress | — | — | — |
+| react-native | release/4.8.0 | release branch (4.8.0, untagged on 2026-12-16) | in progress | react-native-virtual-currencies, react-native-virtual-currency-balance, react-native-refund-saver | — | — |
+| flutter | — | not started | — | — | — | — |
+| unity | — | not started | — | — | — | — |
+| kmp | — | not started | — | — | — | — |
+| capacitor | — | not started | — | — | — | — |
+
+## Open questions for the SDK team
+
+- Resolved 2026-12-16 (docs owner): React Native 4.8.0 ships with native Android 4.8, so `virtualCurrencies` is filled on both platforms, as `react-native-virtual-currency-balance` says. `release/4.8.0` (`dcbcb30`) still pinned the Android BOM to `4.6.0` when the docs were written.
+- Resolved 2026-12-16 (AdaptySDK-React-Native `release/4.8.0` `src/adapty-handler.ts`): `updateCollectingRefundDataConsent`, `updateRefundPreference` and `getServerRefundSaverSettings` don't call native on Android. The first two resolve, the third resolves `null`. `RefundPreference` (AdaptySDK-JS-Core `release/4.8.0` `src/types/index.ts`) is an open string type with `GrantProrated`, and `virtualCurrencies` is optional: `undefined` when the native profile carries no balances.
+- Resolved 2026-12-16 (AdaptySDK-iOS 4.8.0 `Sources/Profile/Adapty+ProfileUpdates.swift`): `didLoadLatestProfile`, which feeds the React Native `onLatestProfileLoad` event, fires for every profile sent to `Adapty.profileUpdates`, including the one `getProfile` fetches, but doesn't replay the latest profile to a new listener. So the React Native example calls `getProfile` once for the first value.
