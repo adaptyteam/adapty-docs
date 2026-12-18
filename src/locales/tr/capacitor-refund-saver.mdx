@@ -1,0 +1,89 @@
+---
+title: "Capacitor SDK'da Refund Saver"
+description: "Her kullanıcının veri paylaşım iznini ve geri ödeme tercihini Capacitor uygulamanızdan Adapty Refund Saver'a bildirin ve Adapty'nin depoladığı değerleri okuyun."
+metadataTitle: "Refund Saver | Capacitor SDK | Adapty Dokümanları"
+---
+
+[Refund Saver](refund-saver), App Store ve Google Play'den gelen geri ödeme taleplerini sizin adınıza yanıtlar. iOS'ta Capacitor uygulamanız her kullanıcı için Adapty'ye iki değer gönderebilir ve bu değerleri geri okuyabilir:
+
+- **Veri paylaşımı için onay**: Adapty'nin kullanıcının satın alma verilerini Apple'a gönderip gönderemeyeceği. Onay olmadan Refund Saver, kullanıcının App Store iade taleplerini yanıtlamaz.
+- **İade tercihi**: Kullanıcı iade talep ettiğinde Adapty'nin mağazaya önerdiği şey. Ayarlandığında, kullanıcının tercihi Kontrol Paneli'ndeki mağaza iade tercihinin yerini alır.
+
+Bu değerleri, kullanıcının uygulamanızda bir seçim yaptığında (örneğin bir onay istemine verdiği yanıt gibi) uygulama kodunuzdan gönderin. Tüm kullanıcılar için tek bir varsayılan ayarlamak istiyorsanız, Adapty Kontrol Paneli'ndeki [Refund Saver](https://app.adapty.io/refund-saver) bölümünü kullanın. Örneğin, her [sanal para birimi](capacitor-virtual-currency-balance) paketinin yalnızca kullanılmamış kısmını iade etmek için App Store varsayılanını **Grant prorated refund** olarak ayarlayın. Bunun için kullanıcı başına bir değere gerek yoktur.
+
+Bu sayfadaki yöntemler yalnızca iOS'ta çalışır. Android'de Adapty'e hiçbir şey göndermezler ve `getServerRefundSaverSettings` değeri `null` döndürür. Bir iOS cihazından gönderilen iade tercihi, kullanıcının Google Play isteklerine de uygulanır.
+
+## Başlamadan önce \{#before-you-start\}
+
+- [Refund Saver'ı etkinleştirin](refund-saver#turn-on-refund-saver) ve [App Store ön koşullarını](refund-saver#app-store) tamamlayın.
+- Kullanıcı [onayını nasıl alacağınızı](refund-saver#obtain-user-consent) seçin ve Kontrol Paneli'nde uygun varsayılan onay politikasını ayarlayın.
+- Adapty Capacitor SDK'nın her sürümü onay ve tercihleri gönderebilir. Bir kullanıcı için **Grant prorated refund** ayarlamak ve saklanan değerleri okumak için Adapty Capacitor SDK 4.8.0 veya üzeri gereklidir.
+
+## Kullanıcının onayını bildirin \{#report-a-users-consent\}
+
+Kullanıcı onay isteğinizi yanıtladığında, yanıtı Adapty'ye gönderin. Adapty bunu kullanıcının profiline kaydeder, bu nedenle her değişiklik için bir kez gönderin:
+
+```typescript showLineNumbers
+
+try {
+  await adapty.updateCollectingRefundDataConsent({ consent: true }); // false if the user denies or revokes consent
+} catch (error) {
+  // handle the error
+}
+```
+
+Kayıtlı onayı bulunmayan kullanıcılar için Refund Saver, [varsayılan onay politikasını](refund-saver#set-the-default-consent-policy) uygular. Onay yalnızca App Store için geçerlidir: Google Play iade incelemeleri kişisel veri içermez ve onay gerektirmez.
+
+## Bir kullanıcı için iade tercihi belirleme \{#set-a-refund-preference-for-a-user\}
+
+Adapty'nin bir kullanıcının iade istekleri için önerdiği şeyi değiştirmek amacıyla `updateRefundPreference` fonksiyonunu çağırın:
+
+```typescript showLineNumbers
+
+try {
+  await adapty.updateRefundPreference({ refundPreference: RefundPreference.Grant });
+} catch (error) {
+  // handle the error
+}
+```
+
+Bu tercih, App Store ve Google Play'deki kullanıcı istekleri için geçerlidir. Her değer, kullanıcının [profil](refund-saver#set-refund-behavior-for-a-specific-user-in-the-dashboard) sayfasındaki **Refund request preference** ayarının bir seçeneğiyle eşleşir:
+
+| Değer | Kontrol paneli seçeneği | Adapty'nin mağazaya yanıtı |
+|:------|:------------------------|:--------------------------|
+| `RefundPreference.Grant` | Grant refund | Mağazadan iade onaylamasını ister. |
+| `RefundPreference.Decline` | Decline refund | Mağazadan iadeyi reddetmesini ister. |
+| `RefundPreference.GrantProrated` | Grant prorated refund | Apple'dan yalnızca satın almanın kullanılmamış kısmını iade etmesini ister. Adapty Capacitor SDK 4.8.0 veya üstü gerektirir. Google Play'de orantılı iade bulunmadığından Google Play'de Adapty herhangi bir tercih göndermez. |
+| `RefundPreference.NoPreference` | No preference | Kontrol Paneli'ndeki mağaza iade tercihini uygular. Kullanıcıyı mağazanın tercihine geri döndürmek için bu değeri gönderin. |
+
+:::note
+Adapty Capacitor SDK 4.8.0'dan itibaren, `RefundPreference` türü herhangi bir string kabul eder; böylece Adapty, SDK güncellemesi gerektirmeden yeni değerler ekleyebilir. Kodunuzda `RefundPreference` üzerinde tüm değerleri kapsayan bir `switch` ifadesi varsa, buna bir `default` durumu eklemeyi unutmayın.
+:::
+
+## Depolanan değerleri okuma \{#read-the-stored-values\}
+
+Adapty'nin mevcut kullanıcı için sakladığı onayı ve geri ödeme tercihini okumak için `getServerRefundSaverSettings` fonksiyonunu çağırın. Örneğin, yeniden yükleme sonrasında veya yeni bir cihazda, uygulamanın kullanıcının onayına dair yerel bir kaydı bulunmaz. Onay ekranını gösterip göstermeyeceğinizi anlamak için depolanan değeri okuyun:
+
+```typescript showLineNumbers
+
+try {
+  const settings = await adapty.getServerRefundSaverSettings();
+
+  // settings Android'de null döner
+  if (settings && settings.collectingRefundDataConsent === undefined) {
+    // bu kullanıcı için kayıtlı onay yok: onay isteğinizi gösterin
+  }
+} catch (error) {
+  // hatayı işle
+}
+```
+
+iOS'ta bu metot bir `AdaptyRefundSaverSettings` nesnesi döndürür:
+
+| Özellik | Tür | Değer |
+|:---------|:-----|:------|
+| `collectingRefundDataConsent` | `boolean \| undefined` | Kullanıcının onayı: kullanıcı onay verdiyse `true`, reddettiyse `false`, hiçbir onay kaydedilmediyse `undefined`. |
+| `appDefaultCollectingRefundDataConsent` | `boolean` | Adapty'nin kayıtlı onayı olmayan bir kullanıcı için varsaydığı onay: **Opt-out** varsayılan onay politikasıyla `true`, **Opt-in** ile `false`. |
+| `refundPreference` | `RefundPreference` | Kullanıcının iade tercihi. Hiç ayarlanmadıysa `RefundPreference.NoPreference`. Kaydedilmiş bir **Grant prorated refund** değeri `RefundPreference.Grant` olarak döner; bu ikisini birbirinden ayırt etmek için uygulamanızın gönderdiği değerin kendi kaydını tutun. |
+
+Adapty, uygulamanızın gönderdiği her değeri SDK gönderdikten en az 15 dakika sonra saklar. Bu süreye kadar `getServerRefundSaverSettings`, önceki değerleri döndürür. Bu nedenle kullanıcı yanıtını değiştirdikten hemen sonra, saklanan değeri değil uygulamanızın gönderdiği değeri kullanın.
