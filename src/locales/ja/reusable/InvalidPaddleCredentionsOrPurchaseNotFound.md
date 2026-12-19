@@ -1,15 +1,17 @@
-リクエストが失敗した原因として、[App Settings](https://app.adapty.io/settings/paddle) の Paddle 認証情報が正しくないか、指定されたトークンが無効であることが考えられます。以下をご確認ください。
+ 
 
-1. [App Settings](https://app.adapty.io/settings/paddle) の **Paddle API Key** が正しく、対象アプリのものであること。
-2. 使用している `paddle_token` がアプリに存在し、リクエスト内にタイプミスがないこと。
+リクエストは次の2つのいずれかの理由で失敗しました：[App settings](https://app.adapty.io/settings/paddle) の Paddle 認証情報が正しくないか、指定したトークンが無効です。以下を確認してください：
 
-#### ボディ
+1. [**App settings** > **Paddle**](https://app.adapty.io/settings/paddle) タブの **API key** が正しく、対象のアプリに紐づいていること。
+2. 使用している `paddle_token` がアプリに存在し、リクエスト内にタイポがないこと。
 
-| パラメータ  | 型      | 説明                                                         |
-| ----------- | ------- | ------------------------------------------------------------ |
-| errors      | Object  | <ul><li> **source**: (string) 常に `non_field_errors`。</li><li> **errors**: エラーの説明。 </li></ul> |
-| error_code  | String  | エラーの短縮名。指定可能な値: `invalid_paddle_credentials_or_purchase_not_found`。 |
-| status_code | Integer | HTTP ステータス。常に `400`。                                |
+#### Body
+
+| パラメーター | 型      | 説明                                                         |
+| ------------ | ------- | ------------------------------------------------------------ |
+| errors       | Object  | <ul><li> **source**: (string) 常に `non_field_errors`。</li><li> **errors**: エラーの説明。 </li></ul> |
+| error_code   | String  | エラーの短い名称。可能な値: `invalid_paddle_credentials_or_purchase_not_found`。 |
+| status_code  | Integer | HTTP ステータス。常に `400`。                                |
 
 #### レスポンス例
 
@@ -27,3 +29,4 @@
   "status_code": 400
 }
 ```
+
