@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import {
-  MAP_DIR, readFiles, loadMap, coverageContext, diffMaps, affectedByChanges, pageLabel,
+  MAP_DIR, readFiles, loadMap, digestOf, coverageContext, diffMaps, affectedByChanges, pageLabel,
 } from './resolve.mjs';
 import { runExtractor, refuseShapes, liveBuild } from './recorder.mjs';
 
@@ -39,12 +39,15 @@ try { live = await liveBuild(); } catch (err) {
   console.error(`Can't read the live build: ${err.message}`);
   process.exit(1);
 }
-if (state.commit.startsWith(live) || live.startsWith(state.commit)) {
+const sameBuild = state.commit.startsWith(live) || live.startsWith(state.commit);
+// The committed files must still be the ones the last pull wrote: a branch switch or an edit makes them differ.
+const filesMatch = !state.digest || state.digest === digestOf(readFiles(MAP_DIR));
+if (sameBuild && filesMatch) {
   console.log(`The map matches the live dashboard: both come from the dashboard code dated ${state.dashboard}.`);
   process.exit(0);
 }
-
-console.log('The live dashboard runs newer code than the map. Reading it (dry run, nothing written)…');
+if (sameBuild) console.log('The live build is the one the last pull read, but the map files differ from what that pull wrote (an edit or another branch). Comparing them with the live build…');
+else console.log('The live dashboard runs a different build than the map. Reading it (dry run, nothing written)…');
 const result = runExtractor(['--ref', live, '--offline']);
 refuseShapes(result);
 const before = readFiles(MAP_DIR);

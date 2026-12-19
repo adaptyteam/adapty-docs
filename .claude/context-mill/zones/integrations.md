@@ -126,7 +126,7 @@ The dashboard links into this zone's articles 28 times.
 | branch | — | dev, analyst | 7 | tutorial |
 | braze | — | dev, analyst | 5 | tutorial |
 | configuration | — | dev, analyst | 3 | tutorial |
-| event-flows | — | dev, analyst | 22 | tutorial |
+| event-flows | — | dev, analyst | 23 | tutorial |
 | event-statuses | — | dev, analyst | 0 | tutorial |
 | events | — | dev, analyst | 9 | tutorial |
 | facebook-ads | — | dev, analyst | 7 | tutorial |

@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   MAP_DIR, readFiles, loadMap, privateShapes, norm, buildIndex, resolvePath, readArticle, diffMaps, carryFormerly,
-  formatJson, checkDocsLink, lookupLabel, walkNodes, LANGS,
+  formatJson, checkDocsLink, lookupLabel, walkNodes, LANGS, affectedByChanges, articleUi, digestOf,
 } from '../dashboard-map/resolve.mjs';
 import { upsertDashboardBlock } from '../context-mill/dashboard.mjs';
 
@@ -515,4 +515,63 @@ test('an extra field, status or link origin in a public file refuses the pull', 
 
 test('a payload shaped like private code refuses the pull', () => {
   refusedLeavesAll(() => revision(LATER, { 'core/app-settings/app-store.json': appStore([...BASE_NODES, node('x', 'release_example_feature')]) }), { expect: /launch flag/ });
+});
+
+// -- stages 2 and 3: membership, menu paths, English-only matching, the complete change list ------------------------
+
+function withShared(pages) {
+  const m = fixture();
+  m.shared = { nodes: [{ id: 'save', type: 'button', label: label('Save'), pages }, { id: 'custom', type: 'label', label: label('Custom'), pages: ['core/placements/flow-placements'] }] };
+  return m;
+}
+
+test('renaming a shared control reports the zones of the pages it is on', () => {
+  const page = 'core/app-settings/app-store';
+  const index = buildIndex(withShared([page]));
+  const ctx = { index, articles: new Map(), perArticle: new Map(), articlesOfPage: new Map(), zonesOfPage: new Map([[page, new Map([['zone-a', new Set(['article-a'])]])]]) };
+  const rename = { node: 'shared#save', was: label('Save'), now: label('Store') };
+  assert.equal(affectedByChanges(ctx, { renamed: [{ ...rename, pages: [page] }] }).size, 1);
+});
+
+test('a shared label counts only on its own pages, and a partial match is not "correct"', () => {
+  const m = withShared(['core/app-settings/app-store']);
+  m.pages.delete('attribution/integrations');
+  const index = buildIndex(m);
+  assert.notEqual(resolvePath(index, ['Integrations', 'Custom']).status, 'correct');
+  assert.equal(resolvePath(index, ['Integrations', 'Custom']).status, 'uncertain');
+});
+
+test('article label checks match English only', () => {
+  const m = fixture();
+  m.pages.get('core/app-settings/app-store').nodes.push({ id: 'name', type: 'field', label: { en: 'Name', tr: 'Ad' } });
+  const index = buildIndex(m);
+  const ap = { pages: new Map([['core/app-settings/app-store', 'menu path']]), paths: [], linkedFrom: [], screenshots: [] };
+  const ui = articleUi(index, { bold: [{ line: 1, text: 'Ad', inPath: false }] }, ap);
+  assert.equal(ui.unresolved[0].why, 'not in the dashboard');
+});
+
+test('diffMaps lists every addition, and counts a move between files as a move', () => {
+  const many = Array.from({ length: 15 }, (_, i) => node(`n${i}`, `New label ${i}`));
+  const before = { 'core/x/a.json': { page: label('A'), menu: { en: ['X', 'A'] }, nodes: [node('save', 'Save')] }, 'shared.json': { nodes: [] } };
+  const after = { 'core/x/a.json': { page: label('A'), menu: { en: ['X', 'B'] }, nodes: many }, 'shared.json': { nodes: [node('save', 'Save', { pages: ['core/x/a'] })] } };
+  const d = diffMaps(before, after);
+  assert.equal(d.added[0].labels.length, 15);
+  assert.equal(d.removed.length, 0);
+  assert.equal(d.moved.length, 1);
+  assert.deepEqual(d.menus, [{ page: 'core/x/a', was: 'X > A', now: 'X > B' }]);
+});
+
+test('a pull with no changes keeps the last list of changes, and stores a digest of the map files', () => {
+  const renamed = BASE_NODES.map((n) => (n.id === 'save' ? node('save', 'Store') : n));
+  const box = pulled();
+  try {
+    const file = 'core/app-settings/app-store.json';
+    box.setFixture({ revisions: { [LIVE]: revision(LIVE, { [file]: appStore(renamed) }), [LATER]: revision(LATER, { [file]: appStore(renamed) }) } });
+    assert.equal(box.pull().code, 0);
+    assert.equal(box.readJson('changes.json').renamed.length, 1);
+    assert.equal(box.pull([], { live: LATER }).code, 0);
+    assert.equal(box.readJson('changes.json').renamed.length, 1);
+    const files = readFiles(box.map);
+    assert.equal(box.readJson('.local/state.json').digest, digestOf(files));
+  } finally { box.done(); }
 });

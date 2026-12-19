@@ -238,7 +238,7 @@ here unchanged and are not restated.
 | overview | — | analyst | 3 | tutorial |
 | push-notifications | — | analyst | 2 | tutorial |
 | reactivated-subscriptions | — | analyst | 4 | tutorial |
-| refund-events | — | analyst | 5 | tutorial |
+| refund-events | — | analyst | 6 | tutorial |
 | refund-money | — | analyst | 4 | tutorial |
 | reports | — | analyst | 1 | tutorial |
 | revenue | — | analyst | 6 | tutorial |

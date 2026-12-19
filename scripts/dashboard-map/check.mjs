@@ -11,7 +11,7 @@
 // that reach no page, links to no page) and counts the rest.
 import path from 'node:path';
 import {
-  loadMap, coverageContext, resolvePath, articleUi, pageLabel, menuText, pageOfUrl, isSignInUrl, isStale, mapAge, allPages,
+  loadMap, coverageContext, resolvePath, articleUi, changeNotes, pageLabel, menuText, pageOfUrl, isSignInUrl, isStale, mapAge, allPages,
 } from './resolve.mjs';
 
 const args = process.argv.slice(2);
@@ -36,7 +36,7 @@ if (isStale(map)) console.log(`note: the map is ${mapAge(map)} days old. Run npm
 
 // -- menu paths and links ------------------------------------------------------------------------------------------
 function checkPaths() {
-  const counts = { correct: 0, 'old name': 0, partial: 0, legacy: 0, placeholder: 0, 'no page': 0, 'link to no page': 0 };
+  const counts = { correct: 0, 'old name': 0, partial: 0, uncertain: 0, legacy: 0, placeholder: 0, 'no page': 0, 'link to no page': 0 };
   const rows = [];
   for (const a of articles) {
     for (const p of a.paths) {
@@ -49,6 +49,7 @@ function checkPaths() {
       let note = '';
       if (status === 'old name') note = `the dashboard says ${menuText(page)}`;
       else if (status === 'partial' && r.skips) note = `leaves out ${r.skips.join(' > ')}: ${pageLabel(map, r.page)}`;
+      else if (status === 'uncertain') note = `the menu matches ${pageLabel(map, r.page)}, but not every later label is on that page`;
       else if (status === 'partial') note = `closest page: ${pageLabel(map, r.page)}`;
       else if (status === 'legacy') note = `${page?.page?.en ?? 'a section'} is in the Legacy Dashboard`;
       else if (status === 'placeholder') note = `the new dashboard shows a placeholder at ${pageLabel(map, r.page)}${r.legacy ? `; the pages are in the Legacy Dashboard: ${pages.get(r.legacy)?.page?.en ?? r.legacy}` : ''}`;
@@ -103,10 +104,10 @@ function checkRetake() {
     return;
   }
   const byPage = new Map(); // page → [{ node, what }]
-  const note = (page, node, what) => { if (!byPage.has(page)) byPage.set(page, []); byPage.get(page).push({ node, what }); };
-  for (const r of changes.renamed ?? []) { const [p, n] = r.node.split('#'); note(p, n, `"${r.was.en ?? '?'}" is now "${r.now.en ?? '?'}"`); }
-  for (const r of changes.removed ?? []) { const [p, n] = r.node.split('#'); note(p, n, `"${r.was.en ?? '?'}" is gone`); }
-  for (const r of changes.added ?? []) if (!r.newPage) note(r.page, null, `new: ${r.labels.slice(0, 4).join(', ')}${r.count > 4 ? ` (+${r.count - 4})` : ''}`);
+  for (const c of changeNotes(index, changes)) {
+    if (!byPage.has(c.page)) byPage.set(c.page, []);
+    byPage.get(c.page).push({ node: c.address, what: c.what });
+  }
   const usedIn = new Map(); // screenshot → articles
   for (const a of ctx.articles.values()) for (const s of a.shots) { if (!usedIn.has(s.file)) usedIn.set(s.file, new Set()); usedIn.get(s.file).add(a.id); }
   const overlaps = (a, b) => !a || !b || a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);

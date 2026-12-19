@@ -22,7 +22,6 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 | Page | Status | Read docs opens | Articles here | Also documented in | Shots |
 |---|---|---|---|---|---|
 | Integrations > Adapty Mail | released | `adapty-mail` | adapty-mail, mail-collect-emails, mail-funnelfox, mail-get-started | — | 0 |
-| Settings > Apps | released | `quickstart` | mail-create-campaign, mail-get-started, mail-suppression | getting-started | 0 |
 | Profiles & Segments > Profiles | released | `profiles-crm` | mail-collect-emails | access-levels, apple-platform, getting-started, integrations (+7) | 10 |
 
 The dashboard links into this zone's articles 1 time.

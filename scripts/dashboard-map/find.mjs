@@ -10,7 +10,7 @@
 // address to open, where its docs link lands (and whether the anchor exists), the zones and articles that
 // document the page, and the screenshots of it. It reads src/data/dashboard-map/ and the docs only.
 import {
-  loadMap, coverageContext, norm, pageLabel, menuText, isStale, mapAge, checkDocsLink, LANGS, allPages,
+  loadMap, coverageContext, norm, pageLabel, menuText, isStale, mapAge, checkDocsLink, lookupLabel, LANGS, allPages,
 } from './resolve.mjs';
 
 const args = process.argv.slice(2);
@@ -32,7 +32,7 @@ const pages = allPages(map);
 
 // Exact matches first; otherwise every label that contains all the words.
 const q = norm(query);
-let hits = index.byLabel.get(q) ?? [];
+let hits = lookupLabel(index, query);
 let fuzzy = false;
 if (!hits.length) {
   fuzzy = true;
@@ -76,7 +76,9 @@ const out = results.map((g) => {
   const textObj = how.field === 'label' ? node.label : how.field === 'formerly' ? { en: how.text } : list.find((t) => t?.[how.lang] === how.text) ?? node[how.field] ?? node.label;
   const target = page ?? (node.page ? pages.get(node.page) : null);
   const targetPath = g.page ?? node.page ?? null;
-  const docs = node.docs ? { ...node.docs, check: checkDocsLink(node.docs, ctx.files) } : null;
+  // The node's own docs link, else the page's Read docs link.
+  const docRef = node.docs ?? target?.readDocs ?? null;
+  const docs = docRef ? { ...docRef, check: checkDocsLink(docRef, ctx.files) } : null;
   const shotsOfNode = g.address ? (page?.screenshots ?? []).filter((s) => s.node && (s.node === g.address || s.node.startsWith(`${g.address}/`) || g.address.startsWith(`${s.node}/`))) : (page?.screenshots ?? []);
   const zones = targetPath ? [...(ctx.zonesOfPage.get(targetPath) ?? [])].map(([zone, ids]) => ({ zone, articles: [...ids].sort() })) : [];
   return {

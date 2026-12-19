@@ -3,6 +3,7 @@
 // read the map through this module. It reads only `src/data/dashboard-map/` and the docs; it never needs the
 // dashboard code.
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { headingIdsFromContent } from '../check-links/check-internal.mjs';
@@ -38,6 +39,13 @@ export function readFiles(dir = MAP_DIR) {
   const out = {};
   for (const rel of jsonFiles(dir)) if (rel !== 'overrides.json') out[rel] = readJson(path.join(dir, rel));
   return out;
+}
+
+// A digest of the committed map files (not the local layer): map:pull stores it, map:watch compares it.
+export function digestOf(files) {
+  const h = createHash('sha256');
+  for (const rel of Object.keys(files).sort()) if (!rel.startsWith('.local') && rel !== 'overrides.json') h.update(`${rel}\0${JSON.stringify(files[rel])}\0`);
+  return h.digest('hex').slice(0, 16);
 }
 
 export function loadMap(dir = MAP_DIR, { local = true } = {}) {
@@ -386,8 +394,10 @@ export function resolvePath(index, parts) {
     return { status: 'not a dashboard path' };
   }
   // Is a label on the page (its own files, its section, shared controls, the menus)? 'yes', 'old' (an old name), 'no'.
-  const onPage = (label, files) => {
-    const hits = (index.byLabel.get(label) ?? []).filter((e) => files.has(e.file) && e.lang === 'en');
+  // A shared or section label counts only on the pages its node lists; a menu item counts only as the first step.
+  const onPage = (label, files, page) => {
+    const hits = (index.byLabel.get(label) ?? []).filter((e) => files.has(e.file) && e.file !== 'navigation' && e.lang === 'en'
+      && (!e.node.pages || e.node.pages.includes(page)));
     return hits.some((e) => e.field !== 'formerly') ? 'yes' : hits.length ? 'old' : 'no';
   };
   let best = null;
@@ -410,17 +420,17 @@ export function resolvePath(index, parts) {
         // Dashboard. A real page that has the rest of the path still wins.
         if (k === m.length || k === want.length) status = 'placeholder';
       } else if (k === m.length) {
-        const rest = want.slice(k).map((r) => onPage(r, files));
-        status = rest.every((x) => x === 'yes') ? 'correct' : rest.every((x) => x !== 'no') ? 'old name' : 'partial';
+        const rest = want.slice(k).map((r) => onPage(r, files, p));
+        status = rest.every((x) => x === 'yes') ? 'correct' : rest.every((x) => x !== 'no') ? 'old name' : 'uncertain';
       } else if (k === want.length) status = 'partial';
       else if (k === m.length - 1 && k === want.length - 1 && (formerly.includes(want[k]) || oldNameOf(index, p, want[k]))) status = 'old name';
-      else if (k >= 1 && want.slice(k).every((r) => onPage(r, files) === 'yes')) {
+      else if (k >= 1 && want.slice(k).every((r) => onPage(r, files, p) === 'yes')) {
         // The path leaves out a level: `Placements > More placement actions` skips the Flows tab.
         status = 'partial';
         skips = menu.slice(k);
       }
       if (!status) continue;
-      const rank = ({ correct: 300, 'old name': 200, partial: skips ? 150 : 100, placeholder: 120 })[status] + k * 10 - (page.kind === 'detail' ? 1 : 0);
+      const rank = ({ correct: 300, 'old name': 200, partial: skips ? 150 : 100, uncertain: 100, placeholder: 120 })[status] + k * 10 - (page.kind === 'detail' ? 1 : 0);
       if (!best || rank > best.rank) best = { status, page: p, rank, skips };
     }
   }
@@ -473,7 +483,7 @@ export function articlePages(index, article) {
   for (const p of article.paths) {
     const r = resolvePath(index, p.parts);
     paths.push({ line: p.line, text: p.text, status: r.status, page: r.page ?? null });
-    if (r.page && r.status !== 'not a dashboard path') pages.set(r.page, pages.get(r.page) ?? 'menu path');
+    if (r.page && !['not a dashboard path', 'partial', 'uncertain'].includes(r.status)) pages.set(r.page, pages.get(r.page) ?? 'menu path');
   }
   for (const l of article.links) {
     const p = pageOfUrl(index, l.url);
@@ -543,7 +553,7 @@ export function articleUi(index, article, ap, zonePages = new Set()) {
   const nodes = {};
   const unresolved = [];
   for (const b of article.bold) {
-    const hits = lookupLabel(index, b.text);
+    const hits = lookupLabel(index, b.text).filter((h) => h.lang === 'en');
     const inScope = hits.filter((h) => files.has(h.file) && h.field !== 'formerly');
     if (inScope.length) {
       const h = inScope.find((x) => x.lang === 'en') ?? inScope[0];
@@ -568,19 +578,37 @@ export function articleUi(index, article, ap, zonePages = new Set()) {
   };
 }
 
+// The pages a changed node is on: the pages its record lists (a lifted control), else its own page or section.
+export function pagesOfChange(index, file, rec = {}) {
+  if (rec.pages?.length) return rec.pages.filter((p) => index.pages.has(p) || index.map.local.pages.has(p));
+  if (file.endsWith('/_section')) return [...index.pages.keys()].filter((p) => p.startsWith(`${file.slice(0, -'/_section'.length)}/`));
+  return index.pages.has(file) ? [file] : [];
+}
+
+// Every change as page, node, text, in one place for map:watch and map:check --retake.
+export function changeNotes(index, changes) {
+  const out = [];
+  for (const r of changes.renamed ?? []) { const [f, n] = r.node.split('#'); for (const p of pagesOfChange(index, f, r)) out.push({ page: p, node: `${f}#${n}`, address: n, what: `"${r.was.en ?? '?'}" is now "${r.now.en ?? '?'}"` }); }
+  for (const r of changes.removed ?? []) { const [f, n] = r.node.split('#'); for (const p of pagesOfChange(index, f, r)) out.push({ page: p, node: `${f}#${n}`, address: n, what: `"${r.was.en ?? '?'}" is gone` }); }
+  for (const r of changes.moved ?? []) if (r.node) { const [f, n] = r.node.split('#'); for (const p of pagesOfChange(index, f, r)) out.push({ page: p, node: `${f}#${n}`, address: n, what: `"${r.label}" moved to ${r.to.split('#')[0]}` }); }
+  for (const a of changes.added ?? []) if (!a.newPage) { const l = [...new Set(a.labels)]; out.push({ page: a.page, node: null, address: null, what: `new: ${l.slice(0, 4).join(', ')}${a.count > 4 ? ` (+${a.count - 4})` : ''}` }); }
+  for (const m of changes.menus ?? []) out.push({ page: m.page, node: null, address: null, what: `menu path is now "${m.now}" (was "${m.was}")` });
+  for (const d of changes.docLinks ?? []) out.push({ page: d.page, node: d.node ?? null, address: d.node?.split('#')[1] ?? null, what: `docs link changed: ${d.was ?? 'none'} to ${d.now ?? 'none'}` });
+  return out;
+}
+
 // What a set of map changes touches, per zone: the changed labels, the articles that use them (with lines), and the
 // screenshots that show them. `changes` has the shape of changes.json (or of diffMaps).
 export function affectedByChanges(ctx, changes) {
   const { index } = ctx;
   const notes = new Map(); // page → [{ node, what }]
   const push = (page, node, what) => { if (!notes.has(page)) notes.set(page, []); notes.get(page).push({ node, what }); };
-  const pagesOfFile = (file) => (file.endsWith('/_section') ? [...index.pages.keys()].filter((p) => p.startsWith(`${file.slice(0, -'/_section'.length)}/`)) : index.pages.has(file) ? [file] : []);
-  for (const r of changes.renamed ?? []) { const [f, n] = r.node.split('#'); for (const p of pagesOfFile(f)) push(p, `${f}#${n}`, `"${r.was.en ?? '?'}" is now "${r.now.en ?? '?'}"`); }
-  for (const r of changes.removed ?? []) { const [f, n] = r.node.split('#'); for (const p of pagesOfFile(f)) push(p, `${f}#${n}`, `"${r.was.en ?? '?'}" is gone`); }
-  for (const a of changes.added ?? []) {
-    const labels = [...new Set(a.labels)];
-    push(a.page, null, a.newPage ? 'a new page' : `new: ${labels.slice(0, 4).join(', ')}${a.count > 4 ? ` (+${a.count - 4})` : ''}`);
+  const pagesOfFile = (file) => pagesOfChange(index, file);
+  for (const c of changeNotes(index, changes)) {
+    if (c.page === null) continue;
+    push(c.page, c.node, c.what);
   }
+  for (const a of changes.added ?? []) if (a.newPage) push(a.page, null, 'a new page');
   // Which article lines use each changed node.
   const uses = new Map(); // node key → [{ article, lines }]
   const wanted = new Set([...notes.values()].flat().map((x) => x.node).filter(Boolean));
@@ -682,7 +710,7 @@ export function checkDocsLink(ref, files) {
 // What changed between two maps, by node address. Ids survive renames, so a changed English label at the same
 // address is a rename.
 export function diffMaps(before, after) {
-  const changes = { renamed: [], removed: [], added: [], moved: [], released: [], fromLegacy: [], pending: [] };
+  const changes = { renamed: [], removed: [], added: [], moved: [], released: [], fromLegacy: [], pending: [], menus: [], docLinks: [] };
   const pagesOf = (files) => Object.entries(files).filter(([rel, j]) => j && rel !== 'navigation.json' && !rel.startsWith('.local'));
   const nodesOf = (files) => {
     const out = new Map();
@@ -691,6 +719,7 @@ export function diffMaps(before, after) {
   };
   const a = nodesOf(before);
   const b = nodesOf(after);
+  const withPages = (n) => (n.pages?.length ? { pages: n.pages } : {});
   for (const [addr, n] of b) {
     const old = a.get(addr);
     if (!old) continue;
@@ -698,13 +727,27 @@ export function diffMaps(before, after) {
       const was = {};
       const now = {};
       for (const lang of LANGS) if (old.label?.[lang] !== n.label?.[lang]) { if (old.label?.[lang]) was[lang] = old.label[lang]; if (n.label?.[lang]) now[lang] = n.label[lang]; }
-      changes.renamed.push({ node: addr, was, now });
+      changes.renamed.push({ node: addr, was, now, ...withPages(n) });
     }
+    const docOf = (x) => [x.docs, ...(x.moreDocs ?? [])].filter(Boolean).map((d) => d.lands ?? d.url).join(' ');
+    if (docOf(old) !== docOf(n)) changes.docLinks.push({ page: addr.split('#')[0], node: addr, was: docOf(old) || null, now: docOf(n) || null });
   }
-  for (const [addr, n] of a) if (!b.has(addr)) changes.removed.push({ node: addr, was: { en: n.label?.en } });
+  // A control that left one file and appeared in another (lifted into a section or shared file, or back) moved.
+  const keyOf = (n) => `${n.type}|${n.label?.en}`;
+  const gone = [...a].filter(([addr]) => !b.has(addr));
+  const fresh = [...b].filter(([addr]) => !a.has(addr));
+  const freshBy = new Map();
+  for (const [addr, n] of fresh) { const k = keyOf(n); if (!freshBy.has(k)) freshBy.set(k, []); freshBy.get(k).push(addr); }
+  const movedTo = new Set();
+  for (const [addr, n] of gone) {
+    const to = freshBy.get(keyOf(n));
+    if (!to) { changes.removed.push({ node: addr, was: { en: n.label?.en }, ...withPages(n) }); continue; }
+    to.forEach((t) => movedTo.add(t));
+    changes.moved.push({ node: addr, to: to[0], label: n.label?.en, ...withPages(n) });
+  }
   const addedByPage = new Map();
-  for (const [addr, n] of b) {
-    if (a.has(addr)) continue;
+  for (const [addr, n] of fresh) {
+    if (movedTo.has(addr)) continue;
     const page = addr.split('#')[0];
     if (!addedByPage.has(page)) addedByPage.set(page, []);
     addedByPage.get(page).push(n.label?.en);
@@ -712,7 +755,17 @@ export function diffMaps(before, after) {
   const beforePages = new Set(pagesOf(before).map(([r]) => r));
   for (const [page, labels] of addedByPage) {
     const isNewPage = !beforePages.has(`${page}.json`);
-    changes.added.push({ page, count: labels.length, labels: labels.slice(0, 12), ...(isNewPage ? { newPage: true } : {}) });
+    changes.added.push({ page, count: labels.length, labels, ...(isNewPage ? { newPage: true } : {}) });
+  }
+  // Menu paths and page-level docs links.
+  for (const [rel, json] of pagesOf(after)) {
+    const old = before[rel];
+    if (!old) continue;
+    const page = rel.replace(/\.json$/, '');
+    const m = (x) => x.menu?.en?.join(' > ') ?? null;
+    if (m(old) !== m(json) && (m(old) || m(json))) changes.menus.push({ page, was: m(old), now: m(json) });
+    const d = (x) => x.readDocs?.lands ?? x.readDocs?.url ?? null;
+    if (d(old) !== d(json)) changes.docLinks.push({ page, was: d(old), now: d(json) });
   }
   for (const [rel, json] of pagesOf(before)) {
     if (json.status === 'legacy' && !after[rel]) changes.fromLegacy.push({ page: rel.replace(/\.json$/, ''), name: json.page?.en });
@@ -836,7 +889,7 @@ const PUBLIC_FIELDS = new Set([
   'sidebar', 'appSwitcher', 'personalMenu', 'productRail', 'pageHeader', 'addresses', 'redirects', 'signIn',
   // meta.json and changes.json
   'pulled', 'dashboard', 'previous', 'first', 'pages', 'localPages', 'labels', 'strings', 'docsLinks', 'renamed',
-  'removed', 'added', 'moved', 'released', 'fromLegacy', 'was', 'now', 'count', 'newPage', 'built', 'to',
+  'removed', 'added', 'moved', 'plurals', 'menus', 'docLinks', 'released', 'fromLegacy', 'was', 'now', 'count', 'newPage', 'built', 'to',
 ]);
 const PUBLIC_STATUSES = new Set(['released', 'placeholder', 'legacy', 'builder', 'mail', 'soon', 'external']);
 export const PUBLIC_ORIGINS = new Set([
@@ -867,6 +920,7 @@ export function checkPublicFiles(files) {
       return;
     }
     for (const [k, x] of Object.entries(v)) {
+      if (key === 'plurals') { visit(x, `${at}.${k}`, null); continue; }
       if (key === 'redirects') {
         if (!PUBLIC_ORIGINS.has(originOf(k))) found.push({ kind: 'origin', at: `${at}.<key>`, match: k });
         visit(x, `${at}.${k}`, null);

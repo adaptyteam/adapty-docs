@@ -23,7 +23,7 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 | Page | Status | Read docs opens | Articles here | Also documented in | Shots |
 |---|---|---|---|---|---|
 | Integrations | placeholder: the pages are in the Legacy Dashboard's Adapty Attribution | `ua-integrations` | ua-custom-s3, ua-deferred-data, ua-facebook, ua-funnelfox (+3) | — | 0 |
-| Integrations > Adapty Attribution | released | `user-acquisition` | ua-deferred-data, ua-paddle, ua-stripe, user-acquisition | paywalls-legacy | 0 |
+| Integrations > Adapty Attribution | released | `user-acquisition` | ua-paddle, ua-stripe, user-acquisition | paywalls-legacy | 0 |
 | Analytics | placeholder: the pages are in the Legacy Dashboard's Adapty Attribution | `ua-analytics` | ua-analytics | integrations | 0 |
 | Integrations > Amazon S3 | released | `s3-exports` | ua-amazon-s3 | integrations | 4 |
 | Integrations > Google Cloud Storage | released | `google-cloud-storage` | ua-google-cloud-storage | integrations | 4 |

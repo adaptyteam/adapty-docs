@@ -236,7 +236,7 @@ on one side, a non-deterministic agent on the other.
 | developer-cli-quickstart | — | dev | 10 | api |
 | developer-cli-reference | — | dev | 7 | api |
 | developer-cli-refund-saver | reference | dev | 11 | api |
-| developer-cli-retention-messaging | reference | dev | 35 | api |
+| developer-cli-retention-messaging | reference | dev | 36 | api |
 | developer-cli-virtual-currencies | reference | dev | 28 | api |
 | export-analytics-with-ai | — | dev | 13 | tutorial |
 | flow-agent-skills | entry | dev | 0 | tutorial |

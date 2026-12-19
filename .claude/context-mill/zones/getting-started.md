@@ -38,7 +38,7 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 | Placements > Paywalls | released | `placements` | quickstart-paywalls | placements-and-audiences | 1 |
 | Products > Products > new | released | `product` | quickstart-products | products-and-offers | 3 |
 | Profiles & Segments > Profiles | released | `profiles-crm` | adapty-ecosystem | access-levels, adapty-mail, apple-platform, integrations (+7) | 10 |
-| Settings > Apps | released | `quickstart` | quickstart | adapty-mail | 0 |
+| Settings > Apps | released | `quickstart` | quickstart | — | 0 |
 
 The dashboard links into this zone's articles 7 times.
 <!-- /mill:auto -->

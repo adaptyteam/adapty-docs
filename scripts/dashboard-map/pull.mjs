@@ -18,7 +18,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import {
-  ROOT, MAP_DIR, readFiles, loadMap, diffMaps, carryFormerly, glossaryDiff, formatJson, walkNodes, localDate,
+  ROOT, MAP_DIR, readFiles, loadMap, diffMaps, carryFormerly, glossaryDiff, formatJson, walkNodes, localDate, digestOf,
   featureChanges, clearPending,
 } from './resolve.mjs';
 import { runExtractor, refuseShapes, liveBuild, writeKeys } from './recorder.mjs';
@@ -164,6 +164,7 @@ async function main() {
   refuseShapes(result);
   const before = readFiles(MAP_DIR);
   const previousMeta = before['meta.json'] ?? null;
+  const previousChanges = before['changes.json'] ?? null;
   delete before['meta.json'];
   delete before['changes.json'];
 
@@ -229,6 +230,9 @@ async function main() {
   const changes = firstPull
     ? { pulled: today, dashboard: result.dashboard.date, previous: null, first: true, note: 'The first pull: everything is new, so nothing is listed.', renamed: [], removed: [], added: [], moved: [], released: [], fromLegacy: [] }
     : { pulled: today, dashboard: result.dashboard.date, previous: previousMeta?.dashboard ?? null, ...diff };
+  // A pull that finds nothing new keeps the last list of changes, so map:check --retake still has something to show.
+  const listed = (c) => ['renamed', 'removed', 'added', 'moved', 'released', 'fromLegacy', 'menus', 'docLinks'].reduce((n, k) => n + (c?.[k]?.length ?? 0), 0);
+  if (!firstPull && listed(changes) === 0 && listed(previousChanges) > 0 && !previousChanges.first) Object.assign(changes, { ...previousChanges, kept: true });
 
   // Summary.
   const changedPages = new Set([...diff.renamed, ...diff.removed].map((c) => c.node.split('#')[0]));
@@ -266,7 +270,7 @@ async function main() {
     return;
   }
   const removed = writeTree(MAP_DIR, { ...after, 'meta.json': meta, 'changes.json': changes }, { keep: (rel) => rel === 'overrides.json' || rel.startsWith('.local') });
-  const localFiles = { ...result.local, 'state.json': { pulled: today, commit: result.dashboard.commit, dashboard: result.dashboard.date } };
+  const localFiles = { ...result.local, 'state.json': { pulled: today, commit: result.dashboard.commit, dashboard: result.dashboard.date, digest: digestOf(readFiles(MAP_DIR)) } };
   writeTree(LOCAL_DIR, localFiles, { keep: (rel) => rel.startsWith('pending') || rel === 'private-terms.json' });
   for (const p of pendingResults) {
     const file = path.join(LOCAL_DIR, 'pending', `${p.feature}.json`);
