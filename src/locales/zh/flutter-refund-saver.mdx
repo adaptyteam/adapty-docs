@@ -1,0 +1,91 @@
+---
+title: "Flutter SDK 中的 Refund Saver"
+description: "从 Flutter 应用向 Adapty Refund Saver 上报每位用户的数据共享同意及退款偏好，并读取 Adapty 存储的值。"
+metadataTitle: "Refund Saver | Flutter SDK | Adapty 文档"
+---
+
+[Refund Saver](refund-saver) 代您自动处理 App Store 和 Google Play 的退款请求。在 iOS 上，您的 Flutter 应用可以向 Adapty 为每位用户发送两个值，并将其读取回来：
+
+- **Consent to share data**：是否允许 Adapty 将用户的购买数据发送给 Apple。未获得同意时，Refund Saver 不会回应用户的 App Store 退款请求。
+- **Refund preference**：用户申请退款时 Adapty 向商店推荐的处理方式。设置后，该用户的偏好设置将覆盖看板中的默认退款偏好。
+
+当用户在应用内做出选择时（例如对同意提示的回答），从应用代码中发送这些值。若要为所有用户设置统一的默认值，请使用 Adapty 看板中的 [Refund Saver](https://app.adapty.io/refund-saver) 部分。例如，若要为每个[虚拟货币](flutter-virtual-currency-balance)礼包仅退款未使用的部分，请将 App Store 默认值设置为 **Grant prorated refund**。这种情况下无需为每个用户单独设置值。
+
+此页面上的方法仅适用于 iOS。在 Android 上，这些方法不会向 Adapty 发送任何内容，`getServerRefundSaverSettings` 返回 `null`。应用从 iOS 设备发送的退款偏好设置仍然适用于该用户的 Google Play 请求。
+
+## 开始之前 \{#before-you-start\}
+
+- [开启 Refund Saver](refund-saver#turn-on-refund-saver) 并完成 [App Store 前提条件](refund-saver#app-store)。
+- 选择你的[用户授权获取方式](refund-saver#obtain-user-consent)，并在看板中设置对应的默认授权策略。
+- 使用 Adapty Flutter SDK 3.4.0 或更高版本来发送授权和偏好设置。如需为用户设置 **Grant prorated refund** 以及读取已存储的值，则需要 Adapty Flutter SDK 4.8.0 或更高版本。
+
+## 上报用户的同意情况 \{#report-a-users-consent\}
+
+当用户回答您的同意提示后，请将答案发送给 Adapty。Adapty 会将其保存到用户画像中，因此每次变更时发送一次即可：
+
+```dart showLineNumbers
+try {
+  await Adapty().updateCollectingRefundDataConsent(true); // false if the user denies or revokes consent
+} on AdaptyError catch (adaptyError) {
+  // handle the error
+}
+```
+
+对于没有记录同意状态的用户，Refund Saver 将遵循[默认同意策略](refund-saver#set-the-default-consent-policy)。同意仅适用于 App Store：Google Play 退款审核不涉及个人数据，无需获取同意。
+
+## 为用户设置退款偏好 \{#set-a-refund-preference-for-a-user\}
+
+要更改 Adapty 对某个用户退款申请的建议，请调用 `updateRefundPreference`：
+
+```dart showLineNumbers
+try {
+  await Adapty().updateRefundPreference(AdaptyRefundPreference.grant);
+} on AdaptyError catch (adaptyError) {
+  // handle the error
+}
+```
+
+该偏好设置同时适用于该用户在 App Store 和 Google Play 上的申请。每个值对应该用户[用户画像](refund-saver#set-refund-behavior-for-a-specific-user-in-the-dashboard)中 **Refund request preference** 设置的一个选项：
+
+| 值 | 看板选项 | Adapty 对商店的响应 |
+|:------|:-----------------|:-----------------------------|
+| `AdaptyRefundPreference.grant` | Grant refund | 请求商店批准退款。 |
+| `AdaptyRefundPreference.decline` | Decline refund | 请求商店拒绝退款。 |
+| `AdaptyRefundPreference.grantProrated` | Grant prorated refund | 请求 Apple 仅退还未使用部分的费用。需要 Adapty Flutter SDK 4.8.0 或更高版本。Google Play 不支持按比例退款，因此在 Google Play 上 Adapty 不发送任何偏好。 |
+| `AdaptyRefundPreference.noPreference` | No preference | 遵循看板中商店的退款偏好设置。若要将用户恢复为商店的默认偏好，请发送此值。 |
+
+:::note
+从 Adapty Flutter SDK 4.8.0 起，`AdaptyRefundPreference` 是一个带有常量的类，而非枚举，因此 Adapty 无需 SDK 更新即可添加新值。如果你的代码使用了该枚举，请按以下方式更新：
+
+- `noPreference`、`grant` 和 `decline` 保持原名不变。使用 `==` 比较偏好值。
+- `values`、`name` 和 `index` 已移除。如需存储偏好，请保存其 `value`，然后通过 `AdaptyRefundPreference(value)` 重新创建偏好对象。`value` 与旧的 `name` 一致，但 `noPreference` 除外——其 `value` 为 `no_preference`，请注意转换已存储的 `noPreference`。如果之前存储的是 `index`，则 0 对应 `noPreference`，1 对应 `grant`，2 对应 `decline`。
+- 对所有偏好值进行 `switch` 枚举时，需要添加兜底分支以兼容 Adapty 后续新增的值：`switch` 表达式用 `_ =>`，`switch` 语句用 `default:`。
+- 偏好值不能作为 `const` map 的键，也不能作为 `const` set 的元素。
+:::
+
+## 读取已存储的值 \{#read-the-stored-values\}
+
+要读取 Adapty 为当前用户存储的同意状态和退款偏好，请调用 `getServerRefundSaverSettings`。例如，在重装应用或更换新设备后，应用本地没有用户同意记录。要判断是否需要显示同意提示，请读取已存储的值：
+
+```dart showLineNumbers
+try {
+  final settings = await Adapty().getServerRefundSaverSettings();
+
+  // settings is null on Android
+  if (settings != null && settings.collectingRefundDataConsent == null) {
+    // no consent recorded for this user: show your consent prompt
+  }
+} on AdaptyError catch (adaptyError) {
+  // handle the error
+}
+```
+
+在 iOS 上，该方法返回一个 `AdaptyRefundSaverSettings` 对象：
+
+| 属性 | 类型 | 值 |
+|:---------|:-----|:------|
+| `collectingRefundDataConsent` | `bool?` | 用户的同意状态：`true` 表示用户已同意，`false` 表示用户已拒绝，`null` 表示未记录任何同意信息。 |
+| `appDefaultCollectingRefundDataConsent` | `bool` | Adapty 对未记录同意信息的用户所采用的默认同意状态：**Opt-out** 默认同意策略下为 `true`，**Opt-in** 下为 `false`。 |
+| `refundPreference` | `AdaptyRefundPreference` | 用户的退款偏好设置。若从未设置过，则为 `AdaptyRefundPreference.noPreference`。已存储的 **Grant prorated refund** 会以 `AdaptyRefundPreference.grant` 的形式返回，因此若要区分两者，请在应用中自行记录所发送的值。 |
+
+Adapty 会在 SDK 发送数据至少 15 分钟后才存储您的应用所发送的每个值。在此之前，`getServerRefundSaverSettings` 返回的是上一次的值。因此，在用户刚更改答案后，请使用您的应用所发送的值，而非存储的值。

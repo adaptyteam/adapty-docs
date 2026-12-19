@@ -55,7 +55,13 @@ This guide will help you create the necessary credentials in your Google Cloud P
 In order for Adapty to upload raw data reports to your designated bucket, the service account's key is required, as well as write access to the corresponding bucket. By providing the service account's key and granting write access to the bucket, you allow Adapty to securely and efficiently transfer the raw data reports from its platform to your storage environment.
 
 :::warning
-Adapty supports only a service account JSON key, not an HMAC key. Make sure the service account has the "Storage Object Viewer", "Storage Legacy Bucket Writer" and "Storage Object Creator" roles to enable proper access to Google Cloud Storage.
+Adapty uses a service account's JSON key to upload files to your bucket. HMAC keys don't work for this integration.
+
+If the Adapty Dashboard shows `Invalid JSON file`, verify that you selected the service account's JSON key file from Google Cloud IAM.
+
+If you selected the correct file, validate its JSON syntax. The fields `client_id`, `project_id`, `client_email`, `private_key_id`, and `private_key` must each contain a nonempty string.
+
+Make sure the service account has the "Storage Object Viewer", "Storage Legacy Bucket Writer" and "Storage Object Creator" roles to enable proper access to Google Cloud Storage.
 :::
 
 1. For the first step, you need to go to the [IAM](https://console.cloud.google.com/projectselector2/iam-admin/serviceaccounts) section of your Google Cloud account and choose the relevant project or create a new one.
@@ -93,7 +99,7 @@ Adapty supports only a service account JSON key, not an HMAC key. Make sure the 
 
 ## Manual data export
 
-In addition to the automatic export to Google Cloud Storage, Adapty also provides a manual file export functionality. With this feature, you can select a specific time interval and export its data to your GCS bucket manually. This allows you to have greater control over the data you export and when you export it.
+Adapty automatically uploads data to your Google Cloud Storage bucket once a day. In the Adapty Dashboard, you can also start a one-time export for the dates you select.
 
 A manual export includes one type of data: subscription events, paywall visits, or virtual currency transactions. It uses the saved settings of the matching daily export, such as the enabled events, their names, and the optional columns.
 
@@ -126,9 +132,9 @@ You can [modify](#optional-settings-for-event-data) the list of events that are 
 | Column | Description |
 |------|-----------|
 | **profile_id** | Adapty user ID. |
-| **event_type** | Lowercased event name. Refer to the [Events](events) section to learn event types. |
+| **event_type** | The [event](events) name. If you set a custom name in the integration settings, Adapty uses that name here. |
 | **event_datetime** | ISO 8601 date. |
-| **transaction_id** | A unique identifier for a transaction such as a purchase or renewal. |
+| **transaction_id** | The ID of a transaction, such as a purchase or renewal. Different stores can use the same transaction ID. To match transactions across exports for the same app, compare the transaction ID and the value in the **store** column. |
 | **original_transaction_id** | The transaction identifier of the original purchase. |
 | **subscription_expires_at** | The Expiration date of subscription. Usually in the future. |
 | **environment** | Could be Sandbox or Production. |
@@ -141,7 +147,7 @@ You can [modify](#optional-settings-for-event-data) the list of events that are 
 | **net_revenue_local** | Net revenue (income after taxes) in local currency. Can be empty. |
 | **tax_amount_local** | Amount of money deducted for taxes in local currency. Can be empty. |
 | **customer_user_id** | Developer user ID. For example, it can be your user UUID, email, or any other ID. Null if you didn't set it. |
-| **store** | Store of the transaction: `app_store`, `play_store`, `stripe`, `paddle`, or `adapty` (access that Adapty granted, not a store purchase). For a custom store, the store name from the `store` field of the server-side API request, the same as in the webhook. In files exported earlier, these `adapty` and custom store rows have an empty value. |
+| **store** | For purchases, the value is `app_store`, `play_store`, `stripe`, `paddle`, or a custom store ID. For access that Adapty grants directly, the value is `adapty`.<br />The custom store ID comes from the `store` property of your [Set transaction](api-adapty/operations/setTransaction) request. The default webhook payload includes the same ID in `event_properties.store`.<br />The column is empty for events without a store. Before the December 10, 2026 update, Adapty also left **store** empty for custom store purchases and direct access grants. |
 | **product_id** | Product ID in the Apple App Store, Google Play Store, or Stripe. For a [12-month commitment plan](app-store-12-month-commitment), the value is `<product_id>:monthly`. |
 | **base_plan_id** | [Base plan ID](https://support.google.com/googleplay/android-developer/answer/12154973)  in the Google Play Store or [price ID](https://docs.stripe.com/products-prices/how-products-and-prices-work#use-products-and-prices)  in Stripe. |
 | **developer_id** | ID of the [placement](placements) where the transaction originated. |
@@ -183,10 +189,10 @@ You can [modify](#optional-settings-for-event-data) the list of events that are 
 
 The flow and A/B test columns come at the end of the file, followed only by **virtual_currency_credits** when it's on. Adapty calculates them at export time, so a name in the export can differ from the name in an earlier webhook event if you renamed the A/B test, variant, or flow in between. For what each column holds in each A/B test type, see [Flow and A/B test fields](webhook-event-types-and-fields#flow-and-ab-test-fields).
 
-The events file has no column for the app version at install, and no row for a refund that Apple reverses:
+The events file has no column for the app version at install and no separate row when Apple reverses a refund.
 
 - **App version at install**: To export the install version, save the app version as a [custom user attribute](setting-user-attributes#custom-user-attributes) on the first launch, and turn on **Send user attributes**. The **attributes** column then shows the version. The value is the install version only for users who install the app after you add this code.
-- **Refund reversal**: When Apple reverses a refund, Adapty creates no event, so the file has no row for it. To receive these notifications from Apple, [forward the App Store server notifications to your server](enable-app-store-server-notifications#raw-events-forwarding).
+- **Refund reversal**: After a customer dispute, Apple can [reverse a refund it already granted](refund-events#when-apple-reverses-a-refund). Adapty keeps the original refund event but creates no event for the reversal. To track reversals, look for `REFUND_REVERSED` in App Store Server Notifications V2. If Apple sends notifications to Adapty, [set up forwarding to your server](enable-app-store-server-notifications#raw-events-forwarding).
 
 ### Paywall visits
 
@@ -203,12 +209,14 @@ The events file has no column for the app version at install, and no row for a r
 | **ab_test_revision**  | Revision of the A/B test where the transaction originated.                                                   |
 | **paywall_name**      | Name of the paywall where the transaction originated.                                                        |
 | **paywall_revision**  | Revision of the paywall where the transaction originated.                                                    |
-| **placement_audience_content_id** | ID of what the placement showed to the [audience](audience) of this user at the time of the view: a paywall, a flow, or an A/B test. The ID changes when you change what this audience sees on the placement. |
+| **placement_audience_content_id** | On a placement, you choose a paywall, flow, or A/B test for each [audience](audience). Adapty generates an ID when the selected content becomes active for that audience.<br /><br />Each time you replace the audience or switch to different content, Adapty generates a new ID. This column shows the ID in effect when the user viewed the paywall. |
 | **variation_id**      | Unique ID of the paywall that was shown. For a flow, the ID of the paywall screen inside the flow, not the A/B test variant. |
 | **source** | Where the paywall was shown: `paywall` for a paywall, `flow` for a paywall screen inside a flow. |
 | **flow_id** | ID of the flow. Empty when **source** is `paywall`. |
 | **flow_name** | Name of the flow. Empty when **source** is `paywall`. |
 | **screen_id** | ID of the paywall screen inside the flow. Empty when **source** is `paywall`. |
+
+For example, if you switch from paywall A to paywall B and then back to A, Adapty generates three distinct IDs. Visits to paywall A have the same **paywall_name** but different **placement_audience_content_id** values before and after the switch.
 
 To add the **source**, **flow_id**, **flow_name**, and **screen_id** columns, in the **Daily export: paywall visits** card of the integration, select **Add Flow columns to paywalls export**. The columns come at the end of the file.
 
@@ -258,7 +266,7 @@ The file has these columns, in this order. Adapty adds new columns only at the e
 | **currency_code** | Code of the virtual currency. |
 | **amount** | Change of the balance, as an integer. Positive for a credit, negative for a debit. |
 | **balance_after** | Balance of this currency on the profile after this change, as an integer. Never below 0. |
-| **store** | Store of the transaction: `app_store`, `play_store`, `stripe`, `paddle`, `adapty`, or the name of a custom store. Empty if the transaction has no store. |
+| **store** | `app_store`, `play_store`, `stripe`, `paddle`, `adapty`, or the custom store ID from the virtual currency transaction request. Empty if the transaction has no store. |
 | **store_transaction_id** | Store transaction ID of the purchase. The same as **transaction_id** in the events table for this purchase. Empty if the transaction is not linked to a store purchase. |
 | **store_original_transaction_id** | Original store transaction ID of the purchase. All renewals of a subscription have the same value. Filled on the rows of a store purchase, its refund, and its expiry. |
 | **product_id** | Store product ID of the purchase. Empty if the row has no store transaction, or if Adapty has no record of the purchase. |
@@ -271,10 +279,17 @@ The file has these columns, in this order. Adapty adds new columns only at the e
 
 ### Join with the events table
 
-The virtual currency file has no prices. To get the price of a purchase that credited a currency, join the credit row with the events table:
+If a user buys 100 gems for $4.99, the virtual currency export shows a credit of 100 gems. It doesn't include the revenue from the purchase. Adapty records the $4.99 in the events export instead.
 
-- Match **store_transaction_id** with **transaction_id** of the events table.
-- Match **store** too. It has the same values in both tables, including `adapty` and the names of custom stores. In events files exported earlier, the **store** of these rows is empty: for them, match only **store_transaction_id**. The example query does this: it also matches an empty events **store**.
+To find the revenue from a purchase, compare the two exports from the same app:
+
+1. In the virtual currency table, find the credit and note its **store_transaction_id** and **store** values.
+2. In the events table, find the purchase whose **transaction_id** matches **store_transaction_id**.
+3. Verify that **store** has the same value in both rows.
+
+Adapty doesn't grant credits automatically for custom store purchases. To link a credit to a purchase, [grant the credit through the Server-side API](api-adapty/operations/createVirtualCurrencyTransaction). In the request, send the custom store ID in `store` and the transaction ID in `store_transaction_id`.
+
+To recover missing custom store IDs or `adapty` values, first review the saved settings on the **Events** tab. Adapty uses these settings for the [manual export](#manual-data-export). Export the affected dates again, then replace the corresponding rows in your events table.
 
 This example query assumes that you loaded the virtual currency files into the `vc_transactions` table and the events files into the `events` table:
 
@@ -283,6 +298,8 @@ SELECT
   vc.vc_transaction_id,
   vc.created_at,
   vc.profile_id,
+  vc.store,
+  vc.store_transaction_id,
   vc.currency_code,
   vc.amount,
   e.event_type,
@@ -293,7 +310,7 @@ SELECT
 FROM vc_transactions AS vc
 LEFT JOIN events AS e
   ON e.transaction_id = vc.store_transaction_id
-  AND (e.store = vc.store OR e.store IS NULL OR e.store = '')
+  AND e.store = vc.store
   AND e.event_type IN (
     'subscription_initial_purchase',
     'subscription_started',
@@ -310,7 +327,7 @@ The query lists the default event names. A subscription start is `subscription_i
 
 A credit row has no matching event if the events export is off, if the events export settings exclude or rename the event type of the purchase, or if **Exclude historical events** excludes the event.
 
-One purchase can credit more than one currency. Each currency gets its own credit row, and all these rows join the same event. To sum revenue, count each **store_transaction_id** once.
+One purchase can credit more than one currency. Each currency gets its own credit row, so revenue for one purchase can appear on multiple rows. To sum revenue, count each **store** and **store_transaction_id** pair once per app.
 
 ### Limitations
 

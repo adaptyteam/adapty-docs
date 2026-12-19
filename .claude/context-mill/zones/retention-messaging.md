@@ -97,9 +97,10 @@ The dashboard links into this zone's articles 7 times.
   up to 5; each needs an icon (PNG, exactly 1024 × 1024 px, no transparency, 10 MB cap), text up to 66
   characters, optional alt text up to 150 (empty → a default is sent). Icons are shared across locales and only
   the text is translated; alt text is not localized. A locale with any text must fill every bullet point, and an
-  over-long or empty bullet cell blocks **Send to review**. Bullet points can't be reordered. Not yet shipped:
-  the **Rejected** state for an icon Apple turns down, and removing replaced icons from Apple — don't document
-  either until they land. Documented in `retention-messaging-create` → *Write the message* and *Translate the message*.
+  over-long or empty bullet cell blocks **Send to review**. Bullet points can't be reordered. Icons count toward the message state as the image does: before the first
+  approval, the message stays **In review** until Apple approves every icon, and a rejected or unsent icon gives
+  **Rejected** or **Send failed** (backend, 2026-12-18). Not yet shipped: removing replaced icons from Apple — don't
+  document it until it lands. Documented in `retention-messaging-create` → *Write the message* and *Translate the message*.
 - **Alt text is not localized** (dashboard code, 2026-10-28): one alt text is sent for the message, not per locale.
 - **Locales with an empty title and body are dropped on submit**, silently (dashboard code, 2026-10-28).
 - **Activation** (backend and status tests, 2026-12-08). Activation reuses approved content.

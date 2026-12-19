@@ -1,0 +1,106 @@
+---
+title: "Lire les soldes de devises virtuelles dans le SDK Flutter"
+description: "Lisez le solde de devises virtuelles de chaque utilisateur depuis le profil Adapty dans votre application Flutter, et maintenez le solde affiché à jour après les achats et dépenses."
+metadataTitle: "Lire les soldes de devises virtuelles | SDK Flutter | Documentation Adapty"
+---
+
+Si votre application utilise des [devises virtuelles](virtual-currencies), le profil Adapty de chaque utilisateur inclut leur solde dans chaque devise. Pour afficher le solde dans votre application, par exemple à côté d'une action qui coûte des crédits, lisez-le depuis le profil. L'application n'a pas besoin d'appeler votre backend pour cela.
+
+Le SDK ne fait que lire les soldes. Pour créditer ou débiter des crédits, votre backend appelle l'API server-side.
+
+:::tip
+Un utilisateur qui a acheté un pack de devises sur iOS peut demander un remboursement à Apple après avoir dépensé une partie du pack. Pour demander à Apple de ne rembourser que la partie non dépensée, configurez la préférence de remboursement App Store sur **Grant prorated refund** dans [Refund Saver](refund-saver#set-a-default-refund-preference).
+:::
+
+## Avant de commencer \{#before-you-start\}
+
+- Mettez à jour votre application vers Adapty Flutter SDK 4.8.0 ou version ultérieure. Les versions antérieures du SDK ne lisent pas les soldes.
+- [Créez une devise virtuelle](create-virtual-currency) et liez-la aux produits qui accordent des crédits.
+- [Identifiez les utilisateurs](flutter-identifying-users) qui se connectent. Un solde appartient à un profil, donc le solde d'un utilisateur anonyme reste sur l'installation où il l'a gagné. Voir [Soldes, profils et appareils](virtual-currency-balance#balances-profiles-and-devices).
+
+## Lire le solde \{#read-the-balance\}
+
+`profile.virtualCurrencies` est une map indexée par code de devise. La propriété `available` de chaque valeur correspond au nombre de crédits que l'utilisateur peut dépenser :
+
+```dart showLineNumbers
+try {
+  final profile = await Adapty().getProfile();
+  final tokens = profile.virtualCurrencies['TOKENS']?.available;
+
+  if (tokens != null) {
+    // show the balance
+  } else {
+    // no balance in the profile yet: hide the balance or show a placeholder
+  }
+} on AdaptyError catch (adaptyError) {
+  // handle the error
+}
+```
+
+Un profil reçu par le SDK depuis Adapty liste toutes les devises de votre application. Une devise pour laquelle l'utilisateur n'a pas de crédits affiche une valeur `available` de 0. Avant que le SDK reçoive le profil — par exemple, quand l'application démarre hors ligne — la map peut être vide. Traitez donc une devise manquante comme un solde inconnu, et non comme 0.
+
+Les codes de devise sont sensibles à la casse. Passez chaque code exactement tel qu'il apparaît dans l'onglet **Virtual currency** de la section **Products**, par exemple `TOKENS`.
+
+## Maintenir le solde à jour \{#keep-the-balance-current\}
+
+Le solde dans le profil change à ces moments :
+
+- **Après un achat** : le profil renvoyé par un achat réussi inclut les crédits accordés par cet achat. Si Adapty ne peut pas valider l'achat immédiatement, les crédits arrivent avec un profil ultérieur.
+- **Après tout autre changement** : les renouvellements, remboursements, crédits expirés, dépenses et attributions depuis votre backend, ainsi que les ajustements manuels dans le Dashboard, parviennent à l'application avec le profil suivant. Lorsque l'application est ouverte, le SDK récupère le profil depuis Adapty environ une fois par minute. Pour le récupérer immédiatement, par exemple après que votre backend a dépensé des crédits, appelez `getProfile`.
+
+Pour mettre à jour l'affichage du solde à chaque profil reçu par le SDK, écoutez `didUpdateProfileStream`. Un profil récupéré par `getProfile` arrive également dans le flux. Le flux ne fournit pas le profil courant au démarrage de l'écoute, donc appelez `getProfile` une fois pour afficher la première valeur :
+
+```dart showLineNumbers
+
+
+class TokenBalance extends StatefulWidget {
+  const TokenBalance({super.key});
+
+  @override
+  State<TokenBalance> createState() => _TokenBalanceState();
+}
+
+class _TokenBalanceState extends State<TokenBalance> {
+  StreamSubscription<AdaptyProfile>? _subscription;
+  int? _tokens;
+
+  @override
+  void initState() {
+    super.initState();
+    _subscription = Adapty().didUpdateProfileStream.listen(_show);
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    try {
+      _show(await Adapty().getProfile());
+    } on AdaptyError catch (adaptyError) {
+      // handle the error
+    }
+  }
+
+  void _show(AdaptyProfile profile) {
+    if (!mounted) return;
+    setState(() => _tokens = profile.virtualCurrencies['TOKENS']?.available);
+  }
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Text(_tokens != null ? '$_tokens tokens' : '—');
+}
+```
+
+L'abonnement reste actif jusqu'à ce que vous l'annuliez, ici lorsque le widget est supprimé.
+
+## Dépenser le solde \{#spend-the-balance\}
+
+Pour dépenser des crédits, appelez l'API server-side depuis votre backend, comme indiqué dans le [Démarrage rapide avec la monnaie virtuelle](virtual-currency-quickstart). Déterminez si une dépense a réussi à partir de la réponse de l'API server-side, et non à partir du solde dans l'application. Le solde dans l'application provient du dernier profil reçu par le SDK, il peut donc être en retard par rapport au solde dans Adapty — par exemple, lorsque l'application est hors ligne ou en arrière-plan. La réponse de l'API est à jour : lorsque l'utilisateur ne peut pas couvrir la dépense, l'API la rejette avec l'erreur `insufficient_balance`.
+
+## Tester le solde \{#test-the-balance\}
+
+Testez les achats de produits de devise dans le [sandbox App Store](test-purchases-in-sandbox) ou avec des [comptes de test Google Play](testing-on-android). Sur iOS, un achat effectué avec un fichier de configuration StoreKit dans Xcode n'accorde aucun crédit, donc le solde ne change pas.

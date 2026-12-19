@@ -24,12 +24,12 @@ SDK 4.8 adds two things the docs cover: virtual currency balances on the profile
 | platform | code branch | code | docs | articles written | docs commit | docs PR |
 |---|---|---|---|---|---|---|
 | ios | tag 4.8.0 | shipped (4.8.0, 2026-12-15) | shipped | ios-virtual-currencies, ios-virtual-currency-balance, ios-refund-saver, subscription-status | a7c37f105 + 0e79e4a15 | #1081, #1089 |
-| android | — (not on the public repo yet) | release branch (4.8.0, unreleased on 2026-12-16) | in progress | — | — | — |
-| react-native | release/4.8.0 | release branch (4.8.0, untagged on 2026-12-16) | in progress | react-native-virtual-currencies, react-native-virtual-currency-balance, react-native-refund-saver | — | — |
-| flutter | — | not started | — | — | — | — |
+| android | — (not on the public repo yet) | release branch (4.8.0, unreleased on 2026-12-16) | shipped | android-virtual-currencies, android-virtual-currency-balance | 59749aecb | #1094 |
+| react-native | release/4.8.0 | release branch (4.8.0, untagged on 2026-12-16) | shipped | react-native-virtual-currencies, react-native-virtual-currency-balance, react-native-refund-saver | 0eed7da52 | #1093 |
+| flutter | tag 4.8.0 | tagged (4.8.0, 3c8e41a1, fetched 2026-12-18; Android BOM 4.8.1) | in review | flutter-virtual-currencies, flutter-virtual-currency-balance, flutter-refund-saver | — | #1096 |
 | unity | — | not started | — | — | — | — |
 | kmp | — | not started | — | — | — | — |
-| capacitor | — | not started | — | — | — | — |
+| capacitor | release/4.8.0 | release branch (4.8.0, tip 42b3de82, unreleased on 2026-12-17) | in progress | capacitor-virtual-currencies, capacitor-virtual-currency-balance, capacitor-refund-saver | — | — |
 
 ## Open questions for the SDK team
 

@@ -1,0 +1,106 @@
+---
+title: "Leer saldos de monedas virtuales en Flutter SDK"
+description: "Lee el saldo de monedas virtuales de cada usuario desde el perfil de Adapty en tu app Flutter, y mantén el saldo en pantalla actualizado tras compras y gastos."
+metadataTitle: "Leer saldos de monedas virtuales | Flutter SDK | Documentación de Adapty"
+---
+
+Si tu app usa [monedas virtuales](virtual-currencies), el perfil de Adapty de cada usuario incluye su saldo en cada moneda. Para mostrar el saldo en tu app, por ejemplo, junto a una acción que cuesta créditos, léelo desde el perfil. La app no necesita ninguna llamada a tu backend para esto.
+
+El SDK solo lee saldos. Para otorgar o gastar créditos, tu backend llama a la API del lado del servidor.
+
+:::tip
+Un usuario que compró un paquete de moneda en iOS puede solicitar a Apple un reembolso después de haber gastado parte del paquete. Para pedir a Apple que reembolse solo la parte no gastada, establece la preferencia de reembolso de App Store en **Grant prorated refund** en [Refund Saver](refund-saver#set-a-default-refund-preference).
+:::
+
+## Antes de empezar
+
+- Actualiza tu app a Adapty Flutter SDK 4.8.0 o posterior. Las versiones anteriores del SDK no leen saldos.
+- [Crea una moneda virtual](create-virtual-currency) y vincúlala a los productos que otorgan créditos.
+- [Identifica a los usuarios](flutter-identifying-users) que inician sesión. Un saldo pertenece a un perfil, por lo que el saldo de un usuario anónimo permanece en la instalación donde lo obtuvo. Consulta [Saldos, perfiles y dispositivos](virtual-currency-balance#balances-profiles-and-devices).
+
+## Leer el saldo \{#read-the-balance\}
+
+`profile.virtualCurrencies` es un mapa cuya clave es el código de moneda. La propiedad `available` de cada valor es el número de créditos que el usuario puede gastar:
+
+```dart showLineNumbers
+try {
+  final profile = await Adapty().getProfile();
+  final tokens = profile.virtualCurrencies['TOKENS']?.available;
+
+  if (tokens != null) {
+    // show the balance
+  } else {
+    // no balance in the profile yet: hide the balance or show a placeholder
+  }
+} on AdaptyError catch (adaptyError) {
+  // handle the error
+}
+```
+
+Un perfil que el SDK recibe de Adapty lista todas las monedas de tu app. Una moneda en la que el usuario no tiene créditos tiene un valor `available` de 0. Antes de que el SDK reciba el perfil, por ejemplo, cuando la app arranca sin conexión, el mapa puede estar vacío. Por tanto, trata una moneda que no aparezca como saldo desconocido, no como 0.
+
+Los códigos de moneda son sensibles a mayúsculas y minúsculas. Pasa cada código exactamente como aparece en la pestaña **Virtual currency** de la sección **Products**, por ejemplo, `TOKENS`.
+
+## Mantén el balance actualizado \{#keep-the-balance-current\}
+
+El balance en el perfil cambia en estos momentos:
+
+- **Tras una compra**: El perfil que devuelve una compra exitosa incluye los créditos que otorgó dicha compra. Si Adapty no puede validar la compra de inmediato, los créditos llegarán con un perfil posterior.
+- **Tras cualquier otro cambio**: Las renovaciones, reembolsos, créditos vencidos, gastos y concesiones desde tu backend, y los ajustes manuales en el Dashboard llegan a la app con el siguiente perfil. Mientras la app está abierta, el SDK obtiene el perfil de Adapty aproximadamente una vez por minuto. Para obtenerlo de inmediato, por ejemplo, después de que tu backend gaste créditos, llama a `getProfile`.
+
+Para actualizar el saldo en pantalla con cada perfil que el SDK recibe, escucha `didUpdateProfileStream`. El perfil que obtiene `getProfile` también llega al stream. El stream no entrega el perfil actual cuando empiezas a escuchar, así que llama a `getProfile` una vez para mostrar el primer valor:
+
+```dart showLineNumbers
+
+
+class TokenBalance extends StatefulWidget {
+  const TokenBalance({super.key});
+
+  @override
+  State<TokenBalance> createState() => _TokenBalanceState();
+}
+
+class _TokenBalanceState extends State<TokenBalance> {
+  StreamSubscription<AdaptyProfile>? _subscription;
+  int? _tokens;
+
+  @override
+  void initState() {
+    super.initState();
+    _subscription = Adapty().didUpdateProfileStream.listen(_show);
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    try {
+      _show(await Adapty().getProfile());
+    } on AdaptyError catch (adaptyError) {
+      // handle the error
+    }
+  }
+
+  void _show(AdaptyProfile profile) {
+    if (!mounted) return;
+    setState(() => _tokens = profile.virtualCurrencies['TOKENS']?.available);
+  }
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Text(_tokens != null ? '$_tokens tokens' : '—');
+}
+```
+
+La suscripción permanece activa hasta que la cancelas, en este caso cuando el widget se destruye.
+
+## Gastar el saldo \{#spend-the-balance\}
+
+Para gastar créditos, llama a la API del lado del servidor desde tu backend, como se muestra en la [Guía rápida de moneda virtual](virtual-currency-quickstart). Decide si un gasto fue exitoso a partir de la respuesta de la API del lado del servidor, no a partir del saldo en la app. El saldo en la app proviene del último perfil que recibió el SDK, por lo que puede estar desactualizado respecto al saldo en Adapty, por ejemplo, mientras la app está sin conexión o en segundo plano. La respuesta de la API está actualizada: cuando el usuario no puede cubrir el gasto, la API lo rechaza con el error `insufficient_balance`.
+
+## Prueba el saldo \{#test-the-balance\}
+
+Prueba las compras de productos de moneda en el [sandbox de App Store](test-purchases-in-sandbox) o con [cuentas de prueba de Google Play](testing-on-android). En iOS, una compra realizada con un archivo de configuración de StoreKit en Xcode no otorga créditos, por lo que el saldo no cambia.

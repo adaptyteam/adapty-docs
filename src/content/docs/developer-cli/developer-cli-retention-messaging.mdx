@@ -191,7 +191,7 @@ The file takes these keys:
 - **`header_position`**: The position of the title in a default message with an image. `above_image` shows the title above the image. `above_body` shows it below the image, above the body. You can't change it later.
 - **`products`**: The App Store subscriptions the message covers, identified by their App Store product ID in `store_id`. A default message has no `association`. A promo message needs at least one product, and each product needs an incentive in `association`: `{"type": "promo_offer", "store_id": "<offer-id>"}` or `{"type": "plan_switch", "store_id": "<product-id>"}`. All products of one promo message use the same incentive type: all `promo_offer` or all `plan_switch`.
 - **`bullet_points`**: Up to five, for a default message only. Each has `text` (1–66 characters), an optional `alt_text`, and `image_path`: the path to its PNG icon, relative to the folder of the JSON file. The CLI refuses `image_index`.
-- **`localizations`**: One entry for each locale other than `en-US`, with `locale`, `title`, `body`, and one `bullet_points` text for each bullet point of the message, in the same order. In `locale`, use an App Store Connect [locale code](#locale-codes).
+- **`localizations`**: One entry for each translation, with `locale`, `title`, `body`, and one `bullet_points` text for each bullet point of the message, in the same order. In `locale`, use an App Store Connect [locale code](#locale-codes) other than `en-US`.
 
 `--image` adds the image of a default message. A promo message has no image and no bullet points.
 
@@ -201,23 +201,15 @@ If the CLI reports a network or server error, [look for the new message before y
 
 ### Locale codes
 
-Apple accepts a retention message translation only under an App Store Connect locale code. Adapty accepts the same codes, in exact case. For the full list of codes, see [Managing metadata in your app by using locale shortcodes](https://developer.apple.com/documentation/appstoreconnectapi/managing-metadata-in-your-app-by-using-locale-shortcodes) in the Apple documentation.
+Each translation in `localizations` must use an App Store Connect locale code. Match the uppercase and lowercase letters exactly: `zh-Hans`, not `zh-hans`. For the full list of codes, see [Managing metadata in your app by using locale shortcodes](https://developer.apple.com/documentation/appstoreconnectapi/managing-metadata-in-your-app-by-using-locale-shortcodes) in the Apple documentation.
 
 - **Language**: Most languages use the language code alone. For example, `ru`, `ja`, `it`, `ko`, `pl`, or `sv`.
 - **Language and region**: A code includes a region only when App Store Connect lists that code. For example, `de-DE`, `pt-BR`, or `en-GB`.
 - **Language and script**: A code includes a script only when App Store Connect lists that code. For example, `zh-Hans` or `zh-Hant`.
 
-`en-US` is the source locale. The `title`, `body`, and bullet point `text` of the message hold its text, so `localizations` can't include `en-US`. Subscribers in `en-GB`, `en-AU`, or `en-CA` see the `en-US` text until Apple approves a translation under their own code. To show them a different text, add an entry with their code to `localizations`.
+`en-US` is the source locale. The `title`, `body`, and bullet point `text` of the message hold its text, so `localizations` can't include `en-US`. For each of `en-GB`, `en-AU`, and `en-CA`, Adapty sends Apple the `en-US` version until Apple approves a translation for that locale. To use separate text for one of these locales, add an entry with its code to `localizations`.
 
-If `localizations` has any other code, Adapty refuses the create or the update and saves no change. The CLI exits with code 4 and shows the error from Adapty. The error names the refused code. If one supported code has the same language, the error names that code to send. For `nb` and `nb-NO`, the error names `no`. The error also lists all supported codes. For example, for `ru-RU`:
-
-```text
-localizations.0.locale: Unsupported Retention Messaging locale "ru-RU". Use "ru". Supported App Store Connect locale codes: ar-SA, bn-BD, ca, zh-Hans, zh-Hant, …
-```
-
-To correct the request, use the code of the language of the translation. This is the code from `Use`. If the error has no `Use`, select the code for that language from the list. Don't select `en-US` or the code of a different language. If the list has no code for that language, Apple doesn't support the language. Remove that entry from `localizations`.
-
-Before you send the update again with the new code, run `messages get` and look for a translation under that code. If the message has one, the update replaces its text with your text. To keep the saved translation, remove your entry from `localizations`.
+Adapty refuses a create or an update with an [unsupported locale code](#correct-an-unsupported-locale-code).
 
 ### Image requirements
 
@@ -374,7 +366,7 @@ To preview a change in a script or agent, run the command without `--yes`. After
 | 1 | You declined the confirmation prompt. The CLI did not submit the change. | To proceed, run the command again and enter `y` or `yes`. |
 | 2 | The CLI found invalid input before it submitted the change. Examples include an unsupported flag, an invalid image, conflicting changes, or a missing bullet point translation. | Correct the input named in the error. |
 | 3 | You aren't logged in, or Adapty refused access to the app. | Log in with `adapty auth login`, and find the app ID in `adapty apps list`. |
-| 4 | Adapty returned an error. With `--json`, the CLI includes the HTTP status and `error_code`. | See [Messages from Adapty](#messages-from-adapty). After a server error (5xx) on a create or update request, [verify the result before you retry](#if-a-create-or-a-change-gets-no-answer). |
+| 4 | Adapty returned an error. With `--json`, the CLI includes the HTTP status and `error_code`. | See [Messages from Adapty](#messages-from-adapty). For a refused locale code, [correct the code](#correct-an-unsupported-locale-code). After a server error (5xx) on a create or update request, [verify the result before you retry](#if-a-create-or-a-change-gets-no-answer). |
 | 5 | The CLI could not reach Adapty. | Verify your network connection. After a create or update request, [verify the result before you retry](#if-a-create-or-a-change-gets-no-answer). |
 | 6 | The CLI could not prompt for approval, or it needed separate approval to replace the current realtime URL. | Review the proposed change in the error output. To approve it, run the command again with `--yes`. For a URL replacement, include `--replace-other-url`. |
 | 130 | You pressed Ctrl+C at the prompt. Nothing was sent. | — |
@@ -399,6 +391,20 @@ With `--json`, the error gives the `error_code`:
 | `retention_promo_association_invalid` | The promo has no products, a product has no `association`, or the products use different incentive types. | Include at least one product. Give every product an `association` of the same type. |
 | `retention_message_type_immutable` | The change gives a promo message a different incentive type. | Create a new message. |
 | `retention_message_not_found` | The app has no default or promo message with this ID. | Use an ID from `messages list`. To edit a realtime text message, use the Adapty Dashboard. |
+
+### Correct an unsupported locale code
+
+If `localizations` has an unsupported [locale code](#locale-codes), Adapty refuses the create or the update and saves none of your changes. The CLI exits with code 4 and shows the error from Adapty. The error names the refused code. If one supported code has the same language, the error names that code to send. For `nb` and `nb-NO`, the error names `no`. The error also lists all supported codes. For example, for `ru-RU`:
+
+```text
+localizations.0.locale: Unsupported Retention Messaging locale "ru-RU". Use "ru". Supported App Store Connect locale codes: ar-SA, bn-BD, ca, zh-Hans, zh-Hant, …
+```
+
+To find the refused entry in your file, look for the code that the error names. In an update, the number in the error (`0` in `localizations.0.locale`) is a position in the full message that the CLI submits, not in your file.
+
+To correct the request, use the code of the language of the translation. This is the code from `Use`. If the error has no `Use`, select the code for that language from the list. If the language has several codes, such as `pt-BR` and `pt-PT`, or `zh-Hans` and `zh-Hant`, select the code for the region or script of the translation. Don't select `en-US` or the code of a different language. If the list has no code for that language, Apple doesn't support the language. Remove that entry from `localizations`.
+
+Run `messages get` and look for the new code in `localizations`. If the message has that locale, your next update replaces the saved text of that locale with your text. To keep the saved translation, remove your entry from `localizations`. If the update adds a bullet point, make the same change to the locale codes in its `texts`.
 
 ### Verify a create or update after a network or server error \{#if-a-create-or-a-change-gets-no-answer\}
 
@@ -530,7 +536,7 @@ Takes the product ID from `products suggest` as its argument.
 The [Adapty MCP server](adapty-mcp) offers the same actions as `retention_messaging_*` tools, for example `retention_messaging_messages_list` for `messages list`. The tools take `message_type` in place of `--type`.
 
 - **Approval**: The assistant asks before it configures the realtime URL, creates or changes a message, or changes its status, in `sandbox` and in `production`. Before it replaces another server's realtime URL, it asks a separate question. It also asks once in each conversation before its first setup status read, and once before its first message read, because [these reads can update Adapty](#read-the-setup-status).
-- **Locales**: The MCP tools take the same [locale codes](#locale-codes) as the CLI. For any other code, the tool returns the same error from Adapty.
+- **Locales**: The MCP tools take App Store Connect [locale codes](#locale-codes). Adapty refuses any other code and saves none of your changes.
 - **Images and bullet points**: The MCP tools can't add an image, a bullet point icon, or a new bullet point. `retention_messaging_messages_create` creates a message without an image or bullet points. To add them, run `messages update` from the CLI, or use the dashboard.
 
 ## What's next
