@@ -11,6 +11,14 @@ The "Reference" and "Handle errors" categories of each platform SDK: the SDK's e
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| Products > Products | released | `product` | InvalidProductIdentifiers, InvalidProductIdentifiers-flutter, InvalidProductIdentifiers-kmp, InvalidProductIdentifiers-react-native (+1) | getting-started, products-and-offers, server-side-api, web-payments | 5 |
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 A claim in this zone has four layers that drift independently — the error's **name**, its **number**, its

@@ -22,6 +22,23 @@ Customers create and edit realtime text messages in the new dashboard. The legac
 offers activation or deactivation according to their state. The Developer API and CLI exclude realtime text messages.
 Sandbox and production have separate messages, audience lists, and endpoint configuration in Apple.
 
+## Surfaces
+
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| Retention Messaging > Messages | released | `retention-messaging` | retention-messaging, retention-messaging-analytics, retention-messaging-audiences, retention-messaging-create (+1) | — | 7 |
+| Retention Messaging > Audiences | released | `retention-messaging` | retention-messaging, retention-messaging-audiences | — | 6 |
+| Retention Messaging > Messages > new | released | `retention-messaging` | retention-messaging, retention-messaging-create | — | 6 |
+| App settings > App Store | released | `ios-settings` | retention-messaging-setup | agent-tooling, app-and-account-settings, apple-platform, getting-started (+4) | 10 |
+| Retention Messaging > Audiences > {audience} | released | `retention-messaging` | retention-messaging | — | 0 |
+| Retention Messaging > Messages > {message} | released | `retention-messaging` | retention-messaging | — | 0 |
+
+The dashboard links into this zone's articles 7 times.
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 - **Selection, states, and reporting** (backend, dashboard, and release testing, 2026-12-08).

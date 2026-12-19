@@ -16,6 +16,10 @@ inside Adapty instead of Apple's own console.
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+No article in this zone names a dashboard page, and the dashboard links to none of them. Script-owned: `npm run mill` rewrites this block.
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 - **Backend and dashboard behavior: Adapty's closed-source code, not citable here — confirm with the

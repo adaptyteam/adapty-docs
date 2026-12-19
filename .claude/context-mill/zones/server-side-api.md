@@ -16,6 +16,17 @@ Adapty's Server-Side API v2 — the REST API a developer's own backend calls to 
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| App settings > General | released | `general` | server-side-api-specs, ss-authorization | ab-tests, agent-tooling, analytics, app-and-account-settings (+11) | 11 |
+| Products > Products | released | `product` | sync-purchases-from-custom-stores | getting-started, products-and-offers, sdk-errors-events, web-payments | 5 |
+| Products > Products > {product} | released | `product` | sync-purchases-from-custom-stores | access-levels, products-and-offers, web-payments | 15 |
+| Profiles & Segments > Profiles | released | `profiles-crm` | ss-authorization | access-levels, adapty-mail, apple-platform, getting-started (+7) | 10 |
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 **The maintained reference is the spec, not an article.** `src/api-reference/specs/adapty-api.yaml` is the only place endpoint truth lives — a new endpoint, a changed request/response shape, a new field, a renamed parameter, an auth change all mean editing that YAML. It is in this zone's roster as `adapty-api.yaml` for exactly this reason, and its `api_hash` moves when an `operationId` changes.

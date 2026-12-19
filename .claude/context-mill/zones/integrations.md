@@ -38,6 +38,47 @@ and error troubleshooting). In the sidebar this is the "Third-party integrations
 - Dashboard-wide integration settings (Reporting Proceeds, Exclude Historical Events, Send User
   Attributes, Data residency, etc.) in `configuration`, shared across most destinations.
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| App settings > Apple Ads | released | `apple-search-ads` | apple-search-ads, asapty, attribution-integration, splitmetrics | — | 3 |
+| Integrations > Webhook | released | `webhook` | set-up-webhook-integration, test-webhook, webhook, webhook-event-types-and-fields | agent-tooling | 4 |
+| Profiles & Segments > Profiles | released | `profiles-crm` | adjust, appsflyer, branch, webhook-event-types-and-fields | access-levels, adapty-mail, apple-platform, getting-started (+7) | 10 |
+| Integrations > webhook/endpoints/new | released | `attribution-integration` | attribution-integration, set-up-webhook-integration, webhook-event-types-and-fields | — | 0 |
+| App settings > Google Play | released | `android-settings` | appsflyer, facebook-ads | agent-tooling, app-and-account-settings, getting-started, google-platform (+1) | 4 |
+| Event feed | released | `event-feed` | event-statuses, events | getting-started, subscribers-and-profiles, testing-and-release | 4 |
+| Integrations > Amplitude | released | `amplitude` | amplitude, configuration | — | 3 |
+| Integrations > AppsFlyer | released | `appsflyer` | appsflyer, switch-from-appsflyer-s2s-api-2-to-3 | — | 3 |
+| Integrations > Pushwoosh | released | `pushwoosh` | configuration, pushwoosh | — | 2 |
+| Analytics | placeholder: the pages are in the Legacy Dashboard's Adapty Attribution | `ua-analytics` | firebase-and-google-analytics | attribution | 0 |
+| App settings > App Store | released | `ios-settings` | appsflyer | agent-tooling, app-and-account-settings, apple-platform, getting-started (+4) | 10 |
+| App settings > General | released | `general` | webhook-event-types-and-fields | ab-tests, agent-tooling, analytics, app-and-account-settings (+11) | 11 |
+| Integrations | released | `attribution-integration` | attribution-integration | getting-started, web-payments | 1 |
+| Integrations > Adjust | released | `adjust` | adjust | — | 4 |
+| Integrations > Airbridge | released | `airbridge` | airbridge | — | 2 |
+| Integrations > Amazon S3 | released | `s3-exports` | s3-exports | attribution | 4 |
+| Integrations > Appmetrica | released | `appmetrica` | appmetrica | — | 3 |
+| Integrations > Asapty | released | `asapty` | asapty | — | 2 |
+| Integrations > Branch | released | `branch` | branch | — | 2 |
+| Integrations > Braze | released | `braze` | braze | — | 2 |
+| Integrations > Facebook Ads | released | `facebook-ads` | facebook-ads | — | 2 |
+| Integrations > Firebase + Google Analytics | released | `firebase-and-google-analytics` | firebase-and-google-analytics | — | 3 |
+| Integrations > Google Cloud Storage | released | `google-cloud-storage` | google-cloud-storage | attribution | 4 |
+| Integrations > Mixpanel | released | `mixpanel` | mixpanel | — | 2 |
+| Integrations > OneSignal | released | `onesignal` | onesignal | — | 3 |
+| Integrations > Posthog | released | `posthog` | posthog | — | 4 |
+| Integrations > Singular | released | `singular` | singular | — | 2 |
+| Integrations > Slack | released | `slack` | slack | — | 2 |
+| Integrations > SplitMetrics Acquire | released | `splitmetrics` | splitmetrics | — | 2 |
+| Integrations > Tenjin | released | `tenjin` | tenjin | — | 3 |
+| Integrations > webhook/endpoints/{endpoint} | released | `attribution-integration` | attribution-integration | — | 0 |
+| Profiles & Segments > Profiles > {profile} | released | `profiles-crm` | apple-search-ads | access-levels, products-and-offers, subscribers-and-profiles | 5 |
+
+The dashboard links into this zone's articles 28 times.
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 - **Backend and dashboard behavior: Adapty's closed-source code, not citable here — confirm with the
@@ -89,7 +130,7 @@ and error troubleshooting). In the sidebar this is the "Third-party integrations
 | event-statuses | — | dev, analyst | 0 | tutorial |
 | events | — | dev, analyst | 9 | tutorial |
 | facebook-ads | — | dev, analyst | 7 | tutorial |
-| firebase-and-google-analytics | — | dev, analyst | 19 | tutorial |
+| firebase-and-google-analytics | — | dev, analyst | 18 | tutorial |
 | firebase-apps | — | dev, analyst | 1 | tutorial |
 | google-cloud-storage | — | dev, analyst | 15 | tutorial |
 | handle-integration-errors | — | dev, analyst | 8 | tutorial |

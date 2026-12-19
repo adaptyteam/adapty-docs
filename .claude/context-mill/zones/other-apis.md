@@ -16,6 +16,14 @@ A grouping of Adapty's non-Server-Side-API-v2 HTTP APIs: the Web API (lets a web
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| App settings > General | released | `general` | export-analytics-api-authorization, export-analytics-api-requests, web-api-authorization, web-api-requests | ab-tests, agent-tooling, analytics, app-and-account-settings (+11) | 11 |
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 **The maintained reference is the spec, not an article.** Each surface here owns one YAML under `src/api-reference/specs/`, and all three are in this zone's roster for that reason:

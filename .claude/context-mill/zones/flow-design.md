@@ -24,6 +24,10 @@ Styles), and right panel (Design/Interactions/Screen settings) reached via **Flo
 dashboard nav. Not the SDK, not any API, not the Paywall Builder (the pre-flow legacy product, whose
 surviving articles live in `paywalls-legacy`).
 
+<!-- mill:auto:dashboard -->
+No article in this zone names a dashboard page, and the dashboard links to none of them. Script-owned: `npm run mill` rewrites this block.
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 - **Exact in-product labels, control names, and preset names** — verify against the builder UI, or

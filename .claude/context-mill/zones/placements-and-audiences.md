@@ -15,6 +15,22 @@ A/B test) and the one ID the app hardcodes.
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| Placements > Flows | released | `placements` | add-audience-paywall-ab-test, create-placement, delete-placement, edit-placement (+2) | flow-logic, getting-started, paywalls-legacy, sdk-migrations | 5 |
+| Placements > Flows > {placement} | released | `placements` | add-audience-paywall-ab-test, change-audience-priority, placements | paywalls-legacy | 3 |
+| Placements > Paywalls > {placement} | released | `placements` | add-audience-paywall-ab-test, change-audience-priority, placements | — | 0 |
+| Placements > Paywalls | released | `placements` | create-placement, placements | getting-started | 1 |
+| Flows & Paywalls > Custom Paywalls > {paywall}/metrics | released | — | placement-metrics | ab-tests, flow-logic, paywalls-legacy | 7 |
+| Placements > Paywalls > {placement}/metrics | released | — | placement-metrics | — | 3 |
+| Placements > placements/onboardings | placeholder: the pages are in the Legacy Dashboard's Onboardings | `placements` | placements | — | 0 |
+
+The dashboard links into this zone's articles 13 times.
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 - **Backend and dashboard behavior: Adapty's closed-source code, not citable here — confirm with the

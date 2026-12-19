@@ -16,6 +16,24 @@ The Adapty dashboard's own account and app configuration screens: app details (n
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| App settings > App Store | released | `ios-settings` | ios-settings, transfer-apps | agent-tooling, apple-platform, getting-started, integrations (+4) | 10 |
+| Analytics > Charts | released | `charts` | general | analytics | 31 |
+| App settings > General | released | `general` | general | ab-tests, agent-tooling, analytics, apple-platform (+11) | 11 |
+| App settings > Google Play | released | `android-settings` | android-settings | agent-tooling, getting-started, google-platform, integrations (+1) | 4 |
+| Overview | released | `overview` | general | analytics, getting-started, migration-from-competitors | 3 |
+| Settings > Billing | released | `account#subscription--billing` | account | — | 0 |
+| Settings > Profile | released | `account#general-settings` | account | analytics | 2 |
+| Settings > Team | released | `members-settings` | members-settings | — | 2 |
+
+The dashboard links into this zone's articles 8 times. 2 miss their target: see `npm run mill:status`.
+Anchors the dashboard links to. Keep them when you rename a heading: `account#general-settings`, `account#subscription--billing`, `general#4-app-store-price-increase-logic`, `general#6-sharing-purchases-between-user-accounts`.
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 ## What we document, what we don't

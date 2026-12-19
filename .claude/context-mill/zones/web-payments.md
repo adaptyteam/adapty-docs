@@ -20,6 +20,23 @@ up a non-store purchase channel.
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| Products > Products > {product} | released | `product` | custom-store, stripe | access-levels, products-and-offers, server-side-api | 15 |
+| App settings > General | released | `general` | funnelfox | ab-tests, agent-tooling, analytics, app-and-account-settings (+11) | 11 |
+| App settings > Paddle | released | `paddle` | paddle | — | 3 |
+| App settings > Stripe | released | `stripe` | stripe | getting-started | 1 |
+| Integrations | released | `attribution-integration` | custom-store | getting-started, integrations | 1 |
+| Products > Products | released | `product` | paddle | getting-started, products-and-offers, sdk-errors-events, server-side-api | 5 |
+| Profiles & Segments > Profiles | released | `profiles-crm` | funnelfox | access-levels, adapty-mail, apple-platform, getting-started (+7) | 10 |
+
+The dashboard links into this zone's articles 6 times.
+Anchors the dashboard links to. Keep them when you rename a heading: `stripe#profile-creation-behavior`.
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 ## What we document, what we don't

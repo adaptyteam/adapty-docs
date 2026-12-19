@@ -11,6 +11,24 @@ The pre-Flow-Builder paywall system: creating a paywall as a remotely-configured
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| Flows & Paywalls > Custom Paywalls | released | `paywalls` | add-remote-config-locale, archive-paywalls, create-paywall, customize-paywall-with-remote-config (+6) | ab-tests, flow-logic, getting-started | 10 |
+| Flows & Paywalls > Custom Paywalls > new | released | `paywalls` | create-paywall, paywalls, web-paywall | getting-started, products-and-offers | 2 |
+| Flows & Paywalls > Custom Paywalls > {paywall} | released | `paywalls` | paywalls, web-paywall | — | 0 |
+| Flows & Paywalls > Custom Paywalls > {paywall}/metrics | released | — | paywall-metrics | ab-tests, flow-logic, placements-and-audiences | 7 |
+| Integrations > Adapty Attribution | released | `user-acquisition` | web-paywall-configuration | attribution | 0 |
+| Placements > Flows | released | `placements` | local-fallback-paywalls | flow-logic, getting-started, placements-and-audiences, sdk-migrations | 5 |
+| Placements > Flows > {placement} | released | `placements` | web-paywall | placements-and-audiences | 3 |
+| Profiles & Segments > Segments | released | `segments` | web-paywall | subscribers-and-profiles | 8 |
+
+The dashboard links into this zone's articles 9 times. 4 miss their target: see `npm run mill:status`.
+Anchors the dashboard links to. Keep them when you rename a heading: `web-paywall#step-2-trigger-the-paywall`, `web-paywall#step-3-set-up-a-placement`.
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 Almost nothing here is a "which repo" question — the repos are the ones in `sources.md`. It is a **which
@@ -159,7 +177,7 @@ readers and links it already has, so we correct it and we do not grow it.**
 | add-remote-config-locale | — | marketer | 5 | tutorial |
 | archive-paywalls | — | marketer | 0 | tutorial |
 | create-paywall | — | marketer | 2 | tutorial |
-| customize-paywall-with-remote-config | — | marketer | 2 | tutorial |
+| customize-paywall-with-remote-config | — | marketer | 1 | tutorial |
 | duplicate-paywalls | — | marketer | 0 | tutorial |
 | fallback-paywalls | entry | marketer | 2 | tutorial |
 | local-fallback-paywalls | — | marketer | 1 | tutorial |

@@ -52,6 +52,14 @@ The "Get started" category of each platform SDK's sidebar: installing the SDK, a
   sidebar JSONs. Two shapes carry the landing page — five platforms put a bare `id` on the category object,
   KMP and Capacitor use `link: {type: doc, id}` — and both resolve; neither overview is orphaned.
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| App settings > General | released | `general` | sdk-installation-kotlin-multiplatform | ab-tests, agent-tooling, analytics, app-and-account-settings (+11) | 11 |
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 - **Activation-configuration flag names must be read from the platform's own SDK repo, never copied from a

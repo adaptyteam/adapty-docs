@@ -16,6 +16,14 @@ The Adapty plugin for FlutterFlow, a separate low-code app-building platform —
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| App settings > General | released | `general` | ff-getting-started | ab-tests, agent-tooling, analytics, app-and-account-settings (+11) | 11 |
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 ## What we document, what we don't

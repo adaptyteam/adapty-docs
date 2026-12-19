@@ -20,6 +20,19 @@ cost.
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| Products > Access levels | released | `access-level` | access-level, create-access-level | — | 3 |
+| Products > Products > {product} | released | `product` | assigning-access-level-to-a-product | products-and-offers, server-side-api, web-payments | 15 |
+| Profiles & Segments > Profiles | released | `profiles-crm` | give-access-level-to-specific-customer | adapty-mail, apple-platform, getting-started, integrations (+7) | 10 |
+| Profiles & Segments > Profiles > {profile} | released | `profiles-crm` | access-level | integrations, products-and-offers, subscribers-and-profiles | 5 |
+
+The dashboard links into this zone's articles 4 times.
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 ## What we document, what we don't

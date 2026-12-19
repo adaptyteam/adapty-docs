@@ -11,6 +11,10 @@ The "Best practices" category of each platform SDK: recommended SDK call order d
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+No article in this zone names a dashboard page, and the dashboard links to none of them. Script-owned: `npm run mill` rewrites this block.
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 The articles here are recommendations, so "verify it" splits by claim class. Three classes have a real
