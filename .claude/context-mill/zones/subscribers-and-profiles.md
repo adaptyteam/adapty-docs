@@ -20,6 +20,22 @@ support and analyst roles far more than by developers writing code.
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| App settings > General | released | `general` | segments, sharing-paid-access-between-user-accounts | ab-tests, agent-tooling, analytics, app-and-account-settings (+11) | 11 |
+| Profiles & Segments > Profiles | released | `profiles-crm` | how-profiles-work, profiles-crm | access-levels, adapty-mail, apple-platform, getting-started (+7) | 10 |
+| Event feed | released | `event-feed` | event-feed | getting-started, integrations, testing-and-release | 4 |
+| Profiles & Segments > Profiles > {profile} | released | `profiles-crm` | profiles-crm | access-levels, integrations, products-and-offers | 5 |
+| Profiles & Segments > Segments | released | `segments` | segments | paywalls-legacy | 8 |
+| Profiles & Segments > Segments > {segment} | released | `segments` | segments | sdk-users-access | 0 |
+| Profiles & Segments > Segments > create | released | `segments` | segments | sdk-users-access | 0 |
+
+The dashboard links into this zone's articles 11 times.
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 ## What we document, what we don't

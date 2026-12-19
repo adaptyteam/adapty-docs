@@ -1,6 +1,6 @@
 
 
-The request failed because the **Paddle API Key** in [App Settings](https://app.adapty.io/settings/paddle) is incorrect. Please verify that it is accurate and associated with the correct app.
+The request failed because the **API key** on the [**App settings** > **Paddle**](https://app.adapty.io/settings/paddle) tab is incorrect. Please verify that it is accurate and associated with the correct app.
 
 #### Body
 

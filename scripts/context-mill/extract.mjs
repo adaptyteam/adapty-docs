@@ -15,6 +15,7 @@ import {
 } from './lib.mjs';
 import { loadZones, partitionErrors, zoneHash, zoneDrift, snapshotZone, normalizeZones, stateOrphans } from './zones.mjs';
 import { buildRows, renderRoster, undeclaredMatrixKeys } from './roster.mjs';
+import { loadDashboard, uiField, renderZoneBlock, upsertDashboardBlock, statusLines, mapDirFor } from './dashboard.mjs';
 import { missingSections, replaceAutoBlock, isStub, briefState, parseBrief, referencedArticleIds, sectionBody, briefTemplate } from './briefs.mjs';
 import { parseSources, applyLocalPaths, sourceErrors, formatRefsReport, citedSources } from './sources.mjs';
 import { inspectSource, existsOnDisk, readDocsLog } from './git.mjs';
@@ -39,6 +40,9 @@ const SPECS_DIR = path.join(ROOT, 'src/api-reference/specs');
 // broken a bare read like this elsewhere in the build.
 const MILL_DIR = globalThis.process?.env?.MILL_DIR || path.join(ROOT, '.claude/context-mill');
 const MAP_FILE = path.join(MILL_DIR, 'docs-map.jsonl');
+// The dashboard map (src/data/dashboard-map/), read only: `npm run map:pull` writes it. A test run with a scratch
+// MILL_DIR leaves it out unless it sets DASHBOARD_MAP_DIR too.
+const DASHBOARD_DIR = mapDirFor(ROOT, globalThis.process?.env ?? {});
 const ZONES_FILE = path.join(MILL_DIR, 'zones.json');
 const ZONE_MAP_FILE = path.join(MILL_DIR, 'zone-map.json');
 const ZONES_DIR = path.join(MILL_DIR, 'zones');
@@ -199,6 +203,12 @@ async function extract({ mapOnly = false } = {}) {
     process.exitCode = 1;
     return;
   }
+  // Each article's `ui`: the dashboard pages, controls and screenshots it covers, with lines.
+  let dashboard = null;
+  try {
+    dashboard = loadDashboard(DASHBOARD_DIR, await loadZoneLayer());
+    if (dashboard) for (const r of records) if (r.kind === 'article') { const ui = uiField(dashboard, r.id); if (ui) r.ui = ui; }
+  } catch (err) { console.warn(`⚠ dashboard map: ${err.message}`); dashboard = null; }
   await fs.mkdir(MILL_DIR, { recursive: true });
   await fs.writeFile(MAP_FILE, records.map(r => JSON.stringify(r)).join('\n') + '\n');
   const specCount = records.filter(r => r.kind === 'spec').length;
@@ -223,7 +233,8 @@ async function extract({ mapOnly = false } = {}) {
     // A malformed brief (e.g. missing/typo'd markers) must not abort the whole
     // run — zones ordered after it in zones.json still deserve their roster.
     try {
-      const next = replaceAutoBlock(brief, 'roster', renderRoster(zone, buildRows(zoneId, records, zonesData)));
+      let next = replaceAutoBlock(brief, 'roster', renderRoster(zone, buildRows(zoneId, records, zonesData)));
+      if (dashboard) next = upsertDashboardBlock(next, renderZoneBlock(dashboard, zoneId));
       if (next !== brief) { await fs.writeFile(briefPath(zoneId), next); rendered++; }
     } catch (err) {
       console.warn(`⚠ ${zoneId}: ${err.message}`);
@@ -231,6 +242,7 @@ async function extract({ mapOnly = false } = {}) {
     }
   }
   console.log(`rosters: ${rendered} brief(s) updated of ${zonesData.zones.size}${failed ? ` · ${failed} failed` : ''}`);
+  if (dashboard) console.log(`dashboard map: \`ui\` on ${records.filter(r => r.ui).length} articles, a dashboard block in each brief's Surfaces`);
 }
 
 async function status() {
@@ -283,6 +295,7 @@ async function status() {
 
   if (!zonesData) {
     console.log('\nzones.json not present — zone reporting skipped');
+    printDashboard(null);
     return;
   }
 
@@ -406,6 +419,17 @@ async function status() {
       console.log(`  unregistered-brief: ${id} (brief file with no entry in zones.json)`);
       process.exitCode = 1;
     }
+  }
+  printDashboard(zonesData);
+}
+
+// Warnings only: nothing in the DASHBOARD section changes the exit code.
+function printDashboard(zonesData) {
+  try {
+    const dashboard = loadDashboard(DASHBOARD_DIR, zonesData);
+    if (dashboard) for (const line of statusLines(dashboard)) console.log(line);
+  } catch (err) {
+    console.log(`\nDASHBOARD\n  can't read the dashboard map: ${err.message}`);
   }
 }
 

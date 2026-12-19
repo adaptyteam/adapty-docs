@@ -22,6 +22,15 @@ integration.
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| App settings > App Store | released | `ios-settings` | importing-historical-data-to-adapty, migration-from-revenuecat | agent-tooling, app-and-account-settings, apple-platform, getting-started (+4) | 10 |
+| Overview | released | `overview` | importing-historical-data-to-adapty | analytics, app-and-account-settings, getting-started | 3 |
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 - **The RevenueCat migration wizard — Adapty's closed-source migration service, not citable here; confirm with the product team or by running the wizard.** It owns every step, action ID, input field and user-facing string that `migration-from-revenuecat` restates: flows, actions and their detail/confirm texts, phase summaries, and input schemas. The CLI (`adapty-cli`, `src/cli/commands/migrations/`) only relays them. Verified against the service code 2026-09-30.

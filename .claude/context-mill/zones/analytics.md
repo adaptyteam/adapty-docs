@@ -17,6 +17,24 @@ product drove the numbers.
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| Analytics > Charts | released | `charts` | active-subscriptions, active-trials, analytics, analytics-conversion (+22) | app-and-account-settings | 31 |
+| Analytics > Cohorts | released | `analytics-cohorts` | analytics, analytics-cohorts | ai-advisory | 9 |
+| Analytics > Funnels | released | `analytics-funnels` | analytics, analytics-funnels | sdk-flows-manual | 12 |
+| Analytics > LTV | released | `ltv` | analytics, ltv | — | 2 |
+| Analytics > Retention | released | `analytics-retention` | analytics, analytics-retention | — | 7 |
+| App settings > General | released | `general` | analytics-retention, discrepancies-and-troubleshooting | ab-tests, agent-tooling, app-and-account-settings, apple-platform (+11) | 11 |
+| Overview | released | `overview` | analytics, overview | app-and-account-settings, getting-started, migration-from-competitors | 3 |
+| Settings > Profile | released | `account#general-settings` | analytics, reports | app-and-account-settings | 2 |
+| Analytics > Conversion | released | `analytics-conversion` | analytics-conversion | — | 1 |
+
+The dashboard links into this zone's articles 7 times.
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 Almost every claim in this zone is a *definition*, and a definition that drifts from the backend is
@@ -220,9 +238,9 @@ here unchanged and are not restated.
 | overview | — | analyst | 3 | tutorial |
 | push-notifications | — | analyst | 2 | tutorial |
 | reactivated-subscriptions | — | analyst | 4 | tutorial |
-| refund-events | — | analyst | 5 | tutorial |
+| refund-events | — | analyst | 6 | tutorial |
 | refund-money | — | analyst | 4 | tutorial |
-| reports | — | analyst | 2 | tutorial |
+| reports | — | analyst | 1 | tutorial |
 | revenue | — | analyst | 6 | tutorial |
 | trials-renewal-cancelled | — | analyst | 3 | tutorial |
 <!-- /mill:auto -->

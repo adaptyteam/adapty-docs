@@ -16,6 +16,19 @@ side, not Android SDK code and not the Adapty Dashboard's own settings.
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| Onboarding | released | — | enable-real-time-developer-notifications-rtdn, google-play-store-connection-configuration, google-reduced-service-fee | apple-platform, getting-started | 0 |
+| App settings > Google Play | released | `android-settings` | enable-real-time-developer-notifications-rtdn, google-play-store-connection-configuration | agent-tooling, app-and-account-settings, getting-started, integrations (+1) | 4 |
+| App settings > General | released | `general` | google-reduced-service-fee | ab-tests, agent-tooling, analytics, app-and-account-settings (+11) | 11 |
+
+The dashboard links into this zone's articles 10 times.
+Anchors the dashboard links to. Keep them when you rename a heading: `enable-real-time-developer-notifications-rtdn#the-topic-name-is-missing`.
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 This zone is split by owner, and the split is unusually clean: most sentences here are **Google's**

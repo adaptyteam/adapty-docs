@@ -17,6 +17,26 @@ per-user entitlement or balance state that results from a purchase.
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| Products > Products | released | `product` | create-offer, create-product, delete-product, edit-product (+1) | getting-started, sdk-errors-events, server-side-api, web-payments | 5 |
+| Products > Products > {product} | released | `product` | create-offer, create-product, edit-product, product | access-levels, server-side-api, web-payments | 15 |
+| Products > Virtual currency > new | released | `virtual-currencies` | create-virtual-currency, virtual-currencies, virtual-currency-quickstart | — | 2 |
+| App settings > App Store | released | `ios-settings` | create-offer, offers | agent-tooling, app-and-account-settings, apple-platform, getting-started (+4) | 10 |
+| Flows & Paywalls > Custom Paywalls > new | released | `paywalls` | add-product-to-paywall, create-offer | getting-started, paywalls-legacy | 2 |
+| Products > Products > new | released | `product` | create-product, product | getting-started | 3 |
+| Products > Virtual currency | released | `virtual-currencies` | create-virtual-currency, virtual-currencies | agent-tooling, sdk-users-access | 1 |
+| Flows & Paywalls > Flow & Paywall builder | builder | — | delete-product | — | 0 |
+| Products > Virtual currency > {currency} | released | `virtual-currencies` | virtual-currencies | — | 0 |
+| Profiles & Segments > Profiles | released | `profiles-crm` | virtual-currency-balance | access-levels, adapty-mail, apple-platform, getting-started (+7) | 10 |
+| Profiles & Segments > Profiles > {profile} | released | `profiles-crm` | virtual-currency-balance | access-levels, integrations, subscribers-and-profiles | 5 |
+
+The dashboard links into this zone's articles 8 times.
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 Truth is split three ways — the store console, the Adapty Dashboard record, and the backend that

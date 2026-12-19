@@ -16,6 +16,17 @@ core in-app paywall/subscription product.
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| Integrations > Adapty Mail | released | `adapty-mail` | adapty-mail, mail-collect-emails, mail-funnelfox, mail-get-started | — | 0 |
+| Profiles & Segments > Profiles | released | `profiles-crm` | mail-collect-emails | access-levels, apple-platform, getting-started, integrations (+7) | 10 |
+
+The dashboard links into this zone's articles 1 time.
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 - **Backend and dashboard behavior is Adapty Mail's closed-source code, not citable here** — confirm

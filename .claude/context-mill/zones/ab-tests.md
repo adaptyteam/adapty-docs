@@ -20,6 +20,27 @@ being varied or the placement wiring that attaches the test.
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| A/B tests | released | `ab-tests` | ab-tests, results-and-metrics, run_stop_ab_tests | — | 3 |
+| A/B tests > new | released | `ab-tests` | ab-test-types, ab-tests, run_stop_ab_tests | — | 2 |
+| A/B tests > ab-tests/{test}/metrics/regular | released | — | results-and-metrics, run_stop_ab_tests | ai-advisory | 7 |
+| A/B tests > {test}/edit | released | `ab-tests` | ab-tests | — | 0 |
+| A/B tests > ab-tests/{test}/metrics/cross | released | — | results-and-metrics | — | 0 |
+| A/B tests > ab-tests/{test}/metrics/cross/flows | released | — | results-and-metrics | — | 0 |
+| A/B tests > ab-tests/{test}/metrics/flows | released | — | results-and-metrics | — | 0 |
+| App settings > General | released | `general` | ab-test-types | agent-tooling, analytics, app-and-account-settings, apple-platform (+11) | 11 |
+| Flows & Paywalls > Custom Paywalls | released | `paywalls` | ab-test-no-paywall-variants | flow-logic, getting-started, paywalls-legacy | 10 |
+| Flows & Paywalls > Custom Paywalls > {paywall}/metrics | released | — | results-and-metrics | flow-logic, paywalls-legacy, placements-and-audiences | 7 |
+| Flows & Paywalls > Flow & Paywall builder | released | `adapty-flow-builder` | ab-test-no-paywall-variants | agent-tooling, flow-logic, getting-started | 11 |
+
+The dashboard links into this zone's articles 11 times.
+Anchors the dashboard links to. Keep them when you rename a heading: `ab-tests#ab-test-types`, `results-and-metrics#ab-test-results`.
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 ## What we document, what we don't

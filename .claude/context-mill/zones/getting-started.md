@@ -17,6 +17,32 @@ steps with it, not yet doing platform-specific SDK or dashboard work.
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| Overview | released | `overview` | adapty-ecosystem, installation-of-adapty-sdks, quickstart | analytics, app-and-account-settings, migration-from-competitors | 3 |
+| App settings > App Store | released | `ios-settings` | adapty-ecosystem, installation-of-adapty-sdks | agent-tooling, app-and-account-settings, apple-platform, integrations (+4) | 10 |
+| Products > Products | released | `product` | adapty-ecosystem, quickstart-products | products-and-offers, sdk-errors-events, server-side-api, web-payments | 5 |
+| AI Growth Advisor | released | `autopilot` | adapty-ecosystem | agent-tooling, ai-advisory | 3 |
+| App settings > Google Play | released | `android-settings` | installation-of-adapty-sdks | agent-tooling, app-and-account-settings, google-platform, integrations (+1) | 4 |
+| App settings > Stripe | released | `stripe` | whats-new | web-payments | 1 |
+| Event feed | released | `event-feed` | quickstart-test | integrations, subscribers-and-profiles, testing-and-release | 4 |
+| Flows & Paywalls > Custom Paywalls | released | `paywalls` | quickstart-paywalls | ab-tests, flow-logic, paywalls-legacy | 10 |
+| Flows & Paywalls > Custom Paywalls > new | released | `paywalls` | quickstart-paywalls | paywalls-legacy, products-and-offers | 2 |
+| Flows & Paywalls > Flow & Paywall builder | released | `adapty-flow-builder` | quickstart-paywalls | ab-tests, agent-tooling, flow-logic | 11 |
+| Integrations | released | `attribution-integration` | adapty-ecosystem | integrations, web-payments | 1 |
+| Onboarding | released | — | installation-of-adapty-sdks | apple-platform, google-platform | 0 |
+| Placements > Flows | released | `placements` | quickstart-paywalls | flow-logic, paywalls-legacy, placements-and-audiences, sdk-migrations | 5 |
+| Placements > Paywalls | released | `placements` | quickstart-paywalls | placements-and-audiences | 1 |
+| Products > Products > new | released | `product` | quickstart-products | products-and-offers | 3 |
+| Profiles & Segments > Profiles | released | `profiles-crm` | adapty-ecosystem | access-levels, adapty-mail, apple-platform, integrations (+7) | 10 |
+| Settings > Apps | released | `quickstart` | quickstart | — | 0 |
+
+The dashboard links into this zone's articles 7 times.
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 **This is a thin section on purpose.** Five of the twelve articles make a claim something outside the

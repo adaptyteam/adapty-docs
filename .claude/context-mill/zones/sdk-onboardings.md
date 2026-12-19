@@ -11,6 +11,10 @@ The "Onboardings" category of each platform SDK: fetching an onboarding built in
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+No article in this zone names a dashboard page, and the dashboard links to none of them. Script-owned: `npm run mill` rewrites this block.
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 Refs below were read on 2026-08-11; `platforms.md` carries the version state they sit on. Read the ref,

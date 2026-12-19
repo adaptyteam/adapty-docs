@@ -11,6 +11,10 @@ The "Flows & paywalls" category of each platform SDK — the app code that prese
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+No article in this zone names a dashboard page, and the dashboard links to none of them. Script-owned: `npm run mill` rewrites this block.
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 Four classes of claim, four different places to read.

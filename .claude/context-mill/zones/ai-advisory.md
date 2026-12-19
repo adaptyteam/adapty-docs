@@ -26,6 +26,18 @@ outcomes.
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| A/B tests > ab-tests/{test}/metrics/regular | released | — | predictions-in-ab-tests | ab-tests | 7 |
+| AI Growth Advisor | released | `autopilot` | autopilot | agent-tooling, getting-started | 3 |
+| Analytics > Cohorts | released | `analytics-cohorts` | predicted-ltv-and-revenue | analytics | 9 |
+
+The dashboard links into this zone's articles 2 times.
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 ## What we document, what we don't

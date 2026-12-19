@@ -37,6 +37,22 @@ renders the finished flow in an app (that's `sdk-flows-display` for `getFlow`/re
 - **Placements page**: where a published flow is attached to go live — placements themselves are a
   different zone (`placements-and-audiences`); flow-logic only covers the flow side of that handoff.
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| Flows & Paywalls > Flow & Paywall builder | released | `adapty-flow-builder` | adapty-flow-builder, archive-flows, copy-flows, filter-flows (+4) | ab-tests, agent-tooling, getting-started | 11 |
+| Flows & Paywalls > Custom Paywalls | released | `paywalls` | convert-paywall-to-flow, paywall-builder-templates, paywall-onboarding-builder-deprecation | ab-tests, getting-started, paywalls-legacy | 10 |
+| Flows & Paywalls > Flow & Paywall builder > {flow}/metrics | released | `adapty-flow-builder` | adapty-flow-builder, flow-metrics | — | 3 |
+| Placements > Flows | released | `placements` | fallback-flows, migrate-to-flows | getting-started, paywalls-legacy, placements-and-audiences, sdk-migrations | 5 |
+| Flows & Paywalls > Custom Paywalls > {paywall}/metrics | released | — | flow-metrics | ab-tests, paywalls-legacy, placements-and-audiences | 7 |
+| Flows & Paywalls > Flow & Paywall builder > {flow}/answers | released | — | flow-answers | — | 4 |
+| Flows & Paywalls > Flow & Paywall builder > {flow}/funnel | released | — | flow-funnel | — | 9 |
+
+The dashboard links into this zone's articles 3 times.
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 - **Builder code (closed-source, not citable here)** is the authority for exact in-product labels:
@@ -364,8 +380,8 @@ or developer can see and click.
 | flow-answers | — | marketer, dev | 24 | tutorial |
 | flow-builder-recipes | entry | marketer, dev | 0 | tutorial |
 | flow-common-issues | reference | marketer, dev | 20 | tutorial |
-| flow-funnel | — | marketer, dev | 20 | tutorial |
-| flow-metrics | — | marketer, dev | 25 | tutorial |
+| flow-funnel | — | marketer, dev | 19 | tutorial |
+| flow-metrics | — | marketer, dev | 23 | tutorial |
 | flow-permissions | — | dev, marketer | 10 | tutorial |
 | flow-screen-transitions | — | marketer, dev | 3 | tutorial |
 | flow-sdk-version-branching | how-to | marketer, dev | 8 | tutorial |

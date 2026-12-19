@@ -60,6 +60,16 @@ almost line-for-line, the same change KMP shipped at 3.15 (compare `flutter-migr
     closing sections. Never route a reader to a section name in this family without checking their
     platform's guide actually has it.
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| Placements > Flows | released | `placements` | migration-to-android-sdk-41, migration-to-android-sdk-v4, migration-to-capacitor-sdk-v4, migration-to-flutter-sdk-41 (+7) | flow-logic, getting-started, paywalls-legacy, placements-and-audiences | 5 |
+| App settings > General | released | `general` | migration-to-flutter-sdk-v3 | ab-tests, agent-tooling, analytics, app-and-account-settings (+11) | 11 |
+| Profiles & Segments > Profiles | released | `profiles-crm` | migration-to-flutter-sdk-v3 | access-levels, adapty-mail, apple-platform, getting-started (+7) | 10 |
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 The guide's own claims (what's removed, renamed, or now required) must trace to the platform SDK's code

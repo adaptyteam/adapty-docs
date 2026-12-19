@@ -11,6 +11,23 @@ Adapty's tooling for coding agents and AI-assisted development: the SDK integrat
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| App settings > General | released | `general` | adapty-cursor, adapty-cursor-android, adapty-cursor-capacitor, adapty-cursor-flutter (+4) | ab-tests, analytics, app-and-account-settings, apple-platform (+11) | 11 |
+| App settings > Google Play | released | `android-settings` | adapty-cursor-android, adapty-cursor-capacitor, adapty-cursor-flutter, adapty-cursor-kmp (+3) | app-and-account-settings, getting-started, google-platform, integrations (+1) | 4 |
+| App settings > App Store | released | `ios-settings` | adapty-cursor, adapty-cursor-capacitor, adapty-cursor-flutter, adapty-cursor-kmp (+2) | app-and-account-settings, apple-platform, getting-started, integrations (+4) | 10 |
+| Flows & Paywalls > Flow & Paywall builder | released | `adapty-flow-builder` | flow-generator-skill, migrate-placements-skill | ab-tests, flow-logic, getting-started | 11 |
+| AI Growth Advisor | released | `autopilot` | manage-adapty-with-ai | ai-advisory, getting-started | 3 |
+| Integrations > Webhook | released | `webhook` | handle-webhooks-with-ai | integrations | 4 |
+| Products > Virtual currency | released | `virtual-currencies` | developer-cli-virtual-currencies | products-and-offers, sdk-users-access | 1 |
+| Refund Saver | released | `refund-saver` | refund-saver-skill | apple-platform, sdk-users-access | 2 |
+
+The dashboard links into this zone's articles 3 times.
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 Unusual for this corpus: half of what this zone asserts is owned by two Adapty repos that
@@ -193,7 +210,7 @@ on one side, a non-deterministic agent on the other.
 | adapty-cursor-kmp | — | dev | 15 | kmp |
 | adapty-cursor-react-native | — | dev | 15 | react-native |
 | adapty-cursor-unity | — | dev | 15 | unity |
-| adapty-mcp | how-to | dev | 8 | tutorial |
+| adapty-mcp | how-to | dev | 9 | tutorial |
 | adapty-sdk-integration-skill | — | dev | 0 | ios |
 | adapty-sdk-integration-skill-android | — | dev | 0 | android |
 | adapty-sdk-integration-skill-capacitor | — | dev | 0 | capacitor |
@@ -203,7 +220,7 @@ on one side, a non-deterministic agent on the other.
 | adapty-sdk-integration-skill-unity | — | dev | 0 | unity |
 | developer-cli | entry | dev | 0 | api |
 | developer-cli-ab-tests | reference | dev | 25 | api |
-| developer-cli-ads-manager | entry | dev | 23 | api |
+| developer-cli-ads-manager | entry | dev | 24 | api |
 | developer-cli-ads-manager-reference | — | dev | 93 | api |
 | developer-cli-ads-manager-skill | — | dev | 10 | api |
 | developer-cli-analytics | entry | dev | 17 | api |
@@ -211,15 +228,15 @@ on one side, a non-deterministic agent on the other.
 | developer-cli-authentication | — | dev | 10 | api |
 | developer-cli-cowork | how-to | dev | 6 | api |
 | developer-cli-fallbacks | reference | dev | 1 | api |
-| developer-cli-flows | reference | dev | 40 | api |
+| developer-cli-flows | reference | dev | 50 | api |
 | developer-cli-migrations | reference | dev | 11 | api |
 | developer-cli-paywalls | reference | dev | 13 | api |
 | developer-cli-placements | reference | dev | 16 | api |
 | developer-cli-products | reference | dev | 20 | api |
 | developer-cli-quickstart | — | dev | 10 | api |
-| developer-cli-reference | — | dev | 5 | api |
+| developer-cli-reference | — | dev | 7 | api |
 | developer-cli-refund-saver | reference | dev | 11 | api |
-| developer-cli-retention-messaging | reference | dev | 30 | api |
+| developer-cli-retention-messaging | reference | dev | 36 | api |
 | developer-cli-virtual-currencies | reference | dev | 28 | api |
 | export-analytics-with-ai | — | dev | 13 | tutorial |
 | flow-agent-skills | entry | dev | 0 | tutorial |
