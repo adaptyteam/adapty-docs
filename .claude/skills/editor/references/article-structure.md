@@ -131,7 +131,7 @@ The page has three tabs:
 The page has three tabs: [General](#general), [Subscription & Billing](#billing), and [Members](#members).
 ```
 
-Inline is OK for short simple items without links: "Supports iOS, Android, and web"
+Inline is OK only for a passing mention that the reader doesn't act on, such as "Supports iOS, Android, and web". When the reader selects, sets, or checks each item, use a list, even for short items. When an edit adds a third item to a two-item sentence, turn the sentence into a list.
 
 ## Callout Rules
 
@@ -236,6 +236,7 @@ just to whole troubleshooting guides.
 - **Every new command, topic, flag, or behavior change states the CLI version it needs.** Use the sentence the other CLI articles use: "The `fonts` commands need CLI version 0.33.0 or later. To see your version, run `adapty --version`." Put it in the topic's intro and in the section it governs.
 - **Name the version, never the release.** ❌ "Before the release that added the `fonts` commands, it exited with code 1." ✅ "Before CLI version 0.33.0, it exited with code 1."
 - **Find the version in the CLI repo, not in your memory.** If the feature branch isn't merged yet, the version is the next one after the latest tag. Tell the author it's a guess, so they confirm it before the merge.
+- **Quote what a command prints, from its source.** Copy the output lines from the CLI's code, with placeholders. When a line prints only under a condition, name the condition. Describe each response field from its type definition, never in your own terms.
 
 ### Conceptual Docs
 - Define terms on first use

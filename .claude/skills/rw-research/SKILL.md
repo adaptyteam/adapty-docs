@@ -18,7 +18,7 @@ fact request in mode E, and the one fact batch in mode R.
 - In: the ticket, the MR or diff, `facts.md`, and the gap list when rw-questions relaunches research.
 - Out (session folder): `screen.md`, `facts.md`, and `dev-questions.md`.
 - Loads: lib/preamble.md, lib/pass1-shared.md, and `checks-all.txt`, with these in particular:
-  lib/checks/spec-vs-behavior.md (every claim about product behavior), 07-terms.md (grep the frontend
+  lib/checks/spec-vs-behavior.md (every claim about product behavior), 07-terms.md (`npm run map:find`
   before bolding a label), 05-claims.md (the edge cases to test), L4-article.md (the article that owns
   a mechanism), and lib/reference/domain-rules.md. `lib/` is
   `.claude/skills/recursive-writer/lib/`.
@@ -39,12 +39,15 @@ question, never by repository, and record each fact with its source as soon as i
 
 Every settled fact goes into the ticket's `facts.md` and into the store of each article it concerns,
 with the date, its source, and the ticket ID. A fact cut from the page stays in both. A stored fact is
-reused without new research. Re-check it only when it will go on the page and its source has changed
-since the date it records (for code: `git log` on the cited file since that date). After pass
+reused without new research. A stored fact can go stale. Before you put one on the page, check whether its source changed
+after the date the fact records. For code, run `git log <recorded commit>..origin/<branch> --
+<file>`. For a vendor page, read the page again. For a chat, a ticket, an old article, or a product
+confirmation, check the fact in code. After pass
 1, nothing re-verifies a fact in `facts.md`. A claim it doesn't cover gets one "needs a fact" line; the
 main agent collects these in `dev-questions.md`, closes what research can between rounds (in one batch,
 then updates `facts.md`), and gives the rest to the user once, in the final hand-off, as one line
-with the count and the path.
+with the count and the path. A gap stays open only when code can't answer it (a product decision, a
+live account, vendor behavior with no public docs); its line names the searches behind it.
 
 ## Facts
 
@@ -61,11 +64,17 @@ with the count and the path.
     reports it) needs that tool's own documentation or a test: event names and Adapty's code settle
     only the Adapty side. Verify each part of a compound claim, or cut the part you can't verify.
   - Name an icon from its SVG or a screenshot, never from its file name.
+  - A claim about a screen, an agent skill, or what reaches app code; a scheduled job, a CLI command,
+    a metric or report, a value in an export or a webhook, an eligibility rule, or a builder setting;
+    a release fact (a minimum version, a platform row, a date): record each condition that
+    `.claude/skills/writing-planner/references/fact-shapes.md` lists for that kind.
   - A scenario the text puts to the reader is a claim: check that the product allows it ("if you publish
     a broken flow" fails when publishing blocks broken flows).
   - Release state: start as if the feature is unreleased, and never gate research or drafting on
-    whether it shipped. When release state is the question, confirm it in code: a ticket status, a
-    chat announcement, or a wiki page is a claim, not proof. Scan the recently merged changes rather
+    whether it shipped. Defer a point only when its reader action depends on a change that isn't
+    released, and name that change. A point whose action works today ships now. When release state
+    is the question, confirm it in code: a ticket status, a chat announcement, or a wiki page is a
+    claim, not proof. Scan the recently merged changes rather
     than titles that name the feature, and find the change on the production branch. When a team
     brief contradicts production, document production. A readiness report separates what code
     confirms, what only a document claims, and what you can't verify.

@@ -47,15 +47,18 @@ When you are the reviewer, this section doesn't apply: the author's commits are 
 
 Before editing, search for the problem by its words, not only by the rule it breaks:
 1. Take two or three distinctive words from the quoted text (or the claim the comment objects to), and
-   `git grep` them across `src/content/docs` and `src/components/reusable/`.
+   `git grep` them across `src/content/docs` and `src/components/reusable/`. Search for other wordings
+   of the same problem too ("on Domains", "in Domains").
 2. Open every reusable snippet the article renders (each `<SnippetName />` tag is a file in
    `src/components/reusable/`). A snippet also renders on every page that uses it.
 3. Read the same article on the other platforms, and every other file the PR changes.
 4. Include headings, link text, image alt text, and the frontmatter `title` and `description`: a
    rename that skips the heading is the usual miss.
 
-Fix all of them in the same round, and list them in the outcome. A fix limited to the quoted line, with the same text left in a
-snippet or on six other platform pages, is the most common way a comment comes back.
+Fix every instance of the same defect, in the same sense, in the same round, and list them in the outcome. A fix limited to the quoted line, with the same text left in a
+snippet or on six other platform pages, is the most common way a comment comes back. Hits in files
+the user signed off, and style-only hits in text the PR doesn't otherwise change, go in one list
+with a count by file: the user sets their scope.
 
 ## 3. Fix it the way the comment asks
 
@@ -66,6 +69,8 @@ snippet or on six other platform pages, is the most common way a comment comes b
 - **A factual objection gets a source**, not a deletion. Verify the claim in the code (the sources in
   `references/multi-review.md`), then write the correct fact. If the code supports the original text,
   keep it and reply with the evidence: file and line.
+- **A fact you add in a fix needs a source you read in this task** (code, the vendor's docs). A sibling
+  article isn't one: its number may be an estimate that nobody recorded.
 - **"Why is this here?"** on content outside the PR's task: take it out of the PR (sidebars, keywords,
   skills, settings, other articles, stray files), or reply with the reason it belongs.
 - **A comment about unrelated files** covers every file of that kind, not only the ones named. List

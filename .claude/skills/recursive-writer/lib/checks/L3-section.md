@@ -9,7 +9,9 @@
 - A fact goes where the reader acts on it or forms the expectation: a requirement inside the step that
   needs it; prevention in setup, not troubleshooting. A callout the reader needs before the body (a
   main-article link, orientation, a prerequisite, a warning) goes directly under the heading; one that
-  applies only after the body goes after it.
+  applies only after the body goes after it. A callout holds one point in one to three sentences.
+  When a fix would push it past that, the new fact goes in the body, or in a callout where the
+  reader meets it.
 - Prerequisites name what the reader must have or have done, in checkable terms; none repeats what
   the article sets up. What the reader likely has already is a requirement, with its creation as a
   short fallback. A state that exists before setup (a default-on setting, an existing connection) is a
@@ -25,7 +27,7 @@
   rest of the section. A section with a single subsection needs text of its own before it, text that
   no subsection covers; otherwise merge them. Groups for different readers or paths go up a level
   instead: a separate section or article (L4). Evidence: the word and unit count, what links each
-  paragraph to the promise, the groups found, and the verdict. Cost 6.
+  paragraph to the promise, the groups found, and the verdict. Flagging a section as too long isn't a fix: split it, or offer options, before the hand-off. Cost 6.
 - Budget, for a section you write or review, or when a fix adds words to it: list the facts the reader
   acts on, and count the section's words. Text that carries none of those facts goes: mechanism the
   reader never sees, repetition, a restatement of what the UI shows. Count the options of one choice as one fact.

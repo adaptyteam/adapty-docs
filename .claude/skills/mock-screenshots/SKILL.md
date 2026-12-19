@@ -154,7 +154,7 @@ Crop to what the sentence is about. The reader needs the control, not the whole 
 | Drawer or dialog | that element only | `400px`–`500px` |
 | Full-page form | a narrower viewport, then a rectangle around the fields with some padding | `500px`–`700px` |
 | Dropdown or small control | the control with some context around it | `300px`–`400px` |
-| Builder | the full window, or the panel the sentence is about | `700px` |
+| Builder | the panel or dialog the step names; the full window only for an overview of the builder | `700px` |
 
 A selector clip stops at the element's box, so it cuts off anything that overflows it, such as an open
 dropdown menu. Use a rectangle for those.
@@ -175,7 +175,8 @@ The only annotation is a box in the brand purple, `#6720ff`. `box` draws it.
 
 Most pages already have mock data. Change it only when the shot needs a state the mock doesn't have.
 
-- **Never edit a dashboard repo.** Change the state from the shot list.
+- **Never edit a dashboard repo.** Change the state from the shot list. Before you reuse a fixture, read
+  its names and domains: one can carry a real customer's name.
 - **Dashboard:** its mock answers from a service worker, so Playwright's `page.route` never sees those
   requests. Pick a mock scenario or a launch flag, or edit the page's text right before the shot, as
   the lists in the recorder's `shots/dashboard/` do. The mock account's owner and company names read
@@ -216,7 +217,12 @@ Most pages already have mock data. Change it only when the shot needs a state th
 - **Is any box justified?** One at most, around the control the sentence names, and none on an overview.
 - **Is the frame clean?** No promo modals, toasts, spinners, skeleton cells, half-finished animations,
   or dev overlays.
-  Nothing real, such as emails or keys.
+- **Is anything real?** No real app, company, or customer name, and no real store URL, email, or key. That
+  includes names that the default fixtures carry. Use an invented name that a web search doesn't find, a
+  domain under `example.com`, and store IDs of zeros.
+- **Does the crop end on whole elements, and does the file name match the frame?** A crop that cuts
+  through a card, a row, or a control reads as a mistake, and a name such as `…-toggle.webp` promises a
+  toggle.
 - **Do the numbers add up?** Divide the columns the reader can divide.
 - **Is it the shipped UI?** For a shot of shipped code (`master` for legacy and builder, a clone that
   isn't behind `origin/main` for the dashboard), a label that disagrees with the article may mean the

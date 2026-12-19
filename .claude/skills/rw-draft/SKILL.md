@@ -63,5 +63,6 @@ rounds of a review the user asks for ("Rounds").
 - Snapshot the files before each round. Apply the pairs with
   `python3 .claude/skills/recursive-writer/lib/tools/apply_pairs.py <pairs.json>`. Write the delta with each changed
   unit's old and new text, so the next round can check what a cut left behind (02).
-- When a round fixes a consistency problem across units (a term, a phrasing), add the pattern to the
-  strike list, so later rounds check for it too.
+- When a round fixes a consistency problem across units (a term, a phrasing), list the pattern in
+  `open-items.md` with the hits it changed. Later rounds check for it once the user approves it
+  (lib/loop.md, "Strike list").

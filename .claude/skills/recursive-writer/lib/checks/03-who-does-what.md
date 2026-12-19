@@ -17,7 +17,9 @@
 - No hand-offs between whoever works in the dashboard and whoever writes the code ("ask your
   developer", "send the names to whoever writes your app's code"): say what the app's code must do.
 - Conditions are something the reader has, not something the system detects. Name the reader's
-  situation, not a thing by an attribute it lacks.
+  situation, not a thing by an attribute it lacks. The reader must be able to observe the
+  condition. A condition only the system sees (what a downloaded file contains, a value a command
+  shows only in some cases) becomes the setup or action that makes it true.
 - State verbs (use, have, contain, support) with a thing as subject are fine for a plain fact. If a
   person caused the state, or the reader must act on it, name that action. Evidence: who actually
   does something here.

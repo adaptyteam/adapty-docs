@@ -59,7 +59,7 @@ table: the primary article and each prepared ripple file. After the hand-off, ev
    moves, or splits a section or an article runs pass 1 for that part first: the heading tree goes to
    the user.
 5. rw-edit with the review loop, one proposal at a time.
-6. Ripple (rw-ripple) after the primary file, file by file.
+6. Ripple (rw-ripple) after the primary file, file by file; on another author's PR, in one batch.
 
 Sync runs before every proposal and every round, through `load.sh --text`.
 
@@ -104,7 +104,7 @@ Read this before rounds: a whole draft, a whole article, a fix that costs 36 in 
 review the user asks for. A full review (rounds over a whole article, a PR, or a branch) runs only for a
 new article, or when the user asks for a review or to re-read the whole thing.
 
-The cost to cut is the user's waiting time, not tokens: wherever work splits, run agents in parallel.
+The cost to cut is the user's waiting time: wherever work splits, run agents in parallel, and state the agent count and scope before you launch them. When the user asks to save tokens, cut agents and rounds, never a gate: keep the heading-tree gate, the definitions check, and one review pass by an agent other than the writer (one agent can hold several roles). A self-check in the writing thread doesn't count as that pass. To continue an agent that a limit stopped, resume it with SendMessage instead of a new launch.
 
 The passes: 1, structure and facts, is mode F up to gate 2 (rw-research, rw-questions, and rw-plan,
 which holds the gate; rw-ripple follows the gate); 2, fit, 3, wording, and 4, through-line, are in
@@ -186,8 +186,13 @@ Steps 5-7 of rw-edit's protocol; every mode's hand-off follows them.
    apply. Nothing else counts as apply: a question about the proposal isn't approval, and neither is
    "let's start" or "one thing at a time".
 6. One proposal is pending at a time. A new request while one is pending folds into it, and the report
-   says so. A blanket approval ("apply everything from line 30") covers only what the user has seen:
-   show any unseen draft first. Outside mode R (rw-comments formats its own), an overview lists the
+   says so. A blanket approval ("apply everything", "fix them all") covers the request it answered,
+   and never skips the checks. A later batch from a new source (a heckler pass, a new review, a sweep
+   agent's pairs, a restructure) opens with a sample: the three largest changes and two picked at
+   random, each as `Live:` and `Proposed:`. When the user asked to apply first and review in context,
+   apply, and open the hand-off with the same sample. When the user raises the same objection twice
+   on applied batch output, go back to one proposal at a time, and give each agent that writes pairs
+   the objections on its units (step 7). Outside mode R (rw-comments formats its own), an overview lists the
    findings in article order, one line each, with no proposed text. Don't ask whether to start: the
    first proposal follows in the same reply, and each proposal's link line opens with "Change k of N".
    A pure anchor retarget or label rename is pre-approved: list it in one line and apply it (in mode R,
@@ -203,6 +208,7 @@ Every reply:
 - Asks in plain text, wording options included. AskUserQuestion is only for a batch of different
   edits (rw-comments, "Batch and walk").
 - Never states or implies that an article or task is finished: the writer decides that.
+- States a fact (in an answer, a decision option, or a claim about another file) only as `facts.md` gives it, with its condition, or from a read in the same turn.
 - Never advises when to merge, and states a dependency on unmerged work (which change, and its
   state) only when asked.
 

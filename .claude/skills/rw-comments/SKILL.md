@@ -202,7 +202,8 @@ The batch comes first, then the walk, in article order.
 - **Escalate out of the walk.** An S item that moves or splits a section, or an X item that adds one,
   runs pass 1 for that part (rw-plan), and the heading tree goes to the user first. An X item that adds
   an article or touches other articles goes to rw-ripple: prepare and count those files up front.
-- **"Do them all."** This skips the approvals, never the checks. `decide` items still come to the user.
+- **"Do them all."** This skips the approvals for the comments it answered, never the checks.
+  `decide` items still come to the user. A later batch follows recursive-writer/SKILL.md, step 6.
 - **`decide` items.** Show both quotes, the evidence, and 2-3 structurally different options, one of
   them a hybrid of the reviewer's text and the current one. Never pick a side between the reviewer and
   the user's rules.

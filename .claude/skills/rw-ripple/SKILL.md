@@ -25,7 +25,8 @@ comment touches other articles.
 
 Ripple scope comes from what the change does, not from the ticket's topic. List every user-visible
 change in the diff (labels, dialogs, menus, defaults, behavior) and search the docs and the screenshots
-for each. Every published sentence or screenshot the change makes wrong is in scope; the ticket only
+for each. A new default, a relaxed condition, or the draft's own correction counts as a change of its
+own. Every published sentence or screenshot the change makes wrong is in scope; the ticket only
 limits what the primary article covers. A scope decision never drops such a hit: list it for the user.
 
 ## Ripple inventory
@@ -34,9 +35,13 @@ limits what the primary article covers. A scope decision never drops such a hit:
   defaults, behavior), not only the ticket's topic. Search the docs and the screenshots for each, and
   record every hit (file and line, or image). Every hit is in scope ("Scope" above). A hit in an
   article about a deprecated feature, such as a deprecated builder, gets a "no change: deprecated" row
-  and no pair, unless the task targets that article.
+  and no pair, unless the task targets that article. Give the user a ripple count only from this
+  inventory, never from a search of one folder.
 
 ## Ripple articles
 
+- After each approval on the primary article, re-check every prepared ripple pair against the approved
+  wording and the strike list, and update the pairs before the user sees them.
 - In ripple articles, a round checks the whole unit around each change (L3 organization and budget),
   not only the changed lines.
+- After the ripple, grep the touched files for each variant of a new phrase, and keep one.

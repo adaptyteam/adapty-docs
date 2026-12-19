@@ -49,7 +49,8 @@ Score each outline on fit first:
 - The sections follow the screen's order (`screen.md`) or the reader's goals (`scope.md`).
 - Every reference heading names one region of the screen the article is about. A heading that names a
   control on another screen fails.
-- No heading names a UI operation without the outcome it serves.
+- No heading names a UI operation without the outcome it serves, presumes a choice the reader
+  doesn't have, or narrows a general feature to one use case.
 - No section holds only a fact the intro could hold in a clause.
 - Every goal ends at what the reader sees or at its next step; a goal that stops at "you found it"
   fails.

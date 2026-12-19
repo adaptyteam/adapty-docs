@@ -4,12 +4,18 @@
 D="$(cd "$(dirname "$0")" && pwd)"
 repo="${CLAUDE_PROJECT_DIR:-$PWD}"
 [ -f "$repo/scripts/lint-prose.mjs" ] || { echo "lint-text: no scripts/lint-prose.mjs in $repo; run from the docs repo root" >&2; exit 1; }
-tmp="$(mktemp -d)"
+# A step that fails exits 2 with a message, never "no hits": a run that didn't happen isn't a clean pass.
+tmp="$(mktemp -d)" || { echo "lint-text: mktemp failed; nothing was linted" >&2; exit 2; }
 trap 'rm -rf "$tmp"' EXIT
 f="$tmp/proposal.mdx"
-if [ "${1:--}" = "-" ]; then cat > "$f"; else cat "$1" > "$f"; fi
+if [ "${1:--}" = "-" ]; then cat > "$f"; else cat "$1" > "$f"; fi || { echo "lint-text: could not write the proposal; nothing was linted" >&2; exit 2; }
+[ -f "$f" ] || { echo "lint-text: could not write the proposal; nothing was linted" >&2; exit 2; }
 cd "$repo" || exit 1
-out="$(node scripts/lint-prose.mjs --full "$f"; node "$D/lint-personal.mjs" --full "$f")"
+shared="$(node scripts/lint-prose.mjs --full "$f")"; rc=$?
+[ "$rc" -eq 0 ] || { echo "lint-text: lint-prose.mjs failed (exit $rc); nothing was linted" >&2; exit 2; }
+personal="$(node "$D/lint-personal.mjs" --full "$f")"; rc=$?
+[ "$rc" -eq 0 ] || { echo "lint-text: lint-personal.mjs failed (exit $rc); nothing was linted" >&2; exit 2; }
+out="$shared"$'\n'"$personal"
 # Known false positives of the shared rules, dropped by the context of the line they hit:
 # "next to" a named, visible thing (the flow name, a bold label) and "earlier" meaning older ("an earlier version").
 out="$(printf '%s\n' "$out" | python3 -c '

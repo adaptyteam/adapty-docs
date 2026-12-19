@@ -21,8 +21,24 @@ Called by recursive-writer: mode E (step 5), each walk item in mode R, and any f
 ## A problem the user points out
 
 1. Restate it in one line from the user's words, and name the check it belongs to, in `log.md` in the
-   ticket folder. A question, not a complaint, gets its answer in the reply's first sentence, in three
-   sentences at most: no evidence list, no offer to propose.
+   ticket folder. A question gets its answer in the reply's first sentence, in three sentences at
+   most, with no evidence list. Then sort it by what it points at. About the product or the
+   process: the answer is all. About the text's own words ("X? what?", "which one?"): the reader
+   can't tell what the words mean, so it's a complaint about those words. About behavior the text
+   doesn't cover: after the answer, name in one line the sentence a reader would need and where it
+   goes, and stop.
+
+   **Set the scope.** In the same `log.md` line, name the target (the words the complaint names)
+   and its goal (what the reader should get that they don't: a reason, a scope, a plainer
+   sentence). The proposal changes the target and what the change breaks (step 3a). Any other
+   change needs its own reason in `log.md`.
+   - A complaint about a word, a term, or jargon asks for that word: replace it or explain it. Cut
+     the sentence or a fact only when the complaint says the content itself is unwanted.
+   - A structural complaint (order, a heading, a container, a table's shape) gets the smallest move
+     that meets it. Every unit the user didn't object to keeps its place and its wording. A section
+     that loses a fact to a move keeps one sentence and a link.
+   - A change that removes the complaint's words but misses its goal fails: check the result against
+     the goal line, not only against the words.
 
    **Map the side effects before you draft.** Ask what the fix will do beyond the commented words,
    and write the answer in `log.md`:
@@ -42,13 +58,16 @@ Called by recursive-writer: mode E (step 5), each walk item in mode R, and any f
    drop `--change`. Make another call only to look up a fact (`facts.md` first) or a UI label.
 3. Fix through it at the lowest cost (lib/loop.md, "Loop"):
    a. **Default.** Change only the words the complaint is about, plus what that change breaks (a
-      referent, agreement, a repeated word). The rest of the sentence stays as it is.
+      referent, agreement, a repeated word). The rest of the sentence stays when it passes 01 and
+      12 with the change in place: run them on the whole sentence, not only on the changed words.
+      Words that fail join the target, and step b applies.
    b. **Rewrite a sentence only when** no word-level change meets the complaint, or the word-level
       change fails a check. Log which of the two applied.
    c. **Added content.** When the complaint calls for a new sentence, step, or piece of advice, put it where it
-      belongs in the section, not automatically next to the commented words. An item in a list of options
-      never tells the reader to use another option from the same list: that advice goes outside the list,
-      as a tip before it or a sentence after it. Content that makes its unit longer gets L3's
+      belongs in the section, not automatically next to the commented words. Every fact it states
+      comes from `facts.md`, or goes to rw-research as a gap: a sibling article isn't a source.
+      An item in a list of options never tells the reader to use another option from the same list:
+      that advice goes outside the list, as a tip before it or a sentence after it. Content that makes its unit longer gets L3's
       organization and budget on the whole unit: reshape it (a list, a split, a tip) instead of
       appending. Owner placement and moves: see lib/checks/L4-article.md.
    d. **The reviewer's wording is a hint, not the fix.** When following it literally would mislead or
@@ -69,7 +88,9 @@ Called by recursive-writer: mode E (step 5), each walk item in mode R, and any f
       proposal as "Also noticed:", in one line, and only a defect that makes the text wrong for the
       reader. Never a fact the text could add, a hand edit, an item the user passed over, or one you'd
       recommend skipping. The rest go to `open-items.md` in the ticket folder, shown when the user asks
-      what's left. An "Also noticed" item gets fixed only when the user says so.
+      what's left. An "Also noticed" item in a file the task changes goes into the proposal as a
+      pair of its own, changing only the wrong words or the link. Elsewhere, it gets fixed when the
+      user says so.
    Evidence: the complaint's words, then every word the proposal changes; each change outside the
    complaint names what broke without it. All evidence goes in `log.md`, none in the reply.
 4. Write the proposal as pairs (`pairs.json` in the scratchpad), and run `python3
