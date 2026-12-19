@@ -154,13 +154,13 @@ Delta from `scope.md` only.
 | identifying-users | identifying-users | android-identifying-users | react-native-identifying-users | flutter-identifying-users | unity-identifying-users | kmp-identifying-users | capacitor-identifying-users |
 | kids-mode | kids-mode | kids-mode-android | kids-mode-react-native | kids-mode-flutter | kids-mode-unity | kids-mode-kmp | kids-mode-capacitor |
 | listen-subscription-changes |  | android-listen-subscription-changes | react-native-listen-subscription-changes | flutter-listen-subscription-changes | unity-listen-subscription-changes | kmp-listen-subscription-changes | capacitor-listen-subscription-changes |
-| refund-saver | ios-refund-saver |  | react-native-refund-saver |  |  |  | capacitor-refund-saver |
+| refund-saver | ios-refund-saver |  | react-native-refund-saver | flutter-refund-saver |  |  | capacitor-refund-saver |
 | setting-user-attributes | setting-user-attributes | android-setting-user-attributes | react-native-setting-user-attributes | flutter-setting-user-attributes | unity-setting-user-attributes | kmp-setting-user-attributes | capacitor-setting-user-attributes |
 | store-messages | ios-store-messages | android-store-messages | react-native-store-messages | flutter-store-messages | unity-store-messages |  | capacitor-store-messages |
 | subscription-status | subscription-status |  |  |  |  |  |  |
 | user | ios-user | android-user | react-native-user | flutter-user | unity-user | kmp-user | capacitor-user |
-| virtual-currencies | ios-virtual-currencies | android-virtual-currencies | react-native-virtual-currencies |  |  |  | capacitor-virtual-currencies |
-| virtual-currency-balance | ios-virtual-currency-balance | android-virtual-currency-balance | react-native-virtual-currency-balance |  |  |  | capacitor-virtual-currency-balance |
+| virtual-currencies | ios-virtual-currencies | android-virtual-currencies | react-native-virtual-currencies | flutter-virtual-currencies |  |  | capacitor-virtual-currencies |
+| virtual-currency-balance | ios-virtual-currency-balance | android-virtual-currency-balance | react-native-virtual-currency-balance | flutter-virtual-currency-balance |  |  | capacitor-virtual-currency-balance |
 | virtual-currency-top-up | ios-virtual-currency-top-up |  |  |  |  |  |  |
 
 | id | role | audience | sections | sidebars |
@@ -184,9 +184,12 @@ Delta from `scope.md` only.
 | flutter-deal-with-att | — | dev | 0 | flutter |
 | flutter-identifying-users | — | dev | 6 | flutter |
 | flutter-listen-subscription-changes | — | dev | 4 | flutter |
+| flutter-refund-saver | how-to | dev | 4 | flutter |
 | flutter-setting-user-attributes | — | dev | 4 | flutter |
 | flutter-store-messages | how-to | dev | 7 | flutter |
 | flutter-user | entry | dev | 0 | flutter |
+| flutter-virtual-currencies | entry | dev | 0 | flutter |
+| flutter-virtual-currency-balance | how-to | dev | 5 | flutter |
 | identifying-users | — | dev | 5 | ios |
 | ios-deal-with-att | — | dev | 0 | ios |
 | ios-refund-saver | how-to | dev | 4 | ios |
@@ -240,8 +243,8 @@ Delta from `scope.md` only.
   Refund Saver page, it joins the `refund-saver` family here, and its tab in `refund-saver` becomes a
   link. React Native joined on 2026-12-16 with `react-native-refund-saver` (React Native 4.8.0): its
   methods work on iOS only, and on Android they resolve without a native call (`getServerRefundSaverSettings`
-  resolves `null`). The `refund-saver` sentences that named iOS alone now name iOS and React Native. See
-  `rollouts/sdk-48-vc-balances-refund-saver.md`.
+  resolves `null`). The `refund-saver` sentences that named iOS alone now name iOS and React Native;
+  Flutter joined them on 2026-12-17. See `rollouts/sdk-48-vc-balances-refund-saver.md`.
 - **Virtual currencies is a top-level iOS category (2026-12-14, product decision).** The category holds
   `ios-virtual-currencies` (index), `ios-virtual-currency-balance` and `ios-virtual-currency-top-up`.
   The Dashboard articles `virtual-currencies`, `virtual-currency-balance` and
@@ -270,6 +273,18 @@ Delta from `scope.md` only.
   not" deliver the current profile and calls `getProfile` once. `refund-saver` had no Capacitor tab, and
   every Capacitor release has the consent and preference methods, so it gained a **Capacitor** tab with
   no version in the label. The Dashboard articles' link lists name Capacitor.
+- **Flutter reads balances and Refund Saver settings from SDK 4.8.0 (2026-12-16).** `flutter-virtual-currencies`
+  (index, one page), `flutter-virtual-currency-balance` and `flutter-refund-saver` mirror the React Native
+  pages. `didUpdateProfileStream` is a broadcast stream with no replay (AdaptySDK-Flutter `feat/sdk-4.8`
+  `lib/src/runtime/adapty_core_state.dart`), so the example calls `getProfile` once. The Refund Saver
+  methods do nothing on Android, and `getServerRefundSaverSettings` returns `null` there
+  (`lib/src/adapty.dart`). The Dashboard articles' link lists name Flutter.
+  Re-checked against tag `4.8.0` on 2026-12-18: all of the above holds. One correction to the
+  `AdaptyRefundPreference` note: "a `switch` needs a `default` case" was wrong for switch expressions,
+  which take `_`, not `default`. A switch statement breaks only when the code relied on it covering every
+  value (for example, each case returns), and `default:` fixes that (`dart analyze`, Dart 3.14, on a copy
+  of the class; CHANGELOG 4.8.0 "A `switch` expression needs `_`"). Combined with the Capacitor PR, the
+  Dashboard link lists run iOS, Android, React Native, Flutter, Capacitor.
 - **`Adapty.profileUpdates` (iOS 4.8.0) is documented in `subscription-status` and
   `ios-virtual-currency-balance`, not in the quickstart's `ios-check-subscription-status`**. The
   quickstart keeps the delegate (2026-12-14).
