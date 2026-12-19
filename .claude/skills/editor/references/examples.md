@@ -1,0 +1,23 @@
+# Examples
+
+Load this file when you write or review an example: a worked example, a rate or a per-N figure, a request,
+response, or query example, or a setting's description. An example is a claim: the reader copies it, recomputes
+it, or takes it as the setup the article assumes. Area 12 of the skill ("Grouping and relevance") holds the base
+rules; these add what keeps an example true.
+
+- **Values from the zone**: A worked example reuses the IDs, values, and option names that the article or its
+  zone already uses. Search the zone's articles before you invent one: two example setups in one zone read as two
+  setups.
+- **A computed figure shows its operation**: A rate or a per-N figure ("revenue per 1,000 users") gets its formula
+  in words where it first appears. A worked example shows each operation that turns its inputs into the result,
+  so the reader can recompute it, and calls a rounded result an estimate. An example goes inside the bullet or
+  paragraph of the rule it illustrates: as a peer bullet, it reads as one more case.
+- **Dates and request examples**: A worked example states the date it's evaluated on, with its other inputs. A
+  request example with a fixed date that validation will reject once the date passes says which value to change.
+  A response example shows each field the server returns for that case.
+- **Query examples**: Run a query example that joins or filters rows on a small fixture: a correct match, the
+  same key from two sources, a blank, and a null. Check the row count and the totals it returns.
+- **Setting descriptions**: In a description you write or change, a setting, field, or parameter names the kind
+  of value it takes (a string, a number, a list of strings) and what it controls. It doesn't invent an app to
+  fill it. A running example belongs in the code samples and the recipe, where the reader copies it. A format the
+  reader must match still gets one example value.

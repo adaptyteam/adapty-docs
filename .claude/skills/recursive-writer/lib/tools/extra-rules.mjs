@@ -38,12 +38,6 @@ export const EXTRA_RULES = [
     hint: 'Use the precise verb: receive, see, buy, become, open. Keep "get" only when none fits.',
   },
   {
-    id: 'banned-your-developer',
-    scope: 'changed',
-    re: /\byour developers?\b(?![ \t]+(setup|account|console|tools?|environment)\b)/gi,
-    hint: 'Say what the app\'s code must do, or "the developer".',
-  },
-  {
     id: 'wordy-phrase',
     scope: 'changed',
     re: /\b(in order to|is able to|are able to|as usual|plenty)\b/gi,

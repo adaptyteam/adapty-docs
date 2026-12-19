@@ -25,7 +25,8 @@ comment touches other articles.
 
 Ripple scope comes from what the change does, not from the ticket's topic. List every user-visible
 change in the diff (labels, dialogs, menus, defaults, behavior) and search the docs and the screenshots
-for each. Every published sentence or screenshot the change makes wrong is in scope; the ticket only
+for each. A new default, a relaxed condition, or the draft's own correction counts as a change of its
+own. Every published sentence or screenshot the change makes wrong is in scope; the ticket only
 limits what the primary article covers. A scope decision never drops such a hit: list it for the user.
 
 ## Ripple inventory
@@ -43,3 +44,4 @@ limits what the primary article covers. A scope decision never drops such a hit:
   wording and the strike list, and update the pairs before the user sees them.
 - In ripple articles, a round checks the whole unit around each change (L3 organization and budget),
   not only the changed lines.
+- After the ripple, grep the touched files for each variant of a new phrase, and keep one.

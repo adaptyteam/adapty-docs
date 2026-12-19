@@ -9,7 +9,9 @@
 - A fact goes where the reader acts on it or forms the expectation: a requirement inside the step that
   needs it; prevention in setup, not troubleshooting. A callout the reader needs before the body (a
   main-article link, orientation, a prerequisite, a warning) goes directly under the heading; one that
-  applies only after the body goes after it.
+  applies only after the body goes after it. A callout holds one point in one to three sentences.
+  When a fix would push it past that, the new fact goes in the body, or in a callout where the
+  reader meets it.
 - Prerequisites name what the reader must have or have done, in checkable terms; none repeats what
   the article sets up. What the reader likely has already is a requirement, with its creation as a
   short fallback. A state that exists before setup (a default-on setting, an existing connection) is a

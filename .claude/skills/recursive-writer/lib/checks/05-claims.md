@@ -12,7 +12,8 @@ installed).
   claim first (its subject, its heading) before you add a sentence about the case.
 - State the exact boundary of a condition. A temporary constraint isn't stated or implied as permanent.
   A timing claim names its moment, never "right away" or "in advance" with nothing to anchor it; no
-  wording implies the wrong timing.
+  wording implies the wrong timing. A value picked at runtime is named by its rule, with the moment
+  it's picked again.
 - The premise holds for the target audience. Timeless present tense, except for the behavior of a version the reader has left: no rollout history, no tense that
   presumes the reader's progress ("If you've created…", "installed").
 - Contested facts and instruction paths the sources don't confirm end to end: drop them; don't assert

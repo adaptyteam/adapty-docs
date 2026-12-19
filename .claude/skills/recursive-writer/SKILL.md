@@ -186,8 +186,13 @@ Steps 5-7 of rw-edit's protocol; every mode's hand-off follows them.
    apply. Nothing else counts as apply: a question about the proposal isn't approval, and neither is
    "let's start" or "one thing at a time".
 6. One proposal is pending at a time. A new request while one is pending folds into it, and the report
-   says so. A blanket approval ("apply everything from line 30") covers only what the user has seen:
-   show any unseen draft first. Outside mode R (rw-comments formats its own), an overview lists the
+   says so. A blanket approval ("apply everything", "fix them all") covers the request it answered,
+   and never skips the checks. A later batch from a new source (a heckler pass, a new review, a sweep
+   agent's pairs, a restructure) opens with a sample: the three largest changes and two picked at
+   random, each as `Live:` and `Proposed:`. When the user asked to apply first and review in context,
+   apply, and open the hand-off with the same sample. When the user raises the same objection twice
+   on applied batch output, go back to one proposal at a time, and give each agent that writes pairs
+   the objections on its units (step 7). Outside mode R (rw-comments formats its own), an overview lists the
    findings in article order, one line each, with no proposed text. Don't ask whether to start: the
    first proposal follows in the same reply, and each proposal's link line opens with "Change k of N".
    A pure anchor retarget or label rename is pre-approved: list it in one line and apply it (in mode R,

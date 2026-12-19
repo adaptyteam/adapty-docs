@@ -22,7 +22,9 @@ load it.
    `.claude/skills/recursive-writer/lib/tools/lint-text.sh`. Each hit is a candidate for check 10.
 1. Check outside-in: the frame check, the loaded L4 and L3, L2, L1, then the loaded numbered and named
    checks. In a fix, every loaded check judges what you changed, in its sentence; the rest of that
-   sentence and the sentences around it get only 01, L2, and the frame check. In writing and review,
+   sentence and the sentences around it get only 01, L2, the frame check, and one question from 05:
+   does the change make a kept claim false, or contradict `facts.md`? Change only a claim that the
+   facts contradict; any other flag on kept text goes to `open-items.md`. In writing and review,
    every sentence gets every loaded check. Write each check's evidence under its id. No evidence: it
    didn't run. Evidence quotes the words in the text that settle it; what you know the writer meant
    doesn't count. No quote: the check fails. Round logs use the shorthand in rw-draft's `briefs/review-round.md`:
@@ -43,8 +45,9 @@ load it.
   the patch is still needed.
 - The first proposal for a unit is your own best choice. After the user's first correction or
   rejection, the next proposal applies that correction in 3 or more structurally different options.
-  A second rejection: rebuild the whole unit (its paragraph or section), then offer 3 or more options
-  again. Wording the user dictates gets applied as dictated, without options. A hand edit of the unit
+  A second rejection: rewrite the sentences the objections name, from the reader's path, and keep
+  the parts of the unit nobody objected to. Rebuild the whole unit only when an objection is about
+  its structure (order, grouping, what it covers). Then offer 3 or more options again. Wording the user dictates gets applied as dictated, without options. A hand edit of the unit
   counts as a rejection; a procedure, list, or section counts as one unit.
 - Cost 6 or 36: in the user's or published text, propose it with alternatives. In your own unseen
   draft, fix a cost 6 here; for a cost 36, follow rw-plan ("Cost 36 in your own unseen draft").
@@ -56,13 +59,26 @@ load it.
 ## Strike list
 
 Each pattern the user corrects goes into `strike-list.md` in the session folder
-(recursive-writer/SKILL.md, "Session folder"; `--strike` adds it). Check every later sentence
-against it. Don't fix other hits on your own: search every file the change touches (`git diff
---name-only` and new files), not only the current one, list the hits with file and line, and fix them
-only when the user says so. Show the list at session end; it enters the
-skill only if the user says so. Propose a pattern for the skill only when its cause recurs in a second
-unrelated task, or the user calls it general. Write the rule as the cause, not the phrase, and test it
-on a past task it didn't come from.
+(recursive-writer/SKILL.md, "Session folder"; `--strike` adds it). A pattern that a round found on
+its own is a candidate: it goes to `open-items.md`, and joins the list when the user approves it.
+An entry has four parts: the struck words, the context they were struck in, what stays fine (the
+nearest form the user didn't object to), and the replacement, if there is one. Before a replacement,
+or a reviewer's wording hint, goes in, run check 07 on it, and read two other hits with it in place,
+whole. When it fails either test, offer the user options instead.
+
+Search every file the change touches (`git diff --name-only` and new files), the same article on
+the other platforms, and the snippets they render, and sort the hits:
+- Same defect, same sense: fix every hit in the same proposal, with file and line, so one "apply"
+  covers them. Each swept sentence keeps every condition and restriction it had, and gets 01 on
+  the whole sentence.
+- Same words in another sense: leave them, and give their count in one line.
+- A file the user signed off, or a style-only hit in text the task doesn't otherwise change: list
+  the hits with a count by file. The user sets their scope.
+
+Show the list at session end; it enters the skill only if the user says so. Propose a pattern for the
+skill only when its cause recurs in a second unrelated task, or the user calls it general. Write the
+rule as the cause, with its scope and what stays fine, and test it on one past sentence it didn't
+come from and on one where it must not fire.
 
 ## Output
 

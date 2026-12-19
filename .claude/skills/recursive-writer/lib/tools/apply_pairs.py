@@ -20,6 +20,9 @@ stamped in the last two hours (tools/gate.py).
 """
 import json, os, re, subprocess, sys, tempfile
 
+if "-h" in sys.argv[1:] or "--help" in sys.argv[1:]:  # never read a flag as the pairs file
+    print(__doc__.strip())
+    sys.exit(0)
 paths = [a for a in sys.argv[1:] if not a.startswith("--")]
 if len(paths) != 1:
     sys.exit("usage: apply_pairs.py pairs.json [--dry-run] [--stat [--lint]] (flags in any position)")

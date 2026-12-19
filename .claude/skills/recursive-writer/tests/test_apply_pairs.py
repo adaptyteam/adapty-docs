@@ -32,6 +32,13 @@ class ApplyPairs(unittest.TestCase):
         r1, r2 = self.run_pairs(pair), self.run_pairs(pair)
         return r1, r2, open(f).read()
 
+    def test_help_prints_usage(self):
+        for flag in ("-h", "--help"):
+            r = subprocess.run([sys.executable, os.path.join(TOOLS, "apply_pairs.py"), flag],
+                               capture_output=True, text=True, env=self.env, cwd=self.tmp)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn("Usage:", r.stdout)
+
     # the bug: an append, prepend or wrap still finds its old text after the apply
     def test_append_applies_once(self):
         r1, r2, t = self.twice("| Swift | 6.2 |\n| Kotlin | 2.0 |\n", "| Swift | 6.2 |", "| Swift | 6.2 |\n| Android | 35 |")

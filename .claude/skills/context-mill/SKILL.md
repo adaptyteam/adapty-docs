@@ -51,6 +51,11 @@ established the absence (the exact grep, the zones checked) and **when**; and wh
 it before telling anyone the docs don't cover something. Prefer "documented only as X, not for Y" over
 "undocumented" — mislocated is far more common than missing, and the two need different fixes.
 
+**A capability claim is dated evidence too.** "Not shipped", "doesn't support", or "only X" in any brief
+section or in `sources.md` was true on the day someone wrote it. Before a draft relies on one, or you
+repeat it to the user, check it against the source of truth the brief names (the backend, the release
+branch). When it's wrong, correct the entry in the task, with the date and the evidence (Mode 4).
+
 **What the dangling-id check actually looks at**, so you don't mangle formatting to appease it. It scans
 backticked tokens in three sections only — `Reader jobs`, `Ripple rules`, `Ticket language` — and it
 considers a token only if it is lowercase, hyphenated, and free of dots, slashes, capitals and
@@ -95,6 +100,11 @@ Zone-first, not grep-first.
 1. `npm run mill:map`, then `npm run mill:status`. Read the per-zone drift report. Use `mill:map`, not
    `mill`: lookup runs inside writing tasks, and `mill` re-renders the roster blocks in the committed
    briefs, which leaves unrelated diffs in the article PR.
+   `mill:status` also prints a `PARTITION` list: articles with no zone (`unassigned`) and zone entries
+   with no article (`unknown-article`). Find the task's articles in it. An unassigned article that the
+   task writes or changes gets `mill:assign` in the task (see "Commands and maintenance"). For one the
+   task only reads, use the map and the article bodies (steps 6–7), and name it in the report. Leave
+   the rest of the list alone.
 2. Pick the one or two zones the task lands in. If `mill:status` says `zones.json not present`, stop
    here and follow "Bootstrap state" at the end of this file — the remaining steps need zones.
 3. **Read those zone briefs whole** — a brief is one to two pages, no chunked retrieval.
@@ -163,7 +173,12 @@ Carrying one feature from a shipped platform to the next.
    Deliver the source platform's file set: each guide, recipe, and migration guide it has for the
    release gets a target counterpart. A short counterpart links the shared parts and states the
    differences; it never drops the file. Keep each source sentence whose behavior holds for the
-   target, and change only what the target's SDK forces. For a beta: existing snippets keep the
+   target, and change only what the target's SDK forces. Check each kept sentence's facts against
+   the target's SDK source, and run the checks on it in the target file. A kept sentence that fails
+   gets one proposal for the source and the target together. Mirroring covers wording, never
+   behavior: each sentence about runtime behavior (how many listeners, which thread, an error type, a
+   minimum OS version) cites the target SDK's code in facts.md, and every facts.md entry that differs
+   from the source lands in the draft. For a beta: existing snippets keep the
    stable API, a beta-only requirement goes in a tip that opens with the beta, and the beta platform
    goes last in platform lists. A pre-release that satisfies "vX or later" adds no clause.
 8. Update the rollout file's platform table (branch, code/docs status, articles written, docs commit,
@@ -318,7 +333,7 @@ decides where mill changes land when a commit happens.
 
 ### Mechanical parts that need no permission
 
-Run `npm run mill`, then restore every brief outside the zones you touched (`git restore <file>`). The roster re-renders and `sources:` follows from what the sections cite — both are
+Run `npm run mill -- --zones=<id,…>` with the zones you touched: it re-renders only those briefs, so no other brief changes. The roster re-renders and `sources:` follows from what the sections cite — both are
 script-owned, so there is no judgment to defer. What you must not touch by hand is anything between the
 `mill:auto` markers. The re-rendered rosters go into the mill commit, not the task's commit.
 
@@ -343,7 +358,7 @@ Whenever you write one, do all five — the last four are the steps that get for
 - Put it in the platform folder (`src/content/docs/ios/`), not `version-3.0/`.
 - Register it on the platform hub page (`<platform>-sdk-migration-guides` — all seven exist).
 - Add the doc id to the platform sidebar JSON under *SDK migration guide*.
-- Before the hand-off, list each Breaking item and each behavior change in the release's CHANGELOG, with the guide section that covers it. Check each requirement the guide states against the sibling platforms' guides and installation articles for the same version.
+- Before the hand-off, list each Breaking item and each behavior change in the release's CHANGELOG, with the guide section that covers it. Check each requirement the guide states against the sibling platforms' guides and installation articles for the same version. Read each entry at the release tag: a later edit can shorten it and drop the reason.
 
 And two things a guide never gets, however the precedent release did it:
 
@@ -359,7 +374,7 @@ An older guide is a model for form only. Where it contradicts the brief, the bri
 
 | Command | Does |
 |---|---|
-| `npm run mill` | Rebuilds `docs-map.jsonl` with each article's `ui`; re-renders every `mill:auto` roster block and dashboard block in the briefs. |
+| `npm run mill` | Rebuilds `docs-map.jsonl` with each article's `ui`; re-renders every `mill:auto` roster block and dashboard block in the briefs. Add `-- --zones=<id,…>` to re-render only those briefs. |
 | `npm run mill:map` | Rebuilds `docs-map.jsonl` only and touches no committed file. Run it before reading or searching the map. |
 | `npm run mill:status` | Per-zone drift report plus validation errors. Non-zero exit means *look*, not that something is unrecoverable — it is not a deploy gate. |
 | `npm run mill:refs` | Fetches every `local-clone` source; reports local branch, lag, and branches matching `ref_pattern`. Never writes to a working tree. |
@@ -375,8 +390,8 @@ An older guide is a model for form only. Where it contradicts the brief, the bri
 Three maintenance operations, most to least frequent:
 
 - **New article in an existing zone** — assignment is part of writing the article, not separate
-  housekeeping: run `mill:assign`, then `mill` and `mill:status`, as the last step of the doc-author /
-  editor workflow.
+  housekeeping: run `mill:assign`, then `mill:status`, as the last step of the doc-author /
+  editor workflow. To render the article's roster row, run `npm run mill -- --zones=<zone>`.
 - **New zone** — `mill:new-zone`, move article assignments over, run `mill` to render the roster, fill
   the judgment sections through interview mode, then `mill:reviewed`. Update the neighbouring zones'
   "Boundaries" section too — the split changes their answer to "how is this zone different", and only
@@ -388,8 +403,9 @@ Three maintenance operations, most to least frequent:
 ## State of the data layer
 
 Bootstrapped as of 2026-08-10, recounted 2026-08-12. `zones.json` (35 zones), `zones/` (35 briefs),
-`sources.md` and `platforms.md` all exist, the partition is complete, and `mill:status` prints a real
+`sources.md` and `platforms.md` all exist, and `mill:status` prints a real
 per-zone drift report — so every mode above works as written and there is no fallback path to take.
+The partition drifts as articles are added: read the `PARTITION` count instead of assuming it's complete.
 
 Two things are worth knowing rather than rediscovering:
 

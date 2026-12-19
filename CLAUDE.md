@@ -106,7 +106,7 @@ The components below are **auto-registered** in `src/pages/[...slug].astro` — 
 | `Details` | `<Details summary="Title">content</Details>`, or `<Details><summary>Title</summary>…`. A plain `<details>` element renders through the same component, so all three shapes look identical — there is one collapsible design, in `Details.astro`. Add `defaultOpen` to start it expanded. |
 | `DocVideo` | `<DocVideo id="demo.mp4" alt="..." />` — silent demo loop that autoplays like a GIF, no controls. Video and a same-name `.webp` poster go in `src/assets/shared/video/`. Don't add GIFs: `node scripts/gif-to-video.mjs` converts them, and an existing `<ZoomImage id="x.gif">` then plays `x.mp4` |
 | `NarratedVideo` | `<NarratedVideo id="walkthrough.mp4" label="..." />` — short screencast with a voiceover, played on demand: cover with label and length, sound, speed, seek, full screen. Same folder and poster convention as `DocVideo`; the poster is the cover |
-| `InlineTooltip` | `<InlineTooltip tooltip="hover text">[link](page.md)</InlineTooltip>` |
+| `InlineTooltip` | `<InlineTooltip tooltip="visible term">[iOS](url), [Android](url)</InlineTooltip>` — `tooltip` is the term shown in the sentence; the children open in the popup on hover |
 | `CustomDocCardList` | `<CustomDocCardList ids={['id1','id2']} />` or `<CustomDocCardList />` for auto |
 | `Button` | `<Button id="page-id">Text</Button>` or `<Button href="url">Text</Button>` |
 | `Inline` | `<Inline id="icon.svg" alt="..." />` — inline SVG/image icon from `src/assets/Inline/` |
@@ -145,11 +145,11 @@ Three rules for snippet files:
 
 These apply to every doc edit, however small. They are the rules no linter can check — the mechanical ones (banned words, overclaim candidates, vague verbs, spatial metaphors, roadmap leaks) run automatically via `scripts/lint-prose.mjs` on each MDX edit. Its hits are candidates for judgment, not errors. For a full review, a new article, or a new or rewritten section, invoke the `editor` skill, which carries the complete rule set and a pass order. Before you push such a draft, run the skill's Self-Review (Phase 5) on every changed article.
 
-- **Every referent must resolve.** For each `this`, `that`, `it`, `the X` on first mention, count, and temporal word (`already`, `later`, `still`, `now`, `again`, `next`, or `before`/`after` with no event) — can the reader name what it points at? This is the most common defect by a wide margin.
+- **Every referent must resolve.** For each `this`, `that`, `it`, `the X` on first mention, count, and temporal word (`already`, `later`, `earlier`, `still`, `now`, `again`, `next`, or `before`/`after` with no event or date) — can the reader name what it points at? This is the most common defect by a wide margin.
 - **After any edit, re-read the whole bullet or paragraph** from the start, not just the clause you changed. Fixing a clause in isolation is how the next defect gets introduced.
-- **Instructions run Goal → Location → Action**, one location per sentence. ✅ "To create a paywall, in the **Paywalls** section, click **Create paywall**."
+- **Instructions run Goal → Location → Action**, one location per sentence. ✅ "To create a paywall, in the **Paywalls** section, click **Create paywall**." What the reader must have or do first (save, restore an archived item, a secret they will handle), and any condition that lets them skip a step, goes before step 1.
 - **Steps state their purpose, not the penalty for skipping them.** ✅ "To show the copy to users, add it to a placement." Warnings are the exception: those open with the condition and the bad result.
-- **Names come from the source, not from memory.** Look a UI label up with `npm run map:find -- <label>` before bolding it, and quote typos as-is. Use the vendor's own noun. Never a competitor's word — `entitlements` is RevenueCat's; Adapty says **access levels**.
+- **Labels come from the source; prose comes from the reader.** Look a UI label up with `npm run map:find -- <label>` before bolding it, and quote typos as-is. Bold a label where the reader has to find it on screen. Field labels, helper text, tooltips, CLI help, code names, and code comments show what a thing is, not how to explain it: in prose, say what the reader does or sees. Use the vendor's noun, not its whole phrase. Never a competitor's word — `entitlements` is RevenueCat's; Adapty says **access levels**.
 - **Don't document what the UI already says, and don't document a bug.** Skip "click **Save** to save"; keep only the scope or limit the control doesn't advertise. If behavior is broken, write the prescription ("Don't archive a live flow — remove it from every placement first"), not the defect. Behavior that differs between two surfaces of one feature, such as the builder canvas and the device, counts as a bug.
 
 ## Code blocks
@@ -166,7 +166,7 @@ These apply to every doc edit, however small. They are the rules no linter can c
 - Before starting complex tasks, search the journal for relevant past experiences and lessons learned
 - Document architectural decisions and their outcomes for future reference
 - Track patterns in user feedback to improve collaboration over time
-- When you notice something that should be fixed but is unrelated to your current task, document it in your journal rather than fixing it immediately
+- When you notice something that should be fixed but is unrelated to your current task, document it in your journal rather than fixing it immediately. The exception is a wrong fact or a broken link in a file the task changes: fix it in the task, change only the wrong words or the link (a link with no target becomes plain text), and list it in the hand-off. Never move a fix to another branch to avoid a merge conflict.
 
 ## Styling architecture
 

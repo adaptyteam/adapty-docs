@@ -158,8 +158,25 @@ const RULES = [
   {
     id: 'comparison-bare-verb',
     scope: 'changed',
-    re: /\b(?:the (?:same )?way(?: as)?|as|than)[ \t]+(?:[\w*-]+[ \t]+){1,5}(?:does|do|did|requires|needs)\b(?=[ \t]*[.,;)])|\bas on [A-Z][\w ]{0,20}(?=[.,;])/gi,
-    hint: 'State the shared fact for both sides instead of ending on "does" or "as on X". (Area 12)',
+    // The third alternative: a sentence or list item that opens with "Like a/an/the X," describes one
+    // item of a list of types by another.
+    re: /\b(?:the (?:same )?way(?: as)?|as|than)[ \t]+(?:[\w*-]+[ \t]+){1,5}(?:does|do|did|requires|needs)\b(?=[ \t]*[.,;)])|\bas on [A-Z][\w ]{0,20}(?=[.,;])|(?:^[ \t]*(?:[-*][ \t]+|\d+\.[ \t]+)?|(?<=[.!?][ \t]))Like (?:a|an|the)[ \t]+(?:[\w*-]+[ \t]+){0,5}[\w*-]+,/gim,
+    hint: 'State the shared fact for both sides instead of ending on "does" or "as on X", or opening with "Like X,". (Area 12)',
+  },
+  {
+    id: 'hand-off-developer',
+    scope: 'changed',
+    re: /\byour (?:app |mobile |iOS |Android )?developers?\b(?![ \t]+(?:account|console|tools?|environment|setup)\b)/gi,
+    hint: 'Don\'t hand the work to another person: say what the app\'s code must do. (Area 12)',
+  },
+  // Error codes sit in inline code, which maskNonProse blanks, so this rule reads
+  // the source with only code blocks and comments blanked.
+  {
+    id: 'rollout-gate',
+    scope: 'changed',
+    source: true,
+    re: /\b\w+_not_enabled\b|\bwait until\b[^.\n]{0,40}\b(?:on|enabled) for (?:the|your) apps?\b/gi,
+    hint: 'A rollout gate isn\'t a reader state: document the feature as available. (Rollout state)',
   },
   {
     id: 'and-chain',

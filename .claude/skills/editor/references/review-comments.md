@@ -55,9 +55,10 @@ Before editing, search for the problem by its words, not only by the rule it bre
 4. Include headings, link text, image alt text, and the frontmatter `title` and `description`: a
    rename that skips the heading is the usual miss.
 
-Fix all of them in the same round, and list them in the outcome. A fix limited to the quoted line, with the same text left in a
-snippet or on six other platform pages, is the most common way a comment comes back. When one pattern
-has dozens of hits, count them by file and ask the user for the scope before you fix them.
+Fix every instance of the same defect, in the same sense, in the same round, and list them in the outcome. A fix limited to the quoted line, with the same text left in a
+snippet or on six other platform pages, is the most common way a comment comes back. Hits in files
+the user signed off, and style-only hits in text the PR doesn't otherwise change, go in one list
+with a count by file: the user sets their scope.
 
 ## 3. Fix it the way the comment asks
 
@@ -68,6 +69,8 @@ has dozens of hits, count them by file and ask the user for the scope before you
 - **A factual objection gets a source**, not a deletion. Verify the claim in the code (the sources in
   `references/multi-review.md`), then write the correct fact. If the code supports the original text,
   keep it and reply with the evidence: file and line.
+- **A fact you add in a fix needs a source you read in this task** (code, the vendor's docs). A sibling
+  article isn't one: its number may be an estimate that nobody recorded.
 - **"Why is this here?"** on content outside the PR's task: take it out of the PR (sidebars, keywords,
   skills, settings, other articles, stray files), or reply with the reason it belongs.
 - **A comment about unrelated files** covers every file of that kind, not only the ones named. List

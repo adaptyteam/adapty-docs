@@ -24,6 +24,9 @@ Current names win; a date marks when a term changed, where known. Check the fron
 - **Access levels**, never "entitlements".
 - **Profiles**, not "user accounts" or "users", where anonymous profiles count.
 - **Field** only for something on screen; SDK and API members are **properties** or **parameters**.
+- **Requirements** for the format of an input (an ID, a name, a code). An input that meets them is
+  **valid**; one that doesn't is **invalid**. Not "rule": rules are an entity (Apple Ads automation
+  rules), and "breaks the rule" reads as one of them.
 - **Google Analytics** and **Firebase**; never "GA4" or "Firebase Analytics".
 - **Products panel**: "the products you added to the screen", never "products on the screen".
 - **Add element** panel: "Open the **Add element** panel." (no route; it has several entry points).
@@ -33,5 +36,6 @@ Current names win; a date marks when a term changed, where known. Check the fron
 - SDK versions: no "current", "legacy", "deprecated", "new", or "modern" labels; name the version.
 - **Version markers**:
   - When every SDK with that version number behaves the same way, write "On SDK 4.6 and later, apps …", with no platform name: "On iOS SDK 4.6" reads as the OS version. When the SDKs behave differently, give each platform its own sentence or tab, with the platform in the subject ("On SDK 4.6 and later, iOS apps …").
+  - When the sentence says what a flow shows on the device, the flow is the subject, and the version goes with the app: "In apps on SDK 4.4 or later, the flow shows every shadow of an element." The same holds for a paywall or an onboarding from the builder. The marker holds while the version is out on some platforms only: the sentence stays true, and it needs no platform list or release state.
   - Leave the version out where a tab or the guide already sets it.
   - Describe an older version's behavior in the past tense ("Before SDK 4.6, your app passed …"). The present tense reads as current behavior.

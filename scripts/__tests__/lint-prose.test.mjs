@@ -133,3 +133,20 @@ test('flags a thing that decides', () => {
   assert.doesNotMatch(lint('You decide which message each subscriber sees.\n'), /abstract entity takes no human action/);
 });
 
+test('flags a list item that describes one type by another', () => {
+  assert.match(lint('- Like a default message, a realtime message can include a promo offer.\n'), /opening with "Like X,"/);
+  assert.match(lint('Default messages show text. Like the default message, a realtime one can include an image.\n'), /opening with "Like X,"/);
+  assert.doesNotMatch(lint('- A realtime message can include a promo offer, like a default message.\n'), /opening with "Like X,"/);
+});
+
+test('flags handing the work to the reader\'s developer', () => {
+  assert.match(lint('Give the placement ID to your app developer.\n'), /hand the work to another person/);
+  assert.match(lint('Ask your developers to call the method.\n'), /hand the work to another person/);
+  assert.doesNotMatch(lint('Sign in to your developer account.\n'), /hand the work to another person/);
+});
+
+test('flags a rollout gate in prose and in an error table', () => {
+  assert.match(lint('| `exports_not_enabled` | Exports are off for the app. |\n'), /rollout gate/);
+  assert.match(lint('Wait until exports are on for your app.\n'), /rollout gate/);
+  assert.doesNotMatch(lint('| `invalid_date` | The date is in the future. |\n'), /rollout gate/);
+});

@@ -10,8 +10,8 @@ ENV = {k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_SESSION_ID"}
 ENV.update(RR_SESSIONS_DIR=tempfile.mkdtemp())
 
 
-def run(cmd, stdin=None, cwd=None):
-    r = subprocess.run(cmd, input=stdin, capture_output=True, text=True, cwd=cwd, env=ENV)
+def run(cmd, stdin=None, cwd=None, env=None):
+    r = subprocess.run(cmd, input=stdin, capture_output=True, text=True, cwd=cwd, env=env or ENV)
     return r.returncode, r.stdout + r.stderr
 
 
@@ -79,6 +79,23 @@ code, out = run(["bash", LINT, "-"], stdin="This lets you choose a plan.", cwd=D
 case("lint-text flags banned words", code == 0 and "lets you" in out and "choose" in out, out)
 code, out = run(["bash", LINT, "-"], stdin="Users see the dash.", cwd=DOCS)
 case("lint-text reports a clean text", code == 0 and "no hits" in out, out)
+
+# A step that fails exits 2 with a message, never "no hits": a run that didn't happen isn't a clean pass.
+fake = tempfile.mkdtemp()
+os.makedirs(os.path.join(fake, "bin"))
+os.makedirs(os.path.join(fake, "scripts"))
+with open(os.path.join(fake, "bin", "mktemp"), "w") as fh:
+    fh.write("#!/bin/sh\nexit 1\n")
+os.chmod(os.path.join(fake, "bin", "mktemp"), 0o755)
+code, out = run(["bash", LINT, "-"], stdin="x", cwd=DOCS,
+                env={**ENV, "PATH": os.path.join(fake, "bin") + os.pathsep + ENV.get("PATH", "")})
+case("lint-text fails loudly when mktemp fails", code == 2 and "mktemp failed" in out and "no hits" not in out, out)
+with open(os.path.join(fake, "scripts", "lint-prose.mjs"), "w") as fh:
+    fh.write("process.exit(3);\n")
+code, out = run(["bash", LINT, "-"], stdin="x", cwd=fake, env={**ENV, "CLAUDE_PROJECT_DIR": fake})
+case("lint-text fails loudly when a linter fails", code == 2 and "exit 3" in out and "no hits" not in out, out)
+code, out = run(["bash", LINT, os.path.join(fake, "missing.mdx")], cwd=DOCS)
+case("lint-text fails loudly on a missing input file", code == 2 and "no hits" not in out, out)
 
 code, out = run(["bash", LOAD, "--text", "-"], stdin="Users see the dash.")
 case("terms, definitions, product terms load before every reply",

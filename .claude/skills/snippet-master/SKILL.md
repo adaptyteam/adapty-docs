@@ -162,6 +162,7 @@ Before doing ANYTHING, you MUST collect all required information:
     - Show proper error handling (always!)
     - Use descriptive variable names
     - Avoid magic strings - use meaningful placeholders like `"YOUR_ACCESS_LEVEL"`
+    - Get a value that the app supplies itself, such as the user's languages, from a placeholder function with an example in a comment: `getDeviceLanguages() // your function, e.g. ['pt-BR', 'en']`. Don't import a third-party library or a UI framework's API for it: nobody tests it with the SDK, and its API changes between versions. A platform's built-in API can stay. This applies to the blocks you add or change.
     - Resource cleanup where relevant (dispose, close, etc.)
 
 ### Handling Multiple Approaches
@@ -227,6 +228,7 @@ When the SDK offers multiple ways to accomplish something (e.g., standalone scre
     - [ ] If multiple approaches exist, are they all documented with appropriate structure?
     - [ ] Does every comment in the block still match the code beside it, including comments the edit didn't touch?
     - [ ] Does the block compile as the reader copies it: every import it uses, and the package line of a file the reader saves? When the block shows no imports, does the page say where they come from?
+    - [ ] Does the block do what the sentence before it says, for every user and every run? A block that stores state names the key's scope (per user, per flow) and the point where the app clears it. A handler that adds a branch returns after it, so the code below doesn't also run. When the prose says the code saves or sends something, the block on every platform's tab does it.
 
 2. **Compare to Platform Style Guide**
     - Review `references/<platform>.md`
@@ -241,6 +243,7 @@ When the SDK offers multiple ways to accomplish something (e.g., standalone scre
 4. **Compile Every Block**
     - Build every new or changed block on each platform the article covers, against the SDK version the article names. Reading the code or a type-check doesn't count as a compile.
     - Build it in a sample app that depends on the released SDK, not inside the SDK's own sources: a call that is internal to the SDK compiles there and fails in the reader's app. Use a fresh sample app with only the dependencies that the page tells the reader to add, and compile the block as published, not a harness file around it.
+    - A sentence that says code stops compiling, or needs a change to compile, is a compile claim. Reproduce it on a minimal copy with the platform's compiler or analyzer before you write it, and state the exact case it covers: two forms of one construct can fail differently. A changelog line is a lead, not the evidence.
     - In the hand-off, list each block you couldn't compile, and why.
 
 ## Reviewing Existing Snippets

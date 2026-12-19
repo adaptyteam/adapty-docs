@@ -1,7 +1,9 @@
 # Review round brief (for a subagent)
 
 Fill in the brackets and pass this as the subagent's prompt. For parallel agents, save the shared part
-as one brief file and give each agent only its range and output paths.
+as one brief file and give each agent only its range and output paths. Each agent names every file it
+writes with its own prefix (`w{N}-{x}-`), helper scripts included, and never runs another agent's
+script.
 
 You run review round [N] of the recursive-writer skill. [The preamble: the text of lib/preamble.md.]
 

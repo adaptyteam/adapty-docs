@@ -26,6 +26,9 @@ marks when a term changed. UI labels still come from the frontend (Area 11).
 - **Access levels**, never "entitlements".
 - **Profiles**, not "user accounts" or "users", where anonymous profiles count.
 - **Field** only for something on screen. SDK and API members are **properties** or **parameters**.
+- **Requirements** for the format of an input (an ID, a name, a code). An input that meets them is
+  **valid**; one that doesn't is **invalid**. Not "rule": some features have rules as entities (Apple
+  Ads automation rules), and "breaks the rule" reads as one of them.
 - **Google Analytics** and **Firebase**, never "GA4" or "Firebase Analytics".
 - **Apple Ads**, never "Apple Search Ads" in new text; code values such as `apple_search_ads` stay as they are. **Adapty SDK**, not a bare "SDK", where another SDK could be meant.
 - **Products panel**: "the products you added to the screen", never "products on the screen".
@@ -43,7 +46,9 @@ marks when a term changed. UI labels still come from the frontend (Area 11).
   firmly, scoped to new items. Mention the legacy sense in one line, and say that existing items keep
   working.
 - **Rollout state**: document a flag-gated or early-access feature as available. Never mention its
-  flag, gating, beta, or limited availability.
+  flag, gating, beta, or limited availability. This covers reference tables too: leave out an error
+  code or an error row that only the gate returns (such as a `*_not_enabled` code), and any sentence
+  that compares apps by rollout ("the same for all apps", "wait until X is on for your app").
 - **Account roles**: a task article assumes the reader has the role the task needs. No role
   prerequisites, role tables, or "only admins can" sentences. The article about roles owns their
   definitions.
@@ -53,6 +58,7 @@ marks when a term changed. UI labels still come from the frontend (Area 11).
 - **Version scope**: mention SDK version support only where versions behave differently, and then give the range for each.
 - **Version markers**:
   - When every SDK with that version number behaves the same way, write "On SDK 4.6 and later, apps …", with no platform name: "On iOS SDK 4.6" reads as the OS version. When the SDKs behave differently, give each platform its own sentence or tab, with the platform in the subject ("On SDK 4.6 and later, iOS apps …").
+  - When the sentence says what a flow shows on the device, the flow is the subject, and the version goes with the app: "In apps on SDK 4.4 or later, the flow shows every shadow of an element." The same holds for a paywall or an onboarding from the builder. A version marker holds while the version is out on some platforms only: the sentence stays true, and it needs no platform list or release state.
   - Leave the version out where a tab or the guide already sets it.
   - Describe an older version's behavior in the past tense ("Before SDK 4.6, your app passed …"). The present tense reads as current behavior.
 - **Scope**: edit release notes and What's new only as their own task. A `whats-new.mdx` hunk in a feature or SDK-release branch is a finding: remove it from the branch, even when an earlier release's PR added one. Code samples are the

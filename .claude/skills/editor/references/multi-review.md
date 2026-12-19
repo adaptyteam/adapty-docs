@@ -67,7 +67,10 @@ One agent gets all eight reports and the articles, and writes the final review:
 
 - **In review mode:** present the merged review to the user, not the eight reports. Then continue with
   the Review Workflow's report and fix steps.
-- **After writing:** apply every fix in the merged review to the draft, then run the Self-Review on
-  the changed text. The draft is done only after this round of review and fixes. Present the final
-  text alone: no list of findings, no account of what changed. Tell the user only what needs them: a
-  fact nobody could settle from the code, or a problem outside the docs.
+- **After writing:** apply every fix in the merged review that changes the draft's own text (the
+  article or the units this task wrote), then run the Self-Review on the changed text. The draft is
+  done only after this round of review and fixes. A fix to published text outside those units, and
+  every cut of a published fact, goes to the user as a one-line list with its reason. Open the
+  hand-off with five changed passages as `Live:` and `Proposed:`: the three largest and two picked at
+  random. Then tell the user only what needs them: a fact nobody could settle from the code, or a
+  problem outside the docs.
