@@ -109,6 +109,23 @@ remote.
 ## flutter
 source: `flutter-sdk`
 
+**Version (2026-12-18):** `4.8.0` is tagged (`3c8e41a1`, on `master`), with native iOS `4.8.0` and Android BOM
+`4.8.1` (`android/build.gradle`, CHANGELOG "Native dependencies"). Between the docs' tip `71081e22` and the
+tag, only docstrings, the changelog and the version numbers changed besides the BOM (`git diff 71081e22 4.8.0`).
+The tag's changelog states the `VC_` custom-tag reservation with no platform prefix, so it isn't iOS-only
+as the 2026-12-17 paragraph says; still not documented.
+
+**Version (2026-12-17):** latest release `4.6.1`. **In flight:** `4.8.0` on `feat/sdk-4.8` (no
+`release/4.8.0` yet; tip `71081e22`), native iOS `4.8.0` and Android BOM `4.8.0` (`android/build.gradle`), so
+Android fills `virtualCurrencies` too; the docs cover both platforms. On 2026-12-16 the branch was still on BOM
+`4.6.0` (tip `ddb7763`). The release waited for native Android 4.8.1, which fixes a 4.8.0 crash on Android 5–6
+(reviewer feedback, 2026-12-17). 4.8 adds `profile.virtualCurrencies`,
+`getServerRefundSaverSettings()` (iOS only, `null` on Android), `AdaptyRefundPreference.grantProrated`, and
+breaks `AdaptyRefundPreference` from an enum into a class. Like iOS, the break is a `:::note` in
+`flutter-refund-saver`, not a migration guide (docs owner, 2026-12-16). Not documented, same decisions as iOS: `startPayload` and the
+`VC_` tags, including the changelog's breaking note that `VC_` custom tags are now reserved on iOS (docs owner,
+2026-12-16: not worth a line).
+
 **Version (2026-12-03):** latest release `4.4.1`. **In flight:** `4.6.0` on `feat/sdk-4.6` (PR #234, base
 `dev`), built on the native 4.5.0 bridge; the release moves to the native 4.6.0 SDKs. There is no Flutter
 4.5.x: commit `4a03094` bumped `4.5.0-dev.1` to `4.6.0-dev.1`. Its docs mirror the native 4.5 guides
