@@ -1,0 +1,106 @@
+---
+title: "Чтение балансов виртуальных валют в Flutter SDK"
+description: "Читайте баланс виртуальной валюты каждого пользователя из профиля Adapty в вашем Flutter-приложении и поддерживайте актуальность баланса на экране после покупок и трат."
+metadataTitle: "Чтение балансов виртуальных валют | Flutter SDK | Документация Adapty"
+---
+
+Если ваше приложение использует [виртуальные валюты](virtual-currencies), профиль каждого пользователя в Adapty содержит его баланс в каждой валюте. Чтобы отображать баланс в приложении — например, рядом с действием, которое стоит кредиты, — читайте его из профиля. Запросы к вашему бэкенду для этого не нужны.
+
+SDK только считывает балансы. Чтобы начислить или списать кредиты, ваш бэкенд вызывает серверный API.
+
+:::tip
+Пользователь, купивший валютный пак на iOS, может обратиться в Apple за возвратом средств после того, как частично потратил пак. Чтобы попросить Apple вернуть только неизрасходованную часть, установите предпочтение возврата средств App Store на **Grant prorated refund** в [Refund Saver](refund-saver#set-a-default-refund-preference).
+:::
+
+## Прежде чем начать \{#before-you-start\}
+
+- Обновите приложение до Adapty Flutter SDK 4.8.0 или выше. Более ранние версии SDK не умеют считывать балансы.
+- [Создайте виртуальную валюту](create-virtual-currency) и привяжите её к продуктам, которые начисляют кредиты.
+- [Идентифицируйте пользователей](flutter-identifying-users), которые входят в систему. Баланс привязан к одному профилю, поэтому баланс анонимного пользователя остаётся на том устройстве, где он был накоплен. Подробнее см. в разделе [Балансы, профили и устройства](virtual-currency-balance#balances-profiles-and-devices).
+
+## Чтение баланса \{#read-the-balance\}
+
+`profile.virtualCurrencies` — это словарь с кодами валют в качестве ключей. Свойство `available` каждого значения содержит количество кредитов, доступных для списания:
+
+```dart showLineNumbers
+try {
+  final profile = await Adapty().getProfile();
+  final tokens = profile.virtualCurrencies['TOKENS']?.available;
+
+  if (tokens != null) {
+    // show the balance
+  } else {
+    // no balance in the profile yet: hide the balance or show a placeholder
+  }
+} on AdaptyError catch (adaptyError) {
+  // handle the error
+}
+```
+
+Профиль, полученный SDK от Adapty, содержит все валюты вашего приложения. Если у пользователя нет кредитов в какой-либо валюте, значение `available` для неё равно 0. До получения профиля SDK — например, при запуске приложения в офлайн-режиме — словарь может быть пустым. Поэтому отсутствующую валюту следует воспринимать как неизвестный баланс, а не как 0.
+
+Коды валют чувствительны к регистру. Передавайте каждый код точно так, как он указан на вкладке **Virtual currency** в разделе **Products**, например `TOKENS`.
+
+## Обновление баланса \{#keep-the-balance-current\}
+
+Баланс в профиле изменяется в следующие моменты:
+
+- **После покупки**: профиль, который возвращается после успешной покупки, уже содержит начисленные кредиты. Если Adapty не может сразу валидировать покупку, кредиты придут со следующим обновлением профиля.
+- **После любых других изменений**: продления, возвраты, истёкшие кредиты, списания и начисления из вашего бэкенда, а также ручные изменения в дашборде поступают в приложение вместе со следующим профилем. Пока приложение открыто, SDK запрашивает профиль из Adapty примерно раз в минуту. Чтобы получить его немедленно — например, после того как бэкенд списал кредиты, — вызовите `getProfile`.
+
+Чтобы обновлять баланс на экране при каждом получении профиля из SDK, подпишитесь на `didUpdateProfileStream`. Профиль, полученный через `getProfile`, тоже попадает в этот поток. При начале прослушивания поток не передаёт текущий профиль, поэтому вызовите `getProfile` один раз, чтобы показать первое значение:
+
+```dart showLineNumbers
+
+
+class TokenBalance extends StatefulWidget {
+  const TokenBalance({super.key});
+
+  @override
+  State<TokenBalance> createState() => _TokenBalanceState();
+}
+
+class _TokenBalanceState extends State<TokenBalance> {
+  StreamSubscription<AdaptyProfile>? _subscription;
+  int? _tokens;
+
+  @override
+  void initState() {
+    super.initState();
+    _subscription = Adapty().didUpdateProfileStream.listen(_show);
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    try {
+      _show(await Adapty().getProfile());
+    } on AdaptyError catch (adaptyError) {
+      // handle the error
+    }
+  }
+
+  void _show(AdaptyProfile profile) {
+    if (!mounted) return;
+    setState(() => _tokens = profile.virtualCurrencies['TOKENS']?.available);
+  }
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Text(_tokens != null ? '$_tokens tokens' : '—');
+}
+```
+
+Подписка остаётся активной до её отмены — в данном случае при уничтожении виджета.
+
+## Расходование баланса \{#spend-the-balance\}
+
+Чтобы списать кредиты, вызовите серверный API из вашего бэкенда, как показано в [быстром старте по виртуальной валюте](virtual-currency-quickstart). Решение об успешности списания принимайте на основе ответа серверного API, а не баланса в приложении. Баланс в приложении берётся из последнего профиля, полученного SDK, поэтому он может отставать от баланса в Adapty — например, пока приложение офлайн или в фоне. Ответ API всегда актуален: если у пользователя недостаточно средств, API отклонит запрос с ошибкой `insufficient_balance`.
+
+## Проверьте баланс \{#test-the-balance\}
+
+Протестируйте покупки валютных продуктов в [песочнице App Store](test-purchases-in-sandbox) или с помощью [тестовых аккаунтов Google Play](testing-on-android). На iOS покупка, совершённая с использованием файла конфигурации StoreKit в Xcode, не начисляет кредиты, поэтому баланс не изменяется.

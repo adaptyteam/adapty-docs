@@ -1,0 +1,91 @@
+---
+title: "Refund Saver en Flutter SDK"
+description: "Reporta el consentimiento de compartición de datos y la preferencia de reembolso de cada usuario a Adapty Refund Saver desde tu aplicación Flutter, y lee los valores que Adapty ha almacenado."
+metadataTitle: "Refund Saver | Flutter SDK | Documentación de Adapty"
+---
+
+[Refund Saver](refund-saver) gestiona las solicitudes de reembolso de App Store y Google Play por ti. En iOS, tu aplicación Flutter puede enviar a Adapty dos valores por usuario y leerlos posteriormente:
+
+- **Consent to share data**: Si Adapty puede enviar los datos de compra del usuario a Apple. Sin consentimiento, Refund Saver no responde a las solicitudes de reembolso del usuario en la App Store.
+- **Refund preference**: Lo que Adapty recomienda al store cuando el usuario solicita un reembolso. Cuando se establece, la preferencia del usuario reemplaza la preferencia de reembolso del store configurada en el Dashboard.
+
+Envía estos valores desde el código de tu app cuando el usuario tome una decisión, como la respuesta a un aviso de consentimiento. Para establecer un valor predeterminado para todos los usuarios, utiliza la sección [Refund Saver](https://app.adapty.io/refund-saver) del Adapty Dashboard. Por ejemplo, para reembolsar únicamente la parte no utilizada de cada paquete de [moneda virtual](flutter-virtual-currency-balance), establece el valor predeterminado de App Store en **Grant prorated refund**. En ese caso no es necesario un valor por usuario.
+
+Los métodos de esta página solo funcionan en iOS. En Android, no envían nada a Adapty, y `getServerRefundSaverSettings` devuelve `null`. Una preferencia de reembolso que la app envíe desde un dispositivo iOS también se aplica a las solicitudes de Google Play del usuario.
+
+## Antes de empezar \{#before-you-start\}
+
+- [Activa Refund Saver](refund-saver#turn-on-refund-saver) y completa los [requisitos previos de App Store](refund-saver#app-store).
+- Elige cómo [obtienes el consentimiento del usuario](refund-saver#obtain-user-consent) y establece la política de consentimiento predeterminada correspondiente en el Dashboard.
+- Usa Adapty Flutter SDK 3.4.0 o posterior para enviar el consentimiento y las preferencias. Se requiere Adapty Flutter SDK 4.8.0 o posterior para establecer **Grant prorated refund** para un usuario y para leer los valores almacenados.
+
+## Reportar el consentimiento de un usuario \{#report-a-users-consent\}
+
+Cuando el usuario responda a tu solicitud de consentimiento, envía la respuesta a Adapty. Adapty la guarda en el perfil del usuario, así que envíala una vez por cada cambio:
+
+```dart showLineNumbers
+try {
+  await Adapty().updateCollectingRefundDataConsent(true); // false if the user denies or revokes consent
+} on AdaptyError catch (adaptyError) {
+  // handle the error
+}
+```
+
+Para los usuarios sin consentimiento registrado, Refund Saver sigue la [política de consentimiento predeterminada](refund-saver#set-the-default-consent-policy). El consentimiento se aplica únicamente a App Store: las revisiones de reembolso de Google Play no implican datos personales y no requieren consentimiento.
+
+## Establecer una preferencia de reembolso para un usuario \{#set-a-refund-preference-for-a-user\}
+
+Para cambiar lo que Adapty recomienda para las solicitudes de reembolso de un usuario, llama a `updateRefundPreference`:
+
+```dart showLineNumbers
+try {
+  await Adapty().updateRefundPreference(AdaptyRefundPreference.grant);
+} on AdaptyError catch (adaptyError) {
+  // handle the error
+}
+```
+
+La preferencia se aplica a las solicitudes del usuario tanto en App Store como en Google Play. Cada valor corresponde a una opción de la configuración **Refund request preference** en el [perfil](refund-saver#set-refund-behavior-for-a-specific-user-in-the-dashboard) del usuario:
+
+| Valor | Opción en el Dashboard | Respuesta de Adapty a la store |
+|:------|:-----------------------|:-------------------------------|
+| `AdaptyRefundPreference.grant` | Grant refund | Solicita a la store que apruebe el reembolso. |
+| `AdaptyRefundPreference.decline` | Decline refund | Solicita a la store que rechace el reembolso. |
+| `AdaptyRefundPreference.grantProrated` | Grant prorated refund | Solicita a Apple que reembolse únicamente la parte no consumida de la compra. Requiere Adapty Flutter SDK 4.8.0 o posterior. Google Play no admite reembolsos prorrateados, por lo que en Google Play, Adapty no envía ninguna preferencia. |
+| `AdaptyRefundPreference.noPreference` | No preference | Sigue la preferencia de reembolso de la store configurada en el Dashboard. Para devolver al usuario a la preferencia de la store, envía este valor. |
+
+:::note
+Desde Adapty Flutter SDK 4.8.0, `AdaptyRefundPreference` es una clase con constantes, no un enum, por lo que Adapty puede añadir valores sin necesidad de actualizar el SDK. Si tu código usa el enum, actualízalo:
+
+- `noPreference`, `grant` y `decline` mantienen sus nombres. Compara preferencias con `==`.
+- `values`, `name` e `index` han sido eliminados. Para guardar una preferencia, almacena su `value` y vuelve a crear la preferencia con `AdaptyRefundPreference(value)`. `value` coincide con el antiguo `name`, salvo en `noPreference`, cuyo `value` es `no_preference`, así que convierte los `noPreference` almacenados. Si almacenabas `index`, 0 es `noPreference`, 1 es `grant` y 2 es `decline`.
+- Un `switch` con un caso para cada preferencia necesita un fallback para los valores que Adapty añada más adelante: `_ =>` en una expresión `switch`, `default:` en un `switch` statement.
+- Una preferencia no puede ser una clave de un mapa `const` ni un elemento de un `const` set.
+:::
+
+## Leer los valores almacenados \{#read-the-stored-values\}
+
+Para leer el consentimiento y la preferencia de reembolso que Adapty ha almacenado para el usuario actual, llama a `getServerRefundSaverSettings`. Por ejemplo, tras una reinstalación o en un dispositivo nuevo, la aplicación no tiene registro local del consentimiento del usuario. Para saber si debes mostrar el mensaje de consentimiento, lee el valor almacenado:
+
+```dart showLineNumbers
+try {
+  final settings = await Adapty().getServerRefundSaverSettings();
+
+  // settings is null on Android
+  if (settings != null && settings.collectingRefundDataConsent == null) {
+    // no consent recorded for this user: show your consent prompt
+  }
+} on AdaptyError catch (adaptyError) {
+  // handle the error
+}
+```
+
+En iOS, el método devuelve un objeto `AdaptyRefundSaverSettings`:
+
+| Propiedad | Tipo | Valor |
+|:---------|:-----|:------|
+| `collectingRefundDataConsent` | `bool?` | El consentimiento del usuario: `true` si el usuario lo concedió, `false` si lo denegó, `null` si no hay ningún consentimiento registrado. |
+| `appDefaultCollectingRefundDataConsent` | `bool` | El consentimiento que Adapty asume para un usuario sin consentimiento registrado: `true` con la política de consentimiento predeterminada **Opt-out**, `false` con **Opt-in**. |
+| `refundPreference` | `AdaptyRefundPreference` | La preferencia de reembolso del usuario. `AdaptyRefundPreference.noPreference` si nunca se estableció. Un valor **Grant prorated refund** almacenado se devuelve como `AdaptyRefundPreference.grant`, por lo que, para distinguir ambos casos, lleva tu propio registro del valor que tu app envió. |
+
+Adapty almacena cada valor que tu app envía al menos 15 minutos después de que el SDK lo envía. Hasta entonces, `getServerRefundSaverSettings` devuelve los valores anteriores. Así que justo después de que el usuario cambie su respuesta, usa el valor que envió tu app, no el almacenado.
