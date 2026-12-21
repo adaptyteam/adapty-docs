@@ -55,6 +55,10 @@ The dashboard links into this zone's articles 2 times.
 
 ## Ripple rules
 
+- **The reasons for an empty Predicted P2BB in `predictions-in-ab-tests` move with the P2BB and p-value reasons
+  in `results-and-metrics` and `developer-cli-ab-tests`, added 2026-12-21.** The rule and the article list are in the
+  `ab-tests` zone's ripple rules.
+
 ## Boundaries
 
 - **`ads-manager`** — does the ticket concern AI-driven recommendations for subscription/paywall growth
