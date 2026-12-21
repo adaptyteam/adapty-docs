@@ -1,6 +1,8 @@
-Yêu cầu thất bại vì một trong hai lý do: thông tin xác thực Paddle trong [App Settings](https://app.adapty.io/settings/paddle) không chính xác, hoặc token được cung cấp không hợp lệ. Vui lòng kiểm tra những điều sau:
+ 
 
-1. **Paddle API Key** trong [App Settings](https://app.adapty.io/settings/paddle) phải chính xác và thuộc đúng ứng dụng.
+Yêu cầu thất bại vì một trong hai lý do: thông tin xác thực Paddle trong [App settings](https://app.adapty.io/settings/paddle) không đúng, hoặc token được cung cấp không hợp lệ. Vui lòng kiểm tra những điều sau:
+
+1. **API key** trên tab [**App settings** > **Paddle**](https://app.adapty.io/settings/paddle) phải đúng và thuộc về đúng ứng dụng.
 2. `paddle_token` bạn đang sử dụng phải tồn tại trong ứng dụng và không có lỗi đánh máy trong yêu cầu của bạn.
 
 #### Body
@@ -27,3 +29,4 @@ Yêu cầu thất bại vì một trong hai lý do: thông tin xác thực Paddl
   "status_code": 400
 }
 ```
+

@@ -1,13 +1,13 @@
 
-La requête a échoué car la **Paddle API Key** dans [App Settings](https://app.adapty.io/settings/paddle) est incorrecte. Veuillez vérifier qu'elle est exacte et associée à la bonne application.
+La requête a échoué car la **clé API** dans l'onglet [**App settings** > **Paddle**](https://app.adapty.io/settings/paddle) est incorrecte. Vérifiez qu'elle est exacte et associée à la bonne application.
 
-#### Body
+#### Corps
 
 | Paramètre   | Type    | Description                                                  |
 | ----------- | ------- | ------------------------------------------------------------ |
-| errors      | Object  | <ul><li> **source**: (string) Toujours `non_field_errors`.</li><li> **errors**: Une description de l'erreur. </li></ul> |
+| errors      | Object  | <ul><li> **source** : (string) Toujours `non_field_errors`.</li><li> **errors** : Description de l'erreur. </li></ul> |
 | error_code  | String  | Nom court de l'erreur. Valeur possible : `paddle_api_key_not_found`. |
-| status_code | Integer | Statut HTTP. Toujours `400`.                                   |
+| status_code | Integer | Statut HTTP. Toujours `400`.                                 |
 
 #### Exemple de réponse
 
