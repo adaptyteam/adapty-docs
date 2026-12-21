@@ -183,15 +183,15 @@ The dashboard links into this zone's articles 7 times.
   signed passes the walk on. A paused audience enrols nobody, and set live again restores the variants.
   While Live, the dashboard disables the audience's **Edit**, **Edit conditions**, **Replace message**,
   **Delete audience**, and each variant message's edit, status change, retry, resubmit and discard, with
-  "Used in A/B test «name». Stop the test to change it."; the backend refuses the same writes from every
-  client with 409 `retention_ab_test_locked` (CLI exit code 4). Pause, set live, reorder, duplicate,
+  "Used in A/B test «name». Stop the test to change it."; the backend refuses the message writes and the
+  audience's segment, message and delete changes with 409 `retention_ab_test_locked` (CLI exit code 4). Pause, set live, reorder, duplicate,
   segment filter edits and the message's use in other audiences stay allowed. Results (audience page,
   **A/B test results** tab): P2BB, **Subscriptions** and the six message metrics per variant; a variant
   counts every message served to its subscriptions from enrolment to Stop, whichever audience or default
   sent it; P2BB is on Save rate (95% hint); **Product** filter; Sandbox shows only Subscriptions and
   Shown; the first 12 months from Start. **Stop A/B test** asks for the variant to keep (preselected:
   highest P2BB, else A): a message winner serves at once with no Apple review, **Without this audience**
-  pauses the audience and keeps A, a paused audience stays paused. Stop is final; results keep maturing.
+  pauses the audience and keeps its message, a paused audience stays paused. Stop is final; results keep maturing.
   The Developer API, CLI and MCP have no A/B test commands. Documented in `retention-messaging-ab-tests`,
   with pointers from `retention-messaging-audiences`, `retention-messaging-analytics` and
   `developer-cli-retention-messaging`.
@@ -275,7 +275,7 @@ aggregated support handoffs; the third stage has no ticket evidence yet.
 | "do I have to resubmit after deactivating?" | `retention-messaging-create` > *Deactivate and reactivate*. Activation reuses approved content. The product and audience rules still apply. |
 | "can't submit, a translation is too long", "the AI translation broke my message" | `retention-messaging-create` → *Localization*. Every locale must fit the English limits (66 title / 144 body); an over-long translated cell blocks **Send to review** until it is shortened. |
 | "Retained is lower than Shown" | `retention-messaging-analytics`. Shown counts the message Adapty sent to Apple, once per subscription per UTC day. Subscription events determine the outcome. Adapty cannot observe whether Apple displayed the message. |
-| "can't edit or deactivate the message", "Edit is greyed out on the audience", `retention_ab_test_locked` | `retention-messaging-ab-tests` → *What a live test locks*. The message or audience is in a live A/B test; the hint and the error name the test. Stopping the test unlocks it; there is no way to change weights or variants mid-test. |
+| "can't edit or deactivate the message", "Edit is greyed out on the audience", `retention_ab_test_locked` | `retention-messaging-ab-tests` → *What a live test locks*. The message or audience is in a live A/B test; the hint and the error name the test. Stopping every live test that uses it unlocks it; there is no way to change weights or variants mid-test. |
 | "the Without this audience variant has Shown", "results don't match the Messages table" | `retention-messaging-ab-tests` → *Read the results*. A variant counts every message served to its subscriptions, from any audience or default; the Messages rows still count each message's own responses, test ones included. |
 
 ## Gaps and misses
