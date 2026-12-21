@@ -49,7 +49,7 @@ The dashboard links into this zone's articles 2 times.
 | autopilot | entry | marketer | 7 | tutorial |
 | growth-advisor-recurring-checks | how-to | marketer | 5 | tutorial |
 | predicted-ltv-and-revenue | — | marketer | 9 | tutorial |
-| predictions-in-ab-tests | — | marketer | 5 | tutorial |
+| predictions-in-ab-tests | — | marketer | 6 | tutorial |
 <!-- /mill:auto -->
 ## Reader jobs
 
