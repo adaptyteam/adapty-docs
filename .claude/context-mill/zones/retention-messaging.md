@@ -170,13 +170,16 @@ The dashboard links into this zone's articles 7 times.
   `retention-messaging-audiences` still show **Set live**. Deleting an audience deletes its draft A/B test
   (backend code, 2026-12-21).
 - **A/B tests** (dashboard and backend code, 2026-12-21). One test per audience at a time (Draft or Live);
-  **Retention Messaging** > **A/B tests** lists the environment's tests, Live by default, with a **Status**
-  filter. A test has 2–4 variants: A is the audience's message and never changes; the others are Live promo
+  **Retention Messaging** > **A/B tests** lists all the environment's tests, with an optional **Status**
+  filter; a test's row menu holds **Edit** and **Start A/B test** for a Draft and **Stop A/B test** for a Live
+  test, and **New A/B test** is on this page only. The audience's **Messages** tab shows the test's variants
+  and weights read-only. On the **Messages** page, the **Audiences** cell shows an A/B test icon per Draft or
+  Live test (tooltip "In A/B test «name»", click opens the test's audience). A test has 2–4 variants: A is the audience's message and never changes; the others are Live promo
   or realtime text messages of the environment (no defaults, each message once) or at most one
   **Without this audience**, which sends the subscriber on to the next audience or the product's default.
   Weights are whole percents summing to 100, 0% allowed; adding or removing a variant resets the even split
-  (34/33/33); they lock at Start. **Edit weights** opens the whole Draft editor (name, variants, weights,
-  **Delete**). **Start A/B test** needs every message variant Live, the same languages in each, each
+  (34/33/33); they lock at Start. **Edit** opens the whole Draft editor (name, variants, weights,
+  **Delete**). **Start A/B test** (disabled with the reasons in its hover hint) needs every message variant Live, the same languages in each, each
   language approved, and no text, image or icon change waiting for Apple. A Live test assigns a
   subscription (original transaction ID) to a stable variant when the walk reaches a live audience whose
   segments match and whose test covers the product; a variant message that lacks the product or can't be
