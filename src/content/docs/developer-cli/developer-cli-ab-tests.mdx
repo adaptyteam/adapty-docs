@@ -128,21 +128,51 @@ adapty ab-tests metrics total <test-id> --app <app-id> --type flow
 
 Each variant shows its weight, revenue, purchases, views, the probability to be best (`P2BB %`), and the revenue per 1,000 viewers with its prediction interval (`per 1K viewers`). A flow test with exactly two variants also shows a p-value. Read the leader here before you [stop the test](#stop-a-test).
 
-- **P2BB** (probability to be best) is the chance that a variant brings more revenue per user than any other variant in the test. A [Bayesian statistical model](maths-behind-it) calculates it. A user counts as a paying user when their revenue minus refunds is at least $0.01. When no variant has a paying user, every variant has the same P2BB: 100% divided by the number of variants. For example, in a test with two variants, each variant has 50%. Equal values don't point to a winner.
+- **P2BB** (probability to be best) is the chance that a variant brings more revenue per user than any other variant in the test. A [Bayesian statistical model](maths-behind-it) calculates it. A user counts as a paying user when their revenue minus refunds is at least $0.01. When no variant has a paying user, every variant with views has the same P2BB: 100% divided by the number of variants with views. For example, when two variants have views, each of them has 50%. Equal values don't point to a winner.
 - **Revenue per 1K viewers** is the average revenue from 1,000 users who viewed a variant. Adapty divides the revenue of the variant, minus refunds, by the number of users who viewed it, and multiplies the result by 1,000. For example, $50 from 400 users is `125`. The value is negative when refunds exceed the revenue from purchases. For example, a period can include refunds of purchases from before the period. The `per 1K viewers` column shows three values: low, mean, and high. The mean is the revenue per 1K viewers, and low and high are the ends of its prediction interval.
 - **The prediction interval** is the range where the revenue per 1K viewers of a variant is likely to end up as more users view the variant. A variant with no revenue or no views shows `0`, `0`, and `0`. For other variants, the interval depends on how many paying users the variant has:
   - **50 or more**: The statistical model gives a 99% chance that the revenue per 1K viewers ends up within the interval. When the mean falls outside the interval from the model, Adapty widens the interval to include the mean.
   - **1 to 49**: The model needs at least 50 paying users. Instead, the interval runs from `0` to two times the mean. For a negative mean, it runs from two times the mean to `0`.
   - **None**: The interval runs between `0` and the mean. For example, a variant with refunds, no purchases, and a mean of `-20` shows `-20`, `-20`, and `0`.
-- **The p-value** shows how likely it is that the difference in purchase conversion between the two variants comes from chance. Purchase conversion is the share of paying users among the users who viewed a variant. The lower the p-value, the less likely the difference comes from chance. Adapty calculates the p-value only for a flow test with exactly two variants. For other tests, it's `—`, or `null` in `--json`.
+- **The p-value** shows how likely it is that the difference in purchase conversion between the two variants comes from chance. Purchase conversion is the share of paying users among the users who viewed a variant. The lower the p-value, the less likely the difference comes from chance. Adapty calculates the p-value only for a flow test with exactly two variants. For other tests, it's `—`. In `--json`, it's `null` for a flow test, and a paywall test has no `p_value` field.
 
-When Adapty can't calculate P2BB, every variant shows `—` for P2BB and the p-value (`null` in `--json`, an empty cell in `--csv`). Revenue, views, and revenue per 1K viewers keep their values. Adapty can't calculate P2BB when:
+When Adapty can't compare the variants, every variant shows `—` for P2BB and the p-value (`null` in `--json`, an empty cell in `--csv`). Revenue, views, and revenue per 1K viewers keep their values. Adapty can't compare the variants when:
 
 - A variant has more paying users than unique views. For example, in a short date range, some users viewed the variant before the range started and made a purchase within it. This can also happen when the app doesn't log the views.
 - Fewer than two variants have views, for example when a period of [`ab-tests metrics get`](#ab-tests-metrics-get) or a `--filter` leaves views for only one variant.
 - The statistical model returns no result.
 
+A variant with no views and no paying users also shows `—` when two or more other variants have views. Adapty compares only the variants with views.
+
 To compare several tests of one type, use [`ab-tests metrics list`](#ab-tests-metrics-list). To see the variants over a period, use [`ab-tests metrics get`](#ab-tests-metrics-get). The P2BB of a period in `get` is never the P2BB of the variant, so don't choose a winner from it.
+
+### Why a value is empty
+
+For each variant whose P2BB or p-value is empty, the CLI shows a code that says why. A paywall test has no p-value, so it has no p-value code either.
+
+- **Table**: The empty cell has a mark, such as `— [1]`. Under the table, the line of each mark gives the reason and its code. For example, `[1] P2BB not computed: only one arm has viewers: there is nothing to compare it with (one_viewed_arm)`.
+- **`--json`**: The code is in `probability_reason`, next to `probability`, and in `p_value_reason`, next to `p_value`. A reason field is `null` when its value is present.
+- **`--csv`**: The codes are in the last two columns, `probability_reason` and `p_value_reason`.
+
+In [`ab-tests metrics get`](#ab-tests-metrics-get), each period has its own codes.
+
+| P2BB code | Why P2BB is empty |
+|---|---|
+| `no_views` | No variant has views. |
+| `one_viewed_arm` | Only one variant has views, so there is nothing to compare it with. Every variant has this code. |
+| `arm_without_views` | This variant has no views. Adapty compares the other variants without it. |
+| `payers_exceed_viewers` | This variant has more paying users than unique views, so Adapty doesn't compare the variants. |
+| `other_arm_payers_exceed_viewers` | Another variant has more paying users than unique views, so Adapty doesn't compare the variants. |
+| `calculation_failed` | The statistical model returned no result. |
+
+| p-value code | Why the p-value is empty |
+|---|---|
+| `not_compared` | Adapty doesn't compare the variants. The P2BB code says why. |
+| `more_than_two_arms` | The test has more than two variants. |
+| `no_conversion_rate` | This variant or the variant it's compared with has no purchase conversion. |
+| `same_extreme_rate` | Both variants have a purchase conversion of 0%, or both have 100%. |
+
+Adapty can add codes. In the table, the CLI shows a code it doesn't know as `P2BB not computed (<code>)` or `p-value not computed (<code>)`. Make your scripts accept codes that aren't in these tables.
 
 ## Stop a test
 
