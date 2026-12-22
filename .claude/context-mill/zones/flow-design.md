@@ -25,7 +25,32 @@ dashboard nav. Not the SDK, not any API, not the Paywall Builder (the pre-flow l
 surviving articles live in `paywalls-legacy`).
 
 <!-- mill:auto:dashboard -->
-No article in this zone names a dashboard page, and the dashboard links to none of them. Script-owned: `npm run mill` rewrites this block.
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| Flow & Paywall Builder > Settings that elements share | builder | — | builder-containers, builder-element-states, builder-inputs-and-forms, builder-number-picker (+10) | apple-platform, flow-logic, sdk-flows-display | 0 |
+| Flow & Paywall Builder > Interactions tab | builder | — | builder-containers, builder-element-states, builder-inputs-and-forms, builder-number-picker (+6) | flow-logic, getting-started, paywalls-legacy, sdk-flows-display | 0 |
+| Flow & Paywall Builder > Add element panel | builder | — | builder-containers, builder-elements, builder-inputs-and-forms, builder-number-picker (+4) | flow-logic | 0 |
+| Flow & Paywall Builder > Screens and layers | builder | — | builder-tabs, flow-layouts, flow-selectable-elements, manage-paywall-ui-elements (+4) | flow-logic | 0 |
+| Flow & Paywall Builder > Other builder labels | builder | — | builder-element-states, builder-inputs-and-forms, builder-styling, onboarding-text | flow-logic, migration-from-competitors, sdk-flows-display | 0 |
+| Flow & Paywall Builder > Conditions | builder | — | onboarding-quizzes, onboarding-text, paywall-head-picture | flow-logic | 0 |
+| Flow & Paywall Builder > Other elements | builder | — | builder-containers, builder-elements, manage-paywall-ui-elements | — | 0 |
+| Flow & Paywall Builder > Variables | builder | — | builder-element-states, builder-inputs-and-forms, onboarding-text | flow-logic, sdk-flows-display | 0 |
+| Flow & Paywall Builder > Carousel | builder | — | builder-containers, manage-paywall-ui-elements | — | 0 |
+| Flow & Paywall Builder > Number picker | builder | — | builder-inputs-and-forms, builder-number-picker | — | 0 |
+| Flow & Paywall Builder > Selectable | builder | — | flow-selectable-elements, onboarding-quizzes | flow-logic | 0 |
+| Flow & Paywall Builder > Toolbars and canvas | builder | — | add-paywall-locale-in-adapty-paywall-builder, builder-styling | flow-logic | 0 |
+| Flow & Paywall Builder > Date and time pickers | builder | — | builder-inputs-and-forms | — | 0 |
+| Flow & Paywall Builder > Flow settings and layouts | builder | — | flow-layouts | flow-logic | 0 |
+| Flow & Paywall Builder > Inputs | builder | — | builder-inputs-and-forms | — | 0 |
+| Flow & Paywall Builder > Inputs: settings that all inputs share | builder | — | builder-inputs-and-forms | — | 0 |
+| Flow & Paywall Builder > Localizations | builder | — | add-paywall-locale-in-adapty-paywall-builder | flow-logic | 0 |
+| Flow & Paywall Builder > Product elements | builder | — | onboarding-text | — | 0 |
+| Flow & Paywall Builder > Remote config | builder | — | add-paywall-locale-in-adapty-paywall-builder | flow-logic | 0 |
+| Flow & Paywall Builder > Save and publish | builder | — | flow-layouts | agent-tooling, flow-logic | 0 |
+| Flow & Paywall Builder > Styles | builder | — | paywall-dark-mode | — | 0 |
+| Flow & Paywall Builder > Template library | builder | — | builder-elements | flow-logic | 0 |
 <!-- /mill:auto -->
 
 ## Sources of truth
@@ -64,7 +89,7 @@ article for platform X" as a gap — coverage review isn't in scope for this too
 | builder-element-states | — | marketer | 13 | tutorial |
 | builder-elements | entry | marketer | 20 | tutorial |
 | builder-inputs-and-forms | — | marketer | 8 | tutorial |
-| builder-number-picker | how-to | marketer, dev | 8 | tutorial |
+| builder-number-picker | how-to | marketer, dev | 9 | tutorial |
 | builder-reusable-styles | — | — | 8 | tutorial |
 | builder-reviews-and-testimonials | — | marketer | 5 | tutorial |
 | builder-styling | — | marketer | 22 | tutorial |
@@ -72,7 +97,7 @@ article for platform X" as a gap — coverage review isn't in scope for this too
 | builder-toggles | — | marketer | 4 | tutorial |
 | custom-media | — | marketer | 10 | tutorial |
 | flow-analytics-ids | — | — | 6 | tutorial |
-| flow-layouts | — | marketer, dev | 18 | tutorial |
+| flow-layouts | — | marketer, dev | 19 | tutorial |
 | flow-selectable-elements | entry | marketer | 6 | tutorial |
 | flow-timer | — | marketer | 9 | tutorial |
 | manage-paywall-ui-elements | — | marketer | 16 | tutorial |

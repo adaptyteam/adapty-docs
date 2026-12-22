@@ -16,11 +16,12 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 
 | Page | Status | Read docs opens | Articles here | Also documented in | Shots |
 |---|---|---|---|---|---|
-| App settings > General | released | `general` | adapty-cursor, adapty-cursor-android, adapty-cursor-capacitor, adapty-cursor-flutter (+4) | ab-tests, analytics, app-and-account-settings, apple-platform (+11) | 11 |
+| App settings > General | released | `general` | adapty-cursor, adapty-cursor-android, adapty-cursor-capacitor, adapty-cursor-flutter (+4) | ab-tests, ads-manager, analytics, app-and-account-settings (+12) | 11 |
 | App settings > Google Play | released | `android-settings` | adapty-cursor-android, adapty-cursor-capacitor, adapty-cursor-flutter, adapty-cursor-kmp (+3) | app-and-account-settings, getting-started, google-platform, integrations (+1) | 4 |
 | App settings > App Store | released | `ios-settings` | adapty-cursor, adapty-cursor-capacitor, adapty-cursor-flutter, adapty-cursor-kmp (+2) | app-and-account-settings, apple-platform, getting-started, integrations (+4) | 10 |
 | Flows & Paywalls > Flow & Paywall builder | released | `adapty-flow-builder` | flow-generator-skill, migrate-placements-skill | ab-tests, flow-logic, getting-started | 11 |
 | AI Growth Advisor | released | `autopilot` | manage-adapty-with-ai | ai-advisory, getting-started | 3 |
+| Flow & Paywall Builder > Save and publish | builder | — | flow-generator-skill | flow-design, flow-logic | 0 |
 | Integrations > Webhook | released | `webhook` | handle-webhooks-with-ai | integrations | 4 |
 | Products > Virtual currency | released | `virtual-currencies` | developer-cli-virtual-currencies | products-and-offers, sdk-users-access | 1 |
 | Refund Saver | released | `refund-saver` | refund-saver-skill | apple-platform, sdk-users-access | 2 |
@@ -241,7 +242,7 @@ on one side, a non-deterministic agent on the other.
 | export-analytics-with-ai | — | dev | 13 | tutorial |
 | flow-agent-skills | entry | dev | 0 | tutorial |
 | flow-audit-skill | — | dev | 7 | tutorial |
-| flow-generator-skill | — | dev | 18 | tutorial |
+| flow-generator-skill | — | dev | 19 | tutorial |
 | handle-webhooks-with-ai | — | dev | 7 | tutorial |
 | manage-adapty-with-ai | entry | dev | 22 | tutorial |
 | migrate-placements-skill | — | dev | 10 | tutorial |

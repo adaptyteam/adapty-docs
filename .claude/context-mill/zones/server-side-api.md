@@ -21,7 +21,7 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 
 | Page | Status | Read docs opens | Articles here | Also documented in | Shots |
 |---|---|---|---|---|---|
-| App settings > General | released | `general` | server-side-api-specs, ss-authorization | ab-tests, agent-tooling, analytics, app-and-account-settings (+11) | 11 |
+| App settings > General | released | `general` | server-side-api-specs, ss-authorization | ab-tests, ads-manager, agent-tooling, analytics (+12) | 11 |
 | Products > Products | released | `product` | sync-purchases-from-custom-stores | getting-started, products-and-offers, sdk-errors-events, web-payments | 5 |
 | Products > Products > {product} | released | `product` | sync-purchases-from-custom-stores | access-levels, products-and-offers, web-payments | 15 |
 | Profiles & Segments > Profiles | released | `profiles-crm` | ss-authorization | access-levels, adapty-mail, apple-platform, getting-started (+7) | 10 |

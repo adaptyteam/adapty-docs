@@ -58,10 +58,10 @@ Adaptyが正しい形式と2xxステータスコードで検証レスポンス�
 
 ## Adapty ダッシュボードでWebhookインテグレーションを設定する \{#configure-webhook-integration-in-the-adapty-dashboard\}
 
-Adapty では、Apple または Stripe のサンドボックス環境や Google テストアカウントから受信する本番イベントとテストイベントに対して、それぞれ別のフローを設定できます。
+Adaptyでは、本番環境のイベントと、AppleまたはStripeのサンドボックス環境もしくはGoogleテストアカウントから受信したテストイベントに対して、個別にフローを設定できます。
 
 :::tip
-複数のサービスにイベントを配信するには、各サービスのエンドポイントを追加してください。Webhook インテグレーションページの **Endpoints** セクションで **New endpoint** をクリックします。エンドポイントの追加には、従量課金制の有料プランが必要です。プランがない場合は、自分のバックエンドにWebhookを向けて、そこからファンアウトしてください。
+複数のサービスにイベントを送信するには、[サービスごとにエンドポイントを追加](#send-events-to-more-than-one-service)するか、自分のサーバーからイベントを転送してください。
 :::
 
 本番イベントには、コールバックの送信先URLを指定する **Production endpoint URL** フィールドを使用します。また、**Authorization header value for production endpoint** フィールドも設定してください。これはサーバーがAdaptyイベントを認証するためのヘッダーです。**Authorization header value for production endpoint** フィールドに指定した値は、変更や追加なしにそのまま `Authorization` ヘッダーとして使用されることにご注意ください。
@@ -119,6 +119,37 @@ Webhookの統合を設定するには：
 <ZoomImage id="integrations-webhook-events.webp" width="600px" alt="Webhook インテグレーションの Events カード（イベントグループと Adapty が送信する名前を表示）" />
 
 イベント名には任意の文字列を使用できます。有効化したイベントのフィールドを空欄にすることはできません。誤ってAdaptyのイベント名を削除してしまった場合は、[サードパーティ連携に送信するイベント](events)のトピックから名前をコピーして復元できます。
+
+## 複数のサービスへのイベント送信 \{#send-events-to-more-than-one-service\}
+
+[Webhookページ](https://app.adapty.io/integrations/webhook)の **Endpoints** セクションで、アプリごとに最大3つのエンドポイントを設定できます。メインのWebhookは、プロダクション用とサンドボックス用の両方のURLを設定した場合でも、1つとしてカウントされます。追加のエンドポイントは、従量課金制の有料プランが必要です。
+
+たとえば、すべてのサブスクリプションイベントをバックエンドに送信し、返金のみをサポートシステムに送信するといった設定が可能です。すべてのエンドポイントは、ユーザー属性、アトリビューションデータ、Play Storeの購入トークンの設定を共有します。
+
+1. **Endpoints**で**New endpoint**をクリックします。
+2. 名前とHTTPS URLを入力し、サーバーが受け付けるHTTPメソッドを選択します。
+3. **Events from**で本番環境、サンドボックス、または両方を選択します。追加エンドポイントは、選択した環境すべてに対して1つのURLを使用します。
+4. サービスに認証が必要な場合は、**Add header**をクリックしてヘッダー名と値を入力します。Adaptyはメインウェブフックの認証ヘッダーを追加エンドポイントには送信しません。
+5. このサービス向けのイベントを選択し、[リクエストボディの形式を選択](#choose-the-request-body-format)します。
+6. **Create endpoint**をクリックし、[保存したエンドポイントをテスト](test-webhook#preview-a-template-or-send-a-test-request)します。
+
+メインのWebhookのURL、認証ヘッダー、またはイベントを変更するには、**Webhook**ページを使用します。リクエストボディを変更するには、**Endpoints**リストの**Webhook**を開いてください。
+
+## リクエストボディのフォーマットを選択する \{#choose-the-request-body-format\}
+
+Adapty は各イベントを JSON としてサーバーに送信します。フォーマットは、この JSON のフィールド名と構造を定義します。デフォルトでは、Adapty 独自のフォーマットが使用されます。サーバーがすでに RevenueCat のウェブフックを受信している場合や、サードパーティのサービスが別のフィールド名を期待している場合は、Adapty でフォーマットを変更できます。これにより、イベントを受信するコードを変更する必要がなくなります。
+
+フォーマットを変更するには、エンドポイントを開いて **Body format** を選択します。**Custom template** と **RevenueCat** は有料の従量課金プランが必要です。
+
+| フォーマット | サーバーが受け取る内容 |
+| --- | --- |
+| **Standard Adapty** | 選択した各イベントの [Adapty イベントフィールド](webhook-event-types-and-fields)。 |
+| **Custom template** | Adapty が Liquid テンプレートから構築する JSON オブジェクト。`event_type` や `event_properties.price_usd` などのフィールドを使用します。保存前に[結果をプレビュー](test-webhook#preview-a-template-or-send-a-test-request)してください。 |
+| **RevenueCat** | RevenueCat Webhook を期待するサーバー向けのプリセット。Adapty は、対応する RevenueCat イベントタイプが存在するイベントのみを送信します。 |
+
+**RevenueCat** プリセットは `access_level_updated`、`trial_active`、`subscription_active` をスキップします。サーバーでこれらのイベントが必要な場合は、**Standard Adapty** または **Custom template** を使用してください。
+
+`billing_issue_detected` と `entered_grace_period` はどちらも `BILLING_ISSUE` にマッピングされます。重複通知を避けるため、新しい **RevenueCat** エンドポイントは `billing_issue_detected` がオフの状態で開始されます。[Stripe の請求問題](stripe#billing-issues-and-grace-period)を受信するには、**Billing issue detected** をオンにしてください。Adapty は Stripe サブスクリプションの `entered_grace_period` を送信しません。
 
 ## Webhookイベントの処理 \{#handle-webhook-events\}
 

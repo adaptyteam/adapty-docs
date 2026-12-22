@@ -26,9 +26,11 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 | App settings > App Store | released | `ios-settings` | adapty-ecosystem, installation-of-adapty-sdks | agent-tooling, app-and-account-settings, apple-platform, integrations (+4) | 10 |
 | Products > Products | released | `product` | adapty-ecosystem, quickstart-products | products-and-offers, sdk-errors-events, server-side-api, web-payments | 5 |
 | AI Growth Advisor | released | `autopilot` | adapty-ecosystem | agent-tooling, ai-advisory | 3 |
+| Analytics > Funnels | released | `analytics-funnels` | installation-of-adapty-sdks | analytics | 12 |
 | App settings > Google Play | released | `android-settings` | installation-of-adapty-sdks | agent-tooling, app-and-account-settings, google-platform, integrations (+1) | 4 |
 | App settings > Stripe | released | `stripe` | whats-new | web-payments | 1 |
 | Event feed | released | `event-feed` | quickstart-test | integrations, subscribers-and-profiles, testing-and-release | 4 |
+| Flow & Paywall Builder > Interactions tab | builder | — | whats-new | flow-design, flow-logic, paywalls-legacy, sdk-flows-display | 0 |
 | Flows & Paywalls > Custom Paywalls | released | `paywalls` | quickstart-paywalls | ab-tests, flow-logic, paywalls-legacy | 10 |
 | Flows & Paywalls > Custom Paywalls > new | released | `paywalls` | quickstart-paywalls | paywalls-legacy, products-and-offers | 2 |
 | Flows & Paywalls > Flow & Paywall builder | released | `adapty-flow-builder` | quickstart-paywalls | ab-tests, agent-tooling, flow-logic | 11 |
@@ -40,7 +42,7 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 | Profiles & Segments > Profiles | released | `profiles-crm` | adapty-ecosystem | access-levels, adapty-mail, apple-platform, integrations (+7) | 10 |
 | Settings > Apps | released | `quickstart` | quickstart | — | 0 |
 
-The dashboard links into this zone's articles 7 times.
+The dashboard links into this zone's articles 8 times.
 <!-- /mill:auto -->
 
 ## Sources of truth

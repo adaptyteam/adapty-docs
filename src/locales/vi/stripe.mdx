@@ -314,18 +314,32 @@ Bạn cũng có tùy chọn thứ tư là không tạo hồ sơ người dùng n
 
 ## Giới hạn hiện tại \{#current-limitations\}
 
-### Hủy gói đăng ký \{#cancellations\}
+### Hủy đăng ký \{#cancellations\}
 
 Stripe có hai tùy chọn hủy gói đăng ký:
 
 1. Hủy ngay lập tức: Gói đăng ký bị hủy ngay lập tức, có hoặc không có tùy chọn hoàn tiền theo tỷ lệ
-2. Hủy vào cuối kỳ: Gói đăng ký bị hủy vào cuối kỳ thanh toán hiện tại (tương tự như các gói đăng ký trong ứng dụng trên các cửa hàng).
+2. Hủy vào cuối kỳ: Gói đăng ký bị hủy vào cuối kỳ thanh toán hiện tại (tương tự như gói đăng ký in-app trên các cửa hàng ứng dụng).
 
-Adapty hỗ trợ cả hai tùy chọn. Nếu bạn hủy gói đăng ký ngay lập tức, Adapty sẽ chấm dứt quyền truy cập tại thời điểm hủy. Adapty giữ nguyên toàn bộ khoản thanh toán cuối cùng là doanh thu, ngay cả khi bạn hoàn tiền một phần, hoặc Stripe áp dụng thời gian chưa sử dụng vào hóa đơn trong tương lai của khách hàng.
+Adapty hỗ trợ cả hai tùy chọn. Nếu bạn hủy gói đăng ký ngay lập tức, quyền truy cập sẽ kết thúc tại thời điểm hủy hoặc vào cuối [kỳ thanh toán cuối cùng](#billing-issues-and-grace-period), tùy theo thời điểm nào đến trước. Adapty ghi nhận toàn bộ khoản thanh toán cuối cùng là doanh thu, ngay cả khi bạn hoàn tiền một phần hoặc Stripe áp dụng thời gian chưa sử dụng vào hóa đơn tương lai của khách hàng.
 
-### Vấn đề thanh toán và thời gian ân hạn \{#billing-issues-and-grace-period\}
+### Vấn đề thanh toán và thời gian ân hạn
 
-Khi khách hàng gặp vấn đề với thanh toán, Adapty sẽ tạo sự kiện billing issue và quyền truy cập sẽ bị thu hồi. Chúng tôi chưa hỗ trợ Grace Period của Stripe — điều này sẽ là một phần của các bản phát hành trong tương lai.
+Khi thanh toán gia hạn thất bại và Stripe đánh dấu gói đăng ký là `past_due`, Adapty sẽ gửi sự kiện [**Billing issue**](events#billing_issue_detected) đến [webhook](webhook) và các tích hợp khác của bạn. Stripe có thể thử lại thanh toán. Adapty không gia hạn quyền truy cập vượt quá thời hạn đã thanh toán hay gửi **Grace period started**.
+
+Để phân biệt thanh toán thất bại với tạm dừng hoặc hủy theo yêu cầu, hãy đọc `cancellation_reason` trong [sự kiện hết hạn](webhook-event-types-and-fields#for-most-event-types).
+
+| Trạng thái Stripe và nguyên nhân | Khi nào quyền truy cập kết thúc | Sự kiện Adapty | `cancellation_reason` |
+| --- | --- | --- | --- |
+| `paused` vì bản dùng thử kết thúc mà không có phương thức thanh toán | Vào cuối bản dùng thử | **Trial expired** | `billing_error` |
+| `unpaid` sau khi Stripe ngừng thử lại thanh toán gia hạn | Vào cuối kỳ đã thanh toán cuối cùng | **Subscription expired (churned)** | `billing_error` |
+| `canceled` vì hóa đơn gia hạn vẫn chưa được thanh toán sau các lần thử lại | Vào cuối kỳ đã thanh toán cuối cùng hoặc tại thời điểm hủy, tùy điều kiện nào xảy ra trước | **Subscription expired (churned)** | `billing_error` |
+| `canceled` theo yêu cầu trong quá trình thử lại thanh toán | Vào cuối kỳ đã thanh toán cuối cùng hoặc tại thời điểm hủy, tùy điều kiện nào xảy ra trước | **Auto-renew turned off** và **Subscription expired (churned)** | `voluntarily_cancelled` |
+| `paused` vì bạn đã tạm dừng gói đăng ký có trả phí trong Stripe | Khi lệnh tạm dừng có hiệu lực | **Auto-renew turned off** và **Subscription expired (churned)** | `voluntarily_cancelled` |
+
+Sau khi tạm dừng, Adapty sẽ khôi phục quyền truy cập khi Stripe báo cáo một hóa đơn đã được thanh toán. Lần thanh toán đầu tiên sau khi dùng thử sẽ kích hoạt **Trial converted**. Một lần thanh toán cho gói đăng ký đã từng được thanh toán trước đó sẽ kích hoạt **Subscription renewed**.
+
+Đối với gói đăng ký có trạng thái `unpaid`, việc thanh toán hóa đơn gia hạn còn mở sẽ khôi phục quyền truy cập và kích hoạt **Subscription renewed**.
 
 ### Hoàn tiền \{#refunds\}
 

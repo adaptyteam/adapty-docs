@@ -42,10 +42,28 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 
 | Page | Status | Read docs opens | Articles here | Also documented in | Shots |
 |---|---|---|---|---|---|
+| Flow & Paywall Builder > Interactions tab | builder | — | basic-paywall-screen, builder-loaders-and-progress-bars, builder-ui, flow-common-issues (+16) | flow-design, getting-started, paywalls-legacy, sdk-flows-display | 0 |
+| Flow & Paywall Builder > Settings that elements share | builder | — | basic-paywall-screen, builder-loaders-and-progress-bars, builder-ui, element-states-in-conditions (+10) | apple-platform, flow-design, sdk-flows-display | 0 |
+| Flow & Paywall Builder > Other builder labels | builder | — | builder-loaders-and-progress-bars, builder-save-publish, element-states-in-conditions, flow-common-issues (+8) | flow-design, migration-from-competitors, sdk-flows-display | 0 |
+| Flow & Paywall Builder > Add element panel | builder | — | basic-paywall-screen, builder-loaders-and-progress-bars, flow-common-issues, onboarding-actions (+6) | flow-design | 0 |
+| Flow & Paywall Builder > Variables | builder | — | builder-ui, element-states-in-conditions, flow-common-issues, flow-sdk-version-branching (+6) | flow-design, sdk-flows-display | 0 |
+| Flow & Paywall Builder > Screens and layers | builder | — | basic-paywall-screen, flow-answers, onboarding-flow-tutorial, paywall-features-per-product (+4) | flow-design | 0 |
+| Flow & Paywall Builder > Toolbars and canvas | builder | — | builder-ui, copy-flows, filter-flows, flow-answers (+4) | flow-design | 0 |
 | Flows & Paywalls > Flow & Paywall builder | released | `adapty-flow-builder` | adapty-flow-builder, archive-flows, copy-flows, filter-flows (+4) | ab-tests, agent-tooling, getting-started | 11 |
+| Flow & Paywall Builder > Conditions | builder | — | element-states-in-conditions, flow-sdk-version-branching, onboarding-actions, onboarding-element-visibility (+3) | flow-design | 0 |
+| Flow & Paywall Builder > Save and publish | builder | — | builder-save-publish, builder-ui, filter-flows, flow-answers (+2) | agent-tooling, flow-design | 0 |
+| Flow & Paywall Builder > Products | builder | — | flow-common-issues, onboarding-variables, paywall-device-compatibility-preview, paywall-product-block | analytics | 0 |
+| Flow & Paywall Builder > Issues | builder | — | builder-save-publish, flow-answers, flow-common-issues | — | 0 |
 | Flows & Paywalls > Custom Paywalls | released | `paywalls` | convert-paywall-to-flow, paywall-builder-templates, paywall-onboarding-builder-deprecation | ab-tests, getting-started, paywalls-legacy | 10 |
 | Flows & Paywalls > Flow & Paywall builder > {flow}/metrics | released | `adapty-flow-builder` | adapty-flow-builder, flow-metrics | — | 3 |
 | Placements > Flows | released | `placements` | fallback-flows, migrate-to-flows | getting-started, paywalls-legacy, placements-and-audiences, sdk-migrations | 5 |
+| Flow & Paywall Builder > Flow settings and layouts | builder | — | builder-ui | flow-design | 0 |
+| Flow & Paywall Builder > Loaders and progress bars | builder | — | builder-loaders-and-progress-bars | — | 0 |
+| Flow & Paywall Builder > Localizations | builder | — | builder-ui | flow-design | 0 |
+| Flow & Paywall Builder > Remote config | builder | — | customize-flow-with-remote-config | flow-design | 0 |
+| Flow & Paywall Builder > Selectable | builder | — | flow-answers | flow-design | 0 |
+| Flow & Paywall Builder > Template library | builder | — | paywall-builder-templates | flow-design | 0 |
+| Flow & Paywall Builder > Version history | builder | — | builder-ui | — | 0 |
 | Flows & Paywalls > Custom Paywalls > {paywall}/metrics | released | — | flow-metrics | ab-tests, paywalls-legacy, placements-and-audiences | 7 |
 | Flows & Paywalls > Flow & Paywall builder > {flow}/answers | released | — | flow-answers | — | 4 |
 | Flows & Paywalls > Flow & Paywall builder > {flow}/funnel | released | — | flow-funnel | — | 9 |
@@ -369,14 +387,14 @@ or developer can see and click.
 | builder-loaders-and-progress-bars | — | marketer, dev | 13 | tutorial |
 | builder-navigation-actions | entry | marketer, dev | 0 | tutorial |
 | builder-save-publish | — | marketer, dev | 5 | tutorial |
-| builder-ui | — | marketer, dev | 15 | tutorial |
+| builder-ui | — | marketer, dev | 16 | tutorial |
 | convert-paywall-to-flow | migration | marketer, dev | 4 | tutorial |
 | copy-flows | — | marketer, dev | 11 | tutorial |
 | customize-flow-with-remote-config | — | marketer, dev | 3 | tutorial |
 | element-states-in-conditions | how-to | marketer, dev | 7 | tutorial |
 | fallback-flows | — | marketer, dev | 4 | tutorial |
 | filter-flows | — | marketer, dev | 6 | tutorial |
-| flow-ai-editor | — | marketer, dev | 15 | tutorial |
+| flow-ai-editor | — | marketer, dev | 17 | tutorial |
 | flow-answers | — | marketer, dev | 24 | tutorial |
 | flow-builder-recipes | entry | marketer, dev | 0 | tutorial |
 | flow-common-issues | reference | marketer, dev | 20 | tutorial |

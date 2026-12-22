@@ -314,18 +314,32 @@ También tienes una cuarta opción para no crear perfiles en absoluto, pero no s
 
 ## Limitaciones actuales \{#current-limitations\}
 
-### Cancelaciones
+### Cancelaciones \{#cancellations\}
 
-Stripe ofrece dos opciones para cancelar una suscripción:
+Stripe tiene dos opciones para cancelar suscripciones:
 
-1. Cancelación inmediata: la suscripción se cancela de inmediato, con o sin prorrateo.
+1. Cancelación inmediata: la suscripción se cancela de inmediato, con o sin opción de prorrateo
 2. Cancelación al final del período: la suscripción se cancela al final del período de facturación actual (similar a las suscripciones in-app en los stores).
 
-Adapty admite ambas opciones. Si cancelas una suscripción de forma inmediata, Adapty revoca el acceso en el momento de la cancelación. Adapty conserva el último pago completo como ingreso, incluso si reembolsas una parte del mismo o si Stripe aplica el tiempo no utilizado a futuras facturas del cliente.
+Adapty admite ambas opciones. Si cancelas una suscripción de inmediato, el acceso finaliza en el momento de la cancelación o al final del [último período pagado](#billing-issues-and-grace-period), lo que ocurra primero. Adapty registra el último pago completo como ingresos, aunque reembolses una parte o Stripe aplique el tiempo no utilizado a las futuras facturas del cliente.
 
 ### Problemas de facturación y período de gracia \{#billing-issues-and-grace-period\}
 
-Cuando un cliente tiene un problema con su pago, Adapty generará un evento de problema de facturación y se revocará el acceso. Aún no admitimos el período de gracia de Stripe; esto formará parte de futuras versiones.
+Cuando un pago de renovación falla y Stripe marca la suscripción como `past_due`, Adapty envía el evento [**Billing issue**](events#billing_issue_detected) a tu [webhook](webhook) y otras integraciones. Stripe puede reintentar el pago. Adapty no extiende el acceso más allá del período pagado ni envía **Grace period started**.
+
+Para distinguir un pago fallido de una pausa o cancelación solicitada, consulta `cancellation_reason` en el [evento de expiración](webhook-event-types-and-fields#for-most-event-types).
+
+| Estado y causa en Stripe | Cuándo finaliza el acceso | Eventos en Adapty | `cancellation_reason` |
+| --- | --- | --- | --- |
+| `paused` porque el período de prueba terminó sin método de pago | Al final del período de prueba | **Trial expired** | `billing_error` |
+| `unpaid` después de que Stripe deja de reintentar el cobro de la renovación | Al final del último período pagado | **Subscription expired (churned)** | `billing_error` |
+| `canceled` porque la factura de renovación sigue sin pagarse tras los reintentos | Al final del último período pagado o en el momento de la cancelación, lo que ocurra primero | **Subscription expired (churned)** | `billing_error` |
+| `canceled` a petición durante los reintentos de pago | Al final del último período pagado o en el momento de la cancelación, lo que ocurra primero | **Auto-renew turned off** y **Subscription expired (churned)** | `voluntarily_cancelled` |
+| `paused` porque pausaste una suscripción activa en Stripe | Cuando entra en vigor la pausa | **Auto-renew turned off** y **Subscription expired (churned)** | `voluntarily_cancelled` |
+
+Tras una pausa, Adapty restaura el acceso una vez que Stripe reporta una factura pagada. El primer pago después de una prueba activa **Trial converted**. Un pago de una suscripción previamente pagada activa **Subscription renewed**.
+
+Para una suscripción `unpaid`, el pago de la factura de renovación pendiente restaura el acceso y activa **Subscription renewed**.
 
 ### Reembolsos \{#refunds\}
 

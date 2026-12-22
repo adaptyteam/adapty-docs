@@ -21,7 +21,7 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 
 | Page | Status | Read docs opens | Articles here | Also documented in | Shots |
 |---|---|---|---|---|---|
-| App settings > General | released | `general` | ff-getting-started | ab-tests, agent-tooling, analytics, app-and-account-settings (+11) | 11 |
+| App settings > General | released | `general` | ff-getting-started | ab-tests, ads-manager, agent-tooling, analytics (+12) | 11 |
 <!-- /mill:auto -->
 
 ## Sources of truth

@@ -318,14 +318,28 @@ Adapty 需要将购买记录与[客户用户画像](profiles-crm)绑定，才能
 
 Stripe 提供两种订阅取消方式：
 
-1. 立即取消：订阅立即终止，可选择是否按比例退款
-2. 在当前周期结束时取消：订阅在当前计费周期结束时终止（与应用商店内购订阅的行为类似）
+1. 立即取消：订阅立即终止，可选择是否按比例退款。
+2. 在当前周期结束时取消：订阅在当前计费周期结束后终止（与应用商店内的应用内订阅方式类似）。
 
-Adapty 两种方式均支持。如果立即取消订阅，Adapty 将在取消时间点结束访问权限。无论是否对部分金额进行退款，或 Stripe 将未使用时长折抵客户未来账单，Adapty 均会将最后一笔付款的全额计入收入。
+Adapty 两种方式均支持。如果立即取消订阅，访问权限将在取消时或[上一个已付费周期](#billing-issues-and-grace-period)结束时终止，以先到者为准。Adapty 会将最后一次完整付款记录为收入，即使你退还了部分金额，或 Stripe 将未使用的时间应用到客户的未来账单。
 
 ### 账单问题与宽限期 \{#billing-issues-and-grace-period\}
 
-当客户遇到付款问题时，Adapty 将生成账单问题事件并撤销访问权限。我们目前尚不支持 Stripe 的宽限期功能——这将在未来版本中实现。
+当续费付款失败且 Stripe 将订阅标记为 `past_due` 时，Adapty 会向您的 [webhook](webhook) 及其他集成发送 [**Billing issue**](events#billing_issue_detected) 事件。Stripe 可以重试付款。Adapty 不会在已付费周期结束后延长访问权限，也不会发送 **Grace period started**。
+
+如需区分付款失败、主动暂停或取消订阅，请读取[到期事件](webhook-event-types-and-fields#for-most-event-types)中的 `cancellation_reason` 字段。
+
+| Stripe 状态及原因 | 访问结束时间 | Adapty 事件 | `cancellation_reason` |
+| --- | --- | --- | --- |
+| `paused`：试用期结束时未绑定支付方式 | 试用期结束时 | **Trial expired** | `billing_error` |
+| `unpaid`：Stripe 停止重试续费后 | 最后一个已付费周期结束时 | **Subscription expired (churned)** | `billing_error` |
+| `canceled`：重试后续费发票仍未付清 | 最后一个已付费周期结束时或取消时，以先到者为准 | **Subscription expired (churned)** | `billing_error` |
+| `canceled`：在付款重试期间应请求取消 | 最后一个已付费周期结束时或取消时，以先到者为准 | **Auto-renew turned off** 和 **Subscription expired (churned)** | `voluntarily_cancelled` |
+| `paused`：在 Stripe 中暂停了已付费订阅 | 暂停生效时 | **Auto-renew turned off** 和 **Subscription expired (churned)** | `voluntarily_cancelled` |
+
+暂停后，一旦 Stripe 报告发票已付款，Adapty 将恢复访问权限。试用期结束后的首次付款会触发 **Trial converted**。已付费订阅的续费付款会触发 **Subscription renewed**。
+
+对于 `unpaid` 状态的订阅，支付未结清的续费发票将恢复访问权限并触发 **Subscription renewed**。
 
 ### 退款 \{#refunds\}
 

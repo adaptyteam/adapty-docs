@@ -318,14 +318,28 @@ Vous avez également une quatrième option : ne pas créer de profils du tout, m
 
 Stripe propose deux options d'annulation d'abonnement :
 
-1. Annulation immédiate : l'abonnement est annulé immédiatement, avec ou sans option de proratisation
+1. Annulation immédiate : l'abonnement est annulé immédiatement, avec ou sans option de calcul au prorata
 2. Annulation en fin de période : l'abonnement est annulé à la fin de la période de facturation en cours (similaire aux abonnements intégrés sur les stores).
 
-Adapty prend en charge ces deux options. Si vous annulez un abonnement immédiatement, Adapty met fin à l'accès au moment de l'annulation. Adapty conserve l'intégralité du dernier paiement comme revenu, même si vous en remboursez une partie ou si Stripe applique le temps non utilisé aux futures factures du client.
+Adapty prend en charge ces deux options. Si vous annulez un abonnement immédiatement, l'accès prend fin à l'annulation ou à la fin de la [dernière période payée](#billing-issues-and-grace-period), selon ce qui survient en premier. Adapty enregistre l'intégralité du dernier paiement comme revenu, même si vous en remboursez une partie ou si Stripe applique le temps non utilisé aux futures factures du client.
 
-### Problèmes de facturation et délai de grâce \{#billing-issues-and-grace-period\}
+### Problèmes de facturation et délai de grâce
 
-Lorsqu'un client rencontre un problème de paiement, Adapty génère un événement de problème de facturation et l'accès est révoqué. Nous ne prenons pas encore en charge le délai de grâce de Stripe — cette fonctionnalité sera incluse dans de prochaines versions.
+Lorsqu'un paiement de renouvellement échoue et que Stripe marque l'abonnement comme `past_due`, Adapty envoie l'événement [**Billing issue**](events#billing_issue_detected) à votre [webhook](webhook) et aux autres intégrations. Stripe peut relancer le paiement. Adapty ne prolonge pas l'accès au-delà de la période payée et n'envoie pas **Grace period started**.
+
+Pour distinguer un paiement échoué d'une pause ou d'une annulation demandée, lisez `cancellation_reason` dans l'[événement d'expiration](webhook-event-types-and-fields#for-most-event-types).
+
+| Statut et cause Stripe | Fin d'accès | Événements Adapty | `cancellation_reason` |
+| --- | --- | --- | --- |
+| `paused` car l'essai s'est terminé sans moyen de paiement | À la fin de l'essai | **Trial expired** | `billing_error` |
+| `unpaid` après que Stripe a arrêté de réessayer le paiement de renouvellement | À la fin de la dernière période payée | **Subscription expired (churned)** | `billing_error` |
+| `canceled` car la facture de renouvellement reste impayée après les tentatives | À la fin de la dernière période payée ou à l'annulation, selon ce qui vient en premier | **Subscription expired (churned)** | `billing_error` |
+| `canceled` sur demande pendant les tentatives de paiement | À la fin de la dernière période payée ou à l'annulation, selon ce qui vient en premier | **Auto-renew turned off** et **Subscription expired (churned)** | `voluntarily_cancelled` |
+| `paused` car vous avez mis en pause un abonnement payant dans Stripe | Quand la mise en pause prend effet | **Auto-renew turned off** et **Subscription expired (churned)** | `voluntarily_cancelled` |
+
+Après une pause, Adapty rétablit l'accès dès que Stripe signale une facture payée. Le premier paiement après un essai déclenche **Trial converted**. Un paiement pour un abonnement déjà payé déclenche **Subscription renewed**.
+
+Pour un abonnement `unpaid`, le paiement de la facture de renouvellement en attente rétablit l'accès et déclenche **Subscription renewed**.
 
 ### Remboursements \{#refunds\}
 
