@@ -1,0 +1,156 @@
+---
+title: "在 Android SDK 中打开流程的特定屏幕"
+description: "使用 Adapty Android SDK，打开流程的任意命名屏幕，或将用户带回其退出用户引导时所在的屏幕。"
+metadataTitle: "打开流程的特定屏幕 | Android SDK | Adapty 文档"
+---
+
+您的应用可以[在任意页面打开流程](flow-start-screen)，而不局限于第一个页面。例如，当用户点击升级横幅时，应用可以直接跳转到套餐页面，或者让用户回到之前离开用户引导时所在的页面。应用在加载流程时，会将页面名称传递给 Adapty SDK。
+
+## 开始之前 \{#before-you-start\}
+
+你需要：
+
+- **Adapty Android SDK 4.8.0 或更高版本**：早期版本始终从第一屏打开流程。
+- **命名屏幕**：为应用需要打开的每个屏幕设置一个能说明其内容的名称，例如 `Plans`。在每个流程及版位的 A/B 测试实验变体中使用相同的名称。请参阅[命名屏幕](flow-start-screen#name-the-screens)。
+- **新版本流程**：命名屏幕并开启 **Send screen shown events** 后，[发布新版本](builder-save-publish#publish-a-flow)的流程。在 Adapty 添加此功能之前发布的版本始终从第一屏打开，且不发送屏幕名称。
+- **Send screen shown events**：若要将用户引导至其离开用户引导时所在的屏幕，请在 **Flow settings** 中[开启该设置](flow-start-screen#turn-on-send-screen-shown-events)。
+
+## 保存用户最后查看的屏幕 \{#save-the-last-screen-each-user-saw\}
+
+要将用户带回他们离开用户引导时所在的屏幕，请在每个屏幕出现时保存其名称。若要打开固定屏幕（例如套餐屏幕），只需[将屏幕名称传递给 SDK](#pass-the-screen-name-to-the-sdk) 即可。
+
+启用 **Send screen shown events** 后，每当屏幕出现时，你的应用会收到 [自定义操作](android-handle-paywall-actions#handle-custom-actions) `adapty_screen_shown`，无需点击即可触发。该操作有一个参数 `screen_name`，以字符串形式存储屏幕名称。请在处理其他自定义操作之前先处理此操作，这样你为按钮点击编写的代码就不会在每次屏幕出现时都执行。保存此操作的 `screen_name` 参数，而不是 [`flow_screen_showed` 事件](android-flow-screen-views) 的 `instanceId`。`instanceId` 是屏幕的 ID，流程无法通过 ID 打开某个屏幕。
+
+在示例中，`prefs` 是你的应用的 `SharedPreferences`，`screenKey` 是你的应用为用户、流程和 A/B 测试实验变体的每种组合构建的字符串：每个实验变体可以给其页面起不同的名称。在获取流程时构建该字符串，并使用相同的键来保存和读取名称：
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+val screenKey = "lastScreen.$userId.${flow.placement.id}.${flow.variationId}" // userId: your app's user ID
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers title="Java"
+String screenKey = "lastScreen." + userId + "." + flow.getPlacement().getId() + "." + flow.getVariationId(); // userId: your app's user ID
+```
+
+</TabItem>
+</Tabs>
+
+当用户完成用户引导后，请删除已保存的名称，以便下次访问时从第一个屏幕重新开始。例如，可以在购买成功后删除，或在流程关闭后由应用标记用户引导完成时删除：`prefs.edit().remove(screenKey).apply()`。请勿在 `flow_screen_showed` 处理程序中删除该名称：流程会在该事件之后立即发送 `adapty_screen_shown`，届时处理程序会再次保存名称。
+
+此示例在继承 `AdaptyFlowDefaultEventListener` 的监听器中重写了 `onActionPerformed`。对于其他所有操作，它会调用 `super.onActionPerformed`，负责关闭流程并打开 URL。如果你的监听器直接实现 `AdaptyFlowEventListener`，请在 `super` 调用的位置自行处理 `Close` 和 `OpenUrl`。
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+override fun onActionPerformed(action: AdaptyUI.Action, context: Context) {
+    if (action is AdaptyUI.Action.Custom && action.customId == "adapty_screen_shown") {
+        val screenName = action.arguments?.get("screen_name") as? String
+        if (screenName != null) {
+            prefs.edit().putString(screenKey, screenName).apply()
+        }
+        return
+    }
+    super.onActionPerformed(action, context)
+}
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers title="Java"
+@Override
+public void onActionPerformed(@NonNull AdaptyUI.Action action, @NonNull Context context) {
+    if (action instanceof AdaptyUI.Action.Custom) {
+        AdaptyUI.Action.Custom customAction = (AdaptyUI.Action.Custom) action;
+        if ("adapty_screen_shown".equals(customAction.getCustomId())) {
+            Map<String, ?> arguments = customAction.getArguments();
+            Object screenName = arguments != null ? arguments.get("screen_name") : null;
+            if (screenName instanceof String) {
+                prefs.edit().putString(screenKey, (String) screenName).apply();
+            }
+            return;
+        }
+    }
+    super.onActionPerformed(action, context);
+}
+```
+
+</TabItem>
+</Tabs>
+
+## 将页面名称传递给 SDK \{#pass-the-screen-name-to-the-sdk\}
+
+要在指定页面打开流程，请将 `startPayload` 参数传递给 `AdaptyUI.getFlowConfiguration`。这是一个包含单个键 `screen_name` 的 map，其值为页面名称字符串。若要打开固定页面，请传入其名称，例如 `mapOf("screen_name" to "Plans")`。若要将用户带回离开用户引导时所在的页面，请传入应用保存的名称。
+
+请先[获取流程](android-get-pb-paywalls#fetch-flowpaywall)，并将其作为 `flow` 传入。以下示例使用与操作处理程序相同的 `screenKey` 读取已保存的名称：
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+val preferredLocales = LocaleListCompat.getAdjustedDefault().toLanguageTags().split(",")
+val startPayload = prefs.getString(screenKey, null)?.let { mapOf("screen_name" to it) }
+
+AdaptyUI.getFlowConfiguration(flow, preferredLocales, startPayload = startPayload) { result ->
+    when (result) {
+        is AdaptyResult.Success -> {
+            val flowConfiguration = result.value
+            // present the flow with flowConfiguration
+        }
+        is AdaptyResult.Error -> {
+            val error = result.error
+            // handle the error
+        }
+    }
+}
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+在 Java 中，同样需要在 `startPayload` 之前传递以下参数：本地化策略、加载超时，以及 `null`（自定义布局 ID）。
+
+```java showLineNumbers title="Java"
+List<String> preferredLocales =
+    Arrays.asList(LocaleListCompat.getAdjustedDefault().toLanguageTags().split(","));
+String screenName = prefs.getString(screenKey, null);
+Map<String, Object> startPayload =
+    screenName != null ? Collections.singletonMap("screen_name", screenName) : null;
+
+AdaptyUI.getFlowConfiguration(flow, preferredLocales, AdaptyUiLocalizationStrategy.Auto,
+        TimeInterval.seconds(5), null, startPayload, result -> {
+    if (result instanceof AdaptyResult.Success) {
+        AdaptyUI.FlowConfiguration flowConfiguration =
+          ((AdaptyResult.Success<AdaptyUI.FlowConfiguration>) result).getValue();
+        // present the flow with flowConfiguration
+    } else if (result instanceof AdaptyResult.Error) {
+        AdaptyError error = ((AdaptyResult.Error) result).getError();
+        // handle the error
+    }
+});
+```
+
+</TabItem>
+</Tabs>
+
+要[展示流程](android-present-paywalls)，请使用 `flowConfiguration`。每次打开流程时都需要获取新的配置，在读取保存的名称之后立即执行。流程在 `getFlowConfiguration` 创建配置时读取 `startPayload`，因此之前创建的配置会在当时对应的屏幕上打开。
+
+<FlowStartScreenFallback />
+
+## 验证起始屏幕 \{#verify-the-start-screen\}
+
+通过屏幕名称打开流程。如果流程在第一个屏幕上打开，请确认：
+
+- 应用中的名称与编辑工具中完全一致。使用 **Copy name** 复制名称。
+- 在命名屏幕后，你已发布新版本的流程。
+- 用户看到的流程或 A/B 测试实验变体中包含该名称的屏幕。
+
+开启 **Send screen shown events** 后，流程打开后第一个 `adapty_screen_shown` 动作会携带流程实际打开的屏幕名称。如需排查找不到对应屏幕的名称，可将其与应用传入的名称进行比对，并记录不匹配的情况。
+
+当流程从较后的屏幕打开时，它之前的屏幕不会显示，其中的操作也不会执行。从较后屏幕开始的访问不会将流程的浏览记录计入[流程数据图表](flow-start-screen#how-flow-metrics-count-these-visits)。在发布应用之前，请仔细阅读[从较后屏幕打开流程时的变化](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen)，尤其是当后续屏幕需要读取早期屏幕的答案或变量时。

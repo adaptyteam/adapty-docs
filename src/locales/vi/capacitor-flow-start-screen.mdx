@@ -1,0 +1,80 @@
+---
+title: "Mở một flow ở màn hình cụ thể trong Capacitor SDK"
+description: "Mở một flow ở bất kỳ màn hình có tên nào, hoặc đưa người dùng trở lại màn hình họ đã dừng onboarding, với Adapty Capacitor SDK."
+metadataTitle: "Mở một flow ở màn hình cụ thể | Capacitor SDK | Tài liệu Adapty"
+---
+
+Ứng dụng của bạn có thể [mở một flow ở bất kỳ màn hình nào](flow-start-screen), không chỉ màn hình đầu tiên. Ví dụ: ứng dụng có thể đưa người dùng thẳng đến màn hình chọn gói khi họ nhấn vào banner nâng cấp, hoặc đưa người dùng quay lại màn hình họ đã dừng lại trong onboarding. Ứng dụng của bạn truyền tên màn hình cho Adapty SDK khi tạo flow view.
+
+## Trước khi bắt đầu \{#before-you-start\}
+
+Bạn cần:
+
+- **Adapty Capacitor SDK 4.8.0 trở lên**: Các phiên bản cũ hơn sẽ luôn mở flow từ màn hình đầu tiên.
+- **Màn hình được đặt tên**: Đặt tên cho mỗi màn hình mà ứng dụng của bạn mở ra một cái tên mô tả nội dung của nó, chẳng hạn như `Plans`. Dùng cùng một tên trong mọi flow và mọi biến thể A/B test của placement. Xem [Đặt tên cho các màn hình](flow-start-screen#name-the-screens).
+- **Phiên bản flow mới**: Sau khi đặt tên cho các màn hình và bật **Send screen shown events**, hãy [xuất bản phiên bản mới](builder-save-publish#publish-a-flow) của flow. Phiên bản được xuất bản trước khi Adapty bổ sung tính năng này luôn mở từ màn hình đầu tiên và không gửi tên màn hình nào.
+- **Send screen shown events**: Để đưa người dùng trở lại màn hình họ đã dừng lại trong onboarding, hãy [bật cài đặt này](flow-start-screen#turn-on-send-screen-shown-events) trong **Flow settings**.
+
+## Lưu màn hình cuối cùng mà mỗi người dùng đã xem \{#save-the-last-screen-each-user-saw\}
+
+Để đưa người dùng trở lại màn hình họ đã dừng trong onboarding, hãy lưu tên của từng màn hình khi nó xuất hiện. Để mở một màn hình cố định, chẳng hạn như màn hình plans, bạn chỉ cần [Truyền tên màn hình vào SDK](#pass-the-screen-name-to-the-sdk).
+
+Khi bật **Send screen shown events**, ứng dụng của bạn sẽ nhận được [custom action](capacitor-handle-paywall-actions#handle-custom-actions) `adapty_screen_shown` mỗi khi một màn hình xuất hiện, mà không cần nhấn. Đối số duy nhất của nó, `screen_name`, chứa tên màn hình dưới dạng chuỗi. Hãy xử lý action này trước các custom action khác, để code bạn viết cho các nút bấm không chạy mỗi khi màn hình hiển thị. Lưu đối số `screen_name` của action này, không phải `instanceId` của [sự kiện `flow_screen_showed`](capacitor-flow-screen-views). `instanceId` là ID của màn hình, và flow không thể mở màn hình theo ID của nó.
+
+Trong các ví dụ, `screenKey` là một chuỗi mà ứng dụng của bạn tạo ra cho mỗi tổ hợp người dùng, flow và biến thể A/B test: mỗi biến thể có thể đặt tên màn hình của nó theo cách khác nhau. Hãy tạo chuỗi này khi bạn fetch flow, và dùng cùng một key để lưu và đọc tên đó:
+
+```typescript showLineNumbers title="Capacitor"
+const screenKey = `lastScreen.${userId}.${flow.placement.id}.${flow.variationId}`; // userId: your app's user ID
+```
+
+Khi người dùng hoàn thành onboarding, hãy xóa tên màn hình đã lưu để lần truy cập tiếp theo bắt đầu từ màn hình đầu tiên. Ví dụ: xóa sau khi mua hàng thành công, hoặc khi ứng dụng của bạn đánh dấu onboarding là hoàn tất sau khi flow đóng lại: `removeScreenName(screenKey); // your function, e.g. with Capacitor Preferences`. Đừng xóa trong handler `onAnalytics` của bạn cho sự kiện `flow_screen_showed`: flow sẽ gửi `adapty_screen_shown` ngay sau sự kiện đó, và handler của bạn sẽ lưu lại tên màn hình một lần nữa.
+
+Thêm một nhánh cho `adapty_screen_shown` vào handler `onCustomAction` của bạn. Giữ handler ở dạng đồng bộ: handler `async` sẽ trả về một Promise, điều này sẽ đóng flow. Đặt các handler trên `view` mà [`createFlowView`](#pass-the-screen-name-to-the-sdk) trả về, trước khi bạn gọi `view.present()`:
+
+```typescript showLineNumbers title="Capacitor"
+const unsubscribe = await view.setEventHandlers({
+  onCustomAction(actionId, args) {
+    if (actionId === 'adapty_screen_shown') {
+      if (typeof args.screen_name === 'string') {
+        saveScreenName(screenKey, args.screen_name).catch(() => {}); // your async function, e.g. with Capacitor Preferences; don't await it
+      }
+      return false; // keep the flow open
+    }
+    // handle your other custom actions
+  },
+});
+```
+
+## Truyền tên màn hình vào SDK \{#pass-the-screen-name-to-the-sdk\}
+
+Để mở flow ở một màn hình cụ thể, truyền tham số `startPayload` vào `createFlowView`. Đây là một object với một key `screen_name`, có giá trị là tên màn hình dưới dạng chuỗi. Để mở một màn hình cố định, truyền tên màn hình đó, ví dụ `{ screen_name: 'Plans' }`. Để đưa người dùng quay lại màn hình họ đã dừng trong onboarding, truyền tên mà ứng dụng của bạn đã lưu. Để mở màn hình đầu tiên, bỏ `startPayload` hoặc truyền `undefined`: truyền `null` sẽ gây lỗi `encodingFailed`.
+
+```typescript showLineNumbers title="Capacitor"
+
+try {
+  const savedScreenName = await loadScreenName(screenKey); // your function, e.g. with Capacitor Preferences
+
+  const view = await createFlowView(flow, {
+    preferredLocales: [...navigator.languages],
+    startPayload: savedScreenName ? { screen_name: savedScreenName } : undefined,
+  });
+  // set the event handlers with your onCustomAction handler
+  await view.present();
+} catch (error) {
+  // handle the error
+}
+```
+
+<FlowStartScreenFallback />
+
+## Xác minh màn hình đầu tiên \{#verify-the-start-screen\}
+
+Mở flow với tên màn hình. Nếu nó mở đúng màn hình đầu tiên, hãy kiểm tra:
+
+- Tên trong ứng dụng của bạn phải khớp hoàn toàn với builder. Dùng **Copy name** để sao chép.
+- Bạn đã publish phiên bản flow mới sau khi đặt tên màn hình.
+- Biến thể flow hoặc A/B test mà người dùng nhận được có màn hình với tên này.
+
+Khi bật **Send screen shown events**, action `adapty_screen_shown` đầu tiên sau khi flow mở sẽ chứa tên của màn hình mà flow mở ra. Để phát hiện tên không khớp với bất kỳ màn hình nào, hãy so sánh với tên mà ứng dụng đã truyền vào và ghi log khi có sự khác biệt.
+
+Khi flow mở ở một màn hình muộn hơn, các màn hình trước đó sẽ không hiển thị và các hành động của chúng cũng không được thực thi. Các lượt truy cập bắt đầu từ màn hình muộn hơn sẽ không được tính vào [chỉ số flow](flow-start-screen#how-flow-metrics-count-these-visits). Trước khi phát hành ứng dụng, hãy xem lại [những thay đổi khi flow mở ở màn hình muộn hơn](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen), đặc biệt nếu các màn hình sau đọc câu trả lời hoặc biến từ các màn hình trước.

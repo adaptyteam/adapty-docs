@@ -1,0 +1,115 @@
+---
+title: "Ouvrir un flow sur un écran spécifique dans le SDK iOS"
+description: "Ouvrez un flow sur l'un de ses écrans nommés, ou ramenez les utilisateurs à l'écran où ils ont quitté l'onboarding, avec le SDK iOS Adapty."
+metadataTitle: "Ouvrir un flow sur un écran spécifique | SDK iOS | Documentation Adapty"
+---
+
+Votre application peut [ouvrir un flow sur n'importe lequel de ses écrans](flow-start-screen), pas seulement sur le premier. Par exemple, elle peut amener les utilisateurs directement à l'écran des forfaits lorsqu'ils appuient sur une bannière de mise à niveau, ou les ramener à l'écran où ils avaient quitté l'onboarding. Votre application transmet le nom de l'écran au SDK Adapty lors du chargement du flow.
+
+## Avant de commencer \{#before-you-start\}
+
+Vous aurez besoin de :
+
+- **Adapty iOS SDK 4.8.0 ou version ultérieure** : les versions antérieures ouvrent chaque flow sur son premier écran.
+- **Écrans nommés** : donnez à chaque écran que votre application ouvre un nom qui décrit son contenu, comme `Plans`. Utilisez le même nom dans chaque flow et chaque variante de test A/B du placement. Voir [Nommer les écrans](flow-start-screen#name-the-screens).
+- **Une nouvelle version du flow** : après avoir nommé les écrans et activé **Send screen shown events**, [publiez une nouvelle version](builder-save-publish#publish-a-flow) du flow. Une version publiée avant que cette fonctionnalité soit ajoutée à Adapty s'ouvre toujours sur le premier écran et n'envoie aucun nom d'écran.
+- **Send screen shown events** : pour renvoyer les utilisateurs vers l'écran où ils ont quitté l'onboarding, [activez ce paramètre](flow-start-screen#turn-on-send-screen-shown-events) dans **Flow settings**.
+
+## Enregistrer le dernier écran vu par l'utilisateur \{#save-the-last-screen-each-user-saw\}
+
+Pour que les utilisateurs reprennent l'onboarding là où ils l'ont quitté, enregistrez le nom de chaque écran au fur et à mesure qu'il s'affiche. Pour ouvrir un écran fixe, comme l'écran des formules, il suffit de [Passer le nom de l'écran au SDK](#pass-the-screen-name-to-the-sdk).
+
+Avec **Send screen shown events** activé, votre application reçoit l'[action personnalisée](handle-paywall-actions#handle-custom-actions) `adapty_screen_shown` à chaque fois qu'un écran apparaît, sans qu'il y ait de tap. Son unique argument, `screen_name`, contient le nom de l'écran sous forme de chaîne. Gérez cette action avant vos autres actions personnalisées, afin que le code écrit pour les taps de boutons ne s'exécute pas à chaque affichage d'écran. Enregistrez l'argument `screen_name` de cette action, et non l'`instanceId` de l'[événement `flow_screen_showed`](ios-flow-screen-views). L'`instanceId` est l'identifiant de l'écran, et le flow ne peut pas ouvrir un écran à partir de son identifiant.
+
+Dans les exemples, `screenKey` est une chaîne que votre application construit pour chaque combinaison d'utilisateur, de flow et de variante de test A/B : chaque variante peut nommer ses écrans différemment. Construisez-la quand vous récupérez le flow, et utilisez la même clé pour enregistrer et lire le nom :
+
+```swift showLineNumbers title="Swift"
+let screenKey = "lastScreen.\(userId).\(flow.placement.id).\(flow.variationId)" // userId: your app's user ID
+```
+
+Lorsque l'utilisateur termine l'onboarding, supprimez le nom sauvegardé, afin que la prochaine visite s'ouvre sur le premier écran. Par exemple, supprimez-le après un achat réussi, ou lorsque votre application marque l'onboarding comme terminé après la fermeture du flow : `UserDefaults.standard.removeObject(forKey: screenKey)`. Ne le supprimez pas dans votre gestionnaire `flow_screen_showed` : le flow envoie `adapty_screen_shown` juste après cet événement, et votre gestionnaire sauvegarde à nouveau le nom.
+
+Dans SwiftUI, gérez l'action dans la closure `didPerformAction:`. Dans UIKit, implémentez [`flowController(_:didPerform:)`](ios-handling-events#user-actions). Votre handler remplace celui par défaut, il ferme donc le flow et ouvre les URLs lui-même :
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="swiftui" label="SwiftUI" default>
+
+```swift showLineNumbers title="Swift"
+didPerformAction: { action in
+    switch action {
+    case let .custom(id, arguments) where id == "adapty_screen_shown":
+        if let screenName = arguments?["screen_name"] as? String {
+            UserDefaults.standard.set(screenName, forKey: screenKey)
+        }
+    case .close:
+        flowPresented = false
+    case let .openURL(url, _):
+        UIApplication.shared.open(url)
+    case .custom:
+        break // handle your other custom actions
+    }
+}
+```
+
+</TabItem>
+<TabItem value="uikit" label="UIKit">
+
+```swift showLineNumbers title="Swift"
+func flowController(_ controller: AdaptyFlowController, didPerform action: AdaptyUI.Action) {
+    switch action {
+    case let .custom(id, arguments) where id == "adapty_screen_shown":
+        if let screenName = arguments?["screen_name"] as? String {
+            UserDefaults.standard.set(screenName, forKey: screenKey)
+        }
+    case .close:
+        controller.dismiss(animated: true)
+    case let .openURL(url, _):
+        UIApplication.shared.open(url)
+    case .custom:
+        break // handle your other custom actions
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+## Passer le nom de l'écran au SDK \{#pass-the-screen-name-to-the-sdk\}
+
+Pour ouvrir le flow sur un écran précis, passez le paramètre `startPayload` à `AdaptyUI.getFlowConfiguration`. C'est un dictionnaire avec une seule clé, `screen_name`, dont la valeur est le nom de l'écran sous forme de chaîne. Pour ouvrir un écran fixe, passez son nom, par exemple `["screen_name": "Plans"]`. Pour renvoyer les utilisateurs à l'écran où ils ont quitté l'onboarding, passez le nom que votre application a sauvegardé.
+
+[Récupérez d'abord le flow](get-pb-paywalls#fetch-flowpaywall) et passez-le en tant que `flow`. L'exemple lit le nom sauvegardé avec la même `screenKey` que le gestionnaire d'action :
+
+```swift showLineNumbers title="Swift"
+var startPayload: [String: any Sendable]?
+if let screenName = UserDefaults.standard.string(forKey: screenKey) {
+    startPayload = ["screen_name": screenName]
+}
+
+do {
+    let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
+        forFlow: flow,
+        preferredLocales: Locale.preferredLanguages,
+        startPayload: startPayload
+    )
+    // present the flow with flowConfiguration
+} catch {
+    // handle the error
+}
+```
+
+Pour [afficher le flow](ios-present-paywalls), utilisez `flowConfiguration`. Obtenez une nouvelle configuration à chaque ouverture du flow, juste après avoir lu le nom sauvegardé. Le flow lit `startPayload` au moment où `getFlowConfiguration` crée la configuration, donc une configuration créée précédemment s'ouvre sur l'écran de ce moment-là.
+
+<FlowStartScreenFallback />
+
+## Vérifier l'écran de démarrage \{#verify-the-start-screen\}
+
+Ouvrez le flow avec le nom de l'écran. S'il s'ouvre sur son premier écran, vérifiez que :
+
+- Le nom dans votre application correspond exactement à celui du builder. Copiez-le avec **Copy name**.
+- Vous avez publié une nouvelle version du flow après avoir nommé l'écran.
+- Le flow ou la variante du test A/B reçue par l'utilisateur contient un écran portant ce nom.
+
+Avec **Send screen shown events** activé, la première action `adapty_screen_shown` après l'ouverture du flow porte le nom de l'écran sur lequel le flow s'est ouvert. Pour détecter un nom qui ne correspond à aucun écran, comparez-le avec le nom transmis par votre application et enregistrez toute différence.
+
+Lorsque le flow s'ouvre sur un écran ultérieur, les écrans précédents n'apparaissent pas et leurs actions ne s'exécutent pas. Les visites qui commencent sur un écran ultérieur n'ajoutent aucune vue du flow aux [métriques du flow](flow-start-screen#how-flow-metrics-count-these-visits). Avant de publier l'application, vérifiez [ce qui change lorsque le flow s'ouvre sur un écran ultérieur](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen), surtout si des écrans ultérieurs lisent des réponses ou des variables des écrans précédents.

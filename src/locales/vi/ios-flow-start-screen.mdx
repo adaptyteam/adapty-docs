@@ -1,0 +1,115 @@
+---
+title: "Mở một flow ở màn hình cụ thể trong iOS SDK"
+description: "Mở một flow ở bất kỳ màn hình nào được đặt tên, hoặc đưa người dùng trở lại màn hình họ đã dừng lại trong onboarding, với Adapty iOS SDK."
+metadataTitle: "Mở một flow ở màn hình cụ thể | iOS SDK | Tài liệu Adapty"
+---
+
+Ứng dụng của bạn có thể [mở flow ở bất kỳ màn hình nào](flow-start-screen), không chỉ màn hình đầu tiên. Ví dụ: ứng dụng có thể đưa người dùng thẳng đến màn hình chọn gói khi họ nhấn vào banner nâng cấp, hoặc đưa người dùng quay lại màn hình họ đã dừng trong onboarding. Ứng dụng của bạn truyền tên màn hình vào Adapty SDK khi tải flow.
+
+## Trước khi bắt đầu \{#before-you-start\}
+
+Bạn cần:
+
+- **Adapty iOS SDK 4.8.0 trở lên**: Các phiên bản cũ hơn sẽ mở mọi flow từ màn hình đầu tiên.
+- **Màn hình được đặt tên**: Đặt tên cho mỗi màn hình mà ứng dụng của bạn mở, tên nên thể hiện nội dung màn hình đó, ví dụ như `Plans`. Dùng cùng một tên trong mọi flow và mọi biến thể A/B test của placement. Xem [Đặt tên màn hình](flow-start-screen#name-the-screens).
+- **Phiên bản flow mới**: Sau khi đặt tên màn hình và bật **Send screen shown events**, hãy [xuất bản phiên bản mới](builder-save-publish#publish-a-flow) của flow. Phiên bản được xuất bản trước khi Adapty thêm tính năng này sẽ luôn mở từ màn hình đầu tiên và không gửi tên màn hình.
+- **Send screen shown events**: Để đưa người dùng trở lại màn hình họ đã dừng trong onboarding, hãy [bật cài đặt này](flow-start-screen#turn-on-send-screen-shown-events) trong **Flow settings**.
+
+## Lưu màn hình cuối cùng mà mỗi người dùng đã xem \{#save-the-last-screen-each-user-saw\}
+
+Để đưa người dùng trở lại màn hình mà họ đã dừng lại trong onboarding, hãy lưu tên của từng màn hình khi nó xuất hiện. Để mở một màn hình cố định, chẳng hạn như màn hình plans, bạn chỉ cần [Truyền tên màn hình vào SDK](#pass-the-screen-name-to-the-sdk).
+
+Khi bật **Send screen shown events**, ứng dụng của bạn sẽ nhận được [custom action](handle-paywall-actions#handle-custom-actions) `adapty_screen_shown` mỗi khi một màn hình xuất hiện, mà không cần thao tác chạm. Đối số duy nhất của nó, `screen_name`, chứa tên màn hình dưới dạng chuỗi. Hãy xử lý action này trước các custom action khác, để code bạn viết cho các nút bấm không chạy mỗi khi màn hình hiển thị. Lưu đối số `screen_name` của action này, không phải `instanceId` của [sự kiện `flow_screen_showed`](ios-flow-screen-views). `instanceId` là ID của màn hình, và flow không thể mở một màn hình bằng ID của nó.
+
+Trong các ví dụ, `screenKey` là một chuỗi mà ứng dụng của bạn tạo ra cho mỗi tổ hợp người dùng, flow và biến thể A/B test: mỗi biến thể có thể đặt tên màn hình khác nhau. Hãy tạo nó khi bạn fetch flow, và dùng cùng một key để lưu và đọc tên:
+
+```swift showLineNumbers title="Swift"
+let screenKey = "lastScreen.\(userId).\(flow.placement.id).\(flow.variationId)" // userId: your app's user ID
+```
+
+Khi người dùng hoàn tất onboarding, hãy xóa tên đã lưu để lần truy cập tiếp theo mở lại từ màn hình đầu tiên. Ví dụ, xóa nó sau khi mua hàng thành công, hoặc khi ứng dụng của bạn đánh dấu onboarding là hoàn tất sau khi flow đóng lại: `UserDefaults.standard.removeObject(forKey: screenKey)`. Đừng xóa nó trong handler `flow_screen_showed` của bạn: flow sẽ gửi `adapty_screen_shown` ngay sau sự kiện đó, và handler của bạn sẽ lưu tên lại một lần nữa.
+
+Trong SwiftUI, xử lý hành động trong closure `didPerformAction:`. Trong UIKit, implement [`flowController(_:didPerform:)`](ios-handling-events#user-actions). Handler của bạn thay thế handler mặc định, vì vậy nó tự đóng flow và mở URL:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="swiftui" label="SwiftUI" default>
+
+```swift showLineNumbers title="Swift"
+didPerformAction: { action in
+    switch action {
+    case let .custom(id, arguments) where id == "adapty_screen_shown":
+        if let screenName = arguments?["screen_name"] as? String {
+            UserDefaults.standard.set(screenName, forKey: screenKey)
+        }
+    case .close:
+        flowPresented = false
+    case let .openURL(url, _):
+        UIApplication.shared.open(url)
+    case .custom:
+        break // handle your other custom actions
+    }
+}
+```
+
+</TabItem>
+<TabItem value="uikit" label="UIKit">
+
+```swift showLineNumbers title="Swift"
+func flowController(_ controller: AdaptyFlowController, didPerform action: AdaptyUI.Action) {
+    switch action {
+    case let .custom(id, arguments) where id == "adapty_screen_shown":
+        if let screenName = arguments?["screen_name"] as? String {
+            UserDefaults.standard.set(screenName, forKey: screenKey)
+        }
+    case .close:
+        controller.dismiss(animated: true)
+    case let .openURL(url, _):
+        UIApplication.shared.open(url)
+    case .custom:
+        break // handle your other custom actions
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+## Truyền tên màn hình vào SDK \{#pass-the-screen-name-to-the-sdk\}
+
+Để mở flow ở một màn hình cụ thể, truyền tham số `startPayload` vào `AdaptyUI.getFlowConfiguration`. Đây là một dictionary với một khóa duy nhất là `screen_name`, có giá trị là tên màn hình dưới dạng chuỗi. Để mở một màn hình cố định, truyền tên của nó, ví dụ: `["screen_name": "Plans"]`. Để đưa người dùng quay lại màn hình họ đã dừng lại trong onboarding, truyền tên mà ứng dụng của bạn đã lưu.
+
+[Tải flow](get-pb-paywalls#fetch-flowpaywall) trước, rồi truyền nó vào `flow`. Ví dụ dưới đây đọc tên đã lưu bằng cùng `screenKey` với action handler:
+
+```swift showLineNumbers title="Swift"
+var startPayload: [String: any Sendable]?
+if let screenName = UserDefaults.standard.string(forKey: screenKey) {
+    startPayload = ["screen_name": screenName]
+}
+
+do {
+    let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
+        forFlow: flow,
+        preferredLocales: Locale.preferredLanguages,
+        startPayload: startPayload
+    )
+    // present the flow with flowConfiguration
+} catch {
+    // handle the error
+}
+```
+
+Để [hiển thị flow](ios-present-paywalls), hãy sử dụng `flowConfiguration`. Lấy cấu hình mới mỗi khi mở flow, ngay sau khi đọc tên đã lưu. Flow đọc `startPayload` khi `getFlowConfiguration` tạo cấu hình, vì vậy cấu hình được tạo trước đó sẽ mở màn hình từ thời điểm đó.
+
+<FlowStartScreenFallback />
+
+## Xác minh màn hình bắt đầu \{#verify-the-start-screen\}
+
+Mở flow bằng tên màn hình. Nếu flow mở đúng màn hình đầu tiên, hãy kiểm tra:
+
+- Tên trong app của bạn phải khớp hoàn toàn với tên trong builder. Dùng **Copy name** để sao chép chính xác.
+- Bạn đã publish phiên bản flow mới sau khi đặt tên cho màn hình.
+- Flow hoặc biến thể A/B test mà người dùng nhận được có màn hình với tên này.
+
+Khi bật **Send screen shown events**, hành động `adapty_screen_shown` đầu tiên sau khi flow mở sẽ chứa tên của màn hình mà flow đã mở ra. Để phát hiện tên không khớp với bất kỳ màn hình nào, hãy so sánh với tên mà app của bạn đã truyền vào và ghi log những trường hợp không khớp.
+
+Khi flow mở ở màn hình sau, các màn hình trước đó sẽ không hiển thị và các hành động của chúng cũng không được thực thi. Các lượt truy cập bắt đầu từ màn hình sau sẽ không tính vào [chỉ số flow](flow-start-screen#how-flow-metrics-count-these-visits). Trước khi phát hành ứng dụng, hãy xem lại [những gì thay đổi khi flow mở ở màn hình sau](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen), đặc biệt nếu các màn hình sau đọc câu trả lời hoặc biến từ các màn hình trước.

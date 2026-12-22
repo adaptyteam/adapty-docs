@@ -1,0 +1,151 @@
+---
+title: "Abrir un flow en una pantalla específica en React Native SDK"
+description: "Abre un flow en cualquiera de sus pantallas con nombre, o devuelve a los usuarios a la pantalla donde dejaron el onboarding, con el SDK de Adapty para React Native."
+metadataTitle: "Abrir un flow en una pantalla específica | React Native SDK | Documentación de Adapty"
+---
+
+Tu app puede [abrir un flow en cualquiera de sus pantallas](flow-start-screen), no solo en la primera. Por ejemplo, puede llevar a los usuarios directamente a la pantalla de planes cuando pulsan un banner de actualización, o devolverlos a la pantalla donde dejaron el onboarding. Tu app pasa el nombre de la pantalla al SDK de Adapty al crear la vista del flow.
+
+## Antes de empezar \{#before-you-start\}
+
+Necesitas:
+
+- **Adapty React Native SDK 4.8.0 o posterior**: Las versiones anteriores abren cada flow en su primera pantalla.
+- **Pantallas con nombre**: Asigna un nombre a cada pantalla que tu app abra, que indique qué muestra, como `Plans`. Usa el mismo nombre en cada flow y variante A/B del placement. Consulta [Nombrar las pantallas](flow-start-screen#name-the-screens).
+- **Una nueva versión del flow**: Después de nombrar las pantallas y activar **Send screen shown events**, [publica una nueva versión](builder-save-publish#publish-a-flow) del flow. Una versión publicada antes de que Adapty añadiera esta función siempre abre en la primera pantalla y no envía nombres de pantalla.
+- **Send screen shown events**: Para que los usuarios vuelvan a la pantalla donde dejaron el onboarding, [activa el ajuste](flow-start-screen#turn-on-send-screen-shown-events) en **Flow settings**.
+
+## Guarda la última pantalla que vio cada usuario \{#save-the-last-screen-each-user-saw\}
+
+Para devolver a los usuarios a la pantalla donde dejaron el onboarding, guarda el nombre de cada pantalla a medida que aparece. Para abrir una pantalla fija, como la pantalla de planes, solo necesitas [Pasar el nombre de la pantalla al SDK](#pass-the-screen-name-to-the-sdk).
+
+Con **Send screen shown events** activado, tu app recibe la [acción personalizada](react-native-handle-paywall-actions#handle-custom-actions) `adapty_screen_shown` cada vez que aparece una pantalla, sin necesidad de ningún toque. Su único argumento, `screen_name`, contiene el nombre de la pantalla como cadena de texto. Gestiona esta acción antes que el resto de tus acciones personalizadas, para que el código que escribiste para los toques de botones no se ejecute en cada pantalla. Guarda el argumento `screen_name` de esta acción, no el `instanceId` del [evento `flow_screen_showed`](react-native-flow-screen-views). `instanceId` es el ID de la pantalla, y el flow no puede abrir una pantalla por su ID.
+
+En los ejemplos, `screenKey` es una cadena que tu app construye para cada combinación de usuario, flow y variante de prueba A/B: cada variante puede nombrar sus pantallas de forma diferente. Constrúyela al obtener el flow y usa la misma clave para guardar y leer el nombre:
+
+```typescript showLineNumbers title="React Native"
+const screenKey = `lastScreen.${userId}.${flow.placement.id}.${flow.variationId}`; // userId: your app's user ID
+```
+
+Cuando el usuario complete el onboarding, elimina el nombre guardado para que la próxima visita comience en la primera pantalla. Por ejemplo, elimínalo después de una compra exitosa, o cuando tu app marque el onboarding como finalizado al cerrarse el flow: `removeScreenName(screenKey); // tu función, por ejemplo con AsyncStorage`. No lo elimines en tu manejador `onAnalytics` para `flow_screen_showed`: el flow envía `adapty_screen_shown` justo después de ese evento, y tu manejador guardará el nombre de nuevo.
+
+Añade una rama para `adapty_screen_shown` en tu manejador `onCustomAction`. Mantén el manejador síncrono: un manejador `async` devuelve una Promise, lo que cierra un flow modal.
+
+<Tabs groupId="presentation-method" queryString>
+<TabItem value="platform" label="React component" default>
+
+```typescript showLineNumbers title="React Native (TSX)"
+
+// inside your component:
+const onCustomAction = useCallback<FlowEventHandlers['onCustomAction']>(
+  (actionId, args) => {
+    if (actionId === 'adapty_screen_shown') {
+      if (typeof args.screen_name === 'string') {
+        saveScreenName(screenKey, args.screen_name).catch(() => {}); // your async function, e.g. with AsyncStorage; don't await it
+      }
+      return;
+    }
+    // handle your other custom actions
+  },
+  [screenKey],
+);
+```
+
+Pasa `onCustomAction` a la prop `onCustomAction` de `AdaptyFlowView`, como se indica en [Pasa el nombre de pantalla al SDK](#pass-the-screen-name-to-the-sdk).
+
+</TabItem>
+<TabItem value="standalone" label="Modal presentation">
+
+Configura los manejadores en el `view` que devuelve [`createFlowView`](#pass-the-screen-name-to-the-sdk), antes de llamar a `view.present()`:
+
+```typescript showLineNumbers title="React Native"
+const unsubscribe = view.setEventHandlers({
+  onCustomAction(actionId, args) {
+    if (actionId === 'adapty_screen_shown') {
+      if (typeof args.screen_name === 'string') {
+        saveScreenName(screenKey, args.screen_name).catch(() => {}); // your async function, e.g. with AsyncStorage; don't await it
+      }
+      return false; // keep the flow open
+    }
+    // handle your other custom actions
+  },
+});
+```
+
+</TabItem>
+</Tabs>
+
+## Pasar el nombre de pantalla al SDK \{#pass-the-screen-name-to-the-sdk\}
+
+Para abrir el flow en una pantalla específica, pasa el parámetro `startPayload` en los parámetros de la vista. Es un objeto con una clave, `screen_name`, cuyo valor es el nombre de la pantalla como cadena de texto. Para abrir una pantalla fija, pasa su nombre, por ejemplo `{ screen_name: 'Plans' }`. Para devolver a los usuarios a la pantalla donde dejaron el onboarding, pasa el nombre que guardó tu app. Para abrir la primera pantalla, omite `startPayload` o pasa `undefined`: `null` falla con `encodingFailed`.
+
+Con el componente `AdaptyFlowView`, los parámetros se pasan mediante su prop `params`. Con `createFlowView`, se pasan como segundo argumento.
+
+<Tabs groupId="presentation-method" queryString>
+<TabItem value="platform" label="React component" default>
+
+Renderiza el componente solo después de que tu app haya leído el nombre guardado. Si el componente se renderiza primero, el flow se abre en la primera pantalla y tu handler sobreescribe el nombre guardado.
+
+```typescript showLineNumbers title="React Native (TSX)"
+
+// inside your component:
+const [savedScreenName, setSavedScreenName] = useState<string | null>();
+
+useEffect(() => {
+  loadScreenName(screenKey).then(setSavedScreenName); // your function, e.g. with AsyncStorage: a string or null
+}, [screenKey]);
+
+if (savedScreenName === undefined) {
+  return null; // or your loading view
+}
+
+return (
+  <AdaptyFlowView
+    flow={flow}
+    params={{
+      preferredLocales: getDeviceLanguages(), // your function, e.g. ['pt-BR', 'en']
+      startPayload: savedScreenName ? { screen_name: savedScreenName } : undefined,
+    }}
+    style={{ flex: 1 }}
+    onCustomAction={onCustomAction}
+  />
+);
+```
+
+Si los `params` de un `AdaptyFlowView` montado cambian, el componente recrea la vista del flow y el flow vuelve a empezar. Con este código, el handler solo escribe en el almacenamiento, por lo que `params` no cambian mientras el flow está abierto.
+
+</TabItem>
+<TabItem value="standalone" label="Modal presentation">
+
+```typescript showLineNumbers title="React Native"
+
+try {
+  const savedScreenName = await loadScreenName(screenKey); // your function, e.g. with AsyncStorage
+
+  const view = await createFlowView(flow, {
+    preferredLocales: getDeviceLanguages(), // your function, e.g. ['pt-BR', 'en']
+    startPayload: savedScreenName ? { screen_name: savedScreenName } : undefined,
+  });
+  // set the event handlers with your onCustomAction handler
+  await view.present();
+} catch (error) {
+  // handle the error
+}
+```
+
+</TabItem>
+</Tabs>
+
+<FlowStartScreenFallback />
+
+## Verifica la pantalla de inicio \{#verify-the-start-screen\}
+
+Abre el flow con el nombre de la pantalla. Si se abre en su primera pantalla, asegúrate de que:
+
+- El nombre en tu app coincide exactamente con el builder. Cópialo con **Copy name**.
+- Publicaste una nueva versión del flow después de nombrar la pantalla.
+- El flow o la variante de la prueba A/B que recibe el usuario tiene una pantalla con ese nombre.
+
+Con **Send screen shown events** activado, la primera acción `adapty_screen_shown` tras abrir el flow tiene el nombre de la pantalla en la que se abrió. Para detectar un nombre que no corresponde a ninguna pantalla, compáralo con el nombre que pasó tu app y registra cualquier discrepancia.
+
+Cuando el flow se abre en una pantalla posterior, las pantallas anteriores no aparecen y sus acciones no se ejecutan. Las visitas que comienzan en una pantalla posterior no añaden ninguna visualización del flow a las [métricas del flow](flow-start-screen#how-flow-metrics-count-these-visits). Antes de publicar la aplicación, revisa [qué cambia cuando el flow se abre en una pantalla posterior](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen), especialmente si las pantallas posteriores leen respuestas o variables de pantallas anteriores.

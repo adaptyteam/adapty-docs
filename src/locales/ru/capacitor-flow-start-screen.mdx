@@ -1,0 +1,80 @@
+---
+title: "Открыть флоу на определённом экране в Capacitor SDK"
+description: "Откройте флоу на любом из его именованных экранов или верните пользователей на экран, где они прервали онбординг, с помощью Adapty Capacitor SDK."
+metadataTitle: "Открыть флоу на определённом экране | Capacitor SDK | Документация Adapty"
+---
+
+Ваше приложение может [открывать флоу с любого экрана](flow-start-screen), а не только с первого. Например, можно сразу переводить пользователей на экран выбора тарифа при нажатии на баннер обновления или возвращать их на тот экран онбординга, на котором они остановились. Приложение передаёт название экрана в Adapty SDK при создании представления флоу.
+
+## Прежде чем начать \{#before-you-start\}
+
+Вам понадобится:
+
+- **Adapty Capacitor SDK 4.8.0 или выше**: более ранние версии всегда открывают флоу с первого экрана.
+- **Именованные экраны**: задайте каждому экрану, который приложение открывает, имя, отражающее его содержимое, например `Plans`. Используйте одно и то же имя во всех флоу и вариантах A/B-теста этого плейсмента. См. [Назвать экраны](flow-start-screen#name-the-screens).
+- **Новая версия флоу**: после того как вы назвали экраны и включили **Send screen shown events**, [опубликуйте новую версию](builder-save-publish#publish-a-flow) флоу. Версия, опубликованная до добавления этой функции, всегда открывается с первого экрана и не отправляет имена экранов.
+- **Send screen shown events**: чтобы возвращать пользователей на экран, где они остановились в онбординге, [включите эту настройку](flow-start-screen#turn-on-send-screen-shown-events) в **Flow settings**.
+
+## Сохраняйте последний просмотренный экран \{#save-the-last-screen-each-user-saw\}
+
+Чтобы вернуть пользователя к экрану, на котором он остановился в онбординге, сохраняйте название каждого экрана по мере его появления. Чтобы открыть фиксированный экран, например экран с тарифными планами, достаточно [передать имя экрана в SDK](#pass-the-screen-name-to-the-sdk).
+
+При включённом параметре **Send screen shown events** ваше приложение получает [пользовательское действие](capacitor-handle-paywall-actions#handle-custom-actions) `adapty_screen_shown` каждый раз, когда появляется экран, — без нажатия. Его единственный аргумент, `screen_name`, содержит название экрана в виде строки. Обрабатывайте это действие до остальных пользовательских действий, чтобы код, написанный для нажатий кнопок, не выполнялся при каждом появлении экрана. Сохраняйте аргумент `screen_name` этого действия, а не `instanceId` из [события `flow_screen_showed`](capacitor-flow-screen-views). `instanceId` — это идентификатор экрана, и флоу не может открыть экран по его идентификатору.
+
+В примерах `screenKey` — это строка, которую приложение формирует для каждой комбинации пользователя, флоу и варианта A/B-теста: в каждом варианте экраны могут называться по-разному. Формируйте её при получении флоу и используйте тот же ключ для сохранения и чтения названия:
+
+```typescript showLineNumbers title="Capacitor"
+const screenKey = `lastScreen.${userId}.${flow.placement.id}.${flow.variationId}`; // userId: your app's user ID
+```
+
+Когда пользователь завершает онбординг, удалите сохранённое имя экрана, чтобы при следующем визите онбординг открывался с первого экрана. Например, удалите его после успешной покупки или когда ваше приложение отмечает онбординг как завершённый после закрытия флоу: `removeScreenName(screenKey); // ваша функция, например, через Capacitor Preferences`. Не удаляйте его в обработчике `onAnalytics` для события `flow_screen_showed`: флоу отправляет `adapty_screen_shown` сразу после этого события, и обработчик снова сохранит имя.
+
+Добавьте ветку для `adapty_screen_shown` в обработчик `onCustomAction`. Обработчик должен быть синхронным: `async`-обработчик возвращает Promise, что закрывает флоу. Устанавливайте обработчики на объект `view`, который возвращает [`createFlowView`](#pass-the-screen-name-to-the-sdk), до вызова `view.present()`:
+
+```typescript showLineNumbers title="Capacitor"
+const unsubscribe = await view.setEventHandlers({
+  onCustomAction(actionId, args) {
+    if (actionId === 'adapty_screen_shown') {
+      if (typeof args.screen_name === 'string') {
+        saveScreenName(screenKey, args.screen_name).catch(() => {}); // your async function, e.g. with Capacitor Preferences; don't await it
+      }
+      return false; // keep the flow open
+    }
+    // handle your other custom actions
+  },
+});
+```
+
+## Передача имени экрана в SDK \{#pass-the-screen-name-to-the-sdk\}
+
+Чтобы открыть флоу на определённом экране, передайте параметр `startPayload` в `createFlowView`. Это объект с одним ключом `screen_name`, значение которого — имя экрана в виде строки. Чтобы открыть фиксированный экран, передайте его имя, например `{ screen_name: 'Plans' }`. Чтобы вернуть пользователя на экран, где он прервал онбординг, передайте имя, которое ваше приложение сохранило ранее. Чтобы открыть первый экран, не передавайте `startPayload` или передайте `undefined`: значение `null` вызовет ошибку `encodingFailed`.
+
+```typescript showLineNumbers title="Capacitor"
+
+try {
+  const savedScreenName = await loadScreenName(screenKey); // your function, e.g. with Capacitor Preferences
+
+  const view = await createFlowView(flow, {
+    preferredLocales: [...navigator.languages],
+    startPayload: savedScreenName ? { screen_name: savedScreenName } : undefined,
+  });
+  // set the event handlers with your onCustomAction handler
+  await view.present();
+} catch (error) {
+  // handle the error
+}
+```
+
+<FlowStartScreenFallback />
+
+## Проверьте начальный экран \{#verify-the-start-screen\}
+
+Откройте флоу с именем экрана. Если он открывается на первом экране, убедитесь, что:
+
+- Имя в приложении совпадает с именем в билдере. Скопируйте его с помощью **Copy name**.
+- Вы опубликовали новую версию флоу после того, как назвали экран.
+- Флоу или вариант A/B-теста, который видит пользователь, содержит экран с этим именем.
+
+При включённом **Send screen shown events** первое действие `adapty_screen_shown` после открытия флоу содержит имя экрана, с которого флоу открылся. Чтобы отловить имя, которого нет ни у одного экрана, сравните его с именем, переданным из приложения, и зафиксируйте несовпадение.
+
+Когда флоу открывается с более позднего экрана, предшествующие экраны не отображаются и их действия не выполняются. Посещения, начинающиеся с более позднего экрана, не добавляют просмотр флоу в [метрики флоу](flow-start-screen#how-flow-metrics-count-these-visits). Перед выпуском приложения ознакомьтесь с тем, [что меняется, когда флоу открывается с более позднего экрана](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen), — особенно если более поздние экраны используют ответы или переменные с предыдущих экранов.
