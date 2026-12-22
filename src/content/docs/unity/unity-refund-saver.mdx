@@ -1,0 +1,90 @@
+---
+title: "Refund Saver in Unity SDK"
+description: "Report each user's data-sharing consent and refund preference to Adapty Refund Saver from your Unity app, and read the values that Adapty stored."
+metadataTitle: "Refund Saver | Unity SDK | Adapty Docs"
+---
+
+[Refund Saver](refund-saver) answers refund requests from the App Store and Google Play for you. On iOS, your Unity app can send Adapty two values for each user and read them back:
+
+- **Consent to share data**: Whether Adapty may send the user's purchase data to Apple. Without consent, Refund Saver doesn't answer the user's App Store refund requests.
+- **Refund preference**: What Adapty recommends to the store when the user requests a refund. When set, the user's preference replaces the store's refund preference from the Dashboard.
+
+Send these values from your app code when the user makes a choice in your app, such as an answer to a consent prompt. To set one default for all users, use the [Refund Saver](https://app.adapty.io/refund-saver) section in the Adapty Dashboard. For example, to refund only the unspent part of every [virtual currency](unity-virtual-currency-balance) pack, set the App Store default to **Grant prorated refund**. A per-user value isn't needed for that.
+
+The methods on this page work on iOS only. On Android, they send nothing to Adapty and complete without an error, and `GetServerRefundSaverSettings` returns `null`. A refund preference that the app sends from an iOS device still applies to the user's Google Play requests.
+
+## Before you start
+
+- [Turn on Refund Saver](refund-saver#turn-on-refund-saver) and complete the [App Store prerequisites](refund-saver#app-store).
+- Choose how you [obtain user consent](refund-saver#obtain-user-consent), and set the matching default consent policy in the Dashboard.
+- Use Adapty Unity SDK 3.3.0 or later to send consent and preferences. Adapty Unity SDK 4.8.0 or later is required to set **Grant prorated refund** for a user and to read the stored values.
+
+## Report a user's consent
+
+When the user answers your consent prompt, send the answer to Adapty. Adapty saves it to the user's profile, so send it once for each change:
+
+```csharp showLineNumbers
+// false if the user denies or revokes consent
+Adapty.UpdateAppStoreCollectingRefundDataConsent(true, (error) => {
+  if (error != null) {
+    // handle the error
+  }
+});
+```
+
+For users with no recorded consent, Refund Saver follows the [default consent policy](refund-saver#set-the-default-consent-policy). Consent applies to the App Store only: Google Play refund reviews involve no personal data and require no consent.
+
+## Set a refund preference for a user
+
+To change what Adapty recommends for one user's refund requests, call `UpdateAppStoreRefundPreference`:
+
+```csharp showLineNumbers
+Adapty.UpdateAppStoreRefundPreference(AdaptyRefundPreference.Grant, (error) => {
+  if (error != null) {
+    // handle the error
+  }
+});
+```
+
+The preference applies to the user's requests on both the App Store and Google Play. Each value matches an option of the **Refund request preference** setting on the user's [profile](refund-saver#set-refund-behavior-for-a-specific-user-in-the-dashboard):
+
+| Value | Dashboard option | Adapty's answer to the store |
+|:------|:-----------------|:-----------------------------|
+| `AdaptyRefundPreference.Grant` | Grant refund | Asks the store to grant the refund. |
+| `AdaptyRefundPreference.Decline` | Decline refund | Asks the store to decline the refund. |
+| `AdaptyRefundPreference.GrantProrated` | Grant prorated refund | Asks Apple to refund only the unconsumed part of the purchase. Requires Adapty Unity SDK 4.8.0 or later. Google Play has no prorated refunds, so on Google Play, Adapty sends no preference. |
+| `AdaptyRefundPreference.NoPreference` | No preference | Follows the store's refund preference from the Dashboard. To return a user to the store's preference, send this value. |
+
+A `null` preference fails with the `WrongParam` error on every platform.
+
+:::note
+From Adapty Unity SDK 4.8.0, `AdaptyRefundPreference` is a class, not an enum. This lets Adapty add values without an SDK update. `UpdateAppStoreRefundPreference(AdaptyRefundPreference.Grant, …)` compiles as before. A `switch` with `case AdaptyRefundPreference.Grant:` doesn't compile: compare values with `==`, or switch on `RawValue`. Casts between `AdaptyRefundPreference` and `int` don't compile either.
+:::
+
+## Read the stored values
+
+To read the consent and the refund preference that Adapty stored for the current user, call `GetServerRefundSaverSettings`. For example, after a reinstall or on a new device, the app has no local record of the user's consent. To find out whether to show your consent prompt, read the stored value:
+
+```csharp showLineNumbers
+Adapty.GetServerRefundSaverSettings((settings, error) => {
+  if (error != null) {
+    // handle the error
+    return;
+  }
+
+  // settings is null on Android
+  if (settings != null && settings.CollectingRefundDataConsent == null) {
+    // no consent recorded for this user: show your consent prompt
+  }
+});
+```
+
+On iOS, the method returns an `AdaptyRefundSaverSettings` object:
+
+| Property | Type | Value |
+|:---------|:-----|:------|
+| `CollectingRefundDataConsent` | `bool?` | The user's consent: `true` if the user gave it, `false` if the user denied it, `null` if no consent is recorded. |
+| `AppDefaultCollectingRefundDataConsent` | `bool` | The consent that Adapty assumes for a user with no recorded consent: `true` with the **Opt-out** default consent policy, `false` with **Opt-in**. |
+| `RefundPreference` | `AdaptyRefundPreference` | The user's refund preference. `AdaptyRefundPreference.NoPreference` if it was never set. A stored **Grant prorated refund** comes back as `AdaptyRefundPreference.Grant`, so to tell the two apart, keep your own record of the value your app sent. |
+
+Adapty stores each value that your app sends at least 15 minutes after the SDK sends it. Until then, `GetServerRefundSaverSettings` returns the previous values. So right after the user changes their answer, use the value your app sent, not the stored one.
