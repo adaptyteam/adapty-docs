@@ -78,8 +78,9 @@ Anchors the dashboard links to. Keep them when you rename a heading: `ab-tests#a
   `results-and-metrics` (dashboard: P2BB and p-value), `predictions-in-ab-tests` (ai-advisory zone: Predicted P2BB)
   and `developer-cli-ab-tests` (agent-tooling zone: the codes in the table legend, `--json` and `--csv`). A new or
   changed reason moves all three. `developer-cli-placements` (agent-tooling zone) carries the same codes for the A/B
-  arms of a placement tree in `--json`, with the only table of the predicted P2BB codes; it moves with them. A flow
-  test's page predicts from the test's whole life, not the selected range (checked 2026-12-21). The dashboard's own P2BB tooltip and the "We've updated how P2BB…" notice are
+  arms of a placement tree in `--json`, with the only table of the predicted P2BB codes; it moves with them. A regular flow
+  test's page predicts from the test's whole life, not the selected range. On the page of a paywall or crossplacement
+  test, a range or filter that leaves no arm with a P2BB empties the prediction too (checked 2026-12-21). The dashboard's own P2BB tooltip and the "We've updated how P2BB…" notice are
   dashboard texts in the dashboard map: they change with a map pull, never by hand.
 - **The run/stop/edit behaviour in `run_stop_ab_tests` has a terminal twin in `developer-cli-ab-tests` (agent-tooling zone), added 2026-10-23.** A change to what a start, stop or Modify does (who moves into the test, the three stop options, archive rules) moves both; the CLI page states it from `adapty-cli` source, the dashboard page from the UI. Every article in the A/B tests sidebar category except `results-and-metrics` (`ab-tests`, `ab-test-types`, `run_stop_ab_tests`, `ab-test-no-paywall-variants`, `maths-behind-it`) carries the same `:::tip` before its first heading, linking the CLI and skill pages; a new article in the category gets it too. `results-and-metrics` has none by request (2026-10-23), when the CLI read no results. Since CLI 0.18.0 it does (`ab-tests metrics`), and `results-and-metrics` links those commands in its intro instead of a tip (checked 2026-12-21).
 
