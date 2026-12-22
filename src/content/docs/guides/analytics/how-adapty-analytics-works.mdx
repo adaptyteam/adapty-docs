@@ -139,7 +139,7 @@ On revenue-related charts, you can select how Adapty calculates revenue:
 
 ### Commissions
 
-Stores deduct a commission from each transaction. For App Store and Google Play transactions, Adapty applies the commission rate that matches the store, store country, purchase date, and subscription age. For Stripe, Paddle, and custom store transactions, Adapty deducts the [fee that comes with the purchase, or a default fee](#stripe-paddle-and-custom-stores).
+Stores deduct a commission from each transaction. For App Store and Google Play transactions, Adapty applies the commission rate that matches the store, store country, purchase date, and time since the original purchase. For some one-time Google Play purchases, the commission also depends on when the user installed the app. For Stripe, Paddle, and custom store transactions, Adapty deducts the [fee that comes with the purchase, or a default fee](#stripe-paddle-and-custom-stores).
 
 Adapty can't detect membership in a reduced commission program. If your organization is enrolled in one, add the membership period to your Adapty settings:
 
@@ -167,7 +167,7 @@ Adapty applies these rates to App Store transactions. The reduced rate applies t
 - For Japan and Brazil, Apple splits each rate into a commission and a 5% payment processing fee. Adapty deducts both, so the table shows their sum.
 - Adapty doesn't know about membership in the Mini Apps Partner Program or the Video Partner Program, and applies the standard rate to these transactions.
 
-Adapty selects the rate by the store country: the country of the App Store where the purchase was made. This is the country of the buyer's Apple account, where the buyer pays. The user's location and IP address don't affect the rate. For example, a user with a US Apple account who subscribes while in Germany makes a purchase in the US App Store, so Adapty applies the 30% rate, not the 26% European Union rate.
+Adapty selects the rate by the store country: the country of the App Store where the purchase was made. This is the country of the buyer's Apple account, where the buyer pays. When Adapty knows the store country, the user's location and IP address don't affect the rate. For example, a user with a US Apple account who subscribes while in Germany makes a purchase in the US App Store, so Adapty applies the 30% rate, not the 26% European Union rate.
 
 :::note
 Sometimes Adapty doesn't know a user's store country. For these purchases, analytics and integrations use different fallbacks:
@@ -205,23 +205,23 @@ For the authoritative tax rules, refer to the App Store and Google Play document
 
 For Stripe, Paddle, and custom store purchases, Adapty deducts the fee and tax that come with each purchase. Adapty receives them from these sources:
 
-- **Stripe integration**: Adapty reads the Stripe fee of each subscription payment, and the tax when the Stripe invoice has a tax amount. See [Net revenue and tax](stripe#net-revenue-and-tax) in the Stripe article.
+- **Stripe integration**: Adapty reads the Stripe fee and tax of subscription payments. For one-time purchases, Adapty deducts the default fee and no tax. See [Net revenue and tax](stripe#net-revenue-and-tax) in the Stripe article.
 - **Paddle integration**: Adapty reads the Paddle fee and the tax of each payment.
-- **Server-side API**: Your backend sends the fee and the tax in `price.fee_amount` and `price.tax_amount` of a [Set transaction](api-adapty/operations/setTransaction) request. Adapty applies the rules of the store that the request names in its `store` parameter. For `app_store`, `play_store`, `stripe`, and `paddle`, these are the same rules as for purchases that Adapty receives from that store directly. For App Store and Google Play purchases, Adapty doesn't use the fee and tax: it applies the store's [commission rates](#commissions) and Adapty's own [tax estimate](#taxes).
+- **Server-side API**: For Stripe, Paddle, and custom stores, your backend can report the fee and tax in a [Set transaction](api-adapty/operations/setTransaction) request. Adapty uses `price.fee_amount` to calculate proceeds and `price.tax_amount` to calculate net revenue. If `store` is `app_store` or `play_store`, Adapty uses the store's [commission rates](#commissions) and its own [tax estimate](#taxes) instead.
 
-When a purchase comes without a fee, Adapty deducts the default fee of its store. When it comes without tax, Adapty deducts no tax.
+When a purchase comes without a fee amount, Adapty deducts the default fee of its store. A fee amount of `0` means no fee. When a purchase comes without a tax amount, Adapty deducts no tax.
 
 | Store | Default fee |
 | --- | --- |
-| Custom store | 30% of the price. For a subscription, 15% after its first year (364 days from the original purchase). |
+| Custom store | 30% of the price, or 15% for renewals 364 days or more after the original purchase. |
 | Stripe | 4.5% of the price |
 | Paddle | No fee |
 
 For a purchase that your backend reports with Set transaction, Adapty keeps the fee and tax of the first request for the transaction. A later request at the same price and currency doesn't change them, so a purchase reported without them keeps the default fee and no tax.
 
-In charts and in integration events, Adapty deducts the same fee and tax from Stripe, Paddle, and custom store purchases. Integration events don't report this tax separately. Adapty excludes it from `net_revenue_usd` and `net_revenue_local`, and sends `0` in `tax_amount_usd` and `tax_amount_local`.
+For Stripe, Paddle, and custom stores, Adapty uses the reported fee and tax in both charts and integration events. Integration events don't report this tax separately. Adapty excludes it from `net_revenue_usd` and `net_revenue_local`, and sends `0` in `tax_amount_usd` and `tax_amount_local`.
 
-When Paddle refunds a payment, it keeps its fee and returns the tax. A refund of a payment from the Paddle integration subtracts the refunded amount from proceeds, and that amount without its tax from net revenue. So after a full refund, proceeds and net revenue both keep a loss equal to the Paddle fee. For example, a 100.00 EUR payment with a 5.50 fee and 16.67 tax adds 94.50 to proceeds and 77.83 to net revenue. Its full refund subtracts 100.00 from proceeds and 83.33 from net revenue, so both totals come to −5.50.
+When Paddle refunds a payment, it keeps its fee and returns the tax. A refund of a payment from the Paddle integration subtracts the refunded amount from proceeds, and that amount without its tax from net revenue. After a full refund, proceeds and net revenue both keep a loss approximately equal to the Paddle fee. For example, a 100.00 EUR payment with a 5.50 fee and 16.67 tax adds 94.50 to proceeds and 77.83 to net revenue. Its full refund subtracts 100.00 from proceeds and 83.33 from net revenue, so both totals come to −5.50.
 
 ## Troubleshooting
 
