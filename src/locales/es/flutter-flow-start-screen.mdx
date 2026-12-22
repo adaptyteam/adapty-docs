@@ -1,0 +1,131 @@
+---
+title: "Abrir un flow en una pantalla específica en Flutter SDK"
+description: "Abre un flow en cualquiera de sus pantallas con nombre, o devuelve a los usuarios a la pantalla donde dejaron el onboarding, con el SDK de Flutter de Adapty."
+metadataTitle: "Abrir un flow en una pantalla específica | Flutter SDK | Documentación de Adapty"
+---
+
+Tu app puede [abrir un flow en cualquiera de sus pantallas](flow-start-screen), no solo en la primera. Por ejemplo, tu app puede llevar a los usuarios directamente a la pantalla de planes cuando pulsen un banner de actualización, o devolverlos a la pantalla donde dejaron el onboarding. Tu app pasa el nombre de la pantalla al SDK de Adapty cuando crea la vista del flow.
+
+## Antes de empezar \{#before-you-start\}
+
+Necesitas:
+
+- **Adapty Flutter SDK 4.8.0 o posterior**: Las versiones anteriores abren todos los flows en su primera pantalla.
+- **Pantallas con nombre**: Asigna un nombre a cada pantalla que tu app abra, que indique qué muestra, como `Plans`. Usa el mismo nombre en todos los flows y variantes de prueba A/B del placement. Consulta [Nombrar las pantallas](flow-start-screen#name-the-screens).
+- **Una nueva versión del flow**: Después de nombrar las pantallas y activar **Send screen shown events**, [publica una nueva versión](builder-save-publish#publish-a-flow) del flow. Una versión publicada antes de que Adapty añadiera esta función siempre se abre en la primera pantalla y no envía nombres de pantalla.
+- **Send screen shown events**: Para que los usuarios vuelvan a la pantalla donde dejaron el onboarding, [activa esta opción](flow-start-screen#turn-on-send-screen-shown-events) en **Flow settings**.
+
+## Guarda la última pantalla que vio cada usuario \{#save-the-last-screen-each-user-saw\}
+
+Para devolver a los usuarios a la pantalla donde dejaron el onboarding, guarda el nombre de cada pantalla a medida que aparece. Para abrir una pantalla fija, como la pantalla de planes, solo necesitas [Pasar el nombre de la pantalla al SDK](#pass-the-screen-name-to-the-sdk).
+
+Con **Send screen shown events** activado, tu app recibe la [acción personalizada](flutter-handle-paywall-actions#handle-custom-actions) `adapty_screen_shown` cada vez que aparece una pantalla, sin necesidad de ningún toque. Su único argumento, `screen_name`, contiene el nombre de la pantalla como cadena de texto. Gestiona esta acción antes que el resto de tus acciones personalizadas, para que el código que escribiste para los toques de botones no se ejecute en cada pantalla. Guarda el argumento `screen_name` de esta acción, no el `instanceId` del [evento `flow_screen_showed`](flutter-flow-screen-views). `instanceId` es el ID de la pantalla, y el flow no puede abrir una pantalla por su ID.
+
+En los ejemplos, `screenKey` construye una cadena para cada combinación de usuario, flow y variante de prueba A/B: cada variante puede nombrar sus pantallas de forma diferente. Tu observer de eventos de flows gestiona todos los flows, así que convierte `screenKey` en una función y usa la misma clave para guardar y leer el nombre:
+
+```dart showLineNumbers title="Flutter"
+String screenKey(String placementId, String variationId) =>
+    'lastScreen.$userId.$placementId.$variationId'; // userId: ID de usuario de tu app
+```
+
+Cuando el usuario complete el onboarding, elimina el nombre guardado para que la siguiente visita empiece en la primera pantalla. Por ejemplo, elimínalo tras una compra exitosa, o cuando tu app marque el onboarding como completado una vez que el flow se cierre: `removeScreenName(screenKey(flow.placement.id, flow.variationId)); // your function`. No lo elimines en tu manejador de `flow_screen_showed`: el flow envía `adapty_screen_shown` justo después de ese evento, y tu manejador guardará el nombre de nuevo.
+
+Añade este código en `flowViewDidPerformAction` del observador de eventos de tus flows. Para otras acciones, llama a `super.flowViewDidPerformAction`: la implementación por defecto cierra el flow y abre URLs. El observador también recibe las acciones de los flows en `AdaptyUIFlowPlatformView`, así que no configures `onDidPerformAction` para este. Si lo configuras, el SDK ya no abrirá URLs para ese flow.
+
+```dart showLineNumbers title="Flutter"
+@override
+void flowViewDidPerformAction(AdaptyUIFlowView view, AdaptyUIAction action) {
+  if (action case CustomAction(action: 'adapty_screen_shown', :final arguments)) {
+    final screenName = arguments?['screen_name'];
+    if (screenName is String) {
+      saveScreenName(screenKey(view.placementId, view.variationId), screenName); // your function, e.g. with shared_preferences
+    }
+    return;
+  }
+  // handle your other custom actions
+  super.flowViewDidPerformAction(view, action); // closes the flow and opens URLs
+}
+```
+
+## Pasa el nombre de pantalla al SDK \{#pass-the-screen-name-to-the-sdk\}
+
+Para abrir el flow en una pantalla concreta, pasa el parámetro `startPayload` a `AdaptyUI().createFlowView` o `AdaptyUIFlowPlatformView`. Es un mapa con una sola clave, `screen_name`, cuyo valor es el nombre de la pantalla como cadena de texto. Para abrir una pantalla fija, pasa su nombre, por ejemplo `{'screen_name': 'Plans'}`. Para llevar a los usuarios a la pantalla donde dejaron el onboarding, pasa el nombre que tu app haya guardado.
+
+<Tabs>
+<TabItem value="standalone" label="Standalone screen" default>
+
+```dart showLineNumbers title="Flutter"
+try {
+  final savedScreenName = await loadScreenName(screenKey(flow.placement.id, flow.variationId)); // your function, e.g. with shared_preferences
+  final preferredLocales = WidgetsBinding.instance.platformDispatcher.locales
+      .map((locale) => locale.toLanguageTag())
+      .toList();
+
+  final view = await AdaptyUI().createFlowView(
+    flow: flow,
+    preferredLocales: preferredLocales,
+    startPayload: savedScreenName != null ? {'screen_name': savedScreenName} : null,
+  );
+  await view.present();
+} on AdaptyError catch (e) {
+  // handle the error
+} catch (e) {
+  // handle the error
+}
+```
+
+</TabItem>
+<TabItem value="embedded" label="Embedded in widget hierarchy">
+
+Construye el widget solo después de que tu app lea el nombre guardado. Un widget montado ignora un `startPayload` posterior. Crea el `Future` una sola vez, en `initState`: un `Future` creado en `build` se reinicia en cada reconstrucción.
+
+```dart showLineNumbers title="Flutter"
+class _OnboardingScreenState extends State<OnboardingScreen> { // flow: the AdaptyFlow you fetched, e.g. widget.flow
+  late final Future<String?> _savedScreenName;
+
+  @override
+  void initState() {
+    super.initState();
+    _savedScreenName = loadScreenName(screenKey(flow.placement.id, flow.variationId)); // your function, e.g. with shared_preferences
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<String?>(
+      future: _savedScreenName,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const SizedBox.shrink(); // or your loading view
+        }
+        final savedScreenName = snapshot.data;
+        return AdaptyUIFlowPlatformView(
+          flow: flow,
+          preferredLocales: WidgetsBinding.instance.platformDispatcher.locales
+              .map((locale) => locale.toLanguageTag())
+              .toList(),
+          startPayload: savedScreenName != null ? {'screen_name': savedScreenName} : null,
+        );
+      },
+    );
+  }
+}
+```
+
+Para abrir el flow en otra pantalla, reconstruye el widget con una `Key` diferente. El flow se reiniciará.
+
+</TabItem>
+</Tabs>
+
+<FlowStartScreenFallback />
+
+## Verifica la pantalla de inicio \{#verify-the-start-screen\}
+
+Abre el flow con el nombre de la pantalla. Si se abre en su primera pantalla, asegúrate de que:
+
+- El nombre en tu aplicación coincide exactamente con el del builder. Cópialo con **Copy name**.
+- Publicaste una nueva versión del flow después de nombrar la pantalla.
+- El flow o la variante de la prueba A/B que recibe el usuario tiene una pantalla con ese nombre.
+
+Con **Send screen shown events** activado, la primera acción `adapty_screen_shown` tras abrir el flow lleva el nombre de la pantalla en la que se abrió. Para detectar un nombre que no corresponde a ninguna pantalla, compáralo con el que pasó tu aplicación y registra la discrepancia.
+
+Cuando el flow se abre en una pantalla posterior, las pantallas anteriores no aparecen y sus acciones no se ejecutan. Las visitas que comienzan en una pantalla posterior no añaden ninguna vista del flow a las [métricas del flow](flow-start-screen#how-flow-metrics-count-these-visits). Antes de publicar la app, revisa [qué cambia cuando el flow se abre en una pantalla posterior](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen), especialmente si las pantallas posteriores leen respuestas o variables de las anteriores.

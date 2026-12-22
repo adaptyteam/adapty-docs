@@ -1,0 +1,115 @@
+---
+title: "Открытие флоу на определённом экране в iOS SDK"
+description: "Откройте флоу на любом из именованных экранов или верните пользователей к экрану, на котором они прервали онбординг, с помощью Adapty iOS SDK."
+metadataTitle: "Открытие флоу на определённом экране | iOS SDK | Документация Adapty"
+---
+
+Ваше приложение может [открывать флоу с любого экрана](flow-start-screen), а не только с первого. Например, можно сразу переводить пользователей на экран выбора тарифа при нажатии на баннер апгрейда или возвращать их к тому экрану, на котором они остановились в онбординге. Приложение передаёт имя экрана в SDK Adapty при загрузке флоу.
+
+## Прежде чем начать \{#before-you-start\}
+
+Вам понадобится:
+
+- **Adapty iOS SDK версии 4.8.0 или выше**: более ранние версии открывают каждый флоу с первого экрана.
+- **Именованные экраны**: дайте каждому экрану, который открывает ваше приложение, понятное название — например, `Plans`. Используйте одно и то же название во всех флоу и вариантах A/B-теста для данного плейсмента. См. [Назначение имён экранам](flow-start-screen#name-the-screens).
+- **Новая версия флоу**: после того как вы назвали экраны и включили **Send screen shown events**, [опубликуйте новую версию](builder-save-publish#publish-a-flow) флоу. Версия, опубликованная до добавления этой функции в Adapty, всегда открывается с первого экрана и не отправляет названия экранов.
+- **Send screen shown events**: чтобы возвращать пользователей на экран, где они остановились в онбординге, [включите эту настройку](flow-start-screen#turn-on-send-screen-shown-events) в **Flow settings**.
+
+## Сохранение последнего экрана, который видел пользователь \{#save-the-last-screen-each-user-saw\}
+
+Чтобы вернуть пользователя к экрану, на котором он остановился, сохраняйте название каждого экрана по мере его появления. Чтобы открыть конкретный экран, например экран с тарифными планами, достаточно [передать название экрана в SDK](#pass-the-screen-name-to-the-sdk).
+
+Когда включён параметр **Send screen shown events**, ваше приложение получает [кастомное действие](handle-paywall-actions#handle-custom-actions) `adapty_screen_shown` каждый раз при появлении экрана — без нажатия. Его единственный аргумент, `screen_name`, содержит название экрана в виде строки. Обрабатывайте это действие до остальных кастомных действий, чтобы код, написанный для нажатий кнопок, не срабатывал при каждом переходе на экран. Сохраняйте аргумент `screen_name` этого действия, а не `instanceId` из [события `flow_screen_showed`](ios-flow-screen-views). `instanceId` — это идентификатор экрана, и флоу не может открыть экран по его идентификатору.
+
+В примерах `screenKey` — это строка, которую приложение формирует для каждой комбинации пользователя, флоу и варианта A/B-теста: в каждом варианте экраны могут называться по-разному. Сформируйте её при получении флоу и используйте один и тот же ключ для сохранения и чтения названия:
+
+```swift showLineNumbers title="Swift"
+let screenKey = "lastScreen.\(userId).\(flow.placement.id).\(flow.variationId)" // userId: your app's user ID
+```
+
+Когда пользователь завершает онбординг, удалите сохранённое имя экрана, чтобы при следующем визите онбординг открывался с первого экрана. Например, удалите его после успешной покупки или когда ваше приложение отмечает онбординг как завершённый после закрытия флоу: `UserDefaults.standard.removeObject(forKey: screenKey)`. Не удаляйте его в обработчике `flow_screen_showed`: флоу отправляет `adapty_screen_shown` сразу после этого события, и ваш обработчик снова сохранит имя.
+
+В SwiftUI обработайте действие в замыкании `didPerformAction:`. В UIKit реализуйте [`flowController(_:didPerform:)`](ios-handling-events#user-actions). Ваш обработчик заменяет стандартный, поэтому он сам закрывает флоу и открывает URL:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="swiftui" label="SwiftUI" default>
+
+```swift showLineNumbers title="Swift"
+didPerformAction: { action in
+    switch action {
+    case let .custom(id, arguments) where id == "adapty_screen_shown":
+        if let screenName = arguments?["screen_name"] as? String {
+            UserDefaults.standard.set(screenName, forKey: screenKey)
+        }
+    case .close:
+        flowPresented = false
+    case let .openURL(url, _):
+        UIApplication.shared.open(url)
+    case .custom:
+        break // handle your other custom actions
+    }
+}
+```
+
+</TabItem>
+<TabItem value="uikit" label="UIKit">
+
+```swift showLineNumbers title="Swift"
+func flowController(_ controller: AdaptyFlowController, didPerform action: AdaptyUI.Action) {
+    switch action {
+    case let .custom(id, arguments) where id == "adapty_screen_shown":
+        if let screenName = arguments?["screen_name"] as? String {
+            UserDefaults.standard.set(screenName, forKey: screenKey)
+        }
+    case .close:
+        controller.dismiss(animated: true)
+    case let .openURL(url, _):
+        UIApplication.shared.open(url)
+    case .custom:
+        break // handle your other custom actions
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+## Передайте название экрана в SDK \{#pass-the-screen-name-to-the-sdk\}
+
+Чтобы открыть флоу на конкретном экране, передайте параметр `startPayload` в `AdaptyUI.getFlowConfiguration`. Это словарь с одним ключом, `screen_name`, значение которого — название экрана в виде строки. Чтобы открыть фиксированный экран, передайте его название, например `["screen_name": "Plans"]`. Чтобы вернуть пользователей на экран, где они прервали онбординг, передайте сохранённое вашим приложением название.
+
+Сначала [получите флоу](get-pb-paywalls#fetch-flowpaywall) и передайте его как `flow`. В примере сохранённое название читается с тем же `screenKey`, что и в обработчике действия:
+
+```swift showLineNumbers title="Swift"
+var startPayload: [String: any Sendable]?
+if let screenName = UserDefaults.standard.string(forKey: screenKey) {
+    startPayload = ["screen_name": screenName]
+}
+
+do {
+    let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
+        forFlow: flow,
+        preferredLocales: Locale.preferredLanguages,
+        startPayload: startPayload
+    )
+    // present the flow with flowConfiguration
+} catch {
+    // handle the error
+}
+```
+
+Чтобы [показать флоу](ios-present-paywalls), используйте `flowConfiguration`. Получайте новую конфигурацию каждый раз при открытии флоу, сразу после того как считали сохранённое имя. Флоу считывает `startPayload` в момент, когда `getFlowConfiguration` создаёт конфигурацию, поэтому конфигурация, созданная ранее, откроет экран из того момента.
+
+<FlowStartScreenFallback />
+
+## Проверьте начальный экран \{#verify-the-start-screen\}
+
+Откройте флоу с указанным именем экрана. Если оно открывается на первом экране, убедитесь, что:
+
+- Имя в приложении совпадает с именем в билдере. Скопируйте его кнопкой **Copy name**.
+- После присвоения имени экрану вы опубликовали новую версию флоу.
+- Флоу или вариант A/B-теста, который видит пользователь, содержит экран с этим именем.
+
+При включённой опции **Send screen shown events** первое действие `adapty_screen_shown` после открытия флоу содержит имя экрана, с которого началось воспроизведение. Чтобы поймать имя, которого нет ни у одного экрана, сравните его с именем, переданным из приложения, и зафиксируйте расхождение.
+
+Когда флоу открывается с более позднего экрана, предшествующие экраны не отображаются, и их действия не выполняются. Посещения, начинающиеся с более позднего экрана, не добавляют просмотр флоу в [метрики флоу](flow-start-screen#how-flow-metrics-count-these-visits). Перед релизом приложения ознакомьтесь с тем, [что меняется, когда флоу открывается с более позднего экрана](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen), особенно если на более поздних экранах используются ответы или переменные с предыдущих экранов.

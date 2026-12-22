@@ -1,0 +1,115 @@
+---
+title: "Abrir un flow en una pantalla específica con el SDK de iOS"
+description: "Abre un flow en cualquiera de sus pantallas con nombre, o devuelve a los usuarios a la pantalla donde dejaron el onboarding, con el SDK de iOS de Adapty."
+metadataTitle: "Abrir un flow en una pantalla específica | SDK de iOS | Documentación de Adapty"
+---
+
+Tu app puede [abrir un flow en cualquiera de sus pantallas](flow-start-screen), no solo en la primera. Por ejemplo, tu app puede llevar a los usuarios directamente a la pantalla de planes cuando pulsen un banner de actualización, o devolverles a la pantalla donde dejaron el onboarding. Tu app pasa el nombre de la pantalla al SDK de Adapty cuando carga el flow.
+
+## Antes de empezar \{#before-you-start\}
+
+Necesitas:
+
+- **Adapty iOS SDK 4.8.0 o posterior**: Las versiones anteriores abren cada flow en su primera pantalla.
+- **Pantallas con nombre**: Asigna un nombre a cada pantalla que abra tu app que describa su contenido, como `Plans`. Usa el mismo nombre en cada flow y variante de prueba A/B del placement. Consulta [Nombrar las pantallas](flow-start-screen#name-the-screens).
+- **Una nueva versión del flow**: Después de nombrar las pantallas y activar **Send screen shown events**, [publica una nueva versión](builder-save-publish#publish-a-flow) del flow. Una versión publicada antes de que Adapty añadiera esta función siempre se abre en la primera pantalla y no envía nombres de pantalla.
+- **Send screen shown events**: Para devolver a los usuarios a la pantalla donde dejaron el onboarding, [activa esta opción](flow-start-screen#turn-on-send-screen-shown-events) en **Flow settings**.
+
+## Guarda la última pantalla que vio cada usuario \{#save-the-last-screen-each-user-saw\}
+
+Para devolver a los usuarios a la pantalla donde dejaron el onboarding, guarda el nombre de cada pantalla a medida que aparece. Para abrir una pantalla fija, como la de planes, solo tienes que [Pasar el nombre de la pantalla al SDK](#pass-the-screen-name-to-the-sdk).
+
+Con **Send screen shown events** activado, tu app recibe la [acción personalizada](handle-paywall-actions#handle-custom-actions) `adapty_screen_shown` cada vez que aparece una pantalla, sin necesidad de ningún toque. Su único argumento, `screen_name`, contiene el nombre de la pantalla como cadena de texto. Gestiona esta acción antes que el resto de tus acciones personalizadas, para que el código que escribiste para los toques en botones no se ejecute en cada pantalla. Guarda el argumento `screen_name` de esta acción, no el `instanceId` del [evento `flow_screen_showed`](ios-flow-screen-views). `instanceId` es el identificador de la pantalla, y el flow no puede abrir una pantalla por su ID.
+
+En los ejemplos, `screenKey` es una cadena que tu app construye para cada combinación de usuario, flow y variante de prueba A/B: cada variante puede nombrar sus pantallas de forma diferente. Constrúyela cuando obtengas el flow y usa la misma clave para guardar y leer el nombre:
+
+```swift showLineNumbers title="Swift"
+let screenKey = "lastScreen.\(userId).\(flow.placement.id).\(flow.variationId)" // userId: your app's user ID
+```
+
+Cuando el usuario complete el onboarding, elimina el nombre guardado para que la próxima visita comience en la primera pantalla. Por ejemplo, elimínalo tras una compra exitosa o cuando tu app marque el onboarding como completado después de que el flow se cierre: `UserDefaults.standard.removeObject(forKey: screenKey)`. No lo elimines en tu manejador `flow_screen_showed`: el flow envía `adapty_screen_shown` justo después de ese evento y tu manejador guardará el nombre de nuevo.
+
+En SwiftUI, gestiona la acción en el closure `didPerformAction:`. En UIKit, implementa [`flowController(_:didPerform:)`](ios-handling-events#user-actions). Tu handler reemplaza el predeterminado, por lo que cierra el flow y abre URLs él mismo:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="swiftui" label="SwiftUI" default>
+
+```swift showLineNumbers title="Swift"
+didPerformAction: { action in
+    switch action {
+    case let .custom(id, arguments) where id == "adapty_screen_shown":
+        if let screenName = arguments?["screen_name"] as? String {
+            UserDefaults.standard.set(screenName, forKey: screenKey)
+        }
+    case .close:
+        flowPresented = false
+    case let .openURL(url, _):
+        UIApplication.shared.open(url)
+    case .custom:
+        break // handle your other custom actions
+    }
+}
+```
+
+</TabItem>
+<TabItem value="uikit" label="UIKit">
+
+```swift showLineNumbers title="Swift"
+func flowController(_ controller: AdaptyFlowController, didPerform action: AdaptyUI.Action) {
+    switch action {
+    case let .custom(id, arguments) where id == "adapty_screen_shown":
+        if let screenName = arguments?["screen_name"] as? String {
+            UserDefaults.standard.set(screenName, forKey: screenKey)
+        }
+    case .close:
+        controller.dismiss(animated: true)
+    case let .openURL(url, _):
+        UIApplication.shared.open(url)
+    case .custom:
+        break // handle your other custom actions
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+## Pasa el nombre de pantalla al SDK \{#pass-the-screen-name-to-the-sdk\}
+
+Para abrir el flow en una pantalla específica, pasa el parámetro `startPayload` a `AdaptyUI.getFlowConfiguration`. Es un diccionario con una clave, `screen_name`, cuyo valor es el nombre de la pantalla como cadena de texto. Para abrir una pantalla fija, pasa su nombre, por ejemplo `["screen_name": "Plans"]`. Para que los usuarios vuelvan a la pantalla donde dejaron el onboarding, pasa el nombre que guardó tu app.
+
+[Obtén el flow](get-pb-paywalls#fetch-flowpaywall) primero y pásalo como `flow`. El ejemplo lee el nombre guardado con la misma `screenKey` que el manejador de acciones:
+
+```swift showLineNumbers title="Swift"
+var startPayload: [String: any Sendable]?
+if let screenName = UserDefaults.standard.string(forKey: screenKey) {
+    startPayload = ["screen_name": screenName]
+}
+
+do {
+    let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
+        forFlow: flow,
+        preferredLocales: Locale.preferredLanguages,
+        startPayload: startPayload
+    )
+    // present the flow with flowConfiguration
+} catch {
+    // handle the error
+}
+```
+
+Para [presentar el flow](ios-present-paywalls), usa `flowConfiguration`. Obtén una nueva configuración cada vez que abras el flow, justo después de leer el nombre guardado. El flow lee `startPayload` cuando `getFlowConfiguration` crea la configuración, por lo que una configuración creada anteriormente abrirá la pantalla de ese momento.
+
+<FlowStartScreenFallback />
+
+## Verifica la pantalla de inicio \{#verify-the-start-screen\}
+
+Abre el flow con el nombre de pantalla. Si se abre en la primera pantalla, asegúrate de que:
+
+- El nombre en tu app coincide exactamente con el del builder. Cópialo con **Copy name**.
+- Publicaste una nueva versión del flow después de nombrar la pantalla.
+- El flow o la variante de prueba A/B que recibe el usuario tiene una pantalla con ese nombre.
+
+Con **Send screen shown events** activado, la primera acción `adapty_screen_shown` tras abrir el flow lleva el nombre de la pantalla en la que se abrió el flow. Para detectar un nombre que no corresponda a ninguna pantalla, compáralo con el que pasó tu app y registra cualquier discrepancia.
+
+Cuando el flow se abre en una pantalla posterior, las pantallas anteriores no aparecen y sus acciones no se ejecutan. Las visitas que comienzan en una pantalla posterior no añaden ninguna vista del flow a las [métricas del flow](flow-start-screen#how-flow-metrics-count-these-visits). Antes de publicar la app, revisa [qué cambia cuando el flow se abre en una pantalla posterior](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen), especialmente si las pantallas posteriores leen respuestas o variables de pantallas anteriores.
