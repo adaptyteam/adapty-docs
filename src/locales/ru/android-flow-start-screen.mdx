@@ -1,0 +1,156 @@
+---
+title: "Открытие флоу на определённом экране в Android SDK"
+description: "Открывайте флоу на любом из именованных экранов или возвращайте пользователей к экрану, на котором они остановились в онбординге, с помощью Adapty Android SDK."
+metadataTitle: "Открытие флоу на определённом экране | Android SDK | Документация Adapty"
+---
+
+Ваше приложение может [открывать флоу с любого экрана](flow-start-screen), а не только с первого. Например, приложение может переводить пользователей прямо на экран выбора тарифа при нажатии на баннер обновления или возвращать их к тому экрану онбординга, на котором они остановились. Приложение передаёт название экрана в Adapty SDK при загрузке флоу.
+
+## Прежде чем начать \{#before-you-start\}
+
+Вам понадобится:
+
+- **Adapty Android SDK 4.8.0 или выше**: более ранние версии открывают каждый флоу с первого экрана.
+- **Именованные экраны**: дайте каждому экрану, который открывает ваше приложение, понятное имя, например `Plans`. Используйте одно и то же имя во всех флоу и вариантах A/B-теста для данного плейсмента. См. [Именование экранов](flow-start-screen#name-the-screens).
+- **Новая версия флоу**: после того как вы назовёте экраны и включите **Send screen shown events**, [опубликуйте новую версию](builder-save-publish#publish-a-flow) флоу. Версия, опубликованная до добавления этой функции в Adapty, всегда открывается с первого экрана и не отправляет имена экранов.
+- **Send screen shown events**: чтобы возвращать пользователей на экран, где они прервали онбординг, [включите эту настройку](flow-start-screen#turn-on-send-screen-shown-events) в **Flow settings**.
+
+## Сохраняйте последний экран, который видел пользователь \{#save-the-last-screen-each-user-saw\}
+
+Чтобы вернуть пользователя на экран, где он остановился в онбординге, сохраняйте название каждого экрана по мере его появления. Чтобы открыть конкретный экран, например экран с планами, достаточно [передать название экрана в SDK](#pass-the-screen-name-to-the-sdk).
+
+При включённом параметре **Send screen shown events** ваше приложение получает [пользовательское действие](android-handle-paywall-actions#handle-custom-actions) `adapty_screen_shown` каждый раз, когда появляется экран, — без нажатия. Единственный аргумент этого действия, `screen_name`, содержит название экрана в виде строки. Обрабатывайте это действие до остальных пользовательских действий, чтобы код, написанный для нажатий кнопок, не выполнялся при каждом появлении экрана. Сохраняйте аргумент `screen_name` этого действия, а не `instanceId` из [события `flow_screen_showed`](android-flow-screen-views). `instanceId` — это идентификатор экрана, и флоу не может открыть экран по его идентификатору.
+
+В примерах `prefs` — это `SharedPreferences` вашего приложения, а `screenKey` — строка, которую приложение формирует для каждой комбинации пользователя, флоу и варианта A/B-теста: в каждом варианте экраны могут называться по-разному. Сформируйте ключ при получении флоу и используйте его же для сохранения и чтения имени:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+val screenKey = "lastScreen.$userId.${flow.placement.id}.${flow.variationId}" // userId: your app's user ID
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers title="Java"
+String screenKey = "lastScreen." + userId + "." + flow.getPlacement().getId() + "." + flow.getVariationId(); // userId: your app's user ID
+```
+
+</TabItem>
+</Tabs>
+
+Когда пользователь завершает онбординг, удалите сохранённое имя экрана, чтобы при следующем посещении флоу открывался с первого экрана. Например, удалите его после успешной покупки или когда приложение отмечает онбординг как завершённый после закрытия флоу: `prefs.edit().remove(screenKey).apply()`. Не удаляйте его в обработчике `flow_screen_showed`: флоу отправляет `adapty_screen_shown` сразу после этого события, и ваш обработчик снова сохранит имя.
+
+В примере переопределяется `onActionPerformed` в слушателе, который расширяет `AdaptyFlowDefaultEventListener`. Для всех остальных действий вызывается `super.onActionPerformed`, который закрывает флоу и открывает URL. Если ваш слушатель реализует `AdaptyFlowEventListener` напрямую, обрабатывайте `Close` и `OpenUrl` вместо вызова `super`.
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+override fun onActionPerformed(action: AdaptyUI.Action, context: Context) {
+    if (action is AdaptyUI.Action.Custom && action.customId == "adapty_screen_shown") {
+        val screenName = action.arguments?.get("screen_name") as? String
+        if (screenName != null) {
+            prefs.edit().putString(screenKey, screenName).apply()
+        }
+        return
+    }
+    super.onActionPerformed(action, context)
+}
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers title="Java"
+@Override
+public void onActionPerformed(@NonNull AdaptyUI.Action action, @NonNull Context context) {
+    if (action instanceof AdaptyUI.Action.Custom) {
+        AdaptyUI.Action.Custom customAction = (AdaptyUI.Action.Custom) action;
+        if ("adapty_screen_shown".equals(customAction.getCustomId())) {
+            Map<String, ?> arguments = customAction.getArguments();
+            Object screenName = arguments != null ? arguments.get("screen_name") : null;
+            if (screenName instanceof String) {
+                prefs.edit().putString(screenKey, (String) screenName).apply();
+            }
+            return;
+        }
+    }
+    super.onActionPerformed(action, context);
+}
+```
+
+</TabItem>
+</Tabs>
+
+## Передайте название экрана в SDK \{#pass-the-screen-name-to-the-sdk\}
+
+Чтобы открыть флоу на конкретном экране, передайте параметр `startPayload` в `AdaptyUI.getFlowConfiguration`. Это карта с одним ключом, `screen_name`, значение которого — название экрана в виде строки. Чтобы открыть фиксированный экран, передайте его название, например `mapOf("screen_name" to "Plans")`. Чтобы вернуть пользователей на экран, где они прервали онбординг, передайте название, сохранённое вашим приложением.
+
+Сначала [получите флоу](android-get-pb-paywalls#fetch-flowpaywall) и передайте его как `flow`. В примере сохранённое название читается с тем же `screenKey`, что и в обработчике действий:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+val preferredLocales = LocaleListCompat.getAdjustedDefault().toLanguageTags().split(",")
+val startPayload = prefs.getString(screenKey, null)?.let { mapOf("screen_name" to it) }
+
+AdaptyUI.getFlowConfiguration(flow, preferredLocales, startPayload = startPayload) { result ->
+    when (result) {
+        is AdaptyResult.Success -> {
+            val flowConfiguration = result.value
+            // present the flow with flowConfiguration
+        }
+        is AdaptyResult.Error -> {
+            val error = result.error
+            // handle the error
+        }
+    }
+}
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+В Java также передайте параметры перед `startPayload`: стратегию локализации, таймаут загрузки и `null` вместо идентификатора пользовательского макета.
+
+```java showLineNumbers title="Java"
+List<String> preferredLocales =
+    Arrays.asList(LocaleListCompat.getAdjustedDefault().toLanguageTags().split(","));
+String screenName = prefs.getString(screenKey, null);
+Map<String, Object> startPayload =
+    screenName != null ? Collections.singletonMap("screen_name", screenName) : null;
+
+AdaptyUI.getFlowConfiguration(flow, preferredLocales, AdaptyUiLocalizationStrategy.Auto,
+        TimeInterval.seconds(5), null, startPayload, result -> {
+    if (result instanceof AdaptyResult.Success) {
+        AdaptyUI.FlowConfiguration flowConfiguration =
+          ((AdaptyResult.Success<AdaptyUI.FlowConfiguration>) result).getValue();
+        // present the flow with flowConfiguration
+    } else if (result instanceof AdaptyResult.Error) {
+        AdaptyError error = ((AdaptyResult.Error) result).getError();
+        // handle the error
+    }
+});
+```
+
+</TabItem>
+</Tabs>
+
+Чтобы [открыть флоу](android-present-paywalls), используйте `flowConfiguration`. Запрашивайте новую конфигурацию каждый раз при открытии флоу, сразу после чтения сохранённого имени. Флоу считывает `startPayload` в момент, когда `getFlowConfiguration` создаёт конфигурацию, поэтому конфигурация, созданная ранее, откроет экран, актуальный на тот момент.
+
+<FlowStartScreenFallback />
+
+## Проверьте стартовый экран \{#verify-the-start-screen\}
+
+Откройте флоу с именем экрана. Если он открывается на первом экране, убедитесь, что:
+
+- Имя в приложении совпадает с именем в билдере. Скопируйте его с помощью **Copy name**.
+- Вы опубликовали новую версию флоу после того, как дали экрану имя.
+- Флоу или вариант A/B-теста, который видит пользователь, содержит экран с этим именем.
+
+При включённом **Send screen shown events** первое действие `adapty_screen_shown` после открытия флоу содержит имя экрана, на котором флоу открылось. Чтобы поймать имя, которого нет ни у одного экрана, сравните его с именем, переданным из приложения, и зафиксируйте несоответствие.
+
+Когда флоу открывается с более поздного экрана, предшествующие экраны не отображаются и их действия не выполняются. Посещения, начинающиеся с более позднего экрана, не добавляют просмотр флоу в [метрики флоу](flow-start-screen#how-flow-metrics-count-these-visits). Перед релизом приложения ознакомьтесь с тем, [что меняется, когда флоу открывается с более позднего экрана](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen), — особенно если на более поздних экранах используются ответы или переменные с предыдущих экранов.

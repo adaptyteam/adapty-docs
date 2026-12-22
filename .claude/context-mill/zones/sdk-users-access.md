@@ -17,7 +17,7 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 | Page | Status | Read docs opens | Articles here | Also documented in | Shots |
 |---|---|---|---|---|---|
 | Profiles & Segments > Profiles | released | `profiles-crm` | android-setting-user-attributes, capacitor-setting-user-attributes, flutter-setting-user-attributes, identifying-users (+4) | access-levels, adapty-mail, apple-platform, getting-started (+7) | 10 |
-| App settings > General | released | `general` | kids-mode, kids-mode-android, kids-mode-capacitor, kids-mode-flutter (+3) | ab-tests, agent-tooling, analytics, app-and-account-settings (+11) | 11 |
+| App settings > General | released | `general` | kids-mode, kids-mode-android, kids-mode-capacitor, kids-mode-flutter (+3) | ab-tests, ads-manager, agent-tooling, analytics (+12) | 11 |
 | Refund Saver | released | `refund-saver` | capacitor-refund-saver, flutter-refund-saver, ios-refund-saver, react-native-refund-saver | agent-tooling, apple-platform | 2 |
 | Products > Virtual currency | released | `virtual-currencies` | android-virtual-currency-balance, ios-virtual-currency-balance, react-native-virtual-currency-balance | agent-tooling, products-and-offers | 1 |
 | Profiles & Segments > Segments > {segment} | released | `segments` | identifying-users | subscribers-and-profiles | 0 |

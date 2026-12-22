@@ -1,0 +1,43 @@
+---
+title: "Appleグループ購入"
+description: "Apple グループ購入を設定し、各グループメンバーのアクセスを追跡し、購入者がシートを追加したりAppleが一部返金を行ったりした場合のApp Storeサブスクリプション収益を調整します。"
+metadataTitle: "Appleグループ購入とシート返金 | Adapty ドキュメント"
+---
+
+[Apple グループ購入](https://developer.apple.com/news/scale-subscriptions-with-group-purchases/)では、1人の購入者が自動更新サブスクリプションの複数のシートを支払います。Adaptyは購入者のプロファイルに収益を記録します。Adaptyは各メンバーのプロファイルで[アクセスレベル](access-level)を個別に追跡します。
+
+## グループ購入の設定 \{#set-up-group-purchases\}
+
+Adapty にはグループ購入専用の設定はありません。シートを販売し、Adapty でトラッキングするには以下の手順に従ってください：
+
+1. App Store Connect でサブスクリプションを開きます。[**Purchase Options**](https://developer.apple.com/help/app-store-connect/manage-subscriptions/manage-purchase-options-for-auto-renewable-subscriptions) セクションで **Edit** をクリックし、**Yes, allow multiseat purchases** が選択されていることを確認します。デフォルトでは、Apple はファミリー共有が有効な既存のサブスクリプションや StoreKit 2 を使用していないアプリに対して、このオプションをオフにしています。
+2. App Store Connect で、アプリに対して [Apple-hosted invitations](https://developer.apple.com/documentation/storekit/supporting-multiseat-purchases-in-your-app) を選択します。このオプションを使用した場合のみ、Adapty はメンバーへのアクセスを自動的に付与します。
+3. アプリ内で、[`seats(_:)`](https://developer.apple.com/documentation/storekit/product/purchaseoption/seats(_:)) オプションを指定して StoreKit メソッド `purchase(options:)` を呼び出します。このオプションを使用するには Xcode 27.3 以降が必要です。フローまたは Adapty SDK の `makePurchase` メソッドを通じた購入には、常に 1 シートが含まれます。
+4. Observer モードを使用していない場合でも、[`reportTransaction`](report-transactions-observer-mode) を使って Adapty にトランザクションを渡します。
+5. Adapty で [App Store サーバー通知を有効化](enable-app-store-server-notifications)します。Adapty はこれを使用してシートの追加や返金を記録します。
+
+自分で[招待をホスト](https://developer.apple.com/documentation/storekit/hosting-group-invitations-in-your-app)する場合、メンバーは App Store のトランザクションを受け取りません。各メンバーにアクセスを付与するには、サーバーから[アクセスレベルを付与](api-adapty/operations/grantAccessLevel)してください。
+
+## メンバーごとにアクセスを追跡する \{#track-each-members-access\}
+
+[Appleがホストする招待](https://developer.apple.com/documentation/storekit/supporting-multiseat-purchases-in-your-app)では、メンバーが招待を承認するとAppleが各メンバーに個別のトランザクションを発行します。Adaptyはメンバーへのアクセスを付与しますが、別の売上として記録はしません。
+
+例えば、購入者が1席あたり$49.99で3席を購入した場合、購入者は1席を使用して2人のチームメートを招待します。チームメートのうち1人しか承認しなかった場合でも、Adaptyは購入者のプロファイルに$149.97として記録します。
+
+サーバー上でアクセスを追跡するには、Webhookの設定で [**Access level updated**](webhook-event-types-and-fields#for-access-level-updated-event) を有効にしてください。`is_active` を含む[標準のAdatyフォーマットまたはカスタムテンプレート](set-up-webhook-integration#choose-the-request-body-format)を使用してください。RevenueCatプリセットではこのイベントはスキップされます。
+
+各メンバーのイベントで `is_active` を読み取ることで、アクセス権があるかどうかを確認できます。割り当てられたシートに対して、Adaptyは **Subscription started** や **Subscription renewed** を送信しません。
+
+購入者がメンバーを削除すると、そのシートへのアクセスはすぐに終了します。メンバーの **Access level updated** イベントでは、`is_refund` が `false` として報告されます。購入者は追加料金なしで別のユーザーをそのシートに招待できます。新しいメンバーは招待を承認すると、アクセスが付与されます。
+
+## シート料金と返金の照合 \{#reconcile-seat-charges-and-refunds\}
+
+| 変更 | Adaptyが記録する内容 |
+| --- | --- |
+| 購入者が有料期間中にシートを追加した。 | 日割り計算された請求額により、現在の期間の収益が増加します。更新日は変わりません。追加シートに対して **Subscription renewed** イベントは送信されません。 |
+| Appleが期間開始時に購入者が支払ったシートを返金した。 | 購入者のプロファイルに [**Subscription refunded**](events#subscription_refunded) イベントが記録され、返金額が負の値として登録されます。残りのシートは有効なままです。 |
+| Appleが期間中に購入者が追加したシートを返金した。 | Adaptyは個別の返金イベントなしで、その期間の収益を減額します。 |
+
+たとえば、3席分の元の購入のうちAppleが1席分を返金した場合、返金イベントには −$49.99 が記録されます。残り2席分の合計は $99.98 です。
+
+初回購入または更新のwebhookイベントには、期間開始時に購入者が支払った金額が記録されます。購入者が席を追加した場合、Adapty アナリティクスの合計額とwebhookイベントの合計額が一致しないことがあります。

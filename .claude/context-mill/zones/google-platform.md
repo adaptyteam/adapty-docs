@@ -21,9 +21,9 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 
 | Page | Status | Read docs opens | Articles here | Also documented in | Shots |
 |---|---|---|---|---|---|
+| App settings > Google Play | released | `android-settings` | create-service-account-key-file, enable-real-time-developer-notifications-rtdn, google-play-store-connection-configuration | agent-tooling, app-and-account-settings, getting-started, integrations (+1) | 4 |
 | Onboarding | released | — | enable-real-time-developer-notifications-rtdn, google-play-store-connection-configuration, google-reduced-service-fee | apple-platform, getting-started | 0 |
-| App settings > Google Play | released | `android-settings` | enable-real-time-developer-notifications-rtdn, google-play-store-connection-configuration | agent-tooling, app-and-account-settings, getting-started, integrations (+1) | 4 |
-| App settings > General | released | `general` | google-reduced-service-fee | ab-tests, agent-tooling, analytics, app-and-account-settings (+11) | 11 |
+| App settings > General | released | `general` | google-reduced-service-fee | ab-tests, ads-manager, agent-tooling, analytics (+12) | 11 |
 
 The dashboard links into this zone's articles 10 times.
 Anchors the dashboard links to. Keep them when you rename a heading: `enable-real-time-developer-notifications-rtdn#the-topic-name-is-missing`.
@@ -168,7 +168,7 @@ most, deliberately — so the exception needs stating rather than assuming.
 |---|---|---|---|---|
 | android-products | — | dev | 5 | tutorial |
 | create-service-account | — | dev | 4 | tutorial |
-| create-service-account-key-file | — | dev | 4 | tutorial |
+| create-service-account-key-file | — | dev | 5 | tutorial |
 | enable-real-time-developer-notifications-rtdn | — | dev | 9 | tutorial |
 | enabling-of-devepoler-api | — | dev | 3 | tutorial |
 | google-platform-resources | entry | dev | 3 | tutorial |

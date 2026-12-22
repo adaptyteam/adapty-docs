@@ -32,7 +32,7 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 | A/B tests > ab-tests/{test}/metrics/cross | released | — | results-and-metrics | — | 0 |
 | A/B tests > ab-tests/{test}/metrics/cross/flows | released | — | results-and-metrics | — | 0 |
 | A/B tests > ab-tests/{test}/metrics/flows | released | — | results-and-metrics | — | 0 |
-| App settings > General | released | `general` | ab-test-types | agent-tooling, analytics, app-and-account-settings, apple-platform (+11) | 11 |
+| App settings > General | released | `general` | ab-test-types | ads-manager, agent-tooling, analytics, app-and-account-settings (+12) | 11 |
 | Flows & Paywalls > Custom Paywalls | released | `paywalls` | ab-test-no-paywall-variants | flow-logic, getting-started, paywalls-legacy | 10 |
 | Flows & Paywalls > Custom Paywalls > {paywall}/metrics | released | — | results-and-metrics | flow-logic, paywalls-legacy, placements-and-audiences | 7 |
 | Flows & Paywalls > Flow & Paywall builder | released | `adapty-flow-builder` | ab-test-no-paywall-variants | agent-tooling, flow-logic, getting-started | 11 |

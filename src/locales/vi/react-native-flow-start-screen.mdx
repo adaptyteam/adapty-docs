@@ -1,0 +1,151 @@
+---
+title: "Mở flow ở màn hình cụ thể trong React Native SDK"
+description: "Mở flow ở bất kỳ màn hình nào được đặt tên, hoặc đưa người dùng trở lại màn hình họ đã dừng onboarding, với Adapty React Native SDK."
+metadataTitle: "Mở flow ở màn hình cụ thể | React Native SDK | Tài liệu Adapty"
+---
+
+Ứng dụng của bạn có thể [mở một flow ở bất kỳ màn hình nào](flow-start-screen), không chỉ màn hình đầu tiên. Ví dụ: ứng dụng có thể đưa người dùng thẳng đến màn hình chọn gói khi họ nhấn vào banner nâng cấp, hoặc đưa người dùng quay lại màn hình onboarding mà họ đã bỏ dở. Ứng dụng của bạn truyền tên màn hình cho Adapty SDK khi tạo view của flow.
+
+## Trước khi bắt đầu \{#before-you-start\}
+
+Bạn cần:
+
+- **Adapty React Native SDK 4.8.0 trở lên**: Các phiên bản cũ hơn sẽ mở mọi flow từ màn hình đầu tiên.
+- **Màn hình được đặt tên**: Đặt tên cho mỗi màn hình mà ứng dụng của bạn mở ra để thể hiện nội dung của màn hình đó, ví dụ như `Plans`. Sử dụng cùng một tên trong mọi flow và mọi biến thể A/B test của placement. Xem [Đặt tên cho màn hình](flow-start-screen#name-the-screens).
+- **Phiên bản flow mới**: Sau khi đặt tên cho các màn hình và bật **Send screen shown events**, hãy [xuất bản phiên bản mới](builder-save-publish#publish-a-flow) của flow. Phiên bản được xuất bản trước khi Adapty thêm tính năng này sẽ luôn mở từ màn hình đầu tiên và không gửi tên màn hình.
+- **Send screen shown events**: Để đưa người dùng trở lại màn hình họ đã dừng onboarding, hãy [bật cài đặt này](flow-start-screen#turn-on-send-screen-shown-events) trong **Flow settings**.
+
+## Lưu màn hình cuối cùng người dùng đã xem \{#save-the-last-screen-each-user-saw\}
+
+Để đưa người dùng trở lại màn hình họ đã dừng lại trong onboarding, hãy lưu tên của từng màn hình khi nó xuất hiện. Để mở một màn hình cố định, chẳng hạn như màn hình plans, bạn chỉ cần [Truyền tên màn hình vào SDK](#pass-the-screen-name-to-the-sdk).
+
+Khi bật **Send screen shown events**, ứng dụng của bạn sẽ nhận được [custom action](react-native-handle-paywall-actions#handle-custom-actions) `adapty_screen_shown` mỗi khi một màn hình xuất hiện, mà không cần nhấn. Đối số duy nhất của nó, `screen_name`, chứa tên màn hình dưới dạng chuỗi. Hãy xử lý action này trước các custom action khác, để code bạn viết cho các nút bấm không chạy ở mỗi màn hình. Lưu đối số `screen_name` của action này, không phải `instanceId` của [sự kiện `flow_screen_showed`](react-native-flow-screen-views). `instanceId` là ID của màn hình, và flow không thể mở một màn hình bằng ID của nó.
+
+Trong các ví dụ, `screenKey` là một chuỗi mà ứng dụng của bạn tạo ra cho mỗi tổ hợp người dùng, flow và biến thể A/B test: mỗi biến thể có thể đặt tên màn hình của nó theo cách khác nhau. Hãy tạo key này khi bạn tải flow, và dùng cùng key đó để lưu và đọc tên:
+
+```typescript showLineNumbers title="React Native"
+const screenKey = `lastScreen.${userId}.${flow.placement.id}.${flow.variationId}`; // userId: your app's user ID
+```
+
+Khi người dùng hoàn thành onboarding, hãy xóa tên màn hình đã lưu để lần truy cập tiếp theo bắt đầu từ màn hình đầu tiên. Ví dụ: xóa sau khi mua hàng thành công, hoặc khi ứng dụng đánh dấu onboarding là hoàn tất sau khi flow đóng lại: `removeScreenName(screenKey); // your function, e.g. with AsyncStorage`. Đừng xóa trong handler `onAnalytics` cho sự kiện `flow_screen_showed`: flow sẽ gửi sự kiện `adapty_screen_shown` ngay sau đó, và handler của bạn sẽ lưu lại tên màn hình một lần nữa.
+
+Thêm một nhánh cho `adapty_screen_shown` vào handler `onCustomAction` của bạn. Giữ handler ở dạng đồng bộ: handler `async` trả về một Promise, điều này sẽ đóng flow modal.
+
+<Tabs groupId="presentation-method" queryString>
+<TabItem value="platform" label="React component" default>
+
+```typescript showLineNumbers title="React Native (TSX)"
+
+// inside your component:
+const onCustomAction = useCallback<FlowEventHandlers['onCustomAction']>(
+  (actionId, args) => {
+    if (actionId === 'adapty_screen_shown') {
+      if (typeof args.screen_name === 'string') {
+        saveScreenName(screenKey, args.screen_name).catch(() => {}); // your async function, e.g. with AsyncStorage; don't await it
+      }
+      return;
+    }
+    // handle your other custom actions
+  },
+  [screenKey],
+);
+```
+
+Truyền `onCustomAction` vào prop `onCustomAction` của `AdaptyFlowView`, như trong [Truyền tên màn hình vào SDK](#pass-the-screen-name-to-the-sdk).
+
+</TabItem>
+<TabItem value="standalone" label="Modal presentation">
+
+Đặt các handler trên `view` mà [`createFlowView`](#pass-the-screen-name-to-the-sdk) trả về, trước khi bạn gọi `view.present()`:
+
+```typescript showLineNumbers title="React Native"
+const unsubscribe = view.setEventHandlers({
+  onCustomAction(actionId, args) {
+    if (actionId === 'adapty_screen_shown') {
+      if (typeof args.screen_name === 'string') {
+        saveScreenName(screenKey, args.screen_name).catch(() => {}); // your async function, e.g. with AsyncStorage; don't await it
+      }
+      return false; // keep the flow open
+    }
+    // handle your other custom actions
+  },
+});
+```
+
+</TabItem>
+</Tabs>
+
+## Truyền tên màn hình vào SDK \{#pass-the-screen-name-to-the-sdk\}
+
+Để mở flow trên một màn hình cụ thể, hãy truyền tham số `startPayload` vào các tham số view. Đây là một object với một key là `screen_name`, có giá trị là tên màn hình dạng string. Để mở một màn hình cố định, hãy truyền tên của nó, ví dụ `{ screen_name: 'Plans' }`. Để đưa người dùng quay lại màn hình họ đã dừng lại trong onboarding, hãy truyền tên mà ứng dụng của bạn đã lưu. Để mở màn hình đầu tiên, hãy bỏ qua `startPayload` hoặc truyền `undefined`: `null` sẽ gây lỗi `encodingFailed`.
+
+Với component `AdaptyFlowView`, các tham số được truyền qua prop `params`. Với `createFlowView`, chúng là đối số thứ hai.
+
+<Tabs groupId="presentation-method" queryString>
+<TabItem value="platform" label="React component" default>
+
+Chỉ render component sau khi ứng dụng đọc được tên đã lưu. Nếu component render trước, flow sẽ mở ở màn hình đầu tiên và handler của bạn sẽ ghi đè tên đã lưu.
+
+```typescript showLineNumbers title="React Native (TSX)"
+
+// inside your component:
+const [savedScreenName, setSavedScreenName] = useState<string | null>();
+
+useEffect(() => {
+  loadScreenName(screenKey).then(setSavedScreenName); // your function, e.g. with AsyncStorage: a string or null
+}, [screenKey]);
+
+if (savedScreenName === undefined) {
+  return null; // or your loading view
+}
+
+return (
+  <AdaptyFlowView
+    flow={flow}
+    params={{
+      preferredLocales: getDeviceLanguages(), // your function, e.g. ['pt-BR', 'en']
+      startPayload: savedScreenName ? { screen_name: savedScreenName } : undefined,
+    }}
+    style={{ flex: 1 }}
+    onCustomAction={onCustomAction}
+  />
+);
+```
+
+Nếu `params` của `AdaptyFlowView` đang được hiển thị thay đổi, component sẽ tạo lại flow view, và flow sẽ bắt đầu lại từ đầu. Với đoạn code này, handler chỉ ghi vào storage, nên `params` giữ nguyên trong suốt thời gian flow đang mở.
+
+</TabItem>
+<TabItem value="standalone" label="Modal presentation">
+
+```typescript showLineNumbers title="React Native"
+
+try {
+  const savedScreenName = await loadScreenName(screenKey); // your function, e.g. with AsyncStorage
+
+  const view = await createFlowView(flow, {
+    preferredLocales: getDeviceLanguages(), // your function, e.g. ['pt-BR', 'en']
+    startPayload: savedScreenName ? { screen_name: savedScreenName } : undefined,
+  });
+  // set the event handlers with your onCustomAction handler
+  await view.present();
+} catch (error) {
+  // handle the error
+}
+```
+
+</TabItem>
+</Tabs>
+
+<FlowStartScreenFallback />
+
+## Xác minh màn hình bắt đầu \{#verify-the-start-screen\}
+
+Mở flow với tên màn hình. Nếu flow mở ở màn hình đầu tiên, hãy kiểm tra:
+
+- Tên trong ứng dụng của bạn phải khớp chính xác với builder. Sao chép bằng **Copy name**.
+- Bạn đã xuất bản phiên bản flow mới sau khi đặt tên cho màn hình.
+- Biến thể flow hoặc A/B test mà người dùng nhận được có màn hình với tên này.
+
+Khi bật **Send screen shown events**, action `adapty_screen_shown` đầu tiên sau khi flow mở sẽ chứa tên của màn hình mà flow đã mở. Để phát hiện tên không khớp với bất kỳ màn hình nào, hãy so sánh với tên mà ứng dụng của bạn đã truyền vào và ghi lại sự không khớp đó.
+
+Khi flow mở ở một màn hình muộn hơn, các màn hình trước đó sẽ không hiển thị và các hành động của chúng cũng không được thực thi. Các lượt truy cập bắt đầu từ màn hình muộn hơn sẽ không được tính vào [chỉ số flow](flow-start-screen#how-flow-metrics-count-these-visits). Trước khi phát hành ứng dụng, hãy xem lại [những thay đổi khi flow mở ở màn hình muộn hơn](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen), đặc biệt nếu các màn hình sau đọc câu trả lời hoặc biến từ các màn hình trước.

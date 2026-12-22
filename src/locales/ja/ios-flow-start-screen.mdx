@@ -1,0 +1,115 @@
+---
+title: "iOS SDKで特定の画面からフローを開く"
+description: "Adapty iOS SDKを使って、指定した名前の画面からフローを開いたり、オンボーディングを離れた画面にユーザーを戻したりする方法を説明します。"
+metadataTitle: "特定の画面からフローを開く | iOS SDK | Adapty ドキュメント"
+---
+
+あなたのアプリは[任意の画面からフローを開く](flow-start-screen)ことができます。最初の画面だけに限りません。たとえば、アップグレードバナーをタップしたユーザーをプラン画面に直接誘導したり、オンボーディングを中断した画面にユーザーを戻したりすることができます。フローを読み込む際、アプリはAdapty SDKに画面名を渡します。
+
+## 始める前に \{#before-you-start\}
+
+必要なもの：
+
+- **Adapty iOS SDK 4.8.0以降**: それより前のバージョンは、すべてのフローを最初の画面から開きます。
+- **画面への名前付け**: アプリが開く各画面に、その内容を表す名前（例: `Plans`）を付けてください。プレースメントのすべてのフローおよびA/B テストのバリアントで同じ名前を使用してください。[画面に名前を付ける](flow-start-screen#name-the-screens)を参照してください。
+- **新しいフローバージョン**: 画面に名前を付けて **Send screen shown events** を有効にした後、フローの[新しいバージョンを公開](builder-save-publish#publish-a-flow)してください。この機能がAdaptyに追加される前に公開されたバージョンは、常に最初の画面から開き、画面名も送信されません。
+- **Send screen shown events**: ユーザーがオンボーディングを離れた画面に戻れるようにするには、**Flow settings** の[設定を有効にして](flow-start-screen#turn-on-send-screen-shown-events)ください。
+
+## ユーザーが最後に見たスクリーンを保存する \{#save-the-last-screen-each-user-saw\}
+
+オンボーディングを中断したユーザーを元のスクリーンに戻すには、各スクリーンが表示されるたびにその名前を保存してください。プランスクリーンのような固定スクリーンを開く場合は、[スクリーン名をSDKに渡す](#pass-the-screen-name-to-the-sdk)だけで済みます。
+
+**Send screen shown events** をオンにすると、画面が表示されるたびに（タップなしで）[カスタムアクション](handle-paywall-actions#handle-custom-actions) `adapty_screen_shown` がアプリに届きます。引数は `screen_name` のひとつで、画面名を文字列で保持します。このアクションは他のカスタムアクションより先に処理してください。そうしないと、ボタンタップ用に書いたコードが画面表示のたびに実行されてしまいます。保存するのは、[`flow_screen_showed` イベント](ios-flow-screen-views)の `instanceId` ではなく、このアクションの `screen_name` 引数です。`instanceId` は画面のIDであり、フローはIDで画面を開くことができません。
+
+例では、`screenKey` はユーザー、フロー、A/B テストのバリアントの組み合わせごとにアプリが生成する文字列です。各バリアントは画面に異なる名前を付けることができます。フローを取得するときに生成し、同じキーを使って名前を保存・読み出します。
+
+```swift showLineNumbers title="Swift"
+let screenKey = "lastScreen.\(userId).\(flow.placement.id).\(flow.variationId)" // userId: your app's user ID
+```
+
+ユーザーがオンボーディングを完了したら、保存した名前を削除してください。これにより、次回のアクセス時に最初の画面から開始されます。たとえば、購入が成功した後や、フローが閉じた後にアプリがオンボーディング完了としてマークするタイミングで削除します：`UserDefaults.standard.removeObject(forKey: screenKey)`。`flow_screen_showed` ハンドラー内では削除しないでください。フローはそのイベントの直後に `adapty_screen_shown` を送信し、ハンドラーが再び名前を保存してしまいます。
+
+SwiftUIでは、`didPerformAction:` クロージャでアクションを処理します。UIKitでは、[`flowController(_:didPerform:)`](ios-handling-events#user-actions) を実装します。ハンドラーはデフォルトのものを置き換えるため、フローを閉じてURLを自分で開く必要があります：
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="swiftui" label="SwiftUI" default>
+
+```swift showLineNumbers title="Swift"
+didPerformAction: { action in
+    switch action {
+    case let .custom(id, arguments) where id == "adapty_screen_shown":
+        if let screenName = arguments?["screen_name"] as? String {
+            UserDefaults.standard.set(screenName, forKey: screenKey)
+        }
+    case .close:
+        flowPresented = false
+    case let .openURL(url, _):
+        UIApplication.shared.open(url)
+    case .custom:
+        break // handle your other custom actions
+    }
+}
+```
+
+</TabItem>
+<TabItem value="uikit" label="UIKit">
+
+```swift showLineNumbers title="Swift"
+func flowController(_ controller: AdaptyFlowController, didPerform action: AdaptyUI.Action) {
+    switch action {
+    case let .custom(id, arguments) where id == "adapty_screen_shown":
+        if let screenName = arguments?["screen_name"] as? String {
+            UserDefaults.standard.set(screenName, forKey: screenKey)
+        }
+    case .close:
+        controller.dismiss(animated: true)
+    case let .openURL(url, _):
+        UIApplication.shared.open(url)
+    case .custom:
+        break // handle your other custom actions
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+## 画面名をSDKに渡す \{#pass-the-screen-name-to-the-sdk\}
+
+特定の画面でフローを開くには、`AdaptyUI.getFlowConfiguration` に `startPayload` パラメーターを渡します。これは `screen_name` というキーを1つ持つ辞書で、その値は文字列の画面名です。固定の画面を開くには、`["screen_name": "Plans"]` のようにその名前を渡します。ユーザーがオンボーディングを離れた画面に戻すには、アプリが保存した名前を渡します。
+
+まず[フローを取得し](get-pb-paywalls#fetch-flowpaywall)、それを `flow` として渡します。以下の例では、アクションハンドラーと同じ `screenKey` を使って保存済みの名前を読み込んでいます：
+
+```swift showLineNumbers title="Swift"
+var startPayload: [String: any Sendable]?
+if let screenName = UserDefaults.standard.string(forKey: screenKey) {
+    startPayload = ["screen_name": screenName]
+}
+
+do {
+    let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
+        forFlow: flow,
+        preferredLocales: Locale.preferredLanguages,
+        startPayload: startPayload
+    )
+    // present the flow with flowConfiguration
+} catch {
+    // handle the error
+}
+```
+
+[フローを表示する](ios-present-paywalls)には、`flowConfiguration`を使用します。フローを開くたびに新しい設定を取得してください。保存された名前を読み取った直後に行います。フローは`getFlowConfiguration`が設定を作成した際に`startPayload`を読み取るため、以前に作成した設定では当時の画面が開きます。
+
+<FlowStartScreenFallback />
+
+## スタート画面を確認する \{#verify-the-start-screen\}
+
+画面名を指定してフローを開きます。最初の画面で開いた場合は、以下を確認してください。
+
+- アプリ内の名前がビルダーの設定と完全に一致しているか。**Copy name** でコピーして確認しましょう。
+- 画面に名前を付けた後、新しいフローバージョンを公開しているか。
+- ユーザーが受け取るフローまたは A/B テストのバリアントに、その名前の画面が含まれているか。
+
+**Send screen shown events** が有効な場合、フローが開いた直後の最初の `adapty_screen_shown` アクションには、フローが開いた画面の名前が含まれます。どの画面にも存在しない名前を検出するには、アプリが渡した名前と比較し、不一致をログに記録してください。
+
+フローが後半のスクリーンから開始する場合、それより前のスクリーンは表示されず、そこに設定されたアクションも実行されません。後半のスクリーンから開始したビジットは、[フロー指標](flow-start-screen#how-flow-metrics-count-these-visits)にフローのビューとして記録されません。アプリをリリースする前に、特に後半のスクリーンが以前の回答や変数を参照する場合は、[フローが後半のスクリーンから開始する際の変更点](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen)を確認してください。

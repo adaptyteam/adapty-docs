@@ -25,7 +25,7 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 
 | Page | Status | Read docs opens | Articles here | Also documented in | Shots |
 |---|---|---|---|---|---|
-| App settings > General | released | `general` | segments, sharing-paid-access-between-user-accounts | ab-tests, agent-tooling, analytics, app-and-account-settings (+11) | 11 |
+| App settings > General | released | `general` | segments, sharing-paid-access-between-user-accounts | ab-tests, ads-manager, agent-tooling, analytics (+12) | 11 |
 | Profiles & Segments > Profiles | released | `profiles-crm` | how-profiles-work, profiles-crm | access-levels, adapty-mail, apple-platform, getting-started (+7) | 10 |
 | Event feed | released | `event-feed` | event-feed | getting-started, integrations, testing-and-release | 4 |
 | Profiles & Segments > Profiles > {profile} | released | `profiles-crm` | profiles-crm | access-levels, integrations, products-and-offers | 5 |

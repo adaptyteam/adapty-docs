@@ -6,6 +6,8 @@ And **does a dashboard change make an article or a screenshot wrong?** It is cor
 
 The answers come from the dashboard map in `src/data/dashboard-map/`. A script generates it from the
 dashboard code, so it holds the labels users see, in English, Spanish, Russian, Turkish and Chinese.
+The Flow & Paywall Builder is in the map too. Its labels are in English only, because the builder isn't
+localized.
 
 ## Look a label up before you write it
 
@@ -34,8 +36,11 @@ A label the map doesn't have is not proof that the dashboard lacks it. See "What
   page when it is in the page file, its section file, `shared.json` or `navigation.json`.
 - **`navigation.json`**: the sidebar, the app switcher, the personal menu, the product rail, and
   the addresses that open a page by redirect.
-- **`legacy/`**: sections only the Legacy Dashboard has, by name and address. **`builder/entry.json`**:
-  how users open the Flow & Paywall Builder. **`mail.json`**: Adapty Mail, a separate app.
+- **`legacy/`**: sections only the Legacy Dashboard has, by name and address. **`mail.json`**: Adapty
+  Mail, a separate app.
+- **`builder/`**: the Flow & Paywall Builder, one file per area: the **Add element** panel, conditions,
+  variables, localizations, and so on. `builder/elements/` has a file per element, with its settings.
+  `builder/entry.json` says how users open the builder.
 - **A page's `status`**: `released` for a working page. `placeholder` for a page the new dashboard
   hasn't built: users who open it see only a "coming soon" empty state. Its `legacy` field names the
   `legacy/` entry with the real pages, when there is one. Today Adapty Attribution's **Analytics** and
@@ -44,6 +49,8 @@ A label the map doesn't have is not proof that the dashboard lacks it. See "What
 - **`meta.json`** (dates and counts) and **`changes.json`** (what the last pull renamed, removed and
   added). Both come from the pull. The map's age counts from the date of the dashboard code it came
   from, not from the day of the pull.
+- **`retired.json`**: labels the dashboard no longer shows and an article still names. An entry leaves
+  the file at the next pull after the last article drops the label.
 - **`overrides.json`** is the one file people edit: old page names that articles may still use.
 
 ## What stays out
@@ -67,20 +74,30 @@ The map is public, like the mill. It holds only what users can open:
 
 ## After a dashboard release
 
-1. `npm run map:watch` compares the build app.adapty.io serves with the code the map came from. When
-   they differ, it prints per zone the labels that changed, the article lines that use them, and the
-   screenshots that show them. It writes nothing.
+Nobody has to remember this section. When a Claude Code session starts, a hook runs
+`map:watch -- --hook` in the background. If the live dashboard or builder changed, the agent gets the
+article lines to fix and offers to update the docs. The hook stays silent when nothing changed, when the
+machine is offline, and for writers without access to the private repos. It asks the live site at most
+once in four hours. An agent without the hook, such as Codex, runs `npm run map:watch` before it edits an
+article about the dashboard.
+
+1. `npm run map:watch` compares the build app.adapty.io serves with the map. It prints the article lines
+   that name a renamed or removed label, then per zone what changed and the screenshots that show it. It
+   writes nothing.
 2. `npm run map:pull` regenerates the map from the build app.adapty.io runs. It needs the private
-   recorder repo and the clone of the new dashboard's repo, so only writers with access can run it. A
+   recorder repo and clones of the dashboard repos, so only writers with access can run it. A
    renamed label keeps its `id` and gets its old English label in `formerly`. The pull stops and
    writes nothing when an input fails: a fetch, a file that doesn't parse, a locale file or a shot
    list. It also stops when it would delete a committed page. Check the list it prints, then pull
    again with `--allow-removals` if the dashboard really dropped those pages. To preview another
    branch, run `npm run map:pull -- --dry-run --ref <branch>`.
-3. `npm run mill`, then `npm run mill:status`. The DASHBOARD section lists the old wording still in
+3. Fix the article lines the report lists, in the same pull request as the map. Then reread each article
+   whose page changed a lot. A redesign also makes sentences wrong that name no changed label: a control
+   moves into a menu, an option becomes the default, or a button disappears.
+4. `npm run mill`, then `npm run mill:status`. The DASHBOARD section lists the old wording still in
    the docs, new labels no article names, released pages, sections that moved from the Legacy
    Dashboard, and dashboard links into the docs whose article or anchor is gone.
-4. `npm run map:check -- --retake` lists the screenshots of pages whose labels changed.
+5. `npm run map:check -- --retake` lists the screenshots of pages whose labels changed.
 
 An entry stays in `mill:status` until no article uses the old wording, so nobody has to clear it.
 
@@ -116,7 +133,11 @@ committed file.
   map lists those as `alt`.
 - **Lists the dashboard fills from data**, such as the integrations on Adapty Attribution's
   **Integrations** page. Their names are missing.
-- **The Flow & Paywall Builder's own labels.** The map has only how users open it.
+- **Which labels are only names for screen readers.** The map lists them like any other label, so a label
+  that `map:find` calls released can be missing from the screen. When an article names a control from
+  such a match, check the screen or the code first.
+- **Builder text that the code assembles from pieces**, and names that come from data, such as fonts and
+  template names.
 - **Adapty Mail**, which is a separate app, and the Legacy Dashboard's pages, which have names only.
 
 When the map can't settle a label, check today's dashboard, or ask the user for a screenshot.

@@ -1,0 +1,43 @@
+---
+title: "Apple Group Purchases"
+description: "Set up Apple Group Purchases, track access for each group member, and reconcile App Store subscription revenue when the buyer adds seats or Apple issues a partial refund."
+metadataTitle: "Apple Group Purchases and seat refunds | Adapty Docs"
+---
+
+With [Apple Group Purchases](https://developer.apple.com/news/scale-subscriptions-with-group-purchases/), one buyer pays for several seats on an auto-renewable subscription. Adapty records the revenue on the buyer's profile. Adapty tracks [access](access-level) separately on each member's profile.
+
+## Set up Group Purchases
+
+Adapty has no separate setting for Group Purchases. To sell seats and track them in Adapty:
+
+1. In App Store Connect, open your subscription. In the [**Purchase Options**](https://developer.apple.com/help/app-store-connect/manage-subscriptions/manage-purchase-options-for-auto-renewable-subscriptions) section, click **Edit** and make sure that **Yes, allow multiseat purchases** is selected. By default, Apple turns this option off for existing subscriptions with Family Sharing and in apps that don't use StoreKit 2.
+2. In App Store Connect, select [Apple-hosted invitations](https://developer.apple.com/documentation/storekit/supporting-multiseat-purchases-in-your-app) for your app. Adapty only grants access to members automatically with this option.
+3. In your app, call the StoreKit method `purchase(options:)` with the [`seats(_:)`](https://developer.apple.com/documentation/storekit/product/purchaseoption/seats(_:)) option. This option requires Xcode 27.3 or later. A purchase through a flow or the `makePurchase` method of the Adapty SDK always includes one seat.
+4. Pass the transaction to Adapty with [`reportTransaction`](report-transactions-observer-mode), even if you don't use Observer mode.
+5. In Adapty, [enable App Store server notifications](enable-app-store-server-notifications). Adapty uses them to record added seats and refunds.
+
+If you [host the invitations yourself](https://developer.apple.com/documentation/storekit/hosting-group-invitations-in-your-app), members don't get an App Store transaction. To give each member access, [grant them an access level](api-adapty/operations/grantAccessLevel) from your server.
+
+## Track each member's access
+
+With [Apple-hosted invitations](https://developer.apple.com/documentation/storekit/supporting-multiseat-purchases-in-your-app), Apple gives each member a separate transaction when they accept an invitation. Adapty grants access to the member without recording another sale.
+
+For example, a buyer purchases three seats at $49.99 each. The buyer uses one seat and invites two teammates. Adapty records $149.97 on the buyer's profile, even if only one teammate accepts.
+
+To track access on your server, enable [**Access level updated**](webhook-event-types-and-fields#for-access-level-updated-event) in your webhook settings. Use the [standard Adapty format or a custom template](set-up-webhook-integration#choose-the-request-body-format) that includes `is_active`. The RevenueCat preset skips this event.
+
+Read `is_active` in each member's event to see whether they have access. Adapty doesn't send **Subscription started** or **Subscription renewed** for an assigned seat.
+
+If the buyer removes a member, access from that seat ends immediately. The member's **Access level updated** event reports `is_refund` as `false`. The buyer can invite someone else to use the seat without another charge. The new member gets access when they accept.
+
+## Reconcile seat charges and refunds
+
+| Change | What Adapty records |
+| --- | --- |
+| The buyer adds seats during a paid period. | The prorated charge increases revenue for the current period. The renewal date stays the same. Adapty sends no **Subscription renewed** event for the extra seats. |
+| Apple refunds a seat that the buyer paid for at the start of the period. | A [**Subscription refunded**](events#subscription_refunded) event on the buyer's profile records the refunded amount as a negative value. The remaining seats stay active. |
+| Apple refunds a seat that the buyer added during the period. | Adapty reduces the revenue for that period without a separate refund event. |
+
+For example, if Apple refunds one of the three original seats, the refund event records −$49.99. The remaining two seats cost $99.98 in total.
+
+The webhook event for the initial purchase or renewal keeps the amount the buyer paid at the start of the period. If the buyer adds seats, the total in Adapty analytics can differ from the sum of your webhook events.

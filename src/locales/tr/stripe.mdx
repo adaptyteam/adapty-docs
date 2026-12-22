@@ -316,16 +316,30 @@ Profil oluşturmamak için dördüncü bir seçeneğiniz de var; ancak Analytics
 
 ### İptaller \{#cancellations\}
 
-Stripe'ın iki abonelik iptal seçeneği vardır:
+Stripe'ta iki abonelik iptali seçeneği bulunur:
 
-1. Anında iptal: Abonelik, herhangi bir orantılama seçeneği olsun ya da olmasın anında iptal edilir
-2. Dönem sonunda iptal: Abonelik, mevcut fatura döneminin sonunda iptal edilir (uygulama mağazalarındaki uygulama içi aboneliklere benzer şekilde).
+1. Anında iptal: Abonelik, herhangi bir orantılı hesaplama seçeneği olup olmaksızın anında iptal edilir
+2. Dönem sonunda iptal: Abonelik, mevcut faturalandırma döneminin sonunda iptal edilir (uygulama mağazalarındaki uygulama içi aboneliklere benzer şekilde).
 
-Adapty her iki seçeneği de destekler. Bir aboneliği anında iptal ederseniz, Adapty erişimi iptal anında sona erdirir. Adapty, son ödemenin tamamını gelir olarak kaydeder; ödemenin bir kısmını iade etseniz veya Stripe kullanılmayan süreyi müşterinin gelecekteki faturalarına uygulasa bile bu değişmez.
+Adapty her iki seçeneği de destekler. Bir aboneliği hemen iptal ederseniz, erişim ya iptal anında ya da [son ödenen dönemin](#billing-issues-and-grace-period) sonunda, hangisi önce gelirse o zaman sona erer. Adapty, son ödemenin tamamını gelir olarak kaydeder; ödemenin bir kısmını iade etseniz bile ya da Stripe kullanılmayan süreyi müşterinin gelecekteki faturalarına uygulasa bile bu değişmez.
 
-### Fatura Sorunları ve Ek Süre \{#billing-issues-and-grace-period\}
+### Fatura sorunları ve ek süre \{#billing-issues-and-grace-period\}
 
-Müşteri ödemeyle ilgili bir sorunla karşılaştığında, Adapty bir fatura sorunu olayı oluşturur ve erişim iptal edilir. Şu an için Stripe'ın ek süresini (Grace Period) desteklemiyoruz; bu, gelecek sürümlerde eklenecektir.
+Yenileme ödemesi başarısız olduğunda ve Stripe aboneliği `past_due` olarak işaretlediğinde, Adapty [webhook](webhook) ve diğer entegrasyonlarınıza [**Billing issue**](events#billing_issue_detected) olayını gönderir. Stripe ödemeyi yeniden deneyebilir. Adapty, erişimi ödenen sürenin ötesine taşımaz ve **Grace period started** olayını göndermez.
+
+Başarısız bir ödemeyi istenen bir duraklama veya iptalle ayırt etmek için [sona erme olayındaki](webhook-event-types-and-fields#for-most-event-types) `cancellation_reason` alanını okuyun.
+
+| Stripe durumu ve nedeni | Erişim ne zaman sona erer | Adapty olayları | `cancellation_reason` |
+| --- | --- | --- | --- |
+| Ödeme yöntemi olmadan deneme süresi sona erdiği için `paused` | Deneme süresinin sonunda | **Trial expired** | `billing_error` |
+| Stripe yenileme ödemesini yeniden denemeyi bıraktıktan sonra `unpaid` | Son ödenen dönemin sonunda | **Subscription expired (churned)** | `billing_error` |
+| Yeniden denemelerden sonra yenileme faturası ödenmemiş olduğu için `canceled` | Son ödenen dönemin sonunda veya iptal anında, hangisi önce gelirse | **Subscription expired (churned)** | `billing_error` |
+| Ödeme yeniden denemeleri sırasında talep üzerine `canceled` | Son ödenen dönemin sonunda veya iptal anında, hangisi önce gelirse | **Auto-renew turned off** ve **Subscription expired (churned)** | `voluntarily_cancelled` |
+| Stripe'ta ücretli bir aboneliği kapattığınız için `paused` | Duraklamanın yürürlüğe girdiği anda | **Auto-renew turned off** ve **Subscription expired (churned)** | `voluntarily_cancelled` |
+
+Bir duraksamanın ardından, Stripe ödenen bir faturayı bildirdiğinde Adapty erişimi yeniden sağlar. Deneme süresinin ardından gerçekleşen ilk ödeme **Trial converted** olayını tetikler. Daha önce ödenmiş bir abonelik için yapılan ödeme ise **Subscription renewed** olayını tetikler.
+
+`unpaid` durumundaki bir abonelik için, bekleyen yenileme faturasının ödenmesi erişimi yeniden sağlar ve **Subscription renewed** olayını tetikler.
 
 ### Geri Ödemeler \{#refunds\}
 

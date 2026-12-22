@@ -28,6 +28,7 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 | Page | Status | Read docs opens | Articles here | Also documented in | Shots |
 |---|---|---|---|---|---|
 | App settings > App Store | released | `ios-settings` | importing-historical-data-to-adapty, migration-from-revenuecat | agent-tooling, app-and-account-settings, apple-platform, getting-started (+4) | 10 |
+| Flow & Paywall Builder > Other builder labels | builder | — | flows-with-your-own-payments | flow-design, flow-logic, sdk-flows-display | 0 |
 | Overview | released | `overview` | importing-historical-data-to-adapty | analytics, app-and-account-settings, getting-started | 3 |
 <!-- /mill:auto -->
 
@@ -44,7 +45,7 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 | id | role | audience | sections | sidebars |
 |---|---|---|---|---|
 | flows-with-your-own-payments | how-to | dev, marketer | 6 | tutorial |
-| importing-historical-data-to-adapty | — | dev | 5 | tutorial |
+| importing-historical-data-to-adapty | — | dev | 6 | tutorial |
 | migrate-integrations-to-adapty | migration | dev | 8 | tutorial |
 | migrate-to-adapty-from-another-solutions | entry | dev | 3 | tutorial |
 | migration-from-revenuecat | migration | dev | 23 | tutorial |

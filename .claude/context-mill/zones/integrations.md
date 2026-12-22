@@ -54,7 +54,7 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 | Integrations > Pushwoosh | released | `pushwoosh` | configuration, pushwoosh | — | 2 |
 | Analytics | placeholder: the pages are in the Legacy Dashboard's Adapty Attribution | `ua-analytics` | firebase-and-google-analytics | attribution | 0 |
 | App settings > App Store | released | `ios-settings` | appsflyer | agent-tooling, app-and-account-settings, apple-platform, getting-started (+4) | 10 |
-| App settings > General | released | `general` | webhook-event-types-and-fields | ab-tests, agent-tooling, analytics, app-and-account-settings (+11) | 11 |
+| App settings > General | released | `general` | webhook-event-types-and-fields | ab-tests, ads-manager, agent-tooling, analytics (+12) | 11 |
 | Integrations | released | `attribution-integration` | attribution-integration | getting-started, web-payments | 1 |
 | Integrations > Adjust | released | `adjust` | adjust | — | 4 |
 | Integrations > Airbridge | released | `airbridge` | airbridge | — | 2 |
@@ -128,7 +128,7 @@ The dashboard links into this zone's articles 28 times.
 | configuration | — | dev, analyst | 3 | tutorial |
 | event-flows | — | dev, analyst | 23 | tutorial |
 | event-statuses | — | dev, analyst | 0 | tutorial |
-| events | — | dev, analyst | 9 | tutorial |
+| events | — | dev, analyst | 10 | tutorial |
 | facebook-ads | — | dev, analyst | 7 | tutorial |
 | firebase-and-google-analytics | — | dev, analyst | 18 | tutorial |
 | firebase-apps | — | dev, analyst | 1 | tutorial |
@@ -140,13 +140,13 @@ The dashboard links into this zone's articles 28 times.
 | posthog | — | dev, analyst | 15 | tutorial |
 | pushwoosh | — | dev, analyst | 5 | tutorial |
 | s3-exports | — | dev, analyst | 13 | tutorial |
-| set-up-webhook-integration | — | dev, analyst | 7 | tutorial |
+| set-up-webhook-integration | — | dev, analyst | 9 | tutorial |
 | singular | — | dev, analyst | 8 | tutorial |
 | slack | — | dev, analyst | 6 | tutorial |
 | splitmetrics | — | dev, analyst | 7 | tutorial |
 | switch-from-appsflyer-s2s-api-2-to-3 | — | dev, analyst | 0 | tutorial |
 | tenjin | — | dev, analyst | 7 | tutorial |
-| test-webhook | — | dev, analyst | 5 | tutorial |
+| test-webhook | — | dev, analyst | 6 | tutorial |
 | webhook | entry | dev, analyst | 1 | tutorial |
 | webhook-and-etl | entry | dev, analyst | 0 | tutorial |
 | webhook-event-types-and-fields | — | dev, analyst | 7 | tutorial |

@@ -18,7 +18,7 @@ with shared judgment (who reads it, what's internal, what ripples) — rather th
 | `platforms.md` | human | Per-platform facts: ground-truth source id, current SDK version state, local quirks, the release-branch scope rule. |
 | `scope.md` | human | **Corpus-wide scope rules** — what earns a doc, what doesn't, depth and duplication policy, which claims need evidence first. A zone brief's `What we document, what we don't` carries only its delta from this file. Read it before deciding how much of a change to write up. |
 | `surfaces/<surface>.md` | human + agent | **Surface brief** — whether a docs change also changes something downstream that is not an article. Today: `surfaces/skills.md`, the seven shipped Adapty skills, and `surfaces/dashboard.md`, the Adapty Dashboard and its map. Corpus-wide, like `scope.md`; a zone brief carries only its delta. |
-| `src/data/dashboard-map/` | script | The dashboard map: every released dashboard page, its menu path, its labels in five languages, its **Read docs** target and its screenshots. `npm run map:pull` regenerates it from the build app.adapty.io runs; never hand-edit it, except `overrides.json`. Pages and labels behind a launch flag live in its gitignored `.local/` layer, with pending features and the private term list. |
+| `src/data/dashboard-map/` | script | The dashboard map: every released dashboard page, its menu path, its labels in five languages, its **Read docs** target and its screenshots. It also holds the Flow & Paywall Builder's labels, in English only. `npm run map:pull` regenerates it from the build app.adapty.io runs; never hand-edit it, except `overrides.json`. Pages and labels behind a launch flag live in its gitignored `.local/` layer, with pending features and the private term list. |
 | `sources.md` | human | Catalog of ground-truth code/spec sources (repo path, remote, default ref, branch pattern). |
 | `sources.local.md` | each writer, gitignored | Per-machine `path:` overrides for `sources.md` entries — same `## <id>` heading and `path:` line. Absent when your clones match the shared layout; `missing-path` on every source means you need one. |
 | `rollouts/<slug>.md` | agent, reviewed by human | State of one feature rolling across platforms: the canon that the first platform's review approved (mark an entry *proposed* until then), a per-platform table, open questions. |
@@ -109,7 +109,8 @@ Zone-first, not grep-first.
    any of the five languages. It names the page, the exact label, the menu that opens it, where its
    **Read docs** link lands, and the zones and articles that cover the page. The zone brief's dashboard
    block in `## Surfaces` lists the same pages from the zone's side. `surfaces/dashboard.md` says what
-   the map can't see.
+   the map can't see. If the session started without a dashboard check (Codex has no hook), run
+   `npm run map:watch` first: a label can have changed since the last pull.
 6. Use `docs-map.jsonl` to reach the actual articles the brief's roster names. An article's `ui` field
    lists the dashboard controls it names, with line numbers.
 7. Read article bodies only for candidates the brief cannot settle on its own.
@@ -359,8 +360,8 @@ An older guide is a model for form only. Where it contradicts the brief, the bri
 | `npm run mill:new-rollout <slug>` | Scaffolds `rollouts/<slug>.md` with all four required sections and one row per platform. |
 | `npm run map:find -- <words>` | Finds a dashboard label in any of the five languages, old names included: its page, menu path, address, docs link, zones, articles and screenshots. |
 | `npm run map:check` | Checks the English docs against the dashboard map: menu paths and app.adapty.io links (`--paths`), bold labels (`--labels`), and screenshots to retake after a pull (`--retake`). Reports only. |
-| `npm run map:watch` | Compares the build app.adapty.io serves with the code the map came from, and prints per zone what changed. Detection only: it writes nothing. Takes no options. |
-| `npm run map:pull` | Regenerates `src/data/dashboard-map/` from the build app.adapty.io runs. Needs the private recorder repo and the clone of the new dashboard's repo. `mill:status` then reports the DASHBOARD section. Options: `--dry-run` writes nothing; `--dry-run --ref <branch>` previews any branch, `origin/main` included; `--pending <feature> --ref <branch>` writes a feature branch's own changes to the local layer only; `--offline` skips the docs-site requests; `--allow-removals` lets a pull delete committed pages. An unknown, repeated or blank option stops it, and so does a failed input. Either way, it writes nothing. |
+| `npm run map:watch` | Compares the live dashboard and builder with the map. Prints the article lines that name a renamed or removed label, then what changed per zone. Detection only: it writes nothing. A session-start hook runs it with `--hook`: a short notice for the agent, and nothing when nothing changed. |
+| `npm run map:pull` | Regenerates `src/data/dashboard-map/` from the build app.adapty.io runs. Needs the private recorder repo and clones of the dashboard repos. `mill:status` then reports the DASHBOARD section. Options: `--dry-run` writes nothing; `--dry-run --ref <branch>` previews any branch, `origin/main` included; `--pending <feature> --ref <branch>` writes a feature branch's own changes to the local layer only; `--offline` skips the docs-site requests; `--allow-removals` lets a pull delete committed pages. An unknown, repeated or blank option stops it, and so does a failed input. Either way, it writes nothing. |
 
 Three maintenance operations, most to least frequent:
 

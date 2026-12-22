@@ -314,18 +314,32 @@ Adaptyは購入をモバイルで利用可能にするために、[顧客プロ�
 
 ## 現在の制限事項 \{#current-limitations\}
 
-### キャンセル
+### キャンセル \{#cancellations\}
 
-Stripeのサブスクリプションキャンセルには2つのオプションがあります：
+Stripeにはサブスクリプションのキャンセル方法が2種類あります：
 
 1. 即時キャンセル：按分計算の有無にかかわらず、サブスクリプションを即座にキャンセルします
-2. 期間終了時のキャンセル：現在の請求期間終了時にサブスクリプションをキャンセルします（アプリストアのアプリ内サブスクリプションと同様）。
+2. 期間終了時のキャンセル：現在の請求期間の終了時にサブスクリプションをキャンセルします（アプリストアのアプリ内サブスクリプションと同様の動作です）
 
-Adaptyはどちらのオプションにも対応しています。サブスクリプションを即時キャンセルした場合、Adaptyはキャンセル時点でアクセスを終了します。一部を返金した場合や、Stripeが未使用期間を顧客の将来の請求書に充当した場合でも、Adaptyは最後の支払い全額を収益として記録します。
+Adaptyはどちらのオプションもサポートしています。サブスクリプションをすぐにキャンセルした場合、アクセスはキャンセル時点または[最後の支払い期間の終了時](#billing-issues-and-grace-period)のいずれか早い方で終了します。部分的に返金した場合や、Stripeが未使用期間を将来の請求に充当した場合でも、Adaptyは最後の支払い全額を収益として記録します。
 
 ### 請求の問題とグレース期間 \{#billing-issues-and-grace-period\}
 
-顧客の支払いに問題が発生すると、Adaptyは請求問題イベントを生成し、アクセスが取り消されます。Stripeのグレース期間はまだサポートしていませんが、将来のリリースで対応予定です。
+更新の支払いが失敗し、Stripe がサブスクリプションを `past_due` とマークした場合、Adapty は [**Billing issue**](events#billing_issue_detected) イベントを [webhook](webhook) やその他のインテグレーションに送信します。Stripe は支払いを再試行できます。Adapty は有料期間を超えてアクセスを延長したり、**Grace period started** を送信したりすることはありません。
+
+支払いの失敗と、ユーザーが要求した一時停止やキャンセルを区別するには、[有効期限イベント](webhook-event-types-and-fields#for-most-event-types)の `cancellation_reason` を確認してください。
+
+| Stripe のステータスと原因 | アクセス終了のタイミング | Adapty イベント | `cancellation_reason` |
+| --- | --- | --- | --- |
+| 支払い方法未登録でトライアルが終了したため `paused` | トライアル終了時 | **Trial expired** | `billing_error` |
+| Stripe がサブスクリプション更新の再試行を停止した後 `unpaid` | 最後の支払い済み期間の終了時 | **Subscription expired (churned)** | `billing_error` |
+| 再試行後も更新請求が未払いのため `canceled` | 最後の支払い済み期間の終了時またはキャンセル時のいずれか早い方 | **Subscription expired (churned)** | `billing_error` |
+| 支払い再試行中にリクエストによって `canceled` | 最後の支払い済み期間の終了時またはキャンセル時のいずれか早い方 | **Auto-renew turned off** および **Subscription expired (churned)** | `voluntarily_cancelled` |
+| Stripe で有料サブスクリプションを一時停止したため `paused` | 一時停止が有効になった時 | **Auto-renew turned off** および **Subscription expired (churned)** | `voluntarily_cancelled` |
+
+一時停止後、Stripeが支払い済みの請求書を報告すると、Adaptyはアクセスを復元します。トライアル後の最初の支払いは **Trial converted** をトリガーします。すでに支払い済みのサブスクリプションへの支払いは **Subscription renewed** をトリガーします。
+
+`unpaid` のサブスクリプションの場合、未払いの更新請求書を支払うとアクセスが復元され、**Subscription renewed** がトリガーされます。
 
 ### 払い戻し \{#refunds\}
 

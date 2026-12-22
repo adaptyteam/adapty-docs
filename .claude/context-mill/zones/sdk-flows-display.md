@@ -12,7 +12,14 @@ The "Flows & paywalls" category of each platform SDK — the app code that prese
 ## Surfaces
 
 <!-- mill:auto:dashboard -->
-No article in this zone names a dashboard page, and the dashboard links to none of them. Script-owned: `npm run mill` rewrites this block.
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| Flow & Paywall Builder > Other builder labels | builder | — | android-system-permissions, capacitor-handle-permissions, capacitor-handling-events, capacitor-present-flows-in-observer-mode (+10) | flow-design, flow-logic, migration-from-competitors | 0 |
+| Flow & Paywall Builder > Interactions tab | builder | — | android-handle-permissions, android-system-permissions, capacitor-handle-permissions, flutter-handle-permissions (+5) | flow-design, flow-logic, getting-started, paywalls-legacy | 0 |
+| Flow & Paywall Builder > Variables | builder | — | android-stripe-payment-sheet, flutter-stripe-payment-sheet, ios-stripe-payment-sheet, react-native-stripe-payment-sheet | flow-design, flow-logic | 0 |
+| Flow & Paywall Builder > Settings that elements share | builder | — | capacitor-handle-paywall-actions, flutter-handle-paywall-actions | apple-platform, flow-design, flow-logic | 0 |
 <!-- /mill:auto -->
 
 ## Sources of truth
