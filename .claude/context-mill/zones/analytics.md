@@ -364,6 +364,13 @@ synonyms live in `aliases.md` and aren't repeated.
   `store_country` column; the column rows in `s3-exports` and `google-cloud-storage` now describe the
   chain, and the `#commissions` note says both analytics and integrations take commission and tax from
   the country they select.
+  **Corrected 2026-12-22 (backend code, review fix on the same branch):** the export no longer writes the
+  commission country into `store_country`. The column keeps the store country of the profile, then of the
+  transaction, and stays empty without them, as before; only the commission and the tax rate fall back to
+  the IP country and the currency country. The column rows in `s3-exports` and `google-cloud-storage` say
+  so. Also from the same branch: Paddle (and every store outside the App Store and Google Play) applies
+  the stored proceeds rate and tax rate separately; a missing proceeds rate means the full amount, a
+  missing tax rate means no tax. `paddle#proceeds-and-refunds-in-event-data` was corrected to match.
 
 - **Corrected 2026-10-05: "the stores automatically report" country-specific rates was wrong for the App
   Store.** `how-adapty-analytics-works#commissions` said App Store renewals after year one and country
