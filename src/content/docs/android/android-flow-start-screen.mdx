@@ -1,0 +1,156 @@
+---
+title: "Open a flow on a specific screen in Android SDK"
+description: "Open a flow on any of its named screens, or return users to the screen where they left onboarding, with the Adapty Android SDK."
+metadataTitle: "Open a flow on a specific screen | Android SDK | Adapty Docs"
+---
+
+Your app can [open a flow on any of its screens](flow-start-screen), not only on the first one. For example, your app can take users straight to the plans screen when they tap an upgrade banner, or return users to the screen where they left onboarding. Your app passes the screen name to the Adapty SDK when it loads the flow.
+
+## Before you start
+
+You need:
+
+- **Adapty Android SDK 4.8.0 or later**: Earlier versions open every flow on its first screen.
+- **Named screens**: Give each screen that your app opens a name that says what it shows, such as `Plans`. Use the same name in every flow and A/B test variation of the placement. See [Name the screens](flow-start-screen#name-the-screens).
+- **A new flow version**: After you name the screens and turn on **Send screen shown events**, [publish a new version](builder-save-publish#publish-a-flow) of the flow. A version published before Adapty added this feature always opens on the first screen and sends no screen names.
+- **Send screen shown events**: To return users to the screen where they left onboarding, [turn on the setting](flow-start-screen#turn-on-send-screen-shown-events) in **Flow settings**.
+
+## Save the last screen each user saw
+
+To return users to the screen where they left onboarding, save the name of each screen as it appears. To open a fixed screen, such as the plans screen, you need only [Pass the screen name to the SDK](#pass-the-screen-name-to-the-sdk).
+
+With **Send screen shown events** on, your app receives the [custom action](android-handle-paywall-actions#handle-custom-actions) `adapty_screen_shown` each time a screen appears, without a tap. Its one argument, `screen_name`, holds the screen name as a string. Handle this action before your other custom actions, so that the code you wrote for button taps doesn't run on every screen. Save the `screen_name` argument of this action, not the `instanceId` of the [`flow_screen_showed` event](android-flow-screen-views). `instanceId` is the screen ID, and the flow can't open a screen by its ID.
+
+In the examples, `prefs` is your app's `SharedPreferences`, and `screenKey` is a string your app builds for each combination of user, flow, and A/B test variation: each variation can name its screens differently. Build it when you fetch the flow, and use the same key to save and read the name:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+val screenKey = "lastScreen.$userId.${flow.placement.id}.${flow.variationId}" // userId: your app's user ID
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers title="Java"
+String screenKey = "lastScreen." + userId + "." + flow.getPlacement().getId() + "." + flow.getVariationId(); // userId: your app's user ID
+```
+
+</TabItem>
+</Tabs>
+
+When the user completes onboarding, remove the saved name, so the next visit opens on the first screen. For example, remove it after a successful purchase, or when your app marks onboarding as done after the flow closes: `prefs.edit().remove(screenKey).apply()`. Don't remove it in your `flow_screen_showed` handler: the flow sends `adapty_screen_shown` right after that event, and your handler saves the name again.
+
+The example overrides `onActionPerformed` in a listener that extends `AdaptyFlowDefaultEventListener`. For every other action, it calls `super.onActionPerformed`, which closes the flow and opens URLs. If your listener implements `AdaptyFlowEventListener` directly, handle `Close` and `OpenUrl` in place of the `super` call.
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+override fun onActionPerformed(action: AdaptyUI.Action, context: Context) {
+    if (action is AdaptyUI.Action.Custom && action.customId == "adapty_screen_shown") {
+        val screenName = action.arguments?.get("screen_name") as? String
+        if (screenName != null) {
+            prefs.edit().putString(screenKey, screenName).apply()
+        }
+        return
+    }
+    super.onActionPerformed(action, context)
+}
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers title="Java"
+@Override
+public void onActionPerformed(@NonNull AdaptyUI.Action action, @NonNull Context context) {
+    if (action instanceof AdaptyUI.Action.Custom) {
+        AdaptyUI.Action.Custom customAction = (AdaptyUI.Action.Custom) action;
+        if ("adapty_screen_shown".equals(customAction.getCustomId())) {
+            Map<String, ?> arguments = customAction.getArguments();
+            Object screenName = arguments != null ? arguments.get("screen_name") : null;
+            if (screenName instanceof String) {
+                prefs.edit().putString(screenKey, (String) screenName).apply();
+            }
+            return;
+        }
+    }
+    super.onActionPerformed(action, context);
+}
+```
+
+</TabItem>
+</Tabs>
+
+## Pass the screen name to the SDK
+
+To open the flow on a specific screen, pass the `startPayload` parameter to `AdaptyUI.getFlowConfiguration`. It's a map with one key, `screen_name`, whose value is the screen name as a string. To open a fixed screen, pass its name, such as `mapOf("screen_name" to "Plans")`. To return users to the screen where they left onboarding, pass the name your app saved.
+
+[Fetch the flow](android-get-pb-paywalls#fetch-flowpaywall) first, and pass it as `flow`. The example reads the saved name with the same `screenKey` as the action handler:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+val preferredLocales = LocaleListCompat.getAdjustedDefault().toLanguageTags().split(",")
+val startPayload = prefs.getString(screenKey, null)?.let { mapOf("screen_name" to it) }
+
+AdaptyUI.getFlowConfiguration(flow, preferredLocales, startPayload = startPayload) { result ->
+    when (result) {
+        is AdaptyResult.Success -> {
+            val flowConfiguration = result.value
+            // present the flow with flowConfiguration
+        }
+        is AdaptyResult.Error -> {
+            val error = result.error
+            // handle the error
+        }
+    }
+}
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+In Java, pass the parameters before `startPayload` as well: the localization strategy, the load timeout, and `null` for the custom layout ID.
+
+```java showLineNumbers title="Java"
+List<String> preferredLocales =
+    Arrays.asList(LocaleListCompat.getAdjustedDefault().toLanguageTags().split(","));
+String screenName = prefs.getString(screenKey, null);
+Map<String, Object> startPayload =
+    screenName != null ? Collections.singletonMap("screen_name", screenName) : null;
+
+AdaptyUI.getFlowConfiguration(flow, preferredLocales, AdaptyUiLocalizationStrategy.Auto,
+        TimeInterval.seconds(5), null, startPayload, result -> {
+    if (result instanceof AdaptyResult.Success) {
+        AdaptyUI.FlowConfiguration flowConfiguration =
+          ((AdaptyResult.Success<AdaptyUI.FlowConfiguration>) result).getValue();
+        // present the flow with flowConfiguration
+    } else if (result instanceof AdaptyResult.Error) {
+        AdaptyError error = ((AdaptyResult.Error) result).getError();
+        // handle the error
+    }
+});
+```
+
+</TabItem>
+</Tabs>
+
+To [present the flow](android-present-paywalls), use `flowConfiguration`. Get a new configuration each time you open the flow, right after you read the saved name. The flow reads `startPayload` when `getFlowConfiguration` creates the configuration, so a configuration that you created earlier opens on the screen from that time.
+
+<FlowStartScreenFallback />
+
+## Verify the start screen
+
+Open the flow with the screen name. If it opens on its first screen, make sure that:
+
+- The name in your app matches the builder exactly. Copy it with **Copy name**.
+- You published a new flow version after you named the screen.
+- The flow or A/B test variation that the user gets has a screen with this name.
+
+With **Send screen shown events** on, the first `adapty_screen_shown` action after the flow opens has the name of the screen that the flow opened on. To catch a name that no screen has, compare it with the name your app passed, and log a mismatch.
+
+When the flow opens on a later screen, the screens before it don't appear, and their actions don't run. Visits that start on a later screen add no view of the flow to [flow metrics](flow-start-screen#how-flow-metrics-count-these-visits). Before you release the app, review [what changes when the flow opens on a later screen](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen), especially if later screens read earlier answers or variables.
