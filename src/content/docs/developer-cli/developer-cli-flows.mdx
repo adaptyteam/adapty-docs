@@ -1,10 +1,19 @@
 ---
 title: "Flows commands"
-description: "Adapty CLI commands that create, archive, and restore flows, read and write their builder configs and every layout of their drafts, validate and preview them, upload media and custom fonts, publish them, list and restore their versions, duplicate them, copy them to another app, and read their metrics and screen funnel."
+description: "Adapty CLI commands that create, archive, and restore flows, read and write their builder configs and every layout of their drafts, validate and preview them, upload media and custom fonts, publish them, list and restore their versions, duplicate them, copy them to another app, and read their metrics, their screen funnel, and users' answers to their questions."
 metadataTitle: "Flows CLI Commands | Adapty Docs"
 ---
 
-[Flows](adapty-flow-builder) are the paywalls and onboardings you build in the Flow & Paywall Builder. The CLI manages the flow record, its builder config, publication, and the [version history](flow-version-history). A builder config is a large JSON document that the Flow & Paywall Builder normally produces, and the CLI doesn't generate one. To author or edit a config from the terminal, use the [flow-generator skill](flow-generator-skill), which drives these commands for you. Before publishing, the [flow-audit skill](flow-audit-skill) checks whether the flow is ready for production. The [`fonts` commands](#custom-fonts) upload and manage the custom fonts that flows use, and need CLI version 0.33.0 or later. The [`flows duplicate --to-app`](#copy-a-flow-to-another-app) command copies a flow to another app of the same account and needs CLI version 0.36.0 or later. The `flows metrics` commands read the numbers of the [flow metrics](flow-metrics) page and need CLI version 0.15.0 or later. The `flows funnel` commands read the [flow funnel](flow-funnel) and need CLI version 0.19.0 or later. The [`flows draft` and `flows layouts` commands](#edit-every-layout-of-a-flow) read and write every [layout](flow-layouts) of a flow and need CLI version 0.50.0 or later. The commands are listed here as a reference.
+[Flows](adapty-flow-builder) are the paywalls and onboardings you build in the Flow & Paywall Builder. The CLI manages the flow record, its builder config, publication, and the [version history](flow-version-history). A builder config is a large JSON document that the Flow & Paywall Builder normally produces, and the CLI doesn't generate one. To author or edit a config from the terminal, use the [flow-generator skill](flow-generator-skill), which drives these commands for you. Before publishing, the [flow-audit skill](flow-audit-skill) checks whether the flow is ready for production. The commands are listed here as a reference.
+
+Some commands need a minimum CLI version. To see your version, run `adapty --version`.
+
+- **[`fonts` commands](#custom-fonts)**: Upload and manage the custom fonts that flows use. They need CLI version 0.33.0 or later.
+- **[`flows duplicate --to-app`](#copy-a-flow-to-another-app)**: Copies a flow to another app of the same account. It needs CLI version 0.36.0 or later.
+- **`flows metrics` commands**: Read the numbers of the [flow metrics](flow-metrics) page. They need CLI version 0.15.0 or later.
+- **`flows funnel` commands**: Read the [flow funnel](flow-funnel). They need CLI version 0.19.0 or later. The `--answer` and `--split-by-answer` flags need CLI version 0.52.0 or later.
+- **[`flows answers` commands](#adapty-flows-answers-catalog)**: Read [users' answers](flow-answers) to the questions of a flow. They need CLI version 0.52.0 or later.
+- **[`flows draft` and `flows layouts` commands](#edit-every-layout-of-a-flow)**: Read and write every [layout](flow-layouts) of a flow. They need CLI version 0.50.0 or later.
 
 ## adapty flows list
 
@@ -1202,11 +1211,169 @@ adapty flows funnel get --app <app-id> <flow-id> --date-from 2026-09-01 --date-t
 | `--flow-version-id` | No | Flow version ID (UUID) to read. Without it, the CLI reads the published version |
 | `--filter` | No | Keep only users with these values of a filter key, as `key=value`. Repeatable. The keys and values come from [`flows funnel values`](#adapty-flows-funnel-values) and work as in [Filter the metrics](#filter-the-metrics) |
 | `--timezone` | No | IANA time zone of the days, for example `Europe/Berlin`. Without it, Adapty uses the app time zone |
-| `--csv` | No | Print the CSV file that the dashboard downloads, with the total row first. Can't be used with `--json` |
+| `--answer` | No | Keep only users who gave specific answers to a question, as `<fact-key>=<value>`. Repeatable. See [Filter by answer](#filter-by-answer) |
+| `--split-by-answer` | No | Show the funnel of each answer to one question in place of the step table. Takes the fact key of a single-choice, multi-choice, or toggle question. See [Split the funnel by answer](#split-the-funnel-by-answer) |
+| `--csv` | No | Print the CSV file that the dashboard downloads, with the total row first. Can't be used with `--json` or `--split-by-answer` |
 
 The command prints the flow version and the period, a summary line, and a table. The summary shows how many users entered the flow, how many completed it, the drop rate, and the revenue. The table has one row for each step, with the columns `Step`, `Type`, `Reached`, `Completed`, `Drop rate`, and `Revenue`. A step with more than one screen also gets one row for each of its screens. A value that doesn't apply, such as the revenue of an onboarding screen, is shown as `—`.
 
 When no users entered the flow in the period, the table lists the screens of the version with zeros. For every field of the answer, use `--json`.
+
+### Split the funnel by answer
+
+To compare where users with different answers leave the flow, pass the fact key of a question in `--split-by-answer`. The keys come from [`flows answers catalog`](#adapty-flows-answers-catalog). The `--split-by-answer` flag needs CLI version 0.52.0 or later. To see your version, run `adapty --version`.
+
+```bash
+adapty flows funnel get --app <app-id> <flow-id> --date-from 2026-12-01 --date-to 2026-12-21 \
+  --date-type purchase_date --split-by-answer <fact-key>
+```
+
+After the summary line, the command prints two tables in place of the step table. The first table shows what the users with each answer bought. The second table shows how many of these users reached each step, and the drop rate on the step:
+
+```text
+Split by the answer to: notify
+
+Segment    Users  CR purchases  CR trials  ARPU  Revenue
+All users      5            0%         0%  0.00     0.00
+On             3            0%         0%  0.00     0.00
+Off            1            0%         0%  0.00     0.00
+No answer      1            0%         0%  0.00     0.00
+
+        All users      On               Off            No answer
+Step    Reached  Drop  Reached    Drop  Reached  Drop  Reached  Drop
+1 Goal        5   20%        3      0%        1    0%        1  100%
+2 Age         4   50%        3  33.33%        1  100%        0     —
+3 Done        2     —        2       —        0     —        0     —
+```
+
+`No answer` counts the users who have no answer to the question, or who cleared every option of a multi-choice question. A user who selects several options of a multi-choice question counts under each of them, so the answers can add up to more than `All users`. For how Adapty calculates the values of the first table, see [Metric definitions](flow-answers#metric-definitions).
+
+The second table gets two more columns for each answer. For a question with many answers, use `--json`: `fact_segments` has the `summary`, `steps`, and `outcome` of each answer.
+
+You can't split by the number from a Number picker: the command exits with code 4. To keep only users who picked a specific number, use [`--answer`](#filter-by-answer).
+
+## adapty flows answers catalog
+
+List the questions of a flow version. For each question, the command shows its fact key, its possible answers, and whether the question sends answers to Adapty. The fact key identifies the question in `--answer` and `--split-by-answer`.
+
+The `flows answers` commands need CLI version 0.52.0 or later. To see your version, run `adapty --version`.
+
+```bash
+adapty flows answers catalog --app <app-id> <flow-id>
+```
+
+| Argument | Description |
+|---|---|
+| `flow-id` | Flow ID (UUID) |
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+| `--flow-version-id` | No | Flow version ID (UUID) to read. Without it, the CLI reads the published version |
+
+The questions are in the order of the screens:
+
+```text
+Flow version 3 (published) · answer collection on
+
+Screen  Question            Type          Counted  Fact key
+1 Goal  What is your goal?  multi choice  yes      flow_answer:<flow-id>:goal
+        answers: lose_weight (Lose weight), sleep_better (Sleep better)
+        notify              toggle        yes      flow_answer:<flow-id>:notify
+        answers: true (On), false (Off)
+2 Age   age                 number        yes      flow_answer:<flow-id>:age
+        answers: a number as text, e.g. 34 or 12.5
+```
+
+A question without a [name](flow-answers#give-questions-names) shows its ID, such as `notify` in the example. The `answers` line lists the values that `--answer` takes, with the name of each answer in parentheses.
+
+When a question doesn't send answers, the `Counted` column shows the reason, such as `no: flow collection off`. With `--json`, the reason is in `untracked_reason`:
+
+| `untracked_reason` | What to do |
+|---|---|
+| `flow_collection_off` | [Turn on answer collection](flow-answers#turn-on-answer-collection) and publish the flow. |
+| `disabled_by_author` | [Turn on **Send to analytics**](flow-answers#stop-a-question-from-sending-answers) for the question and publish the flow. |
+| `ineligible_empty_ids` | An option has no **Element ID**. Give every option an **Element ID** and publish the flow. |
+| `ineligible_duplicate_ids` | Two options or two questions have the same ID, or the same **Group ID** is on several screens. Make the IDs unique and publish the flow. |
+| `ineligible_other` | The question can't send answers for another reason, such as an ID longer than 128 characters or more than 100 options. Change the question and publish the flow. |
+
+Adapty has answers only from versions that you publish with answer collection on. To turn on answer collection from the CLI:
+
+1. Update your app's privacy disclosures, as described in [Turn on answer collection](flow-answers#turn-on-answer-collection).
+2. In the [draft file](#make-a-draft-file), set `collectAnswers` to `true` in `shared_config.analytics`. When `analytics` is `null`, replace it with `{"collectAnswers": true}`.
+3. Write the draft with [`flows draft update`](#adapty-flows-draft-update), then publish the flow with [`flows publish`](#adapty-flows-publish).
+
+## adapty flows answers get
+
+Show how users answer the questions of a flow, and what the users with each answer buy. This is the data of the [**Answers** tab](flow-answers#see-which-answers-lead-to-purchases) of the flow. The command needs CLI version 0.52.0 or later.
+
+```bash
+adapty flows answers get --app <app-id> <flow-id> --date-from 2026-12-01 --date-to 2026-12-21 --date-type purchase_date
+```
+
+| Argument | Description |
+|---|---|
+| `flow-id` | Flow ID (UUID) |
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+| `--date-from` | Yes | First day of the period, inclusive (`YYYY-MM-DD`), in the `--timezone` zone or the app time zone |
+| `--date-to` | Yes | Last day of the period, inclusive (`YYYY-MM-DD`), in the `--timezone` zone or the app time zone |
+| `--date-type` | Yes | Which date the period applies to: `purchase_date` or `profile_install_date` |
+| `--flow-version-id` | No | Flow version ID (UUID) to read. Without it, the CLI reads the published version |
+| `--answer` | No | Keep only users who gave specific answers to a question, as `<fact-key>=<value>`. Repeatable. See [Filter by answer](#filter-by-answer) |
+| `--filter` | No | Keep only users with these values of a filter key, as `key=value`. Repeatable. The keys and values come from [`flows funnel values`](#adapty-flows-funnel-values) and work as in [Filter the metrics](#filter-the-metrics) |
+| `--timezone` | No | IANA time zone of the days, for example `Europe/Berlin`. Without it, Adapty uses the app time zone |
+| `--csv` | No | Print CSV with every field: a total row, then a row for each question and each of its answers. Can't be used with `--json` |
+
+The command prints how many users entered the flow, then a table for each question. The example shows the first two questions of a flow:
+
+```text
+Flow version 3 (published) · 2026-12-01 to 2026-12-21 · purchase date
+Entered 5
+
+1. What is your goal? · multi choice · screen 1 Goal, step 1
+Saw the screen 5 · Answered 4 · Left the default 0 · Skipped 1 · Response rate 80%
+Respondents: CR purchases 0% · CR trials 0% · ARPU 0.00 · Revenue 0.00
+Answer        Users  Share  CR purchases  CR trials  ARPU  Revenue
+Lose weight       2    50%            0%         0%  0.00     0.00
+Sleep better      2    50%            0%         0%  0.00     0.00
+
+2. notify · toggle · screen 1 Goal, step 1
+Saw the screen 5 · Answered 3 · Left the default 1 · Skipped 1 · Response rate 80%
+Respondents: CR purchases 0% · CR trials 0% · ARPU 0.00 · Revenue 0.00
+Answer  Users  Share  CR purchases  CR trials  ARPU  Revenue
+On          3    75%            0%         0%  0.00     0.00
+Off         1    25%            0%         0%  0.00     0.00
+```
+
+`Left the default` counts the users who kept the default answer. `Share` is the answer's [share of respondents](flow-answers#share-of-respondents). The other values are the same as on the **Answers** tab: see [Metric definitions](flow-answers#metric-definitions). For a Number picker, the command also prints the minimum, maximum, average, and median number. A rate with no users to count is shown as `—`.
+
+Adapty accepts at most 25 calls of each `flows answers` command and of `flows funnel get` per 10 seconds for one app. The CLI sends `flows answers get` and `flows funnel get` once and tries `flows answers catalog` up to 3 times. Over the limit, the command exits with code 4, and the error says how long to wait. `flows funnel get --split-by-answer` also reads the catalog for the answer names: when that read fails, the table shows the answer IDs, and a note on stderr says so.
+
+### Filter by answer
+
+`flows answers get` and `flows funnel get` take the same `--answer` flag. The flag needs CLI version 0.52.0 or later. Write each `--answer` as `<fact-key>=<value>`, with the fact key that [`flows answers catalog`](#adapty-flows-answers-catalog) lists. The value depends on the type of question:
+
+- **Single choice and multi choice**: The **Element ID** of an option, such as `lose_weight`.
+- **Toggle**: The state, `true` or `false`.
+- **Number picker**: The number, such as `34` or `12.5`.
+
+To keep the users who gave any of several answers to one question, separate the values with commas. To filter by another question, repeat the flag. The command then keeps only the users who match every question. You can filter by up to 10 questions.
+
+```bash
+adapty flows answers get --app <app-id> <flow-id> --date-from 2026-12-01 --date-to 2026-12-21 \
+  --date-type purchase_date --answer <goal-key>=lose_weight,sleep_better --answer <notify-key>=true
+```
+
+Adapty compares each user's [latest answer](flow-answers#which-users-and-answers-count) to the question. To put a comma inside a value, write `\,`.
+
+With `--answer`, `flows answers get` adds a `Share (all)` column: the answer's share of respondents without the answer filters. Compare it with `Share` to see how the filtered users differ from all users.
+
+:::warning
+Copy each fact key from `flows answers catalog`. Adapty refuses a key of another flow, and the command exits with code 4. Adapty accepts a key of this flow with a mistyped question ID, but no user matches it: `--answer` returns zeros, and `--split-by-answer` counts every user under `No answer`.
+:::
 
 ## What's next
 
