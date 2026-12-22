@@ -10,22 +10,26 @@ Ces commandes CLI d'Adapty gèrent les [placements](placements), les audiences q
 
 Les [placements](placements) sont les endroits où vos flows, paywalls et onboardings atteignent les utilisateurs. Le type de contenu d'un placement est fixé à la création ; faire passer une app des paywalls aux flows implique donc de créer de nouveaux placements plutôt que de modifier les existants — le [skill migrate-placements](migrate-placements-skill) pilote ces commandes pour le faire en masse.
 
-### Liste des placements Adapty \{#adapty-placements-list\}
+### adapty placements list
 
-Liste tous les [placements](placements) d'une application.
+Listez tous les [placements](placements) d'une app.
 
 ```bash
 adapty placements list --app <app-id>
 ```
 
-| Flag | Requis | Description |
+| Flag | Required | Description |
 |---|---|---|
-| `--app` | Oui | ID de l'application (UUID) |
-| `--type` | Non | Liste uniquement les placements de ce type : `paywall`, `flow` ou `onboarding` |
+| `--app` | Yes | App ID (UUID) |
+| `--type` | No | List only placements of this type: `paywall`, `flow`, or `onboarding` |
 
-Accepte les [options de pagination](developer-cli-reference#global-flags).
+Accepte les [flags de pagination](developer-cli-reference#global-flags).
 
-Chaque élément contient `id`, `developer_id`, `title`, `is_active` et `type`. `is_active` vaut `true` pour un placement actif et `false` pour un placement inactif. `type` désigne le type de contenu du placement : `paywall`, `flow` ou `onboarding`. En mode `--json`, un placement sans type a `type: null`. Le flag `--type` et le champ `type` nécessitent la version 0.15.0 ou supérieure de la CLI.
+La liste inclut les placements visibles et masqués. Pour chaque placement, la commande retourne `id`, `developer_id`, `title`, `is_active`, `is_hidden` et `type`.
+
+- `is_active` est `true` pour un placement actif et `false` pour un placement inactif.
+- `is_hidden` est `true` lorsque le tableau de bord masque le placement dans la liste par défaut. Un placement masqué peut toujours être actif. Pour modifier la visibilité, [masquez ou restaurez le placement dans le tableau de bord](placements#hide-or-restore-a-placement). Le CLI peut uniquement lire cette valeur.
+- `type` est le type de contenu du placement : `paywall`, `flow`, ou `onboarding`. Avec `--json`, un placement sans type a `type: null`. L'option `--type` et le champ `type` nécessitent la version 0.15.0 ou ultérieure du CLI.
 
 ### adapty placements get
 
@@ -43,7 +47,9 @@ adapty placements get --app <app-id> <placement-id>
 |---|---|---|
 | `--app` | Oui | ID de l'application (UUID) |
 
-La réponse contient `id`, `developer_id`, `title`, `is_active`, `type`, ainsi qu'un tableau `audiences`. `is_active` vaut `true` pour un placement actif et `false` pour un placement inactif. Chaque entrée d'audience comporte `content_type`, `segment_ids`, `priority` et l'identifiant de son contenu : `paywall_id` pour `paywall`, `flow_id` pour `flow`, ou `ab_test_id` et `ab_test_title` pour une audience qui exécute un [test A/B](ab-tests). L'audience par défaut a `segment_ids: []` et la valeur de priorité la plus élevée (évaluée en dernier). Voir [Structure des audiences](#audiences-shape).
+La réponse inclut les mêmes champs que [`placements list`](#adapty-placements-list), notamment l'état d'activation (`is_active`) et la visibilité dans le tableau de bord (`is_hidden`), ainsi qu'un tableau `audiences`.
+
+Chaque entrée d'audience comporte `content_type`, `segment_ids`, `priority`, ainsi que l'identifiant de son contenu : `paywall_id` pour `paywall`, `flow_id` pour `flow`, ou `ab_test_id` et `ab_test_title` pour une audience qui exécute un [test A/B](ab-tests). L'audience par défaut a `segment_ids: []` et la valeur de priorité la plus élevée (évaluée en dernier). Voir [Forme des audiences](#audiences-shape).
 
 ### adapty placements create
 
@@ -91,19 +97,21 @@ adapty placements update --app <app-id> <placement-id> --title "Main" --develope
 
 Cette commande remplace le titre et la liste complète des audiences du placement.
 
-Pour `--developer-id`, passez le `developer_id` actuel du placement tel que le retourne [`placements get`](#adapty-placements-get). Vous ne pouvez pas modifier l'ID avec cette commande. La commande accepte un ancien ID même s'il ne respecte pas les [exigences pour les nouveaux IDs](#adapty-placements-create).
+Si vous assignez un nouveau test A/B à un placement masqué, Adapty rejette la mise à jour avec `placement_is_hidden`. [Restaurez le placement](placements#hide-or-restore-a-placement) et réessayez. Vous pouvez maintenir un test en cours sur la même audience tant que le placement reste masqué.
+
+Pour `--developer-id`, passez le `developer_id` actuel du placement exactement tel que [`placements get`](#adapty-placements-get) le retourne. Vous ne pouvez pas modifier l'ID avec cette commande. La commande accepte un ancien ID même s'il ne respecte pas les [exigences pour les nouveaux IDs](#adapty-placements-create).
 
 | Argument | Description |
 |---|---|
 | `placement-id` | ID du placement (UUID) |
 
-| Indicateur | Requis | Description |
+| Flag | Requis | Description |
 |---|---|---|
-| `--app` | Oui | ID de l'application (UUID) |
+| `--app` | Oui | ID de l'app (UUID) |
 | `--title` | Oui | Titre du placement |
-| `--developer-id` | Oui | Identifiant utilisé dans le code de l'application pour accéder à ce [placement](placements) |
+| `--developer-id` | Oui | Identifiant chaîne utilisé dans le code de l'app pour accéder à ce [placement](placements) |
 | `--audiences` | L'un des deux | Tableau JSON d'entrées d'audience, chacune avec un `content_type` explicite. Voir [Format des audiences](#audiences-shape) |
-| `--paywall-id` | L'un des deux | **Déprécié.** ID du [paywall](paywalls) (UUID). Remplace toutes les audiences par une audience par défaut unique |
+| `--paywall-id` | L'un des deux | **Déprécié.** ID du [paywall](paywalls) (UUID). Remplace toutes les audiences par une seule audience par défaut |
 
 :::warning
 Passer `--paywall-id` réécrit toutes les audiences du placement. Les audiences spécifiques aux segments sont supprimées. Pour les conserver, utilisez `--audiences` et incluez toutes les entrées que vous souhaitez garder.

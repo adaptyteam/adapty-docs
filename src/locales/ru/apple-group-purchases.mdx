@@ -1,0 +1,43 @@
+---
+title: "Apple Group Purchases"
+description: "Настройте Apple Group Purchases, отслеживайте доступ для каждого участника группы и сверяйте выручку от подписок App Store, когда покупатель добавляет места или Apple выдаёт частичный возврат средств."
+metadataTitle: "Apple Group Purchases и возвраты за места | Документация Adapty"
+---
+
+С помощью [Apple Group Purchases](https://developer.apple.com/news/scale-subscriptions-with-group-purchases/) один покупатель оплачивает несколько мест в рамках автообновляемой подписки. Adapty записывает выручку в профиль покупателя. Adapty отслеживает [уровень доступа](access-level) отдельно для каждого профиля участника группы.
+
+## Настройка групповых покупок \{#set-up-group-purchases\}
+
+Adapty не имеет отдельной настройки для групповых покупок. Чтобы продавать места и отслеживать их в Adapty:
+
+1. В App Store Connect откройте вашу подписку. В разделе [**Purchase Options**](https://developer.apple.com/help/app-store-connect/manage-subscriptions/manage-purchase-options-for-auto-renewable-subscriptions) нажмите **Edit** и убедитесь, что выбран пункт **Yes, allow multiseat purchases**. По умолчанию Apple отключает эту опцию для существующих подписок с Family Sharing и в приложениях, не использующих StoreKit 2.
+2. В App Store Connect выберите [Apple-hosted invitations](https://developer.apple.com/documentation/storekit/supporting-multiseat-purchases-in-your-app) для вашего приложения. Adapty автоматически предоставляет доступ участникам только при выборе этого варианта.
+3. В вашем приложении вызовите метод StoreKit `purchase(options:)` с опцией [`seats(_:)`](https://developer.apple.com/documentation/storekit/product/purchaseoption/seats(_:)). Эта опция требует Xcode 27.3 или новее. Покупка через флоу или метод `makePurchase` SDK Adapty всегда включает одно место.
+4. Передайте транзакцию в Adapty через [`reportTransaction`](report-transactions-observer-mode), даже если вы не используете Observer mode.
+5. В Adapty [включите серверные уведомления App Store](enable-app-store-server-notifications). Adapty использует их для записи добавленных мест и возвратов средств.
+
+Если вы [размещаете приглашения самостоятельно](https://developer.apple.com/documentation/storekit/hosting-group-invitations-in-your-app), участники не получают транзакцию App Store. Чтобы предоставить каждому участнику доступ, [назначьте им уровень доступа](api-adapty/operations/grantAccessLevel) с вашего сервера.
+
+## Отслеживайте доступ каждого участника \{#track-each-members-access\}
+
+При использовании [приглашений, управляемых Apple](https://developer.apple.com/documentation/storekit/supporting-multiseat-purchases-in-your-app), Apple выдаёт каждому участнику отдельную транзакцию при принятии приглашения. Adapty предоставляет участнику доступ, не фиксируя новую продажу.
+
+Например, покупатель приобретает три места по $49.99 каждое. Он использует одно место и приглашает двух коллег. Adapty записывает $149.97 в профиле покупателя, даже если только один из коллег принял приглашение.
+
+Чтобы отслеживать доступ на своём сервере, включите [**Access level updated**](webhook-event-types-and-fields#for-access-level-updated-event) в настройках вебхука. Используйте [стандартный формат Adapty или кастомный шаблон](set-up-webhook-integration#choose-the-request-body-format), в котором есть `is_active`. Пресет RevenueCat пропускает это событие.
+
+Считывайте `is_active` в каждом событии участника, чтобы понять, есть ли у него доступ. Adapty не отправляет **Subscription started** или **Subscription renewed** для назначенного места.
+
+Если покупатель удаляет участника, доступ к этому месту прекращается немедленно. В событии **Access level updated** участника поле `is_refund` принимает значение `false`. Покупатель может пригласить другого человека на это место без дополнительной оплаты. Новый участник получает доступ после принятия приглашения.
+
+## Согласование списаний за места и возвратов \{#reconcile-seat-charges-and-refunds\}
+
+| Изменение | Что записывает Adapty |
+| --- | --- |
+| Покупатель добавляет места в платный период. | Пропорциональная оплата увеличивает выручку за текущий период. Дата продления остаётся прежней. Adapty не отправляет событие **Subscription renewed** за дополнительные места. |
+| Apple возвращает средства за место, оплаченное покупателем в начале периода. | Событие [**Subscription refunded**](events#subscription_refunded) в профиле покупателя фиксирует возвращённую сумму как отрицательное значение. Оставшиеся места остаются активными. |
+| Apple возвращает средства за место, добавленное покупателем в течение периода. | Adapty уменьшает выручку за этот период без отдельного события возврата. |
+
+Например, если Apple возвращает средства за одно из трёх исходных мест, событие возврата фиксирует −$49,99. Оставшиеся два места стоят $99,98 в сумме.
+
+Вебхук-событие для первоначальной покупки или продления сохраняет сумму, которую покупатель заплатил в начале периода. Если покупатель добавляет места, итоговая сумма в аналитике Adapty может отличаться от суммы ваших вебхук-событий.

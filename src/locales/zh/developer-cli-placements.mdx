@@ -18,14 +18,18 @@ metadataTitle: "版位与市场细分 CLI 命令 | Adapty 文档"
 adapty placements list --app <app-id>
 ```
 
-| 标志 | 是否必填 | 说明 |
+| Flag | Required | Description |
 |---|---|---|
-| `--app` | 是 | 应用 ID（UUID） |
-| `--type` | 否 | 仅列出指定类型的版位：`paywall`、`flow` 或 `onboarding` |
+| `--app` | Yes | App ID (UUID) |
+| `--type` | No | List only placements of this type: `paywall`, `flow`, or `onboarding` |
 
-支持[分页标志](developer-cli-reference#global-flags)。
+接受[分页标志](developer-cli-reference#global-flags)。
 
-每个条目包含 `id`、`developer_id`、`title`、`is_active` 和 `type`。`is_active` 为 `true` 表示该版位已上线，为 `false` 表示未激活。`type` 是版位的内容类型：`paywall`、`flow` 或 `onboarding`。在 `--json` 模式下，未设置类型的版位显示 `type: null`。`--type` 标志和 `type` 字段需要 CLI 0.15.0 或更高版本。
+列表同时包含可见和隐藏的版位。对于每个版位，该命令返回 `id`、`developer_id`、`title`、`is_active`、`is_hidden` 和 `type`。
+
+- `is_active` 为 `true` 表示版位已上线，`false` 表示版位未激活。
+- `is_hidden` 为 `true` 表示看板将该版位从默认列表中隐藏。被隐藏的版位仍可处于上线状态。如需更改可见性，请[在看板中隐藏或恢复版位](placements#hide-or-restore-a-placement)。CLI 只能读取此值。
+- `type` 是版位的内容类型：`paywall`、`flow` 或 `onboarding`。在 `--json` 模式下，未设置类型的版位显示为 `type: null`。`--type` 标志和 `type` 字段需要 CLI 0.15.0 或更高版本。
 
 ### adapty placements get
 
@@ -39,11 +43,13 @@ adapty placements get --app <app-id> <placement-id>
 |---|---|
 | `placement-id` | 版位 ID（UUID） |
 
-| 标志 | 必填 | 描述 |
+| 标志 | 是否必填 | 描述 |
 |---|---|---|
 | `--app` | 是 | 应用 ID（UUID） |
 
-响应包含 `id`、`developer_id`、`title`、`is_active`、`type` 以及一个 `audiences` 数组。`is_active` 为 `true` 表示版位已上线，为 `false` 表示版位未激活。每个目标受众条目包含 `content_type`、`segment_ids`、`priority`，以及其内容的 ID：`paywall` 类型对应 `paywall_id`，`flow` 类型对应 `flow_id`，运行 [A/B 测试](ab-tests)的目标受众则对应 `ab_test_id` 和 `ab_test_title`。默认目标受众的 `segment_ids: []`，且优先级值最高（最后被评估）。详见[目标受众结构](#audiences-shape)。
+响应包含与 [`placements list`](#adapty-placements-list) 相同的字段，包括激活状态（`is_active`）和看板可见性（`is_hidden`），以及一个 `audiences` 数组。
+
+每个目标受众条目包含 `content_type`、`segment_ids`、`priority` 以及对应内容的 ID：付费墙对应 `paywall_id`，流程对应 `flow_id`，运行 [A/B 测试](ab-tests) 的目标受众对应 `ab_test_id` 和 `ab_test_title`。默认目标受众的 `segment_ids: []`，且优先级值最高（最后评估）。详见[目标受众结构](#audiences-shape)。
 
 ### adapty placements create
 
@@ -91,19 +97,21 @@ adapty placements update --app <app-id> <placement-id> --title "Main" --develope
 
 此命令会替换该版位的标题和完整的目标受众列表。
 
-对于 `--developer-id`，请原样传入版位当前的 `developer_id`，与 [`placements get`](#adapty-placements-get) 返回的值完全一致。此命令无法修改 ID。即使旧 ID 不符合[新 ID 的要求](#adapty-placements-create)，该命令同样接受。
+如果您将新的 A/B 测试分配给已隐藏的版位，Adapty 会返回 `placement_is_hidden` 错误并拒绝更新。请先[恢复该版位](placements#hide-or-restore-a-placement)后重试。已隐藏的版位上正在运行的测试可以继续保留。
+
+`--developer-id` 需要传入版位当前的 `developer_id`，与 [`placements get`](#adapty-placements-get) 返回的值完全一致。此命令不支持修改 ID。即使旧 ID 不符合[新 ID 的要求](#adapty-placements-create)，该命令同样接受。
 
 | 参数 | 描述 |
 |---|---|
 | `placement-id` | 版位 ID（UUID） |
 
-| 参数 | 是否必填 | 说明 |
+| 标志 | 是否必填 | 描述 |
 |---|---|---|
 | `--app` | 是 | 应用 ID（UUID） |
-| `--title` | 是 | 版位名称 |
-| `--developer-id` | 是 | 在应用代码中用于请求此[版位](placements)的字符串标识符 |
-| `--audiences` | 二选一 | 目标受众条目的 JSON 数组，每个条目须包含显式的 `content_type`。详见[目标受众结构](#audiences-shape) |
-| `--paywall-id` | 二选一 | **已废弃。**[付费墙](paywalls) ID（UUID）。将所有目标受众替换为单个默认目标受众 |
+| `--title` | 是 | 版位标题 |
+| `--developer-id` | 是 | 在应用代码中用于请求该[版位](placements)的字符串标识符 |
+| `--audiences` | 二选一 | 目标受众条目的 JSON 数组，每条条目须包含显式的 `content_type`。参见[目标受众结构](#audiences-shape) |
+| `--paywall-id` | 二选一 | **已弃用。** [付费墙](paywalls) ID（UUID）。将所有目标受众替换为单个默认目标受众 |
 
 :::warning
 传入 `--paywall-id` 会覆盖版位上的所有目标受众，特定市场细分的目标受众将被移除。若要保留它们，请使用 `--audiences` 并将所有需要保留的条目一并传入。
