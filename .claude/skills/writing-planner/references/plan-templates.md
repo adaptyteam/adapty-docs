@@ -175,6 +175,11 @@ When a single feature change requires updates across multiple articles, produce 
 
 Fill it in every plan. Write "none" when the search finds nothing.
 
+**Articles that introduce the feature.** For each selected article, name the section and draft one
+sentence. Start with the result the reader wants or the work they can avoid. Link the action to the
+exact instructions or recipe. Include any condition that changes whether the reader can use the
+feature. If the article already offers a useful next step, improve it only where needed.
+
 ```
 **Ripple search:** [the plain-word searches you ran beyond the zone brief's Ripple rules, such as `rg -i "<words of the old limit>" src/content/docs`, and each article they found, with what changes there]
 ```

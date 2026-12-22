@@ -77,8 +77,10 @@ the other platforms, and the snippets they render, and sort the hits:
 
 Show the list at session end; it enters the skill only if the user says so. Propose a pattern for the
 skill only when its cause recurs in a second unrelated task, or the user calls it general. Write the
-rule as the cause, with its scope and what stays fine, and test it on one past sentence it didn't
-come from and on one where it must not fire.
+rule as the cause, with its scope and what stays fine. Do not test the rule on any example you used
+to write it. Find another past sentence with the same problem and a similar sentence that is
+already correct. The rule must fix the first and leave the second unchanged. If either test fails,
+revise the rule and try again. If you can’t find an independent example, say so.
 
 ## Output
 

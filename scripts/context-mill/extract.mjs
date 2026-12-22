@@ -188,6 +188,16 @@ function briefPath(zoneId) {
 }
 
 async function extract({ mapOnly = false, onlyZones = null } = {}) {
+  // Validate the whole selection before rebuilding the map or touching any brief.
+  const zonesData = mapOnly ? null : await loadZoneLayer();
+  if (onlyZones) {
+    const unknown = onlyZones.filter(id => !zonesData?.zones.has(id));
+    if (unknown.length) {
+      console.error(`✗ --zones: unknown zone id(s): ${unknown.join(', ')}`);
+      process.exitCode = 1;
+      return;
+    }
+  }
   const membership = await buildSidebarMembership();
   const records = [];
   for await (const filePath of walkMdx(DOCS_BASE)) {
@@ -207,7 +217,7 @@ async function extract({ mapOnly = false, onlyZones = null } = {}) {
   // Each article's `ui`: the dashboard pages, controls and screenshots it covers, with lines.
   let dashboard = null;
   try {
-    dashboard = loadDashboard(DASHBOARD_DIR, await loadZoneLayer());
+    dashboard = loadDashboard(DASHBOARD_DIR, mapOnly ? await loadZoneLayer() : zonesData);
     if (dashboard) for (const r of records) if (r.kind === 'article') { const ui = uiField(dashboard, r.id); if (ui) r.ui = ui; }
   } catch (err) { console.warn(`⚠ dashboard map: ${err.message}`); dashboard = null; }
   await fs.mkdir(MILL_DIR, { recursive: true });
@@ -220,20 +230,9 @@ async function extract({ mapOnly = false, onlyZones = null } = {}) {
   // needs the map to search it must not leave unrelated diffs in zones/*.md.
   if (mapOnly) return;
 
-  const zonesData = await loadZoneLayer();
   if (!zonesData) {
     console.log('zones.json not present — skipping roster rendering');
     return;
-  }
-  // --zones=<id,…> re-renders only the named briefs, so a writing task can
-  // render its own zone's roster row without touching every other brief.
-  if (onlyZones) {
-    const unknown = onlyZones.filter(id => !zonesData.zones.has(id));
-    if (unknown.length) {
-      console.error(`✗ --zones: unknown zone id(s): ${unknown.join(', ')}`);
-      process.exitCode = 1;
-      return;
-    }
   }
   let rendered = 0;
   let failed = 0;
@@ -826,12 +825,16 @@ async function newRollout(slug) {
 const cmd = process.argv[2] || 'extract';
 if (cmd === 'extract') {
   const args = process.argv.slice(3);
-  const zonesFlag = args.find(a => a.startsWith('--zones='));
-  const onlyZones = zonesFlag ? zonesFlag.slice('--zones='.length).split(',').map(z => z.trim()).filter(Boolean) : null;
-  if (zonesFlag && !onlyZones.length) {
-    console.error('✗ --zones needs at least one zone id: --zones=<id,…>');
+  const onlyZones = args[0]?.startsWith('--zones=')
+    ? args[0].slice('--zones='.length).split(',').map(id => id.trim())
+    : null;
+  if (args.length === 0) await extract();
+  else if (args.length === 1 && args[0] === '--map-only') await extract({ mapOnly: true });
+  else if (args.length === 1 && onlyZones?.every(Boolean)) await extract({ onlyZones });
+  else {
+    console.error('Usage: extract [--map-only | --zones=<id,…>]');
     process.exitCode = 1;
-  } else await extract({ mapOnly: args.includes('--map-only'), onlyZones });
+  }
 }
 else if (cmd === 'status') await status();
 else if (cmd === 'reviewed') await reviewed(process.argv[3]);

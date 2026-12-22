@@ -2,9 +2,11 @@
 
 Usage: python3 apply_pairs.py pairs.json [--dry-run] [--stat [--lint]] [--approved]   (flags in any position)
 pairs.json: [{"file": "/abs/path.mdx", "old": "exact text", "new": "replacement"}, ...]
-Each "old" must occur exactly once in its file; otherwise nothing is written. A pair may add "occurrence": N (1-based)
-to replace only the Nth of several identical matches. A pair whose "new" already stands where
-its "old" is (an append, prepend or wrap applied before) is skipped and reported as already applied.
+Each "old" must match once unless you select the Nth available match with "occurrence": N (a positive integer).
+For each numbered pair, include "sha256": "<hex digest>" from shasum -a 256 <file> before any edits.
+All numbered pairs for a file use the same original digest. A missing or stale digest blocks the entire
+batch, including previews. Recheck the target in the current file before preparing a new proposal.
+The tool skips an append, prepend or wrap that already surrounds every match of "old".
 --stat writes nothing and prints the change table: one row per file, the git diff line counts the
 pairs would produce, most changed first. Links are relative to the current directory (the VS Code
 workspace root); a docs article shows its slug (its URL path without /docs/), any other file its name. --lint also runs
@@ -18,7 +20,8 @@ last sync is logged first.
 The load gate: with a session id, --stat and --approved refuse a docs file that load.sh --text hasn't
 stamped in the last two hours (tools/gate.py).
 """
-import json, os, re, subprocess, sys, tempfile
+import hashlib, json, os, re, subprocess, sys, tempfile
+from pathlib import Path
 
 if "-h" in sys.argv[1:] or "--help" in sys.argv[1:]:  # never read a flag as the pairs file
     print(__doc__.strip())
@@ -55,15 +58,33 @@ def places(t, old, new):
     return inside, free
 
 
-texts, originals, errors, done = {}, {}, [], []
+numbered = {p["file"] for p in pairs if "occurrence" in p}
+texts, originals, hashes, errors, done = {}, {}, {}, [], []
 for i, p in enumerate(pairs):
-    t = texts.setdefault(p["file"], originals.setdefault(p["file"], open(p["file"]).read()))
+    f = p["file"]
+    nth = p.get("occurrence")
+    # Python treats bool as a subclass of int. JSON true must never select match 1.
+    if "occurrence" in p and (type(nth) is not int or nth < 1):
+        errors.append(f"pair {i + 1} ({p['old'][:60]!r}): 'occurrence' must be a positive integer in {f}")
+        continue
+    if f not in originals:
+        if f in numbered:
+            # Hash and edit the same bytes, including the original line endings.
+            raw = Path(f).read_bytes()
+            hashes[f] = hashlib.sha256(raw).hexdigest()
+            originals[f] = raw.decode("utf-8")
+        else:
+            originals[f] = Path(f).read_text()
+    t = texts.setdefault(f, originals[f])
+    if nth is not None and p.get("sha256") != hashes[f]:
+        reason = "missing 'sha256' for 'occurrence'" if "sha256" not in p else "'sha256' does not match"
+        errors.append(f"pair {i + 1} ({p['old'][:60]!r}): {reason} for {f}. Recheck the target in the current file.")
+        continue
     inside, free = places(t, p["old"], p["new"])
     if inside and not free:  # the file already holds `new` where `old` stands: applied before
         done.append(i)
         continue
-    nth = p.get("occurrence")
-    if nth is not None and not (isinstance(nth, int) and 1 <= nth <= len(free)):
+    if nth is not None and nth > len(free):
         errors.append(f"pair {i + 1} ({p['old'][:60]!r}): 'occurrence' {nth} is out of range; 'old' occurs {len(free)} times in {p['file']}")
         continue
     if nth is None and len(free) != 1:
@@ -131,6 +152,10 @@ if not dry:
         line = sync.sync_file(f, folder)[1]
         if line:
             print(line)
+    # Sync can take time. Recheck every numbered file before the first write.
+    for f, expected in hashes.items():
+        if hashlib.sha256(Path(f).read_bytes()).hexdigest() != expected:
+            sys.exit(f"NOT APPLIED: {f} changed during the check. Recheck the target in the current file.")
     for f, t in texts.items():
         open(f, "w").write(t)
     if not folder:

@@ -87,6 +87,8 @@ Read: `references/mobile-product-context.md`
 
 ### 5. Adoption Barriers
 
+Start from an article the reader would open without knowing the feature’s name. Can they tell when the feature helps, why they would use it, and how to try it? If a useful introduction is missing, name the article, the exact place, and the benefit. Flag a suggestion that distracts from the task or promises a result the product cannot deliver.
+
 Check for missing prerequisites, unclear scope, and hidden complexity:
 - Required account settings, platform versions, feature dependencies
 - Which platforms support this? When should you NOT use it?

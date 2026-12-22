@@ -37,8 +37,26 @@ limits what the primary article covers. A scope decision never drops such a hit:
   article about a deprecated feature, such as a deprecated builder, gets a "no change: deprecated" row
   and no pair, unless the task targets that article. Give the user a ripple count only from this
   inventory, never from a search of one folder.
+- Which recipes rely on the old behavior? Search for the task, the steps readers used to follow,
+  and the code they used to write. A recipe may never name the feature. Check the instructions,
+  code, screenshots, and shared snippets against the release. For each affected recipe, record what
+  needs to change. If the fix belongs in a shared snippet, update it once and check every recipe
+  that uses it.
+- **Feature discovery.** For each new or improved capability, ask who would benefit without knowing
+  it exists. What are they trying to do? Where do they choose a method, do the work manually, run
+  into a limit, or decide what to do next?
+  Find the guides, recipes, and troubleshooting articles they use at those points. Check these
+  articles even if every sentence is still correct and the release adds no new page or section. For
+  each place where the feature would help, name the reader’s task and the specific benefit. Skip a
+  mention if it gives the reader no useful choice or next step.
 
 ## Ripple articles
+
+- **Articles that introduce the feature.** For each selected article, name the section and draft
+  one sentence. Start with the result the reader wants or the work they can avoid. Link the action
+  to the exact instructions or recipe. Include any condition that changes whether the reader can
+  use the feature. If the reader has to do something with the result, name that action ("import the
+  file into your ledger"), never "use the file". If the article already offers a useful next step, improve it only where needed.
 
 - After each approval on the primary article, re-check every prepared ripple pair against the approved
   wording and the strike list, and update the pairs before the user sees them.

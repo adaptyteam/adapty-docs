@@ -36,6 +36,20 @@ each one to the part of the scope that covers it. A zone brief's scope rule or a
 scope silently: name the conflict and ask. A researched fact with no place goes to a parked list in
 `scope.md`, below the paragraph, with a proposed home; gate 1 shows only the paragraph.
 
+**Standalone recipes**
+
+What will readers want to do with the new feature? For each task, use the reader’s words to look
+for an existing recipe.
+
+If no recipe covers the task, propose a standalone recipe when either of these conditions applies.
+
+- The task is common and readers could find it more easily under its own title. This applies even
+  if the feature guide already explains every step.
+- Readers need a worked example to complete the task.
+
+Use the task as the recipe title. Link to shared instructions and explain what’s specific to this
+task.
+
 ## Reader questions (one agent)
 
 Brainstorm per goal and per screen region, from `scope.md` and `screen.md`: for each goal, what the
@@ -45,8 +59,11 @@ whoever made it, change a setting). When the screen offers no control for that n
 is still `act`: the article says so and gives the manual route, or says the step isn't possible.
 For each control the article documents, ask what happens right after it runs and what else it
 changes: other screens, other features, the other product in an integration, and what remains after
-a remove, a disconnect, or a reset. For an automated action, ask which way it moves a value, when it
-does one thing instead of another, and what it does when the value is already right.
+a remove, a disconnect, or a reset.
+For each automated action, ask what the system checks. Then ask what the system does for each
+possible result. If the system compares a current value with a target value, ask a separate
+question for each case (below, equal to, and above the target). Name the quantity in each question.
+Ask whether the system increases it, decreases it, or leaves it unchanged.
 For a data export, a file, a webhook, or a payload, the reader also loads the data. Ask, per field:
 what one row stands for, what makes a value empty or repeated, and how it joins the reader's own data.
 Ask too what a re-delivery does, what the file format is, and whether the data holds personal

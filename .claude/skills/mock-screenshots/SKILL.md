@@ -173,7 +173,9 @@ The only annotation is a box in the brand purple, `#6720ff`. `box` draws it.
 
 ## Custom data
 
-Most pages already have mock data. Change it only when the shot needs a state the mock doesn't have.
+Before capture, check the sample data even if the page already shows the right state. Never use
+a real company or app name. Replace it in the shot setup and check the whole frame, including the
+app selector, account menu, and background rows. If a real name remains, do not use the shot.
 
 - **Never edit a dashboard repo.** Change the state from the shot list. Before you reuse a fixture, read
   its names and domains: one can carry a real customer's name.

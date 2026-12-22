@@ -33,6 +33,9 @@ rounds of a review the user asks for ("Rounds").
 - Before you write or rewrite a passage that chains actions and outcomes across actors, write it in
   `log.md` in the ticket folder as lettered steps, each with its actor and its source. A step that
   contradicts its source goes to the user, with the evidence, before any wording.
+- Never use a real company or app name as sample data in an example or screenshot. Check the whole
+  image, even if the user supplied it. If it shows a real name in sample data, keep the image for
+  reference only. Retake the shot with fictional data or leave a placeholder if you can't.
 - Screenshots the user captured for the article: rename them `<feature>-<screen>.webp`, convert them
   to WebP, put them in `src/assets/shared/img/`, and propose the `ZoomImage` tags. Point out anything
   in a shot that the text contradicts, without blocking on it. Screenshots shared for verification

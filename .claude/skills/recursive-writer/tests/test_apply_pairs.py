@@ -2,7 +2,8 @@
 
 Run: python3 tests/test_apply_pairs.py   (writes only to a temp folder; snapshots go there too)
 """
-import json, os, subprocess, sys, tempfile, unittest
+import hashlib, json, os, subprocess, sys, tempfile, unittest
+from pathlib import Path
 
 TOOLS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib", "tools")
 
@@ -24,6 +25,10 @@ class ApplyPairs(unittest.TestCase):
         json.dump(pairs, open(pf, "w"))
         return subprocess.run([sys.executable, os.path.join(TOOLS, "apply_pairs.py"), pf, *flags],
                               capture_output=True, text=True, env=self.env, cwd=self.tmp)
+
+    def numbered(self, f, occurrence, new="Keep"):
+        return {"file": f, "old": "Save", "new": new, "occurrence": occurrence,
+                "sha256": hashlib.sha256(Path(f).read_bytes()).hexdigest()}
 
     def twice(self, text, old, new):
         """Apply a pair, then apply it again. Returns (first run, second run, the file afterwards)."""
@@ -111,17 +116,103 @@ class ApplyPairs(unittest.TestCase):
 
     def test_occurrence_picks_one_duplicate(self):
         f = self.file("a.mdx", "Save here. Save there. Save again.\n")
-        r = self.run_pairs([{"file": f, "old": "Save", "new": "Keep", "occurrence": 2}])
+        r = self.run_pairs([self.numbered(f, 2)])
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(open(f).read(), "Save here. Keep there. Save again.\n")
 
     def test_occurrence_out_of_range_refused(self):
         f = self.file("a.mdx", "Save here. Save there.\n")
         for n in (0, 3):
-            r = self.run_pairs([{"file": f, "old": "Save", "new": "Keep", "occurrence": n}])
+            r = self.run_pairs([self.numbered(f, n)])
             self.assertEqual(r.returncode, 1)
             self.assertIn("'occurrence'", r.stdout)
         self.assertEqual(open(f).read(), "Save here. Save there.\n")
+
+    def test_occurrence_requires_a_positive_json_integer(self):
+        for value in (True, False, None, 1.0, "1", [], {}, 0, -1):
+            with self.subTest(value=value):
+                f = self.file("a.mdx", "Save here.")
+                r = self.run_pairs([self.numbered(f, value)])
+                self.assertEqual(r.returncode, 1, r.stdout)
+                self.assertIn("'occurrence' must be a positive integer", r.stdout)
+                self.assertEqual(Path(f).read_text(), "Save here.")
+
+    def test_invalid_occurrence_blocks_batch_even_if_already_wrapped(self):
+        a = self.file("a.mdx", "Alpha.")
+        b = self.file("b.mdx", "**Save**.")
+        pairs = [{"file": a, "old": "Alpha", "new": "Beta"}, self.numbered(b, True, "**Save**")]
+        r = self.run_pairs(pairs, "--approved")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("pair 2", r.stdout)
+        self.assertIn("'occurrence' must be a positive integer", r.stdout)
+        self.assertEqual(Path(a).read_text(), "Alpha.")
+        self.assertEqual(Path(b).read_text(), "**Save**.")
+
+    def test_numbered_retry_cannot_move_to_the_next_match(self):
+        for new in ("Keep", "**Save**"):
+            with self.subTest(new=new):
+                f = self.file("a.mdx", "Save now. Save now. Save now.")
+                pairs = [self.numbered(f, 2, new)]
+                self.assertEqual(self.run_pairs(pairs).returncode, 0)
+                retry = self.run_pairs(pairs)
+                self.assertEqual(retry.returncode, 1, retry.stdout)
+                self.assertIn("sha256", retry.stdout)
+                self.assertEqual(Path(f).read_text(), f"Save now. {new} now. Save now.")
+
+    def test_numbered_pair_requires_hash_even_if_already_wrapped(self):
+        for text in ("Save. Save.", "**Save**."):
+            with self.subTest(text=text):
+                f = self.file("a.mdx", text)
+                pair = {"file": f, "old": "Save", "new": "**Save**", "occurrence": 1}
+                r = self.run_pairs([pair])
+                self.assertEqual(r.returncode, 1, r.stdout)
+                self.assertIn("sha256", r.stdout)
+                self.assertEqual(Path(f).read_text(), text)
+
+    def test_edit_after_preview_blocks_the_whole_batch(self):
+        a = self.file("a.mdx", "Alpha.")
+        b = self.file("b.mdx", "Save here. Save there.")
+        pairs = [{"file": a, "old": "Alpha", "new": "Beta"}, self.numbered(b, 2)]
+        self.assertEqual(self.run_pairs(pairs, "--stat").returncode, 0)
+        changed = "Save first. Save here. Save there."
+        Path(b).write_text(changed)
+        for flag in ("--dry-run", "--stat", "--approved"):
+            with self.subTest(flag=flag):
+                r = self.run_pairs(pairs, flag)
+                self.assertEqual(r.returncode, 1, r.stdout)
+                self.assertIn("pair 2", r.stdout)
+                self.assertIn("sha256", r.stdout)
+                self.assertEqual(Path(a).read_text(), "Alpha.")
+                self.assertEqual(Path(b).read_text(), changed)
+
+    def test_numbered_pairs_share_the_original_hash_and_skip_existing_wraps(self):
+        f = self.file("a.mdx", "Save. **Save**. Save. Save.")
+        pairs = [self.numbered(f, n, "**Save**") for n in (3, 2)]
+        r = self.run_pairs(pairs, "--approved")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(Path(f).read_text(), "Save. **Save**. **Save**. **Save**.")
+
+    def test_fresh_numbered_pair_can_target_text_after_an_existing_replacement(self):
+        f = self.file("a.mdx", "Save. Keep. Save.")
+        r = self.run_pairs([self.numbered(f, 2)])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(Path(f).read_text(), "Save. Keep. Keep.")
+
+    def test_second_numbered_pair_cannot_use_a_different_hash(self):
+        f = self.file("a.mdx", "Save. Save.")
+        pairs = [self.numbered(f, 2), self.numbered(f, 1)]
+        pairs[1]["sha256"] = hashlib.sha256(b"Save. Keep.").hexdigest()
+        r = self.run_pairs(pairs)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("pair 2", r.stdout)
+        self.assertEqual(Path(f).read_text(), "Save. Save.")
+
+    def test_numbered_pair_uses_exact_file_bytes(self):
+        f = self.file("a.mdx", "Café. Save.\r\nSave.\r\n")
+        pair = self.numbered(f, 2)
+        r = self.run_pairs([pair])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(Path(f).read_bytes(), "Café. Save.\r\nKeep.\r\n".encode())
 
     def test_stat_says_nothing_applied(self):
         f = self.file("a.mdx", "Alpha.\n")

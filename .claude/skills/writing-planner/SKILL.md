@@ -99,9 +99,11 @@ If the zone brief and roster still leave candidates open, search the map:
    - Is this feature mentioned in an **overview** or **how it works** article?
    - Do any **SDK integration guides** reference this feature's configuration?
    - Is this feature part of a **step-by-step workflow** that spans multiple articles?
+   - Which recipes rely on the old behavior? Search for the task, the steps readers used to follow, and the code they used to write. A recipe may never name the feature. Check the instructions, code, screenshots, and shared snippets against the release. For each affected recipe, record what needs to change. If the fix belongs in a shared snippet, update it once and check every recipe that uses it.
    - Are there **cross-references** in other articles that mention the old behavior?
    - Does the change remove a limit or add a capability? Then search the docs in plain words for workarounds of the old limit (app code that did what the product now does), for sentences that deny the new capability, and for lists of the old set. Run this search even when the zone brief has Ripple rules: a brief lists only the landing points that someone already found. Record it under **Ripple search** in the plan, and add each new landing point to the brief. Run the same search for a new default or state on an existing object (a switch that's off on new or automatic objects), for a condition the change relaxes for one feature (every other feature that used it keeps its requirement), and for a fact the draft itself corrects. A change to an SDK article family is checked by count: a hit for each platform, or a reason.
-   - Does the change add an article or a section? Then name the two or three articles where its readers start, and plan a pointer in each that states the reader's goal. A sidebar entry alone isn't a way in.
+   - **Feature discovery.** For each new or improved capability, ask who would benefit without knowing it exists. What are they trying to do? Where do they choose a method, do the work manually, run into a limit, or decide what to do next?
+     Find the guides, recipes, and troubleshooting articles they use at those points. Check these articles even if every sentence is still correct and the release adds no new page or section. For each place where the feature would help, name the reader’s task and the specific benefit. If the reader has to do something with the result, name that action ("import the file into your ledger"), never "use the file". Skip a mention if it gives the reader no useful choice or next step.
    - Does the change remove content from one place and put it somewhere else? Then each page where readers used to find the content gets a pointer to its new place.
 4. **Rank by impact**: Not every mention needs updating. Classify each affected article:
    - **Primary**: The main article where this feature is documented in detail — gets the bulk of the update
@@ -180,6 +182,17 @@ When a class does fire, name the file, not the skill: resolve it from the skills
 
 ### Step 3: Assess Documentation Scope
 
+**Standalone recipes**
+
+What will readers want to do with the new feature? For each task, use the reader’s words to look for an existing recipe.
+
+If no recipe covers the task, propose a standalone recipe when either of these conditions applies.
+
+- The task is common and readers could find it more easily under its own title. This applies even if the feature guide already explains every step.
+- Readers need a worked example to complete the task.
+
+Use the task as the recipe title. Link to shared instructions and explain what’s specific to this task.
+
 Based on the feature input and existing content, determine how much documentation work is actually needed:
 
 **Small update** (a paragraph, a bullet point, a note, a new option in an existing list):
@@ -255,7 +268,7 @@ Use AskUserQuestion for structured choices where options are clear. Use direct q
 
 For a medium or large update, decide what the content covers before you outline it. These three rules come first; the outline follows from them.
 
-1. **Tag the reader questions.** For each goal the reader arrives with, list what they must know or decide to reach the end, and what they do next. For each control the article documents, ask what happens right after it runs and what else it changes: other screens, other features, the other product in an integration, and what remains after a remove, a disconnect, or a reset. For an automated action, ask which way it moves a value, when it does one thing instead of another, and what it does when the value is already right. Tag each question:
+1. **Tag the reader questions.** For each goal the reader arrives with, list what they must know or decide to reach the end, and what they do next. For each control the article documents, ask what happens right after it runs and what else it changes: other screens, other features, the other product in an integration, and what remains after a remove, a disconnect, or a reset. For each automated action, ask what the system checks. Then ask what the system does for each possible result. If the system compares a current value with a target value, ask a separate question for each case (below, equal to, and above the target). Name the quantity in each question. Ask whether the system increases it, decreases it, or leaves it unchanged. Tag each question:
    - `act`: the reader can't act or conclude correctly without the answer, and the screen doesn't show it.
    - `see`: the UI answers it as soon as the reader looks or acts: navigation, defaults, and limits the UI states.
    - `edge`: most readers never hit it.

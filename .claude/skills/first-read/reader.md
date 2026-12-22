@@ -40,6 +40,9 @@ For each sentence, do all of these:
    "which X?".
 5. **Empty slots.** For each verb, ask who does it, to what, where, when, how often, and compared with what. If an
    answer the reader needs is missing, name it: "shown where?", "stays what?", "again when?".
+   - For a usage limit, ask two questions. What counts as one use? Which users or resources share the limit?
+   - For a wait or a time window, ask “When do I start counting?” If you could count from either of two events,
+     name both. Say which action the user might take too early or too late.
 
 ## What is not a finding
 

@@ -21,8 +21,6 @@ Accept any of these as a starting input:
 - **Diff or PR reference**
 - **Vague request** ("Document the new onboarding feature")
 
-Read the whole source thread. Each point a developer raises, and each answer to the writer's questions, is a doc request unless the user says otherwise. List them in the plan, each with the article where it lands.
-
 If the input is too vague to determine what changed, who it affects, or where it lives in the product — ask clarifying questions before proceeding. Otherwise, move to Phase 1.
 
 ## Workflow
@@ -151,7 +149,7 @@ If user feedback at any phase contradicts a skill's instructions, evaluate wheth
 **Before you call feedback a pattern**, run three tests, and tell the user the results:
 1. Scope: the user's words make it general ("always", "never", "in all docs"), or the same correction came up in a second, unrelated task. One correction of one sentence is a one-off, however strong its wording. A decision about the current task is never a pattern.
 2. Trigger: write the condition an agent can see when the rule fires (a word in one sense, a check that fails, a source that contradicts the text), and what stays fine. A rule that bans a word names the sense it bans and the senses it keeps; its replacement passes the checks on its own.
-3. Replay: apply the rule to one past sentence it didn't come from, and to one sentence where it must not fire. When it changes the second one, narrow it.
+3. Replay: Do not test the rule on any example you used to write it. Find another past sentence with the same problem and a similar sentence that is already correct. The rule must fix the first and leave the second unchanged. If either test fails, revise the rule and try again. If you can’t find an independent example, say so.
 
 Run the same tests before you save a correction to memory.
 

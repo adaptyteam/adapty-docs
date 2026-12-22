@@ -93,7 +93,11 @@ Called by recursive-writer: mode E (step 5), each walk item in mode R, and any f
       user says so.
    Evidence: the complaint's words, then every word the proposal changes; each change outside the
    complaint names what broke without it. All evidence goes in `log.md`, none in the reply.
-4. Write the proposal as pairs (`pairs.json` in the scratchpad), and run `python3
+4. Write the proposal as pairs (`pairs.json` in the scratchpad). To select one of several identical
+   matches, add `"occurrence": N` (count from 1) and `"sha256"` with the first field from
+   `shasum -a 256 <file>`. Use the same original hash for every numbered pair in that file. If the
+   file changes, recheck the target and prepare a new proposal before you retry.
+   Run `python3
    .claude/skills/recursive-writer/lib/tools/apply_pairs.py <pairs.json> --stat --lint` from the docs repo root.
    It lints the new text and prints the change table for step 5.
 
