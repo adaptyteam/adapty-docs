@@ -92,7 +92,7 @@ article for platform X" as a gap — coverage review isn't in scope for this too
 | builder-number-picker | how-to | marketer, dev | 9 | tutorial |
 | builder-reusable-styles | — | — | 8 | tutorial |
 | builder-reviews-and-testimonials | — | marketer | 5 | tutorial |
-| builder-styling | — | marketer | 22 | tutorial |
+| builder-styling | — | marketer | 23 | tutorial |
 | builder-tabs | — | marketer | 6 | tutorial |
 | builder-toggles | — | marketer | 4 | tutorial |
 | custom-media | — | marketer | 10 | tutorial |

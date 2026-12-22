@@ -473,7 +473,10 @@ or developer can see and click.
   seven `*-flow-input` pages, the `isBackendEvent` row of `FlowInputParams`, and the privacy sections
   `apple-app-privacy#answers-to-flow-questions` and `google-play-data-safety#app-activity`. What happens to the answers
   of a deleted profile is also restated in `profiles-crm#delete-a-profile` and in the `deleteProfile` description
-  of `adapty-api.yaml`. A change to which elements send
+  of `adapty-api.yaml`. Since 2026-12-22 `developer-cli-flows` (`flows answers catalog`, `flows answers get`, and the
+  split of `flows funnel get`) restates the reasons a question sends no answers, the **No answer** row and the
+  multi-choice rule, and links the metric definitions here by anchor; `adapty-mcp` names the answers in its **Flow
+  analytics** row. A change to which elements send
   answers (for example a slider) touches all of them.
   **Updated 2026-12-14:** the list of which elements are questions lives in one place,
   `flow-answers#which-elements-are-questions` (since 2026-12-17 the heading reads "Which flow elements send

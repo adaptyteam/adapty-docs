@@ -35,8 +35,10 @@ Unusual for this corpus: half of what this zone asserts is owned by two Adapty r
 `sources.md` does not list, and a further slice is owned by nobody we can commit to.
 
 - **The CLI — `adapty-cli` (`https://github.com/adaptyteam/adapty-cli`), `origin/main`. Not in
-  `sources.md`.** Command surface is one oclif command per file under `src/commands/<topic>/<verb>.ts`;
-  the topic list is the `oclif.topics` block in `package.json`. There is **no committed manifest** —
+  `sources.md`.** Command surface is one oclif command per file under `src/commands/<topic>/<verb>.ts`.
+  Updated 2026-12-22: most files under `src/commands/` (169 of 262) only re-export the implementation in
+  `src/cli/commands/`; flags are there, table output is in `src/cli/views/`.
+  The topic list is the `oclif.topics` block in `package.json`. There is **no committed manifest** —
   `prepack` runs `oclif manifest && oclif readme` and `postpack` deletes `oclif.manifest.json` — so the
   flag definitions in the TypeScript are the only checked-in truth, and both the repo's `README.md` and
   `skills/adapty-cli/references/cli-commands.md` are restatements of it that can drift. Auth flow is
@@ -229,7 +231,7 @@ on one side, a non-deterministic agent on the other.
 | developer-cli-authentication | — | dev | 10 | api |
 | developer-cli-cowork | how-to | dev | 6 | api |
 | developer-cli-fallbacks | reference | dev | 1 | api |
-| developer-cli-flows | reference | dev | 50 | api |
+| developer-cli-flows | reference | dev | 54 | api |
 | developer-cli-migrations | reference | dev | 11 | api |
 | developer-cli-paywalls | reference | dev | 13 | api |
 | developer-cli-placements | reference | dev | 16 | api |
@@ -331,6 +333,16 @@ Corpus-wide synonyms live in `aliases.md` and are not repeated here.
 
 ## Gaps and misses
 
+- **2026-12-22, `flows answers` and the funnel's answer flags (autolog):** `developer-cli-flows` documents
+  `flows answers catalog`, `flows answers get`, and `--answer` / `--split-by-answer` of `flows funnel get`, written
+  before the CLI release from the command files, the views, and a run against a test server. The page names
+  0.52.0 as their minimum CLI version, a guess (the next version after 0.51.0): confirm it before the merge. The sample
+  tables are that run's output for one flow, with a sample version number and period.
+  Facts to keep: a key of the flow with a wrong question ID is accepted and matches no user; a Number picker question
+  can filter (the dashboard's filter can't) but can't split; `Share (all)` is the share without the answer filters.
+  `adapty-mcp` has a **Flow analytics** row for the metrics, funnel and answers tools. Its answers part is from the
+  MCP server code of the same date, not from the live tool list: re-check it after the server's release.
+  Not run: single-choice questions, `--filter`, `--timezone`, and turning on collection through a draft file.
 - **2026-12-07, `probe_error` in the `developer-cli-retention-messaging` setup-status table (autolog):** written from the
   accepted feature spec and backend code before the backend release, so verify the field against the live Developer API
   setup-status answer before the page goes live. What the page carries: `sandbox.probe_error` and `production.probe_error`
