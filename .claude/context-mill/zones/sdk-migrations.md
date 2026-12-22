@@ -66,7 +66,7 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 | Page | Status | Read docs opens | Articles here | Also documented in | Shots |
 |---|---|---|---|---|---|
 | Placements > Flows | released | `placements` | migration-to-android-sdk-41, migration-to-android-sdk-v4, migration-to-capacitor-sdk-v4, migration-to-flutter-sdk-41 (+7) | flow-logic, getting-started, paywalls-legacy, placements-and-audiences | 5 |
-| App settings > General | released | `general` | migration-to-flutter-sdk-v3 | ab-tests, agent-tooling, analytics, app-and-account-settings (+11) | 11 |
+| App settings > General | released | `general` | migration-to-flutter-sdk-v3 | ab-tests, ads-manager, agent-tooling, analytics (+12) | 11 |
 | Profiles & Segments > Profiles | released | `profiles-crm` | migration-to-flutter-sdk-v3 | access-levels, adapty-mail, apple-platform, getting-started (+7) | 10 |
 <!-- /mill:auto -->
 

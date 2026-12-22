@@ -26,7 +26,7 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 | Page | Status | Read docs opens | Articles here | Also documented in | Shots |
 |---|---|---|---|---|---|
 | Products > Products > {product} | released | `product` | custom-store, stripe | access-levels, products-and-offers, server-side-api | 15 |
-| App settings > General | released | `general` | funnelfox | ab-tests, agent-tooling, analytics, app-and-account-settings (+11) | 11 |
+| App settings > General | released | `general` | funnelfox | ab-tests, ads-manager, agent-tooling, analytics (+12) | 11 |
 | App settings > Paddle | released | `paddle` | paddle | — | 3 |
 | App settings > Stripe | released | `stripe` | stripe | getting-started | 1 |
 | Integrations | released | `attribution-integration` | custom-store | getting-started, integrations | 1 |
@@ -47,7 +47,7 @@ Anchors the dashboard links to. Keep them when you rename a heading: `stripe#pro
 |---|---|---|---|---|
 | custom-store | — | dev | 1 | tutorial |
 | funnelfox | — | dev | 8 | tutorial |
-| paddle | — | dev | 12 | tutorial |
+| paddle | — | dev | 13 | tutorial |
 | payment-integrations | entry | dev | 4 | tutorial |
 | stripe | — | dev | 25 | tutorial |
 <!-- /mill:auto -->

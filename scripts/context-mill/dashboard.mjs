@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { replaceAutoBlock } from './briefs.mjs';
 import {
-  loadMap, coverageContext, articleUi, pageLabel, checkDocsLink, docsTarget, mapAge, isStale,
+  loadMap, coverageContext, articleUi, pageLabel, checkDocsLink, docsTarget, mapAge, isStale, docsTodo, todoText,
 } from '../dashboard-map/resolve.mjs';
 
 const OPEN = '<!-- mill:auto:dashboard -->';
@@ -109,6 +109,7 @@ export function statusLines(ctx) {
   const out = ['', 'DASHBOARD'];
   const age = mapAge(map);
   out.push(`  map        pulled ${map.meta.pulled} from dashboard code dated ${map.meta.dashboard} (${age} day${age === 1 ? '' : 's'} old)${isStale(map) ? ' · stale: run npm run map:pull' : ''}`);
+  out.push(map.meta.builder ? `  builder    ${map.meta.builderLabels} labels from code dated ${map.meta.builder}, English only` : '  builder    no builder labels in this map');
   const ch = map.changes;
   if (!ch) out.push('  last pull  no changes.json');
   else if (ch.first) out.push(`  last pull  the first one (${ch.pulled}): nothing to compare yet`);
@@ -129,15 +130,8 @@ export function statusLines(ctx) {
     for (const r of rows.sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]))) out.push(`    ${r[0].padEnd(28)} ${r[1]}`);
   };
 
-  // Old wording: menu paths and bold labels that use a name the dashboard replaced. It stays until the docs change.
-  const old = [];
-  for (const [id, a] of ctx.articles) {
-    const ap = ctx.perArticle.get(id);
-    if (!ap) continue;
-    for (const p of ap.paths) if (p.status === 'old name') old.push([zoneOf(id), `${id}:${p.line} ${p.text}: the dashboard says ${pageLabel(map, p.page)}`]);
-    const ui = articleUi(index, a, ap);
-    for (const u of ui?.unresolved ?? []) if (u.why === 'old name') old.push([zoneOf(id), `${id}:${u.line} "${u.text}" is now "${u.now}"`]);
-  }
+  // Old wording: menu paths and bold labels that the dashboard replaced or removed. It stays until the docs change.
+  const old = docsTodo(ctx).map((t) => [t.zone, `${t.article}:${t.line} ${todoText(ctx, t)}`]);
   section('OLD WORDING STILL IN THE DOCS', old);
 
   // New labels from the last pull on pages a zone covers, that no article of the zone names.

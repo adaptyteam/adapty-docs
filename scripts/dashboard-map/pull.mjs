@@ -13,13 +13,17 @@
 // returns public facts only. Before this script writes anything, it refuses output shaped like a code path, a
 // translation key, a launch flag or a commit hash, and any field, status or link origin the map doesn't allow. It
 // writes new files first and deletes stale ones after, then the recorder's keys.json. It never commits.
+//
+// The Flow & Paywall Builder's labels come from a second clone, the Legacy Dashboard's, through the same extractor.
+// Without that clone, a pull keeps the builder labels the map has. After a pull, the summary lists every article line
+// that names a label the dashboard renamed or removed: fix those lines in the same pull request.
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import {
-  ROOT, MAP_DIR, readFiles, loadMap, diffMaps, carryFormerly, glossaryDiff, formatJson, walkNodes, localDate, digestOf,
-  featureChanges, clearPending,
+  ROOT, MAP_DIR, SPECIAL, readFiles, loadMap, mapFromFiles, mergePull, coverageContext, docsTodo, todoText, glossaryDiff,
+  formatJson, walkNodes, localDate, digestOf, featureChanges, clearPending, isBuilderArea,
 } from './resolve.mjs';
 import { runExtractor, refuseShapes, liveBuild, writeKeys } from './recorder.mjs';
 
@@ -124,13 +128,14 @@ function writeTerms(localDir, result) {
   const file = path.join(localDir, 'private-terms.json');
   let old = [];
   try { old = JSON.parse(fs.readFileSync(file, 'utf8')).terms ?? []; } catch { /* first */ }
-  const commits = [result.dashboard?.commit, result.base?.dashboard?.commit].filter((c) => /^[0-9a-f]{40}$/.test(c ?? ''));
+  const commits = [result.dashboard?.commit, result.builder?.commit, result.base?.dashboard?.commit].filter((c) => /^[0-9a-f]{40}$/.test(c ?? ''));
   const terms = [...new Set([...old, ...(result.private?.flagKeys ?? []), ...commits, ...commits.map((c) => c.slice(0, 12))])].sort();
   fs.mkdirSync(localDir, { recursive: true });
   fs.writeFileSync(file, `${formatJson({ note: 'Private: the dashboard\'s flag keys and the revisions the map came from. scripts/__tests__/context-mill-anonymity.test.mjs fails when a file git would publish contains one.', terms })}\n`);
 }
 
-const isPageFile = (rel) => !rel.endsWith('_section.json') && !['navigation.json', 'shared.json', 'meta.json', 'changes.json', 'overrides.json'].includes(rel);
+// A builder area isn't a page: its file comes and goes as the builder's code moves.
+const isPageFile = (rel, json) => !rel.endsWith('_section.json') && !SPECIAL.has(rel) && !isBuilderArea(json);
 
 // -- the pull ------------------------------------------------------------------------------------------------------
 
@@ -192,15 +197,13 @@ async function main() {
     return;
   }
 
-  const after = result.files;
-  carryFormerly(before, after);
+  const { after, diff } = mergePull(before, result, { today });
   keepLandings(before, after);
   const firstPull = Object.keys(before).length === 0;
-  const diff = diffMaps(before, after);
   delete diff.pending;
 
   // Pages the committed map has and this pull would delete: a pull stops on them unless you allow it.
-  const removedPages = Object.keys(before).filter((r) => isPageFile(r) && !after[r]).map((r) => r.replace(/\.json$/, ''));
+  const removedPages = Object.keys(before).filter((r) => isPageFile(r, before[r]) && !after[r]).map((r) => r.replace(/\.json$/, ''));
 
   // Released: pages that were in the local layer at the last pull and are committed now.
   const prior = loadMap(MAP_DIR);
@@ -226,19 +229,24 @@ async function main() {
     strings: result.stats.strings,
     screenshots: result.stats.screenshotsMatched,
     docsLinks: result.stats.docsLinks,
+    // The builder's own date: its code comes from another branch than the dashboard's.
+    ...(result.builder
+      ? { builder: result.builder.date, builderLabels: result.builder.labels }
+      : previousMeta?.builder ? { builder: previousMeta.builder, builderLabels: previousMeta.builderLabels } : {}),
   };
   const changes = firstPull
     ? { pulled: today, dashboard: result.dashboard.date, previous: null, first: true, note: 'The first pull: everything is new, so nothing is listed.', renamed: [], removed: [], added: [], moved: [], released: [], fromLegacy: [] }
     : { pulled: today, dashboard: result.dashboard.date, previous: previousMeta?.dashboard ?? null, ...diff };
   // A pull that finds nothing new keeps the last list of changes, so map:check --retake still has something to show.
   const listed = (c) => ['renamed', 'removed', 'added', 'moved', 'released', 'fromLegacy', 'menus', 'docLinks'].reduce((n, k) => n + (c?.[k]?.length ?? 0), 0);
-  if (!firstPull && listed(changes) === 0 && listed(previousChanges) > 0 && !previousChanges.first) Object.assign(changes, { ...previousChanges, kept: true });
+  if (!firstPull && listed(changes) === 0 && listed(previousChanges) > 0 && !previousChanges.first) Object.assign(changes, previousChanges);
 
   // Summary.
   const changedPages = new Set([...diff.renamed, ...diff.removed].map((c) => c.node.split('#')[0]));
   for (const a of diff.added) changedPages.add(a.page);
   const newPages = diff.added.filter((a) => a.newPage).length;
   console.log(`dashboard code: ${opts.ref ? ref : 'the live build'}, dated ${result.dashboard.date}`);
+  if (meta.builder) console.log(`builder code: ${result.builder ? `dated ${meta.builder}, ${meta.builderLabels} labels` : `not read, so the map keeps its labels of ${meta.builder}`}`);
   console.log(`pages ${meta.pages} (${firstPull ? 'first pull' : `${changedPages.size} changed, ${newPages} new, ${removedPages.length} removed`}) · labels ${meta.labels} · local only ${meta.localPages}`);
   if (!firstPull) {
     console.log(`labels: ${diff.renamed.length} renamed, ${diff.removed.length} removed, ${diff.added.reduce((a, x) => a + x.count, 0)} new`);
@@ -257,6 +265,13 @@ async function main() {
   }
   for (const w of result.warnings) console.log(`warning  ${w}`);
 
+  const todoCtx = prior ? coverageContext(mapFromFiles(after, prior)) : null;
+  const todo = todoCtx ? docsTodo(todoCtx) : [];
+  if (todo.length) {
+    console.log(`docs     ${todo.length} line(s) name a label or a menu path the dashboard replaced or removed:`);
+    for (const t of todo) console.log(`         ${t.rel}:${t.line}  ${todoText(todoCtx, t)}`);
+  }
+
   if (removedPages.length) {
     console.log(`${removedPages.length} committed page(s) would be removed:`);
     for (const p of removedPages) console.log(`  ${p}`);
@@ -270,8 +285,10 @@ async function main() {
     return;
   }
   const removed = writeTree(MAP_DIR, { ...after, 'meta.json': meta, 'changes.json': changes }, { keep: (rel) => rel === 'overrides.json' || rel.startsWith('.local') });
-  const localFiles = { ...result.local, 'state.json': { pulled: today, commit: result.dashboard.commit, dashboard: result.dashboard.date, digest: digestOf(readFiles(MAP_DIR)) } };
+  const localFiles = { ...result.local, 'state.json': { pulled: today, commit: result.dashboard.commit, dashboard: result.dashboard.date, builder: result.builder?.commit ?? null, digest: digestOf(readFiles(MAP_DIR)) } };
   writeTree(LOCAL_DIR, localFiles, { keep: (rel) => rel.startsWith('pending') || rel === 'private-terms.json' });
+  // The last live check compared an older map.
+  fs.rmSync(path.join(LOCAL_DIR, 'watch.json'), { force: true });
   for (const p of pendingResults) {
     const file = path.join(LOCAL_DIR, 'pending', `${p.feature}.json`);
     if (p.left === 0) fs.rmSync(file, { force: true });

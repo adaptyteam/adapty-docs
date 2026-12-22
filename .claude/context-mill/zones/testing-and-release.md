@@ -18,7 +18,7 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 |---|---|---|---|---|---|
 | Event feed | released | `event-feed` | submit-app-to-app-store, test-devices, test-purchases-in-sandbox, validate-test-purchases | getting-started, integrations, subscribers-and-profiles | 4 |
 | Profiles & Segments > Profiles | released | `profiles-crm` | test-devices, test-purchases-in-sandbox, troubleshooting-test-purchases | access-levels, adapty-mail, apple-platform, getting-started (+7) | 10 |
-| App settings > General | released | `general` | test-devices, troubleshooting-test-purchases | ab-tests, agent-tooling, analytics, app-and-account-settings (+11) | 11 |
+| App settings > General | released | `general` | test-devices, troubleshooting-test-purchases | ab-tests, ads-manager, agent-tooling, analytics (+12) | 11 |
 | App settings > App Store | released | `ios-settings` | troubleshooting-test-purchases | agent-tooling, app-and-account-settings, apple-platform, getting-started (+4) | 10 |
 | App settings > Google Play | released | `android-settings` | troubleshooting-test-purchases | agent-tooling, app-and-account-settings, getting-started, google-platform (+1) | 4 |
 

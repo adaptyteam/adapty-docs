@@ -12,14 +12,7 @@ The "Implement paywalls manually" category of each platform SDK: fetching paywal
 ## Surfaces
 
 <!-- mill:auto:dashboard -->
-Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
-
-| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
-|---|---|---|---|---|---|
-| Analytics > Funnels | released | `analytics-funnels` | present-remote-config-paywalls | analytics | 12 |
-
-The dashboard links into this zone's articles 1 time.
-Anchors the dashboard links to. Keep them when you rename a heading: `present-remote-config-paywalls#track-paywall-view-events-1`.
+No article in this zone names a dashboard page, and the dashboard links to none of them. Script-owned: `npm run mill` rewrites this block.
 <!-- /mill:auto -->
 
 ## Sources of truth

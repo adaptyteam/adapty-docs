@@ -32,7 +32,7 @@ function* jsonFiles(dir, base = dir) {
   }
 }
 
-const SPECIAL = new Set(['navigation.json', 'shared.json', 'meta.json', 'changes.json', 'overrides.json']);
+export const SPECIAL = new Set(['navigation.json', 'shared.json', 'meta.json', 'changes.json', 'retired.json', 'overrides.json']);
 
 // Every generated file of a map folder, as { relPath: json }. `overrides.json` is hand-written and left out.
 export function readFiles(dir = MAP_DIR) {
@@ -57,6 +57,7 @@ export function loadMap(dir = MAP_DIR, { local = true } = {}) {
     overrides: readJson(path.join(dir, 'overrides.json'), {}),
     navigation: readJson(path.join(dir, 'navigation.json'), {}),
     shared: readJson(path.join(dir, 'shared.json'), { nodes: [] }),
+    retired: readJson(path.join(dir, 'retired.json'), { labels: [] }),
     sections: new Map(),
     pages: new Map(),
     local: { pages: new Map(), overlays: new Map(), pending: new Map(), state: null, navigation: null },
@@ -78,6 +79,27 @@ export function loadMap(dir = MAP_DIR, { local = true } = {}) {
       else if (rel.startsWith('overlays/')) map.local.overlays.set(rel.slice(9, -5), json);
       else if (rel.startsWith('pending/')) map.local.pending.set(rel.slice(8, -5), json);
     }
+  }
+  applyOverrides(map);
+  return map;
+}
+
+// The same map from files in memory: what a pull would write. `base` lends the parts a pull doesn't touch.
+export function mapFromFiles(files, base = null) {
+  const map = {
+    local: { pages: new Map(), overlays: new Map(), pending: new Map() },
+    ...base,
+    navigation: files['navigation.json'] ?? {},
+    shared: files['shared.json'] ?? { nodes: [] },
+    retired: files['retired.json'] ?? { labels: [] },
+    sections: new Map(),
+    pages: new Map(),
+  };
+  for (const [rel, json] of Object.entries(files)) {
+    if (SPECIAL.has(rel)) continue;
+    const p = rel.replace(/\.json$/, '');
+    if (p.endsWith('/_section')) map.sections.set(p.slice(0, -'/_section'.length), json);
+    else map.pages.set(p, json);
   }
   applyOverrides(map);
   return map;
@@ -125,6 +147,10 @@ export function allPages(map, { local = true } = {}) {
   return out;
 }
 
+// The Flow & Paywall Builder: one file per area, English labels only. Its areas have no address or menu path.
+export const isBuilderArea = (page) => page?.kind === 'builder-area';
+const isBuilderFile = (file) => file.startsWith('builder/') && file !== 'builder/entry';
+
 export function sectionsOf(pagePath) {
   const parts = pagePath.split('/');
   const out = [];
@@ -148,6 +174,7 @@ export function pageLabel(map, pagePath, lang = 'en') {
     return `every page of ${first?.[1]?.menu?.[lang]?.[0] ?? first?.[1]?.menu?.en?.[0] ?? folder}`;
   }
   if (!page) return pagePath;
+  if (isBuilderArea(page)) return `Flow & Paywall Builder > ${page.page.en}`;
   const menu = menuText(page, lang);
   if (page.kind === 'detail' || page.kind === 'form') {
     // A page under a list (a test's metrics, a new product): the list's menu path, then the rest of its address.
@@ -267,7 +294,15 @@ export function buildIndex(map, { local = true } = {}) {
     });
   }
 
-  return { map, pages, entries, byLabel, patterns, shots, entryLabels, menuAlt, docsLinks, scopeCache: new Map() };
+  // Labels the dashboard no longer shows and an article still names, by text.
+  const retired = new Map();
+  for (const r of map.retired?.labels ?? []) {
+    const k = norm(r.label?.en);
+    if (k) retired.set(k, [...(retired.get(k) ?? []), r]);
+  }
+  const builderFiles = [...pages].filter(([, page]) => isBuilderArea(page)).map(([p]) => p);
+
+  return { map, pages, entries, byLabel, patterns, shots, entryLabels, menuAlt, docsLinks, retired, builderFiles, scopeCache: new Map() };
 }
 
 // The files whose labels count as on a page: the page, its section files, shared.json and navigation.
@@ -369,7 +404,9 @@ export function readArticle(file, text) {
     const inPath = paths.some((p) => m.index >= p.start && m.index < p.end);
     bold.push({ line: lineOf(body, m.index), text: t, inPath });
   }
-  return { id, file, paths, links, shots, bold };
+  // An article about the builder: its bold text can be a builder label.
+  const builder = /[\\/]flow-builder[\\/]/.test(file) || /Flow (?:& Paywall )?Builder/i.test(body) || /\]\((?:builder-|flow-|adapty-flow-builder)/.test(body);
+  return { id, file, paths, links, shots, bold, builder };
 }
 
 export function readCorpus(dirs = DOCS_DIRS) {
@@ -496,7 +533,23 @@ export function articlePages(index, article) {
   }
   const linkedFrom = [...(index.linkedInto.get(article.id) ?? [])];
   for (const p of linkedFrom) pages.set(p, pages.get(p) ?? 'Read docs link');
+  for (const p of builderAreasOf(index, article)) pages.set(p, 'builder labels');
   return { pages, paths, screenshots: [...new Set(screenshots)], linkedFrom };
+}
+
+// The builder areas an article documents: three of its bold labels are there, counting only labels that are in no more
+// than two areas. "Cancel" says nothing about where the reader is.
+const AREA_LABELS = 3;
+function builderAreasOf(index, article) {
+  if (!article.builder || !index.builderFiles.length) return [];
+  const labels = new Map(); // area → distinct labels
+  for (const b of article.bold) {
+    const k = norm(b.text);
+    const files = new Set((index.byLabel.get(k) ?? []).filter((h) => isBuilderFile(h.file) && h.address && h.field !== 'formerly').map((h) => h.file));
+    if (!files.size || files.size > 2) continue;
+    for (const f of files) labels.set(f, (labels.get(f) ?? new Set()).add(k));
+  }
+  return [...labels].filter(([, set]) => set.size >= AREA_LABELS).map(([f]) => f);
 }
 
 export function readZones(file = path.join(ROOT, '.claude/context-mill/zones.json')) {
@@ -545,11 +598,20 @@ export function coverageContext(map, { zonesFile, zones = readZones(zonesFile), 
   return { map, index, articles, zones, byZone, perArticle, articlesOfPage, zonesOfPage, files: articleFiles() };
 }
 
+// A label that left a page next to one of the article's: an article about a list also describes the page behind its rows.
+function goneNearby(records, scope) {
+  const folder = (p) => p.slice(0, p.lastIndexOf('/'));
+  const near = new Set([...scope].filter((p) => p.split('/').length > 2).map(folder));
+  return records.find((r) => near.has(folder(r.page)) && !r.page.endsWith('/_section'));
+}
+
 // The `ui` field of one article: pages in scope, resolved nodes with lines, unresolved bold text.
 export function articleUi(index, article, ap, zonePages = new Set()) {
   const scope = new Set([...ap.pages.keys(), ...zonePages]);
-  if (scope.size === 0 && ap.paths.length === 0) return null;
+  if (scope.size === 0 && ap.paths.length === 0 && !(article.builder && index.builderFiles.length)) return null;
   const files = labelsOnPages(index, scope);
+  // An article about the builder can name a label from any of its areas.
+  if (article.builder) for (const f of index.builderFiles) files.add(f);
   const nodes = {};
   const unresolved = [];
   for (const b of article.bold) {
@@ -561,9 +623,14 @@ export function articleUi(index, article, ap, zonePages = new Set()) {
       (nodes[key] ??= []).push(b.line);
       continue;
     }
+    const retired = index.retired?.get(norm(b.text)) ?? [];
+    const gone = retired.find((r) => files.has(r.page) || (r.pages ?? []).some((p) => scope.has(p)));
+    if (gone) { unresolved.push({ line: b.line, text: b.text, why: 'gone', page: gone.page, gone: gone.gone }); continue; }
     if (b.inPath) continue;
     const old = hits.find((h) => files.has(h.file) && h.field === 'formerly');
     if (old) { unresolved.push({ line: b.line, text: b.text, why: 'old name', now: old.node.label?.en }); continue; }
+    const nearby = goneNearby(retired, scope);
+    if (nearby) { unresolved.push({ line: b.line, text: b.text, why: 'gone', page: nearby.page, gone: nearby.gone }); continue; }
     if (hits.length) { unresolved.push({ line: b.line, text: b.text, why: 'on another page', page: hits[0].page ?? hits[0].file }); continue; }
     unresolved.push({ line: b.line, text: b.text, why: 'not in the dashboard' });
   }
@@ -595,6 +662,16 @@ export function changeNotes(index, changes) {
   for (const m of changes.menus ?? []) out.push({ page: m.page, node: null, address: null, what: `menu path is now "${m.now}" (was "${m.was}")` });
   for (const d of changes.docLinks ?? []) out.push({ page: d.page, node: d.node ?? null, address: d.node?.split('#')[1] ?? null, what: `docs link changed: ${d.was ?? 'none'} to ${d.now ?? 'none'}` });
   return out;
+}
+
+// The changes a screenshot can show: short labels that were renamed or removed. A reworded tooltip or message isn't in
+// the picture, and a new label may sit anywhere on its page.
+export function visibleChanges(diff) {
+  const short = (t) => (t ?? '').length <= 40;
+  return {
+    renamed: (diff.renamed ?? []).filter((r) => short(r.was.en) && short(r.now.en)),
+    removed: (diff.removed ?? []).filter((r) => short(r.was.en)),
+  };
 }
 
 // What a set of map changes touches, per zone: the changed labels, the articles that use them (with lines), and the
@@ -707,8 +784,47 @@ export function checkDocsLink(ref, files) {
 
 // -- pulls ---------------------------------------------------------------------------------------------------------
 
+// What a page shows, by English text, wherever the map keeps it: a node's label, or its options and other states. A
+// lifted control counts for the pages its record lists. Returns (page, text) → does the page show it?
+function shownOn(files) {
+  const own = new Map(); // file → texts
+  const lifted = []; // { file, pages, texts } of section files and shared.json
+  for (const [rel, json] of Object.entries(files)) {
+    if (!json?.nodes || rel.startsWith('.local') || (SPECIAL.has(rel) && rel !== 'shared.json')) continue;
+    const file = rel.replace(/\.json$/, '');
+    const isLifted = file === 'shared' || file.endsWith('/_section');
+    const texts = new Set();
+    walkNodes(json.nodes, (n) => {
+      const mine = textsOf(n).filter((t) => t.field !== 'formerly').map((t) => norm(t.text.en)).filter(Boolean);
+      if (isLifted) lifted.push({ file, pages: n.pages?.length ? new Set(n.pages) : null, texts: new Set(mine) });
+      else mine.forEach((t) => texts.add(t));
+    });
+    own.set(file, texts);
+  }
+  return (page, text) => {
+    const k = norm(text);
+    if (own.get(page)?.has(k)) return true;
+    const scope = scopeFiles(page);
+    return lifted.some((l) => l.texts.has(k) && (l.pages ? l.pages.has(page) : scope.has(l.file)));
+  };
+}
+
+// The labels a node keeps in a list, without an address of their own: its options, its other states, its short text.
+const OPTION_LENGTH = 60;
+function optionsOf(node) {
+  const label = norm(node.label?.en);
+  const out = new Map();
+  for (const { field, text } of textsOf(node)) {
+    if (field === 'label' || field === 'formerly' || field === 'messages' || !text.en || text.en.length > OPTION_LENGTH) continue;
+    const k = norm(text.en);
+    if (k && k !== label && !out.has(k)) out.set(k, text.en);
+  }
+  return [...out.values()];
+}
+
 // What changed between two maps, by node address. Ids survive renames, so a changed English label at the same
-// address is a rename.
+// address is a rename. A label counts as removed when its page no longer shows it anywhere, and as new when the page
+// didn't show it before: moving from a button into another control's options is neither.
 export function diffMaps(before, after) {
   const changes = { renamed: [], removed: [], added: [], moved: [], released: [], fromLegacy: [], pending: [], menus: [], docLinks: [] };
   const pagesOf = (files) => Object.entries(files).filter(([rel, j]) => j && rel !== 'navigation.json' && !rel.startsWith('.local'));
@@ -739,22 +855,39 @@ export function diffMaps(before, after) {
   const freshBy = new Map();
   for (const [addr, n] of fresh) { const k = keyOf(n); if (!freshBy.has(k)) freshBy.set(k, []); freshBy.get(k).push(addr); }
   const movedTo = new Set();
+  const fileOf = (addr) => addr.split('#')[0];
+  const showsNow = shownOn(after);
+  const showedBefore = shownOn(before);
+  // Every page of a control: the pages its record lists, else its own file.
+  const everywhere = (shows, addr, n, text) => (n.pages?.length ? n.pages : [fileOf(addr)]).every((p) => shows(p, text));
   for (const [addr, n] of gone) {
     const to = freshBy.get(keyOf(n));
+    if (!to && n.label?.en && everywhere(showsNow, addr, n, n.label.en)) continue;
     if (!to) { changes.removed.push({ node: addr, was: { en: n.label?.en }, ...withPages(n) }); continue; }
     to.forEach((t) => movedTo.add(t));
     changes.moved.push({ node: addr, to: to[0], label: n.label?.en, ...withPages(n) });
   }
   const addedByPage = new Map();
+  const addTo = (page, text) => { if (!addedByPage.has(page)) addedByPage.set(page, []); addedByPage.get(page).push(text); };
   for (const [addr, n] of fresh) {
-    if (movedTo.has(addr)) continue;
-    const page = addr.split('#')[0];
-    if (!addedByPage.has(page)) addedByPage.set(page, []);
-    addedByPage.get(page).push(n.label?.en);
+    if (movedTo.has(addr) || (n.label?.en && everywhere(showedBefore, addr, n, n.label.en))) continue;
+    addTo(fileOf(addr), n.label?.en);
+  }
+  // The labels without an address of their own.
+  const seen = new Set();
+  const once = (kind, addr, text) => { const k = `${kind}|${fileOf(addr)}|${norm(text)}`; if (seen.has(k)) return false; seen.add(k); return true; };
+  for (const r of changes.removed) if (r.was.en) once('removed', r.node, r.was.en);
+  for (const [page, labels] of addedByPage) for (const l of labels) if (l) once('added', `${page}#`, l);
+  for (const [addr, n] of a) for (const text of optionsOf(n)) {
+    if (!everywhere(showsNow, addr, n, text) && once('removed', addr, text)) changes.removed.push({ node: addr, was: { en: text }, ...withPages(n) });
+  }
+  for (const [addr, n] of b) for (const text of optionsOf(n)) {
+    if (!everywhere(showedBefore, addr, n, text) && once('added', addr, text)) addTo(fileOf(addr), text);
   }
   const beforePages = new Set(pagesOf(before).map(([r]) => r));
   for (const [page, labels] of addedByPage) {
-    const isNewPage = !beforePages.has(`${page}.json`);
+    // A builder area isn't a page: its first labels are new labels.
+    const isNewPage = !beforePages.has(`${page}.json`) && !isBuilderArea(after[`${page}.json`]);
     changes.added.push({ page, count: labels.length, labels, ...(isNewPage ? { newPage: true } : {}) });
   }
   // Menu paths and page-level docs links.
@@ -795,13 +928,69 @@ export function carryFormerly(before, after) {
   }
 }
 
+// Labels a pull removes and an article still names. The next pulls keep each one until no article names it or the
+// dashboard shows it again, so a refresh of the map never hides a change the docs haven't followed.
+export function retireLabels(before, diff, today, articles) {
+  const named = new Set();
+  for (const a of articles.values()) for (const b of a.bold) named.add(norm(b.text));
+  const old = before['retired.json']?.labels ?? [];
+  const fresh = (diff.removed ?? []).filter((r) => r.was?.en).map((r) => ({
+    label: { en: r.was.en }, page: r.node.split('#')[0], ...(r.pages ? { pages: r.pages } : {}), gone: today,
+  }));
+  const seen = new Set();
+  const labels = [...old, ...fresh].filter((r) => {
+    const k = `${r.page}|${norm(r.label.en)}`;
+    if (seen.has(k) || !named.has(norm(r.label.en))) return false;
+    seen.add(k);
+    return true;
+  });
+  return {
+    note: 'Labels the dashboard no longer shows and at least one article still names. map:pull keeps an entry until no article names the label. map:watch, map:check and mill:status list the lines to fix.',
+    labels,
+  };
+}
+
+// What a pull writes, computed from the committed files and the extractor's result: old names and links carried
+// forward, and the labels that are gone. `before` and `after` are { relPath: json } without meta.json and changes.json.
+export function mergePull(before, result, { today = localDate(), articles = readCorpus() } = {}) {
+  const after = { ...result.files };
+  // The extractor ran without the builder: keep the builder labels the map has.
+  if (!result.builder) for (const [rel, json] of Object.entries(before)) if (rel.startsWith('builder/') && !after[rel]) after[rel] = json;
+  carryFormerly(before, after);
+  const diff = diffMaps(before, after);
+  after['retired.json'] = retireLabels(before, diff, today, articles);
+  // A label that left one place and still shows elsewhere on the article's pages isn't gone: articleUi looks there
+  // first, so it needs no entry here.
+  return { after, diff };
+}
+
+// The docs' work list: every line that names a label or a menu path the dashboard replaced or removed.
+export function docsTodo(ctx) {
+  const out = [];
+  const zoneOf = (id) => ctx.zones?.zoneOf.get(id) ?? '(no zone)';
+  for (const [id, a] of ctx.articles) {
+    const ap = ctx.perArticle.get(id);
+    if (!ap) continue;
+    const add = (x) => { if (!out.some((y) => y.article === id && y.line === x.line && y.text === x.text)) out.push({ zone: zoneOf(id), article: id, rel: a.rel, ...x }); };
+    for (const p of ap.paths) if (p.status === 'old name') add({ line: p.line, text: p.text, why: 'renamed', now: pageLabel(ctx.map, p.page) });
+    const ui = articleUi(ctx.index, a, ap);
+    for (const u of ui?.unresolved ?? []) {
+      if (u.why === 'old name') add({ line: u.line, text: u.text, why: 'renamed', now: u.now });
+      else if (u.why === 'gone') add({ line: u.line, text: u.text, why: 'gone', page: u.page });
+    }
+  }
+  return out.sort((x, y) => x.zone.localeCompare(y.zone) || x.article.localeCompare(y.article) || x.line - y.line);
+}
+
+export const todoText = (ctx, t) => (t.why === 'renamed' ? `"${t.text}" is now "${t.now}"` : `"${t.text}" is gone from ${pageLabel(ctx.map, t.page)}`);
+
 // -- pending features ----------------------------------------------------------------------------------------------
 
 // Every node of a set of map files, by address (`core/x#card/field`), with its English ancestor labels.
 export function nodeIndex(files) {
   const out = new Map();
   for (const [rel, json] of Object.entries(files)) {
-    if (!json || !Array.isArray(json.nodes) || rel === 'navigation.json' || rel.startsWith('.local')) continue;
+    if (!json || !Array.isArray(json.nodes) || SPECIAL.has(rel) && rel !== 'shared.json' || rel.startsWith('.local')) continue;
     const page = rel.replace(/\.json$/, '');
     walkNodes(json.nodes, (n, address, parents) => out.set(`${page}#${address}`, { page, address, node: n, path: parents.map((x) => x.label?.en ?? '') }));
   }
@@ -863,16 +1052,23 @@ const PRIVATE = [
 
 export function privateShapes(value, where = '') {
   const found = [];
-  const visit = (v, at) => {
+  // The builder has no translations, and its hints quote formulas such as `groupID.selectedOption`: nothing there is a
+  // translation key. That goes for the builder's files and for the changes that name them.
+  const ofBuilder = (x) => [x.page, x.node].some((v) => typeof v === 'string' && v.startsWith('builder/'));
+  const visit = (v, at, builder) => {
     if (typeof v === 'string') {
       for (const { kind, re } of PRIVATE) {
+        if (kind === 'translation key' && builder) continue;
         const m = v.match(re);
         if (m) found.push({ kind, at, match: m[0].trim(), value: v.length > 120 ? `${v.slice(0, 117)}…` : v });
       }
-    } else if (Array.isArray(v)) v.forEach((x, i) => visit(x, `${at}[${i}]`));
-    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { visit(k, `${at}.<key>`); visit(x, `${at}.${k}`); }
+    } else if (Array.isArray(v)) v.forEach((x, i) => visit(x, `${at}[${i}]`, builder));
+    else if (v && typeof v === 'object') {
+      const inside = builder || ofBuilder(v);
+      for (const [k, x] of Object.entries(v)) { visit(k, `${at}.<key>`, inside); visit(x, `${at}.${k}`, inside || /^builder\//.test(k)); }
+    }
   };
-  visit(value, where);
+  visit(value, where, /^(files\.)?builder\//.test(where));
   return found;
 }
 
@@ -881,14 +1077,14 @@ export function privateShapes(value, where = '') {
 const PUBLIC_FIELDS = new Set([
   // pages, sections, special pages
   'page', 'kind', 'status', 'url', 'link', 'menu', 'via', 'parent', 'heading', 'readDocs', 'nodes', 'screenshots',
-  'legacy', 'opens', 'note', 'entry', 'from', 'formerly', 'section', 'tabs', 'legacyPath',
+  'legacy', 'opens', 'note', 'entry', 'from', 'formerly', 'section', 'tabs', 'legacyPath', 'gone',
   // nodes and links
   'id', 'type', 'anchor', 'label', 'text', 'hint', 'values', 'alt', 'messages', 'docs', 'moreDocs', 'lands', 'file',
   'node', 'name', 'children', 'group', 'items',
   // navigation.json
   'sidebar', 'appSwitcher', 'personalMenu', 'productRail', 'pageHeader', 'addresses', 'redirects', 'signIn',
   // meta.json and changes.json
-  'pulled', 'dashboard', 'previous', 'first', 'pages', 'localPages', 'labels', 'strings', 'docsLinks', 'renamed',
+  'pulled', 'dashboard', 'builder', 'builderLabels', 'previous', 'first', 'pages', 'localPages', 'labels', 'strings', 'docsLinks', 'renamed',
   'removed', 'added', 'moved', 'plurals', 'menus', 'docLinks', 'released', 'fromLegacy', 'was', 'now', 'count', 'newPage', 'built', 'to',
 ]);
 const PUBLIC_STATUSES = new Set(['released', 'placeholder', 'legacy', 'builder', 'mail', 'soon', 'external']);

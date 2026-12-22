@@ -24,15 +24,16 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 |---|---|---|---|---|---|
 | Analytics > Charts | released | `charts` | active-subscriptions, active-trials, analytics, analytics-conversion (+22) | app-and-account-settings | 31 |
 | Analytics > Cohorts | released | `analytics-cohorts` | analytics, analytics-cohorts | ai-advisory | 9 |
-| Analytics > Funnels | released | `analytics-funnels` | analytics, analytics-funnels | sdk-flows-manual | 12 |
+| Analytics > Funnels | released | `analytics-funnels` | analytics, analytics-funnels | getting-started | 12 |
 | Analytics > LTV | released | `ltv` | analytics, ltv | — | 2 |
 | Analytics > Retention | released | `analytics-retention` | analytics, analytics-retention | — | 7 |
-| App settings > General | released | `general` | analytics-retention, discrepancies-and-troubleshooting | ab-tests, agent-tooling, app-and-account-settings, apple-platform (+11) | 11 |
+| App settings > General | released | `general` | analytics-retention, discrepancies-and-troubleshooting | ab-tests, ads-manager, agent-tooling, app-and-account-settings (+12) | 11 |
 | Overview | released | `overview` | analytics, overview | app-and-account-settings, getting-started, migration-from-competitors | 3 |
 | Settings > Profile | released | `account#general-settings` | analytics, reports | app-and-account-settings | 2 |
 | Analytics > Conversion | released | `analytics-conversion` | analytics-conversion | — | 1 |
+| Flow & Paywall Builder > Products | builder | — | controls-filters-grouping-compare-proceeds | flow-logic | 0 |
 
-The dashboard links into this zone's articles 7 times.
+The dashboard links into this zone's articles 8 times.
 <!-- /mill:auto -->
 
 ## Sources of truth
@@ -222,7 +223,7 @@ here unchanged and are not restated.
 | cancelled-subscriptions | — | analyst | 3 | tutorial |
 | charts | entry | analyst | 3 | tutorial |
 | churned-expired-subscriptions | — | analyst | 3 | tutorial |
-| controls-filters-grouping-compare-proceeds | — | analyst | 9 | tutorial |
+| controls-filters-grouping-compare-proceeds | — | analyst | 10 | tutorial |
 | discrepancies-and-troubleshooting | — | analyst | 27 | tutorial |
 | expired-churned-trials | — | analyst | 3 | tutorial |
 | grace-period | — | analyst | 3 | tutorial |
