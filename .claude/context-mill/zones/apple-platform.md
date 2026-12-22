@@ -23,12 +23,13 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 |---|---|---|---|---|---|
 | App settings > App Store | released | `ios-settings` | app-store-connection-configuration, enable-app-store-server-notifications, generate-in-app-purchase-key, refund-saver (+1) | agent-tooling, app-and-account-settings, getting-started, integrations (+4) | 10 |
 | Onboarding | released | — | app-store-connection-configuration, app-store-small-business-program, enable-app-store-server-notifications, generate-in-app-purchase-key | getting-started, google-platform | 0 |
-| App settings > General | released | `general` | app-store-small-business-program | ab-tests, agent-tooling, analytics, app-and-account-settings (+11) | 11 |
+| App settings > General | released | `general` | app-store-small-business-program | ab-tests, ads-manager, agent-tooling, analytics (+12) | 11 |
+| Flow & Paywall Builder > Settings that elements share | builder | — | apple-app-privacy | flow-design, flow-logic, sdk-flows-display | 0 |
 | Profiles & Segments > Profiles | released | `profiles-crm` | refund-saver | access-levels, adapty-mail, getting-started, integrations (+7) | 10 |
 | Refund Saver | released | `refund-saver` | refund-saver | agent-tooling, sdk-users-access | 2 |
 | Refund Saver > Settings | released | `refund-saver` | refund-saver | — | 2 |
 
-The dashboard links into this zone's articles 15 times. 3 miss their target: see `npm run mill:status`.
+The dashboard links into this zone's articles 15 times.
 Anchors the dashboard links to. Keep them when you rename a heading: `app-store-connection-configuration#step-4-enter-app-store-shared-secret`, `app-store-connection-configuration#step-6-add-app-store-connect-api-key`, `refund-saver#obtain-user-consent`, `refund-saver#set-a-default-refund-preference`.
 <!-- /mill:auto -->
 
@@ -166,7 +167,7 @@ The delta from `scope.md` here is almost entirely one exception and two boundari
 | enable-app-store-server-notifications | — | dev | 4 | tutorial |
 | generate-in-app-purchase-key | — | dev | 3 | tutorial |
 | initial_ios | entry | dev | 1 | tutorial |
-| refund-saver | — | dev | 17 | tutorial |
+| refund-saver | — | dev | 18 | tutorial |
 | set-up-app-store-connect | — | dev | 8 | tutorial |
 | troubleshoot-app-store-integration | — | dev | 7 | tutorial |
 <!-- /mill:auto -->

@@ -189,7 +189,7 @@ Delta from `scope.md` only.
 | edit-placement | — | marketer | 0 | tutorial |
 | export-placements | — | marketer | 0 | tutorial |
 | placement-metrics | — | marketer | 3 | tutorial |
-| placements | entry | marketer | 2 | tutorial |
+| placements | entry | marketer | 3 | tutorial |
 <!-- /mill:auto -->
 ## Reader jobs
 

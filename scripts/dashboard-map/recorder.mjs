@@ -28,10 +28,19 @@ export async function liveBuild() {
   return m[1];
 }
 
-// Runs the extractor. On failure, prints `hint` (what to try instead) and exits with the extractor's code.
-export function runExtractor(extra = [], { hint } = {}) {
+const extractorPath = () => path.join(recorderRepo(), 'dashboard-map/extract.mjs');
+export const hasRecorder = () => fs.existsSync(extractorPath());
+
+// Runs the extractor. On failure, prints `hint` (what to try instead) and exits with the extractor's code. With
+// `quiet`, it prints nothing and throws: the session-start check reports in its own words.
+export function runExtractor(extra = [], { hint, quiet = false } = {}) {
   const repo = recorderRepo();
-  const bin = path.join(repo, 'dashboard-map/extract.mjs');
+  const bin = extractorPath();
+  if (quiet) {
+    const res = spawnSync(process.execPath, [bin, ...extra], { cwd: repo, encoding: 'utf8', maxBuffer: 1 << 30, stdio: ['ignore', 'pipe', 'pipe'] });
+    if (res.status !== 0) throw new Error((res.stderr || '').trim().split('\n').pop() || `the extractor stopped (exit ${res.status})`);
+    return JSON.parse(res.stdout);
+  }
   if (!fs.existsSync(bin)) {
     console.error(`Can't find the extractor at ${bin}.`);
     console.error('Set DEMO_VIDEOS_REPO to your adapty-demo-videos clone. Without it, everything but the pull works from the committed map.');
@@ -46,25 +55,32 @@ export function runExtractor(extra = [], { hint } = {}) {
   return JSON.parse(res.stdout);
 }
 
+const hardErrors = (result) => [
+  ...(result.errors ?? []),
+  ...(result.warnings ?? []).filter((w) => /didn't parse|isn't valid JSON|shot list|fetch failed/i.test(w)),
+];
+
+const privateValues = (result) => [
+  ...privateShapes(result.files, 'files'),
+  ...privateShapes(result.local, 'local'),
+  ...privateShapes(result.glossary, 'glossary'),
+  ...privateShapes(result.warnings, 'warnings'),
+  ...(result.base ? privateShapes(result.base.files, 'base') : []),
+];
+
+// How many problems refuseShapes would stop on, for a caller that must not exit.
+export const shapeProblems = (result) => hardErrors(result).length + privateValues(result).length + checkPublicFiles(result.files ?? {}).length;
+
 // Everything the pull checks before it writes a byte: hard errors the extractor reported, values shaped like private
 // code, and public files with a field, a status or a link origin the map doesn't allow.
 export function refuseShapes(result) {
-  const hard = [
-    ...(result.errors ?? []),
-    ...(result.warnings ?? []).filter((w) => /didn't parse|isn't valid JSON|shot list|fetch failed/i.test(w)),
-  ];
+  const hard = hardErrors(result);
   if (hard.length) {
     console.error(`✗ Refused: the extractor reported ${hard.length} problem(s) that can drop pages or labels. Nothing written.`);
     for (const h of hard.slice(0, 20)) console.error(`  ${h}`);
     process.exit(1);
   }
-  const found = [
-    ...privateShapes(result.files, 'files'),
-    ...privateShapes(result.local, 'local'),
-    ...privateShapes(result.glossary, 'glossary'),
-    ...privateShapes(result.warnings, 'warnings'),
-    ...(result.base ? privateShapes(result.base.files, 'base') : []),
-  ];
+  const found = privateValues(result);
   if (found.length) {
     console.error(`✗ Refused: the extractor returned ${found.length} value(s) shaped like private code. Nothing written.`);
     for (const f of found.slice(0, 20)) console.error(`  ${f.kind}: ${f.match}  (${f.at})`);
@@ -86,7 +102,10 @@ export function writeKeys(ids) {
   const file = path.join(recorderRepo(), 'dashboard-map/keys.json');
   // One fingerprint per line, sorted, so a pull's change to the IDs reads as a short diff.
   const lines = Object.entries(ids.ids).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => `    ${JSON.stringify(k)}: ${JSON.stringify(v)}`);
-  const text = `{\n  "salt": ${JSON.stringify(ids.salt)},\n  "ids": {\n${lines.join(',\n')}\n  }\n}\n`;
+  // The builder's labels, one source file per block and one label per line, for the same reason.
+  const builder = Object.entries(ids.builder ?? {}).sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([k, list]) => `    ${JSON.stringify(k)}: [\n${list.map((l) => `      ${JSON.stringify(l)}`).join(',\n')}\n    ]`);
+  const text = `{\n  "salt": ${JSON.stringify(ids.salt)},\n  "ids": {\n${lines.join(',\n')}\n  }${builder.length ? `,\n  "builder": {\n${builder.join(',\n')}\n  }` : ''}\n}\n`;
   let before = null;
   try { before = fs.readFileSync(file, 'utf8'); } catch { /* new */ }
   if (before === text) return false;

@@ -54,6 +54,8 @@ The four published OpenAPI specs are part of the zoned corpus. **For the server-
 
 **Act on the branch check before you edit a branch.** A hook runs `npm run branch-check` when a session starts; run it again after you switch branches. Before you change lines that a code owner's commit touched, read that commit: its cuts and rewrites are decisions (section 0 of `.claude/skills/editor/references/review-comments.md`). When the branch is behind main or its base, bring it up to date before you plan or edit.
 
+**Act on the dashboard check.** A second hook compares the live dashboard and the Flow & Paywall Builder with the dashboard map (`npm run map:watch -- --hook`). It speaks up only when something changed. The notice lists the article lines that name labels users no longer see: tell the user, and offer to fix them. To fix them, follow "After a dashboard release" in `.claude/context-mill/surfaces/dashboard.md`.
+
 ### Navigation and Placement
 
 Sidebars answer a different question than discovery: **where an article sits**, and what its neighbours are. The `src/data/sidebars/` folder stores JSON representations of the docs' structure, referencing articles by their filename-based `id`:

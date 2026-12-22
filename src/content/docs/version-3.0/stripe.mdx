@@ -326,11 +326,25 @@ Stripe has two subscription cancellation options:
 1. Immediate cancellation: The subscription cancels immediately with or without any proration option
 2. Cancellation at the end of the period: The subscription cancels at the end of the current billing period (similar to in-app subscriptions on the app stores).
 
-Adapty supports both options. If you cancel a subscription immediately, Adapty ends access at the cancellation time. Adapty keeps the full last payment as revenue, even if you refund part of it, or Stripe applies the unused time to the customer's future invoices.
+Adapty supports both options. If you cancel a subscription immediately, access ends at cancellation or at the end of the [last paid period](#billing-issues-and-grace-period), whichever comes first. Adapty records the full last payment as revenue, even if you refund part of it, or Stripe applies the unused time to the customer's future invoices.
 
-### Billing Issues and Grace Period
+### Billing issues and grace period
 
-When a customer encounters an issue with their payment, Adapty will generate a billing issue event and access will be revoked. We do not support Stripe's Grace Period just yet — this will be a part of future releases.
+When a renewal payment fails and Stripe marks the subscription as `past_due`, Adapty sends the [**Billing issue**](events#billing_issue_detected) event to your [webhook](webhook) and other integrations. Stripe can retry the payment. Adapty doesn't extend access beyond the paid period or send **Grace period started**.
+
+To distinguish a failed payment from a requested pause or cancellation, read `cancellation_reason` in the [expiry event](webhook-event-types-and-fields#for-most-event-types).
+
+| Stripe status and cause | When access ends | Adapty events | `cancellation_reason` |
+| --- | --- | --- | --- |
+| `paused` because the trial ended without a payment method | At the end of the trial | **Trial expired** | `billing_error` |
+| `unpaid` after Stripe stops retrying the renewal payment | At the end of the last paid period | **Subscription expired (churned)** | `billing_error` |
+| `canceled` because the renewal invoice remains unpaid after retries | At the end of the last paid period or at cancellation, whichever comes first | **Subscription expired (churned)** | `billing_error` |
+| `canceled` on request during payment retries | At the end of the last paid period or at cancellation, whichever comes first | **Auto-renew turned off** and **Subscription expired (churned)** | `voluntarily_cancelled` |
+| `paused` because you paused a paid subscription in Stripe | When the pause takes effect | **Auto-renew turned off** and **Subscription expired (churned)** | `voluntarily_cancelled` |
+
+After a pause, Adapty restores access once Stripe reports a paid invoice. The first payment after a trial triggers **Trial converted**. A payment for a previously paid subscription triggers **Subscription renewed**.
+
+For an `unpaid` subscription, payment of the open renewal invoice restores access and triggers **Subscription renewed**.
 
 ### Refunds
 

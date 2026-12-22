@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   MAP_DIR, readFiles, loadMap, privateShapes, norm, buildIndex, resolvePath, readArticle, diffMaps, carryFormerly,
-  formatJson, checkDocsLink, lookupLabel, walkNodes, LANGS, affectedByChanges, articleUi, digestOf,
+  formatJson, checkDocsLink, lookupLabel, walkNodes, LANGS, affectedByChanges, articleUi, digestOf, mergePull, docsTodo,
+  todoText, coverageContext, mapFromFiles, pageLabel,
 } from '../dashboard-map/resolve.mjs';
 import { upsertDashboardBlock } from '../context-mill/dashboard.mjs';
 
@@ -33,6 +34,14 @@ test('privateShapes leaves labels, page paths, docs targets and public addresses
     'https://app.adapty.io/settings/ios-sdk', 'https://adapty.io/docs/ios-settings', 'Time: 12:30', 'deadbeef', '1234567',
     'The last period ends today. You can add a new one from tomorrow.',
   ]) assert.deepEqual(privateShapes(v), [], v);
+});
+
+test('a formula in the builder\'s text is not a translation key, there and in the list of changes', () => {
+  const text = 'Write eggGroup.selectedOption in the condition';
+  assert.deepEqual(privateShapes({ page: 'core/x', labels: [text] }).map((f) => f.kind), ['translation key']);
+  assert.deepEqual(privateShapes({ added: [{ page: 'builder/variables', labels: [text] }] }), []);
+  assert.deepEqual(privateShapes({ 'builder/variables.json': { nodes: [{ label: { en: text } }] } }, 'files'), []);
+  assert.deepEqual(privateShapes({ page: 'builder/x', labels: ['release_example_feature'] }).map((f) => f.kind), ['launch flag']);
 });
 
 // -- the committed map ---------------------------------------------------------------------------------------------
@@ -444,6 +453,20 @@ test('a rename-only release clears the overlay once the exact rename ships', () 
   } finally { box.done(); }
 });
 
+test('a second pull with nothing new keeps the last list of changes, field for field', () => {
+  const later = revision(LATER, { 'core/app-settings/app-store.json': appStore([node('save', 'Save changes'), ...BASE_NODES.slice(1)]) });
+  const box = pulled();
+  try {
+    box.setFixture({ revisions: { [LIVE]: revision(LIVE, { 'core/app-settings/app-store.json': appStore(BASE_NODES) }), [LATER]: later } });
+    assert.equal(box.pull([], { live: LATER }).code, 0);
+    const changes = box.readJson('changes.json');
+    assert.equal(changes.renamed.length, 1);
+    const again = box.pull([], { live: LATER });
+    assert.equal(again.code, 0, again.out);
+    assert.deepEqual(box.readJson('changes.json'), changes);
+  } finally { box.done(); }
+});
+
 test('more than 12 additions are all recorded, and each clears on its own', () => {
   const { tip, added } = featureFixture(13);
   const later = revision(LATER, { 'core/app-settings/app-store.json': appStore([...BASE_NODES, ...added.slice(0, 12)]) });
@@ -574,4 +597,192 @@ test('a pull with no changes keeps the last list of changes, and stores a digest
     const files = readFiles(box.map);
     assert.equal(box.readJson('.local/state.json').digest, digestOf(files));
   } finally { box.done(); }
+});
+
+// -- option lists, retired labels and the docs' work list ----------------------------------------------------------
+
+const DAY = '2026-12-02';
+const coop = (nodes, extra = {}) => ({
+  page: label('Coop'), kind: 'page', status: 'released', url: '/apps/<app>/coop', link: 'https://app.adapty.io/coop',
+  menu: { via: 'sidebar', en: ['Coop'] }, nodes, ...extra,
+});
+const mapFiles = (files) => ({ 'navigation.json': { sidebar: [{ group: null, items: [{ id: 'coop', label: label('Coop'), page: 'core/coop/coop' }] }] }, 'shared.json': { nodes: [] }, ...files });
+const article = (id, text) => [id, { ...readArticle(`src/content/docs/${id}.mdx`, text), id, rel: `src/content/docs/${id}.mdx` }];
+const todoFor = (after, articles) => {
+  const ctx = coverageContext(mapFromFiles(after), { articles, zones: { zones: [], zoneOf: new Map() } });
+  return docsTodo(ctx).map((t) => `${t.line}: ${todoText(ctx, t)}`);
+};
+
+test('diffMaps compares the options of a control, which have no address of their own', () => {
+  const view = (alt, extra = []) => ({ 'core/coop/coop.json': coop([node('view', 'View', { alt: alt.map(label) }), ...extra]) });
+  const d = diffMaps(mapFiles(view(['By flight', 'By nest'])), mapFiles(view(['By nest', 'By feather'])));
+  assert.deepEqual(d.removed, [{ node: 'core/coop/coop#view', was: { en: 'By flight' } }]);
+  assert.deepEqual(d.added, [{ page: 'core/coop/coop', count: 1, labels: ['By feather'] }]);
+  // From an option to a control of its own: the page shows it before and after.
+  const moved = diffMaps(mapFiles(view(['By flight'])), mapFiles(view([], [node('by-flight', 'By flight')])));
+  assert.deepEqual([moved.removed, moved.added], [[], []]);
+});
+
+test('an article line that names a removed option or a renamed control is on the work list until it is fixed', () => {
+  const before = mapFiles({ 'core/coop/coop.json': coop([node('view', 'View', { alt: [label('By flight')] }), node('pause', 'Pause flock')]) });
+  const files = mapFiles({ 'core/coop/coop.json': coop([node('view', 'View'), node('pause', 'Rest flock')]) });
+  const stale = new Map([article('coop-guide', '1. Open [Coop](https://app.adapty.io/coop).\n2. Select **By flight**.\n3. Click **Pause flock**.\n')]);
+  const first = mergePull(before, { files, builder: null }, { today: DAY, articles: stale });
+  assert.deepEqual(first.after['retired.json'].labels, [{ label: { en: 'By flight' }, page: 'core/coop/coop', gone: DAY }]);
+  const expected = ['2: "By flight" is gone from Coop', '3: "Pause flock" is now "Rest flock"'];
+  assert.deepEqual(todoFor(first.after, stale), expected);
+  // The next pull finds no change and still reports both lines.
+  const second = mergePull(first.after, { files: structuredClone(files), builder: null }, { today: '2026-12-09', articles: stale });
+  assert.equal(second.diff.removed.length + second.diff.renamed.length, 0);
+  assert.deepEqual(todoFor(second.after, stale), expected);
+  // The article is fixed: the record goes away.
+  const fixed = new Map([article('coop-guide', '1. Open [Coop](https://app.adapty.io/coop).\n2. Click **Rest flock**.\n')]);
+  const third = mergePull(second.after, { files: structuredClone(files), builder: null }, { today: '2026-12-10', articles: fixed });
+  assert.deepEqual(third.after['retired.json'].labels, []);
+  assert.deepEqual(todoFor(third.after, fixed), []);
+});
+
+test('a label that left the page behind a row counts for the article about the list', () => {
+  const nest = (nodes) => ({ ...coop(nodes), page: label('Nest'), url: '/apps/<app>/coop/$nest', link: undefined, menu: { via: 'sidebar', en: ['Coop', '{nest}'] } });
+  const list = coop([node('sort', 'Sort nests')]);
+  const before = mapFiles({ 'core/coop/coop.json': list, 'core/coop/nest.json': nest([node('evict', 'Evict')]) });
+  const files = mapFiles({ 'core/coop/coop.json': list, 'core/coop/nest.json': nest([node('sweep', 'Sweep floor')]) });
+  const articles = new Map([article('coop-guide', 'Open [Coop](https://app.adapty.io/coop). To empty a nest, click **Evict**.\n')]);
+  const { after } = mergePull(before, { files, builder: null }, { today: DAY, articles });
+  assert.equal(todoFor(after, articles).length, 1);
+});
+
+// -- the builder's labels ------------------------------------------------------------------------------------------
+
+const area = (en, nodes) => ({ page: { en }, kind: 'builder-area', status: 'builder', parent: 'builder/entry', nodes: nodes.map((n) => ({ ...n, label: { en: n.label.en } })) });
+
+test('a pull without the builder\'s clone keeps the builder labels, and new areas are not new pages', () => {
+  const before = mapFiles({ 'builder/tabs.json': area('Tabs', [node('add-tab', 'Add tab')]) });
+  const without = mergePull(before, { files: mapFiles({}), builder: null }, { today: DAY, articles: new Map() });
+  assert.deepEqual(without.after['builder/tabs.json'], before['builder/tabs.json']);
+  assert.equal(without.diff.removed.length, 0);
+  const files = mapFiles({ 'builder/tabs.json': area('Tabs', [node('add-tab', 'New tab')]), 'builder/sheets.json': area('Sheets', [node('open', 'Open sheet')]) });
+  const { diff, after } = mergePull(before, { files, builder: { date: DAY } }, { today: DAY, articles: new Map() });
+  assert.deepEqual(diff.renamed.map((r) => [r.was.en, r.now.en]), [['Add tab', 'New tab']]);
+  assert.deepEqual(diff.added, [{ page: 'builder/sheets', count: 1, labels: ['Open sheet'] }]);
+  assert.deepEqual(after['builder/tabs.json'].nodes[0].formerly, ['Add tab']);
+  assert.equal(pageLabel(mapFromFiles(after), 'builder/sheets'), 'Flow & Paywall Builder > Sheets');
+  assert.deepEqual(checkPublicFiles(after), []);
+});
+
+test('the committed map has the builder\'s labels, in English only', { skip: !committed && 'no map pulled' }, () => {
+  const map = loadMap(MAP_DIR, { local: false });
+  const areas = [...map.pages].filter(([, p]) => p.kind === 'builder-area');
+  assert.ok(areas.length > 20, `only ${areas.length} areas`);
+  assert.match(map.meta.builder, /^\d{4}-\d{2}-\d{2}$/);
+  let labels = 0;
+  for (const [p, page] of areas) {
+    assert.equal(page.status, 'builder', p);
+    walkNodes(page.nodes, (n, address) => { labels += 1; assert.deepEqual(Object.keys(n.label), ['en'], `${p}#${address}`); });
+  }
+  assert.equal(labels, map.meta.builderLabels);
+});
+
+// -- the check that runs when a session starts ---------------------------------------------------------------------
+
+const WATCH = path.join(path.dirname(PULL), 'watch.mjs');
+function watch(box, args = ['--hook'], { live = LATER, recorder = box.rec } = {}) {
+  const env = { ...process.env, DASHBOARD_MAP_DIR: box.map, DEMO_VIDEOS_REPO: recorder, DASHBOARD_MAP_LIVE_URL: live === null ? 'data:text/html,no build here' : `data:text/html,<meta name="build" content="${live}">` };
+  const res = spawnSync(process.execPath, [WATCH, ...args], { env, encoding: 'utf8' });
+  return { code: res.status, out: res.stdout, err: res.stderr };
+}
+const FILE = 'core/app-settings/app-store.json';
+const noticeOf = (r) => JSON.parse(r.out).hookSpecificOutput;
+
+test('the session check says nothing when the dashboard shows what the map has', () => {
+  const box = pulled();
+  try {
+    box.setFixture({ revisions: { [LATER]: revision(LATER, { [FILE]: appStore(BASE_NODES) }) } });
+    assert.deepEqual(watch(box), { code: 0, out: '', err: '' });
+    assert.equal(box.readJson('.local/watch.json').notice, null);
+  } finally { box.done(); }
+});
+
+test('the session check hands a changed dashboard to the agent, once in four hours, and writes no public file', () => {
+  const box = pulled();
+  try {
+    const before = box.tracked();
+    box.setFixture({ revisions: { [LATER]: revision(LATER, { [FILE]: appStore(BASE_NODES.map((n) => (n.id === 'save' ? node('save', 'Store') : n))) }, { date: '2026-12-04' }) } });
+    const first = watch(box);
+    assert.equal(first.code, 0);
+    const { hookEventName, additionalContext: text } = noticeOf(first);
+    assert.equal(hookEventName, 'SessionStart');
+    assert.match(text, /1 renamed, 0 removed, 0 new/);
+    assert.match(text, /App settings > App Store/);
+    assert.match(text, /npm run map:pull/);
+    assert.ok(text.length < 10000);
+    assert.ok(!text.includes(LATER.slice(0, 7)), 'the notice names a private commit');
+    assert.equal(box.tracked(), before);
+    const calls = box.calls().length;
+    assert.equal(watch(box).out, first.out);
+    assert.equal(box.calls().length, calls, 'the second check read the live dashboard again');
+    // A pull makes the stored answer worthless.
+    assert.equal(box.pull([], { live: LATER }).code, 0);
+    assert.equal(watch(box).out, '');
+  } finally { box.done(); }
+});
+
+test('the session check stays silent without the private clones and offline, and reports a broken extractor', () => {
+  const box = pulled();
+  try {
+    assert.deepEqual(watch(box, ['--hook'], { recorder: '/nonexistent' }), { code: 0, out: '', err: '' });
+    assert.deepEqual(watch(box, ['--hook'], { live: null }), { code: 0, out: '', err: '' });
+    box.setFixture({ revisions: { [LATER]: { exit: 'No dashboard clone at /nonexistent.' } } });
+    assert.deepEqual(watch(box), { code: 0, out: '', err: '' });
+    box.setFixture({ revisions: { [LATER]: { exit: 'extractor: an invented failure' } } });
+    assert.match(noticeOf(watch(box)).additionalContext, /check of the live Adapty Dashboard failed: extractor: an invented failure/);
+  } finally { box.done(); }
+});
+
+test('--json gives a tool the same comparison as data, and writes nothing', () => {
+  const box = pulled();
+  try {
+    const before = box.tracked();
+    box.setFixture({ revisions: { [LATER]: revision(LATER, { [FILE]: appStore(BASE_NODES.map((n) => (n.id === 'save' ? node('save', 'Store') : n))) }, { date: '2026-12-04' }) } });
+    const r = watch(box, ['--json']);
+    assert.deepEqual([r.code, r.err], [0, '']);
+    const f = JSON.parse(r.out);
+    assert.equal(f.live.dashboard, '2026-12-04');
+    assert.deepEqual([f.counts.renamed, f.counts.removed, f.counts.added], [1, 0, 0]);
+    const place = f.places.find((p) => p.place.includes('App Store'));
+    assert.deepEqual([place.goneCount, place.freshCount], [1, 0]);
+    for (const l of f.lines) assert.ok(l.file && l.line > 0 && l.texts.length);
+    assert.ok(!r.out.includes(LATER.slice(0, 7)), 'the data names a private commit');
+    assert.equal(box.tracked(), before);
+    // The session check still reads the live dashboard itself: --json leaves no answer behind for it.
+    assert.equal(fs.existsSync(path.join(box.map, '.local/watch.json')), false);
+  } finally { box.done(); }
+});
+
+test('--json fails with a reason instead of an empty answer', () => {
+  const box = pulled();
+  try {
+    const offline = watch(box, ['--json'], { live: null });
+    assert.equal(offline.code, 1);
+    assert.match(offline.err, /Can't compare: /);
+    const alone = watch(box, ['--json'], { recorder: '/nonexistent' });
+    assert.equal(alone.code, 1);
+    assert.match(alone.err, /Can't compare: no recorder clone or no map/);
+  } finally { box.done(); }
+});
+
+test('map:watch takes only --hook and --json', () => {
+  const box = pulled();
+  try {
+    const r = watch(box, ['--bogus']);
+    assert.equal(r.code, 1);
+    assert.match(r.err, /map:watch takes --hook or --json/);
+  } finally { box.done(); }
+});
+
+test('a session starts the check in the background', () => {
+  const settings = JSON.parse(fs.readFileSync(path.join(path.dirname(PULL), '../../.claude/settings.json'), 'utf8'));
+  const hook = settings.hooks.SessionStart.flatMap((g) => g.hooks).find((h) => h.command.includes('dashboard-map/watch.mjs'));
+  assert.match(hook.command, / --hook$/);
+  assert.equal(hook.async, true);
 });

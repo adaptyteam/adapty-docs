@@ -19,13 +19,14 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 | Flows & Paywalls > Custom Paywalls | released | `paywalls` | add-remote-config-locale, archive-paywalls, create-paywall, customize-paywall-with-remote-config (+6) | ab-tests, flow-logic, getting-started | 10 |
 | Flows & Paywalls > Custom Paywalls > new | released | `paywalls` | create-paywall, paywalls, web-paywall | getting-started, products-and-offers | 2 |
 | Flows & Paywalls > Custom Paywalls > {paywall} | released | `paywalls` | paywalls, web-paywall | — | 0 |
+| Flow & Paywall Builder > Interactions tab | builder | — | web-paywall | flow-design, flow-logic, getting-started, sdk-flows-display | 0 |
 | Flows & Paywalls > Custom Paywalls > {paywall}/metrics | released | — | paywall-metrics | ab-tests, flow-logic, placements-and-audiences | 7 |
 | Integrations > Adapty Attribution | released | `user-acquisition` | web-paywall-configuration | attribution | 0 |
 | Placements > Flows | released | `placements` | local-fallback-paywalls | flow-logic, getting-started, placements-and-audiences, sdk-migrations | 5 |
 | Placements > Flows > {placement} | released | `placements` | web-paywall | placements-and-audiences | 3 |
 | Profiles & Segments > Segments | released | `segments` | web-paywall | subscribers-and-profiles | 8 |
 
-The dashboard links into this zone's articles 9 times. 4 miss their target: see `npm run mill:status`.
+The dashboard links into this zone's articles 9 times.
 Anchors the dashboard links to. Keep them when you rename a heading: `web-paywall#step-2-trigger-the-paywall`, `web-paywall#step-3-set-up-a-placement`.
 <!-- /mill:auto -->
 

@@ -17,7 +17,11 @@ inside Adapty instead of Apple's own console.
 ## Surfaces
 
 <!-- mill:auto:dashboard -->
-No article in this zone names a dashboard page, and the dashboard links to none of them. Script-owned: `npm run mill` rewrites this block.
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| App settings > General | released | `general` | ads-manager-settings | ab-tests, agent-tooling, analytics, app-and-account-settings (+12) | 11 |
 <!-- /mill:auto -->
 
 ## Sources of truth
@@ -158,7 +162,7 @@ No article in this zone names a dashboard page, and the dashboard links to none 
 | id | role | audience | sections | sidebars |
 |---|---|---|---|---|
 | adapty-ads-manager | entry | marketer | 2 | tutorial |
-| adapty-ads-manager-analytics | entry | marketer | 14 | tutorial |
+| adapty-ads-manager-analytics | entry | marketer | 15 | tutorial |
 | adapty-ads-manager-get-started | — | marketer | 3 | tutorial |
 | adapty-ads-manager-metrics | — | marketer | 4 | tutorial |
 | ads-manager | entry | marketer | 0 | tutorial |
@@ -173,13 +177,13 @@ No article in this zone names a dashboard page, and the dashboard links to none 
 | ads-manager-create-ad-group | — | marketer | 6 | tutorial |
 | ads-manager-create-campaign | — | marketer | 7 | tutorial |
 | ads-manager-create-segments | — | marketer | 7 | tutorial |
-| ads-manager-keyword-suggester | — | marketer | 4 | tutorial |
+| ads-manager-keyword-suggester | — | marketer | 3 | tutorial |
 | ads-manager-manage-ads | — | marketer | 5 | tutorial |
 | ads-manager-manage-keywords | — | marketer | 14 | tutorial |
 | ads-manager-market-intelligence | — | marketer | 6 | tutorial |
 | ads-manager-overview | — | marketer | 3 | tutorial |
 | ads-manager-search-popularity | — | marketer | 4 | tutorial |
-| ads-manager-settings | — | marketer | 3 | tutorial |
+| ads-manager-settings | — | marketer | 7 | tutorial |
 <!-- /mill:auto -->
 ## Reader jobs
 

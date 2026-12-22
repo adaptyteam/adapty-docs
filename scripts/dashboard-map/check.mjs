@@ -3,7 +3,7 @@
 //
 //   npm run map:check                      # the three summaries below
 //   npm run map:check -- --paths [--all]   # menu paths (`**A** > **B**`) and app.adapty.io links
-//   npm run map:check -- --labels [--all]  # bold labels on the pages an article covers
+//   npm run map:check -- --labels [--all]  # bold labels on the pages an article covers, builder labels included
 //   npm run map:check -- --retake          # screenshots of pages whose labels changed in the last pull
 //   npm run map:check -- --paths ios-settings general   # only these articles
 //
@@ -75,7 +75,7 @@ function checkPaths() {
 
 // -- bold labels ---------------------------------------------------------------------------------------------------
 function checkLabels() {
-  const counts = { resolved: 0, 'old name': 0, 'on another page': 0, 'not in the dashboard': 0 };
+  const counts = { resolved: 0, 'old name': 0, gone: 0, 'on another page': 0, 'not in the dashboard': 0 };
   const rows = [];
   for (const a of articles) {
     const ap = ctx.perArticle.get(a.id);
@@ -85,7 +85,10 @@ function checkLabels() {
     counts.resolved += Object.values(ui.nodes).reduce((n, lines) => n + lines.length, 0);
     for (const u of ui.unresolved) {
       counts[u.why]++;
-      if (u.why === 'old name' || all) rows.push({ why: u.why, at: where(a, u.line), text: u.text, note: u.why === 'old name' ? `the dashboard now says "${u.now}"` : u.page ? `found on ${pageLabel(map, u.page)}` : '' });
+      const note = u.why === 'old name' ? `the dashboard now says "${u.now}"`
+        : u.why === 'gone' ? `the dashboard removed it from ${pageLabel(map, u.page)}`
+          : u.page ? `found on ${pageLabel(map, u.page)}` : '';
+      if (u.why === 'old name' || u.why === 'gone' || all) rows.push({ why: u.why, at: where(a, u.line), text: u.text, note });
     }
   }
   console.log('BOLD LABELS ON THE PAGES EACH ARTICLE COVERS');
