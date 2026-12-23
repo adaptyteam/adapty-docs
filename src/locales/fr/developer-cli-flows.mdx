@@ -229,6 +229,22 @@ Sur un flow avec plusieurs [layouts](flow-layouts), la commande ne modifie que l
 - Supprime un écran vers lequel une action dans une autre mise en page mène.
 - Supprime ou renomme une variable qu'une formule dans une autre mise en page lit.
 
+### Lire le résultat de validation \{#read-the-validation-result\}
+
+Après l'écriture, Adapty valide la configuration, et la réponse contient le résultat dans l'objet `validation`. Adapty sauvegarde la configuration même si elle ne peut pas être publiée, et la commande se termine toujours avec le code 0. Dans un script, publiez le flow uniquement si `validation.valid` est `true` dans la sortie `--json`.
+
+L'objet `validation` contient les champs suivants :
+
+| Champ | Description |
+|---|---|
+| `valid` | `true` si la configuration est publiable. `null` si Adapty n'a pas pu la valider |
+| `issues` | Les raisons pour lesquelles la configuration ne peut pas être publiée |
+| `warnings` | Les endroits où la configuration ne correspond pas au schéma du Flow & Paywall Builder. Une configuration avec des avertissements mais sans problèmes reste publiable. Pour plus de détails, voir les avertissements `schema_` de [`flows config validate`](#adapty-flows-config-validate) |
+| `total` | Le nombre total de problèmes et d'avertissements `schema_`. La réponse liste au maximum 50 d'entre eux, les problèmes en premier |
+| `checked` | `false` si Adapty a enregistré la configuration mais n'a pas pu la valider. Pour obtenir le résultat, exécutez [`flows config validate`](#adapty-flows-config-validate) |
+
+Sur un flow avec plusieurs [layouts](flow-layouts), la validation ne couvre que le layout par défaut. Pour valider chaque layout, utilisez la [vérification de brouillon](#check-a-draft) de l'API développeur Adapty.
+
 ## adapty flows config validate
 
 Vérifie si une configuration de builder peut être publiée, sans la sauvegarder.
@@ -253,9 +269,9 @@ La réponse contient les champs suivants :
 |---|---|
 | `valid` | `true` si la configuration est publiable |
 | `issues` | Les raisons pour lesquelles la configuration ne peut pas être publiée |
-| `warnings` | Paramètres qu'Adapty modifie ou supprime lors de la publication, comme une [plage du sélecteur numérique](builder-number-picker#add-a-number-picker) arrondie ou raccourcie. Une configuration avec des avertissements reste publiable. |
+| `warnings` | Une configuration avec des avertissements mais sans problèmes reste publiable. Adapty avertit dans les cas suivants : <ul><li>Des paramètres qu'Adapty modifie ou supprime lors de la publication, comme une plage de [Number picker](builder-number-picker#add-a-number-picker) arrondie ou raccourcie.</li><li>Des endroits où la configuration ne correspond pas au schéma du Flow & Paywall Builder, comme une clé inconnue ou une valeur du mauvais type. Le `code` de ces avertissements commence par `schema_`. Le builder peut ne pas afficher la valeur concernée, corrigez-la donc. Le `message` de l'avertissement décrit le problème, et le `path`, s'il est présent, indique son emplacement dans la configuration. Un avertissement `schema_not_checked` signifie qu'Adapty n'a pas pu comparer la configuration avec le schéma.</li></ul> |
 
-Lorsque la configuration n'est pas publiable, la commande se termine avec le code 1, ce qui permet aux scripts de s'y bloquer.
+Lorsque la configuration n'est pas publiable, la commande se termine avec le code 1, ce qui permet aux scripts de s'y conditionner.
 
 ## adapty flows config preview \{#adapty-flows-config-preview\}
 
@@ -437,10 +453,10 @@ L'API développeur Adapty propose trois actions sur le brouillon d'un flow, à l
 
 La vérification prend le corps d'une écriture, sans `expected_updated_at`, et ne stocke rien, même sur un flow publié. La vérification est une lecture : elle n'a pas besoin du scope `adapty:write` ni d'un rôle pouvant effectuer des modifications. La vérification répond avec `valid`, `issues` et `warnings` :
 
-- `valid` est `true` uniquement quand `issues` est vide : le contenu de l'écriture serait accepté, et le brouillon serait publié.
-- Chaque problème possède `code`, `message`, `path` et `layout`. `layout` correspond à `{index, id, name}` du layout, ou `null` pour un problème affectant l'ensemble du brouillon. `path` indique l'emplacement dans le corps d'un problème extérieur à un layout, comme `remote_configs.1`.
-- `issues` liste les refus de l'écriture pour tous les layouts à la fois. Il liste ensuite les problèmes qu'une publication détecte : `flow_product_id_binding_conflict` et `flow_web_paywall_url_differs_between_layouts`, quand un layout diffère du layout par défaut, ainsi que les problèmes des grilles. Il liste ensuite les produits qui bloquent une publication : un produit supprimé, une offre ou un plan de facturation que le produit ne possède pas, et un produit inexistant, avec `screen_product_does_not_exist`. Ce n'est qu'en l'absence d'un tel problème que la vérification exécute les contrôles de [`flows config validate`](#adapty-flows-config-validate) sur chaque layout.
-- `warnings` liste ce que la publication modifie dans un layout. Les avertissements ne changent pas `valid`.
+- `valid` est `true` uniquement quand `issues` est vide : le contenu de l'écriture serait accepté et le brouillon serait publié.
+- Chaque problème possède les champs `code`, `message`, `path` et `layout`. `layout` correspond à `{index, id, name}` du layout, ou `null` pour un problème portant sur l'ensemble du brouillon. `path` indique l'emplacement dans le corps d'un problème extérieur à un layout, par exemple `remote_configs.1`.
+- `issues` liste les refus de l'écriture pour tous les layouts à la fois. Il liste ensuite les problèmes qu'une publication détecte : `flow_product_id_binding_conflict` et `flow_web_paywall_url_differs_between_layouts`, quand un layout diffère du layout par défaut, ainsi que les problèmes des grilles. Il liste enfin les produits qui bloquent une publication : un produit supprimé, une offre ou un plan de facturation que le produit ne possède pas, et un produit inexistant, avec `screen_product_does_not_exist`. Ce n'est que lorsqu'aucun de ces problèmes n'est présent que les vérifications de [`flows config validate`](#adapty-flows-config-validate) sont exécutées sur chaque layout.
+- `warnings` liste ce que la publication modifie dans un layout, ainsi que les endroits où le layout ne correspond pas au schéma du builder. Les avertissements ne modifient pas `valid`.
 
 La vérification ne compare pas le [token](#concurrent-changes) et ne réserve pas le brouillon. Si le brouillon a été modifié après votre lecture, avant ou après la vérification, l'écriture échoue avec `flow_config_conflict`, même si `valid` vaut `true`. Un layout que quelqu'un a supprimé après votre lecture génère l'erreur `flow_draft_layout_unknown` lors de la vérification, tout comme un identifiant de layout incorrect. Un layout que quelqu'un a ajouté après votre lecture génère l'erreur `flow_draft_layouts_missing`. Dans ce cas, relisez le brouillon et effectuez votre modification sur la nouvelle version. N'ajoutez pas le nouveau layout à `deleted_layout_ids` : cela supprimerait le layout de l'autre personne.
 
