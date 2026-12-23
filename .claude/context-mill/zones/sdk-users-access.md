@@ -310,7 +310,7 @@ Delta from `scope.md` only.
   Saver methods return an error with `AdaptyErrorCode.DEVELOPER_ERROR` and make no native call
   (AdaptySDK-KMP `release/4.8.0` `internal/AdaptyImpl.kt`), so the page tells shared code to ignore it.
   `AdaptyRefundPreference` is a class that replaces the deprecated `AdaptyIosRefundPreference` enum: a `:::note` in
-  `kmp-refund-saver`. `refund-saver` gained two Kotlin Multiplatform tabs (`3.15.0+`). `kmp-user` builds its guide
+  `kmp-refund-saver`. `refund-saver` gained two Kotlin Multiplatform tabs with no version in the label, like Capacitor's: the refund methods ship in every KMP release, from the first one (3.6.0). `kmp-user` builds its guide
   list from the sidebar since this change; it was a hand-written list.
 - **`Adapty.profileUpdates` (iOS 4.8.0) is documented in `subscription-status` and
   `ios-virtual-currency-balance`, not in the quickstart's `ios-check-subscription-status`**. The
