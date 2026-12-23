@@ -97,6 +97,11 @@ profile) live in `aliases.md` and are not repeated here.
 
 ## Gaps and misses
 
+- **`renewal_cancelled_at` is filled for a cancelled 12-month commitment (corrected 2026-12-23, backend code).** Since
+  2026-11-07 it holds the cancellation date, and `null` only when the date is unknown. The spec and
+  `app-store-12-month-commitment` said it stays `null`. Payments and access continue after that date, so the docs point
+  to `commitment.will_renew` and tell readers not to revoke access on `renewal_cancelled_at`.
+
 - **`revokeAccessLevel` does not durably remove access. The caveat exists, but not here.**
   The next store transaction on the same subscription chain re-activates the access level. **Corrected
   2026-08-10** after an acceptance test: an earlier version of this entry said "neither the spec nor any
