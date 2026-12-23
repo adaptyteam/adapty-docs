@@ -22,7 +22,7 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 
 | Page | Status | Read docs opens | Articles here | Also documented in | Shots |
 |---|---|---|---|---|---|
-| Analytics > Charts | released | `charts` | active-subscriptions, active-trials, analytics, analytics-conversion (+22) | app-and-account-settings | 31 |
+| Analytics > Charts | released | `charts` | active-subscriptions, active-trials, analytics, analytics-conversion (+22) | ai-advisory, app-and-account-settings | 31 |
 | Analytics > Cohorts | released | `analytics-cohorts` | analytics, analytics-cohorts | ai-advisory | 9 |
 | Analytics > Funnels | released | `analytics-funnels` | analytics, analytics-funnels | getting-started | 12 |
 | Analytics > LTV | released | `ltv` | analytics, ltv | — | 2 |
@@ -242,7 +242,7 @@ here unchanged and are not restated.
 | refund-events | — | analyst | 6 | tutorial |
 | refund-money | — | analyst | 4 | tutorial |
 | reports | — | analyst | 1 | tutorial |
-| revenue | — | analyst | 6 | tutorial |
+| revenue | — | analyst | 7 | tutorial |
 | trials-renewal-cancelled | — | analyst | 3 | tutorial |
 <!-- /mill:auto -->
 ## Reader jobs
@@ -286,7 +286,8 @@ here unchanged and are not restated.
   (`adapty-ads-manager-analytics`/`-metrics`), or general app subscription analytics unrelated to a
   specific ad platform (here)?
 - **`ai-advisory`** — is the ticket about a raw metric/chart definition (here), or a prediction/forecast
-  built on top of it (`predicted-ltv-and-revenue`, `predictions-in-ab-tests` in `ai-advisory`)?
+  built on top of it (`predicted-ltv-and-revenue`, `predictions-in-ab-tests`, `revenue-forecast` in
+  `ai-advisory`)?
 - **`ab-tests`** — `results-and-metrics` (in `ab-tests`) covers one specific experiment's statistical
   results; the general chart-by-chart analytics reference is here.
 - **`sdk-flows-display` / `sdk-flows-manual` — a wrong *number* is not always an analytics question.**
@@ -329,6 +330,14 @@ synonyms live in `aliases.md` and aren't repeated.
 | "consumable count is higher than the money we made", "one-time purchase chart" | `non-subscriptions`. It counts purchase events and subtracts nothing for refunds, and it's broader than "one-time purchase" — consumables and non-renewing subscriptions can each be bought repeatedly. |
 
 ## Gaps and misses
+
+- **2026-12-23: weeks on a chart are 7-day blocks counted from the first day of the date range**, not
+  Monday-to-Sunday weeks (dashboard code, 2026-12-23). **Week** isn't offered for ranges of 7 days or less.
+  Stated in `revenue-forecast` only; `controls-filters-grouping-compare-proceeds#time-scale` doesn't say it
+  (read whole, 2026-12-23).
+- **2026-12-23: a comparison is removed in two ways, depending on the page** (dashboard code and dashboard
+  map, 2026-12-23). In Analytics it's the **Reset comparison** button in the **Date range** calendar, shown
+  only while a comparison is on. **No comparison** is an option on **Overview** only.
 
 - **2026-10-07: the commission rate follows the store country, and the fallback differs by surface.**
   Per developer feedback, Adapty picks an App Store country rate by the store country (the buyer's

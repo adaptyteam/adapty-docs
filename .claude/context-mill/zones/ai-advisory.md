@@ -22,7 +22,8 @@ the skill saves the hypotheses the user adds, links each A/B test it sets up, an
 the user's word. The dashboard only reads the list, copies a per-hypothesis prompt to the agent,
 archives and restores. Hypotheses from the old growth plans stay, badged **Autopilot v1**.
 Predictions is Adapty's forecasting layer, projecting LTV/revenue for cohorts and forecasting A/B test
-outcomes.
+outcomes. Since 2026-12-23 it has a third part, `revenue-forecast`: the whole app's revenue for about the
+next 30 days, on the **Revenue** chart.
 
 ## Surfaces
 
@@ -33,6 +34,7 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 |---|---|---|---|---|---|
 | A/B tests > ab-tests/{test}/metrics/regular | released | — | predictions-in-ab-tests | ab-tests | 7 |
 | AI Growth Advisor | released | `autopilot` | autopilot | agent-tooling, getting-started | 3 |
+| Analytics > Charts | released | `charts` | revenue-forecast | analytics, app-and-account-settings | 31 |
 | Analytics > Cohorts | released | `analytics-cohorts` | predicted-ltv-and-revenue | analytics | 9 |
 
 The dashboard links into this zone's articles 2 times.
@@ -50,10 +52,17 @@ The dashboard links into this zone's articles 2 times.
 | growth-advisor-recurring-checks | how-to | marketer | 5 | tutorial |
 | predicted-ltv-and-revenue | — | marketer | 9 | tutorial |
 | predictions-in-ab-tests | — | marketer | 5 | tutorial |
+| revenue-forecast | how-to | marketer | 8 | tutorial |
 <!-- /mill:auto -->
 ## Reader jobs
 
 ## Ripple rules
+
+- **A change to the revenue forecast touches one owner and short pointers.** Added 2026-12-23.
+  `revenue-forecast` owns the conditions, the uses, the two user groups, what the forecast is based on and the
+  reasons for a missing forecast. `revenue` (section "Revenue forecast") repeats the main conditions, so it moves when a
+  condition moves. One-sentence pointers sit in `charts`, `analytics`, `how-adapty-analytics-works`,
+  `metric-comparison-table` and `predicted-ltv-and-revenue`.
 
 ## Boundaries
 
@@ -69,13 +78,15 @@ The dashboard links into this zone's articles 2 times.
   (`ab-tests`)?
 - **`analytics`** — `predicted-ltv-and-revenue` forecasts numbers that sit alongside real analytics
   cohorts. Is the ticket about the actual historical metric (`analytics`), or the forecast built on it
-  (here)?
+  (here)? The revenue forecast follows the same split (2026-12-23): the forecast itself is
+  `revenue-forecast` (here); the chart's earned revenue is `revenue`, and the shared chart controls,
+  the **So far** mark included, are `controls-filters-grouping-compare-proceeds`.
 
 ## Ticket language
 
 The Advisor article id is `autopilot`, while its title and the UI say **AI Growth Advisor**; old
-hypotheses carry an **Autopilot v1** badge, so tickets use both names for the same page. "Predictions" likewise covers two unrelated features — cohort forecasts and A/B test
-forecasts — and a ticket saying only "predictions are wrong" has to be disambiguated before routing.
+hypotheses carry an **Autopilot v1** badge, so tickets use both names for the same page. "Predictions" likewise covers three separate features — cohort forecasts, A/B test
+forecasts and the revenue forecast (2026-12-23) — and a ticket saying only "predictions are wrong" has to be disambiguated before routing.
 
 | How a ticket says it | Where it actually lives |
 |---|---|
@@ -83,12 +94,18 @@ forecasts — and a ticket saying only "predictions are wrong" has to be disambi
 | "AI Growth Advisor page is empty", "how do I add a hypothesis", "no Add button" | `autopilot`, "Get your first hypotheses". The dashboard can't create hypotheses; the agent saves the ones the user adds after its suggestion list. |
 | "does archiving stop my test", "restored hypothesis lost its test" | `autopilot`, "Archive a hypothesis". Archive hides the card only; restore brings it back as a new hypothesis without its test. |
 | "Needs review on my hypothesis", "who decides the winner" | `autopilot` status table; the result is set through the agent on the user's word (`export-analytics-with-ai`, "When an A/B test ends"). |
+| "no forecast on the Revenue chart", "the forecast disappeared", "No predicted revenue for this app yet" | `revenue-forecast#when-the-forecast-doesnt-appear`. First ask whether a line under the total revenue names a reason. With a reason: too few payments, too little revenue, or a temporary error. Without one: a chart setting or filter that the forecast doesn't support. A period comparison hides the line, not the forecast. |
+| "how much will we earn this month", "Expected total", "forecast doesn't match predicted revenue in cohorts" | `revenue-forecast`. The whole app for about 30 days, against 3–24 months for one cohort in `predicted-ltv-and-revenue`. The two are calculated separately, so the totals differ. |
 | "forecast how much a cohort will be worth", "how much can I spend on acquisition" | `predicted-ltv-and-revenue`. Predicted LTV is *derived*, not measured: predicted revenue ÷ predicted paying subscribers, over cohorts of paying subscribers only. |
 | "prediction column is empty", "shows a dash", "no forecast for my new app" | `predicted-ltv-and-revenue`. Four distinct causes, and the fix differs: cohort hasn't finished its first renewal period, too few paying subscribers (under 30 are excluded from training), behavior too unusual, or the cohort is older than the selected horizon. New apps get a cross-app fallback applied **per horizon**, so one cohort can mix its own weights and fallback weights. |
 | "predicted winner contradicts the current winner", "yellow highlighted variant", "insufficient data for prediction" | `predictions-in-ab-tests`. Predicted P2BB is a year-ahead forecast, a different number from the test's own observed P2BB (`ab-tests` owns the Bayesian math). Contradiction is flagged, not resolved — it's a signal to keep accumulating. Certainty needs 2 of 3 criteria, one of which is 2 weeks elapsed. |
 | "trial vs non-trial test looks wrong", "yearly vs weekly test takes forever" | `predictions-in-ab-tests` — this comparison bias is the reason the forecast exists: observed revenue ignores active trials and long periods that haven't renewed yet. |
 
 ## Gaps and misses
+
+- **2026-12-23, decision for `revenue-forecast`:** the article says that a minimum exists for payments and
+  revenue, but gives no numbers, because they aren't published anywhere (web search and published docs
+  search, 2026-12-23). How the model blends its estimates is left out on purpose: it can change.
 
 - **2026-11-17:** sidebar: AI Growth Advisor is a category again (landing `autopilot`), with
   `export-analytics-with-ai` (label "Audit your app with AI") and `growth-advisor-recurring-checks`

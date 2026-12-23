@@ -22,7 +22,7 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 | Page | Status | Read docs opens | Articles here | Also documented in | Shots |
 |---|---|---|---|---|---|
 | App settings > App Store | released | `ios-settings` | ios-settings, transfer-apps | agent-tooling, apple-platform, getting-started, integrations (+4) | 10 |
-| Analytics > Charts | released | `charts` | general | analytics | 31 |
+| Analytics > Charts | released | `charts` | general | ai-advisory, analytics | 31 |
 | App settings > General | released | `general` | general | ab-tests, ads-manager, agent-tooling, analytics (+12) | 11 |
 | App settings > Google Play | released | `android-settings` | android-settings | agent-tooling, getting-started, google-platform, integrations (+1) | 4 |
 | Overview | released | `overview` | general | analytics, getting-started, migration-from-competitors | 3 |
