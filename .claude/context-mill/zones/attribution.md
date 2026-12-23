@@ -72,9 +72,11 @@ The dashboard links into this zone's articles 3 times.
   auto-provisions webhooks and runs a polling sync every 2 hours, and a web-transactions assembly every
   30 minutes unions Stripe ∪ Paddle ∪ FunnelFox transactions by invoice. The checkout-side contract is one
   metadata key, `adpt_click_id`, read from Stripe `metadata` and Paddle `custom_data`. The pixel snippet is
-  per campaign configuration and exists only for Meta and TikTok. Channel for these transactions: fbclid →
-  facebook, ttclid → tiktok, gclid/gbraid/wbraid → google, `utm_source`+`utm_medium=paid` fallback, else
-  organic. (Corrected 2026-10-01 against UA service code: the brief said "no google on this path"; any
+  per campaign configuration and exists for Meta, TikTok, and Google Ads **Other Campaigns** (corrected
+  2026-12-22 against UA service and dashboard code: the brief said Meta and TikTok only). The snippet
+  isn't tied to the network it comes from: it records visits from ads on any network. Channel for these
+  transactions: fbclid → facebook, ttclid → tiktok, gclid/gbraid/wbraid → google,
+  `utm_source`+`utm_medium=paid` fallback, else organic. (Corrected 2026-10-01 against UA service code: the brief said "no google on this path"; any
   Google click id now maps to `google`, gbraid/wbraid being the iOS no-consent variants, and FunnelFox
   transactions carry all three ids.) Stripe/Paddle cohort = the subscription's first charge date,
   matching FunnelFox's first-paid-date rule. Test-mode/sandbox events are dropped on arrival on every
@@ -223,7 +225,7 @@ The dashboard links into this zone's articles 3 times.
 | ua-paddle | — | marketer, analyst | 6 | tutorial |
 | ua-predicted-metrics | — | marketer, analyst | 6 | tutorial |
 | ua-stripe | — | marketer, analyst | 6 | tutorial |
-| ua-tag-ad-urls | — | marketer, analyst | 2 | tutorial |
+| ua-tag-ad-urls | — | marketer, analyst | 3 | tutorial |
 | ua-tiktok | — | marketer, analyst | 11 | tutorial |
 | ua-tracking-links | — | marketer, analyst | 2 | tutorial |
 | ua-web-pixel | — | marketer, analyst | 5 | tutorial |
@@ -267,6 +269,7 @@ A ticket asking "how do I turn it on" wants `user-acquisition`, not the one whos
 
 | How a ticket says it | Where it actually lives |
 |---|---|
+| "Snapchat/Pinterest/X/AppLovin purchases show as organic", "utm_medium=cpc isn't recognized" | `ua-tag-ad-urls`, the section on these four networks. The ad URL needs `utm_medium=paid` and a `utm_source` from the table; these networks have no click ID that Adapty reads. |
 | "export attribution data to a bucket", "which S3 article do I follow", "MinIO / DigitalOcean Spaces / Wasabi", "self-hosted object storage" | `ua-custom-s3` is the answer for anything S3-*compatible* — it is the only one of the three with a **Custom Endpoint URL** field, and that field is the whole distinction. Real AWS → `ua-amazon-s3` (the only one carrying the IAM policy + access-key walkthrough). GCP → `ua-google-cloud-storage` (Service Account HMAC key only, and it needs three roles: Storage Object Viewer, Storage Legacy Bucket Writer, Storage Object Creator). |
 | "yesterday's data isn't in the bucket", "why isn't this streaming", "re-export a specific day" | Same three articles. There is no streaming: one CSV per *previous full UTC calendar day*, plus a manual per-date export. **Corrected 2026-08-11 against UA service code:** the schedule is three runs a day at 02:00, 04:00 and 06:00 UTC, each idempotently creating or retrying *yesterday's* job — not the single 4:00 run all three articles state. And the likelier cause of an empty bucket is not the schedule at all: the scheduler skips companies that are neither paid nor in trial, which no article mentions. Rule out the account state before the connection. |
 | "does the export include IDFA / fbclid / the ASA fields", "what columns are in the dump" | The column table in each of `ua-amazon-s3`, `ua-custom-s3`, `ua-google-cloud-storage`. Read the one the customer actually uses — the tables are **not** identical: `ua-custom-s3` documents `bundle_id`, device brand/model, and OS/app/SDK version, the other two do not. Treat that as suspected doc drift, not a product difference, before telling anyone a field is unavailable. |
@@ -289,6 +292,22 @@ A ticket asking "how do I turn it on" wants `user-acquisition`, not the one whos
 | "use our own domain for tracking links", "the link opens the wrong store on desktop", "attribute store listing experiments", "AppsFlyer and Adapty both count the install" | `ua-tracking-links` (2026-12-13): every tracking link uses Adapty's domain, with no custom domain; a link opens the App Store on an iPhone, iPad or Mac and Google Play on Android, and a One Link on Windows or Linux opens the App Store, or Google Play without an App Store URL. Store listing experiment variants can't be attributed: lead each ad to its own custom product page or custom store listing through a platform-specific link. Adapty Attribution and an MMP attribute installs independently, with no deduplication; to compare them, run them in different markets (`adapty-user-acquisition`, *Use Adapty Attribution with an MMP*). |
 
 ## Gaps and misses
+
+- **Snapchat, Pinterest, X, and AppLovin get a channel from UTM parameters only** (UA service code,
+  released 2026-12-17, re-checked 2026-12-23). Without a Meta, TikTok, or Google click ID, `utm_medium`
+  must be `paid`, and `utm_source` one of `snapchat`, `snap`, `pinterest`, `x`, `twitter`, `applovin`; case
+  doesn't matter. Any other medium, `cpc` included, counts as organic. `ua-tag-ad-urls` owns the rule and
+  the table; `ua-web-pixel`, `ua-funnelfox`, and `ua-stripe` link to it. The pixel makes a new
+  `click_id` only for a new Meta, TikTok, or Google click ID, so a later visit that carries only UTM
+  parameters keeps the stored `click_id` (7 days) and its channel.
+- **These four networks have no ad spend in Attribution, like Apple Search Ads** (UA service code,
+  2026-12-22). The CLI returns `null` for spend-based metrics. The dashboard shows 0 for spend, CPI, and
+  ROAS, but not for every spend-based metric: **Ad Profit** shows the full revenue, and the network
+  conversion columns show "—". Never write "the dashboard shows 0 for all of them".
+- **Open questions (2026-12-22, UA service code read, product team not asked yet).** A Paddle payment that
+  only the web pixel tracks seems to reach the reports with no channel or campaign, so `ua-paddle` doesn't
+  carry the new UTM sentence that `ua-stripe` has. Whether purchases from before 2026-12-17 were moved from
+  organic to the four networks is also unknown, and the docs don't mention older purchases.
 
 - **`ua-facebook` and `ua-tiktok` Settings sections misdescribe matching** (2026-10-02; grep `idfa|fingerprint|probabilis|determinis` across every article in
   this zone — only these two hit). Both say deterministic uses "IDFA on iOS or Advertising ID on Android"

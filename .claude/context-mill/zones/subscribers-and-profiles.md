@@ -95,6 +95,13 @@ Five articles, so rows name article ids directly. Corpus-wide synonyms (profile 
 
 ## Gaps and misses
 
+- **A cancelled 12-month commitment has a state only in the open profile** (dashboard and backend code, 2026-12-22). The
+  profile shows **Commitment cancelled**, while the **State** column of the Profiles list and the segment attribute keep
+  **Subscribed** as long as monthly payments remain. Don't add the state to the shared `SubscriptionState` table: that
+  table also serves segments. The **Access level** card shows **Commitment** ("Payment 3 of 12") and **Commitment ends**,
+  which becomes **Charges continue until** after a cancellation. The number restarts with each new commitment, so it isn't
+  the number of payments the user ever made. `app-store-12-month-commitment` owns the labels.
+
 
 - **Device filter lists unseen iOS models (2026-11-10, confirmed by product).** For iOS apps the
   `segments` **Device** dropdown includes new Apple models (iPhone Duo, iPhone 18 Pro / Pro Max, the

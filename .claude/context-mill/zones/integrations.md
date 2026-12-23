@@ -126,7 +126,7 @@ The dashboard links into this zone's articles 28 times.
 | branch | — | dev, analyst | 7 | tutorial |
 | braze | — | dev, analyst | 5 | tutorial |
 | configuration | — | dev, analyst | 3 | tutorial |
-| event-flows | — | dev, analyst | 23 | tutorial |
+| event-flows | — | dev, analyst | 24 | tutorial |
 | event-statuses | — | dev, analyst | 0 | tutorial |
 | events | — | dev, analyst | 10 | tutorial |
 | facebook-ads | — | dev, analyst | 7 | tutorial |
@@ -315,6 +315,14 @@ repeated here.
 | "subscription_deferred on iOS", "renewal date extension", "we extended subscriptions after an outage and users lost access" | `events` (the shared event table). Since 2026-10-15 an App Store renewal date extension moves the access level to the new date and sends `subscription_deferred`; before that, Adapty kept the old date, so users lost access early. The event has to be turned on per integration, like any other. |
 
 ## Gaps and misses
+
+- **12-month commitment events have their own section in `event-flows`** (backend code, 2026-12-23), with the diagram
+  `Commitment_Plan_Flow.webp`. When the user turns off auto-renewal, `subscription_renewal_cancelled` goes out once, and
+  `access_level_updated` records the cancellation. Each remaining payment still sends `subscription_renewed` and
+  `access_level_updated`. `subscription_expired` comes when the commitment ends. `will_renew` of the access level stays
+  `true` until the last payment. No webhook or integration field carries the payment number (searched the integration
+  code for the billing period field; adapters that pass on the whole object weren't checked).
+  `app-store-12-month-commitment` owns failed payments and plan switches.
 
 - **`appmetrica` doesn't say which AppMetrica event `subscription_deferred` becomes.** Backend code
   (2026-11-10) sends it as `cancellation`, for both stores. Checked with
