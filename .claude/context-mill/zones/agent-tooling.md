@@ -163,6 +163,12 @@ on one side, a non-deterministic agent on the other.
   Anthropic-owned labels are reader-reported, and every other client gets one generic line, not a
   walkthrough. So Claude's UI has three articles in its blast radius: `developer-cli-cowork`,
   `manage-adapty-with-ai`, `adapty-mcp`.
+  **ChatGPT is the third exception (2026-12-23):** the Adapty plugin is an official listing in
+  ChatGPT's **Plugins** directory that bundles the skills and the MCP server (`mcp.adapty.io`, US only),
+  so both articles' ChatGPT tabs give the listing link, **Connect**, and the sign-in — three steps, no
+  screenshots. The listing page itself is the source for what the plugin bundles; Adapty Mail is not in
+  it and stays on `mail-mcp`'s custom-connector steps. OpenAI-owned labels (**Plugins**, **Connect**,
+  the disconnect control) are read from the logged-out listing and are unverified past it.
 - **A skill article never lists the agent's connection to Adapty as a prerequisite.** Not the plugin,
   the MCP server, a connector, sign-in, or the CLI: the install snippet adds the plugin, the plugin adds
   the MCP server, and the skill sets up the CLI. Older skill articles still carry an "An AI tool
