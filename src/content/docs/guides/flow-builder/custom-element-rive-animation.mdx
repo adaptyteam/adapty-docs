@@ -1,0 +1,123 @@
+---
+title: "Play a Rive animation on a flow screen"
+description: "Play a Rive animation that your app downloads from an address in the flow, with a still picture while the file loads."
+metadataTitle: "Play a Rive animation on a flow screen | iOS SDK | Adapty Docs"
+---
+
+<CustomElementRiveIntro />
+
+## Before you start
+
+- Update your app to Adapty iOS SDK 4.4 or later. Earlier SDK versions show the [fallback content](flow-custom-elements#set-fallback-content) for every custom element.
+- Set up your app to [fetch](get-pb-paywalls) and [display](ios-present-paywalls) flows.
+- Add the Rive runtime to your app with Swift Package Manager, from `https://github.com/rive-app/rive-ios.git`. Add the `RiveRuntime` product to your app target. The code in this recipe was tested with version 6.32.1 of the runtime.
+
+<CustomElementRiveAnimationFile />
+
+## 1. Add the custom element to the screen
+
+<CustomElementRiveBuilderSetup />
+
+## 2. Create the animation view
+
+Create a SwiftUI view that downloads the animation file and plays the animation.
+
+<CustomElementRiveView />
+
+```swift showLineNumbers title="Swift"
+import AdaptyUIBuilder
+import RiveRuntime
+import SwiftUI
+
+struct RiveAnimationView: View {
+    let context: AdaptyUICustomElementContext
+
+    @State private var animation: RiveViewModel?
+
+    var body: some View {
+        // Text Payload item url: the address of the .riv file
+        let url = text("url")
+
+        ZStack {
+            if let animation {
+                animation.view()
+            } else {
+                // Image Payload item poster: a still picture until the file loads, and when it fails
+                context.imageView("poster")?.scaledToFit()
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity) // the poster takes the place of the animation
+        .task(id: url) {
+            // Text Payload items artboard and animation: empty for the defaults of the file
+            animation = try? await load(url, artboard: text("artboard"), animation: text("animation"))
+        }
+    }
+
+    @MainActor
+    private func load(_ address: String, artboard: String, animation: String) async throws -> RiveViewModel {
+        guard let url = URL(string: address) else { throw URLError(.badURL) }
+        let (data, response) = try await URLSession.shared.data(from: url) // downloads off the main thread
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+
+        let model = RiveModel(riveFile: try RiveFile(data: data, loadCdn: true))
+        // check the names here: a wrong name throws, and the poster stays
+        if artboard.isEmpty {
+            try model.setArtboard()
+        } else {
+            try model.setArtboard(artboard)
+        }
+        if !animation.isEmpty {
+            try model.setAnimation(animation)
+        }
+        return RiveViewModel(
+            model,
+            animationName: animation.isEmpty ? nil : animation,
+            artboardName: artboard.isEmpty ? nil : artboard
+        )
+    }
+
+    private func text(_ name: String) -> String {
+        guard let text = context.attributedString(name) else { return "" }
+        return String(text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+```
+
+## 3. Match the view to the custom element
+
+In your [app-wide resolver](ios-flow-custom-elements#set-an-app-wide-resolver), return the animation view for the `rive_animation` Type. The resolver doesn't read the ID, so the same view code plays the animation of every `rive_animation` custom element, each with the file from its own Payload. The highlighted lines show what to add. If your app has no app-wide [resolver](ios-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) yet, copy the whole code:
+
+```swift showLineNumbers title="Swift" {11-12}
+import AdaptyUIBuilder
+import SwiftUI
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        switch type {
+        case "rive_animation":
+            return AnyView(RiveAnimationView(context: context))
+        // the other cases of your resolver
+        default:
+            return nil // another custom element: show the fallback
+        }
+    }
+}
+```
+
+To use the resolver in every flow, set it at app launch:
+
+```swift showLineNumbers title="Swift"
+import AdaptyUI
+
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+## 4. Test on a device
+
+<CustomElementRiveTest />
+
+To find out why the fallback appears instead of the animation, follow the instructions in the [Test on a device](ios-flow-custom-elements#test-on-a-device) section of the iOS guide.
