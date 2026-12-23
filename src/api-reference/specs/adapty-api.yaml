@@ -361,6 +361,23 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                price_fee_tax_pair_error:
+                  summary: fee_amount sent without tax_amount, or tax_amount without fee_amount
+                  value:
+                    errors:
+                      - source: "data.price"
+                        errors: ["price.fee_amount and price.tax_amount must be sent together. Send tax_amount 0 when there is no tax."]
+                    error_code: "price_fee_tax_pair_error"
+                    status_code: 400
+                price_fee_tax_amount_error:
+                  summary: The sum of fee_amount and tax_amount is positive and equals or exceeds value
+                  value:
+                    errors:
+                      - source: "data.price"
+                        errors: ["price.fee_amount and price.tax_amount together must be less than price.value."]
+                    error_code: "price_fee_tax_amount_error"
+                    status_code: 400
         '401':
           description: Unauthorized
           content:
@@ -429,6 +446,26 @@ paths:
                     id: "trial_offer_123"
                   refunded_at: null
                   cancellation_reason: null
+              custom_store_with_fee_and_tax:
+                summary: Custom store subscription with fee and tax
+                value:
+                  purchase_type: "subscription"
+                  store: "web_store"
+                  environment: "Production"
+                  store_product_id: "premium_monthly"
+                  store_transaction_id: "txn_1000001"
+                  store_original_transaction_id: "txn_1000001"
+                  is_family_shared: false
+                  price:
+                    country: "DE"
+                    currency: "EUR"
+                    value: 11.99
+                    fee_amount: 0.6
+                    tax_amount: 1.91
+                  purchased_at: "2024-01-15T10:30:00Z"
+                  originally_purchased_at: "2024-01-15T10:30:00Z"
+                  expires_at: "2024-02-15T10:30:00Z"
+                  renew_status: true
 
   /api/v2/server-side-api/purchase/profile/grant/access-level/:
     post:
@@ -2210,7 +2247,7 @@ components:
           description: Type of purchase
         store:
           type: string
-          description: Store where the purchase was made. Common values include `app_store`, `play_store`, `stripe`, `paddle`, or any custom store identifier
+          description: Store where the purchase was made. For a purchase from the App Store, Google Play, Stripe, or Paddle, send `app_store`, `play_store`, `stripe`, or `paddle`. For a custom store, send its Store ID. For Stripe, Paddle, and custom stores, Adapty deducts the fee and tax that you send in `price`. Without them, it deducts the store's default fee. For the App Store and Google Play, Adapty applies the store's commission rules and estimates tax. `adapty` is reserved for access levels granted without a purchase, such as with the Grant access level request.
         environment:
           type: string
           enum: [Production, Sandbox]
@@ -2273,7 +2310,7 @@ components:
           description: Type of purchase
         store:
           type: string
-          description: Store where the purchase was made. Common values include `app_store`, `play_store`, `stripe`, `paddle`, or any custom store identifier
+          description: Store where the purchase was made. For a purchase from the App Store, Google Play, Stripe, or Paddle, send `app_store`, `play_store`, `stripe`, or `paddle`. For a custom store, send its Store ID. For Stripe, Paddle, and custom stores, Adapty deducts the fee and tax that you send in `price`. Without them, it deducts the store's default fee. For the App Store and Google Play, Adapty applies the store's commission rules and estimates tax. `adapty` is reserved for access levels granted without a purchase, such as with the Grant access level request.
         environment:
           type: string
           enum: [Production, Sandbox]
@@ -2368,6 +2405,28 @@ components:
           type: number
           format: float
           description: Price value
+        fee_amount:
+          type: number
+          format: float
+          minimum: 0
+          nullable: true
+          description: |
+            The fee that the store or payment provider keeps from `value`. Send the fee as an amount in the same currency as `value`. For a 5% fee on EUR 10.00, send `0.50`. For Stripe, Paddle, and custom stores, Adapty deducts the fee from `value` to calculate proceeds. To report the fee and tax, send both amounts in the first request for each transaction. Repeat `fee_amount` and `tax_amount` on updates, refunds, and retries.
+
+            Adapty stores the fee and tax of the first request for a transaction. A later request with the same `store_transaction_id` can't add or change them while its `value` and `currency` match the stored price. A request with a different `value` or `currency` replaces the stored fee and tax with the amounts it sends. If that request omits both amounts, Adapty resets the transaction to the default fee and no tax. For each renewal, send a new `store_transaction_id` and the fee and tax for that payment.
+
+            If the first request omits both amounts for Stripe, Paddle, or a custom store, Adapty deducts the [default fee](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores) and no tax. For these stores, a `fee_amount` of `0` means Adapty counts the full `value` as proceeds.
+
+            When `store` is `app_store` or `play_store`, Adapty doesn't use either parameter: it applies the commission and tax rules of the store. It still validates both, so an invalid pair fails the request.
+        tax_amount:
+          type: number
+          format: float
+          minimum: 0
+          nullable: true
+          description: |
+            The tax included in `value`. Send `tax_amount` together with `fee_amount`. If the purchase has no tax, send `0` for `tax_amount`. For Stripe, Paddle, and custom stores, Adapty deducts the reported tax from proceeds to calculate net revenue. For the App Store and Google Play, Adapty validates both amounts but estimates the tax on its own.
+
+            `value` must include the tax. If your provider adds tax on top of the price, send the total that the customer paid as `value`. For a paid purchase, the sum of `fee_amount` and `tax_amount` must be less than `value`. When `value` is `0`, as for a free trial, send `0` for both or leave both out.
       required:
         - country
         - currency
