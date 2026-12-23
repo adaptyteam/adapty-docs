@@ -9,6 +9,7 @@ Some data takes time to process or receive — like server replies, permission c
 - **Wait for your server**: The flow shows a loader while your app [registers the user on your server](#register-the-user-and-wait-for-the-result). When your app sends the result, the flow opens the next screen, or an error screen if the registration failed.
 - **Skip a screen that users don't need**: If users already allowed notifications, the flow [skips the notification screen](#skip-the-notification-screen).
 - **Personalize a paywall**: A paywall [shows the block for the user's goal](#show-the-block-for-the-users-goal) and hides the other blocks.
+- **Personalize the first screen**: When your app opens the flow, it [passes the user's name](#pass-values-when-the-flow-opens), so the first screen greets the user by name.
 - **Show a value that changes**: When users spend or receive coins, text in the flow [shows the new balance](#update-a-custom-tag-in-the-open-flow).
 
 When a variable changes, users see the result right away, without a tap: text shows the new value, and elements that depend on the variable appear or hide.
@@ -21,6 +22,7 @@ Your app can also pass values to a flow through [custom tags](flow-custom-tags).
 |---|---|---|
 | When your app passes the value | Once, when it loads the flow | At any moment while the flow is open |
 | How your app passes the value | Through the tag resolver | In an app message |
+| Value on the first screen | Yes, from the tag resolver | Yes, when your app [passes it in the start payload](#pass-values-when-the-flow-opens). Needs Adapty SDK 4.8.0 or later |
 | Where the flow uses the value | Text | Text, element visibility, conditions, and **On app value** triggers |
 | Value types | String | String, Number, and Boolean |
 | Adapty SDK | Every version that shows flows | 4.4.0 or later |
@@ -255,6 +257,180 @@ A custom tag is a String variable with the **Set by the app** checkbox selected,
 Conditions, element visibility, and **On app value** triggers never read the value from your resolver. They read the sent value, or the Initial value until your app sends a value.
 
 In the flow JSON, older custom tags can have the legacy field `external` instead of `appSet`. Such a tag is still set by the app. New and saved variables use `appSet`: the builder writes it when you save the variable. Your app code doesn't change.
+
+## Pass values when the flow opens
+
+An app message can come after the first screen appears. Until the message comes, the first screen uses the Initial values. For example, a greeting shows "Hi, there" instead of "Hi, Anna". If your app has a value when it opens the flow, pass it in the start payload. The flow sets the variable before the first screen appears, so text, element visibility, conditions, and formulas on the first screen use the passed value.
+
+This needs Adapty SDK 4.8.0 or later and a flow version published after this feature became available. To pass values to an older flow, publish it again. Earlier SDK versions and older flow versions use the Initial values. The Unity and Kotlin Multiplatform SDKs do not have a start payload: on these platforms, send the values with `sendAppMessage`.
+
+To pass the values, add the `variables` key to the `startPayload` parameter of the method that loads the flow. The value of `variables` is an object. Each key is the full name of a variable, and each value is the value for this variable:
+
+```json showLineNumbers title="JSON"
+{
+  "variables": {
+    "user_name": "Anna",
+    "is_premium": true,
+    "coins": 120
+  }
+}
+```
+
+The flow accepts the values of the start payload with the same rules as the values of an app message:
+
+- The variable has the **Set by the app** checkbox selected.
+- The key is the full name of the variable, including its group. Names are case-sensitive.
+- The value has the [type of its variable](#build-the-message). A Number value must be finite.
+
+The flow ignores each other key and value, and shows no error. A variable with an ignored value keeps its Initial value. The flow still accepts the other values.
+
+After the flow opens, your app can change the values with [app messages](#add-the-code-that-sends-values-to-the-flow).
+
+To also open the flow on a specific screen, add the `screen_name` key to the same object. The flow opens on this screen with the passed values. For details, see [Open a flow on a specific screen](flow-start-screen).
+
+A start value runs an [**On app value** trigger](#trigger-an-action-with-on-app-value) only on the screen that the flow opens on, once, after this screen appears. The trigger runs even when the value is the same as the Initial value. To trigger an action later, send the value with `sendAppMessage` while the screen with the trigger is open.
+
+:::warning
+After you release the app, don't rename the variables that your app passes, change their types, or clear the **Set by the app** checkbox. Released app builds keep passing the old names and types, so users see the Initial values.
+:::
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="swift" label="iOS">
+
+Pass the values in the `startPayload` parameter of `AdaptyUI.getFlowConfiguration`. [Fetch the flow](get-pb-paywalls#fetch-flowpaywall) first, and pass it as `flow`.
+
+```swift showLineNumbers title="Swift"
+let variables: [String: any Sendable] = [
+    "user_name": "Anna",
+    "is_premium": true,
+    "coins": 120,
+]
+
+do {
+    let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
+        forFlow: flow,
+        preferredLocales: Locale.preferredLanguages,
+        startPayload: ["variables": variables]
+    )
+    // present the flow with flowConfiguration
+} catch {
+    // handle the error
+}
+```
+
+The flow reads `startPayload` when `getFlowConfiguration` creates the configuration. To pass new values, get a new configuration each time you [show the flow](ios-present-paywalls).
+
+</TabItem>
+<TabItem value="android" label="Android">
+
+Pass the values in the `startPayload` parameter of `AdaptyUI.getFlowConfiguration`. [Fetch the flow](android-get-pb-paywalls#fetch-flowpaywall) first, and pass it as `flow`.
+
+```kotlin showLineNumbers title="Kotlin"
+val preferredLocales = LocaleListCompat.getAdjustedDefault().toLanguageTags().split(",")
+val startPayload = mapOf(
+    "variables" to mapOf(
+        "user_name" to "Anna",
+        "is_premium" to true,
+        "coins" to 120,
+    ),
+)
+
+AdaptyUI.getFlowConfiguration(flow, preferredLocales, startPayload = startPayload) { result ->
+    when (result) {
+        is AdaptyResult.Success -> {
+            val flowConfiguration = result.value
+            // present the flow with flowConfiguration
+        }
+        is AdaptyResult.Error -> {
+            val error = result.error
+            // handle the error
+        }
+    }
+}
+```
+
+The flow reads `startPayload` when `getFlowConfiguration` creates the configuration. To pass new values, get a new configuration each time you [show the flow](android-present-paywalls).
+
+</TabItem>
+<TabItem value="react-native" label="React Native">
+
+Pass the values in the `startPayload` view parameter. With [`createFlowView`](react-native-present-paywalls#modal-presentation), the parameters are its second argument:
+
+```typescript showLineNumbers title="TypeScript"
+import { createFlowView } from 'react-native-adapty';
+
+try {
+  const view = await createFlowView(flow, {
+    preferredLocales: getDeviceLanguages(), // your function, e.g. ['pt-BR', 'en']
+    startPayload: {
+      variables: {
+        user_name: 'Anna',
+        is_premium: true,
+        coins: 120,
+      },
+    },
+  });
+  await view.present();
+} catch (error) {
+  // handle the error
+}
+```
+
+With the [`AdaptyFlowView` component](react-native-present-paywalls#react-component), pass the same `startPayload` in its `params` prop. If `params` of a mounted `AdaptyFlowView` change, the component recreates the flow view, and the flow starts again.
+
+</TabItem>
+<TabItem value="flutter" label="Flutter">
+
+Pass the values in the `startPayload` parameter of `AdaptyUI().createFlowView`, or of `AdaptyUIFlowPlatformView` for an [embedded flow](flutter-present-paywalls#embed-in-widget-hierarchy). A mounted widget ignores a later `startPayload`.
+
+```dart showLineNumbers title="Dart"
+try {
+  final view = await AdaptyUI().createFlowView(
+    flow: flow,
+    preferredLocales: preferredLocales,
+    startPayload: {
+      'variables': {
+        'user_name': 'Anna',
+        'is_premium': true,
+        'coins': 120,
+      },
+    },
+  );
+  await view.present();
+} on AdaptyError catch (e) {
+  // handle the error
+} catch (e) {
+  // handle the error
+}
+```
+
+</TabItem>
+<TabItem value="capacitor" label="Capacitor">
+
+Pass the values in the `startPayload` parameter of `createFlowView`.
+
+```typescript showLineNumbers title="TypeScript"
+import { createFlowView } from '@adapty/capacitor';
+
+try {
+  const view = await createFlowView(flow, {
+    preferredLocales: [...navigator.languages],
+    startPayload: {
+      variables: {
+        user_name: 'Anna',
+        is_premium: true,
+        coins: 120,
+      },
+    },
+  });
+  await view.present();
+} catch (error) {
+  // handle the error
+}
+```
+
+</TabItem>
+</Tabs>
 
 ## Send values from a custom element
 
