@@ -499,8 +499,54 @@ or developer can see and click.
   `flow-app-values#send-values-from-a-custom-element`, the On app value text of `onboarding-actions`, the
   config shape in `developer-cli-flows#custom-element-data-in-a-flow-config`, the shared intro snippet
   `FlowCustomElementsIntro.mdx`, and the recipe setup snippet `CustomElementInputBuilderSetup.mdx` with the
-  seven `*custom-element-input` recipes. A change of a Payload or equation rule, an equation direction, or
-  the send call moves all of them.
+  seven `*custom-element-input` recipes. Since 2026-12-23, the builder snippets of the web page recipe
+  (`CustomElementWebPageBuilderSetup.mdx`: Text Payload items, a **Both ways** equation and a write-only
+  equation) and of the Rive recipe (`CustomElementRiveBuilderSetup.mdx`: Text and Image Payload items)
+  link to the same sections. A change
+  of a Payload or equation rule, an equation direction, or the send call moves all of them.
+- **Web page and Rive recipes for custom elements (added 2026-12-23).** `custom-element-web-page` and
+  `android-custom-element-web-page` show a page of the reader's site in a web view of the app.
+  `custom-element-rive-animation` and `android-custom-element-rive-animation` play a Rive file that the
+  app downloads from an address in the flow. Both recipes exist for iOS and Android only. The platform
+  pages hold the prerequisites, the code blocks and the links to the platform guide; the shared text is
+  in snippets: `CustomElementWebPageIntro.mdx`, `CustomElementWebPagePage.mdx` (the sample page and its
+  two script functions), `CustomElementWebPageVariables.mdx`, `CustomElementWebPageBuilderSetup.mdx`,
+  `CustomElementWebPageView.mdx`, `CustomElementWebPageTest.mdx`, `CustomElementWebPageNotes.mdx`,
+  `CustomElementRiveIntro.mdx`, `CustomElementRiveAnimationFile.mdx`, `CustomElementRiveBuilderSetup.mdx`,
+  `CustomElementRiveView.mdx` and `CustomElementRiveTest.mdx`. What moves together:
+  - **Names.** The Types (`web_page`, `rive_animation`), the Payload items ("url" and "values" for the web
+    page; "url", "artboard", "animation" and "poster" for Rive), the names that the page uses ("focus" and
+    "action", the `flowBridge` handler, `sendToFlow`, `window.onFlowValues`) and the variables
+    (`workout_focus`, `page_action`) are in the snippets, in the HTML block and in the Swift, Kotlin and
+    Java blocks. A rename moves all of them, and the alt text of the demo videos when the visible text
+    changes.
+  - **Resolver and app class blocks.** The resolver block of each page is the same resolver with the one
+    Type of the recipe. The Android `App` block of the Rive recipe has the call that starts the Rive
+    runtime; the web page recipe has the same class without it.
+  - **Builder rules.** `CustomElementWebPageBuilderSetup.mdx` and `CustomElementRiveBuilderSetup.mdx`
+    link to `flow-custom-elements` (the element settings and the fallback) and `flow-custom-element-data`
+    (Payload items and equations), and don't repeat their rules. `CustomElementWebPageBuilderSetup.mdx`
+    also links to `onboarding-actions` (`#on-app-value`, `#navigate-next`, `#purchase` and
+    `#set-variable`) and to the way-out warning in
+    `flow-app-values#trigger-an-action-with-on-app-value`. `CustomElementWebPageVariables.mdx` and
+    `CustomElementWebPageNotes.mdx` link to `onboarding-variables#let-your-app-set-a-variable`. A change
+    of one of those rules or anchors moves the snippet that links to it.
+  - **Inbound links.** Each recipe has a line in the Examples lists of `flow-custom-elements` (the
+    `InlineTooltip` form, with the iOS and Android links only), `ios-flow-custom-elements` and
+    `android-flow-custom-elements`, and an entry in the iOS and Android sidebars after the input recipe.
+    A version for another platform adds its link to the tooltip line, an Examples line in its own guide
+    and its sidebar entry.
+  - **Runtime versions.** The Rive pages name the runtime version that the code was tested with
+    (6.32.1 on iOS, 11.17.2 on Android). A runtime update that changes the view classes moves the code
+    blocks and that sentence.
+  - **Android poster.** `android-custom-element-rive-animation` says that the view from `imageView`
+    stretches the poster to the size of the custom element, as the Image Payload row of the table in
+    `android-flow-custom-elements` does. A change of that behavior moves both. The iOS view keeps the
+    proportions of the poster.
+  - **Way out of the web page screen.** Step 6 of `CustomElementWebPageBuilderSetup.mdx` adds a button
+    outside the custom element, because the fallback doesn't appear when the native view shows its error
+    message. It repeats the rule of `flow-custom-elements` (essential parts stay outside the custom
+    element) and of the warning in `flow-app-values`.
 - **`flow-funnel` ↔ `flow-metrics` ↔ the seven `*-flow-screen-views` guides (added 2026-10-02).**
   `flow-metrics` points at the funnel twice (intro, and the "not a per-screen funnel" paragraph under
   Metrics controls), and every `<platform>-flow-screen-views` guide in `sdk-flows-display` opens with a tip
@@ -1177,3 +1223,34 @@ needed in place.
   assigned to a placement, so a flow on no placement can still be "in use". `archive-flows` says this in
   its "Before you archive the flow" list. Ticket language: "can't archive the flow, it says it's in use but
   it isn't on any placement".
+
+**Logged 2026-12-23 with the web page and Rive recipes for custom elements.** The source is the recipe
+code, which was built and run on Adapty iOS SDK 4.8.0 with the Rive runtime 6.32.1, and on Adapty Android
+SDK 4.8.1 with the Rive runtime 11.17.2, with a demo flow built by hand in the builder. This pass read
+that code and the published pages. It didn't open the SDK repos or the builder code.
+
+- **The two recipes cover iOS and Android only.** The other four custom element recipes have a version
+  for each of the seven platforms, and the editor skill asks for one article per platform that supports a
+  feature with SDK code. No tested code exists for React Native, Flutter, Capacitor, Unity or Kotlin
+  Multiplatform (2026-12-23). Open: whether those five platforms get a version.
+- **The four recipe pages belong to no zone.** They are unassigned, like the other custom element pages
+  (the 2026-11-18 entry in this section). No `mill:assign` ran. The open question about the zone that owns
+  the custom element pages stands.
+- **A custom element has no Interactions tab.** The web page recipe puts its **On app value** trigger on
+  another element of the same screen for this reason. Reported from the builder session that built the
+  demo flow (2026-12-23); not read in the builder code in this pass.
+- **The code of the web page recipe passes strings only.** The page sends a JSON object of string
+  values, and the native view reads each flow value as a string. The recipe tells readers to link the
+  page to String variables only. Not tested: a Number or a Boolean variable linked to the page.
+- **The error state of the Android web page view needs Android 6.0.** The view uses the `WebView` error
+  callbacks of API level 23. The Android page says so in one sentence.
+- **Open, unconfirmed (2026-12-23): the Rive view classes of the recipes are marked as deprecated.** The
+  builds of the recipe code reported that the Rive runtimes mark the view classes of the recipe as
+  deprecated, in favour of newer classes: on iOS, classes that play state machines only; on Android, a
+  Compose-only API. Not confirmed against the Rive repositories in this pass, and the pages don't say
+  it. Open: whether the recipes move to the newer classes.
+- **The recipe pages have no builder screenshots.** The builder steps link to the sections of
+  `flow-custom-element-data` and `onboarding-actions` that show the Payload dialog, the **Both ways** menu
+  and the **On app value** trigger, as the input recipe does. No recorder checkout was available in this
+  pass. Candidates for a later capture: the settings of the `web_page` custom element with its two Payload
+  items and two equations, and the **On app value** trigger with its two rules.
