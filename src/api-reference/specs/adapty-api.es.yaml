@@ -327,9 +327,9 @@ paths:
     post:
       summary: Establecer transacción
       description: |
-        Crea una nueva transacción para un usuario final de tu aplicación en Adapty y proporciona un nivel de acceso. La transacción creada por este método aparecerá en tus análisis y en el Event Feed, y se enviará a todas las integraciones.
+        Crea una nueva transacción para un usuario final de tu aplicación en Adapty y proporciona un nivel de acceso. La transacción creada por este método aparecerá en tus análisis y en el Feed de Eventos, y será enviada a todas las integraciones.
 
-        **Actualizar una suscripción existente:** Para actualizar `billing_issue_detected_at` o `renew_status_changed_at` sin generar un nuevo evento `subscription_renewed`, reutiliza el `store_transaction_id` existente (bajo el mismo `store_original_transaction_id`). Enviar cualquier nuevo `store_transaction_id` se trata como una nueva transacción y dispara un evento `subscription_renewed`.
+        **Actualización de una suscripción existente:** Para actualizar `billing_issue_detected_at` o `renew_status_changed_at` sin generar un nuevo evento `subscription_renewed`, reutiliza el `store_transaction_id` existente (bajo el mismo `store_original_transaction_id`). Enviar cualquier `store_transaction_id` nuevo se trata como una nueva transacción y dispara un evento `subscription_renewed`.
       operationId: setTransaction
       tags:
         - Purchase
@@ -361,6 +361,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                price_fee_tax_pair_error:
+                  summary: fee_amount enviado sin tax_amount, o tax_amount sin fee_amount
+                  value:
+                    errors:
+                      - source: data.price
+                        errors:
+                          - price.fee_amount and price.tax_amount must be sent together. Send tax_amount 0 when there is no tax.
+                    error_code: price_fee_tax_pair_error
+                    status_code: 400
+                price_fee_tax_amount_error:
+                  summary: La suma de fee_amount y tax_amount es positiva e iguala o supera el valor
+                  value:
+                    errors:
+                      - source: data.price
+                        errors:
+                          - price.fee_amount and price.tax_amount together must be less than price.value.
+                    error_code: price_fee_tax_amount_error
+                    status_code: 400
         '401':
           description: No autorizado
           content:
@@ -429,6 +448,26 @@ paths:
                     id: trial_offer_123
                   refunded_at: null
                   cancellation_reason: null
+              custom_store_with_fee_and_tax:
+                summary: Suscripción de store personalizado con tarifa e impuesto
+                value:
+                  purchase_type: subscription
+                  store: web_store
+                  environment: Production
+                  store_product_id: premium_monthly
+                  store_transaction_id: txn_1000001
+                  store_original_transaction_id: txn_1000001
+                  is_family_shared: false
+                  price:
+                    country: DE
+                    currency: EUR
+                    value: 11.99
+                    fee_amount: 0.6
+                    tax_amount: 1.91
+                  purchased_at: '2024-01-15T10:30:00Z'
+                  originally_purchased_at: '2024-01-15T10:30:00Z'
+                  expires_at: '2024-02-15T10:30:00Z'
+                  renew_status: true
   /api/v2/server-side-api/purchase/profile/grant/access-level/:
     post:
       summary: Conceder nivel de acceso
@@ -2227,7 +2266,7 @@ components:
           description: Tipo de compra
         store:
           type: string
-          description: Store donde se realizó la compra. Los valores más comunes son `app_store`, `play_store`, `stripe`, `paddle` o cualquier identificador de store personalizado
+          description: Store donde se realizó la compra. Para una compra en App Store, Google Play, Stripe o Paddle, envía `app_store`, `play_store`, `stripe` o `paddle`. Para un store personalizado, envía su Store ID. Para Stripe, Paddle y stores personalizados, Adapty deduce la comisión e impuestos que envíes en `price`. Sin ellos, deduce la comisión predeterminada del store. Para App Store y Google Play, Adapty aplica las reglas de comisión del store y estima los impuestos. `adapty` está reservado para niveles de acceso otorgados sin una compra, como con la solicitud de Otorgar nivel de acceso.
         environment:
           type: string
           enum:
@@ -2241,20 +2280,20 @@ components:
         store_transaction_id:
           type: string
           maxLength: 50
-          description: ID de la transacción en el store. Máximo 50 caracteres. Los IDs de transacción de PayPal y algunos stores personalizados pueden superar este límite — recorta o aplica hash al valor antes de enviarlo, de lo contrario la solicitud fallará.
+          description: ID de transacción en el store. Máximo 50 caracteres. Los IDs de transacción de PayPal y algunos stores personalizados pueden superar este límite — recorta o hashea el valor antes de enviarlo, de lo contrario la solicitud fallará.
         store_original_transaction_id:
           type: string
-          description: ID de la transacción original en el store
+          description: ID de transacción original en el store
         is_family_shared:
           type: boolean
           default: false
-          description: Indica si la compra está compartida en familia
+          description: Indica si la compra es compartida en familia
         price:
           $ref: '#/components/schemas/PriceDTO'
         purchased_at:
           type: string
           format: date-time
-          description: Fecha y hora en que se realizó la compra
+          description: Momento en que se realizó la compra
         variation_id:
           type: string
           nullable: true
@@ -2266,7 +2305,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: Fecha y hora en que se reembolsó la compra
+          description: Momento en que se reembolsó la compra
         cancellation_reason:
           type: string
           enum:
@@ -2302,7 +2341,7 @@ components:
           description: Tipo de compra
         store:
           type: string
-          description: Store donde se realizó la compra. Los valores comunes incluyen `app_store`, `play_store`, `stripe`, `paddle` o cualquier identificador de store personalizado
+          description: Store donde se realizó la compra. Para una compra en App Store, Google Play, Stripe o Paddle, envía `app_store`, `play_store`, `stripe` o `paddle`. Para un store personalizado, envía su Store ID. Para Stripe, Paddle y stores personalizados, Adapty deduce la comisión e impuestos que envías en `price`. Sin ellos, deduce la comisión predeterminada del store. Para App Store y Google Play, Adapty aplica las reglas de comisión del store y estima los impuestos. `adapty` está reservado para niveles de acceso otorgados sin una compra, como con la solicitud de Otorgar nivel de acceso.
         environment:
           type: string
           enum:
@@ -2316,7 +2355,7 @@ components:
         store_transaction_id:
           type: string
           maxLength: 50
-          description: ID de transacción en el store. Máximo 50 caracteres. Los IDs de transacción de PayPal y algunos stores personalizados pueden superar este límite — recorte o aplique hash al valor antes de enviarlo, de lo contrario la solicitud fallará.
+          description: ID de transacción en el store. Máximo 50 caracteres. Los IDs de transacción de PayPal y algunos stores personalizados pueden superar este límite — recorta o hashea el valor antes de enviarlo, de lo contrario la solicitud fallará.
         store_original_transaction_id:
           type: string
           description: ID de transacción original en el store
@@ -2356,15 +2395,15 @@ components:
             - voluntarily_cancelled
             - adapty_revoked
           nullable: true
-          description: Motivo de la cancelación
+          description: Motivo de cancelación
         originally_purchased_at:
           type: string
           format: date-time
-          description: Cuándo se compró la suscripción originalmente
+          description: Cuándo se adquirió la suscripción originalmente
         expires_at:
           type: string
           format: date-time
-          description: Cuándo expira la suscripción
+          description: Cuándo vence la suscripción
         renew_status:
           type: boolean
           description: Si la suscripción se renovará
@@ -2382,7 +2421,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: Cuándo expira el período de gracia
+          description: Cuándo vence el período de gracia
       required:
         - purchase_type
         - store
@@ -2399,7 +2438,7 @@ components:
       properties:
         country:
           type: string
-          description: Código de país en formato ISO 3166-1 alfa-2, por ejemplo `US`
+          description: Código de país en formato ISO 3166-1 alpha-2, por ejemplo `US`
         currency:
           type: string
           description: Código de moneda en formato ISO 4217, por ejemplo `USD`
@@ -2407,6 +2446,28 @@ components:
           type: number
           format: float
           description: Valor del precio
+        fee_amount:
+          type: number
+          format: float
+          minimum: 0
+          nullable: true
+          description: |
+            La comisión que el store o proveedor de pago retiene de `value`. Envía la comisión como un importe en la misma moneda que `value`. Para una comisión del 5% sobre EUR 10,00, envía `0.50`. Para Stripe, Paddle y stores personalizados, Adapty deduce la comisión de `value` para calcular los ingresos netos. Para reportar la comisión y el impuesto, envía ambos importes en la primera solicitud de cada transacción. Repite `fee_amount` y `tax_amount` en actualizaciones, reembolsos y reintentos.
+
+            Adapty almacena la comisión y el impuesto de la primera solicitud de una transacción. Una solicitud posterior con el mismo `store_transaction_id` no puede añadir ni modificarlos mientras su `value` y `currency` coincidan con el precio almacenado. Una solicitud con un `value` o `currency` diferente reemplaza la comisión y el impuesto almacenados con los importes que envía. Si esa solicitud omite ambos importes, Adapty restablece la transacción a la comisión predeterminada y sin impuesto. Para cada renovación, envía un nuevo `store_transaction_id` y la comisión e impuesto correspondientes a ese pago.
+
+            Si la primera solicitud omite ambos importes para Stripe, Paddle o un store personalizado, Adapty deduce la [comisión predeterminada](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores) y no aplica impuesto. Para estos stores, un `fee_amount` de `0` significa que Adapty cuenta el `value` completo como ingresos netos.
+
+            Cuando `store` es `app_store` o `play_store`, Adapty no utiliza ninguno de los dos parámetros: aplica las reglas de comisión e impuesto del store. Aun así valida ambos, por lo que un par no válido hace que la solicitud falle.
+        tax_amount:
+          type: number
+          format: float
+          minimum: 0
+          nullable: true
+          description: |
+            El impuesto incluido en `value`. Envía `tax_amount` junto con `fee_amount`. Si la compra no tiene impuesto, envía `0` para `tax_amount`. Para Stripe, Paddle y stores personalizados, Adapty deduce el impuesto reportado de los ingresos para calcular los ingresos netos. Para el App Store y Google Play, Adapty valida ambos importes pero estima el impuesto por su cuenta.
+
+            `value` debe incluir el impuesto. Si tu proveedor añade el impuesto sobre el precio, envía el total que pagó el cliente como `value`. Para una compra de pago, la suma de `fee_amount` y `tax_amount` debe ser menor que `value`. Cuando `value` es `0`, como en una prueba gratuita, envía `0` para ambos o déjalos sin especificar.
       required:
         - country
         - currency

@@ -329,7 +329,7 @@ paths:
       description: |
         Создаёт новую транзакцию для конечного пользователя вашего приложения в Adapty и предоставляет уровень доступа. Транзакция, созданная этим методом, отобразится в вашей аналитике и ленте событий, а также будет отправлена во все интеграции.
 
-        **Обновление существующей подписки:** Чтобы обновить `billing_issue_detected_at` или `renew_status_changed_at` без генерации нового события `subscription_renewed`, повторно используйте существующий `store_transaction_id` (в рамках того же `store_original_transaction_id`). Передача нового `store_transaction_id` расценивается как новая транзакция и вызывает событие `subscription_renewed`.
+        **Обновление существующей подписки:** Чтобы обновить `billing_issue_detected_at` или `renew_status_changed_at` без генерации нового события `subscription_renewed`, повторно используйте существующий `store_transaction_id` (в рамках того же `store_original_transaction_id`). Передача любого нового `store_transaction_id` расценивается как новая транзакция и инициирует событие `subscription_renewed`.
       operationId: setTransaction
       tags:
         - Purchase
@@ -341,13 +341,13 @@ paths:
           required: false
           schema:
             type: string
-          description: Уникальный идентификатор пользователя в вашей системе. Требуется указать либо `adapty-customer-user-id`, либо `adapty-profile-id`.
+          description: Уникальный идентификатор клиента в вашей системе. Требуется либо `adapty-customer-user-id`, либо `adapty-profile-id`.
         - name: adapty-profile-id
           in: header
           required: false
           schema:
             type: string
-          description: Уникальный идентификатор профиля в вашей системе. Наилучший вариант при работе с анонимными профилями. Требуется указать либо `adapty-customer-user-id`, либо `adapty-profile-id`.
+          description: Уникальный идентификатор профиля в вашей системе. Оптимальный вариант при работе с анонимными профилями. Требуется либо `adapty-customer-user-id`, либо `adapty-profile-id`.
       responses:
         '200':
           description: Транзакция успешно записана
@@ -361,6 +361,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                price_fee_tax_pair_error:
+                  summary: fee_amount отправлен без tax_amount или tax_amount без fee_amount
+                  value:
+                    errors:
+                      - source: data.price
+                        errors:
+                          - price.fee_amount and price.tax_amount must be sent together. Send tax_amount 0 when there is no tax.
+                    error_code: price_fee_tax_pair_error
+                    status_code: 400
+                price_fee_tax_amount_error:
+                  summary: Сумма fee_amount и tax_amount положительна и равна значению value или превышает его
+                  value:
+                    errors:
+                      - source: data.price
+                        errors:
+                          - price.fee_amount and price.tax_amount together must be less than price.value.
+                    error_code: price_fee_tax_amount_error
+                    status_code: 400
         '401':
           description: Не авторизован
           content:
@@ -429,6 +448,26 @@ paths:
                     id: trial_offer_123
                   refunded_at: null
                   cancellation_reason: null
+              custom_store_with_fee_and_tax:
+                summary: Подписка в пользовательском сторе с комиссией и налогом
+                value:
+                  purchase_type: subscription
+                  store: web_store
+                  environment: Production
+                  store_product_id: premium_monthly
+                  store_transaction_id: txn_1000001
+                  store_original_transaction_id: txn_1000001
+                  is_family_shared: false
+                  price:
+                    country: DE
+                    currency: EUR
+                    value: 11.99
+                    fee_amount: 0.6
+                    tax_amount: 1.91
+                  purchased_at: '2024-01-15T10:30:00Z'
+                  originally_purchased_at: '2024-01-15T10:30:00Z'
+                  expires_at: '2024-02-15T10:30:00Z'
+                  renew_status: true
   /api/v2/server-side-api/purchase/profile/grant/access-level/:
     post:
       summary: Предоставить уровень доступа
@@ -2224,7 +2263,7 @@ components:
           description: Тип покупки
         store:
           type: string
-          description: Стор, в котором была совершена покупка. Распространённые значения включают `app_store`, `play_store`, `stripe`, `paddle` или любой пользовательский идентификатор стора
+          description: Стор, в котором была совершена покупка. Для покупки из App Store, Google Play, Stripe или Paddle укажите `app_store`, `play_store`, `stripe` или `paddle`. Для кастомного стора укажите его Store ID. Для Stripe, Paddle и кастомных сторов Adapty вычитает комиссию и налог, которые вы передаёте в `price`. Без них применяется стандартная комиссия стора. Для App Store и Google Play Adapty применяет правила комиссии стора и рассчитывает налог. `adapty` зарезервировано для уровней доступа, предоставленных без покупки, например с помощью запроса Grant access level.
         environment:
           type: string
           enum:
@@ -2238,20 +2277,20 @@ components:
         store_transaction_id:
           type: string
           maxLength: 50
-          description: ID транзакции в сторе. Максимум 50 символов. Идентификаторы транзакций PayPal и некоторых пользовательских сторов могут превышать это ограничение — обрежьте или хэшируйте значение перед отправкой, иначе запрос завершится ошибкой.
+          description: ID транзакции в сторе. Максимум 50 символов. ID транзакций PayPal и некоторых кастомных сторов могут превышать это ограничение — обрежьте или захешируйте значение перед отправкой, иначе запрос завершится ошибкой.
         store_original_transaction_id:
           type: string
           description: Оригинальный ID транзакции в сторе
         is_family_shared:
           type: boolean
           default: false
-          description: Является ли покупка семейной
+          description: Является ли покупка семейной (family sharing)
         price:
           $ref: '#/components/schemas/PriceDTO'
         purchased_at:
           type: string
           format: date-time
-          description: Время совершения покупки
+          description: Когда была совершена покупка
         variation_id:
           type: string
           nullable: true
@@ -2263,7 +2302,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: Время возврата покупки
+          description: Когда был оформлен возврат покупки
         cancellation_reason:
           type: string
           enum:
@@ -2299,7 +2338,7 @@ components:
           description: Тип покупки
         store:
           type: string
-          description: Стор, в котором была совершена покупка. Распространённые значения включают `app_store`, `play_store`, `stripe`, `paddle` или любой пользовательский идентификатор стора
+          description: Стор, в котором была совершена покупка. Для покупок из App Store, Google Play, Stripe или Paddle передайте `app_store`, `play_store`, `stripe` или `paddle`. Для пользовательского стора передайте его Store ID. Для Stripe, Paddle и пользовательских сторов Adapty вычитает комиссию и налог, которые вы передаёте в `price`. Без них применяется стандартная комиссия стора. Для App Store и Google Play Adapty применяет правила комиссии стора и рассчитывает налог. Значение `adapty` зарезервировано для уровней доступа, предоставляемых без покупки, например с помощью запроса Grant access level.
         environment:
           type: string
           enum:
@@ -2313,7 +2352,7 @@ components:
         store_transaction_id:
           type: string
           maxLength: 50
-          description: ID транзакции в сторе. Максимум 50 символов. Идентификаторы транзакций PayPal и некоторых пользовательских сторов могут превышать это ограничение — обрежьте или хешируйте значение перед отправкой, иначе запрос завершится ошибкой.
+          description: ID транзакции в сторе. Максимум 50 символов. ID транзакций PayPal и некоторых пользовательских сторов могут превышать этот лимит — обрежьте или захешируйте значение перед отправкой, иначе запрос завершится ошибкой.
         store_original_transaction_id:
           type: string
           description: Оригинальный ID транзакции в сторе
@@ -2338,7 +2377,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: Когда покупка была возвращена
+          description: Когда был выполнен возврат покупки
         cancellation_reason:
           type: string
           enum:
@@ -2357,7 +2396,7 @@ components:
         originally_purchased_at:
           type: string
           format: date-time
-          description: Когда подписка была приобретена впервые
+          description: Когда подписка была куплена впервые
         expires_at:
           type: string
           format: date-time
@@ -2403,7 +2442,29 @@ components:
         value:
           type: number
           format: float
-          description: Значение цены
+          description: Сумма цены
+        fee_amount:
+          type: number
+          format: float
+          minimum: 0
+          nullable: true
+          description: |
+            Комиссия, которую удерживает стор или платёжный провайдер из `value`. Передавайте комиссию как сумму в той же валюте, что и `value`. Для комиссии 5% от EUR 10.00 передайте `0.50`. Для Stripe, Paddle и кастомных сторов Adapty вычитает комиссию из `value` для расчёта выручки. Чтобы отразить комиссию и налог, передавайте оба значения в первом запросе для каждой транзакции. Повторяйте `fee_amount` и `tax_amount` при обновлениях, возвратах и повторных попытках.
+
+            Adapty сохраняет комиссию и налог из первого запроса для транзакции. Последующий запрос с тем же `store_transaction_id` не может добавить или изменить их, пока `value` и `currency` совпадают с сохранённой ценой. Запрос с другим `value` или `currency` заменяет сохранённые комиссию и налог на значения из этого запроса. Если такой запрос не содержит оба значения, Adapty сбрасывает транзакцию до комиссии по умолчанию и нулевого налога. Для каждого продления передавайте новый `store_transaction_id` с комиссией и налогом для этого платежа.
+
+            Если первый запрос для Stripe, Paddle или кастомного стора не содержит оба значения, Adapty вычитает [комиссию по умолчанию](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores) и не учитывает налог. Для этих сторов значение `fee_amount` равное `0` означает, что Adapty учитывает полный `value` как выручку.
+
+            Если `store` равен `app_store` или `play_store`, Adapty не использует ни один из параметров: он применяет правила комиссии и налогообложения стора. При этом оба значения всё равно проходят валидацию, поэтому некорректная пара приведёт к ошибке запроса.
+        tax_amount:
+          type: number
+          format: float
+          minimum: 0
+          nullable: true
+          description: |
+            Налог, включённый в `value`. Передавайте `tax_amount` вместе с `fee_amount`. Если покупка не облагается налогом, передайте `0` для `tax_amount`. Для Stripe, Paddle и кастомных сторов Adapty вычитает указанный налог из выручки для расчёта чистого дохода. Для App Store и Google Play Adapty валидирует оба значения, но рассчитывает налог самостоятельно.
+
+            `value` должен включать налог. Если ваш провайдер добавляет налог поверх цены, передавайте в `value` итоговую сумму, которую заплатил покупатель. Для платной покупки сумма `fee_amount` и `tax_amount` должна быть меньше `value`. Если `value` равен `0`, как в случае бесплатного пробного периода, передавайте `0` для обоих значений или не передавайте их вовсе.
       required:
         - country
         - currency
