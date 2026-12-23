@@ -1,0 +1,147 @@
+---
+title: "Open a flow on a specific screen in Kotlin Multiplatform SDK"
+description: "Open a flow on any of its named screens, or return users to the screen where they left onboarding, with the Adapty Kotlin Multiplatform SDK."
+metadataTitle: "Open a flow on a specific screen | Kotlin Multiplatform SDK | Adapty Docs"
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+Your app can [open a flow on any of its screens](flow-start-screen), not only on the first one. For example, your app can take users straight to the plans screen when they tap an upgrade banner, or return users to the screen where they left onboarding. Your app passes the screen name to the Adapty SDK when it creates the flow view.
+
+## Before you start
+
+You need:
+
+- **Adapty Kotlin Multiplatform SDK 4.8.0 or later**: Earlier versions open every flow on its first screen.
+- **Named screens**: Give each screen that your app opens a name that says what it shows, such as `Plans`. Use the same name in every flow and A/B test variation of the placement. See [Name the screens](flow-start-screen#name-the-screens).
+- **A new flow version**: After you name the screens and turn on **Send screen shown events**, [publish a new version](builder-save-publish#publish-a-flow) of the flow. A version published before Adapty added this feature always opens on the first screen and sends no screen names.
+- **Send screen shown events**: To return users to the screen where they left onboarding, [turn on the setting](flow-start-screen#turn-on-send-screen-shown-events) in **Flow settings**.
+
+## Save the last screen each user saw
+
+To return users to the screen where they left onboarding, save the name of each screen as it appears. To open a fixed screen, such as the plans screen, you need only [Pass the screen name to the SDK](#pass-the-screen-name-to-the-sdk).
+
+With **Send screen shown events** on, your app receives the [custom action](kmp-handle-paywall-actions#handle-custom-actions) `adapty_screen_shown` each time a screen appears, without a tap. Its one argument, `screen_name`, holds the screen name as a string. Handle this action before your other custom actions, so that the code you wrote for button taps doesn't run on every screen. Save the `screen_name` argument of this action, not the `instanceId` of the [`flow_screen_showed` event](kmp-flow-screen-views). `instanceId` is the screen ID, and the flow can't open a screen by its ID.
+
+In the examples, `screenKey` builds a string for each combination of user, flow, and A/B test variation: each variation can name its screens differently. Your flows events observer handles every flow, so make `screenKey` a function, and use the same key to save and read the name:
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+fun screenKey(placementId: String, variationId: String) =
+    "lastScreen.$userId.$placementId.$variationId" // userId: your app's user ID
+```
+
+When the user completes onboarding, remove the saved name, so the next visit opens on the first screen. For example, remove it after a successful purchase, or when your app marks onboarding as done after the flow closes: `removeScreenName(screenKey(flow.placement.id, flow.variationId)) // your function`. Don't remove it in your `flow_screen_showed` handler: the flow sends `adapty_screen_shown` right after that event, and your handler saves the name again.
+
+Add this code to `flowViewDidPerformAction` of your [flows events observer](kmp-handle-paywall-actions#set-up-the-adaptyuiflowseventsobserver). For other actions, call `super.flowViewDidPerformAction`: the default implementation closes the flow and opens URLs. The observer also receives the actions of flows in `AdaptyUIFlowPlatformView` and in views from `createNativeFlowView`. Don't repeat this code in `onDidPerformAction` or in the observer that you pass to `createNativeFlowView`.
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+import com.adapty.kmp.AdaptyUIFlowsEventsObserver
+import com.adapty.kmp.models.AdaptyUIAction
+import com.adapty.kmp.models.AdaptyUIFlowView
+
+class MyAdaptyUIFlowsEventsObserver : AdaptyUIFlowsEventsObserver {
+    override fun flowViewDidPerformAction(view: AdaptyUIFlowView, action: AdaptyUIAction) {
+        if (action is AdaptyUIAction.CustomAction && action.action == "adapty_screen_shown") {
+            val screenName = action.arguments?.get("screen_name") as? String
+            if (screenName != null) {
+                saveScreenName(screenKey(view.placementId, view.variationId), screenName) // your function
+            }
+            return
+        }
+        // handle your other custom actions
+        super.flowViewDidPerformAction(view, action) // closes the flow and opens URLs
+    }
+}
+```
+
+## Pass the screen name to the SDK
+
+To open the flow on a specific screen, pass the `startPayload` parameter to `AdaptyUI.createFlowView` or `AdaptyUIFlowPlatformView`. It's a map with one key, `screen_name`, whose value is the screen name as a string. To open a fixed screen, pass its name, such as `mapOf("screen_name" to "Plans")`. To return users to the screen where they left onboarding, pass the name your app saved.
+
+<Tabs>
+<TabItem value="standalone" label="Standalone screen" default>
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+import com.adapty.kmp.AdaptyUI
+import com.adapty.kmp.models.onError
+import com.adapty.kmp.models.onSuccess
+import kotlinx.coroutines.launch
+
+viewModelScope.launch {
+    val savedScreenName = loadScreenName(screenKey(flow.placement.id, flow.variationId)) // your function
+
+    AdaptyUI.createFlowView(
+        flow = flow,
+        preferredLocales = getDeviceLanguages(), // your function, e.g. listOf("pt-BR", "en")
+        startPayload = savedScreenName?.let { mapOf("screen_name" to it) },
+    ).onSuccess { view ->
+        view.present()
+    }.onError { error ->
+        // handle the error
+    }
+}
+```
+
+The flow reads `startPayload` when your app creates the view. A view that you [keep for later](kmp-present-paywalls#keep-a-closed-flow-for-later) opens on the screen where the user closed it. To open the flow on another screen, create a new view.
+
+</TabItem>
+<TabItem value="embedded" label="Embedded in a Compose layout">
+
+Call `AdaptyUIFlowPlatformView` only after your app reads the saved name. Read the name once each time you open the flow: when `startPayload` changes, the SDK creates a new view, and the flow starts again.
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import com.adapty.kmp.models.AdaptyFlow
+import com.adapty.kmp.ui.AdaptyUIFlowPlatformView
+
+@Composable
+fun OnboardingFlow(flow: AdaptyFlow) {
+    var isNameLoaded by remember(flow) { mutableStateOf(false) }
+    var savedScreenName by remember(flow) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(flow) {
+        savedScreenName = loadScreenName(screenKey(flow.placement.id, flow.variationId)) // your function
+        isNameLoaded = true
+    }
+
+    if (isNameLoaded) {
+        AdaptyUIFlowPlatformView(
+            flow = flow, // the flow object that you fetched
+            preferredLocales = getDeviceLanguages(), // your function, e.g. listOf("pt-BR", "en")
+            modifier = Modifier.fillMaxSize(),
+            startPayload = savedScreenName?.let { mapOf("screen_name" to it) },
+        )
+    } else {
+        // show your loading view
+    }
+}
+```
+
+To close the flow, stop calling `AdaptyUIFlowPlatformView`, as in [Embed in a Compose layout](kmp-present-paywalls#embed-in-a-compose-layout).
+
+</TabItem>
+</Tabs>
+
+To embed the flow without Compose Multiplatform, pass `startPayload` to [`createNativeFlowView`](kmp-present-paywalls#without-compose-multiplatform). In Swift, `startPayload` is a dictionary, such as `["screen_name": "Plans"]`.
+
+<FlowStartScreenFallback />
+
+## Verify the start screen
+
+Open the flow with the screen name. If it opens on its first screen, make sure that:
+
+- The name in your app matches the builder exactly. Copy it with **Copy name**.
+- You published a new flow version after you named the screen.
+- The flow or A/B test variation that the user gets has a screen with this name.
+
+With **Send screen shown events** on, the first `adapty_screen_shown` action after the flow opens has the name of the screen that the flow opened on. To catch a name that no screen has, compare it with the name your app passed, and log a mismatch.
+
+When the flow opens on a later screen, the screens before it don't appear, and their actions don't run. Visits that start on a later screen add no view of the flow to [flow metrics](flow-start-screen#how-flow-metrics-count-these-visits). Before you release the app, review [what changes when the flow opens on a later screen](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen), especially if later screens read earlier answers or variables.

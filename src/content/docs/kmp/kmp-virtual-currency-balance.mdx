@@ -1,0 +1,87 @@
+---
+title: "Read virtual currency balances in Kotlin Multiplatform SDK"
+description: "Read each user's virtual currency balance from the Adapty profile in your Kotlin Multiplatform app, and keep the balance on screen current after purchases and spends."
+metadataTitle: "Read virtual currency balances | Kotlin Multiplatform SDK | Adapty Docs"
+---
+
+If your app uses [virtual currencies](virtual-currencies), the Adapty profile of each user includes their balance in each currency. To show the balance in your app, for example, next to an action that costs credits, read it from the profile. The app needs no call to your backend for this.
+
+The SDK only reads balances. To grant or spend credits, your backend calls the server-side API.
+
+:::tip
+A user who bought a currency pack on iOS can ask Apple for a refund after spending part of the pack. To ask Apple to refund only the unspent part, set the App Store refund preference to **Grant prorated refund** in [Refund Saver](refund-saver#set-a-default-refund-preference).
+:::
+
+## Before you start
+
+- Update your app to Adapty Kotlin Multiplatform SDK 4.8.0 or later. Earlier versions of the SDK don't read balances.
+- [Create a virtual currency](create-virtual-currency) and link it to the products that grant credits.
+- [Identify users](kmp-identifying-users) who sign in. A balance belongs to one profile, so an anonymous user's balance stays on the installation where they earned it. See [Balances, profiles, and devices](virtual-currency-balance#balances-profiles-and-devices).
+
+## Read the balance
+
+`profile.virtualCurrencies` is a map keyed by currency code. The `available` property of each value is the number of credits the user can spend:
+
+```kotlin showLineNumbers
+import com.adapty.kmp.Adapty
+import com.adapty.kmp.models.onError
+import com.adapty.kmp.models.onSuccess
+
+Adapty.getProfile().onSuccess { profile ->
+    val tokens = profile.virtualCurrencies["TOKENS"]?.available
+
+    if (tokens != null) {
+        // show the balance
+    } else {
+        // no balance in the profile yet: hide the balance or show a placeholder
+    }
+}.onError { error ->
+    // handle the error
+}
+```
+
+A profile that the SDK received from Adapty lists every currency in your app. A currency the user has no credits in has an `available` value of 0. Before the SDK receives the profile, for example, when the app starts offline, the map can be empty. So treat a missing currency as an unknown balance, not as 0.
+
+Currency codes are case-sensitive. Pass each code exactly as it appears on the **Virtual currency** tab of the **Products** section, such as `TOKENS`.
+
+## Keep the balance current
+
+The balance in the profile changes at these moments:
+
+- **After a purchase**: The profile that a successful purchase returns includes the credits that the purchase granted. If Adapty can't validate the purchase right away, the credits arrive with a later profile.
+- **After any other change**: Renewals, refunds, expired credits, spends and grants from your backend, and manual adjustments in the Dashboard reach the app with the next profile. While the app is open, the SDK fetches the profile from Adapty about once a minute. To fetch it right away, for example, after your backend spends credits, call `getProfile`.
+
+To update the balance on screen with every profile that the SDK receives, set a profile listener. A profile that `getProfile` fetches reaches the listener too. The listener doesn't receive the current profile when you set it, so call `getProfile` once to show the first value:
+
+```kotlin showLineNumbers
+import com.adapty.kmp.Adapty
+import com.adapty.kmp.models.AdaptyProfile
+import com.adapty.kmp.models.onError
+import com.adapty.kmp.models.onSuccess
+
+fun showTokens(profile: AdaptyProfile) {
+    val tokens = profile.virtualCurrencies["TOKENS"]?.available
+    // show the balance, or a placeholder when tokens is null
+}
+
+Adapty.setOnProfileUpdatedListener { profile ->
+    showTokens(profile)
+    // check access levels here too
+}
+
+Adapty.getProfile().onSuccess { profile ->
+    showTokens(profile)
+}.onError { error ->
+    // handle the error
+}
+```
+
+The app has one profile listener: each call to `setOnProfileUpdatedListener` replaces the previous listener. If your app already [listens for subscription status updates](kmp-listen-subscription-changes#listening-for-subscription-status-updates), read the balance in that listener. The SDK calls the listener on the main thread, so the listener can update the UI directly.
+
+## Spend the balance
+
+To spend credits, call the server-side API from your backend, as shown in the [Virtual currency quickstart](virtual-currency-quickstart). Decide whether a spend succeeded from the server-side API response, not from the balance in the app. The balance in the app comes from the last profile that the SDK received, so it can be behind the balance in Adapty, for example, while the app is offline or in the background. The API response is current: when the user can't cover the spend, the API rejects it with the `insufficient_balance` error.
+
+## Test the balance
+
+Test purchases of currency products in the [App Store sandbox](test-purchases-in-sandbox) or with [Google Play test accounts](testing-on-android). On iOS, a purchase made with a StoreKit configuration file in Xcode grants no credits, so the balance doesn't change.
