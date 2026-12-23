@@ -425,3 +425,13 @@ repeated here.
   one group per integration, and only when Adapty has the ID, so a missing group means the ID never arrived. Exception:
   Adapty stores the Singular SDID, but the page doesn't show it. `profiles-crm` owns the page;
   `firebase-and-google-analytics` has the verification steps.
+- **Firebase refund amount: the sign depends on the event name (backend code on the feature branch before
+  merge, 2026-12-23).** Under the GA4 name `refund`, `value` and the item `price` are positive, because
+  Google Analytics subtracts refunds from total revenue. Under a custom event name the amount stays
+  negative, as in the webhook event body. The rule is Firebase-only: the webhook and Braze get the
+  negative amount. `firebase-and-google-analytics` owns it.
+- **Google Play link and Firebase (Google's Analytics and Firebase docs, 2026-12-23):** Google Analytics logs
+  Google Play purchases and refunds itself (`in_app_purchase`, `app_store_refund`), and they feed the same
+  revenue and refund metrics as `purchase` and `refund`. The article tells linked Android apps to turn off
+  the Adapty events in the Android event map. Unconfirmed: whether Google removes duplicates of
+  Measurement Protocol events, and whether `app_store_refund` needs the link. Neither is in the article.
