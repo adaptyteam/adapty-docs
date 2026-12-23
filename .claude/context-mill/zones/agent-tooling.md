@@ -341,6 +341,22 @@ Corpus-wide synonyms live in `aliases.md` and are not repeated here.
 
 ## Gaps and misses
 
+- **2026-12-23, `adapty profiles` topic page `developer-cli-profiles` (autolog):** written from the accepted feature
+  spec and the code of the backend, CLI and MCP branches before their release, so verify the flag names against the
+  merged `src/cli/commands/profiles/` in `adapty-cli`, and the tool names and inputs against the live MCP tool list,
+  before the page goes live. What the page carries: three reads only (`profiles search`, `profiles list`,
+  `profiles get`; MCP `profiles_search`, `profiles_list`, `profiles_get`); a later change adds the profile writes
+  (access levels, custom attributes, delete) to the same topic and tools. The answer gives `ip_country` and
+  `store_country` as ISO 3166-1 alpha-2 codes, unlike the dashboard, which shows country names. Personal data is
+  `null` unless `--show-personal-data` / `show_personal_data`, with no marker of a hidden value; custom attributes and
+  attribution are never hidden. An unknown or lowercase country code is refused (`invalid_value`), unlike the
+  dashboard filter, which drops it. Known server defect, documented as a prescription: with a country filter, the list
+  count and page count are those of all profiles of the app, so a reader pages until an empty page. When the server
+  fixes the count, remove the warning in "List profiles" and the matching sentence of the `profiles_list` tool. The
+  subscription has no product ID (`name` names the product). Rate limits per app: detail 10 per 10 s (both address
+  forms share it), list and search 25 per 10 s each; the CLI retries a 429 up to 3 attempts, the MCP tools don't.
+  Ripple: the `adapty-mcp` capability table row "Profiles", the `profiles-crm` tip, the `developer-cli-reference`
+  topic row, and the `developer-cli` hub list.
 - **2026-12-23, `adapty flows renders capacity|create|get` (`developer-cli-flows`), from `adapty-cli` 0.54.0 source
   (first in 0.53.0), backend code and live runs:**
   - `create` makes the iOS and the Android render together. An unknown `--locale` renders the default language with no
