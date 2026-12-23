@@ -132,7 +132,13 @@ without it. Adapty's own flow metrics keep grouping screen rows by screen ID, so
 to key funnels on `instanceId` and treat `screen_name` as a label (a rename changes it). The value is
 the same normalized name that the `adapty_screen_shown` action sends and that the app passes as
 `screen_name` to open a flow on a screen, so the docs let an app resume from the last
-`flow_screen_showed` with **Send screen shown events** off. The 7 screen-views samples read it.
+`flow_screen_showed` with **Send screen shown events** off. The 7 screen-views samples read it. Checked in
+host apps on iOS SDK 4.8.0 and Android SDK 4.8.1 and 4.0.0, with the setting on and off.
+
+**Corrected 2026-12-22** (section 2a said that each SDK forwards the map untouched): from 4.4.0, iOS and
+Android remove `isBackendEvent` and `isCustomerEvent` before the callback of the app gets the map (iOS
+`AdaptyUIActionHandler.swift`, Android `FlowReducer.kt`, `analyticsRoutingFlags`). iOS 4.3.2 and Android
+4.3.4 still pass both flags.
 
 **3. Everything the SDK does not own** — which in this zone is most of the interesting behaviour,
 because the flow is dashboard-authored data that the SDK only renders. Adapty's backend owns
