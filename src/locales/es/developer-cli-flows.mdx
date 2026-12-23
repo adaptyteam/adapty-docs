@@ -229,6 +229,22 @@ En un flow con varios [layouts](flow-layouts), el comando solo cambia el layout 
 - Elimina una pantalla a la que lleva una acción en otro layout.
 - Elimina o renombra una variable que una fórmula en otro layout lee.
 
+### Lee el resultado de la validación \{#read-the-validation-result\}
+
+Tras la escritura, Adapty valida la configuración y la respuesta contiene el resultado en el objeto `validation`. Adapty guarda la configuración aunque no pueda publicarse, y el comando termina igualmente con el código 0. En un script, publica el flow solo si `validation.valid` es `true` en la salida `--json`.
+
+El objeto `validation` contiene los siguientes campos:
+
+| Campo | Descripción |
+|---|---|
+| `valid` | `true` si la configuración es publicable. `null` si Adapty no pudo validarla |
+| `issues` | Los motivos por los que la configuración no puede publicarse |
+| `warnings` | Lugares donde la configuración no coincide con el esquema del Flow & Paywall Builder. Una configuración con advertencias pero sin problemas sigue siendo publicable. Para más detalles, consulta los avisos `schema_` de [`flows config validate`](#adapty-flows-config-validate) |
+| `total` | El número total de problemas y advertencias `schema_`. La respuesta lista como máximo 50 de ellos, primero los problemas |
+| `checked` | `false` si Adapty guardó la configuración pero no pudo validarla. Para obtener el resultado, ejecuta [`flows config validate`](#adapty-flows-config-validate) |
+
+En un flow con varios [layouts](flow-layouts), la validación solo cubre el layout predeterminado. Para validar todos los layouts, usa la [comprobación de borrador](#check-a-draft) de la API para desarrolladores de Adapty.
+
 ## adapty flows config validate
 
 Comprueba si una configuración del builder es publicable, sin guardarla.
@@ -251,11 +267,11 @@ La respuesta contiene los siguientes campos:
 
 | Campo | Descripción |
 |---|---|
-| `valid` | `true` si el config es publicable |
-| `issues` | Los motivos por los que el config no se puede publicar |
-| `warnings` | Configuraciones que Adapty modifica o elimina al publicar, como un [rango del selector numérico](builder-number-picker#add-a-number-picker) redondeado o acortado. Un config con advertencias sigue siendo publicable. |
+| `valid` | `true` si el config puede publicarse |
+| `issues` | Los motivos por los que el config no puede publicarse |
+| `warnings` | Un config con advertencias pero sin problemas sigue siendo publicable. Adapty avisa sobre lo siguiente: <ul><li>Configuraciones que Adapty cambia o elimina al publicar, como un rango de [selector de número](builder-number-picker#add-a-number-picker) redondeado o acortado.</li><li>Lugares donde el config no coincide con el esquema del Flow & Paywall Builder, como una clave desconocida o un valor de tipo incorrecto. El `code` de estas advertencias empieza por `schema_`. Es posible que el builder no muestre el valor afectado, así que corrígelo. El `message` de la advertencia describe el problema y el `path`, si está presente, indica su ubicación en el config. Una advertencia `schema_not_checked` significa que Adapty no pudo comparar el config con el esquema.</li></ul> |
 
-Cuando el config no es publicable, el comando termina con el código 1, de modo que los scripts pueden condicionarse a ello.
+Cuando la configuración no es publicable, el comando termina con el código 1, de modo que los scripts pueden usarlo como condición.
 
 ## adapty flows config preview
 
@@ -438,9 +454,9 @@ La API para desarrolladores de Adapty cuenta con tres acciones para el borrador 
 La comprobación toma el cuerpo de una escritura, sin `expected_updated_at`, y no almacena nada, incluso en un flow publicado. La comprobación es una lectura: no necesita el scope `adapty:write` ni un rol con permisos de escritura. La comprobación responde con `valid`, `issues` y `warnings`:
 
 - `valid` es `true` solo cuando `issues` está vacío: el contenido de la escritura sería aceptado y el borrador se publicaría.
-- Cada issue tiene `code`, `message`, `path` y `layout`. `layout` es `{index, id, name}` del layout, o `null` si el problema afecta al borrador completo. `path` indica el lugar en el cuerpo de un problema fuera de un layout, como `remote_configs.1`.
-- `issues` lista los rechazos de la escritura para todos los layouts a la vez. Luego lista los problemas que encuentra una publicación: `flow_product_id_binding_conflict` y `flow_web_paywall_url_differs_between_layouts`, donde un layout difiere del layout predeterminado, y los problemas de los grids. Después lista los productos que bloquean una publicación: un producto eliminado, una oferta o un plan de facturación que el producto no tiene, y un producto que no existe, con `screen_product_does_not_exist`. Solo cuando no hay ningún problema de este tipo, la verificación ejecuta los controles de [`flows config validate`](#adapty-flows-config-validate) en cada layout.
-- `warnings` lista los cambios que la publicación realiza en un layout. Los warnings no modifican `valid`.
+- Cada issue tiene `code`, `message`, `path` y `layout`. `layout` es `{index, id, name}` del layout, o `null` para un problema del borrador completo. `path` indica el lugar en el cuerpo de un problema fuera de un layout, como `remote_configs.1`.
+- `issues` lista los rechazos de la escritura para todos los layouts a la vez. Luego lista los problemas que una publicación encuentra: `flow_product_id_binding_conflict` y `flow_web_paywall_url_differs_between_layouts`, donde un layout difiere del layout predeterminado, y los problemas de los grids. A continuación lista los productos que bloquean una publicación: un producto eliminado, una oferta o un plan de facturación que el producto no tiene, y un producto que no existe, con `screen_product_does_not_exist`. Solo cuando no hay ningún problema de este tipo, la verificación ejecuta los checks de [`flows config validate`](#adapty-flows-config-validate) en cada layout.
+- `warnings` lista lo que la publicación cambia en un layout y los lugares donde el layout no coincide con el esquema del builder. Los warnings no cambian `valid`.
 
 La verificación no compara el [token](#concurrent-changes) ni reserva el borrador. Si el borrador cambió después de tu lectura, antes o después de la verificación, la escritura falla con `flow_config_conflict`, incluso cuando `valid` es `true`. Un layout que alguien eliminó después de tu lectura genera el problema `flow_draft_layout_unknown` en la verificación, igual que un ID de layout incorrecto. Un layout que alguien añadió después de tu lectura genera el problema `flow_draft_layouts_missing`. En ese caso, vuelve a leer el borrador y realiza el cambio sobre la nueva lectura. No añadas el nuevo layout a `deleted_layout_ids`: eso eliminaría el layout de la otra persona.
 
@@ -556,12 +572,12 @@ Formatos aceptados: MP4 y WebM. El vídeo debe durar como máximo 30 segundos, p
 
 La respuesta contiene la URL del vídeo (una lista de reproducción HLS), la URL de la imagen de vista previa y el `width` y `height` del vídeo. En la configuración, un elemento de vídeo los recibe como `videoUrl`, `previewUrl`, `width` y `height`.
 
-## Datos de elementos personalizados en una configuración de flow \{#custom-element-data-in-a-flow-config\}
+## Datos de elementos personalizados en un flow config \{#custom-element-data-in-a-flow-config\}
 
-Dos props opcionales almacenan la configuración de [**Payload** y **Variables**](flow-custom-element-data) de un elemento `custom-element`:
+Dos props opcionales almacenan los ajustes de [**Payload** y **Variables**](flow-custom-element-data) de un elemento `custom-element`:
 
-- `fixedValues`: Los [elementos de Payload](flow-custom-element-data#add-read-only-content-to-the-native-view) que lee el código de tu vista nativa, en el orden en que aparecen en la sección **Payload**.
-- `variableRows`: Las [ecuaciones](flow-custom-element-data#read-custom-variables-in-the-native-view) que vinculan las variables de tu código de vista nativa con las variables personalizadas, en el orden en que aparecen en la sección **Variables**.
+- `fixedValues`: Los [elementos de Payload](flow-custom-element-data#add-read-only-content-to-the-native-view) que tu código de vista nativa lee, en el orden en que los muestra la sección **Payload**.
+- `variableRows`: Las [ecuaciones](flow-custom-element-data#read-custom-variables-in-the-native-view) en el orden en que las muestra la sección **Variables**. En cada ecuación, un nombre de tu código de vista nativa se vincula a una variable personalizada o a un [valor de solo lectura](flow-custom-element-data#read-element-product-and-system-values-in-the-native-view), como el precio del plan seleccionado.
 
 The following element leaves out every prop except `customType`, `customElementId`, `fixedValues`, and `variableRows`:
 
@@ -602,13 +618,19 @@ Cada elemento `text` o `image` necesita una entrada separada en `localization.co
 "lc_title": { "kind": "rich-string", "values": { "loc_en": "Pick your age", "loc_de": "Wähle dein Alter" } }
 ```
 
-Para asignar un valor diferente en cada idioma a la vista nativa, añade `"includeInLocalizations": true` a un elemento `text` o `image`. Esta propiedad almacena el estado de la casilla **Include in Localizations**. Sin esta propiedad, la casilla aparece desmarcada. La vista nativa recibirá entonces el valor del idioma predeterminado en todos los idiomas.
+Para asignar un valor diferente a la vista nativa en cada idioma, añade `"includeInLocalizations": true` a un elemento `text` o `image`. Esta propiedad almacena el estado del checkbox **Include in Localizations**. Sin esta propiedad, el checkbox aparece desmarcado. La vista nativa recibe entonces el valor del idioma predeterminado en todos los idiomas.
 
-Cada elemento de `variableRows` tiene un `id` único en la lista, el `fieldName` que lee o envía el código de tu vista nativa, un `variableId` y una `direction`. El `variableId`, como `var_user_age`, es el `id` que tiene la variable vinculada en la lista `variables` de la configuración. En un elemento `toView`, el `variableId` también puede ser un [valor de elemento, producto o sistema](flow-custom-element-data#read-element-product-and-system-values-in-the-native-view), como `quiz.selectedOptionTitle`, `plans.selectedProduct.prod_price` o `system.platform`. Un elemento `toVariable` o `both` con ese `variableId` recibe el problema `custom_element_row_invalid_variable`. La `direction` toma uno de los siguientes valores:
+Cada elemento de `variableRows` tiene las siguientes propiedades:
 
-- `toView`: Tu código de vista nativa lee la variable. El builder muestra la ecuación como `name = variable`.
-- `toVariable`: Tu código de vista nativa envía valores a la variable. El builder muestra la ecuación como `variable = name`.
-- `both`: Tu código de vista nativa lee la variable y envía valores a ella. El builder muestra la ecuación como `name <-> variable`.
+- `id`: Un ID que es único en la lista.
+- `fieldName`: El nombre que tu código de vista nativa lee o envía.
+- `variableId`: Para una variable personalizada, su `id` de la lista `variables` del config, como `var_user_age`. En un elemento `toView`, también puede ser el ID de un [valor de solo lectura](flow-custom-element-data#read-element-product-and-system-values-in-the-native-view), como `quiz.selectedOptionTitle`, `plans.selectedProduct.prod_price` o `system.platform`.
+- `direction`: Uno de los siguientes valores:
+  - `toView`: Tu código de vista nativa lee la variable. El builder muestra la ecuación como `name = variable`.
+  - `toVariable`: Tu código de vista nativa envía valores a la variable. El builder muestra la ecuación como `variable = name`.
+  - `both`: Tu código de vista nativa lee la variable y le envía valores. El builder muestra la ecuación como `name <-> variable`.
+
+En un elemento `toVariable` o `both`, `variableId` no puede ser el ID de un valor de solo lectura. Para dicho ID, [`flows config validate`](#adapty-flows-config-validate) reporta el problema `custom_element_row_invalid_variable`.
 
 Los límites del builder para los [elementos de Payload](flow-custom-element-data#add-read-only-content-to-the-native-view) y las [ecuaciones](flow-custom-element-data#read-custom-variables-in-the-native-view) también se aplican al JSON. Por ejemplo, dos elementos de Payload del mismo elemento personalizado no pueden tener el mismo nombre. Antes de publicar, ejecuta [`flows config validate`](#adapty-flows-config-validate): cada problema muestra la ruta del elemento de Payload o la ecuación.
 

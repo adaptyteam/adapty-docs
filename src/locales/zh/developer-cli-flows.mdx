@@ -229,6 +229,22 @@ adapty flows config update --app <app-id> <flow-id> --config-file config.json --
 - 删除了一个屏幕，而另一个布局中的某个操作会跳转到该屏幕。
 - 删除或重命名了一个变量，而另一个布局中的公式会读取该变量。
 
+### 读取验证结果 \{#read-the-validation-result\}
+
+写入完成后，Adapty 会对配置进行验证，响应中的 `validation` 对象包含验证结果。即使配置无法发布，Adapty 也会保存该配置，命令仍以退出码 0 结束。在脚本中，只有当 `--json` 输出中 `validation.valid` 为 `true` 时，才发布流程。
+
+`validation` 对象包含以下字段：
+
+| 字段 | 描述 |
+|---|---|
+| `valid` | 如果配置可发布，则为 `true`；如果 Adapty 无法验证，则为 `null` |
+| `issues` | 配置无法发布的原因 |
+| `warnings` | 配置与 Flow & Paywall Builder 的 schema 不匹配的位置。存在警告但无问题的配置仍可发布。详情请参阅 [`flows config validate`](#adapty-flows-config-validate) 的 `schema_` 警告 |
+| `total` | 问题和 `schema_` 警告的总数。响应最多列出其中 50 条，问题优先显示 |
+| `checked` | 如果 Adapty 已保存配置但无法验证，则为 `false`。如需获取结果，请运行 [`flows config validate`](#adapty-flows-config-validate) |
+
+对于包含多个[版式](flow-layouts)的流程，验证仅覆盖默认版式。若要验证每个版式，请使用 Adapty Developer API 的[草稿检查](#check-a-draft)功能。
+
 ## adapty flows config validate
 
 检查构建器配置是否可发布，而不保存它。
@@ -253,9 +269,9 @@ adapty flows config validate --app <app-id> <flow-id> --config-file config.json
 |---|---|
 | `valid` | 若配置可发布，则为 `true` |
 | `issues` | 配置无法发布的原因 |
-| `warnings` | Adapty 在发布时会修改或移除的设置，例如经过四舍五入或截断的[数字选择器范围](builder-number-picker#add-a-number-picker)。包含警告的配置仍可发布。 |
+| `warnings` | 有警告但无问题的配置仍可发布。Adapty 会在以下情况发出警告：<ul><li>Adapty 在发布时会修改或移除的设置，例如被圆整或截断的[数字选择器范围](builder-number-picker#add-a-number-picker)。</li><li>配置与 Flow & Paywall Builder 的 Schema 不匹配的地方，例如未知的键或类型错误的值。这类警告的 `code` 以 `schema_` 开头。编辑工具可能不会显示受影响的值，请手动修正。警告的 `message` 描述了问题，`path`（如存在）指明了问题在配置中的位置。`schema_not_checked` 警告表示 Adapty 无法将配置与 Schema 进行比对。</li></ul> |
 
-当配置无法发布时，该命令以退出码 1 退出，因此脚本可以据此设置门控条件。
+当配置无法发布时，该命令会以退出码 1 退出，因此脚本可以据此设置条件判断。
 
 ## adapty flows config preview \{#adapty-flows-config-preview\}
 
@@ -437,10 +453,10 @@ Adapty 开发者 API 针对 `apps/<app-id>/flows/<flow-id>/` 路径下的流程�
 
 检查操作接受写入请求的请求体（不含 `expected_updated_at`），但不会存储任何数据，对已发布的流程同样适用。检查操作属于读取操作：不需要 `adapty:write` 权限范围，也不需要具有修改权限的角色。检查操作返回 `valid`、`issues` 和 `warnings`：
 
-- `valid` 仅在 `issues` 为空时为 `true`：写入内容将被接受，草稿将发布。
-- 每个问题包含 `code`、`message`、`path` 和 `layout` 字段。`layout` 是布局的 `{index, id, name}`，如果是整个草稿的问题则为 `null`。`path` 给出布局外正文中问题的位置，例如 `remote_configs.1`。
-- `issues` 一次列出所有布局写入被拒绝的原因，接着列出发布时发现的问题：`flow_product_id_binding_conflict` 和 `flow_web_paywall_url_differs_between_layouts`（某布局与默认布局不同的情况），以及网格的问题。然后列出阻止发布的产品：已删除的产品、产品不支持的优惠或计费方案，以及通过 `screen_product_does_not_exist` 标识的不存在的产品。只有在没有此类问题时，才会对每个布局运行 [`flows config validate`](#adapty-flows-config-validate) 的检查。
-- `warnings` 列出发布时对布局所做的更改。警告不影响 `valid` 的值。
+- `valid` 为 `true` 仅当 `issues` 为空时：写入内容可被接受，草稿将发布。
+- 每条 issue 包含 `code`、`message`、`path` 和 `layout`。`layout` 为对应布局的 `{index, id, name}`，若问题属于整个草稿则为 `null`。`path` 指向布局外正文中问题的具体位置，例如 `remote_configs.1`。
+- `issues` 列出所有布局的写入拒绝原因，然后列出发布时发现的问题：`flow_product_id_binding_conflict` 和 `flow_web_paywall_url_differs_between_layouts`（某布局与默认布局不一致时触发），以及网格相关问题。接着列出阻止发布的产品问题：已删除的产品、产品不支持的优惠或计费方案，以及不存在的产品（通过 `screen_product_does_not_exist` 标识）。只有当上述问题均不存在时，才会对每个布局运行 [`flows config validate`](#adapty-flows-config-validate) 的检查。
+- `warnings` 列出发布将对布局做出的更改，以及布局与编辑工具 schema 不匹配的位置。警告不影响 `valid` 的值。
 
 该检查不会比较 [token](#concurrent-changes)，也不会锁定草稿。如果草稿在你读取之后、检查之前或之后发生了变更，写入操作将失败并返回 `flow_config_conflict`，即使 `valid` 为 `true` 也是如此。如果某个布局在你读取之后被他人删除，检查结果中会出现 `flow_draft_layout_unknown` 问题，传入错误的布局 ID 也会触发同样的问题。如果某个布局在你读取之后被他人添加，则会出现 `flow_draft_layouts_missing` 问题。此时请重新读取草稿，并基于新读取的结果进行修改。不要将新布局添加到 `deleted_layout_ids` 中——那样会删除他人的布局。
 
@@ -558,10 +574,10 @@ adapty flows media upload-video --app <app-id> ./intro.mp4
 
 ## 流程配置中的自定义元素数据 \{#custom-element-data-in-a-flow-config\}
 
-两个可选属性存储 `custom-element` 元素的 [**Payload** 和 **Variables**](flow-custom-element-data) 设置：
+两个可选属性用于存储 `custom-element` 元素的[**Payload** 和 **Variables**](flow-custom-element-data) 设置：
 
-- `fixedValues`：你的原生视图代码读取的 [Payload 条目](flow-custom-element-data#add-read-only-content-to-the-native-view)，顺序与 **Payload** 部分显示的一致。
-- `variableRows`：将原生视图代码中的变量与自定义变量关联的[等式](flow-custom-element-data#read-custom-variables-in-the-native-view)，顺序与 **Variables** 部分显示的一致。
+- `fixedValues`：[Payload 项目](flow-custom-element-data#add-read-only-content-to-the-native-view)，即原生视图代码所读取的内容，顺序与 **Payload** 部分中显示的一致。
+- `variableRows`：[方程式](flow-custom-element-data#read-custom-variables-in-the-native-view)，顺序与 **Variables** 部分中显示的一致。在每个方程式中，原生视图代码中的名称会与自定义变量或[只读值](flow-custom-element-data#read-element-product-and-system-values-in-the-native-view)（如所选方案的价格）关联。
 
 以下元素省略了除 `customType`、`customElementId`、`fixedValues` 和 `variableRows` 之外的所有属性：
 
@@ -602,13 +618,19 @@ adapty flows media upload-video --app <app-id> ./intro.mp4
 "lc_title": { "kind": "rich-string", "values": { "loc_en": "Pick your age", "loc_de": "Wähle dein Alter" } }
 ```
 
-要为原生视图在每个语言环境中提供不同的值，请在 `text` 或 `image` 项中添加 `"includeInLocalizations": true`。此属性存储 **Include in Localizations** 复选框的状态。若不设置此属性，复选框将保持未勾选状态，原生视图将在所有语言环境中使用默认语言环境的值。
+若要在每种语言中给原生视图传递不同的值，请在 `text` 或 `image` 条目中添加 `"includeInLocalizations": true`。该属性存储 **Include in Localizations** 复选框的状态。若未设置此属性，复选框将处于未勾选状态，原生视图在所有语言中都会接收默认语言的值。
 
-`variableRows` 中的每个条目都有一个在列表中唯一的 `id`、原生视图代码读取或发送数据时使用的 `fieldName`、一个 `variableId` 以及一个 `direction`。`variableId`（如 `var_user_age`）是该变量在配置的 `variables` 列表中所对应的 `id`。对于 `toView` 类型的条目，`variableId` 也可以是[元素值、产品值或系统值](flow-custom-element-data#read-element-product-and-system-values-in-the-native-view)，例如 `quiz.selectedOptionTitle`、`plans.selectedProduct.prod_price` 或 `system.platform`。如果 `toVariable` 或 `both` 类型的条目使用了这类 `variableId`，则会触发 `custom_element_row_invalid_variable` 问题。`direction` 的取值如下：
+`variableRows` 的每个条目具有以下属性：
 
-- `toView`: 您的原生视图代码读取该变量。编辑工具将等式显示为 `name = variable`。
-- `toVariable`: 您的原生视图代码向该变量发送值。编辑工具将等式显示为 `variable = name`。
-- `both`: 您的原生视图代码既读取该变量，也向其发送值。编辑工具将等式显示为 `name <-> variable`。
+- `id`：在列表中唯一的 ID。
+- `fieldName`：你的原生视图代码读取或发送的字段名称。
+- `variableId`：对于自定义变量，这是配置中 `variables` 列表里该变量的 `id`，例如 `var_user_age`。在 `toView` 条目中，也可以是[只读值](flow-custom-element-data#read-element-product-and-system-values-in-the-native-view)的 ID，例如 `quiz.selectedOptionTitle`、`plans.selectedProduct.prod_price` 或 `system.platform`。
+- `direction`：以下值之一：
+  - `toView`：你的原生视图代码读取该变量。编辑工具将等式显示为 `name = variable`。
+  - `toVariable`：你的原生视图代码向该变量发送值。编辑工具将等式显示为 `variable = name`。
+  - `both`：你的原生视图代码既读取该变量，也向其发送值。编辑工具将等式显示为 `name <-> variable`。
+
+在 `toVariable` 或 `both` 类型的项目中，`variableId` 不能是只读值的 ID。对于此类 ID，[`flows config validate`](#adapty-flows-config-validate) 会报告问题 `custom_element_row_invalid_variable`。
 
 [付费墙编辑工具](flow-custom-element-data#add-read-only-content-to-the-native-view)中对 [Payload items](flow-custom-element-data#add-read-only-content-to-the-native-view) 和[公式](flow-custom-element-data#read-custom-variables-in-the-native-view)的限制同样适用于 JSON。例如，同一个自定义元素的两个 Payload items 不能同名。发布前，请运行 [`flows config validate`](#adapty-flows-config-validate)：每个问题都会显示对应 Payload item 或公式的路径。
 

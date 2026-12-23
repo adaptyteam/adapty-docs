@@ -229,7 +229,7 @@ on one side, a non-deterministic agent on the other.
 | developer-cli-authentication | — | dev | 10 | api |
 | developer-cli-cowork | how-to | dev | 6 | api |
 | developer-cli-fallbacks | reference | dev | 1 | api |
-| developer-cli-flows | reference | dev | 50 | api |
+| developer-cli-flows | reference | dev | 51 | api |
 | developer-cli-migrations | reference | dev | 11 | api |
 | developer-cli-paywalls | reference | dev | 13 | api |
 | developer-cli-placements | reference | dev | 16 | api |
@@ -330,6 +330,15 @@ Corpus-wide synonyms live in `aliases.md` and are not repeated here.
 | "the agent installed the wrong SDK version" | `adapty-cursor-capacitor` is the only variant that **warns** about this, not the only one exposed to it — corrected 2026-08-11. Capacitor's documented API is the v4 pre-release while an LLM left to itself installs the latest stable 3.x, and the guide says to pin the exact beta. KMP and Unity are v4-beta-only too (`platforms.md`), yet `adapty-cursor-kmp` and `adapty-cursor-unity` contain zero occurrences of `beta` or `4.0.0` — and KMP is worse, because Gradle cannot resolve a pre-release through a version range at all. Treat the silence in those two as a documentation gap, not as evidence the hazard is absent. |
 
 ## Gaps and misses
+
+- **2026-12-23, `validation` in the answer of `flows config update` (`developer-cli-flows`), from backend code and
+  `adapty-cli` 0.51.0:** the check runs after the write and never refuses it, and the exit code stays 0 whatever the result.
+  `valid` is `null` when `checked` is `false`, so a script must require `true`, not look for `false`. The text output drops
+  empty values, so `valid` is missing there; `--json` prints it. The answer lists 50 entries at most, issues first; `total`
+  is the count before that limit. `warnings` holds the `schema_` codes only. `flows config validate` returns the same
+  `schema_` warnings beside the settings that Adapty changes on publish, has no `checked` or `total`, and exits with 1 when
+  `valid` is `false`. The draft write (all layouts) returns no `validation`. Both commands check the shared data and the
+  default layout; only the draft check covers every layout and the products of the flow.
 
 - **2026-12-07, `probe_error` in the `developer-cli-retention-messaging` setup-status table (autolog):** written from the
   accepted feature spec and backend code before the backend release, so verify the field against the live Developer API
