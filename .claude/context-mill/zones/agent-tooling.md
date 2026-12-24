@@ -239,7 +239,8 @@ on one side, a non-deterministic agent on the other.
 | developer-cli-migrations | reference | dev | 11 | api |
 | developer-cli-paywalls | reference | dev | 13 | api |
 | developer-cli-placements | reference | dev | 16 | api |
-| developer-cli-products | reference | dev | 20 | api |
+| developer-cli-products | reference | dev | 23 | api |
+| developer-cli-profiles | reference | dev | 16 | api |
 | developer-cli-quickstart | — | dev | 10 | api |
 | developer-cli-reference | — | dev | 7 | api |
 | developer-cli-refund-saver | reference | dev | 11 | api |
