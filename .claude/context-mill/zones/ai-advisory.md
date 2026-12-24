@@ -49,11 +49,15 @@ The dashboard links into this zone's articles 2 times.
 | autopilot | entry | marketer | 7 | tutorial |
 | growth-advisor-recurring-checks | how-to | marketer | 5 | tutorial |
 | predicted-ltv-and-revenue | — | marketer | 9 | tutorial |
-| predictions-in-ab-tests | — | marketer | 5 | tutorial |
+| predictions-in-ab-tests | — | marketer | 6 | tutorial |
 <!-- /mill:auto -->
 ## Reader jobs
 
 ## Ripple rules
+
+- **The reasons for an empty Predicted P2BB in `predictions-in-ab-tests` move with the P2BB and p-value reasons
+  in `results-and-metrics` and `developer-cli-ab-tests`, added 2026-12-21.** The rule and the article list are in the
+  `ab-tests` zone's ripple rules.
 
 ## Boundaries
 
@@ -85,7 +89,7 @@ forecasts — and a ticket saying only "predictions are wrong" has to be disambi
 | "Needs review on my hypothesis", "who decides the winner" | `autopilot` status table; the result is set through the agent on the user's word (`export-analytics-with-ai`, "When an A/B test ends"). |
 | "forecast how much a cohort will be worth", "how much can I spend on acquisition" | `predicted-ltv-and-revenue`. Predicted LTV is *derived*, not measured: predicted revenue ÷ predicted paying subscribers, over cohorts of paying subscribers only. |
 | "prediction column is empty", "shows a dash", "no forecast for my new app" | `predicted-ltv-and-revenue`. Four distinct causes, and the fix differs: cohort hasn't finished its first renewal period, too few paying subscribers (under 30 are excluded from training), behavior too unusual, or the cohort is older than the selected horizon. New apps get a cross-app fallback applied **per horizon**, so one cohort can mix its own weights and fallback weights. |
-| "predicted winner contradicts the current winner", "yellow highlighted variant", "insufficient data for prediction" | `predictions-in-ab-tests`. Predicted P2BB is a year-ahead forecast, a different number from the test's own observed P2BB (`ab-tests` owns the Bayesian math). Contradiction is flagged, not resolved — it's a signal to keep accumulating. Certainty needs 2 of 3 criteria, one of which is 2 weeks elapsed. |
+| "predicted winner contradicts the current winner", "yellow highlighted variant", "insufficient data for prediction" | `predictions-in-ab-tests`. Predicted P2BB is a year-ahead forecast, a different number from the test's own observed P2BB (`ab-tests` owns the Bayesian math). Contradiction is flagged, not resolved — it's a signal to keep accumulating. Certainty needs 2 of 3 criteria, one of which is 2 weeks elapsed. The hint on **insufficient data** names the reason (added 2026-12-21, backend and dashboard code): more than 20 % of the trials still active, no variant with a P2BB, no purchases, this variant without purchases, not certain, or the prediction unavailable. |
 | "trial vs non-trial test looks wrong", "yearly vs weekly test takes forever" | `predictions-in-ab-tests` — this comparison bias is the reason the forecast exists: observed revenue ignores active trials and long periods that haven't renewed yet. |
 
 ## Gaps and misses

@@ -226,7 +226,7 @@ on one side, a non-deterministic agent on the other.
 | adapty-sdk-integration-skill-react-native | — | dev | 0 | react-native |
 | adapty-sdk-integration-skill-unity | — | dev | 0 | unity |
 | developer-cli | entry | dev | 0 | api |
-| developer-cli-ab-tests | reference | dev | 26 | api |
+| developer-cli-ab-tests | reference | dev | 27 | api |
 | developer-cli-ads-manager | entry | dev | 24 | api |
 | developer-cli-ads-manager-reference | — | dev | 93 | api |
 | developer-cli-ads-manager-skill | — | dev | 10 | api |
