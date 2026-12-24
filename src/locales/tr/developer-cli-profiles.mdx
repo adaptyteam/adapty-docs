@@ -1,0 +1,195 @@
+---
+title: "CLI ile kullanıcı profillerini okuma"
+description: "Adapty CLI ile uygulamanızın kullanıcılarının profillerini terminalden okuyun: tam ID veya e-posta ile profil bulun, en yeni profilleri listeleyin ve bir profilin abonelik durumunu, access level'larını, özel nitelikleri, attribution bilgilerini ve olay geçmişini okuyun."
+metadataTitle: "Geliştirici CLI'da Profiller | Adapty Dokümanları"
+---
+
+Adapty CLI, `adapty profiles` konusu altında uygulamanızın kullanıcılarının [profillerini](profiles-crm) terminalden okur. Bununla şunları yapabilirsiniz:
+
+- Bir profili; profil ID'si, müşteri kullanıcı ID'si, e-posta veya mağaza işlem ID'si ile bulun.
+- Bir uygulamanın en yeni profillerini, ayrıca yalnızca belirli ülkelerdeki profilleri listeleyin.
+- Bir profili okuyun: abonelik durumu, access level'lar, özel özellikler, attribution, entegrasyon ID'leri ve en yeni olaylar.
+
+Bir AI ajanının kullanıcının neden erişimi olmadığını öğrenmesine ya da test satın alımının ardından test kullanıcısının profilini görmesine izin vermek için kullanın. Komutlar, kontrol panelinin **Profiles** bölümünün gösterdiği profilleri okur. Çıktı, [kişisel veriler](#personal-data), [olay](#events) sayısı ve [ülkeler](#countries) konusunda kontrol panelinden farklıdır. Komutlar yalnızca okur: profili değiştirmez.
+
+## Başlamadan önce \{#before-you-start\}
+
+`profiles` konusu, CLI'nin geri kalanıyla aynı kurulum ve giriş adımlarını kullanır. Bunu henüz ayarlamadıysanız, [hızlı başlangıç kılavuzunun](developer-cli-quickstart) 1. ve 2. adımlarını takip edin. Bu konu için CLI sürüm 0.55.0 veya üzeri gereklidir. Sürümünüzü görmek için `adapty --version` komutunu çalıştırın. CLI'yi güncellemek için `npm i -g adapty@latest` komutunu çalıştırın.
+
+Her komut, `--app` parametresinde uygulamanın UUID'sini alır. Bunu bulmak için şunu çalıştırın:
+
+```bash
+adapty apps list
+```
+
+## Profil bulma \{#find-a-profile\}
+
+```bash
+adapty profiles search --app <app-id> --query user@example.com
+```
+
+`--query` tam olarak bir değer alır. Adapty bu değeri sırasıyla profil ID'si, müşteri kullanıcı ID'si, e-posta ve mağaza işlem ID'si olarak deneyerek eşleşme arar. İlk eşleşme sonuç olarak döner. Müşteri kullanıcı ID'si, e-posta ve mağaza işlem ID'si yalnızca aynı harf büyüklüğüyle eşleşir. Değerin bir parçası eşleşme sağlamaz.
+
+Sonuç ya bir profil ya da hiçbir şey döndürür. İki profilin aynı e-postası varsa sonuç bunlardan birini gösterir. Arama, silinmiş bir profili bulamaz. Hiçbir profil eşleşmediğinde CLI şunu gösterir: `No profile matches the query exactly.`
+
+Sonuç, bir [profil listesinin](#list-profiles) alanlarını gösterir. Profilin tamamını okumak için sonuçtaki profil kimliğiyle `profiles get` komutunu çalıştırın.
+
+## Profilleri Listele \{#list-profiles\}
+
+```bash
+adapty profiles list --app <app-id>
+```
+
+Liste, en yeni profilleri önce gösterir ve her komut için bir sayfa döndürür. Bir sayfa varsayılan olarak 20 profil içerir; `--page-size` ile 1 ile 100 arasında bir değer ayarlayabilirsiniz. `--page` ile sayfa seçilir.
+
+Yeni bir profil listede gecikmeli görünebilir. Hemen okumak için `profiles search` veya `profiles get` kullanın.
+
+Liste, silinen profilleri dışarıda bırakır; bu nedenle listenin sonuna gelmeden bir sayfa, `--page-size` değerinden az profil içerebilir ya da hiç profil içermeyebilir. Liste, toplam sayısı 0 olan boş bir sayfada sona erer.
+
+Tablo; profil kimliğini, müşteri kullanıcı kimliğini, e-postayı, IP ülkesini, abonelik durumunu ve her profilin oluşturulma zamanını gösterir. `--json` ile her profilin şu alanları da bulunur:
+
+- `phone_number`, `first_name`, `last_name`, `gender`, `birthday`, `idfa` ve `advertising_id`.
+- `store_country`.
+- `install_date` ve `updated_at`.
+- `total_revenue_usd`, `promotional_offer_used` ve `introductory_offer_used`.
+- `subscription`: `state`, ürünün `name`'i, `price_usd`'si ve `expires_at`'i.
+
+Yalnızca belirli ülkelerdeki profilleri listelemek için büyük harfli ISO 3166-1 alpha-2 kodu (örneğin `US`) ile `--country` ekleyin. Birden fazla ülke için bayrağı tekrarlayın:
+
+```bash
+adapty profiles list --app <app-id> --country US --country DE
+```
+
+Filtre, bir profilin mağaza ülkesiyle eşleşir. Profilin mağaza ülkesi yoksa filtre, IP ülkesiyle eşleşir. Bu nedenle `--country US` ifadesi, farklı bir `ip_country` değerine sahip bir profili de gösterebilir. Bir profilin ülkesi değiştikten sonra filtre, bir süre önceki ülkeyle eşleşmeye devam edebilir.
+
+Adapty, ülke kodu olmayan bir değeri ve küçük harfle yazılmış bir kodu `invalid_value` hatasıyla reddeder.
+
+:::warning
+`--country` ile birlikte toplam sayı ve sayfa sayısı, yalnızca bu ülkelerdeki profilleri değil, uygulamanın tüm profillerini sayar. Bu ülkelerdeki tüm profilleri okumak için, toplam sayısı 0 olan boş bir sayfaya ulaşana kadar sayfaları tek tek okuyun.
+:::
+
+## Profil okuma \{#read-a-profile\}
+
+`--profile` parametresine Adapty profil ID'sini ya da `--customer-user-id` parametresine kendi kullanıcı ID'nizi girin; ikisini birden kullanmayın:
+
+```bash
+adapty profiles get --app <app-id> --customer-user-id <user-id>
+```
+
+Profil, [profil listesi](#list-profiles) alanlarına ek olarak şu alanları içerir:
+
+| Alan | Değer |
+|---|---|
+| `access_levels` | Profilin [access level](access-level)'ları üç liste halinde sunulur: `own` (kendi), `inherited` (bir üst profilden devralınan) ve `shared` (başka bir profille paylaşılan). Her access level'ın `profile_paid_access_level_id`, `paid_access_level_id`, `title`, `activated_at` ve `expires_at` alanları bulunur. `profile_paid_access_level_id`, bu access level'ın ilgili profildeki ID'sidir; `paid_access_level_id` ise uygulamadaki access level'ın ID'sidir. `expires_at` değerinin `null` olması süresiz erişim anlamına gelir. Listeler, sona ermiş access level'ları da içerir: `expires_at` değeri geçmişte kalan bir access level artık erişim sağlamaz. Devralınan bir access level, `null` olabilen `parent_profile_id` alanını; paylaşılan bir access level ise `receiver_profile_id` alanını ekler. |
+| `subscription_commitment` | Aboneliğin taahhüt bilgileri: `will_renew`, `billing_period_number`, `total_billing_periods` ve `expires_at`. Profilde taahhüt yoksa `null` döner. |
+| `custom_attributes` | Profilin [özel nitelikleri](setting-user-attributes#custom-user-attributes); her birinin `name` ve `value` alanları bulunur. |
+| `attribution` | Yüklemenin attribution bilgileri; kaynak, kanal ve kampanya gibi veriler içerir. Profilde attribution yoksa `null` döner. |
+| `integration_ids` | Profilin entegrasyonlardaki ID'leri; örneğin `appsflyer_id` veya `amplitude_user_id`. |
+| `device` | Profilin `os`, `device`, `app_build`, `app_version` ve `adapty_sdk_version` bilgileri. |
+| `is_test_user` | Profil bir test kullanıcısıysa `true` döner. |
+| `events` | Profilin en yeni [event](events)'leri, en yeniden eskiye doğru sıralanır. |
+
+`--json` olmadan CLI, alanları satırlar halinde ve olayları bir tablo olarak gösterir: zaman, olay türü, mağaza ürünü ve işlem kimliği. Değeri olmayan bir alan gösterilmez.
+
+### Etkinlikler \{#events\}
+
+Profil varsayılan olarak en yeni 100 etkinliği içerir. Farklı sayıda etkinlik almak için `--events-limit` parametresini 1 ile 1000 arasında bir değerle kullanın:
+
+```bash
+adapty profiles get --app <app-id> --profile <profile-id> --events-limit 10
+```
+
+Çıktı, profilin limiti aşan etkinliklerinin bulunup bulunmadığını göstermez. Etkinlikler, profilin sanal para birimi işlemlerini de içerir.
+
+## Kişisel veriler \{#personal-data\}
+
+Adapty, varsayılan olarak profilin kişisel verilerini gizler. Bu alanlar çıktıda `null` olarak görünür:
+
+- `email`, `phone_number`, `first_name`, `last_name` ve `birthday`.
+- `idfa` ve `advertising_id`.
+- `integration_ids`'in her bir değeri, yalnızca `profiles get` çıktısında.
+
+Çıktı, hangi `null` değerlerinin gizlendiğini ve hangilerinin boş olduğunu göstermez. Değerleri görmek için `--show-personal-data` ekleyin:
+
+```bash
+adapty profiles get --app <app-id> --customer-user-id <user-id> --show-personal-data
+```
+
+Özel özellikler ve attribution her durumda gösterilir. Kişisel verilere ihtiyaç duyulan görevlerde yalnızca `--show-personal-data` kullanın.
+
+## Ülkeler \{#countries\}
+
+`ip_country` ve `store_country`, `US` gibi ISO 3166-1 alfa-2 kodlarıdır. `--country` parametresi bu kodları kabul eder. Kontrol paneli ülke adlarını gösterir.
+
+## Hız sınırları \{#rate-limits\}
+
+Adapty, her uygulama için çağrı sayısını sınırlar:
+
+| Komut | Her uygulama için 10 saniyedeki çağrı sayısı |
+|---|---|
+| `profiles get` | 10 |
+| `profiles list` | 25 |
+| `profiles search` | 25 |
+
+`profiles get`, `--profile` ve `--customer-user-id` ile birlikte tek bir sınırı paylaşır. `profiles list` ve `profiles search` her birinin ayrı bir sınırı vardır. Adapty ayrıca tüm uygulamaların çağrılarını birlikte de sınırlar. Sınır aşıldığında Adapty, `throttled` hatasını ve beklenmesi gereken süreyi döndürür. CLI bu süre kadar bekler ve komutu toplamda 3 kez denemeye çalışır.
+
+## Hatalar \{#errors\}
+
+| Çıkış kodu | Neden | Ne yapmalı |
+|---|---|---|
+| 2 | CLI, bir bayrak ya da `--profile` ve `--customer-user-id`'nin ikisi birden verildiğinden ya da hiçbirinin verilmediğinden dolayı isteği göndermeden reddetti. | Hata mesajında belirtileni düzeltin. |
+| 3 | Giriş yapmamışsınız ya da oturumunuzun bu uygulamaya erişim yetkisi yok. | `adapty auth login` ile giriş yapın ve uygulama kimliğini `adapty apps list` ile bulun. |
+| 4 | Adapty isteği reddetti. Hata mesajı nedeni açıklar; `--json` ise HTTP durumunu ve `error_code`'u döndürür. | Bkz. [Adapty'den Gelen Mesajlar](#messages-from-adapty). |
+| 5 | CLI, Adapty'ye ulaşamadı. | İnternet bağlantınızı kontrol edin. |
+
+### Adapty'den Gelen Mesajlar \{#messages-from-adapty\}
+
+`--json` ile hata, `error_code` değerini verir:
+
+| `error_code` | Neden | Ne yapmalı |
+|---|---|---|
+| `profile_does_not_exist` | Uygulamada bu profil ID'si veya müşteri kullanıcı ID'siyle eşleşen bir profil yok. Başka bir uygulamaya ait profil ve silinmiş profil aynı hatayı verir. | ID'nin doğru olduğundan ve profilin `--app` içindeki uygulamaya ait olduğundan emin olun. |
+| `invalid_value` | Bir değer geçerli değil: `--country` içindeki ülke kodu veya `null` ya da `0` gibi bir müşteri kullanıcı ID'si. | Hatanın belirttiği değeri düzeltin. |
+| `throttled` | Komut, 3 denemeden sonra [hız sınırını](#rate-limits) aştı. | Bekleyin ve komutu tekrar çalıştırın. |
+
+Adapty ayrıca 1 ile 1000 aralığı dışındaki `--events-limit` değerlerini ve 1 ile 100 aralığı dışındaki `--page-size` değerlerini 4 çıkış koduyla reddeder.
+
+## Komut referansı \{#command-reference\}
+
+Her komut, `adapty apps list` komutundan alınan uygulama UUID'si için `--app` ve [kişisel verileri](#personal-data) göstermek için `--show-personal-data` parametrelerini alır.
+
+### `profiles search`
+
+| Flag | Required | Description |
+|---|---|---|
+| `--query` | Evet | Tam profil ID'si, müşteri kullanıcı ID'si, e-posta veya mağaza işlem ID'si. |
+
+### `profiles list`
+
+| Flag | Zorunlu | Açıklama |
+|---|---|---|
+| `--country` | Hayır | Yalnızca bu mağaza ülkesine sahip profiller veya mağaza ülkesi olmayan profiller için bu IP ülkesine sahip profiller. Büyük harflerle ISO 3166-1 alpha-2 kodu. Birden fazla ülke için flag'i tekrarlayın. |
+| `--page` | Hayır | Sayfa numarası. Varsayılan: 1. |
+| `--page-size` | Hayır | Sayfa başına profil sayısı, 1 ile 100 arasında. Varsayılan: 20. |
+
+### `profiles get`
+
+| Bayrak | Gerekli mi | Açıklama |
+|---|---|---|
+| `--profile` | İkisinden biri | Kullanıcının Adapty profil ID'si. |
+| `--customer-user-id` | İkisinden biri | Kullanıcının kendi ID'niz. |
+| `--events-limit` | Hayır | En yeni etkinliklerin sayısı, 1 ile 1000 arasında. Varsayılan: 100. |
+
+## Bir yapay zeka asistanından çalışma \{#work-from-an-ai-assistant\}
+
+[Adapty MCP sunucusu](adapty-mcp), `profiles_search`, `profiles_list` ve `profiles_get` araçlarıyla aynı okuma işlemlerini sunar. Araçlar, `query`, `countries`, `page`, `page_size`, `profile_id`, `customer_user_id`, `events_limit` ve `show_personal_data` komut bayraklarının değerlerini alır. Komutlarla aynı şekilde çalışırlar; ancak şu farklılıklar vardır:
+
+- **Ülkeler**: `profiles_list` araç, `countries` parametresinde ülke kodlarını liste olarak alır; örneğin `["US", "DE"]`.
+- **Kişisel veriler**: Asistan, kişisel verileri yalnızca isteğiniz gerektirdiğinde sorar.
+- **Kısıtlama**: `throttled` hatasından sonra araçlar çağrıyı yeniden denemez. Hata mesajı ne kadar beklemeniz gerektiğini belirtir.
+
+## Sıradaki adımlar \{#whats-next\}
+
+- [Profiller/CRM](profiles-crm) — kontrol panelindeki profiller.
+- [Profiller nasıl çalışır](how-profiles-work) — Adapty'nin profilleri nasıl oluşturduğu ve bağladığı.
+- [CLI ile sanal para birimlerini yönetme](developer-cli-virtual-currencies#read-the-balances-of-a-user) — bir profilin bakiyelerini ve kredi işlemlerini okuma.
