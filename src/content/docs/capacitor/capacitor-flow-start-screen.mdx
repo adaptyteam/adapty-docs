@@ -8,16 +8,15 @@ Your app can [open a flow on any of its screens](flow-start-screen), not only on
 
 ## Before you start
 
-You need:
+Use **Adapty Capacitor SDK 4.8.0 or later**. Earlier versions open every flow on its first screen.
 
-- **Adapty Capacitor SDK 4.8.0 or later**: Earlier versions open every flow on its first screen.
-- **Named screens**: Give each screen that your app opens a name that says what it shows, such as `Plans`. Use the same name in every flow and A/B test variation of the placement. See [Name the screens](flow-start-screen#name-the-screens).
-- **A new flow version**: After you name the screens and turn on **Send screen shown events**, [publish a new version](builder-save-publish#publish-a-flow) of the flow. A version published before Adapty added this feature always opens on the first screen and sends no screen names.
-- **Send screen shown events**: To return users to the screen where they left onboarding, [turn on the setting](flow-start-screen#turn-on-send-screen-shown-events) in **Flow settings**.
+1. [Give each screen your app opens a descriptive name](flow-start-screen#name-the-screens), such as `Plans`. Use the same name in every flow and A/B test variation of the placement.
+2. To resume onboarding, in **Flow settings**, [turn on **Send screen shown events**](flow-start-screen#turn-on-send-screen-shown-events). Skip this step for a fixed screen.
+3. [Publish a new version](builder-save-publish#publish-a-flow) of the flow. Flow versions you published before Adapty added this feature open on the first screen and send no screen names.
 
 ## Save the last screen each user saw
 
-To return users to the screen where they left onboarding, save the name of each screen as it appears. To open a fixed screen, such as the plans screen, you need only [Pass the screen name to the SDK](#pass-the-screen-name-to-the-sdk).
+To open a fixed screen, such as the plans screen, [pass its name to the SDK](#pass-the-screen-name-to-the-sdk). To resume onboarding, update the saved name each time a screen appears.
 
 With **Send screen shown events** on, your app receives the [custom action](capacitor-handle-paywall-actions#handle-custom-actions) `adapty_screen_shown` each time a screen appears, without a tap. Its one argument, `screen_name`, holds the screen name as a string. Handle this action before your other custom actions, so that the code you wrote for button taps doesn't run on every screen. Save the `screen_name` argument of this action, not the `instanceId` of the [`flow_screen_showed` event](capacitor-flow-screen-views). `instanceId` is the screen ID, and the flow can't open a screen by its ID.
 
@@ -26,8 +25,6 @@ In the examples, `screenKey` is a string your app builds for each combination of
 ```typescript showLineNumbers title="Capacitor"
 const screenKey = `lastScreen.${userId}.${flow.placement.id}.${flow.variationId}`; // userId: your app's user ID
 ```
-
-When the user completes onboarding, remove the saved name, so the next visit opens on the first screen. For example, remove it after a successful purchase, or when your app marks onboarding as done after the flow closes: `removeScreenName(screenKey); // your function, e.g. with Capacitor Preferences`. Don't remove it in your `onAnalytics` handler for `flow_screen_showed`: the flow sends `adapty_screen_shown` right after that event, and your handler saves the name again.
 
 Add a branch for `adapty_screen_shown` to your `onCustomAction` handler. Keep the handler synchronous: an `async` handler returns a Promise, which closes the flow. Set the handlers on the `view` that [`createFlowView`](#pass-the-screen-name-to-the-sdk) returns, before you call `view.present()`:
 
@@ -45,9 +42,21 @@ const unsubscribe = await view.setEventHandlers({
 });
 ```
 
+When the user completes onboarding, remove the saved name, so the next visit opens on the first screen. For example, remove it after a successful purchase, or when your app marks onboarding as done after the flow closes: `removeScreenName(screenKey); // your function, e.g. with Capacitor Preferences`. Don't remove it in your `onAnalytics` handler for `flow_screen_showed`: the flow sends `adapty_screen_shown` right after that event, and your handler saves the name again.
+
 ## Pass the screen name to the SDK
 
-To open the flow on a specific screen, pass the `startPayload` parameter to `createFlowView`. It's an object with the key `screen_name`, whose value is the screen name as a string. To also [set variables when the flow opens](flow-app-values#pass-values-when-the-flow-opens), add the `variables` key to the same object. To open a fixed screen, pass its name, such as `{ screen_name: 'Plans' }`. To return users to the screen where they left onboarding, pass the name your app saved. To open the first screen, leave `startPayload` out or pass `undefined`: `null` fails with `encodingFailed`.
+[Fetch the flow](capacitor-get-pb-paywalls#fetch-flowpaywall) and pass it as `flow`. When you create the flow view, include `startPayload` in the second argument of `createFlowView`.
+
+### Open a fixed screen
+
+To open the `Plans` screen, pass `{ screen_name: 'Plans' }` as `startPayload`. Replace `Plans` with the [screen name from the Flow & Paywall Builder](flow-start-screen#copy-a-screen-name).
+
+### Resume onboarding
+
+Before you create the flow view, read the saved screen name with the `screenKey` from your action handler. Pass the name as `screen_name` in `startPayload`. The flow opens on its first screen if your app has no saved name.
+
+If you pass neither a screen name nor variable values, omit `startPayload` or pass `undefined`. The SDK rejects `null` with `encodingFailed`.
 
 ```typescript showLineNumbers title="Capacitor"
 import { createFlowView } from '@adapty/capacitor';
@@ -66,9 +75,16 @@ try {
 }
 ```
 
-<FlowStartScreenFallback />
+### Set variables when the flow opens
+
+When users resume onboarding, the flow doesn't restore custom variables or quiz answers. To [set custom variables when the flow opens](capacitor-flow-custom-tags#pass-values-when-the-flow-opens), pass their names and values under `variables` in `startPayload`.
+
+- To open a specific screen with these values, include `screen_name` alongside `variables`.
+- To open the flow on its first screen with these values, omit `screen_name`.
 
 ## Verify the start screen
+
+<FlowStartScreenFallback />
 
 Open the flow with the screen name. If it opens on its first screen, make sure that:
 
