@@ -11,9 +11,9 @@ metadataTitle: "Play a Rive animation on a flow screen | React Native SDK | Adap
 - Update your app to Adapty React Native SDK 4.4 or later. Earlier SDK versions show the [fallback content](flow-custom-elements#set-fallback-content) for every custom element.
 - Set up your app to [fetch](react-native-get-pb-paywalls) and [display](react-native-present-paywalls) flows.
 - Set up the native code of your app for custom elements, as in the [React Native guide](react-native-flow-custom-elements#before-you-start).
-- On iOS, add the Rive runtime to your app as a Swift package. In Xcode, open the `.xcworkspace` of your app, select **File** > **Add Package Dependencies**, and enter `https://github.com/rive-app/rive-ios.git`. Add the `RiveRuntime` product to the target of your app in the app project, not to a target of the `Pods` project. The code in this recipe was tested with version 6.32.1 of the runtime. The code uses the legacy API of the runtime (`RiveViewModel`). This version marks the legacy API as deprecated, so Xcode shows deprecation warnings. If your app uses `rive-react-native`, skip this step: that package already adds the Rive runtime to your app.
+- On iOS, add the Rive runtime to your app. If your app uses `@rive-app/react-native` or `rive-react-native`, the package already adds a Rive runtime: don't add a second one. The code in this recipe was tested with version 6.32.1 of the runtime, not with the version that these packages add. Otherwise, add the runtime as a Swift package. In Xcode, open the `.xcworkspace` of your app, select **File** > **Add Package Dependencies**, and enter `https://github.com/rive-app/rive-ios.git`. Add the `RiveRuntime` product to the target of your app in the app project, not to a target of the `Pods` project. The code uses the legacy API of the runtime (`RiveViewModel`), because the new API of the runtime plays only state machines, and this recipe also plays an animation by its name. Version 6.32.1 marks the legacy API as deprecated, so Xcode shows deprecation warnings. The warnings don't stop the build.
 - On Android, [add the Adapty UI library](react-native-flow-custom-elements#add-the-adapty-ui-library) to your app module. The animation view in this recipe is an Android `View`, so it needs no Jetpack Compose setup.
-- On Android, add the Rive runtime to the dependencies of your app module, from `app.rive:rive-android`:
+- On Android, add the Rive runtime to the dependencies of your app module, from `app.rive:rive-android`. If your app uses `@rive-app/react-native` or `rive-react-native`, use the version of `app.rive:rive-android` that the package uses, not the version in this example:
 
   ```groovy showLineNumbers title="android/app/build.gradle"
   dependencies {
@@ -21,7 +21,7 @@ metadataTitle: "Play a Rive animation on a flow screen | React Native SDK | Adap
   }
   ```
 
-  The code in this recipe was tested with version 11.17.2 of the runtime. This version needs `compileSdk` 36 or later and Android Gradle plugin 8.9.1 or later. The code uses `RiveAnimationView`. This version marks it as deprecated, so the build shows deprecation warnings. If your app uses `rive-react-native`, add the version of `app.rive:rive-android` that the package uses.
+  The code in this recipe was tested with version 11.17.2 of the runtime. This version needs `compileSdk` 36 or later and Android Gradle plugin 8.9.1 or later. The code uses `RiveAnimationView`, because the new API of the runtime works only with Jetpack Compose, and the view in this recipe is an Android `View` that also works from Java. Version 11.17.2 marks `RiveAnimationView` as deprecated, so the build shows deprecation warnings.
 
 <CustomElementRiveAnimationFile />
 
@@ -31,7 +31,7 @@ metadataTitle: "Play a Rive animation on a flow screen | React Native SDK | Adap
 
 ## 2. Create the animation view
 
-Create a native view for each platform: a SwiftUI view for iOS, and an Android `View` for Android. Each view downloads the animation file and plays the animation.
+Create a native view for each platform: a SwiftUI view for iOS, and an Android `View` for Android.
 
 <CustomElementRiveView />
 
@@ -76,7 +76,7 @@ struct RiveAnimationView: View {
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
 
         let model = RiveModel(riveFile: try RiveFile(data: data, loadCdn: true))
-        // check the names here: a wrong name throws, and the poster stays
+        // verify the names here: a wrong name throws, and the poster stays
         if artboard.isEmpty {
             try model.setArtboard()
         } else {
@@ -142,7 +142,10 @@ class RiveAnimationLayout(
 
         thread {
             val file = try {
-                URL(newUrl).openStream().use { it.readBytes() }
+                val connection = URL(newUrl).openConnection()
+                connection.connectTimeout = 15_000 // without timeouts, a stalled download never ends
+                connection.readTimeout = 15_000
+                connection.getInputStream().use { it.readBytes() }
             } catch (e: IOException) {
                 return@thread // no file: the poster stays
             }
@@ -153,7 +156,7 @@ class RiveAnimationLayout(
     private fun play(file: ByteArray, artboard: String?, animation: String?) {
         val riveView = RiveAnimationView(context, null)
         try {
-            // a null name plays the default artboard or animation of the file
+            // no artboard name: the default artboard. No animation name: its first animation and its first state machine
             riveView.setRiveBytes(file, artboardName = artboard, animationName = animation)
         } catch (e: RiveException) {
             return // not a Rive file, or no artboard or animation with this name: the poster stays
@@ -164,7 +167,7 @@ class RiveAnimationLayout(
 }
 ```
 
-The view that the `imageView` method of the custom element context returns stretches the poster to the size of the custom element. For this reason, step 1 sets a **Fixed** width and a **Fixed** height for a custom element with a poster.
+The `imageView` method of the custom element context returns a view that stretches the poster to the size of the custom element. For this reason, a custom element with a poster needs a **Fixed** width and a **Fixed** height, as in [step 1](#1-add-the-custom-element-to-the-screen).
 
 </TabItem>
 </Tabs>
@@ -234,7 +237,7 @@ Rive.init(this) // start the Rive runtime before the first animation view
 AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
 ```
 
-The resolver in the React Native guide takes a `Context`, so the guide sets it with `CustomElementsResolver(this)`. The resolver of this recipe takes no parameters, so set it with `CustomElementsResolver()`.
+If you copied the whole resolver of this recipe, set it with `CustomElementsResolver()`: this resolver takes no parameters. If you added the highlighted lines to the resolver from the React Native guide, keep `CustomElementsResolver(this)`: that resolver takes a `Context`.
 
 </TabItem>
 </Tabs>

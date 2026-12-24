@@ -18,7 +18,7 @@ metadataTitle: "Play a Rive animation on a flow screen | Android SDK | Adapty Do
   }
   ```
 
-  The code in this recipe was tested with version 11.17.2 of the runtime. This version needs `compileSdk` 36 or later and Android Gradle plugin 8.9.1 or later. The code uses `RiveAnimationView`. This version marks it as deprecated, so the build shows deprecation warnings.
+  The code in this recipe was tested with version 11.17.2 of the runtime. This version needs `compileSdk` 36 or later and Android Gradle plugin 8.9.1 or later. The code uses `RiveAnimationView`, because the new API of the runtime works only with Jetpack Compose, and the view in this recipe is an Android `View` that also works from Java. Version 11.17.2 marks `RiveAnimationView` as deprecated, so the build shows deprecation warnings.
 
 <CustomElementRiveAnimationFile />
 
@@ -28,7 +28,7 @@ metadataTitle: "Play a Rive animation on a flow screen | Android SDK | Adapty Do
 
 ## 2. Create the animation view
 
-Create an Android `View` that downloads the animation file and plays the animation.
+Create an Android `View` that plays the animation.
 
 <CustomElementRiveView />
 
@@ -70,7 +70,10 @@ class RiveAnimationLayout(
 
         thread {
             val file = try {
-                URL(newUrl).openStream().use { it.readBytes() }
+                val connection = URL(newUrl).openConnection()
+                connection.connectTimeout = 15_000 // without timeouts, a stalled download never ends
+                connection.readTimeout = 15_000
+                connection.getInputStream().use { it.readBytes() }
             } catch (e: IOException) {
                 return@thread // no file: the poster stays
             }
@@ -81,7 +84,7 @@ class RiveAnimationLayout(
     private fun play(file: ByteArray, artboard: String?, animation: String?) {
         val riveView = RiveAnimationView(context, null)
         try {
-            // a null name plays the default artboard or animation of the file
+            // no artboard name: the default artboard. No animation name: its first animation and its first state machine
             riveView.setRiveBytes(file, artboardName = artboard, animationName = animation)
         } catch (e: RiveException) {
             return // not a Rive file, or no artboard or animation with this name: the poster stays
@@ -108,6 +111,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
+import java.net.URLConnection;
 
 public class RiveAnimationLayout extends FrameLayout {
     private String url = "";
@@ -139,13 +143,18 @@ public class RiveAnimationLayout extends FrameLayout {
 
         new Thread(() -> {
             byte[] file;
-            try (InputStream input = new URL(fileUrl).openStream()) {
-                ByteArrayOutputStream output = new ByteArrayOutputStream();
-                byte[] buffer = new byte[8192];
-                for (int count = input.read(buffer); count != -1; count = input.read(buffer)) {
-                    output.write(buffer, 0, count);
+            try {
+                URLConnection connection = new URL(fileUrl).openConnection();
+                connection.setConnectTimeout(15000); // without timeouts, a stalled download never ends
+                connection.setReadTimeout(15000);
+                try (InputStream input = connection.getInputStream()) {
+                    ByteArrayOutputStream output = new ByteArrayOutputStream();
+                    byte[] buffer = new byte[8192];
+                    for (int count = input.read(buffer); count != -1; count = input.read(buffer)) {
+                        output.write(buffer, 0, count);
+                    }
+                    file = output.toByteArray();
                 }
-                file = output.toByteArray();
             } catch (IOException e) {
                 return; // no file: the poster stays
             }
@@ -160,7 +169,7 @@ public class RiveAnimationLayout extends FrameLayout {
     private void play(byte[] file, String artboard, String animation) {
         RiveAnimationView riveView = new RiveAnimationView(getContext(), null);
         try {
-            // a null name plays the default artboard or animation of the file
+            // no artboard name: the default artboard. No animation name: its first animation and its first state machine
             riveView.setRiveBytes(file, artboard, animation, null, true, false, Fit.CONTAIN, Alignment.CENTER, Loop.AUTO);
         } catch (Exception e) {
             return; // not a Rive file, or no artboard or animation with this name: the poster stays
@@ -181,7 +190,7 @@ public class RiveAnimationLayout extends FrameLayout {
 </TabItem>
 </Tabs>
 
-The view that the `imageView` method of the custom element context returns stretches the poster to the size of the custom element. For this reason, step 1 sets a **Fixed** width and a **Fixed** height for a custom element with a poster.
+The `imageView` method of the custom element context returns a view that stretches the poster to the size of the custom element. For this reason, a custom element with a poster needs a **Fixed** width and a **Fixed** height, as in [step 1](#1-add-the-custom-element-to-the-screen).
 
 ## 3. Match the view to the custom element
 
