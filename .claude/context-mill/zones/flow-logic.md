@@ -1350,8 +1350,12 @@ findings of test app builds. Its entries say "review" or "build" where the fact 
   to add the package `https://github.com/rive-app/rive-ios.git` with its `RiveRuntime` product in
   Xcode, and the Unity page declares the same package in a dependency file. Don't copy the CocoaPods
   line of the Lottie recipes to a Rive page. Build facts behind the target sentences:
-  - **React Native.** The package goes to the target of the app in the app project, inside the
-    `.xcworkspace`, not to the `Pods` project. A second `pod install` keeps it.
+  - **React Native.** The package goes to the target of the app in the app project. In a CocoaPods app
+    this project is inside the `.xcworkspace`, next to the `Pods` project, and a second `pod install`
+    keeps the package. An app on React Native's SPM integration (the default for new apps since React
+    Native 0.89) has no Pods, and the reader opens the `.xcodeproj`. Such an app was built with the
+    recipe code and the package, and `npx react-native spm` keeps the package. It wasn't run: the runs
+    on a simulator are of the CocoaPods app.
   - **Capacitor.** The package goes to the `App` target of `ios/App/App.xcodeproj`, not to
     `CapApp-SPM/Package.swift`, which Capacitor generates again. `npx cap sync` keeps it.
   - **Flutter.** The package goes to the `Runner` target. The Flutter template adds the Adapty SDK
@@ -1400,10 +1404,8 @@ findings of test app builds. Its entries say "review" or "build" where the fact 
     don't say it.
   - **React Native template.** The 0.89.1 template ends the launch method as the 0.88 one does, so the
     guide names no template version since this pass.
-  - **Open, outside the recipes.** The React Native installation page says that new apps use the
-    Swift Package Manager integration of React Native by default, and the app that the 0.89.1 template
-    created has a Podfile. The Compose snippet of the Flutter guide shows Kotlin plugin 2.1.0 as its
-    example, and the Flutter 3.50.4 template has 2.4.20.
+  - **Open, outside the recipes.** The Compose snippet of the Flutter guide shows Kotlin plugin 2.1.0
+    as its example, and the Flutter 3.50.4 template has 2.4.20.
 - **SDK versions of the other platforms (2026-12-24).** The latest React Native, Flutter and Capacitor
   SDKs (4.8.0) wrap the native SDK versions that ran the recipe code. The latest Kotlin Multiplatform
   SDK (4.6.0) wraps earlier native versions (iOS 4.6.1, Android 4.6.0). The recipe code builds and runs
