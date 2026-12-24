@@ -8,16 +8,15 @@ Votre application peut [ouvrir un flow sur n'importe lequel de ses écrans](flow
 
 ## Avant de commencer \{#before-you-start\}
 
-Vous avez besoin :
+Utilisez **Adapty Capacitor SDK 4.8.0 ou version ultérieure**. Les versions antérieures ouvrent chaque flow sur son premier écran.
 
-- **Adapty Capacitor SDK 4.8.0 ou version ultérieure** : Les versions antérieures ouvrent chaque flow sur son premier écran.
-- **Écrans nommés** : Donnez à chaque écran que votre application ouvre un nom qui décrit son contenu, par exemple `Plans`. Utilisez le même nom dans chaque flow et chaque variante de test A/B du placement. Voir [Nommer les écrans](flow-start-screen#name-the-screens).
-- **Une nouvelle version du flow** : Après avoir nommé les écrans et activé **Send screen shown events**, [publiez une nouvelle version](builder-save-publish#publish-a-flow) du flow. Une version publiée avant qu'Adapty n'ajoute cette fonctionnalité s'ouvre toujours sur le premier écran et n'envoie aucun nom d'écran.
-- **Send screen shown events** : Pour ramener les utilisateurs à l'écran où ils ont quitté l'onboarding, [activez le paramètre](flow-start-screen#turn-on-send-screen-shown-events) dans **Flow settings**.
+1. [Donnez à chaque écran que votre application ouvre un nom descriptif](flow-start-screen#name-the-screens), par exemple `Plans`. Utilisez le même nom dans chaque flow et chaque variante de test A/B du placement.
+2. Pour reprendre l'onboarding, dans **Flow settings**, [activez **Send screen shown events**](flow-start-screen#turn-on-send-screen-shown-events). Ignorez cette étape pour un écran fixe.
+3. [Publiez une nouvelle version](builder-save-publish#publish-a-flow) du flow. Les versions publiées avant qu'Adapty n'ajoute cette fonctionnalité s'ouvrent sur le premier écran et n'envoient aucun nom d'écran.
 
-## Enregistrer le dernier écran vu par l'utilisateur \{#save-the-last-screen-each-user-saw\}
+## Sauvegarder le dernier écran vu par l'utilisateur \{#save-the-last-screen-each-user-saw\}
 
-Pour ramener les utilisateurs à l'écran où ils avaient quitté l'onboarding, enregistrez le nom de chaque écran au fur et à mesure qu'il apparaît. Pour ouvrir un écran fixe, comme l'écran des plans, il suffit de [Passer le nom de l'écran au SDK](#pass-the-screen-name-to-the-sdk).
+Pour ouvrir un écran fixe, comme l'écran des abonnements, [passez son nom au SDK](#pass-the-screen-name-to-the-sdk). Pour reprendre l'onboarding là où l'utilisateur s'est arrêté, mettez à jour le nom sauvegardé à chaque fois qu'un écran s'affiche.
 
 Avec **Send screen shown events** activé, votre application reçoit l'[action personnalisée](capacitor-handle-paywall-actions#handle-custom-actions) `adapty_screen_shown` à chaque fois qu'un écran apparaît, sans qu'aucun appui ne soit nécessaire. Son unique argument, `screen_name`, contient le nom de l'écran sous forme de chaîne de caractères. Traitez cette action avant vos autres actions personnalisées, afin que le code que vous avez écrit pour les appuis sur les boutons ne s'exécute pas à chaque écran. Enregistrez l'argument `screen_name` de cette action, et non l'`instanceId` de l'[événement `flow_screen_showed`](capacitor-flow-screen-views). `instanceId` correspond à l'identifiant de l'écran, et le flow ne peut pas ouvrir un écran à partir de son identifiant.
 
@@ -26,8 +25,6 @@ Dans les exemples, `screenKey` est une chaîne que votre application construit p
 ```typescript showLineNumbers title="Capacitor"
 const screenKey = `lastScreen.${userId}.${flow.placement.id}.${flow.variationId}`; // userId: your app's user ID
 ```
-
-Lorsque l'utilisateur termine l'onboarding, supprimez le nom sauvegardé, afin que la prochaine visite s'ouvre sur le premier écran. Par exemple, supprimez-le après un achat réussi, ou lorsque votre application marque l'onboarding comme terminé après la fermeture du flow : `removeScreenName(screenKey); // votre fonction, par ex. avec Capacitor Preferences`. Ne le supprimez pas dans votre gestionnaire `onAnalytics` pour `flow_screen_showed` : le flow envoie `adapty_screen_shown` juste après cet événement, et votre gestionnaire sauvegarde à nouveau le nom.
 
 Ajoutez une branche pour `adapty_screen_shown` dans votre gestionnaire `onCustomAction`. Gardez le gestionnaire synchrone : un gestionnaire `async` retourne une Promise, ce qui ferme le flow. Définissez les gestionnaires sur le `view` que [`createFlowView`](#pass-the-screen-name-to-the-sdk) retourne, avant d'appeler `view.present()` :
 
@@ -45,9 +42,21 @@ const unsubscribe = await view.setEventHandlers({
 });
 ```
 
-## Passer le nom de l'écran au SDK \{#pass-the-screen-name-to-the-sdk\}
+Lorsque l'utilisateur termine l'onboarding, supprimez le nom sauvegardé, afin que la prochaine visite s'ouvre sur le premier écran. Par exemple, supprimez-le après un achat réussi, ou lorsque votre application marque l'onboarding comme terminé après la fermeture du flow : `removeScreenName(screenKey); // votre fonction, par ex. avec Capacitor Preferences`. Ne le supprimez pas dans votre gestionnaire `onAnalytics` pour `flow_screen_showed` : le flow envoie `adapty_screen_shown` juste après cet événement, et votre gestionnaire sauvegarde à nouveau le nom.
 
-Pour ouvrir le flow sur un écran spécifique, passez le paramètre `startPayload` à `createFlowView`. C'est un objet avec une seule clé, `screen_name`, dont la valeur est le nom de l'écran sous forme de chaîne. Pour ouvrir un écran fixe, passez son nom, par exemple `{ screen_name: 'Plans' }`. Pour ramener les utilisateurs à l'écran où ils avaient quitté l'onboarding, passez le nom que votre application a enregistré. Pour ouvrir le premier écran, omettez `startPayload` ou passez `undefined` : `null` échoue avec `encodingFailed`.
+## Transmettre le nom de l'écran au SDK \{#pass-the-screen-name-to-the-sdk\}
+
+[Récupérez le flow](capacitor-get-pb-paywalls#fetch-flowpaywall) et transmettez-le en tant que `flow`. Lors de la création de la vue du flow, incluez `startPayload` dans le deuxième argument de `createFlowView`.
+
+### Ouvrir un écran spécifique \{#open-a-fixed-screen\}
+
+Pour ouvrir l'écran `Plans`, passez `{ screen_name: 'Plans' }` comme `startPayload`. Remplacez `Plans` par le [nom d'écran depuis le Flow & Paywall Builder](flow-start-screen#copy-a-screen-name).
+
+### Reprendre un onboarding \{#resume-onboarding\}
+
+Avant de créer la vue du flow, lisez le nom d'écran enregistré avec la `screenKey` depuis votre gestionnaire d'action. Passez ce nom dans `screen_name` au sein de `startPayload`. Le flow s'ouvre sur son premier écran si votre application n'a pas de nom enregistré.
+
+Si vous ne passez ni nom d'écran ni valeurs de variables, omettez `startPayload` ou passez `undefined`. Le SDK rejette `null` avec `encodingFailed`.
 
 ```typescript showLineNumbers title="Capacitor"
 
@@ -65,16 +74,23 @@ try {
 }
 ```
 
-<FlowStartScreenFallback />
+### Définir des variables à l'ouverture du flow \{#set-variables-when-the-flow-opens\}
+
+Lorsque les utilisateurs reprennent un onboarding, le flow ne restaure pas les variables personnalisées ni les réponses aux quiz. Pour [définir des variables personnalisées à l'ouverture du flow](capacitor-flow-custom-tags#pass-values-when-the-flow-opens), passez leurs noms et valeurs sous `variables` dans `startPayload`.
+
+- Pour ouvrir un écran spécifique avec ces valeurs, incluez `screen_name` en plus de `variables`.
+- Pour ouvrir le flow sur son premier écran avec ces valeurs, omettez `screen_name`.
 
 ## Vérifier l'écran de démarrage \{#verify-the-start-screen\}
 
-Ouvrez le flow avec le nom d'écran. S'il s'ouvre sur son premier écran, vérifiez que :
+<FlowStartScreenFallback />
 
-- Le nom dans votre app correspond exactement à celui dans le builder. Copiez-le avec **Copy name**.
+Ouvrez le flow avec le nom de l'écran. S'il s'ouvre sur son premier écran, vérifiez que :
+
+- Le nom dans votre application correspond exactement à celui du builder. Copiez-le avec **Copy name**.
 - Vous avez publié une nouvelle version du flow après avoir nommé l'écran.
-- Le flow ou la variante du test A/B que reçoit l'utilisateur contient un écran avec ce nom.
+- Le flow ou la variante du test A/B que reçoit l'utilisateur contient un écran portant ce nom.
 
-Avec **Send screen shown events** activé, la première action `adapty_screen_shown` après l'ouverture du flow porte le nom de l'écran sur lequel le flow s'est ouvert. Pour détecter un nom qui ne correspond à aucun écran, comparez-le avec celui transmis par votre app et journalisez toute divergence.
+Avec **Send screen shown events** activé, la première action `adapty_screen_shown` après l'ouverture du flow porte le nom de l'écran sur lequel le flow s'est ouvert. Pour détecter un nom qu'aucun écran ne possède, comparez-le avec le nom transmis par votre application et enregistrez toute différence.
 
 Lorsque le flow s'ouvre sur un écran ultérieur, les écrans précédents n'apparaissent pas et leurs actions ne s'exécutent pas. Les visites qui démarrent sur un écran ultérieur n'ajoutent aucune vue du flow aux [métriques de flow](flow-start-screen#how-flow-metrics-count-these-visits). Avant de publier l'application, vérifiez [ce qui change lorsque le flow s'ouvre sur un écran ultérieur](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen), surtout si des écrans ultérieurs lisent des réponses ou des variables des écrans précédents.

@@ -137,9 +137,9 @@ adapty placements update --app <app-id> <placement-id> --title "Main" --develope
 `placements update` はオーディエンスリスト全体を置き換えます。A/B テストを実行中のオーディエンスも対象です。実行中のテストを維持するには、`placements get` からそのエントリをコピーして、`ab_test_id` と `segment_ids` を変更せずに `--audiences` にそのまま含めてください。エントリを削除または置き換えると、勝者なしでテストが停止します。エントリを別のセグメントに移動するとテストが再開され、別のオーディエンスに `ab_test_id` を指定するとそこでテストが開始されます。優先順位だけを変更した場合はテストが継続されます。これらのケースについて CLI は警告を表示しません。
 :::
 
-クロスプレースメント A/B テスト エントリ（`cross_ab_test`、`flow_cross_ab_test`）は読み取り専用です。API は書き込み時にそれらを無視し、保存済みの値を維持します。
+クロスプレースメントA/B テストエントリ（`cross_ab_test`、`flow_cross_ab_test`）は読み取り専用です。APIは書き込み時にこれらを無視し、保存済みの値を維持します。テストの各バリアントが何を表示するかを確認するには、エントリの `ab_test_id` を [`adapty cross-ab-tests get`](developer-cli-ab-tests#read-crossplacement-tests) に渡してください。
 
-プレースメントのコンテンツタイプは作成時に固定されるため、`placements update` でペイウォールのプレースメントをフローに切り替えたり、その逆を行ったりすることはできません。フロー専用のプレースメントを作成してください — [フロー用の新しいプレースメントを作成する](migrate-to-flows#create-a-new-placement-for-your-flow)をご覧ください。
+プレースメントのコンテンツタイプは作成時に固定されるため、`placements update` でペイウォールプレースメントをフローに切り替えたり、その逆の操作を行ったりすることはできません。フローは専用のプレースメントから配信してください。詳しくは[フロー用の新しいプレースメントを作成する](migrate-to-flows#create-a-new-placement-for-your-flow)をご覧ください。
 
 CLIはリクエストを送信する前にすべてのエントリを確認します。`content_type` が不明または欠落しているエントリ、あるいはその `content_type` が必要とするIDが不足しているエントリは、コード2で終了し、何も送信されません。CLIが認識できない `content_type` の場合、`this CLI does not know this audience kind; update the CLI` と表示されます。エントリが `placements get` から取得されたものであれば、エントリを削除するのではなくCLIをアップデートしてください。そのエントリは実行中のA/B テストである可能性があります。
 
@@ -297,7 +297,39 @@ adapty placements metrics get --app <app-id> <placement-id> --type paywall --bas
   --date-from 2026-09-01 --date-to 2026-10-21 --date-type purchase_date --depth 3
 ```
 
-A/B テスト全体の合計を確認するには、オーディエンス（`--based-on audience`）でツリーを分割し、A/B テストの行を参照してください。その行に表示されるユーザー数（`unique_profiles_views` など）は、各バリアントの合計より少ない場合があります。両方のバリアントを見たユーザーは各バリアントでそれぞれカウントされますが、合計では1回のみカウントされます。
+A/B テスト全体の合計を確認するには、オーディエンスでツリーを分割し（`--based-on audience`）、A/B テストの行を参照してください。その行のユーザー数（`unique_profiles_views` など）は、バリアントの合計より少ない場合があります。両方のバリアントを見たユーザーは各バリアントでカウントされますが、合計では1回のみカウントされます。
+
+#### A/B テストバリアントのP2BBと予測P2BB \{#p2bb-and-predicted-p2bb-of-ab-test-variants\}
+
+A/B テストバリアントのP2BBを確認するには、`placements metrics get` に `--json` を追加してください。テストの種類に応じて、各バリアントの出力には以下の値が含まれます。
+
+| 値 | プロパティ | 理由コード | テスト |
+|---|---|---|---|
+| ウェイト | `weight` | なし | すべて |
+| [最良である確率](results-and-metrics#probability-to-be-best) (P2BB) | `probability` | `probability_reason` | フローテストおよび[クロスプレースメント](ab-test-types)ペイウォールテスト |
+| 1K視聴者あたりの収益 | `average_per_1000` | なし | フローテストおよびクロスプレースメントペイウォールテスト |
+| 予測区間の端点 | `low_boundary`, `upper_boundary` | なし | フローテストおよびクロスプレースメントペイウォールテスト |
+| p値 | `p_value` | `p_value_reason` | フローテスト |
+| 予測P2BB | `predicted_probability` | `predicted_probability_reason` | クロスプレースメントペイウォールテスト |
+
+デフォルト出力と `--csv` にはこれらの値は表示されません。
+
+これらの値のうち、通常のペイウォールテストのバリアントには weight のみが含まれます。P2BB を確認するには、[`ab-tests metrics total`](developer-cli-ab-tests#ab-tests-metrics-total) を使用してください。
+
+P2BB、p-value、または予測 P2BB が空の場合、値は `0` ではなく `null` になり、その理由コードに原因が示されます。値が空でない場合、理由コードは `null` になります。A/B テストなしで実行されるフローの `weight`、`probability`、`p_value` はすべて `null` となり、理由コードもありません。これは比較対象となる別のバリアントが存在しないためです。
+
+P2BB および p 値のコードについては、[値が空になる理由](developer-cli-ab-tests#why-a-value-is-empty)を参照してください。
+
+| 予測P2BBコード | 予測P2BBが空になる理由 |
+|---|---|
+| `nothing_to_compare` | テストのどのバリアントにもP2BBがないため、予測するものがありません。 |
+| `trials_active` | テスト内のトライアルの20%以上がまだアクティブです。 |
+| `no_purchases` | テストに予測の元となる購入がありません。 |
+| `arm_without_purchases` | テストには予測がありますが、このバリアントには購入がありません。 |
+| `not_certain` | 予測が[確実性の基準](predictions-in-ab-tests#model-accuracy-and-certainty)を満たしていません。 |
+| `unavailable` | Adaptyが予測を取得できませんでした。後でもう一度お試しください。 |
+
+Adapty can add codes. Make your scripts accept codes that aren't in this table.
 
 ## セグメント \{#segments\}
 

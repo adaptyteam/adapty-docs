@@ -121,6 +121,25 @@ events (builder and transformer code, 2026-11-17). The docs don't mention `sendA
 The callback has no return channel except React Native/Capacitor's `EventHandlerResult` boolean, which
 only closes the view (`jscore` `src/ui-builder/types.ts:27`).
 
+**Added 2026-12-22, seen on the iOS simulator and the Android emulator; builder change in production
+since 2026-12-23:** `flow_screen_showed` gains a `screen_name` param, the
+screen name from the builder's **Screens** panel (the same value the flow config keeps as the screen's
+name). The builder compiles it into every screen's event whatever **Send screen shown events** is;
+that setting governs only the `adapty_screen_shown` custom action. No SDK change: every first-v4 tag
+forwards extra params to the callback (iOS 4.0.0 `AdaptyUIStateActionHandler.swift:434-437`, Android
+4.0.0 `FlowReducer.kt:354-368`). A flow version published before the builder change sends the event
+without it. Adapty's own flow metrics keep grouping screen rows by screen ID, so the docs tell readers
+to key funnels on `instanceId` and treat `screen_name` as a label (a rename changes it). The value is
+the same normalized name that the `adapty_screen_shown` action sends and that the app passes as
+`screen_name` to open a flow on a screen, so the docs let an app resume from the last
+`flow_screen_showed` with **Send screen shown events** off. The 7 screen-views samples read it. Checked in
+host apps on iOS SDK 4.8.0 and Android SDK 4.8.1 and 4.0.0, with the setting on and off.
+
+**Corrected 2026-12-22** (section 2a said that each SDK forwards the map untouched): from 4.4.0, iOS and
+Android remove `isBackendEvent` and `isCustomerEvent` before the callback of the app gets the map (iOS
+`AdaptyUIActionHandler.swift`, Android `FlowReducer.kt`, `analyticsRoutingFlags`). iOS 4.3.2 and Android
+4.3.4 still pass both flags.
+
 **3. Everything the SDK does not own** — which in this zone is most of the interesting behaviour,
 because the flow is dashboard-authored data that the SDK only renders. Adapty's backend owns
 (closed-source, not citable here — confirm with the product team; checked against backend code):

@@ -40,26 +40,22 @@ adapty products get --app <app-id> <product-id>
 
 ### adapty products create
 
-创建一个新[产品](product)。
-
-:::important
-商店产品和价格 ID 在创建后无法更改。如需使用不同的商店 ID，请创建新产品。
-:::
+创建新[产品](product)。
 
 ```bash
 adapty products create --app <app-id> --title "Monthly" --access-level-id <access-level-id> --period monthly --ios-product-id com.example.monthly
 ```
 
-| 参数 | 是否必填 | 说明 |
+| 参数 | 是否必填 | 描述 |
 |---|---|---|
 | `--app` | 是 | 应用 ID（UUID） |
 | `--title` | 是 | 产品标题 |
 | `--access-level-id` | 是 | 此产品解锁的[访问等级](access-level) ID（UUID） |
-| `--period` | 是 | 订阅周期：`weekly`、`monthly`、`two_months`、`trimonthly`、`semiannual`、`annual`、`lifetime` |
-| `--price-usd` | 否 | 以美元计价的价格。[推送到应用商店](#adapty-products-push)时需要填写 |
+| `--period` | 是 | 订阅周期：`weekly`、`monthly`、`two_months`、`trimonthly`、`semiannual` 或 `annual`。一次性购买请使用：`lifetime` 或 `consumable` |
+| `--price-usd` | 否 | 以美元计的价格。[推送至商店](#adapty-products-push)时需要填写 |
 | `--ios-product-id` | 否 | App Store Connect 中的产品 ID |
 | `--android-product-id` | 否 | Google Play Console 中的产品 ID |
-| `--android-base-plan-id` | 与 `--android-product-id` 一起使用时必填，除非设置了 `--period lifetime` | Google Play Console 中的基础方案 ID |
+| `--android-base-plan-id` | 订阅类型与 `--android-product-id` 一起使用时必填 | Google Play Console 中的基础方案 ID。`lifetime` 或 `consumable` 类型的产品无需填写基础方案 |
 | `--stripe-product-id` | 否 | Stripe 中的产品 ID |
 | `--stripe-price-id` | 与 `--stripe-product-id` 一起使用时必填 | Stripe 中的价格 ID |
 | `--paddle-product-id` | 否 | Paddle 中的产品 ID |
@@ -75,11 +71,13 @@ adapty products create --app <app-id> --title "Monthly" --access-level-id <acces
 
 纯网页端产品同样有效：你可以创建只包含 Stripe 或 Paddle ID、不含 App Store 或 Google Play ID 的产品。
 
+要在创建产品后链接、替换或移除应用商店产品，请使用 [`adapty products store-products`](#adapty-products-store-products-list) 命令。
+
 ### adapty products update
 
 更新现有[产品](product)。
 
-创建后，商店产品和价格 ID 无法更改，且此命令中不可用。如需使用不同的商店 ID，请创建新产品。
+此命令不会修改商店产品。如需关联、替换或移除商店产品，请使用 [`adapty products store-products`](#adapty-products-store-products-list) 命令。
 
 ```bash
 adapty products update --app <app-id> <product-id> --title "Monthly" --access-level-id <access-level-id>
@@ -175,6 +173,84 @@ adapty products push --app <app-id> <product-id> --store app_store --store-produ
 | `product_already_exists` | 商店中已存在使用此 ID 的产品，请换用其他商店产品 ID。 |
 | `duplicate_vendor_product_store` | 该产品在此商店中已有对应的商店产品，无法再次推送到同一商店。 |
 | `<step>_error` | 商店拒绝了推送中的某个步骤。请阅读错误信息，然后在重新推送前先运行 `adapty products get`。 |
+
+### adapty products store-products list
+
+列出某个[产品](product)的商店产品：与其关联的 App Store、Google Play、Stripe、Paddle 或自定义商店产品。
+
+```bash
+adapty products store-products list --app <app-id> --product <product-id>
+```
+
+| 参数 | 是否必填 | 描述 |
+|---|---|---|
+| `--app` | 是 | App ID（UUID） |
+| `--product` | 是 | 产品 ID（UUID） |
+
+列表中的每个商店产品都包含 `store`、`vendor_product_id` 以及该商店的相关字段，例如 `store_status` 和 App Store 的 `subscription_group_id`。`vendor_product_id` 是 [`adapty products store-products delete`](#adapty-products-store-products-delete) 命令所需的 ID。你可以将列表中的商店产品直接传递给 [`adapty products store-products upsert`](#adapty-products-store-products-upsert)。
+
+### adapty products store-products upsert
+
+将商店产品关联到某个产品，或替换某个商店的商店产品。
+
+```bash
+adapty products store-products upsert --app <app-id> --product <product-id> --file store-product.json
+```
+
+| 标志 | 是否必填 | 描述 |
+|---|---|---|
+| `--app` | 是 | App ID（UUID） |
+| `--product` | 是 | 产品 ID（UUID） |
+| `--file` | 是 | 包含单个商店产品的 JSON 文件路径，或 `-` 表示标准输入 |
+| `--yes`, `-y` | 否 | 不询问直接保存。使用 `--json`、管道传输或无终端时必填 |
+
+在文件中放入一个包含 `store` 字段的商店产品，格式与看板一致。例如：
+
+```json
+{"store": "app_store", "app_store_id": "com.example.pro"}
+```
+
+```json
+{"store": "play_store", "play_store_id": "pro", "base_plan_id": "monthly"}
+```
+
+```json
+{"store": "stripe", "product_id": "prod_1", "price_id": "price_1"}
+```
+
+来自 [`adapty products store-products list`](#adapty-products-store-products-list) 的商店产品是有效的文件格式。该命令会将文件原样发送至 Adapty，并打印已保存的商店产品。
+
+What the command does depends on the store product the product already has in that store:
+
+- **无**：该命令关联新的商店产品。
+- **有一个，但 ID 不同**：新的商店产品替换旧的商店产品。旧商店产品的订阅方案将从 Adapty 产品中移除，商店中的产品保持不变。如果某个付费墙或流程正在销售旧商店产品的 App Store 月度方案，Adapty 将拒绝此更改并返回 `monthly_plan_used_in_paywalls`。
+- **有一个，且 ID 相同**：Adapty 将覆盖已存储的商店产品。这会清除其 `store_status`、App Store 的 `subscription_group_id` 以及 Google Play 的备用产品。请勿对已绑定相同 ID 的产品重复发送相同 ID。
+
+如果该应用的另一个产品在此商店中已存在相同 ID，Adapty 将返回 400 错误，错误码为 `duplicate_vendor_product_store_id`。要查找该产品，请运行 [`adapty products list`](#adapty-products-list)。
+
+在命令向 Adapty 发送请求之前，它会打印此次变更的影响并询问 `Apply? [y/N]`。如果您回答 `y` 或 `yes`，命令将保存商店产品。若回答其他内容，命令将以退出码 1 退出，且不发送任何请求。在使用 `--json`、管道模式或无终端的情况下，命令无法进行询问：若未指定 `--yes`，它将以退出码 6（`confirm_required`）退出，且不发送任何请求。
+
+### adapty products store-products delete
+
+从产品中移除一个商店产品。
+
+```bash
+adapty products store-products delete --app <app-id> --product <product-id> <store-product-id>
+```
+
+| 参数 | 描述 |
+|---|---|
+| `store-product-id` | 来自 [`adapty products store-products list`](#adapty-products-store-products-list) 的 `vendor_product_id`（UUID） |
+
+| 标志 | 必填 | 描述 |
+|---|---|---|
+| `--app` | 是 | 应用 ID（UUID） |
+| `--product` | 是 | 产品 ID（UUID） |
+| `--yes`, `-y` | 否 | 不询问直接移除。在使用 `--json`、管道或无终端的情况下为必填 |
+
+该命令仅移除 Adapty 中的关联。商店中的产品不受影响，该产品的其他商店产品也保持不变。已移除商店产品的方案将离开该 Adapty 产品。若该产品不存在此 ID 的商店产品，Adapty 将返回 404，错误码为 `vendor_product_does_not_exist`。
+
+该命令在发送请求前会提示确认，方式与 [`adapty products store-products upsert`](#adapty-products-store-products-upsert) 相同。使用 `--json` 时，返回 `{"id": "<store-product-id>", "deleted": true}`。
 
 ### adapty product-groups list
 

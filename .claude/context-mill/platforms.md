@@ -152,7 +152,14 @@ integration, by branch name; scope not independently confirmed from a diff in th
 ## unity
 source: `unity-sdk`
 
-**Version:** v3 GA on `origin/main` (reachable tag `3.17.0`, established via `git describe --tags
+**Version (2026-12-22):** latest release 4.6.0 (2026-12-14); 4.8.0 is in flight on
+`feature/sdk-4.8-update` (tip `19ccad49`, base `dev`, unreleased), on native iOS `4.8.0` and Android SDK `4.8.0`
+(AdaptyUI `4.8.1`). No 4.7. 4.8 adds `AdaptyProfile.VirtualCurrencies`, `Adapty.GetServerRefundSaverSettings`
+(iOS only; `null` on Android), `AdaptyRefundPreference.GrantProrated`, and the flow `SetStartPayload` (not
+documented, same decision as iOS). The one break: `AdaptyRefundPreference` is a sealed class, not an enum.
+Rollout: `sdk-48-vc-balances-refund-saver`.
+
+**Version (2026-08):** v3 GA on `origin/main` (reachable tag `3.17.0`, established via `git describe --tags
 --long origin/main` → `3.17.0-1-geef2c09`). v4 is **beta only** — tag `4.0.0-beta.1` exists on
 `origin/release/4.0.0`, not yet merged to `main`.
 

@@ -327,9 +327,9 @@ paths:
     post:
       summary: İşlem ayarla
       description: |
-        Adapty'de uygulamanızın son kullanıcısı için yeni bir işlem oluşturur ve access level sağlar. Bu yöntemle oluşturulan işlem analizlerinizde ve Event Feed'de görünecek ve tüm entegrasyonlara gönderilecektir.
+        Adapty'de uygulamanızın son kullanıcısı için yeni bir işlem oluşturur ve access level sağlar. Bu yöntemle oluşturulan işlem analizlerinizde ve Event Feed'de görünür ve tüm entegrasyonlara gönderilir.
 
-        **Mevcut bir aboneliği güncelleme:** Yeni bir `subscription_renewed` olayı oluşturmadan `billing_issue_detected_at` veya `renew_status_changed_at` değerini güncellemek için mevcut `store_transaction_id`'yi (aynı `store_original_transaction_id` altında) yeniden kullanın. Yeni bir `store_transaction_id` göndermek yeni bir işlem olarak değerlendirilir ve `subscription_renewed` olayını tetikler.
+        **Mevcut bir aboneliği güncelleme:** Yeni bir `subscription_renewed` olayı oluşturmadan `billing_issue_detected_at` veya `renew_status_changed_at` değerlerini güncellemek için mevcut `store_transaction_id` değerini (aynı `store_original_transaction_id` altında) yeniden kullanın. Yeni bir `store_transaction_id` gönderilmesi yeni bir işlem olarak değerlendirilir ve `subscription_renewed` olayını tetikler.
       operationId: setTransaction
       tags:
         - Purchase
@@ -341,13 +341,13 @@ paths:
           required: false
           schema:
             type: string
-          description: Sisteminizdeki müşterinin benzersiz kimliği. `adapty-customer-user-id` veya `adapty-profile-id`'den biri zorunludur.
+          description: Sisteminizdeki müşterinin benzersiz kimliği. `adapty-customer-user-id` veya `adapty-profile-id` alanlarından biri zorunludur.
         - name: adapty-profile-id
           in: header
           required: false
           schema:
             type: string
-          description: Sisteminizdeki profilin benzersiz kimliği. Anonim profillerle çalışıyorsanız en iyi seçeneğinizdir. `adapty-customer-user-id` veya `adapty-profile-id`'den biri zorunludur.
+          description: Sisteminizdeki profilin benzersiz kimliği. Anonim profiller ile çalışıyorsanız en iyi seçenektir. `adapty-customer-user-id` veya `adapty-profile-id` alanlarından biri zorunludur.
       responses:
         '200':
           description: İşlem başarıyla kaydedildi
@@ -361,6 +361,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                price_fee_tax_pair_error:
+                  summary: fee_amount, tax_amount olmadan veya tax_amount, fee_amount olmadan gönderildi
+                  value:
+                    errors:
+                      - source: data.price
+                        errors:
+                          - price.fee_amount and price.tax_amount must be sent together. Send tax_amount 0 when there is no tax.
+                    error_code: price_fee_tax_pair_error
+                    status_code: 400
+                price_fee_tax_amount_error:
+                  summary: fee_amount ile tax_amount toplamı pozitif ve value değerine eşit ya da büyük
+                  value:
+                    errors:
+                      - source: data.price
+                        errors:
+                          - price.fee_amount and price.tax_amount together must be less than price.value.
+                    error_code: price_fee_tax_amount_error
+                    status_code: 400
         '401':
           description: Yetkisiz
           content:
@@ -374,7 +393,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '500':
-          description: Dahili sunucu hatası
+          description: Sunucu tarafı hatası
       requestBody:
         required: true
         content:
@@ -429,6 +448,26 @@ paths:
                     id: trial_offer_123
                   refunded_at: null
                   cancellation_reason: null
+              custom_store_with_fee_and_tax:
+                summary: Ücret ve vergi içeren özel mağaza aboneliği
+                value:
+                  purchase_type: subscription
+                  store: web_store
+                  environment: Production
+                  store_product_id: premium_monthly
+                  store_transaction_id: txn_1000001
+                  store_original_transaction_id: txn_1000001
+                  is_family_shared: false
+                  price:
+                    country: DE
+                    currency: EUR
+                    value: 11.99
+                    fee_amount: 0.6
+                    tax_amount: 1.91
+                  purchased_at: '2024-01-15T10:30:00Z'
+                  originally_purchased_at: '2024-01-15T10:30:00Z'
+                  expires_at: '2024-02-15T10:30:00Z'
+                  renew_status: true
   /api/v2/server-side-api/purchase/profile/grant/access-level/:
     post:
       summary: Access level ver
@@ -2095,7 +2134,7 @@ components:
         originally_purchased_at:
           type: string
           format: date-time
-          description: Aboneliğin ilk kez satın alındığı tarih
+          description: Aboneliğin ilk satın alındığı tarih
         expires_at:
           type: string
           format: date-time
@@ -2105,12 +2144,12 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: Yenilemenin iptal edildiği tarih. 12 aylık taahhüt planı için abone iptal ettikten sonra aylık ödemeler devam ettiğinden bu alan `null` kalır. Bunun yerine `commitment.will_renew` kullanın.
+          description: Yenilemenin iptal edildiği tarih. 12 aylık taahhüt planında, aylık ödemeler bu tarihten sonra da devam eder. Yeni bir taahhüdün başlayıp başlamayacağını öğrenmek için `commitment.will_renew` alanını kullanın.
         billing_issue_detected_at:
           type: string
           format: date-time
           nullable: true
-          description: Ödeme sorununun tespit edildiği tarih
+          description: Fatura sorununun tespit edildiği tarih
         is_in_grace_period:
           type: boolean
           description: Aboneliğin ek sürede olup olmadığı
@@ -2122,7 +2161,7 @@ components:
           allOf:
             - $ref: '#/components/schemas/SubscriptionCommitment'
           nullable: true
-          description: App Store taahhüt planının 12 aylık taahhüdü. Diğer abonelikler için ayarlanmaz.
+          description: Bir App Store taahhüt planının 12 aylık taahhüdü. Diğer abonelikler için ayarlanmaz.
     SubscriptionCommitment:
       type: object
       properties:
@@ -2224,7 +2263,7 @@ components:
           description: Satın alma türü
         store:
           type: string
-          description: Satın almanın yapıldığı mağaza. Yaygın değerler arasında `app_store`, `play_store`, `stripe`, `paddle` veya herhangi bir özel mağaza tanımlayıcısı bulunur
+          description: Satın almanın yapıldığı mağaza. App Store, Google Play, Stripe veya Paddle'dan yapılan bir satın alma için sırasıyla `app_store`, `play_store`, `stripe` veya `paddle` gönderin. Özel bir mağaza için mağazanın Store ID'sini gönderin. Stripe, Paddle ve özel mağazalar için Adapty, `price` alanında gönderdiğiniz ücret ve vergiyi düşer. Bunlar gönderilmezse mağazanın varsayılan ücretini düşer. App Store ve Google Play için Adapty, mağazanın komisyon kurallarını uygular ve vergiyi tahmin eder. `adapty`, satın alma yapılmadan erişim sağlanan durumlar için ayrılmıştır; örneğin Access level ver isteğiyle.
         environment:
           type: string
           enum:
@@ -2238,20 +2277,20 @@ components:
         store_transaction_id:
           type: string
           maxLength: 50
-          description: Mağazadaki işlem kimliği. Maksimum 50 karakter. PayPal ve bazı özel mağaza işlem kimlikleri bu sınırı aşabilir; bu durumda değeri göndermeden önce kısaltın veya hash'leyin, aksi takdirde istek başarısız olur.
+          description: Mağazadaki işlem kimliği. Maksimum 50 karakter. PayPal ve bazı özel mağaza işlem kimlikleri bu sınırı aşabilir; göndermeden önce değeri kırpın veya hash'leyin, aksi takdirde istek başarısız olur.
         store_original_transaction_id:
           type: string
           description: Mağazadaki orijinal işlem kimliği
         is_family_shared:
           type: boolean
           default: false
-          description: Satın almanın aile paylaşımına dahil olup olmadığı
+          description: Satın almanın aile paylaşımı kapsamında olup olmadığı
         price:
           $ref: '#/components/schemas/PriceDTO'
         purchased_at:
           type: string
           format: date-time
-          description: Satın almanın gerçekleştiği zaman
+          description: Satın almanın yapıldığı zaman
         variation_id:
           type: string
           nullable: true
@@ -2263,7 +2302,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: İadenin gerçekleştiği zaman
+          description: Satın almanın iade edildiği zaman
         cancellation_reason:
           type: string
           enum:
@@ -2290,7 +2329,7 @@ components:
     SubscriptionDTO:
       type: object
       title: Subscription
-      description: Bir abonelik satın alması için işlem verisi
+      description: Bir abonelik satın alması için işlem verileri
       properties:
         purchase_type:
           type: string
@@ -2299,7 +2338,7 @@ components:
           description: Satın alma türü
         store:
           type: string
-          description: Satın almanın yapıldığı mağaza. Yaygın değerler arasında `app_store`, `play_store`, `stripe`, `paddle` veya herhangi bir özel mağaza tanımlayıcısı yer alır
+          description: Satın almanın yapıldığı mağaza. App Store, Google Play, Stripe veya Paddle'dan yapılan bir satın alma için sırasıyla `app_store`, `play_store`, `stripe` veya `paddle` gönderin. Özel bir mağaza için mağazanın Store ID'sini gönderin. Stripe, Paddle ve özel mağazalar için Adapty, `price` alanında gönderdiğiniz ücret ve vergiyi düşer. Bunlar gönderilmezse mağazanın varsayılan ücretini düşer. App Store ve Google Play için Adapty, mağazanın komisyon kurallarını uygular ve vergiyi tahmin eder. `adapty`, satın alma yapılmadan verilen access level'lar için ayrılmıştır; örneğin Access level ver isteğinde olduğu gibi.
         environment:
           type: string
           enum:
@@ -2309,18 +2348,18 @@ components:
           description: Satın almanın yapıldığı ortam
         store_product_id:
           type: string
-          description: Mağazadaki ürün kimliği
+          description: Mağazadaki ürün ID'si
         store_transaction_id:
           type: string
           maxLength: 50
-          description: Mağazadaki işlem kimliği. Maksimum 50 karakter. PayPal ve bazı özel mağaza işlem kimlikleri bu sınırı aşabilir; bu durumda değeri göndermeden önce kırpın veya hash'leyin, aksi takdirde istek başarısız olur.
+          description: Mağazadaki işlem ID'si. Maksimum 50 karakter. PayPal ve bazı özel mağaza işlem ID'leri bu sınırı aşabilir — göndermeden önce değeri kısaltın veya hash'leyin, aksi hâlde istek başarısız olur.
         store_original_transaction_id:
           type: string
-          description: Mağazadaki orijinal işlem kimliği
+          description: Mağazadaki orijinal işlem ID'si
         is_family_shared:
           type: boolean
           default: false
-          description: Satın almanın aile paylaşımına dahil olup olmadığı
+          description: Satın almanın aile paylaşımında olup olmadığı
         price:
           $ref: '#/components/schemas/PriceDTO'
         purchased_at:
@@ -2330,7 +2369,7 @@ components:
         variation_id:
           type: string
           nullable: true
-          description: A/B testi için varyant kimliği
+          description: A/B testi için varyasyon ID'si
         offer:
           $ref: '#/components/schemas/OfferDTO'
           nullable: true
@@ -2374,7 +2413,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: Fatura sorununun tespit edildiği zaman
+          description: Faturalama sorununun tespit edildiği zaman
         grace_period_expires_at:
           type: string
           format: date-time
@@ -2404,6 +2443,28 @@ components:
           type: number
           format: float
           description: Fiyat değeri
+        fee_amount:
+          type: number
+          format: float
+          minimum: 0
+          nullable: true
+          description: |
+            Mağazanın veya ödeme sağlayıcısının `value` üzerinden kestiği ücret. Ücreti `value` ile aynı para biriminde tutar olarak gönderin. EUR 10,00 üzerinden %5 ücret için `0.50` gönderin. Stripe, Paddle ve özel mağazalar için Adapty, geliri hesaplamak amacıyla `value` değerinden ücreti düşer. Ücret ve vergiyi raporlamak için her işlemin ilk isteğinde her iki tutarı da gönderin. Güncellemelerde, iadelerde ve yeniden denemelerde `fee_amount` ve `tax_amount` değerlerini tekrarlayın.
+
+            Adapty, bir işlemin ilk isteğindeki ücret ve vergiyi saklar. Aynı `store_transaction_id` ile yapılan sonraki bir istek, `value` ve `currency` değerleri saklanan fiyatla eşleştiği sürece bunları ekleyemez veya değiştiremez. Farklı bir `value` veya `currency` içeren istek, saklanan ücret ve vergiyi kendi gönderdiği tutarlarla değiştirir. Bu istek her iki tutarı da atlarsa Adapty, işlemi varsayılan ücrete sıfırlar ve vergi uygulamaz. Her yenileme için yeni bir `store_transaction_id` ve o ödemeye ait ücret ile vergiyi gönderin.
+
+            Stripe, Paddle veya özel bir mağaza için ilk istek her iki tutarı da atlarsa Adapty, [varsayılan ücreti](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores) düşer ve vergi uygulamaz. Bu mağazalar için `fee_amount` değerinin `0` olması, Adapty'nin `value` tutarının tamamını gelir olarak sayması anlamına gelir.
+
+            `store` değeri `app_store` veya `play_store` olduğunda Adapty her iki parametreyi de kullanmaz; mağazanın komisyon ve vergi kurallarını uygular. Yine de her ikisini doğrular, dolayısıyla geçersiz bir çift isteği başarısız kılar.
+        tax_amount:
+          type: number
+          format: float
+          minimum: 0
+          nullable: true
+          description: |
+            `value` içinde yer alan vergi. `tax_amount` değerini `fee_amount` ile birlikte gönderin. Satın alımda vergi yoksa `tax_amount` için `0` gönderin. Stripe, Paddle ve özel mağazalar için Adapty, net geliri hesaplamak amacıyla raporlanan vergiyi gelirden düşer. App Store ve Google Play için Adapty her iki tutarı da doğrular ancak vergiyi kendi hesaplar.
+
+            `value`, vergiyi içermelidir. Sağlayıcınız vergiyi fiyatın üzerine ekliyorsa müşterinin ödediği toplam tutarı `value` olarak gönderin. Ücretli bir satın alımda `fee_amount` ile `tax_amount` toplamı `value` değerinden küçük olmalıdır. Ücretsiz deneme gibi durumlarda `value` `0` olduğunda, her ikisi için de `0` gönderin ya da her ikisini de atlayın.
       required:
         - country
         - currency

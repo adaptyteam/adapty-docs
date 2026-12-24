@@ -1,0 +1,103 @@
+---
+title: "Đọc số dư tiền tệ ảo trong Unity SDK"
+description: "Đọc số dư tiền tệ ảo của từng người dùng từ hồ sơ Adapty trong ứng dụng Unity của bạn, và cập nhật số dư trên màn hình sau mỗi lần mua hoặc tiêu dùng."
+metadataTitle: "Đọc số dư tiền tệ ảo | Unity SDK | Tài liệu Adapty"
+---
+
+Nếu ứng dụng của bạn sử dụng [tiền tệ ảo](virtual-currencies), hồ sơ Adapty của mỗi người dùng sẽ bao gồm số dư của họ trong từng loại tiền tệ. Để hiển thị số dư trong ứng dụng — ví dụ, bên cạnh một hành động cần dùng tín dụng — hãy đọc nó từ hồ sơ người dùng. Ứng dụng không cần gọi đến backend của bạn cho việc này.
+
+SDK chỉ đọc số dư. Để cấp hoặc tiêu credits, backend của bạn cần gọi server-side API.
+
+:::tip
+Người dùng đã mua một gói tiền tệ trên iOS có thể yêu cầu Apple hoàn tiền sau khi đã tiêu một phần gói đó. Để yêu cầu Apple chỉ hoàn tiền cho phần chưa sử dụng, hãy đặt tùy chọn hoàn tiền App Store thành **Grant prorated refund** trong [Refund Saver](refund-saver#set-a-default-refund-preference).
+:::
+
+## Trước khi bắt đầu \{#before-you-start\}
+
+- Cập nhật ứng dụng lên Adapty Unity SDK 4.8.0 trở lên. Các phiên bản SDK cũ hơn không đọc số dư.
+- [Tạo tiền tệ ảo](create-virtual-currency) và liên kết nó với các sản phẩm cấp credits.
+- [Xác định người dùng](unity-identifying-users) khi họ đăng nhập. Số dư thuộc về một hồ sơ người dùng, vì vậy số dư của người dùng ẩn danh sẽ ở lại trên thiết bị nơi họ kiếm được nó. Xem [Số dư, hồ sơ người dùng và thiết bị](virtual-currency-balance#balances-profiles-and-devices).
+
+## Đọc số dư \{#read-the-balance\}
+
+`profile.VirtualCurrencies` là một dictionary được lập chỉ mục theo mã tiền tệ. Thuộc tính `Available` của mỗi giá trị là số tín dụng mà người dùng có thể sử dụng:
+
+```csharp showLineNumbers
+Adapty.GetProfile((profile, error) => {
+  if (error != null) {
+    // handle the error
+    return;
+  }
+
+  if (profile.VirtualCurrencies.TryGetValue("TOKENS", out var balance)) {
+    // show balance.Available
+  } else {
+    // no balance in the profile yet: hide the balance or show a placeholder
+  }
+});
+```
+
+Hồ sơ người dùng mà SDK nhận được từ Adapty liệt kê tất cả các loại tiền tệ trong ứng dụng của bạn. Loại tiền tệ mà người dùng chưa có số dư sẽ có giá trị `Available` bằng 0. Trước khi SDK nhận được hồ sơ người dùng, chẳng hạn khi ứng dụng khởi động mà không có kết nối mạng, `VirtualCurrencies` có thể rỗng. Vì vậy, hãy coi loại tiền tệ bị thiếu là số dư chưa xác định, không phải là 0.
+
+Mã tiền tệ có phân biệt chữ hoa chữ thường. Hãy truyền từng mã chính xác như nó xuất hiện trên trang **Products** > **Virtual currency**, ví dụ như `TOKENS`.
+
+## Giữ số dư luôn được cập nhật \{#keep-the-balance-current\}
+
+Số dư trong hồ sơ người dùng thay đổi vào những thời điểm sau:
+
+- **Sau khi mua hàng**: Hồ sơ người dùng mà một giao dịch mua thành công trả về sẽ bao gồm số credits mà giao dịch đó cấp. Nếu Adapty không thể xác thực giao dịch mua ngay lập tức, credits sẽ được cập nhật trong lần lấy hồ sơ người dùng tiếp theo.
+- **Sau bất kỳ thay đổi nào khác**: Các lần gia hạn, hoàn tiền, credits hết hạn, khoản chi và cấp phát từ backend của bạn, cũng như các điều chỉnh thủ công trên Dashboard sẽ được cập nhật vào app trong lần lấy hồ sơ người dùng tiếp theo. Trong khi app đang mở, SDK sẽ lấy hồ sơ người dùng từ Adapty khoảng một lần mỗi phút. Để lấy ngay lập tức, chẳng hạn sau khi backend của bạn chi tiêu credits, hãy gọi `GetProfile`.
+
+Để cập nhật số dư trên màn hình với mỗi hồ sơ người dùng mà SDK nhận được, hãy đọc nó trong `OnLoadLatestProfile` của [event listener](unity-listen-subscription-changes#listening-for-subscription-status-updates). Hồ sơ người dùng mà `GetProfile` tải về cũng sẽ gọi `OnLoadLatestProfile`. Ứng dụng chỉ có một event listener: `Adapty.SetEventListener` sẽ thay thế cái trước đó, vì vậy hãy đọc số dư trong cùng listener mà bạn xử lý mức độ truy cập. Listener không nhận hồ sơ người dùng hiện tại khi bạn thiết lập nó, vì vậy hãy gọi `GetProfile` một lần để hiển thị giá trị đầu tiên:
+
+```csharp showLineNumbers
+using AdaptySDK;
+using UnityEngine;
+
+public class AdaptyListener : MonoBehaviour, IAdaptyEventListener {
+  void Start() {
+    Adapty.SetEventListener(this);
+
+    Adapty.GetProfile((profile, error) => {
+      if (error != null) {
+        // handle the error
+        return;
+      }
+      ShowTokens(profile);
+    });
+  }
+
+  public void OnLoadLatestProfile(AdaptyProfile profile) {
+    ShowTokens(profile);
+    // check access levels here too
+  }
+
+  void ShowTokens(AdaptyProfile profile) {
+    if (profile.VirtualCurrencies.TryGetValue("TOKENS", out var balance)) {
+      // show balance.Available
+    } else {
+      // no balance in the profile yet: hide the balance or show a placeholder
+    }
+  }
+
+  public void OnReceivePromotedPurchase(AdaptyPromotedProduct product) {
+    Adapty.MakePromotedPurchase(product, (result, error) => {
+      // process the purchase result
+    });
+  }
+
+  public void OnInstallationDetailsSuccess(AdaptyInstallationDetails details) { }
+
+  public void OnInstallationDetailsFail(AdaptyError error) { }
+}
+```
+
+`IAdaptyEventListener` yêu cầu đầy đủ cả bốn phương thức. Hoàn tất [promoted purchases](unity-making-purchases#in-app-purchases-from-the-app-store) trong `OnReceivePromotedPurchase`, như trong ví dụ: nếu để trống phần triển khai sẽ làm mất giao dịch mà người dùng đã bắt đầu.
+
+## Chi tiêu số dư \{#spend-the-balance\}
+
+Để chi tiêu credits, hãy gọi server-side API từ backend của bạn, như được mô tả trong [Virtual currency quickstart](virtual-currency-quickstart). Hãy xác định xem giao dịch chi tiêu có thành công hay không dựa trên phản hồi từ server-side API, không phải từ số dư trong app. Số dư trong app được lấy từ hồ sơ người dùng mà SDK nhận được lần cuối, do đó có thể bị trễ so với số dư thực tế trong Adapty — ví dụ, khi app đang offline hoặc chạy ở nền. Phản hồi API luôn là dữ liệu mới nhất: khi người dùng không đủ số dư, API sẽ từ chối yêu cầu với lỗi `insufficient_balance`.
+
+## Kiểm tra số dư \{#test-the-balance\}
+
+Hãy thử mua sản phẩm tiền tệ trong [sandbox của App Store](test-purchases-in-sandbox) hoặc với [tài khoản thử nghiệm Google Play](testing-on-android). Trên iOS, giao dịch mua được thực hiện bằng file cấu hình StoreKit trong Xcode sẽ không được cộng điểm thưởng, vì vậy số dư sẽ không thay đổi.

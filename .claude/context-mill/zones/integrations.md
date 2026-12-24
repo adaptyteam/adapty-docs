@@ -43,9 +43,9 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 
 | Page | Status | Read docs opens | Articles here | Also documented in | Shots |
 |---|---|---|---|---|---|
+| Profiles & Segments > Profiles | released | `profiles-crm` | adjust, appsflyer, branch, firebase-and-google-analytics (+1) | access-levels, adapty-mail, apple-platform, getting-started (+7) | 10 |
 | App settings > Apple Ads | released | `apple-search-ads` | apple-search-ads, asapty, attribution-integration, splitmetrics | — | 3 |
 | Integrations > Webhook | released | `webhook` | set-up-webhook-integration, test-webhook, webhook, webhook-event-types-and-fields | agent-tooling | 4 |
-| Profiles & Segments > Profiles | released | `profiles-crm` | adjust, appsflyer, branch, webhook-event-types-and-fields | access-levels, adapty-mail, apple-platform, getting-started (+7) | 10 |
 | Integrations > webhook/endpoints/new | released | `attribution-integration` | attribution-integration, set-up-webhook-integration, webhook-event-types-and-fields | — | 0 |
 | App settings > Google Play | released | `android-settings` | appsflyer, facebook-ads | agent-tooling, app-and-account-settings, getting-started, google-platform (+1) | 4 |
 | Event feed | released | `event-feed` | event-statuses, events | getting-started, subscribers-and-profiles, testing-and-release | 4 |
@@ -126,7 +126,7 @@ The dashboard links into this zone's articles 28 times.
 | branch | — | dev, analyst | 7 | tutorial |
 | braze | — | dev, analyst | 5 | tutorial |
 | configuration | — | dev, analyst | 3 | tutorial |
-| event-flows | — | dev, analyst | 23 | tutorial |
+| event-flows | — | dev, analyst | 24 | tutorial |
 | event-statuses | — | dev, analyst | 0 | tutorial |
 | events | — | dev, analyst | 10 | tutorial |
 | facebook-ads | — | dev, analyst | 7 | tutorial |
@@ -316,6 +316,14 @@ repeated here.
 
 ## Gaps and misses
 
+- **12-month commitment events have their own section in `event-flows`** (backend code, 2026-12-23), with the diagram
+  `Commitment_Plan_Flow.webp`. When the user turns off auto-renewal, `subscription_renewal_cancelled` goes out once, and
+  `access_level_updated` records the cancellation. Each remaining payment still sends `subscription_renewed` and
+  `access_level_updated`. `subscription_expired` comes when the commitment ends. `will_renew` of the access level stays
+  `true` until the last payment. No webhook or integration field carries the payment number (searched the integration
+  code for the billing period field; adapters that pass on the whole object weren't checked).
+  `app-store-12-month-commitment` owns failed payments and plan switches.
+
 - **`appmetrica` doesn't say which AppMetrica event `subscription_deferred` becomes.** Backend code
   (2026-11-10) sends it as `cancellation`, for both stores. Checked with
   `rg -c -i deferr src/content/docs/version-3.0/appmetrica.mdx` (no hit, 2026-11-11).
@@ -413,3 +421,7 @@ repeated here.
   every iOS event fails while the S2S token is correct. Tickets phrase it as "token is right but iOS data
   doesn't arrive". Documented in `appsflyer` § Events don't reach AppsFlyer and in the `ProvideBundleID`
   snippet that `app-store-connection-configuration` renders.
+- **2026-12-23 — integration IDs on the profile page (dashboard code, 2026-12-23).** The **Attributes** section shows
+  one group per integration, and only when Adapty has the ID, so a missing group means the ID never arrived. Exception:
+  Adapty stores the Singular SDID, but the page doesn't show it. `profiles-crm` owns the page;
+  `firebase-and-google-analytics` has the verification steps.

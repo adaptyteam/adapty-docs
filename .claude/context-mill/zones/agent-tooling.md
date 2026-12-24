@@ -163,6 +163,12 @@ on one side, a non-deterministic agent on the other.
   Anthropic-owned labels are reader-reported, and every other client gets one generic line, not a
   walkthrough. So Claude's UI has three articles in its blast radius: `developer-cli-cowork`,
   `manage-adapty-with-ai`, `adapty-mcp`.
+  **ChatGPT is the third exception (2026-12-23):** the Adapty plugin is an official listing in
+  ChatGPT's **Plugins** directory that bundles the skills and the MCP server (`mcp.adapty.io`, US only),
+  so both articles' ChatGPT tabs give the listing link, **Connect**, and the sign-in — three steps, no
+  screenshots. The listing page itself is the source for what the plugin bundles; Adapty Mail is not in
+  it and stays on `mail-mcp`'s custom-connector steps. OpenAI-owned labels (**Plugins**, **Connect**,
+  the disconnect control) are read from the logged-out listing and are unverified past it.
 - **A skill article never lists the agent's connection to Adapty as a prerequisite.** Not the plugin,
   the MCP server, a connector, sign-in, or the CLI: the install snippet adds the plugin, the plugin adds
   the MCP server, and the skill sets up the CLI. Older skill articles still carry an "An AI tool
@@ -220,7 +226,7 @@ on one side, a non-deterministic agent on the other.
 | adapty-sdk-integration-skill-react-native | — | dev | 0 | react-native |
 | adapty-sdk-integration-skill-unity | — | dev | 0 | unity |
 | developer-cli | entry | dev | 0 | api |
-| developer-cli-ab-tests | reference | dev | 25 | api |
+| developer-cli-ab-tests | reference | dev | 27 | api |
 | developer-cli-ads-manager | entry | dev | 24 | api |
 | developer-cli-ads-manager-reference | — | dev | 93 | api |
 | developer-cli-ads-manager-skill | — | dev | 10 | api |
@@ -229,7 +235,7 @@ on one side, a non-deterministic agent on the other.
 | developer-cli-authentication | — | dev | 10 | api |
 | developer-cli-cowork | how-to | dev | 6 | api |
 | developer-cli-fallbacks | reference | dev | 1 | api |
-| developer-cli-flows | reference | dev | 50 | api |
+| developer-cli-flows | reference | dev | 55 | api |
 | developer-cli-migrations | reference | dev | 11 | api |
 | developer-cli-paywalls | reference | dev | 13 | api |
 | developer-cli-placements | reference | dev | 16 | api |
@@ -276,6 +282,10 @@ on one side, a non-deterministic agent on the other.
     heading string**, so a renamed heading breaks its entry point silently.
   - A flows or placements command in `developer-cli-flows` / `developer-cli-placements` / `developer-cli-quickstart` →
     `flow-generator/references/placements.md` and `migrate-placements/references/api-surface.md`.
+  - A change to `flows renders` in `developer-cli-flows`, or to the three MCP render tools → the device check in
+    `flow-generator/SKILL.md`, and the reverse: `flow-generator-skill` describes that check (2026-12-23). What a render
+    can't show has one owner, `paywall-device-compatibility-preview#test-what-a-device-render-cant-show`
+    (`flow-logic`); `developer-cli-flows` links to it.
   - `adapty fallbacks get` in `developer-cli-fallbacks` → `adapty-integration/references/fallbacks.md`,
     which downloads the file at the closing review. The tip in `fallback-flows` and
     `local-fallback-paywalls`, and the `FallbackPaywallIntroduction` reusable on the seven
@@ -330,6 +340,47 @@ Corpus-wide synonyms live in `aliases.md` and are not repeated here.
 | "the agent installed the wrong SDK version" | `adapty-cursor-capacitor` is the only variant that **warns** about this, not the only one exposed to it — corrected 2026-08-11. Capacitor's documented API is the v4 pre-release while an LLM left to itself installs the latest stable 3.x, and the guide says to pin the exact beta. KMP and Unity are v4-beta-only too (`platforms.md`), yet `adapty-cursor-kmp` and `adapty-cursor-unity` contain zero occurrences of `beta` or `4.0.0` — and KMP is worse, because Gradle cannot resolve a pre-release through a version range at all. Treat the silence in those two as a documentation gap, not as evidence the hazard is absent. |
 
 ## Gaps and misses
+
+- **2026-12-23, `adapty profiles` topic page `developer-cli-profiles` (autolog):** written from the accepted feature
+  spec and the code of the backend, CLI and MCP branches before their release, so verify the flag names against the
+  merged `src/cli/commands/profiles/` in `adapty-cli`, and the tool names and inputs against the live MCP tool list,
+  before the page goes live. What the page carries: three reads only (`profiles search`, `profiles list`,
+  `profiles get`; MCP `profiles_search`, `profiles_list`, `profiles_get`). The answer gives `ip_country` and
+  `store_country` as ISO 3166-1 alpha-2 codes, unlike the dashboard, which shows country names. Personal data is
+  `null` unless `--show-personal-data` / `show_personal_data`, with no marker of a hidden value; custom attributes and
+  attribution are never hidden. An unknown or lowercase country code is refused (`invalid_value`), unlike the
+  dashboard filter, which drops it. Known server defect, documented as a prescription: with a country filter, the list
+  count and page count are those of all profiles of the app, so a reader pages until an empty page with count 0. When the server
+  fixes the count, remove the warning in "List profiles" and the matching sentence of the `profiles_list` tool. The
+  subscription has no product ID (`name` names the product). Rate limits per app: detail 10 per 10 s (both address
+  forms share it), list and search 25 per 10 s each; the CLI retries a 429 up to 3 attempts, the MCP tools don't.
+  Ripple: the `adapty-mcp` capability table row "Profiles", the `profiles-crm` tip, the `developer-cli-reference`
+  topic row, and the `developer-cli` hub list.
+- **2026-12-23, `adapty flows renders capacity|create|get` (`developer-cli-flows`), from `adapty-cli` 0.54.0 source
+  (first in 0.53.0), backend code and live runs:**
+  - `create` makes the iOS and the Android render together. An unknown `--locale` renders the default language with no
+    warning. `--config-file` takes the output of `flows config get --json`, not of `flows draft get`.
+  - `create` answers 422 when Adapty can't convert the flow. The reason can be on another screen.
+  - 429 has two causes: a limit, or a renderer that refuses because a platform is offline. The text output prints the
+    message, not the number. A 429 made no render; after a 5xx or a lost connection, the render may exist.
+  - `get --wait` that runs out of time exits with 0 and `timed_out: true`. Exit code 4 means that the render failed or was
+    cancelled, or that an image didn't download. When one platform fails, the image of the other is still served.
+  - The docs state no limit numbers, because the renderer's limits change without a release.
+- **2026-12-23, the device check of the flow-generator skill (`flow-generator-skill`), from the public skill:** it
+  compares the web preview with the iOS and Android renders of screens it built or whose layout it changed. It runs
+  through a script, so it needs the CLI. The skill skips the check, and says so, when it can't render: a view-only
+  sign-in, a flow that isn't in Adapty yet, or an account without renders. The web preview uses the default locale
+  unless the user asks for another, shows `$0.00` or sample prices, and draws the short phone as an iPhone SE.
+  Unsettled: how often the skill repeats the check on one screen. Its own text can be read two ways, so the article
+  gives no number.
+- **2026-12-23, `validation` in the answer of `flows config update` (`developer-cli-flows`), from backend code and
+  `adapty-cli` 0.51.0:** the check runs after the write and never refuses it, and the exit code stays 0 whatever the result.
+  `valid` is `null` when `checked` is `false`, so a script must require `true`, not look for `false`. The text output drops
+  empty values, so `valid` is missing there; `--json` prints it. The answer lists 50 entries at most, issues first; `total`
+  is the count before that limit. `warnings` holds the `schema_` codes only. `flows config validate` returns the same
+  `schema_` warnings beside the settings that Adapty changes on publish, has no `checked` or `total`, and exits with 1 when
+  `valid` is `false`. The draft write (all layouts) returns no `validation`. Both commands check the shared data and the
+  default layout; only the draft check covers every layout and the products of the flow.
 
 - **2026-12-07, `probe_error` in the `developer-cli-retention-messaging` setup-status table (autolog):** written from the
   accepted feature spec and backend code before the backend release, so verify the field against the live Developer API
