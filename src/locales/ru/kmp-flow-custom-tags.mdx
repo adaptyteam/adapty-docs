@@ -1,17 +1,71 @@
 ---
 title: "Передача данных во флоу в Kotlin Multiplatform SDK"
-description: "Покажите имя пользователя из вашего Kotlin Multiplatform приложения в текстовом элементе или отправьте сообщение приложения для обновления переменной флоу."
+description: "Передавайте данные из приложения на Kotlin Multiplatform во флоу. Отображайте имя пользователя в текстовом элементе, задавайте переменные при открытии флоу или обновляйте их в процессе работы."
 metadataTitle: "Передача данных во флоу | Kotlin Multiplatform SDK | Документация Adapty"
 ---
 
-Ваше Kotlin Multiplatform приложение может передавать строку для текстового элемента или отправлять сообщение для обновления переменной.
+Приложение может передать строку для текстового элемента или задать переменную, которую флоу будет использовать на любом экране.
 
-- Чтобы отобразить строку, которая уже есть в приложении, [передайте её как значение кастомного тега](#add-custom-tags-to-the-flow) в `customTags` при создании вью. Например, текстовый элемент может обращаться к пользователю по имени.
-- Чтобы изменить значение, пока флоу открыт, или использовать его в условии, [отправьте сообщение из приложения](kmp-present-paywalls#send-messages-to-a-flow). Используйте Adapty SDK 4.4.0 или новее.
+- Чтобы отобразить строку, которая уже есть в вашем приложении, [передайте её как значение кастомного тега](#add-custom-tags-to-the-flow) через `customTags` при загрузке флоу. Например, текстовый элемент может приветствовать пользователей по имени.
+- Чтобы задать переменную до открытия флоу, [передайте значение в `startPayload`](#pass-values-when-the-flow-opens).
+- Чтобы изменить значение во время работы флоу, [отправьте сообщение из приложения](kmp-present-paywalls#send-messages-to-a-flow).
 
 ## Прежде чем начать \{#before-you-start\}
 
 <FlowCustomTagsPrerequisites />
+
+## Передача значений при открытии флоу \{#pass-values-when-the-flow-opens\}
+
+<FlowStartValuesSetup />
+
+### Получите флоу и цель пользователя \{#get-the-flow-and-the-users-goal\}
+
+[Получите флоу](kmp-get-pb-paywalls#fetch-flowpaywall) из его плейсмента. В примерах замените `conversation` на цель, которую пользователь выбрал в вашем приложении.
+
+В `startPayload` передавайте только значения, совместимые с JSON. Если вы передадите `Double.NaN` или `LocalDateTime`, `createFlowView` вернёт ошибку с кодом `AdaptyErrorCode.WRONG_PARAMETER`. При том же payload `AdaptyUIFlowPlatformView` и `createNativeFlowView` выбросят `IllegalArgumentException`.
+
+### Передача цели в модальный флоу \{#pass-the-goal-to-a-modal-flow\}
+
+Для [модального отображения](kmp-present-paywalls#with-compose-multiplatform) передайте `startPayload` в `AdaptyUI.createFlowView`. Затем вызовите `view.present()`.
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+
+viewModelScope.launch {
+    AdaptyUI.createFlowView(
+        flow = flow,
+        preferredLocales = getDeviceLanguages(), // your function, e.g. listOf("pt-BR", "en")
+        startPayload = mapOf("variables" to mapOf("user_goal" to "conversation")),
+    ).onSuccess { view ->
+        view.present()
+    }.onError { error ->
+        // handle the error
+    }
+}
+```
+
+SDK считывает `startPayload` при создании представления. Чтобы передать другую цель при следующем показе флоу, создайте новое представление.
+
+### Передача цели во встроенный флоу \{#pass-the-goal-to-an-embedded-flow\}
+
+Чтобы [встроить флоу в макет Compose](kmp-present-paywalls#embed-in-a-compose-layout), передайте `startPayload` в `AdaptyUIFlowPlatformView`.
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+
+AdaptyUIFlowPlatformView(
+    flow = flow,
+    preferredLocales = getDeviceLanguages(), // your function, e.g. listOf("pt-BR", "en")
+    modifier = Modifier.fillMaxSize(),
+    startPayload = mapOf("variables" to mapOf("user_goal" to "conversation")),
+)
+```
+
+Если передать другой словарь `startPayload`, composable создаёт новое представление и флоу запускается заново. Чтобы изменить цель, пока флоу открыт, [отправьте сообщение приложения](kmp-present-paywalls#send-messages-to-a-flow).
+
+Чтобы [встроить флоу без Compose Multiplatform](kmp-present-paywalls#without-compose-multiplatform), передайте словарь из примера в параметре `startPayload` функции `createNativeFlowView`. В Swift передайте `["variables": ["user_goal": "conversation"]]`.
+
+### Протестируйте пейвол \{#test-the-paywall\}
+
+<FlowStartValuesTest />
 
 ## Добавьте кастомные теги во флоу \{#add-custom-tags-to-the-flow\}
 
@@ -81,7 +135,7 @@ viewModelScope.launch {
 </TabItem>
 </Tabs>
 
-Чтобы встроить флоу в Compose-макет, передайте тот же параметр `customTags` в компонуемый элемент [`AdaptyUIFlowPlatformView`](kmp-present-paywalls#embed-in-a-compose-layout). Если передать другой `customTags`, компонуемый элемент создаст новое представление и пользователи вернутся к первому экрану флоу.
+Чтобы встроить флоу в макет Compose, передайте тот же параметр `customTags` в компонуемый элемент [`AdaptyUIFlowPlatformView`](kmp-present-paywalls#embed-in-a-compose-layout). Если передать другой `customTags`, компонуемый элемент создаст новое представление и флоу запустится заново.
 
 </TabItem>
 <TabItem value="native" label="Without Compose Multiplatform">
@@ -162,17 +216,19 @@ val nativeView = AdaptyUI.createNativeFlowView(
 </TabItem>
 </Tabs>
 
-Чтобы изменить значение кастомного тега, пока флоу открыт, или использовать его в условиях и переходах:
+Текстовые элементы отображают строку, которую вы передаёте в `customTags`. Условия и переходы используют текущее значение переменной. Чтобы задать переменную до появления первого экрана, [передайте значение в `startPayload`](#pass-values-when-the-flow-opens).
+
+Чтобы обновить значение в текстовом элементе, пока флоу открыт, отправьте сообщение из приложения.
 
 1. [Обновите приложение до Adapty Kotlin Multiplatform SDK 4.4](migration-to-kmp-sdk-44) или выше.
 2. Не включайте тег в `customTags`. Если вы передадите строку для этого тега, текстовый элемент сохранит её при изменении переменной. Это касается и пустых строк.
 3. [Отправьте новое значение во флоу](kmp-present-paywalls#send-messages-to-a-flow). Пользователи увидят его без нажатия.
 
-Текстовый элемент с [переменной продукта](onboarding-variables#product-variables) `prod_*` или `offer_*`, например с ценой, никогда не отображает переданное значение. Чтобы показать новое значение рядом с ценой, поместите тег в отдельный текстовый элемент.
+Чтобы отобразить значение пользовательского тега из стартового пейлоада или сообщения приложения рядом с ценой, используйте отдельные текстовые элементы. Текстовый элемент с [переменной продукта](onboarding-variables#product-variables) `prod_*` или `offer_*` игнорирует значения пользовательских тегов.
 
 <FlowCustomTagsVerify />
 
-Если в вашем приложении уже установлены значения кастомных тегов для пейволов старого Paywall Builder, ознакомьтесь с тем, [чем кастомные теги во флоу отличаются](migrate-to-flows#custom-tags-from-the-old-paywall-builder).
+Если ваше приложение уже задаёт значения пользовательских тегов для пейволов старого Paywall Builder, ознакомьтесь с тем, [чем пользовательские теги во флоу отличаются](migrate-to-flows#custom-tags-from-the-old-paywall-builder).
 
 ## Что видят пользователи, если значение отсутствует \{#what-users-see-without-a-value\}
 
