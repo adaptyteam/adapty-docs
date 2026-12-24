@@ -43,9 +43,9 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 
 | Page | Status | Read docs opens | Articles here | Also documented in | Shots |
 |---|---|---|---|---|---|
+| Profiles & Segments > Profiles | released | `profiles-crm` | adjust, appsflyer, branch, firebase-and-google-analytics (+1) | access-levels, adapty-mail, apple-platform, getting-started (+7) | 10 |
 | App settings > Apple Ads | released | `apple-search-ads` | apple-search-ads, asapty, attribution-integration, splitmetrics | — | 3 |
 | Integrations > Webhook | released | `webhook` | set-up-webhook-integration, test-webhook, webhook, webhook-event-types-and-fields | agent-tooling | 4 |
-| Profiles & Segments > Profiles | released | `profiles-crm` | adjust, appsflyer, branch, webhook-event-types-and-fields | access-levels, adapty-mail, apple-platform, getting-started (+7) | 10 |
 | Integrations > webhook/endpoints/new | released | `attribution-integration` | attribution-integration, set-up-webhook-integration, webhook-event-types-and-fields | — | 0 |
 | App settings > Google Play | released | `android-settings` | appsflyer, facebook-ads | agent-tooling, app-and-account-settings, getting-started, google-platform (+1) | 4 |
 | Event feed | released | `event-feed` | event-statuses, events | getting-started, subscribers-and-profiles, testing-and-release | 4 |
@@ -421,3 +421,7 @@ repeated here.
   every iOS event fails while the S2S token is correct. Tickets phrase it as "token is right but iOS data
   doesn't arrive". Documented in `appsflyer` § Events don't reach AppsFlyer and in the `ProvideBundleID`
   snippet that `app-store-connection-configuration` renders.
+- **2026-12-23 — integration IDs on the profile page (dashboard code, 2026-12-23).** The **Attributes** section shows
+  one group per integration, and only when Adapty has the ID, so a missing group means the ID never arrived. Exception:
+  Adapty stores the Singular SDID, but the page doesn't show it. `profiles-crm` owns the page;
+  `firebase-and-google-analytics` has the verification steps.
