@@ -1442,9 +1442,9 @@ findings of test app builds. Its entries say "review" or "build" where the fact 
   state machine. The Android view plays the first animation together with the first state machine, if
   the artboard has one. `CustomElementRiveBuilderSetup.mdx` states both and recommends the `animation`
   item for the same result on both platforms.
-- **The demo video of the web page recipe differs from the recipe (2026-12-24).** The video
-  (`custom-element-web-page-demo.mp4`) shows the screen without the button outside the custom element
-  that step 6 now requires. Open: record the video again, or accept the difference.
+- **The demo video of the web page recipe shows the button outside the custom element (2026-12-24).**
+  In `custom-element-web-page-demo.mp4`, the **Close** button below the page is the button that step 6
+  requires. A change of that step can need a new video.
 - **The recipe pages have no builder screenshots.** The builder steps link to the sections of
   `flow-custom-element-data` and `onboarding-actions` that show the Payload dialog, the **Both ways** menu
   and the **On app value** trigger, as the input recipe does. No recorder checkout was available in this
