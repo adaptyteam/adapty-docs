@@ -175,7 +175,19 @@ Rollout: `sdk-48-vc-balances-refund-saver`.
 ## kmp
 source: `kmp-sdk`
 
-**Version:** v3 GA on `origin/main` (reachable tag `3.17.0`). v4 is **beta only** — tag
+**Version (2026-12-24):** latest release 4.8.0 (2026-12-24, tag `4.8.0`), on native iOS `4.8.0` and Android BOM
+`4.8.1`. The previous release is 4.6.0 (2026-12-15). No 4.7. 4.8 adds
+`AdaptyProfile.virtualCurrencies`, `Adapty.getServerRefundSaverSettings` (iOS only),
+`AdaptyRefundPreference.GRANT_PRORATED`, and `startPayload` on `createFlowView`, `createNativeFlowView` and
+`AdaptyUIFlowPlatformView` (documented in `kmp-flow-start-screen` and `kmp-flow-custom-tags`). On Android the three Refund Saver methods
+return an error with `AdaptyErrorCode.DEVELOPER_ERROR`; the other wrappers complete quietly there.
+The one compile break is in Swift: Kotlin default values don't reach Swift, so `createFlowView` and
+`createNativeFlowView` calls fail without `startPayload` (type-checked against the 4.8.0 iOS framework, 2026-12-23).
+In Kotlin, `AdaptyIosRefundPreference` still compiles, with a deprecation warning. Every new parameter on those two
+methods breaks Swift callers the same way: update the Swift example in `kmp-present-paywalls` each time.
+Rollout: `sdk-48-vc-balances-refund-saver`.
+
+**Version (2026-08):** v3 GA on `origin/main` (reachable tag `3.17.0`). v4 is **beta only** — tag
 `4.0.1-beta.1` (dated 2026-08-05) on `origin/release/4.0.0`, 8 commits ahead of the local clone's
 checked-out branch.
 
