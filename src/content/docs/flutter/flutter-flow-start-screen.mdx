@@ -8,16 +8,15 @@ Your app can [open a flow on any of its screens](flow-start-screen), not only on
 
 ## Before you start
 
-You need:
+Use **Adapty Flutter SDK 4.8.0 or later**. Earlier versions open every flow on its first screen.
 
-- **Adapty Flutter SDK 4.8.0 or later**: Earlier versions open every flow on its first screen.
-- **Named screens**: Give each screen that your app opens a name that says what it shows, such as `Plans`. Use the same name in every flow and A/B test variation of the placement. See [Name the screens](flow-start-screen#name-the-screens).
-- **A new flow version**: After you name the screens and turn on **Send screen shown events**, [publish a new version](builder-save-publish#publish-a-flow) of the flow. A version published before Adapty added this feature always opens on the first screen and sends no screen names.
-- **Send screen shown events**: To return users to the screen where they left onboarding, [turn on the setting](flow-start-screen#turn-on-send-screen-shown-events) in **Flow settings**.
+1. [Give each screen your app opens a descriptive name](flow-start-screen#name-the-screens), such as `Plans`. Use the same name in every flow and A/B test variation of the placement.
+2. To resume onboarding, in **Flow settings**, [turn on **Send screen shown events**](flow-start-screen#turn-on-send-screen-shown-events). Skip this step for a fixed screen.
+3. [Publish a new version](builder-save-publish#publish-a-flow) of the flow. Flow versions you published before Adapty added this feature open on the first screen and send no screen names.
 
 ## Save the last screen each user saw
 
-To return users to the screen where they left onboarding, save the name of each screen as it appears. To open a fixed screen, such as the plans screen, you need only [Pass the screen name to the SDK](#pass-the-screen-name-to-the-sdk).
+To open a fixed screen, such as the plans screen, [pass its name to the SDK](#pass-the-screen-name-to-the-sdk). To resume onboarding, update the saved name each time a screen appears.
 
 With **Send screen shown events** on, your app receives the [custom action](flutter-handle-paywall-actions#handle-custom-actions) `adapty_screen_shown` each time a screen appears, without a tap. Its one argument, `screen_name`, holds the screen name as a string. Handle this action before your other custom actions, so that the code you wrote for button taps doesn't run on every screen. Save the `screen_name` argument of this action, not the `instanceId` of the [`flow_screen_showed` event](flutter-flow-screen-views). `instanceId` is the screen ID, and the flow can't open a screen by its ID.
 
@@ -27,8 +26,6 @@ In the examples, `screenKey` builds a string for each combination of user, flow,
 String screenKey(String placementId, String variationId) =>
     'lastScreen.$userId.$placementId.$variationId'; // userId: your app's user ID
 ```
-
-When the user completes onboarding, remove the saved name, so the next visit opens on the first screen. For example, remove it after a successful purchase, or when your app marks onboarding as done after the flow closes: `removeScreenName(screenKey(flow.placement.id, flow.variationId)); // your function`. Don't remove it in your `flow_screen_showed` handler: the flow sends `adapty_screen_shown` right after that event, and your handler saves the name again.
 
 Add this code to `flowViewDidPerformAction` of your flows events observer. For other actions, call `super.flowViewDidPerformAction`: the default implementation closes the flow and opens URLs. The observer also gets the actions of flows in `AdaptyUIFlowPlatformView`, so don't set `onDidPerformAction` for this. If you set it, the SDK no longer opens URLs for that flow.
 
@@ -47,9 +44,19 @@ void flowViewDidPerformAction(AdaptyUIFlowView view, AdaptyUIAction action) {
 }
 ```
 
+When the user completes onboarding, remove the saved name, so the next visit opens on the first screen. For example, remove it after a successful purchase, or when your app marks onboarding as done after the flow closes: `removeScreenName(screenKey(flow.placement.id, flow.variationId)); // your function`. Don't remove it in your `flow_screen_showed` handler: the flow sends `adapty_screen_shown` right after that event, and your handler saves the name again.
+
 ## Pass the screen name to the SDK
 
-To open the flow on a specific screen, pass the `startPayload` parameter to `AdaptyUI().createFlowView` or `AdaptyUIFlowPlatformView`. It's a map with the key `screen_name`, whose value is the screen name as a string. To also [set variables when the flow opens](flow-app-values#pass-values-when-the-flow-opens), add the `variables` key to the same object. To open a fixed screen, pass its name, such as `{'screen_name': 'Plans'}`. To return users to the screen where they left onboarding, pass the name your app saved.
+[Fetch the flow](flutter-get-pb-paywalls#fetch-flowpaywall) and pass it as `flow`. When you create the flow view, pass `startPayload` to `AdaptyUI().createFlowView` or `AdaptyUIFlowPlatformView`.
+
+### Open a fixed screen
+
+To open the `Plans` screen, pass `{'screen_name': 'Plans'}` as `startPayload`. Replace `Plans` with the [screen name from the Flow & Paywall Builder](flow-start-screen#copy-a-screen-name).
+
+### Resume onboarding
+
+Before you create the flow view, read the saved screen name with the `screenKey` from your action handler. Pass the name as `screen_name` in `startPayload`. The flow opens on its first screen if your app has no saved name.
 
 <Tabs>
 <TabItem value="standalone" label="Standalone screen" default>
@@ -67,7 +74,7 @@ try {
     startPayload: savedScreenName != null ? {'screen_name': savedScreenName} : null,
   );
   await view.present();
-} on AdaptyError catch (e) {
+} on AdaptyError {
   // handle the error
 } catch (e) {
   // handle the error
@@ -80,13 +87,22 @@ try {
 Build the widget only after your app reads the saved name. A mounted widget ignores a later `startPayload`. Create the `Future` once, in `initState`: a `Future` created in `build` starts again on every rebuild.
 
 ```dart showLineNumbers title="Flutter"
-class _OnboardingScreenState extends State<OnboardingScreen> { // flow: the AdaptyFlow you fetched, e.g. widget.flow
+class OnboardingScreen extends StatefulWidget {
+  const OnboardingScreen({super.key, required this.flow});
+
+  final AdaptyFlow flow;
+
+  @override
+  State<OnboardingScreen> createState() => _OnboardingScreenState();
+}
+
+class _OnboardingScreenState extends State<OnboardingScreen> {
   late final Future<String?> _savedScreenName;
 
   @override
   void initState() {
     super.initState();
-    _savedScreenName = loadScreenName(screenKey(flow.placement.id, flow.variationId)); // your function, e.g. with shared_preferences
+    _savedScreenName = loadScreenName(screenKey(widget.flow.placement.id, widget.flow.variationId)); // your function, e.g. with shared_preferences
   }
 
   @override
@@ -99,7 +115,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> { // flow: the Adap
         }
         final savedScreenName = snapshot.data;
         return AdaptyUIFlowPlatformView(
-          flow: flow,
+          flow: widget.flow,
           preferredLocales: WidgetsBinding.instance.platformDispatcher.locales
               .map((locale) => locale.toLanguageTag())
               .toList(),
@@ -116,9 +132,16 @@ To open the flow on another screen, rebuild the widget with a different `Key`. T
 </TabItem>
 </Tabs>
 
-<FlowStartScreenFallback />
+### Set variables when the flow opens
+
+When users resume onboarding, the flow doesn't restore custom variables or quiz answers. To [set custom variables when the flow opens](flutter-flow-custom-tags#pass-values-when-the-flow-opens), pass their names and values under `variables` in `startPayload`.
+
+- To open a specific screen with these values, include `screen_name` alongside `variables`.
+- To open the flow on its first screen with these values, omit `screen_name`.
 
 ## Verify the start screen
+
+<FlowStartScreenFallback />
 
 Open the flow with the screen name. If it opens on its first screen, make sure that:
 
