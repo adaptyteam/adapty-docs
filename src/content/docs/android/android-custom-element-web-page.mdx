@@ -10,7 +10,6 @@ metadataTitle: "Show a web page on a flow screen | Android SDK | Adapty Docs"
 
 - Update your app to Adapty Android SDK 4.4 or later. Earlier SDK versions show the [fallback content](flow-custom-elements#set-fallback-content) for every custom element.
 - Set up your app to [fetch](android-get-pb-paywalls) and [display](android-present-paywalls) flows.
-- Add the `INTERNET` permission to `AndroidManifest.xml`: `<uses-permission android:name="android.permission.INTERNET" />`.
 - Use an `https://` address for the page. To load an `http://` address, your app needs the `android:usesCleartextTraffic="true"` attribute on the `<application>` element of the manifest, or a network security config.
 
 ## 1. Prepare the web page
@@ -31,8 +30,6 @@ To display the page, create an Android `View` that contains a `WebView`.
 
 <CustomElementWebPageView />
 
-The view also changes what the system Back button does. While the page has a previous page, the Back button opens that page. On the first page, the Back button does what it does on every flow screen.
-
 <Tabs groupId="current-os" queryString>
 <TabItem value="kotlin" label="Kotlin" default>
 
@@ -52,8 +49,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
-import androidx.activity.OnBackPressedCallback
-import androidx.activity.findViewTreeOnBackPressedDispatcherOwner
 import com.adapty.ui.AdaptyCustomElementContext
 import org.json.JSONException
 import org.json.JSONObject
@@ -65,16 +60,11 @@ class WebPageLayout(context: Context) : FrameLayout(context) {
     private val error = LinearLayout(context)
 
     private var elementContext: AdaptyCustomElementContext? = null
-    private var url = ""
+    private var url: String? = null // no address until the first update
     private var values = "{}" // the flow values that the page reads, as JSON
     private var sentValues: String? = null
     private var loaded = false
     private var failed = false
-
-    // while the page has a previous page, the Back button opens it
-    private val backCallback = object : OnBackPressedCallback(false) {
-        override fun handleOnBackPressed() = webView.goBack()
-    }
 
     init {
         layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
@@ -91,6 +81,7 @@ class WebPageLayout(context: Context) : FrameLayout(context) {
         addView(error, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
 
         webView.settings.javaScriptEnabled = true
+        webView.settings.domStorageEnabled = true // localStorage and sessionStorage, as in WKWebView
         // the page calls flowBridge.postMessage(json)
         webView.addJavascriptInterface(this, "flowBridge")
         webView.webViewClient = object : WebViewClient() {
@@ -107,10 +98,6 @@ class WebPageLayout(context: Context) : FrameLayout(context) {
 
             override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
                 if (request.isForMainFrame) failed = true // the server returned an error, such as 404
-            }
-
-            override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
-                backCallback.isEnabled = view.canGoBack()
             }
         }
         show(progress)
@@ -152,10 +139,15 @@ class WebPageLayout(context: Context) : FrameLayout(context) {
     }
 
     private fun load() {
+        val address = url.orEmpty()
         loaded = false
         failed = false
+        if (address.isEmpty()) {
+            show(error) // no address in the Payload
+            return
+        }
         show(progress)
-        webView.loadUrl(url)
+        webView.loadUrl(address)
     }
 
     private fun sendValues() {
@@ -170,16 +162,8 @@ class WebPageLayout(context: Context) : FrameLayout(context) {
         }
     }
 
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        findViewTreeOnBackPressedDispatcherOwner()?.let { owner ->
-            owner.onBackPressedDispatcher.addCallback(owner, backCallback)
-        }
-    }
-
     override fun onDetachedFromWindow() {
         // the custom element left the screen: release the web view
-        backCallback.remove()
         webView.destroy()
         super.onDetachedFromWindow()
     }
@@ -205,9 +189,6 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
-import androidx.activity.OnBackPressedCallback;
-import androidx.activity.OnBackPressedDispatcherOwner;
-import androidx.activity.ViewTreeOnBackPressedDispatcherOwner;
 import com.adapty.ui.AdaptyCustomElementContext;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -222,19 +203,11 @@ public class WebPageLayout extends FrameLayout {
     private final LinearLayout error;
 
     private AdaptyCustomElementContext elementContext;
-    private String url = "";
+    private String url; // no address until the first update
     private String values = "{}"; // the flow values that the page reads, as JSON
     private String sentValues;
     private boolean loaded;
     private boolean failed;
-
-    // while the page has a previous page, the Back button opens it
-    private final OnBackPressedCallback backCallback = new OnBackPressedCallback(false) {
-        @Override
-        public void handleOnBackPressed() {
-            webView.goBack();
-        }
-    };
 
     public WebPageLayout(Context context) {
         super(context);
@@ -258,6 +231,7 @@ public class WebPageLayout extends FrameLayout {
         addView(error, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER));
 
         webView.getSettings().setJavaScriptEnabled(true);
+        webView.getSettings().setDomStorageEnabled(true); // localStorage and sessionStorage, as in WKWebView
         // the page calls flowBridge.postMessage(json)
         webView.addJavascriptInterface(this, "flowBridge");
         webView.setWebViewClient(new WebViewClient() {
@@ -281,11 +255,6 @@ public class WebPageLayout extends FrameLayout {
                 if (request.isForMainFrame()) {
                     failed = true; // the server returned an error, such as 404
                 }
-            }
-
-            @Override
-            public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
-                backCallback.setEnabled(view.canGoBack());
             }
         });
         show(progress);
@@ -311,7 +280,7 @@ public class WebPageLayout extends FrameLayout {
                 try {
                     json.put(name.trim(), value);
                 } catch (JSONException e) {
-                    // an empty name: skip it
+                    // put throws only for a null name, and the name here is never null
                 }
             }
         }
@@ -346,6 +315,10 @@ public class WebPageLayout extends FrameLayout {
     private void load() {
         loaded = false;
         failed = false;
+        if (url == null || url.isEmpty()) {
+            show(error); // no address in the Payload
+            return;
+        }
         show(progress);
         webView.loadUrl(url);
     }
@@ -365,18 +338,8 @@ public class WebPageLayout extends FrameLayout {
     }
 
     @Override
-    protected void onAttachedToWindow() {
-        super.onAttachedToWindow();
-        OnBackPressedDispatcherOwner owner = ViewTreeOnBackPressedDispatcherOwner.get(this);
-        if (owner != null) {
-            owner.getOnBackPressedDispatcher().addCallback(owner, backCallback);
-        }
-    }
-
-    @Override
     protected void onDetachedFromWindow() {
         // the custom element left the screen: release the web view
-        backCallback.remove();
         webView.destroy();
         super.onDetachedFromWindow();
     }
@@ -386,11 +349,11 @@ public class WebPageLayout extends FrameLayout {
 </TabItem>
 </Tabs>
 
-The `update` method of the view reads the Payload items and the flow values from the custom element context, as in [Read values from the flow](android-flow-custom-elements#read-values-from-the-flow). The view sends the values of the page to the flow with the `send` method of the context, as in [Send values to the flow](android-flow-custom-elements#send-values-to-the-flow). The web view calls `postMessage` on a background thread, so the method moves to the main thread before it sends the values to the flow.
+The `update` method of the view reads the Payload items and the flow values from the custom element context, as in [Read values from the flow](android-flow-custom-elements#read-values-from-the-flow). The view sends the values of the page to the flow with the `send` method of the context, as in [Send values to the flow](android-flow-custom-elements#send-values-to-the-flow). The web view calls `postMessage` on a background thread, so `postMessage` passes the values to the main thread, and the view sends them to the flow there.
 
-The code for the Back button uses `OnBackPressedCallback` from the `androidx.activity` library. An app with a `ComponentActivity` or an `AppCompatActivity` already has this library.
+The web view shows no navigation buttons, and the system Back button doesn't open the previous page. If your page links to other pages, give each of those pages a link back.
 
-The "Couldn't load the page" message needs Android 6.0 (API level 23) or later, because the code uses the `WebView` error callbacks of that version.
+On Android 5.0 and 5.1 (API levels 21 and 22), the "Couldn't load the page" message doesn't appear. The code uses `WebView` error callbacks that Android added in API level 23.
 
 ## 5. Match the view to the custom element
 
@@ -496,7 +459,7 @@ If you create an `Application` class for this example, set the `android:name` at
 
 <CustomElementWebPageTest />
 
-To find out why the fallback appears instead of the page, or why a value from the page doesn't change a variable, follow the instructions in the [Test on a device](android-flow-custom-elements#test-on-a-device) section of the Android guide.
+To find out why the fallback appears instead of the page, follow the instructions in the [Test on a device](android-flow-custom-elements#test-on-a-device) section of the Android guide. The same section covers a value from the page that doesn't change a variable.
 
 ## Requirements and limitations
 

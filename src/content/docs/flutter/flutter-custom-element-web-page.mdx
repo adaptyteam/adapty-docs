@@ -12,7 +12,6 @@ metadataTitle: "Show a web page on a flow screen | Flutter SDK | Adapty Docs"
 - Set up your app to [fetch](flutter-get-pb-paywalls) and [display](flutter-present-paywalls) flows.
 - Set up the native code of your app for custom elements, as in the [Flutter guide](flutter-flow-custom-elements#before-you-start).
 - On Android, [add the Adapty UI library](flutter-flow-custom-elements#add-the-adapty-ui-library) to your app module. The web page view in this recipe is an Android `View`, so it needs no Jetpack Compose setup.
-- On Android, make sure that `android/app/src/main/AndroidManifest.xml` has the `INTERNET` permission: `<uses-permission android:name="android.permission.INTERNET" />`.
 - Use an `https://` address for the page. To load an `http://` address, your app needs an App Transport Security exception on iOS. On Android, your app needs the `android:usesCleartextTraffic="true"` attribute on the `<application>` element of the manifest, or a network security config.
 
 ## 1. Prepare the web page
@@ -33,8 +32,6 @@ To display the page, create a native view for each platform: a SwiftUI view that
 
 <CustomElementWebPageView />
 
-On Android, the view also changes what the system Back button does. While the page has a previous page, the Back button opens that page. On the first page, the Back button does what it does on every flow screen.
-
 <Tabs groupId="platform" queryString>
 <TabItem value="ios" label="iOS (Swift)" default>
 
@@ -48,7 +45,7 @@ import WebKit
 struct WebPageView: View {
     let context: AdaptyUICustomElementContext
 
-    @State private var state = WebPage.LoadState.loading
+    @State private var state = WebPageContainer.LoadState.loading
     @State private var attempt = 0 // Try again adds 1 to load the page again
 
     var body: some View {
@@ -61,7 +58,7 @@ struct WebPageView: View {
         }
 
         return ZStack {
-            WebPage(
+            WebPageContainer(
                 url: URL(string: text("url")), // Text Payload item url: the address of the page
                 attempt: attempt,
                 values: values,
@@ -93,7 +90,7 @@ struct WebPageView: View {
     }
 }
 
-private struct WebPage: UIViewRepresentable {
+private struct WebPageContainer: UIViewRepresentable {
     enum LoadState { case loading, loaded, failed }
 
     let url: URL?
@@ -137,12 +134,12 @@ private struct WebPage: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
-        var page: WebPage
+        var page: WebPageContainer
         var loadedURL: URL?
         var loadedAttempt = -1
         private var sentValues: [String: String]?
 
-        init(_ page: WebPage) {
+        init(_ page: WebPageContainer) {
             self.page = page
         }
 
@@ -176,7 +173,7 @@ private struct WebPage: UIViewRepresentable {
         func webView(
             _ webView: WKWebView,
             decidePolicyFor response: WKNavigationResponse,
-            decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
+            decisionHandler: @escaping @MainActor @Sendable (WKNavigationResponsePolicy) -> Void
         ) {
             let status = (response.response as? HTTPURLResponse)?.statusCode ?? 200
             if response.isForMainFrame, status >= 400 {
@@ -230,8 +227,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
-import androidx.activity.OnBackPressedCallback
-import androidx.activity.findViewTreeOnBackPressedDispatcherOwner
 import com.adapty.ui.AdaptyCustomElementContext
 import org.json.JSONException
 import org.json.JSONObject
@@ -243,16 +238,11 @@ class WebPageLayout(context: Context) : FrameLayout(context) {
     private val error = LinearLayout(context)
 
     private var elementContext: AdaptyCustomElementContext? = null
-    private var url = ""
+    private var url: String? = null // no address until the first update
     private var values = "{}" // the flow values that the page reads, as JSON
     private var sentValues: String? = null
     private var loaded = false
     private var failed = false
-
-    // while the page has a previous page, the Back button opens it
-    private val backCallback = object : OnBackPressedCallback(false) {
-        override fun handleOnBackPressed() = webView.goBack()
-    }
 
     init {
         layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
@@ -269,6 +259,7 @@ class WebPageLayout(context: Context) : FrameLayout(context) {
         addView(error, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
 
         webView.settings.javaScriptEnabled = true
+        webView.settings.domStorageEnabled = true // localStorage and sessionStorage, as in WKWebView
         // the page calls flowBridge.postMessage(json)
         webView.addJavascriptInterface(this, "flowBridge")
         webView.webViewClient = object : WebViewClient() {
@@ -285,10 +276,6 @@ class WebPageLayout(context: Context) : FrameLayout(context) {
 
             override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
                 if (request.isForMainFrame) failed = true // the server returned an error, such as 404
-            }
-
-            override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
-                backCallback.isEnabled = view.canGoBack()
             }
         }
         show(progress)
@@ -330,10 +317,15 @@ class WebPageLayout(context: Context) : FrameLayout(context) {
     }
 
     private fun load() {
+        val address = url.orEmpty()
         loaded = false
         failed = false
+        if (address.isEmpty()) {
+            show(error) // no address in the Payload
+            return
+        }
         show(progress)
-        webView.loadUrl(url)
+        webView.loadUrl(address)
     }
 
     private fun sendValues() {
@@ -348,27 +340,19 @@ class WebPageLayout(context: Context) : FrameLayout(context) {
         }
     }
 
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        findViewTreeOnBackPressedDispatcherOwner()?.let { owner ->
-            owner.onBackPressedDispatcher.addCallback(owner, backCallback)
-        }
-    }
-
     override fun onDetachedFromWindow() {
         // the custom element left the screen: release the web view
-        backCallback.remove()
         webView.destroy()
         super.onDetachedFromWindow()
     }
 }
 ```
 
-The `update` method of the view reads the Payload items and the flow values from the custom element context, as in [Read values from the flow](android-flow-custom-elements#read-values-from-the-flow). The view sends the values of the page to the flow with the `send` method of the context, as in [Send values to the flow](android-flow-custom-elements#send-values-to-the-flow). The web view calls `postMessage` on a background thread, so the method moves to the main thread before it sends the values to the flow.
+The `update` method of the view reads the Payload items and the flow values from the custom element context, as in [Read values from the flow](android-flow-custom-elements#read-values-from-the-flow). The view sends the values of the page to the flow with the `send` method of the context, as in [Send values to the flow](android-flow-custom-elements#send-values-to-the-flow). The web view calls `postMessage` on a background thread, so `postMessage` passes the values to the main thread, and the view sends them to the flow there.
 
-The code for the Back button uses `OnBackPressedCallback` from the `androidx.activity` library. An app with a `ComponentActivity` or an `AppCompatActivity` already has this library.
+The web view shows no navigation buttons, and the system Back button doesn't open the previous page. If your page links to other pages, give each of those pages a link back.
 
-The "Couldn't load the page" message needs Android 6.0 (API level 23) or later, because the code uses the `WebView` error callbacks of that version.
+On Android 5.0 and 5.1 (API levels 21 and 22), the "Couldn't load the page" message doesn't appear. The code uses `WebView` error callbacks that Android added in API level 23.
 
 </TabItem>
 </Tabs>
@@ -437,12 +421,16 @@ If your app has no `Application` subclass, [create one and register it in the ma
 AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
 ```
 
+The resolver in the Flutter guide takes a `Context`, so the guide sets it with `CustomElementsResolver(this)`. The resolver of this recipe takes no parameters, so set it with `CustomElementsResolver()`.
+
 </TabItem>
 </Tabs>
 
 ## 6. Test on a device
 
 <CustomElementWebPageTest />
+
+Run these steps on an iOS device and on an Android device: each platform has its own view code.
 
 To find out why the fallback appears instead of the page, follow the instructions in the [Test on a device](flutter-flow-custom-elements#test-on-a-device) section of the Flutter guide. If a value from the page doesn't change a variable, find the cause in the Xcode console or Logcat. Follow the [iOS](ios-flow-custom-elements#test-on-a-device) and [Android](android-flow-custom-elements#test-on-a-device) guides.
 
