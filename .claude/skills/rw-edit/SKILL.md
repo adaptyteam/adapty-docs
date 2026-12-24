@@ -34,9 +34,9 @@ Called by recursive-writer: mode E (step 5), each walk item in mode R, and any f
    change needs its own reason in `log.md`.
    - A complaint about a word, a term, or jargon asks for that word: replace it or explain it. Cut
      the sentence or a fact only when the complaint says the content itself is unwanted.
-   - A structural complaint (order, a heading, a container, a table's shape) gets the smallest move
-     that meets it. Every unit the user didn't object to keeps its place and its wording. A section
-     that loses a fact to a move keeps one sentence and a link.
+   - For a structural complaint, identify the task the reader can't follow. Move or split the
+     parts needed to complete it, including prerequisites and tests. Keep wording that still fits.
+     Leave a pointer where readers would look for the moved task. Follow it to the actual steps.
    - A change that removes the complaint's words but misses its goal fails: check the result against
      the goal line, not only against the words.
 
@@ -51,7 +51,8 @@ Called by recursive-writer: mode E (step 5), each walk item in mode R, and any f
    - An order: what the reader will know at the start of each later section.
 
    Draft the fix and its side effects as one proposal, so one "apply" leaves the article whole. A side
-   effect that needs a structural decision goes into the options.
+   effect with a clear fix belongs in that proposal. Offer options when the choice changes the
+   audience, scope or recommended approach.
 2. Before drafting, one call: `bash .claude/skills/recursive-writer/lib/load.sh --text <file>:<start>-<end>
    --change --strike "<the pattern>"`. It prints the live lines, adds the pattern to the strike
    list, and loads the checks. For text that exists only in the chat, pipe it in with `--text -` and

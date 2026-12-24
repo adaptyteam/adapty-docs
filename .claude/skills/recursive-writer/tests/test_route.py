@@ -46,7 +46,8 @@ case("enumeration", ids("Use letters, digits, underscores, and dashes."), want=[
 case("definition (definitions is always on)", ids("A custom tag is a custom variable."), want=[])
 case("plain", ids("Users see the dash."), not_want=["04-consequences", "06-instructions", "lists", "headings"])
 case("--change", ids("Users see the dash.", "--change"),
-     want=["change-justification", "preserve-substance", "L3-section"])
+     want=["change-justification", "preserve-substance", "L3-section", "L4-article"])
+case("plain text outside an edit skips article review", ids("Users see the dash."), not_want=["L4-article"])
 case("--opener", ids("Users see the dash.", "--opener"),
      want=["misconception", "L3-section", "L4-article"])
 case("--draft", ids("Users see the dash.", "--draft"), want=["spec-vs-behavior"])

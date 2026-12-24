@@ -11,6 +11,8 @@ read better than long sentences in sequence.
 - A list gets a lead-in that names what the items are; words every item repeats move to the lead-in.
   The lead-in is the simplest plain statement or condition; it never chains an instruction into the
   list. Nothing goes between a lead-in and its list: an image or a callout goes after the list.
+- For nested data, name the parent object and introduce its keys before saying “either” or “both”.
+  Give each key its own line and purpose. Can a reader build a valid request from this entry alone?
 - Form ladder: paragraph → list → two-tier list → table. Climb a rung when the text crosses its threshold:
   - Paragraph → list: three or more parallel items (options, conditions, requirements, facts of one
     kind), whether in consecutive sentences or paragraphs, or in a comma run; or sentences the reader

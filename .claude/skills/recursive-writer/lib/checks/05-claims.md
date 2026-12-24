@@ -14,6 +14,8 @@ installed).
   A timing claim names its moment, never "right away" or "in advance" with nothing to anchor it; no
   wording implies the wrong timing. A value picked at runtime is named by its rule, with the moment
   it's picked again.
+- To test a requirement, omit the input or change the example's setup. If the task
+  still works, keep that choice in the example and out of the prerequisites.
 - The premise holds for the target audience. Timeless present tense, except for the behavior of a version the reader has left: no rollout history, no tense that
   presumes the reader's progress ("If you've created…", "installed").
 - Contested facts and instruction paths the sources don't confirm end to end: drop them; don't assert

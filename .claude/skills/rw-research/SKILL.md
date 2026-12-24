@@ -65,7 +65,7 @@ live account, vendor behavior with no public docs); its line names the searches 
     only the Adapty side. Verify each part of a compound claim, or cut the part you can't verify.
   - Name an icon from its SVG or a screenshot, never from its file name.
   - A claim about a screen, an agent skill, or what reaches app code; a scheduled job, a CLI command,
-    a metric or report, a value in an export or a webhook, an eligibility rule, or a builder setting;
+    a metric or report, a shared value or fallback, a value in an export or a webhook, an eligibility rule, or a builder setting;
     a release fact (a minimum version, a platform row, a date): record each condition that
     `.claude/skills/writing-planner/references/fact-shapes.md` lists for that kind.
   - A scenario the text puts to the reader is a claim: check that the product allows it ("if you publish

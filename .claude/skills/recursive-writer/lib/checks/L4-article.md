@@ -2,7 +2,7 @@
 
 **Applies when:** a heading; an added, moved, or cut sentence or paragraph; a whole draft; the frame check says the text may not belong in the article.
 **Triggers:** ^#{2,6}\s
-**Flags:** --opener
+**Flags:** --change --opener
 **Requires:** the content belongs in this article, at this weight, in the order of the reader's path.
 **Evidence:** the article promise it serves (from the frame), or the article it belongs in instead.
 
@@ -38,7 +38,11 @@
 - Diverging reader paths split structurally (separate article, tabs, a heading over the fork), never
   in prose ("skip this section"). An opt-out based on the reader's current plans ("skip if you only
   run X") goes: prescribe the setup that works in every case.
-- Structure evidence: per H2, what the reader does or learns there and how it follows the previous H2.
+- After a change to scope or order, read the title, description, opener and affected headings
+  against the original task and earlier decisions. Keep each supported use visible. Check that a
+  new example or a correction about one case hasn't narrowed the promise to that case.
+- For each affected H2, name what the reader does or learns there. Follow each path from its
+  own heading with the other tabs hidden. Can the reader find the prerequisites, steps and test?
 - Article opener and frontmatter description: first who it's for (app, platform, version, case), then
   what they get from the Adapty side, in plain words, never a failure scenario; a redirect for other readers before running
   setups. Evidence: who it's for and what they get, quoted from the opener.

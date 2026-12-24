@@ -22,13 +22,14 @@ If mode is ambiguous, ask to clarify.
 1. **Identify scope**: Diff or full article? For a new article, a full-article review, or a diff that changes more than one section, offer the multi-role review first (`references/multi-review.md`): ask before you start it, and ask whether the user suspects a specific problem. If the user declines, continue with this workflow.
 2. **Load references** — trigger on the task, never on the findings. You cannot know an issue is present until you have read the list that names it, so "load if relevant" resolves to "never load":
    - Always: `references/simplified-technical-english.md` and `references/product-terms.md`
-   - Full-article reviews, and all writing: `references/article-structure.md`
+   - For PRs and follow-up edits, [identify who wrote each passage](references/review-comments.md#0-who-wrote-this-passage) before judging it. Carry the writer's decisions into every review brief and check the final patch against them.
+   - For full articles, structural changes and all writing, load `references/article-structure.md`.
    - Anything touching links, images, imports, or anchors: `references/astro-patterns.md`
    - Producing a plan or annotated feedback: `references/output-templates.md`
    - Editing text already on `main`, or one change across several articles: `references/published-text.md`
    - Writing, editing, or reviewing a UI workflow article: `references/screenshots.md`
 3. **Identify the doc type** (integration guide, feature doc, troubleshooting, API reference, conceptual, SDK migration guide, release notes, agent skill) and check the article follows that shape — see `references/article-structure.md` → Doc-Type Conventions
-4. **Check structure** (full articles): Introduction, heading hierarchy, parallel structure
+4. **Check structure** across the reader's task, including its entry points (see Diff Reviews).
 5. **Perform checks**: Work through the Review Pass Order below — it sequences every Key Review Area
 6. **Report findings**: Organized by priority — see Output Format
 7. **Suggest fixes**: Provide specific rewritten text, not just descriptions
@@ -254,6 +255,8 @@ All of these are wrong and must be fixed:
 
 When a lead-in ends mid-sentence, such as "Make sure that:", each item completes that sentence, and all items take the same grammatical form.
 
+For an object with several keys, introduce the object and what it controls. Give each key and its effect a separate line, even in a reference entry. Name the keys before referring to “either” or “both”. Can a reader construct a valid request from that entry alone?
+
 Every list where items have bold labels must follow this format: feature lists, action descriptions, best practices, option lists, settings.
 
 **A label must be true of what it labels, and must add something.**
@@ -307,6 +310,7 @@ Check for: missing intro before first heading, H4 overuse, non-parallel headings
 - **Tables carry data; prose carries reasoning**: if a sentence describes a pattern that holds across items (a `_local` / `_usd` naming convention, say), that pattern is a table column, not a sentence. First confirm the set belongs in the article at all — see Area 13, don't enumerate what lives in code.
 - **Group items that share a claim under that claim**: five flat bullets, three of them about missing data → one parent bullet stating the claim, with those three as sub-bullets. A flat list hides the pattern.
 - **New code snippets** come only from verified sources (`snippet-master`, the SDK repo, an existing tested snippet). Don't write a new untested one into an article.
+- For SDK examples affected by an edit, run Phase 5 of `snippet-master` on the final blocks, including examples that moved or lost their setup.
 - **Speculative `keywords`**: `keywords` feeds doc search — do not add or expand it unless the user explicitly asks. Flag frontmatter where keywords were added during writing/editing without a request; propose removing them. If keywords are requested, keep the list to a few specific terms.
 
 See `references/article-structure.md`
@@ -402,7 +406,7 @@ See `references/simplified-technical-english.md` → Filler Words + Advanced STE
 
 **Reuse the wording that already exists.** Before you describe a concept, search the docs and the platform vendor's docs for two or three of its words. If they already describe it, reuse their term, and don't coin a new one. Reuse a whole phrase or sentence frame only after it passes this skill's checks in the new sentence (next paragraph). ❌ "dismiss the screen" ✅ "close the flow". ❌ "a full-bleed image or video" ✅ "an edge-to-edge image or video"
 
-**Published text sets the terms, not the quality bar.** Some of it merged without a writer's review, so reuse a published phrase only after it passes this skill's checks. Wording that a reviewer approved on another platform or in an earlier round passes the same checks: when it fails one, fix it on every platform that has it. `lint-prose` flags the phrases that recur and fail them. When a published phrase fails, write your new text correctly, but don't fix the old phrase in one article only: two wordings for one thing read as two things. Report the published hits as one finding, with a count by file, and fix them across the docs in one change. List hits in files the user signed off instead of fixing them.
+**Check a phrase in its new context.** A published phrase may never have had a writer's review. Verify that it means the same thing on this platform. If it fails here, fix this use. Change other occurrences only where the same problem holds. Group those findings by file and respect the [writer's decisions](references/review-comments.md#0-who-wrote-this-passage). Report hits in signed-off files without editing them.
 
 **Before committing to a term, grep three scopes:**
 - *This article* — does the noun already name something else here? ("the events list" one sentence after the Event Feed)
@@ -525,6 +529,8 @@ Corollary: `anyway` and `still` at the end of a clause are almost always a missi
 
 ### 13. Claims and verification
 
+**Check the final result.** For a setting with a fallback, change the default and compare a destination that inherits it with one that has its own value. Change the override separately. Which selection and which other views change? Check again after any automatic adjustment, including a case where only one item exceeds a limit.
+
 **Absolutes need a second look.** Grep `only way`, `must`, `always`, `never`, `requires`. For each: is there a second path? "The only way" was wrong three times in one article, each time naming one route when a second documented route existed. When a change adds, relaxes, or removes a condition on a set (a skip, a limit, a requirement, a default), search every article it touches for `every`, `all`, `each`, `only`, and the unconditional sentences about that set, and narrow each or name the exception. A sentence about what Adapty does or doesn't do to the reader's data names the exact action (sets a flag, writes a price), never "changes", and holds for every code path that writes that data.
 
 **Qualify absolutes that have exceptions.** "never" invites "how long never?" — if the real answer has a recoverable case, say so.
@@ -597,7 +603,7 @@ See `references/output-templates.md` for annotated feedback example.
 
 ### Interactive Review Flow
 
-After completing all checks, follow this flow:
+Use this flow when the writer wants to decide on individual findings. For a read-only review, stop at the report. When the writer has authorized fixes, apply clear repairs within that scope, including structural ones. Ask about unresolved product or scope choices.
 
 1. **Number every finding** sequentially across both categories (Critical, Important). Assign a single global number to each, not per-category numbers.
 
@@ -617,21 +623,25 @@ After completing all checks, follow this flow:
 
 ## After Any Edit
 
+**Verify the replacement separately.** A valid objection can come with a wrong fix. Test the proposed claim, route or image description against the same sources and counterexamples. If it fails, keep the finding and correct the proposal. Before applying a patch, compare each changed passage with the writer's decisions in the original review.
+
 **Re-read the whole unit, not the clause you changed.** After editing any sentence, read the entire bullet or paragraph from the start. Fixing a clause in isolation is how the next defect gets introduced. This includes every rewrite you propose: run the Area 4 referent tests on it before you show it. When you rewrite one item in a list, reread the whole list: the rewritten item keeps the shape of the other items. When you move a sentence, read it alone in its new place: it still names its subject and scope, and it answers the heading above it.
 
 This applies to one-line changes, not just large rewrites — small edits break referents just as reliably, and nobody re-reads a one-sentence change. One three-sentence bullet took seven rounds: each round fixed the flagged defect and left or created another — an unverified consequence, then internal jargon as the subject, then a dangling correlative, then a verb used as a noun, then an ambiguous term, then a broken "them", then a missing origin. Every one was already covered by an existing rule. The ruleset wasn't the problem; editing without re-reading was.
 
-After a large rewrite, re-run the earlier passes on the rewritten text — removed metaphors reappear.
+After a move or a scope change, read the title, description, opener and affected headings together. Check the result against the original task and earlier decisions. A correction about one example must leave the full capability visible. Re-run the earlier passes after a large rewrite.
 
-**Each edit stays inside its finding.** Before you edit for a finding (your own, a reviewer's, or a review agent's), name the words it objects to. Change those words and what the change breaks: a referent, agreement, a repeated word, a clause the change leaves without its subject. A sentence the finding doesn't name changes only with a finding of its own. For a local edit, add a goal or location to an existing step only if the reader could misunderstand the action or struggle to find the control. An added sentence names the reader question it answers, and an added term its UI label or the article that defines it. A cut lists the facts it removes, with a reason for each. A fix for a vague word names what the reader sees or does, once; later sentences refer back to it instead of restating the mechanism. Then read the new words by the rules for new text, not only against the trap that caught the old ones.
+**A structural finding covers the task it breaks.** Identify where the reader gets stuck and repair the order, headings or distribution of that task. Move prerequisites with their steps. Check each route from its own entry point, with the other tabs hidden. Keep unrelated wording intact.
+
+**Each edit stays inside its finding.** Before you make a wording fix (your own, a reviewer's, or a review agent's), name the words it objects to. Change those words and what the change breaks: a referent, agreement, a repeated word, a clause the change leaves without its subject. A sentence the finding doesn't name changes only with a finding of its own. For a local edit, add a goal or location to an existing step only if the reader could misunderstand the action or struggle to find the control. An added sentence names the reader question it answers, and an added term its UI label or the article that defines it. A cut lists the facts it removes, with a reason for each. A fix for a vague word names what the reader sees or does, once; later sentences refer back to it instead of restating the mechanism. Then read the new words by the rules for new text, not only against the trap that caught the old ones.
 
 ## Special Considerations
 
 ### Diff Reviews
 - Get the diff from the merge base, not the branch target — `origin/main` may have advanced, which pulls in every unrelated file merged since the branch point: `git diff $(git merge-base origin/main HEAD)`
-- Focus ONLY on added/modified lines
-- Check links/images only if in the diff
-- Structure checks limited to visible changes
+- Start at the diff. Follow each changed capability from where readers choose a method to where they implement and test it. Use the context mill to find the relevant guides, platform articles and shared examples. Include unchanged advice, links and images that the change invalidates, and missing steps. Skip unrelated cleanup.
+- Before the first example, can readers tell who acts, when each method takes effect, what changes and which alternative works on older versions? Try omitting each example input. Require it only if the task fails without it.
+- For each gap, name the destination and the repair. A link works only if its target teaches the task. In a read-only review, give the proposed move or heading tree. In an authorized edit, make the repair and follow the links again.
 
 ### Full Article Reviews
 - Validate ALL links and images

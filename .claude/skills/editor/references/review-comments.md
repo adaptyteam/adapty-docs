@@ -6,17 +6,30 @@ A comment names the first instance of a problem, not the only one.
 
 Use this file whenever you address review comments, with or without `review-assistant` walking them.
 
-## 0. A reviewer's commits
+## 0. Who wrote this passage?
 
-A docs reviewer, one of the code owners in `.github/CODEOWNERS`, can also fix the branch in commits of their own. Those commits are decisions, not a draft to rework. Before you edit lines that a reviewer's commit touched, read the commit: `npm run branch-check` lists them, and `git show <commit>` shows each one.
+Before review and again before applying a patch, separate the developer's draft, the docs code
+owner's decisions and later review edits. Trace the actual words, including cuts, within a mixed
+paragraph. Check `.github/CODEOWNERS`, the original PR commits and the review discussion.
+`npm run branch-check` gives leads. After a squash, run `npm run branch-check -- --pr <number>`
+and compare the original diffs. Check which revision the owner approved and what changed
+afterward. The PR opener, the last author on a line and the person who merged it can all
+differ from the writer. If attribution is unclear, verify it before you rephrase the passage.
 
-- Restore a sentence the reviewer cut, or undo a rewrite, only when a source changed. Name the source in the commit message.
-- To change a fact the reviewer verified, first re-run the check against the newer source.
-- Keep the strings that readers search for, such as log lines and error codes, unless the code removed them.
-- Put a new fact in a sentence of its own, in the reviewer's terms.
-- When a product change seems to reverse a reviewed decision, ask the reviewer before you rewrite it.
-
-When you are the reviewer, this section doesn't apply: the author's commits are a draft, and you question every choice in them.
+- Read a developer's generated draft critically. Question its scope, structure and names.
+  An owner who commits a draft unchanged hasn't necessarily chosen every word in it.
+- For words a code owner wrote or approved, read the before and after. What distinction,
+  example or search term did the writer keep? What reading did the edit rule out? Preserve
+  those choices even when the owner opened the PR. A synonym or a style check alone gives
+  no reason to rephrase them. Leave later additions open to review.
+- For a factual correction, quote the false claim and the evidence against it. Fix only the
+  words the evidence changes. An accurate list of examples can leave out another example.
+  If the writer asked for factual corrections only, stop there.
+- When the content changes enough to warrant a new structure, name the decision or step the
+  old structure obscures. Reuse the wording that still fits. For each phrase you replace,
+  explain why it no longer works. Keep deliberate cuts unless the facts change.
+- Compare the final diff with the owner's version. Drop incidental rewrites, including ones
+  in a prepared patch. Attribute each finding to the revision that introduced the problem.
 
 ## 1. Read the comment
 

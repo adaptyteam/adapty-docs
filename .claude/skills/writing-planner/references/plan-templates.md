@@ -151,20 +151,15 @@ When a single feature change requires updates across multiple articles, produce 
 **What to change:**
 [Full plan for this article using the appropriate single-article format above]
 
-### 2. [article-name.mdx] (Secondary)
-**Update type**: Small
+### 2. [article-name.mdx] ([Primary / Secondary])
+**Update type**: [Small / Medium / Large]
 **What to change:**
-[Brief: "Update the cross-reference in the 'Related features' section to mention country filtering." or "Add 'country selector' to the feature list in the intro paragraph."]
-
-### 3. [article-name.mdx] (Secondary)
-**Update type**: Small
-**What to change:**
-[Brief description]
+[What readers need here, what they can do next, and where the instructions live.
+Repeat for each affected article. Include setup and a test for each platform that needs them.]
 
 **Execution order:**
-1. Update [primary article] first — this is the source of truth
-2. Then update [secondary articles] to match
-[Note if order matters, e.g. "Update the overview article before the SDK guides so cross-links are in place"]
+1. Update the article that teaches each task.
+2. Update the entry points. Follow each link to confirm that readers can finish the task.
 
 **Consistency notes:**
 - [Terminology to use consistently across all articles]

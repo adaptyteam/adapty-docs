@@ -52,6 +52,11 @@ limits what the primary article covers. A scope decision never drops such a hit:
 
 ## Ripple articles
 
+- For each task, follow the path from the choice of method through setup to a working result.
+  Record where the reader can complete it on each supported platform. A mention or link counts
+  only if the destination covers that path. If a platform article lacks steps, prepare them
+  there. Check the page with the other platforms hidden, including any shared example it uses.
+
 - **Articles that introduce the feature.** For each selected article, name the section and draft
   one sentence. Start with the result the reader wants or the work they can avoid. Link the action
   to the exact instructions or recipe. Include any condition that changes whether the reader can

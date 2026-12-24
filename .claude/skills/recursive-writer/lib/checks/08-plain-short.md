@@ -14,3 +14,13 @@ word count; what was cut.
   replaces.
 - No stacked prepositions, noun stacks, or stacked modifiers. No sentence ends with a preposition ("the
   placement you added the flow to").
+- If a preposition repeats, check what each phrase adds. Recast chains (“with … with …”) and weak
+  lead-ins (“is set up to save … to”). Change the subject or verb, or split the sentence. If two
+  readings fit, ask before you rewrite.
+
+  Keep parallel phrases that make a contrast clear (“the title in the English locale … the title in
+  the German locale”) and repeats that serve separate actions (“To pass a value to the view, link it
+  to a variable”). Name a shared property once.
+
+  Read the original and the rewrite aloud. Break up runs of short words that obscure the groups
+  (“the team the link to the report”, “on one line in”).

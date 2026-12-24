@@ -21,7 +21,8 @@ load it.
    .claude/skills/recursive-writer/lib/tools/lint-personal.mjs --full <file>`). Text in the chat:
    `.claude/skills/recursive-writer/lib/tools/lint-text.sh`. Each hit is a candidate for check 10.
 1. Check outside-in: the frame check, the loaded L4 and L3, L2, L1, then the loaded numbered and named
-   checks. In a fix, every loaded check judges what you changed, in its sentence; the rest of that
+   checks. When a fix changes the structure, run L4 and L3 on the full task, including the
+   steps and prerequisites it moves. For a wording fix, check what you changed. The rest of that
    sentence and the sentences around it get only 01, L2, the frame check, and one question from 05:
    does the change make a kept claim false, or contradict `facts.md`? Change only a claim that the
    facts contradict; any other flag on kept text goes to `open-items.md`. In writing and review,
