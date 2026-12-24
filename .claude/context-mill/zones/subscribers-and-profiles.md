@@ -46,7 +46,7 @@ The dashboard links into this zone's articles 11 times.
 |---|---|---|---|---|
 | event-feed | — | support, analyst | 1 | tutorial |
 | how-profiles-work | — | support, analyst | 6 | tutorial |
-| profiles-crm | entry | support, analyst | 9 | tutorial |
+| profiles-crm | entry | support, analyst | 10 | tutorial |
 | segments | — | support, analyst | 9 | tutorial |
 | sharing-paid-access-between-user-accounts | — | support, analyst | 6 | tutorial |
 <!-- /mill:auto -->
