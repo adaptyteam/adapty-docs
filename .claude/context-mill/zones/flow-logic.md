@@ -588,7 +588,9 @@ or developer can see and click.
     since 2026-12-24: one button outside the custom element, with **Navigate Next** or **Close Flow**.
     It is the exit for two cases: the page doesn't load (the native view shows its error message and
     **Try again**, and the fallback doesn't appear), and the fallback is on screen. The fallback of
-    step 4 holds a message and no button of its own. `CustomElementWebPageTest.mdx` verifies the
+    step 4 holds a button for each option. Each button has two actions, **Set Variable** and then
+    **Navigate Next**, because a change by **Set Variable** doesn't start the **On app value** trigger.
+    A text message is the alternative. `CustomElementWebPageTest.mdx` verifies the
     button in the error test and in the fallback test, `CustomElementWebPageNotes.mdx` has the
     **Internet connection** bullet, and step 3 of the Unity page names the button. The step repeats
     the rule of `flow-custom-elements` (essential parts stay outside the custom element) and of the
@@ -1293,16 +1295,19 @@ findings of test app builds. Its entries say "review" or "build" where the fact 
   Unity reuse the Swift, Kotlin and Java code that was run on iOS and Android. What is new on those
   pages is the place of each file and the setup of the libraries in a project of the platform. That
   part comes from the published guide and input recipe of each platform and from the files that the
-  Rive runtimes publish. It was written without a build.
-  - **Built (2026-12-24): React Native, Flutter and Capacitor.** A new app from the current template of
-    each platform (React Native 0.89.1, Flutter 3.50.4, Capacitor 9.2.1), each with its Adapty SDK
-    4.8.0 and the Rive runtimes 6.32.1 and 11.17.2, held the code of both recipes. Each app built for
-    iOS and Android with the page code unchanged, and started with the resolver set and no crash. The
-    builds ran before the review edits of the same day and opened no flow. Treat as not built: the
-    code hunks that the review changed (listed below), and every statement about what a screen shows.
-  - **Pending (2026-12-24): the Kotlin Multiplatform build.** Until a later entry here records it,
-    treat the wiring steps of the two Kotlin Multiplatform pages as not run. They still name the app
-    target in Xcode without a project name for the Rive Swift package.
+  Rive runtimes publish.
+  - **Built and run (2026-12-24): React Native, Flutter, Capacitor and Kotlin Multiplatform.** A new app
+    from the current template of each platform (React Native 0.89.1, Flutter 3.50.4, Capacitor 9.2.1,
+    and the JetBrains template with a `shared` and an `androidApp` module), with the latest Adapty SDK
+    (4.8.0, and 4.6.0 for Kotlin Multiplatform) and the Rive runtimes 6.32.1 and 11.17.2, held the code
+    of both recipes. After the review edits, each app built for iOS and Android with the page code, and
+    opened a published flow with both recipes on an iOS simulator and an Android emulator. Not run: a
+    real device, a real purchase, Capacitor 8, and a dynamic framework on Kotlin Multiplatform.
+  - **Kotlin Multiplatform with a separate Android app module (2026-12-24).** The first build failed:
+    code in the app module can't use the Adapty UI library or the Rive runtime. The views, the resolver
+    and the `Application` class go to the `androidMain` source set of the module that adds the Adapty
+    SDK, and the manifest edit goes to the app module. `kmp-flow-custom-elements` says both since
+    this pass.
   - **Unity: native compile only (2026-12-24).** The Swift and Java files of the two Unity pages and
     the Java tabs of the Android pages compiled in native stand-in projects, without the Unity Editor.
     Not confirmed: that the dependency manager adds the Rive Swift package to the Xcode project that
@@ -1313,15 +1318,15 @@ findings of test app builds. Its entries say "review" or "build" where the fact 
     the Unity manual (earlier 6000.0 patches ship Android Gradle plugin 8.3.0 or 8.7.2, later ones
     8.10.0 or later). Not built in Unity: if a patch before 61f1 builds the recipe, cut the bullet.
     Also open: which Player setting gives `compileSdk` 36.
-  - **Code hunks that the review changed, not yet built or run (2026-12-24).** Swift web page view:
+  - **Code hunks that the review changed, built and run (2026-12-24).** Swift web page view:
     the wrapper type is `WebPageContainer` (it was `WebPage`, the name of a WebKit type of the iOS 26
     SDK), and the handler of the HTTP response has the signature of the current SDK
     (`@escaping @MainActor @Sendable`). Swift Rive view: `load` selects the default state machine or
     the first animation itself, so that an artboard with nothing to play keeps the poster. Kotlin and
     Java web page view: no Back button code, the error state for a missing `url` item, and DOM storage
-    on. Checks that settle them: a build of each, and on a device a page that returns 404 in an app
-    target with the Swift 6 language mode, and a `.riv` file whose default artboard has no animation
-    and no state machine.
+    on. The Swift files build in the Swift 5 and Swift 6 language modes, and a page that returns 404
+    shows the error message on both platforms. Still open: a `.riv` file whose default artboard has no
+    animation and no state machine.
 - **The Android Rive runtime 11.17.2 needs `compileSdk` 36 and Android Gradle plugin 8.9.1
   (2026-12-24).** Read in the published files of the libraries: the runtime depends on
   `androidx.core:core-ktx` 1.17.0, whose metadata sets both minimums. Every Rive page with Android code
@@ -1381,9 +1386,9 @@ findings of test app builds. Its entries say "review" or "build" where the fact 
     files; 4.4 to 4.6 allow Capacitor 8). The Capacitor 9 template builds Kotlin code with no Kotlin
     plugin, and the line that applies `org.jetbrains.kotlin.android` breaks its build.
     `capacitor-flow-custom-elements#add-kotlin` is split by Capacitor version since this pass, and the
-    setup bullets of the two Capacitor recipes follow it. Not built: the Capacitor 8 path, and the
-    **Set up Jetpack Compose** section of that guide, which uses the `$kotlin_version` variable that
-    only the Capacitor 8 path defines.
+    setup bullets of the two Capacitor recipes follow it. The **Set up Jetpack Compose** section uses
+    the `$kotlin_version` variable, which the Capacitor 9 template doesn't define, so the section sets
+    it for Capacitor 9 (built). Not built: the Capacitor 8 path.
   - **Capacitor `AppDelegate.swift`.** The guide shows the class of the Capacitor 9 template since
     this pass (`class AppDelegate: NSObject, UIApplicationDelegate`), with a sentence for apps that an
     earlier Capacitor version created.
@@ -1393,16 +1398,16 @@ findings of test app builds. Its entries say "review" or "build" where the fact 
     Capacitor build). The eight tabbed pages say it after the Android registration block. The
     published input recipes of the four platforms have a resolver with no parameters too, and
     don't say it.
-  - **React Native template.** The 0.89.1 template ends the launch method as the 0.88 one does; the
-    guide says "0.88 and later" since this pass.
+  - **React Native template.** The 0.89.1 template ends the launch method as the 0.88 one does, so the
+    guide names no template version since this pass.
   - **Open, outside the recipes.** The React Native installation page says that new apps use the
     Swift Package Manager integration of React Native by default, and the app that the 0.89.1 template
     created has a Podfile. The Compose snippet of the Flutter guide shows Kotlin plugin 2.1.0 as its
     example, and the Flutter 3.50.4 template has 2.4.20.
 - **SDK versions of the other platforms (2026-12-24).** The latest React Native, Flutter and Capacitor
   SDKs (4.8.0) wrap the native SDK versions that ran the recipe code. The latest Kotlin Multiplatform
-  SDK (4.6.0) wraps earlier native versions (iOS 4.6.1, Android 4.6.0). The recipe code was not built
-  against those. The pages keep the "4.4 or later" wording of the other recipes.
+  SDK (4.6.0) wraps earlier native versions (iOS 4.6.1, Android 4.6.0). The recipe code builds and runs
+  against those too. The pages keep the "4.4 or later" wording of the other recipes.
 - **The recipe pages belong to no zone.** All fourteen are unassigned, like the other custom element
   pages (the 2026-11-18 entry in this section). No `mill:assign` ran. The open question about the zone
   that owns the custom element pages stands.
@@ -1432,10 +1437,11 @@ findings of test app builds. Its entries say "review" or "build" where the fact 
   runtime. Open, a decision for the owner of the recipes: move both views to the current API and to a
   state machine, with a `stateMachine` Payload item in place of `animation`. Nobody wrote or built
   that code.
-- **Open (2026-12-24): what the Rive recipe plays by default on Android.** On iOS, without the
-  `animation` item, the view plays the default state machine, or the first animation when the artboard
-  has no state machine (read in the runtime source). The Android default with a file that has a state
-  machine was not verified, so `CustomElementRiveNotes.mdx` doesn't state it.
+- **What the Rive recipe plays by default differs by platform (2026-12-24).** Without the `animation`
+  item, the iOS view plays the default state machine, or the first animation when the artboard has no
+  state machine. The Android view plays the first animation together with the first state machine, if
+  the artboard has one. `CustomElementRiveBuilderSetup.mdx` states both and recommends the `animation`
+  item for the same result on both platforms.
 - **The demo video of the web page recipe differs from the recipe (2026-12-24).** The video
   (`custom-element-web-page-demo.mp4`) shows the screen without the button outside the custom element
   that step 6 now requires. Open: record the video again, or accept the difference.
