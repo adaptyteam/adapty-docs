@@ -8,11 +8,11 @@ L'Adapty CLI exécute des [tests A/B](ab-tests) de paywalls ou de flows depuis l
 
 Utilisez-le pour laisser un agent IA gérer vos tests, scripter un test sur plusieurs applications, ou démarrer et arrêter un test sans ouvrir le tableau de bord.
 
-Un test classique répartit les utilisateurs d'une audience sur un placement entre deux ou plusieurs paywalls, ou entre deux ou plusieurs flows. Pour exécuter un test sur plusieurs placements, utilisez un [test crossplacement](ab-test-types) dans le dashboard. Pour lire les résultats, comme la probabilité d'être le meilleur, utilisez les commandes [`ab-tests metrics`](#read-the-results). Les mêmes résultats dans le dashboard sont décrits dans [Résultats et métriques des tests A/B](results-and-metrics). Pour lire les analytics des utilisateurs d'un test, filtrez les [commandes analytics](developer-cli-analytics) par la dimension **A/B tests** depuis `adapty analytics catalog`.
+Un test standard répartit les utilisateurs d'une audience sur un placement entre deux paywalls ou plus, ou entre deux flows ou plus. Pour lancer un test sur plusieurs placements, utilisez un [test crossplacement](ab-test-types) dans le dashboard. Vous pouvez [lire ces tests depuis le CLI](#read-crossplacement-tests). Pour lire les résultats d'un test standard, comme la probabilité d'être le meilleur, utilisez les commandes [`ab-tests metrics`](#read-the-results). Les mêmes résultats dans le dashboard sont décrits dans [Résultats et métriques des tests A/B](results-and-metrics). Pour lire les analytics des utilisateurs d'un test, filtrez les [commandes analytics](developer-cli-analytics) par la dimension **A/B tests** depuis `adapty analytics catalog`.
 
 ## Avant de commencer \{#before-you-start\}
 
-La rubrique `ab-tests` utilise la même installation et la même connexion que le reste du CLI. Si vous ne l'avez pas encore configuré, suivez les étapes 1 et 2 du [guide de démarrage rapide](developer-cli-quickstart). La rubrique nécessite la version 0.14.0 ou ultérieure du CLI, et les commandes `ab-tests metrics` nécessitent la version 0.18.0 ou ultérieure. Pour connaître votre version, exécutez `adapty --version`.
+Le topic `ab-tests` utilise la même installation et la même connexion que le reste de la CLI. Si vous n'avez pas encore configuré cela, suivez les étapes 1 et 2 du [guide de démarrage rapide](developer-cli-quickstart). Ce topic nécessite la version 0.14.0 ou ultérieure de la CLI, les commandes `ab-tests metrics` nécessitent la version 0.18.0 ou ultérieure, et les commandes `cross-ab-tests` nécessitent la version 0.52.0 ou ultérieure. Pour connaître votre version, exécutez `adapty --version`.
 
 Chaque commande prend l'UUID de l'application dans `--app`. Pour le trouver, exécutez :
 
@@ -29,9 +29,9 @@ Un test utilise du contenu qui existe déjà :
 
 Pour ces commandes, voir la [référence des commandes](developer-cli-reference).
 
-## Lister et consulter les tests \{#list-and-read-tests\}
+## Lister et lire les tests \{#list-and-read-tests\}
 
-`list` affiche les tests A/B de type flow sauf si vous passez `--type paywall`. Pour voir tous les tests d'une app, exécutez la commande une fois pour chaque type :
+`list` affiche les tests A/B de flows sauf si vous passez `--type paywall`. Pour lister tous les tests classiques d'une app, exécutez la commande une fois pour chaque type. Les tests qui s'exécutent sur plusieurs placements ne figurent pas dans cette liste : consultez [Lire les tests crossplacement](#read-crossplacement-tests).
 
 ```bash
 adapty ab-tests list --app <app-id> --type flow --page-size 100
@@ -41,15 +41,43 @@ adapty ab-tests list --app <app-id> --type flow --page-size 100
 adapty ab-tests list --app <app-id> --type paywall --page-size 100
 ```
 
-Un test peut être dans l'un des états suivants : `draft`, `live`, `completed`, `inactive` ou `archived`.
+Un test est dans l'un de ces états : `draft`, `live`, `completed`, `inactive` ou `archived`.
 
-Pour consulter un test avec ses variantes, exécutez :
+Pour lire un test avec ses variantes, exécutez :
 
 ```bash
 adapty ab-tests get --app <app-id> <test-id>
 ```
 
-Dans `get --json`, `segment_ids` correspond à l'audience du test : `[]` signifie Tous les utilisateurs, et `null` signifie qu'aucune audience n'a encore été définie. Chaque variante a son `weight` et l'ID du paywall ou du flow. Pour identifier une variante, utilisez `paywall_title` ou `flow_name`. Le `title` de la variante est vide sauf si vous en avez défini un.
+Dans `get --json`, `segment_ids` correspond à l'audience du test : `[]` signifie Tous les utilisateurs, et `null` signifie qu'aucune audience n'est encore définie. Chaque variante possède son `weight` et l'ID du paywall ou du flow. Pour identifier une variante, utilisez `paywall_title` ou `flow_name`. Le `title` de la variante est vide sauf si vous en définissez un.
+
+## Lire les tests crossplacement \{#read-crossplacement-tests\}
+
+Un [test crossplacement](ab-test-types) exécute un ensemble de variantes sur plusieurs placements à la fois. `ab-tests list` n'affiche pas ces tests. Pour les lister, utilisez le topic `cross-ab-tests`. Il affiche les tests de flow, sauf si vous passez `--type paywall` :
+
+```bash
+adapty cross-ab-tests list --app <app-id> --type paywall
+```
+
+Chaque test affiche son état, son audience, ses placements et ses variantes avec leurs poids. La commande accepte les mêmes options que [`ab-tests list`](#ab-tests-list).
+
+Pour voir le paywall ou le flow que chaque variante affiche sur chaque placement, exécutez :
+
+```bash
+adapty cross-ab-tests get --app <app-id> <test-id>
+```
+
+Dans [`adapty placements get`](developer-cli-placements#adapty-placements-get), une audience qui exécute ce type de test a le `content_type` `cross_ab_test` ou `flow_cross_ab_test`. Son `ab_test_id` est l'identifiant du test pour cette commande.
+
+Dans `get --json`, chacune des `variants` possède son `title`, son `weight`, ainsi que les listes `paywalls` et `flows`. Un test de paywall remplit `paywalls`, et un test de flow remplit `flows`, avec une entrée par placement :
+
+| Champ | Description |
+|---|---|
+| `placement_id`, `placement_title` | Le placement. |
+| `paywall_id`, `paywall_title`, ou `flow_id`, `flow_name` | Le paywall ou flow affiché par la variante sur ce placement. |
+| `variation_id` | L'identifiant de la variante sur ce placement, tel que le SDK Adapty le remonte. |
+
+Créez, démarrez et arrêtez un test cross-placement depuis le tableau de bord. Ses résultats s'y trouvent également.
 
 ## Créer un test \{#create-a-test\}
 

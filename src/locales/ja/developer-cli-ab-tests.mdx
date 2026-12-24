@@ -8,13 +8,13 @@ Adapty CLIは、ターミナルから`adapty ab-tests`トピックでペイウ�
 
 AIエージェントにテストを実行させたり、複数のアプリをまたいでテストをスクリプト化したり、ダッシュボードを開かずにテストを開始・停止したりする場合に活用してください。
 
-通常のテストは、1つのオーディエンスの1つのプレースメントにおいて、ユーザーを2つ以上のペイウォールまたは2つ以上のフロー間で分割します。複数のプレースメントにまたがるテストを実行するには、ダッシュボードで[クロスプレースメントテスト](ab-test-types)を使用してください。最も優れている確率などの結果を確認するには、[`ab-tests metrics`](#read-the-results)コマンドを使用します。ダッシュボードで表示される同様の結果については、[A/B テストの結果と指標](results-and-metrics)を参照してください。1つのテストのユーザーに対するアナリティクスを確認するには、`adapty analytics catalog`の**A/B tests**ディメンションで[アナリティクスコマンド](developer-cli-analytics)をフィルタリングしてください。
+通常のテストは、1つのオーディエンスのユーザーを1つのプレースメント上で2つ以上のペイウォール、または2つ以上のフロー間に分割します。複数のプレースメントにまたがってテストを実行するには、ダッシュボードの[クロスプレースメントテスト](ab-test-types)を使用してください。これらのテストは[CLIから読み取る](#read-crossplacement-tests)こともできます。最善確率などの通常のテスト結果を読み取るには、[`ab-tests metrics`](#read-the-results)コマンドを使用してください。ダッシュボードでの同じ結果については、[A/B テストの結果と指標](results-and-metrics)で説明しています。1つのテストのユーザーに関するアナリティクスを読み取るには、`adapty analytics catalog`の**A/B tests**ディメンションで[アナリティクスコマンド](developer-cli-analytics)をフィルタリングしてください。
 
 ## 始める前に \{#before-you-start\}
 
-`ab-tests` トピックは、CLIの他の部分と同じインストールおよびログインを使用します。まだ設定していない場合は、[クイックスタートガイド](developer-cli-quickstart)のステップ1と2に従ってください。このトピックにはCLIバージョン0.14.0以降が必要で、`ab-tests metrics` コマンドには0.18.0以降が必要です。バージョンを確認するには、`adapty --version` を実行してください。
+`ab-tests` トピックでは、CLI の他の機能と同じインストールおよびログイン設定を使用します。まだ設定していない場合は、[クイックスタートガイド](developer-cli-quickstart)のステップ 1 と 2 に従ってください。このトピックには CLI バージョン 0.14.0 以降が必要です。`ab-tests metrics` コマンドには 0.18.0 以降、`cross-ab-tests` コマンドには 0.52.0 以降が必要です。バージョンを確認するには、`adapty --version` を実行してください。
 
-すべてのコマンドは `--app` にアプリのUUIDを指定する必要があります。UUIDを確認するには、次を実行してください：
+すべてのコマンドは `--app` にアプリの UUID を指定する必要があります。UUID を確認するには、次のコマンドを実行してください：
 
 ```bash
 adapty apps list
@@ -31,7 +31,7 @@ adapty apps list
 
 ## テストの一覧表示と読み取り \{#list-and-read-tests\}
 
-`list` はデフォルトでフローのテストを表示します。`--type paywall` を指定しない限りペイウォールのテストは表示されません。アプリのすべてのテストを確認するには、タイプごとに一度ずつ実行してください：
+`list` はデフォルトでフローのテストを表示します。ペイウォールのテストを表示するには `--type paywall` を指定してください。アプリの全テストを取得するには、タイプごとに1回ずつ実行してください。複数のプレースメントにまたがるテストはこの一覧には含まれません。詳しくは[クロスプレースメントテストの読み取り](#read-crossplacement-tests)を参照してください。
 
 ```bash
 adapty ab-tests list --app <app-id> --type flow --page-size 100
@@ -41,15 +41,43 @@ adapty ab-tests list --app <app-id> --type flow --page-size 100
 adapty ab-tests list --app <app-id> --type paywall --page-size 100
 ```
 
-テストのステータスは `draft`、`live`、`completed`、`inactive`、`archived` のいずれかです。
+テストの状態は `draft`、`live`、`completed`、`inactive`、`archived` のいずれかです。
 
-バリアントを含む特定のテストを取得するには、次のコマンドを実行してください：
+バリアントを含む1つのテストを読み取るには、次のコマンドを実行します。
 
 ```bash
 adapty ab-tests get --app <app-id> <test-id>
 ```
 
-`get --json` では、`segment_ids` はテストのオーディエンスを表します。`[]` は全ユーザー、`null` はオーディエンス未設定を意味します。各バリアントには `weight` とペイウォールまたはフローの ID があります。バリアントを識別するには `paywall_title` または `flow_name` を使用してください。バリアントの `title` は設定しない限り空になります。
+`get --json` では、`segment_ids` はテストのオーディエンスを表します。`[]` は全ユーザー、`null` はまだオーディエンスが設定されていないことを示します。各バリアントには `weight` とペイウォールまたはフローの ID が含まれます。バリアントを識別するには `paywall_title` または `flow_name` を使用してください。バリアントの `title` は明示的に設定しない限り空になります。
+
+## クロスプレースメントテストの確認 \{#read-crossplacement-tests\}
+
+[クロスプレースメントテスト](ab-test-types)は、複数のプレースメントに対して1セットのバリアントを同時に実行します。`ab-tests list` ではこれらのテストは表示されません。表示するには `cross-ab-tests` トピックを使用してください。`--type paywall` を指定しない限り、フローのテストが表示されます。
+
+```bash
+adapty cross-ab-tests list --app <app-id> --type paywall
+```
+
+各テストには、状態、オーディエンス、プレースメント、およびウェイトを持つバリアントが表示されます。このコマンドは [`ab-tests list`](#ab-tests-list) と同じフラグを使用できます。
+
+各バリアントがプレースメントごとにどのペイウォールまたはフローを表示するかを確認するには、次のコマンドを実行します。
+
+```bash
+adapty cross-ab-tests get --app <app-id> <test-id>
+```
+
+[`adapty placements get`](developer-cli-placements#adapty-placements-get) において、このテストを実行しているオーディエンスの `content_type` は `cross_ab_test` または `flow_cross_ab_test` です。その `ab_test_id` がこのコマンドのテスト ID になります。
+
+`get --json` では、各 `variants` に `title`、`weight`、そして `paywalls` と `flows` のリストが含まれます。ペイウォールのテストは `paywalls` に、フローのテストは `flows` に、プレースメントごとに 1 エントリずつ格納されます。
+
+| フィールド | 説明 |
+|---|---|
+| `placement_id`、`placement_title` | プレースメント。 |
+| `paywall_id`、`paywall_title`、または `flow_id`、`flow_name` | このプレースメントでバリアントが表示するペイウォールまたはフロー。 |
+| `variation_id` | Adapty SDK が報告する、このプレースメントにおけるバリアントの ID。 |
+
+クロスプレースメントテストの作成・開始・停止はダッシュボードから行えます。結果もダッシュボードで確認できます。
 
 ## テストの作成 \{#create-a-test\}
 

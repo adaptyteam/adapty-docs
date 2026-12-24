@@ -327,9 +327,9 @@ paths:
     post:
       summary: 设置交易
       description: |
-        在 Adapty 中为您应用的最终用户创建新交易并提供访问等级。通过此方法创建的交易将出现在您的分析报告和事件动态中，并将发送至所有集成渠道。
+        在 Adapty 中为您应用的最终用户创建新交易并提供访问等级。通过此方法创建的交易将出现在您的分析报告和事件流中，并将发送至所有集成渠道。
 
-        **更新现有订阅：** 若要在不生成新的 `subscription_renewed` 事件的情况下更新 `billing_issue_detected_at` 或 `renew_status_changed_at`，请在相同的 `store_original_transaction_id` 下重用现有的 `store_transaction_id`。提交任何新的 `store_transaction_id` 将被视为新交易并触发 `subscription_renewed` 事件。
+        **更新现有订阅：** 若要在不触发新 `subscription_renewed` 事件的情况下更新 `billing_issue_detected_at` 或 `renew_status_changed_at`，请复用现有的 `store_transaction_id`（在同一 `store_original_transaction_id` 下）。提交任何新的 `store_transaction_id` 将被视为新交易并触发 `subscription_renewed` 事件。
       operationId: setTransaction
       tags:
         - Purchase
@@ -347,7 +347,7 @@ paths:
           required: false
           schema:
             type: string
-          description: 您系统中用户画像的唯一 ID。如果您使用匿名用户画像，此为最佳选择。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
+          description: 您系统中用户画像的唯一 ID。如果您使用匿名用户画像，这是最佳选择。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
       responses:
         '200':
           description: 交易记录成功
@@ -356,11 +356,30 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProfileResponse'
         '400':
-          description: 请求无效
+          description: 请求错误
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                price_fee_tax_pair_error:
+                  summary: 发送了 fee_amount 但未发送 tax_amount，或发送了 tax_amount 但未发送 fee_amount
+                  value:
+                    errors:
+                      - source: data.price
+                        errors:
+                          - price.fee_amount and price.tax_amount must be sent together. Send tax_amount 0 when there is no tax.
+                    error_code: price_fee_tax_pair_error
+                    status_code: 400
+                price_fee_tax_amount_error:
+                  summary: fee_amount 与 tax_amount 之和为正数且大于或等于 value
+                  value:
+                    errors:
+                      - source: data.price
+                        errors:
+                          - price.fee_amount and price.tax_amount together must be less than price.value.
+                    error_code: price_fee_tax_amount_error
+                    status_code: 400
         '401':
           description: 未授权
           content:
@@ -429,6 +448,26 @@ paths:
                     id: trial_offer_123
                   refunded_at: null
                   cancellation_reason: null
+              custom_store_with_fee_and_tax:
+                summary: 包含手续费和税费的自定义商店订阅
+                value:
+                  purchase_type: subscription
+                  store: web_store
+                  environment: Production
+                  store_product_id: premium_monthly
+                  store_transaction_id: txn_1000001
+                  store_original_transaction_id: txn_1000001
+                  is_family_shared: false
+                  price:
+                    country: DE
+                    currency: EUR
+                    value: 11.99
+                    fee_amount: 0.6
+                    tax_amount: 1.91
+                  purchased_at: '2024-01-15T10:30:00Z'
+                  originally_purchased_at: '2024-01-15T10:30:00Z'
+                  expires_at: '2024-02-15T10:30:00Z'
+                  renew_status: true
   /api/v2/server-side-api/purchase/profile/grant/access-level/:
     post:
       summary: 授予访问等级
@@ -2224,28 +2263,28 @@ components:
           description: 购买类型
         store:
           type: string
-          description: 发生购买的商店。常见值包括 `app_store`、`play_store`、`stripe`、`paddle` 或任意自定义商店标识符
+          description: 完成购买的商店。对于 App Store、Google Play、Stripe 或 Paddle 的购买，请分别发送 `app_store`、`play_store`、`stripe` 或 `paddle`。对于自定义商店，请发送其商店 ID。对于 Stripe、Paddle 和自定义商店，Adapty 会扣除您在 `price` 中发送的手续费和税费；若未提供，则按该商店的默认手续费扣除。对于 App Store 和 Google Play，Adapty 适用商店的佣金规则并估算税费。`adapty` 保留用于无需购买即授予的访问等级，例如通过"授予访问等级"请求。
         environment:
           type: string
           enum:
             - Production
             - Sandbox
           default: Production
-          description: 发生购买的环境
+          description: 完成购买的环境
         store_product_id:
           type: string
           description: 商店中的产品 ID
         store_transaction_id:
           type: string
           maxLength: 50
-          description: 商店中的交易 ID。最多 50 个字符。PayPal 及某些自定义商店的交易 ID 可能超过此限制——请在提交前对值进行截断或哈希处理，否则请求将失败。
+          description: 商店中的交易 ID，最多 50 个字符。PayPal 及某些自定义商店的交易 ID 可能超过此限制——请在提交前对其进行截断或哈希处理，否则请求将失败。
         store_original_transaction_id:
           type: string
           description: 商店中的原始交易 ID
         is_family_shared:
           type: boolean
           default: false
-          description: 该购买是否为家庭共享
+          description: 该购买是否为家庭共享购买
         price:
           $ref: '#/components/schemas/PriceDTO'
         purchased_at:
@@ -2299,21 +2338,21 @@ components:
           description: 购买类型
         store:
           type: string
-          description: 发生购买的商店。常见值包括 `app_store`、`play_store`、`stripe`、`paddle` 或任意自定义商店标识符
+          description: 完成购买的商店。对于 App Store、Google Play、Stripe 或 Paddle 的购买，请分别发送 `app_store`、`play_store`、`stripe` 或 `paddle`。对于自定义商店，请发送其商店 ID。对于 Stripe、Paddle 和自定义商店，Adapty 会扣除您在 `price` 中发送的手续费和税费；若未提供，则按商店默认手续费扣除。对于 App Store 和 Google Play，Adapty 将应用商店的佣金规则并估算税费。`adapty` 保留用于无需购买即授予访问等级的情况，例如通过"授予访问等级"请求。
         environment:
           type: string
           enum:
             - Production
             - Sandbox
           default: Production
-          description: 发生购买的环境
+          description: 完成购买的环境
         store_product_id:
           type: string
           description: 商店中的产品 ID
         store_transaction_id:
           type: string
           maxLength: 50
-          description: 商店中的交易 ID。最多 50 个字符。PayPal 及部分自定义商店的交易 ID 可能超出此限制——提交前请对值进行截断或哈希处理，否则请求将失败。
+          description: 商店中的交易 ID，最多 50 个字符。PayPal 及部分自定义商店的交易 ID 可能超过此长度——请在提交前截断或哈希处理，否则请求将失败。
         store_original_transaction_id:
           type: string
           description: 商店中的原始交易 ID
@@ -2326,11 +2365,11 @@ components:
         purchased_at:
           type: string
           format: date-time
-          description: 购买发生的时间
+          description: 购买时间
         variation_id:
           type: string
           nullable: true
-          description: A/B 测试的实验变体 ID
+          description: 用于 A/B 测试的实验变体 ID
         offer:
           $ref: '#/components/schemas/OfferDTO'
           nullable: true
@@ -2338,7 +2377,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: 购买退款的时间
+          description: 退款时间
         cancellation_reason:
           type: string
           enum:
@@ -2361,7 +2400,7 @@ components:
         expires_at:
           type: string
           format: date-time
-          description: 订阅到期的时间
+          description: 订阅到期时间
         renew_status:
           type: boolean
           description: 订阅是否将自动续期
@@ -2369,7 +2408,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: 续期状态变更的时间
+          description: 续期状态的变更时间
         billing_issue_detected_at:
           type: string
           format: date-time
@@ -2379,7 +2418,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: 宽限期到期的时间
+          description: 宽限期到期时间
       required:
         - purchase_type
         - store
@@ -2403,7 +2442,29 @@ components:
         value:
           type: number
           format: float
-          description: 价格值
+          description: 价格金额
+        fee_amount:
+          type: number
+          format: float
+          minimum: 0
+          nullable: true
+          description: |
+            商店或支付提供商从 `value` 中收取的手续费。请以与 `value` 相同的货币发送手续费金额。例如，对 EUR 10.00 收取 5% 的手续费，则发送 `0.50`。对于 Stripe、Paddle 和自定义商店，Adapty 会从 `value` 中扣除手续费以计算收益。若需同时上报手续费和税额，请在每笔交易的第一次请求中同时发送这两个金额。在更新、退款和重试时，请重复发送 `fee_amount` 和 `tax_amount`。
+
+            Adapty 存储每笔交易第一次请求时的手续费和税额。若后续请求的 `store_transaction_id` 相同，且 `value` 和 `currency` 与已存储的价格一致，则无法新增或修改手续费和税额。若后续请求的 `value` 或 `currency` 不同，则会用该请求所发送的金额替换已存储的手续费和税额；如果该请求同时省略了这两个金额，Adapty 会将该交易重置为默认手续费且无税额。对于每次续订，请发送新的 `store_transaction_id` 以及对应付款的手续费和税额。
+
+            若 Stripe、Paddle 或自定义商店的第一次请求同时省略了这两个金额，Adapty 将扣除[默认手续费](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores)且不计税额。对于这些商店，`fee_amount` 为 `0` 表示 Adapty 将 `value` 的全部金额计为收益。
+
+            当 `store` 为 `app_store` 或 `play_store` 时，Adapty 不使用这两个参数，而是应用相应商店的佣金和税务规则。但 Adapty 仍会对这两个参数进行校验，因此无效的参数组合会导致请求失败。
+        tax_amount:
+          type: number
+          format: float
+          minimum: 0
+          nullable: true
+          description: |
+            包含在 `value` 中的税额。请与 `fee_amount` 一同发送 `tax_amount`。若此次购买无需缴税，请将 `tax_amount` 发送为 `0`。对于 Stripe、Paddle 和自定义商店，Adapty 会从收益中扣除上报的税额以计算净收入。对于 App Store 和 Google Play，Adapty 会校验这两个金额，但会自行估算税额。
+
+            `value` 必须包含税额。若您的支付提供商在价格基础上额外加收税费，请将客户实际支付的总金额作为 `value` 发送。对于付费购买，`fee_amount` 与 `tax_amount` 之和必须小于 `value`。当 `value` 为 `0`（例如免费试用期）时，请将两者均发送为 `0`，或同时省略。
       required:
         - country
         - currency

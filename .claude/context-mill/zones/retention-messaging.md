@@ -227,7 +227,7 @@ Delta from `scope.md` only.
 | id | role | audience | sections | sidebars |
 |---|---|---|---|---|
 | retention-messaging | entry | — | 2 | tutorial |
-| retention-messaging-ab-tests | — | — | 11 | tutorial |
+| retention-messaging-ab-tests | — | — | 14 | tutorial |
 | retention-messaging-analytics | — | — | 6 | tutorial |
 | retention-messaging-audiences | — | — | 9 | tutorial |
 | retention-messaging-create | — | — | 11 | tutorial |

@@ -163,6 +163,12 @@ on one side, a non-deterministic agent on the other.
   Anthropic-owned labels are reader-reported, and every other client gets one generic line, not a
   walkthrough. So Claude's UI has three articles in its blast radius: `developer-cli-cowork`,
   `manage-adapty-with-ai`, `adapty-mcp`.
+  **ChatGPT is the third exception (2026-12-23):** the Adapty plugin is an official listing in
+  ChatGPT's **Plugins** directory that bundles the skills and the MCP server (`mcp.adapty.io`, US only),
+  so both articles' ChatGPT tabs give the listing link, **Connect**, and the sign-in — three steps, no
+  screenshots. The listing page itself is the source for what the plugin bundles; Adapty Mail is not in
+  it and stays on `mail-mcp`'s custom-connector steps. OpenAI-owned labels (**Plugins**, **Connect**,
+  the disconnect control) are read from the logged-out listing and are unverified past it.
 - **A skill article never lists the agent's connection to Adapty as a prerequisite.** Not the plugin,
   the MCP server, a connector, sign-in, or the CLI: the install snippet adds the plugin, the plugin adds
   the MCP server, and the skill sets up the CLI. Older skill articles still carry an "An AI tool
@@ -229,7 +235,7 @@ on one side, a non-deterministic agent on the other.
 | developer-cli-authentication | — | dev | 10 | api |
 | developer-cli-cowork | how-to | dev | 6 | api |
 | developer-cli-fallbacks | reference | dev | 1 | api |
-| developer-cli-flows | reference | dev | 51 | api |
+| developer-cli-flows | reference | dev | 55 | api |
 | developer-cli-migrations | reference | dev | 11 | api |
 | developer-cli-paywalls | reference | dev | 13 | api |
 | developer-cli-placements | reference | dev | 16 | api |
@@ -276,6 +282,10 @@ on one side, a non-deterministic agent on the other.
     heading string**, so a renamed heading breaks its entry point silently.
   - A flows or placements command in `developer-cli-flows` / `developer-cli-placements` / `developer-cli-quickstart` →
     `flow-generator/references/placements.md` and `migrate-placements/references/api-surface.md`.
+  - A change to `flows renders` in `developer-cli-flows`, or to the three MCP render tools → the device check in
+    `flow-generator/SKILL.md`, and the reverse: `flow-generator-skill` describes that check (2026-12-23). What a render
+    can't show has one owner, `paywall-device-compatibility-preview#test-what-a-device-render-cant-show`
+    (`flow-logic`); `developer-cli-flows` links to it.
   - `adapty fallbacks get` in `developer-cli-fallbacks` → `adapty-integration/references/fallbacks.md`,
     which downloads the file at the closing review. The tip in `fallback-flows` and
     `local-fallback-paywalls`, and the `FallbackPaywallIntroduction` reusable on the seven
@@ -331,6 +341,23 @@ Corpus-wide synonyms live in `aliases.md` and are not repeated here.
 
 ## Gaps and misses
 
+- **2026-12-23, `adapty flows renders capacity|create|get` (`developer-cli-flows`), from `adapty-cli` 0.54.0 source
+  (first in 0.53.0), backend code and live runs:**
+  - `create` makes the iOS and the Android render together. An unknown `--locale` renders the default language with no
+    warning. `--config-file` takes the output of `flows config get --json`, not of `flows draft get`.
+  - `create` answers 422 when Adapty can't convert the flow. The reason can be on another screen.
+  - 429 has two causes: a limit, or a renderer that refuses because a platform is offline. The text output prints the
+    message, not the number. A 429 made no render; after a 5xx or a lost connection, the render may exist.
+  - `get --wait` that runs out of time exits with 0 and `timed_out: true`. Exit code 4 means that the render failed or was
+    cancelled, or that an image didn't download. When one platform fails, the image of the other is still served.
+  - The docs state no limit numbers, because the renderer's limits change without a release.
+- **2026-12-23, the device check of the flow-generator skill (`flow-generator-skill`), from the public skill:** it
+  compares the web preview with the iOS and Android renders of screens it built or whose layout it changed. It runs
+  through a script, so it needs the CLI. The skill skips the check, and says so, when it can't render: a view-only
+  sign-in, a flow that isn't in Adapty yet, or an account without renders. The web preview uses the default locale
+  unless the user asks for another, shows `$0.00` or sample prices, and draws the short phone as an iPhone SE.
+  Unsettled: how often the skill repeats the check on one screen. Its own text can be read two ways, so the article
+  gives no number.
 - **2026-12-23, `validation` in the answer of `flows config update` (`developer-cli-flows`), from backend code and
   `adapty-cli` 0.51.0:** the check runs after the write and never refuses it, and the exit code stays 0 whatever the result.
   `valid` is `null` when `checked` is `false`, so a script must require `true`, not look for `false`. The text output drops

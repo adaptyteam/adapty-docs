@@ -1,10 +1,10 @@
 ---
 title: "Flows commands"
-description: "Adapty CLI commands that create, archive, and restore flows, read and write their builder configs and every layout of their drafts, validate and preview them, upload media and custom fonts, publish them, list and restore their versions, duplicate them, copy them to another app, and read their metrics and screen funnel."
+description: "Adapty CLI commands that create, archive, and restore flows, read and write their builder configs and every layout of their drafts, validate them, preview them in a browser and on virtual devices, upload media and custom fonts, publish them, list and restore their versions, duplicate them, copy them to another app, and read their metrics and screen funnel."
 metadataTitle: "Flows CLI Commands | Adapty Docs"
 ---
 
-[Flows](adapty-flow-builder) are the paywalls and onboardings you build in the Flow & Paywall Builder. The CLI manages the flow record, its builder config, publication, and the [version history](flow-version-history). A builder config is a large JSON document that the Flow & Paywall Builder normally produces, and the CLI doesn't generate one. To author or edit a config from the terminal, use the [flow-generator skill](flow-generator-skill), which drives these commands for you. Before publishing, the [flow-audit skill](flow-audit-skill) checks whether the flow is ready for production. The [`fonts` commands](#custom-fonts) upload and manage the custom fonts that flows use, and need CLI version 0.33.0 or later. The [`flows duplicate --to-app`](#copy-a-flow-to-another-app) command copies a flow to another app of the same account and needs CLI version 0.36.0 or later. The `flows metrics` commands read the numbers of the [flow metrics](flow-metrics) page and need CLI version 0.15.0 or later. The `flows funnel` commands read the [flow funnel](flow-funnel) and need CLI version 0.19.0 or later. The [`flows draft` and `flows layouts` commands](#edit-every-layout-of-a-flow) read and write every [layout](flow-layouts) of a flow and need CLI version 0.50.0 or later. The commands are listed here as a reference.
+[Flows](adapty-flow-builder) are the paywalls and onboardings you build in the Flow & Paywall Builder. The CLI manages the flow record, its builder config, publication, and the [version history](flow-version-history). A builder config is a large JSON document that the Flow & Paywall Builder normally produces, and the CLI doesn't generate one. To author or edit a config from the terminal, use the [flow-generator skill](flow-generator-skill), which drives these commands for you. Before publishing, the [flow-audit skill](flow-audit-skill) checks whether the flow is ready for production. The [`fonts` commands](#custom-fonts) upload and manage the custom fonts that flows use, and need CLI version 0.33.0 or later. The [`flows duplicate --to-app`](#copy-a-flow-to-another-app) command copies a flow to another app of the same account and needs CLI version 0.36.0 or later. The `flows metrics` commands read the numbers of the [flow metrics](flow-metrics) page and need CLI version 0.15.0 or later. The `flows funnel` commands read the [flow funnel](flow-funnel) and need CLI version 0.19.0 or later. The [`flows draft` and `flows layouts` commands](#edit-every-layout-of-a-flow) read and write every [layout](flow-layouts) of a flow and need CLI version 0.50.0 or later. The [`flows renders` commands](#virtual-device-preview) show you a screen on virtual iOS and Android devices, and need CLI version 0.53.0 or later. The commands are listed here as a reference.
 
 ## adapty flows list
 
@@ -292,6 +292,95 @@ adapty flows config preview ./config.json --screen <screen-id> --device iphone-1
 | `--orientation` | `portrait` | `portrait` or `landscape` |
 
 In a terminal, the command opens the preview in your browser. When piped or with `--json`, it prints the URL instead. The URL contains the whole config and is long: pipe it into a screenshot tool rather than printing it. Configs over roughly 32 KB render slowly. A config from `flows config get` renders the default layout of the flow.
+
+## Virtual device preview
+
+To see how a screen looks on iOS and Android without a phone, generate a device render. Adapty opens the screen on a remote iOS simulator and a remote Android emulator, and you receive one image from each. You can also generate device renders [right in the Flow & Paywall Builder](paywall-device-compatibility-preview#virtual-device-preview-flow--paywall-builder). The [`flows config preview`](#adapty-flows-config-preview) command only shows how a browser draws the screen. A render doesn't save or publish the flow. The `flows renders` commands need CLI version 0.53.0 or later. To see your version, run `adapty --version`.
+
+The `flows renders` commands aren't available for an account on the [EU servers](eu-cluster).
+
+1. To generate the render, run [`flows renders create`](#adapty-flows-renders-create). The command prints the `flows renders get` command with the ID of the render.
+2. To save the images, add `--output-dir <new-folder>` to the printed [`flows renders get`](#adapty-flows-renders-get) command. Then run the command. The printed command includes the `--wait` flag, so it waits up to 120 seconds for the images.
+
+The images show the default [layout](flow-layouts) on a 402×874 phone, in the light theme. To see another layout, size, or theme, [generate a device render in the Flow & Paywall Builder](paywall-device-compatibility-preview#virtual-device-preview-flow--paywall-builder).
+
+Prices, billing periods, and product titles in the images are test data. To test the parts that a render can't show, such as your real prices, see [Test what a device render can't show](paywall-device-compatibility-preview#test-what-a-device-render-cant-show).
+
+## adapty flows renders create
+
+Generate a device render of one screen on iOS and Android.
+
+```bash
+adapty flows renders create --app <app-id> <flow-id> --screen <screen-id>
+```
+
+| Argument | Description |
+|---|---|
+| `flow-id` | Flow ID (UUID) |
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+| `--screen` | Yes | Screen ID. To find it, read the `id` of the screen in the output of [`flows config get --json`](#adapty-flows-config-get) |
+| `--config-file` | No | Path to a JSON file with an unsaved builder config, or `-` to read from stdin. The output of `flows config get --json` works as is, but the output of `flows draft get` doesn't. Without this flag, the command renders the draft, or the live version when the flow has no draft |
+| `--locale` | No | Code of the locale to render, spelled as in the config of the flow, such as `de` or `pt-BR`. Default: the default locale of the flow. If the flow doesn't have the locale, the images show the default locale, and the command prints no warning |
+
+If the command prints no ID, the next step depends on the error:
+
+- **HTTP 429**: Adapty refused the request because of a limit, or because iOS or Android renders are temporarily unavailable. The message names the reason. Wait, then run the command again. With `--json`, `status` is `429`, and `retry_after_seconds` shows how long to wait.
+- **`The flow cannot be rendered on a device`**: The config has a problem that also prevents publication. The message names the problem, which can be on another screen. Correct the config, then run the command again.
+- **`The result is unknown`**: Adapty may have received the request, but you can't read the render without its ID. To receive the images, generate one new render. In a script, don't repeat the command automatically, because the number of renders is limited.
+
+## adapty flows renders get
+
+Read the status of a render, and save its images.
+
+```bash
+adapty flows renders get --app <app-id> <flow-id> <render-id> --wait --output-dir renders/home
+```
+
+| Argument | Description |
+|---|---|
+| `flow-id` | Flow ID (UUID) |
+| `render-id` | Render ID, from [`flows renders create`](#adapty-flows-renders-create) |
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+| `--wait` | No | Wait until the render finishes. Without this flag, the command prints the current status and exits |
+| `--timeout` | No | With `--wait`: how long to wait, from 1 to 600 seconds, for example `300s` or `5m`. Default: 120 seconds |
+| `--output-dir` | No | Path to a new or empty folder. If the render is finished, the command saves the images there, for example as `ios.webp` and `android.webp`. Without this flag, the command saves no images |
+
+The command prints the status of the render and of each image. Your next step depends on the result:
+
+| Result | Exit code | What to do |
+|---|---|---|
+| The wait times out. With `--json`, `timed_out` is `true` | 0 | Run the command again with the same render ID. Don't generate a new render |
+| The status of the render is `completed`, but the iOS or Android image has the `technical` or `missing` status | 0 | This image isn't available. To learn why, read its error |
+| The status of the render is `failed` or `cancelled` | 4 | Read the error of each image. If one image has the `captured` status, you can still save it |
+| The command can't download an image | 4 | Run the command again with the same render ID and a new folder |
+
+If an image has the `PLATFORM_OFFLINE` error, generate a new render later. For any other error, change the config before you generate a new render.
+
+In a script, don't rely on the exit code alone. Both images are ready only if, in the `--json` output, `status` is `completed`, and both `platforms.ios.status` and `platforms.android.status` are `captured`.
+
+## adapty flows renders capacity
+
+Read the state of the render queue before you generate a render.
+
+```bash
+adapty flows renders capacity --app <app-id> <flow-id>
+```
+
+| Argument | Description |
+|---|---|
+| `flow-id` | Flow ID (UUID) |
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+
+The command prints the number of queued and running renders, whether Adapty accepts new renders, the estimated wait, and the availability of each platform. A `?`, or `null` with `--json`, means that Adapty doesn't know the value. The command doesn't reserve a place in the queue.
 
 ## Edit every layout of a flow
 

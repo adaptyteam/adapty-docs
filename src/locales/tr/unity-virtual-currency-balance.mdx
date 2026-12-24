@@ -1,0 +1,103 @@
+---
+title: "Unity SDK'da sanal para birimi bakiyelerini okuma"
+description: "Unity uygulamanızda Adapty profilinden her kullanıcının sanal para birimi bakiyesini okuyun ve satın alma ile harcama işlemlerinin ardından ekrandaki bakiyeyi güncel tutun."
+metadataTitle: "Sanal para birimi bakiyelerini okuma | Unity SDK | Adapty Dokümanları"
+---
+
+Uygulamanız [sanal para birimleri](virtual-currencies) kullanıyorsa, her kullanıcının Adapty profili her para birimindeki bakiyeyi içerir. Bakiyeyi uygulamanızda göstermek için — örneğin kredi gerektiren bir işlemin yanında — profil üzerinden okuyabilirsiniz. Bunun için arka ucunuza herhangi bir çağrı yapmanız gerekmez.
+
+SDK yalnızca bakiyeleri okur. Kredi vermek veya harcamak için backend'iniz sunucu tarafı API'yi çağırır.
+
+:::tip
+iOS'ta bir para paketi satın alan kullanıcı, paketin bir kısmını harcadıktan sonra Apple'dan para iadesi talep edebilir. Yalnızca harcanmayan kısım için Apple'dan para iadesi talep etmek amacıyla, App Store para iadesi tercihini [Refund Saver](refund-saver#set-a-default-refund-preference) içinde **Grant prorated refund** olarak ayarlayın.
+:::
+
+## Başlamadan önce \{#before-you-start\}
+
+- Uygulamanızı Adapty Unity SDK 4.8.0 veya sonraki bir sürüme güncelleyin. SDK'nın daha eski sürümleri bakiyeleri okuyamaz.
+- [Sanal para birimi oluşturun](create-virtual-currency) ve bunu kredi veren ürünlere bağlayın.
+- Giriş yapan kullanıcıları [tanımlayın](unity-identifying-users). Bir bakiye tek bir profile aittir; bu nedenle anonim bir kullanıcının bakiyesi, kazandıkları kurulumda kalır. Bkz. [Bakiyeler, profiller ve cihazlar](virtual-currency-balance#balances-profiles-and-devices).
+
+## Bakiyeyi okuyun \{#read-the-balance\}
+
+`profile.VirtualCurrencies`, para birimi kodunu anahtar olarak kullanan bir sözlüktür. Her değerin `Available` özelliği, kullanıcının harcayabileceği kredi sayısını gösterir:
+
+```csharp showLineNumbers
+Adapty.GetProfile((profile, error) => {
+  if (error != null) {
+    // handle the error
+    return;
+  }
+
+  if (profile.VirtualCurrencies.TryGetValue("TOKENS", out var balance)) {
+    // show balance.Available
+  } else {
+    // no balance in the profile yet: hide the balance or show a placeholder
+  }
+});
+```
+
+Adapty'den SDK'nın aldığı profil, uygulamanızdaki her para birimini listeler. Kullanıcının kredisi olmadığı bir para biriminin `Available` değeri 0 olur. SDK profili almadan önce, örneğin uygulama çevrimdışı başlarken, `VirtualCurrencies` boş olabilir. Bu nedenle eksik bir para birimini 0 olarak değil, bilinmeyen bakiye olarak ele alın.
+
+Para birimi kodları büyük/küçük harf duyarlıdır. Her kodu, **Products** > **Virtual currency** sayfasında göründüğü şekliyle iletin; örneğin `TOKENS`.
+
+## Bakiyeyi güncel tutun \{#keep-the-balance-current\}
+
+Profildeki bakiye şu anlarda değişir:
+
+- **Satın alma sonrası**: Başarılı bir satın almanın döndürdüğü profil, satın almanın sağladığı kredileri içerir. Adapty satın almayı hemen doğrulayamazsa, krediler sonraki bir profille gelir.
+- **Diğer değişikliklerde**: Yenilemeler, iadeler, süresi dolan krediler, backend'inizden yapılan harcamalar ve bağışlar ile Kontrol Paneli'ndeki manuel düzenlemeler, bir sonraki profille uygulamaya ulaşır. Uygulama açıkken SDK, profili Adapty'den yaklaşık dakikada bir kez çeker. Profili hemen çekmek için, örneğin backend'iniz kredi harcadıktan sonra, `GetProfile` metodunu çağırın.
+
+SDK'nın aldığı her profilde ekrandaki bakiyeyi güncellemek için, [event listener'ınızın](unity-listen-subscription-changes#listening-for-subscription-status-updates) `OnLoadLatestProfile` metodunda okuyun. `GetProfile` ile alınan profil de `OnLoadLatestProfile`'ı tetikler. Uygulamanın tek bir event listener'ı vardır: `Adapty.SetEventListener` öncekinin yerini alır, bu yüzden bakiyeyi access level'ları yönettiğiniz listener'da okuyun. Listener ayarlandığında mevcut profili almaz, bu nedenle ilk değeri göstermek için `GetProfile`'ı bir kez çağırın:
+
+```csharp showLineNumbers
+using AdaptySDK;
+using UnityEngine;
+
+public class AdaptyListener : MonoBehaviour, IAdaptyEventListener {
+  void Start() {
+    Adapty.SetEventListener(this);
+
+    Adapty.GetProfile((profile, error) => {
+      if (error != null) {
+        // handle the error
+        return;
+      }
+      ShowTokens(profile);
+    });
+  }
+
+  public void OnLoadLatestProfile(AdaptyProfile profile) {
+    ShowTokens(profile);
+    // check access levels here too
+  }
+
+  void ShowTokens(AdaptyProfile profile) {
+    if (profile.VirtualCurrencies.TryGetValue("TOKENS", out var balance)) {
+      // show balance.Available
+    } else {
+      // no balance in the profile yet: hide the balance or show a placeholder
+    }
+  }
+
+  public void OnReceivePromotedPurchase(AdaptyPromotedProduct product) {
+    Adapty.MakePromotedPurchase(product, (result, error) => {
+      // process the purchase result
+    });
+  }
+
+  public void OnInstallationDetailsSuccess(AdaptyInstallationDetails details) { }
+
+  public void OnInstallationDetailsFail(AdaptyError error) { }
+}
+```
+
+`IAdaptyEventListener` dört yöntemin tamamını gerektirir. [Tanıtılan satın almaları](unity-making-purchases#in-app-purchases-from-the-app-store) `OnReceivePromotedPurchase` içinde tamamlayın; örnekte olduğu gibi: boş bir uygulama, kullanıcının zaten başlattığı bir satın almayı düşürür.
+
+## Bakiyeyi harcama \{#spend-the-balance\}
+
+Kredi harcamak için, [Virtual currency quickstart](virtual-currency-quickstart) bölümünde gösterildiği gibi backend'inizden sunucu tarafı API'sini çağırın. Harcamanın başarılı olup olmadığını uygulamadaki bakiyeden değil, sunucu tarafı API yanıtından belirleyin. Uygulamadaki bakiye, SDK'nın en son aldığı profile dayanır; bu nedenle örneğin uygulama çevrimdışıyken veya arka plandayken Adapty'deki bakiyenin gerisinde kalabilir. API yanıtı ise her zaman günceldir: kullanıcı harcamayı karşılayamazsa API, `insufficient_balance` hatasıyla isteği reddeder.
+
+## Bakiyeyi test etme \{#test-the-balance\}
+
+Para birimi ürünlerinin satın alımlarını [App Store sandbox ortamında](test-purchases-in-sandbox) veya [Google Play test hesaplarıyla](testing-on-android) test edin. iOS'ta Xcode'da bir StoreKit yapılandırma dosyasıyla yapılan satın alımlar herhangi bir kredi kazandırmaz, dolayısıyla bakiye değişmez.
