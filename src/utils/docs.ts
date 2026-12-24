@@ -5,17 +5,33 @@ import platformsData from '../data/platforms.json';
 
 type DocEntry = CollectionEntry<'docs'>;
 
+// Every id form of every doc, by array: breadcrumbs look up each sidebar item on each page, so a scan of
+// the docs for each lookup was about 10% of the CPU time of a locale build.
+const docIndexes = new WeakMap<DocEntry[], Map<string, DocEntry>>();
+
+function docIndex(allDocs: DocEntry[]): Map<string, DocEntry> {
+  let index = docIndexes.get(allDocs);
+  if (!index) {
+    index = new Map();
+    for (const doc of allDocs) {
+      if (typeof doc.id !== 'string') continue;
+      const idWithoutExt = doc.id.replace(/\.(md|mdx)$/, '');
+      const docBasename = doc.id.split('/').pop()!.replace(/\.(md|mdx)$/, '');
+      // The first doc in the collection order wins
+      for (const key of [doc.id, idWithoutExt, docBasename]) {
+        if (!index.has(key)) index.set(key, doc);
+      }
+    }
+    docIndexes.set(allDocs, index);
+  }
+  return index;
+}
+
 /**
  * Three-strategy ID matcher: exact id, id without extension, or basename without extension.
  */
 export function findDocEntry(allDocs: DocEntry[], docId: string): DocEntry | undefined {
-  return allDocs.find(d =>
-    typeof d.id === 'string' && (
-      d.id === docId ||
-      d.id.replace(/\.(md|mdx)$/, '') === docId ||
-      d.id.split('/').pop()?.replace(/\.(md|mdx)$/, '') === docId
-    )
-  );
+  return docIndex(allDocs).get(docId);
 }
 
 /**

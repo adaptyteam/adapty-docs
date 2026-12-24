@@ -1,9 +1,11 @@
 // Refresh config
+import { existsSync, readFileSync } from 'node:fs';
+import { basename } from 'node:path';
 import { defineCollection, z } from 'astro:content';
-import { glob } from 'astro/loaders';
+import { glob, type Loader, type LoaderContext } from 'astro/loaders';
 
 const docs = defineCollection({
-  loader: glob({ pattern: "**/*.{md,mdx}", base: "./src/content/docs" }),
+  loader: withoutUnusedBodies(glob({ pattern: "**/*.{md,mdx}", base: "./src/content/docs" })),
   schema: z.object({
     title: z.string().optional(),
     description: z.string().optional(),
@@ -46,6 +48,48 @@ const localesPattern =
     : selectedLocales.length === 1
       ? `${selectedLocales[0]}/**/*.mdx`
       : `{${selectedLocales.join(',')}}/**/*.mdx`;
+
+// A build of locale pages alone renders an English article only where a locale has no translation of
+// it (the fallback in src/pages/[locale]/[...slug].astro). By default Astro still compiles every
+// English article into the bundle, which is about half of the MDX work of each locale job.
+//
+// This wrapper keeps the metadata and the raw body of a translated English article (titles, slugs,
+// breadcrumbs, cards) and leaves out only its compiled module. The locale route throws if it is ever
+// asked to render such an article, so a mismatch fails the build and never ships an empty page.
+//
+// A `slug` in the frontmatter of a translation replaces its whole id, the locale prefix too. The route does not
+// find that translation and renders the English article, so the English body stays.
+const isTranslatedEverywhere = (id: string) =>
+  Boolean(buildLocalesEnv) && selectedLocales.length > 0 &&
+  selectedLocales.every(locale => {
+    const translation = `./src/locales/${locale}/${basename(id)}.mdx`;
+    return existsSync(translation) && !/^slug:/m.test(readFileSync(translation, 'utf8'));
+  });
+
+function withoutUnusedBodies(loader: Loader): Loader {
+  return {
+    ...loader,
+    load: (context: LoaderContext) => {
+      const { store } = context;
+      return loader.load({
+        ...context,
+        store: {
+          ...store,
+          // The data store outlives a build. An entry saved by a build of other locales is loaded again.
+          get: ((id: string) => {
+            const entry = store.get(id);
+            return entry?.deferredRender && isTranslatedEverywhere(id) ? undefined : entry;
+          }) as typeof store.get,
+          set: (entry) => store.set(
+            entry.deferredRender && isTranslatedEverywhere(entry.id)
+              ? { ...entry, deferredRender: undefined, digest: `${entry.digest}:metadata-only` }
+              : entry,
+          ),
+        },
+      });
+    },
+  };
+}
 
 const locales = defineCollection({
   loader: glob({ pattern: localesPattern, base: "./src/locales" }),
