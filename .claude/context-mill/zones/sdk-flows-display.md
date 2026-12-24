@@ -367,7 +367,7 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 |---|---|---|---|---|
 | android-flow-input | — | dev | 10 | android |
 | android-flow-screen-views | — | dev | 4 | android |
-| android-flow-start-screen | how-to | dev | 4 | android |
+| android-flow-start-screen | how-to | dev | 7 | android |
 | android-get-pb-paywalls | — | dev | 9 | android |
 | android-handle-paywall-actions | — | dev | 9 | android |
 | android-handle-permissions | — | dev | 16 | android |
@@ -382,7 +382,7 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | android-web-paywall | — | dev | 3 | android |
 | capacitor-flow-input | — | dev | 10 | capacitor |
 | capacitor-flow-screen-views | — | dev | 4 | capacitor |
-| capacitor-flow-start-screen | how-to | dev | 4 | capacitor |
+| capacitor-flow-start-screen | how-to | dev | 7 | capacitor |
 | capacitor-get-pb-paywalls | — | dev | 9 | capacitor |
 | capacitor-handle-paywall-actions | — | dev | 8 | capacitor |
 | capacitor-handle-permissions | — | dev | 16 | capacitor |
@@ -395,7 +395,7 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | capacitor-web-paywall | — | dev | 3 | capacitor |
 | flutter-flow-input | — | dev | 10 | flutter |
 | flutter-flow-screen-views | — | dev | 4 | flutter |
-| flutter-flow-start-screen | how-to | dev | 4 | flutter |
+| flutter-flow-start-screen | how-to | dev | 7 | flutter |
 | flutter-get-pb-paywalls | — | dev | 11 | flutter |
 | flutter-handle-paywall-actions | — | dev | 9 | flutter |
 | flutter-handle-permissions | — | dev | 19 | flutter |
@@ -412,7 +412,7 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | handle-paywall-actions | — | dev | 8 | ios |
 | ios-flow-input | — | dev | 11 | ios |
 | ios-flow-screen-views | — | dev | 4 | ios |
-| ios-flow-start-screen | how-to | dev | 4 | ios |
+| ios-flow-start-screen | how-to | dev | 7 | ios |
 | ios-handle-permissions | — | dev | 15 | ios |
 | ios-handling-events | — | dev | 16 | ios |
 | ios-paywalls | entry | dev | 4 | ios |
@@ -425,7 +425,7 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | ios-web-paywall | — | dev | 5 | ios |
 | kmp-flow-input | — | dev | 10 | kmp |
 | kmp-flow-screen-views | — | dev | 4 | kmp |
-| kmp-flow-start-screen | how-to | dev | 4 | kmp |
+| kmp-flow-start-screen | how-to | dev | 7 | kmp |
 | kmp-get-pb-paywalls | — | dev | 9 | kmp |
 | kmp-handle-paywall-actions | — | dev | 12 | kmp |
 | kmp-handle-permissions | — | dev | 17 | kmp |
@@ -440,7 +440,7 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | localizations-and-locale-codes | — | dev | 17 | ios |
 | react-native-flow-input | — | dev | 10 | react-native |
 | react-native-flow-screen-views | — | dev | 4 | react-native |
-| react-native-flow-start-screen | how-to | dev | 4 | react-native |
+| react-native-flow-start-screen | how-to | dev | 7 | react-native |
 | react-native-get-pb-paywalls | — | dev | 9 | react-native |
 | react-native-handle-paywall-actions | — | dev | 8 | react-native |
 | react-native-handle-permissions | — | dev | 17 | react-native |
