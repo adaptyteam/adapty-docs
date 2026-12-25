@@ -25,6 +25,7 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 | Integrations > Webhook | released | `webhook` | handle-webhooks-with-ai | integrations | 4 |
 | Products > Virtual currency | released | `virtual-currencies` | developer-cli-virtual-currencies | products-and-offers, sdk-users-access | 1 |
 | Refund Saver | released | `refund-saver` | refund-saver-skill | apple-platform, sdk-users-access | 2 |
+| Retention Messaging > Messages | released | `retention-messaging` | developer-cli-retention-messaging | retention-messaging | 7 |
 
 The dashboard links into this zone's articles 3 times.
 <!-- /mill:auto -->
@@ -239,11 +240,12 @@ on one side, a non-deterministic agent on the other.
 | developer-cli-migrations | reference | dev | 11 | api |
 | developer-cli-paywalls | reference | dev | 13 | api |
 | developer-cli-placements | reference | dev | 16 | api |
-| developer-cli-products | reference | dev | 20 | api |
+| developer-cli-products | reference | dev | 23 | api |
+| developer-cli-profiles | reference | dev | 16 | api |
 | developer-cli-quickstart | — | dev | 10 | api |
 | developer-cli-reference | — | dev | 7 | api |
 | developer-cli-refund-saver | reference | dev | 11 | api |
-| developer-cli-retention-messaging | reference | dev | 36 | api |
+| developer-cli-retention-messaging | reference | dev | 40 | api |
 | developer-cli-virtual-currencies | reference | dev | 28 | api |
 | export-analytics-with-ai | — | dev | 13 | tutorial |
 | flow-agent-skills | entry | dev | 0 | tutorial |
@@ -341,6 +343,16 @@ Corpus-wide synonyms live in `aliases.md` and are not repeated here.
 
 ## Gaps and misses
 
+- **2026-12-25, `adapty retention-messaging report` in `developer-cli-retention-messaging`.** No npm release of
+  `adapty` through 0.55.0 includes the command. It is in `adapty-cli` PR #175 (`f49bffe`,
+  `src/cli/commands/retention-messaging/report.ts`). The article checks support with
+  `adapty retention-messaging report --help`. Once the command ships, verify the flags, CSV columns, and error
+  codes against the released command and replace the check with the first version that includes it.
+  The CLI makes up to three attempts for a busy service, a request limit, a network error, or a server error
+  other than HTTP 504. The MCP tool `retention_messaging_report` retries only a busy report. It needs no approval,
+  refuses reports over 7 MB, and works with `analytics_execute`. Check the Retention Messaging row in `adapty-mcp`
+  and the defaults in `retention-messaging-skill` against `adapty-skills` PR #434. The skill uses the last 30 days
+  by default and reads the message list for 12-month totals.
 - **2026-12-23, `adapty profiles` topic page `developer-cli-profiles` (autolog):** written from the accepted feature
   spec and the code of the backend, CLI and MCP branches before their release, so verify the flag names against the
   merged `src/cli/commands/profiles/` in `adapty-cli`, and the tool names and inputs against the live MCP tool list,
