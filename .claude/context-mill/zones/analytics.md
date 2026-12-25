@@ -78,14 +78,18 @@ invisible until someone's number looks wrong. So the question for a task here is
   default) and the tax from App Store Brazil 0.225, then Adapty's tax-rate table keyed on (country,
   store, currency); (2) any other store takes its stored rates, each on its own; (3) a missing proceeds
   rate falls back to Stripe 0.955, Paddle 1.0, anything else 0.7 / 0.85 after 364 days, and a missing tax
-  rate to no tax, never to the table; (4) a Paddle refund with both rates stored keeps the fee and
+  rate to no tax, never to the table (**2026-12-25**, contract of a backend change in progress, not in code
+  at writing: FunnelFox Billing falls back to 0.955, like Stripe, instead of 0.7 / 0.85); (4) a Paddle refund with both rates stored keeps the fee and
   returns the tax (proceeds rate 1, tax t·p / (1 + t − t·p)). The earlier version of this bullet said no
   article mentions the fallbacks: `how-adapty-analytics-works` has explained the App Store and Google
   Play tax estimate on `main` since before this date, and since 2026-12-21 documents the non-store
   defaults in `#stripe-paddle-and-custom-stores`. Two consequences still hold: don't source a published
   **App Store or Google Play** commission percentage from the ladder (the stores' own terms are the
-  truth); the Stripe 4.5%, Paddle no-fee and custom store 30% / 15% defaults are Adapty's own rule with
-  no store terms behind them, so the docs publish them as Adapty's defaults. And never promise a reader
+  truth); the Stripe 4.5%, Paddle no-fee, FunnelFox Billing 4.5% and custom store 30% / 15% defaults are
+  Adapty's own rule with no store terms behind them, so the docs publish them as Adapty's defaults. Charts
+  apply the fallback each time they show data, and integration events when they are sent, so a change of a
+  default moves past purchases in charts but not events already sent (same contract, 2026-12-25; now a
+  paragraph after the default-fee table in `#stripe-paddle-and-custom-stores`). And never promise a reader
   that a proceeds figure is store-reported without checking whether their store reports the rate at all.
 - **Timezone and install definition re-scope every chart (verified against backend code).** Both are
   per-app analytics settings (timezone, default UTC; install-counting method, default profile ID, three
@@ -286,7 +290,11 @@ here unchanged and are not restated.
   of the Paddle refund rule is `how-adapty-analytics-works#stripe-paddle-and-custom-stores`; the others
   carry one sentence and a link. The `tax_amount_*` rows in `webhook-event-types-and-fields`,
   `s3-exports` and `google-cloud-storage` say `0` for Stripe, Paddle and custom stores, where only
-  `net_revenue_*` excludes the tax.
+  `net_revenue_*` excludes the tax. A change to one store's default fee is the table row in
+  `#stripe-paddle-and-custom-stores` plus each article that restates that rate: `custom-store` and
+  `sync-purchases-from-custom-stores` restate the custom store's 30% / 15%, and `stripe` restates its 4.5%;
+  none restates the FunnelFox Billing default (`git grep -n "30%\|4\.5%"` over `src/content/docs`,
+  2026-12-25). The 4.5% in the `ua-*` articles is Adapty Attribution's, a separate calculation.
 - **Source the rates from Apple, not from the backend ladder.** The backend's new rates matched Apple's pages
   on 2026-10-05: the EU payment-options page (`#commissions`), the China news item `developer.apple.com/news/?id=dadukodv`, and the
   Japan and Brazil "Business terms" sections. Japan and Brazil quote 21% + a 5% payment processing fee
