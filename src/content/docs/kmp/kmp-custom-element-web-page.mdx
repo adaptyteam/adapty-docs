@@ -170,30 +170,6 @@ private struct WebPageContainer: UIViewRepresentable {
             fail(error)
         }
 
-        // links to other sites and apps, such as mailto: links, open outside the web view
-        func webView(
-            _ webView: WKWebView,
-            decidePolicyFor action: WKNavigationAction,
-            decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void
-        ) {
-            guard action.navigationType == .linkActivated, let url = action.request.url else {
-                return decisionHandler(.allow)
-            }
-            if url.host?.lowercased() == page.url?.host?.lowercased() {
-                // a page of the same site opens in the web view, also from a link that opens a new tab
-                if action.targetFrame == nil { webView.load(action.request) }
-                decisionHandler(action.targetFrame == nil ? .cancel : .allow)
-            } else {
-                UIApplication.shared.open(url)
-                decisionHandler(.cancel)
-            }
-        }
-
-        // iOS stopped the process of the page, such as to free memory: show Try again
-        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-            page.state = .failed
-        }
-
         // an HTTP error of the page, such as 404
         func webView(
             _ webView: WKWebView,
@@ -212,7 +188,6 @@ private struct WebPageContainer: UIViewRepresentable {
         // a message from the page: a JSON object of names and string values
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
             guard message.frameInfo.isMainFrame,
-                  message.frameInfo.securityOrigin.host.lowercased() == page.url?.host?.lowercased(), // only pages on the site of the url item
                   let json = message.body as? String,
                   let values = try? JSONDecoder().decode([String: String].self, from: Data(json.utf8))
             else { return }
@@ -230,7 +205,7 @@ private struct WebPageContainer: UIViewRepresentable {
 
 The view reads the Payload items and the flow values from the custom element context, as in [Read values from the flow](ios-flow-custom-elements#read-values-from-the-flow). It sends the values of the page to the flow with the `sendMessage(_:)` method of the context, as in [Send values to the flow](ios-flow-custom-elements#send-values-to-the-flow).
 
-The web view shows no navigation buttons. If your page links to other pages of your site, give each of those pages a link back. As an alternative, set the `allowsBackForwardNavigationGestures` property of the web view to `true`, so that users can swipe back. A link to a page of the same site opens in the web view, also when the link opens a new tab. A link to another site or app, such as a `mailto:` or `tel:` link, opens outside your app.
+The web view shows no navigation buttons. If your page links to other pages, give each of those pages a link back. As an alternative, set the `allowsBackForwardNavigationGestures` property of the web view to `true`, so that users can swipe back. A link that opens another app, such as a `mailto:` or `tel:` link, does nothing in the web view. A link that opens in a new tab (`target="_blank"`) also does nothing. Remove these links from the page, or make them open in the same tab.
 
 The loading indicator and the error message take their colors from the system theme. In dark mode they are light, so users can't see them on a light flow screen. If your flow screen stays light in dark mode, add the `.environment(\.colorScheme, .light)` modifier to the `ZStack` of `WebPageView`.
 
@@ -241,14 +216,10 @@ Add a Kotlin file with the view to the `androidMain` source set of the module th
 
 ```kotlin showLineNumbers title="Kotlin"
 import android.annotation.SuppressLint
-import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.view.Gravity
 import android.view.View
 import android.webkit.JavascriptInterface
-import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -265,7 +236,7 @@ import org.json.JSONObject
 
 @SuppressLint("SetJavaScriptEnabled")
 class WebPageLayout(context: Context) : FrameLayout(context) {
-    private var webView = createWebView()
+    private val webView = WebView(context)
     private val progress = ProgressBar(context)
     private val error = LinearLayout(context)
 
@@ -290,6 +261,26 @@ class WebPageLayout(context: Context) : FrameLayout(context) {
         })
         addView(error, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
 
+        webView.settings.javaScriptEnabled = true
+        webView.settings.domStorageEnabled = true // localStorage and sessionStorage, as in WKWebView
+        // the page calls flowBridge.postMessage(json)
+        webView.addJavascriptInterface(this, "flowBridge")
+        webView.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String) {
+                loaded = !failed
+                show(if (failed) error else webView)
+                sentValues = null // a new page has no values yet
+                sendValues()
+            }
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (request.isForMainFrame) failed = true // no network, or a wrong address
+            }
+
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                if (request.isForMainFrame) failed = true // the server returned an error, such as 404
+            }
+        }
         show(progress)
     }
 
@@ -325,61 +316,7 @@ class WebPageLayout(context: Context) : FrameLayout(context) {
             return // not a JSON object: ignore the message
         }
         // the equations focus <-> workout_focus and page_action = action write these values
-        post {
-            // only pages on the site of the url item can send values
-            if (Uri.parse(webView.url.orEmpty()).host.equals(Uri.parse(url.orEmpty()).host, ignoreCase = true)) elementContext?.send(values)
-        }
-    }
-
-    private fun createWebView(): WebView {
-        val newWebView = WebView(context)
-        newWebView.settings.javaScriptEnabled = true
-        newWebView.settings.domStorageEnabled = true // localStorage and sessionStorage, as in WKWebView
-        // the page calls flowBridge.postMessage(json)
-        newWebView.addJavascriptInterface(this, "flowBridge")
-        newWebView.webViewClient = object : WebViewClient() {
-            override fun onPageFinished(view: WebView, url: String) {
-                loaded = !failed
-                show(if (failed) error else webView)
-                sentValues = null // a new page has no values yet
-                sendValues()
-            }
-
-            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (request.isForMainFrame) failed = true // no network, or a wrong address
-            }
-
-            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
-                if (request.isForMainFrame) failed = true // the server returned an error, such as 404
-            }
-
-            // links to other sites and apps, such as mailto: links, open outside the web view
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                if (!request.hasGesture() || request.url.host.equals(Uri.parse(url.orEmpty()).host, ignoreCase = true)) return false
-                try {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, request.url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                } catch (e: ActivityNotFoundException) {
-                    // no app on the device opens this link
-                }
-                return true
-            }
-
-            // the page crashed the web view, or Android stopped the web view to free memory
-            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                replaceWebView()
-                return true // without this, Android closes the app
-            }
-        }
-        return newWebView
-    }
-
-    private fun replaceWebView() {
-        removeView(webView)
-        webView.destroy()
-        webView = createWebView()
-        addView(webView, 0, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        loaded = false
-        show(error) // Try again loads the page in the new web view
+        post { elementContext?.send(values) }
     }
 
     private fun load() {
@@ -416,7 +353,7 @@ class WebPageLayout(context: Context) : FrameLayout(context) {
 
 The `update` method of the view reads the Payload items and the flow values from the custom element context, as in [Read values from the flow](android-flow-custom-elements#read-values-from-the-flow). The view sends the values of the page to the flow with the `send` method of the context, as in [Send values to the flow](android-flow-custom-elements#send-values-to-the-flow). The web view calls `postMessage` on a background thread, so `postMessage` passes the values to the main thread, and the view sends them to the flow there.
 
-The web view shows no navigation buttons, and the system Back button doesn't open the previous page. If your page links to other pages of your site, give each of those pages a link back. A link that users tap to another site or app, such as a `mailto:` or `tel:` link, opens outside your app.
+The web view shows no navigation buttons, and the system Back button doesn't open the previous page. If your page links to other pages, give each of those pages a link back. A link that opens another app, such as a `mailto:` or `tel:` link, doesn't work in the web view: users see the "Couldn't load the page" message. Remove these links from the page.
 
 </TabItem>
 </Tabs>
