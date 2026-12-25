@@ -35,10 +35,14 @@ To display the page, create an Android `View` that contains a `WebView`.
 
 ```kotlin showLineNumbers title="Kotlin"
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.view.Gravity
 import android.view.View
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -55,7 +59,7 @@ import org.json.JSONObject
 
 @SuppressLint("SetJavaScriptEnabled")
 class WebPageLayout(context: Context) : FrameLayout(context) {
-    private val webView = WebView(context)
+    private var webView = createWebView()
     private val progress = ProgressBar(context)
     private val error = LinearLayout(context)
 
@@ -80,26 +84,6 @@ class WebPageLayout(context: Context) : FrameLayout(context) {
         })
         addView(error, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
 
-        webView.settings.javaScriptEnabled = true
-        webView.settings.domStorageEnabled = true // localStorage and sessionStorage, as in WKWebView
-        // the page calls flowBridge.postMessage(json)
-        webView.addJavascriptInterface(this, "flowBridge")
-        webView.webViewClient = object : WebViewClient() {
-            override fun onPageFinished(view: WebView, url: String) {
-                loaded = !failed
-                show(if (failed) error else webView)
-                sentValues = null // a new page has no values yet
-                sendValues()
-            }
-
-            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (request.isForMainFrame) failed = true // no network, or a wrong address
-            }
-
-            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
-                if (request.isForMainFrame) failed = true // the server returned an error, such as 404
-            }
-        }
         show(progress)
     }
 
@@ -135,7 +119,61 @@ class WebPageLayout(context: Context) : FrameLayout(context) {
             return // not a JSON object: ignore the message
         }
         // the equations focus <-> workout_focus and page_action = action write these values
-        post { elementContext?.send(values) }
+        post {
+            // only pages on the site of the url item can send values
+            if (Uri.parse(webView.url.orEmpty()).host.equals(Uri.parse(url.orEmpty()).host, ignoreCase = true)) elementContext?.send(values)
+        }
+    }
+
+    private fun createWebView(): WebView {
+        val newWebView = WebView(context)
+        newWebView.settings.javaScriptEnabled = true
+        newWebView.settings.domStorageEnabled = true // localStorage and sessionStorage, as in WKWebView
+        // the page calls flowBridge.postMessage(json)
+        newWebView.addJavascriptInterface(this, "flowBridge")
+        newWebView.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String) {
+                loaded = !failed
+                show(if (failed) error else webView)
+                sentValues = null // a new page has no values yet
+                sendValues()
+            }
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (request.isForMainFrame) failed = true // no network, or a wrong address
+            }
+
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                if (request.isForMainFrame) failed = true // the server returned an error, such as 404
+            }
+
+            // links to other sites and apps, such as mailto: links, open outside the web view
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                if (!request.hasGesture() || request.url.host.equals(Uri.parse(url.orEmpty()).host, ignoreCase = true)) return false
+                try {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, request.url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (e: ActivityNotFoundException) {
+                    // no app on the device opens this link
+                }
+                return true
+            }
+
+            // the page crashed the web view, or Android stopped the web view to free memory
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                replaceWebView()
+                return true // without this, Android closes the app
+            }
+        }
+        return newWebView
+    }
+
+    private fun replaceWebView() {
+        removeView(webView)
+        webView.destroy()
+        webView = createWebView()
+        addView(webView, 0, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        loaded = false
+        show(error) // Try again loads the page in the new web view
     }
 
     private fun load() {
@@ -175,10 +213,14 @@ class WebPageLayout(context: Context) : FrameLayout(context) {
 
 ```java showLineNumbers title="Java"
 import android.annotation.SuppressLint;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
 import android.view.Gravity;
 import android.view.View;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -198,7 +240,7 @@ import org.json.JSONObject;
 
 @SuppressLint("SetJavaScriptEnabled")
 public class WebPageLayout extends FrameLayout {
-    private final WebView webView;
+    private WebView webView;
     private final ProgressBar progress;
     private final LinearLayout error;
 
@@ -211,7 +253,7 @@ public class WebPageLayout extends FrameLayout {
 
     public WebPageLayout(Context context) {
         super(context);
-        webView = new WebView(context);
+        webView = createWebView();
         progress = new ProgressBar(context);
         error = new LinearLayout(context);
 
@@ -230,33 +272,6 @@ public class WebPageLayout extends FrameLayout {
         error.addView(retry);
         addView(error, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER));
 
-        webView.getSettings().setJavaScriptEnabled(true);
-        webView.getSettings().setDomStorageEnabled(true); // localStorage and sessionStorage, as in WKWebView
-        // the page calls flowBridge.postMessage(json)
-        webView.addJavascriptInterface(this, "flowBridge");
-        webView.setWebViewClient(new WebViewClient() {
-            @Override
-            public void onPageFinished(WebView view, String url) {
-                loaded = !failed;
-                show(failed ? error : webView);
-                sentValues = null; // a new page has no values yet
-                sendValues();
-            }
-
-            @Override
-            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (request.isForMainFrame()) {
-                    failed = true; // no network, or a wrong address
-                }
-            }
-
-            @Override
-            public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
-                if (request.isForMainFrame()) {
-                    failed = true; // the server returned an error, such as 404
-                }
-            }
-        });
         show(progress);
     }
 
@@ -306,10 +321,76 @@ public class WebPageLayout extends FrameLayout {
         }
         // the equations focus <-> workout_focus and page_action = action write these values
         post(() -> {
-            if (elementContext != null) {
+            // only pages on the site of the url item can send values
+            String pageHost = Uri.parse(webView.getUrl() != null ? webView.getUrl() : "").getHost();
+            String host = Uri.parse(url != null ? url : "").getHost();
+            if (elementContext != null && host != null && host.equalsIgnoreCase(pageHost)) {
                 elementContext.send(values);
             }
         });
+    }
+
+    private WebView createWebView() {
+        WebView newWebView = new WebView(getContext());
+        newWebView.getSettings().setJavaScriptEnabled(true);
+        newWebView.getSettings().setDomStorageEnabled(true); // localStorage and sessionStorage, as in WKWebView
+        // the page calls flowBridge.postMessage(json)
+        newWebView.addJavascriptInterface(this, "flowBridge");
+        newWebView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                loaded = !failed;
+                show(failed ? error : webView);
+                sentValues = null; // a new page has no values yet
+                sendValues();
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request.isForMainFrame()) {
+                    failed = true; // no network, or a wrong address
+                }
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
+                if (request.isForMainFrame()) {
+                    failed = true; // the server returned an error, such as 404
+                }
+            }
+
+            // links to other sites and apps, such as mailto: links, open outside the web view
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                String host = Uri.parse(url != null ? url : "").getHost();
+                if (!request.hasGesture() || (host != null && host.equalsIgnoreCase(request.getUrl().getHost()))) {
+                    return false;
+                }
+                try {
+                    getContext().startActivity(new Intent(Intent.ACTION_VIEW, request.getUrl()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                } catch (ActivityNotFoundException e) {
+                    // no app on the device opens this link
+                }
+                return true;
+            }
+
+            // the page crashed the web view, or Android stopped the web view to free memory
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                replaceWebView();
+                return true; // without this, Android closes the app
+            }
+        });
+        return newWebView;
+    }
+
+    private void replaceWebView() {
+        removeView(webView);
+        webView.destroy();
+        webView = createWebView();
+        addView(webView, 0, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        loaded = false;
+        show(error); // Try again loads the page in the new web view
     }
 
     private void load() {
@@ -351,9 +432,9 @@ public class WebPageLayout extends FrameLayout {
 
 The `update` method of the view reads the Payload items and the flow values from the custom element context, as in [Read values from the flow](android-flow-custom-elements#read-values-from-the-flow). The view sends the values of the page to the flow with the `send` method of the context, as in [Send values to the flow](android-flow-custom-elements#send-values-to-the-flow). The web view calls `postMessage` on a background thread, so `postMessage` passes the values to the main thread, and the view sends them to the flow there.
 
-The web view shows no navigation buttons, and the system Back button doesn't open the previous page. If your page links to other pages, give each of those pages a link back. A link that opens another app, such as a `mailto:` or `tel:` link, doesn't work in the web view: users see the "Couldn't load the page" message. Remove these links from the page.
+The web view shows no navigation buttons, and the system Back button doesn't open the previous page. If your page links to other pages of your site, give each of those pages a link back. A link that users tap to another site or app, such as a `mailto:` or `tel:` link, opens outside your app.
 
-On Android 5.0 and 5.1 (API levels 21 and 22), the "Couldn't load the page" message doesn't appear. The code uses `WebView` error callbacks that Android added in API level 23.
+On Android 6.0 and earlier (API level 23 and lower), a link to another site or app opens in the web view, not outside your app, and a `mailto:` or `tel:` link shows an error. On Android 5.0 and 5.1 (API levels 21 and 22), the "Couldn't load the page" message doesn't appear: users see the error page of the web view. The code uses `WebView` callbacks that Android added in API levels 23 and 24.
 
 ## 5. Match the view to the custom element
 
