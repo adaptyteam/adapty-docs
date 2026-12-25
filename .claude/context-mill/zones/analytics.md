@@ -89,7 +89,11 @@ invisible until someone's number looks wrong. So the question for a task here is
   Adapty's own rule with no store terms behind them, so the docs publish them as Adapty's defaults. Charts
   apply the fallback each time they show data, and integration events when they are sent, so a change of a
   default moves past purchases in charts but not events already sent (same contract, 2026-12-25; now a
-  paragraph after the default-fee table in `#stripe-paddle-and-custom-stores`). And never promise a reader
+  paragraph after the default-fee table in `#stripe-paddle-and-custom-stores`). A tax without a fee is
+  stored against the store default, so net = price − default fee − tax; when the default fee and the tax
+  reach the price, no tax rate is stored and only the default fee applies (backend `charge_rates.py`,
+  adapty-dashboard-api !14698, 2026-12-25; the worked example after the defaults paragraph in the same
+  section). And never promise a reader
   that a proceeds figure is store-reported without checking whether their store reports the rate at all.
 - **Timezone and install definition re-scope every chart (verified against backend code).** Both are
   per-app analytics settings (timezone, default UTC; install-counting method, default profile ID, three
