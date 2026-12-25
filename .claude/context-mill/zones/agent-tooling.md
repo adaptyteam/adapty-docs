@@ -237,11 +237,12 @@ on one side, a non-deterministic agent on the other.
 | developer-cli-authentication | — | dev | 10 | api |
 | developer-cli-cowork | how-to | dev | 6 | api |
 | developer-cli-fallbacks | reference | dev | 1 | api |
-| developer-cli-flows | reference | dev | 55 | api |
+| developer-cli-flows | reference | dev | 60 | api |
 | developer-cli-migrations | reference | dev | 11 | api |
 | developer-cli-paywalls | reference | dev | 13 | api |
 | developer-cli-placements | reference | dev | 16 | api |
-| developer-cli-products | reference | dev | 20 | api |
+| developer-cli-products | reference | dev | 23 | api |
+| developer-cli-profiles | reference | dev | 16 | api |
 | developer-cli-quickstart | — | dev | 10 | api |
 | developer-cli-reference | — | dev | 7 | api |
 | developer-cli-refund-saver | reference | dev | 11 | api |
@@ -343,16 +344,18 @@ Corpus-wide synonyms live in `aliases.md` and are not repeated here.
 
 ## Gaps and misses
 
-- **2026-12-22, `flows answers` and the funnel's answer flags (autolog):** `developer-cli-flows` documents
-  `flows answers catalog`, `flows answers get`, and `--answer` / `--split-by-answer` of `flows funnel get`, written
-  before the CLI release from the command files, the views, and a run against a test server. The page names
-  0.52.0 as their minimum CLI version, a guess (the next version after 0.51.0): confirm it before the merge. The sample
-  tables are that run's output for one flow, with a sample version number and period.
-  Facts to keep: a key of the flow with a wrong question ID is accepted and matches no user; a Number picker question
-  can filter (the dashboard's filter can't) but can't split; `Share (all)` is the share without the answer filters.
-  `adapty-mcp` has a **Flow analytics** row for the metrics, funnel and answers tools. Its answers part is from the
-  MCP server code of the same date, not from the live tool list: re-check it after the server's release.
-  Not run: single-choice questions, `--filter`, `--timezone`, and turning on collection through a draft file.
+- **2026-12-25, `flows answers` and the funnel's answer flags (autolog):** `developer-cli-flows` documents
+  `flows answers catalog`, `flows answers get`, and `--answer` / `--split-by-answer` of `flows funnel get`, from the
+  merged command files, views and hints of `adapty-cli` and read-only runs against production. The page names 0.56.0 as
+  their minimum CLI version: the commands are merged but not on npm yet (0.55.0 is the latest), so confirm the number
+  before the merge. The sample tables are real output for one test flow, with the flow ID replaced.
+  Facts to keep: Adapty refuses a fact key whose question the version doesn't have (neither in its catalog nor answered
+  in it), a question that isn't counted in the version, and a split by a Number picker; it doesn't check answer values,
+  so an unknown value matches nobody without an error. A question keeps its key across versions. `flows answers get`
+  has no `--csv`; the funnel's `--csv` can't go with `--split-by-answer`. A Number picker question can filter (the
+  dashboard's filter can't). `Share (all)` is the share without the answer filters.
+  `adapty-mcp` has a **Flow analytics** row for the metrics, funnel and answers tools, from the released server's code.
+  Not run: a version without a catalog, `--filter`, `--timezone`, and turning on collection through a draft file.
 - **2026-12-23, `adapty profiles` topic page `developer-cli-profiles` (autolog):** written from the accepted feature
   spec and the code of the backend, CLI and MCP branches before their release, so verify the flag names against the
   merged `src/cli/commands/profiles/` in `adapty-cli`, and the tool names and inputs against the live MCP tool list,
