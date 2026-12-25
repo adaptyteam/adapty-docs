@@ -1,72 +1,105 @@
 ---
-title: "アプリコードから開いているフローのコンテンツを変更する"
-description: "アプリコードから開いているフローのコンテンツを変更する: サーバーの応答待ち、不要な画面のスキップ、またはペイウォールのパーソナライズ。フローでユーザーが入力した内容を受け取る。"
-metadataTitle: "アプリコードから開いているフローのコンテンツを変更する | フロー & ペイウォール | Adapty ドキュメント"
+title: "アプリとオープン中のフローの間で値を受け渡す"
+description: "フローが開く前に変数を設定し、アプリが新しいデータを受け取ったときにフローを更新し、ユーザーがフロー内で入力した回答を読み取ります。"
+metadataTitle: "アプリとオープン中のフローの間で値を受け渡す | フローとペイウォール | Adapty ドキュメント"
 ---
 
-データの中には、処理や受信に時間がかかるものがあります。サーバーからの返答、権限の確認、コインの残高などがその例です。フローを読み込む前にこれらのデータが準備完了になるとは限りません。解決策は、フローが開いている間にこのデータを読み込むことです。フローは常にアプリのコードからのメッセージを受信しています。メッセージを受信すると、変数を変更したり、ユーザーを別の画面に遷移させたりすることができます。例：
+アプリはすでに持っているデータでフローをパーソナライズし、新しいデータが届いたときにフローを更新できます。また、[ユーザーがフロー内で入力した内容を読み取る](#send-flow-values-back-to-your-app)こともできます。
 
-- **サーバーの応答を待つ**: アプリが[サーバーにユーザーを登録する](#register-the-user-and-wait-for-the-result)間、フローはローダーを表示します。アプリが結果を送信すると、フローは次の画面を開きます。登録に失敗した場合はエラー画面が表示されます。
-- **不要な画面をスキップする**: ユーザーがすでに通知を許可している場合、フローは[通知画面をスキップ](#skip-the-notification-screen)します。
-- **ペイウォールをパーソナライズする**: ペイウォールが[ユーザーの目標に応じたブロックを表示](#show-the-block-for-the-users-goal)し、他のブロックを非表示にします。
-- **変化する値を表示する**: ユーザーがコインを使用または受け取ると、フロー内のテキストが[新しい残高を表示](#update-a-custom-tag-in-the-open-flow)します。
+たとえば、ユーザーが語学アプリで目標を選択するとします。フローを読み込む際にその目標を渡すことで、フローはオンボーディング中に適切なレッスンを提案し、ペイウォールに合致するオファーを表示できます。フローが開いている間にユーザーが目標を変更した場合も、アプリはすぐにオファーを更新できます。
 
-変数が変わると、ユーザーはタップ不要で即座に結果を確認できます。テキストに新しい値が表示され、変数に依存する要素が表示または非表示になります。
+## 値の渡し方を選ぶ \{#choose-how-to-pass-a-value\}
 
-また、ユーザーがフロー内で入力した内容をアプリが受け取ることもできます。たとえば、メール入力画面で**Continue**をタップすると、[入力されたメールアドレスをアプリが受け取り](#send-flow-values-back-to-your-app)、サーバーにユーザーを登録できます。
-
-さらに、[カスタムタグ](flow-custom-tags)を使ってアプリからフローに値を渡すこともできます。カスタムタグは、この記事で説明するアプリの値とは異なります。
-
-| | カスタムタグ | アプリ値 |
+| 目的 | 値の渡し方 | Adapty SDK |
 |---|---|---|
-| アプリが値を渡すタイミング | フローが読み込まれるとき（1回のみ） | フローが開いている間はいつでも |
-| アプリが値を渡す方法 | タグリゾルバーを通じて | アプリメッセージで |
-| フローが値を使用する場所 | テキスト | テキスト、要素の表示、条件、および **On app value** トリガー |
-| 値の型 | 文字列 | 文字列、数値、ブール値 |
-| Adapty SDK | フローを表示するすべてのバージョン | 4.4.0 以降 |
+| ユーザー名など、アプリがすでに持っている値を表示する | フローを読み込む際に、[タグリゾルバー](flow-custom-tags#pass-the-values-from-your-app)を通じて文字列を渡す。リゾルバーはテキスト要素の表示内容を変更するが、変数は設定しない。 | フローを表示できる任意のバージョン |
+| フローが開く前に変数を設定する | フロー設定またはビューを作成する際に、[`startPayload` で値を渡す](#pass-values-when-the-flow-opens)。テキスト要素、数式、条件はすべてのスクリーンでその変数を使用できる。 | 4.8.0 以降 |
+| 値が変化したときやサーバーから応答があったときにフローを更新する | 新しい値と共に[アプリメッセージを送信する](#add-the-code-that-sends-values-to-the-flow)。 | 4.4.0 以降 |
 
-フローが開いている間も変わらないテキストには、カスタムタグを使用します。これはAdapty SDK 4.4.0より前のビルドを含む、すべてのアプリビルドで動作します。フローが開いている間にカスタムタグの値を変更するには、[アプリから新しい値を送信](#update-a-custom-tag-in-the-open-flow)してください。
+たとえば、プレイヤーのコイン残高を表示するには、残高用の Number 変数を作成します。フローを読み込む際に `startPayload` でその値を渡し、プレイヤーがコインを使うたびに、アプリメッセージで新しい残高を送信します。
 
-その他の機能は関連するケースをカバーしています：
+ネイティブビューからの入力をフロー内で使用するには、[カスタム要素を変数にリンク](#send-values-from-a-custom-element)します。
 
-- **アニメーションやピッカーなどのネイティブビュー**: [カスタム要素](flow-custom-elements)を使用してください。ネイティブビューのコードから[ユーザーが選択した値をカスタム変数に送信](#send-values-from-a-custom-element)できます。例については、<InlineTooltip tooltip="カスタム入力レシピ">[iOS](custom-element-input)、[Android](android-custom-element-input)、[React Native](react-native-custom-element-input)、[Flutter](flutter-custom-element-input)、[Capacitor](capacitor-custom-element-input)、[Unity](unity-custom-element-input)、[Kotlin Multiplatform](kmp-custom-element-input)</InlineTooltip>を参照してください。
-- **特定のユーザーグループ向けの別フロー**: [カスタム属性として値を設定](setting-user-attributes)してください。その後、その属性を元に作成した[オーディエンス](audience)に対して、別のフローを表示します。
+特定のユーザーグループに別のフローを表示するには、[カスタム属性を設定](setting-user-attributes)し、そのグループ用の[オーディエンス](audience)を作成します。
 
 ## 始める前に \{#supported-sdk-versions\}
 
-アプリには Adapty SDK 4.4.0 以降が必要です。
+フローの読み込み時に変数を設定するには、Adapty SDK 4.8.0 以降を使用してください。それより古いバージョンをお使いの場合は、以下の代替手段をご利用ください。
 
-それより古い Adapty SDK では、フローがアプリからのメッセージを受信できず、次のように動作が低下します。
+- **SDK 4.4.0〜4.7.x**: 変数を更新するには、アプリメッセージを送信します。コードがそのメッセージを送信するまで、変数はビルダーで設定した**Initial value**を保持します。メッセージをスクリーンの表示後に送信した場合、ユーザーに初期値が一瞬表示されることがあります。
+- **4.4.0より前**: テキスト要素に値を表示するには、フローを読み込む際にタグリゾルバーを通じて文字列を渡します。フローはアプリメッセージを受信したり、**On app value**トリガーを実行したりすることはできません。アプリはカスタムアクションの引数なしでそのIDを受け取ります。
 
-- **Set by the app** の変数は Initial value のままになります。String 変数の場合、Initial value の代わりに [タグリゾルバー](flow-custom-tags) の値がテキストに表示されることがあります。
-- **On app value** トリガーは実行されません。
-- アプリはカスタムアクションの Action ID を受け取りますが、引数は受け取りません。
+古いアプリビルドのユーザーに別の画面を表示するには、[SDKバージョンでフローを分岐させる](flow-sdk-version-branching#choose-the-version-to-enter)方法を参照してください。
 
-以前のSDKバージョンのユーザーに別の画面を表示するには、バージョン`4.4`を指定して[Adapty SDKバージョンでフローを分岐する](flow-sdk-version-branching#choose-the-version-to-enter)を使用してください。
+## アプリからの値を受け取るフローの準備 \{#prepare-the-flow-to-receive-the-value\}
 
-アプリの値が利用可能になる前に公開したフローバージョンは、アプリからのメッセージを無視します。このフローでアプリの値を使用するには、再度公開してください。
+アプリのデータを使用するには、[Flow & Paywall Builder](adapty-flow-builder) で[カスタム変数を作成](onboarding-variables#let-your-app-set-a-variable)してください。
 
-## フローが値を受け取れるようにする \{#prepare-the-flow-to-receive-the-value\}
+1. **String**、**Number**、または **Boolean** を選択します。コードから更新できるようにするには、**Set by the app** チェックボックスをオンにします。
+2. **Initial value** フィールドを見つけます。フローが開いたときにアプリから有効な値が渡されない場合に使用する値を入力してください。
+3. 数式、要素の表示条件、または **Set Variable** アクションで変数を使用します。String や Number を表示するには、テキスト要素に変数を挿入します。Boolean の場合は、[条件付きテキスト](onboarding-text#add-conditional-text)を使用してください。
+4. アプリから値が渡されたときにアクションを実行するには、[**On app value** トリガーを追加](#trigger-an-action-with-on-app-value)します。テキストや表示状態の更新だけであれば、この手順はスキップしてください。
+5. [フローを公開します](builder-save-publish#publish-a-flow)。既存のフローの場合は、アプリからの値を読み取れるように新しいバージョンを公開してください。
 
-あなた、またはチームのフロー作成者が、[フロー & ペイウォールビルダー](adapty-flow-builder)でフローを設定します。
+### 変数名と型 \{#variable-names-and-types\}
 
-1. String、Number、または Boolean 型のカスタム変数を作成し、[**Set by the app** チェックボックスを選択します](onboarding-variables#let-your-app-set-a-variable)。**Initial value** フィールドには、アプリが値を送信するまで変数が保持する初期値を入力します。
-2. 条件、要素の表示/非表示、**Set Variable** アクション、またはテキストで変数を使用します。String または Number の値を表示するには、テキスト要素に変数を挿入します。Boolean に基づいてテキストを切り替えるには、[条件付きテキスト](onboarding-text#add-conditional-text)を使用します。
-3. 値が到着したときにユーザーを別の画面へ遷移させるには、この画面のいずれかの要素に [**On app value** トリガーを追加します](onboarding-actions#on-app-value)。変数を選択し、各値に対するルールを含む **Conditional Action** と、各ルールに **Navigate to Screen** アクションを追加します。
+コード内では、変数のグループを含む完全な名前を使用してください。たとえば、`user` グループに `goal` という変数がある場合は、`user.goal` と記述します。名前は大文字と小文字を区別します。
 
-アプリのコードには、各変数の正確な名前と型が必要です。アプリをリリースした後は、これらの変数の名前変更、型の変更、または **Set by the app** チェックボックスのオフへの変更はしないでください。リリース済みのアプリビルドは引き続き古い名前と型を送信するため、ユーザーには初期値が表示されます。
+| 変数の型 | 有効な値 | フローが無視する値の例 |
+|---|---|---|
+| String | 空文字列を含む任意の文字列 | 数値または `null` |
+| Number | `0` や `2.5` などの有限数 | `NaN`、`null`、または文字列 `"2"` |
+| Boolean | `true` または `false` | `null` または文字列 `"yes"` |
 
-## フローに値を送信するコードを追加する \{#add-the-code-that-sends-values-to-the-flow\}
+名前やタイプが一致しない場合、または **Set by the app** がオフの場合、フローはエラーなくそのエントリを無視します。他の有効なエントリは引き続き適用されます。
 
-値を送信するには、フローの表示に使用したオブジェクトに対して、Adapty SDK の `sendAppMessage` メソッドを呼び出します。
+:::warning
+アプリをリリースした後は、変数名、タイプ、**Set by the app** の設定を変更しないでください。リリース済みのアプリビルドは、元の名前とタイプを引き続き使用します。
+:::
 
-- **iOS および Android**: `AdaptyUI.FlowConfiguration`
-- **React Native および Capacitor**: フロービュー
-- **Flutter および Unity**: `AdaptyUIFlowView`
+## フローが開くときに値を渡す \{#pass-values-when-the-flow-opens\}
 
-このオブジェクトへの参照は、フローが閉じるまで保持してください。これにより、フローが開いている間はいつでも値を送信できます（サーバーからの応答が返ったときなど）。コードサンプルでは、[ユーザー登録の例](#register-the-user-and-wait-for-the-result)の結果である `registration_status` を送信しています。
+*スタートペイロード*とは、フローの設定またはビューを作成する際にアプリが SDK に渡すデータのことです。フローは、数式を計算して最初の画面を表示する前に変数を設定します。各変数は、アプリまたはフローによって変更されるまで、画面をまたいでその値を保持します。
 
-値が届いたときにユーザーを別の画面に移動するには、[**On app value** トリガーが実行できるタイミング](#trigger-an-action-with-on-app-value)で値を送信してください。開いているフロー内のカスタムタグを変更するには、[タグリゾルバーがそのタグに対して値を返さないようにする](#update-a-custom-tag-in-the-open-flow)必要があります。
+### 初期値を設定する \{#set-the-starting-values\}
+
+1. [ビルダーで変数を準備する](#prepare-the-flow-to-receive-the-value)。
+2. プレースメントのフローを取得し、アプリから値を取得する。
+3. 各変数について、その[完全名](#variable-names-and-types)と同じ型の値をペアにする。これらのペアを `startPayload` の `variables` キーの下に配置する。
+4. フロー設定またはビューを作成する際に、`startPayload` を SDK に渡す。
+5. フローを表示する。
+
+例えば、語学アプリのユーザーが会話練習をしたいとします。[対応するオファーを表示する](#show-the-block-for-the-users-goal)には、ペイウォールを読み込む際にこの `startPayload` を使用してください。
+
+```json showLineNumbers title="JSON"
+{
+  "variables": {
+    "user_goal": "conversation"
+  }
+}
+```
+
+[特定の画面を開く](flow-start-screen)には、`variables` と一緒に `screen_name` を追加してください。`screen_name` を省略した場合、フローは指定した値を使って最初の画面から開きます。
+
+### SDKの例に従ってください \{#follow-the-example-for-your-sdk\}
+
+各例では、`user_goal` の渡し方とペイウォールに表示されるブロックの確認方法を示しています。
+
+- [iOS](ios-flow-custom-tags#pass-values-when-the-flow-opens)
+- [Android](android-flow-custom-tags#pass-values-when-the-flow-opens)
+- [React Native](react-native-flow-custom-tags#pass-values-when-the-flow-opens)
+- [Flutter](flutter-flow-custom-tags#pass-values-when-the-flow-opens)
+- [Unity](unity-flow-custom-tags#pass-values-when-the-flow-opens)
+- [Kotlin Multiplatform](kmp-flow-custom-tags#pass-values-when-the-flow-opens)
+- [Capacitor](capacitor-flow-custom-tags#pass-values-when-the-flow-opens)
+
+## フローが開いている間に値を更新する \{#add-the-code-that-sends-values-to-the-flow\}
+
+アプリが新しいデータを受信したときにフローを更新するには、アプリメッセージを送信します。たとえば、サーバーからレスポンスが返ったときに、[登録結果](#register-the-user-and-wait-for-the-result)をフローに送信します。
+
+メッセージを送信する前に、[ビルダーで変数を準備](#prepare-the-flow-to-receive-the-value)してください。
+
+フローが閉じるまで、設定またはビューへの参照を保持してください。[メッセージを送信する](#send-the-message)際は、その同じオブジェクトを使用します。新しい値は、アプリまたは **Set Variable** アクションによって変更されるまで有効です。
 
 ### メッセージを作成する \{#build-the-message\}
 
@@ -84,19 +117,7 @@ metadataTitle: "アプリコードから開いているフローのコンテン�
 ```
 
 - `type`: 常に `set_variables` を指定します。それ以外のタイプのメッセージはフローに無視されます。
-- `values`: オブジェクト。各キーは `user.goal` のように、グループを含む変数のフルネームです。名前は大文字・小文字を区別します。`USER_GOAL` と `user_goal` は別々の名前として扱われます。
-
-フローは、変数の型と一致する値のみを受け付けます：
-
-| 変数タイプ | フローが受け入れる値 | フローが無視する値 |
-|---|---|---|
-| String | 空文字列を含む任意の文字列 | 数値や `null` など、それ以外の値 |
-| Number | `0` や `2.5` など、任意の数値型の有限数 | `NaN`、`null`、文字列 `"2"` など、それ以外の値 |
-| Boolean | `true` または `false` | `null` や文字列 `"yes"` など、それ以外の値 |
-
-また、**Set by the app** チェックボックスが選択されていない変数名のキーは、フローに無視されます。無視されたキーや値は何も変更せず、フローはメッセージの他の値を引き続き受け入れます。
-
-フローが開いている間、値はアプリまたは **Set Variable** アクションによって変更されない限り、そのまま保持されます。
+- `values`: 更新する[変数の名前と値](#variable-names-and-types)を指定します。変更しない変数は省略してください。
 
 ### メッセージを送信する \{#send-the-message\}
 
@@ -105,7 +126,7 @@ Kotlin Multiplatform アプリからメッセージを送信するには、[フ�
 <Tabs groupId="current-os" queryString>
 <TabItem value="swift" label="iOS">
 
-[フローを表示する](ios-present-paywalls)際に使用した `AdaptyUI.FlowConfiguration` の `sendAppMessage` を呼び出します。メッセージは `getFlowConfiguration` が返った後であればいつでもフローに届きます。最初のフレームに値を表示するには、フローが表示される前に送信してください。フローが表示されたときにメッセージを送るには、UIKit では `flowControllerDidAppear(_:)` デリゲートメソッド、SwiftUI では `didAppear:` クロージャを使用してください。
+`AdaptyUI.FlowConfiguration`の`sendAppMessage`を、[フローの表示](ios-present-paywalls)に使用したインスタンスに対して呼び出します。`getFlowConfiguration`が返った後であればメッセージを送信できます。最初のフレームに値を表示するには、[フローを読み込む際に渡すか](#pass-values-when-the-flow-opens)、フローを表示する前にメッセージを送信してください。フローが表示されたときにメッセージを送るには、UIKitでは`flowControllerDidAppear(_:)`デリゲートメソッド、SwiftUIでは`didAppear:`クロージャを使用してください。
 
 ```swift showLineNumbers title="Swift"
 flowConfiguration.sendAppMessage([
@@ -119,7 +140,7 @@ flowConfiguration.sendAppMessage([
 </TabItem>
 <TabItem value="android" label="Android">
 
-`AdaptyUI.FlowConfiguration`の`sendAppMessage`を呼び出します。この`FlowConfiguration`は[フローの表示](android-present-paywalls)に使用したものです。`AdaptyFlowEventListener`の`onFlowShown`コールバック内で最初のメッセージを送信してください。アプリがフローの表示を要求する前に送信されたメッセージはSDKによって破棄され、ログに警告が記録されるだけです。
+`AdaptyUI.FlowConfiguration` の `sendAppMessage` を呼び出します。これは[フローを表示する](android-present-paywalls)際に使用したものです。画面が表示されたときにメッセージを送信するには、`AdaptyFlowEventListener` の `onFlowShown` コールバックを使用してください。
 
 ```kotlin showLineNumbers title="Kotlin"
 flowConfiguration.sendAppMessage(
@@ -132,12 +153,12 @@ flowConfiguration.sendAppMessage(
 )
 ```
 
-メッセージの順序を保つために、1つのスレッドから送信してください。
+メッセージの順序を保つため、同一スレッドから送信してください。
 
 </TabItem>
 <TabItem value="react-native" label="React Native">
 
-[`createFlowView`](react-native-present-paywalls#modal-presentation) で表示するフローの場合は、`onAppeared` ハンドラー内またはそれ以降に、ビューの `sendAppMessage` を呼び出してください。
+[`createFlowView`](react-native-present-paywalls#modal-presentation) で表示するフローの場合、`onAppeared` ハンドラー内またはそれ以降に、ビューの `sendAppMessage` を呼び出してください。
 
 ```typescript showLineNumbers title="TypeScript"
 try {
@@ -152,12 +173,12 @@ try {
 }
 ```
 
-[`AdaptyFlowView` コンポーネント](react-native-present-paywalls#react-component)の場合、`onAppeared` ハンドラー以降にそのrefで `sendAppMessage` を呼び出してください。ネイティブビューの準備ができる前に呼び出すと、エラーが発生します。
+[`AdaptyFlowView` コンポーネント](react-native-present-paywalls#react-component)の場合、`onAppeared` ハンドラー以降で ref に対して `sendAppMessage` を呼び出してください。ネイティブビューの準備が整う前に呼び出すと、エラーが発生します。
 
 </TabItem>
 <TabItem value="flutter" label="Flutter">
 
-[プレゼント済みフロー](flutter-present-paywalls#present-as-standalone-screen)の場合は、`flowViewDidAppear` コールバック以降で `AdaptyUIFlowView` の `sendAppMessage` を呼び出してください。[埋め込みフロー](flutter-present-paywalls#embed-in-widget-hierarchy)の場合は、`AdaptyUIFlowPlatformView` が `AdaptyUIFlowView` を `onDidAppear` コールバックに渡します。このコールバック以降でメッセージを送信してください。
+[プレゼンテーション形式のフロー](flutter-present-paywalls#modal-presentation)の場合は、`flowViewDidAppear` コールバック以降で `AdaptyUIFlowView` の `sendAppMessage` を呼び出してください。[埋め込み形式のフロー](flutter-present-paywalls#embed-in-widget-hierarchy)の場合は、`AdaptyUIFlowPlatformView` が `AdaptyUIFlowView` を `onDidAppear` コールバックに渡します。このコールバック以降でメッセージを送信してください。
 
 ```dart showLineNumbers title="Dart"
 try {
@@ -167,7 +188,7 @@ try {
       'registration_status': 'created',
     },
   });
-} on AdaptyError catch (adaptyError) {
+} on AdaptyError {
   // handle the error
 } catch (e) {
   // handle the error
@@ -217,48 +238,52 @@ try {
 </TabItem>
 </Tabs>
 
-When you write the call to `sendAppMessage`, handle the following cases:
+### フローがメッセージを受信したことを確認する \{#verify-that-the-flow-received-the-message\}
 
-- **呼び出しが完了する**: フローが値を無視した可能性があります。フローは間違ったキーや型に対してエラーを報告しないためです。Android では、メッセージがフローに届く前に呼び出しが完了します。画面で結果を確認してください。
-- **呼び出しが失敗する**: メッセージがフローに届かない場合があります。たとえば、フロービューが存在しなくなった場合などです。フローが開いている間に送信してください。
-- **値の順序が重要**: 一緒に変更される値は1つのメッセージにまとめてください。複数のメッセージを順番に送信するには、各非同期呼び出しが完了するまで待ってから、次のメッセージを送信してください。
-- **デバイスがiOS 15で動作している**: フローにはiOS 16以降が必要です。iOS 15では、Adapty SDKはフローを表示しないため、フローはメッセージを受信できません。
+- **呼び出しが完了する**: フローが値を無視している可能性があります。誤ったキーや型に対してエラーは報告されません。Android では、メッセージがフローに届く前に呼び出しが完了します。画面で結果を確認してください。
+- **呼び出しが失敗する**: フローのビューが存在しない場合など、メッセージがフローに届かない場合に発生します。フローが開いている間に送信してください。
+- **値の順序が重要**: 一緒に変更する値は1つのメッセージにまとめてください。複数のメッセージを順番に送信する場合は、各非同期呼び出しが完了するまで待ってから次のメッセージを送信してください。
+- **デバイスが iOS 15 で動作している**: フローには iOS 16 以降が必要です。iOS 15 では、Adapty SDK はフローを表示しないため、フローはメッセージを受信できません。
 
-#### On app value でアクションをトリガーする \{#trigger-an-action-with-on-app-value\}
+## On app valueでアクションをトリガーする \{#trigger-an-action-with-on-app-value\}
 
-メッセージでアクションをトリガーするには、表示中の画面に [**On app value** トリガー](#prepare-the-flow-to-receive-the-value)が必要です。フローはまずメッセージの値を受け取り、次に **Layers** の順番で画面のトリガーを確認します。両方の条件を満たす最初のトリガーが実行され、それ以外は実行されません。
+アプリからの値に基づいてアクションを実行するには、画面上の要素に[**On app value**トリガーを追加](onboarding-actions#on-app-value)します。変数を選択し、実行するアクションを追加してください。たとえば、[ローダー画面](#register-the-user-and-wait-for-the-result)では、登録結果ごとに異なる画面にユーザーを誘導できます。
 
-- トリガーが読み取る変数が、メッセージの中で受け入れられた値を持っている。
-- トリガーに、その値に対して実行するアクションがある。一致するルールがなく、**ELSE** セクションが空の **Conditional Action** はカウントされません。
+フローは、開始ペイロード内のすべての値を、最初の画面が開いたタイミングで一度にまとめてチェックします。その画面を離れる前にチェックが完了しなかった場合、次の画面ではそれらのトリガーは実行されません。アプリからのメッセージはそれぞれ独立したチェックを開始します。
 
-トリガーは値が同じままでも実行されるため、リセットなしで同じ値を再度送信できます。
+フローは各チェック時に **Layers** の順序でトリガーを読み込み、次の両方の条件を満たす最初のトリガーのみを実行します。
 
-メッセージが届いたタイミングによって、トリガーが実行されるかどうかが決まります：
+- フローがそのトリガーの変数に値を受け取った。
+- トリガーがその値に対して実行するアクションを持っている。一致するルールがなく **ELSE** セクションも空の **Conditional Action** はカウントされない。
 
-- **トリガーが設定された画面が開いている間**: フローはトリガーを即座にチェックします。
-- **カスタムアクションハンドラーの実行中、または画面遷移中**: フローは実行中のアクションまたは遷移が完了するまで待機します。その後、ユーザーが見ている画面でトリガーを一度チェックします。
-- **前の画面が開いているその他のタイミング**: フローは値を受け付けますが、後の画面のトリガーはその値に対して実行されません。値に対してアクションを行うには、[通知の例](#skip-the-notification-screen)のように条件で値を読み取ってください。
+アプリが同じ値を2回渡した場合や、その値が **Initial value** と一致する場合でも、トリガーは実行されることがあります。
 
-フローは、その時点で持っているデータを使ってメッセージのトリガーを一度だけチェックします。ストアのプロダクトデータに関する条件は、プロダクトが読み込まれるまでは false になります。また、SDK はプロダクトがいつ読み込まれたかをアプリに通知しません。**On app value** トリガーの条件にはストアのプロダクトデータを使用しないでください。
+### アプリのメッセージがアクションをトリガーするとき \{#when-an-app-message-triggers-an-action\}
+
+- **トリガーが設定された画面が開いているとき**: フローはすぐにトリガーを確認します。
+- **カスタムアクションハンドラーの実行中、または画面遷移中**: フローは実行中のアクションまたは遷移が完了するまで待機します。その後、ユーザーが見ている画面でトリガーを一度確認します。
+- **それ以外のタイミングで、前の画面が開いているとき**: フローは値を受け取りますが、後の画面のトリガーはその値に対して実行されません。値に応じて処理するには、[通知の例](#skip-the-notification-screen)のように、条件の中で値を読み取ってください。
+
+フローはメッセージのトリガーを、その時点で持っているデータを使って一度だけチェックします。ストアプロダクトのデータに関する条件は、プロダクトが読み込まれるまで false になります。また、SDK はプロダクトがいつ読み込まれたかをアプリに通知しません。**On app value** トリガーの条件ではストアプロダクトのデータを使用しないでください。
 
 :::warning
-フローの画面から抜け出す唯一の方法が **On app value** トリガーの場合、ユーザーがその画面に留まってしまうことがあります。これは、Adapty SDK 4.4.0 より前のバージョンのアプリビルドを使用している場合、アプリが値を送信しない場合、以前の画面が開いている間に値を送信した場合、または値が **Conditional Action** のいずれのルールにも一致せず **ELSE** セクションが空の場合に発生します。画面に別の出口を用意してください。たとえば、ボタン、遅延した **Navigate to Screen** を持つ **On Screen Appear** トリガー、または **On Timer End** トリガーを持つ[カウントダウン](flow-timer)などが使えます。
+トリガーが一つも実行されない場合、ユーザーが画面から抜け出せなくなることがあります。ボタン、遅延した **Navigate to Screen** アクションを持つ **On Screen Appear** トリガー、または **On Timer End** トリガーを持つ[カウントダウン](flow-timer)など、別の離脱手段を用意してください。
 :::
 
-#### 開いているフローのカスタムタグを更新する \{#update-a-custom-tag-in-the-open-flow\}
+## カスタムタグの現在の値を表示する \{#update-a-custom-tag-in-the-open-flow\}
 
-カスタムタグとは、**Set by the app** チェックボックスが選択された文字列変数です。ビルダーでの追加設定は不要で、ユーザーにはアプリが送信した値が表示されます。ただし、以下の場合は例外です。
+[カスタムタグ](flow-custom-tags)は、**Set by the app** をオンにした文字列変数です。変数を更新した後もテキスト要素に古い値が表示される場合は、以下の設定を確認してください。
 
-- **テキスト要素にプロダクト変数が含まれている場合**: `prod_*` または `offer_*` の[プロダクト変数](onboarding-variables#product-variables)（価格など）を含むテキスト要素には、送信した値は表示されません。価格の隣に新しい値を表示するには、タグを別のテキスト要素に配置してください。
-- **アプリがフローを読み込む際にタグの値を渡している場合**: テキストでは、タグリゾルバーからの値が送信した値より優先されます。送信した値を表示するには、リゾルバーでそのタグの値を返さないようにしてください（iOS では `nil`、Android では `null`）。React Native、Flutter、Unity、Capacitor では、カスタムタグとして渡すオブジェクトからそのタグ自体を省いてください。空文字列は値として扱われます。
+- **タグリゾルバー**: カスタムタグのディクショナリからタグを省略してください。リゾルバー関数を使用する場合は、iOS では `nil`、Android では `null` を返してください。リゾルバーからの文字列は、たとえ空文字列であっても、スタートペイロードやアプリメッセージより優先されます。
+- **プロダクト変数**: タグは、価格などの `prod_*` や `offer_*` の[プロダクト変数](onboarding-variables#product-variables)とは別のテキスト要素に配置してください。
 
-Conditions、element visibility、**On app value** トリガーは、リゾルバーから値を読み取ることはありません。これらは送信済みの値、またはアプリが値を送信するまでは Initial value を読み取ります。
-
-フロー JSON において、古いカスタムタグには `appSet` の代わりにレガシーフィールド `external` が含まれている場合があります。このようなタグは引き続きアプリによって設定されます。新規および保存済みの変数には `appSet` が使用されます。これはビルダーが変数を保存する際に書き込まれます。アプリのコードは変更されません。
+条件や要素の表示/非表示は、変数の現在の値を使用します。タグリゾルバーが変更するのは、テキスト要素に表示される内容のみです。
 
 ## カスタム要素から値を送信する \{#send-values-from-a-custom-element\}
 
-[カスタム要素](flow-custom-elements)を使用すると、ネイティブビューのコードからカスタム変数を変更することもできます。アプリのコードは、2種類のメッセージのいずれかでフローに新しい値を送信します。どのメッセージを使用するかは、アプリコード内で値がどこから来るかによって決まります：
+ネイティブスライダーなどの[カスタム要素](flow-custom-elements)から値を使用するには、入力をカスタム変数にリンクします。お使いの SDK に合わせて、<InlineTooltip tooltip="カスタム入力のレシピ">[iOS](custom-element-input)、[Android](android-custom-element-input)、[React Native](react-native-custom-element-input)、[Flutter](flutter-custom-element-input)、[Capacitor](capacitor-custom-element-input)、[Unity](unity-custom-element-input)、[Kotlin Multiplatform](kmp-custom-element-input)</InlineTooltip>を参照してください。
+
+ネイティブビューとアプリの他の部分では、値を送信する方法が異なります。
 
 | | アプリメッセージ | ネイティブビューからのメッセージ |
 |---|---|---|
@@ -267,7 +292,9 @@ Conditions、element visibility、**On app value** トリガーは、リゾル�
 | クロスプラットフォームアプリの場合 | 共通のDart、JavaScript、C#、またはKotlinコードから送信する | ネイティブのiOSまたはAndroidコードから送信する |
 | メッセージキー | `values` 内の変数名とそのグループ名（例：`user.goal`） | ネイティブビューコードの名前（[式](flow-custom-element-data#pass-data-from-a-custom-element-to-the-flow) `user_age = age` の `age` など）をトップレベルで指定: `{ "age": 27 }` |
 
-**Set by the app** チェックボックスがオフになっている変数は、どちらのメッセージも変更できません。どちらの場合も、フローは[変数の型](#build-the-message)に合った値のみを受け付けます。いずれかのメッセージが変数を変更すると、テキスト要素に新しい値が表示されます。変数に表示条件が設定された要素は、新しい値が条件を満たすと表示され、満たさない場合は非表示になります。どちらのメッセージも[**On app value** トリガー](#trigger-an-action-with-on-app-value)を起動できます。同じフローが両方のメッセージを受け取ることも可能です。コードについては、プラットフォームごとのガイドを参照してください: [iOS](ios-flow-custom-elements#send-values-to-the-flow)および[Android](android-flow-custom-elements#send-values-to-the-flow)。
+フローは両方のメッセージを受け取ることができます。いずれの方法でも、**Set by the app** を選択し、[変数の型](#variable-names-and-types)を合わせてください。新しい値はテキストや表示の更新、または [**On app value** トリガー](#trigger-an-action-with-on-app-value)の実行に使用できます。
+
+ネイティブビューのコードについては、[iOS](ios-flow-custom-elements#send-values-to-the-flow) または [Android](android-flow-custom-elements#send-values-to-the-flow) のガイドを参照してください。
 
 ## フローの値をアプリに返す \{#send-flow-values-back-to-your-app\}
 
@@ -393,7 +420,7 @@ const unsubscribe = await view.setEventHandlers({
 
 ## 例 \{#examples\}
 
-各メッセージを送信するには、[メッセージを送信する](#send-the-message)からご利用のプラットフォームのコードを使用してください。
+タスクに合った例を選んでください。各アプリメッセージには、[お使いのSDK向けのメソッド](#send-the-message)を使用してください。
 
 ### ユーザーを登録して結果を待つ \{#register-the-user-and-wait-for-the-result\}
 
@@ -432,22 +459,26 @@ Android 上の Unity アプリでは、SDK コールバックまたは SDK 呼�
 
 ### 通知画面をスキップする \{#skip-the-notification-screen\}
 
-通知の許可をすでに付与しているユーザーには、通知画面は表示されません。**Request permission** アクションだけでは、これらのユーザーにも[この画面が表示されてしまいます](flow-permissions#requests-that-dont-trigger-a-system-dialog)。フローは常に最初の画面から開始されるため、通知画面は別の画面の後に配置してください。その画面でユーザーが **Continue** をタップする前に、アプリが許可状態を送信する必要があります。
+すでに権限を付与しているユーザーに対して通知画面をスキップするには、直前の画面で権限を確認してください。**Request permission** アクション単体では[通知画面が表示されます](flow-permissions#requests-that-dont-trigger-a-system-dialog)。
 
-ビルダーでの設定:
+通知画面は **Continue** ボタンがある画面の後に配置してください。アプリが[オープニング画面を選択する](flow-start-screen)場合は、ユーザーが先にそのボタンに到達できるようにしてください。フローはユーザーが **Continue** をタップする前に権限の状態を把握する必要があります。
 
-1. Boolean型変数 `push_granted` を作成し、**Set by the app** チェックボックスを選択した状態で、Initial valueを `false` に設定します。
+ビルダーで：
+
+1. ブール型変数 `push_granted` を作成し、**Set by the app** チェックボックスをオンにして、初期値を `false` に設定します。
 2. 通知画面の前の画面で、**Continue** ボタンのアクションを **Conditional Action** に変更し、以下のルールを設定します：
    - `push_granted` が `true` と **Equals** の場合：通知画面の次の画面に **Navigate to Screen** する。
    - それ以外の場合：通知画面に **Navigate to Screen** する。
 
-アプリ内では、フローを表示する前に権限の状態を読み取り、フローが表示されたときに送信します：
+アプリがフローを読み込む前にパーミッションの状態を把握している場合は、Adapty SDK 4.8.0以降を使用して[フローが開く際に`push_granted`を渡す](#pass-values-when-the-flow-opens)ことができます。
+
+SDK 4.4.0〜4.7.xでは、フローが表示されたときに[アプリメッセージ](#send-the-message)で状態を送信します。以下は、ユーザーが許可を付与した場合のメッセージの例です。
 
 ```json showLineNumbers title="JSON"
 { "type": "set_variables", "values": { "push_granted": true } }
 ```
 
-フローが表示された後にアプリがパーミッションの状態を読み取る場合は、アプリが状態を送信するまで **Continue** ボタンを非表示にしてください：
+アプリがパーミッションの状態を待つ必要がある場合は、フローが結果を受け取るまで **Continue** を非表示にしてください。
 
 1. Boolean変数`push_state_ready`を作成し、**Set by the app**チェックボックスを選択して、Initial valueを`false`に設定します。
 2. **Continue**ボタンに対して、条件`push_state_ready` **Equals** `true`で[要素の表示設定](onboarding-element-visibility)を行います。
@@ -458,26 +489,25 @@ Adapty SDK 4.4.0 以降を使用したアプリのビルドでは、アプリが
 
 **Conditional Action** が通知画面をスキップした場合、フローはこの画面に対する `flow_screen_showed` イベントを送信しません。
 
-### ユーザーの目標に応じたブロックの表示 \{#show-the-block-for-the-users-goal\}
+### ユーザーの目標に合わせたブロックを表示する \{#show-the-block-for-the-users-goal\}
 
-アプリがユーザーの目標を送信すると、ペイウォールはその目標に対応するブロック、またはフォールバックブロックを表示します。
+言語アプリのユーザーが、ペイウォールに到達する前に目標を選択するとします。会話を練習したい人もいれば、文法を改善したい人もいます。それぞれの目標に合ったオファーを表示するには、同じペイウォール上の別々のブロックにオファーを配置します。
 
-ビルダーでの設定：
+1. `user_goal` という名前のString変数を作成します。**Set by the app** を選択し、**Initial value** フィールドに `none` を入力します。
+2. ペイウォール画面で、各オファーを別々の[コンテナ](builder-containers#containers)に配置します。
+3. 各コンテナに対して、目標に合わせた[表示条件を設定](onboarding-element-visibility)します。会話オファーには `user_goal` **Equals** `conversation`、文法オファーには `user_goal` **Equals** `grammar` を使用します。
+4. フォールバックオファー用のコンテナを追加します。各目標に対して **Does not equal** 条件を追加し、**Show if all conditions are true** のままにします。
+5. テスト用に使用しているプレースメントにフローを公開します。
 
-1. String変数`user_goal`を作成し、**Set by the app**チェックボックスを選択し、初期値を`none`に設定します。
-2. ペイウォール画面で、各ゴール用のブロックを個別の[コンテナ](builder-containers#containers)に配置します。
-3. 各コンテナに対して、`user_goal`の条件付きで[要素の表示/非表示](onboarding-element-visibility)を設定します。例えば、`user_goal`が`can_we_talk`に**Equals**する場合にのみ`can_we_talk`ブロックを表示します。
-4. 他の値に対するフォールバックブロックを表示するには、コンテナをもう1つ追加します。このコンテナに対して、各ゴールに対する**Does not equal**条件を1つずつ設定して要素の表示/非表示を設定します。デフォルトのまま：**Show if all conditions are true**にします。アプリがゴールを送信しない場合、ブロックのないゴールを送信する場合、またはAdapty SDK 4.4.0より古いバージョンを使用している場合、ユーザーにはこのブロックが表示されます。
+適切なオファーをペイウォールが開いたときに表示するには、[フローを読み込む際にゴールを渡してください](#follow-the-example-for-your-sdk)。Adapty SDK 4.8.0 以降が必要です。`conversation` の場合、ユーザーには会話オファーのみが表示されます。ゴールを省略した場合は、フォールバックオファーが表示されます。
 
-アプリ内でユーザーのゴールを送信します：
+フローが開いている間にユーザーが文法練習に切り替えた場合は、新しいゴールを含む[アプリメッセージを送信](#send-the-message)してください。
 
 ```json showLineNumbers title="JSON"
-{ "type": "set_variables", "values": { "user_goal": "can_we_talk" } }
+{ "type": "set_variables", "values": { "user_goal": "grammar" } }
 ```
 
-ペイウォールは `can_we_talk` ブロックを表示し、他のブロックを非表示にします。
-
-iOS でフローが表示された最初のフレームから正しいブロックを表示するには、フローが表示される前にゴールを送信してください。Android では、ゴールを送信できる最初の安全なタイミングはフローが表示された時点であるため、ユーザーにフォールバックブロックが一瞬見えることがあります。これを避けるには、ペイウォールを別の画面の後に配置するか、各ゴールに対応した[オーディエンス](audience)に別々のフローを表示してください。
+SDK 4.4.0〜4.7.x では、最初のゴールにもアプリメッセージを使用します。iOS では、フローを表示する前に送信してください。Android では、フローが表示されたときに送信してください。Android でフォールバックオファーが一瞬表示されるのを防ぐには、ペイウォールの前に別のスクリーンを配置してください。メッセージを送信できないアプリビルドの場合は、ゴールごとに[オーディエンス](audience)に対して別のフローを表示することができます。
 
 ### フローからカメラを開く \{#open-the-camera-from-a-flow\}
 
@@ -511,8 +541,9 @@ Android の Unity アプリでは、SDK コールバックまたは SDK 呼び�
 
 アプリをリリースする前に設定を確認するため、各部分をテストしましょう。
 
-- **テキストと表示**: **Variables**パネルで、**Set by the app**の各変数に[プレビュー値を入力](onboarding-variables#preview-a-value-from-your-app)し、キャンバスを確認してください。[**Test on device**](paywall-device-compatibility-preview#preview-on-devices)を使用した場合は、プレビュー値ではなく初期値が表示されます。
-- **On app value トリガー**: デバッグビルドで、登録の例における`created`、`exists`、`error`のように、各値のハードコードされたメッセージを送信してください。ビルダーからテストメッセージを送信することはできません。**On app value**トリガーは、**Set Variable**アクションで変数が変更されても実行されません。
-- **カスタム要素からの値**: カスタム要素の設定の**Variables**セクションに、`user_age = age`や`zoom <-> map_zoom`のような値を保存する式が表示されているか確認してください。式内の名前（例：`age`）は、ネイティブビューのコード内の名前と一字一句一致している必要があります。値が変数を変更しない原因を調べるには、プラットフォーム別ガイドを参照してください：[iOS](ios-flow-custom-elements#test-on-a-device)および[Android](android-flow-custom-elements#test-on-a-device)。
-- **引数**: カスタムアクションハンドラーで引数をログ出力し、フロー内でカスタムアクションを実行してください。
-- **accepted値**: アプリのビルドでスクリーンを確認してください。accepted値を報告するアナリティクスイベントはありません。
+- **開始値**: デバッグビルドを使用してください。変数の**Initial value**と異なる値を渡し、その変数を使用する画面を開きます。指定した値が表示されることを確認してください。次に値を省略してフローを再度開きます。同じ画面に初期値が表示されるはずです。両方のテストで初期値が表示される場合は、[変数名、型、設定](#variable-names-and-types)を見直してください。
+- **テキストと表示**: **Variables**パネルで、**Set by the app**を持つ各変数に[プレビュー値を入力](onboarding-variables#preview-a-value-from-your-app)し、キャンバスを確認してください。[**Test on device**](paywall-device-compatibility-preview#preview-on-devices)では、プレビュー値ではなく初期値が表示されます。
+- **On app value トリガー**: デバッグビルドで、登録の例における`created`、`exists`、`error`のように、各値のハードコードされたメッセージを送信してください。ビルダーからテストメッセージを送信することはできません。**Set Variable**アクションで変数が変更された場合、**On app value**トリガーは実行されません。
+- **カスタム要素からの値**: カスタム要素が、`user_age = age`や`zoom <-> map_zoom`のように、カスタム変数に[書き込み専用](flow-custom-element-data#save-user-input-to-a-custom-variable)または[双方向](flow-custom-element-data#link-a-custom-variable-both-ways-read-and-write)でリンクされていることを確認してください。ビルダー内の名前（`age`など）は、ネイティブビューのコード内の名前と一字一句一致している必要があります。値が変数を変更しない原因を調べるには、プラットフォーム別のガイドを参照してください: [iOS](ios-flow-custom-elements#test-on-a-device)および[Android](android-flow-custom-elements#test-on-a-device)。
+- **引数**: カスタムアクションハンドラーで引数をログに記録し、フロー内でカスタムアクションを実行してください。
+- **承認済みの値**: アプリビルドで画面を確認してください。承認済みの値を報告するアナリティクスイベントはありません。

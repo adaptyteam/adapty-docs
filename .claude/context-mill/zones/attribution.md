@@ -72,9 +72,11 @@ The dashboard links into this zone's articles 3 times.
   auto-provisions webhooks and runs a polling sync every 2 hours, and a web-transactions assembly every
   30 minutes unions Stripe ∪ Paddle ∪ FunnelFox transactions by invoice. The checkout-side contract is one
   metadata key, `adpt_click_id`, read from Stripe `metadata` and Paddle `custom_data`. The pixel snippet is
-  per campaign configuration and exists only for Meta and TikTok. Channel for these transactions: fbclid →
-  facebook, ttclid → tiktok, gclid/gbraid/wbraid → google, `utm_source`+`utm_medium=paid` fallback, else
-  organic. (Corrected 2026-10-01 against UA service code: the brief said "no google on this path"; any
+  per campaign configuration and exists for Meta, TikTok, and Google Ads **Other Campaigns** (corrected
+  2026-12-22 against UA service and dashboard code: the brief said Meta and TikTok only). The snippet
+  isn't tied to the network it comes from: it records visits from ads on any network. Channel for these
+  transactions: fbclid → facebook, ttclid → tiktok, gclid/gbraid/wbraid → google,
+  `utm_source`+`utm_medium=paid` fallback, else organic. (Corrected 2026-10-01 against UA service code: the brief said "no google on this path"; any
   Google click id now maps to `google`, gbraid/wbraid being the iOS no-consent variants, and FunnelFox
   transactions carry all three ids.) Stripe/Paddle cohort = the subscription's first charge date,
   matching FunnelFox's first-paid-date rule. Test-mode/sandbox events are dropped on arrival on every
@@ -169,6 +171,30 @@ The dashboard links into this zone's articles 3 times.
   setting relates to Predicted LTV; don't add it without product sign-off. Left out as Google-side and
   unverified: whether a conversion action's value setting makes Google ignore the sent value.
 
+- **The Predictions page of Adapty Attribution** (dashboard and UA service code, 2026-12-23; in the product
+  since 2026-11-17, documented in `ua-predictions`). It lists only channels, campaigns, ad sets, and ads
+  with ad spend in the range, so organic installs, Apple Search Ads, and other channels without imported
+  spend appear only in Analytics. Horizons are 30, 90 (default), 120, 180, and 365 days; revenue is always
+  gross and in USD; the range is at most 90 days, and a longer one is cut to its latest 90. The table
+  has no Installs column: to see the installs of one campaign, filter by it and read the **Installs** tile.
+  The visible buttons read "By campaign" and "Predictions 90 days"; "Break down by" and "Prediction horizon"
+  are only accessible names, so don't bold them.
+- **Which ad spend predictions count** (UA service code, 2026-12-23). pROAS and pAdProfit count the spend of
+  every Meta, TikTok, and Google Ads campaign that Adapty can match to the app: by the store page the
+  campaign promotes, by the destination URLs of its ads, or by its tracked clicks and installs. A tracking
+  link isn't required. The spend of a campaign that matches no app is dropped. Spend syncs every 4 hours
+  for the last 3 days and isn't back-filled.
+- **How a prediction is built** (UA service code, 2026-12-23). All revenue of a cohort gets one growth
+  multiplier, learned from the app's own past cohorts. The subscription mix and the revenue per transaction
+  only decide which past cohorts weigh more. There is no separate projection per subscription type; the
+  article said so until this date. With no usable history, the multiplier is 1, so every period
+  shows the revenue by the baseline day. With history for the shortest periods only, the Predictions page
+  shows "–" in every row for the longer ones, and still predicts 30 days.
+- **What "Too early to predict" covers** (dashboard and UA service code, 2026-12-23). An install day gets no
+  prediction while it's younger than the baseline day, and also when its users paid nothing by that day,
+  even if they pay later. So a campaign with no early revenue reads "Too early to predict" until its installs
+  are 14 days old, and then shows a pROAS of 0%.
+
 ## What we document, what we don't
 
 - **Adapty's own acquisition product gets documented end to end; an MMP gets only its Adapty-side
@@ -221,9 +247,10 @@ The dashboard links into this zone's articles 3 times.
 | ua-integrations | entry | marketer, analyst | 4 | tutorial |
 | ua-metrics | — | marketer, analyst | 7 | tutorial |
 | ua-paddle | — | marketer, analyst | 6 | tutorial |
-| ua-predicted-metrics | — | marketer, analyst | 6 | tutorial |
+| ua-predicted-metrics | — | marketer, analyst | 7 | tutorial |
+| ua-predictions | — | marketer, analyst | 4 | tutorial |
 | ua-stripe | — | marketer, analyst | 6 | tutorial |
-| ua-tag-ad-urls | — | marketer, analyst | 2 | tutorial |
+| ua-tag-ad-urls | — | marketer, analyst | 3 | tutorial |
 | ua-tiktok | — | marketer, analyst | 11 | tutorial |
 | ua-tracking-links | — | marketer, analyst | 2 | tutorial |
 | ua-web-pixel | — | marketer, analyst | 5 | tutorial |
@@ -232,6 +259,13 @@ The dashboard links into this zone's articles 3 times.
 ## Reader jobs
 
 ## Ripple rules
+
+- **A change to predictions** lands in `ua-predicted-metrics` (the model, availability, size limits, the
+  spend rule), `ua-predictions` (the page, its messages, what to do per result), the *Predicted metrics*
+  section of `ua-metrics`, and the screenshot `ua-predictions.webp`.
+- **A change to which campaigns get spend or installs** (a new native network, app campaigns that start to
+  report installs) also changes the campaign-type list under *Check the campaign setup when pROAS is low*
+  in `ua-predictions`.
 
 ## Boundaries
 
@@ -267,6 +301,7 @@ A ticket asking "how do I turn it on" wants `user-acquisition`, not the one whos
 
 | How a ticket says it | Where it actually lives |
 |---|---|
+| "Snapchat/Pinterest/X/AppLovin purchases show as organic", "utm_medium=cpc isn't recognized" | `ua-tag-ad-urls`, the section on these four networks. The ad URL needs `utm_medium=paid` and a `utm_source` from the table; these networks have no click ID that Adapty reads. |
 | "export attribution data to a bucket", "which S3 article do I follow", "MinIO / DigitalOcean Spaces / Wasabi", "self-hosted object storage" | `ua-custom-s3` is the answer for anything S3-*compatible* — it is the only one of the three with a **Custom Endpoint URL** field, and that field is the whole distinction. Real AWS → `ua-amazon-s3` (the only one carrying the IAM policy + access-key walkthrough). GCP → `ua-google-cloud-storage` (Service Account HMAC key only, and it needs three roles: Storage Object Viewer, Storage Legacy Bucket Writer, Storage Object Creator). |
 | "yesterday's data isn't in the bucket", "why isn't this streaming", "re-export a specific day" | Same three articles. There is no streaming: one CSV per *previous full UTC calendar day*, plus a manual per-date export. **Corrected 2026-08-11 against UA service code:** the schedule is three runs a day at 02:00, 04:00 and 06:00 UTC, each idempotently creating or retrying *yesterday's* job — not the single 4:00 run all three articles state. And the likelier cause of an empty bucket is not the schedule at all: the scheduler skips companies that are neither paid nor in trial, which no article mentions. Rule out the account state before the connection. |
 | "does the export include IDFA / fbclid / the ASA fields", "what columns are in the dump" | The column table in each of `ua-amazon-s3`, `ua-custom-s3`, `ua-google-cloud-storage`. Read the one the customer actually uses — the tables are **not** identical: `ua-custom-s3` documents `bundle_id`, device brand/model, and OS/app/SDK version, the other two do not. Treat that as suspected doc drift, not a product difference, before telling anyone a field is unavailable. |
@@ -282,13 +317,35 @@ A ticket asking "how do I turn it on" wants `user-acquisition`, not the one whos
 | "Meta/TikTok isn't optimizing", "send conversions back to the pixel", "trials report $0 revenue", "the pixel should see organic users too" | One page each — `ua-facebook` / `ua-tiktok` — three different controls: **Events names** mapping, **Revenue override** (a percentage of the subscription price for trial events; the section only appears once **Trial started** is enabled), and **Send all events** (forwards organic and non-attributed events to the pixel). Only the events in **Events mapping** can be sent, never other in-app events such as a finished onboarding (`ua-facebook`, `ua-tiktok`, `ua-google-ads-settings`, 2026-12-13; product decision 2026-10-15). A custom tracking link sends nothing back to its network; its parameters can hold the network's macros (`ua-tracking-links`). |
 | "Meta's ROAS is higher than in Adapty", "send net revenue / proceeds to Meta", "which revenue do you send to TikTok / Google Ads" | The **Revenue sent to …** section of `ua-facebook` / `ua-tiktok` / `ua-google-ads`. The default is **Gross revenue**, so a network's ROAS runs above an Adapty view in proceeds until the configuration is switched. A switch applies only to events sent after it, and a ROAS goal or target set against gross then needs lowering. |
 | "web funnel", "charge users outside the App Store", "purchases with no install event", "web2app A/B test" | `ua-funnelfox`. Linked by Project ID; channel is derived automatically from the click ID, not configured. The load-bearing constraint: FunnelFox transactions cohort on **first paid date**, not install date, so those cohorts don't line up with install cohorts elsewhere in the dashboard. Google Ads spend of a web funnel campaign lands under the app the tracking template was copied from, and Adapty doesn't unlink it later (`ua-google-ads`, 2026-12-13). For a Search or PMax campaign whose Final URL is a website with a download button, the button keeps a plain store link, and Adapty matches the install to the ad click probabilistically within the matching window (`google-ads-search-pmax-campaigns` step 13). |
-| "prediction shows a dash", "forecast ROAS before the cohort matures", "why is pRevenue missing" | `ua-predicted-metrics`. Availability is gated on the cohort reaching its **baseline day** (the first day ~90% of initial revenue has typically landed; renewals don't count toward it), so a long trial pushes predictions later — that alone explains most em-dashes. Only `pRevenue` is modeled; the other four derive from it arithmetically. Predictions on the Cohort analysis page are a different feature (`predicted-ltv-and-revenue`). |
+| "prediction shows a dash", "forecast ROAS before the cohort matures", "why is pRevenue missing" | `ua-predicted-metrics`. A prediction appears once the cohort reaches its **baseline day**, the first day by which 90% of its first-week purchase revenue has typically landed. **Corrected 2026-12-23 (UA service code):** a long trial does not push predictions later. The baseline day is never later than day 7. It falls back to day 14 only for a new app (no installs older than 30 days yet), or one with no purchases within a week of install, because every user starts with a longer trial. A dash on an older cohort usually means no attributed revenue so far, or too few past cohorts for that period; with too few, the same value can also repeat for every period. Only `pRevenue` is modeled; the other four derive from it arithmetically. Predictions on the Cohort analysis page are a different feature (`predicted-ltv-and-revenue`). |
+| "Predictions tab", "which campaigns will pay back", "Too early to predict", "awaiting prediction", "do predictions count all spend or only our links" | `ua-predictions` for the page and its messages. The spend rule is in `ua-predicted-metrics#ad-spend-counted-in-proas-and-padprofit`: all imported spend counts, also for ads without a tracking link, but revenue counts only from installs that Adapty attributes. |
+| "pROAS is different on Predictions and Analytics" | `ua-predictions#compare-proas-between-predictions-and-analytics`. Analytics divides by all spend in the range; the Predictions page leaves out spend from days with no prediction. The Predictions page always uses gross revenue, while the Analytics default is proceeds. |
 | "ROAS / CPI / LTV formula", "which metrics support cohorts", "ARPU and LTV disagree", "I can't chart this metric" | `ua-metrics` for definitions and formulas — cost-side metrics are non-cohort, revenue and event-count ones are, and LTV is `Revenue / Installs` while ARPU is `Revenue / Users`, which is the usual reason two numbers "don't match". A metric existing in the table does not make it chartable: the **Charts** tab plots a fixed 15-metric subset, listed in `ua-analytics`. |
 | "show a different paywall to users who came from Apple Search Ads" | Not this zone, despite reading like it. That's **sdk-best-practices** (`ios-show-aa-targeted-paywall` and its platform siblings), where the source value is the string `'apple_search_ads'` and `appliedAttributionSources` is optional. What makes the misfile tempting is that Attribution's own exports do carry `asa_*` columns. |
 | "yesterday's campaign numbers changed", "the install moved to another campaign", "what is the '-' campaign row" | `ua-analytics`. Apple Search Ads or a Google App campaign can still claim an install, and the install and its revenue then move to that campaign, usually within minutes of the first app open and never later than 30 days after the install (also L20 of the three `ua-*` storage articles; corrected 2026-12-13 from "for up to 30 days, Adapty Attribution can still credit the install to another channel"). The "-" row with no spend holds clicks and installs whose link reached Adapty without a campaign ID; on Meta most come from Meta's ad review. A table with predicted metrics loads only for ranges up to 90 days, and filters work by dimension (channel, campaign, ad set, ad, country, store) and by metric threshold. |
 | "use our own domain for tracking links", "the link opens the wrong store on desktop", "attribute store listing experiments", "AppsFlyer and Adapty both count the install" | `ua-tracking-links` (2026-12-13): every tracking link uses Adapty's domain, with no custom domain; a link opens the App Store on an iPhone, iPad or Mac and Google Play on Android, and a One Link on Windows or Linux opens the App Store, or Google Play without an App Store URL. Store listing experiment variants can't be attributed: lead each ad to its own custom product page or custom store listing through a platform-specific link. Adapty Attribution and an MMP attribute installs independently, with no deduplication; to compare them, run them in different markets (`adapty-user-acquisition`, *Use Adapty Attribution with an MMP*). |
 
 ## Gaps and misses
+
+- **Open (2026-12-23): when a tracking link added later starts to count.** `ua-predictions` says that a setup
+  change affects only later installs. That follows from attribution at install time in the UA service code;
+  no test or product note confirms it.
+
+- **Snapchat, Pinterest, X, and AppLovin get a channel from UTM parameters only** (UA service code,
+  released 2026-12-17, re-checked 2026-12-23). Without a Meta, TikTok, or Google click ID, `utm_medium`
+  must be `paid`, and `utm_source` one of `snapchat`, `snap`, `pinterest`, `x`, `twitter`, `applovin`; case
+  doesn't matter. Any other medium, `cpc` included, counts as organic. `ua-tag-ad-urls` owns the rule and
+  the table; `ua-web-pixel`, `ua-funnelfox`, and `ua-stripe` link to it. The pixel makes a new
+  `click_id` only for a new Meta, TikTok, or Google click ID, so a later visit that carries only UTM
+  parameters keeps the stored `click_id` (7 days) and its channel.
+- **These four networks have no ad spend in Attribution, like Apple Search Ads** (UA service code,
+  2026-12-22). The CLI returns `null` for spend-based metrics. The dashboard shows 0 for spend, CPI, and
+  ROAS, but not for every spend-based metric: **Ad Profit** shows the full revenue, and the network
+  conversion columns show "—". Never write "the dashboard shows 0 for all of them".
+- **Open questions (2026-12-22, UA service code read, product team not asked yet).** A Paddle payment that
+  only the web pixel tracks seems to reach the reports with no channel or campaign, so `ua-paddle` doesn't
+  carry the new UTM sentence that `ua-stripe` has. Whether purchases from before 2026-12-17 were moved from
+  organic to the four networks is also unknown, and the docs don't mention older purchases.
 
 - **`ua-facebook` and `ua-tiktok` Settings sections misdescribe matching** (2026-10-02; grep `idfa|fingerprint|probabilis|determinis` across every article in
   this zone — only these two hit). Both say deterministic uses "IDFA on iOS or Advertising ID on Android"

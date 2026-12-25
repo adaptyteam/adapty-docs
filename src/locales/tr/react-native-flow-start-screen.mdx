@@ -1,0 +1,165 @@
+---
+title: "React Native SDK ile bir flow'u belirli bir ekranda açma"
+description: "Adapty React Native SDK ile bir flow'u adlandırılmış ekranlarından herhangi birinde açın veya kullanıcıları onboarding'i bıraktıkları ekrana geri döndürün."
+metadataTitle: "Belirli bir ekranda flow açma | React Native SDK | Adapty Dokümanları"
+---
+
+Uygulamanız bir flow'u [yalnızca ilk ekranda değil, istediğiniz herhangi bir ekranda açabilir](flow-start-screen). Örneğin, kullanıcılar bir yükseltme banner'ına dokunduğunda doğrudan planlar ekranına götürebilir ya da kullanıcıları onboarding'i bıraktıkları ekrana geri döndürebilirsiniz. Uygulamanız, flow görünümünü oluştururken ekran adını Adapty SDK'ya iletir.
+
+## Başlamadan önce \{#before-you-start\}
+
+**Adapty React Native SDK 4.8.0 veya sonraki bir sürümünü** kullanın. Önceki sürümler her flow'u ilk ekranından açar.
+
+1. [Uygulamanızın açtığı her ekrana açıklayıcı bir ad verin](flow-start-screen#name-the-screens); örneğin `Plans`. Aynı adı placement'ın her flow ve A/B testi varyasyonunda kullanın.
+2. Onboarding'i devam ettirmek için **Flow settings** bölümünde [**Send screen shown events** seçeneğini açın](flow-start-screen#turn-on-send-screen-shown-events). Uygulamanız kullanıcıları yalnızca belirli bir ekrana yönlendiriyorsa bu adımı atlayın.
+3. Flow'un [yeni bir sürümünü yayımlayın](builder-save-publish#publish-a-flow). Adapty bu özelliği eklemeden önce yayımladığınız flow sürümleri ilk ekrandan açılır ve ekran adı göndermez.
+
+## Her kullanıcının gördüğü son ekranı kaydetme \{#save-the-last-screen-each-user-saw\}
+
+Kullanıcıları doğrudan belirli bir ekrana, örneğin planlar ekranına yönlendirmek için [ekran adını SDK'ya iletin](#pass-the-screen-name-to-the-sdk). Onboarding'e kaldığı yerden devam etmek için her kullanıcının gördüğü son ekranın adını kaydedin ve bir ekran göründüğünde bunu güncelleyin.
+
+**Send screen shown events** açıkken, uygulamanız her ekran göründüğünde bir dokunuş olmadan [özel eylem](react-native-handle-paywall-actions#handle-custom-actions) `adapty_screen_shown` alır. Tek argümanı olan `screen_name`, ekran adını bir string olarak tutar. Bu eylemi diğer özel eylemlerden önce işleyin; böylece buton dokunuşları için yazdığınız kod her ekranda çalışmaz. Bu eylemin `screen_name` argümanını kaydedin, [`flow_screen_showed` olayının](react-native-flow-screen-views) `instanceId`'sini değil. `instanceId` ekranın kimliğidir ve flow bir ekranı kimliğiyle açamaz.
+
+`screenKey` örneğinde, her kullanıcı, flow ve A/B testi varyasyonu kombinasyonu için uygulamanızın oluşturduğu bir string'dir: her varyasyon ekranlarını farklı şekilde adlandırabilir. Flow'u getirirken bu key'i oluşturun ve ismi kaydetmek ve okumak için aynı key'i kullanın:
+
+```typescript showLineNumbers title="React Native"
+const screenKey = `lastScreen.${userId}.${flow.placement.id}.${flow.variationId}`; // userId: your app's user ID
+```
+
+`onCustomAction` işleyicinize `adapty_screen_shown` için bir dal ekleyin. İşleyiciyi senkron tutun: `async` bir işleyici Promise döndürür ve bu da modal bir flow'u kapatır.
+
+<Tabs groupId="presentation-method" queryString>
+<TabItem value="platform" label="React component" default>
+
+```tsx showLineNumbers title="React Native (TSX)"
+
+// inside your component:
+const onCustomAction = useCallback<FlowEventHandlers['onCustomAction']>(
+  (actionId, args) => {
+    if (actionId === 'adapty_screen_shown') {
+      if (typeof args.screen_name === 'string') {
+        saveScreenName(screenKey, args.screen_name).catch(() => {}); // your async function, e.g. with AsyncStorage; don't await it
+      }
+      return;
+    }
+    // handle your other custom actions
+  },
+  [screenKey],
+);
+```
+
+`onCustomAction`'ı `AdaptyFlowView`'ın `onCustomAction` prop'una iletin; bunu [SDK'ya ekran adını iletin](#pass-the-screen-name-to-the-sdk) bölümündeki gibi yapabilirsiniz.
+
+</TabItem>
+<TabItem value="standalone" label="Modal presentation">
+
+Handler'ları, `view.present()` çağrısından önce [`createFlowView`](#pass-the-screen-name-to-the-sdk)'ın döndürdüğü `view` üzerinde ayarlayın:
+
+```typescript showLineNumbers title="React Native"
+const unsubscribe = view.setEventHandlers({
+  onCustomAction(actionId, args) {
+    if (actionId === 'adapty_screen_shown') {
+      if (typeof args.screen_name === 'string') {
+        saveScreenName(screenKey, args.screen_name).catch(() => {}); // async fonksiyonunuz, ör. AsyncStorage ile; await etmeyin
+      }
+      return false; // flow'u açık tut
+    }
+    // diğer özel aksiyonlarınızı burada işleyin
+  },
+});
+```
+
+</TabItem>
+</Tabs>
+
+Kullanıcı onboarding'i tamamladığında, uygulamanızın onlar için kaydettiği ekran adını silin. Uygulamanız flow'u tekrar açarsa, ilk ekrandan başlar. Örneğin, başarılı bir satın alma işleminin ardından ya da flow kapandıktan sonra uygulamanız onboarding'i tamamlandı olarak işaretlediğinde adı silin: `removeScreenName(screenKey); // kendi fonksiyonunuz, örn. AsyncStorage ile`. Bunu `flow_screen_showed` için `onAnalytics` işleyicinizde silmeyin: flow bu olayın hemen ardından `adapty_screen_shown` gönderir ve işleyiciniz adı tekrar kaydeder.
+
+## Ekran adını SDK'ya aktarın \{#pass-the-screen-name-to-the-sdk\}
+
+[Flow'u getirin](react-native-get-pb-paywalls#fetch-flowpaywall). Ardından flow'u `AdaptyFlowView` veya `createFlowView`'a aktarın. Başlangıç ekranını ayarlamak için görünüm parametrelerinde `startPayload` değerini geçirin. `AdaptyFlowView` için `params` prop'unu kullanın. `createFlowView` için ise ikinci argümanı kullanın.
+
+### Kullanıcıları doğrudan belirli bir ekrana yönlendir \{#take-users-straight-to-a-specific-screen\}
+
+`Plans` ekranını açmak için `startPayload` olarak `{ screen_name: 'Plans' }` değerini geçin. `Plans` yerine [Flow & Paywall Builder'daki ekran adını](flow-start-screen#copy-a-screen-name) kullanın.
+
+### Onboarding'e Devam Et \{#resume-onboarding\}
+
+Flow view oluşturmadan önce, action handler'ınızdan `screenKey` ile kaydedilmiş ekran adını okuyun. Adı `startPayload` içinde `screen_name` olarak geçirin. Uygulamanızda kayıtlı bir ad yoksa flow ilk ekranında açılır.
+
+Ne ekran adı ne de değişken değerleri geçiriyorsanız `startPayload`'ı atlayın ya da `undefined` geçirin. SDK, `null` değerini `encodingFailed` ile reddeder.
+
+<Tabs groupId="presentation-method" queryString>
+<TabItem value="platform" label="React component" default>
+
+Bileşeni yalnızca uygulamanız kaydedilen adı okuduktan sonra render edin. Bileşen önce render edilirse, flow ilk ekranda açılır ve işleyiciniz kaydedilen adın üzerine yazar.
+
+```tsx showLineNumbers title="React Native (TSX)"
+
+// inside your component:
+const [savedScreenName, setSavedScreenName] = useState<string | null>();
+
+useEffect(() => {
+  loadScreenName(screenKey).then(setSavedScreenName); // your function, e.g. with AsyncStorage: a string or null
+}, [screenKey]);
+
+if (savedScreenName === undefined) {
+  return null; // or your loading view
+}
+
+return (
+  <AdaptyFlowView
+    flow={flow}
+    params={{
+      preferredLocales: getDeviceLanguages(), // your function, e.g. ['pt-BR', 'en']
+      startPayload: savedScreenName ? { screen_name: savedScreenName } : undefined,
+    }}
+    style={{ flex: 1 }}
+    onCustomAction={onCustomAction}
+  />
+);
+```
+
+Eğer bağlı bir `AdaptyFlowView`'ın `params` değeri değişirse, bileşen flow görünümünü yeniden oluşturur ve flow baştan başlar. Bu kodda handler yalnızca storage'a yazar; dolayısıyla flow açıkken `params` aynı kalır.
+
+</TabItem>
+<TabItem value="standalone" label="Modal presentation">
+
+```typescript showLineNumbers title="React Native"
+
+try {
+  const savedScreenName = await loadScreenName(screenKey); // kendi fonksiyonunuz, örn. AsyncStorage ile
+
+  const view = await createFlowView(flow, {
+    preferredLocales: getDeviceLanguages(), // kendi fonksiyonunuz, örn. ['pt-BR', 'en']
+    startPayload: savedScreenName ? { screen_name: savedScreenName } : undefined,
+  });
+  // onCustomAction işleyicinizle olay işleyicilerini ayarlayın
+  await view.present();
+} catch (error) {
+  // hatayı işleyin
+}
+```
+
+</TabItem>
+</Tabs>
+
+### Flow açıldığında değişkenleri ayarlama \{#set-variables-when-the-flow-opens\}
+
+Kullanıcılar onboarding'e devam ettiğinde, flow özel değişkenleri veya quiz yanıtlarını geri yüklemez. [Flow açıldığında özel değişkenleri ayarlamak](react-native-flow-custom-tags#pass-values-when-the-flow-opens) için adları ve değerleri `startPayload` içindeki `variables` altına geçirin.
+
+- Bu değerlerle belirli bir ekran açmak için `variables` ile birlikte `screen_name` ekleyin.
+- Bu değerlerle flow'u ilk ekranında açmak için `screen_name`'i atlayın.
+
+## Başlangıç ekranını doğrulayın \{#verify-the-start-screen\}
+
+<FlowStartScreenFallback />
+
+Flow'u ekran adıyla açın. İlk ekranında açılıyorsa şunları kontrol edin:
+
+- Uygulamanızdaki ad, builder'dakiyle birebir eşleşmelidir. **Copy name** ile kopyalayın.
+- Ekranı adlandırdıktan sonra yeni bir flow versiyonu yayımladığınızdan emin olun.
+- Kullanıcının aldığı flow veya A/B testi varyantında bu ada sahip bir ekran bulunmalıdır.
+
+**Send screen shown events** açık olduğunda, flow açıldıktan sonra gelen ilk `adapty_screen_shown` aksiyonu, flow'un açıldığı ekranın adını taşır. Hiçbir ekrana ait olmayan bir adı yakalamak için bunu uygulamanızın geçirdiği adla karşılaştırın ve eşleşmiyorsa kayıt alın.
+
+Flow daha sonraki bir ekranda açıldığında, önceki ekranlar görünmez ve onlara ait eylemler çalışmaz. Daha sonraki bir ekranda başlayan ziyaretler, [flow metriklerine](flow-start-screen#how-flow-metrics-count-these-visits) herhangi bir flow görüntülemesi eklemez. Uygulamayı yayına almadan önce, özellikle daha sonraki ekranlar önceki yanıtları veya değişkenleri okuyorsa, [flow daha sonraki bir ekranda açıldığında nelerin değiştiğini](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen) gözden geçirin.

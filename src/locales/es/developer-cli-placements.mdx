@@ -137,9 +137,9 @@ Un placement debe tener exactamente una audiencia predeterminada.
 `placements update` reemplaza la lista completa de audiencias, incluidas las que tienen una prueba A/B en curso. Para mantener una prueba activa, copia su entrada desde `placements get` a `--audiences` sin modificarla, con el mismo `ab_test_id` y los mismos `segment_ids`. Una escritura que elimine o reemplace esa entrada detiene la prueba sin ganador. Una escritura que mueva la entrada a otros segmentos reinicia la prueba, y un `ab_test_id` en otra audiencia la inicia allí. Una escritura que solo cambie las prioridades mantiene la prueba en curso. La CLI no avisa sobre ninguno de estos casos.
 :::
 
-Las entradas de prueba A/B entre placements (`cross_ab_test`, `flow_cross_ab_test`) son de solo lectura. La API las ignora al escribir y conserva las almacenadas.
+Las entradas de prueba A/B entre placements (`cross_ab_test`, `flow_cross_ab_test`) son de solo lectura. La API las ignora en una escritura y conserva las almacenadas. Para ver qué muestra cada variante de la prueba, pasa el `ab_test_id` de la entrada a [`adapty cross-ab-tests get`](developer-cli-ab-tests#read-crossplacement-tests).
 
-El tipo de contenido de un placement se fija al crearlo, por lo que `placements update` no puede cambiar un placement de paywall a un flow ni viceversa. Sirve el flow desde un placement propio; consulta [Crear un nuevo placement para tu flow](migrate-to-flows#create-a-new-placement-for-your-flow).
+El tipo de contenido de un placement se fija al crearlo, por lo que `placements update` no puede cambiar un placement de paywall a un flow ni al revés. Sirve el flow desde un placement propio; consulta [Crear un nuevo placement para tu flow](migrate-to-flows#create-a-new-placement-for-your-flow).
 
 El CLI verifica cada entrada antes de enviar la solicitud. Una entrada con un `content_type` faltante o desconocido, o sin el ID que su `content_type` requiere, termina con código 2 y no se envía nada. Para un `content_type` que no reconoce, el CLI imprime `this CLI does not know this audience kind; update the CLI`. Si la entrada proviene de `placements get`, actualiza el CLI en lugar de eliminar la entrada: puede ser una prueba A/B en ejecución.
 
@@ -297,7 +297,39 @@ adapty placements metrics get --app <app-id> <placement-id> --type paywall --bas
   --date-from 2026-09-01 --date-to 2026-10-21 --date-type purchase_date --depth 3
 ```
 
-Para ver los totales del conjunto de la prueba A/B, divide el árbol por audiencia (`--based-on audience`) y lee la línea de la prueba A/B. Los recuentos de usuarios en esa línea, como `unique_profiles_views`, pueden ser inferiores a la suma de las variantes. Un usuario que vio ambas variantes se contabiliza en cada variante, pero solo una vez en el total.
+Para ver los totales del conjunto de la prueba A/B, divide el árbol por audiencia (`--based-on audience`) y lee la línea de la prueba A/B. Los recuentos de usuarios en esa línea, como `unique_profiles_views`, pueden ser inferiores a la suma de las variantes. Un usuario que vio ambas variantes cuenta en cada variante, pero solo una vez en el total.
+
+#### P2BB y P2BB predicho de las variantes de una prueba A/B \{#p2bb-and-predicted-p2bb-of-ab-test-variants\}
+
+Para ver el P2BB de las variantes de una prueba A/B, añade `--json` a `placements metrics get`. Para cada variante, la salida incluye los siguientes valores, según el tipo de prueba:
+
+| Valor | Propiedad | Código de razón | Pruebas |
+|---|---|---|---|
+| Peso | `weight` | None | Todas |
+| [Probabilidad de ser el mejor](results-and-metrics#probability-to-be-best) (P2BB) | `probability` | `probability_reason` | Pruebas de flow y pruebas A/B de paywall [multiplacement](ab-test-types) |
+| Ingresos por cada 1K visitantes | `average_per_1000` | None | Pruebas de flow y pruebas A/B de paywall multiplacement |
+| Extremos del intervalo de predicción | `low_boundary`, `upper_boundary` | None | Pruebas de flow y pruebas A/B de paywall multiplacement |
+| Valor p | `p_value` | `p_value_reason` | Pruebas de flow |
+| P2BB predicha | `predicted_probability` | `predicted_probability_reason` | Pruebas A/B de paywall multiplacement |
+
+El output por defecto y `--csv` no muestran estos valores.
+
+De estos valores, una variante de una prueba A/B de paywall regular solo tiene su peso. Para ver su P2BB, usa [`ab-tests metrics total`](developer-cli-ab-tests#ab-tests-metrics-total).
+
+Un P2BB, p-value o P2BB predicho vacío es `null`, nunca `0`, y su código de motivo indica el porqué. Cuando un valor no está vacío, su código de motivo es `null`. Un flow que se ejecuta sin una prueba A/B tiene `null` en `weight`, `probability` y `p_value`, sin código de motivo: no hay otra variante con la que compararlo.
+
+Para los códigos de P2BB y p-value, consulta [Por qué un valor está vacío](developer-cli-ab-tests#why-a-value-is-empty).
+
+| Código P2BB predicho | Por qué el P2BB predicho está vacío |
+|---|---|
+| `nothing_to_compare` | Ninguna variante de la prueba tiene un P2BB, por lo que no hay nada que predecir. |
+| `trials_active` | Más del 20% de las pruebas de la prueba A/B siguen activas. |
+| `no_purchases` | La prueba no tiene compras a partir de las cuales predecir. |
+| `arm_without_purchases` | La prueba tiene una predicción, pero esta variante no tiene compras. |
+| `not_certain` | La predicción no cumple los [criterios de certeza](predictions-in-ab-tests#model-accuracy-and-certainty). |
+| `unavailable` | Adapty no pudo obtener la predicción. Inténtalo de nuevo más tarde. |
+
+Adapty can add codes. Make your scripts accept codes that aren't in this table.
 
 ## Segmentos \{#segments\}
 

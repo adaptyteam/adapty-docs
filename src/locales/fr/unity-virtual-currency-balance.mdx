@@ -1,0 +1,103 @@
+---
+title: "Lire les soldes de devises virtuelles dans le SDK Unity"
+description: "Lisez le solde de devise virtuelle de chaque utilisateur depuis le profil Adapty dans votre application Unity, et maintenez le solde affiché à jour après les achats et les dépenses."
+metadataTitle: "Lire les soldes de devises virtuelles | SDK Unity | Documentation Adapty"
+---
+
+Si votre application utilise des [devises virtuelles](virtual-currencies), le profil Adapty de chaque utilisateur inclut leur solde dans chaque devise. Pour afficher le solde dans votre application, par exemple à côté d'une action dont le coût est en crédits, lisez-le depuis le profil. L'application n'a pas besoin d'appeler votre backend pour cela.
+
+Le SDK se contente de lire les soldes. Pour créditer ou débiter des crédits, votre backend appelle l'API côté serveur.
+
+:::tip
+Un utilisateur qui a acheté un pack de devises sur iOS peut demander un remboursement à Apple après avoir dépensé une partie du pack. Pour demander à Apple de ne rembourser que la partie non dépensée, réglez la préférence de remboursement App Store sur **Grant a prorated refund** dans [Refund Saver](refund-saver#set-a-default-refund-preference).
+:::
+
+## Avant de commencer \{#before-you-start\}
+
+- Mettez à jour votre application vers Adapty Unity SDK 4.8.0 ou version ultérieure. Les versions antérieures du SDK ne lisent pas les soldes.
+- [Créez une devise virtuelle](create-virtual-currency) et liez-la aux produits qui accordent des crédits.
+- [Identifiez les utilisateurs](unity-identifying-users) qui se connectent. Un solde appartient à un profil, donc le solde d'un utilisateur anonyme reste sur l'installation où il l'a gagné. Voir [Soldes, profils et appareils](virtual-currency-balance#balances-profiles-and-devices).
+
+## Lire le solde \{#read-the-balance\}
+
+`profile.VirtualCurrencies` est un dictionnaire dont les clés sont les codes de devise. La propriété `Available` de chaque valeur correspond au nombre de crédits que l'utilisateur peut dépenser :
+
+```csharp showLineNumbers
+Adapty.GetProfile((profile, error) => {
+  if (error != null) {
+    // handle the error
+    return;
+  }
+
+  if (profile.VirtualCurrencies.TryGetValue("TOKENS", out var balance)) {
+    // show balance.Available
+  } else {
+    // no balance in the profile yet: hide the balance or show a placeholder
+  }
+});
+```
+
+Un profil reçu par le SDK depuis Adapty liste toutes les devises de votre application. Une devise pour laquelle l'utilisateur n'a aucun crédit affiche une valeur `Available` de 0. Avant que le SDK reçoive le profil — par exemple, au démarrage de l'application hors ligne — `VirtualCurrencies` peut être vide. Traitez donc une devise absente comme un solde inconnu, et non comme 0.
+
+Les codes de devise sont sensibles à la casse. Passez chaque code exactement tel qu'il apparaît sur la page **Products** > **Virtual currency**, par exemple `TOKENS`.
+
+## Maintenir le solde à jour \{#keep-the-balance-current\}
+
+Le solde dans le profil change à ces moments :
+
+- **Après un achat** : le profil renvoyé par un achat réussi inclut les crédits accordés par cet achat. Si Adapty ne peut pas valider l'achat immédiatement, les crédits arriveront avec un profil ultérieur.
+- **Après tout autre changement** : les renouvellements, remboursements, crédits expirés, dépenses et attributions depuis votre backend, et les ajustements manuels dans le Dashboard parviennent à l'application avec le prochain profil. Lorsque l'application est ouverte, le SDK récupère le profil depuis Adapty environ une fois par minute. Pour le récupérer immédiatement — par exemple après que votre backend a dépensé des crédits — appelez `GetProfile`.
+
+Pour mettre à jour le solde à l'écran à chaque profil reçu par le SDK, lisez-le dans `OnLoadLatestProfile` de votre [écouteur d'événements](unity-listen-subscription-changes#listening-for-subscription-status-updates). Un profil récupéré via `GetProfile` déclenche également `OnLoadLatestProfile`. L'application ne dispose que d'un seul écouteur d'événements : `Adapty.SetEventListener` remplace le précédent, donc lisez le solde dans le même écouteur que celui où vous gérez les niveaux d'accès. L'écouteur ne reçoit pas le profil actuel au moment où vous le définissez, appelez donc `GetProfile` une fois pour afficher la première valeur :
+
+```csharp showLineNumbers
+using AdaptySDK;
+using UnityEngine;
+
+public class AdaptyListener : MonoBehaviour, IAdaptyEventListener {
+  void Start() {
+    Adapty.SetEventListener(this);
+
+    Adapty.GetProfile((profile, error) => {
+      if (error != null) {
+        // handle the error
+        return;
+      }
+      ShowTokens(profile);
+    });
+  }
+
+  public void OnLoadLatestProfile(AdaptyProfile profile) {
+    ShowTokens(profile);
+    // check access levels here too
+  }
+
+  void ShowTokens(AdaptyProfile profile) {
+    if (profile.VirtualCurrencies.TryGetValue("TOKENS", out var balance)) {
+      // show balance.Available
+    } else {
+      // no balance in the profile yet: hide the balance or show a placeholder
+    }
+  }
+
+  public void OnReceivePromotedPurchase(AdaptyPromotedProduct product) {
+    Adapty.MakePromotedPurchase(product, (result, error) => {
+      // process the purchase result
+    });
+  }
+
+  public void OnInstallationDetailsSuccess(AdaptyInstallationDetails details) { }
+
+  public void OnInstallationDetailsFail(AdaptyError error) { }
+}
+```
+
+`IAdaptyEventListener` requiert les quatre méthodes. Finalisez les [achats promus](unity-making-purchases#in-app-purchases-from-the-app-store) dans `OnReceivePromotedPurchase`, comme dans l'exemple : une implémentation vide abandonne un achat que l'utilisateur a déjà initié.
+
+## Dépenser le solde \{#spend-the-balance\}
+
+Pour dépenser des crédits, appelez l'API côté serveur depuis votre backend, comme indiqué dans le [démarrage rapide Monnaie virtuelle](virtual-currency-quickstart). Déterminez si une dépense a réussi à partir de la réponse de l'API côté serveur, et non à partir du solde dans l'application. Le solde dans l'application provient du dernier profil reçu par le SDK, il peut donc être en retard par rapport au solde dans Adapty — par exemple, lorsque l'application est hors ligne ou en arrière-plan. La réponse de l'API est à jour : lorsque l'utilisateur ne peut pas couvrir la dépense, l'API la rejette avec l'erreur `insufficient_balance`.
+
+## Tester le solde \{#test-the-balance\}
+
+Testez les achats de produits de devise dans le [sandbox App Store](test-purchases-in-sandbox) ou avec les [comptes test Google Play](testing-on-android). Sur iOS, un achat effectué avec un fichier de configuration StoreKit dans Xcode n'accorde aucun crédit, donc le solde ne change pas.

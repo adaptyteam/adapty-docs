@@ -25,7 +25,10 @@ renders the finished flow in an app (that's `sdk-flows-display` for `getFlow`/re
   (`flow-answers`, written 2026-12-06 before release).
 - **Flow & Paywall Builder editor**: top toolbar (save/publish, view-mode toggle), **Interactions** tab (triggers
   and actions, conditional-action if/then/else editor), **Variables** panel, the Remote Config JSON
-  view, the bottom-toolbar preview controls, **Test on device** (QR to the Adapty mobile app).
+  view, the bottom-toolbar preview controls, **Test on device** (QR to the Adapty mobile app), and the
+  **Device render** window. **Show device render**, the phone button in the active screen bar, opens the window.
+  Dashboard code, 2026-12-23: the button is hidden while **Compare layouts**, the Localizations panel or the
+  remote config view is open.
 - **Edit action window** (opens by itself when you add an action, or when you click one; dashboard code,
   2026-11-10). For **Show element** / **Hide element**: the **Elements** picker, then **Animation**
   (**None**, **Fade in** / **Fade out**, **Rise**, **Pop**) with **Easing**, **Duration**, **Distance**
@@ -236,6 +239,21 @@ The dashboard links into this zone's articles 3 times.
   selections reset on reload, and the SDKs never read any of them. The three payment-mode switches feed
   conditions only, not the example offer values. Documented in `paywall-device-compatibility-preview`
   (*Preview products and offers*, *Set preview values in the Variables panel*).
+- **Device renders (2026-12-23; dashboard and backend code, `adapty-cli` 0.54.0, and live renders with iOS SDK
+  4.8.0 and Android SDK 4.8.1).** Adapty opens one screen on a remote iOS simulator or Android emulator, the
+  Adapty SDK draws the screen, and the reader gets one still image (mechanism confirmed by the feature team). The
+  builder, the CLI and the MCP server share one renderer. Owner: `paywall-device-compatibility-preview`.
+  - Uses: the flow with its unsaved edits, the font files uploaded to Adapty, and each variable's Initial
+    value. It never uses the preview values of the Variables panel.
+  - Shows test data for prices, periods and product titles: a random USD price and a yearly period for every
+    product, with no trial or offer.
+  - Shows the fallback content of a custom element, because no app code runs.
+  - Doesn't show anything below the first viewport, an animation, a playing video, or the result of a tap.
+  - Checks the whole flow first, so a problem on another screen can stop the render.
+  - In the window, **Localization** and **Theme** also change the canvas. **Size** changes only the render.
+  - The builder renders the selected layout. The CLI and the MCP server render the default layout at 402×874, in
+    the light theme.
+  - Not available to EU accounts on 2026-12-23. See Ripple rules for the articles that say so.
 - **Intro price fields (2026-11-27, builder and transformer code).** `intro_price`,
   `intro_billing_period`, `intro_full_duration` (strings) and `has_intro_price` (boolean, conditions
   only; in text it is a publish error like the other booleans) read the first *paid* phase
@@ -414,7 +432,7 @@ or developer can see and click.
 | onboarding-navigation-branching | — | marketer, dev | 4 | tutorial |
 | onboarding-variables | — | marketer, dev | 13 | tutorial |
 | paywall-builder-templates | — | marketer, dev | 7 | tutorial |
-| paywall-device-compatibility-preview | — | marketer, dev | 5 | tutorial |
+| paywall-device-compatibility-preview | — | marketer, dev | 7 | tutorial |
 | paywall-features-per-product | — | marketer, dev | 10 | tutorial |
 | paywall-onboarding-builder-deprecation | migration | marketer, dev | 5 | tutorial |
 | paywall-product-block | — | marketer, dev | 18 | tutorial |
@@ -558,8 +576,22 @@ or developer can see and click.
   is duplicated the same way in `paywall-with-tabs`, `paywall-features-per-product`, and
   `show-plans-bottom-sheet`. A change to either mechanic (e.g. a renamed action type, a new required
   field) must be checked against all of these, not just against `paywall-product-block` itself.
+- **The three previews have fixed names, and two headings keep an old anchor (2026-12-23).** The names say what
+  draws the screen and where the reader opens it: **Hardware preview (Adapty app)** (`#preview-on-devices`), **Virtual
+  device preview (Flow & Paywall Builder)** (`#virtual-device-preview-flow--paywall-builder`), and **Design preview
+  (Flow & Paywall Builder)** (`#preview-in-the-adapty-dashboard`). The image is a *device render*, and the reader
+  *generates* it. Reviewer feedback rejected "capture" (it reads as a screenshot the reader takes) and "request" (it
+  reads as asking for approval); both stay only where a UI label, a CLI status or an HTTP request uses them. 16 other
+  articles link to `#preview-on-devices`. The virtual-device heading has no custom anchor, so a rename breaks the links
+  from `adapty-flow-builder`, `builder-ui`, `flow-layouts`, `using-custom-fonts-in-flow-builder`,
+  `developer-cli-flows` and `adapty-mcp`.
+- **Seven articles say that device renders aren't available to EU accounts (2026-12-23).** When the EU gets them,
+  remove the sentence from all seven: `paywall-device-compatibility-preview`, `builder-ui`, `flow-generator-skill`,
+  `developer-cli-flows`, `developer-cli-authentication`, `adapty-mcp` and `eu-cluster`. `developer-cli-authentication`
+  and `eu-cluster` list the renders next to the Ads Manager and attribution commands, so remove only the renders there.
+  Check the availability in backend code first.
 - **The "Test on device" QR flow is described in three places, and two of them share a sentence.**
-  `paywall-device-compatibility-preview.mdx`'s "Preview on devices" section and `migrate-to-flows.mdx`'s
+  `paywall-device-compatibility-preview.mdx`'s "Hardware preview (Adapty app)" section and `migrate-to-flows.mdx`'s
   "Preview on device" section both walk the same four steps (download the Adapty app, click **Test on
   device**, pick a locale, scan the QR) and both carry a near-identical "prices shown aren't real, Adapty
   can't reach the stores" caveat. Git confirms this pair already ripples together in practice: commit
@@ -720,7 +752,7 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
 | "price renders empty", "trial price missing for some users", "localized price in body text", "variable name with dots" | `onboarding-variables`. The usual cause is not a typo: offer variables resolve to empty for users who aren't eligible for that offer, so the text needs a fallback. **Ask which surface the reporter is looking at first** — that is the runtime answer, and in the builder preview the three offer values never resolve at all (see the preview row below), so a ticket filed from the canvas has a different answer from one filed against a device. Device-side price display (iOS formats `*_price_per_*` itself, so `zł` and `PLN` can share a screen; Android rounds per-period prices up, iOS to the nearest cent; prices stay empty until the store loads them; one product and offer per text element, or publishing is blocked) is `onboarding-variables#how-prices-appear-on-the-device` (2026-12-13). A variable inside text can take its own bold, italic, underline, strikethrough, color or font (same article; it used to say it couldn't). |
 | "monthly/yearly toggle", "segmented control", "highlight one plan and hide the rest", "slide-up plan picker", "features per tier", "crossed-out price", "percent-off badge" | The recipes, chosen by mechanic rather than by look: `paywall-with-tabs` (multiple product groups on one screen), `show-plans-bottom-sheet` (Show/Hide action), `paywall-features-per-product` (condition on the selected product), `strikethrough-price` (product-variable binding). `flow-builder-recipes` is the index if the ticket is vague, and every one of them assumes the base screen from `basic-paywall-screen` already exists. |
 | "push the change to users", "does saving make it live", "draft vs published", "flow status", "publish blocked/publish error", "swap a font without breaking older app builds" | `builder-save-publish` — saving is not publishing, and the "Flow status" table decodes the Flows-page column. **The canonical block list moved to `flow-common-issues` on 2026-08-13** (see Ripple rules); `builder-save-publish#troubleshooting` survives as a cross-link, so route a "publish blocked" ticket to `flow-common-issues` directly. Font/asset availability is an app-version compatibility constraint documented here and in `paywall-builder-templates`, not a typography question for `flow-design`: custom fonts do **not** ship with the flow, so changing one on a published flow means duplicating it and targeting the copy at app versions that bundle the file. Added 2026-12-13 in `builder-save-publish`: an app loads only published flows, so a TestFlight test needs a publish to a placement only the test build requests (or a published copy of a live flow); a publish ships every saved draft edit, and a builder fix from Adapty reaches users only after a republish; **Publishing** usually takes up to 20 minutes, and edits saved meanwhile (**A version is currently being published**) need another publish. `copy-flows`: no copy to an app of another Adapty account, and the target app's code must handle the same custom element Types and IDs and Timer IDs, which Import review doesn't list. |
-| "test on device", "QR code", "prices are wrong in the preview", "iPad view", "check it before publishing" | `paywall-device-compatibility-preview`. **The two preview surfaces resolve different things, and conflating them is how this row was wrong until 2026-08-24.** Test-on-device can't reach the stores, so its prices aren't real — expected, not a bug, and `migrate-to-flows` carries a near-duplicate of that caveat. The in-dashboard canvas is not the same: `prod_title`, `prod_price` and `prod_price_per_*` do resolve, from the Adapty catalog in USD, so "the preview shows the wrong price" there usually means "the canvas shows the catalog USD price, not the localized store price". The offer values (`offer_price`, `offer_billing_period`, `offer_full_duration`, `offer_price_per_*`, `intro_*`) show example values on the canvas, marked by a dotted underline and an **Example value** tooltip; a free trial is always `$0.00` for `1 week`, and braces appear only for a product with no price (`paywall-device-compatibility-preview` since docs PR #989, and `flow-common-issues#an-offer-price-shows-an-example-value-on-the-canvas` since 2026-12-13, which replaced the `#an-offer-price-is-empty-in-the-preview` anchor; this row used to say they render as `{{token}}`s by design). Meanwhile `is_free_trial` / `is_pay_up_front` / `is_pay_as_you_go` do resolve from the card's bound offer and can be simulated per element with **Preview as**. All of this lives in `paywall-device-compatibility-preview#preview-products-and-offers`. Test on device also doesn't read offer eligibility from the store and doesn't report `flow_user_input`, so offer text and input events need an app build, with an eligible sandbox account for offers (`paywall-device-compatibility-preview`, Test on device note, 2026-12-13). |
+| "test on device", "QR code", "prices are wrong in the preview", "iPad view", "check it before publishing" | `paywall-device-compatibility-preview`. **The three previews resolve different things (two until device renders, 2026-12-23), and conflating them is how this row was wrong until 2026-08-24.** A device render shows a random USD price and a yearly period for every product, so its prices are never a bug (`#test-what-a-device-render-cant-show`). Test-on-device can't reach the stores, so its prices aren't real — expected, not a bug, and `migrate-to-flows` carries a near-duplicate of that caveat. The in-dashboard canvas is not the same: `prod_title`, `prod_price` and `prod_price_per_*` do resolve, from the Adapty catalog in USD, so "the preview shows the wrong price" there usually means "the canvas shows the catalog USD price, not the localized store price". The offer values (`offer_price`, `offer_billing_period`, `offer_full_duration`, `offer_price_per_*`, `intro_*`) show example values on the canvas, marked by a dotted underline and an **Example value** tooltip; a free trial is always `$0.00` for `1 week`, and braces appear only for a product with no price (`paywall-device-compatibility-preview` since docs PR #989, and `flow-common-issues#an-offer-price-shows-an-example-value-on-the-canvas` since 2026-12-13, which replaced the `#an-offer-price-is-empty-in-the-preview` anchor; this row used to say they render as `{{token}}`s by design). Meanwhile `is_free_trial` / `is_pay_up_front` / `is_pay_as_you_go` do resolve from the card's bound offer and can be simulated per element with **Preview as**. All of this lives in `paywall-device-compatibility-preview#preview-products-and-offers`. Test on device also doesn't read offer eligibility from the store and doesn't report `flow_user_input`, so offer text and input events need an app build, with an eligible sandbox account for offers (`paywall-device-compatibility-preview`, Test on device note, 2026-12-13). |
 | "where users drop off", "which screen loses users", "screen funnel", "drop-off per screen", "funnel per flow version", "why is the funnel empty", "N routes / N variants" | `flow-funnel` (2026-10-02). Per-screen path funnel on the flow's **Funnel** tab, one published version at a time. Not the account-level `analytics-funnels` chart (installs → paywall → trial → paid), which tickets also call "the funnel". A branched flow shows screens of different branches as one step with an **N routes** / **N variants** badge; branches of unequal length put the same screen on two steps — a known v1 limit, not a bug to file. Added 2026-12-13: the funnel covers one flow in every placement that shows it, so A/B-test flows are compared one at a time or with `adapty flows funnel get`; the **Type** column marks paywall screens with a purple icon; `flow-metrics` adds up all published versions, and its Completions count a visit to any last screen (a screen with nowhere further to go, several in a branched flow; each version keeps the last screens it was published with). |
 | "what counts as a flow view", "conversion looks wrong", "revenue vs proceeds", "ARPPU/ARPAS", "cohort by install date" | `flow-metrics` — definition questions, answered by the article's own prose (there is no registered metrics spec; see Sources of truth). Shares vocabulary with `paywall-metrics` (`paywalls-legacy`) and `placement-metrics` (`placements-and-audiences`), which is why a new revenue field lands in all of them at once. |
 | "change copy without an app release", "hard-paywall flag", "server-driven values", "per-locale JSON" | `customize-flow-with-remote-config` for authoring the JSON. Reading it at runtime (`remoteConfig` dictionary vs `jsonString`, `remoteConfigs` on the flow) is `sdk-flows-manual` — a different zone from the one that renders the flow. |

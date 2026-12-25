@@ -1,0 +1,165 @@
+---
+title: "React Native SDKで特定の画面からフローを開く"
+description: "Adapty React Native SDKを使って、フローの任意の名前付き画面を開いたり、ユーザーがオンボーディングを離れた画面に戻したりする方法。"
+metadataTitle: "特定の画面でフローを開く | React Native SDK | Adapty ドキュメント"
+---
+
+あなたのアプリは[任意のスクリーンからフローを開く](flow-start-screen)ことができます。最初のスクリーンに限りません。例えば、アップグレードバナーをタップしたユーザーをプラン選択画面に直接遷移させたり、オンボーディングを中断した画面にユーザーを戻したりすることができます。アプリはフローのビューを作成するときに、Adapty SDKにスクリーン名を渡します。
+
+## 始める前に \{#before-you-start\}
+
+**Adapty React Native SDK 4.8.0 以降**を使用してください。それより古いバージョンでは、すべてのフローが最初の画面から開きます。
+
+1. [アプリが開く各画面にわかりやすい名前を付けてください](flow-start-screen#name-the-screens)（例：`Plans`）。プレースメントのすべてのフローおよび A/B テストのバリアントで同じ名前を使用してください。
+2. オンボーディングを再開するには、**Flow settings** で [**Send screen shown events** をオンにしてください](flow-start-screen#turn-on-send-screen-shown-events)。アプリがユーザーを特定の画面に直接遷移させるだけの場合は、この手順をスキップしてください。
+3. フローの[新しいバージョンを公開してください](builder-save-publish#publish-a-flow)。Adapty がこの機能を追加する前に公開したフローのバージョンは、最初の画面で開き、画面名は送信されません。
+
+## ユーザーが最後に見た画面を保存する \{#save-the-last-screen-each-user-saw\}
+
+特定の画面（プランの画面など）にユーザーを直接誘導するには、[その画面名をSDKに渡します](#pass-the-screen-name-to-the-sdk)。オンボーディングを再開するには、各ユーザーが最後に見た画面の名前を保存し、画面が表示されるたびに更新してください。
+
+**Send screen shown events** をオンにすると、画面が表示されるたびにタップ操作なしで [カスタムアクション](react-native-handle-paywall-actions#handle-custom-actions) `adapty_screen_shown` がアプリに届きます。引数は `screen_name` のみで、画面名が文字列として渡されます。このアクションはほかのカスタムアクションより前に処理してください。そうしないと、ボタンタップ用に書いたコードが画面表示のたびに実行されてしまいます。なお、保存すべきは [`flow_screen_showed` イベント](react-native-flow-screen-views)の `instanceId` ではなく、このアクションの `screen_name` 引数です。`instanceId` は画面の ID であり、フローは ID を使って画面を開くことができません。
+
+In the examples, `screenKey` is a string your app builds for each combination of user, flow, and A/B test variation: each variation can name its screens differently. Build it when you fetch the flow, and use the same key to save and read the name:
+
+```typescript showLineNumbers title="React Native"
+const screenKey = `lastScreen.${userId}.${flow.placement.id}.${flow.variationId}`; // userId: your app's user ID
+```
+
+`onCustomAction` ハンドラーに `adapty_screen_shown` のブランチを追加します。ハンドラーは同期的に保つ必要があります。`async` ハンドラーは Promise を返すため、モーダルフローが閉じてしまいます。
+
+<Tabs groupId="presentation-method" queryString>
+<TabItem value="platform" label="React component" default>
+
+```tsx showLineNumbers title="React Native (TSX)"
+
+// inside your component:
+const onCustomAction = useCallback<FlowEventHandlers['onCustomAction']>(
+  (actionId, args) => {
+    if (actionId === 'adapty_screen_shown') {
+      if (typeof args.screen_name === 'string') {
+        saveScreenName(screenKey, args.screen_name).catch(() => {}); // your async function, e.g. with AsyncStorage; don't await it
+      }
+      return;
+    }
+    // handle your other custom actions
+  },
+  [screenKey],
+);
+```
+
+`onCustomAction` を `AdaptyFlowView` の `onCustomAction` プロップに渡します。詳細は [SDKへの画面名の渡し方](#pass-the-screen-name-to-the-sdk) を参照してください。
+
+</TabItem>
+<TabItem value="standalone" label="Modal presentation">
+
+[`createFlowView`](#pass-the-screen-name-to-the-sdk) が返す `view` に対して、`view.present()` を呼び出す前にハンドラーを設定します:
+
+```typescript showLineNumbers title="React Native"
+const unsubscribe = view.setEventHandlers({
+  onCustomAction(actionId, args) {
+    if (actionId === 'adapty_screen_shown') {
+      if (typeof args.screen_name === 'string') {
+        saveScreenName(screenKey, args.screen_name).catch(() => {}); // your async function, e.g. with AsyncStorage; don't await it
+      }
+      return false; // keep the flow open
+    }
+    // handle your other custom actions
+  },
+});
+```
+
+</TabItem>
+</Tabs>
+
+ユーザーがオンボーディングを完了したら、アプリが保存した画面名を削除してください。再びフローを開くと、最初の画面から始まります。たとえば、購入が成功した後や、フローが閉じた後にオンボーディングを完了としてマークするタイミングで削除します：`removeScreenName(screenKey); // 例：AsyncStorageを使った独自の関数`。`onAnalytics`ハンドラーの`flow_screen_showed`内では削除しないでください。フローはそのイベントの直後に`adapty_screen_shown`を送信し、ハンドラーが再び画面名を保存してしまいます。
+
+## スクリーン名をSDKに渡す \{#pass-the-screen-name-to-the-sdk\}
+
+[フローを取得します](react-native-get-pb-paywalls#fetch-flowpaywall)。次に、フローを `AdaptyFlowView` または `createFlowView` に渡します。開始スクリーンを設定するには、ビューパラメータに `startPayload` を渡します。`AdaptyFlowView` の場合は `params` プロップを使用し、`createFlowView` の場合は第2引数を使用します。
+
+### ユーザーを特定の画面に直接移動させる \{#take-users-straight-to-a-specific-screen\}
+
+`Plans` 画面を開くには、`startPayload` に `{ screen_name: 'Plans' }` を渡します。`Plans` の部分は [Flow & Paywall Builder のスクリーン名](flow-start-screen#copy-a-screen-name) に置き換えてください。
+
+### オンボーディングの再開 \{#resume-onboarding\}
+
+フロービューを作成する前に、アクションハンドラーの `screenKey` から保存済みのスクリーン名を読み込んでください。その名前を `startPayload` の `screen_name` として渡します。保存済みの名前がない場合、フローは最初のスクリーンから開きます。
+
+スクリーン名も変数の値も渡さない場合は、`startPayload` を省略するか `undefined` を渡してください。`null` を渡すと SDK は `encodingFailed` エラーを返します。
+
+<Tabs groupId="presentation-method" queryString>
+<TabItem value="platform" label="React component" default>
+
+コンポーネントは、アプリが保存済みの名前を読み込んだ後にのみレンダリングしてください。コンポーネントが先にレンダリングされると、フローが最初の画面から開始され、ハンドラーが保存済みの名前を上書きしてしまいます。
+
+```tsx showLineNumbers title="React Native (TSX)"
+
+// inside your component:
+const [savedScreenName, setSavedScreenName] = useState<string | null>();
+
+useEffect(() => {
+  loadScreenName(screenKey).then(setSavedScreenName); // your function, e.g. with AsyncStorage: a string or null
+}, [screenKey]);
+
+if (savedScreenName === undefined) {
+  return null; // or your loading view
+}
+
+return (
+  <AdaptyFlowView
+    flow={flow}
+    params={{
+      preferredLocales: getDeviceLanguages(), // your function, e.g. ['pt-BR', 'en']
+      startPayload: savedScreenName ? { screen_name: savedScreenName } : undefined,
+    }}
+    style={{ flex: 1 }}
+    onCustomAction={onCustomAction}
+  />
+);
+```
+
+`AdaptyFlowView` にマウントされた `params` が変更されると、コンポーネントはフロービューを再作成し、フローが最初からやり直しになります。このコードでは、ハンドラーはストレージへの書き込みのみを行うため、フローが開いている間は `params` が変化しません。
+
+</TabItem>
+<TabItem value="standalone" label="Modal presentation">
+
+```typescript showLineNumbers title="React Native"
+
+try {
+  const savedScreenName = await loadScreenName(screenKey); // your function, e.g. with AsyncStorage
+
+  const view = await createFlowView(flow, {
+    preferredLocales: getDeviceLanguages(), // your function, e.g. ['pt-BR', 'en']
+    startPayload: savedScreenName ? { screen_name: savedScreenName } : undefined,
+  });
+  // set the event handlers with your onCustomAction handler
+  await view.present();
+} catch (error) {
+  // handle the error
+}
+```
+
+</TabItem>
+</Tabs>
+
+### フローが開いたときに変数を設定する \{#set-variables-when-the-flow-opens\}
+
+ユーザーがオンボーディングを再開しても、フローはカスタム変数やクイズの回答を復元しません。[フローが開いたときにカスタム変数を設定する](react-native-flow-custom-tags#pass-values-when-the-flow-opens)には、`startPayload` の `variables` にそれらの名前と値を渡してください。
+
+- これらの値を使って特定の画面を開くには、`variables` と一緒に `screen_name` を指定します。
+- これらの値を使ってフローの最初の画面を開くには、`screen_name` を省略します。
+
+## スタート画面を確認する \{#verify-the-start-screen\}
+
+<FlowStartScreenFallback />
+
+画面名を使ってフローを開きます。最初の画面が表示された場合は、以下を確認してください：
+
+- アプリ内の名前がビルダーの設定と完全に一致している。**Copy name** でコピーしてください。
+- 画面に名前を付けた後、新しいフローバージョンを公開している。
+- そのユーザーが受け取るフローまたは A/B テストのバリアントに、この名前の画面が含まれている。
+
+**Send screen shown events** をオンにすると、フローが開いた後の最初の `adapty_screen_shown` アクションには、フローが開いたときのスクリーン名が含まれます。どのスクリーンにも一致しない名前を検出するには、アプリが渡した名前と比較し、不一致をログに記録してください。
+
+フローが途中の画面から開いた場合、それより前の画面は表示されず、その画面のアクションも実行されません。途中の画面から開始したセッションは、[フロー指標](flow-start-screen#how-flow-metrics-count-these-visits)にフローのビューとして記録されません。アプリをリリースする前に、特に後続の画面で前の画面の回答や変数を参照している場合は、[フローが途中の画面から開いたときに変わること](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen)を確認してください。

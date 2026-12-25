@@ -1,0 +1,154 @@
+---
+title: "Flutter SDK ile bir flow'u belirli bir ekranda açma"
+description: "Adapty Flutter SDK ile bir flow'u adlandırılmış ekranlarından herhangi birinde açın veya kullanıcıları onboarding'i bıraktıkları ekrana döndürün."
+metadataTitle: "Belirli bir ekranda flow açma | Flutter SDK | Adapty Dokümanları"
+---
+
+Uygulamanız bir flow'u [herhangi bir ekranından başlatabilir](flow-start-screen); yalnızca ilk ekrandan değil. Örneğin, kullanıcılar bir yükseltme banner'ına dokunduğunda uygulamanız onları doğrudan planlar ekranına götürebilir ya da onboarding'i bıraktıkları ekrana geri döndürebilir. Uygulamanız, flow görünümünü oluştururken ekran adını Adapty SDK'ya iletir.
+
+## Başlamadan önce \{#before-you-start\}
+
+**Adapty Flutter SDK 4.8.0 veya sonraki bir sürümünü** kullanın. Daha eski sürümler her flow'u ilk ekranından açar.
+
+1. [Uygulamanızın açtığı her ekrana açıklayıcı bir ad verin](flow-start-screen#name-the-screens); örneğin `Plans`. Aynı adı placement'ın her flow'unda ve A/B testi varyantında kullanın.
+2. Onboarding'i devam ettirmek için **Flow settings** bölümünde [**Send screen shown events** seçeneğini açın](flow-start-screen#turn-on-send-screen-shown-events). Uygulamanız kullanıcıları yalnızca belirli bir ekrana doğrudan yönlendiriyorsa bu adımı atlayın.
+3. Flow'un [yeni bir sürümünü yayınlayın](builder-save-publish#publish-a-flow). Adapty bu özelliği eklemeden önce yayınlanan flow sürümleri ilk ekranda açılır ve herhangi bir ekran adı göndermez.
+
+## Her kullanıcının gördüğü son ekranı kaydedin \{#save-the-last-screen-each-user-saw\}
+
+Kullanıcıları doğrudan belirli bir ekrana, örneğin planlar ekranına yönlendirmek için [ekran adını SDK'ya aktarın](#pass-the-screen-name-to-the-sdk). Onboarding'i kaldığı yerden devam ettirmek için her kullanıcının gördüğü son ekranın adını kaydedin ve her ekran göründüğünde bunu güncelleyin.
+
+**Send screen shown events** açıkken, uygulamanız her ekran göründüğünde bir dokunuş olmaksızın `adapty_screen_shown` [özel eylemini](flutter-handle-paywall-actions#handle-custom-actions) alır. Bu eylemin tek argümanı olan `screen_name`, ekran adını bir string olarak tutar. Diğer özel eylemlerinizden önce bu eylemi ele alın; böylece buton dokunuşları için yazdığınız kod her ekranda çalışmaz. Bu eylemin `screen_name` argümanını kaydedin, [`flow_screen_showed` olayının](flutter-flow-screen-views) `instanceId`'sini değil. `instanceId` ekranın kimliğidir ve flow bir ekranı kimliğiyle açamaz.
+
+Örneklerde, `screenKey` her kullanıcı, flow ve A/B testi varyasyonu kombinasyonu için bir dize oluşturur: her varyasyon ekranlarını farklı adlandırabilir. Flow olayları gözlemciniz her flow'u yönettiğinden, `screenKey`'i bir fonksiyon yapın ve adı kaydetmek ve okumak için aynı anahtarı kullanın:
+
+```dart showLineNumbers title="Flutter"
+String screenKey(String placementId, String variationId) =>
+    'lastScreen.$userId.$placementId.$variationId'; // userId: your app's user ID
+```
+
+`flowViewDidPerformAction` metodunu flow olayları gözlemleyicinize ekleyin. Diğer aksiyonlar için `super.flowViewDidPerformAction` metodunu çağırın: varsayılan uygulama flow'u kapatır ve URL'leri açar. Gözlemleyici, `AdaptyUIFlowPlatformView` içindeki flow'ların aksiyonlarını da alır; bu nedenle bunun için `onDidPerformAction` ayarlamayın. Ayarlarsanız, SDK artık o flow için URL'leri açmaz.
+
+```dart showLineNumbers title="Flutter"
+@override
+void flowViewDidPerformAction(AdaptyUIFlowView view, AdaptyUIAction action) {
+  if (action case CustomAction(action: 'adapty_screen_shown', :final arguments)) {
+    final screenName = arguments?['screen_name'];
+    if (screenName is String) {
+      saveScreenName(screenKey(view.placementId, view.variationId), screenName); // your function, e.g. with shared_preferences
+    }
+    return;
+  }
+  // handle your other custom actions
+  super.flowViewDidPerformAction(view, action); // closes the flow and opens URLs
+}
+```
+
+Kullanıcı onboarding'i tamamladığında, uygulamanızın onlar için kaydettiği ekran adını silin. Uygulamanız flow'u tekrar açarsa, ilk ekrandan başlar. Örneğin, başarılı bir satın alma işleminden sonra veya uygulamanız flow kapandıktan sonra onboarding'i tamamlandı olarak işaretlediğinde adı silin: `removeScreenName(screenKey(flow.placement.id, flow.variationId)); // your function`. Bunu `flow_screen_showed` handler'ınızda silmeyin: flow, bu olayın hemen ardından `adapty_screen_shown` gönderir ve handler'ınız adı tekrar kaydeder.
+
+## Ekran adını SDK'ya aktarın \{#pass-the-screen-name-to-the-sdk\}
+
+[Flow'u getirin](flutter-get-pb-paywalls#fetch-flowpaywall). Ardından flow'u `AdaptyUI().createFlowView` veya `AdaptyUIFlowPlatformView`'e, `startPayload` parametresinde ekran adıyla birlikte aktarın.
+
+### Kullanıcıları doğrudan belirli bir ekrana götürün \{#take-users-straight-to-a-specific-screen\}
+
+`Plans` ekranını açmak için `startPayload` olarak `{'screen_name': 'Plans'}` değerini geçin. `Plans` yerine [Flow & Paywall Builder'daki ekran adını](flow-start-screen#copy-a-screen-name) kullanın.
+
+### Onboarding'i Devam Ettirme \{#resume-onboarding\}
+
+Flow view'ı oluşturmadan önce, action handler'ınızdan `screenKey` ile kaydedilen ekran adını okuyun. Adı `startPayload` içinde `screen_name` olarak geçirin. Uygulamanızda kayıtlı bir ad yoksa flow ilk ekranında açılır.
+
+<Tabs>
+<TabItem value="standalone" label="Modal presentation" default>
+
+```dart showLineNumbers title="Flutter"
+try {
+  final savedScreenName = await loadScreenName(screenKey(flow.placement.id, flow.variationId)); // your function, e.g. with shared_preferences
+  final preferredLocales = WidgetsBinding.instance.platformDispatcher.locales
+      .map((locale) => locale.toLanguageTag())
+      .toList();
+
+  final view = await AdaptyUI().createFlowView(
+    flow: flow,
+    preferredLocales: preferredLocales,
+    startPayload: savedScreenName != null ? {'screen_name': savedScreenName} : null,
+  );
+  await view.present();
+} on AdaptyError {
+  // handle the error
+} catch (e) {
+  // handle the error
+}
+```
+
+</TabItem>
+<TabItem value="embedded" label="Widget hiyerarşisine gömülü">
+
+Widget'ı yalnızca uygulamanız kaydedilen adı okuduktan sonra oluşturun. Bağlı bir widget, sonradan gelen `startPayload`'ı yok sayar. `Future`'ı `initState` içinde bir kez oluşturun: `build` içinde oluşturulan bir `Future`, her yeniden oluşturmada yeniden başlar.
+
+```dart showLineNumbers title="Flutter"
+class OnboardingScreen extends StatefulWidget {
+  const OnboardingScreen({super.key, required this.flow});
+
+  final AdaptyFlow flow;
+
+  @override
+  State<OnboardingScreen> createState() => _OnboardingScreenState();
+}
+
+class _OnboardingScreenState extends State<OnboardingScreen> {
+  late final Future<String?> _savedScreenName;
+
+  @override
+  void initState() {
+    super.initState();
+    _savedScreenName = loadScreenName(screenKey(widget.flow.placement.id, widget.flow.variationId)); // your function, e.g. with shared_preferences
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<String?>(
+      future: _savedScreenName,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const SizedBox.shrink(); // or your loading view
+        }
+        final savedScreenName = snapshot.data;
+        return AdaptyUIFlowPlatformView(
+          flow: widget.flow,
+          preferredLocales: WidgetsBinding.instance.platformDispatcher.locales
+              .map((locale) => locale.toLanguageTag())
+              .toList(),
+          startPayload: savedScreenName != null ? {'screen_name': savedScreenName} : null,
+        );
+      },
+    );
+  }
+}
+```
+
+Farklı bir ekranda flow'u açmak için widget'ı farklı bir `Key` ile yeniden oluşturun. Flow böylece yeniden başlar.
+
+</TabItem>
+</Tabs>
+
+### Flow açıldığında değişkenleri ayarlama \{#set-variables-when-the-flow-opens\}
+
+Kullanıcılar onboarding'e geri döndüğünde, flow özel değişkenleri veya quiz yanıtlarını geri yüklemez. [Flow açıldığında özel değişkenleri ayarlamak](flutter-flow-custom-tags#pass-values-when-the-flow-opens) için `startPayload` içindeki `variables` altına isimlerini ve değerlerini geçirin.
+
+- Bu değerlerle belirli bir ekranı açmak için `variables` ile birlikte `screen_name` ekleyin.
+- Bu değerlerle flow'u ilk ekranında açmak için `screen_name` öğesini atlayın.
+
+## Başlangıç ekranını doğrulayın \{#verify-the-start-screen\}
+
+<FlowStartScreenFallback />
+
+Flow'u ekran adıyla açın. İlk ekranında açılıyorsa şunları kontrol edin:
+
+- Uygulamanızdaki ad, builder'dakiyle birebir eşleşmelidir. **Copy name** ile kopyalayın.
+- Ekranı adlandırdıktan sonra yeni bir flow sürümü yayımladığınızdan emin olun.
+- Kullanıcının aldığı flow veya A/B testi varyantında bu ada sahip bir ekran bulunmalıdır.
+
+**Send screen shown events** açık olduğunda, flow açıldıktan sonra gelen ilk `adapty_screen_shown` eyleminin adı, flow'un açıldığı ekranın adını taşır. Hiçbir ekranda bulunmayan bir adı yakalamak için bunu uygulamanızın geçirdiği adla karşılaştırın ve eşleşmeme durumunu kaydedin.
+
+Flow daha sonraki bir ekranda açıldığında, önceki ekranlar görünmez ve bunların aksiyonları çalışmaz. Daha sonraki bir ekrandan başlayan ziyaretler, flow metriklerine [flow metrikleri](flow-start-screen#how-flow-metrics-count-these-visits) herhangi bir görüntüleme eklemez. Uygulamayı yayınlamadan önce, [flow daha sonraki bir ekranda açıldığında nelerin değiştiğini](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen) gözden geçirin; özellikle sonraki ekranlar önceki yanıtları veya değişkenleri okuyorsa.

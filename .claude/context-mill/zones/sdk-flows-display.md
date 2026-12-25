@@ -121,6 +121,25 @@ events (builder and transformer code, 2026-11-17). The docs don't mention `sendA
 The callback has no return channel except React Native/Capacitor's `EventHandlerResult` boolean, which
 only closes the view (`jscore` `src/ui-builder/types.ts:27`).
 
+**Added 2026-12-22, seen on the iOS simulator and the Android emulator; builder change in production
+since 2026-12-23:** `flow_screen_showed` gains a `screen_name` param, the
+screen name from the builder's **Screens** panel (the same value the flow config keeps as the screen's
+name). The builder compiles it into every screen's event whatever **Send screen shown events** is;
+that setting governs only the `adapty_screen_shown` custom action. No SDK change: every first-v4 tag
+forwards extra params to the callback (iOS 4.0.0 `AdaptyUIStateActionHandler.swift:434-437`, Android
+4.0.0 `FlowReducer.kt:354-368`). A flow version published before the builder change sends the event
+without it. Adapty's own flow metrics keep grouping screen rows by screen ID, so the docs tell readers
+to key funnels on `instanceId` and treat `screen_name` as a label (a rename changes it). The value is
+the same normalized name that the `adapty_screen_shown` action sends and that the app passes as
+`screen_name` to open a flow on a screen, so the docs let an app resume from the last
+`flow_screen_showed` with **Send screen shown events** off. The 7 screen-views samples read it. Checked in
+host apps on iOS SDK 4.8.0 and Android SDK 4.8.1 and 4.0.0, with the setting on and off.
+
+**Corrected 2026-12-22** (section 2a said that each SDK forwards the map untouched): from 4.4.0, iOS and
+Android remove `isBackendEvent` and `isCustomerEvent` before the callback of the app gets the map (iOS
+`AdaptyUIActionHandler.swift`, Android `FlowReducer.kt`, `analyticsRoutingFlags`). iOS 4.3.2 and Android
+4.3.4 still pass both flags.
+
 **3. Everything the SDK does not own** — which in this zone is most of the interesting behaviour,
 because the flow is dashboard-authored data that the SDK only renders. Adapty's backend owns
 (closed-source, not citable here — confirm with the product team; checked against backend code):
@@ -324,6 +343,7 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | android-system-permissions |  | android-system-permissions |  |  |  |  |  |
 | flow-input | ios-flow-input | android-flow-input | react-native-flow-input | flutter-flow-input | unity-flow-input | kmp-flow-input | capacitor-flow-input |
 | flow-screen-views | ios-flow-screen-views | android-flow-screen-views | react-native-flow-screen-views | flutter-flow-screen-views | unity-flow-screen-views | kmp-flow-screen-views | capacitor-flow-screen-views |
+| flow-start-screen | ios-flow-start-screen | android-flow-start-screen | react-native-flow-start-screen | flutter-flow-start-screen |  | kmp-flow-start-screen | capacitor-flow-start-screen |
 | get-pb-paywalls | get-pb-paywalls | android-get-pb-paywalls | react-native-get-pb-paywalls | flutter-get-pb-paywalls | unity-get-pb-paywalls | kmp-get-pb-paywalls | capacitor-get-pb-paywalls |
 | handle-paywall-actions | handle-paywall-actions | android-handle-paywall-actions | react-native-handle-paywall-actions | flutter-handle-paywall-actions | unity-handle-paywall-actions | kmp-handle-paywall-actions | capacitor-handle-paywall-actions |
 | handle-permissions | ios-handle-permissions | android-handle-permissions | react-native-handle-permissions | flutter-handle-permissions | unity-handle-permissions | kmp-handle-permissions | capacitor-handle-permissions |
@@ -347,6 +367,7 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 |---|---|---|---|---|
 | android-flow-input | — | dev | 10 | android |
 | android-flow-screen-views | — | dev | 4 | android |
+| android-flow-start-screen | how-to | dev | 7 | android |
 | android-get-pb-paywalls | — | dev | 9 | android |
 | android-handle-paywall-actions | — | dev | 9 | android |
 | android-handle-permissions | — | dev | 16 | android |
@@ -361,6 +382,7 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | android-web-paywall | — | dev | 3 | android |
 | capacitor-flow-input | — | dev | 10 | capacitor |
 | capacitor-flow-screen-views | — | dev | 4 | capacitor |
+| capacitor-flow-start-screen | how-to | dev | 7 | capacitor |
 | capacitor-get-pb-paywalls | — | dev | 9 | capacitor |
 | capacitor-handle-paywall-actions | — | dev | 8 | capacitor |
 | capacitor-handle-permissions | — | dev | 16 | capacitor |
@@ -373,6 +395,7 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | capacitor-web-paywall | — | dev | 3 | capacitor |
 | flutter-flow-input | — | dev | 10 | flutter |
 | flutter-flow-screen-views | — | dev | 4 | flutter |
+| flutter-flow-start-screen | how-to | dev | 7 | flutter |
 | flutter-get-pb-paywalls | — | dev | 11 | flutter |
 | flutter-handle-paywall-actions | — | dev | 9 | flutter |
 | flutter-handle-permissions | — | dev | 19 | flutter |
@@ -389,6 +412,7 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | handle-paywall-actions | — | dev | 8 | ios |
 | ios-flow-input | — | dev | 11 | ios |
 | ios-flow-screen-views | — | dev | 4 | ios |
+| ios-flow-start-screen | how-to | dev | 7 | ios |
 | ios-handle-permissions | — | dev | 15 | ios |
 | ios-handling-events | — | dev | 16 | ios |
 | ios-paywalls | entry | dev | 4 | ios |
@@ -401,6 +425,7 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | ios-web-paywall | — | dev | 5 | ios |
 | kmp-flow-input | — | dev | 10 | kmp |
 | kmp-flow-screen-views | — | dev | 4 | kmp |
+| kmp-flow-start-screen | how-to | dev | 7 | kmp |
 | kmp-get-pb-paywalls | — | dev | 9 | kmp |
 | kmp-handle-paywall-actions | — | dev | 12 | kmp |
 | kmp-handle-permissions | — | dev | 17 | kmp |
@@ -415,6 +440,7 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | localizations-and-locale-codes | — | dev | 17 | ios |
 | react-native-flow-input | — | dev | 10 | react-native |
 | react-native-flow-screen-views | — | dev | 4 | react-native |
+| react-native-flow-start-screen | how-to | dev | 7 | react-native |
 | react-native-get-pb-paywalls | — | dev | 9 | react-native |
 | react-native-handle-paywall-actions | — | dev | 8 | react-native |
 | react-native-handle-permissions | — | dev | 17 | react-native |

@@ -1,0 +1,195 @@
+---
+title: "CLIからユーザープロファイルを読み取る"
+description: "Adapty CLIを使ってターミナルからアプリユーザーのプロファイルを読み取る方法を解説します。正確なIDやメールアドレスでプロファイルを検索したり、最新のプロファイル一覧を表示したり、サブスクリプション状態・アクセスレベル・カスタム属性・アトリビューション・イベント履歴を確認したりできます。"
+metadataTitle: "開発者CLIのプロファイル | Adapty ドキュメント"
+---
+
+Adapty CLIは、`adapty profiles`トピックの下で、ターミナルからアプリユーザーの[プロファイル](profiles-crm)を読み取ります。これにより、以下のことができます。
+
+- プロファイルID、カスタマーユーザーID、メール、またはストアトランザクションIDでプロファイルを検索できます。
+- アプリの最新プロファイルを一覧表示できます。特定の国のプロファイルのみに絞り込むことも可能です。
+- プロファイルの詳細を確認できます：サブスクリプションの状態、アクセスレベル、カスタム属性、アトリビューション、インテグレーションID、最新イベントなど。
+
+AIエージェントがユーザーのアクセスがない原因を調査したり、テスト購入後のテストユーザーのプロファイルを確認したりするのに使用できます。コマンドは、ダッシュボードの **Profiles** セクションに表示されるプロファイルを読み取ります。出力は、[個人データ](#personal-data)、[イベント](#events)数、[国](#countries)の点でダッシュボードの表示と異なります。コマンドはプロファイルの読み取りのみを行い、変更はしません。
+
+## 始める前に \{#before-you-start\}
+
+`profiles` トピックのインストールとログインは、CLI の他の部分と共通です。まだセットアップしていない場合は、[クイックスタートガイド](developer-cli-quickstart)の手順 1 と 2 を参照してください。このトピックには CLI バージョン 0.55.0 以降が必要です。バージョンを確認するには `adapty --version` を、CLI をアップデートするには `npm i -g adapty@latest` を実行してください。
+
+すべてのコマンドは `--app` にアプリの UUID を指定する必要があります。UUID を確認するには次を実行してください：
+
+```bash
+adapty apps list
+```
+
+## プロファイルを検索する \{#find-a-profile\}
+
+```bash
+adapty profiles search --app <app-id> --query user@example.com
+```
+
+`--query` には値を1つ正確に指定します。Adapty はそれをプロファイル ID、カスタマーユーザー ID、メールアドレス、ストアのトランザクション ID の順に照合します。最初に一致したものが結果となります。カスタマーユーザー ID、メールアドレス、ストアのトランザクション ID は大文字・小文字まで一致する必要があります。値の一部では一致しません。
+
+結果はプロファイル1件、またはゼロ件です。同じメールアドレスを持つプロファイルが2件ある場合、そのうちの1件が返されます。削除済みのプロファイルは検索対象外です。該当するプロファイルがない場合、CLIは `No profile matches the query exactly.` と表示します。
+
+結果には[プロファイル一覧](#list-profiles)のフィールドが表示されます。プロファイルの全内容を確認するには、結果に含まれるプロファイルIDを使って `profiles get` を実行してください。
+
+## プロファイルの一覧表示 \{#list-profiles\}
+
+```bash
+adapty profiles list --app <app-id>
+```
+
+一覧は最新のプロファイルから順に表示され、コマンド実行ごとに1ページ分が返されます。1ページあたりのデフォルト件数は20件で、`--page-size` で1〜100件の範囲で変更できます。`--page` でページを指定できます。
+
+新しいプロファイルは一覧への反映に時間がかかる場合があります。すぐに確認するには、`profiles search` または `profiles get` を使用してください。
+
+削除済みのプロファイルは一覧から除外されるため、`--page-size` で指定した件数よりも少ない件数が返されるページや、件数が0件のページが一覧の途中に現れることがあります。一覧の末尾は、合計件数が0の空ページです。
+
+テーブルには、各プロファイルのプロファイル ID、カスタマーユーザー ID、メールアドレス、IP 国、サブスクリプションの状態、および作成日時が表示されます。`--json` を使用すると、各プロファイルには以下のフィールドも含まれます：
+
+- `phone_number`、`first_name`、`last_name`、`gender`、`birthday`、`idfa`、`advertising_id`。
+- `store_country`。
+- `install_date` と `updated_at`。
+- `total_revenue_usd`、`promotional_offer_used`、`introductory_offer_used`。
+- `subscription`：`state`（状態）、プロダクトの `name`（名前）、`price_usd`（価格）、`expires_at`（有効期限）。
+
+特定の国のプロファイルのみを一覧表示するには、`--country` にISO 3166-1 alpha-2コード（大文字）を指定します（例：`US`）。複数の国を指定する場合は、フラグを繰り返します：
+
+```bash
+adapty profiles list --app <app-id> --country US --country DE
+```
+
+このフィルターはプロファイルのストア国と照合されます。プロファイルにストア国が設定されていない場合は、IP国と照合されます。そのため、`--country US` を指定しても、`ip_country` が異なるプロファイルが表示される場合があります。プロファイルの国が変更された後も、しばらくの間は以前の国でフィルターに一致することがあります。
+
+Adapty は国コードではない値（小文字のコードも含む）を `invalid_value` エラーで拒否します。
+
+:::warning
+`--country` を使用した場合、合計件数とページ数はアプリのすべてのプロファイルを対象としており、指定した国のプロファイルのみを対象とするわけではありません。指定した国のプロファイルをすべて取得するには、空のページの合計件数が 0 になるまで、ページを 1 つずつ読み込んでください。
+:::
+
+## プロファイルを取得する \{#read-a-profile\}
+
+`--profile` にAdaptyのプロファイルID、または `--customer-user-id` に独自のユーザーIDを指定します（両方同時には指定できません）:
+
+```bash
+adapty profiles get --app <app-id> --customer-user-id <user-id>
+```
+
+プロファイルには[プロファイル一覧](#list-profiles)のフィールドに加え、以下のフィールドが含まれます:
+
+| フィールド | 値 |
+|---|---|
+| `access_levels` | プロファイルの[アクセスレベル](access-level)が3つのリストで示されます: `own`（本人所有）、`inherited`（親プロファイルから継承）、`shared`（別のプロファイルと共有）。各アクセスレベルには `profile_paid_access_level_id`、`paid_access_level_id`、`title`、`activated_at`、`expires_at` があります。`profile_paid_access_level_id` はこのプロファイル上でのアクセスレベルのID、`paid_access_level_id` はアプリ内でのアクセスレベルのIDです。`expires_at` が `null` の場合は永続アクセスを意味します。リストには終了済みのアクセスレベルも含まれます。`expires_at` が過去の日付のアクセスレベルはアクセス権を付与しません。継承されたアクセスレベルには `parent_profile_id`（`null` の場合あり）が追加され、共有されたアクセスレベルには `receiver_profile_id` が追加されます。 |
+| `subscription_commitment` | サブスクリプションのコミットメント情報: `will_renew`、`billing_period_number`、`total_billing_periods`、`expires_at`。プロファイルにコミットメントがない場合は `null`。 |
+| `custom_attributes` | プロファイルの[カスタム属性](setting-user-attributes#custom-user-attributes)。各属性には `name` と `value` があります。 |
+| `attribution` | インストールのアトリビューション情報（ソース、チャネル、キャンペーンなど）。プロファイルにアトリビューションがない場合は `null`。 |
+| `integration_ids` | 各インテグレーションにおけるプロファイルのID（`appsflyer_id` や `amplitude_user_id` など）。 |
+| `device` | プロファイルの `os`、`device`、`app_build`、`app_version`、`adapty_sdk_version`。 |
+| `is_test_user` | プロファイルがテストユーザーの場合は `true`。 |
+| `events` | プロファイルの最新の[イベント](events)。新しい順に並んでいます。 |
+
+`--json` なしの場合、CLIはフィールドを行として、イベントをテーブルとして表示します: 時刻、イベントタイプ、ストアのプロダクト、トランザクションID。値のないフィールドは表示されません。
+
+### イベント \{#events\}
+
+プロファイルにはデフォルトで最新100件のイベントが含まれます。取得するイベント数を変更するには、1〜1000の値を指定した `--events-limit` を使用してください。
+
+```bash
+adapty profiles get --app <app-id> --profile <profile-id> --events-limit 10
+```
+
+プロファイルに上限を超えるイベントがあるかどうかは、出力には表示されません。イベントにはプロファイルの仮想通貨トランザクションも含まれます。
+
+## 個人データ \{#personal-data\}
+
+デフォルトでは、Adaptyはプロファイルの個人データを非表示にします。これらのフィールドは出力で `null` となります：
+
+- `email`、`phone_number`、`first_name`、`last_name`、`birthday`
+- `idfa` と `advertising_id`
+- `integration_ids` の各値（`profiles get` の出力のみ）
+
+出力では、どの `null` 値が非表示なのか、どれが空なのかは区別されません。値を表示するには、`--show-personal-data` を追加してください：
+
+```bash
+adapty profiles get --app <app-id> --customer-user-id <user-id> --show-personal-data
+```
+
+カスタム属性とアトリビューションは常に表示されます。個人データが必要なタスクの場合のみ `--show-personal-data` を使用してください。
+
+## 国 \{#countries\}
+
+`ip_country` と `store_country` は、`US` のような ISO 3166-1 alpha-2 コードです。これらは `--country` に指定するコードです。ダッシュボードには国名が表示されます。
+
+## レート制限 \{#rate-limits\}
+
+Adaptyは各アプリへの呼び出し回数を制限しています：
+
+| コマンド | 各アプリにおける10秒あたりの呼び出し回数 |
+|---|---|
+| `profiles get` | 10 |
+| `profiles list` | 25 |
+| `profiles search` | 25 |
+
+`profiles get` の `--profile` と `--customer-user-id` は同一の制限を共有します。`profiles list` と `profiles search` はそれぞれ個別に制限があります。また、Adaptyはすべてのアプリを合算した呼び出し回数も制限しています。制限を超えた場合、Adaptyは `throttled` エラーと待機時間を返します。CLIはその時間を待機し、合計最大3回までコマンドを再試行します。
+
+## エラー \{#errors\}
+
+| 終了コード | 原因 | 対処方法 |
+|---|---|---|
+| 2 | フラグの問題、または `--profile` と `--customer-user-id` の両方またはどちらも指定されていないため、CLI が送信前に入力を拒否した。 | エラーに示された内容を修正する。 |
+| 3 | ログインしていないか、サインインしたアカウントがそのアプリへのアクセス権を持っていない。 | `adapty auth login` でログインし、`adapty apps list` でアプリ ID を確認する。 |
+| 4 | Adapty がリクエストを拒否した。エラーに理由が示されており、`--json` を使うと HTTP ステータスと `error_code` が確認できる。 | [Adapty からのメッセージ](#messages-from-adapty) を参照する。 |
+| 5 | CLI が Adapty に接続できなかった。 | オンライン状態であることを確認する。 |
+
+### Adapty からのメッセージ
+
+`--json` を使用すると、エラーに `error_code` が含まれます:
+
+| `error_code` | 原因 | 対処方法 |
+|---|---|---|
+| `profile_does_not_exist` | 指定したプロファイル ID またはカスタマーユーザー ID に対応するプロファイルがアプリに存在しません。別のアプリのプロファイルや削除済みのプロファイルも同じエラーになります。 | ID が正しいこと、およびプロファイルが `--app` で指定したアプリに属していることを確認してください。 |
+| `invalid_value` | 値が無効です。`--country` の国コード、または `null` や `0` のようなカスタマーユーザー ID が該当します。 | エラーに示された値を修正してください。 |
+| `throttled` | 3 回試行後に[レート制限](#rate-limits)を超えました。 | しばらく待ってから再度コマンドを実行してください。 |
+
+Adapty は、`--events-limit` が 1〜1000 の範囲外の場合、および `--page-size` が 1〜100 の範囲外の場合も、終了コード 4 で拒否します。
+
+## コマンドリファレンス \{#command-reference\}
+
+すべてのコマンドは `--app`（`adapty apps list` で取得できるアプリの UUID）と `--show-personal-data`（[個人データ](#personal-data)を表示する）を引数として受け取ります。
+
+### `profiles search`
+
+| フラグ | 必須 | 説明 |
+|---|---|---|
+| `--query` | Yes | 完全一致のプロファイル ID、カスタマーユーザー ID、メールアドレス、またはストアトランザクション ID。 |
+
+### `profiles list`
+
+| フラグ | 必須 | 説明 |
+|---|---|---|
+| `--country` | いいえ | 指定したストア国のプロファイル、またはストア国が設定されていない場合はIP国が一致するプロファイルのみを返します。大文字のISO 3166-1 alpha-2コードを指定します。複数の国を指定する場合はフラグを繰り返してください。 |
+| `--page` | いいえ | ページ番号。デフォルト: 1。 |
+| `--page-size` | いいえ | 1ページあたりのプロファイル数（1〜100）。デフォルト: 20。 |
+
+### `profiles get`
+
+| フラグ | 必須 | 説明 |
+|---|---|---|
+| `--profile` | どちらか一方 | ユーザーの Adapty プロファイル ID。 |
+| `--customer-user-id` | どちらか一方 | ユーザーの独自 ID。 |
+| `--events-limit` | 不要 | 取得する最新イベントの件数（1〜1000）。デフォルト: 100。 |
+
+## AIアシスタントで使う \{#work-from-an-ai-assistant\}
+
+[Adapty MCPサーバー](adapty-mcp)は、`profiles_search`、`profiles_list`、`profiles_get`ツールと同じ読み取り機能を提供します。これらのツールは、`query`、`countries`、`page`、`page_size`、`profile_id`、`customer_user_id`、`events_limit`、`show_personal_data`のコマンドフラグの値を受け取ります。コマンドと同じ動作をしますが、以下の違いがあります。
+
+- **Countries**（国）: `profiles_list` は `countries` にカントリーコードのリストを受け取ります（例: `["US", "DE"]`）。
+- **Personal data**（個人データ）: アシスタントは、リクエストに必要な場合にのみ個人データを要求します。
+- **Throttling**（スロットリング）: `throttled` エラーが発生した場合、ツールは再度呼び出しを試みません。エラーには待機時間が示されています。
+
+## 次のステップ \{#whats-next\}
+
+- [プロファイル/CRM](profiles-crm) — ダッシュボードでの同じプロファイル。
+- [プロファイルの仕組み](how-profiles-work) — Adaptyがどのようにプロファイルを作成・連携するか。
+- [CLIからバーチャル通貨を管理する](developer-cli-virtual-currencies#read-the-balances-of-a-user) — プロファイルの残高とクレジットトランザクションを確認する。

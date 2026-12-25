@@ -1,0 +1,127 @@
+---
+title: "Open a flow on a specific screen in iOS SDK"
+description: "Open a flow on any of its named screens, or return users to the screen where they left onboarding, with the Adapty iOS SDK."
+metadataTitle: "Open a flow on a specific screen | iOS SDK | Adapty Docs"
+---
+
+Your app can [open a flow on any of its screens](flow-start-screen), not only on the first one. For example, your app can take users straight to the plans screen when they tap an upgrade banner, or return users to the screen where they left onboarding. Your app passes the screen name to the Adapty SDK when it creates the flow configuration.
+
+## Before you start
+
+Use **Adapty iOS SDK 4.8.0 or later**. Earlier versions open every flow on its first screen.
+
+1. [Give each screen your app opens a descriptive name](flow-start-screen#name-the-screens), such as `Plans`. Use the same name in every flow and A/B test variation of the placement.
+2. To resume onboarding, in **Flow settings**, [turn on **Send screen shown events**](flow-start-screen#turn-on-send-screen-shown-events). Skip this step if your app only takes users straight to a specific screen.
+3. [Publish a new version](builder-save-publish#publish-a-flow) of the flow. Flow versions you published before Adapty added this feature open on the first screen and send no screen names.
+
+## Save the last screen each user saw
+
+To take users straight to a specific screen, such as the plans screen, [pass its name to the SDK](#pass-the-screen-name-to-the-sdk). To resume onboarding, save the name of the last screen each user saw, and update it each time a screen appears.
+
+With **Send screen shown events** on, your app receives the [custom action](handle-paywall-actions#handle-custom-actions) `adapty_screen_shown` each time a screen appears, without a tap. Its one argument, `screen_name`, holds the screen name as a string. Handle this action before your other custom actions, so that the code you wrote for button taps doesn't run on every screen. Save the `screen_name` argument of this action, not the `instanceId` of the [`flow_screen_showed` event](ios-flow-screen-views). `instanceId` is the screen ID, and the flow can't open a screen by its ID.
+
+In the examples, `screenKey` is a string your app builds for each combination of user, flow, and A/B test variation: each variation can name its screens differently. Build it when you fetch the flow, and use the same key to save and read the name:
+
+```swift showLineNumbers title="Swift"
+let screenKey = "lastScreen.\(userId).\(flow.placement.id).\(flow.variationId)" // userId: your app's user ID
+```
+
+In SwiftUI, handle the action in the `didPerformAction:` closure. In UIKit, implement [`flowController(_:didPerform:)`](ios-handling-events#user-actions). Your handler replaces the default one, so it closes the flow and opens URLs itself:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="swiftui" label="SwiftUI" default>
+
+```swift showLineNumbers title="Swift"
+didPerformAction: { action in
+    switch action {
+    case let .custom(id, arguments) where id == "adapty_screen_shown":
+        if let screenName = arguments?["screen_name"] as? String {
+            UserDefaults.standard.set(screenName, forKey: screenKey)
+        }
+    case .close:
+        flowPresented = false
+    case let .openURL(url, _):
+        UIApplication.shared.open(url)
+    case .custom:
+        break // handle your other custom actions
+    }
+}
+```
+
+</TabItem>
+<TabItem value="uikit" label="UIKit">
+
+```swift showLineNumbers title="Swift"
+func flowController(_ controller: AdaptyFlowController, didPerform action: AdaptyUI.Action) {
+    switch action {
+    case let .custom(id, arguments) where id == "adapty_screen_shown":
+        if let screenName = arguments?["screen_name"] as? String {
+            UserDefaults.standard.set(screenName, forKey: screenKey)
+        }
+    case .close:
+        controller.dismiss(animated: true)
+    case let .openURL(url, _):
+        UIApplication.shared.open(url)
+    case .custom:
+        break // handle your other custom actions
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+When the user completes onboarding, delete the screen name that your app saved for them. If your app opens the flow for them again, it starts on the first screen. For example, delete the name after a successful purchase, or when your app marks onboarding as complete after the flow closes: `UserDefaults.standard.removeObject(forKey: screenKey)`. Don't delete it in your `flow_screen_showed` handler: the flow sends `adapty_screen_shown` right after that event, and your handler saves the name again.
+
+## Pass the screen name to the SDK
+
+[Fetch the flow](get-pb-paywalls#fetch-flowpaywall). Then pass the flow to `AdaptyUI.getFlowConfiguration`, with the screen name in the `startPayload` parameter. The SDK reads `startPayload` when it creates the configuration, so get a new configuration each time you open the flow.
+
+### Take users straight to a specific screen
+
+To open the `Plans` screen, pass `["screen_name": "Plans"]` as `startPayload`. Replace `Plans` with the [screen name from the Flow & Paywall Builder](flow-start-screen#copy-a-screen-name).
+
+### Resume onboarding
+
+Before you create the flow configuration, read the saved screen name with the `screenKey` from your action handler. Pass the name as `screen_name` in `startPayload`. The flow opens on its first screen if your app has no saved name.
+
+```swift showLineNumbers title="Swift"
+var startPayload: [String: any Sendable]?
+if let screenName = UserDefaults.standard.string(forKey: screenKey) {
+    startPayload = ["screen_name": screenName]
+}
+
+do {
+    let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
+        forFlow: flow,
+        preferredLocales: Locale.preferredLanguages,
+        startPayload: startPayload
+    )
+    // present the flow with flowConfiguration
+} catch {
+    // handle the error
+}
+```
+
+To [present the flow](ios-present-paywalls), use `flowConfiguration`.
+
+### Set variables when the flow opens
+
+When users resume onboarding, the flow doesn't restore custom variables or quiz answers. To [set custom variables when the flow opens](ios-flow-custom-tags#pass-values-when-the-flow-opens), pass their names and values under `variables` in `startPayload`.
+
+- To open a specific screen with these values, include `screen_name` alongside `variables`.
+- To open the flow on its first screen with these values, omit `screen_name`.
+
+## Verify the start screen
+
+<FlowStartScreenFallback />
+
+Open the flow with the screen name. If it opens on its first screen, make sure that:
+
+- The name in your app matches the builder exactly. Copy it with **Copy name**.
+- You published a new flow version after you named the screen.
+- The flow or A/B test variation that the user gets has a screen with this name.
+
+With **Send screen shown events** on, the first `adapty_screen_shown` action after the flow opens has the name of the screen that the flow opened on. To catch a name that no screen has, compare it with the name your app passed, and log a mismatch.
+
+When the flow opens on a later screen, the screens before it don't appear, and their actions don't run. Visits that start on a later screen add no view of the flow to [flow metrics](flow-start-screen#how-flow-metrics-count-these-visits). Before you release the app, review [what changes when the flow opens on a later screen](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen), especially if later screens read earlier answers or variables.

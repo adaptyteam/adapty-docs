@@ -1,0 +1,127 @@
+---
+title: "iOS SDK'da bir flow'u belirli bir ekranda açma"
+description: "Adapty iOS SDK ile bir flow'u adlandırılmış ekranlarından herhangi birinde açın veya kullanıcıları onboarding'i bıraktıkları ekrana geri döndürün."
+metadataTitle: "Bir flow'u belirli bir ekranda açma | iOS SDK | Adapty Dokümanları"
+---
+
+Uygulamanız bir flow'u [herhangi bir ekranından açabilir](flow-start-screen); yalnızca ilk ekrandan değil. Örneğin, uygulamanız kullanıcılar bir yükseltme banner'ına dokunduğunda doğrudan planlar ekranına gidebilir ya da kullanıcıları onboarding'i bıraktıkları ekrana geri döndürebilir. Uygulamanız, flow yapılandırmasını oluştururken ekran adını Adapty SDK'ya iletir.
+
+## Başlamadan önce \{#before-you-start\}
+
+**Adapty iOS SDK 4.8.0 veya sonrasını** kullanın. Önceki sürümler her flow'u ilk ekranından açar.
+
+1. [Uygulamanızın açtığı her ekrana açıklayıcı bir ad verin](flow-start-screen#name-the-screens); örneğin `Plans`. Aynı adı placement'ın her flow ve A/B testi varyasyonunda kullanın.
+2. Onboarding'i kaldığı yerden devam ettirmek için **Flow settings** bölümünde [**Send screen shown events** seçeneğini açın](flow-start-screen#turn-on-send-screen-shown-events). Uygulamanız kullanıcıları yalnızca belirli bir ekrana yönlendiriyorsa bu adımı atlayın.
+3. Flow'un [yeni bir versiyonunu yayımlayın](builder-save-publish#publish-a-flow). Adapty bu özelliği eklemeden önce yayımladığınız flow versiyonları ilk ekranda açılır ve herhangi bir ekran adı göndermez.
+
+## Her kullanıcının gördüğü son ekranı kaydetme \{#save-the-last-screen-each-user-saw\}
+
+Kullanıcıları doğrudan belirli bir ekrana, örneğin planlar ekranına yönlendirmek için [ekranın adını SDK'ya iletin](#pass-the-screen-name-to-the-sdk). Onboarding'e kaldığı yerden devam etmek için her kullanıcının gördüğü son ekranın adını kaydedin ve bir ekran göründüğünde bunu güncelleyin.
+
+**Send screen shown events** açıkken, uygulamanız her ekran göründüğünde bir dokunuş olmadan [`adapty_screen_shown`](handle-paywall-actions#handle-custom-actions) özel eylemini alır. Tek argümanı olan `screen_name`, ekran adını bir string olarak tutar. Bu eylemi diğer özel eylemlerinizden önce ele alın; böylece buton dokunuşları için yazdığınız kod her ekranda çalışmaz. Bu eylemin `screen_name` argümanını kaydedin; [`flow_screen_showed` olayının](ios-flow-screen-views) `instanceId`'sini değil. `instanceId` ekranın kimliğidir ve flow bir ekranı kimliğiyle açamaz.
+
+Örneklerde, `screenKey`; kullanıcı, flow ve A/B testi varyantının her kombinasyonu için uygulamanızın oluşturduğu bir dizedir: her varyant ekranlarını farklı adlandırabilir. Flow'u çektiğinizde oluşturun ve adı kaydetmek ile okumak için aynı anahtarı kullanın:
+
+```swift showLineNumbers title="Swift"
+let screenKey = "lastScreen.\(userId).\(flow.placement.id).\(flow.variationId)" // userId: your app's user ID
+```
+
+SwiftUI'da işlemi `didPerformAction:` closure'ında yönetin. UIKit'te [`flowController(_:didPerform:)`](ios-handling-events#user-actions) metodunu uygulayın. Yöneticiniz varsayılanın yerini alır; dolayısıyla flow'u kapatma ve URL'leri açma işlemlerini kendiniz yapmanız gerekir:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="swiftui" label="SwiftUI" default>
+
+```swift showLineNumbers title="Swift"
+didPerformAction: { action in
+    switch action {
+    case let .custom(id, arguments) where id == "adapty_screen_shown":
+        if let screenName = arguments?["screen_name"] as? String {
+            UserDefaults.standard.set(screenName, forKey: screenKey)
+        }
+    case .close:
+        flowPresented = false
+    case let .openURL(url, _):
+        UIApplication.shared.open(url)
+    case .custom:
+        break // handle your other custom actions
+    }
+}
+```
+
+</TabItem>
+<TabItem value="uikit" label="UIKit">
+
+```swift showLineNumbers title="Swift"
+func flowController(_ controller: AdaptyFlowController, didPerform action: AdaptyUI.Action) {
+    switch action {
+    case let .custom(id, arguments) where id == "adapty_screen_shown":
+        if let screenName = arguments?["screen_name"] as? String {
+            UserDefaults.standard.set(screenName, forKey: screenKey)
+        }
+    case .close:
+        controller.dismiss(animated: true)
+    case let .openURL(url, _):
+        UIApplication.shared.open(url)
+    case .custom:
+        break // handle your other custom actions
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+Kullanıcı onboarding'i tamamladığında, uygulamanızın onlar için kaydettiği ekran adını silin. Uygulamanız flow'u tekrar açarsa, ilk ekrandan başlar. Örneğin, başarılı bir satın almanın ardından veya uygulamanız flow kapandıktan sonra onboarding'i tamamlandı olarak işaretlediğinde adı silin: `UserDefaults.standard.removeObject(forKey: screenKey)`. `flow_screen_showed` işleyicinizde silmeyin: flow, bu olayın hemen ardından `adapty_screen_shown` gönderir ve işleyiciniz adı yeniden kaydeder.
+
+## Ekran adını SDK'ya aktarın \{#pass-the-screen-name-to-the-sdk\}
+
+[Flow'u getirin](get-pb-paywalls#fetch-flowpaywall). Ardından flow'u `AdaptyUI.getFlowConfiguration`'a aktarın; ekran adını `startPayload` parametresinde belirtin. SDK, yapılandırmayı oluştururken `startPayload`'ı okur, bu nedenle flow'u her açtığınızda yeni bir yapılandırma alın.
+
+### Kullanıcıları doğrudan belirli bir ekrana yönlendirin \{#take-users-straight-to-a-specific-screen\}
+
+`Plans` ekranını açmak için `startPayload` olarak `["screen_name": "Plans"]` değerini geçin. `Plans` yerine [Flow & Paywall Builder'daki ekran adını](flow-start-screen#copy-a-screen-name) kullanın.
+
+### Onboarding'i sürdürme \{#resume-onboarding\}
+
+Flow konfigürasyonunu oluşturmadan önce, action handler'ınızdan `screenKey` ile kaydedilen ekran adını okuyun. Adı `startPayload` içinde `screen_name` olarak geçirin. Uygulamanızda kayıtlı bir ad yoksa flow ilk ekranında açılır.
+
+```swift showLineNumbers title="Swift"
+var startPayload: [String: any Sendable]?
+if let screenName = UserDefaults.standard.string(forKey: screenKey) {
+    startPayload = ["screen_name": screenName]
+}
+
+do {
+    let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
+        forFlow: flow,
+        preferredLocales: Locale.preferredLanguages,
+        startPayload: startPayload
+    )
+    // flowConfiguration ile flow'u göster
+} catch {
+    // hatayı işle
+}
+```
+
+[Flow'u sunmak](ios-present-paywalls) için `flowConfiguration` kullanın.
+
+### Flow açıldığında değişkenleri ayarla \{#set-variables-when-the-flow-opens\}
+
+Kullanıcılar onboarding'e devam ettiğinde, flow özel değişkenleri veya quiz yanıtlarını geri yüklemez. [Flow açıldığında özel değişkenler ayarlamak](ios-flow-custom-tags#pass-values-when-the-flow-opens) için adları ve değerleri `startPayload` içindeki `variables` altında geçirin.
+
+- Bu değerlerle belirli bir ekranı açmak için `variables` ile birlikte `screen_name` ekleyin.
+- Bu değerlerle flow'u ilk ekranında açmak için `screen_name` öğesini atlayın.
+
+## Başlangıç ekranını doğrulama \{#verify-the-start-screen\}
+
+<FlowStartScreenFallback />
+
+Flow'u ekran adıyla açın. İlk ekranında açılıyorsa şunları kontrol edin:
+
+- Uygulamanızdaki ad, builder ile tam olarak eşleşmelidir. **Copy name** ile kopyalayın.
+- Ekranı adlandırdıktan sonra yeni bir flow versiyonu yayımladığınızdan emin olun.
+- Kullanıcının aldığı flow veya A/B testi varyantının bu ada sahip bir ekranı olduğunu kontrol edin.
+
+**Send screen shown events** açıkken, flow açıldıktan sonraki ilk `adapty_screen_shown` eylemi, flow'un açıldığı ekranın adını taşır. Hiçbir ekranın sahip olmadığı bir adı yakalamak için, onu uygulamanızın geçirdiği adla karşılaştırın ve eşleşmeme durumunu kaydedin.
+
+Flow daha sonraki bir ekranda açıldığında, önceki ekranlar görünmez ve bunların aksiyonları çalışmaz. Daha sonraki bir ekranda başlayan ziyaretler, [flow metriklerine](flow-start-screen#how-flow-metrics-count-these-visits) herhangi bir flow görüntülemesi eklemez. Uygulamayı yayınlamadan önce, özellikle daha sonraki ekranlar önceki yanıtları veya değişkenleri okuyorsa, [flow daha sonraki bir ekranda açıldığında nelerin değiştiğini](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen) gözden geçirin.

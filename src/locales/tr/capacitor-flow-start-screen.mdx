@@ -1,0 +1,96 @@
+---
+title: "Capacitor SDK'da bir flow'u belirli bir ekranda açma"
+description: "Adapty Capacitor SDK ile bir flow'u adlandırılmış ekranlarından herhangi birinde açın veya kullanıcıları onboarding'i bıraktıkları ekrana döndürün."
+metadataTitle: "Bir flow'u belirli bir ekranda açma | Capacitor SDK | Adapty Dokümanları"
+---
+
+Uygulamanız bir flow'u [yalnızca ilk ekranda değil, herhangi bir ekranda açabilir](flow-start-screen). Örneğin, uygulamanız kullanıcılar bir yükseltme banner'ına dokunduğunda doğrudan planlar ekranına götürebilir ya da onboarding'i bıraktıkları ekrana geri döndürebilir. Uygulamanız, flow görünümünü oluştururken ekran adını Adapty SDK'ya iletir.
+
+## Başlamadan önce \{#before-you-start\}
+
+**Adapty Capacitor SDK 4.8.0 veya daha yenisini** kullanın. Daha eski sürümler her flow'u ilk ekranından açar.
+
+1. [Uygulamanızın açtığı her ekrana açıklayıcı bir ad verin](flow-start-screen#name-the-screens); örneğin `Plans`. Aynı adı placement'ın her flow'unda ve A/B testi varyantında kullanın.
+2. Onboarding'i devam ettirmek için **Flow settings** bölümünde [**Send screen shown events** seçeneğini açın](flow-start-screen#turn-on-send-screen-shown-events). Uygulamanız kullanıcıları yalnızca belirli bir ekrana yönlendiriyorsa bu adımı atlayın.
+3. Flow'un [yeni bir sürümünü yayınlayın](builder-save-publish#publish-a-flow). Adapty bu özelliği eklemeden önce yayınladığınız flow sürümleri ilk ekrandan açılır ve ekran adı göndermez.
+
+## Her kullanıcının gördüğü son ekranı kaydedin \{#save-the-last-screen-each-user-saw\}
+
+Kullanıcıları belirli bir ekrana, örneğin planlar ekranına doğrudan yönlendirmek için [ekranın adını SDK'ya iletin](#pass-the-screen-name-to-the-sdk). Onboarding'e kaldığı yerden devam etmek için her kullanıcının gördüğü son ekranın adını kaydedin ve her ekran göründüğünde bunu güncelleyin.
+
+**Send screen shown events** açıkken, uygulamanız her ekran göründüğünde bir dokunuş olmadan `adapty_screen_shown` [custom action](capacitor-handle-paywall-actions#handle-custom-actions)'ını alır. Bu action'ın tek argümanı olan `screen_name`, ekran adını bir string olarak tutar. Bu action'ı diğer custom action'larınızdan önce işleyin; böylece buton dokunuşları için yazdığınız kod her ekranda çalışmaz. Bu action'ın `screen_name` argümanını kaydedin, [`flow_screen_showed` event](capacitor-flow-screen-views)'inin `instanceId`'sini değil. `instanceId` ekranın ID'sidir ve flow bir ekranı ID'siyle açamaz.
+
+Örneklerde `screenKey`, uygulamanızın her kullanıcı, flow ve A/B testi varyantı kombinasyonu için oluşturduğu bir dizedir: her varyant kendi ekranlarını farklı biçimde adlandırabilir. Flow'u getirdiğinizde oluşturun ve aynı anahtarı adı kaydetmek ve okumak için kullanın:
+
+```typescript showLineNumbers title="Capacitor"
+const screenKey = `lastScreen.${userId}.${flow.placement.id}.${flow.variationId}`; // userId: your app's user ID
+```
+
+`onCustomAction` işleyicinize `adapty_screen_shown` için bir dal ekleyin. İşleyiciyi senkron tutun: `async` bir işleyici Promise döndürür ve bu da flow'u kapatır. İşleyicileri, [`createFlowView`](#pass-the-screen-name-to-the-sdk) tarafından döndürülen `view` üzerinde, `view.present()` çağrısından önce ayarlayın:
+
+```typescript showLineNumbers title="Capacitor"
+const unsubscribe = await view.setEventHandlers({
+  onCustomAction(actionId, args) {
+    if (actionId === 'adapty_screen_shown') {
+      if (typeof args.screen_name === 'string') {
+        saveScreenName(screenKey, args.screen_name).catch(() => {}); // your async function, e.g. with Capacitor Preferences; don't await it
+      }
+      return false; // keep the flow open
+    }
+    // handle your other custom actions
+  },
+});
+```
+
+Kullanıcı onboarding'i tamamladığında, uygulamanızın onlar için kaydettiği ekran adını silin. Uygulama flow'u tekrar açarsa, ilk ekrandan başlar. Örneğin, başarılı bir satın almanın ardından veya flow kapandıktan sonra uygulamanız onboarding'i tamamlandı olarak işaretlediğinde adı silin: `removeScreenName(screenKey); // your function, e.g. with Capacitor Preferences`. Bunu `flow_screen_showed` için `onAnalytics` işleyicinizde silmeyin: flow bu olayın hemen ardından `adapty_screen_shown` gönderir ve işleyiciniz adı tekrar kaydeder.
+
+## Ekran adını SDK'ya aktarın \{#pass-the-screen-name-to-the-sdk\}
+
+[Flow'u getirin](capacitor-get-pb-paywalls#fetch-flowpaywall). Ardından flow'u `createFlowView` fonksiyonuna, ikinci argümanda `startPayload` ile birlikte aktarın.
+
+### Kullanıcıları doğrudan belirli bir ekrana yönlendirin \{#take-users-straight-to-a-specific-screen\}
+
+`Plans` ekranını açmak için `startPayload` olarak `{ screen_name: 'Plans' }` değerini geçin. `Plans` yerine [Flow & Paywall Builder'daki ekran adını](flow-start-screen#copy-a-screen-name) kullanın.
+
+### Onboarding'e devam etme \{#resume-onboarding\}
+
+Flow görünümünü oluşturmadan önce, action handler'ınızdan `screenKey` ile kaydedilen ekran adını okuyun. Adı `startPayload` içinde `screen_name` olarak geçirin. Uygulamanızda kayıtlı bir ad yoksa flow ilk ekranında açılır.
+
+Ne ekran adı ne de değişken değerleri geçiriyorsanız, `startPayload`'ı atlayın veya `undefined` geçirin. SDK, `null` değerini `encodingFailed` ile reddeder.
+
+```typescript showLineNumbers title="Capacitor"
+
+try {
+  const savedScreenName = await loadScreenName(screenKey); // your function, e.g. with Capacitor Preferences
+
+  const view = await createFlowView(flow, {
+    preferredLocales: [...navigator.languages],
+    startPayload: savedScreenName ? { screen_name: savedScreenName } : undefined,
+  });
+  // set the event handlers with your onCustomAction handler
+  await view.present();
+} catch (error) {
+  // handle the error
+}
+```
+
+### Flow açıldığında değişkenleri ayarlama \{#set-variables-when-the-flow-opens\}
+
+Kullanıcılar onboarding'e geri döndüğünde, flow özel değişkenleri veya quiz cevaplarını geri yüklemez. [Flow açıldığında özel değişkenleri ayarlamak](capacitor-flow-custom-tags#pass-values-when-the-flow-opens) için, `startPayload` içindeki `variables` alanına adlarını ve değerlerini geçirin.
+
+- Bu değerlerle belirli bir ekranı açmak için `screen_name` öğesini `variables` ile birlikte ekleyin.
+- Bu değerlerle flow'u ilk ekranında açmak için `screen_name` öğesini atlayın.
+
+## Başlangıç ekranını doğrulayın \{#verify-the-start-screen\}
+
+<FlowStartScreenFallback />
+
+Flow'u ekran adıyla açın. İlk ekranında açılıyorsa şunlara dikkat edin:
+
+- Uygulamanızdaki ad, builder ile tam olarak eşleşmelidir. **Copy name** ile kopyalayın.
+- Ekranı adlandırdıktan sonra yeni bir flow sürümü yayınladığınızdan emin olun.
+- Kullanıcının aldığı flow veya A/B testi varyantının bu ada sahip bir ekranı olmalıdır.
+
+**Send screen shown events** açıkken, flow açıldıktan sonra gelen ilk `adapty_screen_shown` aksiyonu, flow'un açıldığı ekranın adını taşır. Hiçbir ekranın sahip olmadığı bir adı yakalamak için bunu uygulamanızın geçirdiği adla karşılaştırın ve eşleşmiyorsa kayıt alın.
+
+Flow daha sonraki bir ekranda açıldığında, önceki ekranlar görünmez ve bunların eylemleri çalışmaz. Daha sonraki bir ekrandan başlayan ziyaretler, [flow metriklerine](flow-start-screen#how-flow-metrics-count-these-visits) herhangi bir flow görüntülemesi eklemez. Uygulamayı yayına almadan önce, özellikle sonraki ekranlar önceki yanıtları veya değişkenleri okuyorsa, [flow daha sonraki bir ekranda açıldığında nelerin değiştiğini](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen) gözden geçirin.

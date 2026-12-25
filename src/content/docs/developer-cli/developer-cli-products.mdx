@@ -42,10 +42,6 @@ adapty products get --app <app-id> <product-id>
 
 Create a new [product](product).
 
-:::important
-The store product and price IDs cannot be changed after creation. To use different store IDs, create a new product.
-:::
-
 ```bash
 adapty products create --app <app-id> --title "Monthly" --access-level-id <access-level-id> --period monthly --ios-product-id com.example.monthly
 ```
@@ -55,11 +51,11 @@ adapty products create --app <app-id> --title "Monthly" --access-level-id <acces
 | `--app` | Yes | App ID (UUID) |
 | `--title` | Yes | Product title |
 | `--access-level-id` | Yes | [Access level](access-level) ID (UUID) this product unlocks |
-| `--period` | Yes | Subscription period: `weekly`, `monthly`, `two_months`, `trimonthly`, `semiannual`, `annual`, `lifetime` |
+| `--period` | Yes | Subscription period: `weekly`, `monthly`, `two_months`, `trimonthly`, `semiannual`, or `annual`. For a one-time purchase: `lifetime` or `consumable` |
 | `--price-usd` | No | Price in USD. A [push to the stores](#adapty-products-push) needs it |
 | `--ios-product-id` | No | Product ID from App Store Connect |
 | `--android-product-id` | No | Product ID from Google Play Console |
-| `--android-base-plan-id` | Required with `--android-product-id` unless `--period lifetime` | Base plan ID from Google Play Console |
+| `--android-base-plan-id` | Required with `--android-product-id` for a subscription | Base plan ID from Google Play Console. A `lifetime` or `consumable` product has no base plan |
 | `--stripe-product-id` | No | Product ID from Stripe |
 | `--stripe-price-id` | Required with `--stripe-product-id` | Price ID from Stripe |
 | `--paddle-product-id` | No | Product ID from Paddle |
@@ -75,11 +71,13 @@ adapty products create --app <app-id> --title "Monthly" --access-level-id <acces
 
 A web-only product is valid: you can create a product with Stripe or Paddle IDs and no App Store or Google Play IDs.
 
+To link, replace, or remove a store product after you create the product, use the [`adapty products store-products`](#adapty-products-store-products-list) commands.
+
 ### adapty products update
 
 Update an existing [product](product).
 
-Store product and price IDs cannot be changed after creation and are not available in this command. To use different store IDs, create a new product.
+This command doesn't change store products. To link, replace, or remove a store product, use the [`adapty products store-products`](#adapty-products-store-products-list) commands.
 
 ```bash
 adapty products update --app <app-id> <product-id> --title "Monthly" --access-level-id <access-level-id>
@@ -175,6 +173,84 @@ When Adapty refuses the push, the command prints Adapty's message and exits with
 | `product_already_exists` | The store already has a product with this ID. Use another store product ID. |
 | `duplicate_vendor_product_store` | The product already has a store product in this store. You can't push it to the same store again. |
 | `<step>_error` | The store refused a step of the push. Read the message, then run `adapty products get` before you push again. |
+
+### adapty products store-products list
+
+List the store products of a [product](product): the App Store, Google Play, Stripe, Paddle, or custom store products linked to it.
+
+```bash
+adapty products store-products list --app <app-id> --product <product-id>
+```
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+| `--product` | Yes | Product ID (UUID) |
+
+Each store product in the list has the `store`, the `vendor_product_id`, and the fields of that store, such as `store_status` and the App Store `subscription_group_id`. The `vendor_product_id` is the ID that [`adapty products store-products delete`](#adapty-products-store-products-delete) takes. You can pass a store product from the list to [`adapty products store-products upsert`](#adapty-products-store-products-upsert) as it is.
+
+### adapty products store-products upsert
+
+Link a store product to a product, or replace the store product of a store.
+
+```bash
+adapty products store-products upsert --app <app-id> --product <product-id> --file store-product.json
+```
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+| `--product` | Yes | Product ID (UUID) |
+| `--file` | Yes | Path to a JSON file with one store product, or `-` for standard input |
+| `--yes`, `-y` | No | Save without asking. Required with `--json`, in a pipe, or with no terminal |
+
+In the file, put one store product with its `store`, in the form the dashboard uses. For example:
+
+```json
+{"store": "app_store", "app_store_id": "com.example.pro"}
+```
+
+```json
+{"store": "play_store", "play_store_id": "pro", "base_plan_id": "monthly"}
+```
+
+```json
+{"store": "stripe", "product_id": "prod_1", "price_id": "price_1"}
+```
+
+A store product from [`adapty products store-products list`](#adapty-products-store-products-list) is a valid file. The command sends the file to Adapty as it is and prints the saved store product.
+
+What the command does depends on the store product the product already has in that store:
+
+- **None**: The command links the new store product.
+- **One with other IDs**: The new store product replaces the old one. The plans of the old store product leave the Adapty product. The product in the store stays. If a paywall or a flow sells the App Store monthly plan of the old store product, Adapty refuses the change with `monthly_plan_used_in_paywalls`.
+- **One with the same IDs**: Adapty rewrites the stored store product. This clears its `store_status`, the App Store `subscription_group_id`, and the Google Play fallback product. Don't send the same IDs again to a product that already has them.
+
+If another product of the app already has this ID in this store, Adapty answers 400 with `duplicate_vendor_product_store_id`. To find that product, run [`adapty products list`](#adapty-products-list).
+
+Before the command sends the request to Adapty, it prints what the change can do and asks `Apply? [y/N]`. If you answer `y` or `yes`, the command saves the store product. For any other answer, the command exits with code 1 and sends no request. With `--json`, in a pipe, or with no terminal, the command can't ask: without `--yes`, it exits with code 6 (`confirm_required`) and sends no request.
+
+### adapty products store-products delete
+
+Remove a store product from a product.
+
+```bash
+adapty products store-products delete --app <app-id> --product <product-id> <store-product-id>
+```
+
+| Argument | Description |
+|---|---|
+| `store-product-id` | The `vendor_product_id` from [`adapty products store-products list`](#adapty-products-store-products-list) (UUID) |
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+| `--product` | Yes | Product ID (UUID) |
+| `--yes`, `-y` | No | Remove without asking. Required with `--json`, in a pipe, or with no terminal |
+
+The command removes only the link in Adapty. The product in the store stays, and the other store products of the product stay. The plans of the removed store product leave the Adapty product. If the product has no store product with this ID, Adapty answers 404 with `vendor_product_does_not_exist`.
+
+The command asks before it sends the request, the same way as [`adapty products store-products upsert`](#adapty-products-store-products-upsert). With `--json`, it returns `{"id": "<store-product-id>", "deleted": true}`.
 
 ### adapty product-groups list
 

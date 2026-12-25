@@ -341,13 +341,13 @@ paths:
           required: false
           schema:
             type: string
-          description: L'identifiant unique du client dans votre système. L'un ou l'autre des paramètres `adapty-customer-user-id` ou `adapty-profile-id` est requis.
+          description: L'identifiant unique du client dans votre système. L'un des paramètres `adapty-customer-user-id` ou `adapty-profile-id` est obligatoire.
         - name: adapty-profile-id
           in: header
           required: false
           schema:
             type: string
-          description: L'identifiant unique du profil dans votre système. Meilleure option si vous travaillez avec des profils anonymes. L'un ou l'autre des paramètres `adapty-customer-user-id` ou `adapty-profile-id` est requis.
+          description: L'identifiant unique du profil dans votre système. Meilleure option si vous travaillez avec des profils anonymes. L'un des paramètres `adapty-customer-user-id` ou `adapty-profile-id` est obligatoire.
       responses:
         '200':
           description: Transaction enregistrée avec succès
@@ -356,11 +356,30 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProfileResponse'
         '400':
-          description: Requête incorrecte
+          description: Requête invalide
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                price_fee_tax_pair_error:
+                  summary: fee_amount envoyé sans tax_amount, ou tax_amount sans fee_amount
+                  value:
+                    errors:
+                      - source: data.price
+                        errors:
+                          - price.fee_amount and price.tax_amount must be sent together. Send tax_amount 0 when there is no tax.
+                    error_code: price_fee_tax_pair_error
+                    status_code: 400
+                price_fee_tax_amount_error:
+                  summary: La somme de fee_amount et tax_amount est positive et est égale ou supérieure à value
+                  value:
+                    errors:
+                      - source: data.price
+                        errors:
+                          - price.fee_amount and price.tax_amount together must be less than price.value.
+                    error_code: price_fee_tax_amount_error
+                    status_code: 400
         '401':
           description: Non autorisé
           content:
@@ -414,7 +433,7 @@ paths:
                   price:
                     country: US
                     currency: USD
-                    value: 4.99
+                    value: 0
                   purchased_at: '2024-01-15T10:30:00Z'
                   originally_purchased_at: '2024-01-15T10:30:00Z'
                   expires_at: '2024-02-15T10:30:00Z'
@@ -429,6 +448,26 @@ paths:
                     id: trial_offer_123
                   refunded_at: null
                   cancellation_reason: null
+              custom_store_with_fee_and_tax:
+                summary: Abonnement via store personnalisé avec frais et taxes
+                value:
+                  purchase_type: subscription
+                  store: web_store
+                  environment: Production
+                  store_product_id: premium_monthly
+                  store_transaction_id: txn_1000001
+                  store_original_transaction_id: txn_1000001
+                  is_family_shared: false
+                  price:
+                    country: DE
+                    currency: EUR
+                    value: 11.99
+                    fee_amount: 0.6
+                    tax_amount: 1.91
+                  purchased_at: '2024-01-15T10:30:00Z'
+                  originally_purchased_at: '2024-01-15T10:30:00Z'
+                  expires_at: '2024-02-15T10:30:00Z'
+                  renew_status: true
   /api/v2/server-side-api/purchase/profile/grant/access-level/:
     post:
       summary: Accorder un niveau d'accès
@@ -2082,12 +2121,12 @@ components:
           description: ID de transaction dans le store
         store_original_transaction_id:
           type: string
-          description: ID de transaction original dans le store
+          description: ID de transaction d'origine dans le store
         offer:
           allOf:
             - $ref: '#/components/schemas/OfferDTO'
           nullable: true
-          description: Détails de l'offre, si une offre promotionnelle ou de lancement a été appliquée
+          description: Détails de l'offre, si une offre promotionnelle ou une offre de lancement a été appliquée
         environment:
           type: string
           description: Environnement (Sandbox, Production)
@@ -2098,7 +2137,7 @@ components:
         originally_purchased_at:
           type: string
           format: date-time
-          description: Date d'achat original de l'abonnement
+          description: Date d'achat initiale de l'abonnement
         expires_at:
           type: string
           format: date-time
@@ -2108,12 +2147,12 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: Date d'annulation du renouvellement. Pour un plan d'engagement de 12 mois, reste `null` après l'annulation par l'abonné, car les paiements mensuels continuent. Utilisez plutôt `commitment.will_renew`.
+          description: Date d'annulation du renouvellement. Pour un plan d'engagement de 12 mois, les paiements mensuels continuent après cette date. Pour savoir si un nouvel engagement démarre, utilisez `commitment.will_renew`.
         billing_issue_detected_at:
           type: string
           format: date-time
           nullable: true
-          description: Date de détection du problème de facturation
+          description: Date de détection d'un problème de facturation
         is_in_grace_period:
           type: boolean
           description: Indique si l'abonnement est en délai de grâce
@@ -2227,7 +2266,7 @@ components:
           description: Type d'achat
         store:
           type: string
-          description: Store où l'achat a été effectué. Les valeurs courantes incluent `app_store`, `play_store`, `stripe`, `paddle`, ou tout identifiant de store personnalisé
+          description: Store où l'achat a été effectué. Pour un achat depuis l'App Store, Google Play, Stripe ou Paddle, envoyez `app_store`, `play_store`, `stripe` ou `paddle`. Pour un store personnalisé, envoyez son Store ID. Pour Stripe, Paddle et les stores personnalisés, Adapty déduit les frais et la taxe que vous envoyez dans `price`. Sans ces informations, il déduit les frais par défaut du store. Pour l'App Store et Google Play, Adapty applique les règles de commission du store et estime la taxe. `adapty` est réservé aux niveaux d'accès accordés sans achat, par exemple via la requête d'attribution de niveau d'accès.
         environment:
           type: string
           enum:
@@ -2241,7 +2280,7 @@ components:
         store_transaction_id:
           type: string
           maxLength: 50
-          description: ID de transaction dans le store. 50 caractères maximum. Les ID de transaction PayPal et de certains stores personnalisés peuvent dépasser cette limite — tronquez ou hachez la valeur avant de la soumettre, sinon la requête échouera.
+          description: ID de transaction dans le store. 50 caractères maximum. Les ID de transaction PayPal et de certains stores personnalisés peuvent dépasser cette limite — tronquez ou hachez la valeur avant de l'envoyer, sinon la requête échoue.
         store_original_transaction_id:
           type: string
           description: ID de transaction d'origine dans le store
@@ -2254,7 +2293,7 @@ components:
         purchased_at:
           type: string
           format: date-time
-          description: Date et heure de l'achat
+          description: Date à laquelle l'achat a été effectué
         variation_id:
           type: string
           nullable: true
@@ -2266,7 +2305,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: Date et heure du remboursement
+          description: Date à laquelle l'achat a été remboursé
         cancellation_reason:
           type: string
           enum:
@@ -2293,7 +2332,7 @@ components:
     SubscriptionDTO:
       type: object
       title: Subscription
-      description: Données de transaction pour un achat par abonnement
+      description: Données de transaction pour un achat d'abonnement
       properties:
         purchase_type:
           type: string
@@ -2302,7 +2341,7 @@ components:
           description: Type d'achat
         store:
           type: string
-          description: Store où l'achat a été effectué. Les valeurs courantes incluent `app_store`, `play_store`, `stripe`, `paddle`, ou tout identifiant de store personnalisé
+          description: Store où l'achat a été effectué. Pour un achat depuis l'App Store, Google Play, Stripe ou Paddle, envoyez `app_store`, `play_store`, `stripe` ou `paddle`. Pour un store personnalisé, envoyez son Store ID. Pour Stripe, Paddle et les stores personnalisés, Adapty déduit les frais et taxes que vous envoyez dans `price`. Sans ces informations, il déduit les frais par défaut du store. Pour l'App Store et Google Play, Adapty applique les règles de commission du store et estime les taxes. `adapty` est réservé aux niveaux d'accès accordés sans achat, par exemple via la requête d'attribution de niveau d'accès.
         environment:
           type: string
           enum:
@@ -2316,10 +2355,10 @@ components:
         store_transaction_id:
           type: string
           maxLength: 50
-          description: ID de transaction dans le store. Maximum 50 caractères. Les ID de transaction PayPal et de certains stores personnalisés peuvent dépasser cette limite — tronquez ou hachez la valeur avant de la soumettre, sinon la requête échoue.
+          description: ID de transaction dans le store. Maximum 50 caractères. Les ID de transaction PayPal et de certains stores personnalisés peuvent dépasser cette limite — tronquez ou hachez la valeur avant de l'envoyer, sinon la requête échoue.
         store_original_transaction_id:
           type: string
-          description: ID de transaction original dans le store
+          description: ID de transaction d'origine dans le store
         is_family_shared:
           type: boolean
           default: false
@@ -2329,7 +2368,7 @@ components:
         purchased_at:
           type: string
           format: date-time
-          description: Date et heure de l'achat
+          description: Date à laquelle l'achat a été effectué
         variation_id:
           type: string
           nullable: true
@@ -2341,7 +2380,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: Date et heure du remboursement
+          description: Date à laquelle l'achat a été remboursé
         cancellation_reason:
           type: string
           enum:
@@ -2356,15 +2395,15 @@ components:
             - voluntarily_cancelled
             - adapty_revoked
           nullable: true
-          description: Motif d'annulation
+          description: Raison de l'annulation
         originally_purchased_at:
           type: string
           format: date-time
-          description: Date et heure de l'achat initial de l'abonnement
+          description: Date à laquelle l'abonnement a été acheté à l'origine
         expires_at:
           type: string
           format: date-time
-          description: Date et heure d'expiration de l'abonnement
+          description: Date d'expiration de l'abonnement
         renew_status:
           type: boolean
           description: Indique si l'abonnement sera renouvelé
@@ -2372,17 +2411,17 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: Date et heure du changement du statut de renouvellement
+          description: Date à laquelle le statut de renouvellement a été modifié
         billing_issue_detected_at:
           type: string
           format: date-time
           nullable: true
-          description: Date et heure de détection du problème de facturation
+          description: Date à laquelle le problème de facturation a été détecté
         grace_period_expires_at:
           type: string
           format: date-time
           nullable: true
-          description: Date et heure d'expiration du délai de grâce
+          description: Date d'expiration du délai de grâce
       required:
         - purchase_type
         - store
@@ -2407,6 +2446,28 @@ components:
           type: number
           format: float
           description: Valeur du prix
+        fee_amount:
+          type: number
+          format: float
+          minimum: 0
+          nullable: true
+          description: |
+            Les frais que le store ou le prestataire de paiement prélève sur `value`. Envoyez les frais sous forme de montant dans la même devise que `value`. Pour des frais de 5 % sur 10,00 EUR, envoyez `0.50`. Pour Stripe, Paddle et les stores personnalisés, Adapty déduit les frais de `value` pour calculer les recettes. Pour déclarer les frais et la taxe, envoyez les deux montants dans la première requête pour chaque transaction. Répétez `fee_amount` et `tax_amount` lors des mises à jour, remboursements et nouvelles tentatives.
+
+            Adapty stocke les frais et la taxe de la première requête pour une transaction. Une requête ultérieure avec le même `store_transaction_id` ne peut pas les ajouter ou les modifier tant que ses `value` et `currency` correspondent au prix stocké. Une requête avec une `value` ou une `currency` différente remplace les frais et la taxe stockés par les montants qu'elle envoie. Si cette requête omet les deux montants, Adapty réinitialise la transaction aux frais par défaut et sans taxe. Pour chaque renouvellement, envoyez un nouveau `store_transaction_id` ainsi que les frais et la taxe correspondant à ce paiement.
+
+            Si la première requête omet les deux montants pour Stripe, Paddle ou un store personnalisé, Adapty déduit les [frais par défaut](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores) et aucune taxe. Pour ces stores, une `fee_amount` de `0` signifie qu'Adapty comptabilise la totalité de `value` comme recettes.
+
+            Lorsque `store` est `app_store` ou `play_store`, Adapty n'utilise aucun de ces deux paramètres : il applique les règles de commission et de taxe du store. Il les valide tout de même, donc une paire invalide fait échouer la requête.
+        tax_amount:
+          type: number
+          format: float
+          minimum: 0
+          nullable: true
+          description: |
+            La taxe incluse dans `value`. Envoyez `tax_amount` conjointement avec `fee_amount`. Si l'achat ne comporte pas de taxe, envoyez `0` pour `tax_amount`. Pour Stripe, Paddle et les stores personnalisés, Adapty déduit la taxe déclarée des recettes pour calculer le revenu net. Pour l'App Store et Google Play, Adapty valide les deux montants mais estime la taxe de son côté.
+
+            `value` doit inclure la taxe. Si votre prestataire ajoute la taxe en plus du prix, envoyez le total payé par le client comme `value`. Pour un achat payant, la somme de `fee_amount` et `tax_amount` doit être inférieure à `value`. Lorsque `value` est `0`, comme pour un essai gratuit, envoyez `0` pour les deux ou omettez-les tous les deux.
       required:
         - country
         - currency

@@ -8,11 +8,11 @@ L'Adapty CLI exécute des [tests A/B](ab-tests) de paywalls ou de flows depuis l
 
 Utilisez-le pour laisser un agent IA gérer vos tests, scripter un test sur plusieurs applications, ou démarrer et arrêter un test sans ouvrir le tableau de bord.
 
-Un test classique répartit les utilisateurs d'une audience sur un placement entre deux ou plusieurs paywalls, ou entre deux ou plusieurs flows. Pour exécuter un test sur plusieurs placements, utilisez un [test crossplacement](ab-test-types) dans le dashboard. Pour lire les résultats, comme la probabilité d'être le meilleur, utilisez les commandes [`ab-tests metrics`](#read-the-results). Les mêmes résultats dans le dashboard sont décrits dans [Résultats et métriques des tests A/B](results-and-metrics). Pour lire les analytics des utilisateurs d'un test, filtrez les [commandes analytics](developer-cli-analytics) par la dimension **A/B tests** depuis `adapty analytics catalog`.
+Un test standard répartit les utilisateurs d'une audience sur un placement entre deux paywalls ou plus, ou entre deux flows ou plus. Pour lancer un test sur plusieurs placements, utilisez un [test crossplacement](ab-test-types) dans le dashboard. Vous pouvez [lire ces tests depuis le CLI](#read-crossplacement-tests). Pour lire les résultats d'un test standard, comme la probabilité d'être le meilleur, utilisez les commandes [`ab-tests metrics`](#read-the-results). Les mêmes résultats dans le dashboard sont décrits dans [Résultats et métriques des tests A/B](results-and-metrics). Pour lire les analytics des utilisateurs d'un test, filtrez les [commandes analytics](developer-cli-analytics) par la dimension **A/B tests** depuis `adapty analytics catalog`.
 
 ## Avant de commencer \{#before-you-start\}
 
-La rubrique `ab-tests` utilise la même installation et la même connexion que le reste du CLI. Si vous ne l'avez pas encore configuré, suivez les étapes 1 et 2 du [guide de démarrage rapide](developer-cli-quickstart). La rubrique nécessite la version 0.14.0 ou ultérieure du CLI, et les commandes `ab-tests metrics` nécessitent la version 0.18.0 ou ultérieure. Pour connaître votre version, exécutez `adapty --version`.
+Le topic `ab-tests` utilise la même installation et la même connexion que le reste de la CLI. Si vous n'avez pas encore configuré cela, suivez les étapes 1 et 2 du [guide de démarrage rapide](developer-cli-quickstart). Ce topic nécessite la version 0.14.0 ou ultérieure de la CLI, les commandes `ab-tests metrics` nécessitent la version 0.18.0 ou ultérieure, et les commandes `cross-ab-tests` nécessitent la version 0.52.0 ou ultérieure. Pour connaître votre version, exécutez `adapty --version`.
 
 Chaque commande prend l'UUID de l'application dans `--app`. Pour le trouver, exécutez :
 
@@ -29,9 +29,9 @@ Un test utilise du contenu qui existe déjà :
 
 Pour ces commandes, voir la [référence des commandes](developer-cli-reference).
 
-## Lister et consulter les tests \{#list-and-read-tests\}
+## Lister et lire les tests \{#list-and-read-tests\}
 
-`list` affiche les tests A/B de type flow sauf si vous passez `--type paywall`. Pour voir tous les tests d'une app, exécutez la commande une fois pour chaque type :
+`list` affiche les tests A/B de flows sauf si vous passez `--type paywall`. Pour lister tous les tests classiques d'une app, exécutez la commande une fois pour chaque type. Les tests qui s'exécutent sur plusieurs placements ne figurent pas dans cette liste : consultez [Lire les tests crossplacement](#read-crossplacement-tests).
 
 ```bash
 adapty ab-tests list --app <app-id> --type flow --page-size 100
@@ -41,15 +41,43 @@ adapty ab-tests list --app <app-id> --type flow --page-size 100
 adapty ab-tests list --app <app-id> --type paywall --page-size 100
 ```
 
-Un test peut être dans l'un des états suivants : `draft`, `live`, `completed`, `inactive` ou `archived`.
+Un test est dans l'un de ces états : `draft`, `live`, `completed`, `inactive` ou `archived`.
 
-Pour consulter un test avec ses variantes, exécutez :
+Pour lire un test avec ses variantes, exécutez :
 
 ```bash
 adapty ab-tests get --app <app-id> <test-id>
 ```
 
-Dans `get --json`, `segment_ids` correspond à l'audience du test : `[]` signifie Tous les utilisateurs, et `null` signifie qu'aucune audience n'a encore été définie. Chaque variante a son `weight` et l'ID du paywall ou du flow. Pour identifier une variante, utilisez `paywall_title` ou `flow_name`. Le `title` de la variante est vide sauf si vous en avez défini un.
+Dans `get --json`, `segment_ids` correspond à l'audience du test : `[]` signifie Tous les utilisateurs, et `null` signifie qu'aucune audience n'est encore définie. Chaque variante possède son `weight` et l'ID du paywall ou du flow. Pour identifier une variante, utilisez `paywall_title` ou `flow_name`. Le `title` de la variante est vide sauf si vous en définissez un.
+
+## Lire les tests crossplacement \{#read-crossplacement-tests\}
+
+Un [test crossplacement](ab-test-types) exécute un ensemble de variantes sur plusieurs placements à la fois. `ab-tests list` n'affiche pas ces tests. Pour les lister, utilisez le topic `cross-ab-tests`. Il affiche les tests de flow, sauf si vous passez `--type paywall` :
+
+```bash
+adapty cross-ab-tests list --app <app-id> --type paywall
+```
+
+Chaque test affiche son état, son audience, ses placements et ses variantes avec leurs poids. La commande accepte les mêmes options que [`ab-tests list`](#ab-tests-list).
+
+Pour voir le paywall ou le flow que chaque variante affiche sur chaque placement, exécutez :
+
+```bash
+adapty cross-ab-tests get --app <app-id> <test-id>
+```
+
+Dans [`adapty placements get`](developer-cli-placements#adapty-placements-get), une audience qui exécute ce type de test a le `content_type` `cross_ab_test` ou `flow_cross_ab_test`. Son `ab_test_id` est l'identifiant du test pour cette commande.
+
+Dans `get --json`, chacune des `variants` possède son `title`, son `weight`, ainsi que les listes `paywalls` et `flows`. Un test de paywall remplit `paywalls`, et un test de flow remplit `flows`, avec une entrée par placement :
+
+| Champ | Description |
+|---|---|
+| `placement_id`, `placement_title` | Le placement. |
+| `paywall_id`, `paywall_title`, ou `flow_id`, `flow_name` | Le paywall ou flow affiché par la variante sur ce placement. |
+| `variation_id` | L'identifiant de la variante sur ce placement, tel que le SDK Adapty le remonte. |
+
+Créez, démarrez et arrêtez un test cross-placement depuis le tableau de bord. Ses résultats s'y trouvent également.
 
 ## Créer un test \{#create-a-test\}
 
@@ -128,23 +156,53 @@ Pour voir quelle variante est en tête, lisez l'ensemble de la vie du test :
 adapty ab-tests metrics total <test-id> --app <app-id> --type flow
 ```
 
-Chaque variante affiche son poids, ses revenus, ses achats, ses vues, la probabilité d'être la meilleure (`P2BB %`), et les revenus pour 1 000 vues avec son intervalle de prédiction (`per 1K viewers`). Un test de flow avec exactement deux variantes affiche également une p-value. Consultez le leader ici avant d'[arrêter le test](#stop-a-test).
+Pour chaque variante, la CLI affiche le poids, le revenu, les achats, les vues, la probabilité d'être la meilleure (`P2BB %`), et le revenu pour 1 000 visiteurs avec son intervalle de prédiction (`per 1K viewers`). Pour un test A/B de flow avec exactement deux variantes, la CLI affiche également une p-value. Consultez le résultat ici avant de [stopper le test](#stop-a-test).
 
-- **P2BB** (probabilité d'être le meilleur) est la chance qu'une variante génère plus de revenus par utilisateur que toutes les autres variantes du test. Un [modèle statistique bayésien](maths-behind-it) le calcule. Un utilisateur est comptabilisé comme utilisateur payant lorsque ses revenus moins les remboursements s'élèvent à au moins 0,01 $. Lorsqu'aucune variante n'a d'utilisateur payant, chaque variante a le même P2BB : 100 % divisé par le nombre de variantes. Par exemple, dans un test avec deux variantes, chaque variante a 50 %. Des valeurs égales ne désignent pas de gagnant.
-- **Revenus pour 1 000 visiteurs** est le revenu moyen généré par 1 000 utilisateurs ayant vu une variante. Adapty divise les revenus de la variante, moins les remboursements, par le nombre d'utilisateurs qui l'ont vue, puis multiplie le résultat par 1 000. Par exemple, 50 $ générés par 400 utilisateurs donnent `125`. La valeur est négative lorsque les remboursements dépassent les revenus des achats. Par exemple, une période peut inclure des remboursements d'achats effectués avant cette période. La colonne `per 1K viewers` affiche trois valeurs : basse, moyenne et haute. La moyenne correspond aux revenus pour 1 000 visiteurs, et les valeurs basse et haute sont les extrémités de son intervalle de prédiction.
-- **L'intervalle de prédiction** est la plage dans laquelle les revenus pour 1 000 visiteurs d'une variante sont susceptibles de se situer à mesure que davantage d'utilisateurs voient la variante. Une variante sans revenu ni vue affiche `0`, `0` et `0`. Pour les autres variantes, l'intervalle dépend du nombre d'utilisateurs payants de la variante :
-  - **50 ou plus** : le modèle statistique donne une probabilité de 99 % que les revenus pour 1 000 visiteurs se situent dans l'intervalle. Lorsque la moyenne se trouve en dehors de l'intervalle calculé par le modèle, Adapty élargit l'intervalle pour l'inclure.
-  - **1 à 49** : le modèle requiert au moins 50 utilisateurs payants. À la place, l'intervalle va de `0` à deux fois la moyenne. Pour une moyenne négative, il va de deux fois la moyenne à `0`.
-  - **Aucun** : l'intervalle va entre `0` et la moyenne. Par exemple, une variante avec des remboursements, sans achats et avec une moyenne de `-20` affiche `-20`, `-20` et `0`.
-- **La p-value** indique la probabilité que la différence de taux de conversion entre les deux variantes soit due au hasard. Le taux de conversion correspond à la part d'utilisateurs payants parmi ceux qui ont vu une variante. Plus la p-value est basse, moins la différence est susceptible d'être due au hasard. Adapty calcule la p-value uniquement pour un test de flow avec exactement deux variantes. Pour les autres tests, elle vaut `—`, ou `null` en `--json`.
+- **P2BB** (probability to be best) est la probabilité qu'une variante génère plus de revenus par utilisateur que toutes les autres variantes du test. Un [modèle statistique bayésien](maths-behind-it) le calcule. Un utilisateur est comptabilisé comme utilisateur payant lorsque ses revenus moins les remboursements s'élèvent à au moins 0,01 $. Lorsqu'aucune variante n'a d'utilisateur payant, chaque variante ayant au moins une vue possède le même P2BB : 100 % divisé par le nombre de ces variantes. Par exemple, si deux variantes ont respectivement 10 et 500 vues, chacune affiche 50 %. Des valeurs égales ne désignent pas de gagnant.
+- **Revenus pour 1 000 visiteurs** est le revenu moyen généré par 1 000 utilisateurs ayant vu une variante. Adapty divise le revenu de la variante, moins les remboursements, par le nombre d'utilisateurs qui l'ont vue, puis multiplie le résultat par 1 000. Par exemple, 50 $ générés par 400 utilisateurs donnent `125`. La valeur est négative lorsque les remboursements dépassent les revenus des achats. Par exemple, une période peut inclure des remboursements d'achats effectués avant cette période. La colonne `per 1K viewers` affiche trois valeurs : basse, moyenne et haute. La moyenne correspond au revenu pour 1 000 visiteurs, et les valeurs basse et haute représentent les bornes de son intervalle de prédiction.
+- **L'intervalle de prédiction** est la plage dans laquelle le revenu pour 1 000 visiteurs d'une variante est susceptible de se situer à mesure que davantage d'utilisateurs voient la variante. Pour une variante sans revenu ni vue, la colonne `per 1K viewers` affiche `0`, `0` et `0`. Pour les autres variantes, l'intervalle dépend du nombre d'utilisateurs payants :
+  - **50 ou plus** : le modèle statistique donne 99 % de chances que le revenu pour 1 000 visiteurs se situe dans l'intervalle. Si la moyenne se trouve en dehors de l'intervalle fourni par le modèle, Adapty élargit l'intervalle pour l'inclure.
+  - **1 à 49** : le modèle nécessite au moins 50 utilisateurs payants. À la place, l'intervalle s'étend de `0` à deux fois la moyenne. Pour une moyenne négative, il s'étend de deux fois la moyenne à `0`.
+  - **Aucun** : l'intervalle s'étend entre `0` et la moyenne. Par exemple, lorsqu'une variante présente des remboursements, aucun achat et une moyenne de `-20`, la colonne `per 1K viewers` affiche `-20`, `-20` et `0`.
+- **La p-value** : le seul hasard peut provoquer une différence de taux de conversion entre deux variantes. La p-value vous aide à déterminer si c'est ce qui s'est produit dans votre test. Le taux de conversion correspond à la part d'utilisateurs payants parmi les utilisateurs ayant vu une variante. La p-value est la probabilité que [deux variantes identiques présentent une différence](results-and-metrics#p-value) au moins aussi grande que celle observée entre les variantes de votre test. Une p-value inférieure à 0,05 signifie que la différence est statistiquement significative. Adapty calcule la p-value uniquement pour un test de flow comportant exactement deux variantes. Pour les autres tests, elle vaut `—`. Dans `--json`, un test de flow avec trois variantes ou plus affiche `null` dans `p_value`. Un test de paywall ne possède pas de propriété `p_value`.
 
-Quand Adapty ne peut pas calculer la P2BB, chaque variante affiche `—` pour la P2BB et la p-value (`null` dans `--json`, une cellule vide dans `--csv`). Le chiffre d'affaires, les vues et le chiffre d'affaires par 1 000 vues conservent leurs valeurs. Adapty ne peut pas calculer la P2BB quand :
+Lorsqu'Adapty ne peut pas comparer les variantes, la P2BB de chaque variante est vide dans la sortie CLI : `—` par défaut, `null` avec `--json`, et une cellule vide avec `--csv`. Dans un test de flow, la p-value est également vide. Le chiffre d'affaires, les vues et le chiffre d'affaires pour 1 000 vues conservent leurs valeurs. Adapty ne peut pas comparer les variantes dans les cas suivants :
 
-- Une variante compte plus d'utilisateurs payants que de vues uniques. Par exemple, sur une plage de dates courte, certains utilisateurs ont vu la variante avant le début de la plage et ont effectué un achat dans celle-ci. Cela peut aussi se produire lorsque l'application n'enregistre pas les vues.
+- Une variante a plus d'utilisateurs payants que de vues uniques. Par exemple, sur une courte plage de dates, certains utilisateurs ont vu la variante avant le début de la plage et ont effectué un achat à l'intérieur. Cela peut également se produire lorsque l'application ne journalise pas les vues.
 - Moins de deux variantes ont des vues, par exemple lorsqu'une période de [`ab-tests metrics get`](#ab-tests-metrics-get) ou un `--filter` ne laisse des vues que pour une seule variante.
-- Le modèle statistique ne retourne aucun résultat.
+- Le modèle statistique ne renvoie aucun résultat.
+
+Une variante sans vues et sans utilisateurs payants a également un P2BB vide lorsque deux ou plusieurs autres variantes ont des vues. Adapty compare uniquement les variantes ayant des vues.
 
 Pour comparer plusieurs tests du même type, utilisez [`ab-tests metrics list`](#ab-tests-metrics-list). Pour voir les variantes sur une période, utilisez [`ab-tests metrics get`](#ab-tests-metrics-get). Le P2BB d'une période dans `get` n'est jamais le P2BB de la variante, donc ne choisissez pas de gagnant à partir de celui-ci.
+
+### Pourquoi une valeur est vide \{#why-a-value-is-empty\}
+
+Lorsque le P2BB ou la p-value d'une variante est vide, la CLI affiche un code qui indique la raison. Un test de paywall n'a pas de p-value, il n'a donc pas non plus de code de p-value.
+
+- **Tableau** : La cellule vide comporte un marqueur numéroté, par exemple `— [1]`. Sous le tableau, la ligne portant le même marqueur indique la raison et son code. Par exemple : `[1] P2BB not computed: only one arm has viewers: there is nothing to compare it with (one_viewed_arm)`. Dans les messages CLI et les codes, un *arm* est une variante.
+- **`--json`** : Le code d'un P2BB vide (`probability`) se trouve dans `probability_reason`. Le code d'une p-value vide (`p_value`) se trouve dans `p_value_reason`. Lorsqu'une valeur n'est pas vide, son code est `null`.
+- **`--csv`** : Les codes se trouvent dans les deux dernières colonnes, `probability_reason` et `p_value_reason`.
+
+Dans [`ab-tests metrics get`](#ab-tests-metrics-get), chaque période possède ses propres codes. Les marques dans le tableau et les deux colonnes dans `--csv` nécessitent la version CLI 0.54.0 ou ultérieure. Pour connaître votre version, exécutez `adapty --version`.
+
+| Code P2BB | Pourquoi P2BB est vide |
+|---|---|
+| `no_views` | Aucune variante n'a de vues. |
+| `one_viewed_arm` | Une seule variante a des vues, il n'y a donc rien à comparer. Chaque variante a ce code. |
+| `arm_without_views` | Cette variante n'a pas de vues. Adapty ne compare que les variantes ayant des vues. |
+| `payers_exceed_viewers` | Cette variante a plus d'utilisateurs payants que de vues uniques, donc Adapty ne compare pas les variantes. |
+| `other_arm_payers_exceed_viewers` | Une autre variante a plus d'utilisateurs payants que de vues uniques, donc Adapty ne compare pas les variantes. |
+| `calculation_failed` | Le modèle statistique n'a retourné aucun résultat. |
+
+| code p-value | Pourquoi le p-value est vide |
+|---|---|
+| `not_compared` | Adapty ne compare pas les variantes. Le code P2BB indique pourquoi. |
+| `more_than_two_arms` | Le test comporte plus de deux variantes. |
+| `no_conversion_rate` | Adapty ne peut pas calculer le taux de conversion d'achat pour l'une ou les deux variantes. |
+| `same_extreme_rate` | Les deux variantes ont un taux de conversion d'achat de 0 %, ou les deux ont 100 %. |
+
+Adapty peut ajouter des codes. Par défaut, la CLI affiche un code inconnu sous la forme `P2BB not computed (<code>)` ou `p-value not computed (<code>)`. Faites en sorte que vos scripts acceptent les codes absents de ces tables.
 
 ## Arrêter un test \{#stop-a-test\}
 

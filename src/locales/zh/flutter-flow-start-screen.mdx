@@ -1,0 +1,154 @@
+---
+title: "在 Flutter SDK 中打开流程的指定页面"
+description: "使用 Adapty Flutter SDK，打开流程中任意命名页面，或将用户带回其离开用户引导时所在的页面。"
+metadataTitle: "打开流程的指定页面 | Flutter SDK | Adapty 文档"
+---
+
+您的应用可以[从任意屏幕打开流程](flow-start-screen)，而不仅仅是第一个屏幕。例如，当用户点击升级横幅时，应用可以直接跳转到套餐选择屏幕，或者将用户带回他们上次离开用户引导时所在的屏幕。您的应用在创建流程视图时，会将屏幕名称传递给 Adapty SDK。
+
+## 开始之前 \{#before-you-start\}
+
+使用 **Adapty Flutter SDK 4.8.0 或更高版本**。更早的版本会从第一个屏幕打开每个流程。
+
+1. [为应用打开的每个页面起一个描述性名称](flow-start-screen#name-the-screens)，例如 `Plans`。在同一版位的所有流程及 A/B 测试变体中使用相同的名称。
+2. 要恢复用户引导，请在 **Flow settings** 中[开启 **Send screen shown events**](flow-start-screen#turn-on-send-screen-shown-events)。如果您的应用只是将用户直接跳转到某个特定页面，可跳过此步骤。
+3. [发布新版本](builder-save-publish#publish-a-flow)的流程。在 Adapty 添加此功能之前发布的流程版本会从第一个页面开始打开，且不发送任何页面名称。
+
+## 保存每位用户最后查看的屏幕 \{#save-the-last-screen-each-user-saw\}
+
+要将用户直接跳转到特定屏幕（例如套餐选择屏幕），请[将屏幕名称传入 SDK](#pass-the-screen-name-to-the-sdk)。如需恢复用户引导进度，可保存每位用户最后查看的屏幕名称，并在每次屏幕出现时更新该名称。
+
+启用 **Send screen shown events** 后，每当一个屏幕出现时，你的应用就会收到 [自定义动作](flutter-handle-paywall-actions#handle-custom-actions) `adapty_screen_shown`，无需任何点击操作。该动作有一个参数 `screen_name`，以字符串形式保存屏幕名称。请在处理其他自定义动作之前先处理这个动作，这样你为按钮点击编写的代码就不会在每次屏幕出现时都执行。请保存该动作的 `screen_name` 参数，而非 [`flow_screen_showed` 事件](flutter-flow-screen-views) 的 `instanceId`。`instanceId` 是屏幕的 ID，流程无法通过 ID 来打开屏幕。
+
+在示例中，`screenKey` 为用户、流程和 A/B 测试实验变体的每种组合构建一个字符串：每个实验变体可以为其屏幕使用不同的命名方式。由于你的流程事件观察者需要处理所有流程，请将 `screenKey` 定义为一个函数，并使用相同的键来保存和读取名称：
+
+```dart showLineNumbers title="Flutter"
+String screenKey(String placementId, String variationId) =>
+    'lastScreen.$userId.$placementId.$variationId'; // userId: your app's user ID
+```
+
+将以下代码添加到您的流程事件观察者的 `flowViewDidPerformAction` 中。对于其他操作，请调用 `super.flowViewDidPerformAction`：默认实现会关闭流程并打开 URL。该观察者同样会接收 `AdaptyUIFlowPlatformView` 中流程的操作，因此不要为其设置 `onDidPerformAction`。如果设置了，SDK 将不再为该流程打开 URL。
+
+```dart showLineNumbers title="Flutter"
+@override
+void flowViewDidPerformAction(AdaptyUIFlowView view, AdaptyUIAction action) {
+  if (action case CustomAction(action: 'adapty_screen_shown', :final arguments)) {
+    final screenName = arguments?['screen_name'];
+    if (screenName is String) {
+      saveScreenName(screenKey(view.placementId, view.variationId), screenName); // your function, e.g. with shared_preferences
+    }
+    return;
+  }
+  // handle your other custom actions
+  super.flowViewDidPerformAction(view, action); // closes the flow and opens URLs
+}
+```
+
+当用户完成用户引导时，删除应用为其保存的屏幕名称。这样，当应用再次为其打开流程时，会从第一个屏幕开始。例如，在购买成功后删除，或在流程关闭后将用户引导标记为完成时删除：`removeScreenName(screenKey(flow.placement.id, flow.variationId)); // your function`。不要在 `flow_screen_showed` 处理程序中删除：流程会在该事件之后立即发送 `adapty_screen_shown`，届时处理程序会再次保存名称。
+
+## 将页面名称传递给 SDK \{#pass-the-screen-name-to-the-sdk\}
+
+[获取流程](flutter-get-pb-paywalls#fetch-flowpaywall)。然后将流程传递给 `AdaptyUI().createFlowView` 或 `AdaptyUIFlowPlatformView`，并在 `startPayload` 参数中指定页面名称。
+
+### 直接跳转到指定屏幕 \{#take-users-straight-to-a-specific-screen\}
+
+要打开 `Plans` 屏幕，请将 `{'screen_name': 'Plans'}` 作为 `startPayload` 传入。将 `Plans` 替换为[流程与付费墙编辑工具中的屏幕名称](flow-start-screen#copy-a-screen-name)。
+
+### 恢复用户引导 \{#resume-onboarding\}
+
+在创建流程视图之前，从 action handler 中使用 `screenKey` 读取已保存的屏幕名称。将该名称作为 `screen_name` 传入 `startPayload`。如果应用中没有已保存的名称，流程将从第一个屏幕开始打开。
+
+<Tabs>
+<TabItem value="standalone" label="Modal presentation" default>
+
+```dart showLineNumbers title="Flutter"
+try {
+  final savedScreenName = await loadScreenName(screenKey(flow.placement.id, flow.variationId)); // your function, e.g. with shared_preferences
+  final preferredLocales = WidgetsBinding.instance.platformDispatcher.locales
+      .map((locale) => locale.toLanguageTag())
+      .toList();
+
+  final view = await AdaptyUI().createFlowView(
+    flow: flow,
+    preferredLocales: preferredLocales,
+    startPayload: savedScreenName != null ? {'screen_name': savedScreenName} : null,
+  );
+  await view.present();
+} on AdaptyError {
+  // handle the error
+} catch (e) {
+  // handle the error
+}
+```
+
+</TabItem>
+<TabItem value="embedded" label="嵌入到 widget 层级中">
+
+只有在您的应用读取到已保存的名称后，才构建该 widget。已挂载的 widget 会忽略后续的 `startPayload`。在 `initState` 中创建一次 `Future`：在 `build` 中创建的 `Future` 会在每次重建时重新启动。
+
+```dart showLineNumbers title="Flutter"
+class OnboardingScreen extends StatefulWidget {
+  const OnboardingScreen({super.key, required this.flow});
+
+  final AdaptyFlow flow;
+
+  @override
+  State<OnboardingScreen> createState() => _OnboardingScreenState();
+}
+
+class _OnboardingScreenState extends State<OnboardingScreen> {
+  late final Future<String?> _savedScreenName;
+
+  @override
+  void initState() {
+    super.initState();
+    _savedScreenName = loadScreenName(screenKey(widget.flow.placement.id, widget.flow.variationId)); // your function, e.g. with shared_preferences
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<String?>(
+      future: _savedScreenName,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const SizedBox.shrink(); // or your loading view
+        }
+        final savedScreenName = snapshot.data;
+        return AdaptyUIFlowPlatformView(
+          flow: widget.flow,
+          preferredLocales: WidgetsBinding.instance.platformDispatcher.locales
+              .map((locale) => locale.toLanguageTag())
+              .toList(),
+          startPayload: savedScreenName != null ? {'screen_name': savedScreenName} : null,
+        );
+      },
+    );
+  }
+}
+```
+
+要在另一个屏幕上打开流程，请使用不同的 `Key` 重新构建 widget。流程随后会重新开始。
+
+</TabItem>
+</Tabs>
+
+### 在流程打开时设置变量 \{#set-variables-when-the-flow-opens\}
+
+当用户恢复用户引导时，流程不会还原自定义变量或测验答案。要[在流程打开时设置自定义变量](flutter-flow-custom-tags#pass-values-when-the-flow-opens)，请在 `startPayload` 的 `variables` 字段中传入变量名称和对应值。
+
+- 如需携带这些值打开指定页面，请在 `variables` 旁边同时传入 `screen_name`。
+- 如需携带这些值从第一屏开始打开流程，则省略 `screen_name`。
+
+## 验证起始屏幕 \{#verify-the-start-screen\}
+
+<FlowStartScreenFallback />
+
+通过屏幕名称打开流程。如果它在第一屏打开，请确认：
+
+- 应用中的名称与编辑工具中的完全一致。可使用 **Copy name** 进行复制。
+- 命名屏幕后，你已发布新版本的流程。
+- 用户获取的流程或 A/B 测试实验变体中包含该名称的屏幕。
+
+开启 **Send screen shown events** 后，流程打开后的第一个 `adapty_screen_shown` 动作会携带流程打开时所在界面的名称。若要捕获没有任何界面持有的名称，可将其与应用传入的名称进行比对，并记录不匹配的情况。
+
+当流程从较后的屏幕开始时，该屏幕之前的屏幕不会显示，其对应的操作也不会执行。从较后屏幕开始的访问不会计入[流程数据图表](flow-start-screen#how-flow-metrics-count-these-visits)的流程浏览量。在正式发布应用之前，请仔细查看[从较后屏幕开始时有哪些变化](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen)，尤其是当较后的屏幕需要读取早期屏幕的答案或变量时。

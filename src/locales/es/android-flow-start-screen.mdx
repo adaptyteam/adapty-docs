@@ -1,0 +1,168 @@
+---
+title: "Abrir un flow en una pantalla específica en el SDK de Android"
+description: "Abre un flow en cualquiera de sus pantallas con nombre, o devuelve a los usuarios a la pantalla donde dejaron el onboarding, con el SDK de Android de Adapty."
+metadataTitle: "Abrir un flow en una pantalla específica | SDK de Android | Documentación de Adapty"
+---
+
+Tu app puede [abrir un flow en cualquiera de sus pantallas](flow-start-screen), no solo en la primera. Por ejemplo, tu app puede llevar a los usuarios directamente a la pantalla de planes cuando pulsen un banner de mejora, o devolverlos a la pantalla en la que dejaron el onboarding. Tu app pasa el nombre de la pantalla al SDK de Adapty cuando crea la configuración del flow.
+
+## Antes de comenzar \{#before-you-start\}
+
+Usa **Adapty Android SDK 4.8.0 o posterior**. Las versiones anteriores abren cada flow en su primera pantalla.
+
+1. [Dale a cada pantalla que abre tu app un nombre descriptivo](flow-start-screen#name-the-screens), como `Plans`. Usa el mismo nombre en cada flow y variante de prueba A/B del placement.
+2. Para reanudar el onboarding, en **Flow settings**, [activa **Send screen shown events**](flow-start-screen#turn-on-send-screen-shown-events). Omite este paso si tu app solo lleva a los usuarios directamente a una pantalla específica.
+3. [Publica una nueva versión](builder-save-publish#publish-a-flow) del flow. Las versiones del flow que publicaste antes de que Adapty añadiera esta función se abren en la primera pantalla y no envían nombres de pantalla.
+
+## Guardar la última pantalla que vio cada usuario \{#save-the-last-screen-each-user-saw\}
+
+Para llevar a los usuarios directamente a una pantalla concreta, como la pantalla de planes, [pasa su nombre al SDK](#pass-the-screen-name-to-the-sdk). Para retomar el onboarding, guarda el nombre de la última pantalla que vio cada usuario y actualízalo cada vez que aparezca una nueva pantalla.
+
+Con **Send screen shown events** activado, tu app recibe la [acción personalizada](android-handle-paywall-actions#handle-custom-actions) `adapty_screen_shown` cada vez que aparece una pantalla, sin necesidad de ningún toque. Su único argumento, `screen_name`, contiene el nombre de la pantalla como cadena de texto. Gestiona esta acción antes que el resto de tus acciones personalizadas, para que el código que escribiste para los toques de botón no se ejecute en cada pantalla. Guarda el argumento `screen_name` de esta acción, no el `instanceId` del [evento `flow_screen_showed`](android-flow-screen-views). El `instanceId` es el ID de la pantalla, y el flow no puede abrir una pantalla por su ID.
+
+En los ejemplos, `prefs` es el `SharedPreferences` de tu app y `screenKey` es un string que tu app construye para cada combinación de usuario, flow y variante de prueba A/B: cada variante puede nombrar sus pantallas de forma diferente. Constrúyelo cuando obtengas el flow y usa la misma clave para guardar y leer el nombre:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+val screenKey = "lastScreen.$userId.${flow.placement.id}.${flow.variationId}" // userId: your app's user ID
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers title="Java"
+String screenKey = "lastScreen." + userId + "." + flow.getPlacement().getId() + "." + flow.getVariationId(); // userId: your app's user ID
+```
+
+</TabItem>
+</Tabs>
+
+El ejemplo sobreescribe `onActionPerformed` en un listener que extiende `AdaptyFlowDefaultEventListener`. Para cualquier otra acción, llama a `super.onActionPerformed`, que cierra el flow y abre URLs. Si tu listener implementa `AdaptyFlowEventListener` directamente, gestiona `Close` y `OpenUrl` en lugar de la llamada a `super`.
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+override fun onActionPerformed(action: AdaptyUI.Action, context: Context) {
+    if (action is AdaptyUI.Action.Custom && action.customId == "adapty_screen_shown") {
+        val screenName = action.arguments?.get("screen_name") as? String
+        if (screenName != null) {
+            prefs.edit().putString(screenKey, screenName).apply()
+        }
+        return
+    }
+    super.onActionPerformed(action, context)
+}
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers title="Java"
+@Override
+public void onActionPerformed(@NonNull AdaptyUI.Action action, @NonNull Context context) {
+    if (action instanceof AdaptyUI.Action.Custom) {
+        AdaptyUI.Action.Custom customAction = (AdaptyUI.Action.Custom) action;
+        if ("adapty_screen_shown".equals(customAction.getCustomId())) {
+            Map<String, ?> arguments = customAction.getArguments();
+            Object screenName = arguments != null ? arguments.get("screen_name") : null;
+            if (screenName instanceof String) {
+                prefs.edit().putString(screenKey, (String) screenName).apply();
+            }
+            return;
+        }
+    }
+    super.onActionPerformed(action, context);
+}
+```
+
+</TabItem>
+</Tabs>
+
+Cuando el usuario complete el onboarding, elimina el nombre de pantalla que tu app guardó para él. Si tu app vuelve a abrir el flow, empezará desde la primera pantalla. Por ejemplo, elimina el nombre tras una compra exitosa, o cuando tu app marque el onboarding como completado después de cerrar el flow: `prefs.edit().remove(screenKey).apply()`. No lo elimines en tu manejador `flow_screen_showed`: el flow envía `adapty_screen_shown` justo después de ese evento, y tu manejador volvería a guardar el nombre.
+
+## Pasar el nombre de pantalla al SDK \{#pass-the-screen-name-to-the-sdk\}
+
+[Obtén el flow](android-get-pb-paywalls#fetch-flowpaywall). Luego pásalo a `AdaptyUI.getFlowConfiguration`, con el nombre de pantalla en el parámetro `startPayload`. El SDK lee `startPayload` cuando crea la configuración, así que obtén una nueva configuración cada vez que abras el flow.
+
+### Lleva a los usuarios directamente a una pantalla específica \{#take-users-straight-to-a-specific-screen\}
+
+Para abrir la pantalla `Plans`, establece `startPayload` en `mapOf("screen_name" to "Plans")` en Kotlin o `Collections.singletonMap("screen_name", "Plans")` en Java. Sustituye `Plans` por el [nombre de la pantalla del Flow & Paywall Builder](flow-start-screen#copy-a-screen-name).
+
+### Reanudar onboarding \{#resume-onboarding\}
+
+Antes de crear la configuración del flow, lee el nombre de pantalla guardado con `screenKey` desde tu manejador de acciones. Pásalo como `screen_name` en `startPayload`. Si tu app no tiene ningún nombre guardado, el flow se abre en su primera pantalla.
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+val preferredLocales = LocaleListCompat.getAdjustedDefault().toLanguageTags().split(",")
+val startPayload = prefs.getString(screenKey, null)?.let { mapOf("screen_name" to it) }
+
+AdaptyUI.getFlowConfiguration(flow, preferredLocales, startPayload = startPayload) { result ->
+    when (result) {
+        is AdaptyResult.Success -> {
+            val flowConfiguration = result.value
+            // present the flow with flowConfiguration
+        }
+        is AdaptyResult.Error -> {
+            val error = result.error
+            // handle the error
+        }
+    }
+}
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+En Java, pasa los parámetros antes de `startPayload` también: la estrategia de localización, el tiempo límite de carga y `null` para el ID de diseño personalizado.
+
+```java showLineNumbers title="Java"
+List<String> preferredLocales =
+    Arrays.asList(LocaleListCompat.getAdjustedDefault().toLanguageTags().split(","));
+String screenName = prefs.getString(screenKey, null);
+Map<String, Object> startPayload =
+    screenName != null ? Collections.singletonMap("screen_name", screenName) : null;
+
+AdaptyUI.getFlowConfiguration(flow, preferredLocales, AdaptyUiLocalizationStrategy.Auto,
+        TimeInterval.seconds(5), null, startPayload, result -> {
+    if (result instanceof AdaptyResult.Success) {
+        AdaptyUI.FlowConfiguration flowConfiguration =
+          ((AdaptyResult.Success<AdaptyUI.FlowConfiguration>) result).getValue();
+        // present the flow with flowConfiguration
+    } else if (result instanceof AdaptyResult.Error) {
+        AdaptyError error = ((AdaptyResult.Error) result).getError();
+        // handle the error
+    }
+});
+```
+
+</TabItem>
+</Tabs>
+
+Para [mostrar el flow](android-present-paywalls), usa `flowConfiguration`.
+
+### Establecer variables al abrir el flow \{#set-variables-when-the-flow-opens\}
+
+Cuando los usuarios reanudan el onboarding, el flow no restaura las variables personalizadas ni las respuestas del cuestionario. Para [establecer variables personalizadas al abrir el flow](android-flow-custom-tags#pass-values-when-the-flow-opens), pasa sus nombres y valores en `variables` dentro de `startPayload`.
+
+- Para abrir una pantalla específica con esos valores, incluye `screen_name` junto con `variables`.
+- Para abrir el flow en su primera pantalla con esos valores, omite `screen_name`.
+
+## Verifica la pantalla de inicio \{#verify-the-start-screen\}
+
+<FlowStartScreenFallback />
+
+Abre el flow con el nombre de pantalla. Si se abre en su primera pantalla, asegúrate de que:
+
+- El nombre en tu app coincide exactamente con el del builder. Cópialo con **Copy name**.
+- Publicaste una nueva versión del flow después de nombrar la pantalla.
+- El flow o la variante de la prueba A/B que recibe el usuario tiene una pantalla con ese nombre.
+
+Con **Send screen shown events** activado, la primera acción `adapty_screen_shown` tras abrir el flow tiene el nombre de la pantalla en la que se abrió. Para detectar un nombre que ninguna pantalla tenga, compáralo con el nombre que tu app pasó y registra cualquier discrepancia.
+
+Cuando el flow se abre en una pantalla posterior, las pantallas anteriores no aparecen y sus acciones no se ejecutan. Las visitas que comienzan en una pantalla posterior no añaden ninguna visualización del flow a las [métricas del flow](flow-start-screen#how-flow-metrics-count-these-visits). Antes de lanzar la app, revisa [qué cambia cuando el flow se abre en una pantalla posterior](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen), especialmente si las pantallas posteriores leen respuestas o variables de las anteriores.

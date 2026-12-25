@@ -1,0 +1,168 @@
+---
+title: "Android SDK'da belirli bir ekranda flow açma"
+description: "Adapty Android SDK ile bir flow'u adlandırılmış ekranlarından herhangi birinde açın veya kullanıcıları onboarding'i bıraktıkları ekrana döndürün."
+metadataTitle: "Belirli bir ekranda flow açma | Android SDK | Adapty Dokümanları"
+---
+
+Uygulamanız bir flow'u [yalnızca ilk ekranda değil, herhangi bir ekranda açabilir](flow-start-screen). Örneğin, kullanıcılar bir yükseltme banner'ına dokunduğunda uygulamanız onları doğrudan planlar ekranına götürebilir ya da kullanıcıları onboarding'i bıraktıkları ekrana geri döndürebilir. Uygulamanız, flow yapılandırmasını oluştururken ekran adını Adapty SDK'ya iletir.
+
+## Başlamadan önce \{#before-you-start\}
+
+**Adapty Android SDK 4.8.0 veya sonraki bir sürümünü** kullanın. Önceki sürümler her flow'u ilk ekranından açar.
+
+1. [Uygulamanızın açtığı her ekrana açıklayıcı bir ad verin](flow-start-screen#name-the-screens); örneğin `Plans`. Aynı adı placement'ın her flow'unda ve A/B testi varyantında kullanın.
+2. Onboarding'i kaldığı yerden devam ettirmek için **Flow settings** bölümünde [**Send screen shown events** seçeneğini açın](flow-start-screen#turn-on-send-screen-shown-events). Uygulamanız kullanıcıları yalnızca belirli bir ekrana yönlendiriyorsa bu adımı atlayın.
+3. Flow'un [yeni bir versiyonunu yayınlayın](builder-save-publish#publish-a-flow). Adapty bu özelliği eklemeden önce yayınladığınız flow versiyonları ilk ekranda açılır ve herhangi bir ekran adı göndermez.
+
+## Her kullanıcının gördüğü son ekranı kaydet \{#save-the-last-screen-each-user-saw\}
+
+Kullanıcıları doğrudan belirli bir ekrana, örneğin planlar ekranına yönlendirmek için [ekran adını SDK'ya aktarın](#pass-the-screen-name-to-the-sdk). Onboarding'i kaldığı yerden devam ettirmek için her kullanıcının gördüğü son ekranın adını kaydedin ve bir ekran her göründüğünde bu adı güncelleyin.
+
+**Send screen shown events** açıkken, uygulamanız her ekran göründüğünde bir dokunuş olmaksızın [`adapty_screen_shown`](android-handle-paywall-actions#handle-custom-actions) özel eylemini alır. Bu eylemin tek argümanı olan `screen_name`, ekran adını bir string olarak tutar. Bu eylemi diğer özel eylemlerinizden önce işleyin; böylece buton dokunuşları için yazdığınız kod her ekranda çalışmaz. Bu eylemin `screen_name` argümanını kaydedin; [`flow_screen_showed` olayının](android-flow-screen-views) `instanceId`'sini değil. `instanceId` ekranın kimliğidir ve flow bir ekranı kimliğiyle açamaz.
+
+Örneklerde, `prefs` uygulamanızın `SharedPreferences` nesnesidir; `screenKey` ise uygulamanızın her kullanıcı, flow ve A/B testi varyasyonu kombinasyonu için oluşturduğu bir string'dir: her varyasyon ekranlarını farklı adlandırabilir. Flow'u çekerken bu key'i oluşturun ve adı kaydetmek ile okumak için aynı key'i kullanın:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+val screenKey = "lastScreen.$userId.${flow.placement.id}.${flow.variationId}" // userId: your app's user ID
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers title="Java"
+String screenKey = "lastScreen." + userId + "." + flow.getPlacement().getId() + "." + flow.getVariationId(); // userId: your app's user ID
+```
+
+</TabItem>
+</Tabs>
+
+Bu örnek, `AdaptyFlowDefaultEventListener`'ı genişleten bir listener içinde `onActionPerformed`'ı override eder. Diğer tüm eylemler için `super.onActionPerformed`'ı çağırır; bu da flow'u kapatır ve URL'leri açar. Listener'ınız `AdaptyFlowEventListener`'ı doğrudan uyguluyorsa, `super` çağrısı yerine `Close` ve `OpenUrl`'yi kendiniz ele alın.
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+override fun onActionPerformed(action: AdaptyUI.Action, context: Context) {
+    if (action is AdaptyUI.Action.Custom && action.customId == "adapty_screen_shown") {
+        val screenName = action.arguments?.get("screen_name") as? String
+        if (screenName != null) {
+            prefs.edit().putString(screenKey, screenName).apply()
+        }
+        return
+    }
+    super.onActionPerformed(action, context)
+}
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers title="Java"
+@Override
+public void onActionPerformed(@NonNull AdaptyUI.Action action, @NonNull Context context) {
+    if (action instanceof AdaptyUI.Action.Custom) {
+        AdaptyUI.Action.Custom customAction = (AdaptyUI.Action.Custom) action;
+        if ("adapty_screen_shown".equals(customAction.getCustomId())) {
+            Map<String, ?> arguments = customAction.getArguments();
+            Object screenName = arguments != null ? arguments.get("screen_name") : null;
+            if (screenName instanceof String) {
+                prefs.edit().putString(screenKey, (String) screenName).apply();
+            }
+            return;
+        }
+    }
+    super.onActionPerformed(action, context);
+}
+```
+
+</TabItem>
+</Tabs>
+
+Kullanıcı onboarding'i tamamladığında, uygulamanızın onlar için kaydettiği ekran adını silin. Uygulamanız flow'u tekrar açarsa, ilk ekrandan başlar. Örneğin, başarılı bir satın alma işleminin ardından ya da flow kapandıktan sonra uygulamanız onboarding'i tamamlandı olarak işaretlediğinde adı silin: `prefs.edit().remove(screenKey).apply()`. `flow_screen_showed` işleyicinizde silmeyin: flow, o olayın hemen ardından `adapty_screen_shown` gönderir ve işleyiciniz adı tekrar kaydeder.
+
+## Ekran adını SDK'ya aktarın \{#pass-the-screen-name-to-the-sdk\}
+
+[Flow'u alın](android-get-pb-paywalls#fetch-flowpaywall). Ardından flow'u `AdaptyUI.getFlowConfiguration`'a aktarın ve `startPayload` parametresine ekran adını girin. SDK, yapılandırmayı oluştururken `startPayload`'ı okur; bu nedenle flow'u her açtığınızda yeni bir yapılandırma alın.
+
+### Kullanıcıları doğrudan belirli bir ekrana yönlendirin \{#take-users-straight-to-a-specific-screen\}
+
+`Plans` ekranını açmak için Kotlin'de `startPayload` değerini `mapOf("screen_name" to "Plans")` olarak, Java'da ise `Collections.singletonMap("screen_name", "Plans")` olarak ayarlayın. `Plans` yerine [Flow & Paywall Builder'daki ekran adını](flow-start-screen#copy-a-screen-name) kullanın.
+
+### Onboarding'i sürdürme \{#resume-onboarding\}
+
+Flow konfigürasyonunu oluşturmadan önce, action handler'ınızdan `screenKey` ile kaydedilen ekran adını okuyun. Adı `startPayload` içindeki `screen_name` olarak geçirin. Uygulamanızda kayıtlı bir ad yoksa flow ilk ekranında açılır.
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+val preferredLocales = LocaleListCompat.getAdjustedDefault().toLanguageTags().split(",")
+val startPayload = prefs.getString(screenKey, null)?.let { mapOf("screen_name" to it) }
+
+AdaptyUI.getFlowConfiguration(flow, preferredLocales, startPayload = startPayload) { result ->
+    when (result) {
+        is AdaptyResult.Success -> {
+            val flowConfiguration = result.value
+            // present the flow with flowConfiguration
+        }
+        is AdaptyResult.Error -> {
+            val error = result.error
+            // handle the error
+        }
+    }
+}
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+Java'da, `startPayload` öncesindeki parametreleri de geçirin: yerelleştirme stratejisi, yükleme zaman aşımı ve özel düzen ID'si için `null`.
+
+```java showLineNumbers title="Java"
+List<String> preferredLocales =
+    Arrays.asList(LocaleListCompat.getAdjustedDefault().toLanguageTags().split(","));
+String screenName = prefs.getString(screenKey, null);
+Map<String, Object> startPayload =
+    screenName != null ? Collections.singletonMap("screen_name", screenName) : null;
+
+AdaptyUI.getFlowConfiguration(flow, preferredLocales, AdaptyUiLocalizationStrategy.Auto,
+        TimeInterval.seconds(5), null, startPayload, result -> {
+    if (result instanceof AdaptyResult.Success) {
+        AdaptyUI.FlowConfiguration flowConfiguration =
+          ((AdaptyResult.Success<AdaptyUI.FlowConfiguration>) result).getValue();
+        // present the flow with flowConfiguration
+    } else if (result instanceof AdaptyResult.Error) {
+        AdaptyError error = ((AdaptyResult.Error) result).getError();
+        // handle the error
+    }
+});
+```
+
+</TabItem>
+</Tabs>
+
+Flow'u [sunmak için](android-present-paywalls) `flowConfiguration` kullanın.
+
+### Flow açılırken değişkenleri ayarlama \{#set-variables-when-the-flow-opens\}
+
+Kullanıcılar onboarding'e devam ettiğinde, flow özel değişkenleri veya quiz yanıtlarını geri yüklemez. [Flow açılırken özel değişkenleri ayarlamak](android-flow-custom-tags#pass-values-when-the-flow-opens) için adlarını ve değerlerini `startPayload` içindeki `variables` altında geçirin.
+
+- Bu değerlerle belirli bir ekranı açmak için `variables` ile birlikte `screen_name` ekleyin.
+- Bu değerlerle flow'u ilk ekranında açmak için `screen_name` öğesini atlayın.
+
+## Başlangıç ekranını doğrulayın \{#verify-the-start-screen\}
+
+<FlowStartScreenFallback />
+
+Flow'u ekran adıyla açın. İlk ekranında açılıyorsa şunları kontrol edin:
+
+- Uygulamanızdaki ad, builder'daki adla tam olarak eşleşmelidir. **Copy name** ile kopyalayın.
+- Ekranı adlandırdıktan sonra yeni bir flow versiyonu yayımladığınızdan emin olun.
+- Kullanıcının aldığı flow veya A/B testi varyantının bu ada sahip bir ekranı olduğunu doğrulayın.
+
+**Send screen shown events** açık olduğunda, flow açıldıktan sonra gelen ilk `adapty_screen_shown` aksiyonu, flow'un açıldığı ekranın adını taşır. Hiçbir ekranın sahip olmadığı bir adı yakalamak için bunu uygulamanızın geçirdiği adla karşılaştırın ve eşleşmeme durumunu kaydedin.
+
+Flow daha sonraki bir ekranda açıldığında, önceki ekranlar görünmez ve bunlara ait eylemler çalışmaz. Daha sonraki bir ekranda başlayan ziyaretler, [flow metriklerine](flow-start-screen#how-flow-metrics-count-these-visits) herhangi bir flow görüntülemesi eklemez. Uygulamayı yayına almadan önce, özellikle sonraki ekranlar önceki yanıtları veya değişkenleri okuyorsa, [flow daha sonraki bir ekranda açıldığında nelerin değiştiğini](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen) gözden geçirin.

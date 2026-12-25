@@ -1,0 +1,195 @@
+---
+title: "Leer perfiles de usuario desde la CLI"
+description: "Lee los perfiles de los usuarios de tu app desde el terminal con la CLI de Adapty: encuentra un perfil por ID exacto o email, lista los perfiles más recientes y consulta el estado de suscripción, niveles de acceso, atributos personalizados, atribución e historial de eventos de un perfil."
+metadataTitle: "Perfiles en la CLI para desarrolladores | Documentación de Adapty"
+---
+
+La CLI de Adapty lee los [perfiles](profiles-crm) de los usuarios de tu app desde el terminal, bajo el tema `adapty profiles`. Con ella puedes:
+
+- Encuentra un perfil por su ID de perfil, ID de usuario, email o ID de transacción de la store.
+- Lista los perfiles más recientes de una app, o solo los perfiles de determinados países.
+- Lee un perfil: su estado de suscripción, niveles de acceso, atributos personalizados, atribución, IDs de integración y eventos más recientes.
+
+Úsalo para que un agente de IA averigüe por qué un usuario no tiene acceso, o para ver el perfil de un usuario de prueba después de una compra de prueba. Los comandos leen los perfiles que muestra la sección **Profiles** del dashboard. La salida difiere del dashboard en los [datos personales](#personal-data), el número de [eventos](#events) y los [países](#countries). Los comandos solo leen: no modifican un perfil.
+
+## Antes de empezar \{#before-you-start\}
+
+El tema `profiles` usa la misma instalación e inicio de sesión que el resto de la CLI. Si aún no lo has configurado, sigue los pasos 1 y 2 de la [guía de inicio rápido](developer-cli-quickstart). El tema requiere la versión 0.55.0 o posterior de la CLI. Para ver tu versión, ejecuta `adapty --version`. Para actualizar la CLI, ejecuta `npm i -g adapty@latest`.
+
+Cada comando requiere el UUID de la app en `--app`. Para encontrarlo, ejecuta:
+
+```bash
+adapty apps list
+```
+
+## Buscar un perfil \{#find-a-profile\}
+
+```bash
+adapty profiles search --app <app-id> --query user@example.com
+```
+
+`--query` acepta un único valor exacto. Adapty lo prueba como ID de perfil, luego como ID de usuario del cliente, correo electrónico e ID de transacción del store. El primer resultado que coincida es el que se devuelve. El ID de usuario del cliente, el correo electrónico y el ID de transacción del store distinguen entre mayúsculas y minúsculas. Las coincidencias parciales no se tienen en cuenta.
+
+El resultado es un perfil o ninguno. Si dos perfiles tienen el mismo email, el resultado muestra uno de ellos. La búsqueda no encuentra perfiles eliminados. Cuando ningún perfil coincide, la CLI muestra `No profile matches the query exactly.`
+
+El resultado muestra los campos de una [lista de perfiles](#list-profiles). Para leer el perfil completo, ejecuta `profiles get` con el ID de perfil del resultado.
+
+## Listar perfiles \{#list-profiles\}
+
+```bash
+adapty profiles list --app <app-id>
+```
+
+La lista muestra los perfiles más recientes primero, una página por cada comando. Una página tiene 20 perfiles por defecto, y `--page-size` establece entre 1 y 100. `--page` selecciona la página.
+
+Un perfil nuevo puede aparecer en la lista con un pequeño retraso. Para leerlo de inmediato, usa `profiles search` o `profiles get`.
+
+La lista excluye los perfiles eliminados, por lo que una página puede tener menos perfiles de los indicados en `--page-size`, o ninguno, antes de llegar al final de la lista. La lista termina en una página vacía con un total de 0.
+
+La tabla muestra el ID de perfil, el ID de usuario del cliente, el correo electrónico, el país por IP, el estado de la suscripción y la fecha de creación de cada perfil. Con `--json`, cada perfil también incluye estos campos:
+
+- `phone_number`, `first_name`, `last_name`, `gender`, `birthday`, `idfa` e `advertising_id`.
+- `store_country`.
+- `install_date` y `updated_at`.
+- `total_revenue_usd`, `promotional_offer_used` e `introductory_offer_used`.
+- `subscription`: el `state`, el `name` del producto, su `price_usd` y `expires_at`.
+
+Para listar solo los perfiles de determinados países, añade `--country` con un código ISO 3166-1 alfa-2 en mayúsculas, como `US`. Repite el flag para más países:
+
+```bash
+adapty profiles list --app <app-id> --country US --country DE
+```
+
+El filtro coincide con el país de la store del perfil. Si el perfil no tiene país de store, el filtro coincide con su país por IP. Por eso `--country US` puede mostrar un perfil con un `ip_country` diferente. Después de que cambie el país de un perfil, el filtro puede seguir coincidiendo con el país anterior durante algún tiempo.
+
+Adapty rechazará un valor que no sea un código de país, así como un código en minúsculas, con el error `invalid_value`.
+
+:::warning
+Con `--country`, el recuento total y el número de páginas cuenta todos los perfiles de la aplicación, no solo los perfiles de esos países. Para leer todos los perfiles de esos países, lee las páginas una a una hasta que una página vacía tenga un recuento total de 0.
+:::
+
+## Leer un perfil \{#read-a-profile\}
+
+Especifica el perfil con el ID de perfil de Adapty en `--profile` o con tu propio ID de usuario en `--customer-user-id`, no ambos:
+
+```bash
+adapty profiles get --app <app-id> --customer-user-id <user-id>
+```
+
+El perfil tiene los campos de la [lista de perfiles](#list-profiles) y estos campos adicionales:
+
+| Campo | Valor |
+|---|---|
+| `access_levels` | Los [niveles de acceso](access-level) del perfil en tres listas: `own` (propios), `inherited` (heredados de un perfil padre) y `shared` (compartidos con otro perfil). Cada nivel de acceso tiene su `profile_paid_access_level_id`, `paid_access_level_id`, `title`, `activated_at` y `expires_at`. `profile_paid_access_level_id` es el ID de este nivel de acceso en este perfil, y `paid_access_level_id` es el ID del nivel de acceso en la app. Un `expires_at` con valor `null` significa acceso de por vida. Las listas también incluyen los niveles de acceso que han finalizado: un nivel de acceso con `expires_at` en el pasado no otorga acceso. Un nivel de acceso heredado añade `parent_profile_id`, que puede ser `null`, y uno compartido añade `receiver_profile_id`. |
+| `subscription_commitment` | El compromiso de la suscripción: `will_renew`, `billing_period_number`, `total_billing_periods` y `expires_at`. `null` cuando el perfil no tiene ninguno. |
+| `custom_attributes` | Los [atributos personalizados](setting-user-attributes#custom-user-attributes) del perfil, cada uno con su `name` y `value`. |
+| `attribution` | La atribución de la instalación, como la fuente, el canal y la campaña. `null` cuando el perfil no tiene ninguna. |
+| `integration_ids` | Los IDs del perfil en las integraciones, como `appsflyer_id` o `amplitude_user_id`. |
+| `device` | El `os`, `device`, `app_build`, `app_version` y `adapty_sdk_version` del perfil. |
+| `is_test_user` | `true` cuando el perfil es un usuario de prueba. |
+| `events` | Los [eventos](events) más recientes del perfil, del más nuevo al más antiguo. |
+
+Sin `--json`, el CLI muestra los campos como líneas y los eventos como una tabla: la hora, el tipo de evento, el producto de la store y el ID de transacción. Un campo sin valor no se muestra.
+
+### Eventos \{#events\}
+
+El perfil muestra los 100 eventos más recientes por defecto. Para obtener un número diferente de eventos, usa `--events-limit` con un valor entre 1 y 1000:
+
+```bash
+adapty profiles get --app <app-id> --profile <profile-id> --events-limit 10
+```
+
+La salida no indica si el perfil tiene más eventos que el límite. Los eventos también incluyen las transacciones de moneda virtual del perfil.
+
+## Datos personales \{#personal-data\}
+
+De forma predeterminada, Adapty oculta los datos personales del perfil. Estos campos aparecen como `null` en la salida:
+
+- `email`, `phone_number`, `first_name`, `last_name` y `birthday`.
+- `idfa` y `advertising_id`.
+- Cada valor de `integration_ids`, solo en la salida de `profiles get`.
+
+La salida no indica cuáles valores `null` están ocultos y cuáles están vacíos. Para mostrar los valores, añade `--show-personal-data`:
+
+```bash
+adapty profiles get --app <app-id> --customer-user-id <user-id> --show-personal-data
+```
+
+Los atributos personalizados y la atribución se muestran siempre. Usa `--show-personal-data` solo cuando la tarea requiera los datos personales.
+
+## Países \{#countries\}
+
+`ip_country` y `store_country` son códigos ISO 3166-1 alpha-2, como `US`. Estos son los códigos que acepta `--country`. El dashboard muestra los nombres de los países.
+
+## Límites de tasa \{#rate-limits\}
+
+Adapty limita el número de llamadas para cada app:
+
+| Comando | Llamadas en 10 segundos por app |
+|---|---|
+| `profiles get` | 10 |
+| `profiles list` | 25 |
+| `profiles search` | 25 |
+
+`profiles get` con `--profile` y con `--customer-user-id` comparten un mismo límite. `profiles list` y `profiles search` tienen un límite cada uno. Adapty también limita las llamadas del conjunto de todas las apps. Si se supera un límite, Adapty responde con el error `throttled` e indica el tiempo de espera. La CLI espera ese tiempo y reintenta el comando hasta 3 veces en total.
+
+## Errores \{#errors\}
+
+| Código de salida | Causa | Qué hacer |
+|---|---|---|
+| 2 | La CLI rechazó la entrada antes de enviar nada: un flag, o se proporcionaron ambos o ninguno de `--profile` y `--customer-user-id`. | Corrige lo que indica el error. |
+| 3 | No has iniciado sesión, o tu sesión no tiene acceso a la app. | Inicia sesión con `adapty auth login` y encuentra el ID de la app en `adapty apps list`. |
+| 4 | Adapty rechazó la solicitud. El error indica el motivo, y `--json` muestra el estado HTTP y el `error_code`. | Consulta [Mensajes de Adapty](#messages-from-adapty). |
+| 5 | La CLI no pudo conectar con Adapty. | Comprueba que tienes conexión a internet. |
+
+### Mensajes de Adapty
+
+Con `--json`, el error devuelve el `error_code`:
+
+| `error_code` | Causa | Qué hacer |
+|---|---|---|
+| `profile_does_not_exist` | La app no tiene ningún perfil con este ID de perfil o ID de usuario cliente. Un perfil de otra app y un perfil eliminado devuelven el mismo error. | Comprueba que el ID sea correcto y que el perfil pertenezca a la app indicada en `--app`. |
+| `invalid_value` | Un valor no es válido: un código de país en `--country`, o un ID de usuario cliente como `null` o `0`. | Corrige el valor que indica el error. |
+| `throttled` | El comando ha superado su [límite de frecuencia](#rate-limits) tras 3 intentos. | Espera y vuelve a ejecutar el comando. |
+
+Adapty también rechaza `--events-limit` fuera del rango de 1 a 1000, y `--page-size` fuera del rango de 1 a 100, con código de salida 4.
+
+## Referencia de comandos \{#command-reference\}
+
+Todos los comandos aceptan `--app`, el UUID de la app obtenido con `adapty apps list`, y `--show-personal-data`, que muestra los [datos personales](#personal-data).
+
+### `profiles search`
+
+| Flag | Required | Description |
+|---|---|---|
+| `--query` | Sí | Un ID de perfil exacto, ID de usuario del cliente, correo electrónico o ID de transacción de la store. |
+
+### `profiles list`
+
+| Flag | Requerido | Descripción |
+|---|---|---|
+| `--country` | No | Solo los perfiles con este país de store, o con este país de IP cuando un perfil no tiene país de store. Código ISO 3166-1 alfa-2 en mayúsculas. Repite el flag para más países. |
+| `--page` | No | Número de página. Por defecto: 1. |
+| `--page-size` | No | Perfiles por página, de 1 a 100. Por defecto: 20. |
+
+### `profiles get`
+
+| Flag | Obligatorio | Descripción |
+|---|---|---|
+| `--profile` | Uno de los dos | El ID de perfil de Adapty del usuario. |
+| `--customer-user-id` | Uno de los dos | Tu propio ID del usuario. |
+| `--events-limit` | No | El número de los eventos más recientes, de 1 a 1000. Valor predeterminado: 100. |
+
+## Trabajar desde un asistente de IA \{#work-from-an-ai-assistant\}
+
+El [servidor MCP de Adapty](adapty-mcp) ofrece las mismas lecturas que las herramientas `profiles_search`, `profiles_list` y `profiles_get`. Las herramientas toman los valores de los indicadores del comando en `query`, `countries`, `page`, `page_size`, `profile_id`, `customer_user_id`, `events_limit` y `show_personal_data`. Funcionan igual que los comandos, con estas diferencias:
+
+- **Countries**: `profiles_list` toma los códigos de país como lista en `countries`, por ejemplo `["US", "DE"]`.
+- **Personal data**: El asistente solicita los datos personales solo cuando tu solicitud los necesite.
+- **Throttling**: Tras un error `throttled`, las herramientas no reintentan la llamada. El error indica cuánto tiempo hay que esperar.
+
+## ¿Qué es lo siguiente? \{#whats-next\}
+
+- [Perfiles/CRM](profiles-crm) — los mismos perfiles en el dashboard.
+- [Cómo funcionan los perfiles](how-profiles-work) — cómo Adapty crea y vincula perfiles.
+- [Gestionar monedas virtuales desde la CLI](developer-cli-virtual-currencies#read-the-balances-of-a-user) — consulta los saldos y las transacciones de crédito de un perfil.

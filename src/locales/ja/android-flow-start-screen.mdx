@@ -1,0 +1,168 @@
+---
+title: "Android SDKで特定の画面からフローを開く"
+description: "Adapty Android SDKを使って、フロー内の任意の名前付き画面を開く、またはオンボーディングを離れた画面にユーザーを戻す方法を説明します。"
+metadataTitle: "特定の画面からフローを開く | Android SDK | Adapty ドキュメント"
+---
+
+あなたのアプリは、[フローの任意の画面から開始する](flow-start-screen)ことができます。最初の画面に限りません。たとえば、アップグレードバナーをタップしたユーザーをプラン画面に直接移動させたり、オンボーディングを中断した画面にユーザーを戻したりすることができます。アプリはフロー設定を作成する際に、画面名を Adapty SDK に渡します。
+
+## 始める前に \{#before-you-start\}
+
+**Adapty Android SDK 4.8.0 以降**をご使用ください。それより古いバージョンでは、すべてのフローが最初の画面から開きます。
+
+1. [アプリが開く各画面にわかりやすい名前を付けます](flow-start-screen#name-the-screens)（例：`Plans`）。プレースメントのすべてのフローおよび A/B テストのバリアントで同じ名前を使用してください。
+2. オンボーディングを再開するには、**Flow settings** で[**Send screen shown events** をオンにします](flow-start-screen#turn-on-send-screen-shown-events)。アプリが特定の画面に直接遷移するだけの場合は、このステップをスキップしてください。
+3. フローの[新しいバージョンを公開します](builder-save-publish#publish-a-flow)。この機能が追加される前に公開したフローのバージョンは、最初の画面で開き、画面名も送信されません。
+
+## 各ユーザーが最後に見たスクリーンを保存する \{#save-the-last-screen-each-user-saw\}
+
+特定のスクリーン（プランスクリーンなど）にユーザーを直接移動させるには、[そのスクリーン名をSDKに渡します](#pass-the-screen-name-to-the-sdk)。オンボーディングを再開するには、各ユーザーが最後に見たスクリーン名を保存し、スクリーンが表示されるたびに更新します。
+
+**Send screen shown events** をオンにすると、画面が表示されるたびにタップ操作なしで[カスタムアクション](android-handle-paywall-actions#handle-custom-actions) `adapty_screen_shown` がアプリに届きます。引数は `screen_name` のみで、画面名が文字列として格納されています。このアクションは他のカスタムアクションより前に処理してください。そうしないと、ボタンタップ用に書いたコードが画面表示のたびに実行されてしまいます。保存するのは [`flow_screen_showed` イベント](android-flow-screen-views)の `instanceId` ではなく、このアクションの `screen_name` 引数です。`instanceId` は画面のIDであり、フローはIDによって画面を開くことができません。
+
+この例では、`prefs` はアプリの `SharedPreferences`、`screenKey` はユーザー、フロー、A/B テストのバリアントの組み合わせごとにアプリが生成する文字列です。バリアントごとに画面名を異なる名前にすることができます。フローを取得するときに生成し、同じキーを使って名前を保存・読み取ってください。
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+val screenKey = "lastScreen.$userId.${flow.placement.id}.${flow.variationId}" // userId: your app's user ID
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers title="Java"
+String screenKey = "lastScreen." + userId + "." + flow.getPlacement().getId() + "." + flow.getVariationId(); // userId: your app's user ID
+```
+
+</TabItem>
+</Tabs>
+
+この例では、`AdaptyFlowDefaultEventListener` を継承したリスナーで `onActionPerformed` をオーバーライドしています。その他のアクションに対しては `super.onActionPerformed` を呼び出すことで、フローを閉じてURLを開きます。リスナーが `AdaptyFlowEventListener` を直接実装している場合は、`super` の呼び出しの代わりに `Close` と `OpenUrl` を自分で処理してください。
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+override fun onActionPerformed(action: AdaptyUI.Action, context: Context) {
+    if (action is AdaptyUI.Action.Custom && action.customId == "adapty_screen_shown") {
+        val screenName = action.arguments?.get("screen_name") as? String
+        if (screenName != null) {
+            prefs.edit().putString(screenKey, screenName).apply()
+        }
+        return
+    }
+    super.onActionPerformed(action, context)
+}
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers title="Java"
+@Override
+public void onActionPerformed(@NonNull AdaptyUI.Action action, @NonNull Context context) {
+    if (action instanceof AdaptyUI.Action.Custom) {
+        AdaptyUI.Action.Custom customAction = (AdaptyUI.Action.Custom) action;
+        if ("adapty_screen_shown".equals(customAction.getCustomId())) {
+            Map<String, ?> arguments = customAction.getArguments();
+            Object screenName = arguments != null ? arguments.get("screen_name") : null;
+            if (screenName instanceof String) {
+                prefs.edit().putString(screenKey, (String) screenName).apply();
+            }
+            return;
+        }
+    }
+    super.onActionPerformed(action, context);
+}
+```
+
+</TabItem>
+</Tabs>
+
+ユーザーがオンボーディングを完了したら、アプリが保存した画面名を削除してください。再度フローを開くと、最初の画面から始まります。たとえば、購入が成功した後や、フローが閉じられた後にアプリがオンボーディング完了とマークする際に削除します: `prefs.edit().remove(screenKey).apply()`。`flow_screen_showed` ハンドラー内では削除しないでください。フローはそのイベントの直後に `adapty_screen_shown` を送信し、ハンドラーが再び画面名を保存してしまいます。
+
+## 画面名をSDKに渡す \{#pass-the-screen-name-to-the-sdk\}
+
+[フローを取得します](android-get-pb-paywalls#fetch-flowpaywall)。次に、`startPayload` パラメーターに画面名を指定して、フローを `AdaptyUI.getFlowConfiguration` に渡します。SDKは設定を作成する際に `startPayload` を読み取るため、フローを開くたびに新しい設定を取得してください。
+
+### 特定の画面に直接遷移させる \{#take-users-straight-to-a-specific-screen\}
+
+`Plans` 画面を開くには、Kotlin では `startPayload` に `mapOf("screen_name" to "Plans")` を、Java では `Collections.singletonMap("screen_name", "Plans")` を設定します。`Plans` の部分は [Flow & ペイウォールビルダーの画面名](flow-start-screen#copy-a-screen-name)に置き換えてください。
+
+### オンボーディングを再開する \{#resume-onboarding\}
+
+フロー設定を作成する前に、アクションハンドラーから `screenKey` を使って保存済みのスクリーン名を読み込んでください。その名前を `startPayload` の `screen_name` として渡します。保存済みのスクリーン名がない場合、フローは最初のスクリーンから開きます。
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+val preferredLocales = LocaleListCompat.getAdjustedDefault().toLanguageTags().split(",")
+val startPayload = prefs.getString(screenKey, null)?.let { mapOf("screen_name" to it) }
+
+AdaptyUI.getFlowConfiguration(flow, preferredLocales, startPayload = startPayload) { result ->
+    when (result) {
+        is AdaptyResult.Success -> {
+            val flowConfiguration = result.value
+            // present the flow with flowConfiguration
+        }
+        is AdaptyResult.Error -> {
+            val error = result.error
+            // handle the error
+        }
+    }
+}
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+Javaでは、`startPayload`の前にパラメーターを渡します：ローカライゼーション戦略、ロードタイムアウト、カスタムレイアウトIDには`null`を指定します。
+
+```java showLineNumbers title="Java"
+List<String> preferredLocales =
+    Arrays.asList(LocaleListCompat.getAdjustedDefault().toLanguageTags().split(","));
+String screenName = prefs.getString(screenKey, null);
+Map<String, Object> startPayload =
+    screenName != null ? Collections.singletonMap("screen_name", screenName) : null;
+
+AdaptyUI.getFlowConfiguration(flow, preferredLocales, AdaptyUiLocalizationStrategy.Auto,
+        TimeInterval.seconds(5), null, startPayload, result -> {
+    if (result instanceof AdaptyResult.Success) {
+        AdaptyUI.FlowConfiguration flowConfiguration =
+          ((AdaptyResult.Success<AdaptyUI.FlowConfiguration>) result).getValue();
+        // present the flow with flowConfiguration
+    } else if (result instanceof AdaptyResult.Error) {
+        AdaptyError error = ((AdaptyResult.Error) result).getError();
+        // handle the error
+    }
+});
+```
+
+</TabItem>
+</Tabs>
+
+フローを[表示する](android-present-paywalls)には、`flowConfiguration` を使用します。
+
+### フローが開いたときに変数を設定する \{#set-variables-when-the-flow-opens\}
+
+ユーザーがオンボーディングを再開すると、フローはカスタム変数やクイズの回答を復元しません。[フローが開いたときにカスタム変数を設定する](android-flow-custom-tags#pass-values-when-the-flow-opens)には、`startPayload` の `variables` にそれらの名前と値を渡してください。
+
+- これらの値で特定の画面を開くには、`variables` と一緒に `screen_name` を指定します。
+- これらの値でフローを最初の画面から開くには、`screen_name` を省略します。
+
+## スタート画面を確認する \{#verify-the-start-screen\}
+
+<FlowStartScreenFallback />
+
+画面名を使ってフローを開きます。最初の画面から開かれる場合は、以下を確認してください。
+
+- アプリ内の名前がビルダーと完全に一致していること。**Copy name** でコピーしてください。
+- 画面に名前を付けた後、新しいフローバージョンを公開していること。
+- ユーザーに表示されるフローまたは A/B テストのバリアントに、その名前の画面が含まれていること。
+
+**Send screen shown events** がオンの場合、フローが開いた後の最初の `adapty_screen_shown` アクションには、フローが開いた画面の名前が含まれます。どの画面にも一致しない名前をキャッチするには、アプリが渡した名前と比較して、不一致をログに記録してください。
+
+フローが後のスクリーンから開いた場合、それより前のスクリーンは表示されず、それらのアクションも実行されません。後のスクリーンから始まったビジットは、[フロー指標](flow-start-screen#how-flow-metrics-count-these-visits)にフローのビューとして記録されません。アプリをリリースする前に、後のスクリーンがそれより前の回答や変数を参照している場合は特に、[フローが後のスクリーンから開く際の変更点](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen)を確認してください。

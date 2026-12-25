@@ -46,7 +46,7 @@ The dashboard links into this zone's articles 11 times.
 |---|---|---|---|---|
 | event-feed | — | support, analyst | 1 | tutorial |
 | how-profiles-work | — | support, analyst | 6 | tutorial |
-| profiles-crm | entry | support, analyst | 9 | tutorial |
+| profiles-crm | entry | support, analyst | 10 | tutorial |
 | segments | — | support, analyst | 9 | tutorial |
 | sharing-paid-access-between-user-accounts | — | support, analyst | 6 | tutorial |
 <!-- /mill:auto -->
@@ -94,6 +94,13 @@ Five articles, so rows name article ids directly. Corpus-wide synonyms (profile 
 | "who sees this paywall", "target this group with a paywall or A/B test" | Split: defining the group is `segments`; wiring it to a placement or A/B test as an audience is `placements-and-audiences`. Tickets phrased as targeting usually need both, and the segment side is the one people skip. |
 
 ## Gaps and misses
+
+- **A cancelled 12-month commitment has a state only in the open profile** (dashboard and backend code, 2026-12-22). The
+  profile shows **Commitment cancelled**, while the **State** column of the Profiles list and the segment attribute keep
+  **Subscribed** as long as monthly payments remain. Don't add the state to the shared `SubscriptionState` table: that
+  table also serves segments. The **Access level** card shows **Commitment** ("Payment 3 of 12") and **Commitment ends**,
+  which becomes **Charges continue until** after a cancellation. The number restarts with each new commitment, so it isn't
+  the number of payments the user ever made. `app-store-12-month-commitment` owns the labels.
 
 
 - **Device filter lists unseen iOS models (2026-11-10, confirmed by product).** For iOS apps the
