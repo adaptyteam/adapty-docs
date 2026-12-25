@@ -1,0 +1,237 @@
+---
+title: "Phát hoạt ảnh Rive trên màn hình flow"
+description: "Phát hoạt ảnh Rive mà ứng dụng tải xuống từ một địa chỉ trong flow, với hình ảnh tĩnh trong khi tệp đang tải."
+metadataTitle: "Phát hoạt ảnh Rive trên màn hình flow | Capacitor SDK | Tài liệu Adapty"
+---
+
+<CustomElementRiveIntro />
+
+## Trước khi bắt đầu \{#before-you-start\}
+
+- Cập nhật ứng dụng lên Adapty Capacitor SDK 4.4 trở lên. Các phiên bản SDK cũ hơn sẽ hiển thị [nội dung dự phòng](flow-custom-elements#set-fallback-content) cho mọi phần tử tùy chỉnh.
+- Thiết lập ứng dụng để [tải](capacitor-get-pb-paywalls) và [hiển thị](capacitor-present-paywalls) các flow.
+- Thiết lập code native của ứng dụng cho các phần tử tùy chỉnh, như trong [hướng dẫn Capacitor](capacitor-flow-custom-elements#before-you-start).
+- Trên iOS, thêm Rive runtime vào ứng dụng dưới dạng Swift package. Trong Xcode, mở `ios/App/App.xcodeproj`, chọn **File** > **Add Package Dependencies**, và nhập `https://github.com/rive-app/rive-ios.git`. Thêm product `RiveRuntime` vào target `App`. Không thêm package vào `CapApp-SPM/Package.swift`: Capacitor CLI quản lý file này và sẽ ghi đè các thay đổi của bạn. Code trong hướng dẫn này đã được kiểm tra với phiên bản 6.32.1 của runtime. Code sử dụng legacy API của runtime (`RiveViewModel`), vì API mới của runtime chỉ phát state machine, trong khi hướng dẫn này cũng phát animation theo tên. Phiên bản 6.32.1 đánh dấu legacy API là deprecated, do đó Xcode sẽ hiển thị cảnh báo deprecation. Các cảnh báo này không làm gián đoạn quá trình build.
+- Trên Android, [thêm thư viện Adapty UI](capacitor-flow-custom-elements#add-the-adapty-ui-library) vào app module. Với ứng dụng dùng Capacitor 8, hãy [thêm Kotlin](capacitor-flow-custom-elements#add-kotlin). Capacitor 9 build code Kotlin mà không cần Kotlin plugin. Animation view trong hướng dẫn này là một Android `View`, nên không cần thiết lập Jetpack Compose.
+- Trên Android, thêm Rive runtime vào dependencies của app module từ `app.rive:rive-android`:
+
+  ```groovy showLineNumbers title="android/app/build.gradle"
+  dependencies {
+      implementation 'app.rive:rive-android:11.17.2'
+  }
+  ```
+
+  Code trong recipe này đã được kiểm tra với phiên bản 11.17.2 của runtime. Phiên bản này yêu cầu `compileSdk` 36 trở lên và Android Gradle plugin 8.9.1 trở lên. Code sử dụng `RiveAnimationView` vì API mới của runtime chỉ hoạt động với Jetpack Compose, còn view trong recipe này là Android `View` cũng hoạt động được từ Java. Phiên bản 11.17.2 đánh dấu `RiveAnimationView` là deprecated, vì vậy quá trình build sẽ hiển thị các cảnh báo deprecation.
+
+<CustomElementRiveAnimationFile />
+
+## 1. Thêm custom element vào màn hình \{#1-add-the-custom-element-to-the-screen\}
+
+<CustomElementRiveBuilderSetup />
+
+## 2. Tạo animation view \{#2-create-the-animation-view\}
+
+Tạo một native view cho từng nền tảng: SwiftUI view cho iOS, và Android `View` cho Android.
+
+<CustomElementRiveView />
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+Thêm một file Swift chứa view vào target `App` trong Xcode:
+
+```swift showLineNumbers title="Swift"
+
+struct RiveAnimationView: View {
+    let context: AdaptyUICustomElementContext
+
+    @State private var animation: RiveViewModel?
+
+    var body: some View {
+        // Text Payload item url: the address of the .riv file
+        let url = text("url")
+
+        ZStack {
+            if let animation {
+                animation.view()
+            } else {
+                // Image Payload item poster: a still picture until the file loads, and when it fails
+                context.imageView("poster")?.scaledToFit()
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity) // the poster takes the place of the animation
+        .task(id: url) {
+            // Text Payload items artboard and animation: empty for the defaults of the file
+            animation = try? await load(url, artboard: text("artboard"), animation: text("animation"))
+        }
+    }
+
+    @MainActor
+    private func load(_ address: String, artboard: String, animation: String) async throws -> RiveViewModel {
+        guard let url = URL(string: address) else { throw URLError(.badURL) }
+        let (data, response) = try await URLSession.shared.data(from: url) // downloads off the main thread
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+
+        let model = RiveModel(riveFile: try RiveFile(data: data, loadCdn: true))
+        // verify the names here: a wrong name throws, and the poster stays
+        if artboard.isEmpty {
+            try model.setArtboard()
+        } else {
+            try model.setArtboard(artboard)
+        }
+        if !animation.isEmpty {
+            try model.setAnimation(animation)
+        } else if (try? model.setStateMachine()) == nil {
+            // no state machine: the first animation. Throws when the artboard has none, and the poster stays
+            try model.setAnimation()
+        }
+        return RiveViewModel(
+            model,
+            animationName: animation.isEmpty ? nil : animation,
+            artboardName: artboard.isEmpty ? nil : artboard
+        )
+    }
+
+    private func text(_ name: String) -> String {
+        guard let text = context.attributedString(name) else { return "" }
+        return String(text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+Thêm một file Kotlin chứa view vào thư mục của `MainActivity.java`. Bắt đầu file bằng dòng `package` của `MainActivity.java`:
+
+```kotlin showLineNumbers title="Kotlin"
+
+class RiveAnimationLayout(
+    context: Context,
+    elementContext: AdaptyCustomElementContext,
+) : FrameLayout(context) {
+    // Image Payload item poster: a still picture that shows until the animation is ready
+    private val poster: View? = elementContext.imageView(context, "poster")
+    private var url = ""
+
+    init {
+        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+        poster?.let { addView(it, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)) }
+    }
+
+    // the SDK calls update for a new view, and again each time a value that update reads changes
+    fun update(elementContext: AdaptyCustomElementContext) {
+        // Text Payload items url, artboard, and animation
+        val newUrl = elementContext.text("url")?.toString()?.trim().orEmpty()
+        if (newUrl == url) return
+        url = newUrl
+        val artboard = elementContext.text("artboard")?.toString()?.trim()?.ifEmpty { null }
+        val animation = elementContext.text("animation")?.toString()?.trim()?.ifEmpty { null }
+
+        thread {
+            val file = try {
+                val connection = URL(newUrl).openConnection()
+                connection.connectTimeout = 15_000 // without timeouts, a stalled download never ends
+                connection.readTimeout = 15_000
+                connection.getInputStream().use { it.readBytes() }
+            } catch (e: IOException) {
+                return@thread // no file: the poster stays
+            }
+            post { if (newUrl == url) play(file, artboard, animation) }
+        }
+    }
+
+    private fun play(file: ByteArray, artboard: String?, animation: String?) {
+        val riveView = RiveAnimationView(context, null)
+        try {
+            // no artboard name: the default artboard. No animation name: its first animation and its first state machine
+            riveView.setRiveBytes(file, artboardName = artboard, animationName = animation)
+        } catch (e: RiveException) {
+            return // not a Rive file, or no artboard or animation with this name: the poster stays
+        }
+        removeAllViews()
+        addView(riveView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+}
+```
+
+Phương thức `imageView` của context custom element trả về một view kéo dài poster theo kích thước của custom element. Vì lý do này, một custom element có poster cần có chiều rộng **Fixed** và chiều cao **Fixed**, như trong [bước 1](#1-add-the-custom-element-to-the-screen).
+
+</TabItem>
+</Tabs>
+
+## 3. Khớp view với custom element \{#match-the-view-to-the-custom-element\}
+
+Trong [resolver toàn ứng dụng](capacitor-flow-custom-elements#pass-the-resolver-to-the-sdk) của từng nền tảng, hãy trả về animation view cho Type `rive_animation`. Resolver không đọc ID, vì vậy cùng một đoạn code view sẽ phát animation cho mọi custom element `rive_animation`, mỗi element dùng file từ Payload của chính nó. Các dòng được tô sáng cho thấy những gì cần thêm vào. Nếu ứng dụng của bạn chưa có [resolver](capacitor-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) toàn ứng dụng nào, hãy sao chép toàn bộ đoạn code:
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+```swift showLineNumbers title="Swift" {11-12}
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        switch type {
+        case "rive_animation":
+            return AnyView(RiveAnimationView(context: context))
+        // the other cases of your resolver
+        default:
+            return nil // another custom element: show the fallback
+        }
+    }
+}
+```
+
+Trong `AppDelegate.swift`, import `AdaptyUI` và thiết lập resolver khi khởi chạy:
+
+```swift showLineNumbers title="ios/App/App/AppDelegate.swift"
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+```kotlin showLineNumbers title="Kotlin" {7-10}
+
+class CustomElementsResolver : AdaptyCustomElementsResolver {
+    override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
+        when (type) {
+            "rive_animation" -> AdaptyCustomElementContent.view(
+                factory = { context, elementContext -> RiveAnimationLayout(context, elementContext) },
+                update = { view, elementContext -> (view as RiveAnimationLayout).update(elementContext) },
+            )
+            // the other Types of your resolver
+            else -> null
+        }
+}
+```
+
+Hàm `factory` tạo view, và hàm `update` truyền context của custom element vào view.
+
+Nếu ứng dụng của bạn chưa có subclass `Application`, hãy [tạo một subclass và đăng ký nó trong manifest](capacitor-flow-custom-elements#pass-the-resolver-to-the-sdk). Trong subclass `Application` của bạn, chẳng hạn `MainApplication`, hãy import `app.rive.runtime.kotlin.core.Rive` và `com.adapty.ui.AdaptyUI`. Trong `onCreate`, đặt resolver. Trong cùng phương thức đó, khởi động Rive runtime để nó sẵn sàng trước khi view animation đầu tiên xuất hiện:
+
+```kotlin showLineNumbers title="MainApplication.kt"
+Rive.init(this) // start the Rive runtime before the first animation view
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+Nếu bạn đã sao chép toàn bộ resolver từ hướng dẫn này, hãy dùng `CustomElementsResolver()`: resolver này không nhận tham số. Nếu bạn chỉ thêm các dòng được đánh dấu vào resolver từ hướng dẫn Capacitor, hãy giữ nguyên `CustomElementsResolver(this)`: resolver đó nhận một tham số `Context`.
+
+</TabItem>
+</Tabs>
+
+## 4. Kiểm tra trên thiết bị \{#test-on-a-device\}
+
+<CustomElementRiveTest />
+
+Thực hiện các bước này trên thiết bị iOS và thiết bị Android: mỗi nền tảng có code giao diện riêng.
+
+Để tìm hiểu lý do tại sao paywall dự phòng hiển thị thay vì animation, hãy làm theo hướng dẫn trong phần [Kiểm tra trên thiết bị](capacitor-flow-custom-elements#test-on-a-device) của hướng dẫn Capacitor.
+
+## Yêu cầu và giới hạn \{#requirements-and-limitations\}
+
+<CustomElementRiveNotes />

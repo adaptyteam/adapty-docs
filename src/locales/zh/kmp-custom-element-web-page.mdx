@@ -1,0 +1,417 @@
+---
+title: "在流程屏幕上展示网页"
+description: "在流程屏幕的 Web 视图中展示您网站的页面（例如问卷），并在页面与流程之间交换数据。"
+metadataTitle: "在流程屏幕上展示网页 | Kotlin Multiplatform SDK | Adapty 文档"
+---
+
+<CustomElementWebPageIntro />
+
+## 开始之前 \{#before-you-start\}
+
+- 将您的应用更新至 Adapty Kotlin Multiplatform SDK 4.4 或更高版本。早期 SDK 版本会为每个自定义元素显示[备用内容](flow-custom-elements#set-fallback-content)。
+- 设置您的应用以[获取](kmp-get-pb-paywalls)和[展示](kmp-present-paywalls)流程。
+- 按照 [Kotlin Multiplatform 指南](kmp-flow-custom-elements#before-you-start)为应用的原生代码配置自定义元素。
+- 在 iOS 上，[将 AdaptySDK-iOS Swift package 添加](kmp-flow-custom-elements#set-up-your-ios-project)到您的应用目标。
+- 在 Android 上，[将 Adapty UI 库添加](kmp-flow-custom-elements#add-the-adapty-ui-library)到 `androidMain` 依赖项中。本示例中的网页视图是 Android `View`，因此无需配置 Jetpack Compose。
+- 请使用 `https://` 地址加载页面。若要加载 `http://` 地址，您的应用在 iOS 上需要配置 App Transport Security 例外；在 Android 上，需要在清单文件的 `<application>` 元素中添加 `android:usesCleartextTraffic="true"` 属性，或配置网络安全设置。
+
+## 1. 准备网页 \{#prepare-the-web-page\}
+
+<CustomElementWebPagePage />
+
+## 2. 在编辑工具中设置变量 \{#2-set-up-the-variables-in-the-builder\}
+
+<CustomElementWebPageVariables />
+
+## 3. 设置自定义元素 \{#3-set-up-the-custom-element\}
+
+<CustomElementWebPageBuilderSetup />
+
+## 4. 创建网页视图 \{#4-create-the-web-page-view\}
+
+要显示该页面，需要为每个平台创建原生视图：iOS 使用封装了 `WKWebView` 的 SwiftUI 视图，Android 使用包含 `WebView` 的 Android `View`。
+
+<CustomElementWebPageView />
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+在 Xcode 中将 Swift 文件添加到你的 app target（例如 `iosApp`）：
+
+```swift showLineNumbers title="Swift"
+
+struct WebPageView: View {
+    let context: AdaptyUICustomElementContext
+
+    @State private var state = WebPageContainer.LoadState.loading
+    @State private var attempt = 0 // Try again adds 1 to load the page again
+
+    var body: some View {
+        // Text Payload item values: the names that the page reads, such as focus
+        let names = text("values").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+        var values: [String: String] = [:]
+        for name in names {
+            // the equation focus <-> workout_focus: the current value of the workout_focus variable
+            values[name] = context.variableValue(String.self, byKey: name)
+        }
+
+        return ZStack {
+            WebPageContainer(
+                url: URL(string: text("url")), // Text Payload item url: the address of the page
+                attempt: attempt,
+                values: values,
+                state: $state,
+                send: { message in context.sendMessage(message) } // such as ["focus": "cardio"]
+            )
+            .opacity(state == .loaded ? 1 : 0)
+
+            switch state {
+            case .loading:
+                ProgressView()
+            case .failed:
+                VStack(spacing: 12) {
+                    Text("Couldn't load the page")
+                    Button("Try again") {
+                        state = .loading
+                        attempt += 1
+                    }
+                }
+            case .loaded:
+                EmptyView()
+            }
+        }
+    }
+
+    private func text(_ name: String) -> String {
+        guard let text = context.attributedString(name) else { return "" }
+        return String(text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+private struct WebPageContainer: UIViewRepresentable {
+    enum LoadState { case loading, loaded, failed }
+
+    let url: URL?
+    let attempt: Int
+    let values: [String: String]
+    @Binding var state: LoadState
+    let send: ([String: String]) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        // the page calls window.webkit.messageHandlers.flowBridge.postMessage(json)
+        configuration.userContentController.add(context.coordinator, name: "flowBridge")
+        let webView = WKWebView(frame: .zero, configuration: configuration)
+        webView.navigationDelegate = context.coordinator
+        return webView
+    }
+
+    // SwiftUI calls this method each time a flow value changes
+    func updateUIView(_ webView: WKWebView, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.page = self
+        if coordinator.loadedURL != url || coordinator.loadedAttempt != attempt {
+            // a new address, or Try again: load the page
+            coordinator.loadedURL = url
+            coordinator.loadedAttempt = attempt
+            if let url {
+                webView.load(URLRequest(url: url))
+            } else {
+                DispatchQueue.main.async { state = .failed } // no address in the Payload
+            }
+        } else if state == .loaded {
+            coordinator.sendValues(to: webView)
+        }
+    }
+
+    static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
+        // the view left the screen: stop the messages of the page
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: "flowBridge")
+    }
+
+    final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+        var page: WebPageContainer
+        var loadedURL: URL?
+        var loadedAttempt = -1
+        private var sentValues: [String: String]?
+
+        init(_ page: WebPageContainer) {
+            self.page = page
+        }
+
+        // give the current flow values to the page, unless the page already has them
+        func sendValues(to webView: WKWebView) {
+            guard page.values != sentValues, let json = try? JSONEncoder().encode(page.values) else { return }
+            sentValues = page.values
+            let script = "window.onFlowValues && window.onFlowValues(\(String(decoding: json, as: UTF8.self)))"
+            webView.evaluateJavaScript(script, completionHandler: nil)
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            page.state = .loaded
+            sentValues = nil // a new page has no values yet
+            sendValues(to: webView)
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            fail(error)
+        }
+
+        func webView(
+            _ webView: WKWebView,
+            didFailProvisionalNavigation navigation: WKNavigation!,
+            withError error: Error
+        ) {
+            fail(error)
+        }
+
+        // an HTTP error of the page, such as 404
+        func webView(
+            _ webView: WKWebView,
+            decidePolicyFor response: WKNavigationResponse,
+            decisionHandler: @escaping @MainActor @Sendable (WKNavigationResponsePolicy) -> Void
+        ) {
+            let status = (response.response as? HTTPURLResponse)?.statusCode ?? 200
+            if response.isForMainFrame, status >= 400 {
+                page.state = .failed
+                decisionHandler(.cancel)
+            } else {
+                decisionHandler(.allow)
+            }
+        }
+
+        // a message from the page: a JSON object of names and string values
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard message.frameInfo.isMainFrame,
+                  let json = message.body as? String,
+                  let values = try? JSONDecoder().decode([String: String].self, from: Data(json.utf8))
+            else { return }
+            page.send(values)
+        }
+
+        private func fail(_ error: Error) {
+            // a load that another load replaced is not an error
+            guard (error as NSError).code != NSURLErrorCancelled else { return }
+            page.state = .failed
+        }
+    }
+}
+```
+
+该视图从自定义元素上下文中读取 Payload 项目和流程值，详见[从流程中读取值](ios-flow-custom-elements#read-values-from-the-flow)。它通过上下文的 `sendMessage(_:)` 方法将页面值发送至流程，详见[向流程发送值](ios-flow-custom-elements#send-values-to-the-flow)。
+
+Web 视图不显示导航按钮。如果您的页面链接到其他页面，请在每个目标页面上添加返回链接。另一种方案是将 Web 视图的 `allowsBackForwardNavigationGestures` 属性设置为 `true`，这样用户就可以通过滑动手势返回。用于打开其他应用的链接（如 `mailto:` 或 `tel:` 链接）在 Web 视图中无效。在新标签页中打开的链接（`target="_blank"`）同样无效。请删除这些链接，或将其改为在同一标签页中打开。
+
+加载指示器和错误信息的颜色取自系统主题。在深色模式下，它们呈浅色，因此在浅色流程界面上用户无法看到它们。如果你的流程界面在深色模式下保持浅色，请在 `WebPageView` 的 `ZStack` 上添加 `.environment(\.colorScheme, .light)` 修饰符。
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+将包含视图的 Kotlin 文件添加到引入 Adapty SDK 的模块（例如 `composeApp`）的 `androidMain` 源集中。文件开头使用与该源集中其他 Kotlin 文件相同的 `package` 行：
+
+```kotlin showLineNumbers title="Kotlin"
+
+@SuppressLint("SetJavaScriptEnabled")
+class WebPageLayout(context: Context) : FrameLayout(context) {
+    private val webView = WebView(context)
+    private val progress = ProgressBar(context)
+    private val error = LinearLayout(context)
+
+    private var elementContext: AdaptyCustomElementContext? = null
+    private var url: String? = null // no address until the first update
+    private var values = "{}" // the flow values that the page reads, as JSON
+    private var sentValues: String? = null
+    private var loaded = false
+    private var failed = false
+
+    init {
+        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+        addView(webView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(progress, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        error.orientation = LinearLayout.VERTICAL
+        error.gravity = Gravity.CENTER
+        error.addView(TextView(context).apply { text = "Couldn't load the page" })
+        error.addView(Button(context).apply {
+            text = "Try again"
+            isAllCaps = false
+            setOnClickListener { load() }
+        })
+        addView(error, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+
+        webView.settings.javaScriptEnabled = true
+        webView.settings.domStorageEnabled = true // localStorage and sessionStorage, as in WKWebView
+        // the page calls flowBridge.postMessage(json)
+        webView.addJavascriptInterface(this, "flowBridge")
+        webView.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String) {
+                loaded = !failed
+                show(if (failed) error else webView)
+                sentValues = null // a new page has no values yet
+                sendValues()
+            }
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (request.isForMainFrame) failed = true // no network, or a wrong address
+            }
+
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                if (request.isForMainFrame) failed = true // the server returned an error, such as 404
+            }
+        }
+        show(progress)
+    }
+
+    // the SDK calls update for a new view, and again each time a value that update reads changes
+    fun update(elementContext: AdaptyCustomElementContext) {
+        this.elementContext = elementContext
+        // Text Payload item url: the address of the page
+        val newUrl = elementContext.text("url")?.toString()?.trim().orEmpty()
+        if (newUrl != url) {
+            url = newUrl
+            load()
+        }
+        // Text Payload item values: the names that the page reads, such as focus in focus <-> workout_focus
+        val names = elementContext.text("values")?.split(",").orEmpty().map { it.trim() }
+        val json = JSONObject()
+        for (name in names) {
+            elementContext.binding(name, String::class.java)?.let { json.put(name, it) }
+        }
+        values = json.toString()
+        sendValues()
+    }
+
+    // the web view calls this method on a background thread
+    @JavascriptInterface
+    fun postMessage(message: String) {
+        val values = mutableMapOf<String, String>()
+        try {
+            val json = JSONObject(message)
+            for (name in json.keys()) {
+                values[name] = json.get(name) as? String ?: return // not a string: ignore the message
+            }
+        } catch (e: JSONException) {
+            return // not a JSON object: ignore the message
+        }
+        // the equations focus <-> workout_focus and page_action = action write these values
+        post { elementContext?.send(values) }
+    }
+
+    private fun load() {
+        val address = url.orEmpty()
+        loaded = false
+        failed = false
+        if (address.isEmpty()) {
+            show(error) // no address in the Payload
+            return
+        }
+        show(progress)
+        webView.loadUrl(address)
+    }
+
+    private fun sendValues() {
+        if (!loaded || values == sentValues) return
+        sentValues = values
+        webView.evaluateJavascript("window.onFlowValues && window.onFlowValues($values)", null)
+    }
+
+    private fun show(view: View) {
+        for (child in listOf(webView, progress, error)) {
+            child.visibility = if (child === view) VISIBLE else INVISIBLE
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        // the custom element left the screen: release the web view
+        webView.destroy()
+        super.onDetachedFromWindow()
+    }
+}
+```
+
+`update` 方法从自定义元素上下文中读取 Payload 项和流程值，详见[从流程中读取值](android-flow-custom-elements#read-values-from-the-flow)。视图通过上下文的 `send` 方法将页面值发送到流程，详见[向流程发送值](android-flow-custom-elements#send-values-to-the-flow)。Web 视图在后台线程上调用 `postMessage`，因此 `postMessage` 将值传递到主线程，视图再在主线程上将其发送到流程。
+
+Web 视图不显示导航按钮，系统返回按钮也无法打开上一页。如果你的页面包含指向其他页面的链接，请为每个目标页面添加返回链接。用于打开其他应用的链接（例如 `mailto:` 或 `tel:` 链接）在 Web 视图中无法使用：用户会看到"无法加载页面"的提示。请从页面中删除这些链接。
+
+</TabItem>
+</Tabs>
+
+## 5. 将视图与自定义元素匹配 \{#match-the-view-to-the-custom-element\}
+
+在各平台的[全局解析器](kmp-flow-custom-elements#pass-the-resolver-to-the-sdk)中，为 `web_page` 类型返回对应的网页视图。解析器不读取 ID，因此同一份视图代码会渲染每个 `web_page` 自定义元素，每个元素使用自身 Payload 中的地址。高亮行为需要新增的内容。如果你的应用尚未配置全局[解析器](kmp-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views)，可直接复制完整代码：
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+```swift showLineNumbers title="Swift" {11-12}
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        switch type {
+        case "web_page":
+            return AnyView(WebPageView(context: context))
+        // the other cases of your resolver
+        default:
+            return nil // another custom element: show the fallback
+        }
+    }
+}
+```
+
+如果你的应用没有 `AppDelegate`，请[添加一个并将其连接到应用](kmp-flow-custom-elements#pass-the-resolver-to-the-sdk)。在 iOS 应用入口文件 `iOSApp.swift` 中，导入 `AdaptyUI` 并在启动时设置解析器：
+
+```swift showLineNumbers title="iosApp/iosApp/iOSApp.swift"
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+```kotlin showLineNumbers title="Kotlin" {7-10}
+
+class CustomElementsResolver : AdaptyCustomElementsResolver {
+    override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
+        when (type) {
+            "web_page" -> AdaptyCustomElementContent.view(
+                factory = { context, _ -> WebPageLayout(context) },
+                update = { view, elementContext -> (view as WebPageLayout).update(elementContext) },
+            )
+            // the other Types of your resolver
+            else -> null
+        }
+}
+```
+
+`factory` 函数负责创建视图，`update` 函数则将自定义元素的上下文传递给视图。
+
+如果你的应用没有 `Application` 子类，请[创建一个并在 manifest 中注册](kmp-flow-custom-elements#pass-the-resolver-to-the-sdk)。在你的 `Application` 子类（如 `MainApplication`）中，导入 `com.adapty.ui.AdaptyUI` 并在 `onCreate` 中设置解析器：
+
+```kotlin showLineNumbers title="MainApplication.kt"
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+如果你复制了此示例的完整 resolver，请使用 `CustomElementsResolver()` 进行设置：该 resolver 不需要任何参数。如果你是在 Kotlin Multiplatform 指南的 resolver 基础上添加了高亮行，请保留 `CustomElementsResolver(this)`：该 resolver 需要传入一个 `Context`。
+
+在具有独立 Android 应用模块（例如 `androidApp`）的项目中，`Application` 类无法使用 Adapty UI 库。请在添加 Adapty SDK 的模块（例如 `shared`）的 [`registerCustomElements` 函数](kmp-flow-custom-elements#android)中设置解析器。如果你复制了本示例的完整解析器，请在该函数中调用 `AdaptyUI.setCustomElementsResolver(CustomElementsResolver())`。
+
+</TabItem>
+</Tabs>
+
+## 6. 在设备上测试 \{#test-on-a-device\}
+
+<CustomElementWebPageTest />
+
+在 iOS 设备和 Android 设备上分别执行以下步骤：每个平台都有各自的视图代码。
+
+如需了解为何显示备用内容而非页面，请参照 Kotlin Multiplatform 指南中[在设备上测试](kmp-flow-custom-elements#test-on-a-device)部分的说明。如果页面中的某个值未能更改变量，请在 Xcode 控制台或 Logcat 中排查原因。可参考 [iOS](ios-flow-custom-elements#test-on-a-device) 和 [Android](android-flow-custom-elements#test-on-a-device) 指南。
+
+要在 iOS 上查看页面的控制台，请在调试版本中将 `webView.isInspectable = true`（iOS 16.4 及更高版本），然后在 Safari 的 Web Inspector 中打开该页面。在 Android 上，请在调试版本中调用 `WebView.setWebContentsDebuggingEnabled(true)`，然后在 Chrome 中打开 `chrome://inspect`。
+
+## 要求与限制 \{#requirements-and-limitations\}
+
+<CustomElementWebPageNotes />

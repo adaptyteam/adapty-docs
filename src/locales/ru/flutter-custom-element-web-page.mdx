@@ -1,0 +1,418 @@
+---
+title: "Показать веб-страницу на экране флоу"
+description: "Отображение страницы вашего сайта, например квиза, в веб-вью на экране флоу, а также обмен значениями между страницей и флоу."
+metadataTitle: "Показать веб-страницу на экране флоу | Flutter SDK | Документация Adapty"
+---
+
+<CustomElementWebPageIntro />
+
+## Прежде чем начать \{#before-you-start\}
+
+- Обновите приложение до Adapty Flutter SDK 4.4 или новее. В более ранних версиях SDK для каждого кастомного элемента отображается [резервный контент](flow-custom-elements#set-fallback-content).
+- Настройте приложение для [получения](flutter-get-pb-paywalls) и [отображения](flutter-present-paywalls) флоу.
+- Настройте нативный код приложения для кастомных элементов, как описано в [гайде для Flutter](flutter-flow-custom-elements#before-you-start).
+- На Android [добавьте библиотеку Adapty UI](flutter-flow-custom-elements#add-the-adapty-ui-library) в модуль приложения. Веб-страница в этом рецепте является Android `View`, поэтому настройка Jetpack Compose не требуется.
+- Используйте адрес `https://` для страницы. Для загрузки адреса `http://` на iOS приложению нужно исключение App Transport Security. На Android приложению нужен атрибут `android:usesCleartextTraffic="true"` в элементе `<application>` манифеста или конфигурация сетевой безопасности.
+
+## 1. Подготовьте веб-страницу \{#prepare-the-web-page\}
+
+<CustomElementWebPagePage />
+
+## 2. Настройте переменные в билдере \{#2-set-up-the-variables-in-the-builder\}
+
+<CustomElementWebPageVariables />
+
+## 3. Настройте пользовательский элемент \{#set-up-the-custom-element\}
+
+<CustomElementWebPageBuilderSetup />
+
+## 4. Создайте представление веб-страницы \{#4-create-the-web-page-view\}
+
+Чтобы отобразить страницу, создайте нативное представление для каждой платформы: SwiftUI-представление, оборачивающее `WKWebView` для iOS, и Android `View`, содержащее `WebView` для Android.
+
+Вы не можете использовать виджет веб-представления из Dart-кода, например `webview_flutter`: кастомный элемент отображает только нативные представления iOS и Android.
+
+<CustomElementWebPageView />
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+Добавьте Swift-файл с представлением в таргет `Runner` в Xcode:
+
+```swift showLineNumbers title="Swift"
+
+struct WebPageView: View {
+    let context: AdaptyUICustomElementContext
+
+    @State private var state = WebPageContainer.LoadState.loading
+    @State private var attempt = 0 // Try again adds 1 to load the page again
+
+    var body: some View {
+        // Text Payload item values: the names that the page reads, such as focus
+        let names = text("values").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+        var values: [String: String] = [:]
+        for name in names {
+            // the equation focus <-> workout_focus: the current value of the workout_focus variable
+            values[name] = context.variableValue(String.self, byKey: name)
+        }
+
+        return ZStack {
+            WebPageContainer(
+                url: URL(string: text("url")), // Text Payload item url: the address of the page
+                attempt: attempt,
+                values: values,
+                state: $state,
+                send: { message in context.sendMessage(message) } // such as ["focus": "cardio"]
+            )
+            .opacity(state == .loaded ? 1 : 0)
+
+            switch state {
+            case .loading:
+                ProgressView()
+            case .failed:
+                VStack(spacing: 12) {
+                    Text("Couldn't load the page")
+                    Button("Try again") {
+                        state = .loading
+                        attempt += 1
+                    }
+                }
+            case .loaded:
+                EmptyView()
+            }
+        }
+    }
+
+    private func text(_ name: String) -> String {
+        guard let text = context.attributedString(name) else { return "" }
+        return String(text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+private struct WebPageContainer: UIViewRepresentable {
+    enum LoadState { case loading, loaded, failed }
+
+    let url: URL?
+    let attempt: Int
+    let values: [String: String]
+    @Binding var state: LoadState
+    let send: ([String: String]) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        // the page calls window.webkit.messageHandlers.flowBridge.postMessage(json)
+        configuration.userContentController.add(context.coordinator, name: "flowBridge")
+        let webView = WKWebView(frame: .zero, configuration: configuration)
+        webView.navigationDelegate = context.coordinator
+        return webView
+    }
+
+    // SwiftUI calls this method each time a flow value changes
+    func updateUIView(_ webView: WKWebView, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.page = self
+        if coordinator.loadedURL != url || coordinator.loadedAttempt != attempt {
+            // a new address, or Try again: load the page
+            coordinator.loadedURL = url
+            coordinator.loadedAttempt = attempt
+            if let url {
+                webView.load(URLRequest(url: url))
+            } else {
+                DispatchQueue.main.async { state = .failed } // no address in the Payload
+            }
+        } else if state == .loaded {
+            coordinator.sendValues(to: webView)
+        }
+    }
+
+    static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
+        // the view left the screen: stop the messages of the page
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: "flowBridge")
+    }
+
+    final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+        var page: WebPageContainer
+        var loadedURL: URL?
+        var loadedAttempt = -1
+        private var sentValues: [String: String]?
+
+        init(_ page: WebPageContainer) {
+            self.page = page
+        }
+
+        // give the current flow values to the page, unless the page already has them
+        func sendValues(to webView: WKWebView) {
+            guard page.values != sentValues, let json = try? JSONEncoder().encode(page.values) else { return }
+            sentValues = page.values
+            let script = "window.onFlowValues && window.onFlowValues(\(String(decoding: json, as: UTF8.self)))"
+            webView.evaluateJavaScript(script, completionHandler: nil)
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            page.state = .loaded
+            sentValues = nil // a new page has no values yet
+            sendValues(to: webView)
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            fail(error)
+        }
+
+        func webView(
+            _ webView: WKWebView,
+            didFailProvisionalNavigation navigation: WKNavigation!,
+            withError error: Error
+        ) {
+            fail(error)
+        }
+
+        // an HTTP error of the page, such as 404
+        func webView(
+            _ webView: WKWebView,
+            decidePolicyFor response: WKNavigationResponse,
+            decisionHandler: @escaping @MainActor @Sendable (WKNavigationResponsePolicy) -> Void
+        ) {
+            let status = (response.response as? HTTPURLResponse)?.statusCode ?? 200
+            if response.isForMainFrame, status >= 400 {
+                page.state = .failed
+                decisionHandler(.cancel)
+            } else {
+                decisionHandler(.allow)
+            }
+        }
+
+        // a message from the page: a JSON object of names and string values
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard message.frameInfo.isMainFrame,
+                  let json = message.body as? String,
+                  let values = try? JSONDecoder().decode([String: String].self, from: Data(json.utf8))
+            else { return }
+            page.send(values)
+        }
+
+        private func fail(_ error: Error) {
+            // a load that another load replaced is not an error
+            guard (error as NSError).code != NSURLErrorCancelled else { return }
+            page.state = .failed
+        }
+    }
+}
+```
+
+Вью считывает элементы Payload и значения флоу из контекста кастомного элемента, как описано в разделе [Чтение значений из флоу](ios-flow-custom-elements#read-values-from-the-flow). Затем она отправляет значения страницы во флоу с помощью метода `sendMessage(_:)` контекста, как описано в разделе [Отправка значений во флоу](ios-flow-custom-elements#send-values-to-the-flow).
+
+В веб-вью отсутствуют кнопки навигации. Если ваша страница ссылается на другие страницы, добавьте на каждую из них обратную ссылку. Как вариант, установите свойство `allowsBackForwardNavigationGestures` веб-вью в значение `true`, чтобы пользователи могли возвращаться назад свайпом. Ссылка, открывающая другое приложение — например, `mailto:` или `tel:` — не работает в веб-вью. Ссылка, открывающаяся в новой вкладке (`target="_blank"`), тоже не работает. Удалите такие ссылки со страницы или настройте их открытие в той же вкладке.
+
+Индикатор загрузки и сообщение об ошибке используют цвета системной темы. В тёмном режиме они светлые, поэтому на светлом экране флоу их не видно. Если экран флоу остаётся светлым в тёмном режиме, добавьте модификатор `.environment(\.colorScheme, .light)` к `ZStack` в `WebPageView`.
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+Добавьте Kotlin-файл с вью в папку с `MainActivity.kt`. Начните файл со строки `package` из `MainActivity.kt`:
+
+```kotlin showLineNumbers title="Kotlin"
+
+@SuppressLint("SetJavaScriptEnabled")
+class WebPageLayout(context: Context) : FrameLayout(context) {
+    private val webView = WebView(context)
+    private val progress = ProgressBar(context)
+    private val error = LinearLayout(context)
+
+    private var elementContext: AdaptyCustomElementContext? = null
+    private var url: String? = null // no address until the first update
+    private var values = "{}" // the flow values that the page reads, as JSON
+    private var sentValues: String? = null
+    private var loaded = false
+    private var failed = false
+
+    init {
+        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+        addView(webView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(progress, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        error.orientation = LinearLayout.VERTICAL
+        error.gravity = Gravity.CENTER
+        error.addView(TextView(context).apply { text = "Couldn't load the page" })
+        error.addView(Button(context).apply {
+            text = "Try again"
+            isAllCaps = false
+            setOnClickListener { load() }
+        })
+        addView(error, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+
+        webView.settings.javaScriptEnabled = true
+        webView.settings.domStorageEnabled = true // localStorage and sessionStorage, as in WKWebView
+        // the page calls flowBridge.postMessage(json)
+        webView.addJavascriptInterface(this, "flowBridge")
+        webView.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String) {
+                loaded = !failed
+                show(if (failed) error else webView)
+                sentValues = null // a new page has no values yet
+                sendValues()
+            }
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (request.isForMainFrame) failed = true // no network, or a wrong address
+            }
+
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                if (request.isForMainFrame) failed = true // the server returned an error, such as 404
+            }
+        }
+        show(progress)
+    }
+
+    // the SDK calls update for a new view, and again each time a value that update reads changes
+    fun update(elementContext: AdaptyCustomElementContext) {
+        this.elementContext = elementContext
+        // Text Payload item url: the address of the page
+        val newUrl = elementContext.text("url")?.toString()?.trim().orEmpty()
+        if (newUrl != url) {
+            url = newUrl
+            load()
+        }
+        // Text Payload item values: the names that the page reads, such as focus in focus <-> workout_focus
+        val names = elementContext.text("values")?.split(",").orEmpty().map { it.trim() }
+        val json = JSONObject()
+        for (name in names) {
+            elementContext.binding(name, String::class.java)?.let { json.put(name, it) }
+        }
+        values = json.toString()
+        sendValues()
+    }
+
+    // the web view calls this method on a background thread
+    @JavascriptInterface
+    fun postMessage(message: String) {
+        val values = mutableMapOf<String, String>()
+        try {
+            val json = JSONObject(message)
+            for (name in json.keys()) {
+                values[name] = json.get(name) as? String ?: return // not a string: ignore the message
+            }
+        } catch (e: JSONException) {
+            return // not a JSON object: ignore the message
+        }
+        // the equations focus <-> workout_focus and page_action = action write these values
+        post { elementContext?.send(values) }
+    }
+
+    private fun load() {
+        val address = url.orEmpty()
+        loaded = false
+        failed = false
+        if (address.isEmpty()) {
+            show(error) // no address in the Payload
+            return
+        }
+        show(progress)
+        webView.loadUrl(address)
+    }
+
+    private fun sendValues() {
+        if (!loaded || values == sentValues) return
+        sentValues = values
+        webView.evaluateJavascript("window.onFlowValues && window.onFlowValues($values)", null)
+    }
+
+    private fun show(view: View) {
+        for (child in listOf(webView, progress, error)) {
+            child.visibility = if (child === view) VISIBLE else INVISIBLE
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        // the custom element left the screen: release the web view
+        webView.destroy()
+        super.onDetachedFromWindow()
+    }
+}
+```
+
+Метод `update` представления считывает элементы Payload и значения флоу из контекста кастомного элемента, как описано в разделе [Чтение значений из флоу](android-flow-custom-elements#read-values-from-the-flow). Представление отправляет значения страницы во флоу с помощью метода `send` контекста, как описано в разделе [Отправка значений во флоу](android-flow-custom-elements#send-values-to-the-flow). Веб-представление вызывает `postMessage` в фоновом потоке, поэтому `postMessage` передаёт значения в основной поток, откуда представление отправляет их во флоу.
+
+Веб-вью не отображает кнопки навигации, а системная кнопка «Назад» не открывает предыдущую страницу. Если ваша страница ссылается на другие страницы, добавьте на каждую из них ссылку назад. Ссылки, открывающие другое приложение, например `mailto:` или `tel:`, не работают в веб-вью: пользователи увидят сообщение «Не удалось загрузить страницу». Удалите такие ссылки со страницы.
+
+На Android 5.0 и 5.1 (уровни API 21 и 22) сообщение «Не удалось загрузить страницу» не отображается. Код использует обратные вызовы ошибок `WebView`, добавленные в API уровня 23.
+
+</TabItem>
+</Tabs>
+
+## 5. Привяжите вью к кастомному элементу \{#match-the-view-to-the-custom-element\}
+
+В [общем резолвере приложения](flutter-flow-custom-elements#pass-the-resolver-to-the-sdk) для каждой платформы верните вью веб-страницы для типа `web_page`. Резолвер не читает ID, поэтому один и тот же код вью отображает каждый кастомный элемент `web_page`, используя адрес из его собственного Payload. Выделенные строки показывают, что нужно добавить. Если у вашего приложения ещё нет общего [резолвера](flutter-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views), скопируйте весь код:
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+```swift showLineNumbers title="Swift" {11-12}
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        switch type {
+        case "web_page":
+            return AnyView(WebPageView(context: context))
+        // the other cases of your resolver
+        default:
+            return nil // another custom element: show the fallback
+        }
+    }
+}
+```
+
+В `AppDelegate.swift` импортируйте `AdaptyUI` и установите резолвер в `application(_:didFinishLaunchingWithOptions:)`, до вызова `super.application`:
+
+```swift showLineNumbers title="ios/Runner/AppDelegate.swift"
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+```kotlin showLineNumbers title="Kotlin" {7-10}
+
+class CustomElementsResolver : AdaptyCustomElementsResolver {
+    override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
+        when (type) {
+            "web_page" -> AdaptyCustomElementContent.view(
+                factory = { context, _ -> WebPageLayout(context) },
+                update = { view, elementContext -> (view as WebPageLayout).update(elementContext) },
+            )
+            // the other Types of your resolver
+            else -> null
+        }
+}
+```
+
+Функция `factory` создаёт представление, а функция `update` передаёт контекст пользовательского элемента в представление.
+
+Если в вашем приложении нет подкласса `Application`, [создайте его и зарегистрируйте в манифесте](flutter-flow-custom-elements#pass-the-resolver-to-the-sdk). В подклассе `Application` импортируйте `com.adapty.ui.AdaptyUI` и задайте резолвер в `onCreate`:
+
+```kotlin showLineNumbers title="App.kt"
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+Если вы скопировали весь резолвер из этого рецепта, задайте его через `CustomElementsResolver()`: этот резолвер не принимает параметров. Если вы добавили выделенные строки в резолвер из гайда по Flutter, оставьте `CustomElementsResolver(this)`: тот резолвер принимает `Context`.
+
+</TabItem>
+</Tabs>
+
+## 6. Протестируйте на устройстве \{#test-on-a-device\}
+
+<CustomElementWebPageTest />
+
+Выполните эти шаги на iOS-устройстве и на Android-устройстве: у каждой платформы свой код отображения.
+
+Чтобы понять, почему вместо страницы отображается резервный вариант, следуйте инструкциям в разделе [Протестируйте на устройстве](flutter-flow-custom-elements#test-on-a-device) гайда по Flutter. Если значение со страницы не изменяет переменную, найдите причину в консоли Xcode или Logcat. Воспользуйтесь гайдами для [iOS](ios-flow-custom-elements#test-on-a-device) и [Android](android-flow-custom-elements#test-on-a-device).
+
+Чтобы увидеть консоль страницы на iOS, установите `webView.isInspectable = true` в отладочной сборке (iOS 16.4 и выше) и откройте страницу в Web Inspector Safari. На Android вызовите `WebView.setWebContentsDebuggingEnabled(true)` в отладочной сборке и откройте `chrome://inspect` в Chrome.
+
+## Требования и ограничения \{#requirements-and-limitations\}
+
+<CustomElementWebPageNotes />

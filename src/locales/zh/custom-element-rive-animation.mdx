@@ -1,0 +1,124 @@
+---
+title: "在流程页面播放 Rive 动画"
+description: "在流程中播放从指定地址下载的 Rive 动画，文件加载期间显示静态图片。"
+metadataTitle: "在流程页面播放 Rive 动画 | iOS SDK | Adapty 文档"
+---
+
+<CustomElementRiveIntro />
+
+## 开始之前 \{#before-you-start\}
+
+- 将您的应用更新至 Adapty iOS SDK 4.4 或更高版本。早期 SDK 版本会为每个自定义元素显示[备用内容](flow-custom-elements#set-fallback-content)。
+- 配置您的应用以[获取](get-pb-paywalls)和[展示](ios-present-paywalls)流程。
+- 通过 Swift Package Manager 将 Rive 运行时添加到您的应用，地址为 `https://github.com/rive-app/rive-ios.git`。将 `RiveRuntime` 产品添加到您的应用目标。本文中的代码已使用运行时 6.32.1 版本测试。代码使用的是运行时的旧版 API（`RiveViewModel`），因为运行时的新版 API 只能播放状态机，而本文还需要通过名称播放动画。6.32.1 版本将旧版 API 标记为已废弃，因此 Xcode 会显示废弃警告，但这不会阻止构建。
+
+<CustomElementRiveAnimationFile />
+
+## 1. 将自定义元素添加到屏幕 \{#1-add-the-custom-element-to-the-screen\}
+
+<CustomElementRiveBuilderSetup />
+
+## 2. 创建动画视图 \{#2-create-the-animation-view\}
+
+创建一个播放动画的 SwiftUI 视图。
+
+<CustomElementRiveView />
+
+```swift showLineNumbers title="Swift"
+
+struct RiveAnimationView: View {
+    let context: AdaptyUICustomElementContext
+
+    @State private var animation: RiveViewModel?
+
+    var body: some View {
+        // Text Payload item url: the address of the .riv file
+        let url = text("url")
+
+        ZStack {
+            if let animation {
+                animation.view()
+            } else {
+                // Image Payload item poster: a still picture until the file loads, and when it fails
+                context.imageView("poster")?.scaledToFit()
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity) // the poster takes the place of the animation
+        .task(id: url) {
+            // Text Payload items artboard and animation: empty for the defaults of the file
+            animation = try? await load(url, artboard: text("artboard"), animation: text("animation"))
+        }
+    }
+
+    @MainActor
+    private func load(_ address: String, artboard: String, animation: String) async throws -> RiveViewModel {
+        guard let url = URL(string: address) else { throw URLError(.badURL) }
+        let (data, response) = try await URLSession.shared.data(from: url) // downloads off the main thread
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+
+        let model = RiveModel(riveFile: try RiveFile(data: data, loadCdn: true))
+        // verify the names here: a wrong name throws, and the poster stays
+        if artboard.isEmpty {
+            try model.setArtboard()
+        } else {
+            try model.setArtboard(artboard)
+        }
+        if !animation.isEmpty {
+            try model.setAnimation(animation)
+        } else if (try? model.setStateMachine()) == nil {
+            // no state machine: the first animation. Throws when the artboard has none, and the poster stays
+            try model.setAnimation()
+        }
+        return RiveViewModel(
+            model,
+            animationName: animation.isEmpty ? nil : animation,
+            artboardName: artboard.isEmpty ? nil : artboard
+        )
+    }
+
+    private func text(_ name: String) -> String {
+        guard let text = context.attributedString(name) else { return "" }
+        return String(text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+```
+
+## 3. 将视图与自定义元素匹配 \{#3-match-the-view-to-the-custom-element\}
+
+在您的[全局解析器](ios-flow-custom-elements#set-an-app-wide-resolver)中，为 `rive_animation` 类型返回对应的动画视图。解析器不读取 ID，因此相同的视图代码会播放每个 `rive_animation` 自定义元素的动画，每个元素使用自身 Payload 中的文件。高亮行为需要添加的内容。如果您的应用尚未设置全局[解析器](ios-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views)，请复制完整代码：
+
+```swift showLineNumbers title="Swift" {11-12}
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        switch type {
+        case "rive_animation":
+            return AnyView(RiveAnimationView(context: context))
+        // the other cases of your resolver
+        default:
+            return nil // another custom element: show the fallback
+        }
+    }
+}
+```
+
+若要在每个流程中使用解析器，请在应用启动时进行设置：
+
+```swift showLineNumbers title="Swift"
+
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+## 4. 在设备上测试 \{#test-on-a-device\}
+
+<CustomElementRiveTest />
+
+如需了解为何显示备用内容而非动画，请按照 iOS 指南中[在设备上测试](ios-flow-custom-elements#test-on-a-device)部分的说明操作。
+
+## 要求与限制 \{#requirements-and-limitations\}
+
+<CustomElementRiveNotes />

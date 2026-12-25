@@ -1,0 +1,134 @@
+---
+title: "フローの画面でRiveアニメーションを再生する"
+description: "フロー内のアドレスからダウンロードしたRiveアニメーションを再生し、ファイルの読み込み中は静止画を表示します。"
+metadataTitle: "フローの画面でRiveアニメーションを再生する | Unity SDK | Adapty ドキュメント"
+---
+
+<CustomElementRiveIntro />
+
+このレシピでは、[iOSのレシピ](custom-element-rive-animation)と[Androidのレシピ](android-custom-element-rive-animation)のフロー設定とネイティブビューを再利用します。各ステップで、それらから何をコピーし、Unityプロジェクトでは何を変更するかを説明します。
+
+## 始める前に \{#before-you-start\}
+
+- Adapty Unity SDK 4.4以降にアップデートしてください。それより古いSDKバージョンでは、すべてのカスタム要素に対して[フォールバックコンテンツ](flow-custom-elements#set-fallback-content)が表示されます。
+- アプリにフローの[取得](unity-get-pb-paywalls)と[表示](unity-present-paywalls)を設定してください。
+- [Display custom elements with the Unity SDK](unity-flow-custom-elements)の手順に従って、カスタム要素用にアプリを設定してください。このレシピでは、そのガイドのJava `CustomElements`クラスにコードを追加します。
+- Unity 6000.0.61f1以降を使用してください。このレシピのAndroid向けRiveランタイムには、Android Gradleプラグイン8.9.1以降と`compileSdk` 36以降が必要です。それより古いUnity 6.0バージョンは古いAndroid Gradleプラグインでビルドされます。
+
+<CustomElementRiveAnimationFile />
+
+## 1. カスタム要素をスクリーンに追加する \{#1-add-the-custom-element-to-the-screen\}
+
+カスタム要素をフロースクリーンに追加する方法は、[iOS レシピ](custom-element-rive-animation#1-add-the-custom-element-to-the-screen)のステップ1をご参照ください。
+
+## 2. アニメーションビューを作成する \{#2-create-the-animation-view\}
+
+iOS と Android のレシピのアニメーションビューは Rive ランタイムを使用します。iOS と Android のビルドにランタイムを追加してから、ビューを追加してください。
+
+### iOS ビルドに Rive ランタイムを追加する \{#add-the-rive-runtime-to-your-ios-build\}
+
+External Dependency Manager は、Adapty SDK と同様に、Unity が生成する Xcode プロジェクトに Swift パッケージを追加します。iOS ビルドに Rive ランタイムを追加するには、`Editor` フォルダ内の名前が `Dependencies.xml` で終わるファイルに Swift パッケージを宣言します。
+
+```xml showLineNumbers title="Assets/Editor/CustomElementsDependencies.xml"
+<dependencies>
+  <remoteSwiftPackage url="https://github.com/rive-app/rive-ios.git" version="6.32.1">
+    <swiftPackage name="RiveRuntime"/>
+  </remoteSwiftPackage>
+</dependencies>
+```
+
+プロジェクトに別のレシピからこのファイルがすでに存在する場合は、`remoteSwiftPackage` 要素のみを追加してください。
+
+iOS レシピのコードは、ランタイムのバージョン 6.32.1 でテストされています。ランタイムの新しい API はステートマシンのみを再生し、このレシピはアニメーションを名前で再生するため、コードはランタイムのレガシー API（`RiveViewModel`）を使用しています。バージョン 6.32.1 ではレガシー API が非推奨としてマークされているため、Xcode に非推奨の警告が表示されます。ただし、この警告によってビルドが停止することはありません。
+
+### AndroidビルドにRiveランタイムを追加する \{#add-the-rive-runtime-to-your-android-build\}
+
+AndroidビルドにRiveランタイムを追加するには、`Assets/Plugins/Android/CustomElementsDependencies.androidlib`フォルダーを作成してください。UnityはこのフォルダーをAndroidライブラリとしてGradleビルドに追加します。以下のファイルをそのフォルダーに配置してください：
+
+- **`AndroidManifest.xml`**: 1行のみ、`<manifest xmlns:android="http://schemas.android.com/apk/res/android" />`。
+- **`project.properties`**: 1行のみ、`android.library=true`。
+- **`build.gradle`**:
+
+```groovy showLineNumbers title="Assets/Plugins/Android/CustomElementsDependencies.androidlib/build.gradle"
+apply plugin: 'com.android.library'
+
+def unityLibraryAndroid = project(':unityLibrary').android
+
+dependencies {
+    // api: the Java files in Assets/Plugins/Android can use the Rive runtime
+    api 'app.rive:rive-android:11.17.2'
+}
+
+android {
+    namespace "com.example.app.dependencies"
+
+    compileSdk unityLibraryAndroid.compileSdk
+    buildToolsVersion = unityLibraryAndroid.buildToolsVersion
+
+    defaultConfig {
+        minSdk unityLibraryAndroid.defaultConfig.minSdk
+        targetSdk unityLibraryAndroid.defaultConfig.targetSdk
+    }
+}
+```
+
+プロジェクトにこのフォルダーが別のレシピからすでに存在する場合は、`api` の行だけを `build.gradle` ファイルに追加してください。
+
+Android レシピのコードはランタイムのバージョン 11.17.2 でテストされています。ランタイムの新しい API は Jetpack Compose でのみ動作し、このレシピのビューは Java からも使用できる Android `View` であるため、コードでは `RiveAnimationView` を使用しています。バージョン 11.17.2 では `RiveAnimationView` が非推奨としてマークされているため、ビルド時に非推奨の警告が表示されます。
+
+### ビューを追加する \{#add-the-views\}
+
+- **iOS**: `Assets/Plugins/iOS` 内のSwiftファイルに、[iOSレシピ](custom-element-rive-animation#2-create-the-animation-view)のステップ2にある `RiveAnimationView` のコードを追加します。
+- **Android**: [Androidレシピ](android-custom-element-rive-animation#2-create-the-animation-view)のステップ2の **Java** タブから `RiveAnimationLayout` クラスをコピーします。このクラスを `Assets/Plugins/Android/RiveAnimationLayout.java` に保存し、ファイルの先頭に `package com.example.app;` を記述します。
+
+## 3. カスタム要素にビューをマッチングさせる \{#3-match-the-view-to-the-custom-element\}
+
+アプリにすでにリゾルバーが設定されている場合は、`rive_animation` タイプのアニメーションビューを返すように更新してください。このステップの残りの部分では、Rive ランタイムを開始する行のみを `CustomElements.java` に追加してください。
+
+### iOSでリゾルバーを設定する \{#set-the-resolver-on-ios\}
+
+`Assets/Plugins/iOS`内のSwiftファイルに、[iOSレシピ](custom-element-rive-animation#3-match-the-view-to-the-custom-element)のステップ3にある`CustomElementsResolver`コードを追加します。iOSレシピではアプリ起動時にリゾルバーを設定しますが、Unityでは、その設定箇所をC#コードが起動時に呼び出す関数に置き換えます。
+
+```swift showLineNumbers title="Assets/Plugins/iOS/CustomElements.swift"
+
+// Called once from C# at launch, before any flow is created.
+@_cdecl("RegisterCustomElements")
+public func RegisterCustomElements() {
+    Task { @MainActor in
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+    }
+}
+```
+
+### Androidでリゾルバーを設定する \{#set-the-resolver-on-android\}
+
+[Androidレシピ](android-custom-element-rive-animation#3-match-the-view-to-the-custom-element)のステップ3の **Java** タブから `CustomElementsResolver` クラスをコピーします。このクラスを `Assets/Plugins/Android/CustomElementsResolver.java` に保存してください。ファイルの先頭は `package com.example.app;` から始めます。Androidレシピの `App` クラスはコピーしないでください。
+
+`CustomElements.java` で Rive ランタイムを起動して、最初のアニメーションビューが表示される前に準備が整うようにします。次に、リゾルバーをSDKに渡します：
+
+```java showLineNumbers title="Assets/Plugins/Android/CustomElements.java"
+package com.example.app;
+
+
+public final class CustomElements {
+
+    // Called once from C# at launch, before any flow is created.
+    public static void register(Context context) {
+        // start the Rive runtime before the first animation view
+        Rive.INSTANCE.init(context, Rive.INSTANCE.getDefaultRendererType());
+        AdaptyUI.setCustomElementsResolver(new CustomElementsResolver());
+    }
+}
+```
+
+アプリ起動時に `RegisterCustomElements` と `CustomElements.register` を呼び出すには、Unityガイドの[リゾルバーをSDKに渡す](unity-flow-custom-elements#pass-the-resolver-to-the-sdk)セクションにあるC#クラスを追加してください。
+
+## 4. デバイスでテストする \{#4-test-on-a-device\}
+
+[iOS](custom-element-rive-animation#4-test-on-a-device) および [Android](android-custom-element-rive-animation#4-test-on-a-device) のレシピのステップ4と同様にフローをテストしてください。iOS デバイスと Android デバイスそれぞれでこれらのステップを実行してください。各プラットフォームには独自のビューコードがあります。
+
+アニメーションの代わりにフォールバックが表示される原因を調べるには、Unity ガイドの「[デバイスでテストする](unity-flow-custom-elements#test-on-a-device)」セクションの手順に従ってください。
+
+## 要件と制限事項 \{#requirements-and-limitations\}
+
+<CustomElementRiveNotes />
