@@ -325,11 +325,11 @@ paths:
           description: Внутренняя ошибка сервера
   /api/v2/server-side-api/purchase/set/transaction/:
     post:
-      summary: Создать транзакцию
+      summary: Установить транзакцию
       description: |
-        Создаёт новую транзакцию для конечного пользователя вашего приложения в Adapty и предоставляет уровень доступа. Транзакция, созданная этим методом, отобразится в аналитике и ленте событий и будет отправлена во все интеграции.
+        Создаёт новую транзакцию для конечного пользователя вашего приложения в Adapty и предоставляет уровень доступа. Транзакция, созданная этим методом, отобразится в вашей аналитике и ленте событий, а также будет отправлена во все интеграции.
 
-        **Обновление существующей подписки:** Чтобы обновить `billing_issue_detected_at` или `renew_status_changed_at` без создания нового события `subscription_renewed`, повторно используйте существующий `store_transaction_id` (в рамках того же `store_original_transaction_id`). Передача любого нового `store_transaction_id` расценивается как новая транзакция и инициирует событие `subscription_renewed`.
+        **Обновление существующей подписки:** Чтобы обновить `billing_issue_detected_at` или `renew_status_changed_at` без генерации нового события `subscription_renewed`, повторно используйте существующий `store_transaction_id` (в рамках того же `store_original_transaction_id`). Передача любого нового `store_transaction_id` расценивается как новая транзакция и инициирует событие `subscription_renewed`.
       operationId: setTransaction
       tags:
         - Purchase
@@ -362,15 +362,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
               examples:
-                price_fee_tax_pair_error:
-                  summary: fee_amount передан без tax_amount или tax_amount без fee_amount
-                  value:
-                    errors:
-                      - source: data.price
-                        errors:
-                          - price.fee_amount and price.tax_amount must be sent together. Send tax_amount 0 when there is no tax.
-                    error_code: price_fee_tax_pair_error
-                    status_code: 400
                 price_fee_tax_amount_error:
                   summary: Сумма fee_amount и tax_amount положительна и равна или превышает value
                   value:
@@ -379,6 +370,15 @@ paths:
                         errors:
                           - price.fee_amount and price.tax_amount together must be less than price.value.
                     error_code: price_fee_tax_amount_error
+                    status_code: 400
+                funnelfox_billing_price_id_error:
+                  summary: Стор — FunnelFox Billing, а store_product_id не является идентификатором продукта и идентификатором цены, разделёнными одним двоеточием
+                  value:
+                    errors:
+                      - source: data.store_product_id
+                        errors:
+                          - 'store_product_id of the funnelfox-billing store must be ''<product id>:<price id>'': a price id is required.'
+                    error_code: funnelfox_billing_price_id_error
                     status_code: 400
         '401':
           description: Не авторизован
@@ -449,7 +449,7 @@ paths:
                   refunded_at: null
                   cancellation_reason: null
               custom_store_with_fee_and_tax:
-                summary: Подписка в кастомном сторе с комиссией и налогом
+                summary: Подписка в пользовательском сторе с комиссией и налогом
                 value:
                   purchase_type: subscription
                   store: web_store
@@ -1795,7 +1795,7 @@ components:
           type: string
           nullable: true
           format: email
-          description: Электронная почта вашего конечного пользователя
+          description: Email вашего конечного пользователя
         phone_number:
           type: string
           nullable: true
@@ -1826,7 +1826,8 @@ components:
             - stripe
             - adapty
             - paddle
-          description: Платформа, которую пользователь использует для совершения покупок в вашем приложении
+            - funnelfox-billing
+          description: Платформа, которую пользователь использует для совершения встроенных покупок в вашем приложении
         store_account_token:
           type: string
           format: uuid
@@ -1840,11 +1841,11 @@ components:
             - 1
             - 2
             - 3
-          description: Статус Apple App Tracking Transparency (0=не определено, 1=ограничено, 2=отклонено, 3=авторизовано)
+          description: Статус Apple App Tracking Transparency (0=не определён, 1=ограничен, 2=запрещён, 3=разрешён)
         analytics_disabled:
           type: boolean
           nullable: true
-          description: Опция отказа от внешней аналитики
+          description: Параметр для отказа от внешней аналитики
         custom_attributes:
           type: array
           items:
@@ -2049,22 +2050,22 @@ components:
           description: Стор, в котором был приобретён уровень доступа
         store_product_id:
           type: string
-          description: Идентификатор продукта в сторе. Для годового тарифного плана App Store с обязательством идентификатор заканчивается на `:monthly`.
+          description: ID продукта в сторе. Для 12-месячного плана с обязательством в App Store ID заканчивается на `:monthly`. Для FunnelFox Billing значение имеет вид `<FunnelFox product ID>:<FunnelFox price ID>`.
         store_base_plan_id:
           type: string
           nullable: true
-          description: Идентификатор базового тарифного плана в сторе
+          description: ID базового плана в сторе. Для FunnelFox Billing это price ID из `store_product_id`.
         store_transaction_id:
           type: string
-          description: Идентификатор транзакции в сторе
+          description: ID транзакции в сторе
         store_original_transaction_id:
           type: string
-          description: Идентификатор оригинальной транзакции в сторе
+          description: Оригинальный ID транзакции в сторе
         offer:
           allOf:
             - $ref: '#/components/schemas/OfferDTO'
           nullable: true
-          description: Данные об офере, если был применён promotional offer или introductory offer
+          description: Детали оффера, если был применён promotional offer или introductory offer
         starts_at:
           type: string
           format: date-time
@@ -2087,7 +2088,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: Когда было отменено продление
+          description: Когда была отменена автопролонгация
         billing_issue_detected_at:
           type: string
           format: date-time
@@ -2108,11 +2109,11 @@ components:
           description: Стор, в котором была приобретена подписка
         store_product_id:
           type: string
-          description: ID продукта в сторе. Для 12-месячного тарифа App Store с обязательством ID заканчивается на `:monthly`.
+          description: ID продукта в сторе. Для 12-месячного тарифного плана с обязательством в App Store ID заканчивается на `:monthly`. Для FunnelFox Billing значение имеет вид `<FunnelFox product ID>:<FunnelFox price ID>`.
         store_base_plan_id:
           type: string
           nullable: true
-          description: ID базового плана в сторе
+          description: ID базового тарифного плана в сторе. Для FunnelFox Billing это price ID из `store_product_id`.
         store_transaction_id:
           type: string
           description: ID транзакции в сторе
@@ -2123,7 +2124,7 @@ components:
           allOf:
             - $ref: '#/components/schemas/OfferDTO'
           nullable: true
-          description: Детали предложения, если было применено promotional offer или introductory offer
+          description: Детали офера, если был применён promotional offer или introductory offer
         environment:
           type: string
           description: Среда (Sandbox, Production)
@@ -2144,7 +2145,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: Дата и время отмены продления. Для 12-месячного тарифа с обязательством ежемесячные платежи продолжаются после этой даты. Чтобы узнать, начнётся ли новый период обязательства, используйте `commitment.will_renew`.
+          description: Дата и время отмены продления. Для 12-месячного тарифного плана с обязательством ежемесячные платежи продолжаются после этой даты. Чтобы узнать, начнётся ли новое обязательство, используйте `commitment.will_renew`.
         billing_issue_detected_at:
           type: string
           format: date-time
@@ -2161,7 +2162,7 @@ components:
           allOf:
             - $ref: '#/components/schemas/SubscriptionCommitment'
           nullable: true
-          description: 12-месячное обязательство тарифа App Store с обязательством. Не задаётся для других подписок.
+          description: 12-месячное обязательство тарифного плана с обязательством в App Store. Не задаётся для других подписок.
     SubscriptionCommitment:
       type: object
       properties:
@@ -2194,30 +2195,30 @@ components:
           description: Стор, в котором была совершена покупка
         store_product_id:
           type: string
-          description: ID продукта в сторе
+          description: ID продукта в сторе. Для FunnelFox Billing значение имеет вид `<FunnelFox product ID>:<FunnelFox price ID>`.
         store_base_plan_id:
           type: string
           nullable: true
-          description: ID базового плана в сторе
+          description: ID базового плана в сторе. Для FunnelFox Billing это price ID из `store_product_id`.
         store_transaction_id:
           type: string
           description: ID транзакции в сторе
         store_original_transaction_id:
           type: string
-          description: Оригинальный ID транзакции в сторе
+          description: Исходный ID транзакции в сторе
         purchased_at:
           type: string
           format: date-time
           description: Дата и время совершения покупки
         environment:
           type: string
-          description: Среда (Sandbox, Production)
+          description: Окружение (Sandbox, Production)
         is_refund:
           type: boolean
           description: Является ли покупка возвратом средств
         is_consumable:
           type: boolean
-          description: Является ли покупка расходуемой
+          description: Является ли покупка расходуемой покупкой
     ErrorResponse:
       type: object
       properties:
@@ -2263,7 +2264,19 @@ components:
           description: Тип покупки
         store:
           type: string
-          description: Стор, в котором была совершена покупка. Для покупки из App Store, Google Play, Stripe или Paddle укажите `app_store`, `play_store`, `stripe` или `paddle`. Для кастомного стора укажите его Store ID. Для Stripe, Paddle и кастомных сторов Adapty вычитает комиссию и налог, которые вы передаёте в `price`. Без них применяется стандартная комиссия стора. Для App Store и Google Play Adapty применяет правила комиссии стора и рассчитывает налог. `adapty` зарезервировано для уровней доступа, предоставленных без покупки, например с помощью запроса Grant access level.
+          description: |
+            Стор, в котором была совершена покупка:
+
+            - App Store: `app_store`
+            - Google Play: `play_store`
+            - Stripe: `stripe`
+            - Paddle: `paddle`
+            - FunnelFox Billing: `funnelfox-billing`
+            - Кастомный стор: его Store ID
+
+            Adapty также сохраняет покупку, отправленную со значением `funnelfox_billing` или `billing`, под `funnelfox-billing`, поэтому её `store_product_id` должен содержать и идентификатор цены. Не используйте эти два значения в качестве Store ID кастомного стора.
+
+            Для Stripe, Paddle, FunnelFox Billing и кастомных сторов Adapty вычитает комиссию и налог, которые вы передаёте в `price`. Если `price.fee_amount` не указан, вычитается [комиссия стора по умолчанию](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores). Для App Store и Google Play Adapty применяет правила комиссии стора и рассчитывает налог. `adapty` зарезервировано для уровней доступа, предоставляемых без покупки, — например, через запрос Grant access level.
         environment:
           type: string
           enum:
@@ -2273,24 +2286,24 @@ components:
           description: Среда, в которой была совершена покупка
         store_product_id:
           type: string
-          description: ID продукта в сторе
+          description: ID продукта в сторе. Для FunnelFox Billing передайте ID продукта FunnelFox и ID цены FunnelFox, разделённые двоеточием, в формате `<FunnelFox product ID>:<FunnelFox price ID>`. Значение без обоих ID или содержащее более одного двоеточия завершится ошибкой `funnelfox_billing_price_id_error`.
         store_transaction_id:
           type: string
           maxLength: 50
-          description: ID транзакции в сторе. Максимум 50 символов. ID транзакций PayPal и некоторых кастомных сторов могут превышать это ограничение — обрежьте или захешируйте значение перед отправкой, иначе запрос завершится ошибкой.
+          description: ID транзакции в сторе. Максимум 50 символов. ID транзакций PayPal и некоторых кастомных сторов могут превышать это ограничение — обрежьте или хешируйте значение перед отправкой, иначе запрос завершится ошибкой.
         store_original_transaction_id:
           type: string
           description: Оригинальный ID транзакции в сторе
         is_family_shared:
           type: boolean
           default: false
-          description: Является ли покупка семейной (family sharing)
+          description: Является ли покупка семейной
         price:
           $ref: '#/components/schemas/PriceDTO'
         purchased_at:
           type: string
           format: date-time
-          description: Когда была совершена покупка
+          description: Время совершения покупки
         variation_id:
           type: string
           nullable: true
@@ -2302,7 +2315,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: Когда был оформлен возврат покупки
+          description: Время возврата покупки
         cancellation_reason:
           type: string
           enum:
@@ -2338,7 +2351,19 @@ components:
           description: Тип покупки
         store:
           type: string
-          description: Стор, в котором была совершена покупка. Для покупок из App Store, Google Play, Stripe или Paddle передайте `app_store`, `play_store`, `stripe` или `paddle`. Для пользовательского стора передайте его Store ID. Для Stripe, Paddle и пользовательских сторов Adapty вычитает комиссию и налог, которые вы передаёте в `price`. Без них применяется стандартная комиссия стора. Для App Store и Google Play Adapty применяет правила комиссии стора и рассчитывает налог. Значение `adapty` зарезервировано для уровней доступа, предоставляемых без покупки, например с помощью запроса Grant access level.
+          description: |
+            Стор, в котором была совершена покупка:
+
+            - App Store: `app_store`
+            - Google Play: `play_store`
+            - Stripe: `stripe`
+            - Paddle: `paddle`
+            - FunnelFox Billing: `funnelfox-billing`
+            - Кастомный стор: его Store ID
+
+            Adapty также сохраняет покупку, отправленную со значением `funnelfox_billing` или `billing`, под значением `funnelfox-billing`, поэтому её `store_product_id` должен также содержать идентификатор цены. Не используйте эти два значения в качестве Store ID кастомного стора.
+
+            Для Stripe, Paddle, FunnelFox Billing и кастомных сторов Adapty вычитает комиссию и налог, которые вы передаёте в `price`. Если `price.fee_amount` не указан, вычитается [комиссия стора по умолчанию](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores). Для App Store и Google Play Adapty применяет правила комиссии стора и рассчитывает налог. Значение `adapty` зарезервировано для уровней доступа, предоставленных без покупки, например с помощью запроса Grant access level.
         environment:
           type: string
           enum:
@@ -2348,11 +2373,11 @@ components:
           description: Среда, в которой была совершена покупка
         store_product_id:
           type: string
-          description: ID продукта в сторе
+          description: ID продукта в сторе. Для FunnelFox Billing передайте ID продукта FunnelFox и ID цены FunnelFox, объединённые через двоеточие, в формате `<FunnelFox product ID>:<FunnelFox price ID>`. Значение без обоих ID или с более чем одним двоеточием вызовет ошибку `funnelfox_billing_price_id_error`.
         store_transaction_id:
           type: string
           maxLength: 50
-          description: ID транзакции в сторе. Максимум 50 символов. ID транзакций PayPal и некоторых пользовательских сторов могут превышать этот лимит — обрежьте или захешируйте значение перед отправкой, иначе запрос завершится ошибкой.
+          description: ID транзакции в сторе. Максимум 50 символов. ID транзакций PayPal и некоторых кастомных сторов могут превышать это ограничение — обрежьте или хешируйте значение перед отправкой, иначе запрос завершится с ошибкой.
         store_original_transaction_id:
           type: string
           description: Оригинальный ID транзакции в сторе
@@ -2369,7 +2394,7 @@ components:
         variation_id:
           type: string
           nullable: true
-          description: ID варианта для A/B-тестирования
+          description: ID варианта для A/B-теста
         offer:
           $ref: '#/components/schemas/OfferDTO'
           nullable: true
@@ -2396,7 +2421,7 @@ components:
         originally_purchased_at:
           type: string
           format: date-time
-          description: Когда подписка была куплена впервые
+          description: Когда подписка была оформлена впервые
         expires_at:
           type: string
           format: date-time
@@ -2449,22 +2474,22 @@ components:
           minimum: 0
           nullable: true
           description: |
-            Комиссия, которую удерживает стор или платёжный провайдер из `value`. Передавайте комиссию как сумму в той же валюте, что и `value`. Для комиссии 5% от EUR 10.00 передайте `0.50`. Для Stripe, Paddle и кастомных сторов Adapty вычитает комиссию из `value` для расчёта выручки. Чтобы отразить комиссию и налог, передавайте оба значения в первом запросе для каждой транзакции. Повторяйте `fee_amount` и `tax_amount` при обновлениях, возвратах и повторных попытках.
+            Комиссия, которую стор или платёжный провайдер удерживает из `value`. Укажите комиссию в той же валюте, что и `value`. Например, при комиссии 5% от EUR 10,00 передайте `0.50`. Для Stripe, Paddle, FunnelFox Billing и пользовательских сторов Adapty вычитает комиссию из `value` для расчёта выручки. Чтобы передать комиссию, налог или оба значения, включите их в первый запрос по каждой транзакции. Повторяйте их при обновлениях, возвратах и повторных попытках.
 
-            Adapty сохраняет комиссию и налог из первого запроса для транзакции. Последующий запрос с тем же `store_transaction_id` не может добавить или изменить их, пока `value` и `currency` совпадают с сохранённой ценой. Запрос с другим `value` или `currency` заменяет сохранённые комиссию и налог на значения из этого запроса. Если такой запрос не содержит оба значения, Adapty сбрасывает транзакцию до комиссии по умолчанию и нулевого налога. Для каждого продления передавайте новый `store_transaction_id` с комиссией и налогом для этого платежа.
+            Adapty сохраняет комиссию и налог из первого запроса по транзакции. Последующий запрос с тем же `store_transaction_id` не может добавить или изменить их, если `value` и `currency` совпадают с сохранённой ценой. Запрос с другим значением `value` или `currency` заменяет сохранённые комиссию и налог на значения из нового запроса. Если такой запрос не передаёт какое-либо значение, Adapty сбрасывает его до значения по умолчанию: комиссия по умолчанию или отсутствие налога. Для каждого продления передавайте новый `store_transaction_id` с комиссией и налогом для этого платежа.
 
-            Если первый запрос для Stripe, Paddle или кастомного стора не содержит оба значения, Adapty вычитает [комиссию по умолчанию](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores) и не учитывает налог. Для этих сторов значение `fee_amount` равное `0` означает, что Adapty учитывает полный `value` как выручку.
+            Если первый запрос не содержит `fee_amount` для Stripe, Paddle, FunnelFox Billing или пользовательского стора, Adapty применяет [комиссию по умолчанию](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores). Без `tax_amount` Adapty не вычитает налог. Для этих сторов значение `fee_amount` равное `0` означает, что Adapty учитывает `value` целиком как выручку.
 
-            Если `store` равен `app_store` или `play_store`, Adapty не использует ни один из параметров: он применяет правила комиссии и налогообложения стора. При этом оба значения всё равно проходят валидацию, поэтому некорректная пара приведёт к ошибке запроса.
+            Если `store` равен `app_store` или `play_store`, Adapty не использует ни один из этих параметров: применяются правила комиссии и налогообложения стора. Тем не менее оба значения проходят валидацию, поэтому некорректное значение приведёт к ошибке запроса.
         tax_amount:
           type: number
           format: float
           minimum: 0
           nullable: true
           description: |
-            Налог, включённый в `value`. Передавайте `tax_amount` вместе с `fee_amount`. Если покупка не облагается налогом, передайте `0` для `tax_amount`. Для Stripe, Paddle и кастомных сторов Adapty вычитает указанный налог из выручки для расчёта чистого дохода. Для App Store и Google Play Adapty валидирует оба значения, но рассчитывает налог самостоятельно.
+            Налог, включённый в `value`. Для Stripe, Paddle, FunnelFox Billing и пользовательских сторов Adapty вычитает переданный налог из выручки при расчёте чистого дохода. Для App Store и Google Play Adapty валидирует оба значения, но рассчитывает налог самостоятельно.
 
-            `value` должен включать налог. Если ваш провайдер добавляет налог поверх цены, передавайте в `value` итоговую сумму, которую заплатил покупатель. Для платной покупки сумма `fee_amount` и `tax_amount` должна быть меньше `value`. Если `value` равен `0`, как в случае бесплатного пробного периода, передавайте `0` для обоих значений или не передавайте их вовсе.
+            `value` должен включать налог. Если провайдер добавляет налог поверх цены, передавайте в `value` итоговую сумму, уплаченную покупателем. Для платной покупки сумма `fee_amount` и `tax_amount` должна быть меньше `value`. Незаполненное значение считается равным `0` в этой сумме. Если `value` равен `0` (например, для бесплатного пробного периода), любое переданное значение также должно быть `0`.
       required:
         - country
         - currency
@@ -3356,7 +3381,7 @@ components:
           additionalProperties:
             type: string
           description: |
-            Необязательные пары ключ-значение, сохраняемые вместе с транзакцией. Не более 5 ключей. Каждый ключ соответствует шаблону `^[a-z0-9_]{1,30}$`, а каждое значение содержит не более 200 символов.
+            Необязательные пары ключ-значение, сохраняемые вместе с транзакцией. Не более 5 ключей. Каждый ключ соответствует шаблону `^[a-z0-9_]{1,30}$`, значение — не более 200 символов.
         operation:
           type: string
           enum:
@@ -3371,22 +3396,22 @@ components:
             - migration
             - adjustment
           description: |
-            Смысловое назначение транзакции. В большинстве интеграций используются четыре значения: `spend`, `spend_reversal`, `reward`, `reward_reversal`. Если параметр не указан, транзакция сохраняется и возвращается с `operation: null`.
+            Смысл транзакции. Большинству интеграций достаточно четырёх значений: `spend`, `spend_reversal`, `reward`, `reward_reversal`. Если не указано, транзакция сохраняется и возвращается с `operation: null`.
 
 
-            Значения: `top_up` — монеты начислены за покупку, подписку или пробный период; `refund` — монеты списаны в связи с возвратом денежных средств; `spend` — монеты потрачены на функцию или контент; `spend_reversal` — монеты возвращены за неудачное действие, например неудачную генерацию; `reward` — бонус, награда или компенсация от службы поддержки; `reward_reversal` — награда отозвана; `exchange` — конвертация между валютами в одной транзакции с позициями противоположных знаков; `expiry` — монеты истекли; `migration` — балансы перенесены из вашей собственной системы; `adjustment` — техническая корректировка баланса вне внутренней экономики приложения.
+            Значения: `top_up` — монеты начислены за покупку, подписку или пробный период; `refund` — монеты списаны в связи с возвратом средств; `spend` — монеты потрачены на функцию или контент; `spend_reversal` — монеты возвращены за неудачное действие, например неудачную генерацию; `reward` — бонус, награда или компенсация от поддержки; `reward_reversal` — отмена ранее начисленной награды; `exchange` — конвертация между валютами в одной транзакции, где позиции имеют противоположные знаки; `expiry` — монеты истекли; `migration` — балансы перенесены из вашей собственной системы; `adjustment` — техническая корректировка баланса вне внутренней экономики приложения.
         feature:
           type: string
           description: |
-            На что были потрачены или за что были начислены монеты. Одно слово с необязательным подтипом через точку: должно соответствовать шаблону `^[a-zA-Z0-9_]{1,32}(\.[a-zA-Z0-9_]{1,32})?$`. Сохраняется в том виде, в котором передано, с учётом регистра. Не кодируйте цену, уровень, версию или вариант. Пример: `power_up.extra_life`.
+            На что потрачены или за что начислены монеты. Одно слово с необязательным подтипом через точку: должно соответствовать шаблону `^[a-zA-Z0-9_]{1,32}(\.[a-zA-Z0-9_]{1,32})?$`. Хранится в исходном виде с учётом регистра. Не кодируйте цену, уровень, версию или вариант. Пример: `power_up.extra_life`.
         customer_placement_id:
           type: string
           description: |
-            ID экрана или плейсмента в вашем приложении, где была выполнена операция. Это ваш собственный ID, а не ID плейсмента Adapty. Должен соответствовать шаблону `^[a-zA-Z0-9_.-]{1,128}$`. Сохраняется в том виде, в котором передан. Пример: `onboarding-step-3`.
+            Идентификатор экрана или плейсмента в вашем приложении, где была выполнена операция. Это ваш собственный идентификатор, а не идентификатор плейсмента Adapty. Должен соответствовать шаблону `^[a-zA-Z0-9_.-]{1,128}$`. Хранится в исходном виде. Пример: `onboarding-step-3`.
         reference_id:
           type: string
           description: |
-            ID связанного объекта в вашей системе, например генерации, награды или обращения в поддержку. От 1 до 128 символов; управляющие символы, символы BIDI и символы нулевой ширины не допускаются. Не передавайте здесь персональные данные. Пример: `ticket_48213`.
+            Идентификатор связанного объекта в вашей системе, например генерации, награды или обращения в поддержку. От 1 до 128 символов; управляющие символы, BIDI и символы нулевой ширины не допускаются. Не помещайте сюда персональные данные. Пример: `ticket_48213`.
         is_sandbox:
           type: boolean
           default: false
@@ -3394,11 +3419,15 @@ components:
         store:
           type: string
           description: |
-            Стор покупки, к которой относится данная транзакция: `app_store`, `play_store`, `stripe`, `paddle` или ID пользовательского стора, настроенного в приложении. До 30 символов. Если покупка возвращается в App Store, Google Play, Stripe или Paddle, Adapty списывает монеты, начисленные с этой ссылкой. Возврат в пользовательском сторе монеты не списывает. Передавайте вместе с `store_transaction_id`.
+            Стор покупки, к которой относится данная транзакция: `app_store`, `play_store`, `stripe`, `paddle`, `funnelfox-billing` или идентификатор пользовательского стора, настроенного в приложении. До 30 символов. Передавайте вместе с `store_transaction_id`.
+
+            Только транзакция типа Set принимает `billing` и `funnelfox_billing` как псевдонимы `funnelfox-billing`.
+
+            Когда App Store, Google Play, Stripe, Paddle или FunnelFox Billing полностью возвращают средства за покупку, Adapty списывает кредиты, которые ваш бэкенд начислил пользователю за неё. Adapty сопоставляет кредиты с покупкой по профилю и `store_transaction_id`. Списываются только те кредиты, которые пользователь ещё не потратил. При возврате средств через пользовательский стор ваш бэкенд должен самостоятельно списать кредиты.
         store_transaction_id:
           type: string
           description: |
-            ID транзакции стора для данной покупки. До 50 символов. Является исключительно ссылкой: Adapty не проверяет его существование или уникальность. Передавайте вместе с `store`.
+            Идентификатор транзакции стора для данной покупки. До 50 символов. Используется только как ссылка: Adapty не проверяет его существование или уникальность. Передавайте вместе с `store`.
       required:
         - items
     VirtualCurrencyBalanceAdjustment:

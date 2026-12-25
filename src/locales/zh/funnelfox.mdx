@@ -1,67 +1,130 @@
 ---
 title: "将 FunnelFox 连接到 Adapty"
-description: "将 FunnelFox 网页漏斗与 Adapty 连接，使通过网页完成的购买能够在移动应用中授予相应的访问等级。"
+description: "将 FunnelFox 网络漏斗连接到 Adapty，让用户在网页上完成的购买能够在您的移动应用中授予相应的访问等级。"
 metadataTitle: "FunnelFox 集成 | Adapty 文档"
 ---
 
-[FunnelFox](https://funnelfox.com) 可以构建网页漏斗：即用于在 App Store 和 Google Play 之外销售订阅的落地页和测验页面。将 FunnelFox 与 Adapty 连接后，网页购买者即可在移动应用中使用付费功能，同时你还可以在同一个看板中查看网页购买与应用内购买的数据。
+[FunnelFox](https://funnelfox.com) 专注于构建网络漏斗：用户可在应用商店之外，通过落地页和问卷完成订阅购买。将 FunnelFox 连接到 Adapty，即可让网页购买者在您的移动应用中获得付费功能的访问权限，并在同一个看板中统一查看网页与应用商店的所有购买记录。
 
-本文介绍 [Web2App](payment-integrations#web2app-pay-on-the-web-then-open-the-app)：用户先在落地页完成付款，再打开你的应用。如需为漏斗买家授权访问 Web 应用，请参阅 [Web2Web](web2web)。如需将用户从应用内引导至网页付款，请配置 [App2Web 结账](web-paywall)。
+本文介绍 [Web2App](payment-integrations#web2app-pay-on-the-web-then-open-the-app) 的相关内容：用户先在购买漏斗中完成付款，再打开您的应用。如需向漏斗购买用户授予 Web 应用的访问权限，请参阅 [Web2Web](web2web)。如需将用户从应用内引导至 Web 端完成支付，请设置 [App2Web 结账](web-paywall)。
 
-连接漏斗需要一个密钥和一个访问等级 ID。之后，应用必须识别买家身份以解锁付费访问权限。详见[在应用中提供访问权限](#provide-access-in-your-app)。
+要设置此集成，您需要 Adapty 的 secret API 密钥、Adapty 访问等级的 ID，以及漏斗中每个价格 ID 对应的 [Adapty 产品](#2-create-an-adapty-product-for-each-price-id)。当买家打开您的应用时，应用必须[识别买家身份](#provide-access-in-your-app)以解锁付费访问。
 
 ## 集成工作原理 \{#how-the-integration-works\}
 
-FunnelFox 在 Web 端完成支付收款后，会调用 [Adapty 服务端 API](getting-started-with-server-side-api) 创建[用户画像](profiles-crm)并记录交易。Adapty 随后授予与该购买匹配的 Adapty 产品所对应的[访问等级](access-level)。续订、取消及支付失败等事件均会更新同一用户画像。Web 端购买记录将与您的 App Store 和 Google Play 收入一同显示在 [Adapty 数据分析](analytics)中。
+FunnelFox 在网页端完成支付收款。随后，FunnelFox 调用 [Adapty 服务端 API](getting-started-with-server-side-api) 创建[用户画像](profiles-crm)并记录交易。对于订阅类产品，Adapty 会授予与对应 Adapty [产品](product)匹配的[访问等级](access-level)。续订、取消订阅及支付失败等事件均会更新同一用户画像。网页端购买记录会与 App Store 和 Google Play 的营收数据一同显示在 [Adapty 数据分析](analytics)中。
 
-在 Adapty 中为漏斗销售的每个产品创建对应的[产品](product)。无论是否有匹配的产品，购买都会进入 Adapty。但如果没有对应产品，Adapty 只会授予默认的 `premium` 访问等级，且分析数据无法按 Adapty 产品对该购买进行分类。
+Adapty 通过产品 ID 和价格 ID 来匹配每笔购买与 Adapty 产品。为了正确匹配您的购买记录，请为漏斗中的每个价格 ID [创建一个对应的 Adapty 产品](#2-create-an-adapty-product-for-each-price-id)。
 
-Adapty 通过客户用户 ID 将网页购买与应用用户关联。FunnelFox 默认使用结账时填写的电子邮件地址作为该 ID。
+FunnelFox 会上报所有购买记录，即使未能匹配到任何 Adapty 产品。在这种情况下，分析系统将无法把该购买归入某个 Adapty 产品。未匹配的订阅将默认授予 `premium` 访问等级，未匹配的一次性购买则不授予任何访问等级。
 
-如果您的漏斗通过 Stripe 或 Paddle 计费，则无需再将该支付商单独接入 Adapty。仅在您通过漏斗以外的渠道也使用该支付商销售时才需要接入，Adapty 会自动对同时来自两个来源的交易进行去重处理。
+Adapty 通过客户用户 ID 将网页购买与应用用户关联。FunnelFox 默认使用结账时填写的电子邮件地址作为该 ID。如果漏斗未收集电子邮件地址，则 ID 为 `fnlfx_` 加上 FunnelFox 个人资料 ID。
 
-如需使用您自己的 Web 结账页面（而非 FunnelFox 漏斗），请参阅[在 Web 与移动端之间同步购买记录](sync-subscribers-from-web)。
+如果您的漏斗通过 Stripe 或 Paddle 计费，则无需同时将该服务商接入 Adapty。仅当您在漏斗之外也通过该服务商单独销售时才需要接入，Adapty 会自动对来自两个来源的重复交易进行去重处理。
 
-## 连接 FunnelFox \{#connect-funnelfox\}
+如需使用自定义 Web 结账页面（而非 FunnelFox 漏斗），请参阅[在 Web 与移动端之间同步购买记录](sync-subscribers-from-web)。
 
-在 FunnelFox 侧完成连接配置，请参考 [FunnelFox 的 Adapty 集成指南](https://funnelfox.com/docs/integrations/subscription-management/adapty#setup)。配置过程中需要填写两个来自 Adapty 的值：
+## 1. 连接 FunnelFox \{#connect-funnelfox\}
+
+您需要在 FunnelFox 侧完成连接配置，请按照 [FunnelFox 的 Adapty 集成指南](https://funnelfox.com/docs/integrations/subscription-management/adapty#setup)进行操作。该指南需要您提供来自 Adapty 的两个值：
 
 - **Secret API key**：在 Adapty 中，打开 [**App settings**](https://app.adapty.io/settings/general)。在 **API keys** 卡片中，复制 **Secret keys** 下的密钥。
-- **Access Level**：相关 Adapty 产品所授予的[访问等级](access-level)。每个 Adapty 应用默认包含一个 `premium` 访问等级；如需授予其他等级，请先[创建它](create-access-level)。
-
-## 在同一漏斗中授予不同的访问等级 \{#grant-different-access-levels-within-one-funnel\}
-
-如果漏斗只有单一层级，则无需进行任何额外设置。若要在一个漏斗中提供多个层级，请按以下步骤操作：
-
-1. 在 Adapty 中，为每个层级的产品分配不同的访问等级。
-2. 在 FunnelFox 中，将每个结账元素的 **Entitlement** 字段设置为对应 Adapty 产品的访问等级。用户取消订阅或订阅到期后，FunnelFox 会自动撤销该访问等级。Wallet 按钮也是结账元素，因此同样需要设置其 **Entitlement** 字段。
+- **Access Level**：匹配的 Adapty 产品所授予的[访问等级](access-level)。每个 Adapty 应用默认包含一个 `premium` 访问等级；如需授予其他等级，请先[创建](create-access-level)。
 
 :::important
-更改集成设置或任何**权益**值后，请重新发布漏斗。已发布的漏斗会继续使用之前的配置，直到你重新发布为止。
+更改集成设置后，请重新发布漏斗。已发布的漏斗会保留其之前的配置，直到重新发布为止。
 :::
 
-## 在应用中授予访问权限 \{#provide-access-in-your-app\}
+## 2. 为每个价格 ID 创建 Adapty 产品 \{#2-create-an-adapty-product-for-each-price-id\}
 
-要为网页购买者解锁付费功能，请使用 FunnelFox 所用的相同 customer user ID 调用 `Adapty.activate()` 或 `Adapty.identify()`。默认情况下，该 ID 为购买者在结账时输入的电子邮件地址。调用方式请参阅 <InlineTooltip tooltip="识别用户">[iOS](identifying-users)、[Android](android-identifying-users)、[React Native](react-native-identifying-users)、[Flutter](flutter-identifying-users)、[Unity](unity-identifying-users)、[Kotlin Multiplatform](kmp-identifying-users) 和 [Capacitor](capacitor-identifying-users)</InlineTooltip>。
+Adapty 通过产品 ID 和价格 ID 共同匹配购买记录，因此您漏斗中的每个价格 ID 都需要对应一个独立的 Adapty 产品。请为每个价格 ID 执行以下操作：
 
-通过漏斗链接安装应用并不会自动识别购买者。在你的应用调用 `Adapty.identify()` 并传入匹配的 ID 之前，持有访问等级的用户画像与应用创建的用户画像是相互独立的，应用也不会显示已付费的访问权限。使用结账时填写的邮箱登录，才能将两者关联起来。
+1. [创建 Adapty 产品](create-product#create-product-and-connect-existing-store-products)。如果该产品已经在 Adapty 中为 App Store 或 Google Play 创建，请直接打开它。
+2. 添加处理您漏斗中付款的商店：**Stripe**、**Paddle** 或 **FunnelFox Billing**。如果您的 Stripe 付款通过 FunnelFox Billing 处理，请添加 **FunnelFox Billing**。
+3. 输入产品 ID 和价格 ID：
+   - **Stripe**：从 [Stripe](stripe#3-add-stripe-products-to-adapty) 复制两个 ID。
+   - **Paddle**：从 [Paddle](paddle#2-add-paddle-products-to-adapty) 复制两个 ID。
+   - **FunnelFox Billing**：从 [FunnelFox](#find-funnelfox-billing-ids-in-funnelfox) 或 [Adapty 购买事件](#find-funnelfox-billing-ids-in-a-purchase-event) 复制两个 ID。
 
-如需在无需登录的情况下解锁访问权限，可通过[延迟深度链接](https://funnelfox.com/docs/integrations/authentication/deep-links)将漏斗中的 customer user ID 传递给应用，然后在首次启动时调用 `Adapty.identify()` 并传入该 ID。
+如果您使用了自定义商店 `billing` 或 `funnelfox-billing`，请确保每个价格 ID 都有对应的 Adapty 产品。当 Adapty 将产品从这些自定义商店迁移到内置的 **FunnelFox Billing** 商店时，每个 Adapty 产品最多只关联一个价格 ID。如果某个产品的价格 ID 显示为 `unknown`，请[更新该产品](#a-products-funnelfox-billing-price-id-is-unknown)。
+
+### 在 FunnelFox 中查找 FunnelFox Billing ID \{#find-funnelfox-billing-ids-in-funnelfox\}
+
+1. 在 FunnelFox 中，打开 **Products**。选择产品并复制其 **Product ID**。
+2. 在 **Prices** 表中找到漏斗对应的价格，然后点击 **Edit**。
+3. 从浏览器地址栏复制 `price_id` 参数的值。对于在 FunnelFox 中创建的价格，**Ident** 列会在 `price_` 前缀后显示相同的 ID。对于从 FunnelFox Billing 导入的价格，则会显示该价格在 FunnelFox Billing 中的名称。
+
+如果无法编辑价格，请发送 FunnelFox API 的 [Get product](https://funnelfox.com/docs/reference/funnelfox-api/operations/productget) 请求。在 `prices` 数组中找到您漏斗中的价格并复制其 `id`。
+
+### 在购买事件中查找 FunnelFox 账单 ID \{#find-funnelfox-billing-ids-in-a-purchase-event\}
+
+[连接 FunnelFox](#connect-funnelfox) 后，Adapty 会为你漏斗中的每笔购买在 [**Event feed**](event-feed) 中添加一条事件记录，其中包含产品 ID 和价格 ID。事件记录保留 31 天。如果事件列表中没有你需要的价格对应的事件，请在预览模式下打开你的漏斗并进行一次测试购买。
+
+1. 在 **Event feed** 中打开购买事件。如果是测试购买，请查找沙盒事件。
+2. 在 **Payload** 下，打开 **Stored in Adapty** 标签页。使用同一事件中的以下两个字段。
+
+| 购买事件中的字段 | **FunnelFox Billing** 选项卡中的字段 |
+| --- | --- |
+| `vendor_product_id` | **Product ID** |
+| `base_plan_id` | **Price ID** |
+
+如果事件中没有 `base_plan_id`，或其值为 `unknown`，请改用新测试购买的事件。
+
+## 3. 在同一漏斗中授予不同的访问等级（可选）\{#3-grant-different-access-levels-within-one-funnel-optional\}
+
+单层级漏斗无需执行此步骤。如需在一个漏斗中提供多个层级：
+
+1. 在 Adapty 中，为每个层级的产品分配不同的访问等级。
+2. 在 FunnelFox 中，将每个结账元素的 **Entitlement** 字段设置为对应 Adapty 产品的访问等级。FunnelFox 会在订阅取消或到期后撤销该访问等级。Wallet 按钮也是结账元素，同样需要设置其 **Entitlement** 字段。
+3. 每次修改 **Entitlement** 值后，请重新发布漏斗。
+
+## 4. 在应用中开放访问权限 \{#provide-access-in-your-app\}
+
+要为网页购买者解锁付费功能，请使用与 FunnelFox 相同的 customer user ID 调用 `Adapty.activate()` 或 `Adapty.identify()`。默认情况下，该 ID 是买家在结账时填写的电子邮件地址。请参阅 <InlineTooltip tooltip="识别用户">[iOS](identifying-users)、[Android](android-identifying-users)、[React Native](react-native-identifying-users)、[Flutter](flutter-identifying-users)、[Unity](unity-identifying-users)、[Kotlin Multiplatform](kmp-identifying-users) 和 [Capacitor](capacitor-identifying-users)</InlineTooltip> 了解具体调用方式。
+
+通过漏斗链接安装应用并不会自动识别购买者。在你的应用调用 `Adapty.identify()` 并传入匹配 ID 之前，持有访问等级的用户画像与应用创建的用户画像是相互独立的，应用不会显示已付费的访问权限。使用结账时填写的邮箱登录，即可将两者关联起来。
+
+如需跳过登录步骤直接解锁访问权限，可通过[延迟深度链接](https://funnelfox.com/docs/integrations/authentication/deep-links)将漏斗中的 customer user ID 传递给应用，然后在首次启动时调用 `Adapty.identify()` 并传入该 ID。
 
 然后从用户画像中读取访问等级以解锁相应功能。请参阅 <InlineTooltip tooltip="检查订阅状态">[iOS](ios-check-subscription-status)、[Android](android-check-subscription-status)、[React Native](react-native-check-subscription-status)、[Flutter](flutter-check-subscription-status)、[Unity](unity-check-subscription-status)、[Kotlin Multiplatform](kmp-check-subscription-status) 和 [Capacitor](capacitor-check-subscription-status)</InlineTooltip>。
 
-## 测试集成 \{#test-the-integration\}
+## 5. 测试集成 \{#test-the-integration\}
 
-1. 在您的购买流程中完成一笔购买。
-2. 在 Adapty 中，打开 [**Profiles**](https://app.adapty.io/profiles/users)，通过 FunnelFox 使用的 customer user ID 查找对应的用户画像。
-3. 确认该用户画像上对应 Adapty 产品的访问等级处于激活状态。
-4. 打开您的应用，识别同一用户，并确认付费功能已成功解锁。
+在结账时使用新邮箱地址测试每个价格。早期购买的用户画像可能已经具备你想测试的访问等级。
+
+1. 在 FunnelFox 中，以预览模式打开您的漏斗并进行测试购买。
+2. 要确认购买记录已到达 Adapty，请打开 [**Event feed**](event-feed) 并找到您的沙盒购买记录。对于 FunnelFox Billing，请确认[事件中的两个 ID](#find-funnelfox-billing-ids-in-a-purchase-event) 与产品 **FunnelFox Billing** 标签页上的 ID 相匹配。
+3. 要查看购买所授予的权益，请在事件详情中点击 **Open profile**。如果产品授予积分，请验证[虚拟货币余额](virtual-currency-balance#view-balances-in-a-user-profile)。
+
+对于授予访问权限的产品，请在 Adapty 和你的应用中分别验证结果。
+
+- **在 Adapty 中**：用户画像上对应的访问等级应处于激活状态。**Product** 行应显示 Adapty 产品名称。
+- **在你的应用中**：找到同一买家，确认付费功能已解锁。
 
 ## 故障排查 \{#troubleshooting\}
 
-### 网页端购买者打开应用但没有付费访问权限 \{#a-web-buyer-opens-the-app-without-paid-access\}
+### 应用内付费功能在网页购买后仍未解锁 \{#paid-features-stay-locked-in-the-app-after-a-web-purchase\}
 
-您的应用尚未识别该购买者。FunnelFox 已将访问等级授予以其使用的 ID 为键值的用户画像（默认为结账时填写的电子邮件地址），而您的应用读取的是另一个用户画像。请按照[在应用中提供访问权限](#provide-access-in-your-app)中的说明，使用该 ID 调用 `Adapty.identify()`。
+用户画像会显示问题出在购买环节还是应用本身。请在 [**Profiles**](https://app.adapty.io/profiles/users) 中搜索 FunnelFox 发送的客户用户 ID，以打开对应的用户画像。默认情况下，该 ID 为结账时填写的电子邮件地址。如果漏斗未收集电子邮件地址，则 ID 为 `fnlfx_` 加上 FunnelFox 的用户画像 ID。
+
+- **访问等级缺失或激活了错误的层级**：访问等级来自与购买匹配的 Adapty 产品，请检查匹配情况。对于 FunnelFox Billing，将[购买事件中的两个 ID](#find-funnelfox-billing-ids-in-a-purchase-event) 与产品 **FunnelFox Billing** 标签页上的 ID 进行对比。
+- **产品行显示的是 ID 而非产品名称**：该购买与任何 Adapty 产品均不匹配，即使期望的访问等级已激活也是如此。将[事件中的 ID](#find-funnelfox-billing-ids-in-a-purchase-event) 与产品的商店 ID 进行对比。
+- **访问等级和产品均正确**：问题出在您的应用中。请确认应用使用相同的 customer user ID [识别购买者](#provide-access-in-your-app)。
+
+### 产品的 FunnelFox Billing 价格 ID 显示为 `unknown` \{#a-products-funnelfox-billing-price-id-is-unknown\}
+
+Adapty 在将产品迁移至内置的 **FunnelFox Billing** 商店后，移除了自定义商店 `billing` 和 `funnelfox-billing`。对于无法识别的价格，系统使用了 `unknown` 作为占位符。历史购买记录中仍可能出现 `unknown`。新购买记录会使用实际的价格 ID，因此无法匹配 **Price ID** 中含有 `unknown` 的产品。
+
+1. 在 FunnelFox 中[找到这两个 ID](#find-funnelfox-billing-ids-in-funnelfox)，或者[通过一次测试购买](#find-funnelfox-billing-ids-in-a-purchase-event)获取。
+2. 在 [**Products**](https://app.adapty.io/products) 页面搜索产品 ID。如果另一个 Adapty 产品已经同时拥有这两个 ID，则无需继续操作：该价格下的购买已与该产品匹配。
+3. 如果没有任何产品同时拥有这两个 ID，请打开显示 `unknown` 的 Adapty 产品的 **FunnelFox Billing** 标签页，将 `unknown` 替换为实际的价格 ID，然后点击 **Save**。
+4. 针对该价格[测试集成](#test-the-integration)。
+
+### 应用代码或 Webhook 不再匹配旧的 `billing` 商店标识 \{#app-code-or-webhooks-no-longer-match-the-store-billing\}
+
+新的 FunnelFox Billing 购买记录在用户画像、Webhook 和导出数据中，`store` 字段的值为 `funnelfox-billing`，即内置商店的 ID。历史购买记录的值可能仍为 `billing`。请确保你的应用代码、Webhook 处理逻辑和数据查询同时兼容这两个值。
+
+如果你的后端会根据购买记录为用户发放虚拟货币，请在修改积分逻辑之前，[确认哪些价格会自动发放积分](virtual-currencies#limitations)。
 
 ## 其他 FunnelFox 集成 \{#other-funnelfox-integrations\}
 

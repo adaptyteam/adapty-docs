@@ -341,13 +341,13 @@ paths:
           required: false
           schema:
             type: string
-          description: L'identifiant unique du client dans votre système. L'un des paramètres `adapty-customer-user-id` ou `adapty-profile-id` est obligatoire.
+          description: L'identifiant unique du client dans votre système. L'un des deux, `adapty-customer-user-id` ou `adapty-profile-id`, est requis.
         - name: adapty-profile-id
           in: header
           required: false
           schema:
             type: string
-          description: L'identifiant unique du profil dans votre système. Meilleure option si vous travaillez avec des profils anonymes. L'un des paramètres `adapty-customer-user-id` ou `adapty-profile-id` est obligatoire.
+          description: L'identifiant unique du profil dans votre système. Meilleure option si vous travaillez avec des profils anonymes. L'un des deux, `adapty-customer-user-id` ou `adapty-profile-id`, est requis.
       responses:
         '200':
           description: Transaction enregistrée avec succès
@@ -356,21 +356,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProfileResponse'
         '400':
-          description: Requête invalide
+          description: Requête incorrecte
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
               examples:
-                price_fee_tax_pair_error:
-                  summary: fee_amount envoyé sans tax_amount, ou tax_amount sans fee_amount
-                  value:
-                    errors:
-                      - source: data.price
-                        errors:
-                          - price.fee_amount and price.tax_amount must be sent together. Send tax_amount 0 when there is no tax.
-                    error_code: price_fee_tax_pair_error
-                    status_code: 400
                 price_fee_tax_amount_error:
                   summary: La somme de fee_amount et tax_amount est positive et est égale ou supérieure à value
                   value:
@@ -379,6 +370,15 @@ paths:
                         errors:
                           - price.fee_amount and price.tax_amount together must be less than price.value.
                     error_code: price_fee_tax_amount_error
+                    status_code: 400
+                funnelfox_billing_price_id_error:
+                  summary: le store est FunnelFox Billing, et store_product_id n'est pas un ID de produit et un ID de prix joints par un seul deux-points
+                  value:
+                    errors:
+                      - source: data.store_product_id
+                        errors:
+                          - 'store_product_id of the funnelfox-billing store must be ''<product id>:<price id>'': a price id is required.'
+                    error_code: funnelfox_billing_price_id_error
                     status_code: 400
         '401':
           description: Non autorisé
@@ -449,7 +449,7 @@ paths:
                   refunded_at: null
                   cancellation_reason: null
               custom_store_with_fee_and_tax:
-                summary: Abonnement via store personnalisé avec frais et taxes
+                summary: Abonnement avec store personnalisé incluant frais et taxes
                 value:
                   purchase_type: subscription
                   store: web_store
@@ -1785,7 +1785,7 @@ components:
         last_name:
           type: string
           nullable: true
-          description: Nom de votre utilisateur final
+          description: Nom de famille de votre utilisateur final
         gender:
           type: string
           nullable: true
@@ -1829,7 +1829,8 @@ components:
             - stripe
             - adapty
             - paddle
-          description: La plateforme utilisée par l'utilisateur pour effectuer des achats dans votre application
+            - funnelfox-billing
+          description: La plateforme que l'utilisateur utilise pour effectuer des achats dans votre application
         store_account_token:
           type: string
           format: uuid
@@ -1847,7 +1848,7 @@ components:
         analytics_disabled:
           type: boolean
           nullable: true
-          description: Option permettant de se désabonner des analyses externes
+          description: Option pour se désabonner de l'analytique externe
         custom_attributes:
           type: array
           items:
@@ -2052,11 +2053,11 @@ components:
           description: Store où le niveau d'accès a été acheté
         store_product_id:
           type: string
-          description: ID du produit dans le store. Pour un plan d'engagement de 12 mois sur l'App Store, l'ID se termine par `:monthly`.
+          description: ID du produit dans le store. Pour un plan d'engagement de 12 mois sur l'App Store, l'ID se termine par `:monthly`. Pour FunnelFox Billing, la valeur est `<FunnelFox product ID>:<FunnelFox price ID>`.
         store_base_plan_id:
           type: string
           nullable: true
-          description: ID du plan de base dans le store
+          description: ID du plan de base dans le store. Pour FunnelFox Billing, il s'agit de l'ID de prix provenant de `store_product_id`.
         store_transaction_id:
           type: string
           description: ID de transaction dans le store
@@ -2080,7 +2081,7 @@ components:
         originally_purchased_at:
           type: string
           format: date-time
-          description: Date d'achat initial du niveau d'accès
+          description: Date d'achat initiale du niveau d'accès
         expires_at:
           type: string
           format: date-time
@@ -2095,7 +2096,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: Date de détection du problème de facturation
+          description: Date de détection d'un problème de facturation
         is_in_grace_period:
           type: boolean
           description: Indique si le niveau d'accès est en délai de grâce
@@ -2111,17 +2112,17 @@ components:
           description: Store où l'abonnement a été acheté
         store_product_id:
           type: string
-          description: ID du produit dans le store. Pour un plan d'engagement de 12 mois sur l'App Store, l'ID se termine par `:monthly`.
+          description: ID du produit dans le store. Pour un plan d'engagement de 12 mois de l'App Store, l'ID se termine par `:monthly`. Pour FunnelFox Billing, la valeur est `<FunnelFox product ID>:<FunnelFox price ID>`.
         store_base_plan_id:
           type: string
           nullable: true
-          description: ID du plan de base dans le store
+          description: ID du plan de base dans le store. Pour FunnelFox Billing, il s'agit de l'ID de prix provenant de `store_product_id`.
         store_transaction_id:
           type: string
           description: ID de transaction dans le store
         store_original_transaction_id:
           type: string
-          description: ID de transaction d'origine dans le store
+          description: ID de transaction original dans le store
         offer:
           allOf:
             - $ref: '#/components/schemas/OfferDTO'
@@ -2133,11 +2134,11 @@ components:
         purchased_at:
           type: string
           format: date-time
-          description: Date d'achat de l'abonnement
+          description: Date à laquelle l'abonnement a été acheté
         originally_purchased_at:
           type: string
           format: date-time
-          description: Date d'achat initiale de l'abonnement
+          description: Date à laquelle l'abonnement a été acheté à l'origine
         expires_at:
           type: string
           format: date-time
@@ -2147,12 +2148,12 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: Date d'annulation du renouvellement. Pour un plan d'engagement de 12 mois, les paiements mensuels continuent après cette date. Pour savoir si un nouvel engagement démarre, utilisez `commitment.will_renew`.
+          description: Date à laquelle le renouvellement a été annulé. Pour un plan d'engagement de 12 mois, les paiements mensuels continuent après cette date. Pour savoir si un nouvel engagement commence, utilisez `commitment.will_renew`.
         billing_issue_detected_at:
           type: string
           format: date-time
           nullable: true
-          description: Date de détection d'un problème de facturation
+          description: Date à laquelle le problème de facturation a été détecté
         is_in_grace_period:
           type: boolean
           description: Indique si l'abonnement est en délai de grâce
@@ -2164,7 +2165,7 @@ components:
           allOf:
             - $ref: '#/components/schemas/SubscriptionCommitment'
           nullable: true
-          description: L'engagement de 12 mois d'un plan d'engagement App Store. Non défini pour les autres abonnements.
+          description: L'engagement de 12 mois d'un plan d'engagement de l'App Store. Non défini pour les autres abonnements.
     SubscriptionCommitment:
       type: object
       properties:
@@ -2197,17 +2198,17 @@ components:
           description: Store où l'achat a été effectué
         store_product_id:
           type: string
-          description: ID du produit dans le store
+          description: Identifiant du produit dans le store. Pour FunnelFox Billing, la valeur est `<FunnelFox product ID>:<FunnelFox price ID>`.
         store_base_plan_id:
           type: string
           nullable: true
-          description: ID du plan de base dans le store
+          description: Identifiant du plan de base dans le store. Pour FunnelFox Billing, il s'agit de l'identifiant de prix provenant de `store_product_id`.
         store_transaction_id:
           type: string
-          description: ID de la transaction dans le store
+          description: Identifiant de la transaction dans le store
         store_original_transaction_id:
           type: string
-          description: ID de la transaction d'origine dans le store
+          description: Identifiant de la transaction d'origine dans le store
         purchased_at:
           type: string
           format: date-time
@@ -2266,7 +2267,19 @@ components:
           description: Type d'achat
         store:
           type: string
-          description: Store où l'achat a été effectué. Pour un achat depuis l'App Store, Google Play, Stripe ou Paddle, envoyez `app_store`, `play_store`, `stripe` ou `paddle`. Pour un store personnalisé, envoyez son Store ID. Pour Stripe, Paddle et les stores personnalisés, Adapty déduit les frais et la taxe que vous envoyez dans `price`. Sans ces informations, il déduit les frais par défaut du store. Pour l'App Store et Google Play, Adapty applique les règles de commission du store et estime la taxe. `adapty` est réservé aux niveaux d'accès accordés sans achat, par exemple via la requête d'attribution de niveau d'accès.
+          description: |
+            Store où l'achat a été effectué :
+
+            - App Store : `app_store`
+            - Google Play : `play_store`
+            - Stripe : `stripe`
+            - Paddle : `paddle`
+            - FunnelFox Billing : `funnelfox-billing`
+            - Un store personnalisé : son Store ID
+
+            Adapty enregistre également un achat envoyé avec `funnelfox_billing` ou `billing` sous `funnelfox-billing`, donc son `store_product_id` doit également inclure l'ID de prix. N'utilisez pas ces deux valeurs comme Store ID d'un store personnalisé.
+
+            Pour Stripe, Paddle, FunnelFox Billing et les stores personnalisés, Adapty déduit les frais et taxes que vous envoyez dans `price`. Sans `price.fee_amount`, il déduit les [frais par défaut](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores) du store. Pour l'App Store et Google Play, Adapty applique les règles de commission du store et estime la taxe. `adapty` est réservé aux niveaux d'accès accordés sans achat, par exemple via la requête d'attribution de niveau d'accès.
         environment:
           type: string
           enum:
@@ -2276,7 +2289,7 @@ components:
           description: Environnement dans lequel l'achat a été effectué
         store_product_id:
           type: string
-          description: ID du produit dans le store
+          description: ID du produit dans le store. Pour FunnelFox Billing, envoyez l'ID de produit FunnelFox et l'ID de prix FunnelFox, joints par un deux-points, sous la forme `<ID produit FunnelFox>:<ID prix FunnelFox>`. Une valeur sans les deux ID, ou contenant plus d'un deux-points, échoue avec l'erreur `funnelfox_billing_price_id_error`.
         store_transaction_id:
           type: string
           maxLength: 50
@@ -2293,7 +2306,7 @@ components:
         purchased_at:
           type: string
           format: date-time
-          description: Date à laquelle l'achat a été effectué
+          description: Date et heure de l'achat
         variation_id:
           type: string
           nullable: true
@@ -2305,7 +2318,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: Date à laquelle l'achat a été remboursé
+          description: Date et heure du remboursement
         cancellation_reason:
           type: string
           enum:
@@ -2341,7 +2354,19 @@ components:
           description: Type d'achat
         store:
           type: string
-          description: Store où l'achat a été effectué. Pour un achat depuis l'App Store, Google Play, Stripe ou Paddle, envoyez `app_store`, `play_store`, `stripe` ou `paddle`. Pour un store personnalisé, envoyez son Store ID. Pour Stripe, Paddle et les stores personnalisés, Adapty déduit les frais et taxes que vous envoyez dans `price`. Sans ces informations, il déduit les frais par défaut du store. Pour l'App Store et Google Play, Adapty applique les règles de commission du store et estime les taxes. `adapty` est réservé aux niveaux d'accès accordés sans achat, par exemple via la requête d'attribution de niveau d'accès.
+          description: |
+            Store où l'achat a été effectué :
+
+            - App Store : `app_store`
+            - Google Play : `play_store`
+            - Stripe : `stripe`
+            - Paddle : `paddle`
+            - FunnelFox Billing : `funnelfox-billing`
+            - Un store personnalisé : son Store ID
+
+            Adapty enregistre également un achat envoyé avec `funnelfox_billing` ou `billing` sous `funnelfox-billing`, donc son `store_product_id` doit également inclure l'ID de prix. N'utilisez pas ces deux valeurs comme Store ID d'un store personnalisé.
+
+            Pour Stripe, Paddle, FunnelFox Billing et les stores personnalisés, Adapty déduit les frais et taxes que vous envoyez dans `price`. Sans `price.fee_amount`, il déduit les [frais par défaut](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores) du store. Pour l'App Store et Google Play, Adapty applique les règles de commission du store et estime les taxes. `adapty` est réservé aux niveaux d'accès accordés sans achat, par exemple via la requête d'attribution de niveau d'accès.
         environment:
           type: string
           enum:
@@ -2351,11 +2376,11 @@ components:
           description: Environnement dans lequel l'achat a été effectué
         store_product_id:
           type: string
-          description: ID du produit dans le store
+          description: ID du produit dans le store. Pour FunnelFox Billing, envoyez l'ID de produit FunnelFox et l'ID de prix FunnelFox, joints par un deux-points, sous la forme `<ID produit FunnelFox>:<ID prix FunnelFox>`. Une valeur ne contenant pas les deux ID, ou comportant plus d'un deux-points, échoue avec l'erreur `funnelfox_billing_price_id_error`.
         store_transaction_id:
           type: string
           maxLength: 50
-          description: ID de transaction dans le store. Maximum 50 caractères. Les ID de transaction PayPal et de certains stores personnalisés peuvent dépasser cette limite — tronquez ou hachez la valeur avant de l'envoyer, sinon la requête échoue.
+          description: ID de transaction dans le store. 50 caractères maximum. Les ID de transaction PayPal et de certains stores personnalisés peuvent dépasser cette limite — tronquez ou hachez la valeur avant de la soumettre, sinon la requête échoue.
         store_original_transaction_id:
           type: string
           description: ID de transaction d'origine dans le store
@@ -2399,7 +2424,7 @@ components:
         originally_purchased_at:
           type: string
           format: date-time
-          description: Date à laquelle l'abonnement a été acheté à l'origine
+          description: Date à laquelle l'abonnement a été initialement acheté
         expires_at:
           type: string
           format: date-time
@@ -2452,22 +2477,22 @@ components:
           minimum: 0
           nullable: true
           description: |
-            Les frais que le store ou le prestataire de paiement prélève sur `value`. Envoyez les frais sous forme de montant dans la même devise que `value`. Pour des frais de 5 % sur 10,00 EUR, envoyez `0.50`. Pour Stripe, Paddle et les stores personnalisés, Adapty déduit les frais de `value` pour calculer les recettes. Pour déclarer les frais et la taxe, envoyez les deux montants dans la première requête pour chaque transaction. Répétez `fee_amount` et `tax_amount` lors des mises à jour, remboursements et nouvelles tentatives.
+            Les frais que le store ou le fournisseur de paiement prélève sur `value`. Envoyez les frais sous forme de montant dans la même devise que `value`. Pour des frais de 5 % sur 10,00 EUR, envoyez `0.50`. Pour Stripe, Paddle, FunnelFox Billing et les stores personnalisés, Adapty déduit les frais de `value` pour calculer les recettes. Pour déclarer les frais, la taxe, ou les deux, envoyez-les dans la première requête pour chaque transaction. Répétez-les lors des mises à jour, remboursements et nouvelles tentatives.
 
-            Adapty stocke les frais et la taxe de la première requête pour une transaction. Une requête ultérieure avec le même `store_transaction_id` ne peut pas les ajouter ou les modifier tant que ses `value` et `currency` correspondent au prix stocké. Une requête avec une `value` ou une `currency` différente remplace les frais et la taxe stockés par les montants qu'elle envoie. Si cette requête omet les deux montants, Adapty réinitialise la transaction aux frais par défaut et sans taxe. Pour chaque renouvellement, envoyez un nouveau `store_transaction_id` ainsi que les frais et la taxe correspondant à ce paiement.
+            Adapty conserve les frais et la taxe de la première requête pour une transaction. Une requête ultérieure avec le même `store_transaction_id` ne peut pas les ajouter ou les modifier tant que ses valeurs `value` et `currency` correspondent au prix enregistré. Une requête avec un `value` ou une `currency` différents remplace les frais et la taxe enregistrés par les montants qu'elle envoie. Si cette requête omet un montant, Adapty réinitialise ce montant à sa valeur par défaut : les frais par défaut, ou aucune taxe. Pour chaque renouvellement, envoyez un nouveau `store_transaction_id` ainsi que les frais et la taxe correspondant à ce paiement.
 
-            Si la première requête omet les deux montants pour Stripe, Paddle ou un store personnalisé, Adapty déduit les [frais par défaut](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores) et aucune taxe. Pour ces stores, une `fee_amount` de `0` signifie qu'Adapty comptabilise la totalité de `value` comme recettes.
+            Si la première requête omet `fee_amount` pour Stripe, Paddle, FunnelFox Billing ou un store personnalisé, Adapty déduit les [frais par défaut](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores). Sans `tax_amount`, Adapty ne déduit aucune taxe. Pour ces stores, une valeur `fee_amount` de `0` signifie qu'Adapty comptabilise la totalité de `value` comme recettes.
 
-            Lorsque `store` est `app_store` ou `play_store`, Adapty n'utilise aucun de ces deux paramètres : il applique les règles de commission et de taxe du store. Il les valide tout de même, donc une paire invalide fait échouer la requête.
+            Lorsque `store` vaut `app_store` ou `play_store`, Adapty n'utilise aucun de ces deux paramètres : il applique les règles de commission et de taxe du store. Il les valide tout de même, donc un montant invalide fait échouer la requête.
         tax_amount:
           type: number
           format: float
           minimum: 0
           nullable: true
           description: |
-            La taxe incluse dans `value`. Envoyez `tax_amount` conjointement avec `fee_amount`. Si l'achat ne comporte pas de taxe, envoyez `0` pour `tax_amount`. Pour Stripe, Paddle et les stores personnalisés, Adapty déduit la taxe déclarée des recettes pour calculer le revenu net. Pour l'App Store et Google Play, Adapty valide les deux montants mais estime la taxe de son côté.
+            La taxe incluse dans `value`. Pour Stripe, Paddle, FunnelFox Billing et les stores personnalisés, Adapty déduit la taxe déclarée des recettes pour calculer le revenu net. Pour l'App Store et Google Play, Adapty valide les deux montants mais estime la taxe de son côté.
 
-            `value` doit inclure la taxe. Si votre prestataire ajoute la taxe en plus du prix, envoyez le total payé par le client comme `value`. Pour un achat payant, la somme de `fee_amount` et `tax_amount` doit être inférieure à `value`. Lorsque `value` est `0`, comme pour un essai gratuit, envoyez `0` pour les deux ou omettez-les tous les deux.
+            `value` doit inclure la taxe. Si votre fournisseur ajoute la taxe en supplément du prix, envoyez le total payé par le client comme `value`. Pour un achat payant, la somme de `fee_amount` et de `tax_amount` doit être inférieure à `value`. Un montant que vous omettez compte comme `0` dans cette somme. Lorsque `value` vaut `0`, comme pour un essai gratuit, tout montant que vous envoyez doit être `0`.
       required:
         - country
         - currency
@@ -3344,7 +3369,7 @@ components:
         - pages
     VirtualCurrencyTransactionRequest:
       type: object
-      description: Corps de la requête pour créer une transaction de monnaie virtuelle.
+      description: Corps de la requête pour créer une transaction en monnaie virtuelle.
       properties:
         items:
           type: array
@@ -3359,7 +3384,7 @@ components:
           additionalProperties:
             type: string
           description: |
-            Paires clé-valeur optionnelles stockées avec la transaction. Au maximum 5 clés. Chaque clé correspond à `^[a-z0-9_]{1,30}$`, et chaque valeur fait au plus 200 caractères.
+            Paires clé-valeur facultatives stockées avec la transaction. Au maximum 5 clés. Chaque clé correspond à `^[a-z0-9_]{1,30}$`, et chaque valeur fait au plus 200 caractères.
         operation:
           type: string
           enum:
@@ -3377,31 +3402,35 @@ components:
             La signification de la transaction. La plupart des intégrations n'ont besoin que de quatre valeurs : `spend`, `spend_reversal`, `reward`, `reward_reversal`. Si omis, la transaction est enregistrée et retournée avec `operation: null`.
 
 
-            Valeurs : `top_up` — pièces créditées pour un achat, un abonnement ou un essai ; `refund` — pièces reprises parce que le paiement a été remboursé ; `spend` — pièces dépensées sur une fonctionnalité ou du contenu ; `spend_reversal` — pièces restituées pour une action échouée, comme une génération échouée ; `reward` — un bonus, une récompense ou une compensation du support ; `reward_reversal` — une récompense reprise ; `exchange` — une conversion entre devises en une seule transaction, avec des éléments de signes opposés ; `expiry` — pièces expirées ; `migration` — soldes transférés depuis votre propre système ; `adjustment` — une correction technique de solde en dehors de l'économie intégrée.
+            Valeurs : `top_up` — crédits accordés pour un achat, un abonnement ou un essai ; `refund` — crédits repris suite au remboursement du paiement ; `spend` — crédits dépensés pour une fonctionnalité ou du contenu ; `spend_reversal` — crédits restitués pour une action échouée, par exemple une génération échouée ; `reward` — un bonus, une récompense ou une compensation du support ; `reward_reversal` — une récompense reprise ; `exchange` — une conversion entre devises dans une seule transaction, avec des éléments de signes opposés ; `expiry` — crédits expirés ; `migration` — soldes transférés depuis votre propre système ; `adjustment` — une correction technique du solde en dehors de l'économie intégrée.
         feature:
           type: string
           description: |
-            Ce sur quoi les pièces ont été dépensées ou pour quoi elles ont été accordées. Un mot, optionnellement avec un sous-type pointé : doit correspondre à `^[a-zA-Z0-9_]{1,32}(\.[a-zA-Z0-9_]{1,32})?$`. Stocké tel qu'envoyé, sensible à la casse. Ne pas encoder le prix, le niveau, la version ou la variante. Exemple : `power_up.extra_life`.
+            Ce pour quoi les crédits ont été dépensés ou accordés. Un seul mot, avec éventuellement un sous-type séparé par un point : doit correspondre à `^[a-zA-Z0-9_]{1,32}(\.[a-zA-Z0-9_]{1,32})?$`. Stocké tel qu'envoyé, sensible à la casse. N'encodez pas le prix, le palier, la version ou la variante. Exemple : `power_up.extra_life`.
         customer_placement_id:
           type: string
           description: |
-            ID de l'écran ou du placement dans votre application où l'opération s'est produite. Il s'agit de votre propre ID, et non d'un ID de placement Adapty. Doit correspondre à `^[a-zA-Z0-9_.-]{1,128}$`. Stocké tel qu'envoyé. Exemple : `onboarding-step-3`.
+            ID de l'écran ou du placement dans votre application où l'opération s'est produite. Il s'agit de votre propre ID, pas d'un ID de placement Adapty. Doit correspondre à `^[a-zA-Z0-9_.-]{1,128}$`. Stocké tel qu'envoyé. Exemple : `onboarding-step-3`.
         reference_id:
           type: string
           description: |
-            ID de l'objet associé dans votre système, tel qu'une génération, une récompense ou un ticket de support. 1–128 caractères ; les caractères de contrôle, BIDI et de largeur nulle sont rejetés. Ne pas y mettre de données personnelles. Exemple : `ticket_48213`.
+            ID de l'objet associé dans votre système, tel qu'une génération, une récompense ou un ticket de support. 1 à 128 caractères ; les caractères de contrôle, BIDI et de largeur nulle sont rejetés. Ne mettez pas de données personnelles ici. Exemple : `ticket_48213`.
         is_sandbox:
           type: boolean
           default: false
-          description: Définissez à `true` pour les pièces que vous accordez lors des tests.
+          description: Définissez à `true` pour les crédits que vous accordez lors des tests.
         store:
           type: string
           description: |
-            Store de l'achat auquel cette transaction fait référence : `app_store`, `play_store`, `stripe`, `paddle`, ou l'ID d'un store personnalisé configuré dans l'application. Jusqu'à 30 caractères. Si l'achat est remboursé dans l'App Store, Google Play, Stripe ou Paddle, Adapty reprend les pièces créditées avec cette référence. Un remboursement dans un store personnalisé ne les reprend pas. À envoyer avec `store_transaction_id`.
+            Store de l'achat auquel cette transaction fait référence : `app_store`, `play_store`, `stripe`, `paddle`, `funnelfox-billing`, ou l'ID d'un store personnalisé configuré dans l'application. Jusqu'à 30 caractères. À envoyer avec `store_transaction_id`.
+
+            Seule la transaction Set accepte `billing` et `funnelfox_billing` comme alias de `funnelfox-billing`.
+
+            Lorsque l'App Store, Google Play, Stripe, Paddle ou FunnelFox Billing rembourse intégralement un achat, Adapty reprend les crédits que votre backend a accordés à l'utilisateur pour cet achat. Adapty associe les crédits à l'achat par profil et `store_transaction_id`. Il ne reprend que ce que l'utilisateur n'a pas dépensé. Pour un remboursement dans un store personnalisé, votre backend doit reprendre les crédits.
         store_transaction_id:
           type: string
           description: |
-            ID de transaction du store pour cet achat. Jusqu'à 50 caractères. Il s'agit uniquement d'une référence : Adapty ne vérifie pas qu'il existe ou qu'il est unique. À envoyer avec `store`.
+            ID de transaction du store pour cet achat. Jusqu'à 50 caractères. Il s'agit uniquement d'une référence : Adapty ne vérifie pas qu'il existe ou est unique. À envoyer avec `store`.
       required:
         - items
     VirtualCurrencyBalanceAdjustment:

@@ -329,7 +329,7 @@ paths:
       description: |
         アプリのエンドユーザーに対して新しいトランザクションを Adapty に作成し、アクセスレベルを付与します。このメソッドで作成されたトランザクションはアナリティクスおよびイベントフィードに表示され、すべてのインテグレーションに送信されます。
 
-        **既存のサブスクリプションの更新:** 新しい `subscription_renewed` イベントを発生させずに `billing_issue_detected_at` または `renew_status_changed_at` を更新するには、既存の `store_transaction_id` を（同じ `store_original_transaction_id` の下で）再利用してください。新しい `store_transaction_id` を送信すると、新しいトランザクションとして扱われ、`subscription_renewed` イベントが発火します。
+        **既存のサブスクリプションの更新:** 新しい `subscription_renewed` イベントを発生させずに `billing_issue_detected_at` または `renew_status_changed_at` を更新するには、既存の `store_transaction_id` を（同じ `store_original_transaction_id` の下で）再利用してください。新しい `store_transaction_id` を送信すると、新規トランザクションとして扱われ、`subscription_renewed` イベントが発火します。
       operationId: setTransaction
       tags:
         - Purchase
@@ -341,13 +341,13 @@ paths:
           required: false
           schema:
             type: string
-          description: お客様のシステムにおけるカスタマーの一意のIDです。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
+          description: お客様のシステムにおける顧客の一意の ID です。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
         - name: adapty-profile-id
           in: header
           required: false
           schema:
             type: string
-          description: お客様のシステムにおけるプロファイルの一意のIDです。匿名プロファイルを扱う場合に最適な選択肢です。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
+          description: お客様のシステムにおけるプロファイルの一意の ID です。匿名プロファイルを扱う場合に最適な選択肢です。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
       responses:
         '200':
           description: トランザクションが正常に記録されました
@@ -362,17 +362,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
               examples:
-                price_fee_tax_pair_error:
-                  summary: fee_amount が tax_amount なしで送信された、または tax_amount が fee_amount なしで送信された
-                  value:
-                    errors:
-                      - source: data.price
-                        errors:
-                          - price.fee_amount and price.tax_amount must be sent together. Send tax_amount 0 when there is no tax.
-                    error_code: price_fee_tax_pair_error
-                    status_code: 400
                 price_fee_tax_amount_error:
-                  summary: fee_amount と tax_amount の合計が正の値であり、value 以上である
+                  summary: fee_amount と tax_amount の合計が正の値であり、value 以上になっています
                   value:
                     errors:
                       - source: data.price
@@ -380,8 +371,17 @@ paths:
                           - price.fee_amount and price.tax_amount together must be less than price.value.
                     error_code: price_fee_tax_amount_error
                     status_code: 400
+                funnelfox_billing_price_id_error:
+                  summary: ストアが FunnelFox Billing であり、store_product_id がプロダクト ID と価格 ID をコロン1つで結合した形式になっていません
+                  value:
+                    errors:
+                      - source: data.store_product_id
+                        errors:
+                          - 'store_product_id of the funnelfox-billing store must be ''<product id>:<price id>'': a price id is required.'
+                    error_code: funnelfox_billing_price_id_error
+                    status_code: 400
         '401':
-          description: 認証されていません
+          description: 認証に失敗しました
           content:
             application/json:
               schema:
@@ -1808,15 +1808,15 @@ components:
         ip_country:
           type: string
           nullable: true
-          description: エンドユーザーの国を表す2文字のISO 3166-1 alpha-2コード（例：`FR`）
+          description: エンドユーザーの国。ISO 3166-1 alpha-2 の2文字コード（例：`FR`）
         ip_v4_address:
           type: string
           nullable: true
-          description: エンドユーザーのIPv4アドレス
+          description: エンドユーザーの IPv4 アドレス
         store_country:
           type: string
           nullable: true
-          description: エンドユーザーのアプリストアの国を表す2文字のISO 3166-1 alpha-2コード（例：`US`）
+          description: エンドユーザーのアプリストアの国。ISO 3166-1 alpha-2 の2文字コード（例：`US`）
         store:
           type: string
           nullable: true
@@ -1826,7 +1826,8 @@ components:
             - stripe
             - adapty
             - paddle
-          description: ユーザーがアプリ内で購入に使用するプラットフォーム
+            - funnelfox-billing
+          description: ユーザーがアプリ内課金に使用するプラットフォーム
         store_account_token:
           type: string
           format: uuid
@@ -1840,7 +1841,7 @@ components:
             - 1
             - 2
             - 3
-          description: Apple App Tracking Transparencyのステータス（0=未確定、1=制限、2=拒否、3=許可）
+          description: Apple App Tracking Transparency のステータス（0=未決定、1=制限、2=拒否、3=承認）
         analytics_disabled:
           type: boolean
           nullable: true
@@ -1849,7 +1850,7 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CustomAttribute'
-          description: プロファイルに最大30個のカスタム属性を設定できます
+          description: プロファイルに最大30件のカスタム属性を設定できます
         installation_meta:
           $ref: '#/components/schemas/InstallationMeta'
       required:
@@ -2049,11 +2050,11 @@ components:
           description: アクセスレベルが購入されたストア
         store_product_id:
           type: string
-          description: ストア内のプロダクトID。App Storeの12ヶ月コミットメントプランの場合、IDの末尾は`:monthly`になります。
+          description: ストア内のプロダクトID。App Storeの12ヶ月コミットメントプランの場合、IDは`:monthly`で終わります。FunnelFox Billingの場合、値は`<FunnelFox product ID>:<FunnelFox price ID>`です。
         store_base_plan_id:
           type: string
           nullable: true
-          description: ストア内のベースプランID
+          description: ストア内のベースプランID。FunnelFox Billingの場合、これは`store_product_id`の価格IDです。
         store_transaction_id:
           type: string
           description: ストア内のトランザクションID
@@ -2108,11 +2109,11 @@ components:
           description: サブスクリプションが購入されたストア
         store_product_id:
           type: string
-          description: ストア内のプロダクトID。App Storeの12ヶ月コミットメントプランの場合、IDの末尾は`:monthly`となります。
+          description: ストア内のプロダクトID。App Storeの12ヶ月コミットメントプランの場合、IDの末尾は`:monthly`となります。FunnelFox Billingの場合、値は`<FunnelFox product ID>:<FunnelFox price ID>`となります。
         store_base_plan_id:
           type: string
           nullable: true
-          description: ストア内のベースプランID
+          description: ストア内のベースプランID。FunnelFox Billingの場合、これは`store_product_id`のprice IDです。
         store_transaction_id:
           type: string
           description: ストア内のトランザクションID
@@ -2188,17 +2189,17 @@ components:
         purchase_id:
           type: string
           format: uuid
-          description: 購入の一意識別子
+          description: 購入の一意な識別子
         store:
           type: string
           description: 購入が行われたストア
         store_product_id:
           type: string
-          description: ストア内のプロダクトID
+          description: ストア内のプロダクトID。FunnelFox Billing の場合、値は `<FunnelFox product ID>:<FunnelFox price ID>` となります。
         store_base_plan_id:
           type: string
           nullable: true
-          description: ストア内のベースプランID
+          description: ストア内のベースプランID。FunnelFox Billing の場合、`store_product_id` に含まれる価格IDです。
         store_transaction_id:
           type: string
           description: ストア内のトランザクションID
@@ -2214,10 +2215,10 @@ components:
           description: 環境（サンドボックス、本番）
         is_refund:
           type: boolean
-          description: 返金かどうか
+          description: 返金であるかどうか
         is_consumable:
           type: boolean
-          description: 消耗型アイテムの購入かどうか
+          description: 消耗型アイテムの購入であるかどうか
     ErrorResponse:
       type: object
       properties:
@@ -2263,7 +2264,19 @@ components:
           description: 購入の種類
         store:
           type: string
-          description: 購入が行われたストア。App Store、Google Play、Stripe、または Paddle からの購入の場合は `app_store`、`play_store`、`stripe`、または `paddle` を送信してください。カスタムストアの場合は、そのストア ID を送信してください。Stripe、Paddle、およびカスタムストアの場合、Adapty は `price` で送信した手数料と税金を差し引きます。指定がない場合は、ストアのデフォルト手数料を差し引きます。App Store と Google Play の場合、Adapty はストアの手数料ルールを適用して税金を推定します。`adapty` は、アクセスレベルの付与リクエストなど、購入なしで付与されるアクセスレベル用に予約されています。
+          description: |
+            購入が行われたストア:
+
+            - App Store: `app_store`
+            - Google Play: `play_store`
+            - Stripe: `stripe`
+            - Paddle: `paddle`
+            - FunnelFox Billing: `funnelfox-billing`
+            - カスタムストア: そのストアID
+
+            Adapty は `funnelfox_billing` または `billing` で送信された購入も `funnelfox-billing` として保存するため、その `store_product_id` には価格IDも必要です。これら2つの値をカスタムストアのストアIDとして使用しないでください。
+
+            Stripe、Paddle、FunnelFox Billing、およびカスタムストアの場合、Adapty は `price` で送信した手数料と税金を差し引きます。`price.fee_amount` がない場合は、ストアの[デフォルト手数料](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores)を差し引きます。App Store および Google Play の場合、Adapty はストアの手数料ルールを適用して税金を推定します。`adapty` は、アクセスレベル付与リクエストなど、購入なしでアクセスレベルを付与する場合に予約されています。
         environment:
           type: string
           enum:
@@ -2273,14 +2286,14 @@ components:
           description: 購入が行われた環境
         store_product_id:
           type: string
-          description: ストア内のプロダクト ID
+          description: ストア内のプロダクトID。FunnelFox Billing の場合、FunnelFox プロダクトIDと価格IDをコロンで結合した `<FunnelFox product ID>:<FunnelFox price ID>` の形式で送信してください。両方のIDがない場合、またはコロンが2つ以上含まれる場合は、`funnelfox_billing_price_id_error` エラーで失敗します。
         store_transaction_id:
           type: string
           maxLength: 50
-          description: ストア内のトランザクション ID。最大 50 文字。PayPal およびカスタムストアのトランザクション ID はこの上限を超える場合があります。その場合は、送信前に値をトリムまたはハッシュ化してください。そうしないとリクエストが失敗します。
+          description: ストア内のトランザクションID。最大50文字。PayPalおよび一部のカスタムストアのトランザクションIDはこれを超える場合があります。その場合は送信前に値をトリムまたはハッシュ化してください。そうしないとリクエストが失敗します。
         store_original_transaction_id:
           type: string
-          description: ストア内の元のトランザクション ID
+          description: ストア内の元のトランザクションID
         is_family_shared:
           type: boolean
           default: false
@@ -2294,7 +2307,7 @@ components:
         variation_id:
           type: string
           nullable: true
-          description: A/B テスト用のバリエーション ID
+          description: A/B テスト用のバリエーションID
         offer:
           $ref: '#/components/schemas/OfferDTO'
           nullable: true
@@ -2335,10 +2348,22 @@ components:
           type: string
           enum:
             - subscription
-          description: 購入の種類
+          description: 購入タイプ
         store:
           type: string
-          description: 購入が行われたストア。App Store、Google Play、Stripe、または Paddle からの購入の場合は、`app_store`、`play_store`、`stripe`、または `paddle` を送信してください。カスタムストアの場合は、そのストア ID を送信してください。Stripe、Paddle、およびカスタムストアの場合、Adapty は `price` で送信した手数料と税金を差し引きます。それらがない場合は、ストアのデフォルト手数料を差し引きます。App Store および Google Play の場合、Adapty はストアの手数料規則を適用し、税金を推定します。`adapty` は、アクセスレベル付与リクエストなど、購入なしでアクセスレベルを付与する場合に予約されています。
+          description: |
+            購入が行われたストア:
+
+            - App Store: `app_store`
+            - Google Play: `play_store`
+            - Stripe: `stripe`
+            - Paddle: `paddle`
+            - FunnelFox Billing: `funnelfox-billing`
+            - カスタムストア: そのストア ID
+
+            Adapty は `funnelfox_billing` または `billing` で送信された購入も `funnelfox-billing` として保存するため、その `store_product_id` には価格 ID も必要です。これら 2 つの値をカスタムストアのストア ID として使用しないでください。
+
+            Stripe、Paddle、FunnelFox Billing、およびカスタムストアの場合、Adapty は `price` で送信した手数料と税金を差し引きます。`price.fee_amount` がない場合は、ストアの[デフォルト手数料](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores)を差し引きます。App Store および Google Play の場合、Adapty はストアの手数料ルールを適用し、税金を推定します。`adapty` は、アクセスレベル付与リクエストのように購入なしでアクセスレベルを付与する場合に予約されています。
         environment:
           type: string
           enum:
@@ -2348,14 +2373,14 @@ components:
           description: 購入が行われた環境
         store_product_id:
           type: string
-          description: ストア内のプロダクト ID
+          description: ストアでのプロダクト ID。FunnelFox Billing の場合、FunnelFox プロダクト ID と価格 ID をコロンで結合して `<FunnelFox product ID>:<FunnelFox price ID>` の形式で送信してください。両方の ID がない場合、またはコロンが 2 つ以上含まれる場合は、`funnelfox_billing_price_id_error` エラーで失敗します。
         store_transaction_id:
           type: string
           maxLength: 50
-          description: ストア内のトランザクション ID。最大 50 文字。PayPal およびカスタムストアのトランザクション ID はこれを超える場合があります — 送信前に値をトリムまたはハッシュしてください。そうしないとリクエストが失敗します。
+          description: ストアでのトランザクション ID。最大 50 文字。PayPal および一部のカスタムストアのトランザクション ID はこれを超える場合があります。その場合は送信前に値をトリミングまたはハッシュ化してください。そうしないとリクエストが失敗します。
         store_original_transaction_id:
           type: string
-          description: ストア内の元のトランザクション ID
+          description: ストアでの元のトランザクション ID
         is_family_shared:
           type: boolean
           default: false
@@ -2369,7 +2394,7 @@ components:
         variation_id:
           type: string
           nullable: true
-          description: A/B テスト用のバリエーション ID
+          description: A/B テスト用のバリアント ID
         offer:
           $ref: '#/components/schemas/OfferDTO'
           nullable: true
@@ -2400,7 +2425,7 @@ components:
         expires_at:
           type: string
           format: date-time
-          description: サブスクリプションの有効期限
+          description: サブスクリプションが期限切れになる日時
         renew_status:
           type: boolean
           description: サブスクリプションが更新されるかどうか
@@ -2449,22 +2474,22 @@ components:
           minimum: 0
           nullable: true
           description: |
-            ストアまたは決済プロバイダーが `value` から受け取る手数料です。手数料は `value` と同じ通貨の金額で送信してください。たとえば、EUR 10.00 に対する 5% の手数料の場合は `0.50` を送信します。Stripe、Paddle、およびカスタムストアでは、Adapty は `value` から手数料を差し引いて収益を計算します。手数料と税額を報告するには、各トランザクションの最初のリクエストで両方の金額を送信してください。更新、返金、および再試行の際にも `fee_amount` と `tax_amount` を繰り返し送信してください。
+            ストアまたは決済プロバイダーが `value` から受け取る手数料。手数料は `value` と同じ通貨の金額で送信してください。たとえば EUR 10.00 に対して 5% の手数料がかかる場合は `0.50` を送信します。Stripe、Paddle、FunnelFox Billing、およびカスタムストアの場合、Adapty は `value` から手数料を差し引いて収益を計算します。手数料、税金、またはその両方を報告するには、各トランザクションの最初のリクエストで送信してください。更新、返金、再試行の際にも繰り返し送信してください。
 
-            Adapty はトランザクションの最初のリクエストの手数料と税額を保存します。同じ `store_transaction_id` を持つ後続のリクエストは、`value` と `currency` が保存済みの価格と一致している限り、手数料と税額を追加または変更することはできません。`value` または `currency` が異なるリクエストは、保存済みの手数料と税額を送信された金額で上書きします。そのリクエストで両方の金額が省略された場合、Adapty はトランザクションをデフォルトの手数料・税額なしの状態にリセットします。更新のたびに、新しい `store_transaction_id` とその支払いに対する手数料および税額を送信してください。
+            Adapty はトランザクションの最初のリクエストの手数料と税金を保存します。同じ `store_transaction_id` を持つ後続のリクエストは、`value` と `currency` が保存済みの価格と一致する限り、それらを追加または変更することはできません。`value` または `currency` が異なるリクエストは、保存済みの手数料と税金をそのリクエストが送信する金額で上書きします。そのリクエストで金額が省略された場合、Adapty はその金額をデフォルト値（デフォルト手数料、または税金なし）にリセットします。更新のたびに、新しい `store_transaction_id` と該当する支払いの手数料および税金を送信してください。
 
-            Stripe、Paddle、またはカスタムストアの場合に最初のリクエストで両方の金額が省略された場合、Adapty は[デフォルトの手数料](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores)を差し引き、税額はゼロとして処理します。これらのストアでは、`fee_amount` が `0` の場合、Adapty は `value` の全額を収益としてカウントします。
+            Stripe、Paddle、FunnelFox Billing、またはカスタムストアに対して最初のリクエストで `fee_amount` が省略された場合、Adapty は[デフォルトの手数料](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores)を差し引きます。`tax_amount` がない場合、Adapty は税金を差し引きません。これらのストアでは、`fee_amount` を `0` にすると、Adapty は `value` の全額を収益として計上します。
 
-            `store` が `app_store` または `play_store` の場合、Adapty はいずれのパラメーターも使用せず、ストアの手数料および税額ルールを適用します。ただし両方のパラメーターの検証は行われるため、無効なペアを送信するとリクエストは失敗します。
+            `store` が `app_store` または `play_store` の場合、Adapty はどちらのパラメーターも使用せず、ストアの手数料および税金ルールを適用します。ただし両方を検証するため、無効な金額はリクエストを失敗させます。
         tax_amount:
           type: number
           format: float
           minimum: 0
           nullable: true
           description: |
-            `value` に含まれる税額です。`tax_amount` は `fee_amount` と合わせて送信してください。購入に税金がかからない場合は、`tax_amount` に `0` を送信してください。Stripe、Paddle、およびカスタムストアでは、Adapty は報告された税額を収益から差し引いて純収益を計算します。App Store および Google Play では、Adapty は両方の金額を検証しますが、税額は独自に推計します。
+            `value` に含まれる税金。Stripe、Paddle、FunnelFox Billing、およびカスタムストアの場合、Adapty は報告された税金を収益から差し引いて純収益を計算します。App Store および Google Play の場合、Adapty は両方の金額を検証しますが、税金は独自に推定します。
 
-            `value` には税額を含める必要があります。プロバイダーが価格に税金を上乗せする場合は、顧客が支払った合計金額を `value` として送信してください。有料購入の場合、`fee_amount` と `tax_amount` の合計は `value` 未満でなければなりません。無料トライアルなど `value` が `0` の場合は、両方に `0` を送信するか、両方を省略してください。
+            `value` には税金を含める必要があります。プロバイダーが価格に税金を上乗せする場合は、顧客が支払った合計金額を `value` として送信してください。有料購入の場合、`fee_amount` と `tax_amount` の合計は `value` より小さくなければなりません。省略した金額はこの合計において `0` として扱われます。無料トライアルなど `value` が `0` の場合、送信する金額は `0` でなければなりません。
       required:
         - country
         - currency
@@ -3346,7 +3371,7 @@ components:
           type: array
           minItems: 1
           maxItems: 20
-          description: アトミックに適用する残高調整。各通貨コードは1回のみ指定可能です。
+          description: アトミックに適用する残高調整。各通貨コードは1回のみ指定できます。
           items:
             $ref: '#/components/schemas/VirtualCurrencyBalanceAdjustment'
         metadata:
@@ -3355,7 +3380,7 @@ components:
           additionalProperties:
             type: string
           description: |
-            トランザクションとともに保存されるオプションのキーと値のペア。キーは最大5つまで。各キーは `^[a-z0-9_]{1,30}$` に一致し、各値は最大200文字です。
+            トランザクションとともに保存されるオプションのキーと値のペア。キーは最大5つ。各キーは `^[a-z0-9_]{1,30}$` に一致し、各値は最大200文字です。
         operation:
           type: string
           enum:
@@ -3370,22 +3395,22 @@ components:
             - migration
             - adjustment
           description: |
-            トランザクションの意味を示す値。ほとんどのインテグレーションでは `spend`、`spend_reversal`、`reward`、`reward_reversal` の4つの値が必要です。省略した場合、トランザクションは `operation: null` として保存・返却されます。
+            トランザクションの意味。多くの連携では `spend`、`spend_reversal`、`reward`、`reward_reversal` の4つの値が必要です。省略した場合、トランザクションは `operation: null` として保存・返却されます。
 
 
-            値の説明: `top_up` — 購入、サブスクリプション、またはトライアルによってクレジットされたコイン；`refund` — 返金により取り戻されたコイン；`spend` — 機能またはコンテンツに使用されたコイン；`spend_reversal` — 失敗したアクション（生成失敗など）により返却されたコイン；`reward` — ボーナス、報酬、またはサポート補償；`reward_reversal` — 取り戻された報酬；`exchange` — 1つのトランザクション内での通貨間の変換（items の符号が逆）；`expiry` — 有効期限切れのコイン；`migration` — 独自システムから移行した残高；`adjustment` — アプリ内経済外での技術的な残高修正。
+            値: `top_up` — 購入、サブスクリプション、またはトライアルに対してクレジットされたコイン; `refund` — 返金されたためロールバックされたコイン; `spend` — 機能またはコンテンツに使用されたコイン; `spend_reversal` — 生成失敗などの失敗したアクションに対して返却されたコイン; `reward` — ボーナス、報酬、またはサポート補償; `reward_reversal` — 取り消された報酬; `exchange` — 1トランザクション内で正負の符号が逆の items による通貨間の換算; `expiry` — 失効したコイン; `migration` — 独自システムから移行した残高; `adjustment` — アプリ内経済外での技術的な残高修正。
         feature:
           type: string
           description: |
-            コインが使用された、または付与された対象。1単語で、オプションでドット区切りのサブタイプを1つ持てます（`^[a-zA-Z0-9_]{1,32}(\.[a-zA-Z0-9_]{1,32})?$` に一致する必要があります）。送信されたとおりに大文字・小文字を区別して保存されます。価格、ティア、バージョン、バリアントをエンコードしないでください。例: `power_up.extra_life`。
+            コインが使用された、または付与された対象。1単語で、オプションでドット区切りのサブタイプを1つ持てます: `^[a-zA-Z0-9_]{1,32}(\.[a-zA-Z0-9_]{1,32})?$` に一致する必要があります。送信した値がそのまま保存され、大文字・小文字を区別します。価格、ティア、バージョン、バリアントはエンコードしないでください。例: `power_up.extra_life`。
         customer_placement_id:
           type: string
           description: |
-            操作が発生したアプリ内の画面またはプレースメントのID。これはAdaptyのプレースメントIDではなく、独自のIDです。`^[a-zA-Z0-9_.-]{1,128}$` に一致する必要があります。送信されたとおりに保存されます。例: `onboarding-step-3`。
+            操作が発生したアプリ内の画面またはプレースメントのID。これはAdaptyのプレースメントIDではなく、独自のIDです。`^[a-zA-Z0-9_.-]{1,128}$` に一致する必要があります。送信した値がそのまま保存されます。例: `onboarding-step-3`。
         reference_id:
           type: string
           description: |
-            生成、報酬、サポートチケットなど、独自システム内の関連オブジェクトのID。1〜128文字。制御文字、BIDI文字、ゼロ幅文字は拒否されます。個人情報を含めないでください。例: `ticket_48213`。
+            生成、報酬、またはサポートチケットなど、独自システム内の関連オブジェクトのID。1〜128文字。制御文字、BIDI文字、ゼロ幅文字は拒否されます。個人情報は入力しないでください。例: `ticket_48213`。
         is_sandbox:
           type: boolean
           default: false
@@ -3393,11 +3418,15 @@ components:
         store:
           type: string
           description: |
-            このトランザクションが参照する購入のストア: `app_store`、`play_store`、`stripe`、`paddle`、またはアプリに設定されたカスタムストアのID。最大30文字。App Store、Google Play、Stripe、またはPaddleで購入が返金された場合、Adaptyはこの参照でクレジットされたコインを取り戻します。カスタムストアでの返金ではコインは取り戻されません。`store_transaction_id` と一緒に送信してください。
+            このトランザクションが参照する購入のストア: `app_store`、`play_store`、`stripe`、`paddle`、`funnelfox-billing`、またはアプリに設定されたカスタムストアのID。最大30文字。`store_transaction_id` と合わせて送信してください。
+
+            Set トランザクションのみ、`funnelfox-billing` のエイリアスとして `billing` および `funnelfox_billing` を受け付けます。
+
+            App Store、Google Play、Stripe、Paddle、またはFunnelFox Billingが購入を全額返金した場合、Adaptyはバックエンドがユーザーに付与したクレジットを回収します。Adaptyはプロファイルと `store_transaction_id` によってクレジットと購入を照合します。ユーザーがまだ使用していない分のみ回収されます。カスタムストアの返金の場合は、バックエンド側でクレジットを回収する必要があります。
         store_transaction_id:
           type: string
           description: |
-            その購入のストアトランザクションID。最大50文字。これは参照情報のみであり、Adaptyは存在確認や一意性チェックを行いません。`store` と一緒に送信してください。
+            その購入のストアトランザクションID。最大50文字。これは参照情報のみであり、Adaptyは存在確認や一意性の検証を行いません。`store` と合わせて送信してください。
       required:
         - items
     VirtualCurrencyBalanceAdjustment:

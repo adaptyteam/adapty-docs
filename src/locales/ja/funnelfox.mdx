@@ -1,67 +1,130 @@
 ---
 title: "FunnelFoxをAdaptyに接続する"
-description: "FunnelFoxのウェブファネルをAdaptyに接続して、ウェブで購入したユーザーがモバイルアプリ内でアクセスレベルを取得できるようにします。"
-metadataTitle: "FunnelFox連携 | Adapty ドキュメント"
+description: "FunnelFoxのウェブファネルをAdaptyに接続することで、ウェブ上で行われた購入がモバイルアプリのアクセスレベルを付与するようになります。"
+metadataTitle: "FunnelFoxインテグレーション | Adapty ドキュメント"
 ---
 
-[FunnelFox](https://funnelfox.com)はウェブファネルを構築するツールです。App StoreやGoogle Play以外でサブスクリプションを販売するランディングページやクイズを作成できます。FunnelFoxをAdaptyに接続することで、ウェブ購入者がモバイルアプリの有料機能にアクセスできるようになり、ストアでの購入と同じダッシュボードでウェブ購入も確認できます。
+[FunnelFox](https://funnelfox.com)はウェブファネル（ランディングページやクイズ）を構築するツールで、App StoreやGoogle Play以外でユーザーがサブスクリプションを購入できます。FunnelFoxをAdaptyに接続することで、ウェブで購入したユーザーがモバイルアプリの有料機能にアクセスできるようになり、ストアでの購入と同じダッシュボードで購入状況を確認できます。
 
-この記事では [Web2App](payment-integrations#web2app-pay-on-the-web-then-open-the-app) について説明します。ユーザーがまずファネル内で支払いを行い、その後アプリを開く仕組みです。ファネルからの購入者にウェブアプリへのアクセスを付与する場合は [Web2Web](web2web) を参照してください。アプリからウェブ上での支払いにユーザーを誘導する場合は、[App2Web チェックアウト](web-paywall)を設定してください。
+この記事では、[Web2App](payment-integrations#web2app-pay-on-the-web-then-open-the-app)について説明します。ユーザーがまずファネルで支払いを行い、その後アプリを開く仕組みです。ファネルの購入者にウェブアプリへのアクセスを付与するには、[Web2Web](web2web)を参照してください。アプリからウェブでの支払いにユーザーを誘導するには、[App2Webチェックアウト](web-paywall)を設定してください。
 
-ファネルを接続するには、1つのキーと1つのアクセスレベル ID が必要です。その後、アプリが購入者を識別して有料アクセスを解除する必要があります。[アプリでアクセスを提供する](#provide-access-in-your-app)を参照してください。
+インテグレーションを設定するには、Adapty のシークレット API キー、Adapty のアクセスレベルの ID、およびファネル内の各価格 ID に対応する [Adapty プロダクト](#2-create-an-adapty-product-for-each-price-id)が必要です。購入者がアプリを開いたとき、有料アクセスを解除するために、アプリは[購入者を識別する](#provide-access-in-your-app)必要があります。
 
 ## インテグレーションの仕組み \{#how-the-integration-works\}
 
-FunnelFox はウェブ上で決済を処理します。その後、FunnelFox が [Adapty サーバーサイド API](getting-started-with-server-side-api) を呼び出して[プロファイル](profiles-crm)を作成し、トランザクションを記録します。Adapty は購入内容に対応する Adapty プロダクトの[アクセスレベル](access-level)を付与します。更新、キャンセル、決済失敗はすべて同じプロファイルに反映されます。ウェブ購入は App Store および Google Play の収益と並んで [Adapty アナリティクス](analytics)に表示されます。
+FunnelFox はウェブで決済を処理します。その後、FunnelFox が [Adapty サーバーサイド API](getting-started-with-server-side-api) を呼び出し、[プロファイル](profiles-crm)を作成してトランザクションを記録します。サブスクリプションの場合、Adapty は対応する Adapty [プロダクト](product)の[アクセスレベル](access-level)を付与します。更新、キャンセル、決済失敗のイベントはすべて同じプロファイルに反映されます。ウェブ購入は App Store および Google Play の収益と並んで [Adapty アナリティクス](analytics)に表示されます。
 
-ファネルが販売する各プロダクトに対して、Adapty で対応する[プロダクト](product)を作成してください。対応するプロダクトがなくても購入は Adapty に到達しますが、プロダクトがない場合、Adapty はデフォルトの `premium` アクセスレベルを付与し、アナリティクスでその購入を Adapty プロダクトとしてグループ化できません。
+Adapty は、プロダクト ID と価格 ID によって各購入を Adapty プロダクトと照合します。購入を照合するには、ファネル内の各価格 ID に対して [Adapty プロダクトを作成](#2-create-an-adapty-product-for-each-price-id)してください。
 
-Adapty はウェブ購入を顧客ユーザー ID によってアプリユーザーと紐付けます。FunnelFox はデフォルトでチェックアウト時に入力されたメールアドレスをその ID として使用します。
+FunnelFox は、Adapty プロダクトと一致しない購入もレポートします。その場合、アナリティクスは購入を Adapty プロダクトとしてグループ化できません。一致しないサブスクリプションには、デフォルトの `premium` アクセスレベルが付与されます。一致しない買い切り購入にはアクセスレベルは付与されません。
 
-Stripe や Paddle でファンネルの請求を行っている場合、そのプロバイダーを Adapty に接続する必要はありません。ファンネル以外でもそのプロバイダーを通じて販売している場合にのみ接続してください。両方のソースから届くトランザクションは Adapty が自動的に重複排除します。
+AdaptyはカスタマーユーザーIDを使ってウェブ購入とアプリユーザーを紐付けます。FunnelFoxはデフォルトで、チェックアウト時に入力されたメールアドレスをそのIDとして使用します。ファネルでメールアドレスを収集しない場合、IDは`fnlfx_`にFunnelFoxプロファイルIDを続けた文字列になります。
 
-独自のウェブチェックアウトを FunnelFox ファンネルの代わりに使用するには、[ウェブとモバイル間での購入の同期](sync-subscribers-from-web)を参照してください。
+ファネルがStripeまたはPaddleを通じて請求する場合、そのプロバイダーをAdaptyに別途接続する必要はありません。ファネル外でも同じプロバイダーを通じて販売している場合のみ接続してください。その場合、Adaptyは両方のソースから届いたトランザクションの重複を排除します。
 
-## FunnelFox を接続する \{#connect-funnelfox\}
+独自のウェブチェックアウトを FunnelFox ファネルの代わりに使用する場合は、[ウェブとモバイル間での購入の同期](sync-subscribers-from-web)を参照してください。
 
-接続の設定は FunnelFox 側で行います。[FunnelFox の Adapty インテグレーションガイド](https://funnelfox.com/docs/integrations/subscription-management/adapty#setup)に従って進めてください。Adapty から次の 2 つの値が必要です：
+## 1. FunnelFoxを接続する \{#connect-funnelfox\}
 
-- **Secret API key**：Adapty で [**App settings**](https://app.adapty.io/settings/general) を開きます。**API keys** カードの **Secret keys** に表示されているキーをコピーしてください。
-- **Access Level**：対象の Adapty プロダクトが付与する[アクセスレベル](access-level)を指定します。Adapty アプリにはデフォルトで `premium` が用意されています。別のアクセスレベルを付与したい場合は、先に[作成](create-access-level)してください。
+接続はFunnelFox側で設定します。[FunnelFoxのAdapty連携ガイド](https://funnelfox.com/docs/integrations/subscription-management/adapty#setup)に従って進めてください。Adaptyから2つの値が必要です。
 
-## 1つのファネル内で異なるアクセスレベルを付与する \{#grant-different-access-levels-within-one-funnel\}
-
-単一のティアを持つファネルであれば、ここでの設定は不要です。1つのファネル内で複数のティアを提供するには：
-
-1. Adapty で、各ティアのプロダクトに異なるアクセスレベルを割り当てます。
-2. FunnelFox で、各チェックアウト要素の **Entitlement** フィールドを、対応する Adapty プロダクトのアクセスレベルに設定します。FunnelFox はキャンセルまたは有効期限切れ後にこのアクセスレベルを取り消します。Wallet ボタンもチェックアウト要素の一種なので、その **Entitlement** フィールドも設定してください。
+- **Secret API key**: Adapty で [**App settings**](https://app.adapty.io/settings/general) を開きます。**API keys** カードの **Secret keys** の下にあるキーをコピーします。
+- **Access Level**: 対応する Adapty プロダクトが付与する[アクセスレベル](access-level)です。すべての Adapty アプリには最初から `premium` アクセスレベルが用意されています。別のアクセスレベルを付与したい場合は、先に[作成してください](create-access-level)。
 
 :::important
-インテグレーション設定や**エンタイトルメント**の値を変更した後は、ファネルを再公開してください。公開済みのファネルは、再公開するまで以前の設定で動作し続けます。
+インテグレーション設定を変更した後は、ファネルを再公開してください。公開済みのファネルは、再公開するまで以前の設定のままになります。
 :::
 
-## アプリ内でアクセスを付与する \{#provide-access-in-your-app\}
+## 2. 価格IDごとにAdatyプロダクトを作成する \{#2-create-an-adapty-product-for-each-price-id\}
 
-ウェブ購入者に有料機能を解放するには、FunnelFox が使用したものと同じ顧客ユーザー ID で `Adapty.activate()` または `Adapty.identify()` を呼び出します。デフォルトでは、この ID はチェックアウト時に購入者が入力したメールアドレスです。呼び出し方法については <InlineTooltip tooltip="ユーザーの識別">[iOS](identifying-users)、[Android](android-identifying-users)、[React Native](react-native-identifying-users)、[Flutter](flutter-identifying-users)、[Unity](unity-identifying-users)、[Kotlin Multiplatform](kmp-identifying-users)、[Capacitor](capacitor-identifying-users)</InlineTooltip> を参照してください。
+Adaptyは、プロダクトIDと価格IDの両方で購入を照合します。そのため、ファネル内の各価格IDに対して、専用のAdatyプロダクトが必要です。各価格IDごとに、以下の手順を行ってください。
 
-ファネルのリンクからアプリをインストールしても、購入者は識別されません。アプリが対応するIDで `Adapty.identify()` を呼び出すまで、アクセスレベルを持つプロファイルとアプリが作成したプロファイルは別々のままとなり、アプリには有料アクセスが表示されません。チェックアウト時のメールアドレスでサインインすると、この2つが紐付けられます。
+1. [Adaptyプロダクトを作成します](create-product#create-product-and-connect-existing-store-products)。同じプロダクトがApp StoreまたはGoogle Play用にAdaptyにすでに存在する場合は、それを開いてください。
+2. ファネル内で決済を処理するストアを追加します：**Stripe**、**Paddle**、または **FunnelFox Billing**。Stripeによるお支払いがFunnelFox Billingを経由している場合は、**FunnelFox Billing** を追加してください。
+3. プロダクトIDと価格IDを入力します：
+   - **Stripe**：[Stripeから](stripe#3-add-stripe-products-to-adapty)両方のIDをコピーします。
+   - **Paddle**：[Paddleから](paddle#2-add-paddle-products-to-adapty)両方のIDをコピーします。
+   - **FunnelFox Billing**：[FunnelFoxから](#find-funnelfox-billing-ids-in-funnelfox)または[Adaptyの購入イベントから](#find-funnelfox-billing-ids-in-a-purchase-event)両方のIDをコピーします。
 
-サインインのステップを省いてアクセスを解放するには、ファネルからアプリへ[ディファードディープリンク](https://funnelfox.com/docs/integrations/authentication/deep-links)経由でカスタマーユーザーIDを渡し、初回起動時にそのIDで `Adapty.identify()` を呼び出してください。
+カスタムストア `billing` または `funnelfox-billing` を使用していた場合は、各価格IDにそれぞれ独自のAdaptyプロダクトがあることを確認してください。Adaptyがこれらのカスタムストアからビルトインの **FunnelFox Billing** ストアにプロダクトを移行した際、各Adaptyプロダクトに紐付けられる価格IDは最大1つとなりました。プロダクトの価格IDが `unknown` と表示されている場合は、[そのプロダクトを更新してください](#a-products-funnelfox-billing-price-id-is-unknown)。
 
-次に、プロファイルからアクセスレベルを読み取り、機能を解放します。詳しくは <InlineTooltip tooltip="サブスクリプションステータスの確認">[iOS](ios-check-subscription-status)、[Android](android-check-subscription-status)、[React Native](react-native-check-subscription-status)、[Flutter](flutter-check-subscription-status)、[Unity](unity-check-subscription-status)、[Kotlin Multiplatform](kmp-check-subscription-status)、[Capacitor](capacitor-check-subscription-status)</InlineTooltip> をご覧ください。
+### FunnelFox で FunnelFox Billing ID を確認する \{#find-funnelfox-billing-ids-in-funnelfox\}
 
-## インテグレーションをテストする \{#test-the-integration\}
+1. FunnelFox で **Products** を開きます。プロダクトを選択し、その **Product ID** をコピーします。
+2. **Prices** テーブルでファネル内の価格を見つけ、**Edit** をクリックします。
+3. ブラウザのアドレスバーから `price_id` パラメーターの値をコピーします。FunnelFox で作成した価格の場合、**Ident** 列には `price_` プレフィックスの後に同じ ID が表示されます。FunnelFox Billing からインポートした価格の場合は、FunnelFox Billing での価格名が表示されます。
 
-1. ファネル内で購入を完了させます。
-2. Adapty で [**Profiles**](https://app.adapty.io/profiles/users) を開き、FunnelFox が使用しているカスタマーユーザー ID でプロファイルを検索します。
-3. 該当する Adapty プロダクトのアクセスレベルがそのプロファイルでアクティブになっていることを確認します。
-4. アプリを開き、同じユーザーを特定して、有料機能がアンロックされていることを確認します。
+価格を編集できない場合は、FunnelFox API の [Get product](https://funnelfox.com/docs/reference/funnelfox-api/operations/productget) リクエストを送信してください。`prices` 配列からファネル内の価格を見つけ、その `id` をコピーします。
+
+### FunnelFox の課金 ID を購入イベントから確認する \{#find-funnelfox-billing-ids-in-a-purchase-event\}
+
+[FunnelFox を接続](#connect-funnelfox)すると、Adapty はファネル内の各購入に対して[**Event feed**](event-feed)にイベントを追加します。イベントにはプロダクト ID と価格 ID の両方が含まれます。フィードはイベントを 31 日間保持します。必要な価格のイベントがフィードにない場合は、ファネルをプレビューモードで開いてテスト購入を行ってください。
+
+1. **Event feed** で購入イベントを開きます。テスト購入の場合はサンドボックスイベントを探してください。
+2. **Payload** の下にある **Stored in Adapty** タブを開きます。同じイベントから次の 2 つのフィールドを使用してください。
+
+| 購入イベントのフィールド | **FunnelFox Billing** タブのフィールド |
+| --- | --- |
+| `vendor_product_id` | **Product ID** |
+| `base_plan_id` | **Price ID** |
+
+イベントに `base_plan_id` がない場合、または値が `unknown` の場合は、新しいテスト購入のイベントを代わりに使用してください。
+
+## 3. 1つのファネル内で異なるアクセスレベルを付与する（オプション）\{#3-grant-different-access-levels-within-one-funnel-optional\}
+
+単一ティアのファネルではこの設定は不要です。1つのファネルで複数のティアを提供するには：
+
+1. Adapty で、各ティアのプロダクトに異なるアクセスレベルを割り当てます。
+2. FunnelFox で、各チェックアウト要素の **Entitlement** フィールドを、対応する Adapty プロダクトのアクセスレベルに設定します。FunnelFox はキャンセルまたは有効期限切れ後にこのアクセスレベルを取り消します。Wallet ボタンもチェックアウト要素の一種であるため、その **Entitlement** フィールドも設定してください。
+3. **Entitlement** の値を変更した後は、ファネルを再公開してください。
+
+## 4. アプリ内でアクセスを提供する \{#provide-access-in-your-app\}
+
+ウェブ購入者の有料機能をアンロックするには、FunnelFox が使用したものと同じ顧客ユーザー ID を指定して `Adapty.activate()` または `Adapty.identify()` を呼び出します。デフォルトでは、この ID はチェックアウト時に購入者が入力したメールアドレスです。呼び出し方法については、<InlineTooltip tooltip="ユーザーの識別">[iOS](identifying-users)、[Android](android-identifying-users)、[React Native](react-native-identifying-users)、[Flutter](flutter-identifying-users)、[Unity](unity-identifying-users)、[Kotlin Multiplatform](kmp-identifying-users)、[Capacitor](capacitor-identifying-users)</InlineTooltip> を参照してください。
+
+ファンネル内のリンクからアプリをインストールしても、購入者は識別されません。アプリが対応するIDで `Adapty.identify()` を呼び出すまで、アクセスレベルを保持するプロファイルとアプリが作成したプロファイルは別々のままとなり、アプリには有料アクセスが表示されません。チェックアウト時のメールアドレスでサインインすると、この2つのプロファイルが紐付けられます。
+
+サインインのステップなしでアクセスを解放するには、ファンネルからアプリへ[ディファードディープリンク](https://funnelfox.com/docs/integrations/authentication/deep-links)を通じてカスタマーユーザーIDを渡し、初回起動時にそのIDで `Adapty.identify()` を呼び出してください。
+
+その後、プロファイルからアクセスレベルを読み取り、機能のロックを解除します。<InlineTooltip tooltip="サブスクリプション状態の確認">[iOS](ios-check-subscription-status)、[Android](android-check-subscription-status)、[React Native](react-native-check-subscription-status)、[Flutter](flutter-check-subscription-status)、[Unity](unity-check-subscription-status)、[Kotlin Multiplatform](kmp-check-subscription-status)、[Capacitor](capacitor-check-subscription-status)</InlineTooltip>を参照してください。
+
+## 5. インテグレーションをテストする \{#test-the-integration\}
+
+チェックアウト時に新しいメールアドレスで各価格をテストしてください。以前の購入で作成されたプロファイルには、テストしたいアクセスレベルがすでに付与されている可能性があります。
+
+1. FunnelFoxでファネルをプレビューモードで開き、テスト購入を行います。
+2. 購入がAdaptyに届いたことを確認するには、[**Event feed**](event-feed)を開いてサンドボックス購入を見つけます。FunnelFox Billingの場合は、[イベントの両方のID](#find-funnelfox-billing-ids-in-a-purchase-event)がプロダクトの**FunnelFox Billing**タブのIDと一致していることを確認してください。
+3. 購入によって何が付与されたかを確認するには、イベント詳細の**Open profile**をクリックします。プロダクトがクレジットを付与する場合は、[仮想通貨の残高](virtual-currency-balance#view-balances-in-a-user-profile)を確認してください。
+
+アクセスを付与するプロダクトについては、Adapty とアプリの両方で結果を確認してください。
+
+- **Adapty の場合**: プロファイルで期待するアクセスレベルがアクティブになっているはずです。**Product** 行には Adapty のプロダクト名が表示されます。
+- **アプリの場合**: 同じ購入者を特定し、有料機能がアンロックされていることを確認してください。
 
 ## トラブルシューティング \{#troubleshooting\}
 
-### ウェブで購入したユーザーがアクセス権なしでアプリを開く \{#a-web-buyer-opens-the-app-without-paid-access\}
+### ウェブ購入後もアプリ内の有料機能がロックされたまま \{#paid-features-stay-locked-in-the-app-after-a-web-purchase\}
 
-アプリがその購入者を識別できていません。FunnelFox はデフォルトでチェックアウト時のメールアドレスをキーとしたプロファイルにアクセスレベルを付与しましたが、アプリは別のプロファイルを参照しています。[アプリでアクセスを提供する](#provide-access-in-your-app)の説明に従って、そのIDで `Adapty.identify()` を呼び出してください。
+問題が購入側にあるのか、アプリ側にあるのかは、購入者のプロファイルを確認すればわかります。プロファイルを開くには、FunnelFox が送信したカスタマーユーザー ID で [**Profiles**](https://app.adapty.io/profiles/users) を検索してください。デフォルトでは、この ID はチェックアウト時のメールアドレスです。ファネルがメールアドレスを収集していない場合、ID は `fnlfx_` の後に FunnelFox のプロファイル ID が続く形式になります。
+
+- **期待するアクセスレベルが存在しない、または間違ったティアがアクティブになっている**: アクセスレベルは購入に紐づくAdaptyプロダクトから付与されるため、マッチングを確認してください。FunnelFox Billingの場合は、[購入イベントの両方のID](#find-funnelfox-billing-ids-in-a-purchase-event)とプロダクトの **FunnelFox Billing** タブのIDを照合してください。
+- **プロダクト行にプロダクト名ではなくIDが表示されている**: プロダクト名が正しく表示されている場合でも、購入がどのAdaptyプロダクトとも一致していません。[イベントのID](#find-funnelfox-billing-ids-in-a-purchase-event)とプロダクトのストアIDを照合してください。
+- **期待するアクセスレベルとプロダクトが正しい**: 問題はアプリ側にあります。アプリが[購入者を識別する](#provide-access-in-your-app)際に、同じカスタマーユーザーIDを使用していることを確認してください。
+
+### プロダクトのFunnelFox Billing 価格IDが`unknown`になっている \{#a-products-funnelfox-billing-price-id-is-unknown\}
+
+Adapttyは、カスタムストア `billing` と `funnelfox-billing` のプロダクトを組み込みの **FunnelFox Billing** ストアに移行した際、これらのカスタムストアを削除しました。識別できない価格には `unknown` が使用されていました。過去の購入では引き続き `unknown` が表示される場合があります。新規購入では実際の価格IDが使用されるため、**Price ID** に `unknown` が含まれるプロダクトとは一致しません。
+
+1. FunnelFoxで[両方のIDを確認](#find-funnelfox-billing-ids-in-funnelfox)するか、[新規テスト購入で確認](#find-funnelfox-billing-ids-in-a-purchase-event)してください。
+2. [**Products**](https://app.adapty.io/products)ページでプロダクトIDを検索します。別のAdaptyプロダクトに両方のIDがすでに存在する場合は、ここで終了です。その価格での購入はすでにそのプロダクトと一致しています。
+3. どのプロダクトにも両方のIDがない場合は、`unknown`と表示されているAdaptyプロダクトの**FunnelFox Billing**タブを開きます。`unknown`を実際の価格IDに置き換えて、**Save**をクリックします。
+4. その価格について[インテグレーションをテスト](#test-the-integration)します。
+
+### アプリコードまたはウェブフックがストアの `billing` と一致しなくなった \{#app-code-or-webhooks-no-longer-match-the-store-billing\}
+
+新しい FunnelFox Billing の購入では、プロファイル、ウェブフック、エクスポートの `store` 値が `funnelfox-billing` になります。これは組み込みストアの ID です。過去の購入には引き続き `billing` という値が含まれる場合があります。アプリコード、ウェブフックハンドラー、データクエリのいずれにおいても、両方の値を受け入れるようにしてください。
+
+バックエンドで購入に対してバーチャル通貨を付与している場合は、クレジットロジックを変更する前に、[どの価格が自動的にクレジットを付与するかを確認してください](virtual-currencies#limitations)。
 
 ## その他の FunnelFox 連携 \{#other-funnelfox-integrations\}
 
