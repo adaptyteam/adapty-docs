@@ -5,11 +5,12 @@ this folder, `.claude/skills/recursive-writer/lib/`; `load.sh --loop` prints thi
 
 ## Load
 
-- Before every reply with wording: `load.sh --text <file[:start-end]|-> [--change] [--opener]
-  [--draft] [--strike "<pattern>"]`. It prints the always-on checks, the checks the text triggers,
-  and the strike list. A regex can't see three triggers, so pass them as flags: `--change` for
-  existing or approved text, `--opener` for an article or section opener, `--draft` for a claim
-  drafted from research.
+- Before every reply with wording: `load.sh --text <file[:start-end]|-> [--change] [--structure]
+  [--opener] [--draft] [--strike "<pattern>"]`. It prints the always-on checks, the checks the text
+  triggers, and the strike list. A regex can't see four triggers, so pass them as flags: `--change`
+  for existing or approved text, `--structure` when a fix moves, splits, merges, or cuts a section, a
+  step, or a paragraph, `--opener` for an article or section opener, `--draft` for a claim drafted
+  from research.
 
 Never apply a check from memory. Re-route after every rewrite; when unsure whether a trigger applies,
 load it.

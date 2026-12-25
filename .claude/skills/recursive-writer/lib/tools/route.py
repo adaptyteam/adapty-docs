@@ -1,6 +1,6 @@
 """Route wording to checks, from each file's **Triggers:** regex and **Flags:** line.
 
-Usage: python3 tools/route.py <file|-> [--change] [--opener] [--draft]
+Usage: python3 tools/route.py <file|-> [--change] [--structure] [--opener] [--draft]
 Prints two lines: a "Routed:" summary that names what fired, then the routed ids (file stems).
 Regexes are case-insensitive and multiline. load.py imports route() and summary().
 """
@@ -9,7 +9,7 @@ import glob, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from paths import LIB as D  # noqa: E402
 
-FLAGS = {"--change", "--opener", "--draft"}
+FLAGS = {"--change", "--opener", "--draft", "--structure"}
 
 
 def short(stem):

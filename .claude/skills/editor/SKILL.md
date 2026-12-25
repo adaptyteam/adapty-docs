@@ -198,7 +198,7 @@ Name it at every section entry, in every heading, and anywhere the nearest candi
 - *Relation verbs*: the verb between two entities matches how the product connects them. ❌ "route emails to domains" ✅ "dedicate domains to transactional emails"
 - *Reverse error*: a label is not the control. ❌ "Open **All placements**" → ✅ "Open the **All placements** filter above the list."
 - *The interface isn't the entity.* A field, panel, or tab displays an entity or one of its properties. It isn't the entity, and its label isn't the entity's name. Write about the entity, and name the field only where the reader types or selects in it. ❌ "Edit the expression to change the result." ✅ "To change the result, edit the formula in the **Expression** field."
-- *Don't stack two locatives in one instruction.* ❌ "In the Flows list, open the context menu in the flow's row" → ✅ "In the **Flows** list, find the flow. In its row, open the context menu." One location per sentence, each still leading with its location (Area 7). Give a location only where the reader would otherwise be lost. Once the reader works in a panel, name the setting and its value.
+- *Don't stack two locatives in one instruction.* ❌ "In the Flows list, open the context menu in the flow's row" → ✅ "Find the flow in the **Flows** list. Open the context menu in its row." One location per sentence (Area 7). Give a location only where the reader would otherwise be lost. Once the reader works in a panel, name the setting and its value.
 
 Also check for:
 - **Abstract nouns**: flag `figure`, `item`, `thing` — replace each with the concrete noun. Words like `value`, `data`, and `entity` are fine when bound to a named field or domain ("the value of `expires_at`", "revenue data") and vague when not ("we send the value"). The test is whether the noun is attached to something named, not the word itself. The same test covers vague states: `missing`, `situation`, `has a value`. Name what the code returns, what the user entered, or what stops happening. ❌ "shows no view because the content is missing" ✅ "returns no view, because the view needs a file that isn't on the device" Name a system output by what it means for the reader: ❌ "`issues`: The problems in the config" ✅ "`issues`: The reasons the config can't be published"
@@ -276,12 +276,12 @@ See `references/article-structure.md` → Parallel Heading Structure + List Form
 
 ### 7. Instruction Pattern (Location → Action)
 
-Instructions must follow: Goal → Location → Action
+Instructions must follow: Goal → Location → Action. Make the location an action too: say how the reader reaches the control, then what to do there. Prefer this to "In the X, do Y". Fix a published "In the X, do Y" step when the reader isn't at X yet, can't tell what X is, or does something that "in" doesn't describe, such as a selection from a dropdown. The opener alone is no reason to change it.
 
-✅ "To create a paywall, in the Paywalls section, click **Create paywall**"
-❌ "Click **Create paywall** to create a paywall in the Paywalls section"
+✅ "To create a placement, open the **Placements** page and click **Create placement**"
+❌ "Click **Create placement** to create a placement on the **Placements** page"
 
-**Start each step with what to do.** Don't open a step with what to avoid, or with a default that the next sentence changes. ❌ "Elements already on the screen stay outside the sheet. In the **Layers** panel, drag them into the sheet." ✅ "In the **Layers** panel, drag the elements already on the screen into the sheet."
+**Start each step with what to do.** Don't open a step with what to avoid, or with a default that the next sentence changes. ❌ "Elements already on the screen stay outside the sheet. In the **Layers** panel, drag them into the sheet." ✅ "Open the **Layers** panel and drag the elements already on the screen into the sheet."
 
 **Don't document self-evident mechanics.** Would a competent user need telling? "Enter part of a name in **Search by flow name**", "Open the filter and select what you want", "Click **Save** to save" — zero information. Delete the sentence, not the section. The same test covers code and consequences: a parameter the reader can ignore, or an outcome that follows from the sentence before it. The same holds for any text the screen shows by itself: helper text, tooltips, placeholders, option descriptions, toasts, error messages, and disabled states, and a code comment that describes them. Keep it only when it states a limit the screen hides.
 
@@ -631,7 +631,7 @@ This applies to one-line changes, not just large rewrites — small edits break 
 
 After a move or a scope change, read the title, description, opener and affected headings together. Check the result against the original task and earlier decisions. A correction about one example must leave the full capability visible. Re-run the earlier passes after a large rewrite.
 
-**A structural finding covers the task it breaks.** Identify where the reader gets stuck and repair the order, headings or distribution of that task. Move prerequisites with their steps. Check each route from its own entry point, with the other tabs hidden. Keep unrelated wording intact.
+**A structural finding covers the task it breaks.** Identify where the reader gets stuck and repair the order, headings or distribution of that task. Move prerequisites with their steps. Check each route from its own entry point, with the other tabs hidden. A section that the problem doesn't touch keeps its place and its wording. If you notice another structural problem, make it a separate finding with its own fix.
 
 **Each edit stays inside its finding.** Before you make a wording fix (your own, a reviewer's, or a review agent's), name the words it objects to. Change those words and what the change breaks: a referent, agreement, a repeated word, a clause the change leaves without its subject. A sentence the finding doesn't name changes only with a finding of its own. For a local edit, add a goal or location to an existing step only if the reader could misunderstand the action or struggle to find the control. An added sentence names the reader question it answers, and an added term its UI label or the article that defines it. A cut lists the facts it removes, with a reason for each. A fix for a vague word names what the reader sees or does, once; later sentences refer back to it instead of restating the mechanism. Then read the new words by the rules for new text, not only against the trap that caught the old ones.
 

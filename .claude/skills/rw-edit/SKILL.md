@@ -37,6 +37,8 @@ Called by recursive-writer: mode E (step 5), each walk item in mode R, and any f
    - For a structural complaint, identify the task the reader can't follow. Move or split the
      parts needed to complete it, including prerequisites and tests. Keep wording that still fits.
      Leave a pointer where readers would look for the moved task. Follow it to the actual steps.
+     A section that the problem doesn't touch keeps its place and its wording. If you notice another
+     structural problem, make it a separate finding with its own fix.
    - A change that removes the complaint's words but misses its goal fails: check the result against
      the goal line, not only against the words.
 
@@ -55,7 +57,8 @@ Called by recursive-writer: mode E (step 5), each walk item in mode R, and any f
    audience, scope or recommended approach.
 2. Before drafting, one call: `bash .claude/skills/recursive-writer/lib/load.sh --text <file>:<start>-<end>
    --change --strike "<the pattern>"`. It prints the live lines, adds the pattern to the strike
-   list, and loads the checks. For text that exists only in the chat, pipe it in with `--text -` and
+   list, and loads the checks. Add `--structure` when the fix moves, splits, merges, or cuts a
+   section, a step, or a paragraph. For text that exists only in the chat, pipe it in with `--text -` and
    drop `--change`. Make another call only to look up a fact (`facts.md` first) or a UI label.
 3. Fix through it at the lowest cost (lib/loop.md, "Loop"):
    a. **Default.** Change only the words the complaint is about, plus what that change breaks (a

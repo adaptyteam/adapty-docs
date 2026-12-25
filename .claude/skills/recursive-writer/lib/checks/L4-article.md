@@ -2,7 +2,7 @@
 
 **Applies when:** a heading; an added, moved, or cut sentence or paragraph; a whole draft; the frame check says the text may not belong in the article.
 **Triggers:** ^#{2,6}\s
-**Flags:** --change --opener
+**Flags:** --opener --structure
 **Requires:** the content belongs in this article, at this weight, in the order of the reader's path.
 **Evidence:** the article promise it serves (from the frame), or the article it belongs in instead.
 

@@ -2,7 +2,7 @@
 
   load.sh --session                    the manager's SKILL.md: once per session, after each compaction, after a skill change
   load.sh --loop                       lib/loop.md, the review loop (rw-edit, rw-draft, and the round briefs load it)
-  load.sh --text <file[:a-b]|-> [--change] [--opener] [--draft] [--strike "<pattern>"] [--strike-list <path>]
+  load.sh --text <file[:a-b]|-> [--change] [--structure] [--opener] [--draft] [--strike "<pattern>"] [--strike-list <path>]
                                        live lines (for a file slice), what fired, the always-on and routed
                                        checks, and the strike list; add --session or --loop to print that file first.
                                        For a file, sync.py runs first: its summary line ("Hand edits since the

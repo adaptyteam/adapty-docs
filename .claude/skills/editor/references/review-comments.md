@@ -27,7 +27,8 @@ differ from the writer. If attribution is unclear, verify it before you rephrase
   If the writer asked for factual corrections only, stop there.
 - When the content changes enough to warrant a new structure, name the decision or step the
   old structure obscures. Reuse the wording that still fits. For each phrase you replace,
-  explain why it no longer works. Keep deliberate cuts unless the facts change.
+  explain why it no longer works. Keep deliberate cuts unless the facts change. When a product
+  change seems to reverse one of the owner's decisions, ask the owner before you rewrite the passage.
 - Compare the final diff with the owner's version. Drop incidental rewrites, including ones
   in a prepared patch. Attribute each finding to the revision that introduced the problem.
 

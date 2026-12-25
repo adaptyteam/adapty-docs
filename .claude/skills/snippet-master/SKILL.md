@@ -243,7 +243,7 @@ When the SDK offers multiple ways to accomplish something (e.g., standalone scre
     - After the last edit, list every new, changed or moved block and any calls affected by changes to setup or a shared snippet. Check each platform with the other tabs hidden. Build each example against the documented release.
     - Build it in a sample app that depends on the released SDK, not inside the SDK's own sources: a call that is internal to the SDK compiles there and fails in the reader's app. Use a fresh sample app with only the dependencies that the page tells the reader to add, and compile the block as published, not a harness file around it.
     - Check optional inputs independently. If the example updates a value, test the first use and a later update.
-    - For each block, report the version and strongest check that passed. Distinguish a stub or type check, a consumer build and a runtime test. If setup fails before the compiler reaches the example, report the blocker and leave the example unverified.
+    - For each block, report the version and strongest check that passed. Distinguish a stub or type check, a consumer build and a runtime test. Say that a block compiles only after you build it. If setup fails before the compiler reaches the example, report the blocker and leave the example unverified.
 
 ## Reviewing Existing Snippets
 

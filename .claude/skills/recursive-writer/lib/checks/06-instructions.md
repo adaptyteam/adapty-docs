@@ -8,13 +8,23 @@ order.
 obvious, chain, or hard to find. For a UI path: where the reader is at that point, and whether the
 control is visible from there.
 
-- Order: goal, location, action in one sentence when the location is one short, obvious place. A chain
-  (a page plus a section), a hard-to-find control, or a structure that needs explaining gets its own
-  sentence first ("Go to **Settings** > **Project**. In the **Double opt-in** section, turn off the
-  switch."). One location per sentence.
-- A bold UI label comes with a noun for fields, dropdowns, checkboxes, toggles, and panels ("the
-  **Name** field"); a code identifier too. After "click", a button needs no noun ("click **Create
-  variable**").
+- Order: goal, location, action. Make the location an action too: say how the reader reaches the
+  control, then what to do there. "Open the editor. Enter the title in Spanish." "Open the
+  **Languages** tab and select Spanish." "Find the **API key** field and paste the key." Prefer these
+  forms to "In the X, do Y". Use one sentence or two, whichever reads better, with one location per
+  sentence. When the previous step leaves the reader at the control, give only the action: "Enter the
+  title in Spanish."
+- For a published "In the X, do Y" step, judge whether the reader can follow it. Fix it when:
+  - the reader isn't at X yet, and nothing before the step says how to get there
+  - X is a bare label, so the reader can't tell whether it's a page, a tab, or a field
+  - "in" doesn't match the action: the reader selects from a dropdown, or adds an element to a screen
+  - the step names two locations
+  If none of these applies, the opener alone is no reason to change the step.
+- Don't send the reader to a place they are already in. Take the noun for a place (page, tab, section)
+  from the dashboard or the docs; don't guess it.
+- A bold UI label comes with a noun for pages, sections, tabs, panels, fields, dropdowns, checkboxes,
+  and toggles ("the **Placements** page", "the **Name** field"); a code identifier too. After "click",
+  a button needs no noun ("click **Create variable**").
 - One action per step; trivially related actions fold. A concept lives in the one step that owns it.
   Steps that run once and steps that run per item form separate procedures, and the second opens with
   "For each <item>:"; never "repeat for each" after the last step.

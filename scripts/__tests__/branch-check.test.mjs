@@ -16,7 +16,7 @@ function commit(id, messageHeadline, ...authors) {
   return { oid: id.padEnd(40, '0'), authoredDate: '2026-01-01', messageHeadline, authors };
 }
 
-function check(t, { pr, branch = 'topic', commits = pr?.commits ?? [], localLog = '', me = 'reviewer', prNumber }) {
+function check(t, { pr, branch = 'topic', commits = pr?.commits ?? [], localLog = '', me = 'reviewer', prNumber, accounts = {}, later = [] }) {
   const cwd = mkdtempSync(join(tmpdir(), 'docs-branch-check-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   mkdirSync(join(cwd, '.github'));
@@ -30,7 +30,14 @@ if (value !== undefined) process.stdout.write(value);
 `;
   for (const command of ['git', 'gh']) writeFileSync(join(cwd, command), mock, { mode: 0o755 });
 
-  const prLookup = ['pr', 'view', ...(prNumber ? [prNumber] : []), '--json', 'baseRefName,commits,headRefName,number,state'];
+  const prLookup = ['pr', 'view', ...(prNumber ? [prNumber] : []), '--json', 'author,baseRefName,commits,files,headRefName,mergeCommit,number,state'];
+  // Each account's email was pushed once, in a commit whose SHA is the email.
+  const pushed = Object.fromEntries(Object.keys(accounts).map((email) =>
+    [`log --remotes=origin --fixed-strings --author=<${email}> -1 --format=%H`, email]));
+  const logins = Object.fromEntries(Object.entries(accounts).map(([email, login]) =>
+    [`api repos/{owner}/{repo}/commits/${email} --jq .author.login // ""`, login]));
+  const merged = pr?.mergeCommit?.oid;
+  const articles = (pr?.files ?? []).map((f) => f.path).join(' ');
   const mocks = {
     git: {
       'rev-parse --abbrev-ref HEAD': branch,
@@ -38,9 +45,13 @@ if (value !== undefined) process.stdout.write(value);
       'merge-base HEAD origin/main': base,
       [`log --no-merges --format=%H ${base}..HEAD`]: commits.map((item) => item.oid).join('\n'),
       [`log --no-merges --format=%h%x09%ad%x09%an%x09%ae%x09%s --date=short ${base}..HEAD`]: localLog,
+      [`merge-base ${merged} origin/main`]: merged ?? '',
+      [`log --no-merges --format=%h%x09%ad%x09%an%x09%ae%x09%s --date=short ${merged}..origin/main -- ${articles}`]: later.join('\n'),
+      ...pushed,
     },
     gh: {
       [prLookup.join(' ')]: pr ? JSON.stringify(pr) : '',
+      ...logins,
     },
   };
   const prArgs = prNumber ? ['--pr', prNumber] : [];
@@ -51,14 +62,14 @@ if (value !== undefined) process.stdout.write(value);
   });
 }
 
-test('lists docs-owner commits even when the owner opened the PR and is running the check', (t) => {
+test('lists the commits of an owner who opened the PR when someone else runs the check', (t) => {
   const pr = { state: 'OPEN', baseRefName: 'main', author: owner, commits: [
     commit('a111111', 'Rewrite introduction', owner),
     commit('a222222', 'Tighten walkthrough', contributor, owner),
     commit('a333333', 'Generate sample prose', bot),
     commit('a444444', 'Generate a second draft', bot, contributor),
   ] };
-  const output = check(t, { pr, me: owner.login });
+  const [output] = check(t, { pr }).split('Branch check: other contributors');
   assert.match(output, /docs code owner/i);
   assert.match(output, /a111111\w* .*Rewrite introduction/);
   assert.match(output, /a222222\w* .*Tighten walkthrough/);
@@ -115,11 +126,51 @@ test('an unavailable explicit PR cannot borrow the local branch history', (t) =>
   assert.doesNotMatch(output, /Unrelated draft/);
 });
 
-test('uses local Git attribution for the current user when gh has no PR', (t) => {
-  const output = check(t, { me: owner.login, localLog: [
+test('hides your own commits on a PR that you opened, and shows them on a PR that someone else opened', (t) => {
+  const commits = [commit('e111111', 'Draft the setup', contributor), commit('e222222', 'Reword the opener', owner)];
+  const pr = { state: 'OPEN', baseRefName: 'main', commits };
+  assert.doesNotMatch(check(t, { pr: { ...pr, author: owner }, me: owner.login }), /Reword the opener/);
+  assert.match(check(t, { pr: { ...pr, author: contributor }, me: owner.login }), /Reword the opener/);
+});
+
+test('without a PR, GitHub matches a private email to its code owner', (t) => {
+  const localLog = [
+    'd111111\t2026-01-01\tA Pen Name\towner@example.com\tRewrite the setup',
+    'd222222\t2026-01-01\tApp Developer\tdeveloper@example.com\tDraft the setup',
+  ].join('\n');
+  const accounts = { 'owner@example.com': owner.login, 'developer@example.com': contributor.login };
+  const [ownerSection, others] = check(t, { localLog, accounts }).split('Branch check: other contributors');
+  assert.match(ownerSection, /Rewrite the setup/);
+  assert.doesNotMatch(ownerSection, /Draft the setup/);
+  assert.match(others, /Draft the setup/);
+  // You review a developer's branch: your commits show. On a branch you started, they don't.
+  assert.match(check(t, { localLog, accounts, me: owner.login }), /Rewrite the setup/);
+  assert.doesNotMatch(check(t, { localLog: localLog.split('\n')[0], accounts, me: owner.login }), /Rewrite the setup/);
+});
+
+test('without GitHub, a noreply address or a name that is an owner login still counts', (t) => {
+  const output = check(t, { localLog: [
     'd111111\t2026-01-01\tDocs Owner\t31+docs-owner@users.noreply.github.com\tRewrite the setup',
-    'd222222\t2026-01-01\tdocs-owner\tdeveloper@example.com\tDraft from a matching display name',
+    'd222222\t2026-01-01\tdocs-owner\towner@example.com\tTighten the steps',
+    'd333333\t2026-01-01\tApp Developer\tdeveloper@example.com\tDraft the setup',
   ].join('\n') });
-  assert.match(output, /Rewrite the setup/);
-  assert.doesNotMatch(output, /Draft from a matching display name/);
+  const [ownerSection] = output.split('Branch check: other contributors');
+  assert.match(ownerSection, /Rewrite the setup/);
+  assert.match(ownerSection, /Tighten the steps/);
+  assert.doesNotMatch(ownerSection, /Draft the setup/);
+});
+
+test('a merged PR lists the owner review that landed in a follow-up PR', (t) => {
+  const pr = { state: 'MERGED', number: 45, baseRefName: 'main', author: contributor, mergeCommit: { oid: 'f'.repeat(40) },
+    files: [{ path: 'src/content/docs/setup.mdx' }], commits: [commit('f111111', 'Draft the setup', contributor)] };
+  const later = [
+    'f222222\t2026-01-02\tDocs Owner\t31+docs-owner@users.noreply.github.com\tReview the setup (#46)',
+    'f333333\t2026-01-02\tApp Developer\t32+app-developer@users.noreply.github.com\tFix a link (#47)',
+  ];
+  const output = check(t, { pr, prNumber: '45', later });
+  assert.match(output, /no code owner commits in PR #45/);
+  assert.match(output, /after PR #45/);
+  assert.match(output, /Review the setup/);
+  assert.doesNotMatch(output, /Fix a link|Draft the setup/);
+  assert.match(check(t, { pr, prNumber: '45' }), /no code owner commits in PR #45/);
 });
