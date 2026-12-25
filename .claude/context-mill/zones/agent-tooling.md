@@ -237,7 +237,7 @@ on one side, a non-deterministic agent on the other.
 | developer-cli-authentication | — | dev | 10 | api |
 | developer-cli-cowork | how-to | dev | 6 | api |
 | developer-cli-fallbacks | reference | dev | 1 | api |
-| developer-cli-flows | reference | dev | 60 | api |
+| developer-cli-flows | reference | dev | 61 | api |
 | developer-cli-migrations | reference | dev | 11 | api |
 | developer-cli-paywalls | reference | dev | 13 | api |
 | developer-cli-placements | reference | dev | 16 | api |
@@ -347,11 +347,12 @@ Corpus-wide synonyms live in `aliases.md` and are not repeated here.
 - **2026-12-25, `flows answers` and the funnel's answer flags (autolog):** `developer-cli-flows` documents
   `flows answers catalog`, `flows answers get`, and `--answer` / `--split-by-answer` of `flows funnel get`, from the
   merged command files, views and hints of `adapty-cli` and read-only runs against production. The page names 0.56.0 as
-  their minimum CLI version: the commands are merged but not on npm yet (0.55.0 is the latest), so confirm the number
-  before the merge. The sample tables are real output for one test flow, with the flow ID replaced.
+  their minimum CLI version. The sample tables are real output for one test flow, with the flow ID replaced.
   Facts to keep: Adapty refuses a fact key whose question the version doesn't have (neither in its catalog nor answered
   in it), a question that isn't counted in the version, and a split by a Number picker; it doesn't check answer values,
-  so an unknown value matches nobody without an error. A question keeps its key across versions. `flows answers get`
+  so an unknown value matches nobody without an error. A question keeps its key across versions until its
+  ID changes: the Group ID of a choice or toggle question, the Element ID of a Number picker. While collection is off,
+  `flow_collection_off` hides every other reason of a question. `flows answers get`
   has no `--csv`; the funnel's `--csv` can't go with `--split-by-answer`. A Number picker question can filter (the
   dashboard's filter can't). `Share (all)` is the share without the answer filters.
   `adapty-mcp` has a **Flow analytics** row for the metrics, funnel and answers tools, from the released server's code.
