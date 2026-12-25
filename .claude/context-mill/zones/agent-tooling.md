@@ -344,6 +344,22 @@ Corpus-wide synonyms live in `aliases.md` and are not repeated here.
 
 ## Gaps and misses
 
+- **2026-12-25, FunnelFox Billing in `developer-cli-products` and `developer-cli-quickstart` (autolog):** written from
+  the CLI feature branch (uncommitted at writing: `src/cli/commands/products/create.ts`,
+  `src/cli/commands/products/store-products/upsert.ts` and `src/sdk/adapty/products/create.ts` in `adapty-cli`) and the
+  backend code of the same change, before their release. The docs commit for these two pages is apart from the rest of
+  the FunnelFox Billing docs, so it can wait for the CLI release; verify the two flag names against the merged
+  `create.ts` before the pages go live. What the pages carry: `products create` takes `--funnelfox-billing-product-id`
+  and `--funnelfox-billing-price-id`, both or neither, like the Stripe and Paddle pairs; `store-products upsert` takes
+  `{"store": "funnelfox-billing", "product_id": …, "price_id": …}`, and Adapty refuses a FunnelFox Billing store product
+  without `price_id` with 400 `funnelfox_billing_price_id_required` (backend code, released 2026-12-25). The IDs are
+  FunnelFox's own product ID and price ID, and the pages link `funnelfox#how-the-integration-works` for where to find
+  them (see **web-payments**). Not on the pages: `store-products list` returns FunnelFox Billing items with
+  `product_id` and `price_id`, as for Paddle, and `products get` shows `vendor_products["funnelfox-billing"]` with
+  `product_id` and `base_plan_id` (the price ID); the page describes neither shape for Paddle either. A FunnelFox Billing
+  item with a null `price_id` (stored before FunnelFox Billing became a built-in store) isn't a valid upsert body until it
+  gets one; the release move gave every such product a price or `unknown`, so the page's "a list item is a valid file"
+  stays unqualified.
 - **2026-12-25, `flows answers` and the funnel's answer flags (autolog):** `developer-cli-flows` documents
   `flows answers catalog`, `flows answers get`, and `--answer` / `--split-by-answer` of `flows funnel get`, from the
   merged command files, views and hints of `adapty-cli` and read-only runs against production. The page names 0.56.0 as

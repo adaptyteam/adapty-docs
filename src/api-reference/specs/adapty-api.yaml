@@ -362,14 +362,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
               examples:
-                price_fee_tax_pair_error:
-                  summary: fee_amount sent without tax_amount, or tax_amount without fee_amount
-                  value:
-                    errors:
-                      - source: "data.price"
-                        errors: ["price.fee_amount and price.tax_amount must be sent together. Send tax_amount 0 when there is no tax."]
-                    error_code: "price_fee_tax_pair_error"
-                    status_code: 400
                 price_fee_tax_amount_error:
                   summary: The sum of fee_amount and tax_amount is positive and equals or exceeds value
                   value:
@@ -377,6 +369,14 @@ paths:
                       - source: "data.price"
                         errors: ["price.fee_amount and price.tax_amount together must be less than price.value."]
                     error_code: "price_fee_tax_amount_error"
+                    status_code: 400
+                funnelfox_billing_price_id_error:
+                  summary: store is FunnelFox Billing, and store_product_id isn't a product ID and a price ID joined with one colon
+                  value:
+                    errors:
+                      - source: "data.store_product_id"
+                        errors: ["store_product_id of the funnelfox-billing store must be '<product id>:<price id>': a price id is required."]
+                    error_code: "funnelfox_billing_price_id_error"
                     status_code: 400
         '401':
           description: Unauthorized
@@ -1809,7 +1809,7 @@ components:
         store:
           type: string
           nullable: true
-          enum: [app_store, play_store, stripe, adapty, paddle]
+          enum: [app_store, play_store, stripe, adapty, paddle, funnelfox-billing]
           description: The platform the user uses to make purchases in your app
         store_account_token:
           type: string
@@ -2028,11 +2028,11 @@ components:
           description: Store where the access level was purchased
         store_product_id:
           type: string
-          description: Product ID in the store. For an App Store 12-month commitment plan, the ID ends with `:monthly`.
+          description: Product ID in the store. For an App Store 12-month commitment plan, the ID ends with `:monthly`. For FunnelFox Billing, the value is `<FunnelFox product ID>:<FunnelFox price ID>`.
         store_base_plan_id:
           type: string
           nullable: true
-          description: Base plan ID in the store
+          description: Base plan ID in the store. For FunnelFox Billing, this is the price ID from `store_product_id`.
         store_transaction_id:
           type: string
           description: Transaction ID in the store
@@ -2088,11 +2088,11 @@ components:
           description: Store where the subscription was purchased
         store_product_id:
           type: string
-          description: Product ID in the store. For an App Store 12-month commitment plan, the ID ends with `:monthly`.
+          description: Product ID in the store. For an App Store 12-month commitment plan, the ID ends with `:monthly`. For FunnelFox Billing, the value is `<FunnelFox product ID>:<FunnelFox price ID>`.
         store_base_plan_id:
           type: string
           nullable: true
-          description: Base plan ID in the store
+          description: Base plan ID in the store. For FunnelFox Billing, this is the price ID from `store_product_id`.
         store_transaction_id:
           type: string
           description: Transaction ID in the store
@@ -2176,11 +2176,11 @@ components:
           description: Store where the purchase was made
         store_product_id:
           type: string
-          description: Product ID in the store
+          description: Product ID in the store. For FunnelFox Billing, the value is `<FunnelFox product ID>:<FunnelFox price ID>`.
         store_base_plan_id:
           type: string
           nullable: true
-          description: Base plan ID in the store
+          description: Base plan ID in the store. For FunnelFox Billing, this is the price ID from `store_product_id`.
         store_transaction_id:
           type: string
           description: Transaction ID in the store
@@ -2247,7 +2247,19 @@ components:
           description: Type of purchase
         store:
           type: string
-          description: Store where the purchase was made. For a purchase from the App Store, Google Play, Stripe, or Paddle, send `app_store`, `play_store`, `stripe`, or `paddle`. For a custom store, send its Store ID. For Stripe, Paddle, and custom stores, Adapty deducts the fee and tax that you send in `price`. Without them, it deducts the store's default fee. For the App Store and Google Play, Adapty applies the store's commission rules and estimates tax. `adapty` is reserved for access levels granted without a purchase, such as with the Grant access level request.
+          description: |
+            Store where the purchase was made:
+
+            - App Store: `app_store`
+            - Google Play: `play_store`
+            - Stripe: `stripe`
+            - Paddle: `paddle`
+            - FunnelFox Billing: `funnelfox-billing`
+            - A custom store: its Store ID
+
+            Adapty also saves a purchase sent with `funnelfox_billing` or `billing` under `funnelfox-billing`, so its `store_product_id` needs the price ID too. Don't use these two values as the Store ID of a custom store.
+
+            For Stripe, Paddle, FunnelFox Billing, and custom stores, Adapty deducts the fee and tax that you send in `price`. Without `price.fee_amount`, it deducts the store's [default fee](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores). For the App Store and Google Play, Adapty applies the store's commission rules and estimates tax. `adapty` is reserved for access levels granted without a purchase, such as with the Grant access level request.
         environment:
           type: string
           enum: [Production, Sandbox]
@@ -2255,7 +2267,7 @@ components:
           description: Environment where the purchase was made
         store_product_id:
           type: string
-          description: Product ID in the store
+          description: Product ID in the store. For FunnelFox Billing, send the FunnelFox product ID and price ID, joined with a colon, as `<FunnelFox product ID>:<FunnelFox price ID>`. A value without both IDs, or with more than one colon, fails with the `funnelfox_billing_price_id_error` error.
         store_transaction_id:
           type: string
           maxLength: 50
@@ -2310,7 +2322,19 @@ components:
           description: Type of purchase
         store:
           type: string
-          description: Store where the purchase was made. For a purchase from the App Store, Google Play, Stripe, or Paddle, send `app_store`, `play_store`, `stripe`, or `paddle`. For a custom store, send its Store ID. For Stripe, Paddle, and custom stores, Adapty deducts the fee and tax that you send in `price`. Without them, it deducts the store's default fee. For the App Store and Google Play, Adapty applies the store's commission rules and estimates tax. `adapty` is reserved for access levels granted without a purchase, such as with the Grant access level request.
+          description: |
+            Store where the purchase was made:
+
+            - App Store: `app_store`
+            - Google Play: `play_store`
+            - Stripe: `stripe`
+            - Paddle: `paddle`
+            - FunnelFox Billing: `funnelfox-billing`
+            - A custom store: its Store ID
+
+            Adapty also saves a purchase sent with `funnelfox_billing` or `billing` under `funnelfox-billing`, so its `store_product_id` needs the price ID too. Don't use these two values as the Store ID of a custom store.
+
+            For Stripe, Paddle, FunnelFox Billing, and custom stores, Adapty deducts the fee and tax that you send in `price`. Without `price.fee_amount`, it deducts the store's [default fee](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores). For the App Store and Google Play, Adapty applies the store's commission rules and estimates tax. `adapty` is reserved for access levels granted without a purchase, such as with the Grant access level request.
         environment:
           type: string
           enum: [Production, Sandbox]
@@ -2318,7 +2342,7 @@ components:
           description: Environment where the purchase was made
         store_product_id:
           type: string
-          description: Product ID in the store
+          description: Product ID in the store. For FunnelFox Billing, send the FunnelFox product ID and price ID, joined with a colon, as `<FunnelFox product ID>:<FunnelFox price ID>`. A value without both IDs, or with more than one colon, fails with the `funnelfox_billing_price_id_error` error.
         store_transaction_id:
           type: string
           maxLength: 50
@@ -2411,22 +2435,22 @@ components:
           minimum: 0
           nullable: true
           description: |
-            The fee that the store or payment provider keeps from `value`. Send the fee as an amount in the same currency as `value`. For a 5% fee on EUR 10.00, send `0.50`. For Stripe, Paddle, and custom stores, Adapty deducts the fee from `value` to calculate proceeds. To report the fee and tax, send both amounts in the first request for each transaction. Repeat `fee_amount` and `tax_amount` on updates, refunds, and retries.
+            The fee that the store or payment provider keeps from `value`. Send the fee as an amount in the same currency as `value`. For a 5% fee on EUR 10.00, send `0.50`. For Stripe, Paddle, FunnelFox Billing, and custom stores, Adapty deducts the fee from `value` to calculate proceeds. To report the fee, the tax, or both, send them in the first request for each transaction. Repeat them on updates, refunds, and retries.
 
-            Adapty stores the fee and tax of the first request for a transaction. A later request with the same `store_transaction_id` can't add or change them while its `value` and `currency` match the stored price. A request with a different `value` or `currency` replaces the stored fee and tax with the amounts it sends. If that request omits both amounts, Adapty resets the transaction to the default fee and no tax. For each renewal, send a new `store_transaction_id` and the fee and tax for that payment.
+            Adapty stores the fee and tax of the first request for a transaction. A later request with the same `store_transaction_id` can't add or change them while its `value` and `currency` match the stored price. A request with a different `value` or `currency` replaces the stored fee and tax with the amounts it sends. If that request omits an amount, Adapty resets that amount to its default: the default fee, or no tax. For each renewal, send a new `store_transaction_id` and the fee and tax for that payment.
 
-            If the first request omits both amounts for Stripe, Paddle, or a custom store, Adapty deducts the [default fee](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores) and no tax. For these stores, a `fee_amount` of `0` means Adapty counts the full `value` as proceeds.
+            If the first request omits `fee_amount` for Stripe, Paddle, FunnelFox Billing, or a custom store, Adapty deducts the [default fee](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores). Without `tax_amount`, Adapty deducts no tax. For these stores, a `fee_amount` of `0` means Adapty counts the full `value` as proceeds.
 
-            When `store` is `app_store` or `play_store`, Adapty doesn't use either parameter: it applies the commission and tax rules of the store. It still validates both, so an invalid pair fails the request.
+            When `store` is `app_store` or `play_store`, Adapty doesn't use either parameter: it applies the commission and tax rules of the store. It still validates both, so an invalid amount fails the request.
         tax_amount:
           type: number
           format: float
           minimum: 0
           nullable: true
           description: |
-            The tax included in `value`. Send `tax_amount` together with `fee_amount`. If the purchase has no tax, send `0` for `tax_amount`. For Stripe, Paddle, and custom stores, Adapty deducts the reported tax from proceeds to calculate net revenue. For the App Store and Google Play, Adapty validates both amounts but estimates the tax on its own.
+            The tax included in `value`. For Stripe, Paddle, FunnelFox Billing, and custom stores, Adapty deducts the reported tax from proceeds to calculate net revenue. For the App Store and Google Play, Adapty validates both amounts but estimates the tax on its own.
 
-            `value` must include the tax. If your provider adds tax on top of the price, send the total that the customer paid as `value`. For a paid purchase, the sum of `fee_amount` and `tax_amount` must be less than `value`. When `value` is `0`, as for a free trial, send `0` for both or leave both out.
+            `value` must include the tax. If your provider adds tax on top of the price, send the total that the customer paid as `value`. For a paid purchase, the sum of `fee_amount` and `tax_amount` must be less than `value`. An amount that you leave out counts as `0` in this sum. When `value` is `0`, as for a free trial, an amount that you send must be `0`.
       required:
         - country
         - currency
@@ -3323,7 +3347,11 @@ components:
         store:
           type: string
           description: |
-            Store of the purchase this transaction refers to: `app_store`, `play_store`, `stripe`, `paddle`, or the ID of a custom store set up in the app. Up to 30 characters. If the purchase is refunded in the App Store, Google Play, Stripe, or Paddle, Adapty takes back the coins credited with this reference. A refund in a custom store doesn't take them back. Send together with `store_transaction_id`.
+            Store of the purchase this transaction refers to: `app_store`, `play_store`, `stripe`, `paddle`, `funnelfox-billing`, or the ID of a custom store set up in the app. Up to 30 characters. Send together with `store_transaction_id`.
+
+            Only Set transaction accepts `billing` and `funnelfox_billing` as aliases of `funnelfox-billing`.
+
+            When the App Store, Google Play, Stripe, Paddle, or FunnelFox Billing refunds a purchase in full, Adapty takes back the credits that your backend granted the user for it. Adapty matches the credits to the purchase by profile and `store_transaction_id`. It only takes back what the user hasn't spent. For a custom store refund, your backend must take back the credits.
         store_transaction_id:
           type: string
           description: |
