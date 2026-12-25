@@ -35,8 +35,10 @@ Unusual for this corpus: half of what this zone asserts is owned by two Adapty r
 `sources.md` does not list, and a further slice is owned by nobody we can commit to.
 
 - **The CLI — `adapty-cli` (`https://github.com/adaptyteam/adapty-cli`), `origin/main`. Not in
-  `sources.md`.** Command surface is one oclif command per file under `src/commands/<topic>/<verb>.ts`;
-  the topic list is the `oclif.topics` block in `package.json`. There is **no committed manifest** —
+  `sources.md`.** Command surface is one oclif command per file under `src/commands/<topic>/<verb>.ts`.
+  Updated 2026-12-22: most files under `src/commands/` (169 of 262) only re-export the implementation in
+  `src/cli/commands/`; flags are there, table output is in `src/cli/views/`.
+  The topic list is the `oclif.topics` block in `package.json`. There is **no committed manifest** —
   `prepack` runs `oclif manifest && oclif readme` and `postpack` deletes `oclif.manifest.json` — so the
   flag definitions in the TypeScript are the only checked-in truth, and both the repo's `README.md` and
   `skills/adapty-cli/references/cli-commands.md` are restatements of it that can drift. Auth flow is
@@ -235,11 +237,12 @@ on one side, a non-deterministic agent on the other.
 | developer-cli-authentication | — | dev | 10 | api |
 | developer-cli-cowork | how-to | dev | 6 | api |
 | developer-cli-fallbacks | reference | dev | 1 | api |
-| developer-cli-flows | reference | dev | 55 | api |
+| developer-cli-flows | reference | dev | 61 | api |
 | developer-cli-migrations | reference | dev | 11 | api |
 | developer-cli-paywalls | reference | dev | 13 | api |
 | developer-cli-placements | reference | dev | 16 | api |
-| developer-cli-products | reference | dev | 20 | api |
+| developer-cli-products | reference | dev | 23 | api |
+| developer-cli-profiles | reference | dev | 16 | api |
 | developer-cli-quickstart | — | dev | 10 | api |
 | developer-cli-reference | — | dev | 7 | api |
 | developer-cli-refund-saver | reference | dev | 11 | api |
@@ -341,6 +344,19 @@ Corpus-wide synonyms live in `aliases.md` and are not repeated here.
 
 ## Gaps and misses
 
+- **2026-12-25, `flows answers` and the funnel's answer flags (autolog):** `developer-cli-flows` documents
+  `flows answers catalog`, `flows answers get`, and `--answer` / `--split-by-answer` of `flows funnel get`, from the
+  merged command files, views and hints of `adapty-cli` and read-only runs against production. The page names 0.56.0 as
+  their minimum CLI version. The sample tables are real output for one test flow, with the flow ID replaced.
+  Facts to keep: Adapty refuses a fact key whose question the version doesn't have (neither in its catalog nor answered
+  in it), a question that isn't counted in the version, and a split by a Number picker; it doesn't check answer values,
+  so an unknown value matches nobody without an error. A question keeps its key across versions until its
+  ID changes: the Group ID of a choice or toggle question, the Element ID of a Number picker. While collection is off,
+  `flow_collection_off` hides every other reason of a question. `flows answers get`
+  has no `--csv`; the funnel's `--csv` can't go with `--split-by-answer`. A Number picker question can filter (the
+  dashboard's filter can't). `Share (all)` is the share without the answer filters.
+  `adapty-mcp` has a **Flow analytics** row for the metrics, funnel and answers tools, from the released server's code.
+  Not run: a version without a catalog, `--filter`, `--timezone`, and turning on collection through a draft file.
 - **2026-12-23, `adapty profiles` topic page `developer-cli-profiles` (autolog):** written from the accepted feature
   spec and the code of the backend, CLI and MCP branches before their release, so verify the flag names against the
   merged `src/cli/commands/profiles/` in `adapty-cli`, and the tool names and inputs against the live MCP tool list,
