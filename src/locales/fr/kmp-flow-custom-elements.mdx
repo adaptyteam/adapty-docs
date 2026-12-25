@@ -10,9 +10,9 @@ metadataTitle: "Afficher des éléments personnalisés | SDK Kotlin Multiplatfor
 
 Vous avez besoin de :
 
-- **SDK Kotlin Multiplatform Adapty 4.4 ou version ultérieure** : les SDK 4.3 et antérieurs affichent le fallback pour chaque élément personnalisé.
-- **Code natif pour iOS et Android** : le SDK Kotlin Multiplatform ne possède pas d'API pour les éléments personnalisés. Votre application passe un resolver au SDK Adapty natif de chaque plateforme. Écrivez ce code en Swift pour iOS et en Kotlin pour Android. Ajoutez le code Swift à la cible de l'application dans Xcode, par exemple `iosApp`. Ajoutez le code Kotlin au source set `androidMain` du module qui intègre le SDK Adapty, par exemple `composeApp`. Commencez chaque nouveau fichier Kotlin par la ligne `package` de `MainActivity.kt`.
-- **Un schéma de nommage pour les éléments personnalisés** : attribuez un Type à chaque vue native, par exemple `lottie_animation`. N'utilisez que des lettres minuscules, des chiffres et des underscores dans les Types. Pour distinguer les éléments personnalisés du même Type, attribuez un ID à chacun, par exemple `welcome_wave`. Les Types et les ID de votre code doivent correspondre à ceux définis dans le [Flow & Paywall Builder](flow-custom-elements#add-and-configure).
+- **Adapty Kotlin Multiplatform SDK 4.4 ou version ultérieure** : le SDK 4.3 et les versions antérieures affichent le fallback pour chaque élément personnalisé.
+- **Code natif pour iOS et Android** : le SDK Kotlin Multiplatform ne dispose d'aucune API pour les éléments personnalisés. Votre application transmet un resolver au SDK Adapty natif de chaque plateforme. Écrivez ce code en Swift pour iOS et en Kotlin pour Android. Ajoutez le code Swift à la cible de l'application dans Xcode, par exemple `iosApp`. Ajoutez le code Kotlin au source set `androidMain` du module qui intègre le SDK Adapty, par exemple `composeApp`. Commencez chaque nouveau fichier Kotlin par la ligne `package` des autres fichiers Kotlin de ce source set.
+- **Un schéma de nommage pour les éléments personnalisés** : donnez un Type à chaque vue native, par exemple `lottie_animation`. N'utilisez que des lettres minuscules, des chiffres et des underscores dans les Types. Pour distinguer les éléments personnalisés du même Type, attribuez un ID à chacun, par exemple `welcome_wave`. Les Types et les ID dans votre code doivent correspondre à ceux définis dans le [Flow & Paywall Builder](flow-custom-elements#add-and-configure).
 
 Utilisez les mêmes types et IDs dans votre code iOS et Android. Sauf si vous configurez une [audience](audience) distincte pour chaque plateforme, les utilisateurs iOS et Android voient les mêmes flows.
 
@@ -240,7 +240,7 @@ Si vous écrivez également le resolver dans `iOSApp.swift`, importez aussi `Ada
 
 ### Android
 
-Si votre application n'a pas de classe `Application`, créez `MainApplication.kt` dans le dossier de `MainActivity.kt`, et appelez `AdaptyUI.setCustomElementsResolver` dans sa méthode `onCreate`. Importez `AdaptyUI` depuis `com.adapty.ui`, le SDK Android, et non depuis `com.adapty.kmp`. Si votre application possède déjà une classe `Application`, ajoutez-y les lignes mises en évidence à la place :
+Si votre application n'a pas de classe `Application`, créez `MainApplication.kt` dans le dossier de `MainActivity.kt`, avec la même ligne `package`. Appelez `AdaptyUI.setCustomElementsResolver` dans sa méthode `onCreate`. Importez `AdaptyUI` depuis `com.adapty.ui`, le SDK Android, et non depuis `com.adapty.kmp`. Si votre application possède déjà une classe `Application`, ajoutez-y les lignes mises en évidence à la place :
 
 ```kotlin showLineNumbers title="MainApplication.kt" {4,9}
 package com.example.app
@@ -254,7 +254,20 @@ class MainApplication : Application() {
 }
 ```
 
-Pour qu'Android instancie cette classe au démarrage de l'application, dans `composeApp/src/androidMain/AndroidManifest.xml`, définissez l'attribut `android:name` de l'élément `application` à `.MainApplication`. Conservez les autres attributs tels quels :
+Dans un projet avec un module d'application Android séparé, tel que `androidApp`, un autre module ajoute le SDK Adapty, par exemple `shared`. Le code du module d'application ne peut pas utiliser la bibliothèque Adapty UI de ce module : Gradle ne transmet pas les dépendances `implementation` du module SDK au module d'application. Conservez votre classe `Application` dans le module d'application, dans le dossier de `MainActivity.kt`. Dans le source set `androidMain` du module qui ajoute le SDK Adapty, ajoutez une fonction qui définit le resolver :
+
+```kotlin showLineNumbers title="shared/src/androidMain/kotlin/com/example/app/CustomElements.kt"
+package com.example.app
+
+
+fun registerCustomElements(context: Context) {
+    AdaptyUI.setCustomElementsResolver(CustomElementsResolver(context))
+}
+```
+
+Dans la méthode `onCreate` de votre classe `Application`, appelez `registerCustomElements(this)` à la place de la ligne `AdaptyUI.setCustomElementsResolver`. Si une recette démarre également une bibliothèque dans `onCreate`, comme le runtime Rive, démarrez-la aussi dans cette fonction.
+
+Pour qu'Android crée cette classe au lancement de l'application, dans `composeApp/src/androidMain/AndroidManifest.xml`, définissez l'attribut `android:name` de l'élément `application` sur `.MainApplication`. Conservez les autres attributs tels quels :
 
 ```xml showLineNumbers title="composeApp/src/androidMain/AndroidManifest.xml" {2}
 <application
@@ -263,13 +276,15 @@ Pour qu'Android instancie cette classe au démarrage de l'application, dans `com
     android:icon="@mipmap/ic_launcher">
 ```
 
+Dans un projet avec un module Android séparé, modifiez le manifeste de ce module, par exemple `androidApp/src/main/AndroidManifest.xml`.
+
 :::tip
-Pour afficher la même vue dans chaque élément personnalisé d'un Type, passez une map de Types et de vues plutôt qu'un resolver. Avec une map, vous écrivez moins de code qu'avec un resolver, mais vous ne pouvez pas [définir des conditions pour le contenu de secours](#set-conditions-for-fallback-content).
+Pour afficher la même vue dans chaque élément personnalisé d'un Type, passez une map de Types et de vues plutôt qu'un resolver. Avec une map, vous écrivez moins de code qu'avec un resolver, mais vous ne pouvez pas [définir des conditions pour le contenu de remplacement](#set-conditions-for-fallback-content).
 
 <Tabs groupId="platform" queryString>
 <TabItem value="ios" label="iOS (Swift)" default>
 
-Le map est un dictionnaire `[String: AdaptyUICustomElementBuilder]`. Si vous écrivez le map dans `iOSApp.swift`, importez également `Lottie` à cet endroit.
+La map est un dictionnaire `[String: AdaptyUICustomElementBuilder]`. Si vous écrivez la map dans `iOSApp.swift`, importez-y également `Lottie`.
 
 ```swift showLineNumbers title="Swift"
 AdaptyUI.setCustomElementsResolver([
@@ -280,7 +295,7 @@ AdaptyUI.setCustomElementsResolver([
 </TabItem>
 <TabItem value="android" label="Android (Kotlin)">
 
-Passez le map à `AdaptyCustomElementsResolver.of` :
+Passez la map à `AdaptyCustomElementsResolver.of` :
 
 ```kotlin showLineNumbers title="Kotlin"
 val appWideViews = mapOf(
@@ -293,7 +308,7 @@ AdaptyUI.setCustomElementsResolver(AdaptyCustomElementsResolver.of(appWideViews)
 </Tabs>
 :::
 
-Vous ne pouvez pas attacher un resolver à un seul flow. Pour afficher des données issues de votre code partagé, envoyez-les à votre code natif avant l'ouverture du flow. Lisez ensuite ces données dans le resolver. Par exemple, un paywall affiche [le poids que l'utilisateur a saisi dans un flow précédent](kmp-custom-element-interactive-chart).
+Vous ne pouvez pas attacher un resolver à un seul flow. Pour afficher des données issues de votre code partagé, envoyez ces données à votre code natif avant l'ouverture du flow. Lisez ensuite les données dans le resolver. Par exemple, un paywall affiche le [poids saisi par l'utilisateur dans un flow précédent](kmp-custom-element-interactive-chart).
 
 ## Passer des données entre le flow et la vue native \{#pass-data-between-the-flow-and-the-native-view\}
 
@@ -328,7 +343,9 @@ Le Flow & Paywall Builder ne peut pas exécuter le code de votre application, do
 
 Chaque exemple présente la configuration dans le builder et le code correspondant pour votre application :
 
-- [Afficher la progression de l'utilisateur avec une animation Lottie](kmp-custom-element-lottie-animation) : Un anneau qui se remplit au fur et à mesure que la série s'allonge.
-- [Afficher un graphique interactif d'objectif de poids dans un paywall](kmp-custom-element-interactive-chart) : Un graphique d'objectif de poids, dans le flow paywall qui suit le flow d'onboarding.
-- [Afficher les lieux à proximité sur une carte dans un flow](kmp-custom-element-map) : Une carte des salles de sport proches de chaque utilisateur.
+- [Afficher la progression avec une animation Lottie](kmp-custom-element-lottie-animation) : Un anneau qui se remplit au fil d'une série.
+- [Afficher un graphique de poids interactif dans un paywall](kmp-custom-element-interactive-chart) : Un graphique d'objectif de poids, dans le flow paywall qui suit le flow d'onboarding.
+- [Afficher les lieux à proximité sur une carte dans un flow](kmp-custom-element-map) : Une carte des salles de fitness près de chaque utilisateur.
 - [Enregistrer la saisie d'un curseur natif dans une variable personnalisée](kmp-custom-element-input) : Un curseur de séances hebdomadaires qui envoie le nombre de séances sélectionné au flow.
+- [Afficher une page web sur un écran de flow](kmp-custom-element-web-page) : Une page de quiz de votre site, dans une vue web qui échange des valeurs avec le flow.
+- [Lire une animation Rive sur un écran de flow](kmp-custom-element-rive-animation) : Une animation Rive que votre application télécharge depuis une adresse que vous définissez dans le flow.

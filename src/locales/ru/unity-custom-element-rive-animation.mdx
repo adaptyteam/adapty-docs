@@ -1,0 +1,134 @@
+---
+title: "Воспроизведение анимации Rive на экране флоу"
+description: "Воспроизводите анимацию Rive, которую приложение загружает по ссылке из флоу, с заглушкой-изображением во время загрузки файла."
+metadataTitle: "Воспроизведение анимации Rive на экране флоу | Unity SDK | Документация Adapty"
+---
+
+<CustomElementRiveIntro />
+
+Этот рецепт переиспользует настройку флоу и нативные представления из [рецепта для iOS](custom-element-rive-animation) и [рецепта для Android](android-custom-element-rive-animation). На каждом шаге рецепта указано, что нужно скопировать из них и что сделать иначе в Unity-проекте.
+
+## Прежде чем начать \{#before-you-start\}
+
+- Обновите приложение до Adapty Unity SDK 4.4 или более поздней версии. Более ранние версии SDK отображают [резервный контент](flow-custom-elements#set-fallback-content) для каждого кастомного элемента.
+- Настройте приложение для [получения](unity-get-pb-paywalls) и [отображения](unity-present-paywalls) флоу.
+- Настройте приложение для работы с кастомными элементами, как описано в [Display custom elements with the Unity SDK](unity-flow-custom-elements). Этот рецепт добавляет код в Java-класс `CustomElements` из того гайда.
+- Используйте Unity 6000.0.61f1 или более позднюю версию. Среда выполнения Rive для Android в этом рецепте требует Android Gradle plugin 8.9.1 или выше и `compileSdk` 36 или выше. Более ранние версии Unity 6.0 собираются с более старой версией Android Gradle plugin.
+
+<CustomElementRiveAnimationFile />
+
+## 1. Добавьте пользовательский элемент на экран \{#1-add-the-custom-element-to-the-screen\}
+
+Добавьте пользовательский элемент на экран флоу, как описано в шаге 1 рецепта [для iOS](custom-element-rive-animation#1-add-the-custom-element-to-the-screen).
+
+## 2. Создайте анимационный вид \{#2-create-the-animation-view\}
+
+Анимационные виды в рецептах iOS и Android используют среду выполнения Rive. Добавьте среду выполнения в сборки iOS и Android, а затем добавьте виды.
+
+### Добавьте Rive runtime в iOS-сборку \{#add-the-rive-runtime-to-your-ios-build\}
+
+External Dependency Manager добавляет Swift-пакеты в Xcode-проект, который генерирует Unity, — точно так же, как и для Adapty SDK. Чтобы добавить Rive runtime в iOS-сборку, объявите его Swift-пакет в файле с именем, оканчивающимся на `Dependencies.xml`, в папке `Editor`:
+
+```xml showLineNumbers title="Assets/Editor/CustomElementsDependencies.xml"
+<dependencies>
+  <remoteSwiftPackage url="https://github.com/rive-app/rive-ios.git" version="6.32.1">
+    <swiftPackage name="RiveRuntime"/>
+  </remoteSwiftPackage>
+</dependencies>
+```
+
+Если в вашем проекте уже есть этот файл из другого рецепта, добавьте в него только элемент `remoteSwiftPackage`.
+
+Код iOS-рецепта протестирован с версией 6.32.1 рантайма. В коде используется устаревший API рантайма (`RiveViewModel`), поскольку новый API воспроизводит только стейт-машины, а этот рецепт также воспроизводит анимацию по имени. Версия 6.32.1 помечает устаревший API как deprecated, поэтому Xcode отображает предупреждения об устаревании. Эти предупреждения не прерывают сборку.
+
+### Добавление рантайма Rive в сборку Android \{#add-the-rive-runtime-to-your-android-build\}
+
+Чтобы добавить рантайм Rive в сборку Android, создайте папку `Assets/Plugins/Android/CustomElementsDependencies.androidlib`. Unity добавит эту папку в сборку Gradle как Android-библиотеку. Поместите в неё следующие файлы:
+
+- **`AndroidManifest.xml`**: одна строка — `<manifest xmlns:android="http://schemas.android.com/apk/res/android" />`.
+- **`project.properties`**: одна строка — `android.library=true`.
+- **`build.gradle`**:
+
+```groovy showLineNumbers title="Assets/Plugins/Android/CustomElementsDependencies.androidlib/build.gradle"
+apply plugin: 'com.android.library'
+
+def unityLibraryAndroid = project(':unityLibrary').android
+
+dependencies {
+    // api: the Java files in Assets/Plugins/Android can use the Rive runtime
+    api 'app.rive:rive-android:11.17.2'
+}
+
+android {
+    namespace "com.example.app.dependencies"
+
+    compileSdk unityLibraryAndroid.compileSdk
+    buildToolsVersion = unityLibraryAndroid.buildToolsVersion
+
+    defaultConfig {
+        minSdk unityLibraryAndroid.defaultConfig.minSdk
+        targetSdk unityLibraryAndroid.defaultConfig.targetSdk
+    }
+}
+```
+
+Если в вашем проекте уже есть эта папка из другого рецепта, добавьте только строку `api` в файл `build.gradle`.
+
+Код Android-рецепта тестировался с версией 11.17.2 среды выполнения. В коде используется `RiveAnimationView`, поскольку новый API среды выполнения работает только с Jetpack Compose, а представление в этом рецепте является Android `View`, которое также работает из Java. В версии 11.17.2 `RiveAnimationView` помечен как устаревший, поэтому при сборке отображаются предупреждения об устаревании.
+
+### Добавьте вью
+
+- **iOS**: В Swift-файле в `Assets/Plugins/iOS` добавьте код `RiveAnimationView` из шага 2 [рецепта для iOS](custom-element-rive-animation#2-create-the-animation-view).
+- **Android**: Скопируйте класс `RiveAnimationLayout` из вкладки **Java** шага 2 [рецепта для Android](android-custom-element-rive-animation#2-create-the-animation-view). Сохраните класс в `Assets/Plugins/Android/RiveAnimationLayout.java`. Начните файл со строки `package com.example.app;`.
+
+## 3. Сопоставьте view с кастомным элементом \{#3-match-the-view-to-the-custom-element\}
+
+Если в приложении уже задан резолвер, обновите его так, чтобы он возвращал animation view для типа `rive_animation`. Из оставшейся части этого шага добавьте в `CustomElements.java` только строку, запускающую Rive runtime.
+
+### Задайте resolver на iOS \{#set-the-resolver-on-ios\}
+
+В Swift-файле в `Assets/Plugins/iOS` добавьте код `CustomElementsResolver` из шага 3 [iOS-гайда](custom-element-rive-animation#3-match-the-view-to-the-custom-element). В iOS-гайде приложение задаёт resolver при запуске. В Unity замените строку, устанавливающую resolver, функцией, которую ваш C#-код вызывает при запуске:
+
+```swift showLineNumbers title="Assets/Plugins/iOS/CustomElements.swift"
+
+// Called once from C# at launch, before any flow is created.
+@_cdecl("RegisterCustomElements")
+public func RegisterCustomElements() {
+    Task { @MainActor in
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+    }
+}
+```
+
+### Настройка резолвера на Android \{#set-the-resolver-on-android\}
+
+Скопируйте класс `CustomElementsResolver` из вкладки **Java** шага 3 [рецепта для Android](android-custom-element-rive-animation#3-match-the-view-to-the-custom-element). Сохраните класс в файл `Assets/Plugins/Android/CustomElementsResolver.java`. В начале файла укажите `package com.example.app;`. Класс `App` из рецепта для Android копировать не нужно.
+
+В файле `CustomElements.java` запустите среду выполнения Rive, чтобы она была готова до появления первого анимированного представления. Затем передайте резолвер в SDK:
+
+```java showLineNumbers title="Assets/Plugins/Android/CustomElements.java"
+package com.example.app;
+
+
+public final class CustomElements {
+
+    // Called once from C# at launch, before any flow is created.
+    public static void register(Context context) {
+        // start the Rive runtime before the first animation view
+        Rive.INSTANCE.init(context, Rive.INSTANCE.getDefaultRendererType());
+        AdaptyUI.setCustomElementsResolver(new CustomElementsResolver());
+    }
+}
+```
+
+Чтобы вызвать `RegisterCustomElements` и `CustomElements.register` при запуске приложения, добавьте C#-класс из раздела [Передача резолвера в SDK](unity-flow-custom-elements#pass-the-resolver-to-the-sdk) руководства по Unity.
+
+## 4. Тестирование на устройстве \{#4-test-on-a-device\}
+
+Протестируйте флоу так же, как описано в шаге 4 рецептов для [iOS](custom-element-rive-animation#4-test-on-a-device) и [Android](android-custom-element-rive-animation#4-test-on-a-device). Выполните эти шаги на устройстве iOS и на устройстве Android: у каждой платформы свой код отображения.
+
+Чтобы разобраться, почему вместо анимации отображается резервный вариант, следуйте инструкциям из раздела [Тестирование на устройстве](unity-flow-custom-elements#test-on-a-device) гайда по Unity.
+
+## Требования и ограничения \{#requirements-and-limitations\}
+
+<CustomElementRiveNotes />

@@ -10,9 +10,9 @@ metadataTitle: "展示自定义元素 | Kotlin Multiplatform SDK | Adapty 文档
 
 你需要：
 
-- **Adapty Kotlin Multiplatform SDK 4.4 或更高版本**：SDK 4.3 及更早版本会为每个自定义元素显示备用付费墙。
-- **iOS 和 Android 的原生代码**：Kotlin Multiplatform SDK 没有自定义元素的 API。你的应用需要向每个平台的原生 Adapty SDK 传递一个解析器。iOS 使用 Swift 编写，Android 使用 Kotlin 编写。将 Swift 代码添加到 Xcode 中的应用目标（如 `iosApp`）。将 Kotlin 代码添加到包含 Adapty SDK 的模块的 `androidMain` 源码集（如 `composeApp`）。每个新建的 Kotlin 文件开头都需要加上与 `MainActivity.kt` 相同的 `package` 行。
-- **自定义元素命名规范**：为每个原生视图指定一个类型（Type），例如 `lottie_animation`。类型名只能使用小写字母、数字和下划线。如需区分同一类型下的不同自定义元素，可为每个元素指定一个 ID，例如 `welcome_wave`。代码中的类型和 ID 必须与 [Flow & Paywall Builder](flow-custom-elements#add-and-configure) 中的设置保持一致。
+- **Adapty Kotlin Multiplatform SDK 4.4 或更高版本**：SDK 4.3 及更早版本会对每个自定义元素显示备用内容。
+- **iOS 和 Android 的原生代码**：Kotlin Multiplatform SDK 没有自定义元素的 API。你的应用需要向每个平台的原生 Adapty SDK 传递一个解析器。iOS 代码使用 Swift 编写，Android 代码使用 Kotlin 编写。将 Swift 代码添加到 Xcode 中的应用目标（如 `iosApp`）。将 Kotlin 代码添加到包含 Adapty SDK 的模块的 `androidMain` 源集中（如 `composeApp`）。每个新建的 Kotlin 文件开头都需要加上与该源集中其他 Kotlin 文件相同的 `package` 行。
+- **自定义元素的命名规范**：为每个原生视图指定一个类型（Type），例如 `lottie_animation`。类型名称只能使用小写字母、数字和下划线。若要区分同一类型的不同自定义元素，请为每个元素指定一个 ID，例如 `welcome_wave`。代码中的类型和 ID 必须与[流程与付费墙编辑工具](flow-custom-elements#add-and-configure)中的配置保持一致。
 
 在 iOS 和 Android 代码中使用相同的 Types 和 IDs。除非你为每个平台单独设置了[目标受众](audience)，否则 iOS 和 Android 用户将看到相同的流程。
 
@@ -240,7 +240,7 @@ struct iOSApp: App {
 
 ### Android
 
-如果你的应用没有 `Application` 类，请在 `MainActivity.kt` 所在目录中创建 `MainApplication.kt`，并在其 `onCreate` 方法中调用 `AdaptyUI.setCustomElementsResolver`。请从 `com.adapty.ui`（Android SDK）导入 `AdaptyUI`，而非从 `com.adapty.kmp` 导入。如果你的应用已有 `Application` 类，请在其中添加高亮显示的代码行：
+如果你的应用没有 `Application` 类，请在 `MainActivity.kt` 所在的目录中创建 `MainApplication.kt`，并使用相同的 `package` 行。在其 `onCreate` 方法中调用 `AdaptyUI.setCustomElementsResolver`。请从 `com.adapty.ui`（Android SDK）中导入 `AdaptyUI`，而不是从 `com.adapty.kmp` 导入。如果你的应用已有 `Application` 类，请将高亮行添加到其中：
 
 ```kotlin showLineNumbers title="MainApplication.kt" {4,9}
 package com.example.app
@@ -254,7 +254,20 @@ class MainApplication : Application() {
 }
 ```
 
-要让 Android 在应用启动时创建此类，请在 `composeApp/src/androidMain/AndroidManifest.xml` 中，将 `application` 元素的 `android:name` 属性设置为 `.MainApplication`，其他属性保持不变：
+在包含独立 Android 应用模块（例如 `androidApp`）的项目中，另一个模块（例如 `shared`）添加了 Adapty SDK。应用模块中的代码无法使用该模块的 Adapty UI 库：Gradle 不会将 SDK 模块的 `implementation` 依赖传递给应用模块。请将 `Application` 类保留在应用模块中，放在 `MainActivity.kt` 所在的文件夹下。在添加了 Adapty SDK 的模块的 `androidMain` 源集中，添加一个用于设置解析器的函数：
+
+```kotlin showLineNumbers title="shared/src/androidMain/kotlin/com/example/app/CustomElements.kt"
+package com.example.app
+
+
+fun registerCustomElements(context: Context) {
+    AdaptyUI.setCustomElementsResolver(CustomElementsResolver(context))
+}
+```
+
+在你的 `Application` 类的 `onCreate` 方法中，用 `registerCustomElements(this)` 替换 `AdaptyUI.setCustomElementsResolver` 那一行。如果某个方案还需要在 `onCreate` 中初始化某个库（例如 Rive 运行时），也在这个函数里一并启动。
+
+要让 Android 在应用启动时创建此类，请在 `composeApp/src/androidMain/AndroidManifest.xml` 中将 `application` 元素的 `android:name` 属性设置为 `.MainApplication`，其他属性保持不变：
 
 ```xml showLineNumbers title="composeApp/src/androidMain/AndroidManifest.xml" {2}
 <application
@@ -263,13 +276,15 @@ class MainApplication : Application() {
     android:icon="@mipmap/ic_launcher">
 ```
 
+如果项目有独立的 Android 应用模块，请编辑该模块的清单文件，例如 `androidApp/src/main/AndroidManifest.xml`。
+
 :::tip
-如需为某个 Type 的所有自定义元素显示相同的视图，可以传入 Types 与视图的映射表，而无需使用 resolver。使用映射表比 resolver 代码量更少，但无法[为备用内容设置条件](#set-conditions-for-fallback-content)。
+要为某个 Type 的所有自定义元素显示相同的视图，可以传入一个 Type 与视图的映射（map），而不使用解析器（resolver）。使用映射所需编写的代码比使用解析器更少，但无法[为备用内容设置条件](#set-conditions-for-fallback-content)。
 
 <Tabs groupId="platform" queryString>
 <TabItem value="ios" label="iOS (Swift)" default>
 
-该映射是一个 `[String: AdaptyUICustomElementBuilder]` 字典。如果你在 `iOSApp.swift` 中编写该映射，还需要在那里导入 `Lottie`。
+该映射是一个 `[String: AdaptyUICustomElementBuilder]` 字典。如果你在 `iOSApp.swift` 中编写此映射，请同时在那里导入 `Lottie`。
 
 ```swift showLineNumbers title="Swift"
 AdaptyUI.setCustomElementsResolver([
@@ -293,7 +308,7 @@ AdaptyUI.setCustomElementsResolver(AdaptyCustomElementsResolver.of(appWideViews)
 </Tabs>
 :::
 
-您无法将解析器附加到单个流程。如需在流程中显示来自共享代码的数据，请在流程打开之前将数据发送到您的原生代码，然后在解析器中读取该数据。例如，付费墙展示[用户在上一个流程中输入的体重](kmp-custom-element-interactive-chart)。
+您无法为单个流程附加解析器。要在流程中显示来自共享代码的数据，请在流程打开前将数据发送到原生代码，然后在解析器中读取该数据。例如，付费墙显示[用户在前一个流程中输入的体重](kmp-custom-element-interactive-chart)。
 
 ## 在流程与原生视图之间传递数据 \{#pass-data-between-the-flow-and-the-native-view\}
 
@@ -328,7 +343,9 @@ AdaptyUI.setCustomElementsResolver(AdaptyCustomElementsResolver.of(appWideViews)
 
 每个示例展示了在编辑工具中的配置以及对应的应用代码：
 
-- [使用 Lottie 动画展示用户进度](kmp-custom-element-lottie-animation)：随着连续打卡天数增长而逐渐填满的环形进度条。
-- [在付费墙中展示可交互的体重目标图表](kmp-custom-element-interactive-chart)：在用户引导流程结束后的付费墙流程中，展示体重目标数据图表。
-- [在流程中展示附近地点地图](kmp-custom-element-map)：展示每位用户附近健身房的地图。
-- [将原生滑块的输入值保存到自定义变量](kmp-custom-element-input)：每周锻炼次数滑块，将用户选择的锻炼次数传入流程。
+- [使用 Lottie 动画展示用户进度](kmp-custom-element-lottie-animation)：随着连续打卡天数增长而填充的环形进度条。
+- [在付费墙中展示可交互的体重目标图表](kmp-custom-element-interactive-chart)：在用户引导流程结束后的付费墙流程中展示体重目标图表。
+- [在流程中展示附近地点地图](kmp-custom-element-map)：展示用户附近健身中心的地图。
+- [将原生滑块的输入保存到自定义变量](kmp-custom-element-input)：每周锻炼次数滑块，将用户选择的锻炼次数传递给流程。
+- [在流程页面中展示网页](kmp-custom-element-web-page)：通过 Web 视图嵌入站内问答页面，并与流程双向传值。
+- [在流程页面中播放 Rive 动画](kmp-custom-element-rive-animation)：应用从流程中设置的地址下载并播放的 Rive 动画。

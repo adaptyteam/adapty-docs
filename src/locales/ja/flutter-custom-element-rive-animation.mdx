@@ -1,0 +1,237 @@
+---
+title: "フロースクリーンでRiveアニメーションを再生する"
+description: "フロー内のアドレスからアプリがダウンロードしたRiveアニメーションを、ファイル読み込み中は静止画像を表示しながら再生します。"
+metadataTitle: "フロースクリーンでRiveアニメーションを再生する | Flutter SDK | Adapty ドキュメント"
+---
+
+<CustomElementRiveIntro />
+
+## 始める前に \{#before-you-start\}
+
+- アプリを Adapty Flutter SDK 4.4 以降にアップデートしてください。それ以前の SDK バージョンでは、すべてのカスタム要素に[フォールバックコンテンツ](flow-custom-elements#set-fallback-content)が表示されます。
+- アプリでフローを[取得](flutter-get-pb-paywalls)および[表示](flutter-present-paywalls)できるよう設定してください。
+- [Flutter ガイド](flutter-flow-custom-elements#before-you-start)に従って、カスタム要素用のネイティブコードをアプリに設定してください。
+- iOS では、Rive ランタイムを Swift パッケージとしてアプリに追加してください。Xcode で `ios/Runner.xcworkspace` を開き、**File** > **Add Package Dependencies** を選択して、`https://github.com/rive-app/rive-ios.git` を入力します。`Runner` プロジェクトの `Runner` ターゲットに `RiveRuntime` プロダクトを追加してください。このレシピのコードはランタイムのバージョン 6.32.1 でテストされています。ランタイムの新しい API はステートマシンのみを再生するのに対し、このレシピではアニメーションを名前で再生する必要があるため、コードはランタイムのレガシー API（`RiveViewModel`）を使用しています。バージョン 6.32.1 ではレガシー API が非推奨としてマークされているため、Xcode に非推奨の警告が表示されます。ただし、警告によってビルドが止まることはありません。
+- Android では、アプリモジュールに [Adapty UI ライブラリを追加](flutter-flow-custom-elements#add-the-adapty-ui-library)してください。このレシピのアニメーションビューは Android の `View` であるため、Jetpack Compose のセットアップは不要です。
+- Android では、`android/app/build.gradle.kts` などの Android アプリモジュールの Gradle ファイルに、`app.rive:rive-android` から Rive ランタイムを追加してください。
+
+  ```kotlin showLineNumbers title="android/app/build.gradle.kts"
+  dependencies {
+      implementation("app.rive:rive-android:11.17.2")
+  }
+  ```
+
+  このレシピのコードはランタイムバージョン 11.17.2 でテストされています。このバージョンには `compileSdk` 36 以降と Android Gradle プラグイン 8.9.1 以降が必要です。ランタイムの新しい API は Jetpack Compose でのみ動作し、このレシピのビューは Java からも使用できる Android `View` であるため、`RiveAnimationView` を使用しています。バージョン 11.17.2 では `RiveAnimationView` が非推奨としてマークされているため、ビルド時に非推奨の警告が表示されます。
+
+<CustomElementRiveAnimationFile />
+
+## 1. カスタム要素を画面に追加する \{#1-add-the-custom-element-to-the-screen\}
+
+<CustomElementRiveBuilderSetup />
+
+## 2. アニメーションビューを作成する \{#2-create-the-animation-view\}
+
+各プラットフォーム向けにネイティブビューを作成します。iOS 向けには SwiftUI ビュー、Android 向けには Android の `View` を作成します。
+
+<CustomElementRiveView />
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+Xcode の `Runner` ターゲットに、ビューを含む Swift ファイルを追加します。
+
+```swift showLineNumbers title="Swift"
+
+struct RiveAnimationView: View {
+    let context: AdaptyUICustomElementContext
+
+    @State private var animation: RiveViewModel?
+
+    var body: some View {
+        // Text Payload item url: the address of the .riv file
+        let url = text("url")
+
+        ZStack {
+            if let animation {
+                animation.view()
+            } else {
+                // Image Payload item poster: a still picture until the file loads, and when it fails
+                context.imageView("poster")?.scaledToFit()
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity) // the poster takes the place of the animation
+        .task(id: url) {
+            // Text Payload items artboard and animation: empty for the defaults of the file
+            animation = try? await load(url, artboard: text("artboard"), animation: text("animation"))
+        }
+    }
+
+    @MainActor
+    private func load(_ address: String, artboard: String, animation: String) async throws -> RiveViewModel {
+        guard let url = URL(string: address) else { throw URLError(.badURL) }
+        let (data, response) = try await URLSession.shared.data(from: url) // downloads off the main thread
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+
+        let model = RiveModel(riveFile: try RiveFile(data: data, loadCdn: true))
+        // verify the names here: a wrong name throws, and the poster stays
+        if artboard.isEmpty {
+            try model.setArtboard()
+        } else {
+            try model.setArtboard(artboard)
+        }
+        if !animation.isEmpty {
+            try model.setAnimation(animation)
+        } else if (try? model.setStateMachine()) == nil {
+            // no state machine: the first animation. Throws when the artboard has none, and the poster stays
+            try model.setAnimation()
+        }
+        return RiveViewModel(
+            model,
+            animationName: animation.isEmpty ? nil : animation,
+            artboardName: artboard.isEmpty ? nil : artboard
+        )
+    }
+
+    private func text(_ name: String) -> String {
+        guard let text = context.attributedString(name) else { return "" }
+        return String(text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+`MainActivity.kt` と同じフォルダに、ビュー用の Kotlin ファイルを追加します。ファイルの先頭は `MainActivity.kt` と同じ `package` 行で始めてください：
+
+```kotlin showLineNumbers title="Kotlin"
+
+class RiveAnimationLayout(
+    context: Context,
+    elementContext: AdaptyCustomElementContext,
+) : FrameLayout(context) {
+    // Image Payload item poster: a still picture that shows until the animation is ready
+    private val poster: View? = elementContext.imageView(context, "poster")
+    private var url = ""
+
+    init {
+        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+        poster?.let { addView(it, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)) }
+    }
+
+    // the SDK calls update for a new view, and again each time a value that update reads changes
+    fun update(elementContext: AdaptyCustomElementContext) {
+        // Text Payload items url, artboard, and animation
+        val newUrl = elementContext.text("url")?.toString()?.trim().orEmpty()
+        if (newUrl == url) return
+        url = newUrl
+        val artboard = elementContext.text("artboard")?.toString()?.trim()?.ifEmpty { null }
+        val animation = elementContext.text("animation")?.toString()?.trim()?.ifEmpty { null }
+
+        thread {
+            val file = try {
+                val connection = URL(newUrl).openConnection()
+                connection.connectTimeout = 15_000 // without timeouts, a stalled download never ends
+                connection.readTimeout = 15_000
+                connection.getInputStream().use { it.readBytes() }
+            } catch (e: IOException) {
+                return@thread // no file: the poster stays
+            }
+            post { if (newUrl == url) play(file, artboard, animation) }
+        }
+    }
+
+    private fun play(file: ByteArray, artboard: String?, animation: String?) {
+        val riveView = RiveAnimationView(context, null)
+        try {
+            // no artboard name: the default artboard. No animation name: its first animation and its first state machine
+            riveView.setRiveBytes(file, artboardName = artboard, animationName = animation)
+        } catch (e: RiveException) {
+            return // not a Rive file, or no artboard or animation with this name: the poster stays
+        }
+        removeAllViews()
+        addView(riveView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+}
+```
+
+カスタム要素コンテキストの `imageView` メソッドは、ポスターをカスタム要素のサイズに合わせて引き伸ばしたビューを返します。そのため、ポスターを持つカスタム要素には、[ステップ 1](#1-add-the-custom-element-to-the-screen) のように、**Fixed** な幅と **Fixed** な高さが必要です。
+
+</TabItem>
+</Tabs>
+
+## 3. カスタム要素とビューを対応付ける \{#match-the-view-to-the-custom-element\}
+
+各プラットフォームの[アプリ全体のリゾルバー](flutter-flow-custom-elements#pass-the-resolver-to-the-sdk)で、`rive_animation` タイプに対してアニメーションビューを返すようにします。リゾルバーは ID を読み取らないため、同じビューコードがすべての `rive_animation` カスタム要素のアニメーションを再生し、それぞれ自身のペイロードからファイルを取得します。ハイライトされた行が追加箇所です。アプリにまだアプリ全体の[リゾルバー](flutter-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views)がない場合は、コード全体をコピーしてください：
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+```swift showLineNumbers title="Swift" {11-12}
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        switch type {
+        case "rive_animation":
+            return AnyView(RiveAnimationView(context: context))
+        // the other cases of your resolver
+        default:
+            return nil // another custom element: show the fallback
+        }
+    }
+}
+```
+
+`AppDelegate.swift`で`AdaptyUI`をインポートし、`super.application`を呼び出す前に`application(_:didFinishLaunchingWithOptions:)`でリゾルバーを設定します：
+
+```swift showLineNumbers title="ios/Runner/AppDelegate.swift"
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+```kotlin showLineNumbers title="Kotlin" {7-10}
+
+class CustomElementsResolver : AdaptyCustomElementsResolver {
+    override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
+        when (type) {
+            "rive_animation" -> AdaptyCustomElementContent.view(
+                factory = { context, elementContext -> RiveAnimationLayout(context, elementContext) },
+                update = { view, elementContext -> (view as RiveAnimationLayout).update(elementContext) },
+            )
+            // the other Types of your resolver
+            else -> null
+        }
+}
+```
+
+`factory` 関数はビューを作成し、`update` 関数はカスタム要素のコンテキストをビューに渡します。
+
+アプリに `Application` サブクラスがない場合は、[サブクラスを作成してマニフェストに登録してください](flutter-flow-custom-elements#pass-the-resolver-to-the-sdk)。`Application` サブクラスで `app.rive.runtime.kotlin.core.Rive` と `com.adapty.ui.AdaptyUI` をインポートします。`onCreate` でリゾルバーを設定し、同じメソッド内で Rive ランタイムを起動して、最初のアニメーションビューが表示される前に準備が整うようにします。
+
+```kotlin showLineNumbers title="App.kt"
+Rive.init(this) // start the Rive runtime before the first animation view
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+このレシピのリゾルバー全体をコピーした場合は、`CustomElementsResolver()` で設定してください。このリゾルバーはパラメーターを受け取りません。Flutter ガイドのリゾルバーにハイライトされた行を追加した場合は、`CustomElementsResolver(this)` のままにしてください。そのリゾルバーは `Context` を受け取ります。
+
+</TabItem>
+</Tabs>
+
+## 4. デバイスでテストする \{#test-on-a-device\}
+
+<CustomElementRiveTest />
+
+iOSデバイスとAndroidデバイスの両方で以下の手順を実行してください。各プラットフォームにはそれぞれ固有のビューコードがあります。
+
+アニメーションの代わりにフォールバックが表示される原因を調べるには、Flutterガイドの[デバイスでテストする](flutter-flow-custom-elements#test-on-a-device)セクションの手順に従ってください。
+
+## 要件と制限事項 \{#requirements-and-limitations\}
+
+<CustomElementRiveNotes />
