@@ -1,9 +1,11 @@
-// Refresh config
+import { existsSync, readFileSync } from 'node:fs';
+import { basename } from 'node:path';
+import { parseFrontmatter } from '@astrojs/markdown-remark';
 import { defineCollection, z } from 'astro:content';
-import { glob } from 'astro/loaders';
+import { glob, type Loader } from 'astro/loaders';
 
 const docs = defineCollection({
-  loader: glob({ pattern: "**/*.{md,mdx}", base: "./src/content/docs" }),
+  loader: withoutUnusedBodies(glob({ pattern: "**/*.{md,mdx}", base: "./src/content/docs" })),
   schema: z.object({
     title: z.string().optional(),
     description: z.string().optional(),
@@ -46,6 +48,62 @@ const localesPattern =
     : selectedLocales.length === 1
       ? `${selectedLocales[0]}/**/*.mdx`
       : `{${selectedLocales.join(',')}}/**/*.mdx`;
+
+const metadataSuffix = ':metadata-only';
+
+// Keep English metadata and raw text for navigation, but only compile the MDX
+// modules that a locale route might need as a fallback.
+function withoutUnusedBodies(loader: Loader): Loader {
+  return {
+    ...loader,
+    load(context) {
+      // The locale watcher can remove a translation without reloading its English entry.
+      if (context.watcher || !buildLocalesEnv || !selectedLocales.length) return loader.load(context);
+
+      const { store, config } = context;
+      const translated = new Map<string, boolean>();
+      function isTranslatedEverywhere(id: string) {
+        const name = basename(id);
+        const cached = translated.get(name);
+        if (cached !== undefined) return cached;
+
+        // Astro drops a trailing /index. An explicit slug can replace the entire
+        // locale-prefixed ID, even when the filename matches the English article.
+        const available = name !== 'index' && selectedLocales.every(locale => {
+          const file = new URL(`src/locales/${locale}/${encodeURIComponent(name)}.mdx`, config.root);
+          if (!existsSync(file)) return false;
+          const { frontmatter } = parseFrontmatter(readFileSync(file, 'utf8'), { frontmatter: 'preserve' });
+          return !frontmatter.slug;
+        });
+        translated.set(name, available);
+        return available;
+      }
+
+      return loader.load({
+        ...context,
+        store: {
+          ...store,
+          get<T extends Record<string, unknown>>(id: string) {
+            const entry = store.get<T>(id);
+            if (!entry || !isTranslatedEverywhere(id)) return entry;
+            // Hide a cached module so glob won't import it. For a metadata-only
+            // hit, expose the source digest to glob but keep the marker on disk.
+            if (entry.deferredRender) return undefined;
+            const { digest } = entry;
+            return typeof digest === 'string' && digest.endsWith(metadataSuffix)
+              ? { ...entry, digest: digest.slice(0, -metadataSuffix.length) }
+              : entry;
+          },
+          set: (entry) => store.set(
+            entry.deferredRender && isTranslatedEverywhere(entry.id)
+              ? { ...entry, deferredRender: undefined, digest: `${entry.digest}${metadataSuffix}` }
+              : entry,
+          ),
+        },
+      });
+    },
+  };
+}
 
 const locales = defineCollection({
   loader: glob({ pattern: localesPattern, base: "./src/locales" }),

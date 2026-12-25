@@ -1,21 +1,51 @@
-import type { CollectionEntry } from 'astro:content';
+import { getCollection, type CollectionEntry } from 'astro:content';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import platformsData from '../data/platforms.json';
 
 type DocEntry = CollectionEntry<'docs'>;
 
+// Astro returns a fresh array on each call. Share the array and its index across
+// production pages, but read the latest entries on every dev request.
+let docsPromise: Promise<DocEntry[]> | undefined;
+
+export function getDocs(): Promise<DocEntry[]> {
+  if (import.meta.env.DEV) return getCollection('docs');
+  return docsPromise ??= getCollection('docs');
+}
+
+// Astro renders Markdown directly. MDX needs a module, whose loader flag
+// exists at runtime but isn't part of the generated CollectionEntry type.
+export function canRenderDoc(entry: DocEntry): boolean {
+  return !entry.filePath?.endsWith('.mdx') ||
+    ('deferredRender' in entry && entry.deferredRender === true);
+}
+
+const docIndexes = new WeakMap<DocEntry[], Map<string, DocEntry>>();
+
+function docIndex(allDocs: DocEntry[]): Map<string, DocEntry> {
+  let index = docIndexes.get(allDocs);
+  if (!index) {
+    index = new Map();
+    for (const doc of allDocs) {
+      if (typeof doc.id !== 'string') continue;
+      const idWithoutExt = doc.id.replace(/\.(md|mdx)$/, '');
+      const docBasename = doc.id.split('/').pop()!.replace(/\.(md|mdx)$/, '');
+      // The first doc in the collection order wins
+      for (const key of [doc.id, idWithoutExt, docBasename]) {
+        if (!index.has(key)) index.set(key, doc);
+      }
+    }
+    docIndexes.set(allDocs, index);
+  }
+  return index;
+}
+
 /**
  * Three-strategy ID matcher: exact id, id without extension, or basename without extension.
  */
 export function findDocEntry(allDocs: DocEntry[], docId: string): DocEntry | undefined {
-  return allDocs.find(d =>
-    typeof d.id === 'string' && (
-      d.id === docId ||
-      d.id.replace(/\.(md|mdx)$/, '') === docId ||
-      d.id.split('/').pop()?.replace(/\.(md|mdx)$/, '') === docId
-    )
-  );
+  return docIndex(allDocs).get(docId);
 }
 
 /**
