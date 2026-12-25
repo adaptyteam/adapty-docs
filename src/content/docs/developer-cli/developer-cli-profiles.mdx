@@ -1,20 +1,25 @@
 ---
-title: "Read user profiles from the CLI"
-description: "Read the profiles of your app's users from the terminal with the Adapty CLI: find a profile by an exact ID or email, list the newest profiles, and read the subscription state, access levels, custom attributes, attribution, and event history of one profile."
+title: "Manage user profiles from the CLI"
+description: "Manage the profiles of your app's users from the terminal with the Adapty CLI: find, list, and read profiles, give, extend, shorten, or end access to an access level, change custom attributes, and delete a profile."
 metadataTitle: "Profiles in the Developer CLI | Adapty Docs"
 ---
 
-The Adapty CLI reads the [profiles](profiles-crm) of your app's users from the terminal, under the `adapty profiles` topic. With it, you can:
+The Adapty CLI manages the [profiles](profiles-crm) of your app's users from the terminal, under the `adapty profiles` topic. With it, you can:
 
 - Find one profile by its profile ID, customer user ID, email, or store transaction ID.
 - List the newest profiles of an app, also only the profiles from some countries.
 - Read one profile: its subscription state, access levels, custom attributes, attribution, integration IDs, and newest events.
+- Give one profile access to an access level, change the last day of the access, or end the access at once.
+- Create, change, and delete the custom attributes of one profile.
+- Delete a profile and erase its data.
 
-Use it to let an AI agent find out why a user has no access, or to see the profile of a test user after a test purchase. The commands read the profiles that the **Profiles** section of the dashboard shows. The output differs from the dashboard in the [personal data](#personal-data), the number of [events](#events), and the [countries](#countries). The commands only read: they don't change a profile.
+Use it to let an AI agent find out why a user has no access, to give a user access after a support case, or to delete a profile after a data deletion request. The commands work with the profiles that the **Profiles** section of the dashboard shows. The output differs from the dashboard in the [personal data](#personal-data), the number of [events](#events), and the [countries](#countries).
 
 ## Before you start
 
 The `profiles` topic uses the same installation and login as the rest of the CLI. If you have not set that up, follow steps 1 and 2 of the [quickstart guide](developer-cli-quickstart). The topic needs CLI version 0.55.0 or later. To see your version, run `adapty --version`. To update the CLI, run `npm i -g adapty@latest`.
+
+The commands that change a profile need a newer CLI than the commands that read it. If `adapty profiles delete --help` reports no such command, update the CLI.
 
 Every command takes the app's UUID in `--app`. To find it, run:
 
@@ -82,7 +87,7 @@ The profile has the fields of the [profile list](#list-profiles) and these field
 |---|---|
 | `access_levels` | The [access levels](access-level) of the profile in three lists: `own`, `inherited` from a parent profile, and `shared` with another profile. Each access level has its `profile_paid_access_level_id`, `paid_access_level_id`, `title`, `activated_at`, and `expires_at`. `profile_paid_access_level_id` is the ID of this access level on this profile, and `paid_access_level_id` is the ID of the access level in the app. An `expires_at` of `null` means lifetime access. The lists also have the access levels that ended: an access level with an `expires_at` in the past gives no access. An inherited access level adds `parent_profile_id`, which can be `null`, and a shared one adds `receiver_profile_id`. |
 | `subscription_commitment` | The commitment of the subscription: `will_renew`, `billing_period_number`, `total_billing_periods`, and `expires_at`. `null` when the profile has none. |
-| `custom_attributes` | The [custom attributes](setting-user-attributes#custom-user-attributes) of the profile, each with its `name` and `value`. |
+| `custom_attributes` | The [custom attributes](setting-user-attributes#custom-user-attributes) of the profile, each with its `id`, `name`, and `value`. The commands that [change or delete an attribute](#change-custom-attributes) take the `id`. |
 | `attribution` | The attribution of the install, such as the source, channel, and campaign. `null` when the profile has none. |
 | `integration_ids` | The IDs of the profile in the integrations, such as `appsflyer_id` or `amplitude_user_id`. |
 | `device` | The `os`, `device`, `app_build`, `app_version`, and `adapty_sdk_version` of the profile. |
@@ -100,6 +105,97 @@ adapty profiles get --app <app-id> --profile <profile-id> --events-limit 10
 ```
 
 The output doesn't show whether the profile has more events than the limit. The events also include the virtual currency transactions of the profile.
+
+## Set access to an access level
+
+To give a profile access to an [access level](access-level), name the profile and the access level, and give the last day of the access:
+
+```bash
+adapty profiles access-levels set --app <app-id> --customer-user-id <user-id> \
+  --access-level <access-level-id> --expiration-date 2027-01-31
+```
+
+To find the ID of the access level, run `adapty access-levels list --app <app-id>`. Name the profile with `--profile` or `--customer-user-id`, not both.
+
+`--expiration-date` is a day in the form `YYYY-MM-DD`. The access lasts until 23:59:59 UTC of that day. The same command gives, extends, shortens, and ends access. The result depends on the date and on the current end of the access:
+
+| `--expiration-date` | Result |
+|---|---|
+| Not given | Lifetime access. This also replaces an end date that the access has now. |
+| A future day, and the profile has no access now | The profile gets access until the end of that day. |
+| A day later than the current end | The access is extended to that day. |
+| A day earlier than the current end, also for lifetime access | The access is shortened to that day. |
+| A day in the past | The access ends at once. If the profile has no access now, it gets none. |
+
+To revoke access, set a day before today in UTC. There is no separate command for it. If your time zone is ahead of UTC, your yesterday can still be today in UTC, and then the access lasts until the end of that day.
+
+Before it sends the change, the CLI shows the profile, the access level, and the last day or lifetime. It then [asks for approval](#confirmation-in-scripts-and-agents). The output shows the access levels of the profile after the change, as in the `access_levels` field of [`profiles get`](#read-a-profile).
+
+:::warning
+The command doesn't change the store subscription of the user or its payments. If you end the access of a user with an active subscription, the next renewal can give the access again.
+:::
+
+The command sets only the profile's own access. It doesn't take away access that the profile [inherits from another profile](sharing-paid-access-between-user-accounts). For how analytics treats access that you give, see [Manual grants in analytics](give-access-level-to-specific-customer#manual-grants-in-analytics).
+
+## Change custom attributes
+
+To create a [custom attribute](setting-user-attributes#custom-user-attributes) of a profile, give its name and value:
+
+```bash
+adapty profiles attributes create --app <app-id> --customer-user-id <user-id> \
+  --name plan_source --value promo
+```
+
+If the profile already has an attribute with this name, the attribute gets the new value. If it already has this value too, Adapty refuses the command with the `attribute_exists` error. Names, values, and the number of attributes have the same [limits](setting-user-attributes#limits) as in the SDK. The value can't be empty. Adapty saves a value that looks like a number as a number.
+
+The output shows the `id` of the attribute. The `custom_attributes` field of [`profiles get`](#read-a-profile) shows it too. To change or delete the attribute, use this ID.
+
+To change an attribute, give both its name and its value:
+
+```bash
+adapty profiles attributes update <attribute-id> --app <app-id> --customer-user-id <user-id> \
+  --name plan_source --value partner
+```
+
+To rename the attribute, give a new name. The renamed attribute gets a new ID, which the output shows. If the profile already has another attribute with the new name, the renamed attribute replaces it, and the old value of the other attribute is lost.
+
+To delete an attribute, run:
+
+```bash
+adapty profiles attributes delete <attribute-id> --app <app-id> --customer-user-id <user-id>
+```
+
+`attributes delete` [asks for approval](#confirmation-in-scripts-and-agents). `attributes create` and `attributes update` run without asking. If the profile has no attribute with this ID, `attributes delete` succeeds and changes nothing.
+
+## Delete a profile
+
+```bash
+adapty profiles delete --app <app-id> --customer-user-id <user-id>
+```
+
+The command erases the personal data of the profile and deletes its access levels, custom attributes, and purchases, as **Delete** in the dashboard does. For the full list, see [Delete a profile](profiles-crm#delete-a-profile). The CLI [asks for approval](#confirmation-in-scripts-and-agents) first.
+
+:::warning
+You can't undo the deletion. If your app keeps using the same profile ID, the profile can become active again, without its old data. To keep the profile deleted, stop using its ID in the app first.
+:::
+
+## Confirmation in scripts and agents
+
+These commands show their effect and ask for approval before they send the change:
+
+- `access-levels set`
+- `attributes delete`
+- `profiles delete`
+
+How they ask depends on how the command runs:
+
+| How the command runs | What happens |
+|---|---|
+| In a terminal, without `--yes` and without `--json` | The CLI shows the effect and asks `Apply? [y/N]`. If you answer `y` or `yes`, the CLI sends the request. For any other answer, the CLI exits with code 1 and sends nothing. |
+| With `--yes` | The CLI sends the request without asking. |
+| Without `--yes`, with `--json`, in a pipe, or with no terminal | The CLI sends nothing and exits with code 6. The error shows the effect. |
+
+In a script, add `--yes` only after a person approves the change. An agent can run the command without `--yes`, show the effect from the error, and run the command again with `--yes` after approval.
 
 ## Personal data
 
@@ -130,17 +226,21 @@ Adapty limits the number of calls for each app:
 | `profiles get` | 10 |
 | `profiles list` | 25 |
 | `profiles search` | 25 |
+| `access-levels set`, `attributes create`, `attributes update`, `attributes delete`, and `profiles delete` together | 10 |
 
-`profiles get` with `--profile` and with `--customer-user-id` share one limit. `profiles list` and `profiles search` have a limit each. Adapty also limits the calls of all apps together. Over a limit, Adapty answers with the `throttled` error and the time to wait. The CLI waits that time and tries the command up to 3 times in total.
+`profiles get` with `--profile` and with `--customer-user-id` share one limit. `profiles list` and `profiles search` have a limit each. The commands that change a profile share one limit. Adapty also limits the calls of all apps together. Over a limit, Adapty answers with the `throttled` error and the time to wait. For a command that reads, the CLI waits that time and tries the command up to 3 times in total. It doesn't try a command that changes a profile again.
 
 ## Errors
 
 | Exit code | Cause | What to do |
 |---|---|---|
-| 2 | The CLI refused the input before it sent anything: a flag, or both or neither of `--profile` and `--customer-user-id`. | Fix what the error names. |
-| 3 | You aren't logged in, or your sign-in has no access to the app. | Log in with `adapty auth login`, and find the app ID in `adapty apps list`. |
-| 4 | Adapty refused the request. The error gives the reason, and `--json` gives the HTTP status and `error_code`. | See [Messages from Adapty](#messages-from-adapty). |
-| 5 | The CLI couldn't reach Adapty. | Make sure you are online. |
+| 1 | You answered something other than `y` or `yes` at the prompt. Nothing was sent. | Run the command again if you meant to. |
+| 2 | The CLI refused the input before it sent anything: a flag, an ID that isn't a UUID, or both or neither of `--profile` and `--customer-user-id`. | Fix what the error names. |
+| 3 | You aren't logged in, your sign-in has no access to the app, or your role doesn't allow the change. | Log in with `adapty auth login`, and find the app ID in `adapty apps list`. If only the change fails, see `edit_rights_required` in [Messages from Adapty](#messages-from-adapty). |
+| 4 | Adapty refused the request. The error gives the reason, and `--json` gives the HTTP status and `error_code`. | See [Messages from Adapty](#messages-from-adapty). After a server error (5xx) on a change, read the profile with `profiles get` before you run the command again: Adapty may have saved the change. |
+| 5 | The CLI couldn't reach Adapty. | Make sure you are online. After a change, read the profile with `profiles get` before you run the command again: Adapty may have saved the change. |
+| 6 | A command that asks for approval ran without `--yes` and with no one to answer. Nothing was sent. | Show the effect in the error to the person who approves the change. After that person approves it, run the command again with `--yes`. |
+| 130 | You pressed Ctrl+C. At the prompt, nothing was sent. | If you pressed it after the prompt, read the profile with `profiles get`. |
 
 ### Messages from Adapty
 
@@ -149,14 +249,20 @@ With `--json`, the error gives the `error_code`:
 | `error_code` | Cause | What to do |
 |---|---|---|
 | `profile_does_not_exist` | The app has no profile with this profile ID or customer user ID. A profile of another app and a deleted profile give the same error. | Make sure that the ID is correct, and that the profile belongs to the app in `--app`. |
-| `invalid_value` | A value isn't valid: a country code in `--country`, or a customer user ID such as `null` or `0`. | Fix the value that the error names. |
-| `throttled` | The command is over its [rate limit](#rate-limits) after 3 tries. | Wait and run the command again. |
+| `paid_access_level_does_not_exist` | The app has no access level with this ID. A deleted access level and an access level of another app give the same error. Nothing changed. | Find the ID with `adapty access-levels list`. |
+| `profile_custom_attribute_does_not_exist` | `attributes update` found no attribute with this ID on the profile. Nothing changed. | Read the attribute IDs with `profiles get`. A renamed attribute has a new ID. |
+| `attribute_exists` | The profile already has this attribute with this value, or it has the maximum number of custom attributes. | If the profile already has the value, nothing is left to do. If it has 30 attributes, delete one before you create another. |
+| `edit_rights_required` | Your role in the company doesn't allow this change. The error names the roles that can make it. | See [Changes to user profiles from the CLI and AI assistants](members-settings#changes-to-user-profiles-from-the-cli-and-ai-assistants). |
+| `invalid_value` | A value isn't valid: a country code in `--country`, a customer user ID such as `null` or `0`, or an empty attribute value. | Fix the value that the error names. |
+| `invalid_date` | `--expiration-date` isn't a real day in the form `YYYY-MM-DD`, or it's out of the range from 2000-01-01 to 2099-12-31. Nothing changed. | Fix the date. For lifetime access, leave the flag out. |
+| `purchase_write_busy` | Adapty is processing another change to the purchases of this profile. | Wait a few seconds and run `access-levels set` again. |
+| `throttled` | The command is over its [rate limit](#rate-limits). | Wait and run the command again. |
 
 Adapty also refuses `--events-limit` out of the range from 1 to 1000, and `--page-size` out of the range from 1 to 100, with exit code 4.
 
 ## Command reference
 
-Every command takes `--app`, the app UUID from `adapty apps list`, and `--show-personal-data`, which shows the [personal data](#personal-data).
+Every command takes `--app`, the app UUID from `adapty apps list`. `profiles search`, `profiles list`, and `profiles get` also take `--show-personal-data`, which shows the [personal data](#personal-data).
 
 ### `profiles search`
 
@@ -180,12 +286,75 @@ Every command takes `--app`, the app UUID from `adapty apps list`, and `--show-p
 | `--customer-user-id` | One of the two | Your own ID of the user. |
 | `--events-limit` | No | The number of the newest events, 1 to 1000. Default: 100. |
 
+### `profiles access-levels set`
+
+| Flag | Required | Description |
+|---|---|---|
+| `--profile` | One of the two | The Adapty profile ID of the user. |
+| `--customer-user-id` | One of the two | Your own ID of the user. |
+| `--access-level` | Yes | The access level ID, a UUID from `adapty access-levels list`. |
+| `--expiration-date` | No | The last day of the access in UTC, `YYYY-MM-DD`. Without it, the access is lifetime. A day in the past ends the access at once. |
+| `-y`, `--yes` | No | Send the change without asking. Required when no one can answer. |
+
+### `profiles attributes create`
+
+| Flag | Required | Description |
+|---|---|---|
+| `--profile` | One of the two | The Adapty profile ID of the user. |
+| `--customer-user-id` | One of the two | Your own ID of the user. |
+| `--name` | Yes | The name of the attribute. |
+| `--value` | Yes | The value of the attribute. |
+
+### `profiles attributes update`
+
+Takes the attribute ID as its argument.
+
+| Flag | Required | Description |
+|---|---|---|
+| `--profile` | One of the two | The Adapty profile ID of the user. |
+| `--customer-user-id` | One of the two | Your own ID of the user. |
+| `--name` | Yes | The name of the attribute. A new name renames it and gives it a new ID. |
+| `--value` | Yes | The value of the attribute. |
+
+### `profiles attributes delete`
+
+Takes the attribute ID as its argument.
+
+| Flag | Required | Description |
+|---|---|---|
+| `--profile` | One of the two | The Adapty profile ID of the user. |
+| `--customer-user-id` | One of the two | Your own ID of the user. |
+| `-y`, `--yes` | No | Delete the attribute without asking. Required when no one can answer. |
+
+### `profiles delete`
+
+| Flag | Required | Description |
+|---|---|---|
+| `--profile` | One of the two | The Adapty profile ID of the user. |
+| `--customer-user-id` | One of the two | Your own ID of the user. |
+| `-y`, `--yes` | No | Delete the profile without asking. Required when no one can answer. |
+
 ## Work from an AI assistant
 
-The [Adapty MCP server](adapty-mcp) offers the same reads as the `profiles_search`, `profiles_list`, and `profiles_get` tools. The tools take the values of the command flags in `query`, `countries`, `page`, `page_size`, `profile_id`, `customer_user_id`, `events_limit`, and `show_personal_data`. They work the same way as the commands, with these differences:
+The [Adapty MCP server](adapty-mcp) offers the same actions as tools:
+
+| Command | Tool |
+|---|---|
+| `profiles search` | `profiles_search` |
+| `profiles list` | `profiles_list` |
+| `profiles get` | `profiles_get` |
+| `profiles access-levels set` | `profiles_access_levels_set` |
+| `profiles attributes create` | `profiles_attributes_create` |
+| `profiles attributes update` | `profiles_attributes_update` |
+| `profiles attributes delete` | `profiles_attributes_delete` |
+| `profiles delete` | `profiles_delete` |
+
+The tools take the values of the command flags and arguments in `app_id`, `query`, `countries`, `page`, `page_size`, `profile_id`, `customer_user_id`, `events_limit`, `show_personal_data`, `access_level_id`, `expiration_date`, `attribute_id`, `name`, and `value`. They work the same way as the commands, with these differences:
 
 - **Countries**: `profiles_list` takes the country codes as a list in `countries`, for example `["US", "DE"]`.
 - **Personal data**: The assistant asks for the personal data only when your request needs it.
+- **Approval**: The tools have no `--yes`. Before `profiles_access_levels_set`, `profiles_attributes_delete`, and `profiles_delete`, the assistant tells you the effect and waits for your approval.
+- **Roles**: By default, fewer roles can change profiles through the MCP server than from the CLI. See [Changes to user profiles from the CLI and AI assistants](members-settings#changes-to-user-profiles-from-the-cli-and-ai-assistants).
 - **Throttling**: After a `throttled` error, the tools don't try the call again. The error says how long to wait.
 
 ## What's next

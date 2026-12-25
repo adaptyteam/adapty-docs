@@ -341,6 +341,22 @@ Corpus-wide synonyms live in `aliases.md` and are not repeated here.
 
 ## Gaps and misses
 
+- **2026-12-25, `adapty profiles` writes (`developer-cli-profiles`, autolog):** written from the accepted feature spec and
+  the code of the CLI and MCP branches before their release, so verify the flags, the questions and the tool names
+  against the released CLI and the live MCP tool list before the page goes live. This replaces "three reads only" in the
+  2026-12-23 entry below. New commands: `profiles access-levels set`, `profiles attributes create|update|delete`,
+  `profiles delete`; the MCP tools have the same names with underscores. What the page carries:
+  - One command gives, extends, shortens and ends access. The day is inclusive, until 23:59:59 UTC; no day means
+    lifetime; a past day is the revoke. The dashboard form still refuses a past day, so `profiles-crm` keeps that rule and
+    points to the CLI. Unconfirmed by a live run: a store renewal after a revoke can give the access again.
+  - Attributes are addressed by `id`, which `profiles get` now shows. A rename gives a new `id`.
+  - All changes share one limit, 10 per 10 s per app. The CLI doesn't repeat a change after an error.
+  - Roles are owned by `members-settings` (new section on profile changes from the CLI and AI assistants): Owner, Admin,
+    Developer and Support set access and change attributes, only Owner and Admin delete. The MCP server lets only Owner
+    and Admin make changes by default; its troubleshooting row in `adapty-mcp` used to imply that every role that can
+    make changes can make them there.
+  Ripple: the `adapty-mcp` table row, delete list and troubleshooting row, the `developer-cli-reference` row, the
+  `developer-cli` list, the tips in `profiles-crm` and `give-access-level-to-specific-customer`.
 - **2026-12-23, `adapty profiles` topic page `developer-cli-profiles` (autolog):** written from the accepted feature
   spec and the code of the backend, CLI and MCP branches before their release, so verify the flag names against the
   merged `src/cli/commands/profiles/` in `adapty-cli`, and the tool names and inputs against the live MCP tool list,
