@@ -4,20 +4,19 @@ description: "使用 Adapty iOS SDK，从流程中任意命名的屏幕打开，
 metadataTitle: "从特定屏幕打开流程 | iOS SDK | Adapty 文档"
 ---
 
-您的应用可以[从任意屏幕打开流程](flow-start-screen)，而不仅限于第一个屏幕。例如，当用户点击升级横幅时，应用可以直接跳转到套餐选择页；或者让用户回到上次离开用户引导的位置。应用在加载流程时，将屏幕名称传递给 Adapty SDK。
+您的应用可以[从任意页面打开流程](flow-start-screen)，而不仅限于第一个页面。例如，当用户点击升级横幅时，应用可以直接跳转到套餐选择页面，或者让用户返回到之前离开用户引导的页面。您的应用在创建流程配置时，将页面名称传递给 Adapty SDK。
 
 ## 开始之前 \{#before-you-start\}
 
-你需要：
+使用 **Adapty iOS SDK 4.8.0 或更高版本**。早期版本每次都会从流程的第一个页面开始打开。
 
-- **Adapty iOS SDK 4.8.0 或更高版本**：早期版本会从第一个屏幕打开每个流程。
-- **命名屏幕**：为应用程序打开的每个屏幕设置一个能说明其内容的名称，例如 `Plans`。在版位的每个流程和 A/B 测试实验变体中使用相同的名称。请参阅 [命名屏幕](flow-start-screen#name-the-screens)。
-- **新版本流程**：命名屏幕并开启 **Send screen shown events** 后，[发布新版本](builder-save-publish#publish-a-flow)的流程。在 Adapty 添加此功能之前发布的版本始终从第一个屏幕打开，且不发送屏幕名称。
-- **Send screen shown events**：要将用户返回到他们离开用户引导时所在的屏幕，请在 **Flow settings** 中[开启该设置](flow-start-screen#turn-on-send-screen-shown-events)。
+1. [为应用打开的每个屏幕命名](flow-start-screen#name-the-screens)，例如 `Plans`。在同一版位的所有流程和 A/B 测试实验变体中使用相同的名称。
+2. 要恢复用户引导，请在 **Flow settings** 中[开启 **Send screen shown events**](flow-start-screen#turn-on-send-screen-shown-events)。如果您的应用仅将用户直接跳转到某个特定屏幕，可跳过此步骤。
+3. [发布新版本](builder-save-publish#publish-a-flow)的流程。在 Adapty 添加此功能之前发布的流程版本将从第一个屏幕打开，且不发送任何屏幕名称。
 
 ## 保存用户最后查看的页面 \{#save-the-last-screen-each-user-saw\}
 
-要将用户带回其离开时的用户引导页面，需在每个页面出现时保存其名称。若要打开固定页面（例如套餐页面），只需[将页面名称传递给 SDK](#pass-the-screen-name-to-the-sdk) 即可。
+要将用户直接跳转到特定页面（例如套餐页面），请[将页面名称传入 SDK](#pass-the-screen-name-to-the-sdk)。如需恢复用户引导进度，可保存每位用户最后查看的页面名称，并在每次页面出现时更新该记录。
 
 开启 **Send screen shown events** 后，每次屏幕出现时（无需点击），应用都会收到自定义动作 [`adapty_screen_shown`](handle-paywall-actions#handle-custom-actions)。该动作有一个参数 `screen_name`，以字符串形式存储屏幕名称。请在处理其他自定义动作之前先处理此动作，以免您为按钮点击编写的代码在每次屏幕出现时都被触发。请保存此动作的 `screen_name` 参数，而非 [`flow_screen_showed` 事件](ios-flow-screen-views)的 `instanceId`。`instanceId` 是屏幕的 ID，流程无法通过 ID 打开某个屏幕。
 
@@ -26,8 +25,6 @@ metadataTitle: "从特定屏幕打开流程 | iOS SDK | Adapty 文档"
 ```swift showLineNumbers title="Swift"
 let screenKey = "lastScreen.\(userId).\(flow.placement.id).\(flow.variationId)" // userId: your app's user ID
 ```
-
-当用户完成用户引导后，删除已保存的名称，以便下次访问时从第一个屏幕开始。例如，在成功购买后删除，或者在流程关闭后应用将用户引导标记为已完成时删除：`UserDefaults.standard.removeObject(forKey: screenKey)`。不要在 `flow_screen_showed` 处理程序中删除它：流程会在该事件之后立即发送 `adapty_screen_shown`，而你的处理程序会再次保存名称。
 
 在 SwiftUI 中，通过 `didPerformAction:` 闭包处理操作。在 UIKit 中，实现 [`flowController(_:didPerform:)`](ios-handling-events#user-actions)。你的处理器会替代默认处理器，因此需要自行关闭流程并打开 URL：
 
@@ -74,11 +71,19 @@ func flowController(_ controller: AdaptyFlowController, didPerform action: Adapt
 </TabItem>
 </Tabs>
 
-## 将页面名称传入 SDK \{#pass-the-screen-name-to-the-sdk\}
+当用户完成用户引导后，删除应用为其保存的屏幕名称。这样，若应用再次为其打开流程，会从第一屏开始。例如，可在购买成功后，或在流程关闭后将用户引导标记为完成时删除该名称：`UserDefaults.standard.removeObject(forKey: screenKey)`。请勿在 `flow_screen_showed` 处理器中删除：流程会在该事件之后立即发送 `adapty_screen_shown`，届时你的处理器会再次保存屏幕名称。
 
-要在特定页面打开流程，请将 `startPayload` 参数传入 `AdaptyUI.getFlowConfiguration`。它是一个字典，只含一个键 `screen_name`，其值为字符串类型的页面名称。若要打开固定页面，传入其名称，例如 `["screen_name": "Plans"]`。若要将用户带回离开用户引导时所在的页面，传入应用保存的名称。
+## 将页面名称传递给 SDK \{#pass-the-screen-name-to-the-sdk\}
 
-请先[获取流程](get-pb-paywalls#fetch-flowpaywall)，并将其作为 `flow` 传入。以下示例使用与操作处理器相同的 `screenKey` 读取已保存的名称：
+[获取流程](get-pb-paywalls#fetch-flowpaywall)。然后将流程传递给 `AdaptyUI.getFlowConfiguration`，并在 `startPayload` 参数中指定页面名称。SDK 在创建配置时会读取 `startPayload`，因此每次打开流程时都需要获取新的配置。
+
+### 直接跳转至指定页面 \{#take-users-straight-to-a-specific-screen\}
+
+要打开 `Plans` 页面，请将 `["screen_name": "Plans"]` 作为 `startPayload` 传入。将 `Plans` 替换为[流程与付费墙编辑工具中的页面名称](flow-start-screen#copy-a-screen-name)。
+
+### 恢复用户引导 \{#resume-onboarding\}
+
+在创建流程配置之前，请先从 action handler 中读取已保存的屏幕名称（`screenKey`）。将该名称作为 `screen_name` 传入 `startPayload`。如果应用中没有已保存的屏幕名称，流程将从第一个屏幕开始打开。
 
 ```swift showLineNumbers title="Swift"
 var startPayload: [String: any Sendable]?
@@ -98,18 +103,25 @@ do {
 }
 ```
 
-要[呈现流程](ios-present-paywalls)，请使用 `flowConfiguration`。每次打开流程时都要获取新的配置，在读取保存的名称之后立即执行。流程在 `getFlowConfiguration` 创建配置时读取 `startPayload`，因此之前创建的配置会从当时的页面开始打开。
+要[展示流程](ios-present-paywalls)，请使用 `flowConfiguration`。
 
-<FlowStartScreenFallback />
+### 在流程打开时设置变量 \{#set-variables-when-the-flow-opens\}
+
+当用户恢复用户引导时，流程不会还原自定义变量或测验答案。要[在流程打开时设置自定义变量](ios-flow-custom-tags#pass-values-when-the-flow-opens)，请在 `startPayload` 的 `variables` 字段中传入变量名和对应的值。
+
+- 若要以这些值打开特定屏幕，请在 `variables` 旁边同时传入 `screen_name`。
+- 若要以这些值从第一个屏幕打开流程，则省略 `screen_name`。
 
 ## 验证起始屏幕 \{#verify-the-start-screen\}
 
-通过屏幕名称打开流程。如果流程从第一个屏幕开始，请确认：
+<FlowStartScreenFallback />
 
-- 应用中的名称与编辑工具中的名称完全一致。使用 **Copy name** 复制名称。
+通过屏幕名称打开流程。如果它在第一个屏幕打开，请确认：
+
+- 应用中的名称与编辑工具中完全一致。请使用 **Copy name** 复制名称。
 - 在命名屏幕后，你已发布了新的流程版本。
-- 用户获得的流程或 A/B 测试实验变体中包含该名称的屏幕。
+- 用户所获得的流程或 A/B 测试实验变体中包含该名称的屏幕。
 
-开启 **Send screen shown events** 后，流程打开后触发的第一个 `adapty_screen_shown` 事件会包含流程实际打开的屏幕名称。如需捕获不匹配的情况，可将其与应用传入的名称进行比对，并记录不一致的情况。
+开启 **Send screen shown events** 后，流程打开后的第一个 `adapty_screen_shown` 动作会携带流程启动时所在屏幕的名称。若要捕捉不存在于任何屏幕的名称，可将其与应用传入的名称进行对比，并记录不匹配的情况。
 
 当流程从较后的屏幕开始时，之前的屏幕不会显示，其中的操作也不会执行。从较后屏幕开始的访问不会将该流程的浏览次数计入[流程数据图表](flow-start-screen#how-flow-metrics-count-these-visits)。在发布应用前，请仔细了解[从较后屏幕打开流程时会有哪些变化](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen)，尤其是当后续屏幕需要读取前面屏幕的答案或变量时。

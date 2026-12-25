@@ -327,7 +327,7 @@ paths:
     post:
       summary: トランザクションを設定する
       description: |
-        Adapty でアプリのエンドユーザーに新しいトランザクションを作成し、アクセスレベルを付与します。このメソッドで作成されたトランザクションはアナリティクスおよびイベントフィードに表示され、すべてのインテグレーションに送信されます。
+        アプリのエンドユーザーに対して新しいトランザクションを Adapty に作成し、アクセスレベルを付与します。このメソッドで作成されたトランザクションはアナリティクスおよびイベントフィードに表示され、すべてのインテグレーションに送信されます。
 
         **既存のサブスクリプションの更新:** 新しい `subscription_renewed` イベントを発生させずに `billing_issue_detected_at` または `renew_status_changed_at` を更新するには、既存の `store_transaction_id` を（同じ `store_original_transaction_id` の下で）再利用してください。新しい `store_transaction_id` を送信すると、新しいトランザクションとして扱われ、`subscription_renewed` イベントが発火します。
       operationId: setTransaction
@@ -341,13 +341,13 @@ paths:
           required: false
           schema:
             type: string
-          description: お客様のシステムにおける顧客の一意の ID。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
+          description: お客様のシステムにおけるカスタマーの一意のIDです。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
         - name: adapty-profile-id
           in: header
           required: false
           schema:
             type: string
-          description: お客様のシステムにおけるプロファイルの一意の ID。匿名プロファイルを扱う場合に最適な選択肢です。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
+          description: お客様のシステムにおけるプロファイルの一意のIDです。匿名プロファイルを扱う場合に最適な選択肢です。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
       responses:
         '200':
           description: トランザクションが正常に記録されました
@@ -361,6 +361,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                price_fee_tax_pair_error:
+                  summary: fee_amount が tax_amount なしで送信された、または tax_amount が fee_amount なしで送信された
+                  value:
+                    errors:
+                      - source: data.price
+                        errors:
+                          - price.fee_amount and price.tax_amount must be sent together. Send tax_amount 0 when there is no tax.
+                    error_code: price_fee_tax_pair_error
+                    status_code: 400
+                price_fee_tax_amount_error:
+                  summary: fee_amount と tax_amount の合計が正の値であり、value 以上である
+                  value:
+                    errors:
+                      - source: data.price
+                        errors:
+                          - price.fee_amount and price.tax_amount together must be less than price.value.
+                    error_code: price_fee_tax_amount_error
+                    status_code: 400
         '401':
           description: 認証されていません
           content:
@@ -414,7 +433,7 @@ paths:
                   price:
                     country: US
                     currency: USD
-                    value: 4.99
+                    value: 0
                   purchased_at: '2024-01-15T10:30:00Z'
                   originally_purchased_at: '2024-01-15T10:30:00Z'
                   expires_at: '2024-02-15T10:30:00Z'
@@ -429,6 +448,26 @@ paths:
                     id: trial_offer_123
                   refunded_at: null
                   cancellation_reason: null
+              custom_store_with_fee_and_tax:
+                summary: 手数料と税金を含むカスタムストアのサブスクリプション
+                value:
+                  purchase_type: subscription
+                  store: web_store
+                  environment: Production
+                  store_product_id: premium_monthly
+                  store_transaction_id: txn_1000001
+                  store_original_transaction_id: txn_1000001
+                  is_family_shared: false
+                  price:
+                    country: DE
+                    currency: EUR
+                    value: 11.99
+                    fee_amount: 0.6
+                    tax_amount: 1.91
+                  purchased_at: '2024-01-15T10:30:00Z'
+                  originally_purchased_at: '2024-01-15T10:30:00Z'
+                  expires_at: '2024-02-15T10:30:00Z'
+                  renew_status: true
   /api/v2/server-side-api/purchase/profile/grant/access-level/:
     post:
       summary: アクセスレベルを付与する
@@ -2224,7 +2263,7 @@ components:
           description: 購入の種類
         store:
           type: string
-          description: 購入が行われたストア。一般的な値には `app_store`、`play_store`、`stripe`、`paddle`、またはカスタムストア識別子が含まれます
+          description: 購入が行われたストア。App Store、Google Play、Stripe、または Paddle からの購入の場合は `app_store`、`play_store`、`stripe`、または `paddle` を送信してください。カスタムストアの場合は、そのストア ID を送信してください。Stripe、Paddle、およびカスタムストアの場合、Adapty は `price` で送信した手数料と税金を差し引きます。指定がない場合は、ストアのデフォルト手数料を差し引きます。App Store と Google Play の場合、Adapty はストアの手数料ルールを適用して税金を推定します。`adapty` は、アクセスレベルの付与リクエストなど、購入なしで付与されるアクセスレベル用に予約されています。
         environment:
           type: string
           enum:
@@ -2234,18 +2273,18 @@ components:
           description: 購入が行われた環境
         store_product_id:
           type: string
-          description: ストアにおけるプロダクト ID
+          description: ストア内のプロダクト ID
         store_transaction_id:
           type: string
           maxLength: 50
-          description: ストアにおけるトランザクション ID。最大 50 文字。PayPal およびカスタムストアのトランザクション ID はこの制限を超える場合があります。その場合は送信前に値をトリムまたはハッシュ化してください。そうしないとリクエストが失敗します。
+          description: ストア内のトランザクション ID。最大 50 文字。PayPal およびカスタムストアのトランザクション ID はこの上限を超える場合があります。その場合は、送信前に値をトリムまたはハッシュ化してください。そうしないとリクエストが失敗します。
         store_original_transaction_id:
           type: string
-          description: ストアにおける元のトランザクション ID
+          description: ストア内の元のトランザクション ID
         is_family_shared:
           type: boolean
           default: false
-          description: 購入がファミリー共有されているかどうか
+          description: 購入がファミリー共有かどうか
         price:
           $ref: '#/components/schemas/PriceDTO'
         purchased_at:
@@ -2299,7 +2338,7 @@ components:
           description: 購入の種類
         store:
           type: string
-          description: 購入が行われたストア。一般的な値には `app_store`、`play_store`、`stripe`、`paddle`、またはカスタムストア識別子が含まれます
+          description: 購入が行われたストア。App Store、Google Play、Stripe、または Paddle からの購入の場合は、`app_store`、`play_store`、`stripe`、または `paddle` を送信してください。カスタムストアの場合は、そのストア ID を送信してください。Stripe、Paddle、およびカスタムストアの場合、Adapty は `price` で送信した手数料と税金を差し引きます。それらがない場合は、ストアのデフォルト手数料を差し引きます。App Store および Google Play の場合、Adapty はストアの手数料規則を適用し、税金を推定します。`adapty` は、アクセスレベル付与リクエストなど、購入なしでアクセスレベルを付与する場合に予約されています。
         environment:
           type: string
           enum:
@@ -2309,18 +2348,18 @@ components:
           description: 購入が行われた環境
         store_product_id:
           type: string
-          description: ストアにおけるプロダクト ID
+          description: ストア内のプロダクト ID
         store_transaction_id:
           type: string
           maxLength: 50
-          description: ストアにおけるトランザクション ID。最大 50 文字。PayPal および一部のカスタムストアのトランザクション ID はこの上限を超える場合があります。その場合は送信前に値をトリムまたはハッシュ化してください。そうしないとリクエストが失敗します。
+          description: ストア内のトランザクション ID。最大 50 文字。PayPal およびカスタムストアのトランザクション ID はこれを超える場合があります — 送信前に値をトリムまたはハッシュしてください。そうしないとリクエストが失敗します。
         store_original_transaction_id:
           type: string
-          description: ストアにおける元のトランザクション ID
+          description: ストア内の元のトランザクション ID
         is_family_shared:
           type: boolean
           default: false
-          description: 購入がファミリー共有されているかどうか
+          description: 購入がファミリー共有かどうか
         price:
           $ref: '#/components/schemas/PriceDTO'
         purchased_at:
@@ -2404,6 +2443,28 @@ components:
           type: number
           format: float
           description: 価格の値
+        fee_amount:
+          type: number
+          format: float
+          minimum: 0
+          nullable: true
+          description: |
+            ストアまたは決済プロバイダーが `value` から受け取る手数料です。手数料は `value` と同じ通貨の金額で送信してください。たとえば、EUR 10.00 に対する 5% の手数料の場合は `0.50` を送信します。Stripe、Paddle、およびカスタムストアでは、Adapty は `value` から手数料を差し引いて収益を計算します。手数料と税額を報告するには、各トランザクションの最初のリクエストで両方の金額を送信してください。更新、返金、および再試行の際にも `fee_amount` と `tax_amount` を繰り返し送信してください。
+
+            Adapty はトランザクションの最初のリクエストの手数料と税額を保存します。同じ `store_transaction_id` を持つ後続のリクエストは、`value` と `currency` が保存済みの価格と一致している限り、手数料と税額を追加または変更することはできません。`value` または `currency` が異なるリクエストは、保存済みの手数料と税額を送信された金額で上書きします。そのリクエストで両方の金額が省略された場合、Adapty はトランザクションをデフォルトの手数料・税額なしの状態にリセットします。更新のたびに、新しい `store_transaction_id` とその支払いに対する手数料および税額を送信してください。
+
+            Stripe、Paddle、またはカスタムストアの場合に最初のリクエストで両方の金額が省略された場合、Adapty は[デフォルトの手数料](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores)を差し引き、税額はゼロとして処理します。これらのストアでは、`fee_amount` が `0` の場合、Adapty は `value` の全額を収益としてカウントします。
+
+            `store` が `app_store` または `play_store` の場合、Adapty はいずれのパラメーターも使用せず、ストアの手数料および税額ルールを適用します。ただし両方のパラメーターの検証は行われるため、無効なペアを送信するとリクエストは失敗します。
+        tax_amount:
+          type: number
+          format: float
+          minimum: 0
+          nullable: true
+          description: |
+            `value` に含まれる税額です。`tax_amount` は `fee_amount` と合わせて送信してください。購入に税金がかからない場合は、`tax_amount` に `0` を送信してください。Stripe、Paddle、およびカスタムストアでは、Adapty は報告された税額を収益から差し引いて純収益を計算します。App Store および Google Play では、Adapty は両方の金額を検証しますが、税額は独自に推計します。
+
+            `value` には税額を含める必要があります。プロバイダーが価格に税金を上乗せする場合は、顧客が支払った合計金額を `value` として送信してください。有料購入の場合、`fee_amount` と `tax_amount` の合計は `value` 未満でなければなりません。無料トライアルなど `value` が `0` の場合は、両方に `0` を送信するか、両方を省略してください。
       required:
         - country
         - currency

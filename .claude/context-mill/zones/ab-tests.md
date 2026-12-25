@@ -43,6 +43,20 @@ Anchors the dashboard links to. Keep them when you rename a heading: `ab-tests#a
 
 ## Sources of truth
 
+- **When P2BB, the p-value and Predicted P2BB are empty, and why:** backend code (checked 2026-12-21). An arm
+  with no viewers and no payers is left out of the comparison: it gets no P2BB, no p-value and a 0 / 0 / 0 range,
+  while two or more arms with viewers are still compared. An arm with payers but no viewers counts as more payers
+  than viewers. Fewer than two arms with viewers, more payers than viewers on any arm, or a model failure empties
+  P2BB on every arm. The p-value exists only on flow tests and needs exactly two arms; an arm without viewers counts
+  as one of them. Its `no_conversion_rate` code can't occur without a control arm, and no caller sets one (backend code, 2026-12-21), so the
+  dashboard article leaves it out and the CLI table keeps it for scripts. No prediction while more than 20 % of the test's trials are active, or when no arm has a
+  P2BB.
+- **What the dashboard says about an empty value:** the hover hint on the dash (P2BB, p-value) or on
+  **insufficient data** (Predicted P2BB), one text per reason code (dashboard code, 2026-12-21). The leader the
+  dashboard marks green and preselects at stop is the arm with the highest P2BB (dashboard code, 2026-12-21).
+- **The reason codes in the terminal:** `adapty-cli` `src/cli/views/ab-tests/metrics.ts` (table marks such as
+  `— [1]`, the legend under the table, the last two CSV columns).
+
 ## What we document, what we don't
 
 ## Articles
@@ -53,14 +67,22 @@ Anchors the dashboard links to. Keep them when you rename a heading: `ab-tests#a
 | ab-test-types | — | marketer | 6 | tutorial |
 | ab-tests | — | marketer | 3 | tutorial |
 | maths-behind-it | — | marketer | 2 | tutorial |
-| results-and-metrics | — | marketer | 35 | tutorial |
+| results-and-metrics | — | marketer | 36 | tutorial |
 | run_stop_ab_tests | — | marketer | 6 | tutorial |
 <!-- /mill:auto -->
 ## Reader jobs
 
 ## Ripple rules
 
-- **The run/stop/edit behaviour in `run_stop_ab_tests` has a terminal twin in `developer-cli-ab-tests` (agent-tooling zone), added 2026-10-23.** A change to what a start, stop or Modify does (who moves into the test, the three stop options, archive rules) moves both; the CLI page states it from `adapty-cli` source, the dashboard page from the UI. Every article in the A/B tests sidebar category except `results-and-metrics` (`ab-tests`, `ab-test-types`, `run_stop_ab_tests`, `ab-test-no-paywall-variants`, `maths-behind-it`) carries the same `:::tip` before its first heading, linking the CLI and skill pages; a new article in the category gets it too. `results-and-metrics` has none by request (2026-10-23): the CLI reads no results.
+- **The reasons for an empty P2BB, p-value or Predicted P2BB live in three articles, added 2026-12-21.**
+  `results-and-metrics` (dashboard: P2BB and p-value), `predictions-in-ab-tests` (ai-advisory zone: Predicted P2BB)
+  and `developer-cli-ab-tests` (agent-tooling zone: the codes in the table legend, `--json` and `--csv`). A new or
+  changed reason moves all three. `developer-cli-placements` (agent-tooling zone) carries the same codes for the A/B
+  arms of a placement tree in `--json`, with the only table of the predicted P2BB codes; it moves with them. A regular flow
+  test's page predicts from the test's whole life, not the selected range. On the page of a paywall or crossplacement
+  test, a range or filter that leaves no arm with a P2BB empties the prediction too (checked 2026-12-21). The dashboard's own P2BB tooltip and the "We've updated how P2BB…" notice are
+  dashboard texts in the dashboard map: they change with a map pull, never by hand.
+- **The run/stop/edit behaviour in `run_stop_ab_tests` has a terminal twin in `developer-cli-ab-tests` (agent-tooling zone), added 2026-10-23.** A change to what a start, stop or Modify does (who moves into the test, the three stop options, archive rules) moves both; the CLI page states it from `adapty-cli` source, the dashboard page from the UI. Every article in the A/B tests sidebar category except `results-and-metrics` (`ab-tests`, `ab-test-types`, `run_stop_ab_tests`, `ab-test-no-paywall-variants`, `maths-behind-it`) carries the same `:::tip` before its first heading, linking the CLI and skill pages; a new article in the category gets it too. `results-and-metrics` has none by request (2026-10-23), when the CLI read no results. Since CLI 0.18.0 it does (`ab-tests metrics`), and `results-and-metrics` links those commands in its intro instead of a tip (checked 2026-12-21).
 
 ## Boundaries
 
@@ -85,8 +107,9 @@ Note that statistics questions arrive phrased as bugs — read them as questions
 
 | How a ticket says it | Where it actually lives |
 |---|---|
-| "test result isn't significant yet", "no p-value shown", "how many users do I need", "why isn't the result final" | `maths-behind-it`. There is no significance test to fail — the analysis is Bayesian, so the output is probability to be best, and **you** pick the decision threshold (95% is only a convention). The metric is also a proxy: 14-day ARPU standing in for 12-month revenue per user, so a young test genuinely cannot be read yet. |
-| "P2BB says A wins but the dashboard picked B", "which variant is actually winning" | `results-and-metrics`. The green highlight and pre-selected default come from **Revenue per 1K users**, not from P2BB — the two can disagree, and this is the single most common confusion in the zone. |
+| "test result isn't significant yet", "how many users do I need", "why isn't the result final" | `maths-behind-it`. The main output is probability to be best from a Bayesian model, and **you** pick the decision threshold (95% is only a convention). Corrected 2026-12-21: flow tests do show a p-value for purchase conversion, beside P2BB (`results-and-metrics` *p-value*). The metric is also a proxy: 14-day ARPU standing in for 12-month revenue per user, so a young test genuinely cannot be read yet. |
+| "P2BB says A wins but the dashboard picked B", "which variant is actually winning" | `results-and-metrics`. Corrected 2026-12-21 (dashboard code): the green highlight and the preselected winner at stop come from **P2BB**, as the article says; the brief used to say Revenue per 1K users. P2BB and Predicted P2BB can still disagree (`predictions-in-ab-tests`). |
+| "P2BB shows a dash", "P2BB is 0% on one variant", "no p-value", "the dash on one variant only" | `results-and-metrics` *Probability to be best* and *p-value*; `developer-cli-ab-tests` *Why a value is empty* for the codes. A dash on every arm means the arms aren't compared; a dash on one arm means it has no views and no payers while the others are compared (it used to read 0 %). The hint on the dash names the reason. |
 | "numbers changed after we stopped the test", "the leader moved overnight" | `run_stop_ab_tests` for the mechanism (metrics keep updating after a stop as later purchase and revenue events are attributed to users who participated), `results-and-metrics` for what each number means. |
 | "holdout group", "control that sees nothing", "incremental lift of showing a paywall at all" | `ab-test-no-paywall-variants`. There is no built-in empty variant: you add a `show_paywall` remote-config flag to both variants and your app branches on it. Do not log a view for the empty variant — it was never shown. |
 | "conversion rate is wrong", "views are zero", "test stats don't match our own analytics" | `ab-tests` and `run_stop_ab_tests` both carry the constraint: outside Flow/Paywall Builder you must call `logShowFlow` (iOS v4+) / `logShowPaywall` yourself. Two second-order causes in `results-and-metrics`: views update periodically rather than in real time, and every metric except views is attributed to the product, not the flow. To label the variant in the app's own analytics, `run_stop_ab_tests` *Send the variant to your analytics* (2026-12-13) uses the fetched flow's or paywall's `variationId`, plus `variationName` for flows (SDK 4.2+; 4.3+ for Flutter, Unity and KMP), or the webhook and S3/GCS export fields. |

@@ -1,0 +1,85 @@
+---
+title: "Refund Saver trong Kotlin Multiplatform SDK"
+description: "Báo cáo đồng ý chia sẻ dữ liệu và tùy chọn hoàn tiền của từng người dùng tới Adapty Refund Saver từ ứng dụng Kotlin Multiplatform của bạn, và đọc lại các giá trị mà Adapty đã lưu trữ."
+metadataTitle: "Refund Saver | Kotlin Multiplatform SDK | Tài liệu Adapty"
+---
+
+[Refund Saver](refund-saver) tự động xử lý các yêu cầu hoàn tiền từ App Store và Google Play thay bạn. Trên iOS, ứng dụng Kotlin Multiplatform của bạn có thể gửi cho Adapty hai giá trị cho mỗi người dùng và đọc lại chúng:
+
+- **Consent to share data**: Việc Adapty có được phép gửi dữ liệu mua hàng của người dùng đến Apple hay không. Nếu không có sự đồng ý, Refund Saver sẽ không phản hồi các yêu cầu hoàn tiền trên App Store của người dùng.
+- **Refund preference**: Điều mà Adapty đề xuất với cửa hàng khi người dùng yêu cầu hoàn tiền. Khi được đặt, tùy chọn của người dùng sẽ thay thế tùy chọn hoàn tiền của cửa hàng từ Dashboard.
+
+Gửi các giá trị này từ code ứng dụng của bạn khi người dùng thực hiện lựa chọn trong ứng dụng, chẳng hạn như câu trả lời cho một lời nhắc đồng ý. Để đặt một giá trị mặc định cho tất cả người dùng, hãy sử dụng trang **Settings** của [Refund Saver](https://app.adapty.io/refund-saver) trong Adapty Dashboard. Ví dụ: để hoàn tiền chỉ phần chưa sử dụng của mỗi gói [tiền tệ ảo](kmp-virtual-currency-balance), hãy đặt giá trị mặc định của App Store thành **Grant a prorated refund**. Khi đó, bạn không cần giá trị riêng cho từng người dùng.
+
+Các phương thức trên trang này chỉ hoạt động trên iOS. Trên Android, chúng không gửi gì đến Adapty và trả về lỗi với mã `AdaptyErrorCode.DEVELOPER_ERROR`. Trong code dùng chung, hãy bỏ qua lỗi này trên Android. Tùy chọn hoàn tiền mà ứng dụng gửi từ thiết bị iOS vẫn áp dụng cho các yêu cầu Google Play của người dùng.
+
+## Trước khi bắt đầu \{#before-you-start\}
+
+- [Bật Refund Saver](refund-saver#turn-on-refund-saver) và hoàn tất [các điều kiện tiên quyết trên App Store](refund-saver#app-store).
+- Chọn cách bạn [lấy sự đồng ý của người dùng](refund-saver#obtain-user-consent), và đặt chính sách đồng ý mặc định phù hợp trong Dashboard.
+- Mọi phiên bản Adapty Kotlin Multiplatform SDK đều có thể gửi sự đồng ý và tùy chọn. Adapty Kotlin Multiplatform SDK 4.8.0 trở lên là bắt buộc để đặt **Grant prorated refund** cho người dùng và đọc các giá trị đã lưu.
+
+## Báo cáo sự đồng ý của người dùng \{#report-a-users-consent\}
+
+Khi người dùng trả lời lời nhắc đồng ý của bạn, hãy gửi câu trả lời đó đến Adapty. Adapty lưu nó vào hồ sơ người dùng, vì vậy chỉ cần gửi một lần cho mỗi lần thay đổi:
+
+```kotlin showLineNumbers
+
+// false if the user denies or revokes consent
+Adapty.updateCollectingRefundDataConsent(true).onError { error ->
+    // handle the error
+}
+```
+
+Đối với người dùng chưa ghi nhận sự đồng ý, Refund Saver sẽ tuân theo [chính sách đồng ý mặc định](refund-saver#set-the-default-consent-policy). Sự đồng ý chỉ áp dụng cho App Store: việc xem xét hoàn tiền trên Google Play không liên quan đến dữ liệu cá nhân và không yêu cầu sự đồng ý.
+
+## Đặt tùy chọn hoàn tiền cho một người dùng \{#set-a-refund-preference-for-a-user\}
+
+Để thay đổi đề xuất của Adapty cho các yêu cầu hoàn tiền của một người dùng, hãy gọi `updateRefundPreference`:
+
+```kotlin showLineNumbers
+
+Adapty.updateRefundPreference(AdaptyRefundPreference.GRANT).onError { error ->
+    // handle the error
+}
+```
+
+Tùy chọn này áp dụng cho các yêu cầu của người dùng trên cả App Store và Google Play. Mỗi giá trị tương ứng với một lựa chọn trong cài đặt **Request preference** trên [hồ sơ người dùng](refund-saver#set-refund-behavior-for-a-specific-user-in-the-dashboard) của họ:
+
+| Giá trị | Tùy chọn trên Dashboard | Phản hồi của Adapty tới cửa hàng |
+|:--------|:------------------------|:----------------------------------|
+| `AdaptyRefundPreference.GRANT` | Grant refund | Yêu cầu cửa hàng chấp thuận hoàn tiền. |
+| `AdaptyRefundPreference.DECLINE` | Decline refund | Yêu cầu cửa hàng từ chối hoàn tiền. |
+| `AdaptyRefundPreference.GRANT_PRORATED` | Grant prorated refund | Yêu cầu Apple hoàn tiền phần chưa sử dụng của giao dịch mua. Yêu cầu Adapty Kotlin Multiplatform SDK 4.8.0 trở lên. Google Play không hỗ trợ hoàn tiền theo tỷ lệ, vì vậy trên Google Play, Adapty sẽ không gửi tùy chọn nào. |
+| `AdaptyRefundPreference.NO_PREFERENCE` | App default | Tuân theo tùy chọn hoàn tiền của cửa hàng được cấu hình trên Dashboard. Để đưa người dùng về tùy chọn mặc định của cửa hàng, hãy gửi giá trị này. |
+
+:::note
+Từ Adapty Kotlin Multiplatform SDK 4.8.0, lớp `AdaptyRefundPreference` thay thế enum `AdaptyIosRefundPreference`, nhờ đó Adapty có thể thêm giá trị mới mà không cần cập nhật SDK. Với các ứng dụng sử dụng phiên bản cũ hơn, hãy truyền `AdaptyIosRefundPreference.GRANT`, `AdaptyIosRefundPreference.DECLINE`, hoặc `AdaptyIosRefundPreference.NO_PREFERENCE`.
+
+Sau khi bạn cập nhật lên 4.8.0, code sử dụng `AdaptyIosRefundPreference` sẽ biên dịch với cảnh báo deprecation. Để xóa cảnh báo, hãy thay thế `AdaptyIosRefundPreference` bằng `AdaptyRefundPreference`. Một `when` có nhánh cho mọi preference cần có nhánh `else` để xử lý các giá trị mà Adapty thêm vào sau.
+:::
+
+## Đọc các giá trị đã lưu \{#read-the-stored-values\}
+
+Để đọc thông tin đồng ý và tùy chọn hoàn tiền mà Adapty đã lưu cho người dùng hiện tại, hãy gọi `getServerRefundSaverSettings`. Ví dụ: sau khi cài đặt lại hoặc trên thiết bị mới, ứng dụng không có bản ghi cục bộ về sự đồng ý của người dùng. Để xác định xem có nên hiển thị lời nhắc đồng ý hay không, hãy đọc giá trị đã lưu:
+
+```kotlin showLineNumbers
+
+Adapty.getServerRefundSaverSettings().onSuccess { settings ->
+    if (settings.collectingRefundDataConsent == null) {
+        // no consent recorded for this user: show your consent prompt
+    }
+}.onError { error ->
+    // handle the error
+}
+```
+
+Trên iOS, phương thức trả về một đối tượng `AdaptyRefundSaverSettings`:
+
+| Thuộc tính | Kiểu | Giá trị |
+|:---------|:-----|:------|
+| `collectingRefundDataConsent` | `Boolean?` | Sự đồng ý của người dùng: `true` nếu người dùng đã đồng ý, `false` nếu người dùng từ chối, `null` nếu chưa có thông tin đồng ý. |
+| `appDefaultCollectingRefundDataConsent` | `Boolean` | Sự đồng ý mà Adapty mặc định cho người dùng chưa có thông tin đồng ý: `true` với chính sách đồng ý mặc định **Opt-out**, `false` với **Opt-in**. |
+| `refundPreference` | `AdaptyRefundPreference` | Tùy chọn hoàn tiền của người dùng. `AdaptyRefundPreference.NO_PREFERENCE` nếu chưa từng được thiết lập. Giá trị **Grant prorated refund** đã lưu sẽ trả về là `AdaptyRefundPreference.GRANT`, vì vậy để phân biệt hai trường hợp, hãy tự lưu lại giá trị mà ứng dụng của bạn đã gửi. |
+
+Adapty lưu trữ từng giá trị mà ứng dụng của bạn gửi ít nhất 15 phút sau khi SDK gửi đi. Cho đến lúc đó, `getServerRefundSaverSettings` trả về các giá trị trước đó. Vì vậy, ngay sau khi người dùng thay đổi câu trả lời của họ, hãy sử dụng giá trị mà ứng dụng của bạn đã gửi, không phải giá trị được lưu trữ.

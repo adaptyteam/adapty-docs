@@ -1,16 +1,75 @@
 ---
 title: "Passer des données aux flows dans le SDK Kotlin Multiplatform"
-description: "Passez une valeur de votre application Kotlin Multiplatform à un flow, et affichez-la dans un élément texte."
+description: "Passez des données de votre application Kotlin Multiplatform à un flow. Affichez un nom d'utilisateur dans un élément texte, définissez des variables à l'ouverture du flow ou mettez-les à jour pendant qu'il est ouvert."
 metadataTitle: "Passer des données aux flows | SDK Kotlin Multiplatform | Documentation Adapty"
 ---
 
-Un [custom tag](flow-custom-tags) est une variable String avec la case **Set by the app** cochée. Votre application définit sa valeur via le SDK Adapty. Par exemple, un élément texte contient « Coins : » et un custom tag. Si votre application passe « 120 » pour ce tag, les utilisateurs voient « Coins : 120 ».
+Votre application peut fournir une chaîne de caractères à un élément texte ou définir une variable que le flow peut utiliser sur n'importe quel écran.
+
+- Pour afficher une chaîne déjà disponible dans votre application, [passez-la comme valeur de tag personnalisé](#add-custom-tags-to-the-flow) avec `customTags` lors du chargement du flow. Par exemple, un élément texte peut accueillir les utilisateurs par leur nom.
+- Pour définir une variable avant l'ouverture du flow, [passez la valeur dans `startPayload`](#pass-values-when-the-flow-opens).
+- Pour modifier une valeur pendant que le flow est ouvert, [envoyez un message depuis l'application](kmp-present-paywalls#send-messages-to-a-flow).
 
 ## Avant de commencer \{#before-you-start\}
 
 <FlowCustomTagsPrerequisites />
 
+## Passer des valeurs à l'ouverture du flow \{#pass-values-when-the-flow-opens\}
+
+<FlowStartValuesSetup />
+
+### Récupérer le flow et l'objectif de l'utilisateur \{#get-the-flow-and-the-users-goal\}
+
+[Récupérez le flow](kmp-get-pb-paywalls#fetch-flowpaywall) depuis son placement. Dans les exemples, remplacez `conversation` par l'objectif sélectionné par l'utilisateur dans votre application.
+
+Ne transmettez dans `startPayload` que des valeurs encodables en JSON. Si vous passez `Double.NaN` ou un `LocalDateTime`, `createFlowView` renvoie une erreur avec le code `AdaptyErrorCode.WRONG_PARAMETER`. Avec le même payload, `AdaptyUIFlowPlatformView` et `createNativeFlowView` lèvent une `IllegalArgumentException`.
+
+### Passer l'objectif à un flow modal \{#pass-the-goal-to-a-modal-flow\}
+
+Pour une [présentation modale](kmp-present-paywalls#with-compose-multiplatform), passez `startPayload` à `AdaptyUI.createFlowView`. Ensuite, appelez `view.present()`.
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+
+viewModelScope.launch {
+    AdaptyUI.createFlowView(
+        flow = flow,
+        preferredLocales = getDeviceLanguages(), // your function, e.g. listOf("pt-BR", "en")
+        startPayload = mapOf("variables" to mapOf("user_goal" to "conversation")),
+    ).onSuccess { view ->
+        view.present()
+    }.onError { error ->
+        // handle the error
+    }
+}
+```
+
+Le SDK lit `startPayload` au moment de la création de la vue. Pour transmettre un objectif différent la prochaine fois que vous affichez le flow, créez une nouvelle vue.
+
+### Passer l'objectif à un flow intégré \{#pass-the-goal-to-an-embedded-flow\}
+
+Pour [intégrer le flow dans un layout Compose](kmp-present-paywalls#embed-in-a-compose-layout), passez `startPayload` à `AdaptyUIFlowPlatformView`.
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+
+AdaptyUIFlowPlatformView(
+    flow = flow,
+    preferredLocales = getDeviceLanguages(), // your function, e.g. listOf("pt-BR", "en")
+    modifier = Modifier.fillMaxSize(),
+    startPayload = mapOf("variables" to mapOf("user_goal" to "conversation")),
+)
+```
+
+Si vous passez une `startPayload` map différente, le composable crée une nouvelle vue et le flow recommence depuis le début. Pour modifier l'objectif pendant que le flow est ouvert, [envoyez un message à l'application](kmp-present-paywalls#send-messages-to-a-flow).
+
+Pour [intégrer le flow sans Compose Multiplatform](kmp-present-paywalls#without-compose-multiplatform), passez la map de l'exemple dans le paramètre `startPayload` de `createNativeFlowView`. En Swift, passez `["variables": ["user_goal": "conversation"]]`.
+
+### Testez le paywall \{#test-the-paywall\}
+
+<FlowStartValuesTest />
+
 ## Ajouter des balises personnalisées au flow \{#add-custom-tags-to-the-flow\}
+
+Une [balise personnalisée](flow-custom-tags) est une variable de type String avec la case **Set by the app** cochée. Votre application en définit la valeur via le SDK Adapty. Par exemple, un élément texte contient « Coins : » et une balise personnalisée. Si votre application passe « 120 » pour la balise, les utilisateurs voient « Coins : 120 ».
 
 <FlowCustomTagsAddToFlow />
 
@@ -76,7 +135,7 @@ viewModelScope.launch {
 </TabItem>
 </Tabs>
 
-Pour intégrer le flow dans un layout Compose, passez le même paramètre `customTags` au composable [`AdaptyUIFlowPlatformView`](kmp-present-paywalls#embed-in-a-compose-layout). Si vous passez une map `customTags` différente, le composable crée une nouvelle vue et les utilisateurs reviennent au premier écran du flow.
+Pour intégrer le flow dans un layout Compose, passez le même paramètre `customTags` au composable [`AdaptyUIFlowPlatformView`](kmp-present-paywalls#embed-in-a-compose-layout). Si vous passez une map `customTags` différente, le composable crée une nouvelle vue et le flow recommence depuis le début.
 
 </TabItem>
 <TabItem value="native" label="Without Compose Multiplatform">
@@ -157,17 +216,19 @@ val nativeView = AdaptyUI.createNativeFlowView(
 </TabItem>
 </Tabs>
 
-Pour modifier la valeur d'un tag personnalisé pendant que le flow est ouvert, ou pour l'utiliser dans des conditions et des transitions :
+Les éléments texte affichent la chaîne que vous passez dans `customTags`. Les conditions et les transitions utilisent la valeur actuelle de la variable. Pour définir la variable avant que le premier écran n'apparaisse, [passez la valeur dans `startPayload`](#pass-values-when-the-flow-opens).
 
-1. [Mettez à jour votre application vers Adapty Kotlin Multiplatform SDK 4.4](migration-to-kmp-sdk-44) ou version ultérieure.
-2. Si votre application transmet une valeur pour le tag lors du chargement du flow, n'incluez pas ce tag dans `customTags`. Dans un texte, une valeur issue de `customTags` est prioritaire sur une valeur envoyée, et une chaîne vide compte comme une valeur.
-3. [Envoyez la nouvelle valeur au flow](kmp-present-paywalls#send-messages-to-a-flow). Les utilisateurs la voient sans avoir à effectuer d'action.
+Pour afficher une nouvelle valeur dans un élément texte pendant que le flow est ouvert, envoyez un message d'application.
 
-Un élément texte contenant une variable de produit `prod_*` ou `offer_*` [variable de produit](onboarding-variables#product-variables), comme le prix, n'affiche jamais une valeur transmise. Pour afficher la nouvelle valeur à côté d'un prix, placez la balise dans un élément texte séparé.
+1. [Mettez à jour votre application vers Adapty Kotlin Multiplatform SDK 4.4](migration-to-kmp-sdk-44) ou une version ultérieure.
+2. Ne renseignez pas le tag dans `customTags`. Si vous fournissez une chaîne pour ce tag, l'élément texte conserve cette chaîne lorsque la variable change. Cela s'applique également aux chaînes vides.
+3. [Envoyez la nouvelle valeur au flow](kmp-present-paywalls#send-messages-to-a-flow). Les utilisateurs la voient sans avoir à appuyer.
+
+Pour afficher une valeur de tag personnalisé issue du payload de démarrage ou d'un message applicatif à côté d'un prix, utilisez des éléments de texte séparés. Un élément de texte avec une [variable de produit](onboarding-variables#product-variables) `prod_*` ou `offer_*` ignore ces valeurs de tags personnalisés.
 
 <FlowCustomTagsVerify />
 
-Si votre application définit déjà des valeurs de balises personnalisées pour les anciens paywalls du Paywall Builder, consultez [les différences entre les balises personnalisées dans les flows](migrate-to-flows#custom-tags-from-the-old-paywall-builder).
+Si votre application définit déjà des valeurs de tags personnalisés pour les paywalls de l'ancien Paywall Builder, consultez [les différences entre les tags personnalisés dans les flows](migrate-to-flows#custom-tags-from-the-old-paywall-builder).
 
 ## Ce que voient les utilisateurs sans valeur \{#what-users-see-without-a-value\}
 

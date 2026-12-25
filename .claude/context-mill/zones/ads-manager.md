@@ -119,6 +119,10 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
   computed have **no readable ground truth** for an agent; confirm with the product team. Its only
   overlap with the main backend is the Apple Search Ads attribution integration, which belongs to
   `integrations`.
+- **2026-12-23 — Members tab (dashboard code, 2026-12-23).** The Owner sets **Full**, **Read** or **Restricted** per
+  member and campaign group. **Full** is the default, also for groups connected later. The Viewer role stays read-only
+  even with **Full**; the Ads Manager role has no such limit in the dashboard. Open question: whether the limits also
+  apply in the CLI and MCP. The CLI code has no such check, and the Ads Manager server code is not a public source.
 
 ## What we document, what we don't
 
@@ -183,7 +187,7 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 | ads-manager-market-intelligence | — | marketer | 6 | tutorial |
 | ads-manager-overview | — | marketer | 3 | tutorial |
 | ads-manager-search-popularity | — | marketer | 4 | tutorial |
-| ads-manager-settings | — | marketer | 7 | tutorial |
+| ads-manager-settings | — | marketer | 8 | tutorial |
 <!-- /mill:auto -->
 ## Reader jobs
 

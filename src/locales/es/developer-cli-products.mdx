@@ -42,10 +42,6 @@ adapty products get --app <app-id> <product-id>
 
 Crea un nuevo [producto](product).
 
-:::important
-Los IDs de producto de la store y los IDs de precio no se pueden cambiar después de la creación. Para usar IDs de store diferentes, crea un nuevo producto.
-:::
-
 ```bash
 adapty products create --app <app-id> --title "Monthly" --access-level-id <access-level-id> --period monthly --ios-product-id com.example.monthly
 ```
@@ -55,11 +51,11 @@ adapty products create --app <app-id> --title "Monthly" --access-level-id <acces
 | `--app` | Sí | ID de la app (UUID) |
 | `--title` | Sí | Título del producto |
 | `--access-level-id` | Sí | ID (UUID) del [nivel de acceso](access-level) que desbloquea este producto |
-| `--period` | Sí | Período de suscripción: `weekly`, `monthly`, `two_months`, `trimonthly`, `semiannual`, `annual`, `lifetime` |
-| `--price-usd` | No | Precio en USD. Necesario para [enviar a las stores](#adapty-products-push) |
+| `--period` | Sí | Período de suscripción: `weekly`, `monthly`, `two_months`, `trimonthly`, `semiannual` o `annual`. Para una compra única: `lifetime` o `consumable` |
+| `--price-usd` | No | Precio en USD. Es necesario para [publicar en los stores](#adapty-products-push) |
 | `--ios-product-id` | No | ID del producto en App Store Connect |
 | `--android-product-id` | No | ID del producto en Google Play Console |
-| `--android-base-plan-id` | Obligatorio con `--android-product-id` salvo que se use `--period lifetime` | ID del plan base en Google Play Console |
+| `--android-base-plan-id` | Obligatorio con `--android-product-id` para una suscripción | ID del plan base en Google Play Console. Los productos `lifetime` o `consumable` no tienen plan base |
 | `--stripe-product-id` | No | ID del producto en Stripe |
 | `--stripe-price-id` | Obligatorio con `--stripe-product-id` | ID del precio en Stripe |
 | `--paddle-product-id` | No | ID del producto en Paddle |
@@ -75,11 +71,13 @@ adapty products create --app <app-id> --title "Monthly" --access-level-id <acces
 
 Un producto exclusivo para web es válido: puedes crear un producto con IDs de Stripe o Paddle sin incluir IDs de App Store o Google Play.
 
+Para vincular, reemplazar o eliminar un producto de la store después de crearlo, utiliza los comandos [`adapty products store-products`](#adapty-products-store-products-list).
+
 ### adapty products update
 
 Actualiza un [producto](product) existente.
 
-Los IDs de producto y precio del store no se pueden cambiar después de la creación y no están disponibles en este comando. Para usar IDs de store diferentes, crea un nuevo producto.
+Este comando no modifica los productos del store. Para vincular, reemplazar o eliminar un producto del store, utiliza los comandos [`adapty products store-products`](#adapty-products-store-products-list).
 
 ```bash
 adapty products update --app <app-id> <product-id> --title "Monthly" --access-level-id <access-level-id>
@@ -175,6 +173,84 @@ Cuando Adapty rechaza el push, el comando muestra el mensaje de Adapty y termina
 | `product_already_exists` | El store ya tiene un producto con este ID. Usa otro ID de producto del store. |
 | `duplicate_vendor_product_store` | El producto ya tiene un producto del store en este store. No puedes enviarlo al mismo store de nuevo. |
 | `<step>_error` | El store rechazó un paso del envío. Lee el mensaje y luego ejecuta `adapty products get` antes de volver a enviar. |
+
+### adapty products store-products list
+
+Lista los productos de store de un [producto](product): los productos de App Store, Google Play, Stripe, Paddle o store personalizado vinculados a él.
+
+```bash
+adapty products store-products list --app <app-id> --product <product-id>
+```
+
+| Flag | Requerido | Descripción |
+|---|---|---|
+| `--app` | Sí | ID de la app (UUID) |
+| `--product` | Sí | ID del producto (UUID) |
+
+Cada producto de store en la lista tiene el `store`, el `vendor_product_id` y los campos de ese store, como `store_status` y el `subscription_group_id` de App Store. El `vendor_product_id` es el ID que acepta [`adapty products store-products delete`](#adapty-products-store-products-delete). Puedes pasar un producto de store de la lista a [`adapty products store-products upsert`](#adapty-products-store-products-upsert) tal cual.
+
+### adapty products store-products upsert
+
+Vincula un producto de store a un producto, o reemplaza el producto de store de un store.
+
+```bash
+adapty products store-products upsert --app <app-id> --product <product-id> --file store-product.json
+```
+
+| Flag | Requerido | Descripción |
+|---|---|---|
+| `--app` | Sí | ID de la app (UUID) |
+| `--product` | Sí | ID del producto (UUID) |
+| `--file` | Sí | Ruta a un archivo JSON con un producto de store, o `-` para la entrada estándar |
+| `--yes`, `-y` | No | Guardar sin preguntar. Requerido con `--json`, en una tubería o sin terminal |
+
+En el archivo, pon un producto del store con su `store`, en el formato que usa el dashboard. Por ejemplo:
+
+```json
+{"store": "app_store", "app_store_id": "com.example.pro"}
+```
+
+```json
+{"store": "play_store", "play_store_id": "pro", "base_plan_id": "monthly"}
+```
+
+```json
+{"store": "stripe", "product_id": "prod_1", "price_id": "price_1"}
+```
+
+Un producto del store obtenido con [`adapty products store-products list`](#adapty-products-store-products-list) es un archivo válido. El comando envía el archivo a Adapty tal cual y muestra el producto del store guardado.
+
+Lo que hace el comando depende del producto de store que el producto ya tenga en ese store:
+
+- **None**: El comando vincula el nuevo producto de la store.
+- **One with other IDs**: El nuevo producto de la store reemplaza al antiguo. Los planes del producto de la store antiguo salen del producto de Adapty. El producto en la store permanece. Si un paywall o un flow vende el plan mensual de App Store del producto de la store antiguo, Adapty rechaza el cambio con `monthly_plan_used_in_paywalls`.
+- **One with the same IDs**: Adapty sobreescribe el producto de la store almacenado. Esto borra su `store_status`, el `subscription_group_id` de App Store y el producto de respaldo de Google Play. No vuelvas a enviar los mismos IDs a un producto que ya los tiene.
+
+Si otro producto de la app ya tiene ese ID en ese store, Adapty responde con 400 y `duplicate_vendor_product_store_id`. Para encontrar ese producto, ejecuta [`adapty products list`](#adapty-products-list).
+
+Antes de enviar la solicitud a Adapty, el comando muestra qué cambiará y pregunta `Apply? [y/N]`. Si respondes `y` o `yes`, el comando guarda el producto en el store. Con cualquier otra respuesta, el comando termina con el código 1 y no envía ninguna solicitud. Con `--json`, en un pipe o sin terminal, el comando no puede preguntar: sin `--yes`, termina con el código 6 (`confirm_required`) y no envía ninguna solicitud.
+
+### adapty products store-products delete
+
+Elimina un store product de un producto.
+
+```bash
+adapty products store-products delete --app <app-id> --product <product-id> <store-product-id>
+```
+
+| Argumento | Descripción |
+|---|---|
+| `store-product-id` | El `vendor_product_id` de [`adapty products store-products list`](#adapty-products-store-products-list) (UUID) |
+
+| Flag | Requerido | Descripción |
+|---|---|---|
+| `--app` | Sí | ID de la app (UUID) |
+| `--product` | Sí | ID del producto (UUID) |
+| `--yes`, `-y` | No | Elimina sin pedir confirmación. Necesario con `--json`, en un pipe o sin terminal |
+
+El comando elimina solo el enlace en Adapty. El producto en el store permanece, y los demás productos del store asociados al producto también permanecen. Los planes del producto del store eliminado salen del producto de Adapty. Si el producto no tiene ningún producto del store con ese ID, Adapty responde con 404 y `vendor_product_does_not_exist`.
+
+El comando solicita confirmación antes de enviar la solicitud, igual que [`adapty products store-products upsert`](#adapty-products-store-products-upsert). Con `--json`, devuelve `{"id": "<store-product-id>", "deleted": true}`.
 
 ### adapty product-groups list
 

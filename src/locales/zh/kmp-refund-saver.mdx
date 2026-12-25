@@ -1,0 +1,85 @@
+---
+title: "Kotlin Multiplatform SDK 中的 Refund Saver"
+description: "从您的 Kotlin Multiplatform 应用向 Adapty Refund Saver 上报每位用户的数据共享授权状态和退款偏好，并读取 Adapty 存储的值。"
+metadataTitle: "Refund Saver | Kotlin Multiplatform SDK | Adapty 文档"
+---
+
+[Refund Saver](refund-saver) 代您处理来自 App Store 和 Google Play 的退款请求。在 iOS 上，您的 Kotlin Multiplatform 应用可以为每位用户向 Adapty 发送两个值，并读取它们：
+
+- **Consent to share data**：是否允许 Adapty 将用户的购买数据发送给 Apple。未获得授权时，Refund Saver 将无法响应用户的 App Store 退款请求。
+- **Refund preference**：用户申请退款时 Adapty 向商店推荐的处理方式。设置后，用户的偏好设置将覆盖看板中商店的退款偏好设置。
+
+当用户在应用中做出选择（例如回答同意提示）时，从应用代码中发送这些值。要为所有用户设置统一默认值，请在 Adapty 看板中使用 [Refund Saver](https://app.adapty.io/refund-saver) 的 **Settings** 页面。例如，若要仅退还每个[虚拟货币](kmp-virtual-currency-balance)礼包中未使用的部分，可将 App Store 默认值设置为 **Grant a prorated refund**，无需为每位用户单独设置。
+
+此页面上的方法仅适用于 iOS。在 Android 上，它们不会向 Adapty 发送任何内容，并返回错误码为 `AdaptyErrorCode.DEVELOPER_ERROR` 的错误。在共享代码中，请在 Android 上忽略此错误。应用从 iOS 设备发送的退款偏好仍会应用于该用户的 Google Play 请求。
+
+## 开始之前 \{#before-you-start\}
+
+- [开启退款守护功能](refund-saver#turn-on-refund-saver)并完成 [App Store 前置配置](refund-saver#app-store)。
+- 选择[获取用户同意](refund-saver#obtain-user-consent)的方式，并在看板中设置对应的默认同意策略。
+- 所有版本的 Adapty Kotlin Multiplatform SDK 均可发送同意及偏好设置。若需为用户设置 **Grant prorated refund** 或读取已存储的值，则需要 Adapty Kotlin Multiplatform SDK 4.8.0 或更高版本。
+
+## 上报用户的同意状态 \{#report-a-users-consent\}
+
+当用户响应您的同意提示后，请将其答复发送给 Adapty。Adapty 会将其保存到用户的用户画像中，因此每次状态变更时发送一次即可：
+
+```kotlin showLineNumbers
+
+// false if the user denies or revokes consent
+Adapty.updateCollectingRefundDataConsent(true).onError { error ->
+    // handle the error
+}
+```
+
+对于没有记录同意状态的用户，Refund Saver 将遵循[默认同意策略](refund-saver#set-the-default-consent-policy)。同意仅适用于 App Store：Google Play 的退款审核不涉及个人数据，无需获取用户同意。
+
+## 为用户设置退款偏好 \{#set-a-refund-preference-for-a-user\}
+
+要更改 Adapty 对某位用户退款请求的处理建议，请调用 `updateRefundPreference`：
+
+```kotlin showLineNumbers
+
+Adapty.updateRefundPreference(AdaptyRefundPreference.GRANT).onError { error ->
+    // handle the error
+}
+```
+
+该偏好设置适用于用户在 App Store 和 Google Play 上的请求。每个值对应用户[用户画像](refund-saver#set-refund-behavior-for-a-specific-user-in-the-dashboard)中 **Request preference** 设置的一个选项：
+
+| 值 | 看板选项 | Adapty 对商店的回应 |
+|:------|:-----------------|:-----------------------------|
+| `AdaptyRefundPreference.GRANT` | Grant refund | 请求商店批准退款。 |
+| `AdaptyRefundPreference.DECLINE` | Decline refund | 请求商店拒绝退款。 |
+| `AdaptyRefundPreference.GRANT_PRORATED` | Grant prorated refund | 请求 Apple 仅退还购买中未使用的部分。需要 Adapty Kotlin Multiplatform SDK 4.8.0 或更高版本。Google Play 不支持按比例退款，因此在 Google Play 上，Adapty 不发送任何偏好设置。 |
+| `AdaptyRefundPreference.NO_PREFERENCE` | App default | 遵循看板中商店的退款偏好设置。若要将用户恢复为商店的偏好设置，请发送此值。 |
+
+:::note
+从 Adapty Kotlin Multiplatform SDK 4.8.0 起，`AdaptyRefundPreference` 类取代了 `AdaptyIosRefundPreference` 枚举，以便 Adapty 在无需 SDK 更新的情况下添加新值。在使用早期版本的应用中，请传入 `AdaptyIosRefundPreference.GRANT`、`AdaptyIosRefundPreference.DECLINE` 或 `AdaptyIosRefundPreference.NO_PREFERENCE`。
+
+更新到 4.8.0 后，使用 `AdaptyIosRefundPreference` 的代码编译时会出现弃用警告。要消除该警告，请将 `AdaptyIosRefundPreference` 替换为 `AdaptyRefundPreference`。包含每个偏好分支的 `when` 表达式需要添加 `else` 分支，以处理 Adapty 后续新增的值。
+:::
+
+## 读取已存储的值 \{#read-the-stored-values\}
+
+要读取 Adapty 为当前用户存储的同意状态和退款偏好，请调用 `getServerRefundSaverSettings`。例如，在重新安装应用或使用新设备时，应用本地没有用户同意记录。如需判断是否显示同意提示，请读取已存储的值：
+
+```kotlin showLineNumbers
+
+Adapty.getServerRefundSaverSettings().onSuccess { settings ->
+    if (settings.collectingRefundDataConsent == null) {
+        // 该用户尚未记录授权：显示您的授权提示
+    }
+}.onError { error ->
+    // 处理错误
+}
+```
+
+在 iOS 上，该方法返回一个 `AdaptyRefundSaverSettings` 对象：
+
+| 属性 | 类型 | 值 |
+|:---------|:-----|:------|
+| `collectingRefundDataConsent` | `Boolean?` | 用户的同意状态：`true` 表示用户已同意，`false` 表示用户已拒绝，`null` 表示未记录任何同意信息。 |
+| `appDefaultCollectingRefundDataConsent` | `Boolean` | Adapty 对未记录同意信息的用户所采用的默认同意状态：**Opt-out** 默认同意策略下为 `true`，**Opt-in** 策略下为 `false`。 |
+| `refundPreference` | `AdaptyRefundPreference` | 用户的退款偏好设置。若从未设置过，则为 `AdaptyRefundPreference.NO_PREFERENCE`。已存储的 **Grant prorated refund** 会以 `AdaptyRefundPreference.GRANT` 返回，因此若需区分两者，请在应用中自行记录所发送的值。 |
+
+Adapty 会在 SDK 发送数据至少 15 分钟后才存储您的应用所发送的每个值。在此之前，`getServerRefundSaverSettings` 返回的是上一次的值。因此，在用户刚刚更改答案后，请使用您的应用发送的值，而不是已存储的值。

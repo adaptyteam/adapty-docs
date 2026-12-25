@@ -1,0 +1,80 @@
+---
+title: "Kotlin Multiplatform SDK'da sanal para birimi bakiyelerini okuma"
+description: "Adapty profilinden Kotlin Multiplatform uygulamanızdaki her kullanıcının sanal para birimi bakiyesini okuyun ve satın alma ile harcamalar sonrasında ekrandaki bakiyeyi güncel tutun."
+metadataTitle: "Sanal para birimi bakiyelerini okuma | Kotlin Multiplatform SDK | Adapty Dokümanları"
+---
+
+Uygulamanız [sanal para birimleri](virtual-currencies) kullanıyorsa, her kullanıcının Adapty profili her para birimindeki bakiyelerini içerir. Bakiyeyi uygulamanızda göstermek için—örneğin kredi gerektiren bir işlemin yanında—profil üzerinden okuyabilirsiniz. Bunun için backend'inize herhangi bir çağrı yapmanıza gerek yoktur.
+
+SDK yalnızca bakiyeleri okur. Kredi vermek veya harcamak için backend'iniz sunucu tarafı API'sini çağırmalıdır.
+
+:::tip
+iOS'ta bir para birimi paketi satın alan kullanıcı, paketin bir kısmını harcadıktan sonra Apple'dan para iadesi talep edebilir. Apple'dan yalnızca harcanmayan kısım için para iadesi talep etmek amacıyla, [Refund Saver](refund-saver#set-a-default-refund-preference) içindeki App Store iade tercihini **Grant a prorated refund** olarak ayarlayın.
+:::
+
+## Başlamadan önce \{#before-you-start\}
+
+- Uygulamanızı Adapty Kotlin Multiplatform SDK 4.8.0 veya sonraki bir sürüme güncelleyin. SDK'nın önceki sürümleri bakiyeleri okumaz.
+- [Sanal para birimi oluşturun](create-virtual-currency) ve bunu kredi veren ürünlere bağlayın.
+- Giriş yapan kullanıcıları [tanımlayın](kmp-identifying-users). Bir bakiye tek bir profile aittir; bu nedenle anonim bir kullanıcının bakiyesi, kazandıkları kurulumda kalır. Daha fazla bilgi için bkz. [Bakiyeler, profiller ve cihazlar](virtual-currency-balance#balances-profiles-and-devices).
+
+## Bakiyeyi okuyun \{#read-the-balance\}
+
+`profile.virtualCurrencies`, para birimi koduna göre anahtarlanmış bir map'tir. Her değerin `available` özelliği, kullanıcının harcayabileceği kredi sayısıdır:
+
+```kotlin showLineNumbers
+
+Adapty.getProfile().onSuccess { profile ->
+    val tokens = profile.virtualCurrencies["TOKENS"]?.available
+
+    if (tokens != null) {
+        // show the balance
+    } else {
+        // no balance in the profile yet: hide the balance or show a placeholder
+    }
+}.onError { error ->
+    // handle the error
+}
+```
+
+SDK'nın Adapty'den aldığı bir profil, uygulamanızdaki tüm para birimlerini listeler. Kullanıcının kredisi olmadığı bir para biriminin `available` değeri 0 olur. SDK profili almadan önce, örneğin uygulama çevrimdışı başladığında, map boş olabilir. Bu nedenle eksik bir para birimini 0 olarak değil, bilinmeyen bir bakiye olarak değerlendirin.
+
+Para birimi kodları büyük/küçük harf duyarlıdır. Her kodu, **Products** > **Virtual currency** sayfasında göründüğü şekilde, örneğin `TOKENS` olarak iletin.
+
+## Bakiyeyi güncel tutun \{#keep-the-balance-current\}
+
+Profildeki bakiye şu anlarda değişir:
+
+- **Satın alma sonrasında**: Başarılı bir satın almanın döndürdüğü profil, satın almanın kazandırdığı kredileri içerir. Adapty satın almayı hemen doğrulayamazsa, krediler sonraki bir profille gelir.
+- **Diğer değişikliklerin ardından**: Yenilemeler, iadeler, süresi dolan krediler, backend'inizden yapılan harcamalar ve bağışlar ile Kontrol Paneli'ndeki manuel düzenlemeler uygulamaya bir sonraki profille ulaşır. Uygulama açıkken SDK, profili Adapty'den yaklaşık dakikada bir çeker. Hemen çekmek için, örneğin backend'iniz kredi harcadıktan sonra, `getProfile` çağrısı yapın.
+
+Ekrandaki bakiyeyi SDK'nın aldığı her profille güncellemek için bir profil dinleyicisi ayarlayın. `getProfile` ile çekilen bir profil de dinleyiciye ulaşır. Dinleyici, siz onu ayarladığınızda mevcut profili almaz; bu nedenle ilk değeri göstermek için `getProfile`'ı bir kez çağırın:
+
+```kotlin showLineNumbers
+
+fun showTokens(profile: AdaptyProfile) {
+    val tokens = profile.virtualCurrencies["TOKENS"]?.available
+    // show the balance, or a placeholder when tokens is null
+}
+
+Adapty.setOnProfileUpdatedListener { profile ->
+    showTokens(profile)
+    // check access levels here too
+}
+
+Adapty.getProfile().onSuccess { profile ->
+    showTokens(profile)
+}.onError { error ->
+    // handle the error
+}
+```
+
+Uygulamanın tek bir profil dinleyicisi vardır: `setOnProfileUpdatedListener` her çağrıldığında önceki dinleyicinin yerini alır. Uygulamanız zaten [abonelik durumu güncellemelerini dinliyorsa](kmp-listen-subscription-changes#listening-for-subscription-status-updates), bakiyeyi o dinleyicide okuyun. SDK, dinleyiciyi ana iş parçacığında çağırır; bu sayede dinleyici kullanıcı arayüzünü doğrudan güncelleyebilir.
+
+## Bakiyeyi harcama \{#spend-the-balance\}
+
+Kredi harcamak için, [Virtual currency quickstart](virtual-currency-quickstart) bölümünde gösterildiği gibi backend'inizden sunucu taraflı API'yi çağırın. Bir harcamanın başarılı olup olmadığına uygulama içindeki bakiyeden değil, sunucu taraflı API yanıtından karar verin. Uygulamadaki bakiye, SDK'nın aldığı son profile dayanır; bu nedenle örneğin uygulama çevrimdışıyken veya arka plandayken Adapty'deki bakiyenin gerisinde kalabilir. API yanıtı her zaman günceldir: kullanıcı harcamayı karşılayamazsa API, `insufficient_balance` hatasıyla isteği reddeder.
+
+## Bakiyeyi test etme \{#test-the-balance\}
+
+Para birimi ürünlerinin satın alımlarını [App Store sandbox](test-purchases-in-sandbox) ortamında veya [Google Play test hesaplarıyla](testing-on-android) test edin. iOS'ta Xcode'da bir StoreKit yapılandırma dosyasıyla yapılan satın alımlar herhangi bir kredi kazandırmaz, dolayısıyla bakiye değişmez.
