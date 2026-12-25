@@ -1,0 +1,138 @@
+---
+title: "Play a Rive animation on a flow screen"
+description: "Play a Rive animation that your app downloads from an address in the flow, with a still picture while the file loads."
+metadataTitle: "Play a Rive animation on a flow screen | Unity SDK | Adapty Docs"
+---
+
+<CustomElementRiveIntro />
+
+This recipe reuses the flow setup and the native views of the [iOS recipe](custom-element-rive-animation) and the [Android recipe](android-custom-element-rive-animation). Each step of this recipe says what to copy from them, and what to do differently in a Unity project.
+
+## Before you start
+
+- Update your app to Adapty Unity SDK 4.4 or later. Earlier SDK versions show the [fallback content](flow-custom-elements#set-fallback-content) for every custom element.
+- Set up your app to [fetch](unity-get-pb-paywalls) and [display](unity-present-paywalls) flows.
+- Set up your app for custom elements, as in [Display custom elements with the Unity SDK](unity-flow-custom-elements). This recipe adds code to the Java `CustomElements` class from that guide.
+- Use Unity 6000.0.61f1 or later. The Rive runtime for Android in this recipe needs Android Gradle plugin 8.9.1 or later and `compileSdk` 36 or later. Earlier Unity 6.0 versions build with an earlier Android Gradle plugin.
+
+<CustomElementRiveAnimationFile />
+
+## 1. Add the custom element to the screen
+
+Add the custom element to the flow screen as in step 1 of the [iOS recipe](custom-element-rive-animation#1-add-the-custom-element-to-the-screen).
+
+## 2. Create the animation view
+
+The animation views of the iOS and Android recipes use the Rive runtime. Add the runtime to your iOS and Android builds, and then add the views.
+
+### Add the Rive runtime to your iOS build
+
+External Dependency Manager adds Swift packages to the Xcode project that Unity generates, as it does for the Adapty SDK. To add the Rive runtime to your iOS build, declare its Swift package in a file with a name that ends in `Dependencies.xml`, in an `Editor` folder:
+
+```xml showLineNumbers title="Assets/Editor/CustomElementsDependencies.xml"
+<dependencies>
+  <remoteSwiftPackage url="https://github.com/rive-app/rive-ios.git" version="6.32.1">
+    <swiftPackage name="RiveRuntime"/>
+  </remoteSwiftPackage>
+</dependencies>
+```
+
+If your project already has this file from another recipe, add only the `remoteSwiftPackage` element to it.
+
+The code of the iOS recipe was tested with version 6.32.1 of the runtime. The code uses the legacy API of the runtime (`RiveViewModel`), because the new API of the runtime plays only state machines, and this recipe also plays an animation by its name. Version 6.32.1 marks the legacy API as deprecated, so Xcode shows deprecation warnings. The warnings don't stop the build.
+
+### Add the Rive runtime to your Android build
+
+To add the Rive runtime to your Android build, create the `Assets/Plugins/Android/CustomElementsDependencies.androidlib` folder. Unity adds this folder to the Gradle build as an Android library. Put the following files in it:
+
+- **`AndroidManifest.xml`**: One line, `<manifest xmlns:android="http://schemas.android.com/apk/res/android" />`.
+- **`project.properties`**: One line, `android.library=true`.
+- **`build.gradle`**:
+
+```groovy showLineNumbers title="Assets/Plugins/Android/CustomElementsDependencies.androidlib/build.gradle"
+apply plugin: 'com.android.library'
+
+def unityLibraryAndroid = project(':unityLibrary').android
+
+dependencies {
+    // api: the Java files in Assets/Plugins/Android can use the Rive runtime
+    api 'app.rive:rive-android:11.17.2'
+}
+
+android {
+    namespace "com.example.app.dependencies"
+
+    compileSdk unityLibraryAndroid.compileSdk
+    buildToolsVersion = unityLibraryAndroid.buildToolsVersion
+
+    defaultConfig {
+        minSdk unityLibraryAndroid.defaultConfig.minSdk
+        targetSdk unityLibraryAndroid.defaultConfig.targetSdk
+    }
+}
+```
+
+If your project already has this folder from another recipe, add only the `api` line to its `build.gradle` file.
+
+The code of the Android recipe was tested with version 11.17.2 of the runtime. The code uses `RiveAnimationView`, because the new API of the runtime works only with Jetpack Compose, and the view in this recipe is an Android `View` that also works from Java. Version 11.17.2 marks `RiveAnimationView` as deprecated, so the build shows deprecation warnings.
+
+### Add the views
+
+- **iOS**: In a Swift file in `Assets/Plugins/iOS`, add the `RiveAnimationView` code from step 2 of the [iOS recipe](custom-element-rive-animation#2-create-the-animation-view).
+- **Android**: Copy the `RiveAnimationLayout` class from the **Java** tab of step 2 of the [Android recipe](android-custom-element-rive-animation#2-create-the-animation-view). Save the class in `Assets/Plugins/Android/RiveAnimationLayout.java`. Start the file with `package com.example.app;`.
+
+## 3. Match the view to the custom element
+
+If your app already sets a resolver, update it to return the animation view for the `rive_animation` Type. From the rest of this step, add only the line that starts the Rive runtime to `CustomElements.java`.
+
+### Set the resolver on iOS
+
+In a Swift file in `Assets/Plugins/iOS`, add the `CustomElementsResolver` code from step 3 of the [iOS recipe](custom-element-rive-animation#3-match-the-view-to-the-custom-element). In the iOS recipe, the app sets the resolver at launch. In Unity, replace the line that sets the resolver with a function that your C# code calls at launch:
+
+```swift showLineNumbers title="Assets/Plugins/iOS/CustomElements.swift"
+import AdaptyUI
+
+// Called once from C# at launch, before any flow is created.
+@_cdecl("RegisterCustomElements")
+public func RegisterCustomElements() {
+    Task { @MainActor in
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+    }
+}
+```
+
+### Set the resolver on Android
+
+Copy the `CustomElementsResolver` class from the **Java** tab of step 3 of the [Android recipe](android-custom-element-rive-animation#3-match-the-view-to-the-custom-element). Save the class in `Assets/Plugins/Android/CustomElementsResolver.java`. Start the file with `package com.example.app;`. Don't copy the `App` class of the Android recipe.
+
+In `CustomElements.java`, start the Rive runtime, so that it is ready before the first animation view appears. Then pass the resolver to the SDK:
+
+```java showLineNumbers title="Assets/Plugins/Android/CustomElements.java"
+package com.example.app;
+
+import android.content.Context;
+import app.rive.runtime.kotlin.core.Rive;
+import com.adapty.ui.AdaptyUI;
+
+public final class CustomElements {
+
+    // Called once from C# at launch, before any flow is created.
+    public static void register(Context context) {
+        // start the Rive runtime before the first animation view
+        Rive.INSTANCE.init(context, Rive.INSTANCE.getDefaultRendererType());
+        AdaptyUI.setCustomElementsResolver(new CustomElementsResolver());
+    }
+}
+```
+
+To call `RegisterCustomElements` and `CustomElements.register` at app launch, add the C# class from the [Pass the resolver to the SDK](unity-flow-custom-elements#pass-the-resolver-to-the-sdk) section of the Unity guide.
+
+## 4. Test on a device
+
+Test the flow as in step 4 of the [iOS](custom-element-rive-animation#4-test-on-a-device) and [Android](android-custom-element-rive-animation#4-test-on-a-device) recipes. Run these steps on an iOS device and on an Android device: each platform has its own view code.
+
+To find out why the fallback appears instead of the animation, follow the instructions in the [Test on a device](unity-flow-custom-elements#test-on-a-device) section of the Unity guide.
+
+## Requirements and limitations
+
+<CustomElementRiveNotes />

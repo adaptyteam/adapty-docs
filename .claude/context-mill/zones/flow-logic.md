@@ -520,8 +520,111 @@ or developer can see and click.
   `flow-app-values#send-values-from-a-custom-element`, the On app value text of `onboarding-actions`, the
   config shape in `developer-cli-flows#custom-element-data-in-a-flow-config`, the shared intro snippet
   `FlowCustomElementsIntro.mdx`, and the recipe setup snippet `CustomElementInputBuilderSetup.mdx` with the
-  seven `*custom-element-input` recipes. A change of a Payload or equation rule, an equation direction, or
-  the send call moves all of them.
+  seven `*custom-element-input` recipes. Since 2026-12-23, the builder snippets of the web page recipe
+  (`CustomElementWebPageBuilderSetup.mdx`: Text Payload items, a **Both ways** equation and a write-only
+  equation) and of the Rive recipe (`CustomElementRiveBuilderSetup.mdx`: Text and Image Payload items)
+  link to the same sections. A change
+  of a Payload or equation rule, an equation direction, or the send call moves all of them.
+- **Web page and Rive recipes for custom elements (added 2026-12-23; five more platforms 2026-12-24).**
+  `custom-element-web-page` and `android-custom-element-web-page` show a page of the reader's site in a
+  web view of the app. `custom-element-rive-animation` and `android-custom-element-rive-animation` play a
+  Rive file that the app downloads from an address in the flow. Since 2026-12-24, both recipes have a
+  page for each of the seven platforms: `<platform>-custom-element-web-page` and
+  `<platform>-custom-element-rive-animation` for `react-native`, `flutter`, `capacitor`, `kmp` and
+  `unity`. The platform
+  pages hold the prerequisites, the code blocks and the links to the platform guide; the shared text is
+  in snippets: `CustomElementWebPageIntro.mdx`, `CustomElementWebPagePage.mdx` (the sample page and its
+  two script functions), `CustomElementWebPageVariables.mdx`, `CustomElementWebPageBuilderSetup.mdx`,
+  `CustomElementWebPageView.mdx`, `CustomElementWebPageTest.mdx`, `CustomElementWebPageNotes.mdx`,
+  `CustomElementRiveIntro.mdx`, `CustomElementRiveAnimationFile.mdx`, `CustomElementRiveBuilderSetup.mdx`,
+  `CustomElementRiveView.mdx`, `CustomElementRiveTest.mdx` and, since 2026-12-24,
+  `CustomElementRiveNotes.mdx` (the **Requirements and limitations** section of the seven Rive pages).
+  What moves together:
+  - **Names.** The Types (`web_page`, `rive_animation`), the Payload items ("url" and "values" for the web
+    page; "url", "artboard", "animation" and "poster" for Rive), the names that the page uses ("focus" and
+    "action", the `flowBridge` handler, `sendToFlow`, `window.onFlowValues`) and the variables
+    (`workout_focus`, `page_action`) are in the snippets, in the HTML block and in the Swift, Kotlin and
+    Java blocks. A rename moves all of them, and the alt text of the demo videos when the visible text
+    changes.
+  - **Resolver and app class blocks.** The resolver block of each page is the same resolver with the one
+    Type of the recipe. The Android `App` block of the Rive recipe has the call that starts the Rive
+    runtime; the web page recipe has the same class without it.
+  - **Copies of the code on the other platforms.** The React Native, Flutter, Capacitor and Kotlin
+    Multiplatform pages hold copies of the Swift blocks of the iOS pages and of the Kotlin blocks of the
+    Android pages: the view and the resolver, character for character. They don't copy the `App` blocks.
+    Each of them sets the resolver with one line, in the file that the input recipe of its platform
+    names, and the Rive pages add the line that starts the Rive runtime on Android. A change of a view
+    or resolver block of an iOS or Android page moves the eight copies. The two Unity pages hold no view
+    or resolver code. They link to the steps of the iOS pages and to the **Java** tab of the Android
+    pages, and they depend on the step headings of those pages and on the class names (`WebPageView`,
+    `WebPageLayout`, `RiveAnimationView`, `RiveAnimationLayout`, `CustomElementsResolver`). The Unity
+    pages hold only the Unity files: `CustomElements.swift` and `CustomElements.java` on both pages,
+    and, on the Rive page only, the `.androidlib` folder with its `build.gradle` file and the dependency
+    file for the Rive Swift package. The Unity web page recipe has no `.androidlib` folder since
+    2026-12-24: it needed the folder only for the Back button code, which is gone. Both dependency
+    files of the Rive page have the names that the Unity Lottie recipe uses, so the page says what to
+    add when the project already has them. The Unity pages follow
+    `unity-flow-custom-elements#pass-the-resolver-to-the-sdk`; a change of the C# class or of the
+    exported names there moves them.
+  - **Platform wiring.** The file names and places that the eight tabbed pages name (the app target,
+    the folder and the `package` line for the Kotlin file, the manifest path, the file that sets the
+    resolver) are the ones of the input recipe and the guide of each platform. The Android setup bullets
+    link to `#add-the-adapty-ui-library` of each guide (Capacitor also `#add-kotlin`), and the Kotlin
+    Multiplatform pages link to `kmp-flow-custom-elements#set-up-your-ios-project`. A change of that
+    wiring in a guide moves the two recipes of the platform too. Since 2026-12-24 the tabbed pages
+    also hold three more platform facts: the Gradle block that adds the Android Rive runtime (the
+    build file and the syntax of the platform), the Xcode project and target that get the Rive Swift
+    package, and a sentence after the Android registration block that the resolver of the recipe takes
+    no parameters, while the guide of the platform sets `CustomElementsResolver(this)`. The Capacitor
+    setup bullet follows the Capacitor 8 and Capacitor 9 split of
+    `capacitor-flow-custom-elements#add-kotlin`. A change of the resolver in a guide, of that split, or
+    of a project template moves these lines.
+  - **Builder rules.** `CustomElementWebPageBuilderSetup.mdx` and `CustomElementRiveBuilderSetup.mdx`
+    link to `flow-custom-elements` (the element settings and the fallback) and `flow-custom-element-data`
+    (Payload items and equations), and don't repeat their rules. `CustomElementWebPageBuilderSetup.mdx`
+    also links to `onboarding-actions` (`#on-app-value`, `#navigate-next`, `#purchase` and
+    `#set-variable`) and to the way-out warning in
+    `flow-app-values#trigger-an-action-with-on-app-value`. `CustomElementWebPageVariables.mdx` and
+    `CustomElementWebPageNotes.mdx` link to `onboarding-variables#let-your-app-set-a-variable`. A change
+    of one of those rules or anchors moves the snippet that links to it.
+  - **Inbound links.** Each recipe has a line in the Examples lists of `flow-custom-elements` (the
+    `InlineTooltip` form, with a link for each of the seven platforms) and of the seven
+    `*-flow-custom-elements` guides, and an entry in the seven platform sidebars after the input recipe.
+  - **Runtime versions.** The Rive pages name the runtime version that the code was tested with
+    (6.32.1 on iOS, 11.17.2 on Android). A runtime update that changes the view classes moves the code
+    blocks and that sentence. All Rive pages with Android code also say that the Android runtime
+    11.17.2 needs `compileSdk` 36 and Android Gradle plugin 8.9.1, and the Unity page has both
+    versions in its dependency files and names the first Unity version that meets them (6000.0.61f1).
+    Since 2026-12-24, next to each version sentence, the pages say that the code uses the legacy API
+    of the runtime (`RiveViewModel` on iOS, `RiveAnimationView` on Android) and that the build shows
+    deprecation warnings. A runtime update moves all of those lines.
+  - **Android poster.** `android-custom-element-rive-animation` says that the view from `imageView`
+    stretches the poster to the size of the custom element, as the Image Payload row of the table in
+    `android-flow-custom-elements` does. A change of that behavior moves both. The iOS view keeps the
+    proportions of the poster. For this reason `CustomElementRiveBuilderSetup.mdx` sets a **Fixed**
+    width and a **Fixed** height with the proportions of the picture for a custom element with a
+    poster, and **Fill** with a fixed height only for one without. The Android paragraph refers to
+    that step.
+  - **Way out of the web page screen.** Step 6 of `CustomElementWebPageBuilderSetup.mdx` is required
+    since 2026-12-24: one button outside the custom element, with **Navigate Next** or **Close Flow**.
+    It is the exit for two cases: the page doesn't load (the native view shows its error message and
+    **Try again**, and the fallback doesn't appear), and the fallback is on screen. The fallback of
+    step 4 holds a button for each option. Each button has two actions, **Set Variable** and then
+    **Navigate Next**, because a change by **Set Variable** doesn't start the **On app value** trigger.
+    A text message is the alternative. `CustomElementWebPageTest.mdx` verifies the
+    button in the error test and in the fallback test, `CustomElementWebPageNotes.mdx` has the
+    **Internet connection** bullet, and step 3 of the Unity page names the button. The step repeats
+    the rule of `flow-custom-elements` (essential parts stay outside the custom element) and of the
+    warning in `flow-app-values`. A change of one of these moves the others.
+  - **No Back button code.** The Android web page view doesn't handle the system Back button since
+    2026-12-24 (the reasons are in the Documentation gaps section). The Android tabs say that Back
+    doesn't open the previous page and that linked pages need a link back, as the iOS text does. Don't
+    add Back handling to a copy of the view without the checks listed there.
+  - **What needs an app release.** The table in `flow-custom-elements#what-changes-require-an-app-release`
+    has a row for the page or the animation file that the native view loads from an address in the
+    Payload: a change of the `url` item and a publish, with no app update. The intros and the
+    **App releases** bullets of `CustomElementWebPageNotes.mdx` and `CustomElementRiveNotes.mdx` say
+    the same. A change of that promise moves the row and the four snippets.
 - **`flow-funnel` ↔ `flow-metrics` ↔ the seven `*-flow-screen-views` guides (added 2026-10-02).**
   `flow-metrics` points at the funnel twice (intro, and the "not a per-screen funnel" paragraph under
   Metrics controls), and every `<platform>-flow-screen-views` guide in `sdk-flows-display` opens with a tip
@@ -1212,3 +1315,177 @@ needed in place.
   assigned to a placement, so a flow on no placement can still be "in use". `archive-flows` says this in
   its "Before you archive the flow" list. Ticket language: "can't archive the flow, it says it's in use but
   it isn't on any placement".
+
+**Logged 2026-12-23 with the web page and Rive recipes for custom elements.** The source is the recipe
+code, which was built and run on Adapty iOS SDK 4.8.0 with the Rive runtime 6.32.1, and on Adapty Android
+SDK 4.8.1 with the Rive runtime 11.17.2, with a demo flow built by hand in the builder. This pass read
+that code and the published pages. It didn't open the SDK repos or the builder code. The entries dated
+2026-12-24 come from a second pass. It also read the published guides and input recipes of the five
+other platforms, the public files of the Rive runtimes, and the manifest of the Adapty Android SDK.
+A third pass on the same day applied a review of the fourteen pages by several reviewers and the
+findings of test app builds. Its entries say "review" or "build" where the fact comes from there.
+
+- **The two recipes cover all seven platforms since 2026-12-24.** The first pass (2026-12-23) wrote the
+  iOS and Android pages only. The pages for React Native, Flutter, Capacitor, Kotlin Multiplatform and
+  Unity reuse the Swift, Kotlin and Java code that was run on iOS and Android. What is new on those
+  pages is the place of each file and the setup of the libraries in a project of the platform. That
+  part comes from the published guide and input recipe of each platform and from the files that the
+  Rive runtimes publish.
+  - **Built and run (2026-12-24): React Native, Flutter, Capacitor and Kotlin Multiplatform.** A new app
+    from the current template of each platform (React Native 0.89.1, Flutter 3.50.4, Capacitor 9.2.1,
+    and the JetBrains template with a `shared` and an `androidApp` module), with the latest Adapty SDK
+    (4.8.0, and 4.6.0 for Kotlin Multiplatform) and the Rive runtimes 6.32.1 and 11.17.2, held the code
+    of both recipes. After the review edits, each app built for iOS and Android with the page code, and
+    opened a published flow with both recipes on an iOS simulator and an Android emulator. Not run: a
+    real device, a real purchase, Capacitor 8, and a dynamic framework on Kotlin Multiplatform.
+  - **Kotlin Multiplatform with a separate Android app module (2026-12-24).** The first build failed:
+    code in the app module can't use the Adapty UI library or the Rive runtime. The views, the resolver
+    and the `Application` class go to the `androidMain` source set of the module that adds the Adapty
+    SDK, and the manifest edit goes to the app module. `kmp-flow-custom-elements` says both since
+    this pass.
+  - **Unity: native compile only (2026-12-24).** The Swift and Java files of the two Unity pages and
+    the Java tabs of the Android pages compiled in native stand-in projects, without the Unity Editor.
+    Not confirmed: that the dependency manager adds the Rive Swift package to the Xcode project that
+    Unity generates, and to the right target; that Unity compiles the Swift files with the Adapty and
+    Rive modules visible; that Unity adds the `.androidlib` folder to its Gradle build; the C# calls;
+    and that the call that starts the Rive runtime works from the thread that runs the C# launch code.
+    The Unity Rive page asks for Unity 6000.0.61f1 or later. The source is the Gradle version table of
+    the Unity manual (earlier 6000.0 patches ship Android Gradle plugin 8.3.0 or 8.7.2, later ones
+    8.10.0 or later). Not built in Unity: if a patch before 61f1 builds the recipe, cut the bullet.
+    Also open: which Player setting gives `compileSdk` 36.
+  - **Code hunks that the review changed, built and run (2026-12-24).** Swift web page view:
+    the wrapper type is `WebPageContainer` (it was `WebPage`, the name of a WebKit type of the iOS 26
+    SDK), and the handler of the HTTP response has the signature of the current SDK
+    (`@escaping @MainActor @Sendable`). Swift Rive view: `load` selects the default state machine or
+    the first animation itself, so that an artboard with nothing to play keeps the poster. Kotlin and
+    Java web page view: no Back button code, the error state for a missing `url` item, and DOM storage
+    on. The Swift files build in the Swift 5 and Swift 6 language modes, and a page that returns 404
+    shows the error message on both platforms. Still open: a `.riv` file whose default artboard has no
+    animation and no state machine.
+- **The Android Rive runtime 11.17.2 needs `compileSdk` 36 and Android Gradle plugin 8.9.1
+  (2026-12-24).** Read in the published files of the libraries: the runtime depends on
+  `androidx.core:core-ktx` 1.17.0, whose metadata sets both minimums. Every Rive page with Android code
+  says it, the Android page included. Build: the Flutter template (`compileSdk` 36, Android Gradle
+  plugin 9.3.1) passes the metadata check with the runtime. No build tried lower values, so the two
+  minimums themselves are read, not seen in a failed build. Open: the `minSdk` that the runtime needs
+  (the Adapty SDK supports API level 21; the test apps had 24 or 26).
+- **The Compose versions of the Adapty UI library and of the Rive runtime don't conflict (build,
+  2026-12-24).** The Android Rive runtime raises the Compose BOM of the Adapty UI library from
+  2025.04.01 to 2025.11.01 in the Capacitor app. The app builds and starts.
+- **The Android Rive runtime doesn't start itself (2026-12-24).** Read in the manifest of the runtime
+  11.17.2: it removes its own startup initializer, so the app must start the runtime before the first
+  animation view. Every Rive page has this call next to the line that sets the resolver.
+- **The `INTERNET` permission bullets are gone (2026-12-24).** The manifest of the Adapty Android SDK
+  declares the `INTERNET` permission (read in the SDK repository), so an app with the SDK has it after
+  the manifest merge. The review removed the ten bullets. Open: the main manifest of the Flutter
+  template has no such permission of its own. To confirm that the merge covers a release build, read
+  the permissions of a Flutter release build made without the line.
+- **The iOS Rive runtime comes as a Swift package on every platform (2026-12-24).** Version 6.32.1, the
+  tested one, isn't on CocoaPods trunk (read there: the latest is 6.29.0). The Rive pages tell readers
+  to add the package `https://github.com/rive-app/rive-ios.git` with its `RiveRuntime` product in
+  Xcode, and the Unity page declares the same package in a dependency file. Don't copy the CocoaPods
+  line of the Lottie recipes to a Rive page. Build facts behind the target sentences:
+  - **React Native.** The package goes to the target of the app in the app project. In a CocoaPods app
+    this project is inside the `.xcworkspace`, next to the `Pods` project, and a second `pod install`
+    keeps the package. An app on React Native's SPM integration (the default for new apps since React
+    Native 0.89) has no Pods, and the reader opens the `.xcodeproj`. Such an app was built with the
+    recipe code and the package, and `npx react-native spm` keeps the package. It wasn't run: the runs
+    on a simulator are of the CocoaPods app.
+  - **Capacitor.** The package goes to the `App` target of `ios/App/App.xcodeproj`, not to
+    `CapApp-SPM/Package.swift`, which Capacitor generates again. `npx cap sync` keeps it.
+  - **Flutter.** The package goes to the `Runner` target. The Flutter template adds the Adapty SDK
+    through Swift Package Manager too and has no Podfile.
+  - On React Native and Capacitor, `import AdaptyUI` and `import AdaptyUIBuilder` compile in files of
+    the app target without adding the Adapty package to that target.
+- **Open, unconfirmed (2026-12-24): a React Native app with `rive-react-native`.** That package adds
+  the iOS runtime through CocoaPods and the Android runtime through Gradle, at other versions than the
+  tested ones (read in its build files). Since the review, the React Native Rive page tells such a
+  reader to skip the Swift package step and to add the version of `app.rive:rive-android` that the
+  package uses. Not built. Check: a React Native app with `rive-react-native` and the recipe files,
+  without the Swift package. If the recipe code doesn't compile with the versions that the package
+  pins, the page must name the versions it needs.
+- **The web page view has no Back button code (review, 2026-12-24).** The first version of the Android
+  view opened the previous page of the web view on the system Back button. The review removed the code
+  from the Kotlin view, its four copies and the Java tab, for reasons read in the SDK code and in the
+  recipe code:
+  - The default handling of the **Close Flow** action in the Android SDK is a call to
+    `onBackPressed()` of the activity. While the page has a previous page, an enabled Back callback of
+    the view takes that call: the web view goes one page back, and the flow stays open. The
+    cross-platform SDKs don't close this way, so this is a native Android case.
+  - After a link that fails to load, Back left the error message over the loaded page.
+  - A flow that a Flutter app embeds as a platform view has no Back dispatcher in its view tree when
+    the activity is a `FlutterActivity`, so the code did nothing there.
+  - The order of the callback of the SDK and the callback of the view isn't fixed.
+  The same applies to any custom element view that handles Back. The Android custom elements guide
+  doesn't say it. Not run on a device: the **Close Flow** case. Before Back handling returns to the
+  recipe, run that case on native Android with a page that links to a second page, and cover the three
+  other points.
+- **Platform guides and the recipes (build, 2026-12-24).**
+  - **Capacitor and Kotlin.** `@adapty/capacitor` 4.7 and later need Capacitor 9 (read in the package
+    files; 4.4 to 4.6 allow Capacitor 8). The Capacitor 9 template builds Kotlin code with no Kotlin
+    plugin, and the line that applies `org.jetbrains.kotlin.android` breaks its build.
+    `capacitor-flow-custom-elements#add-kotlin` is split by Capacitor version since this pass, and the
+    setup bullets of the two Capacitor recipes follow it. The **Set up Jetpack Compose** section uses
+    the `$kotlin_version` variable, which the Capacitor 9 template doesn't define, so the section sets
+    it for Capacitor 9 (built). Not built: the Capacitor 8 path.
+  - **Capacitor `AppDelegate.swift`.** The guide shows the class of the Capacitor 9 template since
+    this pass (`class AppDelegate: NSObject, UIApplicationDelegate`), with a sentence for apps that an
+    earlier Capacitor version created.
+  - **`CustomElementsResolver(this)`.** The guides of React Native, Flutter, Capacitor and Kotlin
+    Multiplatform set a resolver that takes a `Context`. The resolver of the two recipes takes no
+    parameters, and a reader who keeps the line of the guide gets a compile error (seen in the
+    Capacitor build). The eight tabbed pages say it after the Android registration block. The
+    published input recipes of the four platforms have a resolver with no parameters too, and
+    don't say it.
+  - **React Native template.** The 0.89.1 template ends the launch method as the 0.88 one does, so the
+    guide names no template version since this pass.
+  - **Open, outside the recipes.** The Compose snippet of the Flutter guide shows Kotlin plugin 2.1.0
+    as its example, and the Flutter 3.50.4 template has 2.4.20.
+- **SDK versions of the other platforms (2026-12-24).** The latest React Native, Flutter and Capacitor
+  SDKs (4.8.0) wrap the native SDK versions that ran the recipe code. The latest Kotlin Multiplatform
+  SDK (4.6.0) wraps earlier native versions (iOS 4.6.1, Android 4.6.0). The recipe code builds and runs
+  against those too. The pages keep the "4.4 or later" wording of the other recipes.
+- **The recipe pages belong to no zone.** All fourteen are unassigned, like the other custom element
+  pages (the 2026-11-18 entry in this section). No `mill:assign` ran. The open question about the zone
+  that owns the custom element pages stands.
+- **A custom element has no Interactions tab.** The web page recipe puts its **On app value** trigger on
+  another element of the same screen for this reason. Reported from the builder session that built the
+  demo flow (2026-12-23); not read in the builder code in this pass.
+- **The code of the web page recipe passes strings only.** The page sends a JSON object of string
+  values, and the native view reads each flow value as a string. The recipe tells readers to link only
+  String variables. Not tested: a Number or a Boolean variable linked to the page.
+- **Open, unconfirmed (2026-12-24): the store price on the page.** The recipe proposes a purchase from
+  the page and says not to write the price into the page. The review proposed two more sentences: add a
+  product group to the screen, link a product variable, and add `price` to the `values` item. They are
+  not in the snippets, because nobody ran it. Check: a screen with a product group, an equation from
+  the price of its selected product, and a page that shows the value. If the page shows the store
+  price on iOS and Android, add the sentences to step 5 of `CustomElementWebPageBuilderSetup.mdx` and
+  change the **Value types** bullet of `CustomElementWebPageNotes.mdx`, which now excludes it.
+- **The error state of the Android web page view needs Android 6.0.** The view uses the `WebView` error
+  callbacks of API level 23. The Android tabs say that the message doesn't appear on Android 5.0 and
+  5.1. Open: what users of those versions see instead (the error page of the web view, the loading
+  indicator, or a blank area). Check: an emulator with API level 21 or 22 and a `url` that doesn't
+  answer. Then add the sentence.
+- **The Rive view classes of the recipes are deprecated (build, 2026-12-24).** The builds show the
+  warnings: six in the Swift file (`RiveViewModel`, `RiveModel`, `RiveFile`, `setAnimation`) and two in
+  the Kotlin file (`RiveAnimationView`). The runtimes replace them with a concurrency runtime on iOS
+  and the `app.rive` package on Android, and both deprecate the choice of a linear animation by name in
+  favour of state machines. The pages disclose the legacy API and the warnings in one sentence per
+  runtime. Open, a decision for the owner of the recipes: move both views to the current API and to a
+  state machine, with a `stateMachine` Payload item in place of `animation`. Nobody wrote or built
+  that code.
+- **What the Rive recipe plays by default differs by platform (2026-12-24).** Without the `animation`
+  item, the iOS view plays the default state machine, or the first animation when the artboard has no
+  state machine. The Android view plays the first animation together with the first state machine, if
+  the artboard has one. `CustomElementRiveBuilderSetup.mdx` states both and recommends the `animation`
+  item for the same result on both platforms.
+- **The demo video of the web page recipe shows the button outside the custom element (2026-12-24).**
+  In `custom-element-web-page-demo.mp4`, the **Close** button below the page is the button that step 6
+  requires. A change of that step can need a new video.
+- **The recipe pages have no builder screenshots.** The builder steps link to the sections of
+  `flow-custom-element-data` and `onboarding-actions` that show the Payload dialog, the **Both ways** menu
+  and the **On app value** trigger, as the input recipe does. No recorder checkout was available in this
+  pass. Candidates for a later capture: the settings of the `web_page` custom element with its two Payload
+  items and two equations, and the **On app value** trigger with its two rules. The review of
+  2026-12-24 asked for these two screenshots, after steps 3 and 5 of
+  `CustomElementWebPageBuilderSetup.mdx`. Still open.
