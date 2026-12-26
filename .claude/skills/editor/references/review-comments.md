@@ -71,7 +71,8 @@ Before editing, search for the problem by its words, not only by the rule it bre
    rename that skips the heading is the usual miss.
 
 Fix every instance of the same defect, in the same sense, in the same round, and list them in the outcome. A fix limited to the quoted line, with the same text left in a
-snippet or on six other platform pages, is the most common way a comment comes back. Hits in files
+snippet or on six other platform pages, is the most common way a comment comes back. Each sentence you
+change keeps every condition and restriction it had. Hits in files
 the user signed off, and style-only hits in text the PR doesn't otherwise change, go in one list
 with a count by file: the user sets their scope.
 
@@ -83,7 +84,8 @@ with a count by file: the user sets their scope.
 - **"Shorten" means shorten**, not remove the section.
 - **A factual objection gets a source**, not a deletion. Verify the claim in the code (the sources in
   `references/multi-review.md`), then write the correct fact. If the code supports the original text,
-  keep it and reply with the evidence: file and line.
+  keep it and reply with the evidence. The reply is public: name a file and line only from a public
+  repository. For closed-source code, say what the product does and that you checked it in the code.
 - **A fact you add in a fix needs a source you read in this task** (code, the vendor's docs). A sibling
   article isn't one: its number may be an estimate that nobody recorded.
 - **"Why is this here?"** on content outside the PR's task: take it out of the PR (sidebars, keywords,

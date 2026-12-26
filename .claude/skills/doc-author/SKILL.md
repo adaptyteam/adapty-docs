@@ -23,6 +23,8 @@ Accept any of these as a starting input:
 
 If the input is too vague to determine what changed, who it affects, or where it lives in the product — ask clarifying questions before proceeding. Otherwise, move to Phase 1.
 
+Read the whole source thread. Each point a developer raises, and each answer to the writer's questions, is a doc request unless the user says otherwise. List them in the plan, each with the article where it lands.
+
 ## Workflow
 
 > **Rule:** Each phase invokes a sub-skill via the Skill tool. Never substitute your own knowledge for an invoked skill — trust the skill's output and build on it.

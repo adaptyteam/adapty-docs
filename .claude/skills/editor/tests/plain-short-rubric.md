@@ -1,7 +1,7 @@
 # Sentence review answer key
 
 Give the reviewer only [the cases](plain-short-cases.md) and the version of
-check 08 under test. Use a fresh session for each version. Hide the version
+the editor skill under test. Use a fresh session for each version. Hide the version
 from the grader.
 
 ## Reference cases

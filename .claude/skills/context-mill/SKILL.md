@@ -162,7 +162,8 @@ Carrying one feature from a shipped platform to the next.
 3. Read the **source platform's docs diff**: `git show <docs commit>` using the rollout table's
    `docs commit` column. It shows what the release changed. Model on the same files as they are on
    `origin/main`: list the commits that changed them later (`git log <docs commit>..origin/main --
-   <files>`), and read what each one reworked.
+   <files>`), and read what each one reworked. If the source platform's docs PR is still open, read its
+   new commits again before the hand-off, and port each review fix that holds for the target.
 4. Read the **target's code diff only**: `git diff <default_ref>...origin/<branch>`. For React Native
    and Capacitor, follow the `sources.md` rule into the shared `jscore` clone — their public API is
    defined there, not in the platform repo.

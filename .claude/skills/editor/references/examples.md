@@ -19,6 +19,8 @@ rules; these add what keeps an example true.
   request's date must be in the future, the parameter's description states the rule, and the example uses a date that
   still works. Don't tell the reader to replace that date, and don't say when the request was sent.
   A response example shows each field the server returns for that case.
+- **Nested data**: Name the parent object and introduce its keys before you write "either" or "both". Each key gets
+  its own line and its purpose, so the reader can build a valid request from this entry alone.
 - **Query examples**: Run a query example that joins or filters rows on a small fixture: a correct match, the
   same key from two sources, a blank, and a null. Check the row count and the totals it returns.
 - **Setting descriptions**: In a description you write or change, a setting, field, or parameter names the kind

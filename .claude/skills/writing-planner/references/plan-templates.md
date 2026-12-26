@@ -17,8 +17,8 @@ For additions that fit within the existing structure:
 [2-4 sentences describing what content to write and where it goes. Be specific: "Add a paragraph after the existing bullet list explaining the country selector. Mention that it filters competitors by market."]
 
 **Key facts to include:**
-- [Fact 1]
-- [Fact 2]
+- [Fact 1, with what it holds for]
+- [Fact 2, with what it holds for]
 - [Any callout/warning needed]
 
 **Style notes:**

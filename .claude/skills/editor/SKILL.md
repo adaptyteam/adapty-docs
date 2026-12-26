@@ -19,7 +19,7 @@ If mode is ambiguous, ask to clarify.
 
 ## Review Workflow
 
-1. **Identify scope**: Diff or full article? For a new article, a full-article review, or a diff that changes more than one section, offer the multi-role review first (`references/multi-review.md`): ask before you start it, and ask whether the user suspects a specific problem. If the user declines, continue with this workflow.
+1. **Identify scope**: Diff or full article? For a new article, a full-article review, or a diff that changes more than one section, offer the multi-role review first (`references/multi-review.md`): ask before you start it, and ask whether the user suspects a specific problem. If the user declines, continue with this workflow. Only a docs code owner can decline it. For anyone else, and when nobody can answer (a factory or headless run), run it without asking.
 2. **Load references** — trigger on the task, never on the findings. You cannot know an issue is present until you have read the list that names it, so "load if relevant" resolves to "never load":
    - Always: `references/simplified-technical-english.md` and `references/product-terms.md`
    - For PRs and follow-up edits, [identify who wrote each passage](references/review-comments.md#0-who-wrote-this-passage) before judging it. Carry the writer's decisions into every review brief and check the final patch against them.
@@ -30,9 +30,15 @@ If mode is ambiguous, ask to clarify.
    - Writing, editing, or reviewing a UI workflow article: `references/screenshots.md`
 3. **Identify the doc type** (integration guide, feature doc, troubleshooting, API reference, conceptual, SDK migration guide, release notes, agent skill) and check the article follows that shape — see `references/article-structure.md` → Doc-Type Conventions
 4. **Check structure** across the reader's task, including its entry points (see Diff Reviews).
-5. **Perform checks**: Work through the Review Pass Order below — it sequences every Key Review Area
-6. **Report findings**: Organized by priority — see Output Format
-7. **Suggest fixes**: Provide specific rewritten text, not just descriptions
+5. **In a one-pass review, write down two checks before you list any finding.** Go through the new and changed text sentence by sentence: headings, list items, table rows, notes, and link texts included. Both tables open the report, also when the user asks for another format after them.
+   - **Facts checked.** One row for each sentence that says what the product, the SDK, or the UI does: the claim, everything that the sentence covers as written, the nearest case where it's false, and the code line that settles it (`references/multi-review.md` lists the sources). A table row covers everything that the table's introduction names. For a number or a count, try zero, one, and the exact limit. For something the reader looks at, name each row, view, or output format that doesn't have it. Open the code: a claim that the code can settle needs its line. If you can't open it, report the claim as a question that names the case in which it could be false. Then answer the questions that `.claude/skills/writing-planner/references/fact-shapes.md` has for each kind that the draft touches.
+   - **Words that point.** One row for each `it`, `its`, `this`, `they`, `other`, `also`, `only`, `every`, and `instead`, and for each link text: what it points to, quoted from the text, and a second thing that it could also mean. Read the sentence as a reader who lands on its heading from a search. A link text says what the reader finds behind the link.
+   - **First read.** When the change is longer than a paragraph, start one `first-read` subagent in the same message, and take its findings through its triage. If you can't start one, read the text as that reader yourself, before you open the code.
+
+   Report a finding for each false case that readers can meet, each question that the text leaves open when the answer changes what readers do, and each word that has no clear target or a likely second one.
+6. **Perform checks**: Work through the Review Pass Order below — it sequences every Key Review Area
+7. **Report findings** in priority order (see Output Format). In a one-pass review, compare both tables with the numbered findings. For each problem that meets the criteria in step 5, add the finding number to its row. If no finding covers the problem, add one.
+8. **Suggest fixes**: Provide specific rewritten text, not just descriptions
 
 ## Writing Workflow
 
@@ -76,19 +82,22 @@ Apply all Key Review Areas below as composition rules. Use Write/Edit tools to c
 After writing:
 1. Run the Review Pass Order over what you wrote
 2. Fix all violations before presenting — after each fix, re-read the whole bullet or paragraph (see After Any Edit)
-3. Verify all links point to existing pages
+3. Verify all links point to existing pages, and that the diff changes no file under `src/locales/` (see Localization)
 4. Check sentence lengths on any sentence that looks long, and look for clause chains in every sentence you wrote (Area 2). Split every chain you find.
 4a. **List the terms the draft introduces**: each product term, platform term, parameter, and value, with the sentence that first says what it is. A term used before that sentence, or with no such sentence, fails (Area 4). In each unit you rewrote, also list every pronoun and every `the X`, `this X`, `same`, and `both`, with the noun it points to, quoted from the text before it. No quote, or a nearer noun that also fits: write the noun (Area 4).
+4b. **Compare the facts list with the text**, in both directions.
+   - For each fact, find the sentence that states it in full, with what it holds for, or name the reason to leave it out. A fact goes in when it changes what the reader sees, counts, or does, or when it says what they can't change. When a value differs between setups, the text states each case. A general sentence that avoids the difference doesn't replace it.
+   - For each sentence that says what the product does, find its fact. Fix a sentence that has no fact, or that covers more cases than its fact holds for.
 5. Verify introduction answers what, why, and when
 6. For new articles: add entry to sidebar in `src/data/sidebars/`
 7. **Scan every bullet list with bold labels** — confirm every item is `- **Label**: Capitalized explanation.` Fix any `—`, `-`, `.**`, or lowercase-after-colon patterns. ❌ `- **Label**: connects to...` → ✅ `- **Label**: Connects to...`
 8. **Place screenshot placeholders** at every UI state that needs one (`references/screenshots.md`). Don't capture yet: the review in step 9 can still change the prose the screenshots must match.
-9. **Run the multi-role review** when the draft is a new article, or adds or rewrites a section or more — in a new article or an existing one. Start it without asking (`references/multi-review.md`), wait for the merged review, and apply every fix in it yourself. When the user asks to save tokens, cut rounds and agents, never the review: run it as one agent that holds every role, and keep Pass 3 (shape) in it. A self-check in your own thread doesn't replace it.
-10. Run steps 1–2 again on the text that step 9 changed.
+9. **Run the multi-role review** when the draft is a new article, or adds or rewrites a section or more — in a new article or an existing one. Count the whole task: small edits to several articles about one change add up to a section. Start it without asking (`references/multi-review.md`), wait for the merged review, and apply every fix in it yourself. Only a docs code owner can skip it. When a code owner asks to save tokens, cut rounds and agents, never the review: run it as one agent that holds every role, and keep Pass 3 (shape) in it. For anyone else, run it in full. A self-check in your own thread doesn't replace it.
+10. Run steps 1–2 again on the text that step 9 changed. If you add or rewrite a section or more after the review, run the review on that text too.
 11. **Re-check code facts for newer commits.** For each repo in the plan's facts list, run `git log <commit>..origin/<branch> -- <cited paths>`. Re-verify every fact whose files changed, UI labels included, and fix the text before you go on. Then list the feature's commits since the research commit in each repo, cited paths or not, and run the ripple search (writing-planner, Step 2) on each user-visible change. A rendering change re-opens each limitation and workaround it touches. Re-checking corrects facts. It never restores what a reviewer's commit removed (`references/review-comments.md`, section 0). Retake each screenshot whose screen's frontend files changed in that range.
 12. **Capture the screenshots** without asking: every dashboard and builder placeholder, through the `mock-screenshots` skill (`references/screenshots.md`). Check each frame against the sentence it follows, and fix the prose when the UI disagrees with it.
 
-Only after step 12, present the final content with a brief writing summary. See `references/output-templates.md` for format. The draft isn't done until the review and its fixes are over: never present it, or call it finished, before then. Don't list what the reviewers found or what you changed; mention only what needs the user (a fact nobody could settle, or a problem outside the docs). Before you list an open fact, look it up in the source. A listed fact names where you looked and what each answer would change in the text.
+Only after step 12, present the final content with a brief writing summary. If the task opens a pull request, its description says whether the multi-role review ran on the final text, and if it didn't, why: the change is smaller than a section, a code owner skipped it, or the user stopped it. See `references/output-templates.md` for format. The draft isn't done until the review and its fixes are over: never present it, or call it finished, before then. Don't list what the reviewers found or what you changed; mention only what needs the user (a fact nobody could settle, or a problem outside the docs). Before you list an open fact, look it up in the source. A listed fact names where you looked and what each answer would change in the text.
 
 ### Phase 6: Report back to the zone brief
 
@@ -112,7 +121,7 @@ Work outside-in: decide what stays before polishing it, and fix what's *wrong* b
 - **Does it belong in this article?** A procedure that many articles share (testing a purchase in sandbox, publishing, creating a placement) is a link, not a section. Content for a different mode, platform, or setup goes in that mode's article, with a link at most.
 - **Can the reader reach it?** Document only the surfaces readers can use: the dashboard, the SDKs, the CLI, the MCP server, and the published API specs. The Developer API, which the CLI and the MCP server call, isn't exposed. Don't name it, and don't give steps that rebuild a CLI command on top of it. The internal config keys and payloads that such steps need, such as `_meta.fonts`, go with them.
 - **Would a reader do this?** A step that guards against a setup nobody builds is cut, or becomes a one-line note.
-- **Is the advice safe to follow?** Advice that conflicts with App Store or Google Play review guidelines, or with common practice, is a Major finding even when the product allows it. A test step never puts untested content in front of users. Publishing a flow updates every placement that shows it, so test on a build that only testers have, with a placement that only that build requests, or on a copy of the flow. Advice for an edge case must also hold for readers in the main case: follow it as a reader who never hits the edge case, and check what it changes for them.
+- **Is the advice safe to follow?** Advice that conflicts with App Store or Google Play review guidelines, or with common practice, is a Major finding even when the product allows it. A test step never puts untested content in front of users: when they could see it, the procedure first says where to test. Publishing a flow updates every placement that shows it, so test on a build that only testers have, with a placement that only that build requests, or on a copy of the flow. Advice for an edge case must also hold for readers in the main case: follow it as a reader who never hits the edge case, and check what it changes for them.
 - **Does it name the use cases in the reader's words?** The intro and headings name what readers build with the feature (continue an onboarding, show a thank-you screen), so search and skimming find it. When a sentence says where a feature is available, name the places the reader knows (visibility conditions, conditional actions), not the code rule that decides it.
 - **Whose point of view does each opener take?** Read the first sentence of the intro and of each section alone. It names the reader's goal or situation, never a data model, a panel tour, an edge case, or the steps of the mechanism.
 
@@ -155,6 +164,8 @@ Check for: sentences over 20 words (procedures) / 25 words (descriptions), vague
 
 **Never chain subordinate clauses: it's the most damaging sentence defect.** Two subordinate clauses, where the second hangs off the first, already make a chain: `only if … while … where`, `which … that …`. Split the sentence, or list the conditions. ❌ "The outcome runs only if the store returns the result while the user is on the screen where the purchase started." ✅ "The outcome runs when the store returns the result. At that moment, the user must still be on the screen where the purchase started."
 
+**When a preposition repeats, check what each phrase adds.** Two phrases that do different jobs make the reader regroup the words: recast one of them. ❌ "The button opens a screen with a list of products with free trials." ✅ "The button opens a screen that lists products with free trials." Leave a repeat that sets two things side by side ("the title in the English locale … the title in the German locale", "`String` for text and `Double` for numbers") or that serves two actions ("To pass a value to the view, link it to a variable"). When two readings fit and the context doesn't settle which one is true, ask before you rewrite.
+
 See `references/simplified-technical-english.md` → Sentence Structure + Word Choice
 
 ### 3. Value-Oriented Language
@@ -177,10 +188,11 @@ See `references/simplified-technical-english.md` → Value-Oriented Language
 - `this setting` / `that option`: is it named, and is it actually of that type?
 - Compressed noun phrases: "a saved integration doesn't prove the path is open" makes the reader decode it into "the fact that the save succeeded". Name the event the reader performed.
 
-**Quote the antecedent.** The writer always knows what a reference means, so the six tests pass when the writer runs them from memory. Run them from the text instead. For each `the X`, each `this` or `that` with a noun, and each pronoun you wrote:
+**Quote the antecedent.** The writer always knows what a reference means, so the six tests pass when the writer runs them from memory. Run them from the text instead. For each `the X`, each `this` or `that` with a noun, and each pronoun that you wrote or that a developer's draft contains:
 - Quote the noun it points to, from the same paragraph or the one before.
 - No noun to quote: write the noun in place of the reference. ❌ "Find the event name in the list." ✅ "Find the event name in the **Event Feed**."
 - Two nouns fit: name the one you mean. ❌ "Add the button to the screen, then give it a name." ✅ "Add the button to the screen, then give the button a name."
+- The sentence before names two metrics, fields, or screens: check each `also`, `its`, and `instead`, and name the one you mean. ❌ "The report shows the open rate and the click rate. A campaign with no sends also shows a dash." ✅ "For a campaign with no sends, both rates show a dash."
 
 **Pronoun at the start of a callout**: the visual break makes the antecedent unresolvable. Always use the explicit noun.
 
@@ -228,6 +240,8 @@ Do NOT automatically flag passive voice. Only rewrite when active is clearly bet
 - **A field name needs a home.** ❌ "the ID Adapty puts in `distinct_id`" → ✅ "the ID Adapty sends as the `distinct_id` on each event."
 
 If supplying the object and destination pushes the sentence past Area 2's length ceiling, **split the sentence — don't drop the destination.** Precision sets the content; length governs how you package it. The same applies to scoping a plural or a unit (Area 4).
+
+**Say when an automatic action happens.** When Adapty, the SDK, or a store acts or picks a value for the reader, name the rule and the moment: when the item is created, at each sync, on the next launch. A reader with existing items needs to know whether the action reaches them.
 
 **Prefer the plainest verb that stays true.** ❌ "Adapty **groups by** your app's reporting timezone" → ✅ "Adapty **uses** your app's reporting timezone."
 
@@ -426,7 +440,7 @@ See `references/simplified-technical-english.md` → Filler Words + Advanced STE
 
 **Mark borrowed jargon on every use**, not just the first: italics plus attribution — "an *identified event* **in PostHog terminology**".
 
-**Classify every quoted string** — error, warning, field, label — so the reader knows what kind of thing to look for. ✅ "look for the `Refused to merge an already identified user` **error**". A literal value that the reader matches or sends (an enum string, an event name, a key) goes in inline code, also in a published row you change, whatever style the row used before.
+**Classify every quoted string** — error, warning, field, label — so the reader knows what kind of thing to look for. ✅ "look for the `Refused to merge an already identified user` **error**". A literal value that the reader matches or sends (an enum string, an event name, a key) goes in inline code, also in a published row you change, whatever style the row used before. A status code alone doesn't classify an error when several causes share it: give the status with its error code, in the form the article's other error sentences use ("returns `404` with `<error_code>`").
 
 **Give every name its noun:** a UI label (the **Expression** field), a code identifier (the `onShowRequestPermission` method, the `.denied` enum case, the `NSCameraUsageDescription` key), a segment or a purpose (the **Web signups** segment). Several bare names close together read as word salad. Define a platform term in one clause at its first use, such as system permission or purpose string.
 
@@ -462,7 +476,7 @@ This governs *steps* — for a warning about something that genuinely goes wrong
 
 **Say what's wrong with the end state, not its shape.** ❌ "one person **becomes two**" → ✅ "one person **splits into two unconnected entities**".
 
-**Comparisons must be symmetrical.** Fully specify both sides; don't leave one as "another". ❌ "…with **one** ID while Adapty sends **another**" → ✅ "**The ID you send** to PostHog with `identify()` **is different from the ID Adapty sends** as the `distinct_id` on each event." In a list of types, don't describe one item by another ("Like a default message, a realtime message can include …"). State the capability once, after the list, and say what each type can include, the type that can't included.
+**Comparisons must be symmetrical.** Fully specify both sides; don't leave one as "another". ❌ "…with **one** ID while Adapty sends **another**" → ✅ "**The ID you send** to PostHog with `identify()` **is different from the ID Adapty sends** as the `distinct_id` on each event." In a list of types, don't describe one item by another ("Like a default message, a realtime message can include …"). State the capability once, after the list, and say what each type can include, the type that can't included. In a list of options, no item sends the reader to another item: put that advice before or after the list.
 
 **Can the reader act on this detail?** Cut internal names, endpoints, and enumerated variants they can't use. ❌ "A successful save proves only that **`/decide`** works" → ✅ "Adapty uses **a different endpoint** to check your key" — same warning, without inviting them to go configure `/decide`. Likewise drop variants of one cause: "if you **rotate or delete** the key after you save" → "if you **delete the integration key**". When a sentence says who gets what, leave out a matching step that the reader doesn't act on. ❌ "The buyer gets the first discount whose customer group includes that buyer." ✅ "The buyer gets the first discount they qualify for."
 
@@ -553,9 +567,13 @@ Corollary: `anyway` and `still` at the end of a clause are almost always a missi
 
 **One source is not verification.** If two sources conflict, document neither and say they conflict. A single vendor page is not enough to call something a factual error.
 
+**Don't publish a claim you're asking about.** When you have a question about a fact, write only the cases the source settles, and ask the user about the rest. `Otherwise` and "in all other cases" claim every remaining case: list those cases, and check that the source settles each one. ❌ Text: "If the file has a header, the import skips it. Otherwise, the import reads the first row as data." Note: "What happens when the file is empty?" ✅ Text: "If the file has a header, the import skips it. If the file starts with data, the import reads the first row." Same note.
+
 **Check our own docs for contradictions before citing them.** If three articles disagree, cite the correct one and fix the others — don't silently pick one.
 
 **Say which half you know.** Code proves the reference; it doesn't prove the outcome. "The product ID persists" is a code fact. "The product doesn't load" is a test result. After a change, "keeps working" is a runtime claim: say what the source shows ("Adapty keeps the IDs of older placements"). Write what the product does, and leave the proof (a migration, a worker, a test run) in the facts list. ❌ "The backfill job copies each template's owner." ✅ "Each template keeps its owner." A report shows what happened, not why: describe it by what it counts ("retention by country"), never by an effect it can't prove.
+
+**A change names both sides.** When a setting or a route changes while items run (sequences, subscriptions, scheduled imports), say what happens to the running ones and which ones the change affects.
 
 **Frequency is a signal.** If the same defect fires twice in one article, stop fixing instances and grep for the pattern.
 
@@ -584,6 +602,9 @@ File the bug. The finding is valuable; it belongs in a ticket, not an article.
 **Verification steps state the expectation, not the fact.** The reader is checking, not being told. ❌ "Your sandbox purchase **has** `environment: Sandbox`" → ✅ "The `environment` property of your purchase **should be** `Sandbox`." Each test step says what its success proves and what it doesn't. When a test can pass without the reader's result (a URL that responds, a token that validates), the next step names the check that confirms the result.
 
 ## Output Format (Review Mode)
+
+### Facts checked and words that point
+- One-pass review only: the two tables and the answers from step 5 of the Review Workflow
 
 ### Critical Issues
 - Literary/narrative patterns, STE violations

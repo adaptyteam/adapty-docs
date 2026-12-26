@@ -45,7 +45,7 @@ These patterns are effective in many forms of writing but reduce clarity and pre
 
 #### Dramatic Descriptors
 ❌ "Powerful", "revolutionary", "game-changing", "breakthrough", "stunning"
-✅ Specific benefits: "Increases conversion by 30%", "Supports 1M active subscriptions"
+✅ Specific facts: "Shows revenue by country", "Downloads only the locales that the app needs"
 
 #### Narrative Structures
 ❌ "Embark on a journey", "first we'll..., then we'll...", "our story begins"
@@ -83,7 +83,7 @@ Some marketing-style words are acceptable when they genuinely describe value:
 - "streamline" - OK if specific: "Streamlines paywall deployment from 10 steps to 3"
 - "enhance" - OK with specifics: "Enhances analytics by tracking 50+ events"
 - "enable" - Always OK: "Enables real-time subscription updates"
-- "optimize" - OK with metrics: "Optimizes conversion rate by 25%"
+- "optimize" - OK with the mechanism: "Optimizes loading: the app downloads only the locales it needs"
 
 ❌ **Avoid (even for value)**:
 - "supercharge", "revolutionize", "transform", "unlock", "empower"

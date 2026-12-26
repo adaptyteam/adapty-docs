@@ -227,6 +227,7 @@ When the SDK offers multiple ways to accomplish something (e.g., standalone scre
     - [ ] Is it minimal yet complete?
     - [ ] If multiple approaches exist, are they all documented with appropriate structure?
     - [ ] Does every comment in the block still match the code beside it, including comments the edit didn't touch?
+    - [ ] Does the block do what the sentence before it says, for every user and every run? A block that stores state names the key's scope (per user, per flow) and the point where the app clears it. A handler that adds a branch returns after it, so the code below doesn't also run. When the prose says the code saves or sends something, the block on every platform's tab does it.
     - [ ] Does the block compile as the reader copies it: every import it uses, and the package line of a file the reader saves? When the block shows no imports, does the page say where they come from?
 
 2. **Compare to Platform Style Guide**
@@ -244,6 +245,7 @@ When the SDK offers multiple ways to accomplish something (e.g., standalone scre
     - Build it in a sample app that depends on the released SDK, not inside the SDK's own sources: a call that is internal to the SDK compiles there and fails in the reader's app. Use a fresh sample app with only the dependencies that the page tells the reader to add, and compile the block as published, not a harness file around it.
     - Check optional inputs independently. If the example updates a value, test the first use and a later update.
     - For each block, report the version and strongest check that passed. Distinguish a stub or type check, a consumer build and a runtime test. Say that a block compiles only after you build it. If setup fails before the compiler reaches the example, report the blocker and leave the example unverified.
+    - A sentence that says code stops compiling, or needs a change to compile, is a compile claim. Reproduce it on a minimal copy with the platform's compiler or analyzer before you write it, and state the exact case it covers: two forms of one construct can fail differently. A changelog line is a lead, not the evidence.
 
 ## Reviewing Existing Snippets
 

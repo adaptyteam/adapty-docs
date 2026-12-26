@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -149,4 +149,25 @@ test('flags a rollout gate in prose and in an error table', () => {
   assert.match(lint('| `exports_not_enabled` | Exports are off for the app. |\n'), /rollout gate/);
   assert.match(lint('Wait until exports are on for your app.\n'), /rollout gate/);
   assert.doesNotMatch(lint('| `invalid_date` | The date is in the future. |\n'), /rollout gate/);
+});
+
+// Claude Code passes a PostToolUse hook's output to the agent only as this JSON. It drops plain text.
+test('the edit hook sends its hits to the agent, and sends nothing for a clean edit', () => {
+  const settings = JSON.parse(readFileSync('.claude/settings.json', 'utf8'));
+  const { command } = settings.hooks.PostToolUse.flatMap((h) => h.hooks).find((h) => h.command.includes('lint-prose.mjs'));
+  const dir = join(mkdtempSync(join(tmpdir(), 'lint-hook-')), 'src/content/docs');
+  mkdirSync(dir, { recursive: true });
+  const hook = (mdx) => {
+    const file = join(dir, 'article.mdx');
+    writeFileSync(file, mdx);
+    return execFileSync('bash', ['-c', command], {
+      encoding: 'utf8',
+      input: JSON.stringify({ tool_input: { file_path: file } }),
+      env: { ...process.env, CLAUDE_PROJECT_DIR: process.cwd() },
+    });
+  };
+  const { hookSpecificOutput } = JSON.parse(hook('This simply works.\n'));
+  assert.equal(hookSpecificOutput.hookEventName, 'PostToolUse');
+  assert.match(hookSpecificOutput.additionalContext, /simply/);
+  assert.equal(hook('Open the page.\n').trim(), '');
 });
