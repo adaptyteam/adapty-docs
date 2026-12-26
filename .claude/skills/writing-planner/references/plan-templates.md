@@ -17,12 +17,13 @@ For additions that fit within the existing structure:
 [2-4 sentences describing what content to write and where it goes. Be specific: "Add a paragraph after the existing bullet list explaining the country selector. Mention that it filters competitors by market."]
 
 **Key facts to include:**
-- [Fact 1]
-- [Fact 2]
+- [Fact 1, with what it holds for]
+- [Fact 2, with what it holds for]
 - [Any callout/warning needed]
 
 **Style notes:**
 - [How this fits the existing section's tone and depth]
+- Key term: the article's main noun and verb, read for a second meaning (editor Area 4, Second readings) and for a nouned verb (Area 10)
 - [Any adjacent content that needs a minor tweak for consistency]
 ```
 
@@ -56,6 +57,7 @@ Path: [what the reader does here, in at most 20 words]
 
 **Style notes:**
 - Heading style: [verb phrase / noun phrase — matching siblings in the article]
+- Key term: the article's main noun and verb, read for a second meaning (editor Area 4, Second readings) and for a nouned verb (Area 10)
 - Depth: [matching existing sections, e.g. "Other sections in this article use 1-2 paragraphs per step"]
 - [Any formatting conventions from the article]
 
@@ -149,20 +151,15 @@ When a single feature change requires updates across multiple articles, produce 
 **What to change:**
 [Full plan for this article using the appropriate single-article format above]
 
-### 2. [article-name.mdx] (Secondary)
-**Update type**: Small
+### 2. [article-name.mdx] ([Primary / Secondary])
+**Update type**: [Small / Medium / Large]
 **What to change:**
-[Brief: "Update the cross-reference in the 'Related features' section to mention country filtering." or "Add 'country selector' to the feature list in the intro paragraph."]
-
-### 3. [article-name.mdx] (Secondary)
-**Update type**: Small
-**What to change:**
-[Brief description]
+[What readers need here, what they can do next, and where the instructions live.
+Repeat for each affected article. Include setup and a test for each platform that needs them.]
 
 **Execution order:**
-1. Update [primary article] first — this is the source of truth
-2. Then update [secondary articles] to match
-[Note if order matters, e.g. "Update the overview article before the SDK guides so cross-links are in place"]
+1. Update the article that teaches each task.
+2. Update the entry points. Follow each link to confirm that readers can finish the task.
 
 **Consistency notes:**
 - [Terminology to use consistently across all articles]
@@ -172,6 +169,11 @@ When a single feature change requires updates across multiple articles, produce 
 ## Ripple search (append to any of the four plan formats)
 
 Fill it in every plan. Write "none" when the search finds nothing.
+
+**Articles that introduce the feature.** For each selected article, name the section and draft one
+sentence. Start with the result the reader wants or the work they can avoid. Link the action to the
+exact instructions or recipe. Include any condition that changes whether the reader can use the
+feature. If the article already offers a useful next step, improve it only where needed.
 
 ```
 **Ripple search:** [the plain-word searches you ran beyond the zone brief's Ripple rules, such as `rg -i "<words of the old limit>" src/content/docs`, and each article they found, with what changes there]

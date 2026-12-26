@@ -32,8 +32,9 @@ formatting, heading parallelism — belongs to the `editor` skill, not here.
   that must stay identical. They are also frequently `Callout` components, and a
   stack of callouts uglifies an article. Prefer a link when the content is merely
   *related*; reserve a reusable for content that would be a defect if it drifted.
-- **A cross-link to a related feature is a `:::tip` placed right before the first
-  `##` heading**, not a sentence tacked onto the end of some section.
+- If a related feature helps with the whole article, put a `:::tip` before the
+  first `##` heading. If it helps with one task, introduce it where the reader
+  chooses how to do that task. Keep optional suggestions out of numbered steps.
 - **Don't add `keywords` to frontmatter** unless explicitly asked. They feed doc
   search, and speculative terms pollute it.
 

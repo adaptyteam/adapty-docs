@@ -23,6 +23,8 @@ Accept any of these as a starting input:
 
 If the input is too vague to determine what changed, who it affects, or where it lives in the product — ask clarifying questions before proceeding. Otherwise, move to Phase 1.
 
+Read the whole source thread. Each point a developer raises, and each answer to the writer's questions, is a doc request unless the user says otherwise. List them in the plan, each with the article where it lands.
+
 ## Workflow
 
 > **Rule:** Each phase invokes a sub-skill via the Skill tool. Never substitute your own knowledge for an invoked skill — trust the skill's output and build on it.
@@ -64,7 +66,7 @@ Pass the approved plan as input. The editor will:
 - Pass the approved plan from Phase 1 to the editor
 - Skip the editor's own planning phases (Phases 1-3) since the writing-planner already produced the plan — go straight to writing (Phase 4) and self-review (Phase 5)
 - If the draft requires code snippets, use the Skill tool to invoke `snippet-master`. See "Code snippets" below.
-- Present the draft to the user
+- Don't present the draft yet: go on to Phase 3.
 
 ### Phase 3: Product Review — `product-manager`
 
@@ -79,6 +81,7 @@ The product-manager will evaluate:
 
 **Your role in this phase:**
 - Pass the written draft to the product-manager for review
+- In the same message, start the `first-read` subagent (see that skill). Apply its findings through its triage, after the product-manager's content changes.
 - Collect the product-manager's feedback
 - Apply improvements that align with both the product-manager's feedback and the editor's style rules
 - If the product-manager and editor rules conflict (e.g., product-manager wants more context but editor's STE rules say keep it concise), favor the product-manager for content decisions and the editor for style execution. In practice: include the information the product-manager recommends, but write it in STE-compliant style.
@@ -145,6 +148,13 @@ If user feedback at any phase contradicts a skill's instructions, evaluate wheth
 - Style corrections that apply broadly: "We never use 'utilize' — add it to the banned words"
 - Product corrections: "That's not how access levels work — update the product knowledge"
 
+**Before you call feedback a pattern**, run three tests, and tell the user the results:
+1. Scope: the user's words make it general ("always", "never", "in all docs"), or the same correction came up in a second, unrelated task. One correction of one sentence is a one-off, however strong its wording. A decision about the current task is never a pattern.
+2. Trigger: write the condition an agent can see when the rule fires (a word in one sense, a check that fails, a source that contradicts the text), and what stays fine. A rule that bans a word names the sense it bans and the senses it keeps; its replacement passes the checks on its own.
+3. Replay: Do not test the rule on any example you used to write it. Find another past sentence with the same problem and a similar sentence that is already correct. The rule must fix the first and leave the second unchanged. If either test fails, revise the rule and try again. If you can’t find an independent example, say so.
+
+Run the same tests before you save a correction to memory.
+
 **When updating a skill:**
 1. Tell the user what you're about to change and why
 2. Read the current skill file using the Read tool (do NOT use `@` syntax)
@@ -159,10 +169,9 @@ If user feedback at any phase contradicts a skill's instructions, evaluate wheth
 Each skill has deep expertise. Don't second-guess the writing-planner's scope assessment, the editor's STE compliance, or the product-manager's persona analysis. Trust their output and focus on stitching phases together.
 
 ### Keep the user in control
-- Never auto-advance between phases. Always pause for user confirmation at phase boundaries.
+- Never auto-advance between phases, except from Phase 2 to Phase 3. Always pause for user confirmation at the other phase boundaries.
 - After Phase 1 (plan approved): Ask what to start with.
-- After Phase 2 (draft ready): Present for review.
-- After Phase 3 (PM review applied): Present the improved version.
+- After Phase 3 (every review applied): Present the draft. The user reads it once, with the reviews' fixes in it.
 - After Phase 4 (feedback applied): Check if the user is satisfied.
 
 ### Handle scope mismatches
@@ -170,6 +179,8 @@ If the writing-planner assesses a "small update" but the user's feedback keeps e
 
 ### Multi-article coordination
 For tasks affecting multiple articles, the writing-planner will produce a multi-article plan with execution order. Follow that order. Draft each article separately through Phases 2-4, completing one before starting the next (unless the user prefers parallel drafting).
+
+A drafting subagent gets the approved heading tree and keeps it. A section that won't fit one purpose comes back as a question, not as a merged heading.
 
 ### Code snippets
 When the plan or draft calls for code snippets, use the Skill tool to invoke `snippet-master`. **REQUIRED SUB-SKILL:** `snippet-master` handles SDK code across all 7 platforms (iOS, Android, React Native, Flutter, Unity, Kotlin Multiplatform, Capacitor) — don't write snippets yourself. Present a draft with a new or changed code block only after `snippet-master` has compiled it, and name any block it couldn't compile.

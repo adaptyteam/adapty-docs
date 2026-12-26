@@ -45,7 +45,7 @@ These patterns are effective in many forms of writing but reduce clarity and pre
 
 #### Dramatic Descriptors
 ❌ "Powerful", "revolutionary", "game-changing", "breakthrough", "stunning"
-✅ Specific benefits: "Increases conversion by 30%", "Supports 1M active subscriptions"
+✅ Specific facts: "Shows revenue by country", "Downloads only the locales that the app needs"
 
 #### Narrative Structures
 ❌ "Embark on a journey", "first we'll..., then we'll...", "our story begins"
@@ -83,7 +83,7 @@ Some marketing-style words are acceptable when they genuinely describe value:
 - "streamline" - OK if specific: "Streamlines paywall deployment from 10 steps to 3"
 - "enhance" - OK with specifics: "Enhances analytics by tracking 50+ events"
 - "enable" - Always OK: "Enables real-time subscription updates"
-- "optimize" - OK with metrics: "Optimizes conversion rate by 25%"
+- "optimize" - OK with the mechanism: "Optimizes loading: the app downloads only the locales it needs"
 
 ❌ **Avoid (even for value)**:
 - "supercharge", "revolutionize", "transform", "unlock", "empower"
@@ -128,7 +128,7 @@ Some marketing-style words are acceptable when they genuinely describe value:
 
 ### Headings
 - Use action-oriented verbs for task headings: "Configure", "Install", "Deploy"
-- Use noun phrases for concept headings: "Configuration options", "Installation requirements"
+- Use noun phrases for concept headings: "Configuration options", "Installation requirements". A noun heading names what the reader learns there, never a bare topic, a UI step, or the shape of the content: ❌ "Multiple domains", "General", "Fallback".
 - Be consistent within sections
 - Use sentence case
 
@@ -173,12 +173,12 @@ Some marketing-style words are acceptable when they genuinely describe value:
 
 **Best practice**: State WHERE/WHAT before HOW
 
-✅ **Correct pattern**: "To create a placement, in the Placements section, click **Create placement**"
-- Location/Context first: "in the Placements section"
+✅ **Correct pattern**: "To create a placement, open the **Placements** page and click **Create placement**"
+- Location/Context first: "open the **Placements** page"
 - Action second: "click **Create placement**"
 - Result is implied or stated: "to create a placement"
 
-❌ **Poor pattern**: "Click **Create placement** to create a placement in the Placements section"
+❌ **Poor pattern**: "Click **Create placement** to create a placement on the **Placements** page"
 - Action comes first without context
 - User doesn't know where to look before reading the whole sentence
 
@@ -189,9 +189,9 @@ Some marketing-style words are acceptable when they genuinely describe value:
 
 **More examples**:
 
-✅ "To enable A/B test, in the Placements panel, select **Run A/B test**"
-✅ "To view subscriber data, on the Profiles / CRM page, click the **Subscribers** tab"
-✅ "To delete a product, in the product row, click the trash icon"
+✅ "To enable A/B test, open the Placements panel and select **Run A/B test**"
+✅ "To view subscriber data, open the Profiles / CRM page and click the **Subscribers** tab"
+✅ "To delete a product, find its row and click the trash icon"
 
 ❌ "Select **Run A/B test** in the Placements panel to enable A/B test"
 ❌ "Click the **Subscribers** tab on the Profiles / CRM page to view subscriber data"

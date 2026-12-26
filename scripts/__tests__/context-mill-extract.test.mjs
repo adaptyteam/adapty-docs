@@ -1058,3 +1058,72 @@ test('extract without --map-only re-renders the same stale roster', async () => 
     await rmScratch(dir);
   }
 });
+
+// A stale roster makes any unintended refresh visible, even in an empty zone.
+const zoneIds = ['calendar', 'billing', 'exports'];
+const staleBrief = id => makeBrief(id).replace('_No articles assigned yet._', 'STALE');
+
+async function setupZoneRefresh(dir) {
+  await writeZones(dir, { zones: zoneIds.map(id => ({ id, title: id, kind: 'flat' })), articles: {} });
+  for (const id of zoneIds) await writeBrief(dir, id, staleBrief(id));
+}
+
+for (const selected of [['calendar'], ['calendar', 'billing']]) {
+  const flag = `--zones=${selected.join(',')}`;
+  test(`extract ${flag} refreshes only the named briefs and rebuilds the map`, async () => {
+    const dir = await mkScratch();
+    try {
+      await setupZoneRefresh(dir);
+      const { code, stderr } = await runCli(dir, ['extract', flag]);
+      assert.equal(code, 0, stderr);
+      assert.ok(await fileExists(mapFile(dir)));
+      for (const id of zoneIds) {
+        const expected = selected.includes(id) ? makeBrief(id) : staleBrief(id);
+        assert.equal(await fs.readFile(briefFile(dir, id), 'utf-8'), expected);
+      }
+    } finally {
+      await rmScratch(dir);
+    }
+  });
+}
+
+test('extract --zones refuses to write a map when zones.json is absent', async () => {
+  const dir = await mkScratch();
+  try {
+    const { code, stderr } = await runCli(dir, ['extract', '--zones=calendar']);
+    assert.equal(code, 1);
+    assert.match(stderr, /--zones.*calendar/);
+    assert.equal(await fileExists(mapFile(dir)), false);
+  } finally {
+    await rmScratch(dir);
+  }
+});
+
+for (const args of [
+  ['--zones', 'calendar'],
+  ['--zones=calendar', '--zones=billing'],
+  ['--zone=calendar'],
+  ['--zones='],
+  ['--zones=calendar,,billing'],
+  ['--zones=calendar, '],
+  ['--zones=calendar,unknown'],
+  ['--zones=calendar', '--map-only'],
+  ['--map-only', '--map-only'],
+]) {
+  test(`extract rejects ${args.join(' ')} before any write`, async () => {
+    const dir = await mkScratch();
+    try {
+      await setupZoneRefresh(dir);
+      await fs.writeFile(mapFile(dir), 'original map');
+      const { code, stderr } = await runCli(dir, ['extract', ...args]);
+      assert.equal(code, 1);
+      assert.match(stderr, /--zones/);
+      assert.ok(await fs.readFile(mapFile(dir), 'utf-8') === 'original map', 'the map changed');
+      for (const id of zoneIds) {
+        assert.equal(await fs.readFile(briefFile(dir, id), 'utf-8'), staleBrief(id));
+      }
+    } finally {
+      await rmScratch(dir);
+    }
+  });
+}
