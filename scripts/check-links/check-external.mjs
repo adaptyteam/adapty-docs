@@ -150,7 +150,7 @@ async function isCloudflareChallenged(url) {
     const { stdout } = await execFileAsync('curl', [
       '-s', '-D', '-', '-o', '/dev/null',
       '--max-time', '5',
-      '-H', `User-Agent: ${BROWSER_HEADERS['User-Agent']}`,
+      ...headerArgs(),
       url,
     ]);
     return /cf-mitigated:\s*challenge/i.test(stdout);
