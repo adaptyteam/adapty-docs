@@ -19,7 +19,8 @@ it can have an image and up to 5 bullet points. Docs say "realtime text message"
 on its own, "a text" reads as an SMS. Adapty selects promo and realtime text messages from the ordered
 audience list for their environment.
 Customers create and edit realtime text messages in the new dashboard. The legacy dashboard lists them and
-offers activation or deactivation according to their state. The Developer API and CLI exclude realtime text messages.
+offers activation or deactivation according to their state. The Developer API and CLI omit realtime text
+messages from the message list. The message report includes their metrics.
 Sandbox and production have separate messages, audience lists, and endpoint configuration in Apple.
 An audience can run an A/B test of its message against up to 3 other variants: other messages or
 **Without this audience**. For that variant, Adapty skips the audience and can still send a message from a
@@ -32,7 +33,7 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 
 | Page | Status | Read docs opens | Articles here | Also documented in | Shots |
 |---|---|---|---|---|---|
-| Retention Messaging > Messages | released | `retention-messaging` | retention-messaging, retention-messaging-analytics, retention-messaging-audiences, retention-messaging-create (+1) | — | 7 |
+| Retention Messaging > Messages | released | `retention-messaging` | retention-messaging, retention-messaging-analytics, retention-messaging-audiences, retention-messaging-create (+1) | agent-tooling | 7 |
 | Retention Messaging > Audiences | released | `retention-messaging` | retention-messaging, retention-messaging-audiences | — | 6 |
 | Retention Messaging > Messages > new | released | `retention-messaging` | retention-messaging, retention-messaging-create | — | 6 |
 | App settings > App Store | released | `ios-settings` | retention-messaging-setup | agent-tooling, app-and-account-settings, apple-platform, getting-started (+4) | 10 |
@@ -130,6 +131,18 @@ The dashboard links into this zone's articles 7 times.
   Developer API) counts message responses from the last 12 months, UTC days. The Overview's **Message** filter counts one message in the cards and only marks its
   row in the table. Documented in `retention-messaging-analytics`, `developer-cli-retention-messaging`
   and `retention-messaging-skill`.
+- **The message report** (feature spec, 2026-12-16). The design covers the CLI and MCP server.
+  See the `agent-tooling` brief for the CLI release check. The counting rules below have not been
+  checked against a live report.
+  The report shows metrics by any combination of message, product, country, and day. It uses the same
+  counting rules and six-month limit as the Overview and never asks Apple for review results.
+  The product comes from the last response of the UTC day. For the country, the latest qualifying purchase
+  or trial start takes precedence. If that record has no country, the entry counts as `Unknown`.
+  Only if there is no qualifying record does Adapty use subscription events. See `retention-messaging-analytics`,
+  *Results by product, country, and day*, for the time windows and event order.
+  Report rates have up to two decimal places and are empty with a zero divisor. The message list uses
+  one decimal and `0.0`. Sandbox outcomes can be missing because Adapty imports only production transactions
+  for analytics. `developer-cli-retention-messaging`, *Export a message report*, covers flags, columns, and limits.
 - **Audiences** (dashboard and backend code, and dashboard checks on mocked data, 2026-12-08). One
   ordered list per app and environment, under **Retention Messaging** > **Audiences**. An audience is a
   name, segments ("any of"; none = **Everyone**) and one promo or realtime text message; a default can't be in an
@@ -228,7 +241,7 @@ Delta from `scope.md` only.
 |---|---|---|---|---|
 | retention-messaging | entry | — | 2 | tutorial |
 | retention-messaging-ab-tests | — | — | 14 | tutorial |
-| retention-messaging-analytics | — | — | 6 | tutorial |
+| retention-messaging-analytics | — | — | 8 | tutorial |
 | retention-messaging-audiences | — | — | 9 | tutorial |
 | retention-messaging-create | — | — | 11 | tutorial |
 | retention-messaging-setup | — | — | 7 | tutorial |

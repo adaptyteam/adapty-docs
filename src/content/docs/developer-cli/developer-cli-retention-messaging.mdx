@@ -1,16 +1,18 @@
 ---
 title: "Manage Retention Messaging from the CLI"
-description: "Set up Apple Retention Messaging from the terminal with the Adapty CLI: connect the realtime URL, run the performance test, create, change, activate, and deactivate retention messages, and read their metrics."
+description: "Set up Apple Retention Messaging from the terminal with the Adapty CLI: connect the realtime URL, run the performance test, create, change, activate, and deactivate retention messages, read their metrics, and export a message report."
 metadataTitle: "Retention Messaging in the Developer CLI | Adapty Docs"
 ---
 
-Use `adapty retention-messaging` to set up [Apple Retention Messaging](retention-messaging) for your app. You can configure where Apple requests messages, run the performance test, create and update default and promo messages, and read their metrics.
+Use `adapty retention-messaging` to set up [Apple Retention Messaging](retention-messaging) for your app. You can configure where Apple requests messages, run the performance test, and create or update default and promo messages. To see how many subscribers kept their subscription after each message, read the message metrics. To see the same metrics by product, country, or day, export a message report.
 
-The following features are only available in the Adapty Dashboard:
+The CLI and the Adapty MCP server list only default and promo messages. The [message report](#export-a-message-report) also includes realtime text messages.
 
-- [Realtime text messages](retention-messaging-create)
-- [Audience settings](retention-messaging-audiences) that control which subscribers can see a message
-- [A/B tests for retention messages](retention-messaging-ab-tests)
+You need the Adapty Dashboard for these tasks:
+
+- Create or edit [realtime text messages](retention-messaging-create).
+- Select [which subscribers can see a message](retention-messaging-audiences).
+- Run [A/B tests for retention messages](retention-messaging-ab-tests).
 
 ## Before you start
 
@@ -28,7 +30,7 @@ adapty apps list
 
 What your app needs for each step:
 
-- **Read the setup status**: You can run this command for any app you can access.
+- **Read the setup status or export a message report**: You can run these commands for any app you can access.
 - **Read the realtime URL**: A complete [App Store setup](app-store-connection-configuration) in Adapty. You send this URL to Apple when you request access.
 - **Configure the realtime URL and run the performance test**: Add the In-App Purchase key to your App Store setup and [request access to the Retention Messaging API](retention-messaging-setup#request-access-from-apple). Apple can take up to a month to approve your app.
 - **Show messages to subscribers**: After Apple approves API access, configure the Adapty URL for the environment and create a message for at least one [App Store subscription](create-product). Apple must approve the English (U.S.) version before Adapty can return the message.
@@ -131,7 +133,7 @@ adapty retention-messaging messages list --app <app-id> --mode production --stat
 | `save_rate` | **Save rate** | Percentage to one decimal place. The CLI reports `0.0` until at least one **Shown** entry is 24 hours old. |
 | `saved_revenue` | **Saved revenue** | USD before Apple's commission, two decimal places |
 
-The dashboard uses the date range you select on the Retention Messaging page. The default is **Last 30 days**, so the totals can differ from the CLI. For the calculation behind each metric, see [Track message performance](retention-messaging-analytics).
+In the Adapty Dashboard, the **Retention Messaging** > **Messages** page shows the metrics for the period you select. The period covers the dates Adapty sent the messages to Apple. In production, the default period is **Last 30 days**, so the dashboard totals can differ from the 12-month totals in `messages list`. To see the metrics for the same period in the CLI, [export a message report](#export-a-message-report). For the calculation behind each metric, see [Track message performance](retention-messaging-analytics).
 
 The CLI accepts four `--state` values: `in_review`, `live`, `rejected`, and `inactive`. For example, if Apple rejects an edit to a live message, the CLI can still list the message as `live`. The [dashboard message state](retention-messaging-create#message-states) can show **Needs attention** for that message.
 
@@ -142,6 +144,73 @@ adapty retention-messaging messages get <message-id> --app <app-id>
 ```
 
 The response omits the environment. It includes the source text and bullet points in `en-US` and a separate review state for each translation.
+
+## Export a message report
+
+To see message metrics by product, country, or day, export a message report. To collect the metrics every week, run the export from a script.
+
+To see whether your CLI supports reports, run `adapty retention-messaging report --help`.
+
+This example saves one week of production metrics by message and product to a CSV file:
+
+```bash
+adapty retention-messaging report --app <app-id> --mode production \
+  --date-from 2026-12-07 --date-to 2026-12-13 \
+  --group-by message --group-by product --csv > report.csv
+```
+
+- **Period**: The report covers messages Adapty sent to Apple from `--date-from` through `--date-to`. Both dates count as full UTC days. The period can start up to six months ago.
+- **Breakdowns**: To see each message, product, country, or day in its own row, add `--group-by` with `message`, `product`, `country`, or `date`. To see each combination in its own row, such as each product in each country, add `--group-by` once for each value: `--group-by product --group-by country`. The report has rows only for combinations with **Shown** entries. Without `--group-by`, one row holds the totals of the entire period.
+- **Messages**: The report includes default, promo, and realtime text messages in every state. It excludes deleted messages and Apple's performance test message. To limit the report to one message, pass its ID in `--message-id`.
+- **Output**: The default table rounds revenue to cents in each row. It omits message start dates, offers, and plans. For the full report, pass `--csv` for a spreadsheet or `--json` for a script.
+
+The command only reads data from Adapty, so a scheduled script can run it without `--yes`.
+
+### Report columns
+
+The CSV file has these columns, in this order:
+
+| Column | Included | Value |
+|---|---|---|
+| `app_id` | Always | The app's UUID. |
+| `date` | With `--group-by date` | The UTC day on which Adapty returned the message to Apple. |
+| `product_id`, `product_name` | With `--group-by product` | The App Store product ID and the product name in Adapty. The name is empty if Adapty has no product with this ID. |
+| `country` | With `--group-by country` | The country code, such as `US`, or `Unknown`. See [how Adapty determines the country](retention-messaging-analytics#how-adapty-determines-the-country). |
+| `message_id`, `message_name` | With `--group-by message` | The message ID and name. |
+| `message_type` | With `--group-by message` | `default`, `promo_offer`, `plan_switch`, or `realtime`. |
+| `message_status` | With `--group-by message` | `in_review`, `live`, `rejected`, or `inactive`. This is the last state saved in Adapty. The report doesn't retrieve new review results from Apple. |
+| `message_started_at` | With `--group-by message` | The start date saved in Adapty. It can be later than the first day with results. The value is empty if the message was never live. |
+| `promo_offer_id`, `plan_switch_product_id` | With `--group-by message` | The App Store IDs of promotional offers or products for a plan switch. Each **Shown** entry contributes the IDs from its last response. Each ID appears once. A semicolon separates multiple IDs. For a message with no **Shown** entries in the period, the columns list its configured offers or plans. |
+| `shown` | Always | The number of **Shown** entries. It equals the sum of `retained`, `churned`, and `pending`. |
+| `retained`, `churned`, `pending` | Always | The number of entries with each [outcome](retention-messaging-analytics#the-numbers-dont-add-up). |
+| `matured` | Always | The number of **Shown** entries older than 24 hours. |
+| `saved_users` | Always | The number of `matured` entries without a cancellation in the first 24 hours. |
+| `save_rate` | Always | `saved_users` divided by `matured`, as a percentage with up to two decimal places. Empty if `matured` is `0`. |
+| `retention_rate` | Always | `retained` divided by the sum of `retained` and `churned`, as a percentage with up to two decimal places. Empty if that sum is `0`. |
+| `saved_revenue` | Always | USD before Apple's commission, not rounded. |
+| `calculated_at` | Always | The UTC time when Adapty calculated the report. Events after `--date-to` can affect outcomes, so a later export can show different results. |
+
+For the events behind each metric, see [What each metric means](retention-messaging-analytics#what-each-metric-means).
+
+With `--json`, the CLI prints one JSON object. The rows are in its `data` array. The app ID, the calculation time, and the report parameters are in its `meta` object. A row omits the breakdowns you didn't select. With `--group-by message`, `promo_offer_id` and `plan_switch_product_id` are lists. Other empty values are `null`.
+
+To combine rows:
+
+1. In the CSV or JSON report, add up the values of `shown`, `retained`, `churned`, `pending`, `matured`, `saved_users`, and `saved_revenue`.
+2. Calculate the rates from these sums.
+3. Round the total revenue to cents.
+
+An average of the row rates can differ from the rate on the dashboard, because it gives each row the same weight.
+
+With `--group-by message` or `--message-id`, each message with no **Shown** entries in the period has one row. Its rates are empty, and its other metrics are `0`. Its date, product, and country are empty. Without these flags, a period with no **Shown** entries has no rows: the CSV file contains only the header.
+
+### Report limits
+
+- **Requests**: Adapty accepts up to 5 report requests in 10 seconds for one app. For all Adapty customers together, it accepts up to 360 report requests a minute. Requests from the CLI and the MCP server count toward the same limits.
+- **Parallel reports**: Adapty runs one report at a time per app. Across all apps in a region, up to four reports can run at once.
+- **Report size**: Adapty stops a report that takes longer than 7 seconds or needs too much memory, and returns no rows. To get the data, shorten the period or use fewer breakdowns.
+
+If you reach either the request limit or the parallel report limit, the CLI waits and tries again. If all three attempts fail, the CLI exits with code 4. The CLI doesn't retry a report that exceeds the time or memory limit.
 
 ## Create a message
 
@@ -361,7 +430,7 @@ To replace a URL that points to a different server, follow the [separate approva
 
 To preview a change in a script or agent, run the command without `--yes`. After someone reviews and approves the change, run the command again with `--yes`.
 
-`setup-status`, `realtime-url get`, `performance-test start`, `messages list`, `messages get`, and the `suggest` commands run without asking.
+`setup-status`, `realtime-url get`, `performance-test start`, `messages list`, `messages get`, `report`, and the `suggest` commands run without asking.
 
 ## Errors
 
@@ -394,7 +463,10 @@ With `--json`, the error gives the `error_code`:
 | `retention_dependent_promo_messages` | Your app still uses the previous promo rules. The change would remove the default from a product with an enabled promo. | Keep the default for that product, remove the product from the promo, or deactivate the promo first. |
 | `retention_promo_association_invalid` | The promo has no products, a product has no `association`, or the products use different incentive types. | Include at least one product. Give every product an `association` of the same type. |
 | `retention_message_type_immutable` | The change gives a promo message a different incentive type. | Create a new message. |
-| `retention_message_not_found` | The app has no default or promo message with this ID. | Use an ID from `messages list`. To edit a realtime text message, use the Adapty Dashboard. |
+| `retention_message_not_found` | For `report`, the ID matches no message in the selected app and environment. For other commands, it matches no default or promo message in the app. | For `report`, use an ID from a report grouped by `message` in the same environment. For other commands, use an ID from `messages list`. To edit a realtime text message, use the Adapty Dashboard. |
+| `retention_report_busy` | Another report is running for this app, or four reports are running in the region. | Wait 2 seconds, then run `report` again. |
+| `throttled` | Requests reached the [limit for this app or for all Adapty customers](#report-limits). | Wait for the number of seconds in `retry_after_seconds`, then run `report` again. |
+| `retention_report_timeout`, `retention_report_too_large` | The report took longer than 7 seconds or needed too much memory. Adapty returned no rows. | Shorten the period or use fewer `--group-by` values. |
 | `retention_ab_test_locked` | The message is a variant in one or more live [A/B tests](retention-messaging-ab-tests#what-a-live-test-locks). The error names one of the tests. | In the Adapty Dashboard, [find the live tests that use the message](retention-messaging-audiences#find-the-audiences-for-a-message) and [stop each test](retention-messaging-ab-tests#stop-the-test-and-select-a-winner). Then run the command again. |
 
 ### Correct an unsupported locale code
@@ -461,6 +533,19 @@ Starts Apple's performance test in `sandbox`. Takes no other flags.
 ### `retention-messaging messages get`
 
 Takes the message ID as its argument. Returns the full message.
+
+### `retention-messaging report`
+
+Returns the [message report](#export-a-message-report).
+
+| Flag | Required | Description |
+|---|---|---|
+| `--mode` | Yes | `sandbox` or `production`. |
+| `--date-from` | Yes | First day of the period in UTC, inclusive, as `YYYY-MM-DD`. Up to six months ago. |
+| `--date-to` | Yes | Last day of the period in UTC, inclusive, as `YYYY-MM-DD`. No later than tomorrow. |
+| `--message-id` | No | The ID of one message. Without it, the report includes all messages in the selected environment except deleted messages and Apple's performance test message. |
+| `--group-by` | No | `message`, `product`, `country`, or `date`. To combine breakdowns, repeat the flag with a different value each time. |
+| `--csv` | No | Print CSV. Can't be used with `--json`. |
 
 ### `retention-messaging messages create`
 
@@ -541,6 +626,7 @@ Takes the product ID from `products suggest` as its argument.
 The [Adapty MCP server](adapty-mcp) offers the same actions as `retention_messaging_*` tools, for example `retention_messaging_messages_list` for `messages list`. The tools take `message_type` in place of `--type`.
 
 - **Approval**: The assistant asks before it configures the realtime URL, creates or changes a message, or changes its status, in `sandbox` and in `production`. Before it replaces another server's realtime URL, it asks a separate question. It also asks once in each conversation before its first setup status read, and once before its first message read, because [these reads can update Adapty](#read-the-setup-status).
+- **Message report**: The assistant reads the report with `retention_messaging_report`, without asking for approval. The tool takes the breakdowns in `group_by`. If a report is larger than 7 MB, the tool returns an error and no rows. Ask for a shorter period or fewer breakdowns, or export the report with the CLI. To calculate totals for a long period, the assistant can request shorter periods with `analytics_execute` and add up the counts and revenue. For totals by country, request the whole period in one report, because [the country Adapty assigns](retention-messaging-analytics#how-adapty-determines-the-country) can depend on the start date.
 - **Locales**: The MCP tools take App Store Connect [locale codes](#locale-codes). Adapty refuses any other code and saves none of your changes.
 - **Images and bullet points**: The MCP tools can't add an image, a bullet point icon, or a new bullet point. `retention_messaging_messages_create` creates a message without an image or bullet points. To add them, run `messages update` from the CLI, or use the dashboard.
 
