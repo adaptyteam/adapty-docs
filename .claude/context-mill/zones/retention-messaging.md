@@ -19,12 +19,13 @@ it can have an image and up to 5 bullet points. Docs say "realtime text message"
 on its own, "a text" reads as an SMS. Adapty selects promo and realtime text messages from the ordered
 audience list for their environment.
 Customers create and edit realtime text messages in the new dashboard. The legacy dashboard lists them and
-offers activation or deactivation according to their state. The Developer API and CLI omit realtime text
-messages from the message list. The message report includes their metrics.
+offers activation or deactivation according to their state. Since CLI 0.58.0 (2026-12-28), the CLI and the MCP
+server create, edit and list them too.
 Sandbox and production have separate messages, audience lists, and endpoint configuration in Apple.
 An audience can run an A/B test of its message against up to 3 other variants: other messages or
 **Without this audience**. For that variant, Adapty skips the audience and can still send a message from a
-later audience or the product's live default. Tests are made, started and stopped in the new dashboard only.
+later audience or the product's live default. Tests are made, started and stopped in the new dashboard, the CLI and
+the MCP server.
 
 ## Surfaces
 
@@ -212,8 +213,10 @@ The dashboard links into this zone's articles 7 times.
   highest P2BB across all products, whatever the **Product** filter; the first variant in a tie; A when no
   variant has a P2BB): a message winner becomes the audience's message at once with no Apple review, **Without this audience**
   pauses the audience and keeps its message, a paused audience stays paused. Stop is final; results keep maturing.
-  The Developer API, CLI and MCP have no commands for retention message tests: their A/B test commands cover
-  paywall and flow tests only. Documented in `retention-messaging-ab-tests`,
+  The CLI (0.58.0, 2026-12-28) has `retention-messaging ab-tests` and `retention-messaging audiences`, and the MCP
+  server has a tool for each command. The backend lets a live test's audience change its title, although the dashboard
+  disables **Edit**. A live message with an edit in review still matches `messages list --status ready`; the edit
+  shows in `pending_changes` of `messages get`, and it blocks the start. Documented in `retention-messaging-ab-tests`,
   with pointers from `retention-messaging-audiences`, `retention-messaging-analytics` and
   `developer-cli-retention-messaging`.
 

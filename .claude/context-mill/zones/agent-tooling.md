@@ -374,6 +374,12 @@ Corpus-wide synonyms live in `aliases.md` and are not repeated here.
   dashboard's filter can't). `Share (all)` is the share without the answer filters.
   `adapty-mcp` has a **Flow analytics** row for the metrics, funnel and answers tools, from the released server's code.
   Not run: a version without a catalog, `--filter`, `--timezone`, and turning on collection through a draft file.
+- **2026-12-28, audiences, `--show-to`, realtime text messages and A/B tests in `developer-cli-retention-messaging` (autolog):**
+  the command reference was compared with the manifest of the published `adapty` 0.58.0, and each example and error code
+  ran against a test server. The CLI asks before every `audiences` write and before `ab-tests start` and `stop`, and
+  never before a draft write; the MCP tools ask before all of them. `ab-tests stop` needs `--winner` or `--no-winner`
+  (exit 2 without one); over MCP, no `winner_variant_id` means no winner. Ripple: `adapty-mcp`,
+  `developer-cli-reference`, `retention-messaging-skill`, and the `retention-messaging` skill in `adaptyteam/adapty-skills`.
 - **2026-12-25, `adapty retention-messaging report` in `developer-cli-retention-messaging`.** No npm release of
   `adapty` through 0.55.0 includes the command. It is in `adapty-cli` PR #175 (`f49bffe`,
   `src/cli/commands/retention-messaging/report.ts`). The article checks support with
