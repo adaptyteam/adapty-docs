@@ -1,23 +1,23 @@
 
 | イベント名 | 説明 |
 |:-----------------------------------|:----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| subscription_started               | トライアル期間なしで有料サブスクリプションを開始したとき（即時課金）にトリガーされます。 |
-| subscription_active                | `subscription_started` イベントの後、サブスクリプションがまだアクティブであることを確認します。サブスクリプション開始からこのチェックまでの日数を設定する必要があります。サブスクリプションがまだアクティブな場合（グレース期間中を含む）にイベントが届きます。その時点でサブスクリプションが終了していた場合や、ユーザーが自動更新をオフにしていた場合は、イベントは届かず、Adapty は再チェックしません。このイベントはトライアルなしで購入したサブスクリプションにのみ続きます。トライアルからの切り替えは `trial_converted` を送信するため、このチェックは開始されません。 |
-| subscription_renewed               | サブスクリプションが更新されてユーザーに課金されたときに発生します。トライアルあり・なしを問わず、2 回目以降の請求から発生します。 |
-| subscription_renewal_cancelled     | ユーザーがサブスクリプションの自動更新をオフにしました。ユーザーは有料サブスクリプション期間が終了するまでプレミアム機能にアクセスできます。 |
-| subscription_renewal_reactivated   | ユーザーがサブスクリプションの自動更新を再有効化したときにトリガーされます。 |
-| subscription_expired               | キャンセル後、サブスクリプションが完全に終了したときにトリガーされます。たとえば、ユーザーが 12 月 12 日にサブスクリプションをキャンセルしても 12 月 31 日まで有効な場合、イベントは 12 月 31 日に記録されます。 |
-| subscription_paused                | ユーザーが[サブスクリプションの一時停止](https://developer.android.com/google/play/billing/lifecycle/subscriptions#pause)を有効にしたときに発生します（Android のみ）。 |
-| subscription_deferred              | 無償でユーザーのサブスクリプションを延長したときにトリガーされます。Google Play Developer API による[延期](https://adapty.io/glossary/subscription-purchase-deferral/)、または App Store Server API による[更新日の延長](https://developer.apple.com/documentation/appstoreserverapi/extend-a-subscription-renewal-date)が対象です。ユーザーは延長された更新日までプレミアム機能にアクセスできます。 |
-| non_subscription_purchase          | 永続アクセスやゲーム内コインなどの消耗型アイテムといった、サブスクリプション以外のすべての購入。 |
-| trial_started                      | ユーザーがトライアルサブスクリプションを開始したときにトリガーされます。 |
-| trial_active                       | `trial_started` イベントの後、トライアルがまだアクティブであることを確認します。トライアル開始からこのチェックまでの日数を設定する必要があります。トライアルがまだ実行中の場合にイベントが届きます。その時点でトライアルが終了または切り替わっていた場合や、ユーザーが自動更新をオフにしていた場合は、イベントは届かず、Adapty は再チェックしません。 |
-| trial_converted                    | トライアルが終了してユーザーに課金された（初回購入）ときに発生します。たとえば、ユーザーのトライアルが 1 月 14 日までだが 1 月 7 日に課金された場合、このイベントは 1 月 7 日に記録されます。 |
-| trial_renewal_cancelled            | ユーザーがトライアル期間中にサブスクリプションの自動更新をオフにしました。ユーザーはトライアルが終了するまでプレミアム機能にアクセスできますが、課金やサブスクリプションへの移行は行われません。 |
-| trial_renewal_reactivated          | ユーザーがトライアル期間中にサブスクリプションの自動更新を再有効化したときに発生します。 |
-| trial_expired                      | サブスクリプションに切り替わらずにトライアルが終了したときにトリガーされます。 |
-| entered_grace_period               | 支払いの試行が失敗し、ユーザーがグレース期間に入ったとき（有効な場合）に発生します。この間、ユーザーはプレミアムアクセスを維持します。 |
-| billing_issue_detected             | 課金試行時に請求の問題が発生したとき（例：カード残高不足）にトリガーされます。 |
-| subscription_refunded              | サブスクリプションが返金されたとき（例：Apple サポートによる対応）にトリガーされます。 |
-| non_subscription_purchase_refunded | サブスクリプション以外の購入が返金されたときにトリガーされます。 |
-| access_level_updated               | ユーザーのアクセスレベルが更新されたときに発生します。 |
+| <span id="subscription_started"></span>subscription_started | トライアル期間なしで有料サブスクリプションを開始した場合にトリガーされます。この場合、即座に請求が発生します。App Store のサブスクリプションでは、Adapty はサブスクリプショングループ内の最初の購入に対してのみこのイベントを送信します。Google Play のサブスクリプションでは、たとえば Google が一つのサブスクリプションを別のものに置き換えた場合など、収益がゼロの状態でこのイベントを送信することがあります。 |
+| <span id="subscription_active"></span>subscription_active | `subscription_started` イベントの後、サブスクリプションがまだアクティブであることを確認します。サブスクリプション開始からこのチェックまでの時間は、インテグレーション設定の **Sent after** フィールドで設定します。サブスクリプションがまだアクティブな場合（グレース期間中を含む）にイベントが届きます。その時点でサブスクリプションが終了していた場合や、ユーザーが自動更新をオフにしていた場合は、イベントは届かず、Adapty は再チェックを行いません。このイベントはトライアルなしで購入されたサブスクリプションにのみ続きます。トライアルからの転換時は `trial_converted` が送信され、このチェックは開始されません。 |
+| <span id="subscription_renewed"></span>subscription_renewed | サブスクリプションが更新され、ユーザーに請求が発生したときに発火します。このイベントはトライアルあり・なし問わず、2回目以降の請求から始まります。App Store のサブスクリプションでは、同じサブスクリプショングループからの再購入時や、プロダクト変更後の最初の支払い時にもこのイベントを送信します。 |
+| <span id="subscription_renewal_cancelled"></span>subscription_renewal_cancelled | ユーザーが自動更新をオフにした場合、有料期間が終了するまでアクセスは継続されます。また、[Stripe で有料サブスクリプションを一時停止](stripe#billing-issues-and-grace-period)した場合にも Adapty はこのイベントを送信します。その場合、一時停止が有効になった時点でアクセスが終了します。 |
+| <span id="subscription_renewal_reactivated"></span>subscription_renewal_reactivated | ユーザーがサブスクリプションの自動更新を再有効化したときにトリガーされます。 |
+| <span id="subscription_expired"></span>subscription_expired | キャンセル後にサブスクリプションが完全に終了したときにトリガーされます。たとえば、ユーザーが12月12日にサブスクリプションをキャンセルしても12月31日まで有効な場合、イベントはサブスクリプションが期限切れになる12月31日に記録されます。App Store のサブスクリプションでは、プロダクト変更後に古いプロダクトに対してこのイベントは送信されません。 |
+| <span id="subscription_paused"></span>subscription_paused | 請求期間の終わりに[サブスクリプションの一時停止](https://developer.android.com/google/play/billing/lifecycle/subscriptions#pause)が有効になったときに発火します（Android のみ）。 |
+| <span id="subscription_deferred"></span>subscription_deferred | ユーザーのサブスクリプションを無償で延長した場合にトリガーされます。Google Play Developer API による[延長](https://adapty.io/glossary/subscription-purchase-deferral/)、または App Store Server API による[更新日の延長](https://developer.apple.com/documentation/appstoreserverapi/extend-a-subscription-renewal-date)が対象です。ユーザーは延長された更新日までプレミアム機能へのアクセスを維持します。 |
+| <span id="non_subscription_purchase"></span>non_subscription_purchase | 永続アクセスやゲーム内コインなどの消耗型アイテムなど、サブスクリプション以外のすべての購入。 |
+| <span id="trial_started"></span>trial_started | ユーザーがトライアルサブスクリプションを開始したときにトリガーされます。インテグレーション設定で **Send a price with trial starts** をオンにしない限り、Adapty はこのイベントを価格なしで送信します。Webhook、AppsFlyer、Braze、Slack のページでは、このオプションは **Send trial price** として表示されます。 |
+| <span id="trial_active"></span>trial_active | `trial_started` イベントの後、トライアルがまだアクティブであることを確認します。トライアル開始からこのチェックまでの時間は、インテグレーション設定の **Sent after** フィールドで設定します。トライアルがまだ実行中の場合にイベントが届きます。その時点でトライアルが終了または転換していた場合、あるいはユーザーが自動更新をオフにしていた場合は、イベントは届かず、Adapty は再チェックを行いません。 |
+| <span id="trial_converted"></span>trial_converted | トライアルが終了してユーザーに請求が発生したとき（最初の購入）に発火します。たとえば、ユーザーが1月14日までのトライアルを持っているが1月7日に請求された場合、このイベントは1月7日に記録されます。App Store のサブスクリプションでは、トライアル終了後に同じサブスクリプショングループから購入した場合にもこのイベントを送信します。 |
+| <span id="trial_renewal_cancelled"></span>trial_renewal_cancelled | トライアル期間中にユーザーがサブスクリプションの自動更新をオフにしました。ユーザーはトライアルが終了するまでプレミアム機能へのアクセスを維持しますが、請求されることもサブスクリプションが開始されることもありません。 |
+| <span id="trial_renewal_reactivated"></span>trial_renewal_reactivated | トライアル期間中にユーザーがサブスクリプションの自動更新を再有効化したときに発火します。 |
+| <span id="trial_expired"></span>trial_expired | サブスクリプションに転換せずにトライアルが終了したときにトリガーされます。 |
+| <span id="entered_grace_period"></span>entered_grace_period | 支払いの試みが失敗し、ユーザーがグレース期間（有効な場合）に入ったときに発火します。この期間中、ユーザーはプレミアムアクセスを維持します。Adapty は [Stripe の購入](stripe#billing-issues-and-grace-period)に対してこのイベントを送信しません。 |
+| <span id="billing_issue_detected"></span>billing_issue_detected | 請求の試み中に請求の問題が発生したとき（例：カードの残高不足）にトリガーされます。 |
+| <span id="subscription_refunded"></span>subscription_refunded | サブスクリプションが返金されたとき（例：Apple サポートによる）にトリガーされます。このイベントの収益プロパティには返金額（マイナス）が入ります。Stripe の一部返金、またはすでに終了した請求期間の Google Play 返金に対してはイベントが送信されません。[Apple グループ購入](apple-group-purchases#reconcile-seat-charges-and-refunds)では、期間途中で追加されたシートの返金は、個別のイベントなしで収益が調整されます。 |
+| <span id="non_subscription_purchase_refunded"></span>non_subscription_purchase_refunded | サブスクリプション以外の購入が返金されたときにトリガーされます。このイベントの収益プロパティには返金額（マイナス）が入ります。 |
+| <span id="access_level_updated"></span>access_level_updated | トランザクションまたはストア通知によってユーザーのアクセスレベルが変更された場合（例：購入、返金、付与、取り消し）にトリガーされます。有効期限の変化のみではイベントは送信されないため、アクセスの終了時期を知るには `expires_at` を参照してください。 |

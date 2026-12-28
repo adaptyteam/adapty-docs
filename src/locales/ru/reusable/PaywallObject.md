@@ -1,3 +1,4 @@
+
 Объект, содержащий информацию о пейволе.
 
 #### Свойства
@@ -32,7 +33,7 @@
       "base_plan_id": "B1",
       "offer": {
         "category": "promotional",
-        "type": "pay_up_front",
+        "type": "unknown",
         "id": "StoreOfferId"
       }
     }

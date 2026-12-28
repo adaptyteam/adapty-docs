@@ -1,0 +1,80 @@
+---
+title: "在 Kotlin Multiplatform SDK 中读取虚拟货币余额"
+description: "从 Kotlin Multiplatform 应用的 Adapty 用户画像中读取每位用户的虚拟货币余额，并在购买或消费后保持屏幕上的余额实时更新。"
+metadataTitle: "读取虚拟货币余额 | Kotlin Multiplatform SDK | Adapty 文档"
+---
+
+如果您的应用使用[虚拟货币](virtual-currencies)，每位用户的 Adapty 用户画像中都包含各货币的余额。如需在应用内显示余额（例如，在某个需要消耗积分的操作旁边），直接从用户画像中读取即可，无需调用您的后端接口。
+
+SDK 只负责读取余额。授予或消耗积分需由您的后端调用服务端 API 完成。
+
+:::tip
+用户在 iOS 上购买货币包后，可能在消费部分余额后向 Apple 申请退款。如需让 Apple 仅退还未消费的部分，请在 [Refund Saver](refund-saver#set-a-default-refund-preference) 中将 App Store 退款偏好设置为 **Grant a prorated refund**。
+:::
+
+## 开始之前 \{#before-you-start\}
+
+- 将您的应用更新至 Adapty Kotlin Multiplatform SDK 4.8.0 或更高版本。早期版本的 SDK 不支持读取余额。
+- [创建虚拟货币](create-virtual-currency)并将其关联到授予积分的产品。
+- 对登录用户进行[用户识别](kmp-identifying-users)。余额属于单个用户画像，因此匿名用户的余额只保留在他们获得该余额的设备上。请参阅[余额、用户画像与设备](virtual-currency-balance#balances-profiles-and-devices)。
+
+## 读取余额 \{#read-the-balance\}
+
+`profile.virtualCurrencies` 是一个以货币代码为键的映射。每个值的 `available` 属性表示用户可使用的积分数量：
+
+```kotlin showLineNumbers
+
+Adapty.getProfile().onSuccess { profile ->
+    val tokens = profile.virtualCurrencies["TOKENS"]?.available
+
+    if (tokens != null) {
+        // show the balance
+    } else {
+        // no balance in the profile yet: hide the balance or show a placeholder
+    }
+}.onError { error ->
+    // handle the error
+}
+```
+
+SDK 从 Adapty 获取的用户画像中列出了应用内的所有货币。若用户在某种货币上没有余额，该货币的 `available` 值为 0。在 SDK 获取用户画像之前（例如应用启动时处于离线状态），该映射可能为空。因此，将缺失的货币视为余额未知，而非 0。
+
+货币代码区分大小写。请严格按照 **Products** > **Virtual currency** 页面上显示的格式传入代码，例如 `TOKENS`。
+
+## 保持余额同步 \{#keep-the-balance-current\}
+
+用户画像中的余额会在以下时刻发生变化：
+
+- **购买后**：成功购买后返回的用户画像中已包含该次购买所授予的积分。如果 Adapty 无法立即验证购买，积分将在之后的用户画像中到达。
+- **其他任何变更后**：续订、退款、过期积分、后端的消耗与授予操作，以及在看板中手动调整的结果，都会在下次获取用户画像时同步到应用。应用处于打开状态时，SDK 大约每分钟从 Adapty 拉取一次用户画像。如需立即获取（例如后端消耗积分后），请调用 `getProfile`。
+
+要在每次 SDK 接收到用户画像时更新页面上的余额，请设置一个用户画像监听器。通过 `getProfile` 获取的用户画像同样会触发该监听器。设置监听器时不会立即收到当前用户画像，因此需要先调用一次 `getProfile` 来显示初始值：
+
+```kotlin showLineNumbers
+
+fun showTokens(profile: AdaptyProfile) {
+    val tokens = profile.virtualCurrencies["TOKENS"]?.available
+    // show the balance, or a placeholder when tokens is null
+}
+
+Adapty.setOnProfileUpdatedListener { profile ->
+    showTokens(profile)
+    // check access levels here too
+}
+
+Adapty.getProfile().onSuccess { profile ->
+    showTokens(profile)
+}.onError { error ->
+    // handle the error
+}
+```
+
+应用只有一个用户画像监听器：每次调用 `setOnProfileUpdatedListener` 都会替换之前的监听器。如果你的应用已经[监听订阅状态更新](kmp-listen-subscription-changes#listening-for-subscription-status-updates)，请在该监听器中读取余额。SDK 会在主线程调用监听器，因此监听器可以直接更新 UI。
+
+## 消耗余额 \{#spend-the-balance\}
+
+要消耗积分，请从您的后端调用服务端 API，具体方式请参阅[虚拟货币快速入门](virtual-currency-quickstart)。请根据服务端 API 的响应来判断消耗是否成功，而不要依赖应用内显示的余额。应用内的余额来自 SDK 最后一次收到的用户画像，因此可能落后于 Adapty 中的实际余额——例如应用处于离线状态或在后台运行时。API 响应始终是最新的：当用户余额不足时，API 会返回 `insufficient_balance` 错误并拒绝本次消耗请求。
+
+## 测试余额 \{#test-the-balance\}
+
+在 [App Store 沙盒](test-purchases-in-sandbox)或通过 [Google Play 测试账号](testing-on-android)测试货币类产品的购买。在 iOS 上，使用 Xcode 中的 StoreKit 配置文件进行购买不会产生积分，因此余额不会发生变化。

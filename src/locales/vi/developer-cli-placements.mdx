@@ -18,18 +18,22 @@ Liệt kê tất cả các [placement](placements) của một ứng dụng.
 adapty placements list --app <app-id>
 ```
 
-| Flag | Required | Description |
+| Flag | Bắt buộc | Mô tả |
 |---|---|---|
-| `--app` | Yes | App ID (UUID) |
-| `--type` | No | Chỉ liệt kê các placement thuộc loại này: `paywall`, `flow`, hoặc `onboarding` |
+| `--app` | Có | App ID (UUID) |
+| `--type` | Không | Chỉ liệt kê các placement thuộc loại này: `paywall`, `flow`, hoặc `onboarding` |
 
-Chấp nhận [pagination flags](developer-cli-reference#global-flags).
+Chấp nhận [các flag phân trang](developer-cli-reference#global-flags).
 
-Mỗi mục chứa `id`, `developer_id`, `title`, `is_active` và `type`. `is_active` là `true` nếu placement đang hoạt động và `false` nếu không hoạt động. `type` là loại nội dung của placement: `paywall`, `flow` hoặc `onboarding`. Trong `--json`, một placement không có type sẽ có `type: null`. Cờ `--type` và trường `type` yêu cầu CLI phiên bản 0.15.0 trở lên.
+Danh sách bao gồm cả các placement hiển thị lẫn ẩn. Với mỗi placement, lệnh trả về `id`, `developer_id`, `title`, `is_active`, `is_hidden`, và `type`.
+
+- `is_active` là `true` nếu placement đang hoạt động và `false` nếu placement không hoạt động.
+- `is_hidden` là `true` khi dashboard ẩn placement khỏi danh sách mặc định. Placement bị ẩn vẫn có thể đang hoạt động. Để thay đổi chế độ hiển thị, [ẩn hoặc khôi phục placement trong dashboard](placements#hide-or-restore-a-placement). CLI chỉ có thể đọc giá trị này.
+- `type` là loại nội dung của placement: `paywall`, `flow`, hoặc `onboarding`. Trong `--json`, một placement không có loại sẽ có `type: null`. Flag `--type` và trường `type` yêu cầu CLI phiên bản 0.15.0 trở lên.
 
 ### adapty placements get
 
-Lấy thông tin chi tiết của một [placement](placements) cụ thể.
+Lấy thông tin chi tiết cho một [placement](placements) cụ thể.
 
 ```bash
 adapty placements get --app <app-id> <placement-id>
@@ -43,7 +47,9 @@ adapty placements get --app <app-id> <placement-id>
 |---|---|---|
 | `--app` | Yes | App ID (UUID) |
 
-Phản hồi chứa `id`, `developer_id`, `title`, `is_active`, `type`, và mảng `audiences`. `is_active` là `true` cho placement đang hoạt động và `false` cho placement không hoạt động. Mỗi mục trong audiences chứa `content_type`, `segment_ids`, `priority`, và ID của nội dung tương ứng: `paywall_id` cho `paywall`, `flow_id` cho `flow`, hoặc `ab_test_id` và `ab_test_title` cho đối tượng chạy [A/B test](ab-tests). Đối tượng mặc định có `segment_ids: []` và giá trị priority cao nhất (được đánh giá sau cùng). Xem [Cấu trúc Audiences](#audiences-shape).
+Phản hồi bao gồm các trường giống như [`placements list`](#adapty-placements-list), bao gồm trạng thái kích hoạt (`is_active`) và khả năng hiển thị trên dashboard (`is_hidden`), cùng với một mảng `audiences`.
+
+Mỗi mục đối tượng chứa `content_type`, `segment_ids`, `priority` và ID của nội dung tương ứng: `paywall_id` cho `paywall`, `flow_id` cho `flow`, hoặc `ab_test_id` và `ab_test_title` cho đối tượng chạy [A/B test](ab-tests). Đối tượng mặc định có `segment_ids: []` và giá trị priority cao nhất (được đánh giá sau cùng). Xem [Cấu trúc Audiences](#audiences-shape).
 
 ### adapty placements create
 
@@ -64,18 +70,36 @@ adapty placements create --app <app-id> --title "Main" --developer-id "main" --a
 Chỉ truyền một trong hai tham số `--audiences` hoặc `--paywall-id`. Truyền cả hai hoặc không truyền tham số nào đều gây lỗi.
 
 :::warning
-`--paywall-id` đã bị deprecated và sẽ bị xóa. Khi được truyền vào, CLI sẽ in cảnh báo ra stderr và chuyển đổi giá trị thành một đối tượng mặc định. Hãy dùng `--audiences` cho các tác vụ tự động mới.
+`--paywall-id` đã bị deprecated và sẽ bị xóa. Khi được truyền vào, CLI sẽ in cảnh báo ra stderr và chuyển đổi giá trị thành một đối tượng mặc định. Hãy dùng `--audiences` cho các tác vụ tự động hóa mới.
 :::
+
+Giá trị của `--developer-id`:
+
+- Chỉ được chứa các ký tự A–Z, a–z, 0–9 và các ký tự `-`, `_`, `.`, và `~`.
+- Không được là `.` hoặc `..`.
+- Có thể dài tối đa 255 ký tự.
+
+CLI gửi giá trị đến Adapty chính xác như bạn truyền vào, vì vậy khoảng trắng ở đầu hoặc cuối cũng khiến giá trị không hợp lệ. Với giá trị không hợp lệ, Adapty từ chối yêu cầu với mã lỗi `placement_developer_id_invalid` và không tạo placement nào. Lệnh sẽ in thông báo của Adapty:
+
+```text
+Placement ID can contain only A–Z, a–z, 0–9, and the characters - _ . ~, can't be "." or "..", and can't be longer than 255 characters.
+```
+
+Các placement cũ có thể có developer ID không hợp lệ. Một placement mới không thể sử dụng ID đó, kể cả khi một placement đã bị xóa trước đó đã dùng ID đó. Để thay thế một placement cũ có ID không hợp lệ, hãy tạo một placement mới với ID hợp lệ, sau đó cập nhật placement ID trong code của ứng dụng. Phát hành phiên bản ứng dụng mới và giữ placement cũ hoạt động trong khi các phiên bản ứng dụng cũ hơn vẫn còn gọi đến nó.
 
 ### adapty placements update
 
-Thay thế tất cả các trường của một [placement](placements) hiện có.
+Cập nhật một [placement](placements) đã tồn tại.
 
 ```bash
 adapty placements update --app <app-id> <placement-id> --title "Main" --developer-id "main" --audiences '[{"content_type":"paywall","segment_ids":[],"paywall_id":"<paywall-id>","priority":0}]'
 ```
 
-Lệnh này thay thế toàn bộ các trường của placement, bao gồm cả danh sách đối tượng đầy đủ.
+Lệnh này thay thế tiêu đề và toàn bộ danh sách đối tượng của placement.
+
+Nếu bạn gán một A/B test mới cho một placement đang bị ẩn, Adapty sẽ từ chối cập nhật với lỗi `placement_is_hidden`. [Khôi phục placement](placements#hide-or-restore-a-placement) và thử lại. Bạn vẫn có thể giữ nguyên một test đang chạy trên cùng một đối tượng trong khi placement bị ẩn.
+
+Với `--developer-id`, hãy truyền `developer_id` hiện tại của placement chính xác như kết quả trả về từ [`placements get`](#adapty-placements-get). Bạn không thể thay đổi ID bằng lệnh này. Lệnh này chấp nhận ID cũ ngay cả khi ID đó không đáp ứng [yêu cầu cho ID mới](#adapty-placements-create).
 
 | Đối số | Mô tả |
 |---|---|
@@ -83,11 +107,11 @@ Lệnh này thay thế toàn bộ các trường của placement, bao gồm cả
 
 | Flag | Bắt buộc | Mô tả |
 |---|---|---|
-| `--app` | Có | App ID (UUID) |
+| `--app` | Có | ID ứng dụng (UUID) |
 | `--title` | Có | Tiêu đề placement |
-| `--developer-id` | Có | Chuỗi định danh dùng trong code ứng dụng để gọi [placement](placements) này |
-| `--audiences` | Một trong hai | Mảng JSON các mục đối tượng, mỗi mục có `content_type` tường minh. Xem [Định dạng Audiences](#audiences-shape) |
-| `--paywall-id` | Một trong hai | **Không còn được hỗ trợ.** ID [Paywall](paywalls) (UUID). Thay thế tất cả đối tượng bằng một đối tượng mặc định duy nhất |
+| `--developer-id` | Có | Chuỗi định danh dùng trong code ứng dụng để yêu cầu [placement](placements) này |
+| `--audiences` | Một trong hai | Mảng JSON gồm các mục đối tượng, mỗi mục có `content_type` tường minh. Xem [Định dạng Audiences](#audiences-shape) |
+| `--paywall-id` | Một trong hai | **Đã lỗi thời.** ID [Paywall](paywalls) (UUID). Thay thế toàn bộ đối tượng bằng một đối tượng mặc định duy nhất |
 
 :::warning
 Truyền `--paywall-id` sẽ ghi đè tất cả các đối tượng trên placement. Các đối tượng dành riêng cho phân khúc sẽ bị xóa. Để giữ lại chúng, hãy dùng `--audiences` và đưa vào tất cả các mục bạn muốn giữ.
@@ -113,9 +137,9 @@ Một placement phải có đúng một đối tượng mặc định.
 `placements update` thay thế toàn bộ danh sách đối tượng, bao gồm cả các đối tượng đang chạy A/B test. Để giữ nguyên một test đang chạy, hãy sao chép mục đó từ `placements get` vào `--audiences` mà không thay đổi gì, với cùng `ab_test_id` và `segment_ids`. Nếu bạn ghi đè mà xóa hoặc thay thế mục đó, test sẽ dừng lại mà không có người thắng. Nếu bạn chuyển mục đó sang các phân khúc khác, test sẽ bắt đầu lại, và nếu có `ab_test_id` trên một đối tượng khác thì test sẽ chạy ở đó. Nếu bạn chỉ thay đổi thứ tự ưu tiên, test sẽ tiếp tục chạy bình thường. CLI sẽ không cảnh báo bạn về các trường hợp này.
 :::
 
-Các mục A/B test liên placement (`cross_ab_test`, `flow_cross_ab_test`) là chỉ đọc. API bỏ qua chúng khi ghi và giữ nguyên dữ liệu đã lưu.
+Các mục A/B test đa placement (`cross_ab_test`, `flow_cross_ab_test`) chỉ được đọc. API sẽ bỏ qua chúng khi ghi và giữ nguyên dữ liệu đã lưu. Để xem mỗi biến thể của test hiển thị gì, hãy truyền `ab_test_id` của mục đó vào [`adapty cross-ab-tests get`](developer-cli-ab-tests#read-crossplacement-tests).
 
-Loại nội dung của một placement được cố định khi bạn tạo, vì vậy `placements update` không thể chuyển một paywall placement sang flow hoặc ngược lại. Hãy phục vụ flow từ một placement riêng — xem [Tạo một placement mới cho flow của bạn](migrate-to-flows#create-a-new-placement-for-your-flow).
+Loại nội dung của một placement được cố định khi bạn tạo nó, do đó `placements update` không thể chuyển đổi một paywall placement sang flow hoặc ngược lại. Hãy phục vụ flow từ một placement riêng của nó — xem [Tạo placement mới cho flow của bạn](migrate-to-flows#create-a-new-placement-for-your-flow).
 
 CLI kiểm tra từng mục trước khi gửi yêu cầu. Một mục thiếu hoặc có `content_type` không xác định, hoặc thiếu ID mà `content_type` yêu cầu, sẽ thoát với mã 2 và không gửi gì cả. Với `content_type` mà CLI không nhận ra, CLI in ra `this CLI does not know this audience kind; update the CLI`. Nếu mục đó đến từ lệnh `placements get`, hãy cập nhật CLI thay vì xóa mục đó: mục đó có thể là một A/B test đang chạy.
 
@@ -266,14 +290,46 @@ adapty placements metrics get --app <app-id> <placement-id> --type flow --based-
   --date-from 2026-09-01 --date-to 2026-10-21 --date-type purchase_date --depth 2
 ```
 
-Để đọc từng nhánh của A/B test trên một paywall placement, hãy tách cây theo paywall. Dưới mỗi paywall, dòng của A/B test chứa số liệu của nhánh đó:
+Để đọc từng biến thể của A/B test trên một paywall placement, hãy tách cây theo paywall. Dưới mỗi paywall, dòng của A/B test chứa các số liệu của biến thể đó:
 
 ```bash
 adapty placements metrics get --app <app-id> <placement-id> --type paywall --based-on paywall \
   --date-from 2026-09-01 --date-to 2026-10-21 --date-type purchase_date --depth 3
 ```
 
-Tổng của toàn bộ A/B test được hiển thị trên dòng riêng trong cây `--based-on audience`. Tổng này đếm mỗi người dùng một lần, do đó có thể thấp hơn tổng của các nhánh: một người dùng đã xem cả hai nhánh sẽ được tính trong từng nhánh.
+Để xem tổng số của toàn bộ A/B test, hãy phân tách cây theo đối tượng (`--based-on audience`) và đọc dòng của A/B test. Số lượng người dùng trên dòng đó, chẳng hạn như `unique_profiles_views`, có thể thấp hơn tổng của các biến thể. Một người dùng đã xem cả hai biến thể sẽ được tính trong từng biến thể, nhưng chỉ được tính một lần trong tổng số.
+
+#### P2BB và P2BB dự đoán của các biến thể A/B test \{#p2bb-and-predicted-p2bb-of-ab-test-variants\}
+
+Để xem P2BB của các biến thể A/B test, hãy thêm `--json` vào `placements metrics get`. Với mỗi biến thể, đầu ra sẽ có các giá trị sau, tùy thuộc vào loại test:
+
+| Giá trị | Thuộc tính | Mã lý do | Kiểm tra |
+|---|---|---|---|
+| Trọng số | `weight` | None | Tất cả |
+| [Xác suất tốt nhất](results-and-metrics#probability-to-be-best) (P2BB) | `probability` | `probability_reason` | Flow test và paywall test [crossplacement](ab-test-types) |
+| Doanh thu trên 1K người xem | `average_per_1000` | None | Flow test và paywall test crossplacement |
+| Điểm cuối của khoảng dự đoán | `low_boundary`, `upper_boundary` | None | Flow test và paywall test crossplacement |
+| p-value | `p_value` | `p_value_reason` | Flow test |
+| P2BB dự đoán | `predicted_probability` | `predicted_probability_reason` | Paywall test crossplacement |
+
+Đầu ra mặc định và `--csv` không hiển thị các giá trị này.
+
+Trong số các giá trị đó, một biến thể của A/B test paywall thông thường chỉ có trọng số (weight). Để xem P2BB của biến thể, hãy dùng [`ab-tests metrics total`](developer-cli-ab-tests#ab-tests-metrics-total).
+
+P2BB, p-value hoặc predicted P2BB rỗng sẽ là `null`, không bao giờ là `0`, và mã lý do sẽ giải thích nguyên nhân. Khi một giá trị không rỗng, mã lý do của nó là `null`. Một flow chạy không có A/B test sẽ có `null` ở `weight`, `probability` và `p_value`, không kèm mã lý do: vì không có biến thể nào khác để so sánh.
+
+Để biết mã P2BB và p-value, xem [Tại sao một giá trị bị trống](developer-cli-ab-tests#why-a-value-is-empty).
+
+| Mã P2BB dự đoán | Lý do P2BB dự đoán trống |
+|---|---|
+| `nothing_to_compare` | Không có biến thể nào trong test có P2BB, vì vậy không có gì để dự đoán. |
+| `trials_active` | Hơn 20% các lần dùng thử trong test vẫn còn đang hoạt động. |
+| `no_purchases` | Test không có lượt mua nào để dự đoán. |
+| `arm_without_purchases` | Test có dự đoán, nhưng biến thể này không có lượt mua nào. |
+| `not_certain` | Dự đoán không đáp ứng [tiêu chí chắc chắn](predictions-in-ab-tests#model-accuracy-and-certainty). |
+| `unavailable` | Adapty không thể lấy được dự đoán. Vui lòng thử lại sau. |
+
+Adapty can add codes. Make your scripts accept codes that aren't in this table.
 
 ## Phân khúc \{#segments\}
 

@@ -32,6 +32,13 @@ checked-out branch, which can be stale or task-specific.
 ## ios
 source: `ios-sdk`
 
+**Version (2026-12-14):** latest tag `4.6.1`; in flight `origin/release/4.8.0` (tip `b12dbb78`). There is no
+4.7 on iOS: the version goes from `4.7.0-SNAPSHOT` straight to `4.8.0`. 4.8 adds virtual currency balances on
+the profile, `Adapty.profileUpdates`, `getServerRefundSaverSettings()`, the `AdaptyRefundPreference` struct with
+`.grantProrated`, and a flow `startPayload` (not documented: customers can't write flow scripts yet). It also
+adds `VC_<CODE>` balance tags in flows (not documented: the builder can't insert them yet). Both decisions are
+the docs owner's, 2026-12-14. No migration guide: the struct change is noted in `ios-refund-saver`.
+
 **Version (2026-12-02):** latest release `4.6.0` (GitHub releases, published 2026-12-02); `origin/release/4.6.0`
 is the release branch. The paragraph below is the 2026-08 state, kept for its 4.1 notes.
 
@@ -51,7 +58,14 @@ treat the scope as carried-over context, not freshly confirmed.
 ## android
 source: `android-sdk`
 
-**Version:** GA v4, tag `4.0.1` (established: `git describe --tags --long origin/master` →
+**Version (2026-12-16):** latest release `4.6.0` (2026-12-03). Android 4.8.0 is not on the public repo yet;
+the docs were drafted from its unreleased release branch, which adds `AdaptyProfile.virtualCurrencies`
+(`ImmutableMap<String, AdaptyVirtualCurrencyBalance>`, `available: Long`, empty when the profile carries
+no balances), the flow `startPayload` and `VC_<CODE>` flow tags (both not documented, same decision as
+iOS). Android has no Refund Saver SDK methods, so no Refund Saver page. Verify the API names against the
+public repo once 4.8.0 is published.
+
+**Version (2026-08):** GA v4, tag `4.0.1` (established: `git describe --tags --long origin/master` →
 `4.0.1-0-g30ef638`, i.e. `origin/master` tip *is* the `4.0.1` tag). **In flight:** nothing — no
 `release/4.1.*` branch, and no branch matching `4.1` or `attribution` exists on the remote as of
 2026-08-06 (checked with `git ls-remote --heads origin`). Android is behind iOS in starting the 4.1
@@ -71,7 +85,13 @@ version facts off this working tree, use `origin/master`.
 source: `rn-sdk` for the wrapper/bridge layer; **`jscore` for the public API** — this is the platform
 the mill's `jscore` rule exists for.
 
-**Version:** GA v4, tag `v4.0.1` on `origin/master` (established: `git describe --tags --long
+**Version (2026-12-16):** latest release `v4.6.0`; in flight `origin/release/4.8.0` (tip `dcbcb30`, pins
+`@adapty/core` `4.8.0-dev.24889eb`, native iOS `4.8.0`, but native Android BOM still `4.6.0`). No 4.7. 4.8 adds
+`profile.virtualCurrencies`, `getServerRefundSaverSettings()` (iOS only; `null` on Android),
+`RefundPreference.GrantProrated` with an open string type, and the flow `startPayload` (not documented, same
+decision as iOS). No migration guide. Rollout: `sdk-48-vc-balances-refund-saver`.
+
+**Version (2026-08):** GA v4, tag `v4.0.1` on `origin/master` (established: `git describe --tags --long
 origin/master` → `v4.0.1-0-g616c7db`). **In flight:** nothing — no `release/4.1.*` branch found on the
 remote.
 
@@ -88,6 +108,23 @@ remote.
 
 ## flutter
 source: `flutter-sdk`
+
+**Version (2026-12-18):** `4.8.0` is tagged (`3c8e41a1`, on `master`), with native iOS `4.8.0` and Android BOM
+`4.8.1` (`android/build.gradle`, CHANGELOG "Native dependencies"). Between the docs' tip `71081e22` and the
+tag, only docstrings, the changelog and the version numbers changed besides the BOM (`git diff 71081e22 4.8.0`).
+The tag's changelog states the `VC_` custom-tag reservation with no platform prefix, so it isn't iOS-only
+as the 2026-12-17 paragraph says; still not documented.
+
+**Version (2026-12-17):** latest release `4.6.1`. **In flight:** `4.8.0` on `feat/sdk-4.8` (no
+`release/4.8.0` yet; tip `71081e22`), native iOS `4.8.0` and Android BOM `4.8.0` (`android/build.gradle`), so
+Android fills `virtualCurrencies` too; the docs cover both platforms. On 2026-12-16 the branch was still on BOM
+`4.6.0` (tip `ddb7763`). The release waited for native Android 4.8.1, which fixes a 4.8.0 crash on Android 5–6
+(reviewer feedback, 2026-12-17). 4.8 adds `profile.virtualCurrencies`,
+`getServerRefundSaverSettings()` (iOS only, `null` on Android), `AdaptyRefundPreference.grantProrated`, and
+breaks `AdaptyRefundPreference` from an enum into a class. Like iOS, the break is a `:::note` in
+`flutter-refund-saver`, not a migration guide (docs owner, 2026-12-16). Not documented, same decisions as iOS: `startPayload` and the
+`VC_` tags, including the changelog's breaking note that `VC_` custom tags are now reserved on iOS (docs owner,
+2026-12-16: not worth a line).
 
 **Version (2026-12-03):** latest release `4.4.1`. **In flight:** `4.6.0` on `feat/sdk-4.6` (PR #234, base
 `dev`), built on the native 4.5.0 bridge; the release moves to the native 4.6.0 SDKs. There is no Flutter
@@ -115,7 +152,14 @@ integration, by branch name; scope not independently confirmed from a diff in th
 ## unity
 source: `unity-sdk`
 
-**Version:** v3 GA on `origin/main` (reachable tag `3.17.0`, established via `git describe --tags
+**Version (2026-12-22):** latest release 4.6.0 (2026-12-14); 4.8.0 is in flight on
+`feature/sdk-4.8-update` (tip `19ccad49`, base `dev`, unreleased), on native iOS `4.8.0` and Android SDK `4.8.0`
+(AdaptyUI `4.8.1`). No 4.7. 4.8 adds `AdaptyProfile.VirtualCurrencies`, `Adapty.GetServerRefundSaverSettings`
+(iOS only; `null` on Android), `AdaptyRefundPreference.GrantProrated`, and the flow `SetStartPayload` (not
+documented, same decision as iOS). The one break: `AdaptyRefundPreference` is a sealed class, not an enum.
+Rollout: `sdk-48-vc-balances-refund-saver`.
+
+**Version (2026-08):** v3 GA on `origin/main` (reachable tag `3.17.0`, established via `git describe --tags
 --long origin/main` → `3.17.0-1-geef2c09`). v4 is **beta only** — tag `4.0.0-beta.1` exists on
 `origin/release/4.0.0`, not yet merged to `main`.
 
@@ -131,7 +175,19 @@ source: `unity-sdk`
 ## kmp
 source: `kmp-sdk`
 
-**Version:** v3 GA on `origin/main` (reachable tag `3.17.0`). v4 is **beta only** — tag
+**Version (2026-12-24):** latest release 4.8.0 (2026-12-24, tag `4.8.0`), on native iOS `4.8.0` and Android BOM
+`4.8.1`. The previous release is 4.6.0 (2026-12-15). No 4.7. 4.8 adds
+`AdaptyProfile.virtualCurrencies`, `Adapty.getServerRefundSaverSettings` (iOS only),
+`AdaptyRefundPreference.GRANT_PRORATED`, and `startPayload` on `createFlowView`, `createNativeFlowView` and
+`AdaptyUIFlowPlatformView` (documented in `kmp-flow-start-screen` and `kmp-flow-custom-tags`). On Android the three Refund Saver methods
+return an error with `AdaptyErrorCode.DEVELOPER_ERROR`; the other wrappers complete quietly there.
+The one compile break is in Swift: Kotlin default values don't reach Swift, so `createFlowView` and
+`createNativeFlowView` calls fail without `startPayload` (type-checked against the 4.8.0 iOS framework, 2026-12-23).
+In Kotlin, `AdaptyIosRefundPreference` still compiles, with a deprecation warning. Every new parameter on those two
+methods breaks Swift callers the same way: update the Swift example in `kmp-present-paywalls` each time.
+Rollout: `sdk-48-vc-balances-refund-saver`.
+
+**Version (2026-08):** v3 GA on `origin/main` (reachable tag `3.17.0`). v4 is **beta only** — tag
 `4.0.1-beta.1` (dated 2026-08-05) on `origin/release/4.0.0`, 8 commits ahead of the local clone's
 checked-out branch.
 
@@ -147,7 +203,16 @@ checked-out branch.
 source: `capacitor-sdk` for the wrapper/bridge layer; **`jscore` for the public API**, same rule as
 `react-native`.
 
-**Version:** v3 GA (tag `v3.17.1`) on `origin/master`. v4 is **unreleased** — no v4 tag exists in this
+**Version (2026-12-17):** latest release `v4.7.0` (pins `@adapty/core` `4.6.0`); in flight `origin/release/4.8.0`
+(tip `42b3de82`, unreleased; pins `@adapty/core` `4.8.0`, native iOS `4.8.0` via SPM, Android BOM `4.8.1`).
+4.8 adds the same public API as React Native 4.8, because both come from `jscore`: `profile.virtualCurrencies`,
+`getServerRefundSaverSettings()` (iOS only; `null` on Android), and `RefundPreference.GrantProrated` with an open
+string type. Arguments are options objects (`updateRefundPreference({ refundPreference })`), and `addListener`
+returns a promise of a handle and passes `{ profile }`. The native iOS bridge sends events with
+`retainUntilConsumed: true`; Android doesn't retain them. No migration guide. Rollout:
+`sdk-48-vc-balances-refund-saver`.
+
+**Version (2026-08):** v3 GA (tag `v3.17.1`) on `origin/master`. v4 is **unreleased** — no v4 tag exists in this
 repo at all (checked the full tag list, not just the recent ones). In flight on `origin/release/4.0.0`
 and a newer `origin/release/4.0.1-beta.1`.
 

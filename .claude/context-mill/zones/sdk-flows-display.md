@@ -11,6 +11,17 @@ The "Flows & paywalls" category of each platform SDK — the app code that prese
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| Flow & Paywall Builder > Other builder labels | builder | — | android-system-permissions, capacitor-handle-permissions, capacitor-handling-events, capacitor-present-flows-in-observer-mode (+10) | flow-design, flow-logic, migration-from-competitors | 0 |
+| Flow & Paywall Builder > Interactions tab | builder | — | android-handle-permissions, android-system-permissions, capacitor-handle-permissions, flutter-handle-permissions (+5) | flow-design, flow-logic, getting-started, paywalls-legacy | 0 |
+| Flow & Paywall Builder > Variables | builder | — | android-stripe-payment-sheet, flutter-stripe-payment-sheet, ios-stripe-payment-sheet, react-native-stripe-payment-sheet | flow-design, flow-logic | 0 |
+| Flow & Paywall Builder > Settings that elements share | builder | — | capacitor-handle-paywall-actions, flutter-handle-paywall-actions | apple-platform, flow-design, flow-logic | 0 |
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 Four classes of claim, four different places to read.
@@ -109,6 +120,25 @@ element's context can send a message too. But the flow script that the builder c
 events (builder and transformer code, 2026-11-17). The docs don't mention `sendAppMessage`, on purpose.
 The callback has no return channel except React Native/Capacitor's `EventHandlerResult` boolean, which
 only closes the view (`jscore` `src/ui-builder/types.ts:27`).
+
+**Added 2026-12-22, seen on the iOS simulator and the Android emulator; builder change in production
+since 2026-12-23:** `flow_screen_showed` gains a `screen_name` param, the
+screen name from the builder's **Screens** panel (the same value the flow config keeps as the screen's
+name). The builder compiles it into every screen's event whatever **Send screen shown events** is;
+that setting governs only the `adapty_screen_shown` custom action. No SDK change: every first-v4 tag
+forwards extra params to the callback (iOS 4.0.0 `AdaptyUIStateActionHandler.swift:434-437`, Android
+4.0.0 `FlowReducer.kt:354-368`). A flow version published before the builder change sends the event
+without it. Adapty's own flow metrics keep grouping screen rows by screen ID, so the docs tell readers
+to key funnels on `instanceId` and treat `screen_name` as a label (a rename changes it). The value is
+the same normalized name that the `adapty_screen_shown` action sends and that the app passes as
+`screen_name` to open a flow on a screen, so the docs let an app resume from the last
+`flow_screen_showed` with **Send screen shown events** off. The 7 screen-views samples read it. Checked in
+host apps on iOS SDK 4.8.0 and Android SDK 4.8.1 and 4.0.0, with the setting on and off.
+
+**Corrected 2026-12-22** (section 2a said that each SDK forwards the map untouched): from 4.4.0, iOS and
+Android remove `isBackendEvent` and `isCustomerEvent` before the callback of the app gets the map (iOS
+`AdaptyUIActionHandler.swift`, Android `FlowReducer.kt`, `analyticsRoutingFlags`). iOS 4.3.2 and Android
+4.3.4 still pass both flags.
 
 **3. Everything the SDK does not own** — which in this zone is most of the interesting behaviour,
 because the flow is dashboard-authored data that the SDK only renders. Adapty's backend owns
@@ -313,6 +343,7 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | android-system-permissions |  | android-system-permissions |  |  |  |  |  |
 | flow-input | ios-flow-input | android-flow-input | react-native-flow-input | flutter-flow-input | unity-flow-input | kmp-flow-input | capacitor-flow-input |
 | flow-screen-views | ios-flow-screen-views | android-flow-screen-views | react-native-flow-screen-views | flutter-flow-screen-views | unity-flow-screen-views | kmp-flow-screen-views | capacitor-flow-screen-views |
+| flow-start-screen | ios-flow-start-screen | android-flow-start-screen | react-native-flow-start-screen | flutter-flow-start-screen |  | kmp-flow-start-screen | capacitor-flow-start-screen |
 | get-pb-paywalls | get-pb-paywalls | android-get-pb-paywalls | react-native-get-pb-paywalls | flutter-get-pb-paywalls | unity-get-pb-paywalls | kmp-get-pb-paywalls | capacitor-get-pb-paywalls |
 | handle-paywall-actions | handle-paywall-actions | android-handle-paywall-actions | react-native-handle-paywall-actions | flutter-handle-paywall-actions | unity-handle-paywall-actions | kmp-handle-paywall-actions | capacitor-handle-paywall-actions |
 | handle-permissions | ios-handle-permissions | android-handle-permissions | react-native-handle-permissions | flutter-handle-permissions | unity-handle-permissions | kmp-handle-permissions | capacitor-handle-permissions |
@@ -336,25 +367,27 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 |---|---|---|---|---|
 | android-flow-input | — | dev | 10 | android |
 | android-flow-screen-views | — | dev | 4 | android |
+| android-flow-start-screen | how-to | dev | 7 | android |
 | android-get-pb-paywalls | — | dev | 9 | android |
-| android-handle-paywall-actions | — | dev | 8 | android |
+| android-handle-paywall-actions | — | dev | 9 | android |
 | android-handle-permissions | — | dev | 16 | android |
 | android-handling-events | — | dev | 9 | android |
 | android-localizations-and-locale-codes | — | dev | 17 | android |
 | android-paywalls | entry | dev | 4 | android |
-| android-present-paywalls | — | dev | 8 | android |
+| android-present-paywalls | — | dev | 9 | android |
 | android-stripe-payment-sheet | — | dev | 10 | android |
 | android-system-permissions | reference | dev | 28 | android |
 | android-troubleshoot-paywall-builder | — | dev | 3 | android |
 | android-use-fallback-paywalls | — | dev | 1 | android |
-| android-web-paywall | — | dev | 2 | android |
+| android-web-paywall | — | dev | 3 | android |
 | capacitor-flow-input | — | dev | 10 | capacitor |
 | capacitor-flow-screen-views | — | dev | 4 | capacitor |
+| capacitor-flow-start-screen | how-to | dev | 7 | capacitor |
 | capacitor-get-pb-paywalls | — | dev | 9 | capacitor |
 | capacitor-handle-paywall-actions | — | dev | 8 | capacitor |
 | capacitor-handle-permissions | — | dev | 16 | capacitor |
 | capacitor-handling-events | — | dev | 6 | capacitor |
-| capacitor-localizations-and-locale-codes | — | dev | 11 | capacitor |
+| capacitor-localizations-and-locale-codes | — | dev | 17 | capacitor |
 | capacitor-paywalls | entry | dev | 4 | capacitor |
 | capacitor-present-flows-in-observer-mode | — | dev | 2 | capacitor |
 | capacitor-present-paywalls | — | dev | 9 | capacitor |
@@ -362,53 +395,57 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | capacitor-web-paywall | — | dev | 3 | capacitor |
 | flutter-flow-input | — | dev | 10 | flutter |
 | flutter-flow-screen-views | — | dev | 4 | flutter |
+| flutter-flow-start-screen | how-to | dev | 7 | flutter |
 | flutter-get-pb-paywalls | — | dev | 11 | flutter |
 | flutter-handle-paywall-actions | — | dev | 9 | flutter |
 | flutter-handle-permissions | — | dev | 19 | flutter |
 | flutter-handling-events | — | dev | 9 | flutter |
-| flutter-localizations-and-locale-codes | — | dev | 11 | flutter |
+| flutter-localizations-and-locale-codes | — | dev | 17 | flutter |
 | flutter-paywalls | entry | dev | 4 | flutter |
 | flutter-present-flows-in-observer-mode | — | dev | 2 | flutter |
-| flutter-present-paywalls | — | dev | 10 | flutter |
+| flutter-present-paywalls | — | dev | 11 | flutter |
 | flutter-stripe-payment-sheet | — | dev | 11 | flutter |
 | flutter-troubleshoot-paywall-builder | — | dev | 3 | flutter |
 | flutter-use-fallback-paywalls | — | dev | 1 | flutter |
-| flutter-web-paywall | — | dev | 1 | flutter |
+| flutter-web-paywall | — | dev | 2 | flutter |
 | get-pb-paywalls | — | dev | 11 | ios |
 | handle-paywall-actions | — | dev | 8 | ios |
 | ios-flow-input | — | dev | 11 | ios |
 | ios-flow-screen-views | — | dev | 4 | ios |
+| ios-flow-start-screen | how-to | dev | 7 | ios |
 | ios-handle-permissions | — | dev | 15 | ios |
 | ios-handling-events | — | dev | 16 | ios |
 | ios-paywalls | entry | dev | 4 | ios |
 | ios-present-paywall-builder-paywalls-in-observer-mode | — | dev | 2 | ios |
-| ios-present-paywalls | — | dev | 8 | ios |
+| ios-present-paywalls | — | dev | 9 | ios |
 | ios-stripe-payment-sheet | — | dev | 11 | ios |
 | ios-system-permissions | reference | dev | 33 | ios |
 | ios-troubleshoot-paywall-builder | — | dev | 3 | ios |
 | ios-use-fallback-paywalls | — | dev | 1 | ios |
-| ios-web-paywall | — | dev | 4 | ios |
+| ios-web-paywall | — | dev | 5 | ios |
 | kmp-flow-input | — | dev | 10 | kmp |
 | kmp-flow-screen-views | — | dev | 4 | kmp |
+| kmp-flow-start-screen | how-to | dev | 7 | kmp |
 | kmp-get-pb-paywalls | — | dev | 9 | kmp |
 | kmp-handle-paywall-actions | — | dev | 12 | kmp |
 | kmp-handle-permissions | — | dev | 17 | kmp |
 | kmp-handling-events | — | dev | 16 | kmp |
-| kmp-localizations-and-locale-codes | — | dev | 11 | kmp |
+| kmp-localizations-and-locale-codes | — | dev | 17 | kmp |
 | kmp-paywalls | entry | dev | 4 | kmp |
 | kmp-present-flows-in-observer-mode | — | dev | 2 | kmp |
-| kmp-present-paywalls | — | dev | 16 | kmp |
+| kmp-present-paywalls | — | dev | 17 | kmp |
 | kmp-troubleshoot-paywall-builder | — | dev | 2 | kmp |
 | kmp-use-fallback-paywalls | — | dev | 1 | kmp |
-| kmp-web-paywalls | — | dev | 2 | kmp |
+| kmp-web-paywalls | — | dev | 3 | kmp |
 | localizations-and-locale-codes | — | dev | 17 | ios |
 | react-native-flow-input | — | dev | 10 | react-native |
 | react-native-flow-screen-views | — | dev | 4 | react-native |
+| react-native-flow-start-screen | how-to | dev | 7 | react-native |
 | react-native-get-pb-paywalls | — | dev | 9 | react-native |
 | react-native-handle-paywall-actions | — | dev | 8 | react-native |
 | react-native-handle-permissions | — | dev | 17 | react-native |
 | react-native-handling-events-1 | — | dev | 6 | react-native |
-| react-native-localizations-and-locale-codes | — | dev | 11 | react-native |
+| react-native-localizations-and-locale-codes | — | dev | 17 | react-native |
 | react-native-paywalls | entry | dev | 4 | react-native |
 | react-native-present-flows-in-observer-mode | — | dev | 3 | react-native |
 | react-native-present-paywalls | — | dev | 16 | react-native |
@@ -417,20 +454,20 @@ Only the delta from `scope.md`; its corpus-wide rules are not restated.
 | react-native-use-fallback-paywalls | entry | dev | 0 | react-native |
 | react-native-use-fallback-paywalls-expo | — | dev | 2 | react-native |
 | react-native-use-fallback-paywalls-pure | — | dev | 4 | react-native |
-| react-native-web-paywall | — | dev | 2 | react-native |
+| react-native-web-paywall | — | dev | 3 | react-native |
 | unity-flow-input | — | dev | 10 | unity |
 | unity-flow-screen-views | — | dev | 4 | unity |
 | unity-get-pb-paywalls | — | dev | 11 | unity |
 | unity-handle-paywall-actions | — | dev | 11 | unity |
 | unity-handle-permissions | — | dev | 18 | unity |
 | unity-handling-events | — | dev | 8 | unity |
-| unity-localizations-and-locale-codes | — | dev | 12 | unity |
+| unity-localizations-and-locale-codes | — | dev | 17 | unity |
 | unity-paywalls | entry | dev | 4 | unity |
 | unity-present-flows-in-observer-mode | — | dev | 2 | unity |
 | unity-present-paywalls | — | dev | 6 | unity |
 | unity-troubleshoot-paywall-builder | — | dev | 3 | unity |
 | unity-use-fallback-paywalls | — | dev | 1 | unity |
-| unity-web-paywalls | — | dev | 2 | unity |
+| unity-web-paywalls | — | dev | 3 | unity |
 <!-- /mill:auto -->
 ## Reader jobs
 
@@ -547,7 +584,7 @@ and are deliberately not repeated here.
 | "paywall doesn't show on device", "blank paywall", "view configuration fetch fails" | `troubleshoot-paywall-builder`. Almost always the **Show on device** toggle or a missing view configuration — check `hasViewConfiguration` before anything else. |
 | "impressions doubled", "analytics counted twice", "view count inflated" | `troubleshoot-paywall-builder`. The cause is a manual `logShowFlow`/`logShowPaywall` call for a paywall from the old Paywall Builder, whose views the SDK already reports. |
 | "button does nothing", "close button won't dismiss", "login button", "terms of use link" | `handle-paywall-actions`. All builder buttons arrive as one action callback keyed by a custom action ID. On iOS, an implementation of `flowController(_:didPerform:)` replaces the default handling of every action, so one without `.close` and `.openURL` cases leaves the close button and links dead. A `.custom` action never closes the flow (AdaptySDK-iOS 4.4.0 `Sources.AdaptyUI/AdaptyUI+DefaultConfiguration.swift`; 2026-11-18). |
-| "Android back button doesn't close the paywall" | `handle-paywall-actions` — a distinct case from the close button, and Android-only. |
+| "Android back button doesn't close the paywall" | `handle-paywall-actions` — a distinct case from the close button, and Android-only. Since 2026-12-13 `android-handle-paywall-actions` has *Handle the system back button*: by default back closes an open bottom sheet or date picker and otherwise does nothing; to let it close the flow, override `onBackPressed` and return `false`. The iOS counterpart, "swipe down doesn't close the flow", is the `fullScreen` row of the `present-paywalls` family: a page sheet closes with a swipe down, a full-screen flow doesn't. |
 | Either of the two rows above **but the ticket says "after we upgraded"** | Check `sdk-migrations` first, then come back. v4 changed two defaults without breaking the build: the system back press is now consumed, and the default purchase handler no longer dismisses the view. A handler that "stopped being called" after an upgrade is a migration symptom, not a wiring mistake — and on iOS and Android that content is prose inside the guide's `## Handling events`, not a named section. |
 | "purchase callback never fires", "restore failed", "paywall stays open after purchase" | `handling-events`. In v4 the view no longer auto-dismisses after a purchase; a missing required observer method is the other usual cause (it surfaces as a compile error). |
 | "the flow closed after the user cancelled", "a cancelled purchase ran our success code", "Ask to Buy closed the paywall" | `handling-events`. On iOS, `didFinishPurchase` fires for `.success`, `.userCancelled`, and `.pending`, so the handler checks `purchaseResult` (for example, `isPurchaseSuccess`) before it closes the flow or acts on a purchase (2026-11-18; see What we document). |
@@ -577,6 +614,13 @@ and are deliberately not repeated here.
 | "date picker value is 6.45E11", "picker gives a Double on Android" | `flow-input`, the Android / Flutter / KMP code comments. Not a doc bug: the Android listener receives JSON numbers as `Double` before SDK 4.3.0, and whole numbers as `Long` from 4.3.0. The Android article states both. |
 
 ## Gaps and misses
+
+- **`isBackendEvent: false` no longer means "Adapty never sees the answer" (2026-12-06, ahead of release).**
+  The `FlowInputParams` row said what users enter reaches the app and nowhere else. When answer collection is on (off by
+  default in every flow), flows also send choice, toggle and Number picker answers to Adapty in a separate backend-only
+  event that the SDK doesn't deliver to the app; `flow_user_input` itself is unchanged. The row now says so,
+  and the seven `*-flow-input` pages render `FlowAnswersInAdapty` after the intro list. The two
+  customer-facing events above stay the only ones the app receives. Owner: `flow-answers`.
 
 ### Observer-mode presentation across platforms — 2026-08-20
 
@@ -681,7 +725,7 @@ below stay as SDK facts for any app that presents a view controller over a flow.
     - **React Native:** ships a default for every handler (`src/ui/types.ts` `DEFAULT_FLOW_EVENT_HANDLERS`).
     - **Flutter:** its single app-wide `AdaptyUIFlowsEventsObserver` must implement `flowViewDidFinishPurchase`, `flowViewDidFinishRestore` and `flowViewDidReceiveError`.
   - **React Native modal flows close on any async handler.** In `flow-view-emitter.ts`, a handler that returns `true` closes the flow, and a returned Promise is truthy, so an `async` handler closes it too. The embedded `AdaptyFlowView` ignores return values.
-  - **A JS or Dart alert can open behind a native flow.** React Native's `Alert` opens behind a modal flow on Android only before RN 4.3.0, when the flow was a separate `Activity`. The "Show dialog" section of `react-native-present-paywalls` says it always does, which is true only before 4.3.0. A Flutter dialog renders behind the native flow. The flow view's `showDialog` works on both platforms and every version, so the ports use it. Device-checked 2026-11-30: `view.showDialog` showed over presented flows (RN modal on both OSes, Flutter on Android). For an **embedded** Flutter flow, `view.showDialog` fails on iOS with `AdaptyUIError.viewNotFound` (3001, view ID `flutter_native_<n>`). A plain Flutter `AlertDialog` renders over the embedded flow on both OSes, so the embedded guide uses that. `flutter-present-paywalls` documents `showDialog` without saying it works only for presented flows.
+  - **A JS or Dart alert can open behind a native flow.** React Native's `Alert` opens behind a modal flow on Android only before RN 4.3.0, when the flow was a separate `Activity`. The "Show dialog" section of `react-native-present-paywalls` said it always does; since 2026-12-13 it scopes this to SDK versions before 4.3.0. A Flutter dialog renders behind the native flow. The flow view's `showDialog` works on both platforms and every version, so the ports use it. Device-checked 2026-11-30: `view.showDialog` showed over presented flows (RN modal on both OSes, Flutter on Android). For an **embedded** Flutter flow, `view.showDialog` fails on iOS with `AdaptyUIError.viewNotFound` (3001, view ID `flutter_native_<n>`). A plain Flutter `AlertDialog` renders over the embedded flow on both OSes, so the embedded guide uses that. `flutter-present-paywalls` now says (2026-12-13) that on iOS `view.showDialog` works only for a flow shown with `present()`, and that an embedded flow uses a Flutter `AlertDialog`.
   - **Flutter, three claims to fix in existing docs** (not fixed here; out of scope for the port):
     - **Error default:** In 4.4.1, the default observer leaves the flow on screen after errors (`adaptyui_events_defaults.dart`). `flutter-handling-events` says the built-in default dismisses it.
     - **Selected product ID:** On Android, `flowViewDidSelectProduct` gets `basePlanId:productId` for subscriptions (crossplatform `AdaptyUiEventListener.kt:44`, the same at tags 4.0.0 and 4.4.1). On iOS it gets the vendor product ID. `flutter-handling-events` shows only `'premium_monthly'`.

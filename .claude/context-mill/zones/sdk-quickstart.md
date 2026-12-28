@@ -52,6 +52,14 @@ The "Get started" category of each platform SDK's sidebar: installing the SDK, a
   sidebar JSONs. Two shapes carry the landing page — five platforms put a bare `id` on the category object,
   KMP and Capacitor use `link: {type: doc, id}` — and both resolve; neither overview is orphaned.
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| App settings > General | released | `general` | sdk-installation-kotlin-multiplatform | ab-tests, ads-manager, agent-tooling, analytics (+12) | 11 |
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 - **Activation-configuration flag names must be read from the platform's own SDK repo, never copied from a
@@ -180,7 +188,7 @@ The "Get started" category of each platform SDK's sidebar: installing the SDK, a
 | sdk-installation-react-native-expo | — | dev | 15 | react-native |
 | sdk-installation-react-native-pure | — | dev | 15 | react-native |
 | sdk-installation-reactnative | entry | dev | 0 | react-native |
-| sdk-installation-unity | — | dev | 17 | unity |
+| sdk-installation-unity | — | dev | 18 | unity |
 | unity-check-subscription-status | — | dev | 5 | unity |
 | unity-quickstart-identify | — | dev | 7 | unity |
 | unity-quickstart-paywalls | — | dev | 6 | unity |

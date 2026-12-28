@@ -54,6 +54,8 @@ The four published OpenAPI specs are part of the zoned corpus. **For the server-
 
 **Act on the branch check before you edit a branch.** A hook runs `npm run branch-check` when a session starts; run it again after you switch branches. Before you change lines that a code owner's commit touched, read that commit: its cuts and rewrites are decisions (section 0 of `.claude/skills/editor/references/review-comments.md`). When the branch is behind main or its base, bring it up to date before you plan or edit.
 
+**Act on the dashboard check.** A second hook compares the live dashboard and the Flow & Paywall Builder with the dashboard map (`npm run map:watch -- --hook`). It speaks up only when something changed. The notice lists the article lines that name labels users no longer see: tell the user, and offer to fix them. To fix them, follow "After a dashboard release" in `.claude/context-mill/surfaces/dashboard.md`.
+
 ### Navigation and Placement
 
 Sidebars answer a different question than discovery: **where an article sits**, and what its neighbours are. The `src/data/sidebars/` folder stores JSON representations of the docs' structure, referencing articles by their filename-based `id`:
@@ -110,6 +112,7 @@ The components below are **auto-registered** in `src/pages/[...slug].astro` — 
 | `CustomDocCardList` | `<CustomDocCardList ids={['id1','id2']} />` or `<CustomDocCardList />` for auto |
 | `Button` | `<Button id="page-id">Text</Button>` or `<Button href="url">Text</Button>` |
 | `Inline` | `<Inline id="icon.svg" alt="..." />` — inline SVG/image icon from `src/assets/Inline/` |
+| `LocaleOnly` | `<LocaleOnly locales={['zh']}>content</LocaleOnly>` — renders only on the listed locales' pages and `.md` exports (`'en'` for English). Translation never sees the tag: `translate.mjs` sends listed locales the content without it and cuts the block for the rest (`scripts/locale-only.mjs`). Leave blank lines inside the tags so callouts and markdown render |
 | `Callout` (remark plugin) | `:::note`, `:::tip`, `:::info`, `:::warning`, `:::danger`, `:::important`, `:::link` |
 
 Import path pattern: `import Component from '@site/src/components/Component.astro';`
@@ -148,7 +151,7 @@ These apply to every doc edit, however small. They are the rules no linter can c
 - **After any edit, re-read the whole bullet or paragraph** from the start, not just the clause you changed. Fixing a clause in isolation is how the next defect gets introduced.
 - **Instructions run Goal → Location → Action**, one location per sentence. ✅ "To create a paywall, in the **Paywalls** section, click **Create paywall**."
 - **Steps state their purpose, not the penalty for skipping them.** ✅ "To show the copy to users, add it to a placement." Warnings are the exception — those state the consequence.
-- **Names come from the source, not from memory.** Grep the frontend for a UI label before bolding it, and quote typos as-is. Use the vendor's own noun. Never a competitor's word — `entitlements` is RevenueCat's; Adapty says **access levels**.
+- **Names come from the source, not from memory.** Look a UI label up with `npm run map:find -- <label>` before bolding it, and quote typos as-is. Use the vendor's own noun. Never a competitor's word — `entitlements` is RevenueCat's; Adapty says **access levels**.
 - **Don't document what the UI already says, and don't document a bug.** Skip "click **Save** to save"; keep only the scope or limit the control doesn't advertise. If behavior is broken, write the prescription ("Don't archive a live flow — remove it from every placement first"), not the defect.
 
 ## Code blocks

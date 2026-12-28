@@ -1,9 +1,9 @@
 
 
-To get your **Public SDK Key**:
+To get your **Public SDK key**:
 
-1. Go to Adapty Dashboard and navigate to [**App settings → General**](https://app.adapty.io/settings/general).
-2. From the **Api keys** section, copy the **Public SDK Key** (NOT the Secret Key).
+1. Go to Adapty Dashboard and navigate to [**App settings** > **General**](https://app.adapty.io/settings/general).
+2. From the **API keys** card, copy the **Public SDK key** (NOT a secret key).
 3. Replace `"YOUR_PUBLIC_SDK_KEY"` in the code.
 
 Or, get it programmatically, using the [Adapty CLI](developer-cli):

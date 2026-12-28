@@ -1,0 +1,241 @@
+---
+title: "在流程页面中显示网页"
+description: "在流程页面的 Web 视图中显示您网站上的页面（例如问卷），并在页面与流程之间交换数据。"
+metadataTitle: "在流程页面中显示网页 | iOS SDK | Adapty 文档"
+---
+
+<CustomElementWebPageIntro />
+
+## 开始之前 \{#before-you-start\}
+
+- 将你的应用升级至 Adapty iOS SDK 4.4 或更高版本。旧版 SDK 会为每个自定义元素显示[备用内容](flow-custom-elements#set-fallback-content)。
+- 配置你的应用以[获取](get-pb-paywalls)和[展示](ios-present-paywalls)流程。
+- 页面地址须使用 `https://` 协议。若需加载 `http://` 地址，你的应用需要配置 App Transport Security 例外。
+
+## 1. 准备网页 \{#prepare-the-web-page\}
+
+<CustomElementWebPagePage />
+
+## 2. 在编辑工具中设置变量 \{#2-set-up-the-variables-in-the-builder\}
+
+<CustomElementWebPageVariables />
+
+## 3. 设置自定义元素 \{#3-set-up-the-custom-element\}
+
+<CustomElementWebPageBuilderSetup />
+
+## 4. 创建网页视图 \{#4-create-the-web-page-view\}
+
+要显示该页面，请创建一个包装 `WKWebView` 的 SwiftUI 视图。
+
+<CustomElementWebPageView />
+
+```swift showLineNumbers title="Swift"
+
+struct WebPageView: View {
+    let context: AdaptyUICustomElementContext
+
+    @State private var state = WebPageContainer.LoadState.loading
+    @State private var attempt = 0 // Try again adds 1 to load the page again
+
+    var body: some View {
+        // Text Payload item values: the names that the page reads, such as focus
+        let names = text("values").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+        var values: [String: String] = [:]
+        for name in names {
+            // the equation focus <-> workout_focus: the current value of the workout_focus variable
+            values[name] = context.variableValue(String.self, byKey: name)
+        }
+
+        return ZStack {
+            WebPageContainer(
+                url: URL(string: text("url")), // Text Payload item url: the address of the page
+                attempt: attempt,
+                values: values,
+                state: $state,
+                send: { message in context.sendMessage(message) } // such as ["focus": "cardio"]
+            )
+            .opacity(state == .loaded ? 1 : 0)
+
+            switch state {
+            case .loading:
+                ProgressView()
+            case .failed:
+                VStack(spacing: 12) {
+                    Text("Couldn't load the page")
+                    Button("Try again") {
+                        state = .loading
+                        attempt += 1
+                    }
+                }
+            case .loaded:
+                EmptyView()
+            }
+        }
+    }
+
+    private func text(_ name: String) -> String {
+        guard let text = context.attributedString(name) else { return "" }
+        return String(text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+private struct WebPageContainer: UIViewRepresentable {
+    enum LoadState { case loading, loaded, failed }
+
+    let url: URL?
+    let attempt: Int
+    let values: [String: String]
+    @Binding var state: LoadState
+    let send: ([String: String]) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        // the page calls window.webkit.messageHandlers.flowBridge.postMessage(json)
+        configuration.userContentController.add(context.coordinator, name: "flowBridge")
+        let webView = WKWebView(frame: .zero, configuration: configuration)
+        webView.navigationDelegate = context.coordinator
+        return webView
+    }
+
+    // SwiftUI calls this method each time a flow value changes
+    func updateUIView(_ webView: WKWebView, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.page = self
+        if coordinator.loadedURL != url || coordinator.loadedAttempt != attempt {
+            // a new address, or Try again: load the page
+            coordinator.loadedURL = url
+            coordinator.loadedAttempt = attempt
+            if let url {
+                webView.load(URLRequest(url: url))
+            } else {
+                DispatchQueue.main.async { state = .failed } // no address in the Payload
+            }
+        } else if state == .loaded {
+            coordinator.sendValues(to: webView)
+        }
+    }
+
+    static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
+        // the view left the screen: stop the messages of the page
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: "flowBridge")
+    }
+
+    final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+        var page: WebPageContainer
+        var loadedURL: URL?
+        var loadedAttempt = -1
+        private var sentValues: [String: String]?
+
+        init(_ page: WebPageContainer) {
+            self.page = page
+        }
+
+        // give the current flow values to the page, unless the page already has them
+        func sendValues(to webView: WKWebView) {
+            guard page.values != sentValues, let json = try? JSONEncoder().encode(page.values) else { return }
+            sentValues = page.values
+            let script = "window.onFlowValues && window.onFlowValues(\(String(decoding: json, as: UTF8.self)))"
+            webView.evaluateJavaScript(script, completionHandler: nil)
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            page.state = .loaded
+            sentValues = nil // a new page has no values yet
+            sendValues(to: webView)
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            fail(error)
+        }
+
+        func webView(
+            _ webView: WKWebView,
+            didFailProvisionalNavigation navigation: WKNavigation!,
+            withError error: Error
+        ) {
+            fail(error)
+        }
+
+        // an HTTP error of the page, such as 404
+        func webView(
+            _ webView: WKWebView,
+            decidePolicyFor response: WKNavigationResponse,
+            decisionHandler: @escaping @MainActor @Sendable (WKNavigationResponsePolicy) -> Void
+        ) {
+            let status = (response.response as? HTTPURLResponse)?.statusCode ?? 200
+            if response.isForMainFrame, status >= 400 {
+                page.state = .failed
+                decisionHandler(.cancel)
+            } else {
+                decisionHandler(.allow)
+            }
+        }
+
+        // a message from the page: a JSON object of names and string values
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard message.frameInfo.isMainFrame,
+                  let json = message.body as? String,
+                  let values = try? JSONDecoder().decode([String: String].self, from: Data(json.utf8))
+            else { return }
+            page.send(values)
+        }
+
+        private func fail(_ error: Error) {
+            // a load that another load replaced is not an error
+            guard (error as NSError).code != NSURLErrorCancelled else { return }
+            page.state = .failed
+        }
+    }
+}
+```
+
+该视图从自定义元素上下文中读取 Payload 项目和流程值，方式与[从流程中读取值](ios-flow-custom-elements#read-values-from-the-flow)相同。它通过上下文的 `sendMessage(_:)` 方法将页面值发送至流程，方式与[向流程发送值](ios-flow-custom-elements#send-values-to-the-flow)相同。
+
+网页视图中不显示导航按钮。如果你的页面链接到其他页面，请在那些页面中添加返回链接。或者，将网页视图的 `allowsBackForwardNavigationGestures` 属性设置为 `true`，这样用户就可以通过滑动返回。用于打开其他应用的链接（例如 `mailto:` 或 `tel:` 链接）在网页视图中不起作用。在新标签页中打开的链接（`target="_blank"`）同样无效。请从页面中移除这些链接，或将其改为在同一标签页中打开。
+
+加载指示器和错误信息的颜色取自系统主题。在深色模式下它们显示为浅色，因此用户在浅色流程界面上无法看到它们。如果你的流程界面在深色模式下保持浅色，请将 `.environment(\.colorScheme, .light)` 修饰符添加到 `WebPageView` 的 `ZStack` 上。
+
+## 5. 将视图与自定义元素匹配 \{#match-the-view-to-the-custom-element\}
+
+在你的[全局解析器](ios-flow-custom-elements#set-an-app-wide-resolver)中，为 `web_page` 类型返回对应的网页视图。解析器不读取 ID，因此同一份视图代码会渲染所有 `web_page` 自定义元素，每个元素使用其自身 Payload 中的地址。高亮行为需要新增的内容。如果你的应用尚未设置全局[解析器](ios-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views)，请复制完整代码：
+
+```swift showLineNumbers title="Swift" {11-12}
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        switch type {
+        case "web_page":
+            return AnyView(WebPageView(context: context))
+        // the other cases of your resolver
+        default:
+            return nil // another custom element: show the fallback
+        }
+    }
+}
+```
+
+要在每个流程中使用该解析器，请在应用启动时进行设置：
+
+```swift showLineNumbers title="Swift"
+
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+## 6. 在设备上测试 \{#test-on-a-device\}
+
+<CustomElementWebPageTest />
+
+如需了解为何显示备用页面而非正常页面，请按照 iOS 指南中[在设备上测试](ios-flow-custom-elements#test-on-a-device)部分的说明进行操作。如果页面中的某个值未能修改变量，也请参考同一部分。
+
+如需查看页面控制台，请在调试构建中设置 `webView.isInspectable = true`（需要 iOS 16.4 及更高版本），然后在 Safari 的 Web Inspector 中打开该页面。
+
+## 要求与限制 \{#requirements-and-limitations\}
+
+<CustomElementWebPageNotes />

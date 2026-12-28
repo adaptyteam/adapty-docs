@@ -1,16 +1,62 @@
 ---
 title: "Передача данных во флоу в Android SDK"
-description: "Передайте значение из вашего Android-приложения во флоу и отобразите его в текстовом элементе."
+description: "Передавайте данные из Android-приложения во флоу. Показывайте имя пользователя в текстовом элементе, задавайте переменные при открытии флоу или обновляйте их в процессе."
 metadataTitle: "Передача данных во флоу | Android SDK | Документация Adapty"
 ---
 
-[Кастомный тег](flow-custom-tags) — это String-переменная с установленным флажком **Set by the app**. Ваше приложение задаёт его значение через SDK Adapty. Например, текстовый элемент содержит «Монеты:» и кастомный тег. Если приложение передаёт для тега значение «120», пользователь видит «Монеты: 120».
+Ваше приложение может передать строку для текстового элемента или задать переменную, которую флоу сможет использовать на любом экране.
+
+- Чтобы отобразить строку, которая уже есть в вашем приложении, [передайте её как значение кастомного тега](#add-custom-tags-to-the-flow) через `tagResolver` при загрузке флоу. Например, текстовый элемент может приветствовать пользователей по имени.
+- Чтобы задать переменную до открытия флоу, [передайте значение в `startPayload`](#pass-values-when-the-flow-opens).
+- Чтобы изменить значение, пока флоу открыт, [отправьте сообщение из приложения](flow-app-values#send-the-message).
 
 ## Прежде чем начать \{#before-you-start\}
 
 <FlowCustomTagsPrerequisites />
 
-## Добавьте пользовательские теги во флоу \{#add-custom-tags-to-the-flow\}
+## Передача значений при открытии флоу \{#pass-values-when-the-flow-opens\}
+
+<FlowStartValuesSetup />
+
+### Передайте цель из вашего приложения \{#pass-the-goal-from-your-app\}
+
+[Получите флоу](android-get-pb-paywalls#fetch-flowpaywall) из его плейсмента. В примере замените `conversation` на цель, которую пользователь выбрал в вашем приложении.
+
+Передайте `startPayload` в `AdaptyUI.getFlowConfiguration`. В этом примере `activity` — это отдельный activity, который [отображает флоу](android-present-paywalls).
+
+```kotlin showLineNumbers title="Kotlin"
+val preferredLocales = LocaleListCompat.getAdjustedDefault().toLanguageTags().split(",")
+val startPayload = mapOf("variables" to mapOf("user_goal" to "conversation"))
+
+AdaptyUI.getFlowConfiguration(flow, preferredLocales, startPayload = startPayload) { result ->
+    when (result) {
+        is AdaptyResult.Success -> {
+            val flowView = AdaptyUI.getFlowView(
+                activity,
+                result.value,
+                products = null,
+                eventListener = AdaptyFlowDefaultEventListener(),
+            )
+            activity.setContentView(flowView)
+        }
+        is AdaptyResult.Error -> {
+            // handle the error
+        }
+    }
+}
+```
+
+В Jetpack Compose передайте конфигурацию из `result.value` в `AdaptyFlowScreen`.
+
+SDK считывает `startPayload` при создании конфигурации. Чтобы передать другую цель при следующем показе флоу, создайте новую конфигурацию.
+
+### Протестируйте пейвол \{#test-the-paywall\}
+
+<FlowStartValuesTest />
+
+## Добавьте кастомные теги во флоу \{#add-custom-tags-to-the-flow\}
+
+[Кастомный тег](flow-custom-tags) — это строковая переменная с установленным флажком **Set by the app**. Ваше приложение задаёт её значение через Adapty SDK. Например, чтобы показать имя пользователя в приветствии, передайте имя в виде строки при создании конфигурации флоу.
 
 <FlowCustomTagsAddToFlow />
 
@@ -64,19 +110,21 @@ AdaptyFlowView flowView = AdaptyUI.getFlowView(
 </TabItem>
 </Tabs>
 
-Если вы создаёте `AdaptyFlowView` самостоятельно, передайте резолвер в метод `showFlow`. В Jetpack Compose передайте его в `AdaptyFlowScreen`. Пример каждого вызова — в разделе [Отображение флоу и пейволов](android-present-paywalls).
+Если вы создаёте `AdaptyFlowView` самостоятельно, передайте резолвер в метод `showFlow`. В Jetpack Compose передайте его в `AdaptyFlowScreen`. Примеры каждого вызова смотрите в разделе [Отображение флоу и пейволов](android-present-paywalls).
 
-Чтобы изменить значение кастомного тега, пока флоу открыт, или использовать его в условиях и переходах:
+Текстовые элементы отображают строку, переданную в `tagResolver`. Условия и переходы используют текущее значение переменной. Чтобы задать переменную до появления первого экрана, [передайте значение в `startPayload`](#pass-values-when-the-flow-opens).
+
+Чтобы обновить значение в текстовом элементе во время открытого флоу, отправьте сообщение приложения.
 
 1. [Обновите приложение до Adapty Android SDK 4.4.0](migration-to-android-sdk-44) или выше.
-2. Если ваше приложение передаёт значение для тега при загрузке флоу, возвращайте `null` из резолвера вместо этого. В тексте значение из резолвера имеет приоритет над переданным значением, а пустая строка считается значением.
+2. Верните `null` из резолвера для этого тега. Если передать строку, текстовый элемент сохранит её при изменении переменной. Это применяется и к пустым строкам.
 3. [Отправьте новое значение во флоу](flow-app-values#send-the-message). Пользователи увидят его без нажатия.
 
-Текстовый элемент с [переменной продукта](onboarding-variables#product-variables) `prod_*` или `offer_*`, например цена, никогда не отображает переданное значение. Чтобы показать новое значение рядом с ценой, поместите тег в отдельный текстовый элемент.
+Чтобы отобразить пользовательское значение тега из стартового пейлоада или сообщения приложения рядом с ценой, используйте отдельные текстовые элементы. Текстовый элемент с [переменной продукта](onboarding-variables#product-variables) `prod_*` или `offer_*` игнорирует эти пользовательские значения тегов.
 
 <FlowCustomTagsVerify />
 
-Если ваше приложение уже задаёт значения кастомных тегов для пейволов старого Paywall Builder, ознакомьтесь с [отличиями кастомных тегов во флоу](migrate-to-flows#custom-tags-from-the-old-paywall-builder).
+Если ваше приложение уже задаёт пользовательские значения тегов для пейволов старого Paywall Builder, ознакомьтесь с [отличиями пользовательских тегов во флоу](migrate-to-flows#custom-tags-from-the-old-paywall-builder).
 
 ## Что пользователи видят при отсутствии значения \{#what-users-see-without-a-value\}
 

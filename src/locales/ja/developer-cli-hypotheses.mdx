@@ -1,0 +1,299 @@
+---
+title: "Hypotheses commands"
+description: "AI Growth Advisor の仮説に関する Adapty CLI コマンド: 仮説の作成、承認、却下、復元、A/B テストへのリンク、勝利・敗北・結論なしのマーク付け。"
+metadataTitle: "仮説 CLI コマンド | Adapty ドキュメント"
+---
+
+[AI Growth Advisor](autopilot)は、アイデアからA/Bテスト結果まで、アプリのグロース仮説を一つのリストで管理します。[growth-advisorスキル](export-analytics-with-ai)は、Adapty CLIの`adapty hypotheses`コマンドを使って、そのリストを自動的に作成・更新します。同じ手順をスクリプト化したい場合や、エージェントを使わずに仮説を変更したい場合は、コマンドを直接実行してください。同じリストがAdapty ダッシュボードの**AI Growth Advisor**ページにも表示されます。
+
+仮説とは、新しいフローデザインや新しいオーディエンスなど、プレースメントに加えたい一つの変更のことです。仮説は以下のステップを経て進んでいきます：
+
+1. あなたまたはエージェントが仮説を作成します。最初は `proposed` の状態です。
+2. テストする価値のある仮説を承認し、その他は却下します。
+3. 承認されたフローの仮説を、それをテストする A/B テストにリンクします。
+4. テストが勝者を決めて終了すると、Adapty は仮説を `won` または `lost` としてマークします。自分で結果を設定することもできます。
+
+## 始める前に \{#before-you-start\}
+
+`hypotheses` トピックは、CLI の他のコマンドと同じインストール方法・ログイン方法を使用します。まだ設定していない場合は、[クイックスタートガイド](developer-cli-quickstart)のステップ 1 と 2 に従ってください。このトピックには CLI バージョン 0.24.0 以降が必要です。バージョンを確認するには、`adapty --version` を実行してください。
+
+すべてのコマンドは `--app` にアプリの UUID を指定する必要があります。UUID を確認するには、次のコマンドを実行してください:
+
+```bash
+adapty apps list
+```
+
+## 仮説の一覧表示と読み取り \{#list-and-read-hypotheses\}
+
+アプリの仮説を一覧表示し、各仮説が現在許可しているアクションを確認するには、次を実行します：
+
+```bash
+adapty hypotheses list --app <app-id>
+```
+
+一覧を絞り込むには、`--placement` や `--state` などのフィルターを追加します。複数の値でフィルタリングするには、フィルターを繰り返し指定します。その場合、いずれかの値に一致する仮説が一覧に表示されます：
+
+```bash
+adapty hypotheses list --app <app-id> --placement <placement-id> --state proposed --state accepted
+```
+
+仮説は以下のいずれかの状態にあります：
+
+- `proposed`: バックログにあり、承認または却下を待っている状態。
+- `accepted`: バックログにあり、テストまたは公開対象として選択された状態。
+- `dismissed`: バックログから削除された状態。
+- `won`、`lost`、または `inconclusive`: A/B テストまたはあなた自身が設定した結果。
+
+承認済みの仮説にはフェーズもあります。仮説を A/B テストに紐付ける前のフェーズは `accepted` です。紐付け後は、テストの状態に応じて `test_draft`、`testing`、または `ended` になります。テストを行わずに直接公開した変更のフェーズは `applied` です。
+
+各プレースメントのフェーズ別に提案済みおよび承認済みの仮説の数を確認するには、次を実行します：
+
+```bash
+adapty hypotheses summary --app <app-id>
+```
+
+サマリーにはプレースメントがIDで表示されます。名前を確認するには、`adapty placements list --app <app-id>` を実行してください。各カラムの説明は[コマンドリファレンス](#hypotheses-summary)を参照してください。
+
+特定の仮説の内容、状態、および現在利用可能なアクションを確認するには、次を実行します：
+
+```bash
+adapty hypotheses get --app <app-id> <hypothesis-id>
+```
+
+A/B テストに紐づく仮説を検索するには、次を実行します：
+
+```bash
+adapty hypotheses by-ab-test --app <app-id> <ab-test-id>
+```
+
+## 仮説の作成 \{#create-hypotheses\}
+
+1. **JSONファイルを作成**します。各仮説には以下のフィールドが必要です：
+
+   | フィールド | 説明 |
+   |---|---|
+   | `placement_id` | 仮説が変更するプレースメント |
+   | `subject` | 仮説が変更する対象：フロー全体、フローの1画面、またはオーディエンス |
+   | `type` | 仮説のタイプ。`namespace:name` の形式で指定します（例：`adapty:flow_design`） |
+   | `title` | 仮説のタイトル |
+
+   例：
+
+   ```json title="hypothesis.json"
+   {
+     "placement_id": "<placement-id>",
+     "subject": {"type": "flow", "flow_id": "<flow-id>"},
+     "type": "adapty:flow_design",
+     "title": "Show the annual plan first"
+   }
+   ```
+
+   `subject` には以下のいずれかの形式を指定します:
+
+   - フロー: `{"type": "flow", "flow_id": "<flow-id>"}`
+   - フローの1画面: `{"type": "flow_screen", "flow_id": "<flow-id>", "flow_screen_id": "<screen-id>"}`
+   - オーディエンス: `{"type": "audience", "segment_id": "<segment-id>"}`
+
+   Adapty は未知のフィールドを含むファイルを拒否します。複数の仮説を一度に作成するには、配列か `{"hypotheses": [...]}` の形式でまとめてください。すべての仮説は同じプレースメントに配置する必要があります。
+
+2. **仮説を作成する**:
+
+   ```bash
+   adapty hypotheses create --app <app-id> --file hypothesis.json
+   ```
+
+   標準入力から JSON を読み込むには、`--file -` を渡してください。Adapty はファイル内のすべての仮説を作成するか、何も作成しないかのいずれかです。
+
+仮説は作成後に編集できません。代わりに、仮説を却下して新しい仮説を作成してください。
+
+Adaptyは、提案済みまたは承認済みの仮説が同じプレースメント、テーマ、タイプを持つ場合、新しい仮説を拒否します。それでも新しい仮説を作成するには、`--force` を渡してください。
+
+CLIがAdaptyからレスポンスを受け取れなかった場合、同じファイルを再送しても重複した仮説が作成されることはありません。リクエストを送信する前に、CLIは新しい仮説ごとにIDを生成して標準エラー出力に表示します。そのIDを`hypothesis_id`として仮説に追加し、コマンドを再実行してください。Adaptyは既存の仮説を返し、2つ目の仮説は作成しません。`--force`を使用した場合、`hypothesis_id`を追加しない限り、実行するたびに仮説が再作成されます。
+
+## 仮説を承認する \{#accept-a-hypothesis\}
+
+提案された仮説をテストまたは公開するために選択するには、仮説を承認します：
+
+```bash
+adapty hypotheses accept --app <app-id> <hypothesis-id>
+```
+
+仮説の種類によって、`accept` は他のフラグを必要とするか使用します：
+
+- **フロー仮説**（フロー全体またはその画面に関するもの）：現在のフローと比較するフローを設定するには、`--variant-flow <flow-id>` を渡します。バリアントフローは公開済みである必要があります。このフラグを省略した場合、Adapty は後でリンクする A/B テストからバリアントフローを取得します。
+- **テストなしで既に本番稼働中のフロー仮説**：本番稼働中のフローで `--variant-flow` を、そのフローを表示しているプレースメントオーディエンスで `--placement-audience` を渡します。仮説は `applied` フェーズに移行し、A/B テストにリンクすることはできなくなります。
+- **オーディエンス仮説**：変更を既に表示しているプレースメントオーディエンスで `--placement-audience` を渡します。オーディエンス仮説には A/B テストは不要です。
+- **プロダクト行を含む仮説**：一部の仮説には必要なプロダクトがリストされており、プロダクト行ごとに 1 つ設定します。各行にはアプリのプロダクトが必要です。空の行を埋めるには、`--product <hypothesis-product-id>=<product-id>` を渡します。プロダクト行を確認するには、`adapty hypotheses get` を実行します。
+
+プレースメントオーディエンスのIDを確認するには、`adapty placements get` を実行し、**Placement Audience ID**（`--json` では `placement_audience_id`）を参照してください。
+
+承認済みの仮説を `proposed` に戻すには、`unaccept` を実行します：
+
+```bash
+adapty hypotheses unaccept --app <app-id> <hypothesis-id>
+```
+
+仮説からバリアントフローとA/B テストへのリンクが削除されます。
+
+バリアントフローを変更するには、仮説の承認を解除してから再度承認してください。
+
+## 仮説を A/B テストにリンクする \{#link-a-hypothesis-to-an-ab-test\}
+
+承認されたフローの仮説の結果を A/B テストで設定できるようにするには、仮説をテストにリンクします。
+
+```bash
+adapty hypotheses link --app <app-id> <hypothesis-id> --ab-test <ab-test-id>
+```
+
+テストは仮説のプレースメントで実行する必要があり、現在のフローとバリアントのフローという 2 つのバリアントが必要です。クロスプレースメントテストも使用できます。その場合、テストのプレースメントのいずれかが仮説のプレースメントである必要があります。テストの作成方法については、[CLI から A/B テストを実行する](developer-cli-ab-tests)を参照してください。
+
+テストが勝者とともに終了した場合、Adaptyは仮説を`won`または`lost`としてマークします。勝者なしでテストが終了した場合、仮説は`ended`フェーズに移行します。仮説をリンクする前にテストが勝者とともに終了していた場合、Adaptyは結果を提案するのみです。後者の2つのケースでは、[仮説を自分でマーク](#mark-a-hypothesis-as-won-lost-or-inconclusive)してください。
+
+テスト開始前にリンクを削除するには、`unlink`を実行します：
+
+```bash
+adapty hypotheses unlink --app <app-id> <hypothesis-id>
+```
+
+仮説はそのバリアントフローを保持します。
+
+## 仮説に勝ち・負け・判定不能を設定する \{#mark-a-hypothesis-as-won-lost-or-inconclusive\}
+
+`accepted`、`ended`、または `applied` フェーズで結果を自分で設定するには、`resolve` を実行します：
+
+```bash
+adapty hypotheses resolve --app <app-id> <hypothesis-id> --result won
+```
+
+A/B テストが設定した結果を上書きするには、`reresolve` を実行します：
+
+```bash
+adapty hypotheses reresolve --app <app-id> <hypothesis-id> --result inconclusive
+```
+
+自分で設定した結果は最終的なものです。`reresolve` を使っても変更できません。どちらのコマンドも、送信前にその効果を表示して確認を求めます。スクリプトやエージェントから実行する場合は、[スクリプトとエージェントでの確認](#confirmation-in-scripts-and-agents)を参照してください。
+
+## 仮説を却下または復元する \{#dismiss-or-restore-a-hypothesis\}
+
+仮説をバックログから削除するには、却下します。却下理由を記録するには、`--reason` を追加します。
+
+```bash
+adapty hypotheses dismiss --app <app-id> <hypothesis-id> --reason "Shipped with the new pricing instead"
+```
+
+Adapty ダッシュボードでは、却下された仮説は **AI Growth Advisor** ページの **Archived** タブに表示されます。仮説をまだ開始していない A/B テストにリンクしていた場合、Adapty はそのリンクを削除します。A/B テスト自体は変更されません。
+
+却下した仮説を元に戻すには、復元します。
+
+```bash
+adapty hypotheses restore --app <app-id> <hypothesis-id>
+```
+
+仮説は `proposed` として、そのプレースメントのバックログの先頭に戻ります。バリアントフローとA/Bテストへのリンクは削除された状態で戻るため、テストするには再度承認する必要があります。却下理由を変更するには、仮説を復元してから再度却下してください。
+
+フロー導入以前のペイウォールに関する仮説はレガシー仮説です。却下または復元のみ可能です。
+
+## スクリプトおよびエージェントでの確認 \{#confirmation-in-scripts-and-agents\}
+
+`resolve` と `reresolve` は元に戻せないため、それぞれ送信前に変更内容を表示します。確認の方法は、コマンドの実行方法によって異なります：
+
+| コマンドの実行方法 | 動作 |
+|---|---|
+| ターミナルで実行 | CLIはその効果を表示し、`Apply? [y/N]` と確認を求めます。`y` または `yes` と答えるとリクエストが送信されます。それ以外の回答の場合、CLIはコード1で終了し、何も送信しません。 |
+| `--yes` を使用 | CLIは確認なしにリクエストを送信します。 |
+| `--json` を使用、パイプ経由、またはターミナルなし | CLIは何も送信せず、コード6で終了します。エラーメッセージにその効果が記載されます。 |
+
+スクリプトやエージェントは、コマンドの効果を事前に確認できます。最初に `--yes` なしで実行してメッセージを読み、承認が得られてから `--yes` を付けて再実行します。
+
+## コマンドリファレンス \{#command-reference\}
+
+すべてのコマンドは `--app`（`adapty apps list` で取得できるアプリの UUID）を受け取ります。`list`、`summary`、`by-ab-test`、`create` を除くすべてのコマンドは、仮説 ID を引数として受け取ります。ID を確認するには、`adapty hypotheses list` を実行してください。
+
+### `hypotheses list`
+
+`--order-by`、`--page`、`--page-size` を除くすべてのフラグは繰り返し指定できます。リストには、フィルターのいずれかの値に一致する仮説が表示されます。
+
+| フラグ | 必須 | 説明 |
+|---|---|---|
+| `--placement` | いいえ | このプレースメントの仮説（ID）。このプレースメントが表示するフローに関する他のプレースメントの仮説も一覧に含まれます。 |
+| `--state` | いいえ | `proposed`、`accepted`、`dismissed`、`won`、`lost`、または `inconclusive`。 |
+| `--phase` | いいえ | 状態。受け入れられた仮説の場合は `test_draft`、`testing`、`ended`、または `applied`。 |
+| `--type` | いいえ | 仮説のタイプ。`namespace:name` 形式で指定します（例：`adapty:flow_design`）。 |
+| `--flow` | いいえ | このフローに関する仮説のみ（ID）。 |
+| `--variant-flow` | いいえ | このフローをバリアントとしてテストする仮説のみ（ID）。 |
+| `--segment` | いいえ | このセグメントに関する仮説のみ（ID）。 |
+| `--parent` | いいえ | この仮説を基に構築された仮説のみ（ID）：フォローアップ。 |
+| `--order-by` | いいえ | `position`（デフォルト）：注意が必要な仮説を先に表示し、次にバックログ順で表示します。その他の値：`created_at`、`-created_at`、または `-resolved_at`。 |
+| `--page` | いいえ | ページ番号。デフォルト：1。 |
+| `--page-size` | いいえ | 1ページあたりの仮説数（最大100）。デフォルト：20。 |
+
+### `hypotheses summary` \{#hypotheses-summary\}
+
+フラグは不要です。サマリーには以下の列が含まれます：
+
+| カラム | 説明 |
+|---|---|
+| Proposed | 承認または却下を待っている仮説。 |
+| Accepted | A/B テストがまだない、承認済みの仮説。 |
+| Test draft, Testing, Ended | A/B テストの状態別に分類された承認済みの仮説。テストなしで公開された変更にはカラムがありません。 |
+| Need attention | A/B テストがまだドラフト状態の仮説、ストアが却下したプロダクト、またはストアでの対応が必要なプロダクト、あるいは確認が必要な提案結果。 |
+| Legacy | フロー導入前のペイウォールに関する仮説。 |
+| Projected | このプレースメントが表示するフローに関連するため、ここにカウントされた他のプレースメントの仮説。 |
+
+### `hypotheses get` \{#hypotheses-get\}
+
+現在実行可能なアクションとともに仮説を返します。フラグは不要です。
+
+### `hypotheses by-ab-test`
+
+A/B テストの ID を引数として受け取ります（`adapty ab-tests list` から取得）。リンクされた仮説がないテストでは空のリストを返し、不明なテストでは `ab_test_not_found` を返します。
+
+### `hypotheses create`
+
+| Flag | Required | Description |
+|---|---|---|
+| `--file` | Yes | JSONファイルへのパス、または標準入力の場合は `-`。 |
+| `--force` | No | 同じプレースメント、サブジェクト、タイプを持つ提案済みまたは承認済みの仮説が存在する場合でも、仮説を作成します。 |
+
+### `hypotheses accept`
+
+| フラグ | 必須 | 説明 |
+|---|---|---|
+| `--variant-flow` | いいえ | フロー仮説の場合：現在のフローと比較テストする公開済みフロー（ID）。 |
+| `--placement-audience` | オーディエンス仮説の場合 | 変更後の内容をすでに表示しているプレースメントオーディエンス（ID）。すでに本番適用済みのフロー変更の場合は、`--variant-flow` と併用して渡してください。 |
+| `--product` | プロダクトが未設定の各プロダクト行について | `<hypothesis-product-id>=<product-id>`。複数行に指定する場合はフラグを繰り返してください。 |
+
+### `hypotheses unaccept` \{#hypotheses-unaccept\}
+
+その他のフラグはありません。
+
+### `hypotheses dismiss`
+
+| フラグ | 必須 | 説明 |
+|---|---|---|
+| `--reason` | いいえ | 仮説を却下する理由。後で理由を変更するには、仮説を復元してから再度却下してください。 |
+
+### `hypotheses restore`
+
+その他のフラグはありません。
+
+### `hypotheses link`
+
+| フラグ | 必須 | 説明 |
+|---|---|---|
+| `--ab-test` | Yes | A/B テスト（ID）: 仮説のプレースメントにおけるフローテスト、またはそのプレースメントを含むクロスプレースメントテスト。バリアントは現在のフローと候補フローである必要があります。 |
+
+### `hypotheses unlink`
+
+フラグは不要です。リンクされた A/B テストが開始される前にのみ機能します。
+
+### `hypotheses resolve`
+
+| フラグ | 必須 | 説明 |
+|---|---|---|
+| `--result` | はい | `won`、`lost`、または `inconclusive`。 |
+| `-y`, `--yes` | いいえ | 確認なしで結果を設定します。`--json` 使用時または出力がパイプされる場合に必須。 |
+
+### `hypotheses reresolve`
+
+`resolve` と同じフラグを使用します。

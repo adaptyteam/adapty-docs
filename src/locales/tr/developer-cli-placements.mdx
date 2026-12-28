@@ -18,18 +18,22 @@ Bir uygulama için tüm [placement'ları](placements) listeler.
 adapty placements list --app <app-id>
 ```
 
-| Flag | Gerekli | Açıklama |
+| Flag | Zorunlu | Açıklama |
 |---|---|---|
 | `--app` | Evet | Uygulama ID'si (UUID) |
 | `--type` | Hayır | Yalnızca şu türdeki placement'ları listeler: `paywall`, `flow` veya `onboarding` |
 
 [Sayfalama flag'lerini](developer-cli-reference#global-flags) kabul eder.
 
-Her öğe `id`, `developer_id`, `title`, `is_active` ve `type` içerir. `is_active`, aktif bir placement için `true`, etkin olmayan bir placement için `false` değerini alır. `type`, placement'ın içerik türüdür: `paywall`, `flow` veya `onboarding`. `--json` çıktısında, türü olmayan bir placement için `type: null` gösterilir. `--type` bayrağı ve `type` alanı için CLI 0.15.0 veya sonraki bir sürüm gereklidir.
+Liste hem görünür hem de gizli placement'ları içerir. Her placement için komut şu bilgileri döndürür: `id`, `developer_id`, `title`, `is_active`, `is_hidden` ve `type`.
+
+- `is_active`, placement'in aktif olup olmadığını gösterir: aktif placement için `true`, pasif için `false`.
+- `is_hidden`, kontrol panelinin placement'i varsayılan listeden gizleyip gizlemediğini gösterir: `true` ise gizlidir. Gizli bir placement yine de aktif olabilir. Görünürlüğü değiştirmek için [placement'i kontrol panelinde gizleyin veya geri yükleyin](placements#hide-or-restore-a-placement). CLI yalnızca bu değeri okuyabilir.
+- `type`, placement'in içerik türünü belirtir: `paywall`, `flow` veya `onboarding`. `--json` kullanıldığında, türü olmayan bir placement için `type: null` gösterilir. `--type` bayrağı ve `type` alanı için CLI 0.15.0 veya üzeri bir sürüm gerekir.
 
 ### adapty placements get
 
-Belirli bir [placement](placements) için ayrıntıları alır.
+Belirli bir [placement](placements) için ayrıntıları getirir.
 
 ```bash
 adapty placements get --app <app-id> <placement-id>
@@ -39,11 +43,13 @@ adapty placements get --app <app-id> <placement-id>
 |---|---|
 | `placement-id` | Placement ID (UUID) |
 
-| Bayrak | Gerekli | Açıklama |
+| Flag | Zorunlu | Açıklama |
 |---|---|---|
 | `--app` | Evet | Uygulama ID (UUID) |
 
-Yanıt; `id`, `developer_id`, `title`, `is_active`, `type` ve bir `audiences` dizisi içerir. `is_active`, aktif bir placement için `true`, pasif bir placement için `false` değerini alır. Her kitle girişi; `content_type`, `segment_ids`, `priority` ve içeriğinin ID'sini taşır: `paywall` için `paywall_id`, `flow` için `flow_id`, ya da [A/B testi](ab-tests) çalıştıran bir kitle için `ab_test_id` ve `ab_test_title`. Varsayılan kitle `segment_ids: []` değerine sahiptir ve en yüksek priority değerini alır (en son değerlendirilir). Bkz. [Audiences şekli](#audiences-shape).
+Yanıt, [`placements list`](#adapty-placements-list) ile aynı alanları içerir; etkinleşme durumu (`is_active`) ve kontrol paneli görünürlüğü (`is_hidden`) dahil olmak üzere bir `audiences` dizisi de bulunur.
+
+Her kitle girişi; `content_type`, `segment_ids`, `priority` ve içeriğinin ID'sini taşır: `paywall` için `paywall_id`, `flow` için `flow_id` ya da bir [A/B testi](ab-tests) çalıştıran kitle için `ab_test_id` ve `ab_test_title`. Varsayılan kitle `segment_ids: []` değerine sahiptir ve en yüksek priority değerini alır (en son değerlendirilir). Bkz. [Kitleler yapısı](#audiences-shape).
 
 ### adapty placements create
 
@@ -64,30 +70,48 @@ adapty placements create --app <app-id> --title "Main" --developer-id "main" --a
 `--audiences` veya `--paywall-id` seçeneklerinden yalnızca birini geçirin. İkisini birden ya da hiçbirini geçmek hatayla sonuçlanır.
 
 :::warning
-`--paywall-id` kullanımdan kaldırılmıştır ve ileride kaldırılacaktır. Geçirildiğinde, CLI bir stderr uyarısı yazdırır ve değeri varsayılan bir kitleye dönüştürür. Yeni otomasyon için `--audiences` kullanın.
+`--paywall-id` artık kullanımdan kaldırılmıştır ve gelecekte silinecektir. Kullanıldığında, CLI bir stderr uyarısı yazdırır ve değeri varsayılan bir kitleye dönüştürür. Yeni otomasyon için `--audiences` kullanın.
 :::
+
+`--developer-id` değeri:
+
+- Yalnızca A–Z, a–z, 0–9 ve `-`, `_`, `.`, `~` karakterlerini içerebilir.
+- `.` veya `..` olamaz.
+- En fazla 255 karakter uzunluğunda olabilir.
+
+CLI, değeri tam olarak girdiğiniz şekilde Adapty'ye gönderir; bu yüzden başındaki veya sonundaki boşluk da değeri geçersiz kılar. Geçersiz bir değer için Adapty, isteği `placement_developer_id_invalid` hata koduyla reddeder ve hiçbir placement oluşturmaz. Komut, Adapty'nin mesajını yazdırır:
+
+```text
+Placement ID can contain only A–Z, a–z, 0–9, and the characters - _ . ~, can't be "." or "..", and can't be longer than 255 characters.
+```
+
+Eski placement'lar geçersiz geliştirici ID'lerine sahip olabilir. Silinen bir placement daha önce bu ID'yi kullanmış olsa bile yeni bir placement aynı geçersiz ID'yi kullanamaz. Geçersiz ID'li eski bir placement'ı değiştirmek için geçerli bir ID ile yeni bir placement oluşturun, ardından uygulama kodunuzdaki placement ID'sini güncelleyin. Yeni uygulama sürümünü yayınlayın ve eski uygulama sürümleri talep ettiği sürece eski placement'ı aktif tutun.
 
 ### adapty placements update
 
-Mevcut bir [placement](placements)'ın tüm alanlarını değiştirir.
+Mevcut bir [placement](placements)'ı güncelle.
 
 ```bash
 adapty placements update --app <app-id> <placement-id> --title "Main" --developer-id "main" --audiences '[{"content_type":"paywall","segment_ids":[],"paywall_id":"<paywall-id>","priority":0}]'
 ```
 
-Bu komut, tam kitle listesi de dahil olmak üzere placement'ın tüm alanlarını değiştirir.
+Bu komut, placement'ın başlığını ve kitle listesinin tamamını değiştirir.
+
+Gizli bir placement'a yeni bir A/B testi atarsanız, Adapty güncellemeyi `placement_is_hidden` hatasıyla reddeder. [Placement'ı geri yükleyin](placements#hide-or-restore-a-placement) ve tekrar deneyin. Placement gizli kalırken aynı kitle üzerinde çalışan bir testi sürdürebilirsiniz.
+
+`--developer-id` için, placement'ın mevcut `developer_id` değerini [`placements get`](#adapty-placements-get) komutunun döndürdüğü şekliyle tam olarak girin. Bu komutla ID'yi değiştiremezsiniz. Komut, ID [yeni ID gereksinimleri](#adapty-placements-create)ni karşılamasa bile eski bir ID'yi kabul eder.
 
 | Argüman | Açıklama |
 |---|---|
 | `placement-id` | Placement ID'si (UUID) |
 
-| Bayrak | Gerekli | Açıklama |
+| Bayrak | Zorunlu | Açıklama |
 |---|---|---|
 | `--app` | Evet | Uygulama ID'si (UUID) |
 | `--title` | Evet | Placement başlığı |
-| `--developer-id` | Evet | Uygulamada bu [placement](placements)'ı istemek için kullanılan string tanımlayıcı |
-| `--audiences` | İkisinden biri | Her biri açık bir `content_type` içeren kitle girdilerinden oluşan JSON dizisi. Bkz. [Kitleler şekli](#audiences-shape) |
-| `--paywall-id` | İkisinden biri | **Kullanımdan kaldırıldı.** [Paywall](paywalls) ID'si (UUID). Tüm kitleleri tek bir varsayılan kitleyle değiştirir |
+| `--developer-id` | Evet | Uygulamanın kodunda bu [placement](placements)'ı istemek için kullanılan string tanımlayıcı |
+| `--audiences` | İkisinden biri | Her birinde açık bir `content_type` bulunan kitle girişlerinden oluşan JSON dizisi. Bkz. [Kitleler yapısı](#audiences-shape) |
+| `--paywall-id` | İkisinden biri | **Kullanımdan kaldırıldı.** [Paywall](paywalls) ID'si (UUID). Tüm kitlelerin yerini tek bir varsayılan kitleyle değiştirir |
 
 :::warning
 `--paywall-id` parametresi geçirildiğinde, placement üzerindeki tüm kitleler yeniden yazılır. Segmente özgü kitleler silinir. Bunları korumak için `--audiences` kullanın ve tutmak istediğiniz tüm girişleri dahil edin.
@@ -113,9 +137,9 @@ Bir placement'ın tam olarak bir varsayılan kitlesi olmalıdır.
 `placements update` komutu, A/B testi çalıştıran kitleler de dahil olmak üzere tam kitle listesini değiştirir. Çalışan bir testi korumak için `placements get` komutundan ilgili girişi `--audiences` parametresine olduğu gibi kopyalayın; `ab_test_id` ve `segment_ids` değerleri aynı kalmalıdır. Bu girişi kaldıran veya değiştiren bir yazma işlemi, testi kazanansız durdurur. Girişi başka segmentlere taşıyan bir yazma işlemi testi yeniden başlatır; başka bir kitlede `ab_test_id` belirtmek ise testi orada başlatır. Yalnızca öncelikleri değiştiren bir yazma işlemi testi çalışmaya devam ettirir. CLI bu durumlar için sizi uyarmaz.
 :::
 
-Çapraz placement A/B testi girdileri (`cross_ab_test`, `flow_cross_ab_test`) salt okunurdur. API, yazma işlemlerinde bunları yok sayar ve mevcut olanları korur.
+Crossplacement A/B testi girişleri (`cross_ab_test`, `flow_cross_ab_test`) yalnızca okunabilir. API, yazma işlemlerinde bunları yok sayar ve mevcut olanları korur. Testin her varyantının ne gösterdiğini görmek için girişin `ab_test_id`'sini [`adapty cross-ab-tests get`](developer-cli-ab-tests#read-crossplacement-tests) komutuna iletin.
 
-Bir placement'ın içerik türü oluşturulduğunda sabitlenir; bu nedenle `placements update` komutu bir paywall placement'ını flow'a veya tersine çeviremez. Flow'u kendi placement'ından sunun — bkz. [Flow için yeni bir placement oluşturma](migrate-to-flows#create-a-new-placement-for-your-flow).
+Bir placement'ın içerik türü oluşturulduğunda sabitlenir; bu nedenle `placements update` komutu bir paywall placement'ını flow'a veya tersine dönüştüremez. Flow'u kendi placement'ından sunun — bkz. [Flow için yeni bir placement oluşturma](migrate-to-flows#create-a-new-placement-for-your-flow).
 
 CLI, isteği göndermeden önce her girişi kontrol eder. Eksik veya bilinmeyen `content_type` içeren ya da `content_type`'ının gerektirdiği ID'ye sahip olmayan bir giriş, kod 2 ile çıkar ve hiçbir şey gönderilmez. Tanımadığı bir `content_type` için CLI, `this CLI does not know this audience kind; update the CLI` mesajını yazdırır. Giriş `placements get` komutundan geldiyse, girişi kaldırmak yerine CLI'yi güncelleyin: giriş çalışan bir A/B testi olabilir.
 
@@ -266,14 +290,46 @@ adapty placements metrics get --app <app-id> <placement-id> --type flow --based-
   --date-from 2026-09-01 --date-to 2026-10-21 --date-type purchase_date --depth 2
 ```
 
-Bir paywall placement üzerindeki A/B testinin her kolunu okumak için ağacı paywall'a göre bölün. Her paywall'ın altında, A/B testi satırı o kolun rakamlarını gösterir:
+Bir paywall placement'taki her A/B testi varyantını okumak için ağacı paywall'a göre bölün. Her paywall'ın altında, A/B testi satırı o varyantın rakamlarını gösterir:
 
 ```bash
 adapty placements metrics get --app <app-id> <placement-id> --type paywall --based-on paywall \
   --date-from 2026-09-01 --date-to 2026-10-21 --date-type purchase_date --depth 3
 ```
 
-`--based-on audience` ağacında A/B testinin toplamı kendi satırında gösterilir. Bu toplam her kullanıcıyı yalnızca bir kez sayar; dolayısıyla kolların toplamından düşük olabilir: her iki kolu da gören bir kullanıcı her kolda ayrı ayrı sayılır.
+A/B testinin tamamına ilişkin toplamları görmek için ağacı kitleye göre bölün (`--based-on audience`) ve A/B testinin satırını okuyun. O satırdaki `unique_profiles_views` gibi kullanıcı sayıları, varyantların toplamından daha düşük olabilir. Her iki varyantı da gören bir kullanıcı her varyant için ayrı ayrı sayılır, ancak toplamda yalnızca bir kez sayılır.
+
+#### A/B testi varyantlarının P2BB ve tahmin edilen P2BB değerleri \{#p2bb-and-predicted-p2bb-of-ab-test-variants\}
+
+A/B testi varyantlarının P2BB değerlerini görmek için `placements metrics get` komutuna `--json` ekleyin. Her varyant için çıktı, testin türüne bağlı olarak aşağıdaki değerleri içerir:
+
+| Değer | Özellik | Sebep kodu | Testler |
+|---|---|---|---|
+| Ağırlık | `weight` | Yok | Tümü |
+| [En iyi olma olasılığı](results-and-metrics#probability-to-be-best) (P2BB) | `probability` | `probability_reason` | Flow testleri ve [crossplacement](ab-test-types) paywall testleri |
+| 1K izleyici başına gelir | `average_per_1000` | Yok | Flow testleri ve crossplacement paywall testleri |
+| Tahmin aralığının uçları | `low_boundary`, `upper_boundary` | Yok | Flow testleri ve crossplacement paywall testleri |
+| p-değeri | `p_value` | `p_value_reason` | Flow testleri |
+| Tahmini P2BB | `predicted_probability` | `predicted_probability_reason` | Crossplacement paywall testleri |
+
+Varsayılan çıktı ve `--csv` bu değerleri göstermez.
+
+Bu değerler arasında, normal bir paywall testinin varyantında yalnızca ağırlık (weight) bulunur. P2BB değerini görmek için [`ab-tests metrics total`](developer-cli-ab-tests#ab-tests-metrics-total) komutunu kullanın.
+
+Boş bir P2BB, p-değeri veya tahmini P2BB, `0` değil `null` olur ve neden kodu bunun sebebini açıklar. Bir değer boş değilse, neden kodu `null` olur. A/B testi olmadan çalışan bir flow; `weight`, `probability` ve `p_value` alanlarında `null` değerine sahip olur, neden kodu da bulunmaz: karşılaştırılacak başka bir varyant yoktur.
+
+P2BB ve p-value kodları için bkz. [Neden bir değer boş olur](developer-cli-ab-tests#why-a-value-is-empty).
+
+| Öngörülen P2BB kodu | Öngörülen P2BB'nin neden boş olduğu |
+|---|---|
+| `nothing_to_compare` | Testin hiçbir varyantında P2BB yok, bu yüzden öngörülecek bir şey bulunmuyor. |
+| `trials_active` | Testteki deneme sürelerinin %20'sinden fazlası hâlâ aktif. |
+| `no_purchases` | Testte öngörü yapılabilecek hiç satın alma yok. |
+| `arm_without_purchases` | Testin bir tahmini var, ancak bu varyantın hiç satın alması yok. |
+| `not_certain` | Tahmin, [kesinlik kriterlerini](predictions-in-ab-tests#model-accuracy-and-certainty) karşılamıyor. |
+| `unavailable` | Adapty tahmini alamadı. Daha sonra tekrar deneyin. |
+
+Adapty can add codes. Make your scripts accept codes that aren't in this table.
 
 ## Segmentler \{#segments\}
 

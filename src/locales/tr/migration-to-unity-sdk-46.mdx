@@ -1,0 +1,118 @@
+---
+title: "Adapty Unity SDK'yı v4.6'ya Taşıma"
+description: "Adapty Unity SDK v4.6'ya geçiş: CreateFlowView'e tek bir locale yerine kullanıcının dillerini iletin ve kullanıcıların ne gördüğünü farklı biçimde kontrol edin."
+metadataTitle: "Adapty Unity SDK v4.6'ya Geçiş | Adapty Dokümanları"
+---
+
+Uygulamanızı Adapty Unity SDK 4.4'ten 4.6'ya güncellemek için SDK 4.6.0'ı yükleyin ve bu kılavuzdaki her değişikliği uygulayın. 4.3 veya daha eski bir sürümdeyseniz önce [v4.4 değişikliklerini](migration-to-unity-sdk-44) uygulamanız gerekir.
+
+4.6 sürümünde `AdaptyUI.CreateFlowView`, `SetLocale` çağrısındaki isteğe bağlı bir yerel ayar kodu yerine `preferredLocales` parametresinde bir dil listesi gerektirir. SDK, [bu listeden flow için bir yerelleştirme seçer](unity-localizations-and-locale-codes).
+
+:::warning
+Kodunuzu değiştirmezseniz uygulama derlenmez. SDK 4.6, her `CreateFlowView` çağrısında [`preferredLocales`](#replace-setlocale-with-the-users-languages) gerektirir.
+
+`preferredLocales` ekledikten sonra, SDK 4.6 kullanıcıların dillerini flow'larınızın yerel ayarlarıyla daha iyi eşleştirir. Bunun sonucunda, [mevcut kullanıcıların gördüğü yerel ayar değişebilir](#what-users-see-after-the-update).
+:::
+
+## Hızlı başvuru \{#quick-reference\}
+
+| Önce | Sonra |
+|---|---|
+| `CreateFlowView(flow, parameters.SetLocale(locale), handler)` | `CreateFlowView(flow, preferredLocales, parameters, handler)` |
+| `SetLocale`: isteğe bağlı | `preferredLocales`: zorunlu |
+| `SetLocale` yok: kullanıcılar flow'un varsayılan dili başka bir dil olsa bile `en` görür. Flow'da `en` yoksa kullanıcılar varsayılan dili görür | Boş liste: varsayılan stratejiyle tüm kullanıcılar flow'u varsayılan dilinde görür |
+| Strateji parametresi yok | `SetLocalizationStrategy`, isteğe bağlı. Varsayılan olan `AdaptyUILocalizationStrategy.Auto` çoğu uygulama için uygundur. |
+| iOS'ta, bir dosya uygulama paketinde yoksa `SetFallback` ve `CreateFlowView` kod `0` ile başarısız olur | `SetFallback` kod `2006` ile, `CreateFlowView` ise kod `3001` ile başarısız olur |
+
+## SDK'yı Güncelleyin \{#update-the-sdk\}
+
+SDK 4.6'yı Unity Package Manager aracılığıyla yüklemek için şu Git URL'sini kullanın:
+
+```
+https://github.com/adaptyteam/AdaptySDK-Unity.git?path=/Packages/com.adapty.unity-sdk#4.6.0
+```
+
+SDK'yı bir Unity paketi olarak yükleyecekseniz, `adapty-unity-plugin-4.6.0.unitypackage` dosyasını [4.6.0 sürümünden](https://github.com/adaptyteam/AdaptySDK-Unity/releases/tag/4.6.0) indirin.
+
+SDK 4.6, SDK 4.4 ile aynı gereksinimlere sahiptir. Tam kurulum için [Adapty SDK'yı Yükleyin](sdk-installation-unity) sayfasını okuyun.
+
+## `SetLocale` Yerine Kullanıcının Dillerini Kullanın \{#replace-setlocale-with-the-users-languages\}
+
+4.6 sürümünde `CreateFlowView`, `SetLocale` çağrısındaki yerel ayar kodu yerine ikinci parametre olarak bir `preferredLocales` listesi alır. `preferredLocales` parametresi zorunludur. Kodunuzda `preferredLocales` eksikse veya `SetLocale` çağrısı yapılıyorsa, derleyici şu mesajla `CS0619` hatasını bildirir:
+
+```
+CreateFlowView now takes preferredLocales, in order of preference: pass the languages to show the flow in, or an empty array for the flow's default localization.
+```
+
+Her `CreateFlowView` çağrısını güncelleyin ve her `SetLocale` çağrısını kaldırın. `GetOnboarding` öğesinin `Locale` parametresi değişmez.
+
+Adapty SDK, cihaz dillerini kendisi okumaz ve Unity'nin bunları sıralı olarak döndüren bir metodu yoktur. Dilleri almak için, aşağıdaki örnekteki `GetUserLanguages` gibi uygulamanızda bir fonksiyon yazın. Fonksiyonun hangi dilleri döndüreceğine karar vermek için [Kullanıcının dillerini SDK'ya aktarın](unity-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk) bölümünü okuyun.
+
+```diff showLineNumbers
+- var parameters = new AdaptyUICreateFlowViewParameters()
+-     .SetLocale("pt-BR");
++ var preferredLocales = GetUserLanguages(); // your function, e.g. new[] { "pt-BR", "en" }
++ var parameters = new AdaptyUICreateFlowViewParameters();
+
+- AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
++ AdaptyUI.CreateFlowView(flow, preferredLocales, parameters, (view, error) => {
+      // handle the view or the error
+  });
+```
+
+4.4'te uygulamanızın geçirdiği değer, 4.6'da ne geçireceğinizi belirler:
+
+- Uygulamanız `CultureInfo.CurrentCulture.Name` gibi bir cihaz değeri geçirdiyse, bunun yerine cihaz dillerinin listesini geçirin. Değeri dönüştüren kodları silin: 4.6'da büyük/küçük harf ve ayırıcılar önemli değildir.
+- Uygulamanız kullanıcının uygulama içinde seçtiği bir dil geçirdiyse, bunu cihaz dillerinin önüne koyun. Flow & Paywall Builder'dan gelen bir flow o dili desteklemediğinde, SDK cihaz dillerini dener.
+- Uygulamanız `"fr"` gibi sabit bir kod geçirdiyse, bunu bir listeye koyun: `new[] { "fr" }`.
+- Uygulamanız `SetLocale` kullanmadan bir flow view oluşturduysa, kullanıcının dil listesiyle `preferredLocales` ekleyin. 4.4'teki gibi `en` göstermek için bunun yerine `new[] { "en" }` geçirin.
+
+Her kullanıcıya flow'u varsayılan diliyle göstermek için varsayılan stratejiyi kullanın ve boş bir liste geçirin: `new string[0]`. `null` geçirmeyin: `CreateFlowView`, `3001` (`WrongParam`) koduyla hata verir.
+
+`SetLocalizationStrategy` çağırmanıza gerek yok. Çağırmazsanız SDK, `AdaptyUILocalizationStrategy.Auto` stratejisini kullanır; bu strateji, Flow & Paywall Builder'daki flow'lar ve eski Paywall Builder'daki paywall'lar için uygundur. [Diğer stratejiler](unity-localizations-and-locale-codes#select-a-localization-strategy), SDK'nın dilleri nasıl eşleştirdiğini değiştirir.
+
+## Güncelleme sonrası kullanıcıların gördükleri \{#what-users-see-after-the-update\}
+
+Aşağıdaki tablo, varsayılan yerelleştirme stratejisiyle SDK 4.4 ve SDK 4.6'da kullanıcıların gördüğü yerel ayarı karşılaştırmaktadır:
+
+| Uygulama şunu iletir | Flow'un sahip olduğu | 4.4 | 4.6 |
+|---|---|---|---|
+| Dil yok: 4.4'te `SetLocale` yok, 4.6'da boş liste | Herhangi bir locale | Flow'da varsa `en`; yoksa varsayılan locale | Varsayılan locale |
+| `pt_BR` gibi farklı büyük/küçük harf veya ayırıcıya sahip bir kod | `pt-BR` | Varsayılan locale | `pt-BR` |
+| `pt-BR` gibi bölgesel bir kod | `pt` gibi bölge içermeyen dil | Varsayılan locale | `pt` |
+| `zh-TW` gibi bir script ima eden bölgesel kod | `zh-hant` gibi script | Varsayılan locale | `zh-hant`; eski Paywall Builder'dan gelen paywalllar için varsayılan locale |
+| 4.4'te `SetLocale("fr")`, 4.6'da `new[] { "fr", "de" }` | `de`, ancak `fr` değil | Varsayılan locale | `de`; eski Paywall Builder'dan gelen paywalllar için varsayılan locale |
+
+SDK 4.1–4.4 sürümlerindeki uygulama sürümleri, kullanıcılar uygulamayı güncelleyene kadar flow'larınıza karşı tam eşleşmeyi korur.
+
+:::important
+SDK v4.4'ün tam eşleşmesini `Legacy` stratejisiyle kopyalayamazsınız. Kullanıcıların gördüklerinde farklılıklar olmasını bekleyin — yeni eşleşmeler çoğu kullanıcı için daha iyi bir deneyim sunmalıdır.
+:::
+
+Bir cihazda hangi lokalizasyonun göründüğünü görmek için `view.Locale` değerini okuyun. Test prosedürü için [Kullanıcının hangi lokalizasyonu gördüğünü test etme](unity-localizations-and-locale-codes#test-which-localization-a-user-sees) bölümünü okuyun.
+
+## Flow'larınızın dillerini gözden geçirin \{#review-the-locales-of-your-flows\}
+
+SDK 4.6, yayınlanmış flow'larınızı mevcut dilleriyle görüntüler. Kullanıcılara her flow'u kendi okudukları dilde göstermek için üç kurala uyun:
+
+- Varsayılan locale'i tamamen çevirin. Flow, kullanıcının dillerinden hiçbirine sahip değilse bu görünür. Varsayılanı görüntülemek veya değiştirmek için [Varsayılan locale'i ayarlama](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale) bölümünü okuyun.
+- Unity SDK 4.1–4.4 kullanan uygulama sürümleri için, aktardıkları her locale kodunu koruyun. Bu uygulamalar kodu tam olarak eşleştirir.
+- Geleneksel Çince'ye ayarlı cihazlarda `zh` ile bir flow göstermek için [`zh-hant`](unity-localizations-and-locale-codes#select-codes-for-chinese-spanish-and-portuguese) ekleyin. SDK 4.6, `zh`'yi yalnızca Basitleştirilmiş Çince ile eşleştirir. Eşleşen bir Geleneksel Çince yerelleştirmesi olmadan, bu cihazlardaki kullanıcılar flow'un sahip olduğu bir sonraki tercih ettikleri dili veya varsayılan locale'i görür.
+
+## iOS'ta görünümleri açma ve kapatma \{#present-and-close-views-on-ios\}
+
+SDK 4.6 ve sonraki sürümleri kullanan iOS uygulamalarında, bir flow veya onboarding görünümünün üzerinde uygulama içi tarayıcı ya da bir iletişim kutusu açıkken iki çağrı farklı davranır:
+
+- O görünümde `Present()` çağrısı, zaten açık olan herhangi bir görünümde olduğu gibi `3001` (`WrongParam`) koduyla bir `AdaptyError` döndürerek başarısız olur.
+- `Dismiss()` ise görünümü, tarayıcı veya iletişim kutusuyla birlikte kapatır.
+
+## iOS'ta eksik dosyaların hata kodlarını yönetme \{#handle-the-error-codes-of-missing-files-on-ios\}
+
+SDK 4.6 ve sonrasında, uygulamanızın belirttiği bir dosya uygulama paketinde yoksa iOS uygulamaları belirli bir hata kodu alır:
+
+| Çağrı | Dosya | 4.4'teki Kod | 4.6'daki Kod |
+|---|---|---|---|
+| `Adapty.SetFallback` | iOS [yedek dosyası](unity-use-fallback-paywalls) | `0` (`Unknown`) | `2006` (`DecodingFailed`) |
+| `CreateFlowView` | [`SetCustomAssets`](unity-get-pb-paywalls#customize-assets) içindeki yerel dosya | `0` (`Unknown`) | `3001` (`WrongParam`) |
+
+Kodunuz bu çağrıların hata kodunu `0` ile karşılaştırıyorsa, bunun yerine 4.6 kodlarıyla karşılaştırın.

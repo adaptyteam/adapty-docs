@@ -1,0 +1,154 @@
+---
+title: "Flutter SDKでフローを特定の画面から開く"
+description: "Adapty Flutter SDKを使用して、フローの任意の名前付き画面を開く、またはユーザーがオンボーディングを離れた画面に戻す方法を説明します。"
+metadataTitle: "特定の画面でフローを開く | Flutter SDK | Adapty ドキュメント"
+---
+
+あなたのアプリは[任意の画面からフローを開く](flow-start-screen)ことができます。最初の画面だけに限りません。たとえば、アップグレードバナーをタップしたユーザーをプラン選択画面に直接遷移させたり、オンボーディングを中断した画面に戻したりすることができます。アプリはフロービューを作成する際に、画面名を Adapty SDK に渡します。
+
+## 始める前に \{#before-you-start\}
+
+**Adapty Flutter SDK 4.8.0 以降**を使用してください。それより古いバージョンでは、すべてのフローが最初の画面から開きます。
+
+1. [アプリが開く各スクリーンにわかりやすい名前を付けます](flow-start-screen#name-the-screens)（例：`Plans`）。プレースメントのすべてのフローおよびA/Bテストバリアントで同じ名前を使用してください。
+2. オンボーディングを再開するには、**Flow settings** で[**Send screen shown events** をオンにします](flow-start-screen#turn-on-send-screen-shown-events)。アプリが特定のスクリーンに直接遷移するだけの場合は、この手順をスキップしてください。
+3. フローの[新しいバージョンを公開します](builder-save-publish#publish-a-flow)。この機能がAdaptyに追加される前に公開したフローバージョンは、最初のスクリーンから開始され、スクリーン名は送信されません。
+
+## ユーザーが最後に見た画面を保存する \{#save-the-last-screen-each-user-saw\}
+
+特定の画面（プランの選択画面など）にユーザーを直接誘導するには、[その画面名をSDKに渡します](#pass-the-screen-name-to-the-sdk)。オンボーディングを再開するには、ユーザーが最後に見た画面名を保存し、画面が表示されるたびに更新してください。
+
+**Send screen shown events** をオンにすると、タップなしで画面が表示されるたびに、アプリが[カスタムアクション](flutter-handle-paywall-actions#handle-custom-actions) `adapty_screen_shown` を受け取ります。その引数 `screen_name` には、文字列として画面名が入っています。このアクションは他のカスタムアクションより先に処理してください。そうしないと、ボタンタップ用に書いたコードが画面表示のたびに実行されてしまいます。保存するのは [`flow_screen_showed` イベント](flutter-flow-screen-views) の `instanceId` ではなく、このアクションの引数 `screen_name` です。`instanceId` は画面の ID であり、フローは ID によって画面を開くことができません。
+
+例では、`screenKey` はユーザー・フロー・A/B テストのバリアントの組み合わせごとに文字列を生成します。各バリアントはスクリーン名を異なる形で定義できます。フローイベントのオブザーバーはすべてのフローを処理するため、`screenKey` を関数として定義し、同じキーを使って名前の保存と読み取りを行います。
+
+```dart showLineNumbers title="Flutter"
+String screenKey(String placementId, String variationId) =>
+    'lastScreen.$userId.$placementId.$variationId'; // userId: your app's user ID
+```
+
+`flowViewDidPerformAction`にこのコードを追加してください。フローのイベントオブザーバーに記述します。他のアクションでは `super.flowViewDidPerformAction` を呼び出してください。デフォルト実装はフローを閉じてURLを開きます。オブザーバーは `AdaptyUIFlowPlatformView` 内のフローのアクションも受け取るため、これに対して `onDidPerformAction` を設定しないでください。設定した場合、そのフローではSDKがURLを開かなくなります。
+
+```dart showLineNumbers title="Flutter"
+@override
+void flowViewDidPerformAction(AdaptyUIFlowView view, AdaptyUIAction action) {
+  if (action case CustomAction(action: 'adapty_screen_shown', :final arguments)) {
+    final screenName = arguments?['screen_name'];
+    if (screenName is String) {
+      saveScreenName(screenKey(view.placementId, view.variationId), screenName); // your function, e.g. with shared_preferences
+    }
+    return;
+  }
+  // handle your other custom actions
+  super.flowViewDidPerformAction(view, action); // closes the flow and opens URLs
+}
+```
+
+ユーザーがオンボーディングを完了したら、アプリが保存した画面名を削除してください。再度フローを開くと、最初の画面から始まります。たとえば、購入成功後や、フローを閉じた後にオンボーディング完了としてマークするタイミングで削除します：`removeScreenName(screenKey(flow.placement.id, flow.variationId)); // your function`。`flow_screen_showed` ハンドラ内では削除しないでください。フローはそのイベントの直後に `adapty_screen_shown` を送信し、ハンドラが再び画面名を保存してしまいます。
+
+## スクリーン名をSDKに渡す \{#pass-the-screen-name-to-the-sdk\}
+
+[フローを取得します](flutter-get-pb-paywalls#fetch-flowpaywall)。次に、`startPayload` パラメーターにスクリーン名を指定して、フローを `AdaptyUI().createFlowView` または `AdaptyUIFlowPlatformView` に渡します。
+
+### ユーザーを特定の画面に直接遷移させる \{#take-users-straight-to-a-specific-screen\}
+
+`Plans` 画面を開くには、`startPayload` に `{'screen_name': 'Plans'}` を渡します。`Plans` は[フロー & ペイウォールビルダーの画面名](flow-start-screen#copy-a-screen-name)に置き換えてください。
+
+### オンボーディングを再開する \{#resume-onboarding\}
+
+フロービューを作成する前に、アクションハンドラーから `screenKey` を使って保存済みのスクリーン名を読み取ります。その名前を `startPayload` の `screen_name` として渡します。保存済みの名前がない場合、フローは最初のスクリーンから開きます。
+
+<Tabs>
+<TabItem value="standalone" label="モーダル表示" default>
+
+```dart showLineNumbers title="Flutter"
+try {
+  final savedScreenName = await loadScreenName(screenKey(flow.placement.id, flow.variationId)); // your function, e.g. with shared_preferences
+  final preferredLocales = WidgetsBinding.instance.platformDispatcher.locales
+      .map((locale) => locale.toLanguageTag())
+      .toList();
+
+  final view = await AdaptyUI().createFlowView(
+    flow: flow,
+    preferredLocales: preferredLocales,
+    startPayload: savedScreenName != null ? {'screen_name': savedScreenName} : null,
+  );
+  await view.present();
+} on AdaptyError {
+  // handle the error
+} catch (e) {
+  // handle the error
+}
+```
+
+</TabItem>
+<TabItem value="embedded" label="ウィジェット階層に埋め込む">
+
+保存された名前をアプリが読み込んだ後にウィジェットをビルドしてください。マウント済みのウィジェットは、後から渡される `startPayload` を無視します。`Future` は `initState` で一度だけ作成してください。`build` 内で作成すると、リビルドのたびに再実行されます。
+
+```dart showLineNumbers title="Flutter"
+class OnboardingScreen extends StatefulWidget {
+  const OnboardingScreen({super.key, required this.flow});
+
+  final AdaptyFlow flow;
+
+  @override
+  State<OnboardingScreen> createState() => _OnboardingScreenState();
+}
+
+class _OnboardingScreenState extends State<OnboardingScreen> {
+  late final Future<String?> _savedScreenName;
+
+  @override
+  void initState() {
+    super.initState();
+    _savedScreenName = loadScreenName(screenKey(widget.flow.placement.id, widget.flow.variationId)); // your function, e.g. with shared_preferences
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<String?>(
+      future: _savedScreenName,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const SizedBox.shrink(); // or your loading view
+        }
+        final savedScreenName = snapshot.data;
+        return AdaptyUIFlowPlatformView(
+          flow: widget.flow,
+          preferredLocales: WidgetsBinding.instance.platformDispatcher.locales
+              .map((locale) => locale.toLanguageTag())
+              .toList(),
+          startPayload: savedScreenName != null ? {'screen_name': savedScreenName} : null,
+        );
+      },
+    );
+  }
+}
+```
+
+別の画面でフローを開くには、異なる `Key` でウィジェットを再構築します。フローが最初から再開されます。
+
+</TabItem>
+</Tabs>
+
+### フローが開いたときに変数を設定する \{#set-variables-when-the-flow-opens\}
+
+ユーザーがオンボーディングを再開すると、フローはカスタム変数やクイズの回答を復元しません。[フローが開いたときにカスタム変数を設定する](flutter-flow-custom-tags#pass-values-when-the-flow-opens)には、変数の名前と値を `startPayload` の `variables` に渡してください。
+
+- これらの値で特定の画面を開くには、`variables` と一緒に `screen_name` を指定します。
+- これらの値でフローを最初の画面から開くには、`screen_name` を省略します。
+
+## スタート画面を確認する \{#verify-the-start-screen\}
+
+<FlowStartScreenFallback />
+
+画面名を使ってフローを開きます。最初の画面が表示された場合は、以下を確認してください。
+
+- アプリ内の名前がビルダーの設定と完全に一致しているか。**Copy name** でコピーして確認してください。
+- 画面に名前を付けた後、新しいフローバージョンを公開しているか。
+- ユーザーが取得するフローまたは A/B テストのバリアントに、その名前の画面が含まれているか。
+
+**Send screen shown events** がオンの場合、フローが開いた後の最初の `adapty_screen_shown` アクションには、フローが開いた画面の名前が含まれます。どの画面にも存在しない名前を検知するには、アプリが渡した名前と比較し、一致しない場合はログに記録してください。
+
+フローが途中の画面から開いた場合、それ以前の画面は表示されず、それらのアクションも実行されません。途中の画面から開始した訪問は、[フロー指標](flow-start-screen#how-flow-metrics-count-these-visits)にフローのビューとして記録されません。アプリをリリースする前に、特に後続の画面が以前の回答や変数を参照している場合は、[フローが途中の画面から開いたときの変更点](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen)を確認してください。

@@ -1,0 +1,118 @@
+---
+title: "Migrate Adapty Unity SDK to v4.6"
+description: "Migrate to Adapty Unity SDK v4.6: pass the user's languages to CreateFlowView instead of one locale, and check what users see differently."
+metadataTitle: "Migrating to Adapty Unity SDK v4.6 | Tài liệu Adapty"
+---
+
+Để cập nhật ứng dụng của bạn từ Adapty Unity SDK 4.4 lên 4.6, hãy cài đặt SDK 4.6.0 và áp dụng mọi thay đổi trong hướng dẫn này. Nếu ứng dụng đang dùng phiên bản 4.3 hoặc cũ hơn, bạn cần thực hiện [các thay đổi v4.4](migration-to-unity-sdk-44) trước.
+
+Trong 4.6, `AdaptyUI.CreateFlowView` yêu cầu một danh sách ngôn ngữ trong tham số `preferredLocales`, thay vì một mã ngôn ngữ tùy chọn trong lệnh gọi `SetLocale`. SDK [chọn bản địa hóa của flow từ danh sách này](unity-localizations-and-locale-codes).
+
+:::warning
+Nếu bạn không thay đổi code, ứng dụng sẽ không build được. SDK 4.6 yêu cầu [`preferredLocales`](#replace-setlocale-with-the-users-languages) trong mỗi lệnh gọi `CreateFlowView`.
+
+Sau khi bạn thêm `preferredLocales`, SDK 4.6 sẽ so khớp ngôn ngữ của người dùng với các locale trong flow của bạn chính xác hơn. Vì vậy, [locale mà người dùng hiện tại thấy có thể thay đổi](#what-users-see-after-the-update).
+:::
+
+## Tham khảo nhanh \{#quick-reference\}
+
+| Trước | Sau |
+|---|---|
+| `CreateFlowView(flow, parameters.SetLocale(locale), handler)` | `CreateFlowView(flow, preferredLocales, parameters, handler)` |
+| `SetLocale`: tùy chọn | `preferredLocales`: bắt buộc |
+| Không có `SetLocale`: người dùng thấy `en`, ngay cả khi ngôn ngữ mặc định của flow là ngôn ngữ khác. Nếu flow không có `en`, người dùng thấy ngôn ngữ mặc định | Danh sách rỗng: với chiến lược mặc định, tất cả người dùng thấy flow theo ngôn ngữ mặc định của nó |
+| Không có tham số chiến lược | `SetLocalizationStrategy`, tùy chọn. Mặc định là `AdaptyUILocalizationStrategy.Auto`, phù hợp với hầu hết các ứng dụng. |
+| Trên iOS, `SetFallback` và `CreateFlowView` thất bại với mã `0` khi file không có trong app bundle | `SetFallback` thất bại với mã `2006`, và `CreateFlowView` thất bại với mã `3001` |
+
+## Cập nhật SDK \{#update-the-sdk\}
+
+Để cài đặt SDK 4.6 qua Unity Package Manager, sử dụng Git URL sau:
+
+```
+https://github.com/adaptyteam/AdaptySDK-Unity.git?path=/Packages/com.adapty.unity-sdk#4.6.0
+```
+
+Nếu bạn cài đặt SDK từ một Unity package, hãy tải `adapty-unity-plugin-4.6.0.unitypackage` từ [bản phát hành 4.6.0](https://github.com/adaptyteam/AdaptySDK-Unity/releases/tag/4.6.0).
+
+SDK 4.6 có cùng yêu cầu với SDK 4.4. Để xem hướng dẫn cài đặt đầy đủ, hãy đọc [Cài đặt Adapty SDK](sdk-installation-unity).
+
+## Thay thế `SetLocale` bằng ngôn ngữ của người dùng \{#replace-setlocale-with-the-users-languages\}
+
+Trong phiên bản 4.6, `CreateFlowView` nhận một danh sách `preferredLocales` làm tham số thứ hai, thay vì mã locale trong lời gọi `SetLocale`. Tham số `preferredLocales` là bắt buộc. Nếu code của bạn thiếu `preferredLocales` hoặc gọi `SetLocale`, trình biên dịch sẽ báo lỗi `CS0619` với thông báo:
+
+```
+CreateFlowView now takes preferredLocales, in order of preference: pass the languages to show the flow in, or an empty array for the flow's default localization.
+```
+
+Cập nhật mọi lệnh gọi `CreateFlowView` và xóa mọi lệnh gọi `SetLocale`. Tham số `Locale` của `GetOnboarding` không thay đổi.
+
+Adapty SDK không tự đọc ngôn ngữ của thiết bị, và Unity không có phương thức nào trả về chúng theo thứ tự. Để lấy danh sách ngôn ngữ, hãy viết một hàm trong ứng dụng của bạn, chẳng hạn như `GetUserLanguages` trong ví dụ dưới đây. Để quyết định hàm đó trả về những ngôn ngữ nào, hãy đọc [Truyền ngôn ngữ của người dùng vào SDK](unity-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk).
+
+```diff showLineNumbers
+- var parameters = new AdaptyUICreateFlowViewParameters()
+-     .SetLocale("pt-BR");
++ var preferredLocales = GetUserLanguages(); // your function, e.g. new[] { "pt-BR", "en" }
++ var parameters = new AdaptyUICreateFlowViewParameters();
+
+- AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
++ AdaptyUI.CreateFlowView(flow, preferredLocales, parameters, (view, error) => {
+      // handle the view or the error
+  });
+```
+
+Những gì app của bạn truyền vào ở 4.4 sẽ quyết định những gì cần truyền vào ở 4.6:
+
+- Nếu ứng dụng của bạn truyền một giá trị thiết bị như `CultureInfo.CurrentCulture.Name`, hãy truyền danh sách ngôn ngữ thiết bị thay thế. Xóa mọi đoạn code chuyển đổi giá trị đó: chữ hoa/thường và ký tự phân cách không còn quan trọng trong 4.6.
+- Nếu ứng dụng của bạn truyền ngôn ngữ mà người dùng đã chọn trong ứng dụng, hãy đặt ngôn ngữ đó lên đầu, trước các ngôn ngữ thiết bị. Khi một flow từ Flow & Paywall Builder không có ngôn ngữ đó, SDK sẽ thử các ngôn ngữ thiết bị.
+- Nếu ứng dụng của bạn truyền một mã cố định như `"fr"`, hãy đưa vào một danh sách: `new[] { "fr" }`.
+- Nếu ứng dụng của bạn tạo một flow view mà không có `SetLocale`, hãy thêm `preferredLocales` với danh sách ngôn ngữ của người dùng. Để hiển thị `en` như trong 4.4, hãy truyền `new[] { "en" }` thay thế.
+
+Để hiển thị flow theo ngôn ngữ mặc định cho tất cả người dùng, hãy dùng chiến lược default và truyền một danh sách rỗng: `new string[0]`. Đừng truyền `null`: `CreateFlowView` sẽ thất bại với mã lỗi `3001` (`WrongParam`).
+
+Bạn không cần gọi `SetLocalizationStrategy`. Nếu không gọi, SDK sẽ dùng `AdaptyUILocalizationStrategy.Auto`, phù hợp với các flow từ Flow & Paywall Builder và paywall từ Paywall Builder cũ. [Các chiến lược khác](unity-localizations-and-locale-codes#select-a-localization-strategy) thay đổi cách SDK khớp ngôn ngữ.
+
+## Người dùng thấy gì sau khi cập nhật \{#what-users-see-after-the-update\}
+
+Bảng dưới đây so sánh ngôn ngữ mà người dùng thấy trên SDK 4.4 và SDK 4.6, với chiến lược bản địa hóa mặc định:
+
+| Ứng dụng truyền | Flow có | 4.4 | 4.6 |
+|---|---|---|---|
+| Không có ngôn ngữ: không có `SetLocale` trong 4.4, danh sách rỗng trong 4.6 | Bất kỳ locale nào | `en`, nếu flow có; nếu không, locale mặc định | Locale mặc định |
+| Mã có chữ hoa/thường hoặc dấu phân cách khác, chẳng hạn `pt_BR` | `pt-BR` | Locale mặc định | `pt-BR` |
+| Mã khu vực, chẳng hạn `pt-BR` | Ngôn ngữ không có khu vực, chẳng hạn `pt` | Locale mặc định | `pt` |
+| Mã khu vực ngụ ý script, chẳng hạn `zh-TW` | Script tương ứng, chẳng hạn `zh-hant` | Locale mặc định | `zh-hant`; với paywall từ Paywall Builder cũ, locale mặc định |
+| `SetLocale("fr")` trong 4.4, `new[] { "fr", "de" }` trong 4.6 | `de`, nhưng không có `fr` | Locale mặc định | `de`; với paywall từ Paywall Builder cũ, locale mặc định |
+
+Các phiên bản ứng dụng dùng SDK 4.1–4.4 vẫn giữ nguyên cách khớp chính xác với các flow của bạn cho đến khi người dùng cập nhật ứng dụng.
+
+:::important
+Bạn không thể sao chép cách khớp chính xác của SDK v4.4 bằng chiến lược `Legacy`. Hãy chuẩn bị cho việc người dùng sẽ thấy kết quả khác — các lần khớp mới sẽ mang lại trải nghiệm tốt hơn cho hầu hết người dùng.
+:::
+
+Để xem ngôn ngữ nào hiển thị trên thiết bị, hãy đọc `view.Locale`. Để biết quy trình kiểm tra, hãy đọc [Kiểm tra ngôn ngữ nào người dùng thấy](unity-localizations-and-locale-codes#test-which-localization-a-user-sees).
+
+## Xem xét ngôn ngữ của các flow \{#review-the-locales-of-your-flows\}
+
+SDK 4.6 hiển thị các flow đã xuất bản cùng với ngôn ngữ hiện tại của chúng. Để hiển thị cho người dùng mỗi flow theo ngôn ngữ họ đọc, hãy tuân theo ba quy tắc sau:
+
+- Dịch đầy đủ locale mặc định. Người dùng sẽ thấy locale này khi flow không có ngôn ngữ của họ. Để xem hoặc thay đổi locale mặc định, đọc [Đặt locale mặc định](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale).
+- Đối với các phiên bản ứng dụng dùng Unity SDK 4.1–4.4, hãy giữ nguyên mọi mã locale mà chúng truyền vào. Các ứng dụng đó khớp mã chính xác.
+- Để hiển thị flow với `zh` trên thiết bị đặt ngôn ngữ Tiếng Trung Phồn thể, hãy thêm [`zh-hant`](unity-localizations-and-locale-codes#select-codes-for-chinese-spanish-and-portuguese). SDK 4.6 chỉ khớp `zh` với Tiếng Trung Giản thể. Nếu không có bản dịch Tiếng Trung Phồn thể phù hợp, người dùng trên các thiết bị này sẽ thấy ngôn ngữ ưu tiên tiếp theo của họ mà flow có, hoặc locale mặc định.
+
+## Hiển thị và đóng view trên iOS \{#present-and-close-views-on-ios\}
+
+Trong các ứng dụng iOS sử dụng SDK 4.6 trở lên, hai lệnh gọi sau sẽ thay đổi khi một trình duyệt trong ứng dụng hoặc hộp thoại đang mở đè lên một view flow hoặc onboarding:
+
+- `Present()` trên view đó sẽ thất bại với `AdaptyError` có mã `3001` (`WrongParam`), tương tự như bất kỳ view nào đang được hiển thị.
+- `Dismiss()` đóng view cùng với trình duyệt hoặc hộp thoại.
+
+## Xử lý mã lỗi khi thiếu file trên iOS \{#handle-the-error-codes-of-missing-files-on-ios\}
+
+Từ SDK 4.6 trở lên, ứng dụng iOS sẽ nhận được mã lỗi cụ thể khi file mà ứng dụng của bạn chỉ định không có trong app bundle:
+
+| Lệnh gọi | File | Mã trong 4.4 | Mã trong 4.6 |
+|---|---|---|---|
+| `Adapty.SetFallback` | [File dự phòng](unity-use-fallback-paywalls) trên iOS | `0` (`Unknown`) | `2006` (`DecodingFailed`) |
+| `CreateFlowView` | File cục bộ trong [`SetCustomAssets`](unity-get-pb-paywalls#customize-assets) | `0` (`Unknown`) | `3001` (`WrongParam`) |
+
+Nếu mã của bạn so sánh mã lỗi từ các lệnh gọi này với `0`, hãy so sánh với các mã 4.6 thay thế.

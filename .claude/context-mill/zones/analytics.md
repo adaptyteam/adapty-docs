@@ -17,6 +17,25 @@ product drove the numbers.
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| Analytics > Charts | released | `charts` | active-subscriptions, active-trials, analytics, analytics-conversion (+22) | app-and-account-settings | 31 |
+| Analytics > Cohorts | released | `analytics-cohorts` | analytics, analytics-cohorts | ai-advisory | 9 |
+| Analytics > Funnels | released | `analytics-funnels` | analytics, analytics-funnels | getting-started | 12 |
+| Analytics > LTV | released | `ltv` | analytics, ltv | — | 2 |
+| Analytics > Retention | released | `analytics-retention` | analytics, analytics-retention | — | 7 |
+| App settings > General | released | `general` | analytics-retention, discrepancies-and-troubleshooting | ab-tests, ads-manager, agent-tooling, app-and-account-settings (+12) | 11 |
+| Overview | released | `overview` | analytics, overview | app-and-account-settings, getting-started, migration-from-competitors | 3 |
+| Settings > Profile | released | `account#general-settings` | analytics, reports | app-and-account-settings | 2 |
+| Analytics > Conversion | released | `analytics-conversion` | analytics-conversion | — | 1 |
+| Flow & Paywall Builder > Products | builder | — | controls-filters-grouping-compare-proceeds | flow-logic | 0 |
+
+The dashboard links into this zone's articles 8 times.
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 Almost every claim in this zone is a *definition*, and a definition that drifts from the backend is
@@ -37,8 +56,13 @@ invisible until someone's number looks wrong. So the question for a task here is
   an App Store Brazil proceeds rate of 0.74 effective 2026-07-06 — confirm the current state, not a stale
   snapshot, before writing a definition.
 - **Adapty-computed versus passed through from a store, and therefore who can settle a discrepancy.**
-  Per transaction the store supplies price, currency, country, refund events, its own commission rate
-  and its own tax rate; the backend records "the store did not report one" when either is missing.
+  Per transaction the store supplies price, currency, country and refund events. **Corrected 2026-12-21
+  (backend code, feature branch unmerged at writing):** an earlier version said every store also supplies
+  its own commission and tax rate. The App Store and Google Play supply neither, and charts and
+  integration events ignore any rate stored on their transactions (imported history, the Server-side
+  API). Rates are stored only for Stripe (the fee from the charge; the tax only when the invoice has one),
+  Paddle (fee and tax of each charge) and `setTransaction` requests that send `price.fee_amount` /
+  `price.tax_amount`; the backend records "not reported" when a rate is missing.
   Adapty computes everything else — the USD conversion (one stored currencylayer historical rate per
   currency per date), every bucket and aggregation, and the fallbacks in the next bullet. That split is
   the triage rule for a "your number differs from the store's" ticket: if the disputed figure traces to a
@@ -48,17 +72,29 @@ invisible until someone's number looks wrong. So the question for a task here is
 - **Proceeds / net revenue (verified against backend code).** One computation produces the three
   columns behind the gross / after-commission / after-commission-and-taxes dropdown, and net is proceeds
   **÷ (1 + tax rate)** — tax is divided out of a tax-inclusive price, not subtracted from it. The
-  load-bearing correction to the docs' "Adapty does not calculate taxes": that is true only on the
-  reported path. When the store reports no tax rate, the backend falls back to a hardcoded App Store
-  Brazil 0.225 and then to Adapty's own tax-rate table keyed on (country, store, currency); the
-  commission has the same shape, with a hardcoded ladder (Stripe 0.955, Paddle 1.0, 0.85 for Small
-  Business / 364-day-plus / Play auto-renew, country overrides, 0.7 default). No article in the zone
-  mentions any of this — `grep -niE "fallback|estimat|assume"` across all 37 returns only prediction and
-  worked-example hits. Two consequences: never source a **published** commission percentage from that
-  ladder (it is a fallback estimate; the stores' own terms are the truth, and the percentages currently in
-  prose sit in `analytics-cohorts` and `how-adapty-analytics-works#commissions-and-taxes`), and never
-  promise a reader that a proceeds figure is store-reported without checking whether their store reports
-  the rate at all.
+  order, rewritten 2026-12-21 from backend code (feature branch unmerged at writing; charts and
+  integration events now share it): (1) App Store and Google Play always take the store rules — the
+  commission ladder (0.85 for Small Business / 364-day-plus / Play auto-renew, country overrides, 0.7
+  default) and the tax from App Store Brazil 0.225, then Adapty's tax-rate table keyed on (country,
+  store, currency); (2) any other store takes its stored rates, each on its own; (3) a missing proceeds
+  rate falls back to Stripe 0.955, Paddle 1.0, anything else 0.7 / 0.85 after 364 days, and a missing tax
+  rate to no tax, never to the table (**2026-12-25**, contract of a backend change in progress, not in code
+  at writing: FunnelFox Billing falls back to 0.955, like Stripe, instead of 0.7 / 0.85); (4) a Paddle refund with both rates stored keeps the fee and
+  returns the tax (proceeds rate 1, tax t·p / (1 + t − t·p)). The earlier version of this bullet said no
+  article mentions the fallbacks: `how-adapty-analytics-works` has explained the App Store and Google
+  Play tax estimate on `main` since before this date, and since 2026-12-21 documents the non-store
+  defaults in `#stripe-paddle-and-custom-stores`. Two consequences still hold: don't source a published
+  **App Store or Google Play** commission percentage from the ladder (the stores' own terms are the
+  truth); the Stripe 4.5%, Paddle no-fee, FunnelFox Billing 4.5% and custom store 30% / 15% defaults are
+  Adapty's own rule with no store terms behind them, so the docs publish them as Adapty's defaults. Charts
+  apply the fallback each time they show data, and integration events when they are sent, so a change of a
+  default moves past purchases in charts but not events already sent (same contract, 2026-12-25; now a
+  paragraph after the default-fee table in `#stripe-paddle-and-custom-stores`). A tax without a fee is
+  stored against the store default, so net = price − default fee − tax; when the default fee and the tax
+  reach the price, no tax rate is stored and only the default fee applies (backend `charge_rates.py`,
+  adapty-dashboard-api !14698, 2026-12-25; the worked example after the defaults paragraph in the same
+  section). And never promise a reader
+  that a proceeds figure is store-reported without checking whether their store reports the rate at all.
 - **Timezone and install definition re-scope every chart (verified against backend code).** Both are
   per-app analytics settings (timezone, default UTC; install-counting method, default profile ID, three
   values). A single-app request inherits the app's settings, anything else is forced back to UTC +
@@ -204,13 +240,13 @@ here unchanged and are not restated.
 | cancelled-subscriptions | — | analyst | 3 | tutorial |
 | charts | entry | analyst | 3 | tutorial |
 | churned-expired-subscriptions | — | analyst | 3 | tutorial |
-| controls-filters-grouping-compare-proceeds | — | analyst | 9 | tutorial |
-| discrepancies-and-troubleshooting | — | analyst | 26 | tutorial |
+| controls-filters-grouping-compare-proceeds | — | analyst | 10 | tutorial |
+| discrepancies-and-troubleshooting | — | analyst | 27 | tutorial |
 | expired-churned-trials | — | analyst | 3 | tutorial |
 | grace-period | — | analyst | 3 | tutorial |
 | grace-period-converted | — | analyst | 4 | tutorial |
 | grace-period-converted-revenue | — | analyst | 4 | tutorial |
-| how-adapty-analytics-works | — | analyst | 12 | tutorial |
+| how-adapty-analytics-works | — | analyst | 13 | tutorial |
 | installs | — | analyst | 8 | tutorial |
 | ltv | — | analyst | 5 | tutorial |
 | metric-comparison-table | — | analyst | 7 | tutorial |
@@ -220,9 +256,9 @@ here unchanged and are not restated.
 | overview | — | analyst | 3 | tutorial |
 | push-notifications | — | analyst | 2 | tutorial |
 | reactivated-subscriptions | — | analyst | 4 | tutorial |
-| refund-events | — | analyst | 5 | tutorial |
+| refund-events | — | analyst | 6 | tutorial |
 | refund-money | — | analyst | 4 | tutorial |
-| reports | — | analyst | 2 | tutorial |
+| reports | — | analyst | 1 | tutorial |
 | revenue | — | analyst | 6 | tutorial |
 | trials-renewal-cancelled | — | analyst | 3 | tutorial |
 <!-- /mill:auto -->
@@ -253,6 +289,16 @@ here unchanged and are not restated.
   `grep -rniE "commission|service fee|tax|VAT|small business"` over `src/content/docs` and
   `src/components/reusable`. The shipped skills restate no rate (grep of the skills repo
   `*.md`, same date).
+- **A change to the fee and tax of non-store purchases touches the spec and nine articles** (checked
+  2026-12-21; the list is in the `server-side-api` brief's Ripple rules). The owner of the defaults and
+  of the Paddle refund rule is `how-adapty-analytics-works#stripe-paddle-and-custom-stores`; the others
+  carry one sentence and a link. The `tax_amount_*` rows in `webhook-event-types-and-fields`,
+  `s3-exports` and `google-cloud-storage` say `0` for Stripe, Paddle and custom stores, where only
+  `net_revenue_*` excludes the tax. A change to one store's default fee is the table row in
+  `#stripe-paddle-and-custom-stores` plus each article that restates that rate: `custom-store` and
+  `sync-purchases-from-custom-stores` restate the custom store's 30% / 15%, and `stripe` restates its 4.5%;
+  none restates the FunnelFox Billing default (`git grep -n "30%\|4\.5%"` over `src/content/docs`,
+  2026-12-25). The 4.5% in the `ua-*` articles is Adapty Attribution's, a separate calculation.
 - **Source the rates from Apple, not from the backend ladder.** The backend's new rates matched Apple's pages
   on 2026-10-05: the EU payment-options page (`#commissions`), the China news item `developer.apple.com/news/?id=dadukodv`, and the
   Japan and Brazil "Business terms" sections. Japan and Brazil quote 21% + a 5% payment processing fee
@@ -292,20 +338,20 @@ synonyms live in `aliases.md` and aren't repeated.
 
 | How a ticket says it | Where it actually lives |
 |---|---|
-| "Adapty doesn't match App Store Connect", "revenue differs from Google Play", "numbers don't match AppsFlyer/Adjust" | `discrepancies-and-troubleshooting` first — it's a definition or calendar difference, not a bug. The three usual causes: UTC day boundaries vs the store's, Apple's fiscal calendar (a "month" is 4–5 weeks and can start before the calendar month, so never compare a payout report to a calendar month), and same-name-different-meaning metrics (`#differences-in-terminology` maps Adapty ↔ ASC ↔ Play Console). `how-adapty-analytics-works` is the companion for the pipeline side (commission, tax, near-real-time delay). |
-| "how much do we actually get paid", "after Apple's cut", "is this before or after tax", "why is this lower than Sales" | Split: the dropdown that switches gross / proceeds after commission / proceeds after commission and taxes is `controls-filters-grouping-compare-proceeds#display-gross-or-net-revenue`; how the rate is arrived at is `how-adapty-analytics-works#commissions-and-taxes`. Load-bearing constraint: **Adapty does not calculate taxes** — the stores report a per-transaction rate and Adapty displays it, which is why the effective rate varies between transactions in the same app. |
+| "Adapty doesn't match App Store Connect", "revenue differs from Google Play", "numbers don't match AppsFlyer/Adjust" | `discrepancies-and-troubleshooting` first — it's a definition or calendar difference, not a bug. The three usual causes: UTC day boundaries vs the store's, Apple's fiscal calendar (a "month" is 4–5 weeks and can start before the calendar month, so never compare a payout report to a calendar month), and same-name-different-meaning metrics (`#differences-in-terminology` maps Adapty ↔ ASC ↔ Play Console). `how-adapty-analytics-works` is the companion for the pipeline side (commission, tax, near-real-time delay). Added 2026-12-13: compare revenue with App Store Connect **Sales and Trends**; **Payments and Financial Reports** count by Apple's fiscal month of collection and pay out at the payment-date exchange rate. A conversion rate over 100% comes from the estimated viewer count (up to about 0.7%) in Paywall view conversions and the Funnels **Paywall displayed** step; with a segment filter the count is exact (`discrepancies-and-troubleshooting`). |
+| "how much do we actually get paid", "after Apple's cut", "is this before or after tax", "why is this lower than Sales" | Split: the dropdown that switches gross / proceeds after commission / proceeds after commission and taxes is `controls-filters-grouping-compare-proceeds#display-gross-or-net-revenue`; how the rate is arrived at is `how-adapty-analytics-works#commissions-and-taxes`. Load-bearing constraint, corrected 2026-12-21: for the App Store and Google Play, Adapty **estimates** the tax itself, one rate per country (`#how-adapty-estimates-the-tax`), so net revenue can differ from the store's payout; for Stripe, Paddle and custom stores it deducts only the tax that comes with the purchase (`#stripe-paddle-and-custom-stores`). An earlier version of this row said "Adapty does not calculate taxes" — the article itself contradicts that. |
 | "revenue went negative", "chart shows minus", "last month's MRR changed on its own", "historical numbers moved" | Both are `refund-events`, but two different mechanisms — say which one you mean. Forward: refunds are dated to the **refund** day, so a bucket with refunds and no new sales goes negative (`#negative-values`; also `revenue`). Backward: `mrr`, `arr` and `active-subscriptions` apply refunds **retroactively**, removing the subscription from every period it was active, so already-reported figures drop. |
 | "does this metric deduct refunds", "retention looks better than revenue for the same cohort", "subscriber count includes refunded users" | `refund-events#how-metrics-handle-refunds` — the master matrix, and the single place to edit when refund behavior changes. The answers that surprise people: `analytics-retention`, `reactivated-subscriptions` (New subscriptions) and `non-subscriptions` deduct nothing; `arppu` subtracts the refund from the numerator but keeps the user in the denominator. |
 | "cohort numbers changed when I changed the date range", "can't reproduce ARPPU from Revenue ÷ Payers" | `analytics-cohorts#refund-handling`. Refund effects differ between the **by renewals** and **by days** view modes, so establish the mode before debugging anything. ARPPU cells are cumulative from the cohort's first period, so they never equal a single period's Revenue ÷ Payers. |
 | "when do we recoup ad spend", "payback period", "CAC payoff" | `analytics-cohorts` for the grid, `ltv` for the curve. Neither is a single number — both have a by-renewals and a by-days mode that answer different questions. |
-| "install count is too high", "install chart is zero", "installs don't match the MMP" | `installs`. Cause is almost always the **Installs definition for analytics** mode: `New device_ids` counts reinstalls (so it exceeds store downloads), `New customer_user_ids` returns zero if the app never identifies users. Second cause: an install is the **first app launch**, not the download, so it lands on a later day than the store reports. |
+| "install count is too high", "install chart is zero", "installs don't match the MMP" | `installs`. Cause is almost always the **Installs definition for analytics** mode: `New device_ids` counts reinstalls (so it exceeds store downloads), `New customer_user_ids` returns zero if the app never identifies users. Second cause: an install is the **first app launch**, not the download, so it lands on a later day than the store reports. A one-time spike follows adding Adapty to an app with existing users or switching from another SDK: each existing user counts as an install on the first launch of an Adapty version (`analytics-charts`, 2026-12-13). |
 | "the all-apps dashboard disagrees with the per-app chart", "which timezone is the homepage using" | `overview`. It combines all apps using **its own** timezone and install-counting setting — the per-app App Settings values do not apply there. |
 | "which metric should we use", "MRR vs revenue", "ARPU vs ARPPU", "views vs unique views", "two conversion-rate numbers disagree" | `metric-comparison-table` — the side-by-side. It also maps paywall/placement metric names (a different zone) onto their analytics-chart equivalents, which is what most "two numbers disagree" tickets actually need. |
 | "first-time subscribers", "new subscriptions count doesn't match `subscription_started` events" | The New subscriptions chart is `reactivated-subscriptions` — the filename is legacy and does **not** describe the content; every "new subscriptions" link resolves there. The event mismatch is `discrepancies-and-troubleshooting#new-subscriptions-metric-vs-the-subscription_started-event`: the metric includes trial-to-paid conversions, the event doesn't (`trial_converted` fires instead), so the metric is always higher. |
 | "churn rate", "how many users left", "cancellations", "voluntary vs involuntary churn" | Ambiguous by design — split before answering. Auto-renew switched off while access continues to period end is `cancelled-subscriptions` (trials: `trials-renewal-cancelled`); access actually ending is `churned-expired-subscriptions` (trials: `expired-churned-trials`). The voluntary/involuntary breakdown itself comes from the Expiration reason grouping in `controls-filters-grouping-compare-proceeds` or the churn-reason step in `analytics-funnels`. |
 | "failed payment", "card declined", "dunning", "did we win those subscribers back", "how much revenue did retries recover" | A four-way family. Entering the retry window = `grace-period` (6 days weekly, 16 days otherwise); the state reached only **after** grace expires unpaid = `billing-issue`; recovery counts = `grace-period-converted` / `billing-issue-converted`; recovered money = `grace-period-converted-revenue` / `billing-issue-converted-revenue`. Recovery *rates* are in `analytics-conversion`. |
 | "paywall views missing from the funnel", "funnel step 2 is empty or too low" | `analytics-funnels#paywall-displayed`. Two causes, both easy to miss: a flow version with no paywall screen adds no view (rendered screens count only when they show a paywall; a `logShowFlow()` call is credited to the version's paywall screen), and the step counts only users whose **install** date falls in the selected range — a view by an older user is excluded. |
-| "filter by country", "compare to last month", "group by product", "export the chart data" | `controls-filters-grouping-compare-proceeds`. Not every chart supports every attribute (ARPU and Installs are notably limited), so check the metric's own "Available filters and grouping" section too. Country is stamped **per transaction** from store country → IP country → purchase currency (corrected 2026-10-07; this row and the article used to put device IP first — backend code shows store country first), so switching App Store country doesn't rewrite past transactions. The same country picks the App Store commission rate. |
+| "filter by country", "compare to last month", "group by product", "export the chart data" | `controls-filters-grouping-compare-proceeds`. Not every chart supports every attribute (ARPU and Installs are notably limited), so check the metric's own "Available filters and grouping" section too. Country is stamped **per transaction** from store country → IP country → purchase currency (corrected 2026-10-07; this row and the article used to put device IP first — backend code shows store country first), so switching App Store country doesn't rewrite past transactions. The same country picks the App Store commission rate. Added 2026-12-13 (`controls-filters-grouping-compare-proceeds`, `analytics-conversion`, `analytics-funnels`): with a segment filter or grouping, Funnels and the Paywall view > Trial / > Paid conversions cover at most the last year, and the Export Analytics API and `adapty analytics` reject an earlier start instead of shortening it; a segment with a VC balance filter can't filter or group; **Paywall** > **No Data** also holds purchases Adapty didn't link to a paywall; renewal conversions always count a product change as a new first payment. |
 | "email me the metrics", "notify me when we make a sale", "daily revenue digest" | Two unrelated products, neither named after email or phone. Email digests are `reports` — they mirror whatever your `overview` page is configured to show (metrics, order, timezone, revenue type), delivered 9 AM local. Phone alerts are `push-notifications` — the Adapty companion app, capped at 1000/day across all apps. |
 | "consumable count is higher than the money we made", "one-time purchase chart" | `non-subscriptions`. It counts purchase events and subtracts nothing for refunds, and it's broader than "one-time purchase" — consumables and non-renewing subscriptions can each be bought repeatedly. |
 
@@ -321,13 +367,30 @@ synonyms live in `aliases.md` and aren't repeated.
   confirms store country → IP country for the backfill and profile paths; the live chart ingest isn't in
   that code, so the currency step rests on developer feedback. `controls-filters-grouping-compare-proceeds#how-country-is-determined`
   was changed to the same order in the same pass.
+  **Update 2026-12-21 (backend code, feature branch unmerged at writing):** for the commission,
+  integration events now go profile store country → the transaction's store country → IP country →
+  currency country, so they match charts when Apple's transaction has no country either; the note in
+  `#commissions` says so. **Resolved the same day (backend code, uncommitted on the feature branch):**
+  the realtime webhook tax lookup now uses that chain too, so events, webhooks and S3 / GCS exports take
+  the commission and the tax rate from one country. The export also writes that country into its
+  `store_country` column; the column rows in `s3-exports` and `google-cloud-storage` now describe the
+  chain, and the `#commissions` note says both analytics and integrations take commission and tax from
+  the country they select.
+  **Corrected 2026-12-22 (backend code, review fix on the same branch):** the export no longer writes the
+  commission country into `store_country`. The column keeps the store country of the profile, then of the
+  transaction, and stays empty without them, as before; only the commission and the tax rate fall back to
+  the IP country and the currency country. The column rows in `s3-exports` and `google-cloud-storage` say
+  so. Also from the same branch: Paddle (and every store outside the App Store and Google Play) applies
+  the stored proceeds rate and tax rate separately; a missing proceeds rate means the full amount, a
+  missing tax rate means no tax. `paddle#proceeds-and-refunds-in-event-data` was corrected to match.
 
 - **Corrected 2026-10-05: "the stores automatically report" country-specific rates was wrong for the App
   Store.** `how-adapty-analytics-works#commissions` said App Store renewals after year one and country
   rates are reported by the stores. Backend code (2026-10-05) shows Apple reports no commission rate on
   App Store transactions, so Adapty's own country rules always decide it. The article now says Adapty
   applies the rate.
-- **Open, 2026-10-05: "Adapty does not calculate taxes" is still in `how-adapty-analytics-works#taxes`.**
+- **Resolved, checked 2026-12-21:** `how-adapty-analytics-works#taxes` on `main` says Adapty estimates the App Store and Google Play tax on its own (subsection *How Adapty estimates the tax*); the phrase below is gone. The original entry, kept for history:
+  **Open, 2026-10-05: "Adapty does not calculate taxes" is still in `how-adapty-analytics-works#taxes`.**
   Backend analysis (2026-10-05) describes App Store VAT as derived by Adapty from Apple's price points
   (customer price against Apple's proceeds) and stored in a synced tax-rate table, which contradicts "Apple and Google … report it back". Not edited: it needs a decision
   from the docs owner on how much of the estimate to explain. Checked from that analysis only, not by reading the code.

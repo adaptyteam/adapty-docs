@@ -192,6 +192,15 @@ documented scope beyond those three endpoints from reading this spec file alone.
 2026-08-14: `deleteProfile` shipped after this entry was written, so treat the number here as a
 snapshot and re-check the auth dependency in `mail-backend` before relying on it.
 
+## dashboard-map — Dashboard map
+path: src/data/dashboard-map/
+kind: in-repo-spec
+
+The Adapty Dashboard's released pages, menus and labels, in the five languages the dashboard ships.
+`npm run map:pull` generates it from the dashboard code; read it with `npm run map:find`. A label the
+map shows is what users see today, so cite the map for exact labels, menu paths and where a **Read
+docs** link lands. `surfaces/dashboard.md` says what it holds and what it can't see.
+
 ## developer-api-spec — Developer API (stub, not maintained)
 path: src/api-reference/specs/developer-api.yaml
 kind: in-repo-spec

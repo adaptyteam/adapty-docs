@@ -1,0 +1,165 @@
+---
+title: "Открытие флоу на определённом экране в React Native SDK"
+description: "Откройте флоу на любом из именованных экранов или верните пользователей к экрану, на котором они остановили онбординг, с помощью Adapty React Native SDK."
+metadataTitle: "Открытие флоу на определённом экране | React Native SDK | Документация Adapty"
+---
+
+Ваше приложение может [открывать флоу с любого экрана](flow-start-screen), а не только с первого. Например, можно сразу переводить пользователей на экран выбора тарифа при нажатии на баннер обновления или возвращать их к тому экрану, где они прервали онбординг. Приложение передаёт название экрана в SDK Adapty при создании представления флоу.
+
+## Перед началом работы \{#before-you-start\}
+
+Используйте **Adapty React Native SDK 4.8.0 или выше**. В более ранних версиях каждый флоу открывается с первого экрана.
+
+1. [Дайте каждому экрану, который открывает ваше приложение, понятное имя](flow-start-screen#name-the-screens), например `Plans`. Используйте одно и то же имя во всех флоу и вариантах A/B-теста этого плейсмента.
+2. Чтобы возобновить онбординг, в **Flow settings** [включите **Send screen shown events**](flow-start-screen#turn-on-send-screen-shown-events). Пропустите этот шаг, если ваше приложение всегда открывает пользователей сразу на конкретном экране.
+3. [Опубликуйте новую версию](builder-save-publish#publish-a-flow) флоу. Версии флоу, опубликованные до того, как Adapty добавил эту возможность, открываются на первом экране и не передают имена экранов.
+
+## Сохраняйте последний экран для каждого пользователя \{#save-the-last-screen-each-user-saw\}
+
+Чтобы сразу переводить пользователей на конкретный экран, например на экран выбора тарифа, [передайте его название в SDK](#pass-the-screen-name-to-the-sdk). Чтобы возобновить онбординг, сохраняйте название последнего просмотренного экрана и обновляйте его при каждом появлении нового экрана.
+
+При включённом параметре **Send screen shown events** приложение получает [пользовательское действие](react-native-handle-paywall-actions#handle-custom-actions) `adapty_screen_shown` каждый раз, когда появляется экран, без каких-либо нажатий. Единственный аргумент этого действия — `screen_name` — содержит название экрана в виде строки. Обрабатывайте это действие раньше других пользовательских действий, чтобы код для нажатий кнопок не запускался при каждом показе экрана. Сохраняйте аргумент `screen_name` этого действия, а не `instanceId` из [события `flow_screen_showed`](react-native-flow-screen-views). `instanceId` — это идентификатор экрана, и флоу не может открыть экран по идентификатору.
+
+In the examples, `screenKey` is a string your app builds for each combination of user, flow, and A/B test variation: each variation can name its screens differently. Build it when you fetch the flow, and use the same key to save and read the name:
+
+```typescript showLineNumbers title="React Native"
+const screenKey = `lastScreen.${userId}.${flow.placement.id}.${flow.variationId}`; // userId: your app's user ID
+```
+
+Добавьте ветку для `adapty_screen_shown` в обработчик `onCustomAction`. Обработчик должен быть синхронным: `async`-обработчик возвращает Promise, что закрывает модальный флоу.
+
+<Tabs groupId="presentation-method" queryString>
+<TabItem value="platform" label="React component" default>
+
+```tsx showLineNumbers title="React Native (TSX)"
+
+// inside your component:
+const onCustomAction = useCallback<FlowEventHandlers['onCustomAction']>(
+  (actionId, args) => {
+    if (actionId === 'adapty_screen_shown') {
+      if (typeof args.screen_name === 'string') {
+        saveScreenName(screenKey, args.screen_name).catch(() => {}); // your async function, e.g. with AsyncStorage; don't await it
+      }
+      return;
+    }
+    // handle your other custom actions
+  },
+  [screenKey],
+);
+```
+
+Передайте `onCustomAction` в проп `onCustomAction` компонента `AdaptyFlowView`, как описано в разделе [Передача имени экрана в SDK](#pass-the-screen-name-to-the-sdk).
+
+</TabItem>
+<TabItem value="standalone" label="Modal presentation">
+
+Установите обработчики на объекте `view`, который возвращает [`createFlowView`](#pass-the-screen-name-to-the-sdk), до вызова `view.present()`:
+
+```typescript showLineNumbers title="React Native"
+const unsubscribe = view.setEventHandlers({
+  onCustomAction(actionId, args) {
+    if (actionId === 'adapty_screen_shown') {
+      if (typeof args.screen_name === 'string') {
+        saveScreenName(screenKey, args.screen_name).catch(() => {}); // your async function, e.g. with AsyncStorage; don't await it
+      }
+      return false; // keep the flow open
+    }
+    // handle your other custom actions
+  },
+});
+```
+
+</TabItem>
+</Tabs>
+
+Когда пользователь завершает онбординг, удалите сохранённое вашим приложением имя экрана. Если приложение откроет флоу для этого пользователя снова, флоу начнётся с первого экрана. Например, удалите имя после успешной покупки или когда приложение отмечает онбординг как завершённый после закрытия флоу: `removeScreenName(screenKey); // your function, e.g. with AsyncStorage`. Не удаляйте его в обработчике `onAnalytics` для события `flow_screen_showed`: флоу отправляет `adapty_screen_shown` сразу после этого события, и ваш обработчик снова сохранит имя.
+
+## Передайте название экрана в SDK \{#pass-the-screen-name-to-the-sdk\}
+
+[Получите флоу](react-native-get-pb-paywalls#fetch-flowpaywall). Затем передайте флоу в `AdaptyFlowView` или `createFlowView`. Чтобы задать начальный экран, передайте `startPayload` в параметрах представления. Для `AdaptyFlowView` используйте проп `params`. Для `createFlowView` — второй аргумент.
+
+### Перейти сразу к нужному экрану \{#take-users-straight-to-a-specific-screen\}
+
+Чтобы открыть экран `Plans`, передайте `{ screen_name: 'Plans' }` в качестве `startPayload`. Замените `Plans` на [название экрана из Flow & Paywall Builder](flow-start-screen#copy-a-screen-name).
+
+### Возобновление онбординга \{#resume-onboarding\}
+
+Перед созданием флоу-вью считайте сохранённое имя экрана с помощью `screenKey` из обработчика действий. Передайте его как `screen_name` в `startPayload`. Если сохранённого имени нет, флоу откроется с первого экрана.
+
+Если вы не передаёте ни имя экрана, ни значения переменных, опустите `startPayload` или передайте `undefined`. SDK отклонит `null` с ошибкой `encodingFailed`.
+
+<Tabs groupId="presentation-method" queryString>
+<TabItem value="platform" label="React component" default>
+
+Рендерите компонент только после того, как приложение прочитает сохранённое имя. Если компонент отрендерится первым, флоу откроется на первом экране, и ваш обработчик перезапишет сохранённое имя.
+
+```tsx showLineNumbers title="React Native (TSX)"
+
+// inside your component:
+const [savedScreenName, setSavedScreenName] = useState<string | null>();
+
+useEffect(() => {
+  loadScreenName(screenKey).then(setSavedScreenName); // your function, e.g. with AsyncStorage: a string or null
+}, [screenKey]);
+
+if (savedScreenName === undefined) {
+  return null; // or your loading view
+}
+
+return (
+  <AdaptyFlowView
+    flow={flow}
+    params={{
+      preferredLocales: getDeviceLanguages(), // your function, e.g. ['pt-BR', 'en']
+      startPayload: savedScreenName ? { screen_name: savedScreenName } : undefined,
+    }}
+    style={{ flex: 1 }}
+    onCustomAction={onCustomAction}
+  />
+);
+```
+
+Если `params` смонтированного `AdaptyFlowView` изменятся, компонент пересоздаст представление флоу, и флоу начнётся заново. В этом коде обработчик только записывает данные в хранилище, поэтому `params` остаются неизменными, пока флоу открыт.
+
+</TabItem>
+<TabItem value="standalone" label="Modal presentation">
+
+```typescript showLineNumbers title="React Native"
+
+try {
+  const savedScreenName = await loadScreenName(screenKey); // your function, e.g. with AsyncStorage
+
+  const view = await createFlowView(flow, {
+    preferredLocales: getDeviceLanguages(), // your function, e.g. ['pt-BR', 'en']
+    startPayload: savedScreenName ? { screen_name: savedScreenName } : undefined,
+  });
+  // set the event handlers with your onCustomAction handler
+  await view.present();
+} catch (error) {
+  // handle the error
+}
+```
+
+</TabItem>
+</Tabs>
+
+### Установка переменных при открытии флоу \{#set-variables-when-the-flow-opens\}
+
+Когда пользователи возобновляют онбординг, флоу не восстанавливает кастомные переменные и ответы на вопросы квиза. Чтобы [установить кастомные переменные при открытии флоу](react-native-flow-custom-tags#pass-values-when-the-flow-opens), передайте их имена и значения в `variables` внутри `startPayload`.
+
+- Чтобы открыть конкретный экран с этими значениями, укажите `screen_name` вместе с `variables`.
+- Чтобы открыть флоу на первом экране с этими значениями, не указывайте `screen_name`.
+
+## Проверьте стартовый экран \{#verify-the-start-screen\}
+
+<FlowStartScreenFallback />
+
+Откройте флоу, указав имя экрана. Если он открывается с первого экрана, убедитесь, что:
+
+- Имя в вашем приложении точно совпадает с именем в билдере. Скопируйте его с помощью **Copy name**.
+- Вы опубликовали новую версию флоу после того, как назвали экран.
+- Флоу или вариант A/B-теста, который видит пользователь, содержит экран с таким именем.
+
+При включённом параметре **Send screen shown events** первое действие `adapty_screen_shown` после открытия флоу содержит имя экрана, на котором флоу открылся. Чтобы поймать имя, которого нет ни у одного экрана, сравните его с именем, которое передало ваше приложение, и зафиксируйте несовпадение.
+
+Когда флоу открывается с более позднего экрана, предшествующие ему экраны не отображаются, и их действия не выполняются. Посещения, начавшиеся с более позднего экрана, не учитываются в просмотрах флоу в [метриках флоу](flow-start-screen#how-flow-metrics-count-these-visits). Перед релизом приложения ознакомьтесь с тем, [что меняется, когда флоу открывается с более позднего экрана](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen), — особенно если более поздние экраны используют ответы или переменные с предшествующих экранов.

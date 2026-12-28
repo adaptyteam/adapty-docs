@@ -1,0 +1,118 @@
+---
+title: "Migrate Adapty Unity SDK to v4.6"
+description: "Migrate to Adapty Unity SDK v4.6: pass the user's languages to CreateFlowView instead of one locale, and check what users see differently."
+metadataTitle: "Migrating to Adapty Unity SDK v4.6 | Adapty Docs"
+---
+
+To update your app from Adapty Unity SDK 4.4 to 4.6, install SDK 4.6.0, and apply every change in this guide. An app on 4.3 or earlier needs the [v4.4 changes](migration-to-unity-sdk-44) first.
+
+In 4.6, `AdaptyUI.CreateFlowView` requires a list of languages in its `preferredLocales` parameter, instead of an optional locale code in a `SetLocale` call. The SDK [selects a localization of the flow from this list](unity-localizations-and-locale-codes).
+
+:::warning
+Unless you change your code, the app won't build. SDK 4.6 requires [`preferredLocales`](#replace-setlocale-with-the-users-languages) in every `CreateFlowView` call.
+
+After you add `preferredLocales`, SDK 4.6 matches the user's languages to the locales of your flows more closely. As a result, [the locale that existing users see can change](#what-users-see-after-the-update).
+:::
+
+## Quick reference
+
+| Before | After |
+|---|---|
+| `CreateFlowView(flow, parameters.SetLocale(locale), handler)` | `CreateFlowView(flow, preferredLocales, parameters, handler)` |
+| `SetLocale`: optional | `preferredLocales`: required |
+| No `SetLocale`: users see `en`, even when the default locale of the flow is another language. Without `en` in the flow, users see the default locale | An empty list: with the default strategy, all users see the flow in its default locale |
+| No strategy parameter | `SetLocalizationStrategy`, optional. The default, `AdaptyUILocalizationStrategy.Auto`, fits most apps. |
+| On iOS, `SetFallback` and `CreateFlowView` fail with code `0` when a file isn't in the app bundle | `SetFallback` fails with code `2006`, and `CreateFlowView` fails with code `3001` |
+
+## Update the SDK
+
+To install SDK 4.6 via the Unity Package Manager, use this Git URL:
+
+```
+https://github.com/adaptyteam/AdaptySDK-Unity.git?path=/Packages/com.adapty.unity-sdk#4.6.0
+```
+
+If you install the SDK from a Unity package, download `adapty-unity-plugin-4.6.0.unitypackage` from the [4.6.0 release](https://github.com/adaptyteam/AdaptySDK-Unity/releases/tag/4.6.0).
+
+SDK 4.6 has the same requirements as SDK 4.4. For the full setup, read [Install Adapty SDK](sdk-installation-unity).
+
+## Replace `SetLocale` with the user's languages
+
+In 4.6, `CreateFlowView` takes a `preferredLocales` list as its second parameter, instead of the locale code in a `SetLocale` call. The `preferredLocales` parameter is required. Where your code lacks `preferredLocales` or calls `SetLocale`, the compiler reports error `CS0619` with this message:
+
+```
+CreateFlowView now takes preferredLocales, in order of preference: pass the languages to show the flow in, or an empty array for the flow's default localization.
+```
+
+Update every `CreateFlowView` call, and remove every `SetLocale` call. The `Locale` parameter of `GetOnboarding` doesn't change.
+
+The Adapty SDK doesn't read the device languages itself, and Unity has no method that returns them in order. To get the languages, write a function in your app, such as `GetUserLanguages` in the following example. To decide which languages the function returns, read [Pass the user's languages to the SDK](unity-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk).
+
+```diff showLineNumbers
+- var parameters = new AdaptyUICreateFlowViewParameters()
+-     .SetLocale("pt-BR");
++ var preferredLocales = GetUserLanguages(); // your function, e.g. new[] { "pt-BR", "en" }
++ var parameters = new AdaptyUICreateFlowViewParameters();
+
+- AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
++ AdaptyUI.CreateFlowView(flow, preferredLocales, parameters, (view, error) => {
+      // handle the view or the error
+  });
+```
+
+What your app passed in 4.4 determines what to pass in 4.6:
+
+- If your app passed a device value, such as `CultureInfo.CurrentCulture.Name`, pass the list of device languages instead. Delete any code that converted the value: case and separators don't matter in 4.6.
+- If your app passed a language that the user selected in the app, put it first, before the device languages. When a flow from the Flow & Paywall Builder lacks that language, the SDK tries the device languages.
+- If your app passed a fixed code, such as `"fr"`, put it in a list: `new[] { "fr" }`.
+- If your app created a flow view without `SetLocale`, add `preferredLocales` with the list of the user's languages. To show `en` as in 4.4, pass `new[] { "en" }` instead.
+
+To show every user the flow in its default locale, use the default strategy and pass an empty list: `new string[0]`. Don't pass `null`: `CreateFlowView` fails with code `3001` (`WrongParam`).
+
+You don't need to call `SetLocalizationStrategy`. Without it, the SDK uses `AdaptyUILocalizationStrategy.Auto`, which is suitable for flows from the Flow & Paywall Builder and for paywalls from the old Paywall Builder. The [other strategies](unity-localizations-and-locale-codes#select-a-localization-strategy) change how the SDK matches languages.
+
+## What users see after the update
+
+The following table compares the locale that users see on SDK 4.4 and on SDK 4.6, with the default localization strategy:
+
+| The app passes | The flow has | 4.4 | 4.6 |
+|---|---|---|---|
+| No languages: no `SetLocale` in 4.4, an empty list in 4.6 | Any locales | `en`, if the flow has it; otherwise, the default locale | The default locale |
+| A code with another case or separator, such as `pt_BR` | `pt-BR` | The default locale | `pt-BR` |
+| A regional code, such as `pt-BR` | The language without a region, such as `pt` | The default locale | `pt` |
+| A regional code that implies a script, such as `zh-TW` | The script, such as `zh-hant` | The default locale | `zh-hant`; on paywalls from the old Paywall Builder, the default locale |
+| `SetLocale("fr")` in 4.4, `new[] { "fr", "de" }` in 4.6 | `de`, but not `fr` | The default locale | `de`; on paywalls from the old Paywall Builder, the default locale |
+
+App versions on SDK 4.1–4.4 keep exact matching against your flows until users update the app.
+
+:::important
+You cannot replicate the exact matching of SDK v4.4 with the `Legacy` strategy. Expect differences in what users see — the new matches should offer a better experience for most users.
+:::
+
+To see which localization appears on a device, read `view.Locale`. For a test procedure, read [Test which localization a user sees](unity-localizations-and-locale-codes#test-which-localization-a-user-sees).
+
+## Review the locales of your flows
+
+SDK 4.6 displays your published flows with their current locales. To show users each flow in a language they read, follow three rules:
+
+- Translate the default locale fully. Users see it when the flow has none of their languages. To view or change the default, read [Set the default locale](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale).
+- For app versions on Unity SDK 4.1–4.4, keep every locale code that they pass. Those apps match the code exactly.
+- To show a flow with `zh` on devices set to Traditional Chinese, add [`zh-hant`](unity-localizations-and-locale-codes#select-codes-for-chinese-spanish-and-portuguese). SDK 4.6 only matches `zh` to Simplified Chinese. Without a matching Traditional Chinese localization, users on these devices see their next preferred language that the flow has, or the default locale.
+
+## Present and close views on iOS
+
+In iOS apps on SDK 4.6 and later, two calls change when an in-app browser or a dialog is open over a flow or onboarding view:
+
+- `Present()` on that view fails with an `AdaptyError` with code `3001` (`WrongParam`), as it does for any view that's already presented.
+- `Dismiss()` closes the view together with the browser or the dialog.
+
+## Handle the error codes of missing files on iOS
+
+On SDK 4.6 and later, iOS apps receive a specific error code when a file that your app names isn't in the app bundle:
+
+| Call | File | Code in 4.4 | Code in 4.6 |
+|---|---|---|---|
+| `Adapty.SetFallback` | The iOS [fallback file](unity-use-fallback-paywalls) | `0` (`Unknown`) | `2006` (`DecodingFailed`) |
+| `CreateFlowView` | A local file in [`SetCustomAssets`](unity-get-pb-paywalls#customize-assets) | `0` (`Unknown`) | `3001` (`WrongParam`) |
+
+If your code compares the error code of these calls with `0`, compare it with the 4.6 codes instead.

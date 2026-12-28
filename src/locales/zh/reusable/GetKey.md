@@ -1,8 +1,9 @@
-获取您的 **Public SDK Key**：
 
-1. 打开 Adapty 看板，导航至 [**App settings → General**](https://app.adapty.io/settings/general)。
-2. 在 **Api keys** 部分，复制 **Public SDK Key**（不是 Secret Key）。
-3. 将代码中的 `"YOUR_PUBLIC_SDK_KEY"` 替换为实际值。
+获取您的 **Public SDK key**：
+
+1. 进入 Adapty 看板，导航至 [**App settings** > **General**](https://app.adapty.io/settings/general)。
+2. 在 **API keys** 卡片中，复制 **Public SDK key**（不是 secret key）。
+3. 将代码中的 `"YOUR_PUBLIC_SDK_KEY"` 替换为您的密钥。
 
 或者，使用 [Adapty CLI](developer-cli) 以编程方式获取：
 

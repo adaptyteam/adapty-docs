@@ -1,0 +1,90 @@
+---
+title: "Unity SDK 中的 Refund Saver"
+description: "从您的 Unity 应用向 Adapty Refund Saver 上报每位用户的数据共享同意状态和退款偏好，并读取 Adapty 存储的值。"
+metadataTitle: "Refund Saver | Unity SDK | Adapty 文档"
+---
+
+[Refund Saver](refund-saver) 代您自动处理来自 App Store 和 Google Play 的退款请求。在 iOS 上，您的 Unity 应用可以为每位用户向 Adapty 发送两个值，并将其读取回来：
+
+- **数据共享同意**：是否允许 Adapty 将用户的购买数据发送给 Apple。未获得同意时，Refund Saver 不会响应用户的 App Store 退款请求。
+- **退款偏好**：用户申请退款时 Adapty 向商店推荐的处理方式。设置后，用户的偏好将覆盖看板中商店默认的退款偏好。
+
+当用户在应用中做出选择时（例如对同意提示的回答），从应用代码中发送这些值。若要为所有用户设置统一默认值，请在 Adapty 看板中使用 [Refund Saver](https://app.adapty.io/refund-saver) 的 **Settings** 页面。例如，若要仅退还每个[虚拟货币](unity-virtual-currency-balance)包中未使用的部分，请将 App Store 默认值设置为 **Grant a prorated refund**。这种情况下无需为每个用户单独设置值。
+
+此页面上的方法仅在 iOS 上有效。在 Android 上，它们不会向 Adapty 发送任何内容，直接完成且不返回错误，`GetServerRefundSaverSettings` 返回 `null`。应用从 iOS 设备发送的退款偏好设置仍会应用于该用户的 Google Play 请求。
+
+## 开始前的准备工作 \{#before-you-start\}
+
+- [启用退款保存功能](refund-saver#turn-on-refund-saver)并完成 [App Store 前置配置](refund-saver#app-store)。
+- 选择[获取用户同意](refund-saver#obtain-user-consent)的方式，并在看板中设置对应的默认同意策略。
+- 使用 Adapty Unity SDK 3.3.0 或更高版本来发送同意信息和偏好设置。若要为用户设置 **Grant prorated refund** 以及读取存储的值，则需要 Adapty Unity SDK 4.8.0 或更高版本。
+
+## 上报用户同意状态 \{#report-a-users-consent\}
+
+当用户回答您的同意提示后，请将结果发送给 Adapty。Adapty 会将其保存到用户画像中，因此每次状态变更时发送一次即可：
+
+```csharp showLineNumbers
+// false if the user denies or revokes consent
+Adapty.UpdateAppStoreCollectingRefundDataConsent(true, (error) => {
+  if (error != null) {
+    // handle the error
+  }
+});
+```
+
+对于未记录同意状态的用户，Refund Saver 将遵循[默认同意策略](refund-saver#set-the-default-consent-policy)。同意仅适用于 App Store：Google Play 退款审核不涉及个人数据，无需获取同意。
+
+## 为用户设置退款偏好 \{#set-a-refund-preference-for-a-user\}
+
+要更改 Adapty 对某个用户退款请求的处理建议，请调用 `UpdateAppStoreRefundPreference`：
+
+```csharp showLineNumbers
+Adapty.UpdateAppStoreRefundPreference(AdaptyRefundPreference.Grant, (error) => {
+  if (error != null) {
+    // handle the error
+  }
+});
+```
+
+该偏好设置适用于该用户在 App Store 和 Google Play 上的所有退款请求。每个值对应用户[用户画像](refund-saver#set-refund-behavior-for-a-specific-user-in-the-dashboard)中 **Request preference** 设置的一个选项：
+
+| 值 | 看板选项 | Adapty 告知商店的操作 |
+|:------|:-----------------|:-----------------------------|
+| `AdaptyRefundPreference.Grant` | Grant refund | 要求商店批准退款。 |
+| `AdaptyRefundPreference.Decline` | Decline refund | 要求商店拒绝退款。 |
+| `AdaptyRefundPreference.GrantProrated` | Grant prorated refund | 要求 Apple 仅退还购买中未使用的部分。需要 Adapty Unity SDK 4.8.0 或更高版本。Google Play 不支持按比例退款，因此在 Google Play 上，Adapty 不发送任何偏好。 |
+| `AdaptyRefundPreference.NoPreference` | App default | 遵循看板中商店的退款偏好设置。若要将用户恢复为商店的默认偏好，请发送此值。 |
+
+`null` 偏好设置在所有平台上都会触发 `WrongParam` 错误。
+
+:::note
+从 Adapty Unity SDK 4.8.0 起，`AdaptyRefundPreference` 是一个类，而不是枚举。这样 Adapty 无需更新 SDK 即可添加新值。`UpdateAppStoreRefundPreference(AdaptyRefundPreference.Grant, …)` 仍可正常编译。但使用 `case AdaptyRefundPreference.Grant:` 的 `switch` 语句将无法编译：请改用 `==` 进行值比较，或对 `RawValue` 使用 switch。`AdaptyRefundPreference` 与 `int` 之间的类型转换同样无法编译。
+:::
+
+## 读取已存储的值 \{#read-the-stored-values\}
+
+要读取 Adapty 为当前用户存储的同意状态和退款偏好，请调用 `GetServerRefundSaverSettings`。例如，在重装应用或使用新设备后，应用本地没有用户同意记录。要判断是否需要显示同意提示，请读取已存储的值：
+
+```csharp showLineNumbers
+Adapty.GetServerRefundSaverSettings((settings, error) => {
+  if (error != null) {
+    // handle the error
+    return;
+  }
+
+  // settings is null on Android
+  if (settings != null && settings.CollectingRefundDataConsent == null) {
+    // no consent recorded for this user: show your consent prompt
+  }
+});
+```
+
+在 iOS 上，该方法返回一个 `AdaptyRefundSaverSettings` 对象：
+
+| 属性 | 类型 | 值 |
+|:---------|:-----|:------|
+| `CollectingRefundDataConsent` | `bool?` | 用户的同意状态：`true` 表示用户已同意，`false` 表示用户已拒绝，`null` 表示未记录任何同意状态。 |
+| `AppDefaultCollectingRefundDataConsent` | `bool` | 未记录同意状态的用户所使用的默认同意值：**Opt-out** 默认同意策略下为 `true`，**Opt-in** 下为 `false`。 |
+| `RefundPreference` | `AdaptyRefundPreference` | 用户的退款偏好。若从未设置过，则为 `AdaptyRefundPreference.NoPreference`。已存储的 **Grant prorated refund** 会以 `AdaptyRefundPreference.Grant` 返回，因此若需区分两者，请在应用中自行记录所发送的值。 |
+
+Adapty 会在 SDK 发送数据至少 15 分钟后才存储应用发送的值。在此之前，`GetServerRefundSaverSettings` 返回的仍是上一次的值。因此，在用户刚更改答案后，请使用应用本地发送的值，而非已存储的值。

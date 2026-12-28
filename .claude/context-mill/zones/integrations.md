@@ -38,6 +38,47 @@ and error troubleshooting). In the sidebar this is the "Third-party integrations
 - Dashboard-wide integration settings (Reporting Proceeds, Exclude Historical Events, Send User
   Attributes, Data residency, etc.) in `configuration`, shared across most destinations.
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| Profiles & Segments > Profiles | released | `profiles-crm` | adjust, appsflyer, branch, firebase-and-google-analytics (+1) | access-levels, adapty-mail, apple-platform, getting-started (+7) | 10 |
+| App settings > Apple Ads | released | `apple-search-ads` | apple-search-ads, asapty, attribution-integration, splitmetrics | — | 3 |
+| Integrations > Webhook | released | `webhook` | set-up-webhook-integration, test-webhook, webhook, webhook-event-types-and-fields | agent-tooling | 4 |
+| Integrations > webhook/endpoints/new | released | `attribution-integration` | attribution-integration, set-up-webhook-integration, webhook-event-types-and-fields | — | 0 |
+| App settings > Google Play | released | `android-settings` | appsflyer, facebook-ads | agent-tooling, app-and-account-settings, getting-started, google-platform (+1) | 4 |
+| Event feed | released | `event-feed` | event-statuses, events | getting-started, subscribers-and-profiles, testing-and-release | 4 |
+| Integrations > Amplitude | released | `amplitude` | amplitude, configuration | — | 3 |
+| Integrations > AppsFlyer | released | `appsflyer` | appsflyer, switch-from-appsflyer-s2s-api-2-to-3 | — | 3 |
+| Integrations > Pushwoosh | released | `pushwoosh` | configuration, pushwoosh | — | 2 |
+| Analytics | placeholder: the pages are in the Legacy Dashboard's Adapty Attribution | `ua-analytics` | firebase-and-google-analytics | attribution | 0 |
+| App settings > App Store | released | `ios-settings` | appsflyer | agent-tooling, app-and-account-settings, apple-platform, getting-started (+4) | 10 |
+| App settings > General | released | `general` | webhook-event-types-and-fields | ab-tests, ads-manager, agent-tooling, analytics (+12) | 11 |
+| Integrations | released | `attribution-integration` | attribution-integration | getting-started, web-payments | 1 |
+| Integrations > Adjust | released | `adjust` | adjust | — | 4 |
+| Integrations > Airbridge | released | `airbridge` | airbridge | — | 2 |
+| Integrations > Amazon S3 | released | `s3-exports` | s3-exports | attribution | 4 |
+| Integrations > Appmetrica | released | `appmetrica` | appmetrica | — | 3 |
+| Integrations > Asapty | released | `asapty` | asapty | — | 2 |
+| Integrations > Branch | released | `branch` | branch | — | 2 |
+| Integrations > Braze | released | `braze` | braze | — | 2 |
+| Integrations > Facebook Ads | released | `facebook-ads` | facebook-ads | — | 2 |
+| Integrations > Firebase + Google Analytics | released | `firebase-and-google-analytics` | firebase-and-google-analytics | — | 3 |
+| Integrations > Google Cloud Storage | released | `google-cloud-storage` | google-cloud-storage | attribution | 4 |
+| Integrations > Mixpanel | released | `mixpanel` | mixpanel | — | 2 |
+| Integrations > OneSignal | released | `onesignal` | onesignal | — | 3 |
+| Integrations > Posthog | released | `posthog` | posthog | — | 4 |
+| Integrations > Singular | released | `singular` | singular | — | 2 |
+| Integrations > Slack | released | `slack` | slack | — | 2 |
+| Integrations > SplitMetrics Acquire | released | `splitmetrics` | splitmetrics | — | 2 |
+| Integrations > Tenjin | released | `tenjin` | tenjin | — | 3 |
+| Integrations > webhook/endpoints/{endpoint} | released | `attribution-integration` | attribution-integration | — | 0 |
+| Profiles & Segments > Profiles > {profile} | released | `profiles-crm` | apple-search-ads | access-levels, products-and-offers, subscribers-and-profiles | 5 |
+
+The dashboard links into this zone's articles 28 times.
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 - **Backend and dashboard behavior: Adapty's closed-source code, not citable here — confirm with the
@@ -77,7 +118,7 @@ and error troubleshooting). In the sidebar this is the "Third-party integrations
 | airbridge | — | dev, analyst | 7 | tutorial |
 | amplitude | — | dev, analyst | 6 | tutorial |
 | analytics-integration | entry | dev, analyst | 4 | tutorial |
-| apple-search-ads | — | dev, analyst | 7 | tutorial |
+| apple-search-ads | — | dev, analyst | 12 | tutorial |
 | appmetrica | — | dev, analyst | 10 | tutorial |
 | appsflyer | entry | dev, analyst | 11 | tutorial |
 | asapty | — | dev, analyst | 8 | tutorial |
@@ -85,11 +126,11 @@ and error troubleshooting). In the sidebar this is the "Third-party integrations
 | branch | — | dev, analyst | 7 | tutorial |
 | braze | — | dev, analyst | 5 | tutorial |
 | configuration | — | dev, analyst | 3 | tutorial |
-| event-flows | — | dev, analyst | 18 | tutorial |
+| event-flows | — | dev, analyst | 24 | tutorial |
 | event-statuses | — | dev, analyst | 0 | tutorial |
-| events | — | dev, analyst | 7 | tutorial |
+| events | — | dev, analyst | 10 | tutorial |
 | facebook-ads | — | dev, analyst | 7 | tutorial |
-| firebase-and-google-analytics | — | dev, analyst | 19 | tutorial |
+| firebase-and-google-analytics | — | dev, analyst | 18 | tutorial |
 | firebase-apps | — | dev, analyst | 1 | tutorial |
 | google-cloud-storage | — | dev, analyst | 15 | tutorial |
 | handle-integration-errors | — | dev, analyst | 8 | tutorial |
@@ -99,13 +140,13 @@ and error troubleshooting). In the sidebar this is the "Third-party integrations
 | posthog | — | dev, analyst | 15 | tutorial |
 | pushwoosh | — | dev, analyst | 5 | tutorial |
 | s3-exports | — | dev, analyst | 13 | tutorial |
-| set-up-webhook-integration | — | dev, analyst | 7 | tutorial |
+| set-up-webhook-integration | — | dev, analyst | 9 | tutorial |
 | singular | — | dev, analyst | 8 | tutorial |
 | slack | — | dev, analyst | 6 | tutorial |
 | splitmetrics | — | dev, analyst | 7 | tutorial |
 | switch-from-appsflyer-s2s-api-2-to-3 | — | dev, analyst | 0 | tutorial |
 | tenjin | — | dev, analyst | 7 | tutorial |
-| test-webhook | — | dev, analyst | 4 | tutorial |
+| test-webhook | — | dev, analyst | 6 | tutorial |
 | webhook | entry | dev, analyst | 1 | tutorial |
 | webhook-and-etl | entry | dev, analyst | 0 | tutorial |
 | webhook-event-types-and-fields | — | dev, analyst | 7 | tutorial |
@@ -258,26 +299,34 @@ repeated here.
 
 | How a ticket says it | Where it actually lives |
 |---|---|
-| "what does field X contain", "dedupe webhook events", "events arriving out of order", "what's in a `subscription_started` payload" | `webhook-event-types-and-fields` — the canonical schema, and also where the ordering and idempotency guarantees are stated. Not `set-up-webhook-integration`, which is delivery setup only. |
-| "why didn't event X fire", "Restore Purchases sent nothing", "what order do upgrade/refund/trial-conversion events arrive in", "Family Sharing", "access moved between accounts" | `event-flows`. A sequence question, not a schema question — the reader wants which events a lifecycle produces, in what order. |
+| "what does field X contain", "dedupe webhook events", "events arriving out of order", "what's in a `subscription_started` payload" | `webhook-event-types-and-fields` — the canonical schema, and also where the ordering and idempotency guarantees are stated. Not `set-up-webhook-integration`, which is delivery setup only. Corrected there 2026-12-13 (backend code): `cancellation_reason` uses the public names (`subscription_expired`, `subscription_refunded`, `trial_expired`, `non_subscription_purchase_refunded`); `trial_duration` comes only with free-trial events, not `trial_converted`; `profile_total_revenue_usd` has refunds subtracted; `store` includes `adapty`; `store_offer_category` is only `introductory` or `promotional`, and an App Store offer code or retention offer arrives as `promotional` (retention offers since 2026-12-16); a consumable grant is keyed on `store` + `transaction_id`; App Store renewals and trial conversions can carry a future `event_datetime`, which the webhook's **Delay events with a future datetime** setting holds back. `messaging` and `analytics-integration` now link the webhook `store` row and say `access_level_id` and the access-level fields come only with the webhook-only `access_level_updated`. |
+| "why didn't event X fire", "Restore Purchases sent nothing", "what order do upgrade/refund/trial-conversion events arrive in", "Family Sharing", "access moved between accounts" | `event-flows`. A sequence question, not a schema question — the reader wants which events a lifecycle produces, in what order. Since 2026-12-13 `event-flows` and `WebhookEvents.md` state when `access_level_updated` fires: on a store notification or transaction change; at expiry usually on the App Store, not on Google Play, and never for a dashboard or API grant, so read `expires_at`. They also say Transfer access keeps the events on the purchasing profile, a Google Play upgrade sends no **Subscription refunded**, and a paid introductory offer starts with **Subscription started** (`store_offer_category` = `introductory`). |
 | "event exists in Adapty but never reached my destination" | `events` first: not every event type goes to every destination — `access_level_updated` is webhook-only. Confirm the event is even eligible before treating it as a delivery failure. |
-| "event is red / grey in the dashboard", "event failed", "integration receives nothing", "missing integration ID", "it stopped after N days" | `event-statuses` for what a status colour and the feed retention window mean, then `handle-integration-errors` for causes — never the destination article. Two of the most common causes are non-bugs: credentials that never finished saving, and events that predate the integration, which is the **Exclude Historical Events** setting in `configuration` (also where "our old subscribers never showed up" and "backfill what we missed" belong). |
-| "OneSignal integration doesn't work", "we set it up and nothing arrives" (OneSignal specifically) | `onesignal` — check the plan before debugging anything. Since 17 April 2023 OneSignal's **Free** plan no longer supports this integration; it needs Growth, Professional or higher. It presents as a broken integration, not as a plan limit. |
+| "event is red / grey in the dashboard", "event failed", "integration receives nothing", "missing integration ID", "it stopped after N days" | `event-statuses` for what a status colour and the feed retention window mean, then `handle-integration-errors` for causes — never the destination article. Two of the most common causes are non-bugs: credentials that never finished saving, and events that predate the integration, which is the **Exclude Historical Events** setting in `configuration` (also where "our old subscribers never showed up" and "backfill what we missed" belong). Since 2026-12-13 **Exclude Historical Events** means events dated before Adapty created the profile (it used to say before the install with the Adapty SDK; now the same in `configuration`, `amplitude`, `handle-integration-errors`, `s3-exports`, `google-cloud-storage`, `set-up-webhook-integration`, `appmetrica`, `posthog` and `appsflyer`; backend code: realtime sends and the S3/GCS export both compare the event date with the profile's creation). Such events show as expired, they aren't resent, and turning the option off affects only later events; a web purchase that creates the profile is the other usual cause. |
+| "OneSignal integration doesn't work", "we set it up and nothing arrives" (OneSignal specifically) | `onesignal` — check the plan before debugging anything. Since 17 April 2023 OneSignal's **Free** plan no longer supports this integration; it needs Growth, Professional or higher. It presents as a broken integration, not as a plan limit. Since 2026-12-13 `onesignal` also says the tag limit is per user and per plan: Adapty sends 10 fixed tags per event plus custom attributes with **Send user attributes**, an update over the limit changes no tag (Event Feed error `entitlements-tag-limit`), `last_event_type` is overwritten by each event (segment on `active_subscription`), and Stripe and Paddle purchases don't reach OneSignal. |
 | "AppsFlyer deprecated our endpoint", "move to S2S API 3", "which AppsFlyer API version are we on" | `switch-from-appsflyer-s2s-api-2-to-3`. Worth a row despite the descriptive title, because the load-bearing fact is not in it: **the switch is one-way** — you cannot return to API 2 once made. That belongs in the answer before anyone starts. |
 | "user can't be found in the destination", "distinct_id / device id doesn't match", "events landed on the wrong profile", "appsflyer_id not set before login" | The destination article's own SDK section (`mixpanel`, `amplitude`, `appmetrica`, `posthog`, `onesignal`, `braze`, `pushwoosh`, …), i.e. `setIntegrationIdentifier`. The constraint that resolves nearly every phrasing: the identifier has to reach Adapty *before* the events you expect to see, or those events are already gone to a different (or anonymous) identity. |
-| "our numbers don't match yours", "revenue undercounted in the destination", "gross vs net", "should this be after Apple's cut" | `configuration` — **Reporting Proceeds** is a dashboard-wide toggle, so check it before reading any destination article's own revenue caveats. A per-destination discrepancy section is the second stop, not the first. |
+| "our numbers don't match yours", "revenue undercounted in the destination", "gross vs net", "should this be after Apple's cut" | `configuration` — **Reporting Proceeds** is a dashboard-wide toggle, so check it before reading any destination article's own revenue caveats. A per-destination discrepancy section is the second stop, not the first. Destinations that never get Stripe or Paddle purchases: Facebook Ads, Airbridge, OneSignal and Singular (2026-12-13). Facebook Ads sends through Meta's App Events API, not the Conversions API, also for users without ATT permission (`advertiser_tracking_enabled` = `0`, the IDFV instead of the IDFA). Adjust gets events without ATT permission too, as events, not installs. Amplitude and Mixpanel never get flow screen views or flow inputs from Adapty; the app forwards them. |
 | "revenue counted twice", "double counting" | Usually the destination's own SDK is also logging purchases: `facebook-ads` (disable Meta SDK automatic event logging) and `appmetrica`. Adapty sending a duplicate is the rarer cause. |
-| "events dropped for Mixpanel / Amplitude", "we're on the EU cluster" | `configuration` plus `mixpanel` — a wrong data-residency setting drops events silently rather than erroring, so the ticket reads as "integration broken". |
-| "rename the events we send", "match our own event taxonomy", "map event names to our ids" | `configuration` for per-destination custom event names; `set-up-webhook-integration` for the webhook's own name mapping. Not the destination article. |
-| "one webhook per environment?", "fan out to several services", "verification request keeps failing", "retry/backoff schedule", "auth header for our endpoint" | `set-up-webhook-integration` — all endpoint-side setup constraints. Split off the one adjacent phrasing that isn't: "it didn't fire after a test purchase" / "prove it works" is `test-webhook`, where the URL is already configured and the reader wants the verification loop. |
-| "custom / in-house attribution source", "we push attribution ourselves", "which source wins" | `attribution-integration` — `updateAttribution`, plus the single-attribution-source rule (and on iOS, Apple's data taking priority) that explains most "our source was ignored" reports. |
+| "events dropped for Mixpanel / Amplitude", "we're on the EU cluster" | `configuration` plus `mixpanel` — a wrong data-residency setting drops events silently rather than erroring, so the ticket reads as "integration broken". Amplitude differs: since 2026-12-13 `amplitude` documents **Amplitude Data Residency** (**Europe** / **US**), and a wrong region makes Amplitude reject the keys, so the integration doesn't save. |
+| "rename the events we send", "match our own event taxonomy", "map event names to our ids" | `configuration` for per-destination custom event names; `set-up-webhook-integration` for the webhook's own name mapping. Not the destination article. Airbridge is the exception: Adapty sends five events as Airbridge standard events with fixed names (`airbridge.*`), and Adjust takes one event token per Adapty event per platform (2026-12-13; `configuration` now uses Facebook Ads for the multi-name example). |
+| "one webhook per environment?", "fan out to several services", "verification request keeps failing", "retry/backoff schedule", "auth header for our endpoint" | `set-up-webhook-integration` — all endpoint-side setup constraints. Split off the one adjacent phrasing that isn't: "it didn't fire after a test purchase" / "prove it works" is `test-webhook`, where the URL is already configured and the reader wants the verification loop. Added 2026-12-13 (`set-up-webhook-integration`, backend code): verification needs a 2xx with `Content-Type: application/json` and a JSON object in the body (it used to say any valid JSON), and a firewall challenge or `403` fails the save; the **Production endpoint URL** is required, so a sandbox-only setup points it at a stub that answers 2xx + JSON; 400–404 stops retries but still shows **Sending failed**, because only 200–399 counts as delivered. |
+| "custom / in-house attribution source", "we push attribution ourselves", "which source wins" | `attribution-integration` — `updateAttribution`, plus the rules that explain most "our source was ignored" reports. Corrected 2026-12-13 (`attribution-integration`, `apple-search-ads`; backend code): saved attribution can change only within 15 minutes of profile creation; non-organic replaces organic, Apple Search Ads wins between two non-organic attributions, otherwise the one with the most data wins and a tie keeps the saved one. Organic ASA data saved at launch stays when MMP data arrives later, so to make the MMP the only source, turn ASA off. This row used to say Apple's data always takes priority. |
 | "GDPR opt-out", "user asked not to be tracked", "disable IDFA / GAID collection" | `analytics-integration` (the `analyticsDisabled` profile parameter) — a zone-wide capability that readers look for on the destination page. |
 | "connect SplitMetrics / Asapty" | `splitmetrics` / `asapty`, but both require the `apple-search-ads` integration to be connected first — an undocumented-looking prerequisite that surfaces as "not receiving events". |
-| "field X isn't in our CSV", "which columns does the export have", "paywall impression columns" | `s3-exports` / `google-cloud-storage` "Data structure" — a narrower, separately-maintained schema, so a field's presence in the webhook reference says nothing about the export. |
+| "field X isn't in our CSV", "which columns does the export have", "paywall impression columns" | `s3-exports` / `google-cloud-storage` "Data structure" — a narrower, separately-maintained schema, so a field's presence in the webhook reference says nothing about the export. Since 2026-12-13 (`s3-exports`, `google-cloud-storage`): `developer_id` is the placement ID (it used to read "Developer (SDK) ID of the paywall"), `profile_county` is fixed to `profile_country`, paywall visits have `placement_audience_content_id`, the **attributes** column is filled by this integration's own **Send User Attributes** setting, and there is no app-version-at-install column or Apple refund-reversal row. The manual export runs per tab (Events, Paywall visits, Virtual currency) with that tab's saved settings, one file per day that a re-export replaces; exports can't be scheduled or started through an API. GCS takes only a service account JSON key, not an HMAC key. |
 | a "Firebase" ticket | Split by what it's about: event forwarding / GA4 / Google Ads → `firebase-and-google-analytics`; keeping Firebase Auth user ids in sync with Adapty profiles → `firebase-apps` (and see Gaps and misses before citing its code). |
 | "subscription_deferred on iOS", "renewal date extension", "we extended subscriptions after an outage and users lost access" | `events` (the shared event table). Since 2026-10-15 an App Store renewal date extension moves the access level to the new date and sends `subscription_deferred`; before that, Adapty kept the old date, so users lost access early. The event has to be turned on per integration, like any other. |
 
 ## Gaps and misses
+
+- **12-month commitment events have their own section in `event-flows`** (backend code, 2026-12-23), with the diagram
+  `Commitment_Plan_Flow.webp`. When the user turns off auto-renewal, `subscription_renewal_cancelled` goes out once, and
+  `access_level_updated` records the cancellation. Each remaining payment still sends `subscription_renewed` and
+  `access_level_updated`. `subscription_expired` comes when the commitment ends. `will_renew` of the access level stays
+  `true` until the last payment. No webhook or integration field carries the payment number (searched the integration
+  code for the billing period field; adapters that pass on the whole object weren't checked).
+  `app-store-12-month-commitment` owns failed payments and plan switches.
 
 - **`appmetrica` doesn't say which AppMetrica event `subscription_deferred` becomes.** Backend code
   (2026-11-10) sends it as `cancellation`, for both stores. Checked with
@@ -376,3 +425,7 @@ repeated here.
   every iOS event fails while the S2S token is correct. Tickets phrase it as "token is right but iOS data
   doesn't arrive". Documented in `appsflyer` § Events don't reach AppsFlyer and in the `ProvideBundleID`
   snippet that `app-store-connection-configuration` renders.
+- **2026-12-23 — integration IDs on the profile page (dashboard code, 2026-12-23).** The **Attributes** section shows
+  one group per integration, and only when Adapty has the ID, so a missing group means the ID never arrived. Exception:
+  Adapty stores the Singular SDID, but the page doesn't show it. `profiles-crm` owns the page;
+  `firebase-and-google-analytics` has the verification steps.

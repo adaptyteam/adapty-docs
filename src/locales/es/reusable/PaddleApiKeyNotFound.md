@@ -1,4 +1,5 @@
-La solicitud falló porque la **Paddle API Key** en [App Settings](https://app.adapty.io/settings/paddle) es incorrecta. Por favor, verifica que sea correcta y esté asociada a la app correspondiente.
+
+La solicitud falló porque la **clave de API** en la pestaña [**App settings** > **Paddle**](https://app.adapty.io/settings/paddle) es incorrecta. Verifica que sea correcta y que esté asociada a la app correcta.
 
 #### Body
 
@@ -24,3 +25,4 @@ La solicitud falló porque la **Paddle API Key** en [App Settings](https://app.a
   "status_code": 400
 }
 ```
+

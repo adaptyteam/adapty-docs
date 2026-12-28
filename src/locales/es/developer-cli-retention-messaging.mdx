@@ -4,9 +4,13 @@ description: "Configura los mensajes de retención de Apple desde el terminal co
 metadataTitle: "Mensajes de retención en la CLI para desarrolladores | Documentación de Adapty"
 ---
 
-Usa `adapty retention-messaging` para configurar [Apple Retention Messaging](retention-messaging) en tu app. Puedes configurar dónde Apple solicita mensajes, ejecutar la prueba de rendimiento, crear y actualizar mensajes predeterminados y promocionales, y leer sus métricas.
+Usa `adapty retention-messaging` para configurar [Apple Retention Messaging](retention-messaging) para tu app. Puedes configurar dónde Apple solicita mensajes, ejecutar la prueba de rendimiento, crear y actualizar mensajes predeterminados y promocionales, y leer sus métricas.
 
-La CLI y el servidor Adapty MCP solo listan mensajes predeterminados y promocionales. Para crear o editar un mensaje de texto en tiempo real, o para seleccionar [qué suscriptores pueden ver un mensaje](retention-messaging-audiences), usa el nuevo Adapty Dashboard.
+Las siguientes funciones solo están disponibles en el Adapty Dashboard:
+
+- [Mensajes de texto en tiempo real](retention-messaging-create)
+- [Configuración de audiencias](retention-messaging-audiences) que controla qué suscriptores pueden ver un mensaje
+- [Pruebas A/B para mensajes de retención](retention-messaging-ab-tests)
 
 ## Antes de empezar \{#before-you-start\}
 
@@ -185,19 +189,31 @@ adapty retention-messaging messages create --app <app-id> --mode sandbox \
 
 The file takes these keys:
 
-- **`name`, `type`, `title`, `body`**: Obligatorios. Escribe el título y el cuerpo en `en-US`. El título puede tener hasta 66 caracteres y el cuerpo hasta 144.
-- **`type`**: El tipo de mensaje, `default` o `promo`. No se puede cambiar el tipo después.
+- **`name`, `type`, `title`, `body`**: Obligatorios. Escribe el título y el cuerpo en `en-US`. El título puede contener hasta 66 caracteres y el cuerpo hasta 144.
+- **`type`**: El tipo de mensaje, `default` o `promo`. No puedes cambiar el tipo más adelante.
 - **`alt_text`**: La descripción de la imagen para lectores de pantalla, hasta 150 caracteres.
-- **`header_position`**: La posición del título en un mensaje predeterminado con imagen. `above_image` muestra el título encima de la imagen. `above_body` lo muestra debajo de la imagen, encima del cuerpo. No se puede cambiar después.
+- **`header_position`**: La posición del título en un mensaje predeterminado con imagen. `above_image` muestra el título encima de la imagen. `above_body` lo muestra debajo de la imagen, encima del cuerpo. No puedes cambiarlo más adelante.
 - **`products`**: Las suscripciones de App Store que cubre el mensaje, identificadas por su ID de producto de App Store en `store_id`. Un mensaje predeterminado no tiene `association`. Un mensaje promo necesita al menos un producto, y cada producto necesita un incentivo en `association`: `{"type": "promo_offer", "store_id": "<offer-id>"}` o `{"type": "plan_switch", "store_id": "<product-id>"}`. Todos los productos de un mensaje promo usan el mismo tipo de incentivo: todos `promo_offer` o todos `plan_switch`.
 - **`bullet_points`**: Hasta cinco, solo para un mensaje predeterminado. Cada uno tiene `text` (1–66 caracteres), un `alt_text` opcional y `image_path`: la ruta a su icono PNG, relativa a la carpeta del archivo JSON. La CLI rechaza `image_index`.
-- **`localizations`**: Una entrada por cada idioma distinto de `en-US`, con `locale`, `title`, `body` y un texto de `bullet_points` por cada punto del mensaje, en el mismo orden.
+- **`localizations`**: Una entrada por cada traducción, con `locale`, `title`, `body` y un texto `bullet_points` por cada punto del mensaje, en el mismo orden. En `locale`, usa un [código de idioma de App Store Connect](#locale-codes) distinto de `en-US`.
 
 `--image` añade la imagen de un mensaje predeterminado. Un mensaje promocional no tiene imagen ni puntos.
 
 La CLI valida cada imagen antes de [pedir aprobación](#confirmation-in-scripts-and-agents). Una vez aprobado, Adapty envía el texto y las imágenes a Apple para su revisión. La CLI lista el nuevo mensaje como `in_review`.
 
 Si la CLI reporta un error de red o de servidor, [busca el nuevo mensaje antes de reintentar](#if-a-create-or-a-change-gets-no-answer).
+
+### Códigos de configuración regional \{#locale-codes\}
+
+Cada traducción en `localizations` debe usar un código de configuración regional de App Store Connect. Respeta exactamente el uso de mayúsculas y minúsculas: `zh-Hans`, no `zh-hans`. Para ver la lista completa de códigos, consulta [Managing metadata in your app by using locale shortcodes](https://developer.apple.com/documentation/appstoreconnectapi/managing-metadata-in-your-app-by-using-locale-shortcodes) en la documentación de Apple.
+
+- **Idioma**: La mayoría de los idiomas utilizan solo el código de idioma. Por ejemplo, `ru`, `ja`, `it`, `ko`, `pl` o `sv`.
+- **Idioma y región**: Un código incluye una región solo cuando App Store Connect muestra ese código. Por ejemplo, `de-DE`, `pt-BR` o `en-GB`.
+- **Idioma y escritura**: Un código incluye una escritura solo cuando App Store Connect muestra ese código. Por ejemplo, `zh-Hans` o `zh-Hant`.
+
+`en-US` es el idioma de origen. El `title`, el `body` y el `text` de los puntos de la lista contienen el texto del mensaje, por lo que `localizations` no puede incluir `en-US`. Para `en-GB`, `en-AU` y `en-CA`, Adapty envía a Apple la versión `en-US` hasta que Apple apruebe una traducción para esa región. Para usar un texto diferente en una de estas regiones, añade una entrada con su código en `localizations`.
+
+Adapty rechaza una creación o actualización con un [código de región no compatible](#correct-an-unsupported-locale-code).
 
 ### Requisitos de imagen
 
@@ -237,10 +253,10 @@ Para cambiar el nombre, título, cuerpo, texto alternativo o imagen, usa `--name
 }
 ```
 
-- **Locales**: Para editar una traducción, especifica su código en `locale` y los campos a modificar. En `bullet_texts`, usa el `bullet_id` de cada punto que traduzcas. Para añadir un locale, incluye `title`, `body` y una traducción para cada punto.
-- **Bullet points**: Para editar un punto, usa su `bullet_id` de `messages get` e indica `text`, `alt_text` o `image_path` para reemplazar el icono. Para añadir un punto, omite `bullet_id`. Incluye la ruta del icono en `image_path`, el texto fuente en `text` (`en-US`) y una traducción para cada locale adicional en `texts`.
-- **Products**: Para añadir o actualizar un producto, especifica su ID de producto de App Store en `store_id`. Al añadir un producto a un promo message o cambiar su incentivo, incluye la oferta o el plan en `association`. Para dejar de ofrecer el incentivo de ese producto, elimínalo del mensaje con `remove_products`.
-- **Eliminaciones**: Usa los campos de eliminación: `remove_localizations` (códigos de locale), `remove_bullet_points` (IDs de bullet), `remove_products` (IDs de producto de App Store) y `remove_image: true` o `--remove-image`. Un bullet point eliminado desaparece de todos los locales.
+- **Locales**: Para editar una traducción, especifica su código en `locale` y los campos a modificar. En `bullet_texts`, usa el `bullet_id` de cada punto que traduzcas. Para añadir un locale, incluye `title`, `body` y una traducción para cada punto. Para los códigos que acepta Adapty, consulta [Códigos de locale](#locale-codes).
+- **Puntos de lista**: Para editar un punto, usa su `bullet_id` de `messages get` y especifica `text`, `alt_text` o `image_path` para reemplazar el icono. Para añadir un punto, omite `bullet_id`. Incluye la ruta del icono en `image_path`, el texto fuente en `text` (`en-US`) y una traducción para cada locale adicional en `texts`.
+- **Productos**: Para añadir o actualizar un producto, especifica su ID de producto de App Store en `store_id`. Al añadir un producto a un promo message o cambiar su incentivo, incluye la oferta o plan en `association`. Para dejar de ofrecer el incentivo para ese producto, elimínalo del mensaje con `remove_products`.
+- **Eliminaciones**: Usa los campos de eliminación: `remove_localizations` (códigos de locale), `remove_bullet_points` (IDs de puntos), `remove_products` (IDs de producto de App Store), y `remove_image: true` o `--remove-image`. Un punto de lista eliminado desaparece de todos los locales.
 
 Para usar un tipo de mensaje diferente, una posición de título distinta (`header_position`) u otro tipo de incentivo promocional (`promo_offer` o `plan_switch`), crea un nuevo mensaje.
 
@@ -263,7 +279,31 @@ Repetir la misma acción de estado deja el mensaje en su estado actual. La CLI n
 
 Si dos mensajes predeterminados comparten un producto en el mismo entorno, desactiva el predeterminado habilitado antes de activar el otro.
 
-En apps con audiencias, Adapty mantiene las asignaciones de audiencia al reactivar una promo. Si la promo no tiene ninguna audiencia asignada, Adapty crea una audiencia **Everyone** al final de la lista, antes de la fila **Fallback**. Una audiencia pausada cuenta como una asignación.
+## Corregir un envío fallido o un rechazo \{#fix-a-failed-send-or-a-rejection\}
+
+Para listar los mensajes con un envío fallido o un rechazo en cualquier idioma o imagen, ejecuta:
+
+```bash
+adapty retention-messaging messages list --app <app-id> --mode production --status needs_action
+```
+
+`needs_action` también devuelve mensajes listos e inactivos. Añade `--active` solo para mensajes habilitados, o `--inactive` solo para mensajes deshabilitados.
+
+Antes de corregir un mensaje, léelo con `messages get`. Luego elige la acción:
+
+| Problema | Comando | Resultado |
+|---|---|---|
+| Un envío falló (`send_failed`) | `messages retry <message-id>` | Reenvía los textos, imágenes y asignaciones de productos de mensaje predeterminado que fallaron. El contenido no cambia. Si `send_failed_reason` es `apple_limit`, el envío puede volver a fallar hasta que Apple tenga capacidad para el mensaje. |
+| Apple rechazó un texto o una imagen, y el contenido es correcto | `messages resubmit <message-id>` | Reenvía todos los textos e imágenes rechazados, y todos los textos que esperan una imagen rechazada. Apple puede rechazar el mismo contenido de nuevo. |
+| Apple rechazó un texto o una imagen, y el contenido necesita un cambio | `messages update <message-id>` | Envía el contenido corregido. Consulta [Cambiar un mensaje](#change-a-message). |
+| Conservar el texto publicado de un idioma | `messages discard-locale <message-id> <locale>` | Descarta la edición pendiente de ese idioma. Un idioma sin versión publicada se elimina del mensaje. No puedes descartar `en-US` si no tiene versión publicada. |
+| Conservar las imágenes publicadas | `messages discard-images <message-id>` | Restaura la imagen de cabecera y los iconos de viñeta publicados en todos los idiomas. Las ediciones de texto se mantienen. |
+
+No se puede deshacer un descarte. Si un idioma está esperando una imagen rechazada (`blocked_by_image`), corrige la imagen, no el texto.
+
+Una acción deja un mensaje inactivo tal como está. Si el mensaje no tiene nada que corregir, la acción no cambia nada y no devuelve ningún error. Para verificar el resultado, vuelve a leer el mensaje con `messages get` y compara los estados. Lee el mensaje de nuevo antes de ejecutar la siguiente acción.
+
+Para aplicaciones con audiencias, Adapty conserva las asignaciones de audiencia cuando reactivas una promo. Si la promo no tiene ninguna audiencia asignada, Adapty crea una audiencia **Everyone** al final de la lista, antes de la fila **Fallback**. Una audiencia pausada cuenta como una asignación.
 
 ## Encontrar productos y ofertas \{#find-products-and-offers\}
 
@@ -298,14 +338,18 @@ adapty retention-messaging plan-switches suggest <product-id> --app <app-id>
 
 ## Confirmación en scripts y agentes \{#confirmation-in-scripts-and-agents\}
 
-Estos comandos cambian a dónde Apple envía los mensajes de solicitud o qué mensajes puede devolver Adapty. Las mismas reglas de aprobación se aplican en `sandbox` y `production`:
+Estos comandos modifican el destino al que Apple envía mensajes o los mensajes que Adapty puede devolver. Las mismas reglas de aprobación se aplican en `sandbox` y `production`:
 
 - `realtime-url configure`
 - `messages create`
 - `messages update`
 - `messages set-status`
+- `messages retry`
+- `messages resubmit`
+- `messages discard-locale`
+- `messages discard-images`
 
-La CLI utiliza las siguientes reglas:
+El CLI utiliza las siguientes reglas:
 
 | Cómo se ejecuta el comando | Qué ocurre |
 |---|---|
@@ -323,13 +367,13 @@ Para previsualizar un cambio en un script o agente, ejecuta el comando sin `--ye
 
 | Código de salida | Causa | Qué hacer |
 |---|---|---|
-| 1 | Rechazaste el mensaje de confirmación. La CLI no envió el cambio. | Para continuar, ejecuta el comando de nuevo e introduce `y` o `yes`. |
-| 2 | La CLI encontró una entrada no válida antes de enviar el cambio. Algunos ejemplos son: un flag no compatible, una imagen no válida, cambios en conflicto o una traducción de punto de lista que falta. | Corrige la entrada indicada en el error. |
-| 3 | No has iniciado sesión, o Adapty denegó el acceso a la app. | Inicia sesión con `adapty auth login` y encuentra el ID de la app en `adapty apps list`. |
-| 4 | Adapty devolvió un error. Con `--json`, la CLI incluye el estado HTTP y `error_code`. | Consulta [Mensajes de Adapty](#messages-from-adapty). Después de un error de servidor (5xx) en una solicitud de creación o actualización, [verifica el resultado antes de reintentar](#if-a-create-or-a-change-gets-no-answer). |
-| 5 | La CLI no pudo contactar con Adapty. | Verifica tu conexión de red. Después de una solicitud de creación o actualización, [verifica el resultado antes de reintentar](#if-a-create-or-a-change-gets-no-answer). |
-| 6 | La CLI no pudo solicitar aprobación, o necesitaba una aprobación independiente para reemplazar la URL en tiempo real actual. | Revisa el cambio propuesto en la salida del error. Para aprobarlo, ejecuta el comando de nuevo con `--yes`. Para reemplazar una URL, incluye `--replace-other-url`. |
-| 130 | Presionaste Ctrl+C en el mensaje. No se envió nada. | — |
+| 1 | Rechazaste el prompt de confirmación. La CLI no envió el cambio. | Para continuar, ejecuta el comando de nuevo e introduce `y` o `yes`. |
+| 2 | La CLI encontró una entrada inválida antes de enviar el cambio. Algunos ejemplos: un flag no compatible, una imagen inválida, cambios en conflicto o una traducción de punto faltante. | Corrige la entrada indicada en el error. |
+| 3 | No has iniciado sesión o Adapty denegó el acceso a la app. | Inicia sesión con `adapty auth login` y encuentra el ID de la app en `adapty apps list`. |
+| 4 | Adapty devolvió un error. Con `--json`, la CLI incluye el estado HTTP y `error_code`. | Consulta [Mensajes de Adapty](#messages-from-adapty). Si se rechazó un código de idioma, [corrígelo](#correct-an-unsupported-locale-code). Tras un error de servidor (5xx) en una solicitud de creación o actualización, [verifica el resultado antes de reintentar](#if-a-create-or-a-change-gets-no-answer). |
+| 5 | La CLI no pudo conectar con Adapty. | Verifica tu conexión de red. Tras una solicitud de creación o actualización, [verifica el resultado antes de reintentar](#if-a-create-or-a-change-gets-no-answer). |
+| 6 | La CLI no pudo solicitar aprobación, o necesitaba aprobación por separado para reemplazar la URL en tiempo real actual. | Revisa el cambio propuesto en la salida del error. Para aprobarlo, ejecuta el comando de nuevo con `--yes`. Para reemplazar una URL, incluye `--replace-other-url`. |
+| 130 | Pulsaste Ctrl+C en el prompt. No se envió nada. | — |
 
 ### Mensajes de Adapty
 
@@ -338,26 +382,42 @@ Con `--json`, el error devuelve el `error_code`:
 | `error_code` | Causa | Qué hacer |
 |---|---|---|
 | `app_store_credentials_missing` | La app no tiene claves de App Store en Adapty. | Completa la [configuración de App Store](app-store-connection-configuration). |
-| `app_store_connect_credentials_missing` | `plan-switches suggest` necesita la clave API de App Store Connect. | Añade la [clave API de App Store Connect](app-store-connect-api-key). |
+| `app_store_connect_credentials_missing` | `plan-switches suggest` necesita la clave de API de App Store Connect. | Añade la [clave de API de App Store Connect](app-store-connect-api-key). |
 | `realtime_url_unavailable` | La app no tiene configuradas las notificaciones del servidor de App Store en Adapty. | Completa la [configuración de App Store](app-store-connection-configuration). |
-| `apple_rm_api_access_denied` | Apple no ha concedido a la app acceso a la Retention Messaging API. | [Solicita acceso a Apple](retention-messaging-setup#request-access-from-apple). |
-| `performance_test_required` | Configuraste `production` antes de que pasara el test de rendimiento. | Primero [ejecuta el test de rendimiento](#run-the-performance-test). |
-| `performance_test_already_running` | Hay un test de rendimiento en curso. | Espera y vuelve a leer el estado de configuración. |
-| `active_sandbox_transaction_missing` | No hay ninguna suscripción activa en sandbox. | Compra tu producto de mayor duración en sandbox y vuelve a iniciar el test. |
-| `performance_test_request_rejected` | Apple rechazó iniciar el test. | Realiza una nueva compra en sandbox y vuelve a iniciar el test. |
-| `retention_product_claimed` | Otro mensaje predeterminado activado cubre el mismo producto. Antes de que tu app use audiencias, el mismo límite se aplica a las promos activadas. | Selecciona un producto diferente o desactiva el mensaje en conflicto. |
-| `retention_default_message_missing` | Tu app sigue usando las reglas de promo anteriores. Al menos un producto de tu promo no tiene ningún mensaje predeterminado activado. | Crea o activa un mensaje predeterminado para cada producto afectado. |
-| `retention_dependent_promo_messages` | Tu app sigue usando las reglas de promo anteriores. El cambio eliminaría el mensaje predeterminado de un producto que tiene una promo activada. | Conserva el mensaje predeterminado para ese producto, elimina el producto de la promo o desactiva la promo primero. |
-| `retention_promo_association_invalid` | La promo no tiene productos, algún producto no tiene `association`, o los productos usan distintos tipos de incentivo. | Incluye al menos un producto. Asigna a cada producto una `association` del mismo tipo. |
+| `apple_rm_api_access_denied` | Apple no ha concedido a la app acceso a la API de Retention Messaging. | [Solicita acceso a Apple](retention-messaging-setup#request-access-from-apple). |
+| `performance_test_required` | Configuraste `production` antes de pasar la prueba de rendimiento. | Primero [ejecuta la prueba de rendimiento](#run-the-performance-test). |
+| `performance_test_already_running` | Hay una prueba de rendimiento en curso. | Espera y vuelve a leer el estado de configuración. |
+| `active_sandbox_transaction_missing` | No hay ninguna suscripción activa en sandbox. | Compra tu producto de mayor duración en sandbox y vuelve a iniciar la prueba. |
+| `performance_test_request_rejected` | Apple rechazó iniciar la prueba. | Realiza una nueva compra en sandbox y vuelve a iniciar la prueba. |
+| `retention_product_claimed` | Otro mensaje predeterminado habilitado cubre el mismo producto. Antes de que tu app use audiencias, se aplica el mismo límite a las promos habilitadas. | Selecciona un producto diferente o desactiva el mensaje en conflicto. |
+| `retention_default_message_missing` | Tu app sigue usando las reglas de promo anteriores. Al menos un producto de tu promo no tiene ningún predeterminado habilitado. | Crea o activa un predeterminado para cada producto afectado. |
+| `retention_dependent_promo_messages` | Tu app sigue usando las reglas de promo anteriores. El cambio eliminaría el predeterminado de un producto con una promo habilitada. | Mantén el predeterminado para ese producto, elimínalo de la promo o desactiva la promo primero. |
+| `retention_promo_association_invalid` | La promo no tiene productos, un producto no tiene `association`, o los productos usan diferentes tipos de incentivo. | Incluye al menos un producto. Asigna a cada producto una `association` del mismo tipo. |
 | `retention_message_type_immutable` | El cambio asigna a un mensaje de promo un tipo de incentivo diferente. | Crea un nuevo mensaje. |
-| `retention_message_not_found` | La app no tiene ningún mensaje predeterminado o de promo con este ID. | Usa un ID de `messages list`. Para editar un mensaje de texto en tiempo real, usa el nuevo Adapty Dashboard. |
+| `retention_message_not_found` | La app no tiene ningún mensaje predeterminado ni de promo con este ID. | Usa un ID de `messages list`. Para editar un mensaje de texto en tiempo real, usa el Adapty Dashboard. |
+| `retention_ab_test_locked` | El mensaje es una variante en una o más [pruebas A/B](retention-messaging-ab-tests#what-a-live-test-locks) activas. El error indica el nombre de una de ellas. | En el Adapty Dashboard, [busca las pruebas activas que usan el mensaje](retention-messaging-audiences#find-the-audiences-for-a-message) y [detén cada prueba](retention-messaging-ab-tests#stop-the-test-and-select-a-winner). Luego vuelve a ejecutar el comando. |
+
+### Corregir un código de idioma no compatible \{#correct-an-unsupported-locale-code\}
+
+Si `localizations` contiene un [código de idioma](#locale-codes) no compatible, Adapty rechaza la creación o la actualización y no guarda ninguno de tus cambios. La CLI termina con el código 4 y muestra el error de Adapty. El error indica el código rechazado. Si hay un código compatible con el mismo idioma, el error indica qué código usar. Para `nb` y `nb-NO`, el error indica `no`. El error también lista todos los códigos compatibles. Por ejemplo, para `ru-RU`:
+
+```text
+localizations.0.locale: Unsupported Retention Messaging locale "ru-RU". Use "ru". Supported App Store Connect locale codes: ar-SA, bn-BD, ca, zh-Hans, zh-Hant, …
+```
+
+Para encontrar la entrada incorrecta en tu archivo, busca el código que menciona el error. En una actualización, el número del error (`0` en `localizations.0.locale`) es una posición en el mensaje completo que envía el CLI, no en tu archivo.
+
+Para corregir la solicitud, utiliza el código del idioma de la traducción. Este es el código de `Use`. Si el error no tiene `Use`, selecciona el código para ese idioma de la lista. Si el idioma tiene varios códigos, como `pt-BR` y `pt-PT`, o `zh-Hans` y `zh-Hant`, selecciona el código para la región o el script de la traducción. No selecciones `en-US` ni el código de otro idioma. Si la lista no tiene ningún código para ese idioma, Apple no admite el idioma. Elimina esa entrada de `localizations`.
+
+Ejecuta `messages get` y busca el nuevo código en `localizations`. Si el mensaje tiene esa localización, tu próxima actualización reemplazará el texto guardado de esa localización con tu texto. Para conservar la traducción guardada, elimina tu entrada de `localizations`. Si la actualización añade un punto de lista, haz el mismo cambio en los códigos de localización en sus `texts`.
 
 ### Verificar una creación o actualización tras un error de red o de servidor \{#if-a-create-or-a-change-gets-no-answer\}
 
 Tras un error de red (código de salida 5) o un error de servidor (HTTP 5xx, código de salida 4), es posible que Adapty ya haya guardado el mensaje. La CLI no reintenta automáticamente. Antes de repetir la solicitud, verifica el resultado en la misma app:
 
-- **Después de `messages create`**: En el entorno original, ejecuta `messages list` con `--search "<name>" --page-size 100`. Usa el nombre exacto del mensaje del error (`message_name` en `--json`). Lee todas las páginas hasta `meta.pagination.pages` e inspecciona los resultados con `messages get`. Si Adapty ya creó el mensaje, una segunda solicitud puede crear un duplicado y enviarlo a Apple para revisión. Reintenta solo si ninguno de los resultados es el mensaje que intentaste crear.
-- **Después de `messages update`**: Ejecuta `messages get` con el ID del mensaje original. Compara el estado y contenido actuales con los cambios que pretendías realizar.
+- **Después de `messages create`**: En el entorno original, ejecuta `messages list` con `--search "<name>" --page-size 100`. Usa el nombre exacto del mensaje del error (`message_name` en `--json`). Lee cada página hasta `meta.pagination.pages` e inspecciona los resultados con `messages get`. Si Adapty ya creó el mensaje, una segunda solicitud puede crear un duplicado y enviarlo a Apple para revisión. Reintenta solo si ninguno de los resultados es el mensaje que intentaste crear.
+- **Después de `messages update`**: Ejecuta `messages get` con el ID del mensaje original. Compara el estado actual y el contenido con los cambios que pretendías hacer.
+- **Después de `messages retry`, `messages resubmit`, `messages discard-locale` o `messages discard-images`**: Ejecuta `messages get` con el ID del mensaje original y verifica sus estados. No repitas la acción.
 
 ## Referencia de comandos \{#command-reference\}
 
@@ -390,8 +450,11 @@ Inicia la prueba de rendimiento de Apple en `sandbox`. No acepta otras opciones.
 | `--mode` | Sí | `sandbox` o `production`. |
 | `--search` | No | Parte del nombre, en cualquier formato, o el ID exacto del mensaje. |
 | `--type` | No | `default` o `promo`. |
-| `--state` | No | `in_review`, `live`, `rejected`, o `inactive`. |
-| `--ordering` | No | `name`, `type`, `state`, `products_count`, o `started_at`. Añade `-` antes del campo para invertir el orden. Por defecto: `-started_at`. |
+| `--state` | No | `in_review`, `live`, `rejected` o `inactive`. |
+| `--status` | No | `ready`, `awaiting_review`, `source_rejected`, `send_failed` o `needs_action`. `needs_action` devuelve mensajes con un envío fallido o un rechazo en cualquier idioma o imagen. Los demás valores se aplican solo al inglés (EE. UU.), su texto y sus imágenes. |
+| `--active` | No | Solo mensajes habilitados, incluidos los que están en revisión o rechazados. No se puede combinar con `--inactive`. |
+| `--inactive` | No | Solo mensajes deshabilitados. No se puede combinar con `--active`. |
+| `--ordering` | No | `name`, `type`, `state`, `products_count` o `started_at`. Añade `-` antes del campo para invertir el orden. Por defecto: `-started_at`. |
 | `--page` | No | Número de página. Por defecto: 1. |
 | `--page-size` | No | Mensajes por página, hasta 100. Por defecto: 20. |
 
@@ -429,6 +492,22 @@ Toma el ID del mensaje como argumento.
 | `--action` | Sí | `activate` o `deactivate`. |
 | `--yes`, `-y` | No | Cambia el estado sin preguntar. Requerido con `--json` o en un pipe. |
 
+### `retention-messaging messages retry`
+
+Toma el ID del mensaje como argumento. Reenvía todo lo que no se pudo enviar. Acepta `--yes` (`-y`): ejecuta sin preguntar, requerido con `--json` o en un pipe.
+
+### `retention-messaging messages resubmit`
+
+Toma el ID del mensaje como argumento. Reenvía todo lo que Apple rechazó. Acepta `--yes` (`-y`).
+
+### `retention-messaging messages discard-locale`
+
+Toma como argumentos el ID del mensaje y la configuración regional, por ejemplo `de-DE`. Descarta la edición de texto pendiente de ese idioma. Acepta `--yes` (`-y`).
+
+### `retention-messaging messages discard-images`
+
+Acepta el ID del mensaje como argumento. Restaura las imágenes en vivo en todos los idiomas. Acepta `--yes` (`-y`).
+
 ### `retention-messaging products suggest`
 
 | Flag | Obligatorio | Descripción |
@@ -461,7 +540,8 @@ Toma el ID de producto devuelto por `products suggest` como argumento.
 
 El [servidor MCP de Adapty](adapty-mcp) ofrece las mismas acciones que las herramientas `retention_messaging_*`, por ejemplo `retention_messaging_messages_list` para `messages list`. Las herramientas usan `message_type` en lugar de `--type`.
 
-- **Aprobación**: El asistente pregunta antes de configurar la URL en tiempo real, crear o modificar un mensaje, o cambiar su estado, tanto en `sandbox` como en `production`. Antes de reemplazar la URL en tiempo real de otro servidor, hace una pregunta aparte. También pregunta una vez por conversación antes de la primera lectura del estado de configuración, y una vez antes de la primera lectura de mensajes, porque [estas lecturas pueden actualizar Adapty](#read-the-setup-status).
+- **Aprobación**: El asistente pide confirmación antes de configurar la URL en tiempo real, crear o modificar un mensaje, o cambiar su estado, tanto en `sandbox` como en `production`. Antes de reemplazar la URL en tiempo real de otro servidor, hace una pregunta aparte. También pide confirmación una vez por conversación antes de su primera lectura del estado de configuración, y una vez antes de su primera lectura de mensajes, porque [estas lecturas pueden actualizar Adapty](#read-the-setup-status).
+- **Locales**: Las herramientas MCP utilizan los [códigos de locale](#locale-codes) de App Store Connect. Adapty rechaza cualquier otro código y no guarda ninguno de tus cambios.
 - **Imágenes y viñetas**: Las herramientas MCP no pueden añadir una imagen, un icono de viñeta ni una viñeta nueva. `retention_messaging_messages_create` crea un mensaje sin imagen ni viñetas. Para añadirlos, ejecuta `messages update` desde la CLI o usa el dashboard.
 
 ## ¿Qué sigue? \{#whats-next\}

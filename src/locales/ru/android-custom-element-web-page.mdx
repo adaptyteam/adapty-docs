@@ -1,0 +1,421 @@
+---
+title: "Показ веб-страницы на экране флоу"
+description: "Отображайте страницы своего сайта, например квизы, в веб-вью на экране флоу и обменивайтесь значениями между страницей и флоу."
+metadataTitle: "Показ веб-страницы на экране флоу | Android SDK | Документация Adapty"
+---
+
+<CustomElementWebPageIntro />
+
+## Прежде чем начать \{#before-you-start\}
+
+- Обновите приложение до Adapty Android SDK 4.4 или выше. В более ранних версиях SDK для каждого кастомного элемента отображается [резервный контент](flow-custom-elements#set-fallback-content).
+- Настройте приложение для [получения](android-get-pb-paywalls) и [отображения](android-present-paywalls) флоу.
+- Используйте адрес `https://` для страницы. Чтобы загружать адрес `http://`, добавьте атрибут `android:usesCleartextTraffic="true"` в элемент `<application>` манифеста или настройте конфигурацию сетевой безопасности.
+
+## 1. Подготовьте веб-страницу \{#prepare-the-web-page\}
+
+<CustomElementWebPagePage />
+
+## 2. Настройте переменные в билдере \{#2-set-up-the-variables-in-the-builder\}
+
+<CustomElementWebPageVariables />
+
+## 3. Настройте пользовательский элемент \{#set-up-the-custom-element\}
+
+<CustomElementWebPageBuilderSetup />
+
+## 4. Создайте представление веб-страницы \{#4-create-the-web-page-view\}
+
+Для отображения страницы создайте Android `View`, содержащий `WebView`.
+
+<CustomElementWebPageView />
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+
+@SuppressLint("SetJavaScriptEnabled")
+class WebPageLayout(context: Context) : FrameLayout(context) {
+    private val webView = WebView(context)
+    private val progress = ProgressBar(context)
+    private val error = LinearLayout(context)
+
+    private var elementContext: AdaptyCustomElementContext? = null
+    private var url: String? = null // no address until the first update
+    private var values = "{}" // the flow values that the page reads, as JSON
+    private var sentValues: String? = null
+    private var loaded = false
+    private var failed = false
+
+    init {
+        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+        addView(webView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(progress, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        error.orientation = LinearLayout.VERTICAL
+        error.gravity = Gravity.CENTER
+        error.addView(TextView(context).apply { text = "Couldn't load the page" })
+        error.addView(Button(context).apply {
+            text = "Try again"
+            isAllCaps = false
+            setOnClickListener { load() }
+        })
+        addView(error, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+
+        webView.settings.javaScriptEnabled = true
+        webView.settings.domStorageEnabled = true // localStorage and sessionStorage, as in WKWebView
+        // the page calls flowBridge.postMessage(json)
+        webView.addJavascriptInterface(this, "flowBridge")
+        webView.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String) {
+                loaded = !failed
+                show(if (failed) error else webView)
+                sentValues = null // a new page has no values yet
+                sendValues()
+            }
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (request.isForMainFrame) failed = true // no network, or a wrong address
+            }
+
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                if (request.isForMainFrame) failed = true // the server returned an error, such as 404
+            }
+        }
+        show(progress)
+    }
+
+    // the SDK calls update for a new view, and again each time a value that update reads changes
+    fun update(elementContext: AdaptyCustomElementContext) {
+        this.elementContext = elementContext
+        // Text Payload item url: the address of the page
+        val newUrl = elementContext.text("url")?.toString()?.trim().orEmpty()
+        if (newUrl != url) {
+            url = newUrl
+            load()
+        }
+        // Text Payload item values: the names that the page reads, such as focus in focus <-> workout_focus
+        val names = elementContext.text("values")?.split(",").orEmpty().map { it.trim() }
+        val json = JSONObject()
+        for (name in names) {
+            elementContext.binding(name, String::class.java)?.let { json.put(name, it) }
+        }
+        values = json.toString()
+        sendValues()
+    }
+
+    // the web view calls this method on a background thread
+    @JavascriptInterface
+    fun postMessage(message: String) {
+        val values = mutableMapOf<String, String>()
+        try {
+            val json = JSONObject(message)
+            for (name in json.keys()) {
+                values[name] = json.get(name) as? String ?: return // not a string: ignore the message
+            }
+        } catch (e: JSONException) {
+            return // not a JSON object: ignore the message
+        }
+        // the equations focus <-> workout_focus and page_action = action write these values
+        post { elementContext?.send(values) }
+    }
+
+    private fun load() {
+        val address = url.orEmpty()
+        loaded = false
+        failed = false
+        if (address.isEmpty()) {
+            show(error) // no address in the Payload
+            return
+        }
+        show(progress)
+        webView.loadUrl(address)
+    }
+
+    private fun sendValues() {
+        if (!loaded || values == sentValues) return
+        sentValues = values
+        webView.evaluateJavascript("window.onFlowValues && window.onFlowValues($values)", null)
+    }
+
+    private fun show(view: View) {
+        for (child in listOf(webView, progress, error)) {
+            child.visibility = if (child === view) VISIBLE else INVISIBLE
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        // the custom element left the screen: release the web view
+        webView.destroy()
+        super.onDetachedFromWindow()
+    }
+}
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers title="Java"
+
+@SuppressLint("SetJavaScriptEnabled")
+public class WebPageLayout extends FrameLayout {
+    private final WebView webView;
+    private final ProgressBar progress;
+    private final LinearLayout error;
+
+    private AdaptyCustomElementContext elementContext;
+    private String url; // no address until the first update
+    private String values = "{}"; // the flow values that the page reads, as JSON
+    private String sentValues;
+    private boolean loaded;
+    private boolean failed;
+
+    public WebPageLayout(Context context) {
+        super(context);
+        webView = new WebView(context);
+        progress = new ProgressBar(context);
+        error = new LinearLayout(context);
+
+        setLayoutParams(new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        addView(webView, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        addView(progress, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        error.setOrientation(LinearLayout.VERTICAL);
+        error.setGravity(Gravity.CENTER);
+        TextView errorText = new TextView(context);
+        errorText.setText("Couldn't load the page");
+        error.addView(errorText);
+        Button retry = new Button(context);
+        retry.setText("Try again");
+        retry.setAllCaps(false);
+        retry.setOnClickListener(view -> load());
+        error.addView(retry);
+        addView(error, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+
+        webView.getSettings().setJavaScriptEnabled(true);
+        webView.getSettings().setDomStorageEnabled(true); // localStorage and sessionStorage, as in WKWebView
+        // the page calls flowBridge.postMessage(json)
+        webView.addJavascriptInterface(this, "flowBridge");
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                loaded = !failed;
+                show(failed ? error : webView);
+                sentValues = null; // a new page has no values yet
+                sendValues();
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request.isForMainFrame()) {
+                    failed = true; // no network, or a wrong address
+                }
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
+                if (request.isForMainFrame()) {
+                    failed = true; // the server returned an error, such as 404
+                }
+            }
+        });
+        show(progress);
+    }
+
+    // the SDK calls update for a new view, and again each time a value that update reads changes
+    public void update(AdaptyCustomElementContext elementContext) {
+        this.elementContext = elementContext;
+        // Text Payload item url: the address of the page
+        CharSequence urlItem = elementContext.text("url");
+        String newUrl = urlItem != null ? urlItem.toString().trim() : "";
+        if (!newUrl.equals(url)) {
+            url = newUrl;
+            load();
+        }
+        // Text Payload item values: the names that the page reads, such as focus in focus <-> workout_focus
+        CharSequence valuesItem = elementContext.text("values");
+        String[] names = valuesItem != null ? valuesItem.toString().split(",") : new String[0];
+        JSONObject json = new JSONObject();
+        for (String name : names) {
+            String value = elementContext.binding(name.trim(), String.class);
+            if (value != null) {
+                try {
+                    json.put(name.trim(), value);
+                } catch (JSONException e) {
+                    // put throws only for a null name, and the name here is never null
+                }
+            }
+        }
+        values = json.toString();
+        sendValues();
+    }
+
+    // the web view calls this method on a background thread
+    @JavascriptInterface
+    public void postMessage(String message) {
+        Map<String, String> values = new HashMap<>();
+        try {
+            JSONObject json = new JSONObject(message);
+            for (Iterator<String> names = json.keys(); names.hasNext(); ) {
+                String name = names.next();
+                if (!(json.get(name) instanceof String)) {
+                    return; // not a string: ignore the message
+                }
+                values.put(name, json.getString(name));
+            }
+        } catch (JSONException e) {
+            return; // not a JSON object: ignore the message
+        }
+        // the equations focus <-> workout_focus and page_action = action write these values
+        post(() -> {
+            if (elementContext != null) {
+                elementContext.send(values);
+            }
+        });
+    }
+
+    private void load() {
+        loaded = false;
+        failed = false;
+        if (url == null || url.isEmpty()) {
+            show(error); // no address in the Payload
+            return;
+        }
+        show(progress);
+        webView.loadUrl(url);
+    }
+
+    private void sendValues() {
+        if (!loaded || values.equals(sentValues)) {
+            return;
+        }
+        sentValues = values;
+        webView.evaluateJavascript("window.onFlowValues && window.onFlowValues(" + values + ")", null);
+    }
+
+    private void show(View view) {
+        for (View child : new View[] {webView, progress, error}) {
+            child.setVisibility(child == view ? VISIBLE : INVISIBLE);
+        }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        // the custom element left the screen: release the web view
+        webView.destroy();
+        super.onDetachedFromWindow();
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+Метод `update` представления считывает элементы Payload и значения флоу из контекста кастомного элемента, как описано в разделе [Чтение значений из флоу](android-flow-custom-elements#read-values-from-the-flow). Представление отправляет значения страницы во флоу с помощью метода `send` контекста, как описано в разделе [Отправка значений во флоу](android-flow-custom-elements#send-values-to-the-flow). Веб-представление вызывает `postMessage` в фоновом потоке, поэтому `postMessage` передаёт значения в основной поток, откуда представление отправляет их во флоу.
+
+В веб-представлении нет кнопок навигации, а системная кнопка «Назад» не открывает предыдущую страницу. Если ваша страница ссылается на другие страницы, добавьте на каждую из них ссылку назад. Ссылки, открывающие другое приложение, — например, `mailto:` или `tel:` — не работают в веб-представлении: пользователи увидят сообщение «Не удалось загрузить страницу». Удалите такие ссылки со страницы.
+
+На Android 5.0 и 5.1 (API уровни 21 и 22) сообщение «Не удалось загрузить страницу» не отображается. В коде используются коллбэки ошибок `WebView`, которые Android добавил в API уровне 23.
+
+## 5. Привяжите представление к пользовательскому элементу \{#5-match-the-view-to-the-custom-element\}
+
+В вашем [универсальном резолвере](android-flow-custom-elements#display-views-in-every-flow) верните представление веб-страницы для типа `web_page`. Функция `factory` создаёт представление, а функция `update` передаёт контекст пользовательского элемента в представление. Резолвер не читает ID, поэтому один и тот же код отображает каждый пользовательский элемент `web_page`, используя адрес из его собственного Payload. Выделенные строки показывают, что нужно добавить. Если в вашем приложении ещё нет универсального [резолвера](android-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views), скопируйте весь код:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin" {7-10}
+
+class CustomElementsResolver : AdaptyCustomElementsResolver {
+    override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
+        when (type) {
+            "web_page" -> AdaptyCustomElementContent.view(
+                factory = { context, _ -> WebPageLayout(context) },
+                update = { view, elementContext -> (view as WebPageLayout).update(elementContext) },
+            )
+            // the other Types of your resolver
+            else -> null
+        }
+}
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers title="Java" {7-15}
+
+public class CustomElementsResolver implements AdaptyCustomElementsResolver {
+    @Override
+    public AdaptyCustomElementContent resolve(String type, String id) {
+        if (type.equals("web_page")) {
+            return AdaptyCustomElementContent.view(
+                    (context, elementContext) -> new WebPageLayout(context),
+                    (view, elementContext) -> {
+                        ((WebPageLayout) view).update(elementContext);
+                        return kotlin.Unit.INSTANCE;
+                    }
+            );
+        }
+        // the other Types of your resolver
+        return null;
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+Чтобы использовать резолвер в каждом флоу, установите его в методе `onCreate` вашего класса `Application`:
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+
+class App : Application() {
+    // keep this instance: a resolver for one flow can reuse it
+    val customElementsResolver = CustomElementsResolver()
+
+    override fun onCreate() {
+        super.onCreate()
+        AdaptyUI.setCustomElementsResolver(customElementsResolver)
+    }
+}
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers title="Java"
+
+public class App extends Application {
+    // keep this instance: a resolver for one flow can reuse it
+    private final CustomElementsResolver customElementsResolver = new CustomElementsResolver();
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        AdaptyUI.setCustomElementsResolver(customElementsResolver);
+    }
+
+    public CustomElementsResolver getCustomElementsResolver() {
+        return customElementsResolver;
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+Если вы создаёте класс `Application` для этого примера, укажите его в атрибуте `android:name` элемента `<application>` в файле `AndroidManifest.xml`.
+
+## 6. Протестируйте на устройстве \{#test-on-a-device\}
+
+<CustomElementWebPageTest />
+
+Чтобы выяснить, почему вместо страницы отображается резервный пейвол, следуйте инструкциям в разделе [Протестируйте на устройстве](android-flow-custom-elements#test-on-a-device) руководства для Android. Если значение со страницы не изменяет переменную, обратитесь к тому же разделу.
+
+Чтобы посмотреть консоль страницы, вызовите `WebView.setWebContentsDebuggingEnabled(true)` в отладочной сборке и откройте `chrome://inspect` в Chrome.
+
+## Требования и ограничения \{#requirements-and-limitations\}
+
+<CustomElementWebPageNotes />

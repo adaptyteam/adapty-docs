@@ -1,8 +1,8 @@
  
 
-The request failed for one of two reasons: either the Paddle credentials in [App Settings](https://app.adapty.io/settings/paddle) are incorrect, or the provided token is invalid. Please check the following:
+The request failed for one of two reasons: either the Paddle credentials in [App settings](https://app.adapty.io/settings/paddle) are incorrect, or the provided token is invalid. Please check the following:
 
-1. The **Paddle API Key** in [App Settings](https://app.adapty.io/settings/paddle) is correct and belongs to the right app.
+1. The **API key** on the [**App settings** > **Paddle**](https://app.adapty.io/settings/paddle) tab is correct and belongs to the right app.
 2. The `paddle_token` you're using exists in the app and has no typos in your request.
 
 #### Body

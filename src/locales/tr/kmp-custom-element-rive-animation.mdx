@@ -1,0 +1,254 @@
+---
+title: "Flow ekranında Rive animasyonu oynat"
+description: "Uygulamanızın flow içindeki bir adresten indirdiği Rive animasyonunu, dosya yüklenirken durağan bir resimle birlikte oynatın."
+metadataTitle: "Flow ekranında Rive animasyonu oynat | Kotlin Multiplatform SDK | Adapty Dokümanları"
+---
+
+<CustomElementRiveIntro />
+
+## Başlamadan önce \{#before-you-start\}
+
+- Uygulamanızı Adapty Kotlin Multiplatform SDK 4.4 veya sonraki bir sürüme güncelleyin. Daha eski SDK sürümleri, her özel öğe için [yedek içeriği](flow-custom-elements#set-fallback-content) gösterir.
+- Uygulamanızı flow'ları [getirmek](kmp-get-pb-paywalls) ve [görüntülemek](kmp-present-paywalls) için ayarlayın.
+- Uygulamanızın yerel kodunu özel öğeler için, [Kotlin Multiplatform kılavuzunda](kmp-flow-custom-elements#before-you-start) açıklandığı şekilde yapılandırın.
+- iOS'ta, uygulama hedefinize [AdaptySDK-iOS Swift paketini ekleyin](kmp-flow-custom-elements#set-up-your-ios-project).
+- iOS'ta, `https://github.com/rive-app/rive-ios.git` adresinden Swift Package Manager aracılığıyla Xcode'da uygulama hedefinize Rive çalışma zamanını ekleyin. `RiveRuntime` ürününü uygulama hedefinize ekleyin. Bu tarifte yer alan kod, çalışma zamanının 6.32.1 sürümüyle test edilmiştir. Kod, çalışma zamanının eski API'sini (`RiveViewModel`) kullanmaktadır; bunun nedeni, yeni API'nin yalnızca durum makinelerini oynatmasıdır. Bu tarif ise bir animasyonu adıyla da oynatmaktadır. 6.32.1 sürümü, eski API'yi kullanımdan kaldırılmış olarak işaretlemiştir; bu nedenle Xcode kullanımdan kaldırma uyarıları gösterir. Bu uyarılar derlemeyi durdurmaz.
+- Android'de, `androidMain` bağımlılıklarına [Adapty UI kütüphanesini ekleyin](kmp-flow-custom-elements#add-the-adapty-ui-library). Bu tarifte yer alan animasyon görünümü bir Android `View` olduğundan Jetpack Compose kurulumu gerekmez.
+- Android'de, `app.rive:rive-android` kaynağından Adapty SDK'yı ekleyen modülün (`composeApp` veya `shared` gibi) `androidMain` bağımlılıklarına Rive çalışma zamanını ekleyin:
+
+  ```kotlin showLineNumbers title="composeApp/build.gradle.kts"
+  kotlin {
+      sourceSets {
+          androidMain.dependencies {
+              implementation("app.rive:rive-android:11.17.2")
+          }
+      }
+  }
+  ```
+
+  Bu tarifte kullanılan kod, çalışma zamanının 11.17.2 sürümüyle test edilmiştir. Bu sürüm, `compileSdk` 36 veya üstünü ve Android Gradle eklentisi 8.9.1 veya üstünü gerektirir. Kod, `RiveAnimationView` kullanır; çünkü çalışma zamanının yeni API'si yalnızca Jetpack Compose ile çalışır ve bu tarifte yer alan view, Java'dan da çalışan bir Android `View`'udur. 11.17.2 sürümü `RiveAnimationView`'u kullanım dışı (deprecated) olarak işaretler, bu nedenle derleme sırasında kullanım dışı bırakma uyarıları görünür.
+
+<CustomElementRiveAnimationFile />
+
+## 1. Ekrana özel öğeyi ekleyin \{#1-add-the-custom-element-to-the-screen\}
+
+<CustomElementRiveBuilderSetup />
+
+## 2. Animasyon görünümünü oluşturun \{#create-the-animation-view\}
+
+Her platform için native bir görünüm oluşturun: iOS için SwiftUI görünümü, Android için Android `View`.
+
+<CustomElementRiveView />
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+Xcode'da uygulama hedefine, örneğin `iosApp`'e, görünümü içeren bir Swift dosyası ekleyin:
+
+```swift showLineNumbers title="Swift"
+
+struct RiveAnimationView: View {
+    let context: AdaptyUICustomElementContext
+
+    @State private var animation: RiveViewModel?
+
+    var body: some View {
+        // Text Payload item url: the address of the .riv file
+        let url = text("url")
+
+        ZStack {
+            if let animation {
+                animation.view()
+            } else {
+                // Image Payload item poster: a still picture until the file loads, and when it fails
+                context.imageView("poster")?.scaledToFit()
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity) // the poster takes the place of the animation
+        .task(id: url) {
+            // Text Payload items artboard and animation: empty for the defaults of the file
+            animation = try? await load(url, artboard: text("artboard"), animation: text("animation"))
+        }
+    }
+
+    @MainActor
+    private func load(_ address: String, artboard: String, animation: String) async throws -> RiveViewModel {
+        guard let url = URL(string: address) else { throw URLError(.badURL) }
+        let (data, response) = try await URLSession.shared.data(from: url) // downloads off the main thread
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+
+        let model = RiveModel(riveFile: try RiveFile(data: data, loadCdn: true))
+        // verify the names here: a wrong name throws, and the poster stays
+        if artboard.isEmpty {
+            try model.setArtboard()
+        } else {
+            try model.setArtboard(artboard)
+        }
+        if !animation.isEmpty {
+            try model.setAnimation(animation)
+        } else if (try? model.setStateMachine()) == nil {
+            // no state machine: the first animation. Throws when the artboard has none, and the poster stays
+            try model.setAnimation()
+        }
+        return RiveViewModel(
+            model,
+            animationName: animation.isEmpty ? nil : animation,
+            artboardName: artboard.isEmpty ? nil : artboard
+        )
+    }
+
+    private func text(_ name: String) -> String {
+        guard let text = context.attributedString(name) else { return "" }
+        return String(text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+Adapty SDK'yı ekleyen modülün `androidMain` kaynak setine, örneğin `composeApp`, view içeren bir Kotlin dosyası ekleyin. Dosyaya, o kaynak setindeki diğer Kotlin dosyalarıyla aynı `package` satırıyla başlayın:
+
+```kotlin showLineNumbers title="Kotlin"
+
+class RiveAnimationLayout(
+    context: Context,
+    elementContext: AdaptyCustomElementContext,
+) : FrameLayout(context) {
+    // Image Payload item poster: a still picture that shows until the animation is ready
+    private val poster: View? = elementContext.imageView(context, "poster")
+    private var url = ""
+
+    init {
+        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+        poster?.let { addView(it, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)) }
+    }
+
+    // the SDK calls update for a new view, and again each time a value that update reads changes
+    fun update(elementContext: AdaptyCustomElementContext) {
+        // Text Payload items url, artboard, and animation
+        val newUrl = elementContext.text("url")?.toString()?.trim().orEmpty()
+        if (newUrl == url) return
+        url = newUrl
+        val artboard = elementContext.text("artboard")?.toString()?.trim()?.ifEmpty { null }
+        val animation = elementContext.text("animation")?.toString()?.trim()?.ifEmpty { null }
+
+        thread {
+            val file = try {
+                val connection = URL(newUrl).openConnection()
+                connection.connectTimeout = 15_000 // without timeouts, a stalled download never ends
+                connection.readTimeout = 15_000
+                connection.getInputStream().use { it.readBytes() }
+            } catch (e: IOException) {
+                return@thread // no file: the poster stays
+            }
+            post { if (newUrl == url) play(file, artboard, animation) }
+        }
+    }
+
+    private fun play(file: ByteArray, artboard: String?, animation: String?) {
+        val riveView = RiveAnimationView(context, null)
+        try {
+            // no artboard name: the default artboard. No animation name: its first animation and its first state machine
+            riveView.setRiveBytes(file, artboardName = artboard, animationName = animation)
+        } catch (e: RiveException) {
+            return // not a Rive file, or no artboard or animation with this name: the poster stays
+        }
+        removeAllViews()
+        addView(riveView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+}
+```
+
+`imageView` özel element bağlamının yöntemi, posteri özel elementin boyutuna uzatan bir görünüm döndürür. Bu nedenle, posteri olan bir özel element, [1. adımda](#1-add-the-custom-element-to-the-screen) olduğu gibi **Sabit** genişliğe ve **Sabit** yüksekliğe ihtiyaç duyar.
+
+</TabItem>
+</Tabs>
+
+## 3. Görünümü özel öğeyle eşleştirin \{#match-the-view-to-the-custom-element\}
+
+Her platformun [uygulama genelinde resolver](kmp-flow-custom-elements#pass-the-resolver-to-the-sdk)'ında, `rive_animation` Türü için animasyon görünümünü döndürün. Resolver ID'yi okumaz, bu nedenle aynı görünüm kodu her `rive_animation` özel öğesinin animasyonunu oynatır; her biri kendi Payload'ındaki dosyayı kullanır. Vurgulanan satırlar eklenecek kısımları gösterir. Uygulamanızda henüz uygulama genelinde bir [resolver](kmp-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) yoksa, kodun tamamını kopyalayın:
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+```swift showLineNumbers title="Swift" {11-12}
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        switch type {
+        case "rive_animation":
+            return AnyView(RiveAnimationView(context: context))
+        // the other cases of your resolver
+        default:
+            return nil // another custom element: show the fallback
+        }
+    }
+}
+```
+
+Uygulamanızda `AppDelegate` yoksa, [bir tane oluşturun ve uygulamanıza bağlayın](kmp-flow-custom-elements#pass-the-resolver-to-the-sdk). iOS uygulamanızın giriş noktası olan `iOSApp.swift` dosyasında `AdaptyUI`'ı import edin ve başlangıçta resolver'ı ayarlayın:
+
+```swift showLineNumbers title="iosApp/iosApp/iOSApp.swift"
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+```kotlin showLineNumbers title="Kotlin" {7-10}
+
+class CustomElementsResolver : AdaptyCustomElementsResolver {
+    override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
+        when (type) {
+            "rive_animation" -> AdaptyCustomElementContent.view(
+                factory = { context, elementContext -> RiveAnimationLayout(context, elementContext) },
+                update = { view, elementContext -> (view as RiveAnimationLayout).update(elementContext) },
+            )
+            // the other Types of your resolver
+            else -> null
+        }
+}
+```
+
+`factory` fonksiyonu view'i oluşturur, `update` fonksiyonu ise özel element bağlamını view'e geçirir.
+
+Uygulamanızda `Application` alt sınıfı yoksa, [bir tane oluşturun ve manifest'e kaydedin](kmp-flow-custom-elements#pass-the-resolver-to-the-sdk). `MainApplication` gibi `Application` alt sınıfınızda `app.rive.runtime.kotlin.core.Rive` ve `com.adapty.ui.AdaptyUI` modüllerini içe aktarın. `onCreate` içinde resolver'ı ayarlayın. Aynı metotta Rive runtime'ını başlatın; böylece ilk animasyon view'i görünmeden önce hazır olur:
+
+```kotlin showLineNumbers title="MainApplication.kt"
+Rive.init(this) // start the Rive runtime before the first animation view
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+Bu tarifi tümüyle kopyaladıysanız `CustomElementsResolver()` ile ayarlayın: bu resolver herhangi bir parametre almaz. Kotlin Multiplatform kılavuzundaki resolver'a vurgulanan satırları eklediyseniz `CustomElementsResolver(this)` kullanmaya devam edin: o resolver bir `Context` alır.
+
+`androidApp` gibi ayrı bir Android uygulama modülüne sahip bir projede, `Application` sınıfınız Rive runtime'ını veya Adapty UI kütüphanesini kullanamaz. Runtime'ı başlatın ve resolver'ı, `shared` gibi Adapty SDK'sını ekleyen modülün [`registerCustomElements` fonksiyonunda](kmp-flow-custom-elements#android) ayarlayın:
+
+```kotlin showLineNumbers title="shared/src/androidMain/kotlin/com/example/app/CustomElements.kt"
+package com.example.app
+
+
+fun registerCustomElements(context: Context) {
+    Rive.init(context) // start the Rive runtime before the first animation view
+    AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+}
+```
+
+</TabItem>
+</Tabs>
+
+## 4. Cihazda test edin \{#test-on-a-device\}
+
+<CustomElementRiveTest />
+
+Bu adımları bir iOS cihazında ve bir Android cihazında çalıştırın: her platformun kendine ait görünüm kodu vardır.
+
+Animasyon yerine neden yedek paywall göründüğünü öğrenmek için Kotlin Multiplatform kılavuzunun [Cihazda test edin](kmp-flow-custom-elements#test-on-a-device) bölümündeki talimatları izleyin.
+
+## Gereksinimler ve sınırlamalar \{#requirements-and-limitations\}
+
+<CustomElementRiveNotes />

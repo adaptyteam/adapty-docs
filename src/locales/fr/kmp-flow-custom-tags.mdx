@@ -1,16 +1,75 @@
 ---
 title: "Passer des données aux flows dans le SDK Kotlin Multiplatform"
-description: "Passez une valeur de votre application Kotlin Multiplatform à un flow, et affichez-la dans un élément texte."
+description: "Passez des données de votre application Kotlin Multiplatform à un flow. Affichez un nom d'utilisateur dans un élément texte, définissez des variables à l'ouverture du flow ou mettez-les à jour pendant qu'il est ouvert."
 metadataTitle: "Passer des données aux flows | SDK Kotlin Multiplatform | Documentation Adapty"
 ---
 
-Un [custom tag](flow-custom-tags) est une variable String avec la case **Set by the app** cochée. Votre application définit sa valeur via le SDK Adapty. Par exemple, un élément texte contient « Coins : » et un custom tag. Si votre application passe « 120 » pour ce tag, les utilisateurs voient « Coins : 120 ».
+Votre application peut fournir une chaîne de caractères à un élément texte ou définir une variable que le flow peut utiliser sur n'importe quel écran.
+
+- Pour afficher une chaîne déjà disponible dans votre application, [passez-la comme valeur de tag personnalisé](#add-custom-tags-to-the-flow) avec `customTags` lors du chargement du flow. Par exemple, un élément texte peut accueillir les utilisateurs par leur nom.
+- Pour définir une variable avant l'ouverture du flow, [passez la valeur dans `startPayload`](#pass-values-when-the-flow-opens).
+- Pour modifier une valeur pendant que le flow est ouvert, [envoyez un message depuis l'application](kmp-present-paywalls#send-messages-to-a-flow).
 
 ## Avant de commencer \{#before-you-start\}
 
 <FlowCustomTagsPrerequisites />
 
+## Passer des valeurs à l'ouverture du flow \{#pass-values-when-the-flow-opens\}
+
+<FlowStartValuesSetup />
+
+### Récupérer le flow et l'objectif de l'utilisateur \{#get-the-flow-and-the-users-goal\}
+
+[Récupérez le flow](kmp-get-pb-paywalls#fetch-flowpaywall) depuis son placement. Dans les exemples, remplacez `conversation` par l'objectif sélectionné par l'utilisateur dans votre application.
+
+Ne transmettez dans `startPayload` que des valeurs encodables en JSON. Si vous passez `Double.NaN` ou un `LocalDateTime`, `createFlowView` renvoie une erreur avec le code `AdaptyErrorCode.WRONG_PARAMETER`. Avec le même payload, `AdaptyUIFlowPlatformView` et `createNativeFlowView` lèvent une `IllegalArgumentException`.
+
+### Passer l'objectif à un flow modal \{#pass-the-goal-to-a-modal-flow\}
+
+Pour une [présentation modale](kmp-present-paywalls#with-compose-multiplatform), passez `startPayload` à `AdaptyUI.createFlowView`. Ensuite, appelez `view.present()`.
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+
+viewModelScope.launch {
+    AdaptyUI.createFlowView(
+        flow = flow,
+        preferredLocales = getDeviceLanguages(), // your function, e.g. listOf("pt-BR", "en")
+        startPayload = mapOf("variables" to mapOf("user_goal" to "conversation")),
+    ).onSuccess { view ->
+        view.present()
+    }.onError { error ->
+        // handle the error
+    }
+}
+```
+
+Le SDK lit `startPayload` au moment de la création de la vue. Pour transmettre un objectif différent la prochaine fois que vous affichez le flow, créez une nouvelle vue.
+
+### Passer l'objectif à un flow intégré \{#pass-the-goal-to-an-embedded-flow\}
+
+Pour [intégrer le flow dans un layout Compose](kmp-present-paywalls#embed-in-a-compose-layout), passez `startPayload` à `AdaptyUIFlowPlatformView`.
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+
+AdaptyUIFlowPlatformView(
+    flow = flow,
+    preferredLocales = getDeviceLanguages(), // your function, e.g. listOf("pt-BR", "en")
+    modifier = Modifier.fillMaxSize(),
+    startPayload = mapOf("variables" to mapOf("user_goal" to "conversation")),
+)
+```
+
+Si vous passez une `startPayload` map différente, le composable crée une nouvelle vue et le flow recommence depuis le début. Pour modifier l'objectif pendant que le flow est ouvert, [envoyez un message à l'application](kmp-present-paywalls#send-messages-to-a-flow).
+
+Pour [intégrer le flow sans Compose Multiplatform](kmp-present-paywalls#without-compose-multiplatform), passez la map de l'exemple dans le paramètre `startPayload` de `createNativeFlowView`. En Swift, passez `["variables": ["user_goal": "conversation"]]`.
+
+### Testez le paywall \{#test-the-paywall\}
+
+<FlowStartValuesTest />
+
 ## Ajouter des balises personnalisées au flow \{#add-custom-tags-to-the-flow\}
+
+Une [balise personnalisée](flow-custom-tags) est une variable de type String avec la case **Set by the app** cochée. Votre application en définit la valeur via le SDK Adapty. Par exemple, un élément texte contient « Coins : » et une balise personnalisée. Si votre application passe « 120 » pour la balise, les utilisateurs voient « Coins : 120 ».
 
 <FlowCustomTagsAddToFlow />
 
@@ -26,6 +85,33 @@ Le SDK lit les valeurs une seule fois, lors de la création de la vue, elles ne 
 
 <Tabs>
 <TabItem value="standalone" label="With Compose Multiplatform" default>
+
+<Tabs groupId="kmp-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 ou version ultérieure" default>
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+
+viewModelScope.launch {
+    val customTags = mapOf(
+        "username" to "DragonSlayer42",
+        "coins" to "1,250",
+    )
+    val preferredLocales = getDeviceLanguages() // your function, e.g. listOf("pt-BR", "en")
+
+    AdaptyUI.createFlowView(
+        flow = flow,
+        preferredLocales = preferredLocales,
+        customTags = customTags,
+    ).onSuccess { view ->
+        view.present()
+    }.onError { error ->
+        // handle the error
+    }
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```kotlin showLineNumbers title="Kotlin Multiplatform"
 
@@ -46,10 +132,53 @@ viewModelScope.launch {
 }
 ```
 
-Pour intégrer le flow dans un layout Compose, passez le même paramètre `customTags` au composable `AdaptyUIFlowPlatformView`. Si vous passez une map `customTags` différente, le composable crée une nouvelle vue et les utilisateurs reviennent au premier écran du flow.
+</TabItem>
+</Tabs>
+
+Pour intégrer le flow dans un layout Compose, passez le même paramètre `customTags` au composable [`AdaptyUIFlowPlatformView`](kmp-present-paywalls#embed-in-a-compose-layout). Si vous passez une map `customTags` différente, le composable crée une nouvelle vue et le flow recommence depuis le début.
 
 </TabItem>
 <TabItem value="native" label="Without Compose Multiplatform">
+
+<Tabs groupId="kmp-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```kotlin showLineNumbers title="Kotlin Multiplatform (Android)"
+
+val customTags = mapOf(
+    "username" to "DragonSlayer42",
+    "coins" to "1,250",
+)
+val preferredLocales = LocaleListCompat.getAdjustedDefault().toLanguageTags().split(",")
+
+val nativeView = AdaptyUI.createNativeFlowView(
+    context = context,
+    viewModelStoreOwner = activity,
+    flow = flow,
+    observer = myFlowObserver,
+    preferredLocales = preferredLocales,
+    customTags = customTags,
+)
+```
+
+```kotlin showLineNumbers title="Kotlin Multiplatform (iOS)"
+
+val customTags = mapOf(
+    "username" to "DragonSlayer42",
+    "coins" to "1,250",
+)
+val preferredLocales = NSLocale.preferredLanguages.map { it as String }
+
+val nativeView = AdaptyUI.createNativeFlowView(
+    flow = flow,
+    observer = myFlowObserver,
+    preferredLocales = preferredLocales,
+    customTags = customTags,
+)
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```kotlin showLineNumbers title="Kotlin Multiplatform (Android)"
 
@@ -84,17 +213,22 @@ val nativeView = AdaptyUI.createNativeFlowView(
 </TabItem>
 </Tabs>
 
-Pour modifier la valeur d'un tag personnalisé pendant que le flow est ouvert, ou pour l'utiliser dans des conditions et des transitions :
+</TabItem>
+</Tabs>
 
-1. [Mettez à jour votre application vers Adapty Kotlin Multiplatform SDK 4.4](migration-to-kmp-sdk-44) ou version ultérieure.
-2. Si votre application transmet une valeur pour le tag lors du chargement du flow, n'incluez pas ce tag dans `customTags`. Dans un texte, une valeur issue de `customTags` est prioritaire sur une valeur envoyée, et une chaîne vide compte comme une valeur.
-3. [Envoyez la nouvelle valeur au flow](kmp-present-paywalls#send-messages-to-a-flow). Les utilisateurs la voient sans avoir à effectuer d'action.
+Les éléments texte affichent la chaîne que vous passez dans `customTags`. Les conditions et les transitions utilisent la valeur actuelle de la variable. Pour définir la variable avant que le premier écran n'apparaisse, [passez la valeur dans `startPayload`](#pass-values-when-the-flow-opens).
 
-Un élément texte contenant une variable de produit `prod_*` ou `offer_*` [variable de produit](onboarding-variables#product-variables), comme le prix, n'affiche jamais une valeur transmise. Pour afficher la nouvelle valeur à côté d'un prix, placez la balise dans un élément texte séparé.
+Pour afficher une nouvelle valeur dans un élément texte pendant que le flow est ouvert, envoyez un message d'application.
+
+1. [Mettez à jour votre application vers Adapty Kotlin Multiplatform SDK 4.4](migration-to-kmp-sdk-44) ou une version ultérieure.
+2. Ne renseignez pas le tag dans `customTags`. Si vous fournissez une chaîne pour ce tag, l'élément texte conserve cette chaîne lorsque la variable change. Cela s'applique également aux chaînes vides.
+3. [Envoyez la nouvelle valeur au flow](kmp-present-paywalls#send-messages-to-a-flow). Les utilisateurs la voient sans avoir à appuyer.
+
+Pour afficher une valeur de tag personnalisé issue du payload de démarrage ou d'un message applicatif à côté d'un prix, utilisez des éléments de texte séparés. Un élément de texte avec une [variable de produit](onboarding-variables#product-variables) `prod_*` ou `offer_*` ignore ces valeurs de tags personnalisés.
 
 <FlowCustomTagsVerify />
 
-Si votre application définit déjà des valeurs de balises personnalisées pour les anciens paywalls du Paywall Builder, consultez [les différences entre les balises personnalisées dans les flows](migrate-to-flows#custom-tags-from-the-old-paywall-builder).
+Si votre application définit déjà des valeurs de tags personnalisés pour les paywalls de l'ancien Paywall Builder, consultez [les différences entre les tags personnalisés dans les flows](migrate-to-flows#custom-tags-from-the-old-paywall-builder).
 
 ## Ce que voient les utilisateurs sans valeur \{#what-users-see-without-a-value\}
 
@@ -112,7 +246,81 @@ Si votre application définit déjà des valeurs de balises personnalisées pour
 
 Collectez le poids et la taille à partir des événements `flow_user_input` du flow d'onboarding, comme indiqué dans [Traiter les données des flows](kmp-flow-input). Pour savoir que l'utilisateur a atteint le dernier écran, surveillez un événement `flow_screen_showed` avec `is_last_screen` défini à `true`, comme indiqué dans [Suivre les vues d'écrans du flow](kmp-flow-screen-views). Lorsque l'utilisateur ferme le flow d'onboarding après cet écran, calculez l'IMC. Créez ensuite la vue de la paywall et transmettez l'IMC pour le tag personnalisé `bmi`.
 
-La méthode `flowViewDidReceiveAnalyticEvent` analyse les paramètres d'événement avec la bibliothèque `kotlinx.serialization.json`. Si votre projet ne dispose pas encore de cette bibliothèque, ajoutez `org.jetbrains.kotlinx:kotlinx-serialization-json` aux dépendances de votre application. Ensuite, implémentez les méthodes suivantes sur l'observateur que vous enregistrez avec `AdaptyUI.setFlowsEventsObserver` :
+La méthode `flowViewDidReceiveAnalyticEvent` analyse les paramètres d'événement avec la bibliothèque `kotlinx.serialization.json`. Si votre projet ne dispose pas encore de cette bibliothèque, ajoutez `org.jetbrains.kotlinx:kotlinx-serialization-json` aux dépendances de votre application. Implémentez ensuite les méthodes suivantes sur l'observateur que vous enregistrez avec `AdaptyUI.setFlowsEventsObserver` :
+
+<Tabs groupId="kmp-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+
+class MyFlowsEventsObserver(
+    private val scope: CoroutineScope,
+) : AdaptyUIFlowsEventsObserver {
+
+    private val bodyAnswers = mutableMapOf<String, String>()
+    private var reachedLastScreen = false
+
+    override fun flowViewDidReceiveAnalyticEvent(
+        view: AdaptyUIFlowView,
+        name: String,
+        paramsJsonString: String,
+    ) {
+        if (name != "flow_user_input" && name != "flow_screen_showed") return
+
+        val params = Json.parseToJsonElement(paramsJsonString).jsonObject
+        if (name == "flow_screen_showed") {
+            if (params["is_last_screen"]?.jsonPrimitive?.booleanOrNull == true) {
+                reachedLastScreen = true
+            }
+            return
+        }
+        val elementId = params["element_id"]?.jsonPrimitive?.content ?: return
+        val value = params["value"]?.jsonPrimitive?.contentOrNull ?: return
+
+        bodyAnswers[elementId] = value
+    }
+
+    override fun flowViewDidDisappear(view: AdaptyUIFlowView) {
+        // The observer receives events from every flow. Reset `bodyAnswers` and
+        // `reachedLastScreen` whenever a flow disappears, so that the paywall
+        // doesn't open again when the user closes it.
+        val answers = bodyAnswers.toMap()
+        val finished = reachedLastScreen
+        bodyAnswers.clear()
+        reachedLastScreen = false
+
+        // Number inputs send their values as strings.
+        if (!finished) return
+        val weight = answers["weight"]?.toDoubleOrNull() ?: return
+        val height = answers["height"]?.toDoubleOrNull()?.takeIf { it > 0 } ?: return
+
+        val heightInMeters = height / 100
+        val bmi = weight / (heightInMeters * heightInMeters)
+        val bmiText = ((bmi * 10).roundToInt() / 10.0).toString()
+
+        scope.launch { showBmiPaywall(bmiText) }
+    }
+}
+
+suspend fun showBmiPaywall(bmi: String) {
+    Adapty.getFlow(placementId = "bmi_paywall").onSuccess { flow ->
+        AdaptyUI.createFlowView(
+            flow = flow,
+            preferredLocales = getDeviceLanguages(), // your function, e.g. listOf("pt-BR", "en")
+            customTags = mapOf("bmi" to bmi),
+        ).onSuccess { view ->
+            view.present()
+        }.onError { error ->
+            // handle the error
+        }
+    }.onError { error ->
+        // handle the error
+    }
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```kotlin showLineNumbers title="Kotlin Multiplatform"
 
@@ -181,7 +389,10 @@ suspend fun showBmiPaywall(bmi: String) {
 }
 ```
 
-`toString` utilise toujours un point comme séparateur décimal : « 22.7 ». Pour utiliser le séparateur de la locale de l'utilisateur, formatez l'IMC avec un formateur adapté à chaque plateforme, comme `java.text.NumberFormat` sur Android et `NSNumberFormatter` sur iOS.
+</TabItem>
+</Tabs>
+
+`toString` utilise toujours le point comme séparateur décimal : « 22.7 ». Pour utiliser le séparateur de la locale de l'utilisateur, formatez l'IMC avec un formateur adapté à la locale sur chaque plateforme, comme `java.text.NumberFormat` sur Android et `NSNumberFormatter` sur iOS.
 
 ### Enregistrer l'IMC dans le profil de l'utilisateur \{#save-the-bmi-to-the-users-profile\}
 

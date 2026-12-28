@@ -22,6 +22,16 @@ integration.
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| App settings > App Store | released | `ios-settings` | importing-historical-data-to-adapty, migration-from-revenuecat | agent-tooling, app-and-account-settings, apple-platform, getting-started (+4) | 10 |
+| Flow & Paywall Builder > Other builder labels | builder | — | flows-with-your-own-payments | flow-design, flow-logic, sdk-flows-display | 0 |
+| Overview | released | `overview` | importing-historical-data-to-adapty | analytics, app-and-account-settings, getting-started | 3 |
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 - **The RevenueCat migration wizard — Adapty's closed-source migration service, not citable here; confirm with the product team or by running the wizard.** It owns every step, action ID, input field and user-facing string that `migration-from-revenuecat` restates: flows, actions and their detail/confirm texts, phase summaries, and input schemas. The CLI (`adapty-cli`, `src/cli/commands/migrations/`) only relays them. Verified against the service code 2026-09-30.
@@ -35,12 +45,12 @@ integration.
 | id | role | audience | sections | sidebars |
 |---|---|---|---|---|
 | flows-with-your-own-payments | how-to | dev, marketer | 6 | tutorial |
-| importing-historical-data-to-adapty | — | dev | 5 | tutorial |
+| importing-historical-data-to-adapty | — | dev | 6 | tutorial |
 | migrate-integrations-to-adapty | migration | dev | 8 | tutorial |
 | migrate-to-adapty-from-another-solutions | entry | dev | 3 | tutorial |
 | migration-from-revenuecat | migration | dev | 23 | tutorial |
 | migration-from-superwall | migration | dev | 17 | tutorial |
-| observer-vs-full-mode | — | dev | 3 | tutorial |
+| observer-vs-full-mode | — | dev | 4 | tutorial |
 <!-- /mill:auto -->
 ## Reader jobs
 
@@ -83,7 +93,7 @@ Flow Builder ↔ Flow & Paywall Builder) live in `aliases.md` and are not repeat
 | "no equivalent for register", "PurchaseController", "getPresentationResult" | `migration-from-superwall`. Three separate shifts: fetch and present are two calls instead of `register`; there is no purchase-controller protocol to implement; and `getPresentationResult` has no single-call equivalent — call `getPaywall` and branch on the outcome. |
 | "duplicate events after switching analytics", "double counting in Amplitude", "campaign optimization broke on migration day" | `migrate-integrations-to-adapty`. Ordering is the whole answer: turn on **Exclude Historical Events** before the import, flip the legacy integration off and Adapty's on in the same moment (running both overlaps = duplicates), and pause large acquisition campaigns that day. Adjust is the exception that uses event IDs, not names. |
 | "keep our own purchase code", "analytics only", "not ready to hand purchases to Adapty" | `observer-vs-full-mode` — the decision article, and the incremental path onto Adapty. Note the SDK does not finalize transactions in this mode. The per-platform implementation (the `observerMode` flag, reporting transactions, associating them with a paywall) is `sdk-flows-manual`, not here. |
-| "run both systems in parallel", "keep RevenueCat/Superwall receiving store events" | Raw events forwarding, linked from `migrate-to-adapty-from-another-solutions` and both named guides — Adapty proxies store notifications on to the legacy system during the overlap. The mechanics live in `apple-platform`. |
+| "run both systems in parallel", "keep RevenueCat/Superwall receiving store events" | Raw events forwarding, linked from `migrate-to-adapty-from-another-solutions` and both named guides — Adapty proxies store notifications on to the legacy system during the overlap. The mechanics live in `apple-platform`. The reverse direction is in `migration-from-revenuecat` since 2026-12-13: RevenueCat stays the App Store recipient and forwards to Adapty's **URL for App Store server notifications** (Version 2), with **Refund Control** off in RevenueCat when Refund Saver is on. If the reader set up the Adapty app, support unlocks the historical import. |
 
 ## Gaps and misses
 

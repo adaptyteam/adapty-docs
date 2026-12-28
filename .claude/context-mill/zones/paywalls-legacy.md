@@ -11,6 +11,25 @@ The pre-Flow-Builder paywall system: creating a paywall as a remotely-configured
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| Flows & Paywalls > Custom Paywalls | released | `paywalls` | add-remote-config-locale, archive-paywalls, create-paywall, customize-paywall-with-remote-config (+6) | ab-tests, flow-logic, getting-started | 10 |
+| Flows & Paywalls > Custom Paywalls > new | released | `paywalls` | create-paywall, paywalls, web-paywall | getting-started, products-and-offers | 2 |
+| Flows & Paywalls > Custom Paywalls > {paywall} | released | `paywalls` | paywalls, web-paywall | — | 0 |
+| Flow & Paywall Builder > Interactions tab | builder | — | web-paywall | flow-design, flow-logic, getting-started, sdk-flows-display | 0 |
+| Flows & Paywalls > Custom Paywalls > {paywall}/metrics | released | — | paywall-metrics | ab-tests, flow-logic, placements-and-audiences | 7 |
+| Integrations > Adapty Attribution | released | `user-acquisition` | web-paywall-configuration | attribution | 0 |
+| Placements > Flows | released | `placements` | local-fallback-paywalls | flow-logic, getting-started, placements-and-audiences, sdk-migrations | 5 |
+| Placements > Flows > {placement} | released | `placements` | web-paywall | placements-and-audiences | 3 |
+| Profiles & Segments > Segments | released | `segments` | web-paywall | subscribers-and-profiles | 8 |
+
+The dashboard links into this zone's articles 9 times.
+Anchors the dashboard links to. Keep them when you rename a heading: `web-paywall#step-2-trigger-the-paywall`, `web-paywall#step-3-set-up-a-placement`.
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 Almost nothing here is a "which repo" question — the repos are the ones in `sources.md`. It is a **which
@@ -98,7 +117,7 @@ not citable here, and it is *not* one module:
   `add-remote-config-locale`); and a paywall owned by a flow cannot be edited through the legacy surface
   at all, which is the hard edge of this zone's applicability.
 
-**The dashboard merge (read 2026-09-30, before release; switch date October 1, 2026).** The standalone **Paywalls** menu item goes away; custom paywalls become the second tab of **Flows & Paywalls**. Tab labels are **Flow & Paywall builder** (lowercase *b*, as-is) and **Custom Paywalls**, which the dashboard renames **Custom Paywalls & Legacy** once the app has a paywall from the old Paywall Builder. The URL stays `/paywalls`; the create button is **Create custom paywall**; the form breadcrumb is **Custom Paywalls / New paywall**. A *new* custom paywall hides the **Builder & Generator** and **Legacy Builder** tabs, but a duplicate of a builder paywall keeps them. The docs term for this zone's object is **custom paywall** (user decision 2026-09-30), replacing "remote config paywall" / "manual paywall" in prose; ids stay frozen. Re-check the labels in the released dashboard.
+**The dashboard merge (read 2026-09-30, before release; switch date October 1, 2026).** The standalone **Paywalls** menu item goes away; custom paywalls become the second tab of **Flows & Paywalls**. Tab labels are **Flow & Paywall builder** (lowercase *b*, as-is) and **Custom Paywalls**, which the dashboard renames **Custom Paywalls & Legacy** once the app has its first paywall of any kind (dashboard code, 2026-12-13; `flows-and-paywalls` now states this, and `duplicate-paywalls` and `archive-paywalls` use the **& Legacy** label because a paywall must already exist; this entry used to tie the rename to an old-builder paywall). The URL stays `/paywalls`; the create button is **Create custom paywall**; the form breadcrumb is **Custom Paywalls / New paywall**. A *new* custom paywall hides the **Builder & Generator** and **Legacy Builder** tabs, but a duplicate of a builder paywall keeps them. The docs term for this zone's object is **custom paywall** (user decision 2026-09-30), replacing "remote config paywall" / "manual paywall" in prose; ids stay frozen. Re-check the labels in the released dashboard.
 
 **Two source gaps to state rather than paper over.** The web paywall editor is **not ours**: the
 dashboard SSOs to `app.funnelfox.com/login/adapty`, so
@@ -159,7 +178,7 @@ readers and links it already has, so we correct it and we do not grow it.**
 | add-remote-config-locale | — | marketer | 5 | tutorial |
 | archive-paywalls | — | marketer | 0 | tutorial |
 | create-paywall | — | marketer | 2 | tutorial |
-| customize-paywall-with-remote-config | — | marketer | 2 | tutorial |
+| customize-paywall-with-remote-config | — | marketer | 1 | tutorial |
 | duplicate-paywalls | — | marketer | 0 | tutorial |
 | fallback-paywalls | entry | marketer | 2 | tutorial |
 | local-fallback-paywalls | — | marketer | 1 | tutorial |

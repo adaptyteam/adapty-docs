@@ -1,0 +1,299 @@
+---
+title: "Hypotheses commands"
+description: "Adapty CLI 的 AI 增长顾问假设命令：创建、接受、驳回和恢复假设，将其与 A/B 测试关联，并将其标记为成功、失败或无定论。"
+metadataTitle: "假设 CLI 命令 | Adapty 文档"
+---
+
+[AI Growth Advisor](autopilot) 将您应用的增长假设统一管理在一个列表中，从创意到 A/B 测试结果，全流程一目了然。[growth-advisor skill](export-analytics-with-ai) 通过 Adapty CLI 的 `adapty hypotheses` 命令自动填充和更新该列表。如需手动执行这些步骤，或在不使用 Agent 的情况下修改假设，可以直接运行这些命令。同一列表也会显示在 Adapty 看板的 **AI Growth Advisor** 页面中。
+
+假设是指您希望测试的针对某个版位的单项变更，例如新的流程设计或新的目标受众。一个假设会经历以下几个阶段：
+
+1. 你或智能体提出假设，初始状态为 `proposed`。
+2. 你接受值得测试的假设，驳回其余的。
+3. 你将已接受的流程假设关联到对应的 A/B 测试。
+4. 当测试结束并产生赢家后，Adapty 会将假设标记为 `won` 或 `lost`。你也可以自行设置结果。
+
+## 开始之前 \{#before-you-start\}
+
+`hypotheses` 主题与 CLI 其他功能使用相同的安装和登录方式。如果尚未完成配置，请按照[快速入门指南](developer-cli-quickstart)中的步骤 1 和步骤 2 操作。该主题需要 CLI 版本 0.24.0 或更高版本。要查看当前版本，请运行 `adapty --version`。
+
+每条命令都需要在 `--app` 中传入应用的 UUID。要查找该 UUID，请运行：
+
+```bash
+adapty apps list
+```
+
+## 列出并查看假设 \{#list-and-read-hypotheses\}
+
+要列出某个应用的所有假设及每条假设当前允许的操作，请运行：
+
+```bash
+adapty hypotheses list --app <app-id>
+```
+
+如需缩小范围，可添加过滤条件，例如 `--placement` 和 `--state`。如需按多个值过滤，可重复使用该过滤参数，列表将显示匹配其中任意值的假设：
+
+```bash
+adapty hypotheses list --app <app-id> --placement <placement-id> --state proposed --state accepted
+```
+
+假设处于以下状态之一：
+
+- `proposed`：在您的待办列表中，等待您接受或忽略。
+- `accepted`：在您的待办列表中，已选择进行测试或上线。
+- `dismissed`：已从您的待办列表中移除。
+- `won`、`lost` 或 `inconclusive`：结果，由 A/B 测试或您手动设置。
+
+已接受的假设还具有阶段属性。在您将假设关联到 A/B 测试之前，阶段为 `accepted`。之后，阶段取决于测试的状态：`test_draft`、`testing` 或 `ended`。不经测试直接上线的变更，阶段为 `applied`。
+
+要按阶段统计每个版位的建议假设数和已接受假设数，请运行：
+
+```bash
+adapty hypotheses summary --app <app-id>
+```
+
+摘要按 ID 显示版位。要查看版位名称，请运行 `adapty placements list --app <app-id>`。[命令参考](#hypotheses-summary)说明了每一列的含义。
+
+要查看某条假设的详情，包括其建议内容、当前状态以及可执行的操作，请运行：
+
+```bash
+adapty hypotheses get --app <app-id> <hypothesis-id>
+```
+
+要查找与某个 A/B 测试关联的假设，请运行：
+
+```bash
+adapty hypotheses by-ab-test --app <app-id> <ab-test-id>
+```
+
+## 创建假设 \{#create-hypotheses\}
+
+1. **编写一个 JSON 文件**，记录假设内容。每条假设需要包含以下字段：
+
+   | 字段 | 说明 |
+   |---|---|
+   | `placement_id` | 该假设所影响的版位 |
+   | `subject` | 假设所修改的对象：一个流程、流程中的某个屏幕，或一个目标受众 |
+   | `type` | 假设类型，格式为 `namespace:name`，例如 `adapty:flow_design` |
+   | `title` | 假设标题 |
+
+   示例如下：
+
+   ```json title="hypothesis.json"
+   {
+     "placement_id": "<placement-id>",
+     "subject": {"type": "flow", "flow_id": "<flow-id>"},
+     "type": "adapty:flow_design",
+     "title": "Show the annual plan first"
+   }
+   ```
+
+   `subject` 支持以下几种形式：
+
+   - 流程：`{"type": "flow", "flow_id": "<flow-id>"}`
+   - 流程中的某个页面：`{"type": "flow_screen", "flow_id": "<flow-id>", "flow_screen_id": "<screen-id>"}`
+   - 目标受众：`{"type": "audience", "segment_id": "<segment-id>"}`
+
+   Adapty 会拒绝包含未知字段的文件。如需一次创建多个假设，可将它们放入数组或 `{"hypotheses": [...]}` 格式中。所有假设必须属于同一版位。
+
+2. **创建假设**：
+
+   ```bash
+   adapty hypotheses create --app <app-id> --file hypothesis.json
+   ```
+
+   如需从标准输入读取 JSON，请传入 `--file -`。Adapty 会创建文件中的所有假设，或全部不创建。
+
+假设创建后无法编辑。如需修改，请先驳回该假设，再创建一个新假设。
+
+当提出的或已接受的假设与某个现有假设具有相同的版位、主题和类型时，Adapty 会拒绝该假设。若仍要创建新假设，请传入 `--force`。
+
+如果 CLI 没有收到 Adapty 的响应，可以再次发送同一文件，不会创建重复的假设。CLI 在发送请求之前，会为每个新假设分配一个 ID 并将其打印到标准错误输出。将该 ID 以 `hypothesis_id` 的形式添加到假设中，然后重新运行命令。Adapty 会返回该假设而不会再创建第二个。使用 `--force` 时，每次运行都会重新创建假设，除非你添加了对应的 `hypothesis_id`。
+
+## 接受假设 \{#accept-a-hypothesis\}
+
+要选择一个拟议的假设进行测试或直接上线，请接受它：
+
+```bash
+adapty hypotheses accept --app <app-id> <hypothesis-id>
+```
+
+根据假设的类型，`accept` 命令需要或可选地使用以下标志：
+
+- **流程假设**（关于某个流程或其中某个页面）：要设置与当前流程进行对比测试的流程，请传入 `--variant-flow <flow-id>`。实验变体流程必须已发布。若不带该参数，Adapty 将从你稍后关联的 A/B 测试中获取实验变体流程。
+- **已上线但尚未关联测试的流程假设**：传入 `--variant-flow`（指定当前上线的流程），同时传入 `--placement-audience`（指定展示该流程的版位目标受众）。该假设将进入 `applied` 阶段，且无法再关联到 A/B 测试。
+- **目标受众假设**：传入 `--placement-audience`（指定已展示该变更的版位目标受众）。目标受众假设无需关联 A/B 测试。
+- **包含产品行的假设**：某些假设会列出所需产品，每个产品占一行。每行都需要绑定你应用中的一个产品。要填充空行，请传入 `--product <hypothesis-product-id>=<product-id>`。要查看产品行，请运行 `adapty hypotheses get`。
+
+要查找版位目标受众的 ID，请运行 `adapty placements get`，并读取 **Placement Audience ID**（在 `--json` 中对应 `placement_audience_id`）。
+
+要将已接受的假设重新移回 `proposed` 状态，请运行 `unaccept`：
+
+```bash
+adapty hypotheses unaccept --app <app-id> <hypothesis-id>
+```
+
+该假设将失去其实验变体流程及与 A/B 测试的关联。
+
+要更改实验变体流程，请先取消接受该假设，然后再重新接受。
+
+## 将假设关联到 A/B 测试 \{#link-a-hypothesis-to-an-ab-test\}
+
+要让 A/B 测试设置已接受的流程假设的结果，请将假设关联到该测试：
+
+```bash
+adapty hypotheses link --app <app-id> <hypothesis-id> --ab-test <ab-test-id>
+```
+
+该测试必须在假设所属的版位上运行，并包含两个实验变体：当前流程和备选流程。跨版位测试同样适用，只要其中一个版位是假设所属的版位即可。如需创建测试，请参阅[通过 CLI 运行 A/B 测试](developer-cli-ab-tests)。
+
+当测试以某一获胜方结束时，Adapty 会将假设标记为 `won` 或 `lost`。如果测试在没有获胜方的情况下结束，假设会进入 `ended` 阶段。如果测试在你关联假设之前就已有获胜方结束，Adapty 仅会建议一个结果。在后两种情况下，请[自行标记假设](#mark-a-hypothesis-as-won-lost-or-inconclusive)。
+
+要在测试开始前删除关联，请运行 `unlink`：
+
+```bash
+adapty hypotheses unlink --app <app-id> <hypothesis-id>
+```
+
+假设会保留其实验变体流程。
+
+## 将假设标记为赢、输或无定论 \{#mark-a-hypothesis-as-won-lost-or-inconclusive\}
+
+若要在 `accepted`、`ended` 或 `applied` 阶段手动设置结果，请运行 `resolve`：
+
+```bash
+adapty hypotheses resolve --app <app-id> <hypothesis-id> --result won
+```
+
+若要替换 A/B 测试已设置的结果，请运行 `reresolve`：
+
+```bash
+adapty hypotheses reresolve --app <app-id> <hypothesis-id> --result inconclusive
+```
+
+您自己设置的结果是最终结果：即使 `reresolve` 也无法更改它。这两个命令在发送任何内容之前都会显示其效果并要求您确认。如需在脚本或代理中运行它们，请参阅[在脚本和代理中确认](#confirmation-in-scripts-and-agents)。
+
+## 关闭或恢复假设 \{#dismiss-or-restore-a-hypothesis\}
+
+要将假设从待办列表中移除，可以关闭它。如需记录关闭原因，添加 `--reason` 参数：
+
+```bash
+adapty hypotheses dismiss --app <app-id> <hypothesis-id> --reason "Shipped with the new pricing instead"
+```
+
+在 Adapty 看板中，已关闭的假设会显示在 **AI Growth Advisor** 页面的 **Archived** 标签下。如果你将该假设关联到了尚未启动的 A/B 测试，Adapty 会自动移除该关联，A/B 测试本身不受影响。
+
+要恢复已关闭的假设，使用 restore 命令：
+
+```bash
+adapty hypotheses restore --app <app-id> <hypothesis-id>
+```
+
+该假设将以 `proposed` 状态返回，位于其版位积压队列的顶部。返回后不含实验变体流程及其与 A/B 测试的关联，因此若要测试它，需再次接受。如需更改驳回原因，请先恢复该假设，然后重新驳回。
+
+关于付费墙的假设（来自流程功能推出之前）属于旧版假设，仅支持驳回或恢复操作。
+
+## 在脚本和代理中确认操作 \{#confirmation-in-scripts-and-agents\}
+
+`resolve` 和 `reresolve` 操作无法撤销，因此每次执行前都会先显示操作效果，再实际发送请求。具体的确认方式取决于命令的运行环境：
+
+| 命令运行方式 | 结果 |
+|---|---|
+| 在终端中 | CLI 打印操作效果并询问 `Apply? [y/N]`。若输入 `y` 或 `yes`，CLI 将发送请求。若输入其他内容，CLI 以退出码 1 退出且不发送任何内容。 |
+| 使用 `--yes` | CLI 不询问直接发送请求。 |
+| 使用 `--json`、在管道中或无终端时 | CLI 不发送任何内容并以退出码 6 退出。错误消息会描述操作效果。 |
+
+脚本或代理可以先读取命令的执行效果：先不带 `--yes` 运行，读取提示信息，待有人确认后再带 `--yes` 重新运行。
+
+## 命令参考 \{#command-reference\}
+
+每个命令都需要 `--app` 参数，即 `adapty apps list` 返回的应用 UUID。除 `list`、`summary`、`by-ab-test` 和 `create` 之外，其他所有命令都需要将假设 ID 作为参数传入。要查找 ID，请运行 `adapty hypotheses list`。
+
+### `hypotheses list`
+
+您可以重复使用除 `--order-by`、`--page` 和 `--page-size` 之外的所有标志。列表将显示与任意过滤条件值匹配的假设。
+
+| 标志 | 必填 | 描述 |
+|---|---|---|
+| `--placement` | 否 | 该版位的假设（ID）。如果某些假设涉及该版位展示的流程，列表中也会包含其他版位的假设。 |
+| `--state` | 否 | `proposed`、`accepted`、`dismissed`、`won`、`lost` 或 `inconclusive`。 |
+| `--phase` | 否 | 状态，或对于已接受的假设：`test_draft`、`testing`、`ended` 或 `applied`。 |
+| `--type` | 否 | 假设类型，格式为 `namespace:name`，例如 `adapty:flow_design`。 |
+| `--flow` | 否 | 仅显示关于该流程的假设（ID）。 |
+| `--variant-flow` | 否 | 仅显示将该流程作为实验变体进行测试的假设（ID）。 |
+| `--segment` | 否 | 仅显示关于该市场细分的假设（ID）。 |
+| `--parent` | 否 | 仅显示基于该假设构建的假设（ID），即其后续假设。 |
+| `--order-by` | 否 | `position`（默认）：优先显示需要关注的假设，其次按积压顺序排列。其他可选值：`created_at`、`-created_at` 或 `-resolved_at`。 |
+| `--page` | 否 | 页码，默认值：1。 |
+| `--page-size` | 否 | 每页显示的假设数量，最多 100 条，默认值：20。 |
+
+### `hypotheses summary`
+
+无需其他参数。摘要包含以下列：
+
+| 列 | 说明 |
+|---|---|
+| Proposed | 等待您接受或驳回的假设。 |
+| Accepted | 已接受但尚未创建 A/B 测试的假设。 |
+| Test draft, Testing, Ended | 已接受的假设，按其 A/B 测试的状态分类。未经测试直接上线的变更不显示在任何列中。 |
+| Need attention | 存在以下情况的假设：A/B 测试仍处于草稿状态、应用商店拒绝了某个产品或需要在应用商店中进行其他操作，或有待确认的建议结果。 |
+| Legacy | 在引入流程之前，针对付费墙的假设。 |
+| Projected | 其他版位的假设，因涉及当前版位所展示的流程而计入此处。 |
+
+### `hypotheses get`
+
+返回当前假设及其允许的操作。不接受其他标志。
+
+### `hypotheses by-ab-test`
+
+以 A/B 测试 ID 为参数，该 ID 来自 `adapty ab-tests list`。若该 A/B 测试没有关联的假设，则返回空列表；若 A/B 测试不存在，则返回 `ab_test_not_found`。
+
+### `hypotheses create`
+
+| Flag | Required | Description |
+|---|---|---|
+| `--file` | 是 | JSON 文件路径，或 `-` 表示标准输入。 |
+| `--force` | 否 | 即使已存在相同版位、主题和类型的待定或已接受假设，也强制创建该假设。 |
+
+### `hypotheses accept`
+
+| 标志 | 必填 | 描述 |
+|---|---|---|
+| `--variant-flow` | 否 | 对于流程假设：用于测试的已发布流程（相对于当前流程）（ID）。 |
+| `--placement-audience` | 对于受众假设 | 已展示变更的版位目标受众（ID）。对于已上线的流程变更，请与 `--variant-flow` 一同传入。 |
+| `--product` | 对于每个没有产品的产品行 | `<hypothesis-product-id>=<product-id>`。重复该标志可指定多行。 |
+
+### `hypotheses unaccept`
+
+不需要其他标志。
+
+### `hypotheses dismiss`
+
+| 标志 | 是否必填 | 描述 |
+|---|---|---|
+| `--reason` | 否 | 驳回该假设的原因。如需更改原因，请恢复该假设后重新驳回。 |
+
+### `hypotheses restore`
+
+不接受其他标志。
+
+### `hypotheses link` \{#hypotheses-link\}
+
+| 参数 | 是否必填 | 描述 |
+|---|---|---|
+| `--ab-test` | 是 | A/B 测试（ID）：针对假设所在版位的流程测试，或包含该版位的跨版位测试。其实验变体必须为当前流程和变体流程。 |
+
+### `hypotheses unlink`
+
+不接受其他标志。仅在关联的 A/B 测试启动之前有效。
+
+### `hypotheses resolve`
+
+| 参数 | 是否必填 | 描述 |
+|---|---|---|
+| `--result` | 是 | `won`、`lost` 或 `inconclusive`。 |
+| `-y`, `--yes` | 否 | 直接设置结果，不再询问确认。使用 `--json` 或管道输出时必填。 |
+
+### `hypotheses reresolve`
+
+接受与 `resolve` 相同的标志。

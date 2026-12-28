@@ -1,66 +1,293 @@
 ---
 title: "Utiliser les localisations et les codes de langue dans le SDK Unity"
-description: "Découvrez comment localiser les paywalls dans votre application Unity avec le SDK Adapty."
-metadataTitle: "Localiser les paywalls | SDK Unity | Documentation Adapty"
+description: "Apprenez à localiser les paywalls dans votre application Unity avec le SDK Adapty."
+metadataTitle: "Localiser les Paywalls | SDK Unity | Documentation Adapty"
 ---
 
 <SDKv4>
 
-## Pourquoi c'est important \{#why-this-is-important\}
+Pour afficher à chaque utilisateur un flow dans sa langue, transmettez ses langues au SDK Adapty Unity 4.6 ou version ultérieure. Les utilisateurs voient le flow dans la langue de leur choix parmi celles disponibles dans le flow. Un flow qui ne dispose d'aucune de ces langues s'affiche dans sa langue par défaut.
 
-Les codes de langue entrent en jeu lorsqu'Adapty sélectionne la localisation pour un flow ou un onboarding, et lorsque vous lisez un Remote Config pour un paywall personnalisé.
+Avant le SDK 4.6, votre application passait un seul code de locale à `SetLocale`, et le SDK [le faisait correspondre exactement](#pass-the-users-languages-to-the-sdk). Pour mettre à jour votre code, lisez [Migrer le SDK Adapty Unity vers la v4.6](migration-to-unity-sdk-46).
 
-Les codes de langue sont complexes et peuvent varier d'une plateforme à l'autre. C'est pourquoi Adapty s'appuie sur un standard interne unique pour toutes les plateformes qu'il prend en charge. Comprendre ce standard vous permet de prédire quelle localisation sera reçue par un utilisateur.
+Avec le SDK 4.6 ou une version ultérieure :
 
-## Standard de code de langue chez Adapty \{#locale-code-standard-at-adapty\}
+- Les applications qui choisissent elles-mêmes la localisation d'un flow dans leur code [utilisent un resolver personnalisé](#pick-a-flows-localization-in-your-own-code).
+- Les paywalls et onboardings personnalisés [fonctionnent comme dans le SDK 4.4](#localize-custom-paywalls-and-onboardings).
 
-Les codes de langue Adapty suivent le [standard BCP 47](https://en.wikipedia.org/wiki/IETF_language_tag) : un sous-tag de langue, puis un sous-tag optionnel de script ou de région, séparés par des tirets. La casse utilisée dépend de l'endroit où le code apparaît :
+## Transmettre les langues de l'utilisateur au SDK
 
-- Le champ **Select languages** affiche tous les codes en minuscules : `pt-br`, `zh-hant`.
-- Les flows publiés depuis le Flow & Paywall Builder ont des codes avec la région en majuscules et le script avec une initiale majuscule : `pt-BR`, `zh-Hant`.
-- Les paywalls issus de l'ancien Paywall Builder conservent tous les codes en minuscules : `pt-br`, `zh-hant`.
+<Tabs groupId="unity-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 ou ultérieur" default>
 
-Les codes tels que `en`, `pt` et `es-419` s'affichent de la même façon partout.
+Transmettez les langues de l'utilisateur, par ordre de préférence, dans le paramètre requis `preferredLocales` de [`AdaptyUI.CreateFlowView`](unity-get-pb-paywalls#fetch-the-view-configuration). Le paramètre accepte un `IReadOnlyList<string>`, comme un tableau ou une `List<string>`. Pour passer une requête LINQ, convertissez-la avec `.ToList()`.
 
-## Correspondance des codes de langue \{#locale-code-matching\}
+Le SDK Adapty ne lit pas les langues du périphérique lui-même, et Unity ne dispose d'aucune méthode qui les retourne dans l'ordre. Pour obtenir les langues, écrivez une fonction dans votre application, comme `GetUserLanguages` dans l'exemple suivant :
 
-Dans le SDK v4, les flows et les onboardings font correspondre les codes de langue différemment : les flows sont localisés par le SDK sur l'appareil, les onboardings par le serveur Adapty.
+```csharp showLineNumbers
+var preferredLocales = GetUserLanguages(); // your function, e.g. new[] { "pt-BR", "en" }
 
-### Flows et paywalls
+AdaptyUI.CreateFlowView(flow, preferredLocales, (view, error) => {
+    if (error != null) {
+        // handle the error
+        return;
+    }
 
-Un paywall rendu par Adapty est livré sous forme de flow dans le SDK v4, donc la règle ci-dessous s'applique aux deux.
+    // view.Locale — the localization the view was built with
+});
+```
 
-La correspondance est exacte. Le SDK compare le code que vous transmettez avec les codes de localisation du flow caractère par caractère : il ne modifie pas la casse, ne remplace pas les underscores (`_`) par des tirets (`-`), et ne se rabat pas sur le sous-tag de langue. Pour un flow avec une localisation `pt-BR`, seul `pt-BR` correspond : `pt-br`, `pt_BR` et `pt-PT` ne correspondent pas.
+La fonction peut retourner les langues depuis deux sources :
 
-Lorsque le code ne correspond à aucune localisation, le flow s'affiche silencieusement dans sa [locale par défaut](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale) — le SDK ne retourne pas d'erreur et n'enregistre pas d'avertissement.
+- La langue de l'interface de votre application, issue de votre configuration de localisation.
+- Les langues de l'appareil, dans l'ordre défini par l'utilisateur. Unity ne les expose pas directement, il faut donc les lire en code natif : [`Locale.preferredLanguages`](https://developer.apple.com/documentation/foundation/locale/preferredlanguages) sur iOS, et [`LocaleList.getDefault()`](https://developer.android.com/reference/android/os/LocaleList#getDefault()) sur Android.
 
-Lorsque le code correspond, Adapty fusionne la localisation avec la localisation par défaut : les chaînes et ressources que la localisation correspondante ne définit pas proviennent de la localisation par défaut.
+Pour les flows issus du Flow & Paywall Builder, la stratégie par défaut passe `preferredLocales` ainsi que les locales du flow aux bibliothèques principales du système d'exploitation. Sur iOS, la méthode `Bundle.preferredLocalizations` sélectionne la locale, de la même façon qu'iOS sélectionne la langue d'une application. Sur Android 7 et versions ultérieures, le système de ressources Android sélectionne la locale, de la même façon qu'il sélectionne les traductions d'une application. Les deux suivent ces règles, mais leurs résultats peuvent différer :
 
-Omettre le code de langue n'est pas équivalent à demander la localisation par défaut du flow : le SDK substitue un `en` fixe. Un flow dont la langue par défaut est `de` s'affiche quand même en `en` s'il dispose d'une localisation `en`, et ne revient à `de` qu'en l'absence de localisation `en`.
+- Le SDK parcourt les langues de l'utilisateur dans l'ordre et utilise la première que le flow prend en charge.
+- Une langue avec une région correspond aussi à la langue sans région, ou à son script : `de-AT` correspond à `de`, et `zh-TW` correspond à `zh-hant`. Le chinois est l'exception : `zh` ne correspond qu'au chinois simplifié, pas à `zh-TW` ni à `zh-HK`.
+- La casse et les séparateurs n'ont pas d'importance : `pt_BR`, `pt-BR` et `pt-br` correspondent au même paramètre régional. Transmettez les balises de langue telles qu'iOS ou Android les renvoie.
+- Avec une liste vide, ou une liste ne correspondant à aucune des locales du flow, le SDK utilise la locale par défaut.
 
-:::warning
-Passez le code de langue exactement tel qu'il apparaît dans le flow publié : `pt-BR`, et non `pt-br` issu du champ **Select languages**. Pour les paywalls de l'ancien Paywall Builder, passez des codes en minuscules, comme `pt-br`.
+Transmettez l'une des trois listes. La liste définit l'ordre dans lequel le SDK essaie les langues, mais elle ne peut pas ajouter une langue que le flow ne possède pas.
 
-Ne transmettez pas directement l'identifiant de locale système. Sur un appareil configuré en English (United States), `CultureInfo.CurrentCulture.Name` renvoie `en-US`, ce qui ne correspond pas à un flow qui ne possède que `en`. Avant de transmettre un identifiant de locale système, convertissez-le en code que le flow possède.
+| Valeur | Le flow apparaît dans | Compromis |
+|---|---|---|
+| Les langues de l'appareil | La première langue de l'appareil que le flow possède, même si votre application n'est pas traduite dans cette langue | Le flow peut apparaître dans une autre langue que l'interface de votre application |
+| La langue de l'interface de votre application | La langue de l'interface de votre application | La liste ne contient qu'une seule langue. Lorsque le flow ne la possède pas, les utilisateurs voient la locale par défaut. |
+| La langue du sélecteur de langue dans votre application, puis les langues de l'appareil | La langue choisie par l'utilisateur, puis les autres langues de l'appareil | — |
+
+Les deux premières listes donnent des résultats différents dans deux cas :
+
+- Votre application est uniquement en anglais, et le flow est disponible en français et en anglais. Un francophone verra le français avec les langues de l'appareil, et l'anglais avec la langue de l'interface de votre application.
+- Votre application est en coréen, mais le flow ne l'est pas. Si l'appareil liste le coréen puis l'espagnol, et que le flow est disponible en espagnol, l'utilisateur verra l'espagnol avec les langues de l'appareil, et la langue par défaut avec la langue de l'interface de votre application.
+
+:::tip
+Ne transmettez pas uniquement la première langue de l'appareil. Avec une seule langue, le SDK n'a pas d'autre langue à essayer.
 :::
 
-### Onboardings
+Par défaut, les bibliothèques principales du système d'exploitation choisissent la localisation du flow. Pour [modifier la façon dont le SDK sélectionne une localisation](#select-a-localization-strategy), appelez `SetLocalizationStrategy`.
 
-Les onboardings sont localisés côté serveur, et les règles du serveur acceptent d'autres formats. Lorsque vous passez un `Locale` à [`GetOnboarding`](unity-get-onboardings) :
+Pour afficher un flow dans une autre langue après que l'utilisateur en a choisi une dans votre application, créez une nouvelle vue de flow avec la nouvelle liste `preferredLocales`. Le flow repart depuis son premier écran.
 
-1. La chaîne locale est convertie en minuscules et tous les underscores (`_`) sont remplacés par des tirets (`-`)
-2. Adapty recherche la localisation dont le code correspond exactement
-3. Si aucune correspondance n'est trouvée, Adapty extrait la sous-chaîne avant le premier tiret (`pt` pour `pt-br`) et recherche la localisation correspondante
-4. Si aucune correspondance n'est trouvée non plus, Adapty retourne le contenu dans la langue par défaut de l'onboarding
+:::tip
+Lorsqu'un flow prend en charge les téléchargements par locale, les applications utilisant le SDK 4.6 et versions ultérieures chargent uniquement la locale par défaut et la première locale correspondant aux langues de l'utilisateur. Lorsque l'utilisateur passe à une autre locale disponible dans le flow, le SDK télécharge cette locale la prochaine fois que votre application crée la vue du flow, si la mise en page n'est pas déjà disponible localement. Pour la télécharger avant que l'application n'affiche le flow, appelez `CreateFlowView` dès que l'utilisateur choisit une langue dans votre application. Placez la langue choisie par l'utilisateur au début de `preferredLocales`.
+:::
 
-Cette approche permet à `pt_BR`, `pt-BR` et `pt-br` de tous correspondre à la même localisation d'onboarding.
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
-## Implémenter les localisations \{#implementing-localizations\}
+Passez un seul code de langue à la méthode `SetLocale` de `AdaptyUICreateFlowViewParameters` lorsque vous [créez la vue](unity-get-pb-paywalls#fetch-the-view-configuration) : le code de la langue du dispositif ou de la langue choisie par l'utilisateur dans votre application.
 
-Dans le SDK v4, le SDK charge toutes les localisations d'un flow lors de la création de la vue du flow, et vous sélectionnez celle à afficher dans le même appel.
+```csharp showLineNumbers
+var parameters = new AdaptyUICreateFlowViewParameters()
+    .SetLocale("pt-BR");
 
-- **Flows et paywalls rendus par Adapty** : votre application choisit le code de langue à transmettre, par exemple la langue de l'appareil ou celle sélectionnée dans un sélecteur. [Transmettez-le lors de la création de la vue](#choose-the-localization-of-a-flow). Le code de langue est facultatif — omettez-le et le flow s'affiche en `en`, ou dans sa langue par défaut si le flow ne possède pas de localisation `en`.
-- **Paywalls personnalisés (Remote Config)** : `GetFlow` retourne toutes les localisations configurées dans `flow.RemoteConfigs`. Chaque entrée est un `AdaptyRemoteConfig` avec un code `Locale` et un `Dictionary` de valeurs. Sélectionnez l'entrée qui correspond à l'utilisateur, avec votre propre solution de repli :
+AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
+    if (error != null) {
+        // handle the error
+        return;
+    }
+
+    // view.Locale — the localization the view was built with
+});
+```
+
+La correspondance est exacte. Le SDK compare le code que vous transmettez avec les codes de localisation du flow, caractère par caractère : il ne modifie pas la casse, ne remplace pas les tirets bas (`_`) par des tirets (`-`), et ne se rabat pas sur le sous-tag de langue. Pour un flow avec une localisation `pt-BR`, seul `pt-BR` correspond : `pt-br`, `pt_BR` et `pt-PT` ne fonctionneront pas.
+
+Lorsque le code ne correspond à aucune localisation, le flow s'affiche silencieusement dans sa [locale par défaut](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale) — le SDK ne renvoie pas d'erreur et n'enregistre pas d'avertissement.
+
+Omettre le code de langue ne revient pas à demander la localisation par défaut du flow : le SDK substitue un `en` fixe. Un flow dont la langue par défaut est `de` s'affiche quand même en `en` s'il possède une localisation `en`, et ne retombe sur `de` que si ce n'est pas le cas.
+
+:::warning
+Passez le code de langue exactement tel qu'il est publié dans le flow : `pt-BR`, et non `pt-br` depuis le champ **Select languages**. Pour les paywalls de l'ancien Paywall Builder, passez des codes en minuscules, par exemple `pt-br`.
+
+Ne transmettez pas un identifiant de locale système tel quel. Sur un appareil configuré en anglais (États-Unis), `CultureInfo.CurrentCulture.Name` retourne `en-US`, ce qui ne correspond pas à un flow qui ne contient que `en`. Avant de transmettre un identifiant de locale système, convertissez-le en un code que le flow possède.
+:::
+
+</TabItem>
+</Tabs>
+
+## Testez la localisation vue par un utilisateur \{#test-which-localization-a-user-sees\}
+
+<Tabs groupId="unity-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 ou version ultérieure" default>
+
+Pour savoir quelle localisation un utilisateur voit, testez le flow sur un appareil :
+
+1. Dans un build de débogage de votre application, affichez le `Locale` de la vue du flow. Lorsqu'il est disponible, il contient le code de la localisation affichée :
+
+   ```csharp showLineNumbers
+   AdaptyUI.CreateFlowView(flow, preferredLocales, (view, error) => {
+       if (error != null) {
+           // handle the error
+           return;
+       }
+
+       Debug.Log($"Flow locale: {view.Locale}");
+   });
+   ```
+2. Dans les paramètres de l'appareil, placez la langue de test en tête de la liste des langues.
+3. Lancez le build de débogage et ouvrez le flow.
+4. Dans le journal de l'appareil, repérez la ligne qui commence par `Flow locale:`. Sur iOS, lisez la console Xcode. Sur Android, lisez Logcat. Le tableau de bord affiche le même code en minuscules : `pt-br` pour `pt-BR`.
+
+Pour tester une langue sans modifier les paramètres de l'appareil, passez une liste `preferredLocales` fixe, comme `new[] { "pt-PT" }`, dans un build de débogage.
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
+
+Lorsque le code que vous passez ne correspond à aucune localisation du flow, le SDK utilise la locale par défaut sans générer d'erreur ni consigner d'avertissement. Pour savoir quelle localisation un utilisateur voit, testez le flow sur un appareil :
+
+1. Dans un build de débogage de votre application, affichez le `Locale` de la vue du flow. Il contient le code de la localisation affichée lorsqu'elle est disponible :
+
+   ```csharp showLineNumbers
+   var parameters = new AdaptyUICreateFlowViewParameters()
+       .SetLocale(locale);
+
+   AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
+       if (error != null) {
+           // handle the error
+           return;
+       }
+
+       Debug.Log($"Flow locale: {view.Locale}");
+   });
+   ```
+2. Dans les paramètres de l'appareil, sélectionnez la langue et la région de test.
+3. Lancez le build de débogage et ouvrez le flow.
+4. Dans le journal de l'appareil, trouvez la ligne commençant par `Flow locale:`. Sur iOS, lisez la console Xcode. Sur Android, lisez Logcat. Si le code diffère de celui que vous avez passé, le flow ne dispose pas de localisation avec exactement ce code.
+
+Pour tester un code sans modifier les paramètres de l'appareil, passez une locale fixe, comme `"pt-BR"`, à `SetLocale` dans un build de débogage.
+
+</TabItem>
+</Tabs>
+
+Lorsqu'une partie du flow s'affiche encore dans la locale par défaut, c'est que la localisation affichée ne contient pas de traduction pour cette partie. Pour combler les lacunes, [traduisez les lignes manquantes](add-paywall-locale-in-adapty-paywall-builder#manage-localizations-and-translations) dans le Flow & Paywall Builder.
+
+## Sélectionner les langues à ajouter à un flow \{#select-which-locales-to-add-to-a-flow\}
+
+Pour couvrir la plupart de vos utilisateurs, vous n'avez pas besoin d'ajouter toutes les langues possibles. Lorsque vous [ajoutez des langues](add-paywall-locale-in-adapty-paywall-builder#add-and-set-up-a-locale) dans le champ **Select languages**, suivez trois règles :
+
+- Ajoutez une langue sans région. Par exemple, `de` couvre les germanophones d'Allemagne, d'Autriche et de Suisse.
+- N'ajoutez un paramètre régional que pour une deuxième traduction d'une même langue, comme `fr-ca` en plus de `fr`.
+- Ajoutez toutes les langues que vos utilisateurs lisent. Le SDK ne fait pas de correspondance entre les langues, par exemple du catalan vers l'espagnol. Les locuteurs catalans voient la prochaine langue préférée disponible dans le flow, ou la locale par défaut.
+
+:::important
+Ces règles nécessitent Unity SDK 4.6 ou version ultérieure. Les applications utilisant Unity SDK 4.1–4.4 correspondent exactement à un seul code de locale. Conservez chaque code que ces applications transmettent, comme un `zh` ou `pt-br` existant.
+:::
+
+### Sélectionner les codes pour le chinois, l'espagnol et le portugais \{#select-codes-for-chinese-spanish-and-portuguese\}
+
+Le champ **Select languages** propose plusieurs codes pour le chinois, l'espagnol et le portugais. Ajoutez les codes du tableau :
+
+| Langue | Ajouter | Les utilisateurs voient |
+|---|---|---|
+| Chinois | `zh-hans` et `zh-hant`, pas un nouveau `zh`. N'ajoutez `zh-hk` que pour une traduction spécifique à Hong Kong. | `zh-hans` en Chine et à Singapour, et `zh-hant` à Taïwan, Hong Kong et Macao. |
+| Cantonais | `yue`, toujours avec `zh-hant` | `yue` sur les appareils configurés en cantonais, et `zh-hant` sur les appareils configurés en chinois traditionnel. Sans `zh-hant`, les utilisateurs iOS sur appareils configurés en chinois traditionnel voient du cantonais écrit. |
+| Espagnol | `es` et `es-419`, pas un nouveau `es-mx` | `es` en Espagne, et `es-419` en Amérique latine et aux États-Unis. |
+| Portugais | `pt-br` pour le portugais brésilien, et `pt` pour le portugais européen | `pt-br` au Brésil, et `pt` au Portugal. |
+
+Si votre flow est localisé en plusieurs variantes régionales d'une même langue, proposez également une locale moins spécifique à une région — pour couvrir les variétés linguistiques qui ne font pas partie de celles que vous prenez explicitement en charge. Sans ce fallback, les utilisateurs d'autres régions sur iOS se voient servir une locale aléatoire dans le groupe linguistique — et vous ne pouvez pas choisir laquelle. Par exemple, un utilisateur avec `es-MX` peut voir `es-ar`, `es-co` ou `es-es`. Pour cibler ces utilisateurs, ajoutez la locale sans région `es`, ou la locale pan-américaine `es-419`.
+
+### Commencer avec un ensemble de paramètres régionaux recommandé \{#start-from-a-recommended-set-of-locales\}
+
+Pour planifier les traductions par étapes, partez de l'un des trois ensembles suivants. Chaque ensemble contient le précédent.
+
+| Ensemble | Paramètres régionaux | Total |
+|---|---|---|
+| Minimal | `en`, `es`, `pt-br`, `fr`, `de`, `it`, `ru`, `ja`, `ko`, `zh-hans`, `zh-hant` | 11 |
+| Étendu | L'ensemble minimal et `tr`, `pl`, `nl`, `sv`, `da`, `no`, `fi`, `uk`, `ar`, `he`, `hi`, `id`, `th`, `vi`, `es-419`, `pt` | 27 |
+| Large | L'ensemble étendu et `cs`, `sk`, `hu`, `ro`, `el`, `bg`, `hr`, `sl`, `lt`, `lv`, `et`, `ca`, `kk`, `ms`, `fil`, `fa`, `ur`, `bn`, `ta`, `te`, `mr`, `fr-ca` | 49 |
+
+Dans ces ensembles, les utilisateurs voient les locales suivantes :
+
+- Dans l'ensemble minimal, `es` couvre les hispanophones dans tous les pays, et `pt-br` couvre également les lusophones au Portugal.
+- Dans l'ensemble étendu, `es-419` et `pt` sont des traductions secondaires. Avec elles, `es` sert l'Espagne, et `pt` sert le Portugal. Traduire `pt` en portugais européen.
+- Les locuteurs du catalan et du malais ne voient leur langue que dans leur propre locale : `ca` ou `ms`. Le SDK ne leur affiche pas l'espagnol ou l'indonésien à la place.
+
+### Sélectionner la locale par défaut \{#select-the-default-locale\}
+
+Les utilisateurs voient la locale par défaut lorsque le flow ne contient aucune de leurs langues. Un nouveau flow démarre avec `en` comme seule locale et comme locale par défaut. Pour la modifier, [définissez une autre locale comme locale par défaut](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale).
+
+Suivez ces trois règles pour la locale par défaut :
+
+- Pour les utilisateurs sans locale correspondante, sélectionnez la langue que la plupart d'entre eux comprennent. En général, c'est l'anglais, pas la langue de votre marché principal.
+- Traduisez entièrement la locale par défaut. Les utilisateurs sans locale correspondante voient le flow entier dans la locale par défaut. Les utilisateurs avec une locale correspondante voient le flow dans leur langue. Toute partie non traduite apparaît dans la locale par défaut.
+- Ne sélectionnez pas une langue avec deux systèmes d'écriture, comme le chinois. Les utilisateurs de l'autre système pourraient ne pas lire la locale par défaut.
+
+## Sélectionner une stratégie de localisation \{#select-a-localization-strategy\}
+
+La méthode `SetLocalizationStrategy` de `AdaptyUICreateFlowViewParameters` définit comment le SDK choisit la localisation d'un flow. Avec la valeur par défaut, `AdaptyUILocalizationStrategy.Auto`, le SDK traite différemment les flows issus des deux builders :
+
+- Pour les flows créés avec le Flow & Paywall Builder, ce sont les bibliothèques principales du système d'exploitation qui sélectionnent la localisation.
+- Pour les paywalls issus de l'ancien Paywall Builder, le SDK ne lit que la première langue dans `preferredLocales`.
+
+Pour un paywall issu de l'ancien Paywall Builder, le SDK recherche d'abord une locale correspondant au code complet de la première langue, puis des versions abrégées de ce code (`pt-br`, puis `pt`), et affiche sinon la locale par défaut. Le SDK ignore les autres langues dans `preferredLocales`, même après republication du paywall. Pour que la stratégie par défaut prenne en compte toutes les langues de `preferredLocales`, [migrez le paywall vers le Flow & Paywall Builder](convert-paywall-to-flow). Servez ensuite le nouveau flow depuis un placement de type flow.
+
+Pour modifier la façon dont le SDK fait correspondre les langues de l'utilisateur avec les locales du flow, passez l'une des valeurs suivantes à `SetLocalizationStrategy` :
+
+- `AdaptyUILocalizationStrategy.System` : les bibliothèques principales du système d'exploitation sélectionnent la localisation de chaque flow et des paywalls de l'ancien Paywall Builder.
+- `AdaptyUILocalizationStrategy.Legacy` : le SDK ne lit que la première langue pour chaque flow. Cette valeur ne restaure pas la correspondance exacte du SDK 4.4. Ne passez pas `Legacy` pour les flows issus du Flow & Paywall Builder : il rate les locales avec une région ou un script, comme `pt-BR`.
+- `AdaptyUILocalizationStrategy.Custom(customResolver, fallbackResolver)` : [votre code choisit la localisation](#pick-a-flows-localization-in-your-own-code).
+
+```csharp showLineNumbers
+var parameters = new AdaptyUICreateFlowViewParameters()
+    .SetLocalizationStrategy(AdaptyUILocalizationStrategy.Auto);
+
+AdaptyUI.CreateFlowView(flow, GetUserLanguages(), parameters, (view, error) => {
+    if (error != null) {
+        // handle the error
+        return;
+    }
+
+    Debug.Log(view.Locale); // the localization the view was built with
+});
+```
+
+### Choisir la localisation d'un flow dans votre propre code \{#pick-a-flows-localization-in-your-own-code\}
+
+:::important
+Un résolveur de localisation personnalisé introduit un délai lors du chargement initial du flow et crée un point de défaillance supplémentaire. À utiliser avec précaution.
+:::
+
+Certaines langues disposent de plusieurs systèmes d'écriture, ou scripts. Par exemple, l'azerbaïdjanais existe en script latin et en script cyrillique. Un flow avec `az` ne correspond qu'à l'azerbaïdjanais dans son script principal, le latin. Lorsqu'un appareil indique l'azerbaïdjanais en cyrillique (`az-Cyrl`) mais pas en latin, le flow s'affiche dans sa locale par défaut. Pour afficher `az` à la place, ou pour choisir la localisation selon vos propres règles, écrivez une fonction de type `AdaptyUICustomLocalizationResolver`. Passez-la ensuite à `AdaptyUILocalizationStrategy.Custom`.
+
+iOS et Android appliquent des règles différentes pour la correspondance des langues, si bien qu'un même utilisateur peut voir des localisations différentes d'un flow sur chaque plateforme. Le SDK appelle votre résolveur personnalisé sur les deux plateformes, ce qui vous permet d'appliquer les mêmes règles de correspondance.
+
+Les règles suivantes s'appliquent au résolveur :
+
+- Le SDK n'appelle pas le résolveur pour un flow avec une seule localisation. Le flow s'affiche dans cette localisation.
+- Le SDK appelle le résolveur avec la liste que votre application a transmise et un `AdaptyUILocalizationSource` contenant les `Locales` et le `DefaultLocale` du flow. Le SDK appelle également le résolveur pour une liste vide. Les `Locales` n'ont pas d'ordre fixe, et `DefaultLocale` peut être `null`.
+- Pour afficher une localisation, renvoyez un code depuis `Locales` ou `DefaultLocale`, orthographié exactement de la même façon, casse comprise : `ar`, pas `AR`.
+- Si le résolveur renvoie un autre code ou `null`, ou lève une exception, le SDK utilise le `fallbackResolver` de `Custom`. Sans `fallbackResolver`, le SDK utilise `AdaptyUILocalizationResolver.Auto`. Pour tout autre code ou en cas d'exception, le SDK écrit également un message dans le journal Unity.
+- Le SDK appelle le résolveur sur le thread principal au moment où il crée la vue du flow, et attend environ 2 secondes pour le code. Renvoyez le code immédiatement, sans requêtes réseau. Lorsque le thread principal est occupé pendant plus de 2 secondes, par exemple lors du chargement d'une scène, le SDK utilise le résolveur de secours et ignore le code tardif.
+
+```csharp showLineNumbers
+using System.Linq;
+
+var parameters = new AdaptyUICreateFlowViewParameters()
+    .SetLocalizationStrategy(AdaptyUILocalizationStrategy.Custom(
+        (preferredLocales, source) =>
+            preferredLocales.FirstOrDefault(l => source.Locales.Contains(l)),
+        AdaptyUILocalizationResolver.System
+    ));
+
+AdaptyUI.CreateFlowView(flow, new[] { "pt-BR", "en" }, parameters, (view, error) => {
+    // handle the view or the error
+});
+```
+
+## Standard des codes de langue chez Adapty \{#locale-code-standard-at-adapty\}
+
+Adapty utilise les codes de langue conformes à la [norme BCP 47](https://en.wikipedia.org/wiki/IETF_language_tag) : une balise de langue, suivie d'une balise de script ou de région facultative, séparées par des tirets. Le champ **Select languages** affiche les codes en minuscules : `en` (anglais), `pt-br` (portugais, Brésil), `zh-hans` (chinois simplifié) et `zh-hant` (chinois traditionnel).
+
+## Localiser les paywalls personnalisés et les onboardings \{#localize-custom-paywalls-and-onboardings\}
+
+SDK 4.6 ne modifie les règles de localisation que pour les flows. Les paywalls personnalisés et les onboardings fonctionnent comme dans SDK 4.4.
+
+### Choisir la Remote Config d'un paywall personnalisé par langue \{#pick-a-custom-paywalls-remote-config-by-language\}
+
+`GetFlow` n'a pas de paramètre de locale. Pour un paywall personnalisé, `GetFlow` renvoie toutes les localisations configurées dans `flow.RemoteConfigs`. Chaque entrée est un `AdaptyRemoteConfig` avec un code `Locale` et un `Dictionary` de valeurs. Sélectionnez l'entrée qui correspond à l'utilisateur, avec votre propre fallback :
 
 ```csharp showLineNumbers
 using System.Linq;
@@ -78,27 +305,20 @@ Adapty.GetFlow("YOUR_PLACEMENT_ID", (flow, error) => {
 });
 ```
 
-Adapty stocke ces codes `Locale` dans le format décrit dans [Standard de code de locale chez Adapty](#locale-code-standard-at-adapty). Le SDK ne fait pas correspondre les Remote Configs à une locale, c'est donc à votre application de déterminer quelle entrée appliquer.
+Adapty stocke ces codes `Locale` dans le format décrit dans [Standard des codes de langue dans Adapty](#locale-code-standard-at-adapty). Le SDK ne fait pas correspondre les Remote Configs à une locale, c'est donc à votre application de déterminer quelle entrée utiliser.
 
-### Choisir la localisation d'un flow \{#choose-the-localization-of-a-flow\}
+### Transmettre une locale à un onboarding \{#pass-a-locale-to-an-onboarding\}
 
-Pour afficher un flow ou un paywall avec une localisation spécifique, passez le code de langue à `SetLocale` lors de la création de la vue :
+<OnboardingDeprecation />
 
-```csharp showLineNumbers
-var parameters = new AdaptyUICreateFlowViewParameters()
-    .SetLocale("pt-BR");
+`GetOnboarding` conserve son paramètre `Locale` dans le SDK 4.6. Lorsque vous passez une `Locale` à [`GetOnboarding`](unity-get-onboardings), le serveur sélectionne la localisation :
 
-AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
-    if (error != null) {
-        // handle the error
-        return;
-    }
+1. La chaîne de paramètres régionaux est convertie en minuscules et tous les underscores (`_`) sont remplacés par des tirets (`-`)
+2. Adapty recherche la localisation dont le code de paramètres régionaux correspond exactement
+3. Si aucune correspondance n'est trouvée, Adapty extrait la sous-chaîne avant le premier tiret (`pt` pour `pt-br`) et recherche la localisation correspondante
+4. Si aucune correspondance n'est encore trouvée, Adapty renvoie le contenu dans la langue par défaut de l'onboarding
 
-    // view.Locale — the localization the view was built with
-});
-```
-
-La vue rapporte la localisation avec laquelle elle a été effectivement construite dans `view.Locale` : celle que vous avez demandée si cette localisation existe, ou la localisation par défaut du flow dans le cas contraire.
+Ainsi, `pt_BR`, `pt-BR` et `pt-br` font tous référence à la même localisation d'onboarding.
 
 </SDKv4>
 
@@ -106,13 +326,13 @@ La vue rapporte la localisation avec laquelle elle a été effectivement constru
 
 ## Pourquoi c'est important \{#why-this-is-important\}
 
-Les codes de langue entrent en jeu dans plusieurs scénarios — par exemple, quand vous cherchez à récupérer le bon paywall selon la localisation actuelle de votre application.
+Les codes de langue entrent en jeu dans plusieurs situations — par exemple, lorsque vous essayez de récupérer le bon paywall pour la localisation actuelle de votre application.
 
-Les codes de langue sont complexes et peuvent varier d'une plateforme à l'autre. Nous nous appuyons donc sur une norme interne pour toutes les plateformes que nous supportons. Cependant, étant donné cette complexité, il est essentiel que vous compreniez exactement ce que vous envoyez à notre serveur pour obtenir la bonne localisation, et ce qui se passe ensuite — afin de toujours recevoir ce que vous attendez.
+Les codes de langue étant complexes et pouvant varier d'une plateforme à l'autre, nous nous appuyons sur un standard interne pour toutes les plateformes que nous prenons en charge. Cependant, en raison de cette complexité, il est vraiment important que vous compreniez exactement ce que vous envoyez à notre serveur pour obtenir la bonne localisation, et ce qui se passe ensuite — afin de toujours recevoir ce que vous attendez.
 
 ## Standard des codes de langue chez Adapty \{#locale-code-standard-at-adapty\}
 
-Pour les codes de langue, Adapty utilise une version légèrement modifiée du [standard BCP 47](https://en.wikipedia.org/wiki/IETF_language_tag) : chaque code est composé de sous-balises en minuscules, séparées par des tirets. Quelques exemples : `en` (anglais), `pt-br` (portugais (Brésil)), `zh` (chinois simplifié), `zh-hant` (chinois traditionnel).
+Pour les codes de langue, Adapty utilise une version légèrement modifiée du [standard BCP 47](https://en.wikipedia.org/wiki/IETF_language_tag) : chaque code est composé de sous-étiquettes en minuscules, séparées par des tirets. Quelques exemples : `en` (anglais), `pt-br` (portugais (Brésil)), `zh` (chinois simplifié), `zh-hant` (chinois traditionnel).
 
 ## Correspondance des codes de langue \{#locale-code-matching\}
 

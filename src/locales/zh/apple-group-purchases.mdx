@@ -1,0 +1,43 @@
+---
+title: "Apple 群组购买"
+description: "设置 Apple 群组购买，跟踪每位群组成员的访问权限，并在购买者增加席位或 Apple 发出部分退款时对 App Store 订阅收入进行对账。"
+metadataTitle: "Apple 群组购买与席位退款 | Adapty 文档"
+---
+
+通过 [Apple 群组购买](https://developer.apple.com/news/scale-subscriptions-with-group-purchases/)，一名购买者可以为多个席位支付自动续期订阅的费用。Adapty 会将收入记录在购买者的用户画像中，并在每位成员的用户画像上分别跟踪其[访问等级](access-level)。
+
+## 设置团购 \{#set-up-group-purchases\}
+
+Adapty 没有针对团购的单独设置。如需销售席位并在 Adapty 中追踪，请参考以下步骤：
+
+1. 在 App Store Connect 中，打开你的订阅。在 [**Purchase Options**](https://developer.apple.com/help/app-store-connect/manage-subscriptions/manage-purchase-options-for-auto-renewable-subscriptions) 部分，点击 **Edit** 并确保已选中 **Yes, allow multiseat purchases**。默认情况下，Apple 会为启用了 Family Sharing 的现有订阅以及未使用 StoreKit 2 的应用关闭此选项。
+2. 在 App Store Connect 中，为你的应用选择 [Apple-hosted invitations](https://developer.apple.com/documentation/storekit/supporting-multiseat-purchases-in-your-app)。只有选择此选项，Adapty 才能自动为成员授予访问权限。
+3. 在你的应用中，调用 StoreKit 方法 `purchase(options:)`，并传入 [`seats(_:)`](https://developer.apple.com/documentation/storekit/product/purchaseoption/seats(_:)) 选项。此选项需要 Xcode 27.3 或更高版本。通过流程或 Adapty SDK 的 `makePurchase` 方法发起的购买始终只包含一个席位。
+4. 使用 [`reportTransaction`](report-transactions-observer-mode) 将交易传递给 Adapty，即使你未使用 Observer 模式也需如此。
+5. 在 Adapty 中，[启用 App Store 服务器通知](enable-app-store-server-notifications)。Adapty 会通过这些通知来记录新增席位和退款。
+
+如果您[自行托管邀请](https://developer.apple.com/documentation/storekit/hosting-group-invitations-in-your-app)，成员不会获得 App Store 交易记录。要为每位成员授予访问权限，请从您的服务器[为其授予访问等级](api-adapty/operations/grantAccessLevel)。
+
+## 追踪每位成员的访问等级 \{#track-each-members-access\}
+
+通过 [Apple 托管的邀请](https://developer.apple.com/documentation/storekit/supporting-multiseat-purchases-in-your-app)，当成员接受邀请时，Apple 会为每位成员单独生成一条交易记录。Adapty 会为该成员授予访问等级，但不会记录为新的销售。
+
+举个例子，买家以每个席位 $49.99 的价格购买了三个席位，自己使用一个，并邀请两位队友。即使只有一位队友接受了邀请，Adapty 也会在买家的用户画像中记录 $149.97 的金额。
+
+要在服务器端追踪访问权限，请在 webhook 设置中启用 [**Access level updated**](webhook-event-types-and-fields#for-access-level-updated-event)。使用包含 `is_active` 字段的[标准 Adapty 格式或自定义模板](set-up-webhook-integration#choose-the-request-body-format)。RevenueCat 预设不包含此事件。
+
+读取每个成员事件中的 `is_active` 字段，以判断其是否拥有访问权限。Adapty 不会为已分配席位发送 **Subscription started** 或 **Subscription renewed** 事件。
+
+如果买家移除某个成员，该席位的访问权限将立即终止。该成员的 **Access level updated** 事件中 `is_refund` 字段将显示为 `false`。买家可以免费邀请其他人使用该席位，无需额外付费。新成员接受邀请后即可获得访问权限。
+
+## 协调席位费用与退款 \{#reconcile-seat-charges-and-refunds\}
+
+| 变更 | Adapty 记录的内容 |
+| --- | --- |
+| 买家在付费周期内增加席位。 | 按比例收取的费用会增加当前周期的收入。续费日期保持不变。Adapty 不会为增加的席位发送 **Subscription renewed** 事件。 |
+| Apple 退款给买家在周期开始时支付的席位。 | 买家用户画像上的 [**Subscription refunded**](events#subscription_refunded) 事件会将退款金额记录为负值。剩余席位保持有效。 |
+| Apple 退款给买家在周期内新增的席位。 | Adapty 减少该周期的收入，不会生成单独的退款事件。 |
+
+例如，如果 Apple 退款了三个原始席位中的一个，退款事件将记录 −$49.99。剩余两个席位的总费用为 $99.98。
+
+Webhook 事件中初始购买或续订的金额，以买家在当期开始时实际支付的金额为准。如果买家后续增加了席位，Adapty 分析中的总金额可能与所有 Webhook 事件金额之和存在差异。

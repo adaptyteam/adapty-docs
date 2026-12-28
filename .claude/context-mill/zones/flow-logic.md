@@ -21,10 +21,14 @@ renders the finished flow in an app (that's `sdk-flows-display` for `getFlow`/re
 - **Adapty Dashboard → Flows page**: flow list, status column, **Create flow**, **Fallbacks** download,
   the Flow metrics view. A flow's page has two tabs, **Metrics** (`/flows/{id}/metrics/`) and **Funnel**
   (`/flows/{id}/funnel/`). The `flowFunnel` feature flag that hid the Funnel tab was removed before
-  release (2026-10-26), so the tab is open to everyone.
+  release (2026-10-26), so the tab is open to everyone. Answers in flow analytics adds a third tab, **Answers**
+  (`flow-answers`, written 2026-12-06 before release).
 - **Flow & Paywall Builder editor**: top toolbar (save/publish, view-mode toggle), **Interactions** tab (triggers
   and actions, conditional-action if/then/else editor), **Variables** panel, the Remote Config JSON
-  view, the bottom-toolbar preview controls, **Test on device** (QR to the Adapty mobile app).
+  view, the bottom-toolbar preview controls, **Test on device** (QR to the Adapty mobile app), and the
+  **Device render** window. **Show device render**, the phone button in the active screen bar, opens the window.
+  Dashboard code, 2026-12-23: the button is hidden while **Compare layouts**, the Localizations panel or the
+  remote config view is open.
 - **Edit action window** (opens by itself when you add an action, or when you click one; dashboard code,
   2026-11-10). For **Show element** / **Hide element**: the **Elements** picker, then **Animation**
   (**None**, **Fade in** / **Fade out**, **Rise**, **Pop**) with **Easing**, **Duration**, **Distance**
@@ -35,6 +39,40 @@ renders the finished flow in an app (that's `sdk-flows-display` for `getFlow`/re
   "download it and scan the QR code"; the app itself has no dedicated flow-logic article.
 - **Placements page**: where a published flow is attached to go live — placements themselves are a
   different zone (`placements-and-audiences`); flow-logic only covers the flow side of that handoff.
+
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| Flow & Paywall Builder > Interactions tab | builder | — | basic-paywall-screen, builder-loaders-and-progress-bars, builder-ui, flow-common-issues (+16) | flow-design, getting-started, paywalls-legacy, sdk-flows-display | 0 |
+| Flow & Paywall Builder > Settings that elements share | builder | — | basic-paywall-screen, builder-loaders-and-progress-bars, builder-ui, element-states-in-conditions (+10) | apple-platform, flow-design, sdk-flows-display | 0 |
+| Flow & Paywall Builder > Other builder labels | builder | — | builder-loaders-and-progress-bars, builder-save-publish, element-states-in-conditions, flow-common-issues (+8) | flow-design, migration-from-competitors, sdk-flows-display | 0 |
+| Flow & Paywall Builder > Add element panel | builder | — | basic-paywall-screen, builder-loaders-and-progress-bars, flow-common-issues, onboarding-actions (+6) | flow-design | 0 |
+| Flow & Paywall Builder > Variables | builder | — | builder-ui, element-states-in-conditions, flow-common-issues, flow-sdk-version-branching (+6) | flow-design, sdk-flows-display | 0 |
+| Flow & Paywall Builder > Screens and layers | builder | — | basic-paywall-screen, flow-answers, onboarding-flow-tutorial, paywall-features-per-product (+4) | flow-design | 0 |
+| Flow & Paywall Builder > Toolbars and canvas | builder | — | builder-ui, copy-flows, filter-flows, flow-answers (+4) | flow-design | 0 |
+| Flows & Paywalls > Flow & Paywall builder | released | `adapty-flow-builder` | adapty-flow-builder, archive-flows, copy-flows, filter-flows (+4) | ab-tests, agent-tooling, getting-started | 11 |
+| Flow & Paywall Builder > Conditions | builder | — | element-states-in-conditions, flow-sdk-version-branching, onboarding-actions, onboarding-element-visibility (+3) | flow-design | 0 |
+| Flow & Paywall Builder > Save and publish | builder | — | builder-save-publish, builder-ui, filter-flows, flow-answers (+2) | agent-tooling, flow-design | 0 |
+| Flow & Paywall Builder > Products | builder | — | flow-common-issues, onboarding-variables, paywall-device-compatibility-preview, paywall-product-block | analytics | 0 |
+| Flow & Paywall Builder > Issues | builder | — | builder-save-publish, flow-answers, flow-common-issues | — | 0 |
+| Flows & Paywalls > Custom Paywalls | released | `paywalls` | convert-paywall-to-flow, paywall-builder-templates, paywall-onboarding-builder-deprecation | ab-tests, getting-started, paywalls-legacy | 10 |
+| Flows & Paywalls > Flow & Paywall builder > {flow}/metrics | released | `adapty-flow-builder` | adapty-flow-builder, flow-metrics | — | 3 |
+| Placements > Flows | released | `placements` | fallback-flows, migrate-to-flows | getting-started, paywalls-legacy, placements-and-audiences, sdk-migrations | 5 |
+| Flow & Paywall Builder > Flow settings and layouts | builder | — | builder-ui | flow-design | 0 |
+| Flow & Paywall Builder > Loaders and progress bars | builder | — | builder-loaders-and-progress-bars | — | 0 |
+| Flow & Paywall Builder > Localizations | builder | — | builder-ui | flow-design | 0 |
+| Flow & Paywall Builder > Remote config | builder | — | customize-flow-with-remote-config | flow-design | 0 |
+| Flow & Paywall Builder > Selectable | builder | — | flow-answers | flow-design | 0 |
+| Flow & Paywall Builder > Template library | builder | — | paywall-builder-templates | flow-design | 0 |
+| Flow & Paywall Builder > Version history | builder | — | builder-ui | — | 0 |
+| Flows & Paywalls > Custom Paywalls > {paywall}/metrics | released | — | flow-metrics | ab-tests, paywalls-legacy, placements-and-audiences | 7 |
+| Flows & Paywalls > Flow & Paywall builder > {flow}/answers | released | — | flow-answers | — | 4 |
+| Flows & Paywalls > Flow & Paywall builder > {flow}/funnel | released | — | flow-funnel | — | 9 |
+
+The dashboard links into this zone's articles 3 times.
+<!-- /mill:auto -->
 
 ## Sources of truth
 
@@ -112,6 +150,8 @@ renders the finished flow in an app (that's `sdk-flows-display` for `getFlow`/re
   "fallback" were rejected, because "fallback" means only a custom element's fallback content.
   - **Updated 2026-11-29 (builder behavior and device tests).** The four condition editors are
     conditional actions, visibility, conditional text, and element states (custom and Disabled).
+    **Updated 2026-12-13:** a fifth, the conditional screen background, takes `sdk.version` too;
+    `onboarding-variables` now says "five editors" and `paywall-head-picture` links the guide.
     The text and state articles link to the guide. Two comparisons: **This version and above** (≥) and **Below this
     version** (<); picking `sdk.version` presets ≥. The value is a list (4.4 marked **Latest**, down
     to 4.0; it grows only when a feature needs a newer SDK) or free entry `major.minor[.patch]`; a
@@ -199,6 +239,21 @@ renders the finished flow in an app (that's `sdk-flows-display` for `getFlow`/re
   selections reset on reload, and the SDKs never read any of them. The three payment-mode switches feed
   conditions only, not the example offer values. Documented in `paywall-device-compatibility-preview`
   (*Preview products and offers*, *Set preview values in the Variables panel*).
+- **Device renders (2026-12-23; dashboard and backend code, `adapty-cli` 0.54.0, and live renders with iOS SDK
+  4.8.0 and Android SDK 4.8.1).** Adapty opens one screen on a remote iOS simulator or Android emulator, the
+  Adapty SDK draws the screen, and the reader gets one still image (mechanism confirmed by the feature team). The
+  builder, the CLI and the MCP server share one renderer. Owner: `paywall-device-compatibility-preview`.
+  - Uses: the flow with its unsaved edits, the font files uploaded to Adapty, and each variable's Initial
+    value. It never uses the preview values of the Variables panel.
+  - Shows test data for prices, periods and product titles: a random USD price and a yearly period for every
+    product, with no trial or offer.
+  - Shows the fallback content of a custom element, because no app code runs.
+  - Doesn't show anything below the first viewport, an animation, a playing video, or the result of a tap.
+  - Checks the whole flow first, so a problem on another screen can stop the render.
+  - In the window, **Localization** and **Theme** also change the canvas. **Size** changes only the render.
+  - The builder renders the selected layout. The CLI and the MCP server render the default layout at 402×874, in
+    the light theme.
+  - Not available to EU accounts on 2026-12-23. See Ripple rules for the articles that say so.
 - **Intro price fields (2026-11-27, builder and transformer code).** `intro_price`,
   `intro_billing_period`, `intro_full_duration` (strings) and `has_intro_price` (boolean, conditions
   only; in text it is a publish error like the other booleans) read the first *paid* phase
@@ -206,8 +261,9 @@ renders the finished flow in an app (that's `sdk-flows-display` for `getFlow`/re
   Google Play offer with a free trial and then a paid phase. Empty / `false` when no paid phase exists:
   a trial-only offer, any iOS free trial (StoreKit offers have one phase), and a trial + intro Google
   Play offer on an Android SDK older than 4.4.2, which sends the first phase only. Guard the intro line
-  with `has_intro_price`. Which cross-platform SDK versions bundle native Android 4.4.2 is open as of
-  2026-11-27.
+  with `has_intro_price`. Settled 2026-12-13 (SDK fact check; `onboarding-variables` callout): the
+  trial + intro case needs native Android 4.4.2, React Native, Capacitor, Unity or Kotlin Multiplatform
+  4.4.0, or Flutter 4.4.1.
 - **There is no `Offer required` publish issue (2026-11-27, builder code).** An `offer_*` or `intro_*`
   variable on a product without an offer publishes; the SDK resolves eligibility and the value is empty
   when the user has no offer. The issue went away with the per-screen product registry (2026-09-17).
@@ -349,33 +405,34 @@ or developer can see and click.
 | builder-loaders-and-progress-bars | — | marketer, dev | 13 | tutorial |
 | builder-navigation-actions | entry | marketer, dev | 0 | tutorial |
 | builder-save-publish | — | marketer, dev | 5 | tutorial |
-| builder-ui | — | marketer, dev | 15 | tutorial |
+| builder-ui | — | marketer, dev | 16 | tutorial |
 | convert-paywall-to-flow | migration | marketer, dev | 4 | tutorial |
 | copy-flows | — | marketer, dev | 11 | tutorial |
 | customize-flow-with-remote-config | — | marketer, dev | 3 | tutorial |
 | element-states-in-conditions | how-to | marketer, dev | 7 | tutorial |
 | fallback-flows | — | marketer, dev | 4 | tutorial |
 | filter-flows | — | marketer, dev | 6 | tutorial |
-| flow-ai-editor | — | marketer, dev | 15 | tutorial |
+| flow-ai-editor | — | marketer, dev | 17 | tutorial |
+| flow-answers | — | marketer, dev | 24 | tutorial |
 | flow-builder-recipes | entry | marketer, dev | 0 | tutorial |
-| flow-common-issues | reference | marketer, dev | 16 | tutorial |
-| flow-funnel | — | marketer, dev | 14 | tutorial |
-| flow-metrics | — | marketer, dev | 25 | tutorial |
+| flow-common-issues | reference | marketer, dev | 20 | tutorial |
+| flow-funnel | — | marketer, dev | 19 | tutorial |
+| flow-metrics | — | marketer, dev | 23 | tutorial |
 | flow-permissions | — | dev, marketer | 10 | tutorial |
 | flow-screen-transitions | — | marketer, dev | 3 | tutorial |
 | flow-sdk-version-branching | how-to | marketer, dev | 8 | tutorial |
 | flow-show-hide-animations | — | marketer, dev | 6 | tutorial |
-| flow-size | — | marketer, dev | 8 | tutorial |
+| flow-size | — | marketer, dev | 9 | tutorial |
 | flows-and-paywalls | entry | marketer, dev | 2 | tutorial |
 | import-from-figma | how-to | marketer, dev | 12 | tutorial |
 | migrate-to-flows | migration | marketer, dev | 8 | tutorial |
-| onboarding-actions | — | marketer, dev | 26 | tutorial |
+| onboarding-actions | — | marketer, dev | 28 | tutorial |
 | onboarding-element-visibility | — | marketer, dev | 6 | tutorial |
 | onboarding-flow-tutorial | — | marketer, dev | 10 | tutorial |
 | onboarding-navigation-branching | — | marketer, dev | 4 | tutorial |
-| onboarding-variables | — | marketer, dev | 11 | tutorial |
+| onboarding-variables | — | marketer, dev | 13 | tutorial |
 | paywall-builder-templates | — | marketer, dev | 7 | tutorial |
-| paywall-device-compatibility-preview | — | marketer, dev | 4 | tutorial |
+| paywall-device-compatibility-preview | — | marketer, dev | 7 | tutorial |
 | paywall-features-per-product | — | marketer, dev | 10 | tutorial |
 | paywall-onboarding-builder-deprecation | migration | marketer, dev | 5 | tutorial |
 | paywall-product-block | — | marketer, dev | 18 | tutorial |
@@ -423,6 +480,31 @@ or developer can see and click.
 
 ## Ripple rules
 
+- **Answers in flow analytics ripple (added 2026-12-06).** `flow-answers` owns what a flow sends to Adapty, the
+  builder switches, the Issues warnings, the **Answers** tab and the counting rules. Restated, and moving with
+  it: `flow-funnel#filter-and-split-by-answer` (its subsections and its control bullet), the `flow-metrics` intro,
+  `builder-number-picker#see-the-numbers-in-adapty-analytics`, the paragraph after the tip in
+  `builder-inputs-and-forms#use-input-values`, the `onboarding-quizzes` intro, the **Manage groups** list in
+  `flow-selectable-elements`, two bullets in `flow-analytics-ids`, the **Won't block publishing** bullet in
+  `builder-save-publish`, the **Flow settings** bullet of `builder-ui`, the question-settings bullet of
+  `flow-layouts#edit-a-layout`, the `FlowAnswersInAdapty` snippet on the
+  seven `*-flow-input` pages, the `isBackendEvent` row of `FlowInputParams`, and the privacy sections
+  `apple-app-privacy#answers-to-flow-questions` and `google-play-data-safety#app-activity`. What happens to the answers
+  of a deleted profile is also restated in `profiles-crm#delete-a-profile` and in the `deleteProfile` description
+  of `adapty-api.yaml`. Since 2026-12-22 `developer-cli-flows` (`flows answers catalog`, `flows answers get`, and the
+  split of `flows funnel get`) restates the reasons a question sends no answers, the **No answer** row and the
+  multi-choice rule, and links the metric definitions here by anchor; `adapty-mcp` names the answers in its **Flow
+  analytics** row. A change to which elements send
+  answers (for example a slider) touches all of them.
+  **Updated 2026-12-14:** the list of which elements are questions lives in one place,
+  `flow-answers#which-elements-are-questions` (since 2026-12-17 the heading reads "Which flow elements send
+  answers" and keeps the old anchor as a custom ID: a list of element types and what each sends, plus how to tell a
+  question by its **Send to analytics** switch). The intro of `flow-answers`,
+  `builder-number-picker`, `flow-selectable-elements`, `onboarding-quizzes`, `builder-inputs-and-forms` and
+  `builder-save-publish` link to it instead of listing the types. **Keep that anchor stable:** the Flow & Paywall
+  Builder's **Publish changes?** dialog banner ("Answers won't go to Adapty analytics") is planned to link to it once
+  the page is live. Renaming the heading breaks a link in the product, which no docs link checker sees.
+
 - **Custom element data (added 2026-12-09, updated 2026-12-11).** The data settings of a custom element
   are written once in `flow-custom-element-data`, a separate article since 2026-12-09 (review of
   PR #1042): the read-only **Payload** items, the equations of the **Variables** section (read
@@ -438,8 +520,111 @@ or developer can see and click.
   `flow-app-values#send-values-from-a-custom-element`, the On app value text of `onboarding-actions`, the
   config shape in `developer-cli-flows#custom-element-data-in-a-flow-config`, the shared intro snippet
   `FlowCustomElementsIntro.mdx`, and the recipe setup snippet `CustomElementInputBuilderSetup.mdx` with the
-  seven `*custom-element-input` recipes. A change of a Payload or equation rule, an equation direction, or
-  the send call moves all of them.
+  seven `*custom-element-input` recipes. Since 2026-12-23, the builder snippets of the web page recipe
+  (`CustomElementWebPageBuilderSetup.mdx`: Text Payload items, a **Both ways** equation and a write-only
+  equation) and of the Rive recipe (`CustomElementRiveBuilderSetup.mdx`: Text and Image Payload items)
+  link to the same sections. A change
+  of a Payload or equation rule, an equation direction, or the send call moves all of them.
+- **Web page and Rive recipes for custom elements (added 2026-12-23; five more platforms 2026-12-24).**
+  `custom-element-web-page` and `android-custom-element-web-page` show a page of the reader's site in a
+  web view of the app. `custom-element-rive-animation` and `android-custom-element-rive-animation` play a
+  Rive file that the app downloads from an address in the flow. Since 2026-12-24, both recipes have a
+  page for each of the seven platforms: `<platform>-custom-element-web-page` and
+  `<platform>-custom-element-rive-animation` for `react-native`, `flutter`, `capacitor`, `kmp` and
+  `unity`. The platform
+  pages hold the prerequisites, the code blocks and the links to the platform guide; the shared text is
+  in snippets: `CustomElementWebPageIntro.mdx`, `CustomElementWebPagePage.mdx` (the sample page and its
+  two script functions), `CustomElementWebPageVariables.mdx`, `CustomElementWebPageBuilderSetup.mdx`,
+  `CustomElementWebPageView.mdx`, `CustomElementWebPageTest.mdx`, `CustomElementWebPageNotes.mdx`,
+  `CustomElementRiveIntro.mdx`, `CustomElementRiveAnimationFile.mdx`, `CustomElementRiveBuilderSetup.mdx`,
+  `CustomElementRiveView.mdx`, `CustomElementRiveTest.mdx` and, since 2026-12-24,
+  `CustomElementRiveNotes.mdx` (the **Requirements and limitations** section of the seven Rive pages).
+  What moves together:
+  - **Names.** The Types (`web_page`, `rive_animation`), the Payload items ("url" and "values" for the web
+    page; "url", "artboard", "animation" and "poster" for Rive), the names that the page uses ("focus" and
+    "action", the `flowBridge` handler, `sendToFlow`, `window.onFlowValues`) and the variables
+    (`workout_focus`, `page_action`) are in the snippets, in the HTML block and in the Swift, Kotlin and
+    Java blocks. A rename moves all of them, and the alt text of the demo videos when the visible text
+    changes.
+  - **Resolver and app class blocks.** The resolver block of each page is the same resolver with the one
+    Type of the recipe. The Android `App` block of the Rive recipe has the call that starts the Rive
+    runtime; the web page recipe has the same class without it.
+  - **Copies of the code on the other platforms.** The React Native, Flutter, Capacitor and Kotlin
+    Multiplatform pages hold copies of the Swift blocks of the iOS pages and of the Kotlin blocks of the
+    Android pages: the view and the resolver, character for character. They don't copy the `App` blocks.
+    Each of them sets the resolver with one line, in the file that the input recipe of its platform
+    names, and the Rive pages add the line that starts the Rive runtime on Android. A change of a view
+    or resolver block of an iOS or Android page moves the eight copies. The two Unity pages hold no view
+    or resolver code. They link to the steps of the iOS pages and to the **Java** tab of the Android
+    pages, and they depend on the step headings of those pages and on the class names (`WebPageView`,
+    `WebPageLayout`, `RiveAnimationView`, `RiveAnimationLayout`, `CustomElementsResolver`). The Unity
+    pages hold only the Unity files: `CustomElements.swift` and `CustomElements.java` on both pages,
+    and, on the Rive page only, the `.androidlib` folder with its `build.gradle` file and the dependency
+    file for the Rive Swift package. The Unity web page recipe has no `.androidlib` folder since
+    2026-12-24: it needed the folder only for the Back button code, which is gone. Both dependency
+    files of the Rive page have the names that the Unity Lottie recipe uses, so the page says what to
+    add when the project already has them. The Unity pages follow
+    `unity-flow-custom-elements#pass-the-resolver-to-the-sdk`; a change of the C# class or of the
+    exported names there moves them.
+  - **Platform wiring.** The file names and places that the eight tabbed pages name (the app target,
+    the folder and the `package` line for the Kotlin file, the manifest path, the file that sets the
+    resolver) are the ones of the input recipe and the guide of each platform. The Android setup bullets
+    link to `#add-the-adapty-ui-library` of each guide (Capacitor also `#add-kotlin`), and the Kotlin
+    Multiplatform pages link to `kmp-flow-custom-elements#set-up-your-ios-project`. A change of that
+    wiring in a guide moves the two recipes of the platform too. Since 2026-12-24 the tabbed pages
+    also hold three more platform facts: the Gradle block that adds the Android Rive runtime (the
+    build file and the syntax of the platform), the Xcode project and target that get the Rive Swift
+    package, and a sentence after the Android registration block that the resolver of the recipe takes
+    no parameters, while the guide of the platform sets `CustomElementsResolver(this)`. The Capacitor
+    setup bullet follows the Capacitor 8 and Capacitor 9 split of
+    `capacitor-flow-custom-elements#add-kotlin`. A change of the resolver in a guide, of that split, or
+    of a project template moves these lines.
+  - **Builder rules.** `CustomElementWebPageBuilderSetup.mdx` and `CustomElementRiveBuilderSetup.mdx`
+    link to `flow-custom-elements` (the element settings and the fallback) and `flow-custom-element-data`
+    (Payload items and equations), and don't repeat their rules. `CustomElementWebPageBuilderSetup.mdx`
+    also links to `onboarding-actions` (`#on-app-value`, `#navigate-next`, `#purchase` and
+    `#set-variable`) and to the way-out warning in
+    `flow-app-values#trigger-an-action-with-on-app-value`. `CustomElementWebPageVariables.mdx` and
+    `CustomElementWebPageNotes.mdx` link to `onboarding-variables#let-your-app-set-a-variable`. A change
+    of one of those rules or anchors moves the snippet that links to it.
+  - **Inbound links.** Each recipe has a line in the Examples lists of `flow-custom-elements` (the
+    `InlineTooltip` form, with a link for each of the seven platforms) and of the seven
+    `*-flow-custom-elements` guides, and an entry in the seven platform sidebars after the input recipe.
+  - **Runtime versions.** The Rive pages name the runtime version that the code was tested with
+    (6.32.1 on iOS, 11.17.2 on Android). A runtime update that changes the view classes moves the code
+    blocks and that sentence. All Rive pages with Android code also say that the Android runtime
+    11.17.2 needs `compileSdk` 36 and Android Gradle plugin 8.9.1, and the Unity page has both
+    versions in its dependency files and names the first Unity version that meets them (6000.0.61f1).
+    Since 2026-12-24, next to each version sentence, the pages say that the code uses the legacy API
+    of the runtime (`RiveViewModel` on iOS, `RiveAnimationView` on Android) and that the build shows
+    deprecation warnings. A runtime update moves all of those lines.
+  - **Android poster.** `android-custom-element-rive-animation` says that the view from `imageView`
+    stretches the poster to the size of the custom element, as the Image Payload row of the table in
+    `android-flow-custom-elements` does. A change of that behavior moves both. The iOS view keeps the
+    proportions of the poster. For this reason `CustomElementRiveBuilderSetup.mdx` sets a **Fixed**
+    width and a **Fixed** height with the proportions of the picture for a custom element with a
+    poster, and **Fill** with a fixed height only for one without. The Android paragraph refers to
+    that step.
+  - **Way out of the web page screen.** Step 6 of `CustomElementWebPageBuilderSetup.mdx` is required
+    since 2026-12-24: one button outside the custom element, with **Navigate Next** or **Close Flow**.
+    It is the exit for two cases: the page doesn't load (the native view shows its error message and
+    **Try again**, and the fallback doesn't appear), and the fallback is on screen. The fallback of
+    step 4 holds a button for each option. Each button has two actions, **Set Variable** and then
+    **Navigate Next**, because a change by **Set Variable** doesn't start the **On app value** trigger.
+    A text message is the alternative. `CustomElementWebPageTest.mdx` verifies the
+    button in the error test and in the fallback test, `CustomElementWebPageNotes.mdx` has the
+    **Internet connection** bullet, and step 3 of the Unity page names the button. The step repeats
+    the rule of `flow-custom-elements` (essential parts stay outside the custom element) and of the
+    warning in `flow-app-values`. A change of one of these moves the others.
+  - **No Back button code.** The Android web page view doesn't handle the system Back button since
+    2026-12-24 (the reasons are in the Documentation gaps section). The Android tabs say that Back
+    doesn't open the previous page and that linked pages need a link back, as the iOS text does. Don't
+    add Back handling to a copy of the view without the checks listed there.
+  - **What needs an app release.** The table in `flow-custom-elements#what-changes-require-an-app-release`
+    has a row for the page or the animation file that the native view loads from an address in the
+    Payload: a change of the `url` item and a publish, with no app update. The intros and the
+    **App releases** bullets of `CustomElementWebPageNotes.mdx` and `CustomElementRiveNotes.mdx` say
+    the same. A change of that promise moves the row and the four snippets.
 - **`flow-funnel` ↔ `flow-metrics` ↔ the seven `*-flow-screen-views` guides (added 2026-10-02).**
   `flow-metrics` points at the funnel twice (intro, and the "not a per-screen funnel" paragraph under
   Metrics controls), and every `<platform>-flow-screen-views` guide in `sdk-flows-display` opens with a tip
@@ -494,8 +679,22 @@ or developer can see and click.
   is duplicated the same way in `paywall-with-tabs`, `paywall-features-per-product`, and
   `show-plans-bottom-sheet`. A change to either mechanic (e.g. a renamed action type, a new required
   field) must be checked against all of these, not just against `paywall-product-block` itself.
+- **The three previews have fixed names, and two headings keep an old anchor (2026-12-23).** The names say what
+  draws the screen and where the reader opens it: **Hardware preview (Adapty app)** (`#preview-on-devices`), **Virtual
+  device preview (Flow & Paywall Builder)** (`#virtual-device-preview-flow--paywall-builder`), and **Design preview
+  (Flow & Paywall Builder)** (`#preview-in-the-adapty-dashboard`). The image is a *device render*, and the reader
+  *generates* it. Reviewer feedback rejected "capture" (it reads as a screenshot the reader takes) and "request" (it
+  reads as asking for approval); both stay only where a UI label, a CLI status or an HTTP request uses them. 16 other
+  articles link to `#preview-on-devices`. The virtual-device heading has no custom anchor, so a rename breaks the links
+  from `adapty-flow-builder`, `builder-ui`, `flow-layouts`, `using-custom-fonts-in-flow-builder`,
+  `developer-cli-flows` and `adapty-mcp`.
+- **Seven articles say that device renders aren't available to EU accounts (2026-12-23).** When the EU gets them,
+  remove the sentence from all seven: `paywall-device-compatibility-preview`, `builder-ui`, `flow-generator-skill`,
+  `developer-cli-flows`, `developer-cli-authentication`, `adapty-mcp` and `eu-cluster`. `developer-cli-authentication`
+  and `eu-cluster` list the renders next to the Ads Manager and attribution commands, so remove only the renders there.
+  Check the availability in backend code first.
 - **The "Test on device" QR flow is described in three places, and two of them share a sentence.**
-  `paywall-device-compatibility-preview.mdx`'s "Preview on devices" section and `migrate-to-flows.mdx`'s
+  `paywall-device-compatibility-preview.mdx`'s "Hardware preview (Adapty app)" section and `migrate-to-flows.mdx`'s
   "Preview on device" section both walk the same four steps (download the Adapty app, click **Test on
   device**, pick a locale, scan the QR) and both carry a near-identical "prices shown aren't real, Adapty
   can't reach the stores" caveat. Git confirms this pair already ripples together in practice: commit
@@ -653,11 +852,11 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
 | "explain why Continue is greyed out", "show a message when the button is disabled", "disable two buttons together", "condition on another element", "States tab", "is the field focused" | `element-states-in-conditions` (2026-11-16). Traps: **Selected** yields to **Disabled** (one state at a time; rule in `flow-design`'s `builder-element-states`), so "which option did users pick" is the group variable on the **Elements** tab, not the state; the canvas shows a state only after the user activates it in the element's **States** section; a condition written outside the builder as a bare comparison saves and validates, but its editor's **Add Condition** does nothing until visibility is switched away and back. **Disabled**, **Active**, and custom states have no variable: the **States** tab is the only route to them. |
 | "hide an element for some users", "show only if the user is on trial", "progress bar", "step indicator", "spinner while the answer is processed" | Element-shaped tickets that are really behaviour: a state-based rule is `onboarding-element-visibility` (which also settles precedence against a Show/Hide *action* in `onboarding-actions`); progress/loading elements are `builder-loaders-and-progress-bars` because they are driven by flow state. Neither is `flow-design`. **Corrected 2026-11-18:** "show only if the user is on trial" is not a visibility rule. A condition can't read what the user owns (a subscription, a tier, an access level, a trial), because conditions read only custom variables, product variables, and element states (`onboarding-actions`: a condition can't read a profile attribute; since 2026-12-04 it can read a custom tag through **Set by the app**, but only the value the app sends, never the tag resolver value). `is_free_trial` is the product's offer eligibility, not the user's state. Build a separate flow per group and show it to an audience on the placement. `onboarding-actions` carried the counter-example "If not Premium, is the user on a Trial?" until 2026-11-18. |
 | "the product name on the card is wrong", "the flow shows the App Store name, not ours", "show how many coins a pack gives" | `onboarding-variables`. On a device, `prod_title` is the store's localized product name (on iOS, StoreKit's `displayName`), never the Adapty product name. The flow gets `localizedTitle`, and the product data the SDK passes to the flow carries no Adapty product name (AdaptySDK-iOS `origin/master`, 2026-11-18: `Sources.UIBuilder/cue/jsBridge.SDKProducts.cue`, `Sources/StoreKit/Entities/AdaptyProduct.swift:35-37`). The `prod_title`-to-`localizedTitle` mapping itself is builder code, not read. The canvas differs: it resolves the catalog title (see the preview row below). No product variable carries a virtual currency amount (builder code, 2026-11-17). So "500 diamonds" is typed text, the store's display name through `prod_title`, or a custom tag, and nothing keeps any of them in sync with the amount in **Link Products**. |
-| "price renders empty", "trial price missing for some users", "localized price in body text", "variable name with dots" | `onboarding-variables`. The usual cause is not a typo: offer variables resolve to empty for users who aren't eligible for that offer, so the text needs a fallback. **Ask which surface the reporter is looking at first** — that is the runtime answer, and in the builder preview the three offer values never resolve at all (see the preview row below), so a ticket filed from the canvas has a different answer from one filed against a device. |
+| "price renders empty", "trial price missing for some users", "localized price in body text", "variable name with dots" | `onboarding-variables`. The usual cause is not a typo: offer variables resolve to empty for users who aren't eligible for that offer, so the text needs a fallback. **Ask which surface the reporter is looking at first** — that is the runtime answer, and in the builder preview the three offer values never resolve at all (see the preview row below), so a ticket filed from the canvas has a different answer from one filed against a device. Device-side price display (iOS formats `*_price_per_*` itself, so `zł` and `PLN` can share a screen; Android rounds per-period prices up, iOS to the nearest cent; prices stay empty until the store loads them; one product and offer per text element, or publishing is blocked) is `onboarding-variables#how-prices-appear-on-the-device` (2026-12-13). A variable inside text can take its own bold, italic, underline, strikethrough, color or font (same article; it used to say it couldn't). |
 | "monthly/yearly toggle", "segmented control", "highlight one plan and hide the rest", "slide-up plan picker", "features per tier", "crossed-out price", "percent-off badge" | The recipes, chosen by mechanic rather than by look: `paywall-with-tabs` (multiple product groups on one screen), `show-plans-bottom-sheet` (Show/Hide action), `paywall-features-per-product` (condition on the selected product), `strikethrough-price` (product-variable binding). `flow-builder-recipes` is the index if the ticket is vague, and every one of them assumes the base screen from `basic-paywall-screen` already exists. |
-| "push the change to users", "does saving make it live", "draft vs published", "flow status", "publish blocked/publish error", "swap a font without breaking older app builds" | `builder-save-publish` — saving is not publishing, and the "Flow status" table decodes the Flows-page column. **The canonical block list moved to `flow-common-issues` on 2026-08-13** (see Ripple rules); `builder-save-publish#troubleshooting` survives as a cross-link, so route a "publish blocked" ticket to `flow-common-issues` directly. Font/asset availability is an app-version compatibility constraint documented here and in `paywall-builder-templates`, not a typography question for `flow-design`: custom fonts do **not** ship with the flow, so changing one on a published flow means duplicating it and targeting the copy at app versions that bundle the file. |
-| "test on device", "QR code", "prices are wrong in the preview", "iPad view", "check it before publishing" | `paywall-device-compatibility-preview`. **The two preview surfaces resolve different things, and conflating them is how this row was wrong until 2026-08-24.** Test-on-device can't reach the stores, so its prices aren't real — expected, not a bug, and `migrate-to-flows` carries a near-duplicate of that caveat. The in-dashboard canvas is not the same: `prod_title`, `prod_price` and `prod_price_per_*` do resolve, from the Adapty catalog in USD, so "the preview shows the wrong price" there usually means "the canvas shows the catalog USD price, not the localized store price". What the canvas genuinely cannot resolve is the three offer values — `offer_price`, `offer_billing_period`, `offer_full_duration` render as `{{token}}`s by design — while `is_free_trial` / `is_pay_up_front` / `is_pay_as_you_go` do resolve from the card's bound offer and can be simulated per element with **Preview as**. All of this lives in `paywall-device-compatibility-preview#preview-products-and-offers`. |
-| "where users drop off", "which screen loses users", "screen funnel", "drop-off per screen", "funnel per flow version", "why is the funnel empty", "N routes / N variants" | `flow-funnel` (2026-10-02). Per-screen path funnel on the flow's **Funnel** tab, one published version at a time. Not the account-level `analytics-funnels` chart (installs → paywall → trial → paid), which tickets also call "the funnel". A branched flow shows screens of different branches as one step with an **N routes** / **N variants** badge; branches of unequal length put the same screen on two steps — a known v1 limit, not a bug to file. |
+| "push the change to users", "does saving make it live", "draft vs published", "flow status", "publish blocked/publish error", "swap a font without breaking older app builds" | `builder-save-publish` — saving is not publishing, and the "Flow status" table decodes the Flows-page column. **The canonical block list moved to `flow-common-issues` on 2026-08-13** (see Ripple rules); `builder-save-publish#troubleshooting` survives as a cross-link, so route a "publish blocked" ticket to `flow-common-issues` directly. Font/asset availability is an app-version compatibility constraint documented here and in `paywall-builder-templates`, not a typography question for `flow-design`: custom fonts do **not** ship with the flow, so changing one on a published flow means duplicating it and targeting the copy at app versions that bundle the file. Added 2026-12-13 in `builder-save-publish`: an app loads only published flows, so a TestFlight test needs a publish to a placement only the test build requests (or a published copy of a live flow); a publish ships every saved draft edit, and a builder fix from Adapty reaches users only after a republish; **Publishing** usually takes up to 20 minutes, and edits saved meanwhile (**A version is currently being published**) need another publish. `copy-flows`: no copy to an app of another Adapty account, and the target app's code must handle the same custom element Types and IDs and Timer IDs, which Import review doesn't list. |
+| "test on device", "QR code", "prices are wrong in the preview", "iPad view", "check it before publishing" | `paywall-device-compatibility-preview`. **The three previews resolve different things (two until device renders, 2026-12-23), and conflating them is how this row was wrong until 2026-08-24.** A device render shows a random USD price and a yearly period for every product, so its prices are never a bug (`#test-what-a-device-render-cant-show`). Test-on-device can't reach the stores, so its prices aren't real — expected, not a bug, and `migrate-to-flows` carries a near-duplicate of that caveat. The in-dashboard canvas is not the same: `prod_title`, `prod_price` and `prod_price_per_*` do resolve, from the Adapty catalog in USD, so "the preview shows the wrong price" there usually means "the canvas shows the catalog USD price, not the localized store price". The offer values (`offer_price`, `offer_billing_period`, `offer_full_duration`, `offer_price_per_*`, `intro_*`) show example values on the canvas, marked by a dotted underline and an **Example value** tooltip; a free trial is always `$0.00` for `1 week`, and braces appear only for a product with no price (`paywall-device-compatibility-preview` since docs PR #989, and `flow-common-issues#an-offer-price-shows-an-example-value-on-the-canvas` since 2026-12-13, which replaced the `#an-offer-price-is-empty-in-the-preview` anchor; this row used to say they render as `{{token}}`s by design). Meanwhile `is_free_trial` / `is_pay_up_front` / `is_pay_as_you_go` do resolve from the card's bound offer and can be simulated per element with **Preview as**. All of this lives in `paywall-device-compatibility-preview#preview-products-and-offers`. Test on device also doesn't read offer eligibility from the store and doesn't report `flow_user_input`, so offer text and input events need an app build, with an eligible sandbox account for offers (`paywall-device-compatibility-preview`, Test on device note, 2026-12-13). |
+| "where users drop off", "which screen loses users", "screen funnel", "drop-off per screen", "funnel per flow version", "why is the funnel empty", "N routes / N variants" | `flow-funnel` (2026-10-02). Per-screen path funnel on the flow's **Funnel** tab, one published version at a time. Not the account-level `analytics-funnels` chart (installs → paywall → trial → paid), which tickets also call "the funnel". A branched flow shows screens of different branches as one step with an **N routes** / **N variants** badge; branches of unequal length put the same screen on two steps — a known v1 limit, not a bug to file. Added 2026-12-13: the funnel covers one flow in every placement that shows it, so A/B-test flows are compared one at a time or with `adapty flows funnel get`; the **Type** column marks paywall screens with a purple icon; `flow-metrics` adds up all published versions, and its Completions count a visit to any last screen (a screen with nowhere further to go, several in a branched flow; each version keeps the last screens it was published with). |
 | "what counts as a flow view", "conversion looks wrong", "revenue vs proceeds", "ARPPU/ARPAS", "cohort by install date" | `flow-metrics` — definition questions, answered by the article's own prose (there is no registered metrics spec; see Sources of truth). Shares vocabulary with `paywall-metrics` (`paywalls-legacy`) and `placement-metrics` (`placements-and-audiences`), which is why a new revenue field lands in all of them at once. |
 | "change copy without an app release", "hard-paywall flag", "server-driven values", "per-locale JSON" | `customize-flow-with-remote-config` for authoring the JSON. Reading it at runtime (`remoteConfig` dictionary vs `jsonString`, `remoteConfigs` on the flow) is `sdk-flows-manual` — a different zone from the one that renders the flow. |
 | "flow won't load without internet", "offline flow", "fallback file was generated for another SDK version" | `fallback-flows` for downloading and scoping the file; wiring it into app code is `sdk-flows-display`'s fallback family. The SDK-version stamp on the file is the usual cause of "the fallback loads but looks wrong". |
@@ -674,6 +873,111 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
 
 ## Gaps and misses
 
+- **Answers in flow analytics (documented 2026-12-06 ahead of release; source: the cross-team product
+  contract, backend contract, dashboard code, builder code and transformer code of the feature branches,
+  plus their screenshots).** Flows send answers to Adapty by default: single-choice, multi-choice and
+  toggle selectable groups, and Number pickers. Never text, e-mail, phone, password or Number inputs, and
+  never date/time pickers. Product groups, tabs, and questions inside shared header/footer components are
+  not questions. An answer carries option Element IDs (toggle `true`/`false`, picker number), sent on each
+  change; an untouched default is sent once on leaving the screen (counted as "kept the default"). No SDK
+  update (any 4.x SDK forwards it); a flow sends answers only after it is republished. The app keeps getting
+  `flow_user_input` unchanged; the new event is backend-only (`isCustomerEvent: false`), so the app never
+  receives it. Builder: **Flow settings › Analytics › Collect answers for analytics** (flow-wide, shown when
+  the flow has a question or collection is on; in **Screen settings** until revision 8), **Send to analytics** + **Question title** (up to 120
+  characters) in the **Edit group** dialog and in a Number picker's **Design › Analytics**; Issues warnings
+  under **Won't block publishing** (no/duplicate/too-long/reserved `__all__`/`__no_answer__` IDs, more than 100
+  options, several defaults in a single choice, options inside a component). Dashboard: the flow page gets a
+  third tab, **Answers**, and the funnel gets an answer filter (superseded, see revision 2) and **Split by answer** (choice and toggle
+  questions only, never Number pickers; CSV stays the whole funnel). Counting: latest answer per user per
+  question per flow version, any time (no window); a default never replaces a real answer; multi-choice
+  shares can exceed 100%; a user who signs in to an existing account mid-flow is two users and a purchase
+  after sign-in isn't linked to earlier answers; versions published before the release have no list of
+  questions. Question label in reports (superseded, see revision 2): **Question title** → screen caption → question ID; option label:
+  Element Title → default-locale text → Element ID; toggles read On/Off.
+- **Answers in flow analytics, revision 2 (documented 2026-12-07, before release; same sources).** Supersedes three
+  points above. (1) Question label: **Question title**, else the question ID (**Group ID** / the picker's
+  **Element ID**), never the screen name; the docs recommend a title for every tracked question. (2) The
+  **Answers** tab is grouped by screen: a summary table on top (question with its screen, type, Reached,
+  Response rate, Most chosen answer, Purchase conversion; a row click jumps to the card), a **Hide questions not
+  sent to analytics** switch, then one collapsible section per screen (name, a **Step N** badge only when the
+  screen sits on exactly one funnel step, "Saw the screen N"), cards in on-screen order. (3) Answer filters: the
+  **Filter** menu's **Answers** entry → questions under screen titles (search from 8 questions) → values; one
+  chip per question; AND across questions, OR within one; up to 10 questions; the same filters narrow the whole
+  **Answers** tab (a filtered multi-choice card still shows those users' other options) and survive the switch
+  from Funnel to Answers, while the split stays on the Funnel tab. A funnel row whose screen has tracked
+  questions shows "N questions", which opens that screen's section on the **Answers** tab. Reached is "Saw the
+  screen" for most questions and "Saw the question" for a question inside a sheet or under a visibility
+  condition: the flow reports which such questions the user could see (IDs only, no answer content; stopped by
+  the same switches). Accepted gap: an app closed on the screen loses the "seen" of a user who didn't answer.
+  Store categories did not change with this revision (legal review of the round-1 proposals still open).
+- **Answers in flow analytics, revision 3 (documented 2026-12-08, before release; same sources, the en locale
+  strings of the new dashboard as the source of UI names).** Supersedes revision 2's summary columns and card
+  layout. **Answers** tab: "N users entered the flow" on top; summary columns Reached ("x% of entered"),
+  Response rate ("x% kept the default"), **Best converting answer**, **Best vs worst** (pp), **Most chosen
+  answer**; flow order by default, sortable heads cycle highest → lowest → flow order. Cards have no chart: a
+  table with **Users** (share bar), **CR purchases**, **CR trials**, **ARPU**, **Revenue**, the default option
+  marked "· default" when some users kept it. A section toggles only by the arrow at the end of its header;
+  sections start collapsed above 8 questions; an icon button (tooltip **Expand all** / **Collapse all**) under
+  the summary table, shown with more than one section. **Few users** = fewer than 30 users (grey, never best, no
+  **CR purchases** change, the `all:` share stays); a question reached by fewer than 30 users is marked in the
+  summary too (no Response rate change, sorts after the others by a rate column); the same floor in the split
+  funnel and in the "Only N users match these filters" note. A filtered question's selected answers show no
+  `all:` share, and no CR purchases change when it is the only answer filter. With answer filters on: a lighter "all:" bar in
+  **Users**, "x pp vs all users" under **CR purchases**, deltas in the summary, "Filtered:" on the filtered
+  question's row. Funnel: answer filters and the split survive a version switch as grey dashed chips (**Not in
+  vN**, also for a version with no list of questions, **Not sent to analytics in vN**, **Answers not in vN**, "+N not in vN" for some values), still counting
+  toward the 10; one note lists few users, filters that don't apply, and "steps before step N show no
+  drop-off". Split: the chart becomes **Funnel by answer · <question>**, one line per answer plus a dashed
+  **All users** (**Filtered users** with filters) reference, up to 5 lines, answers under 30 users hidden, up to
+  10 colour slots; the split table has CR purchases / CR trials / ARPU / Revenue with the **Answers** tab's
+  definitions, a total row, and **Compare on Answers**. Its Revenue (every initial purchase of the
+  version, each refund netted against its purchase) can differ from the funnel's Revenue card (paywall screens
+  only, a refund netted only when booked on its purchase's screen): `flow-funnel#revenue-in-the-split-table`
+  owns that difference. Significance marks are not shipped; don't document them.
+- **Answers in flow analytics, revision 5 (documented 2026-12-11, before release; product contract and builder
+  code).** Supersedes "by default" in the first entry: answer collection is **off by default** for every flow,
+  existing flows included (a flow without the setting reads as off). Only a version published with **Collect
+  answers for analytics** on sends answers; per question, **Send to analytics** still defaults on. The
+  **Analytics** section shows when the flow has a question or while collection is on. The **Publish changes?**
+  dialog shows "Answers won't go to Adapty analytics" on every publish while the flow has a question with **Send
+  to analytics** on (a group with an option on a screen) and collection is off, with the same switch (turning it on there makes the version being published collect; it
+  never blocks), and, once turned on, how many questions won't reach analytics. Issues warnings for untracked
+  questions show only while collection is on. The **Answers** tab shows "Answer collection is off for this
+  flow" with **Open builder** for a version published with collection off; such a version offers no questions
+  to the funnel's answer filters or split. Owners: `flow-answers#set-up-answer-collection`, with `#turn-on-answer-collection` (the switch
+  steps and the Publish reminder) and `#turn-off-answer-collection`, `builder-save-publish` (one paragraph pointing there). Ripple: the privacy
+  pages, the seven kids-mode pages and the SDK install pages' privacy paragraph now say off by default and
+  "update disclosures before you turn it on".
+- **Answers in flow analytics, revision 6 (documented 2026-12-14, before release; builder and transformer code).**
+  What a question is, read from the builder's question check and the transformer's answer catalog: a selectable
+  group of type Single choice, Multi choice or Toggle, or a Number picker. A Tabs element keeps its tabs in a
+  single-choice group, and that group is not a question; product groups are not questions. A question sends only
+  when it is on a screen: a group with no option on a screen sends nothing, although the builder already shows
+  its **Send to analytics** switch, so the author can set it up first. A group whose options are inside a reusable
+  component sends nothing; a Number picker inside one sends nothing and its **Analytics** section has no switch.
+  Owner: `flow-answers#which-elements-are-questions` (stable anchor, see Ripple rules). Product copy says
+  "answers" and "questions", never "quiz answers"; a quiz page may still say "answers to the quiz questions".
+- **Answers in flow analytics, revision 7 (2026-12-14, before release; new-dashboard strings and builder code).**
+  The funnel split's link is **Compare on Answers**. A **Not in vN** or **Not sent to analytics in vN** chip
+  opens no list: its reason (the value part, dotted) explains on hover or click; an **Answers not in vN** chip
+  keeps its list. In a sorted **Answers** summary, questions not sent to analytics go last; unsorted, they keep
+  the flow order. The Publish banner counts only questions with **Send to analytics** on, while Flow settings
+  › **Analytics** shows for any question.
+- **Answers in flow analytics, revision 8 (2026-12-14, before release; builder code).** The flow-wide
+  **Collect answers for analytics** switch left **Screen settings** for **Flow settings** (the header button with
+  the sliders icon), as the **Analytics** section after **Breakpoints**, with the same label and description.
+  `paywall-layout-and-products` no longer has an **Analytics** section; `builder-ui` names it in the
+  **Flow settings** bullet. While collection is off, the per-question hint reads "This flow collects no answers.
+  Turn on collection in Flow settings." Question settings (**Send to analytics**, **Question title**) are
+  flow-wide across layouts: an edit in one layout writes the question in every layout, so `flow-layouts` lists
+  them among the shared parts. The **Publish changes?** banner and its switch didn't change.
+- **Settled (2026-12-17): the Adapty Dashboard at `app.adapty.io` has answers in flow analytics.** Since that date
+  `app.adapty.io` serves the dashboard that has the **Answers** tab, the funnel's answer filters and **Split by
+  answer**. This supersedes the review decision of 2026-12-06 to name a separate dashboard for them: `flow-answers`
+  links to the Adapty Dashboard, and `flow-funnel` no longer says where the controls are. The other screenshots of
+  `flow-funnel` and `flow-metrics` predate the change and still show the previous dashboard (two tabs, **Add
+  filter**, **Filter metrics by install date** checkbox). Answers are complete in the report about 15–20 minutes
+  after users give them (screen events arrive about 15 minutes late); the docs say "about 20 minutes".
 - **Custom element data (2026-12-09).** Native view code reads values from the **Payload** and **Variables** sections and sends
   values to custom variables. Read from public SDK source: AdaptySDK-iOS 4.4.0
   `Sources.UIBuilder/UIBuilder/Public/AdaptyUICustomElementContext.swift` (`payloadDictionary`,
@@ -821,8 +1125,8 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
   option". Not verified: what a device does with a variable reference that no longer resolves
   (looked for a transformer diagnostic, found none).
 - **Not verified on a device (2026-11-10).** Auto-advance with an animated type at **Duration** 0 rests on
-  compiled behavior only. The Countdown route in `flow-timer` (visible, transparent, digits kept) comes
-  from open docs PR #717, whose own text flags on-device firing as an assumption.
+  compiled behavior only. The Countdown route in `flow-timer` (visible, transparent, digits kept) rests
+  on builder code only: nobody has confirmed on a device that its **On timer end** fires.
 - **Behavior deliberately left out of `flow-show-hide-animations`** (builder code, 2026-11-10): a delayed
   Show under **On Screen Appear** keeps its first deadline for the flow run (leave early and come back:
   it waits the rest; later visits: shown at once, no animation); a newer Show/Hide of the same element
@@ -868,14 +1172,18 @@ needed in place.
   **Ripple:** `builder-number-picker` now points the BMI calculation to `flow-formulas` (changed with the formulas
   page). `flow-custom-tags` (the BMI use case and the BMI example in the `<platform>-flow-custom-tags` guides) still
   calculates a BMI in app code and passes it through a custom tag; that stays valid, but a formula now does it in
-  the flow.
+  the flow. Applied 2026-12-13: `flow-custom-tags` and the `FlowCustomTagsBmiIntro` snippet (all seven
+  `<platform>-flow-custom-tags` pages) now say a result from answers in the same flow needs a formula, not app code.
+  `flow-formulas` says formulas and Date variables work on every Adapty SDK that displays flows (v4.0 and later).
 - **Formulas, second round (2026-11-25, builder and transformer code before release).** The **Expression** field
   is a code editor: references show as chips (**Weekly · prod_price** for a product), typing `{{` opens hints that
   fit the cursor, and **Insert variable** has four tabs: **Functions**, **Elements**, **Products**, **Custom**. A
   formula reads the price and `prod_price_per_day|week|month|year` of any catalog product, and the per-period prices
   of the selected product. The builder adds a read catalog product to the end of the list of products of each screen
   that reads the formula (texts and conditions, through other formulas, and on the host screens of a reusable
-  component), with no offer; it never removes the entry. A per-period price uses the text table (a month is 30 days,
+  component), with no offer; it never removes the entry. Since 2026-12-13 `flow-formulas` says that while the
+  entry stays, the product can't be deleted from the catalog (a current or published version that binds it,
+  archived flows included, blocks the delete; backend code), and `delete-product` gives the release steps. A per-period price uses the text table (a month is 30 days,
   30/7 weeks), the same as the price variables in `onboarding-variables`; the builder preview takes the period from
   the product's **Subscription duration**, so a product without one has no preview value. New functions
   `daysBetween`, `weeksBetween`, `monthsBetween`, `yearsBetween` give a Number (whole units, negative when `end` is
@@ -895,6 +1203,25 @@ needed in place.
 - **Same-screen updates.** Texts and visibility that read a picker's `.value` re-evaluate when the wheel settles
   (code); not run on a device.
 - **On Changed** is dropped at publish for every input (see `flow-design` Gaps); `onboarding-actions` still lists it.
+
+**Verified 2026-12-10 while documenting picker answers in text elements (builder code and transformer code,
+2026-12-10; the developer's answers).** Labels and display rules are in `flow-design` Gaps.
+
+- **Only text elements format a picker answer.** Since the publish-side change of 2026-12-10, a Date, Time, or Date &
+  Time picker's `.value` in a text element shows as a date or time. In a **Show alert** title or message, an
+  **Open URL** address, and a **Set Variable** value, it stays Unix milliseconds, and publishing shows no warning
+  (the action check refuses only Date variables and formulas). Documented in `builder-inputs-and-forms` and
+  `flow-common-issues#a-date-or-time-from-a-picker-shows-as-a-number`.
+- **Republish, per publication.** A flow last published before 2026-12-10 shows the number until it is published
+  again; no SDK update (developer, 2026-12-10; the `date_time` converter is in AdaptySDK-iOS since tag 4.0.0
+  (`Schema.AnyConverter.swift`; `Schema.Converter.swift` from 4.2.2); the Android SDK was not checked). **Publish to Live** is disabled after a
+  publish until an edit; selecting a format in the text's menu writes to the text node, so it counts (developer,
+  2026-12-10). Other unpublished edits go live with it.
+- **Preview values.** On the Variables panel's **Elements** tab, a picker answer takes `DD.MM.YYYY`, `HH:mm`, or
+  `DD.MM.YYYY HH:mm`, the field's placeholder, with two digits in each part and a real date and time. Other text shows
+  on the canvas as typed; no value shows the `{{<id>.value}}` token. Canvas texts format Short, Medium, and Long
+  with the browser, so punctuation can differ from the device.
+- **App code unchanged.** The input callback still delivers Unix milliseconds; the `*-flow-input` articles stay.
 
 **Verified 2026-11-18 for the virtual currency top-up recipe** (AdaptySDK-iOS 4.4.0, AdaptySDK-Android
 4.4.0, builder code read 2026-11-17).
@@ -988,3 +1315,177 @@ needed in place.
   assigned to a placement, so a flow on no placement can still be "in use". `archive-flows` says this in
   its "Before you archive the flow" list. Ticket language: "can't archive the flow, it says it's in use but
   it isn't on any placement".
+
+**Logged 2026-12-23 with the web page and Rive recipes for custom elements.** The source is the recipe
+code, which was built and run on Adapty iOS SDK 4.8.0 with the Rive runtime 6.32.1, and on Adapty Android
+SDK 4.8.1 with the Rive runtime 11.17.2, with a demo flow built by hand in the builder. This pass read
+that code and the published pages. It didn't open the SDK repos or the builder code. The entries dated
+2026-12-24 come from a second pass. It also read the published guides and input recipes of the five
+other platforms, the public files of the Rive runtimes, and the manifest of the Adapty Android SDK.
+A third pass on the same day applied a review of the fourteen pages by several reviewers and the
+findings of test app builds. Its entries say "review" or "build" where the fact comes from there.
+
+- **The two recipes cover all seven platforms since 2026-12-24.** The first pass (2026-12-23) wrote the
+  iOS and Android pages only. The pages for React Native, Flutter, Capacitor, Kotlin Multiplatform and
+  Unity reuse the Swift, Kotlin and Java code that was run on iOS and Android. What is new on those
+  pages is the place of each file and the setup of the libraries in a project of the platform. That
+  part comes from the published guide and input recipe of each platform and from the files that the
+  Rive runtimes publish.
+  - **Built and run (2026-12-24): React Native, Flutter, Capacitor and Kotlin Multiplatform.** A new app
+    from the current template of each platform (React Native 0.89.1, Flutter 3.50.4, Capacitor 9.2.1,
+    and the JetBrains template with a `shared` and an `androidApp` module), with the latest Adapty SDK
+    (4.8.0, and 4.6.0 for Kotlin Multiplatform) and the Rive runtimes 6.32.1 and 11.17.2, held the code
+    of both recipes. After the review edits, each app built for iOS and Android with the page code, and
+    opened a published flow with both recipes on an iOS simulator and an Android emulator. Not run: a
+    real device, a real purchase, Capacitor 8, and a dynamic framework on Kotlin Multiplatform.
+  - **Kotlin Multiplatform with a separate Android app module (2026-12-24).** The first build failed:
+    code in the app module can't use the Adapty UI library or the Rive runtime. The views, the resolver
+    and the `Application` class go to the `androidMain` source set of the module that adds the Adapty
+    SDK, and the manifest edit goes to the app module. `kmp-flow-custom-elements` says both since
+    this pass.
+  - **Unity: native compile only (2026-12-24).** The Swift and Java files of the two Unity pages and
+    the Java tabs of the Android pages compiled in native stand-in projects, without the Unity Editor.
+    Not confirmed: that the dependency manager adds the Rive Swift package to the Xcode project that
+    Unity generates, and to the right target; that Unity compiles the Swift files with the Adapty and
+    Rive modules visible; that Unity adds the `.androidlib` folder to its Gradle build; the C# calls;
+    and that the call that starts the Rive runtime works from the thread that runs the C# launch code.
+    The Unity Rive page asks for Unity 6000.0.61f1 or later. The source is the Gradle version table of
+    the Unity manual (earlier 6000.0 patches ship Android Gradle plugin 8.3.0 or 8.7.2, later ones
+    8.10.0 or later). Not built in Unity: if a patch before 61f1 builds the recipe, cut the bullet.
+    Also open: which Player setting gives `compileSdk` 36.
+  - **Code hunks that the review changed, built and run (2026-12-24).** Swift web page view:
+    the wrapper type is `WebPageContainer` (it was `WebPage`, the name of a WebKit type of the iOS 26
+    SDK), and the handler of the HTTP response has the signature of the current SDK
+    (`@escaping @MainActor @Sendable`). Swift Rive view: `load` selects the default state machine or
+    the first animation itself, so that an artboard with nothing to play keeps the poster. Kotlin and
+    Java web page view: no Back button code, the error state for a missing `url` item, and DOM storage
+    on. The Swift files build in the Swift 5 and Swift 6 language modes, and a page that returns 404
+    shows the error message on both platforms. Still open: a `.riv` file whose default artboard has no
+    animation and no state machine.
+- **The Android Rive runtime 11.17.2 needs `compileSdk` 36 and Android Gradle plugin 8.9.1
+  (2026-12-24).** Read in the published files of the libraries: the runtime depends on
+  `androidx.core:core-ktx` 1.17.0, whose metadata sets both minimums. Every Rive page with Android code
+  says it, the Android page included. Build: the Flutter template (`compileSdk` 36, Android Gradle
+  plugin 9.3.1) passes the metadata check with the runtime. No build tried lower values, so the two
+  minimums themselves are read, not seen in a failed build. Open: the `minSdk` that the runtime needs
+  (the Adapty SDK supports API level 21; the test apps had 24 or 26).
+- **The Compose versions of the Adapty UI library and of the Rive runtime don't conflict (build,
+  2026-12-24).** The Android Rive runtime raises the Compose BOM of the Adapty UI library from
+  2025.04.01 to 2025.11.01 in the Capacitor app. The app builds and starts.
+- **The Android Rive runtime doesn't start itself (2026-12-24).** Read in the manifest of the runtime
+  11.17.2: it removes its own startup initializer, so the app must start the runtime before the first
+  animation view. Every Rive page has this call next to the line that sets the resolver.
+- **The `INTERNET` permission bullets are gone (2026-12-24).** The manifest of the Adapty Android SDK
+  declares the `INTERNET` permission (read in the SDK repository), so an app with the SDK has it after
+  the manifest merge. The review removed the ten bullets. Open: the main manifest of the Flutter
+  template has no such permission of its own. To confirm that the merge covers a release build, read
+  the permissions of a Flutter release build made without the line.
+- **The iOS Rive runtime comes as a Swift package on every platform (2026-12-24).** Version 6.32.1, the
+  tested one, isn't on CocoaPods trunk (read there: the latest is 6.29.0). The Rive pages tell readers
+  to add the package `https://github.com/rive-app/rive-ios.git` with its `RiveRuntime` product in
+  Xcode, and the Unity page declares the same package in a dependency file. Don't copy the CocoaPods
+  line of the Lottie recipes to a Rive page. Build facts behind the target sentences:
+  - **React Native.** The package goes to the target of the app in the app project. In a CocoaPods app
+    this project is inside the `.xcworkspace`, next to the `Pods` project, and a second `pod install`
+    keeps the package. An app on React Native's SPM integration (the default for new apps since React
+    Native 0.89) has no Pods, and the reader opens the `.xcodeproj`. Such an app was built with the
+    recipe code and the package, and `npx react-native spm` keeps the package. It wasn't run: the runs
+    on a simulator are of the CocoaPods app.
+  - **Capacitor.** The package goes to the `App` target of `ios/App/App.xcodeproj`, not to
+    `CapApp-SPM/Package.swift`, which Capacitor generates again. `npx cap sync` keeps it.
+  - **Flutter.** The package goes to the `Runner` target. The Flutter template adds the Adapty SDK
+    through Swift Package Manager too and has no Podfile.
+  - On React Native and Capacitor, `import AdaptyUI` and `import AdaptyUIBuilder` compile in files of
+    the app target without adding the Adapty package to that target.
+- **Open, unconfirmed (2026-12-24): a React Native app with `rive-react-native`.** That package adds
+  the iOS runtime through CocoaPods and the Android runtime through Gradle, at other versions than the
+  tested ones (read in its build files). Since the review, the React Native Rive page tells such a
+  reader to skip the Swift package step and to add the version of `app.rive:rive-android` that the
+  package uses. Not built. Check: a React Native app with `rive-react-native` and the recipe files,
+  without the Swift package. If the recipe code doesn't compile with the versions that the package
+  pins, the page must name the versions it needs.
+- **The web page view has no Back button code (review, 2026-12-24).** The first version of the Android
+  view opened the previous page of the web view on the system Back button. The review removed the code
+  from the Kotlin view, its four copies and the Java tab, for reasons read in the SDK code and in the
+  recipe code:
+  - The default handling of the **Close Flow** action in the Android SDK is a call to
+    `onBackPressed()` of the activity. While the page has a previous page, an enabled Back callback of
+    the view takes that call: the web view goes one page back, and the flow stays open. The
+    cross-platform SDKs don't close this way, so this is a native Android case.
+  - After a link that fails to load, Back left the error message over the loaded page.
+  - A flow that a Flutter app embeds as a platform view has no Back dispatcher in its view tree when
+    the activity is a `FlutterActivity`, so the code did nothing there.
+  - The order of the callback of the SDK and the callback of the view isn't fixed.
+  The same applies to any custom element view that handles Back. The Android custom elements guide
+  doesn't say it. Not run on a device: the **Close Flow** case. Before Back handling returns to the
+  recipe, run that case on native Android with a page that links to a second page, and cover the three
+  other points.
+- **Platform guides and the recipes (build, 2026-12-24).**
+  - **Capacitor and Kotlin.** `@adapty/capacitor` 4.7 and later need Capacitor 9 (read in the package
+    files; 4.4 to 4.6 allow Capacitor 8). The Capacitor 9 template builds Kotlin code with no Kotlin
+    plugin, and the line that applies `org.jetbrains.kotlin.android` breaks its build.
+    `capacitor-flow-custom-elements#add-kotlin` is split by Capacitor version since this pass, and the
+    setup bullets of the two Capacitor recipes follow it. The **Set up Jetpack Compose** section uses
+    the `$kotlin_version` variable, which the Capacitor 9 template doesn't define, so the section sets
+    it for Capacitor 9 (built). Not built: the Capacitor 8 path.
+  - **Capacitor `AppDelegate.swift`.** The guide shows the class of the Capacitor 9 template since
+    this pass (`class AppDelegate: NSObject, UIApplicationDelegate`), with a sentence for apps that an
+    earlier Capacitor version created.
+  - **`CustomElementsResolver(this)`.** The guides of React Native, Flutter, Capacitor and Kotlin
+    Multiplatform set a resolver that takes a `Context`. The resolver of the two recipes takes no
+    parameters, and a reader who keeps the line of the guide gets a compile error (seen in the
+    Capacitor build). The eight tabbed pages say it after the Android registration block. The
+    published input recipes of the four platforms have a resolver with no parameters too, and
+    don't say it.
+  - **React Native template.** The 0.89.1 template ends the launch method as the 0.88 one does, so the
+    guide names no template version since this pass.
+  - **Open, outside the recipes.** The Compose snippet of the Flutter guide shows Kotlin plugin 2.1.0
+    as its example, and the Flutter 3.50.4 template has 2.4.20.
+- **SDK versions of the other platforms (2026-12-24).** The latest React Native, Flutter and Capacitor
+  SDKs (4.8.0) wrap the native SDK versions that ran the recipe code. The latest Kotlin Multiplatform
+  SDK (4.6.0) wraps earlier native versions (iOS 4.6.1, Android 4.6.0). The recipe code builds and runs
+  against those too. The pages keep the "4.4 or later" wording of the other recipes.
+- **The recipe pages belong to no zone.** All fourteen are unassigned, like the other custom element
+  pages (the 2026-11-18 entry in this section). No `mill:assign` ran. The open question about the zone
+  that owns the custom element pages stands.
+- **A custom element has no Interactions tab.** The web page recipe puts its **On app value** trigger on
+  another element of the same screen for this reason. Reported from the builder session that built the
+  demo flow (2026-12-23); not read in the builder code in this pass.
+- **The code of the web page recipe passes strings only.** The page sends a JSON object of string
+  values, and the native view reads each flow value as a string. The recipe tells readers to link only
+  String variables. Not tested: a Number or a Boolean variable linked to the page.
+- **Open, unconfirmed (2026-12-24): the store price on the page.** The recipe proposes a purchase from
+  the page and says not to write the price into the page. The review proposed two more sentences: add a
+  product group to the screen, link a product variable, and add `price` to the `values` item. They are
+  not in the snippets, because nobody ran it. Check: a screen with a product group, an equation from
+  the price of its selected product, and a page that shows the value. If the page shows the store
+  price on iOS and Android, add the sentences to step 5 of `CustomElementWebPageBuilderSetup.mdx` and
+  change the **Value types** bullet of `CustomElementWebPageNotes.mdx`, which now excludes it.
+- **The error state of the Android web page view needs Android 6.0.** The view uses the `WebView` error
+  callbacks of API level 23. The Android tabs say that the message doesn't appear on Android 5.0 and
+  5.1. Open: what users of those versions see instead (the error page of the web view, the loading
+  indicator, or a blank area). Check: an emulator with API level 21 or 22 and a `url` that doesn't
+  answer. Then add the sentence.
+- **The Rive view classes of the recipes are deprecated (build, 2026-12-24).** The builds show the
+  warnings: six in the Swift file (`RiveViewModel`, `RiveModel`, `RiveFile`, `setAnimation`) and two in
+  the Kotlin file (`RiveAnimationView`). The runtimes replace them with a concurrency runtime on iOS
+  and the `app.rive` package on Android, and both deprecate the choice of a linear animation by name in
+  favour of state machines. The pages disclose the legacy API and the warnings in one sentence per
+  runtime. Open, a decision for the owner of the recipes: move both views to the current API and to a
+  state machine, with a `stateMachine` Payload item in place of `animation`. Nobody wrote or built
+  that code.
+- **What the Rive recipe plays by default differs by platform (2026-12-24).** Without the `animation`
+  item, the iOS view plays the default state machine, or the first animation when the artboard has no
+  state machine. The Android view plays the first animation together with the first state machine, if
+  the artboard has one. `CustomElementRiveBuilderSetup.mdx` states both and recommends the `animation`
+  item for the same result on both platforms.
+- **The demo video of the web page recipe shows the button outside the custom element (2026-12-24).**
+  In `custom-element-web-page-demo.mp4`, the **Close** button below the page is the button that step 6
+  requires. A change of that step can need a new video.
+- **The recipe pages have no builder screenshots.** The builder steps link to the sections of
+  `flow-custom-element-data` and `onboarding-actions` that show the Payload dialog, the **Both ways** menu
+  and the **On app value** trigger, as the input recipe does. No recorder checkout was available in this
+  pass. Candidates for a later capture: the settings of the `web_page` custom element with its two Payload
+  items and two equations, and the **On app value** trigger with its two rules. The review of
+  2026-12-24 asked for these two screenshots, after steps 3 and 5 of
+  `CustomElementWebPageBuilderSetup.mdx`. Still open.

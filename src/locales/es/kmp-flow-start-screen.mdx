@@ -1,0 +1,139 @@
+---
+title: "Abrir un flow en una pantalla específica en el SDK de Kotlin Multiplatform"
+description: "Abre un flow en cualquiera de sus pantallas con nombre, o devuelve a los usuarios a la pantalla donde dejaron el onboarding, con el SDK de Kotlin Multiplatform de Adapty."
+metadataTitle: "Abrir un flow en una pantalla específica | SDK de Kotlin Multiplatform | Documentación de Adapty"
+---
+
+Tu app puede [abrir un flow en cualquiera de sus pantallas](flow-start-screen), no solo en la primera. Por ejemplo, tu app puede llevar a los usuarios directamente a la pantalla de planes cuando pulsen un banner de mejora, o devolver a los usuarios a la pantalla donde dejaron el onboarding. Tu app pasa el nombre de la pantalla al SDK de Adapty cuando crea la vista del flow.
+
+## Antes de empezar \{#before-you-start\}
+
+Usa el **SDK de Adapty para Kotlin Multiplatform 4.8.0 o posterior**. Las versiones anteriores abren cada flow desde su primera pantalla.
+
+1. [Dale a cada pantalla que abre tu aplicación un nombre descriptivo](flow-start-screen#name-the-screens), como `Plans`. Usa el mismo nombre en cada flow y variante de prueba A/B del placement.
+2. Para reanudar el onboarding, en **Flow settings**, [activa **Send screen shown events**](flow-start-screen#turn-on-send-screen-shown-events). Omite este paso si tu aplicación solo lleva a los usuarios directamente a una pantalla específica.
+3. [Publica una nueva versión](builder-save-publish#publish-a-flow) del flow. Las versiones del flow publicadas antes de que Adapty añadiera esta función se abren en la primera pantalla y no envían nombres de pantalla.
+
+## Guardar la última pantalla que vio cada usuario \{#save-the-last-screen-each-user-saw\}
+
+Para llevar a los usuarios directamente a una pantalla concreta, como la pantalla de planes, [pasa su nombre al SDK](#pass-the-screen-name-to-the-sdk). Para retomar el onboarding, guarda el nombre de la última pantalla que vio cada usuario y actualízalo cada vez que aparezca una pantalla.
+
+Con **Send screen shown events** activado, tu app recibe la [acción personalizada](kmp-handle-paywall-actions#handle-custom-actions) `adapty_screen_shown` cada vez que aparece una pantalla, sin necesidad de pulsación. Su único argumento, `screen_name`, contiene el nombre de la pantalla como cadena de texto. Gestiona esta acción antes que el resto de tus acciones personalizadas, para que el código que escribiste para los botones no se ejecute en cada pantalla. Guarda el argumento `screen_name` de esta acción, no el `instanceId` del [evento `flow_screen_showed`](kmp-flow-screen-views). `instanceId` es el ID de la pantalla, y el flow no puede abrir una pantalla por su ID.
+
+En los ejemplos, `screenKey` construye una cadena para cada combinación de usuario, flow y variante de prueba A/B: cada variante puede nombrar sus pantallas de forma diferente. El observador de eventos de tus flows gestiona todos los flows, así que convierte `screenKey` en una función y usa la misma clave para guardar y leer el nombre:
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+fun screenKey(placementId: String, variationId: String) =
+    "lastScreen.$userId.$placementId.$variationId" // userId: your app's user ID
+```
+
+Añade este código a `flowViewDidPerformAction` de tu [observador de eventos de flows](kmp-handle-paywall-actions#set-up-the-adaptyuiflowseventsobserver). Para otras acciones, llama a `super.flowViewDidPerformAction`: la implementación predeterminada cierra el flow y abre URLs. El observador también recibe las acciones de los flows en `AdaptyUIFlowPlatformView` y en las vistas de `createNativeFlowView`. No repitas este código en `onDidPerformAction` ni en el observador que pasas a `createNativeFlowView`.
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+
+class MyAdaptyUIFlowsEventsObserver : AdaptyUIFlowsEventsObserver {
+    override fun flowViewDidPerformAction(view: AdaptyUIFlowView, action: AdaptyUIAction) {
+        if (action is AdaptyUIAction.CustomAction && action.action == "adapty_screen_shown") {
+            val screenName = action.arguments?.get("screen_name") as? String
+            if (screenName != null) {
+                saveScreenName(screenKey(view.placementId, view.variationId), screenName) // your function
+            }
+            return
+        }
+        // handle your other custom actions
+        super.flowViewDidPerformAction(view, action) // closes the flow and opens URLs
+    }
+}
+```
+
+Cuando el usuario completa el onboarding, elimina el nombre de pantalla que tu app guardó para él. Si tu app vuelve a abrir el flow, empezará desde la primera pantalla. Por ejemplo, elimínalo después de una compra exitosa, o cuando tu app marque el onboarding como completado tras cerrar el flow: `removeScreenName(screenKey(flow.placement.id, flow.variationId)) // your function`. No lo elimines en tu manejador `flow_screen_showed`: el flow envía `adapty_screen_shown` justo después de ese evento, y tu manejador volvería a guardar el nombre.
+
+## Pasa el nombre de pantalla al SDK \{#pass-the-screen-name-to-the-sdk\}
+
+[Obtén el flow](kmp-get-pb-paywalls#fetch-flowpaywall). Luego pasa el flow a `AdaptyUI.createFlowView` o `AdaptyUIFlowPlatformView`, con el nombre de pantalla en el parámetro `startPayload`. Para incrustar el flow sin Compose Multiplatform, pasa el flow y `startPayload` a [`createNativeFlowView`](kmp-present-paywalls#without-compose-multiplatform).
+
+### Lleva a los usuarios directamente a una pantalla específica \{#take-users-straight-to-a-specific-screen\}
+
+Para abrir la pantalla `Plans`, establece `startPayload` en `mapOf("screen_name" to "Plans")` en Kotlin o `["screen_name": "Plans"]` en Swift. Sustituye `Plans` por el [nombre de pantalla del Flow & Paywall Builder](flow-start-screen#copy-a-screen-name).
+
+### Reanudar el onboarding \{#resume-onboarding\}
+
+Antes de crear la vista del flow, lee el nombre de pantalla guardado con `screenKey` desde tu manejador de acciones. Pásalo como `screen_name` en `startPayload`. El flow se abre en su primera pantalla si tu app no tiene ningún nombre guardado.
+
+<Tabs>
+<TabItem value="standalone" label="Presentación modal" default>
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+
+viewModelScope.launch {
+    val savedScreenName = loadScreenName(screenKey(flow.placement.id, flow.variationId)) // your function
+
+    AdaptyUI.createFlowView(
+        flow = flow,
+        preferredLocales = getDeviceLanguages(), // your function, e.g. listOf("pt-BR", "en")
+        startPayload = savedScreenName?.let { mapOf("screen_name" to it) },
+    ).onSuccess { view ->
+        view.present()
+    }.onError { error ->
+        // handle the error
+    }
+}
+```
+
+El flow lee `startPayload` cuando tu app crea la vista. Una vista que [guardas para más tarde](kmp-present-paywalls#keep-a-closed-flow-for-later) se abre en la pantalla donde el usuario la cerró. Para abrir el flow en otra pantalla, crea una nueva vista.
+
+</TabItem>
+<TabItem value="embedded" label="Embedded in a Compose layout">
+
+Llama a `AdaptyUIFlowPlatformView` solo después de que tu app lea el nombre guardado. Lee el nombre cada vez que abras el flow: cuando `startPayload` cambia, el SDK crea una nueva vista y el flow vuelve a comenzar.
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+
+@Composable
+fun OnboardingFlow(flow: AdaptyFlow) {
+    var isNameLoaded by remember(flow) { mutableStateOf(false) }
+    var savedScreenName by remember(flow) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(flow) {
+        savedScreenName = loadScreenName(screenKey(flow.placement.id, flow.variationId)) // your function
+        isNameLoaded = true
+    }
+
+    if (isNameLoaded) {
+        AdaptyUIFlowPlatformView(
+            flow = flow, // the flow object that you fetched
+            preferredLocales = getDeviceLanguages(), // your function, e.g. listOf("pt-BR", "en")
+            modifier = Modifier.fillMaxSize(),
+            startPayload = savedScreenName?.let { mapOf("screen_name" to it) },
+        )
+    } else {
+        // show your loading view
+    }
+}
+```
+
+Para cerrar el flow, deja de llamar a `AdaptyUIFlowPlatformView`, como se indica en [Insertar en un layout de Compose](kmp-present-paywalls#embed-in-a-compose-layout).
+
+</TabItem>
+</Tabs>
+
+### Establecer variables al abrir el flow \{#set-variables-when-the-flow-opens\}
+
+Cuando los usuarios reanudan el onboarding, el flow no restaura las variables personalizadas ni las respuestas del quiz. Para [establecer variables personalizadas al abrir el flow](kmp-flow-custom-tags#pass-values-when-the-flow-opens), pasa sus nombres y valores en `variables` dentro de `startPayload`.
+
+- Para abrir una pantalla específica con esos valores, incluye `screen_name` junto a `variables`.
+- Para abrir el flow en su primera pantalla con esos valores, omite `screen_name`.
+
+## Verificar la pantalla de inicio \{#verify-the-start-screen\}
+
+<FlowStartScreenFallback />
+
+Abre el flow con el nombre de la pantalla. Si se abre en su primera pantalla, asegúrate de que:
+
+- El nombre en tu app coincide exactamente con el builder. Cópialo con **Copy name**.
+- Publicaste una nueva versión del flow después de nombrar la pantalla.
+- El flow o la variante de la prueba A/B que recibe el usuario tiene una pantalla con ese nombre.
+
+Con **Send screen shown events** activado, la primera acción `adapty_screen_shown` tras abrir el flow tiene el nombre de la pantalla en la que se abrió el flow. Para detectar un nombre que ninguna pantalla tenga, compáralo con el nombre que pasó tu aplicación y registra cualquier discrepancia.
+
+Cuando el flow se abre en una pantalla posterior, las pantallas anteriores no aparecen y sus acciones no se ejecutan. Las visitas que comienzan en una pantalla posterior no añaden ninguna vista del flow a las [métricas del flow](flow-start-screen#how-flow-metrics-count-these-visits). Antes de publicar la app, revisa [qué cambia cuando el flow se abre en una pantalla posterior](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen), especialmente si las pantallas posteriores leen respuestas o variables de pantallas anteriores.

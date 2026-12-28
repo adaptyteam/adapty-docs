@@ -34,6 +34,14 @@ The flow-generator skill is experimental, and it saves changes directly to flows
 - **Re-skin for a season or a campaign**: Samples colors from a reference image and applies a new theme across the flow, instead of restyling each screen by hand.
 - **Go back to an earlier version**: Finds an earlier version in the flow's [version history](flow-version-history), and restores it as the draft or copies it to a new flow. The skill then continues its edit from that version.
 
+### Edit one or more layouts
+
+If your flow has several [layouts](flow-layouts), name the layouts to change. For example, ask the skill to put the plan cards side by side on **Tablet** and keep them stacked on **Phone**. To change both layouts, ask it to move the purchase button below the cards on **Phone** and **Tablet**.
+
+The skill reads the full draft through the [CLI draft commands](developer-cli-flows#edit-every-layout-of-a-flow) or the [MCP draft tools](adapty-mcp#edit-every-layout-of-a-flow). Before you approve the save, review the list of changed layouts and the preview of each affected screen. A change to shared content, such as a translation, applies to every layout that uses it.
+
+If you edit the flow from the terminal yourself, the [`flows config` commands](developer-cli-flows#adapty-flows-config-get) only cover the default layout and shared content. [Changes to the screen list](flow-layouts#how-layouts-work-with-other-features) apply to every layout.
+
 ## What it produces
 
 ### A paywall with a plan timeline
@@ -79,15 +87,21 @@ Everything the skill builds converges on a local file. Nothing reaches your dash
 
 4. **Preview and iterate**. The skill renders each changed screen as a screenshot and looks at it. When you supplied a reference image, it compares the render against the file element by element — color, typeface, icon style, proportions — and closes the differences it can reach. Anything that looks wrong returns the skill to step 3, which costs a screenshot rather than a save.
 
-5. **Approve and save**. Overwriting a config that already exists needs your explicit yes. The skill shows you a rendered before-and-after for every screen it touched, lists the changes that have nothing to see, opens one screen live in your browser, and names the backup file. Only then does it write.
+5. **Compare the preview with iOS and Android**. When the skill builds a screen, or adds, moves, or resizes elements on a screen, it [generates a device render](developer-cli-flows#virtual-device-preview) of the screen on iOS and Android. It compares both images with the preview, changes the config to fix the differences, and generates a new device render to verify the result. If a difference remains, the skill tells you what differs and on which platform. The comparison has the following limits:
+   - The skill compares at most three screens in a run, unless you ask for more.
+   - The skill skips a screen where only text, a translation, a color, an image, a product, or an action changed. To include such a screen, name it in your prompt.
+   - The comparison needs the Adapty CLI. If your AI tool only has the [Adapty MCP server](adapty-mcp), ask it to show you the screen on iOS and Android.
+   - The comparison isn't available for accounts on the [EU servers](eu-cluster).
+
+6. **Approve and save**. Overwriting a config that already exists needs your explicit yes. The skill shows you a rendered before-and-after for every screen it touched, lists the changes that have nothing to see, opens one screen live in your browser, and names the backup file. Only then does it write.
 
 ## After the run
 
 The skill leaves you a saved draft. To get it in front of users:
 
 1. **Open the flow in the Flow & Paywall Builder.** If you already had the flow open in a browser tab, refresh the page — the Flow & Paywall Builder doesn't pick up a write made through the CLI.
-2. **Review what changed.** Adapty marks a flow that was **Published** before the save as **Dirty**, and everyone on your team sees that status. Your users keep seeing the last published version.
-3. **Preview on a real device.** [Preview flows](paywall-device-compatibility-preview) covers the QR-code flow through the Adapty mobile app. Test whatever the skill reported as unverified — branching, toggles, and any locale other than the one it rendered.
+2. **Review what changed.** Adapty marks a flow that was **Live** before the save as **Unpublished changes**, and everyone on your team sees that status. Your users keep seeing the last published version.
+3. **Preview on a real device.** [Hardware preview](paywall-device-compatibility-preview#preview-on-devices) covers the QR code and the Adapty mobile app. Test whatever the skill reported as unverified — branching, toggles, and any locale other than the one it rendered.
 4. **Publish.** Click **Publish to Live** in the top right of the Flow & Paywall Builder, or run [`adapty flows publish`](developer-cli-flows#adapty-flows-publish) from the terminal. A flow that isn't in a [placement](create-placement) still reaches nobody, and a Draft flow can't be added to one — so publish first. See [Save & publish flows](builder-save-publish).
 
 If the result is wrong, ask the skill to roll it back. The skill lists the versions of the flow, restores the version you pick as the draft, and shows you the result. A restore replaces the current draft, so before it replaces one, the skill asks you and offers to duplicate the draft to a new flow first. For a draft that was never published, the history has no earlier state, so ask the skill to write its backup copy back instead. You can also fix the flow by hand in the Flow & Paywall Builder. Either way a saved draft changes nothing for your users.
@@ -196,18 +210,18 @@ If the app already has a suitable font family, the skill uses it and uploads not
 
 Adapty also has an [AI Editor](flow-ai-editor) inside the Flow & Paywall Builder. The difference isn't which one has more features — it's whose environment the work happens in.
 
-The AI Editor is Adapty's agent, working on the screen you have open. The skill is the opposite arrangement: your agent, your model, your tooling, and Adapty as one more tool it knows how to operate. Everything your AI tool can already reach comes with it — your repo, your design files, your MCP servers, your own prompts and context.
+The AI Editor works in the builder. With the skill, your own AI tool can use your repository, design files, MCP servers, and prompts.
 
 | | AI Editor | flow-generator skill |
 |---|---|---|
 | Whose agent | Adapty's, in the browser | Yours: a coding agent or claude.ai |
-| What it can see | The screen you have open, plus the images you attach | Anything your AI tool can reach |
-| Scope of one prompt | One screen | The whole flow — screens, navigation, locales |
+| What it can see | The selected screen or flow, plus the images you attach | Anything your AI tool can reach |
+| Scope of one prompt | One screen or **Whole flow** in the selected layout | One or more layouts, including screens and navigation |
 | Localization | Not covered | Adds a locale and fills every localizable field |
 | Undo | One click per prompt | A backup copy of the flow, the version history, and your approval before each save |
 | Setup | None | The Adapty plugin, plus the Adapty CLI or MCP server |
 
-Use the AI Editor when you're already in the builder and want to restyle the screen in front of you. Use the skill when you'd rather not leave your own environment to get flow work done.
+Use the AI Editor to change screens in the builder. To edit several layouts in one prompt or work from files in your repository, use the skill.
 
 ## What the skill won't do
 
@@ -218,7 +232,7 @@ The skill treats your flows as live content, because a published flow is serving
 - **A restore stays a draft**: The skill restores an earlier version as the draft and never publishes it. Before it replaces a draft, it asks you.
 - **Unsaved changes stay yours**: Before the skill opens or restores another version, it asks whether to save the changes it hasn't saved yet, discard them, or stay on the current version.
 - **A concurrent edit fails the write**: Every write after the first sends the config's `updated_at` timestamp back to Adapty. If a teammate saved the flow in the meantime, Adapty rejects the write instead of overwriting their work.
-- **Deleting a flow stays a dashboard action**: The CLI has no delete command, so a flow the skill created for you stays until you remove it from the dashboard.
+- **Archiving a flow needs your approval**: To remove a flow, the skill archives it, and only after you approve. Before it asks, it names the flow and tells you if a placement serves the flow. To bring back an archived flow, ask the skill to restore it.
 - **Real numbers and assets come from you**: Ratings, review counts, discount percentages, and store prices are never invented. When a pattern calls for one you haven't supplied, the skill asks for it or leaves the element out, and says which it did.
 
 :::note
@@ -233,13 +247,13 @@ The skill validates and re-renders after every change it makes, which is what ke
 
 #### The preview renders one screen, in one state
 
-The skill's preview page draws a single screen and doesn't walk the flow. It can't show you any of the following. Test each one on a real device — [Preview flows](paywall-device-compatibility-preview) covers how:
+The skill's preview page draws a single screen and doesn't walk the flow. The preview has the following limits:
 
-- **Navigation and branching**: A button carrying a navigation action leaves the preview where it is, so a conditional route can't fire. Every screen is a separate render.
-- **Toggle and multi-choice selection**: A toggle row and a multi-choice row draw in their off state whatever their default is. Single-choice rows and product cards do render their selected state.
-- **Any locale but the one it draws**: The preview ignores the flow's default locale and the order of the locale list, so a translation can't be verified visually at all. Switch locale in the Flow & Paywall Builder and look for text that overflows its container.
-- **Anything resolving at runtime**: Real prices, store currency, and user input. A price variable renders as its literal token, which is longer than any price and can push text under a docked button — an overlap that disappears once the price resolves.
-- **Screen sizes the page doesn't know**: A screen arrangement whose safety depends on viewport height needs a short phone to prove it.
+- **Navigation and branching**: A button carrying a navigation action leaves the preview where it is, so a conditional route can't fire. Every screen is a separate render. To test the routes, [open the flow in the Adapty mobile app](paywall-device-compatibility-preview#preview-on-devices).
+- **Toggle and multi-choice selection**: A toggle row and a multi-choice row draw in their off state whatever their default is. Single-choice rows and product cards do render their selected state. To test the selection, open the flow in the Adapty mobile app.
+- **Other locales**: The preview shows the default locale of the flow. To review another locale, ask the skill to preview the screen in that locale, or switch to the locale in the Flow & Paywall Builder. Look for text that overflows its container.
+- **Anything resolving at runtime**: Real prices, store currency, and user input. Prices show as `$0.00`, or as sample prices that the skill fills in. A real price can be longer, so a line that fits in the preview can wrap on a phone. To test real prices, the store currency, and user input, open the flow in a build of your app.
+- **Phone sizes**: The skill previews a screen on one phone size. If the screen ends in a button bar, the skill also previews it on a short phone and on a tall phone. To see another screen on a short phone, ask the skill to preview the screen on iPhone SE.
 
 ## What's next
 

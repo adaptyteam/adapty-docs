@@ -16,15 +16,15 @@ metadataTitle: "在 Flutter 中展示流程与付费墙 | Adapty 文档"
 
 Adapty Flutter SDK 提供两种展示流程和付费墙的方式：
 
-- **独立屏幕**
+- **模态展示**
 
 - **嵌入式组件**
 
 <FlutterFlowsRequireIos16 />
 
-## 以独立页面形式展示 \{#present-as-standalone-screen\}
+## 模态展示 \{#modal-presentation\}
 
-要将流程或付费墙以独立页面形式展示，请对由 [`createFlowView`](flutter-get-pb-paywalls#fetch-the-view-configuration) 方法创建的 `view` 调用 `view.present()` 方法。默认情况下，关闭 `view` 后会将其从内存中释放，因此无法再次展示。如需再次显示该流程或付费墙，请再次调用 `createFlowView` 创建新的 `view` 实例，或在 SDK 4.1 及更高版本中使用[关闭但不释放](#dismiss-the-flow-or-paywall)的方式。
+要以模态方式展示流程或付费墙，请对 [`createFlowView`](flutter-get-pb-paywalls#fetch-the-view-configuration) 方法创建的 `view` 调用 `view.present()` 方法。默认情况下，关闭 `view` 会将其从内存中释放，因此无法再次展示。如果需要再次展示该流程或付费墙，可以再次调用 `createFlowView` 创建新的 `view` 实例，或在 SDK 4.1 及更高版本中[关闭时不释放它](#dismiss-the-flow-or-paywall)。
 
 ```dart showLineNumbers title="Flutter"
 try {
@@ -95,7 +95,9 @@ void flowViewDidPerformAction(AdaptyUIFlowView view, AdaptyUIAction action) {
 
 ### 显示对话框 \{#show-dialog\}
 
-在 Android 上展示流程或付费墙视图时，请使用此方法替代原生的弹窗对话框。在 Android 上，普通弹窗会出现在视图背后，用户无法看到。此方法可确保对话框在所有平台上都能正确显示在流程或付费墙的上方。
+在 Android 上展示流程或付费墙视图时，请使用此方法替代原生弹窗。在 Android 上，普通弹窗会出现在视图后面，导致用户看不到。此方法能确保在所有平台上，对话框都正确显示在流程或付费墙的上层。
+
+在 iOS 上，`view.showDialog` 仅适用于通过 `present()` 展示的流程或付费墙。对于[使用 `AdaptyUIFlowPlatformView` 嵌入的流程](#embed-in-widget-hierarchy)，调用会失败并返回错误 `3001`，此时请改用 Flutter 的 `AlertDialog`。
 
 ```dart showLineNumbers title="Flutter"
 try {
@@ -118,7 +120,7 @@ try {
 
 ### 配置 iOS 展示样式 \{#configure-ios-presentation-style\}
 
-通过向 `present()` 方法传入 `iosPresentationStyle` 参数，可以配置流程或付费墙在 iOS 上的展示方式。该参数接受 `AdaptyUIIOSPresentationStyle.fullScreen`（默认值）或 `AdaptyUIIOSPresentationStyle.pageSheet`。
+通过向 `present()` 方法传递 `iosPresentationStyle` 参数，可以配置流程或付费墙在 iOS 上的展示方式。该参数接受 `AdaptyUIIOSPresentationStyle.fullScreen`（默认值）或 `AdaptyUIIOSPresentationStyle.pageSheet` 两个值。页面弹窗（page sheet）以卡片形式覆盖在应用上方，用户可通过向下滑动将其关闭。全屏流程覆盖整个屏幕，用户只能通过流程中的按钮关闭它。
 
 ```dart showLineNumbers
 try {
@@ -130,7 +132,7 @@ try {
 }
 ```
 
-用户可以向下滑动页面面板将其关闭。此后视图会保留在内存中，不会自动调用 `dismiss()`：你可以再次展示它，也可以在 SDK 4.3.0 及更高版本中通过 [`destroy()`](#dismiss-the-flow-or-paywall) 将其释放。
+用户可以向下滑动以关闭页面卡片。关闭后，视图在没有调用 `dismiss()` 的情况下会保留在内存中：你可以再次显示它，或者在 SDK 4.3.0 及更高版本中，使用 [`destroy()`](#dismiss-the-flow-or-paywall) 释放它。
 
 ## 嵌入到 Widget 层级中 \{#embed-in-widget-hierarchy\}
 
@@ -213,7 +215,9 @@ AdaptyUIFlowPlatformView(
 </TabItem>
 </Tabs>
 
-要关闭嵌入式流程，请从 widget 树中移除 `AdaptyUIFlowPlatformView` widget。`view.dismiss()` 对嵌入式流程无效，默认的关闭处理也会让流程留在屏幕上。当 `onDidPerformAction` 收到 `CloseAction` 时（Android 上还有 `AndroidSystemBackAction`），应移除该 widget：
+在 Android 上，嵌入式流程不会为状态栏和导航栏预留空间。如果 `AdaptyUIFlowPlatformView` 组件延伸到这些栏的下方，这些栏可能会遮挡流程内容。为了保持内容可见，请将 `androidEnableSafeArea: true` 传递给 `AdaptyUIFlowPlatformView`，或者将 `AdaptyUIFlowPlatformView` 放置在 Flutter 的 `SafeArea` 组件内。
+
+要关闭嵌入式流程，请从 widget 树中移除 `AdaptyUIFlowPlatformView` widget。`view.dismiss()` 对嵌入式流程无效，且默认关闭处理不会将流程从屏幕上移除。当 `onDidPerformAction` 收到 `CloseAction` 时移除该 widget，在 Android 上还需处理 `AndroidSystemBackAction`：
 
 ```dart showLineNumbers title="Flutter"
 onDidPerformAction: (view, action) {
@@ -257,19 +261,19 @@ class MainActivity : FlutterFragmentActivity() {
 
 本指南仅适用于使用旧版付费墙编辑工具为 **Adapty SDK 3.x** 构建的付费墙，需要 SDK v3.2.0 或更高版本。展示为 SDK 2.x 或更早版本构建的付费墙，或自定义付费墙，操作方式有所不同。
 
-- 要展示自定义付费墙，请参阅[展示自定义付费墙](present-remote-config-paywalls-flutter)。
+- 如需展示自定义付费墙，请参阅[展示自定义付费墙](present-remote-config-paywalls-flutter)。
 
 :::
 
 Adapty Flutter SDK 提供两种展示付费墙的方式：
 
-- **独立页面**
+- **模态展示**
 
 - **嵌入式组件**
 
-## 作为独立页面展示 \{#present-as-standalone-screen\}
+## 模态展示 \{#modal-presentation\}
 
-要将付费墙作为独立页面展示，请在由 [`createPaywallView`](flutter-get-pb-paywalls#fetch-the-view-configuration-of-paywall-designed-using-paywall-builder) 方法创建的 `view` 上调用 `view.present()` 方法。每个 `view` 只能使用一次。如果需要再次展示付费墙，请重新调用 `createPaywallView` 创建新的 `view` 实例。
+要以模态方式展示付费墙，请在由 [`createPaywallView`](flutter-get-pb-paywalls#fetch-the-view-configuration-of-paywall-designed-using-paywall-builder) 方法创建的 `view` 上调用 `view.present()` 方法。每个 `view` 只能使用一次。如果需要再次展示付费墙，请重新调用 `createPaywallView` 创建一个新的 `view` 实例。
 
 :::warning
 

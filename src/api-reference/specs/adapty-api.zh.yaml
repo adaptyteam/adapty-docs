@@ -2,6 +2,8 @@ openapi: 3.1.0
 info:
   title: Adapty 服务端 API
   version: 1.0.0
+  description: |
+    **速率限制。** Adapty 每分钟最多接受来自同一 IP 地址的 5,000 个请求，每个 Cloudflare 数据中心单独计数。超出此限制后，Cloudflare 将封锁该 IP 地址 60 秒：请求将以 `429` 状态码及 Cloudflare 错误 1015 失败，且不会到达 Adapty。为避免超出限制，请将批量任务分散到不同时间段执行，并在至少 60 秒后重试被封锁的请求。虚拟货币交易有独立的速率限制，超出后同样返回 `429`。
 servers:
   - url: https://api.adapty.io
     description: 生产服务器
@@ -9,7 +11,7 @@ paths:
   /api/v2/server-side-api/profile/:
     post:
       summary: 创建用户画像
-      description: 在 Adapty 中创建应用的新终端用户。
+      description: 在 Adapty 中创建一个新的应用终端用户。
       operationId: createProfile
       tags:
         - Profile
@@ -27,7 +29,7 @@ paths:
           required: false
           schema:
             type: string
-          description: 您系统中用户画像的唯一 ID。如果您正在处理匿名用户画像，这是最佳选择。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
+          description: 您系统中用户画像的唯一 ID。如果您正在使用匿名用户画像，这是最佳选择。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
         - name: adapty-platform
           in: header
           required: false
@@ -105,7 +107,7 @@ paths:
                 android_app_set_id: ''
     get:
       summary: 获取用户画像
-      description: 获取应用中现有终端用户的详细信息。
+      description: 获取应用中某个现有终端用户的详细信息。
       operationId: getProfile
       tags:
         - Profile
@@ -123,7 +125,7 @@ paths:
           required: false
           schema:
             type: string
-          description: 您系统中用户画像的唯一 ID。如果您正在处理匿名用户画像，这是最佳选择。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
+          description: 您系统中用户画像的唯一 ID。如果您正在使用匿名用户画像，这是最佳选择。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
       responses:
         '200':
           description: 用户画像获取成功
@@ -232,7 +234,7 @@ paths:
           required: false
           schema:
             type: string
-          description: 您系统中用户画像的唯一 ID。如果您正在处理匿名用户画像，这是最佳选择。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
+          description: 您系统中用户画像的唯一 ID。如果您正在使用匿名用户画像，这是最佳选择。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
       responses:
         '200':
           description: 用户画像更新成功
@@ -274,14 +276,18 @@ paths:
         Adapty 将从用户画像中清除以下个人数据：
 
         - 客户用户 ID、名字、姓氏、性别、电子邮件、电话号码和生日
-        - IP 地址及 `ip_country`，无论该国家是由 Adapty 检测到还是由您设置
-        - IDFA、IDFV 和广告 ID，包括用户画像及应用的每个安装记录
+        - IP 地址及 `ip_country`，无论该国家/地区是由 Adapty 检测到还是由您手动设置
+        - IDFA、IDFV 以及广告 ID（包括用户画像本身和每个应用安装记录）
 
-        Adapty 将删除用户画像的自定义属性、集成标识符、订阅、非订阅购买记录和访问等级，同时删除用户画像的集成事件及其投递结果。
+        Adapty 将删除该用户画像的自定义属性、集成标识符、订阅、非订阅购买记录及访问等级，同时删除该用户画像的集成事件及其投递结果。
 
-        Adapty 保留用户画像的交易记录和事件，但会将其与用户画像解除关联。
+        Adapty 保留用户画像的交易记录和事件，但会解除与该用户画像的关联。Adapty 会从分析数据中移除该用户对[流程问题的回答](/docs/flow-answers#which-users-and-answers-count)，这些回答将无法查看或恢复。Adapty 仅在内部日志中保留这些数据，保留期最长为 14 个月。
 
-        客户用户 ID 被清除后，传入该 ID 的请求将无法再找到已删除的用户画像。删除操作不会移除集成已经接收到的数据。
+        删除用户画像不会取消用户在商店中的订阅。该订阅后续在 App Store 和 Google Play 的续订将以[无用户画像的交易](/docs/how-profiles-work#transactions-without-profiles)形式到达 Adapty。在某个用户画像重新认领该订阅之前，Adapty 不会将其发送至 Webhook 或其他集成。
+
+        客户用户 ID 已被清除，因此通过该 ID 发起的请求将无法再找到已删除的用户画像。删除操作不会移除集成已经接收到的数据。
+
+        如果后续请求使用相同的用户画像 ID 对该用户画像执行写操作，该用户画像将重新变为活跃状态。这包括 SDK 激活或使用该用户画像 ID 进行身份识别、`updateProfile`、购买行为以及服务端 API 用户画像更新等操作。用户画像将以空白状态恢复：已删除的个人数据、属性、购买记录和访问等级均不会复原。如需保持用户画像处于已删除状态，请在删除之前让您的应用停止使用该用户画像 ID。
       operationId: deleteProfile
       tags:
         - Profile
@@ -299,7 +305,7 @@ paths:
           required: false
           schema:
             type: string
-          description: 您系统中用户画像的唯一 ID。如果您正在处理匿名用户画像，这是最佳选择。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
+          description: 您系统中用户画像的唯一 ID。如果您正在使用匿名用户画像，这是最佳选择。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
       responses:
         '204':
           description: 用户画像删除成功
@@ -321,9 +327,9 @@ paths:
     post:
       summary: 设置交易
       description: |
-        在 Adapty 中为您应用的最终用户创建新交易并提供访问等级。通过此方法创建的交易将出现在您的分析报告和事件动态中，并将发送至所有集成渠道。
+        在 Adapty 中为您应用的终端用户创建新交易并提供访问等级。通过此方法创建的交易将出现在您的分析报告和事件流中，并会发送至所有集成渠道。
 
-        **更新现有订阅：** 若要在不生成新的 `subscription_renewed` 事件的情况下更新 `billing_issue_detected_at` 或 `renew_status_changed_at`，请在相同的 `store_original_transaction_id` 下重用现有的 `store_transaction_id`。提交任何新的 `store_transaction_id` 将被视为新交易并触发 `subscription_renewed` 事件。
+        **更新现有订阅：** 若要在不触发新的 `subscription_renewed` 事件的情况下更新 `billing_issue_detected_at` 或 `renew_status_changed_at`，请复用现有的 `store_transaction_id`（在同一 `store_original_transaction_id` 下）。提交任何新的 `store_transaction_id` 将被视为新交易，并触发 `subscription_renewed` 事件。
       operationId: setTransaction
       tags:
         - Purchase
@@ -341,7 +347,7 @@ paths:
           required: false
           schema:
             type: string
-          description: 您系统中用户画像的唯一 ID。如果您使用匿名用户画像，此为最佳选择。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
+          description: 您系统中用户画像的唯一 ID。如果您使用匿名用户画像，这是最佳选择。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
       responses:
         '200':
           description: 交易记录成功
@@ -355,6 +361,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                price_fee_tax_amount_error:
+                  summary: fee_amount 与 tax_amount 之和为正数且大于或等于 value
+                  value:
+                    errors:
+                      - source: data.price
+                        errors:
+                          - price.fee_amount and price.tax_amount together must be less than price.value.
+                    error_code: price_fee_tax_amount_error
+                    status_code: 400
+                funnelfox_billing_price_id_error:
+                  summary: store 为 FunnelFox Billing，且 store_product_id 不是由一个冒号连接的产品 ID 与价格 ID
+                  value:
+                    errors:
+                      - source: data.store_product_id
+                        errors:
+                          - 'store_product_id of the funnelfox-billing store must be ''<product id>:<price id>'': a price id is required.'
+                    error_code: funnelfox_billing_price_id_error
+                    status_code: 400
         '401':
           description: 未授权
           content:
@@ -408,7 +433,7 @@ paths:
                   price:
                     country: US
                     currency: USD
-                    value: 4.99
+                    value: 0
                   purchased_at: '2024-01-15T10:30:00Z'
                   originally_purchased_at: '2024-01-15T10:30:00Z'
                   expires_at: '2024-02-15T10:30:00Z'
@@ -423,6 +448,26 @@ paths:
                     id: trial_offer_123
                   refunded_at: null
                   cancellation_reason: null
+              custom_store_with_fee_and_tax:
+                summary: 包含手续费和税费的自定义渠道订阅
+                value:
+                  purchase_type: subscription
+                  store: web_store
+                  environment: Production
+                  store_product_id: premium_monthly
+                  store_transaction_id: txn_1000001
+                  store_original_transaction_id: txn_1000001
+                  is_family_shared: false
+                  price:
+                    country: DE
+                    currency: EUR
+                    value: 11.99
+                    fee_amount: 0.6
+                    tax_amount: 1.91
+                  purchased_at: '2024-01-15T10:30:00Z'
+                  originally_purchased_at: '2024-01-15T10:30:00Z'
+                  expires_at: '2024-02-15T10:30:00Z'
+                  renew_status: true
   /api/v2/server-side-api/purchase/profile/grant/access-level/:
     post:
       summary: 授予访问等级
@@ -497,7 +542,7 @@ paths:
   /api/v2/server-side-api/purchase/profile/revoke/access-level/:
     post:
       summary: 撤销访问等级
-      description: 从 Adapty 中移除应用终端用户的访问等级。
+      description: 从 Adapty 中移除应用终端用户的访问等级。此操作不会取消应用商店中的订阅：应用商店将继续向用户收费，下次续订时将恢复访问等级。
       operationId: revokeAccessLevel
       tags:
         - Purchase
@@ -509,13 +554,13 @@ paths:
           required: false
           schema:
             type: string
-          description: 您系统中客户的唯一 ID。`adapty-customer-user-id` 或 `adapty-profile-id` 必须提供其中之一。
+          description: 您系统中客户的唯一 ID。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
         - name: adapty-profile-id
           in: header
           required: false
           schema:
             type: string
-          description: 您系统中用户画像的唯一 ID。如果您使用的是匿名用户画像，建议优先使用此参数。`adapty-customer-user-id` 或 `adapty-profile-id` 必须提供其中之一。
+          description: 您系统中用户画像的唯一 ID。如果您使用匿名用户画像，建议优先使用此字段。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
       responses:
         '200':
           description: 访问等级已成功撤销
@@ -551,11 +596,11 @@ paths:
               $ref: '#/components/schemas/RevokeAccessRequest'
             examples:
               immediate_revoke:
-                summary: 立即撤销访问等级
+                summary: 立即撤销访问权限
                 value:
                   access_level_id: premium
               scheduled_revoke:
-                summary: 定时撤销访问等级
+                summary: 计划撤销访问权限
                 value:
                   access_level_id: premium
                   revoke_at: '2024-12-31T23:59:59Z'
@@ -710,11 +755,11 @@ paths:
     post:
       summary: 验证 Stripe 购买
       description: |
-        使用提供的 Stripe 令牌，通过 Adapty 看板中应用设置里的 Stripe 凭据验证购买。
-        如果购买有效，则将交易历史从 Stripe 导入到 Adapty 中具有指定 customer_user_id 的用户画像。
-        如果之前不存在该 customer_user_id 的用户画像，则会自动创建。
+        使用提供的 Stripe 令牌，通过 Adapty 看板中**应用设置**的 **Stripe** 标签页上配置的 Stripe 凭据验证购买。
+        如果购买有效，交易记录将从 Stripe 导入到 Adapty 中具有指定 customer_user_id 的用户画像。
+        如果之前不存在该 customer_user_id 对应的用户画像，则会自动创建。
 
-        系统会同步生成用户画像事件，导入的交易记录将计入 MTR。
+        在此过程中会生成用户画像事件，已导入的交易将计入 MTR。
       operationId: validateStripePurchase
       tags:
         - Stripe
@@ -769,9 +814,9 @@ paths:
     post:
       summary: 验证 Paddle 购买
       description: |
-        使用 Adapty 看板应用设置中 Paddle 的凭据，通过提供的 Paddle 令牌验证购买。
-        如果购买有效，则将交易历史记录从 Paddle 导入到 Adapty 中具有指定 customer_user_id 的用户画像。
-        如果之前不存在具有此 customer_user_id 的用户画像，则将创建一个新的用户画像。
+        使用 Adapty 看板 **App settings** 中 **Paddle** 标签页上的 Paddle 凭据，通过提供的 Paddle token 验证购买。
+        如果购买有效，则将交易历史从 Paddle 导入到 Adapty 中具有指定 customer_user_id 的用户画像。
+        如果之前不存在具有此 customer_user_id 的用户画像，则会自动创建。
       operationId: validatePaddlePurchase
       tags:
         - Paddle
@@ -818,7 +863,7 @@ paths:
                       is_consumable: false
                   non_subscriptions: []
         '400':
-          description: 请求无效
+          description: 请求错误
           content:
             application/json:
               schema:
@@ -1308,11 +1353,13 @@ paths:
     post:
       summary: 创建虚拟货币交易
       description: |
-        在单个原子事务中为用户画像的一种或多种虚拟货币进行增减操作。使用正数 `amount` 表示增加（授予），负数 `amount` 表示减少（消耗）。所有条目同时生效——若任一条目失败，则全部不生效。
+        在单个原子事务中为用户画像的一种或多种虚拟货币进行充值或扣减。使用正数 `amount` 表示充值（授予），使用负数 `amount` 表示扣减（消费）。所有条目同时生效——若任意一条失败，则全部不生效。
 
-        每种货币代码在单次请求中只能出现一次。通过此端点增加的余额始终为永久有效余额。
+        余额范围为 0 到 2147483647（最大有符号 32 位整数）。若充值后余额超过 2147483647，则返回 `balance_overflow` 错误。
 
-        若要在虚拟货币数据分析中使用该交易，请使用 `operation` 和 `feature` 对其进行标记。所有标记字段均为可选项：仅包含 `items` 和 `metadata` 的请求将以 `operation: null` 保存。
+        每个货币代码在单次请求中只能出现一次。通过此接口充值的余额始终为永不过期的余额。
+
+        要使交易可用于虚拟货币数据分析，请通过 `operation` 和 `feature` 字段为其添加标签。所有标签字段均为可选项：仅包含 `items` 和 `metadata` 的请求将以 `operation: null` 保存。
       operationId: createVirtualCurrencyTransaction
       tags:
         - Virtual Currency
@@ -1330,7 +1377,7 @@ paths:
           required: false
           schema:
             type: string
-          description: 您系统中用户画像的唯一 ID。如果您使用的是匿名用户画像，建议优先使用此字段。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
+          description: 您系统中用户画像的唯一 ID。如果您正在使用匿名用户画像，这是您的最佳选择。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
         - name: Idempotency-Key
           in: header
           required: false
@@ -1338,9 +1385,9 @@ paths:
             type: string
             format: uuid
           description: |
-            使请求具有幂等性的 UUID v4。如果您使用相同的密钥重试请求，Adapty 将返回原始交易的结果，而不会再次更改余额。必须是有效的 UUID v4。
+            使请求具有幂等性的 UUID v4。如果您使用相同的 key 重试请求，Adapty 将返回原始交易的结果，而不会再次更改余额。必须是有效的 UUID v4。
 
-            密钥的记忆时间最长为一小时，且仅限于单个用户画像。超过该时间窗口后，使用相同密钥的请求将被视为新交易——因此请使用该密钥安全地重试调用，而非用于长期去重授予操作。
+            Key 的有效期最长为一小时，且仅限于单个用户画像范围内。超过该时间窗口后，使用相同 key 的请求将作为新交易处理——因此请使用该 key 安全地重试调用，而不要用于长期去重授予操作。
       requestBody:
         required: true
         content:
@@ -1349,7 +1396,7 @@ paths:
               $ref: '#/components/schemas/VirtualCurrencyTransactionRequest'
             examples:
               debit:
-                summary: 在某个功能上消耗（扣除）一种货币
+                summary: 在某功能上消费（扣减）一种货币
                 value:
                   items:
                     - currency_code: COINS
@@ -1359,7 +1406,7 @@ paths:
                   customer_placement_id: level-complete
                   reference_id: session_7781
               credit:
-                summary: 作为奖励授予（增加）一种货币
+                summary: 作为奖励授予（充值）一种货币
                 value:
                   items:
                     - currency_code: COINS
@@ -1367,7 +1414,7 @@ paths:
                   operation: reward
                   feature: welcome
               store_purchase_credit:
-                summary: 为后端处理的购买充值金币
+                summary: 为您后端处理的购买充值金币
                 value:
                   items:
                     - currency_code: COINS
@@ -1376,7 +1423,7 @@ paths:
                   store: app_store
                   store_transaction_id: '2000001218103228'
               multi_currency:
-                summary: 同时扣除两种货币
+                summary: 同时扣减两种货币
                 value:
                   items:
                     - currency_code: GOLD
@@ -1384,7 +1431,7 @@ paths:
                     - currency_code: SILVER
                       amount: -200
               conversion:
-                summary: 将一种货币兑换为另一种货币
+                summary: 将一种货币兑换成另一种货币
                 value:
                   items:
                     - currency_code: SILVER
@@ -1424,15 +1471,15 @@ paths:
                     available: 90
         '400':
           description: |
-            请求无效。`error_code` 字段标识原因：
+            请求错误。`error_code` 字段标识原因：
 
-            - `validation_error` — 请求体或请求头无效。例如，标记字段格式错误、`items` 为空或超过 20 个条目、`amount` 为 0 或超出 int32 范围、货币代码重复、`metadata` 不符合约束条件，或未发送 `adapty-profile-id` 也未发送 `adapty-customer-user-id`。`errors[].source` 指明了出错字段。对于跨多个字段的检查（例如发送了 `store` 但未发送 `store_transaction_id`），`source` 为空字符串。
+            - `validation_error` — 请求体或请求头无效。例如，标签字段格式错误、`items` 为空或超过 20 条、`amount` 为 0 或超出 int32 范围、货币代码重复、`metadata` 不符合约束条件，或未发送 `adapty-profile-id` 也未发送 `adapty-customer-user-id`。`errors[].source` 指明了出错字段。对于跨多个字段的检查（例如发送了 `store` 但未发送 `store_transaction_id`），`source` 为空字符串。
             - `parse_error` — 请求体不是有效的 JSON。
             - `idempotency_key_invalid` — `Idempotency-Key` 不是 UUID v4。
             - `unknown_currency` — 该货币未在应用中配置。
             - `unknown_store` — `store` 是一个未在应用中配置的自定义商店。
-            - `insufficient_balance` — 扣除金额超过可用余额。
-            - `balance_overflow` — 增加金额将导致余额超出 int32 范围。
+            - `insufficient_balance` — 扣减金额超过可用余额。
+            - `balance_overflow` — 充值后余额将超过 2147483647。
           content:
             application/json:
               schema:
@@ -1466,13 +1513,13 @@ paths:
                     error_code: insufficient_balance
                     status_code: 400
         '401':
-          description: 未授权。API 密钥缺失或无效（`error_code` 为 `not_authenticated`）。
+          description: 未授权。API key 缺失或无效（`error_code` 为 `not_authenticated`）。
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
-          description: 未找到用户画像（`error_code` 为 `profile_does_not_exist`）。
+          description: 用户画像未找到（`error_code` 为 `profile_does_not_exist`）。
           content:
             application/json:
               schema:
@@ -1493,7 +1540,7 @@ paths:
                 status_code: 409
         '429':
           description: |
-            请求过于频繁。超出了每个应用或全局的速率限制（`error_code` 为 `rate_limited`）。默认限制为每个应用每分钟 600 次请求，全局每分钟 6000 次请求。
+            请求过多。超出了单个应用或全局速率限制（`error_code` 为 `rate_limited`）。默认限制为每个应用每分钟 600 次请求，全局每分钟 6000 次请求。
           content:
             application/json:
               schema:
@@ -1503,7 +1550,7 @@ paths:
     get:
       summary: 列出虚拟货币交易记录
       description: |
-        返回用户画像的虚拟货币交易历史记录，按最新优先排序。结果使用游标分页：当响应中包含非空的 `pagination.next_cursor` 时，将其作为 `cursor` 查询参数传回以获取下一页。
+        返回用户画像的虚拟货币交易历史记录，按最新记录优先排序。结果使用游标分页：当响应中包含非空的 `pagination.next_cursor` 时，将其作为 `cursor` 查询参数传回以获取下一页。
       operationId: listVirtualCurrencyTransactions
       tags:
         - Virtual Currency
@@ -1521,7 +1568,7 @@ paths:
           required: false
           schema:
             type: string
-          description: 您系统中用户画像的唯一 ID。如果您使用的是匿名用户画像，建议优先使用此字段。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
+          description: 您系统中用户画像的唯一 ID。如果您正在使用匿名用户画像，这是您的最佳选择。`adapty-customer-user-id` 或 `adapty-profile-id` 二者必填其一。
         - name: currency_code
           in: query
           required: false
@@ -1533,7 +1580,7 @@ paths:
           required: false
           schema:
             type: string
-          description: 在上一次响应中作为 `pagination.next_cursor` 返回的不透明分页游标。省略此参数以获取第一页。
+          description: 在上一个响应中以 `pagination.next_cursor` 形式返回的不透明分页游标。省略则获取第一页。
         - name: limit
           in: query
           required: false
@@ -1542,10 +1589,10 @@ paths:
             default: 50
             minimum: 1
             maximum: 100
-          description: 每页返回的最大交易数量。默认为 50。
+          description: 每页返回的最大交易数。默认为 50。
       responses:
         '200':
-          description: 交易历史记录返回成功
+          description: 交易历史记录成功返回
           content:
             application/json:
               schema:
@@ -1601,7 +1648,7 @@ paths:
                   next_cursor: MjAyNi0wNS0yMFQwOTowMDowMFowMTkwZTVjMC0zZjE4LTdiOWEtOWU2ZC00NGExYzhiMjdlMDM=
         '400':
           description: |
-            请求无效。`error_code` 字段标识原因：
+            请求错误。`error_code` 字段标识原因：
 
             - `validation_error` — `limit` 超出 1–100 范围，或未发送 `adapty-profile-id` 也未发送 `adapty-customer-user-id`。
             - `invalid_cursor` — `cursor` 值无法解析。
@@ -1610,13 +1657,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
-          description: 未授权。API 密钥缺失或无效（`error_code` 为 `not_authenticated`）。
+          description: 未授权。API key 缺失或无效（`error_code` 为 `not_authenticated`）。
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
-          description: 未找到用户画像（`error_code` 为 `profile_does_not_exist`）。
+          description: 用户画像未找到（`error_code` 为 `profile_does_not_exist`）。
           content:
             application/json:
               schema:
@@ -1716,9 +1763,7 @@ components:
       in: header
       default: Api-Key {Your secret API key}
       description: |
-        API 请求必须通过您的密钥进行身份验证，将其作为 **Authorization** 请求头，
-        值为 `Api-Key {your_secret_api_key}`，例如 `Api-Key secret_live_...`。
-        请在 Adapty 看板 -> **App Settings** -> **General** 标签页 -> **API keys** 部分找到此密钥。
+        API 请求必须通过您的密钥进行身份验证，将密钥作为 **Authorization** 请求头的值，格式为 `Api-Key {your_secret_api_key}`，例如 `Api-Key secret_live_...`。请在 Adapty 看板中找到此密钥：**App settings** > **General** > **API keys** > **Secret keys**。
   requestBodies:
     DefaultJson:
       required: true
@@ -1733,11 +1778,11 @@ components:
         first_name:
           type: string
           nullable: true
-          description: 您的终端用户的名字
+          description: 终端用户的名字
         last_name:
           type: string
           nullable: true
-          description: 您的终端用户的姓氏
+          description: 终端用户的姓氏
         gender:
           type: string
           nullable: true
@@ -1745,25 +1790,25 @@ components:
             - f
             - m
             - o
-          description: 您的终端用户的性别
+          description: 终端用户的性别
         email:
           type: string
           nullable: true
           format: email
-          description: 您的终端用户的电子邮件地址
+          description: 终端用户的电子邮件
         phone_number:
           type: string
           nullable: true
-          description: 您的终端用户的电话号码
+          description: 终端用户的电话号码
         birthday:
           type: string
           format: date
           nullable: true
-          description: 您的终端用户的生日
+          description: 终端用户的生日
         ip_country:
           type: string
           nullable: true
-          description: 终端用户所在国家/地区，使用两位字母的 ISO 3166-1 alpha-2 代码，例如 `FR`
+          description: 终端用户所在国家/地区，使用两字母 ISO 3166-1 alpha-2 代码，例如 `FR`
         ip_v4_address:
           type: string
           nullable: true
@@ -1771,7 +1816,7 @@ components:
         store_country:
           type: string
           nullable: true
-          description: 终端用户应用商店所在国家/地区，使用两位字母的 ISO 3166-1 alpha-2 代码，例如 `US`
+          description: 终端用户应用商店所在国家/地区，使用两字母 ISO 3166-1 alpha-2 代码，例如 `US`
         store:
           type: string
           nullable: true
@@ -1781,7 +1826,8 @@ components:
             - stripe
             - adapty
             - paddle
-          description: 用户在您的应用中进行购买所使用的平台
+            - funnelfox-billing
+          description: 用户在您应用中进行购买所使用的平台
         store_account_token:
           type: string
           format: uuid
@@ -1795,11 +1841,11 @@ components:
             - 1
             - 2
             - 3
-          description: Apple 应用跟踪透明度（ATT）状态（0=未确定，1=受限，2=已拒绝，3=已授权）
+          description: Apple App Tracking Transparency 状态（0=未确定，1=受限，2=已拒绝，3=已授权）
         analytics_disabled:
           type: boolean
           nullable: true
-          description: 用于退出外部分析的选项
+          description: 选择退出外部分析的选项
         custom_attributes:
           type: array
           items:
@@ -2001,14 +2047,14 @@ components:
           description: 访问等级标识符
         store:
           type: string
-          description: 购买访问等级的商店
+          description: 购买该访问等级的商店
         store_product_id:
           type: string
-          description: 商店中的产品 ID。对于 App Store 12 个月承诺计划，ID 以 `:monthly` 结尾。
+          description: 商店中的产品 ID。对于 App Store 12 个月承诺计划，ID 以 `:monthly` 结尾。对于 FunnelFox Billing，值为 `<FunnelFox product ID>:<FunnelFox price ID>`。
         store_base_plan_id:
           type: string
           nullable: true
-          description: 商店中的基础方案 ID
+          description: 商店中的基础计划 ID。对于 FunnelFox Billing，这是 `store_product_id` 中的价格 ID。
         store_transaction_id:
           type: string
           description: 商店中的交易 ID
@@ -2024,7 +2070,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: 访问等级的生效时间
+          description: 访问等级的开始时间
         purchased_at:
           type: string
           format: date-time
@@ -2032,7 +2078,7 @@ components:
         originally_purchased_at:
           type: string
           format: date-time
-          description: 访问等级的最初购买时间
+          description: 访问等级的初始购买时间
         expires_at:
           type: string
           format: date-time
@@ -2042,12 +2088,12 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: 续订取消的时间
+          description: 续订被取消的时间
         billing_issue_detected_at:
           type: string
           format: date-time
           nullable: true
-          description: 检测到账单问题的时间
+          description: 检测到计费问题的时间
         is_in_grace_period:
           type: boolean
           description: 访问等级是否处于宽限期
@@ -2063,11 +2109,11 @@ components:
           description: 购买订阅的商店
         store_product_id:
           type: string
-          description: 商店中的产品 ID。对于 App Store 12 个月承诺计划，ID 以 `:monthly` 结尾。
+          description: 商店中的产品 ID。对于 App Store 12 个月承诺计划，ID 以 `:monthly` 结尾。对于 FunnelFox Billing，值为 `<FunnelFox product ID>:<FunnelFox price ID>`。
         store_base_plan_id:
           type: string
           nullable: true
-          description: 商店中的基础方案 ID
+          description: 商店中的基础计划 ID。对于 FunnelFox Billing，这是 `store_product_id` 中的价格 ID。
         store_transaction_id:
           type: string
           description: 商店中的交易 ID
@@ -2081,25 +2127,25 @@ components:
           description: 优惠详情（如果应用了促销活动或新用户优惠）
         environment:
           type: string
-          description: 环境（沙盒、生产）
+          description: 环境（Sandbox、Production）
         purchased_at:
           type: string
           format: date-time
-          description: 订阅的购买时间
+          description: 订阅购买时间
         originally_purchased_at:
           type: string
           format: date-time
-          description: 订阅的原始购买时间
+          description: 订阅首次购买时间
         expires_at:
           type: string
           format: date-time
           nullable: true
-          description: 订阅的到期时间
+          description: 订阅到期时间
         renewal_cancelled_at:
           type: string
           format: date-time
           nullable: true
-          description: 续订取消的时间。对于 12 个月承诺计划，订阅者取消后该字段保持为 `null`，因为每月付款仍将继续。请改用 `commitment.will_renew`。
+          description: 续订取消时间。对于 12 个月承诺计划，取消后每月付款仍会继续。如需了解是否开始新的承诺期，请使用 `commitment.will_renew`。
         billing_issue_detected_at:
           type: string
           format: date-time
@@ -2146,14 +2192,14 @@ components:
           description: 唯一购买标识符
         store:
           type: string
-          description: 购买所在的商店
+          description: 完成购买的商店
         store_product_id:
           type: string
-          description: 商店中的产品 ID
+          description: 商店中的产品 ID。对于 FunnelFox Billing，该值为 `<FunnelFox product ID>:<FunnelFox price ID>`。
         store_base_plan_id:
           type: string
           nullable: true
-          description: 商店中的基础方案 ID
+          description: 商店中的基础方案 ID。对于 FunnelFox Billing，该值为 `store_product_id` 中的价格 ID。
         store_transaction_id:
           type: string
           description: 商店中的交易 ID
@@ -2163,7 +2209,7 @@ components:
         purchased_at:
           type: string
           format: date-time
-          description: 购买时间
+          description: 购买发生的时间
         environment:
           type: string
           description: 环境（沙盒、生产）
@@ -2172,7 +2218,7 @@ components:
           description: 是否为退款
         is_consumable:
           type: boolean
-          description: 是否为消耗型商品
+          description: 是否为消耗型商品购买
     ErrorResponse:
       type: object
       properties:
@@ -2218,7 +2264,19 @@ components:
           description: 购买类型
         store:
           type: string
-          description: 发生购买的商店。常见值包括 `app_store`、`play_store`、`stripe`、`paddle` 或任意自定义商店标识符
+          description: |
+            发生购买的商店：
+
+            - App Store: `app_store`
+            - Google Play: `play_store`
+            - Stripe: `stripe`
+            - Paddle: `paddle`
+            - FunnelFox Billing: `funnelfox-billing`
+            - 自定义商店：其商店 ID
+
+            Adapty 也会将通过 `funnelfox_billing` 或 `billing` 发送的购买保存为 `funnelfox-billing`，因此其 `store_product_id` 也需要包含价格 ID。请勿将这两个值用作自定义商店的商店 ID。
+
+            对于 Stripe、Paddle、FunnelFox Billing 及自定义商店，Adapty 将从您在 `price` 中发送的金额中扣除手续费和税费。若未提供 `price.fee_amount`，则扣除该商店的[默认手续费](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores)。对于 App Store 和 Google Play，Adapty 将依据商店佣金规则并估算税费。`adapty` 保留用于无需购买即授予访问等级的场景，例如通过"授予访问等级"请求。
         environment:
           type: string
           enum:
@@ -2228,11 +2286,11 @@ components:
           description: 发生购买的环境
         store_product_id:
           type: string
-          description: 商店中的产品 ID
+          description: 商店中的产品 ID。对于 FunnelFox Billing，请将 FunnelFox 产品 ID 和价格 ID 以冒号连接，格式为 `<FunnelFox product ID>:<FunnelFox price ID>`。若值中不包含两个 ID，或包含超过一个冒号，请求将以 `funnelfox_billing_price_id_error` 错误失败。
         store_transaction_id:
           type: string
           maxLength: 50
-          description: 商店中的交易 ID。最多 50 个字符。PayPal 及某些自定义商店的交易 ID 可能超过此限制——请在提交前对值进行截断或哈希处理，否则请求将失败。
+          description: 商店中的交易 ID。最多 50 个字符。PayPal 及部分自定义商店的交易 ID 可能超过此长度——请在提交前对值进行截断或哈希处理，否则请求将失败。
         store_original_transaction_id:
           type: string
           description: 商店中的原始交易 ID
@@ -2257,7 +2315,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: 退款发生的时间
+          description: 购买被退款的时间
         cancellation_reason:
           type: string
           enum:
@@ -2293,21 +2351,33 @@ components:
           description: 购买类型
         store:
           type: string
-          description: 发生购买的商店。常见值包括 `app_store`、`play_store`、`stripe`、`paddle` 或任意自定义商店标识符
+          description: |
+            购买发生的商店：
+
+            - App Store: `app_store`
+            - Google Play: `play_store`
+            - Stripe: `stripe`
+            - Paddle: `paddle`
+            - FunnelFox Billing: `funnelfox-billing`
+            - 自定义商店：其商店 ID
+
+            Adapty 也会将通过 `funnelfox_billing` 或 `billing` 发送的购买记录保存在 `funnelfox-billing` 下，因此其 `store_product_id` 需要同时包含价格 ID。请勿将这两个值用作自定义商店的商店 ID。
+
+            对于 Stripe、Paddle、FunnelFox Billing 以及自定义商店，Adapty 会从您在 `price` 中发送的金额里扣除手续费和税费。若未提供 `price.fee_amount`，则按商店的[默认手续费](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores)扣除。对于 App Store 和 Google Play，Adapty 应用商店的佣金规则并估算税费。`adapty` 保留用于无需购买即可授予访问等级的情况，例如通过"授予访问等级"请求。
         environment:
           type: string
           enum:
             - Production
             - Sandbox
           default: Production
-          description: 发生购买的环境
+          description: 购买发生的环境
         store_product_id:
           type: string
-          description: 商店中的产品 ID
+          description: 商店中的产品 ID。对于 FunnelFox Billing，请将 FunnelFox 产品 ID 和价格 ID 以冒号连接，格式为 `<FunnelFox product ID>:<FunnelFox price ID>`。若值中不包含两个 ID，或包含超过一个冒号，将返回 `funnelfox_billing_price_id_error` 错误。
         store_transaction_id:
           type: string
           maxLength: 50
-          description: 商店中的交易 ID。最多 50 个字符。PayPal 及部分自定义商店的交易 ID 可能超出此限制——提交前请对值进行截断或哈希处理，否则请求将失败。
+          description: 商店中的交易 ID，最多 50 个字符。PayPal 及某些自定义商店的交易 ID 可能超过此长度——提交前请对值进行截断或哈希处理，否则请求将失败。
         store_original_transaction_id:
           type: string
           description: 商店中的原始交易 ID
@@ -2358,12 +2428,12 @@ components:
           description: 订阅到期的时间
         renew_status:
           type: boolean
-          description: 订阅是否将自动续期
+          description: 订阅是否将自动续订
         renew_status_changed_at:
           type: string
           format: date-time
           nullable: true
-          description: 续期状态变更的时间
+          description: 续订状态变更的时间
         billing_issue_detected_at:
           type: string
           format: date-time
@@ -2397,7 +2467,29 @@ components:
         value:
           type: number
           format: float
-          description: 价格值
+          description: 价格金额
+        fee_amount:
+          type: number
+          format: float
+          minimum: 0
+          nullable: true
+          description: |
+            商店或支付服务商从 `value` 中收取的手续费。请以与 `value` 相同的货币发送手续费金额。例如，对 EUR 10.00 收取 5% 手续费，则发送 `0.50`。对于 Stripe、Paddle、FunnelFox Billing 和自定义商店，Adapty 会从 `value` 中扣除手续费以计算收益。如需上报手续费、税费或两者，请在每笔交易的首次请求中发送，并在后续更新、退款和重试时重复发送。
+
+            Adapty 会存储某笔交易首次请求中的手续费和税费。若后续请求使用相同的 `store_transaction_id`，且其 `value` 和 `currency` 与已存储的价格一致，则无法新增或修改手续费和税费。若后续请求的 `value` 或 `currency` 不同，则会用该请求所发送的金额替换已存储的手续费和税费；若该请求省略了某个金额，Adapty 会将其重置为默认值：默认手续费或无税费。每次续订时，请发送新的 `store_transaction_id` 以及该次付款对应的手续费和税费。
+
+            若首次请求未提供 Stripe、Paddle、FunnelFox Billing 或自定义商店的 `fee_amount`，Adapty 将扣除[默认手续费](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores)。若未提供 `tax_amount`，Adapty 不扣除任何税费。对于上述商店，`fee_amount` 为 `0` 表示 Adapty 将 `value` 的全部金额计为收益。
+
+            当 `store` 为 `app_store` 或 `play_store` 时，Adapty 不使用上述两个参数，而是应用相应商店的佣金和税费规则。但 Adapty 仍会对两者进行验证，因此无效金额会导致请求失败。
+        tax_amount:
+          type: number
+          format: float
+          minimum: 0
+          nullable: true
+          description: |
+            包含在 `value` 中的税费。对于 Stripe、Paddle、FunnelFox Billing 和自定义商店，Adapty 会从收益中扣除上报的税费以计算净收入。对于 App Store 和 Google Play，Adapty 会验证两个金额，但自行估算税费。
+
+            `value` 必须包含税费。若您的支付服务商在价格之外额外收取税费，请将客户实际支付的总金额作为 `value` 发送。对于付费购买，`fee_amount` 与 `tax_amount` 之和必须小于 `value`；未填写的金额在求和时计为 `0`。当 `value` 为 `0`（如免费试用期）时，所发送的金额必须为 `0`。
       required:
         - country
         - currency
@@ -2412,7 +2504,8 @@ components:
             - promotional
             - offer_code
             - win_back
-          description: 优惠类别
+            - retention
+          description: 优惠类别。响应仅返回 `introductory` 或 `promotional`，其他类别带有 ID 的优惠将作为 `promotional` 返回。
         type:
           type: string
           enum:
@@ -2423,7 +2516,7 @@ components:
         id:
           type: string
           nullable: true
-          description: 优惠 ID
+          description: 优惠 ID。除 `introductory` 类别外，所有类别均必填。
       required:
         - category
         - type
@@ -3287,7 +3380,7 @@ components:
           additionalProperties:
             type: string
           description: |
-            随交易一起存储的可选键值对。最多 5 个键。每个键需匹配 `^[a-z0-9_]{1,30}$`，每个值最多 200 个字符。
+            与交易一同存储的可选键值对。最多 5 个键。每个键须匹配 `^[a-z0-9_]{1,30}$`，每个值最多 200 个字符。
         operation:
           type: string
           enum:
@@ -3302,34 +3395,38 @@ components:
             - migration
             - adjustment
           description: |
-            交易的类型。大多数集成只需要四个值：`spend`、`spend_reversal`、`reward`、`reward_reversal`。如果省略，交易将被保存并以 `operation: null` 返回。
+            交易的业务含义。大多数集成只需用到四个值：`spend`、`spend_reversal`、`reward`、`reward_reversal`。若省略，交易将被保存并以 `operation: null` 返回。
 
 
-            各值含义：`top_up` — 因购买、订阅或试用而充入的货币；`refund` — 因退款而扣回的货币；`spend` — 用于功能或内容消耗的货币；`spend_reversal` — 因操作失败（如生成失败）而退回的货币；`reward` — 奖励、赠送或客服补偿；`reward_reversal` — 被收回的奖励；`exchange` — 在一笔交易中进行的货币兑换，items 中含有符号相反的条目；`expiry` — 已过期的货币；`migration` — 从您自有系统迁移的余额；`adjustment` — 应用内经济体系之外的技术性余额修正。
+            各值说明：`top_up` — 因购买、订阅或试用而充入的虚拟货币；`refund` — 因退款而扣回的虚拟货币；`spend` — 用于购买功能或内容所花费的虚拟货币；`spend_reversal` — 因操作失败（如生成失败）而退还的虚拟货币；`reward` — 奖励、赠送或客服补偿；`reward_reversal` — 收回已发放的奖励；`exchange` — 在同一交易中进行货币兑换，items 中含有正负两种符号；`expiry` — 已过期的虚拟货币；`migration` — 从您自有系统迁移的余额；`adjustment` — 应用内经济体系之外的技术性余额修正。
         feature:
           type: string
           description: |
-            货币被消耗或发放的用途。一个单词，可选带一个点分子类型，必须匹配 `^[a-zA-Z0-9_]{1,32}(\.[a-zA-Z0-9_]{1,32})?$`。按原样存储，区分大小写。请勿编码价格、等级、版本或实验变体。示例：`power_up.extra_life`。
+            虚拟货币的消耗用途或发放原因。一个单词，可选带一个点号分隔的子类型：须匹配 `^[a-zA-Z0-9_]{1,32}(\.[a-zA-Z0-9_]{1,32})?$`。按原样存储，区分大小写。不要在此编码价格、等级、版本或实验变体。示例：`power_up.extra_life`。
         customer_placement_id:
           type: string
           description: |
-            应用中发生该操作的页面或版位的 ID。这是您自己的 ID，而非 Adapty 版位 ID。必须匹配 `^[a-zA-Z0-9_.-]{1,128}$`。按原样存储。示例：`onboarding-step-3`。
+            应用内发生该操作的屏幕或版位的 ID。此为您自己的 ID，而非 Adapty 版位 ID。须匹配 `^[a-zA-Z0-9_.-]{1,128}$`。按原样存储。示例：`onboarding-step-3`。
         reference_id:
           type: string
           description: |
-            您系统中关联对象的 ID，例如某次生成、奖励或支持工单。1–128 个字符；包含控制字符、BIDI 字符或零宽字符将被拒绝。请勿在此存储个人数据。示例：`ticket_48213`。
+            您系统中相关对象的 ID，例如某次生成任务、某项奖励或某个支持工单。1–128 个字符；控制字符、BIDI 字符及零宽字符将被拒绝。请勿在此存储个人数据。示例：`ticket_48213`。
         is_sandbox:
           type: boolean
           default: false
-          description: 在测试时发放货币时设置为 `true`。
+          description: 在测试期间发放虚拟货币时，请设置为 `true`。
         store:
           type: string
           description: |
-            该交易所关联购买的商店：`app_store`、`play_store`、`stripe`、`paddle`，或在应用中配置的自定义商店 ID。最多 30 个字符。如果该购买在商店中发生退款，通过此引用充入的货币将被扣回。请与 `store_transaction_id` 一同发送。
+            该交易所对应购买行为的商店：`app_store`、`play_store`、`stripe`、`paddle`、`funnelfox-billing`，或在应用中配置的自定义商店 ID。最多 30 个字符。需与 `store_transaction_id` 一同传入。
+
+            仅 Set transaction 接受 `billing` 和 `funnelfox_billing` 作为 `funnelfox-billing` 的别名。
+
+            当 App Store、Google Play、Stripe、Paddle 或 FunnelFox Billing 对某笔购买进行全额退款时，Adapty 将收回您的后端为该购买向用户发放的虚拟货币。Adapty 通过用户画像和 `store_transaction_id` 匹配对应的虚拟货币记录，且仅收回用户尚未消耗的部分。对于自定义商店的退款，您的后端需自行处理虚拟货币的收回。
         store_transaction_id:
           type: string
           description: |
-            该购买的商店交易 ID。最多 50 个字符。仅作为引用使用：Adapty 不会验证其是否存在或唯一。请与 `store` 一同发送。
+            该购买行为的商店交易 ID。最多 50 个字符。此字段仅作为参考：Adapty 不会验证其是否存在或唯一。需与 `store` 一同传入。
       required:
         - items
     VirtualCurrencyBalanceAdjustment:
@@ -3378,12 +3475,13 @@ components:
           type: integer
           format: int32
           minimum: 0
-          description: 总余额，包含当前处于冻结状态的金额。
+          maximum: 2147483647
+          description: 总余额，包含当前持有的金额。范围为 0 至 2147483647。
         held:
           type: integer
           format: int32
           minimum: 0
-          description: 所有有效冻结金额的总和（即已预留金额）。目前始终为 0。
+          description: 所有有效持有金额的总和（已预留金额）。当前始终为 0。
         available:
           type: integer
           format: int32
@@ -3422,17 +3520,18 @@ components:
           type: integer
           format: int32
           minimum: 0
-          description: 总余额，包含当前持有中的金额。
+          maximum: 2147483647
+          description: 总余额，包含当前持有的金额。范围为 0 至 2147483647。
         held:
           type: integer
           format: int32
           minimum: 0
-          description: 所有有效持有的总和（预留金额）。当前始终为 0。
+          description: 所有有效持有（已预留金额）的总和。当前始终为 0。
         available:
           type: integer
           format: int32
           minimum: 0
-          description: 可用于消费的余额，计算方式为 `balance` 减去 `held` 再减去 `expiry.expired`。
+          description: 可用余额，计算方式为 `balance` 减去 `held` 再减去 `expiry.expired`。
         expiry:
           $ref: '#/components/schemas/VirtualCurrencyBalanceExpiry'
       required:
@@ -3587,12 +3686,13 @@ components:
         amount:
           type: integer
           format: int32
-          description: 应用于余额的带符号变动量。正值为充值，负值为扣除。
+          description: 应用于余额的有符号变动量。正值为入账，负值为出账。
         balance_after:
           type: integer
           format: int32
           minimum: 0
-          description: 本次交易应用后的货币余额。
+          maximum: 2147483647
+          description: 本次交易应用后的货币余额。范围为 0 至 2147483647。
       required:
         - currency_code
         - amount

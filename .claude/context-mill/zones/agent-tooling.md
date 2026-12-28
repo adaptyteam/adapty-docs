@@ -11,14 +11,34 @@ Adapty's tooling for coding agents and AI-assisted development: the SDK integrat
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| App settings > General | released | `general` | adapty-cursor, adapty-cursor-android, adapty-cursor-capacitor, adapty-cursor-flutter (+4) | ab-tests, ads-manager, analytics, app-and-account-settings (+12) | 11 |
+| App settings > Google Play | released | `android-settings` | adapty-cursor-android, adapty-cursor-capacitor, adapty-cursor-flutter, adapty-cursor-kmp (+3) | app-and-account-settings, getting-started, google-platform, integrations (+1) | 4 |
+| App settings > App Store | released | `ios-settings` | adapty-cursor, adapty-cursor-capacitor, adapty-cursor-flutter, adapty-cursor-kmp (+2) | app-and-account-settings, apple-platform, getting-started, integrations (+4) | 10 |
+| Flows & Paywalls > Flow & Paywall builder | released | `adapty-flow-builder` | flow-generator-skill, migrate-placements-skill | ab-tests, flow-logic, getting-started | 11 |
+| AI Growth Advisor | released | `autopilot` | manage-adapty-with-ai | ai-advisory, getting-started | 3 |
+| Flow & Paywall Builder > Save and publish | builder | — | flow-generator-skill | flow-design, flow-logic | 0 |
+| Integrations > Webhook | released | `webhook` | handle-webhooks-with-ai | integrations | 4 |
+| Products > Virtual currency | released | `virtual-currencies` | developer-cli-virtual-currencies | products-and-offers, sdk-users-access | 1 |
+| Refund Saver | released | `refund-saver` | refund-saver-skill | apple-platform, sdk-users-access | 2 |
+
+The dashboard links into this zone's articles 3 times.
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 Unusual for this corpus: half of what this zone asserts is owned by two Adapty repos that
 `sources.md` does not list, and a further slice is owned by nobody we can commit to.
 
 - **The CLI — `adapty-cli` (`https://github.com/adaptyteam/adapty-cli`), `origin/main`. Not in
-  `sources.md`.** Command surface is one oclif command per file under `src/commands/<topic>/<verb>.ts`;
-  the topic list is the `oclif.topics` block in `package.json`. There is **no committed manifest** —
+  `sources.md`.** Command surface is one oclif command per file under `src/commands/<topic>/<verb>.ts`.
+  Updated 2026-12-22: most files under `src/commands/` (169 of 262) only re-export the implementation in
+  `src/cli/commands/`; flags are there, table output is in `src/cli/views/`.
+  The topic list is the `oclif.topics` block in `package.json`. There is **no committed manifest** —
   `prepack` runs `oclif manifest && oclif readme` and `postpack` deletes `oclif.manifest.json` — so the
   flag definitions in the TypeScript are the only checked-in truth, and both the repo's `README.md` and
   `skills/adapty-cli/references/cli-commands.md` are restatements of it that can drift. Auth flow is
@@ -145,6 +165,12 @@ on one side, a non-deterministic agent on the other.
   Anthropic-owned labels are reader-reported, and every other client gets one generic line, not a
   walkthrough. So Claude's UI has three articles in its blast radius: `developer-cli-cowork`,
   `manage-adapty-with-ai`, `adapty-mcp`.
+  **ChatGPT is the third exception (2026-12-23):** the Adapty plugin is an official listing in
+  ChatGPT's **Plugins** directory that bundles the skills and the MCP server (`mcp.adapty.io`, US only),
+  so both articles' ChatGPT tabs give the listing link, **Connect**, and the sign-in — three steps, no
+  screenshots. The listing page itself is the source for what the plugin bundles; Adapty Mail is not in
+  it and stays on `mail-mcp`'s custom-connector steps. OpenAI-owned labels (**Plugins**, **Connect**,
+  the disconnect control) are read from the logged-out listing and are unverified past it.
 - **A skill article never lists the agent's connection to Adapty as a prerequisite.** Not the plugin,
   the MCP server, a connector, sign-in, or the CLI: the install snippet adds the plugin, the plugin adds
   the MCP server, and the skill sets up the CLI. Older skill articles still carry an "An AI tool
@@ -185,7 +211,7 @@ on one side, a non-deterministic agent on the other.
 <!-- mill:auto:roster -->
 | id | role | audience | sections | sidebars |
 |---|---|---|---|---|
-| ab-tests-skill | how-to | dev | 9 | tutorial |
+| ab-tests-skill | how-to | dev | 8 | tutorial |
 | adapty-cursor | — | dev | 15 | ios |
 | adapty-cursor-android | — | dev | 15 | android |
 | adapty-cursor-capacitor | — | dev | 15 | capacitor |
@@ -193,7 +219,7 @@ on one side, a non-deterministic agent on the other.
 | adapty-cursor-kmp | — | dev | 15 | kmp |
 | adapty-cursor-react-native | — | dev | 15 | react-native |
 | adapty-cursor-unity | — | dev | 15 | unity |
-| adapty-mcp | how-to | dev | 8 | tutorial |
+| adapty-mcp | how-to | dev | 9 | tutorial |
 | adapty-sdk-integration-skill | — | dev | 0 | ios |
 | adapty-sdk-integration-skill-android | — | dev | 0 | android |
 | adapty-sdk-integration-skill-capacitor | — | dev | 0 | capacitor |
@@ -202,31 +228,32 @@ on one side, a non-deterministic agent on the other.
 | adapty-sdk-integration-skill-react-native | — | dev | 0 | react-native |
 | adapty-sdk-integration-skill-unity | — | dev | 0 | unity |
 | developer-cli | entry | dev | 0 | api |
-| developer-cli-ab-tests | reference | dev | 25 | api |
-| developer-cli-ads-manager | entry | dev | 17 | api |
-| developer-cli-ads-manager-reference | — | dev | 61 | api |
+| developer-cli-ab-tests | reference | dev | 27 | api |
+| developer-cli-ads-manager | entry | dev | 24 | api |
+| developer-cli-ads-manager-reference | — | dev | 93 | api |
 | developer-cli-ads-manager-skill | — | dev | 10 | api |
 | developer-cli-analytics | entry | dev | 17 | api |
-| developer-cli-apps | reference | dev | 11 | api |
-| developer-cli-authentication | — | dev | 9 | api |
+| developer-cli-apps | reference | dev | 12 | api |
+| developer-cli-authentication | — | dev | 10 | api |
 | developer-cli-cowork | how-to | dev | 6 | api |
 | developer-cli-fallbacks | reference | dev | 1 | api |
-| developer-cli-flows | reference | dev | 37 | api |
+| developer-cli-flows | reference | dev | 61 | api |
 | developer-cli-migrations | reference | dev | 11 | api |
-| developer-cli-paywalls | reference | dev | 11 | api |
-| developer-cli-placements | reference | dev | 14 | api |
-| developer-cli-products | reference | dev | 11 | api |
+| developer-cli-paywalls | reference | dev | 13 | api |
+| developer-cli-placements | reference | dev | 16 | api |
+| developer-cli-products | reference | dev | 23 | api |
+| developer-cli-profiles | reference | dev | 16 | api |
 | developer-cli-quickstart | — | dev | 10 | api |
-| developer-cli-reference | — | dev | 5 | api |
+| developer-cli-reference | — | dev | 7 | api |
 | developer-cli-refund-saver | reference | dev | 11 | api |
-| developer-cli-retention-messaging | reference | dev | 29 | api |
+| developer-cli-retention-messaging | reference | dev | 36 | api |
 | developer-cli-virtual-currencies | reference | dev | 28 | api |
 | export-analytics-with-ai | — | dev | 13 | tutorial |
 | flow-agent-skills | entry | dev | 0 | tutorial |
 | flow-audit-skill | — | dev | 7 | tutorial |
-| flow-generator-skill | — | dev | 18 | tutorial |
+| flow-generator-skill | — | dev | 19 | tutorial |
 | handle-webhooks-with-ai | — | dev | 7 | tutorial |
-| manage-adapty-with-ai | entry | dev | 20 | tutorial |
+| manage-adapty-with-ai | entry | dev | 22 | tutorial |
 | migrate-placements-skill | — | dev | 10 | tutorial |
 | refund-saver-skill | how-to | dev | 8 | tutorial |
 | server-side-api-with-ai | — | dev | 5 | tutorial |
@@ -258,6 +285,10 @@ on one side, a non-deterministic agent on the other.
     heading string**, so a renamed heading breaks its entry point silently.
   - A flows or placements command in `developer-cli-flows` / `developer-cli-placements` / `developer-cli-quickstart` →
     `flow-generator/references/placements.md` and `migrate-placements/references/api-surface.md`.
+  - A change to `flows renders` in `developer-cli-flows`, or to the three MCP render tools → the device check in
+    `flow-generator/SKILL.md`, and the reverse: `flow-generator-skill` describes that check (2026-12-23). What a render
+    can't show has one owner, `paywall-device-compatibility-preview#test-what-a-device-render-cant-show`
+    (`flow-logic`); `developer-cli-flows` links to it.
   - `adapty fallbacks get` in `developer-cli-fallbacks` → `adapty-integration/references/fallbacks.md`,
     which downloads the file at the closing review. The tip in `fallback-flows` and
     `local-fallback-paywalls`, and the `FallbackPaywallIntroduction` reusable on the seven
@@ -300,7 +331,8 @@ Corpus-wide synonyms live in `aliases.md` and are not repeated here.
 | "give my agent the docs", "llms.txt", "Copy for LLM", "context window too small" | `manage-adapty-with-ai` for the overview, `adapty-cursor*` ("Plain text doc index files") for the detail: per-platform subsets (`ios-llms.txt`) exist specifically to save tokens vs `llms-full.txt`, and ChatGPT needs `llms.txt` downloaded and uploaded as a file rather than linked. |
 | "ChatGPT/claude.ai can't fetch my numbers", "the model made the metrics up" | `export-analytics-with-ai`. **Corrected 2026-10-30:** a chat product can read the numbers once the Adapty MCP server is connected (`adapty-mcp`; the server has `analytics_*` tools). The growth-advisor skill still prefers the CLI, because its audit reads run through the CLI; the article now says so instead of "chat tools can't reach your account". |
 | "what should I test next", "audit my app", "why did revenue drop", "ask AI about my revenue" | `export-analytics-with-ai`, which since 2026-10-22 documents the `growth-advisor` skill: it reads `adapty analytics` with the CLI logged in and returns hypotheses grouped by placement. **Corrected 2026-11-10** (adapty-skills `plugin/skills/growth-advisor` at b19708b): it now does pricing — reads `product-prices list`, places prices against the State of In-App Subscriptions price index, suggests price hypotheses (raises only in Tier-1) and runs them on a product copy; it also reads past A/B tests and their results (`ab-tests metrics`), grades conversions, renewals and refunds against market grids, reads a flow's funnel, works over MCP, and answers without an Adapty account from a store link, code or screens. The article covers all of these; `adapty product-prices` has no CLI reference page yet (grep of `src/content/docs` for "product-prices", 2026-11-10: only `InvalidProductIdentifiers*` hits). Raw commands, flags, the rate limit and `--csv` are `developer-cli-analytics`. **Corrected 2026-11-26:** the limit is 25 requests per 10 seconds per app for each analytics command (was 2 per second), still 360 per minute for all callers (`adapty-cli` `docs/agent/analytics.md` and `README.md`; `adaptyteam/adapty-skills` ee91ef6 changed growth-advisor's pacing to match). The Export Analytics API keeps its 2 requests per second per app in `export-analytics-api-authorization`: the two APIs share the 360-per-minute shape but not counters, and only the CLI side changed (backend code on the production branch, 2026-11-26); a server-side or scheduled job with no browser login still belongs on the Export Analytics API (`export-analytics-api`). |
-| "automate account setup", "configure Adapty without the dashboard", "scripted app/product creation" | `developer-cli-quickstart`. One boundary matters more than the commands: connecting App Store Connect / Google Play still requires the dashboard. Segments are no longer read-only: `segments create`/`update` take `--filter field:OPERATOR:value` and `update` replaces the whole segment; segments from Apple Ads entities go through `asa segments create` in `developer-cli-ads-manager-reference` (adapty-cli PR #48, `feat/segments-write`, 2026-10-12; needs the backend release that opens segment writes on the Developer API, which answers 405 before it). |
+| "automate account setup", "configure Adapty without the dashboard", "scripted app/product creation" | `developer-cli-quickstart`. Store connection is no longer dashboard-only (2026-12-01): the keys are still made in App Store Connect and Google Cloud, but `adapty stores` (`developer-cli-stores`) writes them to Adapty. **Corrected 2026-12-07:** store connection is CLI or dashboard only; the MCP server has no store tools and takes no store key. Segments are no longer read-only: `segments create`/`update` take `--filter field:OPERATOR:value` and `update` replaces the whole segment; segments from Apple Ads entities go through `asa segments create` in `developer-cli-ads-manager-reference` (adapty-cli PR #48, `feat/segments-write`, 2026-10-12; needs the backend release that opens segment writes on the Developer API, which answers 405 before it). |
+| "push a product to the App Store from the terminal", "create the IAP with the CLI", "change prices by country from the CLI", "bulk price update script" | `developer-cli-products`: `products push` (with `product-groups` for the App Store subscription group) and `product-prices` (`list --csv` prints the columns of the **Download** file in the dashboard; `set --file` previews and asks before it saves). A push needs a USD price (`--price-usd` on `products create` or `products update`), the store connected to Adapty (for the App Store, with the App Store Connect API key), and for the App Store a review screenshot. The first App Store product of an app still needs a manual review submission. The dashboard routes (`create-product`, `edit-product`) link here (CLI source, 2026-12-16). |
 | "flow metrics from the terminal", "paywall metrics from the terminal", "export the flow tree to CSV", "placement metrics via CLI", "my agent can't see flow conversions" | `developer-cli-flows` (`flows metrics list/values/get`), `developer-cli-paywalls` (`paywalls metrics list/values/get`, v0.16.0) and `developer-cli-placements` (`placements metrics list/values/get`, `--type flow` or `--type paywall` required). Not `developer-cli-analytics`: that topic reads the Analytics charts, these read the per-flow, per-paywall and per-placement metrics pages. Flow and flow placement metrics: adapty-cli PR #58, released in v0.15.0 (2026-10-29). A paywall `get` needs a period, a paywall placement's lifetime row has no views, and a paywall test's arm numbers come from `--based-on paywall`. Two traps: `flows metrics get` requires both `--based-on` and `--date-type` (exit 2 without either), and a flow placement takes `--date-from`/`--date-to`/`--date-type` only all together — neither is lifetime, a range without `--date-type` is the server's 400 (exit 4). |
 | "swap a paywall across placements", "`--paywall-id` deprecated warning", "segment routing disappeared" | `developer-cli-placements`. `--paywall-id` rewrites the placement's whole `audiences` array and silently drops segment-specific entries; the safe path is read with `placements get --json`, edit, write back with `--audiences`. |
 | "the CLI doesn't work in Cowork", "Claude can't reach adapty.io", "network error installing the CLI", "it keeps asking me to log in again", "the authorization code expired" | `developer-cli-cowork`, and the causes are what make the lookup land: the sandbox blocks non-allowlisted domains and needs **both** `adapty.io` and `*.adapty.io` (a wildcard doesn't cover the apex); settings apply only when a task starts, so a mid-conversation change does nothing until a new task; every task starts on a clean machine, so reinstall-and-login each session is by design, not a bug; and the device code dies after ~15 minutes — the fix is a fresh link, never retyping the old one. |
@@ -311,6 +343,76 @@ Corpus-wide synonyms live in `aliases.md` and are not repeated here.
 | "the agent installed the wrong SDK version" | `adapty-cursor-capacitor` is the only variant that **warns** about this, not the only one exposed to it — corrected 2026-08-11. Capacitor's documented API is the v4 pre-release while an LLM left to itself installs the latest stable 3.x, and the guide says to pin the exact beta. KMP and Unity are v4-beta-only too (`platforms.md`), yet `adapty-cursor-kmp` and `adapty-cursor-unity` contain zero occurrences of `beta` or `4.0.0` — and KMP is worse, because Gradle cannot resolve a pre-release through a version range at all. Treat the silence in those two as a documentation gap, not as evidence the hazard is absent. |
 
 ## Gaps and misses
+
+- **2026-12-25, FunnelFox Billing in `developer-cli-products` and `developer-cli-quickstart` (autolog):** written from
+  the CLI feature branch (uncommitted at writing: `src/cli/commands/products/create.ts`,
+  `src/cli/commands/products/store-products/upsert.ts` and `src/sdk/adapty/products/create.ts` in `adapty-cli`) and the
+  backend code of the same change, before their release. The docs commit for these two pages is apart from the rest of
+  the FunnelFox Billing docs, so it can wait for the CLI release; verify the two flag names against the merged
+  `create.ts` before the pages go live. What the pages carry: `products create` takes `--funnelfox-billing-product-id`
+  and `--funnelfox-billing-price-id`, both or neither, like the Stripe and Paddle pairs; `store-products upsert` takes
+  `{"store": "funnelfox-billing", "product_id": …, "price_id": …}`, and Adapty refuses a FunnelFox Billing store product
+  without `price_id` with 400 `funnelfox_billing_price_id_required` (backend code, released 2026-12-25). The IDs are
+  FunnelFox's own product ID and price ID, and the pages link `funnelfox#how-the-integration-works` for where to find
+  them (see **web-payments**). Not on the pages: `store-products list` returns FunnelFox Billing items with
+  `product_id` and `price_id`, as for Paddle, and `products get` shows `vendor_products["funnelfox-billing"]` with
+  `product_id` and `base_plan_id` (the price ID); the page describes neither shape for Paddle either. A FunnelFox Billing
+  item with a null `price_id` (stored before FunnelFox Billing became a built-in store) isn't a valid upsert body until it
+  gets one; the release move gave every such product a price or `unknown`, so the page's "a list item is a valid file"
+  stays unqualified.
+- **2026-12-25, `flows answers` and the funnel's answer flags (autolog):** `developer-cli-flows` documents
+  `flows answers catalog`, `flows answers get`, and `--answer` / `--split-by-answer` of `flows funnel get`, from the
+  merged command files, views and hints of `adapty-cli` and read-only runs against production. The page names 0.56.0 as
+  their minimum CLI version. The sample tables are real output for one test flow, with the flow ID replaced.
+  Facts to keep: Adapty refuses a fact key whose question the version doesn't have (neither in its catalog nor answered
+  in it), a question that isn't counted in the version, and a split by a Number picker; it doesn't check answer values,
+  so an unknown value matches nobody without an error. A question keeps its key across versions until its
+  ID changes: the Group ID of a choice or toggle question, the Element ID of a Number picker. While collection is off,
+  `flow_collection_off` hides every other reason of a question. `flows answers get`
+  has no `--csv`; the funnel's `--csv` can't go with `--split-by-answer`. A Number picker question can filter (the
+  dashboard's filter can't). `Share (all)` is the share without the answer filters.
+  `adapty-mcp` has a **Flow analytics** row for the metrics, funnel and answers tools, from the released server's code.
+  Not run: a version without a catalog, `--filter`, `--timezone`, and turning on collection through a draft file.
+- **2026-12-23, `adapty profiles` topic page `developer-cli-profiles` (autolog):** written from the accepted feature
+  spec and the code of the backend, CLI and MCP branches before their release, so verify the flag names against the
+  merged `src/cli/commands/profiles/` in `adapty-cli`, and the tool names and inputs against the live MCP tool list,
+  before the page goes live. What the page carries: three reads only (`profiles search`, `profiles list`,
+  `profiles get`; MCP `profiles_search`, `profiles_list`, `profiles_get`). The answer gives `ip_country` and
+  `store_country` as ISO 3166-1 alpha-2 codes, unlike the dashboard, which shows country names. Personal data is
+  `null` unless `--show-personal-data` / `show_personal_data`, with no marker of a hidden value; custom attributes and
+  attribution are never hidden. An unknown or lowercase country code is refused (`invalid_value`), unlike the
+  dashboard filter, which drops it. Known server defect, documented as a prescription: with a country filter, the list
+  count and page count are those of all profiles of the app, so a reader pages until an empty page with count 0. When the server
+  fixes the count, remove the warning in "List profiles" and the matching sentence of the `profiles_list` tool. The
+  subscription has no product ID (`name` names the product). Rate limits per app: detail 10 per 10 s (both address
+  forms share it), list and search 25 per 10 s each; the CLI retries a 429 up to 3 attempts, the MCP tools don't.
+  Ripple: the `adapty-mcp` capability table row "Profiles", the `profiles-crm` tip, the `developer-cli-reference`
+  topic row, and the `developer-cli` hub list.
+- **2026-12-23, `adapty flows renders capacity|create|get` (`developer-cli-flows`), from `adapty-cli` 0.54.0 source
+  (first in 0.53.0), backend code and live runs:**
+  - `create` makes the iOS and the Android render together. An unknown `--locale` renders the default language with no
+    warning. `--config-file` takes the output of `flows config get --json`, not of `flows draft get`.
+  - `create` answers 422 when Adapty can't convert the flow. The reason can be on another screen.
+  - 429 has two causes: a limit, or a renderer that refuses because a platform is offline. The text output prints the
+    message, not the number. A 429 made no render; after a 5xx or a lost connection, the render may exist.
+  - `get --wait` that runs out of time exits with 0 and `timed_out: true`. Exit code 4 means that the render failed or was
+    cancelled, or that an image didn't download. When one platform fails, the image of the other is still served.
+  - The docs state no limit numbers, because the renderer's limits change without a release.
+- **2026-12-23, the device check of the flow-generator skill (`flow-generator-skill`), from the public skill:** it
+  compares the web preview with the iOS and Android renders of screens it built or whose layout it changed. It runs
+  through a script, so it needs the CLI. The skill skips the check, and says so, when it can't render: a view-only
+  sign-in, a flow that isn't in Adapty yet, or an account without renders. The web preview uses the default locale
+  unless the user asks for another, shows `$0.00` or sample prices, and draws the short phone as an iPhone SE.
+  Unsettled: how often the skill repeats the check on one screen. Its own text can be read two ways, so the article
+  gives no number.
+- **2026-12-23, `validation` in the answer of `flows config update` (`developer-cli-flows`), from backend code and
+  `adapty-cli` 0.51.0:** the check runs after the write and never refuses it, and the exit code stays 0 whatever the result.
+  `valid` is `null` when `checked` is `false`, so a script must require `true`, not look for `false`. The text output drops
+  empty values, so `valid` is missing there; `--json` prints it. The answer lists 50 entries at most, issues first; `total`
+  is the count before that limit. `warnings` holds the `schema_` codes only. `flows config validate` returns the same
+  `schema_` warnings beside the settings that Adapty changes on publish, has no `checked` or `total`, and exits with 1 when
+  `valid` is `false`. The draft write (all layouts) returns no `validation`. Both commands check the shared data and the
+  default layout; only the draft check covers every layout and the products of the flow.
 
 - **2026-12-07, `probe_error` in the `developer-cli-retention-messaging` setup-status table (autolog):** written from the
   accepted feature spec and backend code before the backend release, so verify the field against the live Developer API
@@ -323,6 +425,66 @@ Corpus-wide synonyms live in `aliases.md` and are not repeated here.
   performance test and shows the saved test status. Ripple: the `retention-messaging` skill in `adaptyteam/adapty-skills`
   reads the same field in its setup step; the translated copies of the page follow through CI.
 
+- **2026-12-01, `adapty stores` topic page `developer-cli-stores`:** written from the accepted feature spec and the
+  adapty-cli feature branch before merge (`src/cli/commands/stores/`, `docs/agent/stores.md`), so verify the flags against
+  the merged commands before the page goes live. The CLI version that ships the topic is not known yet, so the page names
+  no version. Product decisions the page carries: a key comes only from a file or stdin, never a flag value (exit 2, the
+  value is never printed); each write asks first (exit 6 with no terminal unless `--yes`); a write over a stored key needs
+  a second yes that names the stored key ID, and with no terminal `--replace --yes`; a failed key verification saves
+  nothing of the write; the Google Play test message comes from Adapty, so it proves the topic-to-Adapty delivery, not the
+  Play Console setting. The test result window (five minutes, then `not_received`) is in the pages. Ripple:
+  `developer-cli-quickstart` (step 3 and the opening note now name the commands),
+  `app-store-connection-configuration` and `google-play-store-connection-configuration` (one pointer line each, as
+  `refund-saver` points at its commands). The store-connection skill in adaptyteam/adapty-skills has its page
+  `store-connection-skill` (the refund-saver-skill shape), written from the skill's feature branch before merge
+  (`plugin/skills/store-connection/SKILL.md` and its `references/app-store.md`, `references/google-play.md`); re-check it
+  when the skill merges. It is listed in `manage-adapty-with-ai` and in the tutorial sidebar after the SDK integration.
+  Review corrections, same day: the status `topic` is the topic of the Adapty push subscription, with
+  `topic_source` (`push_subscription`, or the fallback `adapty_created` that can be stale after `play-store topic`); the
+  App Store URL goes to both the Production and the Sandbox Server URL, Version 2, and the test proves Production only;
+  the Adapty Play test message is no proof of the Play Console setting, only its test button is. Ripple:
+  `retention-messaging-skill` and `refund-saver-skill` now point to `store-connection-skill`, with the dashboard as the
+  other way; the two store connection pages carry a `:::tip` as `refund-saver` does.
+  **2026-12-07, store connection is CLI only:** the product dropped the MCP store tools and the key upload link before
+  release, so `adapty-mcp` stays without a store row or tool table, and `developer-cli-stores` and `store-connection-skill`
+  say the stores connect with the CLI or in the dashboard. Added the same day: a `stores` command that refuses its input
+  never prints a typed value (also an argument before the flags, exit 2); the skill shows suggested deny rules for the
+  `.p8` files and the Google service account JSON before the first key step (a deny rule doesn't cover each shell
+  program), and after a saved and checked key it offers to delete or move the key file, only on the user's yes.
+  **Corrected the same day (code review r2):** the Claude Code examples are `Read(//**/*.p8)` and `Read(//**/AuthKey_*)`, not
+  `Read(**/*.p8)`: per code.claude.com/docs/en/permissions, a rule path with no `//` or `~/` matches only under the
+  current directory, and a key file usually sits in `~/Downloads`. A Read deny also covers recognized shell readers
+  (`cat`, `head`), not a program that opens the file itself. With the Claude Code sandbox on, Read deny rules are merged into the sandbox, so a
+  sandboxed `adapty` can't read the key either (code.claude.com/docs/en/sandboxing): the page sends that one write outside
+  the sandbox or to the user's terminal. The rules go in `~/.claude/settings.json`, as a committed project file would
+  name the Google key file. An unknown plain flag name is printed by the CLI (only its value is hidden), so the page
+  no longer says "not an unknown flag". **Added the same day:** the shared secret file is a key file too: the skill
+  asks the user to save it as `app-store-shared-secret.txt`, suggests `Read(//**/app-store-shared-secret*)` next to the
+  other rules, and offers to delete or move that file after the save. **Corrected the same day (code review r3):** the
+  Adapty Google Play test message also clears `play_console_topic` (backend status rule), so `developer-cli-stores`
+  ends the Google list with the Play Console test button and says that `next_step` can be `null` with no topic in
+  Play Console; the App Store list now sets the Apple App ID, which no `next_step` names; both pages link the App Store
+  forwarding section before the URL replace and the Google "Activate the account immediately" shortcut.
+  **Corrected 2026-12-08 (product round 3, the store routes behave as the dashboard does):** the status has no
+  `next_step` and no order (the order lives in the pages and the skill); the App Store Connect API key is saved with
+  no check with Apple, and `app-store check` has no result for it; a Google key is saved also when the topic can't be
+  created, the status shows `notifications.topic_created`, and `play-store create-topic` (the dashboard repeat create)
+  replaces `play-store topic`; no user topic, no `topic_source`, no `google_pubsub_permission_denied` code. Verify the command name against the merged CLI.
+  **Corrected 2026-12-10 (product round 6, the store writes go through the dashboard app save):** `connect-key` and
+  `notification-urls` are gone. The App Store Connect API key is a part of `app-store set`
+  (`--app-store-connect-key-file`, `--app-store-connect-issuer-id`, `--app-store-connect-key-id`), and `stores status`
+  gives both URLs (`notifications.url` of each store). An In-App Purchase key write also fills the promotional offers
+  key, unless the app has a promotional offers key with another key ID, which stays; a replace with a new key ID also
+  moves a promotional offers key that held the old In-App Purchase key to the new key (key rotation). The answer names
+  each setting in `written` (`saved` or `kept`, `key_id`, `same_key_as`). The CLI reads no status before a write: a
+  write over a stored key gets `store_key_already_set`, and the CLI turns it into its second question, or exit 6
+  `confirm_required` when nobody can answer (`--json`, a pipe, a key from stdin), so a script never sees exit 4 with
+  that code. The shared secret is 32 hexadecimal characters in either case. A failed `play-store create-topic` answers
+  `google_topic_create_failed` with Google's reason, and the status gives `access_url`, the Google Cloud link of a
+  failed create. Each save resets the roles of the topic, so the fix of `google_publish_forbidden` is the Pub/Sub
+  Admin role in the project, not a role on the topic. Both pages now link the RTDN section that keeps an own topic
+  (`enable-real-time-developer-notifications-rtdn#send-notifications-to-two-adapty-apps`), and the CLI page warns that
+  a Google key from another Cloud project makes a new topic. The skill article's CLI prerequisite moved to Limits.
 - **2026-11-26, balance correction in `developer-cli-virtual-currencies`, `virtual-currencies-skill`, `adapty-mcp` and
   `manage-adapty-with-ai` (autolog):** written from the accepted feature spec and backend code before the CLI release,
   so verify the flag names against the merged `src/cli/commands/virtual-currencies/profiles/transactions/create.ts` in

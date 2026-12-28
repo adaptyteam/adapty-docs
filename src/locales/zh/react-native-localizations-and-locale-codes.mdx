@@ -24,21 +24,21 @@ customSlug: /react-native-localizations-and-locale-codes
 
 按照优先级顺序，将用户语言传递给 [`createFlowView`](react-native-get-pb-paywalls#fetch-the-view-configuration) 的必填参数 `preferredLocales`，或传递给 [`AdaptyFlowView`](react-native-present-paywalls#react-component) 的 `params`。
 
-Adapty SDK 本身不会读取设备语言。如需按用户设置的顺序读取语言列表，请调用 [`react-native-localize`](https://github.com/zoontek/react-native-localize) 中的 `getLocales()`。
+Adapty SDK 不会自动读取设备语言。如需按用户设置的顺序获取语言列表，请在应用中编写一个函数，例如下面示例中的 `getDeviceLanguages`。
 
 ```typescript showLineNumbers
 
-const preferredLocales = getLocales().map((locale) => locale.languageTag);
+const preferredLocales = getDeviceLanguages(); // your function, e.g. ['pt-BR', 'en']
 
 const view = await createFlowView(flow, { preferredLocales });
 ```
 
 为了确定用户看到的本地化语言，SDK 会将 `preferredLocales` 和流程的语言列表传递给操作系统的核心库。在 iOS 上，系统通过 `Bundle.preferredLocalizations` 方法选择语言环境，其方式与 iOS 选择应用语言的方式相同。在 Android 7 及更高版本上，Android 资源系统负责选择语言环境，其方式与选择应用翻译的方式相同。两者遵循相同的规则，但结果可能有所不同：
 
-- SDK 会按顺序尝试用户的语言，并使用流程中第一个匹配的语言。
-- 带地区的语言也会匹配不带地区的语言或其文字变体：`de-AT` 匹配 `de`，`zh-TW` 匹配 `zh-hant`。中文是例外：`zh` 只匹配简体中文，不匹配 `zh-TW` 或 `zh-HK`。
-- 大小写和分隔符无关紧要：`pt_BR`、`pt-BR` 和 `pt-br` 匹配相同的语言区域。请按 `getLocales()` 返回的格式传入语言标签。
-- 传入空列表，或列表中没有任何语言与流程的语言区域匹配时，SDK 将使用默认语言区域。
+- SDK 会按顺序尝试用户的语言，并使用流程中支持的第一个语言。
+- 带地区的语言标签也能匹配不带地区的语言或其文字脚本：`de-AT` 匹配 `de`，`zh-TW` 匹配 `zh-hant`。中文是例外：`zh` 只匹配简体中文，不匹配 `zh-TW` 或 `zh-HK`。
+- 大小写和分隔符不影响匹配：`pt_BR`、`pt-BR` 和 `pt-br` 匹配同一语言环境。请直接传入 iOS 或 Android 返回的语言标签。
+- 传入空列表，或列表中没有任何语言与流程的语言环境匹配时，SDK 将使用默认语言环境。
 
 以下两种情况遵循其他规则：
 
@@ -49,19 +49,18 @@ const view = await createFlowView(flow, { preferredLocales });
 
 | 值 | 流程显示语言 | 权衡 |
 |---|---|---|
-| `getLocales()` | 设备上流程支持的第一种语言，即使你的应用未翻译成该语言 | 流程可能以不同于应用界面的语言显示 |
-| `findBestLanguageTag()` 配合应用支持的语言 | 应用界面使用的语言 | 列表中只有一种语言。当流程不支持该语言时，用户将看到默认语言。 |
-| `selectedLanguage`，然后 `getLocales()` | 应用内语言选择器所选的语言，然后是设备语言 | — |
+| 设备语言 | 流程支持的第一种设备语言，即使该语言不在您的应用翻译范围内 | 流程可能以不同于应用界面的语言显示 |
+| 应用界面语言 | 应用界面所使用的语言 | 列表中只有一种语言。若流程不支持该语言，用户将看到默认语言版本。 |
+| 应用内语言选择器的语言，然后是设备语言 | 用户选择的语言，然后是其他设备语言 | — |
 
-如需传递列表，请将其转换为语言区域代码：
+以下代码分别构建各个列表：
 
 ```typescript showLineNumbers
-
 // The device languages
-const deviceLocales = getLocales().map((locale) => locale.languageTag);
+const deviceLocales = getDeviceLanguages(); // your function, e.g. ['pt-BR', 'en']
 
-// The language of your app's UI: the best match among the languages of your app, or English
-const appLocales = [findBestLanguageTag(['en', 'fr', 'ko'])?.languageTag ?? 'en'];
+// The language of your app's UI
+const appLocales = [getAppLanguage()]; // your function, e.g. 'fr'
 
 // The language from the language picker in your app, then the device languages
 const pickerLocales = [selectedLanguage, ...deviceLocales];
@@ -69,11 +68,11 @@ const pickerLocales = [selectedLanguage, ...deviceLocales];
 
 前两个列表在以下两种情况下会产生不同的结果：
 
-- 你的应用只有英语，而流程同时支持法语和英语。法语用户使用 `getLocales()` 时看到的是法语，使用 `findBestLanguageTag()` 时看到的是英语。
-- 你的应用支持韩语，而流程不支持。某用户的语言优先级为韩语、西班牙语，使用 `getLocales()` 时看到的是西班牙语，使用 `findBestLanguageTag()` 时看到的是默认语言。
+- 您的应用仅有英语，而流程包含法语和英语。当您的应用传递设备语言时，法语用户会看到法语；当传递应用界面语言时，则会看到英语。
+- 您的应用有韩语，而流程包含西班牙语但没有韩语。设备语言列表依次为韩语、西班牙语。当您的应用传递设备语言时，用户会看到西班牙语；当传递应用界面语言时，则会看到默认语言。
 
 :::tip
-不要只传 `getLocales()[0]`。它只包含一种语言，SDK 就没有其他语言可以回退了。
+不要只传递设备的第一种语言。只传一种语言时，SDK 将没有其他语言可供回退。
 :::
 
 默认情况下，操作系统的核心库负责选择流程的本地化语言。对于旧版付费墙编辑工具创建的付费墙，SDK 只读取 `preferredLocales` 中的第一个语言。如需[更改 SDK 选择本地化语言的方式](#select-a-localization-strategy)，请传入 `localizationStrategy`。
@@ -103,7 +102,7 @@ const view = await createFlowView(flow, { locale: 'pt-BR' });
 :::warning
 请严格按照已发布流程中的语言代码传入：从 **Select languages** 字段获取的是 `pt-BR`，请原样传入，不要改为 `pt-br`。对于旧版付费墙编辑工具创建的付费墙，请传入小写代码，例如 `pt-br`。
 
-不要直接传入设备语言区域标识符。在设置为"英语（美国）"的设备上，[`react-native-localize`](https://github.com/zoontek/react-native-localize) 中的 `getLocales()[0].languageTag` 返回 `en-US`，这会导致只有 `en` 的流程无法匹配。在传入设备语言区域标识符之前，请将其转换为流程所使用的语言代码。
+请勿直接传入设备语言区域标识符。在设置为英语（美国）的设备上，区域标识符可能为 `en-US`，这会导致只有 `en` 的流程无法匹配。在传入设备语言区域标识符之前，请将其转换为流程所使用的代码。
 :::
 
 </TabItem>

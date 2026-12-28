@@ -1,0 +1,90 @@
+---
+title: "Unity SDKのRefund Saver"
+description: "UnityアプリからAdapty Refund Saverに各ユーザーのデータ共有の同意と返金設定を報告し、Adaptyが保存した値を読み取ります。"
+metadataTitle: "Refund Saver | Unity SDK | Adapty ドキュメント"
+---
+
+[Refund Saver](refund-saver)は、App StoreとGoogle Playからの返金リクエストに代わって対応します。iOSでは、UnityアプリからAdaptyにユーザーごとに2つの値を送信し、読み取ることができます。
+
+- **データ共有への同意**: Adaptyがユーザーの購入データをAppleに送信することを許可するかどうか。同意がない場合、Refund SaverはユーザーのApp Storeの返金リクエストに応答しません。
+- **返金設定**: ユーザーが返金をリクエストした際にAdaptyがストアに推奨する内容。設定されている場合、ダッシュボードのストアの返金設定に代わって、ユーザーの設定が適用されます。
+
+ユーザーが同意プロンプトへの回答など、アプリ内で選択を行った際に、これらの値をアプリのコードから送信します。すべてのユーザーに共通のデフォルト値を設定するには、Adapty ダッシュボードの [Refund Saver](https://app.adapty.io/refund-saver) **Settings** ページを使用してください。たとえば、すべての[バーチャル通貨](unity-virtual-currency-balance)パックについて未使用分のみ返金する場合は、App Store のデフォルトを **Grant a prorated refund** に設定します。その場合、ユーザーごとの値を設定する必要はありません。
+
+このページのメソッドはiOSのみで機能します。Androidでは、Adaptyに何も送信されずエラーなしで完了し、`GetServerRefundSaverSettings`は`null`を返します。iOSデバイスからアプリが送信した返金設定は、そのユーザーのGoogle Playリクエストにも適用されます。
+
+## 始める前に \{#before-you-start\}
+
+- [Refund Saverを有効にする](refund-saver#turn-on-refund-saver)には、[App Storeの前提条件](refund-saver#app-store)を完了してください。
+- [ユーザー同意の取得方法](refund-saver#obtain-user-consent)を選択し、ダッシュボードで対応するデフォルトの同意ポリシーを設定してください。
+- 同意と設定を送信するには、Adapty Unity SDK 3.3.0以降を使用してください。ユーザーに**Grant prorated refund**を設定し、保存された値を読み取るには、Adapty Unity SDK 4.8.0以降が必要です。
+
+## ユーザーの同意を報告する \{#report-a-users-consent\}
+
+ユーザーが同意プロンプトに回答したら、その内容を Adapty に送信します。Adapty はそれをユーザーのプロファイルに保存するため、変更のたびに一度だけ送信してください。
+
+```csharp showLineNumbers
+// false if the user denies or revokes consent
+Adapty.UpdateAppStoreCollectingRefundDataConsent(true, (error) => {
+  if (error != null) {
+    // handle the error
+  }
+});
+```
+
+同意が記録されていないユーザーに対しては、Refund Saver は[デフォルトの同意ポリシー](refund-saver#set-the-default-consent-policy)に従います。同意は App Store のみに適用されます。Google Play の返金審査には個人データが関与しないため、同意は不要です。
+
+## ユーザーの返金プリファレンスを設定する \{#set-a-refund-preference-for-a-user\}
+
+特定のユーザーの返金リクエストに対するAdaptyの推奨を変更するには、`UpdateAppStoreRefundPreference`を呼び出します：
+
+```csharp showLineNumbers
+Adapty.UpdateAppStoreRefundPreference(AdaptyRefundPreference.Grant, (error) => {
+  if (error != null) {
+    // handle the error
+  }
+});
+```
+
+このプリファレンスは、App StoreとGoogle Play両方でのユーザーのリクエストに適用されます。各値は、ユーザーの[プロファイル](refund-saver#set-refund-behavior-for-a-specific-user-in-the-dashboard)にある **Request preference** 設定のオプションに対応しています：
+
+| 値 | ダッシュボードのオプション | ストアへのAdaptyの応答 |
+|:------|:-----------------|:-----------------------------|
+| `AdaptyRefundPreference.Grant` | Grant refund | ストアに返金を承認するよう要求します。 |
+| `AdaptyRefundPreference.Decline` | Decline refund | ストアに返金を拒否するよう要求します。 |
+| `AdaptyRefundPreference.GrantProrated` | Grant prorated refund | 購入のうち未消費分のみを返金するようAppleに要求します。Adapty Unity SDK 4.8.0以降が必要です。Google Playには按分返金がないため、Google PlayではAdaptyは設定を送信しません。 |
+| `AdaptyRefundPreference.NoPreference` | App default | ダッシュボードのストアの返金設定に従います。ユーザーをストアのデフォルト設定に戻すには、この値を送信してください。 |
+
+`null` を渡した場合、すべてのプラットフォームで `WrongParam` エラーが発生します。
+
+:::note
+Adapty Unity SDK 4.8.0 以降、`AdaptyRefundPreference` は enum ではなくクラスになりました。これにより、SDK を更新せずに値を追加できます。`UpdateAppStoreRefundPreference(AdaptyRefundPreference.Grant, …)` はこれまで通りコンパイルできます。ただし、`case AdaptyRefundPreference.Grant:` を使った `switch` はコンパイルできません。値の比較には `==` を使用するか、`RawValue` で switch してください。`AdaptyRefundPreference` と `int` の間のキャストもコンパイルできません。
+:::
+
+## 保存された値の読み取り \{#read-the-stored-values\}
+
+現在のユーザーに対して Adapty が保存した同意情報と返金設定を読み取るには、`GetServerRefundSaverSettings` を呼び出します。たとえば、再インストール後や新しいデバイスでは、アプリにはユーザーの同意に関するローカル記録がありません。同意プロンプトを表示すべきかどうかを確認するには、保存された値を読み取ります：
+
+```csharp showLineNumbers
+Adapty.GetServerRefundSaverSettings((settings, error) => {
+  if (error != null) {
+    // handle the error
+    return;
+  }
+
+  // settings is null on Android
+  if (settings != null && settings.CollectingRefundDataConsent == null) {
+    // no consent recorded for this user: show your consent prompt
+  }
+});
+```
+
+iOS では、このメソッドは `AdaptyRefundSaverSettings` オブジェクトを返します：
+
+| プロパティ | 型 | 値 |
+|:---------|:-----|:------|
+| `CollectingRefundDataConsent` | `bool?` | ユーザーの同意: ユーザーが同意した場合は `true`、拒否した場合は `false`、同意が記録されていない場合は `null`。 |
+| `AppDefaultCollectingRefundDataConsent` | `bool` | 同意が記録されていないユーザーに対して Adapty が仮定する同意: **Opt-out** のデフォルト同意ポリシーでは `true`、**Opt-in** では `false`。 |
+| `RefundPreference` | `AdaptyRefundPreference` | ユーザーの返金設定。一度も設定されていない場合は `AdaptyRefundPreference.NoPreference`。保存された **Grant prorated refund** は `AdaptyRefundPreference.Grant` として返されるため、両者を区別するには、アプリが送信した値を別途記録しておく必要があります。 |
+
+Adapty は、SDK がデータを送信してから少なくとも 15 分後に、アプリが送信した各値を保存します。それまでの間、`GetServerRefundSaverSettings` は以前の値を返します。そのため、ユーザーが回答を変更した直後は、保存された値ではなく、アプリが送信した値を使用してください。

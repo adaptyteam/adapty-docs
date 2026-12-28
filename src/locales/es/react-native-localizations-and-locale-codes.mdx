@@ -24,21 +24,21 @@ A partir del SDK 4.6, tres casos siguen otras reglas:
 
 Pasa los idiomas del usuario, en orden de preferencia, en el parámetro obligatorio `preferredLocales` de [`createFlowView`](react-native-get-pb-paywalls#fetch-the-view-configuration), o en el `params` de [`AdaptyFlowView`](react-native-present-paywalls#react-component).
 
-El SDK de Adapty no lee los idiomas del dispositivo por sí solo. Para leerlos en el orden que el usuario ha configurado, llama a `getLocales()` desde [`react-native-localize`](https://github.com/zoontek/react-native-localize).
+El SDK de Adapty no lee los idiomas del dispositivo por sí mismo. Para obtenerlos en el orden que el usuario configuró, escribe una función en tu app, como `getDeviceLanguages` en el siguiente ejemplo.
 
 ```typescript showLineNumbers
 
-const preferredLocales = getLocales().map((locale) => locale.languageTag);
+const preferredLocales = getDeviceLanguages(); // your function, e.g. ['pt-BR', 'en']
 
 const view = await createFlowView(flow, { preferredLocales });
 ```
 
 Para seleccionar la localización que ven los usuarios, el SDK pasa `preferredLocales` y los locales del flow a las bibliotecas del sistema operativo. En iOS, el método `Bundle.preferredLocalizations` selecciona el locale, del mismo modo en que iOS selecciona el idioma de una app. En Android 7 y versiones posteriores, el sistema de recursos de Android selecciona el locale, del mismo modo en que selecciona las traducciones de una app. Ambos siguen estas reglas, aunque sus resultados pueden diferir:
 
-- El SDK prueba los idiomas del usuario en orden y usa el primero que el flow tenga.
-- Un idioma con región también coincide con el idioma sin ella, o con su script: `de-AT` coincide con `de`, y `zh-TW` coincide con `zh-hant`. El chino es la excepción: `zh` solo coincide con chino simplificado, no con `zh-TW` ni `zh-HK`.
-- Las mayúsculas y los separadores no importan: `pt_BR`, `pt-BR` y `pt-br` coinciden con el mismo locale. Pasa las etiquetas de idioma tal como las devuelve `getLocales()`.
-- Con una lista vacía, o con una lista que no coincida con ningún locale del flow, el SDK usa el locale por defecto.
+- El SDK prueba los idiomas del usuario en orden y usa el primero que tenga el flow.
+- Un idioma con región también coincide con el idioma sin región o con su script: `de-AT` coincide con `de`, y `zh-TW` coincide con `zh-hant`. El chino es la excepción: `zh` solo coincide con chino simplificado, no con `zh-TW` ni `zh-HK`.
+- Las mayúsculas y los separadores no importan: `pt_BR`, `pt-BR` y `pt-br` coinciden con el mismo locale. Pasa las etiquetas de idioma tal como las devuelve iOS o Android.
+- Con una lista vacía, o con una lista que no coincida con ninguno de los locales del flow, el SDK usa el locale predeterminado.
 
 Hay dos casos que siguen otras reglas:
 
@@ -47,21 +47,20 @@ Hay dos casos que siguen otras reglas:
 
 Pasa una de las tres listas. La lista establece el orden en que el SDK prueba los idiomas, pero no puede añadir un idioma que el flow no tenga.
 
-| Valor | El flow aparece en | Desventaja |
+| Valor | El flow aparece en | Compensación |
 |---|---|---|
-| `getLocales()` | El primer idioma del dispositivo que tenga el flow, aunque tu app no esté traducida a ese idioma | El flow puede aparecer en un idioma distinto al de la interfaz de tu app |
-| `findBestLanguageTag()` con los idiomas de tu app | El idioma de la interfaz de tu app | La lista tiene un solo idioma. Si el flow no lo tiene, los usuarios ven el idioma predeterminado. |
-| `selectedLanguage`, luego `getLocales()` | El idioma del selector de idioma de tu app y, después, los idiomas del dispositivo | — |
+| Los idiomas del dispositivo | El primer idioma del dispositivo que tiene el flow, incluso uno al que tu app no está traducida | El flow puede aparecer en un idioma diferente al de la interfaz de tu app |
+| El idioma de la interfaz de tu app | El idioma de la interfaz de tu app | La lista tiene un idioma. Cuando el flow no lo incluye, los usuarios ven el idioma predeterminado. |
+| El idioma del selector de idioma de tu app y luego los idiomas del dispositivo | El idioma que eligió el usuario y luego los demás idiomas del dispositivo | — |
 
-Para pasar una lista, conviértela a códigos de idioma:
+El siguiente código construye cada lista:
 
 ```typescript showLineNumbers
-
 // The device languages
-const deviceLocales = getLocales().map((locale) => locale.languageTag);
+const deviceLocales = getDeviceLanguages(); // your function, e.g. ['pt-BR', 'en']
 
-// The language of your app's UI: the best match among the languages of your app, or English
-const appLocales = [findBestLanguageTag(['en', 'fr', 'ko'])?.languageTag ?? 'en'];
+// The language of your app's UI
+const appLocales = [getAppLanguage()]; // your function, e.g. 'fr'
 
 // The language from the language picker in your app, then the device languages
 const pickerLocales = [selectedLanguage, ...deviceLocales];
@@ -69,11 +68,11 @@ const pickerLocales = [selectedLanguage, ...deviceLocales];
 
 Las dos primeras listas dan resultados distintos en dos casos:
 
-- Tu app solo tiene inglés, y el flow tiene francés e inglés. Un hablante de francés ve francés con `getLocales()`, y inglés con `findBestLanguageTag()`.
-- Tu app tiene coreano, y el flow no. Un usuario con coreano y luego español ve español con `getLocales()`, y la configuración regional predeterminada con `findBestLanguageTag()`.
+- Tu app solo tiene inglés, y el flow tiene francés e inglés. Un hablante de francés ve francés cuando tu app pasa los idiomas del dispositivo, y inglés cuando pasa el idioma de la UI de tu app.
+- Tu app tiene coreano, y el flow tiene español pero no coreano. El dispositivo lista coreano y luego español. El usuario ve español cuando tu app pasa los idiomas del dispositivo, y el idioma predeterminado cuando pasa el idioma de la UI de tu app.
 
 :::tip
-No pases solo `getLocales()[0]`. Solo contiene un idioma, así que el SDK no tiene otro idioma al que recurrir.
+No pases solo el primer idioma del dispositivo. Con un único idioma, el SDK no tiene otro idioma que intentar.
 :::
 
 De forma predeterminada, las bibliotecas principales del sistema operativo seleccionan la localización del flow. Para los paywalls del antiguo Paywall Builder, el SDK solo lee el primer idioma en `preferredLocales`. Para [cambiar cómo el SDK selecciona una localización](#select-a-localization-strategy), pasa `localizationStrategy`.
@@ -103,7 +102,7 @@ Omitir el código de idioma no es lo mismo que solicitar la localización predet
 :::warning
 Pasa el código de idioma exactamente como aparece publicado en el flow: `pt-BR`, no `pt-br` del campo **Select languages**. Para paywalls del antiguo Paywall Builder, usa códigos en minúsculas, como `pt-br`.
 
-No pases el identificador de configuración regional del dispositivo tal como está. En un dispositivo configurado en inglés (Estados Unidos), `getLocales()[0].languageTag` de [`react-native-localize`](https://github.com/zoontek/react-native-localize) devuelve `en-US`, con lo que se pierde un flow que solo tiene `en`. Antes de pasar un identificador de configuración regional del dispositivo, conviértelo a un código que el flow tenga.
+No pases directamente el identificador de idioma del dispositivo. En un dispositivo configurado en inglés (Estados Unidos), el identificador puede ser `en-US`, y no coincidirá con un flow que solo tiene `en`. Antes de pasarlo, conviértelo a un código que el flow tenga.
 :::
 
 </TabItem>

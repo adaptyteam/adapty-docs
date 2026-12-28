@@ -4,14 +4,27 @@ description: "Test webhook integrations in Adapty to automate subscription event
 metadataTitle: "Testing Webhook Integrations | Adapty Docs"
 ---
 
-import Zoom from 'react-medium-image-zoom';
-import 'react-medium-image-zoom/dist/styles.css';
-
 After you set up your integration, it's time to test it. You can test both your sandbox and production integration. We recommend starting with the sandbox one and validating the maximum on it:
 
 - The events are sent and successfully delivered.
 - You set up the options correctly for historical events, subscription price for the **Trial started** event, attribution, user attributes, and Google Play Store purchase token to be sent or not sent with an event.
 - You mapped event names correctly and your server can process them.
+
+## Preview a template or send a test request
+
+To preview the request body or test delivery without a purchase, use the **Endpoints** section of the [Webhook page](https://app.adapty.io/integrations/webhook). Both options use your app's latest event of the selected type from the past 30 days. If Adapty can't retrieve a recent event, the dashboard identifies the data as a sample.
+
+To preview an unsaved [custom template](set-up-webhook-integration#choose-the-request-body-format), select an event in **Preview**. Adapty shows the JSON without sending a request to your server.
+
+:::warning
+**Send test** sends a real request to the saved endpoint. For the main webhook, Adapty uses the production URL if you set one, even if you also set a sandbox URL.
+
+Even a sandbox endpoint can receive a production event. Use a server that can safely process real customer data.
+:::
+
+1. In **Endpoints**, open the menu for the saved endpoint and select **Send test**.
+2. Choose an event and click **Send test**.
+3. In **Test result**, review the HTTP status code and your server's response. Test requests don't appear in the **Event feed**.
 
 ## How to test
 
@@ -21,22 +34,39 @@ Before you start testing an integration, make sure you have already:
 2. Set up the environment as described in the [Test in-app purchases in Apple App Store](test-purchases-in-sandbox) and [Test in-app purchases in Google Play Store](testing-on-android) topics. Make sure you built your test app in the sandbox environment rather than in the production one.
 3. Make a purchase/start a trial/make a refund that will raise an event you've chosen to send to the webhook. For example, to get the **Subscription started** event, purchase a new subscription.
 
+## Test without store accounts
+
+To test your webhook before you have App Store Connect or Google Play Console access, create test transactions with the [Set transaction](api-adapty/operations/setTransaction) request of the server-side API. Adapty creates events from these transactions the same way it does from store transactions, and sends the events to your webhook. Purchases in [mock mode for Expo Go](sdk-installation-react-native-expo#set-up-mock-mode-for-expo-go--expo-web) and with a [local StoreKit configuration file](local-sk-files) don't reach Adapty, so they produce no webhook events.
+
+We recommend a separate test app in Adapty, so test transactions don't appear in your production analytics.
+
+1. In the webhook integration settings, enter your test server in the **Sandbox endpoint URL** field, and turn on the events to test.
+2. Send the first **Set transaction** request:
+   - Set `environment` to `Sandbox`, so Adapty sends the events to the sandbox endpoint URL.
+   - For `store_product_id`, use the store product ID of a product in Adapty that has an access level.
+   - Use the same value for `store_transaction_id` and `store_original_transaction_id`.
+
+   The webhook receives `subscription_started`, or `trial_started` if `offer.type` is `free_trial`.
+3. To trigger other events, send the full request again with the same `store_original_transaction_id`, and change the fields in the table. Except for a renewal, keep the current `store_transaction_id`.
+
+| To get this event | Change in the request |
+|---|---|
+| `subscription_renewed`, or `trial_converted` after a trial | A new `store_transaction_id`, with new `purchased_at` and `expires_at` dates |
+| `subscription_renewal_cancelled` | `renew_status`: `false` |
+| `subscription_renewal_reactivated` | `renew_status`: `true` after it was `false`, with a new `renew_status_changed_at` |
+| `subscription_refunded` | `refunded_at`, and `cancellation_reason`: `refund` |
+| `billing_issue_detected` | `billing_issue_detected_at` |
+| `entered_grace_period` | `grace_period_expires_at`, later than `expires_at`. The request must also have `billing_issue_detected_at`. |
+| `subscription_deferred` | A later `expires_at`, while the subscription is active |
+| `subscription_expired` | `renew_status`: `false`, sent after the `expires_at` date has passed |
+
 ## Validation of the result
 
 ### Successful sending events result
 
 In case of successful integration, an event will appear in the **Last sent events** section of the integration and will have the **Success** status. 
 
-<Zoom>
-  <img src="/assets/shared/img/6ccc3bb-webhook_integration_success.webp"
-  style={{
-    border: '1px solid #727272', /* border width and color */
-    width: '700px', /* image width */
-    display: 'block', /* for alignment */
-    margin: '0 auto' /* center alignment */
-  }}
-/>
-</Zoom>
+<ZoomImage id="integrations-webhook-last-sent-events.webp" width="700px" alt="Last sent events table of the Webhook integration with events that have the Success status" />
 
 ### Unsuccessful sending events result
 
@@ -45,14 +75,5 @@ In case of successful integration, an event will appear in the **Last sent event
 | The event did not appear | Your purchase did not occur and therefore the event was not created. Refer to the [Troubleshooting test purchases](troubleshooting-test-purchases) topic for the solution. |
 | The event appeared and has the **Sending failed** status | <p>We determine the deliverability based on HTTP status and consider everything **outside the 200-399 range** to be a fail.</p><p>To find more on the issue, hover over the **Sending failed** status of your unsuccessful event as shown below.</p> |
 
-<Zoom>
-  <img src="/assets/shared/img/12ff189-hover_sending_failed.webp"
-  style={{
-    border: '1px solid #727272', /* border width and color */
-    width: '700px', /* image width */
-    display: 'block', /* for alignment */
-    margin: '0 auto' /* center alignment */
-  }}
-/>
-</Zoom>
+<ZoomImage id="integrations-webhook-sending-failed.webp" width="700px" alt="Sending failed status of a Webhook event with the failure reason in a tooltip" />
 

@@ -1,16 +1,56 @@
 ---
 title: "在 iOS SDK 中向流程传递数据"
-description: "从你的 iOS 应用向流程传递数值，并在文本元素中展示。"
+description: "从 iOS 应用向流程传递数据。在文本元素中显示用户名、在流程打开时设置变量，或在流程打开期间更新变量。"
 metadataTitle: "向流程传递数据 | iOS SDK | Adapty 文档"
 ---
 
-[自定义标签](flow-custom-tags)是一个勾选了 **Set by the app** 复选框的字符串变量，由应用通过 Adapty SDK 设置其值。例如，文本元素中包含"Coins:"和一个自定义标签，若应用为该标签传入"120"，用户将看到"Coins: 120"。
+你的应用可以为文本元素提供字符串，或设置流程在任意页面都能使用的变量。
+
+- 若要显示应用中已有的字符串，请在加载流程时[通过 `tagResolver` 将其作为自定义标签值传入](#add-custom-tags-to-the-flow)。例如，文本元素可以用用户名来问候用户。
+- 若要在流程打开前设置变量，请[在 `startPayload` 中传入该值](#pass-values-when-the-flow-opens)。
+- 若要在流程打开时更改某个值，请[发送应用消息](flow-app-values#send-the-message)。
 
 ## 开始之前 \{#before-you-start\}
 
 <FlowCustomTagsPrerequisites />
 
-## 向流程添加自定义标签 \{#add-custom-tags-to-the-flow\}
+## 流程启动时传递参数 \{#pass-values-when-the-flow-opens\}
+
+<FlowStartValuesSetup />
+
+### 从应用中传递目标 \{#pass-the-goal-from-your-app\}
+
+从其版位[获取流程](get-pb-paywalls#fetch-flowpaywall)。在示例中，将 `conversation` 替换为用户在应用中选择的目标。
+
+将 `startPayload` 传递给 `AdaptyUI.getFlowConfiguration`。这个 [UIKit 示例](ios-present-paywalls#present-flows-and-paywalls-in-uikit)在实现了 `AdaptyFlowControllerDelegate` 的视图控制器中运行。
+
+```swift showLineNumbers title="Swift"
+let variables: [String: any Sendable] = ["user_goal": "conversation"]
+
+do {
+    let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
+        forFlow: flow,
+        preferredLocales: Locale.preferredLanguages,
+        startPayload: ["variables": variables]
+    )
+    let controller = try AdaptyUI.flowController(with: flowConfiguration, delegate: self)
+    present(controller, animated: true)
+} catch {
+    // handle the error
+}
+```
+
+在 [SwiftUI](ios-present-paywalls#present-flows-and-paywalls-in-swiftui) 中，将 `flowConfiguration` 传递给 `.flow` 修饰符或 `AdaptyFlowView`。
+
+SDK 在创建配置时读取 `startPayload`。如果下次展示流程时需要传入不同的目标，请创建一个新的配置。
+
+### 测试付费墙 \{#test-the-paywall\}
+
+<FlowStartValuesTest />
+
+## 在流程中添加自定义标签 \{#add-custom-tags-to-the-flow\}
+
+[自定义标签](flow-custom-tags)是一个选中了 **Set by the app** 复选框的字符串变量，其值由你的应用通过 Adapty SDK 设置。例如，要在问候语中显示用户名，可以在创建流程配置时将名称作为字符串传入。
 
 <FlowCustomTagsAddToFlow />
 
@@ -66,17 +106,19 @@ do {
 </TabItem>
 </Tabs>
 
-SwiftUI 中的 [`.flow` 修饰符和 `AdaptyFlowView`](ios-present-paywalls#present-flows-and-paywalls-in-swiftui) 以及 UIKit 中的[流程控制器](ios-present-paywalls#present-flows-and-paywalls-in-uikit)均不支持自定义标签值的参数，它们直接展示你所提供的流程配置中的值。
+SwiftUI 的 [`.flow` 修饰符和 `AdaptyFlowView`](ios-present-paywalls#present-flows-and-paywalls-in-swiftui) 以及 UIKit 的[流程控制器](ios-present-paywalls#present-flows-and-paywalls-in-uikit)均没有用于自定义标签值的参数。它们直接显示你传入的流程配置中的值。
 
-如需在流程打开时修改自定义标签值，或将其用于条件判断和跳转逻辑：
+文本元素显示你在 `tagResolver` 中传入的字符串。条件和跳转逻辑使用变量的当前值。若要在第一个屏幕显示之前设置变量，请[在 `startPayload` 中传入值](#pass-values-when-the-flow-opens)。
 
-1. [将您的应用升级至 Adapty iOS SDK 4.4.0](migration-to-ios-sdk-44) 或更高版本。
-2. 如果您的应用在加载流程时为某个标签传递了值，请将该标签从 `tagResolver` 字典中移除。在文本中，此字典中的值优先于已发送的值，且空字符串也被视为一个值。
+若要在流程打开时更新文本元素中的显示值，请发送应用消息。
+
+1. [将您的应用更新至 Adapty iOS SDK 4.4.0](migration-to-ios-sdk-44) 或更高版本。
+2. 不要在 `tagResolver` 字典中提供该标签。如果您为此标签提供了字符串，则在变量变更时，文本元素将保留该字符串。空字符串同样适用此规则。
 3. [向流程发送新值](flow-app-values#send-the-message)。用户无需点击即可看到更新后的内容。
 
-包含 `prod_*` 或 `offer_*` [产品变量](onboarding-variables#product-variables)（例如价格）的文本元素，永远不会显示发送的值。若要在价格旁边显示新值，请将标签放在单独的文本元素中。
+要在价格旁边显示来自起始载荷或应用消息的自定义标签值，请使用独立的文本元素。带有 `prod_*` 或 `offer_*` [产品变量](onboarding-variables#product-variables)的文本元素会忽略这些自定义标签值。
 
-如需在原生视图中显示动态变化的值（例如余额），请使用[自定义元素](ios-flow-custom-elements)，详情参见[在流程中消费和出售虚拟货币](ios-virtual-currency-top-up)。
+要在原生视图中显示动态变化的值（例如余额），请使用[自定义元素](ios-flow-custom-elements)，详见[在流程中消费和出售虚拟货币](ios-virtual-currency-top-up)。
 
 <FlowCustomTagsVerify />
 

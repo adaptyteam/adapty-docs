@@ -18,14 +18,18 @@ metadataTitle: "版位与市场细分 CLI 命令 | Adapty 文档"
 adapty placements list --app <app-id>
 ```
 
-| 标志 | 是否必填 | 说明 |
+| Flag | Required | Description |
 |---|---|---|
-| `--app` | 是 | 应用 ID（UUID） |
-| `--type` | 否 | 仅列出指定类型的版位：`paywall`、`flow` 或 `onboarding` |
+| `--app` | Yes | App ID (UUID) |
+| `--type` | No | List only placements of this type: `paywall`, `flow`, or `onboarding` |
 
-支持[分页标志](developer-cli-reference#global-flags)。
+接受[分页标志](developer-cli-reference#global-flags)。
 
-每个条目包含 `id`、`developer_id`、`title`、`is_active` 和 `type`。`is_active` 为 `true` 表示该版位已上线，为 `false` 表示未激活。`type` 是版位的内容类型：`paywall`、`flow` 或 `onboarding`。在 `--json` 模式下，未设置类型的版位显示 `type: null`。`--type` 标志和 `type` 字段需要 CLI 0.15.0 或更高版本。
+列表同时包含可见和隐藏的版位。对于每个版位，该命令返回 `id`、`developer_id`、`title`、`is_active`、`is_hidden` 和 `type`。
+
+- `is_active` 为 `true` 表示版位已上线，`false` 表示版位未激活。
+- `is_hidden` 为 `true` 表示看板将该版位从默认列表中隐藏。被隐藏的版位仍可处于上线状态。如需更改可见性，请[在看板中隐藏或恢复版位](placements#hide-or-restore-a-placement)。CLI 只能读取此值。
+- `type` 是版位的内容类型：`paywall`、`flow` 或 `onboarding`。在 `--json` 模式下，未设置类型的版位显示为 `type: null`。`--type` 标志和 `type` 字段需要 CLI 0.15.0 或更高版本。
 
 ### adapty placements get
 
@@ -39,11 +43,13 @@ adapty placements get --app <app-id> <placement-id>
 |---|---|
 | `placement-id` | 版位 ID（UUID） |
 
-| 标志 | 必填 | 描述 |
+| 标志 | 是否必填 | 描述 |
 |---|---|---|
 | `--app` | 是 | 应用 ID（UUID） |
 
-响应包含 `id`、`developer_id`、`title`、`is_active`、`type` 以及一个 `audiences` 数组。`is_active` 为 `true` 表示版位已上线，为 `false` 表示版位未激活。每个目标受众条目包含 `content_type`、`segment_ids`、`priority`，以及其内容的 ID：`paywall` 类型对应 `paywall_id`，`flow` 类型对应 `flow_id`，运行 [A/B 测试](ab-tests)的目标受众则对应 `ab_test_id` 和 `ab_test_title`。默认目标受众的 `segment_ids: []`，且优先级值最高（最后被评估）。详见[目标受众结构](#audiences-shape)。
+响应包含与 [`placements list`](#adapty-placements-list) 相同的字段，包括激活状态（`is_active`）和看板可见性（`is_hidden`），以及一个 `audiences` 数组。
+
+每个目标受众条目包含 `content_type`、`segment_ids`、`priority` 以及对应内容的 ID：付费墙对应 `paywall_id`，流程对应 `flow_id`，运行 [A/B 测试](ab-tests) 的目标受众对应 `ab_test_id` 和 `ab_test_title`。默认目标受众的 `segment_ids: []`，且优先级值最高（最后评估）。详见[目标受众结构](#audiences-shape)。
 
 ### adapty placements create
 
@@ -64,30 +70,48 @@ adapty placements create --app <app-id> --title "Main" --developer-id "main" --a
 `--audiences` 和 `--paywall-id` 必须且只能传其中一个，同时传入或都不传均会报错。
 
 :::warning
-`--paywall-id` 已弃用，将在后续版本中移除。传入该参数时，CLI 会在 stderr 输出警告，并将该值转换为默认目标受众。新的自动化流程请使用 `--audiences`。
+`--paywall-id` 已弃用，将在未来版本中移除。传入该参数时，CLI 会在 stderr 打印警告，并将该值转换为默认目标受众。新的自动化流程请改用 `--audiences`。
 :::
+
+`--developer-id` 的值：
+
+- 只能包含 A–Z、a–z、0–9 以及 `-`、`_`、`.`、`~` 字符。
+- 不能为 `.` 或 `..`。
+- 最长不超过 255 个字符。
+
+CLI 会将您传入的值原封不动地发送给 Adapty，因此值首尾的空格也会导致该值无效。对于无效值，Adapty 会以错误码 `placement_developer_id_invalid` 拒绝请求，且不会创建任何版位。命令会打印 Adapty 的错误信息：
+
+```text
+Placement ID can contain only A–Z, a–z, 0–9, and the characters - _ . ~, can't be "." or "..", and can't be longer than 255 characters.
+```
+
+旧版版位可能包含无效的开发者 ID。新版位无法使用此类 ID，即使某个已删除的版位曾经使用过该 ID 也不例外。如需替换带有无效 ID 的旧版位，请先创建一个具有有效 ID 的新版位，然后在应用代码中更新版位 ID。发布新版本应用后，在旧版本仍会请求旧版位的期间，请保持旧版位处于运行状态。
 
 ### adapty placements update
 
-替换现有[版位](placements)的所有字段。
+更新已有[版位](placements)。
 
 ```bash
 adapty placements update --app <app-id> <placement-id> --title "Main" --developer-id "main" --audiences '[{"content_type":"paywall","segment_ids":[],"paywall_id":"<paywall-id>","priority":0}]'
 ```
 
-此命令会替换版位的所有字段，包括完整的目标受众列表。
+此命令会替换该版位的标题和完整的目标受众列表。
+
+如果您将新的 A/B 测试分配给已隐藏的版位，Adapty 会返回 `placement_is_hidden` 错误并拒绝更新。请先[恢复该版位](placements#hide-or-restore-a-placement)后重试。已隐藏的版位上正在运行的测试可以继续保留。
+
+`--developer-id` 需要传入版位当前的 `developer_id`，与 [`placements get`](#adapty-placements-get) 返回的值完全一致。此命令不支持修改 ID。即使旧 ID 不符合[新 ID 的要求](#adapty-placements-create)，该命令同样接受。
 
 | 参数 | 描述 |
 |---|---|
 | `placement-id` | 版位 ID（UUID） |
 
-| 参数 | 是否必填 | 描述 |
+| 标志 | 是否必填 | 描述 |
 |---|---|---|
 | `--app` | 是 | 应用 ID（UUID） |
 | `--title` | 是 | 版位标题 |
 | `--developer-id` | 是 | 在应用代码中用于请求该[版位](placements)的字符串标识符 |
-| `--audiences` | 二选一 | 目标受众条目的 JSON 数组，每个条目需包含明确的 `content_type`。详见[目标受众结构](#audiences-shape) |
-| `--paywall-id` | 二选一 | **已弃用。**[付费墙](paywalls) ID（UUID）。将所有目标受众替换为单个默认目标受众 |
+| `--audiences` | 二选一 | 目标受众条目的 JSON 数组，每条条目须包含显式的 `content_type`。参见[目标受众结构](#audiences-shape) |
+| `--paywall-id` | 二选一 | **已弃用。** [付费墙](paywalls) ID（UUID）。将所有目标受众替换为单个默认目标受众 |
 
 :::warning
 传入 `--paywall-id` 会覆盖版位上的所有目标受众，特定市场细分的目标受众将被移除。若要保留它们，请使用 `--audiences` 并将所有需要保留的条目一并传入。
@@ -113,9 +137,9 @@ adapty placements update --app <app-id> <placement-id> --title "Main" --develope
 `placements update` 会替换完整的目标受众列表，包括正在运行 A/B 测试的目标受众。如需保留正在运行的测试，请从 `placements get` 中复制对应条目到 `--audiences`，保持 `ab_test_id` 和 `segment_ids` 不变。若写入时移除或替换了该条目，测试将在没有胜出者的情况下终止。若将该条目移至其他市场细分，测试将重新开始；若在另一个目标受众上设置了 `ab_test_id`，测试将在该目标受众处启动。若仅更改优先级，测试将继续运行。CLI 不会就上述情况发出任何警告。
 :::
 
-跨版位 A/B 测试条目（`cross_ab_test`、`flow_cross_ab_test`）为只读。API 在写入时会忽略这些条目，并保留已存储的值。
+跨版位 A/B 测试条目（`cross_ab_test`、`flow_cross_ab_test`）为只读。API 在写入时会忽略这些条目，并保留已存储的值。要查看测试各实验变体的具体内容，请将条目的 `ab_test_id` 传入 [`adapty cross-ab-tests get`](developer-cli-ab-tests#read-crossplacement-tests)。
 
-版位的内容类型在创建时即已固定，因此 `placements update` 无法将付费墙版位切换为流程版位，反之亦然。请为流程单独创建一个版位——详见[为你的流程创建新版位](migrate-to-flows#create-a-new-placement-for-your-flow)。
+版位的内容类型在创建时即已固定，因此 `placements update` 无法将付费墙版位切换为流程版位，反之亦然。请为流程单独创建一个版位——详见[为流程创建新版位](migrate-to-flows#create-a-new-placement-for-your-flow)。
 
 CLI 在发送请求前会对每条条目进行检查。若条目缺少或包含未知的 `content_type`，或者缺少 `content_type` 所要求的 ID，则退出码为 2，且不发送任何内容。对于未知的 `content_type`，CLI 会打印 `this CLI does not know this audience kind; update the CLI`。如果该条目来自 `placements get`，请更新 CLI 而非删除该条目：该条目可能对应一个正在运行的 A/B 测试。
 
@@ -266,14 +290,46 @@ adapty placements metrics get --app <app-id> <placement-id> --type flow --based-
   --date-from 2026-09-01 --date-to 2026-10-21 --date-type purchase_date --depth 2
 ```
 
-要读取付费墙版位上 A/B 测试的每个分支，可按付费墙拆分树形结构。在每个付费墙下，A/B 测试所在行显示该分支的数据：
+要读取付费墙版位上 A/B 测试的每个实验变体，可按付费墙拆分树形结构。在每个付费墙下，A/B 测试所在行显示该实验变体的数据：
 
 ```bash
 adapty placements metrics get --app <app-id> <placement-id> --type paywall --based-on paywall \
   --date-from 2026-09-01 --date-to 2026-10-21 --date-type purchase_date --depth 3
 ```
 
-A/B 测试的整体汇总数据显示在 `--based-on audience` 树的独立行中。该汇总对每位用户只计一次，因此可能低于各实验组之和——同时看过两个实验组的用户会在每个实验组中各计一次。
+要查看整个 A/B 测试的汇总数据，请按目标受众拆分树结构（`--based-on audience`），然后读取 A/B 测试所在行的数据。该行的用户数（例如 `unique_profiles_views`）可能低于各实验变体的总和。如果某用户同时看过两个实验变体，则在每个实验变体中各计一次，但在汇总中仅计一次。
+
+#### A/B 测试实验变体的 P2BB 与预测 P2BB \{#p2bb-and-predicted-p2bb-of-ab-test-variants\}
+
+如需查看 A/B 测试实验变体的 P2BB，请在 `placements metrics get` 命令中添加 `--json` 参数。对于每个实验变体，输出内容包含以下值，具体取决于测试类型：
+
+| 值 | 属性 | 原因码 | 测试 |
+|---|---|---|---|
+| 权重 | `weight` | 无 | 全部 |
+| [成为最佳的概率](results-and-metrics#probability-to-be-best)（P2BB） | `probability` | `probability_reason` | 流程测试和[跨版位](ab-test-types)付费墙测试 |
+| 每千次观看收入 | `average_per_1000` | 无 | 流程测试和跨版位付费墙测试 |
+| 预测区间的端点 | `low_boundary`, `upper_boundary` | 无 | 流程测试和跨版位付费墙测试 |
+| p 值 | `p_value` | `p_value_reason` | 流程测试 |
+| 预测 P2BB | `predicted_probability` | `predicted_probability_reason` | 跨版位付费墙测试 |
+
+默认输出和 `--csv` 不显示这些值。
+
+在这些值中，常规付费墙测试的实验变体只有其权重。要查看其 P2BB，请使用 [`ab-tests metrics total`](developer-cli-ab-tests#ab-tests-metrics-total)。
+
+空的 P2BB、p-value 或预测 P2BB 值为 `null`，而非 `0`，其原因码说明了为何为空。当某个值不为空时，其原因码为 `null`。在没有 A/B 测试的情况下运行的流程，其 `weight`、`probability` 和 `p_value` 均为 `null`，且没有原因码：因为没有其他实验变体可供比较。
+
+有关 P2BB 和 p-value 代码，请参阅[值为空的原因](developer-cli-ab-tests#why-a-value-is-empty)。
+
+| 预测 P2BB 代码 | 预测 P2BB 为空的原因 |
+|---|---|
+| `nothing_to_compare` | 测试中没有任何实验变体有 P2BB，因此无法进行预测。 |
+| `trials_active` | 测试中超过 20% 的试用仍处于活跃状态。 |
+| `no_purchases` | 该测试没有可用于预测的购买数据。 |
+| `arm_without_purchases` | 测试有预测结果，但该实验变体没有购买数据。 |
+| `not_certain` | 预测未满足[确定性标准](predictions-in-ab-tests#model-accuracy-and-certainty)。 |
+| `unavailable` | Adapty 无法获取预测结果，请稍后重试。 |
+
+Adapty 可以添加兑换码。请修改您的脚本，使其接受不在此表中的兑换码。
 
 ## 市场细分 \{#segments\}
 

@@ -6,7 +6,11 @@ metadataTitle: "Retention Messaging in the Developer CLI | Adapty Docs"
 
 Use `adapty retention-messaging` to set up [Apple Retention Messaging](retention-messaging) for your app. You can configure where Apple requests messages, run the performance test, create and update default and promo messages, and read their metrics.
 
-The CLI and the Adapty MCP server list only default and promo messages. To create or edit a realtime text message, or to select [which subscribers can see a message](retention-messaging-audiences), use the new Adapty Dashboard.
+The following features are only available in the Adapty Dashboard:
+
+- [Realtime text messages](retention-messaging-create)
+- [Audience settings](retention-messaging-audiences) that control which subscribers can see a message
+- [A/B tests for retention messages](retention-messaging-ab-tests)
 
 ## Before you start
 
@@ -191,13 +195,25 @@ The file takes these keys:
 - **`header_position`**: The position of the title in a default message with an image. `above_image` shows the title above the image. `above_body` shows it below the image, above the body. You can't change it later.
 - **`products`**: The App Store subscriptions the message covers, identified by their App Store product ID in `store_id`. A default message has no `association`. A promo message needs at least one product, and each product needs an incentive in `association`: `{"type": "promo_offer", "store_id": "<offer-id>"}` or `{"type": "plan_switch", "store_id": "<product-id>"}`. All products of one promo message use the same incentive type: all `promo_offer` or all `plan_switch`.
 - **`bullet_points`**: Up to five, for a default message only. Each has `text` (1–66 characters), an optional `alt_text`, and `image_path`: the path to its PNG icon, relative to the folder of the JSON file. The CLI refuses `image_index`.
-- **`localizations`**: One entry for each locale other than `en-US`, with `locale`, `title`, `body`, and one `bullet_points` text for each bullet point of the message, in the same order.
+- **`localizations`**: One entry for each translation, with `locale`, `title`, `body`, and one `bullet_points` text for each bullet point of the message, in the same order. In `locale`, use an App Store Connect [locale code](#locale-codes) other than `en-US`.
 
 `--image` adds the image of a default message. A promo message has no image and no bullet points.
 
 The CLI validates each image before it [asks for approval](#confirmation-in-scripts-and-agents). Once you approve, Adapty submits the text and images to Apple for review. The CLI lists the new message as `in_review`.
 
 If the CLI reports a network or server error, [look for the new message before you retry](#if-a-create-or-a-change-gets-no-answer).
+
+### Locale codes
+
+Each translation in `localizations` must use an App Store Connect locale code. Match the uppercase and lowercase letters exactly: `zh-Hans`, not `zh-hans`. For the full list of codes, see [Managing metadata in your app by using locale shortcodes](https://developer.apple.com/documentation/appstoreconnectapi/managing-metadata-in-your-app-by-using-locale-shortcodes) in the Apple documentation.
+
+- **Language**: Most languages use the language code alone. For example, `ru`, `ja`, `it`, `ko`, `pl`, or `sv`.
+- **Language and region**: A code includes a region only when App Store Connect lists that code. For example, `de-DE`, `pt-BR`, or `en-GB`.
+- **Language and script**: A code includes a script only when App Store Connect lists that code. For example, `zh-Hans` or `zh-Hant`.
+
+`en-US` is the source locale. The `title`, `body`, and bullet point `text` of the message hold its text, so `localizations` can't include `en-US`. For each of `en-GB`, `en-AU`, and `en-CA`, Adapty sends Apple the `en-US` version until Apple approves a translation for that locale. To use separate text for one of these locales, add an entry with its code to `localizations`.
+
+Adapty refuses a create or an update with an [unsupported locale code](#correct-an-unsupported-locale-code).
 
 ### Image requirements
 
@@ -237,7 +253,7 @@ To change the name, title, body, alt text, or image, use `--name`, `--title`, `-
 }
 ```
 
-- **Locales**: To edit a translation, specify its code in `locale` and the fields to change. In `bullet_texts`, use the `bullet_id` of each bullet point you translate. To add a locale, include `title`, `body`, and a translation for each bullet point.
+- **Locales**: To edit a translation, specify its code in `locale` and the fields to change. In `bullet_texts`, use the `bullet_id` of each bullet point you translate. To add a locale, include `title`, `body`, and a translation for each bullet point. For the codes that Adapty accepts, see [Locale codes](#locale-codes).
 - **Bullet points**: To edit a bullet point, use its `bullet_id` from `messages get` and specify `text`, `alt_text`, or `image_path` for a replacement icon. To add a bullet point, omit `bullet_id`. Include the icon path in `image_path`, the source text in `text` (`en-US`), and a translation for each additional locale in `texts`.
 - **Products**: To add or update a product, specify its App Store product ID in `store_id`. When you add a product to a promo message or change its incentive, include the offer or plan in `association`. To stop offering the incentive for that product, remove the product from the message with `remove_products`.
 - **Removals**: Use the remove fields: `remove_localizations` (locale codes), `remove_bullet_points` (bullet IDs), `remove_products` (App Store product IDs), and `remove_image: true` or `--remove-image`. A removed bullet point disappears from every locale.
@@ -262,6 +278,30 @@ adapty retention-messaging messages set-status <message-id> --app <app-id> --act
 Repeating the same status action leaves the message in its current state. The CLI has no command to delete a message.
 
 If two default messages share a product in the same environment, deactivate the enabled default before you activate the other one.
+
+## Fix a failed send or a rejection
+
+To list the messages with a failed send or a rejection in any language or image, run:
+
+```bash
+adapty retention-messaging messages list --app <app-id> --mode production --status needs_action
+```
+
+`needs_action` also returns ready and inactive messages. Add `--active` for enabled messages only, or `--inactive` for disabled messages only.
+
+Before you fix a message, read it with `messages get`. Then choose the action:
+
+| Problem | Command | Result |
+|---|---|---|
+| A send failed (`send_failed`) | `messages retry <message-id>` | Resubmits the texts, images, and default-message product assignments that failed. The content stays the same. If `send_failed_reason` is `apple_limit`, the send can fail again until Apple has capacity for the message. |
+| Apple rejected a text or an image, and the content is correct | `messages resubmit <message-id>` | Resubmits every rejected text and image, and every text that waits for a rejected image. Apple can reject the same content again. |
+| Apple rejected a text or an image, and the content needs a change | `messages update <message-id>` | Submits the corrected content. See [Change a message](#change-a-message). |
+| Keep the live text of one language | `messages discard-locale <message-id> <locale>` | Discards the pending edit of that language. A language with no live version is removed from the message. You can't discard `en-US` if it has no live version. |
+| Keep the live images | `messages discard-images <message-id>` | Restores the live header image and bullet icons in all languages. Text edits stay. |
+
+You can't undo a discard. If a language waits for a rejected image (`blocked_by_image`), fix the image, not the text.
+
+An action leaves an inactive message inactive. If the message has nothing to fix, the action changes nothing and returns no error. To verify the result, read the message again with `messages get` and compare the statuses. Read the message again before you run the next action.
 
 For apps with audiences, Adapty keeps the audience assignments when you reactivate a promo. If the promo has no assigned audience, Adapty creates an **Everyone** audience at the bottom of the list, before the **Fallback** row. A paused audience counts as an assignment.
 
@@ -304,6 +344,10 @@ These commands change where Apple requests messages or which messages Adapty can
 - `messages create`
 - `messages update`
 - `messages set-status`
+- `messages retry`
+- `messages resubmit`
+- `messages discard-locale`
+- `messages discard-images`
 
 The CLI uses the following rules:
 
@@ -326,7 +370,7 @@ To preview a change in a script or agent, run the command without `--yes`. After
 | 1 | You declined the confirmation prompt. The CLI did not submit the change. | To proceed, run the command again and enter `y` or `yes`. |
 | 2 | The CLI found invalid input before it submitted the change. Examples include an unsupported flag, an invalid image, conflicting changes, or a missing bullet point translation. | Correct the input named in the error. |
 | 3 | You aren't logged in, or Adapty refused access to the app. | Log in with `adapty auth login`, and find the app ID in `adapty apps list`. |
-| 4 | Adapty returned an error. With `--json`, the CLI includes the HTTP status and `error_code`. | See [Messages from Adapty](#messages-from-adapty). After a server error (5xx) on a create or update request, [verify the result before you retry](#if-a-create-or-a-change-gets-no-answer). |
+| 4 | Adapty returned an error. With `--json`, the CLI includes the HTTP status and `error_code`. | See [Messages from Adapty](#messages-from-adapty). For a refused locale code, [correct the code](#correct-an-unsupported-locale-code). After a server error (5xx) on a create or update request, [verify the result before you retry](#if-a-create-or-a-change-gets-no-answer). |
 | 5 | The CLI could not reach Adapty. | Verify your network connection. After a create or update request, [verify the result before you retry](#if-a-create-or-a-change-gets-no-answer). |
 | 6 | The CLI could not prompt for approval, or it needed separate approval to replace the current realtime URL. | Review the proposed change in the error output. To approve it, run the command again with `--yes`. For a URL replacement, include `--replace-other-url`. |
 | 130 | You pressed Ctrl+C at the prompt. Nothing was sent. | — |
@@ -350,7 +394,22 @@ With `--json`, the error gives the `error_code`:
 | `retention_dependent_promo_messages` | Your app still uses the previous promo rules. The change would remove the default from a product with an enabled promo. | Keep the default for that product, remove the product from the promo, or deactivate the promo first. |
 | `retention_promo_association_invalid` | The promo has no products, a product has no `association`, or the products use different incentive types. | Include at least one product. Give every product an `association` of the same type. |
 | `retention_message_type_immutable` | The change gives a promo message a different incentive type. | Create a new message. |
-| `retention_message_not_found` | The app has no default or promo message with this ID. | Use an ID from `messages list`. To edit a realtime text message, use the new Adapty Dashboard. |
+| `retention_message_not_found` | The app has no default or promo message with this ID. | Use an ID from `messages list`. To edit a realtime text message, use the Adapty Dashboard. |
+| `retention_ab_test_locked` | The message is a variant in one or more live [A/B tests](retention-messaging-ab-tests#what-a-live-test-locks). The error names one of the tests. | In the Adapty Dashboard, [find the live tests that use the message](retention-messaging-audiences#find-the-audiences-for-a-message) and [stop each test](retention-messaging-ab-tests#stop-the-test-and-select-a-winner). Then run the command again. |
+
+### Correct an unsupported locale code
+
+If `localizations` has an unsupported [locale code](#locale-codes), Adapty refuses the create or the update and saves none of your changes. The CLI exits with code 4 and shows the error from Adapty. The error names the refused code. If one supported code has the same language, the error names that code to send. For `nb` and `nb-NO`, the error names `no`. The error also lists all supported codes. For example, for `ru-RU`:
+
+```text
+localizations.0.locale: Unsupported Retention Messaging locale "ru-RU". Use "ru". Supported App Store Connect locale codes: ar-SA, bn-BD, ca, zh-Hans, zh-Hant, …
+```
+
+To find the refused entry in your file, look for the code that the error names. In an update, the number in the error (`0` in `localizations.0.locale`) is a position in the full message that the CLI submits, not in your file.
+
+To correct the request, use the code of the language of the translation. This is the code from `Use`. If the error has no `Use`, select the code for that language from the list. If the language has several codes, such as `pt-BR` and `pt-PT`, or `zh-Hans` and `zh-Hant`, select the code for the region or script of the translation. Don't select `en-US` or the code of a different language. If the list has no code for that language, Apple doesn't support the language. Remove that entry from `localizations`.
+
+Run `messages get` and look for the new code in `localizations`. If the message has that locale, your next update replaces the saved text of that locale with your text. To keep the saved translation, remove your entry from `localizations`. If the update adds a bullet point, make the same change to the locale codes in its `texts`.
 
 ### Verify a create or update after a network or server error \{#if-a-create-or-a-change-gets-no-answer\}
 
@@ -358,6 +417,7 @@ After a network error (exit code 5) or a server error (HTTP 5xx, exit code 4), A
 
 - **After `messages create`**: In the original environment, run `messages list` with `--search "<name>" --page-size 100`. Use the exact message name from the error (`message_name` in `--json`). Read every page up to `meta.pagination.pages` and inspect the results with `messages get`. If Adapty already created the message, a second request can create a duplicate and submit it to Apple for review. Retry only if none of the results is the message you tried to create.
 - **After `messages update`**: Run `messages get` with the original message ID. Compare the current state and content with your intended changes.
+- **After `messages retry`, `messages resubmit`, `messages discard-locale`, or `messages discard-images`**: Run `messages get` with the original message ID and verify its statuses. Don't repeat the action.
 
 ## Command reference
 
@@ -391,6 +451,9 @@ Starts Apple's performance test in `sandbox`. Takes no other flags.
 | `--search` | No | Part of the name, any case, or the exact message ID. |
 | `--type` | No | `default` or `promo`. |
 | `--state` | No | `in_review`, `live`, `rejected`, or `inactive`. |
+| `--status` | No | `ready`, `awaiting_review`, `source_rejected`, `send_failed`, or `needs_action`. `needs_action` returns messages with a failed send or a rejection in any language or image. The other values apply only to English (U.S.), its text and its images. |
+| `--active` | No | Only enabled messages, including messages in review or rejected. You can't combine it with `--inactive`. |
+| `--inactive` | No | Only disabled messages. You can't combine it with `--active`. |
 | `--ordering` | No | `name`, `type`, `state`, `products_count`, or `started_at`. Add `-` before the field for the reverse order. Default: `-started_at`. |
 | `--page` | No | Page number. Default: 1. |
 | `--page-size` | No | Messages per page, up to 100. Default: 20. |
@@ -429,6 +492,22 @@ Takes the message ID as its argument.
 | `--action` | Yes | `activate` or `deactivate`. |
 | `--yes`, `-y` | No | Change the status without asking. Required with `--json` or in a pipe. |
 
+### `retention-messaging messages retry`
+
+Takes the message ID as its argument. Resubmits everything that failed to send. Takes `--yes` (`-y`): run without asking, required with `--json` or in a pipe.
+
+### `retention-messaging messages resubmit`
+
+Takes the message ID as its argument. Resubmits everything that Apple rejected. Takes `--yes` (`-y`).
+
+### `retention-messaging messages discard-locale`
+
+Takes the message ID and the locale, for example `de-DE`, as its arguments. Discards the pending text edit of that language. Takes `--yes` (`-y`).
+
+### `retention-messaging messages discard-images`
+
+Takes the message ID as its argument. Restores the live images in all languages. Takes `--yes` (`-y`).
+
 ### `retention-messaging products suggest`
 
 | Flag | Required | Description |
@@ -462,6 +541,7 @@ Takes the product ID from `products suggest` as its argument.
 The [Adapty MCP server](adapty-mcp) offers the same actions as `retention_messaging_*` tools, for example `retention_messaging_messages_list` for `messages list`. The tools take `message_type` in place of `--type`.
 
 - **Approval**: The assistant asks before it configures the realtime URL, creates or changes a message, or changes its status, in `sandbox` and in `production`. Before it replaces another server's realtime URL, it asks a separate question. It also asks once in each conversation before its first setup status read, and once before its first message read, because [these reads can update Adapty](#read-the-setup-status).
+- **Locales**: The MCP tools take App Store Connect [locale codes](#locale-codes). Adapty refuses any other code and saves none of your changes.
 - **Images and bullet points**: The MCP tools can't add an image, a bullet point icon, or a new bullet point. `retention_messaging_messages_create` creates a message without an image or bullet points. To add them, run `messages update` from the CLI, or use the dashboard.
 
 ## What's next

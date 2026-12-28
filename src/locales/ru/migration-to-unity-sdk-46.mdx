@@ -1,0 +1,118 @@
+---
+title: "Миграция Adapty Unity SDK на v4.6"
+description: "Миграция на Adapty Unity SDK v4.6: передавайте языки пользователя в CreateFlowView вместо одной локали и проверяйте, что видят пользователи, по-новому."
+metadataTitle: "Миграция на Adapty Unity SDK v4.6 | Документация Adapty"
+---
+
+Чтобы обновить приложение с Adapty Unity SDK 4.4 до 4.6, установите SDK 4.6.0 и примените все изменения из этого руководства. Если ваше приложение работает на версии 4.3 или более ранней, сначала выполните [изменения для v4.4](migration-to-unity-sdk-44).
+
+В версии 4.6 метод `AdaptyUI.CreateFlowView` принимает список языков в параметре `preferredLocales` вместо необязательного кода локали в вызове `SetLocale`. SDK [выбирает локализацию флоу из этого списка](unity-localizations-and-locale-codes).
+
+:::warning
+Если вы не обновите код, приложение не соберётся. SDK 4.6 требует [`preferredLocales`](#replace-setlocale-with-the-users-languages) в каждом вызове `CreateFlowView`.
+
+После добавления `preferredLocales` SDK 4.6 точнее сопоставляет языки пользователя с локалями ваших флоу. В результате [локаль, которую видят существующие пользователи, может измениться](#what-users-see-after-the-update).
+:::
+
+## Краткий справочник \{#quick-reference\}
+
+| До | После |
+|---|---|
+| `CreateFlowView(flow, parameters.SetLocale(locale), handler)` | `CreateFlowView(flow, preferredLocales, parameters, handler)` |
+| `SetLocale`: необязательный | `preferredLocales`: обязательный |
+| Без `SetLocale`: пользователи видят `en`, даже если локаль по умолчанию во флоу — другой язык. Если `en` во флоу нет, пользователи видят локаль по умолчанию | Пустой список: при стратегии по умолчанию все пользователи видят флоу на его локали по умолчанию |
+| Параметр стратегии отсутствует | `SetLocalizationStrategy`, необязательный. Значение по умолчанию, `AdaptyUILocalizationStrategy.Auto`, подходит большинству приложений. |
+| На iOS `SetFallback` и `CreateFlowView` завершаются с кодом `0`, если файл отсутствует в бандле приложения | `SetFallback` завершается с кодом `2006`, а `CreateFlowView` — с кодом `3001` |
+
+## Обновление SDK \{#update-the-sdk\}
+
+Чтобы установить SDK 4.6 через Unity Package Manager, используйте этот Git URL:
+
+```
+https://github.com/adaptyteam/AdaptySDK-Unity.git?path=/Packages/com.adapty.unity-sdk#4.6.0
+```
+
+Если вы устанавливаете SDK из Unity-пакета, скачайте `adapty-unity-plugin-4.6.0.unitypackage` со страницы [релиза 4.6.0](https://github.com/adaptyteam/AdaptySDK-Unity/releases/tag/4.6.0).
+
+SDK 4.6 предъявляет те же требования, что и SDK 4.4. Полное руководство по настройке — в статье [Установка Adapty SDK](sdk-installation-unity).
+
+## Замените `SetLocale` на языки пользователя \{#replace-setlocale-with-the-users-languages\}
+
+В версии 4.6 `CreateFlowView` принимает список `preferredLocales` вторым параметром вместо кода локали в вызове `SetLocale`. Параметр `preferredLocales` обязателен. Если в вашем коде отсутствует `preferredLocales` или используется `SetLocale`, компилятор выдаёт ошибку `CS0619` со следующим сообщением:
+
+```
+CreateFlowView now takes preferredLocales, in order of preference: pass the languages to show the flow in, or an empty array for the flow's default localization.
+```
+
+Update every `CreateFlowView` call, and remove every `SetLocale` call. The `Locale` parameter of `GetOnboarding` doesn't change.
+
+Adapty SDK не считывает языки устройства самостоятельно, а в Unity нет метода, который возвращает их в нужном порядке. Чтобы получить языки, напишите в своём приложении соответствующую функцию — например, `GetUserLanguages` из примера ниже. О том, какие языки она должна возвращать, читайте в разделе [Передача языков пользователя в SDK](unity-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk).
+
+```diff showLineNumbers
+- var parameters = new AdaptyUICreateFlowViewParameters()
+-     .SetLocale("pt-BR");
++ var preferredLocales = GetUserLanguages(); // your function, e.g. new[] { "pt-BR", "en" }
++ var parameters = new AdaptyUICreateFlowViewParameters();
+
+- AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
++ AdaptyUI.CreateFlowView(flow, preferredLocales, parameters, (view, error) => {
+      // handle the view or the error
+  });
+```
+
+Что вы передавали в версии 4.4 определяет, что передавать в версии 4.6:
+
+- Если ваше приложение передавало значение устройства, например `CultureInfo.CurrentCulture.Name`, передавайте вместо этого список языков устройства. Удалите любой код, который преобразовывал это значение: в версии 4.6 регистр и разделители не имеют значения.
+- Если ваше приложение передавало язык, выбранный пользователем в приложении, поставьте его первым, перед языками устройства. Если у флоу из Flow & Paywall Builder нет этого языка, SDK попробует языки устройства.
+- Если ваше приложение передавало фиксированный код, например `"fr"`, оберните его в список: `new[] { "fr" }`.
+- Если ваше приложение создавало представление флоу без `SetLocale`, добавьте `preferredLocales` со списком языков пользователя. Чтобы отображать `en`, как в версии 4.4, передайте `new[] { "en" }`.
+
+Чтобы показать флоу всем пользователям на языке по умолчанию, используйте стратегию по умолчанию и передайте пустой список: `new string[0]`. Не передавайте `null`: `CreateFlowView` завершится с ошибкой с кодом `3001` (`WrongParam`).
+
+Вызывать `SetLocalizationStrategy` не обязательно. Без него SDK использует `AdaptyUILocalizationStrategy.Auto` — она подходит для флоу из Flow & Paywall Builder и для пейволов из старого Paywall Builder. [Другие стратегии](unity-localizations-and-locale-codes#select-a-localization-strategy) изменяют то, как SDK подбирает язык.
+
+## Что видят пользователи после обновления \{#what-users-see-after-the-update\}
+
+В таблице ниже сравнивается локаль, которую пользователи видят на SDK 4.4 и SDK 4.6 при стратегии локализации по умолчанию:
+
+| Приложение передаёт | Флоу содержит | 4.4 | 4.6 |
+|---|---|---|---|
+| Нет языков: нет `SetLocale` в 4.4, пустой список в 4.6 | Любые локали | `en`, если флоу содержит его; иначе локаль по умолчанию | Локаль по умолчанию |
+| Код с другим регистром или разделителем, например `pt_BR` | `pt-BR` | Локаль по умолчанию | `pt-BR` |
+| Региональный код, например `pt-BR` | Язык без региона, например `pt` | Локаль по умолчанию | `pt` |
+| Региональный код, подразумевающий скрипт, например `zh-TW` | Скрипт, например `zh-hant` | Локаль по умолчанию | `zh-hant`; в пейволах из старого Paywall Builder — локаль по умолчанию |
+| `SetLocale("fr")` в 4.4, `new[] { "fr", "de" }` в 4.6 | `de`, но не `fr` | Локаль по умолчанию | `de`; в пейволах из старого Paywall Builder — локаль по умолчанию |
+
+Версии приложений на SDK 4.1–4.4 сохраняют точное совпадение с вашими флоу до тех пор, пока пользователи не обновят приложение.
+
+:::important
+Вы не можете воспроизвести точное совпадение SDK v4.4 со стратегией `Legacy`. Ожидайте расхождений в том, что видят пользователи — новые совпадения должны обеспечивать лучший опыт для большинства из них.
+:::
+
+Чтобы узнать, какая локализация отображается на устройстве, прочитайте `view.Locale`. Описание процедуры тестирования см. в разделе [Тестирование того, какую локализацию видит пользователь](unity-localizations-and-locale-codes#test-which-localization-a-user-sees).
+
+## Проверьте локали ваших флоу \{#review-the-locales-of-your-flows\}
+
+SDK 4.6 отображает опубликованные флоу с их текущими локалями. Чтобы каждый пользователь видел флоу на своём языке, следуйте трём правилам:
+
+- Переведите локаль по умолчанию полностью. Пользователи видят её, когда в флоу нет их языка. Чтобы просмотреть или изменить локаль по умолчанию, прочитайте [Установка локали по умолчанию](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale).
+- Для версий приложения на Unity SDK 4.1–4.4 сохраняйте все коды локалей, которые они передают. Такие приложения сопоставляют код точно.
+- Чтобы показать флоу с `zh` на устройствах с традиционным китайским языком, добавьте [`zh-hant`](unity-localizations-and-locale-codes#select-codes-for-chinese-spanish-and-portuguese). SDK 4.6 сопоставляет `zh` только с упрощённым китайским. Без подходящей локализации традиционного китайского пользователи на таких устройствах видят следующий предпочтительный язык из флоу или локаль по умолчанию.
+
+## Отображение и закрытие экранов на iOS \{#present-and-close-views-on-ios\}
+
+В iOS-приложениях с SDK 4.6 и выше поведение двух вызовов меняется, когда поверх флоу или онбординга открыт встроенный браузер или диалоговое окно:
+
+- `Present()` для этого экрана завершается с ошибкой `AdaptyError` с кодом `3001` (`WrongParam`) — так же, как для любого уже отображённого экрана.
+- `Dismiss()` закрывает экран вместе с браузером или диалоговым окном.
+
+## Обработка кодов ошибок для отсутствующих файлов на iOS \{#handle-the-error-codes-of-missing-files-on-ios\}
+
+Начиная с SDK 4.6, iOS-приложения получают специальный код ошибки, если указанный файл отсутствует в бандле приложения:
+
+| Вызов | Файл | Код в 4.4 | Код в 4.6 |
+|---|---|---|---|
+| `Adapty.SetFallback` | iOS [резервный файл](unity-use-fallback-paywalls) | `0` (`Unknown`) | `2006` (`DecodingFailed`) |
+| `CreateFlowView` | Локальный файл в [`SetCustomAssets`](unity-get-pb-paywalls#customize-assets) | `0` (`Unknown`) | `3001` (`WrongParam`) |
+
+Если в вашем коде код ошибки этих вызовов сравнивается с `0`, сравнивайте его с кодами 4.6.

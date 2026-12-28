@@ -8,7 +8,7 @@ migrate-placements 技能将运行付费墙的应用迁移到流程。将 AI 编
 
 **它会创建新版位，而不是转换现有版位。** 版位的内容类型在创建时就已固定，因此付费墙版位无法转换为流程版位——详见[为你的流程创建新版位](migrate-to-flows#create-a-new-placement-for-your-flow)。每个新的流程版位会与其替代的付费墙版位并行运行，旧版位将持续提供服务，直到你的应用发布相应变更。
 
-该技能不负责设计流程内容——那是 [flow-generator skill](flow-generator-skill) 的职责——也不编写你的应用代码，那由对应平台的 [SDK integration skill](manage-adapty-with-ai#skill-based-integration) 负责。它只读取你的付费墙版位信息，从不对其进行编辑。
+migrate-placements 技能会读取你的付费墙版位，但不会对其进行编辑。它不负责设计流程内容，也不编写应用代码。如需设计流程内容，请使用 [flow-generator 技能](flow-generator-skill)；如需编写应用代码，请使用适合你平台的 [SDK 集成技能](manage-adapty-with-ai#integrate-the-sdk)。
 
 ## 开始之前 \{#before-you-start\}
 
@@ -66,22 +66,26 @@ Show me the placement IDs you'd create before you create anything.
 7. **创建版位。** 在你确认后，对范围内的每个付费墙版位执行一次 `placements create`。
 8. **汇报与交接。** 提供新旧版位的映射关系，以及开发者需要修改的 SDK 调用方式。
 
-Proposed IDs follow your existing ones — `main` becomes `main-flow` — and each is verified against every placement ID already in the app.
+对于每个新的流程版位，该技能会根据旧版位的 ID 建议一个新 ID：例如 `main` 变为 `main-flow`。技能会确保应用中没有其他版位使用该 ID。
+
+在你[批准列表](#what-you-approve)之前，请将每个建议的 ID 与[版位 ID 要求](create-placement#create-and-configure-a-placement)进行对比。技能会将旧 ID 中的空格和其他不支持的字符复制到建议的 ID 中，而 Adapty 会拒绝创建带有此类 ID 的版位。
+
+如果建议的 ID 不符合要求，请让 Agent 将该版位排除在迁移之外。然后在看板中手动创建对应的 flow 版位，并使用有效的 ID。
 
 ## 流程内容的来源 \{#where-the-flow-content-comes-from\}
 
 新建版位需要一个已发布的流程才能正常运行，而该功能会针对每个付费墙询问你选择哪种路由方式。它不会替你做决定，因为这四种路由方式呈现给用户的内容各不相同。
 
-| 路由 | 说明 | 适用场景 |
+| 路由 | 执行操作 | 适用场景 |
 |---|---|---|
-| **Reuse** | 该技能将已有的流程附加到版位。若流程仍为草稿，会先发布。 | 您已构建或转换好该流程。只要存在候选流程，此路由优先提供。 |
-| **Convert** | 您在付费墙页面点击 **Move to new builder**，该技能等待操作完成，重新读取账户信息，并读取生成的流程。 | 付费墙是用旧版付费墙编辑工具构建的。请参阅[将付费墙转换为流程](convert-paywall-to-flow)。 |
-| **Build** | 该技能将付费墙交给 [flow-generator](flow-generator-skill) 来设计流程。 | 转换无法还原付费墙，或您希望重新设计界面而非直接复制。 |
-| **Stub** | 该技能发布一个只有单屏的最小化流程，确保版位有内容可供展示。 | 最后手段。Stub 会向用户展示占位内容，因此需要您明确确认。 |
+| **复用** | 技能会附加您已有的流程。如果该流程仍为草稿，系统会先将其发布。 | 您已经构建或转换了该流程。只要存在候选流程，系统会优先提供此选项。 |
+| **转换** | 您在付费墙页面点击 **Move to new builder**。付费墙在 Legacy Dashboard 中打开后，再次点击 **Move to new builder**。技能会等待、重新读取您的账户，并读取所生成的流程。 | 付费墙是用旧版付费墙编辑工具构建的。请参阅[将付费墙转换为流程](convert-paywall-to-flow)。 |
+| **构建** | 技能将付费墙交给 [flow-generator](flow-generator-skill)，由其设计流程。 | 转换无法还原付费墙，或者您希望重新设计页面而非直接复制。 |
+| **存根** | 技能发布一个最简单的单屏流程，使版位有内容可展示。 | 最后手段。存根会向用户显示占位内容，因此需要您明确确认。 |
 
-该技能在构建任何内容之前，会先查找现有的流程，并**仅通过名称**将其与你的付费墙匹配——Adapty 不会记录某个流程来自哪个付费墙。因此，它找到的每个候选项都需要你确认，而你重命名过的流程将完全无法被找到。请对照你的[流程列表](https://app.adapty.io/flows)进行核实——CLI 没有删除流程的命令，所以误创建的流程需要你在看板中手动删除。
+该技能在构建任何内容之前会先查找现有流程，并**仅凭名称**将其与付费墙匹配——Adapty 中没有任何记录能说明某个流程来自哪个付费墙。因此，它找到的每个候选项都需要你确认，而已重命名的流程则完全无法被找到。请对照你的[流程列表](https://app.adapty.io/flows)进行确认：误创建的流程会一直保留在你的账户中，直到你将其归档。
 
-**将付费墙迁移至新版编辑工具**的功能是否可用，技能本身无法直接判断——该按钮仅出现在使用旧版付费墙编辑工具创建的付费墙上，而 CLI 不会报告某个付费墙是由哪个编辑工具创建的。技能会描述该按钮的位置和外观，由你来反馈实际找到的结果。
+该技能无法识别某个付费墙上是否存在 **Move to new builder** 按钮。CLI 会报告哪些付费墙被设置为使用旧版付费墙编辑工具，但该按钮仅出现在为 Adapty SDK 3.x 版付费墙编辑工具所构建的付费墙上。该技能会描述该按钮的位置及查找方法，由你来反馈实际看到的内容。
 
 ## 审批内容 \{#what-you-approve\}
 
@@ -89,9 +93,9 @@ Proposed IDs follow your existing ones — `main` becomes `main-flow` — and ea
 
 同一信息块还会说明审批操作不会做什么：
 
-- **您的付费墙版位不受影响**：它们在整个过程中持续提供服务，这也是回滚的方式——在您的应用发布新调用之前，用户端不会发生任何变化，因此不发布任何内容即可回滚迁移。
-- **此操作尚未触达用户**：您的应用需要在当前调用旧版位 ID 的地方改为调用 `getFlow`，并传入新的版位 ID。
-- **选择"否"会停止版位，而非流程**：运行过程中已创建的流程仍保留在您的账户中，且没有任何 CLI 命令会删除流程。该技能会列出数量及删除位置。
+- **付费墙版位不受影响**：它们在整个过程中持续提供服务，这也是回滚机制所在——在你的应用发布新调用之前，用户端不会有任何变化，因此不发布即可回滚迁移。
+- **目前还不会触达用户**：你的应用需要在原先调用旧版位的地方改为调用 `getFlow`，并传入新版位 ID。
+- **拒绝操作只会停止版位，不会删除流程**：本次运行中已创建的所有流程将保留在你的账号中，直到你将其归档。技能会统计数量并提示你是否归档这些流程。
 
 ## 您将获得什么 \{#what-you-get\}
 
@@ -108,12 +112,12 @@ Proposed IDs follow your existing ones — `main` becomes `main-flow` — and ea
 
 ## 它不会做什么 \{#what-it-wont-do\}
 
-- **原地转换版位**：此操作不存在。Adapty 不允许更改类型，因此每次迁移都需要创建新版位。
-- **复用旧版位 ID**：版位 ID 在整个应用中唯一，无论类型如何，因此新的流程版位需要一个其他版位都未使用的 ID——包括它所替换的付费墙版位。
-- **修改任何已有内容**：不会编辑或删除任何已有的版位、付费墙或流程。技能只会读取它们，并在旁边新建内容。
-- **未经批准创建版位**：每个拟定的 ID 都须先通过[审批环节](#what-you-approve)。
-- **为已有流程的付费墙再建一个流程**：除非你主动拒绝复用已有流程，否则不会重复创建——因为重复的流程需要你手动删除。
-- **编写你的应用代码**：运行在交接环节结束。
+- **原地转换版位**：此操作不存在。Adapty 不允许更改类型，因此每次迁移都需要创建一个新版位。
+- **复用旧版位 ID**：版位 ID 在整个应用中唯一，无论类型如何，因此新的 flow 版位无法使用现有版位的 ID——包括它所替换的付费墙版位。删除旧版位后，新版位可以使用该 ID，但它在数据分析中是一个独立的版位，且没有任何历史记录。
+- **修改任何已有内容**：不会编辑或删除任何现有版位、付费墙或 flow。该技能只读取它们，并在旁边创建新内容。
+- **未经你审批就创建版位**：每个建议的 ID 都需要先通过[审批关卡](#what-you-approve)。
+- **为已有 flow 的付费墙再创建一个 flow**：除非你拒绝复用现有 flow，否则不会这样做，因为重复创建的 flow 还需要你手动归档。
+- **编写你的应用代码**：运行到移交环节即结束。
 
 ## 限制 \{#limitations\}
 
@@ -133,10 +137,10 @@ Proposed IDs follow your existing ones — `main` becomes `main-flow` — and ea
 
 该技能本身的检查止步于"流程已发布且版位已存在"。流程对真实用户是否有效是另一个问题——在发布前请对每个流程运行 [flow-audit](flow-audit-skill)，并在应用调用新版位后进行一次沙盒购买测试。
 
-## 接下来做什么 \{#whats-next\}
+## 下一步 \{#whats-next\}
 
-- [迁移到流程](migrate-to-flows) — 完整的迁移流程，包括该技能移交的 SDK 升级步骤。
-- [将付费墙转换为流程](convert-paywall-to-flow) — Convert 路径所依赖的 **Move to new builder** 点击操作。
-- [flow-generator 技能](flow-generator-skill) — 构建和编辑该技能所附加的流程内容。
-- [flow-audit 技能](flow-audit-skill) — 在流程上线到版位之前，检查其是否已准备好投入生产。
-- [Adapty CLI 参考文档](developer-cli-placements) — 该技能运行的版位命令。
+- [迁移到流程](migrate-to-flows) — 完整的迁移步骤，包括技能移交后的 SDK 升级。
+- [将付费墙转换为流程](convert-paywall-to-flow) — **Move to new builder** 按钮点击后所走的转换路径。
+- [flow-generator 技能](flow-generator-skill) — 负责构建和编辑本技能所挂载的流程内容。
+- [flow-audit 技能](flow-audit-skill) — 在流程上线到版位前检查其是否达到生产就绪状态。
+- [Adapty CLI 参考文档](developer-cli-placements) — 技能执行的版位相关命令。

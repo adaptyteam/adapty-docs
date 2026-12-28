@@ -1,0 +1,139 @@
+---
+title: "Kotlin Multiplatform SDKで特定の画面からフローを開く"
+description: "Adapty Kotlin Multiplatform SDKを使用して、任意の名前付き画面からフローを開いたり、オンボーディングを離れた画面にユーザーを戻したりする方法。"
+metadataTitle: "特定の画面でフローを開く | Kotlin Multiplatform SDK | Adapty ドキュメント"
+---
+
+あなたのアプリは、[最初の画面だけでなく任意の画面からフローを開く](flow-start-screen)ことができます。たとえば、アップグレードバナーをタップしたユーザーをプラン画面に直接誘導したり、オンボーディングを中断した画面にユーザーを戻したりすることが可能です。アプリはフロービューを作成する際に、画面名を Adapty SDK に渡します。
+
+## 始める前に \{#before-you-start\}
+
+**Adapty Kotlin Multiplatform SDK 4.8.0 以降**をご使用ください。それより古いバージョンでは、すべてのフローが最初の画面から開きます。
+
+1. [アプリが開く各画面にわかりやすい名前を付けます](flow-start-screen#name-the-screens)（例：`Plans`）。プレースメントのすべてのフローおよび A/B テストのバリアントで同じ名前を使用してください。
+2. オンボーディングを再開するには、**Flow settings** で[**Send screen shown events** をオンにします](flow-start-screen#turn-on-send-screen-shown-events)。アプリが特定の画面にユーザーを直接遷移させるだけの場合は、このステップをスキップしてください。
+3. フローの[新しいバージョンを公開します](builder-save-publish#publish-a-flow)。この機能が追加される前に公開したフローのバージョンは、最初の画面で開き、画面名も送信されません。
+
+## ユーザーが最後に見たスクリーンを保存する \{#save-the-last-screen-each-user-saw\}
+
+特定のスクリーン（プランスクリーンなど）にユーザーを直接移動させるには、[そのスクリーン名をSDKに渡します](#pass-the-screen-name-to-the-sdk)。オンボーディングを再開するには、各ユーザーが最後に見たスクリーン名を保存し、スクリーンが表示されるたびに更新してください。
+
+**Send screen shown events** をオンにすると、タップなしで画面が表示されるたびに、アプリは[カスタムアクション](kmp-handle-paywall-actions#handle-custom-actions) `adapty_screen_shown` を受け取ります。その引数 `screen_name` には、画面名が文字列として格納されています。このアクションは他のカスタムアクションより先に処理してください。そうしないと、ボタンタップ用に書いたコードが画面表示のたびに実行されてしまいます。[`flow_screen_showed` イベント](kmp-flow-screen-views)の `instanceId` ではなく、このアクションの引数 `screen_name` を保存してください。`instanceId` は画面の ID であり、フローは ID で画面を開くことができません。
+
+この例では、`screenKey` はユーザー、フロー、A/B テストのバリアントの組み合わせごとに文字列を生成します。各バリアントは独自のスクリーン名を持てます。フローのイベントオブザーバーはすべてのフローを処理するため、`screenKey` を関数にして、名前の保存と読み込みに同じキーを使用します。
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+fun screenKey(placementId: String, variationId: String) =
+    "lastScreen.$userId.$placementId.$variationId" // userId: your app's user ID
+```
+
+`flowViewDidPerformAction` の [フローイベントオブザーバー](kmp-handle-paywall-actions#set-up-the-adaptyuiflowseventsobserver) に次のコードを追加してください。その他のアクションについては `super.flowViewDidPerformAction` を呼び出してください。デフォルトの実装はフローを閉じてURLを開きます。このオブザーバーは `AdaptyUIFlowPlatformView` 内のフローや `createNativeFlowView` から作成されたビューのアクションも受け取ります。このコードを `onDidPerformAction` や `createNativeFlowView` に渡すオブザーバーで繰り返さないでください。
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+
+class MyAdaptyUIFlowsEventsObserver : AdaptyUIFlowsEventsObserver {
+    override fun flowViewDidPerformAction(view: AdaptyUIFlowView, action: AdaptyUIAction) {
+        if (action is AdaptyUIAction.CustomAction && action.action == "adapty_screen_shown") {
+            val screenName = action.arguments?.get("screen_name") as? String
+            if (screenName != null) {
+                saveScreenName(screenKey(view.placementId, view.variationId), screenName) // your function
+            }
+            return
+        }
+        // handle your other custom actions
+        super.flowViewDidPerformAction(view, action) // closes the flow and opens URLs
+    }
+}
+```
+
+ユーザーがオンボーディングを完了したら、アプリが保存したスクリーン名を削除してください。再度フローを開くと、最初のスクリーンから始まります。たとえば、購入が成功した後や、フローが閉じた後にオンボーディングを完了としてマークする際に削除します: `removeScreenName(screenKey(flow.placement.id, flow.variationId)) // your function`。`flow_screen_showed` ハンドラ内では削除しないでください。フローはそのイベントの直後に `adapty_screen_shown` を送信し、ハンドラが再びスクリーン名を保存してしまいます。
+
+## スクリーン名をSDKに渡す \{#pass-the-screen-name-to-the-sdk\}
+
+[フローを取得します](kmp-get-pb-paywalls#fetch-flowpaywall)。次に、`startPayload` パラメーターにスクリーン名を指定して、フローを `AdaptyUI.createFlowView` または `AdaptyUIFlowPlatformView` に渡します。Compose Multiplatform を使用せずにフローを埋め込む場合は、フローと `startPayload` を [`createNativeFlowView`](kmp-present-paywalls#without-compose-multiplatform) に渡します。
+
+### 特定の画面に直接遷移させる \{#take-users-straight-to-a-specific-screen\}
+
+`Plans` 画面を開くには、Kotlin では `startPayload` に `mapOf("screen_name" to "Plans")` を、Swift では `["screen_name": "Plans"]` を設定してください。`Plans` の部分は [Flow & ペイウォールビルダーの画面名](flow-start-screen#copy-a-screen-name) に置き換えてください。
+
+### オンボーディングを再開する \{#resume-onboarding\}
+
+フロービューを作成する前に、アクションハンドラーの `screenKey` から保存済みの画面名を読み込んでください。その名前を `startPayload` の `screen_name` に渡します。保存済みの名前がない場合、フローは最初の画面から開きます。
+
+<Tabs>
+<TabItem value="standalone" label="Modal presentation" default>
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+
+viewModelScope.launch {
+    val savedScreenName = loadScreenName(screenKey(flow.placement.id, flow.variationId)) // your function
+
+    AdaptyUI.createFlowView(
+        flow = flow,
+        preferredLocales = getDeviceLanguages(), // your function, e.g. listOf("pt-BR", "en")
+        startPayload = savedScreenName?.let { mapOf("screen_name" to it) },
+    ).onSuccess { view ->
+        view.present()
+    }.onError { error ->
+        // handle the error
+    }
+}
+```
+
+フローはアプリがビューを作成する際に `startPayload` を読み込みます。[後で使用するために保持した](kmp-present-paywalls#keep-a-closed-flow-for-later)ビューは、ユーザーが閉じたスクリーンで開きます。別のスクリーンでフローを開くには、新しいビューを作成してください。
+
+</TabItem>
+<TabItem value="embedded" label="Embedded in a Compose layout">
+
+`AdaptyUIFlowPlatformView` は、アプリが保存済みの名前を読み込んだ後にのみ呼び出してください。フローを開くたびに名前を一度読み込んでください。`startPayload` が変更されると、SDKは新しいビューを作成し、フローが最初から始まります。
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+
+@Composable
+fun OnboardingFlow(flow: AdaptyFlow) {
+    var isNameLoaded by remember(flow) { mutableStateOf(false) }
+    var savedScreenName by remember(flow) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(flow) {
+        savedScreenName = loadScreenName(screenKey(flow.placement.id, flow.variationId)) // your function
+        isNameLoaded = true
+    }
+
+    if (isNameLoaded) {
+        AdaptyUIFlowPlatformView(
+            flow = flow, // the flow object that you fetched
+            preferredLocales = getDeviceLanguages(), // your function, e.g. listOf("pt-BR", "en")
+            modifier = Modifier.fillMaxSize(),
+            startPayload = savedScreenName?.let { mapOf("screen_name" to it) },
+        )
+    } else {
+        // show your loading view
+    }
+}
+```
+
+フローを閉じるには、[Compose レイアウトへの埋め込み](kmp-present-paywalls#embed-in-a-compose-layout)と同様に、`AdaptyUIFlowPlatformView` の呼び出しを停止します。
+
+</TabItem>
+</Tabs>
+
+### フローが開いたときに変数を設定する \{#set-variables-when-the-flow-opens\}
+
+ユーザーがオンボーディングを再開したとき、フローはカスタム変数やクイズの回答を復元しません。[フローが開いたときにカスタム変数を設定する](kmp-flow-custom-tags#pass-values-when-the-flow-opens)には、`startPayload` の `variables` にそれらの名前と値を渡してください。
+
+- これらの値とともに特定の画面を開くには、`variables` と一緒に `screen_name` を指定してください。
+- これらの値とともにフローの最初の画面を開くには、`screen_name` を省略してください。
+
+## スタート画面を確認する \{#verify-the-start-screen\}
+
+<FlowStartScreenFallback />
+
+スクリーン名を使ってフローを開きます。最初の画面から開かない場合は、以下を確認してください：
+
+- アプリ内の名前がビルダーと完全に一致しているか。**Copy name** でコピーしてください。
+- スクリーンに名前を付けた後、新しいフローバージョンを公開したか。
+- ユーザーに表示されるフローまたは A/B テストのバリアントに、その名前のスクリーンが含まれているか。
+
+**Send screen shown events** がオンの場合、フローが開いた後の最初の `adapty_screen_shown` アクションには、フローが開いたスクリーンの名前が含まれます。どのスクリーンにも該当しない名前を検出するには、アプリが渡した名前と比較し、不一致をログに記録してください。
+
+フローが後のスクリーンから開始する場合、それより前のスクリーンは表示されず、それらのアクションも実行されません。後のスクリーンから始まるアクセスは、[フローの指標](flow-start-screen#how-flow-metrics-count-these-visits)にフローのビューとして記録されません。アプリをリリースする前に、後のスクリーンからフローが開始された場合の[変更点](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen)を確認してください。特に、後のスクリーンで以前の回答や変数を参照している場合は注意が必要です。

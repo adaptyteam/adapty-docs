@@ -1,0 +1,103 @@
+---
+title: "Leer saldos de monedas virtuales en Unity SDK"
+description: "Lee el saldo de monedas virtuales de cada usuario desde el perfil de Adapty en tu aplicación Unity, y mantén el saldo en pantalla actualizado tras compras y gastos."
+metadataTitle: "Leer saldos de monedas virtuales | Unity SDK | Documentación de Adapty"
+---
+
+Si tu aplicación usa [monedas virtuales](virtual-currencies), el perfil de Adapty de cada usuario incluye su saldo en cada moneda. Para mostrar el saldo en la app, por ejemplo, junto a una acción que cuesta créditos, léelo desde el perfil. La aplicación no necesita ninguna llamada a tu backend para esto.
+
+El SDK solo lee saldos. Para otorgar o gastar créditos, tu backend llama a la API del lado del servidor.
+
+:::tip
+Un usuario que compró un pack de moneda en iOS puede solicitar a Apple un reembolso después de haber gastado parte del pack. Para pedirle a Apple que reembolse solo la parte no gastada, establece la preferencia de reembolso de App Store en **Grant a prorated refund** en [Refund Saver](refund-saver#set-a-default-refund-preference).
+:::
+
+## Antes de empezar \{#before-you-start\}
+
+- Actualiza tu app al SDK de Adapty para Unity 4.8.0 o posterior. Las versiones anteriores del SDK no leen los saldos.
+- [Crea una moneda virtual](create-virtual-currency) y vincúlala a los productos que otorgan créditos.
+- [Identifica a los usuarios](unity-identifying-users) que inician sesión. Un saldo pertenece a un perfil, por lo que el saldo de un usuario anónimo permanece en la instalación donde lo ganó. Consulta [Saldos, perfiles y dispositivos](virtual-currency-balance#balances-profiles-and-devices).
+
+## Leer el saldo \{#read-the-balance\}
+
+`profile.VirtualCurrencies` es un diccionario con clave por código de moneda. La propiedad `Available` de cada valor es el número de créditos que el usuario puede gastar:
+
+```csharp showLineNumbers
+Adapty.GetProfile((profile, error) => {
+  if (error != null) {
+    // handle the error
+    return;
+  }
+
+  if (profile.VirtualCurrencies.TryGetValue("TOKENS", out var balance)) {
+    // show balance.Available
+  } else {
+    // no balance in the profile yet: hide the balance or show a placeholder
+  }
+});
+```
+
+Un perfil que el SDK recibe de Adapty incluye todas las monedas de tu aplicación. Una moneda en la que el usuario no tiene créditos tiene un valor `Available` de 0. Antes de que el SDK reciba el perfil, por ejemplo, cuando la aplicación arranca sin conexión, `VirtualCurrencies` puede estar vacío. Por lo tanto, trata una moneda ausente como saldo desconocido, no como 0.
+
+Los códigos de moneda distinguen entre mayúsculas y minúsculas. Escribe cada código exactamente como aparece en la página **Products** > **Virtual currency**, por ejemplo `TOKENS`.
+
+## Mantener el saldo actualizado \{#keep-the-balance-current\}
+
+El saldo del perfil cambia en los siguientes momentos:
+
+- **Después de una compra**: El perfil que devuelve una compra exitosa incluye los créditos otorgados por dicha compra. Si Adapty no puede validar la compra de inmediato, los créditos llegarán con un perfil posterior.
+- **Después de cualquier otro cambio**: Las renovaciones, reembolsos, créditos vencidos, gastos y concesiones desde tu backend, y los ajustes manuales en el Dashboard llegan a la app con el siguiente perfil. Mientras la app está abierta, el SDK obtiene el perfil de Adapty aproximadamente una vez por minuto. Para obtenerlo de inmediato, por ejemplo, después de que tu backend gaste créditos, llama a `GetProfile`.
+
+Para actualizar el saldo en pantalla con cada perfil que recibe el SDK, léelo en `OnLoadLatestProfile` de tu [event listener](unity-listen-subscription-changes#listening-for-subscription-status-updates). Un perfil obtenido con `GetProfile` también llama a `OnLoadLatestProfile`. La app tiene un único event listener: `Adapty.SetEventListener` reemplaza al anterior, así que lee el saldo en el mismo listener donde gestionas los niveles de acceso. El listener no recibe el perfil actual al configurarlo, por lo que debes llamar a `GetProfile` una vez para mostrar el primer valor:
+
+```csharp showLineNumbers
+using AdaptySDK;
+using UnityEngine;
+
+public class AdaptyListener : MonoBehaviour, IAdaptyEventListener {
+  void Start() {
+    Adapty.SetEventListener(this);
+
+    Adapty.GetProfile((profile, error) => {
+      if (error != null) {
+        // handle the error
+        return;
+      }
+      ShowTokens(profile);
+    });
+  }
+
+  public void OnLoadLatestProfile(AdaptyProfile profile) {
+    ShowTokens(profile);
+    // check access levels here too
+  }
+
+  void ShowTokens(AdaptyProfile profile) {
+    if (profile.VirtualCurrencies.TryGetValue("TOKENS", out var balance)) {
+      // show balance.Available
+    } else {
+      // no balance in the profile yet: hide the balance or show a placeholder
+    }
+  }
+
+  public void OnReceivePromotedPurchase(AdaptyPromotedProduct product) {
+    Adapty.MakePromotedPurchase(product, (result, error) => {
+      // process the purchase result
+    });
+  }
+
+  public void OnInstallationDetailsSuccess(AdaptyInstallationDetails details) { }
+
+  public void OnInstallationDetailsFail(AdaptyError error) { }
+}
+```
+
+`IAdaptyEventListener` requiere los cuatro métodos. Completa las [compras promocionadas](unity-making-purchases#in-app-purchases-from-the-app-store) en `OnReceivePromotedPurchase`, como en el ejemplo: una implementación vacía descarta una compra que el usuario ya ha iniciado.
+
+## Gastar el saldo \{#spend-the-balance\}
+
+Para gastar créditos, llama a la API del servidor desde tu backend, como se muestra en la [guía rápida de moneda virtual](virtual-currency-quickstart). Determina si un gasto tuvo éxito a partir de la respuesta de la API del servidor, no del saldo en la app. El saldo en la app proviene del último perfil que recibió el SDK, por lo que puede estar desactualizado respecto al saldo en Adapty; por ejemplo, cuando la app está sin conexión o en segundo plano. La respuesta de la API es siempre actual: si el usuario no tiene saldo suficiente para cubrir el gasto, la API lo rechaza con el error `insufficient_balance`.
+
+## Probar el saldo \{#test-the-balance\}
+
+Prueba las compras de productos de moneda en el [sandbox de App Store](test-purchases-in-sandbox) o con [cuentas de prueba de Google Play](testing-on-android). En iOS, una compra realizada con un archivo de configuración de StoreKit en Xcode no otorga créditos, por lo que el saldo no cambia.

@@ -8,7 +8,7 @@ Le skill migrate-placements fait migrer une application qui utilise des paywalls
 
 **Il crée des placements plutôt que de les convertir.** Le type de contenu d'un placement est fixé à sa création : un placement de paywall ne peut donc jamais devenir un placement de flow — voir [Créer un nouveau placement pour votre flow](migrate-to-flows#create-a-new-placement-for-your-flow). Chaque nouveau placement de flow fonctionne en parallèle du placement de paywall qu'il remplace, et l'ancien continue de servir jusqu'à ce que votre application intègre le changement.
 
-Le skill ne conçoit pas le contenu du flow — c'est le rôle de la [skill flow-generator](flow-generator-skill) — et n'écrit pas le code de votre application, ce que fait la [skill d'intégration SDK](manage-adapty-with-ai#skill-based-integration) pour votre plateforme. Elle lit vos placements de paywall et n'en modifie jamais aucun.
+Le skill migrate-placements lit vos placements de paywall mais ne les modifie jamais. Il ne conçoit pas le contenu des flows ni n'écrit de code applicatif. Pour le contenu des flows, utilisez le [skill flow-generator](flow-generator-skill). Pour le code applicatif, utilisez le [skill d'intégration SDK](manage-adapty-with-ai#integrate-the-sdk) pour votre plateforme.
 
 ## Avant de commencer
 
@@ -66,22 +66,26 @@ Huit phases, et seule la septième écrit quoi que ce soit dans votre compte.
 7. **Création des placements.** Un `placements create` par placement de paywall concerné, après votre validation.
 8. **Rapport et passation.** Le mapping ancien-vers-nouveau, et le changement d'appel SDK à communiquer à vos développeurs.
 
-Proposed IDs follow your existing ones — `main` becomes `main-flow` — and each is verified against every placement ID already in the app.
+Pour chaque nouveau placement de flow, le skill suggère un ID basé sur l'ID de l'ancien placement : `main` devient `main-flow`. Le skill vérifie qu'aucun autre placement dans l'application n'a cet ID.
+
+Avant d'[approuver la liste](#what-you-approve), comparez chaque ID suggéré avec les [exigences relatives aux IDs de placement](create-placement#create-and-configure-a-placement). Le skill copie les espaces et autres caractères non supportés depuis l'ancien ID dans l'ID suggéré. Adapty refuse de créer un placement avec un tel ID.
+
+Si un identifiant suggéré ne respecte pas les exigences, demandez à l'agent de ne pas inclure ce placement dans la migration. Créez ensuite son placement de flow dans le tableau de bord, avec un identifiant valide.
 
 ## D'où vient le contenu du flow \{#where-the-flow-content-comes-from\}
 
 Un nouveau placement a besoin d'un flow publié pour fonctionner, et l'outil vous demande pour chaque paywall quelle route emprunter. Il ne choisit jamais à votre place, car les quatre routes diffèrent selon ce que vos utilisateurs verront.
 
-| Route | Ce qui se passe | Quand c'est adapté |
+| Route | Ce qui se passe | Quand l'utiliser |
 |---|---|---|
-| **Reuse** | Le skill associe un flow que vous avez déjà. S'il est encore en brouillon, elle le publie d'abord. | Vous avez déjà créé ou converti le flow. Proposée en priorité dès qu'un candidat existe. |
-| **Convert** | Vous cliquez sur **Move to new builder** sur la page du paywall ; le skill attend, relit votre compte et lit le flow produit. | Le paywall a été créé dans le Paywall Builder legacy. Voir [Convertir un paywall en flow](convert-paywall-to-flow). |
-| **Build** | Le skill confie le paywall à [flow-generator](flow-generator-skill), qui conçoit le flow. | La conversion ne peut pas reproduire le paywall, ou vous souhaitez que l'écran soit repensé plutôt que copié. |
-| **Stub** | Le skill publie un flow minimaliste à un seul écran afin que le placement ait quelque chose à afficher. | Dernier recours. Un stub affiche un écran de substitution à vos utilisateurs, ce qui requiert votre accord explicite. |
+| **Reuse** | Le skill attache un flow que vous avez déjà. S'il est encore en brouillon, il le publie d'abord. | Vous avez déjà créé ou converti le flow. Proposé en premier dès qu'un candidat existe. |
+| **Convert** | Vous cliquez sur **Move to new builder** sur la page du paywall. Le paywall s'ouvre sur le Legacy Dashboard, où vous cliquez à nouveau sur **Move to new builder**. Le skill attend, relit votre compte et lit le flow produit. | Le paywall a été créé dans le legacy Paywall Builder. Voir [Convertir un paywall en flow](convert-paywall-to-flow). |
+| **Build** | Le skill confie le paywall à [flow-generator](flow-generator-skill), qui conçoit le flow. | La conversion ne peut pas reproduire le paywall, ou vous souhaitez que l'écran soit redessiné plutôt que copié. |
+| **Stub** | Le skill publie un flow minimal à un seul écran pour que le placement ait quelque chose à servir. | Dernier recours. Un stub affiche un espace réservé à vos utilisateurs, ce qui nécessite votre accord explicite. |
 
-Le skill recherche les flows existants avant d'en créer de nouveaux, et les associe à vos paywalls **par nom uniquement** — rien dans Adapty n'indique de quel paywall un flow est issu. Chaque candidat trouvé est donc une proposition que vous devez confirmer, et un flow renommé ne sera pas retrouvé. Vérifiez dans votre [liste de flows](https://app.adapty.io/flows) — le CLI ne dispose d'aucune commande pour supprimer un flow, donc un flow créé par erreur devra être supprimé depuis le tableau de bord.
+Le skill recherche les flows existants avant de créer quoi que ce soit, et les associe à vos paywalls **par le nom uniquement** — rien dans Adapty n'enregistre de quel paywall provient un flow. Chaque candidat trouvé est donc une proposition à confirmer, et un flow que vous avez renommé ne sera pas trouvé. Vérifiez par rapport à votre [liste de flows](https://app.adapty.io/flows) : un flow créé par erreur reste sur votre compte jusqu'à ce que vous l'archiviez.
 
-Que le bouton **Move to new builder** soit disponible sur un paywall donné est quelque chose que le skill ne peut pas lire — ce bouton n'apparaît que sur les paywalls créés avec l'ancien Paywall Builder, et la CLI n'indique pas quel builder a servi à créer un paywall. Le skill décrit le bouton et l'endroit où le chercher ; c'est vous qui signalez ce que vous avez trouvé.
+La skill ne peut pas lire si **Move to new builder** est disponible sur un paywall donné. Le CLI indique quels paywalls sont configurés pour utiliser le Paywall Builder legacy, mais le bouton n'apparaît que sur les paywalls créés dans le Paywall Builder pour l'Adapty SDK 3.x. La skill décrit le bouton et l'endroit où le chercher ; vous indiquez ce que vous avez trouvé.
 
 ## Ce que vous approuvez \{#what-you-approve\}
 
@@ -89,9 +93,9 @@ Avant toute création, le skill affiche un bloc à lire et à valider. Il indiqu
 
 Ce même bloc précise ce qu'une approbation ne fait pas :
 
-- **Vos placements de paywall ne sont pas touchés** : ils continuent de servir normalement, ce qui constitue aussi la procédure de rollback — rien ne change pour les utilisateurs tant que votre application ne déploie pas le nouvel appel, donc ne rien déployer annule la migration.
-- **Ça n'atteint pas encore les utilisateurs** : votre application doit appeler `getFlow` sur le nouvel ID de placement là où elle appelle actuellement l'ancien.
-- **Un « non » arrête les placements, pas les flows** : tout flow déjà créé par l'exécution reste sur votre compte, et aucune commande CLI ne supprime un flow. Le skill indique le nombre et l'endroit où les supprimer.
+- **Vos placements de paywall ne sont pas touchés** : Ils continuent de servir pendant toute la durée de l'opération, ce qui constitue également le mécanisme de rollback — rien ne change pour les utilisateurs tant que votre application ne déploie pas le nouvel appel, donc ne rien déployer revient à annuler la migration.
+- **Cela n'atteint pas encore les utilisateurs** : Votre application doit appeler `getFlow` sur le nouvel ID de placement là où elle appelle actuellement l'ancien.
+- **Un refus arrête les placements, pas les flows** : Tout flow déjà créé par l'exécution reste sur votre compte jusqu'à ce que vous l'archiviez. Le skill indique le nombre et vous propose d'archiver ces flows.
 
 ## Ce que vous obtenez \{#what-you-get\}
 
@@ -108,12 +112,12 @@ Conservez les deux placements actifs jusqu'à ce que l'adoption de la v4 soit su
 
 ## Ce que ça ne fera pas \{#what-it-wont-do\}
 
-- **Convertir un placement sur place** : cette opération n'existe pas. Adapty refuse tout changement de type, donc chaque migration crée un nouveau placement.
-- **Réutiliser l'ancien ID de placement** : les IDs de placement sont uniques dans toute votre application, quel que soit le type. Le nouveau placement de flow doit donc avoir un ID qu'aucun autre placement n'utilise — y compris le placement de paywall qu'il remplace.
-- **Toucher ce qui existe déjà** : aucun placement, paywall ou flow existant n'est modifié ni supprimé. Le skill se contente de les lire et crée de nouveaux éléments à côté.
-- **Créer un placement sans votre accord** : chaque ID proposé passe d'abord par la [porte d'approbation](#what-you-approve).
-- **Construire un second flow pour un paywall qui en a déjà un** : uniquement si vous refusez de réutiliser celui qui existe, car le doublon serait un flow à supprimer manuellement.
-- **Écrire le code de votre application** : le run se termine au moment de la passation.
+- **Convertir un placement sur place** : cette opération n'existe pas. Adapty refuse tout changement de type, donc chaque migration est un nouveau placement.
+- **Réutiliser l'ancien ID de placement** : les IDs de placement sont uniques dans toute l'application, quel que soit le type. Le nouveau placement de flow ne peut donc pas prendre l'ID d'un placement existant — y compris le placement de paywall qu'il remplace. Après avoir supprimé l'ancien placement, un nouveau placement peut en prendre l'ID, mais il s'agit d'un placement distinct dans les analyses, sans historique au départ.
+- **Toucher quoi que ce soit qui existe déjà** : aucun placement, paywall ou flow existant n'est modifié ou supprimé. Le skill se contente de les lire et crée de nouveaux éléments en parallèle.
+- **Créer un placement sans votre approbation** : chaque ID suggéré passe d'abord par la [porte d'approbation](#what-you-approve).
+- **Créer un second flow pour un paywall qui en a déjà un** : pas sans que vous ayez refusé de réutiliser celui qui existe, car le doublon serait un flow à archiver.
+- **Écrire le code de votre application** : l'exécution s'arrête à la passation.
 
 ## Limitations \{#limitations\}
 
@@ -136,7 +140,7 @@ Les vérifications de ce skill s'arrêtent à « le flow est publié et le place
 ## Et ensuite \{#whats-next\}
 
 - [Migrer vers les flows](migrate-to-flows) — la migration complète, y compris la mise à niveau du SDK que le skill délègue.
-- [Convertir un paywall en flow](convert-paywall-to-flow) — le clic sur **Move to new builder** dont dépend la route de conversion.
+- [Convertir un paywall en flow](convert-paywall-to-flow) — les clics sur **Move to new builder** dont dépend la route de conversion.
 - [Skill flow-generator](flow-generator-skill) — crée et modifie le contenu du flow que ce skill attache.
-- [Skill flow-audit](flow-audit-skill) — vérifie qu'un flow est prêt pour la production avant d'être associé à un placement.
-- [Référence CLI Adapty](developer-cli-placements) — les commandes de placement exécutées par le skill.
+- [Skill flow-audit](flow-audit-skill) — vérifie qu'un flow est prêt pour la production avant d'être placé dans un placement.
+- [Référence Adapty CLI](developer-cli-placements) — les commandes de placement exécutées par le skill.

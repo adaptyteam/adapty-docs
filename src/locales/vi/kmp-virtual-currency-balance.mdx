@@ -1,0 +1,80 @@
+---
+title: "Đọc số dư tiền tệ ảo trong Kotlin Multiplatform SDK"
+description: "Đọc số dư tiền tệ ảo của từng người dùng từ hồ sơ người dùng Adapty trong ứng dụng Kotlin Multiplatform của bạn, và giữ cho số dư hiển thị trên màn hình luôn cập nhật sau khi mua hàng và chi tiêu."
+metadataTitle: "Đọc số dư tiền tệ ảo | Kotlin Multiplatform SDK | Tài liệu Adapty"
+---
+
+Nếu ứng dụng của bạn sử dụng [tiền tệ ảo](virtual-currencies), hồ sơ người dùng Adapty của mỗi người dùng sẽ bao gồm số dư trong từng loại tiền tệ. Để hiển thị số dư trong ứng dụng — ví dụ, bên cạnh một hành động tốn credits — hãy đọc nó từ hồ sơ người dùng. Ứng dụng không cần gọi đến backend của bạn cho việc này.
+
+SDK chỉ đọc số dư. Để cấp hoặc tiêu credits, backend của bạn cần gọi server-side API.
+
+:::tip
+Người dùng đã mua gói tiền tệ trên iOS có thể yêu cầu Apple hoàn tiền sau khi đã dùng một phần của gói đó. Để yêu cầu Apple chỉ hoàn tiền cho phần chưa sử dụng, hãy đặt tùy chọn hoàn tiền App Store thành **Grant a prorated refund** trong [Refund Saver](refund-saver#set-a-default-refund-preference).
+:::
+
+## Trước khi bắt đầu \{#before-you-start\}
+
+- Cập nhật ứng dụng lên Adapty Kotlin Multiplatform SDK 4.8.0 trở lên. Các phiên bản SDK cũ hơn không đọc số dư.
+- [Tạo tiền tệ ảo](create-virtual-currency) và liên kết với các sản phẩm cấp credit.
+- [Xác định người dùng](kmp-identifying-users) khi họ đăng nhập. Số dư thuộc về một hồ sơ người dùng, vì vậy số dư của người dùng ẩn danh sẽ ở lại trên thiết bị nơi họ kiếm được. Xem [Số dư, hồ sơ người dùng và thiết bị](virtual-currency-balance#balances-profiles-and-devices).
+
+## Đọc số dư \{#read-the-balance\}
+
+`profile.virtualCurrencies` là một map được lập chỉ mục theo mã tiền tệ. Thuộc tính `available` của mỗi giá trị là số tín dụng mà người dùng có thể sử dụng:
+
+```kotlin showLineNumbers
+
+Adapty.getProfile().onSuccess { profile ->
+    val tokens = profile.virtualCurrencies["TOKENS"]?.available
+
+    if (tokens != null) {
+        // show the balance
+    } else {
+        // no balance in the profile yet: hide the balance or show a placeholder
+    }
+}.onError { error ->
+    // handle the error
+}
+```
+
+Hồ sơ người dùng mà SDK nhận được từ Adapty liệt kê tất cả các loại tiền ảo trong ứng dụng của bạn. Loại tiền mà người dùng chưa có số dư sẽ có giá trị `available` bằng 0. Trước khi SDK nhận được hồ sơ người dùng — ví dụ khi ứng dụng khởi động trong trạng thái ngoại tuyến — map có thể rỗng. Vì vậy, hãy coi loại tiền bị thiếu là số dư chưa xác định, không phải là 0.
+
+Mã tiền tệ có phân biệt chữ hoa/thường. Truyền mỗi mã chính xác như nó xuất hiện trên trang **Products** > **Virtual currency**, ví dụ `TOKENS`.
+
+## Giữ số dư luôn được cập nhật \{#keep-the-balance-current\}
+
+Số dư trong hồ sơ người dùng thay đổi tại những thời điểm sau:
+
+- **Sau khi mua hàng**: Hồ sơ người dùng trả về sau khi mua thành công sẽ bao gồm các tín dụng mà giao dịch đó cấp. Nếu Adapty không thể xác thực giao dịch ngay lập tức, tín dụng sẽ được cập nhật trong lần lấy hồ sơ người dùng tiếp theo.
+- **Sau bất kỳ thay đổi nào khác**: Các sự kiện như gia hạn, hoàn tiền, tín dụng hết hạn, chi tiêu và cấp phát từ backend của bạn, cũng như các điều chỉnh thủ công trên Dashboard sẽ được cập nhật vào lần lấy hồ sơ người dùng tiếp theo. Trong khi ứng dụng đang mở, SDK sẽ tự động lấy hồ sơ người dùng từ Adapty khoảng một phút một lần. Để lấy ngay lập tức — ví dụ, sau khi backend của bạn tiêu tín dụng — hãy gọi `getProfile`.
+
+Để cập nhật số dư trên màn hình mỗi khi SDK nhận được hồ sơ người dùng mới, hãy thiết lập một profile listener. Hồ sơ người dùng mà `getProfile` tải về cũng sẽ được chuyển đến listener. Listener không nhận hồ sơ người dùng hiện tại ngay khi bạn thiết lập nó, vì vậy hãy gọi `getProfile` một lần để hiển thị giá trị đầu tiên:
+
+```kotlin showLineNumbers
+
+fun showTokens(profile: AdaptyProfile) {
+    val tokens = profile.virtualCurrencies["TOKENS"]?.available
+    // show the balance, or a placeholder when tokens is null
+}
+
+Adapty.setOnProfileUpdatedListener { profile ->
+    showTokens(profile)
+    // check access levels here too
+}
+
+Adapty.getProfile().onSuccess { profile ->
+    showTokens(profile)
+}.onError { error ->
+    // handle the error
+}
+```
+
+Ứng dụng chỉ có một profile listener: mỗi lần gọi `setOnProfileUpdatedListener` sẽ thay thế listener trước đó. Nếu ứng dụng của bạn đã [lắng nghe cập nhật trạng thái gói đăng ký](kmp-listen-subscription-changes#listening-for-subscription-status-updates), hãy đọc số dư trong listener đó. SDK gọi listener trên main thread, vì vậy listener có thể cập nhật UI trực tiếp.
+
+## Chi tiêu số dư \{#spend-the-balance\}
+
+Để chi tiêu credits, hãy gọi API phía server từ backend của bạn, như được hướng dẫn trong [Virtual currency quickstart](virtual-currency-quickstart). Hãy xác định xem giao dịch chi tiêu có thành công hay không dựa trên phản hồi từ API phía server, không phải từ số dư trong ứng dụng. Số dư trong ứng dụng lấy từ hồ sơ người dùng mà SDK nhận được lần cuối, nên có thể bị lệch so với số dư thực tế trong Adapty — ví dụ khi ứng dụng đang offline hoặc chạy nền. Phản hồi từ API luôn là dữ liệu mới nhất: khi người dùng không đủ số dư, API sẽ từ chối yêu cầu với lỗi `insufficient_balance`.
+
+## Kiểm tra số dư \{#test-the-balance\}
+
+Kiểm tra việc mua sản phẩm tiền tệ trong [sandbox của App Store](test-purchases-in-sandbox) hoặc với [tài khoản thử nghiệm Google Play](testing-on-android). Trên iOS, một giao dịch mua được thực hiện bằng tệp cấu hình StoreKit trong Xcode sẽ không cộng thêm credit nào, vì vậy số dư sẽ không thay đổi.

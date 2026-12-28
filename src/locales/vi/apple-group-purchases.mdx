@@ -1,0 +1,43 @@
+---
+title: "Mua theo nhóm của Apple"
+description: "Thiết lập Apple Group Purchases, theo dõi quyền truy cập cho từng thành viên trong nhóm và đối soát doanh thu gói đăng ký App Store khi người mua thêm chỗ hoặc Apple hoàn tiền một phần."
+metadataTitle: "Mua theo nhóm của Apple và hoàn tiền chỗ ngồi | Tài liệu Adapty"
+---
+
+Với [Apple Group Purchases](https://developer.apple.com/news/scale-subscriptions-with-group-purchases/), một người mua trả tiền cho nhiều chỗ trong một gói đăng ký tự gia hạn. Adapty ghi nhận doanh thu vào hồ sơ người dùng của người mua. Adapty theo dõi [mức độ truy cập](access-level) riêng biệt trên hồ sơ người dùng của từng thành viên.
+
+## Thiết lập Group Purchases \{#set-up-group-purchases\}
+
+Adapty không có cài đặt riêng cho Group Purchases. Để bán chỗ và theo dõi chúng trong Adapty:
+
+1. Trong App Store Connect, mở gói đăng ký của bạn. Trong phần [**Purchase Options**](https://developer.apple.com/help/app-store-connect/manage-subscriptions/manage-purchase-options-for-auto-renewable-subscriptions), nhấp **Edit** và đảm bảo rằng **Yes, allow multiseat purchases** đã được chọn. Theo mặc định, Apple tắt tùy chọn này cho các gói đăng ký hiện có có Family Sharing và trong các ứng dụng không sử dụng StoreKit 2.
+2. Trong App Store Connect, chọn [Apple-hosted invitations](https://developer.apple.com/documentation/storekit/supporting-multiseat-purchases-in-your-app) cho ứng dụng của bạn. Adapty chỉ tự động cấp quyền truy cập cho các thành viên với tùy chọn này.
+3. Trong ứng dụng của bạn, gọi phương thức StoreKit `purchase(options:)` với tùy chọn [`seats(_:)`](https://developer.apple.com/documentation/storekit/product/purchaseoption/seats(_:)). Tùy chọn này yêu cầu Xcode 27.3 trở lên. Một giao dịch mua qua flow hoặc phương thức `makePurchase` của Adapty SDK luôn bao gồm một seat.
+4. Truyền giao dịch cho Adapty bằng [`reportTransaction`](report-transactions-observer-mode), ngay cả khi bạn không sử dụng Observer mode.
+5. Trong Adapty, [bật thông báo máy chủ App Store](enable-app-store-server-notifications). Adapty sử dụng chúng để ghi lại các seat được thêm vào và các khoản hoàn tiền.
+
+Nếu bạn [tự host lời mời](https://developer.apple.com/documentation/storekit/hosting-group-invitations-in-your-app), các thành viên sẽ không nhận được giao dịch từ App Store. Để cấp quyền truy cập cho từng thành viên, hãy [cấp cho họ một mức độ truy cập](api-adapty/operations/grantAccessLevel) từ máy chủ của bạn.
+
+## Theo dõi quyền truy cập của từng thành viên \{#track-each-members-access\}
+
+Với [lời mời do Apple quản lý](https://developer.apple.com/documentation/storekit/supporting-multiseat-purchases-in-your-app), Apple cấp cho mỗi thành viên một giao dịch riêng khi họ chấp nhận lời mời. Adapty cấp quyền truy cập cho thành viên đó mà không ghi nhận thêm một lần bán hàng.
+
+Ví dụ, một người mua ba chỗ với giá $49.99/chỗ. Người mua dùng một chỗ và mời hai đồng nghiệp. Adapty ghi nhận $149.97 trên hồ sơ người dùng của người mua, kể cả khi chỉ có một đồng nghiệp chấp nhận.
+
+Để theo dõi quyền truy cập trên server của bạn, hãy bật [**Access level updated**](webhook-event-types-and-fields#for-access-level-updated-event) trong cài đặt webhook. Sử dụng [định dạng Adapty chuẩn hoặc template tùy chỉnh](set-up-webhook-integration#choose-the-request-body-format) có chứa `is_active`. Preset RevenueCat bỏ qua sự kiện này.
+
+Đọc `is_active` trong từng sự kiện của thành viên để biết họ có quyền truy cập hay không. Adapty không gửi **Subscription started** hoặc **Subscription renewed** cho một chỗ ngồi được chỉ định.
+
+Nếu người mua xóa một thành viên, quyền truy cập của chỗ ngồi đó sẽ bị thu hồi ngay lập tức. Sự kiện **Access level updated** của thành viên đó sẽ báo cáo `is_refund` là `false`. Người mua có thể mời người khác sử dụng chỗ ngồi đó mà không bị tính thêm phí. Thành viên mới sẽ được cấp quyền truy cập khi họ chấp nhận lời mời.
+
+## Đối soát phí chỗ ngồi và hoàn tiền \{#reconcile-seat-charges-and-refunds\}
+
+| Thay đổi | Adapty ghi lại gì |
+| --- | --- |
+| Người mua thêm chỗ trong thời gian trả phí. | Khoản tính phí phân bổ sẽ tăng doanh thu cho kỳ hiện tại. Ngày gia hạn vẫn giữ nguyên. Adapty không gửi sự kiện **Subscription renewed** cho các chỗ bổ sung. |
+| Apple hoàn tiền cho một chỗ mà người mua đã trả từ đầu kỳ. | Sự kiện [**Subscription refunded**](events#subscription_refunded) trên hồ sơ người dùng của người mua ghi lại số tiền hoàn dưới dạng giá trị âm. Các chỗ còn lại vẫn còn hoạt động. |
+| Apple hoàn tiền cho một chỗ mà người mua đã thêm trong kỳ. | Adapty giảm doanh thu cho kỳ đó mà không tạo sự kiện hoàn tiền riêng. |
+
+Ví dụ, nếu Apple hoàn tiền một trong ba chỗ ban đầu, sự kiện hoàn tiền ghi lại −$49.99. Hai chỗ còn lại có tổng chi phí là $99.98.
+
+Sự kiện webhook cho lần mua ban đầu hoặc gia hạn giữ nguyên số tiền người mua đã trả vào đầu kỳ. Nếu người mua thêm chỗ, tổng số trong Adapty analytics có thể khác với tổng các sự kiện webhook của bạn.

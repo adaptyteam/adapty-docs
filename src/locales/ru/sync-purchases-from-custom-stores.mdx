@@ -130,21 +130,21 @@ try {
 
 Чтобы Adapty мог сопоставлять транзакции кастомного стора с вашими продуктами, нужно добавить продукты и настроить для них данные кастомного стора.
 
-1. Откройте [**Products**](https://app.adapty.io/settings/general) в левом меню дашборда Adapty и нажмите **Create product**. Или нажмите на существующий продукт, чтобы отредактировать его.
-2. Убедитесь, что выбран [уровень доступа](access-level), который вы хотите предоставлять пользователям при покупке продукта.
-3. Нажмите **+** и выберите **Add a custom store**.
-4. Нажмите **Create new custom store**.
+1. Перейдите в раздел [**Products**](https://app.adapty.io/products) через левое меню дашборда Adapty и нажмите **New product**. Или нажмите на существующий продукт, чтобы отредактировать его.
+2. Убедитесь, что выбрали [уровень доступа](access-level), который хотите предоставить пользователям при покупке продукта.
+3. Для нового продукта нажмите **Create product**.
+4. Нажмите **Add store** и выберите **Custom store**. Если в приложении ещё нет пользовательских сторов, выберите **New custom store** и перейдите к шагу 6.
+5. Нажмите **New custom store**.
 
-<ZoomImage id="add-custom-store.webp" width="500px" />
+<ZoomImage id="products-product-add-custom-stores.webp" width="500px" alt="Add custom stores dialog with the New custom store button" />
 
-5. Задайте имя стора (например, «Amazon Appstore», «Microsoft Store» или «Web Store») и его ID. Нажмите **Create custom store**.
+6. Дайте вашему стору имя (например, «Amazon Appstore», «Microsoft Store» или «Web Store») и укажите **Store ID**. Не используйте `funnelfox-billing`, `funnelfox_billing` или `billing` в качестве ID: они зарезервированы Adapty для встроенного стора **FunnelFox Billing**. Нажмите **Create**.
 
-<ZoomImage id="new-store.webp" width="500px" />
+<ZoomImage id="products-product-new-custom-store.webp" width="500px" alt="New custom store dialog with a name and store ID" />
 
-6. Затем нажмите **Save changes**, чтобы привязать продукт к пользовательскому стору.
-7. Введите **Store product ID** для продукта, чтобы сопоставить его с продуктом в этом сторе. Затем нажмите **Save**.
+7. Введите **Store Product ID** для продукта, чтобы связать его с продуктом в этом сторе. Затем нажмите **Save**.
 
-<ZoomImage id="store-product-id.webp" width="500px" />
+<ZoomImage id="products-product-custom-store.webp" width="600px" alt="Custom tab of a product with the Store Product ID field" />
 
 ## Шаг 3. Синхронизация транзакций через API \{#step-3-sync-transactions-via-api\}
 
@@ -180,7 +180,9 @@ curl --request POST \
   "price": {
     "country": "US",
     "currency": "USD",
-    "value": 9.99
+    "value": 9.99,
+    "fee_amount": 0.59,
+    "tax_amount": 0.74
   },
   "purchased_at": "2024-01-15T10:30:00Z",
   "originally_purchased_at": "2024-01-15T10:30:00Z",
@@ -205,11 +207,13 @@ curl --request POST \
   "environment": "Production",
   "store_product_id": "YOUR_STORE_PRODUCT_ID",
   "store_transaction_id": "STORE_TRANSACTION_ID",
-  "store_original_transaction_id": "ORIGINAL_TRANSACTION_ID",
+  "store_original_transaction_id": "STORE_TRANSACTION_ID",
   "price": {
     "country": "US",
     "currency": "USD",
-    "value": 9.99
+    "value": 9.99,
+    "fee_amount": 0.59,
+    "tax_amount": 0.74
   },
   "purchased_at": "2024-01-15T10:30:00Z"
 }'
@@ -221,14 +225,18 @@ curl --request POST \
 :::important
 Важные параметры:
 - **purchase_type**: `subscription` или `one_time_purchase`. Любое другое значение вернёт ошибку HTTP 400.
-- **environment**: `Production` или `Sandbox`, с заглавной буквы. По умолчанию `Production`. Для тестовых покупок передавайте `Sandbox`.
+- **environment**: `Production` или `Sandbox`, с заглавной буквы. По умолчанию — `Production`. Для тестовых покупок передавайте `Sandbox`.
 - **store**: ID вашего кастомного стора из шага 2
 - **store_product_id**: ID продукта в сторе из шага 2
-- **store_transaction_id**: уникальный идентификатор транзакции, до 50 символов
-- **purchased_at**: временная метка в формате ISO 8601, указывающая момент совершения покупки
-- **price**: сумма, уплаченная пользователем. `country` — код страны по ISO 3166-1 alpha-2, `currency` — код валюты по ISO 4217, `value` — число.
-- **expires_at**: для подписок — временная метка в формате ISO 8601, до которой пользователь сохраняет уровень доступа. Для подписок также обязательны `originally_purchased_at` и `renew_status`.
+- **store_transaction_id**: уникальный идентификатор транзакции длиной до 50 символов
+- **store_original_transaction_id**: для разовой покупки передайте то же значение, что и в `store_transaction_id`. Любое другое значение вернёт ошибку HTTP 400. Для подписки передайте ID первой транзакции и используйте этот же ID при каждом продлении.
+- **purchased_at**: временна́я метка в формате ISO 8601, указывающая момент покупки
+- **price**: сумма, уплаченная пользователем. `country` — код ISO 3166-1 alpha-2, `currency` — код ISO 4217, `value` — числовое значение.
+- **price.fee_amount** и **price.tax_amount**: необязательные параметры. Комиссия стора или платёжного провайдера и налог. Передавайте их в той же валюте, что и `value`, которое уже включает их в себя. Adapty использует эти значения для расчёта выручки и чистого дохода. Передавайте суммы в первом запросе для каждой покупки или продления, а также во всех последующих запросах для той же транзакции. Более поздний запрос с той же ценой и валютой не может добавить или изменить эти значения. Если вы не передадите `fee_amount` в первом запросе, Adapty вычтет [комиссию по умолчанию](how-adapty-analytics-works#stripe-paddle-and-custom-stores): 30% от цены или 15% при продлениях спустя 364 и более дней после первой покупки. Если вы не передадите `tax_amount`, Adapty не будет вычитать налог.
+- **expires_at**: для подписок — временна́я метка в формате ISO 8601, до которой пользователь сохраняет уровень доступа. Для проверки доступа передайте дату в будущем: даты в примере уже устарели. Для подписок также требуются `originally_purchased_at` и `renew_status`.
 :::
+
+Чтобы сообщить о продлении, отмене или возврате средств, вызовите тот же запрос повторно. В разделе [Сообщите о покупках в Adapty](report-app2web-purchases#report-purchases-to-adapty) перечислены идентификаторы и поля, необходимые для каждого случая.
 
 ## Шаг 4. Проверьте доступ в приложении \{#step-4-verify-access-in-the-app\}
 
@@ -315,7 +323,7 @@ Adapty.getProfile(result -> {
 try {
     const profile = await adapty.getProfile();
     // check the access
-    if (profile.accessLevels["YOUR_ACCESS_LEVEL"]?.isActive) {
+    if (profile.accessLevels?.["YOUR_ACCESS_LEVEL"]?.isActive) {
         // grant access to premium features
     }
 } catch (error) {
@@ -378,12 +386,12 @@ Adapty.getProfile()
 ```typescript showLineNumbers
 try {
   const profile = await adapty.getProfile();
-  // проверяем доступ
-  if (profile.accessLevels["YOUR_ACCESS_LEVEL"]?.isActive) {
-      // открываем доступ к premium-функциям
+  // check the access
+  if (profile.accessLevels?.["YOUR_ACCESS_LEVEL"]?.isActive) {
+      // grant access to premium features
   }
 } catch (error) {
-  // обрабатываем ошибку
+  // handle the error
 }
 ```
 

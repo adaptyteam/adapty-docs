@@ -1,0 +1,43 @@
+---
+title: "Compras grupales de Apple"
+description: "Configura las compras grupales de Apple, haz seguimiento del acceso para cada miembro del grupo y reconcilia los ingresos de suscripción del App Store cuando el comprador añade plazas o Apple emite un reembolso parcial."
+metadataTitle: "Compras grupales de Apple y reembolsos de plazas | Documentación de Adapty"
+---
+
+Con las [compras grupales de Apple](https://developer.apple.com/news/scale-subscriptions-with-group-purchases/), un comprador paga por varias plazas en una suscripción de renovación automática. Adapty registra los ingresos en el perfil del comprador. Adapty hace seguimiento del [nivel de acceso](access-level) por separado en el perfil de cada miembro.
+
+## Configurar compras grupales \{#set-up-group-purchases\}
+
+Adapty no tiene una configuración específica para compras grupales. Para vender asientos y realizar su seguimiento en Adapty:
+
+1. En App Store Connect, abre tu suscripción. En la sección [**Purchase Options**](https://developer.apple.com/help/app-store-connect/manage-subscriptions/manage-purchase-options-for-auto-renewable-subscriptions), haz clic en **Edit** y asegúrate de que esté seleccionado **Yes, allow multiseat purchases**. Por defecto, Apple desactiva esta opción para las suscripciones existentes con Family Sharing y en apps que no usan StoreKit 2.
+2. En App Store Connect, selecciona [Apple-hosted invitations](https://developer.apple.com/documentation/storekit/supporting-multiseat-purchases-in-your-app) para tu app. Adapty solo otorga acceso a los miembros automáticamente con esta opción.
+3. En tu app, llama al método StoreKit `purchase(options:)` con la opción [`seats(_:)`](https://developer.apple.com/documentation/storekit/product/purchaseoption/seats(_:)). Esta opción requiere Xcode 27.3 o posterior. Una compra a través de un flow o el método `makePurchase` del SDK de Adapty siempre incluye un seat.
+4. Pasa la transacción a Adapty con [`reportTransaction`](report-transactions-observer-mode), aunque no uses el modo Observer.
+5. En Adapty, [activa las notificaciones del servidor de App Store](enable-app-store-server-notifications). Adapty las usa para registrar los seats añadidos y los reembolsos.
+
+Si [alojas las invitaciones tú mismo](https://developer.apple.com/documentation/storekit/hosting-group-invitations-in-your-app), los miembros no reciben una transacción de App Store. Para dar acceso a cada miembro, [otórgales un nivel de acceso](api-adapty/operations/grantAccessLevel) desde tu servidor.
+
+## Seguimiento del acceso de cada miembro \{#track-each-members-access\}
+
+Con las [invitaciones alojadas en Apple](https://developer.apple.com/documentation/storekit/supporting-multiseat-purchases-in-your-app), Apple asigna a cada miembro una transacción independiente cuando acepta una invitación. Adapty otorga acceso al miembro sin registrar una nueva venta.
+
+Por ejemplo, un comprador adquiere tres puestos a 49,99 $ cada uno. Utiliza uno e invita a dos compañeros. Adapty registra 149,97 $ en el perfil del comprador, aunque solo uno de los compañeros acepte la invitación.
+
+Para rastrear el acceso en tu servidor, habilita [**Access level updated**](webhook-event-types-and-fields#for-access-level-updated-event) en la configuración de tu webhook. Usa el [formato estándar de Adapty o una plantilla personalizada](set-up-webhook-integration#choose-the-request-body-format) que incluya `is_active`. El preset de RevenueCat omite este evento.
+
+Lee `is_active` en cada evento del miembro para saber si tiene acceso. Adapty no envía **Subscription started** ni **Subscription renewed** para un asiento asignado.
+
+Si el comprador elimina a un miembro, el acceso de ese puesto finaliza de inmediato. El evento **Access level updated** del miembro indica `is_refund` como `false`. El comprador puede invitar a otra persona a usar el puesto sin coste adicional. El nuevo miembro obtiene acceso cuando acepta la invitación.
+
+## Conciliar cargos y reembolsos de asientos \{#reconcile-seat-charges-and-refunds\}
+
+| Cambio | Qué registra Adapty |
+| --- | --- |
+| El comprador añade puestos durante un período de pago. | El cargo prorrateado aumenta los ingresos del período actual. La fecha de renovación no cambia. Adapty no envía ningún evento **Subscription renewed** por los puestos adicionales. |
+| Apple reembolsa un puesto que el comprador pagó al inicio del período. | Un evento [**Subscription refunded**](events#subscription_refunded) en el perfil del comprador registra el importe reembolsado como valor negativo. Los puestos restantes siguen activos. |
+| Apple reembolsa un puesto que el comprador añadió durante el período. | Adapty reduce los ingresos de ese período sin generar un evento de reembolso independiente. |
+
+Por ejemplo, si Apple reembolsa uno de los tres puestos originales, el evento de reembolso registra −$49,99. Los dos puestos restantes tienen un coste total de $99,98.
+
+El evento de webhook para la compra inicial o renovación mantiene el importe que el comprador pagó al inicio del período. Si el comprador añade puestos, el total en los análisis de Adapty puede diferir de la suma de tus eventos de webhook.

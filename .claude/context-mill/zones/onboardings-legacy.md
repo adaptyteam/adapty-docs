@@ -16,6 +16,10 @@ The no-code onboarding builder that predates Flow & Paywall Builder: creating an
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+No article in this zone names a dashboard page, and the dashboard links to none of them. Script-owned: `npm run mill` rewrites this block.
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 ## What we document, what we don't

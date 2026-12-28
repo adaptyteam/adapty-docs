@@ -1,4 +1,5 @@
-İstek başarısız oldu çünkü [App Settings](https://app.adapty.io/settings/paddle) sayfasındaki **Paddle API Key** hatalı. Lütfen doğru olduğundan ve doğru uygulamayla ilişkilendirildiğinden emin olun.
+
+İstek, [**App settings** > **Paddle**](https://app.adapty.io/settings/paddle) sekmesindeki **API key** hatalı olduğu için başarısız oldu. Lütfen doğru olduğunu ve doğru uygulamayla ilişkilendirildiğini kontrol edin.
 
 #### Body
 
@@ -6,7 +7,7 @@
 | ----------- | ------- | ------------------------------------------------------------ |
 | errors      | Object  | <ul><li> **source**: (string) Her zaman `non_field_errors`.</li><li> **errors**: Hatanın açıklaması. </li></ul> |
 | error_code  | String  | Kısa hata adı. Olası değer: `paddle_api_key_not_found`. |
-| status_code | Integer | HTTP durum kodu. Her zaman `400`.                            |
+| status_code | Integer | HTTP durumu. Her zaman `400`.                                |
 
 #### Yanıt örneği
 
@@ -24,3 +25,4 @@
   "status_code": 400
 }
 ```
+

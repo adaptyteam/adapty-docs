@@ -10,22 +10,26 @@ Ces commandes CLI d'Adapty gèrent les [placements](placements), les audiences q
 
 Les [placements](placements) sont les endroits où vos flows, paywalls et onboardings atteignent les utilisateurs. Le type de contenu d'un placement est fixé à la création ; faire passer une app des paywalls aux flows implique donc de créer de nouveaux placements plutôt que de modifier les existants — le [skill migrate-placements](migrate-placements-skill) pilote ces commandes pour le faire en masse.
 
-### Liste des placements Adapty \{#adapty-placements-list\}
+### adapty placements list
 
-Liste tous les [placements](placements) d'une application.
+Listez tous les [placements](placements) d'une app.
 
 ```bash
 adapty placements list --app <app-id>
 ```
 
-| Flag | Requis | Description |
+| Flag | Required | Description |
 |---|---|---|
-| `--app` | Oui | ID de l'application (UUID) |
-| `--type` | Non | Liste uniquement les placements de ce type : `paywall`, `flow` ou `onboarding` |
+| `--app` | Yes | App ID (UUID) |
+| `--type` | No | List only placements of this type: `paywall`, `flow`, or `onboarding` |
 
-Accepte les [options de pagination](developer-cli-reference#global-flags).
+Accepte les [flags de pagination](developer-cli-reference#global-flags).
 
-Chaque élément contient `id`, `developer_id`, `title`, `is_active` et `type`. `is_active` vaut `true` pour un placement actif et `false` pour un placement inactif. `type` désigne le type de contenu du placement : `paywall`, `flow` ou `onboarding`. En mode `--json`, un placement sans type a `type: null`. Le flag `--type` et le champ `type` nécessitent la version 0.15.0 ou supérieure de la CLI.
+La liste inclut les placements visibles et masqués. Pour chaque placement, la commande retourne `id`, `developer_id`, `title`, `is_active`, `is_hidden` et `type`.
+
+- `is_active` est `true` pour un placement actif et `false` pour un placement inactif.
+- `is_hidden` est `true` lorsque le tableau de bord masque le placement dans la liste par défaut. Un placement masqué peut toujours être actif. Pour modifier la visibilité, [masquez ou restaurez le placement dans le tableau de bord](placements#hide-or-restore-a-placement). Le CLI peut uniquement lire cette valeur.
+- `type` est le type de contenu du placement : `paywall`, `flow`, ou `onboarding`. Avec `--json`, un placement sans type a `type: null`. L'option `--type` et le champ `type` nécessitent la version 0.15.0 ou ultérieure du CLI.
 
 ### adapty placements get
 
@@ -43,7 +47,9 @@ adapty placements get --app <app-id> <placement-id>
 |---|---|---|
 | `--app` | Oui | ID de l'application (UUID) |
 
-La réponse contient `id`, `developer_id`, `title`, `is_active`, `type`, ainsi qu'un tableau `audiences`. `is_active` vaut `true` pour un placement actif et `false` pour un placement inactif. Chaque entrée d'audience comporte `content_type`, `segment_ids`, `priority` et l'identifiant de son contenu : `paywall_id` pour `paywall`, `flow_id` pour `flow`, ou `ab_test_id` et `ab_test_title` pour une audience qui exécute un [test A/B](ab-tests). L'audience par défaut a `segment_ids: []` et la valeur de priorité la plus élevée (évaluée en dernier). Voir [Structure des audiences](#audiences-shape).
+La réponse inclut les mêmes champs que [`placements list`](#adapty-placements-list), notamment l'état d'activation (`is_active`) et la visibilité dans le tableau de bord (`is_hidden`), ainsi qu'un tableau `audiences`.
+
+Chaque entrée d'audience comporte `content_type`, `segment_ids`, `priority`, ainsi que l'identifiant de son contenu : `paywall_id` pour `paywall`, `flow_id` pour `flow`, ou `ab_test_id` et `ab_test_title` pour une audience qui exécute un [test A/B](ab-tests). L'audience par défaut a `segment_ids: []` et la valeur de priorité la plus élevée (évaluée en dernier). Voir [Forme des audiences](#audiences-shape).
 
 ### adapty placements create
 
@@ -64,18 +70,36 @@ adapty placements create --app <app-id> --title "Main" --developer-id "main" --a
 Passez exactement l'un de `--audiences` ou `--paywall-id`. Passer les deux ou aucun génère une erreur.
 
 :::warning
-`--paywall-id` est déprécié et sera supprimé. Lorsqu'il est fourni, la CLI affiche un avertissement sur stderr et convertit la valeur en audience par défaut. Utilisez `--audiences` pour les nouvelles automatisations.
+`--paywall-id` est déprécié et sera supprimé. Lorsqu'il est passé, la CLI affiche un avertissement sur stderr et convertit la valeur en audience par défaut. Utilisez `--audiences` pour les nouvelles automatisations.
 :::
+
+La valeur de `--developer-id` :
+
+- Ne peut contenir que les caractères A–Z, a–z, 0–9, ainsi que `-`, `_`, `.` et `~`.
+- Ne peut pas être `.` ou `..`.
+- Peut contenir jusqu'à 255 caractères.
+
+La CLI envoie la valeur à Adapty exactement telle que vous la saisissez, donc un espace en début ou en fin de valeur la rend invalide. Pour une valeur invalide, Adapty rejette la requête avec le code d'erreur `placement_developer_id_invalid` et ne crée aucun placement. La commande affiche le message d'Adapty :
+
+```text
+Placement ID can contain only A–Z, a–z, 0–9, and the characters - _ . ~, can't be "." or "..", and can't be longer than 255 characters.
+```
+
+Les placements plus anciens peuvent avoir des identifiants de développeur invalides. Un nouveau placement ne peut pas utiliser un tel identifiant, même si un placement supprimé l'utilisait auparavant. Pour remplacer un ancien placement avec un identifiant invalide, créez un placement avec un identifiant valide, puis mettez à jour l'identifiant du placement dans le code de votre application. Publiez la nouvelle version de l'application et gardez l'ancien placement actif pendant que les versions antérieures de l'application le demandent.
 
 ### adapty placements update
 
-Remplace tous les champs d'un [placement](placements) existant.
+Mettez à jour un [placement](placements) existant.
 
 ```bash
 adapty placements update --app <app-id> <placement-id> --title "Main" --developer-id "main" --audiences '[{"content_type":"paywall","segment_ids":[],"paywall_id":"<paywall-id>","priority":0}]'
 ```
 
-Cette commande remplace tous les champs du placement, y compris la liste complète des audiences.
+Cette commande remplace le titre et la liste complète des audiences du placement.
+
+Si vous assignez un nouveau test A/B à un placement masqué, Adapty rejette la mise à jour avec `placement_is_hidden`. [Restaurez le placement](placements#hide-or-restore-a-placement) et réessayez. Vous pouvez maintenir un test en cours sur la même audience tant que le placement reste masqué.
+
+Pour `--developer-id`, passez le `developer_id` actuel du placement exactement tel que [`placements get`](#adapty-placements-get) le retourne. Vous ne pouvez pas modifier l'ID avec cette commande. La commande accepte un ancien ID même s'il ne respecte pas les [exigences pour les nouveaux IDs](#adapty-placements-create).
 
 | Argument | Description |
 |---|---|
@@ -83,9 +107,9 @@ Cette commande remplace tous les champs du placement, y compris la liste complè
 
 | Flag | Requis | Description |
 |---|---|---|
-| `--app` | Oui | ID de l'application (UUID) |
+| `--app` | Oui | ID de l'app (UUID) |
 | `--title` | Oui | Titre du placement |
-| `--developer-id` | Oui | Identifiant utilisé dans le code de l'application pour demander ce [placement](placements) |
+| `--developer-id` | Oui | Identifiant chaîne utilisé dans le code de l'app pour accéder à ce [placement](placements) |
 | `--audiences` | L'un des deux | Tableau JSON d'entrées d'audience, chacune avec un `content_type` explicite. Voir [Format des audiences](#audiences-shape) |
 | `--paywall-id` | L'un des deux | **Déprécié.** ID du [paywall](paywalls) (UUID). Remplace toutes les audiences par une seule audience par défaut |
 
@@ -113,9 +137,9 @@ Un placement doit avoir exactement une audience par défaut.
 `placements update` remplace la liste complète des audiences, y compris celles qui font tourner un test A/B. Pour conserver un test en cours, copiez son entrée depuis `placements get` dans `--audiences` sans la modifier, avec les mêmes `ab_test_id` et `segment_ids`. Une écriture qui supprime ou remplace cette entrée arrête le test sans désigner de gagnant. Une écriture qui déplace l'entrée vers d'autres segments relance le test, et un `ab_test_id` sur une autre audience démarre le test là. Une écriture qui ne modifie que les priorités laisse le test tourner. La CLI ne vous avertit pas dans ces cas.
 :::
 
-Les entrées de test A/B croisé (`cross_ab_test`, `flow_cross_ab_test`) sont en lecture seule. L'API les ignore lors d'une écriture et conserve celles qui sont stockées.
+Les entrées de test A/B cross-placement (`cross_ab_test`, `flow_cross_ab_test`) sont en lecture seule. L'API les ignore lors d'une écriture et conserve celles déjà stockées. Pour voir ce que chaque variante du test affiche, passez l'`ab_test_id` de l'entrée à [`adapty cross-ab-tests get`](developer-cli-ab-tests#read-crossplacement-tests).
 
-Le type de contenu d'un placement est fixé à sa création, donc `placements update` ne peut pas faire passer un placement de paywall à un flow, ni l'inverse. Servez le flow depuis un placement qui lui est propre — voir [Créer un nouveau placement pour votre flow](migrate-to-flows#create-a-new-placement-for-your-flow).
+Le type de contenu d'un placement est fixé à sa création, donc `placements update` ne peut pas convertir un placement paywall en flow, ni l'inverse. Servez le flow depuis un placement dédié — voir [Créer un nouveau placement pour votre flow](migrate-to-flows#create-a-new-placement-for-your-flow).
 
 Le CLI vérifie chaque entrée avant d'envoyer la requête. Une entrée avec un `content_type` manquant ou inconnu, ou sans l'ID requis par son `content_type`, provoque une sortie avec le code 2 et rien n'est envoyé. Pour un `content_type` qu'il ne reconnaît pas, le CLI affiche `this CLI does not know this audience kind; update the CLI`. Si l'entrée provient de `placements get`, mettez à jour le CLI plutôt que de supprimer l'entrée : celle-ci peut correspondre à un test A/B en cours.
 
@@ -266,14 +290,46 @@ adapty placements metrics get --app <app-id> <placement-id> --type flow --based-
   --date-from 2026-09-01 --date-to 2026-10-21 --date-type purchase_date --depth 2
 ```
 
-Pour lire chaque branche d'un test A/B sur un placement de paywall, divisez l'arbre par paywall. Sous chaque paywall, la ligne du test A/B affiche les chiffres de cette branche :
+Pour lire chaque variante d'un test A/B sur un placement de paywall, divisez l'arborescence par paywall. Sous chaque paywall, la ligne du test A/B affiche les chiffres de cette variante :
 
 ```bash
 adapty placements metrics get --app <app-id> <placement-id> --type paywall --based-on paywall \
   --date-from 2026-09-01 --date-to 2026-10-21 --date-type purchase_date --depth 3
 ```
 
-Le total de l'ensemble du test A/B apparaît sur sa propre ligne dans l'arborescence `--based-on audience`. Ce total compte chaque utilisateur une seule fois, il peut donc être inférieur à la somme des variantes : un utilisateur ayant vu les deux variantes est comptabilisé dans chacune d'elles.
+Pour voir les totaux de l'ensemble du test A/B, divisez l'arborescence par audience (`--based-on audience`) et lisez la ligne du test A/B. Les comptages d'utilisateurs sur cette ligne, comme `unique_profiles_views`, peuvent être inférieurs à la somme des variantes. Un utilisateur ayant vu les deux variantes est comptabilisé dans chaque variante, mais une seule fois dans le total.
+
+#### P2BB et P2BB prédit des variantes d'un test A/B \{#p2bb-and-predicted-p2bb-of-ab-test-variants\}
+
+Pour voir le P2BB des variantes d'un test A/B, ajoutez `--json` à `placements metrics get`. Pour chaque variante, la sortie contient les valeurs suivantes, selon le type du test :
+
+| Valeur | Propriété | Code de raison | Tests |
+|---|---|---|---|
+| Poids | `weight` | Aucun | Tous |
+| [Probabilité d'être le meilleur](results-and-metrics#probability-to-be-best) (P2BB) | `probability` | `probability_reason` | Tests de flow et tests de paywall [crossplacement](ab-test-types) |
+| Revenu pour 1 000 visiteurs | `average_per_1000` | Aucun | Tests de flow et tests de paywall crossplacement |
+| Extrémités de l'intervalle de prédiction | `low_boundary`, `upper_boundary` | Aucun | Tests de flow et tests de paywall crossplacement |
+| p-valeur | `p_value` | `p_value_reason` | Tests de flow |
+| P2BB prédite | `predicted_probability` | `predicted_probability_reason` | Tests de paywall crossplacement |
+
+La sortie par défaut et `--csv` n'affichent pas ces valeurs.
+
+Parmi ces valeurs, une variante d'un test A/B de paywall classique n'a que son poids. Pour voir sa P2BB, utilisez [`ab-tests metrics total`](developer-cli-ab-tests#ab-tests-metrics-total).
+
+Une P2BB, une p-value ou une P2BB prédite vide vaut `null`, jamais `0`, et son code de raison indique pourquoi. Quand une valeur n'est pas vide, son code de raison est `null`. Un flow qui s'exécute sans test A/B a `null` dans `weight`, `probability` et `p_value`, sans code de raison : il n'y a pas d'autre variante à comparer.
+
+Pour les codes P2BB et p-value, voir [Pourquoi une valeur est vide](developer-cli-ab-tests#why-a-value-is-empty).
+
+| Code prédit P2BB | Pourquoi le P2BB prédit est vide |
+|---|---|
+| `nothing_to_compare` | Aucune variante du test n'a de P2BB, il n'y a donc rien à prédire. |
+| `trials_active` | Plus de 20 % des essais du test sont encore actifs. |
+| `no_purchases` | Le test ne comporte aucun achat à partir duquel effectuer une prédiction. |
+| `arm_without_purchases` | Le test a une prédiction, mais cette variante n'a aucun achat. |
+| `not_certain` | La prédiction ne satisfait pas aux [critères de certitude](predictions-in-ab-tests#model-accuracy-and-certainty). |
+| `unavailable` | Adapty n'a pas pu obtenir la prédiction. Réessayez plus tard. |
+
+Adapty can add codes. Make your scripts accept codes that aren't in this table.
 
 ## Segments \{#segments\}
 

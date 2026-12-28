@@ -1,16 +1,75 @@
 ---
 title: "Kotlin Multiplatform SDK'da flow'lara veri aktarma"
-description: "Kotlin Multiplatform uygulamanızdan bir flow'a değer aktarın ve bunu bir metin öğesinde gösterin."
+description: "Kotlin Multiplatform uygulamanızdan bir flow'a veri aktarın. Metin öğesinde kullanıcı adı gösterin, flow açılırken değişkenleri ayarlayın ya da flow açıkken güncelleyin."
 metadataTitle: "Flow'lara veri aktarma | Kotlin Multiplatform SDK | Adapty Dokümanları"
 ---
 
-[Özel etiket](flow-custom-tags), **Set by the app** onay kutusu seçili olan bir String değişkenidir. Uygulamanız bu değeri Adapty SDK aracılığıyla ayarlar. Örneğin, bir metin öğesi "Coins:" ve bir özel etiket içeriyorsa, uygulamanız etikete "120" değerini aktardığında kullanıcılar "Coins: 120" ifadesini görür.
+Uygulamanız bir metin öğesine string değeri sağlayabilir veya flow'un herhangi bir ekranda kullanabileceği bir değişken ayarlayabilir.
+
+- Uygulamanızın zaten sahip olduğu bir dizeyi göstermek için flow'u yüklerken `customTags` ile [özel tag değeri olarak geçirin](#add-custom-tags-to-the-flow). Örneğin, bir metin öğesi kullanıcıları isimleriyle selamlayabilir.
+- Flow açılmadan önce bir değişken ayarlamak için [değeri `startPayload` içinde geçirin](#pass-values-when-the-flow-opens).
+- Flow açıkken bir değeri değiştirmek için [uygulama mesajı gönderin](kmp-present-paywalls#send-messages-to-a-flow).
 
 ## Başlamadan önce \{#before-you-start\}
 
 <FlowCustomTagsPrerequisites />
 
-## Flow'a özel etiketler ekleyin \{#add-custom-tags-to-the-flow\}
+## Flow açıldığında değer geçirme \{#pass-values-when-the-flow-opens\}
+
+<FlowStartValuesSetup />
+
+### Flow'u ve kullanıcının hedefini alma \{#get-the-flow-and-the-users-goal\}
+
+[Flow'u](kmp-get-pb-paywalls#fetch-flowpaywall) placement'ından alın. Örneklerde `conversation` ifadesini, kullanıcının uygulamanızda seçtiği hedefle değiştirin.
+
+`startPayload` içinde yalnızca JSON'ın kodlayabildiği değerleri geçirin. `Double.NaN` veya `LocalDateTime` geçerseniz, `createFlowView` işlevi `AdaptyErrorCode.WRONG_PARAMETER` koduyla hata döndürür. Aynı payload ile `AdaptyUIFlowPlatformView` ve `createNativeFlowView` ise `IllegalArgumentException` fırlatır.
+
+### Bir modal flow'a hedef iletin \{#pass-the-goal-to-a-modal-flow\}
+
+[Modal sunum](kmp-present-paywalls#with-compose-multiplatform) için `startPayload` değerini `AdaptyUI.createFlowView` fonksiyonuna iletin. Ardından `view.present()` çağrısını yapın.
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+
+viewModelScope.launch {
+    AdaptyUI.createFlowView(
+        flow = flow,
+        preferredLocales = getDeviceLanguages(), // your function, e.g. listOf("pt-BR", "en")
+        startPayload = mapOf("variables" to mapOf("user_goal" to "conversation")),
+    ).onSuccess { view ->
+        view.present()
+    }.onError { error ->
+        // handle the error
+    }
+}
+```
+
+SDK, görünümü oluştururken `startPayload` değerini okur. Bir sonraki flow gösteriminde farklı bir hedef iletmek için yeni bir görünüm oluşturun.
+
+### Compose layout'a gömülü bir flow'a hedef aktarma \{#pass-the-goal-to-an-embedded-flow\}
+
+Bir flow'u [Compose layout'a gömmek](kmp-present-paywalls#embed-in-a-compose-layout) için `startPayload` değerini `AdaptyUIFlowPlatformView`'a aktarın.
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+
+AdaptyUIFlowPlatformView(
+    flow = flow,
+    preferredLocales = getDeviceLanguages(), // your function, e.g. listOf("pt-BR", "en")
+    modifier = Modifier.fillMaxSize(),
+    startPayload = mapOf("variables" to mapOf("user_goal" to "conversation")),
+)
+```
+
+Farklı bir `startPayload` map'i geçerseniz, composable yeni bir view oluşturur ve flow yeniden başlar. Flow açıkken hedefi değiştirmek için [bir uygulama mesajı gönderin](kmp-present-paywalls#send-messages-to-a-flow).
+
+[Flow'u Compose Multiplatform olmadan gömmek](kmp-present-paywalls#without-compose-multiplatform) için, örnekteki map'i `createNativeFlowView`'ın `startPayload` parametresine geçirin. Swift'te `["variables": ["user_goal": "conversation"]]` geçirin.
+
+### Paywallı test edin \{#test-the-paywall\}
+
+<FlowStartValuesTest />
+
+## Flow'a özel etiket ekleme \{#add-custom-tags-to-the-flow\}
+
+[Özel etiket](flow-custom-tags), **Set by the app** onay kutusu seçili olan bir String değişkenidir. Uygulamanız, değerini Adapty SDK aracılığıyla ayarlar. Örneğin, bir metin öğesi "Coins:" ve bir özel etiket içeriyorsa; uygulamanız etikete "120" değerini geçirirse kullanıcılar "Coins: 120" görür.
 
 <FlowCustomTagsAddToFlow />
 
@@ -26,6 +85,33 @@ SDK değerleri yalnızca bir kez, görünümü oluştururken okur; dolayısıyla
 
 <Tabs>
 <TabItem value="standalone" label="With Compose Multiplatform" default>
+
+<Tabs groupId="kmp-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 veya sonrası" default>
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+
+viewModelScope.launch {
+    val customTags = mapOf(
+        "username" to "DragonSlayer42",
+        "coins" to "1,250",
+    )
+    val preferredLocales = getDeviceLanguages() // your function, e.g. listOf("pt-BR", "en")
+
+    AdaptyUI.createFlowView(
+        flow = flow,
+        preferredLocales = preferredLocales,
+        customTags = customTags,
+    ).onSuccess { view ->
+        view.present()
+    }.onError { error ->
+        // handle the error
+    }
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```kotlin showLineNumbers title="Kotlin Multiplatform"
 
@@ -46,10 +132,53 @@ viewModelScope.launch {
 }
 ```
 
-Compose layout'una flow'u yerleştirmek için aynı `customTags` parametresini `AdaptyUIFlowPlatformView` composable'ına aktarın. Farklı bir `customTags` map'i geçerseniz, composable yeni bir view oluşturur ve kullanıcılar flow'un ilk ekranına geri döner.
+</TabItem>
+</Tabs>
+
+Flow'u bir Compose layout'a gömmek için aynı `customTags` parametresini [`AdaptyUIFlowPlatformView`](kmp-present-paywalls#embed-in-a-compose-layout) composable'ına aktarın. Farklı bir `customTags` haritası geçirirseniz, composable yeni bir görünüm oluşturur ve flow yeniden başlar.
 
 </TabItem>
 <TabItem value="native" label="Without Compose Multiplatform">
+
+<Tabs groupId="kmp-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```kotlin showLineNumbers title="Kotlin Multiplatform (Android)"
+
+val customTags = mapOf(
+    "username" to "DragonSlayer42",
+    "coins" to "1,250",
+)
+val preferredLocales = LocaleListCompat.getAdjustedDefault().toLanguageTags().split(",")
+
+val nativeView = AdaptyUI.createNativeFlowView(
+    context = context,
+    viewModelStoreOwner = activity,
+    flow = flow,
+    observer = myFlowObserver,
+    preferredLocales = preferredLocales,
+    customTags = customTags,
+)
+```
+
+```kotlin showLineNumbers title="Kotlin Multiplatform (iOS)"
+
+val customTags = mapOf(
+    "username" to "DragonSlayer42",
+    "coins" to "1,250",
+)
+val preferredLocales = NSLocale.preferredLanguages.map { it as String }
+
+val nativeView = AdaptyUI.createNativeFlowView(
+    flow = flow,
+    observer = myFlowObserver,
+    preferredLocales = preferredLocales,
+    customTags = customTags,
+)
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```kotlin showLineNumbers title="Kotlin Multiplatform (Android)"
 
@@ -84,13 +213,18 @@ val nativeView = AdaptyUI.createNativeFlowView(
 </TabItem>
 </Tabs>
 
-Flow açıkken bir custom tag değerini değiştirmek ya da onu koşullarda ve geçişlerde kullanmak için:
+</TabItem>
+</Tabs>
 
-1. [Uygulamanızı Adapty Kotlin Multiplatform SDK 4.4'e güncelleyin](migration-to-kmp-sdk-44) veya daha yeni bir sürüme.
-2. Uygulamanız flow'u yüklerken tag için bir değer gönderiyorsa, bu tag'i `customTags` içine eklemeyin. Metinde `customTags` içindeki bir değer, gönderilen değere göre önceliklidir ve boş bir string de değer olarak kabul edilir.
+`customTags`'e ilettiğiniz dizeyi metin öğeleri görüntüler. Koşullar ve geçişler, değişkenin mevcut değerini kullanır. Değişkeni ilk ekran görünmeden önce ayarlamak için [`startPayload`'da değeri iletin](#pass-values-when-the-flow-opens).
+
+Flow açıkken bir metin öğesinde yeni bir değer göstermek için uygulama mesajı gönderin.
+
+1. [Adapty Kotlin Multiplatform SDK 4.4'e güncelleyin](migration-to-kmp-sdk-44) veya daha sonraki bir sürüme.
+2. Etiketi `customTags` dışında bırakın. Bu etiket için bir string sağlarsanız, değişken değiştiğinde metin öğesi o string'i korur. Bu, boş string'ler için de geçerlidir.
 3. [Yeni değeri flow'a gönderin](kmp-present-paywalls#send-messages-to-a-flow). Kullanıcılar bunu bir dokunuş olmadan görür.
 
-`prod_*` veya `offer_*` [ürün değişkeni](onboarding-variables#product-variables) içeren bir metin öğesi (örneğin fiyat), gönderilen değeri hiçbir zaman göstermez. Yeni değeri bir fiyatın yanında göstermek için etiketi ayrı bir metin öğesine yerleştirin.
+Başlangıç payload'ı veya uygulama mesajından bir özel etiket değerini fiyatın yanında göstermek için ayrı metin öğeleri kullanın. `prod_*` veya `offer_*` [ürün değişkeni](onboarding-variables#product-variables) içeren bir metin öğesi, bu özel etiket değerlerini yoksayar.
 
 <FlowCustomTagsVerify />
 
@@ -113,6 +247,80 @@ Uygulamanız eski Paywall Builder paywallları için zaten özel etiket değerle
 Ağırlık ve boy bilgilerini onboarding flow'unun `flow_user_input` olaylarından toplayın; bunu [Flow'lardan veri işleme](kmp-flow-input) bölümünde anlatıldığı gibi yapabilirsiniz. Kullanıcının son ekrana ulaştığını anlamak için `is_last_screen` değeri `true` olarak ayarlanmış bir `flow_screen_showed` olayını izleyin; bu konuda [Flow ekran görüntülemelerini takip etme](kmp-flow-screen-views) bölümüne bakabilirsiniz. Kullanıcı o ekranın ardından onboarding flow'unu kapattığında BMI'ı hesaplayın. Ardından paywall'ın görünümünü oluşturun ve BMI'ı `bmi` özel etiketine aktarın.
 
 `flowViewDidReceiveAnalyticEvent` metodu, `kotlinx.serialization.json` kütüphanesini kullanarak event parametrelerini ayrıştırır. Projenizde bu kütüphane henüz yoksa, uygulamanızın bağımlılıklarına `org.jetbrains.kotlinx:kotlinx-serialization-json` ekleyin. Ardından `AdaptyUI.setFlowsEventsObserver` ile kaydettiğiniz observer üzerinde aşağıdaki metodları uygulayın:
+
+<Tabs groupId="kmp-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+
+class MyFlowsEventsObserver(
+    private val scope: CoroutineScope,
+) : AdaptyUIFlowsEventsObserver {
+
+    private val bodyAnswers = mutableMapOf<String, String>()
+    private var reachedLastScreen = false
+
+    override fun flowViewDidReceiveAnalyticEvent(
+        view: AdaptyUIFlowView,
+        name: String,
+        paramsJsonString: String,
+    ) {
+        if (name != "flow_user_input" && name != "flow_screen_showed") return
+
+        val params = Json.parseToJsonElement(paramsJsonString).jsonObject
+        if (name == "flow_screen_showed") {
+            if (params["is_last_screen"]?.jsonPrimitive?.booleanOrNull == true) {
+                reachedLastScreen = true
+            }
+            return
+        }
+        val elementId = params["element_id"]?.jsonPrimitive?.content ?: return
+        val value = params["value"]?.jsonPrimitive?.contentOrNull ?: return
+
+        bodyAnswers[elementId] = value
+    }
+
+    override fun flowViewDidDisappear(view: AdaptyUIFlowView) {
+        // The observer receives events from every flow. Reset `bodyAnswers` and
+        // `reachedLastScreen` whenever a flow disappears, so that the paywall
+        // doesn't open again when the user closes it.
+        val answers = bodyAnswers.toMap()
+        val finished = reachedLastScreen
+        bodyAnswers.clear()
+        reachedLastScreen = false
+
+        // Number inputs send their values as strings.
+        if (!finished) return
+        val weight = answers["weight"]?.toDoubleOrNull() ?: return
+        val height = answers["height"]?.toDoubleOrNull()?.takeIf { it > 0 } ?: return
+
+        val heightInMeters = height / 100
+        val bmi = weight / (heightInMeters * heightInMeters)
+        val bmiText = ((bmi * 10).roundToInt() / 10.0).toString()
+
+        scope.launch { showBmiPaywall(bmiText) }
+    }
+}
+
+suspend fun showBmiPaywall(bmi: String) {
+    Adapty.getFlow(placementId = "bmi_paywall").onSuccess { flow ->
+        AdaptyUI.createFlowView(
+            flow = flow,
+            preferredLocales = getDeviceLanguages(), // your function, e.g. listOf("pt-BR", "en")
+            customTags = mapOf("bmi" to bmi),
+        ).onSuccess { view ->
+            view.present()
+        }.onError { error ->
+            // handle the error
+        }
+    }.onError { error ->
+        // handle the error
+    }
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```kotlin showLineNumbers title="Kotlin Multiplatform"
 
@@ -181,7 +389,10 @@ suspend fun showBmiPaywall(bmi: String) {
 }
 ```
 
-`toString` her zaman nokta kullanır ondalık ayırıcı olarak: "22.7". Kullanıcının yerel ayarına uygun ayırıcı kullanmak için BMI değerini her platformda yerel ayar farkında bir biçimlendirici ile formatlayın; örneğin Android'de `java.text.NumberFormat`, iOS'ta ise `NSNumberFormatter`.
+</TabItem>
+</Tabs>
+
+`toString` her zaman ondalık ayırıcı olarak nokta kullanır: "22.7". Kullanıcının yerel ayarına ait ayırıcıyı kullanmak için BMI'ı her platformda yerel ayar destekli bir biçimlendiriciyle formatlayın; Android'de `java.text.NumberFormat`, iOS'ta ise `NSNumberFormatter` gibi.
 
 ### BMI'yı kullanıcı profiline kaydetme \{#save-the-bmi-to-the-users-profile\}
 

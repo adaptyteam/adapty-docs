@@ -1,16 +1,17 @@
+
 Paywall hakkında bilgi içeren nesne.
 
 #### Özellikler
 
 | Ad            | Tür              | Zorunlu            | Açıklama                                                     |
 | ------------- | ---------------- | ------------------ | ------------------------------------------------------------ |
-| placement_id  | String           | :heavy_plus_sign:  | Bu paywall'ın gösterildiği [Placement](placements)'ın ID'si. Bu değer, Adapty Kontrol Paneli'nde bir placement oluştururken belirlenir. |
-| variation_id  | String(uuid)     | :heavy_plus_sign:  | Bu paywall'a bağlı satın alımları takip etmek için kullanılan varyant ID'si. |
+| placement_id  | String           | :heavy_plus_sign:  | Bu paywall'ın gösterildiği [Placement](placements) kimliği. Bu değer, Adapty Kontrol Paneli'nde bir placement oluşturulurken belirlenir. |
+| variation_id  | String(uuid)     | :heavy_plus_sign:  | Bu belirli paywall'a bağlı satın almaları takip etmek için kullanılan varyant kimliği. |
 | paywall_id    | String(uuid)     | :heavy_plus_sign:  | Paywall'ın benzersiz tanımlayıcısı.                          |
 | ab_test_name  | String           | :heavy_minus_sign: | Üst A/B testinin adı.                                        |
 | paywall_name  | String           | :heavy_plus_sign:  | Adapty Kontrol Paneli'nde tanımlandığı şekliyle paywall'ın adı. |
 | products      | Array of objects | :heavy_plus_sign:  | Paywall için ürün bilgilerini içeren [Products](server-side-api-objects#product) nesnelerinden oluşan dizi. |
-| remote_config | JSON             | :heavy_minus_sign: | Paywall'ın tam [remote config](customize-paywall-with-remote-config)'unu içeren JSON formatında bir [RemoteConfig](web-api-objects#remoteconfig-object) nesnesi. |
+| remote_config | JSON             | :heavy_minus_sign: | Paywall'ın tam [remote config](customize-paywall-with-remote-config) bilgisini JSON formatında içeren bir [RemoteConfig](web-api-objects#remoteconfig-object) nesnesi. |
 
 #### Örnek
 
@@ -32,7 +33,7 @@ Paywall hakkında bilgi içeren nesne.
       "base_plan_id": "B1",
       "offer": {
         "category": "promotional",
-        "type": "pay_up_front",
+        "type": "unknown",
         "id": "StoreOfferId"
       }
     }

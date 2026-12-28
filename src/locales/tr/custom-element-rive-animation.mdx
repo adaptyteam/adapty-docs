@@ -1,0 +1,124 @@
+---
+title: "Flow ekranında Rive animasyonu oynatma"
+description: "Uygulamanızın flow içindeki bir adresten indirdiği Rive animasyonunu, dosya yüklenirken sabit bir resimle birlikte oynatın."
+metadataTitle: "Flow ekranında Rive animasyonu oynatma | iOS SDK | Adapty Dokümanları"
+---
+
+<CustomElementRiveIntro />
+
+## Başlamadan önce \{#before-you-start\}
+
+- Uygulamanızı Adapty iOS SDK 4.4 veya sonraki bir sürüme güncelleyin. Daha eski SDK sürümleri, her özel element için [yedek içeriği](flow-custom-elements#set-fallback-content) gösterir.
+- Uygulamanızı flow'ları [çekmek](get-pb-paywalls) ve [görüntülemek](ios-present-paywalls) için ayarlayın.
+- Swift Package Manager aracılığıyla `https://github.com/rive-app/rive-ios.git` adresinden Rive çalışma zamanını uygulamanıza ekleyin. `RiveRuntime` ürününü uygulama hedefinize ekleyin. Bu tarifte yer alan kod, çalışma zamanının 6.32.1 sürümüyle test edilmiştir. Kod, çalışma zamanının eski API'sini (`RiveViewModel`) kullanır; çünkü yeni API yalnızca state machine'leri oynatır, bu tarif ise bir animasyonu adıyla da oynatır. 6.32.1 sürümü eski API'yi kullanımdan kaldırılmış olarak işaretlediğinden Xcode, kullanımdan kaldırma uyarıları gösterir. Bu uyarılar derlemeyi durdurmaz.
+
+<CustomElementRiveAnimationFile />
+
+## 1. Özel öğeyi ekrana ekleyin \{#1-add-the-custom-element-to-the-screen\}
+
+<CustomElementRiveBuilderSetup />
+
+## 2. Animasyon görünümünü oluşturun \{#2-create-the-animation-view\}
+
+Animasyonu oynatacak SwiftUI görünümünü oluşturun.
+
+<CustomElementRiveView />
+
+```swift showLineNumbers title="Swift"
+
+struct RiveAnimationView: View {
+    let context: AdaptyUICustomElementContext
+
+    @State private var animation: RiveViewModel?
+
+    var body: some View {
+        // Text Payload item url: the address of the .riv file
+        let url = text("url")
+
+        ZStack {
+            if let animation {
+                animation.view()
+            } else {
+                // Image Payload item poster: a still picture until the file loads, and when it fails
+                context.imageView("poster")?.scaledToFit()
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity) // the poster takes the place of the animation
+        .task(id: url) {
+            // Text Payload items artboard and animation: empty for the defaults of the file
+            animation = try? await load(url, artboard: text("artboard"), animation: text("animation"))
+        }
+    }
+
+    @MainActor
+    private func load(_ address: String, artboard: String, animation: String) async throws -> RiveViewModel {
+        guard let url = URL(string: address) else { throw URLError(.badURL) }
+        let (data, response) = try await URLSession.shared.data(from: url) // downloads off the main thread
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+
+        let model = RiveModel(riveFile: try RiveFile(data: data, loadCdn: true))
+        // verify the names here: a wrong name throws, and the poster stays
+        if artboard.isEmpty {
+            try model.setArtboard()
+        } else {
+            try model.setArtboard(artboard)
+        }
+        if !animation.isEmpty {
+            try model.setAnimation(animation)
+        } else if (try? model.setStateMachine()) == nil {
+            // no state machine: the first animation. Throws when the artboard has none, and the poster stays
+            try model.setAnimation()
+        }
+        return RiveViewModel(
+            model,
+            animationName: animation.isEmpty ? nil : animation,
+            artboardName: artboard.isEmpty ? nil : artboard
+        )
+    }
+
+    private func text(_ name: String) -> String {
+        guard let text = context.attributedString(name) else { return "" }
+        return String(text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+```
+
+## 3. Görünümü özel öğeyle eşleştirin \{#match-the-view-to-the-custom-element\}
+
+[Uygulama genelindeki resolver](ios-flow-custom-elements#set-an-app-wide-resolver)'ınızda, `rive_animation` Türü için animasyon görünümünü döndürün. Resolver, ID'yi okumaz; bu nedenle aynı görünüm kodu, her `rive_animation` özel öğesinin animasyonunu kendi Payload'ındaki dosyayla oynatır. Vurgulanan satırlar, eklemeniz gerekenleri gösterir. Uygulamanızda henüz uygulama genelinde bir [resolver](ios-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views) yoksa kodun tamamını kopyalayabilirsiniz:
+
+```swift showLineNumbers title="Swift" {11-12}
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        switch type {
+        case "rive_animation":
+            return AnyView(RiveAnimationView(context: context))
+        // the other cases of your resolver
+        default:
+            return nil // another custom element: show the fallback
+        }
+    }
+}
+```
+
+Resolver'ı her flow'da kullanmak için uygulamanın başlangıcında ayarlayın:
+
+```swift showLineNumbers title="Swift"
+
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+## 4. Cihazda test edin \{#test-on-a-device\}
+
+<CustomElementRiveTest />
+
+Animasyon yerine neden yedek göründüğünü öğrenmek için iOS kılavuzunun [Cihazda test edin](ios-flow-custom-elements#test-on-a-device) bölümündeki talimatları izleyin.
+
+## Gereksinimler ve sınırlamalar \{#requirements-and-limitations\}
+
+<CustomElementRiveNotes />

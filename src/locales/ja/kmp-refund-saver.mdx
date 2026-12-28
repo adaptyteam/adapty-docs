@@ -1,0 +1,85 @@
+---
+title: "Kotlin Multiplatform SDKにおけるRefund Saver"
+description: "Kotlin MultiplatformアプリからAdapty Refund Saverに各ユーザーのデータ共有同意と返金設定を報告し、Adaptyが保存した値を読み取ります。"
+metadataTitle: "Refund Saver | Kotlin Multiplatform SDK | Adapty ドキュメント"
+---
+
+[Refund Saver](refund-saver)は、App StoreやGoogle Playからの返金リクエストを代わりに処理します。iOSでは、Kotlin Multiplatformアプリから各ユーザーについて2つの値をAdaptyに送信し、読み取ることができます。
+
+- **データ共有への同意**: AdaptyがユーザーのアップグレードデータをAppleに送信することを許可するかどうか。同意がない場合、Refund SaverはユーザーのApp Storeの返金リクエストに応答しません。
+- **返金設定**: ユーザーが返金をリクエストした際にAdaptyがストアに推奨する内容。設定されている場合、ユーザーの設定はダッシュボードのストアの返金設定を上書きします。
+
+ユーザーが同意プロンプトへの回答など、アプリ内で選択を行った際に、これらの値をアプリのコードから送信します。すべてのユーザーに対してデフォルト値を1つ設定するには、Adapty ダッシュボードの [Refund Saver](https://app.adapty.io/refund-saver) **Settings** ページを使用してください。たとえば、すべての[バーチャルカレンシー](kmp-virtual-currency-balance)パックの未使用分のみを返金する場合は、App Store のデフォルトを **Grant a prorated refund** に設定します。その場合、ユーザーごとの値を設定する必要はありません。
+
+このページのメソッドはiOSでのみ動作します。Androidでは、Adaptyには何も送信されず、`AdaptyErrorCode.DEVELOPER_ERROR`コードのエラーが返されます。共有コードでは、Androidでこのエラーを無視してください。なお、iOSデバイスからアプリが送信した返金設定は、そのユーザーのGoogle Playリクエストにも適用されます。
+
+## 始める前に \{#before-you-start\}
+
+- [Refund Saverを有効にする](refund-saver#turn-on-refund-saver)を行い、[App Storeの前提条件](refund-saver#app-store)を完了してください。
+- [ユーザーの同意を取得する](refund-saver#obtain-user-consent)方法を選択し、ダッシュボードで対応するデフォルトの同意ポリシーを設定してください。
+- すべてのバージョンのAdapty Kotlin Multiplatform SDKで同意と設定を送信できます。ユーザーの**Grant prorated refund**を設定し、保存された値を読み取るには、Adapty Kotlin Multiplatform SDK 4.8.0以降が必要です。
+
+## ユーザーの同意を報告する \{#report-a-users-consent\}
+
+ユーザーが同意プロンプトに回答したら、その内容を Adapty に送信してください。Adapty はそれをユーザーのプロファイルに保存するため、変更のたびに1回送信してください：
+
+```kotlin showLineNumbers
+
+// false if the user denies or revokes consent
+Adapty.updateCollectingRefundDataConsent(true).onError { error ->
+    // handle the error
+}
+```
+
+同意が記録されていないユーザーに対しては、Refund Saverは[デフォルトの同意ポリシー](refund-saver#set-the-default-consent-policy)に従います。同意はApp Storeにのみ適用されます。Google Playの返金レビューには個人データは含まれず、同意は不要です。
+
+## 特定ユーザーの返金プリファレンスを設定する \{#set-a-refund-preference-for-a-user\}
+
+特定ユーザーの返金リクエストに対するAdaptyの推奨を変更するには、`updateRefundPreference`を呼び出します。
+
+```kotlin showLineNumbers
+
+Adapty.updateRefundPreference(AdaptyRefundPreference.GRANT).onError { error ->
+    // handle the error
+}
+```
+
+この設定はApp StoreとGoogle Playの両方のリクエストに適用されます。各値は、ユーザーの[プロファイル](refund-saver#set-refund-behavior-for-a-specific-user-in-the-dashboard)の **Request preference** 設定のオプションに対応しています：
+
+| 値 | ダッシュボードのオプション | ストアへのAdaptyの応答 |
+|:------|:-----------------|:-----------------------------|
+| `AdaptyRefundPreference.GRANT` | Grant refund | ストアに返金を承認するよう要求します。 |
+| `AdaptyRefundPreference.DECLINE` | Decline refund | ストアに返金を拒否するよう要求します。 |
+| `AdaptyRefundPreference.GRANT_PRORATED` | Grant prorated refund | 購入済みのうち未消費部分のみ返金するようAppleに要求します。Adapty Kotlin Multiplatform SDK 4.8.0以降が必要です。Google Playには按分返金機能がないため、Google Playの場合はAdaptyが設定を送信しません。 |
+| `AdaptyRefundPreference.NO_PREFERENCE` | App default | ダッシュボードのストア返金設定に従います。ユーザーをストアのデフォルト設定に戻すには、この値を送信してください。 |
+
+:::note
+Adapty Kotlin Multiplatform SDK 4.8.0以降では、`AdaptyRefundPreference` クラスが `AdaptyIosRefundPreference` 列挙型を置き換えます。これにより、SDKのアップデートなしに値を追加できるようになります。それ以前のバージョンのアプリでは、`AdaptyIosRefundPreference.GRANT`、`AdaptyIosRefundPreference.DECLINE`、または `AdaptyIosRefundPreference.NO_PREFERENCE` を渡してください。
+
+4.8.0にアップデートすると、`AdaptyIosRefundPreference`を使用したコードはdeprecation警告付きでコンパイルされます。警告を消すには、`AdaptyIosRefundPreference`を`AdaptyRefundPreference`に置き換えてください。すべての設定値に対するブランチを持つ`when`には、Adaptyが後から追加する値に備えて`else`ブランチが必要です。
+:::
+
+## 保存された値を読み取る \{#read-the-stored-values\}
+
+現在のユーザーに対して Adapty が保存した同意情報と返金設定を読み取るには、`getServerRefundSaverSettings` を呼び出します。たとえば、再インストール後や新しいデバイスでは、ユーザーの同意に関するローカルの記録がありません。同意プロンプトを表示するかどうかを判断するには、保存された値を読み取ります。
+
+```kotlin showLineNumbers
+
+Adapty.getServerRefundSaverSettings().onSuccess { settings ->
+    if (settings.collectingRefundDataConsent == null) {
+        // no consent recorded for this user: show your consent prompt
+    }
+}.onError { error ->
+    // handle the error
+}
+```
+
+iOSでは、このメソッドは`AdaptyRefundSaverSettings`オブジェクトを返します：
+
+| プロパティ | 型 | 値 |
+|:---------|:-----|:------|
+| `collectingRefundDataConsent` | `Boolean?` | ユーザーの同意状況: ユーザーが同意した場合は `true`、拒否した場合は `false`、同意が記録されていない場合は `null`。 |
+| `appDefaultCollectingRefundDataConsent` | `Boolean` | 同意が記録されていないユーザーに対して Adapty が想定するデフォルトの同意状況: **Opt-out** のデフォルト同意ポリシーでは `true`、**Opt-in** では `false`。 |
+| `refundPreference` | `AdaptyRefundPreference` | ユーザーの返金設定。一度も設定されていない場合は `AdaptyRefundPreference.NO_PREFERENCE`。保存された **Grant prorated refund** は `AdaptyRefundPreference.GRANT` として返されるため、両者を区別するには、アプリが送信した値を別途記録しておく必要があります。 |
+
+Adapty は、アプリが送信した各値を SDK が送信してから少なくとも15分後に保存します。それまでの間、`getServerRefundSaverSettings` は以前の値を返します。そのため、ユーザーが回答を変更した直後は、保存された値ではなく、アプリが送信した値を使用してください。

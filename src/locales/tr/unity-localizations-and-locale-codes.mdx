@@ -1,66 +1,293 @@
 ---
-title: "Unity SDK'da yerelleştirmeleri ve yerel ayar kodlarını kullanın"
+title: "Unity SDK'da yerelleştirmeleri ve yerel ayar kodlarını kullanma"
 description: "Adapty SDK ile Unity uygulamanızdaki paywallları nasıl yerelleştireceğinizi öğrenin."
 metadataTitle: "Paywallları Yerelleştirme | Unity SDK | Adapty Dokümanları"
 ---
 
 <SDKv4>
 
-## Bu neden önemli \{#why-this-is-important\}
+Her kullanıcıya kendi dilinde bir flow göstermek için, dillerini Adapty Unity SDK 4.6 veya sonraki bir sürüme iletin. Kullanıcılar, flow'un desteklediği dillerden kendileri için en uygun olanında içeriği görür. Bu dillerden hiçbirini içermeyen bir flow, varsayılan yerel ayarında gösterilir.
 
-Locale kodları, Adapty bir flow veya onboarding için yerelleştirme seçerken ve özel bir paywall için remote config okurken devreye girer.
+SDK 4.6 öncesinde uygulamanız `SetLocale`'e tek bir yerel kod iletiyordu ve SDK [bunu birebir eşleştiriyordu](#pass-the-users-languages-to-the-sdk). Kodunuzu güncellemek için [Adapty Unity SDK'yı v4.6'ya Taşıma](migration-to-unity-sdk-46) belgesini okuyun.
 
-Locale kodları karmaşık olabilir ve platformdan platforma farklılık gösterebilir; bu nedenle Adapty, desteklediği her platformda tek bir iç standarda dayanır. Bu standardı anlamak, bir kullanıcının hangi yerelleştirmeyi alacağını tahmin etmenize yardımcı olur.
+SDK 4.6 veya sonrasında:
 
-## Adapty'deki yerel ayar kodu standardı \{#locale-code-standard-at-adapty\}
+- Bir flow'un lokalizasyonunu kendi kodlarında seçen uygulamalar [özel bir çözümleyici kullanır](#pick-a-flows-localization-in-your-own-code).
+- Özel paywall'lar ve onboarding'ler [SDK 4.4'teki gibi çalışır](#localize-custom-paywalls-and-onboardings).
 
-Adapty yerel ayar kodları [BCP 47 standardını](https://en.wikipedia.org/wiki/IETF_language_tag) takip eder: bir dil alt etiketi, ardından isteğe bağlı bir komut dosyası veya bölge alt etiketi, kısa çizgilerle ayrılmış olarak. Kodun nerede göründüğü, harf büyüklüğünü belirler:
+## Kullanıcının dillerini SDK'ya aktarın \{#pass-the-users-languages-to-the-sdk\}
 
-- **Select languages** alanı tüm kodları küçük harfle gösterir: `pt-br`, `zh-hant`.
-- Flow & Paywall Builder'dan yayınlanan flow'lar, büyük harfli bölge ve büyük harfle başlayan komut dosyası içeren kodlara sahiptir: `pt-BR`, `zh-Hant`.
-- Eski Paywall Builder'dan gelen paywall'lar tüm kodları küçük harfle saklar: `pt-br`, `zh-hant`.
+<Tabs groupId="unity-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 veya sonrası" default>
 
-`en`, `pt` ve `es-419` gibi kodlar her yerde aynı görünür.
+Kullanıcının tercih sırasına göre dillerini, [`AdaptyUI.CreateFlowView`](unity-get-pb-paywalls#fetch-the-view-configuration) metodunun zorunlu `preferredLocales` parametresine aktarın. Bu parametre, dizi veya `List<string>` gibi bir `IReadOnlyList<string>` alır. LINQ sorgusu aktarmak için `.ToList()` ile dönüştürün.
 
-## Locale kod eşleştirme \{#locale-code-matching\}
+Adapty SDK cihaz dillerini kendisi okumaz ve Unity'nin bunları sıralı döndüren bir metodu da yoktur. Dilleri almak için uygulamanızda, aşağıdaki örnekteki `GetUserLanguages` gibi bir fonksiyon yazın:
 
-SDK v4'te, flow'lar ve onboarding'ler locale kodlarını farklı şekilde eşleştirir: flow'lar cihazda SDK tarafından, onboarding'ler ise Adapty sunucusu tarafından yerelleştirilir.
+```csharp showLineNumbers
+var preferredLocales = GetUserLanguages(); // kendi fonksiyonunuz, örn. new[] { "pt-BR", "en" }
 
-### Flow'lar ve paywalllar \{#flows-and-paywalls\}
+AdaptyUI.CreateFlowView(flow, preferredLocales, (view, error) => {
+    if (error != null) {
+        // hatayı işle
+        return;
+    }
 
-Adapty'nin render ettiği bir paywall, SDK v4'te flow olarak iletilir; dolayısıyla aşağıdaki kural her ikisi için de geçerlidir.
+    // view.Locale — view'in oluşturulduğu yerelleştirme
+});
+```
 
-Eşleşme birebir yapılır. SDK, ilettiğiniz kodu flow'un yerelleştirme kodlarıyla karakter karakter karşılaştırır: büyük-küçük harf dönüşümü yapmaz, alt çizgileri (`_`) kısa çizgilerle (`-`) değiştirmez ve dil alt etiketine geri dönmez. `pt-BR` yerelleştirmesine sahip bir flow için yalnızca `pt-BR` eşleşir: `pt-br`, `pt_BR` ve `pt-PT` bunların hiçbiri eşleşmez.
+Fonksiyon, dilleri iki kaynaktan döndürebilir:
+
+- Yerelleştirme kurulumunuzdan gelen uygulamanızın arayüz dili.
+- Kullanıcının belirlediği sırayla cihaz dilleri. Unity bunları doğrudan sunmaz, bu nedenle native kodda okumanız gerekir: iOS'ta [`Locale.preferredLanguages`](https://developer.apple.com/documentation/foundation/locale/preferredlanguages), Android'de ise [`LocaleList.getDefault()`](https://developer.android.com/reference/android/os/LocaleList#getDefault()).
+
+Flow & Paywall Builder'dan gelen flow'lar için varsayılan strateji, `preferredLocales` ve flow'un locale'lerini işletim sisteminin temel kütüphanelerine aktarır. iOS'ta `Bundle.preferredLocalizations` metodu locale'i seçer; bu, iOS'un bir uygulamanın dilini seçme yöntemiyle aynıdır. Android 7 ve sonrasında ise Android kaynak sistemi locale'i seçer; bu da uygulamanın çevirilerini seçme yöntemiyle aynıdır. Her ikisi de şu kurallara uyar, ancak sonuçları farklılık gösterebilir:
+
+- SDK, kullanıcının dillerini sırayla dener ve flow'un sahip olduğu ilk dili kullanır.
+- Bölge içeren bir dil, bölgesiz dille veya yazı sistemiyle de eşleşir: `de-AT`, `de` ile; `zh-TW` ise `zh-hant` ile eşleşir. Çince bir istisnadır: `zh` yalnızca Basitleştirilmiş Çince ile eşleşir, `zh-TW` veya `zh-HK` ile eşleşmez.
+- Büyük/küçük harf ve ayırıcılar önemli değildir: `pt_BR`, `pt-BR` ve `pt-br` aynı yerel ayarla eşleşir. Dil etiketlerini iOS veya Android'in döndürdüğü şekilde iletin.
+- Boş bir liste ile veya flow'un yerel ayarlarından hiçbiriyle eşleşmeyen bir liste ile SDK, varsayılan yerel ayarı kullanır.
+
+Üç listeden birini geçirin. Liste, SDK'nın dilleri deneyeceği sırayı belirler; ancak flow'da bulunmayan bir dil ekleyemez.
+
+| Değer | Flow şurada görünür | Değiş tokuş |
+|---|---|---|
+| Cihaz dilleri | Flowun sahip olduğu ilk cihaz dili, uygulamanızın çevrilmediği bir dil bile olsa | Flow, uygulamanızın arayüzünden farklı bir dilde görünebilir |
+| Uygulamanızın arayüz dili | Uygulamanızın arayüz dili | Listede tek bir dil bulunur. Flow bu dili desteklemediğinde kullanıcılar varsayılan yerel ayarı görür. |
+| Uygulamanızdaki dil seçiciden gelen dil, ardından cihaz dilleri | Kullanıcının seçtiği dil, ardından diğer cihaz dilleri | — |
+
+İlk iki liste iki durumda farklı sonuçlar verir:
+
+- Uygulamanız yalnızca İngilizce'ye sahipse ve flow'da Fransızca ile İngilizce varsa; Fransız konuşan bir kullanıcı, cihaz dillerinde Fransızca'yı, uygulamanızın UI dilinde ise İngilizce'yi görür.
+- Uygulamanız Korece'ye sahipse ancak flow'da Korece yoksa; cihaz dil listesinde önce Korece, sonra İspanyolca yer alıyorsa ve flow'da İspanyolca varsa, kullanıcı cihaz dillerinde İspanyolca'yı, uygulamanızın UI dilinde ise varsayılan locale'i görür.
+
+:::tip
+Yalnızca ilk cihaz dilini geçirmeyin. Tek bir dille SDK'nın deneyebileceği başka bir dil kalmaz.
+:::
+
+Varsayılan olarak, işletim sisteminin çekirdek kütüphaneleri flow'un yerelleştirmesini seçer. [SDK'nın yerelleştirmeyi nasıl seçtiğini değiştirmek](#select-a-localization-strategy) için `SetLocalizationStrategy` fonksiyonunu çağırın.
+
+Kullanıcı uygulamanızda bir dil seçtikten sonra flow'u başka bir dilde göstermek için yeni `preferredLocales` listesiyle yeni bir flow view'ı oluşturun. Flow, ilk ekranından yeniden başlar.
+
+:::tip
+Bir flow, yerel ayara özgü indirmeleri desteklediğinde, SDK 4.6 ve sonraki sürümleri kullanan uygulamalar yalnızca varsayılan yerel ayarı ve kullanıcının dillerine uyan ilk yerel ayarı yükler. Kullanıcı, flow'un sahip olduğu başka bir yerel ayara geçtiğinde, SDK bu yerel ayarı; düzen yerel olarak mevcut değilse uygulamanız bir sonraki seferde flow görünümü oluştururken indirir. Uygulama flow'u göstermeden önce indirmek için, kullanıcı uygulamanızda bir dil seçtikten hemen sonra `CreateFlowView` çağrısı yapın. Kullanıcının seçtiği dili `preferredLocales` listesinin başına koyun.
+:::
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
+
+[Görünümü oluştururken](unity-get-pb-paywalls#fetch-the-view-configuration) `AdaptyUICreateFlowViewParameters` öğesinin `SetLocale` metoduna tek bir dil kodu geçirin: cihaz dilinin kodu veya kullanıcının uygulamanızda seçtiği dilin kodu.
+
+```csharp showLineNumbers
+var parameters = new AdaptyUICreateFlowViewParameters()
+    .SetLocale("pt-BR");
+
+AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
+    if (error != null) {
+        // handle the error
+        return;
+    }
+
+    // view.Locale — the localization the view was built with
+});
+```
+
+Eşleşme tam olmalıdır. SDK, ilettiğiniz kodu flow'un yerelleştirme kodlarıyla karakter karakter karşılaştırır: büyük/küçük harf dönüşümü yapmaz, alt çizgileri (`_`) kısa çizgilere (`-`) dönüştürmez ve dil alt etiketine geri dönmez. `pt-BR` yerelleştirmesine sahip bir flow için yalnızca `pt-BR` eşleşir: `pt-br`, `pt_BR` ve `pt-PT` hiçbiri eşleşmez.
 
 Kod hiçbir yerelleştirmeyle eşleşmediğinde, flow sessizce [varsayılan yerel ayarında](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale) görüntülenir — SDK hata döndürmez ve uyarı kaydetmez.
 
-Kod eşleştiğinde ise Adapty, bulunan yerelleştirmeyi varsayılan olanla birleştirir: eşleşen yerelleştirmede tanımlanmayan metin ve varlıklar varsayılan yerelleştirmeden alınır.
-
-Yerel ayar kodunu belirtmemek, flow'un varsayılan yerelleştirmesini istemekle aynı şey değildir: SDK sabit olarak `en` kullanır. Varsayılan yerel ayarı `de` olan bir flow, `en` yerelleştirmesine sahipse `en` dilinde görüntülenir; yalnızca `en` yerelleştirmesi yoksa `de` diline geri döner.
+Locale kodunun atlanması, flow'un varsayılan yerelleştirmesini istemekle aynı anlama gelmez: SDK sabit bir `en` değeriyle değiştirme yapar. Varsayılan locale'i `de` olan bir flow, `en` yerelleştirmesine sahipse `en` dilinde gösterilir; `en` yerelleştirmesi yoksa `de` diline geri döner.
 
 :::warning
-Yerel ayar kodunu, yayımlanmış flow'da **Select languages** alanında göründüğü şekliyle tam olarak girin: `pt-br` değil `pt-BR`. Eski Paywall Builder'dan gelen paywall'lar için `pt-br` gibi küçük harfli kodlar kullanın.
+Locale kodunu yayımlanmış flow'da tam olarak göründüğü şekilde geçirin: **Select languages** alanındaki `pt-br` değil, `pt-BR`. Eski Paywall Builder'dan gelen paywall'lar için ise `pt-br` gibi küçük harfli kodlar kullanın.
 
-Sistem locale tanımlayıcısını olduğu gibi geçirmeyin. İngilizce (Amerika Birleşik Devletleri) olarak ayarlanmış bir cihazda `CultureInfo.CurrentCulture.Name`, `en-US` döndürür; bu da yalnızca `en` içeren bir flow'u kaçırır. Sistem locale tanımlayıcısını geçirmeden önce, flow'un sahip olduğu bir koda dönüştürün.
+Sistem yerel ayar tanımlayıcısını olduğu gibi geçirmeyin. İngilizce (Amerika Birleşik Devletleri) olarak ayarlanmış bir cihazda `CultureInfo.CurrentCulture.Name`, yalnızca `en` içeren bir flow'u kaçıran `en-US` değerini döndürür. Sistem yerel ayar tanımlayıcısını geçirmeden önce, flow'un sahip olduğu bir koda dönüştürün.
 :::
 
-### Onboarding'ler \{#onboardings\}
+</TabItem>
+</Tabs>
 
-Onboarding'ler sunucu tarafında yerelleştirilir ve sunucu kuralları diğer formatları da kabul eder. [`GetOnboarding`](unity-get-onboardings) fonksiyonuna bir `Locale` geçtiğinizde:
+## Kullanıcının hangi yerelleştirmeyi gördüğünü test edin \{#test-which-localization-a-user-sees\}
 
-1. Locale dizesi küçük harfe dönüştürülür ve tüm alt çizgiler (`_`) kısa çizgiyle (`-`) değiştirilir
-2. Adapty, tam olarak eşleşen locale koduyla yerelleştirmeyi arar
-3. Eşleşme bulunamazsa, Adapty ilk kısa çizgiden önceki alt dizeyi (`pt-br` için `pt`) alır ve eşleşen yerelleştirmeyi arar
-4. Yine eşleşme bulunamazsa, Adapty onboarding'in varsayılan locale'i için içeriği döndürür
+<Tabs groupId="unity-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
 
-Bu sayede `pt_BR`, `pt-BR` ve `pt-br` hepsi aynı onboarding yerelleştirmesine çözümlenir.
+Bir kullanıcının hangi yerelleştirmeyi gördüğünü öğrenmek için flow'u bir cihazda test edin:
 
-## Yerelleştirmeleri Uygulama \{#implementing-localizations\}
+1. Uygulamanızın debug derlemesinde, flow görünümünün `Locale` değerini yazdırın. Mevcut olduğunda, görüntülenen yerelleştirmenin kodunu içerir:
 
-SDK v4'te, SDK bir flow görünümü oluşturduğunuzda flow'un tüm yerelleştirmelerini yükler ve gösterilecek olanı aynı çağrıda seçersiniz.
+   ```csharp showLineNumbers
+   AdaptyUI.CreateFlowView(flow, preferredLocales, (view, error) => {
+       if (error != null) {
+           // handle the error
+           return;
+       }
 
-- **Adapty tarafından render edilen flow'lar ve paywall'lar**: Uygulamanız hangi locale kodunu geçireceğine karar verir; örneğin cihaz locale'i veya uygulamanızdaki bir seçiciden gelen dil. [Görünümü oluştururken geçirin](#choose-the-localization-of-a-flow). Locale kodu isteğe bağlıdır — belirtmezseniz flow `en` dilinde render edilir; flow'un `en` lokalizasyonu yoksa varsayılan locale'inde render edilir.
-- **Özel (remote config) paywall'lar**: `GetFlow`, yapılandırılmış tüm lokalizasyonları `flow.RemoteConfigs` içinde döndürür. Her giriş, bir `Locale` kodu ve bir `Dictionary` değer içeren `AdaptyRemoteConfig` nesnesidir. Kullanıcıyla eşleşen girişi kendi yedek mantığınızla seçin:
+       Debug.Log($"Flow locale: {view.Locale}");
+   });
+   ```
+2. Cihaz ayarlarında, test dilini dil listesinin en üstüne taşıyın.
+3. Debug build'i çalıştırın ve flow'u açın.
+4. Cihaz günlüğünde `Flow locale:` ile başlayan satırı bulun. iOS'ta Xcode konsolunu okuyun. Android'de Logcat'i okuyun. Kontrol paneli aynı kodu küçük harfle gösterir: `pt-BR` için `pt-br`.
+
+Cihaz ayarlarını değiştirmeden bir dili test etmek için, debug derlemesinde `new[] { "pt-PT" }` gibi sabit bir `preferredLocales` listesi geçirin.
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
+
+Geçirdiğiniz kod, flow'un hiçbir lokalizasyonuyla eşleşmediğinde SDK, hata fırlatmadan veya uyarı loglamadan varsayılan lokalizasyonu kullanır. Kullanıcının hangi lokalizasyonu gördüğünü öğrenmek için flow'u bir cihazda test edin:
+
+1. Uygulamanızın debug derlemesinde, flow görünümünün `Locale` değerini yazdırın. Mevcut olduğunda görüntülenen lokalizasyonun kodunu içerir:
+
+   ```csharp showLineNumbers
+   var parameters = new AdaptyUICreateFlowViewParameters()
+       .SetLocale(locale);
+
+   AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
+       if (error != null) {
+           // handle the error
+           return;
+       }
+
+       Debug.Log($"Flow locale: {view.Locale}");
+   });
+   ```
+2. Cihaz ayarlarında test dilini ve bölgeyi seçin.
+3. Debug build'i çalıştırın ve flow'u açın.
+4. Cihaz günlüğünde `Flow locale:` ile başlayan satırı bulun. iOS'ta Xcode konsolunu okuyun. Android'de Logcat'i okuyun. Kod, ilettiğiniz koddan farklıysa flow'da tam olarak o kodla eşleşen bir yerelleştirme yoktur.
+
+Kodu cihaz ayarlarında değişiklik yapmadan test etmek için, debug build'de `SetLocale`'e `"pt-BR"` gibi sabit bir locale değeri geçin.
+
+</TabItem>
+</Tabs>
+
+Flow'un bir kısmı hâlâ varsayılan locale'de görünüyorsa, gösterilen lokalizasyonun o kısım için çevirisi yoktur. Eksik kısımları doldurmak için Flow & Paywall Builder'da [eksik satırları çevirin](add-paywall-locale-in-adapty-paywall-builder#manage-localizations-and-translations).
+
+## Flow'a eklenecek dilleri seçin \{#select-which-locales-to-add-to-a-flow\}
+
+Çoğu kullanıcıyı kapsayabilmek için mevcut her dili eklemenize gerek yoktur. **Select languages** alanına [dil eklerken](add-paywall-locale-in-adapty-paywall-builder#add-and-set-up-a-locale) şu üç kurala uyun:
+
+- Bölge belirtmeden bir dil ekleyin. Örneğin, `de` Almanya, Avusturya ve İsviçre'deki Almanca konuşanları kapsar.
+- Yalnızca bir dilin ikinci çevirisi için bölgesel yerel ayar ekleyin; örneğin `fr`'ye ek olarak `fr-ca`.
+- Kullanıcılarınızın okuduğu her dili ekleyin. SDK, Katalanca ile İspanyolca gibi bir dili diğerine eşleştirmez. Katalanca konuşanlar, flow'un sahip olduğu bir sonraki tercih ettikleri dili veya varsayılan yerel ayarı görür.
+
+:::important
+Bu kurallar Unity SDK 4.6 veya sonraki sürümünü gerektirir. Unity SDK 4.1–4.4 kullanan uygulamalar tek bir yerel ayar kodunu tam olarak eşleştirir. Bu uygulamaların ilettiği her kodu, örneğin mevcut bir `zh` veya `pt-br` kodunu koruyun.
+:::
+
+### Çince, İspanyolca ve Portekizce için kod seçin \{#select-codes-for-chinese-spanish-and-portuguese\}
+
+**Select languages** alanında Çince, İspanyolca ve Portekizce için birden fazla kod bulunmaktadır. Aşağıdaki tablodan kodları ekleyin:
+
+| Dil | Ekle | Kullanıcılar görecek |
+|---|---|---|
+| Çince | `zh-hans` ve `zh-hant`, yeni bir `zh` değil. Yalnızca ayrı bir Hong Kong çevirisi için `zh-hk` ekleyin. | Çin ve Singapur'da `zh-hans`, Tayvan, Hong Kong ve Makao'da ise `zh-hant`. |
+| Kantoncaca | `yue`, her zaman `zh-hant` ile birlikte | Kantoncaca'ya ayarlı cihazlarda `yue`, Geleneksel Çince'ye ayarlı cihazlarda `zh-hant`. `zh-hant` olmadan, Geleneksel Çince'ye ayarlı iOS cihazlarındaki kullanıcılar yazılı Kantoncaca görür. |
+| İspanyolca | `es` ve `es-419`, yeni bir `es-mx` değil | İspanya'da `es`, Latin Amerika ve Amerika Birleşik Devletleri'nde `es-419`. |
+| Portekizce | Brezilya Portekizcesi için `pt-br`, Avrupa Portekizcesi için `pt` | Brezilya'da `pt-br`, Portekiz'de `pt`. |
+
+Flow'unuz aynı dilin birden fazla bölgesel varyantıyla yerelleştirilmişse, açıkça desteklemediğiniz dil çeşitlerini yakalamak için daha az bölgeye özgü bir locale de sunun. Böyle bir yedek olmadan, iOS'ta diğer bölgelerden gelen kullanıcılara dil grubu içindeki rastgele bir locale sunulur ve hangisinin gösterileceğini belirleyemezsiniz. Örneğin, `es-MX` kullanan bir kullanıcı `es-ar`, `es-co` veya `es-es` görebilir. Bu kullanıcıları hedeflemek için bölgesiz `es` locale'ini veya pan-Amerika `es-419` locale'ini ekleyin.
+
+### Önerilen yerel ayar setlerinden başlayın \{#start-from-a-recommended-set-of-locales\}
+
+Çevirileri aşamalı olarak planlamak için üç setten birini kullanabilirsiniz. Her set, bir öncekini kapsar.
+
+| Set | Yerel Ayarlar | Toplam |
+|---|---|---|
+| Minimal | `en`, `es`, `pt-br`, `fr`, `de`, `it`, `ru`, `ja`, `ko`, `zh-hans`, `zh-hant` | 11 |
+| Genişletilmiş | Minimal set ve `tr`, `pl`, `nl`, `sv`, `da`, `no`, `fi`, `uk`, `ar`, `he`, `hi`, `id`, `th`, `vi`, `es-419`, `pt` | 27 |
+| Kapsamlı | Genişletilmiş set ve `cs`, `sk`, `hu`, `ro`, `el`, `bg`, `hr`, `sl`, `lt`, `lv`, `et`, `ca`, `kk`, `ms`, `fil`, `fa`, `ur`, `bn`, `ta`, `te`, `mr`, `fr-ca` | 49 |
+
+Bu gruplarda kullanıcılar aşağıdaki yerel ayarları görmektedir:
+
+- Minimal grupta `es`, her ülkedeki İspanyolca konuşucuları kapsar; `pt-br` ise Portekiz'deki Portekizce konuşucuları da kapsar.
+- Genişletilmiş grupta `es-419` ve `pt` ikinci çevirilerdir. Bu sayede `es` İspanya'ya, `pt` ise Portekiz'e hizmet eder. `pt`'yi Avrupa Portekizcesine çevirin.
+- Katalanca ve Malayca konuşucular yalnızca kendi dillerini, yani `ca` veya `ms` yerel ayarıyla görürler. SDK, bunların yerine onlara İspanyolca veya Endonezce göstermez.
+
+### Varsayılan yerel ayarı seçin \{#select-the-default-locale\}
+
+Kullanıcılar, flow'un kendi dillerinden hiçbirini içermediği durumlarda varsayılan yerel ayarı görür. Yeni bir flow, `en` ile başlar; bu hem tek yerel ayar hem de varsayılandır. Değiştirmek için [başka bir yerel ayarı varsayılan olarak ayarlayın](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale).
+
+Varsayılan yerel ayar için üç kurala uyun:
+
+- Eşleşen bir yerel ayarı olmayan kullanıcılar için, çoğunluğun anladığı dili seçin. Bu genellikle ana pazarınızın dili değil, İngilizce'dir.
+- Varsayılan yerel ayarı tamamen çevirin. Eşleşen bir yerel ayarı olmayan kullanıcılar, flow'un tamamını varsayılan yerel ayarda görür. Eşleşen bir yerel ayarı olan kullanıcılar flow'u kendi dillerinde görür. Çevrilmemiş herhangi bir kısım varsayılan yerel ayarda görünür.
+- İki yazı sistemi olan bir dil seçmeyin; örneğin Çince. Diğer yazı sisteminin kullanıcıları varsayılan yerel ayarı okuyamayabilir.
+
+## Yerelleştirme stratejisi seçin \{#select-a-localization-strategy\}
+
+`AdaptyUICreateFlowViewParameters`'in `SetLocalizationStrategy` metodu, SDK'nın bir flow'un yerelleştirmesini nasıl seçeceğini belirler. Varsayılan değer olan `AdaptyUILocalizationStrategy.Auto` ile SDK, iki farklı builder'dan gelen flow'lara farklı davranır:
+
+- Flow & Paywall Builder'dan gelen flow'larda, işletim sisteminin temel kütüphaneleri yerelleştirmeyi seçer.
+- Eski Paywall Builder'dan gelen paywalllar için SDK yalnızca `preferredLocales` içindeki ilk dili okur.
+
+Eski Paywall Builder'dan bir paywall için SDK, önce ilk dilin tam koduyla bir locale arar, ardından bu kodun daha kısa sürümlerini dener (`pt-br`, sonra `pt`) ve aksi takdirde varsayılan locale'i gösterir. SDK, paywallı yeniden yayınlasanız bile `preferredLocales` içindeki diğer dilleri yok sayar. Varsayılan stratejinin `preferredLocales` içindeki her dili denemesini sağlamak için [paywallı Flow & Paywall Builder'a taşıyın](convert-paywall-to-flow). Ardından yeni flow'u bir flow placement'tan sunun.
+
+Kullanıcının dillerini flow'un lokalizasyonlarıyla SDK'nın nasıl eşleştireceğini değiştirmek için `SetLocalizationStrategy`'ye aşağıdaki değerlerden birini geçin:
+
+- `AdaptyUILocalizationStrategy.System`: işletim sisteminin temel kütüphaneleri, eski Paywall Builder'dan gelen paywalllar dahil her flow'un yerelleştirmesini seçer.
+- `AdaptyUILocalizationStrategy.Legacy`: SDK, her flow için yalnızca ilk dili okur. Bu değer, SDK 4.4'ün tam eşleşme davranışını geri getirmez. Flow & Paywall Builder'dan gelen flow'lar için `Legacy` kullanmayın: `pt-BR` gibi bölge veya yazı sistemi içeren locale'leri atlar.
+- `AdaptyUILocalizationStrategy.Custom(customResolver, fallbackResolver)`: [yerelleştirmeyi kendi kodunuzla seçersiniz](#pick-a-flows-localization-in-your-own-code).
+
+```csharp showLineNumbers
+var parameters = new AdaptyUICreateFlowViewParameters()
+    .SetLocalizationStrategy(AdaptyUILocalizationStrategy.Auto);
+
+AdaptyUI.CreateFlowView(flow, GetUserLanguages(), parameters, (view, error) => {
+    if (error != null) {
+        // handle the error
+        return;
+    }
+
+    Debug.Log(view.Locale); // the localization the view was built with
+});
+```
+
+### Kendi kodunuzda bir flow'un yerelleştirmesini seçin
+
+:::important
+Özel bir yerelleştirme çözümleyici, flow'un ilk yüklenmesi sırasında gecikmeye yol açar ve bir hata noktası daha oluşturur. Dikkatli kullanın.
+:::
+
+Bazı dillerin birden fazla yazı sistemi, yani alfabesi vardır. Örneğin Azerbaycan dilinin Latin ve Kiril alfabesi vardır. `az` kodlu bir flow yalnızca Azerbaycan dilinin ana alfabesi olan Latin ile eşleşir. Cihaz, Latin alfabesini değil yalnızca Kiril alfabesiyle Azerbaycan dilini (`az-Cyrl`) listelde, flow varsayılan locale'inde görünür. Bunun yerine `az` göstermek ya da kendi kurallarınıza göre yerelleştirmeyi seçmek için `AdaptyUICustomLocalizationResolver` türünde bir fonksiyon yazın. Ardından bunu `AdaptyUILocalizationStrategy.Custom` parametresine iletin.
+
+iOS ve Android dilleri farklı kurallara göre eşleştirdiğinden, aynı kullanıcı her platformda bir flow'un farklı yerelleştirmelerini görebilir. SDK, özel resolver'ınızı her iki platformda da çağırır; böylece aynı eşleştirme kurallarını uygulayabilirsiniz.
+
+Aşağıdaki kurallar resolver için geçerlidir:
+
+- SDK, tek yerelleştirmesi olan bir flow için resolver'ı çağırmaz. Flow o yerelleştirmede görünür.
+- SDK, resolver'ı uygulamanızın ilettiği liste ve flow'un `Locales` ile `DefaultLocale` değerlerini içeren bir `AdaptyUILocalizationSource` ile çağırır. SDK, boş bir liste için de resolver'ı çağırır. `Locales` değerleri belirli bir sırayla gelmez ve `DefaultLocale` değeri `null` olabilir.
+- Bir yerelleştirme göstermek için `Locales` veya `DefaultLocale` içindeki bir kodu, büyük/küçük harf dahil tam olarak aynı şekilde döndürün: `AR` değil, `ar`.
+- Resolver başka bir kod veya `null` döndürürse ya da bir istisna fırlatırsa SDK, `Custom` öğesinin `fallbackResolver` değerini kullanır. `fallbackResolver` yoksa SDK, `AdaptyUILocalizationResolver.Auto` değerini kullanır. Başka bir kod veya istisna durumunda SDK ayrıca Unity loguna bir mesaj yazar.
+- SDK, flow görünümünü oluştururken resolver'ı ana iş parçacığında çağırır ve kod için yaklaşık 2 saniye bekler. Kodu ağ isteği yapmadan hemen döndürün. Bir sahne yüklenirken olduğu gibi ana iş parçacığı 2 saniyeden uzun süre meşgul olursa SDK, yedek resolver'ı kullanır ve geç gelen kodu görmezden gelir.
+
+```csharp showLineNumbers
+using System.Linq;
+
+var parameters = new AdaptyUICreateFlowViewParameters()
+    .SetLocalizationStrategy(AdaptyUILocalizationStrategy.Custom(
+        (preferredLocales, source) =>
+            preferredLocales.FirstOrDefault(l => source.Locales.Contains(l)),
+        AdaptyUILocalizationResolver.System
+    ));
+
+AdaptyUI.CreateFlowView(flow, new[] { "pt-BR", "en" }, parameters, (view, error) => {
+    // handle the view or the error
+});
+```
+
+## Adapty'de yerel ayar kodu standardı \{#locale-code-standard-at-adapty\}
+
+Adapty yerel ayar kodları [BCP 47 standardını](https://en.wikipedia.org/wiki/IETF_language_tag) takip eder: bir dil alt etiketi, ardından isteğe bağlı bir yazı sistemi veya bölge alt etiketi, bunlar kısa çizgilerle ayrılır. **Select languages** alanı kodları küçük harfle gösterir: `en` (İngilizce), `pt-br` (Portekizce, Brezilya), `zh-hans` (Basitleştirilmiş Çince) ve `zh-hant` (Geleneksel Çince).
+
+## Özel paywall'ları ve onboarding'leri yerelleştirme \{#localize-custom-paywalls-and-onboardings\}
+
+SDK 4.6 yalnızca flow'ların yerelleştirme kurallarını değiştirir. Özel paywall'lar ve onboarding'ler SDK 4.4'teki gibi çalışır.
+
+### Özel bir paywall'un remote config'ini dile göre seçme \{#pick-a-custom-paywalls-remote-config-by-language\}
+
+`GetFlow`'un locale parametresi yoktur. Özel bir paywall için `GetFlow`, yapılandırılmış tüm yerelleştirmeleri `flow.RemoteConfigs` içinde döndürür. Her giriş, bir `Locale` kodu ve bir `Dictionary` değerleri içeren `AdaptyRemoteConfig` nesnesidir. Kullanıcıya uygun girişi kendi geri dönüş mantığınızla seçin:
 
 ```csharp showLineNumbers
 using System.Linq;
@@ -78,41 +305,34 @@ Adapty.GetFlow("YOUR_PLACEMENT_ID", (flow, error) => {
 });
 ```
 
-Adapty, `Locale` kodlarını [Adapty'deki Locale kodu standardı](#locale-code-standard-at-adapty) bölümünde açıklanan biçimde saklar. SDK, remote config'leri bir locale ile eşleştirmez; dolayısıyla hangi girişin uygulanacağına uygulamanız karar verir.
+Adapty, `Locale` kodlarını [Adapty'deki yerel ayar kodu standardı](#locale-code-standard-at-adapty) bölümünde açıklanan biçimde saklar. SDK, remote config'leri bir yerel ayarla eşleştirmez; dolayısıyla hangi girişin uygulanacağına uygulamanız karar verir.
 
-### Bir flow'un yerelleştirmesini seçme \{#choose-the-localization-of-a-flow\}
+### Bir onboarding'e locale aktarma \{#pass-a-locale-to-an-onboarding\}
 
-Bir flow veya paywall'ı belirli bir yerelleştirmeyle oluşturmak için, görünümü oluştururken `SetLocale` metoduna locale kodunu geçin:
+<OnboardingDeprecation />
 
-```csharp showLineNumbers
-var parameters = new AdaptyUICreateFlowViewParameters()
-    .SetLocale("pt-BR");
+`GetOnboarding`, SDK 4.6'da `Locale` parametresini korur. [`GetOnboarding`](unity-get-onboardings) metoduna bir `Locale` aktardığınızda, sunucu yerelleştirmeyi seçer:
 
-AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
-    if (error != null) {
-        // handle the error
-        return;
-    }
+1. Locale dizesi küçük harfe dönüştürülür ve tüm alt çizgiler (`_`) kısa çizgi (`-`) ile değiştirilir
+2. Adapty, tam eşleşen locale koduyla yerelleştirmeyi arar
+3. Eşleşme bulunamazsa, Adapty ilk kısa çizgiden önceki alt dizeyi alır (`pt-br` için `pt`) ve eşleşen yerelleştirmeyi arar
+4. Yine eşleşme bulunamazsa, Adapty onboarding'in varsayılan locale'i için içeriği döndürür
 
-    // view.Locale — the localization the view was built with
-});
-```
-
-`view.Locale` ile görünüm, gerçekte hangi yerelleştirmeyle oluşturulduğunu raporlar: eğer istediğiniz yerelleştirme mevcutsa o yerelleştirmeyi, aksi takdirde flow'un varsayılan yerelleştirmesini kullanır.
+Bu sayede `pt_BR`, `pt-BR` ve `pt-br` hepsi aynı onboarding yerelleştirmesine çözümlenir.
 
 </SDKv4>
 
 <SDKv3>
 
-## Bu Neden Önemli \{#why-this-is-important\}
+## Bu neden önemli \{#why-this-is-important\}
 
-Locale kodlarının devreye girdiği birkaç senaryo vardır — örneğin, uygulamanızın mevcut yerelleştirmesi için doğru paywall'ı çekmeye çalışırken.
+Yerel ayar kodlarının devreye girdiği birkaç senaryo vardır — örneğin, uygulamanızın mevcut yerelleştirmesi için doğru paywallı almaya çalışırken.
 
-Locale kodları karmaşık olabilir ve platformdan platforma farklılık gösterebileceğinden, desteklediğimiz tüm platformlar için dahili bir standarda güveniyoruz. Ancak bu kodlar karmaşık olduğu için, doğru yerelleştirmeyi almak adına sunucumuza tam olarak ne gönderdiğinizi ve bundan sonra ne olduğunu anlamanız son derece önemlidir; böylece her zaman beklediğinizi alırsınız.
+Yerel ayar kodları karmaşık olup platformdan platforma farklılık gösterebildiğinden, desteklediğimiz tüm platformlar için dahili bir standarda dayanıyoruz. Ancak bu kodlar karmaşık olduğundan, doğru yerelleştirmeyi almak için sunucumuza tam olarak ne gönderdiğinizi ve bundan sonra ne olduğunu anlamanız son derece önemlidir; böylece her zaman beklediğinizi alırsınız.
 
-## Adapty'de yerel ayar kodu standardı \{#locale-code-standard-at-adapty\}
+## Adapty'de dil kodu standardı \{#locale-code-standard-at-adapty\}
 
-Adapty, yerel ayar kodları için biraz değiştirilmiş bir [BCP 47 standardı](https://en.wikipedia.org/wiki/IETF_language_tag) kullanır: her kod, kısa çizgilerle ayrılmış küçük harf alt etiketlerden oluşur. Bazı örnekler: `en` (İngilizce), `pt-br` (Portekizce (Brezilya)), `zh` (Basitleştirilmiş Çince), `zh-hant` (Geleneksel Çince).
+Dil kodları için Adapty, [BCP 47 standardının](https://en.wikipedia.org/wiki/IETF_language_tag) hafifçe değiştirilmiş bir versiyonunu kullanır: her kod, tire işaretiyle ayrılmış küçük harfli alt etiketlerden oluşur. Birkaç örnek: `en` (İngilizce), `pt-br` (Portekizce (Brezilya)), `zh` (Basitleştirilmiş Çince), `zh-hant` (Geleneksel Çince).
 
 ## Yerel ayar kodu eşleştirme \{#locale-code-matching\}
 

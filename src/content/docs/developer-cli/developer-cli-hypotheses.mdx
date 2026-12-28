@@ -1,0 +1,299 @@
+---
+title: "Hypotheses commands"
+description: "Adapty CLI commands for AI Growth Advisor hypotheses: create, accept, dismiss, and restore hypotheses, link them to A/B tests, and mark them as won, lost, or inconclusive."
+metadataTitle: "Hypotheses CLI Commands | Adapty Docs"
+---
+
+[AI Growth Advisor](autopilot) keeps the growth hypotheses of your app in one list, from idea to A/B test result. The [growth-advisor skill](export-analytics-with-ai) fills and updates that list for you with the `adapty hypotheses` commands of the Adapty CLI. To script the same steps, or to change a hypothesis without an agent, run the commands yourself. The same list shows on the **AI Growth Advisor** page in the Adapty Dashboard.
+
+A hypothesis is one change to a placement that you want to test, such as a new flow design or a new audience. A hypothesis goes through the following steps:
+
+1. You or the agent create the hypothesis. It starts as `proposed`.
+2. You accept the hypotheses worth testing, and dismiss the rest.
+3. You link an accepted flow hypothesis to the A/B test that tests it.
+4. When the test stops with a winner, Adapty marks the hypothesis as `won` or `lost`. You can also set the result yourself.
+
+## Before you start
+
+The `hypotheses` topic uses the same installation and login as the rest of the CLI. If you haven't set that up, follow steps 1 and 2 of the [quickstart guide](developer-cli-quickstart). The topic needs CLI version 0.24.0 or later. To see your version, run `adapty --version`.
+
+Every command takes the UUID of the app in `--app`. To find it, run:
+
+```bash
+adapty apps list
+```
+
+## List and read hypotheses
+
+To list the hypotheses of an app, with the actions that each hypothesis allows now, run:
+
+```bash
+adapty hypotheses list --app <app-id>
+```
+
+To narrow the list, add filters, such as `--placement` and `--state`. To filter by several values, repeat the filter. The list then shows the hypotheses that match any of the values:
+
+```bash
+adapty hypotheses list --app <app-id> --placement <placement-id> --state proposed --state accepted
+```
+
+A hypothesis is in one of the following states:
+
+- `proposed`: In your backlog, waiting for you to accept or dismiss it.
+- `accepted`: In your backlog, selected to test or to put live.
+- `dismissed`: Removed from your backlog.
+- `won`, `lost`, or `inconclusive`: The result, set by an A/B test or by you.
+
+An accepted hypothesis also has a phase. Before you link the hypothesis to an A/B test, the phase is `accepted`. After that, the phase depends on the state of the test: `test_draft`, `testing`, or `ended`. A change that you put live without a test has the phase `applied`.
+
+To count the proposed and accepted hypotheses of each placement by phase, run:
+
+```bash
+adapty hypotheses summary --app <app-id>
+```
+
+The summary shows placements by ID. To see their names, run `adapty placements list --app <app-id>`. The [command reference](#hypotheses-summary) describes each column.
+
+To read one hypothesis, with what it proposes, its state, and the actions it allows now, run:
+
+```bash
+adapty hypotheses get --app <app-id> <hypothesis-id>
+```
+
+To find the hypotheses linked to an A/B test, run:
+
+```bash
+adapty hypotheses by-ab-test --app <app-id> <ab-test-id>
+```
+
+## Create hypotheses
+
+1. **Write a JSON file** with the hypothesis. Each hypothesis needs the following fields:
+
+   | Field | Description |
+   |---|---|
+   | `placement_id` | The placement that the hypothesis changes |
+   | `subject` | What the hypothesis changes: a flow, one screen of a flow, or an audience |
+   | `type` | The hypothesis type, as `namespace:name`, for example `adapty:flow_design` |
+   | `title` | The hypothesis title |
+
+   For example:
+
+   ```json title="hypothesis.json"
+   {
+     "placement_id": "<placement-id>",
+     "subject": {"type": "flow", "flow_id": "<flow-id>"},
+     "type": "adapty:flow_design",
+     "title": "Show the annual plan first"
+   }
+   ```
+
+   The `subject` takes one of the following forms:
+
+   - A flow: `{"type": "flow", "flow_id": "<flow-id>"}`
+   - One screen of a flow: `{"type": "flow_screen", "flow_id": "<flow-id>", "flow_screen_id": "<screen-id>"}`
+   - An audience: `{"type": "audience", "segment_id": "<segment-id>"}`
+
+   Adapty refuses a file with an unknown field. To create several hypotheses at once, put them in an array, or in `{"hypotheses": [...]}`. All of them must be on the same placement.
+
+2. **Create the hypotheses**:
+
+   ```bash
+   adapty hypotheses create --app <app-id> --file hypothesis.json
+   ```
+
+   To read the JSON from standard input, pass `--file -`. Adapty creates all the hypotheses from the file, or none of them.
+
+You can't edit a hypothesis after you create it. Instead, dismiss it and create a new hypothesis.
+
+Adapty refuses a hypothesis when a proposed or accepted hypothesis already has the same placement, subject, and type. To create the new hypothesis anyway, pass `--force`.
+
+If the CLI receives no response from Adapty, you can send the same file again without creating duplicate hypotheses. Before it sends the request, the CLI gives each new hypothesis an ID and prints it to standard error. Add that ID to the hypothesis as `hypothesis_id`, and run the command again. Adapty then returns the hypothesis and doesn't create a second one. With `--force`, each run creates the hypothesis again unless you add its `hypothesis_id`.
+
+## Accept a hypothesis
+
+To select a proposed hypothesis to test or to put live, accept it:
+
+```bash
+adapty hypotheses accept --app <app-id> <hypothesis-id>
+```
+
+Depending on the hypothesis, `accept` requires or uses other flags:
+
+- **A flow hypothesis** (about a flow or one of its screens): To set the flow to test against the current one, pass `--variant-flow <flow-id>`. The variant flow must be published. Without the flag, Adapty takes the variant flow from the A/B test that you link later.
+- **A flow hypothesis that is already live without a test**: Pass `--variant-flow` with the flow that's live, and `--placement-audience` with the placement audience that shows that flow. The hypothesis moves to the `applied` phase, and you can't link it to an A/B test.
+- **An audience hypothesis**: Pass `--placement-audience` with the placement audience that already shows the change. An audience hypothesis needs no A/B test.
+- **A hypothesis with product rows**: Some hypotheses list the products they need, one product row each. Every row needs a product of your app. To fill an empty row, pass `--product <hypothesis-product-id>=<product-id>`. To see the product rows, run `adapty hypotheses get`.
+
+To find the ID of a placement audience, run `adapty placements get`, and read **Placement Audience ID** (`placement_audience_id` in `--json`).
+
+To move an accepted hypothesis back to `proposed`, run `unaccept`:
+
+```bash
+adapty hypotheses unaccept --app <app-id> <hypothesis-id>
+```
+
+The hypothesis loses its variant flow and its link to an A/B test.
+
+To change the variant flow, unaccept the hypothesis and accept it again.
+
+## Link a hypothesis to an A/B test
+
+To let an A/B test set the result of an accepted flow hypothesis, link the hypothesis to the test:
+
+```bash
+adapty hypotheses link --app <app-id> <hypothesis-id> --ab-test <ab-test-id>
+```
+
+The test must run on the placement of the hypothesis, with two variants: the current flow and the variant flow. A crossplacement test works too, when one of its placements is the placement of the hypothesis. To create the test, see [Run A/B tests from the CLI](developer-cli-ab-tests).
+
+When the test stops with a winner, Adapty marks the hypothesis as `won` or `lost`. If the test stops without a winner, the hypothesis moves to the `ended` phase. If the test stopped with a winner before you linked the hypothesis, Adapty only suggests a result. In the last two cases, [mark the hypothesis](#mark-a-hypothesis-as-won-lost-or-inconclusive) yourself.
+
+To remove the link before the test starts, run `unlink`:
+
+```bash
+adapty hypotheses unlink --app <app-id> <hypothesis-id>
+```
+
+The hypothesis keeps its variant flow.
+
+## Mark a hypothesis as won, lost, or inconclusive
+
+To set the result yourself in the `accepted`, `ended`, or `applied` phase, run `resolve`:
+
+```bash
+adapty hypotheses resolve --app <app-id> <hypothesis-id> --result won
+```
+
+To replace the result that an A/B test set, run `reresolve`:
+
+```bash
+adapty hypotheses reresolve --app <app-id> <hypothesis-id> --result inconclusive
+```
+
+A result that you set yourself is final: even `reresolve` can't change it. Both commands show their effect and ask you to confirm it before they send anything. To run them from a script or an agent, see [Confirmation in scripts and agents](#confirmation-in-scripts-and-agents).
+
+## Dismiss or restore a hypothesis
+
+To remove a hypothesis from your backlog, dismiss it. To record why you dismiss it, add `--reason`:
+
+```bash
+adapty hypotheses dismiss --app <app-id> <hypothesis-id> --reason "Shipped with the new pricing instead"
+```
+
+In the Adapty Dashboard, dismissed hypotheses show on the **Archived** tab of the **AI Growth Advisor** page. If you linked the hypothesis to an A/B test that hasn't started yet, Adapty removes the link. The A/B test itself doesn't change.
+
+To bring a dismissed hypothesis back, restore it:
+
+```bash
+adapty hypotheses restore --app <app-id> <hypothesis-id>
+```
+
+The hypothesis returns as `proposed`, at the top of the backlog of its placement. It returns without its variant flow and its link to an A/B test, so to test it, accept it again. To change the dismissal reason, restore the hypothesis and dismiss it again.
+
+Hypotheses about a paywall, from before flows, are legacy hypotheses. You can only dismiss or restore them.
+
+## Confirmation in scripts and agents
+
+`resolve` and `reresolve` can't be undone, so each one shows its effect before it sends anything. How it asks depends on how the command runs:
+
+| How the command runs | What happens |
+|---|---|
+| In a terminal | The CLI prints the effect and asks `Apply? [y/N]`. If you answer `y` or `yes`, the CLI sends the request. For any other answer, the CLI exits with code 1 and sends nothing. |
+| With `--yes` | The CLI sends the request without asking. |
+| With `--json`, in a pipe, or with no terminal | The CLI sends nothing and exits with code 6. The error message describes the effect. |
+
+A script or an agent can read the effect of a command first: run it without `--yes`, read the message, and run it again with `--yes` only after someone has approved that effect.
+
+## Command reference
+
+Every command takes `--app`, the app UUID from `adapty apps list`. Every command except `list`, `summary`, `by-ab-test`, and `create` takes the hypothesis ID as its argument. To find the ID, run `adapty hypotheses list`.
+
+### `hypotheses list`
+
+You can repeat every flag except `--order-by`, `--page`, and `--page-size`. The list shows the hypotheses that match any value of a filter.
+
+| Flag | Required | Description |
+|---|---|---|
+| `--placement` | No | The hypotheses of this placement (ID). The list also includes hypotheses of other placements if they're about a flow that this placement shows. |
+| `--state` | No | `proposed`, `accepted`, `dismissed`, `won`, `lost`, or `inconclusive`. |
+| `--phase` | No | A state, or for an accepted hypothesis: `test_draft`, `testing`, `ended`, or `applied`. |
+| `--type` | No | Hypothesis type, as `namespace:name`, for example `adapty:flow_design`. |
+| `--flow` | No | Only the hypotheses about this flow (ID). |
+| `--variant-flow` | No | Only the hypotheses that test this flow as the variant (ID). |
+| `--segment` | No | Only the hypotheses about this segment (ID). |
+| `--parent` | No | Only the hypotheses that build on this hypothesis (ID): its follow-ups. |
+| `--order-by` | No | `position` (default): the hypotheses that need attention first, then the backlog order. Other values: `created_at`, `-created_at`, or `-resolved_at`. |
+| `--page` | No | Page number. Default: 1. |
+| `--page-size` | No | Hypotheses per page, up to 100. Default: 20. |
+
+### `hypotheses summary`
+
+Takes no other flags. The summary has the following columns:
+
+| Column | Description |
+|---|---|
+| Proposed | Hypotheses waiting for you to accept or dismiss them. |
+| Accepted | Accepted hypotheses with no A/B test yet. |
+| Test draft, Testing, Ended | Accepted hypotheses, by the state of their A/B test. A change put live without a test has no column. |
+| Need attention | Hypotheses with an A/B test still in draft, a product that the store rejected or that needs other action in the store, or a suggested result to confirm. |
+| Legacy | Hypotheses about a paywall, from before flows. |
+| Projected | Hypotheses of other placements, counted here because they're about a flow that this placement shows. |
+
+### `hypotheses get`
+
+Returns the hypothesis with the actions it allows now. Takes no other flags.
+
+### `hypotheses by-ab-test`
+
+Takes the A/B test ID as its argument, from `adapty ab-tests list`. Returns an empty list for a test with no linked hypotheses, and `ab_test_not_found` for an unknown test.
+
+### `hypotheses create`
+
+| Flag | Required | Description |
+|---|---|---|
+| `--file` | Yes | Path to the JSON file, or `-` for standard input. |
+| `--force` | No | Create the hypothesis even when a proposed or accepted hypothesis has the same placement, subject, and type. |
+
+### `hypotheses accept`
+
+| Flag | Required | Description |
+|---|---|---|
+| `--variant-flow` | No | For a flow hypothesis: the published flow to test against the current one (ID). |
+| `--placement-audience` | For an audience hypothesis | The placement audience that already shows the change (ID). For a flow change that is already live, pass it with `--variant-flow`. |
+| `--product` | For each product row without a product | `<hypothesis-product-id>=<product-id>`. Repeat the flag for several rows. |
+
+### `hypotheses unaccept`
+
+Takes no other flags.
+
+### `hypotheses dismiss`
+
+| Flag | Required | Description |
+|---|---|---|
+| `--reason` | No | Why you dismiss the hypothesis. To change the reason later, restore the hypothesis and dismiss it again. |
+
+### `hypotheses restore`
+
+Takes no other flags.
+
+### `hypotheses link`
+
+| Flag | Required | Description |
+|---|---|---|
+| `--ab-test` | Yes | The A/B test (ID): a flow test on the placement of the hypothesis, or a crossplacement test that includes that placement. Its variants must be the current flow and the variant flow. |
+
+### `hypotheses unlink`
+
+Takes no other flags. Only works before the linked A/B test starts.
+
+### `hypotheses resolve`
+
+| Flag | Required | Description |
+|---|---|---|
+| `--result` | Yes | `won`, `lost`, or `inconclusive`. |
+| `-y`, `--yes` | No | Set the result without asking. Required with `--json` or when the output is piped. |
+
+### `hypotheses reresolve`
+
+Takes the same flags as `resolve`.

@@ -1,66 +1,293 @@
 ---
-title: "Unity SDKでローカライゼーションとロケールコードを使用する"
-description: "Adapty SDKを使用してUnityアプリのペイウォールをローカライズする方法を学びます。"
+title: "Unity SDKでのローカリゼーションとロケールコードの使用"
+description: "Adapty SDKを使用してUnityアプリのペイウォールをローカライズする方法を学びましょう。"
 metadataTitle: "ペイウォールのローカライズ | Unity SDK | Adapty ドキュメント"
 ---
 
 <SDKv4>
 
-## これが重要な理由 \{#why-this-is-important\}
+各ユーザーが読める言語でフローを表示するには、使用している言語をAdapty Unity SDK 4.6以降に渡してください。ユーザーはそのフローが対応している言語の中で、最も優先度の高い言語でフローを確認できます。これらの言語がいずれも含まれていないフローは、デフォルトロケールで表示されます。
 
-ロケールコードは、Adaptyがフローまたはオンボーディングのローカライズを選択する際、およびカスタムペイウォール用のリモートコンフィグを読み取る際に使用されます。
+SDK 4.6 より前は、アプリは `SetLocale` に単一のロケールコードを渡し、SDK は[完全一致で処理していました](#pass-the-users-languages-to-the-sdk)。コードを更新するには、[Adapty Unity SDK を v4.6 へ移行する](migration-to-unity-sdk-46)を参照してください。
 
-ロケールコードはプラットフォームによって異なる場合があり複雑なため、Adaptはサポートするすべてのプラットフォームで共通の内部標準に依存しています。この標準を理解することで、ユーザーがどのローカライズを受け取るかを予測できます。
+SDK 4.6 以降：
 
-## Adaptyにおけるロケールコードの規格 \{#locale-code-standard-at-adapty\}
+- フローのローカリゼーションを独自のコードで選択するアプリは、[カスタムリゾルバーを使用します](#pick-a-flows-localization-in-your-own-code)。
+- カスタムのペイウォールとオンボーディングは、[SDK 4.4 と同様に動作します](#localize-custom-paywalls-and-onboardings)。
 
-Adaptyのロケールコードは[BCP 47標準](https://en.wikipedia.org/wiki/IETF_language_tag)に従っています。言語サブタグの後に、任意でスクリプトまたは地域サブタグをハイフンで区切って続けます。コードの表記（大文字・小文字）は、表示される場所によって異なります：
+## ユーザーの言語をSDKに渡す \{#pass-the-users-languages-to-the-sdk\}
 
-- **Select languages**フィールドではすべてのコードが小文字で表示されます：`pt-br`、`zh-hant`。
-- フロー＆ペイウォールビルダーで公開されたフローのコードは、地域部分が大文字、スクリプト部分が先頭大文字で表示されます：`pt-BR`、`zh-Hant`。
-- 旧ペイウォールビルダーのペイウォールは、すべてのコードが小文字のままです：`pt-br`、`zh-hant`。
+<Tabs groupId="unity-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 以降" default>
 
-`en`、`pt`、`es-419` といったコードはどこでも同じように見えます。
+ユーザーの言語を優先順位順に、[`AdaptyUI.CreateFlowView`](unity-get-pb-paywalls#fetch-the-view-configuration) の必須パラメータ `preferredLocales` に渡してください。このパラメータは配列や `List<string>` などの `IReadOnlyList<string>` を受け取ります。LINQクエリを渡す場合は、`.ToList()` で変換してください。
 
-## ロケールコードのマッチング \{#locale-code-matching\}
+Adapty SDKはデバイスの言語を自動で読み取らず、Unityにも言語を順番通りに返すメソッドがありません。言語を取得するには、以下の例の`GetUserLanguages`のように、アプリ内に関数を用意してください。
 
-SDK v4では、フローとオンボーディングのロケールコードのマッチング方法が異なります。フローはデバイス上のSDKによってローカライズされ、オンボーディングはAdaptyサーバーによってローカライズされます。
+```csharp showLineNumbers
+var preferredLocales = GetUserLanguages(); // your function, e.g. new[] { "pt-BR", "en" }
 
-### フローとペイウォール \{#flows-and-paywalls\}
+AdaptyUI.CreateFlowView(flow, preferredLocales, (view, error) => {
+    if (error != null) {
+        // handle the error
+        return;
+    }
 
-Adapty がレンダリングするペイウォールは SDK v4 ではフローとして配信されるため、以下のルールは両方に適用されます。
+    // view.Locale — the localization the view was built with
+});
+```
 
-マッチングは完全一致です。SDK は渡されたコードをフローのローカライゼーションコードと1文字ずつ比較します。大文字・小文字の変換、アンダースコア（`_`）とハイフン（`-`）の置き換え、言語サブタグへのフォールバックは行われません。`pt-BR` ローカライゼーションを持つフローの場合、`pt-BR` のみが一致します。`pt-br`、`pt_BR`、`pt-PT` はいずれも一致しません。
+この関数は、2つのソースから言語を返すことができます：
 
-コードがどのローカライゼーションにも一致しない場合、フローはその[デフォルトロケール](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale)でサイレントにレンダリングされます。SDKはエラーを返さず、警告もログに記録しません。
+- ローカライゼーション設定から取得した、アプリのUI言語。
+- ユーザーが設定した順序のデバイス言語。UnityはこれらをAPIとして公開していないため、ネイティブコードで読み取る必要があります：iOS では [`Locale.preferredLanguages`](https://developer.apple.com/documentation/foundation/locale/preferredlanguages)、Android では [`LocaleList.getDefault()`](https://developer.android.com/reference/android/os/LocaleList#getDefault()) を使用します。
 
-コードが一致した場合、Adaptyはそのローカライゼーションをデフォルトのものとマージします。一致したローカライゼーションで定義されていない文字列やアセットは、デフォルトのローカライゼーションから取得されます。
+フローおよびペイウォールビルダーのフローでは、デフォルトのストラテジーが`preferredLocales`とフローのロケールをOSのコアライブラリに渡します。iOSでは、`Bundle.preferredLocalizations`メソッドがロケールを選択します。これはiOSがアプリの言語を選択する方法と同じです。Android 7以降では、Androidのリソースシステムがロケールを選択します。これはアプリの翻訳を選択する方法と同じです。どちらも以下のルールに従いますが、結果が異なる場合があります：
 
-ロケールコードを省略することは、フローのデフォルトローカライゼーションを要求することとは異なります。省略した場合、SDKは固定値の`en`を使用します。デフォルトロケールが`de`に設定されたフローでも、`en`のローカライゼーションが存在すれば`en`で表示され、存在しない場合のみ`de`にフォールバックします。
+- SDKはユーザーの言語を順番に試し、フローが対応している最初の言語を使用します。
+- 地域付きの言語コードは、地域なしの言語コードやスクリプトコードにもマッチします。例えば、`de-AT`は`de`にマッチし、`zh-TW`は`zh-hant`にマッチします。ただし中国語は例外で、`zh`は簡体字中国語にのみマッチし、`zh-TW`や`zh-HK`にはマッチしません。
+- 大文字・小文字や区切り文字は関係ありません。`pt_BR`、`pt-BR`、`pt-br`はすべて同じロケールにマッチします。iOS または Android が返す言語タグをそのまま渡してください。
+- 空のリスト、またはフローのロケールに一致するものがないリストの場合、SDKはデフォルトロケールを使用します。
 
-:::warning
-ロケールコードは、公開済みフローの **Select languages** フィールドに設定されている値と完全に一致するように指定してください（例：`pt-br`ではなく`pt-BR`）。旧ペイウォールビルダーのペイウォールには、`pt-br`のように小文字のコードを渡してください。
+3つのリストのいずれかを渡します。このリストはSDKが言語を試みる順序を設定しますが、フローに存在しない言語を追加することはできません。
 
-システムのロケール識別子をそのまま渡さないでください。英語（米国）に設定されたデバイスでは、`CultureInfo.CurrentCulture.Name` は `en-US` を返しますが、これは `en` のみを持つフローにはマッチしません。システムのロケール識別子を渡す前に、フローが持つコードに変換してください。
+| 値 | フローが表示される言語 | トレードオフ |
+|---|---|---|
+| デバイスの言語 | フローが対応している最初のデバイス言語（アプリが翻訳されていない言語でも） | フローがアプリのUIとは異なる言語で表示される可能性がある |
+| アプリのUIの言語 | アプリのUIの言語 | リストには1つの言語のみ含まれる。フローがその言語に対応していない場合、ユーザーにはデフォルトのロケールが表示される |
+| アプリ内の言語ピッカーで選択した言語、次にデバイスの言語 | ユーザーが選択した言語、次にその他のデバイスの言語 | — |
+
+最初の2つのリストは、2つのケースで異なる結果をもたらします：
+
+- アプリが英語のみで、フローにフランス語と英語がある場合、フランス語話者はデバイスの言語設定ではフランス語が表示され、アプリのUI言語では英語が表示されます。
+- アプリが韓国語に対応していて、フローが対応していない場合、デバイスの言語リストに韓国語、次にスペイン語が設定されており、フローがスペイン語に対応しているとすると、ユーザーはデバイスの言語設定ではスペイン語が表示され、アプリのUI言語ではデフォルトロケールが表示されます。
+
+:::tip
+デバイスの最初の言語だけを渡さないでください。言語が1つだけだと、SDKが他の言語を試せません。
 :::
 
-### オンボーディング \{#onboardings\}
+デフォルトでは、オペレーティングシステムのコアライブラリがフローのローカライズを選択します。[SDKがローカライズを選択する方法を変更する](#select-a-localization-strategy)には、`SetLocalizationStrategy` を呼び出してください。
 
-オンボーディングはサーバー側でローカライズされており、サーバーのルールは他のフォーマットも許容します。[`GetOnboarding`](unity-get-onboardings) に `Locale` を渡すと、次の処理が行われます：
+ユーザーがアプリ内で言語を選択した後、別の言語でフローを表示するには、新しい `preferredLocales` リストを指定して新しいフロービューを作成してください。フローは最初の画面から再開されます。
 
-1. ロケール文字列が小文字に変換され、アンダースコア（`_`）がすべてハイフン（`-`）に置き換えられます
-2. Adapty は完全に一致するロケールコードのローカライズを検索します
-3. 一致するものが見つからない場合、Adapty は最初のハイフンより前の部分文字列（`pt-br` の場合は `pt`）を取得し、一致するローカライズを検索します
-4. それでも一致するものが見つからない場合、Adapty はオンボーディングのデフォルトロケールのコンテンツを返します
+:::tip
+フローがロケール別ダウンロードに対応している場合、SDK 4.6 以降では、デフォルトロケールとユーザーの言語に最初に一致するロケールのみを読み込みます。ユーザーがフローで利用可能な別のロケールに切り替えた場合、そのレイアウトがローカルにない限り、次回アプリがフロービューを作成するときに SDK がそのロケールをダウンロードします。アプリがフローを表示する前にダウンロードしておくには、アプリ内でユーザーが言語を選択した直後に `CreateFlowView` を呼び出してください。`preferredLocales` の先頭に、ユーザーが選択した言語を指定してください。
+:::
 
-このようにして、`pt_BR`、`pt-BR`、`pt-br` はすべて同じオンボーディングのローカライズに解決されます。
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
-## ローカライゼーションの実装 \{#implementing-localizations\}
+`AdaptyUICreateFlowViewParameters` の `SetLocale` メソッドに、[ビューを作成する](unity-get-pb-paywalls#fetch-the-view-configuration)際にロケールコードを1つ渡してください。デバイスの言語コード、またはユーザーがアプリ内で選択した言語のコードを指定します。
 
-SDK v4 では、フロービューを作成する際にすべてのローカライゼーションを読み込み、同じ呼び出し内で表示するものを選択します。
+```csharp showLineNumbers
+var parameters = new AdaptyUICreateFlowViewParameters()
+    .SetLocale("pt-BR");
 
-- **Adapty がレンダリングするフローとペイウォール**: アプリ側でデバイスのロケールやアプリ内のピッカーで選択した言語など、渡すロケールコードを決定します。[ビューを作成する際に渡してください](#choose-the-localization-of-a-flow)。ロケールコードは省略可能で、省略した場合はフローが `en` でレンダリングされます。フローに `en` のローカライズがない場合はデフォルトのロケールが使用されます。
-- **カスタム（リモートコンフィグ）ペイウォール**: `GetFlow` は設定されたすべてのローカライズを `flow.RemoteConfigs` として返します。各エントリは `AdaptyRemoteConfig` で、`Locale` コードと値の `Dictionary` を持ちます。ユーザーに合ったエントリを選択し、必要に応じて独自のフォールバックを設定してください。
+AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
+    if (error != null) {
+        // handle the error
+        return;
+    }
+
+    // view.Locale — the localization the view was built with
+});
+```
+
+一致は完全一致です。SDKはあなたが渡したコードとフローのローカライゼーションコードを1文字ずつ比較します。大文字・小文字の変換は行わず、アンダースコア（`_`）をハイフン（`-`）に置き換えることもなく、言語サブタグへのフォールバックも行いません。`pt-BR` のローカライゼーションを持つフローに対して一致するのは `pt-BR` のみです。`pt-br`、`pt_BR`、`pt-PT` はいずれも一致しません。
+
+コードがいずれのローカライゼーションにも一致しない場合、フローは[デフォルトロケール](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale)で表示されます。SDKはエラーを返さず、警告もログに出力しません。
+
+ロケールコードを省略しても、フローのデフォルトローカライゼーションを要求したことにはなりません。SDKは固定の `en` を代わりに使用します。デフォルトロケールが `de` のフローでも、`en` のローカライゼーションが存在する場合は `en` で表示され、存在しない場合のみ `de` にフォールバックします。
+
+:::warning
+ロケールコードは、公開済みフローに設定されている通りに正確に渡してください。例えば **Select languages** フィールドの `pt-br` ではなく `pt-BR` を渡します。旧ペイウォールビルダーのペイウォールの場合は、`pt-br` のように小文字のコードを渡してください。
+
+システムのロケール識別子をそのまま渡さないでください。デバイスが英語（米国）に設定されている場合、`CultureInfo.CurrentCulture.Name` は `en-US` を返しますが、`en` のみを持つフローを見つけられません。システムのロケール識別子を渡す前に、フローが持つコードに変換してください。
+:::
+
+</TabItem>
+</Tabs>
+
+## ユーザーが見るローカライズをテストする \{#test-which-localization-a-user-sees\}
+
+<Tabs groupId="unity-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 or later" default>
+
+ユーザーがどのローカライズを見ているかを確認するには、デバイスでフローをテストします：
+
+1. アプリのデバッグビルドで、フロービューの `Locale` を出力します。利用可能な場合、表示されているローカライズのコードが含まれています：
+
+   ```csharp showLineNumbers
+   AdaptyUI.CreateFlowView(flow, preferredLocales, (view, error) => {
+       if (error != null) {
+           // handle the error
+           return;
+       }
+
+       Debug.Log($"Flow locale: {view.Locale}");
+   });
+   ```
+2. デバイスの設定で、テスト言語を言語リストの先頭に移動します。
+3. デバッグビルドを実行し、フローを開きます。
+4. デバイスのログで、`Flow locale:` で始まる行を探します。iOS の場合は Xcode コンソールを確認し、Android の場合は Logcat を確認します。ダッシュボードでは同じコードが小文字で表示されます（例：`pt-BR` は `pt-br`）。
+
+デバイス設定を変更せずに言語をテストするには、デバッグビルドで `new[] { "pt-PT" }` のように固定した `preferredLocales` リストを渡してください。
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
+
+渡したコードがフローのどのローカリゼーションにも一致しない場合、SDKはエラーを発生させたりワーニングを記録したりせず、デフォルトのロケールを使用します。ユーザーに表示されるローカリゼーションを確認するには、デバイスでフローをテストしてください：
+
+1. アプリのデバッグビルドで、フロービューの `Locale` を出力してください。利用可能な場合、表示されているローカリゼーションのコードが含まれています：
+
+   ```csharp showLineNumbers
+   var parameters = new AdaptyUICreateFlowViewParameters()
+       .SetLocale(locale);
+
+   AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
+       if (error != null) {
+           // handle the error
+           return;
+       }
+
+       Debug.Log($"Flow locale: {view.Locale}");
+   });
+   ```
+2. デバイスの設定でテスト用の言語とリージョンを選択します。
+3. デバッグビルドを実行し、フローを開きます。
+4. デバイスのログで `Flow locale:` から始まる行を探します。iOS の場合は Xcode コンソール、Android の場合は Logcat を確認してください。表示されたコードが渡したコードと異なる場合、そのコードに対応するローカライズがフローに存在しないことを意味します。
+
+デバイス設定を変更せずにコードをテストするには、デバッグビルドで `SetLocale` に `"pt-BR"` などの固定ロケールを渡してください。
+
+</TabItem>
+</Tabs>
+
+フローの一部がデフォルトロケールで表示される場合、その部分の翻訳が表示中のローカライズに含まれていません。不足している箇所を補うには、Flow & Paywall Builder で[不足している行を翻訳](add-paywall-locale-in-adapty-paywall-builder#manage-localizations-and-translations)してください。
+
+## フローに追加するロケールを選択する \{#select-which-locales-to-add-to-a-flow\}
+
+ほとんどのユーザーをカバーするために、すべてのロケールを追加する必要はありません。**Select languages** フィールドで[ロケールを追加する](add-paywall-locale-in-adapty-paywall-builder#add-and-set-up-a-locale)際は、次の3つのルールに従ってください。
+
+- 地域なしで言語を追加します。例えば、`de` はドイツ、オーストリア、スイスのドイツ語話者をカバーします。
+- 同じ言語の2番目の翻訳がある場合にのみ、地域ロケールを追加します。例えば、`fr` に加えて `fr-ca` を追加するケースです。
+- ユーザーが読むすべての言語を追加します。SDK はカタルーニャ語をスペイン語に自動的にマッチングするといった、言語間の自動マッチングを行いません。カタルーニャ語話者には、フローが持つ次の優先言語か、デフォルトのロケールが表示されます。
+
+:::important
+これらのルールにはUnity SDK 4.6以降が必要です。Unity SDK 4.1〜4.4のアプリは単一のロケールコードを完全一致で照合します。既存の`zh`や`pt-br`など、それらのアプリが渡すコードはすべて保持してください。
+:::
+
+### 中国語、スペイン語、ポルトガル語のコードを選択する \{#select-codes-for-chinese-spanish-and-portuguese\}
+
+**Select languages** フィールドには、中国語、スペイン語、ポルトガル語に対して複数のコードが用意されています。以下の表からコードを追加してください：
+
+| 言語 | 追加 | ユーザーに表示される内容 |
+|---|---|---|
+| 中国語 | 新しい `zh` ではなく `zh-hans` と `zh-hant` を追加。香港向けに別途翻訳が必要な場合のみ `zh-hk` を追加。 | 中国とシンガポールでは `zh-hans`、台湾・香港・マカオでは `zh-hant`。 |
+| 広東語 | `yue`（常に `zh-hant` と併用） | 広東語設定のデバイスでは `yue`、繁体字中国語設定のデバイスでは `zh-hant`。`zh-hant` がない場合、繁体字中国語設定の iOS ユーザーには書き言葉の広東語が表示される。 |
+| スペイン語 | 新しい `es-mx` ではなく `es` と `es-419` を追加。 | スペインでは `es`、ラテンアメリカおよびアメリカ合衆国では `es-419`。 |
+| ポルトガル語 | ブラジルポルトガル語には `pt-br`、ヨーロッパポルトガル語には `pt` | ブラジルでは `pt-br`、ポルトガルでは `pt`。 |
+
+フローが同じ言語の複数の地域バリアントにローカライズされている場合は、より地域を限定しないロケールも提供してください。これにより、明示的にサポートしている地域以外の言語バリアントを使用するユーザーをカバーできます。このようなフォールバックがないと、iOS の他の地域のユーザーには言語グループ内のランダムなロケールが提供され、どれが表示されるかを制御できません。たとえば、`es-MX` を使用しているユーザーには `es-ar`、`es-co`、または `es-es` が表示される可能性があります。このようなユーザーをターゲットにするには、地域なしの `es` ロケール、またはラテンアメリカ全体をカバーする `es-419` ロケールを追加してください。
+
+### 推奨ロケールセットから始める \{#start-from-a-recommended-set-of-locales\}
+
+翻訳を段階的に進めるには、3つのセットのいずれかから始めてください。各セットには前のセットの内容が含まれています。
+
+| セット | ロケール | 合計 |
+|---|---|---|
+| 最小 | `en`, `es`, `pt-br`, `fr`, `de`, `it`, `ru`, `ja`, `ko`, `zh-hans`, `zh-hant` | 11 |
+| 拡張 | 最小セットに加え `tr`, `pl`, `nl`, `sv`, `da`, `no`, `fi`, `uk`, `ar`, `he`, `hi`, `id`, `th`, `vi`, `es-419`, `pt` | 27 |
+| 広域 | 拡張セットに加え `cs`, `sk`, `hu`, `ro`, `el`, `bg`, `hr`, `sl`, `lt`, `lv`, `et`, `ca`, `kk`, `ms`, `fil`, `fa`, `ur`, `bn`, `ta`, `te`, `mr`, `fr-ca` | 49 |
+
+これらのセットでは、ユーザーに以下のロケールが表示されます：
+
+- 最小セットでは、`es` はすべての国のスペイン語話者をカバーし、`pt-br` はポルトガルのポルトガル語話者もカバーします。
+- 拡張セットでは、`es-419` と `pt` が第2の翻訳となります。これにより、`es` はスペインに対応し、`pt` はポルトガルに対応します。`pt` はヨーロッパ式ポルトガル語に翻訳してください。
+- カタルーニャ語とマレー語の話者は、それぞれ自分の言語のロケール（`ca` または `ms`）のみを参照します。SDKはスペイン語やインドネシア語を代わりに表示しません。
+
+### デフォルトのロケールを選択する \{#select-the-default-locale\}
+
+フローにユーザーの言語が含まれていない場合、デフォルトのロケールが表示されます。新しいフローは `en` のみのロケールで始まり、それがデフォルトになります。変更するには、[別のロケールをデフォルトに設定](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale)してください。
+
+デフォルトのロケールには、次の3つのルールがあります：
+
+- 一致するロケールのないユーザーには、ほとんどのユーザーが理解できる言語を選択してください。通常、それはメイン市場の言語ではなく英語です。
+- デフォルトロケールは完全に翻訳してください。一致するロケールのないユーザーにはデフォルトロケールでフロー全体が表示されます。一致するロケールのあるユーザーにはそのロケールの言語で表示されます。翻訳されていない部分はデフォルトロケールで表示されます。
+- 中国語のように2種類の文字体系がある言語はデフォルトロケールに選択しないでください。もう一方の文字体系のユーザーがデフォルトロケールを読めない場合があります。
+
+## ローカライゼーション戦略の選択 \{#select-a-localization-strategy\}
+
+`AdaptyUICreateFlowViewParameters` の `SetLocalizationStrategy` メソッドは、SDK がフローのローカライゼーションを選択する方法を設定します。デフォルト値の `AdaptyUILocalizationStrategy.Auto` では、SDK は2つのビルダーからのフローを異なる方法で処理します。
+
+- Flow & Paywall Builder のフローでは、OS のコアライブラリがローカライゼーションを選択します。
+- 旧 Paywall Builder のペイウォールでは、SDK は `preferredLocales` の最初の言語のみを読み取ります。
+
+旧ペイウォールビルダーで作成したペイウォールの場合、SDKはまず最初の言語のフルコード、次にその短縮バージョン（`pt-br`、`pt`の順）でロケールを検索し、見つからない場合はデフォルトロケールを表示します。ペイウォールを再公開しても、SDKは`preferredLocales`内の他の言語を無視します。`preferredLocales`のすべての言語を試すデフォルト戦略を使用するには、[ペイウォールをFlow & Paywall Builderに移行してください](convert-paywall-to-flow)。その後、フロープレースメントから新しいフローを配信してください。
+
+ユーザーの言語とフローのロケールをSDKがどのように照合するかを変更するには、`SetLocalizationStrategy`に以下のいずれかの値を渡します：
+
+- `AdaptyUILocalizationStrategy.System`: OSのコアライブラリが、旧ペイウォールビルダー製のペイウォールを含むすべてのフローのローカライズを選択します。
+- `AdaptyUILocalizationStrategy.Legacy`: SDKはすべてのフローに対して最初の言語のみを読み取ります。この値はSDK 4.4の完全な一致動作には戻りません。Flow & Paywall Builderのフローに`Legacy`を渡さないでください：`pt-BR`のような地域やスクリプトを含むロケールが適切に処理されません。
+- `AdaptyUILocalizationStrategy.Custom(customResolver, fallbackResolver)`: [あなたのコードがローカライズを選択します](#pick-a-flows-localization-in-your-own-code)。
+
+```csharp showLineNumbers
+var parameters = new AdaptyUICreateFlowViewParameters()
+    .SetLocalizationStrategy(AdaptyUILocalizationStrategy.Auto);
+
+AdaptyUI.CreateFlowView(flow, GetUserLanguages(), parameters, (view, error) => {
+    if (error != null) {
+        // handle the error
+        return;
+    }
+
+    Debug.Log(view.Locale); // the localization the view was built with
+});
+```
+
+### 独自のコードでフローのローカライゼーションを選択する \{#pick-a-flows-localization-in-your-own-code\}
+
+:::important
+カスタムローカライゼーションリゾルバーを使用すると、フローの初回読み込み時に遅延が発生し、障害発生ポイントが1つ増えます。使用する際は注意してください。
+:::
+
+言語によっては複数の文字体系（スクリプト）を持つ場合があります。たとえばアゼルバイジャン語には、ラテン文字とキリル文字の表記があります。`az` のみのフローは、メインスクリプトであるラテン文字のアゼルバイジャン語にのみマッチします。デバイスがラテン文字ではなくキリル文字のアゼルバイジャン語（`az-Cyrl`）を設定している場合、フローはデフォルトロケールで表示されます。代わりに `az` を表示したい場合や、独自のルールでローカライズを選択したい場合は、`AdaptyUICustomLocalizationResolver` 型の関数を記述し、`AdaptyUILocalizationStrategy.Custom` に渡してください。
+
+iOS と Android では言語のマッチングルールが異なるため、同じユーザーが各プラットフォームで異なるローカライズのフローを表示することがあります。SDK は両方のプラットフォームでカスタムリゾルバーを呼び出すため、同じマッチングルールを適用できます。
+
+リゾルバーには次のルールが適用されます：
+
+- フローのローカライズが1つしかない場合、SDKはリゾルバを呼び出しません。フローはそのローカライズで表示されます。
+- SDKは、アプリが渡したリストと、フローの`Locales`および`DefaultLocale`を持つ`AdaptyUILocalizationSource`を使ってリゾルバを呼び出します。空のリストに対してもリゾルバを呼び出します。`Locales`は順不同で渡され、`DefaultLocale`は`null`になる場合があります。
+- ローカライズを表示するには、`Locales`または`DefaultLocale`に含まれるコードを、大文字・小文字も含めて完全に一致する形で返してください（例：`AR`ではなく`ar`）。
+- リゾルバが別のコードや`null`を返した場合、または例外をスローした場合、SDKは`Custom`の`fallbackResolver`を使用します。`fallbackResolver`がない場合は、`AdaptyUILocalizationResolver.Auto`が使用されます。別のコードや例外が発生した場合、SDKはUnityログにメッセージを書き込みます。
+- SDKはフロービューを作成するときにメインスレッドでリゾルバを呼び出し、約2秒間コードの返却を待ちます。コードはネットワークリクエストなしに即座に返してください。シーンの読み込み中など、メインスレッドが2秒以上ビジーな場合、SDKはフォールバックリゾルバを使用し、遅れて返されたコードは無視されます。
+
+```csharp showLineNumbers
+using System.Linq;
+
+var parameters = new AdaptyUICreateFlowViewParameters()
+    .SetLocalizationStrategy(AdaptyUILocalizationStrategy.Custom(
+        (preferredLocales, source) =>
+            preferredLocales.FirstOrDefault(l => source.Locales.Contains(l)),
+        AdaptyUILocalizationResolver.System
+    ));
+
+AdaptyUI.CreateFlowView(flow, new[] { "pt-BR", "en" }, parameters, (view, error) => {
+    // handle the view or the error
+});
+```
+
+## Adaptyにおけるロケールコードの標準 \{#locale-code-standard-at-adapty\}
+
+Adaptyのロケールコードは[BCP 47標準](https://en.wikipedia.org/wiki/IETF_language_tag)に従っています。言語サブタグの後に、オプションのスクリプトまたは地域サブタグがハイフンで区切られます。**Select languages**フィールドでは、コードは小文字で表示されます：`en`（英語）、`pt-br`（ポルトガル語、ブラジル）、`zh-hans`（簡体字中国語）、`zh-hant`（繁体字中国語）。
+
+## カスタムペイウォールとオンボーディングのローカライズ \{#localize-custom-paywalls-and-onboardings\}
+
+SDK 4.6 では、フローのローカライズルールのみが変更されています。カスタムペイウォールとオンボーディングは、SDK 4.4 と同様に動作します。
+
+### カスタムペイウォールのリモートコンフィグを言語で選択する \{#pick-a-custom-paywalls-remote-config-by-language\}
+
+`GetFlow` にはロケールパラメーターがありません。カスタムペイウォールの場合、`GetFlow` は設定済みのすべてのローカライズを `flow.RemoteConfigs` として返します。各エントリーは `Locale` コードと値の `Dictionary` を持つ `AdaptyRemoteConfig` です。ユーザーに合ったエントリーを独自のフォールバックで選択してください。
 
 ```csharp showLineNumbers
 using System.Linq;
@@ -78,41 +305,34 @@ Adapty.GetFlow("YOUR_PLACEMENT_ID", (flow, error) => {
 });
 ```
 
-Adapty はこれらの `Locale` コードを [Adapty のロケールコード標準](#locale-code-standard-at-adapty) で説明されている形式で保存しています。SDK はリモートコンフィグをロケールと照合しないため、どのエントリを適用するかはアプリ側で決定する必要があります。
+Adapty はこれらの `Locale` コードを [Adapty のロケールコード標準](#locale-code-standard-at-adapty) で説明されている形式で保存します。SDK はリモートコンフィグをロケールに対して自動的にマッチングしないため、どのエントリを適用するかはアプリ側で決定します。
 
-### フローのローカライゼーションを選択する \{#choose-the-localization-of-a-flow\}
+### オンボーディングにロケールを渡す \{#pass-a-locale-to-an-onboarding\}
 
-特定のローカライゼーションでフローまたはペイウォールをレンダリングするには、ビューを作成する際に `SetLocale` にロケールコードを渡します：
+<OnboardingDeprecation />
 
-```csharp showLineNumbers
-var parameters = new AdaptyUICreateFlowViewParameters()
-    .SetLocale("pt-BR");
+`GetOnboarding` は SDK 4.6 でも `Locale` パラメーターを保持しています。[`GetOnboarding`](unity-get-onboardings) に `Locale` を渡すと、サーバーがローカライズを選択します：
 
-AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
-    if (error != null) {
-        // handle the error
-        return;
-    }
+1. ロケール文字列は小文字に変換され、アンダースコア（`_`）はハイフン（`-`）に置き換えられます
+2. Adapty は完全に一致するロケールコードのローカライズを検索します
+3. 一致するものが見つからない場合、Adapty は最初のハイフン前の部分文字列（`pt-br` の場合は `pt`）を取り出し、一致するローカライズを検索します
+4. それでも一致するものが見つからない場合、Adapty はオンボーディングのデフォルトロケールのコンテンツを返します
 
-    // view.Locale — the localization the view was built with
-});
-```
-
-ビューは実際にビルドに使用されたローカライゼーションを `view.Locale` で報告します。要求したローカライゼーションが存在する場合はそのローカライゼーションを、存在しない場合はフローのデフォルトローカライゼーションを返します。
+このように、`pt_BR`、`pt-BR`、`pt-br` はすべて同じオンボーディングのローカライズに解決されます。
 
 </SDKv4>
 
 <SDKv3>
 
-## なぜこれが重要なのか \{#why-this-is-important\}
+## これが重要な理由 \{#why-this-is-important\}
 
-ロケールコードが関係するシナリオはいくつかあります。たとえば、アプリの現在のローカライゼーションに対応した正しいペイウォールを取得しようとする場合などです。
+ロケールコードが関わるシナリオはいくつかあります。たとえば、アプリの現在のローカライゼーションに対応した正しいペイウォールを取得しようとする場合などです。
 
-ロケールコードはプラットフォームによって異なる複雑な仕様になっているため、Adapty はサポートするすべてのプラットフォームに対して独自の内部標準を採用しています。ただし、コードが複雑であるがゆえに、サーバーに何を送信しているのか、そして次に何が起こるのかを正確に理解することが非常に重要です。そうすることで、常に期待どおりの結果を受け取れるようになります。
+ロケールコードはプラットフォームによって異なることもあり、複雑なため、Adapty がサポートするすべてのプラットフォームで統一した内部標準を使用しています。ただし、コードが複雑であるがゆえに、サーバーに何を送信して正しいローカライゼーションを取得しているのか、またその後何が起こるのかをきちんと理解することが非常に重要です。そうすることで、常に期待通りの結果を受け取ることができます。
 
-## AdaptyのロケールコードI標準 \{#locale-code-standard-at-adapty\}
+## Adapty におけるロケールコードの標準 \{#locale-code-standard-at-adapty\}
 
-ロケールコードについて、Adaptyはわずかに修正された[BCP 47標準](https://en.wikipedia.org/wiki/IETF_language_tag)を使用しています。各コードは小文字のサブタグで構成され、ハイフンで区切られています。例：`en`（英語）、`pt-br`（ポルトガル語（ブラジル））、`zh`（簡体字中国語）、`zh-hant`（繁体字中国語）。
+ロケールコードには、Adapty は少し修正した [BCP 47 標準](https://en.wikipedia.org/wiki/IETF_language_tag)を使用しています。コードはすべて小文字のサブタグをハイフンで区切って構成されます。例：`en`（英語）、`pt-br`（ポルトガル語（ブラジル））、`zh`（簡体字中国語）、`zh-hant`（繁体字中国語）。
 
 ## ロケールコードのマッチング \{#locale-code-matching\}
 

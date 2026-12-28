@@ -1,16 +1,81 @@
 ---
 title: "Pasar datos a flows en Flutter SDK"
-description: "Pasa un valor desde tu app Flutter a un flow y muéstralo en un elemento de texto."
+description: "Pasa datos desde tu app de Flutter a un flow. Muestra un nombre de usuario en un elemento de texto, establece variables cuando el flow se abre, o actualízalas mientras está abierto."
 metadataTitle: "Pasar datos a flows | Flutter SDK | Documentación de Adapty"
 ---
 
-Una [etiqueta personalizada](flow-custom-tags) es una variable de tipo String con la casilla **Set by the app** seleccionada. Tu app establece su valor a través del SDK de Adapty. Por ejemplo, un elemento de texto contiene "Coins:" y una etiqueta personalizada. Si tu app pasa "120" para la etiqueta, los usuarios ven "Coins: 120".
+Tu app puede proporcionar una cadena de texto para un elemento de texto o establecer una variable que el flow puede utilizar en cualquier pantalla.
+
+- Para mostrar una cadena que tu app ya tiene, [pásala como valor de etiqueta personalizada](#add-custom-tags-to-the-flow) con `customTags` al cargar el flow. Por ejemplo, un elemento de texto puede saludar a los usuarios por su nombre.
+- Para establecer una variable antes de que se abra el flow, [pasa el valor en `startPayload`](#pass-values-when-the-flow-opens).
+- Para cambiar un valor mientras el flow está abierto, [envía un mensaje de la app](flow-app-values#send-the-message).
 
 ## Antes de empezar \{#before-you-start\}
 
 <FlowCustomTagsPrerequisites />
 
+## Pasar valores cuando el flow se abre \{#pass-values-when-the-flow-opens\}
+
+<FlowStartValuesSetup />
+
+### Obtén el flow y el objetivo del usuario \{#get-the-flow-and-the-users-goal\}
+
+[Obtén el flow](flutter-get-pb-paywalls#fetch-flowpaywall) desde su placement. En los ejemplos, reemplaza `conversation` con el objetivo que el usuario haya seleccionado en tu app.
+
+En `startPayload`, pasa solo valores que JSON pueda codificar. Si pasas `double.nan` o un `DateTime`, `createFlowView` lanza un `AdaptyError` con el código `wrongParam`. Con el mismo payload, `AdaptyUIFlowPlatformView` no podrá construirse.
+
+### Pasa el objetivo a un flow modal \{#pass-the-goal-to-a-modal-flow\}
+
+Para la [presentación modal](flutter-present-paywalls#modal-presentation), pasa `startPayload` a `AdaptyUI().createFlowView`. Luego llama a `view.present()`.
+
+```dart showLineNumbers title="Flutter"
+try {
+  final preferredLocales = WidgetsBinding.instance.platformDispatcher.locales
+      .map((locale) => locale.toLanguageTag())
+      .toList();
+
+  final view = await AdaptyUI().createFlowView(
+    flow: flow,
+    preferredLocales: preferredLocales,
+    startPayload: {
+      'variables': {'user_goal': 'conversation'},
+    },
+  );
+  await view.present();
+} on AdaptyError {
+  // handle the error
+} catch (_) {
+  // handle the error
+}
+```
+
+El SDK lee `startPayload` cuando crea la vista. Para pasar un objetivo diferente la próxima vez que muestres el flow, crea una nueva vista.
+
+### Pasa el objetivo a un flow embebido
+
+Para [embeber el flow](flutter-present-paywalls#embed-in-widget-hierarchy), pasa `startPayload` a `AdaptyUIFlowPlatformView`.
+
+```dart showLineNumbers title="Flutter"
+AdaptyUIFlowPlatformView(
+  flow: flow,
+  preferredLocales: WidgetsBinding.instance.platformDispatcher.locales
+      .map((locale) => locale.toLanguageTag())
+      .toList(),
+  startPayload: const {
+    'variables': {'user_goal': 'conversation'},
+  },
+)
+```
+
+Un widget montado ignora los cambios en `startPayload`. Para iniciar el flow con un objetivo diferente, asigna al widget una nueva `Key`. Para cambiar el objetivo mientras el flow está abierto, [envía un mensaje desde la app](flow-app-values#send-the-message).
+
+### Prueba el paywall \{#test-the-paywall\}
+
+<FlowStartValuesTest />
+
 ## Añadir etiquetas personalizadas al flow \{#add-custom-tags-to-the-flow\}
+
+Una [etiqueta personalizada](flow-custom-tags) es una variable de tipo String con la casilla **Set by the app** seleccionada. Tu aplicación establece su valor a través del SDK de Adapty. Por ejemplo, para mostrar un nombre de usuario en un saludo, pasa el nombre como cadena de texto al crear la vista.
 
 <FlowCustomTagsAddToFlow />
 
@@ -19,13 +84,13 @@ Una [etiqueta personalizada](flow-custom-tags) es una variable de tipo String co
 Pasa los valores de tu app al parámetro `customTags` de `AdaptyUI().createFlowView` o `AdaptyUIFlowPlatformView`, como un `Map<String, String>`:
 
 - Cada clave es el nombre completo de una etiqueta personalizada, como `user.streak`.
-- Cada valor es la cadena que los usuarios verán en lugar de la etiqueta.
-- Cada valor debe ser legible por humanos, por ejemplo "1,250" en lugar de "1250.0". Adapty no lo formatea ni traduce.
+- Cada valor es la cadena que los usuarios ven en lugar de la etiqueta.
+- Cada valor debe ser legible por personas, como "1,250", no "1250.0". Adapty no lo formatea ni lo traduce.
 
 El SDK lee los valores una vez, cuando crea la vista, por lo que no cambian mientras el flow está abierto.
 
 <Tabs>
-<TabItem value="standalone" label="Pantalla independiente" default>
+<TabItem value="standalone" label="Modal presentation" default>
 
 <Tabs groupId="flutter-sdk-version" queryString>
 <TabItem value="4.6" label="SDK 4.6 o posterior" default>
@@ -47,7 +112,7 @@ try {
     customTags: customTags,
   );
   await view.present();
-} on AdaptyError catch (e) {
+} on AdaptyError {
   // handle the error
 } catch (e) {
   // handle the error
@@ -69,7 +134,7 @@ try {
     customTags: customTags,
   );
   await view.present();
-} on AdaptyError catch (e) {
+} on AdaptyError {
   // handle the error
 } catch (e) {
   // handle the error
@@ -114,22 +179,24 @@ AdaptyUIFlowPlatformView(
 </TabItem>
 </Tabs>
 
-Un `AdaptyUIFlowPlatformView` montado ignora los cambios posteriores a `customTags`.
+Un `AdaptyUIFlowPlatformView` montado ignora los cambios posteriores en `customTags`.
 
 </TabItem>
 </Tabs>
 
-Para cambiar el valor de una etiqueta personalizada mientras el flow está abierto, o para usarla en condiciones y transiciones:
+Los elementos de texto muestran la cadena que se pasa en `customTags`. Las condiciones y transiciones usan el valor actual de la variable. Para establecer la variable antes de que aparezca la primera pantalla, [pasa el valor en `startPayload`](#pass-values-when-the-flow-opens).
+
+Para mostrar un nuevo valor en un elemento de texto mientras el flow está abierto, envía un mensaje de la app.
 
 1. [Actualiza tu app al SDK de Adapty para Flutter 4.4.0](migration-to-flutter-sdk-44) o posterior.
-2. Si tu app pasa un valor para la etiqueta al cargar el flow, omite la etiqueta en `customTags`. En el texto, un valor de `customTags` tiene prioridad sobre un valor enviado, y una cadena vacía cuenta como valor.
+2. No incluyas la etiqueta en `customTags`. Si proporcionas una cadena para esta etiqueta, el elemento de texto mantendrá esa cadena cuando la variable cambie. Esto también aplica a las cadenas vacías.
 3. [Envía el nuevo valor al flow](flow-app-values#send-the-message). Los usuarios lo verán sin necesidad de tocar nada.
 
-Un elemento de texto con una [variable de producto](onboarding-variables#product-variables) `prod_*` u `offer_*`, como el precio, nunca muestra un valor enviado. Para mostrar el nuevo valor junto a un precio, coloca la etiqueta en un elemento de texto independiente.
+Para mostrar un valor de etiqueta personalizada del payload de inicio o de un mensaje de la app junto a un precio, usa elementos de texto separados. Un elemento de texto con una [variable de producto](onboarding-variables#product-variables) `prod_*` u `offer_*` ignora estos valores de etiqueta personalizados.
 
 <FlowCustomTagsVerify />
 
-Si tu aplicación ya establece valores de etiquetas personalizadas para paywalls del antiguo Paywall Builder, revisa [cómo difieren las etiquetas personalizadas en los flows](migrate-to-flows#custom-tags-from-the-old-paywall-builder).
+Si tu app ya establece valores de etiqueta personalizados para paywalls del antiguo Paywall Builder, revisa [cómo difieren las etiquetas personalizadas en los flows](migrate-to-flows#custom-tags-from-the-old-paywall-builder).
 
 ## Lo que ven los usuarios sin un valor \{#what-users-see-without-a-value\}
 
@@ -206,7 +273,7 @@ Future<void> showBmiPaywall(String bmi) async {
       customTags: {'bmi': bmi},
     );
     await view.present();
-  } on AdaptyError catch (e) {
+  } on AdaptyError {
     // handle the error
   } catch (e) {
     // handle the error
@@ -266,7 +333,7 @@ Future<void> showBmiPaywall(String bmi) async {
       customTags: {'bmi': bmi},
     );
     await view.present();
-  } on AdaptyError catch (e) {
+  } on AdaptyError {
     // handle the error
   } catch (e) {
     // handle the error
@@ -281,18 +348,20 @@ Future<void> showBmiPaywall(String bmi) async {
 
 ### Guardar el IMC en el perfil del usuario \{#save-the-bmi-to-the-users-profile\}
 
-Para mostrar a los usuarios distintos flows según su IMC, guárdalo como un [atributo personalizado](flutter-setting-user-attributes#custom-user-attributes) de su perfil. En el Adapty Dashboard, [crea un atributo personalizado de tipo **Number**](segments#custom-attributes) con la clave `bmi`. Luego muestra cada flow a una [audiencia](audience) definida a partir de ese atributo.
+Para mostrar distintos flows a los usuarios según su IMC, guárdalo como un [atributo personalizado](flutter-setting-user-attributes#custom-user-attributes) de su perfil. En el Adapty Dashboard, [crea un atributo personalizado de tipo **Number**](segments#custom-attributes) con la clave `bmi`. Luego muestra cada flow a una [audiencia](audience) definida a partir de ese atributo.
 
-Llama al método `updateProfile` en `flowViewDidDisappear`, justo después de la línea que calcula `bmi`. Pasa el `double`, no el string formateado, para que un segmento pueda comparar el IMC con un umbral:
+Añade este método a tu observer. En `flowViewDidDisappear`, llama a `saveBmi(bmi)` después de calcular `bmi`. Pasa el `double` para que el segmento pueda compararlo con un umbral.
 
 ```dart showLineNumbers title="Flutter"
-try {
-  final builder = AdaptyProfileParametersBuilder()
-    ..setCustomDoubleAttribute(bmi, 'bmi');
-  await Adapty().updateProfile(builder.build());
-} on AdaptyError catch (e) {
-  // handle the error
-} catch (e) {
-  // handle the error
+Future<void> saveBmi(double bmi) async {
+  try {
+    final builder = AdaptyProfileParametersBuilder()
+      ..setCustomDoubleAttribute(bmi, 'bmi');
+    await Adapty().updateProfile(builder.build());
+  } on AdaptyError {
+    // handle the error
+  } catch (e) {
+    // handle the error
+  }
 }
 ```

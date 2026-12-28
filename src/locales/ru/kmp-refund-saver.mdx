@@ -1,0 +1,85 @@
+---
+title: "Refund Saver в Kotlin Multiplatform SDK"
+description: "Отправляйте согласие пользователя на передачу данных и его предпочтение по возврату средств в Adapty Refund Saver из приложения на Kotlin Multiplatform, а также читайте сохранённые Adapty значения."
+metadataTitle: "Refund Saver | Kotlin Multiplatform SDK | Документация Adapty"
+---
+
+[Refund Saver](refund-saver) автоматически обрабатывает запросы на возврат средств из App Store и Google Play. На iOS ваше приложение на Kotlin Multiplatform может передавать Adapty два значения для каждого пользователя и считывать их обратно:
+
+- **Consent to share data**: Даёт ли Adapty право передавать данные о покупках пользователя в Apple. Без согласия Refund Saver не отвечает на запросы пользователя о возврате средств в App Store.
+- **Refund preference**: Что Adapty рекомендует стору при запросе пользователя на возврат средств. Если задано, предпочтение пользователя заменяет настройку стора из дашборда.
+
+Отправляйте эти значения из кода приложения, когда пользователь делает выбор — например, отвечает на запрос о согласии. Чтобы задать одно значение по умолчанию для всех пользователей, используйте страницу **Settings** в разделе [Refund Saver](https://app.adapty.io/refund-saver) дашборда Adapty. Например, чтобы всегда возвращать только неиспользованную часть каждого пака [виртуальной валюты](kmp-virtual-currency-balance), установите значение по умолчанию для App Store — **Grant a prorated refund**. В этом случае значение на уровне отдельного пользователя не нужно.
+
+Методы на этой странице работают только на iOS. На Android они ничего не отправляют в Adapty и возвращают ошибку с кодом `AdaptyErrorCode.DEVELOPER_ERROR`. В общем коде игнорируйте эту ошибку на Android. Предпочтение возврата средств, отправленное приложением с устройства iOS, по-прежнему применяется к запросам пользователя в Google Play.
+
+## Прежде чем начать \{#before-you-start\}
+
+- [Включите Refund Saver](refund-saver#turn-on-refund-saver) и выполните [необходимые настройки App Store](refund-saver#app-store).
+- Выберите способ [получения согласия пользователя](refund-saver#obtain-user-consent) и задайте соответствующую политику согласия по умолчанию в дашборде.
+- Любая версия Adapty Kotlin Multiplatform SDK позволяет отправлять согласие и настройки. Для установки **Grant prorated refund** для пользователя и чтения сохранённых значений требуется Adapty Kotlin Multiplatform SDK 4.8.0 или выше.
+
+## Сообщите о согласии пользователя \{#report-a-users-consent\}
+
+Когда пользователь ответит на запрос о согласии, отправьте ответ в Adapty. Adapty сохраняет его в профиле пользователя, поэтому отправляйте его при каждом изменении:
+
+```kotlin showLineNumbers
+
+// false if the user denies or revokes consent
+Adapty.updateCollectingRefundDataConsent(true).onError { error ->
+    // handle the error
+}
+```
+
+Для пользователей без зафиксированного согласия Refund Saver следует [политике согласия по умолчанию](refund-saver#set-the-default-consent-policy). Согласие применяется только для App Store: проверка запросов на возврат в Google Play не затрагивает персональные данные и не требует согласия.
+
+## Задать предпочтение по возврату средств для пользователя \{#set-a-refund-preference-for-a-user\}
+
+Чтобы изменить рекомендацию Adapty по запросам на возврат средств для конкретного пользователя, вызовите `updateRefundPreference`:
+
+```kotlin showLineNumbers
+
+Adapty.updateRefundPreference(AdaptyRefundPreference.GRANT).onError { error ->
+    // handle the error
+}
+```
+
+Настройка применяется к запросам пользователя как в App Store, так и в Google Play. Каждое значение соответствует одному из вариантов настройки **Request preference** в [профиле](refund-saver#set-refund-behavior-for-a-specific-user-in-the-dashboard) пользователя:
+
+| Значение | Опция в дашборде | Ответ Adapty стору |
+|:------|:-----------------|:-----------------------------|
+| `AdaptyRefundPreference.GRANT` | Grant refund | Просит стор одобрить возврат. |
+| `AdaptyRefundPreference.DECLINE` | Decline refund | Просит стор отклонить возврат. |
+| `AdaptyRefundPreference.GRANT_PRORATED` | Grant prorated refund | Просит Apple вернуть только неиспользованную часть покупки. Требуется Adapty Kotlin Multiplatform SDK 4.8.0 или выше. Google Play не поддерживает пропорциональный возврат, поэтому на Google Play Adapty не отправляет никаких предпочтений. |
+| `AdaptyRefundPreference.NO_PREFERENCE` | App default | Следует настройке возврата стора из дашборда. Чтобы вернуть пользователя к предпочтению стора, передайте это значение. |
+
+:::note
+Начиная с Adapty Kotlin Multiplatform SDK 4.8.0, класс `AdaptyRefundPreference` заменяет перечисление `AdaptyIosRefundPreference`, чтобы Adapty мог добавлять значения без обновления SDK. В приложениях на более ранних версиях используйте `AdaptyIosRefundPreference.GRANT`, `AdaptyIosRefundPreference.DECLINE` или `AdaptyIosRefundPreference.NO_PREFERENCE`.
+
+После обновления до версии 4.8.0 код с `AdaptyIosRefundPreference` компилируется с предупреждением об устаревании. Чтобы убрать предупреждение, замените `AdaptyIosRefundPreference` на `AdaptyRefundPreference`. В конструкции `when`, где перечислены все варианты предпочтений, добавьте ветку `else` для значений, которые Adapty может добавить позднее.
+:::
+
+## Чтение сохранённых значений \{#read-the-stored-values\}
+
+Чтобы считать согласие и предпочтение возврата, сохранённые Adapty для текущего пользователя, вызовите `getServerRefundSaverSettings`. Например, после переустановки или на новом устройстве у приложения нет локальной записи о согласии пользователя. Чтобы определить, нужно ли показывать запрос на согласие, считайте сохранённое значение:
+
+```kotlin showLineNumbers
+
+Adapty.getServerRefundSaverSettings().onSuccess { settings ->
+    if (settings.collectingRefundDataConsent == null) {
+        // согласие для этого пользователя не записано: покажите запрос на согласие
+    }
+}.onError { error ->
+    // обработайте ошибку
+}
+```
+
+На iOS метод возвращает объект `AdaptyRefundSaverSettings`:
+
+| Свойство | Тип | Значение |
+|:---------|:-----|:------|
+| `collectingRefundDataConsent` | `Boolean?` | Согласие пользователя: `true` — дал согласие, `false` — отказал, `null` — согласие не зафиксировано. |
+| `appDefaultCollectingRefundDataConsent` | `Boolean` | Согласие, которое Adapty применяет к пользователям без зафиксированного выбора: `true` при политике по умолчанию **Opt-out**, `false` при **Opt-in**. |
+| `refundPreference` | `AdaptyRefundPreference` | Предпочтение пользователя относительно возврата средств. `AdaptyRefundPreference.NO_PREFERENCE` — если значение никогда не устанавливалось. Сохранённое **Grant prorated refund** возвращается как `AdaptyRefundPreference.GRANT`, поэтому, чтобы различить эти случаи, храните собственную запись значения, которое ваше приложение отправило. |
+
+Adapty сохраняет каждое значение, которое ваше приложение отправляет, не ранее чем через 15 минут после отправки SDK. До этого момента `getServerRefundSaverSettings` возвращает предыдущие значения. Поэтому сразу после того, как пользователь изменил ответ, используйте значение, отправленное приложением, а не сохранённое.

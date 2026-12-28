@@ -1,0 +1,118 @@
+---
+title: "Adapty Unity SDK を v4.6 に移行する"
+description: "Adapty Unity SDK v4.6 への移行: CreateFlowView にロケールを1つではなくユーザーの言語リストを渡す方法と、ユーザーへの表示の変更点について説明します。"
+metadataTitle: "Adapty Unity SDK v4.6 への移行 | Adapty ドキュメント"
+---
+
+Adapty Unity SDK 4.4 から 4.6 にアップデートするには、SDK 4.6.0 をインストールし、このガイドのすべての変更を適用してください。4.3 以前のバージョンをお使いの場合は、先に [v4.4 の変更](migration-to-unity-sdk-44) を適用する必要があります。
+
+4.6では、`AdaptyUI.CreateFlowView`の`preferredLocales`パラメータに言語のリストが必要です。`SetLocale`の呼び出しでオプションのロケールコードを指定する方法から変更されました。SDKは[このリストからフローのローカライズを選択します](unity-localizations-and-locale-codes)。
+
+:::warning
+コードを変更しない限り、アプリはビルドできません。SDK 4.6では、すべての`CreateFlowView`の呼び出しに[`preferredLocales`](#replace-setlocale-with-the-users-languages)が必要です。
+
+`preferredLocales` を追加すると、SDK 4.6 はユーザーの言語とフローのロケールをより正確に照合します。その結果、[既存ユーザーに表示されるロケールが変わる場合があります](#what-users-see-after-the-update)。
+:::
+
+## クイックリファレンス \{#quick-reference\}
+
+| 変更前 | 変更後 |
+|---|---|
+| `CreateFlowView(flow, parameters.SetLocale(locale), handler)` | `CreateFlowView(flow, preferredLocales, parameters, handler)` |
+| `SetLocale`: 任意 | `preferredLocales`: 必須 |
+| `SetLocale` なし: フローのデフォルトロケールが別の言語であっても、ユーザーには `en` が表示される。フローに `en` がない場合は、デフォルトロケールが表示される | 空のリスト: デフォルトストラテジーでは、すべてのユーザーにフローのデフォルトロケールが表示される |
+| ストラテジーパラメータなし | `SetLocalizationStrategy`（任意）。デフォルトの `AdaptyUILocalizationStrategy.Auto` はほとんどのアプリに適している |
+| iOS では、ファイルがアプリバンドルに存在しない場合、`SetFallback` と `CreateFlowView` がコード `0` で失敗する | `SetFallback` はコード `2006` で失敗し、`CreateFlowView` はコード `3001` で失敗する |
+
+## SDKを更新する \{#update-the-sdk\}
+
+SDK 4.6をUnity Package Manager経由でインストールするには、次のGit URLを使用してください：
+
+```
+https://github.com/adaptyteam/AdaptySDK-Unity.git?path=/Packages/com.adapty.unity-sdk#4.6.0
+```
+
+Unityパッケージからインストールする場合は、[4.6.0リリース](https://github.com/adaptyteam/AdaptySDK-Unity/releases/tag/4.6.0)から`adapty-unity-plugin-4.6.0.unitypackage`をダウンロードしてください。
+
+SDK 4.6はSDK 4.4と同じ要件を持っています。完全なセットアップ手順については、[Adapty SDKのインストール](sdk-installation-unity)をご確認ください。
+
+## `SetLocale` をユーザーの言語設定に置き換える \{#replace-setlocale-with-the-users-languages\}
+
+4.6 では、`CreateFlowView` の第 2 引数として `preferredLocales` リストを受け取ります。`SetLocale` の呼び出しでロケールコードを渡す方法は廃止されました。`preferredLocales` パラメーターは必須です。コード内に `preferredLocales` がない場合や `SetLocale` を呼び出している場合、コンパイラーはエラー `CS0619` を次のメッセージとともに報告します：
+
+```
+CreateFlowView now takes preferredLocales, in order of preference: pass the languages to show the flow in, or an empty array for the flow's default localization.
+```
+
+`CreateFlowView` のすべての呼び出しを更新し、`SetLocale` のすべての呼び出しを削除してください。`GetOnboarding` の `Locale` パラメーターは変更しません。
+
+Adapty SDK はデバイスの言語を自動的に読み取りません。また、Unity にはそれらを順序付きで返すメソッドがありません。言語を取得するには、以下の例の `GetUserLanguages` のように、アプリ内に関数を記述してください。この関数が返す言語の決め方については、[ユーザーの言語を SDK に渡す](unity-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk)を参照してください。
+
+```diff showLineNumbers
+- var parameters = new AdaptyUICreateFlowViewParameters()
+-     .SetLocale("pt-BR");
++ var preferredLocales = GetUserLanguages(); // your function, e.g. new[] { "pt-BR", "en" }
++ var parameters = new AdaptyUICreateFlowViewParameters();
+
+- AdaptyUI.CreateFlowView(flow, parameters, (view, error) => {
++ AdaptyUI.CreateFlowView(flow, preferredLocales, parameters, (view, error) => {
+      // handle the view or the error
+  });
+```
+
+4.4 で渡していた内容によって、4.6 で渡す値が決まります：
+
+- アプリが `CultureInfo.CurrentCulture.Name` のようなデバイスの値を渡していた場合は、代わりにデバイスの言語リストを渡してください。変換のコードは削除して構いません。4.6 ではケースやセパレーターは関係ありません。
+- アプリがユーザーがアプリ内で選択した言語を渡していた場合は、デバイスの言語より前の先頭に配置してください。フローと ペイウォールビルダー で作成したフローにその言語がない場合、SDK はデバイスの言語を試みます。
+- アプリが `"fr"` のような固定コードを渡していた場合は、リストに入れてください: `new[] { "fr" }`。
+- アプリが `SetLocale` なしでフロービューを作成していた場合は、ユーザーの言語リストを `preferredLocales` に追加してください。4.4 と同じように `en` を表示するには、代わりに `new[] { "en" }` を渡してください。
+
+すべてのユーザーにデフォルトのロケールでフローを表示するには、デフォルトのストラテジーを使用して空のリストを渡します：`new string[0]`。`null` は渡さないでください：`CreateFlowView` はコード `3001`（`WrongParam`）で失敗します。
+
+`SetLocalizationStrategy` を呼び出す必要はありません。指定しない場合、SDK は `AdaptyUILocalizationStrategy.Auto` を使用します。これは Flow & Paywall Builder のフローや旧 Paywall Builder のペイウォールに適しています。[その他のストラテジー](unity-localizations-and-locale-codes#select-a-localization-strategy)は、SDK の言語マッチング方法を変更します。
+
+## アップデート後にユーザーに表示される内容 \{#what-users-see-after-the-update\}
+
+以下の表は、デフォルトのローカライズ戦略において、SDK 4.4 と SDK 4.6 でユーザーに表示されるロケールを比較したものです。
+
+| アプリが渡す値 | フローが持つロケール | 4.4 | 4.6 |
+|---|---|---|---|
+| 言語なし: 4.4では`SetLocale`なし、4.6では空リスト | 任意のロケール | フローに`en`があればそれ、なければデフォルトロケール | デフォルトロケール |
+| `pt_BR`のように異なるケースやセパレーターのコード | `pt-BR` | デフォルトロケール | `pt-BR` |
+| `pt-BR`のような地域コード | `pt`のように地域なしの言語 | デフォルトロケール | `pt` |
+| `zh-TW`のようなスクリプトを含む地域コード | `zh-hant`のようなスクリプト | デフォルトロケール | `zh-hant`；旧ペイウォールビルダーのペイウォールではデフォルトロケール |
+| 4.4では`SetLocale("fr")`、4.6では`new[] { "fr", "de" }` | `de`はあるが`fr`はない | デフォルトロケール | `de`；旧ペイウォールビルダーのペイウォールではデフォルトロケール |
+
+SDK 4.1〜4.4 のアプリバージョンでは、ユーザーがアプリを更新するまで、フローに対して完全一致によるマッチングが維持されます。
+
+:::important
+`Legacy` ストラテジーで SDK v4.4 の完全一致を再現することはできません。ユーザーに表示されるコンテンツに差異が生じる場合がありますが、新しいマッチングはほとんどのユーザーにとってより良いエクスペリエンスを提供するはずです。
+:::
+
+デバイスに表示されるローカライゼーションを確認するには、`view.Locale` を参照してください。テスト手順については、[ユーザーに表示されるローカライゼーションのテスト](unity-localizations-and-locale-codes#test-which-localization-a-user-sees)をご覧ください。
+
+## フローのロケールを確認する \{#review-the-locales-of-your-flows\}
+
+SDK 4.6では、公開済みフローが現在のロケールで表示されます。ユーザーに読める言語でフローを表示するには、次の3つのルールに従ってください。
+
+- デフォルトロケールは必ず翻訳してください。フローにユーザーの言語がない場合に表示されます。デフォルトの確認・変更方法については、[デフォルトロケールの設定](add-paywall-locale-in-adapty-paywall-builder#set-the-default-locale)をご覧ください。
+- Unity SDK 4.1〜4.4 を使用するアプリバージョンでは、渡されるロケールコードをすべてそのまま保持してください。これらのアプリはコードを完全一致で照合します。
+- Traditional Chinese に設定されたデバイスで `zh` のフローを表示するには、[`zh-hant`](unity-localizations-and-locale-codes#select-codes-for-chinese-spanish-and-portuguese) を追加してください。SDK 4.6 では `zh` は Simplified Chinese にのみ一致します。Traditional Chinese のローカライズが一致しない場合、該当デバイスのユーザーにはフローにある次の優先言語、またはデフォルトロケールが表示されます。
+
+## iOS でのビューの表示と閉じ方 \{#present-and-close-views-on-ios\}
+
+iOS アプリで SDK 4.6 以降を使用している場合、フローまたはオンボーディングビューの上にアプリ内ブラウザやダイアログが開いているときに、2 つの呼び出しの挙動が変わります：
+
+- そのビューに対する `Present()` の呼び出しは、コード `3001`（`WrongParam`）の `AdaptyError` で失敗します。これは、すでに表示されているビューに対するときと同じ挙動です。
+- `Dismiss()` は、ブラウザまたはダイアログと一緒にビューを閉じます。
+
+## iOSのファイル未検出エラーコードの処理 \{#handle-the-error-codes-of-missing-files-on-ios\}
+
+SDK 4.6以降、指定したファイルがアプリバンドル内に存在しない場合、iOS アプリは固有のエラーコードを受け取ります。
+
+| 呼び出し | ファイル | 4.4 のコード | 4.6 のコード |
+|---|---|---|---|
+| `Adapty.SetFallback` | iOS の[フォールバックファイル](unity-use-fallback-paywalls) | `0` (`Unknown`) | `2006` (`DecodingFailed`) |
+| `CreateFlowView` | [`SetCustomAssets`](unity-get-pb-paywalls#customize-assets) のローカルファイル | `0` (`Unknown`) | `3001` (`WrongParam`) |
+
+コードでこれらの呼び出しのエラーコードを `0` と比較している場合は、代わりに 4.6 のコードと比較してください。

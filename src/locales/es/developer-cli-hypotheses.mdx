@@ -1,0 +1,299 @@
+---
+title: "Comandos de hipótesis"
+description: "Comandos de la CLI de Adapty para el asesor de crecimiento con IA: crear, aceptar, descartar y restaurar hipótesis, vincularlas a pruebas A/B y marcarlas como ganadas, perdidas o no concluyentes."
+metadataTitle: "Comandos de hipótesis de la CLI | Documentación de Adapty"
+---
+
+[AI Growth Advisor](autopilot) mantiene en una sola lista todas las hipótesis de crecimiento de tu app, desde la idea hasta el resultado de la prueba A/B. El [growth-advisor skill](export-analytics-with-ai) rellena y actualiza esa lista por ti con los comandos `adapty hypotheses` del Adapty CLI. Para automatizar esos pasos, o para modificar una hipótesis sin un agente, ejecuta los comandos tú mismo. La misma lista aparece en la página **AI Growth Advisor** del Adapty Dashboard.
+
+Una hipótesis es un cambio en un placement que quieres probar, como un nuevo diseño de flow o una nueva audiencia. Una hipótesis pasa por los siguientes pasos:
+
+1. Tú o el agente crean la hipótesis. Empieza con el estado `proposed`.
+2. Aceptas las hipótesis que merece la pena probar y descartas el resto.
+3. Vinculas una hipótesis de flow aceptada a la prueba A/B que la evalúa.
+4. Cuando la prueba termina con un ganador, Adapty marca la hipótesis como `won` o `lost`. También puedes establecer el resultado tú mismo.
+
+## Antes de empezar \{#before-you-start\}
+
+El tema `hypotheses` utiliza la misma instalación e inicio de sesión que el resto del CLI. Si aún no lo has configurado, sigue los pasos 1 y 2 de la [guía de inicio rápido](developer-cli-quickstart). El tema requiere la versión 0.24.0 o posterior del CLI. Para ver tu versión, ejecuta `adapty --version`.
+
+Todos los comandos requieren el UUID de la app en `--app`. Para encontrarlo, ejecuta:
+
+```bash
+adapty apps list
+```
+
+## Listar y leer hipótesis \{#list-and-read-hypotheses\}
+
+Para listar las hipótesis de una aplicación, con las acciones que permite cada hipótesis en ese momento, ejecuta:
+
+```bash
+adapty hypotheses list --app <app-id>
+```
+
+Para acotar la lista, añade filtros como `--placement` y `--state`. Para filtrar por varios valores, repite el filtro. La lista mostrará entonces las hipótesis que coincidan con cualquiera de los valores:
+
+```bash
+adapty hypotheses list --app <app-id> --placement <placement-id> --state proposed --state accepted
+```
+
+Una hipótesis se encuentra en uno de los siguientes estados:
+
+- `proposed`: En tu backlog, pendiente de que la aceptes o descartes.
+- `accepted`: En tu backlog, seleccionada para probar o publicar.
+- `dismissed`: Eliminada de tu backlog.
+- `won`, `lost`, o `inconclusive`: El resultado, establecido por una prueba A/B o por ti.
+
+Una hipótesis aceptada también tiene una fase. Antes de vincularla a una prueba A/B, la fase es `accepted`. Después, la fase depende del estado de la prueba: `test_draft`, `testing` o `ended`. Un cambio que publicas directamente sin prueba tiene la fase `applied`.
+
+Para contar las hipótesis propuestas y aceptadas de cada placement por fase, ejecuta:
+
+```bash
+adapty hypotheses summary --app <app-id>
+```
+
+El resumen muestra los placements por ID. Para ver sus nombres, ejecuta `adapty placements list --app <app-id>`. La [referencia de comandos](#hypotheses-summary) describe cada columna.
+
+Para leer una hipótesis, con lo que propone, su estado y las acciones que permite en ese momento, ejecuta:
+
+```bash
+adapty hypotheses get --app <app-id> <hypothesis-id>
+```
+
+Para encontrar las hipótesis vinculadas a una prueba A/B, ejecuta:
+
+```bash
+adapty hypotheses by-ab-test --app <app-id> <ab-test-id>
+```
+
+## Crear hipótesis
+
+1. **Escribe un archivo JSON** con la hipótesis. Cada hipótesis necesita los siguientes campos:
+
+   | Campo | Descripción |
+   |---|---|
+   | `placement_id` | El placement que modifica la hipótesis |
+   | `subject` | Qué cambia la hipótesis: un flow, una pantalla de un flow, o una audiencia |
+   | `type` | El tipo de hipótesis, como `namespace:name`, por ejemplo `adapty:flow_design` |
+   | `title` | El título de la hipótesis |
+
+   Por ejemplo:
+
+   ```json title="hypothesis.json"
+   {
+     "placement_id": "<placement-id>",
+     "subject": {"type": "flow", "flow_id": "<flow-id>"},
+     "type": "adapty:flow_design",
+     "title": "Show the annual plan first"
+   }
+   ```
+
+   El campo `subject` acepta una de las siguientes formas:
+
+   - Un flow: `{"type": "flow", "flow_id": "<flow-id>"}`
+   - Una pantalla de un flow: `{"type": "flow_screen", "flow_id": "<flow-id>", "flow_screen_id": "<screen-id>"}`
+   - Una audiencia: `{"type": "audience", "segment_id": "<segment-id>"}`
+
+   Adapty rechaza un archivo con un campo desconocido. Para crear varias hipótesis a la vez, ponlas en un array o en `{"hypotheses": [...]}`. Todas deben estar en el mismo placement.
+
+2. **Crea las hipótesis**:
+
+   ```bash
+   adapty hypotheses create --app <app-id> --file hypothesis.json
+   ```
+
+   Para leer el JSON desde la entrada estándar, pasa `--file -`. Adapty crea todas las hipótesis del archivo, o ninguna.
+
+No puedes editar una hipótesis una vez creada. En su lugar, descártala y crea una nueva.
+
+Adapty rechaza una hipótesis cuando ya existe una hipótesis propuesta o aceptada con el mismo placement, sujeto y tipo. Para crear la nueva hipótesis de todas formas, usa `--force`.
+
+Si la CLI no recibe respuesta de Adapty, puedes enviar el mismo archivo de nuevo sin crear hipótesis duplicadas. Antes de enviar la solicitud, la CLI asigna un ID a cada nueva hipótesis y lo imprime en la salida de error estándar. Añade ese ID a la hipótesis como `hypothesis_id` y vuelve a ejecutar el comando. Adapty devuelve entonces la hipótesis sin crear una segunda. Con `--force`, cada ejecución crea la hipótesis de nuevo a menos que añadas su `hypothesis_id`.
+
+## Aceptar una hipótesis \{#accept-a-hypothesis\}
+
+Para seleccionar una hipótesis propuesta y probarla o ponerla en producción, acéptala:
+
+```bash
+adapty hypotheses accept --app <app-id> <hypothesis-id>
+```
+
+Dependiendo de la hipótesis, `accept` requiere o usa otras opciones:
+
+- **Una hipótesis de flow** (sobre un flow o una de sus pantallas): Para establecer el flow que se probará frente al actual, pasa `--variant-flow <flow-id>`. El flow variante debe estar publicado. Sin este flag, Adapty toma el flow variante del A/B test que enlaces más adelante.
+- **Una hipótesis de flow que ya está activa sin un test**: Pasa `--variant-flow` con el flow que está activo y `--placement-audience` con la audiencia del placement que muestra ese flow. La hipótesis pasa a la fase `applied` y no puedes vincularla a una prueba A/B.
+- **Una hipótesis de audiencia**: Pasa `--placement-audience` con la audiencia del placement que ya muestra el cambio. Una hipótesis de audiencia no necesita una prueba A/B.
+- **Una hipótesis con filas de productos**: Algunas hipótesis enumeran los productos que necesitan, una fila por producto. Cada fila requiere un producto de tu app. Para rellenar una fila vacía, pasa `--product <hypothesis-product-id>=<product-id>`. Para ver las filas de productos, ejecuta `adapty hypotheses get`.
+
+Para encontrar el ID de la audiencia de un placement, ejecuta `adapty placements get` y lee el campo **Placement Audience ID** (`placement_audience_id` en `--json`).
+
+Para devolver una hipótesis aceptada al estado `proposed`, ejecuta `unaccept`:
+
+```bash
+adapty hypotheses unaccept --app <app-id> <hypothesis-id>
+```
+
+La hipótesis pierde su flow de variante y su vínculo con una prueba A/B.
+
+Para cambiar el flow de variante, rechaza la hipótesis y acéptala de nuevo.
+
+## Vincular una hipótesis a una prueba A/B \{#link-a-hypothesis-to-an-ab-test\}
+
+Para que una prueba A/B establezca el resultado de una hipótesis de flow aceptada, vincula la hipótesis a la prueba:
+
+```bash
+adapty hypotheses link --app <app-id> <hypothesis-id> --ab-test <ab-test-id>
+```
+
+La prueba debe ejecutarse en el placement de la hipótesis, con dos variantes: el flow actual y el flow variante. También funciona una prueba entre placements cuando uno de sus placements es el placement de la hipótesis. Para crear la prueba, consulta [Ejecutar pruebas A/B desde la CLI](developer-cli-ab-tests).
+
+Cuando la prueba termina con un ganador, Adapty marca la hipótesis como `won` o `lost`. Si la prueba termina sin ganador, la hipótesis pasa a la fase `ended`. Si la prueba se detuvo con un ganador antes de que vincularas la hipótesis, Adapty solo sugiere un resultado. En los dos últimos casos, [marca la hipótesis](#mark-a-hypothesis-as-won-lost-or-inconclusive) tú mismo.
+
+Para eliminar el vínculo antes de que comience la prueba, ejecuta `unlink`:
+
+```bash
+adapty hypotheses unlink --app <app-id> <hypothesis-id>
+```
+
+La hipótesis conserva su flow de variante.
+
+## Marcar una hipótesis como ganada, perdida o sin resultado \{#mark-a-hypothesis-as-won-lost-or-inconclusive\}
+
+Para establecer el resultado tú mismo en la fase `accepted`, `ended` o `applied`, ejecuta `resolve`:
+
+```bash
+adapty hypotheses resolve --app <app-id> <hypothesis-id> --result won
+```
+
+Para reemplazar el resultado que estableció una prueba A/B, ejecuta `reresolve`:
+
+```bash
+adapty hypotheses reresolve --app <app-id> <hypothesis-id> --result inconclusive
+```
+
+Un resultado que estableciste tú mismo es definitivo: ni siquiera `reresolve` puede cambiarlo. Ambos comandos muestran su efecto y te piden confirmación antes de enviar nada. Para ejecutarlos desde un script o un agente, consulta [Confirmación en scripts y agentes](#confirmation-in-scripts-and-agents).
+
+## Descartar o restaurar una hipótesis \{#dismiss-or-restore-a-hypothesis\}
+
+Para eliminar una hipótesis de tu backlog, descártala. Para registrar el motivo, añade `--reason`:
+
+```bash
+adapty hypotheses dismiss --app <app-id> <hypothesis-id> --reason "Shipped with the new pricing instead"
+```
+
+En el Adapty Dashboard, las hipótesis descartadas aparecen en la pestaña **Archived** de la página **AI Growth Advisor**. Si vinculaste la hipótesis a una prueba A/B que aún no ha comenzado, Adapty elimina el vínculo. La prueba A/B en sí no cambia.
+
+Para recuperar una hipótesis descartada, restáurala:
+
+```bash
+adapty hypotheses restore --app <app-id> <hypothesis-id>
+```
+
+La hipótesis vuelve al estado `proposed`, al principio del backlog de su placement. Vuelve sin su flow de variante ni su vínculo a una prueba A/B, así que para probarla, acéptala de nuevo. Para cambiar el motivo de descarte, restaura la hipótesis y descártala de nuevo.
+
+Las hipótesis sobre un paywall anteriores a los flows son hipótesis heredadas. Solo puedes descartarlas o restaurarlas.
+
+## Confirmación en scripts y agentes \{#confirmation-in-scripts-and-agents\}
+
+`resolve` y `reresolve` no se pueden deshacer, así que cada uno muestra su efecto antes de enviar nada. La forma de pedir confirmación depende de cómo se ejecute el comando:
+
+| Cómo se ejecuta el comando | Qué ocurre |
+|---|---|
+| En un terminal | La CLI muestra el efecto y pregunta `Apply? [y/N]`. Si respondes `y` o `yes`, la CLI envía la solicitud. Para cualquier otra respuesta, la CLI sale con el código 1 y no envía nada. |
+| Con `--yes` | La CLI envía la solicitud sin preguntar. |
+| Con `--json`, en un pipe o sin terminal | La CLI no envía nada y sale con el código 6. El mensaje de error describe el efecto. |
+
+Un script o un agente puede leer primero el efecto de un comando: ejecutarlo sin `--yes`, leer el mensaje y volver a ejecutarlo con `--yes` solo después de que alguien haya aprobado ese efecto.
+
+## Referencia de comandos \{#command-reference\}
+
+Todos los comandos requieren `--app`, el UUID de la aplicación obtenido de `adapty apps list`. Todos los comandos excepto `list`, `summary`, `by-ab-test` y `create` reciben el ID de la hipótesis como argumento. Para encontrar el ID, ejecuta `adapty hypotheses list`.
+
+### `hypotheses list`
+
+Puedes repetir todos los flags excepto `--order-by`, `--page` y `--page-size`. La lista muestra las hipótesis que coinciden con cualquier valor de un filtro.
+
+| Flag | Obligatorio | Descripción |
+|---|---|---|
+| `--placement` | No | Las hipótesis de este placement (ID). La lista también incluye hipótesis de otros placements si están relacionadas con un flow que este placement muestra. |
+| `--state` | No | `proposed`, `accepted`, `dismissed`, `won`, `lost`, o `inconclusive`. |
+| `--phase` | No | Un estado, o para una hipótesis aceptada: `test_draft`, `testing`, `ended`, o `applied`. |
+| `--type` | No | Tipo de hipótesis, con formato `namespace:name`, por ejemplo `adapty:flow_design`. |
+| `--flow` | No | Solo las hipótesis sobre este flow (ID). |
+| `--variant-flow` | No | Solo las hipótesis que prueban este flow como variante (ID). |
+| `--segment` | No | Solo las hipótesis sobre este segmento (ID). |
+| `--parent` | No | Solo las hipótesis que se basan en esta hipótesis (ID): sus seguimientos. |
+| `--order-by` | No | `position` (por defecto): las hipótesis que necesitan atención primero, luego el orden del backlog. Otros valores: `created_at`, `-created_at`, o `-resolved_at`. |
+| `--page` | No | Número de página. Por defecto: 1. |
+| `--page-size` | No | Hipótesis por página, hasta 100. Por defecto: 20. |
+
+### `hypotheses summary` \{#hypotheses-summary\}
+
+No acepta ningún flag adicional. El resumen tiene las siguientes columnas:
+
+| Columna | Descripción |
+|---|---|
+| Proposed | Hipótesis que esperan a que las aceptes o descartes. |
+| Accepted | Hipótesis aceptadas sin prueba A/B todavía. |
+| Test draft, Testing, Ended | Hipótesis aceptadas, según el estado de su prueba A/B. Un cambio publicado sin prueba no tiene columna. |
+| Need attention | Hipótesis con una prueba A/B aún en borrador, un producto rechazado por el store o que requiere otra acción en el store, o un resultado sugerido pendiente de confirmar. |
+| Legacy | Hipótesis sobre un paywall, anteriores a los flows. |
+| Projected | Hipótesis de otros placements, contadas aquí porque hacen referencia a un flow que muestra este placement. |
+
+### `hypotheses get`
+
+Devuelve la hipótesis con las acciones que permite en ese momento. No acepta otros flags.
+
+### `hypotheses by-ab-test`
+
+Toma el ID de la prueba A/B como argumento, obtenido de `adapty ab-tests list`. Devuelve una lista vacía para una prueba sin hipótesis vinculadas, y `ab_test_not_found` para una prueba desconocida.
+
+### `hypotheses create`
+
+| Flag | Requerido | Descripción |
+|---|---|---|
+| `--file` | Sí | Ruta al archivo JSON, o `-` para la entrada estándar. |
+| `--force` | No | Crea la hipótesis incluso cuando ya existe una hipótesis propuesta o aceptada con el mismo placement, sujeto y tipo. |
+
+### `hypotheses accept`
+
+| Indicador | Requerido | Descripción |
+|---|---|---|
+| `--variant-flow` | No | Para una hipótesis de flow: el flow publicado que se probará frente al actual (ID). |
+| `--placement-audience` | Para una hipótesis de audiencia | La audiencia del placement que ya muestra el cambio (ID). Para un cambio de flow que ya está activo, pásalo con `--variant-flow`. |
+| `--product` | Para cada fila de producto sin producto | `<hypothesis-product-id>=<product-id>`. Repite el indicador para varias filas. |
+
+### `hypotheses unaccept`
+
+No acepta ningún otro indicador.
+
+### `hypotheses dismiss`
+
+| Indicador | Requerido | Descripción |
+|---|---|---|
+| `--reason` | No | Por qué descartas la hipótesis. Para cambiar el motivo más adelante, restáurala y descártala de nuevo. |
+
+### `hypotheses restore`
+
+No admite ningún otro indicador.
+
+### `hypotheses link`
+
+| Flag | Requerido | Descripción |
+|---|---|---|
+| `--ab-test` | Sí | La prueba A/B (ID): una prueba de flow en el placement de la hipótesis, o una prueba entre placements que incluye ese placement. Sus variantes deben ser el flow actual y el flow variante. |
+
+### `hypotheses unlink`
+
+No acepta más flags. Solo funciona antes de que comience la prueba A/B vinculada.
+
+### `hypotheses resolve`
+
+| Flag | Requerido | Descripción |
+|---|---|---|
+| `--result` | Sí | `won`, `lost`, o `inconclusive`. |
+| `-y`, `--yes` | No | Establece el resultado sin preguntar. Requerido con `--json` o cuando la salida se redirige. |
+
+### `hypotheses reresolve`
+
+Acepta los mismos flags que `resolve`.

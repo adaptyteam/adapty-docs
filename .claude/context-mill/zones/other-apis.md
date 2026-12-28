@@ -16,6 +16,14 @@ A grouping of Adapty's non-Server-Side-API-v2 HTTP APIs: the Web API (lets a web
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| App settings > General | released | `general` | export-analytics-api-authorization, export-analytics-api-requests, web-api-authorization, web-api-requests | ab-tests, ads-manager, agent-tooling, analytics (+12) | 11 |
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 **The maintained reference is the spec, not an article.** Each surface here owns one YAML under `src/api-reference/specs/`, and all three are in this zone's roster for that reason:
@@ -52,6 +60,8 @@ Two facts that are easy to get wrong here:
 ## Reader jobs
 
 ## Ripple rules
+
+- **A new built-in store value touches `web-api.yaml` in three places** (backend code, 2026-12-25). The Web API takes any `store` string and returns the paywall's products for that store, each with that store's product ID and `base_plan_id`. So a new store goes into the `store` lists of `GetPaywallRequest` and `RecordPaywallViewRequest` (the same list shape as the Server-side spec's transaction `store`) and into `Product.base_plan_id`, which is the price ID for Stripe, Paddle and FunnelFox Billing. Paddle and FunnelFox Billing were missing from all three until 2026-12-25. The `web2web` step that fetches a paywall names the `store` values of its own-web-app route only: Stripe, Paddle and a custom store, because that route has no FunnelFox Billing checkout.
 
 ## Boundaries
 

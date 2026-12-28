@@ -1,0 +1,160 @@
+---
+title: "Agent skill kết nối cửa hàng"
+description: "Cài đặt skill kết nối cửa hàng để công cụ AI của bạn kết nối ứng dụng Adapty với App Store và Google Play: khóa cửa hàng, URL thông báo, chủ đề Pub/Sub cho Play Console và thông báo kiểm tra."
+metadataTitle: "Agent Skill Kết Nối Cửa Hàng | Tài liệu Adapty"
+---
+
+Adapty xác nhận các giao dịch mua và cập nhật thông tin về gia hạn, hoàn tiền, hủy đăng ký chỉ khi ứng dụng của bạn được kết nối với từng cửa hàng mà bạn bán sản phẩm. Các khóa cửa hàng phải được thiết lập trong Adapty, và cửa hàng phải gửi thông báo server về Adapty. Skill kết nối cửa hàng sẽ hướng dẫn bạn thực hiện điều này từ công cụ AI của bạn, theo thứ tự, từ trạng thái kết nối đến khi nhận được thông báo test. Bạn tạo các khóa trong App Store Connect, Google Cloud và Play Console. Agent sẽ ghi từng file khóa vào Adapty theo đường dẫn của nó và cho bạn biết cần thiết lập gì trong từng console. Skill hoạt động thông qua [các lệnh CLI `adapty stores`](developer-cli-stores). Bạn kết nối các cửa hàng bằng Adapty CLI hoặc trên dashboard: [Adapty MCP server](adapty-mcp) không nhận khóa cửa hàng.
+
+:::note
+Skill yêu cầu agent không bao giờ mở, in ra, hoặc sao chép nội dung của file key, và không bao giờ yêu cầu bạn dán key vào chat. Để ngăn các công cụ file của agent đọc các file key, [hãy thêm quy tắc phân quyền cho chúng](#keep-the-key-files-away-from-the-agent). Agent chỉ cung cấp đường dẫn của file cho Adapty CLI, và CLI sẽ gửi file đó lên Adapty. Agent có thể tra cứu file key theo tên mà không cần mở nó, và có thể gợi ý key ID từ tên file key của Apple — bạn xác nhận đường dẫn và key ID trước khi ghi. Khi lệnh `stores` từ chối một đầu vào, thông báo lỗi sẽ không in ra giá trị bạn đã nhập.
+:::
+
+## Bạn có thể hỏi gì \{#what-you-can-ask\}
+
+Hỏi như khi bạn trao đổi với đồng nghiệp. Không cần đặt tên skill:
+
+```
+Connect my app to the App Store.
+
+Connect Google Play to Adapty.
+
+Here is my .p8 file. Write my In-App Purchase key to Adapty.
+
+What topic do I paste in Play Console?
+
+Send a test notification.
+
+Is my store connected?
+
+Adapty gets no renewals.
+
+Replace my In-App Purchase key.
+```
+
+<AgentChat title="store-connection" caption="Ví dụ về cuộc trò chuyện với ứng dụng mẫu. Ứng dụng và cài đặt của bạn có thể khác.">
+<ChatTurn role="user">Kết nối ứng dụng của tôi với App Store. Khóa In-App Purchase nằm ở ~/keys/SubscriptionKey_ABC123DEFG.p8.</ChatTurn>
+<ChatTurn role="tool" summary="Đọc trạng thái kết nối cửa hàng">
+
+- `adapty stores status`
+
+</ChatTurn>
+<ChatTurn role="agent">
+
+App Store đã có bundle ID và Apple App ID, nhưng chưa có khóa In-App Purchase. Bước tiếp theo sẽ thêm khóa đó.
+
+**Before I use the key file**, you can stop my file tools from reading your key files. Add these rules to `permissions.deny` in `~/.claude/settings.json`:
+
+```json
+"Read(//**/*.p8)", "Read(//**/AuthKey_*)", "Read(//**/app-store-shared-secret*)"
+```
+
+The key ID is ABC123DEFG, from the file name. I also need the issuer ID: it's above the key list in App Store Connect, under **Users and Access** > **Integrations** > **In-App Purchase**.
+
+</ChatTurn>
+<ChatTurn role="user">Tôi đã thêm các quy tắc. ID nhà phát hành là 57246542-96fe-1a63-e053-0824d011072a.</ChatTurn>
+<ChatTurn role="confirm" summary="Ghi khóa In-App Purchase">
+
+Ghi khóa In-App Purchase vào Adapty cho ứng dụng của bạn.
+
+- Tệp: SubscriptionKey_ABC123DEFG.p8 (Tôi truyền đường dẫn; tôi không mở tệp)
+- Key ID ABC123DEFG, issuer ID 57246542-…
+- Hai cài đặt trong Adapty nhận khóa này: khóa In-App Purchase và khóa promotional offers (cùng một khóa, để Adapty có thể ký các ưu đãi).
+- Từ nay, Adapty xác thực các giao dịch mua App Store của ứng dụng bằng khóa này.
+
+Ghi không?
+
+1. Yes
+2. No
+
+</ChatTurn>
+</AgentChat>
+
+## Trước khi bắt đầu \{#before-you-start\}
+
+- **Quyền truy cập vào các bảng điều khiển của cửa hàng**: Bạn tự tạo từng khóa trong App Store Connect, Google Cloud và Play Console.
+
+## Giữ các file key tránh xa agent \{#keep-the-key-files-away-from-the-agent\}
+
+Trước bước đầu tiên quan trọng, skill sẽ hiển thị cho bạn các quy tắc phân quyền được đề xuất cho công cụ AI của bạn. Với những quy tắc này, các công cụ file của agent sẽ không thể đọc được các file key của cửa hàng. Trong Claude Code, hãy thêm các quy tắc vào danh sách `permissions.deny` trong `~/.claude/settings.json`, cho tất cả các dự án của bạn:
+
+- `Read(//**/*.p8)` cho các file Apple key
+- `Read(//**/AuthKey_*)` cho các file App Store Connect API key
+- Đường dẫn đầy đủ đến file JSON service account Google của bạn, ví dụ `Read(~/Downloads/my-project-1a2b3c4d5e6f.json)`. Nếu bạn chưa có file này, hãy dùng `Read(//**/*service-account*.json)` và lưu file key với tên khớp với pattern đó.
+- `Read(//**/app-store-shared-secret*)` cho App Store shared secret. Skill yêu cầu bạn lưu shared secret vào file text có tên `app-store-shared-secret.txt`.
+
+Trong Claude Code, một rule như `Read(**/*.p8)` chỉ khớp với thư mục mà agent đang chạy và các thư mục con của nó. Các tệp quan trọng thường nằm trong thư mục `Downloads`, vì vậy các rule Apple và rule shared secret bắt đầu bằng `//**/`, giúp khớp với tệp ở mọi thư mục. Trong một công cụ AI khác, hãy thêm các rule tương tự vào phần cài đặt quyền của công cụ đó, nếu có.
+
+Bạn tự quyết định có thêm các rule hay không. Một rule deny sẽ chặn các công cụ file của agent và các lệnh shell mà Claude Code nhận diện, chẳng hạn như `cat`. Nó không chặn từng chương trình mà agent có thể chạy trong shell, vì vậy skill chỉ truyền đường dẫn của từng file cho CLI. Khi sandbox của Claude Code được bật, các rule này cũng ngăn lệnh `adapty` trong sandbox đọc file key. Khi đó hãy để agent thực hiện việc ghi key bên ngoài sandbox (tùy vào chế độ permission, Claude Code sẽ hỏi bạn trước), hoặc tự chạy lệnh trong terminal của bạn.
+
+Sau khi Adapty xác minh và lưu một key, skill sẽ đề nghị xóa file key hoặc chuyển nó đến nơi an toàn. Skill chỉ thay đổi file sau khi bạn đồng ý. Bạn chỉ có thể tải file `.p8` từ Apple một lần, và file service account key từ Google cũng chỉ một lần. Nếu bạn xóa file và cần key lại, hãy tạo key mới. Sau khi Adapty lưu shared secret, skill sẽ đề nghị tương tự cho file shared secret. Adapty không kiểm tra App Store Connect API key với Apple, vì vậy skill sẽ đề nghị xử lý file ngay sau khi lưu. Nếu một công cụ khác trong nhóm của bạn, chẳng hạn như fastlane hoặc một CI job, đang dùng chung file key đó, hãy giữ lại file hoặc chuyển nó đến nơi an toàn.
+
+## Cài đặt skill \{#install-the-skill\}
+
+Skill kết nối cửa hàng là một phần của [plugin Adapty](manage-adapty-with-ai).
+
+<AdaptySkillsInstall />
+
+## Cách skill kết nối với App Store \{#how-the-skill-connects-the-app-store\}
+
+1. **Đọc trạng thái kết nối**: Skill cho bạn biết những gì đã được thiết lập cho từng cửa hàng. Trạng thái không có thứ tự ưu tiên: skill sẽ lấy bước còn thiếu tiếp theo theo thứ tự của chính nó, tức là thứ tự của danh sách này, và đọc lại trạng thái sau mỗi lần ghi.
+2. **Đặt bundle ID và Apple App ID**: Bạn sao chép chúng từ **General** > **App Information** của ứng dụng trong App Store Connect.
+3. **Ghi In-App Purchase key**: Skill hướng dẫn bạn các bước tạo key trong App Store Connect, tại **Users and Access** > **Integrations** > **In-App Purchase**. Bạn cung cấp đường dẫn đến file `.p8`, key ID và issuer ID. Adapty xác minh key với Apple trước khi lưu. Adapty cũng lưu key này làm promotional offers key trong cùng một lần ghi, nên một file key sẽ điền vào cả hai cài đặt. Sau khi ghi, skill cho bạn biết từng cài đặt mà Adapty đã lưu. Khi bạn thay thế In-App Purchase key, promotional offers key đang giữ In-App Purchase key cũ cũng sẽ được cập nhật key mới. Chỉ những promotional offers key riêng biệt có key ID khác mới giữ nguyên: skill sẽ cho bạn biết key ID của chúng. Sau đó skill đề nghị xóa hoặc di chuyển file key.
+4. **Ghi shared secret**: [App-specific shared secret](app-store-connection-configuration#enter-the-app-specific-shared-secret) là bắt buộc. Nó cho phép Adapty xác thực App Store receipts và tạo sản phẩm trong App Store Connect. Bạn tạo hoặc sao chép nó trong App Store Connect, tại **General** > **App Information** > **App-Specific Shared Secret**. Lưu riêng vào một file văn bản có tên `app-store-shared-secret.txt` và cung cấp đường dẫn cho agent. Sau đó skill đề nghị xóa hoặc di chuyển file.
+5. **Cung cấp URL thông báo**: Trong App Store Connect, bạn đặt URL này làm **Production Server URL** và **Sandbox Server URL** của [App Store Server Notifications](enable-app-store-server-notifications), với thông báo **Version 2**. Không có lệnh nào ghi vào App Store Connect, nên chỉ bạn mới có thể thiết lập điều này. Nếu một server khác đang nhận những thông báo này, hãy [thiết lập chuyển tiếp đến server đó](enable-app-store-server-notifications#raw-events-forwarding) trước khi thay thế URL của nó.
+6. **Gửi thông báo kiểm tra**: Skill đọc kết quả cho đến khi Adapty nhận được thông báo kiểm tra. Khi không nhận được thông báo, skill cho bạn biết nguyên nhân, ví dụ Production Server URL không phải là URL của Adapty.
+7. **Ghi App Store Connect API key**: [App Store Connect API key](app-store-connect-api-key) là bước cuối cùng. Adapty lưu nó như trên dashboard, không kiểm tra với Apple, nên một key sai chỉ hiển thị khi Adapty sử dụng nó. Hãy so sánh key ID và issuer ID với App Store Connect trước khi bạn phê duyệt lần ghi. Nó cho phép Adapty đẩy sản phẩm lên App Store Connect, đọc giá và hiển thị các gói trong Retention Messaging. Đây là key khác với In-App Purchase key.
+
+Khóa ưu đãi dùng để ký các ưu đãi. Bước 3 đã điền khóa In-App Purchase vào đó, vì vậy skill chỉ ghi khóa khác ở đây khi bạn yêu cầu.
+
+Thông báo kiểm tra chỉ xác minh Production Server URL. Để xác minh Sandbox Server URL, hãy kiểm tra trong App Store Connect, hoặc thực hiện một giao dịch mua sandbox và xem nó xuất hiện trong Adapty.
+
+## Skill kết nối với Google Play thế nào \{#how-the-skill-connects-google-play\}
+
+1. **Đặt tên package**: Đây là `applicationId` trong file Gradle của app, hoặc tên hiển thị trong Play Console.
+2. **Hướng dẫn các bước trên Google Cloud**: Bật **Google Play Android Developer API**, **Google Play Developer Reporting API** và **Cloud Pub/Sub API**. Tạo service account với vai trò **Pub/Sub Admin** và tạo JSON key. Adapty dùng vai trò này để tạo topic cho Play Console và push subscription của nó trong project của bạn.
+3. **Hướng dẫn các bước trên Play Console**: Mời service account bằng email của nó, và cấp cho nó [các quyền mà Adapty cần](grant-permissions-to-service-account) cho app. Google có thể mất đến một ngày để áp dụng quyền mới, nên việc xác thực giao dịch có thể thất bại trong tối đa một ngày sau khi mời. Để bỏ qua thời gian chờ, xem [Kích hoạt tài khoản ngay lập tức](create-service-account-key-file#activate-the-account-immediately).
+4. **Ghi key**: Bạn cung cấp đường dẫn đến file JSON key. Adapty xác minh key với Google và lưu lại, sau đó tạo topic và push subscription của nó trong project của key, giống như dashboard làm. Trạng thái hiển thị cho biết topic đã được tạo chưa. Sau đó skill sẽ đề nghị xóa hoặc di chuyển file key.
+5. **Cung cấp topic**: Trong Play Console, dán topic vào **Real-time developer notifications** > **Topic name** trong mục **Monetize with Play** > **Monetization setup**, và bật thông báo. Khi Play Console đã có topic khác, skill sẽ thông báo rằng topic của Adapty sẽ thay thế topic đó, và chờ bạn xác nhận. Một server đang đọc topic của bạn khi đó sẽ không nhận được thông báo nào nữa. Để giữ lại topic của bạn, hãy [thêm subscription cho Adapty app vào đó](enable-real-time-developer-notifications-rtdn#send-notifications-to-two-adapty-apps).
+6. **Gửi thông báo test**: Skill đọc kết quả cho đến khi Adapty nhận được tin nhắn test.
+
+Adapty gửi tin nhắn kiểm tra Google Play, không phải Google Play. Vì vậy, nhận được tin nhắn kiểm tra chứng minh rằng các tin nhắn từ topic đã đến được Adapty, nhưng không xác nhận cài đặt topic trong Play Console. Để kiểm tra cài đặt đó, skill yêu cầu bạn nhấp vào **Send test notification** trong phần **Real-time developer notifications** ở Play Console.
+
+## Những gì skill hỏi trước mỗi thay đổi \{#what-the-skill-asks-before-each-change\}
+
+Chỉ câu trả lời của bạn cho câu hỏi của skill mới có giá trị. Nếu bạn trả lời không, skill sẽ không thay đổi gì. Các thao tác đọc, xác minh key và thông báo kiểm tra không cần phê duyệt.
+
+| Thay đổi | Skill sẽ thông báo cho bạn |
+|---|---|
+| Ghi một key | Cửa hàng, cài đặt, tên file (không phải nội dung), key ID và issuer ID, cùng với thay đổi mà key đó mang lại. Ví dụ: từ bây giờ, Adapty sẽ xác thực các giao dịch mua App Store của ứng dụng bằng key này. |
+| Thay thế một key đã lưu | Rằng cài đặt đã được thiết lập, kèm ID của key đang lưu, và key đó không thể khôi phục lại. Một key sai sẽ làm ngừng xác thực giao dịch mua cho toàn bộ người dùng của ứng dụng. Một Google key từ dự án Google Cloud khác cũng sẽ tạo cho ứng dụng một topic mới, vì vậy bạn cần dán topic mới vào Play Console. Việc thay thế cần được phê duyệt riêng. |
+| Đặt bundle ID hoặc Apple App ID | Giá trị hiện tại và giá trị mới |
+| Tạo lại Google topic | Ứng dụng và dự án của Google key đang lưu |
+| Xóa hoặc di chuyển một file key | Tên file và, đối với trường hợp di chuyển, vị trí mới. Nếu chưa có sự đồng ý của bạn, file sẽ không thay đổi. |
+
+Trong một lần chạy theo lịch hoặc trong một script, không có ai để trả lời, skill chỉ đọc. Nếu cần thay đổi, skill sẽ báo cáo nội dung thay đổi đó làm gì và lệnh để bạn chạy.
+
+## Khi kết nối cửa hàng không hoạt động
+
+- **Thiếu bundle ID**: Adapty không thể xác minh khóa In-App Purchase hoặc khóa Google nếu không có bundle ID của cửa hàng đó. Skill sẽ thiết lập bundle ID trước.
+- **Apple hoặc Google từ chối khóa**: Với khóa Apple, key ID hoặc issuer ID bị sai, khóa đã bị thu hồi, hoặc khóa thuộc về tài khoản khác. Hãy so sánh các ID với App Store Connect. Với khóa Google, file không phải là JSON key của service account, hoặc khóa hay service account đã bị xóa hoặc vô hiệu hóa trong Google Cloud. Khóa mới đồng nghĩa với một file mới.
+- **File hoặc ID có định dạng sai**: Thông báo lỗi sẽ nêu rõ trường bị lỗi.
+- **Service account không thể tạo topic**: Adapty lưu khóa, và trạng thái hiển thị rằng topic chưa được tạo. Hãy cấp cho service account vai trò **Pub/Sub Admin** và bật **Cloud Pub/Sub API**, sau đó yêu cầu skill tạo lại topic.
+- **Apple hoặc Google không phản hồi**: Adapty không lưu gì cả. Skill sẽ thử lại một lần sau đó.
+- **Một bước yêu cầu thay đổi vai trò hoặc chính sách**: Khi console yêu cầu một vai trò mà bạn không có, chính sách của tổ chức chặn một bước nào đó (ví dụ: tạo khóa service account), hoặc console yêu cầu xác thực hai yếu tố, skill sẽ dừng lại. Skill sẽ nêu rõ ai có thể thực hiện bước đó và chờ đợi.
+- **Adapty từ chối mọi thay đổi**: Tài khoản Adapty của bạn có thể xem ứng dụng nhưng không có quyền chỉnh sửa trong công ty của nó. Hãy liên hệ với chủ sở hữu hoặc admin của công ty để được cấp quyền chỉnh sửa.
+
+## Kết hợp với các skill khác \{#with-other-skills\}
+
+- **Tích hợp Adapty SDK**: [adapty-integration skill](adapty-sdk-integration-skill) giúp thiết lập sản phẩm trên các cửa hàng và mã SDK.
+- **Kiểm tra giao dịch mua**: Khi cả hai cửa hàng đã kết nối, bước tiếp theo là mua hàng trong sandbox. Skill kiểm tra giao dịch mua sẽ hướng dẫn bạn thực hiện.
+- **Refund Saver và Retention Messaging**: Cả hai đều cần kết nối cửa hàng trước. Xem [Agent skill for Refund Saver](refund-saver-skill) và [Giữ chân người đăng ký hủy gói](retention-messaging-skill).
+
+## Giới hạn \{#limits\}
+
+- **Cần có shell**: Skill chỉ ghi key thông qua [Adapty CLI](developer-cli-stores), công cụ này đọc key từ đường dẫn file. Trong các giao diện chat mà file chỉ được gửi dưới dạng đính kèm, chẳng hạn như claude.ai, skill sẽ không yêu cầu file key. Thay vào đó, nó cung cấp cho bạn lệnh `adapty stores` để chạy trong terminal, hoặc hướng dẫn các bước thực hiện trên dashboard.
+- **Không thay đổi console**: Skill không đăng nhập vào App Store Connect, Google Cloud, hay Play Console thay bạn, và không thay đổi bất kỳ role, quyền, hay chính sách tổ chức nào ở đó. Bạn tự thiết lập notification URL và topic trong các console đó.
+- **Không đọc nội dung key**: Skill không mở file key, kể cả để kiểm tra.
+- **Không dùng MCP**: Skill không kết nối các cửa hàng thông qua Adapty MCP server.
+
+Để tự chạy các lệnh mà không dùng skill, xem [Lệnh kết nối cửa hàng](developer-cli-stores).

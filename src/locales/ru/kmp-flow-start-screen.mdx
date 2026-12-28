@@ -1,0 +1,139 @@
+---
+title: "Открытие флоу с конкретного экрана в Kotlin Multiplatform SDK"
+description: "Откройте флоу с любого именованного экрана или верните пользователей к экрану, где они остановились в онбординге, с помощью Kotlin Multiplatform SDK Adapty."
+metadataTitle: "Открытие флоу с конкретного экрана | Kotlin Multiplatform SDK | Документация Adapty"
+---
+
+Ваше приложение может [открыть флоу на любом экране](flow-start-screen), а не только на первом. Например, приложение может сразу переводить пользователей на экран с тарифами при нажатии на баннер апгрейда или возвращать их к экрану, на котором они прервали онбординг. Приложение передаёт название экрана в SDK Adapty при создании представления флоу.
+
+## Перед началом работы \{#before-you-start\}
+
+Используйте **Adapty Kotlin Multiplatform SDK версии 4.8.0 или выше**. Более ранние версии открывают каждый флоу с первого экрана.
+
+1. [Дайте каждому экрану, который открывает ваше приложение, понятное название](flow-start-screen#name-the-screens), например `Plans`. Используйте одно и то же название во всех флоу и вариантах A/B-теста этого плейсмента.
+2. Чтобы возобновить онбординг, в **Flow settings** [включите **Send screen shown events**](flow-start-screen#turn-on-send-screen-shown-events). Пропустите этот шаг, если ваше приложение всегда открывает пользователей сразу на конкретном экране.
+3. [Опубликуйте новую версию](builder-save-publish#publish-a-flow) флоу. Версии флоу, опубликованные до того, как Adapty добавил эту функцию, открываются с первого экрана и не отправляют названия экранов.
+
+## Сохраняйте последний экран, который видел пользователь \{#save-the-last-screen-each-user-saw\}
+
+Чтобы сразу открывать нужный экран, например экран с тарифными планами, [передайте его имя в SDK](#pass-the-screen-name-to-the-sdk). Чтобы возобновить онбординг, сохраняйте имя последнего экрана, который видел пользователь, и обновляйте его каждый раз, когда появляется новый экран.
+
+Если включён параметр **Send screen shown events**, приложение получает [кастомное действие](kmp-handle-paywall-actions#handle-custom-actions) `adapty_screen_shown` каждый раз, когда появляется экран, — без нажатия. Единственный аргумент этого действия, `screen_name`, содержит название экрана в виде строки. Обрабатывайте это действие до остальных кастомных действий, чтобы код, написанный для нажатий кнопок, не выполнялся при каждом показе экрана. Сохраняйте аргумент `screen_name` этого действия, а не `instanceId` из [события `flow_screen_showed`](kmp-flow-screen-views). `instanceId` — это идентификатор экрана, и флоу не может открыть экран по его идентификатору.
+
+В примерах `screenKey` формирует строку для каждой комбинации пользователя, флоу и варианта A/B-теста: каждый вариант может называть свои экраны по-разному. Ваш observer событий флоу обрабатывает все флоу, поэтому сделайте `screenKey` функцией и используйте один и тот же ключ для сохранения и чтения имени:
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+fun screenKey(placementId: String, variationId: String) =
+    "lastScreen.$userId.$placementId.$variationId" // userId: your app's user ID
+```
+
+Добавьте этот код в `flowViewDidPerformAction` вашего [наблюдателя событий флоу](kmp-handle-paywall-actions#set-up-the-adaptyuiflowseventsobserver). Для остальных действий вызывайте `super.flowViewDidPerformAction`: реализация по умолчанию закрывает флоу и открывает URL-адреса. Наблюдатель также получает действия флоу в `AdaptyUIFlowPlatformView` и в представлениях из `createNativeFlowView`. Не дублируйте этот код в `onDidPerformAction` или в наблюдателе, который вы передаёте в `createNativeFlowView`.
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+
+class MyAdaptyUIFlowsEventsObserver : AdaptyUIFlowsEventsObserver {
+    override fun flowViewDidPerformAction(view: AdaptyUIFlowView, action: AdaptyUIAction) {
+        if (action is AdaptyUIAction.CustomAction && action.action == "adapty_screen_shown") {
+            val screenName = action.arguments?.get("screen_name") as? String
+            if (screenName != null) {
+                saveScreenName(screenKey(view.placementId, view.variationId), screenName) // your function
+            }
+            return
+        }
+        // handle your other custom actions
+        super.flowViewDidPerformAction(view, action) // closes the flow and opens URLs
+    }
+}
+```
+
+Когда пользователь завершает онбординг, удалите сохранённое имя экрана. Если ваше приложение откроет флоу повторно, оно начнётся с первого экрана. Например, удаляйте имя после успешной покупки или когда приложение отмечает онбординг как завершённый после закрытия флоу: `removeScreenName(screenKey(flow.placement.id, flow.variationId)) // your function`. Не удаляйте его в обработчике `flow_screen_showed`: флоу отправляет `adapty_screen_shown` сразу после этого события, и ваш обработчик снова сохранит имя.
+
+## Передайте название экрана в SDK \{#pass-the-screen-name-to-the-sdk\}
+
+[Получите флоу](kmp-get-pb-paywalls#fetch-flowpaywall). Затем передайте флоу в `AdaptyUI.createFlowView` или `AdaptyUIFlowPlatformView`, указав название экрана в параметре `startPayload`. Чтобы встроить флоу без Compose Multiplatform, передайте флоу и `startPayload` в [`createNativeFlowView`](kmp-present-paywalls#without-compose-multiplatform).
+
+### Переход пользователя сразу к нужному экрану \{#take-users-straight-to-a-specific-screen\}
+
+Чтобы открыть экран `Plans`, передайте `startPayload` как `mapOf("screen_name" to "Plans")` в Kotlin или `["screen_name": "Plans"]` в Swift. Замените `Plans` на [название экрана из Flow & Paywall Builder](flow-start-screen#copy-a-screen-name).
+
+### Возобновление онбординга \{#resume-onboarding\}
+
+Прежде чем создавать представление флоу, считайте сохранённое имя экрана с помощью `screenKey` из обработчика действий. Передайте его как `screen_name` в `startPayload`. Если сохранённого имени в приложении нет, флоу откроется с первого экрана.
+
+<Tabs>
+<TabItem value="standalone" label="Modal presentation" default>
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+
+viewModelScope.launch {
+    val savedScreenName = loadScreenName(screenKey(flow.placement.id, flow.variationId)) // your function
+
+    AdaptyUI.createFlowView(
+        flow = flow,
+        preferredLocales = getDeviceLanguages(), // your function, e.g. listOf("pt-BR", "en")
+        startPayload = savedScreenName?.let { mapOf("screen_name" to it) },
+    ).onSuccess { view ->
+        view.present()
+    }.onError { error ->
+        // handle the error
+    }
+}
+```
+
+Флоу читает `startPayload` при создании view. View, который вы [сохраняете для повторного использования](kmp-present-paywalls#keep-a-closed-flow-for-later), открывается на том экране, где пользователь его закрыл. Чтобы открыть флоу на другом экране, создайте новый view.
+
+</TabItem>
+<TabItem value="embedded" label="Embedded in a Compose layout">
+
+Вызывайте `AdaptyUIFlowPlatformView` только после того, как приложение прочитало сохранённое имя. Читайте имя каждый раз при открытии флоу: когда `startPayload` меняется, SDK создаёт новый view, и флоу запускается заново.
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+
+@Composable
+fun OnboardingFlow(flow: AdaptyFlow) {
+    var isNameLoaded by remember(flow) { mutableStateOf(false) }
+    var savedScreenName by remember(flow) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(flow) {
+        savedScreenName = loadScreenName(screenKey(flow.placement.id, flow.variationId)) // your function
+        isNameLoaded = true
+    }
+
+    if (isNameLoaded) {
+        AdaptyUIFlowPlatformView(
+            flow = flow, // the flow object that you fetched
+            preferredLocales = getDeviceLanguages(), // your function, e.g. listOf("pt-BR", "en")
+            modifier = Modifier.fillMaxSize(),
+            startPayload = savedScreenName?.let { mapOf("screen_name" to it) },
+        )
+    } else {
+        // show your loading view
+    }
+}
+```
+
+Чтобы закрыть флоу, прекратите вызывать `AdaptyUIFlowPlatformView`, как описано в разделе [Встроить в Compose-лейаут](kmp-present-paywalls#embed-in-a-compose-layout).
+
+</TabItem>
+</Tabs>
+
+### Установка переменных при открытии флоу \{#set-variables-when-the-flow-opens\}
+
+Когда пользователи возобновляют онбординг, флоу не восстанавливает кастомные переменные или ответы на вопросы квиза. Чтобы [задать кастомные переменные при открытии флоу](kmp-flow-custom-tags#pass-values-when-the-flow-opens), передайте их имена и значения в поле `variables` внутри `startPayload`.
+
+- Чтобы открыть конкретный экран с этими значениями, укажите `screen_name` вместе с `variables`.
+- Чтобы открыть флоу на первом экране с этими значениями, не указывайте `screen_name`.
+
+## Проверьте стартовый экран \{#verify-the-start-screen\}
+
+<FlowStartScreenFallback />
+
+Откройте флоу с именем экрана. Если оно открывается с первого экрана, убедитесь в следующем:
+
+- Имя в вашем приложении точно совпадает с именем в билдере. Скопируйте его с помощью **Copy name**.
+- После присвоения имени экрану вы опубликовали новую версию флоу.
+- Флоу или вариант A/B-теста, который видит пользователь, содержит экран с этим именем.
+
+При включённой опции **Send screen shown events** первое действие `adapty_screen_shown` после открытия флоу содержит имя экрана, на котором флоу было открыто. Чтобы поймать имя, которого нет ни у одного экрана, сравните его с именем, которое передало ваше приложение, и зафиксируйте расхождение.
+
+Когда флоу открывается с более позднего экрана, предшествующие экраны не отображаются и их действия не выполняются. Посещения, начинающиеся с более позднего экрана, не учитываются в просмотрах флоу в [метриках флоу](flow-start-screen#how-flow-metrics-count-these-visits). Перед релизом приложения ознакомьтесь с тем, [что меняется, когда флоу открывается с более позднего экрана](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen), — особенно если более поздние экраны используют ответы или переменные с предыдущих экранов.

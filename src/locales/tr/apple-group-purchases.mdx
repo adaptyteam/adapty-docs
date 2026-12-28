@@ -1,0 +1,43 @@
+---
+title: "Apple Grup Satın Almaları"
+description: "Apple Grup Satın Almalarını yapılandırın, her grup üyesi için erişimi takip edin ve alıcı koltuk eklediğinde veya Apple kısmi iade yaptığında App Store abonelik gelirini mutabık kılın."
+metadataTitle: "Apple Grup Satın Almaları ve koltuk iadeleri | Adapty Dokümanları"
+---
+
+[Apple Grup Satın Almaları](https://developer.apple.com/news/scale-subscriptions-with-group-purchases/) ile tek bir alıcı, otomatik yenilenen bir abonelik için birden fazla koltuk ücreti öder. Adapty, geliri alıcının profiline kaydeder. Adapty, [access level](access-level) özelliğini her üyenin profilinde ayrı ayrı takip eder.
+
+## Grup Satın Almalarını Ayarlayın \{#set-up-group-purchases\}
+
+Adapty'nin Grup Satın Almaları için ayrı bir ayarı yoktur. Koltukları satmak ve Adapty'de takip etmek için:
+
+1. App Store Connect'te aboneliğinizi açın. [**Satın Alma Seçenekleri**](https://developer.apple.com/help/app-store-connect/manage-subscriptions/manage-purchase-options-for-auto-renewable-subscriptions) bölümünde **Edit** seçeneğine tıklayın ve **Yes, allow multiseat purchases** seçeneğinin işaretli olduğundan emin olun. Apple bu seçeneği varsayılan olarak Family Sharing kullanan mevcut abonelikler ve StoreKit 2 kullanmayan uygulamalar için kapalı bırakır.
+2. App Store Connect'te uygulamanız için [Apple tarafından barındırılan davetler](https://developer.apple.com/documentation/storekit/supporting-multiseat-purchases-in-your-app) seçeneğini belirleyin. Adapty, üyelere erişimi yalnızca bu seçenekle otomatik olarak verir.
+3. Uygulamanızda StoreKit'in `purchase(options:)` metodunu [`seats(_:)`](https://developer.apple.com/documentation/storekit/product/purchaseoption/seats(_:)) seçeneğiyle çağırın. Bu seçenek Xcode 27.3 veya sonrasını gerektirir. Bir flow ya da Adapty SDK'sının `makePurchase` metodu aracılığıyla gerçekleştirilen satın alımlar her zaman bir koltuk içerir.
+4. Observer mode kullanmasanız bile [`reportTransaction`](report-transactions-observer-mode) ile işlemi Adapty'ye iletin.
+5. Adapty'de [App Store sunucu bildirimlerini etkinleştirin](enable-app-store-server-notifications). Adapty bunları eklenen koltukları ve iadeleri kaydetmek için kullanır.
+
+Davetleri [kendiniz barındırıyorsanız](https://developer.apple.com/documentation/storekit/hosting-group-invitations-in-your-app), üyeler bir App Store işlemi almaz. Her üyeye erişim sağlamak için sunucunuzdan [onlara bir access level verin](api-adapty/operations/grantAccessLevel).
+
+## Her üyenin erişimini takip edin \{#track-each-members-access\}
+
+[Apple tarafından barındırılan davetler](https://developer.apple.com/documentation/storekit/supporting-multiseat-purchases-in-your-app) sayesinde Apple, her üyeye daveti kabul ettiklerinde ayrı bir işlem atar. Adapty, başka bir satış kaydı oluşturmadan üyeye erişim hakkı tanır.
+
+Örneğin, bir alıcı her biri 49,99 dolar olan üç koltuk satın alır. Alıcı bir koltuğu kendisi kullanır ve iki takım arkadaşını davet eder. Adapty, yalnızca bir takım arkadaşı daveti kabul etse bile alıcının profiline 149,97 dolar kaydeder.
+
+Sunucunuzda erişimi takip etmek için webhook ayarlarınızda [**Access level updated**](webhook-event-types-and-fields#for-access-level-updated-event) seçeneğini etkinleştirin. `is_active` alanını içeren [standart Adapty formatını veya özel bir şablon](set-up-webhook-integration#choose-the-request-body-format) kullanın. RevenueCat ön ayarı bu olayı atlar.
+
+Her üyenin olayındaki `is_active` alanını okuyarak erişimlerinin olup olmadığını kontrol edin. Adapty, atanmış bir koltuk için **Subscription started** veya **Subscription renewed** olaylarını göndermez.
+
+Alıcı bir üyeyi kaldırırsa, o koltuktan erişim hemen sona erer. Üyenin **Access level updated** eventi, `is_refund` değerini `false` olarak bildirir. Alıcı, ek ücret ödemeden o koltuğu kullanması için başka birini davet edebilir. Yeni üye, daveti kabul ettiğinde erişim kazanır.
+
+## Koltuk ücretlerini ve iadeleri mutabık kılma \{#reconcile-seat-charges-and-refunds\}
+
+| Değişiklik | Adapty'nin kaydettiği |
+| --- | --- |
+| Alıcı, ücretli bir dönem içinde koltuk ekler. | Orantılı ücret, mevcut dönemin gelirini artırır. Yenileme tarihi aynı kalır. Adapty, ekstra koltuklar için **Subscription renewed** eventi göndermez. |
+| Apple, alıcının dönem başında ödediği bir koltuğu iade eder. | Alıcının profilinde bir [**Subscription refunded**](events#subscription_refunded) eventi, iade edilen tutarı negatif değer olarak kaydeder. Kalan koltuklar aktif kalır. |
+| Apple, alıcının dönem içinde eklediği bir koltuğu iade eder. | Adapty, ayrı bir iade eventi oluşturmadan o dönemin gelirini azaltır. |
+
+Örneğin, Apple orijinal üç koltuğun birini iade ederse, iade etkinliği −$49,99 olarak kaydedilir. Kalan iki koltuğun toplam maliyeti $99,98'dir.
+
+İlk satın alma veya yenileme için gönderilen webhook etkinliği, alıcının dönem başında ödediği tutarı saklar. Alıcı koltuk eklerse, Adapty analizlerindeki toplam tutar, webhook etkinliklerinin toplamından farklı olabilir.

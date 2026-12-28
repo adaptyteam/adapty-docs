@@ -15,33 +15,35 @@ Una vez que el soporte importa el `apple_original_transaction_id` o el `google_p
 :::
 
 :::warning
-Si un webhook u otra integración otorga recompensas (por ejemplo, moneda virtual) en un evento de suscripción, activa **Exclude Historical Events** para esa integración en los [ajustes de integración](configuration) antes de iniciar la importación. Sin esto, las compras históricas importadas vuelven a disparar eventos de integración, y un webhook que otorga recompensas concede la recompensa por segunda vez para una compra que el usuario ya tiene. Consulta [Migrar integraciones a Adapty](migrate-integrations-to-adapty#exclude-historical-events).
+Si un webhook u otra integración otorga recompensas (por ejemplo, moneda virtual) al producirse un evento de suscripción, activa la casilla **Skip events from before the SDK was installed** en esa integración dentro de los [ajustes de integración](configuration) antes de iniciar la importación. Sin esto, las compras históricas importadas vuelven a disparar eventos de integración, y un webhook que otorga recompensas concede la recompensa por segunda vez para una compra que el usuario ya tiene. Consulta [Migrar integraciones a Adapty](migrate-integrations-to-adapty#exclude-historical-events).
 :::
 
 Para importar datos a Adapty:
 
-1. Exporta tus transacciones a un archivo CSV (deben proporcionarse archivos separados para iOS, Android y Stripe). Consulta la [sección de formato de archivo de importación](importing-historical-data-to-adapty#import-file-format) a continuación para conocer los requisitos detallados.
+1. Exporta tus transacciones a un archivo CSV (deben proporcionarse archivos separados para iOS, Android y Stripe). Consulta la [sección Formato del archivo de importación](importing-historical-data-to-adapty#import-file-format) a continuación para conocer los requisitos detallados.
 2. Si algún archivo supera 1 GB, prepara una muestra de datos con aproximadamente 100 líneas.
 3. Sube todos los archivos a Google Drive (puedes comprimirlos, pero mantenlos separados).
-4. Para las transacciones de iOS, asegúrate de que la sección **In-app purchase API** en los [**App settings**](https://app.adapty.io/settings/ios-sdk) esté completada con el **Issuer ID**, el **Key ID** y la **Private key** (archivo .P8), incluso si usas StoreKit 1. Consulta [Añadir la clave de compra in-app a Adapty](generate-in-app-purchase-key) para obtener instrucciones detalladas.
-5. Comparte los enlaces con nuestro equipo por [correo electrónico](mailto:support@adapty.io) o a través del chat en línea en el Adapty Dashboard.
+4. Para las transacciones de iOS, asegúrate de que la tarjeta **In-app purchase API key (StoreKit 2)** en [**App settings** > **App Store**](https://app.adapty.io/settings/ios-sdk) tenga el **Issuer ID**, el **Key ID** y la **Private key (.p8)**, aunque uses StoreKit 1. Consulta [Añadir la clave de compra in-app a Adapty](generate-in-app-purchase-key) para ver las instrucciones detalladas.
+5. Comparte los enlaces con nuestro equipo por [correo electrónico](mailto:support@adapty.io). Si el menú de tu cuenta en el Adapty Dashboard tiene **Chat**, puedes compartirlos allí en su lugar.
 
 No te preocupes, importar datos históricos no creará duplicados, aunque esos datos se superpongan con entradas ya existentes en Adapty.
 
 ## Limitaciones conocidas para Android \{#known-limitations-for-android\}
 
 1. Solo se restaurarán las suscripciones activas; las transacciones expiradas no se restaurarán.
-2. Solo se restaurarán las renovaciones más recientes de una suscripción; no se restaurará toda la cadena de compras.
-3. Si el precio del producto ha cambiado desde la compra, se utilizará el precio actual, lo que puede dar lugar a precios incorrectos.
+2. Solo se restaurará la última renovación de una suscripción; no se restaurará toda la cadena de compras.
+3. Para las compras de productos de un solo uso y los [planes prepago](https://developer.android.com/google/play/billing/subscriptions#prepaid-plans), Adapty utiliza el precio actual de Google Play, aunque el usuario haya pagado uno diferente.
 
 :::note
-Si tienes un gran volumen de transacciones de Android, es posible que necesites [solicitar un aumento de cuota de la Google Play Developer API](google-play-quota-increase) antes de comenzar la importación para evitar superar el límite predeterminado de la API.
+Si tienes un gran volumen de transacciones de Android, puede que necesites [solicitar un aumento de cuota de la API de Google Play Developer](google-play-quota-increase) antes de comenzar la importación para evitar superar el límite predeterminado de la API.
 :::
 
 ## Formato del archivo de importación \{#import-file-format\}
 
 :::tip
-Si estás migrando desde RevenueCat, puedes enviar el archivo de exportación de RevenueCat directamente, sin necesidad de convertirlo. Consulta la [documentación de RevenueCat](https://www.revenuecat.com/docs/integrations/scheduled-data-exports) para obtener instrucciones de exportación.
+Si estás migrando desde RevenueCat, puedes enviar el archivo de exportación de RevenueCat directamente para las transacciones de App Store, sin necesidad de conversión. Consulta la [documentación de RevenueCat](https://www.revenuecat.com/docs/integrations/scheduled-data-exports) para obtener instrucciones de exportación.
+
+Una exportación de RevenueCat no incluye tokens de compra de Google Play, por lo que Adapty no puede importar transacciones de Google Play desde ella. Para Google Play, prepara un archivo con el formato que se muestra a continuación, con un `google_purchase_token` por cada transacción. Para importar el historial completo de Google Play, impórtalo [con una exportación Cloud de RevenueCat](migration-from-revenuecat#with-a-revenuecat-cloud-export).
 :::
 
 Prepara tus datos en uno o varios archivos que cumplan las siguientes reglas:
@@ -114,6 +116,17 @@ Sin estos campos, Adapty no podrá obtener las transacciones.
 
 Para unas analíticas de cohorte precisas, especifica `created_at`. Si no se proporciona, asumiremos que la fecha de instalación coincide con la fecha de la primera compra.
 
+### Importar en perfiles existentes \{#importing-into-existing-profiles\}
+
+Si tu app ya tiene perfiles en Adapty, por ejemplo porque usa el SDK en [modo Observer](observer-vs-full-mode), la importación actualiza esos perfiles. Para controlar qué cambios se aplican en ellos, prepara el archivo de la siguiente manera:
+
+- Pon el customer user ID de cada perfil en `user_id`. Adapty asocia cada fila al perfil con ese customer user ID. Si ningún perfil lo tiene, Adapty crea un perfil nuevo. Una fila con `user_id` en blanco siempre crea un perfil nuevo, por lo que importar el mismo archivo otra vez genera duplicados.
+- Rellena solo las celdas que quieras cambiar y deja el resto en blanco. Adapty omite las celdas en blanco, y una celda rellena reemplaza el valor actual del perfil. La excepción son `country`, `idfa`, `idfv` y `advertising_id`: no reemplazan un valor que el perfil ya tenga.
+- Para reemplazar la fecha de instalación de un perfil, pon la fecha de instalación original en `created_at`, por ejemplo, `2019-12-31 23:59:59-06:00`. Si una compra importada es anterior a esa fecha, Adapty usa la fecha de la compra como fecha de instalación.
+- Para configurar la atribución, rellena tanto `attribution_source` como `attribution_status`. Una fila sin `attribution_status` no establece ninguna atribución. Un perfil que ya tiene atribución la conserva, salvo que el perfil se haya creado menos de 15 minutos antes de la importación.
+
+Los eventos de suscripción que crea la importación aparecen en las exportaciones de [Amazon S3](s3-exports) y [Google Cloud Storage](google-cloud-storage) en el archivo diario del día en que Adapty los procesa, no del día de la transacción original.
+
 ### Importar datos a Adapty \{#import-data-to-adapty\}
 
-Por favor, contáctanos y comparte tus archivos de importación a través de [support@adapty.io](mailto:support@adapty.io) o mediante el chat en línea en el [Adapty Dashboard](https://app.adapty.io/overview).
+Contáctanos y comparte tus archivos de importación a través de [support@adapty.io](mailto:support@adapty.io). Si el menú de tu cuenta en el [Adapty Dashboard](https://app.adapty.io/overview) tiene **Chat**, puedes compartirlos allí directamente.

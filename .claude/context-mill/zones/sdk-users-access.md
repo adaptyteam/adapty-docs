@@ -11,6 +11,21 @@ The "Users & access" category of each platform SDK: identifying a user to Adapty
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| Profiles & Segments > Profiles | released | `profiles-crm` | android-setting-user-attributes, capacitor-setting-user-attributes, flutter-setting-user-attributes, identifying-users (+4) | access-levels, adapty-mail, apple-platform, getting-started (+7) | 10 |
+| App settings > General | released | `general` | kids-mode, kids-mode-android, kids-mode-capacitor, kids-mode-flutter (+3) | ab-tests, ads-manager, agent-tooling, analytics (+12) | 11 |
+| Refund Saver | released | `refund-saver` | capacitor-refund-saver, flutter-refund-saver, ios-refund-saver, kmp-refund-saver (+2) | agent-tooling, apple-platform | 2 |
+| Products > Virtual currency | released | `virtual-currencies` | android-virtual-currency-balance, ios-virtual-currency-balance, kmp-virtual-currency-balance, react-native-virtual-currency-balance (+1) | agent-tooling, products-and-offers | 1 |
+| Profiles & Segments > Segments > {segment} | released | `segments` | identifying-users | subscribers-and-profiles | 0 |
+| Profiles & Segments > Segments > create | released | `segments` | identifying-users | subscribers-and-profiles | 0 |
+
+The dashboard links into this zone's articles 4 times.
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 Refs below were read at `default_ref` as registered in `sources.md` (`origin/master`, except KMP/Unity
@@ -154,10 +169,14 @@ Delta from `scope.md` only.
 | identifying-users | identifying-users | android-identifying-users | react-native-identifying-users | flutter-identifying-users | unity-identifying-users | kmp-identifying-users | capacitor-identifying-users |
 | kids-mode | kids-mode | kids-mode-android | kids-mode-react-native | kids-mode-flutter | kids-mode-unity | kids-mode-kmp | kids-mode-capacitor |
 | listen-subscription-changes |  | android-listen-subscription-changes | react-native-listen-subscription-changes | flutter-listen-subscription-changes | unity-listen-subscription-changes | kmp-listen-subscription-changes | capacitor-listen-subscription-changes |
+| refund-saver | ios-refund-saver |  | react-native-refund-saver | flutter-refund-saver | unity-refund-saver | kmp-refund-saver | capacitor-refund-saver |
 | setting-user-attributes | setting-user-attributes | android-setting-user-attributes | react-native-setting-user-attributes | flutter-setting-user-attributes | unity-setting-user-attributes | kmp-setting-user-attributes | capacitor-setting-user-attributes |
 | store-messages | ios-store-messages | android-store-messages | react-native-store-messages | flutter-store-messages | unity-store-messages |  | capacitor-store-messages |
 | subscription-status | subscription-status |  |  |  |  |  |  |
 | user | ios-user | android-user | react-native-user | flutter-user | unity-user | kmp-user | capacitor-user |
+| virtual-currencies | ios-virtual-currencies | android-virtual-currencies | react-native-virtual-currencies | flutter-virtual-currencies | unity-virtual-currencies | kmp-virtual-currencies | capacitor-virtual-currencies |
+| virtual-currency-balance | ios-virtual-currency-balance | android-virtual-currency-balance | react-native-virtual-currency-balance | flutter-virtual-currency-balance | unity-virtual-currency-balance | kmp-virtual-currency-balance | capacitor-virtual-currency-balance |
+| virtual-currency-top-up | ios-virtual-currency-top-up |  |  |  |  |  |  |
 
 | id | role | audience | sections | sidebars |
 |---|---|---|---|---|
@@ -166,22 +185,34 @@ Delta from `scope.md` only.
 | android-setting-user-attributes | — | dev | 4 | android |
 | android-store-messages | how-to | dev | 3 | android |
 | android-user | entry | dev | 0 | android |
+| android-virtual-currencies | entry | dev | 0 | android |
+| android-virtual-currency-balance | how-to | dev | 5 | android |
 | capacitor-deal-with-att | — | dev | 0 | capacitor |
 | capacitor-identifying-users | — | dev | 6 | capacitor |
 | capacitor-listen-subscription-changes | — | dev | 4 | capacitor |
+| capacitor-refund-saver | how-to | dev | 4 | capacitor |
 | capacitor-setting-user-attributes | — | dev | 4 | capacitor |
 | capacitor-store-messages | how-to | dev | 7 | capacitor |
 | capacitor-user | entry | dev | 0 | capacitor |
+| capacitor-virtual-currencies | entry | dev | 0 | capacitor |
+| capacitor-virtual-currency-balance | how-to | dev | 5 | capacitor |
 | flutter-deal-with-att | — | dev | 0 | flutter |
 | flutter-identifying-users | — | dev | 6 | flutter |
 | flutter-listen-subscription-changes | — | dev | 4 | flutter |
+| flutter-refund-saver | how-to | dev | 4 | flutter |
 | flutter-setting-user-attributes | — | dev | 4 | flutter |
 | flutter-store-messages | how-to | dev | 7 | flutter |
 | flutter-user | entry | dev | 0 | flutter |
+| flutter-virtual-currencies | entry | dev | 0 | flutter |
+| flutter-virtual-currency-balance | how-to | dev | 5 | flutter |
 | identifying-users | — | dev | 5 | ios |
 | ios-deal-with-att | — | dev | 0 | ios |
+| ios-refund-saver | how-to | dev | 4 | ios |
 | ios-store-messages | how-to | dev | 6 | ios |
 | ios-user | entry | dev | 0 | ios |
+| ios-virtual-currencies | entry | dev | 0 | ios |
+| ios-virtual-currency-balance | how-to | dev | 5 | ios |
+| ios-virtual-currency-top-up | how-to | dev | 17 | ios |
 | kids-mode | — | dev | 8 | ios |
 | kids-mode-android | — | dev | 5 | android |
 | kids-mode-capacitor | — | dev | 6 | capacitor |
@@ -192,22 +223,31 @@ Delta from `scope.md` only.
 | kmp-deal-with-att | — | dev | 0 | kmp |
 | kmp-identifying-users | — | dev | 6 | kmp |
 | kmp-listen-subscription-changes | — | dev | 4 | kmp |
+| kmp-refund-saver | how-to | dev | 4 | kmp |
 | kmp-setting-user-attributes | — | dev | 4 | kmp |
 | kmp-user | entry | dev | 0 | kmp |
+| kmp-virtual-currencies | entry | dev | 0 | kmp |
+| kmp-virtual-currency-balance | how-to | dev | 5 | kmp |
 | react-native-deal-with-att | — | dev | 0 | react-native |
 | react-native-identifying-users | — | dev | 6 | react-native |
 | react-native-listen-subscription-changes | — | dev | 4 | react-native |
+| react-native-refund-saver | how-to | dev | 4 | react-native |
 | react-native-setting-user-attributes | — | dev | 4 | react-native |
 | react-native-store-messages | how-to | dev | 6 | react-native |
 | react-native-user | entry | dev | 0 | react-native |
+| react-native-virtual-currencies | entry | dev | 0 | react-native |
+| react-native-virtual-currency-balance | how-to | dev | 5 | react-native |
 | setting-user-attributes | — | dev | 4 | ios |
 | subscription-status | — | dev | 4 | ios |
 | unity-deal-with-att | — | dev | 0 | unity |
 | unity-identifying-users | — | dev | 6 | unity |
 | unity-listen-subscription-changes | — | dev | 4 | unity |
+| unity-refund-saver | how-to | dev | 4 | unity |
 | unity-setting-user-attributes | — | dev | 4 | unity |
 | unity-store-messages | how-to | dev | 7 | unity |
 | unity-user | entry | dev | 0 | unity |
+| unity-virtual-currencies | entry | dev | 0 | unity |
+| unity-virtual-currency-balance | how-to | dev | 5 | unity |
 <!-- /mill:auto -->
 ## Reader jobs
 
@@ -217,6 +257,80 @@ Delta from `scope.md` only.
   2026-11-26): after a flow's ATT request, the reference sends the reader here to pass the status to
   Adapty. Renaming or removing `ios-deal-with-att` breaks that link; the other SDKs reach their
   `deal-with-att` page through the platform switcher.
+- **The iOS Refund Saver calls live in two articles (2026-12-14).** `ios-refund-saver` (Users & access)
+  owns the iOS SDK side: consent, preference, `getServerRefundSaverSettings`. `refund-saver` (zone
+  `apple-platform`) keeps its multi-platform tabs for Flutter, React Native, Unity, Capacitor and Kotlin Multiplatform (added 2026-12-23), and links to
+  `ios-refund-saver`. A change to an iOS signature or value list moves both. When another SDK ships a
+  Refund Saver page, it joins the `refund-saver` family here, and its tab in `refund-saver` becomes a
+  link. React Native joined on 2026-12-16 with `react-native-refund-saver` (React Native 4.8.0): its
+  methods work on iOS only, and on Android they resolve without a native call (`getServerRefundSaverSettings`
+  resolves `null`). The `refund-saver` sentences that named iOS alone now name iOS and React Native;
+  Flutter joined them on 2026-12-17. See `rollouts/sdk-48-vc-balances-refund-saver.md`.
+- **Virtual currencies is a top-level iOS category (2026-12-14, product decision).** The category holds
+  `ios-virtual-currencies` (index), `ios-virtual-currency-balance` and `ios-virtual-currency-top-up`.
+  The Dashboard articles `virtual-currencies`, `virtual-currency-balance` and
+  `virtual-currency-quickstart` (zone `products-and-offers`) link to `ios-virtual-currency-balance` and
+  name the platforms that read balances in the SDK, as one parenthetical list of links. When another SDK
+  reads balances, it joins that list in all three articles, and that SDK's sidebar gets the same category.
+  React Native joined on 2026-12-16 (`react-native-virtual-currencies`, `react-native-virtual-currency-balance`;
+  no top-up recipe, so the category has one page). The React Native example listens to `onLatestProfileLoad`
+  and calls `getProfile` once, because the event doesn't replay the latest profile to a new listener.
+- **Android reads balances from SDK 4.8.0 (2026-12-16).** `android-virtual-currencies` (index) and
+  `android-virtual-currency-balance` form a top-level **Virtual currencies** category with one page (no
+  top-up recipe, no Refund Saver page: Android has no Refund Saver SDK methods). The Dashboard
+  articles' link list names Android. The example reads the balance in `setOnProfileUpdatedListener`,
+  which holds one listener (a new call replaces the old one, so the balance and the access levels share
+  it), runs on the main thread, and doesn't replay the latest profile when set, so the article calls
+  `getProfile` once. The SDK fetches the profile every 60 s while the app is in the foreground and at
+  once on return to the foreground; `getProfile` emits to the listener too (Android 4.8 release branch,
+  `LifecycleAwareRequestRunner`, `CacheRepository.saveProfile`, 2026-12-16).
+- **Unity reads balances and Refund Saver settings from SDK 4.8.0 (2026-12-22).**
+  `unity-virtual-currencies` (index, one page), `unity-virtual-currency-balance` and `unity-refund-saver`
+  (Users & access, after `unity-store-messages`) follow the React Native pages. `VirtualCurrencies` is an
+  `IReadOnlyDictionary` that is never null, only empty, and `Available` is a `long`. `Adapty.SetEventListener`
+  holds one `IAdaptyEventListener` (a new call replaces the old one), and an event with no listener set is
+  dropped, not kept, so the example calls `GetProfile` once and reads the balance in the listener that
+  checks access levels. The example implements all four interface methods and completes promoted
+  purchases in `OnReceivePromotedPurchase`, because an empty one drops a purchase. The SDK breaks one
+  thing: `AdaptyRefundPreference` became a sealed class with `RawValue`, so `case` labels and `int` casts
+  stop compiling. That is a `:::note` in `unity-refund-saver`, not a migration guide (rollout canon). A
+  null preference fails with `WrongParam`. On Android the three methods complete without an error and
+  `GetServerRefundSaverSettings` returns `null`. In `refund-saver`, the Unity tab keeps its `3.3.0+`
+  label, and the prorated sentence no longer names an SDK without the value.
+- **Capacitor reads balances and Refund Saver settings from SDK 4.8.0 (2026-12-17).**
+  `capacitor-virtual-currencies` (index, one page), `capacitor-virtual-currency-balance` and
+  `capacitor-refund-saver` mirror the React Native pages: both SDKs take their public API from `jscore`
+  `4.8.0`. The differences are the Capacitor call shapes: options objects
+  (`updateRefundPreference({ refundPreference })`, `updateCollectingRefundDataConsent({ consent })`), and
+  `addListener` returns a promise of a handle and passes `{ profile }`. The native iOS bridge sends events
+  with `retainUntilConsumed: true` and Android doesn't retain them, so the article says the event "might
+  not" deliver the current profile and calls `getProfile` once. `refund-saver` had no Capacitor tab, and
+  every Capacitor release has the consent and preference methods, so it gained a **Capacitor** tab with
+  no version in the label. The Dashboard articles' link lists name Capacitor.
+- **Flutter reads balances and Refund Saver settings from SDK 4.8.0 (2026-12-16).** `flutter-virtual-currencies`
+  (index, one page), `flutter-virtual-currency-balance` and `flutter-refund-saver` mirror the React Native
+  pages. `didUpdateProfileStream` is a broadcast stream with no replay (AdaptySDK-Flutter `feat/sdk-4.8`
+  `lib/src/runtime/adapty_core_state.dart`), so the example calls `getProfile` once. The Refund Saver
+  methods do nothing on Android, and `getServerRefundSaverSettings` returns `null` there
+  (`lib/src/adapty.dart`). The Dashboard articles' link lists name Flutter.
+  Re-checked against tag `4.8.0` on 2026-12-18: all of the above holds. One correction to the
+  `AdaptyRefundPreference` note: "a `switch` needs a `default` case" was wrong for switch expressions,
+  which take `_`, not `default`. A switch statement breaks only when the code relied on it covering every
+  value (for example, each case returns), and `default:` fixes that (`dart analyze`, Dart 3.14, on a copy
+  of the class; CHANGELOG 4.8.0 "A `switch` expression needs `_`"). Combined with the Capacitor PR, the
+  Dashboard link lists run iOS, Android, React Native, Flutter, Capacitor.
+- **Kotlin Multiplatform reads balances and Refund Saver settings from SDK 4.8.0 (2026-12-23).**
+  `kmp-virtual-currencies` (index, one page), `kmp-virtual-currency-balance` and `kmp-refund-saver` mirror the
+  Flutter and Unity pages. `setOnProfileUpdatedListener` holds one listener, runs on the main thread, and drops a
+  profile that arrives with no listener set, so the example calls `getProfile` once. On Android the three Refund
+  Saver methods return an error with `AdaptyErrorCode.DEVELOPER_ERROR` and make no native call
+  (AdaptySDK-KMP `release/4.8.0` `internal/AdaptyImpl.kt`), so the page tells shared code to ignore it.
+  `AdaptyRefundPreference` is a class that replaces the deprecated `AdaptyIosRefundPreference` enum: a `:::note` in
+  `kmp-refund-saver`. `refund-saver` gained two Kotlin Multiplatform tabs with no version in the label, like Capacitor's: the refund methods ship in every KMP release, from the first one (3.6.0). `kmp-user` builds its guide
+  list from the sidebar since this change; it was a hand-written list.
+- **`Adapty.profileUpdates` (iOS 4.8.0) is documented in `subscription-status` and
+  `ios-virtual-currency-balance`, not in the quickstart's `ios-check-subscription-status`**. The
+  quickstart keeps the delegate (2026-12-14).
 
 ## Boundaries
 
@@ -236,7 +350,7 @@ profile) live in `aliases.md` and are deliberately not repeated here.
 | "is the user premium", "unlock paid features", "check access on app launch", "does the user still have a subscription" | iOS: `subscription-status`. Every other platform: `listen-subscription-changes`. The family name differs only on iOS — an iOS ticket searched as "listen subscription changes" finds nothing. |
 | "status is stale", "cached profile out of date", "how often does it sync", "poll or push" | Same pair of articles, cache section. The SDK polls the server about once a minute and the cache can't be read directly, so the answer is always "subscribe to profile updates", not "call `getProfile` in a loop". |
 | "renewal/cancellation never arrives", "access didn't change after the store event" | Same pair — but the actual prerequisite is store-side server notifications (App Store Server Notifications on iOS, RTDN on Android), set up outside the SDK. Both articles state it as a "before you start" step; a ticket that stops at SDK code will keep failing. |
-| "link purchases to my own user ID", "tie a StoreKit/Play transaction to an internal account", "custom auth integration" | `identifying-users`. Covers both shapes: passing the customer user ID at `activate` and calling `identify` later. |
+| "link purchases to my own user ID", "tie a StoreKit/Play transaction to an internal account", "custom auth integration" | `identifying-users`. Covers both shapes: passing the customer user ID at `activate` and calling `identify` later. Added 2026-12-13: the seven `identifying-users` pages say the server-side API can't change the customer user ID of an existing profile, and the seven `*-quickstart-identify` bullets name the condition (a profile with this customer user ID exists if the app identified it before or the server created it through the server-side API). |
 | "user logged in and lost premium", "wrong user's subscription after sign-in", "log a user out" | `identifying-users`. Logout drops to a fresh anonymous profile, and after `identify` the anonymous profile's custom attributes and attribution do **not** migrate — you must resubmit them and re-request paywalls and products. That resubmission requirement is the usual root cause. |
 | "same user on a new device", "subscription didn't carry over", "`subscription_started` missing", "returning users undercounted" | `identifying-users`, cross-device section. Access syncs automatically on `activate`, but a device-derived customer user ID creates a *second* profile that inherits the purchase — it fires **Access level updated**, never `subscription_started`. |
 | "do I need to call restore on launch", "restore on a fresh install" | Also `identifying-users` (cross-device section): no, `activate` already syncs entitlements; the user-facing Restore button is required by App Review. The `restorePurchases` API itself is sdk-flows-manual. |

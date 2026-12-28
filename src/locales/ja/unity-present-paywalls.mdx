@@ -65,7 +65,42 @@ view.Destroy((error) => {
 
 `Destroy()` は、ビューがまだ画面に表示されている場合は先に非表示にしてから破棄します。また、作成したがまだ表示していないビューや、iOS でユーザーが下にスワイプして閉じたページシートビューも解放できます。通常の `Dismiss()` の後に呼び出さないでください。そのビューはすでに解放されており、呼び出しは失敗します。
 
-ユーザーが **Close** ボタンをタップしたときにビューを維持するには、[`Close` アクションハンドラー](unity-handle-paywall-actions#close-flows-and-paywalls)で `destroy: false` を指定して閉じてください。`FlowViewDidPerformAction` メソッドはアプリ内のすべてのフローとペイウォールで実行されるため、再表示する予定のビューのみを保持するには `view.Id` を比較してください。ビューを作成するときにフィールドに保存しておくと、後で比較して再表示できます。
+ユーザーが**Close**ボタンをタップしたときにビューを維持するには、[`Close`アクションハンドラー](unity-handle-paywall-actions#close-flows-and-paywalls)で`destroy: false`を指定して閉じてください。`FlowViewDidPerformAction`メソッドはアプリ内のすべてのフローとペイウォールで実行されるため、`view.Id`を比較して、再表示する予定のビューだけを対象にしてください。ビューを作成するときにフィールドに保存しておくと、後で比較・再表示が可能になります。
+
+<Tabs groupId="unity-sdk-version" queryString>
+<TabItem value="4.6" label="SDK 4.6 以降" default>
+
+```csharp showLineNumbers title="Unity"
+private AdaptyUIFlowView keptView;
+
+void CreateKeptView(AdaptyFlow flow) {
+    var preferredLocales = GetUserLanguages(); // your function, e.g. new[] { "pt-BR", "en" }
+    AdaptyUI.CreateFlowView(flow, preferredLocales, (view, error) => {
+        if (error != null) {
+            // handle the error
+            return;
+        }
+        keptView = view;
+    });
+}
+
+public void FlowViewDidPerformAction(
+    AdaptyUIFlowView view,
+    AdaptyUIUserAction action
+) {
+    switch (action.Type) {
+        case AdaptyUIUserActionType.Close:
+            view.Dismiss(view.Id != keptView?.Id, null);
+            break;
+        default:
+            // handle other events
+            break;
+    }
+}
+```
+
+</TabItem>
+<TabItem value="4.4" label="SDK 4.1–4.4">
 
 ```csharp showLineNumbers title="Unity"
 private AdaptyUIFlowView keptView;
@@ -95,7 +130,10 @@ public void FlowViewDidPerformAction(
 }
 ```
 
-保持した `view` は、フローまたはペイウォールを再表示するときや、`Destroy()` で解放するときに必要です。`keptView.Destroy()` を呼び出したら、`keptView` を `null` に設定してください。そうしないと、上記の比較が解放済みのビューと一致してしまいます。なお、[`FlowViewDidReceiveError`](unity-handling-events#rendering-and-runtime-errors) の呼び出しを含め、`view.Dismiss()` を呼び出すとビューが解放されます。ビューエラーが発生した場合は、`CreateFlowView` で新しいビューを作成してください。
+</TabItem>
+</Tabs>
+
+保持した `view` は手放さないでください。フローやペイウォールを再表示する際や、`Destroy()` で解放する際に必要です。`keptView.Destroy()` を呼び出したら、`keptView` を `null` に設定してください。そうしないと、上の比較が解放済みのビューに一致してしまいます。`view.Dismiss()` の他の呼び出しも、[`FlowViewDidReceiveError`](unity-handling-events#rendering-and-runtime-errors) 内の呼び出しも含め、ビューを解放します。ビューエラーが発生した後は、`CreateFlowView` で新しいビューを作成してください。
 
 ## ダイアログを表示する \{#show-dialog\}
 
@@ -125,9 +163,9 @@ AdaptyUI.ShowDialog(view, dialog, (action, error) => {
 
 フロービューの `SendAppMessage` メソッドは、ディクショナリとしてフローにメッセージを送信します。フローが開いている間にフロー変数の値を設定するために使用します。詳しくは[アプリからフローに値を送信する](flow-app-values)を参照してください。
 
-## iOSの表示スタイルを設定する \{#configure-ios-presentation-style\}
+## iOS のプレゼンテーションスタイルを設定する \{#configure-ios-presentation-style\}
 
-`Present()`メソッドに`iosPresentationStyle`パラメータを渡すことで、iOSでのフローまたはペイウォールの表示スタイルを設定できます。このパラメータには`AdaptyUIIOSPresentationStyle.FullScreen`（デフォルト）または`AdaptyUIIOSPresentationStyle.PageSheet`を指定できます。
+`Present()` メソッドに `iosPresentationStyle` パラメータを渡すことで、iOS でのフローまたはペイウォールの表示スタイルを設定できます。このパラメータには `AdaptyUIIOSPresentationStyle.FullScreen`（デフォルト）または `AdaptyUIIOSPresentationStyle.PageSheet` を指定できます。ページシートはアプリの上にカードとして表示され、下方向のスワイプで閉じることができます。全画面フローは画面全体を覆うため、フロー内のボタンでのみ閉じることができます。
 
 ```csharp showLineNumbers title="Unity"
 view.Present(AdaptyUIIOSPresentationStyle.PageSheet, (error) => {
@@ -135,23 +173,23 @@ view.Present(AdaptyUIIOSPresentationStyle.PageSheet, (error) => {
 });
 ```
 
-ユーザーはページシートを下にスワイプして閉じることができます。`Dismiss()` を呼び出さない場合、ビューはメモリに残ります。再度表示するか、SDK 4.3.0 以降では [`Destroy()`](#keep-the-view-to-present-it-again) で解放できます。
+ユーザーはページシートを下にスワイプして閉じることができます。その場合、`Dismiss()` を呼び出さない限り、ビューはメモリ上に残ります。再度表示するか、SDK 4.3.0 以降では [`Destroy()`](#keep-the-view-to-present-it-again) を呼び出して解放してください。
 
 </SDKv4>
 
 <SDKv3>
 
-ペイウォールビルダーを使ってペイウォールをカスタマイズした場合、ユーザーに表示するためのレンダリングコードをアプリ側で書く必要はありません。このようなペイウォールには、表示する内容と表示方法の両方が含まれています。
+ペイウォールビルダーを使用してペイウォールをカスタマイズした場合、ユーザーに表示するためのレンダリングをモバイルアプリのコードで実装する必要はありません。このようなペイウォールには、表示する内容と表示方法の両方が含まれています。
 
 :::warning
 
-このガイドは**旧ペイウォールビルダー**を対象としており、Adapty SDK 3.3.0 以降が必要です。
+このガイドは**旧ペイウォールビルダー**を対象としており、Adapty SDK 3.3.0以降が必要です。
 
-カスタムペイウォールを表示するには、[カスタムペイウォールを表示する](present-remote-config-paywalls-unity)を参照してください。
+カスタムペイウォールの表示については、[カスタムペイウォールの表示](present-remote-config-paywalls-unity)を参照してください。
 
 :::
 
-ペイウォールを表示するには、[`CreatePaywallView`](unity-get-pb-paywalls#fetch-the-view-configuration-of-paywall-designed-using-paywall-builder) メソッドで作成した `view` に対して `view.Present()` メソッドを使用します。各 `view` は一度しか使用できません。ペイウォールを再度表示する必要がある場合は、`CreatePaywallView` をもう一度呼び出して新しい `view` インスタンスを作成してください。
+ペイウォールを表示するには、[`CreatePaywallView`](unity-get-pb-paywalls#fetch-the-view-configuration-of-paywall-designed-using-paywall-builder) メソッドで作成した `view` に対して `view.Present()` メソッドを呼び出します。各 `view` は一度しか使用できません。ペイウォールを再度表示する必要がある場合は、`CreatePaywallView` をもう一度呼び出して新しい `view` インスタンスを作成してください。
 
 :::warning
 

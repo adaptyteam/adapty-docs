@@ -16,6 +16,19 @@ side, not Android SDK code and not the Adapty Dashboard's own settings.
 
 ## Surfaces
 
+<!-- mill:auto:dashboard -->
+Dashboard pages this zone's articles cover, from the dashboard map in `src/data/dashboard-map/`. Script-owned: `npm run mill` rewrites this block. To look up a label, run `npm run map:find -- <label>`.
+
+| Page | Status | Read docs opens | Articles here | Also documented in | Shots |
+|---|---|---|---|---|---|
+| App settings > Google Play | released | `android-settings` | create-service-account-key-file, enable-real-time-developer-notifications-rtdn, google-play-store-connection-configuration | agent-tooling, app-and-account-settings, getting-started, integrations (+1) | 4 |
+| Onboarding | released | — | enable-real-time-developer-notifications-rtdn, google-play-store-connection-configuration, google-reduced-service-fee | apple-platform, getting-started | 0 |
+| App settings > General | released | `general` | google-reduced-service-fee | ab-tests, ads-manager, agent-tooling, analytics (+12) | 11 |
+
+The dashboard links into this zone's articles 10 times.
+Anchors the dashboard links to. Keep them when you rename a heading: `enable-real-time-developer-notifications-rtdn#the-topic-name-is-missing`.
+<!-- /mill:auto -->
+
 ## Sources of truth
 
 This zone is split by owner, and the split is unusually clean: most sentences here are **Google's**
@@ -155,11 +168,11 @@ most, deliberately — so the exception needs stating rather than assuming.
 |---|---|---|---|---|
 | android-products | — | dev | 5 | tutorial |
 | create-service-account | — | dev | 4 | tutorial |
-| create-service-account-key-file | — | dev | 4 | tutorial |
+| create-service-account-key-file | — | dev | 5 | tutorial |
 | enable-real-time-developer-notifications-rtdn | — | dev | 9 | tutorial |
 | enabling-of-devepoler-api | — | dev | 3 | tutorial |
 | google-platform-resources | entry | dev | 3 | tutorial |
-| google-play-data-safety | — | dev | 7 | tutorial |
+| google-play-data-safety | — | dev | 8 | tutorial |
 | google-play-quota-increase | — | dev | 3 | tutorial |
 | google-play-store-connection-configuration | — | dev | 3 | tutorial |
 | google-reduced-service-fee | — | dev | 7 | tutorial |
@@ -226,7 +239,7 @@ order that `initial-android` and the `What's next` chains agree on: enable the t
 | "paywalls stopped showing on Android after release", "products vanished after we changed the app config" | `google-play-store-connection-configuration`. Changing the package name or key file after shipping Adapty paywalls breaks the integration — the constraint, not the mechanics, is what the ticket needs. |
 | "refunds not reflected", "cancellations/renewals missing in Adapty", "Android events delayed" | `enable-real-time-developer-notifications-rtdn`. The topic name is generated *by Adapty* (App settings → Android SDK) and pasted into Play Console → Monetization setup, not the reverse; Play Console's **Send test notification** is the confirmation step. |
 | "topic name is wrong", "the Pub/Sub field doesn't start with `projects/`" | Same article, **Fixing incorrect format** section. Cause is either a skipped sub-step earlier in the chain or the org policies **Domain restricted contacts** / **Domain restricted sharing** — override both to Allow All, regenerate the field, then set them back to inherit. |
-| "we still need raw Google S2S events", "forward Google notifications to our endpoint" | Also the RTDN article — one easily missed field, **URL for forwarding raw Google events**. |
+| "we still need raw Google S2S events", "forward Google notifications to our endpoint" | Also the RTDN article — one easily missed field, **URL for forwarding raw Google events**. The endpoint gets a copy of every notification, test purchases included, while Adapty still processes it; the request carries no signature (`enable-real-time-developer-notifications-rtdn`, 2026-12-13). |
 | "quota exceeded email from Google", "API rate limited", "large historical import failing" | `google-play-quota-increase`. Default is 3,000 queries/min. RTDN is a hard prerequisite, not advice: Google may reject the request outright if it isn't enabled. The form also needs a Developer Account ID and Cloud project number the ticket won't have. |
 | "revenue doesn't match Play Console", "we're on 15%", "commission looks wrong" | `google-reduced-service-fee`. Membership is a **date range** set in App Settings → General, and since Jan 2022 Google already charges 15% on auto-renewable subscriptions — a subscriptions-only app usually has nothing to fix. Crossing 1M USD mid-year means editing the exit date by hand, and already-delivered webhook events can't be rewritten. |
 | "old app versions buy the wrong base plan", "only one base plan is visible to the SDK" | `android-products`. Adapty products map to Google **base plans**; SDKs 2.5 and below see only the single backwards-compatible base plan, so any other plan needs a fallback product declared. |
@@ -235,4 +248,11 @@ order that `initial-android` and the `What's next` chains agree on: enable the t
 | "do you support Google's new one-time product model", "normalized one-time products", "can we convert our in-app products in Play Console" | `android-products` — the warning above the first heading, deliberately not a per-feature answer. A named list of unsupported features would read as exhaustive and recreate the same false assurance inverted, so support owns the per-feature answer. What the reader needs first is that the Play Console change is one-way. |
 
 ## Gaps and misses
+
+- **Quiz answers privacy wording is pending legal/product approval (2026-12-06).** With quiz answers
+  analytics on by default (superseded 2026-12-11: answer collection is now off by default, and the page says
+  to update the disclosures before turning it on in a flow or in the Publish dialog), `google-play-data-safety` no longer says Adapty collects no user content: it proposes **App activity › Other user-generated content**, collected (not shared), not ephemeral, required only when the app needs the data for its primary functionality (optional when every user can skip the questions), purpose
+  Analytics, plus health/fitness or another listed type when a question asks for it, and points to the
+  builder switch. The category choice and the "required" answer are proposals; confirm them
+  before release.
 

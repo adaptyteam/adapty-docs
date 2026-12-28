@@ -1,0 +1,139 @@
+---
+title: "Kotlin Multiplatform SDK'da bir flow'u belirli bir ekranda açma"
+description: "Adapty Kotlin Multiplatform SDK ile bir flow'u adlandırılmış ekranlarından herhangi birinde açın ya da kullanıcıları onboarding'i bıraktıkları ekrana geri döndürün."
+metadataTitle: "Bir flow'u belirli bir ekranda açma | Kotlin Multiplatform SDK | Adapty Dokümanları"
+---
+
+Uygulamanız bir flow'u [herhangi bir ekranından açabilir](flow-start-screen); yalnızca ilk ekrandan değil. Örneğin, uygulamanız kullanıcılar bir yükseltme banner'ına dokunduğunda doğrudan planlar ekranına götürebilir ya da onboarding'i bıraktıkları ekrana geri döndürebilir. Uygulamanız, flow görünümünü oluştururken ekran adını Adapty SDK'ya iletir.
+
+## Başlamadan önce \{#before-you-start\}
+
+**Adapty Kotlin Multiplatform SDK 4.8.0 veya sonrasını** kullanın. Daha eski sürümler her flow'u ilk ekranından açar.
+
+1. [Uygulamanızın açtığı her ekrana açıklayıcı bir isim verin](flow-start-screen#name-the-screens), örneğin `Plans`. Aynı ismi placement'ın her flow'unda ve A/B testi varyantında kullanın.
+2. Onboarding'i kaldığı yerden devam ettirmek için **Flow settings** bölümünde [**Send screen shown events** seçeneğini açın](flow-start-screen#turn-on-send-screen-shown-events). Uygulamanız kullanıcıları yalnızca belirli bir ekrana yönlendiriyorsa bu adımı atlayın.
+3. Flow'un [yeni bir sürümünü yayınlayın](builder-save-publish#publish-a-flow). Adapty bu özelliği eklemeden önce yayınladığınız flow sürümleri ilk ekranda açılır ve herhangi bir ekran adı göndermez.
+
+## Her kullanıcının gördüğü son ekranı kaydedin \{#save-the-last-screen-each-user-saw\}
+
+Kullanıcıları doğrudan belirli bir ekrana, örneğin planlar ekranına yönlendirmek için [ekranın adını SDK'ya iletin](#pass-the-screen-name-to-the-sdk). Onboarding'i kaldığı yerden devam ettirmek için her kullanıcının gördüğü son ekranın adını kaydedin ve bir ekran her göründüğünde bu bilgiyi güncelleyin.
+
+**Send screen shown events** açık olduğunda, uygulamanız her ekran göründüğünde bir dokunuş olmadan `adapty_screen_shown` [özel eylemini](kmp-handle-paywall-actions#handle-custom-actions) alır. Bu eylemin tek argümanı olan `screen_name`, ekran adını string olarak tutar. Bu eylemi diğer özel eylemlerinizden önce ele alın; böylece buton dokunuşları için yazdığınız kod her ekranda çalışmaz. Bu eylemin `screen_name` argümanını kaydedin; [`flow_screen_showed` olayının](kmp-flow-screen-views) `instanceId`'sini değil. `instanceId` ekranın ID'sidir ve flow bir ekranı ID'siyle açamaz.
+
+Örneklerde, `screenKey` kullanıcı, flow ve A/B testi varyasyonunun her kombinasyonu için bir dize oluşturur: her varyasyon ekranlarını farklı şekilde adlandırabilir. Flow event observer'ınız her flow'u ele aldığından, `screenKey`'i bir fonksiyon yapın ve adı kaydetmek ve okumak için aynı anahtarı kullanın:
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+fun screenKey(placementId: String, variationId: String) =
+    "lastScreen.$userId.$placementId.$variationId" // userId: your app's user ID
+```
+
+Bu kodu, [flows events observer'ınızın](kmp-handle-paywall-actions#set-up-the-adaptyuiflowseventsobserver) `flowViewDidPerformAction` metoduna ekleyin. Diğer aksiyonlar için `super.flowViewDidPerformAction` çağırın: varsayılan uygulama flow'u kapatır ve URL'leri açar. Observer ayrıca `AdaptyUIFlowPlatformView` içindeki ve `createNativeFlowView` ile oluşturulan view'lardaki flow aksiyonlarını da alır. Bu kodu `onDidPerformAction` metodunda veya `createNativeFlowView`'a geçirdiğiniz observer'da tekrarlamayın.
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+
+class MyAdaptyUIFlowsEventsObserver : AdaptyUIFlowsEventsObserver {
+    override fun flowViewDidPerformAction(view: AdaptyUIFlowView, action: AdaptyUIAction) {
+        if (action is AdaptyUIAction.CustomAction && action.action == "adapty_screen_shown") {
+            val screenName = action.arguments?.get("screen_name") as? String
+            if (screenName != null) {
+                saveScreenName(screenKey(view.placementId, view.variationId), screenName) // your function
+            }
+            return
+        }
+        // handle your other custom actions
+        super.flowViewDidPerformAction(view, action) // closes the flow and opens URLs
+    }
+}
+```
+
+Kullanıcı onboarding'i tamamladığında, uygulamanızın onlar için kaydettiği ekran adını silin. Uygulamanız flow'u tekrar açarsa, ilk ekrandan başlar. Örneğin, başarılı bir satın almanın ardından veya flow kapandıktan sonra uygulamanız onboarding'i tamamlandı olarak işaretlediğinde adı silin: `removeScreenName(screenKey(flow.placement.id, flow.variationId)) // your function`. Bunu `flow_screen_showed` işleyicinizde silmeyin: flow, bu olayın hemen ardından `adapty_screen_shown` gönderir ve işleyiciniz adı yeniden kaydeder.
+
+## Ekran adını SDK'ya aktarın \{#pass-the-screen-name-to-the-sdk\}
+
+[Flow'u getirin](kmp-get-pb-paywalls#fetch-flowpaywall). Ardından flow'u `AdaptyUI.createFlowView` veya `AdaptyUIFlowPlatformView`'a, ekran adını `startPayload` parametresiyle birlikte aktarın. Flow'u Compose Multiplatform olmadan gömmek için flow'u ve `startPayload`'ı [`createNativeFlowView`](kmp-present-paywalls#without-compose-multiplatform)'a aktarın.
+
+### Kullanıcıları doğrudan belirli bir ekrana yönlendirme \{#take-users-straight-to-a-specific-screen\}
+
+`Plans` ekranını açmak için Kotlin'de `startPayload` değerini `mapOf("screen_name" to "Plans")`, Swift'te ise `["screen_name": "Plans"]` olarak ayarlayın. `Plans` yerine [Flow & Paywall Builder'daki ekran adını](flow-start-screen#copy-a-screen-name) kullanın.
+
+### Onboarding'i sürdürme \{#resume-onboarding\}
+
+Flow view'ı oluşturmadan önce, action handler'ınızda `screenKey` ile kaydedilen ekran adını okuyun. Adı `startPayload` içinde `screen_name` olarak geçirin. Kaydedilmiş bir ad yoksa flow ilk ekranında açılır.
+
+<Tabs>
+<TabItem value="standalone" label="Modal presentation" default>
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+
+viewModelScope.launch {
+    val savedScreenName = loadScreenName(screenKey(flow.placement.id, flow.variationId)) // your function
+
+    AdaptyUI.createFlowView(
+        flow = flow,
+        preferredLocales = getDeviceLanguages(), // your function, e.g. listOf("pt-BR", "en")
+        startPayload = savedScreenName?.let { mapOf("screen_name" to it) },
+    ).onSuccess { view ->
+        view.present()
+    }.onError { error ->
+        // handle the error
+    }
+}
+```
+
+Flow, uygulamanız view'ı oluşturduğunda `startPayload` değerini okur. [Daha sonra kullanmak üzere sakladığınız](kmp-present-paywalls#keep-a-closed-flow-for-later) bir view, kullanıcının kapattığı ekranda açılır. Flow'u başka bir ekranda açmak için yeni bir view oluşturun.
+
+</TabItem>
+<TabItem value="embedded" label="Embedded in a Compose layout">
+
+`AdaptyUIFlowPlatformView`'ı yalnızca uygulamanız kaydedilen adı okuduktan sonra çağırın. Flow'u her açışınızda adı bir kez okuyun: `startPayload` değiştiğinde SDK yeni bir view oluşturur ve flow yeniden başlar.
+
+```kotlin showLineNumbers title="Kotlin Multiplatform"
+
+@Composable
+fun OnboardingFlow(flow: AdaptyFlow) {
+    var isNameLoaded by remember(flow) { mutableStateOf(false) }
+    var savedScreenName by remember(flow) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(flow) {
+        savedScreenName = loadScreenName(screenKey(flow.placement.id, flow.variationId)) // your function
+        isNameLoaded = true
+    }
+
+    if (isNameLoaded) {
+        AdaptyUIFlowPlatformView(
+            flow = flow, // the flow object that you fetched
+            preferredLocales = getDeviceLanguages(), // your function, e.g. listOf("pt-BR", "en")
+            modifier = Modifier.fillMaxSize(),
+            startPayload = savedScreenName?.let { mapOf("screen_name" to it) },
+        )
+    } else {
+        // show your loading view
+    }
+}
+```
+
+Flow'u kapatmak için, `AdaptyUIFlowPlatformView` çağrısını durdurun; bkz. [Compose layout'una yerleştirme](kmp-present-paywalls#embed-in-a-compose-layout).
+
+</TabItem>
+</Tabs>
+
+### Flow açıldığında değişkenleri ayarlama \{#set-variables-when-the-flow-opens\}
+
+Kullanıcılar onboarding'e devam ettiğinde, flow özel değişkenleri veya quiz yanıtlarını geri yüklemez. [Flow açıldığında özel değişkenleri ayarlamak](kmp-flow-custom-tags#pass-values-when-the-flow-opens) için, adlarını ve değerlerini `startPayload` içindeki `variables` altında geçirin.
+
+- Bu değerlerle belirli bir ekranı açmak için, `variables` ile birlikte `screen_name` ekleyin.
+- Bu değerlerle flow'u ilk ekranında açmak için, `screen_name`'i atlayın.
+
+## Başlangıç ekranını doğrulayın \{#verify-the-start-screen\}
+
+<FlowStartScreenFallback />
+
+Flow'u ekran adıyla açın. İlk ekranında açılıyorsa şunları kontrol edin:
+
+- Uygulamanızdaki ad, builder'dakiyle birebir eşleşmeli. **Copy name** ile kopyalayın.
+- Ekranı adlandırdıktan sonra yeni bir flow versiyonu yayınlamış olmalısınız.
+- Kullanıcının aldığı flow veya A/B testi varyantında bu ada sahip bir ekran bulunmalı.
+
+**Send screen shown events** açıkken, flow açıldıktan sonra gelen ilk `adapty_screen_shown` aksiyonu, flow'un açıldığı ekranın adını taşır. Hiçbir ekranın sahip olmadığı bir adı yakalamak için bunu uygulamanızın geçirdiği adla karşılaştırın ve eşleşmeme durumunu kaydedin.
+
+Flow daha sonraki bir ekranda açıldığında, öncesindeki ekranlar görünmez ve bunların aksiyonları çalışmaz. Daha sonraki bir ekrandan başlayan ziyaretler, [flow metriklerine](flow-start-screen#how-flow-metrics-count-these-visits) herhangi bir flow görüntülemesi eklemez. Uygulamayı yayınlamadan önce, özellikle sonraki ekranlar önceki yanıtları veya değişkenleri okuyorsa, [flow daha sonraki bir ekranda açıldığında nelerin değiştiğini](flow-start-screen#what-changes-when-the-flow-opens-on-a-later-screen) gözden geçirin.
