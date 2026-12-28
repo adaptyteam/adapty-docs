@@ -1,18 +1,10 @@
 ---
 title: "Manage Retention Messaging from the CLI"
-description: "Set up Apple Retention Messaging from the terminal with the Adapty CLI: connect the realtime URL, run the performance test, create, change, activate, and deactivate retention messages, read their metrics, and export a message report."
+description: "Set up Apple Retention Messaging from the terminal with the Adapty CLI: connect the realtime URL, create and change retention messages, select who sees them, run A/B tests, and export a message report."
 metadataTitle: "Retention Messaging in the Developer CLI | Adapty Docs"
 ---
 
-Use `adapty retention-messaging` to set up [Apple Retention Messaging](retention-messaging) for your app. You can configure where Apple requests messages, run the performance test, and create or update default and promo messages. To see how many subscribers kept their subscription after each message, read the message metrics. To see the same metrics by product, country, or day, export a message report.
-
-The CLI and the Adapty MCP server list only default and promo messages. The [message report](#export-a-message-report) also includes realtime text messages.
-
-You need the Adapty Dashboard for these tasks:
-
-- Create or edit [realtime text messages](retention-messaging-create).
-- Select [which subscribers can see a message](retention-messaging-audiences).
-- Run [A/B tests for retention messages](retention-messaging-ab-tests).
+Use `adapty retention-messaging` to set up [Apple Retention Messaging](retention-messaging) for your app. You can configure where Apple requests messages, run the performance test, and create or update default, promo, and realtime text messages. To select which subscribers see each message, [manage the audiences](#manage-audiences). To find out which message saves more subscribers, [run an A/B test](#run-ab-tests). To see how many subscribers kept their subscription after each message, read the message metrics. To see the same metrics by product, country, or day, export a message report.
 
 ## Before you start
 
@@ -21,6 +13,8 @@ The `retention-messaging` topic uses the same installation and login as the rest
 ```bash
 adapty retention-messaging --help
 ```
+
+Realtime text messages, the `--show-to` flag, and the `audiences` and `ab-tests` commands need CLI version 0.58.0 or later. To see your version, run `adapty --version`.
 
 Every command takes the app's UUID in `--app`. To find it, run:
 
@@ -35,7 +29,7 @@ What your app needs for each step:
 - **Configure the realtime URL and run the performance test**: Add the In-App Purchase key to your App Store setup and [request access to the Retention Messaging API](retention-messaging-setup#request-access-from-apple). Apple can take up to a month to approve your app.
 - **Show messages to subscribers**: After Apple approves API access, configure the Adapty URL for the environment and create a message for at least one [App Store subscription](create-product). Apple must approve the English (U.S.) version before Adapty can return the message.
 
-Retention messages exist in two Apple environments: `sandbox` and `production`. The `--mode` flag selects the environment. Each environment has its own messages and audiences.
+Retention messages exist in two Apple environments: `sandbox` and `production`. The `--mode` flag selects the environment. Each environment has its own messages, audiences, and A/B tests.
 
 To set up Retention Messaging from start to finish:
 
@@ -44,7 +38,7 @@ To set up Retention Messaging from start to finish:
 3. [Configure the realtime URL](#connect-the-realtime-url) for `sandbox`.
 4. [Run the performance test](#run-the-performance-test), and read the setup status until the test has passed.
 5. [Configure the realtime URL](#connect-the-realtime-url) for `production`.
-6. [Create the messages](#create-a-message).
+6. [Create the messages](#create-a-message) and [select who sees them](#select-who-sees-the-message).
 7. [List the messages](#list-and-read-messages) to follow Apple's review.
 
 ## Read the setup status
@@ -122,7 +116,7 @@ adapty retention-messaging realtime-url configure --app <app-id> --mode producti
 adapty retention-messaging messages list --app <app-id> --mode production --state live
 ```
 
-`--mode` is required. The example lists live default and promo messages in production. Each row includes the name, type, state, number of products, start date, and metrics for the last 12 months:
+`--mode` is required. The example lists live messages in production. Each row includes the name, type, state, number of products, start date, the message's audiences, and its draft and live A/B tests. It also includes these metrics for the last 12 months:
 
 | Field | Dashboard column | Value |
 |---|---|---|
@@ -137,7 +131,7 @@ In the Adapty Dashboard, the **Retention Messaging** > **Messages** page shows t
 
 The CLI accepts four `--state` values: `in_review`, `live`, `rejected`, and `inactive`. For example, if Apple rejects an edit to a live message, the CLI can still list the message as `live`. The [dashboard message state](retention-messaging-create#message-states) can show **Needs attention** for that message.
 
-To read one message with its texts, image, bullet points, products, and locales, run:
+To read one message with its texts, image, bullet points, products, locales, audiences, and A/B tests, run:
 
 ```bash
 adapty retention-messaging messages get <message-id> --app <app-id>
@@ -216,7 +210,7 @@ If you reach either the request limit or the parallel report limit, the CLI wait
 
 You can enable one default message per App Store subscription in each environment. An enabled default counts toward this limit while Apple reviews it. Once your app uses audiences, you can assign multiple promo messages to the same subscription, even without a default.
 
-If your app uses audiences, Adapty creates an **Everyone** audience for each promo you create with the CLI. Adapty places this audience last in the list, before the **Fallback** row. For subscribers to the selected products, Adapty can return this promo to Apple if it finds no eligible message in a higher-priority audience. To change the subscriber segments or priority, edit the [audience in the dashboard](retention-messaging-audiences).
+If your app uses audiences, Adapty returns a promo or realtime text message only through an audience. To select the audience of a new message, [pass `--show-to`](#select-who-sees-the-message).
 
 To find the product IDs, the promo offers, and the plan switches for the file, use the [suggest commands](#find-products-and-offers). To create a message, put its content in a JSON file:
 
@@ -259,18 +253,63 @@ adapty retention-messaging messages create --app <app-id> --mode sandbox \
 The file takes these keys:
 
 - **`name`, `type`, `title`, `body`**: Required. Write the title and body in `en-US`. The title can contain up to 66 characters and the body up to 144.
-- **`type`**: The message type, `default` or `promo`. You can't change the type later.
+- **`type`**: The [message type](retention-messaging-create): `default`, `promo`, or `realtime`. A `realtime` message is a realtime text message, and your app needs audiences to create one. You can't change the type later.
 - **`alt_text`**: The description of the image for screen readers, up to 150 characters.
-- **`header_position`**: The position of the title in a default message with an image. `above_image` shows the title above the image. `above_body` shows it below the image, above the body. You can't change it later.
-- **`products`**: The App Store subscriptions the message covers, identified by their App Store product ID in `store_id`. A default message has no `association`. A promo message needs at least one product, and each product needs an incentive in `association`: `{"type": "promo_offer", "store_id": "<offer-id>"}` or `{"type": "plan_switch", "store_id": "<product-id>"}`. All products of one promo message use the same incentive type: all `promo_offer` or all `plan_switch`.
-- **`bullet_points`**: Up to five, for a default message only. Each has `text` (1–66 characters), an optional `alt_text`, and `image_path`: the path to its PNG icon, relative to the folder of the JSON file. The CLI refuses `image_index`.
+- **`header_position`**: The position of the title in a default or realtime text message with an image. `above_image` shows the title above the image. `above_body` shows it below the image, above the body. You can't change it later.
+- **`products`**: The App Store subscriptions the message covers, identified by their App Store product ID in `store_id`. A default or realtime text message has no `association`. A promo message needs at least one product, and each product needs an incentive in `association`: `{"type": "promo_offer", "store_id": "<offer-id>"}` or `{"type": "plan_switch", "store_id": "<product-id>"}`. All products of one promo message use the same incentive type: all `promo_offer` or all `plan_switch`.
+- **`bullet_points`**: Up to five, for a default or realtime text message. Each has `text` (1–66 characters), an optional `alt_text`, and `image_path`: the path to its PNG icon, relative to the folder of the JSON file. The CLI refuses `image_index`.
 - **`localizations`**: One entry for each translation, with `locale`, `title`, `body`, and one `bullet_points` text for each bullet point of the message, in the same order. In `locale`, use an App Store Connect [locale code](#locale-codes) other than `en-US`.
 
-`--image` adds the image of a default message. A promo message has no image and no bullet points.
+`--image` adds the image of a default or realtime text message. A promo message has no image and no bullet points.
 
 The CLI validates each image before it [asks for approval](#confirmation-in-scripts-and-agents). Once you approve, Adapty submits the text and images to Apple for review. The CLI lists the new message as `in_review`.
 
 If the CLI reports a network or server error, [look for the new message before you retry](#if-a-create-or-a-change-gets-no-answer).
+
+### Select who sees the message
+
+If your app uses [audiences](retention-messaging-audiences), use `--show-to` to select who can see a new promo or realtime text message:
+
+| `--show-to` | Who can see the message | Audience that Adapty creates |
+|---|---|---|
+| `everyone` | Every subscriber to the products of the message | An **Everyone** audience, last in the list |
+| `some` | Subscribers in at least one of the segments or templates you pass | An audience with these segments, first in the list |
+| `nobody` | Nobody, until you [create an audience](#create-an-audience) for the message | None |
+
+Without `--show-to`, Adapty creates the same audience as for `everyone`.
+
+With `everyone` and `some`, the CLI needs the version of the audience list:
+
+1. Read the list and its version:
+
+   ```bash
+   adapty retention-messaging audiences list --app <app-id> --mode production
+   ```
+
+2. Pass the version in `--list-version`. This example shows a message to subscribers on a free trial:
+
+   ```bash
+   adapty retention-messaging messages create --app <app-id> --mode production \
+     --file trial.json --show-to some --template free_trial --list-version 7
+   ```
+
+If the list changed after you read it, Adapty refuses the request and creates no message. For the segments and templates you can pass, see [Create an audience](#create-an-audience).
+
+The file for a realtime text message has the same keys as the file for a default message:
+
+```json title="trial.json"
+{
+  "name": "Trial reminder",
+  "type": "realtime",
+  "title": "Your trial isn't over",
+  "body": "Try offline mode before you decide.",
+  "products": [
+    { "store_id": "com.example.annual" }
+  ]
+}
+```
+
+A default message has no audience. Adapty returns it when no audience has a message for the subscriber.
 
 ### Locale codes
 
@@ -372,7 +411,151 @@ You can't undo a discard. If a language waits for a rejected image (`blocked_by_
 
 An action leaves an inactive message inactive. If the message has nothing to fix, the action changes nothing and returns no error. To verify the result, read the message again with `messages get` and compare the statuses. Read the message again before you run the next action.
 
-For apps with audiences, Adapty keeps the audience assignments when you reactivate a promo. If the promo has no assigned audience, Adapty creates an **Everyone** audience at the bottom of the list, before the **Fallback** row. A paused audience counts as an assignment.
+For apps with audiences, Adapty keeps the audience assignments when you reactivate a promo. If the promo has no assigned audience, Adapty creates an **Everyone** audience at the bottom of the list, before the **Fallback** row. A paused audience counts as an assignment. Adapty creates no audience for a realtime text message, so nobody sees the message until you [create an audience](#create-an-audience) for it.
+
+## Manage audiences
+
+An [audience](retention-messaging-audiences) connects one promo or realtime text message to the subscribers who can see it. Each environment has one ordered list of audiences. Adapty checks the list from top to bottom and returns the message of the first audience that [matches the subscriber and the product](retention-messaging-audiences#how-adapty-selects-a-message).
+
+### Read the audience list
+
+```bash
+adapty retention-messaging audiences list --app <app-id> --mode production
+```
+
+The CLI shows the audiences in priority order, with the segments, message, and draft or live A/B test of each audience. It also shows the default message of each product.
+
+If you have an enabled promo that you didn't create with `--show-to nobody`, but the list is empty and its version is `0`, Adapty hasn't created the list yet. In this case, Adapty returns the promo to every subscriber to its products, before the default message. Your first change to an audience or a message creates the list with an **Everyone** audience for each enabled promo.
+
+An audience can have these warnings:
+
+| Warning | Meaning |
+|---|---|
+| `never_reached` | Higher-priority **Everyone** audiences cover all products of this message. |
+| `partly_reached` | Higher-priority **Everyone** audiences cover some products of this message. |
+| `skipped` | The message isn't live, so Adapty skips the audience. |
+| `last_known_fields` | A segment filters on a value that Apple's request omits, such as the app version. Adapty uses the [most recent value from the subscriber's profile](retention-messaging-audiences#segments-for-audiences). |
+
+### List version
+
+The first line of the output is the version of the list. The `audiences` commands that change the list need this version in `--list-version`. Each change raises the version, and these commands print the new list with its new version. The following commands also raise the version:
+
+- `messages create` for a promo or realtime text message, except with `--show-to nobody`
+- `messages set-status` with `--action activate`, if a promo has no audience
+- `ab-tests stop`
+
+If the list changed after you read it, Adapty refuses your change with `audience_list_version_conflict`. Read the list again and compare it with your change before you repeat the command.
+
+### Create an audience
+
+```bash
+adapty retention-messaging audiences create --app <app-id> --mode production \
+  --title "New users" --message <message-id> --template new_users:7 --list-version 7
+```
+
+Select the subscribers with one of these options:
+
+- **`--everyone`**: Every subscriber. Adapty places the audience last in the list.
+- **`--segment`**: Subscribers in a segment. To find the segment ID, run `adapty segments list --app <app-id>`. An audience [can't use some segments](retention-messaging-audiences#segments-for-audiences), for example a segment that filters on the paid access level.
+- **`--template`**: Subscribers in a ready-made segment: `free_trial`, `paying`, or `new_users:<days>` with 1 to 365 days. Adapty adds the segment to your app.
+
+You can repeat `--segment` and `--template` and use them together. The audience then includes subscribers in at least one of these segments. Adapty places an audience with segments first in the list.
+
+The audience works immediately if its message is live. To create the audience without showing its message, add `--paused`.
+
+### Change an audience
+
+`audiences update` changes only the values you pass. The audience keeps its place in the list:
+
+```bash
+adapty retention-messaging audiences update <audience-id> --app <app-id> --mode production \
+  --pause --list-version 8
+```
+
+- **Title and message**: Use `--title` and `--message`. If the audience has a draft A/B test, the test keeps the previous message. To test the new message, delete the draft and create a new test.
+- **Subscribers**: The `--segment` and `--template` flags replace all segments of the audience. Pass the segments to keep too. To remove all segments, pass `--everyone`.
+- **Pause**: With `--pause`, Adapty skips the audience. To include it again, pass `--resume`.
+
+### Change the order
+
+Pass the ID of every audience in the list, first priority first. Include paused audiences:
+
+```bash
+adapty retention-messaging audiences order --app <app-id> --mode production \
+  --audience <first-id> --audience <second-id> --list-version 9
+```
+
+Adapty uses the new order for Apple's next request, so some subscribers can see a different message.
+
+### Delete an audience
+
+```bash
+adapty retention-messaging audiences delete <audience-id> --app <app-id> --mode production \
+  --list-version 10
+```
+
+You can't undo the deletion. Adapty also deletes the audience's draft A/B test. The message stays in your app. To stop an audience for a time, pause it instead.
+
+## Run A/B tests
+
+An [A/B test](retention-messaging-ab-tests) splits the subscriptions of one audience among 2 to 4 variants. For the requirements, the metrics, and advice on when to stop, see [Run A/B tests for retention messages](retention-messaging-ab-tests).
+
+These commands are different from [`adapty ab-tests`](developer-cli-ab-tests), which runs tests of paywalls and flows.
+
+### Create a draft
+
+```bash
+adapty retention-messaging ab-tests create --app <app-id> --mode production \
+  --audience <audience-id> --name "Discount or reminder" \
+  --variants '[{"message_id":"<message-a>","weight":50},{"message_id":"<message-b>","weight":50}]'
+```
+
+- **First variant**: Pass the audience's current message first. You can't change this variant later.
+- **Other variants**: Pass live promo or realtime text messages. You can't use a message twice.
+- **Without this audience**: To compare the message with [what subscribers would otherwise receive](retention-messaging-ab-tests#measure-the-effect-of-the-audiences-message), pass `"message_id": null` in one variant.
+- **Weights**: Whole percentages that add up to 100. If you omit `weight` in every variant, Adapty splits the subscriptions evenly.
+
+A draft changes nothing for subscribers. An audience can have one draft or live test at a time.
+
+To change the name or the variants of a draft, run `ab-tests update`. `--variants` replaces all variants, so pass the unchanged variants too. To delete a draft, run `ab-tests delete`.
+
+### Start the test
+
+```bash
+adapty retention-messaging ab-tests start <ab-test-id> --app <app-id>
+```
+
+Every message in the test needs the same languages, and Apple must approve each language and each change first. A live message can have a change that Apple is still reviewing. To find out, run `messages get`: every count in `pending_changes` must be `0`.
+
+Adapty splits the subscriptions as soon as you start the test. If the audience is paused, Adapty assigns no subscriptions until you resume it.
+
+You can't return a live test to a draft. Until you stop the test, Adapty [refuses changes](retention-messaging-ab-tests#what-a-live-test-locks) to the test, its messages, and the segments and message of its audience.
+
+### Read the results
+
+```bash
+adapty retention-messaging ab-tests results <ab-test-id> --app <app-id>
+```
+
+The CLI shows one row for each variant with its weight, subscriptions, [message metrics](retention-messaging-analytics#what-each-metric-means), and P2BB: the probability that this variant has the highest save rate. The leader is the variant with the highest P2BB. If several variants share the highest P2BB, the test has no leader.
+
+To see the results for one product, pass its App Store product ID in `--store-product-id`. In `sandbox`, only **Subscriptions** and **Shown** have meaningful values.
+
+### Stop the test
+
+Read the variant ID of the winner with `ab-tests get`, then stop the test:
+
+```bash
+adapty retention-messaging ab-tests stop <ab-test-id> --app <app-id> --winner <variant-id>
+```
+
+Pass either `--winner` or `--no-winner`:
+
+- **`--winner` with a variant that has a message**: The audience uses this message immediately, without another Apple review.
+- **`--winner` with the variant that has no message** (`"message_id": null`): Adapty pauses the audience.
+- **`--no-winner`**: The audience uses the message of the first variant.
+
+A paused audience stays paused. You can't undo the stop, change the winner, or restart the test.
 
 ## Find products and offers
 
@@ -384,7 +567,7 @@ adapty retention-messaging products suggest --app <app-id> --mode production --t
 
 The command lists App Store subscriptions. With `--type default`, the CLI returns `used` in `disabled_reason` for products that already have an enabled default in this environment. To include products already assigned to the default you want to edit, pass the message ID in `--message-id`.
 
-Once your app uses audiences, `--type promo` includes eligible subscriptions even if they already have a promo or have no default. Before Adapty creates the audience lists, the command can return two reasons why you can't use a product:
+Once your app uses audiences, `--type promo` and `--type realtime` include eligible subscriptions even if they already have a promo or have no default. Before Adapty creates the audience lists, `--type promo` can return two reasons why you can't use a product:
 
 - **`used`**: Another enabled promo already covers this product.
 - **`no_default_message`**: You need to create or activate a default message for this product first.
@@ -407,7 +590,7 @@ adapty retention-messaging plan-switches suggest <product-id> --app <app-id>
 
 ## Confirmation in scripts and agents
 
-These commands change where Apple requests messages or which messages Adapty can return. The same approval rules apply in `sandbox` and `production`:
+These commands change where Apple requests messages, which messages Adapty can return, or who sees them. The same approval rules apply in `sandbox` and `production`:
 
 - `realtime-url configure`
 - `messages create`
@@ -417,6 +600,12 @@ These commands change where Apple requests messages or which messages Adapty can
 - `messages resubmit`
 - `messages discard-locale`
 - `messages discard-images`
+- `audiences create`
+- `audiences update`
+- `audiences order`
+- `audiences delete`
+- `ab-tests start`
+- `ab-tests stop`
 
 The CLI uses the following rules:
 
@@ -430,7 +619,7 @@ To replace a URL that points to a different server, follow the [separate approva
 
 To preview a change in a script or agent, run the command without `--yes`. After someone reviews and approves the change, run the command again with `--yes`.
 
-`setup-status`, `realtime-url get`, `performance-test start`, `messages list`, `messages get`, `report`, and the `suggest` commands run without asking.
+`setup-status`, `realtime-url get`, `performance-test start`, `messages list`, `messages get`, `report`, `audiences list`, and the `suggest` commands run without asking. So do `ab-tests list`, `get`, and `results`. `ab-tests create`, `update`, and `delete` don't ask either, because they only change drafts, which subscribers don't see.
 
 ## Errors
 
@@ -463,11 +652,42 @@ With `--json`, the error gives the `error_code`:
 | `retention_dependent_promo_messages` | Your app still uses the previous promo rules. The change would remove the default from a product with an enabled promo. | Keep the default for that product, remove the product from the promo, or deactivate the promo first. |
 | `retention_promo_association_invalid` | The promo has no products, a product has no `association`, or the products use different incentive types. | Include at least one product. Give every product an `association` of the same type. |
 | `retention_message_type_immutable` | The change gives a promo message a different incentive type. | Create a new message. |
-| `retention_message_not_found` | For `report`, the ID matches no message in the selected app and environment. For other commands, it matches no default or promo message in the app. | For `report`, use an ID from a report grouped by `message` in the same environment. For other commands, use an ID from `messages list`. To edit a realtime text message, use the Adapty Dashboard. |
+| `retention_message_not_found` | For `report`, the ID matches no message in the selected app and environment. For other commands, it matches no message in the app. | For `report`, use an ID from a report grouped by `message` in the same environment. For other commands, use an ID from `messages list`. |
 | `retention_report_busy` | Another report is running for this app, or four reports are running in the region. | Wait 2 seconds, then run `report` again. |
 | `throttled` | Requests reached the [limit for this app or for all Adapty customers](#report-limits). | Wait for the number of seconds in `retry_after_seconds`, then run `report` again. |
 | `retention_report_timeout`, `retention_report_too_large` | The report took longer than 7 seconds or needed too much memory. Adapty returned no rows. | Shorten the period or use fewer `--group-by` values. |
-| `retention_ab_test_locked` | The message is a variant in one or more live [A/B tests](retention-messaging-ab-tests#what-a-live-test-locks). The error names one of the tests. | In the Adapty Dashboard, [find the live tests that use the message](retention-messaging-audiences#find-the-audiences-for-a-message) and [stop each test](retention-messaging-ab-tests#stop-the-test-and-select-a-winner). Then run the command again. |
+| `retention_ab_test_locked` | A live [A/B test](retention-messaging-ab-tests#what-a-live-test-locks) uses the message or the audience, or you tried to change or delete a live test. The error names one of the tests. | To find all live tests of a message, read `ab_tests` in `messages get`. [Stop each test](#stop-the-test), then run the command again. |
+
+These errors come from the `audiences` commands and from `messages create` with `--show-to`:
+
+| `error_code` | Cause | What to do |
+|---|---|---|
+| `audience_list_version_conflict` | The audience list changed after you read it. Adapty saved nothing. | [Read the list again](#list-version), compare it with your change, and pass the new version. |
+| `retention_audiences_disabled` | Your app can't use audiences, `--show-to`, or realtime text messages. | Create a default or promo message without `--show-to`. |
+| `audience_message_invalid` | The message is a default message, or it belongs to another app or environment. | Use a promo or realtime text message of the same environment. |
+| `audience_segment_invalid` | The app has no segment with this ID. | Find the ID with `adapty segments list`. |
+| `audience_segment_field_blocked` | A segment uses a [filter that audiences can't use](retention-messaging-audiences#segments-for-audiences). The error names the segment and the filter. | Select a different segment, or remove the filter from the segment. |
+| `audience_list_limit_reached` | The environment has 30 audiences that users created. | Delete an audience you no longer need. |
+| `audience_order_invalid` | The order omits an audience, repeats one, or includes an unknown ID. | Pass every audience in the list once. |
+| `audience_not_found` | The environment has no audience with this ID. | Find the ID with `audiences list`. |
+| `retention_realtime_association_invalid` | A product of a realtime text message has an `association`. | Remove `association` from every product. |
+
+These errors come from the `ab-tests` commands:
+
+| `error_code` | Cause | What to do |
+|---|---|---|
+| `retention_ab_tests_disabled` | Your app can't use A/B tests of retention messages. | To end a live test, [stop it](#stop-the-test). You can't create or start a test. |
+| `retention_ab_test_exists` | The audience already has a draft or live test. | Change the draft, or stop the live test first. |
+| `retention_ab_test_variants_invalid` | The test has fewer than 2 or more than 4 variants, repeats a message, or has more than one variant without a message. | Correct `--variants`. |
+| `retention_ab_test_weights_invalid` | The weights don't add up to 100, or only some variants have a weight. | Pass whole percentages that add up to 100, or omit all weights. |
+| `retention_ab_test_baseline_immutable` | The first variant isn't the audience's message. | Pass the message of the audience first. |
+| `retention_ab_test_variant_unavailable` | A message isn't live, or it's a default message. | Use live promo or realtime text messages of the same environment. |
+| `retention_ab_test_languages_not_ready` | The messages have different languages, or Apple hasn't approved a language. The error names the languages. | Add the missing translations, or wait for Apple's approval. |
+| `retention_ab_test_variant_pending_edit` | A message has a change that Apple hasn't approved. The error names the message. | Wait for the approval, or [discard the change](#fix-a-failed-send-or-a-rejection). |
+| `retention_ab_test_not_draft` | You tried to start a live or completed test, or to change or delete a completed test. | Read the status with `ab-tests get`. To repeat a completed test, create a new one. |
+| `retention_ab_test_not_live` | You tried to stop a test that isn't live. | Read the status with `ab-tests get`. |
+| `retention_ab_test_winner_invalid` | The winner isn't a variant of this test. | Use a `variant_id` from `ab-tests get`, not a message ID. |
+| `retention_ab_test_not_found` | The app has no A/B test with this ID. Adapty deletes a draft together with its audience. | Find the ID with `ab-tests list`. |
 
 ### Correct an unsupported locale code
 
@@ -490,6 +710,9 @@ After a network error (exit code 5) or a server error (HTTP 5xx, exit code 4), A
 - **After `messages create`**: In the original environment, run `messages list` with `--search "<name>" --page-size 100`. Use the exact message name from the error (`message_name` in `--json`). Read every page up to `meta.pagination.pages` and inspect the results with `messages get`. If Adapty already created the message, a second request can create a duplicate and submit it to Apple for review. Retry only if none of the results is the message you tried to create.
 - **After `messages update`**: Run `messages get` with the original message ID. Compare the current state and content with your intended changes.
 - **After `messages retry`, `messages resubmit`, `messages discard-locale`, or `messages discard-images`**: Run `messages get` with the original message ID and verify its statuses. Don't repeat the action.
+- **After an `audiences` command**: Run `audiences list` and look for your change. Someone else can also raise the list version, so a higher version alone doesn't prove that Adapty saved your change.
+- **After `ab-tests create`**: Run `ab-tests list` with `--status draft` and look for a test of the same audience.
+- **After another `ab-tests` command**: Run `ab-tests get` and compare the test with your change. After `ab-tests delete`, `retention_ab_test_not_found` means that Adapty deleted the draft.
 
 ## Command reference
 
@@ -521,7 +744,7 @@ Starts Apple's performance test in `sandbox`. Takes no other flags.
 |---|---|---|
 | `--mode` | Yes | `sandbox` or `production`. |
 | `--search` | No | Part of the name, any case, or the exact message ID. |
-| `--type` | No | `default` or `promo`. |
+| `--type` | No | `default`, `promo`, or `realtime`. |
 | `--state` | No | `in_review`, `live`, `rejected`, or `inactive`. |
 | `--status` | No | `ready`, `awaiting_review`, `source_rejected`, `send_failed`, or `needs_action`. `needs_action` returns messages with a failed send or a rejection in any language or image. The other values apply only to English (U.S.), its text and its images. |
 | `--active` | No | Only enabled messages, including messages in review or rejected. You can't combine it with `--inactive`. |
@@ -553,7 +776,11 @@ Returns the [message report](#export-a-message-report).
 |---|---|---|
 | `--mode` | Yes | `sandbox` or `production`. |
 | `--file` | Yes | The JSON file of the message, or `-` to read it from standard input. See [Create a message](#create-a-message). |
-| `--image` | No | The PNG image of a default message. |
+| `--image` | No | The PNG image of a default or realtime text message. |
+| `--show-to` | No | `everyone`, `some`, or `nobody`. See [Select who sees the message](#select-who-sees-the-message). Default: `everyone`. |
+| `--segment` | No | A segment ID, with `--show-to some`. You can repeat the flag. |
+| `--template` | No | `free_trial`, `paying`, or `new_users:<days>`, with `--show-to some`. You can repeat the flag. |
+| `--list-version` | With `--show-to everyone` or `some` | The version of the audience list from `audiences list`. |
 | `--yes`, `-y` | No | Create without asking. Required with `--json` or in a pipe. |
 
 ### `retention-messaging messages update`
@@ -593,12 +820,124 @@ Takes the message ID and the locale, for example `de-DE`, as its arguments. Disc
 
 Takes the message ID as its argument. Restores the live images in all languages. Takes `--yes` (`-y`).
 
+### `retention-messaging audiences list`
+
+Returns the audience list of one environment with its version. Takes `--mode`: `sandbox` or `production`. Required.
+
+### `retention-messaging audiences create`
+
+Pass `--everyone`, or at least one `--segment` or `--template`.
+
+| Flag | Required | Description |
+|---|---|---|
+| `--mode` | Yes | `sandbox` or `production`. |
+| `--list-version` | Yes | The version of the list from `audiences list`. |
+| `--title` | Yes | The internal name of the audience, up to 255 characters. |
+| `--message` | Yes | The ID of a promo or realtime text message. |
+| `--everyone` | No | Include every subscriber. Can't be used with `--segment` or `--template`. |
+| `--segment` | No | A segment ID. You can repeat the flag. |
+| `--template` | No | `free_trial`, `paying`, or `new_users:<days>`. You can repeat the flag. |
+| `--paused` | No | Create a paused audience. |
+| `--yes`, `-y` | No | Create without asking. Required with `--json` or in a pipe. |
+
+### `retention-messaging audiences update`
+
+Takes the audience ID as its argument. Pass at least one change.
+
+| Flag | Required | Description |
+|---|---|---|
+| `--mode` | Yes | `sandbox` or `production`. |
+| `--list-version` | Yes | The version of the list from `audiences list`. |
+| `--title`, `--message` | No | New value. |
+| `--everyone` | No | Remove all segments. Can't be used with `--segment` or `--template`. |
+| `--segment`, `--template` | No | The new segments and templates. They replace all segments of the audience. You can repeat the flags. |
+| `--pause`, `--resume` | No | Pause the audience, or set it live again. You can't combine the flags. |
+| `--yes`, `-y` | No | Change without asking. Required with `--json` or in a pipe. |
+
+### `retention-messaging audiences order`
+
+| Flag | Required | Description |
+|---|---|---|
+| `--mode` | Yes | `sandbox` or `production`. |
+| `--list-version` | Yes | The version of the list from `audiences list`. |
+| `--audience` | Yes | An audience ID. Repeat the flag for every audience in the list, first priority first. |
+| `--yes`, `-y` | No | Save the order without asking. Required with `--json` or in a pipe. |
+
+### `retention-messaging audiences delete`
+
+Takes the audience ID as its argument.
+
+| Flag | Required | Description |
+|---|---|---|
+| `--mode` | Yes | `sandbox` or `production`. |
+| `--list-version` | Yes | The version of the list from `audiences list`. |
+| `--yes`, `-y` | No | Delete without asking. Required with `--json` or in a pipe. |
+
+### `retention-messaging ab-tests list`
+
+Returns the A/B tests of one environment, newest first.
+
+| Flag | Required | Description |
+|---|---|---|
+| `--mode` | Yes | `sandbox` or `production`. |
+| `--status` | No | `draft`, `live`, or `completed`. |
+
+### `retention-messaging ab-tests get`
+
+Takes the A/B test ID as its argument. Returns the test with its variants and their IDs.
+
+### `retention-messaging ab-tests create`
+
+Creates a draft without asking.
+
+| Flag | Required | Description |
+|---|---|---|
+| `--mode` | Yes | `sandbox` or `production`. |
+| `--audience` | Yes | The ID of the audience to test. |
+| `--variants` | Yes | The variants as JSON, with the audience's message first. See [Create a draft](#create-a-draft). |
+| `--name` | No | The internal name of the test. Default: the name of the audience and "A/B test". |
+
+### `retention-messaging ab-tests update`
+
+Takes the A/B test ID as its argument. Changes a draft without asking. Pass at least one flag.
+
+| Flag | Required | Description |
+|---|---|---|
+| `--name` | No | New name. |
+| `--variants` | No | The new variants as JSON. They replace all variants of the draft. |
+
+### `retention-messaging ab-tests delete`
+
+Takes the A/B test ID as its argument. Deletes a draft without asking.
+
+### `retention-messaging ab-tests start`
+
+Takes the A/B test ID as its argument. Starts a draft. Takes `--yes` (`-y`): start without asking, required with `--json` or in a pipe.
+
+### `retention-messaging ab-tests stop`
+
+Takes the A/B test ID as its argument. Pass either `--winner` or `--no-winner`.
+
+| Flag | Required | Description |
+|---|---|---|
+| `--winner` | No | The variant ID of the winner, from `ab-tests get`. |
+| `--no-winner` | No | Stop without a winner. The audience uses the message of the first variant. |
+| `--yes`, `-y` | No | Stop without asking. Required with `--json` or in a pipe. |
+
+### `retention-messaging ab-tests results`
+
+Takes the A/B test ID as its argument.
+
+| Flag | Required | Description |
+|---|---|---|
+| `--store-product-id` | No | Only the results for this App Store product ID. |
+
 ### `retention-messaging products suggest`
 
 | Flag | Required | Description |
 |---|---|---|
 | `--mode` | Yes | `sandbox` or `production`. |
-| `--type` | Yes | `default` or `promo`: the type of the message. |
+| `--type` | Yes | `default`, `promo`, or `realtime`: the type of the message. |
 | `--search` | No | Part of the product title, any case. |
 | `--message-id` | No | The ID of the message that you change. |
 | `--limit` | No | Products to return, up to 100. Default: 10. |
@@ -625,7 +964,8 @@ Takes the product ID from `products suggest` as its argument.
 
 The [Adapty MCP server](adapty-mcp) offers the same actions as `retention_messaging_*` tools, for example `retention_messaging_messages_list` for `messages list`. The tools take `message_type` in place of `--type`.
 
-- **Approval**: The assistant asks before it configures the realtime URL, creates or changes a message, or changes its status, in `sandbox` and in `production`. Before it replaces another server's realtime URL, it asks a separate question. It also asks once in each conversation before its first setup status read, and once before its first message read, because [these reads can update Adapty](#read-the-setup-status).
+- **Approval**: The assistant asks before it configures the realtime URL, creates or changes a message, or changes its status, in `sandbox` and in `production`. It also asks before every change to an audience or an A/B test, including a draft. Before it replaces another server's realtime URL, it asks a separate question. It also asks once in each conversation before its first setup status read, and once before its first message read, because [these reads can update Adapty](#read-the-setup-status).
+- **Audiences and A/B tests**: The `retention_messaging_audiences_*` and `retention_messaging_ab_tests_*` tools match the `audiences` and `ab-tests` commands. To select who sees a new message, `retention_messaging_messages_create` takes `show_to`. In the audience tools, `version` replaces `--list-version`.
 - **Message report**: The assistant reads the report with `retention_messaging_report`, without asking for approval. The tool takes the breakdowns in `group_by`. If a report is larger than 7 MB, the tool returns an error and no rows. Ask for a shorter period or fewer breakdowns, or export the report with the CLI. To calculate totals for a long period, the assistant can request shorter periods with `analytics_execute` and add up the counts and revenue. For totals by country, request the whole period in one report, because [the country Adapty assigns](retention-messaging-analytics#how-adapty-determines-the-country) can depend on the start date.
 - **Locales**: The MCP tools take App Store Connect [locale codes](#locale-codes). Adapty refuses any other code and saves none of your changes.
 - **Images and bullet points**: The MCP tools can't add an image, a bullet point icon, or a new bullet point. `retention_messaging_messages_create` creates a message without an image or bullet points. To add them, run `messages update` from the CLI, or use the dashboard.
@@ -635,4 +975,6 @@ The [Adapty MCP server](adapty-mcp) offers the same actions as `retention_messag
 - [Agent skill for Retention Messaging](retention-messaging-skill) — set up Retention Messaging and approve message changes in your AI tool.
 - [Set up Retention Messaging](retention-messaging-setup) — the same setup steps in the dashboard.
 - [Create a retention message](retention-messaging-create) — the message fields, locales, and states in the dashboard.
+- [Audience-specific retention messages](retention-messaging-audiences) — how Adapty selects an audience, and the same actions in the dashboard.
+- [Run A/B tests for retention messages](retention-messaging-ab-tests) — requirements, results, and when to stop a test.
 - [Track message performance](retention-messaging-analytics) — what each metric means.
