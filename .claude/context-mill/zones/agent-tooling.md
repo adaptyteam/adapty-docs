@@ -427,7 +427,7 @@ Corpus-wide synonyms live in `aliases.md` and are not repeated here.
 
 - **2026-12-27, `placements hide` / `placements unhide` in `developer-cli-placements`:** written from the adapty-cli
   feature branch before merge (`src/cli/commands/placements/hide.ts`, `unhide.ts`, `--hidden` / `--no-hidden` on
-  `placements list`), so verify the flags and the minimum CLI version (the page says 0.55.0, the expected next minor)
+  `placements list`), so verify the flags and the minimum CLI version (the page says 0.58.0, the expected next minor after 0.57.0)
   against the release. `hide` asks first (exit 6 without `--yes` when it can't ask); `unhide` doesn't. Both write only
   `is_hidden`; `placements create` and `placements update` never change it. The MCP tools are `placements_hide` and
   `placements_unhide`. Ripple: `developer-cli-ab-tests` and `ab-tests-skill` send the reader to `placements unhide`
