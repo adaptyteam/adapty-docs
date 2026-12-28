@@ -1,0 +1,195 @@
+---
+title: "通过 CLI 读取用户画像"
+description: "在终端中使用 Adapty CLI 读取应用用户的用户画像：通过精确的 ID 或邮箱查找用户画像，列出最新的用户画像，以及查看单个用户画像的订阅状态、访问等级、自定义属性、归因和事件历史。"
+metadataTitle: "开发者 CLI 中的用户画像 | Adapty 文档"
+---
+
+Adapty CLI 可在终端中通过 `adapty profiles` 命令主题读取应用用户的[用户画像](profiles-crm)。使用它，你可以：
+
+- 通过用户画像 ID、客户用户 ID、邮箱或应用商店交易 ID 查找单个用户画像。
+- 列出应用的最新用户画像，也可以仅列出来自特定国家/地区的用户画像。
+- 读取单个用户画像：其订阅状态、访问等级、自定义属性、归因、集成 ID 以及最新事件。
+
+使用它让 AI 智能体查明用户为何没有访问权限，或在测试购买后查看测试用户的用户画像。这些命令读取的是看板 **Profiles** 部分所展示的用户画像。其输出与看板的差异体现在[个人数据](#personal-data)、[事件](#events)数量以及[国家/地区](#countries)上。这些命令仅用于读取，不会修改用户画像。
+
+## 开始之前 \{#before-you-start\}
+
+`profiles` 主题与 CLI 的其他功能使用相同的安装和登录方式。如果你尚未完成配置，请按照[快速入门指南](developer-cli-quickstart)的步骤 1 和步骤 2 进行操作。该主题需要 CLI 0.55.0 或更高版本。要查看当前版本，请运行 `adapty --version`。要更新 CLI，请运行 `npm i -g adapty@latest`。
+
+每条命令都需要通过 `--app` 传入应用的 UUID。要查找该 UUID，请运行：
+
+```bash
+adapty apps list
+```
+
+## 查找用户画像 \{#find-a-profile\}
+
+```bash
+adapty profiles search --app <app-id> --query user@example.com
+```
+
+`--query` 接受一个精确值。Adapty 会依次将其作为用户画像 ID、客户用户 ID、电子邮件和应用商店交易 ID 进行匹配，返回第一个匹配结果。客户用户 ID、电子邮件和应用商店交易 ID 的匹配区分大小写，且不支持部分匹配。
+
+结果为一个用户画像或空。如果两个用户画像拥有相同的邮箱，结果将返回其中一个。该搜索不会找到已删除的用户画像。当没有匹配的用户画像时，CLI 会显示 `No profile matches the query exactly.`
+
+结果显示[用户画像列表](#list-profiles)中的字段。如需读取完整的用户画像，请使用结果中的用户画像 ID 运行 `profiles get`。
+
+## 列出用户画像 \{#list-profiles\}
+
+```bash
+adapty profiles list --app <app-id>
+```
+
+列表按最新创建的用户画像优先显示，每次命令显示一页。默认每页包含 20 个用户画像，可通过 `--page-size` 设置为 1 到 100。`--page` 用于选择页码。
+
+新创建的用户画像可能会延迟出现在列表中。如需立即查看，请使用 `profiles search` 或 `profiles get`。
+
+列表中不包含已删除的用户画像，因此在列表结束前，某页的用户画像数量可能少于 `--page-size` 所设置的值，甚至为零。当某页为空且总数为 0 时，表示列表已到末尾。
+
+表格显示每个用户画像的 profile ID、customer user ID、邮箱、IP 所在国家、订阅状态及创建时间。使用 `--json` 时，每个用户画像还包含以下字段：
+
+- `phone_number`、`first_name`、`last_name`、`gender`、`birthday`、`idfa` 和 `advertising_id`。
+- `store_country`。
+- `install_date` 和 `updated_at`。
+- `total_revenue_usd`、`promotional_offer_used` 和 `introductory_offer_used`。
+- `subscription`：包含 `state`（状态）、产品的 `name`（名称）、`price_usd`（价格）和 `expires_at`（到期时间）。
+
+若要仅列出特定国家/地区的用户画像，请添加 `--country` 参数，并附上大写的 ISO 3166-1 alpha-2 代码，例如 `US`。如需筛选多个国家/地区，可重复使用该参数：
+
+```bash
+adapty profiles list --app <app-id> --country US --country DE
+```
+
+该筛选条件匹配用户画像的商店国家/地区。若用户画像没有商店国家/地区，则匹配其 IP 国家/地区。因此，`--country US` 可能会返回 `ip_country` 为其他值的用户画像。用户画像的国家/地区发生变更后，筛选条件在一段时间内仍可能匹配旧的国家/地区。
+
+Adapty 会对非国家代码的值（包括小写的代码）返回 `invalid_value` 错误。
+
+:::warning
+使用 `--country` 时，总数和总页数统计的是应用的所有用户画像，而不仅仅是这些国家的用户画像。如需读取这些国家的全部用户画像，请逐页读取，直到某个空页的总数为 0。
+:::
+
+## 读取用户画像 \{#read-a-profile\}
+
+在 `--profile` 中填写 Adapty 用户画像 ID，或在 `--customer-user-id` 中填写您自己的用户 ID，二者不可同时使用：
+
+```bash
+adapty profiles get --app <app-id> --customer-user-id <user-id>
+```
+
+该用户画像包含[用户画像列表](#list-profiles)中的所有字段，以及以下字段：
+
+| 字段 | 值 |
+|---|---|
+| `access_levels` | 用户画像的[访问等级](access-level)，分为三个列表：`own`（自有）、从父用户画像 `inherited`（继承）以及与其他用户画像 `shared`（共享）。每个访问等级包含 `profile_paid_access_level_id`、`paid_access_level_id`、`title`、`activated_at` 和 `expires_at`。`profile_paid_access_level_id` 是该访问等级在此用户画像上的 ID，`paid_access_level_id` 是该访问等级在应用中的 ID。`expires_at` 为 `null` 表示永久授权。列表中也包含已失效的访问等级：`expires_at` 为过去时间的访问等级不再授予任何访问权限。继承的访问等级会额外包含 `parent_profile_id`（可为 `null`），共享的访问等级会额外包含 `receiver_profile_id`。 |
+| `subscription_commitment` | 订阅的承诺信息，包括 `will_renew`、`billing_period_number`、`total_billing_periods` 和 `expires_at`。当用户画像没有相关信息时为 `null`。 |
+| `custom_attributes` | 用户画像的[自定义属性](setting-user-attributes#custom-user-attributes)，每项包含 `name` 和 `value`。 |
+| `attribution` | 安装的归因信息，例如来源、渠道和推广活动。当用户画像没有归因信息时为 `null`。 |
+| `integration_ids` | 用户画像在各集成中的 ID，例如 `appsflyer_id` 或 `amplitude_user_id`。 |
+| `device` | 用户画像的 `os`、`device`、`app_build`、`app_version` 和 `adapty_sdk_version`。 |
+| `is_test_user` | 当用户画像为测试用户时为 `true`。 |
+| `events` | 用户画像的最新[事件](events)，按时间倒序排列。 |
+
+不使用 `--json` 时，CLI 以行的形式显示字段，以表格形式显示事件：包括时间、事件类型、商店产品和交易 ID。没有值的字段不会显示。
+
+### 事件 \{#events\}
+
+用户画像默认显示最新的 100 条事件。如需获取其他数量的事件，请使用 `--events-limit` 参数，取值范围为 1 到 1000：
+
+```bash
+adapty profiles get --app <app-id> --profile <profile-id> --events-limit 10
+```
+
+输出结果不会显示该用户画像是否还有超出限制数量的事件。事件列表中也包含该用户画像的虚拟货币交易记录。
+
+## 个人数据 \{#personal-data\}
+
+默认情况下，Adapty 会隐藏用户画像的个人数据。以下字段在输出中显示为 `null`：
+
+- `email`、`phone_number`、`first_name`、`last_name` 和 `birthday`。
+- `idfa` 和 `advertising_id`。
+- `integration_ids` 的每个值，仅在 `profiles get` 的输出中如此。
+
+输出不会区分哪些 `null` 值是被隐藏的，哪些是本身为空的。如需显示这些值，请添加 `--show-personal-data`：
+
+```bash
+adapty profiles get --app <app-id> --customer-user-id <user-id> --show-personal-data
+```
+
+Custom attributes and the attribution are shown in all cases. Use `--show-personal-data` only when the task needs the personal data.
+
+## 国家/地区 \{#countries\}
+
+`ip_country` 和 `store_country` 是 ISO 3166-1 alpha-2 代码，例如 `US`。这些是 `--country` 参数接受的代码。看板显示的是国家/地区名称。
+
+## 速率限制 \{#rate-limits\}
+
+Adapty 对每个应用的调用次数有所限制：
+
+| 命令 | 每个应用每 10 秒的调用次数 |
+|---|---|
+| `profiles get` | 10 |
+| `profiles list` | 25 |
+| `profiles search` | 25 |
+
+`profiles get` 使用 `--profile` 和 `--customer-user-id` 时共享同一个限制。`profiles list` 和 `profiles search` 各有独立的限制。Adapty 同时也对所有应用的总调用次数进行限制。超出限制时，Adapty 会返回 `throttled` 错误以及需要等待的时间。CLI 会等待该时间，并最多重试该命令 3 次。
+
+## 错误 \{#errors\}
+
+| 退出代码 | 原因 | 解决方法 |
+|---|---|---|
+| 2 | CLI 在发送任何内容之前拒绝了输入：某个标志有误，或者 `--profile` 和 `--customer-user-id` 两者都填或都未填。 | 根据错误提示修复对应问题。 |
+| 3 | 您未登录，或当前登录账户无权访问该应用。 | 使用 `adapty auth login` 登录，并在 `adapty apps list` 中查找应用 ID。 |
+| 4 | Adapty 拒绝了该请求。错误信息中包含具体原因，使用 `--json` 可获取 HTTP 状态码和 `error_code`。 | 请参阅 [来自 Adapty 的消息](#messages-from-adapty)。 |
+| 5 | CLI 无法连接到 Adapty。 | 请确认您已连接网络。 |
+
+### 来自 Adapty 的消息 \{#messages-from-adapty\}
+
+使用 `--json` 时，错误会返回 `error_code`：
+
+| `error_code` | 原因 | 解决方法 |
+|---|---|---|
+| `profile_does_not_exist` | 应用中不存在此 profile ID 或 customer user ID 对应的用户画像。其他应用的用户画像以及已删除的用户画像都会返回相同的错误。 | 确认 ID 是否正确，以及该用户画像是否属于 `--app` 中指定的应用。 |
+| `invalid_value` | 某个值无效：例如 `--country` 中的国家/地区代码，或 `null`、`0` 等 customer user ID。 | 修复错误提示中指出的那个值。 |
+| `throttled` | 该命令在 3 次尝试后超出了[频率限制](#rate-limits)。 | 稍等片刻后重新执行命令。 |
+
+Adapty 还会拒绝超出 1 到 1000 范围的 `--events-limit` 以及超出 1 到 100 范围的 `--page-size`，并返回退出码 4。
+
+## 命令参考 \{#command-reference\}
+
+每个命令都需要 `--app`（来自 `adapty apps list` 的应用 UUID）和 `--show-personal-data`（用于显示[个人数据](#personal-data)）。
+
+### `profiles search`
+
+| Flag | Required | Description |
+|---|---|---|
+| `--query` | 是 | 精确的用户画像 ID、客户用户 ID、邮箱或商店交易 ID。 |
+
+### `profiles list`
+
+| 参数 | 必填 | 描述 |
+|---|---|---|
+| `--country` | 否 | 仅返回指定商店国家的用户画像，若用户画像无商店国家则按 IP 国家筛选。使用 ISO 3166-1 alpha-2 大写代码。可重复使用该参数以指定多个国家。 |
+| `--page` | 否 | 页码。默认值：1。 |
+| `--page-size` | 否 | 每页用户画像数量，范围 1 至 100。默认值：20。 |
+
+### `profiles get`
+
+| 参数 | 是否必填 | 描述 |
+|---|---|---|
+| `--profile` | 二选一 | 用户的 Adapty 用户画像 ID。 |
+| `--customer-user-id` | 二选一 | 你自己定义的用户 ID。 |
+| `--events-limit` | 否 | 返回最新事件的数量，范围 1 到 1000。默认值：100。 |
+
+## 通过 AI 助手操作 \{#work-from-an-ai-assistant\}
+
+[Adapty MCP 服务器](adapty-mcp) 提供与 `profiles_search`、`profiles_list` 和 `profiles_get` 工具相同的读取功能。这些工具接受 `query`、`countries`、`page`、`page_size`、`profile_id`、`customer_user_id`、`events_limit` 和 `show_personal_data` 命令标志的值。它们的工作方式与命令相同，但有以下区别：
+
+- **国家/地区**：`profiles_list` 通过 `countries` 接收国家代码列表，例如 `["US", "DE"]`。
+- **个人数据**：仅当请求需要时，助手才会索取个人数据。
+- **限流**：收到 `throttled` 错误后，工具不会重试该调用。错误信息中会说明需要等待多长时间。
+
+## 下一步 \{#whats-next\}
+
+- [用户画像/CRM](profiles-crm) — 看板中的同类用户画像。
+- [用户画像的工作原理](how-profiles-work) — Adapty 如何创建和关联用户画像。
+- [通过 CLI 管理虚拟货币](developer-cli-virtual-currencies#read-the-balances-of-a-user) — 查看用户画像的余额及充值交易记录。

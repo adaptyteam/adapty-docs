@@ -1,0 +1,124 @@
+---
+title: "フロースクリーンでRiveアニメーションを再生する"
+description: "フローでアドレスからダウンロードしたRiveアニメーションを再生し、ファイルの読み込み中は静止画を表示します。"
+metadataTitle: "フロースクリーンでRiveアニメーションを再生する | iOS SDK | Adapty ドキュメント"
+---
+
+<CustomElementRiveIntro />
+
+## 始める前に \{#before-you-start\}
+
+- アプリを Adapty iOS SDK 4.4 以降にアップデートしてください。それ以前の SDK バージョンでは、すべてのカスタム要素に[フォールバックコンテンツ](flow-custom-elements#set-fallback-content)が表示されます。
+- [フェッチ](get-pb-paywalls)および[表示](ios-present-paywalls)フローを設定してください。
+- Swift Package Manager を使って `https://github.com/rive-app/rive-ios.git` から Rive ランタイムをアプリに追加してください。アプリターゲットに `RiveRuntime` プロダクトを追加します。このレシピのコードはランタイムのバージョン 6.32.1 でテストされています。コードはランタイムのレガシー API（`RiveViewModel`）を使用しています。これは、ランタイムの新しい API がステートマシンのみを再生するのに対して、このレシピではアニメーションを名前で再生する必要があるためです。バージョン 6.32.1 ではレガシー API が非推奨としてマークされているため、Xcode に非推奨の警告が表示されます。ただし、警告はビルドを中断しません。
+
+<CustomElementRiveAnimationFile />
+
+## 1. カスタム要素を画面に追加する \{#1-add-the-custom-element-to-the-screen\}
+
+<CustomElementRiveBuilderSetup />
+
+## 2. アニメーションビューの作成 \{#2-create-the-animation-view\}
+
+アニメーションを再生する SwiftUI ビューを作成します。
+
+<CustomElementRiveView />
+
+```swift showLineNumbers title="Swift"
+
+struct RiveAnimationView: View {
+    let context: AdaptyUICustomElementContext
+
+    @State private var animation: RiveViewModel?
+
+    var body: some View {
+        // Text Payload item url: the address of the .riv file
+        let url = text("url")
+
+        ZStack {
+            if let animation {
+                animation.view()
+            } else {
+                // Image Payload item poster: a still picture until the file loads, and when it fails
+                context.imageView("poster")?.scaledToFit()
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity) // the poster takes the place of the animation
+        .task(id: url) {
+            // Text Payload items artboard and animation: empty for the defaults of the file
+            animation = try? await load(url, artboard: text("artboard"), animation: text("animation"))
+        }
+    }
+
+    @MainActor
+    private func load(_ address: String, artboard: String, animation: String) async throws -> RiveViewModel {
+        guard let url = URL(string: address) else { throw URLError(.badURL) }
+        let (data, response) = try await URLSession.shared.data(from: url) // downloads off the main thread
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+
+        let model = RiveModel(riveFile: try RiveFile(data: data, loadCdn: true))
+        // verify the names here: a wrong name throws, and the poster stays
+        if artboard.isEmpty {
+            try model.setArtboard()
+        } else {
+            try model.setArtboard(artboard)
+        }
+        if !animation.isEmpty {
+            try model.setAnimation(animation)
+        } else if (try? model.setStateMachine()) == nil {
+            // no state machine: the first animation. Throws when the artboard has none, and the poster stays
+            try model.setAnimation()
+        }
+        return RiveViewModel(
+            model,
+            animationName: animation.isEmpty ? nil : animation,
+            artboardName: artboard.isEmpty ? nil : artboard
+        )
+    }
+
+    private func text(_ name: String) -> String {
+        guard let text = context.attributedString(name) else { return "" }
+        return String(text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+```
+
+## 3. カスタム要素とビューを対応付ける \{#match-the-view-to-the-custom-element\}
+
+[アプリ全体のリゾルバー](ios-flow-custom-elements#set-an-app-wide-resolver)で、`rive_animation` タイプに対してアニメーションビューを返します。リゾルバーは ID を参照しないため、同じビューコードがすべての `rive_animation` カスタム要素のアニメーションを再生し、それぞれ自身のペイロードからファイルを読み込みます。ハイライトされた行が追加箇所です。アプリにまだアプリ全体の[リゾルバー](ios-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views)がない場合は、コード全体をコピーしてください。
+
+```swift showLineNumbers title="Swift" {11-12}
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        switch type {
+        case "rive_animation":
+            return AnyView(RiveAnimationView(context: context))
+        // the other cases of your resolver
+        default:
+            return nil // another custom element: show the fallback
+        }
+    }
+}
+```
+
+すべてのフローでリゾルバーを使用するには、アプリの起動時に設定します：
+
+```swift showLineNumbers title="Swift"
+
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+## 4. デバイスでテストする \{#test-on-a-device\}
+
+<CustomElementRiveTest />
+
+フォールバックがアニメーションの代わりに表示される原因を調べるには、iOSガイドの[デバイスでテストする](ios-flow-custom-elements#test-on-a-device)セクションの手順に従ってください。
+
+## 要件と制限事項 \{#requirements-and-limitations\}
+
+<CustomElementRiveNotes />

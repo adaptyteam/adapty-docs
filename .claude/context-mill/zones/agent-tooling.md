@@ -35,8 +35,10 @@ Unusual for this corpus: half of what this zone asserts is owned by two Adapty r
 `sources.md` does not list, and a further slice is owned by nobody we can commit to.
 
 - **The CLI — `adapty-cli` (`https://github.com/adaptyteam/adapty-cli`), `origin/main`. Not in
-  `sources.md`.** Command surface is one oclif command per file under `src/commands/<topic>/<verb>.ts`;
-  the topic list is the `oclif.topics` block in `package.json`. There is **no committed manifest** —
+  `sources.md`.** Command surface is one oclif command per file under `src/commands/<topic>/<verb>.ts`.
+  Updated 2026-12-22: most files under `src/commands/` (169 of 262) only re-export the implementation in
+  `src/cli/commands/`; flags are there, table output is in `src/cli/views/`.
+  The topic list is the `oclif.topics` block in `package.json`. There is **no committed manifest** —
   `prepack` runs `oclif manifest && oclif readme` and `postpack` deletes `oclif.manifest.json` — so the
   flag definitions in the TypeScript are the only checked-in truth, and both the repo's `README.md` and
   `skills/adapty-cli/references/cli-commands.md` are restatements of it that can drift. Auth flow is
@@ -235,11 +237,12 @@ on one side, a non-deterministic agent on the other.
 | developer-cli-authentication | — | dev | 10 | api |
 | developer-cli-cowork | how-to | dev | 6 | api |
 | developer-cli-fallbacks | reference | dev | 1 | api |
-| developer-cli-flows | reference | dev | 55 | api |
+| developer-cli-flows | reference | dev | 61 | api |
 | developer-cli-migrations | reference | dev | 11 | api |
 | developer-cli-paywalls | reference | dev | 13 | api |
 | developer-cli-placements | reference | dev | 16 | api |
-| developer-cli-products | reference | dev | 20 | api |
+| developer-cli-products | reference | dev | 23 | api |
+| developer-cli-profiles | reference | dev | 16 | api |
 | developer-cli-quickstart | — | dev | 10 | api |
 | developer-cli-reference | — | dev | 7 | api |
 | developer-cli-refund-saver | reference | dev | 11 | api |
@@ -341,6 +344,50 @@ Corpus-wide synonyms live in `aliases.md` and are not repeated here.
 
 ## Gaps and misses
 
+- **2026-12-25, FunnelFox Billing in `developer-cli-products` and `developer-cli-quickstart` (autolog):** written from
+  the CLI feature branch (uncommitted at writing: `src/cli/commands/products/create.ts`,
+  `src/cli/commands/products/store-products/upsert.ts` and `src/sdk/adapty/products/create.ts` in `adapty-cli`) and the
+  backend code of the same change, before their release. The docs commit for these two pages is apart from the rest of
+  the FunnelFox Billing docs, so it can wait for the CLI release; verify the two flag names against the merged
+  `create.ts` before the pages go live. What the pages carry: `products create` takes `--funnelfox-billing-product-id`
+  and `--funnelfox-billing-price-id`, both or neither, like the Stripe and Paddle pairs; `store-products upsert` takes
+  `{"store": "funnelfox-billing", "product_id": …, "price_id": …}`, and Adapty refuses a FunnelFox Billing store product
+  without `price_id` with 400 `funnelfox_billing_price_id_required` (backend code, released 2026-12-25). The IDs are
+  FunnelFox's own product ID and price ID, and the pages link `funnelfox#how-the-integration-works` for where to find
+  them (see **web-payments**). Not on the pages: `store-products list` returns FunnelFox Billing items with
+  `product_id` and `price_id`, as for Paddle, and `products get` shows `vendor_products["funnelfox-billing"]` with
+  `product_id` and `base_plan_id` (the price ID); the page describes neither shape for Paddle either. A FunnelFox Billing
+  item with a null `price_id` (stored before FunnelFox Billing became a built-in store) isn't a valid upsert body until it
+  gets one; the release move gave every such product a price or `unknown`, so the page's "a list item is a valid file"
+  stays unqualified.
+- **2026-12-25, `flows answers` and the funnel's answer flags (autolog):** `developer-cli-flows` documents
+  `flows answers catalog`, `flows answers get`, and `--answer` / `--split-by-answer` of `flows funnel get`, from the
+  merged command files, views and hints of `adapty-cli` and read-only runs against production. The page names 0.56.0 as
+  their minimum CLI version. The sample tables are real output for one test flow, with the flow ID replaced.
+  Facts to keep: Adapty refuses a fact key whose question the version doesn't have (neither in its catalog nor answered
+  in it), a question that isn't counted in the version, and a split by a Number picker; it doesn't check answer values,
+  so an unknown value matches nobody without an error. A question keeps its key across versions until its
+  ID changes: the Group ID of a choice or toggle question, the Element ID of a Number picker. While collection is off,
+  `flow_collection_off` hides every other reason of a question. `flows answers get`
+  has no `--csv`; the funnel's `--csv` can't go with `--split-by-answer`. A Number picker question can filter (the
+  dashboard's filter can't). `Share (all)` is the share without the answer filters.
+  `adapty-mcp` has a **Flow analytics** row for the metrics, funnel and answers tools, from the released server's code.
+  Not run: a version without a catalog, `--filter`, `--timezone`, and turning on collection through a draft file.
+- **2026-12-23, `adapty profiles` topic page `developer-cli-profiles` (autolog):** written from the accepted feature
+  spec and the code of the backend, CLI and MCP branches before their release, so verify the flag names against the
+  merged `src/cli/commands/profiles/` in `adapty-cli`, and the tool names and inputs against the live MCP tool list,
+  before the page goes live. What the page carries: three reads only (`profiles search`, `profiles list`,
+  `profiles get`; MCP `profiles_search`, `profiles_list`, `profiles_get`). The answer gives `ip_country` and
+  `store_country` as ISO 3166-1 alpha-2 codes, unlike the dashboard, which shows country names. Personal data is
+  `null` unless `--show-personal-data` / `show_personal_data`, with no marker of a hidden value; custom attributes and
+  attribution are never hidden. An unknown or lowercase country code is refused (`invalid_value`), unlike the
+  dashboard filter, which drops it. Known server defect, documented as a prescription: with a country filter, the list
+  count and page count are those of all profiles of the app, so a reader pages until an empty page with count 0. When the server
+  fixes the count, remove the warning in "List profiles" and the matching sentence of the `profiles_list` tool. The
+  subscription has no product ID (`name` names the product). Rate limits per app: detail 10 per 10 s (both address
+  forms share it), list and search 25 per 10 s each; the CLI retries a 429 up to 3 attempts, the MCP tools don't.
+  Ripple: the `adapty-mcp` capability table row "Profiles", the `profiles-crm` tip, the `developer-cli-reference`
+  topic row, and the `developer-cli` hub list.
 - **2026-12-23, `adapty flows renders capacity|create|get` (`developer-cli-flows`), from `adapty-cli` 0.54.0 source
   (first in 0.53.0), backend code and live runs:**
   - `create` makes the iOS and the Android render together. An unknown `--locale` renders the default language with no

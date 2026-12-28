@@ -1,0 +1,134 @@
+---
+title: "Reproducir una animación Rive en una pantalla de flow"
+description: "Reproduce una animación Rive que tu app descarga desde una dirección en el flow, con una imagen estática mientras se carga el archivo."
+metadataTitle: "Reproducir una animación Rive en una pantalla de flow | Unity SDK | Documentación de Adapty"
+---
+
+<CustomElementRiveIntro />
+
+Esta receta reutiliza la configuración del flow y las vistas nativas de la [receta de iOS](custom-element-rive-animation) y la [receta de Android](android-custom-element-rive-animation). Cada paso de esta receta indica qué copiar de ellas y qué hacer de forma diferente en un proyecto Unity.
+
+## Antes de empezar
+
+- Actualiza tu app al SDK de Unity de Adapty 4.4 o posterior. Las versiones anteriores del SDK muestran el [contenido de respaldo](flow-custom-elements#set-fallback-content) para cada elemento personalizado.
+- Configura tu app para [obtener](unity-get-pb-paywalls) y [mostrar](unity-present-paywalls) flows.
+- Configura tu app para elementos personalizados, tal como se describe en [Mostrar elementos personalizados con el SDK de Unity](unity-flow-custom-elements). Esta receta añade código a la clase Java `CustomElements` de esa guía.
+- Usa Unity 6000.0.61f1 o posterior. El runtime de Rive para Android en esta receta requiere el plugin de Android Gradle 8.9.1 o posterior y `compileSdk` 36 o posterior. Las versiones anteriores de Unity 6.0 compilan con una versión anterior del plugin de Android Gradle.
+
+<CustomElementRiveAnimationFile />
+
+## 1. Añadir el elemento personalizado a la pantalla \{#1-add-the-custom-element-to-the-screen\}
+
+Añade el elemento personalizado a la pantalla del flow como en el paso 1 de la [receta de iOS](custom-element-rive-animation#1-add-the-custom-element-to-the-screen).
+
+## 2. Crear la vista de animación \{#2-create-the-animation-view\}
+
+Las vistas de animación de las recetas de iOS y Android utilizan el runtime de Rive. Añade el runtime a tus builds de iOS y Android, y luego agrega las vistas.
+
+### Añadir el runtime de Rive a tu compilación de iOS \{#add-the-rive-runtime-to-your-ios-build\}
+
+El External Dependency Manager añade paquetes Swift al proyecto Xcode que genera Unity, igual que hace con el SDK de Adapty. Para añadir el runtime de Rive a tu compilación de iOS, declara su paquete Swift en un archivo cuyo nombre termine en `Dependencies.xml`, dentro de una carpeta `Editor`:
+
+```xml showLineNumbers title="Assets/Editor/CustomElementsDependencies.xml"
+<dependencies>
+  <remoteSwiftPackage url="https://github.com/rive-app/rive-ios.git" version="6.32.1">
+    <swiftPackage name="RiveRuntime"/>
+  </remoteSwiftPackage>
+</dependencies>
+```
+
+Si tu proyecto ya tiene este archivo de otro recipe, añade solo el elemento `remoteSwiftPackage`.
+
+El código del recipe de iOS se probó con la versión 6.32.1 del runtime. El código usa la API heredada del runtime (`RiveViewModel`), porque la nueva API del runtime solo reproduce máquinas de estados, y este recipe también reproduce una animación por su nombre. La versión 6.32.1 marca la API heredada como obsoleta, por lo que Xcode muestra advertencias de deprecación. Estas advertencias no detienen la compilación.
+
+### Agregar el runtime de Rive a tu build de Android \{#add-the-rive-runtime-to-your-android-build\}
+
+Para agregar el runtime de Rive a tu build de Android, crea la carpeta `Assets/Plugins/Android/CustomElementsDependencies.androidlib`. Unity añade esta carpeta al build de Gradle como una librería de Android. Coloca los siguientes archivos en ella:
+
+- **`AndroidManifest.xml`**: Una sola línea, `<manifest xmlns:android="http://schemas.android.com/apk/res/android" />`.
+- **`project.properties`**: Una sola línea, `android.library=true`.
+- **`build.gradle`**:
+
+```groovy showLineNumbers title="Assets/Plugins/Android/CustomElementsDependencies.androidlib/build.gradle"
+apply plugin: 'com.android.library'
+
+def unityLibraryAndroid = project(':unityLibrary').android
+
+dependencies {
+    // api: the Java files in Assets/Plugins/Android can use the Rive runtime
+    api 'app.rive:rive-android:11.17.2'
+}
+
+android {
+    namespace "com.example.app.dependencies"
+
+    compileSdk unityLibraryAndroid.compileSdk
+    buildToolsVersion = unityLibraryAndroid.buildToolsVersion
+
+    defaultConfig {
+        minSdk unityLibraryAndroid.defaultConfig.minSdk
+        targetSdk unityLibraryAndroid.defaultConfig.targetSdk
+    }
+}
+```
+
+Si tu proyecto ya tiene esta carpeta de otra receta, añade solo la línea `api` a su archivo `build.gradle`.
+
+El código de la receta para Android se probó con la versión 11.17.2 del runtime. El código usa `RiveAnimationView`, porque la nueva API del runtime solo funciona con Jetpack Compose, y la vista de esta receta es un `View` de Android que también funciona desde Java. La versión 11.17.2 marca `RiveAnimationView` como obsoleto, por lo que la compilación muestra advertencias de deprecación.
+
+### Añadir las vistas
+
+- **iOS**: En un archivo Swift en `Assets/Plugins/iOS`, añade el código de `RiveAnimationView` del paso 2 de la [receta para iOS](custom-element-rive-animation#2-create-the-animation-view).
+- **Android**: Copia la clase `RiveAnimationLayout` de la pestaña **Java** del paso 2 de la [receta para Android](android-custom-element-rive-animation#2-create-the-animation-view). Guarda la clase en `Assets/Plugins/Android/RiveAnimationLayout.java`. Comienza el archivo con `package com.example.app;`.
+
+## 3. Vincula la vista al elemento personalizado \{#3-match-the-view-to-the-custom-element\}
+
+Si tu app ya tiene un resolver configurado, actualízalo para que devuelva la vista de animación para el tipo `rive_animation`. Del resto de este paso, añade únicamente la línea que inicia el runtime de Rive en `CustomElements.java`.
+
+### Configurar el resolver en iOS \{#set-the-resolver-on-ios\}
+
+En un archivo Swift en `Assets/Plugins/iOS`, añade el código `CustomElementsResolver` del paso 3 de la [receta para iOS](custom-element-rive-animation#3-match-the-view-to-the-custom-element). En la receta para iOS, la aplicación establece el resolver al iniciarse. En Unity, reemplaza la línea que establece el resolver por una función que tu código C# llame al inicio:
+
+```swift showLineNumbers title="Assets/Plugins/iOS/CustomElements.swift"
+
+// Called once from C# at launch, before any flow is created.
+@_cdecl("RegisterCustomElements")
+public func RegisterCustomElements() {
+    Task { @MainActor in
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+    }
+}
+```
+
+### Configurar el resolver en Android
+
+Copia la clase `CustomElementsResolver` de la pestaña **Java** del paso 3 de la [receta para Android](android-custom-element-rive-animation#3-match-the-view-to-the-custom-element). Guarda la clase en `Assets/Plugins/Android/CustomElementsResolver.java`. Empieza el archivo con `package com.example.app;`. No copies la clase `App` de la receta de Android.
+
+En `CustomElements.java`, inicia el runtime de Rive para que esté listo antes de que aparezca la primera vista de animación. Luego pasa el resolver al SDK:
+
+```java showLineNumbers title="Assets/Plugins/Android/CustomElements.java"
+package com.example.app;
+
+
+public final class CustomElements {
+
+    // Called once from C# at launch, before any flow is created.
+    public static void register(Context context) {
+        // start the Rive runtime before the first animation view
+        Rive.INSTANCE.init(context, Rive.INSTANCE.getDefaultRendererType());
+        AdaptyUI.setCustomElementsResolver(new CustomElementsResolver());
+    }
+}
+```
+
+Para llamar a `RegisterCustomElements` y `CustomElements.register` al iniciar la app, añade la clase C# del apartado [Pasar el resolver al SDK](unity-flow-custom-elements#pass-the-resolver-to-the-sdk) de la guía de Unity.
+
+## 4. Prueba en un dispositivo \{#4-test-on-a-device\}
+
+Prueba el flow como en el paso 4 de las guías de [iOS](custom-element-rive-animation#4-test-on-a-device) y [Android](android-custom-element-rive-animation#4-test-on-a-device). Ejecuta estos pasos en un dispositivo iOS y en uno Android: cada plataforma tiene su propio código de vista.
+
+Para averiguar por qué aparece el fallback en lugar de la animación, sigue las instrucciones de la sección [Test on a device](unity-flow-custom-elements#test-on-a-device) de la guía de Unity.
+
+## Requisitos y limitaciones \{#requirements-and-limitations\}
+
+<CustomElementRiveNotes />

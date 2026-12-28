@@ -4,64 +4,127 @@ description: "Connectez les funnels web FunnelFox à Adapty pour que les achats 
 metadataTitle: "Intégration FunnelFox | Documentation Adapty"
 ---
 
-[FunnelFox](https://funnelfox.com) crée des funnels web : pages de destination et quiz qui vendent vos abonnements en dehors de l'App Store et de Google Play. Connectez FunnelFox à Adapty pour donner aux acheteurs web l'accès aux fonctionnalités payantes de votre application mobile, et pour voir leurs achats dans le même tableau de bord que vos achats en store.
+[FunnelFox](https://funnelfox.com) crée des funnels web : des pages de destination et des quiz où les utilisateurs achètent vos abonnements en dehors de l'App Store et de Google Play. Connectez FunnelFox à Adapty pour donner aux acheteurs web accès aux fonctionnalités payantes de votre application mobile, et pour voir leurs achats dans le même tableau de bord que vos achats en store.
 
-Cet article concerne [Web2App](payment-integrations#web2app-pay-on-the-web-then-open-the-app) : les utilisateurs paient dans un funnel d'abord, puis ouvrent votre application. Pour accorder aux acheteurs d'un funnel l'accès à une application web à la place, consultez [Web2Web](web2web). Pour envoyer des utilisateurs depuis votre application payer sur le web, configurez un [checkout App2Web](web-paywall).
+Cet article concerne [Web2App](payment-integrations#web2app-pay-on-the-web-then-open-the-app) : les utilisateurs paient dans un funnel d'abord, puis ouvrent votre application. Pour accorder aux acheteurs du funnel l'accès à une application web à la place, consultez [Web2Web](web2web). Pour envoyer des utilisateurs depuis votre application vers un paiement sur le web, configurez un [checkout App2Web](web-paywall).
 
-Pour connecter vos funnels, vous avez besoin d'une clé et d'un identifiant de niveau d'accès. Votre application doit ensuite identifier l'acheteur pour débloquer l'accès payant. Voir [Fournir l'accès dans votre application](#provide-access-in-your-app).
+Pour configurer l'intégration, vous avez besoin d'une clé API secrète Adapty, de l'ID d'un niveau d'accès Adapty, et [d'un produit Adapty pour chaque ID de prix](#2-create-an-adapty-product-for-each-price-id) dans vos funnels. Lorsqu'un acheteur ouvre votre application, celle-ci doit [identifier l'acheteur](#provide-access-in-your-app) pour débloquer l'accès payant.
 
 ## Comment fonctionne l'intégration \{#how-the-integration-works\}
 
-FunnelFox collecte le paiement sur le web. FunnelFox appelle ensuite l'[API server-side Adapty](getting-started-with-server-side-api) pour créer le [profil](profiles-crm) et enregistrer la transaction. Adapty accorde le [niveau d'accès](access-level) du produit Adapty correspondant à l'achat. Les renouvellements, annulations et paiements échoués mettent à jour le même profil. Les achats web apparaissent dans les [analytiques Adapty](analytics) aux côtés de vos revenus App Store et Google Play.
+FunnelFox collecte le paiement sur le web. FunnelFox appelle ensuite l'[API server-side Adapty](getting-started-with-server-side-api) pour créer le [profil](profiles-crm) et enregistrer la transaction. Pour un abonnement, Adapty accorde le [niveau d'accès](access-level) du [produit](product) Adapty correspondant. Les renouvellements, annulations et paiements échoués mettent à jour le même profil. Les achats web apparaissent dans les [analyses Adapty](analytics) aux côtés de vos revenus App Store et Google Play.
 
-Créez un [produit](product) correspondant dans Adapty pour chaque produit vendu par votre funnel. L'achat parvient à Adapty avec ou sans produit correspondant. Sans produit, Adapty attribue le niveau d'accès `premium` par défaut, et les analyses ne peuvent pas regrouper l'achat sous un produit Adapty.
+Adapty associe chaque achat à un produit Adapty en fonction de l'identifiant du produit et de l'identifiant du prix. Pour associer vos achats, [créez un produit Adapty pour chaque identifiant de prix](#2-create-an-adapty-product-for-each-price-id) dans vos funnels.
 
-Adapty lie un achat web à un utilisateur de l'application via l'identifiant utilisateur client. FunnelFox utilise par défaut l'adresse e-mail saisie lors du paiement comme identifiant.
+FunnelFox signale les achats même s'ils ne correspondent à aucun produit Adapty. Dans ce cas, l'analyse ne peut pas regrouper l'achat sous un produit Adapty. Un abonnement sans correspondance accorde le niveau d'accès `premium` par défaut. Un achat unique sans correspondance n'accorde aucun niveau d'accès.
 
-Si votre funnel facture via Stripe ou Paddle, vous n'avez pas besoin de connecter ce fournisseur à Adapty également. Connectez-le uniquement si vous vendez aussi via ce fournisseur en dehors de vos funnels — Adapty dédoublonne les transactions qui lui parviennent des deux sources.
+Adapty relie un achat web à un utilisateur de l'application via le customer user ID. FunnelFox utilise par défaut l'adresse e-mail saisie à la commande comme identifiant. Si le funnel ne collecte pas d'adresse e-mail, l'identifiant est `fnlfx_` suivi de l'identifiant de profil FunnelFox.
 
-Pour utiliser votre propre checkout web plutôt qu'un funnel FunnelFox, consultez [Synchroniser les achats entre web et mobile](sync-subscribers-from-web).
+Si votre funnel facture via Stripe ou Paddle, vous n'avez pas besoin de connecter ce fournisseur à Adapty en plus. Connectez-le uniquement si vous vendez également via lui en dehors de vos funnels ; dans ce cas, Adapty déduplique les transactions qui lui parviennent des deux sources.
 
-## Connecter FunnelFox \{#connect-funnelfox\}
+Pour utiliser votre propre checkout web à la place d'un funnel FunnelFox, consultez [Synchroniser les achats entre le web et le mobile](sync-subscribers-from-web).
 
-Vous configurez la connexion du côté de FunnelFox, en suivant le [guide d'intégration Adapty de FunnelFox](https://funnelfox.com/docs/integrations/subscription-management/adapty#setup). Il vous demande deux valeurs issues d'Adapty :
+## 1. Connecter FunnelFox \{#connect-funnelfox\}
+
+La connexion se configure du côté de FunnelFox, en suivant le [guide d'intégration Adapty de FunnelFox](https://funnelfox.com/docs/integrations/subscription-management/adapty#setup). Il vous demande deux valeurs issues d'Adapty :
 
 - **Secret API key** : Dans Adapty, ouvrez [**App settings**](https://app.adapty.io/settings/general). Dans la carte **API keys**, copiez une clé sous **Secret keys**.
-- **Access Level** : Le [niveau d'accès](access-level) accordé par les produits Adapty correspondants. Chaque application Adapty commence avec un niveau `premium` ; pour en utiliser un autre, [créez-le](create-access-level) d'abord.
-
-## Accorder différents niveaux d'accès dans un seul funnel \{#grant-different-access-levels-within-one-funnel\}
-
-Un funnel à un seul niveau n'a rien à configurer ici. Pour proposer plusieurs niveaux dans un seul funnel :
-
-1. Dans Adapty, assignez un niveau d'accès différent au produit de chaque niveau.
-2. Dans FunnelFox, définissez le champ **Entitlement** de chaque élément de paiement sur le niveau d'accès du produit Adapty correspondant. FunnelFox révoque ce niveau d'accès après une annulation ou une expiration. Un bouton Wallet est également un élément de paiement, pensez donc à définir son champ **Entitlement**.
+- **Access Level** : Le [niveau d'accès](access-level) accordé par les produits Adapty correspondants. Chaque application Adapty démarre avec un niveau `premium` ; pour en accorder un autre, [créez-le](create-access-level) d'abord.
 
 :::important
-Republiez le flow après avoir modifié les paramètres d'intégration ou toute valeur d'**Entitlement**. Un flow publié continue de diffuser sa configuration précédente jusqu'à ce que vous le republiez.
+Republiez le funnel après avoir modifié les paramètres d'intégration. Un funnel publié conserve sa configuration précédente jusqu'à ce que vous le republiiez.
 :::
 
-## Accorder l'accès dans votre application \{#provide-access-in-your-app\}
+## 2. Créer un produit Adapty pour chaque price ID \{#2-create-an-adapty-product-for-each-price-id\}
 
-Pour débloquer les fonctionnalités payantes pour un acheteur web, appelez `Adapty.activate()` ou `Adapty.identify()` avec le même customer user ID que celui utilisé par FunnelFox. Par défaut, cet identifiant correspond à l'adresse e-mail saisie par l'acheteur lors du paiement. Consultez <InlineTooltip tooltip="Identification des utilisateurs">[iOS](identifying-users), [Android](android-identifying-users), [React Native](react-native-identifying-users), [Flutter](flutter-identifying-users), [Unity](unity-identifying-users), [Kotlin Multiplatform](kmp-identifying-users), et [Capacitor](capacitor-identifying-users)</InlineTooltip> pour effectuer cet appel.
+Adapty associe un achat à la fois par le product ID et le price ID, donc chaque price ID de vos funnels a besoin de son propre produit Adapty. Pour chaque price ID :
 
-Installer l'application depuis un lien dans le funnel n'identifie pas l'acheteur. Tant que votre application n'appelle pas `Adapty.identify()` avec l'ID correspondant, le profil contenant le niveau d'accès et le profil créé par l'application restent séparés, et l'application n'affiche aucun accès payant. Se connecter avec l'e-mail utilisé lors du paiement permet de relier les deux.
+1. [Créez un produit Adapty](create-product#create-product-and-connect-existing-store-products). Si le même produit existe déjà dans Adapty pour l'App Store ou Google Play, ouvrez-le à la place.
+2. Ajoutez le store qui traite les paiements dans votre funnel : **Stripe**, **Paddle**, ou **FunnelFox Billing**. Si vos paiements Stripe passent par FunnelFox Billing, ajoutez **FunnelFox Billing**.
+3. Saisissez l'ID produit et l'ID de prix :
+   - **Stripe** : Copiez les deux IDs [depuis Stripe](stripe#3-add-stripe-products-to-adapty).
+   - **Paddle** : Copiez les deux IDs [depuis Paddle](paddle#2-add-paddle-products-to-adapty).
+   - **FunnelFox Billing** : Copiez les deux IDs [depuis FunnelFox](#find-funnelfox-billing-ids-in-funnelfox) ou [depuis un événement d'achat Adapty](#find-funnelfox-billing-ids-in-a-purchase-event).
 
-Pour débloquer l'accès sans étape de connexion, transmettez l'ID utilisateur client du funnel à l'application via un [lien profond différé](https://funnelfox.com/docs/integrations/authentication/deep-links), puis appelez `Adapty.identify()` avec cet ID au premier lancement.
+Si vous utilisiez le store personnalisé `billing` ou `funnelfox-billing`, assurez-vous que chaque ID de prix dispose de son propre produit Adapty. Lors de la migration des produits de ces stores personnalisés vers le store intégré **FunnelFox Billing**, Adapty a associé chaque produit Adapty à un seul ID de prix au maximum. Si un produit affiche `unknown` comme ID de prix, [mettez ce produit à jour](#a-products-funnelfox-billing-price-id-is-unknown).
 
-Ensuite, lisez le niveau d'accès depuis le profil pour débloquer les fonctionnalités. Voir <InlineTooltip tooltip="Vérification du statut d'abonnement">[iOS](ios-check-subscription-status), [Android](android-check-subscription-status), [React Native](react-native-check-subscription-status), [Flutter](flutter-check-subscription-status), [Unity](unity-check-subscription-status), [Kotlin Multiplatform](kmp-check-subscription-status), et [Capacitor](capacitor-check-subscription-status)</InlineTooltip>.
+### Trouver les ID de facturation FunnelFox dans FunnelFox \{#find-funnelfox-billing-ids-in-funnelfox\}
 
-## Tester l'intégration \{#test-the-integration\}
+1. Dans FunnelFox, ouvrez **Products**. Sélectionnez le produit et copiez son **Product ID**.
+2. Trouvez le prix correspondant à votre funnel dans le tableau **Prices** et cliquez sur **Edit**.
+3. Copiez la valeur du paramètre `price_id` depuis la barre d'adresse du navigateur. Pour un prix créé dans FunnelFox, la colonne **Ident** affiche le même ID après le préfixe `price_`. Pour un prix importé depuis FunnelFox Billing, elle affiche à la place le nom du prix dans FunnelFox Billing.
 
-1. Effectuez un achat dans votre funnel.
-2. Dans Adapty, ouvrez [**Profiles**](https://app.adapty.io/profiles/users) et trouvez le profil grâce à l'identifiant utilisateur utilisé par FunnelFox.
-3. Vérifiez que le niveau d'accès du produit Adapty correspondant est actif sur ce profil.
-4. Ouvrez votre application, identifiez le même utilisateur et confirmez que les fonctionnalités payantes sont débloquées.
+Si vous ne pouvez pas modifier les prix, envoyez la requête [Get product](https://funnelfox.com/docs/reference/funnelfox-api/operations/productget) de l'API FunnelFox. Trouvez le prix de votre funnel dans le tableau `prices` et copiez son `id`.
+
+### Trouver les identifiants de facturation FunnelFox dans un événement d'achat \{#find-funnelfox-billing-ids-in-a-purchase-event\}
+
+Après avoir [connecté FunnelFox](#connect-funnelfox), Adapty ajoute un événement dans le [**Event feed**](event-feed) pour chaque achat effectué dans vos funnels. L'événement contient à la fois l'identifiant du produit et l'identifiant du prix. Le feed conserve les événements pendant 31 jours. Si le feed ne contient aucun événement pour le prix dont vous avez besoin, ouvrez votre funnel en mode aperçu et effectuez un achat test.
+
+1. Ouvrez l'événement d'achat dans le **Event feed**. Pour un achat test, recherchez un événement sandbox.
+2. Sous **Payload**, ouvrez l'onglet **Stored in Adapty**. Utilisez ces deux champs provenant du même événement.
+
+| Champ dans l'événement d'achat | Champ dans l'onglet **FunnelFox Billing** |
+| --- | --- |
+| `vendor_product_id` | **Product ID** |
+| `base_plan_id` | **Price ID** |
+
+Si l'événement ne contient pas de `base_plan_id`, ou si sa valeur est `unknown`, utilisez l'événement d'un nouvel achat test à la place.
+
+## 3. Attribuer différents niveaux d'accès au sein d'un seul funnel (facultatif) \{#grant-different-access-levels-within-one-funnel-optional\}
+
+Un funnel avec un seul niveau ne nécessite rien ici. Pour proposer plusieurs niveaux dans un seul funnel :
+
+1. Dans Adapty, attribuez un niveau d'accès différent au produit de chaque niveau.
+2. Dans FunnelFox, définissez le champ **Entitlement** de chaque élément de paiement sur le niveau d'accès du produit Adapty correspondant. FunnelFox révoque ce niveau d'accès après une annulation ou une expiration. Un bouton Wallet est également un élément de paiement, pensez donc à définir son champ **Entitlement**.
+3. Republiez le funnel après avoir modifié une valeur **Entitlement**.
+
+## 4. Donner accès dans votre application \{#provide-access-in-your-app\}
+
+Pour débloquer les fonctionnalités payantes pour un acheteur web, appelez `Adapty.activate()` ou `Adapty.identify()` avec le même identifiant utilisateur que celui utilisé par FunnelFox. Par défaut, cet identifiant est l'adresse e-mail saisie par l'acheteur lors du paiement. Consultez <InlineTooltip tooltip="Identification des utilisateurs">[iOS](identifying-users), [Android](android-identifying-users), [React Native](react-native-identifying-users), [Flutter](flutter-identifying-users), [Unity](unity-identifying-users), [Kotlin Multiplatform](kmp-identifying-users), et [Capacitor](capacitor-identifying-users)</InlineTooltip> pour l'appel.
+
+L'installation de l'application depuis un lien dans le funnel n'identifie pas l'acheteur. Tant que votre application n'appelle pas `Adapty.identify()` avec l'identifiant correspondant, le profil contenant le niveau d'accès et le profil créé par l'application restent séparés, et l'application n'affiche aucun accès payant. Se connecter avec l'e-mail utilisé lors du paiement permet de relier les deux.
+
+Pour débloquer l'accès sans étape de connexion, transmettez l'ID utilisateur du funnel à l'application via un [deep link différé](https://funnelfox.com/docs/integrations/authentication/deep-links), puis appelez `Adapty.identify()` avec cet ID au premier lancement.
+
+Lisez ensuite le niveau d'accès depuis le profil pour déverrouiller les fonctionnalités. Voir <InlineTooltip tooltip="Vérification du statut d'abonnement">[iOS](ios-check-subscription-status), [Android](android-check-subscription-status), [React Native](react-native-check-subscription-status), [Flutter](flutter-check-subscription-status), [Unity](unity-check-subscription-status), [Kotlin Multiplatform](kmp-check-subscription-status), et [Capacitor](capacitor-check-subscription-status)</InlineTooltip>.
+
+## 5. Tester l'intégration \{#test-the-integration\}
+
+Testez chaque prix avec une nouvelle adresse e-mail lors du paiement. Un profil issu d'un achat précédent pourrait déjà avoir le niveau d'accès que vous souhaitez tester.
+
+1. Dans FunnelFox, ouvrez votre funnel en mode aperçu et effectuez un achat test.
+2. Pour confirmer que l'achat est bien arrivé dans Adapty, ouvrez le [**Event feed**](event-feed) et retrouvez votre achat sandbox. Pour FunnelFox Billing, vérifiez que [les deux IDs de l'événement](#find-funnelfox-billing-ids-in-a-purchase-event) correspondent aux IDs de l'onglet **FunnelFox Billing** du produit.
+3. Pour voir ce que l'achat a accordé, cliquez sur **Open profile** dans les détails de l'événement. Si le produit accorde des crédits, vérifiez le [solde de monnaie virtuelle](virtual-currency-balance#view-balances-in-a-user-profile).
+
+Pour les produits qui accordent un accès, vérifiez le résultat dans Adapty et dans votre application.
+
+- **Dans Adapty** : Le niveau d'accès attendu doit être actif sur le profil. La ligne **Product** doit afficher le nom du produit Adapty.
+- **Dans votre application** : Identifiez le même acheteur et confirmez que les fonctionnalités payantes se débloquent.
 
 ## Résolution des problèmes \{#troubleshooting\}
 
-### Un acheteur web ouvre l'application sans accès payant \{#a-web-buyer-opens-the-app-without-paid-access\}
+### Les fonctionnalités payantes restent verrouillées dans l'app après un achat web \{#paid-features-stay-locked-in-the-app-after-a-web-purchase\}
 
-Votre application n'a pas identifié l'acheteur. FunnelFox a accordé le niveau d'accès à un profil associé à l'ID qu'il a utilisé (l'e-mail de paiement par défaut), mais votre application lit un profil différent. Appelez `Adapty.identify()` avec cet ID, comme décrit dans [Fournir l'accès dans votre application](#provide-access-in-your-app).
+Le profil de l'acheteur indique si le problème vient de l'achat ou de votre app. Pour ouvrir le profil, recherchez dans [**Profiles**](https://app.adapty.io/profiles/users) l'ID utilisateur que FunnelFox a envoyé. Par défaut, cet ID correspond à l'adresse e-mail saisie lors du paiement. Si le funnel ne collecte pas d'adresse e-mail, l'ID est `fnlfx_` suivi de l'ID de profil FunnelFox.
+
+- **Le niveau d'accès attendu est manquant ou le mauvais niveau est actif** : le niveau d'accès provient du produit Adapty qui correspond à l'achat, vérifiez donc la correspondance. Pour FunnelFox Billing, comparez [les deux ID de l'événement d'achat](#find-funnelfox-billing-ids-in-a-purchase-event) avec les ID dans l'onglet **FunnelFox Billing** du produit.
+- **La ligne Produit affiche un ID au lieu du nom du produit** : l'achat ne correspond à aucun produit Adapty, même si le niveau d'accès attendu est actif. Comparez les [ID de l'événement](#find-funnelfox-billing-ids-in-a-purchase-event) avec les ID store du produit.
+- **Le niveau d'accès et le produit attendus sont corrects** : le problème vient de votre application. Vérifiez que l'application [identifie l'acheteur](#provide-access-in-your-app) avec le même identifiant utilisateur client.
+
+### L'identifiant de prix FunnelFox Billing d'un produit est `unknown` \{#a-products-funnelfox-billing-price-id-is-unknown\}
+
+Adapty a supprimé les stores personnalisés `billing` et `funnelfox-billing` après avoir déplacé leurs produits vers le store intégré **FunnelFox Billing**. Il utilisait `unknown` pour les prix qu'il ne pouvait pas identifier. Les achats passés peuvent toujours afficher `unknown`. Les nouveaux achats utilisent l'identifiant de prix réel, ils ne correspondent donc pas à un produit avec `unknown` dans **Price ID**.
+
+1. Trouvez les deux IDs [dans FunnelFox](#find-funnelfox-billing-ids-in-funnelfox) ou [lors d'un nouvel achat test](#find-funnelfox-billing-ids-in-a-purchase-event).
+2. Recherchez l'ID produit sur la page [**Products**](https://app.adapty.io/products). Si un autre produit Adapty possède déjà les deux IDs, arrêtez-vous ici : les achats à ce prix correspondent déjà à ce produit.
+3. Si aucun produit ne possède les deux IDs, ouvrez l'onglet **FunnelFox Billing** du produit Adapty qui affiche `unknown`. Remplacez `unknown` par l'ID de prix réel et cliquez sur **Save**.
+4. [Testez l'intégration](#test-the-integration) pour ce prix.
+
+### Le code applicatif ou les webhooks ne correspondent plus au `billing` du store \{#app-code-or-webhooks-no-longer-match-the-store-billing\}
+
+Les nouveaux achats FunnelFox Billing ont la valeur `funnelfox-billing` pour le champ `store` dans les profils, les webhooks et les exports. Il s'agit de l'identifiant du store intégré. Les achats passés peuvent encore avoir la valeur `billing`. Acceptez les deux valeurs dans votre code applicatif, vos gestionnaires de webhooks et vos requêtes de données.
+
+Si votre backend accorde une devise virtuelle pour les achats, [vérifiez quels prix accordent des crédits automatiquement](virtual-currencies#limitations) avant de modifier votre logique de crédits.
 
 ## Autres intégrations FunnelFox \{#other-funnelfox-integrations\}
 

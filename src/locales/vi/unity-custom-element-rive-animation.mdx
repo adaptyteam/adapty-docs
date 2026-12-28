@@ -1,0 +1,134 @@
+---
+title: "Phát animation Rive trên màn hình flow"
+description: "Phát animation Rive mà ứng dụng tải xuống từ một địa chỉ trong flow, với ảnh tĩnh trong khi tệp đang tải."
+metadataTitle: "Phát animation Rive trên màn hình flow | Unity SDK | Tài liệu Adapty"
+---
+
+<CustomElementRiveIntro />
+
+Hướng dẫn này tái sử dụng cấu hình flow và các native view từ [hướng dẫn iOS](custom-element-rive-animation) và [hướng dẫn Android](android-custom-element-rive-animation). Mỗi bước trong hướng dẫn này sẽ chỉ rõ những gì cần sao chép từ chúng và những gì cần thực hiện khác đi trong một dự án Unity.
+
+## Trước khi bắt đầu \{#before-you-start\}
+
+- Cập nhật ứng dụng của bạn lên Adapty Unity SDK 4.4 trở lên. Các phiên bản SDK cũ hơn sẽ hiển thị [nội dung dự phòng](flow-custom-elements#set-fallback-content) cho mọi custom element.
+- Thiết lập ứng dụng để [tải](unity-get-pb-paywalls) và [hiển thị](unity-present-paywalls) flow.
+- Thiết lập ứng dụng để xử lý custom element, như trong hướng dẫn [Hiển thị custom element với Unity SDK](unity-flow-custom-elements). Hướng dẫn này bổ sung code vào class Java `CustomElements` từ bài đó.
+- Sử dụng Unity 6000.0.61f1 trở lên. Rive runtime cho Android trong hướng dẫn này yêu cầu Android Gradle plugin 8.9.1 trở lên và `compileSdk` 36 trở lên. Các phiên bản Unity 6.0 cũ hơn sẽ build với Android Gradle plugin cũ hơn.
+
+<CustomElementRiveAnimationFile />
+
+## 1. Thêm phần tử tùy chỉnh vào màn hình \{#1-add-the-custom-element-to-the-screen\}
+
+Thêm phần tử tùy chỉnh vào màn hình flow như trong bước 1 của [hướng dẫn iOS](custom-element-rive-animation#1-add-the-custom-element-to-the-screen).
+
+## 2. Tạo animation view \{#2-create-the-animation-view\}
+
+Các animation view trong recipe iOS và Android sử dụng Rive runtime. Thêm runtime vào build iOS và Android của bạn, sau đó thêm các view.
+
+### Thêm Rive runtime vào bản build iOS của bạn \{#add-the-rive-runtime-to-your-ios-build\}
+
+External Dependency Manager thêm các Swift package vào dự án Xcode mà Unity tạo ra, tương tự như cách nó thực hiện với Adapty SDK. Để thêm Rive runtime vào bản build iOS, hãy khai báo Swift package của nó trong một file có tên kết thúc bằng `Dependencies.xml`, nằm trong thư mục `Editor`:
+
+```xml showLineNumbers title="Assets/Editor/CustomElementsDependencies.xml"
+<dependencies>
+  <remoteSwiftPackage url="https://github.com/rive-app/rive-ios.git" version="6.32.1">
+    <swiftPackage name="RiveRuntime"/>
+  </remoteSwiftPackage>
+</dependencies>
+```
+
+Nếu dự án của bạn đã có file này từ một recipe khác, hãy chỉ thêm phần tử `remoteSwiftPackage` vào đó.
+
+Code của recipe iOS đã được kiểm tra với phiên bản 6.32.1 của runtime. Code sử dụng legacy API của runtime (`RiveViewModel`), vì API mới của runtime chỉ phát state machine, trong khi recipe này cũng phát animation theo tên. Phiên bản 6.32.1 đánh dấu legacy API là deprecated, nên Xcode sẽ hiển thị cảnh báo deprecation. Các cảnh báo này không làm gián đoạn quá trình build.
+
+### Thêm Rive runtime vào bản dựng Android \{#add-the-rive-runtime-to-your-android-build\}
+
+Để thêm Rive runtime vào bản dựng Android, hãy tạo thư mục `Assets/Plugins/Android/CustomElementsDependencies.androidlib`. Unity sẽ thêm thư mục này vào bản dựng Gradle dưới dạng thư viện Android. Đặt các file sau vào đó:
+
+- **`AndroidManifest.xml`**: Một dòng duy nhất, `<manifest xmlns:android="http://schemas.android.com/apk/res/android" />`.
+- **`project.properties`**: Một dòng duy nhất, `android.library=true`.
+- **`build.gradle`**:
+
+```groovy showLineNumbers title="Assets/Plugins/Android/CustomElementsDependencies.androidlib/build.gradle"
+apply plugin: 'com.android.library'
+
+def unityLibraryAndroid = project(':unityLibrary').android
+
+dependencies {
+    // api: the Java files in Assets/Plugins/Android can use the Rive runtime
+    api 'app.rive:rive-android:11.17.2'
+}
+
+android {
+    namespace "com.example.app.dependencies"
+
+    compileSdk unityLibraryAndroid.compileSdk
+    buildToolsVersion = unityLibraryAndroid.buildToolsVersion
+
+    defaultConfig {
+        minSdk unityLibraryAndroid.defaultConfig.minSdk
+        targetSdk unityLibraryAndroid.defaultConfig.targetSdk
+    }
+}
+```
+
+Nếu dự án của bạn đã có thư mục này từ một recipe khác, chỉ cần thêm dòng `api` vào file `build.gradle` của nó.
+
+Code của recipe Android đã được kiểm thử với phiên bản 11.17.2 của runtime. Code sử dụng `RiveAnimationView` vì API mới của runtime chỉ hoạt động với Jetpack Compose, còn view trong recipe này là một Android `View` cũng hoạt động được từ Java. Phiên bản 11.17.2 đánh dấu `RiveAnimationView` là deprecated, do đó quá trình build sẽ hiển thị các cảnh báo deprecation.
+
+### Thêm các view
+
+- **iOS**: Trong một file Swift ở `Assets/Plugins/iOS`, thêm code `RiveAnimationView` từ bước 2 của [hướng dẫn iOS](custom-element-rive-animation#2-create-the-animation-view).
+- **Android**: Sao chép class `RiveAnimationLayout` từ tab **Java** ở bước 2 của [hướng dẫn Android](android-custom-element-rive-animation#2-create-the-animation-view). Lưu class vào `Assets/Plugins/Android/RiveAnimationLayout.java`. Bắt đầu file với `package com.example.app;`.
+
+## 3. Khớp view với custom element \{#match-the-view-to-the-custom-element\}
+
+Nếu ứng dụng của bạn đã có resolver, hãy cập nhật nó để trả về animation view cho Type `rive_animation`. Từ phần còn lại của bước này, chỉ thêm dòng khởi động Rive runtime vào `CustomElements.java`.
+
+### Đặt resolver trên iOS \{#set-the-resolver-on-ios\}
+
+Trong một file Swift trong `Assets/Plugins/iOS`, thêm code `CustomElementsResolver` từ bước 3 của [hướng dẫn iOS](custom-element-rive-animation#3-match-the-view-to-the-custom-element). Trong hướng dẫn iOS, ứng dụng đặt resolver lúc khởi chạy. Trong Unity, thay thế dòng đặt resolver bằng một hàm mà code C# của bạn gọi lúc khởi chạy:
+
+```swift showLineNumbers title="Assets/Plugins/iOS/CustomElements.swift"
+
+// Called once from C# at launch, before any flow is created.
+@_cdecl("RegisterCustomElements")
+public func RegisterCustomElements() {
+    Task { @MainActor in
+        AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+    }
+}
+```
+
+### Thiết lập resolver trên Android
+
+Sao chép class `CustomElementsResolver` từ tab **Java** ở bước 3 của [Android recipe](android-custom-element-rive-animation#3-match-the-view-to-the-custom-element). Lưu class vào `Assets/Plugins/Android/CustomElementsResolver.java`. Bắt đầu file với `package com.example.app;`. Không sao chép class `App` của Android recipe.
+
+Trong `CustomElements.java`, khởi động Rive runtime để nó sẵn sàng trước khi animation view đầu tiên xuất hiện. Sau đó truyền resolver vào SDK:
+
+```java showLineNumbers title="Assets/Plugins/Android/CustomElements.java"
+package com.example.app;
+
+
+public final class CustomElements {
+
+    // Called once from C# at launch, before any flow is created.
+    public static void register(Context context) {
+        // start the Rive runtime before the first animation view
+        Rive.INSTANCE.init(context, Rive.INSTANCE.getDefaultRendererType());
+        AdaptyUI.setCustomElementsResolver(new CustomElementsResolver());
+    }
+}
+```
+
+Để gọi `RegisterCustomElements` và `CustomElements.register` khi khởi chạy ứng dụng, hãy thêm class C# từ phần [Truyền resolver vào SDK](unity-flow-custom-elements#pass-the-resolver-to-the-sdk) trong hướng dẫn Unity.
+
+## 4. Kiểm thử trên thiết bị \{#4-test-on-a-device\}
+
+Kiểm thử flow như ở bước 4 trong hướng dẫn [iOS](custom-element-rive-animation#4-test-on-a-device) và [Android](android-custom-element-rive-animation#4-test-on-a-device). Thực hiện các bước này trên thiết bị iOS và trên thiết bị Android: mỗi nền tảng có code view riêng.
+
+Để tìm hiểu lý do tại sao paywall dự phòng xuất hiện thay vì hiển thị animation, hãy làm theo hướng dẫn trong phần [Kiểm thử trên thiết bị](unity-flow-custom-elements#test-on-a-device) của hướng dẫn Unity.
+
+## Yêu cầu và giới hạn \{#requirements-and-limitations\}
+
+<CustomElementRiveNotes />

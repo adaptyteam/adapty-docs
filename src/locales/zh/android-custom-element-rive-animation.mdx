@@ -1,0 +1,276 @@
+---
+title: "在流程屏幕上播放 Rive 动画"
+description: "在流程中播放从指定地址下载的 Rive 动画，文件加载期间显示静态图片。"
+metadataTitle: "在流程屏幕上播放 Rive 动画 | Android SDK | Adapty 文档"
+---
+
+<CustomElementRiveIntro />
+
+## 开始之前 \{#before-you-start\}
+
+- 将您的应用更新至 Adapty Android SDK 4.4 或更高版本。早期 SDK 版本会对每个自定义元素显示[备用内容](flow-custom-elements#set-fallback-content)。
+- 配置您的应用以[获取](android-get-pb-paywalls)和[展示](android-present-paywalls)流程。
+- 通过 Gradle 将 Rive 运行时从 `app.rive:rive-android` 添加到您应用模块的依赖项中：
+
+  ```kotlin showLineNumbers title="app/build.gradle.kts"
+  dependencies {
+      implementation("app.rive:rive-android:11.17.2")
+  }
+  ```
+
+  此配方中的代码使用运行时版本 11.17.2 进行了测试。该版本需要 `compileSdk` 36 或更高版本，以及 Android Gradle 插件 8.9.1 或更高版本。代码使用 `RiveAnimationView`，因为运行时的新 API 仅适用于 Jetpack Compose，而此配方中的视图是一个 Android `View`，同时也支持从 Java 调用。版本 11.17.2 将 `RiveAnimationView` 标记为已弃用，因此构建时会显示弃用警告。
+
+<CustomElementRiveAnimationFile />
+
+## 1. 将自定义元素添加到屏幕 \{#1-add-the-custom-element-to-the-screen\}
+
+<CustomElementRiveBuilderSetup />
+
+## 2. 创建动画视图 \{#2-create-the-animation-view\}
+
+创建一个用于播放动画的 Android `View`。
+
+<CustomElementRiveView />
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin"
+
+class RiveAnimationLayout(
+    context: Context,
+    elementContext: AdaptyCustomElementContext,
+) : FrameLayout(context) {
+    // Image Payload item poster: a still picture that shows until the animation is ready
+    private val poster: View? = elementContext.imageView(context, "poster")
+    private var url = ""
+
+    init {
+        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+        poster?.let { addView(it, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)) }
+    }
+
+    // the SDK calls update for a new view, and again each time a value that update reads changes
+    fun update(elementContext: AdaptyCustomElementContext) {
+        // Text Payload items url, artboard, and animation
+        val newUrl = elementContext.text("url")?.toString()?.trim().orEmpty()
+        if (newUrl == url) return
+        url = newUrl
+        val artboard = elementContext.text("artboard")?.toString()?.trim()?.ifEmpty { null }
+        val animation = elementContext.text("animation")?.toString()?.trim()?.ifEmpty { null }
+
+        thread {
+            val file = try {
+                val connection = URL(newUrl).openConnection()
+                connection.connectTimeout = 15_000 // without timeouts, a stalled download never ends
+                connection.readTimeout = 15_000
+                connection.getInputStream().use { it.readBytes() }
+            } catch (e: IOException) {
+                return@thread // no file: the poster stays
+            }
+            post { if (newUrl == url) play(file, artboard, animation) }
+        }
+    }
+
+    private fun play(file: ByteArray, artboard: String?, animation: String?) {
+        val riveView = RiveAnimationView(context, null)
+        try {
+            // no artboard name: the default artboard. No animation name: its first animation and its first state machine
+            riveView.setRiveBytes(file, artboardName = artboard, animationName = animation)
+        } catch (e: RiveException) {
+            return // not a Rive file, or no artboard or animation with this name: the poster stays
+        }
+        removeAllViews()
+        addView(riveView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+}
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers title="Java"
+
+public class RiveAnimationLayout extends FrameLayout {
+    private String url = "";
+
+    public RiveAnimationLayout(Context context, AdaptyCustomElementContext elementContext) {
+        super(context);
+        setLayoutParams(new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        // Image Payload item poster: a still picture that shows until the animation is ready
+        View poster = elementContext.imageView(context, "poster");
+        if (poster != null) {
+            addView(poster, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        }
+    }
+
+    // the SDK calls update for a new view, and again each time a value that update reads changes
+    public void update(AdaptyCustomElementContext elementContext) {
+        // Text Payload items url, artboard, and animation
+        String newUrl = textItem(elementContext, "url");
+        if (newUrl == null) {
+            newUrl = "";
+        }
+        if (newUrl.equals(url)) {
+            return;
+        }
+        url = newUrl;
+        String fileUrl = newUrl;
+        String artboard = textItem(elementContext, "artboard");
+        String animation = textItem(elementContext, "animation");
+
+        new Thread(() -> {
+            byte[] file;
+            try {
+                URLConnection connection = new URL(fileUrl).openConnection();
+                connection.setConnectTimeout(15000); // without timeouts, a stalled download never ends
+                connection.setReadTimeout(15000);
+                try (InputStream input = connection.getInputStream()) {
+                    ByteArrayOutputStream output = new ByteArrayOutputStream();
+                    byte[] buffer = new byte[8192];
+                    for (int count = input.read(buffer); count != -1; count = input.read(buffer)) {
+                        output.write(buffer, 0, count);
+                    }
+                    file = output.toByteArray();
+                }
+            } catch (IOException e) {
+                return; // no file: the poster stays
+            }
+            post(() -> {
+                if (fileUrl.equals(url)) {
+                    play(file, artboard, animation);
+                }
+            });
+        }).start();
+    }
+
+    private void play(byte[] file, String artboard, String animation) {
+        RiveAnimationView riveView = new RiveAnimationView(getContext(), null);
+        try {
+            // no artboard name: the default artboard. No animation name: its first animation and its first state machine
+            riveView.setRiveBytes(file, artboard, animation, null, true, false, Fit.CONTAIN, Alignment.CENTER, Loop.AUTO);
+        } catch (Exception e) {
+            return; // not a Rive file, or no artboard or animation with this name: the poster stays
+        }
+        removeAllViews();
+        addView(riveView, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+    }
+
+    // a Text Payload item without spaces around it, or null for a missing or empty item
+    private static String textItem(AdaptyCustomElementContext elementContext, String name) {
+        CharSequence item = elementContext.text(name);
+        String text = item != null ? item.toString().trim() : "";
+        return text.isEmpty() ? null : text;
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+自定义元素上下文的 `imageView` 方法会返回一个将海报拉伸至自定义元素大小的视图。因此，带有海报的自定义元素需要设置**固定**宽度和**固定**高度，详见[步骤 1](#1-add-the-custom-element-to-the-screen)。
+
+## 3. 将视图与自定义元素匹配 \{#3-match-the-view-to-the-custom-element\}
+
+在您的[应用全局解析器](android-flow-custom-elements#display-views-in-every-flow)中，为 `rive_animation` 类型返回动画视图。`factory` 函数负责创建视图，`update` 函数将自定义元素上下文传递给视图。解析器不读取 ID，因此相同的视图代码会播放每个 `rive_animation` 自定义元素的动画，每个元素使用其自身 Payload 中的文件。高亮行为需要新增的内容。如果您的应用尚未设置全局[解析器](android-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views)，请复制完整代码：
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin" {7-10}
+
+class CustomElementsResolver : AdaptyCustomElementsResolver {
+    override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
+        when (type) {
+            "rive_animation" -> AdaptyCustomElementContent.view(
+                factory = { context, elementContext -> RiveAnimationLayout(context, elementContext) },
+                update = { view, elementContext -> (view as RiveAnimationLayout).update(elementContext) },
+            )
+            // the other Types of your resolver
+            else -> null
+        }
+}
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers title="Java" {7-15}
+
+public class CustomElementsResolver implements AdaptyCustomElementsResolver {
+    @Override
+    public AdaptyCustomElementContent resolve(String type, String id) {
+        if (type.equals("rive_animation")) {
+            return AdaptyCustomElementContent.view(
+                    (context, elementContext) -> new RiveAnimationLayout(context, elementContext),
+                    (view, elementContext) -> {
+                        ((RiveAnimationLayout) view).update(elementContext);
+                        return kotlin.Unit.INSTANCE;
+                    }
+            );
+        }
+        // the other Types of your resolver
+        return null;
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+要在每个流程中使用解析器，请在 `Application` 类的 `onCreate` 方法中进行设置。在同一方法中启动 Rive 运行时，使其在第一个动画视图出现之前就准备就绪。高亮行展示了相关调用及其导入：
+
+<Tabs groupId="current-os" queryString>
+<TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin showLineNumbers title="Kotlin" {2,11}
+
+class App : Application() {
+    // keep this instance: a resolver for one flow can reuse it
+    val customElementsResolver = CustomElementsResolver()
+
+    override fun onCreate() {
+        super.onCreate()
+        Rive.init(this) // start the Rive runtime before the first animation view
+        AdaptyUI.setCustomElementsResolver(customElementsResolver)
+    }
+}
+```
+
+</TabItem>
+<TabItem value="java" label="Java">
+
+```java showLineNumbers title="Java" {2,12-13}
+
+public class App extends Application {
+    // keep this instance: a resolver for one flow can reuse it
+    private final CustomElementsResolver customElementsResolver = new CustomElementsResolver();
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        // start the Rive runtime before the first animation view
+        Rive.INSTANCE.init(this, Rive.INSTANCE.getDefaultRendererType());
+        AdaptyUI.setCustomElementsResolver(customElementsResolver);
+    }
+
+    public CustomElementsResolver getCustomElementsResolver() {
+        return customElementsResolver;
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+如果你为此示例创建了 `Application` 类，请在 `AndroidManifest.xml` 的 `<application>` 元素中将 `android:name` 属性设置为该类。
+
+## 4. 在设备上测试 \{#test-on-a-device\}
+
+<CustomElementRiveTest />
+
+如需了解为何显示备用内容而非动画，请参阅 Android 指南中的[在设备上测试](android-flow-custom-elements#test-on-a-device)部分的说明。
+
+## 要求与限制 \{#requirements-and-limitations\}
+
+<CustomElementRiveNotes />

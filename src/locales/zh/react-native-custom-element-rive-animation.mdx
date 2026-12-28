@@ -1,0 +1,239 @@
+---
+title: "在流程屏幕上播放 Rive 动画"
+description: "在流程中播放从指定地址下载的 Rive 动画，文件加载时显示静态图片。"
+metadataTitle: "在流程屏幕上播放 Rive 动画 | React Native SDK | Adapty 文档"
+---
+
+<CustomElementRiveIntro />
+
+## 开始之前 \{#before-you-start\}
+
+- 将您的应用升级到 Adapty React Native SDK 4.4 或更高版本。早期 SDK 版本会为每个自定义元素显示[备用内容](flow-custom-elements#set-fallback-content)。
+- 配置应用以[获取](react-native-get-pb-paywalls)和[展示](react-native-present-paywalls)流程。
+- 按照 [React Native 指南](react-native-flow-custom-elements#before-you-start)为应用的原生代码配置自定义元素。
+- 在 iOS 上，将 Rive 运行时添加到您的应用。如果您的应用使用 `@rive-app/react-native` 或 `rive-react-native`，该包已经添加了 Rive 运行时，请勿重复添加。本示例中的代码已使用 6.32.1 版本运行时进行测试，未使用这些包所添加的版本。如需手动添加，请通过 Swift Package 方式集成：在 Xcode 中打开应用的 `.xcworkspace`，或者如果您的应用使用 [React Native 的 SPM 集成](sdk-installation-react-native-pure#set-up-your-ios-project)则打开 `.xcodeproj`。选择 **File** > **Add Package Dependencies**，输入 `https://github.com/rive-app/rive-ios.git`。将 `RiveRuntime` 产品添加到应用项目中您应用的 target，而非 `Pods` 项目的 target。代码使用运行时的旧版 API（`RiveViewModel`），因为运行时的新版 API 仅支持播放状态机，而本示例还需要通过名称播放动画。6.32.1 版本将旧版 API 标记为已弃用，因此 Xcode 会显示弃用警告，但不影响构建。
+- 在 Android 上，将 [Adapty UI 库](react-native-flow-custom-elements#add-the-adapty-ui-library)添加到您的应用模块。本示例中的动画视图是 Android 原生 `View`，无需配置 Jetpack Compose。
+- 在 Android 上，从 `app.rive:rive-android` 将 Rive 运行时添加到应用模块的依赖项。如果您的应用使用 `@rive-app/react-native` 或 `rive-react-native`，请使用该包所使用的 `app.rive:rive-android` 版本，而非本示例中的版本：
+
+  ```groovy showLineNumbers title="android/app/build.gradle"
+  dependencies {
+      implementation("app.rive:rive-android:11.17.2")
+  }
+  ```
+
+  此示例代码已在 runtime 11.17.2 版本下完成测试。该版本需要 `compileSdk` 36 或更高版本，以及 Android Gradle 插件 8.9.1 或更高版本。代码使用 `RiveAnimationView`，因为 runtime 的新 API 仅支持 Jetpack Compose，而本示例中的视图是 Android `View`，同样可以在 Java 中使用。11.17.2 版本将 `RiveAnimationView` 标记为已弃用，因此构建时会显示弃用警告。
+
+<CustomElementRiveAnimationFile />
+
+## 1. 将自定义元素添加到屏幕 \{#1-add-the-custom-element-to-the-screen\}
+
+<CustomElementRiveBuilderSetup />
+
+## 2. 创建动画视图 \{#2-create-the-animation-view\}
+
+为每个平台创建原生视图：iOS 使用 SwiftUI 视图，Android 使用 `View`。
+
+<CustomElementRiveView />
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+在 Xcode 中将包含该视图的 Swift 文件添加到你的 app target：
+
+```swift showLineNumbers title="Swift"
+
+struct RiveAnimationView: View {
+    let context: AdaptyUICustomElementContext
+
+    @State private var animation: RiveViewModel?
+
+    var body: some View {
+        // Text Payload item url: the address of the .riv file
+        let url = text("url")
+
+        ZStack {
+            if let animation {
+                animation.view()
+            } else {
+                // Image Payload item poster: a still picture until the file loads, and when it fails
+                context.imageView("poster")?.scaledToFit()
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity) // the poster takes the place of the animation
+        .task(id: url) {
+            // Text Payload items artboard and animation: empty for the defaults of the file
+            animation = try? await load(url, artboard: text("artboard"), animation: text("animation"))
+        }
+    }
+
+    @MainActor
+    private func load(_ address: String, artboard: String, animation: String) async throws -> RiveViewModel {
+        guard let url = URL(string: address) else { throw URLError(.badURL) }
+        let (data, response) = try await URLSession.shared.data(from: url) // downloads off the main thread
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+
+        let model = RiveModel(riveFile: try RiveFile(data: data, loadCdn: true))
+        // verify the names here: a wrong name throws, and the poster stays
+        if artboard.isEmpty {
+            try model.setArtboard()
+        } else {
+            try model.setArtboard(artboard)
+        }
+        if !animation.isEmpty {
+            try model.setAnimation(animation)
+        } else if (try? model.setStateMachine()) == nil {
+            // no state machine: the first animation. Throws when the artboard has none, and the poster stays
+            try model.setAnimation()
+        }
+        return RiveViewModel(
+            model,
+            animationName: animation.isEmpty ? nil : animation,
+            artboardName: artboard.isEmpty ? nil : artboard
+        )
+    }
+
+    private func text(_ name: String) -> String {
+        guard let text = context.attributedString(name) else { return "" }
+        return String(text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+```
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+将包含视图的 Kotlin 文件添加到 `MainApplication.kt` 所在的文件夹中。文件开头使用与 `MainApplication.kt` 相同的 `package` 行：
+
+```kotlin showLineNumbers title="Kotlin"
+
+class RiveAnimationLayout(
+    context: Context,
+    elementContext: AdaptyCustomElementContext,
+) : FrameLayout(context) {
+    // Image Payload item poster: a still picture that shows until the animation is ready
+    private val poster: View? = elementContext.imageView(context, "poster")
+    private var url = ""
+
+    init {
+        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+        poster?.let { addView(it, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)) }
+    }
+
+    // the SDK calls update for a new view, and again each time a value that update reads changes
+    fun update(elementContext: AdaptyCustomElementContext) {
+        // Text Payload items url, artboard, and animation
+        val newUrl = elementContext.text("url")?.toString()?.trim().orEmpty()
+        if (newUrl == url) return
+        url = newUrl
+        val artboard = elementContext.text("artboard")?.toString()?.trim()?.ifEmpty { null }
+        val animation = elementContext.text("animation")?.toString()?.trim()?.ifEmpty { null }
+
+        thread {
+            val file = try {
+                val connection = URL(newUrl).openConnection()
+                connection.connectTimeout = 15_000 // without timeouts, a stalled download never ends
+                connection.readTimeout = 15_000
+                connection.getInputStream().use { it.readBytes() }
+            } catch (e: IOException) {
+                return@thread // no file: the poster stays
+            }
+            post { if (newUrl == url) play(file, artboard, animation) }
+        }
+    }
+
+    private fun play(file: ByteArray, artboard: String?, animation: String?) {
+        val riveView = RiveAnimationView(context, null)
+        try {
+            // no artboard name: the default artboard. No animation name: its first animation and its first state machine
+            riveView.setRiveBytes(file, artboardName = artboard, animationName = animation)
+        } catch (e: RiveException) {
+            return // not a Rive file, or no artboard or animation with this name: the poster stays
+        }
+        removeAllViews()
+        addView(riveView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+}
+```
+
+自定义元素上下文的 `imageView` 方法会返回一个将海报拉伸到自定义元素尺寸的视图。因此，带有海报的自定义元素需要设置**固定（Fixed）**宽度和**固定（Fixed）**高度，如[第 1 步](#1-add-the-custom-element-to-the-screen)所示。
+
+</TabItem>
+</Tabs>
+
+## 3. 将视图与自定义元素匹配 \{#3-match-the-view-to-the-custom-element\}
+
+在每个平台的[全局解析器](react-native-flow-custom-elements#pass-the-resolver-to-the-sdk)中，为 `rive_animation` 类型返回对应的动画视图。解析器不会读取 ID，因此相同的视图代码会播放每个 `rive_animation` 自定义元素的动画，各自使用自身 Payload 中的文件。高亮行标注了需要添加的内容。如果你的应用尚未配置全局[解析器](react-native-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views)，可直接复制完整代码：
+
+<Tabs groupId="platform" queryString>
+<TabItem value="ios" label="iOS (Swift)" default>
+
+```swift showLineNumbers title="Swift" {11-12}
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        switch type {
+        case "rive_animation":
+            return AnyView(RiveAnimationView(context: context))
+        // the other cases of your resolver
+        default:
+            return nil // another custom element: show the fallback
+        }
+    }
+}
+```
+
+在 `AppDelegate.swift` 中，导入 `AdaptyUI` 并在启动时设置解析器：
+
+```swift showLineNumbers title="ios/YourApp/AppDelegate.swift"
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+如果你的应用使用 `AppDelegate.mm`，请[在 Swift 类中设置解析器](react-native-flow-custom-elements#pass-the-resolver-to-the-sdk)。
+
+</TabItem>
+<TabItem value="android" label="Android (Kotlin)">
+
+```kotlin showLineNumbers title="Kotlin" {7-10}
+
+class CustomElementsResolver : AdaptyCustomElementsResolver {
+    override fun resolve(type: String, id: String): AdaptyCustomElementContent? =
+        when (type) {
+            "rive_animation" -> AdaptyCustomElementContent.view(
+                factory = { context, elementContext -> RiveAnimationLayout(context, elementContext) },
+                update = { view, elementContext -> (view as RiveAnimationLayout).update(elementContext) },
+            )
+            // the other Types of your resolver
+            else -> null
+        }
+}
+```
+
+`factory` 函数负责创建视图，`update` 函数将自定义元素的上下文传递给视图。
+
+在 `MainApplication.kt` 中，导入 `app.rive.runtime.kotlin.core.Rive` 和 `com.adapty.ui.AdaptyUI`。在现有的 `onCreate` 方法中设置解析器。在同一方法中启动 Rive 运行时，以确保在第一个动画视图出现之前它已就绪：
+
+```kotlin showLineNumbers title="MainApplication.kt"
+Rive.init(this) // start the Rive runtime before the first animation view
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+如果你复制了此示例中完整的 resolver，请使用 `CustomElementsResolver()` 进行设置：该 resolver 不需要任何参数。如果你在 React Native 指南的 resolver 中添加了高亮行，请保留 `CustomElementsResolver(this)`：该 resolver 需要一个 `Context`。
+
+</TabItem>
+</Tabs>
+
+## 4. 在设备上测试 \{#test-on-a-device\}
+
+<CustomElementRiveTest />
+
+在 iOS 设备和 Android 设备上分别执行以下步骤：每个平台都有各自的视图代码。
+
+如需了解为何显示备用内容而非动画，请参考 React Native 指南中的[在设备上测试](react-native-flow-custom-elements#test-on-a-device)部分。
+
+## 要求与限制 \{#requirements-and-limitations\}
+
+<CustomElementRiveNotes />

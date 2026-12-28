@@ -1,0 +1,124 @@
+---
+title: "Воспроизведение Rive-анимации на экране флоу"
+description: "Воспроизводите Rive-анимацию, которую приложение загружает по адресу из флоу, с неподвижным изображением во время загрузки файла."
+metadataTitle: "Воспроизведение Rive-анимации на экране флоу | iOS SDK | Документация Adapty"
+---
+
+<CustomElementRiveIntro />
+
+## Прежде чем начать \{#before-you-start\}
+
+- Обновите ваше приложение до Adapty iOS SDK 4.4 или новее. В более ранних версиях SDK для каждого кастомного элемента отображается [резервный контент](flow-custom-elements#set-fallback-content).
+- Настройте приложение для [получения](get-pb-paywalls) и [отображения](ios-present-paywalls) флоу.
+- Добавьте Rive runtime в ваше приложение через Swift Package Manager по адресу `https://github.com/rive-app/rive-ios.git`. Добавьте продукт `RiveRuntime` в таргет приложения. Код в этом рецепте тестировался с версией 6.32.1 runtime. Код использует legacy API runtime (`RiveViewModel`), поскольку новый API runtime воспроизводит только стейт-машины, а в этом рецепте также воспроизводится анимация по имени. Версия 6.32.1 помечает legacy API как устаревший, поэтому Xcode показывает предупреждения об устаревании. Эти предупреждения не прерывают сборку.
+
+<CustomElementRiveAnimationFile />
+
+## 1. Добавьте пользовательский элемент на экран \{#1-add-the-custom-element-to-the-screen\}
+
+<CustomElementRiveBuilderSetup />
+
+## 2. Создайте анимированное представление \{#2-create-the-animation-view\}
+
+Создайте SwiftUI-представление, которое воспроизводит анимацию.
+
+<CustomElementRiveView />
+
+```swift showLineNumbers title="Swift"
+
+struct RiveAnimationView: View {
+    let context: AdaptyUICustomElementContext
+
+    @State private var animation: RiveViewModel?
+
+    var body: some View {
+        // Text Payload item url: the address of the .riv file
+        let url = text("url")
+
+        ZStack {
+            if let animation {
+                animation.view()
+            } else {
+                // Image Payload item poster: a still picture until the file loads, and when it fails
+                context.imageView("poster")?.scaledToFit()
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity) // the poster takes the place of the animation
+        .task(id: url) {
+            // Text Payload items artboard and animation: empty for the defaults of the file
+            animation = try? await load(url, artboard: text("artboard"), animation: text("animation"))
+        }
+    }
+
+    @MainActor
+    private func load(_ address: String, artboard: String, animation: String) async throws -> RiveViewModel {
+        guard let url = URL(string: address) else { throw URLError(.badURL) }
+        let (data, response) = try await URLSession.shared.data(from: url) // downloads off the main thread
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+
+        let model = RiveModel(riveFile: try RiveFile(data: data, loadCdn: true))
+        // verify the names here: a wrong name throws, and the poster stays
+        if artboard.isEmpty {
+            try model.setArtboard()
+        } else {
+            try model.setArtboard(artboard)
+        }
+        if !animation.isEmpty {
+            try model.setAnimation(animation)
+        } else if (try? model.setStateMachine()) == nil {
+            // no state machine: the first animation. Throws when the artboard has none, and the poster stays
+            try model.setAnimation()
+        }
+        return RiveViewModel(
+            model,
+            animationName: animation.isEmpty ? nil : animation,
+            artboardName: artboard.isEmpty ? nil : artboard
+        )
+    }
+
+    private func text(_ name: String) -> String {
+        guard let text = context.attributedString(name) else { return "" }
+        return String(text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+```
+
+## 3. Сопоставьте представление с кастомным элементом \{#match-the-view-to-the-custom-element\}
+
+В вашем [общем резолвере приложения](ios-flow-custom-elements#set-an-app-wide-resolver) верните представление анимации для типа `rive_animation`. Резолвер не считывает ID, поэтому один и тот же код представления воспроизводит анимацию для каждого кастомного элемента `rive_animation`, используя файл из его собственного Payload. Выделенные строки показывают, что нужно добавить. Если у вашего приложения ещё нет общего [резолвера](ios-flow-custom-elements#write-a-resolver-to-match-custom-elements-and-views), скопируйте весь код:
+
+```swift showLineNumbers title="Swift" {11-12}
+
+struct CustomElementsResolver: AdaptyUICustomElementsResolver {
+    func view(
+        forType type: String,
+        id: String,
+        context: AdaptyUICustomElementContext
+    ) -> AnyView? {
+        switch type {
+        case "rive_animation":
+            return AnyView(RiveAnimationView(context: context))
+        // the other cases of your resolver
+        default:
+            return nil // another custom element: show the fallback
+        }
+    }
+}
+```
+
+Чтобы использовать резолвер во всех флоу, установите его при запуске приложения:
+
+```swift showLineNumbers title="Swift"
+
+AdaptyUI.setCustomElementsResolver(CustomElementsResolver())
+```
+
+## 4. Тестирование на устройстве \{#test-on-a-device\}
+
+<CustomElementRiveTest />
+
+Чтобы узнать, почему вместо анимации отображается резервный вариант, следуйте инструкциям в разделе [Тестирование на устройстве](ios-flow-custom-elements#test-on-a-device) руководства для iOS.
+
+## Требования и ограничения \{#requirements-and-limitations\}
+
+<CustomElementRiveNotes />
