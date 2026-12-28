@@ -1,16 +1,18 @@
 ---
 title: "Gérer les messages de rétention depuis la CLI"
-description: "Configurez les messages de rétention Apple depuis le terminal avec la CLI Adapty : connectez l'URL en temps réel, lancez le test de performance, créez, modifiez, activez et désactivez les messages de rétention, et consultez leurs métriques."
+description: "Configurez les messages de rétention Apple depuis le terminal avec la CLI Adapty : connectez l'URL en temps réel, lancez le test de performance, créez, modifiez, activez et désactivez des messages de rétention, consultez leurs métriques et exportez un rapport."
 metadataTitle: "Messages de rétention dans la CLI développeur | Documentation Adapty"
 ---
 
-Utilisez `adapty retention-messaging` pour configurer la [Messagerie de rétention Apple](retention-messaging) pour votre app. Vous pouvez configurer où Apple affiche les messages, lancer le test de performance, créer et mettre à jour les messages par défaut et promotionnels, et consulter leurs métriques.
+Utilisez `adapty retention-messaging` pour configurer [Apple Retention Messaging](retention-messaging) pour votre app. Vous pouvez définir où Apple affiche les messages, lancer le test de performance, et créer ou mettre à jour les messages par défaut et promotionnels. Pour voir combien d'abonnés ont conservé leur abonnement après chaque message, consultez les métriques des messages. Pour voir les mêmes métriques par produit, pays ou jour, exportez un rapport de messages.
 
-Les fonctionnalités suivantes sont uniquement disponibles dans l'Adapty Dashboard :
+Le CLI et le serveur Adapty MCP ne listent que les messages par défaut et promotionnels. Le [rapport de messages](#export-a-message-report) inclut également les messages texte en temps réel.
 
-- [Messages texte en temps réel](retention-messaging-create)
-- [Paramètres d'audience](retention-messaging-audiences) qui contrôlent quels abonnés peuvent voir un message
-- [Tests A/B pour les messages de rétention](retention-messaging-ab-tests)
+Vous aurez besoin de l'Adapty Dashboard pour ces tâches :
+
+- Créer ou modifier des [messages en temps réel](retention-messaging-create).
+- Sélectionner [quels abonnés peuvent voir un message](retention-messaging-audiences).
+- Lancer des [tests A/B pour les messages de rétention](retention-messaging-ab-tests).
 
 ## Avant de commencer \{#before-you-start\}
 
@@ -28,10 +30,10 @@ adapty apps list
 
 Ce dont votre application a besoin pour chaque étape :
 
-- **Lire le statut de configuration** : Vous pouvez exécuter cette commande pour toute application à laquelle vous avez accès.
+- **Lire le statut de configuration ou exporter un rapport de messages** : Vous pouvez exécuter ces commandes pour toute application à laquelle vous avez accès.
 - **Lire l'URL en temps réel** : Une [configuration App Store](app-store-connection-configuration) complète dans Adapty. Vous envoyez cette URL à Apple lorsque vous demandez l'accès.
 - **Configurer l'URL en temps réel et exécuter le test de performance** : Ajoutez la clé d'achat intégré à votre configuration App Store et [demandez l'accès à l'API Retention Messaging](retention-messaging-setup#request-access-from-apple). Apple peut prendre jusqu'à un mois pour approuver votre application.
-- **Afficher des messages aux abonnés** : Une fois qu'Apple a approuvé l'accès à l'API, configurez l'URL Adapty pour l'environnement et créez un message pour au moins un [abonnement App Store](create-product). Apple doit approuver la version anglaise (États-Unis) avant qu'Adapty puisse retourner le message.
+- **Afficher des messages aux abonnés** : Après qu'Apple ait approuvé l'accès à l'API, configurez l'URL Adapty pour l'environnement et créez un message pour au moins un [abonnement App Store](create-product). Apple doit approuver la version en anglais (États-Unis) avant qu'Adapty puisse renvoyer le message.
 
 Les messages de rétention existent dans deux environnements Apple : `sandbox` et `production`. L'option `--mode` permet de sélectionner l'environnement. Chaque environnement possède ses propres messages et audiences.
 
@@ -131,17 +133,84 @@ adapty retention-messaging messages list --app <app-id> --mode production --stat
 | `save_rate` | **Save rate** | Pourcentage à une décimale. La CLI affiche `0.0` tant qu'aucune entrée **Shown** n'a 24 heures d'ancienneté. |
 | `saved_revenue` | **Saved revenue** | USD avant commission Apple, deux décimales |
 
-Le tableau de bord utilise la plage de dates que vous sélectionnez sur la page Retention Messaging. Par défaut, c'est **Last 30 days**, donc les totaux peuvent différer de ceux du CLI. Pour le détail du calcul de chaque métrique, consultez [Suivre les performances des messages](retention-messaging-analytics).
+Dans l'Adapty Dashboard, la page **Retention Messaging** > **Messages** affiche les métriques pour la période sélectionnée. Cette période correspond aux dates auxquelles Adapty a envoyé les messages à Apple. En production, la période par défaut est **Last 30 days**, ce qui signifie que les totaux du tableau de bord peuvent différer des totaux sur 12 mois dans `messages list`. Pour consulter les métriques sur la même période via la CLI, [exportez un rapport de messages](#export-a-message-report). Pour le détail du calcul de chaque métrique, consultez [Suivre les performances des messages](retention-messaging-analytics).
 
-Le CLI accepte quatre valeurs `--state` : `in_review`, `live`, `rejected` et `inactive`. Par exemple, si Apple rejette une modification d'un message actif, le CLI peut toujours afficher le message comme `live`. L'[état du message dans le tableau de bord](retention-messaging-create#message-states) peut indiquer **Needs attention** pour ce message.
+Le CLI accepte quatre valeurs `--state` : `in_review`, `live`, `rejected` et `inactive`. Par exemple, si Apple rejette une modification d'un message actif, le CLI peut toujours lister le message comme `live`. L'[état du message dans le tableau de bord](retention-messaging-create#message-states) peut afficher **Needs attention** pour ce message.
 
-Pour lire un message avec ses textes, images, points de liste, produits et locales, exécutez :
+Pour lire un message avec ses textes, son image, ses points de liste, ses produits et ses locales, exécutez :
 
 ```bash
 adapty retention-messaging messages get <message-id> --app <app-id>
 ```
 
-La réponse n'inclut pas l'environnement. Elle contient le texte source et les points de liste en `en-US`, ainsi qu'un état de révision distinct pour chaque traduction.
+The response omits the environment. It includes the source text and bullet points in `en-US` and a separate review state for each translation.
+
+## Exporter un rapport de messages \{#export-a-message-report\}
+
+Pour consulter les métriques des messages par produit, pays ou jour, exportez un rapport de messages. Pour collecter les métriques chaque semaine, lancez l'export depuis un script.
+
+Pour vérifier si votre CLI prend en charge les rapports, exécutez `adapty retention-messaging report --help`.
+
+Cet exemple enregistre une semaine de métriques de production par message et par produit dans un fichier CSV :
+
+```bash
+adapty retention-messaging report --app <app-id> --mode production \
+  --date-from 2026-12-07 --date-to 2026-12-13 \
+  --group-by message --group-by product --csv > report.csv
+```
+
+- **Période** : Le rapport couvre les messages envoyés par Adapty à Apple de `--date-from` à `--date-to`. Ces deux dates correspondent à des journées UTC complètes. La période peut commencer jusqu'à six mois en arrière.
+- **Regroupements** : Pour afficher chaque message, produit, pays ou jour sur sa propre ligne, ajoutez `--group-by` avec `message`, `product`, `country` ou `date`. Pour afficher chaque combinaison sur sa propre ligne, par exemple chaque produit dans chaque pays, ajoutez `--group-by` une fois par valeur : `--group-by product --group-by country`. Le rapport ne contient des lignes que pour les combinaisons ayant des entrées **Shown**. Sans `--group-by`, une seule ligne regroupe les totaux de toute la période.
+- **Messages** : Le rapport inclut les messages texte par défaut, promotionnels et en temps réel, dans tous les états. Il exclut les messages supprimés et le message de test de performance d'Apple. Pour limiter le rapport à un seul message, passez son ID dans `--message-id`.
+- **Sortie** : Le tableau par défaut arrondit les revenus au centime pour chaque ligne. Il omet les dates de début des messages, les offres et les plans. Pour le rapport complet, passez `--csv` pour un tableur ou `--json` pour un script.
+
+Cette commande ne fait que lire des données depuis Adapty, donc un script planifié peut l'exécuter sans `--yes`.
+
+### Colonnes du rapport \{#report-columns\}
+
+Le fichier CSV contient ces colonnes, dans cet ordre :
+
+| Colonne | Incluse | Valeur |
+|---|---|---|
+| `app_id` | Toujours | L'UUID de l'application. |
+| `date` | Avec `--group-by date` | Le jour UTC auquel Adapty a renvoyé le message à Apple. |
+| `product_id`, `product_name` | Avec `--group-by product` | L'ID produit App Store et le nom du produit dans Adapty. Le nom est vide si Adapty ne possède aucun produit avec cet ID. |
+| `country` | Avec `--group-by country` | Le code pays, par exemple `US`, ou `Unknown`. Voir [comment Adapty détermine le pays](retention-messaging-analytics#how-adapty-determines-the-country). |
+| `message_id`, `message_name` | Avec `--group-by message` | L'ID et le nom du message. |
+| `message_type` | Avec `--group-by message` | `default`, `promo_offer`, `plan_switch` ou `realtime`. |
+| `message_status` | Avec `--group-by message` | `in_review`, `live`, `rejected` ou `inactive`. Il s'agit du dernier état enregistré dans Adapty. Le rapport ne récupère pas les nouveaux résultats de révision auprès d'Apple. |
+| `message_started_at` | Avec `--group-by message` | La date de début enregistrée dans Adapty. Elle peut être postérieure au premier jour avec des résultats. La valeur est vide si le message n'a jamais été actif. |
+| `promo_offer_id`, `plan_switch_product_id` | Avec `--group-by message` | Les ID App Store des offres promotionnelles ou des produits pour un changement de plan. Chaque entrée **Shown** contribue les ID de sa dernière réponse. Chaque ID n'apparaît qu'une seule fois. Un point-virgule sépare plusieurs ID. Pour un message sans entrée **Shown** dans la période, les colonnes listent ses offres ou plans configurés. |
+| `shown` | Toujours | Le nombre d'entrées **Shown**. Il est égal à la somme de `retained`, `churned` et `pending`. |
+| `retained`, `churned`, `pending` | Toujours | Le nombre d'entrées pour chaque [résultat](retention-messaging-analytics#the-numbers-dont-add-up). |
+| `matured` | Toujours | Le nombre d'entrées **Shown** de plus de 24 heures. |
+| `saved_users` | Toujours | Le nombre d'entrées `matured` sans annulation dans les premières 24 heures. |
+| `save_rate` | Toujours | `saved_users` divisé par `matured`, en pourcentage avec jusqu'à deux décimales. Vide si `matured` vaut `0`. |
+| `retention_rate` | Toujours | `retained` divisé par la somme de `retained` et `churned`, en pourcentage avec jusqu'à deux décimales. Vide si cette somme vaut `0`. |
+| `saved_revenue` | Toujours | USD avant la commission d'Apple, non arrondi. |
+| `calculated_at` | Toujours | L'heure UTC à laquelle Adapty a calculé le rapport. Les événements postérieurs à `--date-to` peuvent affecter les résultats, de sorte qu'un export ultérieur peut afficher des résultats différents. |
+
+Pour les événements qui sous-tendent chaque métrique, voir [Ce que signifie chaque métrique](retention-messaging-analytics#what-each-metric-means).
+
+Avec `--json`, la CLI affiche un objet JSON. Les lignes se trouvent dans son tableau `data`. L'ID de l'application, l'heure de calcul et les paramètres du rapport sont dans son objet `meta`. Une ligne omet les ventilations que vous n'avez pas sélectionnées. Avec `--group-by message`, `promo_offer_id` et `plan_switch_product_id` sont des listes. Les autres valeurs vides sont `null`.
+
+Pour combiner les lignes :
+
+1. Dans le rapport CSV ou JSON, additionnez les valeurs de `shown`, `retained`, `churned`, `pending`, `matured`, `saved_users` et `saved_revenue`.
+2. Calculez les taux à partir de ces sommes.
+3. Arrondissez le revenu total au centime près.
+
+La moyenne des taux de chaque ligne peut différer du taux affiché sur le tableau de bord, car elle attribue le même poids à chaque ligne.
+
+Avec `--group-by message` ou `--message-id`, chaque message sans entrée **Shown** sur la période a une ligne. Ses taux sont vides, et ses autres métriques valent `0`. Sa date, son produit et son pays sont vides. Sans ces options, une période sans entrée **Shown** n'a aucune ligne : le fichier CSV ne contient que l'en-tête.
+
+### Limites des rapports \{#report-limits\}
+
+- **Requêtes** : Adapty accepte jusqu'à 5 requêtes de rapport en 10 secondes pour une application. Pour l'ensemble des clients Adapty, la limite est de 360 requêtes par minute. Les requêtes provenant de la CLI et du serveur MCP comptent dans ces mêmes limites.
+- **Rapports en parallèle** : Adapty exécute un seul rapport à la fois par application. Sur l'ensemble des applications d'une région, jusqu'à quatre rapports peuvent tourner simultanément.
+- **Taille du rapport** : Adapty interrompt un rapport qui dépasse 7 secondes ou consomme trop de mémoire, et ne renvoie aucune ligne. Pour obtenir les données, réduisez la période ou utilisez moins de ventilations.
+
+Si vous atteignez la limite de requêtes ou la limite de rapports parallèles, la CLI attend et réessaie. Si les trois tentatives échouent, la CLI se termine avec le code 4. La CLI ne réessaie pas un rapport qui dépasse la limite de temps ou de mémoire.
 
 ## Créer un message \{#create-a-message\}
 
@@ -357,11 +426,11 @@ Le CLI applique les règles suivantes :
 | Avec `--yes`, dans un terminal ou non | Le CLI envoie le changement à Adapty sans invite, même en `production`. |
 | Sans `--yes`, avec `--json`, dans un pipe, ou sans terminal | Le CLI se termine avec le code 6 avant d'envoyer le changement. L'erreur décrit le changement proposé. |
 
-Pour remplacer une URL qui pointe vers un autre serveur, suivez les [étapes d'approbation séparées pour l'URL en temps réel](#connect-the-realtime-url).
+Pour remplacer une URL qui pointe vers un serveur différent, suivez les [étapes d'approbation distinctes pour l'URL en temps réel](#connect-the-realtime-url).
 
-Pour prévisualiser une modification dans un script ou un agent, exécutez la commande sans `--yes`. Une fois que quelqu'un l'a vérifiée et approuvée, relancez la commande avec `--yes`.
+Pour prévisualiser une modification dans un script ou un agent, exécutez la commande sans `--yes`. Une fois que quelqu'un l'a examinée et approuvée, réexécutez la commande avec `--yes`.
 
-`setup-status`, `realtime-url get`, `performance-test start`, `messages list`, `messages get` et les commandes `suggest` s'exécutent sans demander de confirmation.
+`setup-status`, `realtime-url get`, `performance-test start`, `messages list`, `messages get`, `report` et les commandes `suggest` s'exécutent sans demande de confirmation.
 
 ## Erreurs \{#errors\}
 
@@ -381,21 +450,24 @@ Avec `--json`, l'erreur renvoie l'`error_code` :
 
 | `error_code` | Cause | What to do |
 |---|---|---|
-| `app_store_credentials_missing` | L'application n'a pas de clés App Store dans Adapty. | Effectuez la [configuration App Store](app-store-connection-configuration). |
+| `app_store_credentials_missing` | L'application n'a pas de clés App Store dans Adapty. | Complétez la [configuration App Store](app-store-connection-configuration). |
 | `app_store_connect_credentials_missing` | `plan-switches suggest` nécessite la clé API App Store Connect. | Ajoutez la [clé API App Store Connect](app-store-connect-api-key). |
-| `realtime_url_unavailable` | L'application n'a pas de configuration des notifications serveur App Store dans Adapty. | Effectuez la [configuration App Store](app-store-connection-configuration). |
+| `realtime_url_unavailable` | L'application n'a pas de notifications serveur App Store configurées dans Adapty. | Complétez la [configuration App Store](app-store-connection-configuration). |
 | `apple_rm_api_access_denied` | Apple n'a pas accordé à l'application l'accès à l'API Retention Messaging. | [Demandez l'accès à Apple](retention-messaging-setup#request-access-from-apple). |
-| `performance_test_required` | Vous avez configuré `production` avant que le test de performance soit réussi. | [Exécutez d'abord le test de performance](#run-the-performance-test). |
+| `performance_test_required` | Vous avez configuré `production` avant que le test de performance soit validé. | [Exécutez d'abord le test de performance](#run-the-performance-test). |
 | `performance_test_already_running` | Un test de performance est en cours. | Attendez, puis relisez le statut de configuration. |
-| `active_sandbox_transaction_missing` | Aucun abonnement sandbox actif. | Achetez votre produit de plus longue durée en sandbox, puis relancez le test. |
+| `active_sandbox_transaction_missing` | Aucun abonnement sandbox actif. | Achetez votre produit à la durée la plus longue en sandbox, puis relancez le test. |
 | `performance_test_request_rejected` | Apple a refusé de démarrer le test. | Effectuez un nouvel achat sandbox, puis relancez le test. |
-| `retention_product_claimed` | Un autre message par défaut activé couvre le même produit. Tant que votre application n'utilise pas les audiences, la même limite s'applique aux promos activées. | Sélectionnez un produit différent ou désactivez le message conflictuel. |
+| `retention_product_claimed` | Un autre message par défaut activé couvre le même produit. Avant que votre application utilise les audiences, la même limite s'applique aux promos activées. | Sélectionnez un produit différent ou désactivez le message en conflit. |
 | `retention_default_message_missing` | Votre application utilise encore les anciennes règles de promo. Au moins un produit de votre promo n'a pas de message par défaut activé. | Créez ou activez un message par défaut pour chaque produit concerné. |
-| `retention_dependent_promo_messages` | Votre application utilise encore les anciennes règles de promo. La modification supprimerait le message par défaut d'un produit ayant une promo activée. | Conservez le message par défaut pour ce produit, retirez le produit de la promo, ou désactivez d'abord la promo. |
-| `retention_promo_association_invalid` | La promo n'a pas de produits, un produit n'a pas d'`association`, ou les produits utilisent des types d'incentive différents. | Incluez au moins un produit. Donnez à chaque produit une `association` du même type. |
+| `retention_dependent_promo_messages` | Votre application utilise encore les anciennes règles de promo. La modification supprimerait le message par défaut d'un produit ayant une promo activée. | Conservez le message par défaut pour ce produit, retirez-le de la promo ou désactivez d'abord la promo. |
+| `retention_promo_association_invalid` | La promo n'a aucun produit, un produit n'a pas d'`association`, ou les produits utilisent des types d'incentive différents. | Incluez au moins un produit. Attribuez à chaque produit une `association` du même type. |
 | `retention_message_type_immutable` | La modification attribue à un message promo un type d'incentive différent. | Créez un nouveau message. |
-| `retention_message_not_found` | L'application n'a pas de message par défaut ou promo avec cet ID. | Utilisez un ID issu de `messages list`. Pour modifier un message texte en temps réel, utilisez l'Adapty Dashboard. |
-| `retention_ab_test_locked` | Le message est une variante dans un ou plusieurs [tests A/B](retention-messaging-ab-tests#what-a-live-test-locks) actifs. L'erreur indique l'un de ces tests. | Dans l'Adapty Dashboard, [trouvez les tests actifs utilisant ce message](retention-messaging-audiences#find-the-audiences-for-a-message) et [arrêtez chaque test](retention-messaging-ab-tests#stop-the-test-and-select-a-winner). Puis relancez la commande. |
+| `retention_message_not_found` | Pour `report`, l'identifiant ne correspond à aucun message dans l'application et l'environnement sélectionnés. Pour les autres commandes, il ne correspond à aucun message par défaut ou promo dans l'application. | Pour `report`, utilisez un identifiant provenant d'un rapport groupé par `message` dans le même environnement. Pour les autres commandes, utilisez un identifiant issu de `messages list`. Pour modifier un message texte en temps réel, utilisez l'Adapty Dashboard. |
+| `retention_report_busy` | Un autre rapport est en cours pour cette application, ou quatre rapports sont en cours dans la région. | Attendez 2 secondes, puis relancez `report`. |
+| `throttled` | Les requêtes ont atteint la [limite pour cette application ou pour tous les clients Adapty](#report-limits). | Attendez le nombre de secondes indiqué dans `retry_after_seconds`, puis relancez `report`. |
+| `retention_report_timeout`, `retention_report_too_large` | Le rapport a pris plus de 7 secondes ou nécessité trop de mémoire. Adapty n'a retourné aucune ligne. | Réduisez la période ou utilisez moins de valeurs `--group-by`. |
+| `retention_ab_test_locked` | Le message est une variante dans un ou plusieurs [tests A/B](retention-messaging-ab-tests#what-a-live-test-locks) actifs. L'erreur indique l'un de ces tests. | Dans l'Adapty Dashboard, [trouvez les tests actifs utilisant ce message](retention-messaging-audiences#find-the-audiences-for-a-message) et [arrêtez chaque test](retention-messaging-ab-tests#stop-the-test-and-select-a-winner). Relancez ensuite la commande. |
 
 ### Corriger un code de langue non pris en charge \{#correct-an-unsupported-locale-code\}
 
@@ -461,6 +533,19 @@ Lance le test de performance d'Apple en `sandbox`. Ne prend aucun autre paramèt
 ### `retention-messaging messages get`
 
 Prend l'ID du message comme argument. Retourne le message complet.
+
+### `retention-messaging report` \{#retention-messaging-report\}
+
+Retourne le [rapport de messages](#export-a-message-report).
+
+| Indicateur | Requis | Description |
+|---|---|---|
+| `--mode` | Oui | `sandbox` ou `production`. |
+| `--date-from` | Oui | Premier jour de la période en UTC, inclusif, au format `YYYY-MM-DD`. Jusqu'à six mois en arrière. |
+| `--date-to` | Oui | Dernier jour de la période en UTC, inclusif, au format `YYYY-MM-DD`. Au plus tard demain. |
+| `--message-id` | Non | L'identifiant d'un message. Sans cet indicateur, le rapport inclut tous les messages de l'environnement sélectionné, à l'exception des messages supprimés et du message de test de performance d'Apple. |
+| `--group-by` | Non | `message`, `product`, `country` ou `date`. Pour combiner plusieurs regroupements, répétez l'indicateur avec une valeur différente à chaque fois. |
+| `--csv` | Non | Affiche le CSV. Incompatible avec `--json`. |
 
 ### `retention-messaging messages create`
 
@@ -540,9 +625,10 @@ Prend l'identifiant du produit retourné par `products suggest` comme argument.
 
 Le [serveur MCP Adapty](adapty-mcp) propose les mêmes actions que les outils `retention_messaging_*`, par exemple `retention_messaging_messages_list` pour `messages list`. Les outils prennent `message_type` à la place de `--type`.
 
-- **Approbation** : L'assistant demande confirmation avant de configurer l'URL en temps réel, de créer ou modifier un message, ou de changer son statut, en `sandbox` et en `production`. Avant de remplacer l'URL en temps réel d'un autre serveur, il pose une question séparée. Il demande également une fois par conversation avant sa première lecture du statut de configuration, et une fois avant sa première lecture des messages, car [ces lectures peuvent mettre à jour Adapty](#read-the-setup-status).
-- **Paramètres régionaux** : Les outils MCP utilisent les codes de paramètres régionaux App Store Connect [locale codes](#locale-codes). Adapty refuse tout autre code et n'enregistre aucune de vos modifications.
-- **Images et puces** : Les outils MCP ne peuvent pas ajouter d'image, d'icône de puce, ni de nouvelle puce. `retention_messaging_messages_create` crée un message sans image ni puces. Pour en ajouter, exécutez `messages update` depuis la CLI, ou utilisez le tableau de bord.
+- **Approbation** : L'assistant demande une confirmation avant de configurer l'URL en temps réel, de créer ou modifier un message, ou de changer son statut, en `sandbox` et en `production`. Avant de remplacer l'URL en temps réel d'un autre serveur, il pose une question séparée. Il demande également une fois par conversation avant sa première lecture du statut de configuration, et une fois avant sa première lecture des messages, car [ces lectures peuvent mettre à jour Adapty](#read-the-setup-status).
+- **Rapport de messages** : L'assistant lit le rapport avec `retention_messaging_report`, sans demander d'approbation. L'outil prend les ventilations dans `group_by`. Si un rapport dépasse 7 Mo, l'outil renvoie une erreur sans aucune ligne. Demandez une période plus courte ou moins de ventilations, ou exportez le rapport avec la CLI. Pour calculer les totaux sur une longue période, l'assistant peut demander des périodes plus courtes avec `analytics_execute` et additionner les comptages et les revenus. Pour les totaux par pays, demandez toute la période en un seul rapport, car [le pays qu'Adapty attribue](retention-messaging-analytics#how-adapty-determines-the-country) peut dépendre de la date de début.
+- **Locales** : Les outils MCP acceptent les [codes de locale](#locale-codes) App Store Connect. Adapty refuse tout autre code et n'enregistre aucune de vos modifications.
+- **Images et puces** : Les outils MCP ne peuvent pas ajouter d'image, d'icône de puce ou de nouvelle puce. `retention_messaging_messages_create` crée un message sans image ni puces. Pour en ajouter, exécutez `messages update` depuis la CLI, ou utilisez le tableau de bord.
 
 ## Et ensuite ? \{#whats-next\}
 
