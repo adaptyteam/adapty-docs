@@ -147,6 +147,8 @@ to trigger a review. Split every claim by owner before verifying it.
 
 ## Ripple rules
 
+- **Test devices gate sandbox purchases on the FunnelFox Billing checkout (2026-12-30, backend code).** A checkout link with `?environment=sandbox` makes a test purchase only for a profile that is a test device of the app; without the parameter, a test device pays in production. `test-devices` has one paragraph on it and `funnelfox-billing` step 4 owns the procedure. A change to how test devices match profiles reaches both.
+
 ## Boundaries
 
 - **apple-platform / google-platform** — is the ticket about configuring Adapty's connection to App Store Connect / Google Play Console (server notifications, service accounts, in-app purchase keys — store-side plumbing), or about testing/submitting the app itself? Store-account plumbing is apple-platform/google-platform; sandbox testing and submission steps are testing-and-release.

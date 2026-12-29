@@ -19,7 +19,7 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 | Flows & Paywalls > Custom Paywalls | released | `paywalls` | add-remote-config-locale, archive-paywalls, create-paywall, customize-paywall-with-remote-config (+6) | ab-tests, flow-logic, getting-started | 10 |
 | Flows & Paywalls > Custom Paywalls > new | released | `paywalls` | create-paywall, paywalls, web-paywall | getting-started, products-and-offers | 2 |
 | Flows & Paywalls > Custom Paywalls > {paywall} | released | `paywalls` | paywalls, web-paywall | — | 0 |
-| Flow & Paywall Builder > Interactions tab | builder | — | web-paywall | flow-design, flow-logic, getting-started, sdk-flows-display | 0 |
+| Flow & Paywall Builder > Interactions tab | builder | — | web-paywall | flow-design, flow-logic, getting-started, sdk-flows-display (+1) | 0 |
 | Flows & Paywalls > Custom Paywalls > {paywall}/metrics | released | — | paywall-metrics | ab-tests, flow-logic, placements-and-audiences | 7 |
 | Integrations > Adapty Attribution | released | `user-acquisition` | web-paywall-configuration | attribution | 0 |
 | Placements > Flows | released | `placements` | local-fallback-paywalls | flow-logic, getting-started, placements-and-audiences, sdk-migrations | 5 |
@@ -197,7 +197,7 @@ readers and links it already has, so we correct it and we do not grow it.**
 
 - **flow-design / flow-logic** — is the article about a remote-config paywall (fields, JSON, custom UI) or about a Flow & Paywall Builder paywall (visual builder canvas, elements, layers, logic)? Judge by content and title, never by id — legacy paywall ids were sometimes reused for Flow & Paywall Builder content to keep old links alive. Check whether the file is also listed under the "Flows (Beta)" category in `src/data/sidebars/tutorial.json`; if it is, it's probably not legacy (two such files have already been moved out to flow-design for this reason).
 - **sdk-flows-manual** — is the ticket about configuring/managing the paywall on the dashboard (paywalls-legacy), or about fetching/rendering its products and taking the purchase in app code (sdk-flows-manual)?
-- **web-payments** — is the ticket about the "web paywall" dashboard feature itself (paywalls-legacy), or about integrating an actual payment processor like Stripe/Paddle for web checkout (web-payments)?
+- **web-payments** — is the ticket about the "web paywall" dashboard feature itself (paywalls-legacy), or about integrating an actual payment processor like Stripe/Paddle for web checkout (web-payments)? Since 2026-12-30 the checkout that Adapty hosts for FunnelFox Billing is `funnelfox-billing` (web-payments). It reuses `web-paywall` steps 2–4 by link, and `web-paywall` points to it from its intro and from the one-product-per-custom-paywall line; renaming those anchors (`#2-add-a-button-that-opens-the-web-paywall`, `#3-unlock-access-after-the-payment`, `#4-target-users-in-the-allowed-regions`, `#show-apples-disclosure-in-a-flow`) breaks its links.
 - **ab-tests** — is the ticket about the paywall object itself (paywalls-legacy), or about running an A/B test across paywall variants (ab-tests)?
 - **products-and-offers** — is it about the paywall container (paywalls-legacy), or about the product/offer being sold inside it (products-and-offers)?
 

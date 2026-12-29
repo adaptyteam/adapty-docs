@@ -91,8 +91,8 @@ invisible until someone's number looks wrong. So the question for a task here is
   default moves past purchases in charts but not events already sent (same contract, 2026-12-25; now a
   paragraph after the default-fee table in `#stripe-paddle-and-custom-stores`). A tax without a fee is
   stored against the store default, so net = price − default fee − tax; when the default fee and the tax
-  reach the price, no tax rate is stored and only the default fee applies (backend `charge_rates.py`,
-  adapty-dashboard-api !14698, 2026-12-25; the worked example after the defaults paragraph in the same
+  reach the price, no tax rate is stored and only the default fee applies (backend code,
+  2026-12-25; the worked example after the defaults paragraph in the same
   section). And never promise a reader
   that a proceeds figure is store-reported without checking whether their store reports the rate at all.
 - **Timezone and install definition re-scope every chart (verified against backend code).** Both are
@@ -265,6 +265,8 @@ here unchanged and are not restated.
 ## Reader jobs
 
 ## Ripple rules
+
+- **FunnelFox Billing has two sources of fee and tax (2026-12-30, backend code).** Purchases from the FunnelFox integration carry the price only (default fee, no tax); purchases from the direct FunnelFox Billing connection carry the tax of each order but no fee (default fee plus that tax). `how-adapty-analytics-works#stripe-paddle-and-custom-stores` lists both, and `funnelfox-billing` (**web-payments**) links there. A change to either source changes that list.
 
 - **A change in how views are counted touches one canonical section and links, not a retelling.** The
   rules live in `how-adapty-analytics-works#how-adapty-counts-flow-and-paywall-views` (2026-12-02). The docs offer two paths only: Flow & Paywall Builder flows that the

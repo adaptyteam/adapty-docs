@@ -54,6 +54,8 @@ The dashboard links into this zone's articles 11 times.
 
 ## Ripple rules
 
+- **`how-profiles-work` › *Transactions without profiles* lists FunnelFox Billing webhook events since 2026-12-30.** The direct FunnelFox Billing connection takes the profile from the checkout link, then a customer user ID match, and records the purchase without a profile when neither exists in the app (backend code, 2026-12-30). Owner of the connection: `funnelfox-billing` (**web-payments**).
+
 ## Boundaries
 
 - **`access-levels`** — is the ticket about a customer's current entitlement state as shown on their
