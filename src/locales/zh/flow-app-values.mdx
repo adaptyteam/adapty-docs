@@ -489,6 +489,55 @@ const unsubscribe = await view.setEventHandlers({
 
 当 **Conditional Action** 跳过通知屏幕时，该流程不会为此屏幕发送任何 `flow_screen_showed` 事件。
 
+### 为订阅用户跳过付费墙 \{#skip-the-paywall-for-subscribers\}
+
+对有付费内容访问权限和没有访问权限的用户使用同一套用户引导流程。获取用户画像后，检查所需的[访问等级](access-level)。如果该等级处于激活状态，则跳过付费墙；如果缺失或未激活，则展示付费墙。
+
+授予所需访问等级的永久授权购买同样符合条件，而订阅了其他访问等级的活跃订阅则不符合条件。
+
+如果该流程已在为用户提供服务，请[复制一份](copy-flows)用于测试。使用[目标受众](add-audience-paywall-ab-test)让原始流程继续服务于未同时发送 `has_access` 和 `access_ready` 的应用版本，包括使用 Adapty SDK 4.4.0 以下版本的构建。
+
+1. 在编辑工具中[创建两个布尔变量](onboarding-variables#let-your-app-set-a-variable)。对这两个变量都选择 **Set by the app**，并将 **Initial value** 设为 `false`。
+   - `has_access` 告诉流程所需的访问等级是否已激活。
+   - `access_ready` 告诉流程应用何时获得了结果。在此之前，即使是拥有访问权限的用户，`has_access` 也为 `false`。
+
+   <ZoomImage id="flow-builder/skip-paywall-access-variable.webp" width="360px" alt="The has_access Boolean variable with Initial value set to False and Set by the app selected." />
+
+2. 在付费墙前的页面上，选择导航按钮。为避免用户在流程收到结果前误触，请仅在 `access_ready` **等于** `true` 时[显示该按钮](onboarding-element-visibility)。
+3. 在 **Interactions** 标签页中，将按钮的 **On Tap** 导航动作替换为[**条件动作**](onboarding-actions#conditional-actions)。
+   - 若 `has_access` 等于 `true`，使用 **Navigate to Screen** 并选择付费墙之后的页面。如果付费墙是流程的最后一个环节，请改用 [**Close Flow**](onboarding-actions#close-flow)。
+   - 在 **else** 分支下，使用 **Navigate to Screen** 并选择付费墙页面。
+
+   <ZoomImage id="flow-builder/skip-paywall-conditional-action.webp" width="460px" alt="当 has_access 为 true 时，条件动作跳过付费墙；否则打开付费墙。" />
+
+4. 对每条通向付费墙的路径重复步骤 2 和 3，每条路径使用相同的两个变量。如果你的应用[选择了开始屏幕](flow-start-screen)，请确保用户在到达付费墙之前先经过条件判断。
+
+要确认用户是否有访问权限，请<InlineTooltip tooltip="从 Adapty SDK 获取用户画像">[iOS](ios-check-subscription-status)、[Android](android-check-subscription-status)、[React Native](react-native-check-subscription-status)、[Flutter](flutter-check-subscription-status)、[Unity](unity-check-subscription-status)、[Kotlin Multiplatform](kmp-check-subscription-status) 和 [Capacitor](capacitor-check-subscription-status)</InlineTooltip>。在用户画像的 `accessLevels` 映射中，通过 ID 查找所需的访问等级。
+
+- 如果访问等级存在且其 `isActive` 属性为 `true`，则将 `has_access` 设置为 `true`。
+- 如果访问等级不存在或未激活，则将 `has_access` 设置为 `false`。
+
+在 Unity 中，属性名称为 `AccessLevels` 和 `IsActive`。
+
+在两种情况下都将 `access_ready` 设置为 `true`。同时传递这两个值，以便按钮以正确的目标页面显示。
+
+- 如果您使用 Adapty SDK 4.8.0 或更高版本，且在创建流程配置或视图时已获得结果，请[在 `startPayload` 参数中同时传递两个值](#pass-values-when-the-flow-opens)。
+- 如果您未在 `startPayload` 中传递这些值，请[在一条应用消息中同时发送](#send-the-message)。请等到流程出现且您的应用已获得结果后再发送。如果您使用的是 SDK 4.4.0 至 4.7.x，即使提前知道结果，也请使用消息方式传递。
+
+编辑工具中 `has_access` 的示例消息仅设置了一个变量。若要同时显示按钮，请在同一条消息中加入 `access_ready`。对于拥有有效访问权限的用户，将两个值都设为 `true`。
+
+```json showLineNumbers title="JSON"
+{ "type": "set_variables", "values": { "has_access": true, "access_ready": true } }
+```
+
+如果用户画像请求失败，请保持 `access_ready` 为 `false`，并在应用中提供重试选项。
+
+要测试两种路径，请[发布测试流程](builder-save-publish#publish-a-flow)并[将其添加到版位](create-placement)，确保只有您的测试构建版本才会请求该版位。为每个测试账号创建新的流程配置或视图。
+
+- 在访问等级有效的情况下，点击按钮。确认流程会跳过付费墙，或在付费墙为最后一个页面时关闭。
+- 在访问等级已过期或不存在的情况下，点击按钮。确认付费墙正常打开，且用户可以购买和恢复购买。使用 [App Store 沙盒账号](test-purchases-in-sandbox) 或 [Google Play 许可测试账号](testing-on-android) 测试[购买与恢复的结果](respond-to-purchase-outcomes)。
+- 在流程出现后延迟用户画像响应。确认按钮保持隐藏，直到流程同时收到两个值。然后模拟请求失败后重试成功的情况。
+
 ### 根据用户目标显示对应模块 \{#show-the-block-for-the-users-goal\}
 
 假设语言学习应用的用户在进入付费墙之前会选择一个学习目标。有些人想练习口语，有些人想提升语法水平。为了向每位用户展示与其目标匹配的优惠，可以将不同的优惠放在同一付费墙的不同模块中。
