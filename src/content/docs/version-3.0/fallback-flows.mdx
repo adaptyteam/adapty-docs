@@ -10,21 +10,27 @@ import 'react-medium-image-zoom/dist/styles.css';
 
 To maintain a fluid user experience, it's important to set up **fallback versions** of your [flows](adapty-flow-builder).
 
-When your application requests a flow, the Adapty SDK contacts our servers to fetch its configuration. If the SDK can't get the flow from the main Adapty API (network issue, server outage), it falls back to other sources:
+If the Adapty SDK can’t fetch a flow from the main Adapty API, it checks other sources.
 
-- If the user has already seen the flow once, the SDK serves the cached copy.
-- If the main Adapty API doesn't respond, the SDK requests the flow from a backup Adapty server.
-- If neither works, the SDK loads a fallback configuration file bundled inside the app.
+- The SDK checks the cache for a flow that matches the user’s audience.
+- If no cached flow matches after a timeout or server error, the SDK can request the flow from the Adapty fallback server.
+- If neither works, the SDK checks the fallback file in your app.
+
+Starting with Adapty SDK 4.9.0, the SDK checks the cache for a flow that matches the user’s current segment first. [iOS skips placement data from a previous segment](ios-optimize-paywall-fetching#preload-placements). [Android can return a flow it cached for a previous segment of the same profile](android-use-fallback-paywalls#how-the-sdk-selects-a-fallback) if all other sources fail.
+
+When the SDK requests an assigned variation in a [Crossplacement A/B test](#crossplacement-ab-tests), it looks for that variation by ID. The SDK can return a cached copy of the assigned variation without a server request.
 
 :::important
-The backup server and the fallback file serve only the **All Users** audience and ignore segments. If you split audiences by platform, use products with both App Store and Google Play IDs in the All Users flow. Otherwise, the fallback flow has no products for users of the other store.
+For users without an assigned variation, the fallback server and the fallback file serve the **All users** audience and ignore segments. If you split audiences by platform, add products with both App Store and Google Play IDs to the **All users** flow. Otherwise, the fallback flow has no products for users of the other store.
 :::
 
 Adapty automatically generates these fallback files. The flow fallback bundle is shared with paywalls — a single JSON file per platform contains fallback variations for both. The SDK reads whichever section it needs.
 
 :::important
-Flow fallbacks ship in the **Adapty SDK 4.0+** bundle. If you select an earlier SDK version in the download dialog, the file contains paywall and onboarding variations only — no flows. Make sure your app is on a flow-aware SDK release before relying on a flow fallback.
+Flow fallbacks require Adapty SDK 4.0.0 or later. If you select an earlier SDK version in the download dialog, the file contains only paywalls and onboardings. To make the fallback available in your app, [download the file for your SDK version](#download-the-fallback-file) and [add it to your app](#after-the-download).
 :::
+
+Starting with SDK 4.1.0, you can preload flows on [iOS](ios-optimize-paywall-fetching#preload-placements) and [Android](android-optimize-paywall-fetching#preload-placements) to refresh the device cache without an app update. A preload needs a network connection. A bundled fallback file can supply the **All users** flow even if the device is offline on first launch.
 
 ## Before you start
 
@@ -109,11 +115,17 @@ Add the file to your app code, then follow the platform-specific setup guide. Th
 - [Kotlin Multiplatform](kmp-use-fallback-paywalls)
 - [Capacitor](capacitor-use-fallback-paywalls)
 
+## Crossplacement A/B tests
+
+When the `getFlow` method requests an assigned variation in a [Crossplacement A/B test](ab-test-types#crossplacement-ab-test-limitations), the SDK can’t substitute the regular **All users** flow from the fallback file. If neither the device cache nor Adapty can supply the assigned variation, `getFlow` returns an error.
+
+To avoid a blank screen, keep the current screen visible. After a timeout, retry `getFlow` with the same placement ID. If the device is offline, wait until it reconnects. For a flow from the Flow & Paywall Builder, wait for `getFlowConfiguration` to load the layout before you switch screens. On Android, [check the error code and message](android-use-fallback-paywalls#crossplacement-ab-tests).
+
 ## Limitations
 
 Fallback flows are hard-coded and locally stored, so they don't carry the full dynamic capabilities of live flows:
 
-- **One audience per placement.** If a placement has several [audiences](audience), the fallback file only uses the **All users** audience.
+- **One audience per placement.** If a placement has several [audiences](audience), the fallback file only contains variations for **All users**.
 - **No live A/B tests.** If the **All users** audience runs an A/B test, the file contains every variation of the test with its weight. The SDK splits users across these variations by weight. To update the fallback after you stop the test, download the file again and add it to a new app release.
 - **No Crossplacement A/B tests.** The fallback file never includes a [Crossplacement A/B test](ab-test-types), even one that runs on the **All users** audience. For a placement in such a test, the file contains the regular **All users** content of the placement: its flow, or its regular A/B test.
 - **No remote updates.** Updating the fallback requires a new app release. For runtime updates you'd otherwise make via remote config, push them through the live flow instead.

@@ -99,7 +99,7 @@ So the first step here is to find event tokens for all events that you want Adap
 
 1. Click **Save**.
 
-Adapty will send subscription events to Adjust using a server-to-server integration, allowing you to view all subscription events in your Adjust dashboard and link them to your acquisition campaigns.
+Adapty sends subscription events to Adjust server-to-server. To see subscription events by campaign, open the event metrics in your Adjust dashboard.
 
 Adapty sends these events to Adjust even when the user didn't grant ATT permission. Adjust matches each event to the user's device by its identifiers, such as `adid`. Adapty sends events, not installs, so look for them in Adjust's event metrics, not in the installs report.
 
@@ -109,18 +109,22 @@ Each Adapty event takes one event token per platform. You can't map one Adapty e
 Consider the following:
 
 - Adjust doesn't support events older than 58 days. So, if you have an event that is more than 58 days old, Adapty will send it to Adjust, but the event datetime will be replaced by the current timestamp.
-- Adjust doesn’t support IPv6. If you turn off **Collect users' IP addresses** in **App settings** or disable IP collection on SDK activation, only a backend IPv6 may be sent, and tracking can fail — keep SDK IP collection enabled to ensure IPv4 is used.
+- Adapty sends only IPv4 addresses to Adjust. If the profile has only an IPv6 address, Adapty omits the IP address from the event. To collect IPv4 addresses when available, turn on **Collect users' IP addresses** in **App settings** and keep IP collection enabled when you activate the SDK.
 
 :::
 
 ### Connect your app to Adjust
 
-After you complete the steps described above, add the following two methods to your app. They will establish communication between your app and Adjust:
+Pass two values from the Adjust SDK to Adapty.
 
-1. **To send subscription data to Adjust**: Pass the Adjust device ID to the `setIntegrationIdentifier()` SDK method
-2. **To receive attribution data from Adjust**: Update attribution data with the `updateExternalAttribution()` SDK method (named `updateAttribution()` before SDK version 4.1)
+1. To help Adjust match subscription events to the correct device, pass the Adjust device ID (ADID) to the `setIntegrationIdentifier()` method.
+2. To attribute the install in Adapty, pass the attribution data from Adjust to the `updateExternalAttribution()` method (`updateAttribution()` before Adapty SDK 4.1).
 
-For Adjust version 5.0 or later, use the following example:
+Starting with Adapty SDK 4.9.0, `setIntegrationIdentifier` and `updateExternalAttribution` report success as soon as the SDK queues the data for the current profile. The SDK sends the data to Adapty in the background and retries automatically if a network error prevents delivery.
+
+If the Adapty profile ID changes after `Adapty.identify()` succeeds, pass the Adjust device ID again.
+
+The following examples apply to Adjust 5.0 and later.
 
 <Tabs groupId="current-os" queryString>
 <TabItem value="swift" label="iOS (Swift)" default>
@@ -314,18 +318,20 @@ public void AttributionChangedCallback(AdjustAttribution attributionData) {
 
 ## Web purchases (Stripe and Paddle)
 
-Adjust receives [Stripe](stripe) and [Paddle](paddle) purchases along with your App Store and Google Play purchases. A web purchase happens outside your app, so it has no mobile platform of its own. Adapty uses the buyer's platform instead. When their Adapty profile was created on the App Store or Google Play, the web purchase goes to Adjust as if it came from that store:
+To forward a [Stripe](stripe) or [Paddle](paddle) purchase to Adjust, Adapty needs at least one ID on the buyer’s profile. Adapty accepts the Adjust device ID, IDFA, IDFV, or Android advertising ID. If the profile has none of these IDs, Adapty skips the event.
+
+For profiles from the App Store or Google Play, Adapty selects the app token based on the store on the buyer’s profile.
 
 | Buyer's profile store | What Adapty sends with the purchase |
 |:----------------------|:------------------------------------|
 | App Store             | Your iOS **App Token** and **OAuth Token**, plus the buyer's `idfa` and `idfv`. |
 | Google Play           | Your Android **App Token** and **OAuth Token**, plus the buyer's `android_id` and `gps_adid`. |
 
-The purchase reaches Adjust against the same device as the install, so Adjust can credit it to the campaign that brought the user in.
+Adjust can match the purchase to the install and credit the campaign that led to it.
 
 The Adjust integration page has no separate Stripe or Paddle fields. Web purchases reuse the iOS and Android credentials from [Connect Adapty to Adjust](#connect-adapty-to-adjust).
 
-A buyer who never opened your mobile app has no Adjust device ID, and their profile was created on Stripe or Paddle. Adapty sends their purchase to Adjust with your iOS **App Token** and no advertising ID. Adjust then has no identifier that links the purchase to an install.
+For profiles from Stripe or Paddle, Adapty selects the iOS **App Token**. A buyer who never opened your app may have none of the required IDs.
 
 ## Event structure
 

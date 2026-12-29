@@ -5,7 +5,6 @@ metadataTitle: "AppsFlyer | Adapty Docs"
 ---
 
 import AccessLevelUpdatedEventFeed from '@site/src/components/reusable/AccessLevelUpdatedEventFeed.mdx';
-import SdkIntegrationNote from '@site/src/components/reusable/SdkIntegrationNote.mdx';
 import SandboxExclusion from '@site/src/components/reusable/SandboxExclusion.mdx';
 
 Adapty exchanges data with [AppsFlyer](https://www.appsflyer.com/) in both directions. AppsFlyer tells Adapty which campaign brought each user. Adapty tells AppsFlyer what that user paid — purchases, renewals, trials, and refunds, with revenue and product details attached.
@@ -27,8 +26,8 @@ Adapty receives attribution data from AppsFlyer, and sends subscription events b
 
 1. When the user installs your app, the AppsFlyer SDK assigns them a unique ID.
 2. Your app passes that ID to Adapty, which stores it on the user's profile as `appsflyer_id`.
-3. Your app also passes AppsFlyer's attribution data to Adapty, which saves it on the same profile.
-4. Later, when the user triggers a subscription event — for example,  starts a trial or buys a product, Adapty's servers post the event to AppsFlyer's S2S API with the same `appsflyer_id`.
+3. Your app passes AppsFlyer's attribution data to Adapty. Adapty [selects one attribution source](attribution-integration#select-a-single-attribution-source) for the profile.
+4. When Adapty forwards a subscription event to AppsFlyer's S2S API, the user's profile must have an `appsflyer_id`. Without the ID, Adapty skips the event.
 5. AppsFlyer matches the ID to the install it already attributed, so the purchase inherits that install's campaign and media source.
 
 ## Setup instructions
@@ -37,7 +36,7 @@ Before you start:
 
 - **Confirm your AppsFlyer plan accepts S2S in-app events.** AppsFlyer's entry-level **Zero** package doesn't: its API rejects every event Adapty sends with `403 Forbidden`.
 - **Ship the AppsFlyer SDK in your app.** The AppsFlyer ID that the integration depends on exists only after that SDK initializes. A server-side integration alone won't produce the ID.
-- **Turn off every other attribution integration.** Adapty accepts one attribution source per profile and can't overwrite an existing value. On iOS, non-organic [Apple Ads attribution](apple-search-ads) always takes priority — see [Select a single attribution source](attribution-integration#select-a-single-attribution-source).
+- **Send install attribution only from AppsFlyer.** Adapty can replace a profile's attribution only in the first 15 minutes after profile creation. On iOS, [Apple Ads attribution](apple-search-ads) can take priority. See [Select a single attribution source](attribution-integration#select-a-single-attribution-source).
 
 ### Create an S2S token in AppsFlyer
 
@@ -111,10 +110,9 @@ App Store review and TestFlight purchases are sandbox transactions, even though 
 ### Configure your app code
 
 1. Register a conversion callback with the AppsFlyer SDK. On iOS, implement the `AppsFlyerLibDelegate` protocol; on Android, the `AppsFlyerConversionListener` interface; on Unity, the `IAppsFlyerConversionData` interface. On React Native and Flutter, pass a handler to the `onInstallConversionData` method instead.
-2. Wait for AppsFlyer to invoke that callback. AppsFlyer attributes each install on its own servers, so the result reaches your app asynchronously rather than at launch. The SDK invokes the callback again on every later session.
-3. Inside the callback, read the user's AppsFlyer ID with `getAppsFlyerUID` and pass it to Adapty with `setIntegrationIdentifier()`. Adapty's events reach the right AppsFlyer user only with this value.
-4. Inside the same callback, pass AppsFlyer's attribution data to Adapty with `updateExternalAttribution()`. This tells Adapty which campaign produced the install. The method was named `updateAttribution()` before SDK version 4.1.
-5. Await `Adapty.identify()` instead of running it alongside steps 3 and 4. Adapty creates an anonymous profile at activation, then switches to the identified profile once `identify()` resolves. An `appsflyer_id` set during that switch doesn't always survive it.
+2. Wait for AppsFlyer to invoke that callback. AppsFlyer attributes each install on its own servers, so the result reaches your app asynchronously rather than at launch. The SDK invokes the callback again on each new session. Before you send the ID or attribution, wait for `Adapty.activate()` to finish. If `Adapty.identify()` is in progress, wait for it to succeed too.
+3. Inside the callback, read the user’s AppsFlyer ID from the AppsFlyer SDK. On Unity, call `getAppsFlyerId`. On iOS, Android, React Native, and Flutter, call `getAppsFlyerUID`. Pass the ID to Adapty with `setIntegrationIdentifier()`. Adapty needs this ID to send events for the correct AppsFlyer user.
+4. Inside the same callback, pass AppsFlyer's attribution data to Adapty with `updateExternalAttribution()`. The attribution data identifies the campaign that produced the install. The method was named `updateAttribution()` before Adapty SDK 4.1.
 
 For the full sequence, see call order in the [iOS](ios-sdk-call-order), [Android](android-sdk-call-order), [React Native](react-native-sdk-call-order), [Flutter](flutter-sdk-call-order), [Unity](unity-sdk-call-order), [Capacitor](capacitor-sdk-call-order), and [Kotlin Multiplatform](kmp-sdk-call-order) SDKs.
 
@@ -255,7 +253,7 @@ Adapty's events never appear in your app's AppsFlyer SDK debug log. Adapty posts
 
 ## AppsFlyer event structure
 
-Adapty sends one POST request per event to `https://api3.appsflyer.com/inappevent/{app_id}`, with the S2S token in the `authentication` header. API 2 uses `https://api2.appsflyer.com/inappevent/{app_id}`.
+Adapty sends one POST request per event to `https://api3.appsflyer.com/inappevent/{app_id}`, with the S2S token in the `authentication` header. For API 2, Adapty sends the request to `https://api2.appsflyer.com/inappevent/{app_id}` with the Dev key in the `authentication` header.
 
 ```json showLineNumbers
 {
@@ -338,7 +336,9 @@ Every other Adapty event keeps its own name, for example `subscription_refunded`
 
 Open the [**Event feed**](event-feed) first. A failed delivery shows the error AppsFlyer returned. These causes account for most of them:
 
-- **The profile has no `appsflyer_id`.** Confirm your app calls `getAppsFlyerUID` and passes the result to `setIntegrationIdentifier` on every platform you ship on — see [Configure your app code](#configure-your-app-code).
+- **The profile has no `appsflyer_id`.** Starting with Adapty SDK 4.9.0, the SDK sends the ID to Adapty in the background and retries automatically on network errors. To test delivery, keep the app open on your test device while it’s online. Then refresh the [test user’s profile](profiles-crm) in the Adapty Dashboard. If the ID is missing or differs from the AppsFlyer SDK’s value, verify [which ID your app passes](#configure-your-app-code) for that profile.
+
+  Adapty doesn’t automatically resend events it skipped because the profile lacked the ID. Once the IDs match, [trigger a new sandbox purchase](#verify-the-integration).
 - **The app ID for that platform is missing.** AppsFlyer addresses each app by ID, so Adapty sends nothing without one. iOS events need **iOS app ID** on the integration page; Android events need the package name from **App settings** > **Google Play** — see [Configure Adapty](#configure-adapty).
 - **The iOS App ID includes the `id` prefix.** AppsFlyer rejects iOS events sent with an ID that has the prefix. In **iOS app ID**, enter only the digits — see [Enter the Bundle ID and Apple App ID](app-store-connection-configuration#enter-the-bundle-id-and-apple-app-id).
 - **The purchase is a sandbox transaction and the Sandbox key is empty.** See [Keep sandbox data out of production](#keep-sandbox-data-out-of-production).
@@ -348,11 +348,11 @@ A successful delivery doesn't guarantee AppsFlyer keeps the event. AppsFlyer ret
 
 #### Purchases show up as organic
 
-Each `appsflyer_id` identifies one install, and every event carrying that ID inherits the install's attribution — the campaign that produced it, or none if the install was organic. AppsFlyer needs 20–30 seconds or more to attribute a new install. An event that arrives before then has no attribution to inherit, so AppsFlyer marks it unattributed organic.
+Each `appsflyer_id` identifies one install. AppsFlyer attributes purchases with that ID to the campaign that led to the install. If the install was organic, the purchases appear as organic too.
 
-Expect first-launch purchases to report as organic — trials that start within seconds of app launch. To avoid it, delay your paywall long enough for AppsFlyer to finish processing the install.
+Adapty waits five minutes before it forwards an event to AppsFlyer. If AppsFlyer hasn’t finished processing the install when the event arrives, the purchase can appear as organic.
 
-If every event looks organic, not just the occasional first-launch purchase, the cause is attribution rather than timing: another source claimed the profile first. See [Select a single attribution source](attribution-integration#select-a-single-attribution-source).
+If all purchases appear as organic in AppsFlyer, check the install associated with each `appsflyer_id` in AppsFlyer. If a campaign is missing in Adapty, check [which attribution source Adapty selected](attribution-integration#select-a-single-attribution-source).
 
 #### Old events arrive with today's date
 

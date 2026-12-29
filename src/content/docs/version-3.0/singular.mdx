@@ -60,9 +60,11 @@ Singular enables the Singular Device ID (SDID) by default for accounts created o
 If your Singular account was created before July 15, 2026, and SDID isn't enabled on it, skip this step. Adapty sends your events to the v1 Event API, and no app code is needed.
 
 1. Activate Adapty, then start the Singular SDK with an SDID callback: `sdidReceivedHandler` on iOS, `SDIDAccessorHandler` on Android, `sdidReceivedCallback` on React Native and Flutter, and `SingularSdidAccessorHandler` on Unity.
-2. Wait for Singular to call the callback. The SDID reaches your app asynchronously, after the Singular SDK starts. Singular calls the callback on every launch, including when the SDID is already stored on the device.
+2. Wait for the SDID callback. After the Singular SDK starts, it calls the callback asynchronously on every launch, even if the device already has an SDID. If `Adapty.identify()` is in progress, wait for it to succeed before you pass the SDID to Adapty.
 3. Inside the callback, pass the SDID to Adapty with `setIntegrationIdentifier()` and the `singular_sdid` key. No Adapty SDK has a predefined constant for this key, so write the key as a string literal.
-4. Call `Adapty.identify()` only after `setIntegrationIdentifier()` completes. Adapty creates an anonymous profile at activation, then switches to the identified profile once `identify()` resolves. An SDID set during that switch can be lost.
+4. If the Adapty profile ID changes after `Adapty.identify()` succeeds, pass the SDID again.
+
+Starting with Adapty SDK 4.9.0, `setIntegrationIdentifier` reports success as soon as the SDK queues the SDID for the current profile. The SDK sends the ID to Adapty in the background and retries automatically if a network error prevents delivery.
 
 <Tabs groupId="current-os" queryString>
 <TabItem value="swift" label="iOS (Swift)" default>
@@ -76,10 +78,10 @@ let config = SingularConfig(apiKey: "<SINGULAR_SDK_KEY>", andSecret: "<SINGULAR_
 config.sdidReceivedHandler = { sdid in
     Task {
         do {
+            // If sign-in is in progress, wait for Adapty.identify() to succeed first.
             try await Adapty.setIntegrationIdentifier(
                 AdaptyIntegrationIdentifier(key: "singular_sdid", value: sdid)
             )
-            // Call Adapty.identify() here, if your app identifies users
         } catch {
             // handle the error
         }
@@ -98,14 +100,13 @@ val config = SingularConfig("<SINGULAR_SDK_KEY>", "<SINGULAR_SDK_SECRET>")
         override fun didSetSdid(result: String) {}
 
         override fun sdidReceived(result: String) {
+            // If sign-in is in progress, wait for Adapty.identify() to succeed first.
             Adapty.setIntegrationIdentifier(
                 AdaptyIntegrationIdentifier(AdaptyIntegrationIdentifier.Key("singular_sdid"), result)
             ) { error ->
                 if (error != null) {
                     // handle the error
-                    return@setIntegrationIdentifier
                 }
-                // Call Adapty.identify() here, if your app identifies users
             }
         }
     })
@@ -124,14 +125,13 @@ SingularConfig config = new SingularConfig("<SINGULAR_SDK_KEY>", "<SINGULAR_SDK_
 
         @Override
         public void sdidReceived(String result) {
+            // If sign-in is in progress, wait for Adapty.identify() to succeed first.
             Adapty.setIntegrationIdentifier(
                 new AdaptyIntegrationIdentifier(new AdaptyIntegrationIdentifier.Key("singular_sdid"), result),
                 error -> {
                     if (error != null) {
                         // handle the error
-                        return;
                     }
-                    // Call Adapty.identify() here, if your app identifies users
                 }
             );
         }
@@ -330,7 +330,7 @@ The `e` parameter (custom event data) is a JSON-encoded string containing:
 
 ### Events fail with `invalid api version: v1`
 
-Your Singular account was created on or after July 15, 2026, and accepts events only through the v2 Event API. Adapty sent the event to v1 because the user's profile has no SDID. To fix this, pass the SDID to Adapty from your app, as described in [Connect your app to Singular](#connect-your-app-to-singular). Events from users on an app version without the `setIntegrationIdentifier()` call keep failing until those users update the app.
+Your Singular account was created on or after July 15, 2026, and accepts events only through the v2 Event API. Adapty sent the event to v1 because the user's profile had no SDID at the time. To fix this, pass the SDID to Adapty from your app, as described in [Connect your app to Singular](#connect-your-app-to-singular). The Adapty Dashboard doesn't show the SDID on the user's profile. Events from users on an app version without the `setIntegrationIdentifier()` call keep failing until those users update the app.
 
 ### `access_level_updated` shows as skipped in the Event feed
 
