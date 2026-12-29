@@ -290,6 +290,10 @@ on one side, a non-deterministic agent on the other.
     `flow-generator/SKILL.md`, and the reverse: `flow-generator-skill` describes that check (2026-12-23). What a render
     can't show has one owner, `paywall-device-compatibility-preview#test-what-a-device-render-cant-show`
     (`flow-logic`); `developer-cli-flows` links to it.
+  - The label of flows and paywalls (2026-12-28) is described in five places: `filter-flows` and `paywalls` (dashboard owners),
+    `developer-cli-flows#labels-of-flows`, `developer-cli-paywalls#labels-of-paywalls` and `adapty-mcp#labels-of-flows-and-paywalls`.
+    A change of the label rules (format, one label per item, the filter) moves all five, and the copy pages `copy-flows` and
+    `duplicate-paywalls`.
   - `adapty fallbacks get` in `developer-cli-fallbacks` → `adapty-integration/references/fallbacks.md`,
     which downloads the file at the closing review. The tip in `fallback-flows` and
     `local-fallback-paywalls`, and the `FallbackPaywallIntroduction` reusable on the seven
