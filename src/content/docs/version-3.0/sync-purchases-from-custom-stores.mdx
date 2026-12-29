@@ -8,18 +8,9 @@ import Tabs from '@theme/Tabs';
 import TabItem from '@theme/TabItem';
 import ZoomImage from '@site/src/components/ZoomImage';
 
-If you're selling subscriptions or in-app purchases through **custom stores** like Amazon Appstore, Microsoft Store, or your own payment platform, you can sync those transactions with Adapty to automatically manage access levels and track revenue in your analytics.
+To track purchases from a custom store in Adapty, identify the customer in your app and report purchases from your backend. Adapty records the revenue in analytics and sends events to integrations and webhooks that support the store and event.
 
-In this guide, you'll learn how to connect custom store purchases with Adapty using the SDK and API.
-
-#### Sample use case
-
-Let's say you're distributing your app on Amazon Appstore, or you've built your own web store for direct purchases. When a user completes a purchase through these platforms, you want to:
-- Automatically grant them access to premium features in your mobile app
-- Track the transaction in Adapty analytics alongside your App Store and Google Play revenue
-- Trigger integrations and webhooks just like any other subscription
-
-That's what this integration helps you achieve.
+For subscriptions and lifetime purchases, Adapty also updates the customer’s access level. For consumables and other one-time purchases without a duration, your app decides what to deliver.
 
 ## Step 1. Identify users
 
@@ -129,39 +120,41 @@ try {
 </TabItem>
 </Tabs>
 
-## Step 2. Create products in a custom store in Adapty Dashboard
+## Step 2. Connect the product to your custom store \{#step-2-create-products-in-a-custom-store-in-adapty-dashboard\}
 
-For Adapty to match custom store transactions with your products, you need to add products and and set up the custom store details for them.
+Find the product ID in your store’s catalog. You’ll enter that ID on the product’s **Custom** tab in Adapty.
 
-1. Go to [**Products**](https://app.adapty.io/products) from the left menu in the Adapty Dashboard and click **New product**. Or, click an existing product to edit it.
-2. Ensure you have selected an [access level](access-level) you want to grant users purchasing the product.
-3. For a new product, click **Create product**.
-4. Click **Add store** and select **Custom store**. If the app has no custom stores yet, select **New custom store** and go to step 6.
-5. Click **New custom store**.
+1. In the Adapty Dashboard, go to [**Products**](https://app.adapty.io/products). For an existing product, select it and go to step 3. For a new product, click **New product**.
+2. [Enter the product details](create-product#create-product-and-connect-existing-store-products). For a subscription or a **Lifetime** product, select the [access level](access-level) the purchase grants. Click **Create product**.
+3. If the store already appears on the product’s **Custom** tab, copy the **Store Product ID** and skip to [Sync transactions via API](#step-3-sync-transactions-via-api).
+4. Click **Add store** (**+** if the product already has a store). If the menu shows **New custom store**, select it and go to step 6. Otherwise, select **Custom store**.
+5. The **Add custom stores** dialog lists the app’s custom stores that aren’t on this product yet. To add an existing store, select it, click **Add stores**, and go to step 7. To create a store, click **New custom store**.
 
 <ZoomImage id="products-product-add-custom-stores.webp" width="500px" alt="Add custom stores dialog with the New custom store button" />
 
-6. Give your store a name (e.g., "Amazon Appstore", "Microsoft Store", or "Web Store") and a **Store ID**. Don't use `funnelfox-billing`, `funnelfox_billing`, or `billing` as the ID: Adapty uses them for the built-in **FunnelFox Billing** store. Click **Create**.
+6. Enter the store’s **Name**. For **Store ID**, avoid `funnelfox-billing`, `funnelfox_billing`, and `billing`. The Set transaction endpoint treats all three as **FunnelFox Billing**. Enter a unique **Store ID** of 1 to 30 characters and click **Create**.
 
 <ZoomImage id="products-product-new-custom-store.webp" width="500px" alt="New custom store dialog with a name and store ID" />
 
-7. Enter **Store Product ID** for the product, so you map it with some product in that store. Then, click **Save**.
+7. On the **Custom** tab, enter the product ID from the store’s catalog in **Store Product ID**. Click **Save**.
 
 <ZoomImage id="products-product-custom-store.webp" width="600px" alt="Custom tab of a product with the Store Product ID field" />
 
 ## Step 3. Sync transactions via API
 
-When a purchase is completed in your custom store, you need to sync it to Adapty using the server-side API.
+After the store confirms a purchase, call [Set transaction](api-adapty/operations/setTransaction) from your backend. Keep the secret API key out of your app.
 
-This API call will:
-- Record the transaction in Adapty
-- Grant the corresponding access level to the user
-- Trigger any integrations and webhooks you've configured
-- Make the transaction appear in your analytics
+Before you send a request, replace the placeholders in the example for your purchase type.
 
-See the full method reference [here](api-adapty/operations/setTransaction).
+- In the `Authorization` header, replace `YOUR_SECRET_API_KEY` with your app’s secret API key.
+- In `adapty-customer-user-id`, replace `YOUR_CUSTOMER_USER_ID` with the customer user ID you passed to the SDK in Step 1.
+- For `store`, Adapty validates the length (1 to 30 characters) but doesn’t verify that the custom store exists in your app. A typo can pass validation. In the Adapty Dashboard, go to **App settings** > **General** > **Custom stores**. Find your store in the **Name** column and replace `YOUR_CUSTOM_STORE_ID` with **Store ID** from the same row.
+- For `store_product_id`, find the same store on the product’s **Custom** tab. Replace `YOUR_STORE_PRODUCT_ID` with **Store Product ID**.
+- Both examples show a first payment. Replace `STORE_TRANSACTION_ID` in `store_transaction_id` and `store_original_transaction_id` with the payment ID from your store’s transaction history. For a renewal, send the renewal payment ID in `store_transaction_id` and keep the `store_original_transaction_id` from the first request for the subscription.
 
-The request body depends on the purchase type. Pick the tab that matches your product:
+Adapty looks up both transaction IDs across all stores, profiles, and environments in your app. Reusing a transaction ID for an unrelated purchase can update the wrong purchase. If either transaction ID exceeds 50 characters, assign a shorter, unique ID in your backend before you report the purchase. Save the mapping so you can send the same shorter ID for updates and retries.
+
+Both examples send `Production`. To test a purchase, change `environment` to `Sandbox` and enter the customer user ID of a test profile. For a new test purchase, send transaction IDs that you haven’t sent for any other purchase in the app. To test subscription access, start with a profile without the selected access level and set `expires_at` to a future date.
 
 <Tabs groupId="purchase-type">
 <TabItem value="subscription" label="Subscription" default>
@@ -175,11 +168,11 @@ curl --request POST \
   --header 'adapty-customer-user-id: YOUR_CUSTOMER_USER_ID' \
   --data '{
   "purchase_type": "subscription",
-  "store": "YOUR_CUSTOM_STORE",
+  "store": "YOUR_CUSTOM_STORE_ID",
   "environment": "Production",
   "store_product_id": "YOUR_STORE_PRODUCT_ID",
   "store_transaction_id": "STORE_TRANSACTION_ID",
-  "store_original_transaction_id": "ORIGINAL_TRANSACTION_ID",
+  "store_original_transaction_id": "STORE_TRANSACTION_ID",
   "price": {
     "country": "US",
     "currency": "USD",
@@ -206,7 +199,7 @@ curl --request POST \
   --header 'adapty-customer-user-id: YOUR_CUSTOMER_USER_ID' \
   --data '{
   "purchase_type": "one_time_purchase",
-  "store": "YOUR_CUSTOM_STORE",
+  "store": "YOUR_CUSTOM_STORE_ID",
   "environment": "Production",
   "store_product_id": "YOUR_STORE_PRODUCT_ID",
   "store_transaction_id": "STORE_TRANSACTION_ID",
@@ -229,23 +222,27 @@ curl --request POST \
 Important parameters:
 - **purchase_type**: `subscription` or `one_time_purchase`. Any other value fails with HTTP 400.
 - **environment**: `Production` or `Sandbox`, with a capital first letter. Defaults to `Production`. Send `Sandbox` for test purchases.
-- **store**: The ID of your custom store from Step 2
-- **store_product_id**: Store product ID from Step 2
-- **store_transaction_id**: A unique identifier for this transaction, up to 50 characters
-- **store_original_transaction_id**: For a one-time purchase, send the same value as `store_transaction_id`. Any other value fails with HTTP 400. For a subscription, send the ID of its first transaction, and keep this ID for every renewal.
+- **store**: Your custom store’s **Store ID**. If `store` is empty or longer than 30 characters, Adapty returns [HTTP 400 `store_length_error`](ss-400#store_length_error). Copy the 1–30 character ID from **App settings** > **General** > **Custom stores** and retry.
+- **store_product_id**: The **Store Product ID** you entered for this store in Step 2.
+- **store_transaction_id**: The ID of this payment, up to 50 characters.
+- **store_original_transaction_id**: Up to 50 characters. For a one-time purchase, copy the value of `store_transaction_id` into this field. Different values cause HTTP 400. For each renewal, send the `store_original_transaction_id` from the first request for the subscription.
 - **purchased_at**: ISO 8601 timestamp when the purchase occurred
 - **price**: The amount paid by the user. `country` is an ISO 3166-1 alpha-2 code, `currency` is an ISO 4217 code, and `value` is a number.
 - **price.fee_amount** and **price.tax_amount**: Optional. The fee that the store or payment provider keeps, and the tax. Send them in the same currency as `value`, which includes them. Adapty uses them to calculate proceeds and net revenue. Send the amounts in the first request for each purchase or renewal, and again in each later request for the same transaction. A later request at the same price and currency can't add or change them. If you omit `fee_amount` from the first request, Adapty deducts the [default fee](how-adapty-analytics-works#stripe-paddle-and-custom-stores): 30% of the price, or 15% for renewals 364 days or more after the original purchase. If you omit `tax_amount`, Adapty deducts no tax.
 - **expires_at**: For subscriptions, the ISO 8601 timestamp until which the user keeps the access level. To test access, send a future date: the dates in the example are in the past. Subscriptions also require `originally_purchased_at` and `renew_status`.
 :::
 
-To report a renewal, a cancellation, or a refund, call the same request again. [Report purchases to Adapty](report-app2web-purchases#report-purchases-to-adapty) lists the IDs and fields each case needs.
+HTTP 200 returns the customer’s profile. For a new subscription or lifetime purchase, find the payment’s `store_transaction_id` in `data.subscriptions`. For a consumable or a non-subscription, find it in `data.non_subscriptions`. In that entry, `store` must equal **Store ID** from **Custom stores**. The `store_product_id` field must equal **Store Product ID** from the product’s **Custom** tab.
+
+If you get [HTTP 409 `transaction_chain_product_not_in_store`](ss-409#transaction_chain_product_not_in_store), Adapty can’t find a previous transaction’s product ID for the store in your request. [Compare the store and transaction IDs with your payment records](ss-409#verify-the-request) before you retry. If either transaction ID belongs to an unrelated purchase, contact Adapty support and wait for instructions.
+
+For a cancellation or refund, send `store_transaction_id` and `store_original_transaction_id` from the request for the payment you want to update. [Report purchases to Adapty](report-app2web-purchases#report-purchases-to-adapty) lists the fields for renewals, cancellations, and refunds.
 
 ## Step 4. Verify access in the app
 
-Once the transaction is synced, the user's profile will be automatically updated with the new access level.
+For subscriptions and lifetime purchases, replace `YOUR_ACCESS_LEVEL` with the ID of the access level you selected in Step 2. Fetch the same customer’s profile in the app. Unlock premium features only if the profile shows that access level as active.
 
-When the user opens your mobile app, fetch their profile to check their subscription status and unlock premium features.
+Products with **Duration** set to **Consumable** or **Non-subscription** don’t grant an access level. For these products, confirm the purchase in `data.non_subscriptions` in Step 3.
 
 <Tabs groupId="current-os" queryString>
 <TabItem value="swift" label="iOS" default>

@@ -1,0 +1,93 @@
+---
+title: "Response to server-side API requests: 409: Conflict"
+description: "Resolve HTTP 409 errors when you report a purchase or create a virtual currency transaction through the Adapty server-side API."
+metadataTitle: "409 Conflict in the server-side API | Adapty Docs"
+displayed_sidebar: APISidebar
+---
+
+Find `error_code` in the HTTP 409 response body. For Set transaction, see [`transaction_chain_product_not_in_store`](#transaction_chain_product_not_in_store). For Create virtual currency transaction, see [`idempotency_in_flight`](#idempotency_in_flight).
+
+## transaction_chain_product_not_in_store
+
+When you call [Set transaction](api-adapty/operations/setTransaction), Adapty looks for previous transactions with the same `store_transaction_id` or the same `store_original_transaction_id`. The search covers all stores, profiles, and environments in your app.
+
+A subscription’s first purchase and renewals share an original transaction ID. Together they form a transaction chain. If the customer switches plans, the chain can contain several product IDs.
+
+Adapty looks up each previous transaction’s product ID in its records for the store in your request. If a lookup fails, the error gives the missing product ID and the store ID. Disconnecting a store product from an Adapty product leaves the ID on record, so that action alone doesn’t cause this error.
+
+For example, a customer switches from the `premium_monthly` plan to the `premium_yearly` plan in the `mobile_shop` store. Your backend reports the renewal under `web_shop` by mistake. The [response example](#response-example) identifies `premium_monthly` as the product ID missing from `web_shop`.
+
+### Verify the request
+
+Find the payment in your store’s transaction history. If your backend assigns shorter transaction IDs, compare the request fields with the shorter IDs in your backend’s records.
+
+1. Compare `store` with the ID of the store that processed the payment. For a custom store, find **Store ID** in **App settings** > **General** > **Custom stores** in the Adapty Dashboard. For a built-in store, find the value in the [Set transaction reference](api-adapty/operations/setTransaction), such as `play_store` for Google Play.
+2. Compare `store_transaction_id` with the ID of the payment you’re reporting. For a renewal, find the renewal payment in your store’s transaction history.
+3. For a subscription, `store_original_transaction_id` must equal the value your backend sent for the first purchase. For a one-time purchase, `store_original_transaction_id` must equal `store_transaction_id`.
+4. Search your backend’s records for each transaction ID separately across all stores, including test purchases. If either ID also belongs to an unrelated purchase, a retry can update the wrong purchase. In that case, stop here, contact Adapty support, and wait for instructions.
+
+If neither transaction ID belongs to an unrelated purchase, the next step depends on the three fields you compared.
+
+- If a field differs from your records, correct it and [retry the request](#after-you-retry). In the example, change `store` from `web_shop` to `mobile_shop`.
+- If all three fields agree with your records, [find the missing product](#if-the-request-is-correct).
+
+### If the request is correct
+
+In your store, find the product ID from the error in the customer’s purchase history. For a subscription, include previous plans. If you can’t confirm the purchase or the product is already connected to that store in Adapty, contact Adapty support and wait for instructions before you retry.
+
+If you confirmed the purchase and the product is missing, connect the product in the Adapty Dashboard.
+
+- For a [custom store](custom-store), go to **Products** and select the Adapty product that corresponds to the product ID in the error. Add the store to that product, enter the missing product ID in **Store Product ID**, and click **Save**.
+- For a built-in store, [connect the existing store product](create-product#create-product-and-connect-existing-store-products) to the corresponding Adapty product.
+
+Retry with the same transaction IDs.
+
+### After you retry
+
+HTTP 200 returns the customer’s profile. If another HTTP 409 names a different product ID, [find that product in the store’s purchase history](#if-the-request-is-correct). If the same ID appears again, contact Adapty support and wait for instructions before another retry.
+
+### Response example
+
+```json showLineNumbers
+{
+  "errors": [
+    {
+      "source": "data.store",
+      "errors": [
+        "Transaction chain of store_original_transaction_id or store_transaction_id has product 'premium_monthly', which is not a product of store 'web_shop' in this app. Add this product to store 'web_shop', or send a store_original_transaction_id of store 'web_shop'."
+      ]
+    }
+  ],
+  "error_code": "transaction_chain_product_not_in_store",
+  "status_code": 409
+}
+```
+
+## idempotency_in_flight
+
+[Create virtual currency transaction](api-adapty/operations/createVirtualCurrencyTransaction) received a request with the same `Idempotency-Key` for the same app and profile as a previous request. Adapty has no saved result to return. The original request may already have changed the balance.
+
+Adapty saves successful results for up to an hour. A new key or an expired key can cause a second credit or debit.
+
+1. Wait the number of seconds in the `Retry-After` response header.
+2. If an hour has passed since the first request, skip the retry and go to step 3. Otherwise, retry with the same profile, request body, and `Idempotency-Key`. If you get HTTP 201, record the `transaction_id` and stop. If Adapty returns the saved result, the balance doesn’t change again.
+3. If you skipped the retry or still have no result, stop retries. Call [List virtual currency transactions](api-adapty/operations/listVirtualCurrencyTransactions) for the same profile. Compare `created_at`, `items[].currency_code`, and `items[].amount` with the request time, currency, and amount. If you sent `reference_id`, compare that value too.
+
+If you can identify the transaction, record its `transaction_id` and don’t send another request. If the history doesn’t establish whether the transaction succeeded, contact Adapty support and wait for instructions.
+
+### Virtual currency response example
+
+```json showLineNumbers
+{
+  "errors": [
+    {
+      "source": null,
+      "errors": [
+        "Similar request is being processed."
+      ]
+    }
+  ],
+  "error_code": "idempotency_in_flight",
+  "status_code": 409
+}
+```
