@@ -18,6 +18,7 @@ import CustomDocCardList from './CustomDocCardList.astro';
 import Details from './Details.astro';
 import InlineTooltip from './InlineTooltip.astro';
 import ZoomImage from './ZoomImage.astro';
+import CaptionedImages from './CaptionedImages.astro';
 import DocVideo from './DocVideo.astro';
 import NarratedVideo from './NarratedVideo.astro';
 import YouTube from './YouTube.astro';
@@ -42,7 +43,10 @@ export const mdxComponents = {
   CustomDocCardList,
   Details,
   InlineTooltip,
+  // For one image, use <ZoomImage id="…" alt="…">Caption</ZoomImage>.
+  // To show several side by side, wrap them in <CaptionedImages>.
   ZoomImage,
+  CaptionedImages,
   DocVideo,
   NarratedVideo,
   YouTube,
