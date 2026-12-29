@@ -327,9 +327,11 @@ paths:
     post:
       summary: Set transaction
       description: |
-        Creates a new transaction for an end user of your app in Adapty and provides access level. The transaction created by this method will appear in your analytics and Event Feed and will be sent to all integrations.
+        Records a purchase or updates an existing transaction on a customer’s profile. Adapty includes purchases in analytics and the Event feed. Subscriptions and lifetime purchases can grant access. Only integrations that support the store and event can receive the event.
 
-        **Updating an existing subscription:** To update `billing_issue_detected_at` or `renew_status_changed_at` without generating a new `subscription_renewed` event, reuse the existing `store_transaction_id` (under the same `store_original_transaction_id`). Submitting any new `store_transaction_id` is treated as a new transaction and fires a `subscription_renewed` event.
+        For a renewal, send the new payment’s `store_transaction_id` and keep the subscription’s `store_original_transaction_id`. To update `billing_issue_detected_at` or `renew_status_changed_at` without reporting a renewal, send both IDs from the payment you want to update.
+
+        Adapty looks up each transaction ID across all stores, profiles, and environments in the app. Reusing an ID for unrelated purchases can update the wrong purchase. If either transaction ID exceeds 50 characters, assign a shorter, unique ID in your backend. Save the mapping so you can send the same shorter ID for updates and retries.
       operationId: setTransaction
       tags:
         - Purchase
@@ -356,7 +358,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProfileResponse'
         '400':
-          description: Bad request
+          description: |
+            If `error_code` is [`store_length_error`](/docs/ss-400#store_length_error), `store` is empty or exceeds 30 characters. For a custom store, copy **Store ID** from the store’s row in **App settings** > **General** > **Custom stores**. Send the corrected request again.
           content:
             application/json:
               schema:
@@ -378,6 +381,14 @@ paths:
                         errors: ["store_product_id of the funnelfox-billing store must be '<product id>:<price id>': a price id is required."]
                     error_code: "funnelfox_billing_price_id_error"
                     status_code: 400
+                store_length_error:
+                  summary: store is empty or longer than 30 characters
+                  value:
+                    errors:
+                      - source: "data.store"
+                        errors: ["Store must be from 1 to 30 characters long. For a custom store, send its value, not its name."]
+                    error_code: "store_length_error"
+                    status_code: 400
         '401':
           description: Unauthorized
           content:
@@ -390,6 +401,24 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: |
+            Adapty found a previous transaction with the same `store_transaction_id` or `store_original_transaction_id`. Adapty has no record of that transaction’s store product ID for the store in your request. The [`transaction_chain_product_not_in_store` error](/docs/ss-409#transaction_chain_product_not_in_store) identifies the missing product ID and the store.
+
+            [Compare the store and transaction IDs with your records](/docs/ss-409#verify-the-request). If either transaction ID also belongs to an unrelated purchase, contact Adapty support and wait for instructions. If there’s no ID conflict and a request field is wrong, correct the field and retry. If all three values are correct, [find the product in the store’s purchase history](/docs/ss-409#if-the-request-is-correct) before you connect it. HTTP 200 returns the customer’s profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                transaction_chain_product_not_in_store:
+                  summary: The specified store lacks a product ID from a previous transaction
+                  value:
+                    errors:
+                      - source: "data.store"
+                        errors: ["Transaction chain of store_original_transaction_id or store_transaction_id has product 'premium_monthly', which is not a product of store 'web_shop' in this app. Add this product to store 'web_shop', or send a store_original_transaction_id of store 'web_shop'."]
+                    error_code: "transaction_chain_product_not_in_store"
+                    status_code: 409
         '500':
           description: Internal server error
       requestBody:
@@ -1377,9 +1406,9 @@ paths:
             type: string
             format: uuid
           description: |
-            A UUID v4 that makes the request idempotent. If you retry a request with the same key, Adapty returns the result of the original transaction without changing balances again. Must be a valid UUID v4.
+            Optional. For a new transaction, generate a UUID v4 and send it in `Idempotency-Key`. Save the key and the time of the first request. A new key or an expired key can cause a second credit or debit.
 
-            Keys are remembered for up to an hour, scoped to a single profile. After that window, a request with the same key is applied as a new transaction — so use the key to retry a call safely, not to deduplicate a grant over the long term.
+            Adapty saves a successful result for up to an hour. To retry within an hour of the first request, send the same key and request body for the same profile in the same app. A saved result returns HTTP 201 without another balance change. If Adapty has the key but no result, the retry returns [HTTP 409 `idempotency_in_flight`](/docs/ss-409#idempotency_in_flight).
       requestBody:
         required: true
         content:
@@ -1515,7 +1544,14 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: |
-            Conflict. A request with the same `Idempotency-Key` is still being processed (`error_code` is `idempotency_in_flight`). Retry after the interval in the `Retry-After` response header.
+            Adapty received another request for this profile with the same `Idempotency-Key` but has no result to return. The original request may already have changed the balance.
+
+            A new key or an expired key can cause a second credit or debit. Wait the number of seconds in the `Retry-After` response header. If less than an hour has passed since the first request, retry with the same key and body for the same profile. HTTP 201 returns the transaction and its balance changes. If an hour has passed or you get [`idempotency_in_flight`](/docs/ss-409#idempotency_in_flight) again, stop retries and [look up the transaction](/docs/api-adapty/operations/listVirtualCurrencyTransactions) for that profile.
+          headers:
+            Retry-After:
+              description: Number of seconds to wait before you retry the request.
+              schema:
+                type: integer
           content:
             application/json:
               schema:
@@ -1523,7 +1559,7 @@ paths:
               example:
                 errors:
                   - source: null
-                    errors: ["A similar request is being processed."]
+                    errors: ["Similar request is being processed."]
                 error_code: "idempotency_in_flight"
                 status_code: 409
         '429':
@@ -2025,7 +2061,7 @@ components:
           description: Access level identifier
         store:
           type: string
-          description: Store where the access level was purchased
+          description: If a purchase granted access, `store` identifies the store that processed the payment. Examples include `app_store`, `play_store`, `stripe`, and the Store ID of your custom store. If you granted access through the Adapty Dashboard or the Grant access level endpoint, `store` is `adapty`.
         store_product_id:
           type: string
           description: Product ID in the store. For an App Store 12-month commitment plan, the ID ends with `:monthly`. For FunnelFox Billing, the value is `<FunnelFox product ID>:<FunnelFox price ID>`.
@@ -2247,6 +2283,8 @@ components:
           description: Type of purchase
         store:
           type: string
+          minLength: 1
+          maxLength: 30
           description: |
             Store where the purchase was made:
 
@@ -2255,7 +2293,7 @@ components:
             - Stripe: `stripe`
             - Paddle: `paddle`
             - FunnelFox Billing: `funnelfox-billing`
-            - A custom store: its Store ID
+            - A custom store: in the Adapty Dashboard, go to **App settings** > **General** > **Custom stores**. Copy the **Store ID** from your store’s row into `store`. Adapty validates the length (1 to 30 characters) but accepts IDs that don’t belong to any custom store in the app.
 
             Adapty also saves a purchase sent with `funnelfox_billing` or `billing` under `funnelfox-billing`, so its `store_product_id` needs the price ID too. Don't use these two values as the Store ID of a custom store.
 
@@ -2271,10 +2309,11 @@ components:
         store_transaction_id:
           type: string
           maxLength: 50
-          description: Transaction ID in the store. Maximum 50 characters. PayPal and some custom-store transaction IDs can exceed this — trim or hash the value before submitting, otherwise the request fails.
+          description: The ID of this payment in the store’s transaction history. For an update or refund, send the ID you originally sent for this payment.
         store_original_transaction_id:
           type: string
-          description: Original transaction ID in the store
+          maxLength: 50
+          description: For a one-time purchase, copy the payment ID from `store_transaction_id` into `store_original_transaction_id`. The two values must be identical.
         is_family_shared:
           type: boolean
           default: false
@@ -2322,6 +2361,8 @@ components:
           description: Type of purchase
         store:
           type: string
+          minLength: 1
+          maxLength: 30
           description: |
             Store where the purchase was made:
 
@@ -2330,7 +2371,7 @@ components:
             - Stripe: `stripe`
             - Paddle: `paddle`
             - FunnelFox Billing: `funnelfox-billing`
-            - A custom store: its Store ID
+            - A custom store: in the Adapty Dashboard, go to **App settings** > **General** > **Custom stores**. Copy the **Store ID** from your store’s row into `store`. Adapty validates the length (1 to 30 characters) but accepts IDs that don’t belong to any custom store in the app.
 
             Adapty also saves a purchase sent with `funnelfox_billing` or `billing` under `funnelfox-billing`, so its `store_product_id` needs the price ID too. Don't use these two values as the Store ID of a custom store.
 
@@ -2346,10 +2387,11 @@ components:
         store_transaction_id:
           type: string
           maxLength: 50
-          description: Transaction ID in the store. Maximum 50 characters. PayPal and some custom-store transaction IDs can exceed this — trim or hash the value before submitting, otherwise the request fails.
+          description: The ID of this payment in the store’s transaction history. For an update or refund, send the ID you originally sent for this payment.
         store_original_transaction_id:
           type: string
-          description: Original transaction ID in the store
+          maxLength: 50
+          description: The original transaction ID for this subscription. For each renewal, send the same `store_original_transaction_id` as in the request for the first purchase.
         is_family_shared:
           type: boolean
           default: false
