@@ -8,7 +8,7 @@ With `adapty retention-messaging`, you can [set up Apple Retention Messaging](re
 
 To show different messages to different subscribers, [create audiences and set their priority](#manage-audiences). To compare messages, select an audience and [run an A/B test](#run-an-ab-test-for-an-audience). To compare retention and save rates across messages, [read the message metrics](#list-and-read-messages) or [export a report](#export-a-message-report) by product, country, or day.
 
-To create messages of type `realtime`, target audiences, or run audience A/B tests, you need CLI version 0.58.0 or later. To see your version, run `adapty --version`.
+To create messages of type `realtime`, target audiences, or run audience A/B tests, you need CLI version 0.58.0 or later. To link a promotional offer that belongs to another product in the subscription group, you need CLI version 0.60.0 or later. To see your version, run `adapty --version`.
 
 To manage messages, audiences, and tests from a chat, ask your assistant to call the [Adapty MCP tools](#work-from-an-ai-assistant).
 
@@ -286,7 +286,9 @@ The file takes these keys:
 - **`type`**: The message type, `default`, `promo`, or `realtime`. You can't change the type later.
 - **`alt_text`**: The description of the image for screen readers, up to 150 characters.
 - **`header_position`**: The position of the title for `default` or `realtime` when you include an image. `above_image` shows the title above the image. `above_body` shows it below the image, above the body. You can't change `header_position` later.
-- **`products`**: The App Store subscriptions the message covers, identified by their App Store product ID in `store_id`. For `default` and `realtime`, omit `association`. A promo message needs at least one product, and each product needs an incentive in `association`: `{"type": "promo_offer", "store_id": "<offer-id>"}` or `{"type": "plan_switch", "store_id": "<product-id>"}`. Set `association.type` to the same value for every product in the promo.
+- **`products`**: The App Store subscriptions the message covers, identified by their App Store product ID in `store_id`. For `default` and `realtime`, omit `association`. A promo message needs at least one product, and each product needs an incentive in `association`. Set `association.type` to the same value for every product in the promo.
+  - **Promotional offer**: `{"type": "promo_offer", "store_id": "<offer-id>", "product_store_id": "<offer-product-id>"}`. In `product_store_id`, pass the App Store product ID of the product that has the offer. It can be another product in the same subscription group. If you omit `product_store_id`, Adapty looks for the offer on the product that the message covers.
+  - **Plan switch**: `{"type": "plan_switch", "store_id": "<product-id>"}`. Adapty refuses `product_store_id` for a plan switch.
 - **`bullet_points`**: Up to five for `default` or `realtime`. Each has `text` (1–66 characters), an optional `alt_text`, and `image_path`: the path to its PNG icon, relative to the folder of the JSON file. The CLI refuses `image_index`.
 - **`localizations`**: One entry for each translation, with `locale`, `title`, `body`, and one `bullet_points` text for each bullet point of the message, in the same order. Set `locale` to an App Store Connect [locale code](#locale-codes) other than `en-US`.
 
@@ -405,7 +407,7 @@ adapty retention-messaging messages update <message-id> --app <app-id> --file ch
 
 - **Locales**: To edit a translation, specify its code in `locale` and the fields to change. In `bullet_texts`, set each key to the corresponding `bullet_id` from `data.bullet_points`. To add a locale, include `title`, `body`, and a translation for each bullet point. For the codes that Adapty accepts, see [Locale codes](#locale-codes).
 - **Bullet points**: To edit a bullet point, copy its `bullet_id` from `data.bullet_points` in `messages get --json` and specify the new `text` or `alt_text`. To replace the icon, specify `image_path`. To add a bullet point, omit `bullet_id`. Include the icon path in `image_path`, the source text in `text` (`en-US`), and a translation for each additional locale in `texts`.
-- **Products**: To add or update a product, specify its App Store product ID in `store_id`. When you add a product to a promo message or change its incentive, include the offer or plan in `association`. A promo needs at least one product. To stop the offer on its only product, [deactivate the promo](#activate-or-deactivate-a-message). If the promo covers other products, remove the product with `remove_products`.
+- **Products**: To add or update a product, specify its App Store product ID in `store_id`. When you add a product to a promo message or change its incentive, include the offer or plan in `association`. For a promotional offer, also include `product_store_id`, the product that has the offer. A promo needs at least one product. To stop the offer on its only product, [deactivate the promo](#activate-or-deactivate-a-message). If the promo covers other products, remove the product with `remove_products`.
 - **Removals**: For each removal, specify the corresponding field. The options are `remove_localizations` (locale codes), `remove_bullet_points` (bullet IDs), `remove_products` (App Store product IDs), and `remove_image: true` or `--remove-image`. A removed bullet point disappears from every locale.
 
 If you need a different message type, title position (`header_position`), or promo incentive type (`promo_offer` or `plan_switch`), create a new message.
@@ -495,13 +497,21 @@ For a promo, pass the Adapty product `id` from `products suggest --json` as `<pr
 adapty retention-messaging promo-offers suggest <product-id> --app <app-id>
 ```
 
+In CLI version 0.60.0 or later, the list starts with the product's own offers. The offers of the other products in its subscription group follow. For each offer, `product_title` and `product_store_id` name the product that has the offer.
+
+If the offer you need isn't in the list, review the following causes:
+
+- **The list is cut**: By default, the command returns 10 offers. To see more, pass `--limit`. To find an offer by its title or by its product's title, pass `--search`.
+- **The product has no promotional offer in Adapty**: [Create the offer in App Store Connect](app-store-offers#promotional-offers) and [add it to its product in Adapty](create-offer).
+- **Adapty doesn't know the subscription group**: The list only has the product's own offers. Add the [App Store Connect API key](app-store-connect-api-key) so that Adapty can read the group from App Store Connect.
+
 For plan switches, add the [App Store Connect API key](app-store-connect-api-key) first. To list the plans a subscriber can switch to, run the following command.
 
 ```bash
 adapty retention-messaging plan-switches suggest <product-id> --app <app-id>
 ```
 
-Copy the selected offer's or plan's `store_id` into `association.store_id` for the corresponding subscription.
+Copy the selected offer's or plan's `store_id` into `association.store_id` for the corresponding subscription. For an offer, also copy its `product_store_id` into `association.product_store_id`, because two products in a group can have offers with the same ID.
 
 ## Manage audiences
 
@@ -763,6 +773,7 @@ With `--json`, `error.status_code` gives the HTTP status and `error.error_code` 
 | `retention_default_message_missing` | Audience targeting is off and a product in the promo has no enabled default. | Create or activate a default for each product in the error. Rerun `products suggest --type promo --json` for the same environment and look for `null` in `disabled_reason` before you retry. |
 | `retention_dependent_promo_messages` | Audience targeting is off and the change would leave an enabled promo without a default for a product. | Keep the default, remove the product from the promo, or deactivate the promo first. If the promo has only one product, keep the default or deactivate the promo. |
 | `retention_promo_association_invalid` | The promo has no products, a product lacks an incentive, or the products mix offers and plan switches. | In `products`, include at least one product. Set `association.type` to `promo_offer` for every product or `plan_switch` for every product. Supply the [offer or plan ID](#find-products-and-offers) for each. |
+| `retention_promo_offer_invalid` | The product named in the error doesn't have this promotional offer in Adapty, or Adapty can't confirm that the named product shares a subscription group with the product the message covers. | Run `promo-offers suggest --json` for the product the message covers. Copy `store_id` and `product_store_id` from the same offer into `association`. If the offer isn't in the list, [find the cause](#find-products-and-offers). |
 | `retention_message_type_immutable` | The edit switches a promo between a promotional offer and a plan switch. | Keep the `association.type` from `messages get` for each product, or [create a separate promo](#create-a-message) for the other incentive type. |
 | `retention_message_not_found` | The message ID doesn't belong to this app or, for a report, to the selected environment. | Run `messages list --json` for the same app and environment. Copy `message_id` from the message row. For `report`, you can also copy the ID from a report with `--group-by message`. |
 | `retention_report_busy` | Another report is running for the app, or all four report slots in the region are busy. | Wait the number of seconds in `error.retry_after_seconds`, then rerun `report`. If your own reports overlap, run them one at a time. |
@@ -947,11 +958,11 @@ Pass the message ID. The command [restores approved images](#fix-a-failed-send-o
 
 ### `retention-messaging promo-offers suggest`
 
-Pass the Adapty product `id` from `products suggest --json` as the argument. The App Store `store_id` goes in the message file.
+Pass the Adapty product `id` from `products suggest --json` as the argument. The command returns the promotional offers of this product and of the other products in its subscription group. The `store_id` and `product_store_id` of the offer go in the message file.
 
 | Flag | Required | Description |
 |---|---|---|
-| `--search` | No | Part of the offer title, any case. |
+| `--search` | No | Part of the offer title or of its product's title, any case. |
 | `--limit` | No | Offers to return, up to 100. Default: 10. |
 
 ### `retention-messaging plan-switches suggest`
@@ -1077,6 +1088,8 @@ The [Adapty MCP server](adapty-mcp) offers `retention_messaging_*` tools. For ex
 | Task | MCP tools |
 |---|---|
 | Find products for a message of type `realtime` | `retention_messaging_products_suggest` with `message_type` set to `realtime` |
+| Find promotional offers of a product and of the other products in its subscription group | `retention_messaging_promo_offers_suggest` |
+| Link a promotional offer to a product | `retention_messaging_messages_create` or `retention_messaging_messages_update`. In the product's `association`, pass `store_id` and `product_store_id` from the same offer. |
 | Set the audience for a new message of type `promo` or `realtime` | `retention_messaging_messages_create` with `show_to`. Set `show_to.type` to [`some`, `everyone`, or `nobody`](#select-who-sees-the-message). |
 | Manage audiences | `retention_messaging_audiences_list`, `retention_messaging_audiences_create`, `retention_messaging_audiences_update`, `retention_messaging_audiences_delete`, `retention_messaging_audiences_order` |
 | Run an audience A/B test | `retention_messaging_ab_tests_list`, `retention_messaging_ab_tests_get`, `retention_messaging_ab_tests_create`, `retention_messaging_ab_tests_update`, `retention_messaging_ab_tests_delete`, `retention_messaging_ab_tests_start`, `retention_messaging_ab_tests_stop`, `retention_messaging_ab_tests_results` |
