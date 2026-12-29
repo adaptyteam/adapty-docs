@@ -31,11 +31,9 @@ The event examples below show the properties available on each object, with illu
 
 #### View appeared
 
-This method is invoked when the flow or paywall view is presented on the screen.
+When your app calls [`view.present()`](flutter-present-paywalls#modal-presentation), the SDK calls `flowViewDidAppear` once the flow appears over your app. On iOS, the SDK can call it again when the user closes the in-app browser and returns to the flow.
 
-:::note
-On iOS, also invoked when a user taps the [web paywall button](web-paywall#add-the-button-to-a-flow) inside a paywall, and a web paywall opens in an in-app browser.
-:::
+For an embedded flow, `flowViewDidAppear` means the flow loaded into the widget. The widget can be off screen.
 
 ```dart showLineNumbers title="Flutter"
 void flowViewDidAppear(AdaptyUIFlowView view) {
@@ -44,11 +42,7 @@ void flowViewDidAppear(AdaptyUIFlowView view) {
 
 #### View disappeared
 
-This method is invoked when the flow or paywall view is dismissed from the screen.
-
-:::note
-On iOS, also invoked when a [web paywall](web-paywall#add-the-button-to-a-flow) opened from a paywall in an in-app browser disappears from the screen.
-:::
+For a flow you presented with `view.present()`, the SDK calls `flowViewDidDisappear` when the flow closes. On iOS, the callback can also fire when the in-app browser opens over the flow, for example to show a [web paywall](web-paywall#add-the-button-to-a-flow). The flow stays open underneath. Don’t release the view or present it again based on this callback alone.
 
 ```dart showLineNumbers title="Flutter"
 void flowViewDidDisappear(AdaptyUIFlowView view) {
@@ -231,7 +225,7 @@ void flowViewDidFailRestore(AdaptyUIFlowView view, AdaptyError error) {
 
 #### Product loading errors
 
-If you don't pass the product array during the initialization, AdaptyUI will retrieve the necessary objects from the server by itself. If this operation fails, AdaptyUI will report the error by invoking this method:
+If the SDK can’t load the products for a flow, `flowViewDidFailLoadingProducts` receives the error. To diagnose the failure, see [Products don’t load](flutter-troubleshoot-flows#products-dont-load).
 
 ```dart showLineNumbers title="Flutter"
 void flowViewDidFailLoadingProducts(AdaptyUIFlowView view, AdaptyError error) {
@@ -240,16 +234,25 @@ void flowViewDidFailLoadingProducts(AdaptyUIFlowView view, AdaptyError error) {
 
 #### View errors
 
-This method is **required**. It replaces the v3 `paywallViewDidFailRendering` method: errors that occur during the interface rendering, as well as other view errors, are reported by calling it. Once you implement it, dismissal is up to you — we recommend dismissing the view on such errors, which is also what the SDK's built-in default does when no observer is set:
+The required `flowViewDidReceiveError` method replaces `paywallViewDidFailRendering` from SDK 3. It receives rendering and runtime errors. The example logs the error with `debugPrint` from `package:flutter/foundation.dart`.
 
 ```dart showLineNumbers title="Flutter"
 void flowViewDidReceiveError(AdaptyUIFlowView view, AdaptyError error) {
-  // log the error and dismiss the broken view
-  view.dismiss().catchError((_) {});
+  debugPrint(error.toString());
 }
 ```
 
-For a flow embedded with `AdaptyUIFlowPlatformView`, `view.dismiss()` fails, so the sample catches its error. On iOS, this method also receives the load errors of embedded flows. To close an embedded flow, [remove its widget](flutter-present-paywalls#embed-in-widget-hierarchy).
+When your app calls [`view.present()`](flutter-present-paywalls#modal-presentation), the flow opens over the current screen. In `flowViewDidReceiveError`, you decide whether to close the flow after an error.
+
+For example, on iOS, a user taps a button set to open a `mailto:` link in the in-app browser. The browser can’t open email links, so the SDK passes an `AdaptyError` object to `flowViewDidReceiveError`. The object’s `code` property contains the error code `AdaptyErrorCode.unsupportedURLScheme`. The sample handler logs the error without calling `view.dismiss()`, so the user can still tap other buttons on the same screen.
+
+If you don’t register a flows event observer, SDK 4.4.1 and later leave the flow open after a view error. Earlier versions dismiss the flow in that case.
+
+The error callback doesn’t tell you whether the flow is visible. To track the view you presented, save its `view.id` and look for that ID in [`flowViewDidAppear`](#view-appeared), [`flowViewDidDisappear`](#view-disappeared), and `flowViewDidReceiveError`. On iOS, the in-app browser can hide the flow without closing it.
+
+If the [flow opens to a blank screen](flutter-troubleshoot-flows#a-flow-opens-to-a-blank-screen) on iOS, look in the device logs even if the callback never runs. To close a flow that stays blank or no longer responds to taps, call `view.dismiss()`.
+
+If [an embedded flow can’t load](flutter-troubleshoot-flows#an-embedded-flow-doesnt-open), remove `AdaptyUIFlowPlatformView` from the widget tree and show your own content. Embedded views don’t support `view.dismiss()`.
 
 In a normal situation, rendering errors should not occur, so if you come across one, please let us know.
 
