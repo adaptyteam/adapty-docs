@@ -15,6 +15,10 @@ You need both a Firebase project and a linked Google Analytics property — even
 
 Purchase and refund events arrive with revenue, currency, and product details attached. The same data feeds Firebase's mobile tools (Audiences, Remote Config, etc.) and reporting in Google Analytics.
 
+By default, Adapty reports the gross refund amount in USD. To report refunds in the original purchase currency, select **Report in the user's currency** in [step 4 of the Adapty setup](#configure-adapty). You can also choose whether Adapty reports gross revenue or proceeds.
+
+In a `refund` event, the `value` parameter contains the amount as a number. The `currency` parameter contains the currency code as a string. For a $10 refund with the default settings, Adapty sends `"value": 10` and `"currency": "USD"` to Google Analytics. Google Analytics [subtracts $10 from purchase revenue](https://support.google.com/analytics/table/13948007?hl=en).
+
 This is an analytics integration, not a Google Ads attribution tool — see [Limitations](#limitations).
 
 ## What you can do with this integration
@@ -22,7 +26,7 @@ This is an analytics integration, not a Google Ads attribution tool — see [Lim
 Adapty groups users by `subscription_state` (`subscribed`, `active_trial`, `never_subscribed`, etc.) and forwards subscription lifecycle events to Firebase and Google Analytics.
 
 - **Audiences**: Build subscriber audiences in Firebase and Google Analytics for external channels — Google Ads retargeting, FCM campaigns, lookalike modeling.
-- **Google Ads conversions** *(Google Analytics)*: Use `purchase` and `refund` as Google Ads conversion goals.
+- **Google Ads conversions**: To see how many purchases Google Ads attributes to each campaign, [create a conversion action](https://support.google.com/analytics/answer/10632359?hl=en) from the Google Analytics `purchase` key event. By default, Adapty reports paid subscription starts, renewals, trial conversions, and one-time purchases as `purchase`.
 - **Firebase Remote Config**: Change usage limits, copy, or feature flags without an app update — condition them on subscription state. (Not to be confused with [Adapty Remote Config](customize-paywall-with-remote-config), which configures flow/paywall content.)
 - **Cloud Messaging**: Push notifications to lapsed subscribers when the app is closed.
 - **Cross-device tracking** *(Google Analytics)*: Adapty sends `customer_user_id` to Google Analytics so Google Ads can track the same person across devices.
@@ -52,7 +56,7 @@ Stripe and Paddle purchases originate outside the app, on the web. Your mobile a
 ### Limitations
 
 - **Not a Google Ads attribution tool.** This integration sends Adapty events into Firebase and Google Analytics for analytics. It doesn't attribute app installs to Google Ads campaigns (UAC / Universal App Campaigns) or separate paid traffic from organic. For install attribution, use Adapty's built-in [Adapty Attribution](adapty-user-acquisition).
-- **Historical events reach Firebase at a user's first launch.** Adapty doesn't resend events it processed before you enabled the integration. But when an existing subscriber first launches a build with the Adapty SDK, Adapty ingests their full store history and forwards it like any other event — and Firebase maps initial purchases, renewals, trial conversions, and one-time purchases all onto the GA4 `purchase` event, so Adapty sends each backfilled renewal with revenue attached. (Past data also lives in Adapty's [S3](s3-exports) / [GCS](google-cloud-storage) exports, but importing it into Firebase isn't part of this integration.)
+- **Historical events at first launch**: Adapty doesn't resend events it processed before you enabled the integration. When an existing subscriber first opens a build with the Adapty SDK, Adapty imports their store history. By default, Google Analytics includes the amounts from past renewals in purchase revenue. Adapty uses the same [event settings](#configure-adapty) for past and future renewals. You can also export past data to [S3](s3-exports) or [Google Cloud Storage](google-cloud-storage). This integration doesn't import those exports into Firebase.
 - **Web-only buyers don't reach Firebase.** Adapty forwards purchases to Firebase via the Firebase App Instance ID set by your mobile app. Buyers who never installed the app have no ID — their purchases don't reach Firebase. See [Web purchases (Stripe and Paddle)](#web-purchases-stripe-and-paddle) above for details, and consider [FunnelFox's Firebase integration](https://funnelfox.com/docs/integrations/subscription-management/adapty) or a Google Analytics web data stream for web tracking.
 - **Web purchases inherit store-specific limitations.** See [Stripe integration limitations](stripe#current-limitations) and [Paddle integration limitations](paddle#current-limitations).
 
@@ -89,22 +93,65 @@ Stripe and Paddle purchases originate outside the app, on the web. Your mobile a
 
    - **How the revenue data should be send** dropdown: Gross revenue, Proceeds after store commission, or [Proceeds after store commission and taxes](controls-filters-grouping-compare-proceeds#display-gross-or-net-revenue).
    - **Send user properties** checkbox: When selected, events include `subscription_state` and `subscription_product_id`. To use them in reports or audiences, see [Use subscription data in reports](#use-subscription-data-in-reports-and-audiences).
-   - **Report in the user's currency** checkbox: When selected, Adapty reports each sale in the currency the buyer paid in. When cleared, it reports in USD.
+   - **Report in the user's currency** checkbox: When selected, Adapty reports purchases and refunds in the original purchase currency. When cleared, Adapty reports both in USD.
    - **Send a price with trial starts** checkbox: Trial starts are valuable — most paying users often start with a trial. But Google Ads' bid optimization only treats events with revenue as worth chasing. Select it to assign a placeholder price to each trial so Google sees them as conversions and optimizes ad spend toward acquiring trial starters. When selected, the **Share of the price** field appears. Set it to the share of the full subscription price that Google should treat each trial as worth — for example, `50%` reports half the subscription price during trial.
 
    <ZoomImage id="integrations-firebase-sends.webp" width="600px" alt="What Adapty sends card of the Firebase integration with the revenue options" />
 
-5. Map Adapty events to Firebase/Google Analytics event names. Adapty exposes separate event maps for **iOS** and **Android** so you can use different names per platform. **Stripe and Paddle purchases use the iOS event map** — there's no separate map for either.
+5. On the **Events** card, select **iOS** or **Android**. Choose which events Adapty sends to Firebase and Google Analytics for that platform. To change the name Adapty sends for an event, edit the **Sent as** field in the event's row. Adapty uses the **iOS** event settings for Stripe and Paddle purchases.
+
+    For example, Adapty records a **Subscription renewed** event when the store charges a subscriber for another subscription period. By default, Adapty reports renewals as purchases: **Subscription renewed** is on, and its **Sent as** field contains `purchase`.
+
+    <ZoomImage id="integrations-firebase-events.webp" width="600px" alt="iOS event names in the Sent as column of the Events card" />
 
     Google Analytics enforces strict Measurement Protocol limits — 40-character event names, 24-character user-property names, 36-character user-property values, and 100-character event parameter values. Google Analytics silently drops custom events that exceed these limits. Adapty cuts text event parameter values to 100 characters to fit the limit.
 
-    :::warning
-    Some events use the reserved ecommerce vocabulary in Firebase and Google Analytics — `purchase` and `refund`. Google Ads conversion import, Google Analytics revenue reports, and predictive audiences depend on these exact strings. Override the defaults only if you don't need those features.
-    :::
+    If you change `purchase` or `refund` in the **Sent as** field, you also change the revenue that Google Analytics reports. To calculate **Purchase revenue**, Google Analytics adds the amount of each `purchase` event and subtracts the amount of each `refund` event. A renamed purchase adds nothing to this metric, and a renamed refund subtracts nothing.
 
-   <ZoomImage id="integrations-firebase-events.webp" width="600px" alt="Events card of the Firebase + Google Analytics integration with event groups and the names Adapty sends" />
+    For example, a buyer pays $10 and gets a full refund. With the default settings, the purchase and refund add up to $0 in **Purchase revenue**. If you rename only `refund` to `adapty_refund`, Adapty sends `"value": -10` and `"currency": "USD"`. Google Analytics still shows $10 in **Purchase revenue** for that purchase.
+
+    If you rename `purchase`, Google Ads conversion actions and Google Analytics [predictions](https://support.google.com/analytics/answer/9846734?hl=en) based on `purchase` don't count payments under the new name.
+
+    If you have an Android app, Google Analytics can count the same Google Play transaction twice. After you save the settings, [check for duplicate transactions](#avoid-duplicate-google-play-transactions).
 
 6. Click **Save**. Adapty starts forwarding events to Firebase within a few minutes.
+
+### Avoid duplicate Google Play transactions
+
+Google Analytics can [collect Google Play transactions automatically](https://support.google.com/analytics/answer/9234069?hl=en). If Adapty reports the same transactions as `purchase` or `refund`, Google Analytics can include the amounts twice in **Purchase revenue** or **Refund amount**. To prevent this, rename or turn off the duplicate Adapty events. Both metrics still include the amounts that Google Analytics collects automatically.
+
+To find and change the duplicate events:
+
+1. Open the [Events report](https://support.google.com/analytics/answer/12926615?co=GENIE.Platform%3DDesktop&hl=en) in Google Analytics. Filter the report by **Stream name**, and select the data stream of your Android app. Select a date range that includes Google Play renewals and refunds.
+
+2. Compare the event names in the report with the first column of this table. Each automatic event covers the same transactions as the Adapty events in its row. Google Analytics uses the `app_store_` prefix for Google Play events too.
+
+    | Automatic Google Analytics event | Corresponding Adapty events | Default **Sent as** |
+    | --- | --- | --- |
+    | `in_app_purchase` | **Subscription started**, **One-time purchase** | `purchase` |
+    | `app_store_subscription_renew` | **Subscription renewed** | `purchase` |
+    | `app_store_subscription_convert` | **Trial converted** | `purchase` |
+    | `app_store_refund` | **Subscription refunded**, **One-time purchase refunded** | `refund` |
+
+    If the report lists none of these automatic events, skip the remaining steps.
+
+3. For each Adapty event that matches an automatic event in the report, decide whether to rename the Adapty event or turn it off:
+
+    - **Rename the event** to keep it in Google Analytics and BigQuery. Google Analytics doesn't export the automatic events `app_store_subscription_renew`, `app_store_subscription_convert`, and `app_store_refund` to BigQuery. If you selected **Send user properties**, Adapty also updates the [subscription properties](#use-subscription-data-in-reports-and-audiences) with each renamed event.
+    - **Turn off the event** to rely on the automatic event alone. Adapty doesn't update the subscription properties for an event that is off. For example, if you turn off **Trial converted**, Google Analytics can show `active_trial` after the user pays.
+
+    Both options have these effects in Google Ads and Google Analytics:
+
+    - Google Ads conversion actions based on `purchase` don't count payments from the event you rename or turn off. To count these payments, [create a conversion action](https://support.google.com/analytics/answer/10632359?hl=en) from the automatic event, such as `app_store_subscription_renew`.
+    - Google Analytics doesn't receive the flow and A/B test IDs of the transaction. To receive the IDs on your backend, [set up Adapty's webhook](webhook).
+
+4. Open [**Integrations** > **Firebase + Google Analytics**](https://app.adapty.io/integrations/firebase) in the Adapty Dashboard. On the **Events** card, select **Android**. Expand **Subscriptions**, **Trials**, and **Issues**.
+
+5. Turn off or rename each event, as you decided in step 3. To rename an event, enter a custom name in its **Sent as** field, such as `adapty_renewal`.
+
+    <ZoomImage id="integrations-firebase-events-android.webp" width="600px" alt="Android event map with the default purchase and refund names under Subscriptions, Trials, and Issues" />
+
+6. Click **Save**.
 
 ### Configure your app code
 
@@ -271,13 +318,15 @@ To confirm that Adapty received the Firebase App Instance ID from your app:
 3. In the Adapty Dashboard, open **Profiles & Segments** > **Profiles**. [Search](profiles-crm#finding-users) for the ID that you copied, and click the profile.
 4. In the **Attributes** section, find **Firebase**. Compare **App instance ID** with the value your app passed to `setIntegrationIdentifier`. If the section doesn't list **Firebase**, Adapty didn't receive the ID. In this case, review the [call in your app code](#configure-your-app-code).
 
-The fastest way to confirm events are flowing is Firebase DebugView:
+To verify event delivery, use a test Google Analytics property.
 
-1. On a test device, run your app with [Firebase debug mode enabled](https://firebase.google.com/docs/analytics/debugview#enable_debug_mode).
-2. Trigger a sandbox purchase or any event you've enabled in the Adapty Dashboard.
-3. Open Firebase Console > **Analytics** > **DebugView**. Events appear within seconds, with all parameters.
+1. Open the [Firebase integration settings](#configure-adapty). On the **Events** card, select the platform of your test device. Find an enabled event and note its **Sent as** name.
+2. Trigger that event on the test device. For example, if **Trial started** is enabled, start a free trial in the sandbox.
+3. Wait at least five minutes. Adapty delays delivery to Firebase so your app has time to pass the Firebase App Instance ID to Adapty.
+4. Open the [**Event feed**](event-feed) in the Adapty Dashboard and find the test event. Firebase should appear in the [**Delivered** column](event-statuses).
+5. Open [**Reports** > **Realtime**](https://developers.google.com/analytics/devguides/collection/protocol/ga4/verify-implementation?client_type=firebase) in your Google Analytics test property. The **Event count by Event name** card should list the name you noted in step 1.
 
-Standard reports — Realtime, Reports, audiences — populate within minutes to 24 hours, depending on the report. DebugView is the only place to confirm in real time.
+The **Realtime** report confirms that Google Analytics received the event. Standard reports can take 24 to 48 hours to show events from Adapty.
 
 ## Use subscription data in reports and audiences
 
@@ -314,9 +363,17 @@ To compare [A/B test](ab-tests) variants or flows in Google Analytics, use the f
 | `developer_id` | ID of the placement. |
 | `paywall_name` | Name of the paywall. For a flow, the ID of the paywall screen (`scr_...`). |
 
-For details on each field, see [Flow and A/B test fields](webhook-event-types-and-fields#flow-and-ab-test-fields). Adapty doesn't send `flow_variation_id` to Firebase.
+Adapty doesn't send `flow_variation_id` to Firebase.
 
-Adapty adds these parameters to every `purchase` and `refund` event. To other events, Adapty adds them only if they fit: Google Analytics accepts up to 25 parameters per event, and Adapty adds these parameters after the event's other parameters. Events that already reach the limit, such as `trial_started` or purchase events you renamed in the event map, don't get them.
+The event name in the **Sent as** field determines which of these parameters Adapty sends:
+
+- **`purchase` and `refund`**: All available parameters.
+- **Purchases and refunds with a custom name, and `trial_started`**: Only `developer_id` and `paywall_name`.
+- **Other events**: `developer_id`, `paywall_name`, and any of the other parameters that fit.
+
+Google Analytics accepts up to 25 parameters per event. If the event name isn't `purchase` or `refund`, Adapty adds the flow and A/B test IDs and names last. When the event already has 25 parameters, Adapty omits these IDs and names.
+
+To restore all parameters for a renamed purchase or refund, enter `purchase` or `refund` in its [**Sent as** field](#configure-adapty). If Google Analytics [collects the same transactions automatically](#avoid-duplicate-google-play-transactions), or you need the IDs for other events, [set up Adapty's webhook](webhook) instead. Your backend receives the available [flow and A/B test fields](webhook-event-types-and-fields#flow-and-ab-test-fields) without the 25-parameter limit.
 
 To use the parameters in Google Analytics reports, register each one as a custom dimension with the **Event** scope. In BigQuery, they're available without registration.
 
@@ -353,8 +410,9 @@ The fix: pass `firebase_app_instance_id` to Adapty (see [Configure your app code
 - **StoreKit 2**: By far the biggest cause. See [Firebase undercounts revenue for StoreKit 2 apps](#firebase-undercounts-revenue-for-storekit-2-apps).
 - **SDK adoption**: Firebase only counts events from users whose app sends a Firebase App Instance ID. Older app versions don't make that call. Adapty still counts those users; Firebase doesn't.
 - **Sandbox events**: Adapty forwards sandbox transactions to Firebase too. Use a separate Firebase project for development builds to keep them apart.
-- **First-launch history import**: When an existing subscriber first launches a build with the Adapty SDK, Adapty forwards their whole store history to Firebase, sending every past renewal as a GA4 `purchase` with revenue. Firebase can report far more revenue than Adapty for the affected period. See [Limitations](#limitations).
-- **Sampling**: Google Analytics Explorations sample large datasets. For unsampled counts, check the Realtime view or standard reports.
+- **First-launch history import**: When Adapty [imports a subscriber's store history](#limitations), Google Analytics can include past renewal payments in purchase revenue. To see whether Adapty reports renewals as purchases, expand **Subscriptions** on the [**Events** card](#configure-adapty). Look for **Subscription renewed** with the switch on and `purchase` in **Sent as**.
+- **Duplicate Google Play transactions**: If Google Analytics receives the same transaction from Google Play and Adapty, purchase revenue or the refund amount can include it twice. To prevent this, [find the duplicates](#avoid-duplicate-google-play-transactions), and rename or turn off the matching Adapty events.
+- **Sampling**: Google Analytics Explorations sample large datasets. For unsampled counts, use the **Realtime** report or standard reports.
 
 ### Custom event names are rejected by Google Analytics
 

@@ -52,7 +52,6 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 | Integrations > Amplitude | released | `amplitude` | amplitude, configuration | — | 3 |
 | Integrations > AppsFlyer | released | `appsflyer` | appsflyer, switch-from-appsflyer-s2s-api-2-to-3 | — | 3 |
 | Integrations > Pushwoosh | released | `pushwoosh` | configuration, pushwoosh | — | 2 |
-| Analytics | placeholder: the pages are in the Legacy Dashboard's Adapty Attribution | `ua-analytics` | firebase-and-google-analytics | attribution | 0 |
 | App settings > App Store | released | `ios-settings` | appsflyer | agent-tooling, app-and-account-settings, apple-platform, getting-started (+4) | 10 |
 | App settings > General | released | `general` | webhook-event-types-and-fields | ab-tests, ads-manager, agent-tooling, analytics (+12) | 11 |
 | Integrations | released | `attribution-integration` | attribution-integration | getting-started, web-payments | 1 |
@@ -425,3 +424,24 @@ repeated here.
   one group per integration, and only when Adapty has the ID, so a missing group means the ID never arrived. Exception:
   Adapty stores the Singular SDID, but the page doesn't show it. `profiles-crm` owns the page;
   `firebase-and-google-analytics` has the verification steps.
+- **Firebase refund amounts (backend code and tests on the feature branch before merge, 2026-12-25).**
+  The integration's revenue and currency settings determine the amount. For the exact event name
+  `refund`, Adapty sends its absolute value as `value` and item `price`. Zero stays zero. Google Analytics
+  subtracts the amount from purchase revenue. A custom event name preserves the original sign and
+  excludes the event from the standard refund total. This change applies only to Firebase. Webhooks
+  and Braze keep the original sign. `firebase-and-google-analytics` owns the guidance.
+- **Google Play transactions in Google Analytics (Google Analytics and Firebase docs, dashboard and
+  backend code, 2026-12-25).** A Firebase link to Google Play can cover Crashlytics or App Distribution
+  alone. Google Analytics also supports a direct Play link. Verify which transactions the Android
+  data stream collects automatically before changing Adapty's event map. Automatic events such as
+  `in_app_purchase` and `app_store_refund` can overlap with Adapty's `purchase` and `refund` in
+  **Purchase revenue** and **Refund amount**. Turn off only matching events, or use distinct custom
+  names to retain Adapty records and subscription property updates. Google Analytics excludes automatic
+  Play renewals, trial conversions, and refunds from BigQuery. Neither option preserves those Adapty
+  purchases in Google Ads conversion actions based on `purchase`. Google's guidance doesn't establish
+  whether Analytics deduplicates these sources or whether `app_store_refund` requires a Play link.
+- **Firebase delivery (backend code and Google Analytics Measurement Protocol docs, 2026-12-25).**
+  Adapty applies the current event map to past renewals on first launch. A disabled event sends no
+  subscription properties. To test delivery, trigger an enabled event, allow at least five minutes,
+  then verify delivery in the Event feed and look for the mapped name in Google Analytics Realtime.
+  Device debug mode alone doesn't add debug parameters to Adapty's server request.
