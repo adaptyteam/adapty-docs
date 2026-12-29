@@ -374,11 +374,16 @@ Corpus-wide synonyms live in `aliases.md` and are not repeated here.
   dashboard's filter can't). `Share (all)` is the share without the answer filters.
   `adapty-mcp` has a **Flow analytics** row for the metrics, funnel and answers tools, from the released server's code.
   Not run: a version without a catalog, `--filter`, `--timezone`, and turning on collection through a draft file.
-- **2026-12-25, `adapty retention-messaging report` in `developer-cli-retention-messaging`.** No npm release of
-  `adapty` through 0.55.0 includes the command. It is in `adapty-cli` PR #175 (`f49bffe`,
-  `src/cli/commands/retention-messaging/report.ts`). The article checks support with
-  `adapty retention-messaging report --help`. Once the command ships, verify the flags, CSV columns, and error
-  codes against the released command and replace the check with the first version that includes it.
+- **2026-12-28, Retention Messaging audiences and tests** (CLI 0.58.0 manifest, CLI tests and release notes).
+  In `developer-cli-retention-messaging`, `audiences` writes and `ab-tests start` and `stop` prompt
+  in both environments. Draft writes run without a prompt. MCP tools ask for approval before each
+  audience or test write, including drafts. To stop without a winner, the CLI requires `--no-winner`.
+  In MCP, omit `winner_variant_id`. After a lost response, read the affected resource before another attempt.
+  For messages of type `realtime` and `--show-to`, see the `retention-messaging` brief. Keep `adapty-mcp` and
+  `developer-cli-reference` in sync. Verify `retention-messaging-skill` against the published skill
+  separately from the MCP tools.
+- **2026-12-28, `adapty retention-messaging report` in `developer-cli-retention-messaging`.**
+  CLI 0.58.0 includes the report (release notes and published command manifest).
   The CLI makes up to three attempts for a busy service, a request limit, a network error, or a server error
   other than HTTP 504. The MCP tool `retention_messaging_report` retries only a busy report. It needs no approval,
   refuses reports over 7 MB, and works with `analytics_execute`. Check the Retention Messaging row in `adapty-mcp`
