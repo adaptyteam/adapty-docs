@@ -1,0 +1,49 @@
+---
+title: "Troubleshoot flows in the Capacitor SDK"
+description: "Diagnose failed flow requests, view errors on iOS and Android, and missing store products in the Adapty Capacitor SDK."
+metadataTitle: "Troubleshoot flows | Capacitor SDK | Adapty Docs"
+---
+
+When your Capacitor app shows the wrong flow or no flow, inspect the result of `adapty.getFlow`. If the SDK returned the expected flow, see how to diagnose [display errors](#a-flow-doesnt-render) or [missing products](#products-dont-load).
+
+## A flow doesn’t load
+
+If [`adapty.getFlow`](capacitor-get-pb-paywalls#fetch-flowpaywall) fails, look up the [error code](capacitor-handle-errors). For `notActivated` on iOS or `adaptyNotInitialized` on Android, wait for Adapty to finish activation before you request the flow.
+
+For a placement error or an unexpected flow, verify the placement ID, publication status, and audience.
+
+1. In **Placements** > **Flows**, copy the value from the **Placement ID** column. In your app, pass that exact value as `placementId`. The ID is case-sensitive.
+2. In the [Flows list](filter-flows), find the [status](builder-save-publish#flow-status) of your flow. You can’t assign a **Draft** to a placement. If the status is **Unpublished changes**, users still see the last published version.
+
+   To test edits to a live flow, [publish a copy](builder-save-publish#save-a-flow-as-a-draft) and assign it to a placement that only your test build requests. [Publish the original](builder-save-publish#publish-a-flow) when all edits are ready for users.
+3. To test a specific audience, call `getFlow`. The [`getFlowForDefaultAudience`](capacitor-get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) method skips audience targeting. In the placement, verify which flow the highest-priority audience for your profile receives. To try a new flow with your team, [assign it to a test audience](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch).
+
+If the placement runs an A/B test, `flow.variationId` identifies your profile’s variation. A [Crossplacement A/B test](ab-test-types#crossplacement-ab-test-limitations) assignment takes priority over audience changes. To test a different flow, request a placement outside that test.
+
+If you still see an older version, make sure the device is online. Call `adapty.getFlow` again with [`fetchPolicy`](capacitor-get-pb-paywalls#fetch-flowpaywall) set to `'reload_revalidating_cache_data'`, the default. The SDK normally requests the latest version from the server. If the request fails, the SDK can return a cached copy. To display the result, create a new view from the returned flow.
+
+## A flow doesn’t render
+
+If `adapty.getFlow` succeeds, inspect `flow.hasViewConfiguration`. A value of `false` means the SDK has no layout to display. For a [custom paywall](capacitor-implement-paywalls-manually), provide the UI in your app.
+
+Catch errors from [`createFlowView`](capacitor-get-pb-paywalls#fetch-the-view-configuration) before you try to present the view. If your app runs on iOS 15 with Capacitor SDK 4.4–4.6, `createFlowView` rejects the promise with a `platformNotSupported` error. Catch the error and show your own content. Starting with [SDK 4.7](migration-to-capacitor-sdk-47), the entire app requires iOS 16 or later.
+
+Before you call [`view.present()`](capacitor-present-paywalls), register [`onError`](capacitor-handling-events#event-handlers) and `onLoadingProductsFailed` together. Await `view.setEventHandlers` and catch errors from `view.present()` separately.
+
+The default `onError` handler closes the flow. To test whether the flow still works after an error, return `false` from your own `onError` handler in a test build. Reproduce the error and try the next required action. If the screen stays blank or a button no longer opens the next screen, return `true` for that error in your release build to close the flow.
+
+## Products don’t load
+
+To log product errors, register [`onLoadingProductsFailed`](capacitor-handling-events#event-handlers) and `onError` in one call to `view.setEventHandlers` before you present the flow. A second call can reset your other handlers. Returning `true` from `onLoadingProductsFailed` closes the view. The return value doesn’t control retries.
+
+The store can return only some products without an error. In the Adapty Dashboard, go to **Products** and select each missing product.
+
+1. If the store tab is missing, click **Add store** (**+** if another store is connected). Select the store, then **Connect existing product**.
+2. Compare the [**Product ID**](create-product#create-product-and-connect-existing-store-products) on the store tab with the ID in App Store Connect or Google Play Console. For a Google Play subscription, compare the **Base plan ID** too. If the IDs differ, [reconnect the product](edit-product) with the IDs from the store.
+
+If the IDs are correct, verify product availability in the store.
+
+- In App Store Connect, [verify availability, pricing, and agreements](InvalidProductIdentifiers).
+- In Google Play Console, [activate the base plan](android-products#create-a-base-plan) for a subscription. For a one-time product, activate a [backwards compatible purchase option](android-products#backwards-compatible-purchase-option-for-one-time-products).
+
+On Android, the SDK can retry a failed product request up to three times. If products are still missing after you fix the store setup, fetch the flow again and create a new view.

@@ -1,0 +1,54 @@
+---
+title: "Troubleshoot flows in the iOS SDK"
+description: "Diagnose flow requests, SwiftUI and UIKit errors, and missing App Store products in the Adapty iOS SDK."
+metadataTitle: "Troubleshoot flows | iOS SDK | Adapty Docs"
+---
+
+When your iOS app shows the wrong flow or no flow, inspect the result of `Adapty.getFlow`. If the SDK returned the expected flow, see how to diagnose [display errors](#a-flow-doesnt-render) or [missing products](#products-dont-load).
+
+## A flow doesn’t load
+
+If [`Adapty.getFlow`](get-pb-paywalls#fetch-flowpaywall) fails, look up the [error code](ios-sdk-error-handling). For `notActivated`, wait for Adapty to finish activation before you request the flow.
+
+For a placement error or an unexpected flow, verify the placement ID, publication status, and audience.
+
+1. In **Placements** > **Flows**, copy the value from the **Placement ID** column. In your app, pass that exact value as `placementId`. The ID is case-sensitive.
+2. In the [Flows list](filter-flows), find the [status](builder-save-publish#flow-status) of your flow. You can’t assign a **Draft** to a placement. If the status is **Unpublished changes**, users still see the last published version.
+
+   To test edits to a live flow, [publish a copy](builder-save-publish#save-a-flow-as-a-draft) and assign it to a placement that only your test build requests. [Publish the original](builder-save-publish#publish-a-flow) when all edits are ready for users.
+3. To test a specific audience, call `getFlow`. The [`getFlowForDefaultAudience`](get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) method skips audience targeting. In the placement, verify which flow the highest-priority audience for your profile receives. To try a new flow with your team, [assign it to a test audience](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch).
+
+If the placement runs an A/B test, `flow.variationId` identifies your profile’s variation. A [Crossplacement A/B test](ab-test-types#crossplacement-ab-test-limitations) assignment takes priority over audience changes. To test a different flow, request a placement outside that test.
+
+If you still see an older version, make sure the device is online. Call `Adapty.getFlow` again with [`fetchPolicy`](get-pb-paywalls#fetch-flowpaywall) set to `.reloadRevalidatingCacheData`, the default. The SDK normally requests the latest version from the server. If the request fails, the SDK can return a cached copy. To display the result, create a new view from the returned flow.
+
+## A flow doesn’t render
+
+Before you request the view configuration, inspect `flow.hasViewConfiguration`. A value of `false` means the SDK has no layout to display. For a [custom paywall](ios-implement-paywalls-manually), provide the UI in your app.
+
+<IosFlowsRequireIos16 />
+
+When [`AdaptyUI.getFlowConfiguration`](get-pb-paywalls#fetch-the-view-configuration) throws `adaptyUINotActivated`, [activate AdaptyUI](sdk-installation-ios#activate-adaptyui-module-of-adapty-sdk) after Adapty finishes activation. Request the configuration after both calls succeed.
+
+Once you have a configuration, present the flow in your UI framework.
+
+- In [SwiftUI](ios-present-paywalls#present-flows-and-paywalls-in-swiftui), set the `isPresented` binding of the `.flow` modifier to `true`, or add `AdaptyFlowView` directly to your view hierarchy.
+- In [UIKit](ios-present-paywalls#present-flows-and-paywalls-in-uikit), call `present` on the visible view controller and pass the controller that `AdaptyUI.flowController` returns.
+
+To diagnose a blank view, log the error in `didReceiveError` in [SwiftUI](ios-handling-events#handling-events-in-swiftui) or [UIKit](ios-handling-events#flow-errors-and-product-loading-errors). Code `4105` means the flow’s JavaScript threw an exception. If the view stays blank and the callback never runs, search the device logs for `event_didReceiveError`. If you can reproduce the error, send the error message and the steps to [Adapty Support](mailto:support@adapty.io).
+
+## Products don’t load
+
+If the product request fails, inspect the properties of the `AdaptyError` you receive in the [`didFailLoadingProducts` callback](ios-handling-events#handling-events-in-swiftui) in SwiftUI or the [`flowController(_:didFailLoadingProductsWith:)` delegate method](ios-handling-events#flow-errors-and-product-loading-errors) in UIKit.
+
+- If the underlying error in the `originalError` property indicates a network timeout, return `true` to retry. To limit the request to one retry, return `false` if the next attempt fails.
+- If the `adaptyErrorCode` property has the value `.noProductIDsFound` (code `1000`), return `false` and verify the product IDs and availability in App Store Connect.
+
+If the App Store returns only some products, look for the missing product IDs in `didPartiallyLoadProducts`. If you don’t receive the callback, search the SDK logs for `event_didPartiallyLoadProducts`.
+
+In the Adapty Dashboard, go to **Products** and select the missing product.
+
+1. If the **App Store** tab is missing, click **Add store** (**+** if another store is connected). Select **App Store**, then **Connect existing product**.
+2. Compare the [**Product ID**](create-product#create-product-and-connect-existing-store-products) on the **App Store** tab with the ID in App Store Connect. If the IDs differ, [reconnect the product](edit-product) with the ID from App Store Connect.
+
+If the IDs are identical, [verify product availability, pricing, and agreements in App Store Connect](InvalidProductIdentifiers).
