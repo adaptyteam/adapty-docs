@@ -374,6 +374,11 @@ Corpus-wide synonyms live in `aliases.md` and are not repeated here.
   dashboard's filter can't). `Share (all)` is the share without the answer filters.
   `adapty-mcp` has a **Flow analytics** row for the metrics, funnel and answers tools, from the released server's code.
   Not run: a version without a catalog, `--filter`, `--timezone`, and turning on collection through a draft file.
+- **2026-12-29, promotional offers of the subscription group in `developer-cli-retention-messaging` (autolog):** written
+  from the CLI and MCP feature branches before their release. `promo-offers suggest` returns the offers of the whole
+  group with `product_store_id` and `product_title`. `association` takes an optional `product_store_id`, only for
+  `promo_offer`. The page names 0.60.0 as the minimum CLI version, the next one after the latest tag: confirm it
+  against the release tag. See the `retention-messaging` brief for the rules.
 - **2026-12-28, Retention Messaging audiences and tests** (CLI 0.58.0 manifest, CLI tests and release notes).
   In `developer-cli-retention-messaging`, `audiences` writes and `ab-tests start` and `stop` prompt
   in both environments. Draft writes run without a prompt. MCP tools ask for approval before each

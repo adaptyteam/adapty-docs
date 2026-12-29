@@ -340,4 +340,16 @@ aggregated support handoffs; the third stage has no ticket evidence yet.
   were recaptured from a mocked dashboard (labels **Associated product**, **Associated offers**,
   **Associated plan**, **Link Promo Offer** / **Link Plan Switch**).
 - **Product suggestions** (backend, 2026-12-08). The picker lists App Store subscriptions.
-  For a promo, offer suggestions require an existing promotional offer on the selected product.
+  For a promo, offer suggestions require an existing promotional offer on the selected product or on another
+  product in its subscription group (2026-12-29).
+- **Promotional offers of the subscription group (autolog)** (backend, CLI, and MCP code before the release,
+  2026-12-29). Until this date the brief limited offers to the selected product. The **Link promo offer** list
+  groups offers by product: the selected product first, then the others in its group by title. A product with no
+  promotional offer is absent. When Adapty doesn't know the group, only the product's own offers appear. The group
+  comes from App Store Connect, so it needs the App Store Connect API key. The list itself never fails without the key,
+  unlike the plan list. An offer ID can repeat in a group, so a link stores the product together with the offer ID.
+  Adapty refuses a new or changed link with 400 `retention_promo_offer_invalid` when the named product lacks the offer
+  or doesn't share a known group. It doesn't check a saved link again. Documented in `retention-messaging-create`,
+  `developer-cli-retention-messaging`, `retention-messaging-setup`, `retention-messaging-skill`,
+  `app-store-connect-api-key`, and `troubleshoot-app-store-integration`. The offer list screenshot in
+  `retention-messaging-create` still shows the offers of one product. Not verified: a redeemed offer in the sandbox.
