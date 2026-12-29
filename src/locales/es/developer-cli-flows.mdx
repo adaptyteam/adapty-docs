@@ -140,9 +140,11 @@ El comando se ejecuta sin confirmación, porque restaurar un flow simplemente lo
 
 El flow recupera el estado que tenía antes de archivarse, y el comando devuelve el flow. Adapty no añade el flow restaurado a ningún placement. Restaurar un flow que no está archivado no cambia nada.
 
-## adapty flows publish
+## adapty flows publish \{#adapty-flows-publish\}
 
-Publica la versión actual de un flow para tus usuarios.
+Publica el borrador actual, incluyendo todas las ediciones guardadas. Si los usuarios ya ven el flow, [prueba los cambios en una copia](builder-save-publish#save-a-flow-as-a-draft) primero.
+
+Para encontrar los enlaces de descarga de fuentes antes de publicar, ejecuta [`adapty fonts list --app <app-id> --json`](#adapty-fonts-list). La CLI devuelve el [checklist de publicación](#custom-font-checklist) solo después de que comienza la publicación.
 
 ```bash
 adapty flows publish --app <app-id> <flow-id>
@@ -152,18 +154,24 @@ adapty flows publish --app <app-id> <flow-id>
 |---|---|
 | `flow-id` | ID del flow (UUID) |
 
-| Flag | Obligatorio | Descripción |
+| Flag | Requerido | Descripción |
 |---|---|---|
 | `--app` | Sí | ID de la app (UUID) |
-| `--yes`, `-y` | No | Publica sin pedir confirmación. Obligatorio cuando la salida se redirige o se usa `--json` |
+| `--yes`, `-y` | Con `--json` o entrada no interactiva | Publica sin solicitar confirmación |
 
-Dado que publicar cambia lo que ven tus usuarios, el comando muestra el nombre del flow y pide confirmación. Cualquier respuesta distinta de `y` cancela el comando con código de salida 1. Con `--json` o en una tubería, el comando rechaza con código de salida 2 en lugar de esperar una respuesta, así que usa `--yes` en scripts y sesiones de agentes.
+Con `--json` o cuando la entrada estándar no es una terminal, el CLI sale con el código 2 a menos que pases `--yes`. En una terminal interactiva sin ninguno de estos flags, el CLI muestra el nombre del flow y pregunta `Apply? [y/N]`. Para confirmar, escribe `y` o `yes`. Cualquier otra respuesta cancela el comando con el código de salida 1.
 
-En la versión 0.33.0 o posterior de la CLI, cuando la configuración usa una [fuente personalizada](#custom-fonts), el comando lee las fuentes actuales de la app. Si la copia en la configuración está desactualizada, el comando guarda la configuración con las fuentes actuales y luego publica. El guardado conserva los Remote Configs y falla si alguien modificó la configuración después de que el comando la leyó. Si el guardado se realiza correctamente y comienza la publicación, la salida en formato legible incluye `Fonts refreshed`.
+En la versión 0.33.0 de CLI o posterior, cuando la configuración usa una [fuente personalizada](#custom-fonts), el comando lee las fuentes actuales de la app. Si la copia en la configuración está desactualizada, el comando guarda la configuración con las fuentes actuales y luego publica. El guardado conserva los Remote Configs y falla si alguien modificó la configuración después de que el comando la leyó. Si el guardado se realiza correctamente y comienza la publicación, la salida legible incluye `Fonts refreshed`.
 
-El comando se detiene antes de cualquier escritura si no puede leer las fuentes. Sale con código 2 si un nombre de familia de fuentes en el config coincide con varias familias. Para resolver la coincidencia, renombra una familia o usa el ID de familia en el config.
+Si la CLI no puede leer las fuentes de la app antes de la publicación, se detiene sin guardar ni publicar.
 
-La respuesta del config debe contener un objeto `config` y un entero `updated_at`, incluso cuando no sea necesario guardar nada. Si el comando necesita guardar el config, la respuesta también debe contener una lista `remote_configs`. Si no se cumplen estos requisitos, el comando se detiene antes de cualquier escritura con código de salida 4 y `malformed_response`.
+Si un nombre en la configuración identifica varias familias de fuentes en la app, la CLI sale con el código 2. Especifica la familia de fuentes por ID antes de volver a intentarlo.
+
+1. En la salida de [`fonts list`](#adapty-fonts-list), encuentra la familia con los pesos y estilos que necesita tu flow.
+2. En la [configuración del flow](#custom-fonts), establece `family.id` con el ID que aparece junto al nombre de esa familia.
+3. [Guarda la configuración](#adapty-flows-config-update) y vuelve a ejecutar el comando de publicación.
+
+La respuesta de configuración debe contener un objeto `config` y un entero `updated_at`, incluso cuando no sea necesario guardar nada. Si el comando necesita guardar la configuración, la respuesta también debe incluir una lista `remote_configs`. Si no se cumplen estos requisitos, el comando se detiene antes de cualquier escritura con el código de salida 4 y `malformed_response`.
 
 Un guardado fallido o incierto detiene el comando antes de enviar la solicitud de publicación. Si la CLI no puede leer la respuesta del guardado o la conexión falla durante el proceso, es posible que el guardado sí se haya completado. Lee la configuración almacenada con [`flows config get`](#adapty-flows-config-get) antes de volver a publicar. Si la publicación falla tras un guardado exitoso, la configuración guardada se conserva.
 
@@ -172,6 +180,38 @@ La publicación es asíncrona: la respuesta devuelve `status: publishing` y el f
 La publicación falla con HTTP 400 cuando el flow no tiene configuración, cuando la configuración no es publicable o cuando la versión actual ya está publicada. Para verificar una configuración antes de publicarla, usa [`flows config validate`](#adapty-flows-config-validate). Si el flow no existe, el comando sale con el código 4. En versiones anteriores a la CLI 0.33.0, salía con el código 1.
 
 Cuando una pantalla de cualquier diseño muestra un producto que no existe, la publicación falla con `screen_product_does_not_exist`, y `transform_error` indica el nombre de la pantalla y el producto. La CLI no tiene ningún comando que informe sobre esos productos antes de publicar. La [comprobación de borrador](#check-a-draft) de la API de desarrollador sí los detecta. La herramienta MCP `flows_draft_edit` solo los notifica cuando el programa modifica el borrador: un programa que no cambia nada no escribe nada y no ejecuta ninguna comprobación.
+
+### Lista de verificación de fuentes personalizadas \{#custom-font-checklist\}
+
+Cuando empieza la publicación, `flows publish` muestra los archivos de fuentes personalizadas bajo `Checklist:`. Adapty busca familias de fuentes en todos los layouts. La lista puede incluir pesos y estilos que el flow nunca muestra.
+
+Descarga los archivos correspondientes a los pesos y estilos que tu flow sí muestra. Si varios pesos comparten un archivo de fuente variable, descarga el archivo una sola vez. Antes de mostrar el flow a los usuarios, [añade los archivos al bundle de tu app](using-custom-fonts-in-flow-builder#add-the-font-files-to-your-apps-bundle).
+
+El texto de salida omite las listas vacías y los valores `null`. Si la salida no tiene `Checklist:` o falta un enlace, [recupera los enlaces de fuentes de la app](#adapty-fonts-list) sin publicar de nuevo.
+
+Cuando estés listo para publicar sin confirmación, pasa `--yes --json` para obtener la respuesta de publicación en formato JSON. El campo `checklist` tiene tres valores posibles.
+
+- `[]` significa que Adapty no encontró fuentes personalizadas que listar.
+- `null` significa que Adapty no pudo recuperar las fuentes tras iniciar la publicación. Para obtener los enlaces de descarga sin volver a publicar, ejecuta [`fonts list`](#adapty-fonts-list) con `--json`.
+- Un array no vacío contiene una entrada con `"kind": "fonts_to_bundle"`. Su `message` enlaza a las instrucciones de agrupación. Su array `files` lista los archivos de cada familia. Cada archivo tiene un array `faces` con una entrada por cara de fuente, como **Regular** o **Bold Italic**.
+
+| Clave en cada entrada `files` | Significado |
+|---|---|
+| `font` | Nombre de la familia tipográfica |
+| `url` | Enlace de descarga, o `null` si no está disponible. Si la URL no tiene extensión, consulta `file_format` en [`fonts list`](#adapty-fonts-list) |
+| `font_alias_android` | Nombre que el SDK de Android busca en [`res/font/`](using-custom-fonts-in-flow-builder#add-the-fonts-to-android-resources), o `null` si falta. Para una fuente estática, es el nombre del archivo de fuente sin extensión. Para una fuente variable con varios pesos o estilos, es el nombre del archivo XML sin extensión |
+| `faces[].weight` | Peso numérico, como `700` para negrita, o `null` si no está disponible |
+| `faces[].italic` | `true` para cursiva o `false` para redonda o desconocido |
+| `faces[].font_alias_ios` | Nombre que el SDK de iOS busca para este peso y estilo, o `null` si falta. El nombre debe coincidir con el [nombre PostScript que iOS reporta](using-custom-fonts-in-flow-builder#register-the-fonts-on-ios) |
+
+Para fuentes más antiguas, `weight: 400` e `italic: false` pueden ser marcadores de posición. Para verificar el peso y el estilo, busca la fuente en la [`lista de fuentes`](#adapty-fonts-list). Un `metadata_status` de `detected` o `confirmed` significa que Adapty conoce ambos valores.
+
+Si falta el nombre de una fuente de iOS o Android o es incorrecto, actualiza la biblioteca de fuentes de la app en Adapty.
+
+1. Ejecuta [`adapty fonts list --app <app-id>`](#adapty-fonts-list). Busca la familia tipográfica y la fila correspondiente al peso y estilo del flow.
+2. Si falta la fila, [sube la fuente](#adapty-fonts-upload). Selecciona la fuente en el borrador y vuelve a ejecutar `fonts list`.
+3. Copia el **Face ID** de la fila. Pásalo a [`fonts faces update`](#adapty-fonts-faces-update) con el nombre PostScript en `--ios-name` o el nombre del recurso Android en `--android-name`.
+4. Para un flow en producción, [prueba la corrección en una copia](using-custom-fonts-in-flow-builder#test-the-fonts-in-your-app) antes de publicar el flow original de nuevo.
 
 ## adapty flows config get
 
@@ -738,12 +778,16 @@ Los límites del builder para los [elementos de Payload](flow-custom-element-dat
 Los comandos `adapty fonts` permiten subir y gestionar las [fuentes personalizadas](using-custom-fonts-in-flow-builder) de una app. Todos los flows de la app usan las mismas fuentes, igual que las que subes en el Flow & Paywall Builder. Una familia de fuentes tiene una o más caras. Una cara es un peso y estilo de un archivo `.ttf` o `.otf`. Los comandos `fonts` requieren la versión 0.33.0 o posterior de la CLI. Para ver tu versión, ejecuta `adapty --version`.
 
 :::warning
-Adapty no envía los archivos de fuentes a los dispositivos de los usuarios. Para mostrar una fuente personalizada en tu app, [añade los mismos archivos de fuentes al bundle de tu app](using-custom-fonts-in-flow-builder#add-the-font-files-to-your-apps-bundle), con los nombres de fuente de iOS y Android que las tipografías tienen en Adapty.
+Adapty no envía los archivos de fuentes a los dispositivos de los usuarios. Para mostrar una fuente personalizada en tu app, [añade los mismos archivos de fuentes al bundle de tu app](using-custom-fonts-in-flow-builder#add-the-font-files-to-your-apps-bundle), con los nombres de fuente de iOS y Android que las caras tienen en Adapty.
 :::
+
+Antes de la publicación, [`fonts list`](#adapty-fonts-list) con `--json` devuelve enlaces de descarga para la biblioteca de fuentes de la app. El [checklist de publicación](#custom-font-checklist) muestra las familias de fuentes del flow en todos los layouts.
 
 Para usar una fuente personalizada en la configuración de un flow, establece la fuente por familia y peso. En un elemento de texto, la fuente está en `props.font`: `"font": {"family": {"type": "user", "id": "<font-family-id>"}, "weight": "bold"}`. En un estilo de texto en `theme.typography`, `family` y `weight` son claves de `settings` del estilo, sin ningún objeto `font` a su alrededor. La familia también puede especificarse por su nombre de familia. La cursiva se establece en un span de texto enriquecido. Al publicar el flow, Adapty utiliza la variante con ese peso y estilo. Si la familia no tiene esa variante, Adapty usa la variante con el peso más cercano en el mismo estilo y, si no, en cualquier estilo. Cuando dos variantes están igual de cerca, gana la más ligera.
 
-Un comando que cambia una familia de fuentes que usan los flows muestra esos flows en `flows_to_publish`. Publica cada uno de ellos con [`flows publish`](#adapty-flows-publish) para enviar el cambio a tus usuarios. `flows_to_publish` es `null` en dos casos, y el comando muestra una advertencia. Con `--json`, `flows_to_publish_error` indica el motivo y el siguiente paso:
+Cuando un comando cambia una familia tipográfica, `flows_to_publish` enumera los [flows que hacen referencia a la familia por ID](#adapty-fonts-usage), incluidos los borradores. Para actualizar un flow publicado, [prueba primero una copia](builder-save-publish#save-a-flow-as-a-draft). Cuando todas las ediciones del borrador estén listas para los usuarios, [publica el flow original](#adapty-flows-publish).
+
+En dos casos, `flows_to_publish` es `null` y el comando muestra una advertencia. Con `--json`, `flows_to_publish_error` indica el motivo y el siguiente paso.
 
 - **La subida se detuvo en un archivo**, el último o único archivo incluido: es posible que Adapty haya almacenado ese archivo, por lo que no se conocen las familias modificadas. Ejecuta [`fonts list`](#adapty-fonts-list) para encontrarlas y luego [`fonts usage`](#adapty-fonts-usage) para cada una de ellas.
 - **Solo falló la lectura de los flows**: cada archivo tiene su resultado. Ejecuta [`fonts usage`](#adapty-fonts-usage) para cada familia que el comando haya modificado.
@@ -762,9 +806,16 @@ adapty fonts list --app <app-id>
 
 Para cada tipografía, la respuesta contiene el peso, el estilo cursiva, los nombres de fuente para iOS y Android, la tipografía predeterminada de la familia y el formato de archivo. `metadata_status` indica si el peso y el estilo cursiva de la tipografía son conocidos: `detected` y `confirmed` significan que sí lo son; `needs_review` y `legacy_unconfirmed` significan que no. Para establecerlos, usa [`fonts faces update`](#adapty-fonts-faces-update).
 
-## adapty fonts get
+Para encontrar los enlaces de descarga, ejecuta `adapty fonts list --app <app-id> --json`. En `data[]`, busca la familia por `name`. Si hay varios nombres coincidentes, compara el `id` de la familia con `family.id` en la [configuración del flow](#custom-fonts). En el array `faces[]` de la familia, busca el peso y estilo que necesitas. El `id` de la tipografía es el **Face ID** en la salida de texto.
 
-Obtén una familia de fuentes con sus variantes.
+- Si `file_url` contiene un enlace, descarga el archivo desde ese enlace. Si el nombre del archivo no tiene extensión y `file_format` es `ttf` o `otf`, añade `.ttf` o `.otf` al nombre del archivo.
+- Si `file_url` es `null`, Adapty no tiene el archivo o no pudo recuperar el enlace.
+
+Si falta el enlace o no puedes determinar la extensión del archivo, [descarga el archivo desde **Issues** o **Publish changes?**](using-custom-fonts-in-flow-builder#download-the-font-files). El builder detecta el tipo de archivo al descargarlo. Si ni la CLI ni el builder muestran un enlace para el archivo de fuente, añade tu propia copia al bundle de la app o selecciona otra fuente en el flow.
+
+## adapty fonts get \{#adapty-fonts-get\}
+
+Obtén una familia de fuentes con sus pesos y estilos. Para obtener los enlaces de descarga, usa `--json`. Busca el peso y el estilo en `faces[]`, luego descarga el archivo desde [`file_url`](#adapty-fonts-list) si está disponible.
 
 ```bash
 adapty fonts get --app <app-id> <font-family-id>
@@ -909,13 +960,13 @@ adapty fonts faces update --app <app-id> <font-face-id> --ios-name BrandSans-Bol
 |---|---|
 | `font-face-id` | ID de la fuente (UUID), tal como lo muestra [`fonts list`](#adapty-fonts-list) |
 
-| Indicador | Obligatorio | Descripción |
+| Indicador | Requerido | Descripción |
 |---|---|---|
 | `--app` | Sí | ID de la app (UUID) |
-| `--weight` | No | Peso de la fuente, como `400` para regular o `700` para negrita. Úsalo junto con `--italic` |
-| `--italic` | No | `true` para cursiva, `false` para normal. Úsalo junto con `--weight` |
-| `--ios-name` | No | Nombre de la fuente en iOS: el nombre PostScript almacenado en el archivo de fuente. Ninguna otra variante de la app puede tenerlo |
-| `--android-name` | No | Nombre de la fuente en Android: el nombre del archivo en `res/font/` sin la extensión. Debe comenzar con una letra minúscula y contener solo letras minúsculas, dígitos y guiones bajos |
+| `--weight` | No | Peso de la fuente, como `400` para regular o `700` para negrita. Úsalo con `--italic` |
+| `--italic` | No | `true` para cursiva, `false` para derecha. Úsalo con `--weight` |
+| `--ios-name` | No | Nombre de la fuente en iOS: el nombre PostScript almacenado en el archivo de fuente. Ninguna otra cara de la app puede tenerlo |
+| `--android-name` | No | Nombre del [recurso de fuente en `res/font/`](using-custom-fonts-in-flow-builder#add-the-fonts-to-android-resources) sin la extensión. Pasa el nombre del archivo de fuente para una fuente estática o el nombre del archivo XML `font-family` para una fuente variable con varios pesos o estilos. El nombre debe empezar con una letra inglesa en minúscula y contener solo letras inglesas en minúscula, dígitos y guiones bajos |
 
 Después de establecer el peso y la cursiva, el `metadata_status` de la tipografía pasa a `confirmed`. El nombre de la fuente en Android cambia en cada cara del mismo archivo. Los paywalls que usan un nombre modificado reciben el nuevo nombre.
 
@@ -1149,21 +1200,21 @@ adapty flows duplicate --app <app-id> <flow-id> --to-app <target-app-id>
 
 El comando copia el borrador, o la versión publicada si el flow no tiene borrador. No se puede usar con `--version`. Para copiar una versión anterior, duplícala primero con [`flows duplicate --version`](#adapty-flows-duplicate) y luego copia el nuevo flow.
 
-La copia es un nuevo flow en la app de destino, con el mismo nombre que el flow de origen y un borrador sin publicar. Cada ejecución crea un flow más. El flow de origen y su app no cambian. Adapty elimina los productos de la copia. La copia utiliza las fuentes de la app de destino que tienen los mismos nombres que las fuentes del flow, y Adapty añade las fuentes que la app de destino no tiene. Para ver la lista completa de lo que se incluye en la copia, consulta [Copiar un flow a otra app](copy-flows#what-goes-into-the-copy).
+La copia es un nuevo flow en la app de destino, con el mismo nombre que el flow de origen y un borrador sin publicar. Cada ejecución crea un flow adicional. El flow de origen y su app no cambian. Adapty elimina los productos de la copia. Si Adapty no puede reutilizar ni añadir una [familia de fuentes personalizada](copy-flows#custom-fonts-in-the-copy) en la app de destino, la copia usa la fuente del sistema. Para ver la lista completa de lo que se incluye en la copia, consulta [Copiar un flow a otra app](copy-flows#what-goes-into-the-copy).
 
 El comando imprime `New flow '<name>' (<flow-id>) in app <target-app-id>, not published.` Cuando la lista de verificación tiene entradas, imprime `Check before you publish:` y una línea por cada entrada, como `- <kind>: <message>`. Con `--json`, la respuesta contiene `flow_id`, `name`, `target_app_id`, y `checklist`, una lista de entradas con `kind` y `message`:
 
 | Tipo | Significado |
 |---|---|
 | `products_removed` | Adapty eliminó productos de la copia y el mensaje los nombra. Añade los productos de la app de destino a la copia antes de publicarla |
-| `font_replaced` | La fuente entra en conflicto con una fuente de la app de destino que tiene el mismo nombre o usa el mismo nombre de fuente de iOS o Android, por lo que la copia muestra la fuente del sistema en su lugar. Sube la fuente o selecciona otra |
-| `font_not_in_source_app` | La fuente no pertenece a la app de origen, por lo que la copia muestra la fuente del sistema en su lugar. Selecciona otra fuente |
-| `font_import_failed` | Adapty no pudo añadir la fuente a la app de destino, por lo que la copia muestra la fuente del sistema en su lugar. Sube la fuente o selecciona otra |
-| `fonts_to_bundle` | La copia usa fuentes personalizadas. Añade los archivos de fuente al bundle de la app de destino y prueba el flow en un dispositivo |
+| `font_replaced` | El nombre de una familia tipográfica o de una fuente de iOS o Android [entra en conflicto con una fuente de la app de destino](copy-flows#custom-fonts-in-the-copy). Puedes mantener la fuente del sistema en la copia o seleccionar otra familia para el texto afectado |
+| `font_not_in_source_app` | Adapty no encontró la familia referenciada en la biblioteca de fuentes de la app de origen. Puedes mantener la fuente del sistema en la copia o seleccionar una fuente de la biblioteca de la app de destino |
+| `font_import_failed` | Adapty no pudo añadir la familia a la biblioteca de la app de destino. Puedes mantener la fuente del sistema. Para restaurar la fuente original, [súbela a la app de destino](#adapty-fonts-upload) y selecciónala en la copia |
+| `fonts_to_bundle` | El mensaje lista las fuentes personalizadas que conserva la copia. Antes de mostrar la copia a los usuarios, [configura esas fuentes en la app de destino](copy-flows#review-and-publish-the-copy) |
 
-Para saber qué fuentes entran en conflicto, consulta [Fuentes personalizadas en la copia](copy-flows#custom-fonts-in-the-copy).
+La entrada `fonts_to_bundle` de una copia no tiene enlaces de descarga. Para encontrar los enlaces, ejecuta [`adapty fonts list --app <target-app-id> --json`](#adapty-fonts-list). Si un archivo requerido no tiene enlace, proporciona tu propia copia o selecciona otra fuente en el flow.
 
-Un flow sin productos y solo con fuentes del sistema obtiene una lista de verificación vacía.
+Un flow sin productos y con solo fuentes del sistema genera una lista de verificación vacía.
 
 Adapty rechaza la copia y no añade nada a la app de destino en estos casos. El comando muestra el mensaje de Adapty y termina con el código 4:
 
