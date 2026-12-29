@@ -42,6 +42,8 @@ Content here...
 Anchor slugs are auto-generated: lowercase, hyphenated, special characters stripped.
 Example: "Configure A/B Tests" → `#configure-ab-tests`
 
+A new heading uses its generated slug: no custom ID. When you rename or remove a heading, retarget the links to it (`npm run check-links-diff` lists them), and add a custom ID (`\{#old-slug\}`) only for a link you can't edit: the dashboard, an SDK, an agent skill, or an external page.
+
 ## Validation Checks
 
 ### Image Verification
