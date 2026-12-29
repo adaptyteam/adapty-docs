@@ -188,8 +188,11 @@ The dashboard links into this zone's articles 3 times.
     version (public `AdaptySDK-Android`, `adapty-ui/src/main/java/com/adapty/ui/internal/script/SDKGlobals.kt`).
     On iOS it passes the SDK's own version or none, depending on how the Adapty app opens the preview
     (open question).
-  - A conditional action can also run **On Appear**. It can't serve the first screen because a flow
-    always opens on its first screen.
+  - **Corrected 2026-12-29 (builder and transformer code, iOS and Android SDKs 4.8).** The first
+    screen in **Screens** is the default. An app can request a different start screen by name.
+    A conditional action can run **On Appear**, but skipped screens run no actions.
+    Put the condition on a screen that all users see before the feature.
+    See `flow-start-screen` and `flow-sdk-version-branching`.
   - **Corrected 2026-11-27 (transformer code):** an element or property newer than format 5.0.0 is
     emitted only inside an `if version` with a 5.0 equivalent, so an earlier SDK never receives an
     element it can't read. A hidden element still ships to every build and adds to the flow's size.
@@ -405,7 +408,7 @@ or developer can see and click.
 | builder-loaders-and-progress-bars | — | marketer, dev | 13 | tutorial |
 | builder-navigation-actions | entry | marketer, dev | 0 | tutorial |
 | builder-save-publish | — | marketer, dev | 5 | tutorial |
-| builder-ui | — | marketer, dev | 16 | tutorial |
+| builder-ui | — | marketer, dev | 17 | tutorial |
 | convert-paywall-to-flow | migration | marketer, dev | 4 | tutorial |
 | copy-flows | — | marketer, dev | 11 | tutorial |
 | customize-flow-with-remote-config | — | marketer, dev | 3 | tutorial |
@@ -429,7 +432,7 @@ or developer can see and click.
 | onboarding-actions | — | marketer, dev | 28 | tutorial |
 | onboarding-element-visibility | — | marketer, dev | 6 | tutorial |
 | onboarding-flow-tutorial | — | marketer, dev | 10 | tutorial |
-| onboarding-navigation-branching | — | marketer, dev | 4 | tutorial |
+| onboarding-navigation-branching | — | marketer, dev | 5 | tutorial |
 | onboarding-variables | — | marketer, dev | 13 | tutorial |
 | paywall-builder-templates | — | marketer, dev | 7 | tutorial |
 | paywall-device-compatibility-preview | — | marketer, dev | 7 | tutorial |
@@ -479,6 +482,18 @@ or developer can see and click.
   on.
 
 ## Ripple rules
+
+- **Flow map (2026-12-29, builder code and UI, flow-generator map tests).** `builder-ui#flow-map`
+  covers the controls for flows with at least two screens. `onboarding-navigation-branching`
+  explains arrows and warnings. All layouts share a screen list, but the map draws the connections
+  for the selected layout. One arrow can represent several elements. **Nothing leads here** means
+  no path from **Start** reaches the screen, even through other screens. An app can still take
+  users directly to that screen. Check every layout and app entry point before deletion
+  (`paywall-layout-and-products`). An explicit **Navigate to Screen** reference elsewhere prompts
+  for confirmation. **Navigate Next** alone does not.
+  `flow-screen-map` covers the shareable HTML and text maps. The skill omits actions in shared
+  components and flags a screen with only **Navigate back** as a dead end. The builder counts
+  **Navigate back** as an exit, even when users have no previous screen.
 
 - **Answers in flow analytics ripple (added 2026-12-06).** `flow-answers` owns what a flow sends to Adapty, the
   builder switches, the Issues warnings, the **Answers** tab and the counting rules. Restated, and moving with
@@ -872,6 +887,11 @@ pre-flow era (`paywall-*`, `onboarding-*`) — the ticket's word for a thing rar
 | "auto-advance", "splash screen should move on by itself", "go to the next screen after the loader", "timer to the next screen" | `flow-screen-transitions#move-users-to-another-screen-automatically`: **On Screen Appear** + **Navigate to Screen** + **Delay**. Traps: **Delay** shows only when **Animation** isn't **None** (an animated type with **Duration** 0 switches at once after the delay); opening an alert, a bottom sheet, a date picker, or a web page, or starting a purchase or a restore, cancels the pending move; coming back to the screen starts the delay again. "After the loader" with a progress bar is not this answer: **On Load Complete** + **Navigate to screen** on the bar itself (`builder-loaders-and-progress-bars#run-actions-when-a-progress-bar-is-full`) waits for 100% with no Delay cap; a spinner never completes, so it still goes through Delay or a Countdown. |
 
 ## Gaps and misses
+
+- **Flow map availability (2026-12-29, public dashboard defaults and builder code).** The US
+  default enabled the map. The EU response omitted the setting, which the builder treats as off.
+  Access for signed-in accounts in both regions remains unconfirmed. Verify before promising
+  access to everyone.
 
 - **Answers in flow analytics (documented 2026-12-06 ahead of release; source: the cross-team product
   contract, backend contract, dashboard code, builder code and transformer code of the feature branches,
