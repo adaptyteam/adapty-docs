@@ -1,0 +1,53 @@
+---
+title: "Solucionar problemas con flows en el SDK de Unity"
+description: "Descubre por qué un flow no se carga o no se muestra en una app de Unity y cómo resolver errores de producto en el SDK de Adapty."
+metadataTitle: "Solucionar problemas con flows | SDK de Unity | Documentación de Adapty"
+---
+
+Cuando tu app de Unity muestra el flow incorrecto o no muestra ninguno, inspecciona el resultado de `Adapty.GetFlow`. Si el SDK devolvió el flow esperado, consulta cómo diagnosticar [errores de visualización](#a-flow-doesnt-render) o [productos que faltan](#products-dont-load).
+
+## Un flow no carga \{#a-flow-doesnt-load\}
+
+Si [`Adapty.GetFlow`](unity-get-pb-paywalls#fetch-flowpaywall) falla, consulta el [código de error](unity-handle-errors). Para `NotActivated` en iOS o `AdaptyNotInitialized` en Android, espera a que Adapty termine la activación antes de solicitar el flow.
+
+Si el error es de placement o el flow no es el esperado, verifica el ID del placement, el estado de publicación y la audiencia.
+
+1. En **Placements** > **Flows**, copia el valor de la columna **Placement ID**. En tu app, pasa ese valor exacto como `placementId`. El ID distingue entre mayúsculas y minúsculas.
+2. En la [lista de flows](filter-flows), consulta el [estado](builder-save-publish#flow-status) de tu flow. No puedes asignar un **Draft** a un placement. Si el estado es **Unpublished changes**, los usuarios seguirán viendo la última versión publicada.
+
+   Para probar ediciones en un flow publicado, [publica una copia](builder-save-publish#save-a-flow-as-a-draft) y asígnala a un placement que solo solicite tu compilación de prueba. [Publica el original](builder-save-publish#publish-a-flow) cuando todas las ediciones estén listas para los usuarios.
+3. Para probar una audiencia específica, llama a `GetFlow`. El método [`GetFlowForDefaultAudience`](unity-get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) omite el targeting de audiencia. En el placement, verifica qué flow recibe la audiencia de mayor prioridad para tu perfil. Para probar un nuevo flow con tu equipo, [asígnalo a una audiencia de prueba](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch).
+
+Si el placement ejecuta una prueba A/B, `flow.VariationId` identifica la variante de tu perfil. La asignación de una [prueba A/B entre placements](ab-test-types#crossplacement-ab-test-limitations) tiene prioridad sobre los cambios de audiencia. Para probar un flow diferente, solicita un placement fuera de esa prueba.
+
+Si aún ves una versión anterior, asegúrate de que el dispositivo esté conectado. Llama a `Adapty.GetFlow` de nuevo con [`fetchPolicy`](unity-get-pb-paywalls#fetch-flowpaywall) establecido en `AdaptyPlacementFetchPolicy.Default`. Normalmente, el SDK solicita la versión más reciente al servidor. Si la solicitud falla, el SDK puede devolver una copia en caché. Para mostrar el resultado, crea una nueva vista a partir del flow devuelto.
+
+## Un flow no se renderiza \{#a-flow-doesnt-render\}
+
+Si `Adapty.GetFlow` tiene éxito, inspecciona `flow.HasViewConfiguration` (SDK 4.1 y versiones posteriores). Un valor `false` significa que el SDK no tiene ningún diseño que mostrar. Para un [paywall personalizado](unity-implement-paywalls-manually), proporciona la interfaz en tu app.
+
+Gestiona los errores de [`AdaptyUI.CreateFlowView`](unity-get-pb-paywalls#fetch-the-view-configuration) en su completion handler. Cuando el SDK crea la vista, registra un `IAdaptyFlowsEventsListener` con `Adapty.SetFlowsEventsListener` antes de llamar a [`view.Present`](unity-present-paywalls). Gestiona los errores de presentación en el completion handler de `view.Present`.
+
+<UnityFlowsRequireIos16 />
+
+El SDK informa los errores de renderizado y de tiempo de ejecución en [`FlowViewDidReceiveError`](unity-handling-events#rendering-and-runtime-errors). El código `JsException` significa que el JavaScript del flow lanzó una excepción. Si el flow se queda en blanco en iOS y no recibes ningún error, busca `event_didReceiveError` en los registros del dispositivo.
+
+Un error en la vista no cierra el flow automáticamente. Para saber cuándo aparece o desaparece el flow, compara el campo `view.Id` en los callbacks [`FlowViewDidAppear`](unity-handling-events#flow-appeared) y [`FlowViewDidDisappear`](unity-handling-events#flow-disappeared) con el ID de la vista que presentaste.
+
+Para decidir si descartar el flow, reproduce el error en un dispositivo de prueba. Si la pantalla queda en blanco o un botón deja de abrir la siguiente pantalla, llama a `view.Dismiss(null)` y muestra tu propio contenido. Para gestionar un error de descarte, pasa un completion handler en lugar de `null`.
+
+## Los productos no se cargan \{#products-dont-load\}
+
+Antes de mostrar el flow, registra un `IAdaptyFlowsEventsListener` con `Adapty.SetFlowsEventsListener`. Registra los errores de producto en [`FlowViewDidFailLoadingProducts`](unity-handling-events#product-loading-errors).
+
+El store puede devolver solo algunos productos sin mostrar ningún error. En el Adapty Dashboard, ve a **Products** y selecciona cada producto que falte.
+
+1. Si falta la pestaña del store, haz clic en **Add store** (**+** si hay otro store conectado). Selecciona el store y luego **Connect existing product**.
+2. Compara el [**Product ID**](create-product#create-product-and-connect-existing-store-products) de la pestaña del store con el ID en App Store Connect o Google Play Console. Para una suscripción de Google Play, compara también el **Base plan ID**. Si los IDs no coinciden, [vuelve a conectar el producto](edit-product) con los IDs del store.
+
+Si los IDs son correctos, verifica la disponibilidad del producto en el store.
+
+- En App Store Connect, [verifica la disponibilidad, precios y contratos](InvalidProductIdentifiers-unity).
+- En Google Play Console, [activa el plan base](android-products#create-a-base-plan) para una suscripción. Para un producto de compra única, activa una [opción de compra compatible con versiones anteriores](android-products#backwards-compatible-purchase-option-for-one-time-products).
+
+En Android, el SDK puede reintentar una solicitud de producto fallida hasta tres veces. Si los productos siguen sin aparecer tras corregir la configuración del store, vuelve a obtener el flow y crea una nueva vista.

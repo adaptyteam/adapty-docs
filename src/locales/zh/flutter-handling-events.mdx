@@ -27,26 +27,20 @@ AdaptyUI().setFlowsEventsObserver(this);
 
 ### 用户生成的事件 \{#user-generated-events\}
 
-#### 视图出现 \{#view-appeared\}
+#### 视图已出现 \{#view-appeared\}
 
-当流程或付费墙视图显示在屏幕上时，会调用此方法。
+当您的应用调用 [`view.present()`](flutter-present-paywalls#modal-presentation) 时，SDK 会在流程出现在应用上方后调用一次 `flowViewDidAppear`。在 iOS 上，当用户关闭应用内浏览器并返回到流程时，SDK 可能会再次调用它。
 
-:::note
-在 iOS 上，当用户点击付费墙内的[网页付费墙按钮](web-paywall#add-the-button-to-a-flow)，且网页付费墙在应用内浏览器中打开时，也会调用此方法。
-:::
+对于嵌入式流程，`flowViewDidAppear` 表示流程已加载到 widget 中。此时 widget 可能不在屏幕上。
 
 ```dart showLineNumbers title="Flutter"
 void flowViewDidAppear(AdaptyUIFlowView view) {
 }
 ```
 
-#### 视图消失 \{#view-disappeared\}
+#### 视图已消失 \{#view-disappeared\}
 
-当流程或付费墙视图从屏幕上关闭时，会调用此方法。
-
-:::note
-在 iOS 上，当从付费墙中的应用内浏览器打开的 [web 付费墙](web-paywall#add-the-button-to-a-flow) 从屏幕上消失时，也会触发此方法。
-:::
+对于使用 `view.present()` 展示的流程，当流程关闭时，SDK 会调用 `flowViewDidDisappear`。在 iOS 上，当应用内浏览器覆盖在流程上方打开时（例如显示[网页付费墙](web-paywall#add-the-button-to-a-flow)），该回调也可能触发。此时流程仍在后台保持打开状态。请勿仅凭此回调来释放视图或重新展示它。
 
 ```dart showLineNumbers title="Flutter"
 void flowViewDidDisappear(AdaptyUIFlowView view) {
@@ -55,7 +49,7 @@ void flowViewDidDisappear(AdaptyUIFlowView view) {
 
 #### 产品选择 \{#product-selection\}
 
-当用户点击某个产品，或流程中的 **Select product** 动作选中某个产品时，会触发此方法。对于流程默认选中的产品，不会触发此方法。在 iOS 上，`productId` 是产品 ID。在 Android 上，订阅的 ID 格式为 `basePlanId:productId`。
+当用户点击某个产品，或者流程中的 **Select product** 操作选择某个产品时，会触发此方法。对于流程默认选中的产品，不会触发此方法。在 iOS 上，`productId` 是产品 ID。在 Android 上，订阅的 ID 格式为 `basePlanId:productId`。
 
 ```dart showLineNumbers title="Flutter"
 void flowViewDidSelectProduct(AdaptyUIFlowView view, String productId) {
@@ -75,7 +69,7 @@ void flowViewDidSelectProduct(AdaptyUIFlowView view, String productId) {
 
 #### 开始购买 \{#started-purchase\}
 
-当用户发起购买流程时，将触发此方法：
+当用户发起购买流程时，将调用此方法：
 
 ```dart showLineNumbers title="Flutter"
 void flowViewDidStartPurchase(AdaptyUIFlowView view, AdaptyPaywallProduct product) {
@@ -98,7 +92,7 @@ void flowViewDidStartPurchase(AdaptyUIFlowView view, AdaptyPaywallProduct produc
 ```
 </Details>
 
-#### 购买完成 \{#finished-purchase\}
+#### 完成购买 \{#finished-purchase\}
 
 此方法为**必需**。当购买成功、用户取消购买或购买处于待处理状态时，系统会调用此方法：
 
@@ -229,7 +223,7 @@ void flowViewDidFailRestore(AdaptyUIFlowView view, AdaptyError error) {
 
 #### 产品加载错误 \{#product-loading-errors\}
 
-如果你在初始化时没有传入产品数组，AdaptyUI 会自动从服务器获取所需对象。如果该操作失败，AdaptyUI 会通过调用以下方法来上报错误：
+如果 SDK 无法为某个流程加载产品，`flowViewDidFailLoadingProducts` 将接收到相应错误。如需排查故障，请参阅[产品无法加载](flutter-troubleshoot-flows#products-dont-load)。
 
 ```dart showLineNumbers title="Flutter"
 void flowViewDidFailLoadingProducts(AdaptyUIFlowView view, AdaptyError error) {
@@ -238,18 +232,27 @@ void flowViewDidFailLoadingProducts(AdaptyUIFlowView view, AdaptyError error) {
 
 #### 视图错误 \{#view-errors\}
 
-此方法为**必填项**。它替代了 v3 的 `paywallViewDidFailRendering` 方法：界面渲染过程中发生的错误以及其他视图错误，都会通过调用此方法来上报。实现此方法后，关闭视图的逻辑由你来决定——我们建议在发生此类错误时关闭视图，这也是未设置观察者时 SDK 内置默认行为的处理方式：
+必需的 `flowViewDidReceiveError` 方法替代了 SDK 3 中的 `paywallViewDidFailRendering`。它接收渲染错误和运行时错误。示例使用 `package:flutter/foundation.dart` 中的 `debugPrint` 记录错误。
 
 ```dart showLineNumbers title="Flutter"
 void flowViewDidReceiveError(AdaptyUIFlowView view, AdaptyError error) {
-  // log the error and dismiss the broken view
-  view.dismiss().catchError((_) {});
+  debugPrint(error.toString());
 }
 ```
 
-对于使用 `AdaptyUIFlowPlatformView` 嵌入的流程，`view.dismiss()` 会失败，因此示例代码会捕获其错误。在 iOS 上，该方法还会接收嵌入式流程的加载错误。如需关闭嵌入式流程，请[移除其 widget](flutter-present-paywalls#embed-in-widget-hierarchy)。
+当你的应用调用 [`view.present()`](flutter-present-paywalls#modal-presentation) 时，流程会覆盖在当前屏幕上打开。在 `flowViewDidReceiveError` 中，你可以决定是否在发生错误后关闭流程。
 
-在正常情况下不应出现渲染错误，如果您遇到此类问题，请及时告知我们。
+举个例子，在 iOS 上，用户点击了一个设置为在应用内浏览器中打开 `mailto:` 链接的按钮。由于浏览器无法打开邮件链接，SDK 会将一个 `AdaptyError` 对象传递给 `flowViewDidReceiveError`。该对象的 `code` 属性包含错误码 `AdaptyErrorCode.unsupportedURLScheme`。示例处理程序会记录错误日志，而不调用 `view.dismiss()`，因此用户仍可点击同一屏幕上的其他按钮。
+
+如果未注册流程事件观察者，SDK 4.4.1 及更高版本在发生视图错误后会保持流程开启。更早的版本则会在这种情况下关闭流程。
+
+错误回调不会告诉你流程是否可见。要追踪已呈现的视图，请保存其 `view.id`，并在 [`flowViewDidAppear`](#view-appeared)、[`flowViewDidDisappear`](#view-disappeared) 和 `flowViewDidReceiveError` 中查找该 ID。在 iOS 上，应用内浏览器可能会隐藏流程而不关闭它。
+
+如果 iOS 上的[流程打开后显示空白页面](flutter-troubleshoot-flows#a-flow-opens-to-a-blank-screen)，即使回调从未触发，也请查看设备日志。若要关闭一个一直显示空白或不再响应点击的流程，请调用 `view.dismiss()`。
+
+如果[嵌入式流程无法加载](flutter-troubleshoot-flows#an-embedded-flow-doesnt-open)，请从 widget 树中移除 `AdaptyUIFlowPlatformView` 并显示你自己的内容。嵌入式视图不支持 `view.dismiss()`。
+
+在正常情况下，渲染错误不应出现，如果你遇到了此类问题，请告知我们。
 
 ### 分析事件 \{#analytics-events\}
 
@@ -392,7 +395,7 @@ void paywallViewDidStartPurchase(AdaptyUIPaywallView view, AdaptyPaywallProduct 
 ```
 </Details>
 
-#### 完成购买 \{#finished-purchase\}
+#### 购买完成 \{#finished-purchase\}
 
 当购买成功、用户取消购买或购买处于待处理状态时，将调用此方法：
 

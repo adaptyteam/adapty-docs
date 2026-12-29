@@ -16,9 +16,13 @@ Yeni kullanıcılara yine de başlangıç bakiyesi verebilirsiniz: hoş geldin b
 
 1. **Önce kullanıcıyı tanımlayın**: Bir bakiye tek bir profile aittir ve başka bir profile aktarılamaz; dolayısıyla kredileri yalnızca profilin bir müşteri kullanıcı kimliğine sahip olmasının ardından tanımlayın. Kullanıcıyı uygulamanızda SDK aracılığıyla (bkz. [Kullanıcıları tanımlama](ios-quickstart-identify)) veya arka ucunuzdan sunucu tarafı API'si aracılığıyla tanımlayın.
 
-    Burada yapılan en yaygın hata anonim bir profile grant işlemi uygulamaktır. Anonim profiller tek bir uygulama kurulumuna bağlıdır; bu nedenle kullanıcı uygulamayı yeniden yüklediğinde veya başka bir cihazda açtığında kredilerini kaybeder. Tam resmi görmek için [Bakiyeler, profiller ve cihazlar](virtual-currency-balance#balances-profiles-and-devices) bölümüne bakın.
+    Anonim bir profile hibe etmek buradaki en yaygın hatadır. Anonim profiller tek bir uygulama kurulumuna bağlıdır; bu nedenle kullanıcı uygulamayı yeniden yüklediğinde veya başka bir cihazda açtığında kredilerini kaybeder. Tam resim için [Bakiyeler, profiller ve cihazlar](virtual-currency-balance#balances-profiles-and-devices) bölümüne bakın.
 
-2. **Kredileri verin**: Pozitif bir `amount` değeriyle [Sanal para birimi işlemi oluştur](api-adapty/operations/createVirtualCurrencyTransaction) çağrısını yapın. Bu örnek 500 token verir:
+2. **Hibeyi hazırlayın**. Veritabanınızda bu müşteri kullanıcı kimliği ve para birimi için ilk hibeyi arayın. Hibe başarılıysa isteği atlayın. Hibe bekleme durumundaysa, yeniden denemeden önce [kullanıcının kredileri alıp almadığını kontrol edin](#grant-it-exactly-once).
+
+    Yeni bir hak kazanım için, isteğe bağlı `Idempotency-Key` başlığına bir UUID v4 oluşturun. [Create virtual currency transaction](api-adapty/operations/createVirtualCurrencyTransaction) çağrısını yapmadan önce, müşteri kullanıcı kimliği, anahtar, istek gövdesi ve istek zamanını içeren bekleyen bir kayıt oluşturun. İki eş zamanlı girişin aynı hak kazanımı tetiklemesini önlemek için, veritabanınızda müşteri kullanıcı kimliği ile başlangıç hak kazanımı kombinasyonunu benzersiz hale getirin.
+
+    Kullanıcının bakiyesine kredi eklemek için pozitif bir `amount` gönderin. Örnek, 500 token verir. Örnek API anahtarını, müşteri kullanıcı kimliğini, UUID'yi ve para birimi kodunu kendi değerlerinizle değiştirin.
 
     ```bash title="Grant an initial balance"
    curl -X POST https://api.adapty.io/api/v2/server-side-api/vc/transactions/ \
@@ -33,7 +37,7 @@ Yeni kullanıcılara yine de başlangıç bakiyesi verebilirsiniz: hoş geldin b
          }'
    ```
 
-   Yanıt, oluşturulan işlemi ve yeni bakiyeyi döndürür:
+HTTP 201, işlemi ve grant sonrasındaki bakiyeyi döndürür.
 
     ```json title="Response"
     {
@@ -60,16 +64,17 @@ Yeni kullanıcılara yine de başlangıç bakiyesi verebilirsiniz: hoş geldin b
 
    `operation` ve `feature` alanları isteğe bağlıdır. `operation: reward` ve `feature: welcome` ile verilen kredi, [işlem geçmişinde](api-adapty/operations/listVirtualCurrencyTransactions) kolayca tanınabilir ve satın alma kredilerinden ayırt edilebilir. Bkz. [İşlemleri etiketleme](virtual-currencies#label-transactions).
 
-3. **Veritabanınızda kaydı saklayın**: Bu kullanıcının başlangıç bakiyesini aldığını kaydedin; böylece tekrarlanan bir giriş veya yeniden denenen bir iş, bakiyenin iki kez verilmesini önler. Sonraki bölüm, bu kaydın neden gerekli olduğunu açıklamaktadır.
+3. **Sonucu kaydet**. HTTP 201 aldıktan sonra, bekleme kaydındaki `transaction_id` değerini yanıttan kaydedin ve yetkiyi tamamlandı olarak işaretleyin. Sonraki girişlerde tamamlanmış yetkileri atlayın.
 
 ## Tam olarak bir kez ver \{#grant-it-exactly-once\}
 
-Kullanıcının başlangıç bakiyesini alıp almadığına dair doğru kayıt kendi veritabanınızdır. Yeterli gibi görünen iki yaklaşım aslında yeterli değildir:
+0 bakiyesi, kullanıcının tüm hakkı harcamış olabileceği anlamına gelir. [Sanal para birimi bakiyelerini listele](api-adapty/operations/listVirtualCurrencyBalances) işlemi, kullanıcının başlangıç hakkı alıp almadığını söyleyemez. Kullanıcı kredileri harcadıktan sonra bile hak kaydını saklayın.
 
-- **`Idempotency-Key` tek bir çağrıyı korur, tek bir kullanıcıyı değil**: Aynı anahtarla bir isteği yeniden denemek, tekrar vermek yerine orijinal sonucu döndürür; bu nedenle zaman aşımından sonra tek bir çağrıyı güvenle yeniden deneyebilirsiniz. Adapty, her anahtarı profil başına en fazla bir saat boyunca hatırlar. Bu sürenin ardından aynı anahtar yeniden verir; dolayısıyla header, bir kullanıcının ilk bakiyesini daha önce alıp almadığını aylarca sonra söyleyemez. Her yeni verme işlemi için taze bir anahtar oluşturun.
-- **Bakiyeyi önce okumak hiçbir şeyi kanıtlamaz**: 0 bakiye, kullanıcıya hiç kredi verilmediği anlamına da gelebilir, ya da verilip hepsinin harcanmış olduğu anlamına da. [Sanal para birimi bakiyelerini listele](api-adapty/operations/listVirtualCurrencyBalances) bu ikisini birbirinden ayırt edemez.
+Zaman aşımı veya [HTTP 409 `idempotency_in_flight`](ss-409#idempotency_in_flight) hatasından sonra, kullanıcı kredileri zaten almış olabilir. Yeni bir anahtar veya süresi dolmuş bir anahtar, kredileri iki kez verebilir. Adapty, her uygulama, profil ve anahtar için başarılı bir sonucu saate kadar saklar.
 
-Kendi kaydınızı API'yi çağırmadan önce kontrol edin ve başarılı bir yanıttan sonra kaydı yazın.
+1. İlk istek `Idempotency-Key` içermiyorsa, 3. adıma geçin. HTTP 409 için `Retry-After` yanıt başlığındaki saniye kadar bekleyin.
+2. İlk istekten bu yana bir saat geçtiyse, 3. adıma geçin. Geçmediyse, orijinal anahtar, profil ve istek gövdesiyle yeniden deneyin. HTTP 201 alırsanız `transaction_id`'yi kaydedin, işlemi tamamlandı olarak işaretleyin ve durdurun. Adapty kaydedilmiş sonucu döndürürse bakiye bir daha değişmez.
+3. Yeniden denemeyi atladıysanız veya hâlâ sonuç yoksa, denemeleri durdurun. Profilin [işlem geçmişinde](api-adapty/operations/listVirtualCurrencyTransactions) zaman, para birimi, miktar ve etiketleri orijinal ödüllendirme isteğiyle karşılaştırın. İşlemi tanımlayabilirseniz `transaction_id`'yi kaydedin ve tamamlandı olarak işaretleyin. Emin değilseniz Adapty destek ekibiyle iletişime geçin ve talimat bekleyin.
 
 ## Mevcut kullanıcıları doldurma \{#backfill-existing-users\}
 

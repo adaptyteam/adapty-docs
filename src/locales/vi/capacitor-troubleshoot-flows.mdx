@@ -1,0 +1,49 @@
+---
+title: "Khắc phục sự cố flow trong Capacitor SDK"
+description: "Chẩn đoán các yêu cầu flow thất bại, xem lỗi trên iOS và Android, và sản phẩm bị thiếu trong Adapty Capacitor SDK."
+metadataTitle: "Khắc phục sự cố flow | Capacitor SDK | Tài liệu Adapty"
+---
+
+Khi ứng dụng Capacitor của bạn hiển thị sai flow hoặc không hiển thị flow nào, hãy kiểm tra kết quả của `adapty.getFlow`. Nếu SDK đã trả về đúng flow, xem cách chẩn đoán [lỗi hiển thị](#a-flow-doesnt-render) hoặc [sản phẩm bị thiếu](#products-dont-load).
+
+## Flow không tải được \{#a-flow-doesnt-load\}
+
+Nếu [`adapty.getFlow`](capacitor-get-pb-paywalls#fetch-flowpaywall) thất bại, hãy tra cứu [mã lỗi](capacitor-handle-errors). Với lỗi `notActivated` trên iOS hoặc `adaptyNotInitialized` trên Android, hãy chờ Adapty khởi tạo xong trước khi yêu cầu flow.
+
+Nếu gặp lỗi placement hoặc flow không như mong đợi, hãy kiểm tra lại ID placement, trạng thái xuất bản và đối tượng.
+
+1. Trong **Placements** > **Flows**, sao chép giá trị từ cột **Placement ID**. Trong ứng dụng của bạn, truyền chính xác giá trị đó làm `placementId`. ID này phân biệt chữ hoa chữ thường.
+2. Trong [danh sách Flows](filter-flows), kiểm tra [trạng thái](builder-save-publish#flow-status) của flow. Bạn không thể gán **Draft** cho một placement. Nếu trạng thái là **Unpublished changes**, người dùng vẫn thấy phiên bản đã xuất bản lần cuối.
+
+   Để kiểm tra các chỉnh sửa trên một flow đang chạy, hãy [xuất bản bản sao](builder-save-publish#save-a-flow-as-a-draft) và gán nó vào một placement chỉ có bản build thử nghiệm của bạn yêu cầu. [Xuất bản bản gốc](builder-save-publish#publish-a-flow) khi tất cả các chỉnh sửa đã sẵn sàng cho người dùng.
+3. Để kiểm tra một đối tượng cụ thể, hãy gọi `getFlow`. Phương thức [`getFlowForDefaultAudience`](capacitor-get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) bỏ qua việc nhắm mục tiêu đối tượng. Trong placement, hãy xác minh flow nào mà đối tượng có mức độ ưu tiên cao nhất cho hồ sơ người dùng của bạn nhận được. Để thử một flow mới với nhóm của bạn, hãy [gán nó vào một đối tượng thử nghiệm](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch).
+
+Nếu placement đang chạy một A/B test, `flow.variationId` xác định biến thể của hồ sơ người dùng. Phân công trong [A/B test đa placement](ab-test-types#crossplacement-ab-test-limitations) sẽ được ưu tiên hơn các thay đổi về đối tượng. Để kiểm tra một flow khác, hãy yêu cầu một placement nằm ngoài A/B test đó.
+
+Nếu bạn vẫn thấy phiên bản cũ hơn, hãy đảm bảo thiết bị đang kết nối mạng. Gọi lại `adapty.getFlow` với [`fetchPolicy`](capacitor-get-pb-paywalls#fetch-flowpaywall) được đặt thành `'reload_revalidating_cache_data'` (mặc định). SDK thường yêu cầu phiên bản mới nhất từ máy chủ. Nếu yêu cầu thất bại, SDK có thể trả về bản sao đã cache. Để hiển thị kết quả, hãy tạo một view mới từ flow được trả về.
+
+## Flow không hiển thị \{#a-flow-doesnt-render\}
+
+Nếu `adapty.getFlow` thành công, hãy kiểm tra `flow.hasViewConfiguration`. Giá trị `false` có nghĩa là SDK không có layout để hiển thị. Với [paywall tùy chỉnh](capacitor-implement-paywalls-manually), bạn cần tự cung cấp giao diện trong ứng dụng của mình.
+
+Hãy bắt lỗi từ [`createFlowView`](capacitor-get-pb-paywalls#fetch-the-view-configuration) trước khi hiển thị view. Nếu ứng dụng chạy trên iOS 15 với Capacitor SDK 4.4–4.6, `createFlowView` sẽ từ chối promise với lỗi `platformNotSupported`. Hãy bắt lỗi này và hiển thị nội dung của riêng bạn. Từ [SDK 4.7](migration-to-capacitor-sdk-47) trở đi, toàn bộ ứng dụng yêu cầu iOS 16 trở lên.
+
+Trước khi gọi [`view.present()`](capacitor-present-paywalls), hãy đăng ký [`onError`](capacitor-handling-events#event-handlers) và `onLoadingProductsFailed` cùng nhau. Await `view.setEventHandlers` và xử lý lỗi từ `view.present()` riêng biệt.
+
+Trình xử lý `onError` mặc định sẽ đóng flow lại. Để kiểm tra xem flow có còn hoạt động sau khi xảy ra lỗi hay không, hãy trả về `false` từ trình xử lý `onError` của bạn trong bản build thử nghiệm. Tái hiện lỗi và thử thực hiện hành động tiếp theo cần thiết. Nếu màn hình vẫn trống hoặc một nút không còn mở màn hình tiếp theo, hãy trả về `true` cho lỗi đó trong bản build phát hành để đóng flow.
+
+## Sản phẩm không tải được \{#products-dont-load\}
+
+Để ghi lại lỗi sản phẩm, hãy đăng ký [`onLoadingProductsFailed`](capacitor-handling-events#event-handlers) và `onError` trong một lần gọi `view.setEventHandlers` trước khi hiển thị flow. Nếu gọi lần thứ hai, các handler khác của bạn có thể bị reset. Trả về `true` từ `onLoadingProductsFailed` sẽ đóng view. Giá trị trả về không kiểm soát việc thử lại.
+
+Cửa hàng có thể chỉ trả về một số sản phẩm mà không có lỗi. Trong Adapty Dashboard, vào **Products** và chọn từng sản phẩm bị thiếu.
+
+1. Nếu thiếu tab của cửa hàng, nhấp **Add store** (**+** nếu đã có cửa hàng khác được kết nối). Chọn cửa hàng, sau đó chọn **Connect existing product**.
+2. So sánh [**Product ID**](create-product#create-product-and-connect-existing-store-products) trên tab của cửa hàng với ID trong App Store Connect hoặc Google Play Console. Với gói đăng ký Google Play, hãy so sánh thêm **Base plan ID**. Nếu các ID khác nhau, hãy [kết nối lại sản phẩm](edit-product) bằng ID từ cửa hàng.
+
+Nếu các ID đều đúng, hãy xác minh tính khả dụng của sản phẩm trong cửa hàng.
+
+- Trong App Store Connect, [xác minh tính khả dụng, giá cả và thỏa thuận](InvalidProductIdentifiers).
+- Trong Google Play Console, [kích hoạt base plan](android-products#create-a-base-plan) cho gói đăng ký. Với sản phẩm mua một lần, hãy kích hoạt [backwards compatible purchase option](android-products#backwards-compatible-purchase-option-for-one-time-products).
+
+Trên Android, SDK có thể thử lại yêu cầu sản phẩm thất bại tối đa ba lần. Nếu sản phẩm vẫn còn thiếu sau khi bạn đã sửa cài đặt cửa hàng, hãy fetch lại flow và tạo một view mới.

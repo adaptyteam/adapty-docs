@@ -25,9 +25,11 @@ Apple'a gönderdiği her mesaj için Adapty, abonelik başına UTC günü bazın
 | **Save rate** | **Saved users** sayısının, tam 24 saatin geçtiği giriş sayısına bölünmesi. |
 | **Saved revenue** | Adapty'nin mesaja atfettiği ödemeler; Apple komisyonunu düşmeden önce USD cinsinden. |
 
-Bir mesajı birden fazla [kitleye](retention-messaging-audiences) atarsanız, satır tüm kitlelerin sonuçlarını birleştirir. Mesajları karşılaştırırken her biri için kimin uygun olduğunu göz önünde bulundurun. Örneğin, ücretsiz deneme süresindeki aboneler, ücretli abonelerden farklı bir oranda yenileyebilir.
+Bir mesajı birden fazla [kitleye](retention-messaging-audiences) atarsanız, satır tüm kitlelerin sonuçlarını birleştirir. Mesajları karşılaştırırken her birine kimlerin dahil olduğunu göz önünde bulundurun. Örneğin, ücretsiz deneme sürecindeki aboneler, ücretli abonelerden farklı bir oranda yenileme yapabilir.
 
-Adil bir karşılaştırma için mesajların aynı kitleye sahip olması gerekir. Bir kitlenin aboneliklerini birden fazla mesaj arasında bölmek için bir [A/B testi](retention-messaging-ab-tests) çalıştırın. **Production** ortamında, kitlenin **A/B test results** sekmesi her varyant için mesaj metriklerini gösterir.
+Aynı abone grubu için mesajları karşılaştırmak istiyorsanız bir [A/B testi](retention-messaging-ab-tests) çalıştırın. Adapty, seçilen kitlede uygun abonelikleri varyantlar arasında böler. **Production** bölümünde, ilgili kitlenin **A/B test results** sekmesi her varyant için metrikleri gösterir.
+
+Adapty CLI'da [tüm ürünler genelinde varyantları karşılaştırmak](developer-cli-retention-messaging#compare-variants) için `adapty retention-messaging ab-tests results <test-id> --app <app-id>` komutunu `--store-product-id` olmadan çalıştırın. Tek bir abonelik ürününün sonuçlarını görmek için ise App Store ürün ID'sini `--store-product-id` parametresine girin.
 
 **Mesajlar** sayfasındaki satırlar, bir test sırasında gönderilen yanıtları da içerdiğinden, toplamları test sonuçlarından farklı olabilir. Adapty, aynı UTC günü içinde bir abonelik için Apple'a iki farklı mesaj gönderirse, her mesaj kendi **Shown** kaydını alır. Aboneliğin varyantı ise her iki mesaj için tek bir **Shown** kaydı alır.
 
@@ -38,6 +40,33 @@ Adapty'nin Pazartesi günü 09:00 ve 16:00 UTC'de Apple'a aynı abonelik için a
 Ücretsiz dönem başlatmak veya bir teklifi kabul etmek ödeme sayılmaz. Ücretsiz deneme sürecindeki bir abonelik, abone ödeme yaptıktan sonra retained olarak sayılabilir. Adapty iade edilen ödemeleri hariç tutar.
 
 Birden fazla mesaj aynı ödeme için uygunsa, Adapty ödemeyi Apple'a gönderilen en son uygun mesaja bağlar. Adapty, iptal veya sona erme durumunda o kayıt için gelir eklemeyi durdurur. Aile Paylaşımı ödemeleri **Retained users** için uygun sayılabilir. Adapty bu ödemeleri **Saved revenue** dışında tutar.
+
+## Ürüne, ülkeye ve güne göre sonuçlar \{#results-by-product-country-and-day\}
+
+Ürüne, ülkeye veya güne göre mesaj metriklerini görmek için Adapty CLI ile bir [mesaj raporu](developer-cli-retention-messaging#export-a-message-report) dışa aktarın. Ayrıca [retention-messaging skill](retention-messaging-skill) ile bir AI ajanına ya da [Adapty MCP sunucusuna](adapty-mcp) bağladığınız bir AI asistanına da sorabilirsiniz.
+
+Rapor, girişleri kontrol paneliyle aynı kurallara göre sayar. Aynı ortam, dönem ve mesajlar için rapor satırlarındaki sayılar ve gelir, kontrol paneli toplamlarıyla örtüşür. İkisini aynı anda okuyun ve CSV ya da JSON raporundaki yuvarlanmamış geliri toplayın.
+
+Rapor, her **Shown** girişini bir güne, bir ürüne ve bir ülkeye atar:
+
+- **Day**: Adapty'nin mesajı Apple'a gönderdiği UTC günü.
+- **Product**: Apple mesajı istediğinde abonenin sahip olduğu abonelik ürünü. Abone planını değiştirirse ve Apple aynı gün tekrar mesaj isterse, kayıt yeni plan için sayılır. Sonraki bir iptal ürünü değiştirmez.
+- **Country**: Aboneliğin satın alımlarından ve olaylarından alınan ülke bilgisi ya da `Unknown`.
+
+Rapor, talep ettiğinizde Adapty'nin sahip olduğu sonuçları kullanır. [Bekleyen bir giriş](#the-numbers-dont-add-up) daha sonra elde tutulan veya kaybedilen olarak değerlendirilebilir; bu nedenle aynı günler için yeni bir rapor farklı sayılar gösterebilir.
+
+Sandbox ortamında sonuçlar eksik olabilir, çünkü Adapty analitik için yalnızca üretim (production) işlemlerini içe aktarır. Sonucu olmayan bir giriş beklemede olarak sayılır ve ülkesi `Unknown` olabilir.
+
+### Adapty ülkeyi nasıl belirler \{#how-adapty-determines-the-country\}
+
+Rapordaki ülke bilgisi, abonenin satın alma geçmişinden veya abonelik olaylarından gelir.
+
+1. **En son satın alma**: Adapty, o günün son yanıtında veya öncesinde gerçekleşen aboneliğin en son App Store satın almasını ya da deneme süresinin başlangıcını alır. Raporu talep ettiğiniz günden itibaren 12 ay geriye bakar. Adapty, söz konusu satın almanın ülkesini atar; satın almanın ülkesi yoksa `Unknown` değerini kullanır.
+2. **Abonelik olayı**: Yalnızca abonelikte böyle bir satın alma veya deneme başlangıcı yoksa, Adapty ülke bilgisi içeren [abonelik olaylarına](#how-adapty-decides-the-outcome) bakar. Bir olay, dönemin ilk gününde veya sonrasında gerçekleştiyse ya da Adapty tarafından o tarihte veya sonrasında kaydedildiyse sayılır.
+
+   Adapty, o gün son yanıttan sonraki veya aynı anda gerçekleşen ilk böyle olayı alır. Eğer bunların hepsi yanıttan önce gerçekleştiyse, Adapty en son olanı alır. Hiçbir olay sayılmazsa, Adapty `Unknown` atar.
+
+Abone App Store hesabının ülkesini değiştirdiyse ülke bilgisi hatalı olabilir. Rapor bir olay kullandığında, ülke aynı zamanda seçtiğiniz dönemin ilk gününe de bağlı olabilir.
 
 ## Sorun Giderme \{#troubleshooting\}
 
@@ -53,6 +82,6 @@ Her **Shown** (Gösterilen) girdisi için Adapty, o mesaj, abonelik ve UTC gün�
 
 Adapty, bir iptal kaydı olmaksızın 24 saat geçtikten sonra bir girişi **Kaydedilen kullanıcılar** olarak sayabilir. Abone, bir sonraki fatura tarihine kadar ödeme yapmayabilir. 24 saatlik pencereden sonra ancak o ödeme gerçekleşmeden önce iptal ederlerse, Adapty ilgili girişi hem kaydedilmiş hem de churned olarak sayar.
 
-### Varsayılan mesajın Gösterilme sayısı beklenenden düşük \{#a-default-message-has-a-lower-shown-count-than-expected\}
+### Varsayılan mesajın Shown sayısı beklenenden düşük \{#a-default-message-has-a-lower-shown-count-than-expected\}
 
-Adapty, bir ürün için canlı varsayılanı kullanmadan önce [kitleleri öncelik sırasına göre kontrol eder](retention-messaging-audiences#how-adapty-selects-a-message). Adapty, söz konusu abonelik için Apple'a bir promosyon veya gerçek zamanlı metin mesajı gönderirse, bu yanıt yalnızca o mesajın **Shown** sayısına eklenir.
+Adapty, ürünün varsayılan mesajını değerlendirmeden önce [kitleleri öncelik sırasına göre kontrol eder](retention-messaging-audiences#how-adapty-selects-a-message). Adapty, Apple'a 'promo' veya 'realtime text' türünde bir mesaj gönderirse, yalnızca o mesaj için yanıtta bir **Shown** kaydı oluşturulur.

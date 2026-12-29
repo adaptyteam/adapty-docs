@@ -14,16 +14,20 @@ write, localize, and test messages in the dashboard without adding an SDK call o
 
 Each App Store subscription can have one enabled **default** message per environment. Adapty sends
 Apple the live default if it finds no eligible audience for the subscriber and product. A **promo** offers a discount or a plan switch, with no image or bullet points.
-A **realtime text** message addresses selected subscribers without an offer. Like a default message,
-it can have an image and up to 5 bullet points. Docs say "realtime text message", never "a realtime text":
-on its own, "a text" reads as an SMS. Adapty selects promo and realtime text messages from the ordered
-audience list for their environment.
-Customers create and edit realtime text messages in the new dashboard. The legacy dashboard lists them and
-offers activation or deactivation according to their state. The Developer API and CLI exclude realtime text messages.
+A message of type 'realtime text' addresses selected subscribers without an offer. Like a default message,
+it can have an image and up to 5 bullet points. In prose, put the noun first, as in "a message of type
+'promo' or 'realtime text'". This keeps readers from mistaking the message for an SMS. Keep the dashboard
+label **Realtime text** and the CLI value `realtime`. Adapty selects these messages and promos from the
+ordered audience list for their environment.
+With audience targeting enabled, the new dashboard, Developer API, CLI 0.58.0 and MCP tools can
+create, edit and list messages of type 'realtime text' (release notes and backend, 2026-12-28). The legacy
+dashboard lists them and offers activation or deactivation according to their state. The message
+report includes their metrics.
 Sandbox and production have separate messages, audience lists, and endpoint configuration in Apple.
 An audience can run an A/B test of its message against up to 3 other variants: other messages or
 **Without this audience**. For that variant, Adapty skips the audience and can still send a message from a
-later audience or the product's live default. Tests are made, started and stopped in the new dashboard only.
+later audience or the product's live default. Apps with audience A/B tests enabled can manage tests
+in the new dashboard, the Developer API, the CLI and the MCP tools.
 
 ## Surfaces
 
@@ -32,7 +36,7 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 
 | Page | Status | Read docs opens | Articles here | Also documented in | Shots |
 |---|---|---|---|---|---|
-| Retention Messaging > Messages | released | `retention-messaging` | retention-messaging, retention-messaging-analytics, retention-messaging-audiences, retention-messaging-create (+1) | — | 7 |
+| Retention Messaging > Messages | released | `retention-messaging` | retention-messaging, retention-messaging-analytics, retention-messaging-audiences, retention-messaging-create (+1) | agent-tooling | 7 |
 | Retention Messaging > Audiences | released | `retention-messaging` | retention-messaging, retention-messaging-audiences | — | 6 |
 | Retention Messaging > Messages > new | released | `retention-messaging` | retention-messaging, retention-messaging-create | — | 6 |
 | App settings > App Store | released | `ios-settings` | retention-messaging-setup | agent-tooling, app-and-account-settings, apple-platform, getting-started (+4) | 10 |
@@ -91,13 +95,13 @@ The dashboard links into this zone's articles 7 times.
   review. Apple reviews new or changed content per locale. The previous approved version stays
   available during review. An enabled message can serve once English (U.S.) and its required assets
   are approved. A locale with no approved translation falls back to English (U.S.).
-- **Title position** (dashboard, 2026-12-08; realtime text by product decision, 2026-12-10). For a default
-  or realtime text message with an image, authors can select **Place the image below the title** during
-  creation. The control is disabled on an existing message. If the message had no image at creation, a
+- **Title position** (dashboard, 2026-12-08; realtime text by product decision, 2026-12-10). When authors create
+  a message of type 'default' or 'realtime text' with an image, they can select **Place the image below the title**.
+  The control is disabled on an existing message. If the message had no image at creation, a
   later image appears above the title. Promo messages use no image.
 - **Bullet points** (dashboard code and release QA notes, 2026-11-09; realtime text by product decision,
-  2026-12-10): Default and realtime text messages, with or without an image; promo messages have none;
-  up to 5; each needs an icon (PNG, exactly 1024 × 1024 px, no transparency, 10 MB cap), text up to 66
+  2026-12-10). Messages of type 'default' or 'realtime text' support up to 5 bullet points, with or without an image.
+  Promo messages have none. Each bullet needs an icon (PNG, exactly 1024 × 1024 px, no transparency, 10 MB cap), text up to 66
   characters, optional alt text up to 150 (empty → a default is sent). Icons are shared across locales and only
   the text is translated; alt text is not localized. A locale with any text must fill every bullet point, and an
   over-long or empty bullet cell blocks **Send to review**. Bullet points can't be reordered. Icons count toward the message state as the image does: before the first
@@ -108,7 +112,7 @@ The dashboard links into this zone's articles 7 times.
 - **Locales with an empty title and body are dropped on submit**, silently (dashboard code, 2026-10-28).
 - **Activation** (backend and status tests, 2026-12-08). Activation reuses approved content.
   An enabled message can be deactivated during review. A repeated request for its current activation
-  setting makes no change. For a promo or realtime text message, the subscriber and product must also qualify
+  setting makes no change. For a message of type 'promo' or 'realtime text', the subscriber and product must also qualify
   for an audience to which the customer assigned the message.
 - **Analytics** (backend metrics query and release QA, checked 2026-12-08). The table has six
   columns: **Shown**, **Retained users**, **Saved users**, **Retention rate**, **Save rate**, and
@@ -130,10 +134,22 @@ The dashboard links into this zone's articles 7 times.
   Developer API) counts message responses from the last 12 months, UTC days. The Overview's **Message** filter counts one message in the cards and only marks its
   row in the table. Documented in `retention-messaging-analytics`, `developer-cli-retention-messaging`
   and `retention-messaging-skill`.
+- **The message report** (feature spec, 2026-12-16 and CLI 0.58.0 release notes, 2026-12-28).
+  The report is available in the CLI and MCP tools. The counting rules below have not been
+  checked against a live report.
+  The report shows metrics by any combination of message, product, country, and day. It uses the same
+  counting rules and six-month limit as the Overview and never asks Apple for review results.
+  The product comes from the last response of the UTC day. For the country, the latest qualifying purchase
+  or trial start takes precedence. If that record has no country, the entry counts as `Unknown`.
+  Only if there is no qualifying record does Adapty use subscription events. See `retention-messaging-analytics`,
+  *Results by product, country, and day*, for the time windows and event order.
+  Report rates have up to two decimal places and are empty with a zero divisor. The message list uses
+  one decimal and `0.0`. Sandbox outcomes can be missing because Adapty imports only production transactions
+  for analytics. `developer-cli-retention-messaging`, *Export a message report*, covers flags, columns, and limits.
 - **Audiences** (dashboard and backend code, and dashboard checks on mocked data, 2026-12-08). One
-  ordered list per app and environment, under **Retention Messaging** > **Audiences**. An audience is a
-  name, segments ("any of"; none = **Everyone**) and one promo or realtime text message; a default can't be in an
-  audience. Adapty checks audiences in priority order. It skips paused audiences, messages it cannot
+  ordered list per app and environment, under **Retention Messaging** > **Audiences**. Each audience has a
+  name, segments (any one suffices, none means **Everyone**), and a message of type 'promo' or 'realtime text'.
+  A default message cannot belong to an audience. Adapty checks audiences in priority order. It skips paused audiences, messages it cannot
   use for the subscription, and audiences whose segments exclude the subscriber. **Everyone** requires
   no segment check. If Adapty cannot sign an offer, it checks the next audience. If it reaches the
   end of the list, it checks the product's live default. The Fallback row lists products already associated
@@ -145,39 +161,47 @@ The dashboard links into this zone's articles 7 times.
   are saved for the whole list with **Save order**; a concurrent change elsewhere is refused with a
   reload message. At most 30 user-created audiences per environment; the Everyone audiences Adapty adds
   itself don't count. For **Never reached** and **Partly reached**, count the products covered
-  collectively by earlier live **Everyone** audiences with live messages. Filters on app version,
-  device, OS version or platform use the profile's last known Apple device data. The dashboard shows
-  a warning for these filters. Templates **In free trial**, **Paying subscribers**, **New in the last
-  N days** (N 1–365, default 7) become segments of the app on save.
+  collectively by earlier live **Everyone** audiences with live messages. These warnings ignore
+  A/B test variants. The Developer API returns `never_reached` and `partly_reached` for product
+  coverage, `skipped` for a message that isn't live, and `last_known_fields` for a segment that
+  reads app version, device, OS, platform or intent index from the profile (backend tests, 2026-12-28).
+  Templates **In free trial**, **Paying subscribers** and **New in the last N days** (N 1–365,
+  default 7) create segments. Adapty reuses a segment only if its title and filters are identical
+  to the template's (backend tests, 2026-12-28).
 - **Segments an audience can't use** (backend code, 2026-12-08): filters on subscription product,
   subscription expiration date (fixed or relative), paid access level, or any virtual currency balance.
   The **Who** list hides them; the backend refuses them; a segment in use can't be deleted or given one
   of those filters, through the dashboard and `adapty segments update` alike. Documented in
   `retention-messaging-audiences`, `segments` and `developer-cli-placements`.
-- **Existing promos and product selection** (backend and CLI, 2026-12-08). When Adapty initializes
-  the lists, every enabled promo or plan switch gets an **Everyone** audience. Message creation or
-  activation can initialize both lists. Before then, promo product suggestions can still report
-  `used` or `no_default_message` and the old product-conflict checks apply. With audiences, multiple
-  promos can use the same App Store subscription without a default. An enabled default still reserves
-  its subscriptions. A promo must use the same incentive type for all its products.
-  A CLI-created promo, or an activated promo with no assigned audiences, gets an Everyone audience
-  at the bottom. A paused audience still counts as assigned.
-- **Show to** (dashboard and release testing, 2026-12-08): **Everyone** (default) and
-  **Some subscribers** create an audience named after the new promo or realtime text message on submission.
+- **Existing promos and product selection** (backend and CLI 0.58.0, 2026-12-28).
+  A message or audience change can initialize both environment lists, even if Adapty rejects
+  the change. Each enabled promo or plan switch gets an **Everyone** audience in its environment.
+  With audience targeting off, promo product suggestions can report `used` or `no_default_message`.
+  With targeting on, multiple promos can cover one App Store subscription without a default,
+  even before the first list change. An enabled default still reserves its subscriptions.
+  A promo must have the same incentive type for all its products.
+  With audiences enabled, omitting `show_to` on a new message of type 'promo' or 'realtime text' adds an automatic
+  **Everyone** audience last (Developer API and CLI 0.58.0, 2026-12-28). Explicit `everyone` and `some`
+  require the current list version and count toward the limit. `nobody` creates no audience.
+  Activating an unassigned promo adds an automatic **Everyone** audience, even after `nobody`.
+  A paused assignment counts. Activation creates no audience for a message of type 'realtime text'.
+- **Show to** (dashboard and release testing, 2026-12-08). For a new message of type 'promo' or 'realtime text',
+  **Everyone** (the initial selection) and **Some subscribers** create an audience with the message's name on submission.
   **Nobody yet** creates only the message. The edit page of a saved message lists its audiences; the
   **Messages** table has an **Audiences** column (links, **Fallback**, **Not used in any audience**).
 - **Audience actions** (dashboard code, 2026-12-21): the audience's page and row menu say **Pause audience**
   and **Set audience live**, each behind a confirmation. Deleting an audience deletes its draft A/B
   test (backend code, 2026-12-21).
-- **A/B tests** (dashboard and backend code, 2026-12-21). One test per audience at a time (Draft or Live);
+- **A/B tests** (dashboard and backend code, 2026-12-21). A message can belong to several audiences. Each
+  test splits eligible subscriptions in the selected audience. Each audience can have one Draft or Live test at a time.
   **Retention Messaging** > **A/B tests** lists all the environment's tests, with an optional **Status**
   filter; a test's row menu holds **Edit** and **Start A/B test** for a Draft and **Stop A/B test** for a Live
   test, and **New A/B test** is on this page only. The audience's **Messages** tab shows the test's variants
   and weights read-only. On the **Messages** page, the **Audiences** cell shows an A/B test icon per Draft or
-  Live test (tooltip "In A/B test «name»", click opens the test's audience). A test has 2–4 variants: A is the audience's message,
-  which must be Live to save the draft, and never changes; the others are Live promo
-  or realtime text messages of the environment (no defaults, each message once) or at most one
-  **Without this audience**, which sends the subscriber on to the next audience or the product's default.
+  Live test (tooltip "In A/B test «name»", click opens the test's audience). A test has 2–4 variants. Variant A is the
+  audience's message, which must be Live to save the draft and stays fixed. Other variants can include Live messages
+  of type 'promo' or 'realtime text' from the same environment (no defaults, each message once) or at most one
+  **Without this audience**, which sends the subscriber on to the next audience or the product's default message.
   Weights are whole percents summing to 100, 0% allowed; adding or removing a variant resets the even split
   (34/33/33); they lock at Start. **Edit** opens the whole Draft editor (name, variants, weights,
   **Delete**). **Start A/B test** (disabled with the reasons in its hover hint) needs every message variant Live, the same languages in each, each
@@ -199,10 +223,14 @@ The dashboard links into this zone's articles 7 times.
   highest P2BB across all products, whatever the **Product** filter; the first variant in a tie; A when no
   variant has a P2BB): a message winner becomes the audience's message at once with no Apple review, **Without this audience**
   pauses the audience and keeps its message, a paused audience stays paused. Stop is final; results keep maturing.
-  The Developer API, CLI and MCP have no commands for retention message tests: their A/B test commands cover
-  paywall and flow tests only. Documented in `retention-messaging-ab-tests`,
-  with pointers from `retention-messaging-audiences`, `retention-messaging-analytics` and
-  `developer-cli-retention-messaging`.
+  The Developer API, CLI 0.58.0 and MCP tools support audience tests (release notes and backend,
+  2026-12-28). The CLI groups them under `retention-messaging ab-tests`. Top-level `ab-tests`
+  covers paywalls and flows. During a live test the API still accepts an audience title change.
+  Even `messages list --status ready` can include a message with an edit under review.
+  Before starting a test, inspect `pending_changes` in `messages get` for every variant message.
+  At 12 months after the start, the test list omits the leader. Test details and results still
+  report the leader for the first 12 months, if any. Documented in `retention-messaging-ab-tests`,
+  `retention-messaging-audiences`, `retention-messaging-analytics` and `developer-cli-retention-messaging`.
 
 ## What we document, what we don't
 
@@ -228,7 +256,7 @@ Delta from `scope.md` only.
 |---|---|---|---|---|
 | retention-messaging | entry | — | 2 | tutorial |
 | retention-messaging-ab-tests | — | — | 14 | tutorial |
-| retention-messaging-analytics | — | — | 6 | tutorial |
+| retention-messaging-analytics | — | — | 8 | tutorial |
 | retention-messaging-audiences | — | — | 9 | tutorial |
 | retention-messaging-create | — | — | 11 | tutorial |
 | retention-messaging-setup | — | — | 7 | tutorial |

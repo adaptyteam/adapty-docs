@@ -25,9 +25,11 @@ Pour chaque message envoyé à Apple, Adapty comptabilise une entrée **Shown** 
 | **Save rate** | **Saved users** divisé par le nombre d'entrées pour lesquelles les 24 heures complètes se sont écoulées. |
 | **Saved revenue** | Paiements qu'Adapty attribue au message, en USD avant déduction de la commission Apple. |
 
-Si vous assignez un message à plusieurs [audiences](retention-messaging-audiences), la ligne regroupe les résultats de toutes celles-ci. Lorsque vous comparez des messages, tenez compte du profil des utilisateurs éligibles à chacun. Par exemple, les abonnés en période d'essai gratuit peuvent renouveler à un taux différent de celui des abonnés payants.
+Si vous assignez un message à plusieurs [audiences](retention-messaging-audiences), la ligne regroupe les résultats pour toutes ces audiences. Lorsque vous comparez des messages, tenez compte de qui était éligible pour chacun. Par exemple, les abonnés en période d'essai gratuit peuvent renouveler à un taux différent de celui des abonnés payants.
 
-Pour une comparaison équitable, les messages doivent cibler la même audience. Pour répartir les abonnements d'une audience entre plusieurs messages, lancez un [test A/B](retention-messaging-ab-tests). En **Production**, l'onglet **A/B test results** de l'audience affiche les métriques de message pour chaque variante.
+Pour comparer des messages auprès du même groupe d'abonnés, lancez un [test A/B](retention-messaging-ab-tests). Adapty répartit les abonnements éligibles de l'audience sélectionnée entre les variantes. Dans **Production**, l'onglet **A/B test results** de cette audience affiche les métriques pour chaque variante.
+
+Pour [comparer les variantes sur tous les produits dans Adapty CLI](developer-cli-retention-messaging#compare-variants), exécutez `adapty retention-messaging ab-tests results <test-id> --app <app-id>` sans `--store-product-id`. Pour voir les résultats d'un seul produit d'abonnement, passez son ID de produit App Store dans `--store-product-id`.
 
 Les lignes de la page **Messages** incluent également les réponses envoyées lors d'un test, ce qui explique que leurs totaux peuvent différer des résultats du test. Si Adapty envoie deux messages différents à Apple pour un même abonnement le même jour UTC, chaque message reçoit sa propre entrée **Shown**. La variante de l'abonnement reçoit une seule entrée **Shown** pour ces deux messages.
 
@@ -38,6 +40,33 @@ Supposons qu'Adapty envoie à Apple le même message pour un abonnement à 09h00
 Le démarrage d'une période gratuite ou l'acceptation d'une offre ne compte pas comme un paiement. Un abonnement en période d'essai gratuit peut être considéré comme retenu une fois que l'abonné paie. Adapty exclut les paiements remboursés.
 
 Si plusieurs messages sont éligibles pour un même paiement, Adapty attribue ce paiement au message éligible le plus récent qu'il a envoyé à Apple avant le débit. Adapty cesse d'ajouter des revenus pour cette entrée à l'annulation ou à l'expiration. Les paiements liés au partage familial peuvent être éligibles pour les **Retained users**. Adapty exclut ces paiements des **Saved revenue**.
+
+## Résultats par produit, pays et jour \{#results-by-product-country-and-day\}
+
+Pour consulter les métriques de messages par produit, pays ou jour, exportez un [rapport de messages](developer-cli-retention-messaging#export-a-message-report) avec l'Adapty CLI. Vous pouvez aussi interroger un agent IA avec le [skill retention-messaging](retention-messaging-skill), ou un assistant IA que vous connectez au [serveur Adapty MCP](adapty-mcp).
+
+Le rapport comptabilise les entrées selon les mêmes règles que le tableau de bord. Pour le même environnement, la même période et les mêmes messages, les chiffres et les revenus des lignes du rapport correspondent aux totaux du tableau de bord. Consultez-les en parallèle et additionnez les revenus non arrondis depuis le rapport CSV ou JSON.
+
+Le rapport associe chaque entrée **Shown** à un jour, un produit et un pays :
+
+- **Day** : Le jour UTC auquel Adapty a envoyé le message à Apple.
+- **Product** : Le produit d'abonnement que l'abonné avait lorsqu'Apple a demandé le message. Si l'abonné change de formule et qu'Apple redemande le message le même jour, l'entrée est comptabilisée pour la nouvelle formule. Une annulation ultérieure ne modifie pas le produit.
+- **Country** : Le pays issu des achats et événements de l'abonnement, ou `Unknown`.
+
+Le rapport utilise les résultats qu'Adapty obtient au moment où vous le demandez. Une [entrée en attente](#the-numbers-dont-add-up) peut devenir retenue ou résiliée plus tard, ce qui fait qu'un nouveau rapport pour les mêmes jours peut afficher des chiffres différents.
+
+En sandbox, les résultats peuvent être absents, car Adapty n'importe que les transactions de production pour l'analytique. Une entrée sans résultat est comptée comme en attente, et son pays peut être `Unknown`.
+
+### Comment Adapty détermine le pays \{#how-adapty-determines-the-country\}
+
+Le pays indiqué dans le rapport provient de l'historique d'achats ou des événements d'abonnement de l'abonné.
+
+1. **Dernier achat** : Adapty prend le dernier achat App Store ou le début d'essai de l'abonnement survenu au plus tard le dernier jour de la période concernée. Il remonte jusqu'à 12 mois avant la date de la demande de rapport. Adapty attribue le pays de cet achat, ou `Unknown` si l'achat ne comporte pas de pays.
+2. **Événement d'abonnement** : Uniquement si l'abonnement ne comporte aucun achat ni début d'essai de ce type, Adapty examine les [événements d'abonnement](#how-adapty-decides-the-outcome) associés à un pays. Un événement est pris en compte s'il s'est produit à partir du premier jour de la période, ou si Adapty l'a enregistré à cette date ou ultérieurement.
+
+   Adapty prend le premier événement de ce type survenant à partir de la dernière réponse de la journée. Si tous ces événements se sont produits avant la réponse, Adapty prend le plus récent. Si aucun événement n'est comptabilisé, Adapty attribue `Unknown`.
+
+Le pays peut être incorrect si l'abonné a modifié le pays de son compte App Store. Lorsque le rapport utilise un événement, le pays peut également dépendre du premier jour de la période sélectionnée.
 
 ## Dépannage \{#troubleshooting\}
 
@@ -53,6 +82,6 @@ Pour chaque entrée **Shown**, Adapty examine les événements d'abonnement surv
 
 Adapty peut comptabiliser une entrée dans les **Saved users** après 24 heures sans annulation enregistrée. L'abonné n'est peut-être pas encore facturé avant la prochaine date de facturation. S'il annule après cette fenêtre de 24 heures mais avant ce paiement, Adapty comptabilise l'entrée à la fois comme sauvegardée et désabonnée.
 
-### Un message par défaut a un nombre d'affichages inférieur aux attentes \{#a-default-message-has-a-lower-shown-count-than-expected\}
+### Le compteur « Shown » d'un message par défaut est inférieur à ce qui était attendu \{#a-default-message-has-a-lower-shown-count-than-expected\}
 
-Adapty vérifie les [audiences par ordre de priorité](retention-messaging-audiences#how-adapty-selects-a-message) avant d'utiliser le message par défaut actif pour un produit. Si Adapty envoie à Apple un message promotionnel ou en temps réel pour cet abonnement, la réponse est comptabilisée dans **Shown** uniquement pour ce message.
+Adapty vérifie les [audiences dans l'ordre de priorité](retention-messaging-audiences#how-adapty-selects-a-message) avant de prendre en compte le message par défaut du produit. Si Adapty envoie à Apple un message de type « promo » ou « realtime text », seul ce message reçoit une entrée **Shown** pour la réponse.

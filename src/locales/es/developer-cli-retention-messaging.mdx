@@ -1,70 +1,81 @@
 ---
-title: "Gestionar los mensajes de retención desde la CLI"
-description: "Configura los mensajes de retención de Apple desde el terminal con la CLI de Adapty: conecta la URL en tiempo real, ejecuta el test de rendimiento, crea, modifica, activa y desactiva mensajes de retención, y consulta sus métricas."
+title: "Gestionar mensajes de retención desde la CLI"
+description: "Configura los mensajes de retención de Apple con la CLI de Adapty. Crea mensajes, segmenta suscriptores, ejecuta pruebas A/B de audiencia y exporta informes de mensajes."
 metadataTitle: "Mensajes de retención en la CLI para desarrolladores | Documentación de Adapty"
 ---
 
-Usa `adapty retention-messaging` para configurar [Apple Retention Messaging](retention-messaging) para tu app. Puedes configurar dónde Apple solicita mensajes, ejecutar la prueba de rendimiento, crear y actualizar mensajes predeterminados y promocionales, y leer sus métricas.
+Con `adapty retention-messaging`, puedes [configurar Apple Retention Messaging](retention-messaging) y gestionar lo que ven los suscriptores en la pantalla **Cancel Subscription** de iOS. Puedes conectar la URL en tiempo real, ejecutar la prueba sandbox de Apple sobre el tiempo de respuesta de Adapty, y gestionar mensajes de tipo `default`, `promo` o `realtime` ('texto en tiempo real').
 
-Las siguientes funciones solo están disponibles en el Adapty Dashboard:
+Para mostrar diferentes mensajes a diferentes suscriptores, [crea audiencias y establece su prioridad](#manage-audiences). Para comparar mensajes, selecciona una audiencia y [ejecuta una prueba A/B](#run-an-ab-test-for-an-audience). Para comparar las tasas de retención y cancelación entre mensajes, [consulta las métricas de los mensajes](#list-and-read-messages) o [exporta un informe](#export-a-message-report) por producto, país o día.
 
-- [Mensajes de texto en tiempo real](retention-messaging-create)
-- [Configuración de audiencias](retention-messaging-audiences) que controla qué suscriptores pueden ver un mensaje
-- [Pruebas A/B para mensajes de retención](retention-messaging-ab-tests)
+Para crear mensajes de tipo `realtime`, dirigirte a audiencias o ejecutar pruebas A/B de audiencias, necesitas la versión 0.58.0 o posterior de la CLI. Para ver tu versión, ejecuta `adapty --version`.
+
+Para gestionar mensajes, audiencias y pruebas desde un chat, pide a tu asistente que llame a las [herramientas MCP de Adapty](#work-from-an-ai-assistant).
 
 ## Antes de empezar \{#before-you-start\}
 
-El tema `retention-messaging` usa la misma instalación e inicio de sesión que el resto de la CLI. Si aún no lo has configurado, sigue los pasos 1 y 2 de la [guía de inicio rápido](developer-cli-quickstart). Para comprobar si tu CLI tiene el tema, ejecuta:
+Si eres nuevo en la CLI, [instálala e inicia sesión](developer-cli-quickstart). Para listar los comandos de Retention Messaging de tu versión, ejecuta `adapty retention-messaging --help`.
+
+Cada comando de Retention Messaging requiere `--app <app-id>`. Para encontrar el ID, ejecuta `adapty apps list` y copia el `ID` que aparece junto al `Title` de tu app. Si no ves la app en la primera página, pasa `--page 2` para solicitar la siguiente.
+
+Los nombres de comandos cortos como `messages get` corresponden a `adapty retention-messaging messages get`. Incluye `--app <app-id>` en cada comando. Para otros argumentos requeridos, consulta la [referencia de comandos](#command-reference).
+
+Si tienes acceso a la aplicación en Adapty, puedes leer el estado de configuración, exportar un informe de mensajes y [obtener la URL en tiempo real](#connect-the-realtime-url) antes de conectar la aplicación a Apple.
+
+- Para solicitar acceso a la API de Retention Messaging, incluye la URL en tu [solicitud a Apple](retention-messaging-setup#request-access-from-apple). Apple puede tardar hasta un mes en aprobar la solicitud.
+- Para configurar la URL y ejecutar la prueba sandbox de Apple, espera a que Apple conceda el acceso. En la [configuración de App Store de Adapty](app-store-connection-configuration), introduce el bundle ID de la app y añade la [clave de In-App Purchase](generate-in-app-purchase-key).
+- Para mostrar mensajes a los suscriptores, introduce el Apple ID de la app en la misma configuración. Para las ofertas promocionales, añade la [clave de ofertas promocionales](retention-messaging-setup#before-you-begin) para que Adapty pueda firmar cada oferta. Configura la URL para el entorno y crea un mensaje para al menos una [suscripción de App Store](create-product). Apple debe aprobar la versión en inglés (EE. UU.) antes de que Adapty pueda devolver el mensaje.
+
+Cada entorno de Apple tiene sus propios mensajes, audiencias y pruebas A/B. Para los comandos que requieren `--mode`, usa `sandbox` para compras de prueba o `production` para suscriptores reales. Si un comando acepta `<message-id>` o `<test-id>` como argumento posicional, el ID determina el entorno. Omite `--mode`.
+
+Para ver si puedes dirigirte a mensajes o iniciar pruebas A/B, ejecuta estos comandos para tu app.
 
 ```bash
-adapty retention-messaging --help
+adapty retention-messaging audiences list --app <app-id> --mode sandbox --json
+adapty retention-messaging ab-tests list --app <app-id> --mode sandbox --json
 ```
 
-Cada comando requiere el UUID de la app en `--app`. Para encontrarlo, ejecuta:
+- **Segmentación por audiencia**: En `audiences list`, `data.enabled` indica si puedes gestionar audiencias. Si es `false`, la lista está vacía y Adapty rechaza los cambios de audiencia, `--show-to` y los mensajes nuevos de tipo `realtime`.
+- **Pruebas A/B de audiencia**: En `ab-tests list`, `enabled` aparece en el nivel superior. Si es `false`, no puedes crear ni iniciar una prueba. Aun así puedes leer resultados, editar o eliminar borradores y detener pruebas activas.
 
-```bash
-adapty apps list
-```
+Para configurar Retention Messaging de principio a fin:
 
-Lo que necesita tu app en cada paso:
-
-- **Leer el estado de configuración**: Puedes ejecutar este comando para cualquier aplicación a la que tengas acceso.
-- **Leer la URL en tiempo real**: Una [configuración de App Store](app-store-connection-configuration) completa en Adapty. Envías esta URL a Apple cuando solicitas acceso.
-- **Configurar la URL en tiempo real y ejecutar la prueba de rendimiento**: Añade la clave de compra in-app a tu configuración de App Store y [solicita acceso a la Retention Messaging API](retention-messaging-setup#request-access-from-apple). Apple puede tardar hasta un mes en aprobar tu aplicación.
-- **Mostrar mensajes a los suscriptores**: Después de que Apple apruebe el acceso a la API, configura la URL de Adapty para el entorno y crea un mensaje para al menos una [suscripción de App Store](create-product). Apple debe aprobar la versión en inglés (EE. UU.) antes de que Adapty pueda devolver el mensaje.
-
-Los mensajes de retención existen en dos entornos de Apple: `sandbox` y `production`. El indicador `--mode` selecciona el entorno. Cada entorno tiene sus propios mensajes y audiencias.
-
-Para configurar los mensajes de retención de principio a fin:
-
-1. [Lee el estado de la configuración](#read-the-setup-status).
+1. [Lee el estado de configuración](#read-the-setup-status).
 2. [Lee la URL en tiempo real](#connect-the-realtime-url) e introdúcela en tu solicitud a Apple para acceder a la API.
-3. [Configura la URL en tiempo real](#connect-the-realtime-url) para `sandbox`.
-4. [Ejecuta la prueba de rendimiento](#run-the-performance-test) y lee el estado de la configuración hasta que la prueba haya pasado.
-5. [Configura la URL en tiempo real](#connect-the-realtime-url) para `production`.
-6. [Crea los mensajes](#create-a-message).
-7. [Lista los mensajes](#list-and-read-messages) para seguir la revisión de Apple.
+3. Cuando Apple conceda el acceso, ejecuta `setup-status --json` de nuevo. Cuando `credentials` sea `present` y no haya ningún `sandbox.probe_error`, [configura la URL en tiempo real](#connect-the-realtime-url) para `sandbox`.
+4. [Ejecuta la prueba de rendimiento de Apple para el tiempo de respuesta de Adapty](#run-the-performance-test). Espera hasta que `setup-status --json` muestre `passed` en `sandbox.performance_test_status`.
+5. [Configura la URL en tiempo real para producción](#connect-production).
+6. Los mensajes de sandbox se quedan en sandbox. Para [crear mensajes para suscriptores reales](#create-a-message), reemplaza `--mode sandbox` en los ejemplos con `--mode production`. Para `--show-to some` y `--show-to everyone`, copia la [versión de la lista](#read-the-list-and-its-version) de `production`.
+7. Ejecuta `messages get <message-id> --json` con el **Message ID** de la respuesta de creación (`data.message_id` con `--json`). Cuando `data.state` sea `live`, el mensaje está activo y Apple ha aprobado la versión en inglés (EE. UU.). Para `send_failed` o `source_rejected` en `data.status`, [corrige el envío](#fix-a-failed-send-or-a-rejection).
 
 ## Leer el estado de la configuración \{#read-the-setup-status\}
 
 ```bash
-adapty retention-messaging setup-status --app <app-id>
+adapty retention-messaging setup-status --app <app-id> --json
 ```
 
 El estado muestra los mismos pasos de configuración que el dashboard:
 
 | Campo | Valores |
 |---|---|
-| `credentials` | `present` cuando Adapty puede firmar un token con la clave de Compra in-app de la app. En caso contrario, `missing`. |
-| `registration_status` | Obsoleto. El registro es `not_registered` cuando `credentials` es `missing` o cuando `sandbox.probe_error` está presente. En caso contrario, es `registered`. |
+| `credentials` | `present` cuando Adapty puede firmar un token con la clave de compra in-app de la app. De lo contrario, `missing`. |
+| `registration_status` | Obsoleto. El registro es `not_registered` cuando `credentials` es `missing` o `sandbox.probe_error` está presente. De lo contrario es `registered`. |
 | `sandbox.realtime_url_status`, `production.realtime_url_status` | `not_configured`, `configured_to_other_url` o `configured_to_adapty`: indica a dónde envía Apple sus solicitudes en cada entorno. |
-| `sandbox.probe_error`, `production.probe_error` | Solo aparece cuando la comprobación de Apple en ese entorno ha fallado. `key_rejected`: Apple rechazó la clave de Compra in-app. `no_access`: Apple no ha concedido a la app acceso a la Retention Messaging API en ese entorno. Trata cualquier otro valor como una comprobación fallida y vuelve a leer el estado más tarde. Mientras esté presente, `realtime_url_status` de ese entorno es `not_configured` y no proviene de Apple. Resuelve la comprobación fallida antes de configurar la URL, ya que el CLI solo puede avisar de una sustitución cuando el estado informa de una URL existente en otro servidor. |
+| `sandbox.probe_error`, `production.probe_error` | Si Adapty no puede obtener el estado de la URL desde Apple, el entorno afectado puede mostrar un error. Mientras el error esté presente, `not_configured` no prueba que Apple no tenga ninguna URL. |
 | `sandbox.performance_test_status` | `not_started`, `running`, `passed` o `failed`. |
+
+Antes de registrar una URL, resuelve cualquier `probe_error` en el entorno de destino. De lo contrario, la CLI podría no avisarte de que estás a punto de reemplazar la URL de otro servidor.
+
+- **`key_rejected`**: Apple rechazó las credenciales. Compara el bundle ID, el issuer ID, el key ID y la clave de compras in-app en la [configuración de App Store](app-store-connection-configuration) con los valores de la app en App Store Connect. Corrige cualquier diferencia.
+- **`no_access`**: Si aún no has solicitado acceso, [solicita acceso a la Retention Messaging API para esta app](retention-messaging-setup#request-access-from-apple). Si ya lo solicitaste, espera la aprobación de Apple.
+- **Otros errores**: Vuelve a ejecutar `setup-status --json` más tarde. Si el error persiste, contacta con el soporte de Adapty indicando el ID de la app y el entorno.
+
+Rerun `setup-status --json` después de corregir el problema. Continúa cuando `credentials` sea `present` y el entorno no tenga ningún `probe_error`.
 
 :::note
 Cuando lees el estado, Adapty puede actualizar sus registros:
-- Mientras la prueba de rendimiento se ejecuta, `setup-status` recupera el resultado de la prueba desde Apple y lo guarda en Adapty. Con `realtime-url configure`, Adapty guarda el resultado antes de que la CLI te pida aprobar un cambio de URL. Mientras `sandbox.probe_error` esté presente, `setup-status` no recupera el resultado y muestra el estado guardado de la prueba.
-- Cuando listas, lees o actualizas un mensaje, Adapty puede recuperar los últimos resultados de revisión desde Apple. Adapty también recupera esos resultados automáticamente. Una vez que Apple aprueba la versión en inglés (EE. UU.), Adapty puede devolver un mensaje habilitado a Apple.
+- Si el último estado de prueba sandbox es `running`, Adapty puede solicitar un resultado actualizado a Apple y guardarlo. Tanto `setup-status` como `realtime-url configure` pueden activar esta solicitud, incluso antes de que apruebes un cambio de URL. Si Adapty solicitó el resultado recientemente o `sandbox.probe_error` está presente, es posible que veas el último estado guardado.
+- Cuando listas, lees o actualizas un mensaje, Adapty puede recuperar los últimos resultados de revisión de Apple. Adapty también recupera esos resultados automáticamente. Una vez que Apple aprueba la versión en inglés (EE. UU.), Adapty puede devolver un mensaje habilitado a Apple.
 :::
 
 ## Conectar la URL en tiempo real \{#connect-the-realtime-url\}
@@ -77,22 +88,20 @@ adapty retention-messaging realtime-url get --app <app-id>
 
 La misma URL sirve tanto para `sandbox` como para `production`. Proporcionas esta URL a Apple cuando [solicitas acceso](retention-messaging-setup#request-access-from-apple).
 
-Antes de configurar la URL, [lee el estado de configuración](#read-the-setup-status). Si el entorno tiene `probe_error`, resuelve el error y vuelve a leer el estado de configuración.
+Primero, [consulta el estado de la configuración](#read-the-setup-status) para el entorno de destino. Si `realtime_url_status` es `configured_to_other_url`, reemplazar la URL interrumpe las solicitudes al servidor anterior. Apple enviará las solicitudes de mensajes a Adapty en su lugar.
 
-Para registrar la URL de Adapty con Apple en un entorno, ejecuta:
+Configura `sandbox` primero. Adapty también intenta crear un mensaje oculto para la prueba de rendimiento. El mensaje no aparece en `messages list`. Apple requiere que la prueba sea satisfactoria antes de poder configurar `production`.
 
 ```bash
 adapty retention-messaging realtime-url configure --app <app-id> --mode sandbox
 ```
 
-Configura `sandbox` primero. Adapty rechaza `production` hasta que la [prueba de rendimiento](#run-the-performance-test) no pase. Cuando configuras `sandbox`, Adapty también crea un mensaje de prueba oculto para la prueba de rendimiento. Este mensaje no aparece en la lista de mensajes.
+Antes de que la CLI envíe la URL a Apple, vuelve a leer el estado de configuración. Si detecta la URL de otro servidor, la advertencia indica el entorno.
 
-El CLI vuelve a leer el estado de configuración antes de registrar la URL. Si el estado es `configured_to_other_url`, Apple actualmente solicita mensajes desde un servidor diferente. Si reemplazas la URL, Apple solicitará mensajes a Adapty para ese entorno, y el servidor anterior dejará de recibir solicitudes desde la pantalla **Cancel Subscription**. El CLI indica el nombre del entorno en su advertencia. Puedes aprobar el reemplazo de antemano con `--replace-other-url`.
+- En un terminal sin `--json`, responde `y` al prompt `Apply? [y/N]` para configurar la URL o `n` para mantener la URL actual. Si la URL pertenece a otro servidor, el prompt aparece incluso con `--yes` a menos que también pases `--replace-other-url`.
+- Para un script, un agente o un comando con `--json`, pasa `--yes` después de aprobar la configuración. Si la CLI detecta la URL de otro servidor, `--yes` solo deja la URL sin cambios y la CLI termina con el código 6. Para reemplazar esa URL específica, vuelve a ejecutar el comando con `--replace-other-url --yes`.
 
-Usa uno de estos métodos para aprobar un reemplazo que detecte el CLI.
-
-- **En un terminal, sin `--json`**: Lee el aviso y responde `y` en el prompt `Apply? [y/N]`. Sin `--replace-other-url`, el prompt aparece aunque pases `--yes`.
-- **En un script, un agente o con `--json`**: Pasa `--replace-other-url --yes`. Sin `--replace-other-url`, la CLI no envía nada y sale con el código 6, incluso con `--yes`.
+Después de aprobar el cambio, ejecuta `setup-status --json`. Para el entorno seleccionado, `realtime_url_status` debe ser `configured_to_adapty`.
 
 ## Ejecutar la prueba de rendimiento \{#run-the-performance-test\}
 
@@ -102,17 +111,21 @@ Apple evalúa la velocidad con la que Adapty responde a las solicitudes de mensa
 adapty retention-messaging performance-test start --app <app-id>
 ```
 
-La prueba se ejecuta en `sandbox` y puede tardar hasta una hora. Para ver el resultado, lee `sandbox.performance_test_status` en el [estado de configuración](#read-the-setup-status).
+La prueba se ejecuta en `sandbox` y puede tardar hasta una hora. Para ver el resultado, consulta `sandbox.performance_test_status` en el [estado de configuración](#read-the-setup-status).
 
-Mientras `sandbox.probe_error` esté presente, Adapty devuelve el estado de prueba guardado. El estado guardado puede permanecer como `running` después de una hora. Resuelve el error de sandbox y vuelve a leer el estado de configuración.
+Mientras `sandbox.probe_error` esté presente, Adapty devuelve el último estado de prueba guardado. El estado puede permanecer en `running` tras una hora. [Resuelve el error de sandbox](#read-the-setup-status) y vuelve a ejecutar `setup-status --json`.
 
-Mientras el estado sea `running`, Adapty rechaza una nueva prueba. Para saber por qué falla una prueba, consulta [Superar la prueba de rendimiento](retention-messaging-setup#pass-the-performance-test).
+Espera a que la prueba actual termine. Si Apple rechaza una segunda prueba porque la primera sigue en curso, el CLI reporta `performance_test_already_running`. Si la prueba falla, consulta [Superar la prueba de rendimiento](retention-messaging-setup#pass-the-performance-test).
 
-Cuando la prueba pase, [lee el estado de configuración y resuelve cualquier error](#connect-the-realtime-url) para `production`. Luego ejecuta este comando.
+### Conectar producción \{#connect-production\}
+
+Una vez que `sandbox.performance_test_status` sea `passed`, [resuelve los errores de URL de producción](#read-the-setup-status). Para enviar las solicitudes de suscriptores reales a Adapty, ejecuta el siguiente comando.
 
 ```bash
 adapty retention-messaging realtime-url configure --app <app-id> --mode production
 ```
+
+Ejecuta `setup-status --json` de nuevo. Busca `configured_to_adapty` en `production.realtime_url_status` y comprueba que no haya ningún `production.probe_error`.
 
 ## Listar y leer mensajes \{#list-and-read-messages\}
 
@@ -120,36 +133,116 @@ adapty retention-messaging realtime-url configure --app <app-id> --mode producti
 adapty retention-messaging messages list --app <app-id> --mode production --state live
 ```
 
-`--mode` es obligatorio. El ejemplo lista los mensajes predeterminados y promocionales activos en producción. Cada fila incluye el nombre, tipo, estado, número de productos, fecha de inicio y métricas de los últimos 12 meses:
+Este comando lista los mensajes activos en producción. El flag `--mode` es obligatorio. El `type` de cada mensaje es `default`, `promo` o `realtime`. Para listar solo los mensajes de un tipo, añade `--type` y el nombre del tipo, por ejemplo `--type realtime`.
+
+Cada fila incluye el nombre, tipo, estado, número de productos, fecha de inicio y métricas de los últimos 12 meses.
+
+Con `--mode sandbox`, fíjate en **Shown** para confirmar que Adapty devolvió mensajes a Apple. Para tasas de guardado, retención e ingresos, usa `--mode production`. Las métricas de sandbox no tienen las transacciones que Adapty necesita para determinar los resultados de las suscripciones.
 
 | Campo | Columna del dashboard | Valor |
 |---|---|---|
-| `shown` | **Shown** | Un recuento por suscripción por día UTC en el que Adapty devolvió el mensaje a Apple. |
-| `retained` | **Retained users** | Entradas en **Shown** con una renovación de pago o cambio de plan después de la última respuesta de ese día y antes de la cancelación o vencimiento. |
-| `saved_users` | **Saved users** | Entradas en **Shown** sin cancelación en las 24 horas posteriores a que Adapty devolviera el mensaje a Apple por primera vez ese día. |
-| `retention_rate` | **Retention rate** | Porcentaje con un decimal. La CLI muestra `0.0` hasta que al menos una suscripción en **Shown** tenga un pago posterior, cancelación o vencimiento. |
-| `save_rate` | **Save rate** | Porcentaje con un decimal. La CLI muestra `0.0` hasta que al menos una entrada de **Shown** tenga 24 horas de antigüedad. |
-| `saved_revenue` | **Saved revenue** | USD antes de la comisión de Apple, con dos decimales |
+| `shown` | **Shown** | Un conteo por suscripción por día UTC en el que Adapty devolvió el mensaje a Apple. |
+| `retained` | **Retained users** | Entradas en **Shown** con una renovación de pago, cambio de plan o conversión de prueba después de la última respuesta de ese día y antes de la cancelación o expiración. |
+| `saved_users` | **Saved users** | Una vez que han pasado más de 24 horas desde la primera respuesta de Adapty ese día, la entrada se cuenta como guardada si el suscriptor no canceló en esas primeras 24 horas. |
+| `retention_rate` | **Retention rate** | Porcentaje con un decimal. La CLI reporta `0.0` hasta que al menos una suscripción en **Shown** tenga un pago posterior, cancelación o expiración. |
+| `save_rate` | **Save rate** | Porcentaje con un decimal. La CLI reporta `0.0` hasta que al menos una entrada de **Shown** tenga más de 24 horas de antigüedad. |
+| `saved_revenue` | **Saved revenue** | USD antes de la comisión de Apple, dos decimales |
 
-El dashboard utiliza el rango de fechas que selecciones en la página Retention Messaging. El valor predeterminado es **Last 30 days**, por lo que los totales pueden diferir de los del CLI. Para conocer el cálculo detrás de cada métrica, consulta [Seguimiento del rendimiento de mensajes](retention-messaging-analytics).
+En el Adapty Dashboard, la página **Retention Messaging** > **Messages** muestra las métricas del período que selecciones. El período abarca las fechas en que Adapty envió los mensajes a Apple. En producción, el período predeterminado es **Last 30 days**, por lo que los totales del dashboard pueden diferir de los totales de los 12 meses en `messages list`. Para ver las métricas del mismo período en la CLI, [exporta un informe de mensajes](#export-a-message-report). Para conocer el cálculo de cada métrica, consulta [Seguimiento del rendimiento de los mensajes](retention-messaging-analytics).
 
-El CLI acepta cuatro valores para `--state`: `in_review`, `live`, `rejected` e `inactive`. Por ejemplo, si Apple rechaza una edición de un mensaje activo, el CLI puede seguir mostrando el mensaje como `live`. El [estado del mensaje en el dashboard](retention-messaging-create#message-states) puede mostrar **Needs attention** para ese mensaje.
+El CLI acepta cuatro valores de `--state`: `in_review`, `live`, `rejected` e `inactive`. Por ejemplo, si Apple rechaza una edición de un mensaje activo, el CLI puede seguir mostrando el mensaje como `live`. El [estado del mensaje en el dashboard](retention-messaging-create#message-states) puede mostrar **Needs attention** para ese mensaje.
 
-Para leer un mensaje con sus textos, imágenes, puntos de lista, productos y locales, ejecuta:
+Para leer un mensaje completo con sus textos, imagen, puntos de lista, productos y localizaciones, ejecuta:
 
 ```bash
 adapty retention-messaging messages get <message-id> --app <app-id>
 ```
 
-La respuesta omite el entorno. Incluye el texto fuente y los puntos de lista en `en-US` y un estado de revisión independiente para cada traducción.
+La respuesta omite el entorno. Incluye el texto fuente y los puntos de revisión en `en-US`, además de un estado de revisión independiente para cada traducción.
+
+Con `--json`, tanto `messages list` como `messages get` incluyen dos arrays para cada mensaje.
+
+- `audiences` lista las asignaciones directas en orden de prioridad, incluyendo las audiencias pausadas. Cada entrada tiene un `audience_id` y un `title`. El array está vacío para un mensaje predeterminado.
+- `ab_tests` lista las pruebas en borrador y en directo que incluyen el mensaje como variante. Cada entrada tiene un `ab_test_id`, un `name` y un `status`. Para encontrar las pruebas completadas, ejecuta `ab-tests list --status completed` para el mismo entorno.
+
+## Exportar un informe de mensajes \{#export-a-message-report\}
+
+Para ver las métricas de mensajes por producto, país o día, exporta un informe de mensajes. Para recopilar las métricas cada semana, ejecuta la exportación desde un script.
+
+Los informes de mensajes requieren la versión `0.58.0` o posterior de la CLI. Para ver los flags disponibles, ejecuta `adapty retention-messaging report --help`.
+
+Este ejemplo guarda una semana de métricas de producción por mensaje y producto en `report.csv`. Reemplaza ambas fechas por fechas de los últimos seis meses.
+
+```bash
+adapty retention-messaging report --app <app-id> --mode production \
+  --date-from 2026-12-07 --date-to 2026-12-13 \
+  --group-by message --group-by product --csv > report.csv
+```
+
+- **Período**: El informe cubre los mensajes que Adapty envió a Apple desde `--date-from` hasta `--date-to`. Ambas fechas se cuentan como días UTC completos. El período puede comenzar hasta seis meses atrás.
+- **Desgloses**: Para agrupar las filas por mensaje, producto, país o día, usa `--group-by` con `message`, `product`, `country` o `date`. Para combinar desgloses, repite el flag. Por ejemplo, `--group-by product --group-by country` genera una fila por producto y país con una entrada **Shown**. Sin `--group-by`, el informe combina los resultados de todo el período.
+- **Mensajes**: El informe cubre todos los tipos y estados de mensajes. Excluye los mensajes eliminados y el mensaje de prueba de rendimiento de Apple. Para limitar el informe a un mensaje concreto, pasa su ID en `--message-id`.
+- **Salida**: La tabla predeterminada redondea los ingresos a céntimos en cada fila. Omite las fechas de inicio de los mensajes, las ofertas y los planes. Para el informe completo, usa `--csv` para una hoja de cálculo o `--json` para un script.
+
+Con `--group-by message` o `--message-id`, cada mensaje sin entradas **Shown** en el período tiene una fila. Sus tasas están vacías y sus demás métricas son `0`. Su fecha, producto y país están vacíos. Sin estas opciones, un período sin entradas **Shown** no tiene filas y el archivo CSV solo contiene la cabecera.
+
+El comando solo lee datos de Adapty, por lo que un script programado puede ejecutarlo sin `--yes`.
+
+### Columnas del informe \{#report-columns\}
+
+El archivo CSV contiene estas columnas, en este orden:
+
+| Columna | Incluida | Valor |
+|---|---|---|
+| `app_id` | Siempre | El UUID de la app. |
+| `date` | Con `--group-by date` | El día UTC en que Adapty devolvió el mensaje a Apple. |
+| `product_id`, `product_name` | Con `--group-by product` | El ID del producto en App Store y el nombre del producto en Adapty. Si una suscripción cambia de producto en el mismo día UTC, la última respuesta de ese mensaje determina el producto. El nombre está vacío si Adapty no tiene ningún producto con ese ID. |
+| `country` | Con `--group-by country` | El código de país, como `US`, o `Unknown`. Consulta [cómo determina Adapty el país](retention-messaging-analytics#how-adapty-determines-the-country). |
+| `message_id`, `message_name` | Con `--group-by message` | El ID y el nombre del mensaje. |
+| `message_type` | Con `--group-by message` | `default`, `promo_offer`, `plan_switch` o `realtime`. |
+| `message_status` | Con `--group-by message` | `in_review`, `live`, `rejected` o `inactive`. Este es el último estado guardado en Adapty. El informe no recupera nuevos resultados de revisión de Apple. |
+| `message_started_at` | Con `--group-by message` | La fecha de inicio guardada en Adapty. Puede ser posterior al primer día con resultados. El valor está vacío si el mensaje nunca estuvo activo. |
+| `promo_offer_id`, `plan_switch_product_id` | Con `--group-by message` | Los IDs de App Store de las ofertas promocionales o los productos para un cambio de plan. Cada entrada **Shown** aporta los IDs de su última respuesta. Cada ID aparece una sola vez. Un punto y coma separa varios IDs. Para un mensaje sin entradas **Shown** en el período, las columnas listan sus ofertas o planes configurados. |
+| `shown` | Siempre | El número de entradas **Shown**. Es igual a la suma de `retained`, `churned` y `pending`. |
+| `retained`, `churned`, `pending` | Siempre | El número de entradas con cada [resultado](retention-messaging-analytics#the-numbers-dont-add-up). |
+| `matured` | Siempre | El número de entradas **Shown** con más de 24 horas de antigüedad. |
+| `saved_users` | Siempre | El número de entradas `matured` sin cancelación en las primeras 24 horas. |
+| `save_rate` | Siempre | `saved_users` dividido por `matured`, como porcentaje con hasta dos decimales. Vacío si `matured` es `0`. |
+| `retention_rate` | Siempre | `retained` dividido por la suma de `retained` y `churned`, como porcentaje con hasta dos decimales. Vacío si esa suma es `0`. |
+| `saved_revenue` | Siempre | USD antes de la comisión de Apple, sin redondear. |
+| `calculated_at` | Siempre | La hora UTC en que Adapty calculó el informe. Los eventos posteriores a `--date-to` pueden afectar a los resultados, por lo que una exportación posterior puede mostrar resultados diferentes. |
+
+Para los eventos detrás de cada métrica, consulta [Qué significa cada métrica](retention-messaging-analytics#what-each-metric-means).
+
+Con `--json`, la CLI imprime un objeto JSON. Las filas están en su array `data`. El ID de la app, el tiempo de cálculo y los parámetros del informe están en su objeto `meta`. Una fila omite los desgloses que no seleccionaste. Con `--group-by message`, `promo_offer_id` y `plan_switch_product_id` son listas. Los demás valores vacíos son `null`.
+
+Para combinar filas:
+
+1. En el informe CSV o JSON, suma los valores de `shown`, `retained`, `churned`, `pending`, `matured`, `saved_users` y `saved_revenue`.
+2. Calcula las tasas a partir de estas sumas.
+3. Redondea los ingresos totales al centavo.
+
+La media de las tasas por fila puede diferir de la tasa que aparece en el dashboard, ya que otorga el mismo peso a cada fila.
+
+### Límites de los informes \{#report-limits\}
+
+- **Solicitudes**: Adapty acepta hasta 5 solicitudes de informe en 10 segundos por aplicación. Para todos los clientes de Adapty en conjunto, acepta hasta 360 solicitudes de informe por minuto. Las solicitudes desde la CLI y el servidor MCP cuentan hacia los mismos límites.
+- **Informes en paralelo**: Adapty ejecuta un informe a la vez por aplicación. Entre todas las aplicaciones de una región, pueden ejecutarse hasta cuatro informes a la vez.
+- **Tamaño del informe**: Adapty detiene un informe que tarda más de 7 segundos o que necesita demasiada memoria, y no devuelve filas. Para obtener los datos, acorta el período o elimina un indicador `--group-by`.
+
+Si se alcanza el límite de solicitudes o el límite de informes en paralelo, la CLI espera y vuelve a intentarlo. Si los tres intentos fallan, la CLI termina con el código 4. La CLI no reintenta un informe que supere el límite de tiempo o de memoria.
 
 ## Crear un mensaje \{#create-a-message\}
 
-Puedes activar un mensaje predeterminado por suscripción de App Store en cada entorno. Un predeterminado activado cuenta para este límite mientras Apple lo revisa. Una vez que tu app utilice audiencias, puedes asignar varios mensajes promocionales a la misma suscripción, incluso sin un predeterminado.
+Puedes activar un mensaje predeterminado por suscripción de App Store en cada entorno. Un mensaje predeterminado activado cuenta para este límite mientras Apple lo revisa. Un mensaje predeterminado aprobado y activado [reemplaza cualquier mensaje predeterminado que hayas configurado a través de la API de Retention Messaging de Apple](retention-messaging#app-store-connect-retention-messages) para el mismo producto y configuración regional.
 
-Si tu app usa audiencias, Adapty crea una audiencia **Everyone** para cada promo que crees con la CLI. Adapty la coloca al final de la lista, antes de la fila **Fallback**. Para los suscriptores de los productos seleccionados, Adapty puede devolver esta promo a Apple si no encuentra ningún mensaje elegible en una audiencia de mayor prioridad. Para cambiar los segmentos de suscriptores o la prioridad, edita la [audiencia en el dashboard](retention-messaging-audiences).
+Si el targeting por audiencia está activado para tu app, puedes asignar varios mensajes de tipo `promo` o `realtime` a la misma suscripción, incluso sin un mensaje predeterminado.
 
-Para encontrar los IDs de producto, las ofertas promocionales y los cambios de plan para el archivo, usa los [comandos de sugerencia](#find-products-and-offers). Para crear un mensaje, pon su contenido en un archivo JSON:
+Adapty crea cada mensaje como habilitado. En producción, los suscriptores elegibles pueden ver el mensaje en cuanto Apple lo apruebe. Para probarlo primero, créalo en sandbox.
+
+En [`products suggest --json`](#find-products-and-offers), busca la suscripción y copia su `store_id` en `products[].store_id` de tu archivo JSON. Para una oferta promocional, también busca la oferta o el plan de cada producto.
+
+El ejemplo crea un mensaje predeterminado, que no necesita ninguna audiencia. Para enviar el mismo contenido a una audiencia, establece `type` en `realtime` y [selecciona quién ve el mensaje](#select-who-sees-the-message) antes de enviarlo. Si el targeting por audiencia está habilitado y omites `--show-to` para `promo` o `realtime`, Adapty añade una audiencia **Everyone**.
 
 ```json title="message.json"
 {
@@ -180,40 +273,83 @@ Para encontrar los IDs de producto, las ofertas promocionales y los cambios de p
 }
 ```
 
-Then run:
+Sustituye `com.example.annual` por el `store_id` de tu suscripción. Proporciona los dos [iconos PNG](#image-requirements) en las rutas indicadas en `message.json` y la imagen de cabecera en `header.png`. Para enviar el mensaje predeterminado en sandbox, ejecuta el siguiente comando.
 
 ```bash
 adapty retention-messaging messages create --app <app-id> --mode sandbox \
   --file message.json --image header.png
 ```
 
-The file takes these keys:
+El archivo acepta estas claves:
 
-- **`name`, `type`, `title`, `body`**: Obligatorios. Escribe el título y el cuerpo en `en-US`. El título puede contener hasta 66 caracteres y el cuerpo hasta 144.
-- **`type`**: El tipo de mensaje, `default` o `promo`. No puedes cambiar el tipo más adelante.
+- **`name`, `type`, `title`, `body`**: Obligatorio. Escribe el título y el cuerpo en `en-US`. El título puede contener hasta 66 caracteres y el cuerpo hasta 144.
+- **`type`**: El tipo de mensaje: `default`, `promo` o `realtime`. No se puede cambiar el tipo después.
 - **`alt_text`**: La descripción de la imagen para lectores de pantalla, hasta 150 caracteres.
-- **`header_position`**: La posición del título en un mensaje predeterminado con imagen. `above_image` muestra el título encima de la imagen. `above_body` lo muestra debajo de la imagen, encima del cuerpo. No puedes cambiarlo más adelante.
-- **`products`**: Las suscripciones de App Store que cubre el mensaje, identificadas por su ID de producto de App Store en `store_id`. Un mensaje predeterminado no tiene `association`. Un mensaje promo necesita al menos un producto, y cada producto necesita un incentivo en `association`: `{"type": "promo_offer", "store_id": "<offer-id>"}` o `{"type": "plan_switch", "store_id": "<product-id>"}`. Todos los productos de un mensaje promo usan el mismo tipo de incentivo: todos `promo_offer` o todos `plan_switch`.
-- **`bullet_points`**: Hasta cinco, solo para un mensaje predeterminado. Cada uno tiene `text` (1–66 caracteres), un `alt_text` opcional y `image_path`: la ruta a su icono PNG, relativa a la carpeta del archivo JSON. La CLI rechaza `image_index`.
-- **`localizations`**: Una entrada por cada traducción, con `locale`, `title`, `body` y un texto `bullet_points` por cada punto del mensaje, en el mismo orden. En `locale`, usa un [código de idioma de App Store Connect](#locale-codes) distinto de `en-US`.
+- **`header_position`**: La posición del título para `default` o `realtime` cuando se incluye una imagen. `above_image` muestra el título encima de la imagen. `above_body` lo muestra debajo de la imagen, encima del cuerpo. No se puede cambiar `header_position` después.
+- **`products`**: Las suscripciones de App Store que cubre el mensaje, identificadas por su ID de producto de App Store en `store_id`. Para `default` y `realtime`, omite `association`. Un mensaje promo necesita al menos un producto, y cada producto necesita un incentivo en `association`: `{"type": "promo_offer", "store_id": "<offer-id>"}` o `{"type": "plan_switch", "store_id": "<product-id>"}`. Establece `association.type` al mismo valor para todos los productos del promo.
+- **`bullet_points`**: Hasta cinco para `default` o `realtime`. Cada uno tiene `text` (1–66 caracteres), un `alt_text` opcional y `image_path`: la ruta a su icono PNG, relativa a la carpeta del archivo JSON. La CLI rechaza `image_index`.
+- **`localizations`**: Una entrada por cada traducción, con `locale`, `title`, `body` y un texto de `bullet_points` por cada punto del mensaje, en el mismo orden. Establece `locale` a un [código de idioma](#locale-codes) de App Store Connect distinto de `en-US`.
 
-`--image` añade la imagen de un mensaje predeterminado. Un mensaje promocional no tiene imagen ni puntos.
+Para añadir una imagen a un mensaje de tipo `default` o `realtime`, pasa `--image` con la ruta al archivo PNG. Un mensaje de tipo promo no tiene imagen ni puntos de viñeta.
 
-La CLI valida cada imagen antes de [pedir aprobación](#confirmation-in-scripts-and-agents). Una vez aprobado, Adapty envía el texto y las imágenes a Apple para su revisión. La CLI lista el nuevo mensaje como `in_review`.
+La CLI valida cada imagen antes de [solicitar aprobación](#confirmation-in-scripts-and-agents). Una vez que apruebes, Adapty envía el texto y las imágenes a Apple. En `messages get <message-id> --json`, `data.state` muestra `in_review` mientras la primera versión en inglés (EE. UU.) espera aprobación. Si `data.status` es `send_failed` o `source_rejected`, [corrige el contenido afectado](#fix-a-failed-send-or-a-rejection).
 
-Si la CLI reporta un error de red o de servidor, [busca el nuevo mensaje antes de reintentar](#if-a-create-or-a-change-gets-no-answer).
+Si la CLI reporta un error de red o de servidor, [busca el nuevo mensaje](#if-a-create-or-a-change-gets-no-answer). No repitas el comando mientras el resultado sea incierto.
 
-### Códigos de configuración regional \{#locale-codes\}
+### Selecciona quién verá el mensaje \{#select-who-sees-the-message\}
 
-Cada traducción en `localizations` debe usar un código de configuración regional de App Store Connect. Respeta exactamente el uso de mayúsculas y minúsculas: `zh-Hans`, no `zh-hans`. Para ver la lista completa de códigos, consulta [Managing metadata in your app by using locale shortcodes](https://developer.apple.com/documentation/appstoreconnectapi/managing-metadata-in-your-app-by-using-locale-shortcodes) en la documentación de Apple.
+Si [el targeting de audiencia está habilitado](#before-you-start), puedes pasar `--show-to` a `messages create` para mensajes de tipo `promo` o `realtime`. Mantén `show_to` fuera del archivo JSON.
+
+| Opción | Efecto en la lista de audiencias | Necesita `--list-version` |
+|---|---|---|
+| `--show-to some` | Adapty coloca la audiencia en primer lugar. Pasa al menos un `--segment` o `--template` para [seleccionar suscriptores](#manage-audiences). | Sí |
+| `--show-to everyone` | Adapty añade una audiencia **Everyone** al final. Un suscriptor puede ver el mensaje si ninguna audiencia de mayor prioridad puede mostrarle un mensaje para ese suscriptor y producto. | Sí |
+| `--show-to nobody` | Adapty crea el mensaje sin audiencia. Puedes asignar una más adelante. | No |
+| Omitir `--show-to` | Adapty añade automáticamente una audiencia **Everyone** al final. | No |
+
+Para `some` y `everyone`, copia `data.version` de [`audiences list --json`](#read-the-list-and-its-version) para la misma app y entorno en `--list-version`. Ambas opciones cuentan para el [límite de 30 audiencias](#create-an-audience). Las audiencias automáticas no cuentan.
+
+Este ejemplo establece `type` en `realtime` y omite la imagen y los puntos de lista. La plantilla `free_trial` está dirigida a suscriptores en período de prueba gratuito. Guarda el ejemplo como `trial.json`. Reemplaza `com.example.annual` con el `store_id` de la suscripción obtenido en [`products suggest --mode sandbox --type realtime --json`](#find-products-and-offers).
+
+```json title="trial.json"
+{
+  "name": "Trial reminder",
+  "type": "realtime",
+  "title": "Have you tried offline mode?",
+  "body": "Download a playlist and listen without an internet connection.",
+  "products": [
+    { "store_id": "com.example.annual" }
+  ]
+}
+```
+
+La nueva audiencia tiene prioridad sobre el resto de audiencias sandbox. Antes de enviar el mensaje, reemplaza `3` con `data.version` de la [lista de audiencias sandbox](#read-the-list-and-its-version) para la misma app.
+
+```bash
+adapty retention-messaging messages create --app <app-id> --mode sandbox \
+  --file trial.json --show-to some --template free_trial --list-version 3
+```
+
+Para verificar la asignación, copia el **Message ID** de la salida del terminal (`data.message_id` con `--json`). Ejecuta `audiences list --mode sandbox --json` para la misma app.
+
+1. En `data.audiences[0]`, `serves.message_id` debe ser igual al nuevo ID de mensaje. En este ejemplo, `segment_ids` debe contener un ID. Copia ese ID de segmento.
+2. Ejecuta `adapty segments get <segment-id> --app <app-id> --json` con ese ID. En `filters`, busca `field_name` con el valor `subscription_state` y `value_list` con el valor `["active_trial"]`.
+
+Para `everyone`, busca el nuevo ID de mensaje en `serves.message_id` de la última audiencia. Su array `segment_ids` debe estar vacío. Para `nobody`, ninguna audiencia debe tener el nuevo ID de mensaje.
+
+Para un mensaje predeterminado, omite `--show-to`. Si la segmentación por audiencia está habilitada, la única opción explícita para un predeterminado es `nobody`. Adapty puede seguir devolviendo el predeterminado cuando [ninguna audiencia coincide](retention-messaging-audiences#how-adapty-selects-a-message).
+
+### Códigos de idioma \{#locale-codes\}
+
+Para cada traducción en `localizations`, copia el código de la [lista de códigos de idioma de App Store Connect de Apple](https://developer.apple.com/documentation/appstoreconnectapi/managing-metadata-in-your-app-by-using-locale-shortcodes) en `locale`. Respeta exactamente las mayúsculas y minúsculas tal como aparecen en la lista de Apple; por ejemplo, `zh-Hans`.
 
 - **Idioma**: La mayoría de los idiomas utilizan solo el código de idioma. Por ejemplo, `ru`, `ja`, `it`, `ko`, `pl` o `sv`.
 - **Idioma y región**: Un código incluye una región solo cuando App Store Connect muestra ese código. Por ejemplo, `de-DE`, `pt-BR` o `en-GB`.
 - **Idioma y escritura**: Un código incluye una escritura solo cuando App Store Connect muestra ese código. Por ejemplo, `zh-Hans` o `zh-Hant`.
 
-`en-US` es el idioma de origen. El `title`, el `body` y el `text` de los puntos de la lista contienen el texto del mensaje, por lo que `localizations` no puede incluir `en-US`. Para `en-GB`, `en-AU` y `en-CA`, Adapty envía a Apple la versión `en-US` hasta que Apple apruebe una traducción para esa región. Para usar un texto diferente en una de estas regiones, añade una entrada con su código en `localizations`.
+`en-US` es la configuración regional de origen. Escribe el título, el cuerpo y los puntos de la lista en inglés (EE. UU.) directamente en el mensaje. Omite `en-US` de `localizations`. Para solicitudes en tiempo real, Adapty devuelve la versión en inglés (EE. UU.) cuando la configuración regional del suscriptor no tiene una traducción aprobada. Para proporcionar texto independiente para otra configuración regional en inglés, añade `en-GB`, `en-AU` o `en-CA` a `localizations`.
 
-Adapty rechaza una creación o actualización con un [código de región no compatible](#correct-an-unsupported-locale-code).
+Adapty rechaza una creación o actualización con un [código de configuración regional no compatible](#correct-an-unsupported-locale-code).
 
 ### Requisitos de imagen
 
@@ -226,15 +362,25 @@ El CLI valida cada archivo antes de subir imágenes a Adapty. Un PNG con canal a
 
 ## Cambiar un mensaje \{#change-a-message\}
 
-Un mensaje inactivo sigue inactivo después de editarlo. Para volver a usarlo, [actívalo](#activate-or-deactivate-a-message).
+Mientras una prueba A/B activa incluye un mensaje, no puedes editarlo, cambiar su estado ni [corregir un envío fallido o un rechazo](#fix-a-failed-send-or-a-rejection). Busca `live` en `data.ab_tests[].status` en `messages get --json`. Un borrador no bloquea el mensaje.
 
-`messages update` conserva cualquier campo que omitas. Por ejemplo, para cambiar solo el título, ejecuta:
+Los cambios en el incentivo de una promo se aplican de inmediato. Si editas el texto al mismo tiempo, los suscriptores pueden ver el texto aprobado anteriormente con la nueva oferta mientras Apple revisa el nuevo texto. Para cambiar ambos a la vez en una app con segmentación por audiencia, [crea una promo separada](#select-who-sees-the-message) con `--show-to nobody`. Una vez que Apple apruebe el nuevo texto, [asigna la nueva promo a cada audiencia afectada](#change-who-sees-a-message).
+
+Para cambiar quién ve un mensaje, [edita sus asignaciones de audiencia](#change-who-sees-a-message). El comando `messages update` conserva los campos que omitas.
+
+Puedes cambiar el nombre, los productos o los incentivos vinculados sin necesidad de una nueva revisión de Apple. Si cambias el texto o las imágenes, Adapty envía las versiones afectadas a Apple. Hasta que Apple apruebe los cambios, Adapty puede devolver la última versión aprobada de un mensaje habilitado. Un mensaje inactivo permanece inactivo hasta que lo [actives](#activate-or-deactivate-a-message).
+
+Tras aprobar la actualización, la CLI lee el mensaje actual, aplica tus cambios y envía el mensaje completo a Adapty. Si alguien edita el mensaje en el dashboard entre esas dos solicitudes, la CLI puede sobreescribir la edición del dashboard.
+
+Por ejemplo, para cambiar solo el título, ejecuta el siguiente comando.
 
 ```bash
 adapty retention-messaging messages update <message-id> --app <app-id> --title "Wait, there's more"
 ```
 
-Para cambiar el nombre, título, cuerpo, texto alternativo o imagen, usa `--name`, `--title`, `--body`, `--alt-text`, `--image` o `--remove-image`. Para cambiar configuraciones regionales, puntos de viñeta o productos, pasa un archivo JSON con `--file`. El archivo también puede incluir `name`, `title`, `body`, `alt_text` y `remove_image`. La CLI rechaza las claves no reconocidas. El ejemplo actualiza el mensaje creado en [Crear un mensaje](#create-a-message):
+Para cambiar el nombre, título, cuerpo, texto alternativo o imagen, usa `--name`, `--title`, `--body`, `--alt-text`, `--image` o `--remove-image`. Para cambiar los idiomas, los puntos destacados o los productos, pasa un archivo JSON con `--file`. El archivo también puede incluir `name`, `title`, `body`, `alt_text` y `remove_image`. El CLI rechaza las claves no reconocidas.
+
+Este ejemplo actualiza el [mensaje con dos puntos de viñeta](#create-a-message). Guarda el nuevo icono como `icons/backup.png` relativo a `changes.json`. En `messages get <message-id> --json`, busca `data.bullet_points`. Reemplaza ambas instancias de `<bullet-id>` con el `bullet_id` de la primera entrada y `<other-bullet-id>` con el `bullet_id` de la segunda entrada. La actualización reemplaza el segundo punto de viñeta en todos los idiomas.
 
 ```json title="changes.json"
 {
@@ -253,92 +399,311 @@ Para cambiar el nombre, título, cuerpo, texto alternativo o imagen, usa `--name
 }
 ```
 
-- **Locales**: Para editar una traducción, especifica su código en `locale` y los campos a modificar. En `bullet_texts`, usa el `bullet_id` de cada punto que traduzcas. Para añadir un locale, incluye `title`, `body` y una traducción para cada punto. Para los códigos que acepta Adapty, consulta [Códigos de locale](#locale-codes).
-- **Puntos de lista**: Para editar un punto, usa su `bullet_id` de `messages get` y especifica `text`, `alt_text` o `image_path` para reemplazar el icono. Para añadir un punto, omite `bullet_id`. Incluye la ruta del icono en `image_path`, el texto fuente en `text` (`en-US`) y una traducción para cada locale adicional en `texts`.
-- **Productos**: Para añadir o actualizar un producto, especifica su ID de producto de App Store en `store_id`. Al añadir un producto a un promo message o cambiar su incentivo, incluye la oferta o plan en `association`. Para dejar de ofrecer el incentivo para ese producto, elimínalo del mensaje con `remove_products`.
-- **Eliminaciones**: Usa los campos de eliminación: `remove_localizations` (códigos de locale), `remove_bullet_points` (IDs de puntos), `remove_products` (IDs de producto de App Store), y `remove_image: true` o `--remove-image`. Un punto de lista eliminado desaparece de todos los locales.
+```bash
+adapty retention-messaging messages update <message-id> --app <app-id> --file changes.json
+```
 
-Para usar un tipo de mensaje diferente, una posición de título distinta (`header_position`) u otro tipo de incentivo promocional (`promo_offer` o `plan_switch`), crea un nuevo mensaje.
+- **Locales**: Para editar una traducción, especifica su código en `locale` y los campos a cambiar. En `bullet_texts`, asigna cada clave al `bullet_id` correspondiente de `data.bullet_points`. Para añadir un locale, incluye `title`, `body` y una traducción para cada punto. Para los códigos que acepta Adapty, consulta [Códigos de locale](#locale-codes).
+- **Bullet points**: Para editar un bullet point, copia su `bullet_id` de `data.bullet_points` en `messages get --json` y especifica el nuevo `text` o `alt_text`. Para reemplazar el icono, especifica `image_path`. Para añadir un bullet point, omite `bullet_id`. Incluye la ruta del icono en `image_path`, el texto fuente en `text` (`en-US`) y una traducción para cada locale adicional en `texts`.
+- **Productos**: Para añadir o actualizar un producto, especifica su ID de producto de App Store en `store_id`. Al añadir un producto a un mensaje promocional o cambiar su incentivo, incluye la oferta o el plan en `association`. Un promo necesita al menos un producto. Para detener la oferta en su único producto, [desactiva el promo](#activate-or-deactivate-a-message). Si el promo cubre otros productos, elimina el producto con `remove_products`.
+- **Eliminaciones**: Para cada eliminación, especifica el campo correspondiente. Las opciones son `remove_localizations` (códigos de locale), `remove_bullet_points` (IDs de bullet), `remove_products` (IDs de producto de App Store) y `remove_image: true` o `--remove-image`. Un bullet point eliminado desaparece de todos los locales.
 
-El CLI valida la actualización antes de enviar el mensaje a Adapty. Los cambios conflictivos, una actualización vacía y los IDs desconocidos pueden causar un error de validación. El CLI termina con el código 2 e identifica la entrada no válida.
+Si necesitas un tipo de mensaje diferente, una posición de título distinta (`header_position`) o un tipo de incentivo promocional diferente (`promo_offer` o `plan_switch`), crea un nuevo mensaje.
 
-Después de aprobar la actualización, el CLI lee el mensaje actual de Adapty y aplica tus cambios a esa copia. El CLI envía el mensaje completo a Adapty. Si alguien edita el mensaje en el dashboard entre esas dos solicitudes, el CLI puede sobrescribir esa edición.
+La CLI valida la actualización antes de enviarla a Adapty. Los cambios conflictivos, una actualización vacía o IDs desconocidos pueden provocar un error de validación. La CLI termina con el código 2 e identifica la entrada no válida.
 
-Puedes cambiar el nombre, los productos o los incentivos vinculados sin otra revisión de Apple. Si cambias texto o imágenes, Adapty envía las versiones de idioma afectadas a Apple. Mientras Apple las revisa, Adapty puede seguir devolviendo a Apple la última versión aprobada de un mensaje habilitado.
+Para verificar la actualización, ejecuta `messages get <message-id> --json`. Compara los campos que modificaste con los valores de `data`. Para un mensaje que estaba inactivo, `data.enabled` debería seguir siendo `false`.
 
 ## Activar o desactivar un mensaje \{#activate-or-deactivate-a-message\}
+
+Si una [prueba A/B activa](retention-messaging-ab-tests#what-a-live-test-locks) incluye el mensaje, no puedes activarlo ni desactivarlo. Si la segmentación por audiencia está desactivada, no puedes desactivar un mensaje predeterminado mientras haya una promo activa que dependa de él. Desactiva primero la promo. Si la promo abarca varios productos, puedes [eliminar el producto compartido](#change-a-message) de la promo.
+
+Para evitar que Adapty envíe el mensaje a Apple, incluso durante la revisión, pasa `--action deactivate` a `messages set-status`. Adapty conserva los resultados anteriores. No es posible eliminar un mensaje.
 
 ```bash
 adapty retention-messaging messages set-status <message-id> --app <app-id> --action deactivate
 ```
 
-- **`activate`**: Habilita el mensaje. Si Apple ya ha aprobado la versión en inglés (EE.UU.), Adapty puede establecer el mensaje como `live` de inmediato. Un mensaje en estado live debe cumplir igualmente los requisitos de suscripción de la solicitud. Consulta [cómo Adapty selecciona un mensaje para Apple](retention-messaging-audiences#how-adapty-selects-a-message).
-- **`deactivate`**: Impide que Adapty devuelva el mensaje a Apple. Puedes desactivar un mensaje mientras Apple lo revisa. Adapty conserva los resultados anteriores a la desactivación.
+Antes de reemplazar `deactivate` por `activate`, ejecuta `messages get <message-id> --json`. Si Apple ha aprobado la versión en inglés (EE. UU.), el mensaje puede publicarse de inmediato.
 
-Repetir la misma acción de estado deja el mensaje en su estado actual. La CLI no tiene ningún comando para eliminar un mensaje.
+- **Default**: Si hay otro mensaje predeterminado habilitado que cubra alguno de los mismos productos en este entorno, desactívalo primero. Una vez que el nuevo mensaje entre en vigor, [reemplaza cualquier mensaje predeterminado que hayas configurado a través de la API de Apple](retention-messaging#app-store-connect-retention-messages) para el mismo producto y región.
+- **Promo**: Si el targeting por audiencia está habilitado, consulta `data.audiences`. Cuando reactivas una promo con un array vacío, Adapty añade una audiencia **Everyone** al final. Esto aplica incluso si creaste la promo con `--show-to nobody`. Para limitar la promo a un segmento, [asigna la promo inactiva a la audiencia de ese segmento](#manage-audiences) primero.
+- **Realtime text**: La activación no crea una audiencia. Un mensaje sin asignar puede seguir actuando como variante de prueba.
 
-Si dos mensajes predeterminados comparten un producto en el mismo entorno, desactiva el predeterminado habilitado antes de activar el otro.
+Adapty conserva las asignaciones existentes, incluidas las audiencias en pausa. Repetir una acción de estado en un mensaje desbloqueado deja el mensaje en el estado solicitado. En `messages get --json`, `data.enabled` es `true` tras la activación o `false` tras la desactivación. La [prioridad de audiencia](retention-messaging-audiences#how-adapty-selects-a-message) determina qué mensaje elegible envía Adapty a Apple.
 
 ## Corregir un envío fallido o un rechazo \{#fix-a-failed-send-or-a-rejection\}
 
-Para listar los mensajes con un envío fallido o un rechazo en cualquier idioma o imagen, ejecuta:
+Para encontrar mensajes con una carga fallida, contenido rechazado o una asignación de producto predeterminado fallida, ejecuta el siguiente comando.
 
 ```bash
 adapty retention-messaging messages list --app <app-id> --mode production --status needs_action
 ```
 
-`needs_action` también devuelve mensajes listos e inactivos. Añade `--active` solo para mensajes habilitados, o `--inactive` solo para mensajes deshabilitados.
+`needs_action` también devuelve mensajes listos e inactivos. Añade `--active` para ver solo los mensajes habilitados, o `--inactive` para ver solo los deshabilitados.
 
-Antes de corregir un mensaje, léelo con `messages get`. Luego elige la acción:
+Before you change the message, run `messages get <message-id> --app <app-id> --json`. A live test in `data.ab_tests` blocks retries, resubmissions, and discards. For English (U.S.), read `data.status`. For pending edits, look for `change_status` in `data.source`, `data.localizations`, `data.image`, and each bullet point's `image`. Before you retry or resubmit an image or icon, copy its `image_id`.
+
+Si `data.send_failed_reason` es `apple_limit`, la app ha alcanzado el límite de mensajes o imágenes de Apple. Reintentar no servirá de nada hasta que la app esté por debajo del límite. Si un idioma muestra `blocked_by_image`, corrige primero la imagen o el icono.
+
+En un mensaje predeterminado, `data.status` puede mostrar `ready` aunque la asignación del producto haya fallado. Si `data.pending_changes.send_failed` es positivo y ningún texto ni imagen muestra `send_failed`, ejecuta `messages retry <message-id>` para reintentar la asignación.
+
+No puedes deshacer un descarte.
 
 | Problema | Comando | Resultado |
 |---|---|---|
-| Un envío falló (`send_failed`) | `messages retry <message-id>` | Reenvía los textos, imágenes y asignaciones de productos de mensaje predeterminado que fallaron. El contenido no cambia. Si `send_failed_reason` es `apple_limit`, el envío puede volver a fallar hasta que Apple tenga capacidad para el mensaje. |
-| Apple rechazó un texto o una imagen, y el contenido es correcto | `messages resubmit <message-id>` | Reenvía todos los textos e imágenes rechazados, y todos los textos que esperan una imagen rechazada. Apple puede rechazar el mismo contenido de nuevo. |
-| Apple rechazó un texto o una imagen, y el contenido necesita un cambio | `messages update <message-id>` | Envía el contenido corregido. Consulta [Cambiar un mensaje](#change-a-message). |
-| Conservar el texto publicado de un idioma | `messages discard-locale <message-id> <locale>` | Descarta la edición pendiente de ese idioma. Un idioma sin versión publicada se elimina del mensaje. No puedes descartar `en-US` si no tiene versión publicada. |
-| Conservar las imágenes publicadas | `messages discard-images <message-id>` | Restaura la imagen de cabecera y los iconos de viñeta publicados en todos los idiomas. Las ediciones de texto se mantienen. |
+| Un envío falló (`send_failed`) | `messages retry <message-id>` | Adapty reintenta el texto fallido, la imagen o la asignación de producto predeterminada sin cambiar el contenido. |
+| Apple rechazó contenido que quieres enviar sin cambios | `messages resubmit <message-id>` | Adapty reenvía todo el texto e imágenes rechazados, incluido el texto que espera una imagen rechazada. Apple puede rechazar el mismo contenido de nuevo. |
+| Apple rechazó contenido que necesita corrección | `messages update <message-id>` con los [campos corregidos](#change-a-message) | Adapty envía el contenido revisado a Apple. |
+| Quieres descartar la edición de texto de una configuración regional | `messages discard-locale <message-id> <locale>` | Restaura el título, el cuerpo y el texto de los puntos de viñeta existentes en su versión en producción. Una traducción sin versión en producción desaparece. No puedes descartar `en-US` si no hay una versión en producción. |
+| Quieres descartar las ediciones de imágenes en todas las configuraciones regionales | `messages discard-images <message-id>` | Restaura la imagen de cabecera aprobada, los iconos de viñeta existentes y su texto alternativo. Las ediciones de texto permanecen. |
 
-No se puede deshacer un descarte. Si un idioma está esperando una imagen rechazada (`blocked_by_image`), corrige la imagen, no el texto.
+Neither discard removes a new bullet point or its icon. If Apple rejected a new icon, [replace the icon or remove the bullet point](#change-a-message).
 
-Una acción deja un mensaje inactivo tal como está. Si el mensaje no tiene nada que corregir, la acción no cambia nada y no devuelve ningún error. Para verificar el resultado, vuelve a leer el mensaje con `messages get` y compara los estados. Lee el mensaje de nuevo antes de ejecutar la siguiente acción.
+Before you attempt another fix, run `messages get <message-id> --json` again.
 
-Para aplicaciones con audiencias, Adapty conserva las asignaciones de audiencia cuando reactivas una promo. Si la promo no tiene ninguna audiencia asignada, Adapty crea una audiencia **Everyone** al final de la lista, antes de la fila **Fallback**. Una audiencia pausada cuenta como una asignación.
+- Para texto, imágenes e iconos, `change_status` muestra `sending` mientras Adapty prepara el envío del contenido y `in_review` mientras Apple lo revisa. En el caso de una primera entrega, `data.status` puede mostrar `awaiting_review` antes de que Apple reciba el contenido.
+- Para el texto, compara el título, el cuerpo y los puntos de viñeta devueltos con el texto que enviaste. Si `served_as` es `latest`, el texto más reciente está disponible. Si es `previous`, Adapty sigue utilizando el texto aprobado anterior.
+- En caso de un error de carga, `messages retry` conserva el `image_id` original. Si la imagen o el icono son rechazados, `messages resubmit` crea un nuevo `image_id` para el mismo archivo. Una vez que una versión en producción incluye la imagen o el icono, su `change_status` es `null`.
+- Tras un descarte, compara el contenido devuelto con la última versión aprobada.
+- Después de reintentar la asignación de un producto predeterminado, busca `0` en `data.pending_changes.send_failed`. Si el recuento sigue siendo positivo y la respuesta no indica ningún motivo, contacta con el soporte de Adapty con los IDs de la app y del mensaje.
 
-## Encontrar productos y ofertas \{#find-products-and-offers\}
+Si no había nada que corregir, el comando puede completarse correctamente sin modificar el mensaje. Un mensaje inactivo permanece inactivo.
 
-Para encontrar los productos que puedes añadir a un mensaje, ejecuta:
+## Buscar productos y ofertas \{#find-products-and-offers\}
+
+Para buscar los productos que puedes añadir a un mensaje, ejecuta:
 
 ```bash
-adapty retention-messaging products suggest --app <app-id> --mode production --type default
+adapty retention-messaging products suggest --app <app-id> --mode production --type default --json
 ```
 
-El comando lista las suscripciones de App Store. Con `--type default`, la CLI devuelve `used` en `disabled_reason` para los productos que ya tienen un default habilitado en este entorno. Para incluir productos ya asignados al default que quieres editar, pasa el ID del mensaje en `--message-id`.
+El comando lista las suscripciones de App Store. Con `--type default`, la CLI devuelve `used` en `disabled_reason` para los productos que ya tienen un mensaje predeterminado habilitado en este entorno. Cuando editas ese mensaje, pasa su ID en `--message-id`. Adapty ignorará entonces las asignaciones propias de ese mensaje al establecer `disabled_reason`.
 
-Una vez que tu app usa audiencias, `--type promo` incluye suscripciones elegibles aunque ya tengan una promo o no tengan una predeterminada. Antes de que Adapty cree las listas de audiencias, el comando puede devolver dos motivos por los que no puedes usar un producto:
+Con `--type realtime`, cada producto tiene `null` en `disabled_reason`. Con la segmentación por audiencia activada, `--type promo` también devuelve `null` en ese campo. Un producto puede tener varios promos sin mensaje predeterminado.
 
-- **`used`**: Otra promo habilitada ya cubre este producto.
+Con la segmentación por audiencia desactivada, `--type promo` puede devolver estos valores en `disabled_reason`.
+
+- **`used`**: Otro promo activado ya cubre este producto.
 - **`no_default_message`**: Primero debes crear o activar un mensaje predeterminado para este producto.
 
-Cuando las audiencias estén disponibles para tu app, Adapty puede crear las listas la próxima vez que crees o actives un mensaje. Adapty añade una audiencia **Everyone** para cada promo habilitada, incluidas las promos con cambio de plan. Para ver qué productos puedes usar una vez que aparezcan las listas, ejecuta `products suggest` de nuevo.
+Cuando la segmentación por audiencia esté disponible, la próxima creación o activación de mensajes podrá [añadir audiencias automáticas para los promos existentes](#read-the-list-and-its-version), incluidos los cambios de plan.
 
-Un mensaje promo vincula un incentivo a cada producto. Para encontrar los incentivos de un producto, pasa el `id` del producto obtenido en `products suggest`. Para listar las ofertas promocionales del producto, ejecuta:
+Para un promo, pasa el `id` del producto de Adapty obtenido con `products suggest --json` como `<product-id>` en `promo-offers suggest` o `plan-switches suggest`. El ID de producto de App Store en `store_id` va en el JSON del mensaje. Para entregar una oferta promocional, Adapty necesita la [clave de ofertas promocionales](retention-messaging-setup#before-you-begin). Para listar las ofertas, ejecuta el siguiente comando.
 
 ```bash
 adapty retention-messaging promo-offers suggest <product-id> --app <app-id>
 ```
 
-Para listar los planes a los que puede cambiar un suscriptor, ejecuta:
+Para cambios de plan, añade primero la [clave de API de App Store Connect](app-store-connect-api-key). Para listar los planes a los que puede cambiar un suscriptor, ejecuta el siguiente comando.
 
 ```bash
 adapty retention-messaging plan-switches suggest <product-id> --app <app-id>
 ```
 
-`plan-switches suggest` necesita la [clave de API de App Store Connect](app-store-connect-api-key) en la configuración de la app. Coloca el `store_id` de la oferta o del plan en la `association` del producto.
+Copia el `store_id` de la oferta o del plan seleccionado en `association.store_id` para la suscripción correspondiente.
+
+## Gestionar audiencias \{#manage-audiences\}
+
+Una [audiencia](retention-messaging-audiences) empareja suscriptores con un mensaje de tipo `promo` o `realtime`. Cada entorno tiene una lista. Adapty recorre la lista en orden de prioridad hasta encontrar un mensaje elegible para el suscriptor y el producto.
+
+### Read the list and its version
+
+```bash
+adapty retention-messaging audiences list --app <app-id> --mode sandbox --json
+```
+
+Si `data.enabled` es `false`, [el targeting de audiencia está desactivado](#before-you-start). De lo contrario, la respuesta incluye los siguientes campos.
+
+| Campo | Qué buscar |
+|---|---|
+| `data.version` | Copia este número en `--list-version` para el siguiente cambio en esta lista. |
+| `data.audiences` | Cada entrada tiene un `audience_id`, un `title`, un indicador `paused` y el ID del mensaje asignado en `serves.message_id`. La primera entrada tiene la prioridad más alta. |
+| `segment_ids` en cada audiencia | Una lista vacía significa **Everyone**. De lo contrario, el suscriptor debe pertenecer al menos a uno de estos segmentos. |
+| `ab_test` en cada audiencia | Para una prueba en borrador o activa, `status` indica el estado. Para ver las variantes, pasa `ab_test_id` a [`ab-tests get`](#retention-messaging-ab-tests-get). Si la audiencia no tiene ninguna prueba en borrador o activa, `ab_test` es `null`. |
+| `warnings` en cada audiencia | Un array de [códigos de advertencia](#interpret-audience-warnings). Una audiencia puede tener más de una advertencia. |
+| `data.messages` | Busca el mensaje por nombre y los IDs de producto de App Store en `products`. Si varios mensajes coinciden, ejecuta `messages get <message-id> --json` para cada `message_id` y compara el título y el cuerpo. |
+| `data.products` | Busca el `store_id` de la suscripción. Si `default_message_id` es `null`, el producto no tiene ningún mensaje predeterminado habilitado. De lo contrario, busca el mismo `message_id` en `data.messages`. Si `live` es `true`, Adapty puede enviar ese mensaje cuando ninguna audiencia cumpla los requisitos. |
+
+Una lista vacía con la versión `0` no indica si los suscriptores pueden ver una promo existente. Antes de que Adapty cree las listas, los suscriptores de los productos de la promo pueden seguir viendo la promo. Una promo creada con `--show-to nobody` no tiene ninguna asignación directa.
+
+La primera solicitud para crear o cambiar un mensaje o audiencia puede crear las listas de sandbox y producción, incluso si Adapty rechaza el cambio. En cada entorno, Adapty añade una audiencia **Everyone** para cada promo que ya estaba habilitada. Después de la solicitud, ejecuta `audiences list --json` en ambos entornos. Para cada promo previamente habilitada, busca un array `segment_ids` vacío y el ID de la promo en `serves.message_id`.
+
+### Interpretar las advertencias de audiencia \{#interpret-audience-warnings\}
+
+En `audiences list --json`, encuentra la audiencia en `data.audiences` y lee su array `warnings`. Las [advertencias de alcance](retention-messaging-audiences#audience-states-and-warnings) solo cuentan productos cuando tanto la audiencia de mayor prioridad **Everyone** como su mensaje están activos. Las advertencias no tienen en cuenta las variantes de pruebas A/B.
+
+| Advertencia | Qué significa | Qué hacer |
+|---|---|---|
+| `skipped` | El mensaje asignado no está activo. | Ejecuta `messages get <message-id> --json` con el `serves.message_id` de la audiencia. Si `data.status` es `awaiting_review`, espera a Apple. Si es `send_failed` o `source_rejected`, [corrige el envío](#fix-a-failed-send-or-a-rejection). Si `data.enabled` es `false` y quieres mostrar el mensaje, [actívalo](#activate-or-deactivate-a-message). |
+| `never_reached` | Las audiencias **Everyone** de mayor prioridad cubren todos los productos del mensaje asignado. | Para dar prioridad a esta audiencia, [muévela por encima](#reorder-or-delete-audiences) de las audiencias **Everyone** que cubran sus productos. |
+| `partly_reached` | Las audiencias **Everyone** de mayor prioridad cubren algunos productos del mensaje asignado. | En `data.messages`, compara los arrays `products` de los mensajes asignados. Para dar prioridad a esta audiencia en un producto compartido, [muévela por encima](#reorder-or-delete-audiences) de cada audiencia **Everyone** que cubra ese producto. |
+| `last_known_fields` | Un segmento depende de un valor de perfil que puede haber cambiado desde la última vez que la app lo reportó. | Para cada ID en `segment_ids`, ejecuta `adapty segments get <segment-id> --app <app-id> --json`. En `filters[].field_name`, busca `app_version`, `device`, `intent_index`, `os` o `platform`. Si la audiencia tiene una prueba activa, espera a que termine. Para evitar dirigirte a suscriptores con un valor desactualizado, [reemplaza el segmento](#change-who-sees-a-message). |
+
+### Crear una audiencia \{#create-an-audience\}
+
+Puedes crear hasta 30 audiencias por entorno. Las audiencias automáticas **Everyone** no cuentan. Si el mensaje está activo, la nueva audiencia puede surtir efecto de inmediato. Para excluir la nueva audiencia de la selección de mensajes hasta que la reanudes, pasa `--paused`. Las demás audiencias pueden seguir mostrando el mensaje.
+
+Para `audiences create`, especifica quién puede ver el mensaje.
+
+- **Todos los suscriptores de los productos del mensaje**: Usa `--everyone`. Adapty coloca la audiencia al final.
+- **Suscriptores específicos**: Usa uno o más flags `--segment <segment-id>` o `--template`. Puedes combinarlos. Adapty coloca la audiencia al principio. Un suscriptor cumple los requisitos si pertenece a alguno de los segmentos seleccionados.
+
+Para encontrar el ID de un segmento, ejecuta `adapty segments list --app <app-id>`. Copia el `ID` que aparece junto al `Title` del segmento. Para páginas posteriores, añade `--page` con el número de página.
+
+Para ver los filtros, ejecuta `adapty segments get <segment-id> --app <app-id> --json`. Si algún `filters[].field_name` identifica [un filtro restringido](retention-messaging-audiences#segments-for-audiences), selecciona otro segmento. Adapty excluye `subscription_product_id`, `subscription_expiration_date`, `subscription_expiration_date_relative`, `paid_access_level` y los campos que comienzan con `virtual_currency_balance__`.
+
+Para `--template`, pasa `free_trial`, `paying`, o `new_users:DAYS`, donde `DAYS` es un valor de 1 a 365. Por ejemplo, `--template new_users:7` selecciona a los usuarios que instalaron la app en los últimos siete días. Adapty reutiliza un segmento si encuentra uno con el mismo título y filtros que la plantilla. En caso contrario, Adapty crea un nuevo segmento.
+
+Este ejemplo asigna un mensaje sandbox a los suscriptores en período de prueba gratuita. En la lista sandbox, busca el mensaje de tipo `promo` o `realtime` en `data.messages`. Sustituye `<message-id>` por su `message_id` y `3` por `data.version`.
+
+```bash
+adapty retention-messaging audiences create --app <app-id> --mode sandbox \
+  --list-version 3 --title "Trial subscribers" --message <message-id> --template free_trial
+```
+
+Copia el ID que aparece después de `Audience created` en la respuesta (`audience_id` con `--json`). En la lista actualizada, la nueva audiencia debería aparecer en primer lugar. Una audiencia nueva no reemplaza las asignaciones existentes.
+
+### Cambiar quién ve un mensaje \{#change-who-sees-a-message\}
+
+Para cada cambio de audiencia, pasa `--app`, `--mode` y el último `--list-version`. Copia **List version** (`data.version` con `--json`) de la lista devuelta antes de tu siguiente cambio. Detener una prueba o añadir una audiencia al crear o reactivar un mensaje también cambia la versión.
+
+Si Adapty devuelve `audience_list_version_conflict`, ha rechazado el cambio. Ejecuta `audiences list --json` de nuevo. Compara los IDs de audiencia, las asignaciones de mensajes y el orden con el cambio que querías hacer. Si el cambio sigue siendo válido, actualiza el comando con la nueva versión y apruébalo de nuevo.
+
+Una promo antigua puede llegar a todos los usuarios que tengan un producto elegible, aunque `messages get` no muestre ninguna audiencia. Para restringir una promo a los suscriptores en período de prueba gratuito, busca todas las audiencias que puedan mostrar la promo directamente o a través de una prueba activa. Los cambios en una audiencia activa pueden afectar a los suscriptores de inmediato.
+
+1. Ejecuta `audiences list --json` para el entorno del mensaje. Si `data.enabled` es `false`, no puedes restringir el mensaje a un segmento. Para detenerlo para todos, [desactívalo](#activate-or-deactivate-a-message). Continúa solo si `data.enabled` es `true`.
+2. Si la lista está vacía en la versión `0` y el mensaje está activo, [desactívalo](#activate-or-deactivate-a-message) primero. Esto puede [crear audiencias automáticas de **Everyone**](#read-the-list-and-its-version). Vuelve a ejecutar `audiences list --json` en ambos entornos, incluso si el comando falló. Antes de continuar, confirma que `messages get <message-id> --json` muestra `false` en `data.enabled`.
+3. Ejecuta `messages get <message-id> --json`. Para cada prueba activa en `data.ab_tests`, pasa su `ab_test_id` a `ab-tests get <test-id> --json`. Busca el `data.audience_id` de la prueba en la lista de audiencias del mensaje. Durante una prueba activa, [no puedes cambiar a qué segmentos apunta la audiencia](retention-messaging-ab-tests#what-a-live-test-locks). Si la audiencia incluye otros suscriptores, ejecuta `audiences update <audience-id> --pause`. Esto pausa la entrega para todas las variantes. La prueba sigue activa.
+4. Para cada `audience_id` en `data.audiences` del mensaje, busca el mismo ID en la lista de audiencias. Si una audiencia incluye otros suscriptores y no tiene ninguna prueba activa, ejecuta `audiences update <audience-id> --template free_trial` para reemplazar sus segmentos. Para detener la entrega a través de esa audiencia, pasa `--pause`. Copia la nueva versión de la lista tras cada cambio.
+5. Si ninguna audiencia de prueba sin pausar tiene el mensaje asignado o una variante de prueba activa, [crea una audiencia de prueba](#create-an-audience). Ejecuta `audiences list --json` de nuevo. Para cada audiencia sin pausar que pueda mostrar el mensaje, [verifica los filtros](#select-who-sees-the-message) para cada ID en `segment_ids`. Un array vacío significa **Everyone**.
+6. Si desactivaste el mensaje en el paso 2, busca su `message_id` en el `serves.message_id` de la audiencia de prueba antes de [reactivarlo](#activate-or-deactivate-a-message). Sin una asignación directa, la reactivación añade una audiencia de **Everyone**. Tras la reactivación, ejecuta `audiences list --json` de nuevo para verificar las asignaciones.
+
+Un comando `audiences update` conserva la prioridad de la audiencia.
+
+- Para reemplazar los segmentos de la audiencia, incluye cada `--segment` y `--template` que quieras conservar. Para eliminar todas las restricciones de segmento, usa `--everyone`.
+- Para asignar un mensaje diferente, usa `--message <message-id>`. Una [prueba A/B en borrador existente](#run-an-ab-test-for-an-audience) conserva el mensaje original como variante A.
+- Para pausar o reanudar la audiencia, usa `--pause` o `--resume`. En `audiences list --json`, `paused` es `true` para una audiencia pausada y `false` para una sin pausar. Una audiencia sin pausar sigue necesitando un mensaje válido.
+
+### Reordenar o eliminar audiencias
+
+Para cambiar la prioridad, ejecuta `audiences list --json` y copia `data.version` y cada `audience_id`, incluidos los de las audiencias en pausa. En `audiences order`, pasa la versión en `--list-version` y repite `--audience` una vez por ID, de mayor a menor prioridad. Este ejemplo asume dos audiencias y la versión de lista `4`.
+
+```bash
+adapty retention-messaging audiences order --app <app-id> --mode sandbox \
+  --list-version 4 --audience <first-audience-id> --audience <second-audience-id>
+```
+
+En la respuesta, los IDs de audiencia deben aparecer en el mismo orden que los flags `--audience`. Con `--json`, compara los IDs en `data.audiences` con los IDs del comando.
+
+Si la audiencia tiene una prueba activa, no puedes eliminarla. Eliminar una audiencia también elimina permanentemente su prueba en borrador. Adapty conserva el mensaje y los resultados de las pruebas completadas. Para eliminar la audiencia, ejecuta `audiences delete <audience-id>` con la versión actual de la lista. La lista actualizada ya no debería incluir ese ID.
+
+## Ejecutar una prueba A/B para una audiencia \{#run-an-ab-test-for-an-audience\}
+
+Un mensaje de retención puede pertenecer a varias audiencias. Cuando [creas una prueba](#create-or-edit-a-draft) con `adapty retention-messaging ab-tests create`, pasa el ID de audiencia en `--audience`. Adapty distribuye las suscripciones elegibles entre las variantes únicamente en esa audiencia. Las demás audiencias mantienen sus asignaciones de mensajes.
+
+Para flows y paywalls, consulta los [comandos de prueba A/B separados](developer-cli-ab-tests).
+
+### Encontrar una prueba existente \{#find-an-existing-test\}
+
+Para encontrar una prueba en sandbox, ejecuta el siguiente comando. Para una prueba en producción, reemplaza `sandbox` con `production`.
+
+```bash
+adapty retention-messaging ab-tests list --app <app-id> --mode sandbox --json
+```
+
+Las pruebas más recientes aparecen primero. Para listar solo las pruebas completadas, añade `--status completed`. En `data`, encuentra la prueba por su `audience_name`, `name` y `status`. Reemplaza `<test-id>` en los siguientes comandos con el `ab_test_id` de esa prueba. Para ver el mensaje y el peso de cada variante, ejecuta `ab-tests get <test-id> --json` y lee `data.variants`.
+
+### Crear o editar un borrador \{#create-or-edit-a-draft\}
+
+Una audiencia puede tener un borrador o una prueba activa a la vez. En [`audiences list --json`](#read-the-list-and-its-version), busca la audiencia en `data.audiences`. Si `ab_test` no es `null`, pasa `ab_test.ab_test_id` a `ab-tests get` para ver la prueba existente.
+
+Para crear un mensaje para una prueba sin una audiencia separada, pasa [`--show-to nobody`](#select-who-sees-the-message) al crear el mensaje. Si omites `--show-to` o más adelante [reactivas una promo sin asignar](#activate-or-deactivate-a-message), una audiencia automática **Everyone** puede mostrar el mensaje fuera de la prueba.
+
+Include two to four variants. Select distinct live messages of type `promo` or `realtime` from the same app and environment. In `data.messages` from `audiences list --json`, look for `live` set to `true`. For a fair comparison, the `products` arrays should contain the [same App Store product IDs](retention-messaging-ab-tests#compare-messages-with-different-products).
+
+- **Variante A**: Copia el `serves.message_id` de la audiencia en el `message_id` de la primera variante. Mientras la prueba esté en borrador, puedes cambiar el peso de la variante A. Su ID de mensaje permanece fijo.
+- **Otras variantes**: Copia el `message_id` de cada mensaje desde `data.messages`. Para [medir el efecto de la propia audiencia](retention-messaging-ab-tests#measure-the-effect-of-the-audiences-message), puedes establecer una de estas variantes como `{"message_id":null}`. Para esta variante, **Sin esta audiencia**, Adapty intenta la siguiente audiencia elegible y, si existe, el mensaje predeterminado activo del producto.
+
+Antes de incluir **Without this audience**, busca una audiencia de menor prioridad o un mensaje predeterminado activo para cada producto en [`audiences list --json`](#read-the-list-and-its-version). Si Adapty no devuelve ningún mensaje, la suscripción se contabiliza en **Subscriptions**, pero no genera ninguna entrada en **Shown** para la tasa de guardado.
+
+Sin `weight`, Adapty divide las suscripciones de forma equitativa y asigna los puntos porcentuales sobrantes a las primeras variantes. Con tres variantes, el reparto es 34 %, 33 % y 33 %. Para un reparto personalizado, incluye `weight` en cada variante; por ejemplo, `{"message_id":"<first-message-id>","weight":60}`. Los pesos deben ser porcentajes enteros de 0 a 100 y sumar 100 en total.
+
+La CLI crea, edita y elimina borradores sin confirmación. Los borradores no afectan a lo que ven los suscriptores. Si omites `--name`, Adapty nombra el borrador como `<audience title> A/B test`. Por ejemplo, `Trial subscribers` se convierte en `Trial subscribers A/B test`.
+
+Para crear un borrador con dos grupos iguales, sustituye `<audience-id>` y los dos IDs de mensaje con los IDs de la lista de sandbox.
+
+```bash
+adapty retention-messaging ab-tests create --app <app-id> --mode sandbox \
+  --audience <audience-id> \
+  --variants '[{"message_id":"<first-message-id>"},{"message_id":"<second-message-id>"}]'
+```
+
+Reemplaza `<test-id>` en los comandos siguientes con el **ID** de la respuesta (`data.ab_test_id` con `--json`). Para cambiar el nombre del borrador o las variantes, ejecuta `ab-tests update <test-id>` con `--name` o `--variants`. El nuevo array reemplaza todas las variantes. Mantén el `message_id` original del borrador en primer lugar, aunque alguien haya asignado después un mensaje diferente a la audiencia.
+
+Para reemplazar el mensaje de la variante A, necesitas un nuevo borrador. La eliminación es permanente. Ejecuta `ab-tests delete <test-id>` y luego [asigna el nuevo mensaje a la audiencia](#change-who-sees-a-message) si es necesario. Primero crea otro borrador con ese mensaje.
+
+### Iniciar la prueba \{#start-the-test\}
+
+Una vez que la prueba comienza, no puedes devolverla a borrador ni cambiar los pesos. Una prueba activa [bloquea sus mensajes](retention-messaging-ab-tests#what-a-live-test-locks). No puedes cambiar qué segmentos apunta la audiencia, reemplazar su mensaje ni eliminar la audiencia. Sí puedes renombrarla, pausarla, reanudarla u reordenarla.
+
+1. Ejecuta `ab-tests get <test-id> --app <app-id> --json`. Confirma que `data.status` sea `draft`. Compara cada `message_id` y `weight` en `data.variants` con la división que quieres ejecutar.
+2. Para cada mensaje, ejecuta `messages get <message-id> --app <app-id> --json`. Todos los mensajes necesitan el mismo conjunto de códigos `data.localizations[].locale`, incluida la región o el script. Añade las traducciones que falten y espera a que Apple apruebe cada idioma.
+3. Incluso un mensaje en `messages list --status ready` puede tener ediciones pendientes. En `data.pending_changes`, espera a Apple si `in_review` es positivo. Si `send_failed` o `rejected` es positivo, [corrige o descarta el cambio](#fix-a-failed-send-or-a-rejection). Vuelve a ejecutar `messages get`. Los tres contadores deben ser cero antes de empezar.
+
+Si la audiencia está activa, Adapty puede asignar las suscripciones elegibles en cuanto apruebes el inicio. Si la audiencia está en pausa, inicia la prueba antes de reanudar la audiencia. De lo contrario, los suscriptores pueden ver el mensaje actual antes de que comience la prueba.
+
+```bash
+adapty retention-messaging ab-tests start <test-id> --app <app-id>
+```
+
+Ejecuta `ab-tests get <test-id> --json` de nuevo. Una vez que `data.status` sea `live`, [reanuda una audiencia pausada](#change-who-sees-a-message) con `audiences update <audience-id> --resume`. Incluye `--mode` y el `--list-version` actual. Mientras la audiencia está pausada, la prueba sigue activa pero Adapty no asigna nuevas suscripciones a ella.
+
+### Comparar variantes \{#compare-variants\}
+
+Para comparar las variantes de una prueba existente, [encuentra su `ab_test_id`](#find-an-existing-test) y reemplaza `<test-id>` con ese valor.
+
+Para [ver los resultados de un producto](retention-messaging-ab-tests#read-the-results), copia el `store_id` del producto desde [`products suggest --json`](#find-products-and-offers) en `--store-product-id`. Para comparar variantes entre todos los productos, omite el flag.
+
+```bash
+adapty retention-messaging ab-tests results <test-id> --app <app-id> \
+  --store-product-id com.example.annual
+```
+
+Cada fila corresponde a una variante. **P2BB** es la probabilidad, expresada como porcentaje, de que esa variante tenga la mayor tasa de recuperación. La variante con el **P2BB** más alto lidera. Si dos o más variantes empatan en el primer lugar, la CLI muestra `Leader: none`. Con `--json`, busca `data.rows[].p2bb` y `data.leader_variant_id`. Adapty no selecciona un ganador automáticamente.
+
+Con un filtro de producto, **Subscriptions** cuenta las suscripciones que tenían el producto seleccionado cuando entraron en el test. **Shown** cuenta como máximo una respuesta por suscripción por día UTC para el producto en la solicitud de Apple. Si una variante no tiene el producto, **Shown** puede incluir un mensaje de otra audiencia o el mensaje predeterminado del producto.
+
+Si un suscriptor cambia de plan y Adapty envía mensajes de Apple para ambos productos el mismo día UTC, los resultados filtrados de cada producto incluyen una entrada **Shown**. En el conjunto de todos los productos, la suscripción se cuenta una sola vez ese día. No sumes los recuentos de **Shown** de informes de productos distintos. Solo el último producto recibe los [ingresos guardados](retention-messaging-ab-tests#read-the-results) de esa suscripción.
+
+En `sandbox`, compara **Subscriptions** y **Shown** para ver qué variantes asignó Adapty y con qué frecuencia devolvió un mensaje a Apple. Para [decidir cuándo detener una prueba en producción](retention-messaging-ab-tests#decide-when-to-stop-the-test), compara las tasas de retención y los valores de **P2BB** de esa prueba.
+
+### Detener la prueba
+
+Una vez que detengas la prueba, no podrás reiniciarla ni cambiar el ganador. Tu elección se aplica a toda la audiencia, aunque hayas filtrado los resultados por producto.
+
+Para encontrar el ID de variante del ganador, consulta los detalles de la prueba.
+
+```bash
+adapty retention-messaging ab-tests get <test-id> --app <app-id> --json
+```
+
+En `data.variants` de `ab-tests get`, encuentra la entrada cuyo `message_id` coincida con el ID del mensaje que quieres conservar. Para **Without this audience**, `message_id` es `null`. Copia el `variant_id` de esa entrada.
+
+- Para seleccionar un ganador, pasa el `variant_id` de la variante ganadora en `--winner`. Adapty asigna el mensaje ganador a la audiencia de inmediato. Si gana **Without this audience**, Adapty pausa la audiencia y mantiene su mensaje.
+- Para detener sin ganador, pasa `--no-winner` en lugar de `--winner <variant-id>`. Adapty restaura la variante A.
+
+Una audiencia pausada permanece pausada con cualquiera de las opciones de detención.
+
+```bash
+adapty retention-messaging ab-tests stop <test-id> --app <app-id> --winner <variant-id>
+```
+
+Después de detenerla, `ab-tests get --json` debería mostrar `completed` en `data.status` y el `variant_id` que seleccionaste en `data.winner_variant_id`, o `null` si usaste `--no-winner`. La versión de la lista de audiencias cambia. Antes de tu próximo cambio de audiencia, vuelve a ejecutar `audiences list`.
 
 ## Confirmación en scripts y agentes \{#confirmation-in-scripts-and-agents\}
 
-Estos comandos modifican el destino al que Apple envía mensajes o los mensajes que Adapty puede devolver. Las mismas reglas de aprobación se aplican en `sandbox` y `production`:
+La CLI solicita aprobación para los siguientes comandos tanto en `sandbox` como en `production`.
 
 - `realtime-url configure`
 - `messages create`
@@ -348,128 +713,190 @@ Estos comandos modifican el destino al que Apple envía mensajes o los mensajes 
 - `messages resubmit`
 - `messages discard-locale`
 - `messages discard-images`
+- `audiences create`, `audiences update`, `audiences delete` y `audiences order`
+- `ab-tests start` y `ab-tests stop`
 
-El CLI utiliza las siguientes reglas:
+Si Apple tiene la URL de otro servidor, [reemplazar esa URL](#connect-the-realtime-url) requiere una aprobación adicional. Para reemplazarla sin confirmación, usa `--replace-other-url` junto con `--yes`.
 
 | Cómo se ejecuta el comando | Qué ocurre |
 |---|---|
-| En un terminal, sin `--yes` y sin `--json` | La CLI describe el cambio y pregunta `Apply? [y/N]`. Escribe `y` o `yes` para enviar el cambio a Adapty. Con cualquier otra respuesta, la CLI sale con el código 1. |
-| Con `--yes`, en un terminal o no | La CLI envía el cambio a Adapty sin confirmación, incluso en `production`. |
-| Sin `--yes`, con `--json`, en una tubería o sin terminal | La CLI sale con el código 6 antes de enviar el cambio. El error describe el cambio propuesto. |
+| En un terminal, sin `--yes` y sin `--json` | El CLI describe el cambio y pregunta `Apply? [y/N]`. Escribe `y` o `yes` para enviar el cambio a Adapty. Con cualquier otra respuesta, el CLI termina con el código 1. |
+| Con `--yes`, en un terminal o script | El CLI omite la confirmación estándar, incluso en `production`. Para reemplazar la URL de otro servidor sin una segunda confirmación, pasa también `--replace-other-url`. |
+| Sin `--yes` cuando pasas `--json`, redireccionas la salida o ejecutas sin terminal | El CLI termina con el código 6 antes de enviar el cambio. El error describe el cambio propuesto. |
 
-Para reemplazar una URL que apunta a un servidor diferente, sigue los [pasos de aprobación separados para la URL en tiempo real](#connect-the-realtime-url).
+Para previsualizar la acción de un comando que requiere aprobación, pasa `--json` sin `--yes`. Si el CLI termina con el código 6, compara la acción propuesta en el error con tu solicitud. En tu comando, verifica el ID de la aplicación en `--app` y el entorno en `--mode` si está presente. Si pasas `--file`, lee el archivo antes de aprobar. El prompt no lista todos los cambios. Para continuar, vuelve a ejecutar el comando con `--yes`. Si ya aprobaste el cambio en un prompt del terminal, no lo envíes de nuevo.
 
-Para previsualizar un cambio en un script o agente, ejecuta el comando sin `--yes`. Cuando alguien revise y apruebe el cambio, vuelve a ejecutar el comando con `--yes`.
+El CLI crea, edita y elimina borradores de prueba de forma inmediata. `ab-tests create`, `ab-tests update` y `ab-tests delete` no tienen confirmación previa ni flag `--yes`.
 
-`setup-status`, `realtime-url get`, `performance-test start`, `messages list`, `messages get` y los comandos `suggest` se ejecutan sin pedir confirmación.
+`setup-status`, `realtime-url get`, `performance-test start`, `messages list`, `messages get`, `report`, los comandos `suggest`, `audiences list`, `ab-tests list`, `ab-tests get` y `ab-tests results` se ejecutan sin preguntar.
 
 ## Errores \{#errors\}
 
 | Código de salida | Causa | Qué hacer |
 |---|---|---|
-| 1 | Rechazaste el prompt de confirmación. La CLI no envió el cambio. | Para continuar, ejecuta el comando de nuevo e introduce `y` o `yes`. |
-| 2 | La CLI encontró una entrada inválida antes de enviar el cambio. Algunos ejemplos: un flag no compatible, una imagen inválida, cambios en conflicto o una traducción de punto faltante. | Corrige la entrada indicada en el error. |
-| 3 | No has iniciado sesión o Adapty denegó el acceso a la app. | Inicia sesión con `adapty auth login` y encuentra el ID de la app en `adapty apps list`. |
-| 4 | Adapty devolvió un error. Con `--json`, la CLI incluye el estado HTTP y `error_code`. | Consulta [Mensajes de Adapty](#messages-from-adapty). Si se rechazó un código de idioma, [corrígelo](#correct-an-unsupported-locale-code). Tras un error de servidor (5xx) en una solicitud de creación o actualización, [verifica el resultado antes de reintentar](#if-a-create-or-a-change-gets-no-answer). |
-| 5 | La CLI no pudo conectar con Adapty. | Verifica tu conexión de red. Tras una solicitud de creación o actualización, [verifica el resultado antes de reintentar](#if-a-create-or-a-change-gets-no-answer). |
-| 6 | La CLI no pudo solicitar aprobación, o necesitaba aprobación por separado para reemplazar la URL en tiempo real actual. | Revisa el cambio propuesto en la salida del error. Para aprobarlo, ejecuta el comando de nuevo con `--yes`. Para reemplazar una URL, incluye `--replace-other-url`. |
-| 130 | Pulsaste Ctrl+C en el prompt. No se envió nada. | — |
+| 1 | Rechazaste el prompt. La CLI no envió el cambio. | Para enviar el cambio, vuelve a ejecutar el mismo comando e introduce `y` o `yes` cuando se te solicite. |
+| 2 | La CLI no pudo validar un flag, un archivo o un cambio en el mensaje actual. | Corrige el flag o el campo indicado en el error y vuelve a ejecutar el comando. Si el error es de archivo, consulta los [requisitos de imagen](#image-requirements) o el [ejemplo de actualización de mensaje](#change-a-message). |
+| 3 | Tu sesión no existe o ha expirado, o Adapty denegó el acceso (HTTP 403). | Si el error es de sesión, ejecuta `adapty auth login` y luego busca la app en `adapty apps list`. Para HTTP 403, busca `permission_denied` o `edit_rights_required` en [Mensajes de Adapty](#messages-from-adapty). |
+| 4 | La API devolvió un error. | Si recibes HTTP 5xx después de un cambio, [comprueba si Adapty lo aplicó](#if-a-create-or-a-change-gets-no-answer) antes de enviar otra solicitud. De lo contrario, busca el [código de error](#messages-from-adapty) o [corrige el código de idioma](#correct-an-unsupported-locale-code). |
+| 5 | La CLI no recibió una respuesta completa. Es posible que Adapty haya recibido la solicitud. | Si solicitabas datos, repite la consulta cuando tu conexión funcione. Si era un cambio, [consulta el resultado](#if-a-create-or-a-change-gets-no-answer) en lugar de repetir el comando. |
+| 6 | La CLI no pudo solicitar aprobación o necesita aprobación por separado para reemplazar la URL de otro servidor. No envió el cambio. | Compara la acción y el destino del error con tu solicitud. Para aprobar el cambio, vuelve a ejecutar el comando con `--yes`. Para [reemplazar la URL de otro servidor](#connect-the-realtime-url), pasa también `--replace-other-url`. |
+| 130 | Pulsaste Ctrl+C en el prompt de confirmación. La CLI no envió el cambio. | Para continuar, vuelve a ejecutar el comando y responde al prompt. |
 
 ### Mensajes de Adapty
 
-Con `--json`, el error devuelve el `error_code`:
+Con `--json`, `error.status_code` indica el estado HTTP y `error.error_code` identifica el error. No repitas un cambio solo para obtener salida JSON.
 
 | `error_code` | Causa | Qué hacer |
 |---|---|---|
-| `app_store_credentials_missing` | La app no tiene claves de App Store en Adapty. | Completa la [configuración de App Store](app-store-connection-configuration). |
-| `app_store_connect_credentials_missing` | `plan-switches suggest` necesita la clave de API de App Store Connect. | Añade la [clave de API de App Store Connect](app-store-connect-api-key). |
-| `realtime_url_unavailable` | La app no tiene configuradas las notificaciones del servidor de App Store en Adapty. | Completa la [configuración de App Store](app-store-connection-configuration). |
-| `apple_rm_api_access_denied` | Apple no ha concedido a la app acceso a la API de Retention Messaging. | [Solicita acceso a Apple](retention-messaging-setup#request-access-from-apple). |
-| `performance_test_required` | Configuraste `production` antes de pasar la prueba de rendimiento. | Primero [ejecuta la prueba de rendimiento](#run-the-performance-test). |
-| `performance_test_already_running` | Hay una prueba de rendimiento en curso. | Espera y vuelve a leer el estado de configuración. |
-| `active_sandbox_transaction_missing` | No hay ninguna suscripción activa en sandbox. | Compra tu producto de mayor duración en sandbox y vuelve a iniciar la prueba. |
-| `performance_test_request_rejected` | Apple rechazó iniciar la prueba. | Realiza una nueva compra en sandbox y vuelve a iniciar la prueba. |
-| `retention_product_claimed` | Otro mensaje predeterminado habilitado cubre el mismo producto. Antes de que tu app use audiencias, se aplica el mismo límite a las promos habilitadas. | Selecciona un producto diferente o desactiva el mensaje en conflicto. |
-| `retention_default_message_missing` | Tu app sigue usando las reglas de promo anteriores. Al menos un producto de tu promo no tiene ningún predeterminado habilitado. | Crea o activa un predeterminado para cada producto afectado. |
-| `retention_dependent_promo_messages` | Tu app sigue usando las reglas de promo anteriores. El cambio eliminaría el predeterminado de un producto con una promo habilitada. | Mantén el predeterminado para ese producto, elimínalo de la promo o desactiva la promo primero. |
-| `retention_promo_association_invalid` | La promo no tiene productos, un producto no tiene `association`, o los productos usan diferentes tipos de incentivo. | Incluye al menos un producto. Asigna a cada producto una `association` del mismo tipo. |
-| `retention_message_type_immutable` | El cambio asigna a un mensaje de promo un tipo de incentivo diferente. | Crea un nuevo mensaje. |
-| `retention_message_not_found` | La app no tiene ningún mensaje predeterminado ni de promo con este ID. | Usa un ID de `messages list`. Para editar un mensaje de texto en tiempo real, usa el Adapty Dashboard. |
-| `retention_ab_test_locked` | El mensaje es una variante en una o más [pruebas A/B](retention-messaging-ab-tests#what-a-live-test-locks) activas. El error indica el nombre de una de ellas. | En el Adapty Dashboard, [busca las pruebas activas que usan el mensaje](retention-messaging-audiences#find-the-audiences-for-a-message) y [detén cada prueba](retention-messaging-ab-tests#stop-the-test-and-select-a-winner). Luego vuelve a ejecutar el comando. |
+| `permission_denied` | Tu cuenta no tiene acceso a esta app, o el token no permite escritura (HTTP 403). | Busca la app en `adapty apps list` y pasa su `ID` en `--app`. Si puedes leer la app pero no modificarla, ejecuta `adapty auth login` e inicia sesión con una cuenta que tenga [acceso de escritura](developer-cli-authentication#read-only-access). |
+| `edit_rights_required` | Tu cuenta puede ver esta app pero no modificarla (HTTP 403). | Pide al propietario de la empresa o a un administrador que te asigne el rol de Owner, Admin o Developer. Una vez que tengas acceso, vuelve a intentar el cambio. |
+| `app_store_credentials_missing` | Adapty no pudo firmar una solicitud a Apple. | En [la configuración de App Store de Adapty](app-store-connection-configuration), compara el bundle ID, el key ID, el issuer ID y la clave de Compra in-app de la app con los valores de App Store Connect. Corrige cualquier diferencia. Ejecuta `setup-status --json` de nuevo. `credentials` debería aparecer como `present`. |
+| `app_store_connect_credentials_missing` | Adapty necesita la clave de la API de App Store Connect para recuperar los planes de un cambio. | Añade la [clave de la API de App Store Connect](app-store-connect-api-key) para esta app y vuelve a ejecutar `plan-switches suggest`. |
+| `realtime_url_unavailable` | Adapty no tiene un token de notificación de App Store para esta app. | En `adapty apps list`, encuentra el `ID` de tu app. Ejecuta `realtime-url get` con ese ID en `--app`. Si el error persiste, contacta con el soporte de Adapty indicando el ID de la app. |
+| `apple_rm_api_access_denied` | Apple no ha concedido a la app acceso a la API de Retention Messaging para este entorno. | [Solicita acceso a Apple](retention-messaging-setup#request-access-from-apple). Tras la aprobación, ejecuta `setup-status --json`. Espera a que `probe_error` desaparezca para ese entorno antes de configurar la URL. |
+| `performance_test_required` | Apple requiere que se supere una prueba de rendimiento en sandbox antes de aceptar la URL de producción. | [Ejecuta la prueba en sandbox](#run-the-performance-test). Cuando `setup-status --json` muestre `sandbox.performance_test_status` como `passed`, vuelve a ejecutar `realtime-url configure` con `--mode production`. |
+| `performance_test_already_running` | Apple ya tiene una prueba de rendimiento en curso para la app. | Ejecuta `setup-status --json`. Si aparece `sandbox.probe_error`, [resuelve primero el error de configuración](#read-the-setup-status). Espera a que `sandbox.performance_test_status` cambie de `running` a `passed` o `failed`. |
+| `active_sandbox_transaction_missing` | Adapty no encontró ninguna transacción de las últimas 24 horas para una suscripción sandbox activa y no reembolsada. | Si acabas de hacer una compra en sandbox, espera un minuto y vuelve a intentar `performance-test start`. Si el error persiste, realiza una nueva [compra en sandbox](test-purchases-in-sandbox) e inicia la prueba mientras la suscripción esté activa. |
+| `performance_test_request_rejected` | Apple rechazó la solicitud de prueba para el ID de transacción indicado en el error. | Lee la explicación de Apple tras el ID de transacción. Si la transacción ya no es válida, realiza una nueva compra en sandbox. De lo contrario, corrige el problema que Apple indica antes de volver a ejecutar `performance-test start`. |
+| `apple_retention_messaging_error` | Adapty no pudo completar una solicitud a la API de Retention Messaging de Apple. | Lee los detalles en el error. Para un cambio de URL o una prueba de rendimiento, ejecuta `setup-status --json` y lee el `realtime_url_status` o `sandbox.performance_test_status` del entorno. [Confirma el resultado](#if-a-create-or-a-change-gets-no-answer) antes de enviar otra solicitud. |
+| `retention_product_claimed` | Un producto solo puede tener un mensaje predeterminado activo por entorno. Sin segmentación por audiencia, también puede tener solo un promo activo. | En el mismo entorno, ejecuta `messages list --active` con `--type default` para un mensaje predeterminado o `--type promo` para un promo. Encuentra el mensaje indicado en el error. Ejecuta `messages get <message-id> --json` y localiza el ID del producto de App Store en conflicto en `data.products[].store_id`. Para conservar el mensaje existente, excluye el producto de tu solicitud. Un promo debe cubrir al menos un producto. Para reemplazar el mensaje existente, [desactívalo](#activate-or-deactivate-a-message) antes de volver a intentarlo. |
+| `retention_default_message_missing` | La segmentación por audiencia está desactivada y un producto del promo no tiene un mensaje predeterminado activo. | Crea o activa un mensaje predeterminado para cada producto indicado en el error. Vuelve a ejecutar `products suggest --type promo --json` para el mismo entorno y busca `null` en `disabled_reason` antes de reintentar. |
+| `retention_dependent_promo_messages` | La segmentación por audiencia está desactivada y el cambio dejaría un promo activo sin un mensaje predeterminado para un producto. | Conserva el mensaje predeterminado, elimina el producto del promo o desactiva el promo primero. Si el promo tiene solo un producto, conserva el mensaje predeterminado o desactiva el promo. |
+| `retention_promo_association_invalid` | El promo no tiene productos, a un producto le falta un incentivo, o los productos mezclan ofertas y cambios de plan. | En `products`, incluye al menos un producto. Establece `association.type` como `promo_offer` para todos los productos o `plan_switch` para todos. Proporciona el [ID de oferta o plan](#find-products-and-offers) para cada uno. |
+| `retention_message_type_immutable` | La edición cambia un promo entre una oferta promocional y un cambio de plan. | Mantén el `association.type` de `messages get` para cada producto, o [crea un promo separado](#create-a-message) para el otro tipo de incentivo. |
+| `retention_message_not_found` | El ID del mensaje no pertenece a esta app o, en el caso de un informe, al entorno seleccionado. | Ejecuta `messages list --json` para la misma app y entorno. Copia el `message_id` de la fila del mensaje. Para `report`, también puedes copiar el ID de un informe con `--group-by message`. |
+| `retention_report_busy` | Hay otro informe ejecutándose para la app, o los cuatro slots de informes de la región están ocupados. | Espera el número de segundos indicado en `error.retry_after_seconds` y vuelve a ejecutar `report`. Si tus propios informes se solapan, ejecútalos de uno en uno. |
+| `throttled` | Las solicitudes superaron un [límite de tasa de informes](#report-limits) para la app o entre apps. | Espera el número de segundos indicado en `error.retry_after_seconds` antes de volver a ejecutar `report`. Distribuye las solicitudes posteriores en el tiempo. |
+| `retention_report_timeout` | El informe superó el límite de 7 segundos. Adapty no devolvió ninguna fila. | Reduce el rango de fechas o elimina un indicador `--group-by` y vuelve a ejecutar `report`. |
+| `retention_report_too_large` | El informe superó el límite de memoria. Adapty no devolvió ninguna fila. | Elimina un indicador `--group-by` o solicita períodos más cortos por separado. |
+| `retention_audiences_disabled` | La segmentación por audiencia está desactivada para esta app. | Ejecuta `audiences list --json`. Mientras `data.enabled` sea `false`, puedes crear un mensaje predeterminado o un promo sin `--show-to`. Si el promo debe llegar solo a un segmento específico, no lo crees en producción. |
+| `retention_realtime_association_invalid` | Un mensaje de tipo `realtime` incluye una oferta promocional o un cambio de plan. | Elimina `association` de cada entrada en `products`. Si necesitas un incentivo, crea un mensaje promo. |
+| `audience_list_version_conflict` | La versión de lista enviada difiere de la versión actual (HTTP 409). | Vuelve a ejecutar `audiences list --json` para la misma app y entorno. Compara los IDs, los objetivos y el orden con el cambio que pretendías. Si el cambio sigue siendo aplicable, pasa el nuevo `data.version` en `--list-version` y aprueba la solicitud revisada. |
+| `audience_list_limit_reached` | El entorno tiene 30 audiencias creadas por el usuario (HTTP 409). | Actualiza una audiencia existente. Para enviar un nuevo mensaje sin audiencia, pasa `--show-to nobody`. Para liberar un slot, [elimina una audiencia creada por el usuario](#manage-audiences) que ya no necesites. |
+| `audience_not_found` | El ID de la audiencia no pertenece a la app y el entorno seleccionados, o alguien eliminó la audiencia. | Ejecuta `audiences list --json` para la app y el entorno correctos. Copia el `audience_id` de la entrada deseada. Si la audiencia ha desaparecido, no repitas el cambio. |
+| `audience_order_invalid` | El orden omite una audiencia, repite un ID o incluye un ID de fuera de la lista. | Desde `audiences list --json`, pasa cada `audience_id` una sola vez en `--audience`, incluidas las audiencias pausadas. Pon la de mayor prioridad primero y pasa `data.version` en `--list-version`. |
+| `audience_message_invalid` | El mensaje falta, pertenece a otra app o entorno, o es un mensaje predeterminado. | En `audiences list --json`, encuentra el mensaje de tipo `promo` o `realtime` en `data.messages`. Pasa su `message_id` en `--message`. Para un mensaje predeterminado, omite `--show-to` al crearlo. |
+| `audience_segment_invalid` | Uno o más IDs de segmento no pertenecen a la app. | Ejecuta `adapty segments list --app <app-id>`. Para cada ID en el error, reemplaza el valor de `--segment` con el `ID` del segmento deseado de la lista. |
+| `audience_segment_field_blocked` | Un segmento contiene un [filtro que las audiencias de retention excluyen](retention-messaging-audiences#segments-for-audiences). | Ejecuta `adapty segments get <segment-id> --app <app-id> --json` para cada segmento afectado. Compara `filters[].field_name` con los [campos excluidos](#create-an-audience). En `--segment`, pasa el ID de un segmento sin esos filtros. |
+| `retention_ab_tests_disabled` | La app necesita tanto la segmentación por audiencia como las pruebas A/B de audiencia para crear o iniciar una prueba. | Ejecuta `ab-tests list --json`. Mientras `enabled` sea `false`, no puedes crear ni iniciar pruebas. Aún puedes leer resultados, editar o eliminar borradores, y detener pruebas en curso. |
+| `retention_ab_test_exists` | La audiencia ya tiene un borrador o una prueba activa. | Encuentra `ab_test.ab_test_id` en `audiences list --json`. Si es un borrador, edita esa prueba. Si es una prueba activa, [lee sus resultados](#compare-variants) antes de decidir si detenerla. |
+| `retention_ab_test_locked` | Durante una prueba activa, no puedes editar sus mensajes ni variantes, reemplazar el mensaje de la audiencia ni cambiar los segmentos a los que apunta la audiencia. Tampoco puedes eliminar la prueba ni la audiencia (HTTP 409). | En `messages get --json`, busca entradas en `data.ab_tests` con `status` en `live`. Para una audiencia, lee `ab_test` en `audiences list --json`. Espera a que terminen todas las pruebas afectadas. [Detener una prueba](#stop-the-test) es permanente. Para cambiar las variantes, crea otro borrador una vez que termine la prueba. |
+| `retention_ab_test_variants_invalid` | La prueba tiene menos de dos o más de cuatro variantes, repite un mensaje o tiene más de una variante **Sin esta audiencia**. | En `--variants`, incluye entre dos y cuatro entradas distintas. Solo una puede tener `message_id` en `null`, y no puede ser la primera. |
+| `retention_ab_test_baseline_immutable` | El primer `message_id` difiere de la variante A requerida. | Para una prueba nueva, copia `serves.message_id` de la audiencia en `audiences list --json`. Para una edición, copia `data.variants[0].message_id` de `ab-tests get --json`, aunque el mensaje de la audiencia haya cambiado. |
+| `retention_ab_test_weights_invalid` | Faltan pesos en algunas variantes, están fuera del rango permitido o no suman el 100 %. | Omite `weight` en todas las variantes para una distribución equitativa, o asigna a cada variante un porcentaje entero de 0 a 100. El total debe ser 100. |
+| `retention_ab_test_variant_unavailable` | Falta un mensaje, pertenece a otro entorno o app, es un mensaje predeterminado o no está activo. | En `audiences list --json` para esta app y entorno, encuentra el mensaje en `data.messages`. Pasa el `message_id` de una entrada `promo` o `realtime` con `live` en `true`. Para cambiar la variante A, [elimina el borrador y crea otro](#create-or-edit-a-draft). |
+| `retention_ab_test_languages_not_ready` | Falta una configuración regional en un mensaje o no tiene la aprobación de Apple. | Compara `data.localizations[].locale` en `messages get --json` para cada mensaje. [Añade las traducciones que faltan o elimina las configuraciones regionales adicionales](#change-a-message). Espera a que Apple apruebe todas las configuraciones regionales. |
+| `retention_ab_test_variant_pending_edit` | El mensaje indicado tiene una edición no aprobada de una versión activa. | En `messages get --json`, encuentra el recuento distinto de cero en `data.pending_changes`. Para `in_review`, espera a Apple. Para `rejected` o `send_failed`, [corrige o descarta la edición](#fix-a-failed-send-or-a-rejection). Vuelve a intentar el inicio cuando todos los recuentos sean cero. |
+| `retention_ab_test_not_found` | El ID de la prueba no identifica ninguna prueba en esta app. | Ejecuta `ab-tests list --json` en el entorno original sin `--status`. Copia el `ab_test_id` de la prueba deseada. Un borrador eliminado ya no aparece. |
+| `retention_ab_test_not_draft` | La prueba ya se ha iniciado o ha finalizado. | Lee `data.status` en `ab-tests get --json`. Si el inicio ya se realizó correctamente, no lo repitas. Solo un `draft` acepta ediciones, eliminaciones o una solicitud de inicio. |
+| `retention_ab_test_not_live` | La prueba no ha comenzado o ya ha finalizado. | Ejecuta `ab-tests get --json`. Solo una prueba con `data.status` en `live` puede detenerse. Para una prueba completada, lee `data.winner_variant_id` para ver cómo terminó. |
+| `retention_ab_test_winner_invalid` | El ID en `--winner` no identifica ninguna variante de esta prueba. | En `ab-tests get --json`, encuentra el mensaje deseado en `data.variants`. Pasa el `variant_id` de esa entrada en `--winner`. Para mantener la variante A sin ganador, pasa `--no-winner` en su lugar. |
 
-### Corregir un código de idioma no compatible \{#correct-an-unsupported-locale-code\}
+### Corregir un código de configuración regional no compatible \{#correct-an-unsupported-locale-code\}
 
-Si `localizations` contiene un [código de idioma](#locale-codes) no compatible, Adapty rechaza la creación o la actualización y no guarda ninguno de tus cambios. La CLI termina con el código 4 y muestra el error de Adapty. El error indica el código rechazado. Si hay un código compatible con el mismo idioma, el error indica qué código usar. Para `nb` y `nb-NO`, el error indica `no`. El error también lista todos los códigos compatibles. Por ejemplo, para `ru-RU`:
+Si Adapty rechaza un código de configuración regional no compatible en `localizations`, no guarda ninguno de los cambios. La CLI termina con el código 4. El error indica el código regional no compatible, lista los códigos aceptados y sugiere un reemplazo si solo hay un código que coincide con el idioma. Por ejemplo, Adapty sugiere `no` para `nb` y `nb-NO`. Para `ru-RU`, el error comienza con el siguiente texto.
 
 ```text
 localizations.0.locale: Unsupported Retention Messaging locale "ru-RU". Use "ru". Supported App Store Connect locale codes: ar-SA, bn-BD, ca, zh-Hans, zh-Hant, …
 ```
 
-Para encontrar la entrada incorrecta en tu archivo, busca el código que menciona el error. En una actualización, el número del error (`0` en `localizations.0.locale`) es una posición en el mensaje completo que envía el CLI, no en tu archivo.
+Busca el código rechazado en `localizations` de tu archivo JSON. Para una actualización, el `0` en `localizations.0.locale` hace referencia a la primera entrada del mensaje completo que envía el CLI. La entrada puede tener una posición diferente en tu archivo.
 
-Para corregir la solicitud, utiliza el código del idioma de la traducción. Este es el código de `Use`. Si el error no tiene `Use`, selecciona el código para ese idioma de la lista. Si el idioma tiene varios códigos, como `pt-BR` y `pt-PT`, o `zh-Hans` y `zh-Hant`, selecciona el código para la región o el script de la traducción. No selecciones `en-US` ni el código de otro idioma. Si la lista no tiene ningún código para ese idioma, Apple no admite el idioma. Elimina esa entrada de `localizations`.
+1. Reemplaza el código rechazado con el valor que aparece tras `Use` en el error. Si el error no sugiere ningún reemplazo, selecciona el código correspondiente al idioma y región o script de la traducción de la lista, como `pt-BR` o `zh-Hant`. Si la lista no contiene ningún código para ese idioma, elimina la traducción. No sustituyas por `en-US` ni por un idioma diferente.
+2. Para una actualización, ejecuta `messages get <message-id> --json`. Si `data.localizations` ya contiene el código de reemplazo, la actualización sobrescribirá esa traducción. Para conservar la traducción guardada, elimina el duplicado de tu archivo. Para cada nuevo punto de la lista, haz que las claves de `texts` sean idénticas a los códigos de idioma que permanecerán tras la actualización.
+3. Vuelve a ejecutar el comando `messages create` o `messages update` rechazado con el archivo corregido. Si conservaste la traducción, ejecuta `messages get <message-id> --json` y busca el texto bajo el código corregido en `data.localizations`.
 
-Ejecuta `messages get` y busca el nuevo código en `localizations`. Si el mensaje tiene esa localización, tu próxima actualización reemplazará el texto guardado de esa localización con tu texto. Para conservar la traducción guardada, elimina tu entrada de `localizations`. Si la actualización añade un punto de lista, haz el mismo cambio en los códigos de localización en sus `texts`.
+### Verificar un cambio después de un error de red o de servidor \{#if-a-create-or-a-change-gets-no-answer\}
 
-### Verificar una creación o actualización tras un error de red o de servidor \{#if-a-create-or-a-change-gets-no-answer\}
+Si el CLI termina con el código 5 o devuelve HTTP 5xx, es posible que Adapty haya aplicado el cambio. No repitas el comando. Una segunda solicitud de creación puede enviar un mensaje duplicado a Apple. Puedes repetir sin riesgo las solicitudes que solo recuperan datos.
 
-Tras un error de red (código de salida 5) o un error de servidor (HTTP 5xx, código de salida 4), es posible que Adapty ya haya guardado el mensaje. La CLI no reintenta automáticamente. Antes de repetir la solicitud, verifica el resultado en la misma app:
+Ejecuta cada consulta con `--app <app-id> --json`. Para los comandos de lista, añade el `--mode sandbox` o `--mode production` original. Si el resultado sigue siendo poco claro, contacta con el soporte de Adapty indicando el nombre del comando, el ID de la app y la hora de la solicitud. No envíes tu token de acceso.
 
-- **Después de `messages create`**: En el entorno original, ejecuta `messages list` con `--search "<name>" --page-size 100`. Usa el nombre exacto del mensaje del error (`message_name` en `--json`). Lee cada página hasta `meta.pagination.pages` e inspecciona los resultados con `messages get`. Si Adapty ya creó el mensaje, una segunda solicitud puede crear un duplicado y enviarlo a Apple para revisión. Reintenta solo si ninguno de los resultados es el mensaje que intentaste crear.
-- **Después de `messages update`**: Ejecuta `messages get` con el ID del mensaje original. Compara el estado actual y el contenido con los cambios que pretendías hacer.
-- **Después de `messages retry`, `messages resubmit`, `messages discard-locale` o `messages discard-images`**: Ejecuta `messages get` con el ID del mensaje original y verifica sus estados. No repitas la acción.
+| Comando sin resultado confirmado | Cómo encontrar el resultado |
+|---|---|
+| `realtime-url configure` | Ejecuta `setup-status`. En el entorno solicitado, busca `realtime_url_status` con el valor `configured_to_adapty` y sin `probe_error`. |
+| `performance-test start` | Ejecuta `setup-status`. Si aparece `sandbox.probe_error`, [resuelve el error](#read-the-setup-status) primero. Si `sandbox.performance_test_status` muestra `running`, espera a que aparezca `passed` o `failed`. No inicies otra prueba mientras el resultado sea incierto. |
+| `messages create` | Ejecuta `messages list --search "<name>" --page-size 100` con el nombre exacto del error (`error.message_name`). Usa `--page` para recorrer todas las páginas hasta `meta.pagination.pages`. Por cada candidato, ejecuta `messages get <message-id>` y compara su nombre, productos y contenido con tu archivo. El nombre solo no identifica el mensaje. |
+| `messages update` | Ejecuta `messages get <message-id>` con el ID original. Compara los campos que editaste con los valores de `data`, incluido el texto de cada idioma afectado. |
+| `messages retry`, `messages resubmit` | Ejecuta `messages get <message-id>`. Para el [contenido afectado](#fix-a-failed-send-or-a-rejection), busca un `change_status` de `sending` o `in_review`. Un reintento conserva el ID de imagen o icono, así que el ID por sí solo no confirma el reintento. Un reenvío da a una imagen o icono rechazado un nuevo `image_id`. Tras la aprobación, compara el texto o imagen publicado con el contenido que enviaste. Para un fallo en la asignación predeterminada, busca `0` en `data.pending_changes.send_failed`. |
+| `messages discard-locale`, `messages discard-images` | Ejecuta `messages get <message-id>`. Compara el texto o las imágenes afectadas con las últimas versiones aprobadas. Una traducción descartada sin versión aprobada debería desaparecer de `data.localizations`. Los nuevos puntos de lista y sus iconos permanecen. |
+| `messages set-status` | Ejecuta `messages get <message-id>`. `data.enabled` debe ser `true` tras la activación o `false` tras la desactivación. |
+| `audiences create`, `audiences update` | Ejecuta `audiences list`. Si `data.enabled` es `false`, la lista vacía no puede confirmar el cambio. En caso contrario, busca el título, mensaje y segmentos solicitados para una nueva audiencia. Para una edición, localiza el `audience_id` original y compara cada campo modificado con tu solicitud. Un `data.version` más alto por sí solo no identifica el cambio. |
+| `audiences delete` | Ejecuta `audiences list`. Si `data.enabled` es `true`, el `audience_id` eliminado debe estar ausente de `data.audiences`. Si `data.enabled` es `false`, Adapty devuelve una lista vacía incluso para audiencias guardadas. |
+| `audiences order` | Ejecuta `audiences list`. Si `data.enabled` es `true`, compara los valores de `audience_id` en `data.audiences` con los IDs que pasaste en `--audience`. Los IDs deben aparecer en el mismo orden. |
+| `ab-tests create` | Ejecuta `ab-tests list` sin `--status`. En `data`, busca la prueba más reciente para el `audience_id` solicitado. Compara su nombre, IDs de mensaje y pesos con tu solicitud. Si el borrador coincide, copia su `ab_test_id`. Para una prueba en curso o completada, compara `started_at` con el momento de tu solicitud. Una prueba que comenzó antes no puede ser el borrador que solicitaste. |
+| `ab-tests update` | Ejecuta `ab-tests get <test-id>`. Compara `data.name` y los IDs de mensaje y pesos en `data.variants` con tu solicitud. |
+| `ab-tests start` | Ejecuta `ab-tests get <test-id>`. Un `data.status` de `live` indica que la prueba comenzó. Una prueba `completed` ya ha finalizado. |
+| `ab-tests stop` | Ejecuta `ab-tests get <test-id>`. Para una prueba `completed`, `data.winner_variant_id` debe coincidir con el ID que pasaste en `--winner` o ser `null` si usaste `--no-winner`. |
+| `ab-tests delete` | Ejecuta `ab-tests get <test-id>` con el app y los IDs de prueba originales. El error `retention_ab_test_not_found` significa que el borrador ya no está en esa app. |
 
 ## Referencia de comandos \{#command-reference\}
 
-Every command takes `--app`, the app UUID from `adapty apps list`.
+Cada comando requiere `--app`, el UUID de la aplicación obtenido con `adapty apps list`. Para imprimir la respuesta en JSON, añade `--json`. Para los comandos que requieren aprobación, [lee las reglas de confirmación](#confirmation-in-scripts-and-agents) primero.
 
 ### `retention-messaging setup-status`
 
-Devuelve el estado de configuración. No acepta ningún otro flag.
+Devuelve el estado de configuración, incluido el estado de la URL en tiempo real para cada entorno.
 
 ### `retention-messaging realtime-url get`
 
-Devuelve la URL en tiempo real de Adapty. No acepta ningún otro flag.
+Devuelve la URL en tiempo real de Adapty para ambos entornos.
 
 ### `retention-messaging realtime-url configure`
 
-| Flag | Obligatorio | Descripción |
+| Flag | Requerido | Descripción |
 |---|---|---|
 | `--mode` | Sí | `sandbox` o `production`. |
-| `--replace-other-url` | No | Aprueba la sustitución de una URL diferente en Apple. |
-| `--yes`, `-y` | No | Configura sin preguntar. Obligatorio con `--json` o en una tubería. |
+| `--replace-other-url` | No | Permite a Adapty reemplazar la URL en tiempo real de otro servidor para el entorno seleccionado. |
+| `--yes`, `-y` | No | Omite el prompt estándar. Con `--json` o en un pipe, pasa `--yes` para enviar el cambio. Para reemplazar la URL de otro servidor sin prompt, pasa también `--replace-other-url`. |
 
 ### `retention-messaging performance-test start`
 
-Inicia la prueba de rendimiento de Apple en `sandbox`. No acepta otras opciones.
+Inicia la prueba sandbox de Apple sobre la rapidez con la que Adapty responde a las solicitudes de retención.
 
 ### `retention-messaging messages list`
 
-| Flag | Obligatorio | Descripción |
+| Flag | Requerido | Descripción |
 |---|---|---|
 | `--mode` | Sí | `sandbox` o `production`. |
 | `--search` | No | Parte del nombre, en cualquier formato, o el ID exacto del mensaje. |
-| `--type` | No | `default` o `promo`. |
+| `--type` | No | `default`, `promo` o `realtime`. |
 | `--state` | No | `in_review`, `live`, `rejected` o `inactive`. |
-| `--status` | No | `ready`, `awaiting_review`, `source_rejected`, `send_failed` o `needs_action`. `needs_action` devuelve mensajes con un envío fallido o un rechazo en cualquier idioma o imagen. Los demás valores se aplican solo al inglés (EE. UU.), su texto y sus imágenes. |
+| `--status` | No | `ready`, `awaiting_review`, `source_rejected`, `send_failed` o `needs_action`. `needs_action` devuelve mensajes con una subida fallida, un rechazo en cualquier idioma o imagen, o una asignación de producto predeterminado fallida. Los demás valores se aplican solo al inglés (EE. UU.), su texto y sus imágenes. |
 | `--active` | No | Solo mensajes habilitados, incluidos los que están en revisión o rechazados. No se puede combinar con `--inactive`. |
 | `--inactive` | No | Solo mensajes deshabilitados. No se puede combinar con `--active`. |
-| `--ordering` | No | `name`, `type`, `state`, `products_count` o `started_at`. Añade `-` antes del campo para invertir el orden. Por defecto: `-started_at`. |
+| `--ordering` | No | `name`, `type`, `state`, `products_count` o `started_at`. Añade `-` antes del campo para el orden inverso. Por defecto: `-started_at`. |
 | `--page` | No | Número de página. Por defecto: 1. |
 | `--page-size` | No | Mensajes por página, hasta 100. Por defecto: 20. |
 
 ### `retention-messaging messages get`
 
-Toma el ID del mensaje como argumento. Devuelve el mensaje completo.
+Recibe el ID del mensaje como argumento. Devuelve el mensaje completo, incluyendo [`audiences` y `ab_tests`](#list-and-read-messages).
+
+### `retention-messaging report` \{#retention-messaging-report\}
+
+Devuelve el [informe de mensajes](#export-a-message-report).
+
+| Indicador | Requerido | Descripción |
+|---|---|---|
+| `--mode` | Sí | `sandbox` para verificar **Shown** o `production` para comparar resultados. |
+| `--date-from` | Sí | Primer día del período en UTC, inclusive, en formato `YYYY-MM-DD`. Hasta seis meses atrás. |
+| `--date-to` | Sí | Último día del período en UTC, inclusive, en formato `YYYY-MM-DD`. No más tarde que mañana. |
+| `--message-id` | No | El ID de un mensaje. Sin él, el informe incluye todos los mensajes del entorno seleccionado, excepto los mensajes eliminados y el mensaje de prueba de rendimiento de Apple. |
+| `--group-by` | No | `message`, `product`, `country` o `date`. Para combinar desgloses, repite el indicador con un valor diferente cada vez. |
+| `--csv` | No | Imprime en formato CSV. No se puede usar junto con `--json`. |
 
 ### `retention-messaging messages create`
 
-| Flag | Requerido | Descripción |
+| Flag | Obligatorio | Descripción |
 |---|---|---|
 | `--mode` | Sí | `sandbox` o `production`. |
 | `--file` | Sí | El archivo JSON del mensaje, o `-` para leerlo desde la entrada estándar. Consulta [Crear un mensaje](#create-a-message). |
-| `--image` | No | La imagen PNG de un mensaje predeterminado. |
-| `--yes`, `-y` | No | Crear sin confirmación. Obligatorio con `--json` o en una tubería. |
+| `--image` | No | La imagen PNG de un mensaje de tipo `default` o `realtime`. |
+| `--show-to` | No | `everyone`, `some` o `nobody`. Consulta [Seleccionar quién ve el mensaje](#select-who-sees-the-message). |
+| `--list-version` | Para `everyone` y `some` | Versión actual obtenida de `audiences list`. |
+| `--segment`, `--template` | Para `some`, al menos uno | Repite o combina IDs de segmentos y [plantillas](#manage-audiences). |
+| `--yes`, `-y` | No | Crea sin pedir confirmación. Obligatorio con `--json` o en una tubería. |
 
 ### `retention-messaging messages update`
 
@@ -502,47 +929,165 @@ Toma el ID del mensaje como argumento. Reenvía todo lo que Apple rechazó. Acep
 
 ### `retention-messaging messages discard-locale`
 
-Toma como argumentos el ID del mensaje y la configuración regional, por ejemplo `de-DE`. Descarta la edición de texto pendiente de ese idioma. Acepta `--yes` (`-y`).
+Pasa el ID del mensaje y el locale, por ejemplo `de-DE`. El comando [descarta los cambios de texto pendientes](#fix-a-failed-send-or-a-rejection) para ese locale. Una traducción sin versión publicada desaparece. Acepta `--yes` (`-y`).
 
 ### `retention-messaging messages discard-images`
 
-Acepta el ID del mensaje como argumento. Restaura las imágenes en vivo en todos los idiomas. Acepta `--yes` (`-y`).
+Pasa el ID del mensaje. El comando [restaura las imágenes aprobadas](#fix-a-failed-send-or-a-rejection) en todos los idiomas y conserva los nuevos puntos de viñeta y sus iconos. Acepta `--yes` (`-y`).
 
 ### `retention-messaging products suggest`
 
-| Flag | Obligatorio | Descripción |
+| Flag | Requerido | Descripción |
 |---|---|---|
 | `--mode` | Sí | `sandbox` o `production`. |
-| `--type` | Sí | `default` o `promo`: el tipo de mensaje. |
-| `--search` | No | Parte del título del producto, cualquier capitalización. |
-| `--message-id` | No | El ID del mensaje que deseas modificar. |
+| `--type` | Sí | `default`, `promo` o `realtime`. |
+| `--search` | No | Parte del título del producto, en cualquier formato. |
+| `--message-id` | No | Cuando Adapty calcula `disabled_reason`, ignora las asignaciones a este mensaje. |
 | `--limit` | No | Productos a devolver, hasta 100. Por defecto: 10. |
 
 ### `retention-messaging promo-offers suggest`
 
-Toma como argumento el ID de producto devuelto por `products suggest`.
+Pasa el `id` del producto de Adapty obtenido con `products suggest --json` como argumento. El `store_id` de la App Store va en el archivo de mensaje.
 
-| Indicador | Obligatorio | Descripción |
+| Flag | Requerido | Descripción |
 |---|---|---|
-| `--search` | No | Parte del título de la oferta, en cualquier formato. |
+| `--search` | No | Parte del título de la oferta, sin distinción entre mayúsculas y minúsculas. |
 | `--limit` | No | Ofertas a devolver, hasta 100. Por defecto: 10. |
 
 ### `retention-messaging plan-switches suggest`
 
-Toma el ID de producto devuelto por `products suggest` como argumento.
+Pasa el `id` del producto de Adapty obtenido con `products suggest --json` como argumento. El `store_id` de App Store va en el archivo del mensaje.
+
+| Flag | Requerido | Descripción |
+|---|---|---|
+| `--search` | No | Parte del título del plan, cualquier mayúscula/minúscula. |
+| `--limit` | No | Planes a devolver, hasta 100. Por defecto: 10. |
+
+### `retention-messaging audiences list`
+
+Pasa `--mode sandbox` o `--mode production`. Con `--json`, la respuesta incluye `data.enabled`, `data.version` y las [audiencias en orden de prioridad](#read-the-list-and-its-version). Cada audiencia incluye sus [advertencias](#interpret-audience-warnings) y cualquier prueba A/B en borrador o activa.
+
+### `retention-messaging audiences create`
+
+Si el mensaje está activo, la nueva audiencia puede entrar en vigor de inmediato. Para [crear una audiencia en pausa](#create-an-audience), usa `--paused`. Las demás audiencias pueden seguir mostrando el mensaje.
+
+| Indicador | Obligatorio | Descripción |
+|---|---|---|
+| `--mode` | Sí | `sandbox` o `production`. |
+| `--list-version` | Sí | `data.version` de `audiences list --json` para esta app y entorno. |
+| `--title` | Sí | Nombre de la audiencia, hasta 255 caracteres. |
+| `--message` | Sí | Copia `message_id` de una entrada `promo` o `realtime` en `data.messages`. |
+| `--everyone` | Para todos los suscriptores | Coloca la audiencia al final. Omite `--segment` y `--template`. |
+| `--segment`, `--template` | Para suscriptores específicos | Pasa al menos un ID de segmento o [plantilla](#create-an-audience). Puedes repetir y combinar los indicadores. Adapty coloca la audiencia primero. |
+| `--paused` | No | Omite esta audiencia hasta que la reanudes. |
+| `--yes`, `-y` | No | Omite el [prompt de confirmación](#confirmation-in-scripts-and-agents). |
+
+### `retention-messaging audiences update`
+
+Pasa el `<audience-id>` de `data.audiences` en `audiences list --json` y al menos un [cambio](#change-who-sees-a-message). Si esta audiencia tiene una prueba activa, no puedes reemplazar su mensaje ni cambiar sus segmentos. Aún puedes renombrarla, pausarla o reanudarla.
 
 | Flag | Obligatorio | Descripción |
 |---|---|---|
-| `--search` | No | Parte del título del plan, en cualquier formato. |
-| `--limit` | No | Planes a devolver, hasta 100. Predeterminado: 10. |
+| `--mode` | Sí | `sandbox` o `production`. |
+| `--list-version` | Sí | `data.version` obtenido de `audiences list --json` para esta app y entorno. |
+| `--title` | No | Nuevo nombre de la audiencia, hasta 255 caracteres. |
+| `--message` | No | Copia `message_id` de una entrada `promo` o `realtime` en `data.messages`. |
+| `--everyone` | No | Elimina todas las restricciones de segmento. La audiencia mantiene su prioridad y puede tener precedencia sobre las audiencias de menor prioridad. Omite `--segment` y `--template`. |
+| `--segment`, `--template` | No | Reemplaza todos los segmentos. Incluye cada ID de segmento y plantilla que quieras conservar. |
+| `--pause`, `--resume` | No | Pausa o reanuda la audiencia. Pasa solo uno de estos flags. |
+| `--yes`, `-y` | No | Omite el [prompt de confirmación](#confirmation-in-scripts-and-agents). |
 
-## Trabaja desde un asistente de IA \{#work-from-an-ai-assistant\}
+### `retention-messaging audiences delete`
 
-El [servidor MCP de Adapty](adapty-mcp) ofrece las mismas acciones que las herramientas `retention_messaging_*`, por ejemplo `retention_messaging_messages_list` para `messages list`. Las herramientas usan `message_type` en lugar de `--type`.
+No puedes eliminar una audiencia con una prueba A/B activa. [Eliminar la audiencia](#reorder-or-delete-audiences) borra permanentemente su borrador de prueba. Adapty conserva el mensaje asignado y los resultados de la prueba completada.
 
-- **Aprobación**: El asistente pide confirmación antes de configurar la URL en tiempo real, crear o modificar un mensaje, o cambiar su estado, tanto en `sandbox` como en `production`. Antes de reemplazar la URL en tiempo real de otro servidor, hace una pregunta aparte. También pide confirmación una vez por conversación antes de su primera lectura del estado de configuración, y una vez antes de su primera lectura de mensajes, porque [estas lecturas pueden actualizar Adapty](#read-the-setup-status).
+Pasa `<audience-id>` y `--mode sandbox` o `--mode production`. En `--list-version`, pasa `data.version` del comando `audiences list --json` para la misma app y entorno. Para omitir la confirmación, añade `--yes` (`-y`).
+
+### `retention-messaging audiences order`
+
+Para [cambiar la prioridad de las audiencias](#reorder-or-delete-audiences), pasa la lista completa en el nuevo orden.
+
+| Flag | Requerido | Descripción |
+|---|---|---|
+| `--mode` | Sí | `sandbox` o `production`. |
+| `--list-version` | Sí | `data.version` obtenido de `audiences list --json` para esta app y entorno. |
+| `--audience` | Sí | Repite `--audience <audience-id>` una vez por audiencia, de mayor a menor prioridad. Incluye las audiencias pausadas. |
+| `--yes`, `-y` | No | Omite el [prompt de confirmación](#confirmation-in-scripts-and-agents). |
+
+### `retention-messaging ab-tests list`
+
+Lista las pruebas por orden de creación, las más recientes primero. Con `--json`, `enabled` indica si la aplicación puede crear e iniciar pruebas. Cada entrada en `data` incluye el ID de la prueba (`ab_test_id`) y el ID de la variante líder en todos los productos (`leader_variant_id`), si existe.
+
+Una vez transcurridos 12 meses desde el inicio de una prueba, la lista devuelve `null` para `leader_variant_id` aunque haya una variante en cabeza. Para conocer el líder durante los primeros 12 meses, ejecuta [`ab-tests results <test-id>`](#retention-messaging-ab-tests-results).
+
+| Flag | Obligatorio | Descripción |
+|---|---|---|
+| `--mode` | Sí | `sandbox` o `production`. |
+| `--status` | No | Limita la lista a pruebas en estado `draft`, `live` o `completed`. |
+
+### `retention-messaging ab-tests get`
+
+Pasa el `ab_test_id` de `ab-tests list --json` como `<test-id>`. Con `--json`, `data.status` muestra el estado de la prueba. Cada entrada en `data.variants` incluye el `variant_id`, el `message_id` y el `weight`.
+
+### `retention-messaging ab-tests create` \{#retention-messaging-ab-tests-create\}
+
+Crea un [borrador](#create-or-edit-a-draft) sin un prompt. Una audiencia solo puede tener un borrador o una prueba activa a la vez.
+
+| Indicador | Requerido | Descripción |
+|---|---|---|
+| `--mode` | Sí | `sandbox` o `production`. |
+| `--audience` | Sí | `audience_id` de `audiences list --json` para la misma app y entorno. |
+| `--variants` | Sí | Array JSON de dos a cuatro variantes. Coloca primero el mensaje actual de la audiencia. Para dividir las suscripciones de forma equitativa, omite `weight` en todas las variantes. |
+| `--name` | No | Nombre de la prueba. El valor predeterminado es `<audience title> A/B test`. |
+
+### `retention-messaging ab-tests update`
+
+Pasa `<test-id>` y `--name`, `--variants`, o ambos. La CLI actualiza el borrador sin confirmación.
+
+| Flag | Descripción |
+|---|---|
+| `--name` | Nuevo nombre del test. |
+| `--variants` | Reemplaza el [array de variantes](#create-or-edit-a-draft) completo. Para la primera variante, copia `data.variants[0].message_id` de `ab-tests get --json`. |
+
+### `retention-messaging ab-tests delete`
+
+Pasa `<test-id>`. La CLI elimina el borrador de forma permanente sin confirmación. La audiencia conserva su mensaje.
+
+### `retention-messaging ab-tests start`
+
+Una vez que [inicias una prueba](#start-the-test), no puedes editar las variantes ni devolver la prueba a borrador. Pasa `<test-id>`. Para omitir el mensaje de confirmación, añade `--yes` (`-y`).
+
+### `retention-messaging ab-tests stop`
+
+[Detener una prueba en curso](#stop-the-test) es permanente. Pasa `<test-id>` y exactamente uno de `--winner` o `--no-winner`. Para omitir el aviso de confirmación, añade `--yes` (`-y`).
+
+| Flag | Efecto |
+|---|---|
+| `--winner <variant-id>` | Asigna el mensaje ganador a la audiencia. Para **Without this audience**, Adapty pausa la audiencia y mantiene su mensaje. Copia `variant_id` de `data.variants` en `ab-tests get --json`. |
+| `--no-winner` | Restaura la variante A sin declarar un ganador. |
+
+### `retention-messaging ab-tests results`
+
+Pasa `<test-id>` para [comparar variantes](#compare-variants) entre todos los productos. Para ver los resultados de un producto de suscripción específico, pasa su ID de producto de App Store en `--store-product-id`. Con `--json`, `data.capped_at` muestra la fecha límite cuando la prueba alcanza el [límite de 12 meses](retention-messaging-ab-tests#read-the-results). Hasta entonces, el valor es `null`.
+
+## Trabajar desde un asistente de IA \{#work-from-an-ai-assistant\}
+
+El [servidor MCP de Adapty](adapty-mcp) ofrece herramientas `retention_messaging_*`. Por ejemplo, `retention_messaging_messages_list` corresponde a `messages list`. Las herramientas usan `message_type` en lugar de `--type`.
+
+| Tarea | Herramientas MCP |
+|---|---|
+| Buscar productos para un mensaje de tipo `realtime` | `retention_messaging_products_suggest` con `message_type` establecido en `realtime` |
+| Establecer la audiencia para un nuevo mensaje de tipo `promo` o `realtime` | `retention_messaging_messages_create` con `show_to`. Establece `show_to.type` en [`some`, `everyone` o `nobody`](#select-who-sees-the-message). |
+| Gestionar audiencias | `retention_messaging_audiences_list`, `retention_messaging_audiences_create`, `retention_messaging_audiences_update`, `retention_messaging_audiences_delete`, `retention_messaging_audiences_order` |
+| Ejecutar una prueba A/B de audiencia | `retention_messaging_ab_tests_list`, `retention_messaging_ab_tests_get`, `retention_messaging_ab_tests_create`, `retention_messaging_ab_tests_update`, `retention_messaging_ab_tests_delete`, `retention_messaging_ab_tests_start`, `retention_messaging_ab_tests_stop`, `retention_messaging_ab_tests_results` |
+
+Para los cambios de audiencia, copia `data.version` de `retention_messaging_audiences_list` para la misma app y entorno en `version`. Para crear un mensaje para `some` o `everyone`, pasa la versión de esa lista en `show_to.version`. Para detener una prueba con un ganador, pasa el `variant_id` ganador de `retention_messaging_ab_tests_get` en `winner_variant_id`. Para mantener la variante A sin un ganador, omite `winner_variant_id`.
+
+- **Aprobación**: Tanto en `sandbox` como en producción, las herramientas MCP indican al asistente que solicite aprobación antes de cualquier cambio en audiencias o pruebas, incluida la creación de borradores, ediciones y eliminaciones. El asistente puede leer audiencias, pruebas y resultados sin aprobación. También solicita aprobación antes de configurar la URL en tiempo real, crear o modificar un mensaje, o cambiar su estado. Antes de reemplazar la URL en tiempo real de otro servidor, hace una pregunta adicional.
+- **Respuesta perdida**: Si un cambio no obtiene respuesta, pide al asistente que [recupere el mensaje, la lista de audiencias o la prueba afectados](#if-a-create-or-a-change-gets-no-answer) y lo compare con tu solicitud antes de aprobar otro intento. La herramienta no repite la solicitud.
+- **Informe de mensajes**: El asistente lee el informe con `retention_messaging_report`, sin solicitar aprobación. La herramienta acepta los desgloses en `group_by`. Si un informe supera los 7 MB, la herramienta devuelve un error sin filas. Solicita un período más corto o menos desgloses, o exporta el informe con la CLI. Para calcular totales de un período largo, el asistente puede solicitar períodos más cortos con `analytics_execute` y sumar los recuentos e ingresos. Para totales por país, solicita el período completo en un solo informe, ya que [el país que asigna Adapty](retention-messaging-analytics#how-adapty-determines-the-country) puede depender de la fecha de inicio.
 - **Locales**: Las herramientas MCP utilizan los [códigos de locale](#locale-codes) de App Store Connect. Adapty rechaza cualquier otro código y no guarda ninguno de tus cambios.
-- **Imágenes y viñetas**: Las herramientas MCP no pueden añadir una imagen, un icono de viñeta ni una viñeta nueva. `retention_messaging_messages_create` crea un mensaje sin imagen ni viñetas. Para añadirlos, ejecuta `messages update` desde la CLI o usa el dashboard.
+- **Imágenes y viñetas**: Las herramientas MCP no pueden añadir una imagen, un icono de viñeta ni una viñeta nueva. `retention_messaging_messages_create` crea un mensaje sin imagen ni viñetas. Para cambiar el texto de una viñeta existente, usa `retention_messaging_messages_update`. Para añadir una imagen o una viñeta nueva, [actualiza el mensaje desde la CLI](#change-a-message) o [edítalo en el dashboard](retention-messaging-create#write-the-message).
 
 ## ¿Qué sigue? \{#whats-next\}
 

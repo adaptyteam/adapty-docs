@@ -1,0 +1,52 @@
+---
+title: "Khắc phục sự cố flow trong React Native SDK"
+description: "Sửa lỗi yêu cầu flow, component AdaptyFlowView trống và sản phẩm cửa hàng bị thiếu trong ứng dụng React Native."
+metadataTitle: "Khắc phục sự cố flow | React Native SDK | Tài liệu Adapty"
+---
+
+Khi ứng dụng React Native của bạn hiển thị sai flow hoặc không hiển thị flow nào, hãy kiểm tra kết quả của `adapty.getFlow`. Nếu SDK đã trả về flow đúng, hãy xem cách chẩn đoán [view nhúng bị trống](#an-embedded-flow-doesnt-open) hoặc [sản phẩm bị thiếu](#products-dont-load).
+
+## Flow không tải được \{#a-flow-doesnt-load\}
+
+Nếu [`adapty.getFlow`](react-native-get-pb-paywalls#fetch-flowpaywall) thất bại, hãy tra cứu [mã lỗi](react-native-handle-errors). Với lỗi `notActivated` trên iOS hoặc `adaptyNotInitialized` trên Android, hãy chờ Adapty khởi động xong trước khi yêu cầu flow.
+
+Nếu gặp lỗi placement hoặc flow không như mong đợi, hãy kiểm tra lại ID placement, trạng thái xuất bản và đối tượng.
+
+1. Trong **Placements** > **Flows**, sao chép giá trị từ cột **Placement ID**. Trong ứng dụng của bạn, truyền chính xác giá trị đó làm `placementId`. ID này có phân biệt chữ hoa chữ thường.
+2. Trong [danh sách Flows](filter-flows), kiểm tra [trạng thái](builder-save-publish#flow-status) của flow. Bạn không thể gán **Draft** vào một placement. Nếu trạng thái là **Unpublished changes**, người dùng vẫn thấy phiên bản đã xuất bản lần cuối.
+
+   Để kiểm tra các chỉnh sửa trên một flow đang hoạt động, hãy [xuất bản một bản sao](builder-save-publish#save-a-flow-as-a-draft) và gán nó vào một placement mà chỉ bản build thử nghiệm của bạn mới yêu cầu. [Xuất bản bản gốc](builder-save-publish#publish-a-flow) khi tất cả các chỉnh sửa đã sẵn sàng cho người dùng.
+3. Để kiểm tra một đối tượng cụ thể, hãy gọi `getFlow`. Phương thức [`getFlowForDefaultAudience`](react-native-get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) bỏ qua việc nhắm mục tiêu đối tượng. Trong placement, hãy xác minh flow mà đối tượng có mức độ ưu tiên cao nhất cho hồ sơ người dùng của bạn nhận được. Để thử một flow mới cùng nhóm của bạn, hãy [gán nó cho một đối tượng thử nghiệm](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch).
+
+Nếu placement đang chạy A/B test, `flow.variationId` xác định biến thể mà hồ sơ người dùng của bạn được phân vào. Việc gán trong [A/B test Crossplacement](ab-test-types#crossplacement-ab-test-limitations) sẽ được ưu tiên hơn so với thay đổi đối tượng. Để kiểm tra một flow khác, hãy yêu cầu một placement nằm ngoài A/B test đó.
+
+Nếu bạn vẫn thấy phiên bản cũ hơn, hãy đảm bảo thiết bị đang online. Gọi lại `adapty.getFlow` với [`fetchPolicy`](react-native-get-pb-paywalls#fetch-flowpaywall) được đặt thành `'reload_revalidating_cache_data'` (mặc định). SDK thường sẽ yêu cầu phiên bản mới nhất từ server. Nếu yêu cầu thất bại, SDK có thể trả về bản đã lưu trong cache. Để hiển thị kết quả, hãy tạo một view mới từ flow được trả về.
+
+Đối với [flow dạng modal](react-native-present-paywalls#modal-presentation), hãy bắt lỗi từ `createFlowView` và `view.present()`. Để xử lý lỗi sau khi flow mở ra, hãy đăng ký `onError` với `view.setEventHandlers` trước khi gọi `view.present()`. Trả về `true` từ `onError` sẽ đóng modal view. Giá trị trả về không có tác dụng gì đối với embedded component.
+
+## Flow nhúng vào không mở được \{#an-embedded-flow-doesnt-open\}
+
+Khi component [`AdaptyFlowView`](react-native-present-paywalls#react-component) hiển thị trắng, hãy kiểm tra thuộc tính `codeName` của đối tượng `AdaptyError` trong [`onError` handler](react-native-handling-events-1#event-handlers). Từ SDK 4.4 trở đi, component này sẽ gọi handler đó khi không tải được flow.
+
+Trên các phiên bản cũ hơn, component có thể hiển thị trống mà không gọi `onError`. Trên iOS, hãy tìm `AdaptyFlowWrapperView error` trong nhật ký thiết bị. Để bắt lỗi trong `onError` trên cả hai nền tảng, hãy thử tái hiện sự cố với SDK 4.4 trở lên.
+
+Nếu flow không thể tải, hãy dừng render `AdaptyFlowView` và hiển thị nội dung của bạn.
+
+- Trên iOS 15, SDK 4.4 trở lên sẽ báo lỗi `platformNotSupported` vì flow yêu cầu iOS 16 trở lên. Hãy hiển thị một [paywall tùy chỉnh](react-native-implement-paywalls-manually) trên thiết bị đó.
+- Lỗi `jsException` có nghĩa là JavaScript của flow đã ném ra một ngoại lệ. Nếu bạn có thể tái hiện lỗi, hãy gửi thông báo lỗi và các bước tái hiện đến [Adapty Support](mailto:support@adapty.io).
+
+## Sản phẩm không tải được \{#products-dont-load\}
+
+Để ghi lại lỗi sản phẩm, hãy truyền [`onLoadingProductsFailed`](react-native-handling-events-1#event-handlers) dưới dạng prop cho `AdaptyFlowView`. Với flow dạng modal, hãy đăng ký handler bằng `view.setEventHandlers` trước khi gọi `view.present()`.
+
+Cửa hàng có thể chỉ trả về một số sản phẩm mà không có lỗi. Trong Adapty Dashboard, hãy vào **Products** và chọn từng sản phẩm bị thiếu.
+
+1. Nếu tab cửa hàng bị thiếu, nhấp vào **Add store** (**+** nếu đã có cửa hàng khác được kết nối). Chọn cửa hàng, sau đó chọn **Connect existing product**.
+2. So sánh [**Product ID**](create-product#create-product-and-connect-existing-store-products) trên tab cửa hàng với ID trong App Store Connect hoặc Google Play Console. Đối với gói đăng ký Google Play, hãy so sánh thêm **Base plan ID**. Nếu các ID khác nhau, hãy [kết nối lại sản phẩm](edit-product) với ID từ cửa hàng.
+
+Nếu các ID đúng, hãy xác minh tính khả dụng của sản phẩm trong cửa hàng.
+
+- Trong App Store Connect, [xác minh tính khả dụng, giá cả và các thỏa thuận](InvalidProductIdentifiers-react-native).
+- Trong Google Play Console, [kích hoạt base plan](android-products#create-a-base-plan) cho gói đăng ký. Với sản phẩm mua một lần, hãy kích hoạt [backwards compatible purchase option](android-products#backwards-compatible-purchase-option-for-one-time-products).
+
+Trên Android, SDK có thể thử lại yêu cầu sản phẩm thất bại tối đa ba lần. Nếu sản phẩm vẫn bị thiếu sau khi bạn đã sửa cấu hình cửa hàng, hãy fetch lại flow và tạo một view mới.

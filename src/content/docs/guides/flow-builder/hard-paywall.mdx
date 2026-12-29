@@ -1,0 +1,116 @@
+---
+title: "Build a hard paywall"
+description: "Build a hard paywall that users can close without unlocking paid content. Check access after a purchase or restore and test dismissal on iOS and Android."
+metadataTitle: "Build a hard paywall | Flows & paywalls | Adapty Docs"
+---
+
+A hard paywall keeps paid content locked until the required [access level](access-level) is active. Users can dismiss the paywall without a purchase. Your app verifies access each time they try to open paid content.
+
+Use this recipe when Adapty handles purchases from the App Store or Google Play. You'll need to change both the flow and your app.
+
+1. [Set up the subscription offer](#1-set-up-the-paywall-screen) in the Flow & Paywall Builder.
+2. [Handle dismissal on iOS and Android](#2-handle-dismissal-on-ios-and-android).
+3. [Verify access in your app after a purchase or restore](#3-check-access-after-a-purchase-or-restore).
+4. [Test the paywall on a device](#4-test-the-paywall-in-your-app).
+5. [Prepare each version of the offer for store review](#before-you-submit-for-review).
+
+## 1. Set up the paywall screen
+
+If your flow already serves users, [make a copy](copy-flows) so you can test the changes separately.
+
+1. Choose the access level that unlocks the paid content. If monthly and yearly plans unlock the same content, [assign the same access level to both products](assigning-access-level-to-a-product).
+2. Open your paywall screen or [create one](basic-paywall-screen). Explain what the subscription unlocks and what users can access for free.
+3. Assign each plan to a separate [product card](paywall-product-block#add-product-cards). Use [price variables](onboarding-variables#product-variables) to show the full price for each billing period. For a yearly plan, make the yearly charge more prominent than the monthly equivalent.
+4. Add a [purchase button](paywall-product-block#add-a-purchase-button) or let users buy directly from the cards. Include a [restore button](paywall-product-block#restore-purchases) in either case.
+5. Link to your terms of use and privacy policy. For each link, add an [**Open URL** action](onboarding-actions#open-url) if missing and enter the URL.
+
+Next to the purchase button or cards, state that the subscription renews automatically. Show the renewal price and billing period. If you offer a free trial, explain how long it lasts, when the first charge occurs, and how to cancel before then. See [Apple's subscription guidance](https://developer.apple.com/app-store/subscriptions/) and [Google Play's subscriptions policy](https://support.google.com/googleplay/android-developer/answer/9900533?hl=en).
+
+This example shows the plans and footer links before you add the close button.
+
+<ZoomImage id="flow-builder/hard-paywall-builder-canvas.webp" width="700px" alt="A paywall with yearly and monthly subscriptions, a Subscribe button, renewal terms, and footer links." />
+
+## 2. Handle dismissal on iOS and Android
+
+If the screen has no [close button](basic-paywall-screen#3-add-the-close-button), add one. Make it visible as soon as the paywall appears. On the **Interactions** tab, verify that **On Tap** runs [**Close Flow**](onboarding-actions#close-flow). The button should dismiss the offer immediately. Don't send users to another offer.
+
+<ZoomImage id="flow-builder/hard-paywall-close-flow.webp" width="700px" alt="The paywall's close button with Close Flow as its On Tap action." />
+
+:::important
+If your app has free features, [Google Play](https://support.google.com/googleplay/android-developer/answer/9900533?hl=en) lists a missing or hard-to-see dismiss button as a violation. If the entire app requires a subscription, say so on the paywall.
+:::
+
+Each time a user tries to open paid content, <InlineTooltip tooltip="get the user's profile from the Adapty SDK">[iOS](ios-check-subscription-status), [Android](android-check-subscription-status), [React Native](react-native-check-subscription-status), [Flutter](flutter-check-subscription-status), [Unity](unity-check-subscription-status), [Kotlin Multiplatform](kmp-check-subscription-status), and [Capacitor](capacitor-check-subscription-status)</InlineTooltip>. Look up the required access level by ID in the profile's `accessLevels` map. In Unity, the property names are `AccessLevels` and `IsActive`.
+
+- If the access level exists and its `isActive` property is `true`, open the paid content directly. In an onboarding flow, [skip the paywall for subscribers](flow-app-values#skip-the-paywall-for-subscribers).
+- If the access level is missing or inactive, show the paywall from a screen that doesn't require paid access. If the entire app requires a subscription, you can use a sign-in screen.
+
+When users dismiss the paywall without access, return them to the app screen that opened the flow. Keep the paid content locked. If you embed the flow or replace the SDK's default close handler, [handle **Close Flow** in your app](respond-to-purchase-outcomes#handle-close-flow-in-your-app).
+
+In Unity, [register a flow event listener](unity-handle-paywall-actions#set-up-the-flows-events-listener) even for a standalone flow. In `FlowViewDidPerformAction`, call `view.Dismiss` for `Close`. To open the footer links, call `AdaptyUI.OpenUrl` for `OpenUrl`.
+
+| Platform | What happens when users try to dismiss the flow |
+| --- | --- |
+| iOS | In UIKit and SwiftUI, Adapty [presents the flow full screen](ios-present-paywalls) by default. A downward swipe doesn't close it. In SwiftUI, set `fullScreen` to `false` to show a sheet that users can swipe down to dismiss. |
+| Android | The system Back button and back gesture [keep the flow open by default](android-handle-paywall-actions#handle-the-system-back-button). In native Android, returning `true` from `onBackPressed` consumes the event without closing the flow. In React Native and Capacitor modals, returning `true` from `onAndroidSystemBack` requests dismissal. |
+
+If the app can't verify access, keep the content locked and offer to retry. Do the same if the flow won't open or the products fail to load.
+
+## 3. Check access after a purchase or restore
+
+The flow can't check whether the required access level is active. Leave both success outcomes empty so your app can verify access before it opens paid content.
+
+1. Open **Purchase** on the **Interactions** tab of the element that starts the purchase. Choose **In-App Store** and leave **When succeeded** empty.
+   - For a purchase button, set **Product** to the variable for the selected plan. This example uses `products.selectedProduct`.
+   - If users [buy directly from product cards](paywall-product-block#trigger-purchase-from-a-product-card), open **Purchase** on each card. Keep the product you assigned to that card and leave **When succeeded** empty.
+
+   <ZoomImage id="flow-builder/hard-paywall-purchase-action.webp" width="460px" alt="In-App Store purchase of the selected product with no actions for any purchase outcome." />
+
+2. Select the restore button. On the **Interactions** tab, open **Restore purchases**. Leave **When restore completed** empty. A restore can succeed even if the user has no purchases to restore.
+
+   <ZoomImage id="flow-builder/hard-paywall-restore-action.webp" width="460px" alt="Restore purchases with no actions under When restore completed or When restore failed." />
+
+3. To keep the paywall open while the store processes the request, review the **On Tap** actions on each purchase and restore button. If users buy from product cards, review those too. Remove any **Close Flow** or navigation action that runs on the same tap.
+4. Remove close and navigation actions from the failure, cancellation, and pending outcomes. Users can then retry a failed or canceled purchase or wait for approval. Keep the separate close button available.
+
+Before you show the flow, subscribe to profile updates in your app. In the <InlineTooltip tooltip="purchase and restore callbacks">[iOS](ios-handling-events), [Android](android-handling-events), [React Native](react-native-handling-events-1), [Flutter](flutter-handling-events), [Unity](unity-handling-events), [Kotlin Multiplatform](kmp-handling-events), and [Capacitor](capacitor-handling-events)</InlineTooltip>, handle each result separately.
+
+- After a successful purchase or restore, look up the required access level on the profile that Adapty returns. If the access level is active, close the flow and open the paid content.
+- If the access level is missing or inactive, keep the paywall open. Tell the user the app couldn't confirm access and offer to verify access again. Don't ask them to buy the same plan twice.
+- If the user cancels or a purchase or restore fails, keep the paywall open so the user can try again.
+- While a purchase awaits approval, keep the paid content locked. If a profile update confirms access while the paywall is open, close it and show the paid content. If the user dismissed the paywall, wait until they request the content again.
+
+On native Android, use your app's navigation to close the flow. A simulated Back press can leave the paywall open. For React Native and Capacitor modals, the `onPurchaseCompleted` and `onRestoreCompleted` callbacks should return `true` only when the required access level is active.
+
+## 4. Test the paywall in your app
+
+[Publish the test flow](builder-save-publish#publish-a-flow) and [add it to a flow placement](create-placement) that only your test build requests. Use an [App Store sandbox account](test-purchases-in-sandbox) or a [Google Play license tester account](testing-on-android). Run each test separately.
+
+| Test | Expected result |
+| --- | --- |
+| Open paid content with the required access level active. | The content opens without a paywall. |
+| Try to open paid content without access, then restart the app and try again. | The paywall appears both times. |
+| Close the paywall without a purchase, then try to open the paid content again. | You return to the app screen that opened the flow. The next attempt to open paid content shows the paywall again. |
+| Swipe down on iOS. On Android, press Back and try the back gesture. | With the default settings, the paywall stays open. If you allow dismissal, you return to the app screen that opened the flow. The paid content stays locked in both cases. |
+| Buy each plan with a separate test account. | Each purchase closes the paywall and opens the paid content. |
+| Start with a profile that lacks the required access level. Verify that your [access sharing settings](sharing-paid-access-between-user-accounts) allow this profile to receive access. Restore with the store account that bought the active plan. | The paywall closes and the paid content opens. |
+| Use a profile without access and restore with a store account that has no purchases. | The app says it couldn't confirm access. The paywall stays open and the user can retry. |
+| Cancel a purchase. Then test a failed purchase and a failed restore separately. | The paywall stays open after each attempt. The user can try again. |
+| On iOS 27.2 or later, start an [Ask to Buy request in the sandbox](https://developer.apple.com/documentation/storekit/testing-ask-to-buy-in-the-sandbox-environment). Keep the paywall open and approve the request. | The paid content stays locked until a profile update confirms access. The paywall then closes and the content opens. |
+| Repeat the Ask to Buy test with a new Sandbox Apple Account and a profile without access. Close the paywall before approval. | Approval doesn't change the current screen. Once the profile confirms access, you can open the paid content without a paywall. |
+| Simulate a failed access check, a flow that won't open, and products that won't load. Fix each problem and retry. | The content stays locked during each failure. The user can retry without restarting the app. |
+
+## Before you submit for review
+
+If you show different offers to different users, make sure the store listing matches every offer. For example, don't advertise a feature as free for everyone if some users need a subscription to use it. See the **Soft/Hard Paywall** tab in the [remote config examples](customize-flow-with-remote-config#work-with-remote-config).
+
+- Explain how to reach each offer in your review notes and give reviewers access to the paid features. A store can reject your app if you hide the hard paywall from reviewers.
+- If you switch to subscriptions, preserve access to features users already bought. Users with lifetime access to a feature should still be able to use it without a subscription.
+- For Google Play subscriptions, give users a way to cancel from your app. For example, [link to the Google Play subscriptions center](https://developer.android.com/google/play/billing/subscriptions) from your app's account settings.
+- Test the close button, purchase, restore, and links to your terms and privacy policy in every version, including changes you publish through remote config.
+
+See [Apple's App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/) and [Google Play's Deceptive Behavior policy](https://support.google.com/googleplay/android-developer/answer/17006354?hl=en). To check the rest of your app, follow the [store review guide](prepare-your-app-for-store-review).
+
+## Next steps
+
+After the tests pass, show the flow only in app versions that verify access and close the flow. If earlier versions lack these checks, keep their original placement and [create a separate flow placement](create-placement) for the updated app.

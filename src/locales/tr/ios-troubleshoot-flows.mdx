@@ -1,0 +1,54 @@
+---
+title: "iOS SDK'da flow sorunlarını giderme"
+description: "Adapty iOS SDK'da flow isteklerini, SwiftUI ve UIKit hatalarını ve eksik App Store ürünlerini tanılayın."
+metadataTitle: "Flow sorunlarını giderme | iOS SDK | Adapty Dokümanları"
+---
+
+iOS uygulamanız yanlış bir flow gösteriyorsa veya hiç flow göstermiyorsa `Adapty.getFlow` sonucunu inceleyin. SDK beklenen flow'u döndürdüyse [görüntüleme hatalarını](#a-flow-doesnt-render) veya [eksik ürünleri](#products-dont-load) nasıl tanılayacağınıza bakın.
+
+## Bir flow yüklenmiyor \{#a-flow-doesnt-load\}
+
+[`Adapty.getFlow`](get-pb-paywalls#fetch-flowpaywall) başarısız olursa [hata koduna](ios-sdk-error-handling) bakın. `notActivated` hatası için, flow'u istemeden önce Adapty'nin aktivasyonu tamamlamasını bekleyin.
+
+Bir placement hatası veya beklenmedik bir flow durumunda placement ID'sini, yayın durumunu ve kitleyi doğrulayın.
+
+1. **Placements** > **Flows** bölümünde, **Placement ID** sütunundaki değeri kopyalayın. Uygulamanızda bu değeri olduğu gibi `placementId` olarak geçirin. ID büyük/küçük harfe duyarlıdır.
+2. [Flow listesinde](filter-flows), flow'unuzun [durumunu](builder-save-publish#flow-status) kontrol edin. Bir placement'a **Draft** atayamazsınız. Durum **Unpublished changes** ise kullanıcılar en son yayınlanan sürümü görmeye devam eder.
+
+   Canlı bir flow'da yapılan düzenlemeleri test etmek için [bir kopyasını yayınlayın](builder-save-publish#save-a-flow-as-a-draft) ve yalnızca test build'inizin istediği bir placement'a atayın. Tüm düzenlemeler kullanıcılara hazır olduğunda [orijinali yayınlayın](builder-save-publish#publish-a-flow).
+3. Belirli bir kitleyi test etmek için `getFlow` çağrısı yapın. [`getFlowForDefaultAudience`](get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) metodu kitle hedeflemeyi atlar. Placement'ta, profiliniz için en yüksek öncelikli kitlenin hangi flow'u aldığını doğrulayın. Ekibinizle yeni bir flow denemek için [onu bir test kitlesine atayın](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch).
+
+Eğer placement bir A/B testi çalıştırıyorsa, `flow.variationId` profilinizin varyantını belirtir. [Çapraz placement A/B testi](ab-test-types#crossplacement-ab-test-limitations) ataması, kitle değişikliklerinin önünde gelir. Farklı bir flow test etmek için o testin dışındaki bir placement'tan talepte bulunun.
+
+Hâlâ eski bir sürüm görüyorsanız cihazın çevrimiçi olduğundan emin olun. `Adapty.getFlow` fonksiyonunu tekrar çağırırken [`fetchPolicy`](get-pb-paywalls#fetch-flowpaywall) değerini varsayılan olan `.reloadRevalidatingCacheData` olarak ayarlayın. SDK normalde sunucudan en güncel sürümü ister. İstek başarısız olursa SDK, önbellekteki kopyayı döndürebilir. Sonucu görüntülemek için döndürülen flow'dan yeni bir görünüm oluşturun.
+
+## Bir flow görüntülenmiyor \{#a-flow-doesnt-render\}
+
+View konfigürasyonunu istemeden önce `flow.hasViewConfiguration` değerini kontrol edin. `false` değeri, SDK'nın görüntüleyecek bir düzeni olmadığı anlamına gelir. [Özel paywall](ios-implement-paywalls-manually) için, kullanıcı arayüzünü uygulamanızda sağlayın.
+
+<IosFlowsRequireIos16 />
+
+[`AdaptyUI.getFlowConfiguration`](get-pb-paywalls#fetch-the-view-configuration) `adaptyUINotActivated` hatası fırlattığında, Adapty aktivasyonunu tamamladıktan sonra [AdaptyUI'ı etkinleştirin](sdk-installation-ios#activate-adaptyui-module-of-adapty-sdk). Konfigürasyonu her iki çağrı da başarılı olduktan sonra isteyin.
+
+Bir konfigürasyona sahip olduğunuzda, flow'u UI framework'ünüzde sunun.
+
+- [SwiftUI](ios-present-paywalls#present-flows-and-paywalls-in-swiftui)'da, `.flow` modifier'ının `isPresented` binding'ini `true` olarak ayarlayın ya da `AdaptyFlowView`'ı doğrudan view hiyerarşinize ekleyin.
+- [UIKit](ios-present-paywalls#present-flows-and-paywalls-in-uikit)'te, görünür view controller üzerinde `present` metodunu çağırın ve `AdaptyUI.flowController`'ın döndürdüğü controller'ı geçirin.
+
+Boş bir görünümü teşhis etmek için, [SwiftUI](ios-handling-events#handling-events-in-swiftui) veya [UIKit](ios-handling-events#flow-errors-and-product-loading-errors) içindeki `didReceiveError` metodunda hatayı loglayın. `4105` kodu, flow'un JavaScript'inin bir istisna fırlattığı anlamına gelir. Görünüm boş kalıyor ve callback hiç çalışmıyorsa, cihaz loglarında `event_didReceiveError` ifadesini arayın. Hatayı yeniden oluşturabiliyorsanız, hata mesajını ve adımları [Adapty Support](mailto:support@adapty.io) ekibine gönderin.
+
+## Ürünler yüklenmiyor \{#products-dont-load\}
+
+Ürün isteği başarısız olursa, SwiftUI'da [`didFailLoadingProducts` callback](ios-handling-events#handling-events-in-swiftui) üzerinden ya da UIKit'te [`flowController(_:didFailLoadingProductsWith:)` delegate metodu](ios-handling-events#flow-errors-and-product-loading-errors) aracılığıyla aldığınız `AdaptyError`'ın özelliklerini inceleyin.
+
+- `originalError` özelliğindeki temel hata bir ağ zaman aşımına işaret ediyorsa, yeniden denemek için `true` döndürün. İsteği tek bir yeniden denemeyle sınırlamak için, bir sonraki deneme başarısız olursa `false` döndürün.
+- `adaptyErrorCode` özelliği `.noProductIDsFound` değerine sahipse (kod `1000`), `false` döndürün ve App Store Connect'te ürün ID'lerini ve kullanılabilirliği doğrulayın.
+
+App Store yalnızca bazı ürünleri döndürürse, eksik ürün ID'lerini `didPartiallyLoadProducts` içinde arayın. Callback'i almazsanız, SDK günlüklerinde `event_didPartiallyLoadProducts` ifadesini arayın.
+
+Adapty Kontrol Paneli'nde **Products** bölümüne gidin ve eksik ürünü seçin.
+
+1. **App Store** sekmesi görünmüyorsa **Add store** (başka bir mağaza bağlıysa **+**) düğmesine tıklayın. **App Store**'u seçin, ardından **Connect existing product**'ı seçin.
+2. **App Store** sekmesindeki [**Product ID**](create-product#create-product-and-connect-existing-store-products) değerini App Store Connect'teki ID ile karşılaştırın. ID'ler farklıysa ürünü App Store Connect'teki ID ile [yeniden bağlayın](edit-product).
+
+Kimlikler aynıysa, [ürün kullanılabilirliğini, fiyatlandırmayı ve sözleşmeleri App Store Connect'te doğrulayın](InvalidProductIdentifiers).

@@ -327,9 +327,11 @@ paths:
     post:
       summary: トランザクションを設定する
       description: |
-        アプリのエンドユーザーに対して新しいトランザクションを Adapty に作成し、アクセスレベルを付与します。このメソッドで作成されたトランザクションはアナリティクスおよびイベントフィードに表示され、すべてのインテグレーションに送信されます。
+        顧客のプロファイルに購入を記録するか、既存のトランザクションを更新します。Adapty は購入をアナリティクスおよびイベントフィードに含めます。サブスクリプションおよび永続アクセス購入はアクセスを付与できます。ストアとイベントをサポートするインテグレーションのみがイベントを受信できます。
 
-        **既存のサブスクリプションの更新:** 新しい `subscription_renewed` イベントを発生させずに `billing_issue_detected_at` または `renew_status_changed_at` を更新するには、既存の `store_transaction_id` を（同じ `store_original_transaction_id` の下で）再利用してください。新しい `store_transaction_id` を送信すると、新規トランザクションとして扱われ、`subscription_renewed` イベントが発火します。
+        更新の場合は、新しい支払いの `store_transaction_id` を送信し、サブスクリプションの `store_original_transaction_id` を保持してください。更新を報告せずに `billing_issue_detected_at` または `renew_status_changed_at` を更新するには、更新したい支払いの両方の ID を送信してください。
+
+        Adapty はアプリ内のすべてのストア、プロファイル、環境にわたって各トランザクション ID を検索します。無関係な購入に ID を再利用すると、誤った購入が更新される可能性があります。いずれかのトランザクション ID が 50 文字を超える場合は、バックエンドでより短い一意の ID を割り当ててください。更新や再試行で同じ短い ID を送信できるよう、マッピングを保存してください。
       operationId: setTransaction
       tags:
         - Purchase
@@ -341,13 +343,13 @@ paths:
           required: false
           schema:
             type: string
-          description: お客様のシステムにおける顧客の一意の ID です。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
+          description: お客様のシステムにおける顧客の一意の ID。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
         - name: adapty-profile-id
           in: header
           required: false
           schema:
             type: string
-          description: お客様のシステムにおけるプロファイルの一意の ID です。匿名プロファイルを扱う場合に最適な選択肢です。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
+          description: お客様のシステムにおけるプロファイルの一意の ID。匿名プロファイルを扱う場合に最適な選択肢です。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
       responses:
         '200':
           description: トランザクションが正常に記録されました
@@ -356,14 +358,15 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProfileResponse'
         '400':
-          description: リクエストが不正です
+          description: |
+            `error_code` が [`store_length_error`](/docs/ss-400#store_length_error) の場合、`store` が空であるか 30 文字を超えています。カスタムストアの場合は、**App settings** > **General** > **Custom stores** のストアの行から **Store ID** をコピーしてください。修正したリクエストを再送信してください。
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
               examples:
                 price_fee_tax_amount_error:
-                  summary: fee_amount と tax_amount の合計が正の値であり、value 以上になっています
+                  summary: fee_amount と tax_amount の合計が正の値であり、value 以上です
                   value:
                     errors:
                       - source: data.price
@@ -372,7 +375,7 @@ paths:
                     error_code: price_fee_tax_amount_error
                     status_code: 400
                 funnelfox_billing_price_id_error:
-                  summary: ストアが FunnelFox Billing であり、store_product_id がプロダクト ID と価格 ID をコロン1つで結合した形式になっていません
+                  summary: store が FunnelFox Billing であり、store_product_id がコロン 1 つで結合されたプロダクト ID と価格 ID ではありません
                   value:
                     errors:
                       - source: data.store_product_id
@@ -380,8 +383,17 @@ paths:
                           - 'store_product_id of the funnelfox-billing store must be ''<product id>:<price id>'': a price id is required.'
                     error_code: funnelfox_billing_price_id_error
                     status_code: 400
+                store_length_error:
+                  summary: store が空または 30 文字を超えています
+                  value:
+                    errors:
+                      - source: data.store
+                        errors:
+                          - Store must be from 1 to 30 characters long. For a custom store, send its value, not its name.
+                    error_code: store_length_error
+                    status_code: 400
         '401':
-          description: 認証に失敗しました
+          description: 認証されていません
           content:
             application/json:
               schema:
@@ -392,6 +404,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: |
+            Adapty は同じ `store_transaction_id` または `store_original_transaction_id` を持つ以前のトランザクションを検出しました。Adapty には、リクエストのストアにおけるそのトランザクションのストアプロダクト ID の記録がありません。[`transaction_chain_product_not_in_store` エラー](/docs/ss-409#transaction_chain_product_not_in_store) は、不足しているプロダクト ID とストアを示します。
+
+            [ストアとトランザクション ID をご自身の記録と照合してください](/docs/ss-409#verify-the-request)。いずれかのトランザクション ID が無関係な購入にも属する場合は、Adapty サポートに連絡して指示を待ってください。ID の競合がなくリクエストフィールドが誤っている場合は、フィールドを修正して再試行してください。3 つの値がすべて正しい場合は、接続前に[ストアの購入履歴でプロダクトを見つけてください](/docs/ss-409#if-the-request-is-correct)。HTTP 200 は顧客のプロファイルを返します。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                transaction_chain_product_not_in_store:
+                  summary: 指定されたストアに以前のトランザクションのプロダクト ID がありません
+                  value:
+                    errors:
+                      - source: data.store
+                        errors:
+                          - Transaction chain of store_original_transaction_id or store_transaction_id has product 'premium_monthly', which is not a product of store 'web_shop' in this app. Add this product to store 'web_shop', or send a store_original_transaction_id of store 'web_shop'.
+                    error_code: transaction_chain_product_not_in_store
+                    status_code: 409
         '500':
           description: 内部サーバーエラー
       requestBody:
@@ -1351,15 +1382,15 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
   /api/v2/server-side-api/vc/transactions/:
     post:
-      summary: 仮想通貨トランザクションを作成する
+      summary: バーチャル通貨トランザクションの作成
       description: |
-        1回のアトミックなトランザクションで、プロファイルに対して1つ以上の仮想通貨をクレジットまたはデビットします。クレジット（付与）には正の `amount` を、デビット（消費）には負の `amount` を使用してください。すべてのアイテムは一括で適用されます — いずれかのアイテムが失敗した場合、何も適用されません。
+        1回のアトミックなトランザクションで、プロファイルに対して1つ以上のバーチャル通貨をクレジットまたはデビットします。クレジット（付与）には正の `amount`、デビット（消費）には負の `amount` を使用してください。すべてのアイテムは一括で適用されます。いずれかのアイテムが失敗した場合、一切適用されません。
 
         残高は0から2147483647（符号付き32ビット整数の最大値）の範囲で設定できます。残高が2147483647を超えるクレジットは `balance_overflow` で失敗します。
 
-        各通貨コードはリクエストごとに1回のみ使用できます。このエンドポイントを通じたクレジットは常に有効期限なしの残高を作成します。
+        1リクエストにつき、各通貨コードは1回のみ使用できます。このエンドポイントを通じたクレジットは、常に有効期限なしの残高を作成します。
 
-        仮想通貨アナリティクスでトランザクションを使用可能にするには、`operation` と `feature` でラベルを付けてください。すべてのラベリングフィールドはオプションです。`items` と `metadata` のみのリクエストは `operation: null` で保存されます。
+        バーチャル通貨アナリティクスでトランザクションを活用するには、`operation` と `feature` でラベルを付けてください。すべてのラベルフィールドはオプションです。`items` と `metadata` のみのリクエストは `operation: null` で保存されます。
       operationId: createVirtualCurrencyTransaction
       tags:
         - Virtual Currency
@@ -1371,13 +1402,13 @@ paths:
           required: false
           schema:
             type: string
-          description: お客様のシステムにおける顧客の一意のID。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
+          description: お客様のシステムにおける顧客の一意のIDです。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
         - name: adapty-profile-id
           in: header
           required: false
           schema:
             type: string
-          description: お客様のシステムにおけるプロファイルの一意のID。匿名プロファイルを扱う場合に最適です。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
+          description: お客様のシステムにおけるプロファイルの一意のIDです。匿名プロファイルを扱う場合に最適です。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
         - name: Idempotency-Key
           in: header
           required: false
@@ -1385,9 +1416,9 @@ paths:
             type: string
             format: uuid
           description: |
-            リクエストをべき等にするUUID v4。同じキーでリクエストを再試行すると、Adaptyは残高を再度変更せずに元のトランザクションの結果を返します。有効なUUID v4である必要があります。
+            オプション。新規トランザクションの場合、UUID v4を生成して `Idempotency-Key` に送信してください。キーと最初のリクエストの時刻を保存してください。新しいキーまたは期限切れのキーは、2回目のクレジットまたはデビットを引き起こす可能性があります。
 
-            キーは最大1時間記憶され、単一のプロファイルにスコープされます。その時間が経過すると、同じキーのリクエストは新しいトランザクションとして適用されます。そのため、このキーは長期的な付与の重複排除ではなく、安全な呼び出しの再試行に使用してください。
+            Adaptyは最大1時間、成功した結果を保存します。最初のリクエストから1時間以内に再試行する場合は、同一アプリの同一プロファイルに対して同じキーとリクエストボディを送信してください。保存済みの結果は、残高変更なしでHTTP 201を返します。Adaptyがキーを保持しているが結果がない場合、再試行は [HTTP 409 `idempotency_in_flight`](/docs/ss-409#idempotency_in_flight) を返します。
       requestBody:
         required: true
         content:
@@ -1396,7 +1427,7 @@ paths:
               $ref: '#/components/schemas/VirtualCurrencyTransactionRequest'
             examples:
               debit:
-                summary: 機能で1つの通貨を消費（デビット）する
+                summary: 1つの通貨をフィーチャーで消費（デビット）する
                 value:
                   items:
                     - currency_code: COINS
@@ -1406,7 +1437,7 @@ paths:
                   customer_placement_id: level-complete
                   reference_id: session_7781
               credit:
-                summary: ボーナスとして1つの通貨を付与（クレジット）する
+                summary: 1つの通貨をボーナスとして付与（クレジット）する
                 value:
                   items:
                     - currency_code: COINS
@@ -1414,7 +1445,7 @@ paths:
                   operation: reward
                   feature: welcome
               store_purchase_credit:
-                summary: バックエンドが処理する購入に対してコインをクレジットする
+                summary: バックエンドで処理した購入に対してコインをクレジットする
                 value:
                   items:
                     - currency_code: COINS
@@ -1431,7 +1462,7 @@ paths:
                     - currency_code: SILVER
                       amount: -200
               conversion:
-                summary: ある通貨を別の通貨に変換する
+                summary: 1つの通貨を別の通貨に変換する
                 value:
                   items:
                     - currency_code: SILVER
@@ -1441,7 +1472,7 @@ paths:
                   operation: exchange
       responses:
         '201':
-          description: トランザクションが作成されました。ボディは作成されたトランザクションで、トランザクション履歴のアイテムと同じ形式に加え、トランザクション後の残高が含まれます。
+          description: トランザクションが作成されました。ボディはトランザクション履歴の1アイテムと同じ形式で作成されたトランザクションを返し、トランザクション後の残高も含みます。
           content:
             application/json:
               schema:
@@ -1471,14 +1502,14 @@ paths:
                     available: 90
         '400':
           description: |
-            不正なリクエスト。`error_code` フィールドが原因を示します:
+            不正なリクエストです。`error_code` フィールドで原因を確認できます。
 
-            - `validation_error` — ボディまたはヘッダーが無効です。例えば、ラベリングフィールドのフォーマットが不正、`items` が空または20件を超えている、`amount` が0またはint32の範囲外、通貨コードが重複している、`metadata` が制約に違反している、`adapty-profile-id` も `adapty-customer-user-id` も送信されていないなど。`errors[].source` にフィールド名が示されます。`store` を `store_transaction_id` なしで送信した場合など、複数のフィールドにまたがるチェックでは、`source` は空文字列になります。
+            - `validation_error` — ボディまたはヘッダーが無効です。例えば、ラベルフィールドのフォーマットが不正、`items` が空または20件を超えている、`amount` が0またはint32の範囲外、通貨コードが重複している、`metadata` が制約違反、`adapty-profile-id` と `adapty-customer-user-id` のいずれも送信されていない場合などです。`errors[].source` にフィールド名が表示されます。`store` を `store_transaction_id` なしで送信した場合など、複数フィールドにまたがるチェックでは `source` は空文字列になります。
             - `parse_error` — ボディが有効なJSONではありません。
             - `idempotency_key_invalid` — `Idempotency-Key` がUUID v4ではありません。
             - `unknown_currency` — アプリに設定されていない通貨です。
             - `unknown_store` — `store` がアプリに設定されていないカスタムストアです。
-            - `insufficient_balance` — デビットが利用可能残高を超えています。
+            - `insufficient_balance` — デビット額が利用可能残高を超えています。
             - `balance_overflow` — クレジットにより残高が2147483647を超えます。
           content:
             application/json:
@@ -1513,7 +1544,7 @@ paths:
                     error_code: insufficient_balance
                     status_code: 400
         '401':
-          description: 認証されていません。APIキーが欠落しているか無効です（`error_code` は `not_authenticated`）。
+          description: 認証に失敗しました。APIキーが存在しないか無効です（`error_code` は `not_authenticated`）。
           content:
             application/json:
               schema:
@@ -1526,7 +1557,14 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: |
-            競合。同じ `Idempotency-Key` のリクエストがまだ処理中です（`error_code` は `idempotency_in_flight`）。`Retry-After` レスポンスヘッダーの間隔後に再試行してください。
+            Adaptyが同じ `Idempotency-Key` で同一プロファイルへの別のリクエストを受信しましたが、返すべき結果がありません。元のリクエストによって残高がすでに変更されている可能性があります。
+
+            新しいキーまたは期限切れのキーは、2回目のクレジットまたはデビットを引き起こす可能性があります。レスポンスヘッダー `Retry-After` に記載された秒数だけ待機してください。最初のリクエストから1時間以内であれば、同一プロファイルに対して同じキーとボディで再試行してください。HTTP 201はトランザクションとその残高変更を返します。1時間が経過した場合、または再度 [`idempotency_in_flight`](/docs/ss-409#idempotency_in_flight) が返された場合は、再試行を停止し、そのプロファイルの[トランザクションを検索](/docs/api-adapty/operations/listVirtualCurrencyTransactions)してください。
+          headers:
+            Retry-After:
+              description: リクエストを再試行するまでの待機秒数。
+              schema:
+                type: integer
           content:
             application/json:
               schema:
@@ -1535,12 +1573,12 @@ paths:
                 errors:
                   - source: null
                     errors:
-                      - A similar request is being processed.
+                      - Similar request is being processed.
                 error_code: idempotency_in_flight
                 status_code: 409
         '429':
           description: |
-            リクエストが多すぎます。アプリごとまたはグローバルのレート制限を超えました（`error_code` は `rate_limited`）。デフォルトの制限はアプリごとに毎分600リクエスト、グローバルで毎分6000リクエストです。
+            リクエストが多すぎます。アプリごとまたはグローバルのレート制限を超えました（`error_code` は `rate_limited`）。デフォルトの制限は、アプリごとに毎分600リクエスト、グローバルで毎分6000リクエストです。
           content:
             application/json:
               schema:
@@ -1548,9 +1586,9 @@ paths:
         '500':
           description: 内部サーバーエラー
     get:
-      summary: 仮想通貨トランザクション一覧を取得する
+      summary: バーチャル通貨トランザクション一覧の取得
       description: |
-        プロファイルの仮想通貨トランザクション履歴を新しい順で返します。結果はカーソルページネーションを使用します。レスポンスに非nullの `pagination.next_cursor` が含まれる場合、それを `cursor` クエリパラメーターとして渡して次のページを取得してください。
+        プロファイルのバーチャル通貨トランザクション履歴を新しい順に返します。結果はカーソルページネーションを使用します。レスポンスに非nullの `pagination.next_cursor` が含まれる場合、次のページを取得するために `cursor` クエリパラメータとして渡してください。
       operationId: listVirtualCurrencyTransactions
       tags:
         - Virtual Currency
@@ -1562,25 +1600,25 @@ paths:
           required: false
           schema:
             type: string
-          description: お客様のシステムにおける顧客の一意のID。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
+          description: お客様のシステムにおける顧客の一意のIDです。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
         - name: adapty-profile-id
           in: header
           required: false
           schema:
             type: string
-          description: お客様のシステムにおけるプロファイルの一意のID。匿名プロファイルを扱う場合に最適です。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
+          description: お客様のシステムにおけるプロファイルの一意のIDです。匿名プロファイルを扱う場合に最適です。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
         - name: currency_code
           in: query
           required: false
           schema:
             type: string
-          description: 履歴を単一の仮想通貨コードでフィルタリングします。
+          description: 履歴を単一のバーチャル通貨コードでフィルタリングします。
         - name: cursor
           in: query
           required: false
           schema:
             type: string
-          description: 前のレスポンスで `pagination.next_cursor` として返された不透明なページネーションカーソル。最初のページを取得する場合は省略してください。
+          description: 前のレスポンスで `pagination.next_cursor` として返された不透明なページネーションカーソルです。最初のページを取得する場合は省略してください。
         - name: limit
           in: query
           required: false
@@ -1589,7 +1627,7 @@ paths:
             default: 50
             minimum: 1
             maximum: 100
-          description: 1ページあたりに返すトランザクションの最大数。デフォルトは50です。
+          description: 1ページあたりに返すトランザクションの最大件数。デフォルトは50です。
       responses:
         '200':
           description: トランザクション履歴が正常に返されました
@@ -1648,16 +1686,16 @@ paths:
                   next_cursor: MjAyNi0wNS0yMFQwOTowMDowMFowMTkwZTVjMC0zZjE4LTdiOWEtOWU2ZC00NGExYzhiMjdlMDM=
         '400':
           description: |
-            不正なリクエスト。`error_code` フィールドが原因を示します:
+            不正なリクエストです。`error_code` フィールドで原因を確認できます。
 
-            - `validation_error` — `limit` が1〜100の範囲外、または `adapty-profile-id` も `adapty-customer-user-id` も送信されていません。
+            - `validation_error` — `limit` が1〜100の範囲外、または `adapty-profile-id` と `adapty-customer-user-id` のいずれも送信されていません。
             - `invalid_cursor` — `cursor` の値を解析できません。
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
-          description: 認証されていません。APIキーが欠落しているか無効です（`error_code` は `not_authenticated`）。
+          description: 認証に失敗しました。APIキーが存在しないか無効です（`error_code` は `not_authenticated`）。
           content:
             application/json:
               schema:
@@ -2047,25 +2085,25 @@ components:
           description: アクセスレベルの識別子
         store:
           type: string
-          description: アクセスレベルが購入されたストア
+          description: 購入によってアクセスが付与された場合、`store` は支払いを処理したストアを示します。例として `app_store`、`play_store`、`stripe`、およびカスタムストアのストア ID などがあります。Adapty ダッシュボードまたはアクセスレベル付与エンドポイントを通じてアクセスを付与した場合、`store` は `adapty` となります。
         store_product_id:
           type: string
-          description: ストア内のプロダクトID。App Storeの12ヶ月コミットメントプランの場合、IDは`:monthly`で終わります。FunnelFox Billingの場合、値は`<FunnelFox product ID>:<FunnelFox price ID>`です。
+          description: ストア内のプロダクト ID。App Store の 12 か月コミットメントプランの場合、ID の末尾は `:monthly` となります。FunnelFox Billing の場合、値は `<FunnelFox プロダクト ID>:<FunnelFox 価格 ID>` となります。
         store_base_plan_id:
           type: string
           nullable: true
-          description: ストア内のベースプランID。FunnelFox Billingの場合、これは`store_product_id`の価格IDです。
+          description: ストア内のベースプラン ID。FunnelFox Billing の場合、これは `store_product_id` の価格 ID です。
         store_transaction_id:
           type: string
-          description: ストア内のトランザクションID
+          description: ストア内のトランザクション ID
         store_original_transaction_id:
           type: string
-          description: ストア内の元のトランザクションID
+          description: ストア内の元のトランザクション ID
         offer:
           allOf:
             - $ref: '#/components/schemas/OfferDTO'
           nullable: true
-          description: プロモーションオファーまたは初回オファーが適用された場合のオファー詳細
+          description: プロモーションオファーまたは初回オファーが適用された場合のオファーの詳細
         starts_at:
           type: string
           format: date-time
@@ -2264,6 +2302,8 @@ components:
           description: 購入の種類
         store:
           type: string
+          minLength: 1
+          maxLength: 30
           description: |
             購入が行われたストア:
 
@@ -2272,11 +2312,11 @@ components:
             - Stripe: `stripe`
             - Paddle: `paddle`
             - FunnelFox Billing: `funnelfox-billing`
-            - カスタムストア: そのストアID
+            - カスタムストア: Adapty ダッシュボードで **App settings** > **General** > **Custom stores** に移動します。ストアの行から **Store ID** をコピーして `store` に入力します。Adapty は長さ（1〜30 文字）を検証しますが、アプリ内のカスタムストアに属さない ID も受け付けます。
 
-            Adapty は `funnelfox_billing` または `billing` で送信された購入も `funnelfox-billing` として保存するため、その `store_product_id` には価格IDも必要です。これら2つの値をカスタムストアのストアIDとして使用しないでください。
+            Adapty は `funnelfox_billing` または `billing` で送信された購入も `funnelfox-billing` として保存するため、その `store_product_id` には価格 ID も必要です。これら 2 つの値をカスタムストアのストア ID として使用しないでください。
 
-            Stripe、Paddle、FunnelFox Billing、およびカスタムストアの場合、Adapty は `price` で送信した手数料と税金を差し引きます。`price.fee_amount` がない場合は、ストアの[デフォルト手数料](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores)を差し引きます。App Store および Google Play の場合、Adapty はストアの手数料ルールを適用して税金を推定します。`adapty` は、アクセスレベル付与リクエストなど、購入なしでアクセスレベルを付与する場合に予約されています。
+            Stripe、Paddle、FunnelFox Billing、およびカスタムストアの場合、Adapty は `price` で送信した手数料と税金を差し引きます。`price.fee_amount` がない場合、ストアの[デフォルト手数料](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores)を差し引きます。App Store および Google Play の場合、Adapty はストアの手数料規則を適用して税金を推定します。`adapty` は、アクセスレベル付与リクエストなど、購入なしで付与されるアクセスレベル用に予約されています。
         environment:
           type: string
           enum:
@@ -2286,14 +2326,15 @@ components:
           description: 購入が行われた環境
         store_product_id:
           type: string
-          description: ストア内のプロダクトID。FunnelFox Billing の場合、FunnelFox プロダクトIDと価格IDをコロンで結合した `<FunnelFox product ID>:<FunnelFox price ID>` の形式で送信してください。両方のIDがない場合、またはコロンが2つ以上含まれる場合は、`funnelfox_billing_price_id_error` エラーで失敗します。
+          description: ストア内のプロダクト ID。FunnelFox Billing の場合、FunnelFox プロダクト ID と価格 ID をコロンで結合して `<FunnelFox product ID>:<FunnelFox price ID>` の形式で送信します。両方の ID がない値、またはコロンが 2 つ以上含まれる値は `funnelfox_billing_price_id_error` エラーで失敗します。
         store_transaction_id:
           type: string
           maxLength: 50
-          description: ストア内のトランザクションID。最大50文字。PayPalおよび一部のカスタムストアのトランザクションIDはこれを超える場合があります。その場合は送信前に値をトリムまたはハッシュ化してください。そうしないとリクエストが失敗します。
+          description: ストアのトランザクション履歴におけるこの支払いの ID。更新または返金の場合、この支払いに対して最初に送信した ID を送信してください。
         store_original_transaction_id:
           type: string
-          description: ストア内の元のトランザクションID
+          maxLength: 50
+          description: 買い切り購入の場合、`store_transaction_id` の支払い ID を `store_original_transaction_id` にコピーします。2 つの値は同一でなければなりません。
         is_family_shared:
           type: boolean
           default: false
@@ -2307,7 +2348,7 @@ components:
         variation_id:
           type: string
           nullable: true
-          description: A/B テスト用のバリエーションID
+          description: A/B テスト用のバリエーション ID
         offer:
           $ref: '#/components/schemas/OfferDTO'
           nullable: true
@@ -2348,9 +2389,11 @@ components:
           type: string
           enum:
             - subscription
-          description: 購入タイプ
+          description: 購入の種類
         store:
           type: string
+          minLength: 1
+          maxLength: 30
           description: |
             購入が行われたストア:
 
@@ -2359,11 +2402,11 @@ components:
             - Stripe: `stripe`
             - Paddle: `paddle`
             - FunnelFox Billing: `funnelfox-billing`
-            - カスタムストア: そのストア ID
+            - カスタムストア: Adapty ダッシュボードで **App settings** > **General** > **Custom stores** に移動し、ストアの行から **Store ID** をコピーして `store` に入力します。Adapty は長さ（1〜30文字）を検証しますが、アプリ内のカスタムストアに属さない ID も受け付けます。
 
-            Adapty は `funnelfox_billing` または `billing` で送信された購入も `funnelfox-billing` として保存するため、その `store_product_id` には価格 ID も必要です。これら 2 つの値をカスタムストアのストア ID として使用しないでください。
+            Adapty は `funnelfox_billing` または `billing` で送信された購入も `funnelfox-billing` として保存するため、その `store_product_id` には価格 ID も必要です。これら2つの値をカスタムストアの Store ID として使用しないでください。
 
-            Stripe、Paddle、FunnelFox Billing、およびカスタムストアの場合、Adapty は `price` で送信した手数料と税金を差し引きます。`price.fee_amount` がない場合は、ストアの[デフォルト手数料](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores)を差し引きます。App Store および Google Play の場合、Adapty はストアの手数料ルールを適用し、税金を推定します。`adapty` は、アクセスレベル付与リクエストのように購入なしでアクセスレベルを付与する場合に予約されています。
+            Stripe、Paddle、FunnelFox Billing、およびカスタムストアの場合、Adapty は `price` で送信した手数料と税金を差し引きます。`price.fee_amount` がない場合は、ストアの[デフォルト手数料](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores)が差し引かれます。App Store と Google Play の場合、Adapty はストアの手数料ルールを適用して税金を見積もります。`adapty` は、アクセスレベル付与リクエストのように購入を伴わずにアクセスレベルを付与する場合に予約されています。
         environment:
           type: string
           enum:
@@ -2373,18 +2416,19 @@ components:
           description: 購入が行われた環境
         store_product_id:
           type: string
-          description: ストアでのプロダクト ID。FunnelFox Billing の場合、FunnelFox プロダクト ID と価格 ID をコロンで結合して `<FunnelFox product ID>:<FunnelFox price ID>` の形式で送信してください。両方の ID がない場合、またはコロンが 2 つ以上含まれる場合は、`funnelfox_billing_price_id_error` エラーで失敗します。
+          description: ストア内のプロダクト ID。FunnelFox Billing の場合は、FunnelFox プロダクト ID と価格 ID をコロンで結合して `<FunnelFox product ID>:<FunnelFox price ID>` の形式で送信します。両方の ID が含まれていない値、またはコロンが2つ以上含まれる値は `funnelfox_billing_price_id_error` エラーで失敗します。
         store_transaction_id:
           type: string
           maxLength: 50
-          description: ストアでのトランザクション ID。最大 50 文字。PayPal および一部のカスタムストアのトランザクション ID はこれを超える場合があります。その場合は送信前に値をトリミングまたはハッシュ化してください。そうしないとリクエストが失敗します。
+          description: ストアのトランザクション履歴におけるこの支払いの ID。更新または返金の場合は、この支払いに対して最初に送信した ID を送信します。
         store_original_transaction_id:
           type: string
-          description: ストアでの元のトランザクション ID
+          maxLength: 50
+          description: このサブスクリプションの元のトランザクション ID。各更新時には、最初の購入リクエストと同じ `store_original_transaction_id` を送信します。
         is_family_shared:
           type: boolean
           default: false
-          description: 購入がファミリー共有かどうか
+          description: 購入がファミリー共有されているかどうか
         price:
           $ref: '#/components/schemas/PriceDTO'
         purchased_at:
@@ -2425,7 +2469,7 @@ components:
         expires_at:
           type: string
           format: date-time
-          description: サブスクリプションが期限切れになる日時
+          description: サブスクリプションの有効期限
         renew_status:
           type: boolean
           description: サブスクリプションが更新されるかどうか
@@ -2443,7 +2487,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: グレース期間が終了する日時
+          description: グレース期間の有効期限
       required:
         - purchase_type
         - store

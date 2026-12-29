@@ -489,6 +489,55 @@ En las compilaciones de la app con Adapty SDK 4.4.0 o posterior, el botón **Con
 
 Cuando la **Conditional Action** omite la pantalla de notificación, el flow no envía ningún evento `flow_screen_showed` para esta pantalla.
 
+### Omitir el paywall para suscriptores \{#skip-the-paywall-for-subscribers\}
+
+Usa un único flow de onboarding para usuarios con y sin acceso al contenido de pago. Una vez que tu app tenga el perfil del usuario, comprueba el [nivel de acceso](access-level) requerido. Si el nivel está activo, omite el paywall. Si no existe o está inactivo, muéstralo.
+
+Una compra de por vida que otorgue el nivel de acceso requerido también cumple los requisitos. Una suscripción activa a un nivel de acceso diferente no.
+
+Si el flow ya está sirviendo usuarios, [haz una copia](copy-flows) para hacer pruebas. Usa una [audiencia](add-audience-paywall-ab-test) para mantener el flow original para las versiones de la app que no envíen tanto `has_access` como `access_ready`. Esto incluye versiones con SDK de Adapty anteriores a la 4.4.0.
+
+1. [Crea dos variables booleanas](onboarding-variables#let-your-app-set-a-variable) en el builder. Para ambas variables, selecciona **Set by the app** y establece el **Initial value** en `false`.
+   - `has_access` indica al flow si el nivel de acceso requerido está activo.
+   - `access_ready` indica al flow cuándo la app tiene un resultado. Hasta entonces, `has_access` es `false` incluso para los usuarios que tienen acceso.
+
+   <ZoomImage id="flow-builder/skip-paywall-access-variable.webp" width="360px" alt="The has_access Boolean variable with Initial value set to False and Set by the app selected." />
+
+2. En la pantalla anterior al paywall, selecciona el botón de navegación. Para evitar toques antes de que el flow reciba el resultado, [muestra el botón](onboarding-element-visibility) solo cuando `access_ready` **Equals** `true`.
+3. En la pestaña **Interactions**, reemplaza la acción de navegación **On Tap** del botón por una [**Conditional Action**](onboarding-actions#conditional-actions).
+   - Si `has_access` equals `true`, usa **Navigate to Screen** y selecciona la pantalla que va después del paywall. Si el paywall cierra el flow, usa [**Close Flow**](onboarding-actions#close-flow) en su lugar.
+   - En **else**, usa **Navigate to Screen** y selecciona la pantalla del paywall.
+
+   <ZoomImage id="flow-builder/skip-paywall-conditional-action.webp" width="460px" alt="Una acción condicional omite el paywall cuando has_access es true y lo abre en caso contrario." />
+
+4. Repite los pasos 2 y 3 en cada ruta hacia el paywall. Usa las mismas dos variables en cada ruta. Si tu app [elige la pantalla de inicio](flow-start-screen), asegúrate de que los usuarios lleguen a la condición antes del paywall.
+
+Para determinar si el usuario tiene acceso, <InlineTooltip tooltip="obtén el perfil del usuario desde el SDK de Adapty">[iOS](ios-check-subscription-status), [Android](android-check-subscription-status), [React Native](react-native-check-subscription-status), [Flutter](flutter-check-subscription-status), [Unity](unity-check-subscription-status), [Kotlin Multiplatform](kmp-check-subscription-status), y [Capacitor](capacitor-check-subscription-status)</InlineTooltip>. Busca el nivel de acceso requerido por ID en el mapa `accessLevels` del perfil.
+
+- Si el nivel de acceso existe y su propiedad `isActive` es `true`, establece `has_access` en `true`.
+- Si el nivel de acceso no existe o está inactivo, establece `has_access` en `false`.
+
+En Unity, los nombres de las propiedades son `AccessLevels` e `IsActive`.
+
+Establece `access_ready` en `true` en ambos casos. Pasa los dos valores juntos para que el botón aparezca con el destino correcto.
+
+- Con Adapty SDK 4.8.0 o posterior, [pasa ambos valores en el parámetro `startPayload`](#pass-values-when-the-flow-opens) si tienes el resultado cuando creas la configuración del flow o la vista.
+- Si no pasaste los valores en `startPayload`, [envía ambos en un mensaje de la app](#send-the-message). Espera a que el flow haya aparecido y tu app tenga el resultado. Con SDK 4.4.0 hasta 4.7.x, usa un mensaje aunque conozcas el resultado de antemano.
+
+El mensaje de ejemplo del builder para `has_access` establece una variable. Para mostrar también el botón, incluye `access_ready` en el mismo mensaje. Para un usuario con acceso activo, envía ambos valores como `true`.
+
+```json showLineNumbers title="JSON"
+{ "type": "set_variables", "values": { "has_access": true, "access_ready": true } }
+```
+
+Si la solicitud del perfil falla, mantén `access_ready` en `false` y ofrece un reintento en tu app.
+
+Para probar ambos flujos, [publica el flow de prueba](builder-save-publish#publish-a-flow) y [añádelo a un placement](create-placement) que solo tu build de prueba solicite. Crea una nueva configuración de flow o vista para cada cuenta de prueba.
+
+- Con el nivel de acceso activo, pulsa el botón. Comprueba que el flow omite el paywall o lo cierra si el paywall es la última pantalla.
+- Con el nivel de acceso caducado o sin él, pulsa el botón. Comprueba que el paywall se abre y que los usuarios pueden comprar y restaurar compras. Prueba los [resultados de compra y restauración](respond-to-purchase-outcomes) con una [cuenta sandbox de App Store](test-purchases-in-sandbox) o una [cuenta de probador de licencias de Google Play](testing-on-android).
+- Retrasa la respuesta del perfil hasta después de que aparezca el flow. Comprueba que el botón permanece oculto hasta que el flow recibe ambos valores. Luego prueba una solicitud fallida seguida de un reintento exitoso.
+
 ### Mostrar el bloque según el objetivo del usuario \{#show-the-block-for-the-users-goal\}
 
 Imagina que los usuarios de una app de idiomas eligen un objetivo antes de llegar al paywall. Algunos quieren practicar conversación. Otros quieren mejorar su gramática. Para mostrar una oferta que se ajuste a cada objetivo, coloca las ofertas en bloques separados dentro del mismo paywall.

@@ -1,0 +1,54 @@
+---
+title: "iOSSDKでのフローのトラブルシューティング"
+description: "Adapty iOS SDKにおけるフローリクエスト、SwiftUIおよびUIKitのエラー、App Storeプロダクトが見つからない問題を診断します。"
+metadataTitle: "フローのトラブルシューティング | iOS SDK | Adapty ドキュメント"
+---
+
+iOSアプリに正しいフローが表示されない、またはまったく表示されない場合は、`Adapty.getFlow` の結果を確認してください。SDKが期待通りのフローを返した場合は、[表示エラー](#a-flow-doesnt-render)または[プロダクトが読み込まれない問題](#products-dont-load)の診断方法をご覧ください。
+
+## フローが読み込まれない \{#a-flow-doesnt-load\}
+
+[`Adapty.getFlow`](get-pb-paywalls#fetch-flowpaywall) が失敗した場合は、[エラーコード](ios-sdk-error-handling)を確認してください。`notActivated` エラーが発生している場合は、Adapty の初期化が完了してからフローをリクエストしてください。
+
+プレースメントのエラーや予期しないフローが表示される場合は、プレースメント ID、公開ステータス、オーディエンスを確認してください。
+
+1. **Placements** > **Flows** で、**Placement ID** 列の値をコピーします。アプリ内では、その値をそのまま `placementId` として渡してください。IDは大文字・小文字を区別します。
+2. [フローリスト](filter-flows)で、フローの[ステータス](builder-save-publish#flow-status)を確認します。**Draft** のフローはプレースメントに割り当てられません。ステータスが **Unpublished changes** の場合、ユーザーには最後に公開されたバージョンが表示されます。
+
+   ライブフローの編集をテストするには、[コピーを公開](builder-save-publish#save-a-flow-as-a-draft)してテストビルドだけがリクエストするプレースメントに割り当ててください。すべての編集内容がユーザーへの公開準備が整ったら、[元のフローを公開](builder-save-publish#publish-a-flow)してください。
+3. 特定のオーディエンスをテストするには、`getFlow` を呼び出してください。[`getFlowForDefaultAudience`](get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) メソッドはオーディエンスターゲティングをスキップします。プレースメントで、あなたのプロファイルが属する最優先オーディエンスがどのフローを受け取るか確認してください。チームと新しいフローを試すには、[テストオーディエンスに割り当ててください](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch)。
+
+プレースメントがA/Bテストを実施している場合、`flow.variationId` はあなたのプロファイルのバリアントを識別します。[クロスプレースメントA/Bテスト](ab-test-types#crossplacement-ab-test-limitations)の割り当ては、オーディエンスの変更より優先されます。別のフローをテストするには、そのテスト対象外のプレースメントをリクエストしてください。
+
+デバイスがオンラインであることを確認してください。[`fetchPolicy`](get-pb-paywalls#fetch-flowpaywall) を `.reloadRevalidatingCacheData`（デフォルト）に設定して `Adapty.getFlow` を再度呼び出してください。SDK は通常、サーバーから最新バージョンをリクエストします。リクエストが失敗した場合、SDK はキャッシュされたコピーを返すことがあります。結果を表示するには、返されたフローから新しいビューを作成してください。
+
+## フローがレンダリングされない \{#a-flow-doesnt-render\}
+
+ビュー設定をリクエストする前に、`flow.hasViewConfiguration` を確認してください。値が `false` の場合、SDK に表示するレイアウトがないことを意味します。[カスタムペイウォール](ios-implement-paywalls-manually)の場合は、アプリ側で UI を提供してください。
+
+<IosFlowsRequireIos16 />
+
+[`AdaptyUI.getFlowConfiguration`](get-pb-paywalls#fetch-the-view-configuration) が `adaptyUINotActivated` をスローする場合は、Adapty のアクティベーションが完了した後に [AdaptyUI をアクティベート](sdk-installation-ios#activate-adaptyui-module-of-adapty-sdk)してください。両方の呼び出しが成功した後に設定をリクエストしてください。
+
+設定が完了したら、UIフレームワークでフローを表示します。
+
+- [SwiftUI](ios-present-paywalls#present-flows-and-paywalls-in-swiftui) では、`.flow` モディファイアの `isPresented` バインディングを `true` に設定するか、`AdaptyFlowView` をビュー階層に直接追加します。
+- [UIKit](ios-present-paywalls#present-flows-and-paywalls-in-uikit) では、表示中のビューコントローラーで `present` を呼び出し、`AdaptyUI.flowController` が返すコントローラーを渡します。
+
+空白のビューを診断するには、[SwiftUI](ios-handling-events#handling-events-in-swiftui) または [UIKit](ios-handling-events#flow-errors-and-product-loading-errors) の `didReceiveError` でエラーをログに記録してください。コード `4105` はフローの JavaScript が例外をスローしたことを意味します。ビューが空白のままでコールバックが実行されない場合は、デバイスログで `event_didReceiveError` を検索してください。エラーを再現できる場合は、エラーメッセージと手順を [Adapty サポート](mailto:support@adapty.io) に送信してください。
+
+## プロダクトが読み込まれない \{#products-dont-load\}
+
+プロダクトのリクエストが失敗した場合は、SwiftUI の [`didFailLoadingProducts` コールバック](ios-handling-events#handling-events-in-swiftui)、または UIKit の [`flowController(_:didFailLoadingProductsWith:)` デリゲートメソッド](ios-handling-events#flow-errors-and-product-loading-errors)で受け取る `AdaptyError` のプロパティを確認してください。
+
+- `originalError` プロパティの基となるエラーがネットワークタイムアウトを示している場合は、`true` を返してリトライします。リクエストを1回のみに制限するには、次の試行が失敗したときに `false` を返します。
+- `adaptyErrorCode` プロパティの値が `.noProductIDsFound`（コード `1000`）の場合は、`false` を返し、App Store Connect でプロダクト ID と利用可否を確認してください。
+
+App Store が一部のプロダクトのみを返した場合、`didPartiallyLoadProducts` で不足しているプロダクト ID を確認してください。コールバックが受信されない場合は、SDK ログで `event_didPartiallyLoadProducts` を検索してください。
+
+Adapty ダッシュボードで **Products** に移動し、対象のプロダクトを選択します。
+
+1. **App Store** タブが表示されていない場合は、**Add store**（他のストアが接続済みの場合は **+**）をクリックし、**App Store** → **Connect existing product** を選択します。
+2. **App Store** タブの [**Product ID**](create-product#create-product-and-connect-existing-store-products) と App Store Connect の ID を照合します。ID が異なる場合は、App Store Connect の ID を使ってプロダクトを[再接続](edit-product)してください。
+
+IDが同一の場合は、[App Store Connectでプロダクトの利用可否、価格、および契約を確認してください](InvalidProductIdentifiers)。

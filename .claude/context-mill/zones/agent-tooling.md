@@ -25,6 +25,7 @@ Dashboard pages this zone's articles cover, from the dashboard map in `src/data/
 | Integrations > Webhook | released | `webhook` | handle-webhooks-with-ai | integrations | 4 |
 | Products > Virtual currency | released | `virtual-currencies` | developer-cli-virtual-currencies | products-and-offers, sdk-users-access | 1 |
 | Refund Saver | released | `refund-saver` | refund-saver-skill | apple-platform, sdk-users-access | 2 |
+| Retention Messaging > Messages | released | `retention-messaging` | developer-cli-retention-messaging | retention-messaging | 7 |
 
 The dashboard links into this zone's articles 3 times.
 <!-- /mill:auto -->
@@ -246,7 +247,7 @@ on one side, a non-deterministic agent on the other.
 | developer-cli-quickstart | — | dev | 10 | api |
 | developer-cli-reference | — | dev | 7 | api |
 | developer-cli-refund-saver | reference | dev | 11 | api |
-| developer-cli-retention-messaging | reference | dev | 36 | api |
+| developer-cli-retention-messaging | reference | dev | 40 | api |
 | developer-cli-virtual-currencies | reference | dev | 28 | api |
 | export-analytics-with-ai | — | dev | 13 | tutorial |
 | flow-agent-skills | entry | dev | 0 | tutorial |
@@ -373,6 +374,21 @@ Corpus-wide synonyms live in `aliases.md` and are not repeated here.
   dashboard's filter can't). `Share (all)` is the share without the answer filters.
   `adapty-mcp` has a **Flow analytics** row for the metrics, funnel and answers tools, from the released server's code.
   Not run: a version without a catalog, `--filter`, `--timezone`, and turning on collection through a draft file.
+- **2026-12-28, Retention Messaging audiences and tests** (CLI 0.58.0 manifest, CLI tests and release notes).
+  In `developer-cli-retention-messaging`, `audiences` writes and `ab-tests start` and `stop` prompt
+  in both environments. Draft writes run without a prompt. MCP tools ask for approval before each
+  audience or test write, including drafts. To stop without a winner, the CLI requires `--no-winner`.
+  In MCP, omit `winner_variant_id`. After a lost response, read the affected resource before another attempt.
+  For messages of type `realtime` and `--show-to`, see the `retention-messaging` brief. Keep `adapty-mcp` and
+  `developer-cli-reference` in sync. Verify `retention-messaging-skill` against the published skill
+  separately from the MCP tools.
+- **2026-12-28, `adapty retention-messaging report` in `developer-cli-retention-messaging`.**
+  CLI 0.58.0 includes the report (release notes and published command manifest).
+  The CLI makes up to three attempts for a busy service, a request limit, a network error, or a server error
+  other than HTTP 504. The MCP tool `retention_messaging_report` retries only a busy report. It needs no approval,
+  refuses reports over 7 MB, and works with `analytics_execute`. Check the Retention Messaging row in `adapty-mcp`
+  and the defaults in `retention-messaging-skill` against `adapty-skills` PR #434. The skill uses the last 30 days
+  by default and reads the message list for 12-month totals.
 - **2026-12-23, `adapty profiles` topic page `developer-cli-profiles` (autolog):** written from the accepted feature
   spec and the code of the backend, CLI and MCP branches before their release, so verify the flag names against the
   merged `src/cli/commands/profiles/` in `adapty-cli`, and the tool names and inputs against the live MCP tool list,

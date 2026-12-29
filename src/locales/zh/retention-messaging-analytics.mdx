@@ -25,9 +25,11 @@ metadataTitle: "追踪留存消息效果 | Adapty 文档"
 | **Save rate** | **Saved users** 除以已过完整 24 小时的条目数。 |
 | **Saved revenue** | Adapty 归因于该消息的付款金额，以 USD 计，为 Apple 扣除佣金前的金额。 |
 
-如果你将一条消息分配给多个[目标受众](retention-messaging-audiences)，该行会合并所有目标受众的结果。比较消息时，请注意每条消息的适用人群。例如，处于免费试用期的订阅用户与付费订阅用户的续订率可能存在差异。
+如果你将一条消息分配给多个[目标受众](retention-messaging-audiences)，该行会合并所有目标受众的结果。比较消息时，请考虑每条消息的目标用户群体。例如，处于免费试用期的订阅者与付费订阅者的续订率可能存在差异。
 
-为了公平比较，各消息必须面向相同的目标受众。如需将某个目标受众的订阅分流到多条消息，可以运行 [A/B 测试](retention-messaging-ab-tests)。在 **Production** 中，目标受众的 **A/B test results** 标签页会显示每个实验变体的消息数据指标。
+如需针对同一群体的订阅者比较消息效果，可运行 [A/B 测试](retention-messaging-ab-tests)。Adapty 会将所选目标受众中的符合条件的订阅分配至各个实验变体。在 **Production** 中，该目标受众的 **A/B test results** 标签页会显示每个实验变体的数据图表。
+
+要[在 Adapty CLI 中比较所有产品的实验变体](developer-cli-retention-messaging#compare-variants)，请在不带 `--store-product-id` 的情况下运行 `adapty retention-messaging ab-tests results <test-id> --app <app-id>`。如需查看某个订阅产品的结果，请在 `--store-product-id` 中传入其 App Store 产品 ID。
 
 **Messages** 页面的数据行也包含测试期间发送的响应，因此其总数可能与测试结果有所不同。如果 Adapty 在同一 UTC 日内向 Apple 针对同一订阅发送了两条不同的消息，每条消息都会单独计入 **Shown**。而该订阅的实验变体则将两条消息合并计为一次 **Shown**。
 
@@ -38,6 +40,33 @@ metadataTitle: "追踪留存消息效果 | Adapty 文档"
 开始免费期或接受优惠不算作付款。处于免费试用期的订阅，一旦订阅者付款即可计入留存。Adapty 会排除已退款的付款。
 
 如果多条消息都符合同一笔付款的条件，Adapty 会将该付款归因于它在扣款前最近发送给 Apple 的那条符合条件的消息。订阅取消或到期后，Adapty 将停止为该条目累计收入。家庭共享的付款可计入 **Retained users**。Adapty 会将这些付款从 **Saved revenue** 中排除。
+
+## 按产品、国家/地区和日期查看结果 \{#results-by-product-country-and-day\}
+
+要按产品、国家/地区或日期查看消息数据指标，请使用 Adapty CLI 导出[消息报告](developer-cli-retention-messaging#export-a-message-report)。你也可以通过配备 [retention-messaging 技能](retention-messaging-skill)的 AI 智能体，或连接到 [Adapty MCP 服务器](adapty-mcp)的 AI 助手来查询。
+
+报告按照与看板相同的规则统计条目。对于相同的环境、时间段和消息，报告行中的数量和收入加总后与看板总计一致。可以同时查看两者，并将 CSV 或 JSON 报告中未取整的收入进行加总。
+
+报告将每条 **Shown** 条目分配至某一天、某一产品和某一国家/地区：
+
+- **Day**：Adapty 向 Apple 发送消息的 UTC 日期。
+- **Product**：Apple 请求消息时订阅者所持有的订阅产品。如果订阅者在同一天切换方案且 Apple 再次请求消息，该条目将计入新方案。后续的取消操作不会改变所记录的产品。
+- **Country**：来自订阅购买记录和事件的国家/地区，若无法识别则显示 `Unknown`。
+
+报告使用的是 Adapty 在您请求时所记录的结果。[待处理条目](#the-numbers-dont-add-up)后续可能变为留存或流失状态，因此针对同一天的新报告可能会显示不同的数字。
+
+在沙盒环境中，结果数据可能缺失，因为 Adapty 仅导入生产环境的交易数据用于分析。没有结果的条目会被计为待处理状态，其国家/地区可能显示为 `Unknown`。
+
+### Adapty 如何判断所在国家 \{#how-adapty-determines-the-country\}
+
+报告中的国家信息来源于订阅者的购买历史或订阅事件。
+
+1. **最新购买记录**：Adapty 会获取该订阅在当天最后一次响应时或之前的最新 App Store 购买记录或试用开始记录，并向前回溯最多 12 个月。Adapty 会使用该购买记录对应的国家，若购买记录中无国家信息，则显示为 `Unknown`。
+2. **订阅事件**：仅当订阅没有符合条件的购买记录或试用开始记录时，Adapty 才会查看包含国家信息的[订阅事件](#how-adapty-decides-the-outcome)。若某事件发生于该周期第一天或之后，或 Adapty 在该日期或之后记录了该事件，则该事件计入统计。
+
+   Adapty 会取当天最后一次响应之后的第一个此类事件。如果所有事件都发生在响应之前，则取最新的一个。如果没有符合条件的事件，Adapty 将其标记为 `Unknown`。
+
+如果订阅者更改了其 App Store 账户的国家/地区，国家信息可能不准确。当报告使用某个事件时，国家信息也可能取决于您所选时间段的第一天。
 
 ## 故障排除 \{#troubleshooting\}
 
@@ -53,6 +82,6 @@ metadataTitle: "追踪留存消息效果 | Adapty 文档"
 
 Adapty 在 24 小时内未检测到取消记录后，会将该条目计入**已保留用户**。订阅者可能要到下一个计费日才会实际付款。如果他们在 24 小时窗口之后、付款之前取消订阅，Adapty 会将该条目同时计为已保留和已流失。
 
-### 默认消息的展示次数低于预期 \{#a-default-message-has-a-lower-shown-count-than-expected\}
+### 默认消息的"已展示"数量低于预期 \{#a-default-message-has-a-lower-shown-count-than-expected\}
 
-Adapty 在使用产品的线上默认消息之前，会[按优先级顺序检查目标受众](retention-messaging-audiences#how-adapty-selects-a-message)。如果 Adapty 为该订阅向 Apple 发送了促销活动或实时文本消息，该响应仅计入对应消息的 **Shown** 次数。
+Adapty 在考虑产品默认消息之前，会按[优先级顺序检查目标受众](retention-messaging-audiences#how-adapty-selects-a-message)。如果 Adapty 向 Apple 发送类型为"promo"或"realtime text"的消息，则只有该消息会获得 **Shown** 记录。

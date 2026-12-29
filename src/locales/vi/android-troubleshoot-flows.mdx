@@ -1,0 +1,50 @@
+---
+title: "Khắc phục sự cố flow trong Android SDK"
+description: "Sửa lỗi yêu cầu và hiển thị flow trong Adapty Android SDK, và tìm hiểu lý do tại sao nút Purchase không mở Google Play."
+metadataTitle: "Khắc phục sự cố flow | Android SDK | Tài liệu Adapty"
+---
+
+Khi ứng dụng Android của bạn hiển thị sai flow hoặc không hiển thị flow nào, hãy kiểm tra kết quả của `Adapty.getFlow`. Nếu SDK đã trả về flow đúng, xem cách chẩn đoán [lỗi hiển thị](#a-flow-doesnt-render) hoặc [giá bị thiếu hay nút Purchase không phản hồi](#a-purchase-button-does-nothing).
+
+## Flow không tải được \{#a-flow-doesnt-load\}
+
+Nếu [`Adapty.getFlow`](android-get-pb-paywalls#fetch-flowpaywall) thất bại, hãy tra cứu [mã lỗi](android-sdk-error-handling). Với lỗi `ADAPTY_NOT_INITIALIZED`, hãy đợi Adapty khởi tạo xong trước khi gọi flow.
+
+Nếu gặp lỗi placement hoặc flow không như mong đợi, hãy kiểm tra lại ID placement, trạng thái xuất bản và đối tượng.
+
+1. Trong **Placements** > **Flows**, sao chép giá trị từ cột **Placement ID**. Trong ứng dụng của bạn, truyền giá trị đó làm `placementId`. ID phân biệt chữ hoa và chữ thường.
+2. Trong [danh sách Flows](filter-flows), kiểm tra [trạng thái](builder-save-publish#flow-status) của flow. Bạn không thể gán **Draft** cho một placement. Nếu trạng thái là **Unpublished changes**, người dùng vẫn thấy phiên bản đã publish lần cuối.
+
+   Để kiểm tra các chỉnh sửa trên một flow đang hoạt động, hãy [xuất bản bản sao](builder-save-publish#save-a-flow-as-a-draft) và gán nó vào một placement mà chỉ bản build thử nghiệm của bạn yêu cầu. [Xuất bản bản gốc](builder-save-publish#publish-a-flow) khi tất cả các chỉnh sửa đã sẵn sàng cho người dùng.
+3. Để kiểm tra một đối tượng cụ thể, hãy gọi `getFlow`. Phương thức [`getFlowForDefaultAudience`](android-get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) bỏ qua việc nhắm mục tiêu đối tượng. Trong placement, hãy xác minh flow mà đối tượng có mức độ ưu tiên cao nhất cho hồ sơ người dùng của bạn nhận được. Để thử một flow mới với nhóm của bạn, hãy [gán nó cho một đối tượng thử nghiệm](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch).
+
+Nếu placement đang chạy A/B test, `flow.variationId` xác định biến thể mà hồ sơ người dùng của bạn được gán vào. Phân công từ [A/B test đa placement](ab-test-types#crossplacement-ab-test-limitations) sẽ được ưu tiên hơn các thay đổi về đối tượng. Để kiểm tra một flow khác, hãy yêu cầu placement nằm ngoài A/B test đó.
+
+Nếu bạn vẫn thấy phiên bản cũ hơn, hãy đảm bảo thiết bị đang có kết nối mạng. Gọi lại `Adapty.getFlow` với [`fetchPolicy`](android-get-pb-paywalls#fetch-flowpaywall) được đặt thành `AdaptyPlacementFetchPolicy.Default`. SDK thường yêu cầu phiên bản mới nhất từ máy chủ. Nếu yêu cầu thất bại, SDK có thể trả về bản sao được lưu trong bộ nhớ đệm. Để hiển thị kết quả, hãy tạo một view mới từ flow được trả về.
+
+## Flow không hiển thị \{#a-flow-doesnt-render\}
+
+Khi `Adapty.getFlow` thành công, hãy kiểm tra `flow.hasViewConfiguration`. Giá trị `false` có nghĩa là SDK không có layout để hiển thị. Với [paywall tùy chỉnh](android-implement-paywalls-manually), bạn cần tự cung cấp giao diện trong ứng dụng.
+
+Nếu [`AdaptyUI.getFlowConfiguration`](android-get-pb-paywalls#fetch-the-view-configuration) trả về `AdaptyResult.Error`, hãy tra cứu [mã lỗi](android-sdk-error-handling) và xử lý lỗi trước khi thử lại.
+
+Sau khi yêu cầu thành công, truyền cấu hình vào [`AdaptyFlowScreen` trong Jetpack Compose](android-present-paywalls). Với Android Views, thêm view mà `AdaptyUI.getFlowView` trả về vào layout của bạn.
+
+Để chẩn đoán màn hình trắng, hãy ghi log lỗi trong phương thức `onError` của `AdaptyFlowEventListener`. Trình xử lý mặc định không làm gì cả. Với [`JS_EXCEPTION`](android-sdk-error-handling#flow-rendering-errors), hãy gửi thông báo lỗi và các bước tái hiện lỗi đó tới [Adapty Support](mailto:support@adapty.io).
+
+## Nút Mua hàng không phản hồi \{#a-purchase-button-does-nothing\}
+
+Với hành động **Purchase** mở Google Play, SDK sẽ bỏ qua các lần nhấn cho đến khi có thông tin sản phẩm. Nếu giá không hiển thị hoặc nút vẫn không phản hồi, hãy gọi `Adapty.getPaywallProducts(flow)` và kiểm tra `vendorProductId` của từng sản phẩm. Với gói đăng ký, hãy kiểm tra thêm `subscriptionDetails?.basePlanId`.
+
+- Nếu danh sách [`products`](android-present-paywalls) có ít nhất một sản phẩm từ flow, SDK có thể bỏ qua yêu cầu tới cửa hàng. Hãy đưa vào danh sách tất cả sản phẩm từ flow, hoặc truyền `null` để SDK tự tải chúng.
+- Nếu SDK không thể tải sản phẩm, hãy kiểm tra thuộc tính `adaptyErrorCode` của đối tượng `AdaptyError` trong [callback `onLoadingProductsFailure`](android-handling-events#product-loading-errors). Handler mặc định trả về `false`.
+  - Với `BILLING_NETWORK_ERROR`, trả về `true` để thử lại. Nếu thử lại thất bại, trả về `false` để dừng.
+  - Với `NO_PRODUCT_IDS_FOUND`, trả về `false` và so sánh ID sản phẩm trong Adapty và Google Play Console.
+- Với gói đăng ký, hãy [kích hoạt base plan](android-products#create-a-base-plan) trong Google Play Console. Với sản phẩm mua một lần, hãy kích hoạt [backwards compatible purchase option](android-products#backwards-compatible-purchase-option-for-one-time-products).
+
+Trong Adapty Dashboard, vào **Products** và chọn sản phẩm còn thiếu.
+
+1. Nếu tab **Google Play** bị thiếu, nhấp **Add store** (**+** nếu đã kết nối cửa hàng khác). Chọn **Google Play**, rồi chọn **Connect existing product**.
+2. So sánh [**Product ID**](create-product#create-product-and-connect-existing-store-products) trên tab **Google Play** với ID trong Google Play Console. Với gói đăng ký, hãy so sánh thêm **Base plan ID**. Nếu các ID khác nhau, [kết nối lại sản phẩm](edit-product) bằng các ID từ Google Play Console.
+
+Nếu nút không phản hồi sau khi thử mua, SDK có thể vẫn đang chờ ứng dụng của bạn. Trong [Observer mode](android-present-paywall-builder-paywalls-in-observer-mode#implementation), hãy gọi `onFinishPurchase()` sau khi thành công, thất bại hoặc hủy. Nếu bạn ghi đè [`onAwaitingPurchaseParams`](android-handling-events#upgrade-subscription), hãy luôn gọi `onPurchaseParamsReceived`.

@@ -489,6 +489,55 @@ Adapty SDK 4.4.0 以降を使用したアプリのビルドでは、アプリが
 
 **Conditional Action** が通知画面をスキップした場合、フローはこの画面に対する `flow_screen_showed` イベントを送信しません。
 
+### 有料コンテンツ購読者のペイウォールをスキップする \{#skip-the-paywall-for-subscribers\}
+
+アクセスの有無にかかわらず、すべてのユーザーに同じオンボーディングフローを使用します。アプリがユーザーのプロファイルを取得したら、必要な[アクセスレベル](access-level)を確認してください。アクセスレベルが有効であればペイウォールをスキップし、存在しないか無効であればペイウォールを表示します。
+
+必要なアクセスレベルを付与する永続アクセス購入も同様に対象となります。ただし、別のアクセスレベルへの有効なサブスクリプションは対象外です。
+
+フローがすでにユーザーに配信されている場合は、テスト用に[コピーを作成](copy-flows)してください。元のフローを、`has_access` と `access_ready` の両方を送信しない古いアプリビルド（Adapty SDK 4.4.0 より前のバージョンを含む）向けに維持するために、[オーディエンス](add-audience-paywall-ab-test)を使用してください。
+
+1. [2つのBoolean変数を作成する](onboarding-variables#let-your-app-set-a-variable)（ビルダー内）。両方の変数で、**Set by the app** を選択し、**Initial value** を `false` に設定します。
+   - `has_access` は、必要なアクセスレベルが有効かどうかをフローに伝えます。
+   - `access_ready` は、アプリが結果を取得したタイミングをフローに伝えます。それまでの間、アクセスを持つユーザーであっても `has_access` は `false` のままです。
+
+   <ZoomImage id="flow-builder/skip-paywall-access-variable.webp" width="360px" alt="The has_access Boolean variable with Initial value set to False and Set by the app selected." />
+
+2. ペイウォールの前の画面でナビゲーションボタンを選択します。フローが結果を受け取る前にタップされないようにするため、`access_ready` が `true` に **Equals** な場合にのみ[ボタンを表示する](onboarding-element-visibility)ように設定します。
+3. **Interactions** タブで、ボタンの **On Tap** ナビゲーションアクションを[**Conditional Action**](onboarding-actions#conditional-actions)に置き換えます。
+   - `has_access` が `true` に等しい場合は、**Navigate to Screen** を使用してペイウォールの後の画面を選択します。ペイウォールでフローが終了する場合は、代わりに[**Close Flow**](onboarding-actions#close-flow)を使用します。
+   - **else** の下では、**Navigate to Screen** を使用してペイウォール画面を選択します。
+
+   <ZoomImage id="flow-builder/skip-paywall-conditional-action.webp" width="460px" alt="has_accessがtrueのときにペイウォールをスキップし、そうでない場合はペイウォールを開く条件アクション。" />
+
+4. ペイウォールへのすべてのパスでステップ2と3を繰り返します。各パスで同じ2つの変数を使用します。アプリが[開始画面を選択する](flow-start-screen)場合は、ユーザーがペイウォールの前に条件に到達することを確認してください。
+
+ユーザーがアクセス権を持っているかどうかを確認するには、<InlineTooltip tooltip="Adapty SDK からユーザーのプロファイルを取得する">[iOS](ios-check-subscription-status)、[Android](android-check-subscription-status)、[React Native](react-native-check-subscription-status)、[Flutter](flutter-check-subscription-status)、[Unity](unity-check-subscription-status)、[Kotlin Multiplatform](kmp-check-subscription-status)、[Capacitor](capacitor-check-subscription-status)</InlineTooltip>。プロファイルの `accessLevels` マップで、必要なアクセスレベルを ID で検索してください。
+
+- アクセスレベルが存在し、`isActive` プロパティが `true` の場合、`has_access` を `true` に設定します。
+- アクセスレベルが存在しないか非アクティブの場合、`has_access` を `false` に設定します。
+
+Unity では、プロパティ名は `AccessLevels` と `IsActive` です。
+
+どちらの場合も `access_ready` を `true` に設定します。ボタンが正しい遷移先で表示されるよう、両方の値をまとめて渡してください。
+
+- Adapty SDK 4.8.0 以降では、フロー設定またはビューを作成する時点で結果が判明している場合は、[`startPayload` パラメーターで両方の値を渡してください](#pass-values-when-the-flow-opens)。
+- `startPayload` で値を渡さなかった場合は、フローが表示されてアプリが結果を取得するまで待ってから、[1 つのアプリメッセージで両方を送信してください](#send-the-message)。SDK 4.4.0〜4.7.x では、事前に結果がわかっている場合でもメッセージを使用してください。
+
+`has_access` のビルダーのメッセージ例では、変数を1つ設定しています。ボタンも表示するには、同じメッセージに `access_ready` を含めてください。アクティブなアクセスを持つユーザーには、両方の値を `true` として送信します。
+
+```json showLineNumbers title="JSON"
+{ "type": "set_variables", "values": { "has_access": true, "access_ready": true } }
+```
+
+プロファイルリクエストが失敗した場合は、`access_ready` を `false` のままにして、アプリ内で再試行を促してください。
+
+テストの両パスを確認するには、[テストフローを公開](builder-save-publish#publish-a-flow)し、テストビルドのみがリクエストする[プレースメントに追加](create-placement)してください。テストアカウントごとに新しいフロー設定またはビューを作成してください。
+
+- 必要なアクセスレベルがアクティブな状態でボタンをタップします。ペイウォールがスキップされるか、ペイウォールが最後の画面の場合は閉じることを確認します。
+- アクセスレベルが期限切れまたは存在しない状態でボタンをタップします。ペイウォールが開き、ユーザーが購入と購入の復元を行えることを確認します。[App Store サンドボックスアカウント](test-purchases-in-sandbox)または[Google Play ライセンステスターアカウント](testing-on-android)を使用して、[購入と復元の結果](respond-to-purchase-outcomes)をテストします。
+- フローが表示された後にプロファイルのレスポンスを遅延させます。フローが両方の値を受け取るまでボタンが非表示のままであることを確認します。次に、失敗したリクエストに続けて成功した再試行をテストします。
+
 ### ユーザーの目標に合わせたブロックを表示する \{#show-the-block-for-the-users-goal\}
 
 言語アプリのユーザーが、ペイウォールに到達する前に目標を選択するとします。会話を練習したい人もいれば、文法を改善したい人もいます。それぞれの目標に合ったオファーを表示するには、同じペイウォール上の別々のブロックにオファーを配置します。

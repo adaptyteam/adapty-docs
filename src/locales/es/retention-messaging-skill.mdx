@@ -1,20 +1,20 @@
 ---
 title: "Skill de agente para Retention Messaging"
-description: "Usa el skill de retention-messaging para configurar Apple Retention Messaging, crear mensajes predeterminados y promocionales en Adapty, y reportar resultados para cada mensaje."
-metadataTitle: "Skill de Agente para Retention Messaging | Documentación de Adapty"
+description: "Configura Apple Retention Messaging y escribe mensajes predeterminados y promocionales con un agente de IA. Dirige tus acciones a suscriptores y ejecuta pruebas A/B de audiencia a través de Adapty MCP."
+metadataTitle: "Skill de agente para Retention Messaging | Documentación de Adapty"
 ---
 
-Con el skill retention-messaging, tu agente de IA puede configurar [Apple Retention Messaging](retention-messaging) y redactar mensajes predeterminados y promocionales en los idiomas que necesites. Apple muestra el mensaje seleccionado cuando un suscriptor pulsa **Cancel Subscription**. Tu agente puede ejecutar la prueba de rendimiento e informar los resultados de cada mensaje a través de la [CLI de Adapty](developer-cli-retention-messaging) o el [servidor MCP de Adapty](adapty-mcp).
+Con el skill de retention-messaging, tu agente de IA puede configurar [Apple Retention Messaging](retention-messaging) y ejecutar la prueba sandbox de Apple sobre el tiempo de respuesta de Adapty. El agente puede redactar mensajes predeterminados y promocionales en los idiomas que necesites. A través de la [CLI de Adapty](developer-cli-retention-messaging) o el [servidor MCP](adapty-mcp), el agente puede reportar resultados por mensaje, producto, país o día.
 
-Para redactar un mensaje de texto en tiempo real o cambiar [qué suscriptores pueden ver un mensaje](retention-messaging-audiences), usa el Adapty Dashboard.
+Con el [targeting de audiencia habilitado](developer-cli-retention-messaging#before-you-start), pide a tu agente que llame directamente a las [herramientas MCP](developer-cli-retention-messaging#work-from-an-ai-assistant) para crear mensajes de tipo 'realtime text' o gestionar [audiencias](retention-messaging-audiences). Para comparar mensajes, tu app también necesita [pruebas A/B de audiencia](retention-messaging-ab-tests). Puedes [ejecutar estos comandos tú mismo](developer-cli-retention-messaging) con la versión 0.58.0 o posterior de la CLI.
 
 :::note
-El skill solicita tu aprobación antes de registrar la URL de Adapty con Apple. También solicita confirmación antes de crear, editar, activar o desactivar un mensaje.
+Antes de aprobar un cambio, compara la app, el entorno y la acción propuesta con tu solicitud. Cada cambio necesita una aprobación por separado, incluso en sandbox.
 :::
 
 ## Qué puedes preguntar \{#what-you-can-ask\}
 
-Pregunta como lo harías con un compañero. No necesitas nombrar el skill:
+No necesitas indicar el nombre del skill. Prueba alguna de estas solicitudes.
 
 ```
 Set up retention messaging for my app.
@@ -31,16 +31,34 @@ Add a German translation to my retention message.
 
 How are my retention messages doing?
 
+Which countries had the highest retention rate for my production messages last month? Show the retained and churned counts for each country.
+
 Deactivate the Black Friday message.
 ```
 
-<AgentChat title="retention-messaging" caption="Ejemplo de conversación con una app de muestra. Tus productos y mensajes serán distintos.">
-<ChatTurn role="user">Crea un mensaje de retención para mi plan Anual en inglés y alemán.</ChatTurn>
+### Solicitudes para las herramientas MCP
+
+Si el targeting por audiencia está habilitado y omites [**Show to**](retention-messaging-create#select-who-sees-the-message) para un mensaje nuevo de tipo 'promo' o 'realtime text', Adapty añade automáticamente una audiencia **Everyone** al final. Para crear una variante de prueba sin una audiencia específica, solicita **Nobody yet**. Si más adelante [reactivas una promo sin asignar](retention-messaging-create#deactivate-and-reactivate), Adapty añade una audiencia **Everyone**.
+
+```
+Create a message of type 'realtime text' about offline mode for the Annual plan. Set “Show to” to “Nobody yet” so I can test it first.
+
+Who can see the Annual discount message in production? I want to limit it to paying subscribers.
+
+Move the Trial users audience to the top of the retention audience list.
+
+The offline mode reminder is live. Draft an A/B test for the Trial users audience. Compare the current message with the reminder.
+
+Show me the results of the Trial users test for the Annual plan.
+```
+
+<AgentChat title="retention-messaging" caption="Ejemplo de conversación con una app de muestra. Tus productos y mensajes serán diferentes.">
+<ChatTurn role="user">Create a retention message for my Annual plan in English and German.</ChatTurn>
 <ChatTurn role="tool" summary="Leer la configuración y los mensajes">
 
-- `adapty retention-messaging setup-status`
-- `adapty retention-messaging products suggest --mode production --type default`
-- `adapty retention-messaging messages list --mode production`
+- `adapty retention-messaging setup-status --app <app-id>`
+- `adapty retention-messaging products suggest --mode production --type default --app <app-id>`
+- `adapty retention-messaging messages list --mode production --app <app-id>`
 
 </ChatTurn>
 <ChatTurn role="agent">
@@ -50,12 +68,12 @@ Production is ready, and the Annual plan has no default message yet. Here is the
 </ChatTurn>
 <ChatTurn role="confirm" summary="Crear el mensaje de retención">
 
-Crear "Annual: stay" como mensaje predeterminado en producción.
+Create "Annual: stay" as a default message in production.
 
-- Productos: Anual. Idiomas: Inglés, Alemán. Sin imagen.
+- Productos: Annual. Idiomas: inglés, alemán. Sin imagen.
 - Inglés: "Before you go" / "Keep your plan and your saved progress."
 - Alemán: "Bevor du gehst" / "Behalte deinen Plan und deinen Fortschritt."
-- Si apruebas, Adapty enviará este mensaje a Apple para revisión. **Una vez que Apple apruebe la versión en inglés (EE. UU.), Adapty podrá usar este mensaje como predeterminado para Anual.** Adapty envía el predeterminado a Apple solo si ninguno de los mensajes de audiencia es válido para ese suscriptor Anual.
+- Si lo apruebas, Adapty enviará este mensaje a Apple para su revisión. **Tras la aprobación por parte de Apple de la versión en inglés (EE. UU.), Adapty puede enviar el mensaje a Apple como predeterminado para Annual.** Los suscriptores lo verán cuando ninguna audiencia califique para su suscripción Annual.
 
 ¿Lo creamos?
 
@@ -91,42 +109,74 @@ El skill primero lee el estado de configuración de tu app y luego ofrece el sig
 
 ## Cómo el skill redacta los mensajes \{#how-the-skill-writes-messages\}
 
-- **Mensaje predeterminado primero**: El skill comienza con un mensaje predeterminado para el producto y luego ofrece crear promos. Una vez que tu app usa audiencias, Adapty admite varias promos por producto, incluidos productos sin un predeterminado.
-- **Disponibilidad de productos**: Para un nuevo predeterminado, el skill sugiere productos que no tienen otro predeterminado habilitado. Si tu app todavía usa las [reglas de promo anteriores](developer-cli-retention-messaging#find-products-and-offers), cada producto necesita un predeterminado habilitado antes de poder asignarle una promo. Solo se puede habilitar una promo por producto.
-- **Ofertas y cambios de plan**: Para cada mensaje de promo, selecciona un tipo de incentivo para todos sus productos. Usa ofertas promocionales o cambios de plan. Para un cambio de plan, la suscripción actual y el nuevo plan deben pertenecer al mismo grupo de suscripción. El skill sugiere ofertas y planes que existen en App Store Connect y Adapty. Si un producto no tiene oferta promocional, el skill ofrece crear o añadir una (consulta [Con otros skills](#with-other-skills)). Un plan para un cambio de plan ya debe existir en App Store Connect y Adapty.
-- **Mensajes localizados**: El skill escribe el texto fuente en inglés (EE. UU.) y las traducciones dentro de los límites de caracteres que establece Apple. Si Apple no ha aprobado una traducción para el idioma del suscriptor, Adapty puede devolver la versión aprobada en inglés (EE. UU.) a Apple.
-- **Códigos de idioma**: El skill identifica cada traducción por su [código de idioma](developer-cli-retention-messaging#locale-codes) de App Store Connect, como `ru` o `de-DE`. Si Adapty rechaza un código, el skill explica el motivo y te pide que apruebes un código corregido. Si el mensaje ya tiene ese idioma, el skill te muestra el texto guardado y el nuevo texto. Tras tu aprobación, el skill envía el mensaje a Adapty de nuevo.
-- **Ediciones y eliminaciones**: El skill cambia solo los campos del mensaje que especifiques. Para eliminar una traducción, punto de lista, producto o imagen, nómbralo en tu solicitud.
+- **Mensaje predeterminado primero**: El skill comienza con un mensaje predeterminado para el producto y luego ofrece crear promos. Si el targeting por audiencia está habilitado para tu app, Adapty admite varias promos por producto, incluidos productos sin mensaje predeterminado.
+- **Disponibilidad de productos**: Al crear un mensaje predeterminado, el skill sugiere productos sin mensaje predeterminado habilitado. Si el [targeting por audiencia está desactivado](developer-cli-retention-messaging#find-products-and-offers), cada producto necesita un mensaje predeterminado habilitado antes de poder asignarle una promo. Solo se puede habilitar una promo por producto.
+- **Ofertas y cambios de plan**: Para cada mensaje de promo, selecciona un tipo de incentivo para todos sus productos. Usa ofertas promocionales o cambios de plan. Para un cambio de plan, la suscripción actual y el nuevo plan deben pertenecer al mismo grupo de suscripción. El skill sugiere ofertas y planes que existen en App Store Connect y Adapty. Si un producto no tiene oferta promocional, el skill ofrece crear o añadir una (ver [Con otros skills](#with-other-skills)). Un plan para un cambio de plan ya debe existir en App Store Connect y Adapty.
+- **Mensajes localizados**: El skill redacta el texto fuente en inglés (EE. UU.) y las traducciones dentro de los límites de caracteres que establece Apple. Si Apple no ha aprobado una traducción para el idioma del suscriptor, Adapty puede devolver la versión aprobada en inglés (EE. UU.) a Apple.
+- **Códigos de idioma**: El skill identifica cada traducción por su [código de idioma](developer-cli-retention-messaging#locale-codes) de App Store Connect, como `ru` o `de-DE`. Si Adapty rechaza un código, el skill explica el motivo y te pide que apruebes un código corregido. Si el mensaje ya tiene ese idioma, el skill muestra el texto guardado y el nuevo texto. Tras tu aprobación, el skill envía el mensaje a Adapty de nuevo.
+- **Ediciones y eliminaciones**: El skill modifica únicamente los campos del mensaje que especifiques. Para eliminar una traducción, punto de lista, producto o imagen, nómbralo en tu solicitud.
 
 Para saber qué significa cada campo de un mensaje, consulta [Crear un mensaje de retención](retention-messaging-create).
 
-## Qué pregunta el skill antes de cada cambio \{#what-the-skill-asks-before-each-change\}
+## Qué pregunta tu agente antes de cada cambio \{#what-the-skill-asks-before-each-change\}
 
-El skill te muestra el cambio concreto antes de pedirte confirmación. Un "adelante" general dicho antes en la conversación no aprueba ese cambio.
+Una aprobación anterior no autoriza un cambio nuevo.
+
+Las [herramientas MCP](adapty-mcp) indican a tu agente que pregunte antes de cada cambio de audiencia y prueba A/B en sandbox y producción. Aprobar un borrador no autoriza al agente a iniciar la prueba.
 
 | Cambio | Qué ocurre cuando lo apruebas |
 |---|---|
 | Registrar la URL de Adapty en Apple | Apple solicita mensajes a Adapty para el entorno seleccionado. Si Apple usa actualmente una URL diferente, el skill pregunta por separado antes de reemplazarla. |
-| Crear un mensaje predeterminado | Adapty envía el mensaje a Apple para su revisión. Una vez que Apple aprueba la versión en inglés (EE. UU.), Adapty puede usar el predeterminado como respaldo para los productos seleccionados. |
-| Crear un mensaje promocional | Adapty envía el mensaje a Apple para su revisión. Si tu app usa [audiencias](retention-messaging-audiences), Adapty asigna el mensaje promocional a una nueva audiencia **Everyone** con la prioridad más baja. |
-| Editar un mensaje | Puedes renombrar un mensaje sin cambiar su estado de activación o revisión. Si editas el texto o las imágenes, Apple revisa las versiones afectadas. Adapty puede seguir devolviendo la última versión aprobada de un mensaje activo a Apple. Si alguien edita el mensaje en el dashboard entre la lectura y la solicitud de actualización del agente, este puede sobrescribir dicha edición. |
-| Activar un mensaje | Adapty puede usar de inmediato un mensaje que ya tenga una versión aprobada en inglés (EE. UU.). En apps con audiencias, Adapty añade una audiencia **Everyone** al final de la lista si el mensaje promocional no tiene ninguna asignada. Una audiencia en pausa cuenta como una asignación. |
+| Crear un mensaje predeterminado | Adapty envía el mensaje a Apple para su revisión. Una vez que Apple aprueba la versión en inglés (EE. UU.), Adapty puede enviar el mensaje para los productos seleccionados cuando ninguna audiencia sea elegible. |
+| Crear un mensaje de tipo 'promo' o 'realtime text' | Adapty envía el mensaje a Apple. Con la segmentación por audiencia activada, [**Show to**](retention-messaging-create#select-who-sees-the-message) determina la asignación. **Some subscribers** añade primero una audiencia. **Everyone** o ninguna selección añade una al final. **Nobody yet** no crea ninguna audiencia. |
+| Editar un mensaje | Un cambio de nombre no afecta al estado de activación ni de revisión. Apple revisa los cambios de texto e imágenes. Si también cambias el incentivo, los suscriptores pueden ver el nuevo incentivo con el último texto aprobado. La actualización de un agente puede sobreescribir los cambios realizados en el dashboard desde la última vez que el agente leyó el mensaje. |
+| Activar un mensaje | Adapty puede enviar un mensaje aprobado de inmediato. Si la segmentación por audiencia está activada, reactivar una promo sin audiencia añade una audiencia **Everyone** al final, incluso después de **Nobody yet**. Una audiencia en pausa cuenta como una asignación. Para un mensaje de tipo 'realtime text', la activación no crea ninguna audiencia. |
 | Desactivar un mensaje | Adapty deja de devolver el mensaje a Apple, incluso mientras Apple lo revisa. |
+| Crear o cambiar una audiencia | Para las audiencias activas, el cambio puede afectar a la próxima solicitud de Apple. Una nueva selección de segmento reemplaza la anterior, así que asegúrate de nombrar todos los segmentos que quieras conservar. |
+| Cambiar el orden de las audiencias | Adapty envía a Apple el primer mensaje elegible según el [nuevo orden](retention-messaging-audiences#change-the-order). |
+| Eliminar una audiencia | Adapty también elimina su borrador de prueba A/B. El mensaje y los resultados de la prueba completada se conservan. Esta acción no se puede deshacer. |
+| Crear, editar o eliminar un borrador de prueba A/B | Los suscriptores no perciben ningún cambio. No es posible restaurar un borrador eliminado. |
+| Iniciar una prueba A/B | Adapty asigna las suscripciones elegibles a las variantes mientras la audiencia seleccionada está activa. Durante la prueba, [no puedes editar los mensajes ni los pesos de las variantes](retention-messaging-ab-tests#what-a-live-test-locks). Tampoco puedes cambiar qué segmentos apunta la audiencia. |
+| Detener una prueba A/B | No puedes reiniciar la prueba ni cambiar el [ganador](retention-messaging-ab-tests#stop-the-test-and-select-a-winner). Un mensaje ganador se aplica a toda la audiencia. **Without this audience** pausa la audiencia. Una detención sin ganador asigna el mensaje de la variante A. Una audiencia en pausa permanece en pausa. |
 
-Si el skill utiliza el servidor MCP, también solicita aprobación en dos casos, una vez por conversación:
+Antes de aprobar el inicio de una prueba, pide al agente que vuelva a leer el borrador. Compara el mensaje y el porcentaje de cada variante con el reparto que tenías en mente. Adapty no compara versiones del borrador al iniciar la prueba.
 
-- **Read setup status**: Adapty puede recuperar el resultado de la prueba de rendimiento de Apple y guardarlo.
-- **Read messages**: Adapty puede recuperar nuevos resultados de revisión de Apple. Una vez que Apple aprueba la versión en inglés (EE. UU.), Adapty puede marcar un mensaje habilitado como activo.
+Adapty requiere la versión actual de la lista de audiencias para realizar cambios en audiencias y para nuevos mensajes en los que se haya seleccionado explícitamente **Everyone** o **Some subscribers**. Si Adapty rechaza una versión desactualizada, solicita al agente la lista más reciente de la misma aplicación y entorno. Compara los IDs de audiencia, los segmentos, los mensajes asignados y el orden con tu solicitud. Si aún necesitas el cambio, aprueba la solicitud revisada con la nueva versión.
 
-La CLI ejecuta estos comandos sin solicitud de aprobación.
+Tu agente puede leer el estado de configuración, los mensajes, las audiencias y los resultados de las pruebas sin necesidad de aprobación. Adapty puede guardar [los últimos resultados de las pruebas de rendimiento y de revisión de mensajes de Apple](developer-cli-retention-messaging#read-the-setup-status). Un mensaje activo puede publicarse en cuanto Apple apruebe la versión en inglés (EE. UU.).
 
-Si el skill no puede confirmar que Adapty ha creado el mensaje, busca en la lista de mensajes el nombre solicitado. El skill te muestra los resultados y pregunta si alguno de esos mensajes es el que has solicitado. No repite la solicitud de creación automáticamente.
+### Si el agente no recibe respuesta
+
+Un cambio puede completarse con éxito aunque el agente no reciba confirmación. Antes de aprobar otro intento, pídele al agente que [consulte el resultado](developer-cli-retention-messaging#if-a-create-or-a-change-gets-no-answer) en la misma app y entorno.
+
+- **Nuevo mensaje**: El skill busca el nombre que solicitaste. Compara los productos y el texto de cada candidato con tu solicitud. Si no puedes determinar si Adapty creó el mensaje, no envíes otro igual.
+- **Audiencia**: Pregunta si el targeting por audiencia está activado. Si está desactivado, una lista vacía no puede confirmar una eliminación. Si está activado, solicita la lista actual. Compara el ID de audiencia, los segmentos, el mensaje asignado y la posición con el cambio que solicitaste. Tras la eliminación, el ID no debe aparecer.
+- **Test**: Solicita el ID del test, el estado, las variantes y los pesos. Para un test nuevo, compara el ID de audiencia, los mensajes y los pesos del borrador con tu solicitud. Un test completado anteriormente puede tener el mismo nombre. Un inicio exitoso muestra **Live**. Tras detenerlo, busca **Completed** y el ganador que seleccionaste, o ningún ganador si así lo solicitaste. Si el cambio ya se aplicó, no lo repitas.
 
 ## Cómo el skill lee el rendimiento de los mensajes \{#how-the-skill-reads-message-performance\}
 
-Solicita el rendimiento de tus mensajes de producción predeterminados y promocionales. El skill reporta **Shown**, **Retained users**, **Saved users**, **Retention rate**, **Save rate** y **Saved revenue** por cada mensaje. Para **Shown**, Adapty cuenta una suscripción una vez por día UTC por cada mensaje que devuelve a Apple. Si asignas un mensaje a varias audiencias, sus totales incluyen los resultados de todas ellas.
+Para comparar los mensajes de retención, pídele a tu agente un informe. Por ejemplo, "Muéstrame la tasa de retención de cada mensaje el mes pasado."
 
-El skill informa sobre los últimos 12 meses. El dashboard utiliza el intervalo de fechas que selecciones, **Last 30 days** de forma predeterminada. Consulta [Seguimiento del rendimiento de mensajes](retention-messaging-analytics) para ver el resultado y el intervalo de tiempo detrás de cada métrica.
+Puedes pedir métricas por mensaje, producto, país o día. Para comparar productos dentro de cada país, pide métricas por producto y país.
+
+Si omites el entorno en tu prompt, el agente reporta datos de producción. Para ver datos de prueba, incluye "sandbox" en tu prompt. Por ejemplo, "Muéstrame las métricas de sandbox de la semana pasada para cada mensaje de retención."
+
+Si omites las fechas, el agente te muestra las métricas de los últimos 30 días. Un informe puede comenzar con hasta seis meses de antigüedad.
+
+El skill lee el [informe de mensajes](developer-cli-retention-messaging#export-a-message-report) sin pedir aprobación. El informe cubre los tres tipos de mensajes. Con la CLI, el skill también puede guardar el informe como archivo CSV.
+
+El agente te muestra estas [métricas](retention-messaging-analytics#what-each-metric-means):
+
+- **Shown**: Adapty cuenta cada mensaje que envía a Apple una vez por suscripción por día UTC.
+- **Retained users**
+- **Saved users**
+- **Retention rate**
+- **Save rate**
+- **Saved revenue**
+
+Si asignas un mensaje a varias audiencias, el informe combina las métricas de ese mensaje para todas esas audiencias.
+
+Para ver los totales de los últimos 12 meses, pídele al agente la [lista de mensajes](developer-cli-retention-messaging#list-and-read-messages). Muestra los totales de cada mensaje de tipo 'default', 'promo' o 'realtime text' sin desglose por producto, país o día. Consulta [Analítica de rendimiento de mensajes](retention-messaging-analytics) para conocer el resultado y el intervalo de tiempo que hay detrás de cada métrica.
 
 ## Con otros skills \{#with-other-skills\}
 
@@ -135,9 +185,9 @@ El skill informa sobre los últimos 12 meses. El dashboard utiliza el intervalo 
 
 ## Límites \{#limits\}
 
-- **Sin eliminación**: No puedes eliminar un mensaje de retención. Si pides eliminar uno, el skill ofrece desactivarlo en su lugar.
-- **Subida de archivos**: El servidor MCP no admite la subida de archivos para imágenes de encabezado o iconos de puntos de lista. Para añadir una imagen o un punto de lista a un mensaje predeterminado, usa el comando CLI o el paso del dashboard que proporciona el skill.
-- **La posición del título es fija**: Indica al skill la **Title position** cuando cree un mensaje predeterminado. No puedes cambiarla después, ni en el skill ni en el dashboard.
-- **Ejecuciones sin supervisión**: En una tarea programada o un script sin nadie que apruebe los cambios, el skill solo lee datos. Si solicitas un cambio, el skill describe su efecto y te proporciona el comando para ejecutarlo.
+- **Sin eliminación**: No puedes eliminar un mensaje de retención. Si pides eliminarlo, el skill ofrece desactivarlo.
+- **Subida de archivos**: El servidor MCP no puede subir una imagen de cabecera ni un icono de punto de viñeta. Para añadir una imagen o un nuevo punto de viñeta a un mensaje de tipo 'default' o 'realtime text', [especifícalo en los archivos de la CLI](developer-cli-retention-messaging#create-a-message) o [sube los archivos desde el dashboard](retention-messaging-create#write-the-message).
+- **Posición del título**: No puedes mover el título una vez creado el mensaje. Para colocarlo encima de la imagen, selecciona **Place the image below the title** en el dashboard o establece `header_position` en `above_image` en la CLI.
+- **Ejecuciones desatendidas**: En una tarea programada o un script sin nadie que apruebe los cambios, el skill solo lee datos. Si solicitas un cambio, el skill describe su efecto y te proporciona el comando para ejecutarlo.
 
 Para ejecutar los comandos tú mismo, sin el skill, consulta [Gestionar mensajes de retención desde la CLI](developer-cli-retention-messaging).

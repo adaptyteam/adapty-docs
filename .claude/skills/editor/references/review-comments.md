@@ -6,17 +6,31 @@ A comment names the first instance of a problem, not the only one.
 
 Use this file whenever you address review comments, with or without `review-assistant` walking them.
 
-## 0. A reviewer's commits
+## 0. Who wrote this passage?
 
-A docs reviewer, one of the code owners in `.github/CODEOWNERS`, can also fix the branch in commits of their own. Those commits are decisions, not a draft to rework. Before you edit lines that a reviewer's commit touched, read the commit: `npm run branch-check` lists them, and `git show <commit>` shows each one.
+Before review and again before applying a patch, separate the developer's draft, the docs code
+owner's decisions and later review edits. Trace the actual words, including cuts, within a mixed
+paragraph. Check `.github/CODEOWNERS`, the original PR commits and the review discussion.
+`npm run branch-check` gives leads. After a squash, run `npm run branch-check -- --pr <number>`
+and compare the original diffs. Check which revision the owner approved and what changed
+afterward. The PR opener, the last author on a line and the person who merged it can all
+differ from the writer. If attribution is unclear, verify it before you rephrase the passage.
 
-- Restore a sentence the reviewer cut, or undo a rewrite, only when a source changed. Name the source in the commit message.
-- To change a fact the reviewer verified, first re-run the check against the newer source.
-- Keep the strings that readers search for, such as log lines and error codes, unless the code removed them.
-- Put a new fact in a sentence of its own, in the reviewer's terms.
-- When a product change seems to reverse a reviewed decision, ask the reviewer before you rewrite it.
-
-When you are the reviewer, this section doesn't apply: the author's commits are a draft, and you question every choice in them.
+- Read a developer's generated draft critically. Question its scope, structure and names.
+  An owner who commits a draft unchanged hasn't necessarily chosen every word in it.
+- For words a code owner wrote or approved, read the before and after. What distinction,
+  example or search term did the writer keep? What reading did the edit rule out? Preserve
+  those choices even when the owner opened the PR. A synonym or a style check alone gives
+  no reason to rephrase them. Leave later additions open to review.
+- For a factual correction, quote the false claim and the evidence against it. Fix only the
+  words the evidence changes. An accurate list of examples can leave out another example.
+  If the writer asked for factual corrections only, stop there.
+- When the content changes enough to warrant a new structure, name the decision or step the
+  old structure obscures. Reuse the wording that still fits. For each phrase you replace,
+  explain why it no longer works. Keep deliberate cuts unless the facts change. When a product
+  change seems to reverse one of the owner's decisions, ask the owner before you rewrite the passage.
+- Compare the final diff with the owner's version. Drop incidental rewrites, including ones
+  in a prepared patch. Attribute each finding to the revision that introduced the problem.
 
 ## 1. Read the comment
 
@@ -47,15 +61,20 @@ When you are the reviewer, this section doesn't apply: the author's commits are 
 
 Before editing, search for the problem by its words, not only by the rule it breaks:
 1. Take two or three distinctive words from the quoted text (or the claim the comment objects to), and
-   `git grep` them across `src/content/docs` and `src/components/reusable/`.
+   `git grep` them across `src/content/docs` and `src/components/reusable/`. When the
+   comment is about a term, search for the term alone ("Domains"): a longer pattern, such as
+   "on Domains", misses the other wordings. Read each hit, and skip the ones in another sense.
 2. Open every reusable snippet the article renders (each `<SnippetName />` tag is a file in
    `src/components/reusable/`). A snippet also renders on every page that uses it.
 3. Read the same article on the other platforms, and every other file the PR changes.
 4. Include headings, link text, image alt text, and the frontmatter `title` and `description`: a
    rename that skips the heading is the usual miss.
 
-Fix all of them in the same round, and list them in the outcome. A fix limited to the quoted line, with the same text left in a
-snippet or on six other platform pages, is the most common way a comment comes back.
+Fix every instance of the same defect, in the same sense, in the same round, and list them in the outcome. A fix limited to the quoted line, with the same text left in a
+snippet or on six other platform pages, is the most common way a comment comes back. Each sentence you
+change keeps every condition and restriction it had. Hits in files
+the user signed off, and style-only hits in text the PR doesn't otherwise change, go in one list
+with a count by file: the user sets their scope.
 
 ## 3. Fix it the way the comment asks
 
@@ -65,7 +84,10 @@ snippet or on six other platform pages, is the most common way a comment comes b
 - **"Shorten" means shorten**, not remove the section.
 - **A factual objection gets a source**, not a deletion. Verify the claim in the code (the sources in
   `references/multi-review.md`), then write the correct fact. If the code supports the original text,
-  keep it and reply with the evidence: file and line.
+  keep it and reply with the evidence. The reply is public: name a file and line only from a public
+  repository. For closed-source code, say what the product does and that you checked it in the code.
+- **A fact you add in a fix needs a source you read in this task** (code, the vendor's docs). A sibling
+  article isn't one: its number may be an estimate that nobody recorded.
 - **"Why is this here?"** on content outside the PR's task: take it out of the PR (sidebars, keywords,
   skills, settings, other articles, stray files), or reply with the reason it belongs.
 - **A comment about unrelated files** covers every file of that kind, not only the ones named. List

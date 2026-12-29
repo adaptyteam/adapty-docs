@@ -16,9 +16,13 @@ Vous pouvez toujours attribuer un solde de départ aux nouveaux utilisateurs : u
 
 1. **Identifiez d'abord l'utilisateur** : un solde appartient à un profil et ne peut jamais être transféré à un autre, donc n'accordez les crédits qu'une fois que le profil dispose d'un identifiant utilisateur client. Identifiez l'utilisateur dans votre application via le SDK (voir [Identifier les utilisateurs](ios-quickstart-identify)) ou depuis votre backend via l'API côté serveur.
 
-    Accorder des crédits à un profil anonyme est l'erreur la plus fréquente ici. Les profils anonymes sont liés à une seule installation de l'application, donc l'utilisateur perd ses crédits s'il réinstalle l'application ou l'ouvre sur un autre appareil. Consultez [Soldes, profils et appareils](virtual-currency-balance#balances-profiles-and-devices) pour un aperçu complet.
+    Accorder des crédits à un profil anonyme est l'erreur la plus fréquente ici. Les profils anonymes sont liés à une installation de l'application, donc l'utilisateur perd ses crédits s'il réinstalle l'application ou l'ouvre sur un autre appareil. Consultez [Soldes, profils et appareils](virtual-currency-balance#balances-profiles-and-devices) pour une explication complète.
 
-2. **Accordez les crédits** : Appelez [Créer une transaction de monnaie virtuelle](api-adapty/operations/createVirtualCurrencyTransaction) avec un `amount` positif. Cet exemple accorde 500 tokens :
+2. **Préparez l'octroi**. Dans votre base de données, recherchez l'octroi initial pour cet identifiant d'utilisateur et cette devise. Si l'octroi a réussi, ignorez la requête. Si l'octroi est en attente, [vérifiez si l'utilisateur a bien reçu les crédits](#grant-it-exactly-once) avant de réessayer.
+
+    Pour un nouveau versement, générez un UUID v4 pour l'en-tête optionnel `Idempotency-Key`. Avant d'appeler [Create virtual currency transaction](api-adapty/operations/createVirtualCurrencyTransaction), créez un enregistrement en attente avec l'identifiant utilisateur client, la clé, le corps de la requête et l'heure de la requête. Pour éviter que deux connexions simultanées ne déclenchent le même versement, rendez la combinaison de l'identifiant utilisateur client et du versement initial unique dans votre base de données.
+
+    Pour créditer le solde de l'utilisateur, envoyez un `amount` positif. L'exemple accorde 500 tokens. Remplacez la clé API, l'identifiant utilisateur, l'UUID et le code de devise de l'exemple par vos propres valeurs.
 
     ```bash title="Grant an initial balance"
    curl -X POST https://api.adapty.io/api/v2/server-side-api/vc/transactions/ \
@@ -33,7 +37,7 @@ Vous pouvez toujours attribuer un solde de départ aux nouveaux utilisateurs : u
          }'
    ```
 
-La réponse renvoie la transaction créée et le nouveau solde :
+   HTTP 201 retourne la transaction et le solde après l'attribution.
 
     ```json title="Response"
     {
@@ -60,16 +64,17 @@ La réponse renvoie la transaction créée et le nouveau solde :
 
    Les champs `operation` et `feature` sont optionnels. Avec `operation: reward` et `feature: welcome`, l'octroi est facile à identifier dans l'[historique des transactions](api-adapty/operations/listVirtualCurrencyTransactions) et à distinguer des crédits d'achat. Voir [Étiqueter les transactions](virtual-currencies#label-transactions).
 
-3. **Enregistrez l'attribution dans votre base de données** : Stockez le fait que cet utilisateur a reçu son solde initial, afin qu'une reconnexion ou une tâche réessayée ne l'accorde pas deux fois. La section suivante explique pourquoi cet enregistrement est nécessaire.
+3. **Enregistrez le résultat**. Après un HTTP 201, sauvegardez le `transaction_id` de la réponse dans l'enregistrement en attente et marquez l'attribution comme terminée. Lors des connexions ultérieures, ignorez les attributions déjà terminées.
 
-## Accordez-le exactement une fois \{#grant-it-exactly-once\}
+## N'accordez-le qu'une seule fois \{#grant-it-exactly-once\}
 
-Votre propre base de données est la source de vérité pour déterminer si un utilisateur a reçu son solde initial. Deux approches qui semblent suffisantes ne le sont pas :
+Un solde de 0 peut signifier que l'utilisateur a dépensé l'intégralité du crédit accordé. [Lister les soldes de monnaie virtuelle](api-adapty/operations/listVirtualCurrencyBalances) ne permet pas de savoir si l'utilisateur a reçu un crédit initial. Conservez l'enregistrement du crédit même après que l'utilisateur a dépensé ses crédits.
 
-- **`Idempotency-Key` protège un seul appel, pas un utilisateur** : Réessayer une requête avec la même clé renvoie le résultat d'origine au lieu d'accorder à nouveau, ce qui permet de relancer un appel en toute sécurité après un délai d'attente. Adapty mémorise chaque clé pendant une heure au maximum, par profil. Passé ce délai, la même clé accorde à nouveau, donc l'en-tête ne peut pas vous indiquer des mois plus tard si un utilisateur a déjà reçu son solde initial. Générez une nouvelle clé pour chaque nouvel octroi.
-- **Lire le solde en premier ne prouve rien** : Un solde de 0 signifie soit que l'utilisateur n'a jamais reçu de crédits, soit qu'il en a reçu et les a tous dépensés. [Lister les soldes de monnaie virtuelle](api-adapty/operations/listVirtualCurrencyBalances) ne permet pas de distinguer les deux cas.
+Après un délai d'expiration ou une [HTTP 409 `idempotency_in_flight`](ss-409#idempotency_in_flight), l'utilisateur a peut-être déjà reçu les crédits. Une nouvelle clé ou une clé expirée peut les lui accorder deux fois. Adapty sauvegarde un résultat réussi pendant une heure au maximum par application, profil et clé.
 
-Vérifiez donc votre propre enregistrement avant d'appeler l'API, et écrivez l'enregistrement après une réponse réussie.
+1. Si la première requête n'avait pas d'`Idempotency-Key`, passez à l'étape 3. Pour HTTP 409, attendez le nombre de secondes indiqué dans l'en-tête de réponse `Retry-After`.
+2. Si une heure s'est écoulée depuis la première requête, passez à l'étape 3. Sinon, réessayez avec la clé, le profil et le corps de requête d'origine. Si vous obtenez HTTP 201, enregistrez le `transaction_id`, marquez l'octroi comme terminé et arrêtez. Si Adapty renvoie le résultat sauvegardé, le solde ne change pas à nouveau.
+3. Si vous avez ignoré la nouvelle tentative ou n'avez toujours aucun résultat, arrêtez les tentatives. Dans l'[historique des transactions](api-adapty/operations/listVirtualCurrencyTransactions) du profil, comparez l'heure, la devise, le montant et les éventuels libellés avec la requête d'octroi d'origine. Si vous pouvez identifier l'octroi, enregistrez son `transaction_id` et marquez-le comme terminé. En cas de doute, contactez le support Adapty et attendez ses instructions.
 
 ## Remplir les soldes des utilisateurs existants \{#backfill-existing-users\}
 

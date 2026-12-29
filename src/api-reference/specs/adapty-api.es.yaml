@@ -327,9 +327,11 @@ paths:
     post:
       summary: Establecer transacción
       description: |
-        Crea una nueva transacción para un usuario final de tu aplicación en Adapty y proporciona nivel de acceso. La transacción creada por este método aparecerá en tus análisis y en el Event Feed, y será enviada a todas las integraciones.
+        Registra una compra o actualiza una transacción existente en el perfil de un cliente. Adapty incluye las compras en los análisis y en el feed de eventos. Las suscripciones y las compras de por vida pueden otorgar acceso. Solo las integraciones que admiten el store y el evento pueden recibir el evento.
 
-        **Actualización de una suscripción existente:** Para actualizar `billing_issue_detected_at` o `renew_status_changed_at` sin generar un nuevo evento `subscription_renewed`, reutiliza el `store_transaction_id` existente (bajo el mismo `store_original_transaction_id`). Enviar cualquier nuevo `store_transaction_id` se trata como una nueva transacción y dispara un evento `subscription_renewed`.
+        Para una renovación, envíe el `store_transaction_id` del nuevo pago y conserve el `store_original_transaction_id` de la suscripción. Para actualizar `billing_issue_detected_at` o `renew_status_changed_at` sin registrar una renovación, envíe ambos IDs del pago que desea actualizar.
+
+        Adapty busca cada ID de transacción en todos los stores, perfiles y entornos de la aplicación. Reutilizar un ID para compras no relacionadas puede actualizar la compra incorrecta. Si alguno de los IDs de transacción supera los 50 caracteres, asigne un ID más corto y único en su backend. Guarde el mapeo para poder enviar el mismo ID más corto en actualizaciones y reintentos.
       operationId: setTransaction
       tags:
         - Purchase
@@ -341,13 +343,13 @@ paths:
           required: false
           schema:
             type: string
-          description: El ID único del cliente en tu sistema. Se requiere `adapty-customer-user-id` o `adapty-profile-id`.
+          description: El ID único del cliente en su sistema. Se requiere `adapty-customer-user-id` o `adapty-profile-id`.
         - name: adapty-profile-id
           in: header
           required: false
           schema:
             type: string
-          description: El ID único del perfil en tu sistema. Es la mejor opción si trabajas con perfiles anónimos. Se requiere `adapty-customer-user-id` o `adapty-profile-id`.
+          description: El ID único del perfil en su sistema. Es la mejor opción si trabaja con perfiles anónimos. Se requiere `adapty-customer-user-id` o `adapty-profile-id`.
       responses:
         '200':
           description: Transacción registrada correctamente
@@ -356,14 +358,15 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProfileResponse'
         '400':
-          description: Solicitud incorrecta
+          description: |
+            Si `error_code` es [`store_length_error`](/docs/ss-400#store_length_error), `store` está vacío o supera los 30 caracteres. Para un store personalizado, copie el **Store ID** de la fila del store en **App settings** > **General** > **Custom stores**. Envíe la solicitud corregida de nuevo.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
               examples:
                 price_fee_tax_amount_error:
-                  summary: La suma de fee_amount y tax_amount es positiva e iguala o supera el valor
+                  summary: La suma de fee_amount y tax_amount es positiva e igual o superior a value
                   value:
                     errors:
                       - source: data.price
@@ -372,13 +375,22 @@ paths:
                     error_code: price_fee_tax_amount_error
                     status_code: 400
                 funnelfox_billing_price_id_error:
-                  summary: El store es FunnelFox Billing y store_product_id no es un ID de producto y un ID de precio unidos por dos puntos
+                  summary: store es FunnelFox Billing y store_product_id no es un ID de producto y un ID de precio unidos con dos puntos
                   value:
                     errors:
                       - source: data.store_product_id
                         errors:
                           - 'store_product_id of the funnelfox-billing store must be ''<product id>:<price id>'': a price id is required.'
                     error_code: funnelfox_billing_price_id_error
+                    status_code: 400
+                store_length_error:
+                  summary: store está vacío o supera los 30 caracteres
+                  value:
+                    errors:
+                      - source: data.store
+                        errors:
+                          - Store must be from 1 to 30 characters long. For a custom store, send its value, not its name.
+                    error_code: store_length_error
                     status_code: 400
         '401':
           description: No autorizado
@@ -392,6 +404,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: |
+            Adapty encontró una transacción anterior con el mismo `store_transaction_id` o `store_original_transaction_id`. Adapty no tiene registro del ID de producto del store de esa transacción para el store de su solicitud. El error [`transaction_chain_product_not_in_store`](/docs/ss-409#transaction_chain_product_not_in_store) identifica el ID de producto faltante y el store.
+
+            [Compare el store y los IDs de transacción con sus registros](/docs/ss-409#verify-the-request). Si alguno de los IDs de transacción también pertenece a una compra no relacionada, contacte con el soporte de Adapty y espere instrucciones. Si no hay conflicto de IDs y un campo de la solicitud es incorrecto, corrija el campo y vuelva a intentarlo. Si los tres valores son correctos, [busque el producto en el historial de compras del store](/docs/ss-409#if-the-request-is-correct) antes de conectarlo. HTTP 200 devuelve el perfil del cliente.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                transaction_chain_product_not_in_store:
+                  summary: El store especificado no tiene un ID de producto de una transacción anterior
+                  value:
+                    errors:
+                      - source: data.store
+                        errors:
+                          - Transaction chain of store_original_transaction_id or store_transaction_id has product 'premium_monthly', which is not a product of store 'web_shop' in this app. Add this product to store 'web_shop', or send a store_original_transaction_id of store 'web_shop'.
+                    error_code: transaction_chain_product_not_in_store
+                    status_code: 409
         '500':
           description: Error interno del servidor
       requestBody:
@@ -449,7 +480,7 @@ paths:
                   refunded_at: null
                   cancellation_reason: null
               custom_store_with_fee_and_tax:
-                summary: Suscripción en store personalizado con comisión e impuestos
+                summary: Suscripción de store personalizado con tarifa e impuesto
                 value:
                   purchase_type: subscription
                   store: web_store
@@ -1385,9 +1416,9 @@ paths:
             type: string
             format: uuid
           description: |
-            Un UUID v4 que hace la solicitud idempotente. Si reintenta una solicitud con la misma clave, Adapty devuelve el resultado de la transacción original sin modificar los saldos de nuevo. Debe ser un UUID v4 válido.
+            Opcional. Para una nueva transacción, genera un UUID v4 y envíalo en `Idempotency-Key`. Guarda la clave y el momento de la primera solicitud. Una clave nueva o expirada puede causar un segundo crédito o débito.
 
-            Las claves se recuerdan durante hasta una hora, con alcance a un único perfil. Pasada esa ventana, una solicitud con la misma clave se aplica como una nueva transacción — así que usa la clave para reintentar una llamada de forma segura, no para deduplicar una concesión a largo plazo.
+            Adapty guarda un resultado exitoso durante hasta una hora. Para reintentar dentro de una hora desde la primera solicitud, envía la misma clave y cuerpo de solicitud para el mismo perfil en la misma app. Un resultado guardado devuelve HTTP 201 sin otro cambio de saldo. Si Adapty tiene la clave pero no el resultado, el reintento devuelve [HTTP 409 `idempotency_in_flight`](/docs/ss-409#idempotency_in_flight).
       requestBody:
         required: true
         content:
@@ -1414,7 +1445,7 @@ paths:
                   operation: reward
                   feature: welcome
               store_purchase_credit:
-                summary: Acreditar monedas por una compra que tu backend gestiona
+                summary: Acreditar monedas por una compra que gestiona tu backend
                 value:
                   items:
                     - currency_code: COINS
@@ -1473,11 +1504,11 @@ paths:
           description: |
             Solicitud incorrecta. El campo `error_code` identifica la causa:
 
-            - `validation_error` — el cuerpo o los encabezados son inválidos. Por ejemplo, un campo de etiquetado no cumple su formato, `items` está vacío o tiene más de 20 entradas, un `amount` es 0 o está fuera del rango int32, un código de moneda se repite, `metadata` no cumple sus restricciones, o no se envía ni `adapty-profile-id` ni `adapty-customer-user-id`. `errors[].source` indica el campo. Para una verificación que abarca varios campos, como `store` enviado sin `store_transaction_id`, `source` es una cadena vacía.
+            - `validation_error` — el cuerpo o los encabezados no son válidos. Por ejemplo, un campo de etiquetado incumple su formato, `items` está vacío o tiene más de 20 entradas, un `amount` es 0 o está fuera del rango int32, un código de moneda se repite, `metadata` incumple sus restricciones, o no se envía ni `adapty-profile-id` ni `adapty-customer-user-id`. `errors[].source` indica el campo. Para una validación que abarca varios campos, como `store` enviado sin `store_transaction_id`, `source` es una cadena vacía.
             - `parse_error` — el cuerpo no es JSON válido.
             - `idempotency_key_invalid` — `Idempotency-Key` no es un UUID v4.
-            - `unknown_currency` — la moneda no está configurada en la aplicación.
-            - `unknown_store` — `store` es un store personalizado que no está configurado en la aplicación.
+            - `unknown_currency` — la moneda no está configurada en la app.
+            - `unknown_store` — `store` es un store personalizado que no está configurado en la app.
             - `insufficient_balance` — un débito supera el saldo disponible.
             - `balance_overflow` — un crédito llevaría el saldo por encima de 2147483647.
           content:
@@ -1486,7 +1517,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
               examples:
                 validation_error:
-                  summary: Formato de feature inválido
+                  summary: Formato de feature no válido
                   value:
                     errors:
                       - source: feature
@@ -1513,7 +1544,7 @@ paths:
                     error_code: insufficient_balance
                     status_code: 400
         '401':
-          description: No autorizado. La clave de API falta o es inválida (`error_code` es `not_authenticated`).
+          description: No autorizado. La clave de API falta o no es válida (`error_code` es `not_authenticated`).
           content:
             application/json:
               schema:
@@ -1526,7 +1557,14 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: |
-            Conflicto. Una solicitud con el mismo `Idempotency-Key` está siendo procesada actualmente (`error_code` es `idempotency_in_flight`). Reintenta después del intervalo indicado en el encabezado de respuesta `Retry-After`.
+            Adapty recibió otra solicitud para este perfil con el mismo `Idempotency-Key` pero no tiene resultado que devolver. Es posible que la solicitud original ya haya cambiado el saldo.
+
+            Una clave nueva o expirada puede causar un segundo crédito o débito. Espera el número de segundos indicado en el encabezado de respuesta `Retry-After`. Si ha transcurrido menos de una hora desde la primera solicitud, reintenta con la misma clave y cuerpo para el mismo perfil. HTTP 201 devuelve la transacción y sus cambios de saldo. Si ha pasado una hora o vuelves a recibir [`idempotency_in_flight`](/docs/ss-409#idempotency_in_flight), detén los reintentos y [consulta la transacción](/docs/api-adapty/operations/listVirtualCurrencyTransactions) para ese perfil.
+          headers:
+            Retry-After:
+              description: Número de segundos que debes esperar antes de reintentar la solicitud.
+              schema:
+                type: integer
           content:
             application/json:
               schema:
@@ -1535,12 +1573,12 @@ paths:
                 errors:
                   - source: null
                     errors:
-                      - A similar request is being processed.
+                      - Similar request is being processed.
                 error_code: idempotency_in_flight
                 status_code: 409
         '429':
           description: |
-            Demasiadas solicitudes. Se superó el límite de tasa por aplicación o global (`error_code` es `rate_limited`). Los límites predeterminados son 600 solicitudes por minuto por aplicación y 6000 solicitudes por minuto de forma global.
+            Demasiadas solicitudes. Se superó el límite de tasa por app o global (`error_code` es `rate_limited`). Los límites predeterminados son 600 solicitudes por minuto por app y 6000 solicitudes por minuto a nivel global.
           content:
             application/json:
               schema:
@@ -1550,7 +1588,7 @@ paths:
     get:
       summary: Listar transacciones de moneda virtual
       description: |
-        Devuelve el historial de transacciones de moneda virtual para un perfil, de más reciente a más antigua. Los resultados utilizan paginación por cursor: cuando la respuesta incluye un `pagination.next_cursor` no nulo, pásalo como parámetro de consulta `cursor` para obtener la siguiente página.
+        Devuelve el historial de transacciones de moneda virtual de un perfil, del más reciente al más antiguo. Los resultados usan paginación por cursor: cuando la respuesta incluye un `pagination.next_cursor` no nulo, pásalo como parámetro de consulta `cursor` para obtener la siguiente página.
       operationId: listVirtualCurrencyTransactions
       tags:
         - Virtual Currency
@@ -1651,13 +1689,13 @@ paths:
             Solicitud incorrecta. El campo `error_code` identifica la causa:
 
             - `validation_error` — `limit` está fuera del rango 1–100, o no se envía ni `adapty-profile-id` ni `adapty-customer-user-id`.
-            - `invalid_cursor` — el valor de `cursor` no puede ser procesado.
+            - `invalid_cursor` — el valor de `cursor` no puede analizarse.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
-          description: No autorizado. La clave de API falta o es inválida (`error_code` es `not_authenticated`).
+          description: No autorizado. La clave de API falta o no es válida (`error_code` es `not_authenticated`).
           content:
             application/json:
               schema:
@@ -2050,10 +2088,10 @@ components:
           description: Identificador del nivel de acceso
         store:
           type: string
-          description: Store donde se adquirió el nivel de acceso
+          description: Si una compra otorgó acceso, `store` identifica el store que procesó el pago. Los valores posibles incluyen `app_store`, `play_store`, `stripe` y el Store ID de tu store personalizado. Si otorgaste el acceso a través del Adapty Dashboard o el endpoint de Conceder nivel de acceso, `store` es `adapty`.
         store_product_id:
           type: string
-          description: ID del producto en el store. Para un plan de compromiso de 12 meses en App Store, el ID termina en `:monthly`. Para FunnelFox Billing, el valor es `<FunnelFox product ID>:<FunnelFox price ID>`.
+          description: ID del producto en el store. Para un plan de compromiso de 12 meses en App Store, el ID termina con `:monthly`. Para FunnelFox Billing, el valor es `<FunnelFox product ID>:<FunnelFox price ID>`.
         store_base_plan_id:
           type: string
           nullable: true
@@ -2081,12 +2119,12 @@ components:
         originally_purchased_at:
           type: string
           format: date-time
-          description: Cuándo se adquirió originalmente el nivel de acceso
+          description: Cuándo se adquirió el nivel de acceso originalmente
         expires_at:
           type: string
           format: date-time
           nullable: true
-          description: Cuándo expira el nivel de acceso
+          description: Cuándo vence el nivel de acceso
         renewal_cancelled_at:
           type: string
           format: date-time
@@ -2096,7 +2134,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: Cuándo se detectó un problema de facturación
+          description: Cuándo se detectó el problema de facturación
         is_in_grace_period:
           type: boolean
           description: Si el nivel de acceso se encuentra en período de gracia
@@ -2267,6 +2305,8 @@ components:
           description: Tipo de compra
         store:
           type: string
+          minLength: 1
+          maxLength: 30
           description: |
             Store donde se realizó la compra:
 
@@ -2275,11 +2315,11 @@ components:
             - Stripe: `stripe`
             - Paddle: `paddle`
             - FunnelFox Billing: `funnelfox-billing`
-            - Un store personalizado: su Store ID
+            - Un store personalizado: en el Adapty Dashboard, ve a **App settings** > **General** > **Custom stores**. Copia el **Store ID** de la fila de tu store en `store`. Adapty valida la longitud (de 1 a 30 caracteres) pero acepta IDs que no pertenezcan a ningún store personalizado de la aplicación.
 
             Adapty también guarda una compra enviada con `funnelfox_billing` o `billing` bajo `funnelfox-billing`, por lo que su `store_product_id` también necesita el ID de precio. No uses estos dos valores como Store ID de un store personalizado.
 
-            Para Stripe, Paddle, FunnelFox Billing y stores personalizados, Adapty deduce la comisión e impuesto que envías en `price`. Sin `price.fee_amount`, deduce la [comisión predeterminada](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores) del store. Para el App Store y Google Play, Adapty aplica las reglas de comisión del store y estima el impuesto. `adapty` está reservado para niveles de acceso otorgados sin compra, como en la solicitud de Conceder nivel de acceso.
+            Para Stripe, Paddle, FunnelFox Billing y los stores personalizados, Adapty deduce la comisión e impuestos que envíes en `price`. Sin `price.fee_amount`, deduce la [comisión predeterminada](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores) del store. Para App Store y Google Play, Adapty aplica las reglas de comisión del store y estima los impuestos. `adapty` está reservado para niveles de acceso otorgados sin una compra, como con la solicitud de concesión de nivel de acceso.
         environment:
           type: string
           enum:
@@ -2289,101 +2329,15 @@ components:
           description: Entorno donde se realizó la compra
         store_product_id:
           type: string
-          description: ID del producto en el store. Para FunnelFox Billing, envía el ID de producto de FunnelFox y el ID de precio, unidos con dos puntos, como `<FunnelFox product ID>:<FunnelFox price ID>`. Un valor sin ambos IDs, o con más de dos puntos, falla con el error `funnelfox_billing_price_id_error`.
+          description: ID del producto en el store. Para FunnelFox Billing, envía el ID de producto de FunnelFox y el ID de precio de FunnelFox, unidos con dos puntos, como `<FunnelFox product ID>:<FunnelFox price ID>`. Un valor que no contenga ambos IDs, o que tenga más de un signo de dos puntos, falla con el error `funnelfox_billing_price_id_error`.
         store_transaction_id:
           type: string
           maxLength: 50
-          description: ID de transacción en el store. Máximo 50 caracteres. Los IDs de transacción de PayPal y algunos stores personalizados pueden superar este límite — recorta o aplica un hash al valor antes de enviarlo; de lo contrario, la solicitud fallará.
+          description: El ID de este pago en el historial de transacciones del store. Para una actualización o reembolso, envía el ID que enviaste originalmente para este pago.
         store_original_transaction_id:
-          type: string
-          description: ID de transacción original en el store
-        is_family_shared:
-          type: boolean
-          default: false
-          description: Si la compra es compartida en familia
-        price:
-          $ref: '#/components/schemas/PriceDTO'
-        purchased_at:
-          type: string
-          format: date-time
-          description: Cuándo se realizó la compra
-        variation_id:
-          type: string
-          nullable: true
-          description: ID de variante para pruebas A/B
-        offer:
-          $ref: '#/components/schemas/OfferDTO'
-          nullable: true
-        refunded_at:
-          type: string
-          format: date-time
-          nullable: true
-          description: Cuándo se reembolsó la compra
-        cancellation_reason:
-          type: string
-          enum:
-            - billing_error
-            - cancelled_by_developer
-            - new_subscription_replace
-            - price_increase
-            - product_was_not_available
-            - refund
-            - unknown
-            - upgraded
-            - voluntarily_cancelled
-            - adapty_revoked
-          nullable: true
-          description: Motivo de la cancelación
-      required:
-        - purchase_type
-        - store
-        - store_product_id
-        - store_transaction_id
-        - store_original_transaction_id
-        - price
-        - purchased_at
-    SubscriptionDTO:
-      type: object
-      title: Subscription
-      description: Datos de transacción para una compra de suscripción
-      properties:
-        purchase_type:
-          type: string
-          enum:
-            - subscription
-          description: Tipo de compra
-        store:
-          type: string
-          description: |
-            Store donde se realizó la compra:
-
-            - App Store: `app_store`
-            - Google Play: `play_store`
-            - Stripe: `stripe`
-            - Paddle: `paddle`
-            - FunnelFox Billing: `funnelfox-billing`
-            - Un store personalizado: su Store ID
-
-            Adapty también guarda una compra enviada con `funnelfox_billing` o `billing` bajo `funnelfox-billing`, por lo que su `store_product_id` también necesita el ID de precio. No uses estos dos valores como Store ID de un store personalizado.
-
-            Para Stripe, Paddle, FunnelFox Billing y stores personalizados, Adapty deduce la comisión e impuestos que envíes en `price`. Sin `price.fee_amount`, deduce la [comisión predeterminada](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores) del store. Para App Store y Google Play, Adapty aplica las reglas de comisión del store y estima los impuestos. `adapty` está reservado para niveles de acceso otorgados sin una compra, como con la solicitud de Otorgar nivel de acceso.
-        environment:
-          type: string
-          enum:
-            - Production
-            - Sandbox
-          default: Production
-          description: Entorno donde se realizó la compra
-        store_product_id:
-          type: string
-          description: ID del producto en el store. Para FunnelFox Billing, envía el ID de producto de FunnelFox y el ID de precio, unidos con dos puntos, como `<FunnelFox product ID>:<FunnelFox price ID>`. Un valor sin ambos IDs, o con más de dos puntos, falla con el error `funnelfox_billing_price_id_error`.
-        store_transaction_id:
           type: string
           maxLength: 50
-          description: ID de transacción en el store. Máximo 50 caracteres. Los IDs de transacción de PayPal y algunos stores personalizados pueden superar este límite — recorta o hashea el valor antes de enviarlo, de lo contrario la solicitud fallará.
-        store_original_transaction_id:
-          type: string
-          description: ID de transacción original en el store
+          description: Para una compra única, copia el ID de pago de `store_transaction_id` en `store_original_transaction_id`. Los dos valores deben ser idénticos.
         is_family_shared:
           type: boolean
           default: false
@@ -2421,14 +2375,104 @@ components:
             - adapty_revoked
           nullable: true
           description: Motivo de cancelación
+      required:
+        - purchase_type
+        - store
+        - store_product_id
+        - store_transaction_id
+        - store_original_transaction_id
+        - price
+        - purchased_at
+    SubscriptionDTO:
+      type: object
+      title: Subscription
+      description: Datos de transacción para una compra de suscripción
+      properties:
+        purchase_type:
+          type: string
+          enum:
+            - subscription
+          description: Tipo de compra
+        store:
+          type: string
+          minLength: 1
+          maxLength: 30
+          description: |
+            Store donde se realizó la compra:
+
+            - App Store: `app_store`
+            - Google Play: `play_store`
+            - Stripe: `stripe`
+            - Paddle: `paddle`
+            - FunnelFox Billing: `funnelfox-billing`
+            - Un store personalizado: en el Adapty Dashboard, ve a **App settings** > **General** > **Custom stores**. Copia el **Store ID** de la fila de tu store en `store`. Adapty valida la longitud (de 1 a 30 caracteres) pero acepta IDs que no pertenezcan a ningún store personalizado de la aplicación.
+
+            Adapty también guarda una compra enviada con `funnelfox_billing` o `billing` bajo `funnelfox-billing`, por lo que su `store_product_id` también necesita el ID de precio. No uses estos dos valores como Store ID de un store personalizado.
+
+            Para Stripe, Paddle, FunnelFox Billing y stores personalizados, Adapty deduce la comisión e impuestos que envíes en `price`. Sin `price.fee_amount`, deduce la [comisión predeterminada del store](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores). Para App Store y Google Play, Adapty aplica las reglas de comisión del store y estima los impuestos. `adapty` está reservado para niveles de acceso concedidos sin una compra, como con la solicitud de concesión de nivel de acceso.
+        environment:
+          type: string
+          enum:
+            - Production
+            - Sandbox
+          default: Production
+          description: Entorno en el que se realizó la compra
+        store_product_id:
+          type: string
+          description: ID del producto en el store. Para FunnelFox Billing, envía el ID de producto de FunnelFox y el ID de precio, unidos con dos puntos, como `<FunnelFox product ID>:<FunnelFox price ID>`. Un valor sin ambos IDs, o con más de un signo de dos puntos, falla con el error `funnelfox_billing_price_id_error`.
+        store_transaction_id:
+          type: string
+          maxLength: 50
+          description: El ID de este pago en el historial de transacciones del store. Para una actualización o reembolso, envía el ID que enviaste originalmente para este pago.
+        store_original_transaction_id:
+          type: string
+          maxLength: 50
+          description: El ID de transacción original para esta suscripción. En cada renovación, envía el mismo `store_original_transaction_id` que en la solicitud de la primera compra.
+        is_family_shared:
+          type: boolean
+          default: false
+          description: Si la compra está compartida en familia
+        price:
+          $ref: '#/components/schemas/PriceDTO'
+        purchased_at:
+          type: string
+          format: date-time
+          description: Cuándo se realizó la compra
+        variation_id:
+          type: string
+          nullable: true
+          description: ID de variante para pruebas A/B
+        offer:
+          $ref: '#/components/schemas/OfferDTO'
+          nullable: true
+        refunded_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Cuándo se reembolsó la compra
+        cancellation_reason:
+          type: string
+          enum:
+            - billing_error
+            - cancelled_by_developer
+            - new_subscription_replace
+            - price_increase
+            - product_was_not_available
+            - refund
+            - unknown
+            - upgraded
+            - voluntarily_cancelled
+            - adapty_revoked
+          nullable: true
+          description: Motivo de cancelación
         originally_purchased_at:
           type: string
           format: date-time
-          description: Cuándo se compró la suscripción originalmente
+          description: Cuándo se compró originalmente la suscripción
         expires_at:
           type: string
           format: date-time
-          description: Cuándo vence la suscripción
+          description: Cuándo expira la suscripción
         renew_status:
           type: boolean
           description: Si la suscripción se renovará
@@ -2441,12 +2485,12 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: Cuándo se detectó un problema de facturación
+          description: Cuándo se detectó el problema de facturación
         grace_period_expires_at:
           type: string
           format: date-time
           nullable: true
-          description: Cuándo vence el período de gracia
+          description: Cuándo expira el período de gracia
       required:
         - purchase_type
         - store

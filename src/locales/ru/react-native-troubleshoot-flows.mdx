@@ -1,0 +1,52 @@
+---
+title: "Устранение неполадок с флоу в React Native SDK"
+description: "Исправление запросов флоу, пустых компонентов AdaptyFlowView и отсутствующих продуктов в приложениях на React Native."
+metadataTitle: "Устранение неполадок с флоу | React Native SDK | Документация Adapty"
+---
+
+Если в вашем приложении на React Native отображается неправильный флоу или флоу не отображается вовсе, проверьте результат `adapty.getFlow`. Если SDK вернул ожидаемый флоу, изучите, как диагностировать [пустой встроенный вид](#an-embedded-flow-doesnt-open) или [отсутствующие продукты](#products-dont-load).
+
+## Флоу не загружается \{#a-flow-doesnt-load\}
+
+Если [`adapty.getFlow`](react-native-get-pb-paywalls#fetch-flowpaywall) завершается с ошибкой, найдите [код ошибки](react-native-handle-errors). При ошибке `notActivated` на iOS или `adaptyNotInitialized` на Android дождитесь завершения инициализации Adapty, прежде чем запрашивать флоу.
+
+При ошибке плейсмента или неожиданном флоу проверьте идентификатор плейсмента, статус публикации и аудиторию.
+
+1. В разделе **Placements** > **Flows** скопируйте значение из столбца **Placement ID**. В приложении передайте это значение как `placementId`. ID чувствителен к регистру.
+2. В [списке флоу](filter-flows) найдите [статус](builder-save-publish#flow-status) вашего флоу. Флоу со статусом **Draft** нельзя добавить в плейсмент. Если статус — **Unpublished changes**, пользователи по-прежнему видят последнюю опубликованную версию.
+
+   Чтобы протестировать изменения в живом флоу, [опубликуйте копию](builder-save-publish#save-a-flow-as-a-draft) и назначьте её плейсменту, который запрашивает только ваша тестовая сборка. [Опубликуйте оригинал](builder-save-publish#publish-a-flow), когда все правки будут готовы для пользователей.
+3. Чтобы протестировать конкретную аудиторию, вызовите `getFlow`. Метод [`getFlowForDefaultAudience`](react-native-get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) пропускает таргетинг по аудитории. В плейсменте проверьте, какой флоу получает аудитория с наивысшим приоритетом для вашего профиля. Чтобы опробовать новый флоу вместе с командой, [назначьте его тестовой аудитории](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch).
+
+Если плейсмент запускает A/B-тест, `flow.variationId` определяет вариант вашего профиля. Назначение [кросс-плейсментного A/B-теста](ab-test-types#crossplacement-ab-test-limitations) имеет приоритет над изменениями аудитории. Чтобы протестировать другой флоу, запросите плейсмент за пределами этого теста.
+
+Если вы всё ещё видите старую версию, убедитесь, что устройство подключено к сети. Вызовите `adapty.getFlow` снова с [`fetchPolicy`](react-native-get-pb-paywalls#fetch-flowpaywall), установленным в `'reload_revalidating_cache_data'` (значение по умолчанию). SDK обычно запрашивает последнюю версию с сервера. Если запрос завершился ошибкой, SDK может вернуть кешированную копию. Чтобы отобразить результат, создайте новое представление из возвращённого флоу.
+
+Для [модального флоу](react-native-present-paywalls#modal-presentation) перехватывайте ошибки из `createFlowView` и `view.present()`. Чтобы обработать ошибки после открытия флоу, зарегистрируйте `onError` через `view.setEventHandlers` до вызова `view.present()`. Возврат `true` из `onError` закрывает модальное представление. На встроенный компонент возвращаемое значение не влияет.
+
+## Встроенный флоу не открывается \{#an-embedded-flow-doesnt-open\}
+
+Если компонент [`AdaptyFlowView`](react-native-present-paywalls#react-component) остаётся пустым, проверьте свойство `codeName` объекта `AdaptyError` в обработчике [`onError`](react-native-handling-events-1#event-handlers). Начиная с SDK 4.4, компонент вызывает этот обработчик, когда не может загрузить флоу.
+
+На более ранних версиях компонент может оставаться пустым без вызова `onError`. На iOS ищите `AdaptyFlowWrapperView error` в логах устройства. Чтобы перехватить ошибку в `onError` на любой платформе, попробуйте воспроизвести проблему с SDK 4.4 или более поздней версии.
+
+Если флоу не удаётся загрузить, прекратите рендеринг `AdaptyFlowView` и покажите собственный контент.
+
+- На iOS 15 SDK 4.4 и выше возвращает ошибку `platformNotSupported`, так как флоу требуют iOS 16 или выше. На таком устройстве отобразите [пользовательский пейвол](react-native-implement-paywalls-manually).
+- Ошибка `jsException` означает, что JavaScript флоу выбросил исключение. Если вы можете воспроизвести ошибку, отправьте сообщение и шаги воспроизведения в [службу поддержки Adapty](mailto:support@adapty.io).
+
+## Продукты не загружаются \{#products-dont-load\}
+
+Чтобы логировать ошибки загрузки продуктов, передайте [`onLoadingProductsFailed`](react-native-handling-events-1#event-handlers) как проп в `AdaptyFlowView`. Для модального флоу зарегистрируйте обработчик через `view.setEventHandlers` до вызова `view.present()`.
+
+Стор может вернуть только часть продуктов без ошибки. В дашборде Adapty перейдите в **Products** и проверьте каждый из отсутствующих продуктов.
+
+1. Если вкладка стора отсутствует, нажмите **Add store** (**+**, если другой стор уже подключён). Выберите стор, затем **Connect existing product**.
+2. Сравните [**Product ID**](create-product#create-product-and-connect-existing-store-products) на вкладке стора с ID в App Store Connect или Google Play Console. Для подписки Google Play также сравните **Base plan ID**. Если ID не совпадают, [переподключите продукт](edit-product) с ID из стора.
+
+Если ID указаны верно, проверьте доступность продукта в сторе.
+
+- В App Store Connect [проверьте доступность, цены и соглашения](InvalidProductIdentifiers-react-native).
+- В Google Play Console [активируйте базовый план](android-products#create-a-base-plan) для подписки. Для разовой покупки активируйте [обратно совместимый вариант покупки](android-products#backwards-compatible-purchase-option-for-one-time-products).
+
+На Android SDK может повторить неудавшийся запрос продуктов до трёх раз. Если продукты по-прежнему отсутствуют после исправления настроек стора, получите флоу заново и создайте новый view.

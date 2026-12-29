@@ -69,29 +69,30 @@ The `{owner_prefix}` is the part before `/` in the slug (e.g. `adaptyteam` from 
 Run these two in a single parallel batch once you have owner, repo, and PR number:
 
 ```bash
-# Inline review threads (unresolved only)
-gh api graphql -f query='
-{
-  repository(owner: "{owner}", name: "{repo}") {
-    pullRequest(number: {number}) {
+# Review threads (unresolved only) and the text of each submitted review
+gh api graphql -F owner={owner} -F repo={repo} -F number={number} -f query='
+query($owner: String!, $repo: String!, $number: Int!) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      title headRefName author { login }
+      reviews(first: 100) { nodes { author { login } state body submittedAt databaseId } }
       reviewThreads(first: 100) {
+        totalCount
         nodes {
-          isResolved
-          comments(first: 10) {
-            nodes {
-              path
-              line: originalLine
-              author { login }
-              createdAt
-              body
-              databaseId
-            }
-          }
+          isResolved isOutdated path line startLine originalLine
+          comments(first: 50) { nodes { databaseId url author { login } createdAt body diffHunk } }
         }
       }
     }
   }
-}' --jq '.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved == false) | .comments.nodes[] | {path, line, author: .author.login, date: .createdAt, body, id: .databaseId}'
+}' --jq '.data.repository.pullRequest
+  | {title, branch: .headRefName, prAuthor: .author.login, threadCount: .reviewThreads.totalCount,
+     summaries: [.reviews.nodes[] | select(.body != "") | {author: .author.login, state, date: .submittedAt, body, id: .databaseId}],
+     threads: [.reviewThreads.nodes[] | select(.isResolved | not)
+       | {path, outdated: .isOutdated, line, startLine, lineWhenWritten: .originalLine,
+          id: .comments.nodes[0].databaseId, url: .comments.nodes[0].url,
+          hunkEnd: (.comments.nodes[0].diffHunk | split("\n") | .[-3:]),
+          comments: [.comments.nodes[] | {author: .author.login, date: .createdAt, body}]}]}'
 ```
 
 ```bash
@@ -100,7 +101,13 @@ gh api "repos/{owner}/{repo}/issues/{number}/comments?per_page=100" \
   --jq '.[] | {author: .user.login, date: .created_at, body: .body, id: .id}'
 ```
 
-The PR title comes from step 1b — no extra API call needed.
+If `threadCount` is over 100, page through the rest. If `branch` isn't the branch checked out here, tell the user before you edit anything: the fixes would land on the wrong branch.
+
+### 1d. Turn the threads into comments
+
+- **One thread is one comment.** The replies in it are context: the author may have answered already, or the reviewer may have taken the comment back.
+- **A review's own text counts too.** The box that a reviewer fills in to submit a review can hold the whole review. Each request in `summaries` is a comment of its own. A summary that asks for nothing ("Looks good") isn't one.
+- **Find the text as it is now.** `line` is the line on the latest commit, and it's `null` when `outdated` is true. `lineWhenWritten` is the old number: never show it as the current place. For an outdated thread, search the file for the last line of `hunkEnd` or for the text the reviewer quotes. If neither is there, search for the same claim in other words. If that's gone too, write `text gone`.
 
 ## Step 2: Classify and sort comments
 
@@ -110,6 +117,10 @@ Before writing the tracking file, classify each comment by complexity:
 - **Medium** — rewrites for clarity, moving content, adding small details from existing context
 - **Hard** — new content from scratch, design decisions, ambiguous feedback, multi-file changes
 
+A replacement that changes what the text claims (a number, a limit, a condition, a name) is never Easy, even as an exact `suggestion` block: it needs the fact-check in Step 6b.
+
+Two comments depend on each other when their fixes touch the same paragraph, or when one fix changes or removes the text the other is about. Put them next to each other, name the link in the table ("with 14"), and prepare their fixes together.
+
 Reorder all comments: Easy first, then Medium, then Hard. Number them in this new order.
 
 ## Step 3: Create tracking file
@@ -117,7 +128,8 @@ Reorder all comments: Easy first, then Medium, then Hard. Number them in this ne
 (Comments are already sorted by complexity from Step 2.)
 
 1. Ensure `_temp/` exists and is gitignored (check `.gitignore`; add `_temp/` if missing).
-2. Write `_temp/pr-{number}-comments.md` with all comments translated to English.
+2. If `_temp/pr-{number}-comments.md` exists, an earlier session worked on this PR. Keep everything in it, add only the comments whose GitHub ID it lacks, and go on from **Pending**. GitHub still lists an applied comment as unresolved until the user resolves it.
+3. Otherwise, write `_temp/pr-{number}-comments.md` with all comments translated to English.
 
 Format:
 
@@ -132,7 +144,7 @@ Format:
 
 ### Comment 1 — {path}:{line} — {complexity} — {status}
 
-**Author:** {author} | **Date:** {date} | **GitHub ID:** {id}
+**Author:** {author} | **Date:** {date} | **GitHub ID:** {id} | {url}
 
 **Original ({detected_language}):**
 > {original body}
@@ -148,9 +160,12 @@ Format:
 
 ## Applied with deviations
 
+## Skipped
+
 ```
 
-- `{status}` in the heading is either `Pending`, `Applied`, or `Applied with Deviations`.
+- `{status}` in the heading is `Pending`, `Applied`, `Applied with Deviations`, or `Skipped`. A skipped comment moves to its section with the user's reason, so the next session doesn't ask again.
+- `{line}` is the current line, or `text gone`.
 - If a comment is resolved exactly as requested by the reviewer, update the heading to `Applied` and the Status field, but NEVER remove content. Move the comment to the "Applied" section of the file when resolved, with all the content intact.
 - If a comment is resolved with deviations, update the heading to `Applied with Deviations` and the Status field, but NEVER remove content. Move the comment to the "Applied with Deviations" section at the bottom of the file when resolved, with all the content intact.
 - **Always update the tracking file in a single edit** — remove the comment from Pending and add it to the target section in one operation. Never split this into multiple edits.
@@ -160,7 +175,7 @@ Format:
 Show:
 
 - PR title and number
-- Total comment count
+- Total comment count, and how many are outdated or come from a review's own text
 
 Then show a table of all comments sorted by complexity:
 
@@ -181,7 +196,7 @@ Then say: "Ready to start with Comment 1. Say 'go' to begin, or 'batch' to batch
 
 Clear `_temp/backups/` to remove stale backups from previous sessions.
 
-Run `git status` and `git log HEAD..@{u}` (silently). Then:
+Run `git fetch`, then `git status` and `git log HEAD..@{u}` (silently). Then:
 
 - If there are uncommitted changes to files that have review comments, warn the user: these edits will mix with uncommitted work.
 - If the branch is behind the remote, warn the user: they may want to pull before starting.
@@ -228,6 +243,8 @@ If the user says "batch" at the summary step, or asks to batch-apply during the 
 5. **Suggest.** If the comment is NOT already addressed, then based on the comment:
    - If the ask is clear-cut (e.g., "revert this", "swap paragraphs", "change link"), propose a specific edit.
    - If ambiguous or requires a design decision, summarize what the reviewer wants and present options.  Do not offer options that ignore or contradict what the reviewer and the user asked for. Every option must fully address the reviewer's feedback unless the user specifically asks to ignore the request.
+   - If the comment conflicts with another comment, or with something the user decided, don't pick a side. Quote both, give the evidence, and offer two or three solutions that differ in what the reader gets.
+   - If the comment disputes a fact and the sources don't settle it, propose text that stays true either way, and add the open question to the wrap-up.
    - If the current (PR) version is stylistically better than the reviewer's suggestion, offer a hybrid solution that incorporates the reviewer's intent but maintains the style and clarity.
    - Describe how existing content deviates from the reviewer's request.
    - **Self-check (mandatory).** Before presenting ANY suggestion, re-read it word by word as a finished sentence. Consult the /editor skill for what to check. If you find issues, rewrite silently and check again. Then fact-check it to see if changes to the sentence introduced any inaccuracies. Do not present a suggestion you haven't fully verified.
@@ -237,7 +254,7 @@ If the user says "batch" at the summary step, or asks to batch-apply during the 
    - Approval to skip/move on: update tracking file if needed, immediately present the next comment.
    - Discussion: engage, refine the suggestion, wait for approval.
 
-7. **Summarize deviations, if any.** If the user does not follow the reviewer's suggestion 100% exactly, fill in the **Deviations during resolution** section. Write it as a conversational reply to the reviewer — as if the user is responding to their comment on GitHub. Explain what was kept, what changed, and why. Pull the reasoning from the user's conversation with you. Do not quote the article text — keep it focused on the "why." If part of the final result was already in the original PR submission (not a new change), say "I kept..." rather than presenting it as a modification.
+7. **Summarize deviations, if any.** If the user does not follow the reviewer's suggestion 100% exactly, fill in the **Deviations during resolution** section. Write it as a conversational reply to the reviewer — as if the user is responding to their comment on GitHub. The reply is public: no paths, symbols, or line numbers from a private repository, no ticket keys, chat links, or customer names. Say what the product does, and that you checked it in the code. Explain what was kept, what changed, and why. Pull the reasoning from the user's conversation with you. Do not quote the article text — keep it focused on the "why." If part of the final result was already in the original PR submission (not a new change), say "I kept..." rather than presenting it as a modification.
 
 ### File backups
 
@@ -248,7 +265,8 @@ Before the first edit to any file in a session, copy it to `_temp/backups/{path}
 After you process all the comments, show:
 
 - Count of resolved vs. pending comments
-- List of any still-pending comments
+- List of any still-pending comments, open questions, and replies ready to post
+- The result of `npm run check-links-diff`, if a heading or a link changed
 - Remind the user to push changes and resolve comments on GitHub manually.
 
 Clean up `_temp/backups/`.

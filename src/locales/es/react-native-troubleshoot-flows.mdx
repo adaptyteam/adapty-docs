@@ -1,0 +1,52 @@
+---
+title: "Solucionar problemas de flows en el SDK de React Native"
+description: "Corrige solicitudes de flows, componentes AdaptyFlowView en blanco y productos de la store que faltan en aplicaciones React Native."
+metadataTitle: "Solucionar problemas de flows | SDK de React Native | Documentación de Adapty"
+---
+
+Cuando tu aplicación React Native muestra el flow incorrecto o ningún flow, inspecciona el resultado de `adapty.getFlow`. Si el SDK devolvió el flow esperado, consulta cómo diagnosticar [una vista embebida en blanco](#an-embedded-flow-doesnt-open) o [productos que faltan](#products-dont-load).
+
+## Un flow no carga \{#a-flow-doesnt-load\}
+
+Si [`adapty.getFlow`](react-native-get-pb-paywalls#fetch-flowpaywall) falla, consulta el [código de error](react-native-handle-errors). Para `notActivated` en iOS o `adaptyNotInitialized` en Android, espera a que Adapty termine la activación antes de solicitar el flow.
+
+Si hay un error de placement o un flow inesperado, verifica el ID del placement, el estado de publicación y la audiencia.
+
+1. En **Placements** > **Flows**, copia el valor de la columna **Placement ID**. En tu app, pasa ese valor exacto como `placementId`. El ID distingue entre mayúsculas y minúsculas.
+2. En la [lista de flows](filter-flows), consulta el [estado](builder-save-publish#flow-status) de tu flow. No puedes asignar un **Draft** a un placement. Si el estado es **Unpublished changes**, los usuarios siguen viendo la última versión publicada.
+
+   Para probar edits en un flow en producción, [publica una copia](builder-save-publish#save-a-flow-as-a-draft) y asígnala a un placement que solo solicite tu build de prueba. [Publica el original](builder-save-publish#publish-a-flow) cuando todos los cambios estén listos para los usuarios.
+3. Para probar una audiencia específica, llama a `getFlow`. El método [`getFlowForDefaultAudience`](react-native-get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) omite el targeting de audiencia. En el placement, verifica qué flow recibe la audiencia de mayor prioridad para tu perfil. Para probar un nuevo flow con tu equipo, [asígnalo a una audiencia de prueba](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch).
+
+Si el placement ejecuta una prueba A/B, `flow.variationId` identifica la variante de tu perfil. La asignación de una [prueba A/B Crossplacement](ab-test-types#crossplacement-ab-test-limitations) tiene prioridad sobre los cambios de audiencia. Para probar un flow diferente, solicita un placement fuera de esa prueba.
+
+Si todavía ves una versión anterior, asegúrate de que el dispositivo esté conectado. Llama a `adapty.getFlow` de nuevo con [`fetchPolicy`](react-native-get-pb-paywalls#fetch-flowpaywall) establecido en `'reload_revalidating_cache_data'`, el valor predeterminado. El SDK normalmente solicita la versión más reciente al servidor. Si la solicitud falla, el SDK puede devolver una copia en caché. Para mostrar el resultado, crea una nueva vista a partir del flow devuelto.
+
+Para un [flow modal](react-native-present-paywalls#modal-presentation), captura los errores de `createFlowView` y `view.present()`. Para manejar errores después de que el flow se abra, registra `onError` con `view.setEventHandlers` antes de llamar a `view.present()`. Devolver `true` desde `onError` cierra la vista modal. El valor de retorno no tiene efecto en un componente embebido.
+
+## Un flow incrustado no se abre \{#an-embedded-flow-doesnt-open\}
+
+Cuando el [componente `AdaptyFlowView`](react-native-present-paywalls#react-component) aparece en blanco, inspecciona la propiedad `codeName` del objeto `AdaptyError` en el [manejador `onError`](react-native-handling-events-1#event-handlers). A partir del SDK 4.4, el componente llama a este manejador cuando no puede cargar el flow.
+
+En versiones anteriores, el componente puede quedarse en blanco sin llamar a `onError`. En iOS, busca `AdaptyFlowWrapperView error` en los registros del dispositivo. Para capturar el error en `onError` en cualquier plataforma, intenta reproducir el problema con SDK 4.4 o posterior.
+
+Si el flow no puede cargarse, deja de renderizar `AdaptyFlowView` y muestra tu propio contenido.
+
+- En iOS 15, el SDK 4.4 y versiones posteriores devuelven el error `platformNotSupported` porque los flows requieren iOS 16 o posterior. Muestra un [paywall personalizado](react-native-implement-paywalls-manually) en ese dispositivo.
+- El error `jsException` significa que el JavaScript del flow lanzó una excepción. Si puedes reproducir el error, envía el mensaje y los pasos a [Adapty Support](mailto:support@adapty.io).
+
+## Los productos no cargan \{#products-dont-load\}
+
+Para registrar errores de productos, pasa [`onLoadingProductsFailed`](react-native-handling-events-1#event-handlers) como prop a `AdaptyFlowView`. Para un flow modal, registra el handler con `view.setEventHandlers` antes de llamar a `view.present()`.
+
+El store puede devolver solo algunos productos sin mostrar un error. En el Adapty Dashboard, ve a **Products** y selecciona cada producto que falte.
+
+1. Si falta la pestaña del store, haz clic en **Add store** (**+** si hay otro store conectado). Selecciona el store y luego **Connect existing product**.
+2. Compara el [**Product ID**](create-product#create-product-and-connect-existing-store-products) de la pestaña del store con el ID en App Store Connect o Google Play Console. Para una suscripción de Google Play, compara también el **Base plan ID**. Si los IDs no coinciden, [reconecta el producto](edit-product) con los IDs del store.
+
+Si los IDs son correctos, verifica la disponibilidad del producto en el store.
+
+- En App Store Connect, [verifica la disponibilidad, los precios y los acuerdos](InvalidProductIdentifiers-react-native).
+- En Google Play Console, [activa el plan base](android-products#create-a-base-plan) para una suscripción. Para un producto único, activa una [opción de compra compatible con versiones anteriores](android-products#backwards-compatible-purchase-option-for-one-time-products).
+
+En Android, el SDK puede reintentar una solicitud de producto fallida hasta tres veces. Si los productos siguen sin aparecer después de corregir la configuración de la store, vuelve a obtener el flow y crea una nueva vista.

@@ -1,0 +1,52 @@
+---
+title: "Résoudre les problèmes de flows dans le SDK React Native"
+description: "Corrigez les requêtes de flow, les composants AdaptyFlowView vides et les produits store manquants dans les apps React Native."
+metadataTitle: "Résoudre les problèmes de flows | SDK React Native | Documentation Adapty"
+---
+
+Quand votre app React Native affiche le mauvais flow ou aucun flow, inspectez le résultat de `adapty.getFlow`. Si le SDK a bien renvoyé le flow attendu, voyez comment diagnostiquer [une vue intégrée vide](#an-embedded-flow-doesnt-open) ou [des produits manquants](#products-dont-load).
+
+## Un flow ne se charge pas \{#a-flow-doesnt-load\}
+
+Si [`adapty.getFlow`](react-native-get-pb-paywalls#fetch-flowpaywall) échoue, consultez le [code d'erreur](react-native-handle-errors). Pour `notActivated` sur iOS ou `adaptyNotInitialized` sur Android, attendez qu'Adapty ait terminé son initialisation avant de demander le flow.
+
+En cas d'erreur de placement ou de flow inattendu, vérifiez l'identifiant du placement, le statut de publication et l'audience.
+
+1. Dans **Placements** > **Flows**, copiez la valeur de la colonne **Placement ID**. Dans votre application, passez cette valeur exacte en tant que `placementId`. L'identifiant est sensible à la casse.
+2. Dans la [liste des flows](filter-flows), vérifiez le [statut](builder-save-publish#flow-status) de votre flow. Vous ne pouvez pas assigner un **Draft** à un placement. Si le statut est **Unpublished changes**, les utilisateurs voient toujours la dernière version publiée.
+
+   Pour tester les modifications d'un flow en production, [publiez une copie](builder-save-publish#save-a-flow-as-a-draft) et assignez-la à un placement que seul votre build de test sollicite. [Publiez l'original](builder-save-publish#publish-a-flow) une fois que toutes les modifications sont prêtes pour les utilisateurs.
+3. Pour tester une audience spécifique, appelez `getFlow`. La méthode [`getFlowForDefaultAudience`](react-native-get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) ignore le ciblage par audience. Dans le placement, vérifiez quel flow reçoit l'audience de priorité la plus élevée pour votre profil. Pour tester un nouveau flow avec votre équipe, [assignez-le à une audience de test](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch).
+
+Si le placement exécute un test A/B, `flow.variationId` identifie la variante de votre profil. L'attribution d'un [test A/B crossplacement](ab-test-types#crossplacement-ab-test-limitations) est prioritaire sur les changements d'audience. Pour tester un flow différent, faites une requête à un placement en dehors de ce test.
+
+Si vous voyez toujours une version ancienne, vérifiez que l'appareil est connecté. Appelez à nouveau `adapty.getFlow` avec [`fetchPolicy`](react-native-get-pb-paywalls#fetch-flowpaywall) défini sur `'reload_revalidating_cache_data'`, la valeur par défaut. Le SDK demande normalement la dernière version au serveur. Si la requête échoue, le SDK peut renvoyer une copie mise en cache. Pour afficher le résultat, créez une nouvelle vue à partir du flow retourné.
+
+Pour un [flow modal](react-native-present-paywalls#modal-presentation), interceptez les erreurs de `createFlowView` et `view.present()`. Pour gérer les erreurs après l'ouverture du flow, enregistrez `onError` avec `view.setEventHandlers` avant d'appeler `view.present()`. Retourner `true` depuis `onError` ferme la vue modale. La valeur de retour n'a aucun effet sur un composant intégré.
+
+## Un flow intégré ne s'ouvre pas \{#an-embedded-flow-doesnt-open\}
+
+Lorsque le [composant `AdaptyFlowView`](react-native-present-paywalls#react-component) reste vide, inspectez la propriété `codeName` de l'objet `AdaptyError` dans le [gestionnaire `onError`](react-native-handling-events-1#event-handlers). À partir du SDK 4.4, le composant appelle ce gestionnaire quand il ne peut pas charger le flow.
+
+Sur les versions antérieures, le composant peut rester vide sans déclencher `onError`. Sur iOS, recherchez `AdaptyFlowWrapperView error` dans les logs de l'appareil. Pour capturer l'erreur dans `onError` sur l'une ou l'autre plateforme, essayez de reproduire le problème avec le SDK 4.4 ou une version ultérieure.
+
+Si le flow ne peut pas se charger, arrêtez le rendu de `AdaptyFlowView` et affichez votre propre contenu.
+
+- Sur iOS 15, le SDK 4.4 et versions ultérieures renvoient l'erreur `platformNotSupported` car les flows nécessitent iOS 16 ou une version ultérieure. Affichez un [paywall personnalisé](react-native-implement-paywalls-manually) sur cet appareil.
+- L'erreur `jsException` signifie que le JavaScript du flow a levé une exception. Si vous pouvez reproduire l'erreur, envoyez le message et les étapes à [Adapty Support](mailto:support@adapty.io).
+
+## Les produits ne se chargent pas \{#products-dont-load\}
+
+Pour journaliser les erreurs de produits, passez [`onLoadingProductsFailed`](react-native-handling-events-1#event-handlers) en prop à `AdaptyFlowView`. Pour un flow en modal, enregistrez le gestionnaire avec `view.setEventHandlers` avant d'appeler `view.present()`.
+
+Le store peut retourner seulement certains produits sans renvoyer d'erreur. Dans l'Adapty Dashboard, accédez à **Products** et sélectionnez chaque produit manquant.
+
+1. Si l'onglet du store est absent, cliquez sur **Add store** (**+** si un autre store est déjà connecté). Sélectionnez le store, puis **Connect existing product**.
+2. Comparez le [**Product ID**](create-product#create-product-and-connect-existing-store-products) de l'onglet du store avec l'identifiant dans App Store Connect ou Google Play Console. Pour un abonnement Google Play, comparez également le **Base plan ID**. Si les identifiants diffèrent, [reconnectez le produit](edit-product) avec les identifiants du store.
+
+Si les identifiants sont corrects, vérifiez la disponibilité du produit dans le store.
+
+- Dans App Store Connect, [vérifiez la disponibilité, la tarification et les accords](InvalidProductIdentifiers-react-native).
+- Dans Google Play Console, [activez le plan de base](android-products#create-a-base-plan) pour un abonnement. Pour un achat unique, activez une [option d'achat rétrocompatible](android-products#backwards-compatible-purchase-option-for-one-time-products).
+
+Sur Android, le SDK peut relancer une requête de produit échouée jusqu'à trois fois. Si des produits sont toujours manquants après avoir corrigé la configuration du store, récupérez à nouveau le flow et créez une nouvelle vue.

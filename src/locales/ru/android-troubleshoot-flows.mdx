@@ -1,0 +1,50 @@
+---
+title: "Устранение неполадок с флоу в Android SDK"
+description: "Исправьте ошибки запроса и отображения флоу в Adapty Android SDK и узнайте, почему кнопка «Купить» не открывает Google Play."
+metadataTitle: "Устранение неполадок с флоу | Android SDK | Документация Adapty"
+---
+
+Если Android-приложение показывает не тот флоу или не показывает его вообще, проверьте результат `Adapty.getFlow`. Если SDK вернул ожидаемый флоу, читайте о диагностике [ошибок отображения](#a-flow-doesnt-render) или [отсутствия цен и неработающей кнопки «Купить»](#a-purchase-button-does-nothing).
+
+## Флоу не загружается \{#a-flow-doesnt-load\}
+
+Если [`Adapty.getFlow`](android-get-pb-paywalls#fetch-flowpaywall) завершается ошибкой, найдите [код ошибки](android-sdk-error-handling). При ошибке `ADAPTY_NOT_INITIALIZED` дождитесь завершения активации Adapty перед тем, как запрашивать флоу.
+
+Если ошибка связана с плейсментом или загружается неожиданный флоу, проверьте идентификатор плейсмента, статус публикации и аудиторию.
+
+1. В разделе **Placements** > **Flows** скопируйте значение из столбца **Placement ID**. В приложении передавайте это значение как `placementId`. ID чувствителен к регистру.
+2. В [списке флоу](filter-flows) найдите [статус](builder-save-publish#flow-status) вашего флоу. **Draft** нельзя привязать к плейсменту. Если статус **Unpublished changes**, пользователи по-прежнему видят последнюю опубликованную версию.
+
+   Чтобы протестировать правки в живом флоу, [опубликуйте копию](builder-save-publish#save-a-flow-as-a-draft) и назначьте её плейсменту, который запрашивает только ваш тестовый билд. [Опубликуйте оригинал](builder-save-publish#publish-a-flow), когда все правки готовы для пользователей.
+3. Чтобы протестировать конкретную аудиторию, вызовите `getFlow`. Метод [`getFlowForDefaultAudience`](android-get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) пропускает таргетинг по аудитории. В плейсменте проверьте, какой флоу получает аудитория с наивысшим приоритетом для вашего профиля. Чтобы опробовать новый флоу с командой, [назначьте его тестовой аудитории](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch).
+
+Если плейсмент запускает A/B-тест, `flow.variationId` определяет вариант профиля. Назначение [кросс-плейсментного A/B-теста](ab-test-types#crossplacement-ab-test-limitations) имеет приоритет над изменениями аудитории. Чтобы протестировать другой флоу, запросите плейсмент за пределами этого теста.
+
+Если вы всё ещё видите старую версию, убедитесь, что устройство онлайн. Вызовите `Adapty.getFlow` ещё раз с [`fetchPolicy`](android-get-pb-paywalls#fetch-flowpaywall), установленным в `AdaptyPlacementFetchPolicy.Default`. SDK обычно запрашивает последнюю версию с сервера. Если запрос завершается ошибкой, SDK может вернуть кэшированную копию. Чтобы отобразить результат, создайте новый вью из возвращённого флоу.
+
+## Флоу не отображается \{#a-flow-doesnt-render\}
+
+Когда `Adapty.getFlow` завершается успешно, проверьте `flow.hasViewConfiguration`. Значение `false` означает, что у SDK нет макета для отображения. Для [кастомного пейвола](android-implement-paywalls-manually) предоставьте UI в своём приложении.
+
+Если [`AdaptyUI.getFlowConfiguration`](android-get-pb-paywalls#fetch-the-view-configuration) возвращает `AdaptyResult.Error`, найдите [код ошибки](android-sdk-error-handling) и устраните её перед повторной попыткой.
+
+После успешного выполнения запроса передайте конфигурацию в [`AdaptyFlowScreen` в Jetpack Compose](android-present-paywalls). Для Android Views добавьте view, возвращённый методом `AdaptyUI.getFlowView`, в ваш макет.
+
+Чтобы диагностировать пустой экран, логируйте ошибку в методе `onError` вашего `AdaptyFlowEventListener`. Обработчик по умолчанию ничего не делает. Для [`JS_EXCEPTION`](android-sdk-error-handling#flow-rendering-errors) отправьте сообщение об ошибке и шаги для воспроизведения в [Поддержку Adapty](mailto:support@adapty.io).
+
+## Кнопка покупки не реагирует \{#a-purchase-button-does-nothing\}
+
+Если действие **Purchase** должно открывать Google Play, SDK игнорирует нажатия до тех пор, пока не получит данные о продукте. Если цены не отображаются или кнопка по-прежнему не реагирует, вызовите `Adapty.getPaywallProducts(flow)` и проверьте `vendorProductId` каждого продукта. Для подписок также проверьте `subscriptionDetails?.basePlanId`.
+
+- Если список [`products`](android-present-paywalls) содержит хотя бы один продукт из флоу, SDK может пропустить запрос к стору. Включите все продукты из флоу в список или передайте `null`, чтобы SDK загрузил их самостоятельно.
+- Если SDK не может загрузить продукты, проверьте свойство `adaptyErrorCode` объекта `AdaptyError` в [колбэке `onLoadingProductsFailure`](android-handling-events#product-loading-errors). Обработчик по умолчанию возвращает `false`.
+  - При `BILLING_NETWORK_ERROR` верните `true` для повторной попытки. Если она тоже не удалась — верните `false`.
+  - При `NO_PRODUCT_IDS_FOUND` верните `false` и сравните идентификаторы продуктов в Adapty и Google Play Console.
+- Для подписки [активируйте базовый план](android-products#create-a-base-plan) в Google Play Console. Для разовой покупки активируйте [обратно совместимую опцию покупки](android-products#backwards-compatible-purchase-option-for-one-time-products).
+
+В дашборде Adapty перейдите в **Products** и выберите недостающий продукт.
+
+1. Если вкладка **Google Play** отсутствует, нажмите **Add store** (**+**, если другой стор уже подключён). Выберите **Google Play**, затем **Connect existing product**.
+2. Сравните [**Product ID**](create-product#create-product-and-connect-existing-store-products) на вкладке **Google Play** с ID в Google Play Console. Для подписки также сравните **Base plan ID**. Если ID отличаются, [переподключите продукт](edit-product) с ID из Google Play Console.
+
+Если кнопка перестаёт реагировать после попытки покупки, SDK может всё ещё ждать ответа от вашего приложения. В [Observer mode](android-present-paywall-builder-paywalls-in-observer-mode#implementation) вызывайте `onFinishPurchase()` после успешной покупки, ошибки или отмены. Если вы переопределяете [`onAwaitingPurchaseParams`](android-handling-events#upgrade-subscription), всегда вызывайте `onPurchaseParamsReceived`.

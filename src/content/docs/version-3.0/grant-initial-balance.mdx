@@ -18,7 +18,11 @@ You can still give new users a starting balance: a welcome bonus, a free trial a
 
     Granting to an anonymous profile is the most common mistake here. Anonymous profiles are tied to one app installation, so the user loses the credits when they reinstall your app or open it on another device. See [Balances, profiles, and devices](virtual-currency-balance#balances-profiles-and-devices) for the full picture.
 
-2. **Grant the credits**: Call [Create virtual currency transaction](api-adapty/operations/createVirtualCurrencyTransaction) with a positive `amount`. This example grants 500 tokens:
+2. **Prepare the grant**. In your database, look up the initial grant for this customer user ID and currency. If the grant succeeded, skip the request. If the grant is pending, [find out whether the user received the credits](#grant-it-exactly-once) before you retry.
+
+    For a new grant, generate a UUID v4 for the optional `Idempotency-Key` header. Before you call [Create virtual currency transaction](api-adapty/operations/createVirtualCurrencyTransaction), create a pending record with the customer user ID, key, request body, and request time. To prevent two sign-ins from triggering the same grant, make the combination of customer user ID and initial grant unique in your database.
+
+    To credit the user’s balance, send a positive `amount`. The example grants 500 tokens. Replace the example API key, customer user ID, UUID, and currency code with your own values.
 
     ```bash title="Grant an initial balance"
     curl -X POST https://api.adapty.io/api/v2/server-side-api/vc/transactions/ \
@@ -33,7 +37,7 @@ You can still give new users a starting balance: a welcome bonus, a free trial a
           }'
     ```
 
-    The response returns the created transaction and the new balance:
+    HTTP 201 returns the transaction and the balance after the grant.
 
     ```json title="Response"
     {
@@ -60,16 +64,17 @@ You can still give new users a starting balance: a welcome bonus, a free trial a
 
     The `operation` and `feature` fields are optional. With `operation: reward` and `feature: welcome`, the grant is easy to recognize in the [transaction history](api-adapty/operations/listVirtualCurrencyTransactions) and to separate from purchase credits. See [Label transactions](virtual-currencies#label-transactions).
 
-3. **Record the grant in your database**: Store the fact that this user received their initial balance, so a repeated sign-in or a retried job doesn't grant it twice. The next section explains why this record is necessary.
+3. **Record the result**. After HTTP 201, save the `transaction_id` from the response in the pending record and mark the grant complete. On later sign-ins, skip completed grants.
 
 ## Grant it exactly once
 
-Your own database is the source of truth for whether a user has received their initial balance. Two approaches that look sufficient are not:
+A balance of 0 can mean the user spent the entire grant. [List virtual currency balances](api-adapty/operations/listVirtualCurrencyBalances) can’t tell you whether the user received an initial grant. Keep the grant record even after the user spends the credits.
 
-- **`Idempotency-Key` protects one call, not one user**: Retrying a request with the same key returns the original result instead of granting again, so a single call is safe to retry after a timeout. Adapty remembers each key for up to an hour, per profile. After that, the same key grants again, so the header can't tell you months later whether a user already got their initial balance. Generate a fresh key for each new grant.
-- **Reading the balance first proves nothing**: A balance of 0 means either that the user was never granted credits, or that they were granted and spent them all. [List virtual currency balances](api-adapty/operations/listVirtualCurrencyBalances) can't tell the two apart.
+After a timeout or [HTTP 409 `idempotency_in_flight`](ss-409#idempotency_in_flight), the user may already have the credits. A new key or an expired key can grant them twice. Adapty saves a successful result for up to an hour per app, profile, and key.
 
-So check your own record before you call the API, and write the record after a successful response.
+1. If the first request had no `Idempotency-Key`, skip to step 3. For HTTP 409, wait the number of seconds in the `Retry-After` response header.
+2. If an hour has passed since the first request, skip to step 3. Otherwise, retry with the original key, profile, and request body. If you get HTTP 201, record the `transaction_id`, mark the grant complete, and stop. If Adapty returns the saved result, the balance doesn’t change again.
+3. If you skipped the retry or still have no result, stop retries. In the profile’s [transaction history](api-adapty/operations/listVirtualCurrencyTransactions), compare the time, currency, amount, and any labels with the original grant request. If you can identify the grant, save its `transaction_id` and mark it complete. If you’re unsure, contact Adapty support and wait for instructions.
 
 ## Give existing users a starting balance {#backfill-existing-users}
 

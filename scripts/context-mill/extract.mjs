@@ -4,6 +4,7 @@
 // Usage:
 //   node scripts/context-mill/extract.mjs extract   # rebuild docs-map.jsonl + re-render rosters
 //   node scripts/context-mill/extract.mjs extract --map-only   # rebuild docs-map.jsonl only
+//   node scripts/context-mill/extract.mjs extract --zones=a,b  # rebuild the map, re-render only those briefs
 //   node scripts/context-mill/extract.mjs status    # list new/stale/deleted enrichment
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -186,7 +187,17 @@ function briefPath(zoneId) {
   return path.join(ZONES_DIR, `${zoneId}.md`);
 }
 
-async function extract({ mapOnly = false } = {}) {
+async function extract({ mapOnly = false, onlyZones = null } = {}) {
+  // Validate the whole selection before rebuilding the map or touching any brief.
+  const zonesData = mapOnly ? null : await loadZoneLayer();
+  if (onlyZones) {
+    const unknown = onlyZones.filter(id => !zonesData?.zones.has(id));
+    if (unknown.length) {
+      console.error(`✗ --zones: unknown zone id(s): ${unknown.join(', ')}`);
+      process.exitCode = 1;
+      return;
+    }
+  }
   const membership = await buildSidebarMembership();
   const records = [];
   for await (const filePath of walkMdx(DOCS_BASE)) {
@@ -206,7 +217,7 @@ async function extract({ mapOnly = false } = {}) {
   // Each article's `ui`: the dashboard pages, controls and screenshots it covers, with lines.
   let dashboard = null;
   try {
-    dashboard = loadDashboard(DASHBOARD_DIR, await loadZoneLayer());
+    dashboard = loadDashboard(DASHBOARD_DIR, mapOnly ? await loadZoneLayer() : zonesData);
     if (dashboard) for (const r of records) if (r.kind === 'article') { const ui = uiField(dashboard, r.id); if (ui) r.ui = ui; }
   } catch (err) { console.warn(`⚠ dashboard map: ${err.message}`); dashboard = null; }
   await fs.mkdir(MILL_DIR, { recursive: true });
@@ -219,7 +230,6 @@ async function extract({ mapOnly = false } = {}) {
   // needs the map to search it must not leave unrelated diffs in zones/*.md.
   if (mapOnly) return;
 
-  const zonesData = await loadZoneLayer();
   if (!zonesData) {
     console.log('zones.json not present — skipping roster rendering');
     return;
@@ -227,6 +237,7 @@ async function extract({ mapOnly = false } = {}) {
   let rendered = 0;
   let failed = 0;
   for (const [zoneId, zone] of zonesData.zones) {
+    if (onlyZones && !onlyZones.includes(zoneId)) continue;
     let brief;
     try { brief = await fs.readFile(briefPath(zoneId), 'utf-8'); }
     catch { console.warn(`⚠ ${zoneId}: no brief at ${path.relative(ROOT, briefPath(zoneId))}`); continue; }
@@ -241,7 +252,7 @@ async function extract({ mapOnly = false } = {}) {
       failed++;
     }
   }
-  console.log(`rosters: ${rendered} brief(s) updated of ${zonesData.zones.size}${failed ? ` · ${failed} failed` : ''}`);
+  console.log(`rosters: ${rendered} brief(s) updated of ${onlyZones ? onlyZones.length : zonesData.zones.size}${failed ? ` · ${failed} failed` : ''}`);
   if (dashboard) console.log(`dashboard map: \`ui\` on ${records.filter(r => r.ui).length} articles, a dashboard block in each brief's Surfaces`);
 }
 
@@ -812,7 +823,19 @@ async function newRollout(slug) {
 }
 
 const cmd = process.argv[2] || 'extract';
-if (cmd === 'extract') await extract({ mapOnly: process.argv.slice(3).includes('--map-only') });
+if (cmd === 'extract') {
+  const args = process.argv.slice(3);
+  const onlyZones = args[0]?.startsWith('--zones=')
+    ? args[0].slice('--zones='.length).split(',').map(id => id.trim())
+    : null;
+  if (args.length === 0) await extract();
+  else if (args.length === 1 && args[0] === '--map-only') await extract({ mapOnly: true });
+  else if (args.length === 1 && onlyZones?.every(Boolean)) await extract({ onlyZones });
+  else {
+    console.error('Usage: extract [--map-only | --zones=<id,…>]');
+    process.exitCode = 1;
+  }
+}
 else if (cmd === 'status') await status();
 else if (cmd === 'reviewed') await reviewed(process.argv[3]);
 else if (cmd === 'unreviewed') await unreviewed(process.argv[3]);

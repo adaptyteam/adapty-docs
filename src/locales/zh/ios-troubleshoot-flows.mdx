@@ -1,0 +1,54 @@
+---
+title: "iOS SDK 中的流程问题排查"
+description: "诊断 Adapty iOS SDK 中的流程请求、SwiftUI 和 UIKit 错误以及缺失的 App Store 产品。"
+metadataTitle: "流程问题排查 | iOS SDK | Adapty 文档"
+---
+
+当你的 iOS 应用显示了错误的流程或没有显示流程时，请检查 `Adapty.getFlow` 的返回结果。如果 SDK 已返回预期的流程，请参阅如何诊断[显示错误](#a-flow-doesnt-render)或[缺失产品](#products-dont-load)。
+
+## 流程加载失败 \{#a-flow-doesnt-load\}
+
+如果 [`Adapty.getFlow`](get-pb-paywalls#fetch-flowpaywall) 报错，请查阅[错误码](ios-sdk-error-handling)。若错误为 `notActivated`，请等待 Adapty 初始化完成后再请求流程。
+
+如果出现版位错误或流程异常，请检查版位 ID、发布状态及目标受众配置。
+
+1. 在 **Placements** > **Flows** 中，复制 **Placement ID** 列中的值。在你的应用里，将该值原样传入 `placementId`。此 ID 区分大小写。
+2. 在[流程列表](filter-flows)中，查看你的流程的[状态](builder-save-publish#flow-status)。**Draft** 状态的流程无法分配到版位。若状态为 **Unpublished changes**，用户看到的仍是上一个已发布的版本。
+
+   要测试对线上流程的修改，请[发布一个副本](builder-save-publish#save-a-flow-as-a-draft)，并将其分配到仅由你的测试构建请求的版位。当所有修改准备好面向用户时，再[发布原始版本](builder-save-publish#publish-a-flow)。
+3. 若要测试特定的目标受众，请调用 `getFlow`。[`getFlowForDefaultAudience`](get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) 方法会跳过目标受众定向。在版位中，确认优先级最高的目标受众对应你的用户画像会接收到哪个流程。若要与团队一起测试新流程，请[将其分配给测试目标受众](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch)。
+
+如果版位正在运行 A/B 测试，`flow.variationId` 将标识您用户画像所属的实验变体。[跨版位 A/B 测试](ab-test-types#crossplacement-ab-test-limitations)的分配优先级高于目标受众的变更。如需测试其他流程，请在该测试范围之外请求一个版位。
+
+如果仍然显示旧版本，请确保设备已联网。再次调用 `Adapty.getFlow`，并将 [`fetchPolicy`](get-pb-paywalls#fetch-flowpaywall) 设置为 `.reloadRevalidatingCacheData`（默认值）。SDK 通常会从服务器请求最新版本，若请求失败，SDK 可返回缓存副本。如需展示结果，请根据返回的流程创建新视图。
+
+## 流程无法渲染 \{#a-flow-doesnt-render\}
+
+在请求视图配置之前，请先检查 `flow.hasViewConfiguration`。若该值为 `false`，说明 SDK 没有可用的布局。对于[自定义付费墙](ios-implement-paywalls-manually)，请在应用中自行提供 UI。
+
+<IosFlowsRequireIos16 />
+
+当 [`AdaptyUI.getFlowConfiguration`](get-pb-paywalls#fetch-the-view-configuration) 抛出 `adaptyUINotActivated` 错误时，请在 Adapty 完成激活后再[激活 AdaptyUI](sdk-installation-ios#activate-adaptyui-module-of-adapty-sdk)。两个调用都成功后，再请求视图配置。
+
+获取配置后，在 UI 框架中展示流程。
+
+- 在 [SwiftUI](ios-present-paywalls#present-flows-and-paywalls-in-swiftui) 中，将 `.flow` 修饰符的 `isPresented` 绑定设为 `true`，或直接将 `AdaptyFlowView` 添加到视图层级中。
+- 在 [UIKit](ios-present-paywalls#present-flows-and-paywalls-in-uikit) 中，在当前可见的视图控制器上调用 `present`，并传入 `AdaptyUI.flowController` 返回的控制器。
+
+要诊断空白视图，请在 [SwiftUI](ios-handling-events#handling-events-in-swiftui) 或 [UIKit](ios-handling-events#flow-errors-and-product-loading-errors) 的 `didReceiveError` 中记录错误。错误码 `4105` 表示流程的 JavaScript 抛出了异常。如果视图保持空白且回调从未触发，请在设备日志中搜索 `event_didReceiveError`。如果能复现该错误，请将错误信息和复现步骤发送至 [Adapty Support](mailto:support@adapty.io)。
+
+## 产品无法加载 \{#products-dont-load\}
+
+如果产品请求失败，请检查你在 SwiftUI 的 [`didFailLoadingProducts` 回调](ios-handling-events#handling-events-in-swiftui)或 UIKit 的 [`flowController(_:didFailLoadingProductsWith:)` 代理方法](ios-handling-events#flow-errors-and-product-loading-errors)中收到的 `AdaptyError` 属性。
+
+- 如果 `originalError` 属性中的底层错误表示网络超时，返回 `true` 进行重试。若要将请求限制为只重试一次，则在下次尝试失败时返回 `false`。
+- 如果 `adaptyErrorCode` 属性的值为 `.noProductIDsFound`（错误码 `1000`），返回 `false`，并在 App Store Connect 中确认产品 ID 及其可用性。
+
+如果 App Store 只返回了部分产品，请在 `didPartiallyLoadProducts` 中查找缺失的产品 ID。如果未收到该回调，请在 SDK 日志中搜索 `event_didPartiallyLoadProducts`。
+
+在 Adapty 看板中，前往 **Products** 并选择缺少的产品。
+
+1. 如果 **App Store** 标签页不存在，点击 **Add store**（若已连接其他商店则点击 **+**）。选择 **App Store**，然后选择 **Connect existing product**。
+2. 将 **App Store** 标签页上的 [**Product ID**](create-product#create-product-and-connect-existing-store-products) 与 App Store Connect 中的 ID 进行比较。如果两者不一致，请用 App Store Connect 中的 ID [重新连接该产品](edit-product)。
+
+如果 ID 相同，请[在 App Store Connect 中验证产品的可用性、定价和协议](InvalidProductIdentifiers)。

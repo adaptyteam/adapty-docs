@@ -1,0 +1,53 @@
+---
+title: "Khắc phục sự cố flow trong iOS SDK"
+description: "Chẩn đoán các yêu cầu flow, lỗi SwiftUI và UIKit, cũng như các sản phẩm App Store bị thiếu trong Adapty iOS SDK."
+metadataTitle: "Khắc phục sự cố flow | iOS SDK | Tài liệu Adapty"
+---
+
+Khi ứng dụng iOS của bạn hiển thị sai flow hoặc không hiển thị flow nào, hãy kiểm tra kết quả của `Adapty.getFlow`. Nếu SDK đã trả về đúng flow, xem cách chẩn đoán [lỗi hiển thị](#a-flow-doesnt-render) hoặc [sản phẩm bị thiếu](#products-dont-load).
+
+## Flow không tải được \{#a-flow-doesnt-load\}
+
+Nếu [`Adapty.getFlow`](get-pb-paywalls#fetch-flowpaywall) thất bại, hãy tra cứu [mã lỗi](ios-sdk-error-handling). Với lỗi `notActivated`, hãy đợi Adapty khởi động xong trước khi yêu cầu flow.
+
+Nếu gặp lỗi placement hoặc flow không như mong đợi, hãy kiểm tra lại ID placement, trạng thái xuất bản và đối tượng.
+
+1. Trong **Placements** > **Flows**, sao chép giá trị từ cột **Placement ID**. Trong ứng dụng của bạn, truyền chính xác giá trị đó làm `placementId`. ID này phân biệt chữ hoa và chữ thường.
+2. Trong [danh sách Flows](filter-flows), kiểm tra [trạng thái](builder-save-publish#flow-status) của flow. Bạn không thể gán **Draft** vào một placement. Nếu trạng thái là **Unpublished changes**, người dùng vẫn thấy phiên bản đã xuất bản lần trước.
+
+   3. Để test một đối tượng cụ thể, hãy gọi `getFlow`. Phương thức [`getFlowForDefaultAudience`](get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) bỏ qua việc nhắm mục tiêu theo đối tượng. Trong placement, hãy kiểm tra xem đối tượng có mức độ ưu tiên cao nhất cho hồ sơ người dùng của bạn nhận được flow nào. Để thử một flow mới với nhóm của bạn, hãy [gán nó cho một đối tượng thử nghiệm](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch).
+
+Nếu placement đang chạy A/B test, `flow.variationId` xác định biến thể của hồ sơ người dùng. Lần gán [A/B test liên placement](ab-test-types#crossplacement-ab-test-limitations) sẽ được ưu tiên hơn các thay đổi về đối tượng. Để kiểm tra một flow khác, hãy yêu cầu một placement nằm ngoài A/B test đó.
+
+Nếu bạn vẫn thấy phiên bản cũ hơn, hãy đảm bảo thiết bị đang kết nối mạng. Gọi lại `Adapty.getFlow` với [`fetchPolicy`](get-pb-paywalls#fetch-flowpaywall) được đặt thành `.reloadRevalidatingCacheData` (mặc định). SDK thường yêu cầu phiên bản mới nhất từ máy chủ. Nếu yêu cầu thất bại, SDK có thể trả về bản sao đã được lưu trong cache. Để hiển thị kết quả, hãy tạo một view mới từ flow được trả về.
+
+## Flow không hiển thị \{#a-flow-doesnt-render\}
+
+Trước khi yêu cầu cấu hình giao diện, hãy kiểm tra `flow.hasViewConfiguration`. Giá trị `false` có nghĩa là SDK không có layout nào để hiển thị. Với [paywall tùy chỉnh](ios-implement-paywalls-manually), hãy cung cấp UI trong ứng dụng của bạn.
+
+<IosFlowsRequireIos16 />
+
+Khi [`AdaptyUI.getFlowConfiguration`](get-pb-paywalls#fetch-the-view-configuration) trả về lỗi `adaptyUINotActivated`, hãy [kích hoạt AdaptyUI](sdk-installation-ios#activate-adaptyui-module-of-adapty-sdk) sau khi Adapty hoàn tất kích hoạt. Yêu cầu cấu hình sau khi cả hai lệnh gọi đều thành công.
+
+Sau khi có configuration, hãy hiển thị flow trong UI framework của bạn.
+
+- Trong [SwiftUI](ios-present-paywalls#present-flows-and-paywalls-in-swiftui), đặt binding `isPresented` của modifier `.flow` thành `true`, hoặc thêm `AdaptyFlowView` trực tiếp vào view hierarchy.
+- Trong [UIKit](ios-present-paywalls#present-flows-and-paywalls-in-uikit), gọi `present` trên view controller đang hiển thị và truyền vào controller mà `AdaptyUI.flowController` trả về.
+
+Để chẩn đoán màn hình trống, hãy ghi log lỗi trong `didReceiveError` ở [SwiftUI](ios-handling-events#handling-events-in-swiftui) hoặc [UIKit](ios-handling-events#flow-errors-and-product-loading-errors). Mã `4105` nghĩa là JavaScript của flow đã ném ra một ngoại lệ. Nếu màn hình vẫn trống và callback không bao giờ chạy, hãy tìm kiếm `event_didReceiveError` trong log thiết bị. Nếu bạn có thể tái hiện lỗi, hãy gửi thông báo lỗi và các bước thực hiện tới [Adapty Support](mailto:support@adapty.io).
+
+## Sản phẩm không tải được \{#products-dont-load\}
+
+Nếu yêu cầu tải sản phẩm thất bại, hãy kiểm tra các thuộc tính của `AdaptyError` mà bạn nhận được trong [callback `didFailLoadingProducts`](ios-handling-events#handling-events-in-swiftui) ở SwiftUI hoặc [phương thức delegate `flowController(_:didFailLoadingProductsWith:)`](ios-handling-events#flow-errors-and-product-loading-errors) ở UIKit.
+
+- Nếu lỗi gốc trong thuộc tính `originalError` cho thấy đây là lỗi network timeout, hãy trả về `true` để thử lại. Để giới hạn chỉ thử lại một lần, hãy trả về `false` nếu lần thử tiếp theo thất bại.
+- Nếu thuộc tính `adaptyErrorCode` có giá trị `.noProductIDsFound` (mã `1000`), hãy trả về `false` và kiểm tra lại ID sản phẩm cũng như tình trạng khả dụng trong App Store Connect.
+
+Nếu App Store chỉ trả về một số sản phẩm, hãy tìm các ID sản phẩm bị thiếu trong `didPartiallyLoadProducts`. Nếu bạn không nhận được callback, hãy tìm kiếm trong log của SDK theo từ khóa `event_didPartiallyLoadProducts`.
+
+Trong Adapty Dashboard, vào **Products** và chọn sản phẩm bị thiếu.
+
+1. Nếu tab **App Store** bị thiếu, nhấn **Add store** (**+** nếu đã có cửa hàng khác được kết nối). Chọn **App Store**, rồi chọn **Connect existing product**.
+2. So sánh [**Product ID**](create-product#create-product-and-connect-existing-store-products) trên tab **App Store** với ID trong App Store Connect. Nếu hai ID khác nhau, hãy [kết nối lại sản phẩm](edit-product) bằng ID từ App Store Connect.
+
+Nếu các ID giống nhau, hãy [xác minh tính khả dụng, giá cả và thỏa thuận của sản phẩm trong App Store Connect](InvalidProductIdentifiers).

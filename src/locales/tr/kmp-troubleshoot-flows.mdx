@@ -1,0 +1,53 @@
+---
+title: "Kotlin Multiplatform SDK'da flow sorunlarını giderme"
+description: "Adapty Kotlin Multiplatform SDK'da flow isteklerini, modal ve gömülü Compose görünümlerini ve eksik mağaza ürünlerini düzeltin."
+metadataTitle: "Flow sorunlarını giderme | Kotlin Multiplatform SDK | Adapty Dokümanları"
+---
+
+Kotlin Multiplatform uygulamanız yanlış bir flow gösteriyorsa veya hiç flow göstermiyorsa `Adapty.getFlow` sonucunu inceleyin. SDK beklenen flow'u döndürdüyse [görüntüleme hatalarını](#a-flow-doesnt-render) veya [eksik ürünleri](#products-dont-load) nasıl teşhis edeceğinize bakın.
+
+## Bir flow yüklenmiyor \{#a-flow-doesnt-load\}
+
+[`Adapty.getFlow`](kmp-get-pb-paywalls#fetch-flowpaywall) başarısız olursa [hata koduna](kmp-handle-errors) bakın. Aktivasyon hatası alıyorsanız, flow'u istemeden önce Adapty'nin aktivasyonu tamamlamasını bekleyin.
+
+Placement hatası veya beklenmedik bir flow durumunda placement ID'sini, yayın durumunu ve kitleyi doğrulayın.
+
+1. **Placements** > **Flows** bölümünde, **Placement ID** sütunundaki değeri kopyalayın. Uygulamanızda bu değeri `placementId` olarak aynen geçirin. ID büyük/küçük harf duyarlıdır.
+2. [Flow listesinde](filter-flows), flow'unuzun [durumunu](builder-save-publish#flow-status) kontrol edin. **Draft** durumundaki bir flow'u placement'a atayamazsınız. Durum **Unpublished changes** ise kullanıcılar en son yayımlanan sürümü görmeye devam eder.
+
+   Canlı bir flow üzerindeki düzenlemeleri test etmek için [bir kopyasını yayımlayın](builder-save-publish#save-a-flow-as-a-draft) ve yalnızca test build'inizin istediği bir placement'a atayın. Tüm düzenlemeler kullanıcılara hazır olduğunda [orijinali yayımlayın](builder-save-publish#publish-a-flow).
+3. Belirli bir kitleyi test etmek için `getFlow` çağrısı yapın. [`getFlowForDefaultAudience`](kmp-get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) yöntemi kitle hedeflemesini atlar. Placement içinde, profiliniz için en yüksek öncelikli kitlenin hangi flow'u aldığını doğrulayın. Yeni bir flow'u ekibinizle denemek için [bunu bir test kitlesine atayın](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch).
+
+Eğer placement bir A/B testi çalıştırıyorsa, `flow.variationId` profilinizin varyantını belirtir. [Çapraz placement A/B testi](ab-test-types#crossplacement-ab-test-limitations) ataması, kitle değişikliklerinden önce gelir. Farklı bir flow test etmek için o testin dışındaki bir placement'tan istekte bulunun.
+
+Hâlâ eski bir sürüm görüyorsanız cihazın çevrimiçi olduğundan emin olun. `Adapty.getFlow` fonksiyonunu [`fetchPolicy`](kmp-get-pb-paywalls#fetch-flowpaywall) parametresi `AdaptyPaywallFetchPolicy.Default` olarak ayarlanmış şekilde yeniden çağırın. SDK normalde sunucudan en güncel sürümü ister. İstek başarısız olursa SDK, önbellekteki kopyayı döndürebilir. Sonucu görüntülemek için döndürülen flow'dan yeni bir görünüm oluşturun.
+
+## Flow render edilmiyor \{#a-flow-doesnt-render\}
+
+`Adapty.getFlow` başarılı olduğunda, `flow.hasViewConfiguration` değerini inceleyin (SDK 4.1 ve sonrası). `false` değeri, SDK'nın görüntüleyecek bir düzeni olmadığı anlamına gelir. [Özel paywall](kmp-implement-paywalls-manually) için kullanıcı arayüzünü uygulamanızda sağlayın.
+
+AdaptyUI etkin değilse, Adapty'yi etkinleştirmeden önce [yapılandırma builder'ı](sdk-installation-kotlin-multiplatform) üzerinde `withActivateUI(true)` çağrısı yapın.
+
+<KmpFlowsRequireIos16 />
+
+- [Modal flow](kmp-present-paywalls) için, `AdaptyUI.createFlowView` ve `view.present()` hatalarını ayrı ayrı yönetin. Varsayılan [`flowViewDidReceiveError`](kmp-handling-events#rendering-and-runtime-errors) işleyicisi görünümü kapatır. İşleyiciyi geçersiz kılarsanız, ekranı boş bırakan veya gezinmeyi engelleyen hatalar için görünümü kapatın. Görünümü kapatmak için, gözlemcinin `mainUiScope`'unda bir coroutine içinde `view.dismiss()` çağırın.
+- [Gömülü Compose görünümü](kmp-present-paywalls#embed-in-a-compose-layout) için yükleme hatalarını `onDidReceiveError` içinde yönetin. `AdaptyUIFlowPlatformView`'ı kaldırmak ve kendi içeriğinizi göstermek için Compose state'ini güncelleyin.
+- [Compose olmadan native görünüm](kmp-present-paywalls#without-compose-multiplatform) için yükleme hatalarını `flowViewDidReceiveError` içinde yönetin. Görünümü layout'tan kaldırın, [`dispose()`](kmp-present-paywalls#dispose-the-view) çağırın ve kendi içeriğinizi gösterin.
+
+iOS ve Android'de, gömülü görünümler SDK 4.4'ten itibaren yükleme hatalarını raporlar. Daha eski sürümlerde, görünüm hata işleyicinizi çağırmadan boş kalabilir. Bu durumda, hatayı bulmak için cihaz günlüklerini kontrol edin.
+
+## Ürünler yüklenmiyor \{#products-dont-load\}
+
+Flow fiyatlar olmadan açılıyorsa, `AdaptyUIFlowsEventsObserver` üzerindeki [`flowViewDidFailLoadingProducts`](kmp-handling-events#product-loading-errors) içinde hatayı kaydedin. Gömülü bir Compose view da hatayı `onDidFailLoadingProducts` içinde işleyebilir.
+
+Mağaza, hata olmadan yalnızca bazı ürünleri döndürebilir. Adapty Kontrol Paneli'nde **Products** bölümüne gidin ve eksik her ürünü seçin.
+
+1. Mağaza sekmesi eksikse **Add store**'a tıklayın (başka bir mağaza bağlıysa **+**). Mağazayı seçin, ardından **Connect existing product**'ı seçin.
+2. Mağaza sekmesindeki [**Product ID**](create-product#create-product-and-connect-existing-store-products)'yi App Store Connect veya Google Play Console'daki ID ile karşılaştırın. Google Play aboneliği için **Base plan ID**'yi de karşılaştırın. ID'ler farklıysa ürünü mağazadaki ID'lerle [yeniden bağlayın](edit-product).
+
+ID'ler doğruysa ürünün mağazada mevcut olup olmadığını kontrol edin.
+
+- App Store Connect'te [kullanılabilirliği, fiyatlandırmayı ve sözleşmeleri doğrulayın](InvalidProductIdentifiers-kmp).
+- Google Play Console'da, bir abonelik için [temel planı etkinleştirin](android-products#create-a-base-plan). Tek seferlik bir ürün için [geriye dönük uyumlu satın alma seçeneğini](android-products#backwards-compatible-purchase-option-for-one-time-products) etkinleştirin.
+
+Android'de SDK, başarısız bir ürün isteğini en fazla üç kez yeniden deneyebilir. Mağaza kurulumunu düzelttikten sonra ürünler hâlâ eksikse, flow'u yeniden çekin ve yeni bir view oluşturun.
