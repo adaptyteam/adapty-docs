@@ -45,12 +45,11 @@ override fun flowViewDidDisappear(view: AdaptyUIFlowView) {
 ```
 
 :::note
-- Sur iOS, `flowViewDidAppear` est également invoqué lorsqu'un utilisateur appuie sur le [bouton de paywall web](web-paywall#add-the-button-to-a-flow) dans un flow, et qu'un paywall web s'ouvre dans un navigateur intégré.
-- Sur iOS, `flowViewDidDisappear` est également invoqué lorsqu'un [paywall web](web-paywall#add-the-button-to-a-flow) ouvert depuis un flow dans un navigateur intégré disparaît de l'écran.
+Sur iOS, le navigateur intégré peut recouvrir un flow présenté avec `view.present()`, par exemple pour afficher un [web paywall](web-paywall#add-the-button-to-a-flow). Le SDK peut appeler `flowViewDidDisappear` lorsque le navigateur s'ouvre et `flowViewDidAppear` lorsque l'utilisateur revient au flow. Le flow reste ouvert sous le navigateur.
 :::
 
 <Details>
-<summary>Exemples d'événements (Cliquez pour développer)</summary>
+<summary>Exemples d'événements (cliquez pour développer)</summary>
 
 ```javascript
 // Flow appeared
@@ -381,7 +380,7 @@ override fun flowViewDidFinishWebPaymentNavigation(
 
 #### Erreurs de chargement des produits \{#product-loading-errors\}
 
-Si vous ne transmettez pas les produits lors de l'initialisation, AdaptyUI récupèrera lui-même les objets nécessaires depuis le serveur. Si cette opération échoue, AdaptyUI signalera l'erreur en appelant cette méthode :
+Si le SDK ne parvient pas à charger les produits d'un flow, `flowViewDidFailLoadingProducts` reçoit l'erreur. Pour diagnostiquer le problème, consultez [Les produits ne se chargent pas](kmp-troubleshoot-flows#products-dont-load).
 
 ```kotlin showLineNumbers title="Kotlin"
 override fun flowViewDidFailLoadingProducts(view: AdaptyUIFlowView, error: AdaptyError) {
@@ -391,7 +390,7 @@ override fun flowViewDidFailLoadingProducts(view: AdaptyUIFlowView, error: Adapt
 ```
 
 <Details>
-<summary>Exemple d'événement (Cliquez pour développer)</summary>
+<summary>Exemple d'événement (Cliquer pour développer)</summary>
 
 ```javascript
 {
@@ -408,7 +407,9 @@ override fun flowViewDidFailLoadingProducts(view: AdaptyUIFlowView, error: Adapt
 
 #### Erreurs de rendu et d'exécution \{#rendering-and-runtime-errors\}
 
-Si une erreur survient lors du rendu de l'interface, ou si une autre erreur d'exécution non liée à un achat se produit, elle sera signalée par cette méthode. Par défaut, le flow est fermé en cas d'erreur — surchargez la méthode pour le maintenir ouvert ou ajouter votre propre gestion :
+Le SDK signale les [erreurs de rendu et d'exécution](kmp-troubleshoot-flows#a-flow-doesnt-render) dans `flowViewDidReceiveError`. Les échecs d'achat sont signalés séparément dans `flowViewDidFailPurchase`.
+
+Le gestionnaire par défaut ferme le flow que vous avez présenté avec `view.present()`. Si vous surchargez `flowViewDidReceiveError`, c'est vous qui décidez du moment où fermer le flow.
 
 ```kotlin showLineNumbers title="Kotlin"
 override fun flowViewDidReceiveError(view: AdaptyUIFlowView, error: AdaptyError) {
@@ -434,9 +435,13 @@ override fun flowViewDidReceiveError(view: AdaptyUIFlowView, error: AdaptyError)
 ```
 </Details>
 
-Par exemple, lorsque le script du flow lève une exception, l'erreur a le code `AdaptyErrorCode.JS_EXCEPTION`. Sur iOS à partir du SDK 4.4 et sur Android à partir du SDK 4.6, une vue de flow intégrée signale également une erreur ici lorsqu'elle ne peut pas afficher son flow. Cela se produit lorsque le flow échoue à se charger, ou lorsque l'appareil utilise iOS 15, qui n'est pas pris en charge par les flows.
+Si le script du flow lève une exception après l'affichage du flow, la méthode `flowViewDidReceiveError` reçoit une erreur avec le code `AdaptyErrorCode.JS_EXCEPTION`. Ce code n'indique pas si l'action suivante fonctionne encore.
 
-#### Événements analytiques \{#analytics-events\}
+Pour tester un flow modal, surchargez `flowViewDidReceiveError` dans un build de test et ignorez l'appel à `view.dismiss()` pour cette erreur. Reproduisez l'erreur et essayez l'action requise suivante. Par exemple, appuyez sur le bouton qui devrait ouvrir l'écran suivant. Si l'action fonctionne, vous pouvez laisser le flow ouvert. Si elle échoue, conservez le comportement de fermeture par défaut dans votre build de production.
+
+Si [une vue intégrée ne parvient pas à charger le flow](kmp-troubleshoot-flows#a-flow-doesnt-render), supprimez la vue et affichez votre propre contenu. Avec Compose, gérez l'erreur de chargement dans `onDidReceiveError`. Sans Compose, gérez-la dans `flowViewDidReceiveError`.
+
+#### Événements analytics \{#analytics-events\}
 
 ```kotlin showLineNumbers title="Kotlin"
 override fun flowViewDidReceiveAnalyticEvent(
@@ -447,17 +452,17 @@ override fun flowViewDidReceiveAnalyticEvent(
 }
 ```
 
-Kotlin Multiplatform vous transmet les paramètres d'événement sous forme de chaîne JSON brute, donc décodez `paramsJsonString` avant de lire quoi que ce soit.
+Kotlin Multiplatform vous transmet les paramètres d'événement sous forme de chaîne JSON brute ; décodez `paramsJsonString` avant d'en lire le contenu.
 
 <FlowAnalyticsEventNames />
 
-Un flow rapporte également les valeurs saisies et sélectionnées par les utilisateurs. Consultez [Traiter les données des flows](kmp-flow-input) pour les lire.
+Un flow rapporte également les valeurs que les utilisateurs saisissent et sélectionnent. Consultez [Traiter les données des flows](kmp-flow-input) pour les lire.
 
 #### Événements d'affichage d'écran \{#screen-view-events\}
 
 <FlowScreenShowedParams />
 
-Pour transmettre les affichages d'écran à votre outil d'analyse produit, suivez [Suivre les affichages d'écran des flows](kmp-flow-screen-views).
+Pour transmettre les affichages d'écran à vos outils d'analyse produit, suivez [Suivre les affichages d'écran des flows](kmp-flow-screen-views).
 
 #### Événements de demande de permission \{#permission-request-events\}
 

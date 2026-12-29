@@ -45,8 +45,7 @@ override fun flowViewDidDisappear(view: AdaptyUIFlowView) {
 ```
 
 :::note
-- На iOS `flowViewDidAppear` также вызывается, когда пользователь нажимает [кнопку веб-пейвола](web-paywall#add-the-button-to-a-flow) внутри флоу и веб-пейвол открывается во встроенном браузере.
-- На iOS `flowViewDidDisappear` также вызывается, когда [веб-пейвол](web-paywall#add-the-button-to-a-flow), открытый из флоу во встроенном браузере, исчезает с экрана.
+На iOS встроенный браузер может перекрыть флоу, который вы открыли с помощью `view.present()`, например чтобы показать [веб-пейвол](web-paywall#add-the-button-to-a-flow). SDK может вызвать `flowViewDidDisappear`, когда браузер открывается, и `flowViewDidAppear`, когда пользователь возвращается к флоу. Флоу остаётся открытым под браузером.
 :::
 
 <Details>
@@ -377,11 +376,11 @@ override fun flowViewDidFinishWebPaymentNavigation(
 ```
 </Details>
 
-### Загрузка данных и рендеринг \{#data-fetching-and-rendering\}
+### Получение данных и рендеринг \{#data-fetching-and-rendering\}
 
 #### Ошибки загрузки продуктов \{#product-loading-errors\}
 
-Если вы не передаёте продукты при инициализации, AdaptyUI самостоятельно получит необходимые объекты с сервера. Если эта операция завершится неудачей, AdaptyUI сообщит об ошибке, вызвав следующий метод:
+Если SDK не может загрузить продукты для флоу, `flowViewDidFailLoadingProducts` получает ошибку. Для диагностики проблемы см. [Продукты не загружаются](kmp-troubleshoot-flows#products-dont-load).
 
 ```kotlin showLineNumbers title="Kotlin"
 override fun flowViewDidFailLoadingProducts(view: AdaptyUIFlowView, error: AdaptyError) {
@@ -406,9 +405,11 @@ override fun flowViewDidFailLoadingProducts(view: AdaptyUIFlowView, error: Adapt
 ```
 </Details>
 
-#### Ошибки рендеринга и ошибки во время выполнения \{#rendering-and-runtime-errors\}
+#### Ошибки рендеринга и выполнения \{#rendering-and-runtime-errors\}
 
-Если в процессе рендеринга интерфейса или во время выполнения возникает ошибка (не связанная с покупкой), она будет передана через этот метод. По умолчанию флоу закрывается при ошибке — переопределите метод, чтобы оставить его открытым или добавить собственную обработку:
+SDK сообщает об [ошибках рендеринга и выполнения](kmp-troubleshoot-flows#a-flow-doesnt-render) через `flowViewDidReceiveError`. Ошибки покупки он сообщает отдельно — через `flowViewDidFailPurchase`.
+
+Обработчик по умолчанию закрывает флоу, открытый с помощью `view.present()`. Если вы переопределяете `flowViewDidReceiveError`, решение о закрытии флоу остаётся за вами.
 
 ```kotlin showLineNumbers title="Kotlin"
 override fun flowViewDidReceiveError(view: AdaptyUIFlowView, error: AdaptyError) {
@@ -434,7 +435,11 @@ override fun flowViewDidReceiveError(view: AdaptyUIFlowView, error: AdaptyError)
 ```
 </Details>
 
-Например, когда скрипт флоу выбрасывает исключение, ошибка имеет код `AdaptyErrorCode.JS_EXCEPTION`. На iOS начиная с SDK 4.4 и на Android начиная с SDK 4.6, встроенный view флоу также сообщает об ошибке здесь, когда не может отобразить флоу. Это происходит, когда флоу не удаётся загрузить или когда устройство работает на iOS 15, которую флоу не поддерживают.
+Если скрипт флоу выбрасывает исключение после появления флоу, метод `flowViewDidReceiveError` получает ошибку с кодом `AdaptyErrorCode.JS_EXCEPTION`. Код ошибки не говорит о том, работает ли следующее действие.
+
+Чтобы протестировать модальный флоу, переопределите `flowViewDidReceiveError` в тестовой сборке и пропустите вызов `view.dismiss()` для этой ошибки. Воспроизведите ошибку и попробуйте выполнить следующее нужное действие. Например, нажмите кнопку, которая должна открыть следующий экран. Если действие работает, флоу можно оставить открытым. Если нет — сохраните поведение по умолчанию (закрытие) в релизной сборке.
+
+Если [встроенный экран не может загрузить флоу](kmp-troubleshoot-flows#a-flow-doesnt-render), удалите представление и покажите собственный контент. В Compose обрабатывайте ошибку загрузки в `onDidReceiveError`. Без Compose — в `flowViewDidReceiveError`.
 
 #### Аналитические события \{#analytics-events\}
 
@@ -447,21 +452,21 @@ override fun flowViewDidReceiveAnalyticEvent(
 }
 ```
 
-Kotlin Multiplatform передаёт параметры события в виде сырой JSON-строки, поэтому перед чтением параметров декодируйте `paramsJsonString`.
+Kotlin Multiplatform передаёт параметры события в виде сырой JSON-строки, поэтому перед работой с ними декодируйте `paramsJsonString`.
 
 <FlowAnalyticsEventNames />
 
-Флоу также передаёт значения, которые пользователи вводят и выбирают. Как их читать — см. [Обработка данных из флоу](kmp-flow-input).
+Флоу также передаёт значения, которые пользователи вводят и выбирают. Как их читать — смотрите в [Обработка данных из флоу](kmp-flow-input).
 
 #### События просмотра экранов \{#screen-view-events\}
 
 <FlowScreenShowedParams />
 
-Чтобы передавать просмотры экранов в вашу продуктовую аналитику, следуйте инструкции [Отслеживание просмотров экранов флоу](kmp-flow-screen-views).
+Чтобы передавать просмотры экранов в аналитику продукта, следуйте инструкции [Отслеживание просмотров экранов флоу](kmp-flow-screen-views).
 
-#### События запроса разрешений \{#permission-request-events\}
+#### События запросов разрешений \{#permission-request-events\}
 
-Чтобы узнать, какие [запросы разрешений](kmp-handle-permissions) пользователи предоставляют или отклоняют, читайте события разрешений.
+Чтобы видеть, какие [запросы разрешений](kmp-handle-permissions) пользователи принимают или отклоняют, читайте события разрешений.
 
 <FlowPermissionEvents />
 

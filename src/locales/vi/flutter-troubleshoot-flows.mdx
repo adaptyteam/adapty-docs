@@ -1,0 +1,60 @@
+---
+title: "Khắc phục sự cố flow trong Flutter SDK"
+description: "Sửa lỗi yêu cầu flow thất bại, màn hình trắng và sản phẩm cửa hàng bị thiếu trong ứng dụng Flutter sử dụng Adapty SDK."
+metadataTitle: "Khắc phục sự cố flow | Flutter SDK | Tài liệu Adapty"
+---
+
+Khi ứng dụng Flutter của bạn hiển thị sai flow hoặc không hiển thị flow nào, hãy kiểm tra kết quả của `Adapty().getFlow`. Nếu SDK đã trả về đúng flow, hãy xem cách chẩn đoán [màn hình trắng sau `view.present()`](#a-flow-opens-to-a-blank-screen), [embedded view trắng](#an-embedded-flow-doesnt-open), hoặc [sản phẩm bị thiếu](#products-dont-load).
+
+## Flow không tải được \{#a-flow-doesnt-load\}
+
+Nếu [`Adapty().getFlow`](flutter-get-pb-paywalls#fetch-flowpaywall) thất bại, hãy tra cứu [mã lỗi](error-handling-on-flutter-react-native-unity). Với lỗi `notActivated` trên iOS hoặc `adaptyNotInitialized` trên Android, hãy chờ Adapty khởi tạo xong trước khi gọi flow.
+
+Nếu gặp lỗi placement hoặc flow không như kỳ vọng, hãy kiểm tra lại ID placement, trạng thái xuất bản và đối tượng.
+
+1. Trong **Placements** > **Flows**, sao chép giá trị từ cột **Placement ID**. Trong ứng dụng của bạn, truyền chính xác giá trị đó làm `placementId`. ID có phân biệt chữ hoa và chữ thường.
+2. Trong [danh sách Flows](filter-flows), kiểm tra [trạng thái](builder-save-publish#flow-status) của flow. Bạn không thể gán **Draft** cho một placement. Nếu trạng thái là **Unpublished changes**, người dùng vẫn thấy phiên bản đã xuất bản lần cuối.
+
+   Để kiểm tra các chỉnh sửa trên một flow đang chạy, hãy [xuất bản một bản sao](builder-save-publish#save-a-flow-as-a-draft) và gán nó vào một placement mà chỉ build test của bạn mới yêu cầu. [Xuất bản bản gốc](builder-save-publish#publish-a-flow) khi tất cả các chỉnh sửa đã sẵn sàng cho người dùng.
+3. Để kiểm tra một đối tượng cụ thể, hãy gọi `getFlow`. Phương thức [`getFlowForDefaultAudience`](flutter-get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) bỏ qua bước nhắm mục tiêu đối tượng. Trong placement, hãy xác minh flow mà đối tượng có mức độ ưu tiên cao nhất cho hồ sơ người dùng của bạn nhận được. Để thử nghiệm một flow mới cùng nhóm, hãy [gán nó cho một đối tượng test](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch).
+
+Nếu placement đang chạy một A/B test, `flow.variationId` xác định biến thể của hồ sơ người dùng. Việc gán [A/B test đa placement](ab-test-types#crossplacement-ab-test-limitations) sẽ được ưu tiên hơn so với thay đổi đối tượng. Để kiểm tra một flow khác, hãy gửi yêu cầu tới một placement nằm ngoài A/B test đó.
+
+Nếu bạn vẫn thấy phiên bản cũ hơn, hãy đảm bảo thiết bị đang kết nối mạng. Gọi lại `Adapty().getFlow` với [`fetchPolicy`](flutter-get-pb-paywalls#fetch-flowpaywall) được đặt thành `AdaptyFlowFetchPolicy.reloadRevalidatingCacheData`, đây là giá trị mặc định. Thông thường SDK sẽ yêu cầu phiên bản mới nhất từ máy chủ. Nếu yêu cầu thất bại, SDK có thể trả về bản đã lưu trong bộ nhớ cache. Để hiển thị kết quả, hãy tạo một view mới từ flow được trả về.
+
+## Flow mở ra nhưng màn hình trắng \{#a-flow-opens-to-a-blank-screen\}
+
+Để hiển thị flow trên ứng dụng của bạn, [tạo một view và gọi `view.present()`](flutter-present-paywalls#modal-presentation). Xử lý lỗi từ `AdaptyUI().createFlowView` và `view.present()` riêng biệt. Nếu cả hai lệnh gọi đều thành công nhưng màn hình vẫn trắng, hãy kiểm tra [lỗi view](flutter-handling-events#view-errors) trong `flowViewDidReceiveError` và log của thiết bị.
+
+Lỗi script có thể ngăn màn hình đầu tiên hiển thị.
+
+- **Android**: Trong callback `flowViewDidReceiveError`, tìm mã lỗi `AdaptyErrorCode.jsException`. Mã này cũng có thể xuất hiện khi script bị lỗi sau khi màn hình đầu tiên đã hiển thị.
+- **iOS**: Tìm kiếm `event_didReceiveError` trong nhật ký thiết bị. Nếu script lỗi trước khi màn hình đầu tiên xuất hiện, SDK native sẽ ghi lại exception mà không gọi `flowViewDidReceiveError`.
+
+Nếu màn hình trắng, hãy gọi `view.dismiss()` và hiển thị nội dung của bạn.
+
+## Flow nhúng không mở được \{#an-embedded-flow-doesnt-open\}
+
+Khi [`AdaptyUIFlowPlatformView`](flutter-present-paywalls#embed-in-widget-hierarchy) hiển thị trắng, hãy kiểm tra lỗi trong callback `onDidReceiveError` của widget. Từ SDK 4.4 trên iOS và SDK 4.4.1 trên Android trở đi, SDK báo cáo lỗi tải cho cả callback này và [phương thức `flowViewDidReceiveError` của flow event observer](flutter-handling-events#view-errors). Với các phiên bản cũ hơn, SDK có thể để widget trống mà không gọi bất kỳ handler nào. Trong trường hợp đó, hãy tìm lỗi trong nhật ký thiết bị.
+
+Nếu widget không thể tải flow, hãy xóa widget và hiển thị nội dung của bạn.
+
+- Trên Android, lỗi `platformNotSupported` có thể có nghĩa là Flutter không có activity để hiển thị widget. Trong trường hợp đó, hãy đợi Flutter gắn kết với một activity trước khi bạn build lại widget. Nếu thông báo lỗi yêu cầu activity phải kế thừa `FlutterFragmentActivity`, hãy đổi superclass của `MainActivity` thành `FlutterFragmentActivity`.
+- Trên iOS 15, SDK 4.4 trở lên báo lỗi `platformNotSupported` vì flow yêu cầu iOS 16 trở lên. Hãy hiển thị một [paywall tùy chỉnh](flutter-implement-paywalls-manually) trên thiết bị đó.
+- Với lỗi `networkFailed`, hãy đợi kết nối được khôi phục, sau đó build lại widget với một `Key` mới.
+
+## Sản phẩm không tải được \{#products-dont-load\}
+
+Nếu flow mở ra mà không có giá, hãy ghi lại lỗi trong [`flowViewDidFailLoadingProducts`](flutter-handling-events#product-loading-errors) trên flow event observer của bạn. Widget nhúng cũng có thể xử lý lỗi này trong `onDidFailLoadingProducts`.
+
+Cửa hàng có thể chỉ trả về một số sản phẩm mà không báo lỗi. Trong Adapty Dashboard, vào **Products** và chọn từng sản phẩm bị thiếu.
+
+1. Nếu thiếu tab cửa hàng, nhấp vào **Add store** (**+** nếu đã có cửa hàng khác được kết nối). Chọn cửa hàng, sau đó chọn **Connect existing product**.
+2. So sánh [**Product ID**](create-product#create-product-and-connect-existing-store-products) trên tab cửa hàng với ID trong App Store Connect hoặc Google Play Console. Với gói đăng ký Google Play, hãy so sánh thêm **Base plan ID**. Nếu các ID không khớp, hãy [kết nối lại sản phẩm](edit-product) với ID từ cửa hàng.
+
+Nếu ID đúng, hãy xác minh sản phẩm có sẵn trong cửa hàng.
+
+- Trong App Store Connect, [xác minh tính khả dụng, giá cả và các thỏa thuận](InvalidProductIdentifiers-flutter).
+- Trong Google Play Console, [kích hoạt base plan](android-products#create-a-base-plan) cho gói đăng ký. Đối với sản phẩm mua một lần, hãy kích hoạt [backwards compatible purchase option](android-products#backwards-compatible-purchase-option-for-one-time-products).
+
+Trên Android, SDK có thể thử lại yêu cầu sản phẩm thất bại tối đa ba lần. Nếu sản phẩm vẫn còn thiếu sau khi bạn đã sửa cấu hình cửa hàng, hãy fetch lại flow và tạo một view mới.

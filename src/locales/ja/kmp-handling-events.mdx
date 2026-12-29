@@ -45,8 +45,7 @@ override fun flowViewDidDisappear(view: AdaptyUIFlowView) {
 ```
 
 :::note
-- iOS では、ユーザーがフロー内の[ウェブペイウォールボタン](web-paywall#add-the-button-to-a-flow)をタップしてウェブペイウォールがアプリ内ブラウザで開くと、`flowViewDidAppear` も呼び出されます。
-- iOS では、フローからアプリ内ブラウザで開いた[ウェブペイウォール](web-paywall#add-the-button-to-a-flow)が画面から消えると、`flowViewDidDisappear` も呼び出されます。
+iOS では、`view.present()` で表示したフローの上にアプリ内ブラウザが重なることがあります（例：[ウェブペイウォール](web-paywall#add-the-button-to-a-flow)を表示する場合）。ブラウザが開いたときに SDK が `flowViewDidDisappear` を呼び出し、ユーザーがフローに戻ったときに `flowViewDidAppear` を呼び出します。フローはブラウザの下で開いたままになります。
 :::
 
 <Details>
@@ -381,7 +380,7 @@ override fun flowViewDidFinishWebPaymentNavigation(
 
 #### プロダクト読み込みエラー \{#product-loading-errors\}
 
-初期化時にプロダクトを渡さなかった場合、AdaptyUI はサーバーから必要なオブジェクトを自動で取得します。この操作が失敗した場合、AdaptyUI は次のメソッドを呼び出してエラーを通知します。
+SDKがフローのプロダクトを読み込めない場合、`flowViewDidFailLoadingProducts` にエラーが渡されます。障害の診断については、[プロダクトが読み込まれない](kmp-troubleshoot-flows#products-dont-load) を参照してください。
 
 ```kotlin showLineNumbers title="Kotlin"
 override fun flowViewDidFailLoadingProducts(view: AdaptyUIFlowView, error: AdaptyError) {
@@ -408,7 +407,9 @@ override fun flowViewDidFailLoadingProducts(view: AdaptyUIFlowView, error: Adapt
 
 #### レンダリングエラーとランタイムエラー \{#rendering-and-runtime-errors\}
 
-インターフェースのレンダリング中にエラーが発生した場合、またはその他の購入以外のランタイムエラーが発生した場合、このメソッドによって報告されます。デフォルトでは、エラー発生時にフローが閉じられます。フローを開いたままにしたり、独自のハンドリングを追加したりするには、このメソッドをオーバーライドしてください：
+SDKは[レンダリングエラーとランタイムエラー](kmp-troubleshoot-flows#a-flow-doesnt-render)を`flowViewDidReceiveError`でレポートします。購入の失敗は`flowViewDidFailPurchase`で別途レポートされます。
+
+デフォルトのハンドラーは、`view.present()`で表示したフローを閉じます。`flowViewDidReceiveError`をオーバーライドした場合は、フローをいつ閉じるかを自分で決定します。
 
 ```kotlin showLineNumbers title="Kotlin"
 override fun flowViewDidReceiveError(view: AdaptyUIFlowView, error: AdaptyError) {
@@ -434,7 +435,11 @@ override fun flowViewDidReceiveError(view: AdaptyUIFlowView, error: AdaptyError)
 ```
 </Details>
 
-例えば、フローのスクリプトが例外をスローした場合、エラーには `AdaptyErrorCode.JS_EXCEPTION` コードが含まれます。iOS の SDK 4.4 以降および Android の SDK 4.6 以降では、埋め込みフロービューがフローを表示できない場合にもここでエラーが報告されます。これは、フローの読み込みに失敗した場合や、デバイスが iOS 15 で動作している場合（iOS 15 はフロー非対応）に発生します。
+フローのスクリプトがフロー表示後に例外をスローした場合、`flowViewDidReceiveError` メソッドはコード `AdaptyErrorCode.JS_EXCEPTION` のエラーを受け取ります。このコードだけでは、次のアクションが正常に機能するかどうかは判断できません。
+
+モーダルフローをテストするには、テストビルドで `flowViewDidReceiveError` をオーバーライドし、このエラーに対する `view.dismiss()` の呼び出しをスキップしてください。エラーを再現してから、次に必要なアクションを試してみましょう。たとえば、次の画面を開くはずのボタンをタップします。アクションが機能すれば、フローを開いたままにしておけます。アクションが失敗する場合は、リリースビルドでデフォルトの終了処理をそのまま維持してください。
+
+[埋め込みビューが[フローを読み込めない場合](kmp-troubleshoot-flows#a-flow-doesnt-render)は、そのビューを削除して独自のコンテンツを表示してください。Compose の場合は `onDidReceiveError` でロードエラーを処理し、Compose を使わない場合は `flowViewDidReceiveError` で処理します。
 
 #### アナリティクスイベント \{#analytics-events\}
 
@@ -447,11 +452,11 @@ override fun flowViewDidReceiveAnalyticEvent(
 }
 ```
 
-Kotlin Multiplatformでは、イベントのパラメータが生のJSON文字列として渡されるため、いずれかのパラメータを読み取る前に`paramsJsonString`をデコードしてください。
+Kotlin Multiplatform ではイベントパラメータが生の JSON 文字列として渡されるため、内容を参照する前に `paramsJsonString` をデコードしてください。
 
 <FlowAnalyticsEventNames />
 
-フローでは、ユーザーが入力・選択した値も報告されます。これらを読み取る方法については、[フローからデータを処理する](kmp-flow-input)を参照してください。
+フローは、ユーザーが入力・選択した値も報告します。これらを読み取るには、[フローからデータを処理する](kmp-flow-input)を参照してください。
 
 #### 画面表示イベント \{#screen-view-events\}
 

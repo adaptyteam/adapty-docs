@@ -1,0 +1,49 @@
+---
+title: "Capacitor SDKでのフローのトラブルシューティング"
+description: "Adapty Capacitor SDKでのフローリクエストの失敗、iOS・Androidのエラー確認、ストアプロダクトが表示されない問題を診断します。"
+metadataTitle: "フローのトラブルシューティング | Capacitor SDK | Adapty ドキュメント"
+---
+
+Capacitorアプリで誤ったフローが表示される、またはフローが表示されない場合は、`adapty.getFlow`の結果を確認してください。SDKが期待したフローを返している場合は、[表示エラー](#a-flow-doesnt-render)または[プロダクトが表示されない問題](#products-dont-load)の診断方法をご覧ください。
+
+## フローが読み込まれない \{#a-flow-doesnt-load\}
+
+[`adapty.getFlow`](capacitor-get-pb-paywalls#fetch-flowpaywall) が失敗した場合は、[エラーコード](capacitor-handle-errors)を確認してください。iOS で `notActivated`、Android で `adaptyNotInitialized` が発生した場合は、Adapty の初期化が完了してからフローをリクエストしてください。
+
+プレースメントのエラーや予期しないフローが表示される場合は、プレースメント ID、公開ステータス、オーディエンスを確認してください。
+
+1. **Placements** > **Flows** で、**Placement ID** 列の値をコピーします。アプリ内では、その値をそのまま `placementId` として渡してください。IDは大文字・小文字を区別します。
+2. [フローリスト](filter-flows)で、フローの[ステータス](builder-save-publish#flow-status)を確認します。**Draft** のフローはプレースメントに割り当てられません。ステータスが **Unpublished changes** の場合、ユーザーには最後に公開されたバージョンが表示されます。
+
+   ライブフローの編集をテストするには、[コピーを公開](builder-save-publish#save-a-flow-as-a-draft)してテストビルドだけがリクエストするプレースメントに割り当ててください。すべての編集内容がユーザーへの公開準備が整ったら、[元のフローを公開](builder-save-publish#publish-a-flow)してください。
+3. 特定のオーディエンスをテストするには、`getFlow` を呼び出してください。[`getFlowForDefaultAudience`](capacitor-get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) メソッドはオーディエンスターゲティングをスキップします。プレースメントで、プロファイルに対して最も優先度の高いオーディエンスがどのフローを受け取るか確認してください。チームで新しいフローを試すには、[テストオーディエンスに割り当ててください](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch)。
+
+プレースメントがA/Bテストを実行している場合、`flow.variationId` はあなたのプロファイルのバリアントを示します。[クロスプレースメントA/Bテスト](ab-test-types#crossplacement-ab-test-limitations)の割り当てはオーディエンスの変更より優先されます。別のフローをテストするには、そのテスト外のプレースメントをリクエストしてください。
+
+デバイスがオンラインであることを確認してください。[`fetchPolicy`](capacitor-get-pb-paywalls#fetch-flowpaywall) を `'reload_revalidating_cache_data'`（デフォルト）に設定して `adapty.getFlow` を再度呼び出してください。SDK は通常、最新バージョンをサーバーからリクエストします。リクエストが失敗した場合、SDK はキャッシュされたコピーを返すことがあります。結果を表示するには、返されたフローから新しいビューを作成してください。
+
+## フローがレンダリングされない \{#a-flow-doesnt-render\}
+
+`adapty.getFlow` が成功した場合は、`flow.hasViewConfiguration` を確認してください。値が `false` の場合、SDK に表示するレイアウトがないことを意味します。[カスタムペイウォール](capacitor-implement-paywalls-manually)の場合は、アプリ内で UI を提供してください。
+
+[`createFlowView`](capacitor-get-pb-paywalls#fetch-the-view-configuration) からビューを表示する前に、エラーをキャッチしてください。iOS 15 で Capacitor SDK 4.4〜4.6 を使用している場合、`createFlowView` は `platformNotSupported` エラーでプロミスを reject します。エラーをキャッチして、独自のコンテンツを表示してください。[SDK 4.7](migration-to-capacitor-sdk-47) 以降、アプリ全体で iOS 16 以降が必要です。
+
+[`view.present()`](capacitor-present-paywalls)を呼び出す前に、[`onError`](capacitor-handling-events#event-handlers)と`onLoadingProductsFailed`を一緒に登録してください。`view.setEventHandlers`をawaitし、`view.present()`からのエラーは別途catchしてください。
+
+デフォルトの `onError` ハンドラーはフローを閉じます。エラー発生後もフローが正常に動作するか確認するには、テストビルドの `onError` ハンドラーから `false` を返してください。エラーを再現し、次の必要な操作を試してみましょう。画面が空白のままになったり、ボタンを押しても次の画面が開かなくなった場合は、リリースビルドではそのエラーに対して `true` を返してフローを閉じるようにしてください。
+
+## プロダクトが読み込まれない \{#products-dont-load\}
+
+プロダクトのエラーをログに記録するには、フローを表示する前に `view.setEventHandlers` の1回の呼び出しで [`onLoadingProductsFailed`](capacitor-handling-events#event-handlers) と `onError` を登録してください。2回目の呼び出しを行うと、他のハンドラーがリセットされる場合があります。`onLoadingProductsFailed` から `true` を返すとビューが閉じられます。戻り値はリトライを制御しません。
+
+ストアがエラーなしに一部のプロダクトのみを返す場合があります。Adapty ダッシュボードで **Products** に移動し、見つからない各プロダクトを選択してください。
+
+1. ストアタブが表示されていない場合は、**Add store**（他のストアが接続済みの場合は **+**）をクリックしてください。ストアを選択し、**Connect existing product** をクリックします。
+2. ストアタブの [**Product ID**](create-product#create-product-and-connect-existing-store-products) と、App Store Connect または Google Play Console 上の ID を比較してください。Google Play のサブスクリプションの場合は、**Base plan ID** も確認してください。ID が異なる場合は、ストアの ID を使って[プロダクトを再接続](edit-product)してください。
+
+ID が正しい場合は、ストアでのプロダクトの公開状況を確認してください。
+
+- App Store Connect で、[利用可否、価格設定、および契約を確認](InvalidProductIdentifiers)してください。
+- Google Play Console で、サブスクリプションの[ベースプランを有効化](android-products#create-a-base-plan)してください。買い切り購入の場合は、[後方互換性のある購入オプション](android-products#backwards-compatible-purchase-option-for-one-time-products)を有効化してください。
+
+Android では、SDK はプロダクトリクエストが失敗した場合に最大3回まで再試行できます。ストアの設定を修正してもプロダクトが表示されない場合は、フローを再取得して新しいビューを作成してください。

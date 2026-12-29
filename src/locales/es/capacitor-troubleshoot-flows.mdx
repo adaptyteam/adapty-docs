@@ -1,0 +1,49 @@
+---
+title: "Solucionar problemas de flows en el SDK de Capacitor"
+description: "Diagnostica solicitudes de flow fallidas, visualiza errores en iOS y Android, y productos de la store que faltan en el SDK de Capacitor de Adapty."
+metadataTitle: "Solucionar problemas de flows | SDK de Capacitor | Documentación de Adapty"
+---
+
+Cuando tu aplicación de Capacitor muestra el flow incorrecto o ningún flow, inspecciona el resultado de `adapty.getFlow`. Si el SDK devolvió el flow esperado, consulta cómo diagnosticar [errores de visualización](#a-flow-doesnt-render) o [productos que no cargan](#products-dont-load).
+
+## Un flow no carga \{#a-flow-doesnt-load\}
+
+Si [`adapty.getFlow`](capacitor-get-pb-paywalls#fetch-flowpaywall) falla, consulta el [código de error](capacitor-handle-errors). En caso de `notActivated` en iOS o `adaptyNotInitialized` en Android, espera a que Adapty termine la activación antes de solicitar el flow.
+
+Si hay un error de placement o un flow inesperado, verifica el ID del placement, el estado de publicación y la audiencia.
+
+1. En **Placements** > **Flows**, copia el valor de la columna **Placement ID**. En tu app, pasa ese valor exacto como `placementId`. El ID distingue entre mayúsculas y minúsculas.
+2. En la [lista de flows](filter-flows), consulta el [estado](builder-save-publish#flow-status) de tu flow. No puedes asignar un **Draft** a un placement. Si el estado es **Unpublished changes**, los usuarios seguirán viendo la última versión publicada.
+
+   Para probar edits en un flow activo, [publica una copia](builder-save-publish#save-a-flow-as-a-draft) y asígnala a un placement que solo solicite tu build de prueba. [Publica el original](builder-save-publish#publish-a-flow) cuando todos los cambios estén listos para los usuarios.
+3. Para probar una audiencia concreta, usa `getFlow`. El método [`getFlowForDefaultAudience`](capacitor-get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) omite la segmentación por audiencia. En el placement, comprueba qué flow recibe la audiencia de mayor prioridad para tu perfil. Para probar un nuevo flow con tu equipo, [asígnalo a una audiencia de prueba](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch).
+
+Si el placement ejecuta una prueba A/B, `flow.variationId` identifica la variante de tu perfil. La asignación de una [prueba A/B Crossplacement](ab-test-types#crossplacement-ab-test-limitations) tiene prioridad sobre los cambios de audiencia. Para probar un flow diferente, solicita un placement fuera de esa prueba.
+
+Si todavía ves una versión antigua, asegúrate de que el dispositivo esté en línea. Llama a `adapty.getFlow` de nuevo con [`fetchPolicy`](capacitor-get-pb-paywalls#fetch-flowpaywall) establecido en `'reload_revalidating_cache_data'`, el valor predeterminado. El SDK normalmente solicita la versión más reciente al servidor. Si la solicitud falla, el SDK puede devolver una copia en caché. Para mostrar el resultado, crea una nueva vista a partir del flow devuelto.
+
+## Un flow no se renderiza \{#a-flow-doesnt-render\}
+
+Si `adapty.getFlow` se ejecuta correctamente, comprueba `flow.hasViewConfiguration`. Un valor de `false` significa que el SDK no tiene ningún diseño que mostrar. Para un [paywall personalizado](capacitor-implement-paywalls-manually), proporciona la interfaz de usuario en tu propia app.
+
+Captura los errores de [`createFlowView`](capacitor-get-pb-paywalls#fetch-the-view-configuration) antes de intentar mostrar la vista. Si tu app se ejecuta en iOS 15 con el SDK de Capacitor 4.4–4.6, `createFlowView` rechaza la promesa con un error `platformNotSupported`. Captura el error y muestra tu propio contenido. A partir del [SDK 4.7](migration-to-capacitor-sdk-47), toda la app requiere iOS 16 o posterior.
+
+Antes de llamar a [`view.present()`](capacitor-present-paywalls), registra [`onError`](capacitor-handling-events#event-handlers) y `onLoadingProductsFailed` juntos. Usa `await` con `view.setEventHandlers` y captura los errores de `view.present()` por separado.
+
+El manejador `onError` predeterminado cierra el flow. Para comprobar si el flow sigue funcionando después de un error, devuelve `false` desde tu propio manejador `onError` en una build de prueba. Reproduce el error e intenta la siguiente acción requerida. Si la pantalla se queda en blanco o un botón ya no abre la siguiente pantalla, devuelve `true` para ese error en tu build de producción para cerrar el flow.
+
+## Los productos no se cargan \{#products-dont-load\}
+
+Para registrar errores de productos, registra [`onLoadingProductsFailed`](capacitor-handling-events#event-handlers) y `onError` en una sola llamada a `view.setEventHandlers` antes de presentar el flow. Una segunda llamada puede restablecer los demás handlers. Devolver `true` desde `onLoadingProductsFailed` cierra la vista. El valor de retorno no controla los reintentos.
+
+El store puede devolver solo algunos productos sin ningún error. En el Adapty Dashboard, ve a **Products** y selecciona cada producto que falte.
+
+1. Si falta la pestaña del store, haz clic en **Add store** (**+** si hay otro store conectado). Selecciona el store y luego **Connect existing product**.
+2. Compara el [**Product ID**](create-product#create-product-and-connect-existing-store-products) de la pestaña del store con el ID en App Store Connect o Google Play Console. Para una suscripción de Google Play, compara también el **Base plan ID**. Si los IDs no coinciden, [reconecta el producto](edit-product) con los IDs del store.
+
+Si los IDs son correctos, verifica la disponibilidad del producto en el store.
+
+- En App Store Connect, [verifica la disponibilidad, los precios y los acuerdos](InvalidProductIdentifiers).
+- En Google Play Console, [activa el plan base](android-products#create-a-base-plan) para una suscripción. Para un producto de compra única, activa una [opción de compra compatible con versiones anteriores](android-products#backwards-compatible-purchase-option-for-one-time-products).
+
+En Android, el SDK puede reintentar una solicitud de producto fallida hasta tres veces. Si los productos siguen sin aparecer después de corregir la configuración de la store, vuelve a obtener el flow y crea una nueva vista.

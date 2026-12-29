@@ -1,0 +1,60 @@
+---
+title: "Flutter SDK'da flow sorunlarını giderme"
+description: "Flutter uygulamalarında Adapty SDK ile başarısız flow isteklerini, boş ekranları ve eksik mağaza ürünlerini düzeltin."
+metadataTitle: "Flow sorunlarını giderme | Flutter SDK | Adapty Dokümanları"
+---
+
+Flutter uygulamanız yanlış bir flow gösteriyorsa veya hiç flow göstermiyorsa, `Adapty().getFlow` sonucunu inceleyin. SDK beklenen flow'u döndürdüyse, [`view.present()` sonrasında boş ekranı](#a-flow-opens-to-a-blank-screen), [boş gömülü görünümü](#an-embedded-flow-doesnt-open) veya [eksik ürünleri](#products-dont-load) nasıl teşhis edeceğinize bakın.
+
+## Bir flow yüklenmiyor \{#a-flow-doesnt-load\}
+
+[`Adapty().getFlow`](flutter-get-pb-paywalls#fetch-flowpaywall) başarısız olursa [hata koduna](error-handling-on-flutter-react-native-unity) bakın. iOS'ta `notActivated` veya Android'de `adaptyNotInitialized` hatası alıyorsanız, flow'u istemeden önce Adapty'nin aktivasyonu tamamlamasını bekleyin.
+
+Placement hatası veya beklenmedik bir flow durumunda placement ID'sini, yayın durumunu ve kitleyi kontrol edin.
+
+1. **Placements** > **Flows** bölümünde, **Placement ID** sütunundaki değeri kopyalayın. Uygulamanızda bu değeri `placementId` olarak aynen geçirin. ID büyük/küçük harfe duyarlıdır.
+2. [Flow listesinde](filter-flows), flow'unuzun [durumunu](builder-save-publish#flow-status) kontrol edin. Bir placement'a **Draft** atamazsınız. Durum **Unpublished changes** ise kullanıcılar en son yayınlanan sürümü görmeye devam eder.
+
+   Canlı bir flow'da düzenlemeleri test etmek için [bir kopyasını yayımlayın](builder-save-publish#save-a-flow-as-a-draft) ve yalnızca test derlemenizin istediği bir placement'a atayın. Tüm düzenlemeler kullanıcılar için hazır olduğunda [orijinali yayımlayın](builder-save-publish#publish-a-flow).
+3. Belirli bir kitleyi test etmek için `getFlow` metodunu çağırın. [`getFlowForDefaultAudience`](flutter-get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) metodu kitle hedeflemesini atlar. Placement'ta, profiliniz için en yüksek öncelikli kitlenin hangi flow'u aldığını doğrulayın. Ekibinizle yeni bir flow'u denemek için [onu bir test kitlesine atayın](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch).
+
+Placement bir A/B testi çalıştırıyorsa, `flow.variationId` profilinizin varyantını tanımlar. [Çapraz placement A/B testi](ab-test-types#crossplacement-ab-test-limitations) ataması, kitle değişikliklerine göre öncelik taşır. Farklı bir flow test etmek için o testin dışındaki bir placement'tan talepte bulunun.
+
+Eski bir sürümü hâlâ görüyorsanız cihazın çevrimiçi olduğundan emin olun. `Adapty().getFlow` metodunu [`fetchPolicy`](flutter-get-pb-paywalls#fetch-flowpaywall) parametresi `AdaptyFlowFetchPolicy.reloadRevalidatingCacheData` (varsayılan) olarak ayarlanmış şekilde yeniden çağırın. SDK normalde sunucudan en güncel sürümü ister; istek başarısız olursa önbellekteki kopyayı döndürebilir. Sonucu görüntülemek için döndürülen flow'dan yeni bir view oluşturun.
+
+## Bir flow boş ekran açıyor \{#a-flow-opens-to-a-blank-screen\}
+
+Uygulamanızın üzerinde bir flow göstermek için [bir view oluşturun ve `view.present()` çağrısı yapın](flutter-present-paywalls#modal-presentation). `AdaptyUI().createFlowView` ve `view.present()` çağrılarından gelen hataları ayrı ayrı ele alın. Her iki çağrı da başarılı olduğu halde ekran boş kalıyorsa `flowViewDidReceiveError` içinde ve cihaz günlüklerinde [view hatalarını](flutter-handling-events#view-errors) arayın.
+
+Bir script hatası, ilk ekranın görünmesini engelleyebilir.
+
+- **Android**: `flowViewDidReceiveError` callback'inde `AdaptyErrorCode.jsException` hata kodunu arayın. Aynı kod, ilk ekran göründükten sonra bir script hatası olduğunu da gösterebilir.
+- **iOS**: Cihaz loglarında `event_didReceiveError` ifadesini arayın. Script ilk ekran görünmeden önce başarısız olursa, native SDK istisnayı `flowViewDidReceiveError` çağırmadan loglar.
+
+Ekran boş kalırsa `view.dismiss()` çağırın ve kendi içeriğinizi gösterin.
+
+## Gömülü bir flow açılmıyor \{#an-embedded-flow-doesnt-open\}
+
+[`AdaptyUIFlowPlatformView`](flutter-present-paywalls#embed-in-widget-hierarchy) boş kaldığında, widget'ın `onDidReceiveError` callback'inde hatayı inceleyin. iOS için SDK 4.4 ve Android için SDK 4.4.1 ile birlikte, SDK yükleme hatalarını hem bu callback'e hem de [flows event observer'ın `flowViewDidReceiveError` metoduna](flutter-handling-events#view-errors) iletir. Daha eski sürümlerde SDK, herhangi bir handler çağırmadan widget'ı boş bırakabilir. Bu durumda hatayı cihaz loglarında arayın.
+
+Flow yüklenemezse widget'ı kaldırın ve kendi içeriğinizi gösterin.
+
+- Android'de `platformNotSupported` hatası, Flutter'ın widget'ı barındıracak bir activity'si olmadığı anlamına gelebilir. Bu durumda, Flutter bir activity'ye bağlanana kadar bekleyin ve ardından widget'ı yeniden oluşturun. Mesajda activity'nin `FlutterFragmentActivity`'yi extend etmesi gerektiği yazıyorsa, `MainActivity`'nin üst sınıfını `FlutterFragmentActivity` olarak değiştirin.
+- iOS 15'te, SDK 4.4 ve sonraki sürümler `platformNotSupported` hatasını bildirir; çünkü flow'lar iOS 16 veya sonrasını gerektirir. Bu cihazda [özel bir paywall](flutter-implement-paywalls-manually) gösterin.
+- `networkFailed` hatası için bağlantının yeniden kurulmasını bekleyin, ardından yeni bir `Key` ile widget'ı yeniden oluşturun.
+
+## Ürünler yüklenmiyor \{#products-dont-load\}
+
+Flow fiyatlar olmadan açılıyorsa, flow'unuzun event observer'ındaki [`flowViewDidFailLoadingProducts`](flutter-handling-events#product-loading-errors) içinde hatayı kaydedin. Gömülü bir widget da hatayı `onDidFailLoadingProducts` ile işleyebilir.
+
+Mağaza, hata olmadan yalnızca bazı ürünleri döndürebilir. Adapty Kontrol Paneli'nde **Products** bölümüne gidin ve eksik her ürünü seçin.
+
+1. Mağaza sekmesi yoksa **Add store** (**+** başka bir mağaza bağlıysa) seçeneğine tıklayın. Mağazayı seçin, ardından **Connect existing product** seçeneğine tıklayın.
+2. Mağaza sekmesindeki [**Product ID**](create-product#create-product-and-connect-existing-store-products) değerini App Store Connect veya Google Play Console'daki ID ile karşılaştırın. Google Play aboneliği için **Base plan ID**'yi de karşılaştırın. ID'ler farklıysa, ürünü mağazadaki ID'lerle [yeniden bağlayın](edit-product).
+
+ID'ler doğruysa, ürünün mağazada kullanılabilir olduğunu doğrulayın.
+
+- App Store Connect'te [kullanılabilirlik, fiyatlandırma ve sözleşmeleri doğrulayın](InvalidProductIdentifiers-flutter).
+- Google Play Console'da, bir abonelik için [temel planı etkinleştirin](android-products#create-a-base-plan). Tek seferlik bir ürün için [geriye dönük uyumlu satın alma seçeneğini](android-products#backwards-compatible-purchase-option-for-one-time-products) etkinleştirin.
+
+Android'de SDK, başarısız olan bir ürün isteğini en fazla üç kez yeniden deneyebilir. Mağaza ayarlarını düzelttikten sonra ürünler hâlâ eksikse, flow'u tekrar getirin ve yeni bir görünüm oluşturun.

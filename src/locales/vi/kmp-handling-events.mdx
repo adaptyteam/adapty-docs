@@ -45,8 +45,7 @@ override fun flowViewDidDisappear(view: AdaptyUIFlowView) {
 ```
 
 :::note
-- Trên iOS, `flowViewDidAppear` cũng được gọi khi người dùng nhấn vào [nút web paywall](web-paywall#add-the-button-to-a-flow) bên trong một flow, và một web paywall mở ra trong trình duyệt in-app.
-- Trên iOS, `flowViewDidDisappear` cũng được gọi khi một [web paywall](web-paywall#add-the-button-to-a-flow) được mở từ một flow trong trình duyệt in-app biến mất khỏi màn hình.
+Trên iOS, trình duyệt trong ứng dụng có thể che phủ một flow bạn đã hiển thị bằng `view.present()`, ví dụ để hiển thị [web paywall](web-paywall#add-the-button-to-a-flow). SDK có thể gọi `flowViewDidDisappear` khi trình duyệt mở ra và `flowViewDidAppear` khi người dùng quay lại flow. Flow vẫn mở ở phía sau trình duyệt.
 :::
 
 <Details>
@@ -65,7 +64,7 @@ override fun flowViewDidDisappear(view: AdaptyUIFlowView) {
 ```
 </Details>
 
-#### Chọn sản phẩm \{#product-selection\}
+#### Lựa chọn sản phẩm \{#product-selection\}
 
 Nếu người dùng chọn một sản phẩm để mua, phương thức này sẽ được gọi:
 
@@ -377,11 +376,11 @@ override fun flowViewDidFinishWebPaymentNavigation(
 ```
 </Details>
 
-### Tải dữ liệu và hiển thị \{#data-fetching-and-rendering\}
+### Lấy dữ liệu và hiển thị \{#data-fetching-and-rendering\}
 
 #### Lỗi tải sản phẩm \{#product-loading-errors\}
 
-Nếu bạn không truyền sản phẩm trong quá trình khởi tạo, AdaptyUI sẽ tự động lấy các đối tượng cần thiết từ server. Nếu thao tác này thất bại, AdaptyUI sẽ báo lỗi bằng cách gọi phương thức sau:
+Nếu SDK không thể tải sản phẩm cho một flow, `flowViewDidFailLoadingProducts` sẽ nhận được lỗi. Để chẩn đoán sự cố, xem [Sản phẩm không tải được](kmp-troubleshoot-flows#products-dont-load).
 
 ```kotlin showLineNumbers title="Kotlin"
 override fun flowViewDidFailLoadingProducts(view: AdaptyUIFlowView, error: AdaptyError) {
@@ -391,7 +390,7 @@ override fun flowViewDidFailLoadingProducts(view: AdaptyUIFlowView, error: Adapt
 ```
 
 <Details>
-<summary>Ví dụ sự kiện (Nhấn để mở rộng)</summary>
+<summary>Event example (Click to expand)</summary>
 
 ```javascript
 {
@@ -408,7 +407,9 @@ override fun flowViewDidFailLoadingProducts(view: AdaptyUIFlowView, error: Adapt
 
 #### Lỗi hiển thị và lỗi runtime \{#rendering-and-runtime-errors\}
 
-Nếu xảy ra lỗi trong quá trình hiển thị giao diện, hoặc một lỗi runtime không liên quan đến việc mua hàng, lỗi đó sẽ được báo cáo qua phương thức này. Theo mặc định, flow sẽ bị đóng khi có lỗi — ghi đè phương thức này để giữ flow mở hoặc thêm cách xử lý riêng của bạn:
+SDK báo cáo [lỗi hiển thị và lỗi runtime](kmp-troubleshoot-flows#a-flow-doesnt-render) trong `flowViewDidReceiveError`. Lỗi mua hàng được báo cáo riêng trong `flowViewDidFailPurchase`.
+
+Handler mặc định sẽ đóng flow bạn đã hiển thị bằng `view.present()`. Nếu bạn override `flowViewDidReceiveError`, bạn tự quyết định khi nào đóng flow.
 
 ```kotlin showLineNumbers title="Kotlin"
 override fun flowViewDidReceiveError(view: AdaptyUIFlowView, error: AdaptyError) {
@@ -434,7 +435,11 @@ override fun flowViewDidReceiveError(view: AdaptyUIFlowView, error: AdaptyError)
 ```
 </Details>
 
-Ví dụ, khi flow script ném ra một ngoại lệ, lỗi sẽ có mã `AdaptyErrorCode.JS_EXCEPTION`. Trên iOS từ SDK 4.4 và trên Android từ SDK 4.6, một embedded flow view cũng báo lỗi ở đây khi không thể hiển thị flow của nó. Điều này xảy ra khi flow không tải được, hoặc khi thiết bị chạy iOS 15 — phiên bản mà các flow không hỗ trợ.
+Nếu script của flow ném ra một ngoại lệ sau khi flow đã hiển thị, phương thức `flowViewDidReceiveError` sẽ nhận được một lỗi với mã `AdaptyErrorCode.JS_EXCEPTION`. Mã lỗi này không cho bạn biết liệu hành động tiếp theo có còn hoạt động hay không.
+
+Để kiểm tra một modal flow, hãy override `flowViewDidReceiveError` trong bản build thử nghiệm và bỏ qua lệnh gọi `view.dismiss()` cho lỗi đó. Tái hiện lỗi và thử hành động tiếp theo cần thiết. Ví dụ: nhấn vào nút được cho là sẽ mở màn hình tiếp theo. Nếu hành động đó hoạt động được, bạn có thể giữ flow mở. Nếu hành động thất bại, hãy giữ nguyên hành vi đóng mặc định trong bản release của bạn.
+
+Nếu [một embedded view không thể tải flow](kmp-troubleshoot-flows#a-flow-doesnt-render), hãy xóa view đó và hiển thị nội dung của bạn. Trong Compose, xử lý lỗi tải trong `onDidReceiveError`. Nếu không dùng Compose, xử lý trong `flowViewDidReceiveError`.
 
 #### Sự kiện analytics \{#analytics-events\}
 
@@ -447,21 +452,21 @@ override fun flowViewDidReceiveAnalyticEvent(
 }
 ```
 
-Kotlin Multiplatform truyền các tham số sự kiện dưới dạng chuỗi JSON thô, vì vậy hãy giải mã `paramsJsonString` trước khi đọc bất kỳ tham số nào trong số đó.
+Kotlin Multiplatform truyền cho bạn các tham số sự kiện dưới dạng chuỗi JSON thô, vì vậy hãy giải mã `paramsJsonString` trước khi đọc bất kỳ tham số nào trong số đó.
 
 <FlowAnalyticsEventNames />
 
-Một flow cũng ghi lại các giá trị mà người dùng nhập và chọn. Xem [Xử lý dữ liệu từ flow](kmp-flow-input) để đọc chúng.
+Một flow cũng ghi lại các giá trị người dùng nhập và chọn. Xem [Xử lý dữ liệu từ flow](kmp-flow-input) để đọc chúng.
 
 #### Sự kiện xem màn hình \{#screen-view-events\}
 
 <FlowScreenShowedParams />
 
-Để chuyển tiếp lượt xem màn hình tới công cụ phân tích sản phẩm của bạn, hãy làm theo [Theo dõi lượt xem màn hình trong flow](kmp-flow-screen-views).
+Để chuyển tiếp lượt xem màn hình tới công cụ phân tích sản phẩm của bạn, hãy xem [Theo dõi lượt xem màn hình trong flow](kmp-flow-screen-views).
 
 #### Sự kiện yêu cầu quyền \{#permission-request-events\}
 
-Để xem người dùng chấp thuận hay từ chối các [yêu cầu quyền](kmp-handle-permissions) nào, hãy đọc các sự kiện quyền.
+Để xem người dùng cấp hay từ chối [yêu cầu quyền](kmp-handle-permissions) nào, hãy đọc các sự kiện quyền.
 
 <FlowPermissionEvents />
 

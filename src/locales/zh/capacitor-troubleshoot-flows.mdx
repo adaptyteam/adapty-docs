@@ -1,0 +1,49 @@
+---
+title: "排查 Capacitor SDK 中的流程问题"
+description: "诊断失败的流程请求、查看 iOS 和 Android 上的错误信息，以及 Adapty Capacitor SDK 中缺失的商店产品。"
+metadataTitle: "排查流程问题 | Capacitor SDK | Adapty 文档"
+---
+
+当你的 Capacitor 应用显示了错误的流程或没有显示任何流程时，请检查 `adapty.getFlow` 的返回结果。如果 SDK 已返回预期的流程，请参阅如何诊断[显示错误](#a-flow-doesnt-render)或[缺失产品](#products-dont-load)。
+
+## 流程加载失败 \{#a-flow-doesnt-load\}
+
+如果 [`adapty.getFlow`](capacitor-get-pb-paywalls#fetch-flowpaywall) 调用失败，请查阅[错误码](capacitor-handle-errors)。若 iOS 上出现 `notActivated`，或 Android 上出现 `adaptyNotInitialized`，请等待 Adapty 完成初始化后再请求流程。
+
+如果出现版位错误或获取到意外的流程，请核验版位 ID、发布状态及目标受众配置。
+
+1. 在 **Placements** > **Flows** 中，复制 **Placement ID** 列中的值，在应用中将该值原样传入 `placementId`。ID 区分大小写。
+2. 在 [流程列表](filter-flows) 中，查看流程的[状态](builder-save-publish#flow-status)。**Draft** 状态的流程无法分配到版位。若状态为 **Unpublished changes**，用户看到的仍是上次已发布的版本。
+
+   要测试对线上流程的编辑，请[发布一个副本](builder-save-publish#save-a-flow-as-a-draft)并将其分配给仅供测试构建版本请求的版位。待所有编辑就绪后，再[发布原始版本](builder-save-publish#publish-a-flow)。
+3. 要测试特定目标受众，请调用 `getFlow`。[`getFlowForDefaultAudience`](capacitor-get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) 方法会跳过目标受众定向。在版位中，验证优先级最高的目标受众对应您的用户画像会收到哪个流程。如需与团队一起测试新流程，请[将其分配给测试目标受众](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch)。
+
+如果版位正在运行 A/B 测试，`flow.variationId` 将标识您的用户画像所属的实验变体。[跨版位 A/B 测试](ab-test-types#crossplacement-ab-test-limitations)的分配优先级高于目标受众的变更。如需测试其他流程，请在该测试之外请求一个版位。
+
+如果仍显示旧版本，请确保设备已联网。再次调用 `adapty.getFlow`，并将 [`fetchPolicy`](capacitor-get-pb-paywalls#fetch-flowpaywall) 设置为 `'reload_revalidating_cache_data'`（默认值）。SDK 通常会向服务器请求最新版本，如果请求失败，则可能返回缓存副本。若要展示结果，请根据返回的 flow 创建新视图。
+
+## 流程无法渲染 \{#a-flow-doesnt-render\}
+
+如果 `adapty.getFlow` 成功执行，请检查 `flow.hasViewConfiguration`。若该值为 `false`，说明 SDK 没有可用的布局来展示内容。对于[自定义付费墙](capacitor-implement-paywalls-manually)，请在应用中自行提供 UI。
+
+在尝试展示视图之前，请先捕获 [`createFlowView`](capacitor-get-pb-paywalls#fetch-the-view-configuration) 返回的错误。如果你的应用在 iOS 15 上使用 Capacitor SDK 4.4–4.6，`createFlowView` 会以 `platformNotSupported` 错误拒绝 Promise。请捕获该错误并展示你自己的内容。从 [SDK 4.7](migration-to-capacitor-sdk-47) 开始，整个应用要求 iOS 16 或更高版本。
+
+在调用 [`view.present()`](capacitor-present-paywalls) 之前，请同时注册 [`onError`](capacitor-handling-events#event-handlers) 和 `onLoadingProductsFailed`。请 await `view.setEventHandlers`，并单独捕获 `view.present()` 的错误。
+
+默认的 `onError` 处理函数会关闭流程。若想测试流程在出现错误后是否仍能正常运行，可在测试版本的 `onError` 处理函数中返回 `false`。复现该错误后，尝试执行下一个必要操作。如果页面保持空白，或某个按钮无法再打开下一个页面，则在正式版本中针对该错误返回 `true` 以关闭流程。
+
+## 产品加载失败 \{#products-dont-load\}
+
+要记录产品错误，请在调用 `view.setEventHandlers` 时同时注册 [`onLoadingProductsFailed`](capacitor-handling-events#event-handlers) 和 `onError`，并在展示流程之前完成注册。如果再次调用该方法，可能会重置您已设置的其他处理器。从 `onLoadingProductsFailed` 返回 `true` 会关闭视图，但返回值不控制重试行为。
+
+应用商店有时会在不报错的情况下只返回部分产品。请前往 Adapty 看板的 **Products** 页面，逐一检查缺失的产品。
+
+1. 如果缺少商店标签，点击 **Add store**（如果已连接其他商店则点击 **+**）。选择商店，然后点击 **Connect existing product**。
+2. 将商店标签上的 [**Product ID**](create-product#create-product-and-connect-existing-store-products) 与 App Store Connect 或 Google Play Console 中的 ID 进行比对。如果是 Google Play 订阅，还需比对 **Base plan ID**。如果 ID 不一致，请用商店中的 ID [重新关联该产品](edit-product)。
+
+如果 ID 正确，请验证该产品在商店中是否可用。
+
+- 在 App Store Connect 中，[验证产品的可用性、定价和协议](InvalidProductIdentifiers)。
+- 在 Google Play Console 中，为订阅[激活基础方案](android-products#create-a-base-plan)。对于一次性购买产品，请激活[向后兼容的购买选项](android-products#backwards-compatible-purchase-option-for-one-time-products)。
+
+在 Android 上，SDK 最多可重试三次失败的产品请求。如果修复商店配置后产品仍然缺失，请重新获取流程并创建新视图。

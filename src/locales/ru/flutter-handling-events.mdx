@@ -27,26 +27,20 @@ AdaptyUI().setFlowsEventsObserver(this);
 
 ### Пользовательские события \{#user-generated-events\}
 
-#### Отображение вью \{#view-appeared\}
+#### View appeared \{#view-appeared\}
 
-Этот метод вызывается, когда вью флоу или пейвола появляется на экране.
+Когда ваше приложение вызывает [`view.present()`](flutter-present-paywalls#modal-presentation), SDK вызывает `flowViewDidAppear` после того, как флоу отображается поверх вашего приложения. На iOS SDK может вызвать его повторно, когда пользователь закрывает встроенный браузер и возвращается к флоу.
 
-:::note
-На iOS также вызывается, когда пользователь нажимает [кнопку web paywall](web-paywall#add-the-button-to-a-flow) внутри пейвола и web paywall открывается во встроенном браузере.
-:::
+Для встроенного флоу `flowViewDidAppear` означает, что флоу загружен в виджет. Виджет может находиться за пределами экрана.
 
 ```dart showLineNumbers title="Flutter"
 void flowViewDidAppear(AdaptyUIFlowView view) {
 }
 ```
 
-#### Скрытие вью \{#view-disappeared\}
+#### View disappeared \{#view-disappeared\}
 
-Этот метод вызывается, когда вью флоу или пейвола убирается с экрана.
-
-:::note
-На iOS также вызывается, когда [веб-пейвол](web-paywall#add-the-button-to-a-flow), открытый из пейвола во встроенном браузере, исчезает с экрана.
-:::
+Для флоу, представленного с помощью `view.present()`, SDK вызывает `flowViewDidDisappear`, когда флоу закрывается. На iOS этот колбэк также может сработать, когда встроенный браузер открывается поверх флоу — например, чтобы показать [веб-пейвол](web-paywall#add-the-button-to-a-flow). Флоу при этом остаётся открытым под ним. Не освобождайте вью и не открывайте его повторно, опираясь только на этот колбэк.
 
 ```dart showLineNumbers title="Flutter"
 void flowViewDidDisappear(AdaptyUIFlowView view) {
@@ -55,7 +49,7 @@ void flowViewDidDisappear(AdaptyUIFlowView view) {
 
 #### Выбор продукта \{#product-selection\}
 
-Этот метод вызывается, когда пользователь нажимает на продукт или когда действие **Select product** во флоу выбирает его. Он не вызывается для продукта, который флоу выбирает по умолчанию. На iOS `productId` — это идентификатор продукта. На Android идентификатор подписки имеет вид `basePlanId:productId`.
+This method is invoked when the user taps a product, or when a **Select product** action in the flow selects one. It isn't invoked for the product that the flow selects by default. On iOS, `productId` is the product ID. On Android, the ID of a subscription has the form `basePlanId:productId`.
 
 ```dart showLineNumbers title="Flutter"
 void flowViewDidSelectProduct(AdaptyUIFlowView view, String productId) {
@@ -225,31 +219,40 @@ void flowViewDidFailRestore(AdaptyUIFlowView view, AdaptyError error) {
 }
 ```
 
-### Загрузка данных и отображение \{#data-fetching-and-rendering\}
+### Получение и отображение данных \{#data-fetching-and-rendering\}
 
 #### Ошибки загрузки продуктов \{#product-loading-errors\}
 
-Если вы не передаёте массив продуктов при инициализации, AdaptyUI самостоятельно запросит необходимые объекты с сервера. Если эта операция завершится ошибкой, AdaptyUI сообщит об этом, вызвав следующий метод:
+Если SDK не может загрузить продукты для флоу, `flowViewDidFailLoadingProducts` получает ошибку. Чтобы диагностировать проблему, см. [Продукты не загружаются](flutter-troubleshoot-flows#products-dont-load).
 
 ```dart showLineNumbers title="Flutter"
 void flowViewDidFailLoadingProducts(AdaptyUIFlowView view, AdaptyError error) {
 }
 ```
 
-#### Ошибки отображения \{#view-errors\}
+#### Ошибки представления \{#view-errors\}
 
-Этот метод **обязателен**. Он заменяет метод `paywallViewDidFailRendering` из v3: ошибки, возникающие при рендеринге интерфейса, а также другие ошибки представления, передаются через него. После реализации метода решение о закрытии остаётся за вами — мы рекомендуем закрывать представление при таких ошибках; именно так ведёт себя встроенная логика SDK по умолчанию, когда наблюдатель не задан:
+Обязательный метод `flowViewDidReceiveError` заменяет `paywallViewDidFailRendering` из SDK 3. Он получает ошибки рендеринга и ошибки времени выполнения. В примере ошибка выводится через `debugPrint` из `package:flutter/foundation.dart`.
 
 ```dart showLineNumbers title="Flutter"
 void flowViewDidReceiveError(AdaptyUIFlowView view, AdaptyError error) {
-  // log the error and dismiss the broken view
-  view.dismiss().catchError((_) {});
+  debugPrint(error.toString());
 }
 ```
 
-Для флоу, встроенного с помощью `AdaptyUIFlowPlatformView`, метод `view.dismiss()` завершается с ошибкой, поэтому в примере она перехватывается. На iOS этот метод также получает ошибки загрузки встроенных флоу. Чтобы закрыть встроенный флоу, [удалите его виджет](flutter-present-paywalls#embed-in-widget-hierarchy).
+Когда ваше приложение вызывает [`view.present()`](flutter-present-paywalls#modal-presentation), флоу открывается поверх текущего экрана. В `flowViewDidReceiveError` вы решаете, нужно ли закрыть флоу после возникновения ошибки.
 
-В штатной ситуации ошибки рендеринга возникать не должны — если вы всё же с ними столкнулись, пожалуйста, сообщите нам.
+Например, на iOS пользователь нажимает кнопку, которая открывает ссылку `mailto:` во встроенном браузере. Браузер не умеет открывать email-ссылки, поэтому SDK передаёт объект `AdaptyError` в `flowViewDidReceiveError`. Свойство `code` этого объекта содержит код ошибки `AdaptyErrorCode.unsupportedURLScheme`. Пример обработчика логирует ошибку, не вызывая `view.dismiss()`, — благодаря этому пользователь по-прежнему может нажимать другие кнопки на том же экране.
+
+Если вы не зарегистрировали наблюдателя событий флоу, SDK 4.4.1 и более поздние версии оставляют флоу открытым после ошибки в представлении. В более ранних версиях в этом случае флоу закрывается.
+
+Колбэк ошибки не сообщает, виден ли флоу. Чтобы отслеживать представление, которое вы показали, сохраните его `view.id` и ищите этот ID в [`flowViewDidAppear`](#view-appeared), [`flowViewDidDisappear`](#view-disappeared) и `flowViewDidReceiveError`. На iOS встроенный браузер может скрыть флоу, не закрывая его.
+
+Если [флоу открывается с пустым экраном](flutter-troubleshoot-flows#a-flow-opens-to-a-blank-screen) на iOS, проверьте логи устройства, даже если колбэк так и не сработал. Чтобы закрыть флоу, который остаётся пустым или перестал реагировать на нажатия, вызовите `view.dismiss()`.
+
+Если [встроенный флоу не загружается](flutter-troubleshoot-flows#an-embedded-flow-doesnt-open), удалите `AdaptyUIFlowPlatformView` из дерева виджетов и покажите собственный контент. Встроенные представления не поддерживают `view.dismiss()`.
+
+В штатной ситуации ошибок рендеринга возникать не должно — если вы всё же столкнулись с одной из них, пожалуйста, сообщите нам об этом.
 
 ### Аналитические события \{#analytics-events\}
 

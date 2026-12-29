@@ -1,0 +1,53 @@
+---
+title: "Résoudre les problèmes de flows dans le SDK Unity"
+description: "Découvrez pourquoi un flow ne se charge pas ou ne s'affiche pas dans une application Unity et comment résoudre les erreurs de produits dans le SDK Adapty."
+metadataTitle: "Résoudre les problèmes de flows | SDK Unity | Documentation Adapty"
+---
+
+Quand votre application Unity affiche le mauvais flow ou aucun flow, inspectez le résultat de `Adapty.GetFlow`. Si le SDK a renvoyé le flow attendu, découvrez comment diagnostiquer les [erreurs d'affichage](#a-flow-doesnt-render) ou les [produits manquants](#products-dont-load).
+
+## Un flow ne se charge pas \{#a-flow-doesnt-load\}
+
+Si [`Adapty.GetFlow`](unity-get-pb-paywalls#fetch-flowpaywall) échoue, consultez le [code d'erreur](unity-handle-errors). Pour `NotActivated` sur iOS ou `AdaptyNotInitialized` sur Android, attendez que l'activation d'Adapty soit terminée avant de demander le flow.
+
+En cas d'erreur de placement ou de flow inattendu, vérifiez l'identifiant du placement, le statut de publication et l'audience.
+
+1. Dans **Placements** > **Flows**, copiez la valeur de la colonne **Placement ID**. Dans votre application, passez cette valeur exacte comme `placementId`. L'ID est sensible à la casse.
+2. Dans la [liste des flows](filter-flows), vérifiez le [statut](builder-save-publish#flow-status) de votre flow. Vous ne pouvez pas assigner un **Draft** à un placement. Si le statut est **Unpublished changes**, les utilisateurs voient toujours la dernière version publiée.
+
+   Pour tester les modifications sur un flow en cours d'utilisation, [publiez une copie](builder-save-publish#save-a-flow-as-a-draft) et assignez-la à un placement que seul votre build de test demande. [Publiez l'original](builder-save-publish#publish-a-flow) lorsque toutes les modifications sont prêtes pour les utilisateurs.
+3. Pour tester une audience spécifique, appelez `GetFlow`. La méthode [`GetFlowForDefaultAudience`](unity-get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) ignore le ciblage d'audience. Dans le placement, vérifiez quel flow reçoit l'audience de priorité la plus haute pour votre profil. Pour tester un nouveau flow avec votre équipe, [assignez-le à une audience de test](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch).
+
+Si le placement exécute un test A/B, `flow.VariationId` identifie la variante de votre profil. L'assignation d'un [test A/B crossplacement](ab-test-types#crossplacement-ab-test-limitations) a la priorité sur les changements d'audience. Pour tester un flow différent, faites une requête vers un placement en dehors de ce test.
+
+Si vous voyez encore une version plus ancienne, vérifiez que l'appareil est connecté. Appelez à nouveau `Adapty.GetFlow` avec [`fetchPolicy`](unity-get-pb-paywalls#fetch-flowpaywall) défini sur `AdaptyPlacementFetchPolicy.Default`. Le SDK demande normalement la dernière version au serveur. Si la requête échoue, le SDK peut retourner une copie en cache. Pour afficher le résultat, créez une nouvelle vue à partir du flow retourné.
+
+## Un flow ne s'affiche pas \{#a-flow-doesnt-render\}
+
+Si `Adapty.GetFlow` réussit, vérifiez `flow.HasViewConfiguration` (SDK 4.1 et versions ultérieures). Une valeur `false` signifie que le SDK ne dispose d'aucune mise en page à afficher. Pour un [paywall personnalisé](unity-implement-paywalls-manually), fournissez l'interface utilisateur dans votre application.
+
+Gérez les erreurs provenant de [`AdaptyUI.CreateFlowView`](unity-get-pb-paywalls#fetch-the-view-configuration) dans son gestionnaire de complétion. Lorsque le SDK crée la vue, enregistrez un `IAdaptyFlowsEventsListener` avec `Adapty.SetFlowsEventsListener` avant d'appeler [`view.Present`](unity-present-paywalls). Gérez les erreurs de présentation dans le gestionnaire de complétion de `view.Present`.
+
+<UnityFlowsRequireIos16 />
+
+Le SDK signale les erreurs de rendu et d'exécution dans [`FlowViewDidReceiveError`](unity-handling-events#rendering-and-runtime-errors). Le code `JsException` indique que le JavaScript du flow a levé une exception. Si le flow reste vide sur iOS et qu'aucune erreur n'est reçue, recherchez `event_didReceiveError` dans les journaux de l'appareil.
+
+Une erreur de vue ne ferme pas automatiquement le flow. Pour détecter l'apparition ou la disparition du flow, comparez le champ `view.Id` dans les callbacks [`FlowViewDidAppear`](unity-handling-events#flow-appeared) et [`FlowViewDidDisappear`](unity-handling-events#flow-disappeared) avec l'ID de la vue que vous avez affichée.
+
+Pour décider de fermer ou non le flow, reproduisez l'erreur sur un appareil de test. Si l'écran reste vide ou qu'un bouton n'ouvre plus l'écran suivant, appelez `view.Dismiss(null)` et affichez votre propre contenu. Pour gérer une erreur de fermeture, passez un gestionnaire de complétion à la place de `null`.
+
+## Les produits ne se chargent pas \{#products-dont-load\}
+
+Avant de présenter le flow, enregistrez un `IAdaptyFlowsEventsListener` avec `Adapty.SetFlowsEventsListener`. Journalisez les erreurs de produits dans [`FlowViewDidFailLoadingProducts`](unity-handling-events#product-loading-errors).
+
+Le store peut ne retourner que certains produits sans erreur. Dans l'Adapty Dashboard, allez dans **Products** et sélectionnez chaque produit manquant.
+
+1. Si l'onglet du store est manquant, cliquez sur **Add store** (**+** si un autre store est déjà connecté). Sélectionnez le store, puis **Connect existing product**.
+2. Comparez le [**Product ID**](create-product#create-product-and-connect-existing-store-products) de l'onglet du store avec l'ID dans App Store Connect ou Google Play Console. Pour un abonnement Google Play, comparez également le **Base plan ID**. Si les ID diffèrent, [reconnectez le produit](edit-product) avec les ID du store.
+
+Si les ID sont corrects, vérifiez la disponibilité du produit dans le store.
+
+- Dans App Store Connect, [vérifiez la disponibilité, la tarification et les accords](InvalidProductIdentifiers-unity).
+- Dans Google Play Console, [activez le plan de base](android-products#create-a-base-plan) pour un abonnement. Pour un achat unique, activez une [option d'achat rétrocompatible](android-products#backwards-compatible-purchase-option-for-one-time-products).
+
+Sur Android, le SDK peut relancer une requête de produit ayant échoué jusqu'à trois fois. Si des produits sont toujours manquants après avoir corrigé la configuration du store, récupérez à nouveau le flow et créez une nouvelle vue.

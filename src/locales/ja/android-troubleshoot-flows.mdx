@@ -1,0 +1,50 @@
+---
+title: "Android SDKでのフローのトラブルシューティング"
+description: "Adapty Android SDKでのフローのリクエストや表示エラーを修正し、購入ボタンがGoogle Playを開かない原因を調べましょう。"
+metadataTitle: "フローのトラブルシューティング | Android SDK | Adapty ドキュメント"
+---
+
+Androidアプリで間違ったフローが表示される、またはフローがまったく表示されない場合は、`Adapty.getFlow`の結果を確認してください。SDKが期待通りのフローを返した場合は、[表示エラー](#a-flow-doesnt-render)や[価格が表示されない・購入ボタンが反応しない](#a-purchase-button-does-nothing)の診断方法を参照してください。
+
+## フローが読み込まれない \{#a-flow-doesnt-load\}
+
+[`Adapty.getFlow`](android-get-pb-paywalls#fetch-flowpaywall) が失敗した場合は、[エラーコード](android-sdk-error-handling)を確認してください。`ADAPTY_NOT_INITIALIZED` が返された場合は、Adapty のアクティベーションが完了してからフローをリクエストしてください。
+
+プレースメントのエラーや予期しないフローが表示される場合は、プレースメント ID、公開ステータス、オーディエンスを確認してください。
+
+1. **Placements** > **Flows** で、**Placement ID** 列の値をコピーします。アプリ内では、その値をそのまま `placementId` として渡してください。IDは大文字・小文字を区別します。
+2. [フローの一覧](filter-flows)で、フローの[ステータス](builder-save-publish#flow-status)を確認します。**Draft** をプレースメントに割り当てることはできません。ステータスが **Unpublished changes** の場合、ユーザーには最後に公開されたバージョンが表示されます。
+
+   ライブのフローへの編集をテストするには、[コピーを公開](builder-save-publish#save-a-flow-as-a-draft)してテストビルドだけがリクエストするプレースメントに割り当ててください。編集がすべて完了したら[元のフローを公開](builder-save-publish#publish-a-flow)します。
+3. 特定のオーディエンスをテストするには、`getFlow` を呼び出してください。[`getFlowForDefaultAudience`](android-get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) メソッドはオーディエンスのターゲティングをスキップします。プレースメントで、自分のプロファイルが属する最優先オーディエンスがどのフローを受け取るかを確認してください。新しいフローをチームでテストするには、[テストオーディエンスに割り当て](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch)てください。
+
+プレースメントがA/Bテストを実行している場合、`flow.variationId` はプロファイルのバリアントを識別します。[クロスプレースメントA/Bテスト](ab-test-types#crossplacement-ab-test-limitations)のアサインメントは、オーディエンスの変更より優先されます。別のフローをテストするには、そのテスト外のプレースメントをリクエストしてください。
+
+デバイスがオンラインであることを確認してください。[`fetchPolicy`](android-get-pb-paywalls#fetch-flowpaywall) を `AdaptyPlacementFetchPolicy.Default` に設定して、`Adapty.getFlow` を再度呼び出してください。SDK は通常、サーバーから最新バージョンをリクエストします。リクエストが失敗した場合、SDK はキャッシュされたコピーを返すことがあります。結果を表示するには、返されたフローから新しいビューを作成してください。
+
+## フローがレンダリングされない \{#a-flow-doesnt-render\}
+
+`Adapty.getFlow` が成功した場合、`flow.hasViewConfiguration` を確認してください。値が `false` の場合、SDK には表示するレイアウトがありません。[カスタムペイウォール](android-implement-paywalls-manually)の場合は、アプリ内で UI を提供してください。
+
+[`AdaptyUI.getFlowConfiguration`](android-get-pb-paywalls#fetch-the-view-configuration) が `AdaptyResult.Error` を返す場合は、[エラーコード](android-sdk-error-handling)を確認し、リトライする前にエラーを解決してください。
+
+リクエストが成功したら、設定を [`AdaptyFlowScreen` (Jetpack Compose)](android-present-paywalls) に渡してください。Android Views の場合は、`AdaptyUI.getFlowView` が返すビューをレイアウトに追加してください。
+
+空白画面の診断には、`AdaptyFlowEventListener` の `onError` メソッドでエラーをログに記録してください。デフォルトのハンドラーは何も行いません。[`JS_EXCEPTION`](android-sdk-error-handling#flow-rendering-errors) が発生した場合は、例外メッセージと再現手順を [Adapty サポート](mailto:support@adapty.io) までお送りください。
+
+## 購入ボタンが反応しない \{#a-purchase-button-does-nothing\}
+
+Google Play を開く**購入**アクションでは、SDK はプロダクトを取得するまでタップを無視します。価格が表示されない、またはボタンが反応しない場合は、`Adapty.getPaywallProducts(flow)` を呼び出して、各プロダクトの `vendorProductId` を確認してください。サブスクリプションの場合は、`subscriptionDetails?.basePlanId` も確認してください。
+
+- [`products`](android-present-paywalls) リストにフローのプロダクトが1つでも含まれていれば、SDKはストアへのリクエストをスキップできます。フローのすべてのプロダクトをリストに含めるか、`null` を渡してSDKに取得させてください。
+- SDKがプロダクトを読み込めない場合は、[`onLoadingProductsFailure` コールバック](android-handling-events#product-loading-errors)内の `AdaptyError` オブジェクトの `adaptyErrorCode` プロパティを確認してください。デフォルトのハンドラーは `false` を返します。
+  - `BILLING_NETWORK_ERROR` の場合は、`true` を返してリトライします。リトライが失敗した場合は `false` を返して停止します。
+  - `NO_PRODUCT_IDS_FOUND` の場合は `false` を返し、AdaptyとGoogle Play ConsoleのプロダクトIDを比較してください。
+- サブスクリプションの場合は、Google Play Consoleで[ベースプランを有効化](android-products#create-a-base-plan)してください。買い切り購入の場合は、[後方互換性のある購入オプション](android-products#backwards-compatible-purchase-option-for-one-time-products)を有効化してください。
+
+Adapty ダッシュボードで **Products** に移動し、見つからないプロダクトを選択します。
+
+1. **Google Play** タブが表示されていない場合は、**Add store**（他のストアが接続済みの場合は **+**）をクリックします。**Google Play** を選択し、**Connect existing product** を選択します。
+2. **Google Play** タブの [**Product ID**](create-product#create-product-and-connect-existing-store-products) と Google Play Console の ID を比較します。サブスクリプションの場合は **Base plan ID** も確認してください。ID が異なる場合は、Google Play Console の ID を使って[プロダクトを再接続](edit-product)してください。
+
+ボタンが購入試行後に反応しなくなった場合、SDKがアプリの応答を待機している可能性があります。[Observerモード](android-present-paywall-builder-paywalls-in-observer-mode#implementation)では、成功・失敗・キャンセルのいずれの場合も`onFinishPurchase()`を呼び出してください。[`onAwaitingPurchaseParams`](android-handling-events#upgrade-subscription)をオーバーライドした場合は、必ず`onPurchaseParamsReceived`を呼び出してください。

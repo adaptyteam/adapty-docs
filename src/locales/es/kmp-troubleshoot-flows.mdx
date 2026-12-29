@@ -1,0 +1,53 @@
+---
+title: "Solucionar problemas de flows en el SDK de Kotlin Multiplatform"
+description: "Soluciona solicitudes de flow, vistas Compose modales e integradas, y productos de store ausentes en el SDK de Adapty para Kotlin Multiplatform."
+metadataTitle: "Solucionar problemas de flows | SDK de Kotlin Multiplatform | Documentación de Adapty"
+---
+
+Cuando tu app de Kotlin Multiplatform muestra el flow incorrecto o ningún flow, inspecciona el resultado de `Adapty.getFlow`. Si el SDK devolvió el flow esperado, consulta cómo diagnosticar [errores de visualización](#a-flow-doesnt-render) o [productos que faltan](#products-dont-load).
+
+## Un flow no carga \{#a-flow-doesnt-load\}
+
+Si [`Adapty.getFlow`](kmp-get-pb-paywalls#fetch-flowpaywall) falla, consulta el [código de error](kmp-handle-errors). Si es un error de activación, espera a que Adapty termine de activarse antes de solicitar el flow.
+
+Si hay un error de placement o un flow inesperado, verifica el ID del placement, el estado de publicación y la audiencia.
+
+1. En **Placements** > **Flows**, copia el valor de la columna **Placement ID**. En tu app, pasa ese valor exacto como `placementId`. El ID distingue entre mayúsculas y minúsculas.
+2. En la [lista de flows](filter-flows), comprueba el [estado](builder-save-publish#flow-status) de tu flow. No puedes asignar un **Draft** a un placement. Si el estado es **Unpublished changes**, los usuarios seguirán viendo la última versión publicada.
+
+   Para probar ediciones en un flow en producción, [publica una copia](builder-save-publish#save-a-flow-as-a-draft) y asígnala a un placement que solo solicite tu build de prueba. [Publica el original](builder-save-publish#publish-a-flow) cuando todas las ediciones estén listas para los usuarios.
+3. Para probar una audiencia específica, llama a `getFlow`. El método [`getFlowForDefaultAudience`](kmp-get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) omite la segmentación por audiencia. En el placement, verifica qué flow recibe la audiencia de mayor prioridad para tu perfil. Para probar un nuevo flow con tu equipo, [asígnalo a una audiencia de prueba](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch).
+
+Si el placement ejecuta una prueba A/B, `flow.variationId` identifica la variante de tu perfil. La asignación de una [prueba A/B entre placements](ab-test-types#crossplacement-ab-test-limitations) tiene prioridad sobre los cambios de audiencia. Para probar un flow diferente, solicita un placement fuera de esa prueba.
+
+Si todavía ves una versión antigua, asegúrate de que el dispositivo esté conectado. Llama a `Adapty.getFlow` de nuevo con [`fetchPolicy`](kmp-get-pb-paywalls#fetch-flowpaywall) configurado como `AdaptyPaywallFetchPolicy.Default`. Normalmente, el SDK solicita la última versión al servidor. Si la solicitud falla, el SDK puede devolver una copia en caché. Para mostrar el resultado, crea una nueva vista a partir del flow devuelto.
+
+## Un flow no se renderiza \{#a-flow-doesnt-render\}
+
+Cuando `Adapty.getFlow` tiene éxito, inspecciona `flow.hasViewConfiguration` (SDK 4.1 y posterior). Un valor `false` significa que el SDK no tiene ningún diseño que mostrar. Para un [paywall personalizado](kmp-implement-paywalls-manually), proporciona la interfaz de usuario en tu app.
+
+Si AdaptyUI está inactivo, llama a `withActivateUI(true)` en el [configuration builder](sdk-installation-kotlin-multiplatform) antes de activar Adapty.
+
+<KmpFlowsRequireIos16 />
+
+- Para un [flow modal](kmp-present-paywalls), gestiona los errores de `AdaptyUI.createFlowView` y `view.present()` por separado. El manejador predeterminado [`flowViewDidReceiveError`](kmp-handling-events#rendering-and-runtime-errors) cierra la vista. Si lo sobreescribes, cierra la vista para los errores que dejen la pantalla en blanco o impidan la navegación. Para cerrarla, lanza `view.dismiss()` en una corrutina dentro de `mainUiScope` del observer.
+- Para una [vista Compose integrada](kmp-present-paywalls#embed-in-a-compose-layout), gestiona los errores de carga en `onDidReceiveError`. Actualiza el estado de Compose para eliminar `AdaptyUIFlowPlatformView` y mostrar tu propio contenido.
+- Para una [vista nativa sin Compose](kmp-present-paywalls#without-compose-multiplatform), gestiona los errores de carga en `flowViewDidReceiveError`. Elimina la vista del layout, llama a [`dispose()`](kmp-present-paywalls#dispose-the-view) y muestra tu propio contenido.
+
+En iOS y Android, las vistas embebidas notifican errores de carga a partir del SDK 4.4. En versiones anteriores, la vista puede quedarse en blanco sin llamar al manejador de errores. En ese caso, consulta los registros del dispositivo para ver el error.
+
+## Los productos no cargan \{#products-dont-load\}
+
+Si el flow se abre sin precios, registra el error en [`flowViewDidFailLoadingProducts`](kmp-handling-events#product-loading-errors) en tu `AdaptyUIFlowsEventsObserver`. Una vista Compose integrada también puede gestionar el error en `onDidFailLoadingProducts`.
+
+El store puede devolver solo algunos productos sin mostrar un error. En el Adapty Dashboard, ve a **Products** y selecciona cada producto que falte.
+
+1. Si falta la pestaña de la store, haz clic en **Add store** (**+** si ya hay otra store conectada). Selecciona la store y luego **Connect existing product**.
+2. Compara el [**Product ID**](create-product#create-product-and-connect-existing-store-products) de la pestaña de la store con el ID en App Store Connect o Google Play Console. Para una suscripción de Google Play, compara también el **Base plan ID**. Si los IDs no coinciden, [reconecta el producto](edit-product) con los IDs de la store.
+
+Si los IDs son correctos, verifica la disponibilidad del producto en la store.
+
+- En App Store Connect, [verifica la disponibilidad, los precios y los acuerdos](InvalidProductIdentifiers-kmp).
+- En Google Play Console, [activa el plan base](android-products#create-a-base-plan) para una suscripción. Para un producto de compra única, activa una [opción de compra compatible con versiones anteriores](android-products#backwards-compatible-purchase-option-for-one-time-products).
+
+En Android, el SDK puede reintentar una solicitud de producto fallida hasta tres veces. Si los productos siguen sin aparecer después de corregir la configuración en el store, vuelve a obtener el flow y crea una nueva vista.

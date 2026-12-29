@@ -1,0 +1,53 @@
+---
+title: "Khắc phục sự cố flow trong Unity SDK"
+description: "Tìm hiểu lý do tại sao flow không tải hoặc không hiển thị trong ứng dụng Unity và cách giải quyết lỗi sản phẩm trong Adapty SDK."
+metadataTitle: "Khắc phục sự cố flow | Unity SDK | Tài liệu Adapty"
+---
+
+Khi ứng dụng Unity của bạn hiển thị sai flow hoặc không có flow nào, hãy kiểm tra kết quả của `Adapty.GetFlow`. Nếu SDK đã trả về đúng flow, hãy xem cách chẩn đoán [lỗi hiển thị](#a-flow-doesnt-render) hoặc [sản phẩm bị thiếu](#products-dont-load).
+
+## Flow không tải được \{#a-flow-doesnt-load\}
+
+Nếu [`Adapty.GetFlow`](unity-get-pb-paywalls#fetch-flowpaywall) thất bại, hãy tra cứu [mã lỗi](unity-handle-errors). Với lỗi `NotActivated` trên iOS hoặc `AdaptyNotInitialized` trên Android, hãy đợi Adapty khởi tạo xong trước khi gọi flow.
+
+Nếu gặp lỗi placement hoặc flow không như mong đợi, hãy kiểm tra lại ID placement, trạng thái xuất bản và đối tượng.
+
+1. Trong **Placements** > **Flows**, sao chép giá trị từ cột **Placement ID**. Trong ứng dụng của bạn, truyền giá trị đó vào `placementId`. ID này phân biệt chữ hoa và chữ thường.
+2. Trong [danh sách Flows](filter-flows), kiểm tra [trạng thái](builder-save-publish#flow-status) của flow. Bạn không thể gán **Draft** vào một placement. Nếu trạng thái là **Unpublished changes**, người dùng vẫn thấy phiên bản đã xuất bản gần nhất.
+
+   Để kiểm thử các chỉnh sửa trên một flow đang chạy, hãy [xuất bản một bản sao](builder-save-publish#save-a-flow-as-a-draft) và gán nó vào một placement mà chỉ build kiểm thử của bạn mới yêu cầu. [Xuất bản bản gốc](builder-save-publish#publish-a-flow) khi tất cả các chỉnh sửa đã sẵn sàng cho người dùng.
+3. Để kiểm thử một đối tượng cụ thể, hãy gọi `GetFlow`. Phương thức [`GetFlowForDefaultAudience`](unity-get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) bỏ qua việc nhắm mục tiêu theo đối tượng. Trong placement, hãy xác minh flow mà đối tượng có mức độ ưu tiên cao nhất với hồ sơ người dùng của bạn nhận được. Để thử nghiệm một flow mới cùng nhóm của bạn, hãy [gán nó cho một đối tượng kiểm thử](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch).
+
+Nếu placement đang chạy A/B test, `flow.VariationId` sẽ xác định biến thể mà hồ sơ người dùng của bạn đang thuộc về. Việc phân công trong [A/B test đa placement](ab-test-types#crossplacement-ab-test-limitations) sẽ được ưu tiên hơn so với các thay đổi về đối tượng. Để kiểm thử một flow khác, hãy yêu cầu một placement nằm ngoài A/B test đó.
+
+Nếu bạn vẫn thấy phiên bản cũ hơn, hãy đảm bảo thiết bị đang kết nối mạng. Gọi lại `Adapty.GetFlow` với [`fetchPolicy`](unity-get-pb-paywalls#fetch-flowpaywall) được đặt thành `AdaptyPlacementFetchPolicy.Default`. SDK thường yêu cầu phiên bản mới nhất từ máy chủ. Nếu yêu cầu thất bại, SDK có thể trả về bản sao đã được lưu trong bộ nhớ đệm. Để hiển thị kết quả, hãy tạo một view mới từ flow được trả về.
+
+## Flow không hiển thị \{#a-flow-doesnt-render\}
+
+Nếu `Adapty.GetFlow` thành công, hãy kiểm tra `flow.HasViewConfiguration` (SDK 4.1 trở lên). Giá trị `false` có nghĩa là SDK không có layout để hiển thị. Đối với [paywall tùy chỉnh](unity-implement-paywalls-manually), hãy cung cấp UI trong ứng dụng của bạn.
+
+Xử lý lỗi từ [`AdaptyUI.CreateFlowView`](unity-get-pb-paywalls#fetch-the-view-configuration) trong completion handler của nó. Khi SDK tạo view, hãy đăng ký `IAdaptyFlowsEventsListener` với `Adapty.SetFlowsEventsListener` trước khi gọi [`view.Present`](unity-present-paywalls). Xử lý lỗi hiển thị trong completion handler của `view.Present`.
+
+<UnityFlowsRequireIos16 />
+
+SDK báo cáo các lỗi render và lỗi runtime trong [`FlowViewDidReceiveError`](unity-handling-events#rendering-and-runtime-errors). Mã lỗi `JsException` có nghĩa là JavaScript của flow đã ném ra một exception. Nếu flow hiển thị trắng trên iOS và bạn không nhận được lỗi nào, hãy tìm kiếm trong nhật ký thiết bị theo từ khóa `event_didReceiveError`.
+
+Lỗi view không tự động đóng flow. Để theo dõi khi nào flow xuất hiện hoặc biến mất, hãy so sánh trường `view.Id` trong các callback [`FlowViewDidAppear`](unity-handling-events#flow-appeared) và [`FlowViewDidDisappear`](unity-handling-events#flow-disappeared) với ID của view bạn đã hiển thị.
+
+Để quyết định có nên đóng flow hay không, hãy tái hiện lỗi trên thiết bị thử nghiệm. Nếu màn hình trống hoặc một nút không còn mở màn hình tiếp theo, hãy gọi `view.Dismiss(null)` và hiển thị nội dung của riêng bạn. Để xử lý lỗi khi đóng, hãy truyền vào một completion handler thay vì `null`.
+
+## Sản phẩm không tải được \{#products-dont-load\}
+
+Trước khi hiển thị flow, hãy đăng ký `IAdaptyFlowsEventsListener` với `Adapty.SetFlowsEventsListener`. Ghi lại lỗi sản phẩm trong [`FlowViewDidFailLoadingProducts`](unity-handling-events#product-loading-errors).
+
+Cửa hàng có thể chỉ trả về một số sản phẩm mà không báo lỗi. Trong Adapty Dashboard, vào **Products** và chọn từng sản phẩm bị thiếu.
+
+1. Nếu tab cửa hàng bị thiếu, nhấp vào **Add store** (**+** nếu đã có cửa hàng khác được kết nối). Chọn cửa hàng, sau đó chọn **Connect existing product**.
+2. So sánh [**Product ID**](create-product#create-product-and-connect-existing-store-products) trên tab cửa hàng với ID trong App Store Connect hoặc Google Play Console. Với gói đăng ký Google Play, hãy so sánh thêm **Base plan ID**. Nếu các ID không khớp, hãy [kết nối lại sản phẩm](edit-product) với ID từ cửa hàng.
+
+Nếu các ID đúng, hãy kiểm tra tính khả dụng của sản phẩm trong cửa hàng.
+
+- Trong App Store Connect, [xác minh tính khả dụng, giá cả và các thỏa thuận](InvalidProductIdentifiers-unity).
+- Trong Google Play Console, [kích hoạt base plan](android-products#create-a-base-plan) cho gói đăng ký. Với sản phẩm mua một lần, hãy kích hoạt [backwards compatible purchase option](android-products#backwards-compatible-purchase-option-for-one-time-products).
+
+Trên Android, SDK có thể thử lại yêu cầu sản phẩm thất bại tối đa ba lần. Nếu sản phẩm vẫn bị thiếu sau khi bạn đã sửa cấu hình cửa hàng, hãy tải lại flow và tạo một view mới.

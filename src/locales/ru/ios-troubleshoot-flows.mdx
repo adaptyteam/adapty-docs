@@ -1,0 +1,54 @@
+---
+title: "Устранение неполадок с флоу в iOS SDK"
+description: "Диагностика запросов флоу, ошибок SwiftUI и UIKit, а также отсутствующих продуктов App Store в Adapty iOS SDK."
+metadataTitle: "Устранение неполадок с флоу | iOS SDK | Документация Adapty"
+---
+
+Если iOS-приложение показывает неправильный флоу или не показывает его вовсе, проверьте результат `Adapty.getFlow`. Если SDK вернул ожидаемый флоу, изучите [ошибки отображения](#a-flow-doesnt-render) или [проблемы с продуктами](#products-dont-load).
+
+## Флоу не загружается \{#a-flow-doesnt-load\}
+
+Если [`Adapty.getFlow`](get-pb-paywalls#fetch-flowpaywall) завершается с ошибкой, найдите [код ошибки](ios-sdk-error-handling). При ошибке `notActivated` дождитесь завершения активации Adapty, прежде чем запрашивать флоу.
+
+При ошибке плейсмента или если загружается не тот флоу — проверьте идентификатор плейсмента, статус публикации и аудиторию.
+
+1. В разделе **Placements** > **Flows** скопируйте значение из столбца **Placement ID**. Передайте это значение в приложении как `placementId`. ID чувствителен к регистру.
+2. В [списке флоу](filter-flows) найдите [статус](builder-save-publish#flow-status) вашего флоу. Флоу со статусом **Draft** нельзя назначить на плейсмент. Если статус — **Unpublished changes**, пользователи по-прежнему видят последнюю опубликованную версию.
+
+   Чтобы протестировать правки в живом флоу, [опубликуйте копию](builder-save-publish#save-a-flow-as-a-draft) и назначьте её плейсменту, который запрашивает только ваш тестовый билд. [Опубликуйте оригинал](builder-save-publish#publish-a-flow), когда все правки будут готовы для пользователей.
+3. Чтобы протестировать конкретную аудиторию, вызовите `getFlow`. Метод [`getFlowForDefaultAudience`](get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) пропускает таргетинг по аудитории. В плейсменте проверьте, какой флоу получает аудитория с наивысшим приоритетом для вашего профиля. Чтобы опробовать новый флоу с командой, [назначьте его тестовой аудитории](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch).
+
+Если плейсмент запускает A/B-тест, `flow.variationId` определяет вариант вашего профиля. Назначение [кросс-плейсментного A/B-теста](ab-test-types#crossplacement-ab-test-limitations) имеет приоритет над изменениями аудитории. Чтобы протестировать другой флоу, запросите плейсмент за пределами этого теста.
+
+Если вы всё ещё видите старую версию, убедитесь, что устройство подключено к сети. Вызовите `Adapty.getFlow` снова с [`fetchPolicy`](get-pb-paywalls#fetch-flowpaywall), установленным в `.reloadRevalidatingCacheData` (по умолчанию). SDK обычно запрашивает последнюю версию с сервера. Если запрос завершается ошибкой, SDK может вернуть кэшированную копию. Чтобы отобразить результат, создайте новое представление из возвращённого флоу.
+
+## Флоу не отображается \{#a-flow-doesnt-render\}
+
+Перед запросом конфигурации представления проверьте `flow.hasViewConfiguration`. Значение `false` означает, что у SDK нет макета для отображения. Для [кастомного пейвола](ios-implement-paywalls-manually) предоставьте UI в своём приложении.
+
+<IosFlowsRequireIos16 />
+
+Если [`AdaptyUI.getFlowConfiguration`](get-pb-paywalls#fetch-the-view-configuration) выбрасывает `adaptyUINotActivated`, [активируйте AdaptyUI](sdk-installation-ios#activate-adaptyui-module-of-adapty-sdk) после завершения активации Adapty. Запрашивайте конфигурацию только после того, как оба вызова завершатся успешно.
+
+Получив конфигурацию, отобразите флоу в своём UI-фреймворке.
+
+- В [SwiftUI](ios-present-paywalls#present-flows-and-paywalls-in-swiftui) установите привязку `isPresented` модификатора `.flow` в `true` или добавьте `AdaptyFlowView` напрямую в иерархию представлений.
+- В [UIKit](ios-present-paywalls#present-flows-and-paywalls-in-uikit) вызовите `present` на видимом контроллере представления и передайте контроллер, возвращаемый `AdaptyUI.flowController`.
+
+Чтобы диагностировать пустой экран, логируйте ошибку в `didReceiveError` в [SwiftUI](ios-handling-events#handling-events-in-swiftui) или [UIKit](ios-handling-events#flow-errors-and-product-loading-errors). Код `4105` означает, что JavaScript флоу выбросил исключение. Если экран остаётся пустым и колбэк не вызывается, найдите в логах устройства запись `event_didReceiveError`. Если ошибку удаётся воспроизвести, отправьте сообщение об ошибке и шаги по воспроизведению в [Adapty Support](mailto:support@adapty.io).
+
+## Продукты не загружаются \{#products-dont-load\}
+
+Если запрос продуктов завершился ошибкой, изучите свойства `AdaptyError`, которую вы получаете в [коллбэке `didFailLoadingProducts`](ios-handling-events#handling-events-in-swiftui) в SwiftUI или в [методе делегата `flowController(_:didFailLoadingProductsWith:)`](ios-handling-events#flow-errors-and-product-loading-errors) в UIKit.
+
+- Если базовая ошибка в свойстве `originalError` указывает на тайм-аут сети, верните `true` для повторной попытки. Чтобы ограничиться одной повторной попыткой, верните `false` при следующей неудаче.
+- Если свойство `adaptyErrorCode` имеет значение `.noProductIDsFound` (код `1000`), верните `false` и проверьте идентификаторы продуктов и их доступность в App Store Connect.
+
+Если App Store возвращает только часть продуктов, найдите недостающие идентификаторы продуктов в `didPartiallyLoadProducts`. Если коллбэк не приходит, поищите `event_didPartiallyLoadProducts` в логах SDK.
+
+В дашборде Adapty перейдите в **Products** и выберите недостающий продукт.
+
+1. Если вкладка **App Store** отсутствует, нажмите **Add store** (**+** если другой стор уже подключён). Выберите **App Store**, затем **Connect existing product**.
+2. Сравните [**Product ID**](create-product#create-product-and-connect-existing-store-products) на вкладке **App Store** с ID в App Store Connect. Если ID не совпадают, [переподключите продукт](edit-product), указав ID из App Store Connect.
+
+Если идентификаторы совпадают, [проверьте доступность продукта, цены и соглашения в App Store Connect](InvalidProductIdentifiers).

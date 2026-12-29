@@ -1,0 +1,50 @@
+---
+title: "Solucionar problemas de flows en el SDK de Android"
+description: "Corrige errores en solicitudes y visualización de flows en el SDK de Android de Adapty y descubre por qué el botón de compra no abre Google Play."
+metadataTitle: "Solucionar problemas de flows | SDK de Android | Documentación de Adapty"
+---
+
+Cuando tu app de Android muestra el flow incorrecto o ningún flow, inspecciona el resultado de `Adapty.getFlow`. Si el SDK devolvió el flow esperado, consulta cómo diagnosticar [errores de visualización](#a-flow-doesnt-render) o [precios que no aparecen o un botón de compra que no responde](#a-purchase-button-does-nothing).
+
+## Un flow no carga \{#a-flow-doesnt-load\}
+
+Si [`Adapty.getFlow`](android-get-pb-paywalls#fetch-flowpaywall) falla, consulta el [código de error](android-sdk-error-handling). Para `ADAPTY_NOT_INITIALIZED`, espera a que Adapty termine de activarse antes de solicitar el flow.
+
+Si el error es de placement o el flow no es el esperado, verifica el ID del placement, el estado de publicación y la audiencia.
+
+1. En **Placements** > **Flows**, copia el valor de la columna **Placement ID**. En tu app, pasa ese valor exacto como `placementId`. El ID distingue entre mayúsculas y minúsculas.
+2. En la [lista de flows](filter-flows), consulta el [estado](builder-save-publish#flow-status) de tu flow. No puedes asignar un **Draft** a un placement. Si el estado es **Unpublished changes**, los usuarios seguirán viendo la última versión publicada.
+
+   Para probar ediciones en un flow en vivo, [publica una copia](builder-save-publish#save-a-flow-as-a-draft) y asígnala a un placement que solo solicite tu build de prueba. [Publica el original](builder-save-publish#publish-a-flow) cuando todas las ediciones estén listas para los usuarios.
+3. Para probar una audiencia específica, llama a `getFlow`. El método [`getFlowForDefaultAudience`](android-get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) omite la segmentación por audiencia. En el placement, verifica qué flow recibe la audiencia de mayor prioridad para tu perfil. Para probar un nuevo flow con tu equipo, [asígnalo a una audiencia de prueba](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch).
+
+Si el placement ejecuta una prueba A/B, `flow.variationId` identifica la variante de tu perfil. La asignación de una [prueba A/B entre placements](ab-test-types#crossplacement-ab-test-limitations) tiene prioridad sobre los cambios de audiencia. Para probar un flow diferente, solicita un placement fuera de esa prueba.
+
+Si sigues viendo una versión antigua, asegúrate de que el dispositivo tiene conexión. Llama de nuevo a `Adapty.getFlow` con [`fetchPolicy`](android-get-pb-paywalls#fetch-flowpaywall) configurado como `AdaptyPlacementFetchPolicy.Default`. El SDK normalmente solicita la versión más reciente al servidor. Si la solicitud falla, el SDK puede devolver una copia en caché. Para mostrar el resultado, crea una nueva vista a partir del flow devuelto.
+
+## Un flow no se renderiza \{#a-flow-doesnt-render\}
+
+Cuando `Adapty.getFlow` tiene éxito, inspecciona `flow.hasViewConfiguration`. Un valor de `false` significa que el SDK no tiene ningún layout para mostrar. Para un [paywall personalizado](android-implement-paywalls-manually), proporciona la interfaz en tu app.
+
+Si [`AdaptyUI.getFlowConfiguration`](android-get-pb-paywalls#fetch-the-view-configuration) devuelve `AdaptyResult.Error`, consulta el [código de error](android-sdk-error-handling) y resuelve el error antes de volver a intentarlo.
+
+Tras completar la solicitud correctamente, pasa la configuración a [`AdaptyFlowScreen` en Jetpack Compose](android-present-paywalls). Para Android Views, añade la vista que devuelve `AdaptyUI.getFlowView` a tu layout.
+
+Para diagnosticar una pantalla en blanco, registra el error en el método `onError` de tu `AdaptyFlowEventListener`. El manejador predeterminado no hace nada. Para [`JS_EXCEPTION`](android-sdk-error-handling#flow-rendering-errors), envía el mensaje de la excepción y los pasos para reproducir el error a [Soporte de Adapty](mailto:support@adapty.io).
+
+## El botón de compra no hace nada \{#a-purchase-button-does-nothing\}
+
+Para una acción de **Purchase** que abre Google Play, el SDK ignora los toques hasta que tiene el producto. Si faltan los precios o un botón sigue sin responder, llama a `Adapty.getPaywallProducts(flow)` e inspecciona el `vendorProductId` de cada producto. Para las suscripciones, inspecciona también `subscriptionDetails?.basePlanId`.
+
+- Si la lista de [`products`](android-present-paywalls) incluye aunque sea un producto del flow, el SDK puede omitir la solicitud a la store. Incluye todos los productos del flow en la lista, o pasa `null` para que el SDK los obtenga.
+- Si el SDK no puede cargar productos, inspecciona la propiedad `adaptyErrorCode` del objeto `AdaptyError` en el [callback `onLoadingProductsFailure`](android-handling-events#product-loading-errors). El handler por defecto devuelve `false`.
+  - Para `BILLING_NETWORK_ERROR`, devuelve `true` para reintentar. Si el reintento falla, devuelve `false` para detenerlo.
+  - Para `NO_PRODUCT_IDS_FOUND`, devuelve `false` y compara los IDs de producto en Adapty y Google Play Console.
+- Para una suscripción, [activa el plan base](android-products#create-a-base-plan) en Google Play Console. Para un producto de compra única, activa una [opción de compra compatible con versiones anteriores](android-products#backwards-compatible-purchase-option-for-one-time-products).
+
+En el Adapty Dashboard, ve a **Products** y selecciona el producto que falta.
+
+1. Si falta la pestaña **Google Play**, haz clic en **Add store** (**+** si ya hay otra store conectada). Selecciona **Google Play** y luego **Connect existing product**.
+2. Compara el [**Product ID**](create-product#create-product-and-connect-existing-store-products) de la pestaña **Google Play** con el ID en Google Play Console. Si es una suscripción, compara también el **Base plan ID**. Si los IDs no coinciden, [reconecta el producto](edit-product) con los IDs de Google Play Console.
+
+Si el botón deja de responder tras un intento de compra, es posible que el SDK esté esperando una respuesta de tu app. En el [modo Observer](android-present-paywall-builder-paywalls-in-observer-mode#implementation), llama a `onFinishPurchase()` después de un éxito, un error o una cancelación. Si sobrescribes [`onAwaitingPurchaseParams`](android-handling-events#upgrade-subscription), llama siempre a `onPurchaseParamsReceived`.

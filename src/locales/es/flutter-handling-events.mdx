@@ -27,26 +27,20 @@ Los ejemplos de eventos que aparecen a continuación muestran las propiedades di
 
 ### Eventos generados por el usuario \{#user-generated-events\}
 
-#### View appeared \{#view-appeared\}
+#### Vista apareció \{#view-appeared\}
 
-Este método se invoca cuando la vista del flow o del paywall aparece en pantalla.
+Cuando tu app llama a [`view.present()`](flutter-present-paywalls#modal-presentation), el SDK llama a `flowViewDidAppear` una vez que el flow aparece sobre tu app. En iOS, el SDK puede llamarlo de nuevo cuando el usuario cierra el navegador in-app y vuelve al flow.
 
-:::note
-En iOS, también se invoca cuando el usuario pulsa el [botón de web paywall](web-paywall#add-the-button-to-a-flow) dentro de un paywall y el web paywall se abre en un navegador in-app.
-:::
+Para un flow embebido, `flowViewDidAppear` significa que el flow se cargó en el widget. El widget puede estar fuera de pantalla.
 
 ```dart showLineNumbers title="Flutter"
 void flowViewDidAppear(AdaptyUIFlowView view) {
 }
 ```
 
-#### View disappeared \{#view-disappeared\}
+#### Vista desapareció \{#view-disappeared\}
 
-Este método se invoca cuando la vista del flow o del paywall desaparece de la pantalla.
-
-:::note
-En iOS, también se invoca cuando un [web paywall](web-paywall#add-the-button-to-a-flow) abierto desde un paywall en un navegador in-app desaparece de la pantalla.
-:::
+Para un flow que presentaste con `view.present()`, el SDK llama a `flowViewDidDisappear` cuando el flow se cierra. En iOS, el callback también puede dispararse cuando el navegador in-app se abre sobre el flow, por ejemplo para mostrar un [web paywall](web-paywall#add-the-button-to-a-flow). El flow permanece abierto por debajo. No liberes la vista ni la presentes de nuevo basándote únicamente en este callback.
 
 ```dart showLineNumbers title="Flutter"
 void flowViewDidDisappear(AdaptyUIFlowView view) {
@@ -55,7 +49,7 @@ void flowViewDidDisappear(AdaptyUIFlowView view) {
 
 #### Selección de producto \{#product-selection\}
 
-Este método se invoca cuando el usuario toca un producto, o cuando una acción **Select product** en el flow selecciona uno. No se invoca para el producto que el flow selecciona por defecto. En iOS, `productId` es el ID del producto. En Android, el ID de una suscripción tiene la forma `basePlanId:productId`.
+This method is invoked when the user taps a product, or when a **Select product** action in the flow selects one. It isn't invoked for the product that the flow selects by default. On iOS, `productId` is the product ID. On Android, the ID of a subscription has the form `basePlanId:productId`.
 
 ```dart showLineNumbers title="Flutter"
 void flowViewDidSelectProduct(AdaptyUIFlowView view, String productId) {
@@ -63,7 +57,7 @@ void flowViewDidSelectProduct(AdaptyUIFlowView view, String productId) {
 ```
 
 <Details>
-<summary>Ejemplo de evento (Haz clic para expandir)</summary>
+<summary>Ejemplo de evento (Clic para expandir)</summary>
 
 ```dart
 void flowViewDidSelectProduct(AdaptyUIFlowView view, String productId) {
@@ -227,9 +221,9 @@ void flowViewDidFailRestore(AdaptyUIFlowView view, AdaptyError error) {
 
 ### Obtención y renderizado de datos \{#data-fetching-and-rendering\}
 
-#### Errores de carga de productos \{#product-loading-errors\}
+#### Errores al cargar productos \{#product-loading-errors\}
 
-Si no pasas el array de productos durante la inicialización, AdaptyUI recuperará los objetos necesarios del servidor por sí solo. Si esta operación falla, AdaptyUI notificará el error invocando este método:
+Si el SDK no puede cargar los productos de un flow, `flowViewDidFailLoadingProducts` recibe el error. Para diagnosticar el fallo, consulta [Los productos no se cargan](flutter-troubleshoot-flows#products-dont-load).
 
 ```dart showLineNumbers title="Flutter"
 void flowViewDidFailLoadingProducts(AdaptyUIFlowView view, AdaptyError error) {
@@ -238,18 +232,27 @@ void flowViewDidFailLoadingProducts(AdaptyUIFlowView view, AdaptyError error) {
 
 #### Errores de vista \{#view-errors\}
 
-Este método es **obligatorio**. Reemplaza el método `paywallViewDidFailRendering` de la v3: los errores que ocurren durante el renderizado de la interfaz, así como otros errores de la vista, se notifican llamando a este método. Una vez que lo implementes, el cierre de la vista queda a tu criterio — recomendamos cerrarla cuando se produzcan este tipo de errores, que es también lo que hace el comportamiento predeterminado del SDK cuando no hay ningún observador configurado:
+El método requerido `flowViewDidReceiveError` reemplaza a `paywallViewDidFailRendering` del SDK 3. Recibe errores de renderizado y de tiempo de ejecución. El ejemplo registra el error con `debugPrint` de `package:flutter/foundation.dart`.
 
 ```dart showLineNumbers title="Flutter"
 void flowViewDidReceiveError(AdaptyUIFlowView view, AdaptyError error) {
-  // log the error and dismiss the broken view
-  view.dismiss().catchError((_) {});
+  debugPrint(error.toString());
 }
 ```
 
-Para un flow integrado con `AdaptyUIFlowPlatformView`, `view.dismiss()` falla, por lo que el ejemplo captura su error. En iOS, este método también recibe los errores de carga de los flows integrados. Para cerrar un flow integrado, [elimina su widget](flutter-present-paywalls#embed-in-widget-hierarchy).
+Cuando tu app llama a [`view.present()`](flutter-present-paywalls#modal-presentation), el flow se abre sobre la pantalla actual. En `flowViewDidReceiveError`, decides si cerrar el flow tras un error.
 
-En una situación normal, los errores de renderizado no deberían producirse, así que si te encuentras con alguno, háznoslo saber.
+Por ejemplo, en iOS, el usuario pulsa un botón configurado para abrir un enlace `mailto:` en el navegador in-app. El navegador no puede abrir enlaces de correo, por lo que el SDK pasa un objeto `AdaptyError` a `flowViewDidReceiveError`. La propiedad `code` del objeto contiene el código de error `AdaptyErrorCode.unsupportedURLScheme`. El handler de ejemplo registra el error sin llamar a `view.dismiss()`, de modo que el usuario puede seguir pulsando otros botones en la misma pantalla.
+
+Si no registras un observador de eventos de flows, el SDK 4.4.1 y versiones posteriores mantienen el flow abierto tras un error de vista. Las versiones anteriores cierran el flow en ese caso.
+
+El callback de error no indica si el flow está visible. Para rastrear la vista que presentaste, guarda su `view.id` y búscalo en [`flowViewDidAppear`](#view-appeared), [`flowViewDidDisappear`](#view-disappeared) y `flowViewDidReceiveError`. En iOS, el navegador integrado puede ocultar el flow sin cerrarlo.
+
+Si el [flow abre una pantalla en blanco](flutter-troubleshoot-flows#a-flow-opens-to-a-blank-screen) en iOS, revisa los registros del dispositivo aunque el callback no se ejecute nunca. Para cerrar un flow que se queda en blanco o que deja de responder a los toques, llama a `view.dismiss()`.
+
+Si [un flow incrustado no puede cargarse](flutter-troubleshoot-flows#an-embedded-flow-doesnt-open), elimina `AdaptyUIFlowPlatformView` del árbol de widgets y muestra tu propio contenido. Las vistas incrustadas no admiten `view.dismiss()`.
+
+En condiciones normales, no deberían producirse errores de renderizado, así que si encuentras alguno, por favor comunícanoslo.
 
 ### Eventos de analítica \{#analytics-events\}
 
@@ -377,7 +380,7 @@ void paywallViewDidStartPurchase(AdaptyUIPaywallView view, AdaptyPaywallProduct 
 ```
 
 <Details>
-<summary>Ejemplo de evento (haz clic para expandir)</summary>
+<summary>Ejemplo de evento (Haz clic para ampliar)</summary>
 
 ```dart
 void paywallViewDidStartPurchase(AdaptyUIPaywallView view, AdaptyPaywallProduct product) {

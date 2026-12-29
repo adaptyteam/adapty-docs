@@ -1,0 +1,49 @@
+---
+title: "Capacitor SDK'sında flow sorunlarını giderme"
+description: "Adapty Capacitor SDK'sında başarısız flow isteklerini, iOS ve Android'deki hataları ve eksik mağaza ürünlerini teşhis edin."
+metadataTitle: "Flow sorunlarını giderme | Capacitor SDK | Adapty Dokümanları"
+---
+
+Capacitor uygulamanız yanlış bir flow gösteriyorsa veya hiç göstermiyorsa `adapty.getFlow` sonucunu inceleyin. SDK beklenen flow'u döndürdüyse [görüntüleme hatalarını](#a-flow-doesnt-render) veya [eksik ürünleri](#products-dont-load) nasıl teşhis edeceğinize bakın.
+
+## Bir flow yüklenmiyor \{#a-flow-doesnt-load\}
+
+[`adapty.getFlow`](capacitor-get-pb-paywalls#fetch-flowpaywall) başarısız olursa [hata koduna](capacitor-handle-errors) bakın. iOS'ta `notActivated` veya Android'de `adaptyNotInitialized` hatası alıyorsanız flow'u talep etmeden önce Adapty'nin aktivasyonu tamamlamasını bekleyin.
+
+Bir placement hatası veya beklenmedik bir flow durumunda placement ID'sini, yayın durumunu ve kitleyi doğrulayın.
+
+1. **Placements** > **Flows** bölümünde, **Placement ID** sütunundaki değeri kopyalayın. Uygulamanızda bu değeri olduğu gibi `placementId` olarak geçirin. ID büyük/küçük harf duyarlıdır.
+2. [Flow listesinde](filter-flows) flow'unuzun [durumunu](builder-save-publish#flow-status) kontrol edin. Bir placement'a **Draft** atanamaz. Durum **Unpublished changes** ise kullanıcılar en son yayımlanan sürümü görmeye devam eder.
+
+   Canlı bir flow'da düzenlemeleri test etmek için [bir kopyasını yayınlayın](builder-save-publish#save-a-flow-as-a-draft) ve yalnızca test derlemenizin istediği bir placement'a atayın. Tüm düzenlemeler kullanıcılara hazır olduğunda [orijinali yayınlayın](builder-save-publish#publish-a-flow).
+3. Belirli bir kitleyi test etmek için `getFlow` çağrısı yapın. [`getFlowForDefaultAudience`](capacitor-get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) metodu kitle hedeflemesini atlar. Placement'ta, profiliniz için en yüksek öncelikli kitlenin hangi flow'u aldığını doğrulayın. Ekibinizle yeni bir flow denemek için [onu bir test kitlesine atayın](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch).
+
+Placement bir A/B testi çalıştırıyorsa, `flow.variationId` profilinizin varyantını tanımlar. Bir [Çapraz placement A/B testi](ab-test-types#crossplacement-ab-test-limitations) ataması, kitle değişikliklerinden önce gelir. Farklı bir flow test etmek için bu testin dışındaki bir placement'tan talepte bulunun.
+
+Hâlâ eski bir sürüm görüyorsanız cihazın çevrimiçi olduğundan emin olun. `adapty.getFlow` işlevini [`fetchPolicy`](capacitor-get-pb-paywalls#fetch-flowpaywall) değeri `'reload_revalidating_cache_data'` (varsayılan) olarak ayarlanmış şekilde yeniden çağırın. SDK normalde sunucudan en güncel sürümü ister. İstek başarısız olursa SDK, önbelleğe alınmış bir kopyayı döndürebilir. Sonucu görüntülemek için döndürülen flow'dan yeni bir görünüm oluşturun.
+
+## Flow render edilmiyor \{#a-flow-doesnt-render\}
+
+`adapty.getFlow` başarılı olursa `flow.hasViewConfiguration` değerini inceleyin. `false` değeri, SDK'nın görüntüleyecek bir düzeni olmadığı anlamına gelir. [Özel paywall](capacitor-implement-paywalls-manually) için kullanıcı arayüzünü uygulamanızda sağlayın.
+
+[`createFlowView`](capacitor-get-pb-paywalls#fetch-the-view-configuration) ile görünümü sunmaya çalışmadan önce oluşabilecek hataları yakalayın. Uygulamanız iOS 15 üzerinde Capacitor SDK 4.4–4.6 ile çalışıyorsa, `createFlowView` promise'i `platformNotSupported` hatasıyla reddeder. Hatayı yakalayın ve kendi içeriğinizi gösterin. [SDK 4.7](migration-to-capacitor-sdk-47) ile birlikte, uygulamanın tamamı iOS 16 veya sonrasını gerektirir.
+
+[`view.present()`](capacitor-present-paywalls) çağrısından önce, [`onError`](capacitor-handling-events#event-handlers) ve `onLoadingProductsFailed` işleyicilerini birlikte kaydedin. `view.setEventHandlers` fonksiyonunu bekleyin ve `view.present()` fonksiyonundan gelen hataları ayrıca yakalayın.
+
+Varsayılan `onError` işleyicisi flow'u kapatır. Bir hatadan sonra flow'un çalışmaya devam edip etmediğini test etmek için, test derlemenizdeki kendi `onError` işleyicinizden `false` döndürün. Hatayı yeniden oluşturun ve bir sonraki gerekli işlemi deneyin. Ekran boş kalırsa veya bir düğme artık bir sonraki ekranı açmıyorsa, flow'u kapatmak için yayın derlemenizdeki bu hata için `true` döndürün.
+
+## Ürünler yüklenmiyor \{#products-dont-load\}
+
+Ürün hatalarını kaydetmek için, flow'u göstermeden önce `view.setEventHandlers`'a yapılan tek bir çağrıda [`onLoadingProductsFailed`](capacitor-handling-events#event-handlers) ve `onError` kaydedin. İkinci bir çağrı diğer handler'larınızı sıfırlayabilir. `onLoadingProductsFailed`'dan `true` döndürmek view'ı kapatır. Dönüş değeri yeniden denemeleri kontrol etmez.
+
+Mağaza, hata olmadan yalnızca bazı ürünleri döndürebilir. Adapty Kontrol Paneli'nde **Products** bölümüne gidip eksik her ürünü seçin.
+
+1. Mağaza sekmesi eksikse, **Add store** (**+** başka bir mağaza bağlıysa) seçeneğine tıklayın. Mağazayı seçin, ardından **Connect existing product** seçeneğini belirleyin.
+2. Mağaza sekmesindeki [**Product ID**](create-product#create-product-and-connect-existing-store-products) ile App Store Connect veya Google Play Console'daki ID'yi karşılaştırın. Google Play aboneliği için **Base plan ID**'yi de karşılaştırın. ID'ler farklıysa, ürünü mağazadaki ID'lerle [yeniden bağlayın](edit-product).
+
+ID'ler doğruysa, ürünün mağazadaki kullanılabilirliğini kontrol edin.
+
+- App Store Connect'te [kullanılabilirlik, fiyatlandırma ve sözleşmeleri doğrulayın](InvalidProductIdentifiers).
+- Google Play Console'da, bir abonelik için [temel planı etkinleştirin](android-products#create-a-base-plan). Tek seferlik bir ürün için [geriye dönük uyumlu bir satın alma seçeneği](android-products#backwards-compatible-purchase-option-for-one-time-products) etkinleştirin.
+
+Android'de SDK, başarısız olan bir ürün isteğini en fazla üç kez yeniden deneyebilir. Mağaza ayarlarını düzelttikten sonra ürünler hâlâ eksikse flow'u yeniden çekin ve yeni bir view oluşturun.

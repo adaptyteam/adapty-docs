@@ -1,0 +1,53 @@
+---
+title: "Kotlin Multiplatform SDKにおけるフローのトラブルシューティング"
+description: "Adapty Kotlin Multiplatform SDKにおけるフローのリクエスト、モーダルおよび埋め込みComposeビュー、ストアプロダクトの未取得に関する問題を修正します。"
+metadataTitle: "フローのトラブルシューティング | Kotlin Multiplatform SDK | Adapty ドキュメント"
+---
+
+Kotlin Multiplatformアプリが誤ったフローを表示する、またはフローが表示されない場合は、`Adapty.getFlow`の結果を確認してください。SDKが期待するフローを返した場合は、[表示エラー](#a-flow-doesnt-render)または[プロダクトが取得できない場合](#products-dont-load)の診断方法をご覧ください。
+
+## フローが読み込まれない \{#a-flow-doesnt-load\}
+
+[`Adapty.getFlow`](kmp-get-pb-paywalls#fetch-flowpaywall) が失敗する場合は、[エラーコード](kmp-handle-errors)を確認してください。アクティベーションエラーが発生している場合は、Adapty のアクティベーションが完了してからフローをリクエストしてください。
+
+プレースメントエラーや予期しないフローが発生する場合は、プレースメント ID、公開ステータス、オーディエンスを確認してください。
+
+1. **Placements** > **Flows** で、**Placement ID** 列の値をコピーします。アプリ内では、その値をそのまま `placementId` として渡してください。IDは大文字・小文字を区別します。
+2. [フローリスト](filter-flows)で、フローの[ステータス](builder-save-publish#flow-status)を確認します。**Draft** のフローはプレースメントに割り当てられません。ステータスが **Unpublished changes** の場合、ユーザーには最後に公開されたバージョンが表示されます。
+
+   ライブフローの編集をテストするには、[コピーを公開](builder-save-publish#save-a-flow-as-a-draft)してテストビルドだけがリクエストするプレースメントに割り当ててください。すべての編集内容がユーザーに公開できる状態になったら、[元のフローを公開](builder-save-publish#publish-a-flow)します。
+3. 特定のオーディエンスをテストするには、`getFlow` を呼び出してください。[`getFlowForDefaultAudience`](kmp-get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) メソッドはオーディエンスターゲティングをスキップします。プレースメントで、自分のプロファイルが最も優先度の高いオーディエンスとしてどのフローを受け取るかを確認してください。チームで新しいフローを試すには、[テストオーディエンスに割り当ててください](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch)。
+
+プレースメントがA/Bテストを実行している場合、`flow.variationId` はあなたのプロファイルのバリアントを識別します。[クロスプレースメントA/Bテスト](ab-test-types#crossplacement-ab-test-limitations)の割り当ては、オーディエンスの変更よりも優先されます。別のフローをテストするには、そのテスト外のプレースメントをリクエストしてください。
+
+デバイスがオンラインであることを確認してください。[`fetchPolicy`](kmp-get-pb-paywalls#fetch-flowpaywall)を`AdaptyPaywallFetchPolicy.Default`に設定して、`Adapty.getFlow`を再度呼び出してください。SDKは通常、サーバーから最新バージョンを取得します。リクエストが失敗した場合、SDKはキャッシュされたコピーを返すことがあります。結果を表示するには、返されたフローから新しいビューを作成してください。
+
+## フローがレンダリングされない \{#a-flow-doesnt-render\}
+
+`Adapty.getFlow` が成功した場合、`flow.hasViewConfiguration`（SDK 4.1 以降）を確認してください。`false` の場合、SDK に表示するレイアウトがありません。[カスタムペイウォール](kmp-implement-paywalls-manually)の場合は、アプリ内で UI を提供してください。
+
+AdaptyUI が無効になっている場合は、Adapty を有効化する前に[コンフィギュレーションビルダー](sdk-installation-kotlin-multiplatform)で `withActivateUI(true)` を呼び出してください。
+
+<KmpFlowsRequireIos16 />
+
+- [モーダルフロー](kmp-present-paywalls)の場合、`AdaptyUI.createFlowView` と `view.present()` のエラーを個別に処理してください。デフォルトの [`flowViewDidReceiveError`](kmp-handling-events#rendering-and-runtime-errors) ハンドラーはビューを閉じます。ハンドラーをオーバーライドする場合は、画面が空白になったりナビゲーションが妨げられるエラーに対してビューを閉じてください。ビューを閉じるには、オブザーバーの `mainUiScope` 上のコルーチンで `view.dismiss()` を呼び出します。
+- [埋め込み Compose ビュー](kmp-present-paywalls#embed-in-a-compose-layout)の場合は、`onDidReceiveError` でロードエラーを処理してください。Compose の状態を更新して `AdaptyUIFlowPlatformView` を削除し、独自のコンテンツを表示します。
+- [Compose を使用しないネイティブビュー](kmp-present-paywalls#without-compose-multiplatform)の場合は、`flowViewDidReceiveError` でロードエラーを処理してください。レイアウトからビューを削除し、[`dispose()`](kmp-present-paywalls#dispose-the-view) を呼び出して、独自のコンテンツを表示します。
+
+iOS と Android では、SDK 4.4 以降から埋め込みビューが読み込みエラーを報告するようになりました。それより前のバージョンでは、エラーハンドラーが呼び出されずにビューが空白のままになることがあります。その場合は、デバイスのログでエラーを確認してください。
+
+## プロダクトが読み込まれない \{#products-dont-load\}
+
+フローが価格なしで開く場合は、`AdaptyUIFlowsEventsObserver` の [`flowViewDidFailLoadingProducts`](kmp-handling-events#product-loading-errors) でエラーをログに記録してください。埋め込みの Compose ビューでは、`onDidFailLoadingProducts` でもエラーを処理できます。
+
+ストアがエラーなしに一部のプロダクトのみを返すことがあります。Adapty ダッシュボードで **Products** に移動し、見つからない各プロダクトを選択してください。
+
+1. ストアタブが表示されていない場合は、**Add store**（別のストアが接続済みの場合は **+**）をクリックしてください。ストアを選択し、**Connect existing product** をクリックします。
+2. ストアタブの [**Product ID**](create-product#create-product-and-connect-existing-store-products) と App Store Connect または Google Play Console の ID を比較してください。Google Play のサブスクリプションの場合は、**Base plan ID** も確認します。ID が異なる場合は、ストアの ID を使って[プロダクトを再接続](edit-product)してください。
+
+ID が正しい場合は、ストアでプロダクトが利用可能かどうかを確認してください。
+
+- App Store Connect で、[利用可否、価格設定、契約内容を確認してください](InvalidProductIdentifiers-kmp)。
+- Google Play Console で、サブスクリプションの[ベースプランを有効化してください](android-products#create-a-base-plan)。買い切り購入の場合は、[後方互換性のある購入オプション](android-products#backwards-compatible-purchase-option-for-one-time-products)を有効化してください。
+
+Android では、SDK はプロダクトリクエストが失敗した場合に最大3回まで再試行できます。ストアの設定を修正してもプロダクトが表示されない場合は、フローを再取得して新しいビューを作成してください。

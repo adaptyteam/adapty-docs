@@ -1,0 +1,53 @@
+---
+title: "Устранение неполадок с флоу в Kotlin Multiplatform SDK"
+description: "Исправление запросов флоу, модальных и встроенных Compose-представлений, а также отсутствующих продуктов в Kotlin Multiplatform SDK Adapty."
+metadataTitle: "Устранение неполадок с флоу | Kotlin Multiplatform SDK | Документация Adapty"
+---
+
+Если в вашем Kotlin Multiplatform приложении отображается неверный флоу или не отображается вовсе, проверьте результат `Adapty.getFlow`. Если SDK вернул ожидаемый флоу, см. как диагностировать [ошибки отображения](#a-flow-doesnt-render) или [отсутствующие продукты](#products-dont-load).
+
+## Флоу не загружается \{#a-flow-doesnt-load\}
+
+Если [`Adapty.getFlow`](kmp-get-pb-paywalls#fetch-flowpaywall) завершается с ошибкой, найдите [код ошибки](kmp-handle-errors). При ошибке активации дождитесь завершения активации Adapty, прежде чем запрашивать флоу.
+
+При ошибке плейсмента или неожиданном флоу проверьте идентификатор плейсмента, статус публикации и аудиторию.
+
+1. В **Placements** > **Flows** скопируйте значение из столбца **Placement ID**. В приложении передайте это значение как `placementId`. ID чувствителен к регистру.
+2. В [списке флоу](filter-flows) найдите [статус](builder-save-publish#flow-status) своего флоу. Флоу со статусом **Draft** нельзя назначить плейсменту. Если статус **Unpublished changes**, пользователи по-прежнему видят последнюю опубликованную версию.
+
+   Чтобы протестировать правки в живом флоу, [опубликуйте копию](builder-save-publish#save-a-flow-as-a-draft) и назначьте её плейсменту, который запрашивает только ваша тестовая сборка. [Опубликуйте оригинал](builder-save-publish#publish-a-flow), когда все правки будут готовы для пользователей.
+3. Чтобы протестировать конкретную аудиторию, вызовите `getFlow`. Метод [`getFlowForDefaultAudience`](kmp-get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) пропускает таргетинг по аудитории. В плейсменте проверьте, какой флоу получает аудитория с наивысшим приоритетом для вашего профиля. Чтобы опробовать новый флоу с командой, [назначьте его тестовой аудитории](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch).
+
+Если плейсмент участвует в A/B-тесте, `flow.variationId` определяет вариант для вашего профиля. Назначение [кроссплейсментного A/B-теста](ab-test-types#crossplacement-ab-test-limitations) имеет приоритет над изменениями аудитории. Чтобы протестировать другой флоу, запросите плейсмент, не участвующий в этом тесте.
+
+Если вы всё ещё видите старую версию, убедитесь, что устройство подключено к сети. Вызовите `Adapty.getFlow` ещё раз с [`fetchPolicy`](kmp-get-pb-paywalls#fetch-flowpaywall), установленным в `AdaptyPaywallFetchPolicy.Default`. SDK в обычном режиме запрашивает последнюю версию с сервера. Если запрос не удался, SDK может вернуть кешированную копию. Чтобы отобразить результат, создайте новое представление из полученного флоу.
+
+## Флоу не отображается \{#a-flow-doesnt-render\}
+
+Если `Adapty.getFlow` завершается успешно, проверьте `flow.hasViewConfiguration` (SDK 4.1 и выше). Значение `false` означает, что у SDK нет макета для отображения. В случае [кастомного пейвола](kmp-implement-paywalls-manually) предоставьте UI в своём приложении.
+
+Если AdaptyUI не активен, вызовите `withActivateUI(true)` в [конфигурационном билдере](sdk-installation-kotlin-multiplatform) перед активацией Adapty.
+
+<KmpFlowsRequireIos16 />
+
+- Для [модального флоу](kmp-present-paywalls) обрабатывайте ошибки `AdaptyUI.createFlowView` и `view.present()` раздельно. Стандартный обработчик [`flowViewDidReceiveError`](kmp-handling-events#rendering-and-runtime-errors) закрывает представление. Если вы переопределяете обработчик, закрывайте представление при ошибках, которые оставляют экран пустым или блокируют навигацию. Чтобы закрыть представление, вызовите `view.dismiss()` в корутине на `mainUiScope` наблюдателя.
+- Для [встроенного Compose-представления](kmp-present-paywalls#embed-in-a-compose-layout) обрабатывайте ошибки загрузки в `onDidReceiveError`. Обновите состояние Compose, чтобы удалить `AdaptyUIFlowPlatformView` и показать собственный контент.
+- Для [нативного представления без Compose](kmp-present-paywalls#without-compose-multiplatform) обрабатывайте ошибки загрузки в `flowViewDidReceiveError`. Удалите представление из макета, вызовите [`dispose()`](kmp-present-paywalls#dispose-the-view) и покажите собственный контент.
+
+На iOS и Android встроенные представления сообщают об ошибках загрузки начиная с SDK 4.4. В более ранних версиях представление может оставаться пустым, не вызывая обработчик ошибок. В таком случае проверьте логи устройства.
+
+## Продукты не загружаются \{#products-dont-load\}
+
+Если флоу открывается без цен, залогируйте ошибку в [`flowViewDidFailLoadingProducts`](kmp-handling-events#product-loading-errors) вашего `AdaptyUIFlowsEventsObserver`. Встроенное Compose-представление также может обработать ошибку в `onDidFailLoadingProducts`.
+
+Стор может вернуть только часть продуктов без ошибки. В дашборде Adapty перейдите в **Products** и выберите каждый отсутствующий продукт.
+
+1. Если вкладка стора отсутствует, нажмите **Add store** (**+**, если другой стор уже подключён). Выберите стор, затем **Connect existing product**.
+2. Сравните [**Product ID**](create-product#create-product-and-connect-existing-store-products) на вкладке стора с ID в App Store Connect или Google Play Console. Для подписки Google Play также сравните **Base plan ID**. Если ID различаются, [переподключите продукт](edit-product), используя ID из стора.
+
+Если ID совпадают, проверьте доступность продукта в сторе.
+
+- В App Store Connect [проверьте доступность, цены и соглашения](InvalidProductIdentifiers-kmp).
+- В Google Play Console [активируйте базовый план](android-products#create-a-base-plan) для подписки. Для разовой покупки активируйте [обратно совместимую опцию покупки](android-products#backwards-compatible-purchase-option-for-one-time-products).
+
+На Android SDK может повторить неудачный запрос продуктов до трёх раз. Если продукты по-прежнему отсутствуют после исправления настроек стора, загрузите флоу заново и создайте новое представление.
