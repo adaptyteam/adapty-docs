@@ -436,6 +436,15 @@ Corpus-wide synonyms live in `aliases.md` and are not repeated here.
   performance test and shows the saved test status. Ripple: the `retention-messaging` skill in `adaptyteam/adapty-skills`
   reads the same field in its setup step; the translated copies of the page follow through CI.
 
+- **2026-12-27, `placements hide` / `placements unhide` in `developer-cli-placements`:** written from the adapty-cli
+  feature branch before merge (`src/cli/commands/placements/hide.ts`, `unhide.ts`, `--hidden` / `--no-hidden` on
+  `placements list`), so verify the flags and the minimum CLI version (the page says 0.58.0, the expected next minor after 0.57.0)
+  against the release. `hide` asks first (exit 6 without `--yes` when it can't ask); `unhide` doesn't. Both write only
+  `is_hidden`; `placements create` and `placements update` never change it. The MCP tools are `placements_hide` and
+  `placements_unhide`. Ripple: `developer-cli-ab-tests` and `ab-tests-skill` send the reader to `placements unhide`
+  for `placement_is_hidden`; `placements` (dashboard) carries a tip to the CLI and MCP; `adapty-mcp` names the tools.
+  The dashboard steps in `run_stop_ab_tests` and `delete-placement` stay dashboard-only.
+
 - **2026-12-01, `adapty stores` topic page `developer-cli-stores`:** written from the accepted feature spec and the
   adapty-cli feature branch before merge (`src/cli/commands/stores/`, `docs/agent/stores.md`), so verify the flags against
   the merged commands before the page goes live. The CLI version that ships the topic is not known yet, so the page names

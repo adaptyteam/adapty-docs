@@ -1,6 +1,6 @@
 ---
 title: "Placements and segments commands"
-description: "Adapty CLI commands that create, update, and delete placements and their audiences, read the metrics of flow and paywall placements, and create and delete the segments those audiences target."
+description: "Adapty CLI commands that create, update, hide, and delete placements and their audiences, read the metrics of flow and paywall placements, and create and delete the segments those audiences target."
 metadataTitle: "Placements and Segments CLI Commands | Adapty Docs"
 ---
 
@@ -22,14 +22,17 @@ adapty placements list --app <app-id>
 |---|---|---|
 | `--app` | Yes | App ID (UUID) |
 | `--type` | No | List only placements of this type: `paywall`, `flow`, or `onboarding` |
+| `--hidden`, `--no-hidden` | No | With `--hidden`, list only hidden placements. With `--no-hidden`, list only visible placements |
 
 Accepts [pagination flags](developer-cli-reference#global-flags).
 
-The list includes both visible and hidden placements. For each placement, the command returns `id`, `developer_id`, `title`, `is_active`, `is_hidden`, and `type`.
+Without `--hidden` or `--no-hidden`, the list includes both visible and hidden placements. For each placement, the command returns `id`, `developer_id`, `title`, `is_active`, `is_hidden`, and `type`.
 
 - `is_active` is `true` for a live placement and `false` for an inactive placement.
-- `is_hidden` is `true` when the dashboard hides the placement from the default list. A hidden placement can still be live. To change visibility, [hide or restore the placement in the dashboard](placements#hide-or-restore-a-placement). The CLI can only read this value.
+- `is_hidden` is `true` when the dashboard hides the placement from the default list. A hidden placement can still be live. To change visibility, use [`placements hide`](#adapty-placements-hide) and [`placements unhide`](#adapty-placements-unhide), or [hide or restore the placement in the dashboard](placements#hide-or-restore-a-placement).
 - `type` is the content type of the placement: `paywall`, `flow`, or `onboarding`. In `--json`, a placement without a type has `type: null`. The `--type` flag and the `type` field need CLI version 0.15.0 or later.
+
+The `--hidden` and `--no-hidden` flags need CLI version 0.58.0 or later.
 
 ### adapty placements get
 
@@ -97,7 +100,7 @@ adapty placements update --app <app-id> <placement-id> --title "Main" --develope
 
 This command replaces the title and the full audiences list of the placement.
 
-If you assign a new A/B test to a hidden placement, Adapty rejects the update with `placement_is_hidden`. [Restore the placement](placements#hide-or-restore-a-placement) and retry. You can keep a running test on the same audience while the placement stays hidden.
+If you assign a new A/B test to a hidden placement, Adapty rejects the update with `placement_is_hidden`. Restore the placement with [`placements unhide`](#adapty-placements-unhide) and retry. You can keep a running test on the same audience while the placement stays hidden. The `placements create` and `placements update` commands don't change `is_hidden`.
 
 For `--developer-id`, pass the current `developer_id` of the placement exactly as [`placements get`](#adapty-placements-get) returns it. You can't change the ID with this command. The command accepts an older ID even if the ID doesn't meet the [requirements for new IDs](#adapty-placements-create).
 
@@ -180,6 +183,57 @@ To swap a paywall across multiple placements without losing segment-specific rou
    ```bash
    adapty placements update --app <app-id> <placement-id> --title "<title>" --developer-id "<developer-id>" --audiences '<modified-payload>'
    ```
+
+### adapty placements hide
+
+Hide a [placement](placements) from the default placements list of the dashboard. This is **Hide from view** in the dashboard (see [Hide or restore a placement](placements#hide-or-restore-a-placement)). Hide a placement that only older versions of your app request.
+
+```bash
+adapty placements hide --app <app-id> <placement-id>
+```
+
+| Argument | Description |
+|---|---|
+| `placement-id` | Placement ID (UUID) |
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+| `--yes`, `-y` | No | Hide without asking. Required with `--json`, in a pipe, or with no terminal |
+
+The command changes only `is_hidden`. Your app continues to get the placement from the SDK. The placement keeps its ID, its audiences, and any running A/B test.
+
+:::warning
+While a placement is hidden, Adapty rejects a new A/B test on it with `placement_is_hidden`. This applies to [`ab-tests start`](developer-cli-ab-tests#start-a-test), [`ab-tests replace`](developer-cli-ab-tests#change-a-test), and a [`placements update`](#adapty-placements-update) that assigns a new A/B test. To run a test on the placement, restore it with [`placements unhide`](#adapty-placements-unhide) first.
+:::
+
+Before the command sends the request to Adapty, it prints the effect of the command and asks `Apply? [y/N]`. If you answer `y` or `yes`, the command hides the placement. For any other answer, the command exits with code 1 and sends no request. With `--json`, in a pipe, or with no terminal, the command can't ask: without `--yes`, it exits with code 6 (`confirm_required`) and sends no request.
+
+The command prints the placement with `is_hidden: true`. If the placement is already hidden, the command succeeds and changes nothing.
+
+For a placement that doesn't exist in the app or is deleted, the command prints `Placement does not exist.` and exits with code 4.
+
+The `placements hide` and `placements unhide` commands need CLI version 0.58.0 or later.
+
+### adapty placements unhide
+
+Restore a hidden [placement](placements) to the default placements list of the dashboard. This is **Unhide** in the dashboard. After you restore the placement, you can start an A/B test on it.
+
+```bash
+adapty placements unhide --app <app-id> <placement-id>
+```
+
+| Argument | Description |
+|---|---|
+| `placement-id` | Placement ID (UUID) |
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+
+The command runs without confirmation, because it only shows the placement again. It needs no `--yes`, also with `--json` or in a pipe.
+
+The command prints the placement with `is_hidden: false`. If the placement is already visible, the command succeeds and changes nothing.
 
 ### adapty placements delete
 
