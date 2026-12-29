@@ -388,7 +388,7 @@ These rules govern how plans should structure documentation. Apply them when pro
 - Bold labels use colons: `**Label**: Description` not `**Label** - Description`
 
 ### Instruction pattern
-- Goal → Location → Action: "To create a placement, open the **Placements** page and click **Create placement**"
+- Goal → Location → Action, each of the first two only when the reader needs it: "To create a placement, open the **Placements** page and click **Create placement**"
 - Not: "Click **Create placement** on the **Placements** page"
 
 ## Important Behaviors

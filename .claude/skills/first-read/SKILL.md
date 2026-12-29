@@ -1,6 +1,6 @@
 ---
 name: first-read
-description: Use in /doc-author Phase 3, in parallel with the product-manager review, in the editor's reviews, and when someone asks for a first-read or misreading check of a docs draft. Not for facts, structure, or style rules.
+description: Use in /doc-author Phase 3, in the editor's reviews, and when someone asks for a first-read or misreading check of a docs draft. Not for facts, structure, or style rules.
 ---
 
 # First read
@@ -27,7 +27,7 @@ For each finding, decide before you change anything:
    fix needs a rewrite of the sentence, or brings a new misreading, drop it and say why.
 
 In a review, report the findings that pass all three. When you may edit, apply only those. A fix changes the misread words and whatever that change breaks, nothing
-else. Never extend one finding to other files or other sentences: list the other occurrences for the user instead.
-Text that the task didn't write or change, and wording already approved in this task, stays as is: list the finding.
+else. Fix the same misreading wherever it occurs in the same sense, in the same change, as
+`.claude/skills/editor/references/review-comments.md` section 2 says. The same words in another sense stay.
 
 Report two lines: applied (each with the change), and dropped (the count and the reason in a few words).

@@ -171,7 +171,7 @@ Some marketing-style words are acceptable when they genuinely describe value:
 
 ### Instruction Pattern: Location → Action → Result
 
-**Best practice**: State WHERE/WHAT before HOW
+**Best practice**: State WHERE/WHAT before HOW, when the reader needs them. Leave out a goal that the step makes obvious, and a location the reader is already in.
 
 ✅ **Correct pattern**: "To create a placement, open the **Placements** page and click **Create placement**"
 - Location/Context first: "open the **Placements** page"

@@ -70,7 +70,9 @@ Pass the approved plan as input. The editor will:
 
 ### Phase 3: Product Review — `product-manager`
 
-**REQUIRED SUB-SKILL:** Use the Skill tool to invoke `product-manager`.
+**If the editor ran the multi-role review in Phase 2**, skip the `product-manager` skill: the review's product manager role already ran it on the draft. Start only the `first-read` subagent (below), and apply its findings through its triage.
+
+**Otherwise**, use the Skill tool to invoke `product-manager`. This is the case for a change smaller than a section.
 
 The product-manager will evaluate:
 1. Value clarity and positioning

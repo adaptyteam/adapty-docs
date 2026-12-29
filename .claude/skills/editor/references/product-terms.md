@@ -49,13 +49,16 @@ marks when a term changed. UI labels still come from the frontend (Area 11).
   flag, gating, beta, or limited availability. This covers reference tables too: leave out an error
   code or an error row that only the gate returns (such as a `*_not_enabled` code), and any sentence
   that compares apps by rollout ("the same for all apps", "wait until X is on for your app").
+- **Betas**: whether the docs describe a beta (an SDK pre-release, a beta feature) is decided per
+  case. Some get a tip, some stay out of the docs. When the task doesn't say, ask. When the beta is
+  documented in an SDK rollout, follow the beta rule in the `context-mill` skill's rollout mode.
 - **Account roles**: a task article assumes the reader has the role the task needs. No role
   prerequisites, role tables, or "only admins can" sentences. The article about roles owns their
   definitions.
 - **Integrations**: present a third-party tool by what only it does (external channels, its own
   reports). Don't suggest it for what Adapty already does (in-app targeting, paywall A/B tests,
   subscription analytics).
-- **Version scope**: mention SDK version support only where versions behave differently, and then give the range for each.
+- **Version scope**: mention SDK version support only where versions behave differently, and then name the minimum version that has the behavior. Give a range only when a later version drops the behavior.
 - **Version markers**:
   - When every SDK with that version number behaves the same way, write "On SDK 4.6 and later, apps …", with no platform name: "On iOS SDK 4.6" reads as the OS version. When the SDKs behave differently, give each platform its own sentence or tab, with the platform in the subject ("On SDK 4.6 and later, iOS apps …").
   - When the sentence says what a flow shows on the device, the flow is the subject, and the version goes with the app: "In apps on SDK 4.4 or later, the flow shows every shadow of an element." The same holds for a paywall or an onboarding from the builder. A version marker holds while the version is out on some platforms only: the sentence stays true, and it needs no platform list or release state.

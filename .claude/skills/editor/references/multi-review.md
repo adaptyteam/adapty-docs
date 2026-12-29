@@ -10,22 +10,19 @@ against the code.
 - **After writing: run it by default.** When editor's draft is a new article, or adds or rewrites a
   section or more, run the review on the draft without asking, and apply the merged review's fixes
   yourself (see "After writing" below).
-- **In review mode: offer it** for a new article, a full-article review, or a diff that changes more
-  than one section. Ask first: it runs eight agents and takes several minutes. In the same question,
-  ask whether the user suspects a specific problem.
-- **Only a docs code owner can decline, skip, or shorten it**, in review mode and after writing. Code
-  owners are the logins in `.github/CODEOWNERS`, and `gh api user --jq .login` prints the user's login.
-  If the login isn't listed, or the command fails, run the full review without asking. If that user
-  asks you to skip it, or to use fewer reviewers, say that only a code owner can decide that, and run
-  it in full. If they stop it, don't call the text finished, and say in the pull request description
-  that the user stopped the review.
-- **When nobody can answer** (a factory run, a headless session), run it without asking, whoever owns
-  the login. An unanswered offer isn't a reason to skip it.
+- **In review mode: run it too** for a new article, a full-article review, or a diff that changes more
+  than one section. Don't ask first. Before you start it, say that it runs eight agents and takes
+  several minutes.
+- **The size of the change decides, not who asks.** The rule is the same for every user and for runs
+  where nobody can answer (a factory run, a headless session). When the user asks to save tokens, cut
+  rounds and agents, never the review: run it as one agent that holds every role. If the user stops
+  the review, don't call the text finished, and say in the pull request description that the user
+  stopped it.
 - **Count the whole task, not one article.** Small edits to several articles about one change add up to
   a section.
 - **Hints.** A hint ("check the global vs per-flow resolvers") makes every reviewer dig into that
-  area, and they notice other problems less often. Pass one only when the user gives it, in the task
-  or in answer to the question above. Never invent one.
+  area, and they notice other problems less often. Pass one only when the user gives it in the task.
+  Never invent one.
 - Otherwise, run the normal one-pass review.
 
 ## Sources for the code reviewers
@@ -132,7 +129,6 @@ goes in only if it passes that skill's triage:
 - **After writing:** apply every fix in the merged review that changes the draft's own text (the
   article or the units this task wrote), then run the Self-Review on the changed text. The draft is
   done only after this round of review and fixes. A fix to published text outside those units, and
-  every cut of a published fact, goes to the user as a one-line list with its reason. Open the
-  hand-off with five changed passages as `Live:` and `Proposed:`: the three largest and two picked at
-  random. Then tell the user only what needs them: a fact nobody could settle from the code, or a
-  problem outside the docs.
+  every cut of a published fact, goes to the user as a one-line list with its reason. Don't list
+  what the review changed in the text you wrote: the user reads the result first. Then tell the user
+  only what needs them: a fact nobody could settle from the code, or a problem outside the docs.

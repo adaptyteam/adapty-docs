@@ -179,7 +179,7 @@ Carrying one feature from a shipped platform to the next.
    gets one proposal for the source and the target together. Mirroring covers wording, never
    behavior: each sentence about runtime behavior (how many listeners, which thread, an error type, a
    minimum OS version) cites the target SDK's code in facts.md, and every facts.md entry that differs
-   from the source lands in the draft. For a beta: existing snippets keep the
+   from the source lands in the draft. For a beta that the task documents (ask when it doesn't say): existing snippets keep the
    stable API, a beta-only requirement goes in a tip that opens with the beta, and the beta platform
    goes last in platform lists. A pre-release that satisfies "vX or later" adds no clause.
 8. Update the rollout file's platform table (branch, code/docs status, articles written, docs commit,
