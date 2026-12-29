@@ -16,9 +16,13 @@ metadataTitle: "授予初始余额 | Adapty 文档"
 
 1. **首先确认用户身份**：余额归属于特定用户画像，且不可转移至其他用户画像，因此请在用户画像拥有 customer user ID 之后再授予积分。你可以通过 SDK 在应用内识别用户（参见[识别用户](ios-quickstart-identify)），也可以通过服务端 API 从后端进行识别。
 
-    向匿名用户画像授予积分是最常见的错误。匿名用户画像与单次应用安装绑定，用户重新安装应用或在其他设备上打开时，积分会丢失。完整说明请参阅[余额、用户画像与设备](virtual-currency-balance#balances-profiles-and-devices)。
+    向匿名用户画像授予积分是最常见的错误。匿名用户画像与某次应用安装绑定，用户重新安装应用或在其他设备上打开时，积分将会丢失。完整说明请参阅[余额、用户画像与设备](virtual-currency-balance#balances-profiles-and-devices)。
 
-2. **授予积分**：调用 [Create virtual currency transaction](api-adapty/operations/createVirtualCurrencyTransaction)，传入正数 `amount`。以下示例授予 500 个代币：
+2. **准备授予操作**。在数据库中查询该客户用户 ID 和货币的初始授予记录。若授予已成功，跳过本次请求；若授予处于待处理状态，请先[确认用户是否已收到积分](#grant-it-exactly-once)，再决定是否重试。
+
+    对于新的授权操作，请为可选的 `Idempotency-Key` 请求头生成一个 UUID v4。在调用 [创建虚拟货币交易](api-adapty/operations/createVirtualCurrencyTransaction) 之前，先创建一条待处理记录，记录中包含客户用户 ID、密钥、请求体和请求时间。为防止两次登录触发相同的授权操作，请在数据库中确保客户用户 ID 与初始授权的组合具有唯一性。
+
+    要为用户余额充值，请发送正数 `amount`。示例中授予了 500 个代币。请将示例中的 API 密钥、客户用户 ID、UUID 和货币代码替换为您自己的值。
 
     ```bash title="Grant an initial balance"
    curl -X POST https://api.adapty.io/api/v2/server-side-api/vc/transactions/ \
@@ -33,7 +37,7 @@ metadataTitle: "授予初始余额 | Adapty 文档"
          }'
    ```
 
-   响应将返回已创建的交易及新余额：
+   HTTP 201 返回交易记录及授予后的余额。
 
     ```json title="Response"
     {
@@ -60,16 +64,17 @@ metadataTitle: "授予初始余额 | Adapty 文档"
 
    `operation` 和 `feature` 字段是可选的。设置 `operation: reward` 和 `feature: welcome` 后，该授予操作在[交易历史](api-adapty/operations/listVirtualCurrencyTransactions)中易于识别，也便于与购买积分区分开来。请参阅[标记交易](virtual-currencies#label-transactions)。
 
-3. **在数据库中记录发放情况**：存储该用户已获得初始余额的事实，防止重复登录或重试任务导致二次发放。下一节将说明为何必须保留此记录。
+3. **记录结果**。收到 HTTP 201 后，将响应中的 `transaction_id` 保存到待处理记录中，并将该授予标记为已完成。后续登录时，跳过已完成的授予。
 
-## 精确授予一次 \{#grant-it-exactly-once\}
+## 仅授予一次 \{#grant-it-exactly-once\}
 
-你自己的数据库才是判断用户是否已收到初始余额的真实来源。有两种看似可行的方案实际上都不够可靠：
+余额为 0 可能意味着用户已将全部授予额度消费完毕。[列出虚拟货币余额](api-adapty/operations/listVirtualCurrencyBalances)无法告知你用户是否已收到初始授予。即使用户将积分花完，也请保留授予记录。
 
-- **`Idempotency-Key` 只保护单次调用，而非单个用户**：用相同的 key 重试请求时，系统会返回原始结果而不会再次发放，因此单次调用可以在超时后安全重试。Adapty 会为每个用户画像记住每个 key，最长保留一小时。超过这个时间后，同一个 key 将再次触发发放，所以该请求头无法在数月后告知某个用户是否已获得过初始余额。请为每次新的发放生成一个新 key。
-- **事先读取余额无法说明任何问题**：余额为 0 可能意味着该用户从未被发放过虚拟货币，也可能意味着已发放但全部消耗完了。[查看虚拟货币余额](api-adapty/operations/listVirtualCurrencyBalances)无法区分这两种情况。
+在超时或收到 [HTTP 409 `idempotency_in_flight`](ss-409#idempotency_in_flight) 响应后，用户可能已经获得了积分。使用新密钥或已过期的密钥可能会导致重复授予。Adapty 会为每个应用、用户画像和密钥保存最长一小时的成功结果。
 
-因此，在调用 API 之前请先检查自己的记录，并在收到成功响应后写入记录。
+1. 如果第一次请求没有携带 `Idempotency-Key`，直接跳到第 3 步。对于 HTTP 409，等待 `Retry-After` 响应头中指定的秒数。
+2. 如果距第一次请求已过去一个小时，直接跳到第 3 步。否则，使用原始密钥、用户画像和请求体重试。如果收到 HTTP 201，记录 `transaction_id`，将该授予标记为完成，然后停止。如果 Adapty 返回已保存的结果，余额不会再次变动。
+3. 如果跳过了重试或仍未获得结果，停止重试。在用户画像的[交易记录](api-adapty/operations/listVirtualCurrencyTransactions)中，将时间、货币、金额及任何标签与原始授予请求进行对比。如果能确认该授予，保存其 `transaction_id` 并将其标记为完成。如果无法确认，请联系 Adapty 支持并等待指示。
 
 ## 为现有用户补填余额 \{#backfill-existing-users\}
 

@@ -16,9 +16,17 @@ Bạn vẫn có thể cấp số dư ban đầu cho người dùng mới: thư�
 
 1. **Xác định người dùng trước**: Số dư thuộc về một hồ sơ người dùng và không thể chuyển sang hồ sơ khác, vì vậy hãy cấp credits chỉ sau khi hồ sơ đã có customer user ID. Xác định người dùng trong ứng dụng của bạn thông qua SDK (xem [Xác định người dùng](ios-quickstart-identify)) hoặc từ backend của bạn thông qua server-side API.
 
-    Cấp phát cho một hồ sơ người dùng ẩn danh là lỗi phổ biến nhất ở đây. Hồ sơ người dùng ẩn danh được gắn với một lần cài đặt ứng dụng, vì vậy người dùng sẽ mất credits khi cài đặt lại ứng dụng hoặc mở trên thiết bị khác. Xem [Số dư, hồ sơ người dùng và thiết bị](virtual-currency-balance#balances-profiles-and-devices) để hiểu toàn cảnh.
+    Cấp quyền cho một hồ sơ ẩn danh là lỗi phổ biến nhất ở đây. Hồ sơ ẩn danh gắn liền với một lần cài đặt ứng dụng, vì vậy người dùng sẽ mất credits khi cài lại ứng dụng hoặc mở trên thiết bị khác. Xem [Số dư, hồ sơ người dùng và thiết bị](virtual-currency-balance#balances-profiles-and-devices) để hiểu toàn bộ bức tranh.
 
-2. **Cấp credits**: Gọi [Create virtual currency transaction](api-adapty/operations/createVirtualCurrencyTransaction) với `amount` dương. Ví dụ này cấp 500 token:
+2. **Chuẩn bị việc cấp**. Trong cơ sở dữ liệu của bạn, tra cứu lần cấp ban đầu cho customer user ID và loại tiền tệ này. Nếu việc cấp đã thành công, bỏ qua yêu cầu. Nếu việc cấp đang chờ xử lý, [hãy xác định xem người dùng đã nhận được credits chưa](#grant-it-exactly-once) trước khi thử lại.
+
+    Pour un nouvel octroi, générez un UUID v4 pour l'en-tête optionnel `Idempotency-Key`. Avant d'appeler [Create virtual currency transaction](api-adapty/operations/createVirtualCurrencyTransaction), créez un enregistrement en attente avec l'ID utilisateur client, la clé, le corps de la requête et l'heure de la requête. Pour éviter que deux connexions ne déclenchent le même octroi, rendez la combinaison de l'ID utilisateur client et de l'octroi initial unique dans votre base de données.
+
+Wait, I need to translate to Vietnamese, not French. Let me redo this.
+
+Đối với một lần cấp mới, hãy tạo UUID v4 cho header tùy chọn `Idempotency-Key`. Trước khi gọi [Create virtual currency transaction](api-adapty/operations/createVirtualCurrencyTransaction), hãy tạo một bản ghi đang chờ xử lý với customer user ID, key, nội dung request và thời gian request. Để tránh trường hợp hai lần đăng nhập kích hoạt cùng một lần cấp, hãy đảm bảo tổ hợp customer user ID và lần cấp ban đầu là duy nhất trong cơ sở dữ liệu của bạn.
+
+    Để cộng vào số dư của người dùng, hãy gửi `amount` dương. Ví dụ dưới đây cấp 500 token. Thay thế API key, customer user ID, UUID và mã tiền tệ trong ví dụ bằng giá trị của bạn.
 
     ```bash title="Grant an initial balance"
    curl -X POST https://api.adapty.io/api/v2/server-side-api/vc/transactions/ \
@@ -33,7 +41,7 @@ Bạn vẫn có thể cấp số dư ban đầu cho người dùng mới: thư�
          }'
    ```
 
-   Phản hồi trả về giao dịch đã tạo và số dư mới:
+   HTTP 201 trả về giao dịch và số dư sau khi cấp.
 
     ```json title="Response"
     {
@@ -60,16 +68,17 @@ Bạn vẫn có thể cấp số dư ban đầu cho người dùng mới: thư�
 
    Các trường `operation` và `feature` là tùy chọn. Với `operation: reward` và `feature: welcome`, khoản cấp dễ nhận biết trong [lịch sử giao dịch](api-adapty/operations/listVirtualCurrencyTransactions) và dễ phân biệt với credits từ giao dịch mua. Xem [Gắn nhãn giao dịch](virtual-currencies#label-transactions).
 
-3. **Ghi lại việc cấp thưởng vào cơ sở dữ liệu của bạn**: Lưu lại thông tin rằng người dùng này đã nhận được số dư ban đầu, để nếu họ đăng nhập lại hoặc job được thử lại, số dư sẽ không bị cấp hai lần. Phần tiếp theo sẽ giải thích tại sao bản ghi này là cần thiết.
+3. **Ghi lại kết quả**. Sau khi nhận HTTP 201, lưu `transaction_id` từ phản hồi vào bản ghi đang chờ và đánh dấu việc cấp quyền là hoàn tất. Ở các lần đăng nhập sau, bỏ qua các lần cấp quyền đã hoàn tất.
 
-## Chỉ cấp một lần duy nhất \{#grant-it-exactly-once\}
+## Chỉ cấp đúng một lần \{#grant-it-exactly-once\}
 
-Cơ sở dữ liệu của bạn mới là nguồn thông tin chính xác để xác định liệu người dùng đã nhận số dư ban đầu chưa. Có hai cách trông có vẻ đủ nhưng thực ra không phải:
+Số dư bằng 0 có thể có nghĩa là người dùng đã tiêu hết toàn bộ khoản cấp. [Xem số dư tiền ảo](api-adapty/operations/listVirtualCurrencyBalances) không thể cho bạn biết người dùng đã nhận được khoản cấp ban đầu hay chưa. Hãy giữ lại bản ghi khoản cấp ngay cả sau khi người dùng đã tiêu hết số credits.
 
-- **`Idempotency-Key` chỉ bảo vệ một lần gọi, không phải một người dùng**: Thử lại một request với cùng key sẽ trả về kết quả ban đầu thay vì cấp lại, vì vậy một lần gọi có thể retry an toàn sau khi timeout. Adapty ghi nhớ mỗi key tối đa một giờ, theo từng hồ sơ người dùng. Sau đó, cùng key đó sẽ cấp lại, vì vậy header không thể cho bạn biết nhiều tháng sau liệu người dùng đã nhận số dư ban đầu hay chưa. Hãy tạo key mới cho mỗi lần cấp mới.
-- **Đọc số dư trước không chứng minh được điều gì**: Số dư bằng 0 có nghĩa là người dùng chưa từng được cấp credit, hoặc đã được cấp và đã tiêu hết. [Xem số dư tiền tệ ảo](api-adapty/operations/listVirtualCurrencyBalances) không thể phân biệt được hai trường hợp này.
+Sau một lần timeout hoặc [HTTP 409 `idempotency_in_flight`](ss-409#idempotency_in_flight), người dùng có thể đã nhận được credits rồi. Một key mới hoặc key đã hết hạn có thể cấp credits hai lần. Adapty lưu kết quả thành công trong tối đa một giờ cho mỗi app, hồ sơ người dùng và key.
 
-Vì vậy, hãy kiểm tra bản ghi của bạn trước khi gọi API, và ghi lại bản ghi sau khi nhận được phản hồi thành công.
+1. Nếu yêu cầu đầu tiên không có `Idempotency-Key`, bỏ qua và chuyển sang bước 3. Với HTTP 409, hãy chờ số giây được ghi trong header `Retry-After` của response.
+2. Nếu đã qua một giờ kể từ yêu cầu đầu tiên, bỏ qua và chuyển sang bước 3. Nếu chưa, hãy thử lại với key gốc, hồ sơ người dùng và request body ban đầu. Nếu nhận được HTTP 201, lưu lại `transaction_id`, đánh dấu việc cấp quyền là hoàn tất và dừng lại. Nếu Adapty trả về kết quả đã lưu, số dư sẽ không thay đổi lần nữa.
+3. Nếu bạn đã bỏ qua bước thử lại hoặc vẫn chưa có kết quả, hãy dừng thử lại. Trong [lịch sử giao dịch](api-adapty/operations/listVirtualCurrencyTransactions) của hồ sơ người dùng, hãy so sánh thời gian, loại tiền tệ, số lượng và các nhãn với yêu cầu cấp ban đầu. Nếu xác định được giao dịch cấp đó, hãy lưu `transaction_id` và đánh dấu là hoàn tất. Nếu không chắc chắn, hãy liên hệ với bộ phận hỗ trợ Adapty và chờ hướng dẫn.
 
 ## Bổ sung số dư cho người dùng hiện tại \{#backfill-existing-users\}
 

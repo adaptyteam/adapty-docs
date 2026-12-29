@@ -327,9 +327,11 @@ paths:
     post:
       summary: Установить транзакцию
       description: |
-        Создаёт новую транзакцию для конечного пользователя вашего приложения в Adapty и предоставляет уровень доступа. Транзакция, созданная этим методом, отобразится в вашей аналитике и ленте событий, а также будет отправлена во все интеграции.
+        Записывает покупку или обновляет существующую транзакцию в профиле пользователя. Adapty включает покупки в аналитику и ленту событий. Подписки и покупки с пожизненным доступом могут предоставлять доступ. Только интеграции, поддерживающие стор и событие, могут получить это событие.
 
-        **Обновление существующей подписки:** Чтобы обновить `billing_issue_detected_at` или `renew_status_changed_at` без генерации нового события `subscription_renewed`, повторно используйте существующий `store_transaction_id` (в рамках того же `store_original_transaction_id`). Передача любого нового `store_transaction_id` расценивается как новая транзакция и инициирует событие `subscription_renewed`.
+        При продлении отправьте `store_transaction_id` нового платежа и сохраните `store_original_transaction_id` подписки. Чтобы обновить `billing_issue_detected_at` или `renew_status_changed_at` без регистрации продления, отправьте оба ID из платежа, который хотите обновить.
+
+        Adapty ищет каждый ID транзакции по всем сторам, профилям и окружениям в приложении. Повторное использование ID для несвязанных покупок может привести к обновлению неверной покупки. Если длина любого из ID транзакций превышает 50 символов, назначьте более короткий уникальный ID на вашем бэкенде. Сохраните соответствие, чтобы при обновлениях и повторных попытках отправлять тот же короткий ID.
       operationId: setTransaction
       tags:
         - Purchase
@@ -341,13 +343,13 @@ paths:
           required: false
           schema:
             type: string
-          description: Уникальный идентификатор пользователя в вашей системе. Необходимо указать либо `adapty-customer-user-id`, либо `adapty-profile-id`.
+          description: Уникальный ID пользователя в вашей системе. Требуется либо `adapty-customer-user-id`, либо `adapty-profile-id`.
         - name: adapty-profile-id
           in: header
           required: false
           schema:
             type: string
-          description: Уникальный идентификатор профиля в вашей системе. Оптимальный вариант при работе с анонимными профилями. Необходимо указать либо `adapty-customer-user-id`, либо `adapty-profile-id`.
+          description: Уникальный ID профиля в вашей системе. Оптимальный вариант при работе с анонимными профилями. Требуется либо `adapty-customer-user-id`, либо `adapty-profile-id`.
       responses:
         '200':
           description: Транзакция успешно записана
@@ -356,7 +358,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProfileResponse'
         '400':
-          description: Некорректный запрос
+          description: |
+            Если `error_code` равен [`store_length_error`](/docs/ss-400#store_length_error), поле `store` пустое или превышает 30 символов. Для кастомного стора скопируйте **Store ID** из строки стора в **App settings** > **General** > **Custom stores**. Отправьте исправленный запрос повторно.
           content:
             application/json:
               schema:
@@ -372,13 +375,22 @@ paths:
                     error_code: price_fee_tax_amount_error
                     status_code: 400
                 funnelfox_billing_price_id_error:
-                  summary: Стор — FunnelFox Billing, а store_product_id не является идентификатором продукта и идентификатором цены, разделёнными одним двоеточием
+                  summary: store — FunnelFox Billing, а store_product_id не является product ID и price ID, объединёнными одним двоеточием
                   value:
                     errors:
                       - source: data.store_product_id
                         errors:
                           - 'store_product_id of the funnelfox-billing store must be ''<product id>:<price id>'': a price id is required.'
                     error_code: funnelfox_billing_price_id_error
+                    status_code: 400
+                store_length_error:
+                  summary: store пустой или длиннее 30 символов
+                  value:
+                    errors:
+                      - source: data.store
+                        errors:
+                          - Store must be from 1 to 30 characters long. For a custom store, send its value, not its name.
+                    error_code: store_length_error
                     status_code: 400
         '401':
           description: Не авторизован
@@ -392,6 +404,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: |
+            Adapty обнаружил предыдущую транзакцию с тем же `store_transaction_id` или `store_original_transaction_id`. В Adapty нет записи об ID продукта стора для данной транзакции в сторе из вашего запроса. Ошибка [`transaction_chain_product_not_in_store`](/docs/ss-409#transaction_chain_product_not_in_store) указывает на отсутствующий ID продукта и стор.
+
+            [Сверьте стор и ID транзакций со своими записями](/docs/ss-409#verify-the-request). Если любой из ID транзакций также относится к несвязанной покупке, обратитесь в службу поддержки Adapty и ожидайте инструкций. Если конфликта ID нет, а поле запроса заполнено неверно, исправьте поле и повторите попытку. Если все три значения верны, [найдите продукт в истории покупок стора](/docs/ss-409#if-the-request-is-correct) перед его подключением. HTTP 200 возвращает профиль пользователя.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                transaction_chain_product_not_in_store:
+                  summary: В указанном сторе отсутствует ID продукта из предыдущей транзакции
+                  value:
+                    errors:
+                      - source: data.store
+                        errors:
+                          - Transaction chain of store_original_transaction_id or store_transaction_id has product 'premium_monthly', which is not a product of store 'web_shop' in this app. Add this product to store 'web_shop', or send a store_original_transaction_id of store 'web_shop'.
+                    error_code: transaction_chain_product_not_in_store
+                    status_code: 409
         '500':
           description: Внутренняя ошибка сервера
       requestBody:
@@ -449,7 +480,7 @@ paths:
                   refunded_at: null
                   cancellation_reason: null
               custom_store_with_fee_and_tax:
-                summary: Подписка в пользовательском сторе с комиссией и налогом
+                summary: Подписка в кастомном сторе с комиссией и налогом
                 value:
                   purchase_type: subscription
                   store: web_store
@@ -1353,13 +1384,13 @@ paths:
     post:
       summary: Создать транзакцию виртуальной валюты
       description: |
-        Начисляет или списывает одну или несколько виртуальных валют для профиля в рамках одной атомарной транзакции. Используйте положительное значение `amount` для начисления (кредита) и отрицательное для списания (дебета). Все позиции применяются вместе — если какая-либо позиция завершается ошибкой, ни одна из них не применяется.
+        Начисляет или списывает одну или несколько виртуальных валют для профиля в рамках одной атомарной транзакции. Используйте положительное значение `amount` для начисления (кредита) и отрицательное — для списания (дебета). Все позиции применяются вместе — если хотя бы одна из них завершается с ошибкой, ни одна не применяется.
 
-        Баланс может быть от 0 до 2147483647 — наибольшего знакового 32-битного целого числа. Начисление, которое приведёт к превышению баланса свыше 2147483647, завершится ошибкой `balance_overflow`.
+        Баланс может быть от 0 до 2147483647 — максимального знакового 32-битного целого числа. Начисление, которое приведёт к превышению баланса выше 2147483647, завершится ошибкой `balance_overflow`.
 
         Каждый код валюты может встречаться в запросе только один раз. Начисление через этот эндпоинт всегда создаёт бессрочный баланс.
 
-        Чтобы транзакция была доступна в аналитике виртуальной валюты, пометьте её с помощью `operation` и `feature`. Все поля разметки необязательны: запрос, содержащий только `items` и `metadata`, сохраняется с `operation: null`.
+        Чтобы транзакция учитывалась в аналитике виртуальной валюты, пометьте её с помощью полей `operation` и `feature`. Все поля разметки необязательны: запрос, содержащий только `items` и `metadata`, сохраняется со значением `operation: null`.
       operationId: createVirtualCurrencyTransaction
       tags:
         - Virtual Currency
@@ -1371,13 +1402,13 @@ paths:
           required: false
           schema:
             type: string
-          description: Уникальный идентификатор клиента в вашей системе. Требуется либо `adapty-customer-user-id`, либо `adapty-profile-id`.
+          description: Уникальный идентификатор пользователя в вашей системе. Требуется указать либо `adapty-customer-user-id`, либо `adapty-profile-id`.
         - name: adapty-profile-id
           in: header
           required: false
           schema:
             type: string
-          description: Уникальный идентификатор профиля в вашей системе. Наилучший вариант при работе с анонимными профилями. Требуется либо `adapty-customer-user-id`, либо `adapty-profile-id`.
+          description: Уникальный идентификатор профиля в вашей системе. Оптимальный вариант при работе с анонимными профилями. Требуется указать либо `adapty-customer-user-id`, либо `adapty-profile-id`.
         - name: Idempotency-Key
           in: header
           required: false
@@ -1385,9 +1416,9 @@ paths:
             type: string
             format: uuid
           description: |
-            UUID v4, обеспечивающий идемпотентность запроса. При повторном запросе с тем же ключом Adapty возвращает результат исходной транзакции, не изменяя балансы повторно. Должен быть корректным UUID v4.
+            Необязательно. Для новой транзакции сгенерируйте UUID v4 и передайте его в `Idempotency-Key`. Сохраните ключ и время первого запроса. Новый или просроченный ключ может привести к повторному начислению или списанию.
 
-            Ключи хранятся до одного часа в рамках одного профиля. По истечении этого времени запрос с тем же ключом применяется как новая транзакция — поэтому используйте ключ для безопасного повтора вызова, а не для долгосрочной дедупликации начислений.
+            Adapty сохраняет успешный результат до одного часа. Чтобы повторить запрос в течение часа с момента первого обращения, отправьте тот же ключ и тело запроса для того же профиля в том же приложении. Сохранённый результат вернёт HTTP 201 без повторного изменения баланса. Если у Adapty есть ключ, но нет результата, повторная попытка вернёт [HTTP 409 `idempotency_in_flight`](/docs/ss-409#idempotency_in_flight).
       requestBody:
         required: true
         content:
@@ -1396,7 +1427,7 @@ paths:
               $ref: '#/components/schemas/VirtualCurrencyTransactionRequest'
             examples:
               debit:
-                summary: Списание (дебет) одной валюты на функцию
+                summary: Списать (дебет) одну валюту за использование функции
                 value:
                   items:
                     - currency_code: COINS
@@ -1406,7 +1437,7 @@ paths:
                   customer_placement_id: level-complete
                   reference_id: session_7781
               credit:
-                summary: Начисление (кредит) одной валюты в качестве бонуса
+                summary: Начислить (кредит) одну валюту в качестве бонуса
                 value:
                   items:
                     - currency_code: COINS
@@ -1414,7 +1445,7 @@ paths:
                   operation: reward
                   feature: welcome
               store_purchase_credit:
-                summary: Начисление монет за покупку, обрабатываемую вашим бэкендом
+                summary: Начислить монеты за покупку, обработанную вашим бэкендом
                 value:
                   items:
                     - currency_code: COINS
@@ -1423,7 +1454,7 @@ paths:
                   store: app_store
                   store_transaction_id: '2000001218103228'
               multi_currency:
-                summary: Одновременное списание двух валют
+                summary: Списать две валюты одновременно
                 value:
                   items:
                     - currency_code: GOLD
@@ -1431,7 +1462,7 @@ paths:
                     - currency_code: SILVER
                       amount: -200
               conversion:
-                summary: Конвертация одной валюты в другую
+                summary: Конвертировать одну валюту в другую
                 value:
                   items:
                     - currency_code: SILVER
@@ -1441,7 +1472,7 @@ paths:
                   operation: exchange
       responses:
         '201':
-          description: Транзакция создана. Тело ответа содержит созданную транзакцию в том же формате, что и элемент истории транзакций, а также балансы после транзакции.
+          description: Транзакция создана. Тело ответа содержит созданную транзакцию в том же формате, что и элемент истории транзакций, а также балансы после проведения транзакции.
           content:
             application/json:
               schema:
@@ -1471,22 +1502,22 @@ paths:
                     available: 90
         '400':
           description: |
-            Некорректный запрос. Поле `error_code` указывает причину:
+            Некорректный запрос. Поле `error_code` указывает на причину ошибки:
 
-            - `validation_error` — тело запроса или заголовки недействительны. Например, поле разметки нарушает формат, `items` пусто или содержит более 20 позиций, `amount` равен 0 или выходит за пределы диапазона int32, код валюты повторяется, `metadata` нарушает ограничения, либо не передан ни `adapty-profile-id`, ни `adapty-customer-user-id`. Поле `errors[].source` указывает название поля. Для проверки, охватывающей несколько полей, например при передаче `store` без `store_transaction_id`, значение `source` является пустой строкой.
+            - `validation_error` — тело или заголовки запроса содержат ошибки. Например, поле разметки не соответствует формату, `items` пусто или содержит более 20 элементов, значение `amount` равно 0 или выходит за пределы диапазона int32, код валюты повторяется, `metadata` нарушает ограничения, либо не передан ни `adapty-profile-id`, ни `adapty-customer-user-id`. Поле `errors[].source` указывает на конкретное поле. При проверке, затрагивающей несколько полей (например, `store` без `store_transaction_id`), `source` содержит пустую строку.
             - `parse_error` — тело запроса не является корректным JSON.
             - `idempotency_key_invalid` — `Idempotency-Key` не является UUID v4.
             - `unknown_currency` — валюта не настроена в приложении.
-            - `unknown_store` — `store` является кастомным стором, который не настроен в приложении.
-            - `insufficient_balance` — списание превышает доступный баланс.
-            - `balance_overflow` — начисление приведёт к превышению баланса свыше 2147483647.
+            - `unknown_store` — `store` является кастомным стором, не настроенным в приложении.
+            - `insufficient_balance` — сумма списания превышает доступный баланс.
+            - `balance_overflow` — начисление приведёт к превышению баланса выше 2147483647.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
               examples:
                 validation_error:
-                  summary: Недопустимый формат поля feature
+                  summary: Неверный формат поля feature
                   value:
                     errors:
                       - source: feature
@@ -1513,20 +1544,27 @@ paths:
                     error_code: insufficient_balance
                     status_code: 400
         '401':
-          description: Не авторизован. API-ключ отсутствует или недействителен (значение `error_code` — `not_authenticated`).
+          description: Не авторизован. API-ключ отсутствует или недействителен (поле `error_code` содержит значение `not_authenticated`).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
-          description: Профиль не найден (значение `error_code` — `profile_does_not_exist`).
+          description: Профиль не найден (поле `error_code` содержит значение `profile_does_not_exist`).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: |
-            Конфликт. Запрос с тем же `Idempotency-Key` всё ещё обрабатывается (значение `error_code` — `idempotency_in_flight`). Повторите попытку через интервал, указанный в заголовке ответа `Retry-After`.
+            Adapty получил ещё один запрос для этого профиля с тем же `Idempotency-Key`, но не может вернуть результат. Исходный запрос уже мог изменить баланс.
+
+            Новый или просроченный ключ может привести к повторному начислению или списанию. Подождите количество секунд, указанное в заголовке ответа `Retry-After`. Если с момента первого запроса прошло менее часа, повторите попытку с тем же ключом и телом для того же профиля. HTTP 201 вернёт транзакцию и изменения баланса. Если прошёл час или вы снова получаете [`idempotency_in_flight`](/docs/ss-409#idempotency_in_flight), прекратите повторные попытки и [найдите транзакцию](/docs/api-adapty/operations/listVirtualCurrencyTransactions) для этого профиля.
+          headers:
+            Retry-After:
+              description: Количество секунд ожидания перед повторным запросом.
+              schema:
+                type: integer
           content:
             application/json:
               schema:
@@ -1535,12 +1573,12 @@ paths:
                 errors:
                   - source: null
                     errors:
-                      - A similar request is being processed.
+                      - Similar request is being processed.
                 error_code: idempotency_in_flight
                 status_code: 409
         '429':
           description: |
-            Слишком много запросов. Превышен лимит запросов для приложения или глобальный лимит (значение `error_code` — `rate_limited`). Лимиты по умолчанию: 600 запросов в минуту на приложение и 6000 запросов в минуту глобально.
+            Слишком много запросов. Превышен лимит запросов для приложения или глобальный лимит (поле `error_code` содержит значение `rate_limited`). Лимиты по умолчанию: 600 запросов в минуту на приложение и 6000 запросов в минуту глобально.
           content:
             application/json:
               schema:
@@ -1550,7 +1588,7 @@ paths:
     get:
       summary: Получить список транзакций виртуальной валюты
       description: |
-        Возвращает историю транзакций виртуальной валюты для профиля в порядке от новых к старым. Результаты используют курсорную пагинацию: если ответ содержит ненулевое значение `pagination.next_cursor`, передайте его обратно в качестве параметра запроса `cursor` для получения следующей страницы.
+        Возвращает историю транзакций виртуальной валюты для профиля в порядке убывания даты (сначала новые). Результаты используют курсорную пагинацию: если в ответе поле `pagination.next_cursor` не равно null, передайте его в качестве параметра запроса `cursor` для получения следующей страницы.
       operationId: listVirtualCurrencyTransactions
       tags:
         - Virtual Currency
@@ -1562,13 +1600,13 @@ paths:
           required: false
           schema:
             type: string
-          description: Уникальный идентификатор клиента в вашей системе. Требуется либо `adapty-customer-user-id`, либо `adapty-profile-id`.
+          description: Уникальный идентификатор пользователя в вашей системе. Требуется указать либо `adapty-customer-user-id`, либо `adapty-profile-id`.
         - name: adapty-profile-id
           in: header
           required: false
           schema:
             type: string
-          description: Уникальный идентификатор профиля в вашей системе. Наилучший вариант при работе с анонимными профилями. Требуется либо `adapty-customer-user-id`, либо `adapty-profile-id`.
+          description: Уникальный идентификатор профиля в вашей системе. Оптимальный вариант при работе с анонимными профилями. Требуется указать либо `adapty-customer-user-id`, либо `adapty-profile-id`.
         - name: currency_code
           in: query
           required: false
@@ -1580,7 +1618,7 @@ paths:
           required: false
           schema:
             type: string
-          description: Непрозрачный курсор пагинации, возвращённый как `pagination.next_cursor` в предыдущем ответе. Не указывайте для получения первой страницы.
+          description: Непрозрачный курсор пагинации, возвращённый в поле `pagination.next_cursor` предыдущего ответа. Не передавайте этот параметр для получения первой страницы.
         - name: limit
           in: query
           required: false
@@ -1589,7 +1627,7 @@ paths:
             default: 50
             minimum: 1
             maximum: 100
-          description: Максимальное количество транзакций, возвращаемых на одной странице. По умолчанию — 50.
+          description: Максимальное количество транзакций на странице. По умолчанию 50.
       responses:
         '200':
           description: История транзакций успешно возвращена
@@ -1648,7 +1686,7 @@ paths:
                   next_cursor: MjAyNi0wNS0yMFQwOTowMDowMFowMTkwZTVjMC0zZjE4LTdiOWEtOWU2ZC00NGExYzhiMjdlMDM=
         '400':
           description: |
-            Некорректный запрос. Поле `error_code` указывает причину:
+            Некорректный запрос. Поле `error_code` указывает на причину ошибки:
 
             - `validation_error` — значение `limit` выходит за пределы диапазона 1–100, либо не передан ни `adapty-profile-id`, ни `adapty-customer-user-id`.
             - `invalid_cursor` — значение `cursor` не может быть разобрано.
@@ -1657,13 +1695,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
-          description: Не авторизован. API-ключ отсутствует или недействителен (значение `error_code` — `not_authenticated`).
+          description: Не авторизован. API-ключ отсутствует или недействителен (поле `error_code` содержит значение `not_authenticated`).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
-          description: Профиль не найден (значение `error_code` — `profile_does_not_exist`).
+          description: Профиль не найден (поле `error_code` содержит значение `profile_does_not_exist`).
           content:
             application/json:
               schema:
@@ -2047,10 +2085,10 @@ components:
           description: Идентификатор уровня доступа
         store:
           type: string
-          description: Стор, в котором был приобретён уровень доступа
+          description: 'Если покупка предоставила доступ, `store` определяет стор, обработавший платёж. Примеры значений: `app_store`, `play_store`, `stripe`, а также Store ID вашего кастомного стора. Если доступ был предоставлен через дашборд Adapty или эндпоинт Grant access level, `store` имеет значение `adapty`.'
         store_product_id:
           type: string
-          description: ID продукта в сторе. Для 12-месячного плана с обязательством в App Store ID заканчивается на `:monthly`. Для FunnelFox Billing значение имеет вид `<FunnelFox product ID>:<FunnelFox price ID>`.
+          description: ID продукта в сторе. Для годового плана с обязательством в App Store ID заканчивается на `:monthly`. Для FunnelFox Billing значение имеет формат `<FunnelFox product ID>:<FunnelFox price ID>`.
         store_base_plan_id:
           type: string
           nullable: true
@@ -2065,7 +2103,7 @@ components:
           allOf:
             - $ref: '#/components/schemas/OfferDTO'
           nullable: true
-          description: Детали оффера, если был применён promotional offer или introductory offer
+          description: Детали офера, если был применён promotional offer или introductory offer
         starts_at:
           type: string
           format: date-time
@@ -2088,7 +2126,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: Когда была отменена автопролонгация
+          description: Когда было отменено продление
         billing_issue_detected_at:
           type: string
           format: date-time
@@ -2264,6 +2302,8 @@ components:
           description: Тип покупки
         store:
           type: string
+          minLength: 1
+          maxLength: 30
           description: |
             Стор, в котором была совершена покупка:
 
@@ -2272,11 +2312,11 @@ components:
             - Stripe: `stripe`
             - Paddle: `paddle`
             - FunnelFox Billing: `funnelfox-billing`
-            - Кастомный стор: его Store ID
+            - Кастомный стор: в дашборде Adapty перейдите в **App settings** > **General** > **Custom stores**. Скопируйте **Store ID** из строки вашего стора в поле `store`. Adapty проверяет длину (от 1 до 30 символов), но принимает ID, не относящиеся ни к одному кастомному стору в приложении.
 
-            Adapty также сохраняет покупку, отправленную со значением `funnelfox_billing` или `billing`, под `funnelfox-billing`, поэтому её `store_product_id` должен содержать и идентификатор цены. Не используйте эти два значения в качестве Store ID кастомного стора.
+            Adapty также сохраняет покупку, отправленную со значением `funnelfox_billing` или `billing`, под именем `funnelfox-billing`, поэтому в `store_product_id` для неё также необходим ID цены. Не используйте эти два значения в качестве Store ID кастомного стора.
 
-            Для Stripe, Paddle, FunnelFox Billing и кастомных сторов Adapty вычитает комиссию и налог, которые вы передаёте в `price`. Если `price.fee_amount` не указан, вычитается [комиссия стора по умолчанию](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores). Для App Store и Google Play Adapty применяет правила комиссии стора и рассчитывает налог. `adapty` зарезервировано для уровней доступа, предоставляемых без покупки, — например, через запрос Grant access level.
+            Для Stripe, Paddle, FunnelFox Billing и кастомных сторов Adapty вычитает комиссию и налог, которые вы передаёте в `price`. Если `price.fee_amount` не указан, вычитается [комиссия стора по умолчанию](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores). Для App Store и Google Play Adapty применяет правила комиссии стора и рассчитывает налог. Значение `adapty` зарезервировано для уровней доступа, предоставляемых без покупки, например с помощью запроса Grant access level.
         environment:
           type: string
           enum:
@@ -2286,14 +2326,15 @@ components:
           description: Среда, в которой была совершена покупка
         store_product_id:
           type: string
-          description: ID продукта в сторе. Для FunnelFox Billing передайте ID продукта FunnelFox и ID цены FunnelFox, разделённые двоеточием, в формате `<FunnelFox product ID>:<FunnelFox price ID>`. Значение без обоих ID или содержащее более одного двоеточия завершится ошибкой `funnelfox_billing_price_id_error`.
+          description: ID продукта в сторе. Для FunnelFox Billing передайте ID продукта FunnelFox и ID цены FunnelFox, объединённые двоеточием, в формате `<FunnelFox product ID>:<FunnelFox price ID>`. Значение без обоих ID или с более чем одним двоеточием вернёт ошибку `funnelfox_billing_price_id_error`.
         store_transaction_id:
           type: string
           maxLength: 50
-          description: ID транзакции в сторе. Максимум 50 символов. ID транзакций PayPal и некоторых кастомных сторов могут превышать это ограничение — обрежьте или хешируйте значение перед отправкой, иначе запрос завершится ошибкой.
+          description: ID данного платежа в истории транзакций стора. При обновлении или возврате средств передайте тот же ID, который был отправлен изначально для этого платежа.
         store_original_transaction_id:
           type: string
-          description: Оригинальный ID транзакции в сторе
+          maxLength: 50
+          description: Для разовой покупки скопируйте ID платежа из `store_transaction_id` в `store_original_transaction_id`. Оба значения должны быть идентичны.
         is_family_shared:
           type: boolean
           default: false
@@ -2303,7 +2344,7 @@ components:
         purchased_at:
           type: string
           format: date-time
-          description: Время совершения покупки
+          description: Когда была совершена покупка
         variation_id:
           type: string
           nullable: true
@@ -2315,7 +2356,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: Время возврата покупки
+          description: Когда был выполнен возврат средств за покупку
         cancellation_reason:
           type: string
           enum:
@@ -2351,6 +2392,8 @@ components:
           description: Тип покупки
         store:
           type: string
+          minLength: 1
+          maxLength: 30
           description: |
             Стор, в котором была совершена покупка:
 
@@ -2359,11 +2402,11 @@ components:
             - Stripe: `stripe`
             - Paddle: `paddle`
             - FunnelFox Billing: `funnelfox-billing`
-            - Кастомный стор: его Store ID
+            - Кастомный стор: в дашборде Adapty перейдите в **App settings** > **General** > **Custom stores**. Скопируйте **Store ID** из строки вашего стора в поле `store`. Adapty проверяет длину (от 1 до 30 символов), но принимает идентификаторы, не принадлежащие ни одному кастомному стору в приложении.
 
-            Adapty также сохраняет покупку, отправленную со значением `funnelfox_billing` или `billing`, под значением `funnelfox-billing`, поэтому её `store_product_id` должен также содержать идентификатор цены. Не используйте эти два значения в качестве Store ID кастомного стора.
+            Adapty также сохраняет покупку, отправленную со значением `funnelfox_billing` или `billing`, под именем `funnelfox-billing`, поэтому в `store_product_id` для неё также нужно указать идентификатор цены. Не используйте эти два значения в качестве Store ID кастомного стора.
 
-            Для Stripe, Paddle, FunnelFox Billing и кастомных сторов Adapty вычитает комиссию и налог, которые вы передаёте в `price`. Если `price.fee_amount` не указан, вычитается [комиссия стора по умолчанию](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores). Для App Store и Google Play Adapty применяет правила комиссии стора и рассчитывает налог. Значение `adapty` зарезервировано для уровней доступа, предоставленных без покупки, например с помощью запроса Grant access level.
+            Для Stripe, Paddle, FunnelFox Billing и кастомных сторов Adapty вычитает комиссию и налог, которые вы передаёте в `price`. Если `price.fee_amount` не указан, вычитается [комиссия стора по умолчанию](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores). Для App Store и Google Play Adapty применяет правила комиссии стора и рассчитывает налог. Значение `adapty` зарезервировано для уровней доступа, предоставленных без покупки, например с помощью запроса «Выдать уровень доступа».
         environment:
           type: string
           enum:
@@ -2373,14 +2416,15 @@ components:
           description: Среда, в которой была совершена покупка
         store_product_id:
           type: string
-          description: ID продукта в сторе. Для FunnelFox Billing передайте ID продукта FunnelFox и ID цены FunnelFox, объединённые через двоеточие, в формате `<FunnelFox product ID>:<FunnelFox price ID>`. Значение без обоих ID или с более чем одним двоеточием вызовет ошибку `funnelfox_billing_price_id_error`.
+          description: Идентификатор продукта в сторе. Для FunnelFox Billing передайте идентификатор продукта FunnelFox и идентификатор цены FunnelFox, разделённые двоеточием, в формате `<FunnelFox product ID>:<FunnelFox price ID>`. Значение без обоих идентификаторов или с более чем одним двоеточием вернёт ошибку `funnelfox_billing_price_id_error`.
         store_transaction_id:
           type: string
           maxLength: 50
-          description: ID транзакции в сторе. Максимум 50 символов. ID транзакций PayPal и некоторых кастомных сторов могут превышать это ограничение — обрежьте или хешируйте значение перед отправкой, иначе запрос завершится с ошибкой.
+          description: Идентификатор данного платежа в истории транзакций стора. При обновлении или возврате средств передайте тот же идентификатор, который был отправлен для этого платежа изначально.
         store_original_transaction_id:
           type: string
-          description: Оригинальный ID транзакции в сторе
+          maxLength: 50
+          description: Исходный идентификатор транзакции для данной подписки. При каждом продлении передавайте тот же `store_original_transaction_id`, что и в запросе для первой покупки.
         is_family_shared:
           type: boolean
           default: false
@@ -2390,11 +2434,11 @@ components:
         purchased_at:
           type: string
           format: date-time
-          description: Когда была совершена покупка
+          description: Дата и время совершения покупки
         variation_id:
           type: string
           nullable: true
-          description: ID варианта для A/B-теста
+          description: Идентификатор варианта для A/B-тестирования
         offer:
           $ref: '#/components/schemas/OfferDTO'
           nullable: true
@@ -2402,7 +2446,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: Когда был выполнен возврат покупки
+          description: Дата и время возврата средств за покупку
         cancellation_reason:
           type: string
           enum:
@@ -2421,11 +2465,11 @@ components:
         originally_purchased_at:
           type: string
           format: date-time
-          description: Когда подписка была оформлена впервые
+          description: Дата и время первоначальной покупки подписки
         expires_at:
           type: string
           format: date-time
-          description: Когда истекает подписка
+          description: Дата и время истечения срока действия подписки
         renew_status:
           type: boolean
           description: Будет ли подписка продлена
@@ -2433,17 +2477,17 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: Когда был изменён статус продления
+          description: Дата и время изменения статуса продления
         billing_issue_detected_at:
           type: string
           format: date-time
           nullable: true
-          description: Когда была обнаружена проблема с оплатой
+          description: Дата и время обнаружения проблемы с оплатой
         grace_period_expires_at:
           type: string
           format: date-time
           nullable: true
-          description: Когда истекает льготный период
+          description: Дата и время окончания льготного периода
       required:
         - purchase_type
         - store

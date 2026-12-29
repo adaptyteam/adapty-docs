@@ -327,9 +327,11 @@ paths:
     post:
       summary: Đặt giao dịch
       description: |
-        Tạo một giao dịch mới cho người dùng cuối của ứng dụng trong Adapty và cung cấp mức độ truy cập. Giao dịch được tạo bởi phương thức này sẽ xuất hiện trong analytics và Event Feed của bạn, đồng thời sẽ được gửi đến tất cả các tích hợp.
+        Ghi lại một giao dịch mua hoặc cập nhật giao dịch hiện có trên hồ sơ người dùng của khách hàng. Adapty đưa các giao dịch mua vào analytics và nguồn cấp Sự kiện. Các gói đăng ký và sản phẩm mua một lần có thể cấp quyền truy cập. Chỉ những tích hợp hỗ trợ cửa hàng và sự kiện mới có thể nhận sự kiện đó.
 
-        **Cập nhật gói đăng ký hiện có:** Để cập nhật `billing_issue_detected_at` hoặc `renew_status_changed_at` mà không tạo sự kiện `subscription_renewed` mới, hãy sử dụng lại `store_transaction_id` hiện có (trong cùng `store_original_transaction_id`). Việc gửi bất kỳ `store_transaction_id` mới nào sẽ được coi là một giao dịch mới và kích hoạt sự kiện `subscription_renewed`.
+        Đối với lần gia hạn, hãy gửi `store_transaction_id` của lần thanh toán mới và giữ nguyên `store_original_transaction_id` của gói đăng ký. Để cập nhật `billing_issue_detected_at` hoặc `renew_status_changed_at` mà không báo cáo lần gia hạn, hãy gửi cả hai ID từ lần thanh toán bạn muốn cập nhật.
+
+        Adapty tra cứu từng ID giao dịch trên tất cả các cửa hàng, hồ sơ người dùng và môi trường trong ứng dụng. Việc tái sử dụng một ID cho các giao dịch mua không liên quan có thể cập nhật nhầm giao dịch. Nếu một trong hai ID giao dịch vượt quá 50 ký tự, hãy chỉ định một ID ngắn hơn và duy nhất trong backend của bạn. Lưu lại ánh xạ để bạn có thể gửi cùng ID ngắn hơn đó cho các lần cập nhật và thử lại.
       operationId: setTransaction
       tags:
         - Purchase
@@ -347,7 +349,7 @@ paths:
           required: false
           schema:
             type: string
-          description: ID duy nhất của hồ sơ người dùng trong hệ thống của bạn. Lựa chọn tốt nhất nếu bạn đang làm việc với các hồ sơ người dùng ẩn danh. Yêu cầu phải có `adapty-customer-user-id` hoặc `adapty-profile-id`.
+          description: ID duy nhất của hồ sơ người dùng trong hệ thống của bạn. Lựa chọn tốt nhất nếu bạn đang làm việc với các hồ sơ ẩn danh. Yêu cầu phải có `adapty-customer-user-id` hoặc `adapty-profile-id`.
       responses:
         '200':
           description: Giao dịch đã được ghi lại thành công
@@ -356,7 +358,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProfileResponse'
         '400':
-          description: Yêu cầu không hợp lệ
+          description: |
+            Nếu `error_code` là [`store_length_error`](/docs/ss-400#store_length_error), `store` trống hoặc vượt quá 30 ký tự. Đối với cửa hàng tùy chỉnh, hãy sao chép **Store ID** từ hàng của cửa hàng trong **App settings** > **General** > **Custom stores**. Gửi lại yêu cầu đã được sửa.
           content:
             application/json:
               schema:
@@ -372,7 +375,7 @@ paths:
                     error_code: price_fee_tax_amount_error
                     status_code: 400
                 funnelfox_billing_price_id_error:
-                  summary: store là FunnelFox Billing và store_product_id không phải là product ID và price ID được nối với nhau bằng một dấu hai chấm
+                  summary: store là FunnelFox Billing và store_product_id không phải là ID sản phẩm và ID giá được nối bằng một dấu hai chấm
                   value:
                     errors:
                       - source: data.store_product_id
@@ -380,8 +383,17 @@ paths:
                           - 'store_product_id of the funnelfox-billing store must be ''<product id>:<price id>'': a price id is required.'
                     error_code: funnelfox_billing_price_id_error
                     status_code: 400
+                store_length_error:
+                  summary: store trống hoặc dài hơn 30 ký tự
+                  value:
+                    errors:
+                      - source: data.store
+                        errors:
+                          - Store must be from 1 to 30 characters long. For a custom store, send its value, not its name.
+                    error_code: store_length_error
+                    status_code: 400
         '401':
-          description: Không được phép
+          description: Không được phép truy cập
           content:
             application/json:
               schema:
@@ -392,6 +404,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: |
+            Adapty tìm thấy một giao dịch trước đó có cùng `store_transaction_id` hoặc `store_original_transaction_id`. Adapty không có bản ghi về ID sản phẩm cửa hàng của giao dịch đó cho cửa hàng trong yêu cầu của bạn. Lỗi [`transaction_chain_product_not_in_store`](/docs/ss-409#transaction_chain_product_not_in_store) xác định ID sản phẩm bị thiếu và cửa hàng.
+
+            [So sánh cửa hàng và ID giao dịch với bản ghi của bạn](/docs/ss-409#verify-the-request). Nếu một trong hai ID giao dịch cũng thuộc về một giao dịch mua không liên quan, hãy liên hệ với bộ phận hỗ trợ Adapty và chờ hướng dẫn. Nếu không có xung đột ID và một trường yêu cầu bị sai, hãy sửa trường đó và thử lại. Nếu cả ba giá trị đều đúng, hãy [tìm sản phẩm trong lịch sử mua của cửa hàng](/docs/ss-409#if-the-request-is-correct) trước khi kết nối. HTTP 200 trả về hồ sơ người dùng của khách hàng.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                transaction_chain_product_not_in_store:
+                  summary: Cửa hàng được chỉ định thiếu ID sản phẩm từ một giao dịch trước đó
+                  value:
+                    errors:
+                      - source: data.store
+                        errors:
+                          - Transaction chain of store_original_transaction_id or store_transaction_id has product 'premium_monthly', which is not a product of store 'web_shop' in this app. Add this product to store 'web_shop', or send a store_original_transaction_id of store 'web_shop'.
+                    error_code: transaction_chain_product_not_in_store
+                    status_code: 409
         '500':
           description: Lỗi máy chủ nội bộ
       requestBody:
@@ -449,7 +480,7 @@ paths:
                   refunded_at: null
                   cancellation_reason: null
               custom_store_with_fee_and_tax:
-                summary: Gói đăng ký từ cửa hàng tùy chỉnh với phí và thuế
+                summary: Gói đăng ký cửa hàng tùy chỉnh có phí và thuế
                 value:
                   purchase_type: subscription
                   store: web_store
@@ -1353,13 +1384,13 @@ paths:
     post:
       summary: Tạo giao dịch tiền tệ ảo
       description: |
-        Cộng hoặc trừ một hoặc nhiều loại tiền tệ ảo cho một hồ sơ người dùng trong một giao dịch nguyên tử duy nhất. Sử dụng `amount` dương để cộng (tặng) và `amount` âm để trừ (tiêu). Tất cả các mục được áp dụng cùng nhau — nếu bất kỳ mục nào thất bại, không có mục nào được áp dụng.
+        Cộng hoặc trừ một hoặc nhiều loại tiền tệ ảo cho một hồ sơ người dùng trong một giao dịch nguyên tử duy nhất. Dùng `amount` dương để cộng (tặng) và `amount` âm để trừ (tiêu). Tất cả các mục được áp dụng cùng nhau — nếu bất kỳ mục nào thất bại, không có mục nào được áp dụng.
 
-        Số dư có thể từ 0 đến 2147483647, số nguyên có dấu 32-bit lớn nhất. Một khoản cộng khiến số dư vượt quá 2147483647 sẽ thất bại với lỗi `balance_overflow`.
+        Số dư có thể từ 0 đến 2147483647, số nguyên 32-bit có dấu lớn nhất. Một khoản cộng khiến số dư vượt quá 2147483647 sẽ thất bại với lỗi `balance_overflow`.
 
         Mỗi mã tiền tệ chỉ được xuất hiện một lần trong mỗi yêu cầu. Khoản cộng thông qua endpoint này luôn tạo ra số dư không có ngày hết hạn.
 
-        Để giao dịch có thể sử dụng được trong phân tích tiền tệ ảo, hãy gán nhãn cho nó bằng `operation` và `feature`. Tất cả các trường gán nhãn đều là tùy chọn: một yêu cầu chỉ có `items` và `metadata` sẽ được lưu với `operation: null`.
+        Để giao dịch có thể sử dụng được trong phân tích tiền tệ ảo, hãy gắn nhãn với `operation` và `feature`. Tất cả các trường gắn nhãn đều là tùy chọn: một yêu cầu chỉ có `items` và `metadata` sẽ được lưu với `operation: null`.
       operationId: createVirtualCurrencyTransaction
       tags:
         - Virtual Currency
@@ -1377,7 +1408,7 @@ paths:
           required: false
           schema:
             type: string
-          description: ID duy nhất của hồ sơ người dùng trong hệ thống của bạn. Lựa chọn tốt nhất nếu bạn đang làm việc với các hồ sơ người dùng ẩn danh. Yêu cầu phải có `adapty-customer-user-id` hoặc `adapty-profile-id`.
+          description: ID duy nhất của hồ sơ người dùng trong hệ thống của bạn. Lựa chọn tốt nhất nếu bạn đang làm việc với các hồ sơ ẩn danh. Yêu cầu phải có `adapty-customer-user-id` hoặc `adapty-profile-id`.
         - name: Idempotency-Key
           in: header
           required: false
@@ -1385,9 +1416,9 @@ paths:
             type: string
             format: uuid
           description: |
-            Một UUID v4 giúp yêu cầu có tính idempotent. Nếu bạn thử lại yêu cầu với cùng key, Adapty trả về kết quả của giao dịch ban đầu mà không thay đổi số dư lần nữa. Phải là UUID v4 hợp lệ.
+            Tùy chọn. Đối với giao dịch mới, hãy tạo một UUID v4 và gửi trong `Idempotency-Key`. Lưu key và thời gian của yêu cầu đầu tiên. Một key mới hoặc key đã hết hạn có thể gây ra lần cộng hoặc trừ thứ hai.
 
-            Các key được ghi nhớ trong tối đa một giờ, giới hạn trong phạm vi một hồ sơ người dùng. Sau khoảng thời gian đó, một yêu cầu với cùng key sẽ được áp dụng như một giao dịch mới — vì vậy hãy sử dụng key để thử lại một lệnh gọi một cách an toàn, không phải để loại trùng lặp một khoản tặng trong dài hạn.
+            Adapty lưu kết quả thành công trong tối đa một giờ. Để thử lại trong vòng một giờ kể từ yêu cầu đầu tiên, hãy gửi cùng key và nội dung yêu cầu cho cùng hồ sơ trong cùng ứng dụng. Kết quả đã lưu trả về HTTP 201 mà không thay đổi số dư thêm. Nếu Adapty có key nhưng không có kết quả, lần thử lại trả về [HTTP 409 `idempotency_in_flight`](/docs/ss-409#idempotency_in_flight).
       requestBody:
         required: true
         content:
@@ -1414,7 +1445,7 @@ paths:
                   operation: reward
                   feature: welcome
               store_purchase_credit:
-                summary: Cộng coins cho giao dịch mua mà backend của bạn xử lý
+                summary: Cộng coins cho một giao dịch mua mà backend của bạn xử lý
                 value:
                   items:
                     - currency_code: COINS
@@ -1423,7 +1454,7 @@ paths:
                   store: app_store
                   store_transaction_id: '2000001218103228'
               multi_currency:
-                summary: Trừ hai loại tiền tệ cùng lúc
+                summary: Trừ hai loại tiền tệ cùng một lúc
                 value:
                   items:
                     - currency_code: GOLD
@@ -1473,13 +1504,13 @@ paths:
           description: |
             Yêu cầu không hợp lệ. Trường `error_code` xác định nguyên nhân:
 
-            - `validation_error` — phần body hoặc header không hợp lệ. Ví dụ: một trường gán nhãn vi phạm định dạng của nó, `items` trống hoặc có hơn 20 mục, `amount` bằng 0 hoặc ngoài phạm vi int32, mã tiền tệ bị lặp lại, `metadata` vi phạm các ràng buộc của nó, hoặc không gửi `adapty-profile-id` lẫn `adapty-customer-user-id`. `errors[].source` đặt tên trường bị lỗi. Đối với kiểm tra liên quan đến nhiều trường, chẳng hạn như `store` được gửi mà không có `store_transaction_id`, `source` là chuỗi rỗng.
-            - `parse_error` — body không phải JSON hợp lệ.
-            - `idempotency_key_invalid` — `Idempotency-Key` không phải là UUID v4.
-            - `unknown_currency` — tiền tệ chưa được thiết lập trong ứng dụng.
-            - `unknown_store` — `store` là một cửa hàng tùy chỉnh chưa được thiết lập trong ứng dụng.
-            - `insufficient_balance` — một khoản trừ vượt quá số dư khả dụng.
-            - `balance_overflow` — một khoản cộng sẽ khiến số dư vượt quá 2147483647.
+            - `validation_error` — nội dung hoặc tiêu đề không hợp lệ. Ví dụ: trường gắn nhãn vi phạm định dạng, `items` trống hoặc có hơn 20 mục, `amount` bằng 0 hoặc ngoài phạm vi int32, mã tiền tệ bị lặp lại, `metadata` vi phạm các ràng buộc, hoặc không gửi `adapty-profile-id` lẫn `adapty-customer-user-id`. `errors[].source` chỉ định tên trường. Đối với kiểm tra liên quan đến nhiều trường, chẳng hạn như `store` được gửi mà không có `store_transaction_id`, `source` là chuỗi rỗng.
+            - `parse_error` — nội dung không phải JSON hợp lệ.
+            - `idempotency_key_invalid` — `Idempotency-Key` không phải UUID v4.
+            - `unknown_currency` — loại tiền tệ chưa được thiết lập trong ứng dụng.
+            - `unknown_store` — `store` là cửa hàng tùy chỉnh chưa được thiết lập trong ứng dụng.
+            - `insufficient_balance` — khoản trừ vượt quá số dư khả dụng.
+            - `balance_overflow` — khoản cộng sẽ khiến số dư vượt quá 2147483647.
           content:
             application/json:
               schema:
@@ -1513,7 +1544,7 @@ paths:
                     error_code: insufficient_balance
                     status_code: 400
         '401':
-          description: Không được phép. API key bị thiếu hoặc không hợp lệ (`error_code` là `not_authenticated`).
+          description: Không được xác thực. API key bị thiếu hoặc không hợp lệ (`error_code` là `not_authenticated`).
           content:
             application/json:
               schema:
@@ -1526,7 +1557,14 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: |
-            Xung đột. Một yêu cầu với cùng `Idempotency-Key` vẫn đang được xử lý (`error_code` là `idempotency_in_flight`). Hãy thử lại sau khoảng thời gian trong header phản hồi `Retry-After`.
+            Adapty nhận được một yêu cầu khác cho hồ sơ này với cùng `Idempotency-Key` nhưng không có kết quả để trả về. Yêu cầu ban đầu có thể đã thay đổi số dư.
+
+            Một key mới hoặc key đã hết hạn có thể gây ra lần cộng hoặc trừ thứ hai. Hãy chờ số giây được chỉ định trong tiêu đề phản hồi `Retry-After`. Nếu chưa đến một giờ kể từ yêu cầu đầu tiên, hãy thử lại với cùng key và nội dung cho cùng hồ sơ. HTTP 201 trả về giao dịch và các thay đổi số dư của nó. Nếu đã qua một giờ hoặc bạn gặp lại [`idempotency_in_flight`](/docs/ss-409#idempotency_in_flight), hãy dừng thử lại và [tra cứu giao dịch](/docs/api-adapty/operations/listVirtualCurrencyTransactions) cho hồ sơ đó.
+          headers:
+            Retry-After:
+              description: Số giây cần chờ trước khi thử lại yêu cầu.
+              schema:
+                type: integer
           content:
             application/json:
               schema:
@@ -1535,12 +1573,12 @@ paths:
                 errors:
                   - source: null
                     errors:
-                      - A similar request is being processed.
+                      - Similar request is being processed.
                 error_code: idempotency_in_flight
                 status_code: 409
         '429':
           description: |
-            Quá nhiều yêu cầu. Giới hạn tốc độ theo ứng dụng hoặc giới hạn toàn cục đã bị vượt quá (`error_code` là `rate_limited`). Giới hạn mặc định là 600 yêu cầu mỗi phút mỗi ứng dụng và 6000 yêu cầu mỗi phút trên toàn hệ thống.
+            Quá nhiều yêu cầu. Giới hạn tốc độ theo ứng dụng hoặc toàn cục đã bị vượt quá (`error_code` là `rate_limited`). Giới hạn mặc định là 600 yêu cầu mỗi phút mỗi ứng dụng và 6000 yêu cầu mỗi phút trên toàn hệ thống.
           content:
             application/json:
               schema:
@@ -1548,9 +1586,9 @@ paths:
         '500':
           description: Lỗi máy chủ nội bộ
     get:
-      summary: Liệt kê các giao dịch tiền tệ ảo
+      summary: Lấy danh sách giao dịch tiền tệ ảo
       description: |
-        Trả về lịch sử giao dịch tiền tệ ảo cho một hồ sơ người dùng, mới nhất trước. Kết quả sử dụng phân trang con trỏ: khi phản hồi bao gồm `pagination.next_cursor` khác null, hãy truyền nó trở lại làm tham số truy vấn `cursor` để lấy trang tiếp theo.
+        Trả về lịch sử giao dịch tiền tệ ảo cho một hồ sơ người dùng, mới nhất trước. Kết quả sử dụng phân trang con trỏ: khi phản hồi bao gồm `pagination.next_cursor` khác null, hãy truyền lại giá trị đó dưới dạng tham số truy vấn `cursor` để lấy trang tiếp theo.
       operationId: listVirtualCurrencyTransactions
       tags:
         - Virtual Currency
@@ -1568,7 +1606,7 @@ paths:
           required: false
           schema:
             type: string
-          description: ID duy nhất của hồ sơ người dùng trong hệ thống của bạn. Lựa chọn tốt nhất nếu bạn đang làm việc với các hồ sơ người dùng ẩn danh. Yêu cầu phải có `adapty-customer-user-id` hoặc `adapty-profile-id`.
+          description: ID duy nhất của hồ sơ người dùng trong hệ thống của bạn. Lựa chọn tốt nhất nếu bạn đang làm việc với các hồ sơ ẩn danh. Yêu cầu phải có `adapty-customer-user-id` hoặc `adapty-profile-id`.
         - name: currency_code
           in: query
           required: false
@@ -1580,7 +1618,7 @@ paths:
           required: false
           schema:
             type: string
-          description: Con trỏ phân trang mờ được trả về dưới dạng `pagination.next_cursor` trong phản hồi trước đó. Bỏ qua để lấy trang đầu tiên.
+          description: Con trỏ phân trang không rõ ràng được trả về dưới dạng `pagination.next_cursor` trong phản hồi trước. Bỏ qua để lấy trang đầu tiên.
         - name: limit
           in: query
           required: false
@@ -1650,14 +1688,14 @@ paths:
           description: |
             Yêu cầu không hợp lệ. Trường `error_code` xác định nguyên nhân:
 
-            - `validation_error` — `limit` nằm ngoài phạm vi 1–100, hoặc không gửi `adapty-profile-id` lẫn `adapty-customer-user-id`.
+            - `validation_error` — `limit` nằm ngoài khoảng 1–100, hoặc không gửi `adapty-profile-id` lẫn `adapty-customer-user-id`.
             - `invalid_cursor` — giá trị `cursor` không thể phân tích được.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
-          description: Không được phép. API key bị thiếu hoặc không hợp lệ (`error_code` là `not_authenticated`).
+          description: Không được xác thực. API key bị thiếu hoặc không hợp lệ (`error_code` là `not_authenticated`).
           content:
             application/json:
               schema:
@@ -2050,7 +2088,7 @@ components:
           description: Mã định danh mức độ truy cập
         store:
           type: string
-          description: Cửa hàng nơi mức độ truy cập được mua
+          description: Nếu một giao dịch mua hàng cấp quyền truy cập, `store` xác định cửa hàng đã xử lý thanh toán. Ví dụ bao gồm `app_store`, `play_store`, `stripe` và Store ID của cửa hàng tùy chỉnh của bạn. Nếu bạn cấp quyền truy cập thông qua Adapty Dashboard hoặc endpoint Grant access level, `store` sẽ là `adapty`.
         store_product_id:
           type: string
           description: ID sản phẩm trong cửa hàng. Đối với gói cam kết 12 tháng trên App Store, ID kết thúc bằng `:monthly`. Đối với FunnelFox Billing, giá trị là `<FunnelFox product ID>:<FunnelFox price ID>`.
@@ -2091,7 +2129,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: Thời điểm hủy gia hạn
+          description: Thời điểm gia hạn bị hủy
         billing_issue_detected_at:
           type: string
           format: date-time
@@ -2258,7 +2296,7 @@ components:
     OneTimePurchaseDTO:
       type: object
       title: One-time Purchase
-      description: Dữ liệu giao dịch cho sản phẩm mua một lần
+      description: Dữ liệu giao dịch cho một sản phẩm mua một lần
       properties:
         purchase_type:
           type: string
@@ -2267,6 +2305,8 @@ components:
           description: Loại giao dịch mua
         store:
           type: string
+          minLength: 1
+          maxLength: 30
           description: |
             Cửa hàng nơi thực hiện giao dịch mua:
 
@@ -2275,11 +2315,11 @@ components:
             - Stripe: `stripe`
             - Paddle: `paddle`
             - FunnelFox Billing: `funnelfox-billing`
-            - Một cửa hàng tùy chỉnh: Store ID của cửa hàng đó
+            - Cửa hàng tùy chỉnh: trong Adapty Dashboard, vào **App settings** > **General** > **Custom stores**. Sao chép **Store ID** từ hàng của cửa hàng vào `store`. Adapty kiểm tra độ dài (1 đến 30 ký tự) nhưng chấp nhận các ID không thuộc bất kỳ cửa hàng tùy chỉnh nào trong ứng dụng.
 
-            Adapty cũng lưu giao dịch mua được gửi với `funnelfox_billing` hoặc `billing` dưới `funnelfox-billing`, vì vậy `store_product_id` của nó cũng cần có price ID. Không sử dụng hai giá trị này làm Store ID của một cửa hàng tùy chỉnh.
+            Adapty cũng lưu giao dịch mua được gửi với `funnelfox_billing` hoặc `billing` dưới `funnelfox-billing`, vì vậy `store_product_id` của nó cần có cả price ID. Không sử dụng hai giá trị này làm Store ID của cửa hàng tùy chỉnh.
 
-            Đối với Stripe, Paddle, FunnelFox Billing và các cửa hàng tùy chỉnh, Adapty khấu trừ phí và thuế mà bạn gửi trong `price`. Nếu không có `price.fee_amount`, hệ thống sẽ khấu trừ [phí mặc định](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores) của cửa hàng. Đối với App Store và Google Play, Adapty áp dụng các quy tắc hoa hồng của cửa hàng và ước tính thuế. `adapty` được dành riêng cho các mức độ truy cập được cấp mà không cần giao dịch mua, chẳng hạn như với yêu cầu Cấp mức độ truy cập.
+            Đối với Stripe, Paddle, FunnelFox Billing và các cửa hàng tùy chỉnh, Adapty khấu trừ phí và thuế mà bạn gửi trong `price`. Nếu không có `price.fee_amount`, hệ thống sẽ khấu trừ [phí mặc định](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores) của cửa hàng. Đối với App Store và Google Play, Adapty áp dụng các quy tắc hoa hồng của cửa hàng và ước tính thuế. `adapty` được dành riêng cho các mức độ truy cập được cấp mà không cần giao dịch mua, chẳng hạn như với yêu cầu Grant access level.
         environment:
           type: string
           enum:
@@ -2289,18 +2329,19 @@ components:
           description: Môi trường nơi thực hiện giao dịch mua
         store_product_id:
           type: string
-          description: ID sản phẩm trong cửa hàng. Đối với FunnelFox Billing, hãy gửi FunnelFox product ID và price ID, được nối với nhau bằng dấu hai chấm, theo định dạng `<FunnelFox product ID>:<FunnelFox price ID>`. Giá trị thiếu một trong hai ID hoặc có nhiều hơn một dấu hai chấm sẽ thất bại với lỗi `funnelfox_billing_price_id_error`.
+          description: ID sản phẩm trong cửa hàng. Đối với FunnelFox Billing, hãy gửi FunnelFox product ID và price ID, nối với nhau bằng dấu hai chấm, theo dạng `<FunnelFox product ID>:<FunnelFox price ID>`. Giá trị không có đủ cả hai ID, hoặc có nhiều hơn một dấu hai chấm, sẽ thất bại với lỗi `funnelfox_billing_price_id_error`.
         store_transaction_id:
           type: string
           maxLength: 50
-          description: ID giao dịch trong cửa hàng. Tối đa 50 ký tự. ID giao dịch của PayPal và một số cửa hàng tùy chỉnh có thể vượt quá giới hạn này — hãy cắt bớt hoặc hash giá trị trước khi gửi, nếu không yêu cầu sẽ thất bại.
+          description: ID của khoản thanh toán này trong lịch sử giao dịch của cửa hàng. Khi cập nhật hoặc hoàn tiền, hãy gửi ID mà bạn đã gửi ban đầu cho khoản thanh toán này.
         store_original_transaction_id:
           type: string
-          description: ID giao dịch gốc trong cửa hàng
+          maxLength: 50
+          description: Đối với sản phẩm mua một lần, hãy sao chép payment ID từ `store_transaction_id` vào `store_original_transaction_id`. Hai giá trị phải giống hệt nhau.
         is_family_shared:
           type: boolean
           default: false
-          description: Liệu giao dịch mua có được chia sẻ gia đình hay không
+          description: Liệu giao dịch mua có được chia sẻ trong gia đình hay không
         price:
           $ref: '#/components/schemas/PriceDTO'
         purchased_at:
@@ -2345,15 +2386,17 @@ components:
     SubscriptionDTO:
       type: object
       title: Subscription
-      description: Dữ liệu giao dịch cho một gói đăng ký
+      description: Dữ liệu giao dịch cho một giao dịch mua gói đăng ký
       properties:
         purchase_type:
           type: string
           enum:
             - subscription
-          description: Loại sản phẩm mua
+          description: Loại giao dịch mua
         store:
           type: string
+          minLength: 1
+          maxLength: 30
           description: |
             Cửa hàng nơi thực hiện giao dịch mua:
 
@@ -2362,11 +2405,11 @@ components:
             - Stripe: `stripe`
             - Paddle: `paddle`
             - FunnelFox Billing: `funnelfox-billing`
-            - Một cửa hàng tùy chỉnh: Store ID của cửa hàng đó
+            - Một cửa hàng tùy chỉnh: trong Adapty Dashboard, vào **App settings** > **General** > **Custom stores**. Sao chép **Store ID** từ hàng của cửa hàng vào `store`. Adapty xác thực độ dài (1 đến 30 ký tự) nhưng chấp nhận các ID không thuộc bất kỳ cửa hàng tùy chỉnh nào trong ứng dụng.
 
-            Adapty cũng lưu giao dịch mua được gửi với `funnelfox_billing` hoặc `billing` dưới `funnelfox-billing`, vì vậy `store_product_id` của nó cũng cần có price ID. Không sử dụng hai giá trị này làm Store ID của một cửa hàng tùy chỉnh.
+            Adapty cũng lưu giao dịch mua được gửi với `funnelfox_billing` hoặc `billing` dưới `funnelfox-billing`, vì vậy `store_product_id` của nó cũng cần có price ID. Không sử dụng hai giá trị này làm Store ID của cửa hàng tùy chỉnh.
 
-            Đối với Stripe, Paddle, FunnelFox Billing và các cửa hàng tùy chỉnh, Adapty khấu trừ phí và thuế mà bạn gửi trong `price`. Nếu không có `price.fee_amount`, Adapty sẽ khấu trừ [phí mặc định](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores) của cửa hàng. Đối với App Store và Google Play, Adapty áp dụng các quy tắc hoa hồng của cửa hàng và ước tính thuế. `adapty` được dành riêng cho các mức độ truy cập được cấp mà không cần giao dịch mua, chẳng hạn như với yêu cầu Cấp mức độ truy cập.
+            Đối với Stripe, Paddle, FunnelFox Billing và các cửa hàng tùy chỉnh, Adapty khấu trừ phí và thuế mà bạn gửi trong `price`. Nếu không có `price.fee_amount`, hệ thống sẽ khấu trừ [phí mặc định](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores) của cửa hàng. Đối với App Store và Google Play, Adapty áp dụng các quy tắc hoa hồng của cửa hàng và ước tính thuế. `adapty` được dành riêng cho các mức độ truy cập được cấp mà không cần giao dịch mua, chẳng hạn như với yêu cầu Grant access level.
         environment:
           type: string
           enum:
@@ -2376,14 +2419,15 @@ components:
           description: Môi trường nơi thực hiện giao dịch mua
         store_product_id:
           type: string
-          description: ID sản phẩm trong cửa hàng. Đối với FunnelFox Billing, hãy gửi FunnelFox product ID và price ID, nối với nhau bằng dấu hai chấm, theo định dạng `<FunnelFox product ID>:<FunnelFox price ID>`. Giá trị không có đủ cả hai ID, hoặc có nhiều hơn một dấu hai chấm, sẽ thất bại với lỗi `funnelfox_billing_price_id_error`.
+          description: ID sản phẩm trong cửa hàng. Đối với FunnelFox Billing, hãy gửi FunnelFox product ID và price ID, nối với nhau bằng dấu hai chấm, dưới dạng `<FunnelFox product ID>:<FunnelFox price ID>`. Giá trị không có cả hai ID, hoặc có nhiều hơn một dấu hai chấm, sẽ thất bại với lỗi `funnelfox_billing_price_id_error`.
         store_transaction_id:
           type: string
           maxLength: 50
-          description: ID giao dịch trong cửa hàng. Tối đa 50 ký tự. ID giao dịch của PayPal và một số cửa hàng tùy chỉnh có thể vượt quá giới hạn này — hãy cắt bớt hoặc hash giá trị trước khi gửi, nếu không yêu cầu sẽ thất bại.
+          description: ID của khoản thanh toán này trong lịch sử giao dịch của cửa hàng. Khi cập nhật hoặc hoàn tiền, hãy gửi ID mà bạn đã gửi ban đầu cho khoản thanh toán này.
         store_original_transaction_id:
           type: string
-          description: ID giao dịch gốc trong cửa hàng
+          maxLength: 50
+          description: ID giao dịch gốc cho gói đăng ký này. Với mỗi lần gia hạn, hãy gửi cùng `store_original_transaction_id` như trong yêu cầu cho lần mua đầu tiên.
         is_family_shared:
           type: boolean
           default: false
@@ -2424,14 +2468,14 @@ components:
         originally_purchased_at:
           type: string
           format: date-time
-          description: Thời điểm gói đăng ký được mua lần đầu
+          description: Thời điểm gói đăng ký được mua lần đầu tiên
         expires_at:
           type: string
           format: date-time
           description: Thời điểm gói đăng ký hết hạn
         renew_status:
           type: boolean
-          description: Liệu gói đăng ký có tự động gia hạn hay không
+          description: Liệu gói đăng ký có được gia hạn hay không
         renew_status_changed_at:
           type: string
           format: date-time

@@ -16,9 +16,13 @@ Aun así, puedes dar a los nuevos usuarios un saldo inicial: un bono de bienveni
 
 1. **Identifica primero al usuario**: Un saldo pertenece a un perfil y nunca se transfiere a otro, así que concede los créditos solo después de que el perfil tenga un customer user ID. Identifica al usuario en tu app mediante el SDK (consulta [Identificar usuarios](ios-quickstart-identify)) o desde tu backend a través de la API server-side.
 
-    Otorgar créditos a un perfil anónimo es el error más habitual en este punto. Los perfiles anónimos están vinculados a una instalación concreta de la app, por lo que el usuario pierde los créditos al reinstalarla o abrirla en otro dispositivo. Consulta [Saldos, perfiles y dispositivos](virtual-currency-balance#balances-profiles-and-devices) para una explicación completa.
+    Conceder créditos a un perfil anónimo es el error más habitual aquí. Los perfiles anónimos están vinculados a una sola instalación de la app, por lo que el usuario pierde los créditos si reinstala la app o la abre en otro dispositivo. Consulta [Saldos, perfiles y dispositivos](virtual-currency-balance#balances-profiles-and-devices) para ver el panorama completo.
 
-2. **Otorga los créditos**: Llama a [Create virtual currency transaction](api-adapty/operations/createVirtualCurrencyTransaction) con un `amount` positivo. Este ejemplo otorga 500 tokens:
+2. **Prepara la concesión**. En tu base de datos, busca la concesión inicial para este ID de usuario cliente y divisa. Si la concesión se realizó correctamente, omite la solicitud. Si la concesión está pendiente, [comprueba si el usuario recibió los créditos](#grant-it-exactly-once) antes de reintentar.
+
+    Para una nueva concesión, genera un UUID v4 para el encabezado opcional `Idempotency-Key`. Antes de llamar a [Create virtual currency transaction](api-adapty/operations/createVirtualCurrencyTransaction), crea un registro pendiente con el ID de usuario del cliente, la clave, el cuerpo de la solicitud y la hora de la solicitud. Para evitar que dos inicios de sesión activen la misma concesión, haz que la combinación de ID de usuario del cliente y concesión inicial sea única en tu base de datos.
+
+    To credit the user's balance, send a positive `amount`. The example grants 500 tokens. Replace the example API key, customer user ID, UUID, and currency code with your own values.
 
     ```bash title="Grant an initial balance"
    curl -X POST https://api.adapty.io/api/v2/server-side-api/vc/transactions/ \
@@ -33,7 +37,7 @@ Aun así, puedes dar a los nuevos usuarios un saldo inicial: un bono de bienveni
          }'
    ```
 
-   La respuesta devuelve la transacción creada y el nuevo saldo:
+HTTP 201 devuelve la transacción y el saldo tras el abono.
 
     ```json title="Response"
     {
@@ -60,16 +64,17 @@ Aun así, puedes dar a los nuevos usuarios un saldo inicial: un bono de bienveni
 
     Los campos `operation` y `feature` son opcionales. Con `operation: reward` y `feature: welcome`, el otorgamiento es fácil de reconocer en el [historial de transacciones](api-adapty/operations/listVirtualCurrencyTransactions) y de separar de los créditos por compra. Consulta [Etiquetar transacciones](virtual-currencies#label-transactions).
 
-3. **Registra la concesión en tu base de datos**: Guarda que este usuario ya recibió su saldo inicial, para que un nuevo inicio de sesión o un trabajo reintentado no lo conceda dos veces. La siguiente sección explica por qué este registro es necesario.
+3. **Registra el resultado**. Tras recibir HTTP 201, guarda el `transaction_id` de la respuesta en el registro pendiente y marca la concesión como completada. En inicios de sesión posteriores, omite las concesiones ya completadas.
 
 ## Concédelo exactamente una vez \{#grant-it-exactly-once\}
 
-Tu propia base de datos es la fuente de verdad para saber si un usuario ya ha recibido su saldo inicial. Hay dos enfoques que pueden parecer suficientes pero no lo son:
+Un saldo de 0 puede significar que el usuario gastó toda la concesión. [Listar saldos de moneda virtual](api-adapty/operations/listVirtualCurrencyBalances) no puede indicarte si el usuario recibió una concesión inicial. Conserva el registro de la concesión incluso después de que el usuario gaste los créditos.
 
-- **`Idempotency-Key` protects one call, not one user**: Al reintentar una solicitud con la misma clave se devuelve el resultado original en lugar de volver a conceder el saldo, por lo que una sola llamada puede reintentarse con seguridad tras un timeout. Adapty recuerda cada clave hasta una hora, por perfil. Pasado ese tiempo, la misma clave concede de nuevo, así que la cabecera no puede indicarte meses después si un usuario ya recibió su saldo inicial. Genera una clave nueva para cada nueva concesión.
-- **Leer el saldo primero no demuestra nada**: Un saldo de 0 significa que el usuario nunca recibió créditos, o que los recibió y los gastó todos. [Listar saldos de moneda virtual](api-adapty/operations/listVirtualCurrencyBalances) no puede distinguir entre ambos casos.
+Tras un tiempo de espera o un [HTTP 409 `idempotency_in_flight`](ss-409#idempotency_in_flight), es posible que el usuario ya tenga los créditos. Una clave nueva o una clave expirada puede concedérselos dos veces. Adapty guarda un resultado exitoso durante un máximo de una hora por app, perfil y clave.
 
-Así que comprueba tu propio registro antes de llamar a la API, y escribe el registro después de una respuesta exitosa.
+1. Si la primera solicitud no tenía `Idempotency-Key`, ve directamente al paso 3. Para HTTP 409, espera el número de segundos indicado en la cabecera de respuesta `Retry-After`.
+2. Si ha pasado una hora desde la primera solicitud, ve directamente al paso 3. De lo contrario, vuelve a intentarlo con la clave, el perfil y el cuerpo de la solicitud originales. Si obtienes HTTP 201, registra el `transaction_id`, marca la concesión como completada y detente. Si Adapty devuelve el resultado guardado, el saldo no cambia de nuevo.
+3. Si omitiste el reintento o todavía no tienes resultado, detén los reintentos. En el [historial de transacciones](api-adapty/operations/listVirtualCurrencyTransactions) del perfil, compara la hora, la divisa, el importe y cualquier etiqueta con la solicitud de concesión original. Si puedes identificar la concesión, guarda su `transaction_id` y márcala como completada. Si no estás seguro, contacta con el soporte de Adapty y espera instrucciones.
 
 ## Rellenar saldo de usuarios existentes \{#backfill-existing-users\}
 

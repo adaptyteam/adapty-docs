@@ -327,9 +327,11 @@ paths:
     post:
       summary: İşlem ayarla
       description: |
-        Adapty'de uygulamanızın son kullanıcısı için yeni bir işlem oluşturur ve access level sağlar. Bu yöntemle oluşturulan işlem analizlerinizde ve Event Feed'inizde görünecek ve tüm entegrasyonlara gönderilecektir.
+        Bir müşterinin profiline satın alma kaydeder veya mevcut bir işlemi günceller. Adapty, satın almaları analizlere ve Olay akışına dahil eder. Abonelikler ve süresiz satın almalar erişim sağlayabilir. Yalnızca mağazayı ve olayı destekleyen entegrasyonlar olayı alabilir.
 
-        **Mevcut bir aboneliği güncelleme:** Yeni bir `subscription_renewed` olayı oluşturmadan `billing_issue_detected_at` veya `renew_status_changed_at` değerlerini güncellemek için mevcut `store_transaction_id`'yi (aynı `store_original_transaction_id` altında) yeniden kullanın. Herhangi bir yeni `store_transaction_id` göndermek yeni bir işlem olarak değerlendirilir ve `subscription_renewed` olayını tetikler.
+        Yenileme için yeni ödemenin `store_transaction_id` değerini gönderin ve aboneliğin `store_original_transaction_id` değerini koruyun. Yenileme bildirmeden `billing_issue_detected_at` veya `renew_status_changed_at` değerini güncellemek için, güncellemek istediğiniz ödemeden her iki kimliği de gönderin.
+
+        Adapty, her işlem kimliğini uygulamadaki tüm mağazalar, profiller ve ortamlar genelinde arar. Bir kimliğin ilgisiz satın almalar için yeniden kullanılması, yanlış satın almanın güncellenmesine yol açabilir. İşlem kimliklerinden herhangi biri 50 karakteri aşıyorsa, arka ucunuzda daha kısa ve benzersiz bir kimlik atayın. Güncellemeler ve yeniden denemeler için aynı kısa kimliği gönderebilmek amacıyla eşleştirmeyi kaydedin.
       operationId: setTransaction
       tags:
         - Purchase
@@ -341,13 +343,13 @@ paths:
           required: false
           schema:
             type: string
-          description: Sisteminizdeki müşterinin benzersiz kimliği. `adapty-customer-user-id` veya `adapty-profile-id`'den biri zorunludur.
+          description: Sisteminizdeki müşterinin benzersiz kimliği. `adapty-customer-user-id` veya `adapty-profile-id` gereklidir.
         - name: adapty-profile-id
           in: header
           required: false
           schema:
             type: string
-          description: Sisteminizdeki profilin benzersiz kimliği. Anonim profillerle çalışıyorsanız en iyi seçeneğinizdir. `adapty-customer-user-id` veya `adapty-profile-id`'den biri zorunludur.
+          description: Sisteminizdeki profilin benzersiz kimliği. Anonim profiller ile çalışıyorsanız en iyi seçeneğinizdir. `adapty-customer-user-id` veya `adapty-profile-id` gereklidir.
       responses:
         '200':
           description: İşlem başarıyla kaydedildi
@@ -356,14 +358,15 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProfileResponse'
         '400':
-          description: Hatalı istek
+          description: |
+            `error_code` değeri [`store_length_error`](/docs/ss-400#store_length_error) ise, `store` alanı boştur veya 30 karakteri aşıyor. Özel bir mağaza için, **Uygulama ayarları** > **Genel** > **Özel mağazalar** bölümündeki mağaza satırından **Mağaza Kimliği**'ni kopyalayın. Düzeltilmiş isteği yeniden gönderin.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
               examples:
                 price_fee_tax_amount_error:
-                  summary: fee_amount ve tax_amount toplamı pozitif olup value'ya eşit ya da değeri aşıyor
+                  summary: fee_amount ve tax_amount toplamı pozitif ve value değerine eşit ya da büyük
                   value:
                     errors:
                       - source: data.price
@@ -380,6 +383,15 @@ paths:
                           - 'store_product_id of the funnelfox-billing store must be ''<product id>:<price id>'': a price id is required.'
                     error_code: funnelfox_billing_price_id_error
                     status_code: 400
+                store_length_error:
+                  summary: store boş veya 30 karakterden uzun
+                  value:
+                    errors:
+                      - source: data.store
+                        errors:
+                          - Store must be from 1 to 30 characters long. For a custom store, send its value, not its name.
+                    error_code: store_length_error
+                    status_code: 400
         '401':
           description: Yetkisiz
           content:
@@ -392,6 +404,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: |
+            Adapty, aynı `store_transaction_id` veya `store_original_transaction_id` değerine sahip önceki bir işlem buldu. Adapty'de, söz konusu işlemin istekte belirttiğiniz mağazaya ait mağaza ürün kimliği kaydı bulunmuyor. [`transaction_chain_product_not_in_store` hatası](/docs/ss-409#transaction_chain_product_not_in_store), eksik ürün kimliğini ve mağazayı belirtir.
+
+            [Mağazayı ve işlem kimliklerini kayıtlarınızla karşılaştırın](/docs/ss-409#verify-the-request). İşlem kimliklerinden herhangi biri ilgisiz bir satın almaya da aitse, Adapty desteğiyle iletişime geçin ve talimatları bekleyin. Kimlik çakışması yoksa ve bir istek alanı yanlışsa, alanı düzeltin ve yeniden deneyin. Her üç değer de doğruysa, bağlamadan önce [ürünü mağazanın satın alma geçmişinde bulun](/docs/ss-409#if-the-request-is-correct). HTTP 200, müşterinin profilini döndürür.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                transaction_chain_product_not_in_store:
+                  summary: Belirtilen mağazada önceki bir işlemden gelen ürün kimliği eksik
+                  value:
+                    errors:
+                      - source: data.store
+                        errors:
+                          - Transaction chain of store_original_transaction_id or store_transaction_id has product 'premium_monthly', which is not a product of store 'web_shop' in this app. Add this product to store 'web_shop', or send a store_original_transaction_id of store 'web_shop'.
+                    error_code: transaction_chain_product_not_in_store
+                    status_code: 409
         '500':
           description: Sunucu içi hata
       requestBody:
@@ -1355,9 +1386,9 @@ paths:
       description: |
         Tek bir atomik işlemde bir profil için bir veya daha fazla sanal para birimini alacaklandırır veya borçlandırır. Alacaklandırmak (vermek) için pozitif `amount`, borçlandırmak (harcamak) için negatif `amount` kullanın. Tüm öğeler birlikte uygulanır — herhangi bir öğe başarısız olursa hiçbiri uygulanmaz.
 
-        Bakiye 0 ile 2147483647 arasında olabilir; bu, işaretli 32-bit tam sayının en büyük değeridir. Bakiyeyi 2147483647'nin üzerine çıkaracak bir alacak işlemi `balance_overflow` hatasıyla başarısız olur.
+        Bakiye 0 ile 2147483647 arasında olabilir; bu, işaretli 32-bit tam sayının en büyük değeridir. Bakiyeyi 2147483647'nin üzerine çıkaracak bir alacaklandırma `balance_overflow` hatasıyla başarısız olur.
 
-        Her para birimi kodu istek başına yalnızca bir kez görünebilir. Bu uç nokta aracılığıyla yapılan bir alacak işlemi her zaman süresi dolmayan bir bakiye oluşturur.
+        Her para birimi kodu istek başına yalnızca bir kez görünebilir. Bu uç nokta aracılığıyla yapılan bir alacaklandırma her zaman süresi dolmayan bir bakiye oluşturur.
 
         İşlemi sanal para birimi analizlerinde kullanılabilir hale getirmek için `operation` ve `feature` ile etiketleyin. Tüm etiketleme alanları isteğe bağlıdır: yalnızca `items` ve `metadata` içeren bir istek `operation: null` olarak kaydedilir.
       operationId: createVirtualCurrencyTransaction
@@ -1385,9 +1416,9 @@ paths:
             type: string
             format: uuid
           description: |
-            İsteği idempotent yapan bir UUID v4. Aynı anahtarla bir isteği yeniden denerseniz, Adapty bakiyeleri tekrar değiştirmeksizin orijinal işlemin sonucunu döndürür. Geçerli bir UUID v4 olmalıdır.
+            İsteğe bağlı. Yeni bir işlem için UUID v4 oluşturun ve `Idempotency-Key` ile gönderin. Anahtarı ve ilk isteğin zamanını kaydedin. Yeni bir anahtar veya süresi dolmuş bir anahtar ikinci bir alacak ya da borç işlemine neden olabilir.
 
-            Anahtarlar tek bir profile kapsamlı olarak bir saate kadar hatırlanır. Bu sürenin ardından, aynı anahtarla yapılan bir istek yeni bir işlem olarak uygulanır — dolayısıyla anahtarı bir çağrıyı güvenle yeniden denemek için kullanın, uzun vadede bir vermeyi tekilleştirmek için değil.
+            Adapty başarılı bir sonucu bir saate kadar kaydeder. İlk istekten itibaren bir saat içinde yeniden denemek için aynı uygulama içinde aynı profil için aynı anahtar ve istek gövdesini gönderin. Kaydedilen bir sonuç, başka bir bakiye değişikliği olmaksızın HTTP 201 döndürür. Adapty'nin anahtarı var ancak sonucu yoksa, yeniden deneme [HTTP 409 `idempotency_in_flight`](/docs/ss-409#idempotency_in_flight) döndürür.
       requestBody:
         required: true
         content:
@@ -1423,7 +1454,7 @@ paths:
                   store: app_store
                   store_transaction_id: '2000001218103228'
               multi_currency:
-                summary: İki para birimini aynı anda borçlandır
+                summary: Aynı anda iki para birimini borçlandır
                 value:
                   items:
                     - currency_code: GOLD
@@ -1473,7 +1504,7 @@ paths:
           description: |
             Hatalı istek. `error_code` alanı nedeni tanımlar:
 
-            - `validation_error` — gövde veya başlıklar geçersiz. Örneğin, bir etiketleme alanı biçimini bozuyor, `items` boş veya 20'den fazla girdi içeriyor, bir `amount` 0 veya int32 aralığı dışında, bir para birimi kodu tekrar ediyor, `metadata` kısıtlamalarını ihlal ediyor ya da ne `adapty-profile-id` ne de `adapty-customer-user-id` gönderilmiş. `errors[].source` alanı adını belirtir. `store`'un `store_transaction_id` olmadan gönderilmesi gibi birden fazla alanı kapsayan bir denetimde `source` boş bir dizedir.
+            - `validation_error` — gövde veya başlıklar geçersiz. Örneğin, bir etiketleme alanı biçimini bozuyor, `items` boş veya 20'den fazla girdi içeriyor, bir `amount` 0 veya int32 aralığının dışında, bir para birimi kodu tekrar ediyor, `metadata` kısıtlamalarını bozuyor ya da ne `adapty-profile-id` ne de `adapty-customer-user-id` gönderilmiş. `errors[].source` alanı adını belirtir. `store`'un `store_transaction_id` olmadan gönderilmesi gibi birden fazla alanı kapsayan bir denetimde `source` boş bir dizedir.
             - `parse_error` — gövde geçerli JSON değil.
             - `idempotency_key_invalid` — `Idempotency-Key` bir UUID v4 değil.
             - `unknown_currency` — para birimi uygulamada ayarlanmamış.
@@ -1495,7 +1526,7 @@ paths:
                     error_code: validation_error
                     status_code: 400
                 store_pair:
-                  summary: store_transaction_id olmadan store gönderildi
+                  summary: store, store_transaction_id olmadan gönderildi
                   value:
                     errors:
                       - source: ''
@@ -1526,7 +1557,14 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: |
-            Çakışma. Aynı `Idempotency-Key` ile bir istek hâlâ işleniyor (`error_code` değeri `idempotency_in_flight`). `Retry-After` yanıt başlığındaki aralıktan sonra yeniden deneyin.
+            Adapty, bu profil için aynı `Idempotency-Key` ile başka bir istek aldı ancak döndürecek bir sonucu yok. Orijinal istek bakiyeyi zaten değiştirmiş olabilir.
+
+            Yeni bir anahtar veya süresi dolmuş bir anahtar ikinci bir alacak ya da borç işlemine neden olabilir. `Retry-After` yanıt başlığındaki saniye sayısı kadar bekleyin. İlk istekten bu yana bir saatten az zaman geçtiyse, aynı anahtar ve gövdeyle aynı profil için yeniden deneyin. HTTP 201, işlemi ve bakiye değişikliklerini döndürür. Bir saat geçtiyse veya yeniden [`idempotency_in_flight`](/docs/ss-409#idempotency_in_flight) alırsanız, yeniden denemeyi durdurun ve o profil için [işlemi arayın](/docs/api-adapty/operations/listVirtualCurrencyTransactions).
+          headers:
+            Retry-After:
+              description: İsteği yeniden denemeden önce beklemeniz gereken saniye sayısı.
+              schema:
+                type: integer
           content:
             application/json:
               schema:
@@ -1535,12 +1573,12 @@ paths:
                 errors:
                   - source: null
                     errors:
-                      - A similar request is being processed.
+                      - Similar request is being processed.
                 error_code: idempotency_in_flight
                 status_code: 409
         '429':
           description: |
-            Çok fazla istek. Uygulama başına veya global hız sınırı aşıldı (`error_code` değeri `rate_limited`). Varsayılan sınırlar uygulama başına dakikada 600 istek ve global olarak dakikada 6000 istektir.
+            Çok fazla istek. Uygulama başına veya genel hız sınırı aşıldı (`error_code` değeri `rate_limited`). Varsayılan sınırlar uygulama başına dakikada 600 istek ve genel olarak dakikada 6000 istektir.
           content:
             application/json:
               schema:
@@ -1550,7 +1588,7 @@ paths:
     get:
       summary: Sanal para birimi işlemlerini listele
       description: |
-        Bir profil için sanal para birimi işlem geçmişini en yeniden en eskiye döndürür. Sonuçlar imleç tabanlı sayfalama kullanır: yanıt null olmayan bir `pagination.next_cursor` içerdiğinde, bir sonraki sayfayı almak için bunu `cursor` sorgu parametresi olarak geri gönderin.
+        Bir profil için sanal para birimi işlem geçmişini en yeniden en eskiye doğru döndürür. Sonuçlar imleç tabanlı sayfalama kullanır: yanıt null olmayan bir `pagination.next_cursor` içerdiğinde, bir sonraki sayfayı getirmek için bunu `cursor` sorgu parametresi olarak geri gönderin.
       operationId: listVirtualCurrencyTransactions
       tags:
         - Virtual Currency
@@ -1580,7 +1618,7 @@ paths:
           required: false
           schema:
             type: string
-          description: Önceki yanıtta `pagination.next_cursor` olarak döndürülen opak sayfalama imleci. İlk sayfayı almak için atlanır.
+          description: Önceki yanıtta `pagination.next_cursor` olarak döndürülen opak sayfalama imleci. İlk sayfayı getirmek için atlayın.
         - name: limit
           in: query
           required: false
@@ -1650,7 +1688,7 @@ paths:
           description: |
             Hatalı istek. `error_code` alanı nedeni tanımlar:
 
-            - `validation_error` — `limit` 1–100 aralığının dışında ya da ne `adapty-profile-id` ne de `adapty-customer-user-id` gönderilmiş.
+            - `validation_error` — `limit` 1–100 aralığının dışında ya da ne `adapty-profile-id` ne de `adapty-customer-user-id` gönderilmemiş.
             - `invalid_cursor` — `cursor` değeri ayrıştırılamıyor.
           content:
             application/json:
@@ -2047,14 +2085,14 @@ components:
           description: Access level tanımlayıcısı
         store:
           type: string
-          description: Access level'ın satın alındığı mağaza
+          description: Bir satın alma access level sağladıysa, `store` ödemeyi işleyen mağazayı tanımlar. Örnekler arasında `app_store`, `play_store`, `stripe` ve özel mağazanızın Mağaza Kimliği yer alır. Adapty Kontrol Paneli veya Grant access level endpoint'i aracılığıyla erişim sağladıysanız, `store` değeri `adapty` olur.
         store_product_id:
           type: string
           description: Mağazadaki ürün kimliği. App Store 12 aylık taahhüt planı için kimlik `:monthly` ile biter. FunnelFox Billing için değer `<FunnelFox ürün kimliği>:<FunnelFox fiyat kimliği>` şeklindedir.
         store_base_plan_id:
           type: string
           nullable: true
-          description: Mağazadaki temel plan kimliği. FunnelFox Billing için bu, `store_product_id` alanındaki fiyat kimliğidir.
+          description: Mağazadaki temel plan kimliği. FunnelFox Billing için bu, `store_product_id` içindeki fiyat kimliğidir.
         store_transaction_id:
           type: string
           description: Mağazadaki işlem kimliği
@@ -2065,38 +2103,38 @@ components:
           allOf:
             - $ref: '#/components/schemas/OfferDTO'
           nullable: true
-          description: Promosyon teklifi veya başlangıç teklifi uygulandıysa teklif ayrıntıları
+          description: Bir promosyon teklifi veya başlangıç teklifi uygulandıysa teklif ayrıntıları
         starts_at:
           type: string
           format: date-time
           nullable: true
-          description: Access level'ın başlangıç tarihi
+          description: Access level'ın başladığı zaman
         purchased_at:
           type: string
           format: date-time
-          description: Access level'ın satın alındığı tarih
+          description: Access level'ın satın alındığı zaman
         originally_purchased_at:
           type: string
           format: date-time
-          description: Access level'ın ilk satın alındığı tarih
+          description: Access level'ın ilk kez satın alındığı zaman
         expires_at:
           type: string
           format: date-time
           nullable: true
-          description: Access level'ın sona erme tarihi
+          description: Access level'ın sona erdiği zaman
         renewal_cancelled_at:
           type: string
           format: date-time
           nullable: true
-          description: Yenilemenin iptal edildiği tarih
+          description: Yenilemenin iptal edildiği zaman
         billing_issue_detected_at:
           type: string
           format: date-time
           nullable: true
-          description: Faturalandırma sorununun tespit edildiği tarih
+          description: Ödeme sorununun tespit edildiği zaman
         is_in_grace_period:
           type: boolean
-          description: Access level'ın ek sürede olup olmadığı
+          description: Access level'ın ek süre içinde olup olmadığı
         cancellation_reason:
           type: string
           nullable: true
@@ -2264,6 +2302,8 @@ components:
           description: Satın alma türü
         store:
           type: string
+          minLength: 1
+          maxLength: 30
           description: |
             Satın almanın yapıldığı mağaza:
 
@@ -2272,11 +2312,11 @@ components:
             - Stripe: `stripe`
             - Paddle: `paddle`
             - FunnelFox Billing: `funnelfox-billing`
-            - Özel bir mağaza: ilgili Mağaza Kimliği
+            - Özel bir mağaza: Adapty Kontrol Paneli'nde **App settings** > **General** > **Custom stores** bölümüne gidin. Mağazanızın satırından **Store ID**'yi kopyalayarak `store` alanına yapıştırın. Adapty uzunluğu (1 ile 30 karakter arası) doğrular, ancak uygulamadaki özel mağazalara ait olmayan kimlikleri de kabul eder.
 
-            Adapty, `funnelfox_billing` veya `billing` ile gönderilen satın almaları da `funnelfox-billing` altında kaydeder; bu nedenle ilgili `store_product_id` değerinin fiyat kimliğini de içermesi gerekir. Bu iki değeri özel bir mağazanın Mağaza Kimliği olarak kullanmayın.
+            Adapty, `funnelfox_billing` veya `billing` ile gönderilen satın almaları da `funnelfox-billing` altında kaydeder; bu nedenle ilgili `store_product_id` değerinin fiyat kimliğini de içermesi gerekir. Bu iki değeri özel bir mağazanın Store ID'si olarak kullanmayın.
 
-            Stripe, Paddle, FunnelFox Billing ve özel mağazalar için Adapty, `price` alanında gönderdiğiniz ücreti ve vergiyi düşer. `price.fee_amount` belirtilmezse mağazanın [varsayılan ücreti](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores) esas alınır. App Store ve Google Play için Adapty, mağazanın komisyon kurallarını uygular ve vergiyi tahmin eder. `adapty` değeri, satın alma yapılmadan verilen access level'lar için ayrılmıştır; örneğin Grant access level isteğiyle verilen erişimler bu kapsamdadır.
+            Stripe, Paddle, FunnelFox Billing ve özel mağazalar için Adapty, `price` alanında gönderdiğiniz ücret ve vergiyi düşer. `price.fee_amount` belirtilmezse mağazanın [varsayılan ücreti](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores) uygulanır. App Store ve Google Play için Adapty, mağazanın komisyon kurallarını uygular ve vergiyi tahmin eder. `adapty`, Erişim seviyesi ver isteğinde olduğu gibi satın alma yapılmadan verilen access level'lar için ayrılmıştır.
         environment:
           type: string
           enum:
@@ -2286,24 +2326,25 @@ components:
           description: Satın almanın yapıldığı ortam
         store_product_id:
           type: string
-          description: Mağazadaki ürün kimliği. FunnelFox Billing için FunnelFox ürün kimliği ile fiyat kimliğini iki nokta üst üste ile birleştirerek `<FunnelFox ürün kimliği>:<FunnelFox fiyat kimliği>` biçiminde gönderin. Her iki kimliği de içermeyen veya birden fazla iki nokta üst üste içeren bir değer `funnelfox_billing_price_id_error` hatasına yol açar.
+          description: Mağazadaki ürün kimliği. FunnelFox Billing için FunnelFox ürün kimliği ve fiyat kimliğini iki nokta üst üste ile birleştirerek `<FunnelFox product ID>:<FunnelFox price ID>` biçiminde gönderin. Her iki kimliği de içermeyen ya da birden fazla iki nokta üst üste içeren bir değer, `funnelfox_billing_price_id_error` hatasıyla başarısız olur.
         store_transaction_id:
           type: string
           maxLength: 50
-          description: Mağazadaki işlem kimliği. En fazla 50 karakter. PayPal ve bazı özel mağaza işlem kimlikleri bu sınırı aşabilir — göndermeden önce değeri kısaltın veya hash'leyin; aksi takdirde istek başarısız olur.
+          description: Mağazanın işlem geçmişindeki bu ödemenin kimliği. Güncelleme veya iade durumunda, bu ödeme için başlangıçta gönderdiğiniz kimliği gönderin.
         store_original_transaction_id:
           type: string
-          description: Mağazadaki orijinal işlem kimliği
+          maxLength: 50
+          description: Tek seferlik satın alma için `store_transaction_id` alanındaki ödeme kimliğini `store_original_transaction_id` alanına kopyalayın. İki değer birebir aynı olmalıdır.
         is_family_shared:
           type: boolean
           default: false
-          description: Satın almanın aile paylaşımına dahil olup olmadığı
+          description: Satın almanın aile paylaşımında olup olmadığı
         price:
           $ref: '#/components/schemas/PriceDTO'
         purchased_at:
           type: string
           format: date-time
-          description: Satın almanın gerçekleştiği zaman
+          description: Satın almanın yapıldığı zaman
         variation_id:
           type: string
           nullable: true
@@ -2315,7 +2356,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: İadenin gerçekleştiği zaman
+          description: Satın almanın iade edildiği zaman
         cancellation_reason:
           type: string
           enum:
@@ -2342,7 +2383,7 @@ components:
     SubscriptionDTO:
       type: object
       title: Subscription
-      description: Abonelik satın alımı için işlem verisi
+      description: Bir abonelik satın alımına ait işlem verileri
       properties:
         purchase_type:
           type: string
@@ -2351,6 +2392,8 @@ components:
           description: Satın alma türü
         store:
           type: string
+          minLength: 1
+          maxLength: 30
           description: |
             Satın almanın yapıldığı mağaza:
 
@@ -2359,11 +2402,11 @@ components:
             - Stripe: `stripe`
             - Paddle: `paddle`
             - FunnelFox Billing: `funnelfox-billing`
-            - Özel bir mağaza: Mağaza Kimliği
+            - Özel bir mağaza: Adapty Kontrol Paneli'nde **App settings** > **General** > **Custom stores** bölümüne gidin. Mağazanızın satırındaki **Store ID** değerini kopyalayıp `store` alanına yapıştırın. Adapty uzunluğu (1 ila 30 karakter) doğrular; ancak uygulamadaki herhangi bir özel mağazaya ait olmayan kimlikleri de kabul eder.
 
-            Adapty ayrıca `funnelfox_billing` veya `billing` ile gönderilen bir satın almayı `funnelfox-billing` altında kaydeder; bu nedenle `store_product_id` değerinin fiyat kimliğini de içermesi gerekir. Bu iki değeri özel bir mağazanın Mağaza Kimliği olarak kullanmayın.
+            Adapty, `funnelfox_billing` veya `billing` ile gönderilen satın almaları da `funnelfox-billing` altında kaydeder; bu nedenle `store_product_id` değerinin fiyat kimliğini de içermesi gerekir. Bu iki değeri özel bir mağazanın Store ID'si olarak kullanmayın.
 
-            Stripe, Paddle, FunnelFox Billing ve özel mağazalar için Adapty, `price` alanında gönderdiğiniz ücreti ve vergiyi düşer. `price.fee_amount` belirtilmezse mağazanın [varsayılan ücreti](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores) düşülür. App Store ve Google Play için Adapty, mağazanın komisyon kurallarını uygular ve vergiyi tahmin eder. `adapty` değeri, Erişim seviyesi ver isteğinde olduğu gibi satın alma yapılmadan verilen access level'lar için ayrılmıştır.
+            Stripe, Paddle, FunnelFox Billing ve özel mağazalar için Adapty, `price` alanında gönderdiğiniz ücreti ve vergiyi düşer. `price.fee_amount` gönderilmezse mağazanın [varsayılan ücreti](/docs/how-adapty-analytics-works#stripe-paddle-and-custom-stores) düşülür. App Store ve Google Play için Adapty, mağazanın komisyon kurallarını uygular ve vergiyi tahmin eder. `adapty` değeri, Erişim seviyesi ver isteği gibi satın alma yapılmadan verilen access level'lar için ayrılmıştır.
         environment:
           type: string
           enum:
@@ -2373,24 +2416,25 @@ components:
           description: Satın almanın yapıldığı ortam
         store_product_id:
           type: string
-          description: Mağazadaki ürün kimliği. FunnelFox Billing için FunnelFox ürün kimliğini ve fiyat kimliğini iki nokta üst üste ile birleştirerek `<FunnelFox ürün kimliği>:<FunnelFox fiyat kimliği>` biçiminde gönderin. Her iki kimliği içermeyen veya birden fazla iki nokta üst üste içeren bir değer `funnelfox_billing_price_id_error` hatasıyla başarısız olur.
+          description: Mağazadaki ürün kimliği. FunnelFox Billing için FunnelFox ürün kimliği ile fiyat kimliğini iki nokta üst üste ile birleştirerek `<FunnelFox ürün kimliği>:<FunnelFox fiyat kimliği>` biçiminde gönderin. Her iki kimliği de içermeyen veya birden fazla iki nokta üst üste içeren bir değer, `funnelfox_billing_price_id_error` hatasıyla başarısız olur.
         store_transaction_id:
           type: string
           maxLength: 50
-          description: Mağazadaki işlem kimliği. Maksimum 50 karakter. PayPal ve bazı özel mağaza işlem kimlikleri bu sınırı aşabilir — aksi takdirde istek başarısız olacağından, göndermeden önce değeri kırpın veya hash'leyin.
+          description: Bu ödemenin mağazanın işlem geçmişindeki kimliği. Güncelleme veya iade durumunda, bu ödeme için ilk gönderdiğiniz kimliği gönderin.
         store_original_transaction_id:
           type: string
-          description: Mağazadaki orijinal işlem kimliği
+          maxLength: 50
+          description: Bu aboneliğin orijinal işlem kimliği. Her yenileme için, ilk satın alma isteğindekiyle aynı `store_original_transaction_id` değerini gönderin.
         is_family_shared:
           type: boolean
           default: false
-          description: Satın almanın aile paylaşımında olup olmadığı
+          description: Satın almanın aile paylaşımı kapsamında olup olmadığı
         price:
           $ref: '#/components/schemas/PriceDTO'
         purchased_at:
           type: string
           format: date-time
-          description: Satın almanın yapıldığı tarih
+          description: Satın almanın yapıldığı zaman
         variation_id:
           type: string
           nullable: true
@@ -2402,7 +2446,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: Satın almanın iade edildiği tarih
+          description: Satın almanın iade edildiği zaman
         cancellation_reason:
           type: string
           enum:
@@ -2421,11 +2465,11 @@ components:
         originally_purchased_at:
           type: string
           format: date-time
-          description: Aboneliğin ilk satın alındığı tarih
+          description: Aboneliğin ilk satın alındığı zaman
         expires_at:
           type: string
           format: date-time
-          description: Aboneliğin sona erdiği tarih
+          description: Aboneliğin sona erdiği zaman
         renew_status:
           type: boolean
           description: Aboneliğin yenilenip yenilenmeyeceği
@@ -2433,17 +2477,17 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: Yenileme durumunun değiştirildiği tarih
+          description: Yenileme durumunun değiştirildiği zaman
         billing_issue_detected_at:
           type: string
           format: date-time
           nullable: true
-          description: Faturalama sorununun tespit edildiği tarih
+          description: Ödeme sorununun tespit edildiği zaman
         grace_period_expires_at:
           type: string
           format: date-time
           nullable: true
-          description: Ek sürenin sona erdiği tarih
+          description: Ek sürenin sona erdiği zaman
       required:
         - purchase_type
         - store
