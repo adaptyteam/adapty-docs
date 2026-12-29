@@ -1,0 +1,52 @@
+---
+title: "React Native SDKでのフローのトラブルシューティング"
+description: "React NativeアプリでのFlowリクエスト、空白のAdaptyFlowViewコンポーネント、ストアプロダクトの欠落を修正します。"
+metadataTitle: "フローのトラブルシューティング | React Native SDK | Adapty ドキュメント"
+---
+
+React Nativeアプリに正しいフローが表示されない場合や、フローがまったく表示されない場合は、`adapty.getFlow`の結果を確認してください。SDKが期待通りのフローを返している場合は、[空白の埋め込みビュー](#an-embedded-flow-doesnt-open)または[プロダクトが見つからない場合](#products-dont-load)の診断方法を参照してください。
+
+## フローが読み込まれない \{#a-flow-doesnt-load\}
+
+[`adapty.getFlow`](react-native-get-pb-paywalls#fetch-flowpaywall) が失敗した場合は、[エラーコード](react-native-handle-errors)を確認してください。iOS の `notActivated` または Android の `adaptyNotInitialized` が発生した場合は、Adapty の初期化が完了してからフローをリクエストしてください。
+
+プレースメントのエラーや予期しないフローが表示される場合は、プレースメント ID、公開ステータス、オーディエンスを確認してください。
+
+1. **Placements** > **Flows** で、**Placement ID** 列の値をコピーします。アプリ内では、その値をそのまま `placementId` として渡してください。IDは大文字・小文字を区別します。
+2. [フローリスト](filter-flows)で、フローの[ステータス](builder-save-publish#flow-status)を確認します。**Draft** のフローはプレースメントに割り当てることができません。ステータスが **Unpublished changes** の場合、ユーザーには最後に公開されたバージョンが表示されます。
+
+   ライブフローの編集をテストするには、[コピーを公開](builder-save-publish#save-a-flow-as-a-draft)し、テストビルドのみがリクエストするプレースメントに割り当ててください。すべての編集内容がユーザーへのリリース準備が整ったら、[オリジナルを公開](builder-save-publish#publish-a-flow)してください。
+3. 特定のオーディエンスをテストするには、`getFlow` を呼び出してください。[`getFlowForDefaultAudience`](react-native-get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) メソッドはオーディエンスターゲティングをスキップします。プレースメントで、プロファイルに対して最も優先度の高いオーディエンスがどのフローを受け取るかを確認してください。チームで新しいフローを試すには、[テストオーディエンスに割り当て](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch)てください。
+
+プレースメントがA/Bテストを実行している場合、`flow.variationId` はあなたのプロファイルのバリアントを識別します。[クロスプレースメントA/Bテスト](ab-test-types#crossplacement-ab-test-limitations)の割り当ては、オーディエンスの変更より優先されます。別のフローをテストするには、そのテスト外のプレースメントをリクエストしてください。
+
+デバイスがオンラインであることを確認してください。[`fetchPolicy`](react-native-get-pb-paywalls#fetch-flowpaywall)を`'reload_revalidating_cache_data'`（デフォルト）に設定して、`adapty.getFlow`を再度呼び出してください。SDKは通常、サーバーから最新バージョンをリクエストします。リクエストが失敗した場合、SDKはキャッシュされたコピーを返すことがあります。結果を表示するには、返されたフローから新しいビューを作成してください。
+
+[モーダルフロー](react-native-present-paywalls#modal-presentation)の場合、`createFlowView` と `view.present()` のエラーをキャッチしてください。フローが開いた後のエラーを処理するには、`view.present()` を呼び出す前に `view.setEventHandlers` で `onError` を登録してください。`onError` から `true` を返すとモーダルビューが閉じます。戻り値は埋め込みコンポーネントには影響しません。
+
+## 埋め込みフローが開かない \{#an-embedded-flow-doesnt-open\}
+
+[`AdaptyFlowView` コンポーネント](react-native-present-paywalls#react-component)が空白のまま表示される場合は、[`onError` ハンドラー](react-native-handling-events-1#event-handlers)内の `AdaptyError` オブジェクトの `codeName` プロパティを確認してください。SDK 4.4 以降では、フローを読み込めなかった場合にこのハンドラーが呼び出されます。
+
+以前のバージョンでは、`onError` を呼び出さずにコンポーネントが空白のままになることがあります。iOS では、デバイスログで `AdaptyFlowWrapperView error` を確認してください。いずれかのプラットフォームで `onError` のエラーをキャプチャするには、SDK 4.4 以降で問題を再現してみてください。
+
+フローを読み込めない場合は、`AdaptyFlowView` のレンダリングを停止して、独自のコンテンツを表示してください。
+
+- iOS 15では、SDK 4.4以降が`platformNotSupported`エラーを返します。これはフローがiOS 16以降を必要とするためです。該当デバイスでは[カスタムペイウォール](react-native-implement-paywalls-manually)を表示してください。
+- `jsException`エラーは、フローのJavaScriptが例外をスローしたことを意味します。エラーを再現できる場合は、メッセージと手順を[Adaptyサポート](mailto:support@adapty.io)に送付してください。
+
+## プロダクトが読み込まれない \{#products-dont-load\}
+
+プロダクトのエラーをログに記録するには、[`onLoadingProductsFailed`](react-native-handling-events-1#event-handlers) を `AdaptyFlowView` の prop として渡してください。モーダルフローの場合は、`view.present()` を呼び出す前に `view.setEventHandlers` でハンドラーを登録してください。
+
+ストアはエラーなしで一部のプロダクトのみを返す場合があります。Adapty ダッシュボードで **Products** に移動し、見つからない各プロダクトを選択してください。
+
+1. ストアタブが表示されていない場合は、**Add store**（他のストアが接続済みの場合は **+**）をクリックし、ストアを選択してから **Connect existing product** を選択してください。
+2. ストアタブの [**Product ID**](create-product#create-product-and-connect-existing-store-products) を、App Store Connect または Google Play Console のIDと比較してください。Google Play のサブスクリプションの場合は、**Base plan ID** も確認してください。IDが異なる場合は、ストアのIDを使用して[プロダクトを再接続](edit-product)してください。
+
+IDが正しい場合は、ストアでのプロダクトの有効性を確認してください。
+
+- App Store Connect で、[利用可能状況、価格、契約を確認](InvalidProductIdentifiers-react-native)してください。
+- Google Play Console で、サブスクリプションの[ベースプランを有効化](android-products#create-a-base-plan)してください。買い切り購入の場合は、[後方互換性のある購入オプション](android-products#backwards-compatible-purchase-option-for-one-time-products)を有効化してください。
+
+Android では、SDK はプロダクトリクエストに失敗した場合、最大3回まで再試行できます。ストアの設定を修正してもプロダクトが表示されない場合は、フローを再取得して新しいビューを作成してください。

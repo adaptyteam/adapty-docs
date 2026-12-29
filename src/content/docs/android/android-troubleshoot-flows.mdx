@@ -1,0 +1,50 @@
+---
+title: "Troubleshoot flows in the Android SDK"
+description: "Fix flow requests and display errors in the Adapty Android SDK and find out why a Purchase button doesn’t open Google Play."
+metadataTitle: "Troubleshoot flows | Android SDK | Adapty Docs"
+---
+
+When your Android app shows the wrong flow or no flow, inspect the result of `Adapty.getFlow`. If the SDK returned the expected flow, see how to diagnose [display errors](#a-flow-doesnt-render) or [missing prices or an unresponsive Purchase button](#a-purchase-button-does-nothing).
+
+## A flow doesn’t load
+
+If [`Adapty.getFlow`](android-get-pb-paywalls#fetch-flowpaywall) fails, look up the [error code](android-sdk-error-handling). For `ADAPTY_NOT_INITIALIZED`, wait for Adapty to finish activation before you request the flow.
+
+For a placement error or an unexpected flow, verify the placement ID, publication status, and audience.
+
+1. In **Placements** > **Flows**, copy the value from the **Placement ID** column. In your app, pass that exact value as `placementId`. The ID is case-sensitive.
+2. In the [Flows list](filter-flows), find the [status](builder-save-publish#flow-status) of your flow. You can’t assign a **Draft** to a placement. If the status is **Unpublished changes**, users still see the last published version.
+
+   To test edits to a live flow, [publish a copy](builder-save-publish#save-a-flow-as-a-draft) and assign it to a placement that only your test build requests. [Publish the original](builder-save-publish#publish-a-flow) when all edits are ready for users.
+3. To test a specific audience, call `getFlow`. The [`getFlowForDefaultAudience`](android-get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) method skips audience targeting. In the placement, verify which flow the highest-priority audience for your profile receives. To try a new flow with your team, [assign it to a test audience](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch).
+
+If the placement runs an A/B test, `flow.variationId` identifies your profile’s variation. A [Crossplacement A/B test](ab-test-types#crossplacement-ab-test-limitations) assignment takes priority over audience changes. To test a different flow, request a placement outside that test.
+
+If you still see an older version, make sure the device is online. Call `Adapty.getFlow` again with [`fetchPolicy`](android-get-pb-paywalls#fetch-flowpaywall) set to `AdaptyPlacementFetchPolicy.Default`. The SDK normally requests the latest version from the server. If the request fails, the SDK can return a cached copy. To display the result, create a new view from the returned flow.
+
+## A flow doesn’t render
+
+When `Adapty.getFlow` succeeds, inspect `flow.hasViewConfiguration`. A value of `false` means the SDK has no layout to display. For a [custom paywall](android-implement-paywalls-manually), provide the UI in your app.
+
+If [`AdaptyUI.getFlowConfiguration`](android-get-pb-paywalls#fetch-the-view-configuration) returns `AdaptyResult.Error`, look up the [error code](android-sdk-error-handling) and resolve the error before you retry.
+
+After the request succeeds, pass the configuration to [`AdaptyFlowScreen` in Jetpack Compose](android-present-paywalls). For Android Views, add the view that `AdaptyUI.getFlowView` returns to your layout.
+
+To diagnose a blank screen, log the error in the `onError` method of your `AdaptyFlowEventListener`. The default handler does nothing. For [`JS_EXCEPTION`](android-sdk-error-handling#flow-rendering-errors), send the exception message and the steps to reproduce the error to [Adapty Support](mailto:support@adapty.io).
+
+## A Purchase button does nothing
+
+For a **Purchase** action that opens Google Play, the SDK ignores taps until it has the product. If prices are missing or a button still doesn’t respond, call `Adapty.getPaywallProducts(flow)` and inspect each product’s `vendorProductId`. For subscriptions, also inspect `subscriptionDetails?.basePlanId`.
+
+- If the [`products`](android-present-paywalls) list includes even one product from the flow, the SDK can skip the store request. Include every product from the flow in the list, or pass `null` so the SDK fetches them.
+- If the SDK can’t load products, inspect the `adaptyErrorCode` property of the `AdaptyError` object in the [`onLoadingProductsFailure` callback](android-handling-events#product-loading-errors). The default handler returns `false`.
+  - For `BILLING_NETWORK_ERROR`, return `true` to retry. If the retry fails, return `false` to stop.
+  - For `NO_PRODUCT_IDS_FOUND`, return `false` and compare the product IDs in Adapty and Google Play Console.
+- For a subscription, [activate the base plan](android-products#create-a-base-plan) in Google Play Console. For a one-time product, activate a [backwards compatible purchase option](android-products#backwards-compatible-purchase-option-for-one-time-products).
+
+In the Adapty Dashboard, go to **Products** and select the missing product.
+
+1. If the **Google Play** tab is missing, click **Add store** (**+** if another store is connected). Select **Google Play**, then **Connect existing product**.
+2. Compare the [**Product ID**](create-product#create-product-and-connect-existing-store-products) on the **Google Play** tab with the ID in Google Play Console. For a subscription, compare the **Base plan ID** too. If the IDs differ, [reconnect the product](edit-product) with the IDs from Google Play Console.
+
+If the button stops responding after a purchase attempt, the SDK may still be waiting for your app. In [Observer mode](android-present-paywall-builder-paywalls-in-observer-mode#implementation), call `onFinishPurchase()` after success, failure, or cancellation. If you override [`onAwaitingPurchaseParams`](android-handling-events#upgrade-subscription), always call `onPurchaseParamsReceived`.

@@ -1,0 +1,60 @@
+---
+title: "Troubleshoot flows in the Flutter SDK"
+description: "Fix failed flow requests, blank screens, and missing store products in Flutter apps with the Adapty SDK."
+metadataTitle: "Troubleshoot flows | Flutter SDK | Adapty Docs"
+---
+
+When your Flutter app shows the wrong flow or no flow, inspect the result of `Adapty().getFlow`. If the SDK returned the expected flow, see how to diagnose [a blank screen after `view.present()`](#a-flow-opens-to-a-blank-screen), [a blank embedded view](#an-embedded-flow-doesnt-open), or [missing products](#products-dont-load).
+
+## A flow doesn’t load
+
+If [`Adapty().getFlow`](flutter-get-pb-paywalls#fetch-flowpaywall) fails, look up the [error code](error-handling-on-flutter-react-native-unity). For `notActivated` on iOS or `adaptyNotInitialized` on Android, wait for Adapty to finish activation before you request the flow.
+
+For a placement error or an unexpected flow, verify the placement ID, publication status, and audience.
+
+1. In **Placements** > **Flows**, copy the value from the **Placement ID** column. In your app, pass that exact value as `placementId`. The ID is case-sensitive.
+2. In the [Flows list](filter-flows), find the [status](builder-save-publish#flow-status) of your flow. You can’t assign a **Draft** to a placement. If the status is **Unpublished changes**, users still see the last published version.
+
+   To test edits to a live flow, [publish a copy](builder-save-publish#save-a-flow-as-a-draft) and assign it to a placement that only your test build requests. [Publish the original](builder-save-publish#publish-a-flow) when all edits are ready for users.
+3. To test a specific audience, call `getFlow`. The [`getFlowForDefaultAudience`](flutter-get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) method skips audience targeting. In the placement, verify which flow the highest-priority audience for your profile receives. To try a new flow with your team, [assign it to a test audience](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch).
+
+If the placement runs an A/B test, `flow.variationId` identifies your profile’s variation. A [Crossplacement A/B test](ab-test-types#crossplacement-ab-test-limitations) assignment takes priority over audience changes. To test a different flow, request a placement outside that test.
+
+If you still see an older version, make sure the device is online. Call `Adapty().getFlow` again with [`fetchPolicy`](flutter-get-pb-paywalls#fetch-flowpaywall) set to `AdaptyFlowFetchPolicy.reloadRevalidatingCacheData`, the default. The SDK normally requests the latest version from the server. If the request fails, the SDK can return a cached copy. To display the result, create a new view from the returned flow.
+
+## A flow opens to a blank screen
+
+To show a flow over your app, [create a view and call `view.present()`](flutter-present-paywalls#modal-presentation). Handle errors from `AdaptyUI().createFlowView` and `view.present()` separately. If both calls succeed but the screen stays blank, look for [view errors](flutter-handling-events#view-errors) in `flowViewDidReceiveError` and the device logs.
+
+A script error can prevent the first screen from appearing.
+
+- **Android**: In the `flowViewDidReceiveError` callback, look for the error code `AdaptyErrorCode.jsException`. The same code can also indicate a script error after the first screen appears.
+- **iOS**: Search the device logs for `event_didReceiveError`. If the script fails before the first screen appears, the native SDK logs the exception without calling `flowViewDidReceiveError`.
+
+If the screen stays blank, call `view.dismiss()` and show your own content.
+
+## An embedded flow doesn’t open
+
+When [`AdaptyUIFlowPlatformView`](flutter-present-paywalls#embed-in-widget-hierarchy) stays blank, inspect the error in the widget’s `onDidReceiveError` callback. Starting with SDK 4.4 on iOS and SDK 4.4.1 on Android, the SDK reports load errors to both this callback and the [flows event observer’s `flowViewDidReceiveError` method](flutter-handling-events#view-errors). On earlier versions, the SDK can leave the widget blank without calling either handler. In that case, look for the error in the device logs.
+
+If the widget can’t load the flow, remove the widget and show your own content.
+
+- On Android, the `platformNotSupported` error can mean that Flutter has no activity to host the widget. In that case, wait for Flutter to attach to an activity before you build the widget again. If the message says the activity must extend `FlutterFragmentActivity`, change the superclass of `MainActivity` to `FlutterFragmentActivity`.
+- On iOS 15, SDK 4.4 and later report the `platformNotSupported` error because flows require iOS 16 or later. Show a [custom paywall](flutter-implement-paywalls-manually) on that device.
+- For the `networkFailed` error, wait for the connection to recover, then rebuild the widget with a new `Key`.
+
+## Products don’t load
+
+If the flow opens without prices, log the error in [`flowViewDidFailLoadingProducts`](flutter-handling-events#product-loading-errors) on your flows event observer. An embedded widget can also handle the error in `onDidFailLoadingProducts`.
+
+The store can return only some products without an error. In the Adapty Dashboard, go to **Products** and select each missing product.
+
+1. If the store tab is missing, click **Add store** (**+** if another store is connected). Select the store, then **Connect existing product**.
+2. Compare the [**Product ID**](create-product#create-product-and-connect-existing-store-products) on the store tab with the ID in App Store Connect or Google Play Console. For a Google Play subscription, compare the **Base plan ID** too. If the IDs differ, [reconnect the product](edit-product) with the IDs from the store.
+
+If the IDs are correct, verify product availability in the store.
+
+- In App Store Connect, [verify availability, pricing, and agreements](InvalidProductIdentifiers-flutter).
+- In Google Play Console, [activate the base plan](android-products#create-a-base-plan) for a subscription. For a one-time product, activate a [backwards compatible purchase option](android-products#backwards-compatible-purchase-option-for-one-time-products).
+
+On Android, the SDK can retry a failed product request up to three times. If products are still missing after you fix the store setup, fetch the flow again and create a new view.

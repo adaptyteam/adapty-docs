@@ -142,7 +142,9 @@ The flow gets back the status it had before the archive, and the command returns
 
 ## adapty flows publish
 
-Publish the current version of a flow to your users.
+Publish the current draft, including all saved edits. If users already see the flow, [test the changes on a copy](builder-save-publish#save-a-flow-as-a-draft) first.
+
+To find font download links before you publish, run [`adapty fonts list --app <app-id> --json`](#adapty-fonts-list). The CLI returns the [publish checklist](#custom-font-checklist) only after publication starts.
 
 ```bash
 adapty flows publish --app <app-id> <flow-id>
@@ -155,13 +157,19 @@ adapty flows publish --app <app-id> <flow-id>
 | Flag | Required | Description |
 |---|---|---|
 | `--app` | Yes | App ID (UUID) |
-| `--yes`, `-y` | No | Publish without asking for confirmation. Required when the output is piped or `--json` is used |
+| `--yes`, `-y` | With `--json` or non-interactive input | Publish without a confirmation prompt |
 
-Because publishing changes what your users see, the command prints the flow name and asks for confirmation. Any answer other than `y` cancels the command with exit code 1. Under `--json` or in a pipe, the command refuses with exit code 2 instead of waiting for an answer, so pass `--yes` in scripts and agent sessions.
+With `--json` or when standard input isn't a terminal, the CLI exits with code 2 unless you pass `--yes`. In an interactive terminal without either flag, the CLI prints the flow name and asks `Apply? [y/N]`. To confirm, enter `y` or `yes`. Any other answer cancels the command with exit code 1.
 
 In CLI version 0.33.0 or later, when the config uses a [custom font](#custom-fonts), the command reads the app's current fonts. If the copy in the config is out of date, the command saves the config with the current fonts, then publishes. The save keeps the remote configs and fails if someone changed the config after the command read it. If the save succeeds and publication starts, the human-readable output includes `Fonts refreshed`.
 
-The command stops before any write if it can't read the fonts. It exits with code 2 if a font family name in the config matches several families. To resolve the match, rename a family or use the family ID in the config.
+If the CLI can't read the app's fonts before publication, it stops without saving or publishing.
+
+If a name in the config identifies several font families in the app, the CLI exits with code 2. Specify the font family by ID before you retry.
+
+1. In the output of [`fonts list`](#adapty-fonts-list), find the family with the weights and styles your flow needs.
+2. In the [flow config](#custom-fonts), set `family.id` to the ID next to that family's name.
+3. [Save the config](#adapty-flows-config-update), then retry the publish command.
 
 The config response must contain a `config` object and an integer `updated_at`, even when no save is needed. If the command needs to save the config, the response must also contain a `remote_configs` list. If these requirements aren't met, the command stops before any write with exit code 4 and `malformed_response`.
 
@@ -172,6 +180,38 @@ Publication is asynchronous: the response reports `status: publishing`, and the 
 Publishing fails with HTTP 400 when the flow has no config, when the config isn't publishable, or when the current version is already live. To verify a config before publishing, use [`flows config validate`](#adapty-flows-config-validate). If the flow doesn't exist, the command exits with code 4. Before CLI version 0.33.0, it exited with code 1.
 
 When a screen of any layout displays a product that doesn't exist, the publication fails with `screen_product_does_not_exist`, and `transform_error` names the screen and the product. The CLI has no command that reports such products before you publish. The [draft check](#check-a-draft) of the Developer API reports them. The MCP tool `flows_draft_edit` reports them only when its program changes the draft: a program that changes nothing writes nothing and runs no check.
+
+### Custom font checklist
+
+After publication starts, `flows publish` lists custom font files under `Checklist:`. Adapty looks for font families across all layouts. The list can include weights and styles the flow never displays.
+
+Download the files for the weights and styles your flow displays. If several weights share a variable font file, download the file once. Before you show the flow to users, [add the files to your app bundle](using-custom-fonts-in-flow-builder#add-the-font-files-to-your-apps-bundle).
+
+Text output omits empty lists and `null` values. If the output has no `Checklist:` or a link is missing, [retrieve the app's font links](#adapty-fonts-list) without publishing again.
+
+When you're ready to publish without a prompt, pass `--yes --json` to get the publish response as JSON. The `checklist` field has three possible values.
+
+- `[]` means Adapty found no custom fonts to list.
+- `null` means Adapty couldn't retrieve the fonts after publication started. To get download links without another publish, run [`fonts list`](#adapty-fonts-list) with `--json`.
+- A nonempty array contains an entry with `"kind": "fonts_to_bundle"`. Its `message` links to the bundle instructions. Its `files` array lists the files for each family. Each file has a `faces` array with one entry per font face, such as **Regular** or **Bold Italic**.
+
+| Key in each `files` entry | Meaning |
+|---|---|
+| `font` | Font family name |
+| `url` | Download link, or `null` if unavailable. If the URL has no extension, look up `file_format` in [`fonts list`](#adapty-fonts-list) |
+| `font_alias_android` | Name the Android SDK looks up in [`res/font/`](using-custom-fonts-in-flow-builder#add-the-fonts-to-android-resources), or `null` if missing. For a static font, this is the font file name without the extension. For a variable font with several weights or styles, it's the XML file name without the extension |
+| `faces[].weight` | Numeric weight, such as `700` for bold, or `null` if unavailable |
+| `faces[].italic` | `true` for italic or `false` for upright or unknown |
+| `faces[].font_alias_ios` | Name the iOS SDK looks up for this weight and style, or `null` if missing. The name must equal the [PostScript name iOS reports](using-custom-fonts-in-flow-builder#register-the-fonts-on-ios) |
+
+For older fonts, `weight: 400` and `italic: false` can be placeholders. To verify the weight and style, find the font in [`fonts list`](#adapty-fonts-list). A `metadata_status` of `detected` or `confirmed` means Adapty knows both values.
+
+If an iOS or Android font name is missing or incorrect, update the app's font library in Adapty.
+
+1. Run [`adapty fonts list --app <app-id>`](#adapty-fonts-list). Find the font family and the row for the weight and style in the flow.
+2. If the row is missing, [upload the font](#adapty-fonts-upload). Select the font in the draft and run `fonts list` again.
+3. Copy the **Face ID** from the row. Pass the ID to [`fonts faces update`](#adapty-fonts-faces-update) with the PostScript name in `--ios-name` or the Android resource name in `--android-name`.
+4. For a live flow, [test the correction on a copy](using-custom-fonts-in-flow-builder#test-the-fonts-in-your-app) before you publish the original flow again.
 
 ## adapty flows config get
 
@@ -741,9 +781,13 @@ The `adapty fonts` commands upload and manage the [custom fonts](using-custom-fo
 Adapty doesn't send the font files to users' devices. To show a custom font in your app, [add the same font files to your app's bundle](using-custom-fonts-in-flow-builder#add-the-font-files-to-your-apps-bundle), with the iOS and Android font names that the faces have in Adapty.
 :::
 
+Before publication, [`fonts list`](#adapty-fonts-list) with `--json` returns download links for the app's font library. The [publish checklist](#custom-font-checklist) lists the font families in the flow across all layouts.
+
 To use a custom font in a flow config, set the font by font family and weight. On a text element, the font is in `props.font`: `"font": {"family": {"type": "user", "id": "<font-family-id>"}, "weight": "bold"}`. On a text style in `theme.typography`, `family` and `weight` are keys of the style's `settings`, with no `font` object around them. The family can also be named by its family name. Italic is set on a rich-text span. When you publish the flow, Adapty uses the face with that weight and style. If the family has no such face, Adapty uses the face with the closest weight in the same style, then in any style. When two faces are equally close, the lighter face wins.
 
-A command that changes a font family that flows use lists those flows in `flows_to_publish`. Publish each of them with [`flows publish`](#adapty-flows-publish) to send the change to your users. `flows_to_publish` is `null` in two cases, and the command prints a warning. With `--json`, `flows_to_publish_error` gives the reason and the next step:
+When a command changes a font family, `flows_to_publish` lists [flows that reference the family by ID](#adapty-fonts-usage), including drafts. To update a live flow, [test a copy first](builder-save-publish#save-a-flow-as-a-draft). When all draft edits are ready for users, [publish the original flow](#adapty-flows-publish).
+
+In two cases, `flows_to_publish` is `null` and the command prints a warning. With `--json`, `flows_to_publish_error` gives the reason and the next step.
 
 - **The upload stopped at a file**, the last or only file included: Adapty may have stored that file, so the changed families aren't known. Run [`fonts list`](#adapty-fonts-list) to find them, then [`fonts usage`](#adapty-fonts-usage) for each of them.
 - **Only the read of the flows failed**: Every file has its result. Run [`fonts usage`](#adapty-fonts-usage) for each family the command changed.
@@ -762,9 +806,16 @@ adapty fonts list --app <app-id>
 
 For each face, the response contains the weight, italic, the iOS and Android font names, the default face of the family, and the file format. `metadata_status` shows whether the weight and italic of the face are known: `detected` and `confirmed` mean they are known; `needs_review` and `legacy_unconfirmed` mean they aren't. To set them, use [`fonts faces update`](#adapty-fonts-faces-update).
 
+To find download links, run `adapty fonts list --app <app-id> --json`. In `data[]`, find the family by `name`. If several names match, compare the family's `id` with `family.id` in the [flow config](#custom-fonts). In the family's `faces[]` array, find the weight and style you need. The font face's `id` is the **Face ID** in text output.
+
+- If `file_url` contains a link, download the file from that link. If the file name lacks an extension and `file_format` is `ttf` or `otf`, append `.ttf` or `.otf` to the file name.
+- If `file_url` is `null`, Adapty has no file or couldn't retrieve the link.
+
+If the link is missing or you can't determine the file extension, [download the file from **Issues** or **Publish changes?**](using-custom-fonts-in-flow-builder#download-the-font-files). The builder detects the file type on download. If neither the CLI nor the builder lists a link for the font file, add your own copy to the app bundle or select another font in the flow.
+
 ## adapty fonts get
 
-Get one font family with its faces.
+Get one font family with its weights and styles. For download links, pass `--json`. Find the weight and style in `faces[]`, then download the file from [`file_url`](#adapty-fonts-list) if available.
 
 ```bash
 adapty fonts get --app <app-id> <font-family-id>
@@ -915,7 +966,7 @@ adapty fonts faces update --app <app-id> <font-face-id> --ios-name BrandSans-Bol
 | `--weight` | No | Font weight, such as `400` for regular or `700` for bold. Use it with `--italic` |
 | `--italic` | No | `true` for italic, `false` for upright. Use it with `--weight` |
 | `--ios-name` | No | iOS font name: the PostScript name stored in the font file. No other face of the app can have it |
-| `--android-name` | No | Android font name: the file name in `res/font/` without the extension. It starts with a lowercase letter and has only lowercase letters, digits, and underscores |
+| `--android-name` | No | Name of the [font resource in `res/font/`](using-custom-fonts-in-flow-builder#add-the-fonts-to-android-resources) without the extension. Pass the font file name for a static font or the `font-family` XML file name for a variable font with several weights or styles. The name must start with a lowercase English letter and contain only lowercase English letters, digits, and underscores |
 
 After you set the weight and italic, the face's `metadata_status` becomes `confirmed`. The Android font name changes on every face of the same file. Paywalls that use a changed name get the new name.
 
@@ -1149,19 +1200,19 @@ adapty flows duplicate --app <app-id> <flow-id> --to-app <target-app-id>
 
 The command copies the draft, or the live version when the flow has no draft. It can't be used with `--version`. To copy an earlier version, duplicate it first with [`flows duplicate --version`](#adapty-flows-duplicate), then copy the new flow.
 
-The copy is a new flow in the target app, with the same name as the source flow and one unpublished draft. Each run makes one more flow. The source flow and its app don't change. Adapty removes the products from the copy. The copy uses the fonts of the target app that have the same names as the fonts of the flow, and Adapty adds the fonts that the target app doesn't have. For the full list of what goes into the copy, see [Copy a flow to another app](copy-flows#what-goes-into-the-copy).
+The copy is a new flow in the target app, with the same name as the source flow and one unpublished draft. Each run makes one more flow. The source flow and its app don't change. Adapty removes the products from the copy. If Adapty can't reuse or add a [custom font family](copy-flows#custom-fonts-in-the-copy) in the target app, the copy uses the system font instead. For the full list of what goes into the copy, see [Copy a flow to another app](copy-flows#what-goes-into-the-copy).
 
 The command prints `New flow '<name>' (<flow-id>) in app <target-app-id>, not published.` When the checklist has entries, it then prints `Check before you publish:` and one line for each entry, as `- <kind>: <message>`. With `--json`, the response contains `flow_id`, `name`, `target_app_id`, and `checklist`, a list of entries with `kind` and `message`:
 
 | Kind | Meaning |
 |---|---|
 | `products_removed` | Adapty removed products from the copy, and the message names them. Add the products of the target app to the copy before you publish it |
-| `font_replaced` | The font conflicts with a font of the target app that has the same name or uses the same iOS or Android font name, so the copy shows the system font in its place. Upload the font or select another one |
-| `font_not_in_source_app` | The font doesn't belong to the source app, so the copy shows the system font in its place. Select another font |
-| `font_import_failed` | Adapty couldn't add the font to the target app, so the copy shows the system font in its place. Upload the font or select another one |
-| `fonts_to_bundle` | The copy uses custom fonts. Add the font files to the bundle of the target app, and test the flow on a device |
+| `font_replaced` | A font family or an iOS or Android font name [conflicts with a font in the target app](copy-flows#custom-fonts-in-the-copy). You can keep the system font in the copy or select another family for the affected text |
+| `font_not_in_source_app` | Adapty couldn't find the referenced family in the source app's font library. You can keep the system font in the copy or select a font from the target app's library |
+| `font_import_failed` | Adapty couldn't add the family to the target app's library. You can keep the system font. To restore the original font, [upload it to the target app](#adapty-fonts-upload) and select it in the copy |
+| `fonts_to_bundle` | The message lists the custom fonts the copy keeps. Before you show the copy to users, [set up those fonts in the target app](copy-flows#review-and-publish-the-copy) |
 
-To learn which fonts conflict, see [Custom fonts in the copy](copy-flows#custom-fonts-in-the-copy).
+The `fonts_to_bundle` entry for a copy has no download links. To find the links, run [`adapty fonts list --app <target-app-id> --json`](#adapty-fonts-list). If a required file has no link, supply your own copy or select another font in the flow.
 
 A flow with no products and only system fonts gets an empty checklist.
 

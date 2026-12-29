@@ -1,0 +1,60 @@
+---
+title: "Flutter SDKでのフローのトラブルシューティング"
+description: "Adapty SDKを使用したFlutterアプリで、フローのリクエスト失敗、空白画面、ストアプロダクト不足の問題を修正します。"
+metadataTitle: "フローのトラブルシューティング | Flutter SDK | Adapty ドキュメント"
+---
+
+FlutterアプリでフローがなかったりFlowが正しく表示されない場合は、`Adapty().getFlow`の結果を確認してください。SDKが期待通りのフローを返していた場合は、[`view.present()`後の空白画面](#a-flow-opens-to-a-blank-screen)、[空白の埋め込みビュー](#an-embedded-flow-doesnt-open)、または[プロダクトが表示されない](#products-dont-load)の診断方法を参照してください。
+
+## フローが読み込まれない \{#a-flow-doesnt-load\}
+
+[`Adapty().getFlow`](flutter-get-pb-paywalls#fetch-flowpaywall) が失敗した場合は、[エラーコード](error-handling-on-flutter-react-native-unity)を確認してください。iOS の `notActivated` または Android の `adaptyNotInitialized` が発生した場合は、フローをリクエストする前に Adapty の起動が完了するまで待ってください。
+
+プレースメントのエラーや予期しないフローが表示された場合は、プレースメント ID、公開ステータス、オーディエンスを確認してください。
+
+1. **Placements** > **Flows** で、**Placement ID** 列の値をコピーします。アプリ内では、その値をそのまま `placementId` として渡してください。IDは大文字と小文字を区別します。
+2. [フローリスト](filter-flows)で、フローの[ステータス](builder-save-publish#flow-status)を確認します。**Draft** をプレースメントに割り当てることはできません。ステータスが **Unpublished changes** の場合、ユーザーには最後に公開されたバージョンが表示されます。
+
+   ライブフローの編集をテストするには、[コピーを公開](builder-save-publish#save-a-flow-as-a-draft)してテストビルドだけがリクエストするプレースメントに割り当ててください。編集の準備が整ったら[元のフローを公開](builder-save-publish#publish-a-flow)します。
+3. 特定のオーディエンスをテストするには、`getFlow` を呼び出してください。[`getFlowForDefaultAudience`](flutter-get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) メソッドはオーディエンスのターゲティングをスキップします。プレースメントで、プロファイルに対して最も優先度の高いオーディエンスがどのフローを受け取るかを確認してください。新しいフローをチームでテストするには、[テストオーディエンスに割り当ててください](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch)。
+
+プレースメントがA/Bテストを実行している場合、`flow.variationId` はプロファイルのバリアントを識別します。[クロスプレースメントA/Bテスト](ab-test-types#crossplacement-ab-test-limitations)の割り当ては、オーディエンスの変更より優先されます。別のフローをテストするには、そのテスト外のプレースメントをリクエストしてください。
+
+古いバージョンが表示される場合は、デバイスがオンラインであることを確認してください。[`fetchPolicy`](flutter-get-pb-paywalls#fetch-flowpaywall) を `AdaptyFlowFetchPolicy.reloadRevalidatingCacheData`（デフォルト値）に設定して `Adapty().getFlow` を再度呼び出してください。SDK は通常、サーバーから最新バージョンを取得します。リクエストが失敗した場合、SDK はキャッシュされたコピーを返すことがあります。結果を表示するには、返されたフローから新しいビューを作成してください。
+
+## フローを開くと空白の画面が表示される \{#a-flow-opens-to-a-blank-screen\}
+
+フローをアプリの上に表示するには、[ビューを作成して `view.present()` を呼び出します](flutter-present-paywalls#modal-presentation)。`AdaptyUI().createFlowView` と `view.present()` のエラーはそれぞれ個別に処理してください。両方の呼び出しが成功しているのに画面が空白のままの場合は、`flowViewDidReceiveError` とデバイスのログで[ビューエラー](flutter-handling-events#view-errors)を確認してください。
+
+スクリプトエラーが原因で最初の画面が表示されないことがあります。
+
+- **Android**: `flowViewDidReceiveError` コールバックで、エラーコード `AdaptyErrorCode.jsException` を確認してください。同じコードは、最初の画面が表示された後のスクリプトエラーを示す場合もあります。
+- **iOS**: デバイスログで `event_didReceiveError` を検索してください。最初の画面が表示される前にスクリプトが失敗した場合、ネイティブ SDK は `flowViewDidReceiveError` を呼び出さずに例外をログに記録します。
+
+画面が空白のままの場合は、`view.dismiss()` を呼び出して独自のコンテンツを表示してください。
+
+## 埋め込みフローが開かない \{#an-embedded-flow-doesnt-open\}
+
+[`AdaptyUIFlowPlatformView`](flutter-present-paywalls#embed-in-widget-hierarchy) が空白のままの場合は、ウィジェットの `onDidReceiveError` コールバックでエラーを確認してください。iOS の SDK 4.4 および Android の SDK 4.4.1 以降では、このコールバックと[フローイベントオブザーバーの `flowViewDidReceiveError` メソッド](flutter-handling-events#view-errors)の両方にロードエラーが報告されます。それより古いバージョンでは、どちらのハンドラーも呼び出されずにウィジェットが空白のままになることがあります。その場合は、デバイスのログでエラーを確認してください。
+
+ウィジェットがフローを読み込めない場合は、ウィジェットを削除して独自のコンテンツを表示してください。
+
+- Android では、`platformNotSupported` エラーはウィジェットをホストするアクティビティが Flutter にない場合に発生することがあります。その場合は、Flutter がアクティビティにアタッチされるまで待ってから、ウィジェットを再度ビルドしてください。メッセージにアクティビティが `FlutterFragmentActivity` を継承する必要があると記載されている場合は、`MainActivity` のスーパークラスを `FlutterFragmentActivity` に変更してください。
+- iOS 15 では、フローには iOS 16 以降が必要なため、SDK 4.4 以降は `platformNotSupported` エラーを報告します。そのデバイスでは[カスタムペイウォール](flutter-implement-paywalls-manually)を表示してください。
+- `networkFailed` エラーの場合は、接続が回復するまで待ち、新しい `Key` でウィジェットを再ビルドしてください。
+
+## プロダクトが読み込まれない \{#products-dont-load\}
+
+フローが価格なしで開いた場合は、フローイベントオブザーバーの [`flowViewDidFailLoadingProducts`](flutter-handling-events#product-loading-errors) でエラーをログに記録してください。埋め込みウィジェットでは、`onDidFailLoadingProducts` でエラーを処理することもできます。
+
+ストアがエラーなしに一部のプロダクトのみを返す場合があります。Adapty ダッシュボードで **Products** に移動し、見つからないプロダクトをそれぞれ選択してください。
+
+1. ストアタブが表示されていない場合は、**Add store**（別のストアが接続済みの場合は **+**）をクリックしてください。ストアを選択し、**Connect existing product** を選択します。
+2. ストアタブの [**Product ID**](create-product#create-product-and-connect-existing-store-products) と、App Store Connect または Google Play Console の ID を比較してください。Google Play のサブスクリプションの場合は、**Base plan ID** も確認してください。ID が異なる場合は、ストアの ID を使って[プロダクトを再接続](edit-product)してください。
+
+ID が正しい場合は、ストアでプロダクトが利用可能かどうかを確認してください。
+
+- App Store Connect で、[利用可否、価格、契約を確認してください](InvalidProductIdentifiers-flutter)。
+- Google Play Console で、サブスクリプションの[ベースプランを有効化してください](android-products#create-a-base-plan)。買い切り購入の場合は、[後方互換性のある購入オプションを有効化してください](android-products#backwards-compatible-purchase-option-for-one-time-products)。
+
+Android では、SDK はプロダクトリクエストが失敗した場合、最大3回まで再試行します。ストアの設定を修正してもプロダクトが表示されない場合は、フローを再取得して新しいビューを作成してください。

@@ -1,0 +1,54 @@
+---
+title: "Solucionar problemas de flows en el SDK de iOS"
+description: "Diagnostica solicitudes de flow, errores en SwiftUI y UIKit, y productos faltantes del App Store en el SDK de iOS de Adapty."
+metadataTitle: "Solucionar problemas de flows | SDK de iOS | Documentación de Adapty"
+---
+
+Cuando tu app de iOS muestra el flow incorrecto o ningún flow, inspecciona el resultado de `Adapty.getFlow`. Si el SDK devolvió el flow esperado, consulta cómo diagnosticar [errores de visualización](#a-flow-doesnt-render) o [productos faltantes](#products-dont-load).
+
+## Un flow no carga \{#a-flow-doesnt-load\}
+
+Si [`Adapty.getFlow`](get-pb-paywalls#fetch-flowpaywall) falla, consulta el [código de error](ios-sdk-error-handling). Para `notActivated`, espera a que Adapty termine la activación antes de solicitar el flow.
+
+Si hay un error de placement o un flow inesperado, verifica el ID del placement, el estado de publicación y la audiencia.
+
+1. En **Placements** > **Flows**, copia el valor de la columna **Placement ID**. En tu app, pasa ese valor exacto como `placementId`. El ID distingue entre mayúsculas y minúsculas.
+2. En la [lista de flows](filter-flows), consulta el [estado](builder-save-publish#flow-status) de tu flow. No puedes asignar un **Draft** a un placement. Si el estado es **Unpublished changes**, los usuarios seguirán viendo la última versión publicada.
+
+   Para probar ediciones en un flow publicado, [publica una copia](builder-save-publish#save-a-flow-as-a-draft) y asígnala a un placement que solo solicite tu compilación de prueba. [Publica el original](builder-save-publish#publish-a-flow) cuando todas las ediciones estén listas para los usuarios.
+3. Para probar una audiencia específica, llama a `getFlow`. El método [`getFlowForDefaultAudience`](get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) omite el targeting de audiencia. En el placement, verifica qué flow recibe la audiencia de mayor prioridad para tu perfil. Para probar un nuevo flow con tu equipo, [asígnalo a una audiencia de prueba](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch).
+
+Si el placement ejecuta una prueba A/B, `flow.variationId` identifica la variante de tu perfil. La asignación de una [prueba A/B Crossplacement](ab-test-types#crossplacement-ab-test-limitations) tiene prioridad sobre los cambios de audiencia. Para probar un flow diferente, solicita un placement fuera de esa prueba.
+
+Si aún ves una versión anterior, asegúrate de que el dispositivo está conectado. Llama de nuevo a `Adapty.getFlow` con [`fetchPolicy`](get-pb-paywalls#fetch-flowpaywall) establecido en `.reloadRevalidatingCacheData`, el valor predeterminado. Normalmente el SDK solicita la última versión al servidor. Si la solicitud falla, el SDK puede devolver una copia en caché. Para mostrar el resultado, crea una nueva vista a partir del flow devuelto.
+
+## Un flow no se renderiza \{#a-flow-doesnt-render\}
+
+Antes de solicitar la configuración de la vista, inspecciona `flow.hasViewConfiguration`. Un valor de `false` significa que el SDK no tiene ningún layout para mostrar. Para un [paywall personalizado](ios-implement-paywalls-manually), proporciona la interfaz en tu app.
+
+<IosFlowsRequireIos16 />
+
+Cuando [`AdaptyUI.getFlowConfiguration`](get-pb-paywalls#fetch-the-view-configuration) lanza `adaptyUINotActivated`, [activa AdaptyUI](sdk-installation-ios#activate-adaptyui-module-of-adapty-sdk) después de que Adapty finalice su activación. Solicita la configuración una vez que ambas llamadas se completen correctamente.
+
+Una vez que tengas una configuración, presenta el flow en tu framework de UI.
+
+- En [SwiftUI](ios-present-paywalls#present-flows-and-paywalls-in-swiftui), establece el binding `isPresented` del modificador `.flow` en `true`, o añade `AdaptyFlowView` directamente a tu jerarquía de vistas.
+- En [UIKit](ios-present-paywalls#present-flows-and-paywalls-in-uikit), llama a `present` en el view controller visible y pasa el controlador que devuelve `AdaptyUI.flowController`.
+
+Para diagnosticar una vista en blanco, registra el error en `didReceiveError` en [SwiftUI](ios-handling-events#handling-events-in-swiftui) o [UIKit](ios-handling-events#flow-errors-and-product-loading-errors). El código `4105` significa que el JavaScript del flow lanzó una excepción. Si la vista sigue en blanco y el callback nunca se ejecuta, busca `event_didReceiveError` en los registros del dispositivo. Si puedes reproducir el error, envía el mensaje de error y los pasos a [Soporte de Adapty](mailto:support@adapty.io).
+
+## Los productos no cargan \{#products-dont-load\}
+
+Si la solicitud de productos falla, inspecciona las propiedades del `AdaptyError` que recibes en el [callback `didFailLoadingProducts`](ios-handling-events#handling-events-in-swiftui) en SwiftUI o en el [método delegado `flowController(_:didFailLoadingProductsWith:)`](ios-handling-events#flow-errors-and-product-loading-errors) en UIKit.
+
+- Si el error subyacente en la propiedad `originalError` indica un timeout de red, devuelve `true` para reintentar. Para limitar la solicitud a un único reintento, devuelve `false` si el siguiente intento falla.
+- Si la propiedad `adaptyErrorCode` tiene el valor `.noProductIDsFound` (código `1000`), devuelve `false` y verifica los IDs de producto y su disponibilidad en App Store Connect.
+
+Si el App Store devuelve solo algunos productos, busca los IDs de producto que faltan en `didPartiallyLoadProducts`. Si no recibes el callback, busca en los logs del SDK la entrada `event_didPartiallyLoadProducts`.
+
+En el Adapty Dashboard, ve a **Products** y selecciona el producto que falta.
+
+1. Si la pestaña **App Store** no está visible, haz clic en **Add store** (**+** si hay otra store conectada). Selecciona **App Store** y luego **Connect existing product**.
+2. Compara el [**Product ID**](create-product#create-product-and-connect-existing-store-products) de la pestaña **App Store** con el ID en App Store Connect. Si los IDs no coinciden, [reconecta el producto](edit-product) con el ID de App Store Connect.
+
+Si los IDs son idénticos, [verifica la disponibilidad del producto, los precios y los acuerdos en App Store Connect](InvalidProductIdentifiers).

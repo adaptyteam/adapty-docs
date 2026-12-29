@@ -1,0 +1,50 @@
+---
+title: "Android SDK'da flow sorunlarını giderme"
+description: "Adapty Android SDK'da flow isteklerini ve görüntüleme hatalarını düzeltin; Satın Al düğmesinin Google Play'i neden açmadığını öğrenin."
+metadataTitle: "Flow sorunlarını giderme | Android SDK | Adapty Dokümanları"
+---
+
+Android uygulamanız yanlış bir flow gösteriyorsa veya hiç flow göstermiyorsa, `Adapty.getFlow` sonucunu inceleyin. SDK beklenen flow'u döndürdüyse [görüntüleme hatalarını](#a-flow-doesnt-render) ya da [eksik fiyatları veya yanıt vermeyen Satın Al düğmesini](#a-purchase-button-does-nothing) nasıl tanılayacağınıza bakın.
+
+## Flow yüklenmiyor \{#a-flow-doesnt-load\}
+
+[`Adapty.getFlow`](android-get-pb-paywalls#fetch-flowpaywall) başarısız olursa [hata koduna](android-sdk-error-handling) bakın. `ADAPTY_NOT_INITIALIZED` hatasında, flow'u istemeden önce Adapty aktivasyonunun tamamlanmasını bekleyin.
+
+Placement hatası veya beklenmedik bir flow durumunda placement ID'sini, yayın durumunu ve kitleyi doğrulayın.
+
+1. **Placements** > **Flows** bölümünde, **Placement ID** sütunundaki değeri kopyalayın. Uygulamanızda bu değeri `placementId` olarak aynen geçirin. ID büyük/küçük harfe duyarlıdır.
+2. [Flow listesinde](filter-flows), flow'unuzun [durumunu](builder-save-publish#flow-status) kontrol edin. **Draft** durumundaki bir flow'u placement'a atayamazsınız. Durum **Unpublished changes** ise kullanıcılar en son yayınlanan sürümü görmeye devam eder.
+
+   Canlı bir flow üzerindeki düzenlemeleri test etmek için [bir kopyasını yayımlayın](builder-save-publish#save-a-flow-as-a-draft) ve yalnızca test derlemenizin istediği bir placement'a atayın. Tüm düzenlemeler kullanıcılara hazır olduğunda [orijinali yayımlayın](builder-save-publish#publish-a-flow).
+3. Belirli bir kitleyi test etmek için `getFlow` çağrısı yapın. [`getFlowForDefaultAudience`](android-get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) metodu kitle hedeflemesini atlar. Placement'ta, profiliniz için en yüksek öncelikli kitlenin hangi flow'u aldığını doğrulayın. Yeni bir flow'u ekibinizle denemek için [bir test kitlesine atayın](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch).
+
+Placement bir A/B testi çalıştırıyorsa, `flow.variationId` profilinizin varyantını tanımlar. Bir [Crossplacement A/B testi](ab-test-types#crossplacement-ab-test-limitations) ataması, kitle değişikliklerinden önce gelir. Farklı bir flow test etmek için bu testin dışındaki bir placement'tan talepte bulunun.
+
+Eski bir sürüm görmeye devam ediyorsanız cihazın çevrimiçi olduğundan emin olun. `Adapty.getFlow` fonksiyonunu [`fetchPolicy`](android-get-pb-paywalls#fetch-flowpaywall) parametresini `AdaptyPlacementFetchPolicy.Default` olarak ayarlayarak tekrar çağırın. SDK normalde sunucudan en güncel sürümü ister. İstek başarısız olursa SDK önbelleğe alınmış bir kopyayı döndürebilir. Sonucu görüntülemek için döndürülen flow'dan yeni bir görünüm oluşturun.
+
+## Bir flow render edilmiyor \{#a-flow-doesnt-render\}
+
+`Adapty.getFlow` başarılı olduğunda, `flow.hasViewConfiguration` değerini kontrol edin. `false` değeri, SDK'nın görüntülenecek bir düzeni olmadığı anlamına gelir. [Özel paywall](android-implement-paywalls-manually) için kullanıcı arayüzünü uygulamanızda sağlayın.
+
+[`AdaptyUI.getFlowConfiguration`](android-get-pb-paywalls#fetch-the-view-configuration) `AdaptyResult.Error` döndürüyorsa, [hata koduna](android-sdk-error-handling) bakın ve yeniden denemeden önce hatayı çözün.
+
+İstek başarılı olduktan sonra, yapılandırmayı [Jetpack Compose'daki `AdaptyFlowScreen`'e](android-present-paywalls) geçirin. Android Views için, `AdaptyUI.getFlowView`'ın döndürdüğü view'i layout'unuza ekleyin.
+
+Boş ekranı tanılamak için `AdaptyFlowEventListener`'ınızın `onError` metodunda hatayı loglayın. Varsayılan handler hiçbir şey yapmaz. [`JS_EXCEPTION`](android-sdk-error-handling#flow-rendering-errors) için, exception mesajını ve hatayı yeniden oluşturma adımlarını [Adapty Destek](mailto:support@adapty.io) ekibine gönderin.
+
+## Satın Al düğmesi hiçbir şey yapmıyor \{#a-purchase-button-does-nothing\}
+
+Google Play'i açan bir **Purchase** eylemi için SDK, ürüne sahip olana kadar dokunuşları yoksayar. Fiyatlar eksikse veya bir düğme hâlâ yanıt vermiyorsa `Adapty.getPaywallProducts(flow)` çağrısı yapın ve her ürünün `vendorProductId` değerini inceleyin. Abonelikler için ayrıca `subscriptionDetails?.basePlanId` değerini de kontrol edin.
+
+- [`products`](android-present-paywalls) listesi, flow'dan en az bir ürün içeriyorsa SDK, mağaza isteğini atlayabilir. Listeye flow'daki tüm ürünleri ekleyin ya da SDK'nın bunları getirmesi için `null` geçin.
+- SDK ürünleri yükleyemezse, [`onLoadingProductsFailure` callback](android-handling-events#product-loading-errors) içindeki `AdaptyError` nesnesinin `adaptyErrorCode` özelliğini inceleyin. Varsayılan işleyici `false` döndürür.
+  - `BILLING_NETWORK_ERROR` için yeniden denemek amacıyla `true` döndürün. Yeniden deneme de başarısız olursa durdurmak için `false` döndürün.
+  - `NO_PRODUCT_IDS_FOUND` için `false` döndürün ve Adapty ile Google Play Console'daki ürün kimliklerini karşılaştırın.
+- Abonelik için Google Play Console'da [base plan'ı etkinleştirin](android-products#create-a-base-plan). Tek seferlik ürünler için [geriye dönük uyumlu satın alma seçeneğini](android-products#backwards-compatible-purchase-option-for-one-time-products) etkinleştirin.
+
+Adapty Kontrol Paneli'nde **Products** bölümüne gidin ve eksik ürünü seçin.
+
+1. **Google Play** sekmesi yoksa **Add store** (**+** başka bir mağaza bağlıysa) seçeneğine tıklayın. **Google Play**'i, ardından **Connect existing product**'ı seçin.
+2. **Google Play** sekmesindeki [**Product ID**](create-product#create-product-and-connect-existing-store-products) değerini Google Play Console'daki ID ile karşılaştırın. Abonelik için **Base plan ID**'yi de karşılaştırın. ID'ler farklıysa ürünü Google Play Console'daki ID'lerle [yeniden bağlayın](edit-product).
+
+Bir satın alma girişiminin ardından düğme yanıt vermemeye başlarsa, SDK uygulamanızı beklemeye devam ediyor olabilir. [Observer mode](android-present-paywall-builder-paywalls-in-observer-mode#implementation) modunda başarı, hata veya iptal sonrasında `onFinishPurchase()` işlevini çağırın. [`onAwaitingPurchaseParams`](android-handling-events#upgrade-subscription) metodunu geçersiz kılıyorsanız her zaman `onPurchaseParamsReceived` işlevini çağırın.

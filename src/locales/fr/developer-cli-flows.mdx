@@ -142,7 +142,9 @@ Le flow retrouve le statut qu'il avait avant l'archivage, et la commande renvoie
 
 ## adapty flows publish
 
-Publiez la version actuelle d'un flow auprès de vos utilisateurs.
+Publie le brouillon actuel, y compris toutes les modifications enregistrées. Si des utilisateurs voient déjà le flow, [testez d'abord les modifications sur une copie](builder-save-publish#save-a-flow-as-a-draft).
+
+Pour trouver les liens de téléchargement des polices avant de publier, exécutez [`adapty fonts list --app <app-id> --json`](#adapty-fonts-list). La CLI ne renvoie la [liste de vérification de publication](#custom-font-checklist) qu'une fois la publication lancée.
 
 ```bash
 adapty flows publish --app <app-id> <flow-id>
@@ -150,20 +152,26 @@ adapty flows publish --app <app-id> <flow-id>
 
 | Argument | Description |
 |---|---|
-| `flow-id` | ID du flow (UUID) |
+| `flow-id` | Identifiant du flow (UUID) |
 
-| Flag | Requis | Description |
+| Indicateur | Requis | Description |
 |---|---|---|
-| `--app` | Oui | ID de l'app (UUID) |
-| `--yes`, `-y` | Non | Publier sans demander de confirmation. Requis lorsque la sortie est redirigée ou que `--json` est utilisé |
+| `--app` | Oui | ID de l'application (UUID) |
+| `--yes`, `-y` | Avec `--json` ou en entrée non interactive | Publier sans invite de confirmation |
 
-Comme la publication modifie ce que voient vos utilisateurs, la commande affiche le nom du flow et demande une confirmation. Toute réponse autre que `y` annule la commande avec le code de sortie 1. Avec `--json` ou dans un pipe, la commande refuse avec le code de sortie 2 plutôt que d'attendre une réponse ; passez donc `--yes` dans les scripts et les sessions d'agent.
+Avec `--json` ou lorsque l'entrée standard n'est pas un terminal, le CLI se termine avec le code 2 sauf si vous passez `--yes`. Dans un terminal interactif sans aucun de ces indicateurs, le CLI affiche le nom du flow et demande `Apply? [y/N]`. Pour confirmer, saisissez `y` ou `yes`. Toute autre réponse annule la commande avec le code de sortie 1.
 
-Dans la version CLI 0.33.0 ou ultérieure, lorsque la configuration utilise une [police personnalisée](#custom-fonts), la commande lit les polices actuelles de l'application. Si la copie dans la configuration est obsolète, la commande enregistre la configuration avec les polices actuelles, puis la publie. L'enregistrement conserve les Remote Configs et échoue si quelqu'un a modifié la configuration après la lecture par la commande. Si l'enregistrement réussit et que la publication démarre, la sortie lisible par l'humain inclut `Fonts refreshed`.
+Dans la CLI version 0.33.0 ou ultérieure, lorsque la configuration utilise une [police personnalisée](#custom-fonts), la commande lit les polices actuelles de l'app. Si la copie dans la configuration est obsolète, la commande enregistre la configuration avec les polices actuelles, puis publie. L'enregistrement conserve les Remote Configs et échoue si quelqu'un a modifié la configuration après la lecture par la commande. Si l'enregistrement réussit et que la publication démarre, la sortie lisible par l'humain inclut `Fonts refreshed`.
 
-La commande s'arrête avant toute écriture si elle ne peut pas lire les polices. Elle se termine avec le code 2 si un nom de famille de polices dans la configuration correspond à plusieurs familles. Pour résoudre le conflit, renommez une famille ou utilisez l'ID de famille dans la configuration.
+Si la CLI ne peut pas lire les polices de l'app avant la publication, elle s'arrête sans enregistrer ni publier.
 
-La réponse de configuration doit contenir un objet `config` et un entier `updated_at`, même si aucune sauvegarde n'est nécessaire. Si la commande doit sauvegarder la configuration, la réponse doit également contenir une liste `remote_configs`. Si ces conditions ne sont pas remplies, la commande s'arrête avant toute écriture avec le code de sortie 4 et `malformed_response`.
+Si un nom dans la configuration identifie plusieurs familles de polices dans l'application, le CLI quitte avec le code 2. Spécifiez la famille de polices par son ID avant de réessayer.
+
+1. Dans le résultat de [`fonts list`](#adapty-fonts-list), trouvez la famille dont les graisses et styles correspondent aux besoins de votre flow.
+2. Dans la [configuration du flow](#custom-fonts), définissez `family.id` avec l'ID affiché en regard du nom de cette famille.
+3. [Enregistrez la configuration](#adapty-flows-config-update), puis relancez la commande de publication.
+
+La réponse de configuration doit contenir un objet `config` et un entier `updated_at`, même si aucune sauvegarde n'est nécessaire. Si la commande doit sauvegarder la configuration, la réponse doit également contenir une liste `remote_configs`. Si ces exigences ne sont pas satisfaites, la commande s'arrête avant toute écriture avec le code de sortie 4 et `malformed_response`.
 
 Un échec ou une incertitude lors de la sauvegarde arrête la commande avant l'envoi de la requête de publication. Si le CLI ne peut pas lire la réponse de sauvegarde ou si la connexion échoue pendant la sauvegarde, il est possible que la sauvegarde ait quand même été effectuée. Lisez la configuration enregistrée avec [`flows config get`](#adapty-flows-config-get) avant de publier à nouveau. Si la publication échoue après une sauvegarde réussie, la configuration sauvegardée est conservée.
 
@@ -172,6 +180,38 @@ La publication est asynchrone : la réponse indique `status: publishing`, et le 
 La publication échoue avec une erreur HTTP 400 lorsque le flow n'a pas de configuration, lorsque la configuration n'est pas publiable, ou lorsque la version actuelle est déjà en ligne. Pour vérifier une configuration avant de la publier, utilisez [`flows config validate`](#adapty-flows-config-validate). Si le flow n'existe pas, la commande se termine avec le code 4. Avant la version 0.33.0 de la CLI, elle se terminait avec le code 1.
 
 Lorsqu'un écran d'une mise en page quelconque affiche un produit qui n'existe pas, la publication échoue avec `screen_product_does_not_exist`, et `transform_error` indique le nom de l'écran et du produit. La CLI ne dispose d'aucune commande pour signaler ces produits avant la publication. La [vérification du brouillon](#check-a-draft) de l'API Développeur les détecte. L'outil MCP `flows_draft_edit` les signale uniquement lorsque son programme modifie le brouillon : un programme qui ne change rien n'écrit rien et n'exécute aucune vérification.
+
+### Liste de contrôle des polices personnalisées \{#custom-font-checklist\}
+
+Une fois la publication lancée, `flows publish` liste les fichiers de polices personnalisées sous `Checklist:`. Adapty recherche les familles de polices dans tous les layouts. La liste peut inclure des graisses et des styles que le flow n'affiche jamais.
+
+Téléchargez les fichiers correspondant aux graisses et aux styles affichés par votre flow. Si plusieurs graisses partagent un fichier de police variable, téléchargez le fichier une seule fois. Avant de montrer le flow aux utilisateurs, [ajoutez les fichiers au bundle de votre app](using-custom-fonts-in-flow-builder#add-the-font-files-to-your-apps-bundle).
+
+Le résultat ne contient pas les listes vides ni les valeurs `null`. Si le résultat n'a pas de `Checklist:` ou qu'un lien est manquant, [récupérez les liens de polices de l'application](#adapty-fonts-list) sans republier.
+
+Quand vous êtes prêt à publier sans invite, passez `--yes --json` pour obtenir la réponse de publication au format JSON. Le champ `checklist` peut prendre trois valeurs.
+
+- `[]` signifie qu'Adapty n'a trouvé aucune police personnalisée à lister.
+- `null` signifie qu'Adapty n'a pas pu récupérer les polices après le début de la publication. Pour obtenir les liens de téléchargement sans relancer une publication, exécutez [`fonts list`](#adapty-fonts-list) avec `--json`.
+- Un tableau non vide contient une entrée avec `"kind": "fonts_to_bundle"`. Son champ `message` renvoie vers les instructions d'intégration. Son tableau `files` liste les fichiers pour chaque famille. Chaque fichier possède un tableau `faces` avec une entrée par graisse de police, comme **Regular** ou **Bold Italic**.
+
+| Clé dans chaque entrée `files` | Signification |
+|---|---|
+| `font` | Nom de la famille de polices |
+| `url` | Lien de téléchargement, ou `null` si indisponible. Si l'URL n'a pas d'extension, consultez `file_format` dans la [`liste des polices`](#adapty-fonts-list) |
+| `font_alias_android` | Nom recherché par le SDK Android dans [`res/font/`](using-custom-fonts-in-flow-builder#add-the-fonts-to-android-resources), ou `null` si absent. Pour une police statique, il s'agit du nom du fichier de police sans l'extension. Pour une police variable avec plusieurs graisses ou styles, c'est le nom du fichier XML sans l'extension |
+| `faces[].weight` | Graisse numérique, par exemple `700` pour le gras, ou `null` si indisponible |
+| `faces[].italic` | `true` pour l'italique ou `false` pour le style droit ou inconnu |
+| `faces[].font_alias_ios` | Nom recherché par le SDK iOS pour cette graisse et ce style, ou `null` si absent. Ce nom doit correspondre au [nom PostScript rapporté par iOS](using-custom-fonts-in-flow-builder#register-the-fonts-on-ios) |
+
+Pour les anciennes polices, `weight: 400` et `italic: false` peuvent être des valeurs par défaut. Pour vérifier le poids et le style, trouvez la police dans la [`liste des polices`](#adapty-fonts-list). Un `metadata_status` de `detected` ou `confirmed` signifie qu'Adapty connaît les deux valeurs.
+
+Si un nom de police iOS ou Android est manquant ou incorrect, mettez à jour la bibliothèque de polices de l'application dans Adapty.
+
+1. Exécutez [`adapty fonts list --app <app-id>`](#adapty-fonts-list). Trouvez la famille de polices et la ligne correspondant au poids et au style dans le flow.
+2. Si la ligne est absente, [téléversez la police](#adapty-fonts-upload). Sélectionnez la police dans le brouillon et relancez `fonts list`.
+3. Copiez le **Face ID** de la ligne. Passez l'ID à [`fonts faces update`](#adapty-fonts-faces-update) avec le nom PostScript dans `--ios-name` ou le nom de ressource Android dans `--android-name`.
+4. Pour un flow en production, [testez la correction sur une copie](using-custom-fonts-in-flow-builder#test-the-fonts-in-your-app) avant de republier le flow original.
 
 ## adapty flows config get
 
@@ -738,12 +778,16 @@ Les limites du builder pour les [éléments Payload](flow-custom-element-data#ad
 Les commandes `adapty fonts` permettent de télécharger et de gérer les [polices personnalisées](using-custom-fonts-in-flow-builder) d'une application. Tous les flows de l'application utilisent les mêmes polices, identiques à celles que vous téléchargez dans le Flow & Paywall Builder. Une famille de polices comprend une ou plusieurs déclinaisons. Une déclinaison correspond à une graisse et un style d'un fichier `.ttf` ou `.otf`. Les commandes `fonts` nécessitent la version CLI 0.33.0 ou ultérieure. Pour connaître votre version, exécutez `adapty --version`.
 
 :::warning
-Adapty n'envoie pas les fichiers de polices sur les appareils des utilisateurs. Pour afficher une police personnalisée dans votre application, [ajoutez les mêmes fichiers de polices au bundle de votre application](using-custom-fonts-in-flow-builder#add-the-font-files-to-your-apps-bundle), avec les noms de polices iOS et Android que les variantes ont dans Adapty.
+Adapty n'envoie pas les fichiers de polices sur les appareils des utilisateurs. Pour afficher une police personnalisée dans votre application, [ajoutez les mêmes fichiers de polices dans le bundle de votre application](using-custom-fonts-in-flow-builder#add-the-font-files-to-your-apps-bundle), avec les noms de polices iOS et Android que les faces ont dans Adapty.
 :::
+
+Avant la publication, [`fonts list`](#adapty-fonts-list) avec `--json` renvoie des liens de téléchargement pour la bibliothèque de polices de l'application. Le [checklist de publication](#custom-font-checklist) liste les familles de polices du flow dans tous les layouts.
 
 Pour utiliser une police personnalisée dans une configuration de flow, définissez la police par famille et graisse. Sur un élément texte, la police se trouve dans `props.font` : `"font": {"family": {"type": "user", "id": "<font-family-id>"}, "weight": "bold"}`. Sur un style de texte dans `theme.typography`, `family` et `weight` sont des clés des `settings` du style, sans objet `font` autour d'eux. La famille peut aussi être désignée par son nom de famille. L'italique se définit sur un span de texte enrichi. Lors de la publication du flow, Adapty utilise la face correspondant à cette graisse et ce style. Si la famille ne possède pas cette face, Adapty utilise la face dont la graisse est la plus proche dans le même style, puis dans n'importe quel style. Quand deux faces sont à égale distance, la plus légère l'emporte.
 
-Une commande qui modifie une famille de polices utilisée par des flows liste ces flows dans `flows_to_publish`. Publiez chacun d'eux avec [`flows publish`](#adapty-flows-publish) pour envoyer la modification à vos utilisateurs. `flows_to_publish` est `null` dans deux cas, et la commande affiche un avertissement. Avec `--json`, `flows_to_publish_error` indique la raison et la prochaine étape :
+Lorsqu'une commande modifie une famille de polices, `flows_to_publish` liste les [flows qui référencent la famille par son ID](#adapty-fonts-usage), y compris les brouillons. Pour mettre à jour un flow en production, [testez d'abord une copie](builder-save-publish#save-a-flow-as-a-draft). Une fois toutes les modifications du brouillon prêtes pour les utilisateurs, [publiez le flow original](#adapty-flows-publish).
+
+Dans deux cas, `flows_to_publish` vaut `null` et la commande affiche un avertissement. Avec `--json`, `flows_to_publish_error` indique la raison et la prochaine étape.
 
 - **Le téléversement s'est arrêté sur un fichier**, le dernier ou le seul fichier inclus : Adapty a peut-être enregistré ce fichier, donc les familles modifiées ne sont pas connues. Exécutez [`fonts list`](#adapty-fonts-list) pour les trouver, puis [`fonts usage`](#adapty-fonts-usage) pour chacune d'elles.
 - **Seule la lecture des flows a échoué** : Chaque fichier a son résultat. Exécutez [`fonts usage`](#adapty-fonts-usage) pour chaque famille modifiée par la commande.
@@ -762,9 +806,16 @@ adapty fonts list --app <app-id>
 
 Pour chaque graisse, la réponse contient le poids, l'italique, les noms de police iOS et Android, la graisse par défaut de la famille, et le format de fichier. `metadata_status` indique si le poids et l'italique de la graisse sont connus : `detected` et `confirmed` signifient qu'ils le sont ; `needs_review` et `legacy_unconfirmed` signifient qu'ils ne le sont pas. Pour les définir, utilisez [`fonts faces update`](#adapty-fonts-faces-update).
 
-## adapty fonts get
+Pour trouver les liens de téléchargement, exécutez `adapty fonts list --app <app-id> --json`. Dans `data[]`, trouvez la famille par `name`. Si plusieurs noms correspondent, comparez l'`id` de la famille avec `family.id` dans la [configuration du flow](#custom-fonts). Dans le tableau `faces[]` de la famille, trouvez le poids et le style dont vous avez besoin. L'`id` de la variante de police est le **Face ID** dans la sortie texte.
 
-Récupère une famille de polices avec ses variantes.
+- Si `file_url` contient un lien, téléchargez le fichier depuis ce lien. Si le nom du fichier n'a pas d'extension et que `file_format` est `ttf` ou `otf`, ajoutez `.ttf` ou `.otf` au nom du fichier.
+- Si `file_url` est `null`, Adapty n'a pas de fichier ou n'a pas pu récupérer le lien.
+
+Si le lien est manquant ou si vous ne pouvez pas déterminer l'extension du fichier, [téléchargez le fichier depuis **Issues** ou **Publish changes?**](using-custom-fonts-in-flow-builder#download-the-font-files). Le builder détecte le type de fichier lors du téléchargement. Si ni la CLI ni le builder n'indique de lien pour le fichier de police, ajoutez votre propre copie dans le bundle de l'application ou sélectionnez une autre police dans le flow.
+
+## adapty fonts get \{#adapty-fonts-get\}
+
+Récupère une famille de polices avec ses graisses et styles. Pour obtenir les liens de téléchargement, utilisez `--json`. Repérez la graisse et le style dans `faces[]`, puis téléchargez le fichier depuis [`file_url`](#adapty-fonts-list) si disponible.
 
 ```bash
 adapty fonts get --app <app-id> <font-family-id>
@@ -772,11 +823,11 @@ adapty fonts get --app <app-id> <font-family-id>
 
 | Argument | Description |
 |---|---|
-| `font-family-id` | ID de famille de polices (UUID) |
+| `font-family-id` | ID de la famille de polices (UUID) |
 
 | Flag | Requis | Description |
 |---|---|---|
-| `--app` | Oui | ID d'application (UUID) |
+| `--app` | Oui | ID de l'application (UUID) |
 
 ## adapty fonts upload \{#adapty-fonts-upload\}
 
@@ -914,8 +965,8 @@ adapty fonts faces update --app <app-id> <font-face-id> --ios-name BrandSans-Bol
 | `--app` | Oui | ID de l'application (UUID) |
 | `--weight` | Non | Graisse de la police, par exemple `400` pour regular ou `700` pour bold. À utiliser avec `--italic` |
 | `--italic` | Non | `true` pour italique, `false` pour droit. À utiliser avec `--weight` |
-| `--ios-name` | Non | Nom de la police iOS : le nom PostScript stocké dans le fichier de police. Aucune autre variante de l'application ne peut l'utiliser |
-| `--android-name` | Non | Nom de la police Android : le nom du fichier dans `res/font/` sans l'extension. Il commence par une lettre minuscule et ne contient que des lettres minuscules, des chiffres et des underscores |
+| `--ios-name` | Non | Nom de la police iOS : le nom PostScript stocké dans le fichier de police. Aucune autre variante de l'application ne peut l'avoir |
+| `--android-name` | Non | Nom de la [ressource de police dans `res/font/`](using-custom-fonts-in-flow-builder#add-the-fonts-to-android-resources) sans l'extension. Indiquez le nom du fichier de police pour une police statique, ou le nom du fichier XML `font-family` pour une police variable avec plusieurs graisses ou styles. Le nom doit commencer par une lettre minuscule en anglais et ne contenir que des lettres minuscules en anglais, des chiffres et des underscores |
 
 Une fois le poids et l'italique définis, le `metadata_status` de la police devient `confirmed`. Le nom de la police Android change sur toutes les déclinaisons du même fichier. Les paywalls qui utilisent un nom modifié reçoivent automatiquement le nouveau nom.
 
@@ -1149,23 +1200,23 @@ adapty flows duplicate --app <app-id> <flow-id> --to-app <target-app-id>
 
 La commande copie le brouillon, ou la version live si le flow n'a pas de brouillon. Elle ne peut pas être utilisée avec `--version`. Pour copier une version antérieure, dupliquez-la d'abord avec [`flows duplicate --version`](#adapty-flows-duplicate), puis copiez le nouveau flow.
 
-La copie est un nouveau flow dans l'application cible, avec le même nom que le flow source et un brouillon non publié. Chaque exécution crée un flow supplémentaire. Le flow source et son application ne sont pas modifiés. Adapty supprime les produits de la copie. La copie utilise les polices de l'application cible qui portent les mêmes noms que les polices du flow, et Adapty ajoute les polices que l'application cible ne possède pas. Pour la liste complète de ce qui est inclus dans la copie, voir [Copier un flow vers une autre application](copy-flows#what-goes-into-the-copy).
+La copie est un nouveau flow dans l'app cible, avec le même nom que le flow source et un brouillon non publié. Chaque exécution crée un flow supplémentaire. Le flow source et son app ne changent pas. Adapty supprime les produits de la copie. Si Adapty ne peut pas réutiliser ou ajouter une [famille de polices personnalisée](copy-flows#custom-fonts-in-the-copy) dans l'app cible, la copie utilise la police système à la place. Pour la liste complète de ce qui est inclus dans la copie, voir [Copier un flow vers une autre app](copy-flows#what-goes-into-the-copy).
 
 La commande affiche `New flow '<name>' (<flow-id>) in app <target-app-id>, not published.` Lorsque la liste de contrôle contient des entrées, elle affiche ensuite `Check before you publish:` suivi d'une ligne par entrée, sous la forme `- <kind>: <message>`. Avec `--json`, la réponse contient `flow_id`, `name`, `target_app_id`, et `checklist`, une liste d'entrées avec `kind` et `message` :
 
 | Type | Signification |
 |---|---|
-| `products_removed` | Adapty a supprimé des produits de la copie, et le message les nomme. Ajoutez les produits de l'application cible à la copie avant de la publier |
-| `font_replaced` | La police entre en conflit avec une police de l'application cible qui porte le même nom ou utilise le même nom de police iOS ou Android, donc la copie affiche la police système à la place. Téléversez la police ou sélectionnez-en une autre |
-| `font_not_in_source_app` | La police n'appartient pas à l'application source, donc la copie affiche la police système à la place. Sélectionnez une autre police |
-| `font_import_failed` | Adapty n'a pas pu ajouter la police à l'application cible, donc la copie affiche la police système à la place. Téléversez la police ou sélectionnez-en une autre |
-| `fonts_to_bundle` | La copie utilise des polices personnalisées. Ajoutez les fichiers de polices au bundle de l'application cible et testez le flow sur un appareil |
+| `products_removed` | Adapty a supprimé des produits de la copie, et le message les indique. Ajoutez les produits de l'application cible à la copie avant de la publier |
+| `font_replaced` | Une famille de polices ou un nom de police iOS ou Android [entre en conflit avec une police de l'application cible](copy-flows#custom-fonts-in-the-copy). Vous pouvez conserver la police système dans la copie ou sélectionner une autre famille pour le texte concerné |
+| `font_not_in_source_app` | Adapty n'a pas trouvé la famille référencée dans la bibliothèque de polices de l'application source. Vous pouvez conserver la police système dans la copie ou sélectionner une police depuis la bibliothèque de l'application cible |
+| `font_import_failed` | Adapty n'a pas pu ajouter la famille à la bibliothèque de l'application cible. Vous pouvez conserver la police système. Pour restaurer la police d'origine, [importez-la dans l'application cible](#adapty-fonts-upload) et sélectionnez-la dans la copie |
+| `fonts_to_bundle` | Le message liste les polices personnalisées que la copie conserve. Avant de montrer la copie aux utilisateurs, [configurez ces polices dans l'application cible](copy-flows#review-and-publish-the-copy) |
 
-Pour savoir quels polices posent problème, consultez [Polices personnalisées dans le contenu](copy-flows#custom-fonts-in-the-copy).
+L'entrée `fonts_to_bundle` d'une copie ne contient pas de liens de téléchargement. Pour trouver ces liens, exécutez [`adapty fonts list --app <target-app-id> --json`](#adapty-fonts-list). Si un fichier requis n'a pas de lien, fournissez votre propre copie ou choisissez une autre police dans le flow.
 
-Un flow sans produits et utilisant uniquement des polices système obtient une checklist vide.
+Un flow sans produits et utilisant uniquement des polices système génère une checklist vide.
 
-Adapty refuse la copie et n'ajoute rien à l'application cible dans ces cas. La commande affiche le message d'Adapty et se termine avec le code 4 :
+Dans ces cas, Adapty rejette la copie et n'ajoute rien à l'application cible. La commande affiche le message d'Adapty et se termine avec le code 4 :
 
 | Message | Que faire |
 |---|---|

@@ -1,72 +1,81 @@
 ---
-title: "CLIからリテンションメッセージングを管理する"
-description: "Adapty CLIを使用してターミナルからAppleリテンションメッセージングを設定する: リアルタイムURLの接続、パフォーマンステストの実行、リテンションメッセージの作成・変更・有効化・無効化、指標の確認、メッセージレポートのエクスポート。"
-metadataTitle: "開発者CLIでのリテンションメッセージング | Adapty ドキュメント"
+title: "CLIからリテンションメッセージを管理する"
+description: "Adapty CLIを使用してAppleリテンションメッセージを設定します。メッセージの作成、サブスクライバーへのターゲティング、オーディエンスA/Bテストの実行、メッセージレポートのエクスポートを行います。"
+metadataTitle: "開発者CLIでのリテンションメッセージ | Adapty ドキュメント"
 ---
 
-`adapty retention-messaging` を使用して、アプリの [Apple リテンションメッセージング](retention-messaging) を設定します。Apple がメッセージをリクエストする場所の設定、パフォーマンステストの実行、デフォルトおよびプロモーションメッセージの作成・更新が可能です。各メッセージ後にサブスクリプションを維持したサブスクライバー数を確認するには、メッセージ指標をご参照ください。同じ指標をプロダクト・国・日付別に確認するには、メッセージレポートをエクスポートしてください。
+`adapty retention-messaging`を使用すると、[Appleリテンションメッセージングを設定](retention-messaging)して、iOSの**Cancel Subscription**画面でサブスクライバーに表示する内容を管理できます。リアルタイムURLを接続したり、AppleのサンドボックスでAdaptyの応答時間をテストしたり、`default`、`promo`、`realtime`（'realtime text'）タイプのメッセージを管理したりできます。
 
-CLI と Adapty MCP サーバーに表示されるのは、デフォルトメッセージとプロモーションメッセージのみです。[メッセージレポート](#export-a-message-report) にはリアルタイムテキストメッセージも含まれます。
+異なるサブスクライバーに異なるメッセージを表示するには、[オーディエンスを作成して優先度を設定します](#manage-audiences)。メッセージを比較するには、オーディエンスを選択して [A/B テストを実行します](#run-an-ab-test-for-an-audience)。メッセージ間の継続率と保存率を比較するには、[メッセージの指標を確認する](#list-and-read-messages)か、プロダクト、国、または日付ごとに [レポートをエクスポートします](#export-a-message-report)。
 
-これらのタスクには Adapty ダッシュボードが必要です：
+`realtime` タイプのメッセージの作成、オーディエンスのターゲティング、またはオーディエンスの A/B テストの実行には、CLI バージョン 0.58.0 以降が必要です。バージョンを確認するには、`adapty --version` を実行してください。
 
-- [リアルタイムテキストメッセージの作成または編集](retention-messaging-create)
-- [メッセージを表示するサブスクライバーの選択](retention-messaging-audiences)
-- [リテンションメッセージのA/B テストの実行](retention-messaging-ab-tests)
+チャットからメッセージ、オーディエンス、テストを管理するには、アシスタントに [Adapty MCP ツール](#work-from-an-ai-assistant)を呼び出すよう依頼してください。
 
 ## 始める前に \{#before-you-start\}
 
-`retention-messaging` トピックのインストールとログインは、CLI の他の部分と共通です。まだセットアップしていない場合は、[クイックスタートガイド](developer-cli-quickstart)のステップ 1 と 2 に従ってください。CLI にこのトピックが含まれているか確認するには、次を実行してください：
+CLIを初めてお使いの方は、[インストールとサインイン](developer-cli-quickstart)を行ってください。お使いのバージョンのRetention Messagingコマンドを確認するには、`adapty retention-messaging --help` を実行してください。
+
+Retention Messagingのすべてのコマンドには `--app <app-id>` が必要です。IDを調べるには、`adapty apps list` を実行し、アプリの `Title` の横にある `ID` をコピーしてください。最初のページにアプリが表示されない場合は、`--page 2` を渡して次のページをリクエストしてください。
+
+`messages get` のような短いコマンド名は `adapty retention-messaging messages get` を表します。各コマンドには `--app <app-id>` を含めてください。その他の必須引数については、[コマンドリファレンス](#command-reference)を参照してください。
+
+Adapty でアプリにアクセスできる場合は、セットアップ状況の確認、メッセージレポートのエクスポート、およびアプリを Apple に接続する前の[リアルタイム URL の取得](#connect-the-realtime-url)が可能です。
+
+- Retention Messaging APIへのアクセスをリクエストするには、[Appleへのリクエスト](retention-messaging-setup#request-access-from-apple)にURLを含めてください。Appleの承認には最大1ヶ月かかる場合があります。
+- URLを設定してAppleのサンドボックステストを実行するには、Appleからアクセスが許可されるまで待ちます。[AdaptyのApp Store設定](app-store-connection-configuration)で、アプリのバンドルIDを入力し、[アプリ内購入キー](generate-in-app-purchase-key)を追加してください。
+- サブスクライバーにメッセージを表示するには、同じ設定でアプリのApple IDを入力してください。プロモーションオファーの場合は、Adaptyが各オファーに署名できるように[プロモーションオファーキー](retention-messaging-setup#before-you-begin)を追加します。環境に応じたURLを設定し、少なくとも1つの[App Storeサブスクリプション](create-product)に対してメッセージを作成してください。AdaptyがメッセージをレスポンスできるようになるためにはAppleが英語（米国）バージョンを承認する必要があります。
+
+各 Apple 環境にはそれぞれ独自のメッセージ、オーディエンス、A/B テストがあります。`--mode` が必要なコマンドでは、テスト購入の場合は `sandbox`、実際のサブスクライバーの場合は `production` を渡してください。コマンドが `<message-id>` または `<test-id>` を位置引数として受け取る場合、ID が環境を決定します。`--mode` は省略してください。
+
+メッセージのターゲット設定や A/B テストの開始が可能かどうか確認するには、アプリに対して次のコマンドを実行してください。
 
 ```bash
-adapty retention-messaging --help
+adapty retention-messaging audiences list --app <app-id> --mode sandbox --json
+adapty retention-messaging ab-tests list --app <app-id> --mode sandbox --json
 ```
 
-すべてのコマンドは `--app` にアプリの UUID を指定します。確認するには、次を実行してください：
+- **オーディエンスターゲティング**: `audiences list` において、`data.enabled` はオーディエンスを管理できるかどうかを示します。`false` の場合、リストは空になり、Adapty はオーディエンスの変更、`--show-to`、および `realtime` タイプの新しいメッセージを拒否します。
+- **オーディエンス A/B テスト**: `ab-tests list` において、`enabled` はトップレベルに表示されます。`false` の場合、テストの作成や開始はできません。ただし、結果の閲覧、下書きの編集・削除、実行中のテストの停止は引き続き可能です。
 
-```bash
-adapty apps list
-```
+Retention Messaging を最初から最後まで設定するには:
 
-各ステップでアプリに必要なもの：
-
-- **セットアップステータスの確認またはメッセージレポートのエクスポート**: アクセス権を持つすべてのアプリに対して、これらのコマンドを実行できます。
-- **リアルタイムURLの確認**: Adaptyで[App Storeのセットアップ](app-store-connection-configuration)が完了していること。このURLをAppleに送信して、アクセスのリクエストを行います。
-- **リアルタイムURLの設定とパフォーマンステストの実行**: App StoreのセットアップにIn-App Purchase Keyを追加し、[Retention Messaging APIへのアクセスをリクエスト](retention-messaging-setup#request-access-from-apple)してください。Appleによるアプリの承認には最大1ヶ月かかる場合があります。
-- **サブスクライバーへのメッセージ表示**: AppleがAPIアクセスを承認した後、環境に対応するAdapty URLを設定し、少なくとも1つの[App Storeサブスクリプション](create-product)に対してメッセージを作成してください。AdaptyがメッセージをリターンするためにはAppleによる英語（米国）版の承認が必要です。
-
-リテンションメッセージには、`sandbox` と `production` の 2 つの Apple 環境があります。`--mode` フラグで環境を選択します。各環境には独自のメッセージとオーディエンスがあります。
-
-リテンションメッセージを最初から設定するには:
-
-1. [セットアップ状況を確認する](#read-the-setup-status)
-2. [リアルタイム URL を確認し](#connect-the-realtime-url)、Apple への API アクセスリクエストに入力する。
-3. `sandbox` 用に[リアルタイム URL を設定する](#connect-the-realtime-url)。
-4. [パフォーマンステストを実行し](#run-the-performance-test)、テストが通過するまでセットアップ状況を確認し続ける。
-5. `production` 用に[リアルタイム URL を設定する](#connect-the-realtime-url)。
-6. [メッセージを作成する](#create-a-message)。
-7. [メッセージを一覧表示して](#list-and-read-messages) Apple のレビューを追跡する。
+1. [セットアップステータスを確認する](#read-the-setup-status)。
+2. [リアルタイムURLを確認し](#connect-the-realtime-url)、APIアクセスのリクエストでAppleに送付する。
+3. AppleがアクセスをGrantしたら、再度`setup-status --json`を実行する。`credentials`が`present`で`sandbox.probe_error`がない場合は、`sandbox`用の[リアルタイムURLを設定する](#connect-the-realtime-url)。
+4. [AdaptyのレスポンスタイムをAppleのサンドボックステストで測定する](#run-the-performance-test)。`setup-status --json`の`sandbox.performance_test_status`が`passed`になるまで待つ。
+5. [本番環境用のリアルタイムURLを設定する](#connect-production)。
+6. サンドボックスのメッセージはサンドボックス内にとどまる。[実際のサブスクライバー向けにメッセージを作成する](#create-a-message)には、例の`--mode sandbox`を`--mode production`に置き換える。`--show-to some`と`--show-to everyone`については、`production`の[リストバージョンを確認する](#read-the-list-and-its-version)。
+7. 作成レスポンス（`--json`使用時は`data.message_id`）の**Message ID**を使って`messages get <message-id> --json`を実行する。`data.state`が`live`になれば、メッセージは有効でAppleが英語（U.S.）版を承認したことを意味する。`data.status`が`send_failed`または`source_rejected`の場合は、[送信の問題を修正する](#fix-a-failed-send-or-a-rejection)。
 
 ## セットアップ状況を確認する \{#read-the-setup-status\}
 
 ```bash
-adapty retention-messaging setup-status --app <app-id>
+adapty retention-messaging setup-status --app <app-id> --json
 ```
 
 セットアップの状況は、ダッシュボードと同じ手順で表示されます:
 
 | フィールド | 値 |
 |---|---|
-| `credentials` | AdaptyがアプリのIn-App Purchase キーでトークンに署名できる場合は `present`。それ以外は `missing`。 |
-| `registration_status` | 非推奨。`credentials` が `missing` の場合、または `sandbox.probe_error` が存在する場合、登録は `not_registered` となります。それ以外は `registered` です。 |
+| `credentials` | AdaptyがアプリのIn-App Purchase keyでトークンに署名できる場合は `present`。それ以外は `missing`。 |
+| `registration_status` | 非推奨。`credentials` が `missing` の場合、または `sandbox.probe_error` が存在する場合、登録は `not_registered` になります。それ以外は `registered` です。 |
 | `sandbox.realtime_url_status`、`production.realtime_url_status` | `not_configured`、`configured_to_other_url`、または `configured_to_adapty`：各環境でAppleがリクエストを送信する先を示します。 |
-| `sandbox.probe_error`、`production.probe_error` | Appleによるその環境のチェックが失敗した場合のみ表示されます。`key_rejected`：AppleがIn-App Purchase キーを拒否しました。`no_access`：Appleがその環境でアプリにRetention Messaging APIへのアクセスを付与していません。その他の値はチェック失敗として扱い、後でステータスを再確認してください。この値が存在する間、その環境の `realtime_url_status` は `not_configured` となり、Appleからの情報ではありません。URLを設定する前に失敗したチェックを解消してください。CLIは、ステータスが別サーバーの既存URLを報告している場合のみ置き換えについて警告できるためです。 |
+| `sandbox.probe_error`、`production.probe_error` | AdaptyがAppleからURL状態を取得できない場合、該当する環境にエラーが表示されることがあります。エラーが存在する間は、`not_configured` であっても、AppleにURLが設定されていないとは断言できません。 |
 | `sandbox.performance_test_status` | `not_started`、`running`、`passed`、または `failed`。 |
 
+URLを登録する前に、ターゲット環境の`probe_error`を解消してください。そうしないと、別のサーバーのURLを上書きしようとしても、CLIが警告を表示しない場合があります。
+
+- **`key_rejected`**: Appleが認証情報を拒否しました。[App Storeの設定](app-store-connection-configuration)でバンドルID、発行者ID、キーID、アプリ内課金キーを確認し、App Store Connectのアプリの値と比較してください。相違点があれば修正してください。
+- **`no_access`**: まだ申請していない場合は、[このアプリのRetention Messaging APIアクセスをリクエストしてください](retention-messaging-setup#request-access-from-apple)。すでに申請済みの場合は、Appleの承認をお待ちください。
+- **その他のエラー**: しばらくしてから`setup-status --json`を再試行してください。エラーが続く場合は、アプリIDと環境をAdaptyサポートにお知らせください。
+
+Rerun `setup-status --json` after you correct the problem. Continue when `credentials` is `present` and the environment has no `probe_error`.
+
 :::note
-ステータスを読み取ると、Adapty はレコードを更新する場合があります。
-- パフォーマンステストの実行中、`setup-status` はAppleからテスト結果を取得し、Adaptyに保存します。`realtime-url configure` では、CLIがURLの変更を承認するよう求める前に、AdaptyはURLを保存します。`sandbox.probe_error` が存在する間、`setup-status` は結果を取得せず、保存済みのテストステータスを表示します。
-- メッセージを一覧表示、読み取り、または更新すると、AdaptyはAppleから最新のレビュー結果を取得できます。Adaptyはこれらの結果を自動的にも取得します。AppleがEnglish (U.S.)バージョンを承認すると、Adaptyは有効化されたメッセージをAppleに返すことができます。
+ステータスを読み取ると、Adapty はそのレコードを更新する場合があります。
+- 最後のサンドボックステストのステータスが `running` の場合、Adapty は Apple に最新の結果をリクエストして保存できます。`setup-status` と `realtime-url configure` のどちらも、URL の変更を承認する前であってもこのリクエストをトリガーできます。Adapty が最近結果をリクエストした場合、または `sandbox.probe_error` が存在する場合は、最後に保存されたステータスが表示されることがあります。
+- メッセージを一覧表示、読み取り、または更新すると、Adapty は Apple から最新のレビュー結果を取得できます。また、Adapty はそれらの結果を自動的に取得します。Apple が英語（米国）版を承認すると、Adapty は有効化されたメッセージを Apple に返すことができます。
 :::
 
 ## リアルタイムURLの接続 \{#connect-the-realtime-url\}
@@ -79,22 +88,20 @@ adapty retention-messaging realtime-url get --app <app-id>
 
 同じURLが `sandbox` と `production` の両方に対応します。このURLは、[アクセスをリクエストする](retention-messaging-setup#request-access-from-apple)際にAppleへ提供します。
 
-URLを設定する前に、[セットアップ状態を確認してください](#read-the-setup-status)。環境に `probe_error` がある場合は、エラーを解決してからセットアップ状態を再度確認してください。
+まず、対象環境の[セットアップ状態を確認](#read-the-setup-status)してください。`realtime_url_status` が `configured_to_other_url` の場合、URLを置き換えると以前のサーバーへのリクエストが停止し、AppleはAdaptyにメッセージをリクエストするようになります。
 
-1つの環境にAdapty URLをAppleに登録するには、次のコマンドを実行します：
+最初に `sandbox` を設定してください。Adaptは動作テスト用の非表示メッセージの作成も試みます。このメッセージは `messages list` には表示されません。Appleは `production` を設定する前にテストの通過を要求します。
 
 ```bash
 adapty retention-messaging realtime-url configure --app <app-id> --mode sandbox
 ```
 
-まず `sandbox` を設定してください。[パフォーマンステスト](#run-the-performance-test)に合格するまで、Adaptyは `production` の設定を拒否します。`sandbox` を設定すると、Adaptyはパフォーマンステスト用の非表示のテストメッセージも作成します。このメッセージはメッセージリストには表示されません。
+CLIがURLをAppleに送信する前に、セットアップのステータスを再度読み取ります。別のサーバーのURLをCLIが検出した場合、警告にはその環境名が表示されます。
 
-CLIはURLを登録する前に設定状態を再度確認します。状態が`configured_to_other_url`の場合、Appleは現在別のサーバーにメッセージをリクエストしています。URLを置き換えると、AppleはそのEnvironmentについてAdaptyにメッセージをリクエストするようになり、以前のサーバーは**Cancel Subscription**画面からのリクエストを受け取らなくなります。CLIは警告にEnvironment名を表示します。`--replace-other-url`を使用して、事前に置き換えを承認できます。
+- ターミナルで `--json` なしの場合、`Apply? [y/N]` プロンプトに `y` を入力してURLを設定するか、`n` を入力して現在のURLを維持します。URLが別のサーバーに属している場合、`--replace-other-url` も指定しない限り、`--yes` を渡してもプロンプトが表示されます。
+- スクリプト、エージェント、または `--json` を使ったコマンドの場合、設定を承認してから `--yes` を渡します。CLIが別のサーバーのURLを検出した場合、`--yes` だけではURLは変更されず、CLIはコード 6 で終了します。そのURLを置き換えるには、`--replace-other-url --yes` を付けてコマンドを再実行してください。
 
-CLIが検出した置き換えを承認するには、次のいずれかの方法を使用してください。
-
-- **ターミナルで `--json` なしの場合**: 警告を読み、`Apply? [y/N]` プロンプトで `y` と答えてください。`--replace-other-url` を指定しない場合、`--yes` を渡してもプロンプトが表示されます。
-- **スクリプト、エージェント、または `--json` を使用する場合**: `--replace-other-url --yes` を渡してください。`--replace-other-url` を指定しない場合、CLI は何も送信せずコード 6 で終了します（`--yes` を指定しても同様です）。
+変更を承認したら、`setup-status --json` を実行します。選択した環境で、`realtime_url_status` が `configured_to_adapty` になっていることを確認してください。
 
 ## パフォーマンステストを実行する \{#run-the-performance-test\}
 
@@ -104,17 +111,21 @@ Apple は、Adapty がリテンションメッセージへのリクエストに�
 adapty retention-messaging performance-test start --app <app-id>
 ```
 
-テストは`sandbox`環境で実行され、最大1時間かかる場合があります。結果を確認するには、[セットアップステータスの確認](#read-the-setup-status)で`sandbox.performance_test_status`を参照してください。
+テストは`sandbox`で実行され、最大1時間かかる場合があります。結果を確認するには、[セットアップステータスの確認](#read-the-setup-status)で`sandbox.performance_test_status`を読み取ってください。
 
-`sandbox.probe_error`が存在する間、Adaptyは保存されたテストステータスを返します。保存されたステータスは1時間後も`running`のままになることがあります。サンドボックスエラーを解決してから、セットアップステータスを再度確認してください。
+`sandbox.probe_error`が存在する間、Adaptyは最後に保存されたテストステータスを返します。1時間が経過してもステータスが`running`のままになる場合があります。[サンドボックスエラーを解決](#read-the-setup-status)してから、`setup-status --json`を再実行してください。
 
-ステータスが`running`の間、Adaptyは新しいテストを受け付けません。テストが失敗する原因を調べるには、[パフォーマンステストに合格する](retention-messaging-setup#pass-the-performance-test)を参照してください。
+現在のテストが終了するまで待機してください。最初のテストがまだ進行中の場合に Apple が2回目のテストを拒否すると、CLIは`performance_test_already_running`を報告します。テストが失敗した場合は、[パフォーマンステストをパスする](retention-messaging-setup#pass-the-performance-test)を参照してください。
 
-テストが合格したら、`production` の[セットアップ状態を確認してエラーを解消](#connect-the-realtime-url)してください。その後、次のコマンドを実行します。
+### 本番環境への接続 \{#connect-production\}
+
+`sandbox.performance_test_status` が `passed` になったら、[本番環境のURLエラーを解消してください](#read-the-setup-status)。実際のサブスクライバーのリクエストをAdaptyに送信するには、以下のコマンドを実行します。
 
 ```bash
 adapty retention-messaging realtime-url configure --app <app-id> --mode production
 ```
+
+再度 `setup-status --json` を実行します。`production.realtime_url_status` に `configured_to_adapty` があり、`production.probe_error` がないことを確認してください。
 
 ## メッセージの一覧表示と読み取り \{#list-and-read-messages\}
 
@@ -122,16 +133,20 @@ adapty retention-messaging realtime-url configure --app <app-id> --mode producti
 adapty retention-messaging messages list --app <app-id> --mode production --state live
 ```
 
-`--mode` は必須です。この例では、本番環境にあるライブのデフォルトメッセージとプロモメッセージを一覧表示します。各行には、名前、タイプ、状態、プロダクト数、開始日、および過去12か月間の指標が含まれます。
+このコマンドは、本番環境のライブメッセージを一覧表示します。`--mode` フラグは必須です。各メッセージの `type` は `default`、`promo`、または `realtime` のいずれかです。特定のタイプのメッセージのみを表示するには、`--type` とタイプ名を追加します（例：`--type realtime`）。
+
+各行には、名前、タイプ、状態、プロダクト数、開始日、および過去12か月間の指標が含まれます。
+
+`--mode sandbox`を使用する場合は、**Shown**を確認してAdaptyがAppleにメッセージを返したかどうかを確認します。セーブ率、リテンション、収益については、`--mode production`を渡してください。サンドボックスの指標には、Adaptyがサブスクリプションの結果を判断するために必要なトランザクションが含まれていません。
 
 | フィールド | ダッシュボードの列 | 値 |
 |---|---|---|
-| `shown` | **Shown** | Adapty が Apple にメッセージを返した UTC 日ごとに、サブスクリプション1件につき1カウント。 |
-| `retained` | **Retained users** | **Shown** のうち、その日の最後のレスポンス後かつキャンセルまたは期限切れ前に、有料更新またはプラン変更があったエントリー。 |
-| `saved_users` | **Saved users** | **Shown** のうち、Adapty がその日初めて Apple にメッセージを返してから24時間以内にキャンセルがなかったエントリー。 |
-| `retention_rate` | **Retention rate** | 小数点以下1桁のパーセンテージ。**Shown** 内のサブスクリプションで、その後の支払い・キャンセル・期限切れが1件も発生するまで、CLI は `0.0` を表示します。 |
-| `save_rate` | **Save rate** | 小数点以下1桁のパーセンテージ。**Shown** のエントリーが24時間経過したものが1件もない間、CLI は `0.0` を表示します。 |
-| `saved_revenue` | **Saved revenue** | Apple の手数料控除前の USD、小数点以下2桁 |
+| `shown` | **Shown** | Adapty が Apple にメッセージを返したUTC日ごとに、サブスクリプション1件につき1カウント。 |
+| `retained` | **Retained users** | **Shown** のうち、その日最後のレスポンス後かつキャンセルまたは有効期限切れ前に、有料更新・プラン変更・トライアル転換が発生したエントリ。 |
+| `saved_users` | **Saved users** | Adapty がその日初めてレスポンスを返してから24時間以上経過した時点で、その24時間以内にキャンセルがなければ「保存済み」としてカウント。 |
+| `retention_rate` | **Retention rate** | 小数点1桁のパーセンテージ。**Shown** 内のサブスクリプションで以降の支払い、キャンセル、または有効期限切れが1件も発生していない場合、CLIは `0.0` を報告。 |
+| `save_rate` | **Save rate** | 小数点1桁のパーセンテージ。**Shown** のエントリのうち24時間以上経過したものが1件もない場合、CLIは `0.0` を報告。 |
+| `saved_revenue` | **Saved revenue** | Appleの手数料控除前のUSD、小数点2桁 |
 
 Adapty ダッシュボードの **Retention Messaging** > **Messages** ページには、選択した期間の指標が表示されます。この期間は、Adapty が Apple にメッセージを送信した日付を対象としています。本番環境では、デフォルトの期間は **Last 30 days** のため、ダッシュボードの合計値が `messages list` の 12 か月分の合計値と異なる場合があります。CLI で同じ期間の指標を確認するには、[メッセージレポートをエクスポート](#export-a-message-report)してください。各指標の計算方法については、[メッセージパフォーマンスのトラッキング](retention-messaging-analytics)を参照してください。
 
@@ -143,15 +158,20 @@ CLI は `--state` の値として `in_review`、`live`、`rejected`、`inactive`
 adapty retention-messaging messages get <message-id> --app <app-id>
 ```
 
-The response omits the environment. It includes the source text and bullet points in `en-US` and a separate review state for each translation.
+レスポンスには環境が含まれません。ソーステキストと `en-US` のバレットポイント、および各翻訳の個別のレビュー状態が含まれます。
+
+`--json` を使用すると、`messages list` と `messages get` の両方が各メッセージに対して2つの配列を含みます。
+
+- `audiences` は、一時停止中のオーディエンスを含む優先順位付きの直接アサインメントを一覧表示します。各エントリには `audience_id` と `title` があります。デフォルトのメッセージの場合、配列は空になります。
+- `ab_tests` は、そのメッセージをバリアントとして含むドラフトおよびライブのテストを一覧表示します。各エントリには `ab_test_id`、`name`、`status` があります。同じ環境で完了済みのテストを検索するには、`ab-tests list --status completed` を実行してください。
 
 ## メッセージレポートのエクスポート \{#export-a-message-report\}
 
-プロダクト別・国別・日別のメッセージ指標を確認するには、メッセージレポートをエクスポートします。毎週指標を収集したい場合は、スクリプトからエクスポートを実行してください。
+プロダクト別、国別、または日別のメッセージ指標を確認するには、メッセージレポートをエクスポートします。毎週指標を収集するには、スクリプトからエクスポートを実行してください。
 
-お使いのCLIがレポートに対応しているか確認するには、`adapty retention-messaging report --help` を実行してください。
+メッセージレポートには CLI バージョン `0.58.0` 以降が必要です。使用可能なフラグを確認するには、`adapty retention-messaging report --help` を実行してください。
 
-以下の例では、メッセージとプロダクト別に1週間分の本番環境の指標をCSVファイルに保存します：
+この例では、メッセージとプロダクト別の本番環境の指標を 1 週間分 `report.csv` に保存します。両方の日付を過去 6 か月以内の日付に置き換えてください。
 
 ```bash
 adapty retention-messaging report --app <app-id> --mode production \
@@ -159,12 +179,14 @@ adapty retention-messaging report --app <app-id> --mode production \
   --group-by message --group-by product --csv > report.csv
 ```
 
-- **期間**: レポートは、`--date-from` から `--date-to` までの間に Adapty が Apple に送信したメッセージを対象とします。両日付とも UTC の丸一日として計算されます。期間は最大6か月前から開始できます。
-- **内訳**: メッセージ、プロダクト、国、または日付ごとに個別の行で表示するには、`--group-by` に `message`、`product`、`country`、または `date` を指定します。プロダクトごと・国ごとなど複数の組み合わせを個別の行で表示するには、`--group-by` を値の数だけ追加します（例: `--group-by product --group-by country`）。レポートには **Shown** のエントリがある組み合わせの行のみ表示されます。`--group-by` を指定しない場合、期間全体の合計が1行にまとめられます。
-- **メッセージ**: レポートには、デフォルト、プロモ、リアルタイムのテキストメッセージがすべての状態で含まれます。削除済みのメッセージと Apple のパフォーマンステストメッセージは除外されます。特定のメッセージに絞り込む場合は、そのIDを `--message-id` で指定します。
-- **出力**: デフォルトの表では、各行の収益がセント単位で丸められます。メッセージの開始日、オファー、プランは省略されます。完全なレポートを取得するには、スプレッドシート形式の場合は `--csv`、スクリプト用には `--json` を指定します。
+- **期間**: レポートは `--date-from` から `--date-to` の間に Adapty が Apple に送信したメッセージを対象とします。両日とも UTC の丸一日としてカウントされます。期間は最大6か月前から開始できます。
+- **内訳**: メッセージ、プロダクト、国、または日付で行をグループ化するには、`--group-by` に `message`、`product`、`country`、または `date` を指定します。内訳を組み合わせるには、フラグを繰り返します。たとえば、`--group-by product --group-by country` とすると、プロダクトと国ごとに1行が作成され、**Shown** エントリが表示されます。`--group-by` を指定しない場合、レポートは期間全体の結果をまとめます。
+- **メッセージ**: レポートはすべてのメッセージタイプとステートを対象とします。削除されたメッセージと Apple のパフォーマンステストメッセージは除外されます。レポートを特定のメッセージに限定するには、`--message-id` にそのIDを指定します。
+- **出力**: デフォルトのテーブルでは、各行の収益をセント単位に丸めます。メッセージの開始日、オファー、プランは省略されます。完全なレポートを取得するには、スプレッドシート形式の場合は `--csv`、スクリプト用途の場合は `--json` を指定します。
 
-このコマンドはAdaptyからデータを読み取るだけなので、スケジュール実行するスクリプトでは`--yes`なしで実行できます。
+`--group-by message` または `--message-id` を使用した場合、対象期間に **Shown** エントリが存在しないメッセージは1行として出力されます。その行のレートは空になり、その他の指標は `0` になります。日付、プロダクト、国も空になります。これらのフラグを使用しない場合、**Shown** エントリが存在しない期間は行が出力されず、CSV ファイルにはヘッダーのみが含まれます。
+
+このコマンドは Adapty からデータを読み取るだけなので、スケジュール済みスクリプトは `--yes` なしで実行できます。
 
 ### レポートの列 \{#report-columns\}
 
@@ -172,23 +194,23 @@ CSVファイルには以下の列が、この順番で含まれています：
 
 | カラム | 含まれる条件 | 値 |
 |---|---|---|
-| `app_id` | 常に | アプリの UUID。 |
-| `date` | `--group-by date` 指定時 | Adapty が Apple にメッセージを返した UTC 日付。 |
-| `product_id`, `product_name` | `--group-by product` 指定時 | App Store のプロダクト ID と Adapty 上のプロダクト名。該当 ID のプロダクトが Adapty に存在しない場合、名前は空になります。 |
-| `country` | `--group-by country` 指定時 | `US` などの国コード、または `Unknown`。[Adapty が国を判定する方法](retention-messaging-analytics#how-adapty-determines-the-country)をご覧ください。 |
-| `message_id`, `message_name` | `--group-by message` 指定時 | メッセージ ID と名前。 |
-| `message_type` | `--group-by message` 指定時 | `default`、`promo_offer`、`plan_switch`、または `realtime`。 |
-| `message_status` | `--group-by message` 指定時 | `in_review`、`live`、`rejected`、または `inactive`。Adapty に保存された最後の状態です。レポートは Apple から新しいレビュー結果を取得しません。 |
-| `message_started_at` | `--group-by message` 指定時 | Adapty に保存された開始日。結果が存在する最初の日より後になる場合があります。メッセージが一度も有効化されていない場合、値は空になります。 |
-| `promo_offer_id`, `plan_switch_product_id` | `--group-by message` 指定時 | プロモーションオファーまたはプランの切り替えに使用するプロダクトの App Store ID。**Shown** の各エントリは、最後のレスポンスの ID を提供します。各 ID は 1 回のみ表示され、複数の ID はセミコロンで区切られます。対象期間内に **Shown** エントリが存在しないメッセージの場合、カラムには設定済みのオファーまたはプランが表示されます。 |
-| `shown` | 常に | **Shown** エントリの数。`retained`、`churned`、`pending` の合計と等しくなります。 |
-| `retained`, `churned`, `pending` | 常に | 各[アウトカム](retention-messaging-analytics#the-numbers-dont-add-up)を持つエントリ数。 |
-| `matured` | 常に | 24 時間以上経過した **Shown** エントリの数。 |
-| `saved_users` | 常に | 最初の 24 時間以内にキャンセルがなかった `matured` エントリの数。 |
-| `save_rate` | 常に | `matured` に対する `saved_users` の割合（小数点以下 2 桁までのパーセント）。`matured` が `0` の場合は空。 |
-| `retention_rate` | 常に | `retained` と `churned` の合計に対する `retained` の割合（小数点以下 2 桁までのパーセント）。合計が `0` の場合は空。 |
-| `saved_revenue` | 常に | Apple の手数料差し引き前の USD 金額（四捨五入なし）。 |
-| `calculated_at` | 常に | Adapty がレポートを計算した UTC 時刻。`--date-to` 以降のイベントが結果に影響する場合があるため、後からエクスポートすると異なる結果が表示されることがあります。 |
+| `app_id` | 常に | アプリのUUID。 |
+| `date` | `--group-by date` を指定した場合 | AdaptyがAppleにメッセージを返したUTCでの日付。 |
+| `product_id`, `product_name` | `--group-by product` を指定した場合 | App StoreのプロダクトIDとAdaptyでのプロダクト名。同一UTCの日にサブスクリプションがプロダクトを切り替えた場合、そのメッセージの最後のレスポンスがプロダクトを決定します。AdaptyにこのIDのプロダクトが存在しない場合、名前は空になります。 |
+| `country` | `--group-by country` を指定した場合 | `US` などの国コード、または `Unknown`。[Adaptyによる国の判定方法](retention-messaging-analytics#how-adapty-determines-the-country)を参照してください。 |
+| `message_id`, `message_name` | `--group-by message` を指定した場合 | メッセージIDと名前。 |
+| `message_type` | `--group-by message` を指定した場合 | `default`、`promo_offer`、`plan_switch`、または `realtime`。 |
+| `message_status` | `--group-by message` を指定した場合 | `in_review`、`live`、`rejected`、または `inactive`。これはAdaptyに保存された最新の状態です。レポートはAppleから新しい審査結果を取得しません。 |
+| `message_started_at` | `--group-by message` を指定した場合 | Adaptyに保存された開始日。結果が出た最初の日より後の日付になることがあります。メッセージが一度もライブになっていない場合、値は空になります。 |
+| `promo_offer_id`, `plan_switch_product_id` | `--group-by message` を指定した場合 | プロモーションオファーまたはプランの切り替え対象プロダクトのApp Store ID。**Shown**の各エントリは最後のレスポンスのIDを反映します。各IDは1度だけ表示されます。複数のIDはセミコロンで区切られます。対象期間に**Shown**のエントリがないメッセージの場合、カラムには設定済みのオファーまたはプランが表示されます。 |
+| `shown` | 常に | **Shown**エントリの数。`retained`、`churned`、`pending` の合計と等しくなります。 |
+| `retained`, `churned`, `pending` | 常に | 各[アウトカム](retention-messaging-analytics#the-numbers-dont-add-up)を持つエントリの数。 |
+| `matured` | 常に | 24時間以上経過した**Shown**エントリの数。 |
+| `saved_users` | 常に | 最初の24時間以内にキャンセルがなかった `matured` エントリの数。 |
+| `save_rate` | 常に | `matured` に対する `saved_users` の割合（小数点以下2桁までのパーセンテージ）。`matured` が `0` の場合は空。 |
+| `retention_rate` | 常に | `retained` と `churned` の合計に対する `retained` の割合（小数点以下2桁までのパーセンテージ）。合計が `0` の場合は空。 |
+| `saved_revenue` | 常に | Appleの手数料控除前のUSD金額（四捨五入なし）。 |
+| `calculated_at` | 常に | AdaptyがレポートをUTCで計算した時刻。`--date-to` 以降のイベントがアウトカムに影響する可能性があるため、後でエクスポートすると異なる結果が表示される場合があります。 |
 
 各指標の背景にあるイベントについては、[各指標の意味](retention-messaging-analytics#what-each-metric-means)を参照してください。
 
@@ -202,23 +224,25 @@ CSVファイルには以下の列が、この順番で含まれています：
 
 各行を同じ重みで扱うため、行ごとのレートの平均はダッシュボードに表示されるレートと異なる場合があります。
 
-`--group-by message` または `--message-id` を使用した場合、期間内に **Shown** エントリのないメッセージは1行として表示されます。そのレートは空で、その他の指標は `0` になります。日付、プロダクト、国は空になります。これらのフラグを使用しない場合、**Shown** エントリのない期間は行が存在せず、CSVファイルにはヘッダーのみが含まれます。
-
 ### レポートの制限 \{#report-limits\}
 
-- **リクエスト数**: Adapty は1つのアプリにつき10秒間で最大5件のレポートリクエストを受け付けます。Adapty の全ユーザー合計では、1分間に最大360件のリクエストを受け付けます。CLI および MCP サーバーからのリクエストも同じ制限にカウントされます。
-- **並列レポート数**: Adapty はアプリごとに1度に1件のレポートを実行します。リージョン内の全アプリ合計では、同時に最大4件のレポートを実行できます。
-- **レポートサイズ**: 7秒以上かかる、またはメモリ使用量が多すぎるレポートは Adapty によって中断され、行は返されません。データを取得するには、期間を短くするか、使用するブレークダウンを減らしてください。
+- **リクエスト数**: Adapty は1つのアプリにつき10秒間に最大5件のレポートリクエストを受け付けます。Adapty の全顧客合計では、1分間に最大360件まで受け付けます。CLI および MCP サーバーからのリクエストも同じ制限にカウントされます。
+- **並列レポート数**: Adapty はアプリごとに同時に1件のレポートしか実行しません。リージョン内の全アプリ合計では、同時に最大4件まで実行できます。
+- **レポートサイズ**: Adapty は7秒以上かかるレポートやメモリを使いすぎるレポートを中断し、行を返しません。データを取得するには、期間を短くするか `--group-by` フラグを削除してください。
 
 リクエスト制限または並列レポート制限のいずれかに達した場合、CLIは待機して再試行します。3回の試行がすべて失敗した場合、CLIはコード4で終了します。時間制限またはメモリ制限を超えたレポートについては、CLIは再試行を行いません。
 
 ## メッセージを作成する \{#create-a-message\}
 
-App Store のサブスクリプションごとに、各環境でデフォルトメッセージを1つ有効にできます。有効なデフォルトメッセージは、Apple の審査中もこの上限にカウントされます。アプリでオーディエンスを使用している場合、デフォルトがなくても同じサブスクリプションに複数のプロモメッセージを割り当てられます。
+各環境において、App Store のサブスクリプションごとに有効なデフォルトメッセージを1つ設定できます。有効にしたデフォルトメッセージは、Apple の審査中もこの上限にカウントされます。承認・有効化されたデフォルトメッセージは、同じプロダクトとロケールに対して [Apple のリテンションメッセージング API で設定したデフォルト設定を上書きします](retention-messaging#app-store-connect-retention-messages)。
 
-アプリでオーディエンスを使用している場合、Adapty は CLI で作成した各プロモに対して **Everyone** オーディエンスを作成します。このオーディエンスはリストの最後、**Fallback** 行の前に配置されます。選択したプロダクトのサブスクライバーに対して、より高い優先度のオーディエンスに適格なメッセージが見つからない場合、Adapty はこのプロモを Apple に返すことができます。サブスクライバーのセグメントや優先度を変更するには、[ダッシュボードでオーディエンスを編集](retention-messaging-audiences)してください。
+オーディエンスターゲティングがアプリで有効になっている場合、デフォルトメッセージがなくても、同じサブスクリプションに対して `promo` または `realtime` タイプのメッセージを複数割り当てることができます。
 
-プロダクトID、プロモオファー、プランの切り替えをファイルから見つけるには、[提案コマンド](#find-products-and-offers)を使用してください。メッセージを作成するには、その内容をJSONファイルに記述します。
+Adaptyはメッセージを有効な状態で作成します。本番環境では、Appleの承認後すぐに対象のサブスクライバーにメッセージが表示されます。先にテストを行う場合は、サンドボックスで作成してください。
+
+[`products suggest --json`](#find-products-and-offers) で対象のサブスクリプションを見つけ、その `store_id` をJSONファイルの `products[].store_id` にコピーします。プロモーションの場合は、各プロダクトのオファーまたはプランも確認してください。
+
+この例ではデフォルトのメッセージを作成しており、オーディエンスは不要です。同じコンテンツをオーディエンスに送信するには、`type` を `realtime` に設定し、送信前に[誰にメッセージを表示するかを選択](#select-who-sees-the-message)してください。オーディエンスターゲティングが有効になっており、`promo` または `realtime` に対して `--show-to` を省略した場合、Adapty は **Everyone** オーディエンスを追加します。
 
 ```json title="message.json"
 {
@@ -249,38 +273,81 @@ App Store のサブスクリプションごとに、各環境でデフォルト�
 }
 ```
 
-Then run:
+`com.example.annual` をサブスクリプションの `store_id` に置き換えてください。`message.json` 内のパスに2つの [PNG アイコン](#image-requirements) を、`header.png` にヘッダー画像を用意してください。サンドボックスでデフォルトメッセージを送信するには、次のコマンドを実行します。
 
 ```bash
 adapty retention-messaging messages create --app <app-id> --mode sandbox \
   --file message.json --image header.png
 ```
 
-The file takes these keys:
+このファイルには以下のキーを指定します。
 
-- **`name`, `type`, `title`, `body`**: 必須項目です。`title`と`body`は`en-US`で記述してください。`title`は最大66文字、`body`は最大144文字まで使用できます。
-- **`type`**: メッセージの種類で、`default`または`promo`を指定します。後から変更することはできません。
-- **`alt_text`**: スクリーンリーダー向けの画像説明文で、最大150文字まで使用できます。
-- **`header_position`**: 画像付きのデフォルトメッセージにおける`title`の表示位置です。`above_image`は画像の上に、`above_body`は画像の下・本文の上に`title`を表示します。後から変更することはできません。
-- **`products`**: メッセージが対象とするApp Storeのサブスクリプションで、`store_id`にApp Storeのプロダクト IDを指定して識別します。デフォルトメッセージには`association`は不要です。プロモメッセージには少なくとも1つのプロダクトが必要で、各プロダクトには`association`でインセンティブを指定する必要があります（`{"type": "promo_offer", "store_id": "<offer-id>"}`または`{"type": "plan_switch", "store_id": "<product-id>"}`）。1つのプロモメッセージ内のすべてのプロダクトは同じインセンティブタイプを使用します（すべて`promo_offer`またはすべて`plan_switch`）。
-- **`bullet_points`**: デフォルトメッセージのみで使用でき、最大5件まで指定できます。各項目には`text`（1〜66文字）、オプションの`alt_text`、そして`image_path`（JSONファイルのフォルダを基準とした相対パスでPNGアイコンを指定）が含まれます。CLIでは`image_index`は使用できません。
-- **`localizations`**: 各翻訳につき1エントリを指定します。`locale`、`title`、`body`、およびメッセージの各箇条書きに対応した`bullet_points`のテキスト（同じ順番で）が含まれます。`locale`には`en-US`以外のApp Store Connectの[ロケールコード](#locale-codes)を使用してください。
+- **`name`, `type`, `title`, `body`**: 必須項目です。`title`と`body`は`en-US`で記述してください。タイトルは最大66文字、ボディは最大144文字です。
+- **`type`**: メッセージの種類で、`default`、`promo`、`realtime`のいずれかを指定します。後から変更はできません。
+- **`alt_text`**: スクリーンリーダー向けの画像説明文で、最大150文字です。
+- **`header_position`**: 画像を含める場合の`default`または`realtime`におけるタイトルの位置です。`above_image`はタイトルを画像の上に表示し、`above_body`は画像の下、ボディの上に表示します。後から`header_position`を変更することはできません。
+- **`products`**: メッセージが対象とするApp Storeのサブスクリプションで、`store_id`にApp StoreのプロダクトIDで指定します。`default`および`realtime`では`association`を省略してください。プロモメッセージには最低1つのプロダクトが必要で、各プロダクトには`association`でインセンティブを指定する必要があります：`{"type": "promo_offer", "store_id": "<offer-id>"}` または `{"type": "plan_switch", "store_id": "<product-id>"}`。プロモ内のすべてのプロダクトで`association.type`を同じ値に設定してください。
+- **`bullet_points`**: `default`または`realtime`で最大5つまで設定できます。各項目には`text`（1〜66文字）、オプションの`alt_text`、およびJSONファイルが置かれたフォルダからの相対パスでPNGアイコンへのパスを指定する`image_path`が含まれます。CLIは`image_index`を受け付けません。
+- **`localizations`**: 各翻訳のエントリで、`locale`、`title`、`body`、およびメッセージの各箇条書きに対応する`bullet_points`のテキストを同じ順番で含めます。`locale`には`en-US`以外のApp Store Connectの[ロケールコード](#locale-codes)を指定してください。
 
-`--image` はデフォルトメッセージの画像を追加します。プロモーションメッセージには画像もバレットポイントもありません。
+`default` または `realtime` タイプのメッセージに画像を追加するには、PNG ファイルのパスとともに `--image` を渡します。プロモメッセージには画像もバレットポイントもありません。
 
-CLI は各画像を検証してから[承認を求めます](#confirmation-in-scripts-and-agents)。承認すると、Adapty はテキストと画像を Apple のレビューに送信します。CLI は新しいメッセージを `in_review` として表示します。
+CLI は[承認を求める](#confirmation-in-scripts-and-agents)前に各画像を検証します。承認すると、Adapty はテキストと画像を Apple に送信します。`messages get <message-id> --json` では、最初の英語（米国）バージョンが承認待ちの間、`data.state` に `in_review` が表示されます。`data.status` が `send_failed` または `source_rejected` の場合は、[該当するコンテンツを修正](#fix-a-failed-send-or-a-rejection)してください。
 
-CLI がネットワークエラーまたはサーバーエラーを報告した場合は、[再試行する前に新しいメッセージを確認してください](#if-a-create-or-a-change-gets-no-answer)。
+CLIがネットワークエラーまたはサーバーエラーを報告した場合は、[新しいメッセージを確認してください](#if-a-create-or-a-change-gets-no-answer)。結果が不明な状態でコマンドを繰り返し実行しないでください。
+
+### メッセージの表示対象を選択する \{#select-who-sees-the-message\}
+
+[オーディエンスターゲティングが有効になっている場合](#before-you-start)、`promo` または `realtime` タイプのメッセージに対して `messages create` に `--show-to` を渡すことができます。JSONファイルからは `show_to` を除外してください。
+
+| オプション | オーディエンスリストへの影響 | `--list-version` が必要 |
+|---|---|---|
+| `--show-to some` | Adapty はオーディエンスを先頭に配置します。[サブスクライバーを選択する](#manage-audiences)には、`--segment` または `--template` を少なくとも1つ指定してください。 | はい |
+| `--show-to everyone` | Adapty は **Everyone** オーディエンスを末尾に追加します。該当するサブスクライバーとプロダクトに対してメッセージを表示できる、より優先度の高いオーディエンスがない場合に、サブスクライバーはメッセージを見ることができます。 | はい |
+| `--show-to nobody` | Adapty はオーディエンスなしでメッセージを作成します。後でオーディエンスを割り当てることができます。 | いいえ |
+| `--show-to` を省略 | Adapty は自動的に **Everyone** オーディエンスを末尾に追加します。 | いいえ |
+
+`some` と `everyone` の場合、同じアプリと環境の [`audiences list --json`](#read-the-list-and-its-version) から `data.version` をコピーして `--list-version` に指定してください。どちらのオプションも[30件のオーディエンス上限](#create-an-audience)にカウントされます。自動オーディエンスはカウントされません。
+
+この例では `type` を `realtime` に設定し、画像と箇条書きを省略しています。`free_trial` テンプレートは無料トライアル中のサブスクライバーを対象とします。例を `trial.json` として保存します。`com.example.annual` は [`products suggest --mode sandbox --type realtime --json`](#find-products-and-offers) で確認したサブスクリプションの `store_id` に置き換えてください。
+
+```json title="trial.json"
+{
+  "name": "Trial reminder",
+  "type": "realtime",
+  "title": "Have you tried offline mode?",
+  "body": "Download a playlist and listen without an internet connection.",
+  "products": [
+    { "store_id": "com.example.annual" }
+  ]
+}
+```
+
+新しいオーディエンスは、他のすべてのサンドボックスオーディエンスより優先されます。メッセージを送信する前に、`3` を同じアプリの[サンドボックスオーディエンスリスト](#read-the-list-and-its-version)の `data.version` に置き換えてください。
+
+```bash
+adapty retention-messaging messages create --app <app-id> --mode sandbox \
+  --file trial.json --show-to some --template free_trial --list-version 3
+```
+
+割り当てを確認するには、ターミナル出力から **Message ID**（`--json` 使用時は `data.message_id`）をコピーしてください。同じアプリに対して `audiences list --mode sandbox --json` を実行します。
+
+1. `data.audiences[0]`の`serves.message_id`が新しいメッセージIDと一致していることを確認します。この例では、`segment_ids`に1つのIDが含まれているはずです。そのセグメントIDをコピーしてください。
+2. そのIDを使って`adapty segments get <segment-id> --app <app-id> --json`を実行します。`filters`の中で、`field_name`が`subscription_state`、`value_list`が`["active_trial"]`に設定されているエントリを探します。
+
+`everyone`の場合は、最後のオーディエンスの`serves.message_id`に新しいメッセージIDが含まれていることを確認します。その`segment_ids`配列は空である必要があります。`nobody`の場合は、どのオーディエンスにも新しいメッセージIDが含まれていないはずです。
+
+デフォルトのメッセージの場合、`--show-to` は省略します。オーディエンスターゲティングが有効な場合、デフォルトとして明示的に指定できる唯一の選択肢は `nobody` です。[どのオーディエンスにも一致しない場合](retention-messaging-audiences#how-adapty-selects-a-message)、Adapty は引き続きデフォルトを返すことがあります。
 
 ### ロケールコード \{#locale-codes\}
 
-`localizations` の各翻訳には、App Store Connect のロケールコードを使用する必要があります。大文字・小文字の区別に注意してください（例：`zh-hans` ではなく `zh-Hans`）。コードの完全なリストは、Apple ドキュメントの [Managing metadata in your app by using locale shortcodes](https://developer.apple.com/documentation/appstoreconnectapi/managing-metadata-in-your-app-by-using-locale-shortcodes) を参照してください。
+`localizations` 内の各翻訳について、[Apple の App Store Connect ロケールコード一覧](https://developer.apple.com/documentation/appstoreconnectapi/managing-metadata-in-your-app-by-using-locale-shortcodes)からコードをコピーして `locale` に入力してください。大文字・小文字は Apple の表記に合わせてください（例：`zh-Hans`）。
 
 - **言語**: ほとんどの言語は言語コードのみを使用します。例: `ru`、`ja`、`it`、`ko`、`pl`、`sv`。
 - **言語と地域**: App Store Connect にそのコードが記載されている場合のみ、地域を含めます。例: `de-DE`、`pt-BR`、`en-GB`。
 - **言語とスクリプト**: App Store Connect にそのコードが記載されている場合のみ、スクリプトを含めます。例: `zh-Hans`、`zh-Hant`。
 
-`en-US` がソースロケールです。メッセージの `title`、`body`、および箇条書きの `text` にテキストが含まれるため、`localizations` に `en-US` を含めることはできません。`en-GB`、`en-AU`、`en-CA` のそれぞれについては、Apple が翻訳を承認するまで、Adapty は `en-US` のバージョンを Apple に送信します。これらのロケールのいずれかに個別のテキストを使用するには、`localizations` にそのロケールコードのエントリを追加してください。
+`en-US` はソースロケールです。メッセージ本文、タイトル、箇条書きは英語（米国）で記述してください。`en-US` は `localizations` から除外します。リアルタイムリクエストに対して、サブスクライバーのロケールに承認済みの翻訳がない場合、Adapty は英語（米国）バージョンを返します。別の英語ロケール用のテキストを提供するには、`localizations` に `en-GB`、`en-AU`、`en-CA` を追加してください。
 
 Adapty は、[サポートされていないロケールコード](#correct-an-unsupported-locale-code)を含む作成または更新リクエストを拒否します。
 
@@ -295,15 +362,25 @@ CLIは画像をAdaptyにアップロードする前に各ファイルを検証�
 
 ## メッセージを変更する \{#change-a-message\}
 
-非アクティブなメッセージは、編集後も非アクティブのままです。再度使用するには、[メッセージをアクティブ化する](#activate-or-deactivate-a-message)を参照してください。
+ライブの A/B テストにメッセージが含まれている場合、そのメッセージの編集、ステータスの変更、[送信失敗や却下の修正](#fix-a-failed-send-or-a-rejection)はできません。`messages get --json` の `data.ab_tests[].status` で `live` を確認してください。ドラフト状態では、メッセージはロックされません。
 
-`messages update` は省略したフィールドをそのまま保持します。たとえば、タイトルのみを変更するには、次のコマンドを実行します：
+プロモのインセンティブへの変更は即時反映されます。テキストも同時に編集した場合、Apple が新しいテキストをレビューしている間、サブスクライバーには以前の承認済みテキストと新しいオファーが表示される可能性があります。オーディエンスターゲティングを使用しているアプリで両方を同時に変更するには、`--show-to nobody` を指定して[別のプロモを作成し](#select-who-sees-the-message)、Apple が新しいテキストを承認したら[各対象オーディエンスに新しいプロモを割り当てて](#change-who-sees-a-message)ください。
+
+メッセージを表示する対象を変更するには、[オーディエンスの割り当てを編集して](#change-who-sees-a-message)ください。`messages update` コマンドは省略したフィールドを保持します。
+
+名前、プロダクト、またはリンクされたインセンティブは、Appleの審査なしに変更できます。テキストや画像を変更した場合、Adaptyは影響を受けるバージョンをAppleに送信します。Appleが変更を承認するまで、Adaptyは有効なメッセージの最後に承認されたバージョンを返すことができます。非アクティブなメッセージは、[アクティブ化する](#activate-or-deactivate-a-message)まで非アクティブのままです。
+
+更新を承認すると、CLIは現在のメッセージを読み込み、変更を適用してから、完全なメッセージをAdaptyに送信します。その2つのリクエストの間にダッシュボードでメッセージが編集された場合、CLIがその編集内容を上書きしてしまう可能性があります。
+
+例えば、タイトルのみを変更するには、次のコマンドを実行します。
 
 ```bash
 adapty retention-messaging messages update <message-id> --app <app-id> --title "Wait, there's more"
 ```
 
-名前、タイトル、本文、代替テキスト、または画像を変更するには、`--name`、`--title`、`--body`、`--alt-text`、`--image`、または `--remove-image` を使用します。ロケール、箇条書き、またはプロダクトを変更するには、`--file` にJSONファイルを渡します。ファイルには `name`、`title`、`body`、`alt_text`、および `remove_image` も含めることができます。CLIは認識されないキーを拒否します。以下の例では、[メッセージを作成する](#create-a-message) で作成したメッセージを更新します。
+名前、タイトル、本文、alt テキスト、画像を変更するには、`--name`、`--title`、`--body`、`--alt-text`、`--image`、または `--remove-image` を渡します。ロケール、箇条書き、またはプロダクトを変更するには、`--file` に JSON ファイルを渡します。ファイルには `name`、`title`、`body`、`alt_text`、`remove_image` も含めることができます。CLI は認識できないキーを拒否します。
+
+この例では、[2つの箇条書きを含むメッセージ](#create-a-message)を更新します。新しいアイコンを `changes.json` からの相対パスで `icons/backup.png` として保存してください。`messages get <message-id> --json` で `data.bullet_points` を確認します。`<bullet-id>` を最初のエントリの `bullet_id` に、`<other-bullet-id>` を2番目のエントリの `bullet_id` に置き換えてください。この更新により、すべてのロケールで2番目の箇条書きが置き換えられます。
 
 ```json title="changes.json"
 {
@@ -322,92 +399,311 @@ adapty retention-messaging messages update <message-id> --app <app-id> --title "
 }
 ```
 
-- **ロケール**: 翻訳を編集するには、`locale` にそのコードを指定し、変更するフィールドを記述します。`bullet_texts` では、翻訳する各箇条書きの `bullet_id` を使用します。ロケールを追加するには、`title`、`body`、および各箇条書きの翻訳を含めます。Adapty が受け付けるコードについては、[ロケールコード](#locale-codes) を参照してください。
-- **箇条書き**: 箇条書きを編集するには、`messages get` から取得した `bullet_id` を使用し、置き換えるアイコンとして `text`、`alt_text`、または `image_path` を指定します。箇条書きを追加するには、`bullet_id` を省略します。`image_path` にアイコンのパスを、`text` にソーステキスト（`en-US`）を、追加の各ロケールへの翻訳を `texts` に含めます。
-- **プロダクト**: プロダクトを追加または更新するには、`store_id` に App Store のプロダクト ID を指定します。プロモメッセージにプロダクトを追加するか、そのインセンティブを変更する場合は、`association` にオファーまたはプランを含めます。そのプロダクトのインセンティブの提供を停止するには、`remove_products` を使用してメッセージからプロダクトを削除します。
-- **削除**: 削除用フィールドを使用します: `remove_localizations`（ロケールコード）、`remove_bullet_points`（箇条書き ID）、`remove_products`（App Store プロダクト ID）、および `remove_image: true` または `--remove-image`。削除した箇条書きはすべてのロケールから消えます。
+```bash
+adapty retention-messaging messages update <message-id> --app <app-id> --file changes.json
+```
 
-異なるメッセージタイプ、タイトルの位置（`header_position`）、またはプロモーションインセンティブタイプ（`promo_offer` または `plan_switch`）を使用するには、新しいメッセージを作成してください。
+- **ロケール**: 翻訳を編集するには、`locale` にコードを指定し、変更するフィールドを設定します。`bullet_texts` では、各キーを `data.bullet_points` の対応する `bullet_id` に設定します。ロケールを追加するには、`title`、`body`、および各バレットポイントの翻訳を含めます。Adapty が受け入れるコードについては、[ロケールコード](#locale-codes)を参照してください。
+- **バレットポイント**: バレットポイントを編集するには、`messages get --json` の `data.bullet_points` から `bullet_id` をコピーし、新しい `text` または `alt_text` を指定します。アイコンを変更するには `image_path` を指定します。バレットポイントを追加するには、`bullet_id` を省略します。`image_path` にアイコンパス、`text` にソーステキスト（`en-US`）、追加の各ロケールの翻訳を `texts` に含めます。
+- **プロダクト**: プロダクトを追加または更新するには、App Store のプロダクト ID を `store_id` に指定します。プロモメッセージにプロダクトを追加したり、インセンティブを変更したりする場合は、`association` にオファーまたはプランを含めます。プロモには少なくとも1つのプロダクトが必要です。唯一のプロダクトに対してオファーを停止するには、[プロモを無効化](#activate-or-deactivate-a-message)してください。プロモが他のプロダクトをカバーしている場合は、`remove_products` でプロダクトを削除します。
+- **削除**: 削除の際は、対応するフィールドを指定します。オプションは `remove_localizations`（ロケールコード）、`remove_bullet_points`（バレット ID）、`remove_products`（App Store プロダクト ID）、および `remove_image: true` または `--remove-image` です。削除されたバレットポイントはすべてのロケールから消去されます。
 
-CLIは、メッセージをAdaptyに送信する前に更新内容を検証します。競合する変更、空の更新、および不明なIDは検証エラーを引き起こす可能性があります。CLIはコード2で終了し、無効な入力を識別します。
+異なるメッセージタイプ、タイトルの位置（`header_position`）、またはプロモーション特典タイプ（`promo_offer` または `plan_switch`）が必要な場合は、新しいメッセージを作成してください。
 
-更新を承認すると、CLIはAdaptyから現在のメッセージを読み取り、そのコピーに変更を適用します。その後、CLIは完全なメッセージをAdaptyに送信します。2回のリクエストの間にダッシュボードでメッセージが編集された場合、CLIがその変更を上書きする可能性があります。
+CLIはAdaptyにメッセージを送信する前に更新内容を検証します。競合する変更、空の更新、および不明なIDは検証エラーを引き起こす可能性があります。CLIはコード2で終了し、無効な入力を特定します。
 
-名前、プロダクト、またはリンクされたインセンティブは、Appleの再審査なしに変更できます。テキストや画像を変更した場合、Adaptyは該当する言語バージョンをAppleに送信します。Appleが審査中でも、Adaptyは有効なメッセージの最後に承認されたバージョンをAppleに返すことができます。
+更新を確認するには、`messages get <message-id> --json` を実行してください。変更したフィールドを `data` の値と比較します。以前に無効だったメッセージの場合、`data.enabled` は引き続き `false` になっているはずです。
 
-## メッセージの有効化または無効化 \{#activate-or-deactivate-a-message\}
+## メッセージの有効化と無効化 \{#activate-or-deactivate-a-message\}
+
+[ライブ A/B テスト](retention-messaging-ab-tests#what-a-live-test-locks)にメッセージが含まれている場合、有効化・無効化はできません。オーディエンスのターゲティングがオフの場合、有効なプロモが依存しているデフォルトを無効化することはできません。先にプロモを無効化してください。プロモが複数のプロダクトをカバーしている場合は、プロモから[共有プロダクトを削除する](#change-a-message)こともできます。
+
+レビュー中であっても Apple へのメッセージ送信を停止するには、`messages set-status` に `--action deactivate` を渡します。Adapty は以前の結果を保持します。メッセージを削除することはできません。
 
 ```bash
 adapty retention-messaging messages set-status <message-id> --app <app-id> --action deactivate
 ```
 
-- **`activate`**: メッセージを有効にします。Apple がすでに英語（U.S.）バージョンを承認済みの場合、Adapty はすぐにメッセージを `live` に設定できます。ライブメッセージは、リクエスト内のサブスクリプションの条件を満たす必要があります。[Adapty が Apple 向けにメッセージを選択する方法](retention-messaging-audiences#how-adapty-selects-a-message)を参照してください。
-- **`deactivate`**: Adapty が Apple にメッセージを返すのを停止します。Apple がレビュー中でもメッセージを無効化できます。無効化前の結果は Adapty に保持されます。
+`deactivate` を `activate` に置き換える前に、`messages get <message-id> --json` を実行してください。Apple が英語（米国）版を承認済みの場合、メッセージはすぐに公開できます。
 
-同じステータスアクションを繰り返しても、メッセージは現在の状態のままです。CLIにはメッセージを削除するコマンドはありません。
+- **Default**: 同じ環境内で同じプロダクトをカバーする別のデフォルトメッセージがすでに有効な場合は、先にそのメッセージを無効化してください。新しいメッセージが公開されると、同じプロダクトとロケールに対して[Apple の API で設定したデフォルトメッセージを上書きします](retention-messaging#app-store-connect-retention-messages)。
+- **Promo**: オーディエンスターゲティングが有効な場合は、`data.audiences` を確認してください。空の配列でプロモーションを再有効化すると、Adapty は最後に **Everyone** オーディエンスを追加します。これは `--show-to nobody` でプロモーションを作成した場合にも適用されます。プロモーションを特定のセグメントに限定したい場合は、先に[その無効なプロモーションをセグメントのオーディエンスに割り当て](#manage-audiences)てください。
+- **Realtime text**: 有効化してもオーディエンスは作成されません。割り当てられていないメッセージも、テストバリアントとして使用できます。
 
-同じ環境内で2つのデフォルトメッセージが同じプロダクトを共有している場合は、もう一方をアクティブにする前に、有効になっているデフォルトを無効化してください。
+Adapty は一時停止中のオーディエンスを含む既存の割り当てを保持します。ロック解除されたメッセージに対してステータスアクションを繰り返しても、メッセージは要求された状態のままになります。`messages get --json` では、有効化後は `data.enabled` が `true`、無効化後は `false` になります。[オーディエンスの優先順位](retention-messaging-audiences#how-adapty-selects-a-message)によって、Adapty が Apple に送信する対象メッセージが決まります。
 
-## 送信失敗または却下を修正する \{#fix-a-failed-send-or-a-rejection\}
+## 送信失敗または却下の修正 \{#fix-a-failed-send-or-a-rejection\}
 
-言語または画像の送信失敗や却下があるメッセージを一覧表示するには、次のコマンドを実行します：
+アップロード失敗、コンテンツの却下、またはデフォルトプロダクトの割り当て失敗があるメッセージを見つけるには、次のコマンドを実行してください。
 
 ```bash
 adapty retention-messaging messages list --app <app-id> --mode production --status needs_action
 ```
 
-`needs_action` は、準備完了および非アクティブなメッセージも返します。有効なメッセージのみを表示するには `--active` を、無効なメッセージのみを表示するには `--inactive` を追加してください。
+`needs_action` は、準備完了および非アクティブなメッセージも返します。有効なメッセージのみを取得するには `--active` を、無効なメッセージのみを取得するには `--inactive` を追加してください。
 
-メッセージを修正する前に、`messages get` で内容を確認してください。その後、実行するアクションを選択します：
+Before you change the message, run `messages get <message-id> --app <app-id> --json`. A live test in `data.ab_tests` blocks retries, resubmissions, and discards. For English (U.S.), read `data.status`. For pending edits, look for `change_status` in `data.source`, `data.localizations`, `data.image`, and each bullet point's `image`. Before you retry or resubmit an image or icon, copy its `image_id`.
+
+`data.send_failed_reason` が `apple_limit` の場合、アプリが Apple のメッセージまたは画像の上限に達しています。上限を下回るまでリトライしても効果はありません。ロケールに `blocked_by_image` が表示されている場合は、先に画像またはアイコンを修正してください。
+
+デフォルトメッセージの場合、プロダクトの割り当てに失敗しても `data.status` が `ready` と表示されることがあります。`data.pending_changes.send_failed` が正の値で、テキストや画像に `send_failed` が表示されていない場合は、`messages retry <message-id>` を実行して割り当てを再試行してください。
+
+破棄操作は元に戻せません。
 
 | 問題 | コマンド | 結果 |
 |---|---|---|
-| 送信失敗（`send_failed`）が発生した | `messages retry <message-id>` | 失敗したテキスト、画像、デフォルトメッセージのプロダクト割り当てを再送信します。内容は変わりません。`send_failed_reason` が `apple_limit` の場合、Apple に処理の余裕ができるまで再度失敗することがあります。 |
-| Apple がテキストまたは画像を拒否したが、内容は正しい | `messages resubmit <message-id>` | 拒否されたすべてのテキストと画像、および拒否された画像を待っているテキストを再送信します。Apple が同じ内容を再度拒否する場合があります。 |
-| Apple がテキストまたは画像を拒否し、内容を修正する必要がある | `messages update <message-id>` | 修正した内容を送信します。[メッセージの変更](#change-a-message)を参照してください。 |
-| 特定言語のライブテキストをそのまま保持する | `messages discard-locale <message-id> <locale>` | その言語の保留中の編集を破棄します。ライブバージョンのない言語はメッセージから削除されます。ライブバージョンがない場合、`en-US` を破棄することはできません。 |
-| ライブ画像をそのまま保持する | `messages discard-images <message-id>` | すべての言語のライブヘッダー画像とbulletアイコンを復元します。テキストの編集内容は保持されます。 |
+| 送信失敗（`send_failed`）が発生した | `messages retry <message-id>` | Adapty は、内容を変更せずに失敗したテキスト、画像、またはデフォルトのプロダクト割り当てを再試行します。 |
+| Apple に却下されたコンテンツをそのまま再申請したい | `messages resubmit <message-id>` | Adapty は、却下された画像を待機しているテキストを含む、却下されたすべてのテキストと画像を再申請します。Apple が同じコンテンツを再度却下する場合があります。 |
+| Apple に却下されたコンテンツを修正して再申請したい | `messages update <message-id>` と [修正済みフィールド](#change-a-message) | Adapty は修正済みのコンテンツを Apple に申請します。 |
+| ロケールのテキスト編集を破棄したい | `messages discard-locale <message-id> <locale>` | ライブ中のタイトル、本文、既存の箇条書きのテキストを復元します。ライブバージョンのない翻訳は削除されます。ライブバージョンがない場合、`en-US` は破棄できません。 |
+| すべてのロケールにわたる画像編集を破棄したい | `messages discard-images <message-id>` | 承認済みのヘッダー画像、既存の箇条書きアイコン、およびその代替テキストを復元します。テキストの編集は保持されます。 |
 
-破棄は取り消せません。言語が拒否された画像（`blocked_by_image`）を待っている場合は、テキストではなく画像を修正してください。
+いずれかの破棄操作でも、新しい箇条書き項目やそのアイコンは削除されません。Apple が新しいアイコンを却下した場合は、[アイコンを差し替えるか、箇条書き項目を削除してください](#change-a-message)。
 
-アクションは非アクティブなメッセージを非アクティブのままにします。メッセージに修正すべき点がない場合、アクションは何も変更せずエラーも返しません。結果を確認するには、`messages get` でメッセージを再度読み取り、ステータスを比較してください。次のアクションを実行する前に、メッセージを再度読み取ってください。
+別の修正を試みる前に、もう一度 `messages get <message-id> --json` を実行してください。
 
-オーディエンスが設定されたアプリでは、プロモを再アクティブ化した際に、Adaptyはオーディエンスの割り当てを維持します。プロモにオーディエンスが割り当てられていない場合、Adaptyは**Fallback**行の前のリスト下部に**Everyone**オーディエンスを作成します。一時停止中のオーディエンスも割り当てとしてカウントされます。
+- テキスト、画像、アイコンについて、`change_status` はAdaptyがコンテンツの送信準備をしている間は `sending`、Appleが審査中は `in_review` を表示します。初回送信時は、Appleがコンテンツを受け取る前に `data.status` が `awaiting_review` を示すことがあります。
+- テキストについては、返却されたタイトル、本文、箇条書きを送信したテキストと比較してください。`served_as` が `latest` であれば最新のテキストが利用可能です。`previous` であれば、Adaptyはまだ古い承認済みテキストを使用しています。
+- アップロードに失敗した場合、`messages retry` は元の `image_id` を保持します。画像またはアイコンが却下された場合、`messages resubmit` は同じファイルに対して新しい `image_id` を作成します。ライブバージョンに画像やアイコンが含まれると、その `change_status` は `null` になります。
+- 破棄後は、返却されたコンテンツと最後に承認されたバージョンを比較してください。
+- デフォルトプロダクトの割り当てを再試行した後、`data.pending_changes.send_failed` に `0` があるか確認してください。カウントが正のままで、レスポンスに理由が示されていない場合は、アプリIDとメッセージIDを添えてAdaptyサポートにお問い合わせください。
+
+修正が不要な場合、コマンドはメッセージを変更せずに成功することがあります。非アクティブなメッセージは非アクティブなままです。
 
 ## プロダクトとオファーを探す \{#find-products-and-offers\}
 
-メッセージに追加できるプロダクトを確認するには、次のコマンドを実行します：
+メッセージに追加できるプロダクトを探すには、次のコマンドを実行します。
 
 ```bash
-adapty retention-messaging products suggest --app <app-id> --mode production --type default
+adapty retention-messaging products suggest --app <app-id> --mode production --type default --json
 ```
 
-このコマンドは App Store のサブスクリプション一覧を表示します。`--type default` を指定すると、CLI はこの環境ですでにデフォルトが有効になっているプロダクトの `disabled_reason` に `used` を返します。編集したいデフォルトにすでに割り当てられているプロダクトも含めるには、`--message-id` にメッセージ ID を渡してください。
+このコマンドは App Store のサブスクリプション一覧を返します。`--type default` を指定すると、CLI は `disabled_reason` フィールドに `used` を返します。これは、該当環境でデフォルトメッセージがすでに有効になっているプロダクトを示します。そのメッセージを編集する場合は、`--message-id` にメッセージの ID を渡してください。Adapty は `disabled_reason` を設定する際、そのメッセージ自身のアサインメントを無視します。
 
-アプリでオーディエンスを使用している場合、`--type promo` は、すでにプロモーションが適用されているサブスクリプションやデフォルトが設定されていないサブスクリプションも含めて、対象となるサブスクリプションをすべて返します。Adapty がオーディエンスリストを作成する前に、プロダクトを使用できない理由として次の2つが返される場合があります。
+`--type realtime` の場合、各プロダクトの `disabled_reason` は `null` です。オーディエンスターゲティングが有効な場合、`--type promo` でも同フィールドは `null` を返します。1つのプロダクトに、デフォルトメッセージなしで複数のプロモを設定できます。
 
-- **`used`**: 別の有効なプロモーションがすでにこのプロダクトをカバーしています。
+オーディエンスターゲティングが無効な場合、`--type promo` の `disabled_reason` には以下の値が返される場合があります。
+
+- **`used`**: このプロダクトをカバーする別の有効なプロモがすでに存在します。
 - **`no_default_message`**: このプロダクトに対してデフォルトメッセージを作成または有効化する必要があります。
 
-オーディエンスがアプリで利用可能になると、次回メッセージを作成またはアクティブ化する際に、Adapty がリストを作成します。Adapty は、プランの切り替えを含むプロモーションごとに **Everyone** オーディエンスを追加します。リストが表示された後に使用できるプロダクトを確認するには、再度 `products suggest` を実行してください。
+オーディエンスターゲティングが利用可能になると、次のメッセージの作成またはアクティベーション時に、プランの切り替えを含む[既存のプロモーションへの自動オーディエンスの追加](#read-the-list-and-its-version)が可能になります。
 
-プロモーションメッセージは、各プロダクトに 1 つのインセンティブを紐付けます。プロダクトのインセンティブを確認するには、`products suggest` で取得したプロダクトの `id` を渡してください。プロダクトのプロモーションオファーを一覧表示するには、次のコマンドを実行します：
+プロモーションの場合、`products suggest --json` で取得した Adapty プロダクトの `id` を、`promo-offers suggest` または `plan-switches suggest` の `<product-id>` として渡します。`store_id` に含まれる App Store のプロダクト ID はメッセージ JSON に記載します。プロモーションオファーを配信するには、Adapty に[プロモーションオファーキー](retention-messaging-setup#before-you-begin)が必要です。オファーの一覧を表示するには、次のコマンドを実行します。
 
 ```bash
 adapty retention-messaging promo-offers suggest <product-id> --app <app-id>
 ```
 
-サブスクライバーが切り替え可能なプランを一覧表示するには、次のコマンドを実行します：
+プランの切り替えには、まず [App Store Connect APIキー](app-store-connect-api-key) を追加してください。サブスクライバーが切り替え可能なプランの一覧を表示するには、次のコマンドを実行します。
 
 ```bash
 adapty retention-messaging plan-switches suggest <product-id> --app <app-id>
 ```
 
-`plan-switches suggest` を使用するには、アプリ設定に [App Store Connect APIキー](app-store-connect-api-key) が必要です。オファーまたはプランの `store_id` をプロダクトの `association` に設定してください。
+選択したオファーまたはプランの `store_id` を、対応するサブスクリプションの `association.store_id` にコピーしてください。
 
-## スクリプトとエージェントでの確認 \{#confirmation-in-scripts-and-agents\}
+## オーディエンスの管理 \{#manage-audiences\}
 
-これらのコマンドは、Appleがメッセージをリクエストする場所や、Adaptyが返せるメッセージを変更します。同じ承認ルールが `sandbox` と `production` の両方に適用されます：
+[オーディエンス](retention-messaging-audiences)は、サブスクライバーと `promo` または `realtime` タイプのメッセージを紐付けます。各環境にはリストが1つあります。Adaptyはリストを優先度順に下から上へチェックし、サブスクライバーとプロダクトに合致する最初のメッセージを見つけます。
+
+### リストとそのバージョンを読み込む \{#read-the-list-and-its-version\}
+
+```bash
+adapty retention-messaging audiences list --app <app-id> --mode sandbox --json
+```
+
+`data.enabled` が `false` の場合、[オーディエンスターゲティングはオフ](#before-you-start)です。それ以外の場合、レスポンスには以下のフィールドが含まれます。
+
+| フィールド | 確認ポイント |
+|---|---|
+| `data.version` | この番号を次回のリスト変更時に `--list-version` へコピーしてください。 |
+| `data.audiences` | 各エントリには `audience_id`、`title`、`paused` フラグ、そして `serves.message_id` に割り当てられたメッセージ ID が含まれます。最初のエントリが最も優先度が高くなります。 |
+| 各オーディエンスの `segment_ids` | 空のリストは**全員**を意味します。それ以外の場合、購読者はこれらのセグメントのうち少なくとも1つに属している必要があります。 |
+| 各オーディエンスの `ab_test` | 下書きまたはライブのテストの場合、`status` で状態を確認できます。バリアントを確認するには、`ab_test_id` を [`ab-tests get`](#retention-messaging-ab-tests-get) に渡してください。オーディエンスに下書きまたはライブのテストがない場合、`ab_test` は `null` になります。 |
+| 各オーディエンスの `warnings` | [警告コード](#interpret-audience-warnings)の配列です。オーディエンスには複数の警告が存在する場合があります。 |
+| `data.messages` | 名前と `products` 内の App Store プロダクト ID でメッセージを検索してください。複数のメッセージが該当する場合は、各 `message_id` に対して `messages get <message-id> --json` を実行してタイトルと本文を比較してください。 |
+| `data.products` | サブスクリプションの `store_id` を確認してください。`default_message_id` が `null` の場合、そのプロダクトには有効なデフォルトメッセージがありません。それ以外の場合は、`data.messages` で同じ `message_id` を探してください。`live` が `true` の場合、オーディエンスが一致しないときに Adapty がそのメッセージを送信できます。 |
+
+バージョン `0` の空リストは、既存のプロモを購読者が閲覧できるかどうかを示しません。Adapty がリストを作成する前は、プロモのプロダクトを購読している購読者は引き続きそのプロモを閲覧できます。`--show-to nobody` で作成したプロモには、直接的な割り当てがありません。
+
+最初にメッセージまたはオーディエンスの作成・変更リクエストを送ると、Adapty が変更を拒否した場合でも、サンドボックスおよび本番環境のリストが作成されることがあります。各環境で、Adapty はすでに有効になっていた各プロモに対して **Everyone** オーディエンスを追加します。リクエスト後、両方の環境で `audiences list --json` を実行してください。以前に有効になっていた各プロモについて、`segment_ids` 配列が空になっていること、および `serves.message_id` にそのプロモの ID が含まれていることを確認してください。
+
+### オーディエンス警告を解釈する \{#interpret-audience-warnings\}
+
+`audiences list --json` で、`data.audiences` 内のオーディエンスを見つけ、その `warnings` 配列を確認します。[リーチ警告](retention-messaging-audiences#audience-states-and-warnings)は、より高い優先度を持つ **Everyone** オーディエンスとそのメッセージの両方がライブ状態の場合にのみプロダクトをカウントします。警告は A/B テストのバリアントを考慮しません。
+
+| 警告 | 意味 | 対処方法 |
+|---|---|---|
+| `skipped` | 割り当てられたメッセージが有効になっていません。 | オーディエンスの `serves.message_id` を使って `messages get <message-id> --json` を実行します。`data.status` が `awaiting_review` の場合は Apple の審査を待ちます。`send_failed` または `source_rejected` の場合は[送信失敗または拒否を修正](#fix-a-failed-send-or-a-rejection)してください。`data.enabled` が `false` でメッセージを表示したい場合は[メッセージを有効化](#activate-or-deactivate-a-message)してください。 |
+| `never_reached` | 優先度の高い **Everyone** オーディエンスが、割り当てられたメッセージのすべてのプロダクトをカバーしています。 | このオーディエンスに優先度を持たせるには、そのプロダクトをカバーしている **Everyone** オーディエンスより[上に移動](#reorder-or-delete-audiences)してください。 |
+| `partly_reached` | 優先度の高い **Everyone** オーディエンスが、割り当てられたメッセージの一部のプロダクトをカバーしています。 | `data.messages` で、割り当てられたメッセージの `products` 配列を比較します。共有プロダクトでこのオーディエンスを優先させるには、そのプロダクトをカバーしているすべての **Everyone** オーディエンスより[上に移動](#reorder-or-delete-audiences)してください。 |
+| `last_known_fields` | セグメントが、アプリが最後に報告してから変更された可能性のあるプロファイル値に依存しています。 | `segment_ids` の各 ID について `adapty segments get <segment-id> --app <app-id> --json` を実行します。`filters[].field_name` で `app_version`、`device`、`intent_index`、`os`、または `platform` を確認します。オーディエンスで有効なテストが実行中の場合は、テストが終了するまで待ちます。古い値に基づいてサブスクライバーをターゲティングしないようにするには、[セグメントを変更](#change-who-sees-a-message)してください。 |
+
+### オーディエンスの作成 \{#create-an-audience\}
+
+環境ごとに最大30件のオーディエンスを作成できます。自動的に設定される **Everyone** オーディエンスはカウントされません。メッセージが配信中の場合、新しいオーディエンスはすぐに反映されます。再開するまで新しいオーディエンスをメッセージ選択から除外するには、`--paused` を渡してください。他のオーディエンスは引き続きそのメッセージを表示できます。
+
+`audiences create` では、メッセージを表示できるユーザーを指定します。
+
+- **メッセージのプロダクトの全サブスクライバー**: `--everyone` を渡します。Adapty はオーディエンスを最後に配置します。
+- **特定のサブスクライバー**: 1つ以上の `--segment <segment-id>` または `--template` フラグを渡します。組み合わせることもできます。Adapty はオーディエンスを最初に配置します。いずれかのセグメントに属するサブスクライバーが対象となります。
+
+セグメント ID を確認するには、`adapty segments list --app <app-id>` を実行します。セグメントの `Title` の隣にある `ID` をコピーしてください。次のページ以降を表示するには、`--page` にページ番号を指定して追加します。
+
+フィルターを確認するには、`adapty segments get <segment-id> --app <app-id> --json` を実行してください。`filters[].field_name` のいずれかが[制限付きフィルター](retention-messaging-audiences#segments-for-audiences)に該当する場合は、別のセグメントを選択してください。Adapty は `subscription_product_id`、`subscription_expiration_date`、`subscription_expiration_date_relative`、`paid_access_level`、および `virtual_currency_balance__` で始まるフィールドを除外します。
+
+`--template` には `free_trial`、`paying`、または `new_users:DAYS`（`DAYS` は 1〜365）を指定します。たとえば、`--template new_users:7` は過去7日間にアプリをインストールしたユーザーを選択します。同じタイトルとフィルターを持つセグメントが見つかった場合、Adapty はそのセグメントを再利用します。見つからない場合は、新しいセグメントを作成します。
+
+この例では、無料トライアル中のサブスクライバーにサンドボックスメッセージを割り当てます。サンドボックスリストで、`data.messages` 内の `promo` または `realtime` タイプのメッセージを見つけてください。`<message-id>` をその `message_id` に、`3` を `data.version` に置き換えてください。
+
+```bash
+adapty retention-messaging audiences create --app <app-id> --mode sandbox \
+  --list-version 3 --title "Trial subscribers" --message <message-id> --template free_trial
+```
+
+レスポンスの `Audience created` の後にあるIDをコピーします（`--json` オプションを使用した場合は `audience_id`）。更新されたリストでは、新しいオーディエンスが先頭に表示されます。新しいオーディエンスを作成しても、既存の割り当ては置き換えられません。
+
+### メッセージを表示するオーディエンスの変更 \{#change-who-sees-a-message\}
+
+オーディエンスを変更するたびに、`--app`、`--mode`、および最新の `--list-version` を渡してください。次の変更を行う前に、返されたリストから **List version**（`--json` を使用した場合の `data.version`）をコピーしてください。テストの停止や、メッセージの作成・再有効化時のオーディエンスの追加も、バージョンを変更します。
+
+`audience_list_version_conflict` が返された場合、変更は拒否されています。`audiences list --json` を再度実行し、オーディエンス ID、メッセージの割り当て、および順序を意図した変更と比較してください。変更がまだ有効であれば、新しいバージョンでコマンドを更新し、再度承認してください。
+
+古いプロモは、`messages get` にオーディエンスがリストされていなくても、対象プロダクトを持つすべてのユーザーに届く可能性があります。プロモを無料トライアル中のサブスクライバーのみに制限するには、直接またはライブテストを通じてそのプロモを表示できるすべてのオーディエンスを確認してください。アクティブなオーディエンスへの変更は、サブスクライバーに即座に影響する可能性があります。
+
+1. プロモの環境で `audiences list --json` を実行します。`data.enabled` が `false` の場合、プロモをセグメントに限定することはできません。全員に対してプロモを停止するには、[プロモを無効化してください](#activate-or-deactivate-a-message)。`data.enabled` が `true` の場合のみ続行します。
+2. バージョン `0` でリストが空であり、かつプロモがアクティブな場合は、まず[プロモを無効化して](#activate-or-deactivate-a-message)ください。これにより[自動的に **Everyone** オーディエンスが作成される](#read-the-list-and-its-version)場合があります。コマンドが失敗した場合でも、両方の環境で `audiences list --json` を再実行してください。続行する前に、`messages get <message-id> --json` の `data.enabled` が `false` を示していることを確認してください。
+3. `messages get <message-id> --json` を実行します。`data.ab_tests` 内の各ライブテストについて、その `ab_test_id` を `ab-tests get <test-id> --json` に渡します。プロモのオーディエンスリストでテストの `data.audience_id` を見つけます。ライブテスト中は、[オーディエンスがターゲットとするセグメントを変更できません](retention-messaging-ab-tests#what-a-live-test-locks)。オーディエンスに他のサブスクライバーが含まれている場合は、`audiences update <audience-id> --pause` を実行してください。これにより全バリアントの配信が一時停止されます。テストはライブのまま維持されます。
+4. メッセージの `data.audiences` 内の各 `audience_id` について、オーディエンスリストで同じ ID を見つけます。オーディエンスに他のサブスクライバーが含まれており、かつライブテストがない場合は、`audiences update <audience-id> --template free_trial` を実行してセグメントを置き換えます。そのオーディエンスを通じた配信を停止する場合は、`--pause` を渡してください。変更のたびに新しいリストバージョンをコピーしてください。
+5. 一時停止していないトライアルオーディエンスで、プロモが割り当てメッセージまたはライブテストバリアントとして設定されていない場合は、[トライアルオーディエンスを作成して](#create-an-audience)ください。再度 `audiences list --json` を実行します。プロモを表示できる一時停止していない各オーディエンスについて、`segment_ids` 内のすべての ID の[フィルターを確認して](#select-who-sees-the-message)ください。空の配列は **Everyone** を意味します。
+6. ステップ 2 でプロモを無効化した場合は、[プロモを再有効化する](#activate-or-deactivate-a-message)前に、トライアルオーディエンスの `serves.message_id` でその `message_id` を見つけてください。直接割り当てがない場合、再有効化すると **Everyone** オーディエンスが追加されます。再有効化後、`audiences list --json` を再実行して割り当てを確認してください。
+
+`audiences update` コマンドはオーディエンスの優先度を維持します。
+
+- オーディエンスのセグメントを置き換えるには、保持したいすべての `--segment` と `--template` を指定してください。セグメントの制限をすべて削除するには、`--everyone` を渡してください。
+- 別のメッセージを割り当てるには、`--message <message-id>` を渡してください。既存の[下書きテスト](#run-an-ab-test-for-an-audience)はバリアント A として元のメッセージを維持します。
+- オーディエンスを一時停止または再開するには、`--pause` または `--resume` を渡してください。`audiences list --json` では、一時停止中のオーディエンスは `paused` が `true`、一時停止していないオーディエンスは `false` になります。一時停止していないオーディエンスには、引き続き有効なメッセージが必要です。
+
+### オーディエンスの並べ替えと削除 \{#reorder-or-delete-audiences\}
+
+優先順位を変更するには、`audiences list --json` を実行して `data.version` とすべての `audience_id`（一時停止中のオーディエンスを含む）をコピーします。`audiences order` では、`--list-version` にバージョンを渡し、`--audience` を ID ごとに繰り返して、優先度の高い順に指定します。この例では、オーディエンスが 2 つあり、リストバージョンが `4` であると仮定します。
+
+```bash
+adapty retention-messaging audiences order --app <app-id> --mode sandbox \
+  --list-version 4 --audience <first-audience-id> --audience <second-audience-id>
+```
+
+レスポンス内のオーディエンス ID は、`--audience` フラグと同じ順序で表示されます。`--json` を使用する場合、`data.audiences` 内の ID とコマンド内の ID を比較してください。
+
+オーディエンスにライブテストがある場合、そのオーディエンスは削除できません。オーディエンスを削除すると、そのドラフトテストも完全に削除されます。Adapty はメッセージと完了済みのテスト結果を保持します。オーディエンスを削除するには、現在のリストバージョンを指定して `audiences delete <audience-id>` を実行してください。更新されたリストにはその ID が含まれていないはずです。
+
+## オーディエンスに対してA/B テストを実行する \{#run-an-ab-test-for-an-audience\}
+
+リテンションメッセージは複数のオーディエンスに属することができます。`adapty retention-messaging ab-tests create` で[テストを作成する](#create-or-edit-a-draft)際に、`--audience` にオーディエンスIDを指定してください。Adaptyは該当するオーディエンス内のサブスクリプションのみをバリアント間で振り分けます。他のオーディエンスのメッセージ割り当ては変更されません。
+
+フローとペイウォールについては、[専用のA/B テストコマンド](developer-cli-ab-tests)をご覧ください。
+
+### 既存のテストを見つける \{#find-an-existing-test\}
+
+サンドボックス環境でテストを探すには、次のコマンドを実行します。本番環境の場合は `sandbox` を `production` に置き換えてください。
+
+```bash
+adapty retention-messaging ab-tests list --app <app-id> --mode sandbox --json
+```
+
+最新のテストが最初に表示されます。完了済みのテストのみを一覧表示するには、`--status completed` を追加します。`data` の中から、`audience_name`、`name`、`status` でテストを特定してください。以降のコマンドの `<test-id>` をそのテストの `ab_test_id` に置き換えます。各バリアントのメッセージとウェイトを確認するには、`ab-tests get <test-id> --json` を実行して `data.variants` を参照してください。
+
+### ドラフトの作成または編集 \{#create-or-edit-a-draft\}
+
+オーディエンスには、ドラフトまたはライブテストを同時に1つだけ持つことができます。[`audiences list --json`](#read-the-list-and-its-version) で `data.audiences` 内のオーディエンスを確認してください。`ab_test` が `null` でない場合は、`ab_test.ab_test_id` を `ab-tests get` に渡して既存のテストを確認してください。
+
+テストのために個別のオーディエンスを設定せずにメッセージを作成するには、メッセージ作成時に [`--show-to nobody`](#select-who-sees-the-message) を渡してください。`--show-to` を省略したり、後から[未割り当てのプロモを再有効化](#activate-or-deactivate-a-message)したりすると、自動的に付与される **Everyone** オーディエンスによってテスト外でメッセージが表示される場合があります。
+
+2〜4つのバリアントを含めてください。同じアプリおよび環境から、`promo`または`realtime`タイプのライブメッセージを個別に選択してください。`audiences list --json`の`data.messages`から、`live`が`true`に設定されているものを探してください。公平な比較のために、`products`配列には[同じApp StoreプロダクトID](retention-messaging-ab-tests#compare-messages-with-different-products)が含まれている必要があります。
+
+- **バリアント A**: オーディエンスの `serves.message_id` を最初のバリアントの `message_id` にコピーします。テストがドラフト状態の間は、バリアント A のウェイトを変更できます。メッセージ ID は固定されたままです。
+- **その他のバリアント**: 各メッセージの `message_id` を `data.messages` からコピーします。[オーディエンス自体の効果を測定する](retention-messaging-ab-tests#measure-the-effect-of-the-audiences-message)には、いずれかのバリアントを `{"message_id":null}` に設定できます。このバリアントでは、**このオーディエンスなし**の場合、Adapty は次の適格なオーディエンスを試み、その後プロダクトのライブデフォルトメッセージ（存在する場合）を使用します。
+
+**Without this audience**を含める前に、[`audiences list --json`](#read-the-list-and-its-version)の各プロダクトに対して、より低い優先度のオーディエンスまたはライブのデフォルトメッセージを探してください。Adaptyがメッセージを返さない場合、そのサブスクリプションは**Subscriptions**にカウントされますが、保存率の**Shown**エントリには貢献しません。
+
+`weight` を指定しない場合、Adapty はサブスクリプションを均等に分割し、余りのパーセントポイントは最初のバリアントに割り当てられます。3つのバリアントの場合は 34%、33%、33% となります。カスタム分割を行う場合は、すべてのバリアントに `weight` を含めてください。例：`{"message_id":"<first-message-id>","weight":60}`。ウェイトは 0 から 100 の整数パーセントで指定し、合計が 100 になる必要があります。
+
+CLI はドラフトの作成・編集・削除をプロンプトなしで行います。ドラフトはサブスクライバーに表示される内容には影響しません。`--name` を省略した場合、Adapty はドラフトに `<audience title> A/B test` という名前を付けます。例えば、`Trial subscribers` は `Trial subscribers A/B test` となります。
+
+2つの同等のグループを含むドラフトを作成するには、`<audience-id>` と両方のメッセージIDをサンドボックスリストのIDに置き換えてください。
+
+```bash
+adapty retention-messaging ab-tests create --app <app-id> --mode sandbox \
+  --audience <audience-id> \
+  --variants '[{"message_id":"<first-message-id>"},{"message_id":"<second-message-id>"}]'
+```
+
+`<test-id>` を後続コマンドの **ID** に置き換えてください（`--json` 使用時は `data.ab_test_id`）。ドラフトの名前やバリアントを変更するには、`ab-tests update <test-id>` を `--name` または `--variants` で実行します。新しい配列はすべてのバリアントを上書きします。その後でオーディエンスに別のメッセージが割り当てられていても、ドラフト元の `message_id` を先頭に保持してください。
+
+バリアント A のメッセージを差し替えるには、新しいドラフトが必要です。削除は元に戻せません。`ab-tests delete <test-id>` を実行し、必要に応じて[そのメッセージをオーディエンスに割り当て](#change-who-sees-a-message)てください。先にそのメッセージで別のドラフトを作成してください。
+
+### テストを開始する \{#start-the-test\}
+
+テストを開始すると、ドラフトに戻したり、重みを変更したりすることはできません。実行中のテストは[メッセージをロックします](retention-messaging-ab-tests#what-a-live-test-locks)。オーディエンスがターゲットにするセグメントの変更、メッセージの差し替え、オーディエンスの削除はできません。ただし、名前の変更、一時停止、再開、並び替えは引き続き可能です。
+
+1. `ab-tests get <test-id> --app <app-id> --json` を実行します。`data.status` が `draft` であることを確認します。`data.variants` の各 `message_id` と `weight` を、実行予定のスプリットと照合します。
+2. 各メッセージについて、`messages get <message-id> --app <app-id> --json` を実行します。すべてのメッセージに同じ `data.localizations[].locale` コード（地域またはスクリプトを含む）が必要です。不足している翻訳を追加し、Apple がすべてのロケールを承認するまで待ちます。
+3. `messages list --status ready` に表示されているメッセージでも、保留中の編集が含まれている場合があります。`data.pending_changes` を確認し、`in_review` が正の値であれば Apple の審査を待ちます。`send_failed` または `rejected` が正の値であれば、[変更を修正するか破棄します](#fix-a-failed-send-or-a-rejection)。再度 `messages get` を実行します。開始前に、3 つのカウントがすべてゼロである必要があります。
+
+オーディエンスがライブの場合、開始を承認するとすぐにAdaptyが対象のサブスクリプションを割り当てます。オーディエンスが一時停止中の場合は、オーディエンスを再開する前にテストを開始してください。そうしないと、テスト開始前にサブスクライバーが現在のメッセージを見てしまう可能性があります。
+
+```bash
+adapty retention-messaging ab-tests start <test-id> --app <app-id>
+```
+
+`ab-tests get <test-id> --json` を再度実行してください。`data.status` が `live` になったら、`audiences update <audience-id> --resume` で[一時停止中のオーディエンスを再開](#change-who-sees-a-message)します。`--mode` と現在の `--list-version` を含めてください。オーディエンスが一時停止中は、テストはライブ状態のままですが、Adapty は新しいサブスクリプションをそのテストに割り当てません。
+
+### バリアントを比較する \{#compare-variants\}
+
+既存のテストのバリアントを比較するには、[`ab_test_id` を確認](#find-an-existing-test)して、`<test-id>` をその値に置き換えてください。
+
+[1つのプロダクトの結果を確認する](retention-messaging-ab-tests#read-the-results)には、[`products suggest --json`](#find-products-and-offers) からプロダクトの `store_id` をコピーして `--store-product-id` に指定します。すべてのプロダクトのバリアントを比較する場合は、このフラグを省略してください。
+
+```bash
+adapty retention-messaging ab-tests results <test-id> --app <app-id> \
+  --store-product-id com.example.annual
+```
+
+各行は1つのバリアントを表しています。**P2BB** は、そのバリアントが最も高い保存率を持つ確率（パーセント）です。**P2BB** が最も高いバリアントがリーダーとなります。2つ以上のバリアントが同率首位の場合、CLIは `Leader: none` と表示します。`--json` を使用する場合は、`data.rows[].p2bb` と `data.leader_variant_id` を確認してください。Adapty は自動的に勝者を選定しません。
+
+プロダクトフィルターを使用した場合、**Subscriptions** はテストに参加した際に選択したプロダクトを持っていたサブスクリプションの数をカウントします。**Shown** は、Appleのリクエストにおいて、プロダクトごとにサブスクリプションあたりUTC日次で最大1件のレスポンスをカウントします。バリアントにそのプロダクトが含まれていない場合、**Shown** には別のオーディエンスからのメッセージ、またはそのプロダクトのデフォルトメッセージが含まれることがあります。
+
+サブスクライバーがプランを切り替え、Adapty が同じ UTC 日に両方のプロダクトに対してApple にメッセージを送信した場合、各プロダクトのフィルタリング結果には **Shown** エントリが含まれます。すべてのプロダクトを通じて、そのサブスクリプションはその日に1回だけカウントされます。別々のプロダクトレポートの **Shown** カウントを合算しないでください。[保存された収益](retention-messaging-ab-tests#read-the-results)は、最後のプロダクトのみが取得します。
+
+`sandbox` では、**Subscriptions** と **Shown** を比較して、Adapty がどのバリアントを割り当て、Apple にメッセージを返した回数を確認します。本番テストをいつ停止するかを[判断するには](retention-messaging-ab-tests#decide-when-to-stop-the-test)、テストの保存率と **P2BB** の値を比較してください。
+
+### テストを停止する \{#stop-the-test\}
+
+テストを停止すると、再起動したり勝者を変更したりすることはできません。プロダクトで結果をフィルタリングしていた場合でも、選択はオーディエンス全体に適用されます。
+
+勝者のバリアント ID を確認するには、テストの詳細を参照してください。
+
+```bash
+adapty retention-messaging ab-tests get <test-id> --app <app-id> --json
+```
+
+`ab-tests get` の `data.variants` から、`message_id` が保持したいメッセージの ID と一致するエントリを見つけてください。**Without this audience** の場合、`message_id` は `null` です。そのエントリから `variant_id` をコピーしてください。
+
+- 勝者を選択するには、`--winner` に勝利バリアントの `variant_id` を渡します。Adapty は勝利メッセージをオーディエンスに即座に割り当てます。**Without this audience** が勝利した場合、Adapty はオーディエンスを一時停止し、そのメッセージを保持します。
+- 勝者を決めずに停止するには、`--winner <variant-id>` の代わりに `--no-winner` を渡します。Adapty はバリアント A を復元します。
+
+一時停止中のオーディエンスは、どちらの停止オプションを使用しても一時停止したままになります。
+
+```bash
+adapty retention-messaging ab-tests stop <test-id> --app <app-id> --winner <variant-id>
+```
+
+停止後、`ab-tests get --json` の `data.status` に `completed` が表示され、`data.winner_variant_id` には選択した `variant_id` が入ります（`--no-winner` の場合は `null`）。オーディエンスリストのバージョンが変わります。次のオーディエンス変更を行う前に、`audiences list` を再度実行してください。
+
+## スクリプトおよびエージェントでの確認 \{#confirmation-in-scripts-and-agents\}
+
+CLIは、`sandbox`と`production`の両方で、以下のコマンドについて承認を求めます。
 
 - `realtime-url configure`
 - `messages create`
@@ -417,122 +713,165 @@ adapty retention-messaging plan-switches suggest <product-id> --app <app-id>
 - `messages resubmit`
 - `messages discard-locale`
 - `messages discard-images`
+- `audiences create`、`audiences update`、`audiences delete`、`audiences order`
+- `ab-tests start`および`ab-tests stop`
 
-CLIは以下のルールを使用します：
+Appleが別のサーバーURLを持っている場合、[そのURLを置き換える](#connect-the-realtime-url)には別途承認が必要です。プロンプトなしで置き換えるには、`--yes`と一緒に`--replace-other-url`を渡してください。
 
 | コマンドの実行方法 | 動作内容 |
 |---|---|
-| `--yes` も `--json` もなしでターミナルから実行 | CLIは変更内容を説明し、`Apply? [y/N]` と確認を求めます。`y` または `yes` を入力すると変更が Adapty に送信されます。それ以外の回答ではコード 1 で終了します。 |
-| `--yes` あり（ターミナルの有無を問わず） | CLIは確認なしで変更を Adapty に送信します（`production` 環境でも同様）。 |
-| `--yes` なし、`--json` あり、パイプ経由、またはターミナルなし | CLIは変更を送信する前にコード 6 で終了します。エラーには提案された変更内容が記載されます。 |
+| ターミナルで `--yes` も `--json` も指定しない場合 | CLI が変更内容を説明し、`Apply? [y/N]` と確認を求めます。`y` または `yes` を入力すると変更が Adapty に送信されます。それ以外の入力をするとCLI はコード 1 で終了します。 |
+| `--yes` を指定して、ターミナルまたはスクリプトから実行する場合 | `production` であっても、CLI は通常の確認プロンプトをスキップします。別のサーバーの URL を二回目のプロンプトなしに置き換えるには、`--replace-other-url` も指定してください。 |
+| `--json` を指定した場合、出力をパイプした場合、またはターミナルなしで実行した場合（`--yes` なし） | CLI は変更を送信する前にコード 6 で終了します。エラーには提案された変更内容が記載されます。 |
 
-別のサーバーを指すURLを置き換えるには、[リアルタイムURLの別途承認手順](#connect-the-realtime-url)に従ってください。
+承認が必要なコマンドのアクションをプレビューするには、`--yes` を付けずに `--json` を渡してください。CLI が終了コード 6 で終了した場合は、エラーに含まれる提案されたアクションとリクエスト内容を比較してください。コマンド内で `--app` のアプリ ID と、`--mode` が指定されている場合はその環境を確認してください。`--file` を渡す場合は、承認する前にファイルを読み込んでください。プロンプトにはすべての変更が一覧表示されるわけではありません。続行するには、`--yes` を付けてコマンドを再実行してください。すでにターミナルプロンプトで変更を承認した場合は、再度送信しないでください。
 
-スクリプトまたはエージェントで変更をプレビューするには、`--yes` を付けずにコマンドを実行します。誰かが変更を確認・承認した後、`--yes` を付けて再度コマンドを実行します。
+CLIはテスト下書きの作成、編集、削除を即座に実行します。`ab-tests create`、`ab-tests update`、`ab-tests delete`には確認プロンプトも`--yes`フラグもありません。
 
-`setup-status`、`realtime-url get`、`performance-test start`、`messages list`、`messages get`、`report`、および `suggest` コマンドは確認なしで実行されます。
+`setup-status`、`realtime-url get`、`performance-test start`、`messages list`、`messages get`、`report`、`suggest`コマンド、`audiences list`、`ab-tests list`、`ab-tests get`、`ab-tests results`は確認なしで実行されます。
 
 ## エラー \{#errors\}
 
 | 終了コード | 原因 | 対処方法 |
 |---|---|---|
-| 1 | 確認プロンプトを拒否しました。CLI は変更を送信しませんでした。 | 続行するには、コマンドを再実行して `y` または `yes` を入力してください。 |
-| 2 | CLI が変更を送信する前に無効な入力を検出しました。サポートされていないフラグ、無効な画像、競合する変更、または翻訳の箇条書きの欠落などが例として挙げられます。 | エラーに示された入力を修正してください。 |
-| 3 | ログインしていないか、Adapty がアプリへのアクセスを拒否しました。 | `adapty auth login` でログインし、`adapty apps list` でアプリ ID を確認してください。 |
-| 4 | Adapty がエラーを返しました。`--json` を使用すると、CLI に HTTP ステータスと `error_code` が含まれます。 | [Adapty からのメッセージ](#messages-from-adapty) を参照してください。ロケールコードが拒否された場合は、[コードを修正してください](#correct-an-unsupported-locale-code)。作成または更新リクエストでサーバーエラー（5xx）が発生した場合は、[再試行する前に結果を確認してください](#if-a-create-or-a-change-gets-no-answer)。 |
-| 5 | CLI が Adapty に到達できませんでした。 | ネットワーク接続を確認してください。作成または更新リクエストの後は、[再試行する前に結果を確認してください](#if-a-create-or-a-change-gets-no-answer)。 |
-| 6 | CLI が承認のプロンプトを表示できないか、現在のリアルタイム URL を置き換えるために別途承認が必要でした。 | エラー出力で提案された変更を確認してください。承認するには、`--yes` を付けてコマンドを再実行してください。URL の置き換えの場合は、`--replace-other-url` を含めてください。 |
-| 130 | プロンプトで Ctrl+C を押しました。何も送信されませんでした。 | — |
+| 1 | プロンプトを拒否しました。CLI は変更を送信しませんでした。 | 変更を送信するには、同じコマンドを再度実行し、プロンプトで `y` または `yes` と入力してください。 |
+| 2 | CLI がフラグ、ファイル、または現在のメッセージへの変更を検証できませんでした。 | エラーに表示されたフラグまたはフィールドを修正してから、コマンドを再度実行してください。ファイルエラーの場合は、[画像の要件](#image-requirements)または[メッセージ更新の例](#change-a-message)を参照してください。 |
+| 3 | ログインが見つからないか期限切れになっているか、Adapty がアクセスを拒否しました（HTTP 403）。 | ログインエラーの場合は `adapty auth login` を実行し、`adapty apps list` でアプリを探してください。HTTP 403 の場合は、[Adapty からのメッセージ](#messages-from-adapty)で `permission_denied` または `edit_rights_required` を確認してください。 |
+| 4 | API がエラーを返しました。 | 変更後に HTTP 5xx が発生した場合は、別のリクエストを送信する前に [Adapty が変更を適用したかどうかを確認してください](#if-a-create-or-a-change-gets-no-answer)。それ以外の場合は、[エラーコード](#messages-from-adapty)を確認するか、[ロケールコードを修正してください](#correct-an-unsupported-locale-code)。 |
+| 5 | CLI が完全なレスポンスを受信しませんでした。Adapty はリクエストを受信している可能性があります。 | データをリクエストした場合は、接続が回復してから再度検索してください。変更の場合は、コマンドを繰り返す代わりに[結果を確認してください](#if-a-create-or-a-change-gets-no-answer)。 |
+| 6 | CLI が承認のプロンプトを表示できないか、別のサーバーの URL を置き換えるために個別の承認が必要です。変更は送信されませんでした。 | エラーに表示されたアクションとターゲットをリクエストと比較してください。変更を承認するには、`--yes` を付けてコマンドを再実行してください。[別のサーバーの URL を置き換える](#connect-the-realtime-url)場合は、`--replace-other-url` も指定してください。 |
+| 130 | 確認プロンプトで Ctrl+C を押しました。CLI は変更を送信しませんでした。 | 続行するには、コマンドを再度実行してプロンプトに回答してください。 |
 
 ### Adapty からのメッセージ
 
-`--json` を使うと、エラーに `error_code` が含まれます：
+`--json` を使用すると、`error.status_code` で HTTP ステータスを、`error.error_code` でエラーの種類を確認できます。JSON 出力を得るためだけに変更を繰り返す必要はありません。
 
 | `error_code` | 原因 | 対処方法 |
 |---|---|---|
-| `app_store_credentials_missing` | Adapty にアプリの App Store キーが設定されていない。 | [App Store の設定](app-store-connection-configuration)を完了してください。 |
-| `app_store_connect_credentials_missing` | `plan-switches suggest` には App Store Connect API キーが必要。 | [App Store Connect API キー](app-store-connect-api-key)を追加してください。 |
-| `realtime_url_unavailable` | Adapty にアプリの App Store サーバー通知が設定されていない。 | [App Store の設定](app-store-connection-configuration)を完了してください。 |
-| `apple_rm_api_access_denied` | Apple がアプリに Retention Messaging API へのアクセスを許可していない。 | [Apple にアクセスを申請](retention-messaging-setup#request-access-from-apple)してください。 |
-| `performance_test_required` | パフォーマンステストが完了する前に `production` を設定した。 | 先に[パフォーマンステストを実行](#run-the-performance-test)してください。 |
-| `performance_test_already_running` | パフォーマンステストが実行中。 | 完了まで待ってから、設定ステータスを再度確認してください。 |
-| `active_sandbox_transaction_missing` | アクティブなサンドボックスサブスクリプションがない。 | サンドボックスで最長期間のプロダクトを購入してから、テストを再度開始してください。 |
-| `performance_test_request_rejected` | Apple がテストの開始を拒否した。 | 新しいサンドボックス購入を行ってから、テストを再度開始してください。 |
-| `retention_product_claimed` | 有効な別のデフォルトが同じプロダクトをカバーしている。アプリでオーディエンスを使用する前は、有効なプロモにも同じ制限が適用される。 | 別のプロダクトを選択するか、競合しているメッセージを無効にしてください。 |
-| `retention_default_message_missing` | アプリが以前のプロモルールを使用している。プロモ内の少なくとも 1 つのプロダクトに有効なデフォルトがない。 | 影響を受ける各プロダクトのデフォルトを作成または有効化してください。 |
-| `retention_dependent_promo_messages` | アプリが以前のプロモルールを使用している。変更によって、有効なプロモがあるプロダクトからデフォルトが削除される。 | そのプロダクトのデフォルトを維持するか、プロダクトをプロモから削除するか、先にプロモを無効にしてください。 |
-| `retention_promo_association_invalid` | プロモにプロダクトがないか、プロダクトに `association` がないか、またはプロダクトが異なるインセンティブタイプを使用している。 | 少なくとも 1 つのプロダクトを含めてください。すべてのプロダクトに同じタイプの `association` を設定してください。 |
-| `retention_message_type_immutable` | 変更によってプロモメッセージのインセンティブタイプが変わる。 | 新しいメッセージを作成してください。 |
-| `retention_message_not_found` | `report` の場合、ID が選択したアプリと環境のメッセージと一致しない。他のコマンドの場合、アプリのデフォルトまたはプロモメッセージと一致しない。 | `report` の場合、同じ環境で `message` によってグループ化されたレポートの ID を使用してください。他のコマンドの場合、`messages list` の ID を使用してください。リアルタイムテキストメッセージを編集するには、Adapty ダッシュボードを使用してください。 |
-| `retention_report_busy` | このアプリで別のレポートが実行中か、リージョンで 4 つのレポートが実行中。 | 2 秒待ってから `report` を再度実行してください。 |
-| `throttled` | リクエストがこのアプリまたは Adapty 全体の[制限](#report-limits)に達した。 | `retry_after_seconds` に示された秒数待ってから `report` を再度実行してください。 |
-| `retention_report_timeout`, `retention_report_too_large` | レポートが 7 秒を超えたか、メモリが不足した。Adapty は行を返さなかった。 | 期間を短くするか、`--group-by` の値を減らしてください。 |
-| `retention_ab_test_locked` | メッセージが 1 つ以上のライブ [A/B テスト](retention-messaging-ab-tests#what-a-live-test-locks)のバリアントになっている。エラーにはテストの 1 つが記載される。 | Adapty ダッシュボードで[メッセージを使用しているライブテストを見つけて](retention-messaging-audiences#find-the-audiences-for-a-message)、[各テストを停止](retention-messaging-ab-tests#stop-the-test-and-select-a-winner)してください。その後、コマンドを再度実行してください。 |
+| `permission_denied` | アカウントがこのアプリにアクセスできないか、トークンに書き込み権限がありません（HTTP 403）。 | `adapty apps list` でアプリを見つけ、その `ID` を `--app` に渡してください。読み取りはできるが変更できない場合は、`adapty auth login` を実行し、[書き込みアクセス権](developer-cli-authentication#read-only-access)を持つアカウントでサインインしてください。 |
+| `edit_rights_required` | アカウントはこのアプリを閲覧できますが、変更できません（HTTP 403）。 | 会社のオーナーまたは管理者に、Owner・Admin・Developer のいずれかのロールを割り当てるよう依頼してください。アクセス権を取得したら、変更を再試行してください。 |
+| `app_store_credentials_missing` | Adapty が Apple へのリクエストに署名できませんでした。 | [Adapty の App Store 設定](app-store-connection-configuration)で、アプリのバンドル ID・キー ID・発行者 ID・アプリ内購入キーを App Store Connect の値と比較してください。相違点を修正したうえで `setup-status --json` を再実行してください。`credentials` が `present` になっているはずです。 |
+| `app_store_connect_credentials_missing` | Adapty がプラン切り替えのプランを取得するために App Store Connect API キーが必要です。 | このアプリの [App Store Connect API キー](app-store-connect-api-key)を追加してから、`plan-switches suggest` を再実行してください。 |
+| `realtime_url_unavailable` | Adapty にこのアプリの App Store 通知トークンがありません。 | `adapty apps list` でアプリの `ID` を確認してください。その ID を `--app` に指定して `realtime-url get` を実行してください。エラーが続く場合は、アプリ ID を添えて Adapty サポートに連絡してください。 |
+| `apple_rm_api_access_denied` | Apple がこの環境のアプリに対して Retention Messaging API へのアクセスを許可していません。 | [Apple にアクセスをリクエストしてください](retention-messaging-setup#request-access-from-apple)。承認後、`setup-status --json` を実行してください。URL を設定する前に、その環境の `probe_error` がクリアされるまで待ってください。 |
+| `performance_test_required` | Apple は本番 URL を受け付ける前に、サンドボックスのパフォーマンステストに合格することを要求しています。 | [サンドボックステストを実行してください](#run-the-performance-test)。`setup-status --json` で `sandbox.performance_test_status` が `passed` になったら、`--mode production` を付けて `realtime-url configure` を再実行してください。 |
+| `performance_test_already_running` | Apple ではすでにこのアプリのパフォーマンステストが進行中です。 | `setup-status --json` を実行してください。`sandbox.probe_error` が表示された場合は、まず[セットアップエラーを解決してください](#read-the-setup-status)。`sandbox.performance_test_status` が `running` から `passed` または `failed` に変わるまで待ってください。 |
+| `active_sandbox_transaction_missing` | Adapty は、有効かつ返金されていないサンドボックスサブスクリプションについて、過去 24 時間以内のトランザクションを見つけられませんでした。 | サンドボックス購入を直前に行った場合は、1 分待ってから `performance-test start` を再試行してください。エラーが続く場合は、新しい[サンドボックス購入](test-purchases-in-sandbox)を行い、サブスクリプションが有効な間にテストを開始してください。 |
+| `performance_test_request_rejected` | Apple がエラー内のトランザクション ID に対するテストリクエストを拒否しました。 | トランザクション ID の後に記載されている Apple の説明を確認してください。トランザクションが無効になっている場合は、新しいサンドボックス購入を行ってください。それ以外の場合は、`performance-test start` を再実行する前に、Apple が指摘している問題を修正してください。 |
+| `apple_retention_messaging_error` | Adapty が Apple の Retention Messaging API へのリクエストを完了できませんでした。 | エラーの詳細を確認してください。URL の変更またはパフォーマンステストの場合は、`setup-status --json` を実行し、その環境の `realtime_url_status` または `sandbox.performance_test_status` を確認してください。別のリクエストを送信する前に、[結果を確認してください](#if-a-create-or-a-change-gets-no-answer)。 |
+| `retention_product_claimed` | プロダクトには、環境ごとに有効なデフォルトを 1 つしか設定できません。オーディエンスターゲティングが無効の場合、有効なプロモも 1 つのみです。 | 同じ環境で、デフォルトの場合は `--type default`、プロモの場合は `--type promo` を付けて `messages list --active` を実行してください。エラーに記載されているメッセージを見つけてください。`messages get <message-id> --json` を実行し、`data.products[].store_id` で競合している App Store プロダクト ID を確認してください。既存のメッセージを残す場合は、そのプロダクトをリクエストから除外してください。プロモには引き続き少なくとも 1 つのプロダクトが必要です。既存のメッセージを置き換える場合は、再試行する前に[そのメッセージを無効化してください](#activate-or-deactivate-a-message)。 |
+| `retention_default_message_missing` | オーディエンスターゲティングが無効で、プロモ内のプロダクトに有効なデフォルトがありません。 | エラーに記載されている各プロダクトのデフォルトを作成または有効化してください。再試行する前に、同じ環境で `products suggest --type promo --json` を再実行し、`disabled_reason` が `null` になっているか確認してください。 |
+| `retention_dependent_promo_messages` | オーディエンスターゲティングが無効で、変更によってプロダクトのデフォルトが存在しない有効なプロモが生まれてしまいます。 | デフォルトを残す、プロモからそのプロダクトを削除する、またはプロモを先に無効化してください。プロモにプロダクトが 1 つしかない場合は、デフォルトを残すかプロモを無効化してください。 |
+| `retention_promo_association_invalid` | プロモにプロダクトがない、プロダクトにインセンティブがない、またはプロダクトがオファーとプラン切り替えを混在させています。 | `products` に少なくとも 1 つのプロダクトを含めてください。すべてのプロダクトで `association.type` を `promo_offer` に設定するか、すべてのプロダクトで `plan_switch` に設定してください。それぞれに[オファーまたはプラン ID](#find-products-and-offers) を指定してください。 |
+| `retention_message_type_immutable` | 編集によってプロモがプロモーションオファーとプラン切り替えの間で切り替わります。 | 各プロダクトの `association.type` を `messages get` の値のままにするか、別のインセンティブタイプ用に[別のプロモを作成してください](#create-a-message)。 |
+| `retention_message_not_found` | メッセージ ID がこのアプリに存在しないか、レポートの場合は選択した環境に存在しません。 | 同じアプリと環境で `messages list --json` を実行してください。メッセージ行から `message_id` をコピーしてください。`report` の場合は、`--group-by message` のレポートから ID をコピーすることもできます。 |
+| `retention_report_busy` | アプリの別のレポートが実行中か、リージョンの 4 つのレポートスロットがすべて使用中です。 | `error.retry_after_seconds` に記載されている秒数待ってから `report` を再実行してください。自分のレポートが重複している場合は、1 つずつ実行してください。 |
+| `throttled` | リクエストが、アプリ単位またはアプリ横断の[レポートのレート制限](#report-limits)を超えました。 | `report` を再実行する前に、`error.retry_after_seconds` に記載されている秒数待ってください。その後のリクエストは間隔を空けてください。 |
+| `retention_report_timeout` | レポートが 7 秒の制限を超えました。Adapty は行を返しませんでした。 | 日付範囲を短くするか `--group-by` フラグを削除して `report` を再実行してください。 |
+| `retention_report_too_large` | レポートがメモリ制限を超えました。Adapty は行を返しませんでした。 | `--group-by` フラグを削除するか、期間を短くして個別にリクエストしてください。 |
+| `retention_audiences_disabled` | このアプリではオーディエンスターゲティングが無効です。 | `audiences list --json` を実行してください。`data.enabled` が `false` の間は、`--show-to` なしでデフォルトまたはプロモを作成できます。プロモを特定のセグメントにのみ届ける必要がある場合は、本番環境では作成しないでください。 |
+| `retention_realtime_association_invalid` | `realtime` タイプのメッセージにプロモーションオファーまたはプラン切り替えが含まれています。 | `products` のすべてのエントリから `association` を削除してください。インセンティブが必要な場合は、プロモメッセージを作成してください。 |
+| `audience_list_version_conflict` | 送信されたリストのバージョンが現在のバージョンと異なります（HTTP 409）。 | 同じアプリと環境で `audiences list --json` を再実行してください。ID・ターゲット・順序を、意図していた変更と比較してください。変更がまだ適用される場合は、新しい `data.version` を `--list-version` に渡して修正済みのリクエストを承認してください。 |
+| `audience_list_limit_reached` | 環境にユーザー作成オーディエンスが 30 件あります（HTTP 409）。 | 既存のオーディエンスを更新してください。オーディエンスなしで新しいメッセージを送信するには、`--show-to nobody` を渡してください。スロットを空けるには、不要になった[ユーザー作成オーディエンスを削除してください](#manage-audiences)。 |
+| `audience_not_found` | オーディエンス ID が選択したアプリと環境に存在しないか、誰かがそのオーディエンスを削除しました。 | 対象のアプリと環境で `audiences list --json` を実行してください。対象エントリから `audience_id` をコピーしてください。オーディエンスが削除されている場合は、変更を繰り返さないでください。 |
+| `audience_order_invalid` | 順序にオーディエンスが抜けている、ID が重複している、またはリスト外の ID が含まれています。 | `audiences list --json` から、一時停止中のオーディエンスを含むすべての `audience_id` を `--audience` に 1 回ずつ渡してください。最優先を先頭にし、`data.version` を `--list-version` に渡してください。 |
+| `audience_message_invalid` | メッセージが見つからない、別のアプリまたは環境に属している、またはデフォルトです。 | `audiences list --json` の `data.messages` で `promo` または `realtime` タイプのメッセージを見つけてください。その `message_id` を `--message` に渡してください。デフォルトの場合は、メッセージ作成時に `--show-to` を省略してください。 |
+| `audience_segment_invalid` | 1 つ以上のセグメント ID がアプリに属していません。 | `adapty segments list --app <app-id>` を実行してください。エラーに記載されている各 ID について、`--segment` の値をリスト内の対象セグメントの `ID` に置き換えてください。 |
+| `audience_segment_field_blocked` | セグメントに[リテンションオーディエンスが除外するフィルター](retention-messaging-audiences#segments-for-audiences)が含まれています。 | 影響を受ける各セグメントで `adapty segments get <segment-id> --app <app-id> --json` を実行してください。`filters[].field_name` を[除外フィールド](#create-an-audience)と比較してください。`--segment` には、それらのフィルターを含まないセグメントの ID を渡してください。 |
+| `retention_ab_tests_disabled` | テストを作成または開始するには、アプリでオーディエンスターゲティングとオーディエンス A/B テストの両方が必要です。 | `ab-tests list --json` を実行してください。`enabled` が `false` の間は、テストの作成や開始はできません。結果の読み取り、ドラフトの編集・削除、ライブテストの停止は引き続き可能です。 |
+| `retention_ab_test_exists` | そのオーディエンスにはすでにドラフトまたはライブのテストがあります。 | `audiences list --json` の `ab_test.ab_test_id` を確認してください。ドラフトの場合は、そのテストを編集してください。ライブテストの場合は、停止するかどうかを判断する前に[結果を確認してください](#compare-variants)。 |
+| `retention_ab_test_locked` | ライブテスト中は、そのメッセージやバリアントの編集、オーディエンスのメッセージの置き換え、オーディエンスがターゲットにするセグメントの変更はできません。テストやオーディエンスの削除もできません（HTTP 409）。 | `messages get --json` で `data.ab_tests` の `status` が `live` になっているエントリを確認してください。オーディエンスの場合は `audiences list --json` の `ab_test` を確認してください。影響を受けるすべてのテストが終了するまで待ってください。[テストの停止](#stop-the-test)は永続的です。バリアントを変更するには、テスト終了後に別のドラフトを作成してください。 |
+| `retention_ab_test_variants_invalid` | テストのバリアントが 2 未満または 4 超、メッセージが重複している、または **Without this audience** バリアントが複数あります。 | `--variants` に 2〜4 つの異なるエントリを含めてください。`message_id` を `null` に設定できるのは 1 つだけで、先頭にはできません。 |
+| `retention_ab_test_baseline_immutable` | 最初の `message_id` が必須のバリアント A と異なります。 | 新しいテストの場合は、`audiences list --json` のオーディエンスから `serves.message_id` をコピーしてください。編集の場合は、オーディエンスのメッセージが変わっていても `ab-tests get --json` の `data.variants[0].message_id` をコピーしてください。 |
+| `retention_ab_test_weights_invalid` | 一部のバリアントに重みがない、許容範囲外、または合計が 100% になっていません。 | 均等分割にする場合はすべてのバリアントで `weight` を省略するか、各バリアントに 0〜100 の整数パーセントを設定してください。合計は 100 でなければなりません。 |
+| `retention_ab_test_variant_unavailable` | メッセージが見つからない、別の環境またはアプリに属している、デフォルトである、またはライブでありません。 | このアプリと環境の `audiences list --json` で `data.messages` のメッセージを確認してください。`live` が `true` の `promo` または `realtime` エントリの `message_id` を渡してください。バリアント A を変更するには、[ドラフトを削除して新たに作成してください](#create-or-edit-a-draft)。 |
+| `retention_ab_test_languages_not_ready` | メッセージにロケールが欠けているか、Apple の承認が得られていません。 | すべてのメッセージについて `messages get --json` の `data.localizations[].locale` を比較してください。[不足している翻訳を追加するか、余分なロケールを削除してください](#change-a-message)。すべてのロケールが Apple に承認されるまで待ってください。 |
+| `retention_ab_test_variant_pending_edit` | 指定されたメッセージにライブバージョンへの未承認の編集があります。 | `messages get --json` で `data.pending_changes` のゼロ以外の数を確認してください。`in_review` の場合は Apple を待ってください。`rejected` または `send_failed` の場合は、[編集を修正または破棄してください](#fix-a-failed-send-or-a-rejection)。すべての数がゼロになったら開始を再試行してください。 |
+| `retention_ab_test_not_found` | テスト ID がこのアプリのテストを識別していません。 | 元の環境で `--status` なしに `ab-tests list --json` を実行してください。対象のテストから `ab_test_id` をコピーしてください。削除されたドラフトは表示されません。 |
+| `retention_ab_test_not_draft` | テストはすでに開始または終了しています。 | `ab-tests get --json` の `data.status` を確認してください。開始がすでに成功している場合は繰り返さないでください。編集・削除・開始リクエストを受け付けるのは `draft` のみです。 |
+| `retention_ab_test_not_live` | テストがまだ開始されていないか、すでに終了しています。 | `ab-tests get --json` を実行してください。停止できるのは `data.status` が `live` のテストのみです。完了したテストの場合は、`data.winner_variant_id` を確認して結果を把握してください。 |
+| `retention_ab_test_winner_invalid` | `--winner` の ID がこのテストのバリアントを識別していません。 | `ab-tests get --json` の `data.variants` で対象のメッセージを見つけてください。そのエントリの `variant_id` を `--winner` に渡してください。勝者なしでバリアント A を残す場合は、代わりに `--no-winner` を渡してください。 |
 
 ### サポートされていないロケールコードを修正する \{#correct-an-unsupported-locale-code\}
 
-`localizations` にサポートされていない[ロケールコード](#locale-codes)が含まれている場合、Adapty は作成または更新を拒否し、変更内容を一切保存しません。CLI はコード 4 で終了し、Adapty からのエラーを表示します。エラーには拒否されたコードが記載されます。同じ言語のサポート済みコードが存在する場合、エラーにはその送信すべきコードも示されます。`nb` および `nb-NO` の場合、エラーには `no` が示されます。エラーにはサポートされているすべてのコードも一覧表示されます。たとえば、`ru-RU` の場合：
+`localizations` にサポートされていないロケールコードが含まれている場合、Adapty はいずれの変更も保存しません。CLI はコード 4 で終了します。エラーメッセージにはサポートされていないロケールが記載され、使用可能なコードの一覧が表示されます。また、言語に対して候補が1つのみの場合は代替コードが提案されます。たとえば、`nb` および `nb-NO` に対しては `no` が提案されます。`ru-RU` の場合、エラーは以下のテキストから始まります。
 
 ```text
 localizations.0.locale: Unsupported Retention Messaging locale "ru-RU". Use "ru". Supported App Store Connect locale codes: ar-SA, bn-BD, ca, zh-Hans, zh-Hant, …
 ```
 
-エラーに記載されているコードをファイル内で検索してください。更新の場合、エラー内の番号（`localizations.0.locale` の `0`）は、ファイル内の位置ではなく、CLI が送信するメッセージ全体における位置を示しています。
+`localizations` 内の却下されたコードを JSON ファイルで見つけてください。更新の場合、`localizations.0.locale` の `0` は CLI が送信する完全なメッセージの最初のエントリを指します。ファイル内では異なる位置にある場合があります。
 
-ご修正のためには、翻訳言語のコードを `Use` から使用してください。エラーに `Use` がない場合は、リストからその言語のコードを選択してください。言語に `pt-BR` と `pt-PT`、または `zh-Hans` と `zh-Hant` のように複数のコードがある場合は、翻訳のリージョンまたはスクリプトに合ったコードを選択してください。`en-US` や別の言語のコードは選択しないでください。リストにその言語のコードがない場合、Appleはその言語をサポートしていません。その場合は `localizations` からそのエントリを削除してください。
+1. エラー内の `Use` の後の値で拒否されたコードを置き換えてください。エラーが代替を提案しない場合は、リストから翻訳の言語・地域またはスクリプトに対応するコード（`pt-BR` や `zh-Hant` など）を選択してください。リストにその言語のコードがない場合は、翻訳を削除してください。`en-US` や別の言語を代わりに使用しないでください。
+2. 更新の場合は、`messages get <message-id> --json` を実行してください。`data.localizations` に既に置換後のコードが含まれている場合、更新によってその翻訳が上書きされます。保存済みの翻訳を残したい場合は、ファイルから重複を削除してください。新しい箇条書きの `texts` キーは、更新後に残るロケールコードと同一にしてください。
+3. 修正したファイルで、拒否された `messages create` または `messages update` コマンドを再実行してください。翻訳を保持した場合は、`messages get <message-id> --json` を実行し、`data.localizations` 内の修正済みコードの下にあるテキストを確認してください。
 
-`messages get` を実行して `localizations` に新しいコードがあるか確認します。メッセージにそのロケールが存在する場合、次の更新でそのロケールの保存済みテキストがあなたのテキストに置き換えられます。保存済みの翻訳を残したい場合は、`localizations` からそのエントリを削除してください。更新で箇条書きが追加される場合は、その `texts` 内のロケールコードにも同じ変更を加えてください。
+### ネットワークエラーまたはサーバーエラー後の変更確認 \{#if-a-create-or-a-change-gets-no-answer\}
 
-### ネットワークエラーまたはサーバーエラー後の作成・更新の確認 \{#if-a-create-or-a-change-gets-no-answer\}
+CLI がコード 5 で終了するか HTTP 5xx が返された場合、Adapty がすでに変更を適用している可能性があります。同じコマンドを再実行しないでください。作成リクエストを二重送信すると、Apple に重複メッセージが送信される場合があります。データの取得のみを行うリクエストは安全に再実行できます。
 
-ネットワークエラー（終了コード 5）またはサーバーエラー（HTTP 5xx、終了コード 4）が発生した場合、Adapty はすでにメッセージを保存している可能性があります。CLI は自動的に再試行しません。リクエストを再度実行する前に、同じアプリで結果を確認してください：
+各ルックアップは `--app <app-id> --json` を付けて実行してください。リストコマンドの場合は、元の `--mode sandbox` または `--mode production` も追加してください。それでも結果が不明な場合は、コマンド名・アプリ ID・リクエストの時刻を添えて Adapty サポートにお問い合わせください。アクセストークンは送信しないでください。
 
-- **`messages create` の後**: 元の環境で `--search "<name>" --page-size 100` を付けて `messages list` を実行します。エラーに含まれるメッセージ名（`--json` の `message_name`）を正確に使用してください。`meta.pagination.pages` までの全ページを読み込み、`messages get` で結果を確認します。Adapty がすでにメッセージを作成していた場合、2 回目のリクエストで重複が作成され、Apple のレビューに送信される可能性があります。作成しようとしたメッセージが結果に存在しない場合のみ、リトライしてください。
-- **`messages update` の後**: 元のメッセージ ID を使って `messages get` を実行します。現在の状態と内容を、意図した変更と比較してください。
-- **`messages retry`、`messages resubmit`、`messages discard-locale`、または `messages discard-images` の後**: 元のメッセージ ID を使って `messages get` を実行し、ステータスを確認します。操作を繰り返さないでください。
+| 結果が確認されていないコマンド | 結果の確認方法 |
+|---|---|
+| `realtime-url configure` | `setup-status` を実行します。対象の環境で、`realtime_url_status` が `configured_to_adapty` に設定されており、`probe_error` がないことを確認します。 |
+| `performance-test start` | `setup-status` を実行します。`sandbox.probe_error` が表示された場合は、まず[エラーを解決](#read-the-setup-status)してください。`sandbox.performance_test_status` が `running` を示している場合は、`passed` または `failed` になるまで待ちます。結果が不明な間は、別のテストを開始しないでください。 |
+| `messages create` | エラーに含まれる正確な名前（`error.message_name`）を使って `messages list --search "<name>" --page-size 100` を実行します。`meta.pagination.pages` の各ページに対して `--page` を渡します。各候補について `messages get <message-id>` を実行し、名前・プロダクト・コンテンツをファイルと比較します。名前だけではメッセージを特定できません。 |
+| `messages update` | 元の ID を使って `messages get <message-id>` を実行します。編集したフィールドを `data` 内の値と比較します（影響を受けるロケールのテキストも含む）。 |
+| `messages retry`、`messages resubmit` | `messages get <message-id>` を実行します。[影響を受けるコンテンツ](#fix-a-failed-send-or-a-rejection)について、`change_status` が `sending` または `in_review` であることを確認します。リトライでは画像またはアイコンの ID が保持されるため、ID だけではリトライを確認できません。再送信すると、拒否された画像またはアイコンに新しい `image_id` が付与されます。承認後は、送信したコンテンツとライブのテキストや画像を比較します。デフォルト割り当ての失敗については、`data.pending_changes.send_failed` に `0` があることを確認します。 |
+| `messages discard-locale`、`messages discard-images` | `messages get <message-id>` を実行します。影響を受けるテキストや画像を最後に承認されたバージョンと比較します。承認済みバージョンがない破棄された翻訳は `data.localizations` から消えているはずです。新しい箇条書きとそのアイコンは残ります。 |
+| `messages set-status` | `messages get <message-id>` を実行します。有効化後は `data.enabled` が `true`、無効化後は `false` になっているはずです。 |
+| `audiences create`、`audiences update` | `audiences list` を実行します。`data.enabled` が `false` の場合、空のリストでは変更を確認できません。それ以外の場合は、新しいオーディエンスのタイトル・メッセージ・セグメントを確認します。編集の場合は、元の `audience_id` を見つけ、変更した各フィールドをリクエストと比較します。`data.version` が高いだけでは変更を特定できません。 |
+| `audiences delete` | `audiences list` を実行します。`data.enabled` が `true` の場合、削除された `audience_id` が `data.audiences` に存在しないことを確認します。`data.enabled` が `false` の場合、Adapty は保存済みのオーディエンスに対しても空のリストを返します。 |
+| `audiences order` | `audiences list` を実行します。`data.enabled` が `true` の場合、`data.audiences` 内の `audience_id` の値を `--audience` に渡した ID と比較します。ID は同じ順序で表示されているはずです。 |
+| `ab-tests create` | `--status` なしで `ab-tests list` を実行します。`data` の中から、対象の `audience_id` に対して最新のテストを見つけます。その名前・メッセージ ID・重みをリクエストと比較します。ドラフトが一致する場合は、その `ab_test_id` をコピーします。ライブまたは完了済みのテストの場合は、`started_at` をリクエストの時刻と比較します。それより前に開始したテストは、リクエストしたドラフトではありません。 |
+| `ab-tests update` | `ab-tests get <test-id>` を実行します。`data.name` と `data.variants` 内のメッセージ ID および重みをリクエストと比較します。 |
+| `ab-tests start` | `ab-tests get <test-id>` を実行します。`data.status` が `live` であればテストが開始されています。`completed` のテストはすでに終了しています。 |
+| `ab-tests stop` | `ab-tests get <test-id>` を実行します。`completed` のテストの場合、`data.winner_variant_id` が `--winner` で渡した ID と一致するか、`--no-winner` の場合は `null` になっているはずです。 |
+| `ab-tests delete` | 元のアプリおよびテスト ID を使って `ab-tests get <test-id>` を実行します。`retention_ab_test_not_found` エラーが表示された場合、ドラフトはそのアプリにはもう存在しません。 |
 
 ## コマンドリファレンス \{#command-reference\}
 
-すべてのコマンドは `--app`（`adapty apps list` で取得できるアプリの UUID）を受け取ります。
+すべてのコマンドは `--app`（`adapty apps list` で取得できるアプリの UUID）を必要とします。レスポンスを JSON 形式で出力するには `--json` を追加してください。承認が必要なコマンドについては、先に[確認ルール](#confirmation-in-scripts-and-agents)をお読みください。
 
 ### `retention-messaging setup-status`
 
-セットアップのステータスを返します。他のフラグは不要です。
+各環境のリアルタイムURL状態を含む、セットアップ状況を返します。
 
 ### `retention-messaging realtime-url get`
 
-Adapty のリアルタイム URL を返します。その他のフラグはありません。
+両方の環境向けの Adapty リアルタイム URL を返します。
 
 ### `retention-messaging realtime-url configure`
 
 | フラグ | 必須 | 説明 |
 |---|---|---|
 | `--mode` | はい | `sandbox` または `production`。 |
-| `--replace-other-url` | いいえ | Apple 内の別の URL の置き換えを承認します。 |
-| `--yes`, `-y` | いいえ | 確認なしで設定します。`--json` 使用時またはパイプ経由の場合は必須。 |
+| `--replace-other-url` | いいえ | 選択した環境の別のサーバーのリアルタイム URL を Adapty に置き換えることを許可します。 |
+| `--yes`, `-y` | いいえ | 標準のプロンプトをスキップします。`--json` を使用する場合またはパイプ経由の場合、変更を送信するには `--yes` を渡してください。プロンプトなしで別のサーバーの URL を置き換えるには、`--replace-other-url` も渡してください。 |
 
 ### `retention-messaging performance-test start`
 
-Apple のパフォーマンステストを`sandbox`で開始します。他のフラグは不要です。
+Adaptyがリテンションリクエストにどれだけ迅速に応答するかを測定する、Appleのサンドボックステストを開始します。
 
 ### `retention-messaging messages list`
 
 | フラグ | 必須 | 説明 |
 |---|---|---|
-| `--mode` | はい | `sandbox` または `production`。 |
-| `--search` | いいえ | 名前の一部（大文字・小文字不問）、またはメッセージIDの完全一致。 |
-| `--type` | いいえ | `default` または `promo`。 |
-| `--state` | いいえ | `in_review`、`live`、`rejected`、または `inactive`。 |
-| `--status` | いいえ | `ready`、`awaiting_review`、`source_rejected`、`send_failed`、または `needs_action`。`needs_action` は、いずれかの言語または画像で送信失敗または拒否があるメッセージを返します。その他の値は英語（米国）のテキストおよび画像にのみ適用されます。 |
-| `--active` | いいえ | 審査中または拒否されたメッセージを含む、有効なメッセージのみ。`--inactive` と組み合わせることはできません。 |
-| `--inactive` | いいえ | 無効なメッセージのみ。`--active` と組み合わせることはできません。 |
-| `--ordering` | いいえ | `name`、`type`、`state`、`products_count`、または `started_at`。逆順にするにはフィールド名の前に `-` を付けます。デフォルト: `-started_at`。 |
-| `--page` | いいえ | ページ番号。デフォルト: 1。 |
-| `--page-size` | いいえ | 1ページあたりのメッセージ数（最大100）。デフォルト: 20。 |
+| `--mode` | 必須 | `sandbox` または `production`。 |
+| `--search` | 任意 | 名前の一部（大文字・小文字を問わない）またはメッセージIDの完全一致。 |
+| `--type` | 任意 | `default`、`promo`、または `realtime`。 |
+| `--state` | 任意 | `in_review`、`live`、`rejected`、または `inactive`。 |
+| `--status` | 任意 | `ready`、`awaiting_review`、`source_rejected`、`send_failed`、または `needs_action`。`needs_action` は、アップロード失敗、いずれかの言語や画像での拒否、またはデフォルトプロダクトの割り当て失敗があるメッセージを返します。その他の値は英語（米国）のテキストおよび画像にのみ適用されます。 |
+| `--active` | 任意 | 有効なメッセージのみ（審査中または拒否されたメッセージを含む）。`--inactive` と組み合わせることはできません。 |
+| `--inactive` | 任意 | 無効なメッセージのみ。`--active` と組み合わせることはできません。 |
+| `--ordering` | 任意 | `name`、`type`、`state`、`products_count`、または `started_at`。逆順にするにはフィールドの前に `-` を付けます。デフォルト: `-started_at`。 |
+| `--page` | 任意 | ページ番号。デフォルト: 1。 |
+| `--page-size` | 任意 | 1ページあたりのメッセージ数（最大100）。デフォルト: 20。 |
 
 ### `retention-messaging messages get`
 
-メッセージ ID を引数として受け取ります。メッセージの全内容を返します。
+メッセージIDを引数として受け取ります。[`audiences` と `ab_tests`](#list-and-read-messages) を含む完全なメッセージを返します。
 
 ### `retention-messaging report` \{#retention-messaging-report\}
 
@@ -540,21 +879,24 @@ Apple のパフォーマンステストを`sandbox`で開始します。他の�
 
 | フラグ | 必須 | 説明 |
 |---|---|---|
-| `--mode` | 必須 | `sandbox` または `production`。 |
-| `--date-from` | 必須 | 期間の開始日（UTC、当日を含む）。`YYYY-MM-DD` 形式。最大6か月前まで指定可能。 |
-| `--date-to` | 必須 | 期間の終了日（UTC、当日を含む）。`YYYY-MM-DD` 形式。翌日以降は指定不可。 |
-| `--message-id` | 任意 | 特定のメッセージのID。指定しない場合、削除済みメッセージおよびAppleのパフォーマンステストメッセージを除く、選択した環境内のすべてのメッセージがレポートに含まれます。 |
-| `--group-by` | 任意 | `message`、`product`、`country`、または `date`。複数の軸で集計する場合は、フラグを異なる値で繰り返し指定します。 |
-| `--csv` | 任意 | CSV形式で出力します。`--json` と同時に使用することはできません。 |
+| `--mode` | はい | `sandbox` で **Shown** を検証、`production` で結果を比較します。 |
+| `--date-from` | はい | 期間の開始日（UTC、当日を含む）を `YYYY-MM-DD` 形式で指定します。最大6か月前まで指定可能です。 |
+| `--date-to` | はい | 期間の終了日（UTC、当日を含む）を `YYYY-MM-DD` 形式で指定します。翌日以降は指定できません。 |
+| `--message-id` | いいえ | 特定のメッセージIDを指定します。省略した場合、削除済みメッセージとAppleのパフォーマンステストメッセージを除く、選択した環境のすべてのメッセージがレポートに含まれます。 |
+| `--group-by` | いいえ | `message`、`product`、`country`、または `date` で指定します。複数の条件を組み合わせる場合は、異なる値を指定してフラグを繰り返し使用します。 |
+| `--csv` | いいえ | CSV形式で出力します。`--json` と同時に使用することはできません。 |
 
 ### `retention-messaging messages create`
 
 | フラグ | 必須 | 説明 |
 |---|---|---|
 | `--mode` | はい | `sandbox` または `production`。 |
-| `--file` | はい | メッセージの JSON ファイル、またはスタンダード入力から読み込む場合は `-`。[メッセージを作成する](#create-a-message) を参照。 |
-| `--image` | いいえ | デフォルトメッセージの PNG 画像。 |
-| `--yes`, `-y` | いいえ | 確認なしで作成します。`--json` 使用時またはパイプ経由の場合は必須。 |
+| `--file` | はい | メッセージの JSON ファイル、または標準入力から読み込む場合は `-`。[メッセージを作成する](#create-a-message)を参照。 |
+| `--image` | いいえ | `default` または `realtime` タイプのメッセージの PNG 画像。 |
+| `--show-to` | いいえ | `everyone`、`some`、または `nobody`。[メッセージを表示するユーザーを選択する](#select-who-sees-the-message)を参照。 |
+| `--list-version` | `everyone` および `some` の場合 | `audiences list` から取得した現在のバージョン。 |
+| `--segment`、`--template` | `some` の場合、少なくとも 1 つ | セグメント ID と[テンプレート](#manage-audiences)を繰り返すか組み合わせる。 |
+| `--yes`、`-y` | いいえ | 確認なしで作成する。`--json` またはパイプ使用時は必須。 |
 
 ### `retention-messaging messages update`
 
@@ -587,48 +929,165 @@ Apple のパフォーマンステストを`sandbox`で開始します。他の�
 
 ### `retention-messaging messages discard-locale`
 
-メッセージIDとロケール（例：`de-DE`）を引数として受け取ります。そのロケールの未確定テキスト編集を破棄します。`--yes`（`-y`）を指定できます。
+メッセージIDとロケール（例：`de-DE`）を渡します。このコマンドは、そのロケールの[保留中のテキスト編集を破棄します](#fix-a-failed-send-or-a-rejection)。ライブバージョンのない翻訳は削除されます。`--yes`（`-y`）オプションが使えます。
 
 ### `retention-messaging messages discard-images`
 
-メッセージIDを引数として受け取ります。すべての言語のライブ画像を復元します。`--yes`（`-y`）オプションを使用できます。
+メッセージ ID を渡します。このコマンドは、ロケール間で[承認済み画像を復元し](#fix-a-failed-send-or-a-rejection)、新しい箇条書きとそのアイコンを保持します。`--yes`（`-y`）を指定できます。
 
 ### `retention-messaging products suggest`
 
 | フラグ | 必須 | 説明 |
 |---|---|---|
 | `--mode` | はい | `sandbox` または `production`。 |
-| `--type` | はい | `default` または `promo`：メッセージのタイプ。 |
-| `--search` | いいえ | プロダクトタイトルの一部（大文字・小文字を問わない）。 |
-| `--message-id` | いいえ | 変更するメッセージの ID。 |
-| `--limit` | いいえ | 返すプロダクト数（最大 100）。デフォルト：10。 |
+| `--type` | はい | `default`、`promo`、または `realtime`。 |
+| `--search` | いいえ | プロダクトタイトルの一部（大文字小文字不問）。 |
+| `--message-id` | いいえ | Adapty が `disabled_reason` を計算する際、このメッセージへの割り当てを無視します。 |
+| `--limit` | いいえ | 返却するプロダクト数（最大100件）。デフォルト: 10。 |
 
 ### `retention-messaging promo-offers suggest`
 
-`products suggest` からプロダクト ID を引数として受け取ります。
+`products suggest --json` の引数として Adapty プロダクトの `id` を渡します。App Store の `store_id` はメッセージファイルに記述します。
 
 | フラグ | 必須 | 説明 |
 |---|---|---|
-| `--search` | いいえ | オファータイトルの一部（大文字小文字を区別しない）。 |
-| `--limit` | いいえ | 返すオファーの件数（最大100件）。デフォルト: 10。 |
+| `--search` | いいえ | オファータイトルの一部（大文字・小文字を問わない）。 |
+| `--limit` | いいえ | 返すオファーの数。最大 100。デフォルト: 10。 |
 
 ### `retention-messaging plan-switches suggest`
 
-`products suggest` からのプロダクト ID を引数として受け取ります。
+`products suggest --json` の引数として Adapty プロダクトの `id` を渡します。App Store の `store_id` はメッセージファイルに記述します。
 
 | フラグ | 必須 | 説明 |
 |---|---|---|
-| `--search` | いいえ | プラン名の一部（大文字・小文字不問）。 |
-| `--limit` | いいえ | 返却するプラン数。最大 100。デフォルト: 10。 |
+| `--search` | いいえ | プランタイトルの一部（大文字・小文字を問わない）。 |
+| `--limit` | いいえ | 返却するプラン数（最大 100）。デフォルト: 10。 |
+
+### `retention-messaging audiences list`
+
+`--mode sandbox` または `--mode production` を指定します。`--json` を使うと、レスポンスに `data.enabled`、`data.version`、および[優先順位で並んだオーディエンス](#read-the-list-and-its-version)が含まれます。各オーディエンスには、その[警告](#interpret-audience-warnings)と、ドラフトまたはライブの A/B テストが含まれます。
+
+### `retention-messaging audiences create`
+
+メッセージがライブ状態の場合、新しいオーディエンスはすぐに有効になります。[一時停止中のオーディエンスを作成する](#create-an-audience)には、`--paused` を渡してください。他のオーディエンスは引き続きメッセージを表示できます。
+
+| フラグ | 必須 | 説明 |
+|---|---|---|
+| `--mode` | はい | `sandbox` または `production`。 |
+| `--list-version` | はい | このアプリと環境に対する `audiences list --json` の `data.version`。 |
+| `--title` | はい | オーディエンス名（最大255文字）。 |
+| `--message` | はい | `data.messages` 内の `promo` または `realtime` エントリから `message_id` をコピーします。 |
+| `--everyone` | 全サブスクライバー向け | オーディエンスを末尾に配置します。`--segment` と `--template` は省略してください。 |
+| `--segment`, `--template` | 特定のサブスクライバー向け | セグメントIDまたは[テンプレート](#create-an-audience)を少なくとも1つ指定します。フラグは繰り返しや組み合わせが可能です。Adaptyはオーディエンスを先頭に配置します。 |
+| `--paused` | いいえ | 再開するまでこのオーディエンスをスキップします。 |
+| `--yes`, `-y` | いいえ | [確認プロンプト](#confirmation-in-scripts-and-agents)をスキップします。 |
+
+### `retention-messaging audiences update`
+
+`<audience-id>` には `audiences list --json` の `data.audiences` から取得した値を渡し、少なくとも1つの[変更](#change-who-sees-a-message)を指定してください。このオーディエンスに有効なテストがある場合、メッセージの差し替えやセグメントの変更はできません。オーディエンスのリネーム、一時停止、再開は引き続き可能です。
+
+| フラグ | 必須 | 説明 |
+|---|---|---|
+| `--mode` | はい | `sandbox` または `production`。 |
+| `--list-version` | はい | このアプリと環境に対する `audiences list --json` の `data.version`。 |
+| `--title` | いいえ | 新しいオーディエンス名（255文字以内）。 |
+| `--message` | いいえ | `data.messages` 内の `promo` または `realtime` エントリから `message_id` をコピーしてください。 |
+| `--everyone` | いいえ | すべてのセグメント制限を解除します。オーディエンスは優先度を維持し、下位のオーディエンスより優先されます。`--segment` と `--template` は省略してください。 |
+| `--segment`, `--template` | いいえ | すべてのセグメントを置き換えます。保持したいセグメント ID とテンプレートをすべて含めてください。 |
+| `--pause`, `--resume` | いいえ | オーディエンスを一時停止または再開します。どちらか一方のフラグのみ渡してください。 |
+| `--yes`, `-y` | いいえ | [承認プロンプト](#confirmation-in-scripts-and-agents)をスキップします。 |
+
+### `retention-messaging audiences delete`
+
+ライブのA/B テストが存在するオーディエンスは削除できません。[オーディエンスを削除する](#reorder-or-delete-audiences)と、その下書きのテストも完全に削除されます。割り当てられたメッセージと完了済みのテスト結果はAdaptyが保持します。
+
+`<audience-id>` と `--mode sandbox` または `--mode production` を渡してください。`--list-version` には、同じアプリおよび環境で `audiences list --json` を実行したときの `data.version` を渡します。確認プロンプトをスキップするには、`--yes`（`-y`）を追加してください。
+
+### `retention-messaging audiences order`
+
+[オーディエンスの優先順位を変更する](#reorder-or-delete-audiences)には、全リストを新しい順序で渡してください。
+
+| フラグ | 必須 | 説明 |
+|---|---|---|
+| `--mode` | はい | `sandbox` または `production`。 |
+| `--list-version` | はい | このアプリと環境に対する `audiences list --json` の `data.version`。 |
+| `--audience` | はい | オーディエンスごとに `--audience <audience-id>` を1回ずつ繰り返します。優先度の高いものから順に指定してください。一時停止中のオーディエンスも含めること。 |
+| `--yes`, `-y` | いいえ | [確認プロンプト](#confirmation-in-scripts-and-agents)をスキップします。 |
+
+### `retention-messaging ab-tests list`
+
+テストを作成日の新しい順に一覧表示します。`--json` を指定すると、`enabled` はアプリがテストを作成・開始できるかどうかを示します。`data` の各エントリには、テスト ID（`ab_test_id`）と、全プロダクトを通じて先頭に立っているバリアントの ID（`leader_variant_id`）が含まれます（存在する場合）。
+
+テスト開始から 12 か月が経過すると、いずれかのバリアントがリードしていても、リストは `leader_variant_id` に `null` を返します。最初の 12 か月間のリーダーを確認するには、[`ab-tests results <test-id>`](#retention-messaging-ab-tests-results) を実行してください。
+
+| フラグ | 必須 | 説明 |
+|---|---|---|
+| `--mode` | はい | `sandbox` または `production`。 |
+| `--status` | いいえ | `draft`、`live`、または `completed` のテストに絞り込みます。 |
+
+### `retention-messaging ab-tests get`
+
+`ab-tests list --json` の `ab_test_id` を `<test-id>` として渡します。`--json` を使うと、`data.status` でテストの状態が確認できます。`data.variants` の各エントリには `variant_id`、`message_id`、`weight` が含まれます。
+
+### `retention-messaging ab-tests create`
+
+[下書き](#create-or-edit-a-draft)をプロンプトなしで作成します。1つのオーディエンスに対して、下書きまたはライブテストは同時に1つしか持てません。
+
+| フラグ | 必須 | 説明 |
+|---|---|---|
+| `--mode` | はい | `sandbox` または `production`。 |
+| `--audience` | はい | 同じアプリおよび環境の `audiences list --json` から取得した `audience_id`。 |
+| `--variants` | はい | 2〜4つのバリアントのJSON配列。オーディエンスの現在のメッセージを最初に配置してください。サブスクリプションを均等に分割するには、すべてのバリアントから `weight` を省略します。 |
+| `--name` | いいえ | テスト名。デフォルトは `<audience title> A/B test` です。 |
+
+### `retention-messaging ab-tests update`
+
+`<test-id>` と `--name`、`--variants`、またはその両方を渡します。CLI はプロンプトなしでドラフトを変更します。
+
+| フラグ | 説明 |
+|---|---|
+| `--name` | 新しいテスト名。 |
+| `--variants` | [バリアントの配列](#create-or-edit-a-draft)全体を置き換えます。最初のバリアントには、`ab-tests get --json` の `data.variants[0].message_id` をコピーしてください。 |
+
+### `retention-messaging ab-tests delete`
+
+`<test-id>` を渡します。CLI はプロンプトなしでドラフトを完全に削除します。オーディエンスのメッセージはそのまま残ります。
+
+### `retention-messaging ab-tests start`
+
+[テストを開始する](#start-the-test)と、バリアントの編集やテストのドラフトへの戻しはできません。`<test-id>` を渡してください。確認プロンプトをスキップするには `--yes`（`-y`）を追加します。
+
+### `retention-messaging ab-tests stop`
+
+[テストの停止](#stop-the-test)は永続的です。`<test-id>` と `--winner` または `--no-winner` のいずれか一方を指定してください。確認プロンプトをスキップするには `--yes`（`-y`）を追加します。
+
+| フラグ | 効果 |
+|---|---|
+| `--winner <variant-id>` | 勝利したメッセージをオーディエンスに割り当てます。**Without this audience** の場合、Adapty はオーディエンスを一時停止してそのメッセージを維持します。`variant_id` は `ab-tests get --json` の `data.variants` からコピーしてください。 |
+| `--no-winner` | 勝者を宣言せずにバリアント A を復元します。 |
+
+### `retention-messaging ab-tests results`
+
+`<test-id>` を渡すと、すべてのプロダクトの[バリアントを比較](#compare-variants)できます。特定のサブスクリプションプロダクトの結果を確認するには、`--store-product-id` にそのApp StoreプロダクトIDを渡してください。`--json` を使用すると、テストが[12か月の上限](retention-messaging-ab-tests#read-the-results)に達した時点で `data.capped_at` にカットオフ日が表示されます。それまでは値は `null` です。
 
 ## AIアシスタントとの連携 \{#work-from-an-ai-assistant\}
 
-[Adapty MCPサーバー](adapty-mcp)は、`retention_messaging_*` ツールと同じ操作を提供します。たとえば、`messages list` に対応する `retention_messaging_messages_list` などです。これらのツールでは、`--type` の代わりに `message_type` を使用します。
+[Adapty MCPサーバー](adapty-mcp)は`retention_messaging_*`ツールを提供しています。たとえば、`retention_messaging_messages_list`は`messages list`に対応しています。これらのツールは`--type`の代わりに`message_type`を受け取ります。
 
-- **承認**: アシスタントは、リアルタイムURLの設定、メッセージの作成・変更、ステータスの変更を行う前に、`sandbox` と `production` の両方で確認を求めます。別のサーバーのリアルタイムURLを置き換える前には、追加で確認を求めます。また、会話の中で初めてセットアップステータスを読み取る前に1回、初めてメッセージを読み取る前に1回確認を求めます。これは[これらの読み取りがAdaptyを更新する](#read-the-setup-status)ためです。
-- **メッセージレポート**: アシスタントは `retention_messaging_report` でレポートを読み取ります（確認なし）。このツールは `group_by` でブレークダウンを受け取ります。レポートが7MBを超える場合、ツールはエラーを返し、行は返されません。期間を短くするか、ブレークダウンを減らすか、CLIでレポートをエクスポートしてください。長期間の合計を算出するには、アシスタントが `analytics_execute` で短い期間を複数リクエストし、件数と収益を合算できます。国別の合計については、[Adaptyが割り当てる国](retention-messaging-analytics#how-adapty-determines-the-country)が開始日によって異なる場合があるため、1つのレポートで全期間を指定してリクエストしてください。
-- **ロケール**: MCPツールはApp Store Connectの[ロケールコード](#locale-codes)を受け取ります。それ以外のコードはAdaptyが拒否し、変更は保存されません。
-- **画像と箇条書き**: MCPツールは画像、箇条書きアイコン、新しい箇条書きを追加できません。`retention_messaging_messages_create` は画像や箇条書きなしでメッセージを作成します。追加するには、CLIから `messages update` を実行するか、ダッシュボードを使用してください。
+| タスク | MCPツール |
+|---|---|
+| `realtime` タイプのメッセージ用プロダクトを検索する | `retention_messaging_products_suggest`（`message_type` を `realtime` に設定） |
+| `promo` または `realtime` タイプの新規メッセージのオーディエンスを設定する | `retention_messaging_messages_create`（`show_to` を使用）。`show_to.type` を [`some`、`everyone`、または `nobody`](#select-who-sees-the-message) に設定する。 |
+| オーディエンスを管理する | `retention_messaging_audiences_list`、`retention_messaging_audiences_create`、`retention_messaging_audiences_update`、`retention_messaging_audiences_delete`、`retention_messaging_audiences_order` |
+| オーディエンスの A/B テストを実行する | `retention_messaging_ab_tests_list`、`retention_messaging_ab_tests_get`、`retention_messaging_ab_tests_create`、`retention_messaging_ab_tests_update`、`retention_messaging_ab_tests_delete`、`retention_messaging_ab_tests_start`、`retention_messaging_ab_tests_stop`、`retention_messaging_ab_tests_results` |
+
+オーディエンスを変更する場合は、同じアプリと環境の `retention_messaging_audiences_list` から `data.version` をコピーして `version` に設定します。`some` または `everyone` 向けにメッセージを作成するには、そのリストバージョンを `show_to.version` に渡します。勝者を決めてテストを終了するには、`retention_messaging_ab_tests_get` から勝者の `variant_id` を `winner_variant_id` に渡します。勝者なしでバリアント A を維持するには、`winner_variant_id` を省略します。
+
+- **承認**: `sandbox` と `production` の両方で、MCPツールはアシスタントに対して、下書きの作成・編集・削除を含むすべてのオーディエンスやテストの変更前に確認を求めるよう指示します。アシスタントはオーディエンス、テスト、結果を承認なしに読み取れます。また、リアルタイムURLの設定、メッセージの作成・変更、ステータスの変更前にも確認を求めます。別のサーバーのリアルタイムURLを置き換える前は、別途確認を求めます。
+- **応答がない場合**: 変更への応答がない場合は、アシスタントに[影響を受けたメッセージ、オーディエンスリスト、またはテストを取得する](#if-a-create-or-a-change-gets-no-answer)よう依頼し、別の試行を承認する前にリクエストと比較してください。ツールはリクエストを繰り返しません。
+- **メッセージレポート**: アシスタントは`retention_messaging_report`でレポートを読み取ります（承認不要）。ツールは`group_by`でブレークダウンを受け取ります。レポートが7MBを超える場合、ツールはエラーを返し、行データは返されません。期間を短くするかブレークダウンを減らすか、CLIでレポートをエクスポートしてください。長期間の合計を計算するには、アシスタントが`analytics_execute`で短い期間を複数リクエストし、件数と収益を合算できます。国別の合計については、[Adaptyが割り当てる国](retention-messaging-analytics#how-adapty-determines-the-country)が開始日によって変わる場合があるため、1つのレポートで全期間をリクエストしてください。
+- **ロケール**: MCPツールはApp Store Connectの[ロケールコード](#locale-codes)を使用します。それ以外のコードはAdaptyに拒否され、変更内容は保存されません。
+- **画像とブレットポイント**: MCPツールは、画像、ブレットポイントアイコン、新しいブレットポイントを追加できません。`retention_messaging_messages_create`は画像やブレットポイントなしでメッセージを作成します。既存のブレットポイントのテキストを変更するには、`retention_messaging_messages_update`を呼び出してください。画像や新しいブレットポイントを追加するには、[CLIでメッセージを更新する](#change-a-message)か、[ダッシュボードで編集](retention-messaging-create#write-the-message)してください。
 
 ## 次のステップ \{#whats-next\}
 

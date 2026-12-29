@@ -1,0 +1,60 @@
+---
+title: "排查 Flutter SDK 中的流程问题"
+description: "修复 Flutter 应用中使用 Adapty SDK 时出现的流程请求失败、空白屏幕及商店产品缺失等问题。"
+metadataTitle: "排查流程问题 | Flutter SDK | Adapty 文档"
+---
+
+当你的 Flutter 应用显示了错误的流程或未显示任何流程时，请检查 `Adapty().getFlow` 的返回结果。如果 SDK 已返回预期的流程，请参阅如何诊断[调用 `view.present()` 后出现空白屏幕](#a-flow-opens-to-a-blank-screen)、[空白嵌入视图](#an-embedded-flow-doesnt-open)或[产品缺失](#products-dont-load)的问题。
+
+## 流程加载失败 \{#a-flow-doesnt-load\}
+
+如果 [`Adapty().getFlow`](flutter-get-pb-paywalls#fetch-flowpaywall) 调用失败，请查阅[错误码](error-handling-on-flutter-react-native-unity)。若 iOS 上出现 `notActivated` 错误，或 Android 上出现 `adaptyNotInitialized` 错误，请等待 Adapty 完成初始化后再请求流程。
+
+如果出现版位错误或加载到了意料之外的流程，请检查版位 ID、发布状态和目标受众配置。
+
+1. 在 **Placements** > **Flows** 中，复制 **Placement ID** 列中的值，然后在应用中将该值原样传入 `placementId`。ID 区分大小写。
+2. 在[流程列表](filter-flows)中，查看您的流程的[状态](builder-save-publish#flow-status)。**Draft** 状态的流程无法分配到版位。如果状态为 **Unpublished changes**，用户看到的仍是上次发布的版本。
+
+   要测试对线上流程的编辑，请[发布一个副本](builder-save-publish#save-a-flow-as-a-draft)并将其分配到仅由测试构建版本请求的版位。当所有编辑准备好面向用户时，[发布原始版本](builder-save-publish#publish-a-flow)。
+3. 要测试特定目标受众，请调用 `getFlow`。[`getFlowForDefaultAudience`](flutter-get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) 方法会跳过目标受众定向。在版位中，确认优先级最高的目标受众对应您的用户画像会收到哪个流程。要与团队一起试用新流程，请[将其分配给测试目标受众](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch)。
+
+如果版位正在运行 A/B 测试，`flow.variationId` 将标识您用户画像所属的实验变体。[跨版位 A/B 测试](ab-test-types#crossplacement-ab-test-limitations)的分配优先级高于目标受众的变更。如需测试其他流程，请在该测试范围之外请求一个版位。
+
+如果仍然显示旧版本，请确保设备已联网。再次调用 `Adapty().getFlow`，并将 [`fetchPolicy`](flutter-get-pb-paywalls#fetch-flowpaywall) 设置为 `AdaptyFlowFetchPolicy.reloadRevalidatingCacheData`（即默认值）。SDK 通常会从服务器请求最新版本，如果请求失败，则可以返回缓存的副本。要显示结果，请根据返回的 flow 创建一个新视图。
+
+## 流程打开后显示空白屏幕 \{#a-flow-opens-to-a-blank-screen\}
+
+要在应用上方显示流程，请[创建视图并调用 `view.present()`](flutter-present-paywalls#modal-presentation)。分别处理 `AdaptyUI().createFlowView` 和 `view.present()` 的错误。如果两个调用均成功但屏幕仍为空白，请在 `flowViewDidReceiveError` 和设备日志中查找[视图错误](flutter-handling-events#view-errors)。
+
+脚本错误可能导致第一屏无法正常显示。
+
+- **Android**：在 `flowViewDidReceiveError` 回调中，查找错误代码 `AdaptyErrorCode.jsException`。同样的错误代码也可能表示第一个屏幕出现后发生的脚本错误。
+- **iOS**：在设备日志中搜索 `event_didReceiveError`。如果脚本在第一个屏幕出现之前就失败，原生 SDK 会记录异常日志，但不会调用 `flowViewDidReceiveError`。
+
+如果屏幕保持空白，请调用 `view.dismiss()` 并显示您自己的内容。
+
+## 嵌入式流程无法打开 \{#an-embedded-flow-doesnt-open\}
+
+当 [`AdaptyUIFlowPlatformView`](flutter-present-paywalls#embed-in-widget-hierarchy) 显示空白时，请在该 widget 的 `onDidReceiveError` 回调中查看错误信息。从 iOS SDK 4.4 和 Android SDK 4.4.1 开始，SDK 会将加载错误同时上报到此回调和[流程事件观察者的 `flowViewDidReceiveError` 方法](flutter-handling-events#view-errors)。在更早的版本中，SDK 可能在不调用任何处理器的情况下直接显示空白 widget。这种情况下，请在设备日志中查找错误信息。
+
+如果小组件无法加载流程，请移除该小组件并显示您自己的内容。
+
+- 在 Android 上，`platformNotSupported` 错误可能表示 Flutter 没有可用于承载 widget 的 activity。此时，请等待 Flutter 附加到某个 activity 后再重新构建 widget。如果错误信息提示 activity 必须继承 `FlutterFragmentActivity`，请将 `MainActivity` 的父类改为 `FlutterFragmentActivity`。
+- 在 iOS 15 上，SDK 4.4 及更高版本会报告 `platformNotSupported` 错误，因为流程需要 iOS 16 或更高版本。请在该设备上展示[自定义付费墙](flutter-implement-paywalls-manually)。
+- 对于 `networkFailed` 错误，请等待网络连接恢复，然后使用新的 `Key` 重新构建 widget。
+
+## 产品未加载 \{#products-dont-load\}
+
+如果流程打开后没有显示价格，请在流程事件观察器的 [`flowViewDidFailLoadingProducts`](flutter-handling-events#product-loading-errors) 中记录错误。内嵌组件也可以在 `onDidFailLoadingProducts` 中处理该错误。
+
+应用商店可能只返回部分产品而不报错。请在 Adapty 看板中进入 **Products**，逐一检查缺失的产品。
+
+1. 如果缺少商店标签页，请点击 **Add store**（如果已连接其他商店，则点击 **+**）。选择商店，然后点击 **Connect existing product**。
+2. 将商店标签页上的 [**Product ID**](create-product#create-product-and-connect-existing-store-products) 与 App Store Connect 或 Google Play Console 中的 ID 进行比较。对于 Google Play 订阅，还需比较 **Base plan ID**。如果 ID 不一致，请使用商店中的 ID [重新关联产品](edit-product)。
+
+如果 ID 正确，请在商店中验证产品的可用性。
+
+- 在 App Store Connect 中，[验证商品的可用性、定价和协议](InvalidProductIdentifiers-flutter)。
+- 在 Google Play Console 中，为订阅[激活基本方案](android-products#create-a-base-plan)。对于一次性购买商品，请激活[向后兼容购买选项](android-products#backwards-compatible-purchase-option-for-one-time-products)。
+
+在 Android 上，SDK 最多可以重试失败的产品请求三次。如果修复商店配置后产品仍然缺失，请重新获取流程并创建新视图。

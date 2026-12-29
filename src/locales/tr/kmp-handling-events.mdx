@@ -45,8 +45,7 @@ override fun flowViewDidDisappear(view: AdaptyUIFlowView) {
 ```
 
 :::note
-- iOS'ta, bir kullanıcı flow içindeki [web paywall butonuna](web-paywall#add-the-button-to-a-flow) dokunduğunda ve bir web paywall uygulama içi tarayıcıda açıldığında da `flowViewDidAppear` çağrılır.
-- iOS'ta, bir flow'dan uygulama içi tarayıcıda açılan [web paywall](web-paywall#add-the-button-to-a-flow) ekrandan kaybolduğunda da `flowViewDidDisappear` çağrılır.
+iOS'ta uygulama içi tarayıcı, `view.present()` ile sunduğunuz bir flow'un üzerini kapatabilir; örneğin bir [web paywall](web-paywall#add-the-button-to-a-flow) göstermek için. SDK, tarayıcı açıldığında `flowViewDidDisappear`, kullanıcı flow'a döndüğünde ise `flowViewDidAppear` çağırabilir. Flow, tarayıcının altında açık kalmaya devam eder.
 :::
 
 <Details>
@@ -377,11 +376,11 @@ override fun flowViewDidFinishWebPaymentNavigation(
 ```
 </Details>
 
-### Veri Alma ve Render Etme \{#data-fetching-and-rendering\}
+### Veri çekme ve render etme \{#data-fetching-and-rendering\}
 
 #### Ürün yükleme hataları \{#product-loading-errors\}
 
-Başlatma sırasında ürünleri iletmezseniz, AdaptyUI gerekli nesneleri sunucudan kendisi alır. Bu işlem başarısız olursa, AdaptyUI hatayı şu metodu çağırarak bildirir:
+SDK bir flow için ürünleri yükleyemezse, `flowViewDidFailLoadingProducts` hatayı alır. Hatanın nedenini teşhis etmek için [Ürünler yüklenmiyor](kmp-troubleshoot-flows#products-dont-load) bölümüne bakın.
 
 ```kotlin showLineNumbers title="Kotlin"
 override fun flowViewDidFailLoadingProducts(view: AdaptyUIFlowView, error: AdaptyError) {
@@ -408,7 +407,9 @@ override fun flowViewDidFailLoadingProducts(view: AdaptyUIFlowView, error: Adapt
 
 #### Render ve çalışma zamanı hataları \{#rendering-and-runtime-errors\}
 
-Arayüz render edilirken bir hata oluşursa ya da satın alma dışında başka bir çalışma zamanı hatası meydana gelirse, bu metot aracılığıyla bildirilir. Varsayılan olarak hata durumunda flow kapatılır — flow'u açık tutmak veya kendi işleme mantığınızı eklemek için bu metodu geçersiz kılın:
+SDK, [render ve çalışma zamanı hatalarını](kmp-troubleshoot-flows#a-flow-doesnt-render) `flowViewDidReceiveError` ile bildirir. Satın alma hatalarını ise ayrıca `flowViewDidFailPurchase` ile raporlar.
+
+Varsayılan işleyici, `view.present()` ile sunduğunuz flow'u kapatır. `flowViewDidReceiveError`'ı kendiniz uygularsanız, flow'u ne zaman kapatacağınıza siz karar verirsiniz.
 
 ```kotlin showLineNumbers title="Kotlin"
 override fun flowViewDidReceiveError(view: AdaptyUIFlowView, error: AdaptyError) {
@@ -434,9 +435,13 @@ override fun flowViewDidReceiveError(view: AdaptyUIFlowView, error: AdaptyError)
 ```
 </Details>
 
-Örneğin, flow betiği bir istisna fırlatırsa, hata `AdaptyErrorCode.JS_EXCEPTION` kodunu taşır. iOS'ta SDK 4.4 ve Android'de SDK 4.6 sürümünden itibaren, gömülü bir flow view de flow'unu gösteremediğinde burada hata bildirir. Bu durum, flow yüklenemediğinde veya cihaz flow'ların desteklemediği iOS 15 üzerinde çalıştığında ortaya çıkar.
+Flow betiği, flow göründükten sonra bir istisna fırlatırsa, `flowViewDidReceiveError` metodu `AdaptyErrorCode.JS_EXCEPTION` koduyla bir hata alır. Bu kod, bir sonraki eylemin hâlâ çalışıp çalışmayacağını söylemez.
 
-#### Analitik olaylar \{#analytics-events\}
+Modal bir flow'u test etmek için test derlemesinde `flowViewDidReceiveError` metodunu geçersiz kılın ve bu hata için `view.dismiss()` çağrısını atlayın. Hatayı yeniden oluşturun ve bir sonraki gerekli eylemi deneyin. Örneğin, bir sonraki ekranı açması gereken butona dokunun. Eylem çalışıyorsa flow'u açık tutabilirsiniz. Eylem başarısız olursa yayın derlemenizdeki varsayılan kapatma davranışını koruyun.
+
+Eğer [gömülü bir görünüm flow'u yükleyemiyorsa](kmp-troubleshoot-flows#a-flow-doesnt-render), görünümü kaldırın ve kendi içeriğinizi gösterin. Compose'da yükleme hatasını `onDidReceiveError` ile işleyin. Compose kullanmıyorsanız `flowViewDidReceiveError` ile işleyin.
+
+#### Analytics etkinlikleri \{#analytics-events\}
 
 ```kotlin showLineNumbers title="Kotlin"
 override fun flowViewDidReceiveAnalyticEvent(
@@ -447,21 +452,21 @@ override fun flowViewDidReceiveAnalyticEvent(
 }
 ```
 
-Kotlin Multiplatform, olay parametrelerini ham bir JSON dizesi olarak iletir; bu nedenle herhangi birine erişmeden önce `paramsJsonString` değerini çözümleyin.
+Kotlin Multiplatform, etkinlik parametrelerini ham bir JSON dizesi olarak iletir; bu nedenle herhangi birini okumadan önce `paramsJsonString`'i çözümleyin.
 
 <FlowAnalyticsEventNames />
 
-Bir flow, kullanıcıların yazdığı ve seçtiği değerleri de raporlar. Bunları okumak için [Flow'lardan veri işleme](kmp-flow-input) konusuna bakın.
+Bir flow, kullanıcıların yazdığı ve seçtiği değerleri de raporlar. Bunları okumak için [Flow'lardan gelen verileri işleme](kmp-flow-input) bölümüne bakın.
 
 #### Ekran görüntüleme olayları \{#screen-view-events\}
 
 <FlowScreenShowedParams />
 
-Ekran görüntülemelerini ürün analitiğinize iletmek için [Flow ekran görüntülemelerini takip etme](kmp-flow-screen-views) konusunu inceleyin.
+Ekran görüntülemelerini ürün analitiğinize iletmek için [Flow ekran görüntülemelerini takip etme](kmp-flow-screen-views) bölümünü inceleyin.
 
-#### İzin isteme olayları \{#permission-request-events\}
+#### İzin isteği olayları \{#permission-request-events\}
 
-Kullanıcıların hangi [izin isteklerini](kmp-handle-permissions) onayladığını veya reddettiğini görmek için izin olaylarını okuyun.
+Kullanıcıların hangi [izin isteklerini](kmp-handle-permissions) kabul ettiğini veya reddettiğini görmek için izin olaylarını okuyun.
 
 <FlowPermissionEvents />
 

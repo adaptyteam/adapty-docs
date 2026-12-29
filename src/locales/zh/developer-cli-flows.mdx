@@ -140,9 +140,11 @@ adapty flows restore --app <app-id> <flow-id>
 
 流程恢复为归档前的状态，该命令返回此流程。Adapty 不会将已恢复的流程添加到任何版位。对未归档的流程执行恢复操作不会有任何变化。
 
-## adapty flows publish
+## adapty flows publish \{#adapty-flows-publish\}
 
-将当前版本的流程发布给用户。
+发布当前草稿，包含所有已保存的修改。如果用户已经看到该流程，请先[在副本上测试更改](builder-save-publish#save-a-flow-as-a-draft)。
+
+在发布之前，如需查找字体下载链接，请运行 [`adapty fonts list --app <app-id> --json`](#adapty-fonts-list)。CLI 仅在发布开始后才会返回[发布检查清单](#custom-font-checklist)。
 
 ```bash
 adapty flows publish --app <app-id> <flow-id>
@@ -152,18 +154,24 @@ adapty flows publish --app <app-id> <flow-id>
 |---|---|
 | `flow-id` | 流程 ID（UUID） |
 
-| 标志 | 必填 | 描述 |
+| 标志 | 是否必填 | 说明 |
 |---|---|---|
 | `--app` | 是 | 应用 ID（UUID） |
-| `--yes`, `-y` | 否 | 发布时不要求确认。当输出被管道传输或使用 `--json` 时必填 |
+| `--yes`, `-y` | 使用 `--json` 或非交互式输入时必填 | 跳过确认提示直接发布 |
 
-由于发布操作会影响用户所看到的内容，该命令会打印流程名称并要求确认。除 `y` 以外的任何回答都会取消命令并以退出码 1 结束。在 `--json` 模式或管道中，命令会拒绝执行并以退出码 2 退出，而不是等待输入，因此在脚本和 Agent 会话中请传入 `--yes`。
+使用 `--json` 或标准输入不是终端时，除非传入 `--yes`，CLI 将以代码 2 退出。在交互式终端中，若未传入上述任一标志，CLI 会打印流程名称并询问 `Apply? [y/N]`。输入 `y` 或 `yes` 确认，其他任何回答将取消命令并以退出代码 1 退出。
 
-在 CLI 0.33.0 及更高版本中，当配置使用[自定义字体](#custom-fonts)时，命令会读取应用当前的字体。如果配置中的副本已过期，命令会先将当前字体保存到配置中，然后再发布。保存时会保留远程配置，如果在命令读取配置后有人修改了配置，则保存会失败。如果保存成功并开始发布，可读输出中会包含 `Fonts refreshed`。
+在 CLI 0.33.0 及更高版本中，若配置中使用了[自定义字体](#custom-fonts)，该命令会读取应用当前的字体。如果配置中的副本已过时，命令会先将当前字体保存到配置中，再执行发布。保存操作会保留远程配置，如果在命令读取配置后有人修改了配置，则保存失败。若保存成功且发布已启动，可读性输出中将包含 `Fonts refreshed`。
 
-如果命令无法读取字体，它会在执行任何写入操作之前停止，并以退出码 2 退出。如果配置中的字体族名称匹配到多个字体族，同样会以退出码 2 退出。要解决匹配冲突，请重命名字体族，或在配置中使用字体族 ID。
+如果 CLI 在发布前无法读取应用的字体，则会停止运行，不进行保存或发布。
 
-配置响应必须包含一个 `config` 对象和一个整数类型的 `updated_at`，即使无需保存也不例外。如果命令需要保存配置，响应还必须包含一个 `remote_configs` 列表。如果不满足上述要求，命令将在执行任何写入操作之前停止，退出码为 4，错误信息为 `malformed_response`。
+如果配置中的某个名称在应用中匹配到多个字体族，CLI 将以代码 2 退出。请在重试前通过 ID 指定字体族。
+
+1. 在 [`fonts list`](#adapty-fonts-list) 的输出中，找到包含您的流程所需字重和样式的字体族。
+2. 在[流程配置](#custom-fonts)中，将 `family.id` 设置为该字体族名称旁边的 ID。
+3. [保存配置](#adapty-flows-config-update)，然后重试发布命令。
+
+配置响应必须包含一个 `config` 对象和一个整数 `updated_at`，即使无需保存也不例外。如果命令需要保存配置，响应中还必须包含一个 `remote_configs` 列表。若不满足这些要求，命令将在任何写入操作之前停止，退出码为 4，错误信息为 `malformed_response`。
 
 保存失败或结果不确定时，命令会在发送发布请求之前停止。如果 CLI 无法读取保存响应，或者保存过程中连接中断，保存操作可能已经执行成功。再次发布之前，请先用 [`flows config get`](#adapty-flows-config-get) 读取已存储的配置。如果在保存成功后发布失败，已保存的配置将保持不变。
 
@@ -172,6 +180,38 @@ adapty flows publish --app <app-id> <flow-id>
 当流程没有配置、配置不可发布，或当前版本已是线上版本时，发布操作将因 HTTP 400 错误而失败。如需在发布前验证配置，请使用 [`flows config validate`](#adapty-flows-config-validate)。如果流程不存在，命令将以退出码 4 退出。在 CLI 0.33.0 版本之前，退出码为 1。
 
 当任意布局的屏幕显示了不存在的产品时，发布将失败并返回 `screen_product_does_not_exist`，`transform_error` 会指明对应的屏幕和产品。CLI 没有命令可以在发布前检查此类产品。Developer API 的[草稿检查](#check-a-draft)会报告这些问题。MCP 工具 `flows_draft_edit` 仅在程序实际修改草稿时才会报告：如果程序没有做任何更改，则不会写入任何内容，也不会执行检查。
+
+### 自定义字体检查清单 \{#custom-font-checklist\}
+
+发布开始后，`flows publish` 会在 `Checklist:` 下列出自定义字体文件。Adapty 会在所有布局中查找字体系列。该列表可能包含流程从未实际显示的字重和字体样式。
+
+下载你的流程实际显示的字重和样式对应的文件。如果多个字重共用同一个可变字体文件，只需下载一次。在向用户展示流程之前，请[将文件添加到你的应用包中](using-custom-fonts-in-flow-builder#add-the-font-files-to-your-apps-bundle)。
+
+文本输出会省略空列表和 `null` 值。如果输出中没有 `Checklist:` 或缺少链接，请[获取应用的字体链接](#adapty-fonts-list)，无需重新发布。
+
+准备好直接发布时，传入 `--yes --json` 即可以 JSON 格式获取发布响应。`checklist` 字段有三个可能的值。
+
+- `[]` 表示 Adapty 未找到需要列出的自定义字体。
+- `null` 表示 Adapty 在发布开始后无法获取字体信息。如需在不重新发布的情况下获取下载链接，请使用 `--json` 参数运行 [`fonts list`](#adapty-fonts-list)。
+- 非空数组包含一个 `"kind": "fonts_to_bundle"` 的条目。其 `message` 字段链接到字体打包说明，`files` 数组列出每个字体系列对应的文件，每个文件包含 `faces` 数组，其中每个字体字形（如 **Regular** 或 **Bold Italic**）对应一条记录。
+
+| `files` 条目中的键 | 含义 |
+|---|---|
+| `font` | 字体族名称 |
+| `url` | 下载链接，若不可用则为 `null`。如果 URL 没有扩展名，请在 [`fonts list`](#adapty-fonts-list) 中查询 `file_format` |
+| `font_alias_android` | Android SDK 在 [`res/font/`](using-custom-fonts-in-flow-builder#add-the-fonts-to-android-resources) 中查找的名称，若缺失则为 `null`。对于静态字体，这是不含扩展名的字体文件名。对于包含多个字重或样式的可变字体，这是不含扩展名的 XML 文件名 |
+| `faces[].weight` | 数值字重，例如 `700` 表示粗体，若不可用则为 `null` |
+| `faces[].italic` | 斜体为 `true`，直立或未知为 `false` |
+| `faces[].font_alias_ios` | iOS SDK 查找该字重和样式所用的名称，若缺失则为 `null`。该名称必须与 [iOS 报告的 PostScript 名称](using-custom-fonts-in-flow-builder#register-the-fonts-on-ios) 一致 |
+
+对于较旧的字体，`weight: 400` 和 `italic: false` 可能只是占位值。如需验证字重和样式，请在 [`字体列表`](#adapty-fonts-list) 中查找对应字体。`metadata_status` 为 `detected` 或 `confirmed` 表示 Adapty 已知晓这两个值。
+
+如果 iOS 或 Android 字体名称缺失或不正确，请在 Adapty 中更新应用的字体库。
+
+1. 运行 [`adapty fonts list --app <app-id>`](#adapty-fonts-list)。找到流程中对应的字体族和粗细/样式所在的行。
+2. 如果该行缺失，请[上传字体](#adapty-fonts-upload)。在草稿中选择该字体，然后再次运行 `fonts list`。
+3. 复制该行中的 **Face ID**，将其传入 [`fonts faces update`](#adapty-fonts-faces-update)，并在 `--ios-name` 中填入 PostScript 名称，或在 `--android-name` 中填入 Android 资源名称。
+4. 对于已上线的流程，请先[在副本上测试修正效果](using-custom-fonts-in-flow-builder#test-the-fonts-in-your-app)，再重新发布原始流程。
 
 ## adapty flows config get
 
@@ -738,12 +778,16 @@ adapty flows media upload-video --app <app-id> ./intro.mp4
 `adapty fonts` 命令用于上传和管理应用的[自定义字体](using-custom-fonts-in-flow-builder)。应用中的所有流程共享同一套字体，与您在 Flow & Paywall Builder 中上传的字体一致。一个字体系列包含一个或多个字型，每个字型对应一个 `.ttf` 或 `.otf` 文件的特定字重和样式。`fonts` 命令需要 CLI 版本 0.33.0 或更高版本。如需查看当前版本，请运行 `adapty --version`。
 
 :::warning
-Adapty 不会将字体文件发送到用户设备。如需在应用中显示自定义字体，请[将相同的字体文件添加到应用包中](using-custom-fonts-in-flow-builder#add-the-font-files-to-your-apps-bundle)，并使用该字体在 Adapty 中对应的 iOS 和 Android 字体名称。
+Adapty 不会将字体文件发送到用户设备。如需在应用中显示自定义字体，请[将相同的字体文件添加到应用包中](using-custom-fonts-in-flow-builder#add-the-font-files-to-your-apps-bundle)，并使用 Adapty 中字体对应的 iOS 和 Android 字体名称。
 :::
+
+在发布之前，带 `--json` 参数的 [`fonts list`](#adapty-fonts-list) 命令会返回应用字体库的下载链接。[发布检查清单](#custom-font-checklist)会列出流程中所有布局使用的字体系列。
 
 要在流程配置中使用自定义字体，请通过字体族和字重来设置字体。在文本元素上，字体位于 `props.font` 中：`"font": {"family": {"type": "user", "id": "<font-family-id>"}, "weight": "bold"}`。在 `theme.typography` 中的文本样式上，`family` 和 `weight` 是样式 `settings` 的键，外层没有 `font` 对象包裹。字体族也可以直接用其字族名称来指定。斜体通过富文本 span 设置。发布流程时，Adapty 会使用与该字重和样式匹配的字体字形。如果该字族没有完全匹配的字形，Adapty 会先在同一样式中查找最接近字重的字形，若仍无匹配则在任意样式中查找。当两个字形的字重距离相同时，较轻的字形优先。
 
-更改字体族的命令会在 `flows_to_publish` 中列出受影响的流程。对每个流程执行 [`flows publish`](#adapty-flows-publish)，即可将变更推送给用户。以下两种情况下 `flows_to_publish` 为 `null`，命令会打印警告。使用 `--json` 时，`flows_to_publish_error` 会说明原因及后续操作：
+当命令更改字体系列时，`flows_to_publish` 会列出[通过 ID 引用该字体系列的流程](#adapty-fonts-usage)，包括草稿。如需更新已上线的流程，请[先测试其副本](builder-save-publish#save-a-flow-as-a-draft)。待所有草稿编辑就绪后，再[发布原始流程](#adapty-flows-publish)。
+
+在两种情况下，`flows_to_publish` 为 `null`，命令会打印警告。使用 `--json` 时，`flows_to_publish_error` 会给出原因及下一步操作建议。
 
 - **上传在某个文件处中断**，该文件是最后一个或唯一一个文件：Adapty 可能已存储了该文件，但受影响的字体系列尚不明确。请运行 [`fonts list`](#adapty-fonts-list) 查找它们，再对每个字体系列运行 [`fonts usage`](#adapty-fonts-usage)。
 - **仅读取流程时失败**：每个文件都有对应的结果。请对命令修改过的每个字体系列运行 [`fonts usage`](#adapty-fonts-usage)。
@@ -762,9 +806,16 @@ adapty fonts list --app <app-id>
 
 对于每个字体样式，响应中包含字重、斜体标识、iOS 和 Android 的字体名称、字体家族的默认样式，以及文件格式。`metadata_status` 表示该样式的字重和斜体信息是否已确认：`detected` 和 `confirmed` 表示已知；`needs_review` 和 `legacy_unconfirmed` 表示未知。如需设置这些信息，请使用 [`fonts faces update`](#adapty-fonts-faces-update)。
 
-## adapty fonts get
+要查找下载链接，请运行 `adapty fonts list --app <app-id> --json`。在 `data[]` 中，通过 `name` 找到对应的字体族。如果有多个名称匹配，可将字体族的 `id` 与[流程配置](#custom-fonts)中的 `family.id` 进行比对。在字体族的 `faces[]` 数组中，找到所需的字重和样式。字体字形的 `id` 即为文本输出中的 **Face ID**。
 
-获取某个字体族及其字型。
+- 如果 `file_url` 包含链接，请从该链接下载文件。若文件名缺少扩展名且 `file_format` 为 `ttf` 或 `otf`，则在文件名后追加 `.ttf` 或 `.otf`。
+- 如果 `file_url` 为 `null`，则说明 Adapty 没有该文件或无法获取链接。
+
+如果链接缺失或无法确定文件扩展名，请[从 **Issues** 或 **Publish changes?** 下载该文件](using-custom-fonts-in-flow-builder#download-the-font-files)。编辑工具会在下载时自动检测文件类型。如果 CLI 和编辑工具均未列出字体文件的链接，请自行将字体副本添加到应用包中，或在流程中选择其他字体。
+
+## adapty fonts get \{#adapty-fonts-get\}
+
+获取单个字体族及其字重和样式。如需获取下载链接，请传入 `--json`。在 `faces[]` 中找到对应的字重和样式，然后从 [`file_url`](#adapty-fonts-list) 下载文件（如果可用）。
 
 ```bash
 adapty fonts get --app <app-id> <font-family-id>
@@ -774,7 +825,7 @@ adapty fonts get --app <app-id> <font-family-id>
 |---|---|
 | `font-family-id` | 字体族 ID（UUID） |
 
-| 标志 | 是否必填 | 描述 |
+| 标志 | 必填 | 描述 |
 |---|---|---|
 | `--app` | 是 | 应用 ID（UUID） |
 
@@ -909,13 +960,13 @@ adapty fonts faces update --app <app-id> <font-face-id> --ios-name BrandSans-Bol
 |---|---|
 | `font-face-id` | 字体变体 ID（UUID），如 [`fonts list`](#adapty-fonts-list) 所示 |
 
-| 标志 | 是否必填 | 描述 |
+| 参数 | 是否必填 | 说明 |
 |---|---|---|
 | `--app` | 是 | 应用 ID（UUID） |
 | `--weight` | 否 | 字体粗细，例如 `400` 表示常规，`700` 表示粗体。与 `--italic` 配合使用 |
-| `--italic` | 否 | `true` 表示斜体，`false` 表示直立体。与 `--weight` 配合使用 |
-| `--ios-name` | 否 | iOS 字体名称：字体文件中存储的 PostScript 名称。同一应用的其他字体不能重复使用该名称 |
-| `--android-name` | 否 | Android 字体名称：`res/font/` 目录中不含扩展名的文件名。须以小写字母开头，且只能包含小写字母、数字和下划线 |
+| `--italic` | 否 | `true` 表示斜体，`false` 表示直体。与 `--weight` 配合使用 |
+| `--ios-name` | 否 | iOS 字体名称：字体文件中存储的 PostScript 名称。同一应用中不能有其他字体使用该名称 |
+| `--android-name` | 否 | [`res/font/` 中字体资源](using-custom-fonts-in-flow-builder#add-the-fonts-to-android-resources)的名称（不含扩展名）。静态字体传字体文件名，包含多个字重或样式的可变字体传 `font-family` XML 文件名。名称必须以小写英文字母开头，且只能包含小写英文字母、数字和下划线 |
 
 设置字重和斜体样式后，该字体变体的 `metadata_status` 将变为 `confirmed`。同一文件中所有字体变体的 Android 字体名称会同步更新，使用了该名称的付费墙也会自动获取新名称。
 
@@ -1149,23 +1200,23 @@ adapty flows duplicate --app <app-id> <flow-id> --to-app <target-app-id>
 
 该命令会复制草稿版本，若流程没有草稿则复制已发布的版本。不能与 `--version` 同时使用。如需复制旧版本，请先通过 [`flows duplicate --version`](#adapty-flows-duplicate) 将其复制为新流程，再执行复制操作。
 
-副本是目标应用中的一个新流程，与源流程同名，并包含一个未发布的草稿。每次运行会再多创建一个流程。源流程及其所属应用不受任何影响。Adapty 会从副本中移除产品。副本会使用目标应用中与该流程字体同名的字体，对于目标应用中没有的字体，Adapty 会自动添加。如需了解副本包含的完整内容，请参阅[将流程复制到其他应用](copy-flows#what-goes-into-the-copy)。
+复制的内容是目标应用中的一个新流程，名称与源流程相同，且包含一个未发布的草稿。每次操作都会新增一个流程。源流程及其所属应用不会发生任何变化。Adapty 会从副本中移除产品。如果 Adapty 无法在目标应用中复用或添加[自定义字体族](copy-flows#custom-fonts-in-the-copy)，副本将改用系统字体。有关副本中包含哪些内容的完整列表，请参阅[将流程复制到其他应用](copy-flows#what-goes-into-the-copy)。
 
 The command prints `New flow '<name>' (<flow-id>) in app <target-app-id>, not published.` When the checklist has entries, it then prints `Check before you publish:` and one line for each entry, as `- <kind>: <message>`. With `--json`, the response contains `flow_id`, `name`, `target_app_id`, and `checklist`, a list of entries with `kind` and `message`:
 
 | 类型 | 含义 |
 |---|---|
-| `products_removed` | Adapty 已从副本中移除产品，消息中列出了具体产品名称。请在发布前将目标应用的产品添加到副本中 |
-| `font_replaced` | 该字体与目标应用中同名或使用相同 iOS/Android 字体名称的字体冲突，副本将以系统字体代替显示。请上传该字体或选择其他字体 |
-| `font_not_in_source_app` | 该字体不属于源应用，副本将以系统字体代替显示。请选择其他字体 |
-| `font_import_failed` | Adapty 无法将字体添加到目标应用，副本将以系统字体代替显示。请上传该字体或选择其他字体 |
-| `fonts_to_bundle` | 副本使用了自定义字体。请将字体文件添加到目标应用的 bundle 中，并在设备上测试该流程 |
+| `products_removed` | Adapty 已从副本中移除了产品，消息中会列出具体名称。请在发布前将目标应用的产品添加到副本中 |
+| `font_replaced` | 某个字体家族或 iOS/Android 字体名称[与目标应用中的字体冲突](copy-flows#custom-fonts-in-the-copy)。你可以在副本中保留系统字体，或为受影响的文字选择其他字体家族 |
+| `font_not_in_source_app` | Adapty 在源应用的字体库中找不到所引用的字体家族。你可以在副本中保留系统字体，或从目标应用的字体库中选择一种字体 |
+| `font_import_failed` | Adapty 无法将该字体家族添加到目标应用的字体库中。你可以保留系统字体。若要恢复原始字体，请[将其上传到目标应用](#adapty-fonts-upload)并在副本中选择它 |
+| `fonts_to_bundle` | 消息中列出了副本保留的自定义字体。在向用户展示副本之前，请[在目标应用中完成这些字体的配置](copy-flows#review-and-publish-the-copy) |
 
-要了解哪些字体存在冲突，请参阅[副本中的自定义字体](copy-flows#custom-fonts-in-the-copy)。
+`fonts_to_bundle` 条目中没有下载链接。要查找链接，请运行 [`adapty fonts list --app <target-app-id> --json`](#adapty-fonts-list)。如果所需文件没有链接，请自行提供副本或在流程中选择其他字体。
 
-没有产品且仅使用系统字体的流程，检查清单将为空。
+没有产品且仅使用系统字体的流程会生成空的检查清单。
 
-在以下情况下，Adapty 会拒绝复制操作，不会向目标应用添加任何内容。命令会打印 Adapty 的错误信息，并以错误码 4 退出：
+在以下情况下，Adapty 会拒绝复制操作，不会向目标应用添加任何内容。命令会打印 Adapty 的消息并以代码 4 退出：
 
 | 消息 | 处理方法 |
 |---|---|

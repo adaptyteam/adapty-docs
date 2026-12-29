@@ -1,0 +1,53 @@
+---
+title: "排查 Unity SDK 中的流程问题"
+description: "了解为何流程在 Unity 应用中无法加载或显示，以及如何解决 Adapty SDK 中的产品错误。"
+metadataTitle: "排查流程问题 | Unity SDK | Adapty 文档"
+---
+
+当你的 Unity 应用显示了错误的流程或根本没有显示流程时，请检查 `Adapty.GetFlow` 的返回结果。如果 SDK 已返回预期的流程，请参阅如何诊断[显示错误](#a-flow-doesnt-render)或[产品缺失](#products-dont-load)问题。
+
+## 流程加载失败 \{#a-flow-doesnt-load\}
+
+如果 [`Adapty.GetFlow`](unity-get-pb-paywalls#fetch-flowpaywall) 失败，请查看[错误代码](unity-handle-errors)。如果在 iOS 上出现 `NotActivated` 错误，或在 Android 上出现 `AdaptyNotInitialized` 错误，请等待 Adapty 完成初始化后再请求流程。
+
+如果出现版位错误或流程异常，请检查版位 ID、发布状态和目标受众。
+
+1. 在 **Placements** > **Flows** 中，复制 **Placement ID** 列中的值。在您的应用中，将该值原样传递给 `placementId`。ID 区分大小写。
+2. 在 [流程列表](filter-flows) 中，查看您的流程的[状态](builder-save-publish#flow-status)。**Draft** 状态的流程无法分配给版位。若状态为 **Unpublished changes**，用户看到的仍是上一次发布的版本。
+
+   要测试对线上流程的编辑，请[发布一个副本](builder-save-publish#save-a-flow-as-a-draft)，并将其分配到仅由测试构建版本请求的版位。当所有编辑都准备好面向用户时，再[发布原始版本](builder-save-publish#publish-a-flow)。
+3. 要测试特定目标受众，请调用 `GetFlow`。[`GetFlowForDefaultAudience`](unity-get-pb-paywalls#get-a-flow-or-paywall-for-a-default-audience-to-fetch-it-faster) 方法会跳过目标受众定向。在版位中，验证优先级最高的目标受众对应您的用户画像会收到哪个流程。如需与团队一起试用新流程，请[将其分配给测试目标受众](add-audience-paywall-ab-test#test-a-flow-or-paywall-with-your-team-before-launch)。
+
+如果版位正在运行 A/B 测试，`flow.VariationId` 会标识您用户画像所属的实验变体。[跨版位 A/B 测试](ab-test-types#crossplacement-ab-test-limitations)的分配优先级高于目标受众的变更。如需测试其他流程，请在该测试范围之外的版位发起请求。
+
+如果您仍然看到旧版本，请确保设备已联网。再次调用 `Adapty.GetFlow`，并将 [`fetchPolicy`](unity-get-pb-paywalls#fetch-flowpaywall) 设置为 `AdaptyPlacementFetchPolicy.Default`。SDK 通常会从服务器请求最新版本。如果请求失败，SDK 可以返回缓存的副本。如需展示结果，请根据返回的流程创建新视图。
+
+## 流程无法渲染 \{#a-flow-doesnt-render\}
+
+如果 `Adapty.GetFlow` 执行成功，请检查 `flow.HasViewConfiguration`（SDK 4.1 及更高版本）。若值为 `false`，说明 SDK 没有可用的布局来显示该流程。对于[自定义付费墙](unity-implement-paywalls-manually)，请在你的应用中自行提供界面。
+
+在 [`AdaptyUI.CreateFlowView`](unity-get-pb-paywalls#fetch-the-view-configuration) 的回调中处理错误。当 SDK 创建视图后，在调用 [`view.Present`](unity-present-paywalls) 之前，通过 `Adapty.SetFlowsEventsListener` 注册一个 `IAdaptyFlowsEventsListener`。在 `view.Present` 的回调中处理展示错误。
+
+<UnityFlowsRequireIos16 />
+
+SDK 会通过 [`FlowViewDidReceiveError`](unity-handling-events#rendering-and-runtime-errors) 报告渲染和运行时错误。`JsException` 错误码表示流程的 JavaScript 抛出了异常。如果流程在 iOS 上显示空白且未收到任何错误，请在设备日志中搜索 `event_didReceiveError`。
+
+视图错误不会自动关闭流程。要追踪流程的显示或消失时机，可将 [`FlowViewDidAppear`](unity-handling-events#flow-appeared) 和 [`FlowViewDidDisappear`](unity-handling-events#flow-disappeared) 回调中的 `view.Id` 字段与你所展示的视图 ID 进行比对。
+
+要决定是否关闭流程，请在测试设备上复现该错误。如果屏幕保持空白，或按钮无法打开下一屏，请调用 `view.Dismiss(null)` 并展示你自己的内容。如需处理关闭时的错误，请传入一个完成回调而非 `null`。
+
+## 产品未加载 \{#products-dont-load\}
+
+在展示流程之前，请通过 `Adapty.SetFlowsEventsListener` 注册一个 `IAdaptyFlowsEventsListener`。在 [`FlowViewDidFailLoadingProducts`](unity-handling-events#product-loading-errors) 中记录产品错误。
+
+应用商店可能仅返回部分产品而不报错。请在 Adapty 看板中进入 **Products**，逐一检查缺失的产品。
+
+1. 如果缺少商店选项卡，请点击 **Add store**（如果已连接其他商店，则点击 **+**）。选择商店，然后点击 **Connect existing product**。
+2. 将商店选项卡上的 [**Product ID**](create-product#create-product-and-connect-existing-store-products) 与 App Store Connect 或 Google Play Console 中的 ID 进行对比。对于 Google Play 订阅，还需对比 **Base plan ID**。如果 ID 不一致，请使用商店中的 ID [重新关联产品](edit-product)。
+
+如果 ID 正确，请在商店中验证产品的可用性。
+
+- 在 App Store Connect 中，[验证产品的可用性、定价和协议](InvalidProductIdentifiers-unity)。
+- 在 Google Play Console 中，[激活订阅的基础方案](android-products#create-a-base-plan)。对于一次性购买产品，请激活[向后兼容的购买选项](android-products#backwards-compatible-purchase-option-for-one-time-products)。
+
+在 Android 上，SDK 最多可以重试三次失败的产品请求。如果修复商店配置后产品仍然缺失，请重新获取流程并创建新视图。
