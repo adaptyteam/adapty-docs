@@ -7,7 +7,7 @@ metadataTitle: "Optimize Flow & Paywall Fetching | Android SDK | Adapty Docs"
 A reliable flow or paywall fetch on Android does three things: renders fast, returns the audience-targeted variation, and falls back gracefully when the network is slow. The rules below cover the timing, caching, and fallback patterns to get there.
 
 :::tip
-The rules assume `Adapty.activate()` and `Adapty.identify()` have already resolved. See [Call order in Android SDK](android-sdk-call-order).
+The rules assume you’ve called `Adapty.activate()`. If you call `Adapty.identify()`, wait for it to succeed before you fetch a placement. See [Call order in Android SDK](android-sdk-call-order).
 :::
 
 ## Rules and pitfalls
@@ -15,27 +15,31 @@ The rules assume `Adapty.activate()` and `Adapty.identify()` have already resolv
 | Do this | Don't do this | Why |
 |---|---|---|
 | Fetch the placement you're about to show, or warm the cache with [`preloadFlows`](#preload-placements) (SDK 4.1+). | Fan out your own concurrent `getFlow` calls on launch. | A hand-rolled prefetch burst blocks the main thread and produces a black screen. `preloadFlows` is built for this and runs the batch concurrently for you. |
-| Fetch `getFlow` after attribution has had a chance to resolve — for example, 1–2 seconds after `activate` or after `setOnProfileUpdatedListener` fires. | Call `getFlow` in `Application.onCreate()`.         | Attribution hasn't landed yet. The flow resolves against the default audience and silently bypasses segments and ASA personalization. |
-| Keep the default `loadTimeout` of 5 seconds or set another value, and bundle a [fallback file](fallback-flows), which covers every placement. | Pass `getFlow` a `loadTimeout` so large that it never fires. | If the timeout never fires, users with poor connectivity see a blank screen until the network resolves — or close the app. |
+| If your flow depends on attribution, send the provider’s final result after activation. If the user is signing in, wait for `Adapty.identify()` to succeed first. | Assume that a short delay or the `onProfileReceived` callback confirms attribution. | In Android SDK 4.9.0 and later, a successful [`updateExternalAttribution` call](attribution-integration#manual-attribution) means the SDK queued the data. The SDK sends the data to Adapty in the background and retries on network errors. If you call `getFlow` before Adapty processes the data, the user may see a flow for a different audience. |
+| Keep the default `loadTimeout` of 5 seconds or set another value, and bundle a [fallback file](fallback-flows) for the **All users** audience. | Pass `getFlow` a `loadTimeout` so large that it never fires. | If the timeout never fires, users with poor connectivity see a blank screen until the network resolves — or close the app. |
 
 See [Fetch custom paywalls and products](fetch-paywalls-and-products-android) for the `fetchPolicy` and `loadTimeout` parameter reference, and [Placements](placements) for picking the right placement.
 
 ## Preload placements
 
 :::info
-`preloadFlows` and `preloadFlowsForDefaultAudience` are available starting from SDK version 4.1.
+The `preloadFlows` and `preloadFlowsForDefaultAudience` methods require Android SDK 4.1.0 or later.
 :::
 
-`preloadFlows` caches the flow JSON ahead of time — one request per placement. You then use it as usual: `getFlow` for the flow, `getFlowConfiguration` for its view configuration.
+A preload needs a network connection. The SDK can refresh the cached flow JSON without an app update. To make the **All users** flow available offline on first launch, [download a fallback file](fallback-flows#download-the-fallback-file) and bundle it with your app. To update the file, release a new version of your app.
 
-`fetchPolicy` decides which layer a later `getFlow` reads first, not whether it can reach the cache at all:
+The `preloadFlows` method caches the flow JSON ahead of time. The SDK requests each placement separately. If Adapty rejects an outdated segment ID, the SDK can retry the request with the new ID. After the preload, call `getFlow` to retrieve the flow. For a flow with a layout from the Flow & Paywall Builder, call `getFlowConfiguration` to load the layout.
 
-- `ReturnCacheDataElseLoad` reads the preloaded copy first and goes to the network only when nothing is cached. `ReturnCacheDataIfNotExpiredElseLoad(maxAgeMillis)` does the same while the copy is younger than `maxAgeMillis`.
-- The default, `ReloadRevalidatingCacheData`, goes to the network first and falls back to the preloaded copy when the request fails or times out.
+The `fetchPolicy` parameter sets the order in which `getFlow` reads the device cache and contacts the server.
 
-A preload pays off either way, but differently: a cache-first policy removes the request, while the default keeps it and gains a warm copy to fall back on.
+- `ReturnCacheDataElseLoad` reads the preloaded copy first and requests the flow from the server if no cached copy matches. `ReturnCacheDataIfNotExpiredElseLoad(maxAgeMillis)` requests the flow from the server if no copy matches or the copy is older than `maxAgeMillis` milliseconds.
+- The default, `ReloadRevalidatingCacheData`, normally requests the flow from the server first. If the request fails or times out, the SDK can return a matching preloaded copy.
 
-Use it when you know which placements the session will need but don't want to show them yet — for example, right after `activate` and `identify` resolve, for the flow behind a button the user hasn't tapped.
+In Android SDK 4.9.0 and later, `getFlow` can request the flow again even with a cache-first policy. If the profile has a segment and no assigned variation, the SDK compares the segment and the user’s eligibility for [Crossplacement A/B tests](ab-test-types#crossplacement-ab-test-limitations) with the cached values. If either differs, the SDK contacts the server.
+
+In a Crossplacement A/B test, the SDK can return the user’s assigned variation from the cache with any policy. If the SDK can’t load the assigned variation, [check the error and retry the placement](android-use-fallback-paywalls#crossplacement-ab-tests). For profiles marked **Test user** in the Adapty Dashboard, the SDK always contacts the server first.
+
+To preload flows, call the `preloadFlows` method when you know which placements the session will need. For example, after you activate the SDK, you can preload the flow behind a button the user hasn’t tapped.
 
 <Tabs groupId="current-os" queryString>
 
@@ -90,7 +94,7 @@ Adapty.getFlow("main_paywall", AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoa
 **Behavior worth knowing:**
 
 - The callback fires only after every placement has been attempted, and it reports the per-placement failures together. A failure for one placement doesn't stop the others.
-- If a placement times out, hits a server error, or fails with a network error, the SDK falls back to the fallback variations for that placement. Other failures are reported as-is.
+- If a request times out or fails with a network or server error, the SDK requests the **All users** variation from the fallback server. If that request fails, the SDK reports the error in the `preloadErrors` property.
 - Preloading only warms the cache. It doesn't return content — you still call `getFlow` to display it.
 
 ### What a preload covers
@@ -99,7 +103,7 @@ A flow reaches the screen in layers. A preload covers the first, exactly as `get
 
 | Layer | Fetched by | Warmed by a preload |
 |---|---|---|
-| Flow JSON — the chosen variation, its product IDs, and the remote config | `getFlow` | Yes |
+| Flow JSON — the variations for the placement, their product IDs, and remote configs | `getFlow` | Yes |
 | UI layout — the screen's structure, styling, and text | `getFlowConfiguration` | No |
 | Images, including the still frame that stands in for a video element | `getFlowConfiguration`, in the background | No |
 | Video files | ExoPlayer, as the screen renders | No. The SDK caches up to 50 MB of played video |
@@ -107,7 +111,7 @@ A flow reaches the screen in layers. A preload covers the first, exactly as `get
 `getFlowConfiguration` looks for the layout in three places, in this order:
 
 1. The disk cache of the SDK, which survives app restarts.
-2. Your [fallback file](android-use-fallback-paywalls) for SDK 4.4 or later, if you downloaded it after you last published the flow.
+2. Your [fallback file](android-use-fallback-paywalls), if it contains the matching layout. Starting with Android SDK 4.1.0, the SDK can read layouts from the file. [Download the file for your SDK version](fallback-flows#download-the-fallback-file) after you publish the flow.
 3. Adapty, over the network. This costs a round trip, even after a preload. The SDK makes this request the first time the app shows each published version of the flow and, on SDK 4.6 and later, after the user [switches to another locale](android-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk). Then it saves the layout to the disk cache.
 
 Once the SDK has the layout, it starts caching the images independently of the call: it doesn't hold up the screen, and there's no callback or error that reports when it finishes.
@@ -132,11 +136,15 @@ Adapty.preloadFlows(listOf("onboarding", "main_paywall")) { error ->
 
 ### Skip audience segmentation
 
-To warm the cache without waiting for audience segmentation at all, use the default-audience variant. It takes no `loadTimeout`:
+To preload flows for **All users** without audience targeting, call the `preloadFlowsForDefaultAudience` method. The SDK downloads the flow JSON from Adapty into the device cache. The [fallback file](fallback-flows) you bundle with your app stays unchanged. The method takes no `loadTimeout` parameter. To preload a user’s assigned variation in a Crossplacement A/B test, call `preloadFlows`.
 
 ```kotlin showLineNumbers
 Adapty.preloadFlowsForDefaultAudience(listOf("main_paywall")) { error -> }
 ```
+
+In Android SDK 4.9.0 and later, the SDK caches **All users** variations separately. To read this cache first, call `getFlowForDefaultAudience` with a cache-first policy.
+
+If the cache only has the **All users** variation, `getFlow` requests a targeted flow from the server. If that request fails, the SDK can return the [cached **All users** variation](android-use-fallback-paywalls#how-the-sdk-selects-a-fallback).
 
 ## Show first-screen media from the app bundle
 
@@ -182,8 +190,8 @@ For the full `customAssets` reference, see [Customize assets](android-get-pb-pay
 For markets with consistently poor connectivity (rural areas, transit, regions affected by routing):
 
 - Set `fetchPolicy` to `AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoad` on every fetch except the very first.
-- Bundle a [fallback file](fallback-flows) in your app. The file covers every placement.
-- Balance `loadTimeout` between speed and targeting. With a shorter timeout, users see the fallback sooner. The fallback serves only the **All Users** audience and ignores segments. With a longer timeout, the targeted flow has more time to load.
+- Bundle a [fallback file](fallback-flows) in your app. The file contains the **All users** flow for each placement and [excludes Crossplacement A/B tests](fallback-flows#crossplacement-ab-tests).
+- Balance `loadTimeout` between speed and targeting. A shorter timeout gives the server less time to return a targeted flow. The minimum is 1 second. If the request times out, the SDK can return a [cached variation or a fallback](android-use-fallback-paywalls#how-the-sdk-selects-a-fallback). The **All users** variation ignores segments and attribution.
 - [Keep the flow light](flow-size), so its layout downloads sooner.
 - Update to SDK 4.6 or later. It only downloads the layout in the default locale and in the first locale that matches [`preferredLocales`](android-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk).
 - Don't gate flow display on `getProfile`. Call `getFlow` independently so a slow profile doesn't block the UI.

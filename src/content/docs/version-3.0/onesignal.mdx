@@ -120,64 +120,83 @@ Each event overwrites `last_event_type`, so the tag only contains the latest eve
 
 ## SDK configuration
 
-There are two ways to integrate OneSignal with Adapty:
+The ID to send to Adapty depends on the OneSignal SDK version:
 
-1. **Legacy (pre-v5):** Uses `playerId` (deprecated in [OneSignal SDK v5](https://github.com/OneSignal/OneSignal-iOS-SDK/releases/tag/5.0.0)).
-2. **Current (v5+):** Uses `subscriptionId`.
+1. **Before OneSignal SDK v5:** Send `playerId` (deprecated in [OneSignal SDK v5](https://github.com/OneSignal/OneSignal-iOS-SDK/releases/tag/5.0.0)).
+2. **OneSignal SDK v5 and later:** Send `subscriptionId`.
 
 :::warning
-Make sure to send `playerId` (for OneSignal SDK pre-v5) or `subscriptionId` (for OneSignal SDK v5+) to Adapty. Without this, OneSignal tags won’t be updated, and the integration won’t function properly.
+To update OneSignal tags, Adapty needs the OneSignal push subscription ID or player ID.
 :::
+
+Starting with Adapty SDK 4.9.0, `setIntegrationIdentifier` reports success as soon as the SDK queues the push subscription ID or player ID for the current profile. The SDK sends the ID to Adapty in the background and retries automatically if a network error prevents delivery.
+
+If the Adapty profile ID changes after `Adapty.identify()` succeeds, pass the push subscription ID or player ID again.
 
 <Tabs groupId="current-version" queryString> 
 <TabItem value="v5+" label="OneSignal SDK v5+ (current)" default> 
 
+After OneSignal and Adapty start, send the current push subscription ID if it’s available. To receive the ID when OneSignal first assigns or changes it, register a [push subscription observer](https://documentation.onesignal.com/docs/en/mobile-sdk-reference#addobserver-push-subscription-changes).
+
 <Tabs groupId="current-os" queryString>
 <TabItem value="swift" label="iOS (Swift)" default>
 
+Run this code after both SDKs start and whenever the observer reports a new push subscription ID.
+
 ```swift showLineNumbers
-// SubscriptionID
-OneSignal.Notifications.requestPermission({ accepted in
-    Task {
+if let subscriptionId = OneSignal.User.pushSubscription.id {
+    do {
         // Adapty SDK 4.x
-        try await Adapty.setIntegrationIdentifier(.oneSignalSubscriptionId(OneSignal.User.pushSubscription.id))
-        // Adapty SDK 3.x
-        try await Adapty.setIntegrationIdentifier(
-            key: "one_signal_subscription_id", 
-            value: OneSignal.User.pushSubscription.id
-        )
+        try await Adapty.setIntegrationIdentifier(.oneSignalSubscriptionId(subscriptionId))
+        // For Adapty SDK 3.x, replace the 4.x call with the next line.
+        // try await Adapty.setIntegrationIdentifier(key: "one_signal_subscription_id", value: subscriptionId)
+    } catch {
+        // handle the error
     }
-}, fallbackToSettings: true)
+}
 ```
 
 </TabItem>
 <TabItem value="kotlin" label="Android (Kotlin)" default>
 
 ```kotlin showLineNumbers
-// SubscriptionID
-val oneSignalSubscriptionObserver = object: IPushSubscriptionObserver {
-    override fun onPushSubscriptionChange(state: PushSubscriptionChangedState) {
-        Adapty.setIntegrationIdentifier(AdaptyIntegrationIdentifier.oneSignalSubscriptionId(state.current.id)) { error ->
-            if (error != null) {
-                // handle the error
-            }
+fun sendSubscriptionId(id: String?) {
+    if (id.isNullOrBlank()) return
+    Adapty.setIntegrationIdentifier(AdaptyIntegrationIdentifier.oneSignalSubscriptionId(id)) { error ->
+        if (error != null) {
+            // handle the error
         }
     }
 }
+
+val observer = object : IPushSubscriptionObserver {
+    override fun onPushSubscriptionChange(state: PushSubscriptionChangedState) {
+        sendSubscriptionId(state.current.id)
+    }
+}
+OneSignal.User.pushSubscription.addObserver(observer)
+sendSubscriptionId(OneSignal.User.pushSubscription.id)
 ```
 
 </TabItem>
 <TabItem value="java" label="(Android) Java" default>
 
 ```java showLineNumbers
-// SubscriptionID
-IPushSubscriptionObserver oneSignalSubscriptionObserver = state -> {
-    Adapty.setIntegrationIdentifier(AdaptyIntegrationIdentifier.oneSignalSubscriptionId(state.getCurrent().getId()), error -> {
+private void sendSubscriptionId(String id) {
+    if (id == null || id.trim().isEmpty()) return;
+    Adapty.setIntegrationIdentifier(AdaptyIntegrationIdentifier.oneSignalSubscriptionId(id), error -> {
         if (error != null) {
             // handle the error
         }
     });
-};
+}
+
+// Call once after OneSignal and Adapty start.
+private void observeSubscription() {
+    IPushSubscriptionObserver observer = state -> sendSubscriptionId(state.getCurrent().getId());
+    OneSignal.getUser().getPushSubscription().addObserver(observer);
+    sendSubscriptionId(OneSignal.getUser().getPushSubscription().getId());
+}
 ```
 
 </TabItem>  
@@ -250,13 +269,14 @@ OneSignal.User.pushSubscription.addEventListener('change', (subscription) => {
 func onOSSubscriptionChanged(_ stateChanges: OSSubscriptionStateChanges) {
     if let playerId = stateChanges.to.userId {
         Task {
-            // Adapty SDK 4.x
-            try await Adapty.setIntegrationIdentifier(.oneSignalPlayerId(playerId))
-            // Adapty SDK 3.x
-            try await Adapty.setIntegrationIdentifier(
-                key: "one_signal_player_id", 
-                value: playerId
-            )
+            do {
+                // Adapty SDK 4.x
+                try await Adapty.setIntegrationIdentifier(.oneSignalPlayerId(playerId))
+                // For Adapty SDK 3.x, replace the 4.x call with the next line.
+                // try await Adapty.setIntegrationIdentifier(key: "one_signal_player_id", value: playerId)
+            } catch {
+                // handle the error
+            }
         }
     }
 }
@@ -343,14 +363,11 @@ Read more in the OneSignal documentation:
 
 ## Dealing with multiple devices
 
-If a user has multiple devices, tracking purchase events and subscriptions can be challenging. OneSignal provides a way to handle this through [external user IDs](https://documentation.onesignal.com/docs/en/users).
+To link a user’s devices in OneSignal, pass the same [External ID](https://documentation.onesignal.com/docs/en/users#external-id) on each device. You can pass the [customer user ID](identifying-users) you send to Adapty or another stable ID unique to that user.
 
-To keep user data consistent across devices:
+With OneSignal SDK v5 or later, call [`OneSignal.login()`](https://documentation.onesignal.com/docs/en/mobile-sdk-reference#loginexternal_id) with the External ID when the user signs in, when your app restores their session at launch, and when they switch accounts. For anonymous users, wait until you know their identity.
 
-1. Match different devices on your **server side** and send this data to OneSignal.
-2. Use Adapty’s [customer_user_id](identifying-users) as an [externalUserId](https://documentation.onesignal.com/docs/en/users#external-id) in OneSignal. If your app doesn't have a registration system, consider using another unique identifier that remains consistent across the user's devices.
-
-It's important to maintain consistency in the user identifier across all devices and update OneSignal whenever a user's ID changes. This simplifies tracking user activity and subscriptions while ensuring consistent messaging and allows for more accurate analytics and a better user experience. For more details, see OneSignal's [external user ID documentation](https://documentation.onesignal.com/docs/en/users).
+If you identify users on your server, follow [OneSignal’s server-side instructions](https://documentation.onesignal.com/docs/en/users#how-to-identify-users).
 
 ## Troubleshooting
 

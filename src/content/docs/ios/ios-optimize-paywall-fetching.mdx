@@ -7,7 +7,7 @@ metadataTitle: "Optimize Flow & Paywall Fetching | iOS SDK | Adapty Docs"
 A reliable flow or paywall fetch on iOS does three things: renders fast, returns the audience-targeted variation, and falls back gracefully when the network is slow. The rules below cover the timing, caching, and fallback patterns to get there.
 
 :::tip
-The rules assume `Adapty.activate()` and `Adapty.identify()` have already resolved. See [Call order in iOS SDK](ios-sdk-call-order).
+Wait for `Adapty.activate()` to finish. If your app calls `Adapty.identify()`, wait for that call to succeed too. See [Call order in iOS SDK](ios-sdk-call-order).
 :::
 
 ## Rules and pitfalls
@@ -15,29 +15,34 @@ The rules assume `Adapty.activate()` and `Adapty.identify()` have already resolv
 | Do this | Don't do this | Why |
 |---|---|---|
 | Fetch the placement you're about to show, or warm the cache with [`preloadFlows`](#preload-placements) (SDK 4.1+). | Fan out your own concurrent `getFlow` calls on launch. | A hand-rolled prefetch burst blocks the main thread and produces a black screen. `preloadFlows` is built for this and shares one timeout budget across the batch. |
-| Fetch `getFlow` after attribution has had a chance to resolve — for example, 1–2 seconds after `activate` or after `didLoadLatestProfile` fires. | Call `getFlow` at `App.init()`.                     | Attribution hasn't landed yet. The flow resolves against the default audience and silently bypasses segments and ASA personalization. |
-| Keep the default `loadTimeout` of 5 seconds or set another value, and bundle a [fallback file](fallback-flows), which covers every placement. | Pass `getFlow` a `loadTimeout` so large that it never fires. | If the timeout never fires, users with poor connectivity see a blank screen until the network resolves — or close the app. |
+| If your flow depends on attribution, send the provider’s final result after activation. If the user is signing in, wait for `Adapty.identify()` to succeed first. | Assume that a short delay or the `didLoadLatestProfile` callback confirms attribution. | In iOS SDK 4.9.0 and later, a successful [`updateExternalAttribution` call](attribution-integration#manual-attribution) means the SDK queued the data. The SDK sends the data to Adapty in the background and retries on network errors. If you call `getFlow` before Adapty processes the data, the user may see a flow for a different audience. |
+| Keep the default `loadTimeout` of 5 seconds or set another value, and bundle a [fallback file](fallback-flows) for the **All users** audience. | Pass `getFlow` a `loadTimeout` so large that it never fires. | If the timeout never fires, users with poor connectivity see a blank screen until the network resolves — or close the app. |
 
-When `loadTimeout` fires on `getFlow`, the SDK returns the cached variation if it exists, and otherwise fetches the default-audience (**All Users**) variation within the remaining time. Targeting is lost for that request, not delayed: segments and attribution-based audiences don't apply to the result.
+In iOS SDK 4.9.0 and later, if the request to the Adapty API times out, the `getFlow` method checks the device cache before it contacts the fallback server. The SDK reserves part of the `loadTimeout` interval for the fallback server.
+
+- **No assigned variation for this placement**: The SDK looks for a cached flow for the user’s current segment, then for **All users**. If neither matches, the SDK requests the **All users** flow from the fallback server.
+- **Assigned variation in a [Crossplacement A/B test](ab-test-types#crossplacement-ab-test-limitations)**: The SDK looks up only that variation by ID in the cache and, if necessary, on the fallback server. [Fallback files exclude these variations](fallback-flows#crossplacement-ab-tests).
 
 See [Fetch custom paywalls and products](fetch-paywalls-and-products) for the `fetchPolicy` and `loadTimeout` parameter reference, and [Placements](placements) for picking the right placement.
 
 ## Preload placements
 
 :::info
-`preloadFlows` and `preloadFlowsForDefaultAudience` are available starting from SDK version 4.1.
+The `preloadFlows` and `preloadFlowsForDefaultAudience` methods require iOS SDK 4.1.0 or later.
 :::
 
-`preloadFlows` caches the flow JSON ahead of time — one request per placement. You then use it as usual: `getFlow` for the flow, `getFlowConfiguration` for its view configuration.
+A preload needs a network connection. The SDK can refresh the cached flow JSON without an app update. To make the **All users** flow available offline on first launch, [download a fallback file](fallback-flows#download-the-fallback-file) and bundle it with your app. To update the file, release a new version of your app.
 
-`fetchPolicy` decides which layer a later `getFlow` reads first, not whether it can reach the cache at all:
+The `preloadFlows` method caches the flow JSON ahead of time. The SDK sends a request for each placement. If Adapty rejects an outdated segment ID, iOS SDK 4.9.0 and later retry only the affected placements. After the preload, call `getFlow` to retrieve the flow. For a flow with a layout from the Flow & Paywall Builder, call `getFlowConfiguration` to load the layout.
 
-- `.returnCacheDataElseLoad` reads the preloaded copy first and goes to the network only when nothing is cached. `.returnCacheDataIfNotExpiredElseLoad(maxAge:)` does the same while the copy is younger than `maxAge`.
-- The default, `.reloadRevalidatingCacheData`, goes to the network first and falls back to the preloaded copy when the request fails or times out.
+The `fetchPolicy` parameter sets the order in which `getFlow` reads the device cache and contacts the server.
 
-A preload pays off either way, but differently: a cache-first policy removes the request, while the default keeps it and gains a warm copy to fall back on.
+- `.returnCacheDataElseLoad` reads the preloaded copy first and requests the flow from the server if no cached copy matches. `.returnCacheDataIfNotExpiredElseLoad(maxAge:)` requests the flow from the server if no copy matches or the copy is at least `maxAge` seconds old.
+- The default, `.reloadRevalidatingCacheData`, normally requests the flow from the server first. If the request fails or times out, the SDK can return a matching preloaded copy.
 
-Use it when you know which placements the session will need but don't want to show them yet — for example, right after `activate` and `identify` resolve, for the flow behind a button the user hasn't tapped.
+In iOS SDK 4.9.0 and later, `getFlow` skips placement data from the previous segment if the user’s segment changes after a preload. If the cache has no copy for the new segment, the SDK can request the flow from the server even with a cache-first policy. For profiles marked **Test user** in the Adapty Dashboard, the SDK contacts the server first with any policy. For other users in a [Crossplacement A/B test](ab-test-types#crossplacement-ab-test-limitations), the SDK can return the assigned variation from the cache with any policy, even after `maxAge`.
+
+To preload flows, call the `preloadFlows` method when you know which placements the session will need. For example, after activation and any sign-in call finish, you can preload the flow behind a button the user hasn't tapped.
 
 <Tabs groupId="current-os" queryString>
 <TabItem value="swift" label="Swift" default>
@@ -81,9 +86,8 @@ Adapty.getFlow(placementId: "main_paywall", fetchPolicy: .returnCacheDataElseLoa
 
 **Behavior worth knowing:**
 
-- The method throws only after attempting every placement, and the error aggregates the per-placement failures. A failure for one placement doesn't stop the others.
-- If a placement times out or fails with a network error, the SDK falls back to the default-audience variation for that placement. Other failures are reported as-is.
-- If the timeout fires before the audience-targeted fetch completes, the SDK still attempts the default-audience variation within the remaining budget.
+- If one placement fails, the SDK continues with the others. A profile switch can interrupt the whole call.
+- The SDK reserves part of `loadTimeout` for a second request. If the first request times out or returns a server error such as HTTP 500, the SDK tries to preload the default-audience variation.
 - Preloading only warms the cache. It doesn't return content — you still call `getFlow` to display it.
 
 ### What a preload covers
@@ -100,7 +104,7 @@ A flow reaches the screen in layers. A preload covers the first, exactly as `get
 `getFlowConfiguration` looks for the layout in three places, in this order:
 
 1. The disk cache of the SDK, which survives app restarts.
-2. Your [fallback file](ios-use-fallback-paywalls) for SDK 4.4 or later, if you downloaded it after you last published the flow.
+2. Your [fallback file](ios-use-fallback-paywalls), if it contains the matching layout. Starting with iOS SDK 4.1.0, the SDK can read layouts from the file. [Download the file for your SDK version](fallback-flows#download-the-fallback-file) after you publish the flow.
 3. Adapty, over the network. This costs a round trip, even after a preload. The SDK makes this request the first time the app shows each published version of the flow and, on SDK 4.6 and later, after the user [switches to another locale](localizations-and-locale-codes#pass-the-users-languages-to-the-sdk). Then it saves the layout to the disk cache.
 
 Once the SDK has the layout, it starts caching the images independently of the call: it doesn't hold up the screen, and there's no callback, delegate method, or error that reports when it finishes.
@@ -109,27 +113,31 @@ When the `loadTimeout` of `getFlowConfiguration` fires, the SDK doesn't fall bac
 
 ### Find out which placement failed
 
-The thrown error is a single `AdaptyError` covering the whole batch, with the code `networkFailed` (2005). To see the individual failures, read its `preloadErrors` property — a dictionary keyed by placement ID:
+If individual placements fail, the SDK throws an `AdaptyError` with the code `networkFailed` (2005). Its `preloadErrors` property lists each failure by placement ID. If `preloadErrors` is `nil`, handle the error for the whole call.
 
 ```swift showLineNumbers
 do {
     try await Adapty.preloadFlows(placementIds: ["onboarding", "main_paywall"])
 } catch {
-    for (placementId, placementError) in error.preloadErrors ?? [:] {
-        // log or retry the individual placement
+    if let failures = error.preloadErrors {
+        for (placementId, placementError) in failures {
+            print(placementId, placementError)
+        }
+    } else {
+        print(error)
     }
 }
 ```
 
-`preloadErrors` is `nil` for any error that didn't come from a preload call, so treat a `nil` value as "not a preload failure" rather than "no failures".
-
 ### Skip audience segmentation
 
-To warm the cache without waiting for audience segmentation at all, use the default-audience variant:
+To preload flows for **All users** without audience targeting, call the `preloadFlowsForDefaultAudience` method. The SDK downloads the flow JSON from Adapty into the device cache. The [fallback file](fallback-flows) you bundle with your app stays unchanged. If the user already has an assigned variation for the placement in a Crossplacement A/B test, the SDK requests that variation by ID.
 
 ```swift showLineNumbers
 try await Adapty.preloadFlowsForDefaultAudience(placementIds: ["main_paywall"])
 ```
+
+In iOS SDK 4.9.0 and later, the SDK caches **All users** variations separately. To check that cache first, call `getFlowForDefaultAudience` with `.returnCacheDataElseLoad`. `getFlow` can still request a targeted flow from the server.
 
 ## Show first-screen media from the app bundle
 
@@ -198,8 +206,8 @@ For the full `assetsResolver` reference, see [Customize assets](get-pb-paywalls#
 For markets with consistently poor connectivity (rural areas, transit, regions affected by routing):
 
 - Set `fetchPolicy: .returnCacheDataElseLoad` on every fetch except the very first.
-- Bundle a [fallback file](fallback-flows) in your app. The file covers every placement.
-- Balance `loadTimeout` between speed and targeting. With a shorter timeout, users see the fallback sooner. The fallback serves only the **All Users** audience and ignores segments. With a longer timeout, the targeted flow has more time to load.
+- Bundle a [fallback file](fallback-flows) in your app. The file contains the **All users** flow for each placement and [excludes Crossplacement A/B tests](fallback-flows#crossplacement-ab-tests).
+- Balance `loadTimeout` between speed and targeting. With a shorter timeout, users see the fallback sooner. The **All users** fallback ignores segments. Users in a Crossplacement A/B test still need their assigned variation. With a longer timeout, the targeted flow has more time to load.
 - [Keep the flow light](flow-size), so its layout downloads sooner.
 - Update to SDK 4.6 or later. It only downloads the layout in the default locale and in the first locale that matches [`preferredLocales`](localizations-and-locale-codes#pass-the-users-languages-to-the-sdk).
 - Don't gate flow display on `getProfile()`. Call `getFlow` independently so a slow profile doesn't block the UI.

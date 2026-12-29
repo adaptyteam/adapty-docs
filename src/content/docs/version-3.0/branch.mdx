@@ -56,11 +56,11 @@ In **How the revenue data should be send**, select **Gross revenue**, **Proceeds
 
 We recommend using the default event names provided by Adapty. But you can change the event names based on your needs.
 
-Adapty will send subscription events to Branch using a server-to-server integration, allowing you to view all subscription events in your Branch dashboard and link them to your acquisition campaigns. 
+Adapty sends the subscription events you select directly to Branch. In the Branch dashboard, you can link these events to your acquisition campaigns.
 
 ### Connect your app to Branch
 
-1. Call the `.setIntegrationIdentifier()` SDK method to initialize the connection. You can pass your Branch Identity ID to the `customerUserId` parameter.
+**When the user signs in**, pass your app’s user ID to Branch’s `setIdentity()`. Pass an ID that contains no personal information. If the ID you pass to `setIdentity()` differs from the [customer user ID](identifying-users) on the Adapty profile, pass the `setIdentity()` value to the `setIntegrationIdentifier()` method too. When the user signs out, call Branch’s `logout()` to clear the identity.
 
   <SdkIntegrationNote />
 
@@ -68,8 +68,9 @@ Adapty will send subscription events to Branch using a server-to-server integrat
   <TabItem value="swift" label="iOS (Swift)" default>
 
   ```swift showLineNumbers
+  Branch.getInstance().setIdentity("YOUR_USER_ID")
   do {
-      try await Adapty.setIntegrationIdentifier(.branchId(<BRANCH_IDENTITY_ID>))
+      try await Adapty.setIntegrationIdentifier(.branchId("YOUR_USER_ID"))
   } catch {
       // handle the error
   }
@@ -78,20 +79,13 @@ Adapty will send subscription events to Branch using a server-to-server integrat
   <TabItem value="kotlin" label="Android (Kotlin)" default>
 
   ```kotlin showLineNumbers
-  // login and update attribution and identifier
-  Branch.getAutoInstance(this)
-      .setIdentity("YOUR_USER_ID") { referringParams, error ->
-          referringParams?.let { data ->
-              Adapty.updateExternalAttribution(data.toString(), AdaptyExternalAttributionProvider.BRANCH) { error ->
-                  if (error != null) {
-                      //handle the error
-                  }
-              }
-          }
+  val userId = "YOUR_USER_ID"
+  Branch.getInstance().setIdentity(userId)
+  Adapty.setIntegrationIdentifier(AdaptyIntegrationIdentifier.branchId(userId)) { error ->
+      if (error != null) {
+          // handle the error
       }
-
-  // logout
-  Branch.getAutoInstance(context).logout()
+  }
   ```
   </TabItem>
   <TabItem value="flutter" label="Flutter" default>
@@ -103,7 +97,7 @@ Adapty will send subscription events to Branch using a server-to-server integrat
   try {
       await Adapty().setIntegrationIdentifier(
           key: "branch_id",
-          value: <BRANCH_IDENTITY_ID>,
+          value: "YOUR_USER_ID",
       );
   } on AdaptyError catch (adaptyError) {
       // handle the error
@@ -128,28 +122,37 @@ Adapty will send subscription events to Branch using a server-to-server integrat
   </TabItem>
   </Tabs>
 
-2. Use the `.updateExternalAttribution()` method (named `.updateAttribution()` before SDK version 4.1) to save the attribution data. If you did not specify the Branch user ID in the previous step, pass it to the `networkUserId` parameter here.
+**When Branch starts a session**, pass the attribution data from its callback to the `updateExternalAttribution()` method (`updateAttribution()` before Adapty SDK 4.1). If Branch returns the data before Adapty activation finishes, keep the data until activation succeeds. If `Adapty.identify()` is in progress, wait for it to succeed. For anonymous users, send attribution without waiting for sign-in. Adapty limits when it can [replace saved attribution](attribution-integration#select-a-single-attribution-source).
 
   <Tabs groupId="current-os" queryString>
   <TabItem value="swift" label="iOS (Swift)" default>
 
   ```swift showLineNumbers
-  class YourBranchImplementation {
-      func initializeBranch() {
-          // Pass the attribution you receive from the initializing method of Branch iOS SDK to Adapty.
-          Branch.getInstance().initSession(launchOptions: launchOptions) { (data, error) in
-              if let data {
-                  Adapty.updateExternalAttribution(data, provider: .branch)
-              }
-          }
+  // In the app delegate, pass the launch options from didFinishLaunchingWithOptions to initSession.
+  Branch.getInstance().initSession(launchOptions: launchOptions) { data, error in
+      if let data {
+          Adapty.updateExternalAttribution(data, provider: .branch)
       }
   }
   ```
   </TabItem>
   <TabItem value="kotlin" label="Android (Kotlin)" default>
 
+  In your activity’s `onStart()`, pass the attribution data from the [Branch session](https://help.branch.io/developer-hub/android-basic-integration) callback.
+
   ```kotlin showLineNumbers
-  //everything is in the above snippet for Android
+  Branch.sessionBuilder(this).withCallback { referringParams, error ->
+      if (error == null && referringParams != null) {
+          Adapty.updateExternalAttribution(
+              referringParams.toString(),
+              AdaptyExternalAttributionProvider.BRANCH
+          ) { adaptyError ->
+              if (adaptyError != null) {
+                  // handle the error
+              }
+          }
+      }
+  }.withData(intent.data).init()
   ```
   </TabItem>
   <TabItem value="flutter" label="Flutter (Dart)" default>
@@ -245,7 +248,7 @@ Where:
 | `name`                         | String | The Branch event name (mapped from Adapty event, e.g., "PURCHASE").                                                     |
 | `user_data`                    | Object | User information.                                                                                                       |
 | `user_data.os`                 | String | "Android" or "iOS".                                                                                                     |
-| `user_data.developer_identity` | String | The user's Customer User ID.                                                                                            |
+| `user_data.developer_identity` | String | The ID you pass to both Branch’s `setIdentity()` and Adapty’s `setIntegrationIdentifier()`. If the profile has no Branch ID, Adapty sends the customer user ID or, if that ID is absent, the Adapty profile ID. |
 | `user_data.country`            | String | Country code based on user's IP.                                                                                        |
 | `user_data.ip`                 | String | User's IP address.                                                                                                      |
 | `user_data.idfa`               | String | **iOS only**. ID for Advertisers.                                                                                       |

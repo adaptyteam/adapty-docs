@@ -12,22 +12,14 @@ import TabItem from '@theme/TabItem';
 import Contentid from '@site/src/components/InlineTooltip';
 import InlineTooltip from '@site/src/components/InlineTooltip';
 
-Adapty can exchange information with third-party services to attribute subscription events to specific marketing campaigns. This exchange allows you to:
+[Adapty Attribution](adapty-user-acquisition) shows which campaigns drive installs and subscription revenue. You can [set it up](user-acquisition) without a third-party attribution service.
 
-* Discover which marketing strategies yield the most revenue
-* Filter Adapty [subscription charts](charts) by attribution
-* Use the capabilities of a third-party service to analyze Adapty subscription data
+If you have a third-party attribution provider, choose how to connect it to Adapty.
 
-You can set it up in one of two ways:
+- **[Integrated attribution](#integrated-attribution)**. Connect a supported service to exchange data with Adapty.
+- **[Manual attribution](#manual-attribution)**. Request attribution data from your provider’s API and pass it to Adapty from your app.
 
-* [Integrated attribution](#integrated-attribution) requires minimum setup, and allows Adapty to exchange data with 9 popular platforms.
-* [Manual attribution](#manual-attribution) requires you to fetch attribution data from third-party service APIs yourself before you can send it to Adapty.
-
-:::tip
-Enable [Adapty Attribution](user-acquisition) for a complete overview of your application's economy.
-
-Adapty Attribution is an easy-to-configure web dashboard that consolidates data from different sources to detect efficient user acquisition strategies.
-:::
+With third-party attribution, you can filter Adapty [subscription charts](charts) by campaign. You can forward subscription events to supported services for analysis.
 
 :::warning
 Keep your data clean: avoid event duplication and attribution conflicts. Follow the advice in the **[Prevent data issues](#prevent-data-issues)** section to ensure that a new data source doesn't pollute your analytics.
@@ -35,13 +27,13 @@ Keep your data clean: avoid event duplication and attribution conflicts. Follow 
 
 ## Integrated attribution
 
-Adapty offers out-of-the-box attribution integration with 9 popular services. These platforms can automatically receive [subscription data](events) from Adapty, process each purchase, and respond with an appropriate attribution.
+Adapty integrates with nine attribution services. Depending on the service, Adapty can receive attribution data, send [subscription events](events), or do both.
 
-Each platform has a different workflow, but the steps are similarly simple:
+1. **[Choose one attribution source](#select-a-single-attribution-source).** Send install attribution from only one provider. You can forward subscription events to multiple services.
+2. **Set up automatic data sharing.** Authorize Adapty to communicate with your platform of choice.
+3. **Integrate the Adapty SDK.** Some platforms require extra code to pass an integration ID or attribution data to Adapty.
 
-1. **Set up automatic data sharing.** Authorize Adapty to communicate with your platform of choice.
-2. **Integrate the Adapty SDK.** Some platforms require extra code to set attribution data.
-3. **Disable other event sharing services and attribution sources** to avoid [event duplication](#avoid-event-duplication) and [data conflicts](#select-a-single-attribution-source).
+Starting with Adapty SDK 4.9.0, `setIntegrationIdentifier` and `updateExternalAttribution` report success as soon as the SDK queues the data for the current profile. The SDK sends the data to Adapty in the background and retries automatically if a network error prevents delivery. See the call order for [iOS](ios-sdk-call-order#the-correct-order) or [Android](android-sdk-call-order#the-correct-order).
 
 Read the platform-specific guide for a detailed integration overview:
 
@@ -63,14 +55,16 @@ If you want Adapty to expand the list, [create a feature request](https://adapty
 
 ## Manual attribution
 
-If Adapty doesn't offer [integrated attribution](#integrated-attribution) with your service of choice, you need to write your own code to exchange data with the attribution source.
+If Adapty has no [integration](#integrated-attribution) for your provider or the integration doesn’t send install attribution to Adapty, you can send the data from your app. Your provider must make the attribution data available through its API.
 
-1. **Retrieve data from the attribution service**. Use the service's API to request attribution data .
+Before you send data, [choose one attribution source](#select-a-single-attribution-source) and activate the Adapty SDK.
+
+1. **Request attribution data from your provider’s API.**
 2. **Create a dictionary with the attribution data you received.**
 
     The dictionary may contain the following keys:
 
-    - `status` (`organic`, `non-organic`, or `unknown`)
+    - `status` (`organic`, `non_organic`, or `unknown`)
     - `channel`
     - `campaign`
     - `ad_group`
@@ -78,9 +72,9 @@ If Adapty doesn't offer [integrated attribution](#integrated-attribution) with y
     - `creative`
 
     :::important
-    * All the keys are optional.
-    * Adapty ignores the keys not on the list.
-    * The value of each key may be up to 50 characters long.
+    - All keys are optional. If you omit `status`, Adapty sets it to `unknown`.
+    - Include only the listed keys at the top level of the dictionary.
+    - For each manual attribution value longer than 100 characters, Adapty saves the first 100 characters on the profile.
     :::
 
     **Example**:
@@ -193,9 +187,13 @@ If Adapty doesn't offer [integrated attribution](#integrated-attribution) with y
     </TabItem>
     </Tabs>
 
-3. **Set the attribution data**:
+3. **Send the attribution data to Adapty.**
 
-    Pass the attribution dictionary to the `updateExternalAttribution` method (named `updateAttribution` before SDK version 4.1). Adapty can change a profile's saved attribution only during the first 15 minutes after the profile is created, so call the method as soon as your attribution service returns its final result:
+    When your attribution service returns its final result, pass the data to the `updateExternalAttribution` method (`updateAttribution` before Adapty SDK 4.1). If your app is signing the user in, wait for `Adapty.identify()` to succeed first. Adapty can [replace saved attribution](#select-a-single-attribution-source) only in the first 15 minutes after it creates the profile.
+
+    When you upgrade from Adapty SDK 4.8 to 4.9.0, the signatures of `updateExternalAttribution` and `setIntegrationIdentifier` stay the same. Starting with 4.9.0, each call reports success as soon as the SDK queues the data for the current profile. Neither call waits for Adapty to confirm delivery.
+
+    The SDK sends the data to Adapty in the background with high priority. If a network error prevents delivery, the SDK retries automatically. Once the SDK has synced the profile, it can queue data offline. The SDK sends the queued data after the device reconnects, even if the app restarts. After delivery, the SDK requests a refresh of the active profile.
 
     <Tabs groupId="current-os" queryString>
     <TabItem value="swift" label="iOS (Swift)" default>
@@ -203,7 +201,7 @@ If Adapty doesn't offer [integrated attribution](#integrated-attribution) with y
     ```swift showLineNumbers
     Adapty.updateExternalAttribution(attribution, provider: .custom) { error in
         if error == nil {
-            // attribution data accepted for processing
+            // iOS SDK 4.9.0 and later queue the data and send it in the background.
         }
     }
     ```
@@ -211,10 +209,12 @@ If Adapty doesn't offer [integrated attribution](#integrated-attribution) with y
     </TabItem>
     <TabItem value="kotlin" label="Android (Kotlin)">
 
+    `updateExternalAttribution` expects one JSON object. Pass a map with string keys and JSON-compatible values, or a JSON string that represents the object. All numbers must be finite. Android SDK 4.9.0 adds validation for JSON strings to the existing checks for maps. If validation fails, the SDK reports `AdaptyErrorCode.WRONG_PARAMETER`.
+
     ```kotlin showLineNumbers
     Adapty.updateExternalAttribution(attribution, AdaptyExternalAttributionProvider.CUSTOM) { error ->
         if (error == null) {
-            // attribution data accepted for processing
+            // Android SDK 4.9.0 and later queue the data and send it in the background.
         }
     }
     ```
@@ -270,36 +270,35 @@ If Adapty doesn't offer [integrated attribution](#integrated-attribution) with y
     </Tabs>
 
     :::info
-    `appliedExternalAttributionProviders` only reports attribution from Apple Ads. Attribution from other providers is visible on user profiles and available in segment filters, but not yet here.
+    To verify attribution from any provider, open the [user's profile](profiles-crm#finding-users) in the Adapty Dashboard. You can define [segments](segments) based on attribution data. The SDK property `appliedExternalAttributionProviders` reports only Apple Ads attribution.
     :::
 
     **Parameters:**
 
-    - `attribution` (required): dictionary with attribution data.
-    - `provider` (required; named `source` before SDK version 4.1): attribution provider. Use the custom value if your attribution provider does not support [integrated attribution](#integrated-attribution) — `.custom` on iOS, `AdaptyExternalAttributionProvider.CUSTOM` on Android and Kotlin Multiplatform, `AdaptyExternalAttributionProvider.Custom` on Unity, `AdaptyExternalAttributionProvider.custom` on Flutter, and the string `'custom'` on Capacitor and React Native. Before SDK version 4.1, pass the string `"custom"`.
-
-4. **Disable other event sharing services and attribution sources** to avoid [event duplication](#avoid-event-duplication) and [data conflicts](#select-a-single-attribution-source).
+    - Attribution data (required): Pass a dictionary as `attribution`. On Android, you can pass the same data as a JSON string in `attributionJson` instead. The Unity example passes the serialized dictionary in `jsonString`.
+    - `provider` (required; named `source` before Adapty SDK 4.1): attribution provider. For manual attribution, pass the custom value for your platform — `.custom` on iOS, `AdaptyExternalAttributionProvider.CUSTOM` on Android and Kotlin Multiplatform, `AdaptyExternalAttributionProvider.Custom` on Unity, `AdaptyExternalAttributionProvider.custom` on Flutter, and the string `'custom'` on Capacitor and React Native. Before SDK version 4.1, pass the string `"custom"`.
 
 ## Prevent data issues
 
 ### Select a single attribution source
 
-Do not enable attribution integration with multiple platforms at once. Adapty can only accept one attribution source at a time, and it can change a profile's saved attribution only during the first 15 minutes after the profile is created.
+For each app, choose one source of install attribution to send to Adapty. Adapty can save the first attribution for a profile at any time. To replace saved attribution, Adapty must process the new data within **15 minutes of profile creation**.
 
-If you enable multiple attribution sources, Adapty compares the attribution data it receives during those 15 minutes:
+For example, the SDK queues an update 14 minutes after Adapty creates the profile. If Adapty processes the update at minute 16, the profile keeps its original attribution.
 
-- Non-organic attribution replaces organic attribution.
-- Between two non-organic attributions, [Apple Search Ads attribution](apple-search-ads) wins.
-- In other cases, Adapty keeps the attribution with the most data — not necessarily the best data. On a tie, the saved attribution stays.
+During those 15 minutes, Adapty compares each update with the saved attribution, even if both come from the same source.
 
-Organic Apple Search Ads attribution doesn't take priority, but Adapty usually saves it soon after the first app launch. If your attribution service returns its data more than 15 minutes after the profile is created, that organic attribution stays on the profile. To make your attribution service the only source on iOS, turn Apple Search Ads attribution off: open the [**App settings** > **Apple Ads** tab](https://app.adapty.io/settings/apple-search-ads) and turn off the **Receive Apple Ads attribution in Adapty** switch. To confirm, click **Turn off**.
+1. Non-organic attribution takes priority over organic or unknown attribution.
+2. If both results are non-organic, [Apple Ads](apple-search-ads) takes priority when Apple reports a click or omits the claim type. An impression has no such priority.
+3. If the first two rules don't decide the result, Adapty counts the nonempty values for `channel`, `campaign`, `ad_group`, `ad_set`, and `creative`. The result with more values takes priority.
+4. On a tie, Adapty prefers Apple Ads with a click or no claim type, then [manual attribution](#manual-attribution). If both results have the same priority, Adapty keeps the saved attribution.
 
-Once a profile has attribution, attribution data that reaches Adapty more than 15 minutes after the profile is created doesn't change that attribution, even when your attribution provider re-attributes the install later on its side. To keep the profile's attribution complete, send the full attribution data to Adapty as soon as your attribution SDK returns it.
+After the first 15 minutes, the profile keeps its saved attribution even if your provider attributes the install to a different campaign. On iOS, Adapty may have already saved organic Apple Ads attribution at the first app launch.
+
+Before you switch to another source on iOS, review [how disabling Apple Ads affects your integrations](apple-search-ads#disable-integration). To stop Adapty from saving new Apple Ads attribution, open the [**App settings** > **Apple Ads** tab](https://app.adapty.io/settings/apple-search-ads) and turn off **Receive Apple Ads attribution in Adapty**. To confirm, click **Turn off**.
 
 ### Avoid event duplication
 
-If you use Adapty to share real-time subscription data with your attribution services, **you need to disable** other services that serve the same purpose. If you connected your Facebook account to AppsFlyer, Adjust, or Branch, it will automatically forward your events to these services, unless you opt out.
-
-Duplicate events can skew your analytics, and make it hard to interpret data. Once you configured Adapty event sharing, turn third-party event forwarding capabilities **off**.
+If Adapty and another service send the same subscription event to the same destination, turn off one copy. For example, if Adapty sends purchases directly to Meta, turn off purchase forwarding to Meta in your attribution service. Keep any other events you need.
 
 When you remove an attribution service, or turn off its event forwarding to Meta, the Meta metrics built on its events stop updating. To keep these metrics, send the same events to Meta through the [Facebook Ads integration](facebook-ads#configure-events-and-tags).  

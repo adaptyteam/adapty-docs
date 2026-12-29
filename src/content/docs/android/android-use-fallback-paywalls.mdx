@@ -63,3 +63,29 @@ Parameters:
 | Parameter    | Description                                                  |
 | :----------- | :----------------------------------------------------------- |
 | **location** | The [FileLocation](https://android.adapty.io/adapty/com.adapty.utils/-file-location/-companion/) object for the fallback configuration file |
+
+## How the SDK selects a fallback
+
+In Android SDK 4.9.0 and later, the `getFlow` and `getOnboarding` methods look for a fallback if the request to the Adapty API times out or fails with a network or server error. The SDK returns the first match in this order, with [one exception for Crossplacement A/B tests](#crossplacement-ab-tests).
+
+1. A cached variation for the user’s current segment, even if the user’s eligibility for a Crossplacement A/B test has changed.
+2. A cached variation for **All users**.
+3. The **All users** variation from the fallback server.
+4. The **All users** variation from the fallback file you bundled with the app.
+5. A variation the SDK cached for a previous segment of the same profile.
+
+### Crossplacement A/B tests
+
+In a [Crossplacement A/B test](ab-test-types#crossplacement-ab-test-limitations), pass the placement ID to `getFlow` as usual. Once the SDK requests the user’s assigned variation for that placement, it can return only that variation.
+
+If the request times out or fails with a network or server error, the SDK looks for the assigned variation ID in the cache, then on the fallback server, then in the bundled file. [Fallback files exclude Crossplacement A/B tests](fallback-flows#limitations), so the file can’t supply the assigned variation.
+
+After `getFlow` succeeds for the first placement in the test, call the [`preloadFlows` method](android-optimize-paywall-fetching#preload-placements) for the next placements in the test while the device is online. The `preloadFlowsForDefaultAudience` method requests only the **All users** flow.
+
+To avoid a blank screen, keep the current screen visible until `getFlow` succeeds. For a flow from the Flow & Paywall Builder, wait for the `getFlowConfiguration` method to load the layout before you switch screens.
+
+If `getFlow` returns `AdaptyResult.Error`, read the error code in `result.error.adaptyErrorCode` and the message in `result.error.message`.
+
+- **Connection error**: When the device reconnects, retry `getFlow` with the same placement ID.
+- **Timeout**: If the error code is `REQUEST_FAILED` and the message says `Request timed out`, increase the `loadTimeout` value and retry `getFlow` for the same placement.
+- **Missing variation**: If the `BAD_REQUEST` error message contains `VARIATION_DOES_NOT_EXIST_ERROR`, compare the placement ID in your app with the ID in the Adapty Dashboard. Verify that the placement belongs to the test. If the error persists, [enable verbose logging](sdk-installation-android#logging) and [send the logs to support](android-sdk-error-handling#other-issues).

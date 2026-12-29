@@ -25,22 +25,24 @@ Adapty's subscription events add a revenue dimension to everything you already t
 PostHog identifies each user by a string called `distinct_id`. Everything about this integration depends on Adapty and PostHog agreeing on that string.
 
 1. The PostHog SDK assigns the user a `distinct_id`. On first launch, this string is device-scoped and anonymous. But you can assign a custom value on login, or reset it on logout.
-2. On every app launch, after `Adapty.activate()` and before any purchase can happen, pass the `distinct_id` to Adapty with `setIntegrationIdentifier()`. Adapty attaches the value to the user's Adapty profile as `posthog_distinct_user_id`.
-3. When the user starts a trial or makes a purchase, Adapty's servers post the event to PostHog's capture API with that `distinct_id` attached. The exchange happens server-to-server, outside your app.
+2. If users can buy subscriptions or other products in your app without signing in, pass PostHog’s `distinct_id` on every launch. Call `setIntegrationIdentifier()` after `Adapty.activate()` finishes and before the first purchase. Adapty stores the ID as `posthog_distinct_user_id` on the user’s profile.
+3. When Adapty forwards an event to PostHog's capture API, Adapty [selects the ID](#distinct-id-priority) from the user's profile. The exchange happens server-to-server, outside your app.
 4. PostHog attaches the event to the person holding that `distinct_id`, so subscription revenue appears next to everything else the user did in your app.
 
 ### Match Adapty's ID to PostHog's
 
-Both systems must use the same `distinct_id` for a user, or one person splits into two unconnected entities. You have two ways to avoid the split, and which one fits depends on when a purchase can happen.
+To assign Adapty and app events to the same person in PostHog, send the same `distinct_id` from both sources. The ID to send depends on whether your app requires sign-in for every in-app purchase.
 
-**If a purchase requires login**, call PostHog's `identify()` with your **Customer User ID** at the moment the user logs in. Adapty already uses that value when it has nothing else, so both systems match.
+**If your app requires sign-in for every purchase**, call PostHog's `identify()` with your **Customer User ID** at the moment the user logs in. Unless you pass a separate PostHog ID, Adapty sends the customer user ID for signed-in users.
 
-**If anonymous users can purchase**, read PostHog's `distinct_id` and pass it to Adapty with `setIntegrationIdentifier`. Call it on every launch after `Adapty.activate()`, and again after every PostHog `reset()`. Anonymous profiles have no Customer User ID, so PostHog's own ID is the only value both systems can share — see [Configure your app code](#configure-your-app-code).
+**If users can make in-app purchases without signing in**, read PostHog’s current `distinct_id` after `Adapty.activate()` finishes on every launch. Pass the ID to Adapty with `setIntegrationIdentifier()`. Anonymous Adapty profiles have no customer user ID, so both systems need the PostHog ID.
+
+After PostHog’s `identify()` or `reset()`, read the current `distinct_id` again. If your app calls `Adapty.identify()` or `Adapty.logout()`, wait for that call to succeed before you [pass the ID to Adapty](#configure-your-app-code).
 
 Whichever route you take, the value must survive a reinstall. Adapty creates a new profile on each reinstall, and PostHog a new anonymous `distinct_id` per device, so neither system carries identity across that gap on its own. Adapty does pass paid access between a user's anonymous profiles, but that links access levels rather than analytics identity — the inheriting profile still sends events under its own ID. Without a stable ID your own backend owns, a reinstalling subscriber appears in PostHog as a new person with a renewal and no purchase before it.
 
 :::warning
-PostHog blocks certain values during person merges: `null`, `undefined`, `None`, `0`, `anonymous`, `guest`, `distinct_id`, `id`, `email`, `true`, `false`, `[object Object]`, `NaN`, empty strings, and quoted variants of these. Make sure the value you share can never take one of them. PostHog recommends UUIDs, or validation against that list before you send. See [PostHog's identity resolution guide](https://posthog.com/docs/product-analytics/identity-resolution).
+PostHog blocks some IDs when it combines event histories. Examples include `null`, `undefined`, `None`, `0`, `anonymous`, `guest`, `distinct_id`, `id`, `email`, `true`, `false`, `[object Object]`, `NaN`, empty strings, and quoted variants of these. Never pass any of these values as a shared ID. PostHog recommends UUIDs. For other IDs, check [PostHog’s rules for invalid IDs](https://posthog.com/docs/product-analytics/identify#what-happens-if-you-call-identify-or-alias-with-invalid-inputs).
 :::
 
 Mismatched IDs cause data fragmentation — see [One user appears as several persons](#one-user-appears-as-several-persons-in-posthog).
@@ -110,16 +112,12 @@ WHERE properties.environment = 'Production'
 
 ### Configure your app code
 
-1. Ask PostHog's SDK for the current `distinct_id`:
+If your app requires sign-in for every purchase, [identify the user in PostHog with your customer user ID](#match-adaptys-id-to-posthogs). If users can make in-app purchases without signing in, follow these steps.
 
-   - **On every app launch**, after `Adapty.activate()` and before any purchase can happen. PostHog attributes any earlier event to [a different person](#one-user-appears-as-several-persons-in-posthog).
-   - **After PostHog's `reset()`**, which most apps run on logout. `reset()` mints a new anonymous ID and doesn't link it to the previous person, so a stale value keeps pointing at the user who just logged out.
-
-2. Pass it to Adapty with `setIntegrationIdentifier()`.
-
-:::note
-No extra call is needed after calling PostHog's `identify()`. PostHog merges the anonymous person with the identified, so Adapty events resolve the same way. See [Match Adapty's ID to PostHog's](#match-adaptys-id-to-posthogs).
-:::
+1. Read PostHog’s current `distinct_id` on each app launch after `Adapty.activate()` finishes, before the first purchase.
+2. Pass the `distinct_id` to Adapty with `setIntegrationIdentifier()`.
+3. When the user signs in, read the current `distinct_id` after PostHog’s `identify()`. If your app calls `Adapty.identify()`, wait for it to succeed before you pass the ID to Adapty.
+4. When the user signs out, read the new anonymous `distinct_id` after PostHog’s `reset()`. If Adapty still has the signed-in profile, call `Adapty.logout()` and wait for it to succeed before you pass the new ID to Adapty.
 
 <SdkIntegrationNote />
 
@@ -281,7 +279,7 @@ Adapty sends the events you enabled in the **Events** card of the [PostHog integ
 | Parameter | Type | Description |
 | --- | --- | --- |
 | `api_key` | String | Your PostHog **Project API key**. |
-| `distinct_id` | String | Identifies the person in PostHog. Adapty uses the first value it finds — see [distinct ID priority](#distinct-id-priority). |
+| `distinct_id` | String | Identifies the person in PostHog. Adapty sends the first available ID in [priority order](#distinct-id-priority). |
 | `timestamp` | ISO 8601 date & time | When the event occurred. Renewals and trial conversions can be dated in the future — see [Events appear in PostHog before they happen](#events-appear-in-posthog-before-they-happen). |
 | `event` | String | The name you set in the **Events** card. |
 | `properties` | Object | Adapty's [event properties](messaging#event-properties), the [IP and location properties](#ip-and-location-properties), and [`$set`](#person-properties). Adapty omits any property without a value.|
@@ -290,7 +288,7 @@ Five webhook-only properties never appear here — see [Limitations](#limitation
 
 ### Distinct ID priority
 
-Adapty uses the first value it detects:
+Adapty sends the first ID it finds on the profile in the following order:
 
 | Priority | Value | Set by |
 | --- | --- | --- |
@@ -298,9 +296,9 @@ Adapty uses the first value it detects:
 | 2 | **Customer User ID** | `Adapty.activate()` or `Adapty.identify()` |
 | 3 | Adapty's internal profile ID | Adapty, always present |
 
-Adapty resolves this order per event, not once per user. An event that fires before your `setIntegrationIdentifier` call lands under a lower-priority ID, and PostHog records a second person for the same user.
+Adapty checks the profile each time it sends an event. If Adapty forwards an anonymous user’s purchase before it saves the PostHog ID, the event carries the Adapty profile ID as `distinct_id`. PostHog may then record a second person for the same user.
 
-Pick one of the two setups in [Match Adapty's ID to PostHog's](#match-adaptys-id-to-posthogs), then put the value in place before any event can fire. For persons that already split, see [One user appears as several persons](#one-user-appears-as-several-persons-in-posthog).
+Pick one of the two setups in [Match Adapty's ID to PostHog's](#match-adaptys-id-to-posthogs). For persons that already split, see [One user appears as several persons](#one-user-appears-as-several-persons-in-posthog).
 
 ### IP and location properties
 
@@ -356,42 +354,40 @@ Everything inside `$set` becomes a PostHog **person** property instead of an eve
 
 #### One user appears as several persons in PostHog
 
-PostHog cannot undo most splits after the fact — see [Match Adapty's ID to PostHog's](#match-adaptys-id-to-posthogs).
+To prevent a split, [match the IDs your app and Adapty send to PostHog](#match-adaptys-id-to-posthogs). To combine existing event histories, [verify both IDs first](#repair-an-existing-split).
 
 ##### Why the IDs diverge
 
 Each event Adapty sends carries a `distinct_id` from the user's Adapty profile — see [Distinct ID priority](#distinct-id-priority). Adapty reads that value when it sends the event, not when your app calls `setIntegrationIdentifier`. If the `distinct_id` of an Adapty event differs from the internal `distinct_id` of the app install, PostHog attributes the two kinds of events to two different persons.
 
-Three things produce the mismatch:
+If users can make in-app purchases without signing in, confirm that [your app passes the current PostHog ID](#configure-your-app-code) on each platform.
 
-1. **Your app never calls `setIntegrationIdentifier` on one of the platforms.** Adapty falls back to the Customer User ID or the anonymous profile ID. Check every platform you ship on.
-2. **The `setIntegrationIdentifier` call happens too late.** Subscription events that occur before the call carry the fallback ID.
-3. **The ID you send to PostHog with `identify()` differs from the one you set as the integration identifier.** Adapty keeps the value you last passed and never updates it on its own. PostHog's `reset()` assigns a new anonymous ID, which leaves Adapty with the previous one — so call `setIntegrationIdentifier` again after every `reset()`.
-
-Fix all three, and PostHog records one person per user from then on.
+1. **The profile has no PostHog ID.** Adapty sends the customer user ID or, if that ID is absent, the Adapty profile ID.
+2. **Adapty forwards the event before it saves the PostHog ID on the profile.** Starting with Adapty SDK 4.9.0, the SDK sends the ID to Adapty in the background and retries automatically on network errors. Adapty forwards the event with the ID available on the profile at that time.
+3. **The profile has an old PostHog ID.** After PostHog’s `identify()` or `reset()`, check that your app passes the current `distinct_id` to the correct Adapty profile.
 
 ##### Merge diverging user IDs at the first identify() call
 
-Your app gets one window to reconcile the divergent IDs: its **first call** to PostHog's `identify()`. PostHog merges the events of the app install into the person you name in that call, so name the ID Adapty sends — see [Match Adapty's ID to PostHog's](#match-adaptys-id-to-posthogs). After that call, PostHog treats the app install as identified, and refuses to merge two identified persons.
+When the user signs in, pass their stable login ID in your app’s **first call** to PostHog’s `identify()`. [Send the same ID to Adapty](#match-adaptys-id-to-posthogs). PostHog assigns the app’s anonymous events to the person with that ID. A second `identify()` call can’t combine the histories of two identified people.
 
 ##### Check for a refused merge
 
 To confirm that PostHog recorded one user as two persons, open [**Data management** > **Ingestion warnings**](https://us.posthog.com/data-management/ingestion-warnings) in PostHog and look for the `Refused to merge an already identified user` error.
 
-PostHog also blocks merges when the ID is one of its reserved values — see [Match Adapty's ID to PostHog's](#match-adaptys-id-to-posthogs) for the list.
+Check whether either `distinct_id` matches one of [PostHog’s reserved values](#match-adaptys-id-to-posthogs). If either ID is reserved, PostHog refuses to combine the two event histories.
 
 ##### Repair an existing split
 
-Neither `identify()` nor `alias()` recovers a split once the [merge window](#merge-diverging-user-ids-at-the-first-identify-call) has closed. Only PostHog's `$merge_dangerously` can force the merge. PostHog documents it as irreversible, without safeguards, and meant as a one-off recovery from implementation problems.
+Open the **Distinct IDs** tab on each PostHog person’s profile. Confirm that both profiles belong to the same user and choose which one to keep. On the other profile, check **Merge restrictions** under the distinct ID. If PostHog accepts that ID as an alias, call [`alias()`](https://posthog.com/docs/product-analytics/identify#alias) to link it to the person you want to keep.
 
-You send it as an event rather than as a setting, and it names two persons. The direction decides which one survives:
+If PostHog blocks the alias, you can send a `$merge_dangerously` event as a one-time repair. **This action is irreversible.** PostHog skips its usual checks, so verify both IDs before you send the event.
 
 | Field | Value |
 | --- | --- |
-| `distinct_id` | The person that survives the merge |
-| `properties.alias` | The person merged into it — its events and `distinct_id` transfer to the survivor |
+| `distinct_id` | A distinct ID from the profile you want to keep |
+| `properties.alias` | A distinct ID from the other profile. PostHog transfers that profile’s events and ID to the profile you keep. |
 
-Decide which side survives before you send anything. The Adapty person holds the subscription history, and your app's person holds the in-app behavior. Run a single user through it and check the result before any bulk repair. PostHog's [How to merge users](https://posthog.com/docs/product-analytics/identify#how-to-merge-users) has the payload for each of its SDKs.
+Verify the result for one user before you send the event for other users. PostHog's [How to merge users](https://posthog.com/docs/product-analytics/identify#how-to-merge-users) shows example payloads.
 
 #### Revenue in PostHog doesn't match Adapty Analytics
 
