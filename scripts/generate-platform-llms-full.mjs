@@ -1,4 +1,4 @@
-import { stripComments } from './generate-md.mjs';
+import { stripComments, stripImageMarkup } from './generate-md.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -122,7 +122,7 @@ function stripContent(content, reusableComponents, locale = 'en') {
     processed = stripMdxImports(processed);
 
     // 2. Remove Zoom and ZoomImage tags
-    processed = processed.replace(/<ZoomImage\s+[^>]*\/>/g, '');
+    processed = stripImageMarkup(processed);
 
     // Drop YouTube embeds — a bare iframe URL teaches a plain-text reader
     // nothing. Three forms are matched: the <YouTube /> component, and the

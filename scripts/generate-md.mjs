@@ -120,6 +120,35 @@ async function getReusableComponents() {
     return components;
 }
 
+// Screenshots disappear from text exports, but their captions are ordinary Markdown.
+// Keep fenced MDX examples intact, including examples of the components themselves.
+export function stripImageMarkup(content) {
+    if (!content.includes('<ZoomImage') && !content.includes('<CaptionedImages')) return content;
+    const strip = (text) => text
+        .replace(/<\/?CaptionedImages>/g, '')
+        .replace(/<ZoomImage\b[^>]*\/\s*>/g, '')
+        .replace(/(?:^[ \t]*)?<ZoomImage\b[^>]*>([\s\S]*?)<\/ZoomImage>/gm,
+            (_, caption) => '\n' + caption.trim().replace(/^[ \t]+/gm, '') + '\n');
+
+    let fence = null;
+    let start = 0;
+    let result = '';
+    for (const match of content.matchAll(/^[ \t]*(`{3,}|~{3,})([^\n]*)/gm)) {
+        const [, marker, rest] = match;
+        if (!fence) {
+            result += strip(content.slice(start, match.index));
+            start = match.index;
+            fence = marker;
+        } else if (marker.startsWith(fence) && !rest.trim()) {
+            const end = match.index + match[0].length;
+            result += content.slice(start, end);
+            start = end;
+            fence = null;
+        }
+    }
+    return result + (fence ? content.slice(start) : strip(content.slice(start)));
+}
+
 function stripContent(content, reusableComponents, locale = 'en') {
     let processed = content;
 
@@ -127,8 +156,7 @@ function stripContent(content, reusableComponents, locale = 'en') {
     processed = stripMdxImports(processed);
 
     // 2. Remove Zoom and ZoomImage tags
-    // Remove self-closing ZoomImage: <ZoomImage ... />
-    processed = processed.replace(/<ZoomImage\s+[^>]*\/>/g, '');
+    processed = stripImageMarkup(processed);
     // Remove wrapping Zoom: <Zoom>...</Zoom> (keep content)
     processed = processed.replace(/<Zoom>(.*?)<\/Zoom>/gs, '$1');
 
