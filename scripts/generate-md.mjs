@@ -120,14 +120,19 @@ async function getReusableComponents() {
     return components;
 }
 
+// The attributes of a tag. A quoted value, such as an alt text, can hold a ">".
+const ATTRS = String.raw`(?:[^>"']|"[^"]*"|'[^']*')*`;
+const IMAGE = new RegExp(String.raw`<ZoomImage\b${ATTRS}/\s*>`, 'g');
+const CAPTIONED_IMAGE = new RegExp(String.raw`(?:^[ \t]*)?<ZoomImage\b${ATTRS}>([\s\S]*?)</ZoomImage>`, 'gm');
+
 // Screenshots disappear from text exports, but their captions are ordinary Markdown.
 // Keep fenced MDX examples intact, including examples of the components themselves.
 export function stripImageMarkup(content) {
     if (!content.includes('<ZoomImage') && !content.includes('<CaptionedImages')) return content;
     const strip = (text) => text
         .replace(/<\/?CaptionedImages>/g, '')
-        .replace(/<ZoomImage\b[^>]*\/\s*>/g, '')
-        .replace(/(?:^[ \t]*)?<ZoomImage\b[^>]*>([\s\S]*?)<\/ZoomImage>/gm,
+        .replace(IMAGE, '')
+        .replace(CAPTIONED_IMAGE,
             (_, caption) => '\n' + caption.trim().replace(/^[ \t]+/gm, '') + '\n');
 
     let fence = null;
@@ -155,7 +160,14 @@ function stripContent(content, reusableComponents, locale = 'en') {
     // 1. Remove imports
     processed = stripMdxImports(processed);
 
-    // 2. Remove Zoom and ZoomImage tags
+    // 2. Inline Reusable Components first, so that the steps below clean their content too
+    // Replace <ComponentName /> with the actual content
+    for (const [name, componentContent] of Object.entries(reusableComponents)) {
+        const regex = new RegExp(`<${name}\\s*\\/>`, 'g');
+        processed = processed.replace(regex, componentContent);
+    }
+
+    // 3. Remove Zoom and ZoomImage tags
     processed = stripImageMarkup(processed);
     // Remove wrapping Zoom: <Zoom>...</Zoom> (keep content)
     processed = processed.replace(/<Zoom>(.*?)<\/Zoom>/gs, '$1');
@@ -239,13 +251,6 @@ ${content}
         /<ProductMap\s*\/?>(?:<\/ProductMap>)?/g,
         () => renderProductMapMarkdown()
     );
-
-    // 3. Inline Reusable Components
-    // Replace <ComponentName /> with the actual content
-    for (const [name, componentContent] of Object.entries(reusableComponents)) {
-        const regex = new RegExp(`<${name}\\s*\\/>`, 'g');
-        processed = processed.replace(regex, componentContent);
-    }
 
     // 4. Remove other self-closing component tags that we might want to strip?
     // For now, let's keep others unless specific instruction, but user said "Remove everything extra".

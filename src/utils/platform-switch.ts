@@ -35,8 +35,8 @@ function findByActiveId(items: SidebarItem[], activeId: string): SidebarItem | u
 
 function findIdByLabel(items: SidebarItem[], label: string): string | undefined {
     for (const item of items) {
-        if (item.label === label && item.type === 'doc' && item.id) return item.id;
-        if (item.label === label && item.type === 'category' && item.link?.id) return item.link.id;
+        const id = item.id || item.link?.id;
+        if (item.label === label && (item.type === 'doc' || item.type === 'category') && id) return id;
         const found = item.items && findIdByLabel(item.items, label);
         if (found) return found;
     }
