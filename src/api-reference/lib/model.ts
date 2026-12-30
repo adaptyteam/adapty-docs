@@ -149,7 +149,7 @@ function toSchema(s: any, seen: WeakMap<object, ApiSchema> = new WeakMap()): Api
 
   out.type = s.type;
   out.format = s.format;
-  out.descriptionHtml = renderMarkdownInline(s.description);
+  out.descriptionHtml = renderMarkdown(s.description);
   out.required = s.required;
   out.enum = s.enum;
   out.example = s.example;
