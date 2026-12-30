@@ -72,8 +72,10 @@ Anchors the dashboard links to. Keep them when you rename a heading: `stripe#pro
 
 ## What we document, what we don't
 
-- `funnelfox-billing` leaves out on purpose (product decision, 2026-12-30): Developer CLI and MCP support for the
-  FunnelFox Billing product links, and account roles (canon). The templates, the return-to-app button and the
+- `funnelfox-billing` leaves out on purpose (product decision, 2026-12-30): MCP support for the FunnelFox Billing
+  product links, and account roles (canon). The Developer CLI is in: a tip in step 2 names `stores catalog`,
+  `products push --store funnelfox-billing` and `stores funnelfox-billing set`, and links `developer-cli-stores`
+  (added 2026-12-30, with the CLI release that adds these commands). The templates, the return-to-app button and the
   cancellation page were on this list until product asked to document them, later on 2026-12-30.
 - `funnelfox-billing` doesn't list the payment processors that FunnelFox Billing supports (product decision,
   2026-12-30).
