@@ -4,13 +4,13 @@ description: "Commandes CLI Adapty pour migrer un projet RevenueCat vers Adapty 
 metadataTitle: "Commandes CLI de migration | Documentation Adapty"
 ---
 
-Migrez un projet RevenueCat vers Adapty : son catalogue, puis optionnellement ses événements store et son historique de transactions. Adapty exécute chaque migration sous forme d'une séquence d'étapes et vous indique quelles actions vous pouvez effectuer ensuite — lisez `status` avant chaque action. Pour la procédure complète, consultez [Migration depuis RevenueCat](migration-from-revenuecat).
+Déplacez un projet RevenueCat vers Adapty : son catalogue, puis éventuellement ses événements store et son historique de transactions. Adapty exécute chaque migration sous forme d'une séquence d'étapes et vous indique quelles actions vous pouvez lancer ensuite — consultez donc `status` avant chaque action. Pour la procédure complète, consultez [Migration depuis RevenueCat](migration-from-revenuecat). Si votre application est déjà dans Adapty, vous pouvez [démarrer une étape](#start-one-step-for-an-existing-app) sans la migration du catalogue.
 
 Toutes les commandes sauf `list`, `create`, `use`, `current` et `unuse` acceptent le flag de migration :
 
 | Flag | Requis | Description |
 |---|---|---|
-| `-m`, `--migration` | Non | ID de migration. Sans ce flag, la CLI utilise la variable d'environnement `ADAPTY_MIGRATION`, puis la migration enregistrée par `create` ou `use`. |
+| `-m`, `--migration` | Non | ID de migration. Sans cet argument, le CLI utilise la variable d'environnement `ADAPTY_MIGRATION`, puis la migration enregistrée par `create` ou `use`. |
 
 ## adapty migrations list
 
@@ -29,14 +29,14 @@ adapty migrations create --name <app-name>
 adapty migrations create --flow <flow> --app <app-id>
 ```
 
-| Flag | Requis | Description |
+| Flag | Obligatoire | Description |
 |---|---|---|
-| `--name` | L'un de `--name` ou `--flow` | Nom de la nouvelle application Adapty. Lance la migration du catalogue. Incompatible avec `--flow` ou `--app`. |
+| `--name` | L'un de `--name` ou `--flow` | Nom de la nouvelle application Adapty. Lance la migration du catalogue. Ne peut pas être combiné avec `--flow` ou `--app`. |
 | `--flow` | L'un de `--name` ou `--flow` | Flow à démarrer dans une application existante, tel qu'affiché par `adapty migrations list`. Nécessite `--app`. |
 | `--app` | Avec `--flow` | ID de l'application (UUID) |
-| `--no-select` | Non | Crée la migration sans l'enregistrer comme migration courante |
+| `--no-select` | Non | Créer la migration sans l'enregistrer comme migration courante |
 
-Les flows disponibles pour une application existante après la migration de son catalogue :
+Les flows pour une application existante :
 
 | Flow | Description |
 |---|---|
@@ -47,6 +47,29 @@ Les flows disponibles pour une application existante après la migration de son 
 | `code` | Demander à votre agent de code de remplacer le SDK RevenueCat dans une base de code de l'application |
 | `integrations` | Demander à votre agent de code de trouver les outils d'analytics, d'attribution et de messagerie dans le code de l'application afin de les configurer dans Adapty |
 | `paywall_design` | Demander à votre agent de code de reconstruire les designs de paywall RevenueCat dans les flows créés par la migration du catalogue |
+
+### Démarrer une étape pour une application existante \{#start-one-step-for-an-existing-app\}
+
+Si votre application et ses produits sont déjà dans Adapty, vous pouvez démarrer une étape de migration unique sans migrer le catalogue. Adapty ne crée pas de nouvelle application, et vos produits et paywalls restent inchangés.
+
+1. Si l'application a une migration de catalogue en cours, terminez-la ou annulez-la avec [`close`](#adapty-migrations-close).
+2. Pour voir les flows que vous pouvez démarrer pour chaque application, exécutez `adapty migrations list`.
+3. Pour démarrer un flow, exécutez `adapty migrations create --flow <flow> --app <app-id>`.
+
+Les flows `code` et `paywall_design` nécessitent une migration du catalogue complétée, car ils fonctionnent avec le catalogue qu'elle crée. Sans cela, procédez comme suit :
+
+- **Code** : Demandez à votre agent de codage de migrer le code de l'application avec le skill `adapty-integration`. Pour installer le skill, exécutez `npx skills add adaptyteam/adapty-skills`.
+- **Paywall designs** : Concevez les paywalls dans le [Flow & Paywall Builder](adapty-paywall-builder).
+
+Avant de démarrer `apple_events`, renseignez le bundle ID dans [**App settings** > **App Store**](https://app.adapty.io/settings/ios-sdk). Avant de démarrer `google_events`, renseignez le nom du package dans [**App settings** > **Google Play**](https://app.adapty.io/settings/android-sdk).
+
+Avant d'importer l'historique des transactions, vérifiez les points suivants :
+
+- **Produits** : L'import ignore les transactions de produits absents d'Adapty et ne les récupère pas ultérieurement. Demandez à votre agent de code de comparer vos produits RevenueCat avec `adapty products list`. Le flow `transactions` ne démarre pas pour une application sans produits.
+- **Achats existants** : L'import met à jour les achats déjà présents dans Adapty avec les données RevenueCat.
+- **Accès payant** : L'import accorde l'accès payant au profil dont l'identifiant utilisateur client correspond à l'App User ID RevenueCat. Votre application peut identifier les utilisateurs dans Adapty avec d'autres identifiants. Dans ce cas, le paramètre [**Transfer access to new user**](sharing-paid-access-between-user-accounts#transfer-access-to-new-user) retire l'accès au profil actuel. Adapty n'envoie ni webhook ni événement d'intégration pour ce changement. Si vous avez [désactivé le partage de l'accès payant](sharing-paid-access-between-user-accounts), les propriétaires actuels conservent leur accès. Un utilisateur qui arrive dans Adapty après l'import ne récupère pas l'achat importé si son identifiant diffère de l'App User ID RevenueCat.
+
+Avec **Transfer access to new user**, le flow `transactions` n'importe rien tant que vous n'avez pas confirmé le risque lié aux accès payants. Une fois le risque accepté, ajoutez `"accept_access_transfer": true` à l'entrée de l'action `setup_export` ou `reconfigure_export`. Si `status` propose l'action `accept_access_transfer`, lisez son texte `confirm`, puis exécutez-la avec `--yes`. Si vous n'acceptez pas le risque, clôturez la migration avec le résultat `cancel` pour pouvoir la relancer plus tard. Le résultat `finish` supprime les fichiers en attente d'importation, et vous ne pourrez plus démarrer le flow pour cette app.
 
 ## adapty migrations use \{#adapty-migrations-use\}
 

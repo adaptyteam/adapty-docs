@@ -1,16 +1,16 @@
 ---
 title: "Comandos de migraciones"
-description: "Comandos de Adapty CLI para mover un proyecto de RevenueCat a Adapty: crear una migración, ejecutar sus pasos, comprobar su estado y cerrarla."
-metadataTitle: "Comandos de migraciones CLI | Documentación de Adapty"
+description: "Comandos de la CLI de Adapty que mueven un proyecto de RevenueCat a Adapty: crear una migración, ejecutar sus pasos, comprobar su estado y cerrarla."
+metadataTitle: "Comandos CLI de migraciones | Documentación de Adapty"
 ---
 
-Mueve un proyecto de RevenueCat a Adapty: su catálogo y, opcionalmente, sus eventos del store e historial de transacciones. Adapty ejecuta cada migración como una secuencia de pasos e indica qué acciones puedes ejecutar a continuación, así que consulta `status` antes de cada acción. Para ver el procedimiento completo, consulta [Migración desde RevenueCat](migration-from-revenuecat).
+Mueve un proyecto de RevenueCat a Adapty: primero su catálogo y, opcionalmente, los eventos del store y el historial de transacciones. Adapty ejecuta cada migración como una secuencia de pasos e indica qué acciones puedes ejecutar a continuación, por lo que debes leer `status` antes de cada acción. Para el procedimiento completo, consulta [Migración desde RevenueCat](migration-from-revenuecat). Si tu app ya está en Adapty, puedes [iniciar un paso](#start-one-step-for-an-existing-app) sin la migración del catálogo.
 
 Todos los comandos excepto `list`, `create`, `use`, `current` y `unuse` aceptan el flag de migración:
 
 | Flag | Requerido | Descripción |
 |---|---|---|
-| `-m`, `--migration` | No | ID de migración. Sin él, la CLI usa la variable de entorno `ADAPTY_MIGRATION`, y después la migración guardada por `create` o `use`. |
+| `-m`, `--migration` | No | ID de migración. Sin él, el CLI utiliza la variable de entorno `ADAPTY_MIGRATION`, luego la migración guardada por `create` o `use`. |
 
 ## adapty migrations list
 
@@ -29,14 +29,14 @@ adapty migrations create --name <app-name>
 adapty migrations create --flow <flow> --app <app-id>
 ```
 
-| Indicador | Requerido | Descripción |
+| Flag | Requerido | Descripción |
 |---|---|---|
 | `--name` | Uno de `--name` o `--flow` | Nombre de la nueva app de Adapty. Inicia la migración del catálogo. No se puede combinar con `--flow` ni con `--app`. |
 | `--flow` | Uno de `--name` o `--flow` | Flow a iniciar en una app existente, tal como lo muestra `adapty migrations list`. Requiere `--app`. |
 | `--app` | Con `--flow` | ID de la app (UUID) |
 | `--no-select` | No | Crea la migración sin guardarla como la actual |
 
-Los flows disponibles para una app existente después de su migración de catálogo:
+Los flows de una app existente:
 
 | Flow | Descripción |
 |---|---|
@@ -47,6 +47,29 @@ Los flows disponibles para una app existente después de su migración de catál
 | `code` | Hace que tu agente de codificación reemplace el SDK de RevenueCat en una base de código de la app |
 | `integrations` | Hace que tu agente de codificación encuentre las herramientas de analítica, atribución y mensajería en el código de la app para configurarlas en Adapty |
 | `paywall_design` | Hace que tu agente de codificación reconstruya los diseños de paywall de RevenueCat en los flows creados por la migración del catálogo |
+
+### Iniciar un paso para una app existente \{#start-one-step-for-an-existing-app\}
+
+Si tu app y sus productos ya están en Adapty, puedes iniciar un único paso de migración sin la migración del catálogo. Adapty no crea una nueva app, y tus productos y paywalls no cambian.
+
+1. Si la app tiene una migración de catálogo abierta, termínala o cancélala con [`close`](#adapty-migrations-close).
+2. Para ver los flows que puedes iniciar para cada app, ejecuta `adapty migrations list`.
+3. Para iniciar un flow, ejecuta `adapty migrations create --flow <flow> --app <app-id>`.
+
+Los flows `code` y `paywall_design` requieren una migración de catálogo completada, ya que trabajan con el catálogo que esta crea. Sin ella, haz lo siguiente:
+
+- **Code**: Pide a tu agente de codificación que migre el código de la aplicación con el skill `adapty-integration`. Para instalar el skill, ejecuta `npx skills add adaptyteam/adapty-skills`.
+- **Paywall designs**: Diseña los paywalls en el [Flow & Paywall Builder](adapty-paywall-builder).
+
+Antes de iniciar `apple_events`, configura el bundle ID en [**App settings** > **App Store**](https://app.adapty.io/settings/ios-sdk). Antes de iniciar `google_events`, configura el nombre del paquete en [**App settings** > **Google Play**](https://app.adapty.io/settings/android-sdk).
+
+Antes de importar el historial de transacciones, comprueba lo siguiente:
+
+- **Productos**: La importación omite las transacciones de productos que no están en Adapty y no las recoge posteriormente. Pide a tu agente de programación que compare tus productos de RevenueCat con `adapty products list`. El flow de `transactions` no se inicia para una app sin productos.
+- **Compras existentes**: La importación actualiza las compras que ya existen en Adapty con los datos de RevenueCat.
+- **Acceso de pago**: La importación otorga acceso de pago al perfil cuyo Customer User ID coincide con el App User ID de RevenueCat. Tu app puede identificar a los usuarios en Adapty con otros IDs. En ese caso, la configuración [**Transfer access to new user**](sharing-paid-access-between-user-accounts#transfer-access-to-new-user) transfiere el acceso al nuevo perfil y se lo quita al actual. Adapty no envía ningún webhook ni evento de integración sobre este cambio. Si [deshabilitaste el sharing de acceso de pago](sharing-paid-access-between-user-accounts), los propietarios actuales conservan su acceso. Un usuario que llega a Adapty por primera vez después de la importación no obtiene la compra importada si su ID difiere del App User ID de RevenueCat.
+
+Con **Transfer access to new user**, el flow de `transactions` no importa nada hasta que confirmes el riesgo de acceso de pago. Una vez aceptado, añade `"accept_access_transfer": true` a la entrada de la acción `setup_export` o `reconfigure_export`. Si `status` ofrece la acción `accept_access_transfer`, lee su texto `confirm` y ejecútala con `--yes`. Si no aceptas el riesgo, cierra la migración con el resultado `cancel` para poder reanudarla más adelante. El resultado `finish` elimina los archivos pendientes de importación y no podrás iniciar el flow de nuevo para esta app.
 
 ## adapty migrations use
 
