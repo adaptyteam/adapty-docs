@@ -1378,7 +1378,7 @@ paths:
 
         A balance can be from 0 to 2147483647, the largest signed 32-bit integer. A credit that would take a balance above 2147483647 fails with `balance_overflow`.
 
-        Each currency code may appear only once per request. A credit through this endpoint always creates a non-expiring balance.
+        Each currency code may appear only once per request. To make the credits of an item expire, add `expires` to that item, with a set date and time or a duration, such as 30 days. When the credits expire, users can no longer spend the remaining credits, and Adapty then removes them from `balance`.
 
         To make the transaction usable in virtual currency analytics, label it with `operation` and `feature`. All labeling fields are optional: a request with only `items` and `metadata` is saved with `operation: null`.
       operationId: createVirtualCurrencyTransaction
@@ -1434,6 +1434,29 @@ paths:
                       amount: 500
                   operation: "reward"
                   feature: "welcome"
+              credit_with_expiry:
+                summary: Grant (credit) one currency that expires on a set date
+                description: Replace the example date with a date and time in the future.
+                value:
+                  items:
+                    - currency_code: "COINS"
+                      amount: 100
+                      expires:
+                        type: "date"
+                        value: "2027-02-01T00:00:00Z"
+                  operation: "reward"
+                  feature: "daily_bonus"
+              credit_with_duration:
+                summary: Grant (credit) one currency that expires after 30 days
+                value:
+                  items:
+                    - currency_code: "COINS"
+                      amount: 100
+                      expires:
+                        type: "duration"
+                        value: "P30D"
+                  operation: "reward"
+                  feature: "daily_bonus"
               store_purchase_credit:
                 summary: Credit coins for a purchase your backend handles
                 value:
@@ -1494,7 +1517,7 @@ paths:
           description: |
             Bad request. The `error_code` field identifies the cause:
 
-            - `validation_error` — the body or headers are invalid. For example, a labeling field breaks its format, `items` is empty or has more than 20 entries, an `amount` is 0 or out of the int32 range, a currency code repeats, `metadata` breaks its constraints, or neither `adapty-profile-id` nor `adapty-customer-user-id` is sent. `errors[].source` names the field. For a check that spans several fields, such as `store` sent without `store_transaction_id`, `source` is an empty string.
+            - `validation_error` — the body or headers are invalid. For example, a labeling field breaks its format, `items` is empty or has more than 20 entries, an `amount` is 0 or out of the int32 range, a currency code repeats, `metadata` breaks its constraints, `expires` breaks its rules, or neither `adapty-profile-id` nor `adapty-customer-user-id` is sent. `errors[].source` names the field. For a check that spans several fields, such as `store` sent without `store_transaction_id`, `source` is an empty string.
             - `parse_error` — the body is not valid JSON.
             - `idempotency_key_invalid` — `Idempotency-Key` is not a UUID v4.
             - `unknown_currency` — the currency is not set up in the app.
@@ -1653,6 +1676,27 @@ paths:
                     store: "app_store"
                     store_transaction_id: "2000001218103228"
                     created_at: "2026-05-22T18:05:12Z"
+                  - transaction_id: "0190e8a0-7d31-7a42-9c5e-5b8f2e1d3a77"
+                    transaction_type: "scheduled_credit"
+                    items:
+                      - currency_code: "COINS"
+                        amount: 20
+                        balance_after: 11450
+                        expires_at: "2026-06-19T10:00:00.000000+0000"
+                    metadata:
+                      source: "scheduled_credit"
+                      vendor_transaction_id: "2000001218100117"
+                    operation: "top_up"
+                    feature: null
+                    customer_placement_id: null
+                    reference_id: null
+                    is_sandbox: false
+                    store: "app_store"
+                    store_transaction_id: "2000001218100117"
+                    slot_index: 3
+                    scheduled_at: "2026-05-22T10:00:00Z"
+                    is_top_up: false
+                    created_at: "2026-05-22T10:00:41Z"
                   - transaction_id: "0190e5c0-3f18-7b9a-9e6d-44a1c8b27e03"
                     transaction_type: "subscription_renewal"
                     items:
@@ -1748,6 +1792,7 @@ paths:
                       expiring:
                         - amount: 3000
                           expires_at: "2026-12-24T10:00:00.000000+0000"
+                          source_class: "included"
                       expiring_later: 0
                       expired: 0
                   - code: "ENERGY"
@@ -3369,7 +3414,7 @@ components:
             What the transaction means. Most integrations need four values: `spend`, `spend_reversal`, `reward`, `reward_reversal`. If omitted, the transaction is saved and returned with `operation: null`.
 
 
-            Values: `top_up` — coins credited for a purchase, a subscription, or a trial; `refund` — coins taken back because the money was refunded; `spend` — coins spent on a feature or content; `spend_reversal` — coins returned for a failed action, such as a failed generation; `reward` — a bonus, a reward, or a support compensation; `reward_reversal` — a reward taken back; `exchange` — a conversion between currencies in one transaction, with items of opposite signs; `expiry` — coins expired; `migration` — balances moved from your own system; `adjustment` — a technical balance correction outside the in-app economy.
+            Values: `top_up` — coins credited for a purchase, a subscription, a scheduled credit, or a trial; `refund` — coins taken back because the money was refunded; `spend` — coins spent on a feature or content; `spend_reversal` — coins returned for a failed action, such as a failed generation; `reward` — a bonus, a reward, or a support compensation; `reward_reversal` — a reward taken back; `exchange` — a conversion between currencies in one transaction, with items of opposite signs; `expiry` — coins expired; `migration` — balances moved from your own system; `adjustment` — a technical balance correction outside the in-app economy.
         feature:
           type: string
           description: |
@@ -3381,7 +3426,7 @@ components:
         reference_id:
           type: string
           description: |
-            ID of the related object in your system, such as a generation, a reward, or a support ticket. 1–128 characters; control, BIDI, and zero-width characters are rejected. Do not put personal data here. Example: `ticket_48213`.
+            ID of the related object in your system, such as a generated image, a reward, or a support ticket. 1–128 characters; control, BIDI, and zero-width characters are rejected. Do not put personal data here. Example: `ticket_48213`.
         is_sandbox:
           type: boolean
           default: false
@@ -3389,17 +3434,41 @@ components:
         store:
           type: string
           description: |
-            Store of the purchase this transaction refers to: `app_store`, `play_store`, `stripe`, `paddle`, `funnelfox-billing`, or the ID of a custom store set up in the app. Up to 30 characters. Send together with `store_transaction_id`.
+            Store of the purchase this transaction refers to: `app_store`, `play_store`, `stripe`, `paddle`, `funnelfox-billing`, or the ID of a custom store set up in the app. Up to 30 characters. Send together with `store_transaction_id`. Adapty saves the pair with the transaction and returns it in the transaction history and the virtual currency export, so you can match these credits with the purchase.
 
             Only Set transaction accepts `billing` and `funnelfox_billing` as aliases of `funnelfox-billing`.
 
-            When the App Store, Google Play, Stripe, Paddle, or FunnelFox Billing refunds a purchase in full, Adapty takes back the credits that your backend granted the user for it. Adapty matches the credits to the purchase by profile and `store_transaction_id`. It only takes back what the user hasn't spent. For a custom store refund, your backend must take back the credits.
+            A store refund of the purchase doesn't change the credits granted through this endpoint. To take back credits after a refund, debit them with a new transaction.
         store_transaction_id:
           type: string
           description: |
-            Store transaction ID of that purchase. Up to 50 characters. It is only a reference: Adapty does not check that it exists or is unique. Send together with `store`.
+            Store transaction ID of that purchase. Up to 50 characters. Adapty saves it as you send it: it doesn't look up the purchase in the store or verify that the ID is unique. Send together with `store`.
       required:
         - items
+
+    VirtualCurrencyGrantExpires:
+      type: object
+      description: |
+        When the credits of this item expire. Send it only on a credit (a positive `amount`). Without `expires`, the credits never expire. There is no minimum term. Each item of a transaction has its own `expires`.
+
+        - For `type: date`, set `value` to a future ISO 8601 date and time with a UTC offset or `Z`. For example, `2027-01-31T16:00:00-08:00` and `2027-02-01T00:00:00Z` represent the same instant. Adapty stores and returns that instant in UTC.
+        - For `type: duration`, set `value` to a positive ISO 8601 duration in whole years, months, weeks, or days, for example `P30D` or `P1M`. Adapty counts the duration from the grant time. If the target month has no corresponding day, the credits expire on its last day.
+
+        If any item has an invalid `expires`, Adapty returns `validation_error` and makes no balance changes. This includes `expires` on a debit, dates at or before the current time, and invalid durations.
+      properties:
+        type:
+          type: string
+          enum: [date, duration]
+          description: The form of `value`.
+        value:
+          type: string
+          description: An ISO 8601 date-time with a UTC offset for `date`, or a positive ISO 8601 duration in whole calendar units for `duration`.
+      required:
+        - type
+        - value
+      example:
+        type: "duration"
+        value: "P30D"
 
     VirtualCurrencyBalanceAdjustment:
       type: object
@@ -3412,6 +3481,8 @@ components:
           format: int32
           description: |
             The amount to apply. A positive value credits (grants) the currency; a negative value debits (spends) it. Cannot be zero.
+        expires:
+          $ref: '#/components/schemas/VirtualCurrencyGrantExpires'
       required:
         - currency_code
         - amount
@@ -3529,19 +3600,19 @@ components:
           description: Credits that never expire.
         expiring:
           type: array
-          description: Credits that expire, grouped by expiry time, soonest first. Lists up to 10 expiry times. Credits with later expiry times are summed in `expiring_later`.
+          description: Credits that expire, grouped by expiry time and `source_class`, soonest first. Lists up to 10 groups. Credits of later groups are summed in `expiring_later`, even when a group expires at the same time as the last listed group.
           items:
             $ref: '#/components/schemas/VirtualCurrencyExpiringAmount'
         expiring_later:
           type: integer
           format: int32
           minimum: 0
-          description: Expiring credits beyond the 10 expiry times in `expiring`. 0 unless `expiring` has 10 entries.
+          description: Expiring credits beyond the 10 groups in `expiring`. 0 unless `expiring` has 10 entries.
         expired:
           type: integer
           format: int32
           minimum: 0
-          description: Credits past their expiry time that are still counted in `balance`. Users can't spend them, and Adapty removes them from `balance` within a few minutes, so the value is usually 0.
+          description: Credits past their expiry time that are still counted in `balance`. Users can't spend them, and Adapty removes them from `balance` later.
       required:
         - non_expiring
         - expiring
@@ -3558,11 +3629,17 @@ components:
           description: The number of credits that expire at `expires_at` unless the user spends them first.
         expires_at:
           type: string
-          description: The latest time these credits expire, in UTC. A subscription renewal before the end of the period, or a refund, can remove them earlier.
+          description: When these credits expire, in UTC. For subscription credits, a billing grace period can extend the expiry. An early renewal can expire period-end credits sooner, and a refund can remove credits before expiry.
           example: "2026-12-24T10:00:00.000000+0000"
+        source_class:
+          type: string
+          enum: [included, purchased]
+          description: |
+            Where these credits come from. `included`: credits of a subscription (at each payment, a scheduled credit, or a free period start), and credits granted through this API or in the Adapty Dashboard. `purchased`: credits of a one-time product. A spend takes `included` credits first, then `purchased` credits. Credits of the two classes with the same expiry time are in separate groups.
       required:
         - amount
         - expires_at
+        - source_class
 
     VirtualCurrencyTransactionsHistoryResponse:
       type: object
@@ -3588,7 +3665,9 @@ components:
         transaction_type:
           type: string
           description: |
-            The source of the transaction. One of `store_purchase`, `subscription_renewal`, `trial_start`, `api_transaction`, `dashboard_transaction`, `refund`, or `expiry`.
+            The source of the transaction. Examples include `store_purchase`, `subscription_renewal`, `trial_start`, `scheduled_credit`, `api_transaction`, `dashboard_transaction`, `refund`, and `expiry`.
+
+            `scheduled_credit` is a credit that a subscription grants on a fixed schedule: every day, week, or month, for as long as the user keeps paying for the subscription. A product change that the user pays for at once can also grant a `scheduled_credit` with `is_top_up: true` for the current interval.
         items:
           type: array
           description: Per-currency balance changes recorded in this transaction.
@@ -3605,7 +3684,7 @@ components:
           nullable: true
           enum: [top_up, refund, spend, spend_reversal, reward, reward_reversal, exchange, expiry, migration, adjustment]
           description: |
-            What the transaction means. Adapty sets it on its own transactions: `store_purchase`, `subscription_renewal`, and `trial_start` get `top_up`, `refund` gets `refund`, and `expiry` gets `expiry`. On a `dashboard_transaction`, it is the operation a team member selected when they adjusted the balance in the Adapty Dashboard. On an `api_transaction`, it is the value you sent, or `null` if you sent none.
+            What the transaction means. Adapty sets it on its own transactions: `store_purchase`, `subscription_renewal`, `trial_start`, and `scheduled_credit` get `top_up`, `refund` gets `refund`, and `expiry` gets `expiry`. On a `dashboard_transaction`, it is the operation a team member selected when they adjusted the balance in the Adapty Dashboard. On an `api_transaction`, it is the value you sent, or `null` if you sent none.
         feature:
           type: string
           nullable: true
@@ -3626,11 +3705,25 @@ components:
           type: string
           nullable: true
           description: |
-            Store of the related purchase. Set on transactions created by Adapty from store events (purchase, renewal, trial, refund), and on an `api_transaction` sent with a purchase reference.
+            Store of the related purchase. Set on purchase, renewal, trial, refund, and scheduled credit transactions, and on an `api_transaction` with a purchase reference.
         store_transaction_id:
           type: string
           nullable: true
-          description: Store transaction ID of the related purchase. Set on the same transactions as `store`.
+          description: Store transaction ID of the related purchase. Set on the same transactions as `store`. On a `scheduled_credit`, the store transaction of the payment that paid for the credit.
+        slot_index:
+          type: integer
+          nullable: true
+          minimum: 0
+          description: On a `scheduled_credit` transaction, the number of the interval that the credit is for, in the schedule of the subscription. The first interval is 0, the second is 1, and so on. A top-up has the number of the interval in which the user changed the product. `null` on other transactions.
+        scheduled_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: On a `scheduled_credit`, the time when the credit of its interval was due, in UTC. A top-up has the same time as the credit of its interval. `created_at` can be later, for example when the store reported the payment late. `null` on other transactions.
+        is_top_up:
+          type: boolean
+          nullable: true
+          description: On a `scheduled_credit`, `true` for a top-up, and `false` for other scheduled credits. A top-up gives extra scheduled credits for the current interval after the user switches to a product that grants more credits on its schedule and pays for the change at once. `null` on other transactions.
         created_at:
           type: string
           format: date-time
@@ -3664,6 +3757,11 @@ components:
           minimum: 0
           maximum: 2147483647
           description: The currency balance after this transaction was applied. From 0 to 2147483647.
+        expires_at:
+          type: string
+          nullable: true
+          description: On a credit, when the credited amount expires, in UTC. `null` when the credits never expire, and on a debit.
+          example: "2026-06-19T10:00:00.000000+0000"
       required:
         - currency_code
         - amount

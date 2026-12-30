@@ -10,7 +10,7 @@ Main article: [Virtual currencies](virtual-currencies)
 
 To sell virtual currency credits, define a virtual currency once, then link it to your products.
 
-You do this in two steps — both described in this article. Once you link a product, each purchase or renewal grants credits automatically.
+You do this in two steps — both described in this article. Once you link a product, Adapty grants its credits automatically, at the moments that you set for that product.
 
 ## Create a virtual currency
 
@@ -23,7 +23,7 @@ To create a virtual currency:
 1. Click **New virtual currency**.
 2. Fill in the currency details:
     - **Code**: The unique, **permanent** identifier for the currency within your app, such as `COINS`. Identifies the currency in the server-side API and tracks each user's balance.
-    
+
         Use Latin letters, digits, and underscores, up to 32 characters. Lowercase letters are converted to uppercase automatically.
     - **Name**: The display name, such as `Gold`. You can change it later.
     - **Description**: An optional note about the currency.
@@ -51,40 +51,114 @@ Each grant adds to the user's balance rather than replacing it, so credits from 
     - **Credit per cycle** (required): The credits granted at the first paid purchase and at each renewal, including the renewal that converts a trial to paid.
     - **Credit on trial start** (optional): A separate, one-time amount granted when a free trial begins.
     - **Credits expire at the end of each billing cycle** (checkbox): When selected, the subscription grants credits for one billing period at a time. At the end of the period, the unused credits expire. Credits from other subscriptions, one-time products, and the Server-side API stay in the balance. When not selected, credits accumulate across cycles and never expire.
-- **One-time products**: Set **Credit amount**, the number of credits granted per purchase. One-time credits never expire.
+- **One-time products**: Set **Credit amount**, the number of credits granted per purchase.
 
-A product grants the same number of credits in every country. The only expiration setting is the **Credits expire at the end of each billing cycle** checkbox: you can't set an expiration date of your own.
+A product grants the same number of credits in every country. In the dashboard, the only expiration setting is the **Credits expire at the end of each billing cycle** checkbox.
+
+:::tip
+To grant credits every day, week, or month, or to make the credits of a one-time product expire, set the grant rules of the product in the [Developer CLI](developer-cli-virtual-currencies#add-or-change-mappings). See [Scheduled credit](#scheduled-credit) and [Expiry of one-time product credits](#expiry-of-one-time-product-credits).
+:::
 
 To save the product links, click **Create virtual currency** on a new currency, or **Save changes** on a saved one.
 
-Product links only apply going forward. A newly linked product grants credits from its next purchase or renewal. Adapty does not automatically award the currency to current subscribers — they need to renew the subscription first. When you remove a link, future grants stop, but credits already granted stay.
+<ZoomImage id="virtual-currency-new-products.webp" width="700px" alt="Associated products of a new virtual currency: a subscription and a one-time product with their credit settings" />
 
-When the **Credits expire at the end of each billing cycle** checkbox is selected, expiring credits follow the subscription lifecycle:
+To verify the credit settings of a subscription, make a sandbox purchase. Then find the grant in the [event history](virtual-currency-balance#review-balance-changes-in-the-event-history) of the profile.
+
+Product links only apply going forward. A newly linked product grants credits from its next purchase or renewal. Adapty does not automatically award the currency to current subscribers — they need to renew the subscription first. When you remove a link, purchases and renewals stop granting credits, and credits already granted stay. Adapty still grants the [scheduled credits of the current paid period](#change-or-stop-a-scheduled-credit-rule), until that period ends.
+
+### Expiry at the end of the paid period
+
+When the credits of each payment expire at the end of the paid period, they follow the subscription lifecycle:
 
 - When a free trial converts to paid, the unused trial credits expire, and the **Credit per cycle** of the first paid period replaces them.
-- When a renewal payment fails, the unused credits still expire at the end of the paid period, even if the user keeps access during a grace period. Adapty grants new credits after a successful payment.
+- At a renewal, the unused credits of the previous period expire, and the renewal grants new credits. The renewal doesn't touch other credits: scheduled credits, one-time product credits, and credits granted through the server-side API or the dashboard stay in the balance.
+- During a billing grace period, the credits of the subscription don't expire, and the user can spend them. If the user pays during the grace period, the credits whose expiry time passed expire at the payment. If the grace period ends with no payment, the expiring credits of the subscription expire when access ends.
 - After a cancellation, credits stay until the end of the paid period.
-- When the subscription expires, Adapty resets the remaining credits this subscription granted to 0.
+- When the subscription ends, Adapty removes any remaining expiring credits from that subscription.
 - A late renewal, which the store reports after its paid period has ended, grants no credits: they would expire right away.
 
-When the store refunds a purchase, Adapty removes the credits of that purchase from the balance:
+### Refunds
 
-- **One-time product**: All the credits that the purchase granted.
-- **Subscription**: A share of the credits that matches the refunded part of the price.
+When the store refunds a payment, Adapty takes back the credits of that payment:
 
-Adapty only takes back credits that the user hasn't spent, so the balance never goes below 0. In the [event history](virtual-currency-balance#review-balance-changes-in-the-event-history) of the profile, the change appears as **Virtual currency revoked**.
+- **One-time product**: All the credits that the purchase granted, or, for a partial refund, a share that matches the refunded part of the price.
+- **Subscription**: From each credit that the payment granted, a share that matches the refunded part of the price. These are the credits that the payment granted for its period, the scheduled credits of the intervals that the payment covered, and the [top-up](#product-changes) that the payment paid for.
 
-When a user upgrades on the App Store:
+Adapty doesn't take back the credits of other payments, of free periods, or of grants through the server-side API or the dashboard.
 
-- The user receives the full **Credit per cycle** of the higher-level product, with no proration.
-- The user keeps the credits from the lower-level product, even though the App Store refunds the unused part of its price.
-- If the **Credits expire at the end of each billing cycle** checkbox is selected for the lower-level product, its unused credits expire at the moment of the upgrade.
+From each credit, Adapty takes back at most the part that the user hasn't spent. The balance never goes below 0, and Adapty doesn't take the spent part from other credits. In the [event history](virtual-currency-balance#review-balance-changes-in-the-event-history) of the profile, the change appears as **Virtual currency revoked**.
 
-<ZoomImage id="virtual-currency-new-products.webp" width="700px" alt="Associated products of a new virtual currency: a subscription and a one-time product with their credit settings" />
+A refund that ends access also ends the scheduled credits of the subscription. After a partial refund with access kept, the scheduled credits go on in full.
+
+For an App Store commitment plan, a refund of a past month takes back a share of the credits of that month, and the scheduled credits go on. A refund of the current month ends the scheduled credits only when it ends access.
+
+### Product changes
+
+When a user changes the subscription product, the credit settings of the new product apply from the next scheduled credit and from the next paid period. What Adapty grants at the change depends on when the user pays for it:
+
+- **The user pays at the change**: An App Store upgrade or crossgrade to the same duration, a Google Play change with `CHARGE_PRORATED_PRICE` or `CHARGE_FULL_PRICE`, or a Stripe or Paddle change that is billed at once.
+    - For the credits of each payment, Adapty grants the difference: the amount of the new product minus the credits already granted for the current paid period.
+    - For scheduled credits, Adapty grants a *top-up*: the amount of the new product minus the scheduled credits already granted in the current interval. A top-up is a `scheduled_credit` transaction with `is_top_up` set to `true`.
+    - A change grants nothing when the user already received at least the amount of the new product in the current period or interval, for example after a change back.
+    - When the change starts a new paid period, unused credits that expire at the end of the old period expire at the end of the new one.
+- **The user doesn't pay at the change**: A Google Play change with `WITH_TIME_PRORATION` or `WITHOUT_PRORATION`, a Stripe change with no invoice at the change, or a Paddle change that is billed on the next billing period or not billed. Adapty grants nothing at the change. Scheduled credits use the amount of the new product from the next credit. The credits of each payment use it from the next paid renewal.
+- **The change starts at the next renewal**: An App Store downgrade or crossgrade to another duration, a Google Play change with `DEFERRED`, or a Stripe subscription schedule. The credit settings of the old product apply until the end of the paid period, and those of the new product from the next period.
+
+When the new product grants another currency with a scheduled credit and the user pays at the change, the scheduled credits of the old currency stop. The new currency gets its full scheduled credit for the current interval at once.
+
+At an App Store upgrade, the App Store refunds the unused part of the price of the old product. Adapty takes back no credits for this refund.
+
+### Restores and transfers
+
+- **Restore on the same profile**: The restore grants no credits. The scheduled credits continue on their schedule.
+- **Restore or transfer to another profile**: The credits stay on the original profile. Adapty grants credits to the profile with the events of the subscription. With each option of [sharing paid access between user accounts](sharing-paid-access-between-user-accounts), these events stay on the original profile. That profile receives the next scheduled credits too, even when the access level moves to the new profile. Adapty moves no balance between profiles.
+- **A subscription that Adapty sees for the first time**: For example, you add the Adapty SDK to an app that has subscribers, or a user restores a long purchase history on a new profile. Adapty grants no credits for past paid periods and no past scheduled credits. Adapty grants the credits of the current paid period, and the scheduled credits start with the next credit of the schedule.
+
+## Scheduled credit
+
+A scheduled credit grants credits every day, week, or month, for as long as the user keeps paying for the subscription. These credits add to the credits that the subscription grants at each payment. For example, 20 coins every week on a monthly or annual subscription give the user a weekly allowance.
+
+To set up a scheduled credit, add a `schedule` rule to the product in the [Developer CLI](developer-cli-virtual-currencies#add-or-change-mappings).
+
+- **Schedule**: The first scheduled credit is due at the first payment. The next credits are due every interval from the time of that payment, and a renewal doesn't move them. For example, a monthly subscription bought on January 1 at 10:00 UTC and renewed on February 1, with a weekly rule, gets 20 coins on January 1, 8, 15, 22, and 29, and on February 5, each at 10:00 UTC.
+- **Interval**: A day, a week, or a month. A daily credit is due at the time of day of the first payment, and a weekly credit every 7 days. A monthly credit is due on the day of the month and at the time of the first payment. When a month has no such day, the credit is due on the last day of that month, and the next month goes back to the day of the first payment. For example: January 31, February 28, March 31, April 30.
+- **Google Play monthly plans**: On a Google Play subscription with a billing period of 1 month, a monthly credit follows the Google Play renewal days. When a month has no such day, the credit moves to the last day of that month and stays on that day: January 31, February 28, March 28, April 28. Other Google Play plans and the other stores keep the day of the first payment.
+- **Interval and billing period**: The interval can't be longer than the billing period of the product. For example, Adapty refuses a monthly scheduled credit on a weekly subscription.
+- **Paid time only**: Adapty grants a credit only when a paid period covers it. A credit due at renewal waits for payment for the next paid period. If the subscription doesn't renew, Adapty doesn't grant that credit. After a cancellation, the credits go on until the end of the paid period.
+- **Delivery time**: Adapty usually grants a credit within 5 minutes after it is due. When the store reports the payment for a credit late, Adapty grants the credit within 5 minutes after the report.
+- **Expiry**: Never, or after a number of intervals. After 1 interval, a credit expires when the next scheduled credit is due, even when Adapty grants that credit late. The expiry counts from the time when the credit was due, also for a credit that Adapty grants late. A credit with an expiry also expires when the paid subscription ends. A credit that never expires stays in the balance.
+- **Free periods**: A free period gets no scheduled credits. To grant credits at the start of a free trial, set **Credit on trial start**. The first payment after the free period starts the schedule with a credit at once.
+- **Grace period**: During a billing grace period, the scheduled credits pause. If the user pays during the grace period, Adapty grants each missed credit with the expiry that it would have had. Adapty doesn't grant a missed credit whose expiry time has already passed. If the grace period ends with no payment, Adapty doesn't grant the missed credits.
+- **Breaks in paid time**: The schedule stops when the subscription expires or the user has no paid access: billing retry, account hold, or a Google Play pause. Time with access and no payment stops the schedule too, for example a renewal date extension or an upgrade into a free offer period. The next payment starts a new schedule from the time of that payment, with a credit at once.
+- **Commitment plans**: The monthly payments of an App Store commitment plan are one schedule. For a product with a commitment plan, grant credits with a monthly scheduled credit.
+- **Sandbox**: For a sandbox subscription, scheduled credits are due every 5 minutes, whatever the interval, so you can test the schedule. An expiry after a number of intervals counts 5-minute intervals too. The transactions of these credits have `is_sandbox` set to `true`. Production subscriptions use the interval that you set.
+
+### Change or stop a scheduled credit rule
+
+- **Change**: A change of the amount, the interval, or the expiry applies to each user from their next payment. For example, you change `20 coins every week` to `30 coins every week` on January 20. A user who first paid on January 1 gets 20 coins until the renewal on February 1, and 30 coins from February 5.
+- **New rule**: A rule that you add to a product with subscribers reaches each subscriber at their next payment. The first credit is the first one that this payment covers, on the schedule of the subscription. For example, you add a weekly rule on January 20. A user who first paid on January 1 and renews on February 1 gets the first credit on February 5.
+- **Stop**: To stop the scheduled credits of a rule at once for all users, set `stopped` to `true` on the rule. Credits already granted stay, and Adapty can still grant a credit that was due before the stop. When you set `stopped` back to `false`, Adapty doesn't grant the credits that were due while the rule was stopped.
+- **Delete**: When you delete the rule or the link, each subscriber can still receive the scheduled credits of the current paid period, and no credits after it.
+
+## Expiry of one-time product credits
+
+To make the credits of a one-time product expire, set `expires` on its `purchase` rule in the [Developer CLI](developer-cli-virtual-currencies#add-or-change-mappings): a duration in days, weeks, months, or years, counted from the purchase time. When the expiry date doesn't exist in the target month, the credits expire on the last day of that month. For example, a pack with a 12-month expiry that a user buys on February 29, 2028, expires on February 28, 2029.
+
+:::warning
+If the one-time product has an App Store product, follow the Apple [requirements for expiring consumables](https://developer.apple.com/in-app-purchase/expiring-consumables/) before you set an expiry. Adapty doesn't verify them.
+:::
 
 ## How a mixed balance is spent
 
-A currency's balance can hold credits from more than one source at once — for example, an expiring subscription grant and a non-expiring one-time-product grant. When a spend debits the balance, Adapty draws down expiring credits first, oldest grant first, and reaches non-expiring credits only once no expiring credits remain. This is why a subscription lapsing resets only the unspent portion that came from that subscription — credits granted by a one-time product stay in the balance.
+A currency's balance can hold credits from more than one source at once. When a spend debits the balance, Adapty takes the credits in a fixed order:
+
+1. Included credits: the credits of subscriptions, scheduled credits included, and the credits granted through the server-side API or the dashboard.
+2. Purchased credits: the credits of one-time products.
+
+In each group, the credits that expire soonest go first, and the credits with no expiry go last. Credits with the same expiry go from the oldest.
+
+For example, on January 22, 2028, a balance has 30 scheduled credits that expire on January 29, 100 credits of a subscription payment with no expiry, a pack of 500 that expires on March 15, and a pack of 200 with no expiry. A spend of 150 takes 30 scheduled credits, 100 credits of the payment, and 20 credits from the pack of 500.
 
 ## Next steps
 
